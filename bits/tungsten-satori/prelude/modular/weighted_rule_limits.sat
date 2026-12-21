@@ -1,0 +1,37 @@
+-- The sampling rules have bounded weighted mass even when
+-- their total mass grows. Use that weight before taking a limit.
+import modular.ultralimit_graph
+import modular.quadrature_first_order
+
++ ltest.controlled.weighted (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (x : ℕ → ℂ) (w B : ℝ) (p : 0≤w) (bound : ∀ t, complex.abs (x t)*w≤B) :
+    complex.abs (L x)*w≤B
+  have b : ∀ t, complex.abs (complex.mul (complex.of_real w) (x t))≤B
+    intro t; rw [complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real w p]; linarith [bound t]
+  have r := h.2 (fun t => complex.mul (complex.of_real w) (x t)) B b
+  rw [ltest.scale L h.1 x (complex.of_real w),complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real w p] at r
+  linarith
+
++ AmpRule.sum.majorized (S : AmpRule α) (C : α → Prop) (p : S.positive C)
+    (u : α → ℂ) (g : α → ℝ) (w B : ℝ) (nw : 0≤w)
+    (bound : ∀ x, C x → complex.abs (u x)*w≤B*g x) :
+    complex.abs (S.sum u)*w≤B*S.mean g
+  have a : complex.abs (S.sum u)*w≤w*(∑ i<S.size, complex.abs (complex.mul (S.weight i) (u (S.point i))))
+    rw [mul_comm.real]; unfold AmpRule.sum
+    exact mul_le_mul_of_nonneg_left.real _ _ w (csum.abs_le S.size (fun i => complex.mul (S.weight i) (u (S.point i)))) nw
+  apply le_trans.real _ _ _ a
+  unfold AmpRule.mean; rw [←sum_const_mul.real,←sum_const_mul.real]
+  apply sum_le_sum_real_m50; intro i hi
+  obtain ⟨c,r,rp,e⟩ := p.2 i hi
+  have re : complex.re (complex.of_real r)=r := by simp
+  rw [e,complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real r (by linarith),re]
+  linarith [mul_le_mul_of_nonneg_left.real _ _ r (bound _ c) (by linarith)]
+
++ ltest.controlled.mean (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L) (S : ℕ → AmpRule α)
+    (C : α → Prop) (p : ∀ t, (S t).positive C) (u : α → ℂ) (g : α → ℝ)
+    (w B M : ℝ) (nw : 0≤w) (nb : 0≤B)
+    (bound : ∀ x, C x → complex.abs (u x)*w≤B*g x) (mass : ∀ t, (S t).mean g≤M) :
+    complex.abs (L (fun t => (S t).sum u))*w≤B*M
+  apply ltest.controlled.weighted L h _ _ _ nw
+  intro t
+  exact le_trans.real _ _ _ (AmpRule.sum.majorized (S t) C (p t) u g w B nw bound) (mul_le_mul_of_nonneg_left.real _ _ B (mass t) nb)

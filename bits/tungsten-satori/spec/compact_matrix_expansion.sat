@@ -1,0 +1,7 @@
+import modular.compact_matrix_expansion
+
+#axioms expandable.line
+#axioms expandable.entries
+#axioms expandable.orbit
+#axioms expandable.numerator
+#axioms expandable.denominator

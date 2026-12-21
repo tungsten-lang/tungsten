@@ -1,0 +1,43 @@
+-- Compare the trace character on a finite sum of prime-denominator
+-- digits with the canonical character of the sum in the prime field.
+import number_theory.split_additive_character
+import algebra.matrix_fourier
+import modular.cm_split_residue
+
+-> padic_phase.digit (p a : ℕ) : ℂ :=
+  complex.mul (complex.inv (complex.of_real (p:ℝ))) (complex.of_real (a:ℝ))
+
++ padic_phase.primary_sum (p : ℕ) (prime : is_prime_nat p) (n : ℕ) (f : ℕ → ℕ) :
+    padic_phase.primary p (csum n (fun i => padic_phase.digit p (f i)))
+  induction n with k ih
+  · rw [csum.zero]; have a := padic_phase.primary_nat p 0; rw [cast_zero.real,complex.of_real_zero] at a; exact a
+  · rw [succ_eq_add_one.nat,csum.succ]
+    exact padic_phase.primary_add p _ _ ih (padic_phase.primary_mul p _ _ (padic_phase.primary_inv_prime p prime) (padic_phase.primary_nat p (f k)))
+
++ padic_phase.primary_char (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (x : ℂ) (a : padic_phase.primary p x) :
+    padic_phase.char p w x=pfr.e x
+  have z : complex.sub x x=complex.zero := by ring
+  apply padic_phase.char_of_near p w pw x x
+  refine ⟨a,?_⟩; rw [z,cpadic_place.zero p w pw]; linarith
+
++ padic_phase.digit_e (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a : ℕ) :
+    pfr.e (padic_phase.digit p a)=ff.canonical_phase p a
+  have z : ∀ x : ℂ, complex.sub x x=complex.zero := by intro x; ring
+  have small : w (complex.sub (complex.of_real (a:ℝ)) (complex.of_real (a:ℝ)))≤w (complex.of_real (p:ℝ))
+    rw [z,cpadic_place.zero p w pw]; exact cpadic_place.nonneg p w pw _
+  have digit := padic_phase.digit_value p w pw (complex.of_real (a:ℝ)) a 1 small
+  unfold padic_phase.modulate at digit
+  rw [one_mul.nat,complex.of_real_one,complex.one_mul] at digit
+  have pri := padic_phase.primary_mul p _ _ (padic_phase.primary_inv_prime p pw.1) (padic_phase.primary_nat p a)
+  unfold padic_phase.digit; rw [←padic_phase.primary_char p w pw _ pri]; exact digit
+
++ padic_phase.digit_sum (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (n : ℕ) (f : ℕ → ℕ)
+    (lt : ∀ i<n, f i<p) :
+    pfr.e (csum n (fun i => padic_phase.digit p (f i)))=ff.canonical_phase p (scr.sum 0 (zmod.add p) n f)
+  have pos : 0<p := by have h := pw.1.1; omega
+  have ch := ff.canonical_phase.faithful p pos
+  induction n with base k ih all
+  · rw [csum.zero,scr.sum.zero,pfr.e_zero]; rfl
+  · have a : ∀ i<k, f i<p := by intro i hi; exact all i (by omega)
+    rw [succ_eq_add_one.nat,csum.succ,scr.sum.succ,pfr.e_add,ih a,padic_phase.digit_e p w pw]
+    exact (ch.map _ (cspr.scr_sum_lt p pos f k) _ (all k (by omega))).symm

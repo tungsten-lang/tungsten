@@ -1,0 +1,41 @@
+-- An arbitrary right translate in the Bessel subgroup.
+import modular.uniform_matrix_tests
+
++ bframe.member.product (n d k : ℕ) (N : ℝ) (size : n=d+(2*k+2)) (S A : ℕ → ℕ → ℂ)
+    (s : bframe.member d k N S) (a : bframe.member d k N A) :
+    bframe.member d k N (cmat.mul n S A)
+  rw [size]; exact bframe.member.mul d k N S A s a
+
++ bframe.samples.invariant (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (size : n=d+(2*k+2)) (A : ℕ → ℕ → ℂ) (a0 : bframe.member d k N A)
+    (u : (ℕ → ℕ → ℂ) → ℂ) (test : Q.test_function (bframe.member d k N) (chsp.trunc n) (bframe.move n) u) :
+    ctends_to (fun t => complex.sub ((bframe.samples n d k N Q t).sum u)
+      ((bframe.samples n d k N Q t).sum (fun S => u (cmat.mul n S A)))) complex.zero
+  obtain ⟨pos,b,f,g⟩ := bframe.model.geometry n d k a N p l K Q h
+  have c : bframe.member d k N (cmat.inv n A)
+    rw [size]; exact bframe.member.inv _ _ _ A a0
+  have ext := LaplacePair.uniform.ext Q l (dsnear.axis.test Q.m d a) (bframe.member d k N) (chsp.trunc n) (bframe.move n) f g b u test.2
+  have eq : ∀ S, bframe.member d k N S → u (cmat.mul n S A)=u (bframe.move n (cmat.inv n A) S)
+    intro S s
+    exact ext _ _ (bframe.member.product n d k N size S A s a0) (bframe.move.member n d k N size _ S c s) (bframe.move.forward n d k N size A S a0)
+  have back : ∀ S, bframe.member d k N S → u S=u (cmat.mul n (bframe.move n A S) A)
+    intro S s
+    have v := bframe.move.member n d k N size A S a0 s
+    exact ext _ _ s (bframe.member.product n d k N size _ A v a0) (bframe.move.backward n d k N size A S a0)
+  have r := bframe.model.separated n d k a N p l K Q h size
+  exact LaplacePair.separated.invariant Q l (dsnear.axis.test Q.m d a) (bframe.member d k N) (chsp.trunc n) (bframe.move n) f g b pos (bframe.move.member n d k N size) h.factors.norm (bframe.samples n d k N Q) r (cmat.inv n A) A c a0 u (fun S => u (cmat.mul n S A)) test eq back
+-> BesselGraphSum.regular_tests (G : BesselGraphSum) (n d k : ℕ) (N : ℝ) (Q : LaplacePair (ℕ → ℕ → ℂ)) : Prop :=
+  ∀ Y, ∀ i<G.m, Q.test_function (bframe.member d k N) (chsp.trunc n) (bframe.move n) (fun S => G.term Y S i)
+
++ BesselGraphSum.stable.of_windows (G : BesselGraphSum) (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (size : n=d+(2*k+2)) (rank : G.n=n) (samp : G.sample=bframe.samples n d k N Q)
+    (test : G.regular_tests n d k N Q)
+    (A : ℕ → ℕ → ℂ) (mem : bframe.member d k N A) :
+    G.stable A
+  intro Y i hi
+  have e := bframe.samples.invariant n d k a N p l K Q h size A mem (fun S => G.term Y S i) (test Y i hi)
+  unfold BesselGraphSum.integral; simp only [rank,samp]
+  unfold AmpRule.sum at e
+  exact e

@@ -1,0 +1,108 @@
+-- Sizes of two finite representative systems for the same additive quotient agree.
+import modular.cm_packet_lattice_representatives
+import finite_range
+
++ ctd.rep_system.size_le (K H : (ℕ → ℂ) → Prop) (hH : ctd.subgroup H) (m n : ℕ) (y z : ℕ → ℕ → ℂ)
+    (a : ctd.rep_system K H m y) (b : ctd.rep_system K H n z) : m≤n
+  set ind := fun i => ctd.rep_of H n z (y i) with hi
+  have eqv := ctd.same_coset.equiv H hH
+  have hit : ∀ i<m, ind i<n ∧ ctd.same_coset H (y i) (z (ind i)) := by
+    intro i ii; rw [hi]; exact ctd.rep_of_spec K H n z b (y i) (a.mem i ii)
+  apply nat.inj_bound m n ind (by intro i ii; exact (hit i ii).1)
+  intro i ii j jj eq
+  have to_j := (hit j jj).2; rw [←eq] at to_j
+  have same := eqv.2.2 (y i) (z (ind i)) (y j) (hit i ii).2 (eqv.2.1 _ _ to_j)
+  obtain ⟨k,bound,mem,uniq⟩ := a.unique (y i) (a.mem i ii)
+  have left := uniq i ii (eqv.1 (y i)); have right := uniq j jj same; omega
+
++ ctd.rep_system.size_eq (K H : (ℕ → ℂ) → Prop) (hH : ctd.subgroup H) (m n : ℕ) (y z : ℕ → ℕ → ℂ)
+    (a : ctd.rep_system K H m y) (b : ctd.rep_system K H n z) : m=n
+  have f := ctd.rep_system.size_le K H hH m n y z a b
+  have g := ctd.rep_system.size_le K H hH n m z y b a; omega
+
+#axioms ctd.rep_system.size_eq
+
++ ctd.rep_system.tower (K H J : (ℕ → ℂ) → Prop) (kgrp : ctd.subgroup K) (hgrp : ctd.subgroup H)
+    (hk : ∀ x, H x → K x) (jh : ∀ x, J x → H x) (m n : ℕ) (y z : ℕ → ℕ → ℂ)
+    (a : ctd.rep_system K H m y) (b : ctd.rep_system H J n z) :
+    ctd.rep_system K J (m*n) (fun k p => complex.add (y (k/n) p) (z (k%n) p))
+  obtain ⟨j0,jb,jmem,ju⟩ := b.unique (fun _ => complex.zero) hgrp.zero
+  have np : 0<n := by omega
+  have split : ∀ k<m*n, k/n<m ∧ k%n<n
+    intro k bound; have eq := div_add_mod.nat k n; have mod := mod_lt.nat k n np
+    have lo : k/n<m := by by_contra no; have cmp := mul_le_mul_right.nat n m (k/n) (by omega); nlinarith
+    exact ⟨lo,mod⟩
+  have decode : ∀ i j : ℕ, j<n → (j+n*i)/n=i ∧ (j+n*i)%n=j
+    intro i j jj; have e := div_mod_of_lt.nat j n jj
+    rw [add_mul_div.nat j i n np,e.1,zero_add.nat,add_mul_mod.nat j i n,e.2]; exact ⟨rfl,rfl⟩
+  have diff : ∀ (x : ℕ → ℂ) (i j : ℕ), (fun p => complex.add (x p) (complex.neg (complex.add (y i p) (z j p))))=(fun p => complex.add (complex.add (x p) (complex.neg (y i p))) (complex.neg (z j p))) := by intro x i j; funext p; ring
+  constructor
+  · intro k bound; obtain ⟨ib,jb⟩ := split k bound; exact kgrp.add _ _ (a.mem _ ib) (hk _ (b.mem _ jb))
+  · intro x hx; obtain ⟨i,ii,near,unique_i⟩ := a.unique x hx
+    obtain ⟨j,jj,close,unique_j⟩ := b.unique _ near
+    have ij := decode i j jj; have cap := mul_le_mul_right.nat n (i+1) m (by omega)
+    use j+n*i; refine ⟨by nlinarith,?_,?_⟩
+    · rw [ij.1,ij.2,diff]; exact close
+    · intro k kb same; obtain ⟨ib,jb⟩ := split k kb
+      have h := hgrp.add _ _ (jh _ same) (b.mem _ jb)
+      have drop : (fun p => complex.add (complex.add (x p) (complex.neg (complex.add (y (k/n) p) (z (k%n) p)))) (z (k%n) p))=(fun p => complex.add (x p) (complex.neg (y (k/n) p))) := by funext p; ring
+      rw [drop] at h; have left := unique_i (k/n) ib h
+      rw [diff,left] at same; have right := unique_j (k%n) jb same
+      have unpack := div_add_mod.nat k n; rw [left,right] at unpack; nlinarith
+
+#axioms ctd.rep_system.tower
+
+-> ctd.scaled_group (z : ℂ) (H : (ℕ → ℂ) → Prop) (x : ℕ → ℂ) : Prop :=
+  H (fun p => complex.mul (complex.inv z) (x p))
+
++ ctd.scaled_group.subgroup (z : ℂ) (H : (ℕ → ℂ) → Prop) (h : ctd.subgroup H) : ctd.subgroup (ctd.scaled_group z H)
+  refine ⟨?_,?_,?_⟩
+  · have eq : (fun p : ℕ => complex.mul (complex.inv z) complex.zero)=(fun _ => complex.zero) := by funext p; ring
+    unfold ctd.scaled_group; rw [eq]; exact h.zero
+  · intro x y hx hy; unfold ctd.scaled_group at hx hy ⊢; have a := h.add _ _ hx hy
+    have eq : (fun p => complex.mul (complex.inv z) (complex.add (x p) (y p)))=(fun p => complex.add (complex.mul (complex.inv z) (x p)) (complex.mul (complex.inv z) (y p))) := by funext p; ring
+    rw [eq]; exact a
+  · intro x hx; unfold ctd.scaled_group at hx ⊢; have a := h.neg _ hx
+    have eq : (fun p => complex.mul (complex.inv z) (complex.neg (x p)))=(fun p => complex.neg (complex.mul (complex.inv z) (x p))) := by funext p; ring
+    rw [eq]; exact a
+
++ ctd.rep_system.scale (K H : (ℕ → ℂ) → Prop) (z : ℂ) (nz : z≠complex.zero) (m : ℕ) (y : ℕ → ℕ → ℂ) (a : ctd.rep_system K H m y) :
+    ctd.rep_system (ctd.scaled_group z K) (ctd.scaled_group z H) m (fun i p => complex.mul z (y i p))
+  have cancel := complex.inv_mul_cancel z nz
+  have diff : ∀ (x : ℕ → ℂ) (i : ℕ), (fun p => complex.mul (complex.inv z) (complex.add (x p) (complex.neg (complex.mul z (y i p)))))=(fun p => complex.add (complex.mul (complex.inv z) (x p)) (complex.neg (y i p)))
+    intro x i; funext p
+    calc
+      complex.mul (complex.inv z) (complex.add (x p) (complex.neg (complex.mul z (y i p))))=complex.add (complex.mul (complex.inv z) (x p)) (complex.neg (complex.mul (complex.mul (complex.inv z) z) (y i p))) := by ring
+      _=complex.add (complex.mul (complex.inv z) (x p)) (complex.neg (y i p)) := by rw [cancel,complex.one_mul]
+  constructor
+  · intro i ii; have eq : (fun p => complex.mul (complex.inv z) (complex.mul z (y i p)))=y i := by funext p; rw [←complex.mul_assoc,cancel,complex.one_mul]
+    unfold ctd.scaled_group; rw [eq]; exact a.mem i ii
+  · intro x hx; unfold ctd.scaled_group at hx; obtain ⟨i,ii,hit,uniq⟩ := a.unique _ hx
+    use i; refine ⟨ii,?_,?_⟩
+    · unfold ctd.scaled_group; rw [diff]; exact hit
+    · intro j jj near; unfold ctd.scaled_group at near; rw [diff] at near; exact uniq j jj near
+
+-- The finite index of the sublattice cancels in the two towers from zH to K.
++ ctd.rep_system.scalar_index (K H : (ℕ → ℂ) → Prop) (z : ℂ) (nz : z≠complex.zero)
+    (gK : ctd.subgroup K) (gH : ctd.subgroup H) (sub : ∀ x, H x → K x)
+    (kstable : ∀ x, ctd.scaled_group z K x → K x) (hstable : ∀ x, ctd.scaled_group z H x → H x)
+    (a b c : ℕ) (u v w : ℕ → ℕ → ℂ) (base : ctd.rep_system K H a u)
+    (top : ctd.rep_system K (ctd.scaled_group z K) b v) (bottom : ctd.rep_system H (ctd.scaled_group z H) c w) : b=c
+  have small := ctd.scaled_group.subgroup z H gH; have large := ctd.scaled_group.subgroup z K gK
+  have left := ctd.rep_system.tower K H (ctd.scaled_group z H) gK gH sub hstable a c u w base bottom
+  have scaled := ctd.rep_system.scale K H z nz a u base
+  have scaled_sub : ∀ x, ctd.scaled_group z H x → ctd.scaled_group z K x := by intro x hx; unfold ctd.scaled_group at hx ⊢; exact sub _ hx
+  have right := ctd.rep_system.tower K (ctd.scaled_group z K) (ctd.scaled_group z H) gK large kstable scaled_sub b a v _ top scaled
+  have eq := ctd.rep_system.size_eq K (ctd.scaled_group z H) small (a*c) (b*a) _ _ left right
+  obtain ⟨i,ii,rest⟩ := base.unique _ gK.zero
+  have pos : 0<a := by omega
+  by_contra no; by_cases lt : b<c
+  · have strict := mul_lt_mul_of_pos_right.nat b c a lt pos; nlinarith
+  · have strict := mul_lt_mul_of_pos_right.nat c b a (by omega) pos; nlinarith
+
+#axioms ctd.rep_system.scale
+#axioms ctd.rep_system.scalar_index
+
++ ctd.rep_system.change_subgroup (K H J : (ℕ → ℂ) → Prop) (eq : ∀ x, H x ↔ J x) (m : ℕ) (y : ℕ → ℕ → ℂ) (rep : ctd.rep_system K H m y) : ctd.rep_system K J m y
+  refine ⟨rep.mem,?_⟩; intro x hx; obtain ⟨i,ii,h,uniq⟩ := rep.unique x hx
+  use i; exact ⟨ii,(eq _).mp h,fun j jj e => uniq j jj ((eq _).mpr e)⟩

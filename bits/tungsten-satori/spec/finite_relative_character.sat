@@ -1,0 +1,10 @@
+import modular.finite_relative_character
+
+#axioms cwfc.relative.of_scalar
+#axioms cwfc.normalized.product
+#axioms cwfc.normalized.id
+#axioms cwfc.normalized.op
+#axioms cwfc.relative.product
+#axioms cwfc.relative.detect
+#axioms cwfc.relative.ne
+#axioms cwfc.relative.unique

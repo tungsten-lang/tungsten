@@ -1,0 +1,6 @@
+import modular.polar_matrix_limits
+
+#axioms cmat.polar.factors.right
+#axioms cmat.polar.factors.tends_right
+#axioms cmat.polar.factors.limit
+#axioms cmat.polar.factors.continuous

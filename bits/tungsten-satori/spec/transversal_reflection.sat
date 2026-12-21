@@ -1,0 +1,7 @@
+import transversal_reflection
+
+#axioms transversal.partition
+#axioms transversal.reflect
+#axioms transversal.decode
+#axioms transversal.encode
+#axioms transversal.product_indices

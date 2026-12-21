@@ -1,0 +1,31 @@
+-- Express the chosen derivative in the direction H as the
+-- first component of the differential applied to x* A⁻¹ H x.
+import modular.framed_affine_path
+import modular.compact_derivative_mean
+
++ dsnear.paired.direction (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (g A H : Mat n n) (D : Mat n n → Mat n n → Mat n n → ℂ)
+    (d : pair_diff.has (cmat.in_max_compact n s) n
+      (dsnear.paired.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) A (cmat.mul n (cmat.inv n g) A))
+      (dsnear.framed.term n s l g A) D)
+    (reg : cmat.det n g≠complex.zero) (h : cmat.is_accretive n (cmat.mul n (cmat.inv n g) A)) :
+    ∀ x, cmat.in_max_compact n s x → dsnear.framed.derivative n s l g A H x=
+      D x (cmat.orbit_value n (cmat.mul n (cmat.inv n A) H) x) cmat.null_matrix
+  have a := (cmat.is_accretive_inv_mul n g A reg h).1
+  have b : ∀ i<n, ∀ j<n, ∃ M, 0<M ∧ ∀ x, cmat.in_max_compact n s x →
+      complex.abs (cmat.orbit_value n (cmat.mul n (cmat.inv n A) H) x i j)≤M
+    intro i hi j hj
+    obtain ⟨M,pos,f,q⟩ := cmat.orbit_pair.test n s (cmat.mul n (cmat.inv n A) H) i hi j hj
+    exact ⟨M,pos,f⟩
+  have u := expansion.matrix.line _ n (cmat.orbit_value n (cmat.mul n (cmat.inv n A) H)) b
+  have v := expansion.matrix.identity (cmat.in_max_compact n s) n
+  have p := d.2 _ _ _ _ u v
+  have r : expansion (cmat.in_max_compact n s) (fun t => dsnear.framed.term n s l g (cmat.line A H t))
+      (dsnear.framed.term n s l g A) (fun x => D x (cmat.orbit_value n (cmat.mul n (cmat.inv n A) H) x) cmat.null_matrix)
+    apply expansion.congr _ _ _ _ _ _ _ p
+    · intro t x k; unfold dsnear.framed.term
+      exact dsnear.paired.line n _ _ (cmat.inv n g) A H x t a k.2.2
+    · intro x k; rfl
+    intro x k; rfl
+  intro x k
+  have z := first_order.pointwise _ _ _ _ (expansion.first _ _ _ _ r) x k
+  exact dsnear.framed.derivative.unique n s l g A H x _ reg h k z

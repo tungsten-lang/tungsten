@@ -1,0 +1,163 @@
+-- Build the finite name of an arbitrary list of tame residue coordinates.
+import modular.cm_localized_packets
+import modular.cm_lattice_heisenberg
+
+-> TameFourierChart.coordinate_factors (A : TameFourierChart) (Q : TamePlaceList) (d N m : ℕ) (k l a : ℕ → ℕ) (t : ℕ) : FiniteVacuumPacket :=
+  let p := k t in let R := A.residues p in R.entry_packet d N m (l t) (Q.place p) (A.scale p) (R.rep (a t))
+
+-> TameFourierChart.coordinate_packet (A : TameFourierChart) (Q : TamePlaceList) (d N m J : ℕ) (k l a : ℕ → ℕ) : FiniteVacuumPacket :=
+  FiniteVacuumPacket.tensor d N m J (A.coordinate_factors Q d N m k l a)
+
++ TameFourierChart.coordinate_packet_spec (A : TameFourierChart) (Q : TamePlaceList) (d N m J : ℕ)
+    (k l a : ℕ → ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (chart : A.valid Q d N)
+    (places : ∀ p<Q.count, cfin_place (Q.place p))
+    (pair : ∀ p<Q.count, ∀ q<Q.count, ¬cnf_same (cm_field d N) (cm_conj_place (Q.place p)) (Q.place q))
+    (idx : ∀ t<J, k t<Q.count ∧ l t<m ∧ a t<(A.residues (k t)).count) :
+    let F := A.coordinate_packet Q d N m J k l a in
+    (∃ D : ℕ, 1≤D ∧ F.centers_cleared D) ∧
+    F.localized (cm_field d N) (Q.supported (cm_field d N)) ∧
+    ∀ z : (ℂ → ℝ) → ℕ → ℂ, (∀ i<m, cm_finite_phase.family (cm_field d N) (fun v => z v i)) →
+      (∀ t<J, Q.place (k t) (z (Q.place (k t)) (l t))≤1) →
+      F.schrodinger_modes d N z=
+        (if ∀ t<J, (A.residues (k t)).cell (Q.place (k t)) (z (Q.place (k t)) (l t)) (a t) then complex.one else complex.zero)
+  set E := cm_field d N with hE; set F := A.coordinate_factors Q d N m k l a with hF
+  set w := fun t => Q.place (k t) with hw; set R := fun t => A.residues (k t) with hR; set c := fun t => A.scale (k t) with hc
+  have member : ∀ t : ℕ, F t=(R t).entry_packet d N m (l t) (w t) (c t) ((R t).rep (a t)) := by intro t; rw [hF,hR,hw,hc]; rfl
+  have dim : ∀ t<J, (F t).coordinates=m := by intro t tt; rw [member t]; rfl
+  have count : ∀ t : ℕ, (F t).terms=(R t).count := by intro t; rw [member t]; rfl
+  have y : ∀ (t h : ℕ), (F t).center h=cm_adelic.entry_center d N (w t) (l t) (complex.mul (c t) ((R t).rep h)) := by intro t h; rw [member t]; rfl
+  have cv : ∀ t<J, (R t).covers E (w t) := by intro t tt; rw [hR,hw,hE]; exact chart.covers (k t) (idx t tt).1
+  have scale : ∀ t<J, cm_finite_phase.is_residue_scale d N (w t) (c t) := by intro t tt; rw [hc,hw]; exact chart.conductor (k t) (idx t tt).1
+  have pos : ∀ t<J, 0<(F t).terms := by intro t tt; rw [count t]; exact (cv t tt).pos
+  have form : A.coordinate_packet Q d N m J k l a=FiniteVacuumPacket.tensor d N m J F := by rw [hF]; rfl
+  have fam : ∀ t<J, ∀ h<(F t).terms, ∀ b<m, cm_finite_phase.family E (fun v => (F t).center h v b)
+    intro t tt h hh b bb; rw [count t] at hh; rw [y t h,hE]; apply cm_adelic.entry_family d N (w t) (l t) _ dp d4 hn nd
+    have f := cm_field.subfield d N dp d4 hn nd; rw [←hE] at f ⊢
+    exact f.1.2.2.2.2 _ _ (by rw [hE]; exact (scale t tt).mem) ((cv t tt).integral h hh).1
+  rw [form]; constructor
+  · apply FiniteVacuumPacket.tensor_clear d N m J F pos dim
+    intro t tt; rw [member t]; rw [hE] at cv
+    exact ResidueRepresentatives.entry_denominator (R t) d N m (l t) (w t) (c t) ((R t).rep (a t)) dp d4 hn nd (cv t tt) (scale t tt).mem
+  · constructor
+    · have each : ∀ t<J, (F t).localized E (Q.supported E)
+        intro t tt; refine ⟨pos t tt,?_,?_⟩
+        · intro h hh b bb; exact fam t tt h hh b (by rw [←dim t tt]; exact bb)
+        · intro h hh b bb v bad; rw [y t h]; apply cm_adelic.entry_center_off; intro same
+          apply bad; use k t; refine ⟨(idx t tt).1,?_⟩
+          have place : w t=Q.place (k t) := by rw [hw]
+          rw [←place]; rw [←hE] at same; exact cnf_same.symm E _ _ same
+      have nf := cm_field.cnf d N dp d4 hn nd; rw [hE] at each ⊢
+      exact FiniteVacuumPacket.tensor_localized d N m J F (Q.supported (cm_field d N)) nf dim each
+    · intro z fz integral
+      have polar : ∀ b : ℕ → ℕ, (∀ t<J, b t<(F t).terms) → cm_adelic.isotropic_centers m J (fun t => (F t).center (b t))
+        intro b bounds v e ee; by_cases hit : ∃ t<J, cnf_same E v (w t)
+        · obtain ⟨t,tt,here⟩ := hit; right; intro q qq; rw [y q (b q)]; apply cm_adelic.entry_center_off; intro bad
+          have closed := cm_field.conj_closed d N dp d4 hn nd; rw [←hE] at closed bad
+          have star := cnf_same.conjugate E closed v (w t) here
+          have cross := cnf_same.trans E _ _ _ (cnf_same.symm E _ _ star) bad
+          rw [hw] at cross; exact pair (k t) (idx t tt).1 (k q) (idx q qq).1 cross
+        · left; intro q qq; rw [y q (b q)]; apply cm_adelic.entry_center_off
+          have inv : cm_conj_place (cm_conj_place v)=v := by funext x; unfold cm_conj_place; rw [complex.conj_conj]
+          rw [inv,←hE]; intro same; exact hit ⟨q,qq,same⟩
+      rw [hE] at cv fam fz; rw [FiniteVacuumPacket.tensor_name d N m J F dp d4 hn nd pos dim polar fam z fz,←cprod_c.indicators]
+      apply cprod_c.congr; intro t tt
+      have R0 : R t=A.residues (k t) := by rw [hR]
+      have w0 : w t=Q.place (k t) := by rw [hw]
+      have good := idx t tt; have lt : a t<(R t).count := by rw [R0]; exact good.2.2
+      obtain ⟨p,pw⟩ := places (k t) good.1; rw [←w0] at pw
+      have near : ¬cnf_same (cm_field d N) (cm_conj_place (w t)) (w t) := by rw [w0,←hE]; exact pair (k t) good.1 (k t) good.1
+      have mem := (fz (l t) good.2.1).mem (w t) ⟨p,pw⟩
+      have coherent : ∀ v : ℂ → ℝ, cnf_same (cm_field d N) v (w t) → z v (l t)=z (w t) (l t) := by intro v h; exact (fz (l t) good.2.1).coherent v (w t) h
+      have sep := chart.separated (k t) good.1; rw [←R0,←w0] at sep
+      have it := integral t tt; rw [←w0] at it
+      rw [member t,ResidueRepresentatives.entry_name (R t) d N m (l t) (w t) (c t) ((R t).rep (a t)) dp d4 hn nd good.2.1 (cv t tt) (scale t tt) ((cv t tt).integral (a t) lt).1 near z mem coherent]
+      rw [ResidueRepresentatives.projector_cell (R t) d N p (w t) dp d4 hn nd pw (cv t tt) sep (c t) (scale t tt) _ mem it (a t) lt,R0,w0]
+
+#axioms TameFourierChart.coordinate_packet_spec
+
+-- Only the prescribed initial columns are sampled at tame places.
++ TameFourierChart.rectangular_name (A : TameFourierChart) (Q : TamePlaceList) (d N n r f : ℕ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (chart : A.valid Q d N) (rf : f≤r)
+    (places : ∀ k<Q.count, cfin_place (Q.place k))
+    (pair : ∀ k<Q.count, ∀ j<Q.count, ¬cnf_same (cm_field d N) (cm_conj_place (Q.place k)) (Q.place j))
+    (Y : ℕ → ℕ → ℂ) (ym : ∀ i<n, ∀ j<f, cm_field d N (Y i j))
+    (yi : ∀ k<Q.count, ∀ i<n, ∀ j<f, Q.place k (Y i j)≤1) :
+    ∃ F : FiniteVacuumPacket, F.coordinates=n*r ∧
+      (∀ h<F.terms, ∀ z : (ℂ → ℝ) → ℕ → ℂ, F.phase h z=cm_adelic.translate_phase d N F.coordinates (F.center h) z) ∧
+      (∃ D : ℕ, 1≤D ∧ F.centers_cleared D) ∧
+      F.localized (cm_field d N) (Q.supported (cm_field d N)) ∧
+      ∀ X : (ℂ → ℝ) → ℕ → ℕ → ℂ, (∀ t<n*r, cm_finite_phase.family (cm_field d N) (fun v => cm_adelic.flatten r X v t)) →
+      (∀ k<Q.count, ∀ i<n, ∀ j<f, Q.place k (X (Q.place k) i j)≤1) →
+      F.schrodinger_modes d N (cm_adelic.flatten r X)=
+        (if ∀ k<Q.count, ∀ i<n, ∀ j<f, nfres.cong (Q.place k) (X (Q.place k) i j) (Y i j) then complex.one else complex.zero)
+  set p := n*f with hp; set J := Q.count*p with hJ; set E := cm_field d N with hE
+  set k := fun t => t/p with hk; set i := fun t => (t%p)/f with hi; set j := fun t => (t%p)%f with hj
+  set l := fun t => i t*r+j t with hl
+  set P := fun t b => b<(A.residues (k t)).count ∧ (A.residues (k t)).cell (Q.place (k t)) (Y (i t) (j t)) b with hP
+  set a := fun t => choice (P t) with ha
+  have ij : ∀ t<J, k t<Q.count ∧ i t<n ∧ j t<f
+    intro t tt; have pp : 0<p := by by_contra no; have zero : p=0 := by omega; rw [hJ,zero,mul_zero.nat] at tt; omega
+    have ff : 0<f := by by_contra no; have zero : f=0 := by omega; rw [hp,zero,mul_zero.nat] at pp; omega
+    have mod := mod_lt.nat t p pp
+    exact ⟨by rw [hk]; exact (div_lt_iff_lt_mul.nat t Q.count p pp).mpr (by rw [←hJ]; exact tt),
+      by rw [hi]; exact (div_lt_iff_lt_mul.nat (t%p) n f ff).mpr (by rw [←hp]; exact mod),
+      by rw [hj]; exact mod_lt.nat (t%p) f ff⟩
+  have ac : ∀ t<J, P t (a t)
+    intro t tt; have ok := ij t tt; rw [ha]; apply choice.spec (P t); rw [hP]
+    obtain ⟨b,bb,cell,_⟩ := ResidueRepresentatives.unique_cell (A.residues (k t)) E (Q.place (k t))
+      (by rw [hE]; exact chart.covers (k t) ok.1) (Y (i t) (j t)) (ym (i t) ok.2.1 (j t) ok.2.2) (yi (k t) ok.1 (i t) ok.2.1 (j t) ok.2.2)
+    exact ⟨b,bb,cell⟩
+  have idx : ∀ t<J, k t<Q.count ∧ l t<n*r ∧ a t<(A.residues (k t)).count
+    intro t tt; have bound := ij t tt; have aa := ac t tt; rw [hP] at aa
+    refine ⟨bound.1,?_,aa.1⟩; rw [hl]
+    have lt := bound.2.2; have up := bound.2.1
+    have step : (i t+1)*r≤n*r := mul_le_mul_right.nat r (i t+1) n (by omega)
+    nlinarith
+  set F := A.coordinate_packet Q d N (n*r) J k l a with hF
+  have dim : F.coordinates=n*r := by rw [hF]; rfl
+  have physical : ∀ h<F.terms, ∀ z : (ℂ → ℝ) → ℕ → ℂ, F.phase h z=cm_adelic.translate_phase d N F.coordinates (F.center h) z := by intro h hh z; rw [hF]; rfl
+  have spec := TameFourierChart.coordinate_packet_spec A Q d N (n*r) J k l a dp d4 hn nd chart places (by rw [←hE]; exact pair) idx; rw [←hF] at spec
+  have localized := spec.2.1; rw [←hE] at localized
+  use F; refine ⟨dim,physical,spec.1,localized,?_⟩; intro X fam integral
+  have flat : ∀ t<J, ∀ v : ℂ → ℝ, cm_adelic.flatten r X v (l t)=X v (i t) (j t)
+    intro t tt v; have bound := (ij t tt).2.2; have jr : j t<r := by omega
+    rw [hl]; unfold cm_adelic.flatten; have rp : 0<r := by omega
+    have eq := div_mod_unique.nat (i t*r+j t) r (i t) (j t) (by ring) jr
+    rw [←eq.1,←eq.2]
+  have near : ∀ t<J, (A.residues (k t)).cell (Q.place (k t)) (cm_adelic.flatten r X (Q.place (k t)) (l t)) (a t) ↔
+      nfres.cong (Q.place (k t)) (X (Q.place (k t)) (i t) (j t)) (Y (i t) (j t))
+    intro t tt; rw [flat t tt]; have aa := ac t tt; rw [hP] at aa; obtain ⟨q,pw⟩ := places (k t) (ij t tt).1
+    set R := A.residues (k t) with hR; set w := Q.place (k t) with hw; set x := X w (i t) (j t) with hx; set y := Y (i t) (j t) with hy
+    have yc := (ResidueRepresentatives.cell_iff_ball R q w pw y (a t)).mp aa.2
+    rw [ResidueRepresentatives.cell_iff_ball R q w pw x (a t)]; constructor
+    · intro hit; exact nfres.cong.trans q w pw x (R.rep (a t)) y hit.1 (nfres.cong.symm q w pw y _ yc.1)
+    · intro hit; exact ⟨nfres.cong.trans q w pw x y _ hit yc.1,yc.2⟩
+  have grid : (∀ t<J, nfres.cong (Q.place (k t)) (X (Q.place (k t)) (i t) (j t)) (Y (i t) (j t))) ↔
+      (∀ b<Q.count, ∀ u<n, ∀ v<f, nfres.cong (Q.place b) (X (Q.place b) u v) (Y u v))
+    constructor
+    · intro all b bb u uu v vv
+      set t := b*p+u*f+v with ht
+      have ff : 0<f := by omega
+      have pp : 0<p := by rw [hp]; exact mul_pos.nat _ _ (by omega) ff
+      have up : (u+1)*f≤p := by rw [hp]; exact mul_le_mul_right.nat f (u+1) n (by omega)
+      have uv : u*f+v<p := by nlinarith
+      have bq : (b+1)*p≤J := by rw [hJ]; exact mul_le_mul_right.nat p (b+1) Q.count (by omega)
+      have tt : t<J := by rw [ht]; nlinarith
+      have eq : t=b*p+(u*f+v) := by rw [ht]; ring
+      have qr := div_mod_unique.nat t p b (u*f+v) (by rw [eq]; ring) uv
+      have qr' := div_mod_unique.nat (u*f+v) f u v (by ring) vv
+      have qa : k t=b := by rw [hk]; exact qr.1.symm
+      have qi : i t=u := by rw [hi,←qr.2]; exact qr'.1.symm
+      have rj : j t=v := by rw [hj,←qr.2]; exact qr'.2.symm
+      have yes := all t tt; rw [qa,qi,rj] at yes; exact yes
+    · intro all t tt; have b := ij t tt; exact all (k t) b.1 (i t) b.2.1 (j t) b.2.2
+  rw [hE] at fam
+  have mode := spec.2.2 (cm_adelic.flatten r X) fam (by intro t tt; rw [flat t tt]; have b := ij t tt; exact integral (k t) b.1 (i t) b.2.1 (j t) b.2.2)
+  have cells : (∀ t<J, (A.residues (k t)).cell (Q.place (k t)) (cm_adelic.flatten r X (Q.place (k t)) (l t)) (a t)) ↔
+      (∀ b<Q.count, ∀ u<n, ∀ v<f, nfres.cong (Q.place b) (X (Q.place b) u v) (Y u v))
+    constructor
+    · intro each; apply grid.mp; intro t tt; exact (near t tt).mp (each t tt)
+    · intro each t tt; exact (near t tt).mpr (grid.mpr each t tt)
+  rw [cells] at mode; exact mode
+
+#axioms TameFourierChart.rectangular_name

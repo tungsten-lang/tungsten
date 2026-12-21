@@ -1,0 +1,99 @@
+-- Nonprincipal ultrafilters on the natural numbers. Extracted from
+-- the opening of algebra.tame_hilbert90 in the RH source snapshot.
+import algebra.valuation_zorn
+
+prop_structure nfilter.IsFilter (F : (ℕ → Prop) → Prop) :=
+  univ_mem : F (fun _ => True)
+  not_empty : ¬ F (fun _ => False)
+  inter_mem : ∀ A B : ℕ → Prop, F A → F B → F (fun n => A n ∧ B n)
+  upward : ∀ A B : ℕ → Prop, F A → (∀ n, A n → B n) → F B
+
+prop_structure nfilter.IsNonPrincipalUltrafilter (U : (ℕ → Prop) → Prop) :=
+  filter : nfilter.IsFilter U
+  cofinite : ∀ N : ℕ, U (fun n => N ≤ n)
+  ultra : ∀ A : ℕ → Prop, U A ∨ U (fun n => ¬ A n)
+
+-- The cofinite filter on ℕ.
+-> nfilter.cofinite_filter (A : ℕ → Prop) : Prop :=
+  ∃ N : ℕ, ∀ n : ℕ, N ≤ n → A n
+
++ nfilter.cofinite_is_filter : nfilter.IsFilter nfilter.cofinite_filter
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact ⟨0, fun _ _ => trivial⟩
+  · intro h; obtain ⟨N, hN⟩ := h; exact hN N (by omega)
+  · intro A B hA hB
+    obtain ⟨N1, hN1⟩ := hA; obtain ⟨N2, hN2⟩ := hB
+    refine ⟨N1 + N2, fun n hn => ⟨hN1 n (by omega), hN2 n (by omega)⟩⟩
+  · intro A B hA hAB
+    obtain ⟨N, hN⟩ := hA
+    exact ⟨N, fun n hn => hAB n (hN n hn)⟩
+
++ nfilter.exists_nonprincipal_ultrafilter : ∃ U : (ℕ → Prop) → Prop, nfilter.IsNonPrincipalUltrafilter U
+  set P : ((ℕ → Prop) → Prop) → Prop := fun F => nfilter.IsFilter F ∧ ∀ A : ℕ → Prop, nfilter.cofinite_filter A → F A with hP_def
+  set le : ((ℕ → Prop) → Prop) → ((ℕ → Prop) → Prop) → Prop := fun F G => ∀ A : ℕ → Prop, F A → G A with hle_def
+  set lub : (((ℕ → Prop) → Prop) → Prop) → ((ℕ → Prop) → Prop) := fun C A => ∃ F, C F ∧ F A with hlub_def
+  have hbot_P : P nfilter.cofinite_filter := by rw [hP_def]; exact ⟨nfilter.cofinite_is_filter, fun A hA => hA⟩
+  have hbot_le : ∀ F, P F → le nfilter.cofinite_filter F := by intro F hF; rw [hP_def] at hF; rw [hle_def]; exact hF.2
+  have hrefl : ∀ F, P F → le F F := by intro F _; rw [hle_def]; exact fun A hA => hA
+  have htrans : ∀ F G H, P F → P G → P H → le F G → le G H → le F H := by
+    intro F G H _ _ _ hFG hGH; rw [hle_def] at hFG hGH ⊢; exact fun A hA => hGH A (hFG A hA)
+  have hanti : ∀ F G, P F → P G → le F G → le G F → F = G
+    intro F G _ _ hFG hGF; rw [hle_def] at hFG hGF; funext A; exact ⟨hFG A, hGF A⟩
+  have hlub : ∀ C, (∃ F0, C F0) → (∀ F, C F → P F) → sernau.bw_is_chain le C →
+      P (lub C) ∧ (∀ F, C F → le F (lub C)) ∧ (∀ Z, P Z → (∀ F, C F → le F Z) → le (lub C) Z)
+    intro C hCne hCP hCh
+    obtain ⟨F0, hF0⟩ := hCne
+    have hCP' : ∀ F, C F → nfilter.IsFilter F ∧ ∀ A : ℕ → Prop, nfilter.cofinite_filter A → F A
+      intro F hFC; have h := hCP F hFC; rw [hP_def] at h; exact h
+    rw [hP_def, hle_def, hlub_def]
+    refine ⟨⟨⟨?_, ?_, ?_, ?_⟩, ?_⟩, ?_, ?_⟩
+    · exact ⟨F0, hF0, (hCP' F0 hF0).1.univ_mem⟩
+    · intro hem; obtain ⟨F, hFC, hFem⟩ := hem; exact (hCP' F hFC).1.not_empty hFem
+    · intro A B hA hB
+      obtain ⟨FA, hFAC, hFAA⟩ := hA; obtain ⟨FB, hFBC, hFBB⟩ := hB
+      obtain hAB | hBA := hCh FA FB hFAC hFBC
+      · rw [hle_def] at hAB; exact ⟨FB, hFBC, (hCP' FB hFBC).1.inter_mem A B (hAB A hFAA) hFBB⟩
+      · rw [hle_def] at hBA; exact ⟨FA, hFAC, (hCP' FA hFAC).1.inter_mem A B hFAA (hBA B hFBB)⟩
+    · intro A B hA hAB
+      obtain ⟨F, hFC, hFA⟩ := hA
+      exact ⟨F, hFC, (hCP' F hFC).1.upward A B hFA hAB⟩
+    · intro A hA; exact ⟨F0, hF0, (hCP' F0 hF0).2 A hA⟩
+    · intro F hFC A hFA; exact ⟨F, hFC, hFA⟩
+    · intro Z _ hCZ A hA; obtain ⟨F, hFC, hFA⟩ := hA; exact hCZ F hFC A hFA
+  obtain ⟨U, hUP, hUmax⟩ := zorn.exists_maximal P le nfilter.cofinite_filter lub hbot_P hbot_le hrefl htrans hanti hlub
+  rw [hP_def] at hUP
+  refine ⟨U, ⟨hUP.1, ?_, ?_⟩⟩
+  · intro N; exact hUP.2 (fun n => N ≤ n) ⟨N, fun n hn => hn⟩
+  · intro A
+    by_cases hUA : U A
+    · left; exact hUA
+    · right
+      have hne_inter : ∀ B : ℕ → Prop, U B → ∃ n : ℕ, B n ∧ ¬ A n
+        intro B hUB; by_contra hno
+        have hsub : ∀ n : ℕ, B n → A n
+          intro n hBn; by_contra hnAn; exact hno ⟨n, hBn, hnAn⟩
+        exact hUA (hUP.1.upward B A hUB hsub)
+      set G : (ℕ → Prop) → Prop := fun C => ∃ B : ℕ → Prop, U B ∧ ∀ n : ℕ, B n → ¬ A n → C n with hG_def
+      have hUG : le U G := by rw [hle_def, hG_def]; exact fun B hUB => ⟨B, hUB, fun n hBn _ => hBn⟩
+      have hGP : P G
+        rw [hP_def, hG_def]
+        refine ⟨⟨?_, ?_, ?_, ?_⟩, fun C hC => by have h := hUG; rw [hle_def, hG_def] at h; exact h C (hUP.2 C hC)⟩
+        · exact ⟨fun _ => True, hUP.1.univ_mem, fun _ _ _ => trivial⟩
+        · intro hem; obtain ⟨B, hUB, hB⟩ := hem
+          obtain ⟨n, hBn, hnAn⟩ := hne_inter B hUB; exact hB n hBn hnAn
+        · intro C1 C2 h1 h2
+          obtain ⟨B1, hUB1, hB1⟩ := h1; obtain ⟨B2, hUB2, hB2⟩ := h2
+          refine ⟨fun n => B1 n ∧ B2 n, hUP.1.inter_mem B1 B2 hUB1 hUB2, fun n hBn hnAn => ⟨hB1 n hBn.1 hnAn, hB2 n hBn.2 hnAn⟩⟩
+        · intro C1 C2 h1 h12
+          obtain ⟨B, hUB, hB⟩ := h1
+          exact ⟨B, hUB, fun n hBn hnAn => h12 n (hB n hBn hnAn)⟩
+      have hGU : G = U := hUmax G hGP hUG
+      rw [← hGU, hG_def]
+      exact ⟨fun _ => True, hUP.1.univ_mem, fun _ _ hnAn => hnAn⟩
+
+-> nfilter.hyperfilter : (ℕ → Prop) → Prop :=
+  choice nfilter.IsNonPrincipalUltrafilter
+
++ nfilter.hyperfilter_spec : nfilter.IsNonPrincipalUltrafilter nfilter.hyperfilter
+  unfold nfilter.hyperfilter
+  exact choice.spec nfilter.IsNonPrincipalUltrafilter nfilter.exists_nonprincipal_ultrafilter

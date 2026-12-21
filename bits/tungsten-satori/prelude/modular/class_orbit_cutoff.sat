@@ -1,0 +1,90 @@
+-- Terms from a subgroup at the identity label form a group at each class.
+-- Its action may be nonunital outside the space of normalized inputs.
+import modular.relative_positions
+
+-> amp.stabilizer (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (e i : ℕ) (a : α) : Prop :=
+  O i e i a ∧ H a
+
++ amp.stabilizer.sub (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (i : ℕ) (hi : i<n) : cspa.sub D (amp.stabilizer O H e i) one mul inv
+  refine ⟨?_,⟨pos.id i hi,h.one_in⟩,?_,?_⟩
+  · intro a ha; exact h.le a ha.2
+  · intro a b ha hb
+    have m := pos.compose i hi e G.one_lt i hi e G.one_lt i hi a b ha.1 hb.1
+    rw [G.one_mul e G.one_lt] at m; exact ⟨m,h.mul_in a b ha.2 hb.2⟩
+  intro a ha
+  have z := pos.inverse i hi e G.one_lt i hi a ha.1
+  have t := G.inv_mul e G.one_lt
+  rw [G.mul_one _ (G.inv_lt e G.one_lt)] at t
+  rw [t] at z; exact ⟨z,h.inv_in a ha.2⟩
+
+-> amp.orbit (U : α → Prop) (pull : α → β → β) (y z : β) : Prop :=
+  ∃ a, U a ∧ pull a y=z
+
++ amp.orbit.translate (U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (a : α) (ha : U a) (y : β) : amp.orbit U pull (pull a y)=amp.orbit U pull y
+  funext z; constructor
+  · intro h; obtain ⟨b,hb,t⟩ := h
+    exact ⟨mul a b,g.mul_in a b ha hb,by rw [act a b ha hb,t]⟩
+  intro h; obtain ⟨b,hb,t⟩ := h
+  have q := g.mul_in _ _ (g.inv_in a ha) hb
+  refine ⟨mul (inv a) b,q,?_⟩
+  rw [←act a _ ha q,←g.assoc a (inv a) b ha (g.inv_in a ha) hb,g.mul_inv a ha,g.one_mul b hb,t]
+
+-- A selector can depend on the entire orbit. Restrict to the free part
+-- to ensure that distinct group elements never select the same point.
+-> amp.cell (U : α → Prop) (one : α) (pull : α → β → β) (pick : (β → Prop) → β) (y : β) : Prop :=
+  pick (amp.orbit U pull y)=y ∧ pull one y=y ∧ ∀ a, U a → pull a y=y → a=one
+
+-> amp.indicator (C : β → Prop) (y : β) : ℂ := if C y then complex.one else complex.zero
+
++ amp.cell.separate (U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : (β → Prop) → β) (a : α) (ha : U a) (y : β)
+    (c : amp.cell U one pull pick y) (d : amp.cell U one pull pick (pull a y)) : a=one
+  have e := d.1
+  rw [amp.orbit.translate U one mul inv g pull act a ha y,c.1] at e
+  exact c.2.2 a ha e.symm
+
++ amp.cell.cover (U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : (β → Prop) → β) (choose : ∀ S, (∃ y, S y) → S (pick S))
+    (y : β) (free : ∀ a b, U a → U b → pull a y=pull b y → a=b) :
+    ∃ a, U a ∧ amp.cell U one pull pick (pull a y) ∧
+      ∀ b, U b → amp.cell U one pull pick (pull b y) → b=a
+  have hit := choose (amp.orbit U pull y) ⟨pull one y,one,g.one_in,by rfl⟩
+  obtain ⟨a,ha,e⟩ := hit
+  have who : ∀ b, U b → pick (amp.orbit U pull (pull b y))=pull b y → b=a
+    intro b hb eq
+    rw [amp.orbit.translate U one mul inv g pull act b hb y] at eq
+    exact free b a hb ha (by rw [e,eq])
+  refine ⟨a,ha,?_,by intro b hb c; exact who b hb c.1⟩
+  refine ⟨?_,?_,?_⟩
+  · rw [amp.orbit.translate U one mul inv g pull act a ha y]; exact e.symm
+  · rw [←act a one ha g.one_in,g.mul_one a ha]
+  intro b hb fix
+  rw [←act a b ha hb] at fix
+  have z := free _ a (g.mul_in a b ha hb) ha fix
+  have t := cspa.inv_cancel_left U one mul inv g a b ha hb
+  rw [z,g.inv_mul a ha] at t; exact t.symm
+
++ amp.cell.sum (U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : (β → Prop) → β) (choose : ∀ S, (∃ y, S y) → S (pick S))
+    (y : β) (free : ∀ a b, U a → U b → pull a y=pull b y → a=b) :
+    cfam_sum U (fun b => amp.indicator (amp.cell U one pull pick) (pull b y)) complex.one
+  obtain ⟨a,ha,c,only⟩ := amp.cell.cover U one mul inv g pull act pick choose y free
+  have off : ∀ b, U b → b≠a → amp.indicator (amp.cell U one pull pick) (pull b y)=complex.zero
+    intro b hb diff
+    have no : ¬amp.cell U one pull pick (pull b y) := by intro h; exact diff (only b hb h)
+    unfold amp.indicator; rw [if_neg no]
+  have t := cfam_sum.of_single_support U (fun b => amp.indicator (amp.cell U one pull pick) (pull b y)) a ha off
+  unfold amp.indicator at t; rw [if_pos c] at t; exact t

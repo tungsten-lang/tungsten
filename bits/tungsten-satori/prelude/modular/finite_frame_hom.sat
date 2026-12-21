@@ -1,0 +1,72 @@
+-- Lowered Hom coordinates, with source and target frames both
+-- acting covariantly. The operator on functions is the adjoint.
+import modular.finite_frame_duality
+import modular.cm_hom_weil_pair
+
+-> fher.hom (r : ℕ) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : ((ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  frame_ring.star_mat (chwp.pt r B A)
+
++ fher.hom_prod (n r : ℕ) (rp : 0<r) (A B C D : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) :
+    frame_ring.prod (n*r) (fher.hom r A B) (fher.hom r C D)=
+      fher.hom r (frame_ring.prod n A C) (frame_ring.prod r B D)
+  unfold fher.hom; rw [fher.prod_star]
+  have eq : frame_ring.prod (n*r) (chwp.pt r D C) (chwp.pt r B A)=
+      chwp.pt r (frame_ring.prod r B D) (frame_ring.prod n A C)
+    exact chwp.pt_mul n r rp B D A C
+  rw [eq]
+
++ fher.hom_apply (r : ℕ) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (i j : ℕ) :
+    fher.hom r A B w i j=complex.mul (A w (i/r) (j/r))
+      (complex.conj (B (cm_conj_place w) (i%r) (j%r)))
+  unfold fher.hom frame_ring.star_mat
+  rw [chwp.pt_w,ccpa.ginv_eq]; unfold cmat.adj cmat.kronecker cmat.transpose
+  rw [complex.conj_mul,complex.conj_conj,cwfc.conj_twice]
+
++ fher.hom_star (r : ℕ) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) :
+    frame_ring.star_mat (fher.hom r A B)=fher.hom r (frame_ring.star_mat A) (frame_ring.star_mat B)
+  unfold fher.hom; rw [fher.star_star]
+  funext w; funext i; funext j
+  rw [chwp.pt_w,ccpa.ginv_eq]
+  unfold frame_ring.star_mat chwp.pt cm_adelic.hom_action ccpa.ginv cmat.kronecker cmat.transpose cmat.adj
+  simp only [complex.conj_mul,complex.conj_conj,cwfc.conj_twice]
+
++ fher.hom_matrix (r : ℕ) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) :
+    fher.hom r A B=cm_adelic.hom_action r A (frame_ring.star_mat B)
+  funext w; funext i; funext j; rw [fher.hom_apply]
+  unfold cm_adelic.hom_action cmat.kronecker cmat.transpose frame_ring.star_mat cmat.adj; trivial
+
++ fher.hom_rep (E : ℂ → Prop) (F : frame_ring.base E) (n r : ℕ) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (a : fher.rep E n n A) (b : fher.rep E r r B) : fher.rep E (n*r) (n*r) (fher.hom r A B)
+  rw [fher.hom_matrix]
+  have star := fher.star_rep E F r r B b
+  unfold fher.rep at star a ⊢
+  exact cm_adelic.hom_action.represented E F.field n r A (frame_ring.star_mat B) a star
+
++ fher.hom_mv (n r : ℕ) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (i j : ℕ) (hj : j<r) :
+    clus.mv (n*r) (fher.hom r A B) x w (i*r+j)=
+      cmat.mul n (A w) (cmat.mul r (cm_adelic.unflatten r x w) (frame_ring.star_mat B w)) i j
+  have eq := cm_adelic.hom_action.flatten n r A (frame_ring.star_mat B) (cm_adelic.unflatten r x)
+  rw [cm_adelic.flatten_unflatten] at eq
+  have h := div_mod_unique.nat (i*r+j) r i j (by ring) hj
+  rw [fher.hom_matrix,eq]; unfold cm_adelic.flatten cmat.place_product
+  rw [←h.1,←h.2,cmat.mul_rect_assoc]
+
++ fher.hom_int (E : ℂ → Prop) (F : frame_ring.base E) (n r : ℕ) (rp : 0<r) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (a : frame_ring.matrix E n n A) (b : frame_ring.matrix E r r B) :
+    frame_ring.matrix E (n*r) (n*r) (fher.hom r A B)
+  intro i hi j hj
+  have x := a _ ((div_lt_iff_lt_mul.nat i n r rp).mpr hi) _ ((div_lt_iff_lt_mul.nat j n r rp).mpr hj)
+  have y := b _ (mod_lt.nat i r rp) _ (mod_lt.nat j r rp)
+  simp only [fher.hom_apply]
+  exact frame_ring.entry.mul E F _ _ x (frame_ring.entry.star E F _ y)
+
++ fher.hom_id (n r : ℕ) (rp : 0<r) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ)
+    (a : cmat.eq_on n (A w) cmat.id) (b : cmat.eq_on r (B (cm_conj_place w)) cmat.id) :
+    cmat.eq_on (n*r) (fher.hom r A B w) cmat.id
+  intro i hi j hj
+  have x := a _ ((div_lt_iff_lt_mul.nat i n r rp).mpr hi) _ ((div_lt_iff_lt_mul.nat j n r rp).mpr hj)
+  have y := b _ (mod_lt.nat i r rp) _ (mod_lt.nat j r rp)
+  have same : ∀ k l, complex.conj (cmat.id k l)=cmat.id k l
+    intro k l; change cmat.adj cmat.id l k=cmat.id k l
+    rw [cmat.adj_id]; exact cmat.transpose_id k l
+  rw [fher.hom_apply,x,y,same]; exact cmat.kronecker_id n r rp i j hi hj

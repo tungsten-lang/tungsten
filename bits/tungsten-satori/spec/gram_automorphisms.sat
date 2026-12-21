@@ -1,0 +1,4 @@
+import algebra.gram_automorphisms
+
+#axioms cmat.map_gram_cols_abs_le
+#axioms cmat.map_gram_cols_blocks_le

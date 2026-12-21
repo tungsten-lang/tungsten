@@ -1,0 +1,5 @@
+import modular.translated_weight
+
+#axioms amp.changed_cutoff.translate
+#axioms amp.delta_block.value
+#axioms amp.data.of_positions

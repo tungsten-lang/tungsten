@@ -1,0 +1,107 @@
+-- Select a subfamily of columns of a split injection.
+import finite_transversal
+import modular.finite_frame_vectors
+import modular.finite_axis_action
+import modular.finite_column_actions
+
+-> fher.select (e : ℕ → ℕ) (w : ℂ → ℝ) (i j : ℕ) : ℂ := cmat.id i (e j)
+
++ fher.select.rep (d N q p : ℕ) (field : ctp.field_ok d N) (e : ℕ → ℕ) :
+    fher.rep (cm_field d N) q p (fher.select e)
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  intro i hi j hj; exact cmat.identity_represented _ _ nf i (e j)
+
++ fher.frame.select (E : ℂ → Prop) (m q p : ℕ) (K : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (k : fher.frame E m q K)
+    (e : ℕ → ℕ) (lt : ∀ i<p, e i<q) (inj : ∀ i<p, ∀ j<p, e i=e j → i=j) :
+    fher.frame E m p (frame_ring.prod q K (fher.select e))
+  have eq : ∀ w i, ∀ j<p, frame_ring.prod q K (fher.select e) w i j=K w i (e j)
+    intro w i j hj; exact cmat.mul_id_right q (K w) i (e j) (lt j hj)
+  obtain ⟨L,l,left⟩ := k.section
+  refine ⟨?_,(fun w i j => L w (e i) j),?_,?_⟩
+  · intro i hi j hj; simp only [eq _ _ j hj]; exact k.rep i hi (e j) (lt j hj)
+  · intro i hi j hj; exact l (e i) (lt i hi) j hj
+  intro w i hi j hj
+  have t := left w (e i) (lt i hi) (e j) (lt j hj)
+  have u : cmat.id (e i) (e j)=cmat.id i j
+    unfold cmat.id; by_cases h : e i=e j
+    · rw [if_pos h,if_pos (inj i hi j hj h)]
+    rw [if_neg h,if_neg (by intro a; rw [a] at h; exact h rfl)]
+  rw [u] at t; unfold cmat.mul at t ⊢
+  simp only [eq _ _ j hj]; exact t
+
++ fher.select.hit (p : ℕ) (e : ℕ → ℕ) (inj : ∀ i<p, ∀ j<p, e i=e j → i=j)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (i : ℕ) (hi : i<p) :
+    clus.mv p (fher.select e) x w (e i)=x w i
+  unfold clus.mv
+  rw [←csum.single p i (x w) hi]
+  apply csum.congr; intro j hj; unfold fher.select cmat.id
+  by_cases h : j=i
+  · rw [h,if_pos (by rfl),if_pos (by rfl),complex.one_mul]
+  have ne : e i≠e j := by intro t; exact h (inj i hi j hj t).symm
+  rw [if_neg ne,if_neg h,complex.zero_mul]
+
++ fher.select.zero (p : ℕ) (e : ℕ → ℕ) (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (i : ℕ)
+    (off : ∀ j<p, i≠e j) : clus.mv p (fher.select e) x w i=complex.zero
+  unfold clus.mv; apply csum.zero_of_all_zero; intro j hj
+  unfold fher.select cmat.id; rw [if_neg (off j hj),complex.zero_mul]
+
+-> fher.scale_some (S : ℕ → Prop) (u : ((ℂ → ℝ) → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (i : ℕ) : ℂ :=
+  if S i then complex.mul (u w) (x w i) else x w i
+
++ fher.scale_some.rep (d N q : ℕ) (F : frame_ring.base (cm_field d N))
+    (S : ℕ → Prop) (u : ((ℂ → ℝ) → ℂ)) (ru : cm_finite_phase.represented (cm_field d N) u)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N q x) : csdr.rep_pt d N q (fher.scale_some S u x)
+  intro i hi; unfold fher.scale_some; by_cases h : S i
+  · simp only [if_pos h]; exact cm_finite_phase.represented.mul _ F.field u (fun w => x w i) ru (rx i hi)
+  simp only [if_neg h]; exact rx i hi
+
++ fher.select.undo (q p : ℕ) (S : ℕ → Prop) (e : ℕ → ℕ)
+    (tab : transversal (fun i => i<q ∧ S i) (fun i j => i=j) p e)
+    (u v : ((ℂ → ℝ) → ℂ)) (inv : ∀ w, complex.mul (u w) (v w)=complex.one)
+    (I : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (sc : cwct.scalar_on p I u)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (fw : cfin_place w) (i : ℕ) (hi : i<q) :
+    fher.scale_some S v (clus.mv p (fher.select e) (clus.mv p I x)) w i=clus.mv p (fher.select e) x w i
+  unfold fher.scale_some; by_cases h : S i
+  · obtain ⟨j,hj,t⟩ := tab.2.2 i ⟨hi,h⟩
+    rw [if_pos h,←t,fher.select.hit p e tab.2.1 _ w j hj,fher.select.hit p e tab.2.1 _ w j hj,sc x w fw j hj,←complex.mul_assoc,complex.mul_comm (v w),inv,complex.one_mul]
+  have off : ∀ j<p, i≠e j
+    intro j hj eq; apply h; rw [eq]; exact (tab.1 j hj).2
+  rw [if_neg h,fher.select.zero p e _ w i off,fher.select.zero p e _ w i off]
+
++ fher.select.diff (d N q p : ℕ) (F : frame_ring.base (cm_field d N))
+    (S : ℕ → Prop) (e : ℕ → ℕ) (tab : transversal (fun i => i<q ∧ S i) (fun i j => i=j) p e)
+    (v : ((ℂ → ℝ) → ℂ)) (rv : cm_finite_phase.represented (cm_field d N) v) (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N q x) :
+    ∃ y, csdr.rep_pt d N p y ∧ clus.mv p (fher.select e) y=
+      (fun w i => if i<q then complex.sub (x w i) (fher.scale_some S v x w i) else complex.zero)
+  have r := fher.scale_some.rep d N q F S v rv x rx
+  refine ⟨fun w j => complex.sub (x w (e j)) (fher.scale_some S v x w (e j)),?_,?_⟩
+  · intro j hj; have lt := (tab.1 j hj).1
+    exact cm_finite_phase.represented.sub _ F.field _ _ (rx _ lt) (r _ lt)
+  funext w; funext i; by_cases h : i<q ∧ S i
+  · obtain ⟨j,hj,t⟩ := tab.2.2 i h
+    rw [if_pos h.1,←t,fher.select.hit p e tab.2.1 _ w j hj]
+  have off : ∀ j<p, i≠e j
+    intro j hj eq; apply h; rw [eq]; exact tab.1 j hj
+  rw [fher.select.zero p e _ w i off]; by_cases hi : i<q
+  · have no : ¬S i := by intro a; exact h ⟨hi,a⟩
+    rw [if_pos hi]; unfold fher.scale_some; rw [if_neg no]; ring
+  rw [if_neg hi]
+
++ cwct.columns.axis_entry (n b : ℕ) (bp : 0<b) (u : ((ℂ → ℝ) → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ))
+    (w : ℂ → ℝ) (i : ℕ) (hi : i<n*b) :
+    clus.mv (n*b) (cwct.columns b (cwct.axis u)) x w i=
+      (if i%b=0 then complex.mul (cwct.star_value u w) (x w i) else x w i)
+  rw [cwct.columns.entry n b bp _ x w i hi]
+  have eq : ∀ j, complex.conj (cwct.axis u (cm_conj_place w) (i%b) j)=cwct.axis (cwct.star_value u) w j (i%b)
+    intro j; rw [←cwct.axis.inverse,ccpa.ginv_eq]; rfl
+  simp only [eq]
+  have t := cmat.dilate.right b 0 (cwct.star_value u w) (fun _ k => x w (b*(i/b)+k)) 0 (i%b) (mod_lt.nat i b bp)
+  have d := div_add_mod.nat i b
+  have a : b*(i/b)+i%b=i := by nlinarith
+  unfold cmat.mul at t; rw [a] at t
+  have y : csum b (fun j => complex.mul (cwct.axis (cwct.star_value u) w j (i%b)) (x w (b*(i/b)+j)))=
+      csum b (fun j => complex.mul (x w (b*(i/b)+j)) (cmat.dilate 0 (cwct.star_value u w) j (i%b)))
+    apply csum.congr; intro j hj; rw [complex.mul_comm]; rfl
+  rw [y,t]; by_cases h : i%b=0
+  · rw [if_pos h,if_pos h,complex.mul_comm]
+  rw [if_neg h,if_neg h,complex.mul_one]

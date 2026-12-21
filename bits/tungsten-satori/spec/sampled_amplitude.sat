@@ -1,0 +1,4 @@
+import modular.sampled_amplitude
+
+#axioms amp.integral.samples
+#axioms amp.sampled.cell

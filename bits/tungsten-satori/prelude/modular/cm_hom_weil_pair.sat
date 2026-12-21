@@ -1,0 +1,502 @@
+-- The two-sided finite Weil operator ω(g, h) on Hom data (K2 consumers of satori-rh/THEOREM_A_CM_MAP.md §5: the named
+-- hypotheses `ckgn.int_tests` and ccsz's `hT`; Lean GC = grh-compact/src: Lib/Weil/Construction/PairDefs.lean `G.onHom`,
+-- `pairWeil`, Lib/Weil/CompactLift/BranchingPeriod.lean `pairWeilFinite`, `Kernel.ω_ω`).
+--
+-- Conventions of modular/cm_weil_operator.sat (cwop.), cm_weil_finite_cocycle.sat (cwfc.: ω_c(G) = `cwfc.Om`, act convention
+-- ω(A) ω(B) = ω(B A)), cm_hom_weil_action.sat (`cm_adelic.hom_action r h g` = kron(h, gᵀ), row-major N × n matrices, X ↦ h X g),
+-- g⁻¹ = `ccpa.ginv g` (w ↦ g(w̄)†), admissible = `cwct.ok` (left unitary, represented entries), N1 = cm_N1 N0 s.
+-- g (rank n) acts through the n-side, h (rank N) through the N-side, on the Hom space of rank N n.
+--
+-- This module proves (0 custom axioms):
+--   1. THE HOM POINT `chwp.pt n g h` = hom_action n h⁻¹ g = kron(h⁻¹, gᵀ): the matrix of X ↦ h⁻¹ X g (`chwp.pt_flatten`), i.e.
+--      Lean's onHom (X ↦ h X g⁻¹) read in the act convention (ω_act(G) extends f ↦ f ∘ G).  Admissible for admissible g, h
+--      (`chwp.pt_ok`), integral above p when g, h are (`chwp.pt_int`), and EXACTLY multiplicative:
+--      pt(gb, hb) · pt(ga, ha) = pt(ga gb, ha hb) as place families (`chwp.pt_mul`, n > 0).
+--   2. THE TWO-SIDED OPERATOR `chwp.om` ω(g, h) = ω_act(pt g h) with Codex's saturation scalar `cwop.act_scalar`, and
+--      (a) EXACT GROUP LAW (Lean `Kernel.ω_ω`): ω(ga, ha) ω(gb, hb) f = ω(ga gb, ha hb) f on the class cwfc.fin at represented
+--          points (`chwp.om_mul`, from `cirs.omega_mul_exact` and `chwp.pt_mul`; no cocycle);
+--      (b) FACTORIZATION: ω(g, 1) ω(1, h) = ω(g, h) = ω(1, h) ω(g, 1), so the left and right factors commute (`chwp.om_split`;
+--          block agreement `chwp.om_agree` via `cwct.Om_agree`/`cwct.act_agree`).
+--   3. THE ccsz SHAPE `hT`: ω(g, h) f = cwop.omega at the represented left-unitary Hom point G = pt g h of rank N n on a source
+--      system of (G, f), scalar act_scalar G (`chwp.hT`); vacuum combinations lie in cwfc.fin (`chwp.fin_of_vac_comb`).
+--   4. THE CANONICAL SCALAR c(G) = [Λ : Λ ∩ GΛ]^(−1/2) (`cwsc.scalar`) is a p-unit at every admissible G integral above p
+--      (`chwp.index_not_dvd`, `chwp.v_scalar`; from `clic.index_local`), for place families, not only rational γ.
+--   5. `ckgn.int_tests` DISCHARGED: the twisted two-sided test map T(g, h) = Ω_t(pt(g, h x dd)) f (`chwp.tw`, `cwsd.omega`, t = α⁻¹y_j1,
+--      source system `chwp.sys`) satisfies `ckgn.int_tests` for every admissible Hecke point x, dd and every scalar choice that is
+--      ≤ 1 at v above p (`chwp.int_tests_of`), in particular for c = `cwsc.scalar` (HEADLINE `chwp.int_tests`).  For standard data
+--      on the twisted family {f*_(y_j)} the list chwp.sys is a genuine source system (`chwp.std_sources`, `chwp.tw_sources`).
+--
+-- Deviations / not done.  (a) The index bound [Λ : Λ ∩ GΛ] ≤ [Λ : Λ ∩ gΛ]^N [Λ : Λ ∩ hΛ]^n for G = pt g h is NOT proved: by
+-- `clic.index_local` it needs the local inequality k_w(A ⊗ B) ≤ n k_w(A) + N k_w(B) for saturation orders of Kronecker products
+-- (Smith forms over O_(E,w), `clic.smith_exists`, with `cmat.saturation_det_val.compact_left/right`), transpose and conjugation
+-- invariance k_w(Bᵀ) = k_w(B), [Λ : Λ ∩ g⁻¹Λ] = [Λ : Λ ∩ gΛ] (open in clic), and merging place lists; `chwp.hT` therefore leaves the
+-- bound |σ a| [Λ : Λ ∩ GΛ] ≤ e^LI of ccsz to the caller.  (b) The test map of `chwp.int_tests` uses the canonical scalar c(G), not
+-- act_scalar: v(act_scalar G) ≤ 1 for a general place family G integral above p (Lean `norm_finMultiplier_eq_one`) needs the
+-- p-adic size of the υ-phases, known only for rational γ (`cwee.act_unit_above`); `chwp.int_tests_of` takes any scalar choice.
+-- The group law (item 2) is for act_scalar (with c(G) it holds up to the cocycle of cwsc).  (c) No pairChar a(det h) b(det g)⁻¹
+-- (Lean's character twist): it is a scalar per pair and is absorbed by the consumers' weights.  (d) (EQ) for T is not addressed.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_inert_residue
+import modular.cm_kernel_gauge_neighbor
+import modular.cm_hom_weil_action
+import modular.cm_lattice_index_count
+import modular.cm_jet_conjugates
+
+-- ====================================================================================
+-- SECTION 1: THE HOM POINT OF A PAIR (g, h)
+-- ====================================================================================
+
+-> chwp.pt (n : ℕ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) : (ℂ → ℝ) → ℕ → ℕ → ℂ := cm_adelic.hom_action n (ccpa.ginv h) g
+
++ chwp.pt_def (n : ℕ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) : chwp.pt n g h = cm_adelic.hom_action n (ccpa.ginv h) g := by rfl
+
++ chwp.pt_w (n : ℕ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) :
+    chwp.pt n g h w = cmat.kronecker n (ccpa.ginv h w) (cmat.transpose (g w))
+  rw [chwp.pt_def]
+  funext p
+  funext q
+  unfold cm_adelic.hom_action
+  trivial
+
++ chwp.conj_conj (w : ℂ → ℝ) : cm_conj_place (cm_conj_place w) = w
+  funext z
+  unfold cm_conj_place
+  rw [complex.conj_conj]
+
++ chwp.ginv_unitary (N : ℕ) (h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (hu : cm_adelic.left_unitary N h) : cm_adelic.left_unitary N (ccpa.ginv h)
+  intro w i hi j hj
+  have r := cm_adelic.left_unitary.right N h hu w i hi j hj
+  have e : cmat.adj (ccpa.ginv h (cm_conj_place w)) = h w
+    funext a
+    funext b
+    rw [ccpa.ginv_eq, chwp.conj_conj]
+    exact cmat.adj_adj (h w) a b
+  rw [e, ccpa.ginv_eq]
+  exact r
+
++ chwp.pt_ok (N0 d s N n : ℕ) (hP : cm_params N0 d) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (go : cwct.ok d (cm_N1 N0 s) n g) (ho : cwct.ok d (cm_N1 N0 s) N h) : cwct.ok d (cm_N1 N0 s) (N * n) (chwp.pt n g h)
+  have F := ctf.field_ok_of_params N0 d s hP
+  have field := cm_field.subfield d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  rw [chwp.pt_def]
+  unfold cwct.ok
+  refine ⟨?_, ?_⟩
+  · exact cm_adelic.hom_action.unitary N n (ccpa.ginv h) g (chwp.ginv_unitary N h ho.1) (cm_adelic.left_unitary.right n g go.1)
+  · exact cm_adelic.hom_action.represented (cm_field d (cm_N1 N0 s)) field N n (ccpa.ginv h) g (ccpa.ginv_rep d (cm_N1 N0 s) N F h ho.2) go.2
+
++ chwp.pt_mul (N n : ℕ) (hn : 0 < n) (ga gb ha hb : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    (fun w => cmat.mul (N * n) (chwp.pt n gb hb w) (chwp.pt n ga ha w)) = chwp.pt n (fun w => cmat.mul n (ga w) (gb w)) (fun w => cmat.mul N (ha w) (hb w))
+  funext w
+  have e1 : cmat.mul N (ccpa.ginv hb w) (ccpa.ginv ha w) = ccpa.ginv (fun w => cmat.mul N (ha w) (hb w)) w
+    funext i
+    funext j
+    rw [ccpa.ginv_eq, ccpa.ginv_eq, ccpa.ginv_eq]
+    exact (cmat.adj_mul N (ha (cm_conj_place w)) (hb (cm_conj_place w)) i j).symm
+  have e2 : cmat.mul n (cmat.transpose (gb w)) (cmat.transpose (ga w)) = cmat.transpose (cmat.mul n (ga w) (gb w))
+    funext i
+    funext j
+    exact (cmat.transpose_mul n (ga w) (gb w) i j).symm
+  rw [chwp.pt_w, chwp.pt_w, chwp.pt_w]
+  funext p
+  funext q
+  rw [cmat.kronecker_mul N n hn, e1, e2]
+
+#axioms chwp.pt_ok
+#axioms chwp.pt_mul
+
+-- Entrywise agreement of the factors gives agreement of the Hom points on the (N n) × (N n) block.
++ chwp.pt_congr (N n : ℕ) (g g' h h' : (ℂ → ℝ) → ℕ → ℕ → ℂ) (eg : ∀ w : ℂ → ℝ, cmat.eq_on n (g w) (g' w))
+    (eh : ∀ w : ℂ → ℝ, cmat.eq_on N (h w) (h' w)) (w : ℂ → ℝ) : cmat.eq_on (N * n) (chwp.pt n g h w) (chwp.pt n g' h' w)
+  intro p hp q hq
+  have n0 : 0 < n := by by_contra no; have z : n = 0 := by omega; rw [z, mul_zero.nat] at hp; omega
+  have pr := (div_lt_iff_lt_mul.nat p N n n0).mpr hp
+  have qr := (div_lt_iff_lt_mul.nat q N n n0).mpr hq
+  have pc := mod_lt.nat p n n0
+  have qc := mod_lt.nat q n n0
+  rw [chwp.pt_w, chwp.pt_w, ccpa.ginv_eq, ccpa.ginv_eq]
+  unfold cmat.kronecker cmat.transpose cmat.adj
+  rw [eh (cm_conj_place w) (q / n) qr (p / n) pr, eg w (q % n) qc (p % n) pc]
+
++ chwp.one_ok (N0 d s m : ℕ) (hP : cm_params N0 d) : cwct.ok d (cm_N1 N0 s) m (fun _ => cmat.id)
+  have F := ctf.field_ok_of_params N0 d s hP
+  have nf := cm_field.cnf d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  unfold cwct.ok
+  refine ⟨cm_adelic.identity_unitary m, ?_⟩
+  intro i hi k hk
+  exact cmat.identity_represented (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) nf i k
+
+#axioms chwp.pt_congr
+
+-- ====================================================================================
+-- SECTION 2: THE TWO-SIDED OPERATOR, ITS GROUP LAW AND ITS FACTORIZATION
+-- ====================================================================================
+
+-> chwp.om (N0 d s N n : ℕ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  cwfc.Om d (cm_N1 N0 s) (N * n) (chwp.pt n g h) (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) f z
+
++ chwp.om_fun (N0 d s N n : ℕ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    chwp.om N0 d s N n g h f = cwfc.Om d (cm_N1 N0 s) (N * n) (chwp.pt n g h) (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) f
+  funext z
+  rfl
+
++ chwp.om_mul (N0 d s N n : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (ga gb ha hb : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (oga : cwct.ok d (cm_N1 N0 s) n ga) (ogb : cwct.ok d (cm_N1 N0 s) n gb) (oha : cwct.ok d (cm_N1 N0 s) N ha) (ohb : cwct.ok d (cm_N1 N0 s) N hb)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) (N * n) f) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) (N * n) z) :
+    chwp.om N0 d s N n ga ha (chwp.om N0 d s N n gb hb f) z = chwp.om N0 d s N n (fun w => cmat.mul n (ga w) (gb w)) (fun w => cmat.mul N (ha w) (hb w)) f z
+  have k := cirs.omega_mul_exact N0 d s (N * n) hP (chwp.pt n ga ha) (chwp.pt n gb hb) (chwp.pt_ok N0 d s N n hP ga ha oga oha) (chwp.pt_ok N0 d s N n hP gb hb ogb ohb) f hf z hz
+  have e := chwp.pt_mul N n hn ga gb ha hb
+  rw [e] at k
+  rw [chwp.om_fun N0 d s N n gb hb f]
+  unfold chwp.om
+  exact k
+
++ chwp.om_agree (N0 d s N n : ℕ) (hP : cm_params N0 d) (g g' h h' : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (og : cwct.ok d (cm_N1 N0 s) n g) (og' : cwct.ok d (cm_N1 N0 s) n g') (oh : cwct.ok d (cm_N1 N0 s) N h) (oh' : cwct.ok d (cm_N1 N0 s) N h')
+    (eg : ∀ w : ℂ → ℝ, cmat.eq_on n (g w) (g' w)) (eh : ∀ w : ℂ → ℝ, cmat.eq_on N (h w) (h' w))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) (N * n) f) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) (N * n) z) :
+    chwp.om N0 d s N n g h f z = chwp.om N0 d s N n g' h' f z
+  have u := chwp.pt_ok N0 d s N n hP g h og oh
+  have u' := chwp.pt_ok N0 d s N n hP g' h' og' oh'
+  have ag := chwp.pt_congr N n g g' h h' eg eh
+  have ea := cwct.act_agree N0 d s (N * n) hP (chwp.pt n g h) (chwp.pt n g' h') u.1 u'.1 u.2 u'.2 ag
+  unfold chwp.om
+  rw [ea]
+  exact cwct.Om_agree N0 d s (N * n) hP (chwp.pt n g h) (chwp.pt n g' h') u.1 u'.1 u.2 u'.2 ag (cwop.act_scalar N0 d s (N * n) (chwp.pt n g' h')) f hf z hz
+
+-- FACTORIZATION (Lean ω(g, h) = ω(g, 1) ω(1, h) = ω(1, h) ω(g, 1)): the left and right factors commute.
++ chwp.om_split (N0 d s N n : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (og : cwct.ok d (cm_N1 N0 s) n g) (oh : cwct.ok d (cm_N1 N0 s) N h)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) (N * n) f) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) (N * n) z) :
+    chwp.om N0 d s N n g (fun _ => cmat.id) (chwp.om N0 d s N n (fun _ => cmat.id) h f) z = chwp.om N0 d s N n g h f z ∧
+      chwp.om N0 d s N n (fun _ => cmat.id) h (chwp.om N0 d s N n g (fun _ => cmat.id) f) z = chwp.om N0 d s N n g h f z
+  have i1 := chwp.one_ok N0 d s n hP
+  have iN := chwp.one_ok N0 d s N hP
+  constructor
+  · rw [chwp.om_mul N0 d s N n hP hn g (fun _ => cmat.id) (fun _ => cmat.id) h og i1 iN oh f hf z hz]
+    have o1 := cwct.ok_mul N0 d s n hP g (fun _ => cmat.id) og i1
+    have o2 := cwct.ok_mul N0 d s N hP (fun _ => cmat.id) h iN oh
+    have e1 : ∀ w : ℂ → ℝ, cmat.eq_on n (cmat.mul n (g w) cmat.id) (g w)
+      intro w i hi j hj
+      exact cmat.mul_id_right n (g w) i j hj
+    have e2 : ∀ w : ℂ → ℝ, cmat.eq_on N (cmat.mul N cmat.id (h w)) (h w)
+      intro w i hi j hj
+      exact cmat.mul_id_left N (h w) i j hi
+    exact chwp.om_agree N0 d s N n hP (fun w => cmat.mul n (g w) cmat.id) g (fun w => cmat.mul N cmat.id (h w)) h o1 og o2 oh e1 e2 f hf z hz
+  · rw [chwp.om_mul N0 d s N n hP hn (fun _ => cmat.id) g h (fun _ => cmat.id) i1 og oh iN f hf z hz]
+    have o1 := cwct.ok_mul N0 d s n hP (fun _ => cmat.id) g i1 og
+    have o2 := cwct.ok_mul N0 d s N hP h (fun _ => cmat.id) oh iN
+    have e1 : ∀ w : ℂ → ℝ, cmat.eq_on n (cmat.mul n cmat.id (g w)) (g w)
+      intro w i hi j hj
+      exact cmat.mul_id_left n (g w) i j hi
+    have e2 : ∀ w : ℂ → ℝ, cmat.eq_on N (cmat.mul N (h w) cmat.id) (h w)
+      intro w i hi j hj
+      exact cmat.mul_id_right N (h w) i j hj
+    exact chwp.om_agree N0 d s N n hP (fun w => cmat.mul n cmat.id (g w)) g (fun w => cmat.mul N (h w) cmat.id) h o1 og o2 oh e1 e2 f hf z hz
+
+#axioms chwp.om_mul
+#axioms chwp.om_agree
+#axioms chwp.om_split
+
+-- ====================================================================================
+-- SECTION 3: THE HOM-SPACE ACTION AND THE SHAPE `hT` OF ccsz (satori-rh/cm_chain_size.sat)
+-- ====================================================================================
+
+-- On row-major flattened N × n matrices X the Hom point acts by X ↦ h⁻¹ X g (Lean `G.onHom`: (g, h) ↦ (X ↦ h X g⁻¹), read
+-- in the act convention of cwop, where ω_act(G) extends f ↦ f ∘ G).
++ chwp.pt_flatten (N n : ℕ) (g h X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    clus.mv (N * n) (chwp.pt n g h) (cm_adelic.flatten n X) = cm_adelic.flatten n (cmat.place_product n (cmat.place_product N (ccpa.ginv h) X) g)
+  rw [chwp.pt_def]
+  exact cm_adelic.hom_action.flatten N n (ccpa.ginv h) g X
+
+-- Vacuum combinations (cjg.) lie in the class cwfc.fin.
++ chwp.fin_gen (d N1 m : ℕ) (hF : ctp.field_ok d N1) (kv : ℂ) (x : ℕ → ℂ) (hx : cthj.rat_vec d N1 m x) :
+    cwfc.fin d N1 m (fun z => csd.gen d N1 m (cm_adelic.vacuum d N1 m) kv x z)
+  have v0 := cwfc.fin_add d N1 m (fun _ => complex.zero) (cm_adelic.vacuum d N1 m) kv (cwfc.fin_zero d N1 m) (cwfc.fin_vac d N1 m hF)
+  have v1 : cwfc.fin d N1 m (fun z' => complex.mul kv (cm_adelic.vacuum d N1 m z'))
+    apply cwfc.fin_congr d N1 m _ _ v0
+    intro z hz
+    exact complex.zero_add (complex.mul kv (cm_adelic.vacuum d N1 m z))
+  have rx := csdr.rep_pt_diag d N1 m hF x hx
+  have v2 := cwfc.fin_heis d N1 m hF (fun z' => complex.mul kv (cm_adelic.vacuum d N1 m z')) v1 (cm_adelic.diagonal d N1 x) rx
+  have v3 := cwfc.fin_add d N1 m (fun _ => complex.zero) (cm_adelic.heisenberg d N1 m (cm_adelic.diagonal d N1 x) (fun z' => complex.mul kv (cm_adelic.vacuum d N1 m z'))) (ctd.semichar d N1 m (cm_adelic.diagonal d N1 x)) (cwfc.fin_zero d N1 m) v2
+  apply cwfc.fin_congr d N1 m _ _ v3
+  intro z hz
+  rw [complex.zero_add]
+  unfold csd.gen ctd.fin_heis
+  trivial
+
++ chwp.fin_of_vac_comb (d N1 m : ℕ) (hF : ctp.field_ok d N1) (kv : ℂ) (B : ℝ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : cjg.is_vacuum_combination d N1 m (cm_adelic.vacuum d N1 m) kv B f) : cwfc.fin d N1 m f
+  unfold cjg.is_vacuum_combination at hf
+  obtain ⟨K, r, x, hx, hB, he⟩ := hf
+  have each : ∀ k < K, cwfc.fin d N1 m ((fun k z => csd.gen d N1 m (cm_adelic.vacuum d N1 m) kv (x k) z) k)
+    intro k hk
+    exact chwp.fin_gen d N1 m hF kv (x k) (hx k hk)
+  have q := cwfc.fin_csum d N1 m K r (fun k z => csd.gen d N1 m (cm_adelic.vacuum d N1 m) kv (x k) z) each
+  rw [he]
+  exact q
+
+-- THE SHAPE `hT` OF ccsz.exists_weyl_norm_sq_bmu_le: the two-sided test ω(g, h) f is the one-sided cwop.omega at the Hom point
+-- G = chwp.pt n g h (represented, left unitary of rank N n) on a source system of (G, f), with scalar a = act_scalar G.
++ chwp.hT (N0 d s N n : ℕ) (hP : cm_params N0 d) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (og : cwct.ok d (cm_N1 N0 s) n g) (oh : cwct.ok d (cm_N1 N0 s) N h) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) (N * n) f) :
+    ∃ (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cm_adelic.left_unitary (N * n) G ∧
+      (∀ i < N * n, ∀ k < N * n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => G w i k)) ∧
+      cwop.sources d (cm_N1 N0 s) (N * n) G f K u ∧ chwp.om N0 d s N n g h f = cwop.omega d (cm_N1 N0 s) (N * n) G a K u f ∧
+      G = chwp.pt n g h ∧ a = cwop.act_scalar N0 d s (N * n) G
+  have u := chwp.pt_ok N0 d s N n hP g h og oh
+  have sp := cwfc.src_spec N0 d s (N * n) hP (chwp.pt n g h) u.1 u.2 f hf
+  have e : chwp.om N0 d s N n g h f = cwop.omega d (cm_N1 N0 s) (N * n) (chwp.pt n g h) (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) (cwfc.src d (cm_N1 N0 s) (N * n) (chwp.pt n g h) f).1 (cwfc.src d (cm_N1 N0 s) (N * n) (chwp.pt n g h) f).2 f
+    funext z
+    rfl
+  refine ⟨chwp.pt n g h, cwop.act_scalar N0 d s (N * n) (chwp.pt n g h), (cwfc.src d (cm_N1 N0 s) (N * n) (chwp.pt n g h) f).1, (cwfc.src d (cm_N1 N0 s) (N * n) (chwp.pt n g h) f).2, u.1, u.2, sp, e, by rfl, by rfl⟩
+
+#axioms chwp.pt_flatten
+#axioms chwp.fin_of_vac_comb
+#axioms chwp.hT
+
+-- ====================================================================================
+-- SECTION 4: THE CANONICAL SCALAR c(G) = [Λ : Λ ∩ GΛ]^(−1/2) IS A p-UNIT AT POINTS INTEGRAL ABOVE p
+-- ====================================================================================
+
+-- p does not divide [Λ : Λ ∩ GΛ] when G is integral (with integral inverse) at every place above p.
++ chwp.index_not_dvd (N0 d s m p : ℕ) (hP : cm_params N0 d) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oG : cwct.ok d (cm_N1 N0 s) m G)
+    (pp : is_prime_nat p) (hint : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w m (G w)) :
+    ¬ (p ∣ cwsc.index d (cm_N1 N0 s) m G)
+  have F := ctf.field_ok_of_params N0 d s hP
+  have nf := cm_field.cnf d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  rw [clic.index_local N0 d s m hP G oG.1 oG.2]
+  have Grep := cwct.G_rep N0 d s m hP G oG
+  have ok := cwop.saturation_places.spec N0 d s m hP (cwct.G G) Grep
+  set L := cwop.saturation_places N0 d s m (cwct.G G) with hL
+  have each : ∀ j < L.1, ¬ (p ∣ (cplace_norm (cm_field d (cm_N1 N0 s)) (L.2 j)) ^ (nat_of_int (cmat.saturation_order (cm_field d (cm_N1 N0 s)) (L.2 j) m (cwct.G G (L.2 j)))))
+    intro j hj
+    have fp := ok.1.1 j hj
+    obtain ⟨l, pw⟩ := fp
+    by_cases e : l = p
+    · rw [e] at pw
+      have gc := hint (cm_conj_place (L.2 j)) (cm_conj_place.is_place p (L.2 j) pw)
+      have ii : cmat.is_val_int (L.2 j) m (cwct.G G (L.2 j))
+        rw [cwct.G_at]
+        exact cwee.adj_int_of_conj (L.2 j) m (G (cm_conj_place (L.2 j))) gc.1
+      rw [cmat.saturation_order.of_integral (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) p nf (L.2 j) pw m (cwct.G G (L.2 j)) ii]
+      have hn0 : nat_of_int (0 : ℤ) = 0 := by have t := int_of_nat_of_int (0 : ℤ) (by omega); omega
+      rw [hn0]
+      have e1 : (cplace_norm (cm_field d (cm_N1 N0 s)) (L.2 j)) ^ 0 = 1 := by ring
+      rw [e1]
+      exact not_dvd_one_of_ge_two p pp.1
+    · have ndl : ¬ (p ∣ l)
+        intro dv
+        exact e (is_prime_nat.eq_of_dvd p l pp pw.1 dv).symm
+      have nd := prime_not_dvd_pow p l (cnf_res_deg (cm_field d (cm_N1 N0 s)) l (L.2 j)) pp ndl
+      have nq : ¬ (p ∣ cplace_norm (cm_field d (cm_N1 N0 s)) (L.2 j))
+        rw [cplace_norm.eq (cm_field d (cm_N1 N0 s)) l (L.2 j) pw]
+        unfold cnf_norm
+        exact nd
+      exact prime_not_dvd_pow p _ _ pp nq
+  have hrec : ∀ M : ℕ, M ≤ L.1 → ¬ (p ∣ ∏ j < M, (cplace_norm (cm_field d (cm_N1 N0 s)) (L.2 j)) ^ (nat_of_int (cmat.saturation_order (cm_field d (cm_N1 N0 s)) (L.2 j) m (cwct.G G (L.2 j)))))
+    intro M
+    induction M with h0 b0 r ih hr dv
+    · rw [prod_below_zero] at b0
+      exact not_dvd_one_of_ge_two p pp.1 b0
+    · rw [succ_eq_add_one.nat] at hr dv
+      rw [prod_below_succ] at dv
+      have sp := pp.2 _ _ dv
+      obtain a | b := sp
+      · exact ih (by omega) a
+      · exact each r (by omega) b
+  exact hrec L.1 (by omega)
+
+-- v(c(G)) = 1 for every place v above p (Lean `norm_finMultiplier_eq_one`, for the canonical scalar of cwsc and every
+-- represented left-unitary place family G integral above p).
++ chwp.v_scalar (N0 d s m p : ℕ) (hP : cm_params N0 d) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oG : cwct.ok d (cm_N1 N0 s) m G)
+    (v : ℂ → ℝ) (pv : cpadic_place p v) (hint : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w m (G w)) :
+    v (cwsc.scalar d (cm_N1 N0 s) m G) = 1
+  have sc := cwsc.scalar_spec N0 d s m hP G oG.1 oG.2
+  obtain ⟨r, r0, er, rr⟩ := sc
+  have ip := cwsc.index_pos N0 d s m hP G oG.1 oG.2
+  have nd := chwp.index_not_dvd N0 d s m p hP G oG pv.1 hint
+  have u := cpadic_place.nat_unit p v pv (cwsc.index d (cm_N1 N0 s) m G) (by omega) nd
+  have hv := cpadic_place.ultrametric p v pv
+  have mult : v (complex.of_real r) * v (complex.of_real r) * v (complex.of_real ((cwsc.index d (cm_N1 N0 s) m G : ℕ) : ℝ)) = 1
+    rw [← hv.1.2.2.2, ← hv.1.2.2.2, ← complex.of_real_mul, ← complex.of_real_mul, rr, complex.of_real_one, hv.1.2.1]
+  rw [u, mul_one.real] at mult
+  have nn := hv.1.2.2.1 (complex.of_real r)
+  rw [er]
+  nlinarith
+
+#axioms chwp.index_not_dvd
+#axioms chwp.v_scalar
+
+-- ====================================================================================
+-- SECTION 5: THE TWISTED TWO-SIDED TEST MAP ON STANDARD DATA AND `ckgn.int_tests`
+-- ====================================================================================
+
+-- A source system of (G, f) when one exists, else the empty list.
+-> chwp.sys_ok (d N1 m : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (q : ℕ × (ℕ → (ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  cwop.sources d N1 m G f q.1 q.2 ∨ (q.1 = 0 ∧ ¬ ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d N1 m G f K u)
+
+-> chwp.sys (d N1 m : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : ℕ × (ℕ → (ℂ → ℝ) → ℕ → ℂ) :=
+  choice (chwp.sys_ok d N1 m G f)
+
++ chwp.sys_spec (d N1 m : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    chwp.sys_ok d N1 m G f (chwp.sys d N1 m G f)
+  have ex : ∃ q : ℕ × (ℕ → (ℂ → ℝ) → ℕ → ℂ), chwp.sys_ok d N1 m G f q
+    by_cases hs : ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d N1 m G f K u
+    · obtain ⟨K, u, hu⟩ := hs
+      refine ⟨(K, u), ?_⟩
+      unfold chwp.sys_ok
+      left
+      exact hu
+    · refine ⟨(0, fun _ _ _ => complex.zero), ?_⟩
+      unfold chwp.sys_ok
+      right
+      exact ⟨by rfl, hs⟩
+  unfold chwp.sys
+  exact choice.spec (chwp.sys_ok d N1 m G f) ex
+
++ chwp.sys_rep (d N1 m : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    ∀ k < (chwp.sys d N1 m G f).1, csdr.rep_pt d N1 m ((chwp.sys d N1 m G f).2 k)
+  intro k hk
+  have sp := chwp.sys_spec d N1 m G f
+  unfold chwp.sys_ok at sp
+  obtain a | b := sp
+  · exact a.rep k hk
+  · exfalso
+    have z := b.1
+    omega
+
++ chwp.sys_sources (d N1 m : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (ex : ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d N1 m G f K u) :
+    cwop.sources d N1 m G f (chwp.sys d N1 m G f).1 (chwp.sys d N1 m G f).2
+  have sp := chwp.sys_spec d N1 m G f
+  unfold chwp.sys_ok at sp
+  obtain a | b := sp
+  · exact a
+  · exfalso
+    exact b.2 ex
+
+-- The Hom point of Lean's ω(g, h x d) (x d the Hecke point of ckgn).
+-> chwp.hk (n : ℕ) (N : ℕ) (g h x dd : (ℂ → ℝ) → ℕ → ℕ → ℂ) : (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  chwp.pt n g (fun w => cmat.mul N (cmat.mul N (h w) (x w)) (dd w))
+
+-- THE TWISTED TWO-SIDED TEST MAP T(g, h) = Ω_t(G) f (`cwsd.omega`, twisted kernel K_t, t = α⁻¹y_(j1) for ckgn) at the Hom
+-- point G = chwp.hk n N g h x dd, with scalar c(G) and the source system chwp.sys of (G, f).
+-> chwp.tw (N0 d s N n : ℕ) (t : (ℂ → ℝ) → ℕ → ℂ) (c : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (x dd : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  cwsd.omega d (cm_N1 N0 s) (N * n) t (chwp.hk n N g h x dd) (c (chwp.hk n N g h x dd))
+    (chwp.sys d (cm_N1 N0 s) (N * n) (chwp.hk n N g h x dd) f).1 (chwp.sys d (cm_N1 N0 s) (N * n) (chwp.hk n N g h x dd) f).2 f z
+
+-- g⁻¹ = g(w̄)† lies in GL_N(𝒪_w) when g does.
++ chwp.ginv_gl (N : ℕ) (h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (hu : cm_adelic.left_unitary N h) (w : ℂ → ℝ) (hw : cmat.is_val_gl w N (h w)) :
+    cmat.is_val_gl w N (ccpa.ginv h w)
+  have i1 := cwsd.ginv_int_at N h hu w hw
+  have l1 := ccpa.ginv_left N h hu w
+  have r1 := cm_adelic.left_unitary.right N h hu w
+  unfold cmat.is_val_gl
+  refine ⟨i1, h w, hw.1, l1, ?_⟩
+  rw [ccpa.ginv_eq]
+  exact r1
+
+-- The Hom point of a pair integral above p is integral above p.
++ chwp.pt_int (N n p : ℕ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (gu : cm_adelic.left_unitary n g) (hu : cm_adelic.left_unitary N h)
+    (gp : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w n (g w)) (hp : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (h w)) :
+    ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w (N * n) (chwp.pt n g h w)
+  intro w pw
+  rw [chwp.pt_w]
+  exact cmat.kronecker_val_gl w (cpadic_place.ultrametric p w pw) N n (ccpa.ginv h w) (cmat.transpose (g w)) (chwp.ginv_gl N h hu w (hp w pw)) (cmat.is_val_gl_transpose w n (g w) (gp w pw))
+
+-- `ckgn.int_tests` FOR THE TWISTED TWO-SIDED TEST MAP, for any scalar choice c that is ≤ 1 at v on points integral above p.
++ chwp.int_tests_of (N0 d s N n p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (M : ℕ) (y : ℕ → ℕ → ℂ) (kp : ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (j1 : ℕ) (hj1 : j1 < M) (hk : ∀ j < M, v (kp j) ≤ v (kp j1)) (c : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ)
+    (hc : ∀ G : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) (N * n) G → (∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w (N * n) (G w)) → v (c G) ≤ 1)
+    (x dd : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ox : cwct.ok d (cm_N1 N0 s) N x) (od : cwct.ok d (cm_N1 N0 s) N dd) :
+    ckgn.int_tests d (cm_N1 N0 s) N n p v M y kp f (chwp.tw N0 d s N n (cm_adelic.diagonal d (cm_N1 N0 s) (y j1)) c x dd f) x dd
+  unfold ckgn.int_tests
+  intro g0 h0 gu hu gr hr g0p hxp
+  have og : cwct.ok d (cm_N1 N0 s) n g0 := ⟨gu, gr⟩
+  have oh : cwct.ok d (cm_N1 N0 s) N h0 := ⟨hu, hr⟩
+  have ohx := cwct.ok_mul N0 d s N hP h0 x oh ox
+  have oH : cwct.ok d (cm_N1 N0 s) N (fun w => cmat.mul N (cmat.mul N (h0 w) (x w)) (dd w)) := cwct.ok_mul N0 d s N hP (fun w => cmat.mul N (h0 w) (x w)) dd ohx od
+  have oG : cwct.ok d (cm_N1 N0 s) (N * n) (chwp.hk n N g0 h0 x dd)
+    unfold chwp.hk
+    exact chwp.pt_ok N0 d s N n hP g0 (fun w => cmat.mul N (cmat.mul N (h0 w) (x w)) (dd w)) og oH
+  have gi : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w (N * n) (chwp.hk n N g0 h0 x dd w)
+    unfold chwp.hk
+    exact chwp.pt_int N n p g0 (fun w => cmat.mul N (cmat.mul N (h0 w) (x w)) (dd w)) gu oH.1 g0p hxp
+  refine ⟨chwp.hk n N g0 h0 x dd, c (chwp.hk n N g0 h0 x dd), (chwp.sys d (cm_N1 N0 s) (N * n) (chwp.hk n N g0 h0 x dd) f).1, (chwp.sys d (cm_N1 N0 s) (N * n) (chwp.hk n N g0 h0 x dd) f).2, j1, oG.1, gi, oG.2, hj1, hk, hc (chwp.hk n N g0 h0 x dd) oG gi, chwp.sys_rep d (cm_N1 N0 s) (N * n) (chwp.hk n N g0 h0 x dd) f, ?_⟩
+  intro z
+  rfl
+
+-- HEADLINE `chwp.int_tests`: with the canonical scalar c(G) = [Λ : Λ ∩ GΛ]^(−1/2) (`cwsc.scalar`), the twisted two-sided test
+-- map satisfies `ckgn.int_tests` for every represented left-unitary Hecke point x · dd.
++ chwp.int_tests (N0 d s N n p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place p v) (M : ℕ) (y : ℕ → ℕ → ℂ) (kp : ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (j1 : ℕ) (hj1 : j1 < M) (hk : ∀ j < M, v (kp j) ≤ v (kp j1))
+    (x dd : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ox : cwct.ok d (cm_N1 N0 s) N x) (od : cwct.ok d (cm_N1 N0 s) N dd) :
+    ckgn.int_tests d (cm_N1 N0 s) N n p v M y kp f (chwp.tw N0 d s N n (cm_adelic.diagonal d (cm_N1 N0 s) (y j1)) (cwsc.scalar d (cm_N1 N0 s) (N * n)) x dd f) x dd
+  have hc : ∀ G : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) (N * n) G → (∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w (N * n) (G w)) → v (cwsc.scalar d (cm_N1 N0 s) (N * n) G) ≤ 1
+    intro G oG gi
+    have e := chwp.v_scalar N0 d s (N * n) p hP G oG v hv gi
+    linarith
+  exact chwp.int_tests_of N0 d s N n p hP v M y kp f j1 hj1 hk (cwsc.scalar d (cm_N1 N0 s) (N * n)) hc x dd ox od
+
+#axioms chwp.sys_rep
+#axioms chwp.pt_int
+#axioms chwp.int_tests_of
+#axioms chwp.int_tests
+
+-- SOURCE SYSTEMS EXIST for standard data on the twisted family {f*_(y_j)} at every represented left-unitary point G (so the
+-- list chwp.sys used by chwp.tw is a genuine source system and chwp.tw is the twisted ω on such data).
++ chwp.std_sources (N0 d s m p : ℕ) (hP : cm_params N0 d) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oG : cwct.ok d (cm_N1 N0 s) m G)
+    (v : ℂ → ℝ) (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, cthj.rat_vec d (cm_N1 N0 s) m (y j)) (kp : ℕ → ℂ) (δ : ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) m p v M (fun j => ctn.star_test d (cm_N1 N0 s) m (y j)) kp δ f) :
+    ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d (cm_N1 N0 s) m G f K u
+  have hF := ctf.field_ok_of_params N0 d s hP
+  unfold csdr.std_data at hf
+  obtain ⟨K0, a, x, jj, hk, he⟩ := hf
+  have each : ∀ k < K0, ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d (cm_N1 N0 s) m G ((fun k => cm_adelic.vacuum_translate d (cm_N1 N0 s) m (cm_adelic.shift (cm_adelic.diagonal d (cm_N1 N0 s) (x k)) (cm_adelic.diagonal d (cm_N1 N0 s) (y (jj k))))) k) K u
+    intro k hk2
+    have hk3 := hk k hk2
+    have rx := csdr.rep_pt_diag d (cm_N1 N0 s) m hF (x k) hk3.2.1
+    have ry := csdr.rep_pt_diag d (cm_N1 N0 s) m hF (y (jj k)) (hy (jj k) hk3.2.2.2)
+    have rc := csdr.rep_pt_shift d (cm_N1 N0 s) m hF _ _ rx ry
+    exact cwfc.exists_sources N0 d s m hP G oG.1 oG.2 _ (cwfc.fin_translate d (cm_N1 N0 s) m _ rc)
+  have cs := cwtq.common_sources_sys d (cm_N1 N0 s) m G K0 (fun k => cm_adelic.vacuum_translate d (cm_N1 N0 s) m (cm_adelic.shift (cm_adelic.diagonal d (cm_N1 N0 s) (x k)) (cm_adelic.diagonal d (cm_N1 N0 s) (y (jj k))))) each
+  obtain ⟨K, u, sy, hs⟩ := cs
+  refine ⟨K, u, ?_⟩
+  refine ⟨sy.1, ?_, sy.2⟩
+  intro z hz nz
+  have rz := ccpa.rep_mv d (cm_N1 N0 s) m hF G oG.2 z hz
+  rw [he (clus.mv m G z) rz] at nz
+  by_contra none
+  apply nz
+  apply csum.zero_of_all_zero
+  intro k hk2
+  have hk3 := hk k hk2
+  have hyk := hy (jj k) hk3.2.2.2
+  by_cases vz : cm_adelic.vacuum_translate d (cm_N1 N0 s) m (cm_adelic.shift (cm_adelic.diagonal d (cm_N1 N0 s) (x k)) (cm_adelic.diagonal d (cm_N1 N0 s) (y (jj k)))) (clus.mv m G z) = complex.zero
+  · have g1 := ccpa.gen_eq d (cm_N1 N0 s) m hF (y (jj k)) (x k) (kp (jj k)) (clus.mv m G z) hyk hk3.2.1 rz
+    rw [cwsd.T_eq_vt, vz] at g1
+    have t : complex.mul (a k) (csd.gen d (cm_N1 N0 s) m (ctn.star_test d (cm_N1 N0 s) m (y (jj k))) (kp (jj k)) (x k) (clus.mv m G z)) = complex.zero
+      rw [g1, complex.zero_mul, complex.mul_zero, complex.mul_zero, complex.mul_zero, complex.mul_zero]
+    exact t
+  · exfalso
+    exact none ((hs k hk2).cover z hz vz)
+
+-- With standard data, the list of chwp.tw is a source system of (G, f).
++ chwp.tw_sources (N0 d s N n p : ℕ) (hP : cm_params N0 d) (g h x dd : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (og : cwct.ok d (cm_N1 N0 s) n g) (oh : cwct.ok d (cm_N1 N0 s) N h) (ox : cwct.ok d (cm_N1 N0 s) N x) (od : cwct.ok d (cm_N1 N0 s) N dd)
+    (v : ℂ → ℝ) (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, cthj.rat_vec d (cm_N1 N0 s) (N * n) (y j)) (kp : ℕ → ℂ) (δ : ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) (N * n) p v M (fun j => ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) kp δ f) :
+    cwop.sources d (cm_N1 N0 s) (N * n) (chwp.hk n N g h x dd) f (chwp.sys d (cm_N1 N0 s) (N * n) (chwp.hk n N g h x dd) f).1 (chwp.sys d (cm_N1 N0 s) (N * n) (chwp.hk n N g h x dd) f).2
+  have ohx := cwct.ok_mul N0 d s N hP h x oh ox
+  have oH : cwct.ok d (cm_N1 N0 s) N (fun w => cmat.mul N (cmat.mul N (h w) (x w)) (dd w)) := cwct.ok_mul N0 d s N hP (fun w => cmat.mul N (h w) (x w)) dd ohx od
+  have oG : cwct.ok d (cm_N1 N0 s) (N * n) (chwp.hk n N g h x dd)
+    unfold chwp.hk
+    exact chwp.pt_ok N0 d s N n hP g (fun w => cmat.mul N (cmat.mul N (h w) (x w)) (dd w)) og oH
+  exact chwp.sys_sources d (cm_N1 N0 s) (N * n) (chwp.hk n N g h x dd) f (chwp.std_sources N0 d s (N * n) p hP (chwp.hk n N g h x dd) oG v M y hy kp δ f hf)
+
+#axioms chwp.std_sources
+#axioms chwp.tw_sources

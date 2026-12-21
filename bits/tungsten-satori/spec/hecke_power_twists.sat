@@ -1,0 +1,17 @@
+import number_theory.hecke_power_twists
+
+#axioms checke_u1.level
+#axioms checke_mfold_twist.one
+#axioms checke_mfold_twist.power
+
++ twist_test.empty_level (E : ℂ → Prop) :
+    checke_level E (fun _ => False)=1
+  have src := checke_mfold_twist.one E 0 (fun _ => False) (fun _ u => u) 1 0
+  have level := checke_u1.level E 0 (fun _ => False) (fun _ u => u) (fun _ => 0) (fun _ => False) (fun _ _ => complex.one) (fun _ _ => complex.one) src.twist.tame.hecke
+  obtain ⟨M,w,_,mem,_,norm⟩ := level
+  have empty : M=0
+    by_contra ne
+    exact mem 0 (by omega)
+  rw [norm,empty,prod_below_zero]
+
+#axioms twist_test.empty_level

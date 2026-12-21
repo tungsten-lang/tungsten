@@ -1,0 +1,29 @@
+-- A restricted Cauchy family has a common denominator, including
+-- the finite initial segment. The same denominator clears both phases.
+import modular.finite_phase_bounds
+
++ finlim.vector.clear (d N m : ℕ) (field : ctp.field_ok d N) (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.vector d N m X) :
+    ∃ D : ℕ, 1≤D ∧ (∀ n, ∀ i<m, cm_adelic.clears D (fun w => X n w i)) ∧
+      cm_adelic.clears D (cm_adelic.phase_scale d N complex.one) ∧ cm_adelic.clears D (cm_adelic.phase_scale d N (quad_c0 d))
+  obtain ⟨K,all⟩ := finlim.congruence d N m field X h 1 (by omega)
+  set F := FiniteVacuumPacket.mk m (K+2) X (fun _ => complex.one) (fun _ _ => complex.one) with hF
+  obtain ⟨D,c⟩ := FiniteVacuumPacket.represented_phase_denominator F d N field (by rw [hF]; intro b hb i hi; exact finlim.rep d N m X h b i hi)
+  refine ⟨D,c.positive,?_,c.linear,c.quadratic⟩
+  have init : ∀ n<K+2, ∀ i<m, cm_adelic.clears D (fun w => X n w i)
+    intro n hn i hi; rw [hF] at c; exact c.centers n hn i hi
+  intro n; by_cases small : n<K+2
+  · intro i hi; exact init n small i hi
+  obtain ⟨U,u,dif⟩ := all (K+1) (by omega) (n-(K+1))
+  have e : K+1+(n-(K+1))=n := by omega
+  rw [e] at dif
+  intro i hi; exact finlim.propagate m D (X (K+1)) (X n) U (init (K+1) (by omega)) u dif i hi
+
++ finlim.vector.box (d N m : ℕ) (field : ctp.field_ok d N) (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.vector d N m X) :
+    ∃ C : ℝ, 1≤C ∧ (∀ n, finlim.box_bound m C (X n)) ∧ finlim.phase_bound d N C
+  obtain ⟨D,pos,ct,cl,cq⟩ := finlim.vector.clear d N m field X h
+  refine ⟨(D:ℝ),(cast_le.real 1 D).mpr pos,?_,?_⟩
+  · intro n w fw i hi; obtain ⟨p,pw⟩ := fw
+    exact frame_cong.denominator p D w pw pos _ (ct n i hi p w pw)
+  · intro c hc w fw; obtain ⟨p,pw⟩ := fw; cases hc with l q
+    · rw [l]; exact frame_cong.denominator p D w pw pos _ (cl p w pw)
+    · rw [q]; exact frame_cong.denominator p D w pw pos _ (cq p w pw)

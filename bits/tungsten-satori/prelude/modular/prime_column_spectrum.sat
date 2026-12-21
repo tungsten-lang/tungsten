@@ -1,0 +1,238 @@
+-- The gluing column indicator and its Fourier expansion factor through the first residues at the chosen primes.
+import modular.source_column_spectrum
+import modular.inflated_frequency_support
+
+-> SplitPrincipalPlaces.prime_column_matrix (V : SplitPrincipalPlaces) (B : DividedBlock) (a k i j : ℕ) : ℂ :=
+  let r := B.columns in cmat.nat_entry (V.frequency_digit ((B.large+B.small)*r) a (i*r+j) k)
+
++ SplitPrincipalPlaces.prime_column_matrix_close (V : SplitPrincipalPlaces) (B : DividedBlock) (b : ℕ)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) :
+    ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, V.place k (complex.sub (V.refined_matrix B b k i j)
+      (V.prime_column_matrix B (V.prime_residue B b) k i j))≤1/(V.prime k : ℝ)
+  set r := B.columns with hr; set rows := B.large+B.small with hl; set m := rows*r with hm; set R := V.frequency_radix m with hR; set n := V.count*m with hn
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pp := (valid k kk).1.1; omega
+  have rp := SplitPrincipalPlaces.radix_positive V m pos; rw [←hn,←hR] at rp
+  intro k kk i ii j jj; set v := i*r+j with hv; set t := k*m+v with ht
+  have vm : v<m := by rw [hv,hm]; have e:=mul_le_mul_right.nat r (i+1) rows (by omega); nlinarith
+  have tn : t<n := by rw [ht,hn]; have e:=mul_le_mul_right.nat m (k+1) V.count (by omega); nlinarith
+  have rad : R t=V.prime k := by rw [hR,ht]; unfold SplitPrincipalPlaces.frequency_radix; rw [←(div_mod_unique.nat (k*m+v) m k v (by ring) vm).1]
+  set a := nfmk.digit (nfmk.square_radix R) n b t with ha
+  have fine : V.refined_matrix B b k i j=ccm_box.den a := by rw [ha,ht,hv,hn,hR,hm,hr,hl]; rfl
+  have coarse : V.prime_column_matrix B (V.prime_residue B b) k i j=ccm_box.den (a%V.prime k)
+    unfold SplitPrincipalPlaces.prime_column_matrix SplitPrincipalPlaces.frequency_digit SplitPrincipalPlaces.prime_residue; simp only [←hr,←hl,←hm,←hn,←hR,←hv,←ht]
+    unfold nfmk.reduce_sample; rw [nfmk.digit_enc R (fun u => nfmk.digit (nfmk.square_radix R) n b u % R u) n (by intro u uu; exact mod_lt.nat _ _ (rp u uu)) t tn,←ha,rad]; rfl
+  rw [fine,coarse]; exact cpadic_place.reduce_digit (V.prime k) (V.place k) (valid k kk) a
+
+#axioms SplitPrincipalPlaces.prime_column_matrix_close
+
+-> SplitPrincipalPlaces.prime_column_cut (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : ℕ) : Prop :=
+  V.sample_columns B e piG s (V.prime_column_matrix B a)
+
++ SplitPrincipalPlaces.column_cut_at_prime_residue (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (split : V.at_split d N piG) (integer : ∀ v : ℂ → ℝ, cm_split.divided_support piG v → ∀ i<e, ∀ l<B.large, v (s v i l)≤1) (b : ℕ) :
+    V.column_cut B e piG s b ↔ V.prime_column_cut B e piG s (V.prime_residue B b)
+  have near := SplitPrincipalPlaces.prime_column_matrix_close V B b split.valid
+  have cols : ∀ k<V.count, ∀ j<B.columns,
+      B.source_column e (complex.conj piG) (s (V.place k)) (V.refined_matrix B b k) (V.place k) j ↔
+      B.source_column e (complex.conj piG) (s (V.place k)) (V.prime_column_matrix B (V.prime_residue B b) k) (V.place k) j
+    intro k kk j jj; apply DividedBlock.source_column_congr B e (V.prime k) piG s (V.place k) (split.valid k kk) (split.chosen k kk) integer
+    intro i ii; rw [split.uniformizer k kk]; exact near k kk i ii j jj
+  constructor
+  · intro hit k kk j jj; exact (cols k kk j jj).mp (hit k kk j jj)
+  · intro hit k kk j jj; exact (cols k kk j jj).mpr (hit k kk j jj)
+
+#axioms SplitPrincipalPlaces.column_cut_at_prime_residue
+
++ nfmk.inflate_origin (n : ℕ) (R : ℕ → ℕ) (rad : ∀ i<n, 0<R i) : nfmk.inflate_frequency n R 0=0
+  set S := nfmk.square_radix R with hS
+  have sq : ∀ i<n, 0<S i := by intro i ii; rw [hS]; exact mul_pos.nat _ _ (rad i ii) (rad i ii)
+  unfold nfmk.inflate_frequency; rw [←hS]
+  have eq := nfmk.enc_congr S (fun t => R t*nfmk.digit R n 0 t) (nfmk.digit S n 0) n
+  rw [eq (by intro t tt; rw [nfmk.digit_of_zero _ _ rad,nfmk.digit_of_zero _ _ sq,mul_zero.nat])]
+  exact nfmk.enc_digit S n sq 0 (nfmk.prod_positive n S sq)
+
++ SplitPrincipalPlaces.prime_column_spectrum (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (ep : cm_field d N (complex.conj piG))
+    (entries : ∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j))
+    (integer : ∀ v : ℂ → ℝ, cm_split.divided_support piG v → ∀ i<e, ∀ l<B.large, v (s v i l)≤1) :
+    let m := (B.large+B.small)*B.columns in let n := V.count*m in let R := V.frequency_radix m in let F := V.frequency_frame m in let J := V.sample_frame B in
+    let k := cmat.nat_entry (V.residue_index B (V.gamma_digits B e piG s)) in let U := V.gamma_frequency B e piG s in let emb := nfmk.inflate_frequency n R in
+    let mask := fun b => if V.prime_column_cut B e piG s b then complex.one else complex.zero in
+    (∀ h<J.dim, U h=0 → nfmk.divisible_frequency n R h ∧ emb (nfmk.deflate_frequency n R h)=h) ∧
+    (∀ a<F.dim, complex.mul k (F.coordinates mask a)=cmat.id (U (emb a)) 0) ∧
+    ∀ b<J.ambient, J.nonzero_kernel_sum U b=F.nonzero_kernel_sum (fun a => U (emb a)) (V.prime_residue B b)
+  set m := (B.large+B.small)*B.columns with hm; set n := V.count*m with hn; set R := V.frequency_radix m with hR
+  set F := V.frequency_frame m with hF; set J := V.sample_frame B with hJ; set k := cmat.nat_entry (V.residue_index B (V.gamma_digits B e piG s)) with hk
+  set U := V.gamma_frequency B e piG s with hU; set emb := nfmk.inflate_frequency n R with he; set red := V.prime_residue B with hr
+  set mask := fun b => if V.prime_column_cut B e piG s b then complex.one else complex.zero with hs
+  set fine := fun b => if V.column_cut B e piG s b then complex.one else complex.zero with hf
+  have pos : ∀ l<V.count, 0<V.prime l := by intro l ll; have pp := (split.valid l ll).1.1; omega
+  have rad := SplitPrincipalPlaces.radix_positive V m pos; simp only [←hn,←hR] at rad
+  have high : J=nfmk.fourier_frame n (nfmk.square_radix R) := by rw [hJ,hn,hR,hm]; rfl
+  have low : F=nfmk.fourier_frame n R := by rw [hF,hn,hR]; rfl
+  have reduce : red=nfmk.reduce_sample n R := by funext b; rw [hr,hn,hR,hm]; rfl
+  have dims : F.dim=prod_below n R ∧ J.dim=prod_below n (nfmk.square_radix R) := by rw [high,low]; exact ⟨rfl,rfl⟩
+  have val : ∀ b : ℕ, fine b=mask (red b)
+    intro b; have both := SplitPrincipalPlaces.column_cut_at_prime_residue V B d N e piG s split integer b; rw [←hr] at both
+    rw [hf,hs]; by_cases hit : V.column_cut B e piG s b; (rw [if_pos hit,if_pos (both.mp hit)]); (rw [if_neg hit,if_neg (by intro yes; exact hit (both.mpr yes))])
+  have funs : (fun b => mask (red b))=fine := by funext b; exact (val b).symm
+  have refinement := nfmk.inflated_coordinate n R rad mask; simp only [←high,←low,←reduce,funs] at refinement
+  have all := SplitPrincipalPlaces.column_cut_spectrum V B d N e piG s dp d4 np nd split ep entries integer
+  simp only [←hJ,←hk,←hf,←hU] at all
+  have finite : ∀ a<F.dim, complex.mul k (F.coordinates mask a)=cmat.id (U (emb a)) 0
+    intro a aa; have bound : emb a<J.dim := by rw [dims.2,he]; unfold nfmk.inflate_frequency; exact nfmk.enc_lt _ _ _ (nfmk.inflate_digits_lt n R rad a)
+    have sec := (nfmk.frequency_division n R rad 0).2.2.2 a (by rw [←dims.1]; exact aa); simp only [←he] at sec
+    have small := refinement (emb a) bound; rw [if_pos sec.2,sec.1] at small
+    have coeff := all.2.2 (emb a) bound; rw [small] at coeff; exact coeff
+  refine ⟨?_,finite,?_⟩
+  · intro h hh hit
+    have div : nfmk.divisible_frequency n R h
+      by_contra no; have small := refinement h hh; rw [if_neg no] at small
+      have coeff := all.2.2 h hh; rw [small,complex.mul_zero,hit] at coeff
+      have one : cmat.id 0 0=complex.one := by rfl
+      rw [one] at coeff; exact complex.one_ne_zero coeff.symm
+    have back := (nfmk.frequency_division n R rad h).2.2.1 (by rw [←dims.2]; exact hh); rw [←he] at back
+    exact ⟨div,back.mpr div⟩
+  · intro b bb; have zero : U 0=0 := by rw [hU]; unfold SplitPrincipalPlaces.gamma_frequency; exact SplitPrincipalPlaces.refined_left_origin V B _ split.valid
+    have low0 := nfmk.inflate_origin n R rad; rw [←he] at low0
+    have bound : red b<F.ambient := by rw [reduce,low]; unfold nfmk.reduce_sample; exact nfmk.enc_lt _ _ _ (by intro i ii; exact mod_lt.nat _ _ (rad i ii))
+    have large := MetricFrame.nonzero_kernel_expansion J U fine k (by rw [hJ]; exact SplitPrincipalPlaces.sample_frame_regular V B pos) (by rw [hJ]; rfl)
+      (by rw [hJ]; exact SplitPrincipalPlaces.sample_frame_dim_pos V B split.valid) zero (by intro v vv; rw [high]; apply nfmk.fourier_basis_at_zero; intro i ii; exact mul_pos.nat _ _ (rad i ii) (rad i ii)) all.2.2 b bb
+    have small := MetricFrame.nonzero_kernel_expansion F (fun a => U (emb a)) mask k (by rw [low]; exact nfmk.fourier_regular n R rad) (by rw [low]; rfl)
+      (by rw [dims.1]; exact nfmk.prod_positive n R rad) (by rw [low0,zero]) (by intro v vv; rw [low]; exact nfmk.fourier_basis_at_zero n R rad v) finite (red b) bound
+    rw [val b,small] at large
+    have cancel : ∀ x y : ℂ, complex.add complex.one x=complex.add complex.one y → x=y
+      intro x y eq; have a : complex.sub (complex.add complex.one x) complex.one=x := by ring
+      rw [eq] at a; rw [←a]; ring
+    exact cancel _ _ large.symm
+
+#axioms nfmk.inflate_origin
+#axioms SplitPrincipalPlaces.prime_column_spectrum
+
+-- The transpose kernel test needs only a dot product modulo each chosen prime.
+-> SplitPrincipalPlaces.prime_transpose_kernel (V : SplitPrincipalPlaces) (B : DividedBlock) (A : ℕ → ℕ → ℕ → ℕ) (a : ℕ) : Prop :=
+  let n := B.large+B.small in let r := B.columns in let m := n*r in ∀ k<V.count, ∀ i<n, ∀ j<r,
+    (∑ l<n, V.frequency_digit m a (l*r+j) k*A k l i)%V.prime k=0
+
++ SplitPrincipalPlaces.prime_transpose_kernel_iff (V : SplitPrincipalPlaces) (B : DividedBlock) (A : ℕ → ℕ → ℕ → ℕ)
+    (pos : ∀ k<V.count, 0<V.prime k) (a : ℕ) :
+    let m := (B.large+B.small)*B.columns in let emb := nfmk.inflate_frequency (V.count*m) (V.frequency_radix m) in
+    V.refined_left B (fun k i l => A k l i) (emb a)=0 ↔ V.prime_transpose_kernel B A a
+  set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm; set jn := V.count*m with hj
+  set R := V.frequency_radix m with hR; set S := nfmk.square_radix R with hS; set emb := nfmk.inflate_frequency jn R with he
+  set out := V.refined_left B (fun k i l => A k l i) (emb a) with ho
+  have rad := SplitPrincipalPlaces.radix_positive V m pos; rw [←hj,←hR] at rad
+  have sq : ∀ t<jn, 0<S t := by intro t tt; rw [hS]; exact mul_pos.nat _ _ (rad t tt) (rad t tt)
+  have slots : ∀ k<V.count, ∀ i<n, ∀ j<r, let t := k*m+(i*r+j) in t<jn ∧ R t=V.prime k
+    intro k kk i ii j jj; set u := i*r+j with hu
+    have low : u<m := by rw [hm,hu]; have e:=mul_le_mul_right.nat r (i+1) n (by omega); nlinarith
+    constructor
+    · rw [hj]; have e:=mul_le_mul_right.nat m (k+1) V.count (by omega); nlinarith
+    · rw [hR]; unfold SplitPrincipalPlaces.frequency_radix; rw [←(div_mod_unique.nat (k*m+u) m k u (by ring) low).1]
+  have digit : ∀ k<V.count, ∀ i<n, ∀ j<r, V.refined_digit B (emb a) k i j=V.prime k*V.frequency_digit m a (i*r+j) k
+    intro k kk i ii j jj; have addr := slots k kk i ii j jj
+    unfold SplitPrincipalPlaces.refined_digit SplitPrincipalPlaces.frequency_digit; simp only [←hn,←hr,←hm,←hj,←hR,he]; unfold nfmk.inflate_frequency
+    rw [nfmk.digit_enc (nfmk.square_radix R) _ jn (nfmk.inflate_digits_lt jn R rad a) _ addr.1,addr.2]
+  have moved := SplitPrincipalPlaces.refined_left_spec V B (fun k i l => A k l i) (emb a) pos; simp only [←hn,←hr,←hm,←hj,←hR,←hS,←ho] at moved
+  have local : ∀ k<V.count, ∀ i<n, ∀ j<r, V.refined_digit B out k i j=V.prime k*((∑ l<n, V.frequency_digit m a (l*r+j) k*A k l i)%V.prime k)
+    intro k kk i ii j jj; set p := V.prime k with hp; set tot := (∑ l<n, V.frequency_digit m a (l*r+j) k*A k l i) with ht
+    have scale : (∑ l<n, V.refined_digit B (emb a) k l j*A k l i)=p*tot
+      rw [ht,←sum_const_mul.nat]; apply sum_below.congr; intro l ll; rw [digit k kk l ll j jj,hp]; ring
+    have rem : (p*tot)%(p*p)=p*(tot%p)
+      have less := mul_lt_mul_of_pos_left.nat _ _ p (mod_lt.nat tot p (by rw [hp]; exact pos k kk)) (by rw [hp]; exact pos k kk)
+      have rep := div_add_mod.nat tot p
+      have algebra : p*(p*(tot/p)+tot%p)=(p*p)*(tot/p)+p*(tot%p) := by ring
+      rw [rep] at algebra
+      exact (div_mod_unique.nat (p*tot) (p*p) (tot/p) (p*(tot%p)) algebra less).2.symm
+    have step := moved.2 k kk i ii j jj; rw [scale,←hp,rem] at step; exact step
+  have orig : ∀ k i j : ℕ, V.refined_digit B 0 k i j=0 := by intro k i j; unfold SplitPrincipalPlaces.refined_digit; simp only [←hn,←hr,←hm,←hj,←hR,←hS]; exact nfmk.digit_of_zero S jn sq _
+  unfold SplitPrincipalPlaces.prime_transpose_kernel; simp only [←hn,←hr,←hm]; constructor
+  · intro zero k kk i ii j jj; have eq := local k kk i ii j jj; rw [zero,orig] at eq; have pp := pos k kk; nlinarith
+  · intro test; apply nfmk.digit_ext jn S sq out 0 moved.1 (nfmk.prod_positive jn S sq)
+    have on : ∀ t<jn, nfmk.digit S jn out t=0
+      have matrix := nfmk.matrix_slots V.count n r (fun k i j t => nfmk.digit S jn out t=0); rw [←hm,←hj] at matrix
+      apply matrix.mpr; intro k kk i ii j jj
+      have eq := local k kk i ii j jj; have z := test k kk i ii j jj; simp only [←hn,←hr,←hm] at z; rw [z,mul_zero.nat] at eq
+      unfold SplitPrincipalPlaces.refined_digit at eq; simp only [←hn,←hr,←hm,←hj,←hR,←hS] at eq; exact eq
+    intro t tt; rw [on t tt,nfmk.digit_of_zero S jn sq t]
+
+#axioms SplitPrincipalPlaces.prime_transpose_kernel_iff
+
++ nfmk.index_of_indicator_mean (n : ℕ) (R : ℕ → ℕ) (rad : ∀ t<n, 0<R t) (P : ℕ → Prop) (k : ℕ) :
+    let F := nfmk.fourier_frame n R in let mask := fun b => if P b then complex.one else complex.zero in
+    complex.mul (cmat.nat_entry k) (F.coordinates mask 0)=complex.one → k*ccm_count F.ambient P=F.ambient
+  intro norm; set F := nfmk.fourier_frame n R with hF; set mask := fun b => if P b then complex.one else complex.zero with hm
+  have pos : 0<F.dim := by rw [hF]; exact nfmk.prod_positive n R rad
+  have raw := nfmk.fourier_coordinates n R rad mask 0 (by rw [←hF]; exact pos); rw [←hF] at raw
+  have zero : ∀ b : ℕ, F.basis b 0=complex.one := by intro b; rw [hF]; exact nfmk.fourier_basis_at_zero n R rad b
+  set d := cmat.nat_entry F.dim with hd; set c := cmat.nat_entry k with hc; set t := cmat.nat_entry (ccm_count F.ambient P) with ht
+  have vals : csum F.ambient mask=t := by rw [hm,ccm_count.scalar_sum,complex.mul_one,ht]; rfl
+  simp only [zero,complex.conj_one,complex.one_mul,vals,←hd] at raw; rw [raw] at norm
+  have nz : d≠complex.zero := by rw [hd]; exact complex.of_real_nat_ne_zero F.dim pos
+  have scale : complex.mul d (complex.mul c (complex.mul (complex.inv d) t))=complex.mul (complex.mul d (complex.inv d)) (complex.mul c t) := by ring
+  rw [norm,complex.mul_one,complex.mul_inv_cancel d nz,complex.one_mul] at scale; rw [hd,hc,ht] at scale; unfold cmat.nat_entry at scale; rw [←complex.of_real_mul,←cast_mul.real] at scale
+  have dim : F.dim=F.ambient := by rw [hF]; rfl
+  have result := (cast_inj.real _ _).mp (complex.of_real_inj _ _ scale.symm); rw [dim] at result; exact result
+
+-> SplitPrincipalPlaces.prime_kernel_sum (V : SplitPrincipalPlaces) (B : DividedBlock) (A : ℕ → ℕ → ℕ → ℕ) (b : ℕ) : ℂ :=
+  let F := V.frequency_frame ((B.large+B.small)*B.columns) in
+  csum F.dim (fun a => if a≠0 ∧ V.prime_transpose_kernel B A a then F.basis b a else complex.zero)
+
++ SplitPrincipalPlaces.prime_kernel_reduction (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (ep : cm_field d N (complex.conj piG))
+    (entries : ∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j))
+    (integer : ∀ v : ℂ → ℝ, cm_split.divided_support piG v → ∀ i<e, ∀ l<B.large, v (s v i l)≤1) :
+    let m := (B.large+B.small)*B.columns in let n := V.count*m in let R := V.frequency_radix m in let F := V.frequency_frame m in let J := V.sample_frame B in
+    let A := V.gamma_digits B e piG s in let k := V.residue_index B A in let U := V.gamma_frequency B e piG s in let emb := nfmk.inflate_frequency n R in
+    (∀ h<J.dim, U h=0 ↔ nfmk.divisible_frequency n R h ∧ V.prime_transpose_kernel B A (nfmk.deflate_frequency n R h)) ∧
+    k*ccm_count F.ambient (V.prime_column_cut B e piG s)=F.ambient ∧
+    ∀ b<J.ambient, J.nonzero_kernel_sum U b=V.prime_kernel_sum B A (V.prime_residue B b)
+  set m := (B.large+B.small)*B.columns with hm; set n := V.count*m with hn; set R := V.frequency_radix m with hR
+  set F := V.frequency_frame m with hF; set J := V.sample_frame B with hJ; set A := V.gamma_digits B e piG s with hA
+  set U := V.gamma_frequency B e piG s with hU; set emb := nfmk.inflate_frequency n R with he; set k := V.residue_index B A with hk
+  set H := V.prime_column_cut B e piG s with hH
+  have pos : ∀ l<V.count, 0<V.prime l := by intro l ll; have pp := (split.valid l ll).1.1; omega
+  have rad := SplitPrincipalPlaces.radix_positive V m pos; rw [←hn,←hR] at rad
+  have law := SplitPrincipalPlaces.prime_column_spectrum V B d N e piG s dp d4 np nd split ep entries integer
+  simp only [←hm,←hn,←hR,←hJ,←hF,←hU,←hA,←hk,←he,←hH] at law
+  have tr : ∀ a : ℕ, U (emb a)=0 ↔ V.prime_transpose_kernel B A a
+    intro a; have rel := SplitPrincipalPlaces.prime_transpose_kernel_iff V B A pos a; simp only [←hm,←hn,←hR,←he] at rel; rw [hU]; unfold SplitPrincipalPlaces.gamma_frequency; rw [←hA]; exact rel
+  have low : F=nfmk.fourier_frame n R := by rw [hF,hn,hR]; rfl
+  have high : J.dim=prod_below n (nfmk.square_radix R) := by rw [hJ,hR,hn,hm]; rfl
+  have fp : 0<F.dim := by rw [low]; exact nfmk.prod_positive n R rad
+  have norm := law.2.1 0 fp; have origin := nfmk.inflate_origin n R rad; rw [←he] at origin
+  have uz : U 0=0 := by rw [hU]; unfold SplitPrincipalPlaces.gamma_frequency; exact SplitPrincipalPlaces.refined_left_origin V B _ split.valid
+  have id : cmat.id 0 0=complex.one := by rfl
+  rw [origin,uz,id] at norm; have count := nfmk.index_of_indicator_mean n R rad H k; rw [←low] at count
+  refine ⟨?_,count norm,?_⟩
+  · intro h hh; set a := nfmk.deflate_frequency n R h with ha
+    have back := (nfmk.frequency_division n R rad h).2.2.1 (by rw [←high]; exact hh); simp only [←he,←ha] at back
+    constructor
+    · intro zero; have both := law.1 h hh zero; rw [←ha] at both; exact ⟨both.1,(tr a).mp (by rw [both.2]; exact zero)⟩
+    · intro both; have eq := (tr a).mpr both.2; rw [back.mpr both.1] at eq; exact eq
+  · intro b bb; rw [law.2.2 b bb]; unfold MetricFrame.nonzero_kernel_sum SplitPrincipalPlaces.prime_kernel_sum; simp only [←hm,←hF]; apply csum.congr
+    intro a aa; have eq : (a≠0 ∧ U (emb a)=0) ↔ (a≠0 ∧ V.prime_transpose_kernel B A a)
+      constructor; (intro both; exact ⟨both.1,(tr a).mp both.2⟩); (intro both; exact ⟨both.1,(tr a).mpr both.2⟩)
+    by_cases hit : a≠0 ∧ U (emb a)=0; (rw [if_pos hit,if_pos (eq.mp hit)]); (rw [if_neg hit,if_neg (by intro yes; exact hit (eq.mpr yes))])
+
+#axioms nfmk.index_of_indicator_mean
+#axioms SplitPrincipalPlaces.prime_kernel_reduction
+
+-> SplitPrincipalPlaces.prime_kernel_term (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ)
+    (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (T : FiniteVacuumPacket) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : ℂ) : ℂ :=
+  let n := B.large+B.small in let r := B.columns in let b := V.square_point n r (fun l => Z (V.place l)) in
+  complex.mul (complex.mul (V.prime_kernel_sum B (V.gamma_digits B e piG s) (V.prime_residue B b)) (V.block_character_value B d N e s Z))
+    (complex.mul (V.complement_value T d N (n*r) (cm_adelic.flatten r Z)) phi)
+
++ SplitPrincipalPlaces.nonzero_kernel_term_prime (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (T : FiniteVacuumPacket) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : ℂ) (pos : ∀ l<V.count, 0<V.prime l) :
+    let J := V.sample_frame B in let U := V.gamma_frequency B e piG s in let A := V.gamma_digits B e piG s in
+    (∀ b<J.ambient, J.nonzero_kernel_sum U b=V.prime_kernel_sum B A (V.prime_residue B b)) →
+    V.nonzero_kernel_term B d N e piG s T Z phi=V.prime_kernel_term B d N e piG s T Z phi
+  intro modes; set n := B.large+B.small with hn; set r := B.columns with hr; set b := V.square_point n r (fun l => Z (V.place l)) with hb
+  have bound : b<(V.sample_frame B).ambient
+    have grid : (V.sample_frame B).ambient=(V.square_frame n r).ambient := by rw [hn,hr]; rfl
+    rw [grid,hb]; unfold SplitPrincipalPlaces.square_point; exact SplitPrincipalPlaces.square_encode_lt V _ _ _ pos
+  unfold SplitPrincipalPlaces.nonzero_kernel_term SplitPrincipalPlaces.prime_kernel_term; simp only [←hn,←hr,←hb,modes b bound]
+
+#axioms SplitPrincipalPlaces.nonzero_kernel_term_prime

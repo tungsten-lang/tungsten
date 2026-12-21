@@ -1,0 +1,8 @@
+import modular.finite_oscillator_compact
+
+#axioms finlim.pull_linear
+#axioms finlim.vac_compact
+#axioms finlim.pull_atom
+#axioms finlim.pull_inverse
+#axioms finlim.displaces.active
+#axioms finlim.fixed_compact

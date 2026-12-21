@@ -1,0 +1,68 @@
+-- Coordinate frames. The order of their columns is significant.
+import algebra.frame_action
+
+-> fmat.columns (u : ℕ → ℕ) (i j : ℕ) : ℕ := if i=u j then 1 else 0
+
++ fmat.columns.rect (q n m : ℕ) (two : 2≤q) (u : ℕ → ℕ) :
+    fmat.rect q n m (fmat.columns u)
+  intro i hi j hj; unfold fmat.columns
+  by_cases eq : i=u j
+  · rw [if_pos eq]; omega
+  rw [if_neg eq]; omega
+
++ fmat.columns.apply (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (m : ℕ)
+    (u : ℕ → ℕ) (inj : ∀ i<m, ∀ j<m, u i=u j → i=j)
+    (x : ℕ → ℕ) (X : fvec.valid q m x) (i : ℕ) (hi : i<m) :
+    fmat.apply add mul m (fmat.columns u) x (u i)=x i
+  have row : ∀ j<m, j≠i → mul (fmat.columns u (u i) j) (x j)=0
+    intro j hj ne
+    have h : u i≠u j := by intro eq; exact ne (inj i hi j hj eq).symm
+    unfold fmat.columns; rw [if_neg h,FinField.zero_mul q add neg mul inv F _ (X j hj)]
+  have pivot : mul (fmat.columns u (u i) i) (x i)=x i
+    unfold fmat.columns; rw [F.one_mul _ (X i hi)]
+  have lt : mul (fmat.columns u (u i) i) (x i)<q := by rw [pivot]; exact X i hi
+  unfold fmat.apply
+  rw [FinField.sum_single q add neg mul inv F m i hi (fun j => mul (fmat.columns u (u i) j) (x j)) lt row,pivot]
+
++ fmat.columns.nonzero (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n m : ℕ) (u : ℕ → ℕ)
+    (lt : ∀ i<m, u i<n) (inj : ∀ i<m, ∀ j<m, u i=u j → i=j)
+    (x : ℕ) (hx : x<q^m) (nz : x≠0) : fmat.vec_map q add mul n m (fmat.columns u) x≠0
+  intro eq; apply nz
+  have p := FinField.zero_lt q add neg mul inv F
+  have W := fmat.vec_map.decode q add neg mul inv F n m _ (fmat.columns.rect q n m F.two_le u) x
+  rw [eq] at W
+  apply fvec.decode.inj q m p x 0 hx (pow_pos.nat q m p)
+  intro i hi
+  have z := W (u i) (lt i hi)
+  rw [fvec.decode.zero q n _ p (lt i hi),fmat.columns.apply q add neg mul inv F m u inj _ (fvec.decode_valid q m x p) i hi] at z
+  rw [fvec.decode.zero q m i p hi]; exact z.symm
+
++ fmat.columns.minor (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n m : ℕ) (P : ℕ → ℕ → ℕ) (V : fmat.valid q n P)
+    (u w : ℕ → ℕ) (lt : ∀ i<m, u i<n) (le : ∀ j<m, w j<n) (i j : ℕ) (hi : i<m) (hj : j<m) :
+    fmat.frame_minor add mul n (fmat.columns u) P (fmat.columns w) i j=P (u i) (w j)
+  set A := fmat.mul add mul n P (fmat.columns w) with ha
+  have sq : fmat.rect q n n P := by intro a h b k; exact V a h b k
+  have rect : fmat.rect q n m A
+    rw [ha]; exact fmat.rect.mul q add neg mul inv F n n m P _ sq (fmat.columns.rect q n m F.two_le w)
+  have x := lt i hi
+  have y := le j hj
+  have a : fmat.mul add mul n (fmat.transpose (fmat.columns u)) A i j=A (u i) j
+    have ok : mul (fmat.columns u (u i) i) (A (u i) j)=A (u i) j
+      unfold fmat.columns; rw [F.one_mul _ (rect _ x j hj)]
+    have b : mul (fmat.columns u (u i) i) (A (u i) j)<q := by rw [ok]; exact rect _ x j hj
+    have z : ∀ k<n, k≠u i → mul (fmat.columns u k i) (A k j)=0
+      intro k hk ne; unfold fmat.columns; rw [if_neg ne,FinField.zero_mul q add neg mul inv F _ (rect k hk j hj)]
+    unfold fmat.mul rmat.mul fmat.transpose rmat.transpose
+    rw [←fmat.sum_eq_scr_sum,FinField.sum_single q add neg mul inv F n (u i) x (fun k => mul (fmat.columns u k i) (A k j)) b z,ok]
+  have b : A (u i) j=P (u i) (w j)
+    have ok : mul (P (u i) (w j)) (fmat.columns w (w j) j)=P (u i) (w j)
+      unfold fmat.columns; rw [FinField.mul_one q add neg mul inv F _ (V _ x _ y)]
+    have c : mul (P (u i) (w j)) (fmat.columns w (w j) j)<q := by rw [ok]; exact V _ x _ y
+    have z : ∀ k<n, k≠w j → mul (P (u i) k) (fmat.columns w k j)=0
+      intro k hk ne; unfold fmat.columns; rw [if_neg ne,FinField.mul_zero q add neg mul inv F _ (V _ x k hk)]
+    rw [ha]; unfold fmat.mul rmat.mul
+    rw [←fmat.sum_eq_scr_sum,FinField.sum_single q add neg mul inv F n (w j) y (fun k => mul (P (u i) k) (fmat.columns w k j)) c z,ok]
+  unfold fmat.frame_minor; rw [←ha,a,b]

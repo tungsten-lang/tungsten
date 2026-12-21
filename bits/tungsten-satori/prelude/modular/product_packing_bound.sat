@@ -1,0 +1,51 @@
+-- If a local weight controls every list with bounded mass on
+-- nearby subsets, the product controls lists separated in at
+-- least one coordinate. No independence of the points is assumed.
+import modular.filtered_real_sums
+
+-> packing.factor (C : α → Prop) (E : α → α → Prop) (w : α → ℝ) (K : ℝ) : Prop :=
+  0<K ∧ (∀ x, C x → 0<w x) ∧
+  ∀ n : ℕ, 0<n → ∀ F : ℕ → α, ∀ u : ℕ → ℝ, (∀ i<n, C (F i) ∧ 0<u i) →
+    ∀ B : ℝ, 0<B →
+      (∀ P : α → Prop, (∀ x y, C x → C y → P x → P y → E x y) →
+        (∑ i<n, if P (F i) then u i else 0)≤B) →
+      (∑ i<n, u i*w (F i))≤B*K
+
++ packing.product_pos (m : ℕ) (a : ℕ → ℝ) (p : ∀ t<m, 0<a t) : 0<∏ t<m, a t
+  induction m with p k ih p
+  · rw [prod_below_zero]; linarith
+  rw [succ_eq_add_one.nat,prod_below_succ]
+  exact mul_pos.real _ _ (ih (by intro t ht; exact p t (by omega))) (p k (by omega))
+
++ packing.product_bound (C : α → Prop) (E : ℕ → α → α → Prop) (w : ℕ → α → ℝ) (K : ℕ → ℝ)
+    (m : ℕ) (h : ∀ t<m, packing.factor C (E t) (w t) (K t)) :
+    ∀ n : ℕ, ∀ F : ℕ → α, (∀ i<n, C (F i)) →
+      (∀ i<n, ∀ j<n, (∀ t<m, E t (F i) (F j)) → i=j) →
+      (∑ i<n, ∏ t<m, w t (F i))≤∏ t<m, K t
+  induction m with h n F inside sep k ih h n F inside sep
+  · have le : n≤1 := by by_contra no; have z := sep 0 (by omega) 1 (by omega) (by intro t ht; omega); omega
+    have b := (cast_le.real n 1).mpr le
+    simp only [prod_below_zero,sum_const.real,cast_one.real,mul_one.real] at b ⊢
+  rw [succ_eq_add_one.nat] at h sep ⊢
+  have hk : ∀ t<k, packing.factor C (E t) (w t) (K t) := by intro t ht; exact h t (by omega)
+  have p := packing.product_pos k K (by intro t ht; exact (hk t ht).1)
+  have last := h k (by omega)
+  simp only [prod_below_succ]
+  by_cases e : n=0
+  · rw [e,sum_below_zero]; linarith [mul_pos.real _ _ p last.1]
+  apply last.2.2 n (by omega) F (fun i => ∏ t<k, w t (F i)) _ _ p
+  · intro i hi
+    refine ⟨inside i hi,?_⟩
+    exact packing.product_pos k _ (by intro t ht; exact (hk t ht).2.1 (F i) (inside i hi))
+  intro P close
+  apply fin_filter.sum_part (fun i => P (F i)) n (fun i => ∏ t<k, w t (F i))
+  intro r j mem inj
+  apply ih hk r (fun l => F (j l))
+  · intro l hl; exact inside _ (mem l hl).1
+  intro l hl s hs near
+  have a := mem l hl; have b := mem s hs
+  apply inj l hl s hs
+  apply sep (j l) a.1 (j s) b.1
+  intro t ht; by_cases z : t=k
+  · rw [z]; exact close _ _ (inside _ a.1) (inside _ b.1) a.2 b.2
+  exact near t (by omega)

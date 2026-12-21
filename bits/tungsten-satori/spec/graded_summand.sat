@@ -1,0 +1,8 @@
+import modular.graded_summand
+
+#axioms cuwa.border.ok
+#axioms cuwa.border.inverse
+#axioms cuwa.border.gram
+#axioms cuwa.border.respects
+#axioms cuwa.compatible.compose
+#axioms cuwa.border.tail

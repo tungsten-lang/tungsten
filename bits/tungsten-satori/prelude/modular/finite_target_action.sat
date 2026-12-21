@@ -1,0 +1,105 @@
+-- Extend a unitary action to the rows of a rectangular matrix, and
+-- assemble independent actions on adjacent coordinate intervals.
+import modular.cm_hom_weil_pair
+import modular.cm_weil_block_sources
+import modular.cm_weil_block_scalar
+import modular.finite_frame_vectors
+import algebra.weyl_cartan_branching
+
+-> cwct.rows (r : ℕ) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  cmat.kron_rect r r (A w) cmat.id
+
+-> cwct.blocks (n : ℕ) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : ((ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  fun w => cmat.block_diag n (A w) (B w)
+
++ cwct.rows.action (r : ℕ) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) :
+    cwct.rows r A=cm_adelic.hom_action r A (fun _ => cmat.id)
+  funext w; funext i; funext j
+  unfold cwct.rows cm_adelic.hom_action cmat.kronecker cmat.kron_rect
+  rw [cmat.transpose_id]
+
++ cwct.ident (d N n : ℕ) (f : ctp.field_ok d N) : cwct.ok d N n (fun _ => cmat.id)
+  have nf := cm_field.cnf d N f.prime f.d4 f.N1_pos f.not_dvd
+  exact ⟨cm_adelic.identity_unitary n,by intro i hi j hj; exact cmat.identity_represented _ _ nf i j⟩
+
++ cwct.rows.ok (d N n r : ℕ) (f : ctp.field_ok d N) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d N n A) :
+    cwct.ok d N (n*r) (cwct.rows r A)
+  have id := cwct.ident d N r f
+  have nf := cm_field.cnf d N f.prime f.d4 f.N1_pos f.not_dvd
+  rw [cwct.rows.action]
+  exact ⟨cm_adelic.hom_action.unitary n r A _ a.1 (cm_adelic.left_unitary.right r _ id.1),cm_adelic.hom_action.represented _ nf.1 n r A _ a.2 id.2⟩
+
++ cwct.blocks.ok (d N n r : ℕ) (f : ctp.field_ok d N) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d N n A) (b : cwct.ok d N r B) :
+    cwct.ok d N (n+r) (cwct.blocks n A B)
+  have nf := cm_field.cnf d N f.prime f.d4 f.N1_pos f.not_dvd
+  unfold cwct.blocks
+  exact ⟨cm_adelic.left_unitary.block_diag n r A B a.1 b.1,cmat.block_diag_represented _ _ n r nf A B a.2 b.2⟩
+
++ cwct.blocks.first (n r : ℕ) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (i : ℕ) (hi : i<n) :
+    clus.mv (n+r) (cwct.blocks n A B) x w i=clus.mv n A x w i
+  have e : clus.mv (n+r) (cwct.blocks n A B) x=cm_adelic.join n (clus.mv n A x) (clus.mv r B (cm_adelic.tail n x)) := clus.mv.block_diag n r A B x
+  rw [e,cm_adelic.join_apply_first n _ _ w i hi]
+
++ cwct.blocks.last (n r : ℕ) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (i : ℕ) :
+    clus.mv (n+r) (cwct.blocks n A B) x w (n+i)=clus.mv r B (cm_adelic.tail n x) w i
+  have e : clus.mv (n+r) (cwct.blocks n A B) x=cm_adelic.join n (clus.mv n A x) (clus.mv r B (cm_adelic.tail n x)) := clus.mv.block_diag n r A B x
+  rw [e,cm_adelic.join_apply_last]
+
++ cwct.blocks.fixed (n r : ℕ) (B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (i : ℕ) (hi : i<n) :
+    clus.mv (n+r) (cwct.blocks n (fun _ => cmat.id) B) x w i=x w i
+  rw [cwct.blocks.first n r _ B x w i hi]
+  exact fher.mv_id n _ x w (by intro a ha b hb; rfl) i hi
+
++ cwct.rows.entry (m r : ℕ) (rp : 0<r) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (i : ℕ) :
+    clus.mv (m*r) (cwct.rows r A) x w i=
+      csum m (fun j => complex.mul (A w (i/r) j) (x w (r*j+i%r)))
+  unfold clus.mv; rw [csum.split_mul]
+  apply csum.congr; intro j hj
+  rw [←csum.single r (i%r) (fun k => complex.mul (A w (i/r) j) (x w (r*j+k))) (mod_lt.nat i r rp)]
+  apply csum.congr; intro k hk
+  have h := div_mod_unique.nat (r*j+k) r j k (by ring) hk
+  unfold cwct.rows cmat.kron_rect; rw [←h.1,←h.2,cmat.id_symm]
+  unfold cmat.id; by_cases same : k=i%r
+  · rw [if_pos same,if_pos same,complex.mul_one]
+  · rw [if_neg same,if_neg same,complex.mul_zero,complex.zero_mul]
+
+-- A rectangular intertwiner stays an intertwiner after tensoring
+-- with an arbitrary map in the second variable.
++ cwct.rows.intertwine (p m b r : ℕ) (bp : 0<b) (rp : 0<r) (A B C H : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ))
+    (w : ℂ → ℝ) (eq : ∀ i<p, ∀ j<m, cmat.mul p (A w) (B w) i j=cmat.mul m (B w) (C w) i j)
+    (i : ℕ) (hi : i<p*b) :
+    let T := (fun v => cmat.kron_rect b r (B v) (H v)) in
+    clus.mv (p*b) (cwct.rows b A) (clus.mv (m*r) T x) w i=
+      clus.mv (m*r) T (clus.mv (m*r) (cwct.rows r C) x) w i
+  rw [fher.mv_mul,fher.mv_mul]; unfold clus.mv; apply csum.congr; intro j hj
+  unfold frame_ring.prod cwct.rows
+  rw [cmat.kron_rect_mul p b b r bp,cmat.kron_rect_mul m b r r rp]
+  unfold cmat.kron_rect
+  rw [cmat.mul_id_left b _ _ _ (mod_lt.nat i b bp),cmat.mul_id_right r _ _ _ (mod_lt.nat j r rp),eq (i/b) ((div_lt_iff_lt_mul.nat i p b bp).mpr hi) (j/r) ((div_lt_iff_lt_mul.nat j m r rp).mpr hj)]
+
++ cwct.rows.identity (r : ℕ) (rp : 0<r) :
+    cwct.rows r (fun _ => cmat.id)=(fun _ => cmat.id)
+  funext w; funext i; funext j
+  have a := div_add_mod.nat i r; have b := div_add_mod.nat j r
+  have u := mod_lt.nat i r rp; have v := mod_lt.nat j r rp
+  unfold cwct.rows cmat.kron_rect cmat.id
+  by_cases same : i=j
+  · have h : j=j := by rfl
+    have q : j/r=j/r := by rfl
+    have m : j%r=j%r := by rfl
+    rw [same,if_pos h,if_pos q,if_pos m,complex.one_mul]
+  rw [if_neg same]
+  by_cases eq : i/r=j/r
+  · have ne : i%r≠j%r
+      intro hit; rw [eq,hit] at a; omega
+    rw [if_neg ne,complex.mul_zero]
+  · rw [if_neg eq,complex.zero_mul]
+
++ cwct.rows.blocks (n r : ℕ) (rp : 0<r) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) :
+    cwct.rows r (cwct.blocks n A B)=cwct.blocks (n*r) (cwct.rows r A) (cwct.rows r B)
+  rw [cwct.rows.action,cwct.rows.action,cwct.rows.action]
+  exact cm_adelic.hom_action.block_diag_target n r rp A B (fun _ => cmat.id)
+
++ cwct.rows.tail (n r : ℕ) (rp : 0<r) (B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) :
+    cwct.rows r (cwct.blocks n (fun _ => cmat.id) B)=cwct.blocks (n*r) (fun _ => cmat.id) (cwct.rows r B)
+  rw [cwct.rows.blocks n r rp,cwct.rows.identity r rp]

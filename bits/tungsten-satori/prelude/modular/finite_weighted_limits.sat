@@ -1,0 +1,52 @@
+-- Weights on Heisenberg translates and block products.
+import modular.finite_weighted_actions
+import modular.finite_oscillator_limits
+
++ finlim.action.scale (d N m : ℕ) (field : ctp.field_ok d N)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (rx : finlim.vector d N m X) (c : ℂ)
+    (f g : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d N m f)
+    (eq : ∀ x, csdr.rep_pt d N m x → g x=complex.mul c (f x))
+    (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d N m z) :
+    finlim.action d N m X g z=complex.mul c (finlim.action d N m X f z)
+  have hg := cwfc.fin_congr d N m _ g (finlim.fin_scale d N m c f hf) (by intro x h; exact (eq x h).symm)
+  obtain ⟨I,left⟩ := finlim.action_spec d N m field X rx f hf
+  obtain ⟨J,right⟩ := finlim.action_spec d N m field X rx g hg
+  set n := I+J+1 with hn
+  have rep := finlim.rep d N m X rx n
+  rw [←right n (by omega) z rz,←left n (by omega) z rz]
+  unfold ctd.fin_heis
+  rw [ccpa.heis_apply,ccpa.heis_apply,eq _ (csdr.rep_pt_shift d N m field z _ rz rep)]; ring
+
++ finlim.action.weighted (N0 d s m : ℕ) (par : cm_params N0 d)
+    (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) m A)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (rx : finlim.vector d (cm_N1 N0 s) m X)
+    (mv : ∀ n w, cfin_place w → ∀ i<m, X n w i=clus.mv m A (X n) w i)
+    (c : ℂ) (f g : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f)
+    (move : ∀ x, csdr.rep_pt d (cm_N1 N0 s) m x → g x=complex.mul c (cwfc.normalized N0 d s m A f x))
+    (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) m z) :
+    let N := cm_N1 N0 s in
+    finlim.action d N m X g z=complex.mul c (cwfc.normalized N0 d s m A (finlim.action d N m X f) z)
+  have h := (cwfc.normalized.op N0 d s m par A a).fin f hf
+  rw [finlim.action.scale d _ m (ctf.field_ok_of_params N0 d s par) X rx c _ g h move z rz]
+  rw [finlim.action.map N0 d s m par A a X X rx rx ⟨0,by intro n hn; exact mv n⟩ f (cwfc.normalized N0 d s m A f) hf (by intro x h; rfl) z rz]
+
++ cwfc.normalized.box.weighted (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (oa : cwct.ok d (cm_N1 N0 s) a A) (ob : cwct.ok d (cm_N1 N0 s) b B)
+    (f g : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) a f) (hg : cwfc.fin d (cm_N1 N0 s) b g)
+    (F G : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (u v : ℂ)
+    (left : ∀ x, csdr.rep_pt d (cm_N1 N0 s) a x → F x=complex.mul u (cwfc.normalized N0 d s a A f x))
+    (right : ∀ y, csdr.rep_pt d (cm_N1 N0 s) b y → G y=complex.mul v (cwfc.normalized N0 d s b B g y))
+    (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) (a+b) z) :
+    cwop.box_test a F G z=complex.mul (complex.mul u v) (cwfc.normalized N0 d s (a+b) (cwct.blocks a A B) (cwop.box_test a f g) z)
+  obtain ⟨x,y⟩ := (csdr.rep_pt.split_blocks d _ a b z).mp rz
+  rw [cwfc.normalized.box N0 d s a b par A B oa ob f g hf hg z rz]
+  unfold cwop.box_test; rw [left _ x,right _ y]; ring
+
++ chwp.pt.fixed (a b : ℕ) (ap : 0<a) (g h : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ))
+    (source : ∀ w, cfin_place w → ∀ i<b*a, x w i=clus.mv (b*a) (cwct.columns a (ccpa.ginv g)) x w i)
+    (target : ∀ w, cfin_place w → ∀ i<b*a, x w i=clus.mv (b*a) (cwct.rows a (ccpa.ginv h)) x w i) :
+    ∀ w, cfin_place w → ∀ i<b*a, x w i=clus.mv (b*a) (chwp.pt a g h) x w i
+  intro w fw i hi
+  have eq := cwop.mv_congr_finite (b*a) (cwct.columns a (ccpa.ginv g)) _ _ target w fw i
+  rw [fher.mv_mul,cwop.mv_matrix_congr (b*a) (frame_ring.prod (b*a) (cwct.columns a (ccpa.ginv g)) (cwct.rows a (ccpa.ginv h))) (chwp.pt a g h) (by intro v fv; exact cwct.columns.times_rows a b ap g h v) x w fw i hi] at eq
+  rw [←eq]; exact source w fw i hi

@@ -1,0 +1,129 @@
+-- Uniform evaluation of a limit identity at a bounded set of rational
+-- primes. The marked subset of places need not contain all conjugates.
+import modular.finite_cm_precision
+import modular.cm_unitary_weak_approx
+import modular.cm_lattice_index_count
+
++ finlim.below (d N B : ℕ) (field : ctp.field_ok d N) (T : (ℂ → ℝ) → Prop)
+    (stable : ∀ v w, cfin_place v → cfin_place w → cnf_same (cm_field d N) v w → T v → T w)
+    (X Y : ℕ → ((ℂ → ℝ) → ℂ))
+    (x : ∀ n, cm_finite_phase.represented (cm_field d N) (X n))
+    (y : ∀ n, cm_finite_phase.represented (cm_field d N) (Y n))
+    (h : ∀ w, cfin_place w → T w → finlim.same w (fun n => X n w) (fun n => Y n w))
+    (ε : ℝ) (pos : 0<ε) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ p≤B, ∀ w, cpadic_place p w → T w → w (complex.sub (X n w) (Y n w))≤ε
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  have norm := cm_field.norm_data d N field.prime field.d4 field.N1_pos field.not_dvd
+  obtain ⟨M,l,w,places,cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) norm B
+  have each : ∀ i<M, ∃ K : ℕ, ∀ n : ℕ, K<n → T (w i) → w i (complex.sub (X n (w i)) (Y n (w i)))≤ε
+    intro i hi; by_cases hit : T (w i)
+    · obtain ⟨K,g⟩ := h (w i) ⟨l i,places i hi⟩ hit ε pos
+      refine ⟨K,?_⟩; intro n hn _; exact g n n (by omega) (by omega)
+    · refine ⟨0,?_⟩; intro n hn z; exfalso; exact hit z
+  obtain ⟨K,f⟩ := finlim.threshold M (fun i n => T (w i) → w i (complex.sub (X n (w i)) (Y n (w i)))≤ε) each
+  refine ⟨K,?_⟩; intro n hn p hp v pv hit
+  obtain ⟨i,hi,same⟩ := cover p v hp pv
+  rw [finlim.move _ nf.1 (X n) (Y n) (x n) (y n) v (w i) ⟨p,pv⟩ ⟨l i,places i hi⟩ same]
+  exact f n hn i hi (stable v (w i) ⟨p,pv⟩ ⟨l i,places i hi⟩ same hit)
+
+-> finlim.half (w : ℂ → ℝ) (r : ℕ) (X : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<r, ∀ j<r, w (complex.sub (X i j) (cmat.id i j))≤1/2
+
++ finlim.half.gl (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (r : ℕ)
+    (X : ℕ → ℕ → ℂ) (h : finlim.half w r X) : cmat.is_val_gl w r X
+  have small : ∀ i<r, ∀ j<r, w (cuwa.msub X cmat.id i j)<1
+    intro i hi j hj; unfold cuwa.msub; have a := h i hi j hj; linarith
+  apply cmat.is_val_gl_congr w r _ _ _ (cuwa.gl_of_small p w pw r _ small)
+  intro i hi j hj; unfold cuwa.madd cuwa.msub; ring
+
++ finlim.half.inverse (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (r : ℕ)
+    (X Y : ℕ → ℕ → ℂ) (h : finlim.half w r X) (inv : cmat.eq_on r (cmat.mul r X Y) cmat.id) :
+    finlim.half w r Y
+  have hw := cpadic_place.ultrametric p w pw
+  have id : cmat.eq_on r (cmat.mul r cmat.id cmat.id) cmat.id
+    intro i hi j hj; exact cmat.mul_id_left r cmat.id i j hi
+  have a := finlim.inv_bound w hw r cmat.id X cmat.id Y (cmat.is_val_gl_id w hw r) (finlim.half.gl p w pw r X h) id id inv (1/2) (by norm_num) h
+  intro i hi j hj; rw [finlim.flip p w pw]; exact a i hi j hj
+
++ finlim.half.adj (w : ℂ → ℝ) (r : ℕ) (X : ℕ → ℕ → ℂ) (h : finlim.half (cm_conj_place w) r X) :
+    finlim.half w r (cmat.adj X)
+  intro i hi j hj
+  rw [←cmat.adj_id i j]; unfold cmat.adj; rw [←complex.conj_sub]
+  exact h j hj i hi
+
++ finlim.half.at_primes (d N B r : ℕ) (field : ctp.field_ok d N) (T : (ℂ → ℝ) → Prop)
+    (stable : ∀ v w, cfin_place v → cfin_place w → cnf_same (cm_field d N) v w → T v → T w)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (x : ∀ n, fher.rep (cm_field d N) r r (X n))
+    (h : ∀ w, cfin_place w → T w → finlim.matrix w r r (fun n => X n w) (fun n => cmat.id)) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ p≤B, ∀ w, cpadic_place p w → T w → finlim.half w r (X n w)
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  set P := fun i j n => ∀ p≤B, ∀ w, cpadic_place p w → T w → w (complex.sub (X n w i j) (cmat.id i j))≤1/2 with hP
+  have each : ∀ i<r, ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ j<r, P i j n
+    intro i hi; apply finlim.threshold r (P i)
+    intro j hj; rw [hP]
+    have e : cm_field d N (cmat.id i j)
+      unfold cmat.id; by_cases eq : i=j
+      · rw [if_pos eq]; exact nf.1.1.2.1
+      · rw [if_neg eq]; exact nf.1.1.1
+    exact finlim.below d N B field T stable (fun n w => X n w i j) (fun n w => cmat.id i j) (by intro n; exact x n i hi j hj) (by intro n; exact clic.rep_const _ _ nf _ e) (by intro w fw hit; exact h w fw hit i hi j hj) (1/2) (by norm_num)
+  obtain ⟨K,a⟩ := finlim.threshold r (fun i n => ∀ j<r, P i j n) each
+  rw [hP] at a
+  refine ⟨K,?_⟩; intro n hn p hp w pw hit i hi j hj
+  exact a n hn i hi j hj p hp w pw hit
+
++ finlim.against_id (w : ℂ → ℝ) (r : ℕ) (A B : ℕ → ℕ → ℕ → ℂ) (h : finlim.matrix w r r A B)
+    (id : ∀ n, cmat.eq_on r (B n) cmat.id) : finlim.matrix w r r A (fun n => cmat.id)
+  intro i hi j hj e he; obtain ⟨K,f⟩ := h i hi j hj e he
+  refine ⟨K,?_⟩; intro n m hn hm
+  rw [←id m i hi j hj]; exact f n m hn hm
+
+-> finlim.by_frame (r : ℕ) (x A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : ((ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  frame_ring.prod r (ccpa.ginv x) (frame_ring.prod r A x)
+
++ finlim.by_frame.limit (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (r : ℕ)
+    (x : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (xu : cm_adelic.left_unitary r x) (A : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (h : finlim.matrix w r r (fun n => A n w) (fun n => cmat.id)) :
+    finlim.matrix w r r (fun n => finlim.by_frame r x (A n) w) (fun n => cmat.id)
+  have a := finlim.product p w pw r r r _ _ _ _ h (finlim.constant p w pw r r (x w))
+  have b := finlim.product p w pw r r r _ _ _ _ (finlim.constant p w pw r r (ccpa.ginv x w)) a
+  apply finlim.against_id w r _ _ b
+  intro n i hi j hj
+  have c : ∀ k<r, cmat.mul r cmat.id (x w) k j=x w k j
+    intro k hk; exact cmat.mul_id_left r _ k j hk
+  rw [cmat.mul_congr_right r _ _ _ i j c]
+  exact ccpa.ginv_left r x xu w i hi j hj
+
++ finlim.half.simultaneous (d N B r : ℕ) (field : ctp.field_ok d N) (T : (ℂ → ℝ) → Prop)
+    (stable : ∀ v w, cfin_place v → cfin_place w → cnf_same (cm_field d N) v w → T v → T w)
+    (G X : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (g : finlim.adele (cm_field d N) r r G)
+    (unit : ∀ n, cm_adelic.left_unitary r (G n)) (rep : ∀ n, fher.rep (cm_field d N) r r (X n))
+    (h : ∀ w, cfin_place w → T w → finlim.matrix w r r (fun n => X n w) (fun n => G n w))
+    (x : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (xo : cwct.ok d N r x) :
+    let K := fun n => frame_ring.prod r (ccpa.ginv (G n)) (X n) in
+    ∃ M : ℕ, ∀ n : ℕ, M<n → ∀ p≤B, ∀ w, cpadic_place p w → T w →
+      finlim.half w r (K n w) ∧ finlim.half w r (finlim.by_frame r x (K n) w)
+  set K := fun n => frame_ring.prod r (ccpa.ginv (G n)) (X n) with hK
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  have k : ∀ n, fher.rep (cm_field d N) r r (K n)
+    intro n; rw [hK]
+    exact fher.rep.mul _ _ r r r nf (ccpa.ginv (G n)) (X n) (ccpa.ginv_rep d N r field (G n) (g.rep n)) (rep n)
+  have c : ∀ n, fher.rep (cm_field d N) r r (finlim.by_frame r x (K n))
+    intro n
+    have a := fher.rep.mul _ _ r r r nf (K n) x (k n) xo.2
+    exact fher.rep.mul _ _ r r r nf (ccpa.ginv x) (frame_ring.prod r (K n) x) (ccpa.ginv_rep d N r field x xo.2) a
+  have name : ∀ w, cfin_place w → T w → finlim.matrix w r r (fun n => K n w) (fun n => cmat.id)
+    intro w fw hit
+    have f := h w fw hit; obtain ⟨p,pw⟩ := fw
+    have a := finlim.adj w r r (fun n => G n (cm_conj_place w)) (fun n => G n (cm_conj_place w)) (g.at_place p _ (cm_conj_place.is_place p w pw))
+    have b := finlim.product p w pw r r r _ _ _ _ a f
+    rw [hK]; apply finlim.against_id w r _ _ b
+    intro n; exact ccpa.ginv_left r (G n) (unit n) w
+  obtain ⟨J,j⟩ := finlim.half.at_primes d N B r field T stable K k name
+  have tail : ∀ w, cfin_place w → T w → finlim.matrix w r r (fun n => finlim.by_frame r x (K n) w) (fun n => cmat.id)
+    intro w fw hit; obtain ⟨p,pw⟩ := fw
+    exact finlim.by_frame.limit p w pw r x xo.1 K (name w ⟨p,pw⟩ hit)
+  obtain ⟨L,l⟩ := finlim.half.at_primes d N B r field T stable (fun n => finlim.by_frame r x (K n)) c tail
+  rw [hK] at j l
+  refine ⟨J+L,?_⟩; intro n hn p hp w pw hit
+  exact ⟨j n (by omega) p hp w pw hit,l n (by omega) p hp w pw hit⟩

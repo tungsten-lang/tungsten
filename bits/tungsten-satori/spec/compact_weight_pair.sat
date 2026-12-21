@@ -1,0 +1,5 @@
+import modular.compact_weight_pair
+
+#axioms pair_diff.matrix.left_weight
+#axioms pair_diff.matrix.right_weight
+#axioms cmat.orbit_pair.inverse_weight

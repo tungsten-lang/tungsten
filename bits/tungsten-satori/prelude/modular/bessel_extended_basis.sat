@@ -1,0 +1,74 @@
+-- Extend the signed basis by the identity on the zero weights.
+import modular.bessel_power_basis
+import modular.cm_unitary_block_sum
+import modular.cm_weil_block_scalar
+
++ btwo.steep.form (d k : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (B : ℝ) (h : btwo.is_steep d (2*k+2) s w B) :
+    cmat.eq_on (d+(2*k+2)) (cmat.diag_real s) (cmat.block_diag d cmat.id (cmat.diag_real bframe.sign))
+  intro i hi j hj; unfold cmat.block_diag cmat.diag_real
+  by_cases a : i<d
+  · by_cases b : j<d
+    · rw [if_pos a,if_pos b,h.1 i a,complex.of_real_one]; unfold cmat.id; trivial
+    have ne : i≠j := by omega
+    rw [if_pos a,if_neg b,if_neg ne]
+  rw [if_neg a]; by_cases b : j<d
+  · have ne : i≠j := by omega
+    rw [if_pos b,if_neg ne]
+  rw [if_neg b]
+  have p : s i=bframe.sign (i-d)
+    have e : d+(i-d)=i := by omega
+    have u := h.2.1 (i-d) (by omega)
+    rw [e] at u; exact u
+  by_cases eq : i=j
+  · have f : i-d=j-d := by omega
+    rw [if_pos eq,if_pos f,p]
+  have f : i-d≠j-d := by omega
+  rw [if_neg eq,if_neg f]
+
++ cmat.cross_gram.block_identity (d m : ℕ) (S H U G : ℕ → ℕ → ℂ)
+    (s : cmat.eq_on (d+m) S (cmat.block_diag d cmat.id H))
+    (g : cmat.eq_on m (cmat.cross_gram m H U U) G) :
+    cmat.eq_on (d+m) (cmat.cross_gram (d+m) S (cmat.block_diag d cmat.id U) (cmat.block_diag d cmat.id U)) (cmat.block_diag d cmat.id G)
+  have a : cmat.eq_on d (cmat.mul d (cmat.adj cmat.id) cmat.id) cmat.id
+    intro i hi j hj; rw [cmat.mul_id_right d _ i j hj]; exact cmat.adj_id i j
+  have t : cmat.eq_on (d+m) (cmat.frame_dual (d+m) S (cmat.block_diag d cmat.id U))
+      (cmat.block_diag d cmat.id (cmat.frame_dual m H U))
+    unfold cmat.frame_dual; rw [cmat.block_diag_adj]
+    have e := cmat.mul_eq_on (d+m) _ _ _ _ (cmat.eq_on_refl (d+m) (cmat.block_diag d (cmat.adj cmat.id) (cmat.adj U))) s
+    have b := cmat.block_diag_eq_on d m _ _ _ _ a (cmat.eq_on_refl m (cmat.mul m (cmat.adj U) H))
+    intro i hi j hj; rw [e i hi j hj,cmat.block_diag_mul d m _ _ _ _ i hi j hj]; exact b i hi j hj
+  have f := cmat.mul_eq_on (d+m) _ _ _ _ t (cmat.eq_on_refl (d+m) (cmat.block_diag d cmat.id U))
+  have y : cmat.eq_on d (cmat.mul d cmat.id cmat.id) cmat.id
+    intro i hi j hj; exact cmat.mul_id_right d cmat.id i j hj
+  intro i hi j hj; unfold cmat.cross_gram
+  rw [f i hi j hj,cmat.block_diag_mul d m _ _ _ _ i hi j hj]
+  exact cmat.block_diag_eq_on d m _ _ _ _ y g i hi j hj
+
++ bframe.basis.extend (d k : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (B : ℝ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ)
+    (h : btwo.is_steep d (2*k+2) s w B) (g : bframe.basis k (fun i => w (d+i)) a N p U) :
+    cmat.det (d+(2*k+2)) (cmat.block_diag d cmat.id U)≠complex.zero ∧
+    cmat.eq_on (d+(2*k+2)) (cmat.cross_gram (d+(2*k+2)) (cmat.diag_real s) (cmat.block_diag d cmat.id U) (cmat.block_diag d cmat.id U))
+      (cmat.block_diag d cmat.id (bframe.form k (complex.of_real N)))
+  constructor
+  · rw [cmat.det_block_diag,cmat.det_id,complex.one_mul]; exact g.regular
+  have r := g.gram; unfold bframe.inner at r
+  exact cmat.cross_gram.block_identity d (2*k+2) _ _ _ _ (btwo.steep.form d k s w B h) r
+
++ bframe.basis.advance (d k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ)
+    (g : bframe.basis k (fun i => w (d+i)) a N p U) :
+    ∃ q, ∀ r<d+(2*k+2), ∀ i<k+1,
+      complex.mul (complex.of_real (w r : ℝ)) (cmat.block_diag d cmat.id U r (d+i))=
+        complex.add (complex.mul (complex.of_real (a : ℝ)) (cmat.block_diag d cmat.id U r (d+i)))
+          (complex.mul (if i=0 then q else p) (cmat.block_diag d cmat.id U r (d+(i+1))))
+  obtain ⟨q,v⟩ := g.chain
+  refine ⟨q,?_⟩; intro r hr i hi
+  have m : ¬d+i<d := by omega
+  have n : ¬d+(i+1)<d := by omega
+  unfold cmat.block_diag; by_cases e : r<d
+  · simp only [if_pos e,if_neg m,if_neg n]; ring
+  simp only [if_neg e,if_neg m,if_neg n]
+  have b : d+(r-d)=r := by omega
+  have c : d+i-d=i := by omega
+  have f : d+(i+1)-d=i+1 := by omega
+  have u := v (r-d) (by omega) i hi
+  rw [b] at u; rw [c,f]; exact u

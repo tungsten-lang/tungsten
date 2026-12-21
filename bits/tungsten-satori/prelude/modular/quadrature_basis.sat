@@ -1,0 +1,58 @@
+-- Orthogonal sample vectors can be expressed in any orthonormal basis.
+import modular.quadrature_tensor
+import modular.kernel_row_limits
+import modular.rational_matrix_chart
+
+-> amp.cross (k : ℕ) (q X Y : ℕ → ℂ) : ℂ :=
+  csum k (fun l => complex.mul (complex.mul (q l) (X l)) (complex.conj (Y l)))
+
++ amp.cross.first (k m : ℕ) (q : ℕ → ℂ) (A W : ℕ → ℕ → ℂ) (Y : ℕ → ℂ) (x : ℕ) :
+    amp.cross k q (fun l => cmat.apply m A (W l) x) Y=
+      csum m (fun j => complex.mul (A x j) (amp.cross k q (fun l => W l j) Y))
+  unfold amp.cross cmat.apply
+  have eq : ∀ j, complex.mul (A x j) (csum k (fun l => complex.mul (complex.mul (q l) (W l j)) (complex.conj (Y l))))=
+      csum k (fun l => complex.mul (A x j) (complex.mul (complex.mul (q l) (W l j)) (complex.conj (Y l))))
+    intro j; rw [csum.scale_left]
+  simp only [eq]; rw [csum.swap]
+  apply csum.congr; intro l hl; rw [←csum.scale_left,←csum.scale_right]
+  apply csum.congr; intro j hj; ring
+
++ amp.cross.second (k m : ℕ) (q : ℕ → ℂ) (A W : ℕ → ℕ → ℂ) (X : ℕ → ℂ) (y : ℕ) :
+    amp.cross k q X (fun l => cmat.apply m A (W l) y)=
+      csum m (fun j => complex.mul (complex.conj (A y j)) (amp.cross k q X (fun l => W l j)))
+  unfold amp.cross cmat.apply
+  have eq : ∀ j, complex.mul (complex.conj (A y j)) (csum k (fun l => complex.mul (complex.mul (q l) (X l)) (complex.conj (W l j))))=
+      csum k (fun l => complex.mul (complex.conj (A y j)) (complex.mul (complex.mul (q l) (X l)) (complex.conj (W l j))))
+    intro j; rw [csum.scale_left]
+  simp only [eq]; rw [csum.swap]
+  apply csum.congr; intro l hl; rw [csum.conj,←csum.scale_left]
+  apply csum.congr; intro j hj; rw [complex.conj_mul]; ring
+
++ amp.orthogonal.change (m : ℕ) (k : ℕ → ℕ) (q : ℕ → ℕ → ℂ) (W : ℕ → ℕ → ℕ → ℂ)
+    (h : amp.orthogonal m k q W) (A : ℕ → ℕ → ℂ) (unit : cmat.is_unitary m cmat.id A) :
+    amp.orthogonal m k q (fun t l => cmat.apply m A (W t l))
+  intro x hx y hy
+  set Y := fun t l => cmat.apply m A (W t l) y with hY
+  have mixed : ∀ i<m, ctends_to (fun t => amp.cross (k t) (q t) (fun l => W t l i) (Y t)) (complex.conj (A y i))
+    intro i hi
+    have h1 : ∀ j<m, ctends_to (fun t => complex.mul (complex.conj (A y j)) (amp.moment (k t) (q t) (W t) i j)) (complex.mul (complex.conj (A y j)) (cmat.id j i))
+      intro j hj; exact ctends_to.const_mul _ _ _ (h i hi j hj)
+    have t := theta_block.tends_csum m (fun j t => complex.mul (complex.conj (A y j)) (amp.moment (k t) (q t) (W t) i j)) (fun j => complex.mul (complex.conj (A y j)) (cmat.id j i)) h1
+    have id := cmat.mul_id_right m (fun r j => complex.conj (A r j)) y i hi
+    unfold cmat.mul at id
+    rw [id] at t
+    rw [hY]; simp only [amp.cross.second]
+    exact t
+  have h2 : ∀ i<m, ctends_to (fun t => complex.mul (A x i) (amp.cross (k t) (q t) (fun l => W t l i) (Y t))) (complex.mul (A x i) (complex.conj (A y i)))
+    intro i hi; exact ctends_to.const_mul _ _ _ (mixed i hi)
+  have t := theta_block.tends_csum m (fun i t => complex.mul (A x i) (amp.cross (k t) (q t) (fun l => W t l i) (Y t))) (fun i => complex.mul (A x i) (complex.conj (A y i))) h2
+  have id := cmat.right_inverse_of_left m A (cmat.adj A) (cmat.unitary_adj_mul_eq_id m A unit) x hx y hy
+  have sym : cmat.id x y=cmat.id y x
+    unfold cmat.id; by_cases z : x=y
+    · rw [z]
+    rw [if_neg z,if_neg (by omega)]
+  unfold cmat.mul cmat.adj at id; rw [id,sym] at t
+  have eq : ∀ t, amp.moment (k t) (q t) (fun l => cmat.apply m A (W t l)) x y=
+      csum m (fun i => complex.mul (A x i) (amp.cross (k t) (q t) (fun l => W t l i) (Y t)))
+    intro t; rw [hY]; exact amp.cross.first (k t) m (q t) A (W t) (fun l => cmat.apply m A (W t l) y) x
+  simp only [eq]; exact t

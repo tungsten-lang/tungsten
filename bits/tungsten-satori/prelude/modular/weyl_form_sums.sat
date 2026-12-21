@@ -1,0 +1,22 @@
+-- Coordinatewise sums commute with the Weyl form embedding.
+import algebra.weyl_gram_cholesky
+import algebra.central_projection_coefficients
+import modular.cm_stabilizer_period
+
++ cfam_sum.matrix_apply (P : α → Prop) (n : ℕ) (A : (ℕ → ℕ → ℂ))
+    (f : α → ℕ → ℂ) (v : ℕ → ℂ) (total : ∀ j<n, cfam_sum P (fun x => f x j) (v j)) (i : ℕ) :
+    cfam_sum P (fun x => cmat.apply n A (f x) i) (cmat.apply n A v i)
+  unfold cmat.apply
+  apply cfam_sum.csum P n (fun j x => complex.mul (A i j) (f x j)) (fun j => complex.mul (A i j) (v j))
+  intro j hj; exact cfam_sum.const_mul P _ _ (A i j) (total j hj)
+
++ cfam_sum.weyl_form (P : α → Prop) (F : ℕ) (n : ℕ → ℕ) (κ : ℕ → ℕ → ℕ)
+    (M : ℕ) (aut : ℕ → ℕ) (f : α → (ℕ → ℕ → ℂ)) (v : (ℕ → ℕ → ℂ))
+    (total : ∀ l<M, ∀ j<schur.fam_dim F n κ, cfam_sum P (fun x => f x l j) (v l j))
+    (r : ℕ) (hr : r<M*(16*schur.fam_dim F n κ)) :
+    cfam_sum P (fun x => wgc.form_vec F n κ M aut (f x) r) (wgc.form_vec F n κ M aut v r)
+  have h := (galg.packet.indices _ _ r hr).1
+  unfold wgc.form_vec; rw [if_pos hr,if_pos hr]
+  set J := schur.fam_dim F n κ with hJ
+  have t := cfam_sum.matrix_apply P J (wgc.weyl_R F n κ) (fun x => f x (r/(16*J))) (v (r/(16*J))) (total _ h) (r%(16*J)%(4*J))
+  exact cfam_sum.const_mul P _ _ (wgc.aut_inv_sq4 (aut (r/(16*J))) (r%(16*J)/(4*J))) t

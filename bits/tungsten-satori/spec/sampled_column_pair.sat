@@ -1,0 +1,3 @@
+import modular.sampled_column_pair
+
+#axioms amp.pair.split

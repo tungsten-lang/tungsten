@@ -1,0 +1,5 @@
+import modular.finite_determinant_action
+
+#axioms cwct.det_action.unitary
+#axioms cwct.det_action.ok
+#axioms cwct.det_action.same

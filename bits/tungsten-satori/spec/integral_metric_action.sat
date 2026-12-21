@@ -1,0 +1,9 @@
+import modular.integral_metric_action
+
+#axioms cmat.is_val_gl.of_metric
+#axioms frame_ring.compact.of_metric
+#axioms cuwa.reindex.compact
+#axioms cuwa.reindex.position_gl
+#axioms cuwa.position.gl
+#axioms cuwa.position.gl_iff
+#axioms cuwa.position.compose

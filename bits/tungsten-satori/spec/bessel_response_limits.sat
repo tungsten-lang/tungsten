@@ -1,0 +1,7 @@
+import modular.bessel_response_limits
+
+#axioms ctends_to.cpow_int
+#axioms schur.weyl_rep.tends
+#axioms fprec.trace_wave.tends
+#axioms fprec.arch_phase.tends
+#axioms bgraph.response.tends

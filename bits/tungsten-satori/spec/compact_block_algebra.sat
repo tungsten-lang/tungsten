@@ -1,0 +1,6 @@
+import modular.compact_block_algebra
+
+#axioms cmat.block.mul
+#axioms cmat.commutes.inv
+#axioms cmat.block.inv
+#axioms cmat.block.compact

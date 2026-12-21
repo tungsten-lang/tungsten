@@ -1,0 +1,113 @@
+-- Use the two representation matrices themselves for the paired
+-- chart and the normalized first matrix for the decay layers.
+import modular.discrete_small_ball
+import modular.normalized_matrix_layers
+import modular.graph_packing_coordinates
+
++ fcoord.quotient (n : ℕ) (A X Y : ℕ → ℕ → ℂ) (det : cmat.det n X≠complex.zero)
+    (eq : cmat.eq_on n Y (cmat.mul n A X)) :
+    cmat.eq_on n A (cmat.mul n Y (cmat.inv n X))
+  intro i hi j hj
+  rw [cmat.mul_congr_left n Y (cmat.mul n A X) (cmat.inv n X) i j (eq i hi),cmat.mul_assoc]
+  rw [cmat.mul_congr_right n A (cmat.mul n X (cmat.inv n X)) cmat.id i j (by intro k hk; exact cmat.mul_inv_eq_id n X det k hk j hj)]
+  rw [cmat.mul_id_right n A i j hj]
+
+-> LaplacePair.first (P : LaplacePair α) (j : β → α) (x : β) : ℕ → ℕ → ℂ := P.j (j x)
+-> LaplacePair.second (P : LaplacePair α) (j : β → α) (x : β) : ℕ → ℕ → ℂ := P.j2 (j x)
+-> LaplacePair.ball (P : LaplacePair α) (j : β → α) : β → Prop := fcoord.ball (P.d+P.r) (P.first j)
+-> LaplacePair.both (P : LaplacePair α) (j : β → α) : RuleChart β := fcoord.together (P.d+P.r) P.m (P.first j) (P.second j)
+-> LaplacePair.layers (P : LaplacePair α) (j : β → α) : RuleChart β := fcoord.layers (P.d+P.r) (P.first j)
+
+prop_structure LaplacePair.geometry (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β) :=
+  count : (P.d+P.r)*(P.d+P.r)+P.m*P.m≤P.N
+  scale : ((P.d+P.r : ℕ) : ℝ)+(P.m : ℝ)≤P.beta
+  compact : ∀ x, C x → cmat.is_unitary P.m cmat.id (P.j2 (j x))
+  right : ∀ x y, C x → C y → P.mul (j (move x y)) (j x)=j y
+  decay : ∀ x, C x → P.decay (j x)*cmat.radius (P.d+P.r) (P.j (j x))≤2*sqrt ((P.d+P.r : ℕ) : ℝ)
+  near : ∀ a, cmat.radius (P.d+P.r) (dsnear.mat_sub (P.j a) cmat.id)≤1/(200*P.beta^5) → cmat.radius P.m (dsnear.mat_sub (P.j2 a) cmat.id)≤1/(200*P.beta^5) → P.small l l2 a
+
++ LaplacePair.geometry.shift (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move) (x y : β) (c : C x) (d : C y) :
+    cmat.eq_on (P.d+P.r) (P.first j (move x y)) (cmat.mul (P.d+P.r) (P.first j y) (cmat.inv (P.d+P.r) (P.first j x))) ∧
+    cmat.eq_on P.m (P.second j (move x y)) (cmat.mul P.m (P.second j y) (cmat.inv P.m (P.second j x)))
+  have e := g.right x y c d
+  have b := LaplacePair.factors.bounds P l l2 h
+  have one := h.H.2.2.2.2.2.1 (j (move x y)) (j x)
+  have two := h.H.2.2.2.2.2.2.1 (j (move x y)) (j x)
+  rw [e] at one two
+  have xt := (cmat.indef_unitary_inv_eq _ _ b.hs _ (h.H.2.1 (j x))).1
+  have yt := (cmat.indef_unitary_inv_eq _ _ b.hs2 _ (h.H.2.2.1 (j x))).1
+  constructor
+  · exact fcoord.quotient (P.d+P.r) (P.j (j (move x y))) (P.j (j x)) (P.j (j y)) xt one
+  exact fcoord.quotient P.m (P.j2 (j (move x y))) (P.j2 (j x)) (P.j2 (j y)) yt two
+
++ fcoord.scale_decay (n : ℕ) (hn : 1≤n) (u r : ℝ) (h : u*r≤2*sqrt (n : ℝ)) :
+    u*(1/sqrt (n : ℝ)*r)≤2
+  have p : 0<sqrt (n : ℝ) := by linarith [(fcoord.root n hn).1]
+  have eq : u*(1/sqrt (n : ℝ)*r)=u*r/sqrt (n : ℝ)
+    rw [div_def.real (u*r)]; ring
+  rw [eq]; exact (div_le_iff.real _ _ _ p).mpr h
+
+-> BesselGraphSum.tests (G : BesselGraphSum) (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : (ℕ → ℕ → ℂ) → Prop) (j : (ℕ → ℕ → ℂ) → α) (move : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) : Prop :=
+  ∃ A : ℝ, 0<A ∧ ∀ K : ℕ, ∃ t, K≤t ∧ A≤(G.sample t).mass (P.ball j) ∧ (G.sample t).mass (P.ball j)≤3*A ∧
+    (∀ X, C X → (P.ball j) X → (G.sample t).mass (fun S => P.small l l2 (j (move X S)))≤(G.sample t).mass (fun S => P.small l l2 (j S))+A/P.beta^(20*P.N)) ∧
+    ∀ X, C X → (G.sample t).mass (fun S => (P.ball j) (move X S))≤(G.sample t).mass (P.ball j)+A
+
++ BesselGraphSum.coordinates.frobenius (G : BesselGraphSum) (P : LaplacePair α) (l l2 : ℕ → ℤ)
+    (C : (ℕ → ℕ → ℂ) → Prop) (j : (ℕ → ℕ → ℂ) → α) (move : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move) (tests : G.tests P l l2 C j move) :
+    G.coordinates P l l2 C j (P.ball j) (P.both j) (P.layers j) move
+  obtain ⟨R,A,avg,w⟩ := h.average
+  have one := fcoord.together.norm (P.d+P.r) P.m (P.first j) (P.second j)
+  have two := fcoord.layers.norm (P.d+P.r) (P.first j)
+  have du : (P.both j).d=2*((P.d+P.r)*(P.d+P.r))+2*(P.m*P.m) := by rfl
+  have dv : (P.layers j).d=2*((P.d+P.r)*(P.d+P.r)) := by rfl
+  have bound := g.count
+  refine ⟨?_,?_,one,two,?_,?_,?_,?_,?_,tests⟩
+  · rw [du]; omega
+  · rw [dv]; omega
+  · intro x c base
+    exact fcoord.together.bounds (P.d+P.r) P.m (P.first j) (P.second j) avg.dim h.opposite.dim P.sign avg.sign x (h.H.2.1 (j x)) (g.compact x c) P.beta g.scale base
+  · intro x c
+    exact fcoord.layers.low (P.d+P.r) (P.first j) avg.dim P.sign avg.sign x (h.H.2.1 (j x))
+  · intro x c; unfold LaplacePair.layers fcoord.layers
+    rw [RuleChart.scale.size,fcoord.chart.size]
+    exact fcoord.scale_decay _ avg.dim _ _ (g.decay x c)
+  · intro x y c bx d byy near
+    have shift := LaplacePair.geometry.shift P l l2 C j move h g x y c d
+    have pos : 0<200*P.beta^5 := by linarith [one_le_pow.real P.beta 5 h.hβ]
+    have close := fcoord.together.translate (P.d+P.r) P.m (P.first j) (P.second j) P.sign P.sign2 avg.sign h.opposite.sign x y (move x y) (h.H.2.1 (j x)) (h.H.2.2.1 (j x)) shift.1 shift.2 (200*P.beta^5) pos near
+    exact g.near (j (move x y)) close.1 close.2
+  intro x y c d near
+  have shift := LaplacePair.geometry.shift P l l2 C j move h g x y c d
+  exact fcoord.layers.translate (P.d+P.r) (P.first j) avg.dim P.sign avg.sign x y (move x y) (h.H.2.1 (j x)) shift.1 near
+
++ LaplacePair.geometry.standard (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (L : ℕ) (big : (10 : ℝ)^12≤P.beta) (up : P.T≤P.beta^3)
+    (dim : (P.d+P.r+P.m : ℕ)≤L) (bound : (L : ℝ)≤P.beta)
+    (lab : dsnear.labels (P.d+P.r) L l) (lab2 : dsnear.labels P.m L l2)
+    (count : (P.d+P.r)*(P.d+P.r)+P.m*P.m≤P.N)
+    (sign : P.sign2=(fun _ => 1))
+    (right : ∀ x y, C x → C y → P.mul (j (move x y)) (j x)=j y)
+    (decay : ∀ x, C x → P.decay (j x)*cmat.radius (P.d+P.r) (P.j (j x))≤2*sqrt ((P.d+P.r : ℕ) : ℝ)) :
+    1≤P.N ∧ P.geometry l l2 C j move
+  have a := (cast_le.real _ _).mpr dim
+  rw [cast_add.real] at a
+  have scale : ((P.d+P.r : ℕ) : ℝ)+(P.m : ℝ)≤P.beta := by linarith
+  obtain ⟨R,A,avg,w⟩ := h.average
+  have one := avg.dim
+  have n : 1≤P.N
+    have u := mul_le_mul_left.nat (P.d+P.r) 1 (P.d+P.r) one
+    have v : (P.d+P.r)*1=P.d+P.r := by ring
+    omega
+  refine ⟨n,count,scale,?_,right,decay,?_⟩
+  · intro x c
+    have unit := h.H.2.2.1 (j x)
+    have e : cmat.diag_real P.sign2=cmat.id
+      funext i; funext k; unfold cmat.diag_real cmat.id
+      rw [sign]; rfl
+    unfold cmat.is_indef_unitary at unit; rw [e] at unit; exact unit
+  intro x u v
+  constructor
+  · exact dsnear.small.ball _ _ _ _ lab _ _ big bound h.hT up (P.j x) u
+  exact dsnear.small.ball _ _ _ _ lab2 _ _ big bound h.hT up (P.j2 x) v

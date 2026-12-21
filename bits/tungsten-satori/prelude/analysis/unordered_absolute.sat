@@ -1,0 +1,53 @@
+-- An unordered convergent complex family is absolutely summable.
+import analysis.family_sum
+
++ cfs.coordinate_variation (P : α → Prop) (g : α → ℝ) (M : ℝ)
+    (parts : ∀ (n : ℕ) (x : ℕ → α), cfam_list P n x → |∑ i<n, g (x i)|≤M) :
+    ∀ (n : ℕ) (x : ℕ → α), cfam_list P n x → (∑ i<n, |g (x i)|)≤2*M
+  intro n x hx; set Q := fun a => 0≤g a with hQ
+  obtain ⟨a,u,b,v,up,vp,_,_,_,_,split⟩ := cfs.partition P Q n x hx
+  have left := parts a u (cfs.list_mono _ P a u (by intro t h; exact h.1) up)
+  have right := parts b v (cfs.list_mono _ P b v (by intro t h; exact h.1) vp)
+  have plus : (∑ i<a, |g (u i)|)=(∑ i<a, g (u i)) := by apply sum_below.congr; intro i ii; apply abs_of_nonneg.real; have zz := (up.1 i ii).2; rw [hQ] at zz; exact zz
+  have minus : (∑ i<b, |g (v i)|)=0-(∑ i<b, g (v i))
+    have each : ∀ i<b, |g (v i)|=0-g (v i) := by intro i ii; have neg := (vp.1 i ii).2; rw [hQ] at neg; exact abs_of_nonpos.real _ (by linarith)
+    rw [sum_below.congr _ (fun i => 0-g (v i)) b each,sum_sub.real,sum_below.zero.real]
+  have law := cfs.split_real n a b x u v split (fun t => |g t|); rw [plus,minus] at law
+  have hi := le_abs_self.real (∑ i<a, g (u i)); have lo := neg_le_abs.real (∑ i<b, g (v i)); linarith
+
++ cfam_abs.of_bounded_parts (P : α → Prop) (f : α → ℂ) (M : ℝ)
+    (parts : ∀ (n : ℕ) (x : ℕ → α), cfam_list P n x → complex.abs (csum n (fun i => f (x i)))≤M) : cfam_abs P f (4*M)
+  have re := cfs.coordinate_variation P (fun t => complex.re (f t)) M (by intro n x members; rw [←csum.re_eq]; exact le_trans.real _ _ _ (complex.re_abs_le (csum n (fun i => f (x i)))) (parts n x members))
+  have im := cfs.coordinate_variation P (fun t => complex.im (f t)) M (by intro n x members; rw [←csum.im_eq]; exact le_trans.real _ _ _ (complex.im_abs_le (csum n (fun i => f (x i)))) (parts n x members))
+  intro n x members; have a := re n x members; have b := im n x members
+  have bound := sum_le.real (fun i => complex.abs (f (x i))) (fun i => |complex.re (f (x i))|+|complex.im (f (x i))|) n (by intro i ii; exact complex.abs_le_re_im _)
+  rw [sum_add.real] at bound; linarith
+
++ cfam_sum.exists_abs (P : α → Prop) (f : α → ℂ) (s : ℂ) (sum : cfam_sum P f s) : ∃ B : ℝ, cfam_abs P f B
+  obtain ⟨n,u,members,near⟩ := sum 1 (by decide)
+  set H := cfs.mem n u with hH; set Q := fun t => P t ∧ ¬H t with hQ
+  set base := csum n (fun i => f (u i)) with hb; set B := (∑ i<n, complex.abs (f (u i))) with hB
+  have base_close := near n u members (cfs.self_cover n u); rw [←hb] at base_close
+  have tail : cfam_abs Q f (4*2)
+    apply cfam_abs.of_bounded_parts Q f 2; intro k v hv
+    have incl : cfam_list P k v := by apply cfs.list_mono Q P k v _ hv; intro t qt; rw [hQ] at qt; exact qt.1
+    have dis : ∀ i<n, ∀ j<k, u i≠v j := by intro i ii j jj eq; have q := hv.1 j jj; rw [hQ,hH] at q; exact q.2 ⟨i,ii,eq⟩
+    have cat := cfs.cat_list P n k u v members incl dis
+    have all := near (n+k) (cfs.cat n u v) cat (by intro i ii; exact ⟨i,(by omega),cfs.cat_lt n u v i ii⟩)
+    rw [cfs.cat_csum,←hb] at all; set t := csum k (fun i => f (v i)) with ht; simp only [←ht] at all
+    have tri := complex.abs_sub_triangle (complex.add base t) s base
+    have cancel : complex.sub (complex.add base t) base=t := by ring
+    rw [cancel,complex.abs_sub_comm s base] at tri; linarith
+  have finite : cfam_abs H f B
+    rw [hB]; apply cfam_abs.finite H f n u
+    · refine ⟨?_,members.2⟩; intro i ii; rw [hH]; exact ⟨i,ii,rfl⟩
+    · intro t hit; rw [hH] at hit; exact hit
+  refine ⟨B+8,?_⟩; intro k x hx
+  obtain ⟨a,y,b,z,hy,hz,_,_,_,_,split⟩ := cfs.partition P H k x hx
+  have l := finite a y (cfs.list_mono _ H a y (by intro t yes; exact yes.2) hy)
+  have r := tail b z (by rw [hQ]; exact hz)
+  have eq := cfs.split_real k a b x y z split (fun t => complex.abs (f t)); linarith
+
+#axioms cfs.coordinate_variation
+#axioms cfam_abs.of_bounded_parts
+#axioms cfam_sum.exists_abs

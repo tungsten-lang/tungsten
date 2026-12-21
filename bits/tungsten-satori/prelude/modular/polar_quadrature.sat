@@ -1,0 +1,72 @@
+-- Polar integrals with the same normalizing moment on both sides.
+import modular.positive_rule_bound
+import algebra.holomorphic_minor_analysis
+import algebra.field_aut
+
++ polar.quotient (p q d : ℂ) (B : ℝ) (pos : 0≤B) (den : B≤complex.abs d^2) :
+    2*sqrt B*complex.abs (complex.div (complex.mul p (complex.conj q)) d)≤complex.norm_sq p+complex.norm_sq q
+  have low := complex.norm_sq_nonneg p
+  have right := complex.norm_sq_nonneg q
+  by_cases h : d=complex.zero
+  · unfold complex.div; rw [h,complex.inv_zero,complex.mul_zero_r]
+    have z : complex.abs complex.zero=0 := by unfold complex.abs complex.norm_sq; simp; rw [sqrt_zero]
+    rw [z]; linarith
+  have eq : complex.mul d (complex.div (complex.mul p (complex.conj q)) d)=complex.mul p (complex.conj q)
+    unfold complex.div; rw [complex.mul_comm d,complex.mul_assoc,complex.inv_mul_cancel d h]; ring
+  have prod : complex.abs d*complex.abs (complex.div (complex.mul p (complex.conj q)) d)=complex.abs p*complex.abs q
+    rw [←complex.abs_mul,eq,complex.abs_mul,complex.abs_conj]
+  have b : sqrt B≤complex.abs d := by nlinarith [sq_sqrt B pos,complex.abs_nonneg d,sqrt_nonneg B]
+  have le := mul_le_mul_of_nonneg_right.real _ _ _ b (complex.abs_nonneg (complex.div (complex.mul p (complex.conj q)) d))
+  rw [prod] at le; rw [←complex.abs_sq,←complex.abs_sq]; nlinarith
+
++ AmpRule.polar (R : AmpRule α) (C : α → Prop) (pos : R.positive C)
+    (F : α → ℂ) (A B : α → ℝ) (s : ℝ) (nn : 0≤s)
+    (h : ∀ x, C x → s*complex.abs (F x)≤A x+B x) :
+    s*complex.abs (R.sum F)≤R.mean A+R.mean B
+  unfold AmpRule.sum AmpRule.mean
+  have le := mul_le_mul_of_nonneg_left.real _ _ s (csum.abs_le R.size (fun i => complex.mul (R.weight i) (F (R.point i)))) nn
+  rw [←sum_const_mul.real] at le
+  apply le_trans.real _ _ _ le
+  rw [←sum_add.real]; apply sum_le_sum_real_m50; intro i hi
+  obtain ⟨mem,r,rp,w⟩ := pos.2 i hi
+  have re : complex.re (complex.of_real r)=r := by simp
+  rw [complex.abs_mul,w,complex.abs_of_real,abs_of_nonneg.real r (by linarith),re]
+  linarith [mul_le_mul_of_nonneg_left.real _ _ r (h _ mem) (by linarith)]
+
++ AmpRule.polar.limit (R : ℕ → AmpRule α) (C : α → Prop) (pos : ∀ t, (R t).positive C)
+    (F : α → ℂ) (A B : α → ℝ) (D H : ℝ) (ψ : ℂ)
+    (dn : 0≤D) (hp : 0<H) (a : tends_to (fun t => (R t).mean A) H) (b : tends_to (fun t => (R t).mean B) H)
+    (lim : ctends_to (fun t => (R t).sum F) (complex.mul (complex.of_real H) ψ))
+    (pt : ∀ x, C x → 2*sqrt D*complex.abs (F x)≤A x+B x) :
+    complex.abs ψ^4*(D^2)≤1
+  have lhs := tends_to.const_mul _ _ (2*sqrt D) (ctends_to.abs _ _ lim)
+  have rhs := tends_to.add _ _ _ _ a b
+  have cmp := tends_to.le_of_eventual_le _ _ _ _ lhs rhs 0 (fun t ht => AmpRule.polar (R t) C (pos t) F A B _ (by linarith [sqrt_nonneg D]) pt)
+  rw [complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real H (by linarith)] at cmp
+  have le : complex.abs ψ*sqrt D≤1
+    by_contra no
+    have gt := mul_lt_mul_of_pos_left.real _ _ H (not_le.real _ _ no) hp
+    linarith
+  have bound := pow_le_one.real _ 4 (mul_nonneg.real _ _ (complex.abs_nonneg ψ) (sqrt_nonneg D)) le
+  have e : sqrt D^4=D^2 := by have e1 : sqrt D^4=(sqrt D^2)^2 := by ring; rw [e1,sq_sqrt D dn]
+  rw [mul_pow.real,e] at bound; exact bound
+
++ AmpRule.sum.agree (R : AmpRule α) (C : α → Prop) (pos : R.positive C)
+    (F G : α → ℂ) (h : ∀ x, C x → F x=G x) : R.sum F=R.sum G
+  unfold AmpRule.sum; apply csum.congr; intro i hi; rw [h _ (pos.2 i hi).1]
+
++ AmpRule.limit.agree (R : ℕ → AmpRule α) (C : α → Prop) (pos : ∀ t, (R t).positive C)
+    (F G : α → ℂ) (H : ℝ) (hp : 0<H) (x y : ℂ)
+    (f : ctends_to (fun t => (R t).sum F) (complex.mul (complex.of_real H) x))
+    (g : ctends_to (fun t => (R t).sum G) (complex.mul (complex.of_real H) y))
+    (h : ∀ z, C z → F z=G z) : x=y
+  have e : (fun t => (R t).sum F)=(fun t => (R t).sum G)
+    funext t; exact AmpRule.sum.agree (R t) C (pos t) F G h
+  rw [e] at f; have eq := ctends_to.unique _ _ _ f g
+  have ne : complex.of_real H≠complex.zero
+    intro hz
+    have r : complex.re (complex.of_real H)=H := by simp
+    rw [hz] at r; simp at r; linarith
+  have v : ∀ z, complex.mul (complex.inv (complex.of_real H)) (complex.mul (complex.of_real H) z)=z
+    intro z; rw [←complex.mul_assoc,complex.inv_mul_cancel _ ne]; ring
+  rw [←v x,eq,v y]

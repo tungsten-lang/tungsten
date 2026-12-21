@@ -1,0 +1,1029 @@
+-- Concrete gauge readouts at class points, weak approximation for the p-adic gauges of theta-lift jets, and neighbour points
+-- (K2 after module C of the Theorem A gap map, satori-rh/THEOREM_A_CM_MAP.md; Lean Lib/Adelic/AutomorphicForms/PAdicGauge.lean
+-- (`weylGauge`, `adeleExtension (weightEmbedding ιₚ τ)`, `exists_mul_mem_integralAbove`), New/UpperBound/Kernels/
+-- ThetaLiftGauge.lean:213–296 (`omega_mem_raises_of_schurJet_le`) and New/UpperBound/Divisibility/ValuationAtNonSplitPrimes.lean
+-- :280–330 (`neighborDiagonal`, `map_ofSplitPlaces_neighborDiagonal`, `IsMarked.ω_ofSplitPlaces_mem_raises`)).  Model as in
+-- modular/cm_kernel_gauge_points.sat (ckgp.): E = cm_field d N1, p-adic place v of ℂ (ℂ_p = (ℂ, v)), points are place
+-- families g : (ℂ → ℝ) → Mat m m, g⁻¹ = `ccpa.ginv g` (= g(w̄)†).
+--
+-- This module proves:
+--   1. THE READOUT.  For the infinite place τ (CM type Φ_τ = `ctp.emb d N1 τ`, extended to the field automorphism
+--      σ_τ = `cm_gal_aut d N1 (ctp.place N1 τ)` of ℂ) the gauge place above p is w_τ = v ∘ σ_τ (`ckgn.place`, a p-adic
+--      place: `ckgn.place_is`), and the τ-image of g⁻¹ is `ckgn.readout d N1 v g τ` = σ_τ(g(w̄_τ)†) entrywise.
+--      `ckgn.rat_frame`: it satisfies `ckgp.rat_frame` (R(γ g) τ = R(g) τ · σ_τ(γ†), σ_τ(γ†) inverse to `ckgp.emb_fam γ τ`).
+--   2. WEAK APPROXIMATION THROUGH THE READOUTS.  `ckgn.readout_gl` (g(w_τ) ∈ GL_m(𝒪_(w_τ)) ⇒ R g τ ∈ GL_m(𝒪_v));
+--      `ckgn.source_ok` (Lean `exists_mul_mem_integralAbove p g 1`: rational unitary γ with γ g integral above p and all
+--      R(γ g) τ integral invertible); `ckgn.target_exists` (Lean `exists_mul_mem_integralAbove p (g' x d) d`: rational unitary
+--      ε with ε h x d integral above p and R(ε h) τ = Kt τ · diag(ud τ), Kt τ integral invertible, when d is read at the gauge
+--      places as diag(ud τ)), via the matrix identity `ckgn.target_alg`; `ckgn.ud_ne_zero` (the diagonal readout of an
+--      invertible point has nonzero entries).
+--   3. RAISES AT EVERY PAIR OF UNITARY POINTS, with no readout or moved-point hypothesis, only (EQ) `ckgp.equivariant` and the
+--      tests at integral points: `ckgn.raises_everywhere_of_tests` (generic bound B), `ckgn.raises_everywhere` (the
+--      `ckgp.raises_everywhere_of_integral` bound W · v(c / (conj(2δ) d))^L, any p), `ckgn.raises_everywhere_charges` (p odd,
+--      not split, level one, charge bound: the jet input of `IsMarked.ω_ofSplitPlaces_mem_raises`).
+--   4. NEIGHBOUR POINTS.  `ckgn.nbr_diag p mk` (Lean `ofSplitPlaces (neighborDiagonal p Λ J)`: p at the marked indices of a
+--      marked place, p⁻¹ at its conjugate, 1 elsewhere) is left unitary (`ckgn.nbr_unitary`), represented (`ckgn.nbr_rep`),
+--      read at the gauge places as diag(ud τ) (`ckgn.nbr_readout`, Lean `map_ofSplitPlaces_neighborDiagonal`) with
+--      v(ud τ b) = p^(−ν) (`ckgn.v_nbr_entry`, ν = `ckgn.nbr_exp`, Lean `neighborExponent`/`h_norm`) and diagonal weight a product
+--      of powers of p (`ckgn.diag_weight_nbr`, Lean `h_weight` before the determinant cancellation).  HEADLINE `ckgn.neighbor`:
+--      for the Hecke point x · nbr_diag · y (x, y integral above p) the charge bound raises the gauges at every pair of points.
+--
+-- Deviations.  (a) Points are represented left-unitary place families and "raises everywhere" quantifies over those (Lean's
+-- Gf); ckgp's `raises_everywhere` over all place families is not claimed (weak approximation needs unitarity).  (b) The test map
+-- T stays abstract, as in ckgp: (EQ) and `ckgn.int_tests` (Lean `pairWeil_mem_standardData` + `omega_omega`: at points made
+-- integral above p, T g0 h0 is a `cwsd.omega` test of the standard datum at an integral point of rank N n; Lean's y is absorbed
+-- there) are hypotheses.  (c) The readout uses σ_τ without the complex conjugation of Lean's `weightEmbedding` (z ↦ ιₚ(Φ_τ z̄)),
+-- because ckgp fixes the τ-images of rational points as `ckgp.emb_fam` = Φ_τ entrywise; the readout is then forced by
+-- `ckgp.rat_frame`.  The neighbour exponents are therefore those of the place w_τ = v ∘ σ_τ.  (d) Not done (Lean pieces of
+-- `IsMarked.ω_ofSplitPlaces_mem_raises` outside this model): the double-coset decomposition
+-- `exists_eq_mul_neighborDiagonal_mul` (local Cartan decomposition glued into represented place families; here the point is
+-- given in the form x · d · y), and the box count `sum_card_boxes_le` / `sum_neighborExponent_add_neighborCharge_le` with the
+-- determinant cancellation `sum_neighborExponent_mul_lastEntry_eq_zero` (these use Lean's `Data` shapes: column counts,
+-- a-places, last entries); the bound hB of `ckgn.neighbor` is left as the caller's per-row inequality.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_kernel_gauge_points
+import modular.cm_unitary_weak_approx
+
+-- ====================================================================================
+-- SECTION 1: THE CONCRETE READOUT
+-- ====================================================================================
+
+-- The gauge place above p at the infinite place τ: w_τ(z) = v(σ_τ z).
+-> ckgn.place (d N1 : ℕ) (v : ℂ → ℝ) (τ : ℕ) : ℂ → ℝ := fun z => v (cm_gal_aut d N1 (ctp.place N1 τ) z)
+
++ ckgn.place_is (d N1 p τ : ℕ) (hF : ctp.field_ok d N1) (hτ : τ < euler_totient N1) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    cpadic_place p (ckgn.place d N1 v τ)
+  unfold ckgn.place
+  exact cpadic_place.comp_aut p v hv (cm_gal_aut d N1 (ctp.place N1 τ)) (ctp.emb_aut d N1 τ hF hτ)
+
+-- The τ-image of g⁻¹ at the gauge place: σ_τ applied to g(w̄_τ)† (Lean `(g⁻¹).map (adeleExtension (weightEmbedding ιₚ τ))`).
+-> ckgn.readout (d N1 : ℕ) (v : ℂ → ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (τ i j : ℕ) : ℂ :=
+  cm_gal_aut d N1 (ctp.place N1 τ) (ccpa.ginv g (ckgn.place d N1 v τ) i j)
+
++ ckgn.readout_eq (d N1 : ℕ) (v : ℂ → ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (τ : ℕ) :
+    ckgn.readout d N1 v g τ = cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (ccpa.ginv g (ckgn.place d N1 v τ))
+  funext i
+  funext j
+  rfl
+
++ ckgn.aut_id (f : ℂ → ℂ) (hf : cfield_aut f) (i j : ℕ) : f (cmat.id i j) = cmat.id i j
+  unfold cmat.id
+  by_cases h : i = j
+  · rw [if_pos h]
+    exact hf.1
+  · rw [if_neg h]
+    exact cfield_aut.zero f hf
+
+-- An automorphism applied entrywise to a product.
++ ckgn.map_mul_entry (f : ℂ → ℂ) (hf : cfield_aut f) (n : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n (cmat.map f A) (cmat.map f B) i j = f (cmat.mul n A B i j)
+  rw [cfield_aut.mul_entry f hf n A B i j]
+
+-- The τ-images of a matrix over E are the entrywise automorphism.
++ ckgn.emb_fam_eq (d N1 m τ : ℕ) (hF : ctp.field_ok d N1) (hτ : τ < euler_totient N1) (γ : ℕ → ℕ → ℂ)
+    (hγ : ∀ i < m, ∀ j < m, cm_field d N1 (γ i j)) :
+    cmat.eq_on m (ckgp.emb_fam d N1 γ τ) (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) γ)
+  intro i hi j hj
+  have e : ckgp.emb_fam d N1 γ τ i j = ctp.emb d N1 τ (γ i j) := by rfl
+  rw [e, ctp.emb_eq_aut d N1 τ hF hτ (γ i j) (hγ i hi j hj)]
+  rfl
+
+-- ckgn.rat_frame: the concrete readout is compatible with rational unitary points (`ckgp.rat_frame`, Lean `h_rat`/`h_cancel`
+-- of `weylGauge_embFin`): Gi τ = σ_τ(γ†) is a two-sided inverse of the τ-images of γ and R(γ g) τ = R(g) τ · Gi τ for every g.
++ ckgn.rat_frame (d N1 m : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) : ckgp.rat_frame d N1 m (ckgn.readout d N1 v)
+  intro γ hγ hγu
+  have left : cmat.eq_on m (cmat.mul m (cmat.adj γ) γ) cmat.id
+    intro i hi j hj
+    exact cmat.unitary_adj_mul_eq_id m γ hγu i hi j hj
+  have right := cmat.right_inverse_of_left m γ (cmat.adj γ) left
+  refine ⟨fun τ => cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (cmat.adj γ), ?_, ?_, ?_⟩
+  · intro τ hτ r hr c hc
+    show cmat.mul m (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (cmat.adj γ)) (ckgp.emb_fam d N1 γ τ) r c = cmat.id r c
+    have aut := ctp.emb_aut d N1 τ hF hτ
+    have ee := ckgn.emb_fam_eq d N1 m τ hF hτ γ hγ
+    have e1 : cmat.mul m (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (cmat.adj γ)) (ckgp.emb_fam d N1 γ τ) r c = cmat.mul m (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (cmat.adj γ)) (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) γ) r c
+      apply cmat.mul_congr_right
+      intro k hk
+      exact ee k hk c hc
+    rw [e1, ckgn.map_mul_entry (cm_gal_aut d N1 (ctp.place N1 τ)) aut m (cmat.adj γ) γ r c, left r hr c hc, ckgn.aut_id (cm_gal_aut d N1 (ctp.place N1 τ)) aut r c]
+  · intro τ hτ r hr c hc
+    show cmat.mul m (ckgp.emb_fam d N1 γ τ) (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (cmat.adj γ)) r c = cmat.id r c
+    have aut := ctp.emb_aut d N1 τ hF hτ
+    have ee := ckgn.emb_fam_eq d N1 m τ hF hτ γ hγ
+    have e1 : cmat.mul m (ckgp.emb_fam d N1 γ τ) (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (cmat.adj γ)) r c = cmat.mul m (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) γ) (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (cmat.adj γ)) r c
+      apply cmat.mul_congr_left
+      intro k hk
+      exact ee r hr k hk
+    rw [e1, ckgn.map_mul_entry (cm_gal_aut d N1 (ctp.place N1 τ)) aut m γ (cmat.adj γ) r c, right r hr c hc, ckgn.aut_id (cm_gal_aut d N1 (ctp.place N1 τ)) aut r c]
+  · intro g τ hτ i hi j hj
+    show ckgn.readout d N1 v (ckgp.lmul m γ g) τ i j = cmat.mul m (ckgn.readout d N1 v g τ) (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (cmat.adj γ)) i j
+    have aut := ctp.emb_aut d N1 τ hF hτ
+    have e0 : ccpa.ginv (ckgp.lmul m γ g) (ckgn.place d N1 v τ) i j = cmat.adj (cmat.mul m γ (g (cm_conj_place (ckgn.place d N1 v τ)))) i j := by rfl
+    have e1 : ckgn.readout d N1 v (ckgp.lmul m γ g) τ i j = cm_gal_aut d N1 (ctp.place N1 τ) (ccpa.ginv (ckgp.lmul m γ g) (ckgn.place d N1 v τ) i j) := by rfl
+    rw [e1, e0, cmat.adj_mul m γ (g (cm_conj_place (ckgn.place d N1 v τ))) i j]
+    have e3 : cmat.mul m (cmat.adj (g (cm_conj_place (ckgn.place d N1 v τ)))) (cmat.adj γ) i j = cmat.mul m (ccpa.ginv g (ckgn.place d N1 v τ)) (cmat.adj γ) i j := by rw [ccpa.ginv_eq g (ckgn.place d N1 v τ)]
+    rw [e3, ← ckgn.map_mul_entry (cm_gal_aut d N1 (ctp.place N1 τ)) aut m (ccpa.ginv g (ckgn.place d N1 v τ)) (cmat.adj γ) i j, ← ckgn.readout_eq d N1 v g τ]
+
+-- g⁻¹ = g(w̄)† ∈ GL_n(𝒪_w) when g is left unitary and g(w) ∈ GL_n(𝒪_w).
++ ckgn.ginv_gl (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (w : ℂ → ℝ) (hw : cmat.is_val_gl w n (g w)) :
+    cmat.is_val_gl w n (ccpa.ginv g w)
+  have hi := cwsd.ginv_int_at n g unit w hw
+  obtain ⟨gi, K, Ki, h1, h2⟩ := hw
+  have e := ccpa.ginv_K n g unit w K h1
+  have left := ccpa.ginv_left n g unit w
+  refine ⟨hi, g w, gi, left, ?_⟩
+  intro i ii j jj
+  have ec : ∀ k < n, ccpa.ginv g w k j = K k j
+    intro k kk
+    exact e k kk j jj
+  rw [cmat.mul_congr_right n (g w) (ccpa.ginv g w) K i j ec]
+  exact h1 i ii j jj
+
+-- An automorphism f of ℂ is an isometry from (ℂ, v ∘ f) to (ℂ, v): it maps GL_n(𝒪_(v∘f)) into GL_n(𝒪_v).
++ ckgn.map_gl (f : ℂ → ℂ) (hf : cfield_aut f) (v : ℂ → ℝ) (n : ℕ) (A : ℕ → ℕ → ℂ) (hA : cmat.is_val_gl (fun z => v (f z)) n A) :
+    cmat.is_val_gl v n (cmat.map f A)
+  obtain ⟨a1, B, b1, ab, ba⟩ := hA
+  refine ⟨?_, cmat.map f B, ?_, ?_, ?_⟩
+  · intro i hi j hj
+    exact a1 i hi j hj
+  · intro i hi j hj
+    exact b1 i hi j hj
+  · intro i hi j hj
+    rw [ckgn.map_mul_entry f hf n A B i j, ab i hi j hj, ckgn.aut_id f hf i j]
+  · intro i hi j hj
+    rw [ckgn.map_mul_entry f hf n B A i j, ba i hi j hj, ckgn.aut_id f hf i j]
+
+-- INTEGRALITY OF THE READOUT: g left unitary with g(w_τ) ∈ GL_m(𝒪_(w_τ)) gives R g τ ∈ GL_m(𝒪_v).
++ ckgn.readout_gl (d N1 m τ : ℕ) (hF : ctp.field_ok d N1) (hτ : τ < euler_totient N1) (v : ℂ → ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (unit : cm_adelic.left_unitary m g) (hg : cmat.is_val_gl (ckgn.place d N1 v τ) m (g (ckgn.place d N1 v τ))) :
+    cmat.is_val_gl v m (ckgn.readout d N1 v g τ)
+  rw [ckgn.readout_eq]
+  have h1 := ckgn.ginv_gl m g unit (ckgn.place d N1 v τ) hg
+  have h2 : cmat.is_val_gl (fun z => v (cm_gal_aut d N1 (ctp.place N1 τ) z)) m (ccpa.ginv g (ckgn.place d N1 v τ)) := h1
+  exact ckgn.map_gl (cm_gal_aut d N1 (ctp.place N1 τ)) (ctp.emb_aut d N1 τ hF hτ) v m (ccpa.ginv g (ckgn.place d N1 v τ)) h2
+
+#axioms ckgn.rat_frame
+#axioms ckgn.readout_gl
+
+-- ====================================================================================
+-- SECTION 2: MATRIX ALGEBRA OF POINTS
+-- ====================================================================================
+
++ ckgn.assoc (n : ℕ) (A B C : ℕ → ℕ → ℂ) : cmat.eq_on n (cmat.mul n (cmat.mul n A B) C) (cmat.mul n A (cmat.mul n B C))
+  intro i hi j hj
+  exact cmat.mul_assoc n A B C i j
+
++ ckgn.mul_one (n : ℕ) (A : ℕ → ℕ → ℂ) : cmat.eq_on n (cmat.mul n A cmat.id) A
+  intro i hi j hj
+  exact cmat.mul_id_right n A i j hj
+
++ ckgn.one_mul (n : ℕ) (A : ℕ → ℕ → ℂ) : cmat.eq_on n (cmat.mul n cmat.id A) A
+  intro i hi j hj
+  exact cmat.mul_id_left n A i j hi
+
+-- γ g is left unitary for γ unitary and g left unitary.
++ ckgn.lmul_unitary (m : ℕ) (γ : ℕ → ℕ → ℂ) (hγu : cmat.is_unitary m cmat.id γ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (unit : cm_adelic.left_unitary m g) : cm_adelic.left_unitary m (ckgp.lmul m γ g)
+  intro w
+  have left : cmat.eq_on m (cmat.mul m (cmat.adj γ) γ) cmat.id
+    intro i hi j hj
+    exact cmat.unitary_adj_mul_eq_id m γ hγu i hi j hj
+  have e1 : cmat.eq_on m (cmat.adj (ckgp.lmul m γ g (cm_conj_place w))) (cmat.mul m (cmat.adj (g (cm_conj_place w))) (cmat.adj γ))
+    intro i hi j hj
+    exact cmat.adj_mul m γ (g (cm_conj_place w)) i j
+  have e2 : cmat.eq_on m (ckgp.lmul m γ g w) (cmat.mul m γ (g w)) := cmat.eq_on_refl m (cmat.mul m γ (g w))
+  have s1 := cmat.mul_eq_on m _ _ _ _ e1 e2
+  have s2 := ckgn.assoc m (cmat.adj (g (cm_conj_place w))) (cmat.adj γ) (cmat.mul m γ (g w))
+  have s3 := cmat.eq_on_symm m _ _ (ckgn.assoc m (cmat.adj γ) γ (g w))
+  have s4 := cmat.eq_on_trans m _ _ _ s3 (cmat.mul_eq_on m _ _ _ _ left (cmat.eq_on_refl m (g w)))
+  have s5 := cmat.eq_on_trans m _ _ _ s4 (ckgn.one_mul m (g w))
+  have s6 := cmat.mul_eq_on m _ _ _ _ (cmat.eq_on_refl m (cmat.adj (g (cm_conj_place w)))) s5
+  have s7 := cmat.eq_on_trans m _ _ _ (cmat.eq_on_trans m _ _ _ s1 s2) s6
+  exact cmat.eq_on_trans m _ _ _ s7 (unit w)
+
+-- Represented entries of γ g for γ over E and g represented.
++ ckgn.lmul_rep (d N1 m : ℕ) (hF : ctp.field_ok d N1) (γ : ℕ → ℕ → ℂ) (hγ : ∀ i < m, ∀ j < m, cm_field d N1 (γ i j))
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (gr : ∀ i < m, ∀ j < m, cm_finite_phase.represented (cm_field d N1) (fun w => g w i j)) :
+    ∀ i < m, ∀ j < m, cm_finite_phase.represented (cm_field d N1) (fun w => ckgp.lmul m γ g w i j)
+  intro i hi j hj
+  have nf := cm_field.cnf d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have row : ∀ k < m, cm_finite_phase.represented (cm_field d N1) (fun w => (fun (_ : ℂ → ℝ) => γ) w i k)
+    intro k hk
+    have fam := cm_finite_phase.family.constant (cm_field d N1) (2 * euler_totient N1) nf (γ i k) (hγ i hi k hk)
+    exact ⟨fun _ => γ i k, fam, by intro w fw; rfl⟩
+  have col : ∀ k < m, cm_finite_phase.represented (cm_field d N1) (fun w => g w k j)
+    intro k hk
+    exact gr k hk j hj
+  have r := cmat.place_product_represented (cm_field d N1) (2 * euler_totient N1) nf m (fun _ => γ) g i j row col
+  exact r
+
+-- Represented entries of a product of two represented points.
++ ckgn.prod_rep (d N1 m : ℕ) (hF : ctp.field_ok d N1) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (ar : ∀ i < m, ∀ j < m, cm_finite_phase.represented (cm_field d N1) (fun w => A w i j))
+    (br : ∀ i < m, ∀ j < m, cm_finite_phase.represented (cm_field d N1) (fun w => B w i j)) :
+    ∀ i < m, ∀ j < m, cm_finite_phase.represented (cm_field d N1) (fun w => cmat.mul m (A w) (B w) i j)
+  intro i hi j hj
+  have nf := cm_field.cnf d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have row : ∀ k < m, cm_finite_phase.represented (cm_field d N1) (fun w => A w i k)
+    intro k hk
+    exact ar i hi k hk
+  have col : ∀ k < m, cm_finite_phase.represented (cm_field d N1) (fun w => B w k j)
+    intro k hk
+    exact br k hk j hj
+  have r := cmat.place_product_represented (cm_field d N1) (2 * euler_totient N1) nf m A B i j row col
+  exact r
+
+-- The algebra of the target point (Lean :252–:256): if Y = Dm (e ((H X) Dm)) Dm⁻¹ has the left inverse Yi and L is a left
+-- inverse of e H, then L = X (Yi Dm), i.e. (e H)⁻¹ = X · (Dm (e H X Dm)⁻¹ Dm⁻¹) · Dm.
++ ckgn.target_alg (n : ℕ) (L e H X Dm Di Yi : ℕ → ℕ → ℂ) (hDi : cmat.eq_on n (cmat.mul n Dm Di) cmat.id)
+    (hYi : cmat.eq_on n (cmat.mul n Yi (cmat.mul n (cmat.mul n Dm (cmat.mul n e (cmat.mul n (cmat.mul n H X) Dm))) Di)) cmat.id)
+    (hL : cmat.eq_on n (cmat.mul n L (cmat.mul n e H)) cmat.id) :
+    cmat.eq_on n L (cmat.mul n X (cmat.mul n Yi Dm))
+  have s1 := cmat.eq_on_symm n _ _ (ckgn.assoc n e (cmat.mul n H X) Dm)
+  have s2 := cmat.eq_on_trans n _ _ _ (cmat.mul_eq_on n Dm Dm _ _ (cmat.eq_on_refl n Dm) s1) (cmat.eq_on_symm n _ _ (ckgn.assoc n Dm (cmat.mul n e (cmat.mul n H X)) Dm))
+  have s3 := cmat.eq_on_trans n _ _ _ (cmat.mul_eq_on n _ _ Di Di s2 (cmat.eq_on_refl n Di)) (ckgn.assoc n (cmat.mul n Dm (cmat.mul n e (cmat.mul n H X))) Dm Di)
+  have s4a := cmat.eq_on_trans n _ _ _ (cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (cmat.mul n Dm (cmat.mul n e (cmat.mul n H X)))) hDi) (ckgn.mul_one n (cmat.mul n Dm (cmat.mul n e (cmat.mul n H X))))
+  have s4 := cmat.eq_on_trans n _ _ _ s3 s4a
+  have s5a := cmat.mul_eq_on n Yi Yi _ _ (cmat.eq_on_refl n Yi) (cmat.eq_on_symm n _ _ s4)
+  have s5 := cmat.eq_on_trans n _ _ _ (cmat.eq_on_trans n _ _ _ (ckgn.assoc n Yi Dm (cmat.mul n e (cmat.mul n H X))) s5a) hYi
+  have s6 := cmat.right_inverse_of_left n (cmat.mul n e (cmat.mul n H X)) (cmat.mul n Yi Dm) s5
+  have s7a := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_symm n _ _ (ckgn.assoc n e H X)) (cmat.eq_on_refl n (cmat.mul n Yi Dm))
+  have s7 := cmat.eq_on_trans n _ _ _ s7a (ckgn.assoc n (cmat.mul n e H) X (cmat.mul n Yi Dm))
+  have s8 := cmat.eq_on_trans n _ _ _ (cmat.eq_on_symm n _ _ s7) s6
+  have f1 := cmat.eq_on_symm n _ _ (ckgn.mul_one n L)
+  have f2 := cmat.eq_on_trans n _ _ _ f1 (cmat.mul_eq_on n L L _ _ (cmat.eq_on_refl n L) (cmat.eq_on_symm n _ _ s8))
+  have f3 := cmat.eq_on_trans n _ _ _ f2 (cmat.eq_on_symm n _ _ (ckgn.assoc n L (cmat.mul n e H) (cmat.mul n X (cmat.mul n Yi Dm))))
+  have f4 := cmat.eq_on_trans n _ _ _ f3 (cmat.mul_eq_on n _ _ _ _ hL (cmat.eq_on_refl n (cmat.mul n X (cmat.mul n Yi Dm))))
+  exact cmat.eq_on_trans n _ _ _ f4 (ckgn.one_mul n (cmat.mul n X (cmat.mul n Yi Dm)))
+
+#axioms ckgn.lmul_unitary
+#axioms ckgn.target_alg
+
+-- ====================================================================================
+-- SECTION 3: WEAK APPROXIMATION READ THROUGH THE READOUTS (Lean `exists_mul_mem_integralAbove`, :241–:256)
+-- ====================================================================================
+
+-- SOURCE (Lean `exists_mul_mem_integralAbove p g 1`): for a represented left-unitary point g there is a rational unitary γ
+-- with γ g integral above p, hence with integral invertible readouts R(γ g) τ at every τ.
++ ckgn.source_ok (d N1 n p : ℕ) (hF : ctp.field_ok d N1) (hp : is_prime_nat p) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (gr : ∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d N1) (fun w => g w i j))
+    (gu : cm_adelic.left_unitary n g) :
+    ∃ γ : ℕ → ℕ → ℂ, (∀ i < n, ∀ j < n, cm_field d N1 (γ i j)) ∧ cmat.is_unitary n cmat.id γ ∧
+      (∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w n (ckgp.lmul n γ g w)) ∧
+      ∀ τ < euler_totient N1, cmat.is_val_gl v n (ckgn.readout d N1 v (ckgp.lmul n γ g) τ)
+  have nf := cm_field.cnf d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have dr : ∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d N1) (fun w => (fun (_ : ℂ → ℝ) => cmat.id) w i j)
+    intro i hi j hj
+    have hid : cm_field d N1 (cmat.id i j)
+      unfold cmat.id
+      by_cases h : i = j
+      · rw [if_pos h]
+        exact hE.1.2.1
+      · rw [if_neg h]
+        exact hE.1.1
+    have fam := cm_finite_phase.family.constant (cm_field d N1) (2 * euler_totient N1) nf (cmat.id i j) hid
+    exact ⟨fun _ => cmat.id i j, fam, by intro w fw; rfl⟩
+  have dd : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.det n ((fun (_ : ℂ → ℝ) => cmat.id) w) ≠ complex.zero
+    intro w hw
+    have e : cmat.det n ((fun (_ : ℂ → ℝ) => cmat.id) w) = complex.one := cmat.det_id n
+    rw [e]
+    exact complex.one_ne_zero
+  have wa := cuwa.exists_mul_int_above_rep d N1 n p hF hp g (fun _ => cmat.id) gr gu dr dd
+  obtain ⟨γ, hγ, hγu, hloc⟩ := wa
+  refine ⟨γ, hγ, hγu, ?_, ?_⟩
+  · intro w hw
+    exact (hloc w hw).1
+  · intro τ hτ
+    have hw := ckgn.place_is d N1 p τ hF hτ v hv
+    have hg := (hloc (ckgn.place d N1 v τ) hw).1
+    exact ckgn.readout_gl d N1 n τ hF hτ v (ckgp.lmul n γ g) (ckgn.lmul_unitary n γ hγu g gu) hg
+
+-- The integral factor of the target readout: Kt τ = σ_τ(x(w_τ) · Y⁻¹) with Y = d (ε h x d) d⁻¹ at w_τ (Lean (d g₁ d⁻¹)⁻¹, the
+-- inverse chosen integral by `ckgp.kinv`).
+-> ckgn.kt (d N1 N : ℕ) (v : ℂ → ℝ) (ε : ℕ → ℕ → ℂ) (h x dd : (ℂ → ℝ) → ℕ → ℕ → ℂ) (τ i j : ℕ) : ℂ :=
+  cm_gal_aut d N1 (ctp.place N1 τ) (cmat.mul N (x (ckgn.place d N1 v τ)) (ckgp.kinv (ckgn.place d N1 v τ) N (cmat.mul N (cmat.mul N (dd (ckgn.place d N1 v τ)) (cmat.mul N ε (cmat.mul N (cmat.mul N (h (ckgn.place d N1 v τ)) (x (ckgn.place d N1 v τ))) (dd (ckgn.place d N1 v τ))))) (cmat.inv N (dd (ckgn.place d N1 v τ))))) i j)
+
+-- TARGET (Lean :251–:256 and `hu`): if ε (h x d) and d (ε h x d) d⁻¹ are integral above p, x is integral above p and d is read
+-- at the gauge places as diag(ud τ), then R(ε h) τ = Kt τ · diag(ud τ) with Kt τ integral invertible.
++ ckgn.target_ok (d N1 N p : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) (hv : cpadic_place p v) (h x dd : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hu : cm_adelic.left_unitary N h) (hx : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (x w))
+    (hdet : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.det N (dd w) ≠ complex.zero) (ε : ℕ → ℕ → ℂ) (hεu : cmat.is_unitary N cmat.id ε)
+    (hε : ∀ w : ℂ → ℝ, cpadic_place p w →
+      cmat.is_val_gl w N (cmat.mul N (cmat.mul N (dd w) (cmat.mul N ε (cmat.mul N (cmat.mul N (h w) (x w)) (dd w)))) (cmat.inv N (dd w))))
+    (ud : ℕ → ℕ → ℂ) (hdiag : ∀ τ < euler_totient N1, cmat.eq_on N (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (dd (ckgn.place d N1 v τ))) (cmat.diag (ud τ))) :
+    (∀ τ < euler_totient N1, cmat.is_val_gl v N (ckgn.kt d N1 N v ε h x dd τ)) ∧
+      ∀ τ < euler_totient N1, cmat.eq_on N (ckgn.readout d N1 v (ckgp.lmul N ε h) τ) (cmat.mul N (ckgn.kt d N1 N v ε h x dd τ) (cmat.diag (ud τ)))
+  constructor
+  · intro τ hτ
+    have hw := ckgn.place_is d N1 p τ hF hτ v hv
+    have hY := hε (ckgn.place d N1 v τ) hw
+    have sp := ckgp.kinv_spec (ckgn.place d N1 v τ) N _ hY
+    have hYi := ckgp.kinv_gl (ckgn.place d N1 v τ) N _ hY
+    have hu' := cpadic_place.ultrametric p (ckgn.place d N1 v τ) hw
+    have hm := cmat.is_val_gl_mul (ckgn.place d N1 v τ) hu' N _ _ (hx (ckgn.place d N1 v τ) hw) hYi
+    have hm' : cmat.is_val_gl (fun z => v (cm_gal_aut d N1 (ctp.place N1 τ) z)) N (cmat.mul N (x (ckgn.place d N1 v τ)) (ckgp.kinv (ckgn.place d N1 v τ) N (cmat.mul N (cmat.mul N (dd (ckgn.place d N1 v τ)) (cmat.mul N ε (cmat.mul N (cmat.mul N (h (ckgn.place d N1 v τ)) (x (ckgn.place d N1 v τ))) (dd (ckgn.place d N1 v τ))))) (cmat.inv N (dd (ckgn.place d N1 v τ)))))) := hm
+    have key := ckgn.map_gl (cm_gal_aut d N1 (ctp.place N1 τ)) (ctp.emb_aut d N1 τ hF hτ) v N _ hm'
+    have e : ckgn.kt d N1 N v ε h x dd τ = cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (cmat.mul N (x (ckgn.place d N1 v τ)) (ckgp.kinv (ckgn.place d N1 v τ) N (cmat.mul N (cmat.mul N (dd (ckgn.place d N1 v τ)) (cmat.mul N ε (cmat.mul N (cmat.mul N (h (ckgn.place d N1 v τ)) (x (ckgn.place d N1 v τ))) (dd (ckgn.place d N1 v τ))))) (cmat.inv N (dd (ckgn.place d N1 v τ))))))
+      funext i
+      funext j
+      rfl
+    rw [e]
+    exact key
+  · intro τ hτ
+    have hw := ckgn.place_is d N1 p τ hF hτ v hv
+    have aut := ctp.emb_aut d N1 τ hF hτ
+    have hY := hε (ckgn.place d N1 v τ) hw
+    have sp := ckgp.kinv_spec (ckgn.place d N1 v τ) N _ hY
+    have hDi : cmat.eq_on N (cmat.mul N (dd (ckgn.place d N1 v τ)) (cmat.inv N (dd (ckgn.place d N1 v τ)))) cmat.id
+      intro i hi j hj
+      exact cmat.mul_inv_eq_id N (dd (ckgn.place d N1 v τ)) (hdet (ckgn.place d N1 v τ) hw) i hi j hj
+    have hL : cmat.eq_on N (cmat.mul N (ccpa.ginv (ckgp.lmul N ε h) (ckgn.place d N1 v τ)) (cmat.mul N ε (h (ckgn.place d N1 v τ)))) cmat.id
+      have l0 := ccpa.ginv_left N (ckgp.lmul N ε h) (ckgn.lmul_unitary N ε hεu h hu) (ckgn.place d N1 v τ)
+      exact l0
+    have key := ckgn.target_alg N (ccpa.ginv (ckgp.lmul N ε h) (ckgn.place d N1 v τ)) ε (h (ckgn.place d N1 v τ)) (x (ckgn.place d N1 v τ))
+        (dd (ckgn.place d N1 v τ)) (cmat.inv N (dd (ckgn.place d N1 v τ))) (ckgp.kinv (ckgn.place d N1 v τ) N (cmat.mul N (cmat.mul N (dd (ckgn.place d N1 v τ)) (cmat.mul N ε (cmat.mul N (cmat.mul N (h (ckgn.place d N1 v τ)) (x (ckgn.place d N1 v τ))) (dd (ckgn.place d N1 v τ))))) (cmat.inv N (dd (ckgn.place d N1 v τ)))))
+        hDi sp.2.2 hL
+    intro i hi j hj
+    have e1 : ckgn.readout d N1 v (ckgp.lmul N ε h) τ i j = cm_gal_aut d N1 (ctp.place N1 τ) (ccpa.ginv (ckgp.lmul N ε h) (ckgn.place d N1 v τ) i j) := by rfl
+    rw [e1, key i hi j hj, ← cmat.mul_assoc N (x (ckgn.place d N1 v τ)) _ (dd (ckgn.place d N1 v τ)) i j]
+    rw [← ckgn.map_mul_entry (cm_gal_aut d N1 (ctp.place N1 τ)) aut N _ (dd (ckgn.place d N1 v τ)) i j]
+    have c1 : ∀ k < N, cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (dd (ckgn.place d N1 v τ)) k j = cmat.diag (ud τ) k j
+      intro k hk
+      exact hdiag τ hτ k hk j hj
+    rw [cmat.mul_congr_right N _ _ _ i j c1]
+    apply cmat.mul_congr_left
+    intro k hk
+    rfl
+
+#axioms ckgn.source_ok
+#axioms ckgn.target_ok
+
+-- A left-unitary point is invertible at every place.
++ ckgn.det_ne_zero (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (w : ℂ → ℝ) : cmat.det n (g w) ≠ complex.zero
+  have det := cmat.det_congr n (cmat.mul n (cmat.adj (g (cm_conj_place w))) (g w)) cmat.id (unit w)
+  intro bad
+  rw [cmat.det_mul, cmat.det_id, bad, complex.mul_zero_r] at det
+  exact complex.one_ne_zero det.symm
+
+-- The product of two left-unitary points is left unitary.
++ ckgn.prod_unitary (m : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ua : cm_adelic.left_unitary m A) (ub : cm_adelic.left_unitary m B) :
+    cm_adelic.left_unitary m (fun w => cmat.mul m (A w) (B w))
+  intro w
+  have e1 : cmat.eq_on m (cmat.adj (cmat.mul m (A (cm_conj_place w)) (B (cm_conj_place w)))) (cmat.mul m (cmat.adj (B (cm_conj_place w))) (cmat.adj (A (cm_conj_place w))))
+    intro i hi j hj
+    exact cmat.adj_mul m (A (cm_conj_place w)) (B (cm_conj_place w)) i j
+  have s1 := cmat.mul_eq_on m _ _ _ _ e1 (cmat.eq_on_refl m (cmat.mul m (A w) (B w)))
+  have s2 := ckgn.assoc m (cmat.adj (B (cm_conj_place w))) (cmat.adj (A (cm_conj_place w))) (cmat.mul m (A w) (B w))
+  have s3 := cmat.eq_on_symm m _ _ (ckgn.assoc m (cmat.adj (A (cm_conj_place w))) (A w) (B w))
+  have s4 := cmat.eq_on_trans m _ _ _ s3 (cmat.mul_eq_on m _ _ _ _ (ua w) (cmat.eq_on_refl m (B w)))
+  have s5 := cmat.eq_on_trans m _ _ _ s4 (ckgn.one_mul m (B w))
+  have s6 := cmat.mul_eq_on m _ _ _ _ (cmat.eq_on_refl m (cmat.adj (B (cm_conj_place w)))) s5
+  have s7 := cmat.eq_on_trans m _ _ _ (cmat.eq_on_trans m _ _ _ s1 s2) s6
+  exact cmat.eq_on_trans m _ _ _ s7 (ub w)
+
+-- TARGET POINT (Lean `exists_mul_mem_integralAbove p (g' * x * d) d`): for h, x, d represented left unitary with x integral
+-- above p there is a rational unitary ε with ε h x d integral above p and R(ε h) τ = Kt τ · diag(ud τ), Kt τ integral
+-- invertible, whenever d is read at the gauge places as diag(ud τ).
++ ckgn.target_exists (d N1 N p : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) (hv : cpadic_place p v) (h x dd : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hu : cm_adelic.left_unitary N h) (hr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d N1) (fun w => h w i j))
+    (xu : cm_adelic.left_unitary N x) (xr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d N1) (fun w => x w i j))
+    (hx : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (x w))
+    (du : cm_adelic.left_unitary N dd) (dr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d N1) (fun w => dd w i j))
+    (ud : ℕ → ℕ → ℂ) (hdiag : ∀ τ < euler_totient N1, cmat.eq_on N (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (dd (ckgn.place d N1 v τ))) (cmat.diag (ud τ))) :
+    ∃ ε : ℕ → ℕ → ℂ, (∀ i < N, ∀ j < N, cm_field d N1 (ε i j)) ∧ cmat.is_unitary N cmat.id ε ∧
+      (∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (cmat.mul N (cmat.mul N (ckgp.lmul N ε h w) (x w)) (dd w))) ∧
+      ∃ Kt : ℕ → ℕ → ℕ → ℂ, (∀ τ < euler_totient N1, cmat.is_val_gl v N (Kt τ)) ∧
+        ∀ τ < euler_totient N1, cmat.eq_on N (ckgn.readout d N1 v (ckgp.lmul N ε h) τ) (cmat.mul N (Kt τ) (cmat.diag (ud τ)))
+  have hp : is_prime_nat p := hv.1
+  have r1 := ckgn.prod_rep d N1 N hF h x hr xr
+  have ar := ckgn.prod_rep d N1 N hF (fun w => cmat.mul N (h w) (x w)) dd r1 dr
+  have u1 := ckgn.prod_unitary N h x hu xu
+  have au := ckgn.prod_unitary N (fun w => cmat.mul N (h w) (x w)) dd u1 du
+  have dd0 : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.det N (dd w) ≠ complex.zero
+    intro w hw
+    exact ckgn.det_ne_zero N dd du w
+  have wa := cuwa.exists_mul_int_above_rep d N1 N p hF hp (fun w => cmat.mul N (cmat.mul N (h w) (x w)) (dd w)) dd ar au dr dd0
+  obtain ⟨ε, hε, hεu, hloc⟩ := wa
+  have hε2 : ∀ w : ℂ → ℝ, cpadic_place p w →
+      cmat.is_val_gl w N (cmat.mul N (cmat.mul N (dd w) (cmat.mul N ε (cmat.mul N (cmat.mul N (h w) (x w)) (dd w)))) (cmat.inv N (dd w)))
+    intro w hw
+    exact (hloc w hw).2
+  have tg := ckgn.target_ok d N1 N p hF v hv h x dd hu hx dd0 ε hεu hε2 ud hdiag
+  refine ⟨ε, hε, hεu, ?_, ckgn.kt d N1 N v ε h x dd, tg.1, tg.2⟩
+  intro w hw
+  have h1 := (hloc w hw).1
+  have e1 : cmat.eq_on N (cmat.mul N ε (cmat.mul N (cmat.mul N (h w) (x w)) (dd w))) (cmat.mul N (cmat.mul N (ckgp.lmul N ε h w) (x w)) (dd w))
+    have a1 := cmat.eq_on_symm N _ _ (ckgn.assoc N ε (cmat.mul N (h w) (x w)) (dd w))
+    have a2 := cmat.mul_eq_on N _ _ _ _ (cmat.eq_on_symm N _ _ (ckgn.assoc N ε (h w) (x w))) (cmat.eq_on_refl N (dd w))
+    exact cmat.eq_on_trans N _ _ _ a1 a2
+  exact cmat.is_val_gl_congr w N _ _ e1 h1
+
+#axioms ckgn.target_exists
+
+-- The diagonal readout of an invertible point has nonzero entries (Lean's d is invertible), so `ckgp.raises_of_moved`'s
+-- nonvanishing hypothesis follows from `hdiag`.
++ ckgn.ud_ne_zero (d N1 N τ : ℕ) (hF : ctp.field_ok d N1) (hτ : τ < euler_totient N1) (v : ℂ → ℝ) (dd : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (du : cm_adelic.left_unitary N dd) (ud : ℕ → ℕ → ℂ)
+    (hdiag : cmat.eq_on N (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (dd (ckgn.place d N1 v τ))) (cmat.diag (ud τ))) :
+    ∀ b < N, ud τ b ≠ complex.zero
+  intro b hb h0
+  have aut := ctp.emb_aut d N1 τ hF hτ
+  have right := cmat.right_inverse_of_left N (dd (ckgn.place d N1 v τ)) (cmat.adj (dd (cm_conj_place (ckgn.place d N1 v τ)))) (du (ckgn.place d N1 v τ))
+  have e1 := right b hb b hb
+  have e2 : cm_gal_aut d N1 (ctp.place N1 τ) (cmat.mul N (dd (ckgn.place d N1 v τ)) (cmat.adj (dd (cm_conj_place (ckgn.place d N1 v τ)))) b b) = cm_gal_aut d N1 (ctp.place N1 τ) (cmat.id b b)
+    rw [e1]
+  rw [← ckgn.map_mul_entry (cm_gal_aut d N1 (ctp.place N1 τ)) aut N _ _ b b, ckgn.aut_id (cm_gal_aut d N1 (ctp.place N1 τ)) aut b b] at e2
+  have z : ∀ k < N, complex.mul (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (dd (ckgn.place d N1 v τ)) b k) (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (cmat.adj (dd (cm_conj_place (ckgn.place d N1 v τ)))) k b) = complex.zero
+    intro k hk
+    rw [hdiag b hb k hk]
+    unfold cmat.diag
+    by_cases hbk : b = k
+    · rw [if_pos hbk, h0, complex.zero_mul]
+    · rw [if_neg hbk, complex.zero_mul]
+  have e3 : cmat.mul N (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (dd (ckgn.place d N1 v τ))) (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (cmat.adj (dd (cm_conj_place (ckgn.place d N1 v τ))))) b b = complex.zero
+    unfold cmat.mul
+    exact csum.zero_of_all_zero N _ z
+  have e4 : cmat.id b b = complex.one
+    unfold cmat.id
+    rfl
+  rw [e3, e4] at e2
+  exact complex.one_ne_zero e2.symm
+
+#axioms ckgn.ud_ne_zero
+
+-- ====================================================================================
+-- SECTION 4: RAISES AT EVERY PAIR OF UNITARY POINTS (Lean `omega_mem_raises_of_schurJet_le`)
+-- ====================================================================================
+
+-- The tests at points made integral above p (Lean `pairWeil_mem_standardData ha hb hΨ hγ (mul_mem hε hy)` with
+-- `k.omega_omega`: T g0 h0 = ω(g0, h0 x d y) Ψ): whenever g0 is integral above p and h0 x d is integral above p (all points
+-- represented left unitary), the test T g0 h0 is a `cwsd.omega` test Ω_(α⁻¹y_j1)(g1) f of the standard datum f at a point g1
+-- of rank N n integral above p, with the side conditions of `cwsd.omega_std_data_two`.
+-> ckgn.int_tests (d N1 N n p : ℕ) (v : ℂ → ℝ) (M : ℕ) (y : ℕ → ℕ → ℂ) (kp : ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (T : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x dd : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ g0 h0 : (ℂ → ℝ) → ℕ → ℕ → ℂ, cm_adelic.left_unitary n g0 → cm_adelic.left_unitary N h0 →
+    (∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d N1) (fun w => g0 w i j)) →
+    (∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d N1) (fun w => h0 w i j)) →
+    (∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w n (g0 w)) →
+    (∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (cmat.mul N (cmat.mul N (h0 w) (x w)) (dd w))) →
+    ∃ (g1 : (ℂ → ℝ) → ℕ → ℕ → ℂ) (cc : ℂ) (K : ℕ) (uu : ℕ → (ℂ → ℝ) → ℕ → ℂ) (j1 : ℕ),
+      cm_adelic.left_unitary (N * n) g1 ∧ (∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w (N * n) (g1 w)) ∧
+      (∀ i < N * n, ∀ j < N * n, cm_finite_phase.represented (cm_field d N1) (fun w => g1 w i j)) ∧ j1 < M ∧
+      (∀ j < M, v (kp j) ≤ v (kp j1)) ∧ v cc ≤ 1 ∧ (∀ i < K, csdr.rep_pt d N1 (N * n) (uu i)) ∧
+      ∀ z : (ℂ → ℝ) → ℕ → ℂ, T g0 h0 z = cwsd.omega d N1 (N * n) (cm_adelic.diagonal d N1 (y j1)) g1 cc K uu f z
+
+-- GENERIC FORM (Lean `omega_mem_raises_of_schurJet_le`, with the bound for standard data abstracted): under (EQ), with x, d
+-- represented left-unitary points, x integral above p and d read at the gauge places as diag(ud τ), if the test T g0 h0 raises
+-- the gauges weighted by ud by B whenever g0 and h0 x d are integral above p, then T g h raises the gauges by B at every pair
+-- of represented left-unitary points (g, h), the gauges read through `ckgn.readout`.
++ ckgn.raises_everywhere_of_tests (d N1 N n p : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) (hv : cpadic_place p v) (e ea : ℕ → ℤ) (c : ℂ)
+    (κ : ℕ → ℕ → ℕ) (T : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hEQ : ckgp.equivariant d N1 N n κ e ea v c T)
+    (x dd : (ℂ → ℝ) → ℕ → ℕ → ℂ) (xu : cm_adelic.left_unitary N x)
+    (xr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d N1) (fun w => x w i j))
+    (hx : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (x w)) (du : cm_adelic.left_unitary N dd)
+    (dr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d N1) (fun w => dd w i j)) (ud : ℕ → ℕ → ℂ)
+    (hdiag : ∀ τ < euler_totient N1, cmat.eq_on N (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (dd (ckgn.place d N1 v τ))) (cmat.diag (ud τ)))
+    (B : ℝ)
+    (hT : ∀ g0 h0 : (ℂ → ℝ) → ℕ → ℕ → ℂ, cm_adelic.left_unitary n g0 → cm_adelic.left_unitary N h0 →
+      (∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d N1) (fun w => g0 w i j)) →
+      (∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d N1) (fun w => h0 w i j)) →
+      (∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w n (g0 w)) →
+      (∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (cmat.mul N (cmat.mul N (h0 w) (x w)) (dd w))) →
+      ckgp.raises_w (euler_totient N1) N n κ ea v ud B (csd.jet_series d N1 (N * n) c (T g0 h0)))
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (gu : cm_adelic.left_unitary n g)
+    (gr : ∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d N1) (fun w => g w i j)) (hhu : cm_adelic.left_unitary N h)
+    (hr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d N1) (fun w => h w i j)) :
+    ckgp.gauge_raises (euler_totient N1) N n κ e ea v (ckgn.readout d N1 v h) (ckgn.readout d N1 v g) B
+      (ckg.jet_mat (euler_totient N1) N n κ (csd.jet_series d N1 (N * n) c (T g h)))
+  have hp : is_prime_nat p := hv.1
+  have hud : ∀ τ < euler_totient N1, ∀ b < N, ud τ b ≠ complex.zero
+    intro τ hτ
+    exact ckgn.ud_ne_zero d N1 N τ hF hτ v dd du ud (hdiag τ hτ)
+  have src := ckgn.source_ok d N1 n p hF hp v hv g gr gu
+  obtain ⟨γ, hγ, hγu, hγp, hs⟩ := src
+  have tgt := ckgn.target_exists d N1 N p hF v hv h x dd hhu hr xu xr hx du dr ud hdiag
+  obtain ⟨ε, hε, hεu, hεp, hK⟩ := tgt
+  obtain ⟨Kt, hKt, hd⟩ := hK
+  have g0u := ckgn.lmul_unitary n γ hγu g gu
+  have h0u := ckgn.lmul_unitary N ε hεu h hhu
+  have g0r := ckgn.lmul_rep d N1 n hF γ hγ g gr
+  have h0r := ckgn.lmul_rep d N1 N hF ε hε h hr
+  have hFr := hT (ckgp.lmul n γ g) (ckgp.lmul N ε h) g0u h0u g0r h0r hγp hεp
+  have hRs := ckgn.rat_frame d N1 n hF v
+  have hRt := ckgn.rat_frame d N1 N hF v
+  exact ckgp.raises_of_moved p v hv d N1 N n κ e ea c T hEQ (ckgn.readout d N1 v) (ckgn.readout d N1 v) hRs hRt ud hud B g h γ ε hγ hγu hε hεu hs Kt hKt hd hFr
+
+-- One test at a point integral above p raises by the `ckgp.raises_of_integral` bound (any p, level 2δ).
++ ckgn.test_two (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (u : ℂ) (hu : v u = 1) (c : ℂ) (κ : ℕ → ℕ → ℕ) (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ)) (ea : ℕ → ℤ)
+    (ud : ℕ → ℕ → ℂ) (W : ℝ)
+    (hW : ∀ i' : ℕ → ℕ, schur.is_weyl_index (euler_totient (cm_N1 N0 s)) N κ i' → ckg.diag_weight (euler_totient (cm_N1 N0 s)) N κ ea v ud i' ≤ W)
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, ctd.inv_lattice d (cm_N1 N0 s) (N * n) (ccm_box.den 2) (y j)) (kp : ℕ → ℂ)
+    (hD : ∀ j < M, csd.int_datum N0 d s (N * n) (ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) (kp j))
+    (δ : ℂ) (hδ : quad_int d δ) (hδ0 : δ ≠ complex.zero)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) (N * n) p v M (fun j => ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) kp δ f)
+    (g1 : (ℂ → ℝ) → ℕ → ℕ → ℂ) (cc : ℂ) (K : ℕ) (uu : ℕ → (ℂ → ℝ) → ℕ → ℂ) (j1 : ℕ)
+    (hg1u : cm_adelic.left_unitary (N * n) g1) (hg1p : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w (N * n) (g1 w))
+    (hg1r : ∀ i < N * n, ∀ j < N * n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g1 w i j)) (hj1 : j1 < M)
+    (hkj : ∀ j < M, v (kp j) ≤ v (kp j1)) (hcc : v cc ≤ 1) (hrep : ∀ i < K, csdr.rep_pt d (cm_N1 N0 s) (N * n) (uu i)) :
+    ckgp.raises_w (euler_totient (cm_N1 N0 s)) N n κ ea v ud
+      (W * (v (complex.mul c (complex.inv (complex.mul (complex.conj (complex.mul (ccm_box.den 2) δ)) (complex.of_real (d : ℝ)))))) ^ boxes (euler_totient (cm_N1 N0 s)) N κ)
+      (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) (cwsd.omega d (cm_N1 N0 s) (N * n) (cm_adelic.diagonal d (cm_N1 N0 s) (y j1)) g1 cc K uu f))
+  have unit' : ∀ k < 1, cm_adelic.left_unitary (N * n) ((fun (_ : ℕ) => g1) k)
+    intro k hk
+    exact hg1u
+  have hgp' : ∀ k < 1, ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w (N * n) ((fun (_ : ℕ) => g1) k w)
+    intro k hk
+    exact hg1p
+  have hgr' : ∀ k < 1, ∀ i < N * n, ∀ j < N * n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => (fun (_ : ℕ) => g1) k w i j)
+    intro k hk
+    exact hg1r
+  have hj1' : ∀ k < 1, (fun (_ : ℕ) => j1) k < M
+    intro k hk
+    exact hj1
+  have hk' : ∀ k < 1, ∀ j < M, v (kp j) ≤ v (kp ((fun (_ : ℕ) => j1) k))
+    intro k hk
+    exact hkj
+  have hc' : ∀ k < 1, v ((fun (_ : ℕ) => cc) k) ≤ 1
+    intro k hk
+    exact hcc
+  have hrep' : ∀ k < 1, ∀ i < (fun (_ : ℕ) => K) k, csdr.rep_pt d (cm_N1 N0 s) (N * n) ((fun (_ : ℕ) => uu) k i)
+    intro k hk
+    exact hrep
+  have hW' : ∀ k < 1, ∀ i' : ℕ → ℕ, schur.is_weyl_index (euler_totient (cm_N1 N0 s)) N κ i' → ckg.diag_weight (euler_totient (cm_N1 N0 s)) N κ ea v ((fun (_ : ℕ) => ud) k) i' ≤ W
+    intro k hk
+    exact hW
+  have ra := ckgp.raises_of_integral N0 d s N n hP hNn p v hv u hu 1 (fun _ => g1) unit' hgp' hgr' M y hy kp hD δ hδ hδ0 f hf (fun _ => j1) hj1' hk'
+      (fun _ => cc) hc' (fun _ => K) (fun _ => uu) hrep' c κ hκ ea (fun _ => ud) W hW'
+  have r0 := ra 0 (by omega)
+  exact r0
+
+-- HEADLINE `ckgn.raises_everywhere` (Lean `omega_mem_raises_of_schurJet_le` + `pairWeil_mem_standardData` +
+-- `mem_raises_of_standardData`, any p): the gauges are read through the concrete readouts (`ckgn.readout`, no frame hypothesis)
+-- and weak approximation is `cuwa.exists_mul_int_above_rep` (no moved-point hypothesis).  Under (EQ), with x, d represented
+-- left-unitary points, x integral above p and d read at the gauge places as diag(ud τ) (Lean `hu`), and the tests at integral
+-- points given by `ckgn.int_tests`, the datum raises the gauges at every pair of represented left-unitary points (g, h) by
+-- W · v(c / (conj(2δ) d))^L, W a bound for the diagonal weights.
++ ckgn.raises_everywhere (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (u : ℂ) (hu : v u = 1) (e ea : ℕ → ℤ) (c : ℂ) (κ : ℕ → ℕ → ℕ) (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ))
+    (T : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hEQ : ckgp.equivariant d (cm_N1 N0 s) N n κ e ea v (complex.mul c (ctf.jet_scale N0 d s u)) T)
+    (x dd : (ℂ → ℝ) → ℕ → ℕ → ℂ) (xu : cm_adelic.left_unitary N x)
+    (xr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => x w i j))
+    (hx : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (x w)) (du : cm_adelic.left_unitary N dd)
+    (dr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => dd w i j)) (ud : ℕ → ℕ → ℂ)
+    (hdiag : ∀ τ < euler_totient (cm_N1 N0 s), cmat.eq_on N (cmat.map (cm_gal_aut d (cm_N1 N0 s) (ctp.place (cm_N1 N0 s) τ)) (dd (ckgn.place d (cm_N1 N0 s) v τ))) (cmat.diag (ud τ)))
+    (W : ℝ)
+    (hW : ∀ i' : ℕ → ℕ, schur.is_weyl_index (euler_totient (cm_N1 N0 s)) N κ i' → ckg.diag_weight (euler_totient (cm_N1 N0 s)) N κ ea v ud i' ≤ W)
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, ctd.inv_lattice d (cm_N1 N0 s) (N * n) (ccm_box.den 2) (y j)) (kp : ℕ → ℂ)
+    (hD : ∀ j < M, csd.int_datum N0 d s (N * n) (ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) (kp j))
+    (δ : ℂ) (hδ : quad_int d δ) (hδ0 : δ ≠ complex.zero)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) (N * n) p v M (fun j => ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) kp δ f)
+    (hT : ckgn.int_tests d (cm_N1 N0 s) N n p v M y kp f T x dd)
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (gu : cm_adelic.left_unitary n g)
+    (gr : ∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i j)) (hhu : cm_adelic.left_unitary N h)
+    (hr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i j)) :
+    ckgp.gauge_raises (euler_totient (cm_N1 N0 s)) N n κ e ea v (ckgn.readout d (cm_N1 N0 s) v h) (ckgn.readout d (cm_N1 N0 s) v g)
+      (W * (v (complex.mul c (complex.inv (complex.mul (complex.conj (complex.mul (ccm_box.den 2) δ)) (complex.of_real (d : ℝ)))))) ^ boxes (euler_totient (cm_N1 N0 s)) N κ)
+      (ckg.jet_mat (euler_totient (cm_N1 N0 s)) N n κ (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) (T g h)))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  apply ckgn.raises_everywhere_of_tests d (cm_N1 N0 s) N n p hF v hv e ea (complex.mul c (ctf.jet_scale N0 d s u)) κ T hEQ x dd xu xr hx du dr ud hdiag
+  · intro g0 h0 g0u h0u g0r h0r g0p h0p
+    have ht := hT g0 h0 g0u h0u g0r h0r g0p h0p
+    obtain ⟨g1, cc, K, uu, j1, hg1u, hg1p, hg1r, hj1, hkj, hcc, hrep, hTz⟩ := ht
+    have eT : T g0 h0 = cwsd.omega d (cm_N1 N0 s) (N * n) (cm_adelic.diagonal d (cm_N1 N0 s) (y j1)) g1 cc K uu f
+      funext z
+      exact hTz z
+    rw [eT]
+    exact ckgn.test_two N0 d s N n hP hNn p v hv u hu c κ hκ ea ud W hW M y hy kp hD δ hδ hδ0 f hf g1 cc K uu j1 hg1u hg1p hg1r hj1 hkj hcc hrep
+  · exact gu
+  · exact gr
+  · exact hhu
+  · exact hr
+
+#axioms ckgn.raises_everywhere_of_tests
+#axioms ckgn.test_two
+#axioms ckgn.raises_everywhere
+
+-- ====================================================================================
+-- SECTION 5: THE CHARGE BOUND (p ODD, NOT SPLIT, LEVEL ONE; the jet input of `IsMarked.ω_ofSplitPlaces_mem_raises`)
+-- ====================================================================================
+
+-- One test at a point integral above p raises by the charge bound (`ckgp.raises_of_integral_charges`).
++ ckgn.test_charges (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (p : ℕ) (hp2 : p ≠ 2) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (hp : chi_k d p ≠ 1) (u : ℂ) (hu : v u = 1) (c : ℂ) (hc1 : v c ≤ 1) (κ : ℕ → ℕ → ℕ)
+    (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ)) (ea : ℕ → ℤ) (ud : ℕ → ℕ → ℂ)
+    (marked : ℕ → Prop) (wc : ℕ → ℕ → ℕ → ℕ)
+    (hw : ∀ e : ℕ, partner_exps d p e → is_charge_exponent (euler_totient (cm_N1 N0 s)) N (ctp.pr (cm_N1 N0 s) p e) marked wc) (B : ℝ)
+    (hB : ∀ i' : ℕ → ℕ, schur.is_weyl_index (euler_totient (cm_N1 N0 s)) N κ i' →
+      ckg.diag_weight (euler_totient (cm_N1 N0 s)) N κ ea v ud i' * rpow (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ wc (schur.weyl_filling N κ i') : ℝ) -
+        (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N +
+          gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) -
+          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ)))) ≤ B)
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, ctd.inv_lattice d (cm_N1 N0 s) (N * n) (ccm_box.den 2) (y j)) (kp : ℕ → ℂ)
+    (hD : ∀ j < M, csd.int_datum N0 d s (N * n) (ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) (kp j))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) (N * n) p v M (fun j => ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) kp complex.one f)
+    (g1 : (ℂ → ℝ) → ℕ → ℕ → ℂ) (cc : ℂ) (K : ℕ) (uu : ℕ → (ℂ → ℝ) → ℕ → ℂ) (j1 : ℕ)
+    (hg1u : cm_adelic.left_unitary (N * n) g1) (hg1p : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w (N * n) (g1 w))
+    (hg1r : ∀ i < N * n, ∀ j < N * n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g1 w i j)) (hj1 : j1 < M)
+    (hkj : ∀ j < M, v (kp j) ≤ v (kp j1)) (hcc : v cc ≤ 1) (hrep : ∀ i < K, csdr.rep_pt d (cm_N1 N0 s) (N * n) (uu i)) :
+    ckgp.raises_w (euler_totient (cm_N1 N0 s)) N n κ ea v ud B
+      (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) (cwsd.omega d (cm_N1 N0 s) (N * n) (cm_adelic.diagonal d (cm_N1 N0 s) (y j1)) g1 cc K uu f))
+  have unit' : ∀ k < 1, cm_adelic.left_unitary (N * n) ((fun (_ : ℕ) => g1) k)
+    intro k hk
+    exact hg1u
+  have hgp' : ∀ k < 1, ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w (N * n) ((fun (_ : ℕ) => g1) k w)
+    intro k hk
+    exact hg1p
+  have hgr' : ∀ k < 1, ∀ i < N * n, ∀ j < N * n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => (fun (_ : ℕ) => g1) k w i j)
+    intro k hk
+    exact hg1r
+  have hj1' : ∀ k < 1, (fun (_ : ℕ) => j1) k < M
+    intro k hk
+    exact hj1
+  have hk' : ∀ k < 1, ∀ j < M, v (kp j) ≤ v (kp ((fun (_ : ℕ) => j1) k))
+    intro k hk
+    exact hkj
+  have hc' : ∀ k < 1, v ((fun (_ : ℕ) => cc) k) ≤ 1
+    intro k hk
+    exact hcc
+  have hrep' : ∀ k < 1, ∀ i < (fun (_ : ℕ) => K) k, csdr.rep_pt d (cm_N1 N0 s) (N * n) ((fun (_ : ℕ) => uu) k i)
+    intro k hk
+    exact hrep
+  have hB' : ∀ k < 1, ∀ i' : ℕ → ℕ, schur.is_weyl_index (euler_totient (cm_N1 N0 s)) N κ i' →
+      ckg.diag_weight (euler_totient (cm_N1 N0 s)) N κ ea v ((fun (_ : ℕ) => ud) k) i' * rpow (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ wc (schur.weyl_filling N κ i') : ℝ) -
+        (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N +
+          gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) -
+          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ)))) ≤ B
+    intro k hk
+    exact hB
+  have ra := ckgp.raises_of_integral_charges N0 d s N n hP hNn p hp2 v hv hp u hu 1 (fun _ => g1) unit' hgp' hgr' M y hy kp hD f hf (fun _ => j1) hj1' hk'
+      (fun _ => cc) hc' (fun _ => K) (fun _ => uu) hrep' c hc1 κ hκ ea (fun _ => ud) marked wc hw B hB'
+  have r0 := ra 0 (by omega)
+  exact r0
+
+-- HEADLINE `ckgn.raises_everywhere_charges` (Lean `IsMarked.ω_ofSplitPlaces_mem_raises` after the double-coset step: the point is
+-- x · d · y with x, y integral above p and d read diagonally at the gauge places; `norm_schurJet_jetSeries_le_of_charges` +
+-- `omega_mem_raises_of_schurJet_le`).  p odd and not split, standard datum of level one, v(c) ≤ 1: if every row i' has
+-- diagonal weight · p^(charge(i') − X) ≤ B, the datum raises the gauges at every pair of represented left-unitary points by B.
++ ckgn.raises_everywhere_charges (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (p : ℕ) (hp2 : p ≠ 2) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (hp : chi_k d p ≠ 1) (u : ℂ) (hu : v u = 1) (e ea : ℕ → ℤ) (c : ℂ) (hc1 : v c ≤ 1) (κ : ℕ → ℕ → ℕ)
+    (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ))
+    (T : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hEQ : ckgp.equivariant d (cm_N1 N0 s) N n κ e ea v (complex.mul c (ctf.jet_scale N0 d s u)) T)
+    (x dd : (ℂ → ℝ) → ℕ → ℕ → ℂ) (xu : cm_adelic.left_unitary N x)
+    (xr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => x w i j))
+    (hx : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (x w)) (du : cm_adelic.left_unitary N dd)
+    (dr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => dd w i j)) (ud : ℕ → ℕ → ℂ)
+    (hdiag : ∀ τ < euler_totient (cm_N1 N0 s), cmat.eq_on N (cmat.map (cm_gal_aut d (cm_N1 N0 s) (ctp.place (cm_N1 N0 s) τ)) (dd (ckgn.place d (cm_N1 N0 s) v τ))) (cmat.diag (ud τ)))
+    (marked : ℕ → Prop) (wc : ℕ → ℕ → ℕ → ℕ)
+    (hw : ∀ e : ℕ, partner_exps d p e → is_charge_exponent (euler_totient (cm_N1 N0 s)) N (ctp.pr (cm_N1 N0 s) p e) marked wc) (B : ℝ)
+    (hB : ∀ i' : ℕ → ℕ, schur.is_weyl_index (euler_totient (cm_N1 N0 s)) N κ i' →
+      ckg.diag_weight (euler_totient (cm_N1 N0 s)) N κ ea v ud i' * rpow (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ wc (schur.weyl_filling N κ i') : ℝ) -
+        (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N +
+          gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) -
+          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ)))) ≤ B)
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, ctd.inv_lattice d (cm_N1 N0 s) (N * n) (ccm_box.den 2) (y j)) (kp : ℕ → ℂ)
+    (hD : ∀ j < M, csd.int_datum N0 d s (N * n) (ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) (kp j))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) (N * n) p v M (fun j => ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) kp complex.one f)
+    (hT : ckgn.int_tests d (cm_N1 N0 s) N n p v M y kp f T x dd)
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (gu : cm_adelic.left_unitary n g)
+    (gr : ∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i j)) (hhu : cm_adelic.left_unitary N h)
+    (hr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i j)) :
+    ckgp.gauge_raises (euler_totient (cm_N1 N0 s)) N n κ e ea v (ckgn.readout d (cm_N1 N0 s) v h) (ckgn.readout d (cm_N1 N0 s) v g) B
+      (ckg.jet_mat (euler_totient (cm_N1 N0 s)) N n κ (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) (T g h)))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  apply ckgn.raises_everywhere_of_tests d (cm_N1 N0 s) N n p hF v hv e ea (complex.mul c (ctf.jet_scale N0 d s u)) κ T hEQ x dd xu xr hx du dr ud hdiag
+  · intro g0 h0 g0u h0u g0r h0r g0p h0p
+    have ht := hT g0 h0 g0u h0u g0r h0r g0p h0p
+    obtain ⟨g1, cc, K, uu, j1, hg1u, hg1p, hg1r, hj1, hkj, hcc, hrep, hTz⟩ := ht
+    have eT : T g0 h0 = cwsd.omega d (cm_N1 N0 s) (N * n) (cm_adelic.diagonal d (cm_N1 N0 s) (y j1)) g1 cc K uu f
+      funext z
+      exact hTz z
+    rw [eT]
+    exact ckgn.test_charges N0 d s N n hP hNn p hp2 v hv hp u hu c hc1 κ hκ ea ud marked wc hw B hB M y hy kp hD f hf g1 cc K uu j1 hg1u hg1p hg1r hj1 hkj hcc hrep
+  · exact gu
+  · exact gr
+  · exact hhu
+  · exact hr
+
+#axioms ckgn.test_charges
+#axioms ckgn.raises_everywhere_charges
+
+-- ====================================================================================
+-- SECTION 6: NEIGHBOUR DIAGONALS (Lean `neighborDiagonal`, `ofSplitPlaces`, `map_ofSplitPlaces_neighborDiagonal`)
+-- ====================================================================================
+
+-- The marking mk w b (Lean: b ∈ J l at the prime l = w of a marked set Λ above p).  The neighbour diagonal of the split
+-- places (Lean `ofSplitPlaces (neighborDiagonal p Λ J)`): entry p at the marked indices of a marked place, p⁻¹ at the
+-- marked indices of its conjugate, 1 elsewhere.
+-> ckgn.nbr_entry (p : ℕ) (mk : (ℂ → ℝ) → ℕ → Prop) (w : ℂ → ℝ) (b : ℕ) : ℂ :=
+  if mk w b then complex.of_real (p : ℝ) else (if mk (cm_conj_place w) b then complex.inv (complex.of_real (p : ℝ)) else complex.one)
+
+-> ckgn.nbr_diag (p : ℕ) (mk : (ℂ → ℝ) → ℕ → Prop) (w : ℂ → ℝ) (i j : ℕ) : ℂ := cmat.diag (ckgn.nbr_entry p mk w) i j
+
++ ckgn.conj_one : complex.conj complex.one = complex.one
+  apply complex.ext <;> simp
+
+-- conj(e(w̄)) · e(w) = 1 when no index is marked at both a place and its conjugate (Lean `star_notMem`).
++ ckgn.nbr_entry_unit (p : ℕ) (hp : 0 < p) (mk : (ℂ → ℝ) → ℕ → Prop) (mkc : ∀ w : ℂ → ℝ, ∀ b : ℕ, mk w b → ¬ mk (cm_conj_place w) b)
+    (w : ℂ → ℝ) (b : ℕ) : complex.mul (complex.conj (ckgn.nbr_entry p mk (cm_conj_place w) b)) (ckgn.nbr_entry p mk w b) = complex.one
+  have hp0 := complex.of_real_nat_ne_zero p hp
+  have e1 : ckgn.nbr_entry p mk (cm_conj_place w) b = if mk (cm_conj_place w) b then complex.of_real (p : ℝ) else (if mk w b then complex.inv (complex.of_real (p : ℝ)) else complex.one)
+    unfold ckgn.nbr_entry
+    rw [cuwa.conj_place_twice w]
+  have e2 : ckgn.nbr_entry p mk w b = if mk w b then complex.of_real (p : ℝ) else (if mk (cm_conj_place w) b then complex.inv (complex.of_real (p : ℝ)) else complex.one) := by rfl
+  rw [e1, e2]
+  by_cases h1 : mk w b
+  · have h2 := mkc w b h1
+    rw [if_neg h2, if_pos h1, if_pos h1, complex.conj_inv (complex.of_real (p : ℝ)) hp0, complex.conj_of_real]
+    exact complex.inv_mul_cancel (complex.of_real (p : ℝ)) hp0
+  · by_cases h2 : mk (cm_conj_place w) b
+    · rw [if_pos h2, if_neg h1, if_pos h2, complex.conj_of_real]
+      exact complex.mul_inv_cancel (complex.of_real (p : ℝ)) hp0
+    · rw [if_neg h2, if_neg h1, if_neg h1, if_neg h2, ckgn.conj_one]
+      exact complex.mul_one complex.one
+
+-- The neighbour diagonal is a left-unitary point (Lean: `ofSplitPlaces` lands in the unitary group).
++ ckgn.nbr_unitary (p N : ℕ) (hp : 0 < p) (mk : (ℂ → ℝ) → ℕ → Prop) (mkc : ∀ w : ℂ → ℝ, ∀ b : ℕ, mk w b → ¬ mk (cm_conj_place w) b) :
+    cm_adelic.left_unitary N (ckgn.nbr_diag p mk)
+  intro w i hi j hj
+  have e1 : cmat.mul N (cmat.adj (ckgn.nbr_diag p mk (cm_conj_place w))) (ckgn.nbr_diag p mk w) i j =
+      csum N (fun k => if k = i then complex.mul (complex.conj (ckgn.nbr_entry p mk (cm_conj_place w) k)) (if k = j then ckgn.nbr_entry p mk w k else complex.zero) else complex.zero)
+    unfold cmat.mul
+    apply csum.congr
+    intro k hk
+    have a1 : cmat.adj (ckgn.nbr_diag p mk (cm_conj_place w)) i k = complex.conj (if k = i then ckgn.nbr_entry p mk (cm_conj_place w) k else complex.zero) := by rfl
+    have a2 : ckgn.nbr_diag p mk w k j = (if k = j then ckgn.nbr_entry p mk w k else complex.zero) := by rfl
+    rw [a1, a2]
+    by_cases hki : k = i
+    · rw [if_pos hki, if_pos hki]
+    · rw [if_neg hki, if_neg hki]
+      apply complex.ext <;> simp
+  rw [e1, csum.single N i _ hi]
+  by_cases hij : i = j
+  · rw [if_pos hij, ← hij, ckgn.nbr_entry_unit p hp mk mkc w i]
+    unfold cmat.id
+    rfl
+  · rw [if_neg hij]
+    unfold cmat.id
+    rw [if_neg hij]
+    apply complex.ext <;> simp
+
+#axioms ckgn.nbr_unitary
+
++ ckgn.nbr_entry_mem (d N1 p : ℕ) (hF : ctp.field_ok d N1) (hp : 0 < p) (mk : (ℂ → ℝ) → ℕ → Prop) (w : ℂ → ℝ) (b : ℕ) :
+    cm_field d N1 (ckgn.nbr_entry p mk w b)
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hpE := csubfield.of_nat_mem (cm_field d N1) hE p
+  unfold ckgn.nbr_entry
+  by_cases h1 : mk w b
+  · rw [if_pos h1]
+    exact hpE
+  · rw [if_neg h1]
+    by_cases h2 : mk (cm_conj_place w) b
+    · rw [if_pos h2]
+      exact hE.2 (complex.of_real (p : ℝ)) hpE (complex.of_real_nat_ne_zero p hp)
+    · rw [if_neg h2]
+      exact hE.1.2.1
+
++ ckgn.nbr_entry_same (d N1 p : ℕ) (hF : ctp.field_ok d N1) (mk : (ℂ → ℝ) → ℕ → Prop)
+    (mks : ∀ v w : ℂ → ℝ, ∀ b : ℕ, cnf_same (cm_field d N1) v w → (mk v b ↔ mk w b)) (v w : ℂ → ℝ) (same : cnf_same (cm_field d N1) v w) (b : ℕ) :
+    ckgn.nbr_entry p mk v b = ckgn.nbr_entry p mk w b
+  have closed := cm_field.conj_closed d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have same' := cnf_same.conjugate (cm_field d N1) closed v w same
+  have i1 := mks v w b same
+  have i2 := mks (cm_conj_place v) (cm_conj_place w) b same'
+  unfold ckgn.nbr_entry
+  by_cases h1 : mk v b
+  · have h1' := i1.mp h1
+    rw [if_pos h1, if_pos h1']
+  · have h1' : ¬ mk w b
+      intro h
+      exact h1 (i1.mpr h)
+    rw [if_neg h1, if_neg h1']
+    by_cases h2 : mk (cm_conj_place v) b
+    · have h2' := i2.mp h2
+      rw [if_pos h2, if_pos h2']
+    · have h2' : ¬ mk (cm_conj_place w) b
+        intro h
+        exact h2 (i2.mpr h)
+      rw [if_neg h2, if_neg h2']
+
++ ckgn.nbr_entry_le (p : ℕ) (mk : (ℂ → ℝ) → ℕ → Prop) (mka : ∀ w : ℂ → ℝ, ∀ b : ℕ, mk w b → cpadic_place p w) (q : ℕ) (w : ℂ → ℝ)
+    (hw : cpadic_place q w) (hq : p < q) (b : ℕ) : w (ckgn.nbr_entry p mk w b) ≤ 1
+  unfold ckgn.nbr_entry
+  by_cases h1 : mk w b
+  · rw [if_pos h1]
+    exact cpadic_place.nat_le_one q w hw p
+  · rw [if_neg h1]
+    by_cases h2 : mk (cm_conj_place w) b
+    · exfalso
+      have a := mka (cm_conj_place w) b h2
+      have c := cm_conj_place.is_place q w hw
+      have e := cpadic_place.prime_unique p q (cm_conj_place w) a c
+      omega
+    · rw [if_neg h2]
+      have e := cpadic_place.one q w hw
+      linarith
+
+-- The neighbour diagonal has represented entries (it differs from 1 only above p).
++ ckgn.nbr_rep (d N1 N p : ℕ) (hF : ctp.field_ok d N1) (hp : 0 < p) (mk : (ℂ → ℝ) → ℕ → Prop)
+    (mks : ∀ v w : ℂ → ℝ, ∀ b : ℕ, cnf_same (cm_field d N1) v w → (mk v b ↔ mk w b))
+    (mka : ∀ w : ℂ → ℝ, ∀ b : ℕ, mk w b → cpadic_place p w) :
+    ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d N1) (fun w => ckgn.nbr_diag p mk w i j)
+  intro i hi j hj
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hmem : ∀ w : ℂ → ℝ, cfin_place w → cm_field d N1 (ckgn.nbr_diag p mk w i j)
+    intro w fw
+    have e : ckgn.nbr_diag p mk w i j = if i = j then ckgn.nbr_entry p mk w i else complex.zero := by rfl
+    rw [e]
+    by_cases hij : i = j
+    · rw [if_pos hij]
+      exact ckgn.nbr_entry_mem d N1 p hF hp mk w i
+    · rw [if_neg hij]
+      exact hE.1.1
+  have hcoh : ∀ v w : ℂ → ℝ, cfin_place v → cfin_place w → cnf_same (cm_field d N1) v w → ckgn.nbr_diag p mk v i j = ckgn.nbr_diag p mk w i j
+    intro v w fv fw same
+    have e1 : ckgn.nbr_diag p mk v i j = if i = j then ckgn.nbr_entry p mk v i else complex.zero := by rfl
+    have e2 : ckgn.nbr_diag p mk w i j = if i = j then ckgn.nbr_entry p mk w i else complex.zero := by rfl
+    rw [e1, e2, ckgn.nbr_entry_same d N1 p hF mk mks v w same i]
+  have hres : ∀ (q : ℕ) (w : ℂ → ℝ), cpadic_place q w → p < q → w (ckgn.nbr_diag p mk w i j) ≤ 1
+    intro q w hw hq
+    have e : ckgn.nbr_diag p mk w i j = if i = j then ckgn.nbr_entry p mk w i else complex.zero := by rfl
+    rw [e]
+    by_cases hij : i = j
+    · rw [if_pos hij]
+      exact ckgn.nbr_entry_le p mk mka q w hw hq i
+    · rw [if_neg hij]
+      have z := cpadic_place.zero q w hw
+      linarith
+  have hres' : ∃ B : ℕ, ∀ (q : ℕ) (w : ℂ → ℝ), cpadic_place q w → B < q → w (ckgn.nbr_diag p mk w i j) ≤ 1 := ⟨p, hres⟩
+  exact cm_finite_phase.represented_of_finite (cm_field d N1) (fun w => ckgn.nbr_diag p mk w i j) hmem hcoh hres'
+
++ ckgn.aut_nbr_entry (f : ℂ → ℂ) (hf : cfield_aut f) (p : ℕ) (mk : (ℂ → ℝ) → ℕ → Prop) (w : ℂ → ℝ) (b : ℕ) :
+    f (ckgn.nbr_entry p mk w b) = ckgn.nbr_entry p mk w b
+  unfold ckgn.nbr_entry
+  by_cases h1 : mk w b
+  · rw [if_pos h1]
+    exact cfield_aut.of_nat f hf p
+  · rw [if_neg h1]
+    by_cases h2 : mk (cm_conj_place w) b
+    · rw [if_pos h2, cfield_aut.inv f hf, cfield_aut.of_nat f hf p]
+    · rw [if_neg h2]
+      exact hf.1
+
+-- Lean `map_ofSplitPlaces_neighborDiagonal`: read at the gauge place of τ, the neighbour diagonal is diag(ud τ) with
+-- ud τ b = the entry at w_τ (p, p⁻¹ or 1; it is rational, so σ_τ fixes it).
+-> ckgn.nbr_ud (d N1 p : ℕ) (mk : (ℂ → ℝ) → ℕ → Prop) (v : ℂ → ℝ) (τ b : ℕ) : ℂ := ckgn.nbr_entry p mk (ckgn.place d N1 v τ) b
+
++ ckgn.nbr_readout (d N1 N p : ℕ) (hF : ctp.field_ok d N1) (mk : (ℂ → ℝ) → ℕ → Prop) (v : ℂ → ℝ) :
+    ∀ τ < euler_totient N1, cmat.eq_on N (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (ckgn.nbr_diag p mk (ckgn.place d N1 v τ))) (cmat.diag (ckgn.nbr_ud d N1 p mk v τ))
+  intro τ hτ i hi j hj
+  have aut := ctp.emb_aut d N1 τ hF hτ
+  have e1 : cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (ckgn.nbr_diag p mk (ckgn.place d N1 v τ)) i j = cm_gal_aut d N1 (ctp.place N1 τ) (if i = j then ckgn.nbr_entry p mk (ckgn.place d N1 v τ) i else complex.zero) := by rfl
+  have e2 : cmat.diag (ckgn.nbr_ud d N1 p mk v τ) i j = if i = j then ckgn.nbr_entry p mk (ckgn.place d N1 v τ) i else complex.zero := by rfl
+  rw [e1, e2]
+  by_cases hij : i = j
+  · rw [if_pos hij]
+    exact ckgn.aut_nbr_entry (cm_gal_aut d N1 (ctp.place N1 τ)) aut p mk (ckgn.place d N1 v τ) i
+  · rw [if_neg hij]
+    exact cfield_aut.zero (cm_gal_aut d N1 (ctp.place N1 τ)) aut
+
+#axioms ckgn.nbr_rep
+#axioms ckgn.nbr_readout
+
+-- The exponent of p in the readout entry (Lean `neighborExponent`, read at w): 1 at a marked index of a marked place, −1 at a
+-- marked index of its conjugate, 0 elsewhere.
+-> ckgn.nbr_exp (mk : (ℂ → ℝ) → ℕ → Prop) (w : ℂ → ℝ) (b : ℕ) : ℝ := (if mk w b then 1 else 0) - (if mk (cm_conj_place w) b then 1 else 0)
+
++ ckgn.exp_congr (x y : ℝ) (h : x = y) : exp x = exp y
+  rw [h]
+
++ ckgn.v_p (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) : v (complex.of_real (p : ℝ)) = rpow (p : ℝ) (-1)
+  rw [cpadic_place.of_nat_eq p v hv p]
+  have a := padic.abs_prime_pow_self p 1 hv.1
+  rw [pow_one.nat p] at a
+  have ex : (-(((1 : ℕ) : ℝ))) = (-1 : ℝ) := by norm_num
+  rw [ex] at a
+  exact a
+
+-- Lean `h_norm`: ‖p^(−e)‖ = p^e.  The readout entry has v-valuation p^(−ν) with ν = `ckgn.nbr_exp`.
++ ckgn.v_nbr_entry (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (mk : (ℂ → ℝ) → ℕ → Prop)
+    (mkc : ∀ w : ℂ → ℝ, ∀ b : ℕ, mk w b → ¬ mk (cm_conj_place w) b) (w : ℂ → ℝ) (b : ℕ) :
+    v (ckgn.nbr_entry p mk w b) = rpow (p : ℝ) (-(ckgn.nbr_exp mk w b))
+  have hp2 : 2 ≤ p := hv.1.1
+  have hp0 : complex.of_real (p : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero p (by omega)
+  have vp := ckgn.v_p p v hv
+  by_cases h1 : mk w b
+  · have h2 := mkc w b h1
+    have ee : ckgn.nbr_entry p mk w b = complex.of_real (p : ℝ)
+      unfold ckgn.nbr_entry
+      rw [if_pos h1]
+    have ex : ckgn.nbr_exp mk w b = 1
+      unfold ckgn.nbr_exp
+      rw [if_pos h1, if_neg h2]
+      norm_num
+    rw [ee, ex, vp]
+  · by_cases h2 : mk (cm_conj_place w) b
+    · have ee : ckgn.nbr_entry p mk w b = complex.inv (complex.of_real (p : ℝ))
+        unfold ckgn.nbr_entry
+        rw [if_neg h1, if_pos h2]
+      have ex : ckgn.nbr_exp mk w b = -1
+        unfold ckgn.nbr_exp
+        rw [if_neg h1, if_pos h2]
+        norm_num
+      rw [ee, ex, cpadic_place.inv p v hv (complex.of_real (p : ℝ)) hp0, vp]
+      unfold rpow
+      rw [← exp_neg]
+      apply ckgn.exp_congr
+      ring
+    · have ee : ckgn.nbr_entry p mk w b = complex.one
+        unfold ckgn.nbr_entry
+        rw [if_neg h1, if_neg h2]
+      have ex : ckgn.nbr_exp mk w b = 0
+        unfold ckgn.nbr_exp
+        rw [if_neg h1, if_neg h2]
+        norm_num
+      rw [ee, ex, cpadic_place.one p v hv]
+      unfold rpow
+      rw [← exp_zero]
+      apply ckgn.exp_congr
+      ring
+
+#axioms ckgn.v_nbr_entry
+
+-- Lean `h_weight`: the diagonal weight of the neighbour readout is a product of powers of p with the exponents −ν.
++ ckgn.diag_weight_nbr (d N1 p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (mk : (ℂ → ℝ) → ℕ → Prop)
+    (mkc : ∀ w : ℂ → ℝ, ∀ b : ℕ, mk w b → ¬ mk (cm_conj_place w) b) (nP N : ℕ) (κ : ℕ → ℕ → ℕ) (ea : ℕ → ℤ) (i' : ℕ → ℕ) :
+    ckg.diag_weight nP N κ ea v (ckgn.nbr_ud d N1 p mk v) i' =
+      ∏ τ < nP, (ckg.rzpow (∏ b < N, rpow (p : ℝ) (-(ckgn.nbr_exp mk (ckgn.place d N1 v τ) b))) (ea τ) *
+        (∏ h < N, (∏ j < κ τ h, (∏ t < h, rpow (p : ℝ) (-(ckgn.nbr_exp mk (ckgn.place d N1 v τ) (schur.weyl_filling N κ i' τ h j t)))))))
+  unfold ckg.diag_weight
+  apply ckgp.prod_congr
+  intro τ hτ
+  have e1 : (∏ b < N, v (ckgn.nbr_ud d N1 p mk v τ b)) = ∏ b < N, rpow (p : ℝ) (-(ckgn.nbr_exp mk (ckgn.place d N1 v τ) b))
+    apply ckgp.prod_congr
+    intro b hb
+    exact ckgn.v_nbr_entry p v hv mk mkc (ckgn.place d N1 v τ) b
+  have e2 : (∏ h < N, (∏ j < κ τ h, (∏ t < h, v (ckgn.nbr_ud d N1 p mk v τ (schur.weyl_filling N κ i' τ h j t))))) =
+      ∏ h < N, (∏ j < κ τ h, (∏ t < h, rpow (p : ℝ) (-(ckgn.nbr_exp mk (ckgn.place d N1 v τ) (schur.weyl_filling N κ i' τ h j t)))))
+    apply ckgp.prod_congr
+    intro h hh
+    apply ckgp.prod_congr
+    intro j hj
+    apply ckgp.prod_congr
+    intro t ht
+    exact ckgn.v_nbr_entry p v hv mk mkc (ckgn.place d N1 v τ) (schur.weyl_filling N κ i' τ h j t)
+  rw [e1, e2]
+
+-- HEADLINE `ckgn.neighbor` (Lean `IsMarked.ω_ofSplitPlaces_mem_raises`, in the form of Satori's Hecke points x · d · y: x, y
+-- integral above p, d the neighbour diagonal of a marking mk of places above p with no index marked at a place and its
+-- conjugate).  p odd and not split, standard datum of level one, v(c) ≤ 1: if every row i' has
+-- (diagonal weight of the neighbour readout, `ckgn.diag_weight_nbr`) · p^(charge(i') − X) ≤ B, then the datum raises the
+-- gauges at every pair of represented left-unitary points by B.  The diagonal point, its unitarity, representedness and
+-- readout are all discharged here; (EQ) and the tests at integral points (`ckgn.int_tests`, with d the neighbour diagonal)
+-- remain hypotheses.
++ ckgn.neighbor (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (p : ℕ) (hp2 : p ≠ 2) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (hp : chi_k d p ≠ 1) (u : ℂ) (hu : v u = 1) (e ea : ℕ → ℤ) (c : ℂ) (hc1 : v c ≤ 1) (κ : ℕ → ℕ → ℕ)
+    (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ))
+    (T : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hEQ : ckgp.equivariant d (cm_N1 N0 s) N n κ e ea v (complex.mul c (ctf.jet_scale N0 d s u)) T)
+    (x : (ℂ → ℝ) → ℕ → ℕ → ℂ) (xu : cm_adelic.left_unitary N x)
+    (xr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => x w i j))
+    (hx : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (x w)) (mk : (ℂ → ℝ) → ℕ → Prop)
+    (mkc : ∀ w : ℂ → ℝ, ∀ b : ℕ, mk w b → ¬ mk (cm_conj_place w) b)
+    (mks : ∀ v1 v2 : ℂ → ℝ, ∀ b : ℕ, cnf_same (cm_field d (cm_N1 N0 s)) v1 v2 → (mk v1 b ↔ mk v2 b))
+    (mka : ∀ w : ℂ → ℝ, ∀ b : ℕ, mk w b → cpadic_place p w)
+    (marked : ℕ → Prop) (wc : ℕ → ℕ → ℕ → ℕ)
+    (hw : ∀ e : ℕ, partner_exps d p e → is_charge_exponent (euler_totient (cm_N1 N0 s)) N (ctp.pr (cm_N1 N0 s) p e) marked wc) (B : ℝ)
+    (hB : ∀ i' : ℕ → ℕ, schur.is_weyl_index (euler_totient (cm_N1 N0 s)) N κ i' →
+      ckg.diag_weight (euler_totient (cm_N1 N0 s)) N κ ea v (ckgn.nbr_ud d (cm_N1 N0 s) p mk v) i' * rpow (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ wc (schur.weyl_filling N κ i') : ℝ) -
+        (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N +
+          gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) -
+          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ)))) ≤ B)
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, ctd.inv_lattice d (cm_N1 N0 s) (N * n) (ccm_box.den 2) (y j)) (kp : ℕ → ℂ)
+    (hD : ∀ j < M, csd.int_datum N0 d s (N * n) (ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) (kp j))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) (N * n) p v M (fun j => ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) kp complex.one f)
+    (hT : ckgn.int_tests d (cm_N1 N0 s) N n p v M y kp f T x (ckgn.nbr_diag p mk))
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (gu : cm_adelic.left_unitary n g)
+    (gr : ∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i j)) (hhu : cm_adelic.left_unitary N h)
+    (hr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i j)) :
+    ckgp.gauge_raises (euler_totient (cm_N1 N0 s)) N n κ e ea v (ckgn.readout d (cm_N1 N0 s) v h) (ckgn.readout d (cm_N1 N0 s) v g) B
+      (ckg.jet_mat (euler_totient (cm_N1 N0 s)) N n κ (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) (T g h)))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hp0 : 0 < p
+    have h2 := hv.1.1
+    omega
+  have du := ckgn.nbr_unitary p N hp0 mk mkc
+  have dr := ckgn.nbr_rep d (cm_N1 N0 s) N p hF hp0 mk mks mka
+  have hdiag := ckgn.nbr_readout d (cm_N1 N0 s) N p hF mk v
+  exact ckgn.raises_everywhere_charges N0 d s N n hP hNn p hp2 v hv hp u hu e ea c hc1 κ hκ T hEQ x (ckgn.nbr_diag p mk) xu xr hx du dr
+      (ckgn.nbr_ud d (cm_N1 N0 s) p mk v) hdiag marked wc hw B hB M y hy kp hD f hf hT g h gu gr hhu hr
+
+#axioms ckgn.diag_weight_nbr
+#axioms ckgn.neighbor

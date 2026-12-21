@@ -1,0 +1,1694 @@
+import algebra.rh_hecke_2
+
+-- ============================================================================
+-- §3. Frobenius-Power Products of Generic Matrices
+--     (`New/TwistedHecke/FrobeniusFactors.lean`)
+-- ============================================================================
+
+-- Modular subtraction helpers for `tw.zmod_sub N s d = (s % N + N - d % N) % N`:
++ tw.zmod_sub_lt (N s d : ℕ) (hN : 1 ≤ N) : tw.zmod_sub N s d < N
+  unfold tw.zmod_sub; exact mod_lt.nat _ N (by omega)
+
++ tw.zmod_sub_mod_left (N s d : ℕ) (hN : 1 ≤ N) : tw.zmod_sub N (s % N) d = tw.zmod_sub N s d
+  unfold tw.zmod_sub; rw [tw.mod_lt_eq (s % N) N (mod_lt.nat s N (by omega))]
+
++ tw.zmod_sub_mod_right (N s d : ℕ) (hN : 1 ≤ N) : tw.zmod_sub N s (d % N) = tw.zmod_sub N s d
+  unfold tw.zmod_sub; rw [tw.mod_lt_eq (d % N) N (mod_lt.nat d N (by omega))]
+
++ tw.zmod_sub_zero (N s : ℕ) (hN : 1 ≤ N) : tw.zmod_sub N s 0 = s % N
+  unfold tw.zmod_sub
+  have h0 : 0 % N = 0 := tw.mod_lt_eq 0 N (by omega)
+  rw [h0]; have hs := mod_lt.nat s N (by omega)
+  have e : s % N + N - 0 = 1 * N + s % N := by omega
+  rw [e, rh_hecke.thd_mul_add_mod N 1 (s % N) hs]
+
++ tw.zmod_sub_add_mod (N s d : ℕ) (hN : 1 ≤ N) : (tw.zmod_sub N s d + d) % N = s % N
+  have hs := mod_lt.nat s N (by omega)
+  have hd := mod_lt.nat d N (by omega)
+  have hdm := div_add_mod.nat d N
+  have hsp := (tw.zmod_sub_spec N (s % N) (d % N) hN hs hd).2.2.2
+  rw [tw.zmod_sub_mod_right N (s % N) d hN, tw.zmod_sub_mod_left N s d hN] at hsp
+  have h1 : tw.zmod_sub N s d + d = (d / N) * N + (d % N + tw.zmod_sub N s d)
+    have hm : d / N * N = N * (d / N) := by ring
+    omega
+  have hlt := tw.zmod_sub_lt N s d hN
+  have hdm2 := div_add_mod.nat (d % N + tw.zmod_sub N s d) N
+  have hlt2 := mod_lt.nat (d % N + tw.zmod_sub N s d) N (by omega)
+  have h2 : tw.zmod_sub N s d + d = (d / N + (d % N + tw.zmod_sub N s d) / N) * N + (d % N + tw.zmod_sub N s d) % N
+    have hm : (d / N + (d % N + tw.zmod_sub N s d) / N) * N = d / N * N + N * ((d % N + tw.zmod_sub N s d) / N) := by ring
+    omega
+  rw [h2, rh_hecke.thd_mul_add_mod N _ _ hlt2, hsp]
+
++ tw.zmod_sub_sub (N s d1 d2 : ℕ) (hN : 1 ≤ N) :
+    tw.zmod_sub N (tw.zmod_sub N s d1) d2 = tw.zmod_sub N s (d1 + d2)
+  set r1 := tw.zmod_sub N (tw.zmod_sub N s d1) d2 with hr1_def
+  set r2 := tw.zmod_sub N s (d1 + d2) with hr2_def
+  have hr1_lt : r1 < N := by rw [hr1_def]; exact tw.zmod_sub_lt N _ d2 hN
+  have hr2_lt : r2 < N := by rw [hr2_def]; exact tw.zmod_sub_lt N s (d1 + d2) hN
+  have h1 : (r1 + (d1 + d2)) % N = s % N
+    have he : r1 + (d1 + d2) = (r1 + d2) + d1 := by omega
+    rw [he]
+    have hdm := div_add_mod.nat (r1 + d2) N
+    have hlt := mod_lt.nat (r1 + d2) N (by omega)
+    have h3 : (r1 + d2) % N = tw.zmod_sub N s d1 % N := by rw [hr1_def]; exact tw.zmod_sub_add_mod N _ d2 hN
+    rw [tw.mod_lt_eq (tw.zmod_sub N s d1) N (tw.zmod_sub_lt N s d1 hN)] at h3
+    have h4 : (r1 + d2) + d1 = ((r1 + d2) / N) * N + (tw.zmod_sub N s d1 + d1)
+      have hm : (r1 + d2) / N * N = N * ((r1 + d2) / N) := by ring
+      omega
+    have hdm2 := div_add_mod.nat (tw.zmod_sub N s d1 + d1) N
+    have hlt2 := mod_lt.nat (tw.zmod_sub N s d1 + d1) N (by omega)
+    have h5 : (r1 + d2) + d1 = ((r1 + d2) / N + (tw.zmod_sub N s d1 + d1) / N) * N + (tw.zmod_sub N s d1 + d1) % N
+      have hm : ((r1 + d2) / N + (tw.zmod_sub N s d1 + d1) / N) * N = (r1 + d2) / N * N + N * ((tw.zmod_sub N s d1 + d1) / N) := by ring
+      omega
+    rw [h5, rh_hecke.thd_mul_add_mod N _ _ hlt2, tw.zmod_sub_add_mod N s d1 hN]
+  have h2 : (r2 + (d1 + d2)) % N = s % N := by rw [hr2_def]; exact tw.zmod_sub_add_mod N s (d1 + d2) hN
+  have hdm1 := div_add_mod.nat (r1 + (d1 + d2)) N
+  have hdm2 := div_add_mod.nat (r2 + (d1 + d2)) N
+  have hq : (r1 + (d1 + d2)) / N = (r2 + (d1 + d2)) / N
+    by_contra hne
+    by_cases hlt : (r1 + (d1 + d2)) / N < (r2 + (d1 + d2)) / N
+    · have hmul := mul_le_mul_left.nat N ((r1 + (d1 + d2)) / N + 1) ((r2 + (d1 + d2)) / N) (by omega)
+      have heq : N * ((r1 + (d1 + d2)) / N + 1) = N * ((r1 + (d1 + d2)) / N) + N := by ring
+      omega
+    · have hmul := mul_le_mul_left.nat N ((r2 + (d1 + d2)) / N + 1) ((r1 + (d1 + d2)) / N) (by omega)
+      have heq : N * ((r2 + (d1 + d2)) / N + 1) = N * ((r2 + (d1 + d2)) / N) + N := by ring
+      omega
+  rw [hq] at hdm1; omega
+
++ tw.zmod_sub_succ_eq (N s d i : ℕ) (hN : 1 ≤ N) (hi : i < N) :
+    1 + tw.zmod_sub N (tw.zmod_sub N s (d + 1)) i =
+      if tw.zmod_sub N s d = i then N else tw.zmod_sub N (tw.zmod_sub N s d) i
+  set x := tw.zmod_sub N s d with hx_def
+  have hx_lt : x < N := by rw [hx_def]; exact tw.zmod_sub_lt N s d hN
+  have hstep : tw.zmod_sub N s (d + 1) = (x + N - 1) % N
+    rw [← tw.zmod_sub_sub N s d 1 hN, ← hx_def]
+    unfold tw.zmod_sub
+    rw [tw.mod_lt_eq x N hx_lt]
+    by_cases hN1 : N = 1
+    · rw [hN1]; have h0 : 1 % 1 = 0 := tw.mod_self 1 (by omega)
+      rw [h0]; have e1 : x + 1 - 0 = 1 * 1 + 0 := by omega
+      have e2 : x + 1 - 1 = 0 := by omega
+      rw [e1, e2, rh_hecke.thd_mul_add_mod 1 1 0 (by omega), tw.mod_lt_eq 0 1 (by omega)]
+    · rw [tw.mod_lt_eq 1 N (by omega)]
+  rw [hstep, tw.zmod_sub_mod_left N _ i hN]
+  exact tw.one_add_zmod_sub_one N x i hN hx_lt hi
+
++ tw.zmod_sub_shift_one (N s ell i : ℕ) (hN : 1 ≤ N) :
+    tw.zmod_sub N (tw.zmod_sub N s (ell + 1)) i = tw.zmod_sub N (s % N + N - 1) ((i + ell) % N)
+  rw [tw.zmod_sub_sub N s (ell + 1) i hN, tw.zmod_sub_mod_right N _ (i + ell) hN]
+  have e1 : ell + 1 + i = 1 + (i + ell) := by omega
+  rw [e1, ← tw.zmod_sub_sub N s 1 (i + ell) hN]
+  have h1 : tw.zmod_sub N s 1 = (s % N + N - 1) % N
+    unfold tw.zmod_sub
+    by_cases hN1 : N = 1
+    · rw [hN1]
+      have hs0 : s % 1 = 0 := by have := mod_lt.nat s 1 (by omega); omega
+      have h10 : 1 % 1 = 0 := tw.mod_self 1 (by omega)
+      rw [hs0, h10]; have ea : 0 + 1 - 0 = 1 * 1 + 0 := by omega
+      have eb : 0 + 1 - 1 = 0 := by omega
+      rw [ea, eb, rh_hecke.thd_mul_add_mod 1 1 0 (by omega), tw.mod_lt_eq 0 1 (by omega)]
+    · rw [tw.mod_lt_eq 1 N (by omega)]
+  rw [h1, tw.zmod_sub_mod_left N _ (i + ell) hN]
+
+-- Core definitions of `FrobeniusFactors.lean`:
+-> tw.midx_curry (k j : ℕ) (ν : ℕ → ℕ) : ℕ → ℕ :=
+  fun v => if v < k * k then ν (j * (k * k) + v) else 0
+
++ tw.midx_curry_is_midx (k j : ℕ) (ν : ℕ → ℕ) : sernau.is_midx (k * k) (tw.midx_curry k j ν)
+  intro v hv; unfold tw.midx_curry; rw [if_neg (by omega)]
+
+-> tw.mat_rev_prod (r0 r1 : α) (radd : α → α → α) (rmul : α → α → α) (k : ℕ) (M : ℕ → ℕ → ℕ → α) (m : ℕ) : ℕ → ℕ → α :=
+  nat_rec (rmat.id r0 r1) (fun t acc => rmat.mul r0 radd rmul k (M t) acc) m
+
++ tw.mat_rev_prod_zero (r0 r1 : α) (radd : α → α → α) (rmul : α → α → α) (k : ℕ) (M : ℕ → ℕ → ℕ → α) :
+    tw.mat_rev_prod r0 r1 radd rmul k M 0 = rmat.id r0 r1
+  rfl
+
++ tw.mat_rev_prod_succ (r0 r1 : α) (radd : α → α → α) (rmul : α → α → α) (k : ℕ) (M : ℕ → ℕ → ℕ → α) (m : ℕ) :
+    tw.mat_rev_prod r0 r1 radd rmul k M (m + 1) =
+      rmat.mul r0 radd rmul k (M m) (tw.mat_rev_prod r0 r1 radd rmul k M m)
+  rfl
+
++ tw.mat_rev_prod_valid (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (k : ℕ) (M : ℕ → ℕ → ℕ → α) (m : ℕ)
+    (hM : ∀ d < m, rmat.valid R k (M d)) :
+    rmat.valid R k (tw.mat_rev_prod r0 r1 radd rmul k M m)
+  have hgen : ∀ n, (∀ d < n, rmat.valid R k (M d)) → rmat.valid R k (tw.mat_rev_prod r0 r1 radd rmul k M n)
+    intro n; apply nat.induct (fun n => (∀ d < n, rmat.valid R k (M d)) → rmat.valid R k (tw.mat_rev_prod r0 r1 radd rmul k M n))
+    · intro _; rw [tw.mat_rev_prod_zero]; exact rmat.id_valid R r0 r1 radd rneg rmul hR k
+    · intro t iht ht; rw [tw.mat_rev_prod_succ]
+      exact rmat.mul_valid R r0 r1 radd rneg rmul hR k (M t) _ (ht t (by omega)) (iht (fun d hd => ht d (by omega)))
+  exact hgen m hM
+
+-> tw.frob_generic_mat (o0 o1 : α) (oadd : α → α → α) (omul : α → α → α) (N k p o0_exp s d b c : ℕ) : (ℕ → ℕ) → α :=
+  scr.pow (mpoly.one o0 o1 (N * (k * k))) (mpoly.mul o0 oadd omul (N * (k * k)))
+    (mpoly.X o0 o1 (N * (k * k)) (tw.zmod_sub N s d * (k * k) + (b * k + c))) ((p ^ o0_exp) ^ d)
+
+-> tw.frob_row_mat (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (N k : ℕ) (isEven : ℕ → Prop) (r ell : ℕ) (ψ : ℕ → ℕ → ℕ → ℕ → α) (s b c : ℕ) : α :=
+  if isEven s then
+    tw.mat_rev_prod r0 r1 radd rmul k (ψ s) (ell + tw.deep_indicator N isEven r (b * N + s)) b c
+  else
+    vmat.adjugate r0 r1 radd rneg rmul k (tw.mat_rev_prod r0 r1 radd rmul k (ψ s) (ell + tw.deep_indicator N isEven r (b * N + s))) c b
+
+-> tw.frob_operator (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (N k n : ℕ) (isEven : ℕ → Prop) (r ell : ℕ) (ψ : ℕ → ℕ → ℕ → ℕ → α) (i j : ℕ) : α :=
+  tw.sym_block_mat r0 r1 radd rmul N k n (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ) i j
+
+-> tw.letter_conj (r0 : α) (radd : α → α → α) (rmul : α → α → α) (k : ℕ)
+    (ι : ℕ → ω → α) (s : ℕ) (h hinv : ℕ → ℕ → ω) (A : ℕ → ℕ → α) : ℕ → ℕ → α :=
+  rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k (fun i j => ι s (h i j)) A) (fun i j => ι s (hinv i j))
+
+-> tw.index_weight (p o0_exp ell a a' b : ℕ) : ℝ :=
+  ((if b = a' then (1 : ℝ) else (0 : ℝ)) - (if b = a then (1 : ℝ) else (0 : ℝ))) / (((p ^ o0_exp) ^ ell : ℕ) : ℝ)
+
++ tw.frob_row_mat_valid (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (N k : ℕ) (isEven : ℕ → Prop) (r ell : ℕ)
+    (ψ : ℕ → ℕ → ℕ → ℕ → α) (s : ℕ) (hψ : ∀ d ≤ ell, rmat.valid R k (ψ s d)) :
+    rmat.valid R k (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ s)
+  intro b hb c hc; unfold tw.frob_row_mat
+  have hdi : tw.deep_indicator N isEven r (b * N + s) ≤ 1 := by unfold tw.deep_indicator; by_cases h : isEven ((b * N + s) % N) ↔ r ≤ (b * N + s) / N; (rw [if_pos h]; omega); (rw [if_neg h]; omega)
+  have hPv := tw.mat_rev_prod_valid R r0 r1 radd rneg rmul hR k (ψ s) (ell + tw.deep_indicator N isEven r (b * N + s)) (fun d hd => hψ d (by omega))
+  by_cases he : isEven s
+  · rw [if_pos he]; exact hPv b hb c hc
+  · rw [if_neg he]; exact vmat.adjugate_valid R r0 r1 radd rneg rmul hR k _ hPv c hc b hb
+
++ tw.frob_operator_valid (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (N k n : ℕ) (hN : 1 ≤ N) (isEven : ℕ → Prop) (r ell : ℕ)
+    (ψ : ℕ → ℕ → ℕ → ℕ → α) (hψ : ∀ s < N, ∀ d ≤ ell, rmat.valid R k (ψ s d)) :
+    rmat.valid R (tw.mdeg_card N k n) (tw.frob_operator r0 r1 radd rneg rmul N k n isEven r ell ψ)
+  unfold tw.frob_operator
+  exact tw.sym_block_mat_valid R r0 r1 radd rneg rmul hR N k n hN (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ) (fun s hs => tw.frob_row_mat_valid R r0 r1 radd rneg rmul hR N k isEven r ell ψ s (hψ s hs))
+
++ tw.letter_conj_valid (W : ω → Prop) (w0 w1 : ω) (wadd : ω → ω → ω) (wneg : ω → ω) (wmul : ω → ω → ω)
+    (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (ι : ℕ → ω → α)
+    (hι : ∀ s, SubRingHom W w0 w1 wadd wneg wmul R r0 r1 radd rneg rmul (ι s))
+    (k s : ℕ) (h hinv : ℕ → ℕ → ω) (hg : tw.is_gl W w0 w1 wadd wmul k h hinv)
+    (A : ℕ → ℕ → α) (hA : rmat.valid R k A) :
+    rmat.valid R k (tw.letter_conj r0 radd rmul k ι s h hinv A)
+  unfold tw.letter_conj
+  have h1 : rmat.valid R k (fun i j => ι s (h i j)) := fun i hi j hj => (hι s).map_mem _ (hg.1 i hi j hj)
+  have h2 : rmat.valid R k (fun i j => ι s (hinv i j)) := fun i hi j hj => (hι s).map_mem _ (hg.2.1 i hi j hj)
+  exact rmat.mul_valid R r0 r1 radd rneg rmul hR k _ _ (rmat.mul_valid R r0 r1 radd rneg rmul hR k _ A h1 hA) h2
+
+-- `tw.frob_operator_map` (`FrobeniusFactors.lean:44`):
++ tw.frob_operator_map
+    (W : ω → Prop) (w0 w1 : ω) (wadd : ω → ω → ω) (wneg : ω → ω) (wmul : ω → ω → ω)
+    (hW : SubCommRing W w0 w1 wadd wneg wmul)
+    (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul)
+    (O : β → Prop) (o0 o1 : β) (oadd : β → β → β) (oneg : β → β) (omul : β → β → β)
+    (hO : SubCommRing O o0 o1 oadd oneg omul)
+    (χ : α → β) (hχ : SubRingHom R r0 r1 radd rneg rmul O o0 o1 oadd oneg omul χ)
+    (ι : ℕ → ω → β) (hι : ∀ s, SubRingHom W w0 w1 wadd wneg wmul O o0 o1 oadd oneg omul (ι s))
+    (N k n : ℕ) (hN : 1 ≤ N) (isEven : ℕ → Prop) (r ell : ℕ)
+    (h hinv : ℕ → ℕ → ω) (hh : tw.in_levi W w0 w1 wadd wmul k (tw.two_block r) h hinv)
+    (ψ : ℕ → ℕ → ℕ → ℕ → α) (hψ : ∀ s < N, ∀ d ≤ ell, rmat.valid R k (ψ s d))
+    (i j : ℕ) (hi : i < tw.mdeg_card N k n) (hj : j < tw.mdeg_card N k n) :
+    χ (tw.frob_operator r0 r1 radd rneg rmul N k n isEven r ell ψ i j) =
+      rmat.mul o0 oadd omul (tw.mdeg_card N k n)
+        (rmat.mul o0 oadd omul (tw.mdeg_card N k n)
+          (tw.letter_rep o0 o1 oadd omul N k n ι isEven hinv h)
+          (tw.frob_operator o0 o1 oadd oneg omul N k n isEven r ell
+            (fun s d => tw.letter_conj o0 oadd omul k ι s h hinv (fun a b => χ (ψ s d a b)))))
+        (tw.letter_rep o0 o1 oadd omul N k n ι isEven h hinv) i j
+  have hhg := hh.1
+  have hhsym := tw.is_gl_symm W w0 w1 wadd wmul k h hinv hhg
+  have hfr_v : ∀ s < N, rmat.valid R k (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ s) :=
+    fun s hs => tw.frob_row_mat_valid R r0 r1 radd rneg rmul hR N k isEven r ell ψ s (hψ s hs)
+  set ψc : ℕ → ℕ → ℕ → ℕ → β := fun s d => tw.letter_conj o0 oadd omul k ι s h hinv (fun a b => χ (ψ s d a b)) with hψc_def
+  have hψc_v : ∀ s < N, ∀ d ≤ ell, rmat.valid O k (ψc s d)
+    intro s hs d hd; rw [hψc_def]
+    exact tw.letter_conj_valid W w0 w1 wadd wneg wmul O o0 o1 oadd oneg omul hO ι hι k s h hinv hhg (fun a b => χ (ψ s d a b)) (fun a ha b hb => hχ.map_mem _ (hψ s hs d hd a ha b hb))
+  have hfr2_v : ∀ s < N, rmat.valid O k (tw.frob_row_mat o0 o1 oadd oneg omul N k isEven r ell ψc s) :=
+    fun s hs => tw.frob_row_mat_valid O o0 o1 oadd oneg omul hO N k isEven r ell ψc s (hψc_v s hs)
+  have hlm_i : ∀ s < N, rmat.valid O k (tw.letter_mat ι isEven s hinv h) :=
+    fun s _ => tw.letter_mat_valid W w0 w1 wadd wneg wmul O o0 o1 oadd oneg omul ι hι isEven k s hinv h hhsym
+  have hlm_h : ∀ s < N, rmat.valid O k (tw.letter_mat ι isEven s h hinv) :=
+    fun s _ => tw.letter_mat_valid W w0 w1 wadd wneg wmul O o0 o1 oadd oneg omul ι hι isEven k s h hinv hhg
+  have hmid_v : ∀ s < N, rmat.valid O k (rmat.mul o0 oadd omul k (tw.letter_mat ι isEven s hinv h) (tw.frob_row_mat o0 o1 oadd oneg omul N k isEven r ell ψc s)) :=
+    fun s hs => rmat.mul_valid O o0 o1 oadd oneg omul hO k _ _ (hlm_i s hs) (hfr2_v s hs)
+  -- Per-letter matrix identity for each `s < N`:
+  have hletter : ∀ s < N, ∀ b < k, ∀ c < k,
+      χ (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ s b c) =
+      rmat.mul o0 oadd omul k
+        (rmat.mul o0 oadd omul k (tw.letter_mat ι isEven s hinv h) (tw.frob_row_mat o0 o1 oadd oneg omul N k isEven r ell ψc s))
+        (tw.letter_mat ι isEven s h hinv) b c
+    intro s hs
+    set H : ℕ → ℕ → β := fun a b => ι s (h a b) with hH_def
+    set Hi : ℕ → ℕ → β := fun a b => ι s (hinv a b) with hHi_def
+    have hHv : rmat.valid O k H := fun a ha b hb => by rw [hH_def]; exact (hι s).map_mem _ (hhg.1 a ha b hb)
+    have hHiv : rmat.valid O k Hi := fun a ha b hb => by rw [hHi_def]; exact (hι s).map_mem _ (hhg.2.1 a ha b hb)
+    have hHHi : ∀ a < k, ∀ b < k, rmat.mul o0 oadd omul k H Hi a b = rmat.id o0 o1 a b
+      intro a ha b hb; unfold rmat.mul; rw [hH_def, hHi_def]
+      have h1 : scr.sum o0 oadd k (fun t => omul (ι s (h a t)) (ι s (hinv t b))) = ι s (rmat.mul w0 wadd wmul k h hinv a b)
+        unfold rmat.mul
+        rw [SubRingHom.map_sum W w0 w1 wadd wneg wmul O o0 o1 oadd oneg omul hW (ι s) (hι s) k (fun t => wmul (h a t) (hinv t b)) (fun t ht => hW.mul_mem _ _ (hhg.1 a ha t ht) (hhg.2.1 t ht b hb))]
+        apply scr.sum_congr; intro t ht; exact ((hι s).map_mul _ _ (hhg.1 a ha t ht) (hhg.2.1 t ht b hb)).symm
+      rw [h1, hhg.2.2.1 a ha b hb]; unfold rmat.id
+      by_cases hab : a = b; (rw [if_pos hab, if_pos hab, (hι s).map_one]); (rw [if_neg hab, if_neg hab, (hι s).map_zero])
+    have hHiH : ∀ a < k, ∀ b < k, rmat.mul o0 oadd omul k Hi H a b = rmat.id o0 o1 a b
+      intro a ha b hb; unfold rmat.mul; rw [hH_def, hHi_def]
+      have h1 : scr.sum o0 oadd k (fun t => omul (ι s (hinv a t)) (ι s (h t b))) = ι s (rmat.mul w0 wadd wmul k hinv h a b)
+        unfold rmat.mul
+        rw [SubRingHom.map_sum W w0 w1 wadd wneg wmul O o0 o1 oadd oneg omul hW (ι s) (hι s) k (fun t => wmul (hinv a t) (h t b)) (fun t ht => hW.mul_mem _ _ (hhg.2.1 a ha t ht) (hhg.1 t ht b hb))]
+        apply scr.sum_congr; intro t ht; exact ((hι s).map_mul _ _ (hhg.2.1 a ha t ht) (hhg.1 t ht b hb)).symm
+      rw [h1, hhg.2.2.2 a ha b hb]; unfold rmat.id
+      by_cases hab : a = b; (rw [if_pos hab, if_pos hab, (hι s).map_one]); (rw [if_neg hab, if_neg hab, (hι s).map_zero])
+    -- Conjugation commutes with `mat_rev_prod`!
+    have hprod_conj : ∀ m, m ≤ ell + 1 → ∀ a < k, ∀ b < k,
+        tw.mat_rev_prod o0 o1 oadd omul k (ψc s) m a b =
+        tw.letter_conj o0 oadd omul k ι s h hinv (fun p q => χ (tw.mat_rev_prod r0 r1 radd rmul k (ψ s) m p q)) a b
+      intro m; apply nat.induct (fun m => m ≤ ell + 1 → ∀ a < k, ∀ b < k, tw.mat_rev_prod o0 o1 oadd omul k (ψc s) m a b = tw.letter_conj o0 oadd omul k ι s h hinv (fun p q => χ (tw.mat_rev_prod r0 r1 radd rmul k (ψ s) m p q)) a b)
+      · intro _ a ha b hb; rw [tw.mat_rev_prod_zero, tw.mat_rev_prod_zero]; unfold tw.letter_conj
+        have h1 : ∀ p < k, ∀ q < k, χ (rmat.id r0 r1 p q) = rmat.id o0 o1 p q
+          intro p _ q _; unfold rmat.id; by_cases hpq : p = q; (rw [if_pos hpq, if_pos hpq, hχ.map_one]); (rw [if_neg hpq, if_neg hpq, hχ.map_zero])
+        have h2 : rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H (fun p q => χ (rmat.id r0 r1 p q))) Hi a b = rmat.mul o0 oadd omul k H Hi a b
+          have h2a : ∀ p < k, rmat.mul o0 oadd omul k H (fun p1 q1 => χ (rmat.id r0 r1 p1 q1)) a p = H a p
+            intro p hp
+            have hc1 : rmat.mul o0 oadd omul k H (fun p1 q1 => χ (rmat.id r0 r1 p1 q1)) a p = rmat.mul o0 oadd omul k H (rmat.id o0 o1) a p
+              exact scr.sum_congr o0 oadd k (fun t => omul (H a t) (χ (rmat.id r0 r1 t p))) (fun t => omul (H a t) (rmat.id o0 o1 t p)) (fun t ht => by rw [h1 t ht p hp])
+            rw [hc1, rmat.mul_id O o0 o1 oadd oneg omul hO k H hHv a ha p hp]
+          exact scr.sum_congr o0 oadd k (fun t => omul (rmat.mul o0 oadd omul k H (fun p1 q1 => χ (rmat.id r0 r1 p1 q1)) a t) (Hi t b)) (fun t => omul (H a t) (Hi t b)) (fun t ht => by rw [h2a t ht])
+        rw [← hH_def, ← hHi_def, h2, hHHi a ha b hb]
+      · intro m ihm hm a ha b hb
+        rw [tw.mat_rev_prod_succ, tw.mat_rev_prod_succ]
+        have hPm_v := tw.mat_rev_prod_valid R r0 r1 radd rneg rmul hR k (ψ s) m (fun d hd => hψ s hs d (by omega))
+        set A : ℕ → ℕ → β := fun p q => χ (ψ s m p q) with hA_def
+        set B : ℕ → ℕ → β := fun p q => χ (tw.mat_rev_prod r0 r1 radd rmul k (ψ s) m p q) with hB_def
+        have hAv : rmat.valid O k A := fun p hp q hq => by rw [hA_def]; exact hχ.map_mem _ (hψ s hs m (by omega) p hp q hq)
+        have hBv : rmat.valid O k B := fun p hp q hq => by rw [hB_def]; exact hχ.map_mem _ (hPm_v p hp q hq)
+        have hmap_mul : ∀ p < k, ∀ q < k, χ (rmat.mul r0 radd rmul k (ψ s m) (tw.mat_rev_prod r0 r1 radd rmul k (ψ s) m) p q) = rmat.mul o0 oadd omul k A B p q
+          intro p hp q hq; unfold rmat.mul
+          rw [SubRingHom.map_sum R r0 r1 radd rneg rmul O o0 o1 oadd oneg omul hR χ hχ k (fun t => rmul (ψ s m p t) (tw.mat_rev_prod r0 r1 radd rmul k (ψ s) m t q)) (fun t ht => hR.mul_mem _ _ (hψ s hs m (by omega) p hp t ht) (hPm_v t ht q hq))]
+          apply scr.sum_congr; intro t ht; rw [hA_def, hB_def]
+          exact hχ.map_mul _ _ (hψ s hs m (by omega) p hp t ht) (hPm_v t ht q hq)
+        have hL : rmat.mul o0 oadd omul k (ψc s m) (tw.mat_rev_prod o0 o1 oadd omul k (ψc s) m) a b =
+            rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H A) Hi) (rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H B) Hi) a b
+          exact scr.sum_congr o0 oadd k (fun t => omul (ψc s m a t) (tw.mat_rev_prod o0 o1 oadd omul k (ψc s) m t b)) (fun t => omul (rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H A) Hi a t) (rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H B) Hi t b)) (fun t ht => by
+            rw [ihm (by omega) t ht b hb, hψc_def]; unfold tw.letter_conj; rw [← hH_def, ← hHi_def, ← hA_def])
+        have hR1 : tw.letter_conj o0 oadd omul k ι s h hinv (fun p q => χ (rmat.mul r0 radd rmul k (ψ s m) (tw.mat_rev_prod r0 r1 radd rmul k (ψ s) m) p q)) a b =
+            rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H (rmat.mul o0 oadd omul k A B)) Hi a b
+          unfold tw.letter_conj; rw [← hH_def, ← hHi_def]
+          have h1 : ∀ t < k, rmat.mul o0 oadd omul k H (fun p q => χ (rmat.mul r0 radd rmul k (ψ s m) (tw.mat_rev_prod r0 r1 radd rmul k (ψ s) m) p q)) a t = rmat.mul o0 oadd omul k H (rmat.mul o0 oadd omul k A B) a t
+            intro t ht; exact scr.sum_congr o0 oadd k (fun u => omul (H a u) (χ (rmat.mul r0 radd rmul k (ψ s m) (tw.mat_rev_prod r0 r1 radd rmul k (ψ s) m) u t))) (fun u => omul (H a u) (rmat.mul o0 oadd omul k A B u t)) (fun u hu => by rw [hmap_mul u hu t ht])
+          exact scr.sum_congr o0 oadd k (fun t => omul (rmat.mul o0 oadd omul k H (fun p q => χ (rmat.mul r0 radd rmul k (ψ s m) (tw.mat_rev_prod r0 r1 radd rmul k (ψ s) m) p q)) a t) (Hi t b)) (fun t => omul (rmat.mul o0 oadd omul k H (rmat.mul o0 oadd omul k A B) a t) (Hi t b)) (fun t ht => by rw [h1 t ht])
+        rw [hL, hR1]
+        have hHAv := rmat.mul_valid O o0 o1 oadd oneg omul hO k H A hHv hAv
+        have hHBv := rmat.mul_valid O o0 o1 oadd oneg omul hO k H B hHv hBv
+        have hHBiv := rmat.mul_valid O o0 o1 oadd oneg omul hO k _ Hi hHBv hHiv
+        rw [rmat.mul_assoc O o0 o1 oadd oneg omul hO k (rmat.mul o0 oadd omul k H A) Hi _ hHAv hHiv hHBiv a ha b hb]
+        have hmid : ∀ p < k, ∀ q < k, rmat.mul o0 oadd omul k Hi (rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H B) Hi) p q = rmat.mul o0 oadd omul k B Hi p q
+          intro p hp q hq
+          rw [← rmat.mul_assoc O o0 o1 oadd oneg omul hO k Hi (rmat.mul o0 oadd omul k H B) Hi hHiv hHBv hHiv p hp q hq]
+          have h1 : ∀ t < k, rmat.mul o0 oadd omul k Hi (rmat.mul o0 oadd omul k H B) p t = B p t
+            intro t ht
+            rw [← rmat.mul_assoc O o0 o1 oadd oneg omul hO k Hi H B hHiv hHv hBv p hp t ht]
+            have hc1 : rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k Hi H) B p t = rmat.mul o0 oadd omul k (rmat.id o0 o1) B p t
+              exact scr.sum_congr o0 oadd k (fun u => omul (rmat.mul o0 oadd omul k Hi H p u) (B u t)) (fun u => omul (rmat.id o0 o1 p u) (B u t)) (fun u hu => by rw [hHiH p hp u hu])
+            rw [hc1, rmat.id_mul O o0 o1 oadd oneg omul hO k B hBv p hp t ht]
+          exact scr.sum_congr o0 oadd k (fun t => omul (rmat.mul o0 oadd omul k Hi (rmat.mul o0 oadd omul k H B) p t) (Hi t q)) (fun t => omul (B p t) (Hi t q)) (fun t ht => by rw [h1 t ht])
+        have h2 : rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H A) (rmat.mul o0 oadd omul k Hi (rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H B) Hi)) a b =
+            rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H A) (rmat.mul o0 oadd omul k B Hi) a b
+          exact scr.sum_congr o0 oadd k (fun t => omul (rmat.mul o0 oadd omul k H A a t) (rmat.mul o0 oadd omul k Hi (rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H B) Hi) t b)) (fun t => omul (rmat.mul o0 oadd omul k H A a t) (rmat.mul o0 oadd omul k B Hi t b)) (fun t ht => by rw [hmid t ht b hb])
+        rw [h2, ← rmat.mul_assoc O o0 o1 oadd oneg omul hO k (rmat.mul o0 oadd omul k H A) B Hi hHAv hBv hHiv a ha b hb]
+        have h3 : ∀ t < k, rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H A) B a t = rmat.mul o0 oadd omul k H (rmat.mul o0 oadd omul k A B) a t
+          intro t ht; exact rmat.mul_assoc O o0 o1 oadd oneg omul hO k H A B hHv hAv hBv a ha t ht
+        exact scr.sum_congr o0 oadd k (fun t => omul (rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H A) B a t) (Hi t b)) (fun t => omul (rmat.mul o0 oadd omul k H (rmat.mul o0 oadd omul k A B) a t) (Hi t b)) (fun t ht => by rw [h3 t ht])
+    -- Key block-diagonal property: `letter_mat s hinv h b b' ≠ 0 → deep_indicator(b, s) = deep_indicator(b', s)`!
+    have hblk : ∀ b < k, ∀ b' < k, tw.two_block r b ≠ tw.two_block r b' → tw.letter_mat ι isEven s hinv h b b' = o0
+      intro b hb b' hb' hne; unfold tw.letter_mat
+      by_cases he : isEven s
+      · rw [if_pos he, hh.2.2 b hb b' hb' hne, (hι s).map_zero]
+      · have hne' : tw.two_block r b' ≠ tw.two_block r b
+          intro heq; exact hne heq.symm
+        rw [if_neg he, hh.2.1 b' hb' b hb hne', (hι s).map_zero]
+    have hdi_eq : ∀ b < k, ∀ b' < k, tw.two_block r b = tw.two_block r b' →
+        tw.deep_indicator N isEven r (b' * N + s) = tw.deep_indicator N isEven r (b * N + s)
+      intro b _ b' _ heq; unfold tw.deep_indicator
+      rw [rh_hecke.thd_mul_add_div N b s hs, rh_hecke.thd_mul_add_mod N b s hs, rh_hecke.thd_mul_add_div N b' s hs, rh_hecke.thd_mul_add_mod N b' s hs]
+      have hrb : r ≤ b' ↔ r ≤ b
+        unfold tw.two_block at heq
+        by_cases h1 : b < r
+        · rw [if_pos h1] at heq
+          by_cases h2 : b' < r; (exact ⟨fun h => by omega, fun h => by omega⟩); (rw [if_neg h2] at heq; omega)
+        · rw [if_neg h1] at heq
+          by_cases h2 : b' < r; (rw [if_pos h2] at heq; omega); (exact ⟨fun _ => by omega, fun _ => by omega⟩)
+      by_cases hc1 : isEven s ↔ r ≤ b
+      · have hc2 : isEven s ↔ r ≤ b' := ⟨fun h => hrb.mpr (hc1.mp h), fun h => hc1.mpr (hrb.mp h)⟩
+        rw [if_pos hc1, if_pos hc2]
+      · have hc2 : ¬ (isEven s ↔ r ≤ b')
+          intro h; exact hc1 ⟨fun hs0 => hrb.mp (h.mp hs0), fun hb0 => h.mpr (hrb.mpr hb0)⟩
+        rw [if_neg hc1, if_neg hc2]
+    -- Now fix `b < k, c < k`, let `m := ell + deep_indicator(b, s)`, and compare!
+    intro b hb c hc
+    set m := ell + tw.deep_indicator N isEven r (b * N + s) with hm_def
+    have hdi_le : tw.deep_indicator N isEven r (b * N + s) ≤ 1 := by unfold tw.deep_indicator; by_cases h : isEven ((b * N + s) % N) ↔ r ≤ (b * N + s) / N; (rw [if_pos h]; omega); (rw [if_neg h]; omega)
+    have hm_le : m ≤ ell + 1 := by omega
+    set M : ℕ → ℕ → β := fun p q => χ (tw.mat_rev_prod r0 r1 radd rmul k (ψ s) m p q) with hM_def
+    have hMv : rmat.valid O k M
+      have hPm := tw.mat_rev_prod_valid R r0 r1 radd rneg rmul hR k (ψ s) m (fun d hd => hψ s hs d (by omega))
+      intro p hp q hq; rw [hM_def]; exact hχ.map_mem _ (hPm p hp q hq)
+    set Mc : ℕ → ℕ → β := tw.letter_conj o0 oadd omul k ι s h hinv M with hMc_def
+    have hMcv : rmat.valid O k Mc := by rw [hMc_def]; exact tw.letter_conj_valid W w0 w1 wadd wneg wmul O o0 o1 oadd oneg omul hO ι hι k s h hinv hhg M hMv
+    -- Rewrite the middle row multiplication using constant length `m`!
+    have hrow_const : ∀ t < k,
+        rmat.mul o0 oadd omul k (tw.letter_mat ι isEven s hinv h) (tw.frob_row_mat o0 o1 oadd oneg omul N k isEven r ell ψc s) b t =
+        rmat.mul o0 oadd omul k (tw.letter_mat ι isEven s hinv h) (fun p q => if isEven s then Mc p q else vmat.adjugate o0 o1 oadd oneg omul k Mc q p) b t
+      intro t ht; unfold rmat.mul; apply scr.sum_congr; intro b' hb'
+      by_cases htb : tw.two_block r b = tw.two_block r b'
+      · congr 1; unfold tw.frob_row_mat; rw [hdi_eq b hb b' hb' htb, ← hm_def]
+        by_cases he : isEven s
+        · rw [if_pos he, if_pos he, hprod_conj m hm_le b' hb' t ht, hMc_def, hM_def]
+        · rw [if_neg he, if_neg he]; unfold vmat.adjugate
+          by_cases hk0 : k = 0
+          · rw [if_pos hk0, if_pos hk0]
+          · rw [if_neg hk0, if_neg hk0]; congr 1; apply rmat.det_congr; intro p hp q hq; unfold rmat.minor
+            have hp' : (if p < b' then p else p + 1) < k := by by_cases h1 : p < b'; (rw [if_pos h1]; omega); (rw [if_neg h1]; omega)
+            have hq' : (if q < t then q else q + 1) < k := by by_cases h2 : q < t; (rw [if_pos h2]; omega); (rw [if_neg h2]; omega)
+            rw [hprod_conj m hm_le (if p < b' then p else p + 1) hp' (if q < t then q else q + 1) hq', hMc_def, hM_def]
+      · rw [hblk b hb b' hb' htb]
+        have hm1 := hfr2_v s hs b' hb' t ht
+        have hm2 : O (if isEven s then Mc b' t else vmat.adjugate o0 o1 oadd oneg omul k Mc t b')
+          by_cases he : isEven s; (rw [if_pos he]; exact hMcv b' hb' t ht); (rw [if_neg he]; exact vmat.adjugate_valid O o0 o1 oadd oneg omul hO k Mc hMcv t ht b' hb')
+        rw [SubCommRing.zero_mul O o0 o1 oadd oneg omul hO _ hm1, SubCommRing.zero_mul O o0 o1 oadd oneg omul hO _ hm2]
+    have hRHS_eq : rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k (tw.letter_mat ι isEven s hinv h) (tw.frob_row_mat o0 o1 oadd oneg omul N k isEven r ell ψc s)) (tw.letter_mat ι isEven s h hinv) b c =
+        rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k (tw.letter_mat ι isEven s hinv h) (fun p q => if isEven s then Mc p q else vmat.adjugate o0 o1 oadd oneg omul k Mc q p)) (tw.letter_mat ι isEven s h hinv) b c
+      exact scr.sum_congr o0 oadd k (fun t => omul (rmat.mul o0 oadd omul k (tw.letter_mat ι isEven s hinv h) (tw.frob_row_mat o0 o1 oadd oneg omul N k isEven r ell ψc s) b t) (tw.letter_mat ι isEven s h hinv t c)) (fun t => omul (rmat.mul o0 oadd omul k (tw.letter_mat ι isEven s hinv h) (fun p q => if isEven s then Mc p q else vmat.adjugate o0 o1 oadd oneg omul k Mc q p) b t) (tw.letter_mat ι isEven s h hinv t c)) (fun t ht => by rw [hrow_const t ht])
+    rw [hRHS_eq]; unfold tw.frob_row_mat; rw [← hm_def]
+    by_cases he : isEven s
+    · rw [if_pos he]
+      have hfn : (fun p q => if isEven s then Mc p q else vmat.adjugate o0 o1 oadd oneg omul k Mc q p) = Mc := by funext p; funext q; rw [if_pos he]
+      have hli : tw.letter_mat ι isEven s hinv h = Hi := by funext p; funext q; unfold tw.letter_mat; rw [if_pos he, hHi_def]
+      have hlh : tw.letter_mat ι isEven s h hinv = H := by funext p; funext q; unfold tw.letter_mat; rw [if_pos he, hH_def]
+      rw [hfn, hli, hlh, hMc_def]; unfold tw.letter_conj; rw [← hH_def, ← hHi_def]
+      have hHMv := rmat.mul_valid O o0 o1 oadd oneg omul hO k H M hHv hMv
+      rw [rmat.mul_assoc O o0 o1 oadd oneg omul hO k Hi (rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H M) Hi) H hHiv (rmat.mul_valid O o0 o1 oadd oneg omul hO k _ Hi hHMv hHiv) hHv b hb c hc]
+      have hstep1 : ∀ p < k, ∀ q < k, rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H M) Hi) H p q = rmat.mul o0 oadd omul k H M p q
+        intro p hp q hq
+        rw [rmat.mul_assoc O o0 o1 oadd oneg omul hO k (rmat.mul o0 oadd omul k H M) Hi H hHMv hHiv hHv p hp q hq]
+        have hc1 : rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H M) (rmat.mul o0 oadd omul k Hi H) p q = rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H M) (rmat.id o0 o1) p q
+          exact scr.sum_congr o0 oadd k (fun t => omul (rmat.mul o0 oadd omul k H M p t) (rmat.mul o0 oadd omul k Hi H t q)) (fun t => omul (rmat.mul o0 oadd omul k H M p t) (rmat.id o0 o1 t q)) (fun t ht => by rw [hHiH t ht q hq])
+        rw [hc1, rmat.mul_id O o0 o1 oadd oneg omul hO k _ hHMv p hp q hq]
+      have hstep2 : rmat.mul o0 oadd omul k Hi (rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H M) Hi) H) b c = rmat.mul o0 oadd omul k Hi (rmat.mul o0 oadd omul k H M) b c
+        exact scr.sum_congr o0 oadd k (fun t => omul (Hi b t) (rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k H M) Hi) H t c)) (fun t => omul (Hi b t) (rmat.mul o0 oadd omul k H M t c)) (fun t ht => by rw [hstep1 t ht c hc])
+      rw [hstep2, ← rmat.mul_assoc O o0 o1 oadd oneg omul hO k Hi H M hHiv hHv hMv b hb c hc]
+      have hstep3 : rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k Hi H) M b c = rmat.mul o0 oadd omul k (rmat.id o0 o1) M b c
+        exact scr.sum_congr o0 oadd k (fun t => omul (rmat.mul o0 oadd omul k Hi H b t) (M t c)) (fun t => omul (rmat.id o0 o1 b t) (M t c)) (fun t ht => by rw [hHiH b hb t ht])
+      rw [hstep3, rmat.id_mul O o0 o1 oadd oneg omul hO k M hMv b hb c hc, hM_def]
+    · rw [if_neg he]
+      have hPm := tw.mat_rev_prod_valid R r0 r1 radd rneg rmul hR k (ψ s) m (fun d hd => hψ s hs d (by omega))
+      rw [vmat.adjugate_map R r0 r1 radd rneg rmul O o0 o1 oadd oneg omul hR hO χ hχ k _ hPm c b, ← hM_def]
+      have hfn : (fun p q => if isEven s then Mc p q else vmat.adjugate o0 o1 oadd oneg omul k Mc q p) = rmat.transpose (vmat.adjugate o0 o1 oadd oneg omul k Mc) := by funext p; funext q; rw [if_neg he]; rfl
+      have hli : tw.letter_mat ι isEven s hinv h = rmat.transpose H := by funext p; funext q; unfold tw.letter_mat rmat.transpose; rw [if_neg he, hH_def]
+      have hlh : tw.letter_mat ι isEven s h hinv = rmat.transpose Hi := by funext p; funext q; unfold tw.letter_mat rmat.transpose; rw [if_neg he, hHi_def]
+      rw [hfn, hli, hlh]
+      -- Transpose everything! `(Hᵀ * adj(Mc)ᵀ * Hiᵀ) b c = (Hi * adj(Mc) * H) c b`!
+      set adjMc := vmat.adjugate o0 o1 oadd oneg omul k Mc with hadjMc_def
+      have hadjMc_v : rmat.valid O k adjMc := by rw [hadjMc_def]; exact vmat.adjugate_valid O o0 o1 oadd oneg omul hO k Mc hMcv
+      have hHTv := rmat.transpose_valid O k H hHv
+      have hHiTv := rmat.transpose_valid O k Hi hHiv
+      have hadjMcTv := rmat.transpose_valid O k adjMc hadjMc_v
+      have htr_eq : rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k (rmat.transpose H) (rmat.transpose adjMc)) (rmat.transpose Hi) b c =
+          rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k Hi adjMc) H c b
+        have htr1 : ∀ p < k, ∀ q < k, rmat.mul o0 oadd omul k (rmat.transpose H) (rmat.transpose adjMc) p q = rmat.mul o0 oadd omul k adjMc H q p
+          intro p hp q hq; unfold rmat.mul rmat.transpose; apply scr.sum_congr; intro t ht
+          exact hO.mul_comm (H t p) (adjMc q t) (hHv t ht p hp) (hadjMc_v q hq t ht)
+        have htr2 : rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k (rmat.transpose H) (rmat.transpose adjMc)) (rmat.transpose Hi) b c =
+            rmat.mul o0 oadd omul k Hi (rmat.mul o0 oadd omul k adjMc H) c b
+          have hstep : ∀ t < k, omul (rmat.mul o0 oadd omul k (rmat.transpose H) (rmat.transpose adjMc) b t) (rmat.transpose Hi t c) = omul (Hi c t) (rmat.mul o0 oadd omul k adjMc H t b)
+            intro t ht; unfold rmat.transpose; rw [htr1 b hb t ht]
+            exact hO.mul_comm _ _ (rmat.mul_valid O o0 o1 oadd oneg omul hO k adjMc H hadjMc_v hHv t ht b hb) (hHiv c hc t ht)
+          exact scr.sum_congr o0 oadd k (fun t => omul (rmat.mul o0 oadd omul k (rmat.transpose H) (rmat.transpose adjMc) b t) (rmat.transpose Hi t c)) (fun t => omul (Hi c t) (rmat.mul o0 oadd omul k adjMc H t b)) hstep
+        rw [htr2, ← rmat.mul_assoc O o0 o1 oadd oneg omul hO k Hi adjMc H hHiv hadjMc_v hHv c hc b hb]
+      rw [htr_eq]
+      -- Expand `adjMc = adj(H * M * Hi) = adj(Hi) * adj(M) * adj(H)`!
+      set adjH := vmat.adjugate o0 o1 oadd oneg omul k H with hadjH_def
+      set adjHi := vmat.adjugate o0 o1 oadd oneg omul k Hi with hadjHi_def
+      set adjM := vmat.adjugate o0 o1 oadd oneg omul k M with hadjM_def
+      have hadjHv : rmat.valid O k adjH := by rw [hadjH_def]; exact vmat.adjugate_valid O o0 o1 oadd oneg omul hO k H hHv
+      have hadjHiv : rmat.valid O k adjHi := by rw [hadjHi_def]; exact vmat.adjugate_valid O o0 o1 oadd oneg omul hO k Hi hHiv
+      have hadjMv : rmat.valid O k adjM := by rw [hadjM_def]; exact vmat.adjugate_valid O o0 o1 oadd oneg omul hO k M hMv
+      have hHMv := rmat.mul_valid O o0 o1 oadd oneg omul hO k H M hHv hMv
+      have hadjMc_exp : ∀ p < k, ∀ q < k, adjMc p q = rmat.mul o0 oadd omul k adjHi (rmat.mul o0 oadd omul k adjM adjH) p q
+        intro p hp q hq; rw [hadjMc_def, hMc_def]; unfold tw.letter_conj; rw [← hH_def, ← hHi_def]
+        rw [vmat.adjugate_mul_distrib O o0 o1 oadd oneg omul hO k (rmat.mul o0 oadd omul k H M) Hi hHMv hHiv p hp q hq, ← hadjHi_def]
+        have hstep : ∀ t < k, omul (adjHi p t) (vmat.adjugate o0 o1 oadd oneg omul k (rmat.mul o0 oadd omul k H M) t q) = omul (adjHi p t) (rmat.mul o0 oadd omul k adjM adjH t q)
+          intro t ht; rw [vmat.adjugate_mul_distrib O o0 o1 oadd oneg omul hO k H M hHv hMv t ht q hq, ← hadjM_def, ← hadjH_def]
+        exact scr.sum_congr o0 oadd k (fun t => omul (adjHi p t) (vmat.adjugate o0 o1 oadd oneg omul k (rmat.mul o0 oadd omul k H M) t q)) (fun t => omul (adjHi p t) (rmat.mul o0 oadd omul k adjM adjH t q)) hstep
+      have hdet_mul_1 : omul (rmat.det o0 o1 oadd oneg omul k Hi) (rmat.det o0 o1 oadd oneg omul k H) = o1
+        rw [← rmat.det_mul O o0 o1 oadd oneg omul hO k Hi H hHiv hHv]
+        have h1 : rmat.det o0 o1 oadd oneg omul k (rmat.mul o0 oadd omul k Hi H) = rmat.det o0 o1 oadd oneg omul k (rmat.id o0 o1)
+          apply rmat.det_congr; intro p hp q hq; exact hHiH p hp q hq
+        rw [h1, rmat.det_id O o0 o1 oadd oneg omul hO k]
+      have hdetH_m := rmat.det_mem O o0 o1 oadd oneg omul hO k H hHv
+      have hdetHi_m := rmat.det_mem O o0 o1 oadd oneg omul hO k Hi hHiv
+      have hHi_adjMc : ∀ p < k, ∀ q < k, rmat.mul o0 oadd omul k Hi adjMc p q = omul (rmat.det o0 o1 oadd oneg omul k Hi) (rmat.mul o0 oadd omul k adjM adjH p q)
+        intro p hp q hq
+        have hc1 : rmat.mul o0 oadd omul k Hi adjMc p q = rmat.mul o0 oadd omul k Hi (rmat.mul o0 oadd omul k adjHi (rmat.mul o0 oadd omul k adjM adjH)) p q
+          exact scr.sum_congr o0 oadd k (fun t => omul (Hi p t) (adjMc t q)) (fun t => omul (Hi p t) (rmat.mul o0 oadd omul k adjHi (rmat.mul o0 oadd omul k adjM adjH) t q)) (fun t ht => by rw [hadjMc_exp t ht q hq])
+        rw [hc1, ← rmat.mul_assoc O o0 o1 oadd oneg omul hO k Hi adjHi (rmat.mul o0 oadd omul k adjM adjH) hHiv hadjHiv (rmat.mul_valid O o0 o1 oadd oneg omul hO k adjM adjH hadjMv hadjHv) p hp q hq]
+        have hsingle : ∀ t < k, t ≠ p → omul (rmat.mul o0 oadd omul k Hi adjHi p t) (rmat.mul o0 oadd omul k adjM adjH t q) = o0
+          intro t ht hne
+          have hne' : p ≠ t
+            intro heq; exact hne heq.symm
+          rw [hadjHi_def, vmat.mul_adjugate O o0 o1 oadd oneg omul hO k Hi hHiv p hp t ht, if_neg hne']
+          exact SubCommRing.zero_mul O o0 o1 oadd oneg omul hO _ (rmat.mul_valid O o0 o1 oadd oneg omul hO k adjM adjH hadjMv hadjHv t ht q hq)
+        have hm0 : O (omul (rmat.mul o0 oadd omul k Hi adjHi p p) (rmat.mul o0 oadd omul k adjM adjH p q)) :=
+          hO.mul_mem _ _ (rmat.mul_valid O o0 o1 oadd oneg omul hO k Hi adjHi hHiv hadjHiv p hp p hp) (rmat.mul_valid O o0 o1 oadd oneg omul hO k adjM adjH hadjMv hadjHv p hp q hq)
+        have hsum1 : rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k Hi adjHi) (rmat.mul o0 oadd omul k adjM adjH) p q =
+            omul (rmat.mul o0 oadd omul k Hi adjHi p p) (rmat.mul o0 oadd omul k adjM adjH p q) :=
+          scr.sum_single O o0 o1 oadd oneg omul hO k p hp (fun t => omul (rmat.mul o0 oadd omul k Hi adjHi p t) (rmat.mul o0 oadd omul k adjM adjH t q)) hm0 hsingle
+        rw [hsum1, hadjHi_def, vmat.mul_adjugate O o0 o1 oadd oneg omul hO k Hi hHiv p hp p hp, if_pos (by rfl)]
+      have hadjMH_H : rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k adjM adjH) H c b = omul (adjM c b) (rmat.det o0 o1 oadd oneg omul k H)
+        rw [rmat.mul_assoc O o0 o1 oadd oneg omul hO k adjM adjH H hadjMv hadjHv hHv c hc b hb]
+        have hsingle : ∀ t < k, t ≠ b → omul (adjM c t) (rmat.mul o0 oadd omul k adjH H t b) = o0
+          intro t ht hne; rw [hadjH_def, vmat.adjugate_mul O o0 o1 oadd oneg omul hO k H hHv t ht b hb, if_neg hne]
+          exact SubCommRing.mul_zero O o0 o1 oadd oneg omul hO _ (hadjMv c hc t ht)
+        have hm0 : O (omul (adjM c b) (rmat.mul o0 oadd omul k adjH H b b)) :=
+          hO.mul_mem _ _ (hadjMv c hc b hb) (rmat.mul_valid O o0 o1 oadd oneg omul hO k adjH H hadjHv hHv b hb b hb)
+        have hsum1 : rmat.mul o0 oadd omul k adjM (rmat.mul o0 oadd omul k adjH H) c b =
+            omul (adjM c b) (rmat.mul o0 oadd omul k adjH H b b) :=
+          scr.sum_single O o0 o1 oadd oneg omul hO k b hb (fun t => omul (adjM c t) (rmat.mul o0 oadd omul k adjH H t b)) hm0 hsingle
+        rw [hsum1, hadjH_def, vmat.adjugate_mul O o0 o1 oadd oneg omul hO k H hHv b hb b hb, if_pos (by rfl)]
+      have hfin : rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k Hi adjMc) H c b = omul (rmat.det o0 o1 oadd oneg omul k Hi) (rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k adjM adjH) H c b)
+        have hsc := scr.sum_scale_left O o0 o1 oadd oneg omul hO (rmat.det o0 o1 oadd oneg omul k Hi) hdetHi_m k (fun t => omul (rmat.mul o0 oadd omul k adjM adjH c t) (H t b)) (fun t ht => hO.mul_mem _ _ (rmat.mul_valid O o0 o1 oadd oneg omul hO k adjM adjH hadjMv hadjHv c hc t ht) (hHv t ht b hb))
+        have hc2 : rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k Hi adjMc) H c b =
+            scr.sum o0 oadd k (fun t => omul (rmat.det o0 o1 oadd oneg omul k Hi) (omul (rmat.mul o0 oadd omul k adjM adjH c t) (H t b)))
+          have hstep : ∀ t < k, omul (rmat.mul o0 oadd omul k Hi adjMc c t) (H t b) = omul (rmat.det o0 o1 oadd oneg omul k Hi) (omul (rmat.mul o0 oadd omul k adjM adjH c t) (H t b))
+            intro t ht; rw [hHi_adjMc c hc t ht]
+            exact hO.mul_assoc _ _ _ hdetHi_m (rmat.mul_valid O o0 o1 oadd oneg omul hO k adjM adjH hadjMv hadjHv c hc t ht) (hHv t ht b hb)
+          exact scr.sum_congr o0 oadd k (fun t => omul (rmat.mul o0 oadd omul k Hi adjMc c t) (H t b)) (fun t => omul (rmat.det o0 o1 oadd oneg omul k Hi) (omul (rmat.mul o0 oadd omul k adjM adjH c t) (H t b))) hstep
+        rw [hc2, hsc]; unfold rmat.mul; trivial
+      rw [hfin, hadjMH_H]
+      have h1 := hadjMv c hc b hb
+      rw [← hO.mul_assoc _ _ _ hdetHi_m h1 hdetH_m, hO.mul_comm _ _ hdetHi_m h1, hO.mul_assoc _ _ _ h1 hdetHi_m hdetH_m, hdet_mul_1, SubCommRing.mul_one O o0 o1 oadd oneg omul hO _ h1]
+  -- Assemble over `tw.sym_block_mat`!
+  unfold tw.frob_operator tw.letter_rep
+  rw [tw.sym_block_mat_map R r0 r1 radd rneg rmul O o0 o1 oadd oneg omul hR hO χ hχ N k n hN _ hfr_v i j]
+  have hblk_eq : tw.sym_block_mat o0 o1 oadd omul N k n (fun s => rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k (tw.letter_mat ι isEven s hinv h) (tw.frob_row_mat o0 o1 oadd oneg omul N k isEven r ell ψc s)) (tw.letter_mat ι isEven s h hinv)) i j =
+      rmat.mul o0 oadd omul (tw.mdeg_card N k n) (tw.sym_block_mat o0 o1 oadd omul N k n (fun s => rmat.mul o0 oadd omul k (tw.letter_mat ι isEven s hinv h) (tw.frob_row_mat o0 o1 oadd oneg omul N k isEven r ell ψc s))) (tw.sym_block_mat o0 o1 oadd omul N k n (fun s => tw.letter_mat ι isEven s h hinv)) i j
+    exact tw.sym_block_mat_mul O o0 o1 oadd oneg omul hO N k n hN _ _ hmid_v hlm_h i j hi hj
+  -- Match LHS `sym_block_mat (fun s b c => χ (frob_row_mat ...))` with `sym_block_mat (fun s => (L_i * F_c) * L_h)`:
+  have hlhs_congr : tw.sym_block_mat o0 o1 oadd omul N k n (fun s a b => χ (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ s a b)) i j =
+      tw.sym_block_mat o0 o1 oadd omul N k n (fun s => rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k (tw.letter_mat ι isEven s hinv h) (tw.frob_row_mat o0 o1 oadd oneg omul N k isEven r ell ψc s)) (tw.letter_mat ι isEven s h hinv)) i j
+    unfold tw.sym_block_mat tw.block_lin_subst
+    have hge : ∀ v < k * N,
+        scr.sum (mpoly.zero o0) (mpoly.add oadd) k (fun b => mpoly.smul omul (χ (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ (v % N) b (v / N))) (mpoly.X o0 o1 (k * N) (b * N + v % N))) =
+        scr.sum (mpoly.zero o0) (mpoly.add oadd) k (fun b => mpoly.smul omul (rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k (tw.letter_mat ι isEven (v % N) hinv h) (tw.frob_row_mat o0 o1 oadd oneg omul N k isEven r ell ψc (v % N))) (tw.letter_mat ι isEven (v % N) h hinv) b (v / N)) (mpoly.X o0 o1 (k * N) (b * N + v % N)))
+      intro v hv; apply scr.sum_congr; intro b hb
+      rw [hletter (v % N) (mod_lt.nat v N (by omega)) b hb (v / N) (rh_hecke.thd_div_lt v k N (by omega) hv)]
+    have hbc : mpoly.bind o0 o1 oadd omul (k * N) (k * N) (fun v => scr.sum (mpoly.zero o0) (mpoly.add oadd) k (fun b => mpoly.smul omul (χ (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ (v % N) b (v / N))) (mpoly.X o0 o1 (k * N) (b * N + v % N)))) (mpoly.monomial o0 (k * N) (tw.mdeg_at N k n j) o1) =
+        mpoly.bind o0 o1 oadd omul (k * N) (k * N) (fun v => scr.sum (mpoly.zero o0) (mpoly.add oadd) k (fun b => mpoly.smul omul (rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k (tw.letter_mat ι isEven (v % N) hinv h) (tw.frob_row_mat o0 o1 oadd oneg omul N k isEven r ell ψc (v % N))) (tw.letter_mat ι isEven (v % N) h hinv) b (v / N)) (mpoly.X o0 o1 (k * N) (b * N + v % N)))) (mpoly.monomial o0 (k * N) (tw.mdeg_at N k n j) o1)
+      have h1v : ∀ v < k * N, mpoly.valid O o0 (k * N) (scr.sum (mpoly.zero o0) (mpoly.add oadd) k (fun b => mpoly.smul omul (χ (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ (v % N) b (v / N))) (mpoly.X o0 o1 (k * N) (b * N + v % N)))) :=
+        tw.block_lin_subst_gen_valid O o0 o1 oadd oneg omul hO N k hN (fun s a b => χ (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ s a b)) (fun s hs a ha b hb => hχ.map_mem _ (hfr_v s hs a ha b hb))
+      have h2v : ∀ v < k * N, mpoly.valid O o0 (k * N) (scr.sum (mpoly.zero o0) (mpoly.add oadd) k (fun b => mpoly.smul omul (rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k (tw.letter_mat ι isEven (v % N) hinv h) (tw.frob_row_mat o0 o1 oadd oneg omul N k isEven r ell ψc (v % N))) (tw.letter_mat ι isEven (v % N) h hinv) b (v / N)) (mpoly.X o0 o1 (k * N) (b * N + v % N)))) :=
+        tw.block_lin_subst_gen_valid O o0 o1 oadd oneg omul hO N k hN (fun s => rmat.mul o0 oadd omul k (rmat.mul o0 oadd omul k (tw.letter_mat ι isEven s hinv h) (tw.frob_row_mat o0 o1 oadd oneg omul N k isEven r ell ψc s)) (tw.letter_mat ι isEven s h hinv)) (fun s hs => rmat.mul_valid O o0 o1 oadd oneg omul hO k _ _ (hmid_v s hs) (hlm_h s hs))
+      rw [mpoly.bind_monomial O o0 o1 oadd oneg omul hO (k * N) (k * N) _ h1v _ ((tw.mdeg_spec N k n hN).1 j hj).1.1 o1 hO.one_mem]
+      rw [mpoly.bind_monomial O o0 o1 oadd oneg omul hO (k * N) (k * N) _ h2v _ ((tw.mdeg_spec N k n hN).1 j hj).1.1 o1 hO.one_mem]
+      congr 1; apply scr.prod_congr; intro v hv; rw [hge v hv]
+    rw [hbc]
+  rw [hlhs_congr, hblk_eq]
+  have hfin_step : ∀ t < tw.mdeg_card N k n, omul (tw.sym_block_mat o0 o1 oadd omul N k n (fun s => rmat.mul o0 oadd omul k (tw.letter_mat ι isEven s hinv h) (tw.frob_row_mat o0 o1 oadd oneg omul N k isEven r ell ψc s)) i t) (tw.sym_block_mat o0 o1 oadd omul N k n (fun s => tw.letter_mat ι isEven s h hinv) t j) = omul (rmat.mul o0 oadd omul (tw.mdeg_card N k n) (tw.sym_block_mat o0 o1 oadd omul N k n (fun s => tw.letter_mat ι isEven s hinv h)) (tw.sym_block_mat o0 o1 oadd omul N k n (tw.frob_row_mat o0 o1 oadd oneg omul N k isEven r ell ψc)) i t) (tw.sym_block_mat o0 o1 oadd omul N k n (fun s => tw.letter_mat ι isEven s h hinv) t j)
+    intro t ht; rw [tw.sym_block_mat_mul O o0 o1 oadd oneg omul hO N k n hN (fun s => tw.letter_mat ι isEven s hinv h) (tw.frob_row_mat o0 o1 oadd oneg omul N k isEven r ell ψc) hlm_i hfr2_v i t hi ht]
+  exact scr.sum_congr o0 oadd (tw.mdeg_card N k n) (fun t => omul (tw.sym_block_mat o0 o1 oadd omul N k n (fun s => rmat.mul o0 oadd omul k (tw.letter_mat ι isEven s hinv h) (tw.frob_row_mat o0 o1 oadd oneg omul N k isEven r ell ψc s)) i t) (tw.sym_block_mat o0 o1 oadd omul N k n (fun s => tw.letter_mat ι isEven s h hinv) t j)) (fun t => omul (rmat.mul o0 oadd omul (tw.mdeg_card N k n) (tw.sym_block_mat o0 o1 oadd omul N k n (fun s => tw.letter_mat ι isEven s hinv h)) (tw.sym_block_mat o0 o1 oadd omul N k n (tw.frob_row_mat o0 o1 oadd oneg omul N k isEven r ell ψc)) i t) (tw.sym_block_mat o0 o1 oadd omul N k n (fun s => tw.letter_mat ι isEven s h hinv) t j)) hfin_step
+
+-- Filtration lemma for determinants (`det A ∈ G (∑_{i < d} w i)` when row `i` is in `G (w i)`):
++ tw.det_mem_filt (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (G : ℝ → α → Prop) (hG : RealFiltration R r0 r1 radd rneg rmul G) :
+    ∀ (d : ℕ) (w : ℕ → ℝ) (A : ℕ → ℕ → α),
+      (∀ i < d, ∀ j < d, G (w i) (A i j)) →
+      G (∑ i < d, w i) (rmat.det r0 r1 radd rneg rmul d A)
+  intro d; apply nat.induct (fun d => ∀ (w : ℕ → ℝ) (A : ℕ → ℕ → α), (∀ i < d, ∀ j < d, G (w i) (A i j)) → G (∑ i < d, w i) (rmat.det r0 r1 radd rneg rmul d A))
+  · intro w A _; rw [sum_below_zero, rmat.det_zero]; exact hG.one_mem
+  · intro s ihs w A hA; rw [sum_below_succ, rmat.det_succ]
+    apply RealFiltration.sum_mem R r0 r1 radd rneg rmul G hG _ (s + 1); intro j hj
+    have hmin : ∀ i < s, ∀ c < s, G (w i) (rmat.minor A s j i c)
+      intro i hi c hc; unfold rmat.minor; rw [if_pos hi]
+      by_cases hcj : c < j; (rw [if_pos hcj]; exact hA i (by omega) c (by omega)); (rw [if_neg hcj]; exact hA i (by omega) (c + 1) (by omega))
+    have hdm := ihs w (rmat.minor A s j) hmin
+    have hprod := hG.mul_mem (w s) (∑ i < s, w i) (A s j) (rmat.det r0 r1 radd rneg rmul s (rmat.minor A s j)) (hA s (by omega) j hj) hdm
+    have hprod' : G ((∑ i < s, w i) + w s) (rmul (A s j) (rmat.det r0 r1 radd rneg rmul s (rmat.minor A s j))) :=
+      hG.antitone _ _ (by linarith) _ hprod
+    unfold scr.sign
+    by_cases he : (s + j) % 2 = 0
+    · rw [if_pos he, hR.one_mul _ (hG.sub_R _ _ hprod')]; exact hprod'
+    · rw [if_neg he, SubCommRing.neg_mul R r0 r1 radd rneg rmul hR r1 _ hR.one_mem (hG.sub_R _ _ hprod'), hR.one_mul _ (hG.sub_R _ _ hprod')]
+      exact hG.neg_mem _ _ hprod'
+
+-- Filtration membership for `tw.frob_operator` (`FrobeniusFactors.lean:62`):
++ tw.frob_operator_mem (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (G : ℝ → α → Prop) (hG : RealFiltration R r0 r1 radd rneg rmul G)
+    (N k n : ℕ) (hN : 1 ≤ N) (isEven : ℕ → Prop) (r ell : ℕ)
+    (ψ : ℕ → ℕ → ℕ → ℕ → α)
+    (α_w : ℕ → ℕ → ℕ → ℝ) (x : ℕ → ℝ) (u : ℝ) (hu : (0 : ℝ) ≤ u)
+    (hα0 : ∀ s < N, ∀ b < k, -(u) ≤ α_w s 0 b ∧ α_w s 0 b ≤ u)
+    (hα_sum : ∀ s < N, ∀ d, (∑ b < k, α_w s d b) = (0 : ℝ))
+    (hx : ∀ b < k, ∀ s < N, x (b * N + s) = (if isEven s then (1 : ℝ) else -(1 : ℝ)) * α_w s (ell + tw.deep_indicator N isEven r (b * N + s)) b)
+    (H : ∀ s < N, ∀ d ≤ ell, ∀ b < k, ∀ c < k, G (α_w s (d + 1) b - α_w s d c - u) (ψ s d b c))
+    (i j : ℕ) (hi : i < tw.mdeg_card N k n) (hj : j < tw.mdeg_card N k n) :
+    G (midx.weight (k * N) x (tw.mdeg_at N k n i) - (N : ℝ) * ((n : ℝ) * ((k : ℝ) * ((((ell + 2 : ℕ) : ℝ) * u)))))
+      (tw.frob_operator r0 r1 radd rneg rmul N k n isEven r ell ψ i j)
+  have hRm := mpoly.sub_comm_ring R r0 r1 radd rneg rmul hR (k * N)
+  set c_g : ℕ → ℝ := fun v => (k : ℝ) * ((((ell + 2 : ℕ) : ℝ) * u)) - x v with hcg_def
+  have hGF := tw.gauss_filt_real_filt R r0 r1 radd rneg rmul hR (k * N) G hG c_g
+  -- Step 1: For every `s < N` and `m ≤ ell + 1`, `mat_rev_prod (ψ s) m b c ∈ G (α_w s m b - (m + 1) * u)`.
+  have hprod_mem : ∀ s < N, ∀ m, m ≤ ell + 1 → ∀ b < k, ∀ c < k,
+      G (α_w s m b - ((m + 1 : ℕ) : ℝ) * u) (tw.mat_rev_prod r0 r1 radd rmul k (ψ s) m b c)
+    intro s hs m; apply nat.induct (fun m => m ≤ ell + 1 → ∀ b < k, ∀ c < k, G (α_w s m b - ((m + 1 : ℕ) : ℝ) * u) (tw.mat_rev_prod r0 r1 radd rmul k (ψ s) m b c))
+    · intro _ b hb c hc; rw [tw.mat_rev_prod_zero]; unfold rmat.id
+      by_cases hbc : b = c
+      · rw [if_pos hbc]
+        have h1 := (hα0 s hs b hb).2
+        have h01 : ((0 + 1 : ℕ) : ℝ) = (1 : ℝ) := by rw [zero_add.nat, cast_one.real]
+        have hle : α_w s 0 b - ((0 + 1 : ℕ) : ℝ) * u ≤ (0 : ℝ) := by rw [h01]; linarith
+        exact hG.antitone _ (0 : ℝ) hle r1 hG.one_mem
+      · rw [if_neg hbc]; exact hG.zero_mem _
+    · intro m ihm hm b hb c hc; rw [tw.mat_rev_prod_succ]; unfold rmat.mul
+      apply RealFiltration.sum_mem R r0 r1 radd rneg rmul G hG _ k; intro t ht
+      have h1 := H s hs m (by omega) b hb t ht
+      have h2 := ihm (by omega) t ht c hc
+      have h3 := hG.mul_mem _ _ _ _ h1 h2
+      have hcast : (((m + 1) + 1 : ℕ) : ℝ) = ((m + 1 : ℕ) : ℝ) + (1 : ℝ) := by rw [cast_add.real, cast_one.real]
+      exact hG.antitone _ _ (by rw [hcast]; linarith) _ h3
+  -- Step 2: Every entry `(b, c)` of `frob_row_mat s` lies in `G (x (b * N + s) - k * (ell + 2) * u)`.
+  have hrow_mem : ∀ s < N, ∀ b < k, ∀ c < k,
+      G (-(c_g (b * N + s))) (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ s b c)
+    intro s hs b hb c hc
+    have hdi_le : tw.deep_indicator N isEven r (b * N + s) ≤ 1 := by unfold tw.deep_indicator; by_cases h : isEven ((b * N + s) % N) ↔ r ≤ (b * N + s) / N; (rw [if_pos h]; omega); (rw [if_neg h]; omega)
+    set m := ell + tw.deep_indicator N isEven r (b * N + s) with hm_def
+    have hm_le : m ≤ ell + 1 := by omega
+    have hml2 : ((m + 1 : ℕ) : ℝ) ≤ ((ell + 2 : ℕ) : ℝ) := (cast_le.real _ _).mpr (by omega)
+    have h1k : (1 : ℝ) ≤ (k : ℝ) := by have h := (cast_le.real 1 k).mpr (by omega); rw [cast_one.real] at h; exact h
+    rw [hcg_def, hx b hb s hs, ← hm_def]; unfold tw.frob_row_mat; rw [← hm_def]
+    by_cases he : isEven s
+    · rw [if_pos he, if_pos he]
+      have h1 := hprod_mem s hs m hm_le b hb c hc
+      have hle : -( (k : ℝ) * (((ell + 2 : ℕ) : ℝ) * u) - (1 : ℝ) * α_w s m b ) ≤ α_w s m b - ((m + 1 : ℕ) : ℝ) * u
+        nlinarith
+      exact hG.antitone _ _ hle _ h1
+    · rw [if_neg he, if_neg he]; unfold vmat.adjugate
+      have hk0 : k ≠ 0 := by omega
+      rw [if_neg hk0]
+      set P := tw.mat_rev_prod r0 r1 radd rmul k (ψ s) m with hP_def
+      set wf : ℕ → ℝ := fun p => α_w s m (if p < b then p else p + 1) - ((m + 1 : ℕ) : ℝ) * u with hwf_def
+      have hmin_m : ∀ p < k - 1, ∀ q < k - 1, G (wf p) (rmat.minor P b c p q)
+        intro p hp q hq; unfold rmat.minor; rw [hwf_def, hP_def]
+        by_cases h1 : p < b
+        · rw [if_pos h1]
+          by_cases h2 : q < c; (rw [if_pos h2]; exact hprod_mem s hs m hm_le p (by omega) q (by omega)); (rw [if_neg h2]; exact hprod_mem s hs m hm_le p (by omega) (q + 1) (by omega))
+        · rw [if_neg h1]
+          by_cases h2 : q < c; (rw [if_pos h2]; exact hprod_mem s hs m hm_le (p + 1) (by omega) q (by omega)); (rw [if_neg h2]; exact hprod_mem s hs m hm_le (p + 1) (by omega) (q + 1) (by omega))
+      have hdm := tw.det_mem_filt R r0 r1 radd rneg rmul hR G hG (k - 1) wf (rmat.minor P b c) hmin_m
+      -- Compute `∑ p < k - 1, wf p = -α_w s m b - (k - 1) * (m + 1) * u`:
+      have hsum_drop : (∑ p < k - 1, α_w s m (if p < b then p else p + 1)) + α_w s m b = ∑ p < k, α_w s m p
+        have hsplit : ∀ n, b < n → (∑ p < n - 1, α_w s m (if p < b then p else p + 1)) + α_w s m b = ∑ p < n, α_w s m p
+          intro n; apply nat.induct (fun n => b < n → (∑ p < n - 1, α_w s m (if p < b then p else p + 1)) + α_w s m b = ∑ p < n, α_w s m p)
+          · intro h0; omega
+          · intro t iht ht
+            have e1 : t + 1 - 1 = t := by omega
+            rw [e1, sum_below_succ]
+            by_cases hbt : b = t
+            · rw [hbt]; congr 1
+              apply sum_below.congr; intro p hp; rw [if_pos hp]
+            · have e2 : t = (t - 1) + 1 := by omega
+              have hlt : b < t := by omega
+              have ih := iht hlt
+              rw [e2, sum_below_succ, if_neg (by omega)]
+              have e3 : (t - 1) + 1 = t := by omega
+              rw [e3]; linarith
+        exact hsplit k hb
+      have hsum_wf : (∑ p < k - 1, wf p) = -(α_w s m b) - ((k - 1 : ℕ) : ℝ) * (((m + 1 : ℕ) : ℝ) * u)
+        have h1 : ∀ n, (∑ p < n, (α_w s m (if p < b then p else p + 1) - ((m + 1 : ℕ) : ℝ) * u)) =
+            (∑ p < n, α_w s m (if p < b then p else p + 1)) - (n : ℝ) * (((m + 1 : ℕ) : ℝ) * u)
+          intro n; apply nat.induct (fun n => (∑ p < n, (α_w s m (if p < b then p else p + 1) - ((m + 1 : ℕ) : ℝ) * u)) = (∑ p < n, α_w s m (if p < b then p else p + 1)) - (n : ℝ) * (((m + 1 : ℕ) : ℝ) * u))
+          · rw [sum_below_zero, sum_below_zero, cast_zero.real]; ring
+          · intro t iht; rw [sum_below_succ, sum_below_succ, iht, cast_add.real, cast_one.real]; ring
+        have h2 : (∑ p < k - 1, wf p) = ∑ p < k - 1, (α_w s m (if p < b then p else p + 1) - ((m + 1 : ℕ) : ℝ) * u)
+          apply sum_below.congr; intro p _; rw [hwf_def]
+        rw [h2, h1 (k - 1)]; have h0 := hα_sum s hs m; linarith
+      have hkm1_le : ((k - 1 : ℕ) : ℝ) ≤ (k : ℝ) := (cast_le.real _ _).mpr (by omega)
+      have hle : -((k : ℝ) * (((ell + 2 : ℕ) : ℝ) * u) - -(1 : ℝ) * α_w s m b) ≤ ∑ p < k - 1, wf p
+        rw [hsum_wf]; nlinarith
+      have hdm' := hG.antitone _ _ hle _ hdm
+      unfold scr.sign
+      by_cases hpar : (c + b) % 2 = 0
+      · rw [if_pos hpar, hR.one_mul _ (hG.sub_R _ _ hdm')]; exact hdm'
+      · rw [if_neg hpar, SubCommRing.neg_mul R r0 r1 radd rneg rmul hR r1 _ hR.one_mem (hG.sub_R _ _ hdm'), hR.one_mul _ (hG.sub_R _ _ hdm')]
+        exact hG.neg_mem _ _ hdm'
+  -- Step 3: Show `block_lin_subst (frob_row_mat) (monomial (mdeg_at j) 1) ∈ gauss_filt G c_g 0`!
+  have hgen_gf : ∀ v < k * N,
+      tw.gauss_filt R r0 (k * N) G c_g (0 : ℝ)
+        (scr.sum (mpoly.zero r0) (mpoly.add radd) k (fun b => mpoly.smul rmul (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ (v % N) b (v / N)) (mpoly.X r0 r1 (k * N) (b * N + v % N))))
+    intro v hv
+    apply RealFiltration.sum_mem _ _ _ _ _ _ _ hGF (0 : ℝ) k; intro b hb
+    have hbv : b * N + v % N < k * N := by have hmod := mod_lt.nat v N (by omega); nlinarith
+    have hsm_eq : mpoly.smul rmul (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ (v % N) b (v / N)) (mpoly.X r0 r1 (k * N) (b * N + v % N)) =
+        mpoly.monomial r0 (k * N) (sernau.midx_single (b * N + v % N) 1) (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ (v % N) b (v / N))
+      funext γ; unfold mpoly.smul mpoly.X mpoly.monomial
+      by_cases h : sernau.is_midx (k * N) γ ∧ ∀ u < k * N, γ u = sernau.midx_single (b * N + v % N) 1 u
+      · rw [if_pos h, if_pos h, SubCommRing.mul_one R r0 r1 radd rneg rmul hR _ (hG.sub_R _ _ (hrow_mem (v % N) (mod_lt.nat v N (by omega)) b hb (v / N) (rh_hecke.thd_div_lt v k N (by omega) hv)))]
+      · rw [if_neg h, if_neg h, SubCommRing.mul_zero R r0 r1 radd rneg rmul hR _ (hG.sub_R _ _ (hrow_mem (v % N) (mod_lt.nat v N (by omega)) b hb (v / N) (rh_hecke.thd_div_lt v k N (by omega) hv)))]
+    rw [hsm_eq]
+    apply tw.monomial_mem_gauss_filt R r0 r1 radd rneg rmul hR (k * N) G hG c_g (0 : ℝ) _ (midx.is_midx_single (k * N) (b * N + v % N) 1 hbv)
+    rw [midx.weight_single (k * N) (b * N + v % N) 1 hbv c_g, cast_one.real]
+    exact hG.antitone _ _ (by linarith) _ (hrow_mem (v % N) (mod_lt.nat v N (by omega)) b hb (v / N) (rh_hecke.thd_div_lt v k N (by omega) hv))
+  have hpow_gf : ∀ (f : (ℕ → ℕ) → α) (e : ℕ), tw.gauss_filt R r0 (k * N) G c_g (0 : ℝ) f →
+      tw.gauss_filt R r0 (k * N) G c_g (0 : ℝ) (scr.pow (mpoly.one r0 r1 (k * N)) (mpoly.mul r0 radd rmul (k * N)) f e)
+    intro f e hf; apply nat.induct (fun e => tw.gauss_filt R r0 (k * N) G c_g (0 : ℝ) (scr.pow (mpoly.one r0 r1 (k * N)) (mpoly.mul r0 radd rmul (k * N)) f e))
+    · rw [scr.pow_zero]; exact hGF.one_mem
+    · intro t iht; rw [scr.pow_succ]; exact hGF.antitone (0 : ℝ) ((0 : ℝ) + (0 : ℝ)) (by linarith) _ (hGF.mul_mem (0 : ℝ) (0 : ℝ) _ _ iht hf)
+  have hprod_gf : ∀ (L : ℕ) (F : ℕ → (ℕ → ℕ) → α), (∀ v < L, tw.gauss_filt R r0 (k * N) G c_g (0 : ℝ) (F v)) →
+      tw.gauss_filt R r0 (k * N) G c_g (0 : ℝ) (scr.prod (mpoly.one r0 r1 (k * N)) (mpoly.mul r0 radd rmul (k * N)) L F)
+    intro L F; apply nat.induct (fun L => (∀ v < L, tw.gauss_filt R r0 (k * N) G c_g (0 : ℝ) (F v)) → tw.gauss_filt R r0 (k * N) G c_g (0 : ℝ) (scr.prod (mpoly.one r0 r1 (k * N)) (mpoly.mul r0 radd rmul (k * N)) L F))
+    · intro _; rw [scr.prod_zero]; exact hGF.one_mem
+    · intro t iht ht; rw [scr.prod_succ]
+      exact hGF.antitone (0 : ℝ) ((0 : ℝ) + (0 : ℝ)) (by linarith) _ (hGF.mul_mem (0 : ℝ) (0 : ℝ) _ _ (iht (fun v hv => ht v (by omega))) (ht t (by omega)))
+  have hact_gf : tw.gauss_filt R r0 (k * N) G c_g (0 : ℝ)
+      (tw.block_lin_subst r0 r1 radd rmul N k (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ) (mpoly.monomial r0 (k * N) (tw.mdeg_at N k n j) r1))
+    unfold tw.block_lin_subst
+    rw [mpoly.bind_monomial R r0 r1 radd rneg rmul hR (k * N) (k * N) (fun v => scr.sum (mpoly.zero r0) (mpoly.add radd) k (fun b => mpoly.smul rmul (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ (v % N) b (v / N)) (mpoly.X r0 r1 (k * N) (b * N + v % N)))) (fun v hv => (hgen_gf v hv).1) (tw.mdeg_at N k n j) ((tw.mdeg_spec N k n hN).1 j hj).1.1 r1 hR.one_mem]
+    have hsm1 : mpoly.smul rmul r1 (scr.prod (mpoly.one r0 r1 (k * N)) (mpoly.mul r0 radd rmul (k * N)) (k * N) (fun v => scr.pow (mpoly.one r0 r1 (k * N)) (mpoly.mul r0 radd rmul (k * N)) (scr.sum (mpoly.zero r0) (mpoly.add radd) k (fun b => mpoly.smul rmul (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ (v % N) b (v / N)) (mpoly.X r0 r1 (k * N) (b * N + v % N)))) (tw.mdeg_at N k n j v))) =
+        scr.prod (mpoly.one r0 r1 (k * N)) (mpoly.mul r0 radd rmul (k * N)) (k * N) (fun v => scr.pow (mpoly.one r0 r1 (k * N)) (mpoly.mul r0 radd rmul (k * N)) (scr.sum (mpoly.zero r0) (mpoly.add radd) k (fun b => mpoly.smul rmul (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ (v % N) b (v / N)) (mpoly.X r0 r1 (k * N) (b * N + v % N)))) (tw.mdeg_at N k n j v))
+      have hpv := (hprod_gf (k * N) (fun v => scr.pow (mpoly.one r0 r1 (k * N)) (mpoly.mul r0 radd rmul (k * N)) (scr.sum (mpoly.zero r0) (mpoly.add radd) k (fun b => mpoly.smul rmul (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ (v % N) b (v / N)) (mpoly.X r0 r1 (k * N) (b * N + v % N)))) (tw.mdeg_at N k n j v)) (fun v hv => hpow_gf _ _ (hgen_gf v hv))).1
+      funext γ; unfold mpoly.smul; exact hR.one_mul _ (hpv.1 γ)
+    rw [hsm1]
+    exact hprod_gf (k * N) (fun v => scr.pow (mpoly.one r0 r1 (k * N)) (mpoly.mul r0 radd rmul (k * N)) (scr.sum (mpoly.zero r0) (mpoly.add radd) k (fun b => mpoly.smul rmul (tw.frob_row_mat r0 r1 radd rneg rmul N k isEven r ell ψ (v % N) b (v / N)) (mpoly.X r0 r1 (k * N) (b * N + v % N)))) (tw.mdeg_at N k n j v)) (fun v hv => hpow_gf _ _ (hgen_gf v hv))
+  -- Step 4: Evaluate at `tw.mdeg_at N k n i` and simplify `0 - midx.weight c_g γ`!
+  have heval := hact_gf.2 (tw.mdeg_at N k n i)
+  set γ := tw.mdeg_at N k n i with hγ_def
+  have hγ_md : tw.is_multideg N k n γ := by rw [hγ_def]; exact ((tw.mdeg_spec N k n hN).1 i hi).1
+  have hdeg_γ : (∑ v < k * N, γ v) = N * n
+    have hsplit : ∀ a, (∑ v < a * N, γ v) = ∑ b < a, ∑ s < N, γ (b * N + s)
+      intro a; apply nat.induct (fun a => (∑ v < a * N, γ v) = ∑ b < a, ∑ s < N, γ (b * N + s))
+      · rw [zero_mul.nat, sum_below_zero, sum_below_zero]
+      · intro t iht
+        have e : (t + 1) * N = t * N + N := by ring
+        rw [e, sum_below_succ]
+        have hadd : ∀ m, (∑ v < t * N + m, γ v) = (∑ v < t * N, γ v) + ∑ s < m, γ (t * N + s)
+          intro m; apply nat.induct (fun m => (∑ v < t * N + m, γ v) = (∑ v < t * N, γ v) + ∑ s < m, γ (t * N + s))
+          · rw [add_zero.nat, sum_below_zero]; omega
+          · intro q ihq; have eq1 : t * N + (q + 1) = (t * N + q) + 1 := by omega; rw [eq1, sum_below_succ, sum_below_succ, ihq]; omega
+        rw [hadd N, iht]
+    rw [hsplit k]
+    have hswap : ∀ a b, (∑ p < a, ∑ q < b, γ (p * N + q)) = ∑ q < b, ∑ p < a, γ (p * N + q)
+      intro a b; apply nat.induct (fun a => (∑ p < a, ∑ q < b, γ (p * N + q)) = ∑ q < b, ∑ p < a, γ (p * N + q))
+      · rw [sum_below_zero]; symm
+        apply nat.induct (fun b => (∑ q < b, ∑ p < 0, γ (p * N + q)) = 0)
+        · rw [sum_below_zero]
+        · intro t iht; rw [sum_below_succ, sum_below_zero, iht]; omega
+      · intro t iht; rw [sum_below_succ, iht]
+        have h1 : (∑ q < b, ∑ p < t + 1, γ (p * N + q)) = (∑ q < b, ∑ p < t, γ (p * N + q)) + ∑ q < b, γ (t * N + q)
+          rw [← sum_add.nat]; apply sum_congr.nat; intro q _; rw [sum_below_succ]
+        rw [h1]
+    rw [hswap k N]
+    have hc : (∑ s < N, ∑ b < k, γ (b * N + s)) = ∑ s < N, n
+      apply sum_congr.nat; intro s hs; exact hγ_md.2 s hs
+    rw [hc]
+    apply nat.induct (fun m => (∑ s < m, n) = m * n)
+    · rw [sum_below_zero, zero_mul.nat]
+    · intro t iht; rw [sum_below_succ, iht]; ring
+  have hw_cg : midx.weight (k * N) c_g γ = (N : ℝ) * ((n : ℝ) * ((k : ℝ) * ((((ell + 2 : ℕ) : ℝ) * u)))) - midx.weight (k * N) x γ
+    unfold midx.weight
+    have h1 : ∀ m, (∑ v < m, (γ v : ℝ) * c_g v) = (((∑ v < m, γ v) : ℕ) : ℝ) * ((k : ℝ) * ((((ell + 2 : ℕ) : ℝ) * u))) - ∑ v < m, (γ v : ℝ) * x v
+      intro m; apply nat.induct (fun m => (∑ v < m, (γ v : ℝ) * c_g v) = (((∑ v < m, γ v) : ℕ) : ℝ) * ((k : ℝ) * ((((ell + 2 : ℕ) : ℝ) * u))) - ∑ v < m, (γ v : ℝ) * x v)
+      · rw [sum_below_zero, sum_below_zero, sum_below_zero, cast_zero.real]; ring
+      · intro t iht; rw [sum_below_succ, sum_below_succ, sum_below_succ, iht, hcg_def, cast_add.real]; ring
+    rw [h1 (k * N), hdeg_γ, cast_mul.real]; ring
+  unfold tw.frob_operator tw.sym_block_mat
+  rw [← hγ_def]
+  have hle : midx.weight (k * N) x γ - (N : ℝ) * ((n : ℝ) * ((k : ℝ) * ((((ell + 2 : ℕ) : ℝ) * u)))) ≤ (0 : ℝ) - midx.weight (k * N) c_g γ
+    rw [hw_cg]; linarith
+  exact hG.antitone _ _ hle _ heval
+
+
+-- Sum version of Frobenius mod `p` (`(∑ f_i)^{p^e} ≡ ∑ f_i^{p^e} (mod p)`):
+private + tw_prime_dvd_sum_pow_prime_pow
+    (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul) (p : ℕ) (hp : is_prime_nat p) (e : ℕ) :
+    ∀ (n : ℕ) (f : ℕ → α), (∀ i < n, R (f i)) →
+      scr.dvd R rmul (scr.nat r0 r1 radd p)
+        (scr.sub radd rneg (scr.pow r1 rmul (scr.sum r0 radd n f) (p ^ e))
+          (scr.sum r0 radd n (fun i => scr.pow r1 rmul (f i) (p ^ e))))
+  have hpm := scr.nat_mem R r0 r1 radd rneg rmul hR p
+  have hpe_pos : 1 ≤ p ^ e
+    apply nat.induct (fun e => 1 ≤ p ^ e)
+    · rw [pow_zero.nat]; omega
+    · intro t iht; rw [pow_succ.nat]; have hp2 : 2 ≤ p := hp.1; nlinarith
+  have hzero_pow : scr.pow r1 rmul r0 (p ^ e) = r0
+    have heq : p ^ e = (p ^ e - 1) + 1 := by omega
+    rw [heq, scr.pow_succ]
+    exact SubCommRing.mul_zero R r0 r1 radd rneg rmul hR _ (scr.pow_mem R r0 r1 radd rneg rmul hR r0 hR.zero_mem (p ^ e - 1))
+  intro n; apply nat.induct (fun n => ∀ (f : ℕ → α), (∀ i < n, R (f i)) → scr.dvd R rmul (scr.nat r0 r1 radd p) (scr.sub radd rneg (scr.pow r1 rmul (scr.sum r0 radd n f) (p ^ e)) (scr.sum r0 radd n (fun i => scr.pow r1 rmul (f i) (p ^ e)))))
+  · intro f _; rw [scr.sum.zero, scr.sum.zero, hzero_pow, scr.sub_self R r0 r1 radd rneg rmul hR r0 hR.zero_mem]
+    exact scr.dvd_zero R r0 r1 radd rneg rmul hR _ hpm
+  · intro t iht f hf
+    rw [scr.sum.succ, scr.sum.succ]
+    have hS := scr.sum_mem R r0 r1 radd rneg rmul hR t f (fun i hi => hf i (by omega))
+    have hft := hf t (by omega)
+    have h1 := scr.prime_dvd_add_pow_prime_pow R r0 r1 radd rneg rmul hR p hp (scr.sum r0 radd t f) (f t) hS hft e
+    have h2 := iht f (fun i hi => hf i (by omega))
+    have hSp := scr.pow_mem R r0 r1 radd rneg rmul hR _ hS (p ^ e)
+    have hftp := scr.pow_mem R r0 r1 radd rneg rmul hR _ hft (p ^ e)
+    have hSP := scr.sum_mem R r0 r1 radd rneg rmul hR t (fun i => scr.pow r1 rmul (f i) (p ^ e)) (fun i hi => scr.pow_mem R r0 r1 radd rneg rmul hR _ (hf i (by omega)) (p ^ e))
+    have hsum := scr.dvd_add R r0 r1 radd rneg rmul hR _ _ _ hpm h1 h2
+    have htele : radd (scr.sub radd rneg (scr.pow r1 rmul (radd (scr.sum r0 radd t f) (f t)) (p ^ e)) (radd (scr.pow r1 rmul (scr.sum r0 radd t f) (p ^ e)) (scr.pow r1 rmul (f t) (p ^ e))))
+        (scr.sub radd rneg (scr.pow r1 rmul (scr.sum r0 radd t f) (p ^ e)) (scr.sum r0 radd t (fun i => scr.pow r1 rmul (f i) (p ^ e)))) =
+        scr.sub radd rneg (scr.pow r1 rmul (radd (scr.sum r0 radd t f) (f t)) (p ^ e)) (radd (scr.sum r0 radd t (fun i => scr.pow r1 rmul (f i) (p ^ e))) (scr.pow r1 rmul (f t) (p ^ e)))
+      have ha := scr.pow_mem R r0 r1 radd rneg rmul hR _ (hR.add_mem _ _ hS hft) (p ^ e)
+      unfold scr.sub
+      rw [SubCommRing.neg_add_distrib R r0 r1 radd rneg rmul hR _ _ hSp hftp]
+      rw [SubCommRing.neg_add_distrib R r0 r1 radd rneg rmul hR _ _ hSP hftp]
+      rw [hR.add_assoc _ _ _ ha (hR.add_mem _ _ (hR.neg_mem _ hSp) (hR.neg_mem _ hftp)) (hR.add_mem _ _ hSp (hR.neg_mem _ hSP))]
+      congr 1
+      rw [hR.add_comm (rneg (scr.pow r1 rmul (scr.sum r0 radd t f) (p ^ e))) _ (hR.neg_mem _ hSp) (hR.neg_mem _ hftp)]
+      rw [hR.add_assoc _ _ _ (hR.neg_mem _ hftp) (hR.neg_mem _ hSp) (hR.add_mem _ _ hSp (hR.neg_mem _ hSP))]
+      rw [← hR.add_assoc _ _ _ (hR.neg_mem _ hSp) hSp (hR.neg_mem _ hSP), hR.neg_add _ hSp, hR.zero_add _ (hR.neg_mem _ hSP)]
+      exact hR.add_comm _ _ (hR.neg_mem _ hftp) (hR.neg_mem _ hSP)
+    rw [htele] at hsum; exact hsum
+
+-- `tw.p_dvd_cj_frobenius_sub` (`FrobeniusFactors.lean:89`):
++ tw.p_dvd_cj_frobenius_sub
+    (N : ℕ) (W : ω → Prop) (w0 w1 : ω) (wadd : ω → ω → ω) (wneg : ω → ω) (wmul : ω → ω → ω)
+    (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (res : ω → ℕ)
+    (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (p o0 : ℕ) (ι : ℕ → ω → α) (isEven : ℕ → Prop) (w : α)
+    (hT : TwistingData N W w0 w1 wadd wneg wmul q fadd fneg fmul finv res R r0 r1 radd rneg rmul p o0 ι isEven w)
+    (k s d : ℕ) (h hinv : ℕ → ℕ → ω) (hg : tw.is_gl W w0 w1 wadd wmul k h hinv)
+    (Y : ℕ → ℕ → α) (hY : rmat.valid R k Y) (b c : ℕ) (hb : b < k) (hc : c < k) :
+    scr.dvd R rmul (scr.nat r0 r1 radd p)
+      (scr.sub radd rneg
+        (tw.letter_conj r0 radd rmul k ι s h hinv
+          (fun r t => scr.pow r1 rmul (tw.letter_conj r0 radd rmul k ι (tw.zmod_sub N s d) hinv h Y r t) ((p ^ o0) ^ d)) b c)
+        (scr.pow r1 rmul (Y b c) ((p ^ o0) ^ d)))
+  have hW := hT.local_W.ring
+  have hR := hT.ring_R
+  have hN := hT.N_pos
+  have hpm := scr.nat_mem R r0 r1 radd rneg rmul hR p
+  set j := tw.zmod_sub N s d with hj_def
+  set E := (p ^ o0) ^ d with hE_def
+  have hE_eq : E = p ^ (o0 * d)
+    rw [hE_def]; apply nat.induct (fun d => (p ^ o0) ^ d = p ^ (o0 * d))
+    · rw [pow_zero.nat, mul_zero.nat, pow_zero.nat]
+    · intro t iht; rw [pow_succ.nat, iht]
+      have em : o0 * (t + 1) = o0 * t + o0 := by ring
+      rw [em, pow_add.nat]
+  -- Telescoping helper: `p ∣ a - b ∧ p ∣ b - c → p ∣ a - c`!
+  have hdvd_trans_sub : ∀ a b c, R a → R b → R c →
+      scr.dvd R rmul (scr.nat r0 r1 radd p) (scr.sub radd rneg a b) →
+      scr.dvd R rmul (scr.nat r0 r1 radd p) (scr.sub radd rneg b c) →
+      scr.dvd R rmul (scr.nat r0 r1 radd p) (scr.sub radd rneg a c)
+    intro a b c ha hb hc h1 h2
+    have hsum := scr.dvd_add R r0 r1 radd rneg rmul hR _ _ _ hpm h1 h2
+    have htele : radd (scr.sub radd rneg a b) (scr.sub radd rneg b c) = scr.sub radd rneg a c
+      unfold scr.sub
+      rw [hR.add_assoc _ _ _ ha (hR.neg_mem _ hb) (hR.add_mem _ _ hb (hR.neg_mem _ hc))]
+      rw [← hR.add_assoc _ _ _ (hR.neg_mem _ hb) hb (hR.neg_mem _ hc), hR.neg_add _ hb, hR.zero_add _ (hR.neg_mem _ hc)]
+    rw [htele] at hsum; exact hsum
+  -- Matrix multiplication preserves entrywise congruence mod `p`:
+  have hmul_congr_left : ∀ (A B C : ℕ → ℕ → α), rmat.valid R k A → rmat.valid R k B → rmat.valid R k C →
+      (∀ r < k, ∀ t < k, scr.dvd R rmul (scr.nat r0 r1 radd p) (scr.sub radd rneg (A r t) (B r t))) →
+      ∀ r < k, ∀ t < k, scr.dvd R rmul (scr.nat r0 r1 radd p) (scr.sub radd rneg (rmat.mul r0 radd rmul k A C r t) (rmat.mul r0 radd rmul k B C r t))
+    intro A B C hA hB hC hAB r hr t ht
+    have hsub_sum : scr.sub radd rneg (rmat.mul r0 radd rmul k A C r t) (rmat.mul r0 radd rmul k B C r t) =
+        scr.sum r0 radd k (fun u => rmul (scr.sub radd rneg (A r u) (B r u)) (C u t))
+      unfold rmat.mul
+      have h1 : ∀ n, (∀ u < n, R (A r u) ∧ R (B r u) ∧ R (C u t)) →
+          scr.sub radd rneg (scr.sum r0 radd n (fun u => rmul (A r u) (C u t))) (scr.sum r0 radd n (fun u => rmul (B r u) (C u t))) =
+          scr.sum r0 radd n (fun u => rmul (scr.sub radd rneg (A r u) (B r u)) (C u t))
+        intro n; apply nat.induct (fun n => (∀ u < n, R (A r u) ∧ R (B r u) ∧ R (C u t)) → scr.sub radd rneg (scr.sum r0 radd n (fun u => rmul (A r u) (C u t))) (scr.sum r0 radd n (fun u => rmul (B r u) (C u t))) = scr.sum r0 radd n (fun u => rmul (scr.sub radd rneg (A r u) (B r u)) (C u t)))
+        · intro _; rw [scr.sum.zero, scr.sum.zero, scr.sum.zero, scr.sub_self R r0 r1 radd rneg rmul hR r0 hR.zero_mem]
+        · intro m ihm hm; rw [scr.sum.succ, scr.sum.succ, scr.sum.succ, ← ihm (fun u hu => hm u (by omega))]
+          have hSA := scr.sum_mem R r0 r1 radd rneg rmul hR m (fun u => rmul (A r u) (C u t)) (fun u hu => hR.mul_mem _ _ (hm u (by omega)).1 (hm u (by omega)).2.2)
+          have hSB := scr.sum_mem R r0 r1 radd rneg rmul hR m (fun u => rmul (B r u) (C u t)) (fun u hu => hR.mul_mem _ _ (hm u (by omega)).2.1 (hm u (by omega)).2.2)
+          have hAm := (hm m (by omega)).1; have hBm := (hm m (by omega)).2.1; have hCm := (hm m (by omega)).2.2
+          rw [svd.sub_mul R r0 r1 radd rneg rmul hR _ _ _ hAm hBm hCm]
+          unfold scr.sub
+          rw [SubCommRing.neg_add_distrib R r0 r1 radd rneg rmul hR _ _ hSB (hR.mul_mem _ _ hBm hCm)]
+          have hm1 := hR.mul_mem _ _ hAm hCm; have hm2 := hR.neg_mem _ (hR.mul_mem _ _ hBm hCm); have hnSB := hR.neg_mem _ hSB
+          rw [hR.add_assoc _ _ _ hSA hm1 (hR.add_mem _ _ hnSB hm2), ← hR.add_assoc _ _ _ hm1 hnSB hm2]
+          rw [hR.add_comm _ _ hm1 hnSB, hR.add_assoc _ _ _ hnSB hm1 hm2, ← hR.add_assoc _ _ _ hSA hnSB (hR.add_mem _ _ hm1 hm2)]
+      exact h1 k (fun u hu => ⟨hA r hr u hu, hB r hr u hu, hC u hu t ht⟩)
+    rw [hsub_sum]
+    apply scr.dvd_sum R r0 r1 radd rneg rmul hR (scr.nat r0 r1 radd p) hpm k; intro u hu
+    exact scr.dvd_mul_right R r0 r1 radd rneg rmul hR _ _ _ hpm (hC u hu t ht) (hAB r hr u hu)
+  have hmul_congr_right : ∀ (A B C : ℕ → ℕ → α), rmat.valid R k A → rmat.valid R k B → rmat.valid R k C →
+      (∀ r < k, ∀ t < k, scr.dvd R rmul (scr.nat r0 r1 radd p) (scr.sub radd rneg (B r t) (C r t))) →
+      ∀ r < k, ∀ t < k, scr.dvd R rmul (scr.nat r0 r1 radd p) (scr.sub radd rneg (rmat.mul r0 radd rmul k A B r t) (rmat.mul r0 radd rmul k A C r t))
+    intro A B C hA hB hC hBC r hr t ht
+    have h1 := hmul_congr_left (rmat.transpose B) (rmat.transpose C) (rmat.transpose A) (rmat.transpose_valid R k B hB) (rmat.transpose_valid R k C hC) (rmat.transpose_valid R k A hA) (fun p1 hp1 q1 hq1 => hBC q1 hq1 p1 hp1) t ht r hr
+    have heq1 : rmat.mul r0 radd rmul k (rmat.transpose B) (rmat.transpose A) t r = rmat.mul r0 radd rmul k A B r t
+      unfold rmat.mul rmat.transpose; apply scr.sum_congr; intro u hu; exact hR.mul_comm _ _ (hB u hu t ht) (hA r hr u hu)
+    have heq2 : rmat.mul r0 radd rmul k (rmat.transpose C) (rmat.transpose A) t r = rmat.mul r0 radd rmul k A C r t
+      unfold rmat.mul rmat.transpose; apply scr.sum_congr; intro u hu; exact hR.mul_comm _ _ (hC u hu t ht) (hA r hr u hu)
+    rw [heq1, heq2] at h1; exact h1
+  -- Entrywise `E`-th power distributes over matrix product mod `p`:
+  have hpow_mul : ∀ (A B : ℕ → ℕ → α), rmat.valid R k A → rmat.valid R k B →
+      ∀ r < k, ∀ t < k, scr.dvd R rmul (scr.nat r0 r1 radd p)
+        (scr.sub radd rneg (scr.pow r1 rmul (rmat.mul r0 radd rmul k A B r t) E)
+          (rmat.mul r0 radd rmul k (fun u v => scr.pow r1 rmul (A u v) E) (fun u v => scr.pow r1 rmul (B u v) E) r t))
+    intro A B hA hB r hr t ht; unfold rmat.mul
+    have h1 := tw_prime_dvd_sum_pow_prime_pow R r0 r1 radd rneg rmul hR p hT.prime (o0 * d) k (fun u => rmul (A r u) (B u t)) (fun u hu => hR.mul_mem _ _ (hA r hr u hu) (hB u hu t ht))
+    rw [← hE_eq] at h1
+    have h2 : scr.sum r0 radd k (fun u => scr.pow r1 rmul (rmul (A r u) (B u t)) E) = scr.sum r0 radd k (fun u => rmul (scr.pow r1 rmul (A r u) E) (scr.pow r1 rmul (B u t) E))
+      apply scr.sum_congr; intro u hu; exact scr.mul_pow R r0 r1 radd rneg rmul hR _ _ (hA r hr u hu) (hB u hu t ht) E
+    rw [h2] at h1; exact h1
+  -- Frobenius congruence on `ι j x` vs `ι s x`:
+  have hfrob_j : ∀ x, W x → scr.dvd R rmul (scr.nat r0 r1 radd p) (scr.sub radd rneg (scr.pow r1 rmul (ι j x) E) (ι s x))
+    intro x hx
+    have h1 := tw.frobenius_pow_congr N W w0 w1 wadd wneg wmul q fadd fneg fmul finv res R r0 r1 radd rneg rmul p o0 ι isEven w hT j d x hx
+    have hjs : ι (j + d) x = ι s x
+      rw [← hT.ι_mod (j + d) x, hj_def, tw.zmod_sub_add_mod N s d hN, hT.ι_mod s x]
+    rw [hjs, ← hE_def] at h1
+    have hneg := scr.dvd_neg R r0 r1 radd rneg rmul hR _ _ hpm h1
+    have hsub_neg : rneg (scr.sub radd rneg (ι s x) (scr.pow r1 rmul (ι j x) E)) = scr.sub radd rneg (scr.pow r1 rmul (ι j x) E) (ι s x)
+      unfold scr.sub
+      have h1m := (hT.ι_hom s).map_mem x hx
+      have h2m := scr.pow_mem R r0 r1 radd rneg rmul hR _ ((hT.ι_hom j).map_mem x hx) E
+      rw [SubCommRing.neg_add_distrib R r0 r1 radd rneg rmul hR _ _ h1m (hR.neg_mem _ h2m), SubCommRing.neg_neg R r0 r1 radd rneg rmul hR _ h2m]
+      exact hR.add_comm _ _ (hR.neg_mem _ h1m) h2m
+    rw [hsub_neg] at hneg; exact hneg
+  -- Set up matrices and chain the congruences mod `p`:
+  set Hs : ℕ → ℕ → α := fun r t => ι s (h r t) with hHs_def
+  set His : ℕ → ℕ → α := fun r t => ι s (hinv r t) with hHis_def
+  set Hj : ℕ → ℕ → α := fun r t => ι j (h r t) with hHj_def
+  set Hij : ℕ → ℕ → α := fun r t => ι j (hinv r t) with hHij_def
+  set HjE : ℕ → ℕ → α := fun r t => scr.pow r1 rmul (Hj r t) E with hHjE_def
+  set HijE : ℕ → ℕ → α := fun r t => scr.pow r1 rmul (Hij r t) E with hHijE_def
+  set YE : ℕ → ℕ → α := fun r t => scr.pow r1 rmul (Y r t) E with hYE_def
+  have hHsv : rmat.valid R k Hs := fun r hr t ht => by rw [hHs_def]; exact (hT.ι_hom s).map_mem _ (hg.1 r hr t ht)
+  have hHisv : rmat.valid R k His := fun r hr t ht => by rw [hHis_def]; exact (hT.ι_hom s).map_mem _ (hg.2.1 r hr t ht)
+  have hHjv : rmat.valid R k Hj := fun r hr t ht => by rw [hHj_def]; exact (hT.ι_hom j).map_mem _ (hg.1 r hr t ht)
+  have hHijv : rmat.valid R k Hij := fun r hr t ht => by rw [hHij_def]; exact (hT.ι_hom j).map_mem _ (hg.2.1 r hr t ht)
+  have hHjEv : rmat.valid R k HjE := fun r hr t ht => by rw [hHjE_def]; exact scr.pow_mem R r0 r1 radd rneg rmul hR _ (hHjv r hr t ht) E
+  have hHijEv : rmat.valid R k HijE := fun r hr t ht => by rw [hHijE_def]; exact scr.pow_mem R r0 r1 radd rneg rmul hR _ (hHijv r hr t ht) E
+  have hYEv : rmat.valid R k YE := fun r hr t ht => by rw [hYE_def]; exact scr.pow_mem R r0 r1 radd rneg rmul hR _ (hY r hr t ht) E
+  set M_in : ℕ → ℕ → α := fun r t => scr.pow r1 rmul (tw.letter_conj r0 radd rmul k ι j hinv h Y r t) E with hMin_def
+  have hMin_v : rmat.valid R k M_in
+    intro r hr t ht; rw [hMin_def]
+    exact scr.pow_mem R r0 r1 radd rneg rmul hR _ (tw.letter_conj_valid W w0 w1 wadd wneg wmul R r0 r1 radd rneg rmul hR ι hT.ι_hom k j hinv h (tw.is_gl_symm W w0 w1 wadd wmul k h hinv hg) Y hY r hr t ht) E
+  -- Prove `M_in ≡ His * YE * Hs (mod p)` entrywise:
+  have hMin_congr : ∀ r < k, ∀ t < k,
+      scr.dvd R rmul (scr.nat r0 r1 radd p) (scr.sub radd rneg (M_in r t) (rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k His YE) Hs r t))
+    intro r hr t ht
+    have h1 : scr.dvd R rmul (scr.nat r0 r1 radd p) (scr.sub radd rneg (M_in r t) (rmat.mul r0 radd rmul k (fun u v => scr.pow r1 rmul (rmat.mul r0 radd rmul k Hij Y u v) E) HjE r t))
+      rw [hMin_def, hHjE_def]; unfold tw.letter_conj; rw [← hHij_def, ← hHj_def]
+      exact hpow_mul (rmat.mul r0 radd rmul k Hij Y) Hj (rmat.mul_valid R r0 r1 radd rneg rmul hR k Hij Y hHijv hY) hHjv r hr t ht
+    have h2 : scr.dvd R rmul (scr.nat r0 r1 radd p) (scr.sub radd rneg (rmat.mul r0 radd rmul k (fun u v => scr.pow r1 rmul (rmat.mul r0 radd rmul k Hij Y u v) E) HjE r t) (rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k HijE YE) HjE r t))
+      exact hmul_congr_left (fun u v => scr.pow r1 rmul (rmat.mul r0 radd rmul k Hij Y u v) E) (rmat.mul r0 radd rmul k HijE YE) HjE (fun u hu v hv => scr.pow_mem R r0 r1 radd rneg rmul hR _ (rmat.mul_valid R r0 r1 radd rneg rmul hR k Hij Y hHijv hY u hu v hv) E) (rmat.mul_valid R r0 r1 radd rneg rmul hR k HijE YE hHijEv hYEv) hHjEv (fun u hu v hv => by rw [hHijE_def, hYE_def]; exact hpow_mul Hij Y hHijv hY u hu v hv) r hr t ht
+    have h3 : scr.dvd R rmul (scr.nat r0 r1 radd p) (scr.sub radd rneg (rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k HijE YE) HjE r t) (rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k His YE) HjE r t))
+      exact hmul_congr_left (rmat.mul r0 radd rmul k HijE YE) (rmat.mul r0 radd rmul k His YE) HjE (rmat.mul_valid R r0 r1 radd rneg rmul hR k HijE YE hHijEv hYEv) (rmat.mul_valid R r0 r1 radd rneg rmul hR k His YE hHisv hYEv) hHjEv (fun u hu v hv => hmul_congr_left HijE His YE hHijEv hHisv hYEv (fun p1 hp1 q1 hq1 => by rw [hHijE_def, hHij_def, hHis_def]; exact hfrob_j (hinv p1 q1) (hg.2.1 p1 hp1 q1 hq1)) u hu v hv) r hr t ht
+    have h4 : scr.dvd R rmul (scr.nat r0 r1 radd p) (scr.sub radd rneg (rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k His YE) HjE r t) (rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k His YE) Hs r t))
+      exact hmul_congr_right (rmat.mul r0 radd rmul k His YE) HjE Hs (rmat.mul_valid R r0 r1 radd rneg rmul hR k His YE hHisv hYEv) hHjEv hHsv (fun p1 hp1 q1 hq1 => by rw [hHjE_def, hHj_def, hHs_def]; exact hfrob_j (h p1 q1) (hg.1 p1 hp1 q1 hq1)) r hr t ht
+    have hm1 := hMin_v r hr t ht
+    have hm2 := rmat.mul_valid R r0 r1 radd rneg rmul hR k (fun u v => scr.pow r1 rmul (rmat.mul r0 radd rmul k Hij Y u v) E) HjE (fun u hu v hv => scr.pow_mem R r0 r1 radd rneg rmul hR _ (rmat.mul_valid R r0 r1 radd rneg rmul hR k Hij Y hHijv hY u hu v hv) E) hHjEv r hr t ht
+    have hm3 := rmat.mul_valid R r0 r1 radd rneg rmul hR k (rmat.mul r0 radd rmul k HijE YE) HjE (rmat.mul_valid R r0 r1 radd rneg rmul hR k HijE YE hHijEv hYEv) hHjEv r hr t ht
+    have hm4 := rmat.mul_valid R r0 r1 radd rneg rmul hR k (rmat.mul r0 radd rmul k His YE) HjE (rmat.mul_valid R r0 r1 radd rneg rmul hR k His YE hHisv hYEv) hHjEv r hr t ht
+    have hm5 := rmat.mul_valid R r0 r1 radd rneg rmul hR k (rmat.mul r0 radd rmul k His YE) Hs (rmat.mul_valid R r0 r1 radd rneg rmul hR k His YE hHisv hYEv) hHsv r hr t ht
+    exact hdvd_trans_sub _ _ _ hm1 hm2 hm5 h1 (hdvd_trans_sub _ _ _ hm2 hm3 hm5 h2 (hdvd_trans_sub _ _ _ hm3 hm4 hm5 h3 h4))
+  -- Conjugate on left by `Hs` and right by `His`:
+  have hconj_congr : scr.dvd R rmul (scr.nat r0 r1 radd p)
+      (scr.sub radd rneg (rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k Hs M_in) His b c)
+        (rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k Hs (rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k His YE) Hs)) His b c))
+    have hA_v := rmat.mul_valid R r0 r1 radd rneg rmul hR k Hs M_in hHsv hMin_v
+    have hRHS_in_v := rmat.mul_valid R r0 r1 radd rneg rmul hR k (rmat.mul r0 radd rmul k His YE) Hs (rmat.mul_valid R r0 r1 radd rneg rmul hR k His YE hHisv hYEv) hHsv
+    have hB_v := rmat.mul_valid R r0 r1 radd rneg rmul hR k Hs (rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k His YE) Hs) hHsv hRHS_in_v
+    have hAB := hmul_congr_right Hs M_in (rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k His YE) Hs) hHsv hMin_v hRHS_in_v hMin_congr
+    exact hmul_congr_left (rmat.mul r0 radd rmul k Hs M_in) (rmat.mul r0 radd rmul k Hs (rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k His YE) Hs)) His hA_v hB_v hHisv hAB b hb c hc
+  -- Simplify `Hs * ((His * YE) * Hs) * His = YE`!
+  have hHsHis : ∀ p1 < k, ∀ q1 < k, rmat.mul r0 radd rmul k Hs His p1 q1 = rmat.id r0 r1 p1 q1
+    intro p1 hp1 q1 hq1; unfold rmat.mul; rw [hHs_def, hHis_def]
+    have h1 : scr.sum r0 radd k (fun t => rmul (ι s (h p1 t)) (ι s (hinv t q1))) = ι s (rmat.mul w0 wadd wmul k h hinv p1 q1)
+      unfold rmat.mul
+      rw [SubRingHom.map_sum W w0 w1 wadd wneg wmul R r0 r1 radd rneg rmul hW (ι s) (hT.ι_hom s) k (fun t => wmul (h p1 t) (hinv t q1)) (fun t ht => hW.mul_mem _ _ (hg.1 p1 hp1 t ht) (hg.2.1 t ht q1 hq1))]
+      apply scr.sum_congr; intro t ht; exact ((hT.ι_hom s).map_mul _ _ (hg.1 p1 hp1 t ht) (hg.2.1 t ht q1 hq1)).symm
+    rw [h1, hg.2.2.1 p1 hp1 q1 hq1]; unfold rmat.id
+    by_cases hpq : p1 = q1; (rw [if_pos hpq, if_pos hpq, (hT.ι_hom s).map_one]); (rw [if_neg hpq, if_neg hpq, (hT.ι_hom s).map_zero])
+  have hcancel : rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k Hs (rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k His YE) Hs)) His b c = YE b c
+    have hHisYEv := rmat.mul_valid R r0 r1 radd rneg rmul hR k His YE hHisv hYEv
+    have hmid1 : ∀ p1 < k, ∀ q1 < k, rmat.mul r0 radd rmul k Hs (rmat.mul r0 radd rmul k His YE) p1 q1 = YE p1 q1
+      intro p1 hp1 q1 hq1
+      rw [← rmat.mul_assoc R r0 r1 radd rneg rmul hR k Hs His YE hHsv hHisv hYEv p1 hp1 q1 hq1]
+      have h1 : rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k Hs His) YE p1 q1 = rmat.mul r0 radd rmul k (rmat.id r0 r1) YE p1 q1
+        exact scr.sum_congr r0 radd k (fun t => rmul (rmat.mul r0 radd rmul k Hs His p1 t) (YE t q1)) (fun t => rmul (rmat.id r0 r1 p1 t) (YE t q1)) (fun t ht => by rw [hHsHis p1 hp1 t ht])
+      rw [h1, rmat.id_mul R r0 r1 radd rneg rmul hR k YE hYEv p1 hp1 q1 hq1]
+    have hmid2 : ∀ p1 < k, ∀ q1 < k, rmat.mul r0 radd rmul k Hs (rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k His YE) Hs) p1 q1 = rmat.mul r0 radd rmul k YE Hs p1 q1
+      intro p1 hp1 q1 hq1
+      rw [← rmat.mul_assoc R r0 r1 radd rneg rmul hR k Hs (rmat.mul r0 radd rmul k His YE) Hs hHsv hHisYEv hHsv p1 hp1 q1 hq1]
+      exact scr.sum_congr r0 radd k (fun t => rmul (rmat.mul r0 radd rmul k Hs (rmat.mul r0 radd rmul k His YE) p1 t) (Hs t q1)) (fun t => rmul (YE p1 t) (Hs t q1)) (fun t ht => by rw [hmid1 p1 hp1 t ht])
+    have h1 : rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k Hs (rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k His YE) Hs)) His b c =
+        rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k YE Hs) His b c
+      exact scr.sum_congr r0 radd k (fun t => rmul (rmat.mul r0 radd rmul k Hs (rmat.mul r0 radd rmul k (rmat.mul r0 radd rmul k His YE) Hs) b t) (His t c)) (fun t => rmul (rmat.mul r0 radd rmul k YE Hs b t) (His t c)) (fun t ht => by rw [hmid2 b hb t ht])
+    rw [h1, rmat.mul_assoc R r0 r1 radd rneg rmul hR k YE Hs His hYEv hHsv hHisv b hb c hc]
+    have h2 : rmat.mul r0 radd rmul k YE (rmat.mul r0 radd rmul k Hs His) b c = rmat.mul r0 radd rmul k YE (rmat.id r0 r1) b c
+      exact scr.sum_congr r0 radd k (fun t => rmul (YE b t) (rmat.mul r0 radd rmul k Hs His t c)) (fun t => rmul (YE b t) (rmat.id r0 r1 t c)) (fun t ht => by rw [hHsHis t ht c hc])
+    rw [h2, rmat.mul_id R r0 r1 radd rneg rmul hR k YE hYEv b hb c hc]
+  rw [hcancel] at hconj_congr
+  rw [hHs_def, hHis_def, hYE_def] at hconj_congr
+  unfold tw.letter_conj; exact hconj_congr
+
+-- Conjugated Frobenius-power generic matrix `ψ s d` (`FrobeniusFactors.lean:103`):
+-> tw.conj_frob_generic_mat (o0 o1 : α) (oadd : α → α → α) (omul : α → α → α) (N k p o0_exp : ℕ)
+    (ι : ℕ → ω → α) (h hinv : ℕ → ℕ → ω) (s d : ℕ) : ℕ → ℕ → (ℕ → ℕ) → α :=
+  tw.letter_conj (mpoly.zero o0) (mpoly.add oadd) (mpoly.mul o0 oadd omul (N * (k * k))) k
+    (fun s' x => mpoly.C o0 (N * (k * k)) (ι s' x)) s h hinv
+    (fun r t => scr.pow (mpoly.one o0 o1 (N * (k * k))) (mpoly.mul o0 oadd omul (N * (k * k)))
+      (tw.letter_conj (mpoly.zero o0) (mpoly.add oadd) (mpoly.mul o0 oadd omul (N * (k * k))) k
+        (fun s' x => mpoly.C o0 (N * (k * k)) (ι s' x)) (tw.zmod_sub N s d) hinv h
+        (fun b c => mpoly.X o0 o1 (N * (k * k)) (tw.zmod_sub N s d * (k * k) + (b * k + c))) r t)
+      ((p ^ o0_exp) ^ d))
+
+-- Helper: `tw.conj_frob_generic_mat` is valid and homogeneous of degree `(p ^ o0_exp) ^ d`:
+private + tw_conj_frob_generic_mat_homog
+    (W : ω → Prop) (w0 w1 : ω) (wadd : ω → ω → ω) (wneg : ω → ω) (wmul : ω → ω → ω)
+    (O : α → Prop) (o0 o1 : α) (oadd : α → α → α) (oneg : α → α) (omul : α → α → α)
+    (hO : SubCommRing O o0 o1 oadd oneg omul)
+    (ι : ℕ → ω → α) (hι : ∀ s, SubRingHom W w0 w1 wadd wneg wmul O o0 o1 oadd oneg omul (ι s))
+    (N k p o0_exp : ℕ) (hN : 1 ≤ N) (h hinv : ℕ → ℕ → ω) (hg : tw.is_gl W w0 w1 wadd wmul k h hinv)
+    (s d : ℕ) (b c : ℕ) (hb : b < k) (hc : c < k) :
+    mpoly.valid O o0 (N * (k * k)) (tw.conj_frob_generic_mat o0 o1 oadd omul N k p o0_exp ι h hinv s d b c) ∧
+    mpoly.is_homog o0 (N * (k * k)) ((p ^ o0_exp) ^ d) (tw.conj_frob_generic_mat o0 o1 oadd omul N k p o0_exp ι h hinv s d b c)
+  have hPR := mpoly.sub_comm_ring O o0 o1 oadd oneg omul hO (N * (k * k))
+  have hC_hom : ∀ s', SubRingHom W w0 w1 wadd wneg wmul (mpoly.valid O o0 (N * (k * k))) (mpoly.zero o0) (mpoly.one o0 o1 (N * (k * k))) (mpoly.add oadd) (mpoly.neg oneg) (mpoly.mul o0 oadd omul (N * (k * k))) (fun x => mpoly.C o0 (N * (k * k)) (ι s' x))
+    intro s'; have hs := hι s'; have hCh := mpoly.C_hom O o0 o1 oadd oneg omul hO (N * (k * k))
+    exact ⟨fun x hx => hCh.map_mem _ (hs.map_mem x hx),
+           by rw [hs.map_zero, hCh.map_zero],
+           by rw [hs.map_one, hCh.map_one],
+           fun x y hx hy => by rw [hs.map_add x y hx hy, hCh.map_add _ _ (hs.map_mem x hx) (hs.map_mem y hy)],
+           fun x y hx hy => by rw [hs.map_mul x y hx hy, hCh.map_mul _ _ (hs.map_mem x hx) (hs.map_mem y hy)]⟩
+  have hC_homog : ∀ c0, mpoly.is_homog o0 (N * (k * k)) 0 (mpoly.C o0 (N * (k * k)) c0)
+    intro c0; exact mpoly.is_homog_monomial o0 (N * (k * k)) 0 sernau.midx_zero c0 (midx.is_midx_zero (N * (k * k))) (midx.deg_zero (N * (k * k)))
+  have hsum_homog : ∀ (deg n : ℕ) (F : ℕ → (ℕ → ℕ) → α), (∀ i < n, mpoly.is_homog o0 (N * (k * k)) deg (F i)) → mpoly.is_homog o0 (N * (k * k)) deg (scr.sum (mpoly.zero o0) (mpoly.add oadd) n F)
+    intro deg n F; apply nat.induct (fun n => (∀ i < n, mpoly.is_homog o0 (N * (k * k)) deg (F i)) → mpoly.is_homog o0 (N * (k * k)) deg (scr.sum (mpoly.zero o0) (mpoly.add oadd) n F))
+    · intro _; rw [scr.sum.zero]; exact mpoly.is_homog_zero o0 (N * (k * k)) deg
+    · intro t iht ht; rw [scr.sum.succ]
+      exact mpoly.is_homog_add O o0 o1 oadd oneg omul hO (N * (k * k)) deg _ _ (iht (fun i hi => ht i (by omega))) (ht t (by omega))
+  have hmulC_homog : ∀ (deg : ℕ) (A B : ℕ → ℕ → (ℕ → ℕ) → α),
+      (∀ r < k, ∀ t < k, mpoly.valid O o0 (N * (k * k)) (A r t) ∧ mpoly.is_homog o0 (N * (k * k)) 0 (A r t)) →
+      (∀ r < k, ∀ t < k, mpoly.valid O o0 (N * (k * k)) (B r t) ∧ mpoly.is_homog o0 (N * (k * k)) deg (B r t)) →
+      ∀ r < k, ∀ t < k, mpoly.is_homog o0 (N * (k * k)) deg (rmat.mul (mpoly.zero o0) (mpoly.add oadd) (mpoly.mul o0 oadd omul (N * (k * k))) k A B r t)
+    intro deg A B hA hB r hr t ht; unfold rmat.mul
+    apply hsum_homog deg k; intro u hu
+    have h1 := mpoly.is_homog_mul O o0 o1 oadd oneg omul hO (N * (k * k)) 0 deg (A r u) (B u t) (hA r hr u hu).1 (hB u hu t ht).1 (hA r hr u hu).2 (hB u hu t ht).2
+    rw [zero_add.nat] at h1; exact h1
+  have hmulR_homog : ∀ (deg : ℕ) (A B : ℕ → ℕ → (ℕ → ℕ) → α),
+      (∀ r < k, ∀ t < k, mpoly.valid O o0 (N * (k * k)) (A r t) ∧ mpoly.is_homog o0 (N * (k * k)) deg (A r t)) →
+      (∀ r < k, ∀ t < k, mpoly.valid O o0 (N * (k * k)) (B r t) ∧ mpoly.is_homog o0 (N * (k * k)) 0 (B r t)) →
+      ∀ r < k, ∀ t < k, mpoly.is_homog o0 (N * (k * k)) deg (rmat.mul (mpoly.zero o0) (mpoly.add oadd) (mpoly.mul o0 oadd omul (N * (k * k))) k A B r t)
+    intro deg A B hA hB r hr t ht; unfold rmat.mul
+    apply hsum_homog deg k; intro u hu
+    have h1 := mpoly.is_homog_mul O o0 o1 oadd oneg omul hO (N * (k * k)) deg 0 (A r u) (B u t) (hA r hr u hu).1 (hB u hu t ht).1 (hA r hr u hu).2 (hB u hu t ht).2
+    rw [add_zero.nat] at h1; exact h1
+  set j := tw.zmod_sub N s d with hj_def
+  have hj_lt : j < N := by rw [hj_def]; exact tw.zmod_sub_lt N s d hN
+  have hX_vh : ∀ p1 < k, ∀ q1 < k, mpoly.valid O o0 (N * (k * k)) (mpoly.X o0 o1 (N * (k * k)) (j * (k * k) + (p1 * k + q1))) ∧ mpoly.is_homog o0 (N * (k * k)) 1 (mpoly.X o0 o1 (N * (k * k)) (j * (k * k) + (p1 * k + q1)))
+    intro p1 hp1 q1 hq1
+    have hu : j * (k * k) + (p1 * k + q1) < N * (k * k)
+      have h1 : p1 * k + q1 < k * k := by nlinarith
+      have h2 : (j + 1) * (k * k) ≤ N * (k * k) := mul_le_mul_right.nat (k * k) (j + 1) N (by omega)
+      have h3 : (j + 1) * (k * k) = j * (k * k) + k * k := by ring
+      omega
+    exact ⟨mpoly.X_valid O o0 o1 oadd oneg omul hO (N * (k * k)) (j * (k * k) + (p1 * k + q1)), mpoly.is_homog_monomial o0 (N * (k * k)) 1 (sernau.midx_single (j * (k * k) + (p1 * k + q1)) 1) o1 (midx.is_midx_single (N * (k * k)) (j * (k * k) + (p1 * k + q1)) 1 hu) (midx.deg_single (N * (k * k)) (j * (k * k) + (p1 * k + q1)) 1 hu)⟩
+  set M1 := tw.letter_conj (mpoly.zero o0) (mpoly.add oadd) (mpoly.mul o0 oadd omul (N * (k * k))) k (fun s' x => mpoly.C o0 (N * (k * k)) (ι s' x)) j hinv h (fun p1 q1 => mpoly.X o0 o1 (N * (k * k)) (j * (k * k) + (p1 * k + q1))) with hM1_def
+  have hM1_v : rmat.valid (mpoly.valid O o0 (N * (k * k))) k M1 := by rw [hM1_def]; exact tw.letter_conj_valid W w0 w1 wadd wneg wmul _ _ _ _ _ _ hPR (fun s' x => mpoly.C o0 (N * (k * k)) (ι s' x)) hC_hom k j hinv h (tw.is_gl_symm W w0 w1 wadd wmul k h hinv hg) (fun p1 q1 => mpoly.X o0 o1 (N * (k * k)) (j * (k * k) + (p1 * k + q1))) (fun p1 hp1 q1 hq1 => (hX_vh p1 hp1 q1 hq1).1)
+  have hM1_h : ∀ r < k, ∀ t < k, mpoly.is_homog o0 (N * (k * k)) 1 (M1 r t)
+    intro r hr t ht; rw [hM1_def]; unfold tw.letter_conj
+    have hL_v := rmat.mul_valid _ _ _ _ _ _ hPR k (fun p1 q1 => mpoly.C o0 (N * (k * k)) (ι j (hinv p1 q1))) (fun p1 q1 => mpoly.X o0 o1 (N * (k * k)) (j * (k * k) + (p1 * k + q1))) (fun p1 hp1 q1 hq1 => (hC_hom j).map_mem _ (hg.2.1 p1 hp1 q1 hq1)) (fun p1 hp1 q1 hq1 => (hX_vh p1 hp1 q1 hq1).1)
+    have hL_h := hmulC_homog 1 (fun p1 q1 => mpoly.C o0 (N * (k * k)) (ι j (hinv p1 q1))) (fun p1 q1 => mpoly.X o0 o1 (N * (k * k)) (j * (k * k) + (p1 * k + q1))) (fun p1 hp1 q1 hq1 => ⟨(hC_hom j).map_mem _ (hg.2.1 p1 hp1 q1 hq1), hC_homog _⟩) hX_vh
+    exact hmulR_homog 1 (rmat.mul (mpoly.zero o0) (mpoly.add oadd) (mpoly.mul o0 oadd omul (N * (k * k))) k (fun p1 q1 => mpoly.C o0 (N * (k * k)) (ι j (hinv p1 q1))) (fun p1 q1 => mpoly.X o0 o1 (N * (k * k)) (j * (k * k) + (p1 * k + q1)))) (fun p1 q1 => mpoly.C o0 (N * (k * k)) (ι j (h p1 q1))) (fun p1 hp1 q1 hq1 => ⟨hL_v p1 hp1 q1 hq1, hL_h p1 hp1 q1 hq1⟩) (fun p1 hp1 q1 hq1 => ⟨(hC_hom j).map_mem _ (hg.1 p1 hp1 q1 hq1), hC_homog _⟩) r hr t ht
+  have hpow_homog : ∀ (f : (ℕ → ℕ) → α), mpoly.valid O o0 (N * (k * k)) f → mpoly.is_homog o0 (N * (k * k)) 1 f →
+      ∀ e, mpoly.is_homog o0 (N * (k * k)) e (scr.pow (mpoly.one o0 o1 (N * (k * k))) (mpoly.mul o0 oadd omul (N * (k * k))) f e)
+    intro f hfv hfh e; apply nat.induct (fun e => mpoly.is_homog o0 (N * (k * k)) e (scr.pow (mpoly.one o0 o1 (N * (k * k))) (mpoly.mul o0 oadd omul (N * (k * k))) f e))
+    · rw [scr.pow_zero]; exact hC_homog o1
+    · intro t iht; rw [scr.pow_succ]
+      exact mpoly.is_homog_mul O o0 o1 oadd oneg omul hO (N * (k * k)) t 1 _ f (scr.pow_mem _ _ _ _ _ _ hPR f hfv t) hfv iht hfh
+  set M2 : ℕ → ℕ → (ℕ → ℕ) → α := fun r t => scr.pow (mpoly.one o0 o1 (N * (k * k))) (mpoly.mul o0 oadd omul (N * (k * k))) (M1 r t) ((p ^ o0_exp) ^ d) with hM2_def
+  have hM2_vh : ∀ r < k, ∀ t < k, mpoly.valid O o0 (N * (k * k)) (M2 r t) ∧ mpoly.is_homog o0 (N * (k * k)) ((p ^ o0_exp) ^ d) (M2 r t)
+    intro r hr t ht; rw [hM2_def]
+    exact ⟨scr.pow_mem _ _ _ _ _ _ hPR _ (hM1_v r hr t ht) _, hpow_homog _ (hM1_v r hr t ht) (hM1_h r hr t ht) _⟩
+  unfold tw.conj_frob_generic_mat; rw [← hj_def, ← hM1_def, ← hM2_def]
+  refine ⟨tw.letter_conj_valid W w0 w1 wadd wneg wmul _ _ _ _ _ _ hPR _ hC_hom k s h hinv hg M2 (fun r hr t ht => (hM2_vh r hr t ht).1) b hb c hc, ?_⟩
+  unfold tw.letter_conj
+  have hL2_v := rmat.mul_valid _ _ _ _ _ _ hPR k (fun p1 q1 => mpoly.C o0 (N * (k * k)) (ι s (h p1 q1))) M2 (fun p1 hp1 q1 hq1 => (hC_hom s).map_mem _ (hg.1 p1 hp1 q1 hq1)) (fun p1 hp1 q1 hq1 => (hM2_vh p1 hp1 q1 hq1).1)
+  have hL2_h := hmulC_homog ((p ^ o0_exp) ^ d) (fun p1 q1 => mpoly.C o0 (N * (k * k)) (ι s (h p1 q1))) M2 (fun p1 hp1 q1 hq1 => ⟨(hC_hom s).map_mem _ (hg.1 p1 hp1 q1 hq1), hC_homog _⟩) hM2_vh
+  exact hmulR_homog ((p ^ o0_exp) ^ d) (rmat.mul (mpoly.zero o0) (mpoly.add oadd) (mpoly.mul o0 oadd omul (N * (k * k))) k (fun p1 q1 => mpoly.C o0 (N * (k * k)) (ι s (h p1 q1))) M2) (fun p1 q1 => mpoly.C o0 (N * (k * k)) (ι s (hinv p1 q1))) (fun p1 hp1 q1 hq1 => ⟨hL2_v p1 hp1 q1 hq1, hL2_h p1 hp1 q1 hq1⟩) (fun p1 hp1 q1 hq1 => ⟨(hC_hom s).map_mem _ (hg.2.1 p1 hp1 q1 hq1), hC_homog _⟩) b hb c hc
+
+-- `tw.pow_dvd_coeff_conj_frob_operator` (`FrobeniusFactors.lean:102`):
++ tw.pow_dvd_coeff_conj_frob_operator
+    (N : ℕ) (W : ω → Prop) (w0 w1 : ω) (wadd : ω → ω → ω) (wneg : ω → ω) (wmul : ω → ω → ω)
+    (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (res : ω → ℕ)
+    (O : α → Prop) (o0 o1 : α) (oadd : α → α → α) (oneg : α → α) (omul : α → α → α)
+    (p o0_exp : ℕ) (ι : ℕ → ω → α) (isEven : ℕ → Prop) (w : α)
+    (hT : TwistingData N W w0 w1 wadd wneg wmul q fadd fneg fmul finv res O o0 o1 oadd oneg omul p o0_exp ι isEven w)
+    (k n ell a a' i c : ℕ) (ha_lt : a < k) (ha'_lt : a' < k) (ha : a + 1 = a') (hi : i < N)
+    (hn : N * (n * (k * (ell + 2))) ≤ (p ^ o0_exp) ^ ell) (hl : ell ≤ N)
+    (h hinv : ℕ → ℕ → ω) (hg : tw.is_gl W w0 w1 wadd wmul k h hinv)
+    (β_idx γ_idx : ℕ) (hβ : β_idx < tw.mdeg_card N k n) (hγ : γ_idx < tw.mdeg_card N k n)
+    (ν : ℕ → ℕ) (hν : sernau.is_midx (N * (k * k)) ν)
+    (he : ∀ j < N, j ≠ i → cm.row_wt k (tw.index_weight p o0_exp ell a a') (tw.midx_curry k j ν) = cm.col_wt k (tw.index_weight p o0_exp ell a a') (tw.midx_curry k j ν))
+    (hgap : (2 * (c : ℝ) + 1) < |midx.weight (k * N) (tw.excess_weight N p o0_exp isEven ((i + ell) % N) a a') (tw.mdeg_at N k n β_idx) - cm.row_wt k (tw.index_weight p o0_exp ell a a') (tw.midx_curry k i ν)|) :
+    scr.dvd O omul (scr.pow o1 omul w c)
+      (tw.frob_operator (mpoly.zero o0) (mpoly.one o0 o1 (N * (k * k))) (mpoly.add oadd) (mpoly.neg oneg) (mpoly.mul o0 oadd omul (N * (k * k))) N k n isEven a' ell
+        (tw.conj_frob_generic_mat o0 o1 oadd omul N k p o0_exp ι h hinv) β_idx γ_idx ν)
+  have hO := hT.ring_R
+  have hN := hT.N_pos
+  have hPR := mpoly.sub_comm_ring O o0 o1 oadd oneg omul hO (N * (k * k))
+  have hF_ad := tw.adic_filt_real_filt O o0 o1 oadd oneg omul hO w hT.w_mem
+  set P := p ^ o0_exp with hP_def
+  have hP5 : 5 ≤ P := by rw [hP_def]; exact hT.five_le_P
+  have hP_pos : (0 : ℝ) < (P : ℝ) := by have := tw.one_lt_P p o0_exp hT.five_le_P; rw [← hP_def] at this; linarith
+  have hP_pow_pos : ∀ m, (0 : ℝ) < ((P ^ m : ℕ) : ℝ)
+    intro m
+    have h1 : 1 ≤ P ^ m := by have := tw.nat_pow_mono P (by omega) 0 m (by omega); rw [pow_zero.nat] at this; exact this
+    have hc := (cast_le.real 1 (P ^ m)).mpr h1; rw [cast_one.real] at hc; linarith
+  have hP_pow_ne : ∀ m, ((P ^ m : ℕ) : ℝ) ≠ (0 : ℝ) := fun m => by have := hP_pow_pos m; linarith
+  have hP_pow_le : ∀ m1 m2, m1 ≤ m2 → ((P ^ m1 : ℕ) : ℝ) ≤ ((P ^ m2 : ℕ) : ℝ) := fun m1 m2 hle => (cast_le.real _ _).mpr (tw.nat_pow_mono P (by omega) m1 m2 hle)
+  have hP_pow_add : ∀ m1 m2, ((P ^ (m1 + m2) : ℕ) : ℝ) = ((P ^ m1 : ℕ) : ℝ) * ((P ^ m2 : ℕ) : ℝ) := fun m1 m2 => by rw [pow_add.nat, cast_mul.real]
+  set Q_r : ℝ := ((P ^ N : ℕ) : ℝ) with hQ_def
+  have hQ_pos : (0 : ℝ) < Q_r := by rw [hQ_def]; exact hP_pow_pos N
+  have hQ_ne : Q_r ≠ (0 : ℝ) := by linarith
+  -- Choose sign `ε ∈ {-1, 1}` matching the sign of `excess(β) - row_wt(ν_i)`!
+  set Δ : ℝ := midx.weight (k * N) (tw.excess_weight N p o0_exp isEven ((i + ell) % N) a a') (tw.mdeg_at N k n β_idx) - cm.row_wt k (tw.index_weight p o0_exp ell a a') (tw.midx_curry k i ν) with hΔ_def
+  set ε : ℝ := if (0 : ℝ) ≤ Δ then (1 : ℝ) else -(1 : ℝ) with hε_def
+  have hε_abs : ε * Δ = |Δ|
+    rw [hε_def]; by_cases h0 : (0 : ℝ) ≤ Δ
+    · rw [if_pos h0, abs_of_nonneg.real Δ h0]; ring
+    · rw [if_neg h0, abs_of_neg.real Δ (by linarith)]; ring
+  have hε_bnd : -(1 : ℝ) ≤ ε ∧ ε ≤ (1 : ℝ)
+    rw [hε_def]; by_cases h0 : (0 : ℝ) ≤ Δ; (rw [if_pos h0]; exact ⟨by linarith, by linarith⟩); (rw [if_neg h0]; exact ⟨by linarith, by linarith⟩)
+  -- Weights `A m b`, `ω u`, `α_w s d b`, `x_w v`, `u_err`:
+  set A : ℕ → ℕ → ℝ := fun m b => tw.index_weight p o0_exp ell a a' b * (ε / 2 * ((P ^ m : ℕ) : ℝ) / Q_r) with hA_def
+  set u_err : ℝ := (1 : ℝ) / (2 * ((P ^ ell : ℕ) : ℝ)) with hu_def
+  have hu_nn : (0 : ℝ) ≤ u_err
+    rw [hu_def]; have hp := hP_pow_pos ell; exact le_of_lt.real (div_pos.real (1 : ℝ) (2 * ((P ^ ell : ℕ) : ℝ)) (by linarith) (by linarith))
+  have hiw_bnd : ∀ b, -((1 : ℝ) / ((P ^ ell : ℕ) : ℝ)) ≤ tw.index_weight p o0_exp ell a a' b ∧ tw.index_weight p o0_exp ell a a' b ≤ (1 : ℝ) / ((P ^ ell : ℕ) : ℝ)
+    intro b; unfold tw.index_weight; rw [← hP_def]
+    have hp := hP_pow_pos ell; have hne := hP_pow_ne ell
+    have hnum : -(1 : ℝ) ≤ ((if b = a' then (1 : ℝ) else (0 : ℝ)) - (if b = a then (1 : ℝ) else (0 : ℝ))) ∧ ((if b = a' then (1 : ℝ) else (0 : ℝ)) - (if b = a then (1 : ℝ) else (0 : ℝ))) ≤ (1 : ℝ)
+      by_cases h1 : b = a'
+      · have h2 : b ≠ a := by omega
+        rw [if_pos h1, if_neg h2]; exact ⟨by linarith, by linarith⟩
+      · rw [if_neg h1]; by_cases h2 : b = a; (rw [if_pos h2]; exact ⟨by linarith, by linarith⟩); (rw [if_neg h2]; exact ⟨by linarith, by linarith⟩)
+    have hd1 := mul_div_cancel.real ((if b = a' then (1 : ℝ) else (0 : ℝ)) - (if b = a then (1 : ℝ) else (0 : ℝ))) ((P ^ ell : ℕ) : ℝ) hne
+    have hd2 := mul_div_cancel.real (1 : ℝ) ((P ^ ell : ℕ) : ℝ) hne
+    constructor; nlinarith; nlinarith
+  have hA_bnd : ∀ m b, m ≤ N → -(u_err) ≤ A m b ∧ A m b ≤ u_err
+    intro m b hm; rw [hA_def, hu_def]
+    have hpm_le : ((P ^ m : ℕ) : ℝ) ≤ Q_r := by rw [hQ_def]; exact hP_pow_le m N hm
+    have hpm_nn : (0 : ℝ) ≤ ((P ^ m : ℕ) : ℝ) := le_of_lt.real (hP_pow_pos m)
+    have hpe_pos := hP_pow_pos ell; have hpe_ne := hP_pow_ne ell
+    have hmul_eq : (ε / 2 * ((P ^ m : ℕ) : ℝ) / Q_r) * Q_r = ε / 2 * ((P ^ m : ℕ) : ℝ) := mul_div_cancel.real _ Q_r hQ_ne
+    have hfac : -((1 : ℝ) / 2) ≤ ε / 2 * ((P ^ m : ℕ) : ℝ) / Q_r ∧ ε / 2 * ((P ^ m : ℕ) : ℝ) / Q_r ≤ (1 : ℝ) / 2
+      constructor; nlinarith [hε_bnd.1, hε_bnd.2]; nlinarith [hε_bnd.1, hε_bnd.2]
+    have hiw := hiw_bnd b
+    have h2pe_ne : 2 * ((P ^ ell : ℕ) : ℝ) ≠ (0 : ℝ) := by linarith
+    have hu_eq : ((1 : ℝ) / (2 * ((P ^ ell : ℕ) : ℝ))) * (2 * ((P ^ ell : ℕ) : ℝ)) = (1 : ℝ) := mul_div_cancel.real 1 _ h2pe_ne
+    have h1pe_eq : ((1 : ℝ) / ((P ^ ell : ℕ) : ℝ)) * ((P ^ ell : ℕ) : ℝ) = (1 : ℝ) := mul_div_cancel.real 1 _ hpe_ne
+    have hprod_le : (1 : ℝ) / ((P ^ ell : ℕ) : ℝ) * ((1 : ℝ) / 2) = (1 : ℝ) / (2 * ((P ^ ell : ℕ) : ℝ))
+      have h1 : ((1 : ℝ) / ((P ^ ell : ℕ) : ℝ) * ((1 : ℝ) / 2)) * (2 * ((P ^ ell : ℕ) : ℝ)) = (1 : ℝ) := by linear_combination h1pe_eq
+      nlinarith
+    have h2 : -( ((1 : ℝ) / ((P ^ ell : ℕ) : ℝ)) * ((1 : ℝ) / 2) ) ≤ tw.index_weight p o0_exp ell a a' b * (ε / 2 * ((P ^ m : ℕ) : ℝ) / Q_r) ∧
+        tw.index_weight p o0_exp ell a a' b * (ε / 2 * ((P ^ m : ℕ) : ℝ) / Q_r) ≤ ((1 : ℝ) / ((P ^ ell : ℕ) : ℝ)) * ((1 : ℝ) / 2)
+      constructor <;> nlinarith
+    rw [hprod_le] at h2; exact h2
+  have hA_shift : ∀ m d b, A (d + m) b = ((P ^ d : ℕ) : ℝ) * A m b
+    intro m d b; rw [hA_def, hP_pow_add d m]
+    have h1 : (ε / 2 * (((P ^ d : ℕ) : ℝ) * ((P ^ m : ℕ) : ℝ)) / Q_r) * Q_r = ((P ^ d : ℕ) : ℝ) * ((ε / 2 * ((P ^ m : ℕ) : ℝ) / Q_r) * Q_r)
+      rw [mul_div_cancel.real _ Q_r hQ_ne, mul_div_cancel.real _ Q_r hQ_ne]; ring
+    have h2 : ε / 2 * (((P ^ d : ℕ) : ℝ) * ((P ^ m : ℕ) : ℝ)) / Q_r = ((P ^ d : ℕ) : ℝ) * (ε / 2 * ((P ^ m : ℕ) : ℝ) / Q_r)
+      nlinarith
+    rw [h2]; ring
+  set ω : ℕ → ℝ := fun u =>
+    if u / (k * k) = i then A N ((u % (k * k)) / k)
+    else A (tw.zmod_sub N (u / (k * k)) i) ((u % (k * k)) / k) - A (tw.zmod_sub N (u / (k * k)) i) ((u % (k * k)) % k) with hω_def
+  have hω_bnd : ∀ u, -(2 * u_err) ≤ ω u ∧ ω u ≤ 2 * u_err
+    intro u; rw [hω_def]
+    by_cases hji : u / (k * k) = i
+    · rw [if_pos hji]; have h1 := hA_bnd N ((u % (k * k)) / k) (by omega); exact ⟨by linarith, by linarith⟩
+    · rw [if_neg hji]
+      have hlt : tw.zmod_sub N (u / (k * k)) i < N := tw.zmod_sub_lt N _ i hN
+      have h1 := hA_bnd (tw.zmod_sub N (u / (k * k)) i) ((u % (k * k)) / k) (by omega)
+      have h2 := hA_bnd (tw.zmod_sub N (u / (k * k)) i) ((u % (k * k)) % k) (by omega)
+      exact ⟨by linarith, by linarith⟩
+  have h2u_eq : 2 * u_err = (1 : ℝ) / ((P ^ ell : ℕ) : ℝ)
+    rw [hu_def]
+    have hpe_pos := hP_pow_pos ell; have hpe_ne := hP_pow_ne ell
+    have h2ne : 2 * ((P ^ ell : ℕ) : ℝ) ≠ (0 : ℝ) := by linarith
+    have h1 := mul_div_cancel.real (1 : ℝ) (2 * ((P ^ ell : ℕ) : ℝ)) h2ne
+    have h2 := mul_div_cancel.real (1 : ℝ) ((P ^ ell : ℕ) : ℝ) hpe_ne
+    nlinarith
+  set α_w : ℕ → ℕ → ℕ → ℝ := fun s d b => A (d + tw.zmod_sub N (tw.zmod_sub N s d) i) b with hαw_def
+  set x_w : ℕ → ℝ := fun v => tw.excess_weight N p o0_exp isEven ((i + ell) % N) a a' v * (ε / 2) with hxw_def
+  -- Apply `tw.frob_operator_mem` with `G := tw.gauss_filt O o0 (N * (k * k)) (tw.adic_filt O o1 omul w) ω`!
+  have hG_rf := tw.gauss_filt_real_filt O o0 o1 oadd oneg omul hO (N * (k * k)) (tw.adic_filt O o1 omul w) hF_ad ω
+  have hα0 : ∀ s < N, ∀ b < k, -(u_err) ≤ α_w s 0 b ∧ α_w s 0 b ≤ u_err
+    intro s _ b _; rw [hαw_def, zero_add.nat]
+    exact hA_bnd _ b (by have := tw.zmod_sub_lt N (tw.zmod_sub N s 0) i hN; omega)
+  have hα_sum : ∀ s < N, ∀ d, (∑ b < k, α_w s d b) = (0 : ℝ)
+    intro s _ d
+    have h1 : ∀ m, (∑ b < m, α_w s d b) = (∑ b < m, tw.index_weight p o0_exp ell a a' b) * (ε / 2 * ((P ^ (d + tw.zmod_sub N (tw.zmod_sub N s d) i) : ℕ) : ℝ) / Q_r)
+      intro m; apply nat.induct (fun m => (∑ b < m, α_w s d b) = (∑ b < m, tw.index_weight p o0_exp ell a a' b) * (ε / 2 * ((P ^ (d + tw.zmod_sub N (tw.zmod_sub N s d) i) : ℕ) : ℝ) / Q_r))
+      · rw [sum_below_zero, sum_below_zero]; ring
+      · intro t iht; rw [sum_below_succ, sum_below_succ, iht, hαw_def, hA_def]; ring
+    rw [h1 k]
+    have hiw_sum : (∑ b < k, tw.index_weight p o0_exp ell a a' b) = (0 : ℝ)
+      have hz_div : (0 : ℝ) / ((P ^ ell : ℕ) : ℝ) = (0 : ℝ)
+        have h0 := mul_div_cancel.real (0 : ℝ) ((P ^ ell : ℕ) : ℝ) (hP_pow_ne ell)
+        nlinarith [hP_pow_pos ell]
+      have h2 : ∀ m, (∑ b < m, tw.index_weight p o0_exp ell a a' b) =
+          (((if a' < m then (1 : ℝ) else (0 : ℝ)) - (if a < m then (1 : ℝ) else (0 : ℝ))) / ((P ^ ell : ℕ) : ℝ))
+        intro m; apply nat.induct (fun m => (∑ b < m, tw.index_weight p o0_exp ell a a' b) = (((if a' < m then (1 : ℝ) else (0 : ℝ)) - (if a < m then (1 : ℝ) else (0 : ℝ))) / ((P ^ ell : ℕ) : ℝ)))
+        · rw [sum_below_zero, if_neg (by omega), if_neg (by omega)]
+          have h00 : (0 : ℝ) - (0 : ℝ) = (0 : ℝ) := by ring
+          rw [h00, hz_div]
+        · intro t iht; rw [sum_below_succ, iht]; unfold tw.index_weight; rw [← hP_def]
+          have hne := hP_pow_ne ell
+          have hadd_div : ∀ x y : ℝ, x / ((P ^ ell : ℕ) : ℝ) + y / ((P ^ ell : ℕ) : ℝ) = (x + y) / ((P ^ ell : ℕ) : ℝ)
+            intro x y; have h0 : (x / ((P ^ ell : ℕ) : ℝ) + y / ((P ^ ell : ℕ) : ℝ)) * ((P ^ ell : ℕ) : ℝ) = ((x + y) / ((P ^ ell : ℕ) : ℝ)) * ((P ^ ell : ℕ) : ℝ)
+              have ha : (x / ((P ^ ell : ℕ) : ℝ) + y / ((P ^ ell : ℕ) : ℝ)) * ((P ^ ell : ℕ) : ℝ) = (x / ((P ^ ell : ℕ) : ℝ)) * ((P ^ ell : ℕ) : ℝ) + (y / ((P ^ ell : ℕ) : ℝ)) * ((P ^ ell : ℕ) : ℝ) := by ring
+              rw [ha, mul_div_cancel.real x _ hne, mul_div_cancel.real y _ hne, mul_div_cancel.real (x + y) _ hne]
+            nlinarith [hP_pow_pos ell]
+          rw [hadd_div]
+          have hstep : ∀ x0 : ℕ, (if x0 < t then (1 : ℝ) else (0 : ℝ)) + (if t = x0 then (1 : ℝ) else (0 : ℝ)) = if x0 < t + 1 then (1 : ℝ) else (0 : ℝ)
+            intro x0; by_cases hlt : x0 < t
+            · rw [if_pos hlt, if_neg (by omega), if_pos (by omega)]; ring
+            · by_cases heq : t = x0
+              · rw [if_neg hlt, if_pos heq, if_pos (by omega)]; ring
+              · rw [if_neg hlt, if_neg heq, if_neg (by omega)]; ring
+          have hnum : ((if a' < t then (1 : ℝ) else (0 : ℝ)) - (if a < t then (1 : ℝ) else (0 : ℝ))) + ((if t = a' then (1 : ℝ) else (0 : ℝ)) - (if t = a then (1 : ℝ) else (0 : ℝ))) = (if a' < t + 1 then (1 : ℝ) else (0 : ℝ)) - (if a < t + 1 then (1 : ℝ) else (0 : ℝ))
+            linarith [hstep a', hstep a]
+          rw [hnum]
+      rw [h2 k, if_pos ha'_lt, if_pos ha_lt]
+      have h11 : (1 : ℝ) - (1 : ℝ) = (0 : ℝ) := by ring
+      rw [h11, hz_div]
+    rw [hiw_sum]; ring
+  -- Check `hx` matching `x_w (b * N + s)` with `± α_w s (ell + deep_indicator) b`:
+  have hx_eq : ∀ b < k, ∀ s < N, x_w (b * N + s) = (if isEven s then (1 : ℝ) else -(1 : ℝ)) * α_w s (ell + tw.deep_indicator N isEven a' (b * N + s)) b
+    intro b _ s hs
+    have hdiv := rh_hecke.thd_mul_add_div N b s hs
+    have hmod := rh_hecke.thd_mul_add_mod N b s hs
+    have hP_cancel : ∀ m, ((1 : ℝ) / ((P ^ ell : ℕ) : ℝ)) * (ε / 2 * ((P ^ (ell + m) : ℕ) : ℝ) / Q_r) = ((P ^ m : ℕ) : ℝ) / Q_r * (ε / 2)
+      intro m
+      have hpe_pos := hP_pow_pos ell; have hpe_ne := hP_pow_ne ell
+      have h1 : (((1 : ℝ) / ((P ^ ell : ℕ) : ℝ)) * (ε / 2 * ((P ^ (ell + m) : ℕ) : ℝ) / Q_r)) * (((P ^ ell : ℕ) : ℝ) * Q_r) =
+          (((P ^ m : ℕ) : ℝ) / Q_r * (ε / 2)) * (((P ^ ell : ℕ) : ℝ) * Q_r)
+        have ha1 : (((1 : ℝ) / ((P ^ ell : ℕ) : ℝ)) * (ε / 2 * ((P ^ (ell + m) : ℕ) : ℝ) / Q_r)) * (((P ^ ell : ℕ) : ℝ) * Q_r) =
+            (((1 : ℝ) / ((P ^ ell : ℕ) : ℝ)) * ((P ^ ell : ℕ) : ℝ)) * ((ε / 2 * ((P ^ (ell + m) : ℕ) : ℝ) / Q_r) * Q_r) := by ring
+        have ha2 : (((P ^ m : ℕ) : ℝ) / Q_r * (ε / 2)) * (((P ^ ell : ℕ) : ℝ) * Q_r) =
+            (((P ^ m : ℕ) : ℝ) / Q_r * Q_r) * (ε / 2 * ((P ^ ell : ℕ) : ℝ)) := by ring
+        rw [ha1, ha2, mul_div_cancel.real 1 _ hpe_ne, mul_div_cancel.real _ Q_r hQ_ne, mul_div_cancel.real _ Q_r hQ_ne, hP_pow_add ell m]; ring
+      nlinarith [mul_pos.real hpe_pos hQ_pos]
+    have hrv_eq : b * N + s = tw.root_var N isEven a a' s ↔ b = (if isEven s then a' else a)
+      unfold tw.root_var; rw [tw.mod_lt_eq s N hs]; constructor
+      · intro heq; have hd : (b * N + s) / N = ((if isEven s then a' else a) * N + s) / N := by rw [heq]
+        rw [hdiv, rh_hecke.thd_mul_add_div N (if isEven s then a' else a) s hs] at hd; exact hd
+      · intro heq; rw [heq]
+    have hrv_eq2 : b * N + s = tw.root_var N isEven a' a s ↔ b = (if isEven s then a else a')
+      unfold tw.root_var; rw [tw.mod_lt_eq s N hs]; constructor
+      · intro heq; have hd : (b * N + s) / N = ((if isEven s then a else a') * N + s) / N := by rw [heq]
+        rw [hdiv, rh_hecke.thd_mul_add_div N (if isEven s then a else a') s hs] at hd; exact hd
+      · intro heq; rw [heq]
+    have hzm1 : tw.zmod_sub N (tw.zmod_sub N s (ell + 1)) i = tw.zmod_sub N (s + N - 1) ((i + ell) % N)
+      have h1 := tw.zmod_sub_shift_one N s ell i hN
+      rw [tw.mod_lt_eq s N hs] at h1; exact h1
+    have hzm0 : tw.zmod_sub N (tw.zmod_sub N s ell) i = tw.zmod_sub N s ((i + ell) % N)
+      rw [tw.zmod_sub_sub N s ell i hN, tw.zmod_sub_mod_right N s (i + ell) hN]
+      have e1 : ell + i = i + ell := by omega
+      rw [e1]
+    rw [hxw_def, hαw_def, hA_def]; unfold tw.excess_weight tw.index_weight tw.deep_indicator
+    rw [hmod, hdiv, ← hP_def, ← hQ_def]
+    by_cases hba' : b = a'
+    · have hba : b ≠ a := by omega
+      rw [if_pos hba', if_neg hba]
+      by_cases he0 : isEven s
+      · have h1 : b * N + s = tw.root_var N isEven a a' s := hrv_eq.mpr (by rw [if_pos he0]; exact hba')
+        have h2 : b * N + s ≠ tw.root_var N isEven a' a s
+          intro hc; have ht := hrv_eq2.mp hc; rw [if_pos he0] at ht; exact hba ht
+        have hdi : isEven s ↔ a' ≤ b := ⟨fun _ => by omega, fun _ => he0⟩
+        rw [if_pos he0, if_pos h1, if_neg h2, if_pos hdi, hzm1]
+        have e1 : ell + 1 + tw.zmod_sub N (s + N - 1) ((i + ell) % N) = ell + (1 + tw.zmod_sub N (s + N - 1) ((i + ell) % N)) := by omega
+        rw [e1]
+        have hpc := hP_cancel (1 + tw.zmod_sub N (s + N - 1) ((i + ell) % N))
+        have hsub0 : (1 : ℝ) - (0 : ℝ) = (1 : ℝ) := by ring
+        have hsubx : ((P ^ (1 + tw.zmod_sub N (s + N - 1) ((i + ell) % N)) : ℕ) : ℝ) - (0 : ℝ) = ((P ^ (1 + tw.zmod_sub N (s + N - 1) ((i + ell) % N)) : ℕ) : ℝ) := by ring
+        rw [hsub0, hsubx]; linarith
+      · have h1 : b * N + s ≠ tw.root_var N isEven a a' s
+          intro hc; have ht := hrv_eq.mp hc; rw [if_neg he0] at ht; exact hba ht
+        have h2 : b * N + s = tw.root_var N isEven a' a s := hrv_eq2.mpr (by rw [if_neg he0]; exact hba')
+        have hdi : ¬ (isEven s ↔ a' ≤ b)
+          intro hc; exact he0 (hc.mpr (by omega))
+        rw [if_neg he0, if_neg h1, if_pos h2, if_neg hdi, add_zero.nat, hzm0]
+        have hpc := hP_cancel (tw.zmod_sub N s ((i + ell) % N))
+        have hsub0 : (1 : ℝ) - (0 : ℝ) = (1 : ℝ) := by ring
+        have hneg_div : ((0 : ℝ) - ((P ^ tw.zmod_sub N s ((i + ell) % N) : ℕ) : ℝ)) / Q_r = -(((P ^ tw.zmod_sub N s ((i + ell) % N) : ℕ) : ℝ) / Q_r)
+          have h0 : (((0 : ℝ) - ((P ^ tw.zmod_sub N s ((i + ell) % N) : ℕ) : ℝ)) / Q_r) * Q_r = (-(((P ^ tw.zmod_sub N s ((i + ell) % N) : ℕ) : ℝ) / Q_r)) * Q_r
+            rw [mul_div_cancel.real _ Q_r hQ_ne]
+            have h3 : (-(((P ^ tw.zmod_sub N s ((i + ell) % N) : ℕ) : ℝ) / Q_r)) * Q_r = -((((P ^ tw.zmod_sub N s ((i + ell) % N) : ℕ) : ℝ) / Q_r) * Q_r) := by ring
+            rw [h3, mul_div_cancel.real _ Q_r hQ_ne]; ring
+          nlinarith
+        rw [hsub0, hneg_div]; linarith
+    · rw [if_neg hba']
+      by_cases hba : b = a
+      · rw [if_pos hba]
+        have h01 : ((0 : ℝ) - (1 : ℝ)) / ((P ^ ell : ℕ) : ℝ) = -((1 : ℝ) / ((P ^ ell : ℕ) : ℝ))
+          have hpe_pos := hP_pow_pos ell; have hpe_ne := hP_pow_ne ell
+          have h0 : (((0 : ℝ) - (1 : ℝ)) / ((P ^ ell : ℕ) : ℝ)) * ((P ^ ell : ℕ) : ℝ) = (-((1 : ℝ) / ((P ^ ell : ℕ) : ℝ))) * ((P ^ ell : ℕ) : ℝ)
+            rw [mul_div_cancel.real _ _ hpe_ne]
+            have h3 : (-((1 : ℝ) / ((P ^ ell : ℕ) : ℝ))) * ((P ^ ell : ℕ) : ℝ) = -(((1 : ℝ) / ((P ^ ell : ℕ) : ℝ)) * ((P ^ ell : ℕ) : ℝ)) := by ring
+            rw [h3, mul_div_cancel.real 1 _ hpe_ne]; ring
+          nlinarith
+        by_cases he0 : isEven s
+        · have h1 : b * N + s ≠ tw.root_var N isEven a a' s
+            intro hc; have ht := hrv_eq.mp hc; rw [if_pos he0] at ht; exact hba' ht
+          have h2 : b * N + s = tw.root_var N isEven a' a s := hrv_eq2.mpr (by rw [if_pos he0]; exact hba)
+          have hdi : ¬ (isEven s ↔ a' ≤ b)
+            intro hc; have := hc.mp he0; omega
+          rw [if_pos he0, if_neg h1, if_pos h2, if_neg hdi, add_zero.nat, hzm0, h01]
+          have hpc := hP_cancel (tw.zmod_sub N s ((i + ell) % N))
+          have hneg_div : ((0 : ℝ) - ((P ^ tw.zmod_sub N s ((i + ell) % N) : ℕ) : ℝ)) / Q_r = -(((P ^ tw.zmod_sub N s ((i + ell) % N) : ℕ) : ℝ) / Q_r)
+            have h0 : (((0 : ℝ) - ((P ^ tw.zmod_sub N s ((i + ell) % N) : ℕ) : ℝ)) / Q_r) * Q_r = (-(((P ^ tw.zmod_sub N s ((i + ell) % N) : ℕ) : ℝ) / Q_r)) * Q_r
+              rw [mul_div_cancel.real _ Q_r hQ_ne]
+              have h3 : (-(((P ^ tw.zmod_sub N s ((i + ell) % N) : ℕ) : ℝ) / Q_r)) * Q_r = -((((P ^ tw.zmod_sub N s ((i + ell) % N) : ℕ) : ℝ) / Q_r) * Q_r) := by ring
+              rw [h3, mul_div_cancel.real _ Q_r hQ_ne]; ring
+            nlinarith
+          rw [hneg_div]; linarith
+        · have h1 : b * N + s = tw.root_var N isEven a a' s := hrv_eq.mpr (by rw [if_neg he0]; exact hba)
+          have h2 : b * N + s ≠ tw.root_var N isEven a' a s
+            intro hc; have ht := hrv_eq2.mp hc; rw [if_neg he0] at ht; exact hba' ht
+          have hdi : isEven s ↔ a' ≤ b := ⟨fun h => by exfalso; exact he0 h, fun h => by omega⟩
+          rw [if_neg he0, if_pos h1, if_neg h2, if_pos hdi, hzm1, h01]
+          have e1 : ell + 1 + tw.zmod_sub N (s + N - 1) ((i + ell) % N) = ell + (1 + tw.zmod_sub N (s + N - 1) ((i + ell) % N)) := by omega
+          rw [e1]
+          have hpc := hP_cancel (1 + tw.zmod_sub N (s + N - 1) ((i + ell) % N))
+          have hsubx : ((P ^ (1 + tw.zmod_sub N (s + N - 1) ((i + ell) % N)) : ℕ) : ℝ) - (0 : ℝ) = ((P ^ (1 + tw.zmod_sub N (s + N - 1) ((i + ell) % N)) : ℕ) : ℝ) := by ring
+          rw [hsubx]; linarith
+      · rw [if_neg hba]
+        have h1 : b * N + s ≠ tw.root_var N isEven a a' s
+          intro hc; have ht := hrv_eq.mp hc; by_cases he0 : isEven s; (rw [if_pos he0] at ht; exact hba' ht); (rw [if_neg he0] at ht; exact hba ht)
+        have h2 : b * N + s ≠ tw.root_var N isEven a' a s
+          intro hc; have ht := hrv_eq2.mp hc; by_cases he0 : isEven s; (rw [if_pos he0] at ht; exact hba ht); (rw [if_neg he0] at ht; exact hba' ht)
+        have h00 : (0 : ℝ) - (0 : ℝ) = (0 : ℝ) := by ring
+        have hzQ : (0 : ℝ) / Q_r = (0 : ℝ) := by have := mul_div_cancel.real (0 : ℝ) Q_r hQ_ne; nlinarith
+        have hzP : (0 : ℝ) / ((P ^ ell : ℕ) : ℝ) = (0 : ℝ) := by have := mul_div_cancel.real (0 : ℝ) ((P ^ ell : ℕ) : ℝ) (hP_pow_ne ell); nlinarith [hP_pow_pos ell]
+        rw [if_neg h1, if_neg h2, h00, hzQ, hzP]; ring
+  -- Check step hypothesis `H` for `tw.frob_operator_mem`:
+  have hstep_H : ∀ s < N, ∀ d ≤ ell, ∀ b < k, ∀ c0 < k,
+      tw.gauss_filt O o0 (N * (k * k)) (tw.adic_filt O o1 omul w) ω (α_w s (d + 1) b - α_w s d c0 - u_err)
+        (tw.conj_frob_generic_mat o0 o1 oadd omul N k p o0_exp ι h hinv s d b c0)
+    intro s hs d hd b hb c0 hc0
+    have hvh := tw_conj_frob_generic_mat_homog W w0 w1 wadd wneg wmul O o0 o1 oadd oneg omul hO ι hT.ι_hom N k p o0_exp hN h hinv hg s d b c0 hb hc0
+    refine ⟨hvh.1, ?_⟩
+    intro μ
+    set j := tw.zmod_sub N s d with hj_def
+    have hj_lt : j < N := by rw [hj_def]; exact tw.zmod_sub_lt N s d hN
+    set E := P ^ d with hE_def
+    have hE_eq : (p ^ o0_exp) ^ d = E := by rw [hE_def, hP_def]
+    set u0 := j * (k * k) + (b * k + c0) with hu0_def
+    have hbc_lt : b * k + c0 < k * k := by nlinarith
+    have hu0_lt : u0 < N * (k * k)
+      rw [hu0_def]
+      have h1 : (j + 1) * (k * k) ≤ N * (k * k) := mul_le_mul_right.nat (k * k) (j + 1) N (by omega)
+      have h2 : (j + 1) * (k * k) = j * (k * k) + k * k := by ring
+      omega
+    have hω_u0 : ω u0 = if j = i then A N b else A (tw.zmod_sub N j i) b - A (tw.zmod_sub N j i) c0
+      rw [hω_def, hu0_def, rh_hecke.thd_mul_add_div (k * k) j (b * k + c0) hbc_lt, rh_hecke.thd_mul_add_mod (k * k) j (b * k + c0) hbc_lt, rh_hecke.thd_mul_add_div k b c0 hc0, rh_hecke.thd_mul_add_mod k b c0 hc0]
+    -- Show `t_req := α_w s (d + 1) b - α_w s d c0 - u_err ≤ E * ω u0` AND `t_req ≤ 1`!
+    set t_req : ℝ := α_w s (d + 1) b - α_w s d c0 - u_err with htreq_def
+    have htreq_le_Eω : t_req ≤ (E : ℝ) * ω u0
+      rw [htreq_def, hαw_def, hω_u0, hE_def, ← hj_def]
+      have hsucc := tw.zmod_sub_succ_eq N s d i hN hi
+      rw [← hj_def] at hsucc
+      by_cases hji : j = i
+      · rw [if_pos hji] at hsucc ⊢
+        have e1 : d + 1 + tw.zmod_sub N (tw.zmod_sub N s (d + 1)) i = d + N := by omega
+        have e2 : tw.zmod_sub N j i = 0 := (tw.zmod_sub_spec N j i hN hj_lt hi).2.1 hji
+        rw [e1, e2, add_zero.nat, hA_shift N d b]
+        have hAd_bnd := hA_bnd d c0 (by omega)
+        linarith
+      · rw [if_neg hji] at hsucc ⊢
+        have e1 : d + 1 + tw.zmod_sub N (tw.zmod_sub N s (d + 1)) i = d + tw.zmod_sub N j i := by omega
+        rw [e1, hA_shift (tw.zmod_sub N j i) d b, hA_shift (tw.zmod_sub N j i) d c0]
+        linarith
+    have htreq_le1 : t_req ≤ (1 : ℝ)
+      have h1 : α_w s (d + 1) b ≤ (1 : ℝ) / 2
+        rw [hαw_def]
+        have hsucc := tw.zmod_sub_succ_eq N s d i hN hi; rw [← hj_def] at hsucc
+        have hm_le : d + 1 + tw.zmod_sub N (tw.zmod_sub N s (d + 1)) i ≤ d + N
+          by_cases hji : j = i
+          · rw [if_pos hji] at hsucc; omega
+          · rw [if_neg hji] at hsucc; have := tw.zmod_sub_lt N j i hN; omega
+        have hsub : d + 1 + tw.zmod_sub N (tw.zmod_sub N s (d + 1)) i = d + (1 + tw.zmod_sub N (tw.zmod_sub N s (d + 1)) i) := by omega
+        rw [hsub, hA_shift _ d b]
+        have hAb := (hA_bnd (1 + tw.zmod_sub N (tw.zmod_sub N s (d + 1)) i) b (by omega)).2
+        have hPd_le : ((P ^ d : ℕ) : ℝ) ≤ ((P ^ ell : ℕ) : ℝ) := hP_pow_le d ell hd
+        have hPd_nn : (0 : ℝ) ≤ ((P ^ d : ℕ) : ℝ) := le_of_lt.real (hP_pow_pos d)
+        have hpe_pos := hP_pow_pos ell; have hpe_ne := hP_pow_ne ell
+        have h2u_mul : (2 * u_err) * ((P ^ ell : ℕ) : ℝ) = (1 : ℝ) := by rw [h2u_eq]; exact mul_div_cancel.real 1 _ hpe_ne
+        nlinarith
+      have h2 : -((1 : ℝ) / 2) ≤ α_w s d c0
+        rw [hαw_def, ← hj_def, hA_shift (tw.zmod_sub N j i) d c0]
+        have hAb := (hA_bnd (tw.zmod_sub N j i) c0 (by have := tw.zmod_sub_lt N j i hN; omega)).1
+        have hPd_le : ((P ^ d : ℕ) : ℝ) ≤ ((P ^ ell : ℕ) : ℝ) := hP_pow_le d ell hd
+        have hPd_nn : (0 : ℝ) ≤ ((P ^ d : ℕ) : ℝ) := le_of_lt.real (hP_pow_pos d)
+        have hpe_pos := hP_pow_pos ell; have hpe_ne := hP_pow_ne ell
+        have h2u_mul : (2 * u_err) * ((P ^ ell : ℕ) : ℝ) = (1 : ℝ) := by rw [h2u_eq]; exact mul_div_cancel.real 1 _ hpe_ne
+        nlinarith
+      rw [htreq_def]; linarith
+    -- Case split: `ψ s d b c0 μ = o0` vs `≠ o0`:
+    by_cases hμ0 : tw.conj_frob_generic_mat o0 o1 oadd omul N k p o0_exp ι h hinv s d b c0 μ = o0
+    · rw [hμ0]; exact hF_ad.zero_mem _
+    · have hμ_mi : sernau.is_midx (N * (k * k)) μ
+        by_contra hni; exact hμ0 (hvh.1.2.1 μ hni)
+      have hμ_deg : sernau.midx_deg (N * (k * k)) μ = E
+        by_contra hne; exact hμ0 (hvh.2 μ hμ_mi (by rw [hE_eq]; exact hne))
+      -- Bound `midx.weight (N * (k * k)) ω μ ≥ -1`:
+      have hw_ge_neg1 : -(1 : ℝ) ≤ midx.weight (N * (k * k)) ω μ
+        have h1 : ∀ m, -(((∑ u < m, μ u) : ℕ) : ℝ) * (2 * u_err) ≤ ∑ u < m, (μ u : ℝ) * ω u
+          intro m; apply nat.induct (fun m => -(((∑ u < m, μ u) : ℕ) : ℝ) * (2 * u_err) ≤ ∑ u < m, (μ u : ℝ) * ω u)
+          · rw [sum_below_zero, sum_below_zero, cast_zero.real]; linarith
+          · intro t iht; rw [sum_below_succ, sum_below_succ, cast_add.real]
+            have hμt_nn : (0 : ℝ) ≤ (μ t : ℝ) := (cast_le.real 0 (μ t)).mpr (by omega)
+            have hωt := (hω_bnd t).1
+            nlinarith
+        have h2 := h1 (N * (k * k))
+        have hdeg_eq : (∑ u < N * (k * k), μ u) = E := hμ_deg
+        rw [hdeg_eq, hE_def] at h2
+        have hPd_le : ((P ^ d : ℕ) : ℝ) ≤ ((P ^ ell : ℕ) : ℝ) := hP_pow_le d ell hd
+        have hpe_pos := hP_pow_pos ell; have hpe_ne := hP_pow_ne ell
+        have h2u_mul : (2 * u_err) * ((P ^ ell : ℕ) : ℝ) = (1 : ℝ) := by rw [h2u_eq]; exact mul_div_cancel.real 1 _ hpe_ne
+        have hmul_le : ((P ^ d : ℕ) : ℝ) * (2 * u_err) ≤ (1 : ℝ) := by nlinarith
+        unfold midx.weight; linarith
+      by_cases hμ_eq : μ = sernau.midx_single u0 E
+      · -- At `μ = E • u0`, `t_req - midx.weight ω μ ≤ 0`!
+        apply tw.mem_adic_filt_of_nonpos O o0 o1 oadd oneg omul hO w hT.w_mem _ _ (hvh.1.1 μ)
+        intro _; rw [hμ_eq, midx.weight_single (N * (k * k)) u0 E hu0_lt ω]; linarith
+      · -- At `μ ≠ E • u0`, `w^2 = p ∣ ψ s d b c0 μ` by `tw.p_dvd_cj_frobenius_sub` on `T.map C`, and `⌈t_req - ω·μ⌉₊ ≤ 2`!
+        have hT_poly := tw.map N W w0 w1 wadd wneg wmul q fadd fneg fmul finv res O o0 o1 oadd oneg omul
+          (mpoly.valid O o0 (N * (k * k))) (mpoly.zero o0) (mpoly.one o0 o1 (N * (k * k))) (mpoly.add oadd) (mpoly.neg oneg) (mpoly.mul o0 oadd omul (N * (k * k))) hPR
+          (mpoly.C o0 (N * (k * k))) (mpoly.C_hom O o0 o1 oadd oneg omul hO (N * (k * k))) p o0_exp ι isEven w hT
+        have hp_poly := tw.p_dvd_cj_frobenius_sub N W w0 w1 wadd wneg wmul q fadd fneg fmul finv res
+          (mpoly.valid O o0 (N * (k * k))) (mpoly.zero o0) (mpoly.one o0 o1 (N * (k * k))) (mpoly.add oadd) (mpoly.neg oneg) (mpoly.mul o0 oadd omul (N * (k * k)))
+          p o0_exp (fun s' x => mpoly.C o0 (N * (k * k)) (ι s' x)) isEven (mpoly.C o0 (N * (k * k)) w) hT_poly
+          k s d h hinv hg (fun p1 q1 => mpoly.X o0 o1 (N * (k * k)) (j * (k * k) + (p1 * k + q1)))
+          (fun p1 _ q1 _ => mpoly.X_valid O o0 o1 oadd oneg omul hO (N * (k * k)) _) b c0 hb hc0
+        obtain ⟨Q_poly, hQv, hQeq⟩ := hp_poly
+        have hnat_C : scr.nat (mpoly.zero o0) (mpoly.one o0 o1 (N * (k * k))) (mpoly.add oadd) p = mpoly.C o0 (N * (k * k)) (scr.nat o0 o1 oadd p) :=
+          (SubRingHom.map_nat O o0 o1 oadd oneg omul _ _ _ _ _ _ hO (mpoly.C o0 (N * (k * k))) (mpoly.C_hom O o0 o1 oadd oneg omul hO (N * (k * k))) p).symm
+        have hXpow : scr.pow (mpoly.one o0 o1 (N * (k * k))) (mpoly.mul o0 oadd omul (N * (k * k))) (mpoly.X o0 o1 (N * (k * k)) u0) E =
+            mpoly.monomial o0 (N * (k * k)) (sernau.midx_single u0 E) o1
+          apply nat.induct (fun e => scr.pow (mpoly.one o0 o1 (N * (k * k))) (mpoly.mul o0 oadd omul (N * (k * k))) (mpoly.X o0 o1 (N * (k * k)) u0) e = mpoly.monomial o0 (N * (k * k)) (sernau.midx_single u0 e) o1)
+          · rw [scr.pow_zero]; unfold mpoly.one mpoly.C
+            have hmi : sernau.midx_zero = sernau.midx_single u0 0
+              funext v; unfold sernau.midx_single sernau.midx_zero
+              by_cases hv : v = u0
+              · rw [if_pos hv]
+              · rw [if_neg hv]
+            rw [hmi]
+          · intro t iht; rw [scr.pow_succ, iht]; unfold mpoly.X
+            rw [mpoly.monomial_mul_monomial O o0 o1 oadd oneg omul hO (N * (k * k)) _ _ (midx.is_midx_single (N * (k * k)) u0 t hu0_lt) (midx.is_midx_single (N * (k * k)) u0 1 hu0_lt) o1 o1 hO.one_mem hO.one_mem, hO.one_mul o1 hO.one_mem]
+            have hmi : sernau.midx_add (sernau.midx_single u0 t) (sernau.midx_single u0 1) = sernau.midx_single u0 (t + 1)
+              funext v; unfold sernau.midx_add sernau.midx_single
+              by_cases hv : v = u0
+              · rw [if_pos hv, if_pos hv, if_pos hv]
+              · rw [if_neg hv, if_neg hv, if_neg hv]; omega
+            rw [hmi]
+        have hX0 : mpoly.monomial o0 (N * (k * k)) (sernau.midx_single u0 E) o1 μ = o0 :=
+          mpoly.monomial_eq_zero_of_ne o0 (N * (k * k)) (sernau.midx_single u0 E) μ (midx.is_midx_single (N * (k * k)) u0 E hu0_lt) hμ_eq o1
+        have hmul_C_ev : mpoly.mul o0 oadd omul (N * (k * k)) (mpoly.C o0 (N * (k * k)) (scr.nat o0 o1 oadd p)) Q_poly μ = omul (scr.nat o0 o1 oadd p) (Q_poly μ)
+          rw [← mpoly.smul_eq_mul_C O o0 o1 oadd oneg omul hO (N * (k * k)) (scr.nat o0 o1 oadd p) (scr.nat_mem O o0 o1 oadd oneg omul hO p) Q_poly hQv]; rfl
+        have hcoeff_eq : tw.conj_frob_generic_mat o0 o1 oadd omul N k p o0_exp ι h hinv s d b c0 μ = omul (scr.nat o0 o1 oadd p) (Q_poly μ)
+          have hpt : scr.sub (mpoly.add oadd) (mpoly.neg oneg) (tw.conj_frob_generic_mat o0 o1 oadd omul N k p o0_exp ι h hinv s d b c0) (scr.pow (mpoly.one o0 o1 (N * (k * k))) (mpoly.mul o0 oadd omul (N * (k * k))) (mpoly.X o0 o1 (N * (k * k)) u0) E) μ =
+              mpoly.mul o0 oadd omul (N * (k * k)) (mpoly.C o0 (N * (k * k)) (scr.nat o0 o1 oadd p)) Q_poly μ
+            rw [← hj_def, ← hu0_def, hnat_C] at hQeq
+            unfold tw.conj_frob_generic_mat; rw [← hj_def, ← hE_eq, hQeq]
+          rw [hXpow, hmul_C_ev] at hpt
+          unfold scr.sub mpoly.add mpoly.neg at hpt
+          rw [hX0, SubCommRing.neg_zero O o0 o1 oadd oneg omul hO, SubCommRing.add_zero O o0 o1 oadd oneg omul hO _ (hvh.1.1 μ)] at hpt
+          exact hpt
+        have hw2_dvd : tw.adic_filt O o1 omul w (2 : ℝ) (tw.conj_frob_generic_mat o0 o1 oadd omul N k p o0_exp ι h hinv s d b c0 μ)
+          refine ⟨hvh.1.1 μ, ?_⟩
+          have hc2 : tw.nat_ceil (2 : ℝ) = 2
+            have hle1 : tw.nat_ceil (2 : ℝ) ≤ 2 := (tw.nat_ceil_le_iff (2 : ℝ) 2).mpr (by have : ((2 : ℕ) : ℝ) = (2 : ℝ) := by norm_num; linarith)
+            have hgt1 : 1 < tw.nat_ceil (2 : ℝ) := (tw.lt_nat_ceil_iff (2 : ℝ) 1).mpr (by rw [cast_one.real]; linarith)
+            omega
+          have e2 : (2 : ℕ) = (0 + 1) + 1 := rfl
+          rw [hc2, e2, scr.pow_succ, scr.pow_succ, scr.pow_zero, hO.one_mul w hT.w_mem, hT.w_sq]
+          exact ⟨Q_poly μ, hQv.1 μ, hcoeff_eq⟩
+        exact hF_ad.antitone _ (2 : ℝ) (by linarith) _ hw2_dvd
+  -- Apply `tw.frob_operator_mem` and evaluate at `ν`!
+  have hmem := tw.frob_operator_mem (mpoly.valid O o0 (N * (k * k))) (mpoly.zero o0) (mpoly.one o0 o1 (N * (k * k))) (mpoly.add oadd) (mpoly.neg oneg) (mpoly.mul o0 oadd omul (N * (k * k))) hPR (tw.gauss_filt O o0 (N * (k * k)) (tw.adic_filt O o1 omul w) ω) hG_rf N k n hN isEven a' ell (tw.conj_frob_generic_mat o0 o1 oadd omul N k p o0_exp ι h hinv) α_w x_w u_err hu_nn hα0 hα_sum hx_eq hstep_H β_idx γ_idx hβ hγ
+  have hν_ad := hmem.2 ν
+  -- Compute `midx.weight (N * (k * k)) ω ν = (ε / 2) * cm.row_wt k (index_weight) (midx_curry k i ν)`!
+  have hw_ν : midx.weight (N * (k * k)) ω ν = (ε / 2) * cm.row_wt k (tw.index_weight p o0_exp ell a a') (tw.midx_curry k i ν)
+    have hsplit : ∀ m, (∑ u < m * (k * k), (ν u : ℝ) * ω u) = ∑ j < m, ∑ v < k * k, (ν (j * (k * k) + v) : ℝ) * ω (j * (k * k) + v)
+      intro m; apply nat.induct (fun m => (∑ u < m * (k * k), (ν u : ℝ) * ω u) = ∑ j < m, ∑ v < k * k, (ν (j * (k * k) + v) : ℝ) * ω (j * (k * k) + v))
+      · rw [zero_mul.nat, sum_below_zero, sum_below_zero]
+      · intro t iht
+        have e1 : (t + 1) * (k * k) = t * (k * k) + k * k := by ring
+        rw [e1, sum_below_succ]
+        have hadd : ∀ s, (∑ u < t * (k * k) + s, (ν u : ℝ) * ω u) = (∑ u < t * (k * k), (ν u : ℝ) * ω u) + ∑ v < s, (ν (t * (k * k) + v) : ℝ) * ω (t * (k * k) + v)
+          intro s; apply nat.induct (fun s => (∑ u < t * (k * k) + s, (ν u : ℝ) * ω u) = (∑ u < t * (k * k), (ν u : ℝ) * ω u) + ∑ v < s, (ν (t * (k * k) + v) : ℝ) * ω (t * (k * k) + v))
+          · rw [add_zero.nat, sum_below_zero]; ring
+          · intro q ihq; have eq1 : t * (k * k) + (q + 1) = (t * (k * k) + q) + 1 := by omega; rw [eq1, sum_below_succ, sum_below_succ, ihq]; ring
+        rw [hadd (k * k), iht]
+    have hblock : ∀ j < N, (∑ v < k * k, (ν (j * (k * k) + v) : ℝ) * ω (j * (k * k) + v)) =
+        if j = i then (ε / 2) * cm.row_wt k (tw.index_weight p o0_exp ell a a') (tw.midx_curry k i ν) else (0 : ℝ)
+      intro j hj
+      have hsplit2 : ∀ m, (∑ v < m * k, (ν (j * (k * k) + v) : ℝ) * ω (j * (k * k) + v)) =
+          ∑ b < m, ∑ c0 < k, (ν (j * (k * k) + (b * k + c0)) : ℝ) * ω (j * (k * k) + (b * k + c0))
+        intro m; apply nat.induct (fun m => (∑ v < m * k, (ν (j * (k * k) + v) : ℝ) * ω (j * (k * k) + v)) = ∑ b < m, ∑ c0 < k, (ν (j * (k * k) + (b * k + c0)) : ℝ) * ω (j * (k * k) + (b * k + c0)))
+        · rw [zero_mul.nat, sum_below_zero, sum_below_zero]
+        · intro t iht; have e1 : (t + 1) * k = t * k + k := by ring; rw [e1, sum_below_succ]
+          have hadd : ∀ s, (∑ v < t * k + s, (ν (j * (k * k) + v) : ℝ) * ω (j * (k * k) + v)) = (∑ v < t * k, (ν (j * (k * k) + v) : ℝ) * ω (j * (k * k) + v)) + ∑ c0 < s, (ν (j * (k * k) + (t * k + c0)) : ℝ) * ω (j * (k * k) + (t * k + c0))
+            intro s; apply nat.induct (fun s => (∑ v < t * k + s, (ν (j * (k * k) + v) : ℝ) * ω (j * (k * k) + v)) = (∑ v < t * k, (ν (j * (k * k) + v) : ℝ) * ω (j * (k * k) + v)) + ∑ c0 < s, (ν (j * (k * k) + (t * k + c0)) : ℝ) * ω (j * (k * k) + (t * k + c0)))
+            · rw [add_zero.nat, sum_below_zero]; ring
+            · intro q ihq; have eq1 : t * k + (q + 1) = (t * k + q) + 1 := by omega; rw [eq1, sum_below_succ, sum_below_succ, ihq]; ring
+          rw [hadd k, iht]
+      rw [hsplit2 k]
+      have hscale_r : ∀ (C : ℝ) (f : ℕ → ℝ), (∑ b < k, ∑ c0 < k, (tw.midx_curry k j ν (b * k + c0) : ℝ) * (f b * C)) = C * cm.row_wt k f (tw.midx_curry k j ν)
+        intro C f
+        have h1 : ∀ a0, (∑ b < a0, ∑ c0 < k, (tw.midx_curry k j ν (b * k + c0) : ℝ) * (f b * C)) = C * ∑ b < a0, ∑ c0 < k, (tw.midx_curry k j ν (b * k + c0) : ℝ) * f b
+          intro a0; apply nat.induct (fun a0 => (∑ b < a0, ∑ c0 < k, (tw.midx_curry k j ν (b * k + c0) : ℝ) * (f b * C)) = C * ∑ b < a0, ∑ c0 < k, (tw.midx_curry k j ν (b * k + c0) : ℝ) * f b)
+          · rw [sum_below_zero, sum_below_zero]; ring
+          · intro t iht; rw [sum_below_succ, sum_below_succ, iht]
+            have h2 : ∀ s, (∑ c0 < s, (tw.midx_curry k j ν (t * k + c0) : ℝ) * (f t * C)) = C * ∑ c0 < s, (tw.midx_curry k j ν (t * k + c0) : ℝ) * f t
+              intro s; apply nat.induct (fun s => (∑ c0 < s, (tw.midx_curry k j ν (t * k + c0) : ℝ) * (f t * C)) = C * ∑ c0 < s, (tw.midx_curry k j ν (t * k + c0) : ℝ) * f t)
+              · rw [sum_below_zero, sum_below_zero]; ring
+              · intro q ihq; rw [sum_below_succ, sum_below_succ, ihq]; ring
+            rw [h2 k]; ring
+        unfold cm.row_wt; exact h1 k
+      have hscale_c : ∀ (C : ℝ) (f : ℕ → ℝ), (∑ b < k, ∑ c0 < k, (tw.midx_curry k j ν (b * k + c0) : ℝ) * (f c0 * C)) = C * cm.col_wt k f (tw.midx_curry k j ν)
+        intro C f
+        have h1 : ∀ a0, (∑ b < a0, ∑ c0 < k, (tw.midx_curry k j ν (b * k + c0) : ℝ) * (f c0 * C)) = C * ∑ b < a0, ∑ c0 < k, (tw.midx_curry k j ν (b * k + c0) : ℝ) * f c0
+          intro a0; apply nat.induct (fun a0 => (∑ b < a0, ∑ c0 < k, (tw.midx_curry k j ν (b * k + c0) : ℝ) * (f c0 * C)) = C * ∑ b < a0, ∑ c0 < k, (tw.midx_curry k j ν (b * k + c0) : ℝ) * f c0)
+          · rw [sum_below_zero, sum_below_zero]; ring
+          · intro t iht; rw [sum_below_succ, sum_below_succ, iht]
+            have h2 : ∀ s, (∑ c0 < s, (tw.midx_curry k j ν (t * k + c0) : ℝ) * (f c0 * C)) = C * ∑ c0 < s, (tw.midx_curry k j ν (t * k + c0) : ℝ) * f c0
+              intro s; apply nat.induct (fun s => (∑ c0 < s, (tw.midx_curry k j ν (t * k + c0) : ℝ) * (f c0 * C)) = C * ∑ c0 < s, (tw.midx_curry k j ν (t * k + c0) : ℝ) * f c0)
+              · rw [sum_below_zero, sum_below_zero]; ring
+              · intro q ihq; rw [sum_below_succ, sum_below_succ, ihq]; ring
+            rw [h2 k]; ring
+        unfold cm.col_wt; exact h1 k
+      by_cases hji : j = i
+      · rw [if_pos hji]
+        have hQ_cancel : ε / 2 * ((P ^ N : ℕ) : ℝ) / Q_r = ε / 2
+          rw [← hQ_def]; have h0 := mul_div_cancel.real (ε / 2 * Q_r) Q_r hQ_ne; nlinarith
+        have hc : (∑ b < k, ∑ c0 < k, (ν (j * (k * k) + (b * k + c0)) : ℝ) * ω (j * (k * k) + (b * k + c0))) =
+            ∑ b < k, ∑ c0 < k, (tw.midx_curry k j ν (b * k + c0) : ℝ) * (tw.index_weight p o0_exp ell a a' b * (ε / 2))
+          apply sum_below.congr; intro b hb; apply sum_below.congr; intro c0 hc0
+          have hbc : b * k + c0 < k * k := by nlinarith
+          unfold tw.midx_curry; rw [if_pos hbc, hω_def, rh_hecke.thd_mul_add_div (k * k) j (b * k + c0) hbc, rh_hecke.thd_mul_add_mod (k * k) j (b * k + c0) hbc, if_pos hji, rh_hecke.thd_mul_add_div k b c0 hc0, hA_def, hQ_cancel]
+        rw [hc, hscale_r (ε / 2) (tw.index_weight p o0_exp ell a a'), hji]
+      · rw [if_neg hji]
+        set C := ε / 2 * ((P ^ tw.zmod_sub N j i : ℕ) : ℝ) / Q_r with hC_def
+        have hsub : (∑ b < k, ∑ c0 < k, (ν (j * (k * k) + (b * k + c0)) : ℝ) * ω (j * (k * k) + (b * k + c0))) =
+            (∑ b < k, ∑ c0 < k, (tw.midx_curry k j ν (b * k + c0) : ℝ) * (tw.index_weight p o0_exp ell a a' b * C)) -
+            (∑ b < k, ∑ c0 < k, (tw.midx_curry k j ν (b * k + c0) : ℝ) * (tw.index_weight p o0_exp ell a a' c0 * C))
+          have h1 : ∀ m, m ≤ k → (∑ b < m, ∑ c0 < k, (ν (j * (k * k) + (b * k + c0)) : ℝ) * ω (j * (k * k) + (b * k + c0))) =
+              (∑ b < m, ∑ c0 < k, (tw.midx_curry k j ν (b * k + c0) : ℝ) * (tw.index_weight p o0_exp ell a a' b * C)) -
+              (∑ b < m, ∑ c0 < k, (tw.midx_curry k j ν (b * k + c0) : ℝ) * (tw.index_weight p o0_exp ell a a' c0 * C))
+            intro m; apply nat.induct (fun m => m ≤ k → (∑ b < m, ∑ c0 < k, (ν (j * (k * k) + (b * k + c0)) : ℝ) * ω (j * (k * k) + (b * k + c0))) = (∑ b < m, ∑ c0 < k, (tw.midx_curry k j ν (b * k + c0) : ℝ) * (tw.index_weight p o0_exp ell a a' b * C)) - (∑ b < m, ∑ c0 < k, (tw.midx_curry k j ν (b * k + c0) : ℝ) * (tw.index_weight p o0_exp ell a a' c0 * C)))
+            · intro _; rw [sum_below_zero, sum_below_zero, sum_below_zero]; ring
+            · intro t iht htk; rw [sum_below_succ, sum_below_succ, sum_below_succ, iht (by omega)]
+              have h2 : ∀ s, s ≤ k → (∑ c0 < s, (ν (j * (k * k) + (t * k + c0)) : ℝ) * ω (j * (k * k) + (t * k + c0))) =
+                  (∑ c0 < s, (tw.midx_curry k j ν (t * k + c0) : ℝ) * (tw.index_weight p o0_exp ell a a' t * C)) -
+                  (∑ c0 < s, (tw.midx_curry k j ν (t * k + c0) : ℝ) * (tw.index_weight p o0_exp ell a a' c0 * C))
+                intro s; apply nat.induct (fun s => s ≤ k → (∑ c0 < s, (ν (j * (k * k) + (t * k + c0)) : ℝ) * ω (j * (k * k) + (t * k + c0))) = (∑ c0 < s, (tw.midx_curry k j ν (t * k + c0) : ℝ) * (tw.index_weight p o0_exp ell a a' t * C)) - (∑ c0 < s, (tw.midx_curry k j ν (t * k + c0) : ℝ) * (tw.index_weight p o0_exp ell a a' c0 * C)))
+                · intro _; rw [sum_below_zero, sum_below_zero, sum_below_zero]; ring
+                · intro q ihq hq; rw [sum_below_succ, sum_below_succ, sum_below_succ, ihq (by omega)]
+                  have hbc : t * k + q < k * k := by nlinarith
+                  unfold tw.midx_curry; rw [if_pos hbc, hω_def, rh_hecke.thd_mul_add_div (k * k) j (t * k + q) hbc, rh_hecke.thd_mul_add_mod (k * k) j (t * k + q) hbc, if_neg hji, rh_hecke.thd_mul_add_div k t q (by omega), rh_hecke.thd_mul_add_mod k t q (by omega), hA_def, ← hC_def]; ring
+              rw [h2 k (by omega)]; ring
+          exact h1 k (by omega)
+        rw [hsub, hscale_r C (tw.index_weight p o0_exp ell a a'), hscale_c C (tw.index_weight p o0_exp ell a a'), he j hj hji]; ring
+    unfold midx.weight; rw [hsplit N]
+    have hc : (∑ j < N, ∑ v < k * k, (ν (j * (k * k) + v) : ℝ) * ω (j * (k * k) + v)) =
+        ∑ j < N, (if j = i then (ε / 2) * cm.row_wt k (tw.index_weight p o0_exp ell a a') (tw.midx_curry k i ν) else (0 : ℝ))
+      apply sum_below.congr; intro j hj; exact hblock j hj
+    rw [hc]
+    have hsingle : ∀ m, (∑ j < m, (if j = i then (ε / 2) * cm.row_wt k (tw.index_weight p o0_exp ell a a') (tw.midx_curry k i ν) else (0 : ℝ))) =
+        if i < m then (ε / 2) * cm.row_wt k (tw.index_weight p o0_exp ell a a') (tw.midx_curry k i ν) else (0 : ℝ)
+      intro m; apply nat.induct (fun m => (∑ j < m, (if j = i then (ε / 2) * cm.row_wt k (tw.index_weight p o0_exp ell a a') (tw.midx_curry k i ν) else (0 : ℝ))) = if i < m then (ε / 2) * cm.row_wt k (tw.index_weight p o0_exp ell a a') (tw.midx_curry k i ν) else (0 : ℝ))
+      · rw [sum_below_zero, if_neg (by omega)]
+      · intro t iht; rw [sum_below_succ, iht]
+        by_cases hti : t = i
+        · rw [if_pos hti, if_neg (by omega), if_pos (by omega)]; ring
+        · rw [if_neg hti]; by_cases hlt : i < t; (rw [if_pos hlt, if_pos (by omega)]; ring); (rw [if_neg hlt, if_neg (by omega)]; ring)
+    rw [hsingle N, if_pos hi]
+  -- Compute `midx.weight (k * N) x_w β = (ε / 2) * midx.weight (k * N) excess_weight β`!
+  have hw_β : midx.weight (k * N) x_w (tw.mdeg_at N k n β_idx) =
+      (ε / 2) * midx.weight (k * N) (tw.excess_weight N p o0_exp isEven ((i + ell) % N) a a') (tw.mdeg_at N k n β_idx)
+    unfold midx.weight
+    have h1 : ∀ m, (∑ v < m, (tw.mdeg_at N k n β_idx v : ℝ) * x_w v) = (ε / 2) * ∑ v < m, (tw.mdeg_at N k n β_idx v : ℝ) * tw.excess_weight N p o0_exp isEven ((i + ell) % N) a a' v
+      intro m; apply nat.induct (fun m => (∑ v < m, (tw.mdeg_at N k n β_idx v : ℝ) * x_w v) = (ε / 2) * ∑ v < m, (tw.mdeg_at N k n β_idx v : ℝ) * tw.excess_weight N p o0_exp isEven ((i + ell) % N) a a' v)
+      · rw [sum_below_zero, sum_below_zero]; ring
+      · intro t iht; rw [sum_below_succ, sum_below_succ, iht, hxw_def]; ring
+    exact h1 (k * N)
+  -- Bound the error term `N * n * k * (ell + 2) * u_err ≤ 1 / 2`:
+  have herr_le : (N : ℝ) * ((n : ℝ) * ((k : ℝ) * ((((ell + 2 : ℕ) : ℝ) * u_err)))) ≤ (1 : ℝ) / 2
+    have hnc := (cast_le.real _ _).mpr hn
+    rw [cast_mul.real, cast_mul.real, cast_mul.real] at hnc
+    have hmul := mul_le_mul_of_nonneg_right.real ((N : ℝ) * ((n : ℝ) * ((k : ℝ) * ((ell + 2 : ℕ) : ℝ)))) ((P ^ ell : ℕ) : ℝ) u_err hnc hu_nn
+    have hpe_ne := hP_pow_ne ell
+    have h2u : (2 * u_err) * ((P ^ ell : ℕ) : ℝ) = (1 : ℝ) := by rw [h2u_eq]; exact mul_div_cancel.real 1 _ hpe_ne
+    have hpu : ((P ^ ell : ℕ) : ℝ) * u_err = (1 : ℝ) / 2 := by linear_combination (1 / 2 : ℝ) * h2u
+    have h1 : ((N : ℝ) * ((n : ℝ) * ((k : ℝ) * ((ell + 2 : ℕ) : ℝ)))) * u_err = (N : ℝ) * ((n : ℝ) * ((k : ℝ) * (((ell + 2 : ℕ) : ℝ) * u_err))) := by ring
+    linarith
+  -- Therefore the threshold is `> c`, so `w^c ∣ coeff ν`!
+  have hthresh : (c : ℝ) ≤ midx.weight (k * N) x_w (tw.mdeg_at N k n β_idx) - (N : ℝ) * ((n : ℝ) * ((k : ℝ) * ((((ell + 2 : ℕ) : ℝ) * u_err)))) - midx.weight (N * (k * k)) ω ν
+    rw [hw_β, hw_ν]
+    have hdiff : (ε / 2) * midx.weight (k * N) (tw.excess_weight N p o0_exp isEven ((i + ell) % N) a a') (tw.mdeg_at N k n β_idx) - (ε / 2) * cm.row_wt k (tw.index_weight p o0_exp ell a a') (tw.midx_curry k i ν) = |Δ| / 2
+      rw [← hε_abs, hΔ_def]; ring
+    linarith
+  have had_c := hF_ad.antitone (c : ℝ) _ hthresh _ hν_ad
+  have hc_ceil : tw.nat_ceil (c : ℝ) = c
+    have hle1 : tw.nat_ceil (c : ℝ) ≤ c := (tw.nat_ceil_le_iff (c : ℝ) c).mpr (by linarith)
+    by_cases hc0 : c = 0
+    · omega
+    · have hgt1 : c - 1 < tw.nat_ceil (c : ℝ) := (tw.lt_nat_ceil_iff (c : ℝ) (c - 1)).mpr (by have := (cast_lt.real (c - 1) c).mpr (by omega); linarith)
+      omega
+  have hdvd := had_c.2
+  rw [hc_ceil] at hdvd; exact hdvd
+
+-- `tw.degree_le_of_coeff_frob_operator` (`FrobeniusFactors.lean:133`):
++ tw.degree_le_of_coeff_frob_operator
+    (O : α → Prop) (o0 o1 : α) (oadd : α → α → α) (oneg : α → α) (omul : α → α → α)
+    (hO : SubCommRing O o0 o1 oadd oneg omul)
+    (N k n p o0_exp : ℕ) (hN : 1 ≤ N) (hP_pos : 1 ≤ p ^ o0_exp) (isEven : ℕ → Prop) (r ell : ℕ)
+    (β_idx γ_idx : ℕ) (hβ : β_idx < tw.mdeg_card N k n) (hγ : γ_idx < tw.mdeg_card N k n)
+    (ν : ℕ → ℕ) (hne : tw.frob_operator (mpoly.zero o0) (mpoly.one o0 o1 (N * (k * k))) (mpoly.add oadd) (mpoly.neg oneg) (mpoly.mul o0 oadd omul (N * (k * k))) N k n isEven r ell (tw.frob_generic_mat o0 o1 oadd omul N k p o0_exp) β_idx γ_idx ν ≠ o0)
+    (j : ℕ) (hj : j < N) :
+    sernau.midx_deg (k * k) (tw.midx_curry k j ν) ≤ N * (n * (k * ((ell + 2) * (p ^ o0_exp) ^ ell)))
+  have hPR := mpoly.sub_comm_ring O o0 o1 oadd oneg omul hO (N * (k * k))
+  have hF0 := tw.adic_filt_real_filt O o0 o1 oadd oneg omul hO o0 hO.zero_mem
+  set ω : ℕ → ℝ := fun u => if u / (k * k) = j then -(1 : ℝ) else (0 : ℝ) with hω_def
+  have hG0 := tw.gauss_filt_real_filt O o0 o1 oadd oneg omul hO (N * (k * k)) (tw.adic_filt O o1 omul o0) hF0 ω
+  set U : ℝ := (((p ^ o0_exp) ^ ell : ℕ) : ℝ) with hU_def
+  have hU_nn : (0 : ℝ) ≤ U := by rw [hU_def]; exact (cast_le.real 0 _).mpr (by omega)
+  have hstep : ∀ s < N, ∀ d ≤ ell, ∀ b < k, ∀ c < k,
+      tw.gauss_filt O o0 (N * (k * k)) (tw.adic_filt O o1 omul o0) ω ((0 : ℝ) - (0 : ℝ) - U)
+        (tw.frob_generic_mat o0 o1 oadd omul N k p o0_exp s d b c)
+    intro s _ d hd b hb c hc; unfold tw.frob_generic_mat
+    set u0 := tw.zmod_sub N s d * (k * k) + (b * k + c) with hu0_def
+    have hbc_lt : b * k + c < k * k := by nlinarith
+    have hu0_lt : u0 < N * (k * k)
+      rw [hu0_def]; have hjl := tw.zmod_sub_lt N s d hN
+      have h1 : (tw.zmod_sub N s d + 1) * (k * k) ≤ N * (k * k) := mul_le_mul_right.nat (k * k) _ N (by omega)
+      have h2 : (tw.zmod_sub N s d + 1) * (k * k) = tw.zmod_sub N s d * (k * k) + k * k := by ring
+      omega
+    have hXpow : scr.pow (mpoly.one o0 o1 (N * (k * k))) (mpoly.mul o0 oadd omul (N * (k * k))) (mpoly.X o0 o1 (N * (k * k)) u0) ((p ^ o0_exp) ^ d) =
+        mpoly.monomial o0 (N * (k * k)) (sernau.midx_single u0 ((p ^ o0_exp) ^ d)) o1
+      apply nat.induct (fun e => scr.pow (mpoly.one o0 o1 (N * (k * k))) (mpoly.mul o0 oadd omul (N * (k * k))) (mpoly.X o0 o1 (N * (k * k)) u0) e = mpoly.monomial o0 (N * (k * k)) (sernau.midx_single u0 e) o1)
+      · rw [scr.pow_zero]; unfold mpoly.one mpoly.C
+        have hmi : sernau.midx_zero = sernau.midx_single u0 0
+          funext v; unfold sernau.midx_single sernau.midx_zero
+          by_cases hv : v = u0
+          · rw [if_pos hv]
+          · rw [if_neg hv]
+        rw [hmi]
+      · intro t iht; rw [scr.pow_succ, iht]; unfold mpoly.X
+        rw [mpoly.monomial_mul_monomial O o0 o1 oadd oneg omul hO (N * (k * k)) _ _ (midx.is_midx_single (N * (k * k)) u0 t hu0_lt) (midx.is_midx_single (N * (k * k)) u0 1 hu0_lt) o1 o1 hO.one_mem hO.one_mem, hO.one_mul o1 hO.one_mem]
+        have hmi : sernau.midx_add (sernau.midx_single u0 t) (sernau.midx_single u0 1) = sernau.midx_single u0 (t + 1)
+          funext v; unfold sernau.midx_add sernau.midx_single
+          by_cases hv : v = u0
+          · rw [if_pos hv, if_pos hv, if_pos hv]
+          · rw [if_neg hv, if_neg hv, if_neg hv]; omega
+        rw [hmi]
+    rw [hXpow]
+    apply tw.monomial_mem_gauss_filt O o0 o1 oadd oneg omul hO (N * (k * k)) (tw.adic_filt O o1 omul o0) hF0 ω _ _ (midx.is_midx_single (N * (k * k)) u0 ((p ^ o0_exp) ^ d) hu0_lt) o1
+    apply tw.mem_adic_filt_of_nonpos O o0 o1 oadd oneg omul hO o0 hO.zero_mem _ o1 hO.one_mem
+    intro _; rw [midx.weight_single (N * (k * k)) u0 ((p ^ o0_exp) ^ d) hu0_lt ω, hω_def, hU_def]
+    have hmono : (((p ^ o0_exp) ^ d : ℕ) : ℝ) ≤ (((p ^ o0_exp) ^ ell : ℕ) : ℝ) := (cast_le.real _ _).mpr (tw.nat_pow_mono (p ^ o0_exp) hP_pos d ell hd)
+    have hnn : (0 : ℝ) ≤ (((p ^ o0_exp) ^ d : ℕ) : ℝ) := (cast_le.real 0 _).mpr (by omega)
+    by_cases h1 : u0 / (k * k) = j; (rw [if_pos h1]; linarith); (rw [if_neg h1]; linarith)
+  have h0_sum : ∀ (s : ℕ), s < N → ∀ (d : ℕ), (∑ _ < k, (0 : ℝ)) = (0 : ℝ)
+    intro _ _ _
+    apply nat.induct (fun m => (∑ _ < m, (0 : ℝ)) = (0 : ℝ))
+    · rw [sum_below_zero]
+    · intro t iht; rw [sum_below_succ, iht]; ring
+  have h0_x : ∀ b < k, ∀ s < N, (0 : ℝ) = (if isEven s then (1 : ℝ) else -(1 : ℝ)) * (0 : ℝ)
+    intro _ _ s _; by_cases h1 : isEven s; (rw [if_pos h1]; ring); (rw [if_neg h1]; ring)
+  have hmem := tw.frob_operator_mem (mpoly.valid O o0 (N * (k * k))) (mpoly.zero o0) (mpoly.one o0 o1 (N * (k * k))) (mpoly.add oadd) (mpoly.neg oneg) (mpoly.mul o0 oadd omul (N * (k * k))) hPR (tw.gauss_filt O o0 (N * (k * k)) (tw.adic_filt O o1 omul o0) ω) hG0 N k n hN isEven r ell (tw.frob_generic_mat o0 o1 oadd omul N k p o0_exp) (fun _ _ _ => (0 : ℝ)) (fun _ => (0 : ℝ)) U hU_nn (fun _ _ _ _ => ⟨by linarith, by linarith⟩) h0_sum h0_x hstep β_idx γ_idx hβ hγ
+  have hν_ad := hmem.2 ν
+  -- Compute `midx.weight (k * N) 0 β = 0` and `midx.weight (N * (k * k)) ω ν = -deg(ν_j)`:
+  have hw0 : midx.weight (k * N) (fun _ => (0 : ℝ)) (tw.mdeg_at N k n β_idx) = (0 : ℝ)
+    unfold midx.weight; apply nat.induct (fun m => (∑ u < m, (tw.mdeg_at N k n β_idx u : ℝ) * (0 : ℝ)) = (0 : ℝ))
+    · rw [sum_below_zero]
+    · intro t iht; rw [sum_below_succ, iht]; ring
+  have hwν : midx.weight (N * (k * k)) ω ν = -((sernau.midx_deg (k * k) (tw.midx_curry k j ν) : ℕ) : ℝ)
+    have hsplit : ∀ m, (∑ u < m * (k * k), (ν u : ℝ) * ω u) = ∑ j' < m, ∑ v < k * k, (ν (j' * (k * k) + v) : ℝ) * ω (j' * (k * k) + v)
+      intro m; apply nat.induct (fun m => (∑ u < m * (k * k), (ν u : ℝ) * ω u) = ∑ j' < m, ∑ v < k * k, (ν (j' * (k * k) + v) : ℝ) * ω (j' * (k * k) + v))
+      · rw [zero_mul.nat, sum_below_zero, sum_below_zero]
+      · intro t iht; have e1 : (t + 1) * (k * k) = t * (k * k) + k * k := by ring; rw [e1, sum_below_succ]
+        have hadd : ∀ s, (∑ u < t * (k * k) + s, (ν u : ℝ) * ω u) = (∑ u < t * (k * k), (ν u : ℝ) * ω u) + ∑ v < s, (ν (t * (k * k) + v) : ℝ) * ω (t * (k * k) + v)
+          intro s; apply nat.induct (fun s => (∑ u < t * (k * k) + s, (ν u : ℝ) * ω u) = (∑ u < t * (k * k), (ν u : ℝ) * ω u) + ∑ v < s, (ν (t * (k * k) + v) : ℝ) * ω (t * (k * k) + v))
+          · rw [add_zero.nat, sum_below_zero]; ring
+          · intro q ihq; have eq1 : t * (k * k) + (q + 1) = (t * (k * k) + q) + 1 := by omega; rw [eq1, sum_below_succ, sum_below_succ, ihq]; ring
+        rw [hadd (k * k), iht]
+    have hblk : ∀ j' < N, (∑ v < k * k, (ν (j' * (k * k) + v) : ℝ) * ω (j' * (k * k) + v)) =
+        if j' = j then -((sernau.midx_deg (k * k) (tw.midx_curry k j ν) : ℕ) : ℝ) else (0 : ℝ)
+      intro j' _
+      by_cases hjj : j' = j
+      · rw [if_pos hjj, hjj]; unfold sernau.midx_deg
+        have h1 : ∀ s, s ≤ k * k → (∑ v < s, (ν (j * (k * k) + v) : ℝ) * ω (j * (k * k) + v)) = -(((∑ v < s, tw.midx_curry k j ν v) : ℕ) : ℝ)
+          intro s; apply nat.induct (fun s => s ≤ k * k → (∑ v < s, (ν (j * (k * k) + v) : ℝ) * ω (j * (k * k) + v)) = -(((∑ v < s, tw.midx_curry k j ν v) : ℕ) : ℝ))
+          · intro _; rw [sum_below_zero, sum_below_zero, cast_zero.real]; ring
+          · intro t iht ht; rw [sum_below_succ, sum_below_succ, iht (by omega)]
+            unfold tw.midx_curry; rw [if_pos (by omega), hω_def, rh_hecke.thd_mul_add_div (k * k) j t (by omega), if_pos (by rfl), cast_add.real]; ring
+        exact h1 (k * k) (by omega)
+      · rw [if_neg hjj]
+        have h1 : ∀ s, s ≤ k * k → (∑ v < s, (ν (j' * (k * k) + v) : ℝ) * ω (j' * (k * k) + v)) = (0 : ℝ)
+          intro s; apply nat.induct (fun s => s ≤ k * k → (∑ v < s, (ν (j' * (k * k) + v) : ℝ) * ω (j' * (k * k) + v)) = (0 : ℝ))
+          · intro _; rw [sum_below_zero]
+          · intro t iht ht; rw [sum_below_succ, iht (by omega), hω_def, rh_hecke.thd_mul_add_div (k * k) j' t (by omega), if_neg hjj]; ring
+        exact h1 (k * k) (by omega)
+    unfold midx.weight; rw [hsplit N]
+    have hc : (∑ j' < N, ∑ v < k * k, (ν (j' * (k * k) + v) : ℝ) * ω (j' * (k * k) + v)) =
+        ∑ j' < N, (if j' = j then -((sernau.midx_deg (k * k) (tw.midx_curry k j ν) : ℕ) : ℝ) else (0 : ℝ))
+      apply sum_below.congr; intro j' hj'; exact hblk j' hj'
+    rw [hc]
+    have hsingle : ∀ m, (∑ j' < m, (if j' = j then -((sernau.midx_deg (k * k) (tw.midx_curry k j ν) : ℕ) : ℝ) else (0 : ℝ))) =
+        if j < m then -((sernau.midx_deg (k * k) (tw.midx_curry k j ν) : ℕ) : ℝ) else (0 : ℝ)
+      intro m; apply nat.induct (fun m => (∑ j' < m, (if j' = j then -((sernau.midx_deg (k * k) (tw.midx_curry k j ν) : ℕ) : ℝ) else (0 : ℝ))) = if j < m then -((sernau.midx_deg (k * k) (tw.midx_curry k j ν) : ℕ) : ℝ) else (0 : ℝ))
+      · rw [sum_below_zero, if_neg (by omega)]
+      · intro t iht; rw [sum_below_succ, iht]
+        by_cases htj : t = j
+        · rw [if_pos htj, if_neg (by omega), if_pos (by omega)]; ring
+        · rw [if_neg htj]; by_cases hlt : j < t; (rw [if_pos hlt, if_pos (by omega)]; ring); (rw [if_neg hlt, if_neg (by omega)]; ring)
+    rw [hsingle N, if_pos hj]
+  -- Since `coeff ν ≠ o0`, `tw.nat_ceil (...) = 0`, hence `deg(ν_j) ≤ N * n * k * (ell + 2) * P^ell`!
+  by_contra hgt
+  have hpos : (0 : ℝ) < midx.weight (k * N) (fun _ => (0 : ℝ)) (tw.mdeg_at N k n β_idx) - (N : ℝ) * ((n : ℝ) * ((k : ℝ) * ((((ell + 2 : ℕ) : ℝ) * U)))) - midx.weight (N * (k * k)) ω ν
+    rw [hw0, hwν, hU_def]
+    have hlt := (cast_lt.real (N * (n * (k * ((ell + 2) * (p ^ o0_exp) ^ ell)))) (sernau.midx_deg (k * k) (tw.midx_curry k j ν))).mpr (by omega)
+    rw [cast_mul.real, cast_mul.real, cast_mul.real, cast_mul.real] at hlt; linarith
+  have hceil_pos : 0 < tw.nat_ceil (midx.weight (k * N) (fun _ => (0 : ℝ)) (tw.mdeg_at N k n β_idx) - (N : ℝ) * ((n : ℝ) * ((k : ℝ) * ((((ell + 2 : ℕ) : ℝ) * U)))) - midx.weight (N * (k * k)) ω ν)
+    exact (tw.lt_nat_ceil_iff _ 0).mpr (by rw [cast_zero.real]; exact hpos)
+  obtain ⟨q0, hq0_m, hq0_eq⟩ := hν_ad.2
+  have hpow0 : scr.pow o1 omul o0 (tw.nat_ceil (midx.weight (k * N) (fun _ => (0 : ℝ)) (tw.mdeg_at N k n β_idx) - (N : ℝ) * ((n : ℝ) * ((k : ℝ) * ((((ell + 2 : ℕ) : ℝ) * U)))) - midx.weight (N * (k * k)) ω ν)) = o0
+    set ce := tw.nat_ceil (midx.weight (k * N) (fun _ => (0 : ℝ)) (tw.mdeg_at N k n β_idx) - (N : ℝ) * ((n : ℝ) * ((k : ℝ) * ((((ell + 2 : ℕ) : ℝ) * U)))) - midx.weight (N * (k * k)) ω ν)
+    have heq : ce = (ce - 1) + 1 := by omega
+    rw [heq, scr.pow_succ]; exact SubCommRing.mul_zero O o0 o1 oadd oneg omul hO _ (scr.pow_mem O o0 o1 oadd oneg omul hO o0 hO.zero_mem (ce - 1))
+  rw [hpow0, SubCommRing.zero_mul O o0 o1 oadd oneg omul hO q0 hq0_m] at hq0_eq
+  exact hne hq0_eq

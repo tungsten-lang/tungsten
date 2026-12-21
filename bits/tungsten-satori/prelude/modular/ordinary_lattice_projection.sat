@@ -1,0 +1,105 @@
+-- The ordinary-lattice average on a represented finite packet is evaluation at zero times the vacuum.
+import modular.represented_vacuum_line
+
+-> cm_adelic.lattice_projector (d N m p : ℕ) (a : ℕ → ℕ → ℂ) : FiniteVacuumPacket :=
+  let u := fun j => cm_adelic.diagonal d N (a j) in
+  FiniteVacuumPacket.of_translates d N m p u (fun j => complex.mul (complex.inv (cmat.nat_entry p)) (ctd.semichar d N m (u j)))
+
++ cm_adelic.lattice_projector.act (d N m p : ℕ) (a : ℕ → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    (cm_adelic.lattice_projector d N m p a).act d N f x=complex.mul (complex.inv (cmat.nat_entry p)) (csum p (fun j => ctd.fin_heis d N m (cm_adelic.diagonal d N (a j)) f x))
+  set P := cm_adelic.lattice_projector d N m p a with hP; set u := fun j => cm_adelic.diagonal d N (a j) with hu; set c := complex.inv (cmat.nat_entry p) with hc
+  have size : P.terms=p := by rw [hP]; rfl
+  have dim : P.coordinates=m := by rw [hP]; rfl
+  have centers : P.center=u := by rw [hP,hu]; rfl
+  have weight : ∀ j, P.coefficient j=complex.mul c (ctd.semichar d N m (u j)) := by intro j; rw [hP,hu,hc]; rfl
+  unfold FiniteVacuumPacket.act; rw [size,dim,centers,←csum.scale_left]; apply csum.congr; intro j jj; rw [weight j,hu]; unfold ctd.fin_heis; ring
+
++ cfi.packet_conductor.project_rational (N0 d t m q p : ℕ) (par : cm_params N0 d) (qp : 1≤q) (pp : 0<p) (a : ℕ → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    let N := cm_N1 N0 t in let z := ccm_box.den q in let lattice := ctd.lattice d N m in let diag := cm_adelic.diagonal d N in
+    ctd.rep_system lattice (ctd.star_lattice d N m z) p a → cfi.packet_conductor d N m z f →
+    ∀ b, cthj.rat_vec d N m b → (cm_adelic.lattice_projector d N m p a).act d N f (diag b)=complex.mul (f (fun _ _ => complex.zero)) (cm_adelic.vacuum d N m (diag b))
+  intro rows cond b rat; set N := cm_N1 N0 t with hN; set z := ccm_box.den q with hz; set C := cmat.nat_entry p with hC
+  set diag := cm_adelic.diagonal d N with hD; set o := fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero with ho
+  have covariance := cond.diagonal; unfold cfi.diag_inv at covariance; rw [←hD] at covariance
+  have sum : csum p (fun j => ctd.fin_heis d N m (diag (a j)) f (diag b))=complex.mul (csum p (fun j => ctd.rat_phase d N m b (a j))) (f (diag b))
+    rw [←csum.scale_right]; apply csum.congr; intro j jj; exact covariance (a j) (rows.mem j jj) b rat
+  have norm : complex.mul (complex.inv C) C=complex.one := complex.inv_mul_cancel C (by rw [hC]; exact complex.of_real_nat_ne_zero p (by omega))
+  have dz : diag (fun _ => complex.zero)=o := by funext w; funext i; rw [hD,ho]; unfold cm_adelic.diagonal; ring
+  have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok
+  rw [cm_adelic.lattice_projector.act,←hD,←hC,sum]
+  by_cases hl : ctd.lattice d N m b
+  · have one := ctd.rep_system.sum_character_one (ctd.lattice d N m) (ctd.star_lattice d N m z) p a rows (fun y => ctd.rat_phase d N m b y) (by intro y hy; have law := ctd.rat_phase_lattice N0 d t m par b y; rw [←hN] at law; exact law hl hy)
+    have cv : complex.of_real (p : ℝ)=C := by rw [hC]; rfl
+    rw [cv] at one
+    have v0 := cfi.diag_inv_on_lattice N0 d t m par f (by rw [←hN]; exact cond.diagonal) b (by rw [←hN]; exact hl); simp only [←hN,←hD,dz] at v0
+    rw [one,←complex.mul_assoc,norm,complex.one_mul,v0]
+  · have off := cfi.vac_off d N m b rat hl; rw [←hD] at off; rw [off,complex.mul_zero]
+    by_cases zero : f (diag b)=complex.zero
+    · rw [zero,complex.mul_zero,complex.mul_zero]
+    · have member := cond.support b rat (by rw [←hD]; exact zero)
+      have orth := cfi.sum_rat_phase_star N0 d t m par z (by rw [←hN,hz]; exact cm_int.of_nat d N ok.d4 ok.N1_pos q) (by rw [hz]; exact ccm_box.den_ne_zero q qp) p a (by rw [←hN]; exact rows) b (by rw [←hN]; exact member) (by rw [←hN]; exact hl)
+      rw [←hN] at orth; rw [orth,complex.zero_mul,complex.mul_zero]
+
+#axioms cm_adelic.lattice_projector.act
+#axioms cfi.packet_conductor.project_rational
+
++ cm_adelic.diagonal_represented (d N m : ℕ) (ok : ctp.field_ok d N) (a : ℕ → ℂ) (ra : cthj.rat_vec d N m a) :
+    ∀ i<m, cm_finite_phase.represented (cm_field d N) (fun w => cm_adelic.diagonal d N a w i)
+  have h := cm_adelic.rational_center_entries d N m 1 ok a (by rw [mul_one.nat]; exact ra)
+  unfold cm_adelic.rational_center at h; rw [mul_one.nat,cm_adelic.flatten_unflatten] at h; exact h
+
++ FiniteVacuumPacket.compose.represented (F G : FiniteVacuumPacket) (d N m : ℕ) (ok : ctp.field_ok d N) :
+    let E := cm_field d N in let rep := fun z => ∀ i<m, cm_finite_phase.represented E (fun w => z w i) in let H := F.compose G d N in
+    F.coordinates=m → (∀ j<F.terms, rep (F.center j)) → (∀ j<G.terms, rep (G.center j)) → H.coordinates=m ∧ ∀ j<H.terms, rep (H.center j)
+  intro dim fc gc; set H := F.compose G d N with hH; set p := G.terms with hp; set E := cm_field d N with hE
+  have hd : H.coordinates=F.coordinates := by rw [hH]; rfl
+  have hs : H.terms=F.terms*p := by rw [hH,hp]; rfl
+  have ctr : ∀ j, H.center j=cm_adelic.shift (F.center (j/p)) (G.center (j%p)) := by intro j; rw [hH,hp]; rfl
+  refine ⟨by rw [hd,dim],?_⟩; intro j jj i ii; rw [hs] at jj
+  have pos : 0<p := by by_contra no; have z : p=0 := by omega; rw [z,mul_zero.nat] at jj; omega
+  have x := fc (j/p) ((div_lt_iff_lt_mul.nat j F.terms p pos).mpr jj) i ii
+  have y := gc (j%p) (mod_lt.nat j p pos) i ii
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at field
+  rw [ctr]; unfold cm_adelic.shift; exact cm_finite_phase.represented.add E field _ _ x y
+
++ FiniteVacuumPacket.lattice_projection (F : FiniteVacuumPacket) (N0 d t m : ℕ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let rep := fun z => ∀ i<m, cm_finite_phase.represented E (fun w => z w i) in
+    let vac := cm_adelic.vacuum d N m in let f := F.act d N vac in let o := fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero in
+    F.coordinates=m → (∀ j<F.terms, rep (F.center j)) →
+    ∃ (q : ℕ) (a : ℕ → ℕ → ℂ), let p := q^(2*euler_totient N*m) in let P := cm_adelic.lattice_projector d N m p a in
+      1≤q ∧ ctd.rep_system (ctd.lattice d N m) (ctd.star_lattice d N m (ccm_box.den q)) p a ∧ (∀ j<P.terms, rep (P.center j)) ∧
+      ∀ x, rep x → P.act d N f x=complex.mul (f o) (vac x)
+  intro dim fc; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set vac := cm_adelic.vacuum d N m with hv; set f := F.act d N vac with hf
+  set o := fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero with ho
+  have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok; have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf
+  have exist := FiniteVacuumPacket.conductor_of_represented F N0 d t m par; simp only [←hN,←hE,←hv,←hf] at exist
+  obtain ⟨q,qp,cond⟩ := exist dim fc
+  obtain ⟨b,a,source,rows⟩ := cfi.scalar_representatives_sized N0 d t m q par qp
+  set p := q^(2*euler_totient N*m) with hp; simp only [←hN,←hp] at rows
+  have pp : 0<p := by rw [hp]; apply pow_pos.nat; omega
+  set P := cm_adelic.lattice_projector d N m p a with hP
+  have pd : P.coordinates=m := by rw [hP]; rfl
+  have nrows : P.terms=p := by rw [hP]; rfl
+  have pc : ∀ j<P.terms, ∀ i<m, cm_finite_phase.represented E (fun w => P.center j w i)
+    intro j jj; have rt := (rows.mem j (by rw [←nrows]; exact jj)).1
+    rw [hP,hE]; exact cm_adelic.diagonal_represented d N m ok (a j) rt
+  use q,a; simp only [←hp,←hP]; refine ⟨qp,rows,pc,?_⟩
+  set A := P.compose F d N with hA; set G := FiniteVacuumPacket.single_mode d N m o with hG
+  have shape := FiniteVacuumPacket.compose.represented P F d N m ok; simp only [←hE,←hA] at shape; have pack := shape pd pc fc
+  have action : ∀ x, (∀ i<m, cm_finite_phase.represented E (fun w => x w i)) → A.act d N vac x=P.act d N f x
+    intro x fx; have law := FiniteVacuumPacket.compose.act P F d N ok (by rw [dim,pd]) vac x
+    simp only [pd,←hE,←hA,←hf] at law; exact law pc fc fx
+  have gd : G.coordinates=m := by rw [hG]; rfl
+  have gc : ∀ j<G.terms, ∀ i<m, cm_finite_phase.represented E (fun w => G.center j w i)
+    intro j jj i ii; rw [hG,ho]; exact ⟨fun _ => complex.zero,cm_finite_phase.family.constant E _ nf _ nf.1.1.1,by intro w fw; rfl⟩
+  have only : G.act d N vac=vac := by funext x; rw [hG,hv,FiniteVacuumPacket.single_mode_act,ho,cm_adelic.vacuum_translate_zero d N m ok.prime ok.d4 ok.N1_pos ok.not_dvd]
+  have rat := cfi.packet_conductor.project_rational N0 d t m q p par qp pp a f; simp only [←hN,←hP,←ho,←hv] at rat
+  have ext := FiniteVacuumPacket.rational_determination A G N0 d t m par (f o); simp only [←hN,←hE,←hv,only] at ext
+  have eq : ∀ b, cthj.rat_vec d N m b → A.act d N vac (cm_adelic.diagonal d N b)=complex.mul (f o) (vac (cm_adelic.diagonal d N b))
+    intro b rb; have fb := cm_adelic.diagonal_represented d N m ok b rb; rw [←hE] at fb; rw [action _ fb]; exact rat rows cond b rb
+  intro x fx; rw [←action x fx]; exact ext pack.1 gd pack.2 gc eq x fx
+
+#axioms cm_adelic.diagonal_represented
+#axioms FiniteVacuumPacket.compose.represented
+#axioms FiniteVacuumPacket.lattice_projection

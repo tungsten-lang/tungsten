@@ -1,0 +1,179 @@
+-- A direct Gaussian estimate for a power of a unitary entry.
+-- No averaging formula for the compact factor is needed here.
+import modular.unitary_axis_expansion
+import modular.discrete_weight_bounds
+import algebra.finite_fourier
+import algebra.vandermonde_siegel
+import analysis.cm_sections
+import analysis.gaussian_fourier
+
+-> dsnear.axis.envelope (a : ℕ) (x : ℝ) : ℝ := ((1-x)*exp (x/2))^a
+
++ dsnear.axis.split (z L r : ℂ) (x : ℝ) (a : ℕ) (norm : complex.norm_sq z=1-x)
+    (e : z=complex.exp (complex.add (complex.sub L (complex.of_real (x/2))) r)) :
+    complex.mul (complex.conj (cpow_nat z a)) (complex.exp (complex.mul (complex.of_real (a : ℝ)) L))=
+      complex.mul (complex.of_real (dsnear.axis.envelope a x)) (complex.exp (complex.mul (complex.of_real (a : ℝ)) (complex.neg r)))
+  have f : complex.exp L=complex.mul z (complex.mul (complex.of_real (exp (x/2))) (complex.exp (complex.neg r)))
+    have h : complex.of_real (exp (x/2))=complex.exp (complex.of_real (x/2))
+      apply complex.ext
+      · simp; rw [cos_zero]; ring
+      simp; rw [sin_zero]; ring
+    rw [e,h,←complex.exp_add,←complex.exp_add]; congr 1; ring
+  have g : complex.mul (complex.conj z) (complex.exp L)=complex.mul (complex.of_real ((1-x)*exp (x/2))) (complex.exp (complex.neg r))
+    rw [f,←complex.mul_assoc,complex.conj_mul_self_eq,norm]; ring
+  unfold dsnear.axis.envelope
+  rw [cpow_nat.conj,←cms.exp_pow,←cpow_nat.mul_dist,g,cpow_nat.mul_dist,cpow_nat.of_real,cms.exp_pow]
+
++ dsnear.axis.envelope.bound (a : ℕ) (x : ℝ) (lo : 0≤x) (hi : x≤1) :
+    0≤dsnear.axis.envelope a x ∧ dsnear.axis.envelope a x≤exp (-((a : ℝ)*x/2))
+  have nn : 0≤(1-x)*exp (x/2) := mul_nonneg.real _ _ (by linarith) (by linarith [exp_pos (x/2)])
+  have ub : (1-x)*exp (x/2)≤exp (-(x/2))
+    have h := mul_le_mul_of_nonneg_right.real _ _ _ (exp_ge_one_add (-x)) (le_of_lt.real _ _ (exp_pos (x/2)))
+    rw [←exp_add] at h
+    have e : -x+x/2= -(x/2) := by ring
+    rw [e] at h; linarith
+  unfold dsnear.axis.envelope
+  have f : -((a : ℝ)*x/2)=(a : ℝ)*(-(x/2)) := by ring
+  rw [f,exp_nat_mul]; exact ⟨pow_nonneg.real _ a nn,pow_le_pow_left.real _ _ a nn ub⟩
+
++ dsnear.axis.exp_error (T v k : ℝ) (r : ℂ) (time : 1≤T)
+    (lo : 0≤k) (hi : k≤exp (-(v/2))) (small : complex.abs r*T≤v/1000000) :
+    complex.abs (complex.sub (complex.mul (complex.of_real k) (complex.exp r)) (complex.of_real k))≤k/10+exp (-(100*T))
+  have norm : complex.abs (complex.of_real k)=k := by rw [complex.abs_of_real,abs_of_nonneg.real k lo]
+  by_cases cut : v≤300*T
+  · have e : complex.abs r≤1/100 := by nlinarith
+    have err := cexp.sub_one_sub_le r (by linarith)
+    have eq : complex.sub (complex.exp r) complex.one=complex.add (complex.sub (complex.sub (complex.exp r) complex.one) r) r := by ring
+    have b : complex.abs (complex.sub (complex.exp r) complex.one)≤1/10
+      rw [eq]
+      nlinarith [complex.abs_add_le (complex.sub (complex.sub (complex.exp r) complex.one) r) r,complex.abs_nonneg r]
+    have f : complex.sub (complex.mul (complex.of_real k) (complex.exp r)) (complex.of_real k)=
+        complex.mul (complex.of_real k) (complex.sub (complex.exp r) complex.one) := by ring
+    rw [f,complex.abs_mul,norm]
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ b lo,exp_pos (-(100*T))]
+  have a : complex.re r≤v/1000000
+    nlinarith [complex.abs_nonneg r,complex.re_abs_le r,le_abs_self.real (complex.re r)]
+  have b := mul_le_mul_of_nonneg_right.real _ _ _ hi (le_of_lt.real _ _ (exp_pos (complex.re r)))
+  rw [←exp_add] at b
+  have c := (exp_le_exp (-(v/2)+complex.re r) (-(100*T)-1)).mpr (by linarith)
+  have d := (exp_le_exp (-(v/2)) (-(100*T)-1)).mpr (by linarith)
+  have t := mul_le_mul_of_nonneg_left.real _ _ _ (exp_ge_one_add 1) (le_of_lt.real _ _ (exp_pos (-(100*T)-1)))
+  rw [←exp_add] at t
+  have s : -(100*T)-1+1= -(100*T) := by ring
+  rw [s] at t
+  have m : complex.sub (complex.mul (complex.of_real k) (complex.exp r)) (complex.of_real k)=
+      complex.add (complex.mul (complex.of_real k) (complex.exp r)) (complex.neg (complex.of_real k)) := by ring
+  have h := complex.abs_add_le (complex.mul (complex.of_real k) (complex.exp r)) (complex.neg (complex.of_real k))
+  rw [←m,complex.abs_mul,complex.abs_neg,norm,complex.abs_exp] at h
+  linarith
+
++ dsnear.axis.gaussian (n u a : ℕ) (w : ℕ → ℤ) (hu : u<n)
+    (weight : ∀ i<n, w i=if i=u then (a : ℤ) else 0) (T : ℝ) (time : 1≤T)
+    (U : ℕ → ℕ → ℂ) (unit : cmat.is_unitary n cmat.id U)
+    (near : cmat.radius n (dsnear.mat_sub U cmat.id)≤10*((1/(10 : ℝ)^13)/T)) :
+    ∃ k : ℝ, 0≤k ∧ k≤1 ∧
+      complex.abs (complex.sub
+        (complex.mul (complex.conj (cpow_nat (U u u) a)) (complex.exp (dsnear.linear n w U))) (complex.of_real k))≤
+        k/10+exp (-(100*T))
+  have b : cmat.radius n (dsnear.mat_sub U cmat.id)*T≤1/1000000000000
+    have d := mul_le_mul_of_nonneg_right.real _ _ T near (by linarith)
+    have f := (le_div_iff.real ((1/(10 : ℝ)^13)/T) (1/(10 : ℝ)^13) T (by linarith)).mp (by linarith)
+    linarith
+  have small : cmat.radius n (dsnear.mat_sub U cmat.id)≤1/2
+    nlinarith [cmat.radius.nn n (dsnear.mat_sub U cmat.id)]
+  obtain ⟨lo,bd,r,e,err⟩ := dsnear.axis.expand n u hu U unit small
+  set x := 1-complex.norm_sq (U u u) with hx
+  have hi : x≤1 := by rw [hx]; linarith [complex.norm_sq_nonneg (U u u)]
+  have norm : complex.norm_sq (U u u)=1-x := by rw [hx]; ring
+  have rbound : complex.abs r*T≤x/1000000
+    have d := mul_le_mul_of_nonneg_right.real _ _ T err (by linarith)
+    have c := mul_le_mul_of_nonneg_right.real _ _ x b lo
+    linarith
+  have nn := cast_nonneg.real a
+  have small2 : complex.abs (complex.mul (complex.of_real (a : ℝ)) (complex.neg r))*T≤(a : ℝ)*x/1000000
+    rw [complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real _ nn,complex.abs_neg]
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ rbound nn]
+  obtain ⟨kp,kle⟩ := dsnear.axis.envelope.bound a x lo hi
+  have le : exp (-((a : ℝ)*x/2))≤1 := (exp_le_one_iff _).mpr (by linarith [mul_nonneg.real _ _ nn lo])
+  refine ⟨dsnear.axis.envelope a x,kp,by linarith,?_⟩
+  rw [dsnear.axis.linear n u a w hu weight,dsnear.axis.split _ _ _ x a norm e]
+  exact dsnear.axis.exp_error T ((a : ℝ)*x) _ _ time kp kle small2
+
+-> dsnear.axis.separated (n u a : ℕ) (l : ℕ → ℤ) : Prop :=
+  ∀ i<n, i≠u → (a : ℤ)≤dsnear.param_add_rho n l u-dsnear.param_add_rho n l i
+
++ dsnear.axis.gap (n u a : ℕ) (hu : u<n) (l : ℕ → ℤ) (sep : dsnear.axis.separated n u a l)
+    (X : ℕ → ℕ → ℂ) :
+    (a : ℝ)*cmat.frob_norm_sq n (dsnear.comm n (dsnear.coord_proj (fun i => i=u)) X)≤
+      dsnear.gap_weighted_norm_sq n (fun i => -(dsnear.param_add_rho n l i)) X
+  have low : ∀ i<n, i≠u → (a : ℝ)≤|((-(dsnear.param_add_rho n l i) : ℤ) : ℝ)-((-(dsnear.param_add_rho n l u) : ℤ) : ℝ)|
+    intro i hi ne
+    have b := (int_cast_le.real _ _).mpr (sep i hi ne)
+    have e : -(dsnear.param_add_rho n l i)- -(dsnear.param_add_rho n l u)=dsnear.param_add_rho n l u-dsnear.param_add_rho n l i := by omega
+    rw [←int_cast_sub.real,e]
+    linarith [le_abs_self.real (((dsnear.param_add_rho n l u-dsnear.param_add_rho n l i : ℤ) : ℝ))]
+  have sym : ∀ x y : ℝ, |x-y|=|y-x|
+    intro x y; have e : x-y=0-(y-x) := by ring
+    rw [e,abs_neg.real]
+  unfold cmat.frob_norm_sq dsnear.gap_weighted_norm_sq
+  rw [←sum_const_mul.real]; apply sum_le_sum_real_m50; intro i hi
+  rw [←sum_const_mul.real]; apply sum_le_sum_real_m50; intro j hj
+  have nn := complex.norm_sq_nonneg (X i j)
+  have pos := mul_nonneg.real _ _ (abs_nonneg.real (((-(dsnear.param_add_rho n l i) : ℤ) : ℝ)-((-(dsnear.param_add_rho n l j) : ℤ) : ℝ))) nn
+  rw [dsnear.coord_proj.cost n _ _ i j hi hj]
+  by_cases h : i=u
+  · rw [if_pos h]; by_cases k : j=u
+    · rw [if_pos k]; linarith
+    rw [if_neg k,h,sym]; exact mul_le_mul_of_nonneg_right.real _ _ _ (low j hj k) (complex.norm_sq_nonneg (X u j))
+  rw [if_neg h]; by_cases k : j=u
+  · rw [if_pos k,k]; exact mul_le_mul_of_nonneg_right.real _ _ _ (low i hi h) (complex.norm_sq_nonneg (X i u))
+  rw [if_neg k]; linarith
+
++ dsnear.axis.half (n u a : ℕ) (hu : u<n) (l : ℕ → ℤ) (sep : dsnear.axis.separated n u a l)
+    (U : ℕ → ℕ → ℂ) (unit : cmat.is_unitary n cmat.id U)
+    (near : dsnear.gap_weighted_norm_sq n (fun i => -(dsnear.param_add_rho n l i)) (dsnear.mat_sub U cmat.id)≤1/2) :
+    1/2≤complex.abs (complex.conj (cpow_nat (U u u) a))
+  have bound := dsnear.axis.gap n u a hu l sep (dsnear.mat_sub U cmat.id)
+  rw [cmat.frob_congr_on n _ _ (dsnear.comm.shift n (dsnear.coord_proj (fun i => i=u)) U),dsnear.coord_proj.mass n u hu U unit,←complex.abs_sq] at bound
+  have lo := complex.abs_nonneg (U u u)
+  have ub := cmat.unitary_entry_abs_le_one n U unit u u hu hu
+  have b := one_add_mul_le_pow.real (complex.abs (U u u)-1) a (by linarith)
+  have e : 1+(complex.abs (U u u)-1)=complex.abs (U u u) := by ring
+  rw [e] at b
+  rw [complex.abs_conj,hmat.abs_cpow_nat]
+  have m := mul_nonneg.real _ _ (cast_nonneg.real a) (mul_nonneg.real _ (1-complex.abs (U u u)) lo (by linarith))
+  linarith
+
+-- Labels only describe the small test set. This choice is separated
+-- even without an ordering of the other coordinates.
+-> dsnear.axis.test (n u a i : ℕ) : ℤ := if i=u then (2 : ℤ)*((a : ℤ)+(n : ℤ)) else 0
+
++ dsnear.axis.test.separated (n u a : ℕ) :
+    dsnear.axis.separated n u a (dsnear.axis.test n u a)
+  intro i hi ne
+  have p := (dsnear.abs_two_rho_le n (fun _ _ => True) (dsnear.axis.test n u a) u).1
+  have q := (dsnear.abs_two_rho_le n (fun _ _ => True) (dsnear.axis.test n u a) i).2
+  unfold dsnear.param_add_rho dsnear.axis.test; rw [if_neg ne]; omega
+
++ dsnear.axis.test.labels (n u a L : ℕ) (bound : 2*(a+n)≤L) :
+    dsnear.labels n L (dsnear.axis.test n u a)
+  refine ⟨by omega,?_⟩
+  intro i hi; unfold dsnear.axis.test; by_cases e : i=u
+  · rw [if_pos e]; constructor <;> omega
+  rw [if_neg e]; constructor <;> omega
+
++ dsnear.opposite.of_axis (n u a : ℕ) (w l : ℕ → ℤ) (T : ℝ) (ψ : (ℕ → ℕ → ℂ) → ℂ)
+    (hu : u<n) (weight : ∀ i<n, w i=if i=u then (a : ℤ) else 0)
+    (sep : dsnear.axis.separated n u a l)
+    (formula : ∀ g, cmat.is_indef_unitary n (fun _ => 1) g → ψ g=complex.conj (cpow_nat (g u u) a)) :
+    dsnear.opposite n (fun _ => 1) w l T ψ
+  have unit : ∀ g, cmat.is_indef_unitary n (fun _ => 1) g → cmat.is_unitary n cmat.id g
+    have d : cmat.diag_real (fun _ => 1)=cmat.id
+      funext i; funext j; unfold cmat.diag_real cmat.id; rw [complex.of_real_one]
+    intro g hg; unfold cmat.is_indef_unitary at hg; rw [d] at hg; exact hg
+  refine ⟨by omega,?_,?_,?_⟩
+  · intro i hi; left; rfl
+  · intro time g hg near; rw [formula g hg]
+    exact dsnear.axis.gaussian n u a w hu weight T time g (unit g hg) near
+  intro time g hg near; rw [formula g hg]
+  exact dsnear.axis.half n u a hu l sep g (unit g hg) near.2.1

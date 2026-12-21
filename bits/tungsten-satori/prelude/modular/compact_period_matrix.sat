@@ -1,0 +1,236 @@
+-- Recover a compact Cartan period from the integrals of its Schur basis pairs.
+import modular.cartan_period_readings
+import modular.schur_point_support
+import algebra.metric_reading_kernel
+
++ theta_block.eval_by_columns (n m : ℕ) (M : Mat n m) (v w : ℕ → ℂ) :
+    theta_block.eval n m M (theta_block.tensor v w)=csum m (fun j => complex.mul (period.synthesis n M v j) (w j))
+  unfold theta_block.eval theta_block.tensor period.synthesis
+  rw [csum.swap]; apply csum.congr; intro j jj; rw [←csum.scale_right]; apply csum.congr; intro i ii; ring
+
+#axioms theta_block.eval_by_columns
+
++ theta_block.eval_by_rows (n m : ℕ) (R : Mat n m) (v w : ℕ → ℂ) :
+    theta_block.eval n m R (theta_block.tensor v w)=csum n (fun i => complex.mul (cmat.apply m R w i) (v i))
+  unfold theta_block.eval theta_block.tensor cmat.apply
+  apply csum.congr; intro i ii; rw [←csum.scale_right]; apply csum.congr; intro j jj; ring
+
+#axioms theta_block.eval_by_rows
+
++ cfam_sum.theta_matrix (P : α → Prop) (n m : ℕ) (F : α → Mat n m) (A : Mat n m)
+    (entries : ∀ i<n, ∀ j<m, cfam_sum P (fun X => F X i j) (A i j)) (D : Mat n m) :
+    cfam_sum P (fun X => theta_block.eval n m (F X) D) (theta_block.eval n m A D)
+  unfold theta_block.eval; apply cfam_sum.csum P n (fun i X => csum m (fun j => complex.mul (F X i j) (D i j))) (fun i => csum m (fun j => complex.mul (A i j) (D i j))); intro i ii
+  exact cfam_sum.row_combination P m (fun X j => F X i j) (A i) (D i) (entries i ii)
+
++ CartanBlock.compact_period_matrix (C : CartanBlock) (P : α → Prop) (weight : α → ℂ) (test : α → Vec C.weight → ℂ)
+    (basis : ∀ X : α, P X → ∀ u : Vec C.weight, test X u=csum C.weight (fun k => complex.mul (test X (fun l => cmat.id l k)) (u k))) :
+    let term := fun v w X => complex.mul (weight X) (test X (fun k => complex.conj (C.vector v w k))) in
+    (∀ i<C.p, ∀ j<C.q, ∃ z : ℂ, cfam_sum P (term (fun a => cmat.id a i) (fun b => cmat.id b j)) z) →
+    ∃ A : Mat C.p C.q, ∀ (v w : ℕ → ℂ) (z : ℂ), cfam_sum P (term v w) z ↔ complex.conj z=theta_block.eval C.p C.q A (theta_block.tensor v w)
+  intro sums
+  set term := fun v w X => complex.mul (weight X) (test X (fun k => complex.conj (C.vector v w k))) with ht
+  set F := fun X => C.row_matrix (fun k => complex.conj (complex.mul (weight X) (test X (fun l => cmat.id l k)))) with hF
+  have atX : ∀ X : α, P X → ∀ v w : ℕ → ℂ, complex.conj (term v w X)=theta_block.eval C.p C.q (F X) (theta_block.tensor v w)
+    intro X inside v w; rw [ht,hF,←CartanBlock.row_vector]; exact CartanBlock.conjugate_reading C (weight X) (test X) (basis X inside) v w
+  set S := fun i j => choice (fun z => cfam_sum P (term (fun a => cmat.id a i) (fun b => cmat.id b j)) z) with hS
+  set A := fun i j => complex.conj (S i j) with hA
+  have entries : ∀ i<C.p, ∀ j<C.q, cfam_sum P (fun X => F X i j) (A i j)
+    intro i ii j jj
+    have value : cfam_sum P (term (fun a => cmat.id a i) (fun b => cmat.id b j)) (S i j) := by rw [hS]; apply choice.spec; rw [ht]; exact sums i ii j jj
+    have pair := cfam_sum.conjugate P _ _ value
+    rw [hA]; apply cfam_sum.congr P P (fun X => complex.conj (term (fun a => cmat.id a i) (fun b => cmat.id b j) X)) (fun X => F X i j) _ (by intro X; rfl) _ pair
+    intro X inside; rw [atX X inside,theta_block.eval_coordinate_pair C.p C.q (F X) i j ii jj]
+  use A; intro v w z; set B := theta_block.tensor v w with hB
+  have raw := cfam_sum.theta_matrix P C.p C.q F A entries B
+  have signed : cfam_sum P (fun X => complex.conj (term v w X)) (theta_block.eval C.p C.q A B)
+    apply cfam_sum.congr P P (fun X => theta_block.eval C.p C.q (F X) B) (fun X => complex.conj (term v w X)) _ (by intro X; rfl) _ raw; intro X inside; rw [atX X inside,hB]
+  constructor
+  · intro actual; have orig : cfam_sum P (term v w) z := by rw [ht]; exact actual
+    exact cfam_sum.unique P (fun X => complex.conj (term v w X)) (complex.conj z) (theta_block.eval C.p C.q A B) (cfam_sum.conjugate P (term v w) z orig) signed
+  · intro eq; rw [←eq] at signed; have orig := cfam_sum.conjugate P _ _ signed
+    simp only [complex.conj_conj] at orig; rw [ht] at orig; exact orig
+
+#axioms cfam_sum.theta_matrix
+#axioms CartanBlock.compact_period_matrix
+
+-- The entries of A and B are conjugates of the raw basis periods. The signed
+-- product uses the same reference period for every scalar line.
+prop_structure theta_block.period_pair (n m : ℕ) (A B : Mat n m) (physical reference : Vec n → Vec m → ℂ → Prop) (product : ℂ → Vec n → Vec m → ℂ) :=
+  physical_sum : ∀ (v w : ℕ → ℂ) (x : ℂ), physical v w x ↔ complex.conj x=theta_block.eval n m A (theta_block.tensor v w)
+  reference_sum : ∀ (v w : ℕ → ℂ) (z : ℂ), reference v w z ↔ complex.conj z=theta_block.eval n m B (theta_block.tensor v w)
+  product_value : ∀ (line : ℂ) (v w : ℕ → ℂ) (z : ℂ), reference v w z → complex.conj (complex.mul line z)=product line v w
+
++ theta_block.period_pair.coordinate_test (n m : ℕ) (A B : Mat n m) (phys ref : Vec n → Vec m → ℂ → Prop) (product : ℂ → Vec n → Vec m → ℂ)
+    (h : theta_block.period_pair n m A B phys ref product) :
+    (∀ (v w : ℕ → ℂ) (x : ℂ), phys v w x → ref v w x) ↔ ∀ i<n, ∀ j<m, A i j=B i j
+  constructor
+  · intro all i ii j jj; set v := fun k => cmat.id k i with hv; set w := fun k => cmat.id k j with hw
+    have atA := theta_block.eval_coordinate_pair n m A i j ii jj; have atB := theta_block.eval_coordinate_pair n m B i j ii jj
+    have p : phys v w (complex.conj (A i j)) := by exact (h.physical_sum v w _).mpr (by rw [complex.conj_conj,hv,hw,atA])
+    have e := (h.reference_sum v w _).mp (all v w _ p); rw [complex.conj_conj,hv,hw,atB] at e; exact e
+  · intro entries v w x p; refine (h.reference_sum v w x).mpr ?_; have val := (h.physical_sum v w x).mp p; rw [val]
+    unfold theta_block.eval; apply csum.congr; intro i ii; apply csum.congr; intro j jj; rw [entries i ii j jj]
+
+-> theta_block.period_frame (n m : ℕ) (G : Mat n n) (A B : Mat n m) (w : Vec m) : MetricFrame :=
+  MetricFrame.row_kernel n G (cmat.apply m (fun i j => complex.sub (A i j) (B i j)) w)
+
++ theta_block.period_pair.frame (n m : ℕ) (A B : Mat n m) (phys ref : Vec n → Vec m → ℂ → Prop) (product : ℂ → Vec n → Vec m → ℂ)
+    (h : theta_block.period_pair n m A B phys ref product) (G : Mat n n) (pd : cmat.is_pd n G) (w : Vec m) :
+    let F := theta_block.period_frame n m G A B w in
+    F.ambient=n ∧ F.metric=G ∧ F.regular ∧ (F.dim=n ∨ F.dim+1=n) ∧
+    (∀ (v : Vec n) (x : ℂ), phys v w x → (F.contains v ↔ ref v w x)) ∧
+    ∀ (v : Vec n) (line : ℂ), ∃ x : ℂ, phys (F.project v) w x ∧ ref (F.project v) w x ∧ complex.conj (complex.mul line x)=product line (F.project v) w
+  set d := cmat.apply m (fun i j => complex.sub (A i j) (B i j)) w with hd
+  set F := theta_block.period_frame n m G A B w with hF
+  have spec := MetricFrame.row_kernel_spec n G d pd
+  have frame : F=MetricFrame.row_kernel n G d := by rw [hF,hd]; rfl
+  rw [←frame] at spec
+  have dim := spec.2.2.1
+  have rank : F.dim=n ∨ F.dim+1=n
+    by_cases live : ∃ i<n, d i≠complex.zero
+    · rw [if_pos live] at dim; obtain ⟨i,ii,nz⟩ := live; right; omega
+    · rw [if_neg live] at dim; left; exact dim
+  have law : ∀ (v : Vec n) (x : ℂ), phys v w x → (F.contains v ↔ ref v w x)
+    intro v x physical; set X := theta_block.tensor v w with hX
+    have read : csum n (fun i => complex.mul (d i) (v i))=complex.sub (theta_block.eval n m A X) (theta_block.eval n m B X)
+      rw [←theta_block.eval_sub,hX,theta_block.eval_by_rows,←hd]
+    have mem := spec.2.2.2.2 v; rw [read] at mem
+    have lhs := (h.physical_sum v w x).mp physical; rw [←hX] at lhs
+    have rhs := h.reference_sum v w x; rw [←hX,lhs] at rhs
+    constructor
+    · intro inside; exact rhs.mpr (cfs.eq_of_sub_eq_zero _ _ (mem.mp inside))
+    · intro other; apply mem.mpr; rw [rhs.mp other,complex.sub_self]
+  refine ⟨spec.1,spec.2.1,spec.2.2.2.1,rank,law,?_⟩
+  intro v line; set u := F.project v with hu; set x := complex.conj (theta_block.eval n m A (theta_block.tensor u w)) with hx
+  have physical : phys u w x := by exact (h.physical_sum u w x).mpr (by rw [hx,complex.conj_conj])
+  have reference := (law u x physical).mp (by rw [hu]; exact MetricFrame.project_mem F v)
+  use x; exact ⟨physical,reference,h.product_value line u w x reference⟩
+
+#axioms theta_block.period_pair.coordinate_test
+#axioms theta_block.period_pair.frame
+
++ CartanBlock.compact_period_pair (C : CartanBlock) (P Q : α → Prop) (left right : α → ℂ) (test : α → Vec C.weight → ℂ)
+    (product : ℂ → Vec C.p → Vec C.q → ℂ)
+    (basis : ∀ X : α, ∀ u : Vec C.weight, test X u=csum C.weight (fun k => complex.mul (test X (fun l => cmat.id l k)) (u k))) :
+    let phi := fun v w X => test X (fun k => complex.conj (C.vector v w k)) in
+    let phys := fun v w x => cfam_sum P (fun X => complex.mul (left X) (phi v w X)) x in
+    let ref := fun v w z => cfam_sum Q (fun X => complex.mul (right X) (phi v w X)) z in
+    (∀ (line : ℂ) (v w : ℕ → ℂ), ∃ x z : ℂ, phys v w x ∧ ref v w z ∧ complex.conj (complex.mul line z)=product line v w) →
+    ∃ A B : Mat C.p C.q, theta_block.period_pair C.p C.q A B phys ref product
+  intro periods
+  have sums := fun (v w : ℕ → ℂ) => periods complex.one v w
+  obtain ⟨A,lhs⟩ := CartanBlock.compact_period_matrix C P left test (by intro X hit; exact basis X) (by intro i ii j jj; obtain ⟨x,z,p,r,e⟩ := sums (fun k => cmat.id k i) (fun l => cmat.id l j); exact ⟨x,p⟩)
+  obtain ⟨B,rhs⟩ := CartanBlock.compact_period_matrix C Q right test (by intro X hit; exact basis X) (by intro i ii j jj; obtain ⟨x,z,p,r,e⟩ := sums (fun k => cmat.id k i) (fun l => cmat.id l j); exact ⟨z,r⟩)
+  use A,B; refine ⟨lhs,rhs,?_⟩; intro line v w z given
+  obtain ⟨x,b,_,sum,eq⟩ := periods line v w
+  have same := cfam_sum.unique Q (fun X => complex.mul (right X) (test X (fun k => complex.conj (C.vector v w k)))) z b given sum
+  rw [same]; exact eq
+
+#axioms CartanBlock.compact_period_pair
+
+prop_structure theta_block.point_period_space (n : ℕ) (G : Mat n n) (F : MetricFrame) (point : Vec n → Prop) (phys ref : Vec n → ℂ → Prop) (product : ℂ → Vec n → ℂ) :=
+  ambient : F.ambient=n
+  metric : F.metric=G
+  regular : F.regular
+  dimension : F.dim≤n ∧ n≤F.dim+2
+  contains : ∀ v : Vec n, F.contains v ↔ point v ∧ ∃ x : ℂ, phys v x ∧ ref v x
+  project : ∀ (v : Vec n) (line : ℂ), point (F.project v) ∧ ∃ x : ℂ, phys (F.project v) x ∧ ref (F.project v) x ∧ complex.conj (complex.mul line x)=product line (F.project v)
+  first : 2<n → let v := fun k => F.basis k 0 in (∃ k<n, v k≠complex.zero) ∧ point v ∧ ∃ x : ℂ, phys v x ∧ ref v x
+
+-- Intersect the whole-period comparison with a second equation in the positive
+-- Schur input. At a compact lift point this equation is the prescribed theta row.
++ theta_block.period_pair.cut_reading (n m : ℕ) (A B : Mat n m) (phys ref : Vec n → Vec m → ℂ → Prop) (product : ℂ → Vec n → Vec m → ℂ)
+    (h : theta_block.period_pair n m A B phys ref product) (G : Mat n n) (pd : cmat.is_pd n G) (w : Vec m)
+    (row : Vec n) (point : Vec n → Prop) (law : ∀ v, point v ↔ csum n (fun i => complex.mul (row i) (v i))=complex.zero) :
+    let F := (theta_block.period_frame n m G A B w).cut row in
+    theta_block.point_period_space n G F point (fun v => phys v w) (fun v => ref v w) (fun line v => product line v w)
+  set K := theta_block.period_frame n m G A B w with hK; set F := K.cut row with hF
+  have base := theta_block.period_pair.frame (n := n) (m := m) (A := A) (B := B) (phys := phys) (ref := ref) (product := product) (h := h) (G := G) (pd := pd) (w := w)
+  rw [←hK] at base
+  have cut := MetricFrame.cut_spec K row base.2.2.1 (by rw [base.1,base.2.1]; exact pd); rw [←hF,base.1,base.2.1] at cut
+  have ks := base.2.2.2.1; have fs := cut.2.2.2.1
+  have dim : F.dim≤n ∧ n≤F.dim+2 := by cases ks with k0 k1 <;> cases fs with f0 f1 <;> (constructor <;> omega)
+  have all : ∀ v : Vec n, F.contains v ↔ point v ∧ ∃ x : ℂ, phys v w x ∧ ref v w x
+    intro v; have both := cut.2.2.2.2.1 v; constructor
+    · intro inside; obtain ⟨km,zero⟩ := both.mp inside
+      set x := complex.conj (theta_block.eval n m A (theta_block.tensor v w)) with hx
+      have px := (h.physical_sum v w x).mpr (by rw [hx,complex.conj_conj])
+      exact ⟨(law v).mpr zero,x,px,(base.2.2.2.2.1 v x px).mp km⟩
+    · intro pt; obtain ⟨x,px,rx⟩ := pt.2; exact both.mpr ⟨(base.2.2.2.2.1 v x px).mpr rx,(law v).mp pt.1⟩
+  refine ⟨cut.1,cut.2.1,cut.2.2.1,dim,all,?_,?_⟩
+  · intro v line; obtain ⟨pt,x,px,rx⟩ := (all (F.project v)).mp (MetricFrame.project_mem F v)
+    exact ⟨pt,x,px,rx,h.product_value line (F.project v) w x rx⟩
+  · intro many; have lower := dim.2; have pos : 0<F.dim := by omega
+    have nz := MetricFrame.basis_nonzero F cut.2.2.1 0 pos; rw [cut.1] at nz
+    exact ⟨nz,(all (fun k => F.basis k 0)).mp (MetricFrame.basis_mem F 0 pos)⟩
+
+#axioms theta_block.period_pair.cut_reading
+
+-- One positive subspace works simultaneously for all negative Schur inputs.
++ theta_block.period_pair.all_negative (n m : ℕ) (A B : Mat n m) (phys ref : Vec n → Vec m → ℂ → Prop) (product : ℂ → Vec n → Vec m → ℂ)
+    (h : theta_block.period_pair n m A B phys ref product) (G : Mat n n) (pd : cmat.is_pd n G) :
+    let e := fun i j => complex.sub (A i j) (B i j) in
+    ∃ I : FunctionSamples ℕ, let F := I.nullspace n e G in I.size≤m ∧ F.ambient=n ∧ F.metric=G ∧ F.regular ∧ F.dim+I.size=n ∧
+      (∀ v : Vec n, F.contains v ↔ ∀ (w : Vec m) (x : ℂ), phys v w x → ref v w x) ∧
+      ∀ (v : Vec n) (w : Vec m) (line : ℂ), ∃ x : ℂ, phys (F.project v) w x ∧ ref (F.project v) w x ∧ complex.conj (complex.mul line x)=product line (F.project v) w
+  set e := fun i j => complex.sub (A i j) (B i j) with he
+  set dom := fun j => j<m with hd
+  set point := fun v j => period.synthesis n e v j=complex.zero with hp
+  obtain ⟨I,sol⟩ := FunctionSamples.common_kernel (n := n) e dom G pd point (by intro j jj v; rw [hp])
+  set F := I.nullspace n e G with hF
+  have count := FunctionSamples.basis.size_le_readings (n := n) (m := m) I e dom sol.basis (fun j i => e i j) (by intro j jj; rw [hd] at jj; exact ⟨j,jj,by intro k kk; rfl⟩)
+  have read : ∀ v w : ℕ → ℂ, complex.sub (theta_block.eval n m A (theta_block.tensor v w)) (theta_block.eval n m B (theta_block.tensor v w))=
+      csum m (fun j => complex.mul (period.synthesis n e v j) (w j))
+    intro v w; rw [←theta_block.eval_sub,←he,theta_block.eval_by_columns]
+  have mem : ∀ v : Vec n, F.contains v ↔ ∀ (w : Vec m) (x : ℂ), phys v w x → ref v w x
+    intro v; have cut := sol.contains v; rw [←hF,hd,hp] at cut
+    constructor
+    · intro inside w x px; have tests := cut.mp inside
+      have zero : csum m (fun j => complex.mul (period.synthesis n e v j) (w j))=complex.zero := by apply csum.zero_of_all_zero; intro j jj; rw [tests j jj,complex.zero_mul]
+      have van := read v w; rw [zero] at van; have same := cfs.eq_of_sub_eq_zero _ _ van
+      exact (h.reference_sum v w x).mpr (by rw [←same]; exact (h.physical_sum v w x).mp px)
+    · intro all; refine cut.mpr ?_; intro j jj
+      set w := fun k => cmat.id k j with hw; set x := complex.conj (theta_block.eval n m A (theta_block.tensor v w)) with hx
+      have px := (h.physical_sum v w x).mpr (by rw [hx,complex.conj_conj])
+      have refx := (h.reference_sum v w x).mp (all w x px); rw [hx,complex.conj_conj] at refx
+      have value := read v w; rw [refx,complex.sub_self,hw] at value
+      have unit := cmat.mul_id_right m (fun _ k => period.synthesis n e v k) 0 j jj; unfold cmat.mul at unit
+      rw [unit] at value; exact value.symm
+  use I; rw [←hF]; refine ⟨count,(by rw [hF]; exact sol.ambient),(by rw [hF]; exact sol.metric),(by rw [hF]; exact sol.regular),(by rw [hF]; exact sol.dimension),mem,?_⟩
+  intro v w line; set x := complex.conj (theta_block.eval n m A (theta_block.tensor (F.project v) w)) with hx
+  have px := (h.physical_sum (F.project v) w x).mpr (by rw [hx,complex.conj_conj])
+  have rx := (mem (F.project v)).mp (MetricFrame.project_mem F v) w x px
+  use x; exact ⟨px,rx,h.product_value line (F.project v) w x rx⟩
+
+#axioms theta_block.period_pair.all_negative
+
+-- Nonzero vectors in an agreement frame can have zero period. This finite
+-- test detects exactly when the frame carries a nonzero physical value.
++ theta_block.period_pair.nonzero_on_frame (n m : ℕ) (A B : Mat n m) (phys ref : Vec n → Vec m → ℂ → Prop) (product : ℂ → Vec n → Vec m → ℂ)
+    (h : theta_block.period_pair n m A B phys ref product) (F : MetricFrame) (ambient : F.ambient=n) (w : Vec m) :
+    let row := cmat.apply m A w in let r := fun j => cmat.mul n (fun _ => row) F.basis 0 j in
+    (∃ (v : Vec n) (x : ℂ), F.contains v ∧ phys v w x ∧ x≠complex.zero) ↔ ∃ j<F.dim, r j≠complex.zero
+  set row := cmat.apply m A w with hr; set r := fun j => cmat.mul n (fun _ => row) F.basis 0 j with hk
+  have reading : ∀ v : Vec n, theta_block.eval n m A (theta_block.tensor v w)=cmat.apply n (fun _ => row) v 0
+    intro v; rw [theta_block.eval_by_rows,←hr]; unfold cmat.apply; trivial
+  have zero : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+  constructor
+  · intro witness; obtain ⟨v,x,mem,px,nz⟩ := witness; obtain ⟨c,rep⟩ := mem; rw [ambient] at rep
+    have same : cmat.apply n (fun _ => row) v 0=cmat.apply n (fun _ => row) (F.synthesize c) 0
+      unfold cmat.apply; apply csum.congr; intro i ii; rw [rep i ii]
+    have val := (h.physical_sum v w x).mp px; rw [reading,same] at val
+    unfold MetricFrame.synthesize at val; rw [←cmat.apply_mul_fun] at val
+    by_contra none; have van : cmat.apply F.dim (cmat.mul n (fun _ => row) F.basis) c 0=complex.zero
+      unfold cmat.apply; apply csum.zero_of_all_zero; intro j jj
+      have nil : r j=complex.zero := by by_contra ne; exact none ⟨j,jj,(by rw [←hk]; exact ne)⟩
+      rw [hk] at nil; rw [nil,complex.zero_mul]
+    rw [van] at val; apply nz; rw [←complex.conj_conj x,val,zero]
+  · intro hit; obtain ⟨j,jj,nz⟩ := hit
+    have live : r j≠complex.zero := by rw [hk]; exact nz
+    set v := fun k => F.basis k j with hv; set x := complex.conj (r j) with hx
+    have px : phys v w x := (h.physical_sum v w x).mpr (by rw [hx,complex.conj_conj,reading,hv,hk]; unfold cmat.apply cmat.mul; trivial)
+    use v,x; refine ⟨(by rw [hv]; exact MetricFrame.basis_mem F j jj),px,?_⟩
+    intro nil; apply live; rw [hx] at nil; rw [←complex.conj_conj (r j),nil,zero]
+
+#axioms theta_block.period_pair.nonzero_on_frame

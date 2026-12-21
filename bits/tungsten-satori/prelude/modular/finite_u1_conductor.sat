@@ -1,0 +1,60 @@
+-- A unit idele with principal residue at the conductor is in the
+-- kernel of the finite character. Take the cover directly from C.
+import modular.finite_u1_character
+import modular.cm_compact_character
+
++ cu1_finite.eval.conductor (d N r : ℕ) (F : ctp.field_ok d N)
+    (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop)
+    (nu psi : (ℂ → ℝ) → ℂ → ℂ) (char : checke_u1 (cm_field d N) r J phi e C nu psi)
+    (u : ((ℂ → ℝ) → ℂ)) (valid : cm_finite_norm_one (cm_field d N) u)
+    (unit : ∀ w, cfin_place w → w (u w)=1)
+    (res : ∀ w, cfin_place w → C w → cu1_local.near w complex.one (u w)) :
+    cu1_finite.eval (cm_field d N) C nu u=complex.one
+  have field := cm_field.subfield d N F.prime F.d4 F.N1_pos F.not_dvd
+  have closed := cm_field.conj_closed d N F.prime F.d4 F.N1_pos F.not_dvd
+  obtain ⟨R0,y0,cy0⟩ := char.C_fin
+  obtain ⟨R,y,ly,ry,cy⟩ := hexist.clist (cm_field d N) R0 y0 C cy0
+  obtain ⟨M,w,family,back,fw⟩ := hpr.dedup (cm_field d N) closed y R ly.1
+  have cover : cu1_finite.cover (cm_field d N) C u (M,w)
+    refine ⟨family,?_⟩
+    intro z fz either
+    obtain h | ne := either
+    · obtain ⟨i,hi,eq⟩ := cy z fz h
+      obtain ⟨j,hj,rel⟩ := fw i hi
+      exact ⟨j,hj,hexist.rel.trans _ closed z (y i) (w j) (by unfold cplace_rel; left; exact eq) rel⟩
+    · exfalso; exact ne (unit z fz)
+  rw [cu1_finite.eval.on_cover d N r F J phi e C nu psi u (M,w) char valid cover]
+  apply cprod_c.ones
+  intro j hj
+  obtain ⟨i,hi,eq⟩ := back j hj
+  have hc : C (w j) := by rw [eq]; exact ry i hi
+  have fin : cfin_place (w j) := family.1 j hj
+  obtain ⟨p,pw⟩ := fin
+  have lift := cu1_local.eval.of_lift (cm_field d N) field r p J phi e C nu psi char (w j) pw (u (w j)) complex.one (cu1.one (cm_field d N) field) (res (w j) (family.1 j hj) hc)
+  rw [checke_u1.nu_one (cm_field d N) field r J phi e C nu psi char (w j) (family.1 j hj)] at lift
+  exact lift
+
++ cu1_finite.eval.det_conductor (d N r : ℕ) (F : ctp.field_ok d N)
+    (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop)
+    (nu psi : (ℂ → ℝ) → ℂ → ℂ) (char : checke_u1 (cm_field d N) r J phi e C nu psi)
+    (m : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (uni : cm_adelic.left_unitary m g)
+    (rep : ∀ i<m, ∀ j<m, cm_finite_phase.represented (cm_field d N) (fun w => g w i j))
+    (compact : ∀ w, cfin_place w → cmat.is_val_gl w m (g w))
+    (res : ∀ w, cfin_place w → C w → ∀ i<m, ∀ j<m, nfres.cong w (g w i j) (cmat.id i j)) :
+    cu1_finite.eval (cm_field d N) C nu (fun w => cmat.det m (g w))=complex.one
+  have field := cm_field.subfield d N F.prime F.d4 F.N1_pos F.not_dvd
+  have closed := cm_field.conj_closed d N F.prime F.d4 F.N1_pos F.not_dvd
+  have valid := cm_adelic.left_unitary.determinant _ field closed m g rep uni
+  have pair : ∀ w, cfin_place w → cmat.is_val_int w m (g w) ∧ w (cmat.det m (g w))=1
+    intro w fw
+    obtain ⟨p,pw⟩ := fw
+    exact (cmat.mem_int_gl_iff_det w (cpadic_place.ultrametric p w pw) m (g w)).mp (compact w ⟨p,pw⟩)
+  apply cu1_finite.eval.conductor d N r F J phi e C nu psi char _ valid (fun w fw => (pair w fw).2)
+  intro w fw hit
+  have h := pair w fw
+  have hr := res w fw hit
+  obtain ⟨p,pw⟩ := fw
+  have close := nfres.cong.det p w pw m (g w) cmat.id h.1 (cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) m) hr
+  rw [cmat.det_id] at close
+  unfold cu1_local.near; rw [h.2]
+  exact nfres.cong.symm p w pw _ _ close

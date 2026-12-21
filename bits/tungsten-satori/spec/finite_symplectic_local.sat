@@ -1,0 +1,3 @@
+import modular.finite_symplectic_local
+
+#axioms cwfc.normalized.commute_at

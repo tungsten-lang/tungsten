@@ -1,0 +1,8 @@
+import modular.weight_minor_limits
+
+#axioms ctends_to.cpow_nat
+#axioms ctends_to.czpow
+#axioms ctends_to.cprod
+#axioms cmat.tends.det
+#axioms cmat.tends.principal
+#axioms cmat.tends.weight

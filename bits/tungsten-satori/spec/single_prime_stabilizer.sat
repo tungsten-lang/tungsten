@@ -1,0 +1,7 @@
+import modular.single_prime_stabilizer
+
+#axioms ccm_type.trace_pair_rigid
+#axioms ccm_type.trace_prime_rigid
+#axioms cm_adelic.single_prime_rigid
+#axioms cmat.diagonal_reduction.pair
+#axioms cm_adelic.chosen_reduction.rigid

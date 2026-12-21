@@ -1,0 +1,42 @@
+-- Fixed left and right factors pass through every linear limit test.
+import modular.linear_limit_tests
+import algebra.unitary_basis
+
+-> ltest.matrix (L : (ℕ → ℂ) → ℂ) (X : ℕ → ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  L (fun t => X t i j)
+
++ ltest.trace (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) (m : ℕ) (X : ℕ → ℕ → ℕ → ℂ) :
+    L (fun t => cmat.trace m (X t))=cmat.trace m (ltest.matrix L X)
+  exact ltest.sum L h m (fun t i => X t i i)
+
++ ltest.left (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) (m : ℕ) (A : ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℕ → ℂ) (i j : ℕ) :
+    ltest.matrix L (fun t => cmat.mul m A (X t)) i j=cmat.mul m A (ltest.matrix L X) i j
+  unfold ltest.matrix cmat.mul
+  rw [ltest.sum L h m (fun t k => complex.mul (A i k) (X t k j))]
+  apply csum.congr; intro k hk; exact ltest.scale L h (fun t => X t k j) (A i k)
+
++ ltest.right (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) (m : ℕ) (A : ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℕ → ℂ) (i j : ℕ) :
+    ltest.matrix L (fun t => cmat.mul m (X t) A) i j=cmat.mul m (ltest.matrix L X) A i j
+  unfold ltest.matrix cmat.mul
+  rw [ltest.sum L h m (fun t k => complex.mul (X t i k) (A k j))]
+  apply csum.congr; intro k hk
+  have e : (fun t => complex.mul (X t i k) (A k j))=(fun t => complex.mul (A k j) (X t i k))
+    funext t; rw [complex.mul_comm]
+  rw [e,ltest.scale L h (fun t => X t i k) (A k j),complex.mul_comm]
+
++ ltest.commute (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) (m : ℕ) (A : ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℕ → ℂ)
+    (unit : cmat.is_unitary m cmat.id A)
+    (inv : ∀ i<m, ∀ j<m, ctends_to (fun t => complex.sub (cmat.mul m A (cmat.mul m (X t) (cmat.adj A)) i j) (X t i j)) complex.zero) :
+    cmat.eq_on m (cmat.mul m (ltest.matrix L X) A) (cmat.mul m A (ltest.matrix L X))
+  set M := ltest.matrix L X with hM
+  have eq : cmat.eq_on m M (cmat.mul m A (cmat.mul m M (cmat.adj A)))
+    intro i hi j hj
+    have e : ltest.matrix L (fun t => cmat.mul m A (cmat.mul m (X t) (cmat.adj A))) i j=M i j
+      rw [hM]; exact ltest.same L h _ _ (inv i hi j hj)
+    rw [ltest.left L h m A (fun t => cmat.mul m (X t) (cmat.adj A)) i j] at e
+    rw [←e,hM]; apply cmat.mul_congr_right; intro k hk
+    exact ltest.right L h m (cmat.adj A) X k j
+  intro i hi j hj; rw [cmat.mul_congr_left m _ _ A i j (eq i hi),cmat.mul_assoc]
+  apply cmat.mul_congr_right; intro k hk; rw [cmat.mul_assoc]
+  have adj := cmat.unitary_adj_mul_eq_id m A unit
+  rw [cmat.mul_congr_right m M (cmat.mul m (cmat.adj A) A) cmat.id k j (fun a ha => adj a ha j hj),cmat.mul_id_right m M k j hj]

@@ -1,0 +1,33 @@
+import finite_transversal
+
+-- No valid slots. In particular, no nonemptiness assumption on a rectangle.
++ orbit_test.empty (R : ℕ → ℕ → Prop) (common : ∀ a b c, R a b → R a c → R b c) :
+    ∃ f, transversal (fun _ : ℕ => False) R 0 f
+  obtain ⟨n,h,f,t⟩ := transversal.of_rectangle (fun _ : ℕ => False) R common (fun (i j : ℕ) => i+j) 7 0 (by intro x hx; exfalso; exact hx)
+  have z : n=0 := by omega
+  rw [z] at t; exact ⟨f,t⟩
+
+-- The cover lists 0, 1, 1, 2. Only 0 and 1 belong. They are equivalent.
++ orbit_test.repeat :
+    ∃ f, transversal (fun n : ℕ => n<2) (fun a b => True) 1 f
+  have all : ∀ x : ℕ, x<2 → ∃ i<2, ∃ j<2, i+j<2 ∧ True
+    intro x xx; exact ⟨0,by decide,x,xx,by omega,by trivial⟩
+  obtain ⟨n,h,f,t⟩ := transversal.of_rectangle (fun n : ℕ => n<2) (fun a b => True) (by intro a b c u v; trivial) (fun (i j : ℕ) => i+j) 2 2 all
+  obtain ⟨i,ii,_⟩ := t.2.2 0 (by decide)
+  have one : n=1
+    by_contra bad
+    have eq := t.2.1 0 (by omega) 1 (by omega) (by trivial)
+    omega
+  rw [one] at t; exact ⟨f,t⟩
+
+#axioms transversal.extract
+#axioms transversal.of_rectangle
+#axioms transversal.matching
+#axioms transversal.le
+#axioms transversal.card_eq
+#axioms transversal.csum_eq
+#axioms orbit_test.empty
+#axioms orbit_test.repeat
+#axioms transversal.of_fibres
+#axioms transversal.replace
+#axioms transversal.minimize

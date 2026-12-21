@@ -1,0 +1,9 @@
+import modular.finite_oscillator_functional
+
+#axioms finlim.fin_scale
+#axioms finlim.linear.sum_scaled
+#axioms finlim.atom_def
+#axioms finlim.atom_fin
+#axioms finlim.atom_value
+#axioms finlim.linear.ext
+#axioms finlim.linear.comp

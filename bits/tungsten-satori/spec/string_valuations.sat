@@ -1,0 +1,6 @@
+import algebra.string_valuations
+
+#axioms stringval.reverse
+#axioms stringval.transition
+#axioms stringval.upper
+#axioms stringval.lower

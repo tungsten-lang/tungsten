@@ -1,0 +1,5 @@
+import modular.nonprincipal_ultrafilter
+
+#axioms nfilter.cofinite_is_filter
+#axioms nfilter.exists_nonprincipal_ultrafilter
+#axioms nfilter.hyperfilter_spec

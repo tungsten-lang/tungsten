@@ -1,0 +1,8 @@
+import modular.finite_vector_values
+
+#axioms finlim.entry.star
+#axioms finlim.vector.neg
+#axioms finlim.vector.pair_right
+#axioms finlim.vector.vacuum
+#axioms finlim.approach.same
+#axioms finlim.approach.vector

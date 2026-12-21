@@ -1,0 +1,95 @@
+-- Rational CM arguments determine represented finite packets.
+import modular.divided_packet_composition
+import modular.packet_fourier_dictionary
+
++ cm_adelic.represented_denominator (d N m : ℕ) (ok : ctp.field_ok d N) (x : (ℂ → ℝ) → ℕ → ℂ)
+    (rep : ∀ i<m, cm_finite_phase.represented (cm_field d N) (fun w => x w i)) :
+    ∃ D : ℕ, 1≤D ∧ cm_adelic.integral_at cfin_place m (fun w i => complex.mul (ccm_box.den D) (x w i))
+  set E := cm_field d N with hE
+  have each : ∀ i<m, ∃ D : ℕ, 1≤D ∧ cm_adelic.clears D (fun w => x w i)
+    intro i ii; obtain ⟨a,f,eq⟩ := rep i ii
+    obtain ⟨D,pos,clear⟩ := cm_finite_phase.family.denominator d N a ok.prime ok.d4 ok.N1_pos ok.not_dvd (by rw [←hE]; exact f)
+    use D; refine ⟨pos,?_⟩; intro p w pw; rw [eq w ⟨p,pw⟩]; exact clear p w pw
+  obtain ⟨D,pos,all⟩ := cm_adelic.clear_list m (fun i w => x w i) each
+  use D; refine ⟨pos,?_⟩; intro w fw i ii; obtain ⟨p,pw⟩ := fw; exact all i ii p w pw
+
++ cm_adelic.exists_rational_ball (d N m : ℕ) (ok : ctp.field_ok d N) (x : (ℂ → ℝ) → ℕ → ℂ)
+    (rep : ∀ i<m, cm_finite_phase.represented (cm_field d N) (fun w => x w i)) :
+    ∃ a, cthj.rat_vec d N m a ∧ cm_adelic.represented_ball (cm_field d N) m x (cm_adelic.diagonal d N a)
+  obtain ⟨q,pos,bound⟩ := cm_adelic.represented_denominator d N m ok x rep
+  have approx := cm_adelic.rational_coset_approximation d N m 1 q ok (cm_adelic.unflatten 1 x)
+  simp only [mul_one.nat,cm_adelic.flatten_unflatten] at approx; obtain ⟨a,rat,cell⟩ := approx rep bound
+  use a; refine ⟨rat.1,?_⟩; unfold cm_adelic.matrix_coset cm_adelic.rational_center at cell
+  simp only [mul_one.nat,cm_adelic.flatten_unflatten] at cell; exact cell
+
++ FiniteVacuumPacket.rational_determination (F G : FiniteVacuumPacket) (N0 d t m : ℕ) (par : cm_params N0 d) (c : ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let rep := fun z => ∀ i<m, cm_finite_phase.represented E (fun w => z w i) in
+    let vac := cm_adelic.vacuum d N m in let f := F.act d N vac in let g := G.act d N vac in
+    F.coordinates=m → G.coordinates=m → (∀ j<F.terms, rep (F.center j)) → (∀ j<G.terms, rep (G.center j)) →
+    (∀ a, cthj.rat_vec d N m a → f (cm_adelic.diagonal d N a)=complex.mul c (g (cm_adelic.diagonal d N a))) →
+    ∀ x, rep x → f x=complex.mul c (g x)
+  intro fd gd fc gc agree x fx; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set vac := cm_adelic.vacuum d N m with hv
+  set f := F.act d N vac with hf; set g := G.act d N vac with hg
+  have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok
+  obtain ⟨a,rat,near⟩ := cm_adelic.exists_rational_ball d N m ok x (by rw [←hE]; exact fx)
+  rw [←hE] at near
+  set y := cm_adelic.diagonal d N a with hy; set K := cm_adelic.vacuum_translate d N m (fun w i => complex.neg (y w i)) x with hK
+  have A := FiniteVacuumPacket.reproduces F N0 d t m par x y; have B := FiniteVacuumPacket.reproduces G N0 d t m par x y
+  simp only [←hN,←hE,←hv,←hf,←hg,←hK] at A B
+  have l := A fd fc fx near.represented; have r := B gd gc fx near.represented
+  rw [if_pos near.integral] at l r
+  have row := agree a rat; rw [←hy] at row
+  rw [←l,←r,row]; ring
+
+#axioms cm_adelic.represented_denominator
+#axioms cm_adelic.exists_rational_ball
+#axioms FiniteVacuumPacket.rational_determination
+
++ FiniteVacuumPacket.conductor_of_represented (F : FiniteVacuumPacket) (N0 d t m : ℕ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 t in let E := cm_field d N in F.coordinates=m → (∀ j<F.terms, ∀ i<m, cm_finite_phase.represented E (fun w => F.center j w i)) →
+      ∃ D : ℕ, 1≤D ∧ cfi.packet_conductor d N m (ccm_box.den D) (F.act d N (cm_adelic.vacuum d N m))
+  intro dim centers; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE
+  set R := fun j w i => cm_finite_phase.representative E (fun v => F.center j v i) w with hR
+  set P := FiniteVacuumPacket.of_translates d N m F.terms R F.coefficient with hP
+  have pd : P.coordinates=m := by rw [hP]; rfl
+  have ps : P.terms=F.terms := by rw [hP]; rfl
+  have pc : P.center=R := by rw [hP]; rfl
+  have coef : P.coefficient=F.coefficient := by rw [hP]; rfl
+  have rows : ∀ j<F.terms, ∀ i<m, cm_finite_phase.family E (fun w => R j w i) ∧ ∀ w : ℂ → ℝ, cfin_place w → F.center j w i=R j w i := by
+    intro j jj i ii; rw [hR]; exact cm_finite_phase.representative_spec E _ (centers j jj i ii)
+  have fam : ∀ j<P.terms, ∀ i<P.coordinates, cm_finite_phase.family E (fun w => P.center j w i) := by rw [ps,pd,pc]; intro j jj i ii; exact (rows j jj i ii).1
+  have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok
+  obtain ⟨q,pos,c⟩ := FiniteVacuumPacket.family_denominator P d N ok.prime ok.d4 ok.N1_pos ok.not_dvd (by rw [←hE]; exact fam)
+  obtain ⟨D,clear⟩ := FiniteVacuumPacket.common_phase_denominator P d N q ok.prime ok.d4 ok.N1_pos ok.not_dvd pos c
+  have cond := FiniteVacuumPacket.fourier_conductor P N0 d t D par; simp only [←hN,←hE] at cond
+  have cov := cond clear fam; rw [pd] at cov
+  have valid : F.act d N (cm_adelic.vacuum d N m)=P.act d N (cm_adelic.vacuum d N m)
+    funext X; unfold FiniteVacuumPacket.act; rw [dim,pd,ps,pc,coef]; apply csum.congr; intro j jj; congr 1
+    change cm_adelic.vacuum_translate d N m (F.center j) X=cm_adelic.vacuum_translate d N m (R j) X
+    apply cm_adelic.vacuum_translate.congr_both_finite d N m (F.center j) (R j) X X; (intro w fw i ii; exact (rows j jj i ii).2 w fw); (intro w fw i ii; rfl)
+  use D; refine ⟨clear.positive,?_⟩; rw [valid]; exact cov
+
++ FiniteVacuumPacket.fixed_vacuum_line (F : FiniteVacuumPacket) (N0 d t m : ℕ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let rep := fun z => ∀ i<m, cm_finite_phase.represented E (fun w => z w i) in let o := fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero in
+    let vac := cm_adelic.vacuum d N m in let f := F.act d N vac in let diag := cm_adelic.diagonal d N in F.coordinates=m → (∀ j<F.terms, rep (F.center j)) →
+    (∀ a, ctd.lattice d N m a → ∀ b, cthj.rat_vec d N m b → ctd.fin_heis d N m (diag a) f (diag b)=f (diag b)) →
+    ∀ x, rep x → f x=complex.mul (f o) (vac x)
+  intro fd fc fixed; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set vac := cm_adelic.vacuum d N m with hv; set f := F.act d N vac with hf
+  set o := fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero with ho; set z := fun (_ : ℕ) => complex.zero with hz; set diag := cm_adelic.diagonal d N with hdiag
+  have dz : diag z=o := by funext w; funext i; rw [hdiag,ho]; unfold cm_adelic.diagonal; rw [hz,complex.mul_zero]
+  have diagok := FiniteVacuumPacket.conductor_of_represented F N0 d t m par; simp only [←hN,←hE,←hv,←hf] at diagok
+  have schur := cfi.stone_von_neumann N0 d t m par f; simp only [←hN,←hdiag,←hz,←hv,dz] at schur
+  obtain ⟨q,qp,cond⟩ := diagok fd fc
+  have rat := schur cond.diagonal fixed
+  set G := FiniteVacuumPacket.single_mode d N m o with hG
+  have gd : G.coordinates=m := by rw [hG]; rfl
+  have gc : G.center=(fun _ => o) := by rw [hG]; rfl
+  have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok; have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf
+  have fo : ∀ i<m, cm_finite_phase.represented E (fun w => o w i) := by intro i ii; rw [ho,hz]; exact ⟨fun _ => complex.zero,cm_finite_phase.family.constant E _ nf _ nf.1.1.1,by intro w fw; rfl⟩
+  have only : G.act d N vac=vac := by
+    funext x; rw [hG,hv,FiniteVacuumPacket.single_mode_act,ho,hz,cm_adelic.vacuum_translate_zero d N m ok.prime ok.d4 ok.N1_pos ok.not_dvd]
+  have extend := FiniteVacuumPacket.rational_determination F G N0 d t m par (f o); simp only [←hN,←hE,←hv,←hf,←hdiag,only] at extend
+  exact extend fd gd fc (by rw [gc]; intro j jj; exact fo) rat
+
+#axioms FiniteVacuumPacket.conductor_of_represented
+#axioms FiniteVacuumPacket.fixed_vacuum_line

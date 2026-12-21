@@ -1,0 +1,73 @@
+-- The scalar quotient of the ring of integers in its given integral basis.
+import modular.cm_principal_residues
+import number_theory.nf_lattice_count
+
++ nfmk.constant_radix_size (q n : ℕ) : (∏ i<n, q)=q^n
+  induction n with k ih
+  · simp
+  · rw [succ_eq_add_one.nat,prod_below_succ,ih,pow_succ.nat]
+
++ cint_comb.scale_int (n : ℕ) (b : ℕ → ℂ) (q : ℕ) (a : ℕ → ℤ) :
+    complex.mul (complex.of_real (q : ℝ)) (cint_comb n b a)=cint_comb n b (fun i => (q : ℤ)*a i)
+  unfold cint_comb; rw [←csum.scale_left]; apply csum.congr; intro i hi
+  rw [c_of_int.mul,c_of_int.of_nat]; ring
+
++ ccm_lattice.comb_cong_iff (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (L : ccm_lattice E r J phi g b) (q : ℕ) (m v : ℕ → ℤ) :
+    ccm_cong E (complex.of_real (q : ℝ)) (cint_comb (2*g) b m) (cint_comb (2*g) b v) ↔
+      ∃ u : ℕ → ℤ, ∀ i<2*g, m i-v i=(q : ℤ)*u i
+  set d := 2*g with hd
+  have uniq : ∀ (a c : ℕ → ℤ), cint_comb d b a=cint_comb d b c → ∀ i<d, a i=c i
+    intro a c eq; have diff := cint_comb.sub d b a c; rw [eq,complex.sub_self] at diff
+    have law := L.basis_indep (fun i => a i-c i); rw [←hd] at law
+    intro i hi; have same := law diff.symm i hi; omega
+  constructor
+  · intro congr; obtain ⟨t,it,eq⟩ := congr; obtain ⟨u,coords⟩ := L.basis_span t it
+    rw [←hd] at coords; rw [coords] at eq
+    have delta : complex.sub (cint_comb d b m) (cint_comb d b v)=complex.mul (complex.of_real (q : ℝ)) (cint_comb d b u) := by rw [eq]; ring
+    rw [cint_comb.sub,cint_comb.scale_int] at delta; use u; exact uniq _ _ delta
+  · intro coord; obtain ⟨u,law⟩ := coord; use cint_comb d b u
+    refine ⟨?_,?_⟩
+    · rw [hd]; exact cint_comb.int E r J phi g b L u
+    · have diff : cint_comb d b (fun i => m i-v i)=cint_comb d b (fun i => (q : ℤ)*u i)
+        unfold cint_comb; apply csum.congr; intro i hi; rw [law i hi]
+      rw [←cint_comb.sub,←cint_comb.scale_int] at diff
+      calc
+        cint_comb d b m=complex.add (cint_comb d b v) (complex.sub (cint_comb d b m) (cint_comb d b v)) := by ring
+        _=complex.add (cint_comb d b v) (complex.mul (complex.of_real (q : ℝ)) (cint_comb d b u)) := by rw [diff]
+
++ ccm_lattice.scalar_residue_table (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ) (L : ccm_lattice E r J phi g b) (q : ℕ) (pos : 1≤q) :
+    ∃ t : ℕ → ℂ, (∀ i<q^(2*g), cnf_int E (t i)) ∧
+      (∀ x, cnf_int E x → ∃ i<q^(2*g), ccm_cong E (complex.of_real (q : ℝ)) x (t i)) ∧
+      (∀ i<q^(2*g), ∀ j<q^(2*g), ccm_cong E (complex.of_real (q : ℝ)) (t i) (t j) → i=j)
+  set d := 2*g with hd; set R := fun (_ : ℕ) => q with hR
+  set digits := nfmk.digit R d with hh; set t := fun i => cint_comb d b (fun j => ((digits i j : ℕ) : ℤ)) with ht
+  have size : (∏ i<d, R i)=q^d := by rw [hR]; exact nfmk.constant_radix_size q d
+  have positive : ∀ i<d, 0<R i := by intro i hi; rw [hR]; omega
+  have bound : ∀ i k : ℕ, k<d → digits i k<q
+    intro i k kk; have h := nfmk.digit_bound R d positive i k kk; rw [hR] at h; rw [hh,hR]; exact h
+  have criterion := ccm_lattice.comb_cong_iff E r J phi g b L q; rw [←hd] at criterion
+  use t; refine ⟨?_,?_,?_⟩
+  · intro i ii; rw [ht,hd]; exact cint_comb.int E r J phi g b L _
+  · intro x ix; obtain ⟨m,eq⟩ := L.basis_span x ix; rw [←hd] at eq
+    set v := fun i => nat_of_int (m i%(q : ℤ)) with hv
+    have qp : 0<(q : ℤ) := (cast_lt.int 0 q).mpr (by omega)
+    have val : ∀ i, ((v i : ℕ) : ℤ)=m i%(q : ℤ) := by intro i; rw [hv]; exact int_of_nat_of_int (m i%(q : ℤ)) (mod_nonneg.int (m i) (q : ℤ) qp)
+    have small : ∀ i<d, v i<R i := by intro i ii; rw [hR]; apply (cast_lt.int (v i) q).mp; rw [val]; exact mod_lt.int (m i) (q : ℤ) qp
+    set k := nfmk.enc R v d with hk
+    use k; refine ⟨by rw [hk,←size]; exact nfmk.enc_lt R v d small,?_⟩
+    rw [eq,ht]; apply (criterion m _).mpr; use fun i => m i/(q : ℤ); intro i ii
+    rw [hh,hk,nfmk.digit_enc R v d small i ii,val]; have law := div_add_mod.int (m i) (q : ℤ); nlinarith
+  · intro i ii j jj congr; rw [ht] at congr; obtain ⟨u,delta⟩ := (criterion _ _).mp congr
+    have same : ∀ k<d, digits i k=digits j k
+      intro k kk; have eq := delta k kk
+      have xi := (cast_lt.int (digits i k) q).mpr (bound i k kk); have xj := (cast_lt.int (digits j k) q).mpr (bound j k kk)
+      have a := cast_nonneg.int (digits i k); have b0 := cast_nonneg.int (digits j k)
+      have red := div_mod_unique.int ((digits i k : ℕ) : ℤ) (q : ℤ) (u k) ((digits j k : ℕ) : ℤ) (by linarith) b0 xj
+      have own := div_mod_unique.int ((digits i k : ℕ) : ℤ) (q : ℤ) 0 ((digits i k : ℕ) : ℤ) (by ring) a xi
+      apply (cast_inj.int _ _).mp; rw [own.2,red.2]
+    have codes := nfmk.enc_congr R (digits i) (digits j) d same; rw [hh] at codes
+    have left := nfmk.enc_digit R d positive i (by rw [size]; exact ii); have right := nfmk.enc_digit R d positive j (by rw [size]; exact jj)
+    rw [left,right] at codes; exact codes
+
+#axioms ccm_lattice.scalar_residue_table

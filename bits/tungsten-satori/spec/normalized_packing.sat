@@ -1,0 +1,8 @@
+import modular.normalized_packing
+
+#axioms packing.scaled.positive
+#axioms packing.scaled.mass
+#axioms packing.scaled.mean
+#axioms packing.scaled.base
+#axioms packing.scaled.le_top
+#axioms packing.scaled.compare

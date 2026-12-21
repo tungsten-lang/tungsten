@@ -1,0 +1,29 @@
+-- The selected Bessel field is continuous along unitary sequences.
+import modular.translated_kernel_continuity
+import modular.controlled_mean_continuity
+import modular.bessel_field_decay
+
++ BesselGraphSum.field.continuous (G : BesselGraphSum) (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (Y : ℕ → ℕ → ℂ) (v : cmat.is_unitary n (bframe.metric d k N) Y)
+    (rank : G.n=n) (val : G.kernel=K) (sample : G.sample=bframe.samples n d k N Q)
+    (L : (ℕ → ℂ) → ℂ) (ok : ltest.controlled L) (i : ℕ) (M : ℝ)
+    (resp : ∀ S, bframe.member d k N S → complex.abs (cmat.apply G.m (G.response S) G.v i)≤M)
+    (F : ℕ → Mat n n) (u : ∀ t, cmat.is_unitary n (bframe.metric d k N) (F t)) (c : cmat.tends n F Y) :
+    ctends_to (fun t => G.field L (F t) i) (G.field L Y i)
+  obtain ⟨pos,b,f,geom⟩ := bframe.model.geometry n d k a N p l K Q h
+  have mass := bframe.model.mass n d k a N p l K Q h size G sample
+  have bound : ∀ t, (G.sample t).mean (fun S => Q.majorant (chsp.trunc n S))≤2*16^(8*Q.N)*1
+    intro t; rw [sample]
+    have s := bframe.model.separated n d k a N p l K Q h size t
+    exact (LaplacePair.separated.mass Q l (dsnear.axis.test Q.m d a) (bframe.member d k N) (chsp.trunc n) (bframe.move n) f geom b pos (bframe.move.member n d k N size) t _ s).2
+  have z : ∀ S, bframe.member d k N S → complex.abs (cmat.apply G.m (G.response S) G.v i)≤1+|M|
+    intro S s; linarith [resp S s,le_abs_self.real M]
+  have w := bframe.ambient.uniform_limit n d k a N p l K Q h W g size Y v F u c
+  have eq : ∀ X, G.field L X i=L (fun t => (G.sample t).sum (fun S => complex.mul (K (cmat.mul n S X)) (cmat.apply G.m (G.response S) G.v i)))
+    intro X; unfold BesselGraphSum.field
+    congr 1; funext t; unfold BesselGraphSum.integral BesselGraphSum.term AmpRule.sum
+    simp only [rank,val]
+  simp only [eq]
+  exact ltest.controlled.continuous L ok G.sample (bframe.member d k N) mass.2.2.2.1 (fun S => Q.majorant (chsp.trunc n S)) (2*16^(8*Q.N)*1) (by linarith [pow_pos.real 16 (8*Q.N) (by linarith)]) bound (fun S => cmat.apply G.m (G.response S) G.v i) (1+|M|) (by linarith [abs_nonneg.real M]) z (fun t S => K (cmat.mul n S (F t))) (fun S => K (cmat.mul n S Y)) w

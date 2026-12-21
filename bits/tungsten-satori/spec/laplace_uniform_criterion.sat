@@ -1,0 +1,4 @@
+import modular.laplace_uniform_criterion
+
+#axioms select.pairs
+#axioms LaplacePair.uniform.of_sequences

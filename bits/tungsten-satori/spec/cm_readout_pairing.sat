@@ -1,0 +1,4 @@
+import modular.cm_readout_pairing
+#axioms ckgn.place_star
+#axioms ckgn.place_star_entry
+#axioms ckgn.readout_dual

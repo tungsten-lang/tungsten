@@ -1,0 +1,373 @@
+-- The local unramified factor in the finite Weil normalization.
+import modular.cm_weil_saturation
+import modular.cm_weil_data
+import number_theory.hecke_split
+import number_theory.nf_divisors
+import modular.finite_unitary_sources
+import modular.cm_hom_weil_action
+
+
++ cmat.val_saturator.det_le_of_integral (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ) (g U I X : ℕ → ℕ → ℂ)
+    (sat : cmat.val_saturator v n g U I) (inside : cmat.is_val_int v n X) (moved : cmat.is_val_int v n (cmat.mul n g X)) :
+    v (cmat.det n X)≤v (cmat.det n U)
+  set B := cmat.mul n I X with hB
+  have int := cmat.val_saturator.inverse_integral v hv n g U I X sat inside moved; rw [←hB] at int
+  have bound := is_ultrametric_norm.det_le v hv n B 1 (by linarith) int; rw [one_pow.real] at bound
+  have eq : cmat.eq_on n (cmat.mul n U B) X
+    intro i ii j jj; rw [hB,←cmat.mul_assoc,cmat.mul_congr_left n (cmat.mul n U I) cmat.id X i j (sat.inverse i ii),cmat.mul_id_left n X i j ii]
+  rw [←cmat.det_congr n (cmat.mul n U B) X eq,cmat.det_mul,hv.1.2.2.2]
+  nlinarith [hv.1.2.2.1 (cmat.det n U)]
+
+private + sat_transport_integral (E : ℂ → Prop) (field : csubfield E) (v w : ℂ → ℝ) (same : cnf_same E v w)
+    (n : ℕ) (g h X : ℕ → ℕ → ℂ)
+    (entries : ∀ i<n, ∀ j<n, E (g i j)) (mem : ∀ i<n, ∀ j<n, E (X i j)) (eq : cmat.eq_on n g h)
+    (int : cmat.is_val_int v n X) (moved : cmat.is_val_int v n (cmat.mul n g X)) :
+    cmat.is_val_int w n X ∧ cmat.is_val_int w n (cmat.mul n h X)
+  constructor
+  · intro i ii j jj; rw [←same _ (mem i ii j jj)]; exact int i ii j jj
+  · intro i ii j jj
+    have e : E (cmat.mul n g X i j)
+      unfold cmat.mul; apply csubring.csum_mem E field.1; intro k kk; exact field.1.2.2.2.2 _ _ (entries i ii k kk) (mem k kk j jj)
+    rw [←cmat.mul_congr_left n g h X i j (eq i ii),←same _ e]; exact moved i ii j jj
+
++ cmat.saturation_det_val.same (E : ℂ → Prop) (field : csubfield E) (v w : ℂ → ℝ)
+    (hv : is_ultrametric_norm v) (hw : is_ultrametric_norm w) (same : cnf_same E v w)
+    (n : ℕ) (g h : ℕ → ℕ → ℂ)
+    (entries : ∀ i<n, ∀ j<n, E (g i j)) (other : ∀ i<n, ∀ j<n, E (h i j)) (eq : cmat.eq_on n g h) :
+    cmat.saturation_det_val v n g=cmat.saturation_det_val w n h
+  obtain ⟨U,I,sat,fu⟩ := cmat.val_saturator.exists_field E field v hv n g entries
+  obtain ⟨V,J,alt,fv⟩ := cmat.val_saturator.exists_field E field w hw n h other
+  have u := sat_transport_integral E field v w same n g h U entries fu.inverse_entries eq sat.integral sat.moved
+  have backwards := sat_transport_integral E field w v (cnf_same.symm E v w same) n h g V other fv.inverse_entries (cmat.eq_on_symm n g h eq) alt.integral alt.moved
+  have hi := cmat.val_saturator.det_le_of_integral w hw n h V J U alt u.1 u.2
+  have lo := cmat.val_saturator.det_le_of_integral v hv n g U I V sat backwards.1 backwards.2
+  rw [cmat.saturation_det_val.spec v hv n g U I sat,cmat.saturation_det_val.spec w hw n h V J alt]
+  have eu := same (cmat.det n U) (csubring.det_bounded E field.1 n U fu.inverse_entries)
+  have ev := same (cmat.det n V) (csubring.det_bounded E field.1 n V fv.inverse_entries)
+  rw [eu,ev] at lo; rw [eu]; exact le_antisymm.real _ _ hi lo
+
+#axioms cmat.val_saturator.det_le_of_integral
+#axioms cmat.saturation_det_val.same
+
+-> cmat.saturation_order (E : ℂ → Prop) (w : ℂ → ℝ) (n : ℕ) (g : ℕ → ℕ → ℂ) : ℤ :=
+  choice (fun e : ℤ => hexist.zrel (hexist.q E w) (cmat.saturation_det_val w n g) e)
+
++ cmat.saturation_order.spec (E : ℂ → Prop) (rank p : ℕ) (nf : cnf E rank) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (n : ℕ) (g : ℕ → ℕ → ℂ) (entries : ∀ i<n, ∀ j<n, E (g i j)) :
+    hexist.zrel (hexist.q E w) (cmat.saturation_det_val w n g) (cmat.saturation_order E w n g)
+  obtain ⟨z,mem,nz,eq⟩ := cmat.saturation_det_val.field_value E nf.1 w (cpadic_place.ultrametric p w pw) n g entries
+  obtain ⟨k,h⟩ := cnf_ord.exists E rank nf p w pw z mem nz
+  unfold cmat.saturation_order
+  apply choice.spec; use k; rw [eq]; exact h
+
++ cmat.saturation_order.of_certificate (E : ℂ → Prop) (rank p : ℕ) (nf : cnf E rank) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (n : ℕ) (g U I : ℕ → ℕ → ℂ) (sat : cmat.val_saturator w n g U I) (entries : ∀ i<n, ∀ j<n, E (U i j)) :
+    cmat.saturation_order E w n g=cnf_ord E w (cmat.det n U)
+  have hv := cpadic_place.ultrametric p w pw
+  have mem := csubring.det_bounded E nf.1.1 n U entries
+  have inv := cmat.det_congr n (cmat.mul n U I) cmat.id sat.inverse; rw [cmat.det_mul,cmat.det_id] at inv
+  have nz : cmat.det n U≠complex.zero := by intro z; rw [z,complex.zero_mul] at inv; exact complex.one_ne_zero inv.symm
+  have h := cnf_ord.spec E rank nf p w pw (cmat.det n U) mem nz
+  have eq := cmat.saturation_det_val.spec w hv n g U I sat
+  have bound := hexist.q.bounds E rank nf p w pw
+  have choose : hexist.zrel (hexist.q E w) (cmat.saturation_det_val w n g) (cmat.saturation_order E w n g)
+    unfold cmat.saturation_order; apply choice.spec; use cnf_ord E w (cmat.det n U); rw [eq]; exact h
+  rw [eq] at choose
+  exact hexist.zrel.unique (hexist.q E w) (w (cmat.det n U)) bound.1 bound.2 _ _ choose h
+
++ cmat.saturation_order.nonnegative (E : ℂ → Prop) (rank p : ℕ) (nf : cnf E rank) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (n : ℕ) (g : ℕ → ℕ → ℂ) (entries : ∀ i<n, ∀ j<n, E (g i j)) :
+    0≤cmat.saturation_order E w n g
+  set q := hexist.q E w with hq; set k := cmat.saturation_order E w n g with hk; set x := cmat.saturation_det_val w n g with hx
+  have rel := cmat.saturation_order.spec E rank p nf w pw n g entries
+  rw [←hq,←hk,←hx] at rel
+  have b := hexist.q.bounds E rank nf p w pw; rw [←hq] at b
+  have xb := cmat.saturation_det_val.bounds w (cpadic_place.ultrametric p w pw) n g; rw [←hx] at xb
+  by_contra negative
+  have neg : k<0 := by linarith
+  have pos : (0 : ℤ)<-k := by linarith
+  have m : 1≤nat_of_int (-k) := by have e := int_of_nat_of_int (-k) (by linarith); omega
+  have lt := nfres.pow_lt_one q (nat_of_int (-k)) (by linarith) b.2 m
+  unfold hexist.zrel at rel; rw [nat_of_int_nonpos k (by linarith),pow_zero.real] at rel
+  nlinarith
+
++ cmat.saturation_order.of_integral (E : ℂ → Prop) (rank p : ℕ) (nf : cnf E rank) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (n : ℕ) (g : ℕ → ℕ → ℂ) (int : cmat.is_val_int w n g) : cmat.saturation_order E w n g=0
+  have hv := cpadic_place.ultrametric p w pw
+  have sat := cmat.val_saturator.of_integral w hv n g int
+  have mem : ∀ i<n, ∀ j<n, E (cmat.id i j)
+    intro i ii j jj; unfold cmat.id; by_cases equal : i=j
+    · rw [if_pos equal]; exact nf.1.1.2.1
+    · rw [if_neg equal]; exact nf.1.1.1
+  rw [cmat.saturation_order.of_certificate E rank p nf w pw n g cmat.id cmat.id sat mem,cmat.det_id,cnf_ord.one E rank nf p w pw]
+
+#axioms cmat.saturation_order.spec
+#axioms cmat.saturation_order.of_certificate
+#axioms cmat.saturation_order.nonnegative
+#axioms cmat.saturation_order.of_integral
+
+
+-> cwop.saturation_delta_local (N0 d s n : ℕ) (w : ℂ → ℝ) (g : ℕ → ℕ → ℂ) : ℂ :=
+  let E := cm_field d (cm_N1 N0 s) in let k := cmat.saturation_order E w n g in
+  complex.mul (cpow_int (cm_upsilon N0 d s w) k) (complex.of_real (rpow ((cplace_norm E w : ℕ) : ℝ) ((k : ℝ)/2)))
+
+-> cwop.saturation_scalar_local (N0 d s n : ℕ) (w : ℂ → ℝ) (g : ℕ → ℕ → ℂ) : ℂ :=
+  let E := cm_field d (cm_N1 N0 s) in let k := cmat.saturation_order E w n g in
+  complex.mul (cpow_int (cm_upsilon N0 d s w) k) (complex.of_real (rpow ((cplace_norm E w : ℕ) : ℝ) (-(k : ℝ)/2)))
+
++ cwop.saturation_scalar_local.normalizes (N0 d s n : ℕ) (par : cm_params N0 d) (w : ℂ → ℝ) (fw : cfin_place w)
+    (g : ℕ → ℕ → ℂ) :
+    let delta := cwop.saturation_delta_local N0 d s n w g in
+    complex.mul (cwop.saturation_scalar_local N0 d s n w g) (complex.of_real (complex.abs delta * complex.abs delta))=delta
+  set E := cm_field d (cm_N1 N0 s) with hE; set k := cmat.saturation_order E w n g with hk
+  set q := ((cplace_norm E w : ℕ) : ℝ) with hq
+  set a := (k : ℝ)/2 with ha; set z := cm_upsilon N0 d s w with hz
+  have unit := (cm_upsilon.spec N0 d s par).unit w fw; rw [←hz] at unit
+  have au := cwd.abs_cpow_int z (cwd.abs_eq_one z unit) k
+  have pos := rpow.pos q a
+  unfold cwop.saturation_scalar_local cwop.saturation_delta_local
+  rw [←hE,←hk,←hq,←hz,←ha,complex.abs_mul,au,one_mul.real,complex.abs_of_real,abs_of_nonneg.real _ (by linarith)]
+  have neg : -(k : ℝ)/2= -a := by rw [ha]; ring
+  have sum : -a+(a+a)=a := by ring
+  rw [neg,complex.mul_assoc,←complex.of_real_mul,←rpow.add,←rpow.add,sum]
+
++ cwop.saturation_scalar_local.of_integral (N0 d s n p : ℕ) (par : cm_params N0 d) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (g : ℕ → ℕ → ℂ) (int : cmat.is_val_int w n g) :
+    cwop.saturation_scalar_local N0 d s n w g=complex.one ∧ cwop.saturation_delta_local N0 d s n w g=complex.one
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  have F := ctf.field_ok_of_params N0 d s par; rw [←hN] at F
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd; rw [←hE] at nf
+  have zero := cmat.saturation_order.of_integral E (2*euler_totient N) p nf w pw n g int
+  unfold cwop.saturation_scalar_local cwop.saturation_delta_local
+  rw [←hN,←hE,zero,cpow_int.zero]
+  have pos : -((0 : ℤ) : ℝ)/2=0 := by rw [int_cast_zero.real]; ring
+  have neg : ((0 : ℤ) : ℝ)/2=0 := by rw [int_cast_zero.real]; ring
+  rw [pos,neg]; unfold rpow; rw [zero_mul.real,exp_zero,complex.of_real_one,complex.one_mul]
+  trivial
+
+#axioms cwop.saturation_scalar_local.normalizes
+#axioms cwop.saturation_scalar_local.of_integral
+
+
++ cwop.saturation_delta_local.of_certificate (N0 d s n p : ℕ) (par : cm_params N0 d) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (g U I : ℕ → ℕ → ℂ) :
+    let E := cm_field d (cm_N1 N0 s) in
+    cmat.val_saturator w n g U I → (∀ i<n, ∀ j<n, E (U i j)) →
+    let k := cnf_ord E w (cmat.det n U) in
+    cwop.saturation_delta_local N0 d s n w g=
+      complex.mul (cpow_int (cm_upsilon N0 d s w) k) (complex.of_real (rpow ((cplace_norm E w : ℕ) : ℝ) ((k : ℝ)/2)))
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; intro sat entries
+  have F := ctf.field_ok_of_params N0 d s par; rw [←hN] at F
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd; rw [←hE] at nf
+  have eq := cmat.saturation_order.of_certificate E (2*euler_totient N) p nf w pw n g U I sat entries
+  unfold cwop.saturation_delta_local; rw [←hN,←hE,eq]
+
++ cwop.saturation_scalar_local.abs_le_one (N0 d s n p : ℕ) (par : cm_params N0 d) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (g : ℕ → ℕ → ℂ) :
+    let E := cm_field d (cm_N1 N0 s) in
+    (∀ i<n, ∀ j<n, E (g i j)) → complex.abs (cwop.saturation_scalar_local N0 d s n w g)≤1
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  set k := cmat.saturation_order E w n g with hk
+  set q := ((cplace_norm E w : ℕ) : ℝ) with hq
+  intro entries
+  have F := ctf.field_ok_of_params N0 d s par; rw [←hN] at F
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd; rw [←hE] at nf
+  have nonneg := cmat.saturation_order.nonnegative E (2*euler_totient N) p nf w pw n g entries; rw [←hk] at nonneg
+  have cast : (0 : ℝ)≤(k : ℝ) := by exact (int_cast_le.real 0 k).mpr nonneg
+  have big := cplace_norm.ge E (2*euler_totient N) nf p w pw
+  have pr := pw.1.1
+  have q1 : 1≤q := by rw [hq]; have le : (1 : ℕ)≤cplace_norm E w := by omega; exact (cast_le.real 1 _).mpr le
+  have unit := (cm_upsilon.spec N0 d s par).unit w ⟨p,pw⟩
+  have au := cwd.abs_cpow_int _ (cwd.abs_eq_one _ unit) k
+  have pos := rpow.pos q (-(k : ℝ)/2)
+  unfold cwop.saturation_scalar_local
+  rw [←hN,←hE,←hk,←hq,complex.abs_mul,au,one_mul.real,complex.abs_of_real,abs_of_nonneg.real (rpow q (-(k : ℝ)/2)) (by linarith)]
+  have bound := rpow.mono_exp q (-(k : ℝ)/2) 0 q1 (by linarith)
+  unfold rpow at bound
+  rw [zero_mul.real,exp_zero] at bound; exact bound
+
+#axioms cwop.saturation_delta_local.of_certificate
+#axioms cwop.saturation_scalar_local.abs_le_one
+
+
++ cmat.saturation_order.same (E : ℂ → Prop) (rank p p' : ℕ) (nf : cnf E rank) (v w : ℂ → ℝ)
+    (pv : cpadic_place p v) (pw : cpadic_place p' w) (same : cnf_same E v w) (n : ℕ) (g h : ℕ → ℕ → ℂ)
+    (eg : ∀ i<n, ∀ j<n, E (g i j)) (eh : ∀ i<n, ∀ j<n, E (h i j)) (eq : cmat.eq_on n g h) :
+    cmat.saturation_order E v n g=cmat.saturation_order E w n h
+  have det := cmat.saturation_det_val.same E nf.1 v w (cpadic_place.ultrametric p v pv) (cpadic_place.ultrametric p' w pw) same n g h eg eh eq
+  obtain ⟨pi,piv⟩ := cnf.exists_unif E rank nf p v pv
+  have piw := cnf_unif.congr E v w same pi piv
+  have q : hexist.q E v=hexist.q E w
+    rw [hexist.q.eq E v pi piv,hexist.q.eq E w pi piw]; exact same pi piv.1
+  have a := cmat.saturation_order.spec E rank p nf v pv n g eg
+  have b := cmat.saturation_order.spec E rank p' nf w pw n h eh
+  rw [det,q] at a; have bd := hexist.q.bounds E rank nf p' w pw
+  exact hexist.zrel.unique (hexist.q E w) (cmat.saturation_det_val w n h) bd.1 bd.2 _ _ a b
+
++ cwop.saturation_local.same (N0 d s n : ℕ) (par : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let E := cm_field d (cm_N1 N0 s) in
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => g w i j)) →
+    ∀ v w : ℂ → ℝ, cfin_place v → cfin_place w → cnf_same E v w →
+    cwop.saturation_scalar_local N0 d s n v (g v)=cwop.saturation_scalar_local N0 d s n w (g w) ∧
+    cwop.saturation_delta_local N0 d s n v (g v)=cwop.saturation_delta_local N0 d s n w (g w)
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  intro entries v w fv fw same
+  have F := ctf.field_ok_of_params N0 d s par; rw [←hN] at F
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd; rw [←hE] at nf
+  have mem : ∀ x : ℂ → ℝ, cfin_place x → ∀ i<n, ∀ j<n, E (g x i j)
+    intro x fx i ii j jj; obtain ⟨Y,fam,e⟩ := entries i ii j jj; rw [e x fx]; exact fam.mem x fx
+  have rect : cmat.eq_on n (g v) (g w)
+    intro i ii j jj; obtain ⟨Y,fam,e⟩ := entries i ii j jj
+    rw [e v fv,e w fw]; exact fam.coherent v w same
+  have chi := (cm_upsilon.spec N0 d s par).same v w fv fw (by rw [←hN,←hE]; exact same)
+  have norm := heuler.norm_same E nf.1 v w fv fw same
+  obtain ⟨p,pv⟩ := fv; obtain ⟨l,pw⟩ := fw
+  have ord := cmat.saturation_order.same E (2*euler_totient N) p l nf v w pv pw same n (g v) (g w) (mem v ⟨p,pv⟩) (mem w ⟨l,pw⟩) rect
+  unfold cwop.saturation_scalar_local cwop.saturation_delta_local
+  rw [←hN,←hE,chi,norm,ord]; exact ⟨by rfl,by rfl⟩
+
+#axioms cmat.saturation_order.same
+#axioms cwop.saturation_local.same
+
+
+-> cwop.saturation_places_ok (E : ℂ → Prop) (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (L : ℕ × (ℕ → ℂ → ℝ)) : Prop :=
+  cplace_list E L.1 L.2 ∧ ∀ w : ℂ → ℝ, cfin_place w → ¬cmat.is_val_int w n (g w) → ∃ i<L.1, cnf_same E w (L.2 i)
+
+-> cwop.saturation_places (N0 d s n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℕ × (ℕ → ℂ → ℝ) :=
+  choice (cwop.saturation_places_ok (cm_field d (cm_N1 N0 s)) n g)
+
++ cwop.saturation_places.spec (N0 d s n : ℕ) (par : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let E := cm_field d (cm_N1 N0 s) in
+    cmat.represented_finite_gl E n g → cwop.saturation_places_ok E n g (cwop.saturation_places N0 d s n g)
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  intro rep
+  have F := ctf.field_ok_of_params N0 d s par; rw [←hN] at F
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd; rw [←hE] at nf
+  have G := cm_field.norm_data d N F.prime F.d4 F.N1_pos F.not_dvd; rw [←hE] at G
+  obtain ⟨B,bd⟩ := rep.restricted
+  obtain ⟨M0,pr,w0,finite,cover⟩ := cnf.places_below E (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) G B
+  have small : ∀ w : ℂ → ℝ, cfin_place w → ¬cmat.is_val_int w n (g w) → ∃ i<M0, cnf_same E w (w0 i)
+    intro w fw nonint; obtain ⟨p,pw⟩ := fw
+    have b : p≤B := by by_contra big; exact nonint (bd p w pw (by omega)).1
+    exact cover p w b pw
+  obtain ⟨M,w,list,nonint,covers⟩ := hexist.clist E M0 w0 (fun w => ¬cmat.is_val_int w n (g w)) small
+  have exists : ∃ L : ℕ × (ℕ → ℂ → ℝ), cwop.saturation_places_ok E n g L := ⟨(M,w),list,covers⟩
+  unfold cwop.saturation_places; rw [←hN,←hE]; exact choice.spec (cwop.saturation_places_ok E n g) exists
+
+-> cwop.saturation_delta (N0 d s n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  let L := cwop.saturation_places N0 d s n g in
+  cprod_c L.1 (fun j => cwop.saturation_delta_local N0 d s n (L.2 j) (g (L.2 j)))
+
+-> cwop.saturation_scalar (N0 d s n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  let L := cwop.saturation_places N0 d s n g in
+  cprod_c L.1 (fun j => cwop.saturation_scalar_local N0 d s n (L.2 j) (g (L.2 j)))
+
++ cwop.saturation_product.lists (N0 d s n : ℕ) (par : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (L : ℕ × (ℕ → ℂ → ℝ)) :
+    let E := cm_field d (cm_N1 N0 s) in
+    cmat.represented_finite_gl E n g → cwop.saturation_places_ok E n g L →
+    cwop.saturation_scalar N0 d s n g=cprod_c L.1 (fun j => cwop.saturation_scalar_local N0 d s n (L.2 j) (g (L.2 j))) ∧
+    cwop.saturation_delta N0 d s n g=cprod_c L.1 (fun j => cwop.saturation_delta_local N0 d s n (L.2 j) (g (L.2 j)))
+  set E := cm_field d (cm_N1 N0 s) with hE
+  set L' := cwop.saturation_places N0 d s n g with hL
+  intro rep list
+  have own := cwop.saturation_places.spec N0 d s n par g; rw [←hE,←hL] at own
+  have orig := own rep
+  have same := cwop.saturation_local.same N0 d s n par g; rw [←hE] at same; have compat := same rep.entries
+  have off : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (g w) →
+      cwop.saturation_scalar_local N0 d s n w (g w)=complex.one ∧ cwop.saturation_delta_local N0 d s n w (g w)=complex.one
+    intro w fw int; obtain ⟨p,pw⟩ := fw; exact cwop.saturation_scalar_local.of_integral N0 d s n p par w pw (g w) int
+  have eq : ∀ F : (ℂ → ℝ) → ℂ, (∀ v w : ℂ → ℝ, cfin_place v → cfin_place w → cnf_same E v w → F v=F w) →
+      (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (g w) → F w=complex.one) →
+      cprod_c L'.1 (fun j => F (L'.2 j))=cprod_c L.1 (fun j => F (L.2 j))
+    intro F same unit
+    have first : ∀ w : ℂ → ℝ, cfin_place w → F w≠complex.one → ∃ j<L'.1, cnf_same E w (L'.2 j)
+      intro w fw nz; exact orig.2 w fw (by intro int; exact nz (unit w fw int))
+    have second : ∀ w : ℂ → ℝ, cfin_place w → F w≠complex.one → ∃ j<L.1, cnf_same E w (L.2 j)
+      intro w fw nz; exact list.2 w fw (by intro int; exact nz (unit w fw int))
+    exact nfdv.prod_lists E F same (L'.1) (L'.2) orig.1 first (L.1) (L.2) list.1 second
+  unfold cwop.saturation_scalar cwop.saturation_delta; rw [←hL]
+  exact ⟨eq (fun w => cwop.saturation_scalar_local N0 d s n w (g w)) (by intro v w fv fw same; exact (compat v w fv fw same).1) (by intro w fw int; exact (off w fw int).1),
+    eq (fun w => cwop.saturation_delta_local N0 d s n w (g w)) (by intro v w fv fw same; exact (compat v w fv fw same).2) (by intro w fw int; exact (off w fw int).2)⟩
+
+private + sat_product_normalizes (M : ℕ) (c delta : ℕ → ℂ)
+    (local : ∀ j<M, complex.mul (c j) (complex.of_real (complex.abs (delta j)*complex.abs (delta j)))=delta j) :
+    complex.mul (cprod_c M c) (complex.of_real (complex.abs (cprod_c M delta)*complex.abs (cprod_c M delta)))=cprod_c M delta
+  induction M with k ih
+  · have one := cwd.abs_eq_one complex.one (by rw [complex.conj_one,complex.mul_one])
+    rw [cprod_c.zero_eq,cprod_c.zero_eq,one,mul_one.real,complex.of_real_one,complex.mul_one]
+  · rw [succ_eq_add_one.nat] at local ⊢
+    have prior := ih (by intro j jj; exact local j (by omega))
+    have last := local k (by omega)
+    rw [cprod_c.succ_eq,cprod_c.succ_eq,complex.abs_mul]
+    have rearrange : (complex.abs (cprod_c k delta)*complex.abs (delta k))*(complex.abs (cprod_c k delta)*complex.abs (delta k))=
+      (complex.abs (cprod_c k delta)*complex.abs (cprod_c k delta))*(complex.abs (delta k)*complex.abs (delta k)) := by ring
+    rw [rearrange,complex.of_real_mul]
+    have product : ∀ a b c d : ℂ, complex.mul (complex.mul a b) (complex.mul c d) =complex.mul (complex.mul a c) (complex.mul b d) := by intro a b c d; ring
+    rw [product,prior,last]
+
++ cwop.saturation_scalar.normalizes (N0 d s n : ℕ) (par : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (rep : cmat.represented_finite_gl (cm_field d (cm_N1 N0 s)) n g) :
+    let delta := cwop.saturation_delta N0 d s n g in
+    complex.mul (cwop.saturation_scalar N0 d s n g) (complex.of_real (complex.abs delta*complex.abs delta))=delta
+  set L := cwop.saturation_places N0 d s n g with hL
+  have ok := cwop.saturation_places.spec N0 d s n par g rep; rw [←hL] at ok
+  unfold cwop.saturation_scalar cwop.saturation_delta; rw [←hL]
+  apply sat_product_normalizes
+  intro j jj; exact cwop.saturation_scalar_local.normalizes N0 d s n par (L.2 j) (ok.1.1 j jj) (g (L.2 j))
+
+#axioms cwop.saturation_places.spec
+#axioms cwop.saturation_product.lists
+#axioms cwop.saturation_scalar.normalizes
+
+
+-- cwop.omega g extends f ∘ g, so its unitary-group argument is the inverse of g.
+-> cwop.act_scalar (N0 d s n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  cwop.saturation_scalar N0 d s n (fun w => cmat.adj (g (cm_conj_place w)))
+
++ cwop.act_scalar.inverse (E : ℂ → Prop) (closed : ∀ z : ℂ, E z → E (complex.conj z)) (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (entries : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => g w i j))
+    (unit : cm_adelic.left_unitary n g) :
+    cmat.represented_finite_gl E n (fun w => cmat.adj (g (cm_conj_place w)))
+  set J := fun w => cmat.adj (g (cm_conj_place w)) with hJ
+  have ent := cmat.adjoint_represented E closed n g J entries (by intro w i ii j jj; rw [hJ])
+  exact cmat.represented_finite_gl.of_right_inverse E n J g ent entries (by intro w fw; rw [hJ]; exact unit w)
+
++ cwop.saturation_scalar.compact (N0 d s n : ℕ) (par : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (rep : cmat.represented_finite_gl (cm_field d (cm_N1 N0 s)) n g)
+    (integral : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (g w)) :
+    cwop.saturation_scalar N0 d s n g=complex.one
+  set E := cm_field d (cm_N1 N0 s) with hE
+  set L := (0,fun (_ : ℕ) (_ : ℂ) => (0 : ℝ)) with hL
+  have ok : cwop.saturation_places_ok E n g L
+    rw [hL]; constructor
+    · constructor; (intro j jj; change j<0 at jj; omega); (intro i ii; change i<0 at ii; omega)
+    · intro w fw no; by_contra any; exact no (integral w fw)
+  have out := cwop.saturation_product.lists N0 d s n par g L; rw [←hE] at out
+  have one := (out rep ok).1; rw [hL] at one
+  have empty : cwop.saturation_scalar N0 d s n g=cprod_c 0 (fun _ => cwop.saturation_scalar_local N0 d s n (fun _ => 0) (g (fun _ => 0))) := one
+  rw [empty,cprod_c.zero_eq]
+
+#axioms cwop.act_scalar.inverse
+#axioms cwop.saturation_scalar.compact
+
+
++ cwop.saturation_scalar.nonzero (N0 d s n : ℕ) (par : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (rep : cmat.represented_finite_gl (cm_field d (cm_N1 N0 s)) n g) :
+    cwop.saturation_scalar N0 d s n g≠complex.zero
+  set L := cwop.saturation_places N0 d s n g with hL
+  have ok := cwop.saturation_places.spec N0 d s n par g rep; rw [←hL] at ok
+  unfold cwop.saturation_scalar; rw [←hL]
+  apply cprod_c.ne_zero; intro j jj hit
+  set w := L.2 j with hw
+  have fw := ok.1.1 j jj; rw [←hw] at fw
+  set E := cm_field d (cm_N1 N0 s) with hE; set k := cmat.saturation_order E w n (g w) with hk
+  set q := ((cplace_norm E w : ℕ) : ℝ) with hq
+  have unit := (cm_upsilon.spec N0 d s par).unit w fw
+  have au := cwd.abs_cpow_int _ (cwd.abs_eq_one _ unit) k
+  have pos := rpow.pos q (-(k : ℝ)/2)
+  have absolute : complex.abs (cwop.saturation_scalar_local N0 d s n w (g w))=rpow q (-(k : ℝ)/2)
+    unfold cwop.saturation_scalar_local
+    rw [←hE,←hk,←hq,complex.abs_mul,au,one_mul.real,complex.abs_of_real,abs_of_nonneg.real (rpow q (-(k : ℝ)/2)) (by linarith)]
+  rw [hit,complex.abs_zero] at absolute; linarith
+
+#axioms cwop.saturation_scalar.nonzero

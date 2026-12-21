@@ -1,0 +1,50 @@
+-- Inverse coordinates for a fixed matrix g=A X.
+import modular.accretive_integral
+
++ cmat.accretive.inverse (n : ℕ) (X : Mat n n) (x : cmat.is_accretive n X) :
+    cmat.is_accretive n (cmat.inv n X)
+  have id : cmat.det n cmat.id≠complex.zero := by rw [cmat.det_id]; exact complex.one_ne_zero
+  have t : cmat.eq_on n cmat.id (cmat.inv n cmat.id)
+    apply cmat.inv_eq_of_mul_id n cmat.id cmat.id id
+    intro i hi j hj; exact cmat.mul_id_left n cmat.id i j hi
+  have r : cmat.eq_on n X (cmat.mul n (cmat.inv n cmat.id) X)
+    intro i hi j hj
+    rw [cmat.mul_congr_left n (cmat.inv n cmat.id) cmat.id X i j (fun k hk => (t i hi k hk).symm),cmat.mul_id_left n X i j hi]
+  have v := (cmat.is_accretive_inv_mul n cmat.id X id (cmat.accretive.change n _ _ r x)).2
+  apply cmat.accretive.change n _ _ _ v
+  intro i hi j hj; exact cmat.mul_id_right n _ i j hj
+
++ cmat.inverse.left_factor (n : ℕ) (A X : Mat n n) (a : cmat.det n A≠complex.zero) (x : cmat.det n X≠complex.zero) :
+    cmat.eq_on n (cmat.mul n (cmat.inv n (cmat.mul n A X)) A) (cmat.inv n X)
+  have e := cmat.inv_mul_eq n A X a x
+  intro i hi j hj
+  rw [cmat.mul_congr_left n (cmat.inv n (cmat.mul n A X)) (cmat.mul n (cmat.inv n X) (cmat.inv n A)) A i j (fun k hk => (e i hi k hk).symm),cmat.mul_assoc]
+  rw [cmat.mul_congr_right n (cmat.inv n X) (cmat.mul n (cmat.inv n A) A) cmat.id i j (fun k hk => cmat.inv_mul_eq_id n A a k hk j hj),cmat.mul_id_right n _ i j hj]
+
++ cmat.orbit.mul (n : ℕ) (X Y U : Mat n n) (u : cmat.is_two_sided_unitary n U) :
+    cmat.eq_on n
+      (cmat.mul n (cmat.mul n (cmat.mul n (cmat.adj U) X) U) (cmat.mul n (cmat.mul n (cmat.adj U) Y) U))
+      (cmat.mul n (cmat.mul n (cmat.adj U) (cmat.mul n X Y)) U)
+  have f : cmat.eq_on n (cmat.mul n U (cmat.mul n (cmat.mul n (cmat.adj U) Y) U)) (cmat.mul n Y U)
+    intro i hi j hj
+    have r : ∀ k<n, cmat.mul n U (cmat.mul n (cmat.adj U) Y) i k=Y i k
+      intro k hk; rw [←cmat.mul_assoc]
+      rw [cmat.mul_congr_left n (cmat.mul n U (cmat.adj U)) cmat.id Y i k (fun l hl => cmat.unitary_mul_adj_eq_id n U u.2 i hi l hl),cmat.mul_id_left n Y i k hi]
+    rw [←cmat.mul_assoc]; exact cmat.mul_congr_left n _ Y U i j r
+  intro i hi j hj
+  rw [cmat.mul_assoc n (cmat.mul n (cmat.adj U) X) U]
+  rw [cmat.mul_congr_right n (cmat.mul n (cmat.adj U) X) (cmat.mul n U (cmat.mul n (cmat.mul n (cmat.adj U) Y) U)) (cmat.mul n Y U) i j (fun k hk => f k hk j hj)]
+  have assoc : cmat.mul n (cmat.adj U) (cmat.mul n X Y)=cmat.mul n (cmat.mul n (cmat.adj U) X) Y
+    funext i; funext j; exact (cmat.mul_assoc n _ _ _ i j).symm
+  rw [assoc,cmat.mul_assoc n (cmat.mul n (cmat.adj U) X) Y U]
+
++ cmat.orbit.inverse (n : ℕ) (X U : Mat n n) (u : cmat.is_two_sided_unitary n U)
+    (x : cmat.is_accretive n X) (ne : cmat.det n U≠complex.zero) :
+    cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.adj U) (cmat.inv n X)) U)
+      (cmat.inv n (cmat.mul n (cmat.mul n (cmat.adj U) X) U))
+  have a := cmat.is_accretive_conj_mul n X U x ne
+  apply cmat.inv_eq_of_mul_id n _ _ (cmat.is_accretive_det_ne_zero n _ a)
+  have r : cmat.eq_on n (cmat.mul n X (cmat.inv n X)) cmat.id := cmat.mul_inv_eq_id n X (cmat.is_accretive_det_ne_zero n X x)
+  have b := cmat.mul_eq_on n _ _ _ _ (cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (cmat.adj U)) r) (cmat.eq_on_refl n U)
+  intro i hi j hj
+  rw [cmat.orbit.mul n X (cmat.inv n X) U u i hi j hj,b i hi j hj,u.1 i hi j hj]

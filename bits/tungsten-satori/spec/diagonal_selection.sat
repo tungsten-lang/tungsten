@@ -1,0 +1,8 @@
+import number_theory.diagonal_selection
+
+#axioms diagseq.cofinal
+#axioms diagseq.next
+#axioms diagseq.live
+#axioms diagseq.nested
+#axioms diagseq.select
+#axioms diagseq.cover

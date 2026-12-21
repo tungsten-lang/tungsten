@@ -1,0 +1,7 @@
+import modular.indefinite_frobenius
+
+#axioms cmat.signature.entry
+#axioms cmat.signature.column
+#axioms cmat.signature.norm
+#axioms cmat.block_det.low
+#axioms cmat.block_det.bound

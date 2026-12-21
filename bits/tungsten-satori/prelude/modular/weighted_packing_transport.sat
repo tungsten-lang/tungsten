@@ -1,0 +1,43 @@
+-- Scale the complex comparison by the packing number of
+-- the reference ball, even when the list has a different size.
+import modular.signed_packing_comparison
+
++ packing.scaled.sum (m n : ℕ) (F : ℕ → α) (u : α → ℂ) :
+    (packing.scaled m n F).sum u=complex.mul (complex.of_real (1/(m : ℝ))) (csum n (fun i => u (F i)))
+  have a : (packing.scaled m n F).size=n := by rfl
+  have b : (packing.scaled m n F).point=F := by rfl
+  have c : (packing.scaled m n F).weight=(fun _ => complex.of_real (1/(m : ℝ))) := by rfl
+  unfold AmpRule.sum; rw [a,b,c,csum.scale_left]
+
++ packing.scaled.transport (C : α → Prop) (E : α → α → Prop) (n : ℕ) (F : ℕ → α)
+    (sym : ∀ x y, C x → C y → E x y → E y x) (h : packing.list C E n F) (top : packing.top C E n)
+    (T U : α → α) (f g : α → ℂ) (w : α → ℝ) (nn : ∀ x, C x → 0≤w x)
+    (a : packing.transport C E T f g w) (b : packing.transport C E U g f w)
+    (m : ℕ) (p : 1≤m) :
+    complex.abs (complex.sub ((packing.scaled m n F).sum f) ((packing.scaled m n F).sum g))≤4*(packing.scaled m n F).mean w
+  have u := packing.transport.complex C E n F sym h top T U f g w nn a b
+  have v := (cast_le.real _ _).mpr p; rw [cast_one.real] at v
+  have r := le_of_lt.real _ _ (one_div_pos.real (m : ℝ) (by linarith))
+  have z := mul_le_mul_of_nonneg_left.real _ _ (1/(m : ℝ)) u r
+  have d : ∀ c x y, complex.sub (complex.mul c x) (complex.mul c y)=complex.mul c (complex.sub x y)
+    intro c x y; ring
+  rw [packing.scaled.mean,packing.scaled.sum,packing.scaled.sum,d,complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real _ r]
+  linarith
+
++ AmpRule.mean.scale (R : AmpRule α) (d : ℝ) (w : α → ℝ) :
+    R.mean (fun x => d*w x)=d*R.mean w
+  unfold AmpRule.mean; rw [←sum_const_mul.real]; apply sum_congr.real; intro i hi; ring
++ packing.windows.transport (C B D : α → Prop) (E : α → α → Prop) (m n : ℕ) (F G : ℕ → α)
+    (h : packing.windows C B D E m n F G) (sym : ∀ x y, C x → C y → E x y → E y x)
+    (T U : α → α) (f g : α → ℂ) (w : α → ℝ) (nn : ∀ x, C x → 0≤w x)
+    (d M : ℝ) (pd : 0<d) (bound : (packing.scaled m n G).mean w≤M)
+    (a : packing.transport (fun x => C x ∧ D x) E T f g (fun x => d*w x))
+    (b : packing.transport (fun x => C x ∧ D x) E U g f (fun x => d*w x)) :
+    complex.abs (complex.sub ((packing.scaled m n G).sum f) ((packing.scaled m n G).sum g))≤4*d*M
+  have s : ∀ x y, C x ∧ D x → C y ∧ D y → E x y → E y x
+    intro x y p q; exact sym x y p.1 q.1
+  have r : ∀ x, C x ∧ D x → 0≤d*w x
+    intro x c; exact mul_nonneg.real _ _ (by linarith) (nn x c.1)
+  have v := packing.scaled.transport (fun x => C x ∧ D x) E n G s h.points h.top T U f g (fun x => d*w x) r a b m h.reference
+  rw [AmpRule.mean.scale] at v
+  linarith [mul_le_mul_of_nonneg_left.real _ _ d bound (by linarith)]

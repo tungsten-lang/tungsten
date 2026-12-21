@@ -1,0 +1,63 @@
+-- Two systems of representatives of the same restricted adelic
+-- matrix can be interleaved without losing the common exceptional set.
+import modular.finite_place_limits
+import eventual_value
+
+-> finlim.interleave (X Y : ℕ → α) (n : ℕ) : α :=
+  if n%2=0 then X (n/2) else Y (n/2)
+
++ finlim.interleave.even (X Y : ℕ → α) (k : ℕ) :
+    finlim.interleave X Y (2*k)=X k
+  unfold finlim.interleave
+  have eq : 2*k/2=k := by omega
+  rw [if_pos (by omega),eq]
+
++ finlim.interleave.odd (X Y : ℕ → α) (k : ℕ) :
+    finlim.interleave X Y (2*k+1)=Y k
+  unfold finlim.interleave
+  have eq : (2*k+1)/2=k := by omega
+  rw [if_neg (by omega),eq]
+
++ finlim.interleave.adele (E : ℂ → Prop) (r s : ℕ) (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (a : finlim.adele E r s X) (b : finlim.adele E r s Y)
+    (e : ∀ p w, cpadic_place p w → finlim.matrix w r s (fun n => X n w) (fun n => Y n w)) :
+    finlim.adele E r s (finlim.interleave X Y)
+  refine ⟨?_,?_,?_⟩
+  · intro n; unfold finlim.interleave
+    by_cases h : n%2=0
+    · rw [if_pos h]; exact a.rep (n/2)
+    rw [if_neg h]; exact b.rep (n/2)
+  · intro p w pw i hi j hj ε pos
+    obtain ⟨A,ha⟩ := a.at_place p w pw i hi j hj ε pos
+    obtain ⟨B,hb⟩ := b.at_place p w pw i hi j hj ε pos
+    obtain ⟨C,hc⟩ := e p w pw i hi j hj ε pos
+    refine ⟨2*(A+B+C),?_⟩; intro n m hn hm
+    unfold finlim.interleave
+    by_cases x : n%2=0
+    · rw [if_pos x]
+      by_cases y : m%2=0
+      · rw [if_pos y]; exact ha (n/2) (m/2) (by omega) (by omega)
+      rw [if_neg y]; exact hc (n/2) (m/2) (by omega) (by omega)
+    rw [if_neg x]
+    by_cases y : m%2=0
+    · rw [if_pos y,nfapx.val_sub_comm p w pw]; exact hc (m/2) (n/2) (by omega) (by omega)
+    rw [if_neg y]; exact hb (n/2) (m/2) (by omega) (by omega)
+  obtain ⟨P,h⟩ := a.restricted
+  obtain ⟨Q,g⟩ := b.restricted
+  refine ⟨P+Q,?_⟩; intro p w pw hp n
+  unfold finlim.interleave
+  by_cases x : n%2=0
+  · rw [if_pos x]; exact h p w pw (by omega) (n/2)
+  rw [if_neg x]; exact g p w pw (by omega) (n/2)
+
++ finlim.interleave.value (X Y : ℕ → α) (f : α → β) (K : ℕ)
+    (tail : ∀ n : ℕ, K<n → ∀ k, f (finlim.interleave X Y n)=f (finlim.interleave X Y (n+k))) :
+    eventual.value (fun n => f (X n))=eventual.value (fun n => f (Y n))
+  have h : ∀ k, K<k → f (X k)=f (finlim.interleave X Y (K+1))
+    intro k hk; have a := tail (K+1) (by omega) (2*k-(K+1))
+    have eq : K+1+(2*k-(K+1))=2*k := by omega
+    rw [eq,finlim.interleave.even] at a; exact a.symm
+  rw [eventual.unique _ _ K h]; symm; apply eventual.unique _ _ K
+  intro k hk; have a := tail (K+1) (by omega) (2*k+1-(K+1))
+  have eq : K+1+(2*k+1-(K+1))=2*k+1 := by omega
+  rw [eq,finlim.interleave.odd] at a; exact a.symm

@@ -1,0 +1,8 @@
+import algebra.matrix_conjugation
+
+#axioms fmat.code_mul.decode
+#axioms fmat.codes.monoid
+#axioms fmat.gl_code.idx
+#axioms fmat.gl_code.rep
+#axioms fmat.code_trace.cyclic
+#axioms fmat.code_conj.dual

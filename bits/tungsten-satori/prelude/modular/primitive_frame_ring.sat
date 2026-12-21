@@ -1,0 +1,290 @@
+-- Integral functions on the finite places, constant on each class of
+-- extensions to C. No restrictions on values at non-places.
+import modular.cm_weil_cocycle_trivial
+import modular.primitive_frame_scalars
+
++ frame_ring.at_conj (w : ℂ → ℝ) (fw : cfin_place w) : cfin_place (cm_conj_place w)
+  obtain ⟨p,pw⟩ := fw
+  exact ⟨p,cm_conj_place.is_place p w pw⟩
+
+-> frame_ring.equal_gram (n k : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on k (cmat.mul n (cmat.adj (X (cm_conj_place w))) (X w))
+    (cmat.mul n (cmat.adj (Y (cm_conj_place w))) (Y w))
+
+-> frame_ring.compact (n : ℕ) (U : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w, cfin_place w → cmat.is_val_gl w n (U w)
+
+-> frame_ring.maps (n k : ℕ) (U X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w, cfin_place w → ∀ i<n, ∀ j<k, cmat.mul n (U w) (X w) i j=Y w i j
+
+prop_structure frame_ring.base (E : ℂ → Prop) :=
+  field : csubfield E
+  closed : ∀ z, E z → E (complex.conj z)
+
++ frame_ring.cm (N0 d s : ℕ) (par : cm_params N0 d) : frame_ring.base (cm_field d (cm_N1 N0 s))
+  have f := ctf.field_ok_of_params N0 d s par
+  exact ⟨cm_field.subfield d (cm_N1 N0 s) f.prime f.d4 f.N1_pos f.not_dvd,cwct.conj_closed N0 d s par⟩
+
+prop_structure frame_ring.entry (E : ℂ → Prop) (x : (ℂ → ℝ) → ℂ) :=
+  mem : ∀ w, cfin_place w → E (x w)
+  coherent : ∀ v w, cfin_place v → cfin_place w → cnf_same E v w → x v=x w
+  integral : ∀ w, cfin_place w → w (x w)≤1
+
+-> frame_ring.unit (x : (ℂ → ℝ) → ℂ) : Prop := ∀ w, cfin_place w → w (x w)=1
+
++ frame_ring.entry.valuation (E : ℂ → Prop) (x : (ℂ → ℝ) → ℂ) (h : frame_ring.entry E x)
+    (v w : ℂ → ℝ) (fv : cfin_place v) (fw : cfin_place w) (same : cnf_same E v w) :
+    v (x v)=w (x w)
+  rw [h.coherent v w fv fw same,same _ (h.mem w fw)]
+
++ frame_ring.entry.rep (E : ℂ → Prop) (x : (ℂ → ℝ) → ℂ) (h : frame_ring.entry E x) :
+    cm_finite_phase.represented E x
+  exact cm_finite_phase.represented_of_finite E x h.mem h.coherent ⟨0,fun p w pw hp => h.integral w ⟨p,pw⟩⟩
+
++ frame_ring.entry.of_rep (E : ℂ → Prop) (x : (ℂ → ℝ) → ℂ) (rep : cm_finite_phase.represented E x)
+    (integral : ∀ w, cfin_place w → w (x w)≤1) : frame_ring.entry E x
+  obtain ⟨f,g,eq⟩ := rep
+  refine ⟨?_,?_,integral⟩
+  · intro w fw; rw [eq w fw]; exact g.mem w fw
+  · intro v w fv fw same; rw [eq v fv,eq w fw,g.coherent v w same]
+
++ frame_ring.entry.add (E : ℂ → Prop) (F : frame_ring.base E) (x y : (ℂ → ℝ) → ℂ) (a : frame_ring.entry E x) (b : frame_ring.entry E y) :
+    frame_ring.entry E (fun w => complex.add (x w) (y w))
+  refine ⟨?_,?_,?_⟩
+  · intro w fw; exact F.field.1.2.2.1 _ _ (a.mem w fw) (b.mem w fw)
+  · intro v w fv fw same; rw [a.coherent v w fv fw same,b.coherent v w fv fw same]
+  · intro w fw; obtain ⟨p,pw⟩ := fw
+    exact nfres.add_le p w pw _ _ 1 (a.integral w ⟨p,pw⟩) (b.integral w ⟨p,pw⟩)
+
++ frame_ring.entry.sub (E : ℂ → Prop) (F : frame_ring.base E) (x y : (ℂ → ℝ) → ℂ) (a : frame_ring.entry E x) (b : frame_ring.entry E y) :
+    frame_ring.entry E (fun w => complex.sub (x w) (y w))
+  refine ⟨?_,?_,?_⟩
+  · intro w fw; exact csubring.sub_mem E F.field.1 _ _ (a.mem w fw) (b.mem w fw)
+  · intro v w fv fw same; rw [a.coherent v w fv fw same,b.coherent v w fv fw same]
+  · intro w fw; obtain ⟨p,pw⟩ := fw
+    exact nfres.sub_le p w pw _ _ 1 (a.integral w ⟨p,pw⟩) (b.integral w ⟨p,pw⟩)
+
++ frame_ring.entry.mul (E : ℂ → Prop) (F : frame_ring.base E) (x y : (ℂ → ℝ) → ℂ) (a : frame_ring.entry E x) (b : frame_ring.entry E y) :
+    frame_ring.entry E (fun w => complex.mul (x w) (y w))
+  refine ⟨?_,?_,?_⟩
+  · intro w fw; exact F.field.1.2.2.2.2 _ _ (a.mem w fw) (b.mem w fw)
+  · intro v w fv fw same; rw [a.coherent v w fv fw same,b.coherent v w fv fw same]
+  · intro w fw; obtain ⟨p,pw⟩ := fw
+    exact nfres.mul_le_one p w pw _ _ (a.integral w ⟨p,pw⟩) (b.integral w ⟨p,pw⟩)
+
+-> frame_ring.star (x : (ℂ → ℝ) → ℂ) (w : ℂ → ℝ) : ℂ := complex.conj (x (cm_conj_place w))
+
++ frame_ring.entry.star (E : ℂ → Prop) (F : frame_ring.base E) (x : (ℂ → ℝ) → ℂ) (a : frame_ring.entry E x) : frame_ring.entry E (frame_ring.star x)
+  refine ⟨?_,?_,?_⟩
+  · intro w fw; exact F.closed _ (a.mem _ (frame_ring.at_conj w fw))
+  · intro v w fv fw same; unfold frame_ring.star
+    rw [a.coherent _ _ (frame_ring.at_conj v fv) (frame_ring.at_conj w fw) (cnf_same.conjugate E F.closed v w same)]
+  · intro w fw; exact a.integral _ (frame_ring.at_conj w fw)
+
++ frame_ring.unit.nz (x : (ℂ → ℝ) → ℂ) (h : frame_ring.unit x) (w : ℂ → ℝ) (fw : cfin_place w) : x w≠complex.zero
+  intro e; have u := h w fw; obtain ⟨p,pw⟩ := fw; rw [e,cpadic_place.zero p w pw] at u; linarith
+
++ frame_ring.entry.inv (E : ℂ → Prop) (F : frame_ring.base E) (x : (ℂ → ℝ) → ℂ) (a : frame_ring.entry E x) (u : frame_ring.unit x) :
+    frame_ring.entry E (fun w => complex.inv (x w))
+  refine ⟨?_,?_,?_⟩
+  · intro w fw; exact F.field.2 _ (a.mem w fw) (frame_ring.unit.nz x u w fw)
+  · intro v w fv fw same; rw [a.coherent v w fv fw same]
+  · intro w fw; have ne := frame_ring.unit.nz x u w fw; have e := u w fw; obtain ⟨p,pw⟩ := fw
+    rw [cpadic_place.inv p w pw _ ne,e]; norm_num
+
++ frame_ring.entry.sum (E : ℂ → Prop) (F : frame_ring.base E) (n : ℕ) (f : ℕ → (ℂ → ℝ) → ℂ) (h : ∀ i<n, frame_ring.entry E (f i)) :
+    frame_ring.entry E (fun w => csum n (fun i => f i w))
+  refine ⟨?_,?_,?_⟩
+  · intro w fw; apply csubring.csum_mem E F.field.1 n; intro i hi; exact (h i hi).mem w fw
+  · intro v w fv fw same; apply csum.congr; intro i hi; exact (h i hi).coherent v w fv fw same
+  · intro w fw; obtain ⟨p,pw⟩ := fw
+    apply is_ultrametric_norm.csum_le w (cpadic_place.ultrametric p w pw) n _ 1 (by decide)
+    intro i hi; exact (h i hi).integral w ⟨p,pw⟩
+
+-> frame_ring.matrix (E : ℂ → Prop) (n k : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<k, frame_ring.entry E (fun w => A w i j)
+
+-> frame_ring.star_mat (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ := cmat.adj (A (cm_conj_place w))
+
+-> frame_ring.prod (m : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ := cmat.mul m (A w) (B w)
+
++ frame_ring.matrix.star (E : ℂ → Prop) (F : frame_ring.base E) (n k : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : frame_ring.matrix E n k A) :
+    frame_ring.matrix E k n (frame_ring.star_mat A)
+  intro i hi j hj; exact frame_ring.entry.star E F _ (a j hj i hi)
+
++ frame_ring.matrix.mul (E : ℂ → Prop) (F : frame_ring.base E) (n m k : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : frame_ring.matrix E n m A) (b : frame_ring.matrix E m k B) :
+    frame_ring.matrix E n k (frame_ring.prod m A B)
+  intro i hi j hj
+  apply frame_ring.entry.sum E F m (fun l w => complex.mul (A w i l) (B w l j))
+  intro l hl; exact frame_ring.entry.mul E F _ _ (a i hi l hl) (b l hl j hj)
+
++ frame_ring.id_entry (E : ℂ → Prop) (F : frame_ring.base E) (i j : ℕ) : frame_ring.entry E (fun w => cmat.id i j)
+  refine ⟨?_,?_,?_⟩
+  · intro w fw; unfold cmat.id; by_cases e : i=j
+    · rw [if_pos e]; exact F.field.1.2.1
+    · rw [if_neg e]; exact F.field.1.1
+  · intro v w fv fw same; rfl
+  · intro w fw; obtain ⟨p,pw⟩ := fw
+    unfold cmat.id; by_cases e : i=j
+    · rw [if_pos e,cpadic_place.one p w pw]; exact le_refl.real 1
+    · rw [if_neg e,cpadic_place.zero p w pw]; exact by decide
+
+prop_structure frame_ring.isometry (E : ℂ → Prop) (n : ℕ) (U : (ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  mat : frame_ring.matrix E n n U
+  unitary : cm_adelic.left_unitary n U
+
++ frame_ring.isometry.id (E : ℂ → Prop) (F : frame_ring.base E) (n : ℕ) : frame_ring.isometry E n (fun w => cmat.id)
+  exact ⟨fun i hi j hj => frame_ring.id_entry E F i j,fun w => cwct.id_unitary n⟩
+
++ frame_ring.isometry.mul (E : ℂ → Prop) (F : frame_ring.base E) (n : ℕ) (U V : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u : frame_ring.isometry E n U) (v : frame_ring.isometry E n V) :
+    frame_ring.isometry E n (frame_ring.prod n U V)
+  exact ⟨frame_ring.matrix.mul E F n n n U V u.mat v.mat,cwfc.prod_unitary n U V u.unitary v.unitary⟩
+
++ frame_ring.isometry.compact (E : ℂ → Prop) (n : ℕ) (U : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u : frame_ring.isometry E n U) :
+    frame_ring.compact n U
+  intro w fw
+  refine ⟨?_,cmat.adj (U (cm_conj_place w)),?_,cmat.right_inverse_of_left n (U w) (cmat.adj (U (cm_conj_place w))) (u.unitary w),u.unitary w⟩
+  · intro i hi j hj; exact (u.mat i hi j hj).integral w fw
+  · intro i hi j hj; exact (u.mat j hj i hi).integral _ (frame_ring.at_conj w fw)
+
++ frame_ring.isometry.ok (d N n : ℕ) (U : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u : frame_ring.isometry (cm_field d N) n U) : cwct.ok d N n U
+  exact ⟨u.unitary,fun i hi j hj => frame_ring.entry.rep _ _ (u.mat i hi j hj)⟩
+
++ frame_ring.gram_left (n : ℕ) (U X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u : cm_adelic.left_unitary n U) (w : ℂ → ℝ) (i j : ℕ) :
+    cmat.mul n (cmat.adj (frame_ring.prod n U X (cm_conj_place w))) (frame_ring.prod n U X w) i j =
+    cmat.mul n (cmat.adj (X (cm_conj_place w))) (X w) i j
+  have ad : cmat.adj (cmat.mul n (U (cm_conj_place w)) (X (cm_conj_place w))) =
+      cmat.mul n (cmat.adj (X (cm_conj_place w))) (cmat.adj (U (cm_conj_place w)))
+    funext a; funext b; exact cmat.adj_mul n _ _ a b
+  unfold frame_ring.prod; rw [ad,cmat.mul_assoc]
+  apply cmat.mul_congr_right; intro l hl
+  rw [←cmat.mul_assoc,cmat.mul_congr_left n _ _ _ l j (u w l hl),cmat.mul_id_left n _ l j hl]
+
+prop_structure frame_ring.primitive (E : ℂ → Prop) (n k : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  mat : frame_ring.matrix E n k X
+  section : ∃ L : (ℂ → ℝ) → ℕ → ℕ → ℂ, frame_ring.matrix E k n L ∧ ∀ w, cfin_place w → cmat.eq_on k (cmat.mul n (L w) (X w)) cmat.id
+
++ frame_ring.primitive.mul (E : ℂ → Prop) (F : frame_ring.base E) (n k : ℕ) (U X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u : frame_ring.isometry E n U) (x : frame_ring.primitive E n k X) :
+    frame_ring.primitive E n k (frame_ring.prod n U X)
+  obtain ⟨L,l,left⟩ := x.section
+  refine ⟨frame_ring.matrix.mul E F n n k U X u.mat x.mat,frame_ring.prod n L (frame_ring.star_mat U),
+    frame_ring.matrix.mul E F k n n L _ l (frame_ring.matrix.star E F n n U u.mat),?_⟩
+  intro w fw i hi j hj
+  unfold frame_ring.prod frame_ring.star_mat
+  rw [←left w fw i hi j hj,cmat.mul_assoc]
+  apply cmat.mul_congr_right; intro r hr
+  rw [←cmat.mul_assoc,cmat.mul_congr_left n _ _ _ r j (u.unitary w r hr),cmat.mul_id_left n _ r j hr]
+
++ frame_ring.gram_mul (n k : ℕ) (U X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u : cm_adelic.left_unitary n U)
+    (gram : frame_ring.equal_gram n k X Y) : frame_ring.equal_gram n k (frame_ring.prod n U X) Y
+  intro w fw i hi j hj; rw [frame_ring.gram_left n U X u w i j]; exact gram w fw i hi j hj
+
+-> frame_ring.agree (n k : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w, cfin_place w → ∀ i<n, ∀ j<k, X w i j=Y w i j
+
++ frame_ring.agree_mul (n k : ℕ) (V U X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (h : frame_ring.agree n k (frame_ring.prod n V (frame_ring.prod n U X)) Y) :
+    frame_ring.agree n k (frame_ring.prod n (frame_ring.prod n V U) X) Y
+  intro w fw i hi j hj; unfold frame_ring.prod; rw [cmat.mul_assoc]; exact h w fw i hi j hj
+
++ frame_ring.unit_of_int (d N : ℕ) (hd : d%4=3) (hn : 1≤N) (I : ℂ) (e : cm_int d N I)
+    (sq : complex.mul I I=complex.neg complex.one) : frame_ring.unit (fun w => I)
+  intro w fw; obtain ⟨p,pw⟩ := fw
+  have i := cm_int.padic_le_one d N p w hd hn pw I e
+  apply frame_scalar.unit_left p w pw I I i i
+  rw [sq,cpadic_place.neg_val p w pw,cpadic_place.one p w pw]
+
++ frame_ring.constant (d N : ℕ) (hd : d%4=3) (hn : 1≤N) (a : ℂ) (e : cm_int d N a) :
+    frame_ring.entry (cm_field d N) (fun w => a)
+  refine ⟨fun w fw => cm_int.to_cm_field d N a e,?_,?_⟩
+  · intro v w fv fw same; rfl
+  · intro w fw; obtain ⟨p,pw⟩ := fw; exact cm_int.padic_le_one d N p w hd hn pw a e
+
+-- Choose a common shift over each conjugate pair. The resulting
+-- denominator is a unit, has prescribed trace, and avoids the second pole.
+
++ frame_ring.good_transfer (d N : ℕ) (F : frame_ring.base (cm_field d N))
+    (I : ℂ) (a c b : (ℂ → ℝ) → ℂ)
+    (ei : cm_field d N I) (ea : frame_ring.entry (cm_field d N) a) (ec : frame_ring.entry (cm_field d N) c)
+    (eb : frame_ring.entry (cm_field d N) b) (v w : ℂ → ℝ) (fv : cfin_place v) (fw : cfin_place w)
+    (same : cnf_same (cm_field d N) v w) (r : ℂ) (er : cm_int d N r)
+    (good : frame_scalar.good v (a v) I (c v) (b v) r) : frame_scalar.good w (a w) I (c w) (b w) r
+  have em : cm_field d N (frame_scalar.shift (a w) I r) :=
+    F.field.1.2.2.1 _ _ (ea.mem w fw) (F.field.1.2.2.2.2 _ _ ei (cm_int.to_cm_field d N r er))
+  have es : cm_field d N (frame_scalar.second (c w) (b w) (frame_scalar.shift (a w) I r)) :=
+    F.field.1.2.2.1 _ _ (F.field.1.2.2.2.2 _ _ (ec.mem w fw) em) (eb.mem w fw)
+  unfold frame_scalar.good at good
+  rw [ea.coherent v w fv fw same,ec.coherent v w fv fw same,eb.coherent v w fv fw same,same _ em,same _ es] at good
+  exact good
+
++ frame_ring.common_shift (d N : ℕ) (F : frame_ring.base (cm_field d N))
+    (hd : d%4=3) (hn : 1≤N) (h28 : 28 ∣ N) (I : ℂ) (a c b : (ℂ → ℝ) → ℂ)
+    (ei : cm_field d N I) (ea : frame_ring.entry (cm_field d N) a) (ec : frame_ring.entry (cm_field d N) c)
+    (eb : frame_ring.entry (cm_field d N) b) (ui : frame_ring.unit (fun w => I)) (ub : frame_ring.unit b) :
+    ∃ r : (ℂ → ℝ) → ℂ, frame_ring.entry (cm_field d N) r ∧ (∀ w, cfin_place w → frame_ring.star r w=r w) ∧
+      ∀ w, cfin_place w → frame_scalar.good w (a w) I (c w) (b w) (r w)
+  set G := fun w r => frame_scalar.good w (a w) I (c w) (b w) r with hG
+  set P := fun w r => cm_int d N r ∧ complex.conj r=r ∧ G w r ∧ G (cm_conj_place w) r with hP
+  have sym : ∀ w, P (cm_conj_place w)=P w
+    intro w; funext r; rw [hP,cwfc.conj_twice]; constructor
+    · intro t; exact ⟨t.1,t.2.1,t.2.2.2,t.2.2.1⟩
+    · intro t; exact ⟨t.1,t.2.1,t.2.2.2,t.2.2.1⟩
+  have transfer : ∀ v w, cfin_place v → cfin_place w → cnf_same (cm_field d N) v w → ∀ r, P v r → P w r
+    intro v w fv fw same r t
+    have tr := frame_ring.good_transfer d N F I a c b ei ea ec eb
+    rw [hP,hG] at t ⊢
+    exact ⟨t.1,t.2.1,tr v w fv fw same r t.1 t.2.2.1,tr _ _ (frame_ring.at_conj v fv) (frame_ring.at_conj w fw)
+      (cnf_same.conjugate _ F.closed v w same) r t.1 t.2.2.2⟩
+  set r := fun w => choice (P w) with hr
+  have ok : ∀ w, cfin_place w → cm_int d N (r w) ∧ complex.conj (r w)=r w ∧ G w (r w) ∧ G (cm_conj_place w) (r w)
+    intro w fw; have fc := frame_ring.at_conj w fw
+    have ex : ∃ z, P w z
+      rw [hP,hG]
+      obtain ⟨p,pw⟩ := fw
+      have f : cfin_place w := ⟨p,pw⟩
+      exact frame_scalar.choose d N p hd hn h28 w pw I _ _ _ _ _ _ (ui w f) (ea.integral w f) (ec.integral w f) (ub w f) (ui _ fc) (ea.integral _ fc) (ec.integral _ fc) (ub _ fc)
+    have h : P w (r w) := by rw [hr]; exact choice.spec _ ex
+    rw [hP] at h; exact h
+  refine ⟨r,⟨?_,?_,?_⟩,?_,?_⟩
+  · intro w fw; exact cm_int.to_cm_field d N _ (ok w fw).1
+  · intro v w fv fw same
+    have eq : P v=P w
+      funext z; constructor
+      · exact transfer v w fv fw same z
+      · exact transfer w v fw fv (cnf_same.symm _ v w same) z
+    rw [hr,eq]
+  · intro w fw; have e := (ok w fw).1; obtain ⟨p,pw⟩ := fw
+    exact cm_int.padic_le_one d N p w hd hn pw _ e
+  · intro w fw; have e : r (cm_conj_place w)=r w := by rw [hr,sym w]
+    unfold frame_ring.star; rw [e]; exact (ok w fw).2.1
+  · intro w fw; have e := (ok w fw).2.2.1; rw [hG] at e; exact e
+
++ frame_ring.parameter (N0 d s : ℕ) (par : cm_params N0 d) (q c b : (ℂ → ℝ) → ℂ)
+    (eq : frame_ring.entry (cm_field d (cm_N1 N0 s)) q) (ec : frame_ring.entry (cm_field d (cm_N1 N0 s)) c) (eb : frame_ring.entry (cm_field d (cm_N1 N0 s)) b)
+    (sym : ∀ w, cfin_place w → frame_ring.star q w=q w) (ub : frame_ring.unit b) :
+    ∃ a : (ℂ → ℝ) → ℂ, frame_ring.entry (cm_field d (cm_N1 N0 s)) a ∧ frame_ring.unit a ∧
+      (∀ w, cfin_place w → complex.add (a w) (frame_ring.star a w)=q w) ∧
+      frame_ring.unit (fun w => frame_scalar.second (c w) (b w) (a w))
+  have F := frame_ring.cm N0 d s par
+  have f := ctf.field_ok_of_params N0 d s par
+  have h28 := cm_params.dvd_28_N1 N0 d s par
+  obtain ⟨I,t,ei,et,ii,si,tr,_⟩ := cm_stably_unram.exists_i_omega2 d (cm_N1 N0 s) f.d4 f.N1_pos h28
+  have i := frame_ring.constant d _ f.d4 f.N1_pos I ei
+  have h := frame_ring.constant d _ f.d4 f.N1_pos t et
+  have ui := frame_ring.unit_of_int d _ f.d4 f.N1_pos I ei ii
+  set y := fun w => complex.mul t (q w) with hy
+  have ey : frame_ring.entry (cm_field d (cm_N1 N0 s)) y := by rw [hy]; exact frame_ring.entry.mul _ F _ _ h eq
+  obtain ⟨r,er,sr,good⟩ := frame_ring.common_shift d (cm_N1 N0 s) F f.d4 f.N1_pos h28 I y c b (cm_int.to_cm_field d (cm_N1 N0 s) I ei) ey ec eb ui ub
+  refine ⟨fun w => frame_scalar.shift (y w) I (r w),?_,?_,?_,?_⟩
+  · exact frame_ring.entry.add _ F _ _ ey (frame_ring.entry.mul _ F _ _ i er)
+  · intro w fw; exact (good w fw).1
+  · intro w fw
+    have u := sr w fw; have v := sym w fw
+    unfold frame_ring.star at u v
+    unfold frame_ring.star frame_scalar.shift; rw [hy,complex.conj_add,complex.conj_mul,complex.conj_mul,si,u,v]
+    have e : complex.mul (complex.add t (complex.conj t)) (q w)=q w := by rw [tr,complex.one_mul]
+    have id : complex.add (complex.add (complex.mul t (q w)) (complex.mul I (r w)))
+        (complex.add (complex.mul (complex.conj t) (q w)) (complex.mul (complex.neg I) (r w))) =
+        complex.mul (complex.add t (complex.conj t)) (q w) := by ring
+    rw [id,e]
+  · intro w fw; exact (good w fw).2

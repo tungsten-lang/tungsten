@@ -1,0 +1,85 @@
+-- A geometric decomposition in a finite complex Hilbert space.
+-- Keep the leading term intact and combine both errors before
+-- spending the small factor on the leading term.
+import algebra.positive_type_sieve
+
+-> l2.energy (n : ℕ) (A : ℕ → ℂ) : ℝ := ∑ i<n, complex.norm_sq (A i)
+
+-> l2.diff (A B : ℕ → ℂ) (i : ℕ) : ℂ := complex.sub (A i) (B i)
+
++ l2.energy.nonneg (n : ℕ) (A : ℕ → ℂ) : 0≤l2.energy n A
+  unfold l2.energy; apply sum_nonneg.real; intro i hi; exact complex.norm_sq_nonneg _
+
++ l2.energy.split (n : ℕ) (A B : ℕ → ℂ) (ε : ℝ) (pos : 0<ε) :
+    l2.energy n A≤(1+ε)*l2.energy n B+(1+1/ε)*l2.energy n (l2.diff A B)
+  have h := pos_type.energy_add_le n B (l2.diff A B) ε pos
+  have e : ∀ i<n, complex.norm_sq (complex.add (B i) (l2.diff A B i))=complex.norm_sq (A i)
+    intro i hi
+    have a : complex.add (B i) (l2.diff A B i)=A i := by unfold l2.diff; ring
+    rw [a]
+  rw [sum_below.congr _ _ n e] at h; exact h
+
++ l2.energy.two (n : ℕ) (A B : ℕ → ℂ) :
+    l2.energy n A≤2*l2.energy n B+2*l2.energy n (l2.diff A B)
+  have h := l2.energy.split n A B 1 (by linarith)
+  have e : (1:ℝ)/1=1 := by norm_num
+  rw [e] at h; linarith
+
++ l2.energy.layers (n d : ℕ) (A : ℕ → ℕ → ℂ) (C : ℝ) (nn : 0≤C)
+    (zero : ∀ i<n, A 0 i=complex.zero)
+    (step : ∀ j<d, 4^(d-j)*l2.energy n (l2.diff (A (j+1)) (A j))≤C) :
+    l2.energy n (A d)≤C
+  have start : l2.energy n (A 0)=0
+    unfold l2.energy; apply sum_below.eq_zero.real; intro i hi
+    rw [zero i hi]; unfold complex.norm_sq; simp
+  have bound : ∀ j : ℕ, j≤d → 4^(d-j)*l2.energy n (A j)≤C
+    intro j; induction j with hj k ih hk
+    · rw [start,mul_zero.real]; exact nn
+    rw [succ_eq_add_one.nat] at hk ⊢
+    have lt : k<d := by omega
+    have a := ih (by omega)
+    have b := step k lt
+    have e : d-k=d-(k+1)+1 := by omega
+    rw [e,pow_succ_left.real] at a b
+    have h := mul_le_mul_of_nonneg_left.real _ _ (4^(d-(k+1))) (l2.energy.two n (A (k+1)) (A k)) (pow_nonneg.real 4 (d-(k+1)) (by linarith))
+    linarith
+  have a := bound d (by omega)
+  have z : d-d=0 := by omega
+  rw [z,pow_zero.real,one_mul.real] at a; exact a
+
++ l2.energy.absorb (B C : ℝ) (big : 2≤B) (nn : 0≤C) :
+    (1+1/(B^4)+4*(1+B^4))*((1/(B^30))*C)≤(1/(B^12))*C
+  have one : 1≤B := by linarith
+  have low := pow_le_pow_left.real 2 B 4 (by linarith) big
+  have four : 1≤B^4 := one_le_pow.real B 4 one
+  have inv := (div_le_one.real 1 (B^4) (by linarith)).mpr four
+  have a := pow_le_pow_right.real B 4 14 one (by omega)
+  have b : 10≤B^14 := by linarith
+  have c := mul_le_mul_of_nonneg_right.real _ _ (B^4) b (by linarith)
+  have le : 1+1/(B^4)+4*(1+B^4)≤B^18 := by linarith
+  have p : 0<B := by linarith
+  have eq : B^18*(1/(B^30))=1/(B^12)
+    have split : B^30=B^18*B^12 := by ring
+    have pos := pow_pos.real B 18 p
+    rw [split,←one_div_mul_one_div.real,←mul_assoc.real,mul_comm.real (B^18),mul_div_cancel.real _ _ (by linarith),one_mul.real]
+  have h := mul_le_mul_of_nonneg_right.real _ _ _ le (mul_nonneg.real (1/(B^30)) C (by linarith [one_div_pos.real _ (pow_pos.real B 30 p)]) nn)
+  rw [←mul_assoc.real (B^18),eq] at h; exact h
+
++ l2.energy.crude (n d : ℕ) (K M : ℕ → ℂ) (A : ℕ → ℕ → ℂ) (B C w : ℝ)
+    (big : 2≤B) (nn : 0≤C)
+    (main : l2.energy n M≤w+(1/(B^30))*C)
+    (zero : ∀ i<n, A 0 i=complex.zero)
+    (step : ∀ j<d, 4^(d-j)*l2.energy n (l2.diff (A (j+1)) (A j))≤(1/(B^30))*C)
+    (tail : l2.energy n (l2.diff (l2.diff K M) (A d))≤(1/(B^30))*C) :
+    l2.energy n K≤(1+1/(B^4))*w+(1/(B^12))*C
+  have p : 0<B := by linarith
+  have a := l2.energy.layers n d A _ (mul_nonneg.real (1/(B^30)) C (by linarith [one_div_pos.real _ (pow_pos.real B 30 p)]) nn) zero step
+  have b : l2.energy n (l2.diff K M)≤4*((1/(B^30))*C)
+    linarith [l2.energy.two n (l2.diff K M) (A d)]
+  have pos := pow_pos.real B 4 p
+  have ep := one_div_pos.real _ pos
+  have split := l2.energy.split n K M (1/(B^4)) ep
+  rw [one_div_one_div.real] at split
+  have m := mul_le_mul_of_nonneg_left.real _ _ (1+1/(B^4)) main (by linarith)
+  have t := mul_le_mul_of_nonneg_left.real _ _ (1+B^4) b (by linarith)
+  linarith [l2.energy.absorb B C big nn]

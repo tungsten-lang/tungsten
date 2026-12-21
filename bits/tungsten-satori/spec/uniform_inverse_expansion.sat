@@ -1,0 +1,5 @@
+import modular.uniform_inverse_expansion
+
+#axioms expansion.inverse_bound
+#axioms expansion.inverse_id
+#axioms expansion.point.inv

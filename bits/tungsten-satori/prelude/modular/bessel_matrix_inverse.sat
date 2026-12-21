@@ -1,0 +1,41 @@
+-- Inversion and changes of representatives in the Bessel group.
+import modular.bessel_matrix_actions
+import modular.fock_compact_matrix_input
+
++ unitary.right_inverse (n : ℕ) (X Y : ℕ → ℕ → ℂ) (u : cmat.is_unitary n cmat.id X)
+    (v : cmat.eq_on n (cmat.mul n X Y) cmat.id) :
+    cmat.is_unitary n cmat.id Y
+  have a : cmat.eq_on n (cmat.mul n (cmat.adj X) X) cmat.id := cmat.unitary_adj_mul_eq_id n X u
+  have e : cmat.eq_on n Y (cmat.adj X)
+    intro i hi j hj
+    have t := cmat.mul_eq_on n _ _ _ _ a (cmat.eq_on_refl n Y)
+    have b := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (cmat.adj X)) v
+    have g := t i hi j hj
+    rw [cmat.mul_assoc,b i hi j hj,cmat.mul_id_right n _ i j hj,cmat.mul_id_left n _ i j hi] at g
+    exact g.symm
+  have h := cmat.pull_metric.congr n _ _ _ _ e (cmat.eq_on_refl n cmat.id)
+  intro i hi j hj; unfold cmat.pull_metric at h
+  rw [h i hi j hj]; exact cmat.unitary_adjoint n X u i hi j hj
+
++ bframe.member.inv (d k : ℕ) (N : ℝ) (g : ℕ → ℕ → ℂ) (h : bframe.member d k N g) :
+    bframe.member d k N (cmat.inv (d+(2*k+2)) g)
+  have v := bframe.member.inverse_shape d k N g h
+  have y := cuwa.string_block.project (d+(2*k+2)) (d+1) k (by omega) g _ h.shape v
+  refine ⟨?_,v,unitary.inverse_mem _ _ g h.regular h.unit,?_⟩
+  · rw [cmat.det_inv _ g h.regular]; exact complex.inv_ne_zero _ h.regular
+  apply unitary.right_inverse (d+1) g _ h.head
+  intro i hi j hj; rw [←y i hi j hj]
+  exact cmat.mul_inv_eq_id _ g h.regular i (by omega) j (by omega)
+
++ unitary.representative (n : ℕ) (H A B : ℕ → ℕ → ℂ) (e : cmat.eq_on n A B) (u : cmat.is_unitary n H B) :
+    cmat.is_unitary n H A
+  have h := cmat.pull_metric.congr n _ _ _ _ e (cmat.eq_on_refl n H)
+  intro i hi j hj; unfold cmat.pull_metric at h; rw [h i hi j hj]; exact u i hi j hj
+
++ bframe.member.transfer (d k : ℕ) (N : ℝ) (A B : ℕ → ℕ → ℂ)
+    (e : cmat.eq_on (d+(2*k+2)) A B) (u : bframe.member d k N B) :
+    bframe.member d k N A
+  have t : cmat.eq_on (d+1) A B
+    intro i hi j hj; exact e i (by omega) j (by omega)
+  refine ⟨?_,cuwa.string_block.transfer _ _ _ A B e u.shape,unitary.representative _ _ A B e u.unit,unitary.representative _ _ A B t u.head⟩
+  rw [cmat.det_congr _ A B e]; exact u.regular

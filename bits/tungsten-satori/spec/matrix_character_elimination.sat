@@ -1,0 +1,10 @@
+import algebra.matrix_character_elimination
+
+#axioms cmat.character.clear
+#axioms cmat.character.pivot
+#axioms cmat.character.id
+#axioms cmat.character.ext
+#axioms cmat.gl_over.det_mem
+#axioms cmat.dilate.det
+#axioms cmat.dilate.mul
+#axioms cmat.character.det

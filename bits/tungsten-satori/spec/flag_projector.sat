@@ -1,0 +1,19 @@
+import algebra.flag_projector
+
+#axioms flagproj.mul_sub
+#axioms flagproj.sub_mul
+#axioms flagproj.adj
+#axioms flagproj.left
+#axioms flagproj.zero
+#axioms flagproj.right
+#axioms flagproj.square
+#axioms flagproj.kill
+#axioms flagproj.idem
+#axioms flagproj.quotient
+#axioms flagproj.turn_one
+#axioms flagproj.turn_left
+#axioms flagproj.turn_right
+#axioms flagproj.turn_inv
+#axioms flagproj.turn_quotient
+#axioms flagproj.turn_adj
+#axioms flagproj.proj_adj

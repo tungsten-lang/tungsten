@@ -1,0 +1,45 @@
+-- A two-factor action supplies a concrete Laplace pair. The
+-- normalization by the Frobenius radius is defined everywhere
+-- on the acting type by indefinite unitarity.
+import modular.local_integral_factors
+
+-> LaplacePair.time (n m : ℕ) (β : ℝ) : ℝ := (((n+m)^2 : ℕ) : ℝ)*log β
+
+-> LaplacePair.envelope (n : ℕ) (X : ℕ → ℕ → ℂ) : ℝ :=
+  2*sqrt (n : ℝ)/cmat.radius n X
+
++ LaplacePair.envelope.norm (n : ℕ) (s : ℕ → ℝ) (X : ℕ → ℕ → ℂ)
+    (pos : 1≤n) (hs : cmat.is_sign_vec n s) (u : cmat.is_indef_unitary n s X) :
+    LaplacePair.envelope n X*cmat.radius n X=2*sqrt (n : ℝ)
+  have t := cmat.radius.low n s hs X u
+  have b := (cast_le.real _ _).mpr pos; rw [cast_one.real] at b
+  have p := sqrt_pos (n : ℝ) (by linarith)
+  unfold LaplacePair.envelope; exact mul_div_cancel.real _ _ (by linarith)
+
+-> LaplacePair.build (one : α) (mul : α → α → α) (d r m : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ)
+    (u a : ℕ) (j j2 : α → ℕ → ℕ → ℂ) (tau : ℕ → ℕ) (phase : α → ℂ)
+    (B β : ℝ) (gap : ℕ) : LaplacePair α :=
+  LaplacePair.mk one mul d r m s (fun _ => 1) (dsnear.lowest_k_type (d+r) s l)
+    (fun i => if i=u then (a : ℤ) else 0) j j2 tau B phase (dsnear.psi (d+r) s l)
+    (fun g => complex.conj (cpow_nat (g u u) a)) ((d+r+m)^2) gap β (LaplacePair.time (d+r) m β)
+    (fun x => LaplacePair.envelope (d+r) (j x))
+
++ LaplacePair.build.factors (one : α) (mul : α → α → α) (d r m : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ)
+    (u a : ℕ) (j j2 : α → ℕ → ℕ → ℂ) (tau : ℕ → ℕ) (phase : α → ℂ)
+    (B β : ℝ) (gap : ℕ) (dim : 1≤d+r) (index : u<m) (large : 1≤B) (big : (10 : ℝ)^12≤β)
+    (param : ∃ ε : ℕ → ℤ, s=(fun i => (ε i : ℝ)) ∧ orb.has_gap (d+r) ε l gap)
+    (hh : (10 : ℝ)^30*(LaplacePair.time (d+r) m β*LaplacePair.time (d+r) m β*LaplacePair.time (d+r) m β)≤(gap : ℝ))
+    (h : btwo.is_two_factor one mul d r m s (fun _ => 1) (dsnear.lowest_k_type (d+r) s l)
+      (fun i => if i=u then (a : ℤ) else 0) j j2 tau B phase) :
+    LaplacePair.local_factors (LaplacePair.build one mul d r m s l u a j j2 tau phase B β gap) u a l
+  have hs := btwo.steep.sign d r s (dsnear.lowest_k_type (d+r) s l) B h.1
+  unfold LaplacePair.build
+  refine ⟨h,large,hh,?_,?_,index,?_,?_,dim,param,?_,?_,big,?_,?_⟩
+  · rfl
+  · rfl
+  · intro i hi; rfl
+  · intro g u; rfl
+  · intro g u; rfl
+  · rfl
+  · unfold LaplacePair.time; trivial
+  intro x; exact LaplacePair.envelope.norm (d+r) s (j x) dim hs (h.2.1 x)

@@ -1,0 +1,53 @@
+-- Product rule with the actual derivative retained.
+import modular.compact_skew_span
+
++ expansion.sum (C : α → Prop) (n : ℕ) (F : ℝ → α → ℕ → ℂ) (G D : α → ℕ → ℂ)
+    (p : ∀ i<n, expansion C (fun t x => F t x i) (fun x => G x i) (fun x => D x i)) :
+    expansion C (fun t x => csum n (F t x)) (fun x => csum n (G x)) (fun x => csum n (D x))
+  induction n with p m ih p
+  · have a : (fun t x => csum 0 (F t x))=(fun _ _ => complex.zero) := by funext t; funext x; rw [csum.zero]
+    have b : (fun x => csum 0 (G x))=(fun _ => complex.zero) := by funext x; rw [csum.zero]
+    have d : (fun x => csum 0 (D x))=(fun _ => complex.zero) := by funext x; rw [csum.zero]
+    rw [a,b,d]; apply expansion.constant C _ 1 (by linarith)
+    intro x k; rw [complex.abs_zero]; linarith
+  rw [succ_eq_add_one.nat] at p ⊢
+  have a : (fun t x => csum (m+1) (F t x))=(fun t x => complex.add (csum m (F t x)) (F t x m)) := by funext t; funext x; rw [csum.succ]
+  have b : (fun x => csum (m+1) (G x))=(fun x => complex.add (csum m (G x)) (G x m)) := by funext x; rw [csum.succ]
+  have d : (fun x => csum (m+1) (D x))=(fun x => complex.add (csum m (D x)) (D x m)) := by funext x; rw [csum.succ]
+  rw [a,b,d]; exact expansion.add C _ _ _ _ _ _ (ih (by intro i hi; exact p i (by omega))) (p m (by omega))
+
++ expansion.matrix.mul (C : α → Prop) (n : ℕ) (F G : ℝ → α → Mat n n) (A B D E : α → Mat n n)
+    (p : expansion.matrix C n F A D) (q : expansion.matrix C n G B E) :
+    expansion.matrix C n (fun t x => cmat.mul n (F t x) (G t x)) (fun x => cmat.mul n (A x) (B x))
+      (fun x i j => complex.add (cmat.mul n (D x) (B x) i j) (cmat.mul n (A x) (E x) i j))
+  intro i hi j hj; unfold cmat.mul
+  have r := expansion.sum C n (fun t x k => complex.mul (F t x i k) (G t x k j)) (fun x k => complex.mul (A x i k) (B x k j)) (fun x k => complex.add (complex.mul (D x i k) (B x k j)) (complex.mul (A x i k) (E x k j)))
+  have h := r (by intro k hk; exact expansion.mul C _ _ _ _ _ _ (p i hi k hk) (q k hk j hj))
+  simp only [csum.add] at h; exact h
+
++ expansion.matrix.congr (C : α → Prop) (n : ℕ) (F G : ℝ → α → Mat n n) (A B D E : α → Mat n n)
+    (p : expansion.matrix C n F A D) (e : ∀ t x, C x → cmat.eq_on n (F t x) (G t x))
+    (a : ∀ x, C x → cmat.eq_on n (A x) (B x)) (d : ∀ x, C x → cmat.eq_on n (D x) (E x)) :
+    expansion.matrix C n G B E
+  intro i hi j hj; apply expansion.congr _ _ _ _ _ _ _ (p i hi j hj)
+  · intro t x k; exact e t x k i hi j hj
+  · intro x k; exact a x k i hi j hj
+  intro x k; exact d x k i hi j hj
+
++ expansion.matrix.sandwich (C : α → Prop) (n : ℕ) (P Q : ℝ → α → Mat n n) (Y H K : α → Mat n n)
+    (p : expansion.matrix C n P (fun _ => cmat.id) H) (q : expansion.matrix C n Q (fun _ => cmat.id) K)
+    (b : ∀ i<n, ∀ j<n, ∃ B, 0<B ∧ ∀ x, C x → complex.abs (Y x i j)≤B) :
+    expansion.matrix C n (fun t x => cmat.mul n (cmat.mul n (Q t x) (Y x)) (P t x)) Y
+      (fun x i j => complex.add (cmat.mul n (K x) (Y x) i j) (cmat.mul n (Y x) (H x) i j))
+  have a : expansion.matrix C n (fun _ x => Y x) Y (fun _ _ _ => complex.zero)
+    intro i hi j hj; obtain ⟨B,pos,lo⟩ := b i hi j hj
+    exact expansion.constant C _ B pos lo
+  have l : expansion.matrix C n (fun t x => cmat.mul n (Q t x) (Y x)) Y (fun x => cmat.mul n (K x) (Y x))
+    apply expansion.matrix.congr _ n _ _ _ _ _ _ (expansion.matrix.mul C n _ _ _ _ _ _ q a)
+    · intro t x k i hi j hj; rfl
+    · intro x k i hi j hj; exact cmat.mul_id_left n _ i j hi
+    intro x k i hi j hj; rw [cmat.mul_id_left n _ i j hi]; ring
+  apply expansion.matrix.congr _ n _ _ _ _ _ _ (expansion.matrix.mul C n _ _ _ _ _ _ l p)
+  · intro t x k i hi j hj; rfl
+  · intro x k i hi j hj; exact cmat.mul_id_right n _ i j hj
+  intro x k i hi j hj; rw [cmat.mul_id_right n _ i j hj]

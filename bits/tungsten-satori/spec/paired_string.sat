@@ -1,0 +1,6 @@
+import modular.paired_string
+
+#axioms cuwa.string.nz
+#axioms cuwa.string.step
+#axioms cuwa.string.position
+#axioms cuwa.string.pair

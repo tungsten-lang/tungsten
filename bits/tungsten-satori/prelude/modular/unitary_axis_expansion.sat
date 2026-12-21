@@ -1,0 +1,123 @@
+-- The commutator with a coordinate projection measures the mass
+-- outside the corresponding diagonal entry.
+import modular.unitary_commutator_estimate
+import modular.definite_principal_stabilizer
+import modular.opposite_local_estimate
+import modular.fock_compact_matrix_input
+
++ dsnear.coord_proj.left (n : ℕ) (p : ℕ → Prop) (A : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i<n) :
+    cmat.mul n (dsnear.coord_proj p) A i j=if p i then A i j else complex.zero
+  by_cases h : p i
+  · rw [if_pos h]
+    have eq : ∀ k<n, dsnear.coord_proj p i k=cmat.id i k
+      intro k hk; unfold dsnear.coord_proj cmat.id; rw [if_pos h]
+    rw [cmat.mul_congr_left n _ _ A i j eq,cmat.mul_id_left n A i j hi]
+  rw [if_neg h]; unfold cmat.mul; apply csum.zero_of_all_zero
+  intro k hk; unfold dsnear.coord_proj; simp [h]; ring
+
++ dsnear.coord_proj.right (n : ℕ) (p : ℕ → Prop) (A : ℕ → ℕ → ℂ) (i j : ℕ) (hj : j<n) :
+    cmat.mul n A (dsnear.coord_proj p) i j=if p j then A i j else complex.zero
+  by_cases h : p j
+  · rw [if_pos h]
+    have eq : ∀ k<n, dsnear.coord_proj p k j=cmat.id k j
+      intro k hk; unfold dsnear.coord_proj cmat.id; by_cases e : k=j
+      · rw [e]; simp [h]
+      rw [if_neg e,if_neg e]
+    rw [cmat.mul_congr_right n A _ _ i j eq,cmat.mul_id_right n A i j hj]
+  rw [if_neg h]; unfold cmat.mul; apply csum.zero_of_all_zero
+  intro k hk; unfold dsnear.coord_proj; by_cases e : k=j
+  · rw [e]; simp [h]; ring
+  rw [if_neg e]; ring
+
++ dsnear.coord_proj.cost (n : ℕ) (p : ℕ → Prop) (A : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i<n) (hj : j<n) :
+    complex.norm_sq (dsnear.comm n (dsnear.coord_proj p) A i j)=
+      if p i then (if p j then 0 else complex.norm_sq (A i j)) else (if p j then complex.norm_sq (A i j) else 0)
+  unfold dsnear.comm dsnear.mat_sub
+  rw [dsnear.coord_proj.left n p A i j hi,dsnear.coord_proj.right n p A i j hj]
+  have z : complex.norm_sq complex.zero=0 := by unfold complex.norm_sq; simp
+  have a : ∀ x, complex.sub x complex.zero=x := by intro x; ring
+  have b : ∀ x, complex.norm_sq (complex.sub complex.zero x)=complex.norm_sq x
+    intro x; rw [←complex.abs_sq,complex.abs_sub_comm,a,complex.abs_sq]
+  by_cases h : p i
+  · rw [if_pos h,if_pos h]; by_cases k : p j
+    · rw [if_pos k,if_pos k,complex.sub_self,z]
+    rw [if_neg k,if_neg k,a]
+  rw [if_neg h,if_neg h]; by_cases k : p j
+  · rw [if_pos k,if_pos k,b]
+  rw [if_neg k,if_neg k,complex.sub_self,z]
+
++ dsnear.coord_proj.bound (n : ℕ) (p : ℕ → Prop) (A : ℕ → ℕ → ℂ) :
+    cmat.frob_norm_sq n (dsnear.comm n (dsnear.coord_proj p) A)≤cmat.frob_norm_sq n (dsnear.mat_sub A cmat.id)
+  rw [←cmat.frob_congr_on n _ _ (dsnear.comm.shift n (dsnear.coord_proj p) A)]
+  unfold cmat.frob_norm_sq; apply sum_le_sum_real_m50; intro i hi; apply sum_le_sum_real_m50; intro j hj
+  rw [dsnear.coord_proj.cost n p _ i j hi hj]
+  have nn := complex.norm_sq_nonneg (dsnear.mat_sub A cmat.id i j)
+  by_cases h : p i
+  · rw [if_pos h]; by_cases k : p j
+    · rw [if_pos k]; exact nn
+    rw [if_neg k]; linarith
+  rw [if_neg h]; by_cases k : p j
+  · rw [if_pos k]; linarith
+  rw [if_neg k]; exact nn
+
++ dsnear.coord_proj.row (n u : ℕ) (hu : u<n) (U : ℕ → ℕ → ℂ) (unit : cmat.is_unitary n cmat.id U)
+    (i : ℕ) (hi : i<n) :
+    (∑ j<n, complex.norm_sq (dsnear.comm n (dsnear.coord_proj (fun x => x=u)) U i j))=
+      complex.norm_sq (U i u)+(1-2*complex.norm_sq (U u u))*(if i=u then 1 else 0)
+  have refl : u=u := by rfl
+  by_cases h : i=u
+  · rw [h]
+    have row := cmat.unitary_column_mass n (cmat.adj U) (cmat.unitary_adjoint n U unit) u hu
+    unfold cmat.adj at row; simp only [complex.norm_sq_conj] at row
+    have single := sum_below.single.real (fun j => complex.norm_sq (U u j)) n u hu
+    have eq : (∑ j<n, complex.norm_sq (dsnear.comm n (dsnear.coord_proj (fun x => x=u)) U u j))=
+        ∑ j<n, (complex.norm_sq (U u j)-complex.norm_sq (U u j)*(if j=u then 1 else 0))
+      apply sum_congr.real; intro j hj; rw [dsnear.coord_proj.cost n _ _ u j hu hj]
+      rw [if_pos refl]; by_cases e : j=u
+      · rw [if_pos e,if_pos e]; ring
+      rw [if_neg e,if_neg e]; ring
+    rw [eq,sum_sub.real,row,single,if_pos refl]; ring
+  have single := sum_below.single.real (fun j => complex.norm_sq (U i j)) n u hu
+  rw [if_neg h]
+  have eq : complex.norm_sq (U i u)+(1-2*complex.norm_sq (U u u))*0=complex.norm_sq (U i u) := by ring
+  rw [eq,←single]; apply sum_congr.real; intro j hj
+  rw [dsnear.coord_proj.cost n _ _ i j hi hj,if_neg h]; by_cases e : j=u
+  · rw [if_pos e,if_pos e]; ring
+  rw [if_neg e,if_neg e]; ring
+
++ dsnear.coord_proj.mass (n u : ℕ) (hu : u<n) (U : ℕ → ℕ → ℂ) (unit : cmat.is_unitary n cmat.id U) :
+    cmat.frob_norm_sq n (dsnear.comm n (dsnear.coord_proj (fun x => x=u)) U)=2*(1-complex.norm_sq (U u u))
+  unfold cmat.frob_norm_sq
+  rw [sum_below.add.real _ (fun i => complex.norm_sq (U i u)) (fun i => (1-2*complex.norm_sq (U u u))*(if i=u then 1 else 0)) n (dsnear.coord_proj.row n u hu U unit)]
+  rw [cmat.unitary_column_mass n U unit u hu,sum_below.single.real (fun i => 1-2*complex.norm_sq (U u u)) n u hu]; ring
+
++ dsnear.axis.linear (n u a : ℕ) (w : ℕ → ℤ) (hu : u<n)
+    (weight : ∀ i<n, w i=if i=u then (a : ℤ) else 0) (U : ℕ → ℕ → ℂ) :
+    dsnear.linear n w U=complex.mul (complex.of_real (a : ℝ))
+      (cmat.trace n (cmat.mul n (dsnear.coord_proj (fun x => x=u)) (dsnear.log_one_add n (dsnear.mat_sub U cmat.id))))
+  unfold dsnear.linear cmat.trace; rw [←csum.scale_left]
+  apply csum.congr; intro i hi; unfold cmat.mul; rw [←csum.scale_left]
+  apply csum.congr; intro j hj; unfold dsnear.int_diag dsnear.coord_proj
+  by_cases e : i=j
+  · rw [if_pos e,if_pos e,weight i hi]; by_cases q : i=u
+    · rw [if_pos q,if_pos q]; norm_num <;> ring
+    rw [if_neg q,if_neg q]; norm_num <;> ring
+  rw [if_neg e,if_neg e]; ring
+
++ dsnear.axis.expand (n u : ℕ) (hu : u<n) (U : ℕ → ℕ → ℂ) (unit : cmat.is_unitary n cmat.id U)
+    (small : cmat.radius n (dsnear.mat_sub U cmat.id)≤1/2) :
+    let X := dsnear.mat_sub U cmat.id in let x := 1-complex.norm_sq (U u u) in
+    let L := cmat.trace n (cmat.mul n (dsnear.coord_proj (fun i => i=u)) (dsnear.log_one_add n X)) in
+    0≤x ∧ 2*x≤cmat.frob_norm_sq n X ∧
+    ∃ r : ℂ, U u u=complex.exp (complex.add (complex.sub L (complex.of_real (x/2))) r) ∧
+      complex.abs r≤202*cmat.radius n X*x
+  have mass := dsnear.coord_proj.mass n u hu U unit
+  have b := dsnear.coord_proj.bound n (fun i => i=u) U
+  have pos : 0≤cmat.frob_norm_sq n (dsnear.comm n (dsnear.coord_proj (fun i => i=u)) U)
+    rw [←cmat.radius.square]; apply mul_nonneg.real <;> apply cmat.radius.nn
+  rw [mass] at b pos
+  obtain ⟨r,e,bd⟩ := dsnear.comm.expand n _ U (dsnear.is_star_proj_coord_proj n (fun i => i=u)) unit small
+  have f : 2*(1-complex.norm_sq (U u u))/4=(1-complex.norm_sq (U u u))/2 := by ring
+  rw [←dsnear.principal_minor_eq_det_one_add,hmat.principal_minor_singleton n u hu,mass,f] at e
+  rw [mass] at bd
+  exact ⟨by linarith,b,r,e,by linarith⟩

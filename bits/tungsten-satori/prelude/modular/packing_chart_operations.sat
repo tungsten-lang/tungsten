@@ -1,0 +1,67 @@
+-- Products with the sum seminorm and positive rescalings.
+import modular.packing_coordinates
+
+-> RuleChart.pair (U V : RuleChart α) : RuleChart α :=
+  RuleChart.mk (U.d+V.d) (fun x => U.p x+V.p (fun i => x (U.d+i)))
+    (fun a i => if i<U.d then U.v a i else V.v a (i-U.d))
+
++ RuleChart.pair.norm (U V : RuleChart α) (h : box_seminorm U.d U.p) (g : box_seminorm V.d V.p) :
+    box_seminorm (U.pair V).d (U.pair V).p
+  have ed : (U.pair V).d=U.d+V.d := by rfl
+  have ep : (U.pair V).p=(fun x => U.p x+V.p (fun i => x (U.d+i))) := by rfl
+  rw [ed,ep]; refine ⟨?_,?_,?_⟩
+  · intro x y eq
+    have e := h.ext x y (by intro i hi; exact eq i (by omega))
+    have f := g.ext (fun i => x (U.d+i)) (fun i => y (U.d+i)) (by intro i hi; exact eq _ (by omega))
+    rw [e,f]
+  · intro a x
+    rw [h.scale a x,g.scale a (fun i => x (U.d+i))]; ring
+  intro x y
+  linarith [h.add x y,g.add (fun i => x (U.d+i)) (fun i => y (U.d+i))]
+
++ RuleChart.pair.front (U V : RuleChart α) (a : α) (i : ℕ) (hi : i<U.d) :
+    (U.pair V).v a i=U.v a i
+  have e : (U.pair V).v a i=(if i<U.d then U.v a i else V.v a (i-U.d)) := by rfl
+  rw [e,if_pos hi]
+
++ RuleChart.pair.back (U V : RuleChart α) (a : α) (i : ℕ) :
+    (U.pair V).v a (U.d+i)=V.v a i
+  have e : U.d+i-U.d=i := by omega
+  have z : (U.pair V).v a (U.d+i)=(if U.d+i<U.d then U.v a (U.d+i) else V.v a (U.d+i-U.d)) := by rfl
+  rw [z,if_neg (by omega),e]
+
++ RuleChart.pair.size (U V : RuleChart α) (h : box_seminorm U.d U.p) (g : box_seminorm V.d V.p) (a : α) :
+    (U.pair V).size a=U.size a+V.size a
+  have x := h.ext ((U.pair V).v a) (U.v a) (RuleChart.pair.front U V a)
+  have y := g.ext (fun i => (U.pair V).v a (U.d+i)) (V.v a) (fun i hi => RuleChart.pair.back U V a i)
+  have ep : (U.pair V).p=(fun x => U.p x+V.p (fun i => x (U.d+i))) := by rfl
+  unfold RuleChart.size; rw [ep,x,y]
+
++ RuleChart.pair.dist (U V : RuleChart α) (h : box_seminorm U.d U.p) (g : box_seminorm V.d V.p) (a b : α) :
+    (U.pair V).dist a b=U.dist a b+V.dist a b
+  have x : U.p (fun i => (U.pair V).v b i-(U.pair V).v a i)=U.dist a b
+    unfold RuleChart.dist; apply h.ext; intro i hi
+    rw [RuleChart.pair.front U V b i hi,RuleChart.pair.front U V a i hi]
+  have y : V.p (fun i => (U.pair V).v b (U.d+i)-(U.pair V).v a (U.d+i))=V.dist a b
+    unfold RuleChart.dist; apply g.ext; intro i hi
+    rw [RuleChart.pair.back U V b i,RuleChart.pair.back U V a i]
+  have ep : (U.pair V).p=(fun x => U.p x+V.p (fun i => x (U.d+i))) := by rfl
+  rw [←x,←y]; unfold RuleChart.dist; rw [ep]
+
+-> RuleChart.scale (U : RuleChart α) (c : ℝ) : RuleChart α :=
+  RuleChart.mk U.d (fun x => c*U.p x) U.v
+
++ RuleChart.scale.norm (U : RuleChart α) (c : ℝ) (h : box_seminorm U.d U.p) (nn : 0≤c) :
+    box_seminorm (U.scale c).d (U.scale c).p
+  have ed : (U.scale c).d=U.d := by rfl
+  have ep : (U.scale c).p=(fun x => c*U.p x) := by rfl
+  rw [ed,ep]; refine ⟨?_,?_,?_⟩
+  · intro x y eq; rw [h.ext x y eq]
+  · intro a x; rw [h.scale a x]; ring
+  intro x y; linarith [mul_le_mul_of_nonneg_left.real _ _ _ (h.add x y) nn]
+
++ RuleChart.scale.size (U : RuleChart α) (c : ℝ) (a : α) : (U.scale c).size a=c*U.size a := by rfl
++ RuleChart.scale.dist (U : RuleChart α) (c : ℝ) (a b : α) : (U.scale c).dist a b=c*U.dist a b
+  have ep : (U.scale c).p=(fun x => c*U.p x) := by rfl
+  have ev : (U.scale c).v=U.v := by rfl
+  unfold RuleChart.dist; rw [ep,ev]

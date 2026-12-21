@@ -1,0 +1,8 @@
+import modular.matrix_minor_tests
+
+#axioms ctest.pow
+#axioms ctest.power
+#axioms ctest.matrix.mul
+#axioms ctest.matrix.weight
+#axioms cmat.compact.unit_weight
+#axioms cmat.compact.conjugate

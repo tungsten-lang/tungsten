@@ -1,0 +1,35 @@
+-- Transfer a relation between a character and local factors through a
+-- determinant cover. The relation can express equality or cancellation.
+import modular.finite_unitary_cover
+
++ cwct.character.on_cover (N0 d s n : ℕ) (par : cm_params N0 d)
+    (χ : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (ch : cwct.character d (cm_N1 N0 s) n χ)
+    (units : ∀ g, cwct.ok d (cm_N1 N0 s) n g →
+      (∀ v, cfin_place v → ¬cnf_same (cm_field d (cm_N1 N0 s)) v (cm_conj_place v) → v (cmat.det n (g v))=1) →
+      χ g=complex.one)
+    (R : ℂ → ℂ → Prop)
+    (prod : ∀ m f g, (∀ j<m, R (f j) (g j)) → R (cprod_c m f) (cprod_c m g))
+    (F : (ℂ → ℝ) → ℂ → ℂ)
+    (inert : ∀ w, cfin_place w → cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) → ∀ z, R complex.one (F w z))
+    (split : ∀ g, cwct.ok d (cm_N1 N0 s) n g → ∀ w, cfin_place w →
+      ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) →
+      cwct.supp_on (cm_field d (cm_N1 N0 s)) w n g → R (χ g) (F w (cmat.det n (g w))))
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (small : cwct.ok d (cm_N1 N0 s) n g)
+    (C : (ℂ → ℝ) → Prop) (V : ℕ × (ℕ → ℂ → ℝ))
+    (cover : cu1_finite.cover (cm_field d (cm_N1 N0 s)) C (fun w => cmat.det n (g w)) V) :
+    R (χ g) (cprod_c V.1 (fun j => F (V.2 j) (cmat.det n (g (V.2 j)))))
+  have cov : ∀ v, cfin_place v → ¬cnf_same (cm_field d (cm_N1 N0 s)) v (cm_conj_place v) → v (cmat.det n (g v))≠1 →
+      ∃ j<V.1, cplace_rel (cm_field d (cm_N1 N0 s)) v (V.2 j)
+    intro v fv sp ne; exact cover.2 v fv (by right; exact ne)
+  have t := cwct.character.on_places N0 d s n par χ ch units V.2 V.1 cover.1 g small cov
+  rw [t]; apply prod; intro j hj
+  have fw := cover.1.1 j hj
+  by_cases fixed : cnf_same (cm_field d (cm_N1 N0 s)) (V.2 j) (cm_conj_place (V.2 j))
+  · rw [cwct.character.inert_cut N0 d s n par χ ch units (V.2 j) fixed g small]
+    exact inert (V.2 j) fw fixed _
+  have ok := cwct.cut_ok N0 d s n par (V.2 j) g small
+  have supp : cwct.supp_on (cm_field d (cm_N1 N0 s)) (V.2 j) n (cwct.cut (cm_field d (cm_N1 N0 s)) (V.2 j) g)
+    intro v fv off; rw [cwct.cut_out _ _ _ _ off]; exact cmat.eq_on_refl _ _
+  have hit : cwct.pair (cm_field d (cm_N1 N0 s)) (V.2 j) (V.2 j) := ⟨fw,by left; intro z hz; rfl⟩
+  have f := split _ ok (V.2 j) fw fixed supp
+  rw [cwct.cut_in _ _ _ _ hit] at f; exact f

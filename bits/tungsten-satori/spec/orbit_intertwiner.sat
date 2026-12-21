@@ -1,0 +1,9 @@
+import algebra.orbit_intertwiner
+
+#axioms galg.orbit_coeff.inv
+#axioms galg.orbit_coeff.mul
+#axioms galg.orbit_coeff.move
+#axioms galg.supported_action.unitary
+#axioms galg.orbit_residual.inv
+#axioms galg.orbit_residual.move
+#axioms galg.supported_action.of_subgroup

@@ -1,0 +1,6 @@
+import modular.bessel_graph_translates
+
+#axioms bgraph.back
+#axioms bgraph.rational
+#axioms bgraph.compact
+#axioms BesselGraphSum.model.law

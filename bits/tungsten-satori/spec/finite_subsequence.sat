@@ -1,0 +1,6 @@
+import modular.finite_subsequence
+
+#axioms select.family
+#axioms select.ctends
+#axioms select.vector
+#axioms select.matrix

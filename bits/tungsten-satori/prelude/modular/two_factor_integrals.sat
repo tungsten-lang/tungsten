@@ -1,0 +1,61 @@
+-- One positive rule family for the polar and local formulas.
+import modular.compact_polar_normalization
+import modular.compact_axis_coefficient
+
+prop_structure dsnear.integrals (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (gap : ℕ) (T : ℝ) (ψ : (ℕ → ℕ → ℂ) → ℂ) (R : ℕ → AmpRule (ℕ → ℕ → ℂ)) (H : ℝ) :=
+  dim : 1≤n
+  sign : cmat.is_sign_vec n s
+  regular : ∀ i<n, ∀ j<n, l i=l j → i=j
+  separated : ∀ i<n, ∀ j<n, s i≠s j → (gap : ℤ)≤dsnear.param_add_rho n l i-dsnear.param_add_rho n l j ∨ (gap : ℤ)≤dsnear.param_add_rho n l j-dsnear.param_add_rho n l i
+  positive : ∀ t, (R t).positive (cmat.in_max_compact n s)
+  unit : ∀ t, (R t).mean (fun _ => 1)=1
+  shifted : ∀ K, cmat.in_max_compact n s K → tends_to (fun t => (R t).mean (fun x => dsnear.polar.mass n (dsnear.lowest_k_type n s l) (cmat.mul n K x))) H
+  polar : ∀ g K Z, cmat.is_indef_unitary n s g → cmat.in_max_compact n s K → cmat.is_indef_unitary n s Z → cmat.is_pd n Z → cmat.eq_on n g (cmat.mul n K Z) → ctends_to (fun t => (R t).sum (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) K Z)) (complex.mul (complex.of_real H) (ψ g))
+  near : ∀ g, cmat.is_indef_unitary n s g → sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))≤10*((1/(10 : ℝ)^13)/T) → ctends_to (fun t => (R t).sum (dsnear.quotient n s l g)) (complex.mul (complex.of_real H) (ψ g))
+
++ dsnear.integrals.bounds (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (gap : ℕ) (T : ℝ) (ψ : (ℕ → ℕ → ℂ) → ℂ)
+    (R : ℕ → AmpRule (ℕ → ℕ → ℂ)) (H : ℝ) (h : dsnear.integrals n s l gap T ψ R H)
+    (N L : ℕ) (β : ℝ) (lab : dsnear.labels n L l) (size : (L : ℝ)≤β)
+    (count : n*n≤N) (big : (10 : ℝ)^12≤β) (scale : T=(N : ℝ)*log β) :
+    dsnear.coefficient n s (dsnear.lowest_k_type n s l) gap ψ ∧ dsnear.average n s l T ψ R H
+  have a := (cast_le.real _ _).mpr count
+  rw [cast_mul.real] at a
+  have u := (cast_le.real _ _).mpr h.dim
+  rw [cast_one.real] at u
+  have time : (n : ℝ)*(n : ℝ)≤T
+    rw [scale]; nlinarith [cast_nonneg.real N,(dsnear.scale.log β big).1]
+  have lab2 := dsnear.labels.range n L s l (dsnear.lowest_k_type n s l) lab (fun i hi => by rfl)
+  have low := dsnear.polar.lower n N L s _ β T H R h.sign h.dim lab.1 lab2 count size (by linarith) (by nlinarith) scale h.positive h.unit h.shifted
+  have pos : 0<H := by linarith [exp_pos (-(5000*T))]
+  have mass := dsnear.polar.unshift n s (dsnear.lowest_k_type n s l) H R h.shifted
+  have p : dsnear.polar n s (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) gap ψ R H
+    exact ⟨h.sign,h.separated,pos,h.positive,mass,h.shifted,h.polar⟩
+  refine ⟨dsnear.polar.coefficient n s _ _ gap ψ R H p,h.dim,h.sign,h.regular,time,low,h.positive,h.unit,?_,h.near⟩
+  have eq : dsnear.mass n s l=dsnear.polar.mass n (dsnear.lowest_k_type n s l)
+    funext U; unfold dsnear.mass dsnear.polar.mass; trivial
+  rw [eq]; exact mass
+
+prop_structure LaplacePair.integrals (P : LaplacePair α) (u a : ℕ) (l : ℕ → ℤ) :=
+  H : btwo.is_two_factor P.one P.mul P.d P.r P.m P.sign P.sign2 P.w P.w2 P.j P.j2 P.tau P.B P.phase
+  hB : 1≤P.B
+  hh : (10 : ℝ)^30*(P.T*P.T*P.T)≤(P.gap : ℝ)
+  left : P.w=dsnear.lowest_k_type (P.d+P.r) P.sign l
+  sign : P.sign2=(fun _ => 1)
+  index : u<P.m
+  weight : ∀ i<P.m, P.w2 i=if i=u then (a : ℤ) else 0
+  formula : ∀ g, cmat.is_indef_unitary P.m P.sign2 g → P.psi2 g=complex.conj (cpow_nat (g u u) a)
+  moments : ∃ R H0, dsnear.integrals (P.d+P.r) P.sign l P.gap P.T P.psi R H0
+  count : P.N=(P.d+P.r+P.m)^2
+  big : (10 : ℝ)^12≤P.beta
+  time : P.T=(P.N : ℝ)*log P.beta
+  norm : ∀ a, P.decay a*cmat.radius (P.d+P.r) (P.j a)=2*sqrt ((P.d+P.r : ℕ) : ℝ)
+
++ LaplacePair.integrals.axis (P : LaplacePair α) (u a : ℕ) (l : ℕ → ℤ) (h : P.integrals u a l)
+    (L : ℕ) (size : (L : ℝ)≤P.beta) (lab : dsnear.labels (P.d+P.r) L l) :
+    P.axis u a l (dsnear.axis.test P.m u a)
+  obtain ⟨R,H0,g⟩ := h.moments
+  have count : (P.d+P.r)*(P.d+P.r)≤P.N := by rw [h.count]; nlinarith
+  obtain ⟨coeff,avg⟩ := dsnear.integrals.bounds (P.d+P.r) P.sign l P.gap P.T P.psi R H0 g P.N L P.beta lab size count h.big h.time
+  rw [←h.left] at coeff
+  refine ⟨h.H,h.hB,h.hh,coeff,h.sign,h.index,h.weight,h.formula,⟨R,H0,avg,?_⟩,dsnear.axis.test.separated P.m u a,h.count,h.big,h.time,h.norm⟩
+  intro i hi; rw [h.left]

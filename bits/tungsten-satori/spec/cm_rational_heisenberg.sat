@@ -1,0 +1,8 @@
+import modular.cm_rational_heisenberg
+#axioms ctd.semichar.square
+#axioms cm_adelic.integral_input.transfer
+#axioms ctd.fin_heis.center_congr_finite
+#axioms ctd.fin_heis.rational_shift
+#axioms cm_adelic.translations.add
+#axioms cm_adelic.translations.merge
+#axioms cm_adelic.translations.rational

@@ -1,0 +1,202 @@
+-- Realize a finite adelic packet in the rational CM test space with its original coefficients.
+import modular.cm_rational_packet_centers
+import modular.cm_fourier_inversion
+import modular.packet_input_conductor
+
+-> FiniteVacuumPacket.rational_center (F : FiniteVacuumPacket) (d N D b i : ℕ) : ℂ :=
+  if i<F.coordinates then cm_adelic.center_row d N D (F.center b) i else complex.zero
+
++ FiniteVacuumPacket.rational_center.spec (F : FiniteVacuumPacket) (N0 d s D : ℕ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in let n := F.coordinates in let E := cm_field d N in
+    F.cleared_phases d N D → (∀ b<F.terms, ∀ i<n, cm_finite_phase.family E (fun w => F.center b w i)) →
+    ∀ b<F.terms, let y := F.rational_center d N D b in ctd.inv_lattice d N n (ccm_box.den D) y ∧
+      cm_adelic.center_congruence d N n (F.center b) (cm_adelic.diagonal d N y)
+  intro clear fam b bb; set N := cm_N1 N0 s with hN; set n := F.coordinates with hn; set E := cm_field d N with hE; set c := ccm_box.den D with hc
+  set Y := F.center b with hY; set y := F.rational_center d N D b with hy; set Z := cm_adelic.diagonal d N y with hZ
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have field := cm_field.subfield d N par.d_prime d4 np nd; rw [←hE] at field
+  have raw := cm_adelic.center_row.approx d N D n par.d_prime d4 np nd clear.positive Y (by intro i ii; rw [←hE,hY]; exact fam b bb i ii)
+  obtain ⟨mem,T,small,err⟩ := raw
+  have coords : ∀ i<n, y i=cm_adelic.center_row d N D Y i := by intro i ii; rw [hy]; unfold FiniteVacuumPacket.rational_center; simp only [←hn,←hY,if_pos ii]
+  have rat : cthj.rat_vec d N n y
+    constructor
+    · intro i ii; rw [coords i ii]; exact mem i ii
+    · intro i ii; rw [hy]; unfold FiniteVacuumPacket.rational_center; rw [←hn,if_neg (by omega)]
+  have near : cm_adelic.center_congruence d N n Y Z
+    apply cm_adelic.center_congruence_of_square d N n D Y Z T (by intro i ii; rw [hY]; exact clear.centers b bb i (by rw [←hn]; exact ii)) clear.linear clear.quadratic small
+    intro w i ii; have e := err w i ii; unfold cm_adelic.difference cm_adelic.diagonal at e; rw [hZ]; unfold cm_adelic.difference cm_adelic.diagonal; rw [coords i ii]; exact e
+  refine ⟨⟨rat,?_⟩,near⟩; apply ctd.lattice_of_integral
+  · constructor
+    · intro i ii; rw [←hE]; exact field.1.2.2.2.2 c (y i) (by rw [hc]; exact csubfield.of_nat_mem E field D) (by rw [hE]; exact rat.1 i ii)
+    · intro i ii; rw [rat.2 i ii,complex.mul_zero]
+  · intro w fw i ii; obtain ⟨p,pw⟩ := fw
+    have a := clear.centers b bb i (by rw [←hn]; exact ii) p w pw; simp only [←hc,←hY] at a
+    have e := near.integral w ⟨p,pw⟩ i ii; unfold cm_adelic.difference at e
+    have dc := cpadic_place.nat_le_one p w pw D; have small := nfres.mul_le_one p w pw c _ (by rw [hc]; exact dc) e
+    have id : cm_adelic.diagonal d N (fun j => complex.mul c (y j)) w i=complex.add (complex.mul c (Y w i)) (complex.mul c (complex.sub (Z w i) (Y w i))) := by rw [hZ]; unfold cm_adelic.diagonal; ring
+    rw [id]; exact nfres.add_le p w pw _ _ 1 a small
+
++ FiniteVacuumPacket.act_eq_fin_test (F : FiniteVacuumPacket) (N0 d s D : ℕ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in let n := F.coordinates in let E := cm_field d N in
+    F.cleared_phases d N D → (∀ b<F.terms, ∀ i<n, cm_finite_phase.family E (fun w => F.center b w i)) →
+    F.act d N (cm_adelic.vacuum d N n)=cfi.fin_test d N n F.terms F.coefficient (F.rational_center d N D)
+  intro clear family; set N := cm_N1 N0 s with hN; set n := F.coordinates with hn
+  have spec := FiniteVacuumPacket.rational_center.spec F N0 d s D par; simp only [←hN,←hn] at spec; have rows := spec clear family
+  funext z; unfold FiniteVacuumPacket.act cfi.fin_test ctd.rho; rw [←hn]; apply csum.congr; intro b bb
+  rw [cm_adelic.heisenberg_center_congr d N n _ _ (rows b bb).2]
+
+#axioms FiniteVacuumPacket.rational_center.spec
+#axioms FiniteVacuumPacket.act_eq_fin_test
+
+-> cfi.fixed_by_star (d N n : ℕ) (delta : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
+  ∀ b : ℕ → ℂ, ctd.star_lattice d N n delta b → ∀ g : ℕ → ℂ, cthj.rat_vec d N n g →
+    ctd.fin_heis d N n (cm_adelic.diagonal d N b) f (cm_adelic.diagonal d N g)=f (cm_adelic.diagonal d N g)
+
++ cfi.fin_test.fixed_by_star (N0 d s n K : ℕ) (par : cm_params N0 d) (delta : ℂ) (c : ℕ → ℂ) (y : ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 s in cm_int d N delta → delta≠complex.zero → (∀ i<K, ctd.inv_lattice d N n delta (y i)) →
+    cfi.fixed_by_star d N n delta (cfi.fin_test d N n K c y)
+  intro integer nz ys b hb g hg; set N := cm_N1 N0 s with hN; set vac := cm_adelic.vacuum d N n with hv
+  have fld := ctf.field_ok_of_params N0 d s par; rw [←hN] at fld
+  have R := ctd.std_datum d N n fld; have eb := cm_int.to_cm_field d N delta integer
+  have lb := ctd.star_le_lattice d N n fld delta integer nz b hb
+  have row : ∀ i<K, ctd.fin_heis d N n (cm_adelic.diagonal d N b) (ctd.rho d N n (y i) vac) (cm_adelic.diagonal d N g)=ctd.rho d N n (y i) vac (cm_adelic.diagonal d N g)
+    intro i ii; have iy := ys i ii
+    have phase := ctd.rat_phase_star_inv N0 d s n par delta (by rw [←hN]; exact eb) nz b (y i) (by rw [←hN]; exact hb) (by rw [←hN]; exact iy); rw [←hN] at phase
+    have sum := R.add g (y i) hg iy.1
+    have fixed := ctd.fin_heis_vacuum N0 d s n par b (by rw [←hN]; exact lb) (fun j => complex.add (g j) (y i j)) (by rw [←hN]; exact sum); simp only [←hN,←hv] at fixed
+    rw [cfi.fin_heis_rho d N n fld b (y i) g hb.1 iy.1 hg vac,phase,complex.one_mul,cfi.rho_apply,cfi.rho_apply,fixed]
+  set G := fun i z => complex.mul (c i) (ctd.rho d N n (y i) vac z) with hG
+  have test : cfi.fin_test d N n K c y=(fun z => csum K (fun i => G i z)) := by funext z; rw [hG,hv]; rfl
+  rw [test,cfi.fin_heis_csum]; apply csum.congr; intro i ii
+  have mult := cfi.fin_heis_smul d N n (cm_adelic.diagonal d N b) (c i) (ctd.rho d N n (y i) vac) (cm_adelic.diagonal d N g); rw [row i ii] at mult
+  rw [hG]; exact mult
+
+prop_structure cfi.packet_conductor (d N n : ℕ) (delta : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :=
+  diagonal : cfi.diag_inv d N n f
+  fixed : cfi.fixed_by_star d N n delta f
+  support : ∀ g : ℕ → ℂ, cthj.rat_vec d N n g → f (cm_adelic.diagonal d N g)≠complex.zero → ctd.inv_lattice d N n delta g
+
++ FiniteVacuumPacket.fourier_conductor (F : FiniteVacuumPacket) (N0 d s D : ℕ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in let n := F.coordinates in let E := cm_field d N in
+    F.cleared_phases d N D → (∀ b<F.terms, ∀ i<n, cm_finite_phase.family E (fun w => F.center b w i)) →
+    cfi.packet_conductor d N n (ccm_box.den D) (F.act d N (cm_adelic.vacuum d N n))
+  intro clear family; set N := cm_N1 N0 s with hN; set n := F.coordinates with hn; set y := F.rational_center d N D with hy; set a := ccm_box.den D with ha
+  have fld := ctf.field_ok_of_params N0 d s par; rw [←hN] at fld
+  have integer : cm_int d N a := by rw [ha]; exact cm_int.of_nat d N fld.d4 fld.N1_pos D
+  have nz : a≠complex.zero := by rw [ha]; exact ccm_box.den_ne_zero D clear.positive
+  have row := FiniteVacuumPacket.rational_center.spec F N0 d s D par; simp only [←hN,←hn,←hy,←ha] at row; have ys := row clear family
+  have eq := FiniteVacuumPacket.act_eq_fin_test F N0 d s D par; simp only [←hN,←hn,←hy] at eq; rw [eq clear family]
+  set f := cfi.fin_test d N n F.terms F.coefficient y with hf
+  have cov := cfi.diag_inv_fin_test N0 d s n F.terms par F.coefficient y (by intro i ii; rw [←hN]; exact (ys i ii).1.1); rw [←hN,←hf] at cov
+  have fix := cfi.fin_test.fixed_by_star N0 d s n F.terms par a F.coefficient y; simp only [←hN,←hf] at fix
+  have stab := fix integer nz (by intro i ii; exact (ys i ii).1)
+  have supp := cfi.support_inv N0 d s n par a (by rw [←hN]; exact integer) nz f (by rw [←hN]; exact cov) (by rw [←hN]; exact stab); rw [←hN] at supp
+  exact ⟨cov,stab,supp⟩
+
+#axioms cfi.fin_test.fixed_by_star
+#axioms FiniteVacuumPacket.fourier_conductor
+
+-- Only occupied cosets require samples. Several centers on the same coset share one sample.
+-> cfi.sampled_value (d N n K : ℕ) (y : ℕ → ℕ → ℂ) (sample : ℕ → ℂ) (g : ℕ → ℂ) : ℂ :=
+  let hit := fun i => i<K ∧ ctd.lattice d N n (fun p => complex.add (g p) (y i p)) in
+  if ∃ i : ℕ, hit i then let i := choice hit in complex.mul (sample i) (ctd.rho d N n (y i) (cm_adelic.vacuum d N n) (cm_adelic.diagonal d N g)) else complex.zero
+
++ cfi.fin_test.sampled (N0 d s n K : ℕ) (par : cm_params N0 d) (c : ℕ → ℂ) (y : ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let f := cfi.fin_test d N n K c y in
+    (∀ i<K, cthj.rat_vec d N n (y i)) → ∀ g : ℕ → ℂ, cthj.rat_vec d N n g →
+    f (cm_adelic.diagonal d N g)=cfi.sampled_value d N n K y (fun i => f (cm_adelic.diagonal d N (fun p => complex.neg (y i p)))) g
+  intro ys g hg; set N := cm_N1 N0 s with hN; set f := cfi.fin_test d N n K c y with hf; set hit := fun i => i<K ∧ ctd.lattice d N n (fun p => complex.add (g p) (y i p)) with hh
+  have fld := ctf.field_ok_of_params N0 d s par; rw [←hN] at fld
+  have R := ctd.std_datum d N n fld
+  have cov := cfi.diag_inv_fin_test N0 d s n K par c y (by rw [←hN]; exact ys); simp only [←hN,←hf] at cov
+  unfold cfi.sampled_value; rw [←hh]; by_cases ex : ∃ i : ℕ, hit i
+  · rw [if_pos ex]; set i := choice hit with hi
+    have spec : hit i := by rw [hi]; exact choice.spec hit ex
+    rw [hh] at spec
+    have la : ctd.lattice d N n (fun p => complex.add (g p) (y i p)) := spec.2
+    have val := cfi.coset_value d N n fld f cov g (y i) hg la; rw [val]
+  · rw [if_neg ex,hf]; unfold cfi.fin_test; apply csum.zero_of_all_zero; intro i ii
+    have off : ¬ctd.lattice d N n (fun p => complex.add (g p) (y i p)) := by intro la; apply ex; use i; rw [hh]; exact ⟨ii,la⟩
+    rw [cfi.rho_apply,cfi.vac_off d N n _ (R.add g (y i) hg (ys i ii)) off,complex.mul_zero,complex.mul_zero]
+
+-- The representative is common to every packet of this dimension cleared by D.
+-> cm_adelic.sample_argument (d N n D : ℕ) (X : (ℂ → ℝ) → ℕ → ℂ) (i : ℕ) : ℂ :=
+  if i<n then cm_adelic.center_row d N D (fun w j => cm_finite_phase.representative (cm_field d N) (fun v => X v j) w) i else complex.zero
+
++ FiniteVacuumPacket.at_sample_argument (F : FiniteVacuumPacket) (N0 d s D : ℕ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in let n := F.coordinates in let f := F.act d N (cm_adelic.vacuum d N n) in
+    F.cleared_phases d N D → ∀ X : (ℂ → ℝ) → ℕ → ℂ, (∀ i<n, cm_finite_phase.represented (cm_field d N) (fun w => X w i)) →
+    let g := cm_adelic.sample_argument d N n D X in cthj.rat_vec d N n g ∧ f X=f (cm_adelic.diagonal d N g)
+  intro clear X fx; set N := cm_N1 N0 s with hN; set n := F.coordinates with hn; set E := cm_field d N with hE
+  set R := fun w j => cm_finite_phase.representative E (fun v => X v j) w with hR; set g := cm_adelic.sample_argument d N n D X with hg
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
+  have rep : ∀ i<n, cm_finite_phase.family E (fun w => R w i) ∧ ∀ w : ℂ → ℝ, cfin_place w → X w i=R w i := by intro i ii; rw [hR]; exact cm_finite_phase.representative_spec E _ (fx i ii)
+  have ap := cm_adelic.center_row.approx d N D n par.d_prime d4 np nd clear.positive R (by intro i ii; rw [←hE]; exact (rep i ii).1)
+  obtain ⟨mem,T,small,err⟩ := ap
+  have coord : ∀ i<n, g i=cm_adelic.center_row d N D R i := by intro i ii; rw [hg]; unfold cm_adelic.sample_argument; rw [←hE,←hR,if_pos ii]
+  constructor
+  · exact ⟨by intro i ii; rw [coord i ii]; exact mem i ii,by intro i ii; rw [hg]; unfold cm_adelic.sample_argument; rw [if_neg (by omega)]⟩
+  · rw [hn]; apply FiniteVacuumPacket.input_mod_square F d N D clear X _ T (by rw [←hn]; exact small)
+    intro w fw i ii; rw [←hn] at ii; have val := err w i ii; unfold cm_adelic.difference cm_adelic.diagonal at val
+    unfold cm_adelic.diagonal; rw [coord i ii,(rep i ii).2 w fw]; exact val
+
+-> FiniteVacuumPacket.negative_sample (F : FiniteVacuumPacket) (d N D i : ℕ) : ℂ :=
+  let y := F.rational_center d N D i in F.act d N (cm_adelic.vacuum d N F.coordinates) (cm_adelic.diagonal d N (fun p => complex.neg (y p)))
+
+-> FiniteVacuumPacket.sample_value (F : FiniteVacuumPacket) (d N D : ℕ) (X : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  cfi.sampled_value d N F.coordinates F.terms (F.rational_center d N D) (F.negative_sample d N D) (cm_adelic.sample_argument d N F.coordinates D X)
+
+prop_structure FiniteVacuumPacket.fourier_dictionary (F : FiniteVacuumPacket) (d N D : ℕ) :=
+  positive : 1≤D
+  centers : ∀ i<F.terms, ctd.inv_lattice d N F.coordinates (ccm_box.den D) (F.rational_center d N D i)
+  test : F.act d N (cm_adelic.vacuum d N F.coordinates)=cfi.fin_test d N F.coordinates F.terms F.coefficient (F.rational_center d N D)
+  conductor : cfi.packet_conductor d N F.coordinates (ccm_box.den D) (F.act d N (cm_adelic.vacuum d N F.coordinates))
+  evaluate : ∀ X : (ℂ → ℝ) → ℕ → ℂ, (∀ i<F.coordinates, cm_finite_phase.represented (cm_field d N) (fun w => X w i)) →
+    F.act d N (cm_adelic.vacuum d N F.coordinates) X=F.sample_value d N D X
+
++ FiniteVacuumPacket.fourier_dictionary.of_cleared (F : FiniteVacuumPacket) (N0 d s D : ℕ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in F.cleared_phases d N D → (∀ i<F.terms, ∀ j<F.coordinates, cm_finite_phase.family (cm_field d N) (fun w => F.center i w j)) → F.fourier_dictionary d N D
+  intro clear family; set N := cm_N1 N0 s with hN; set n := F.coordinates with hn; set y := F.rational_center d N D with hy
+  have cs := FiniteVacuumPacket.rational_center.spec F N0 d s D par; simp only [←hN,←hn,←hy] at cs; have spec := cs clear family
+  have ts := FiniteVacuumPacket.act_eq_fin_test F N0 d s D par; simp only [←hN,←hn,←hy] at ts; have test := ts clear family
+  have cond := FiniteVacuumPacket.fourier_conductor F N0 d s D par; simp only [←hN,←hn] at cond; have conductor := cond clear family
+  refine ⟨clear.positive,?_,?_,?_,?_⟩
+  · intro i ii; rw [←hn,←hy]; exact (spec i ii).1
+  · rw [←hn,←hy]; exact test
+  · rw [←hn]; exact conductor
+  intro X fx; rw [←hn] at fx; have inputs := FiniteVacuumPacket.at_sample_argument F N0 d s D par; simp only [←hN,←hn] at inputs; have arg := inputs clear X fx
+  set g := cm_adelic.sample_argument d N n D X with hg
+  have read0 := cfi.fin_test.sampled N0 d s n F.terms par F.coefficient y; rw [←hN] at read0
+  have read := read0 (by intro i ii; exact (spec i ii).1.1) g arg.1; simp only [←test] at read
+  have samples : F.negative_sample d N D=(fun i => F.act d N (cm_adelic.vacuum d N n) (cm_adelic.diagonal d N (fun p => complex.neg (y i p)))) := by funext i; unfold FiniteVacuumPacket.negative_sample; rw [←hn,←hy]
+  rw [←hn,arg.2,read]; unfold FiniteVacuumPacket.sample_value; rw [←hn,←hy,←hg,samples]
+
+#axioms cfi.fin_test.sampled
+#axioms FiniteVacuumPacket.at_sample_argument
+#axioms FiniteVacuumPacket.fourier_dictionary.of_cleared
+
++ FiniteVacuumPacket.cleared_phases.mul (F : FiniteVacuumPacket) (d N D L : ℕ) (clear : F.cleared_phases d N D) (pos : 1≤L) : F.cleared_phases d N (D*L)
+  have dp := clear.positive
+  refine ⟨by nlinarith,FiniteVacuumPacket.centers_cleared.mul F D L clear.centers,?_,?_⟩
+  · rw [mul_comm.nat D L]; exact cm_adelic.clears_multiple D L _ clear.linear
+  · rw [mul_comm.nat D L]; exact cm_adelic.clears_multiple D L _ clear.quadratic
+
+#axioms FiniteVacuumPacket.cleared_phases.mul
+
+-- For a full quotient enumeration the same conductor gives the entire-theta inversion.
++ FiniteVacuumPacket.fourier_dictionary.theta (F : FiniteVacuumPacket) (N0 d s D : ℕ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in let n := F.coordinates in let delta := ccm_box.den D in let f := F.act d N (cm_adelic.vacuum d N n) in
+    F.fourier_dictionary d N D → ∀ (M L : ℕ) (y : ℕ → ℕ → ℂ), ctd.rep_system (ctd.inv_lattice d N n delta) (ctd.lattice d N n) M y → ∀ w : ℕ → ℂ,
+      ctd.theta d N n (cfi.fin_test d N n M (fun i => cfi.fourier_coeff d N n L f (y i)) y) w=complex.mul (complex.of_real ((L : ℕ) : ℝ)) (ctd.theta d N n f w)
+  intro dict M L y reps w; set N := cm_N1 N0 s with hN; set n := F.coordinates with hn; set f := F.act d N (cm_adelic.vacuum d N n) with hf
+  have fld := ctf.field_ok_of_params N0 d s par; rw [←hN] at fld
+  have integer := cm_int.of_nat d N fld.d4 fld.N1_pos D; have nz := ccm_box.den_ne_zero D dict.positive
+  have inv := cfi.theta_fourier_inversion N0 d s n par (ccm_box.den D); rw [←hN] at inv
+  have cond := dict.conductor; simp only [←hn,←hf] at cond
+  have fix := cond.fixed; unfold cfi.fixed_by_star at fix
+  have h := inv M L y f w integer nz reps cond.diagonal fix
+  set coeff := fun i => cfi.fourier_coeff d N n L f (y i) with hc
+  have test : cfi.fin_test d N n M coeff y=(fun z => csum M (fun i => complex.mul (coeff i) (ctd.rho d N n (y i) (cm_adelic.vacuum d N n) z))) := by funext z; rfl
+  rw [test,hc]; exact h
+
+#axioms FiniteVacuumPacket.fourier_dictionary.theta

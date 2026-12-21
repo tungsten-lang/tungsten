@@ -1,0 +1,42 @@
+-- Remove the unitary head on the left. The remaining strictly
+-- graded perturbation of the identity has a graded inverse.
+import modular.bessel_generators
+
++ cuwa.string_block.strip (b s k : ℕ) (A : ℕ → ℕ → ℂ)
+    (a : cuwa.string_block (b+s) b k A) (unit : cmat.is_unitary b cmat.id A) :
+    cuwa.unipotent (b+s) (cuwa.string_grade b k)
+      (cmat.mul (b+s) (cmat.block_diag b (cmat.adj A) cmat.id) A)
+  set B := cmat.block_diag b (cmat.adj A) cmat.id with hB
+  have block : cuwa.string_block (b+s) b k B
+    rw [hB]; exact cuwa.string_block.border b s k (fun _ => cmat.adj A) (fun _ => 0)
+  have head : cmat.eq_on b B (cmat.adj A)
+    intro i hi j hj
+    have t := fher.border.entry b s (fun _ => cmat.adj A) (fun _ => 0) i j (by omega) (by omega)
+    rw [if_pos ⟨hi,hj⟩] at t; rw [hB]; exact t
+  have proj := cuwa.string_block.project (b+s) b k (by omega) B A block a
+  have h := cmat.mul_eq_on b B (cmat.adj A) A A head (cmat.eq_on_refl b A)
+  intro i hi j hj no
+  by_cases t : i<b ∧ j<b
+  · rw [proj i t.1 j t.2,h i t.1 j t.2,cmat.unitary_adj_mul_eq_id b A unit i t.1 j t.2]
+  apply cuwa.string_block.mul (b+s) b k B A block a i hi j hj
+  intro q; obtain z | z := q
+  · exact no z
+  exact t z
+
++ cuwa.string_block.inverse_unitary_head (b s k : ℕ) (A : ℕ → ℕ → ℂ)
+    (a : cuwa.string_block (b+s) b k A) (unit : cmat.is_unitary b cmat.id A)
+    (nz : cmat.det (b+s) A≠complex.zero) : cuwa.string_block (b+s) b k (cmat.inv (b+s) A)
+  have u := cuwa.string_block.strip b s k A a unit
+  set B := cmat.block_diag b (cmat.adj A) cmat.id with hB
+  have block : cuwa.string_block (b+s) b k B
+    rw [hB]; exact cuwa.string_block.border b s k (fun _ => cmat.adj A) (fun _ => 0)
+  set C := cmat.mul (b+s) B A with hC
+  have ci := cuwa.unipotent.inv (b+s) (cuwa.string_grade b k) C u
+  have v : cuwa.string_block (b+s) b k (cmat.inv (b+s) C)
+    intro i hi j hj no; exact ci i hi j hj (by intro lt; apply no; left; exact lt)
+  have left : cmat.eq_on (b+s) (cmat.mul (b+s) (cmat.mul (b+s) (cmat.inv (b+s) C) B) A) cmat.id
+    intro i hi j hj; rw [cmat.mul_assoc,←hC]
+    exact cmat.inv_mul_eq_id (b+s) C (cuwa.unipotent.det _ _ C u) i hi j hj
+  have right := cmat.right_inverse_of_left (b+s) A _ left
+  have eq := cmat.inv_eq_of_mul_id (b+s) A _ nz right
+  exact cuwa.string_block.transfer (b+s) b k _ _ (cmat.eq_on_symm _ _ _ eq) (cuwa.string_block.mul (b+s) b k _ B v block)

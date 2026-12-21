@@ -1,0 +1,12 @@
+import algebra.frame_action
+
+#axioms fmat.vec_map.lt
+#axioms fmat.vec_map.decode
+#axioms fmat.vec_map.zero
+#axioms fmat.action.dual
+#axioms fmat.action.eq
+#axioms fmat.action.rect
+#axioms fmat.action.adjoint
+#axioms fmat.frame_minor.kernel
+#axioms fvec.fourier.zero
+#axioms fvec.fourier.pair

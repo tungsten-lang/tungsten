@@ -1,0 +1,86 @@
+-- Restrictions of g-I in the coordinates after a definite
+-- prefix. Index zero is the final coordinate of the head.
+import modular.weighted_string_trace
+import modular.graded_block_character
+
+-> cmat.trailing (d : ℕ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := A (d+i) (d+j)
+
+-> bframe.shift (d : ℕ) (g : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.trailing d (dsnear.mat_sub g cmat.id)
+
++ bframe.shift.zero (d k : ℕ) (g : ℕ → ℕ → ℂ) (a : cuwa.string_block (d+(2*k+2)) (d+1) k g)
+    (i j : ℕ) (hi : i<2*k+2) (hj : j<2*k+2)
+    (le : cuwa.string_grade (d+1) k (d+j)≤cuwa.string_grade (d+1) k (d+i)) (nz : 0<i+j) :
+    bframe.shift d g i j=complex.zero
+  have no : ¬cuwa.string_order (d+1) k (d+i) (d+j)
+    intro h; obtain x | ⟨u,v⟩ := h
+    · omega
+    omega
+  unfold bframe.shift cmat.trailing dsnear.mat_sub
+  rw [a (d+i) (by omega) (d+j) (by omega) no,complex.sub_self]
+
++ bframe.shift.diagonal (d k : ℕ) (g : ℕ → ℕ → ℂ) (a : cuwa.string_block (d+(2*k+2)) (d+1) k g) :
+    ∀ i<2*k+1, bframe.shift d g (1+i) (1+i)=complex.zero
+  intro i hi; exact bframe.shift.zero d k g a (1+i) (1+i) (by omega) (by omega) (by omega) (by omega)
+
++ bframe.shift.head (d k : ℕ) (g : ℕ → ℕ → ℂ) (a : cuwa.string_block (d+(2*k+2)) (d+1) k g) :
+    bframe.shift d g 0 1=complex.zero
+  apply bframe.shift.zero d k g a 0 1 (by omega) (by omega)
+  · unfold cuwa.string_grade; rw [if_neg (by omega),if_pos (by omega)]; omega
+  omega
+
++ bframe.shift.rectangle (d k : ℕ) (g : ℕ → ℕ → ℂ) (a : cuwa.string_block (d+(2*k+2)) (d+1) k g) :
+    ∀ i<2*k+2, ∀ j<k+2, k+1≤i → bframe.shift d g i j=complex.zero
+  intro i hi j hj t
+  apply bframe.shift.zero d k g a i j hi (by omega)
+  · unfold cuwa.string_grade
+    by_cases c : d+j<d+1
+    · rw [if_pos c,if_neg (by omega)]; omega
+    rw [if_neg c,if_neg (by omega)]; omega
+  omega
++ bframe.shift.adjacent (d k : ℕ) (g : ℕ → ℕ → ℂ) :
+    bframe.adjacent k (bframe.shift d g)=fprec.adjacent (d+1) k g
+  unfold bframe.adjacent fprec.adjacent
+  apply csum.congr; intro i hi; unfold bframe.shift cmat.trailing dsnear.mat_sub cmat.id
+  have u : d+(1+i)=d+1+i := by omega
+  have v : d+(1+i+1)=d+1+i+1 := by omega
+  rw [u,v,if_neg (by omega)]; ring
+
++ fprec.adjacent.inverse (n b k : ℕ) (g r : ℕ → ℕ → ℂ) (len : b+k<n) (a : cuwa.string_block n b k g)
+    (t : cuwa.string_block n b k r) (h : cmat.eq_on n (cmat.mul n g r) cmat.id) :
+    fprec.adjacent b k r=complex.neg (fprec.adjacent b k g)
+  have e : complex.add (fprec.adjacent b k g) (fprec.adjacent b k r)=complex.zero
+    rw [←fprec.adjacent.add n b k len g r a t]; unfold fprec.adjacent
+    apply csum.zero_of_all_zero; intro i hi
+    rw [h (b+i) (by omega) (b+i+1) (by omega)]; unfold cmat.id; rw [if_neg (by omega)]
+  have v : ∀ x y : ℂ, complex.add x y=complex.zero → y=complex.neg x
+    intro x y l
+    have s : y=complex.sub (complex.add x y) x := by ring
+    rw [s,l]; ring
+  exact v _ _ e
+
++ bframe.band.shift (m k : ℕ) (N a p : ℂ) (D g r : ℕ → ℕ → ℂ) (nz : N≠complex.zero)
+    (same : bframe.adjoint k N D D) (h : bframe.adjoint k N (bframe.shift m g) (bframe.shift m r))
+    (u : bframe.band k a p D) (v : cuwa.string_block (m+(2*k+2)) (m+1) k g)
+    (t : cuwa.string_block (m+(2*k+2)) (m+1) k r) (e : cmat.eq_on (m+(2*k+2)) (cmat.mul (m+(2*k+2)) g r) cmat.id) :
+    cmat.trace (2*k+2) (cmat.mul (2*k+2) D (bframe.shift m g))=
+    complex.add (complex.mul a (dsnear.mat_sub g cmat.id m m)) (bframe.imag (complex.mul p (fprec.adjacent (m+1) k g)))
+  have z : bframe.adjacent k (bframe.shift m r)=complex.neg (bframe.adjacent k (bframe.shift m g))
+    rw [bframe.shift.adjacent,bframe.shift.adjacent]
+    exact fprec.adjacent.inverse (m+(2*k+2)) (m+1) k g r (by omega) v t e
+  have y : bframe.shift m g 0 0=dsnear.mat_sub g cmat.id m m
+    unfold bframe.shift cmat.trailing; have o : m+0=m := by omega
+    rw [o]
+  have c : ∀ i<k, bframe.shift m g (1+i) (1+i)=complex.zero
+    intro i hi; exact bframe.shift.diagonal m k g v i (by omega)
+  have f : ∀ i<k, bframe.shift m r (1+i) (1+i)=complex.zero
+    intro i hi; exact bframe.shift.diagonal m k r t i (by omega)
+  rw [←y,←bframe.shift.adjacent m k g]
+  set X := bframe.shift m g with hx
+  set Y := bframe.shift m r with hy
+  apply bframe.band.trace k N a p D X Y nz same h u
+  · rw [hx]; exact bframe.shift.head m k g v
+  · exact c
+  · exact f
+  · rw [hx]; exact bframe.shift.rectangle m k g v
+  exact z

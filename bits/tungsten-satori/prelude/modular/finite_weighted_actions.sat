@@ -1,0 +1,123 @@
+-- Composition of intertwining identities with a scalar on each side.
+import modular.finite_column_actions
+import modular.compact_block_identity
+import modular.finite_u1_conductor
+import modular.finite_oscillator_functional
+
+-> cwfc.weighted (N0 d s m k : ℕ) (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (u v : ℂ) : Prop :=
+  let N := cm_N1 N0 s in
+  cwct.ok d N m A ∧ cwct.ok d N k B ∧
+    ∀ f, cwfc.fin d N m f → ∀ z, csdr.rep_pt d N k z →
+    complex.mul u (F (cwfc.normalized N0 d s m A f) z)=
+      complex.mul v (cwfc.normalized N0 d s k B (F f) z)
+
++ cwfc.weighted.product (N0 d s m k : ℕ) (par : cm_params N0 d)
+    (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (resp : cwfc.response d (cm_N1 N0 s) m k F)
+    (A B C X Y Z : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (u v p q : ℂ)
+    (a : cwfc.weighted N0 d s m k F A X u v) (b : cwfc.weighted N0 d s m k F B Y p q)
+    (c : cwct.ok d (cm_N1 N0 s) m C) (z : cwct.ok d (cm_N1 N0 s) k Z)
+    (l : ∀ w, cmat.eq_on m (frame_ring.prod m A B w) (C w))
+    (r : ∀ w, cmat.eq_on k (frame_ring.prod k X Y w) (Z w)) :
+    cwfc.weighted N0 d s m k F C Z (complex.mul u p) (complex.mul v q)
+  refine ⟨c,z,?_⟩
+  intro f hf y ry
+  have h := (cwfc.normalized.op N0 d s m par A a.1).fin f hf
+  have t := (cwfc.normalized.op N0 d s m par B b.1).fin _ h
+  have j := (cwfc.normalized.op N0 d s m par C c).fin f hf
+  have g := resp.congr _ _ t j (cwfc.normalized.product N0 d s m par A B C a.1 b.1 c l f hf) y ry
+  have d1 := resp.fin _ h
+  have d2 := resp.fin f hf
+  have d3 := (cwfc.normalized.op N0 d s k par X a.2.1).fin _ d2
+  have op := cwfc.normalized.op N0 d s k par Y b.2.1
+  have e := op.congr _ (fun x => complex.mul v (cwfc.normalized N0 d s k X (F f) x)) (finlim.fin_scale d _ k u _ d1) (a.2.2 f hf) y ry
+  rw [op.smul _ _ d1 y ry,op.smul _ _ d3 y ry,cwfc.normalized.product N0 d s k par X Y Z a.2.1 b.2.1 z r _ d2 y ry] at e
+  rw [←g,complex.mul_assoc,b.2.2 _ h y ry,←complex.mul_assoc,complex.mul_comm u q,complex.mul_assoc,e,←complex.mul_assoc,complex.mul_comm q v]
+
+-- The blocks act on the arrows a → b and b → c.
+-> cwct.target (a b : ℕ) (k : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : ((ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  cwct.blocks (b*a) (fun _ => cmat.id) (cwct.rows b k)
+
+-> chwp.arrows (a b : ℕ) (g h k : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : ((ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  cwct.blocks (b*a) (chwp.pt a g h) (chwp.pt b h k)
+
++ cwct.target.ok (d N a b c : ℕ) (field : ctp.field_ok d N)
+    (k : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ko : cwct.ok d N c k) :
+    cwct.ok d N (b*a+c*b) (cwct.target a b k)
+  exact cwct.blocks.ok d N (b*a) (c*b) field _ _ (cwct.ident d N (b*a) field) (cwct.rows.ok d N c b field _ ko)
+
++ chwp.arrows.ok (N0 d s a b c : ℕ) (par : cm_params N0 d) (g h k : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (go : cwct.ok d (cm_N1 N0 s) a g) (ho : cwct.ok d (cm_N1 N0 s) b h) (ko : cwct.ok d (cm_N1 N0 s) c k) :
+    cwct.ok d (cm_N1 N0 s) (b*a+c*b) (chwp.arrows a b g h k)
+  exact cwct.blocks.ok d _ (b*a) (c*b) (ctf.field_ok_of_params N0 d s par) _ _ (chwp.pt_ok N0 d s b a par g h go ho) (chwp.pt_ok N0 d s c b par h k ho ko)
+
++ cwct.columns.times_rows (a b : ℕ) (ap : 0<a) (g h : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) :
+    cmat.eq_on (b*a) (frame_ring.prod (b*a) (cwct.columns a (ccpa.ginv g)) (cwct.rows a (ccpa.ginv h)) w) (chwp.pt a g h w)
+  have r : cwct.rows a (ccpa.ginv h)=chwp.pt a (fun _ => cmat.id) h := cwct.rows.action a (ccpa.ginv h)
+  have m := chwp.pt_mul b a ap (fun _ => cmat.id) g h (fun _ => cmat.id)
+  have e := chwp.pt_congr b a (fun w => cmat.mul a cmat.id (g w)) g (fun w => cmat.mul b (h w) cmat.id) h (by intro v i hi j hj; exact cmat.mul_id_left a _ i j hi) (by intro v i hi j hj; exact cmat.mul_id_right b _ i j hj) w
+  rw [cwct.columns.action,r]; unfold frame_ring.prod
+  rw [←m] at e; exact e
+
++ chwp.arrows.start (a b c : ℕ) (ap : 0<a) (g h : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) :
+    cmat.eq_on (b*a+c*b)
+      (frame_ring.prod (b*a+c*b) (cwct.source a b (ccpa.ginv g)) (cwct.middle a b (ccpa.ginv h)) w)
+      (chwp.arrows a b g h (fun _ => cmat.id) w)
+  unfold cwct.source cwct.middle chwp.arrows
+  apply cwct.blocks.product (b*a) (c*b)
+  · exact cwct.columns.times_rows a b ap g h w
+  · rw [cwct.columns.action]; intro i hi j hj; exact cmat.mul_id_left (c*b) _ i j hi
+
++ chwp.arrows.finish (a b c : ℕ) (bp : 0<b) (g h k : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) :
+    cmat.eq_on (b*a+c*b)
+      (frame_ring.prod (b*a+c*b) (chwp.arrows a b g h (fun _ => cmat.id)) (cwct.target a b (ccpa.ginv k)) w)
+      (chwp.arrows a b g h k w)
+  unfold chwp.arrows cwct.target
+  apply cwct.blocks.product (b*a) (c*b)
+  · intro i hi j hj; exact cmat.mul_id_right (b*a) _ i j hj
+  · rw [←cwct.columns.action]; exact cwct.columns.times_rows b c bp h k w
+
++ cwfc.weighted.arrows (N0 d s p q t a b c : ℕ) (par : cm_params N0 d)
+    (pp : 0<p) (qp : 0<q) (ap : 0<a) (bp : 0<b)
+    (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (resp : cwfc.response d (cm_N1 N0 s) (q*p+t*q) (b*a+c*b) F)
+    (G H K g h k : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (oG : cwct.ok d (cm_N1 N0 s) p G) (oH : cwct.ok d (cm_N1 N0 s) q H) (oK : cwct.ok d (cm_N1 N0 s) t K)
+    (og : cwct.ok d (cm_N1 N0 s) a g) (oh : cwct.ok d (cm_N1 N0 s) b h) (ok : cwct.ok d (cm_N1 N0 s) c k)
+    (U V W X u v w x : ℂ)
+    (source : cwfc.weighted N0 d s (q*p+t*q) (b*a+c*b) F (cwct.source p q (ccpa.ginv G)) (cwct.source a b (ccpa.ginv g)) (complex.inv U) (complex.inv u))
+    (middle : cwfc.weighted N0 d s (q*p+t*q) (b*a+c*b) F (cwct.middle p q (ccpa.ginv H)) (cwct.middle a b (ccpa.ginv h)) (complex.mul V (complex.inv W)) (complex.mul v (complex.inv w)))
+    (target : cwfc.weighted N0 d s (q*p+t*q) (b*a+c*b) F (cwct.target p q (ccpa.ginv K)) (cwct.target a b (ccpa.ginv k)) X x) :
+    cwfc.weighted N0 d s (q*p+t*q) (b*a+c*b) F (chwp.arrows p q G H K) (chwp.arrows a b g h k)
+      (complex.mul (complex.mul V (complex.inv U)) (complex.mul X (complex.inv W)))
+      (complex.mul (complex.mul v (complex.inv u)) (complex.mul x (complex.inv w)))
+  have A := chwp.arrows.ok N0 d s p q t par G H _ oG oH (chwp.one_ok N0 d s t par)
+  have B := chwp.arrows.ok N0 d s a b c par g h _ og oh (chwp.one_ok N0 d s c par)
+  have e := cwfc.weighted.product N0 d s _ _ par F resp _ _ _ _ _ _ _ _ _ _ source middle A B (chwp.arrows.start p q t pp G H) (chwp.arrows.start a b c ap g h)
+  have f := cwfc.weighted.product N0 d s _ _ par F resp _ _ _ _ _ _ _ _ _ _ e target (chwp.arrows.ok N0 d s p q t par G H K oG oH oK) (chwp.arrows.ok N0 d s a b c par g h k og oh ok) (chwp.arrows.finish p q t qp G H K) (chwp.arrows.finish a b c bp g h k)
+  have swap : ∀ A B C D, complex.mul (complex.mul A (complex.mul B C)) D=complex.mul (complex.mul B A) (complex.mul D C)
+    intro a b c d; ring
+  rw [swap,swap] at f; exact f
+
++ cwct.target.identity (a b : ℕ) (bp : 0<b) :
+    cwct.target a b (ccpa.ginv (fun _ => cmat.id))=(fun _ => cmat.id)
+  have h : ccpa.ginv (fun _ => cmat.id)=(fun _ => cmat.id)
+    funext w; funext i; funext j; rw [ccpa.ginv_eq]; exact cmat.adj_id i j
+  unfold cwct.target; rw [h,cwct.rows.identity b bp]; funext w; exact cmat.block_identity (b*a)
+
++ cwfc.weighted.identity (N0 d s m k : ℕ) (par : cm_params N0 d)
+    (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (resp : cwfc.response d (cm_N1 N0 s) m k F) :
+    cwfc.weighted N0 d s m k F (fun _ => cmat.id) (fun _ => cmat.id) complex.one complex.one
+  have id := chwp.one_ok N0 d s m par
+  refine ⟨id,chwp.one_ok N0 d s k par,?_⟩
+  intro f hf z rz
+  have t := (cwfc.normalized.op N0 d s m par _ id).fin f hf
+  rw [resp.congr _ _ t hf (cwfc.normalized.id N0 d s m par f hf) z rz,cwfc.normalized.id N0 d s k par _ (resp.fin _ hf) z rz]
+
++ cu1_finite.eval.det_id (d N r : ℕ) (field : ctp.field_ok d N)
+    (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop)
+    (nu psi : (ℂ → ℝ) → ℂ → ℂ) (char : checke_u1 (cm_field d N) r J phi e C nu psi)
+    (m : ℕ) :
+    cu1_finite.eval (cm_field d N) C nu (fun _ => cmat.det m cmat.id)=complex.one
+  have ok := cwct.ident d N m field
+  apply cu1_finite.eval.det_conductor d N r field J phi e C nu psi char m (fun _ => cmat.id) ok.1 ok.2
+  · intro w fw; obtain ⟨p,pw⟩ := fw; exact cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) m
+  · intro w fw cw i hi j hj; obtain ⟨p,pw⟩ := fw; exact nfres.cong.refl p w pw _

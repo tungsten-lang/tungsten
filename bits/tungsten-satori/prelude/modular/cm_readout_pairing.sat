@@ -1,0 +1,41 @@
+-- A CM automorphism extended to all of ℂ need only respect conjugation
+-- on the CM field. Representability is needed to compare its two places.
+import modular.weyl_gauge_pairing
+import modular.cm_weil_cocycle_trivial
+import modular.cm_kernel_gauge_neighbor
+
++ ckgn.place_star (d N τ : ℕ) (field : ctp.field_ok d N) (ht : τ < euler_totient N) (v : ℂ → ℝ) :
+    cnf_same (cm_field d N) (ckgn.place d N (cm_conj_place v) τ) (cm_conj_place (ckgn.place d N v τ))
+  intro z hz
+  have aut := (cm_gal_aut.spec d N (ctp.place N τ) field.prime field.d4 field.N1_pos field.not_dvd (ctp.place_spec N τ ht).2.1).1
+  unfold ckgn.place cm_conj_place
+  rw [wgc.cm_field_compatible_entry d N field.N1_pos z hz _ aut]
+
++ ckgn.place_star_entry (d N τ p : ℕ) (field : ctp.field_ok d N) (ht : τ < euler_totient N)
+    (v : ℂ → ℝ) (hv : cpadic_place p v) (X : (ℂ → ℝ) → ℂ) (rep : cm_finite_phase.represented (cm_field d N) X) :
+    let σ := cm_gal_aut d N (ctp.place N τ) in
+    complex.conj (σ (X (ckgn.place d N (cm_conj_place v) τ))) = σ (complex.conj (X (cm_conj_place (ckgn.place d N v τ))))
+  have aut := (cm_gal_aut.spec d N (ctp.place N τ) field.prime field.d4 field.N1_pos field.not_dvd (ctp.place_spec N τ ht).2.1).1
+  have fl : cfin_place (ckgn.place d N (cm_conj_place v) τ) := ⟨p,ckgn.place_is d N p τ field ht _ (cpadic_place.conj p v hv)⟩
+  have fr : cfin_place (cm_conj_place (ckgn.place d N v τ)) := ⟨p,cpadic_place.conj p _ (ckgn.place_is d N p τ field ht v hv)⟩
+  obtain ⟨Y,fam,same⟩ := rep
+  rw [same _ fl,same _ fr,fam.coherent _ _ (ckgn.place_star d N τ field ht v)]
+  exact (wgc.cm_field_compatible_entry d N field.N1_pos _ (fam.mem _ fr) _ aut).symm
+
++ ckgn.readout_dual (d N n : ℕ) (field : ctp.field_ok d N) (Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (ok : cwct.ok d N n Y) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (τ : ℕ) (ht : τ < euler_totient N) :
+    cmat.eq_on n (cmat.mul n (cmat.adj (ckgn.readout d N (cm_conj_place v) Y τ)) (ckgn.readout d N v Y τ)) cmat.id
+  have aut := (cm_gal_aut.spec d N (ctp.place N τ) field.prime field.d4 field.N1_pos field.not_dvd (ctp.place_spec N τ ht).2.1).1
+  have inv : cwct.ok d N n (ccpa.ginv Y) := ⟨cwfc.ginv_unitary n Y ok.1,ccpa.ginv_rep d N n field Y ok.2⟩
+  intro i hi j hj
+  rw [ckgn.readout_eq,ckgn.readout_eq]
+  set σ := cm_gal_aut d N (ctp.place N τ) with hσ
+  set w := ckgn.place d N v τ with hw
+  have eq : ∀ k < n, cmat.adj (cmat.map σ (ccpa.ginv Y (ckgn.place d N (cm_conj_place v) τ))) i k =
+      cmat.map σ (cmat.adj (ccpa.ginv Y (cm_conj_place w))) i k
+    intro k hk
+    unfold cmat.adj cmat.map
+    rw [hσ,hw]
+    exact ckgn.place_star_entry d N τ p field ht v hv (fun u => ccpa.ginv Y u k i) (inv.2 k hk i hi)
+  rw [cmat.mul_congr_left n _ _ _ i j eq]
+  rw [ckgn.map_mul_entry σ aut,inv.1 w i hi j hj,ckgn.aut_id σ aut]

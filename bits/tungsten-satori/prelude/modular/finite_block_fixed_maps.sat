@@ -1,0 +1,87 @@
+-- A map vanishing on a direct summand is fixed by arbitrary
+-- automorphisms of that summand. The dual statement concerns the image.
+import modular.finite_block_isometry
+import algebra.frame_transport
+import algebra.finite_place_matrices
+
++ fher.border.annihilate (b s : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (T : ℕ → ℕ → ℂ) (i j : ℕ) (hj : j<b+s)
+    (h : ∀ k<b, T i k=complex.zero) :
+    cmat.mul (b+s) T (fher.border b g w) i j=T i j
+  rw [fher.border.column b s g w T i j hj]
+  by_cases a : j<b
+  · rw [if_pos a,h j a]; unfold cmat.mul; apply csum.zero_of_all_zero
+    intro k hk; rw [h k hk,complex.zero_mul]
+  rw [if_neg a]
+
++ fher.border.image (b s : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (T : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i<b+s)
+    (h : ∀ k<b, T k j=complex.zero) :
+    cmat.mul (b+s) (fher.border b g w) T i j=T i j
+  rw [←cmat.mul_id_left (b+s) T i j hi]
+  unfold cmat.mul; apply csum.congr; intro k hk
+  rw [fher.border.entry b s g w i k hi hk]
+  by_cases a : i<b ∧ k<b
+  · rw [h k a.2,complex.mul_zero,complex.mul_zero]
+  rw [if_neg a]
+
++ fher.border.precompose (b s : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (R L T : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on (b+s) (cmat.mul (b+s) R L) cmat.id) (i j : ℕ) (hj : j<b+s)
+    (h : ∀ k<b, T i k=complex.zero) :
+    cmat.mul (b+s) (cmat.mul (b+s) T R) (cmat.mul (b+s) L (cmat.mul (b+s) (fher.border b g w) R)) i j=cmat.mul (b+s) T R i j
+  have row : ∀ k<b+s, cmat.mul (b+s) (cmat.mul (b+s) T R) L i k=T i k
+    intro k hk; exact cmat.cancel_right_entries (b+s) T R L inv i k hk
+  rw [←cmat.mul_assoc,cmat.mul_congr_left (b+s) _ _ _ i j row,←cmat.mul_assoc]
+  apply cmat.mul_congr_left; intro k hk; exact fher.border.annihilate b s g w T i k hk h
+
++ fher.border.postcompose (b s : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (R L T : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on (b+s) (cmat.mul (b+s) R L) cmat.id) (i j : ℕ) (hi : i<b+s)
+    (h : ∀ k<b, T k j=complex.zero) :
+    cmat.mul (b+s) (cmat.mul (b+s) L (cmat.mul (b+s) (fher.border b g w) R)) (cmat.mul (b+s) L T) i j=cmat.mul (b+s) L T i j
+  rw [cmat.mul_assoc]; apply cmat.mul_congr_right; intro k hk
+  have row : ∀ l<b+s, cmat.mul (b+s) (cmat.mul (b+s) (fher.border b g w) R) L k l=fher.border b g w k l
+    intro l hl; exact cmat.cancel_right_entries (b+s) _ R L inv k l hl
+  rw [←cmat.mul_assoc,cmat.mul_congr_left (b+s) _ _ _ k j row]
+  exact fher.border.image b s g w T k j hk h
+
+-- The unitary approximations need only agree in the limit with
+-- exact stabilizers. Neither the maps nor the stabilizers are constant.
++ finlim.fixed_right (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (r s : ℕ)
+    (T A B : ℕ → ℕ → ℕ → ℂ)
+    (t : finlim.mat w r s T) (ab : finlim.matrix w s s A B)
+    (fix : ∀ m, ∀ i<r, ∀ j<s, cmat.mul s (T m) (B m) i j=T m i j) :
+    finlim.matrix w r s (fun m => cmat.mul s (T m) (A m)) T
+  intro i hi j hj
+  have e := finlim.product p w pw r s s T T A B t ab i hi j hj
+  have z : (fun m => cmat.mul s (T m) (B m) i j)=(fun m => T m i j)
+    funext m; exact fix m i hi j hj
+  rw [←z]; exact e
+
++ finlim.fixed_left (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (r s : ℕ)
+    (T A B : ℕ → ℕ → ℕ → ℂ)
+    (t : finlim.mat w r s T) (ab : finlim.matrix w r r A B)
+    (fix : ∀ m, ∀ i<r, ∀ j<s, cmat.mul r (B m) (T m) i j=T m i j) :
+    finlim.matrix w r s (fun m => cmat.mul r (A m) (T m)) T
+  intro i hi j hj
+  have e := finlim.product p w pw r r s A B T T ab t i hi j hj
+  have z : (fun m => cmat.mul r (B m) (T m) i j)=(fun m => T m i j)
+    funext m; exact fix m i hi j hj
+  rw [←z]; exact e
+
++ finlim.fixed_inverse_right (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (r s : ℕ)
+    (T A C : ℕ → ℕ → ℕ → ℂ) (c : finlim.mat w s s C)
+    (inv : ∀ m, cmat.eq_on s (cmat.mul s (A m) (C m)) cmat.id)
+    (fix : finlim.matrix w r s (fun m => cmat.mul s (T m) (A m)) T) :
+    finlim.matrix w r s (fun m => cmat.mul s (T m) (C m)) T
+  intro i hi j hj
+  have e := finlim.product p w pw r s s _ _ C C fix c i hi j hj
+  have z : (fun m => cmat.mul s (cmat.mul s (T m) (A m)) (C m) i j)=(fun m => T m i j)
+    funext m; exact cmat.cancel_right_entries s (T m) (A m) (C m) (inv m) i j hj
+  rw [←z]; exact finlim.symm p w pw _ _ e
+
++ finlim.fixed_pair (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (r s : ℕ)
+    (T B C : ℕ → ℕ → ℕ → ℂ) (b : finlim.mat w r r B)
+    (left : finlim.matrix w r s (fun m => cmat.mul r (B m) (T m)) T)
+    (right : finlim.matrix w r s (fun m => cmat.mul s (T m) (C m)) T) :
+    finlim.matrix w r s (fun m => cmat.mul r (B m) (cmat.mul s (T m) (C m))) T
+  intro i hi j hj
+  have e := finlim.product p w pw r r s B B _ _ b right i hi j hj
+  exact finlim.trans p w pw _ _ _ e (left i hi j hj)

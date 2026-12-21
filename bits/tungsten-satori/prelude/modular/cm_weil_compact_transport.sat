@@ -1,0 +1,414 @@
+-- The normalized finite Weil operator is equivariant under compact translations.
+import modular.cm_weil_normalizer
+import modular.cm_weil_operator
+import modular.cm_theta_right_action
+import modular.translated_principal_level
+import modular.cm_unitary_block_sum
+
+private + cmat.val_int_left_cancel (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ) (K I X : ℕ → ℕ → ℂ)
+    (integral : cmat.is_val_int v n I) (inverse : cmat.eq_on n (cmat.mul n I K) cmat.id)
+    (h : cmat.is_val_int v n (cmat.mul n K X)) : cmat.is_val_int v n X
+  have y := cmat.is_val_int_mul v hv n I (cmat.mul n K X) integral h
+  apply cmat.is_val_int_congr v n _ X _ y
+  intro i ii j jj
+  rw [←cmat.mul_assoc,cmat.mul_congr_left n (cmat.mul n I K) cmat.id X i j (inverse i ii),cmat.mul_id_left n X i j ii]
+
+private + cmat.val_int_right_cancel (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ) (K I X : ℕ → ℕ → ℂ)
+    (integral : cmat.is_val_int v n I) (inverse : cmat.eq_on n (cmat.mul n K I) cmat.id)
+    (h : cmat.is_val_int v n (cmat.mul n X K)) : cmat.is_val_int v n X
+  have y := cmat.is_val_int_mul v hv n (cmat.mul n X K) I h integral
+  apply cmat.is_val_int_congr v n _ X _ y
+  intro i ii j jj
+  rw [cmat.mul_assoc,cmat.mul_congr_right n X (cmat.mul n K I) cmat.id i j (by intro l ll; exact inverse l ll j jj),cmat.mul_id_right n X i j jj]
+
++ cmat.saturation_det_val.compact_left (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ) (G K : ℕ → ℕ → ℂ)
+    (compact : cmat.is_val_gl v n K) :
+    cmat.saturation_det_val v n (cmat.mul n K G)=cmat.saturation_det_val v n G
+  obtain ⟨ki,I,ii,ri,li⟩ := compact
+  obtain ⟨U,V,u⟩ := cmat.val_saturator.exists_local v hv n G
+  obtain ⟨W,J,w⟩ := cmat.val_saturator.exists_local v hv n (cmat.mul n K G)
+  rw [cmat.saturation_det_val.spec v hv n (cmat.mul n K G) W J w,cmat.saturation_det_val.spec v hv n G U V u]
+  have mw : cmat.is_val_int v n (cmat.mul n K (cmat.mul n G W))
+    apply cmat.is_val_int_congr v n _ _ _ w.moved
+    intro i ii j jj; rw [cmat.mul_assoc]
+  have mu : cmat.is_val_int v n (cmat.mul n (cmat.mul n K G) U)
+    apply cmat.is_val_int_congr v n _ _ _ (cmat.is_val_int_mul v hv n K (cmat.mul n G U) ki u.moved)
+    intro i ii j jj; rw [cmat.mul_assoc]
+  have w0 := cmat.val_int_left_cancel v hv n K I (cmat.mul n G W) ii li mw
+  have a := cmat.val_saturator.det_le_of_integral v hv n G U V W u w.integral w0
+  have b := cmat.val_saturator.det_le_of_integral v hv n (cmat.mul n K G) W J U w u.integral mu
+  exact le_antisymm.real _ _ a b
+
++ cmat.saturation_det_val.compact_right (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ) (G K : ℕ → ℕ → ℂ)
+    (compact : cmat.is_val_gl v n K) :
+    cmat.saturation_det_val v n (cmat.mul n G K)=cmat.saturation_det_val v n G
+  obtain ⟨ki,I,ii,ri,li⟩ := compact
+  obtain ⟨U,V,u⟩ := cmat.val_saturator.exists_local v hv n G
+  obtain ⟨W,J,w⟩ := cmat.val_saturator.exists_local v hv n (cmat.mul n G K)
+  rw [cmat.saturation_det_val.spec v hv n (cmat.mul n G K) W J w,cmat.saturation_det_val.spec v hv n G U V u]
+  have vk := cmat.is_val_gl_det_eq_one v hv n K compact
+  have vi := cmat.is_val_gl_det_eq_one v hv n I ⟨ii,K,ki,li,ri⟩
+  have wi : cmat.is_val_int v n (cmat.mul n K W) := cmat.is_val_int_mul v hv n K W ki w.integral
+  have ui : cmat.is_val_int v n (cmat.mul n I U) := cmat.is_val_int_mul v hv n I U ii u.integral
+  have wm : cmat.is_val_int v n (cmat.mul n G (cmat.mul n K W))
+    apply cmat.is_val_int_congr v n _ _ _ w.moved
+    intro i ii j jj; rw [cmat.mul_assoc]
+  have um : cmat.is_val_int v n (cmat.mul n (cmat.mul n G K) (cmat.mul n I U))
+    apply cmat.is_val_int_congr v n _ _ _ u.moved
+    intro i ii j jj
+    rw [cmat.mul_assoc]
+    symm; apply cmat.mul_congr_right
+    intro k kk; rw [←cmat.mul_assoc,cmat.mul_congr_left n (cmat.mul n K I) cmat.id U k j (ri k kk),cmat.mul_id_left n U k j kk]
+  have a := cmat.val_saturator.det_le_of_integral v hv n G U V (cmat.mul n K W) u wi wm
+  have b := cmat.val_saturator.det_le_of_integral v hv n (cmat.mul n G K) W J (cmat.mul n I U) w ui um
+  rw [cmat.det_mul,hv.1.2.2.2,vk,one_mul.real] at a
+  rw [cmat.det_mul,hv.1.2.2.2,vi,one_mul.real] at b
+  exact le_antisymm.real _ _ a b
+
+#axioms cmat.saturation_det_val.compact_left
+#axioms cmat.saturation_det_val.compact_right
+
++ cwop.saturation_product.same_local (N0 d s n : ℕ) (par : cm_params N0 d) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let E := cm_field d (cm_N1 N0 s) in
+    cmat.represented_finite_gl E n A → cmat.represented_finite_gl E n B →
+    (∀ w : ℂ → ℝ, cfin_place w → (cmat.is_val_int w n (A w) ↔ cmat.is_val_int w n (B w))) →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.saturation_det_val w n (A w)=cmat.saturation_det_val w n (B w)) →
+    cwop.saturation_scalar N0 d s n A=cwop.saturation_scalar N0 d s n B ∧
+    cwop.saturation_delta N0 d s n A=cwop.saturation_delta N0 d s n B
+  intro ar br integrals dets
+  set E := cm_field d (cm_N1 N0 s) with hE
+  set L := cwop.saturation_places N0 d s n A with hL
+  have list := cwop.saturation_places.spec N0 d s n par A; rw [←hE,←hL] at list
+  have a := list ar
+  have b : cwop.saturation_places_ok E n B L
+    refine ⟨a.1,?_⟩; intro w fw no
+    exact a.2 w fw (by intro hit; exact no ((integrals w fw).mp hit))
+  have x := cwop.saturation_product.lists N0 d s n par A L
+  have y := cwop.saturation_product.lists N0 d s n par B L
+  rw [←hE] at x y
+  have x0 := x ar a
+  have y0 := y br b
+  have same : ∀ j<L.1, cmat.saturation_order E (L.2 j) n (A (L.2 j))=cmat.saturation_order E (L.2 j) n (B (L.2 j))
+    intro j jj; unfold cmat.saturation_order; rw [dets (L.2 j) (a.1.1 j jj)]
+  constructor
+  · rw [x0.1,y0.1]; apply cprod_c.congr; intro j jj; unfold cwop.saturation_scalar_local; rw [←hE,same j jj]
+  · rw [x0.2,y0.2]; apply cprod_c.congr; intro j jj; unfold cwop.saturation_delta_local; rw [←hE,same j jj]
+
++ cwop.saturation_product.compact_left (N0 d s n : ℕ) (par : cm_params N0 d) (G K : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let E := cm_field d (cm_N1 N0 s) in let A := fun w => cmat.mul n (K w) (G w) in
+    cmat.represented_finite_gl E n G → cmat.represented_finite_gl E n A →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (K w)) →
+    cwop.saturation_scalar N0 d s n A=cwop.saturation_scalar N0 d s n G ∧
+    cwop.saturation_delta N0 d s n A=cwop.saturation_delta N0 d s n G
+  intro gr ar compact
+  set E := cm_field d (cm_N1 N0 s) with hE
+  set A := fun w => cmat.mul n (K w) (G w) with hA
+  have main := cwop.saturation_product.same_local N0 d s n par A G; rw [←hE] at main
+  apply main ar gr
+  · intro w fw; obtain ⟨p,pw⟩ := fw; have hv := cpadic_place.ultrametric p w pw
+    obtain ⟨ki,I,ii,ri,li⟩ := compact w ⟨p,pw⟩
+    rw [hA]; constructor
+    · intro h; exact cmat.val_int_left_cancel w hv n (K w) I (G w) ii li h
+    · intro h; exact cmat.is_val_int_mul w hv n (K w) (G w) ki h
+  · intro w fw; obtain ⟨p,pw⟩ := fw
+    rw [hA]; exact cmat.saturation_det_val.compact_left w (cpadic_place.ultrametric p w pw) n (G w) (K w) (compact w ⟨p,pw⟩)
+
++ cwop.saturation_product.compact_right (N0 d s n : ℕ) (par : cm_params N0 d) (G K : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let E := cm_field d (cm_N1 N0 s) in let A := fun w => cmat.mul n (G w) (K w) in
+    cmat.represented_finite_gl E n G → cmat.represented_finite_gl E n A →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (K w)) →
+    cwop.saturation_scalar N0 d s n A=cwop.saturation_scalar N0 d s n G ∧
+    cwop.saturation_delta N0 d s n A=cwop.saturation_delta N0 d s n G
+  intro gr ar compact
+  set E := cm_field d (cm_N1 N0 s) with hE
+  set A := fun w => cmat.mul n (G w) (K w) with hA
+  have main := cwop.saturation_product.same_local N0 d s n par A G; rw [←hE] at main
+  apply main ar gr
+  · intro w fw; obtain ⟨p,pw⟩ := fw; have hv := cpadic_place.ultrametric p w pw
+    obtain ⟨ki,I,ii,ri,li⟩ := compact w ⟨p,pw⟩
+    rw [hA]; constructor
+    · intro h; exact cmat.val_int_right_cancel w hv n (K w) I (G w) ii ri h
+    · intro h; exact cmat.is_val_int_mul w hv n (G w) (K w) h ki
+  · intro w fw; obtain ⟨p,pw⟩ := fw
+    rw [hA]; exact cmat.saturation_det_val.compact_right w (cpadic_place.ultrametric p w pw) n (G w) (K w) (compact w ⟨p,pw⟩)
+
+#axioms cwop.saturation_product.same_local
+#axioms cwop.saturation_product.compact_left
+#axioms cwop.saturation_product.compact_right
+
++ cwop.act_scalar.compact_factors (N0 d s n : ℕ) (par : cm_params N0 d) (G K : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gu : cm_adelic.left_unitary n G) (ku : cm_adelic.left_unitary n K)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (K w)) :
+    let E := cm_field d (cm_N1 N0 s) in
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => G w i j)) →
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => K w i j)) →
+    cwop.act_scalar N0 d s n (fun w => cmat.mul n (K w) (G w))=cwop.act_scalar N0 d s n G ∧
+    cwop.act_scalar N0 d s n (fun w => cmat.mul n (G w) (K w))=cwop.act_scalar N0 d s n G
+  intro gr kr
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf
+  have closed := cm_field.conj_closed d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at closed
+  set I := fun w => cmat.adj (G (cm_conj_place w)) with hI
+  set J := fun w => cmat.adj (K (cm_conj_place w)) with hJ
+  have jc : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (J w)
+    intro w fw; obtain ⟨p,pw⟩ := fw
+    have ints := ccpa.ginv_int n p K ku compact w pw; rw [ccpa.ginv_eq] at ints
+    have left := ccpa.ginv_left n K ku w; rw [ccpa.ginv_eq] at left
+    have right := ccpa.ginv_right n K ku compact w ⟨p,pw⟩; rw [ccpa.ginv_eq] at right
+    rw [hJ]; exact ⟨ints,K w,(compact w ⟨p,pw⟩).1,left,right⟩
+  have gi := cwop.act_scalar.inverse E closed n G gr gu; rw [←hI] at gi
+  have prod : ∀ A B : (ℂ → ℝ) → ℕ → ℕ → ℂ,
+      (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => A w i j)) →
+      (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => B w i j)) →
+      ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => cmat.mul n (A w) (B w) i j)
+    intro A B aa bb i ii j jj
+    exact cmat.place_product_represented E _ nf n A B i j (aa i ii) (by intro k kk; exact bb k kk j jj)
+  have invprod : ∀ A B : (ℂ → ℝ) → ℕ → ℕ → ℂ,
+      (fun w => cmat.adj (cmat.mul n (A (cm_conj_place w)) (B (cm_conj_place w)))) =
+      (fun w => cmat.mul n (cmat.adj (B (cm_conj_place w))) (cmat.adj (A (cm_conj_place w))))
+    intro A B; funext w; funext i; funext j; exact cmat.adj_mul n _ _ i j
+  have a := cwop.act_scalar.inverse E closed n (fun w => cmat.mul n (K w) (G w)) (prod K G kr gr) (cm_adelic.left_unitary_product n K G ku gu)
+  have b := cwop.act_scalar.inverse E closed n (fun w => cmat.mul n (G w) (K w)) (prod G K gr kr) (cm_adelic.left_unitary_product n G K gu ku)
+  have f : (fun w => cmat.adj (cmat.mul n (K (cm_conj_place w)) (G (cm_conj_place w))))=(fun w => cmat.mul n (I w) (J w))
+    rw [hI,hJ]; exact invprod K G
+  have e : (fun w => cmat.adj (cmat.mul n (G (cm_conj_place w)) (K (cm_conj_place w))))=(fun w => cmat.mul n (J w) (I w))
+    rw [hI,hJ]; exact invprod G K
+  rw [f] at a
+  rw [e] at b
+  have left := cwop.saturation_product.compact_left N0 d s n par I J; rw [←hN,←hE] at left
+  have right := cwop.saturation_product.compact_right N0 d s n par I J; rw [←hN,←hE] at right
+  unfold cwop.act_scalar
+  rw [f,e,←hI]
+  exact ⟨(right gi a jc).1,(left gi b jc).1⟩
+
+#axioms cwop.act_scalar.compact_factors
+
++ cwop.omega.normalized_act_left (N0 d s n : ℕ) (par : cm_params N0 d) (G K : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gu : cm_adelic.left_unitary n G) (ku : cm_adelic.left_unitary n K)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (K w))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (J : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let A := fun w => cmat.mul n (K w) (G w) in
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => G w i j)) →
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => K w i j)) →
+    (cwop.sources d N n G (clus.act n K f) J u ↔ cwop.sources d N n A f J u) ∧
+    cwop.omega d N n A (cwop.act_scalar N0 d s n A) J u f z=
+      cwop.omega d N n G (cwop.act_scalar N0 d s n G) J u (clus.act n K f) z
+  intro gr kr
+  set N := cm_N1 N0 s with hN
+  set A := fun w => cmat.mul n (K w) (G w) with hA
+  have eq := (cwop.act_scalar.compact_factors N0 d s n par G K gu ku compact (by rw [←hN]; exact gr) (by rw [←hN]; exact kr)).1
+  rw [←hA] at eq
+  constructor
+  · rw [hA]; exact cwop.sources_act_left d N n G K ku compact f J u
+  · rw [eq,hA,←cwop.omega_act_left]
+
++ cwop.omega.normalized_act_right (N0 d s n : ℕ) (par : cm_params N0 d) (G K : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gu : cm_adelic.left_unitary n G) (ku : cm_adelic.left_unitary n K)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (K w))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwop.finite_local n f)
+    (J : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let A := fun w => cmat.mul n (G w) (K w) in
+    let v := fun j => clus.mv n (ccpa.ginv K) (u j) in
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => G w i j)) →
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => K w i j)) →
+    cwop.sources d N n G f J u →
+    cwop.sources d N n A f J v ∧
+    cwop.omega d N n A (cwop.act_scalar N0 d s n A) J v f z =
+      cwop.omega d N n G (cwop.act_scalar N0 d s n G) J u f (clus.mv n K z)
+  intro gr kr h
+  set N := cm_N1 N0 s with hN
+  set A := fun w => cmat.mul n (G w) (K w) with hA
+  set v := fun j => clus.mv n (ccpa.ginv K) (u j) with hv
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have eq := (cwop.act_scalar.compact_factors N0 d s n par G K gu ku compact (by rw [←hN]; exact gr) (by rw [←hN]; exact kr)).2
+  rw [←hA] at eq
+  constructor
+  · rw [hA,hv]; exact cwop.sources_act_right d N n ok G K ku compact kr f J u h
+  · rw [eq,hA,hv,←cwop.act_omega d N n G K ku compact f hf]
+    rfl
+
+#axioms cwop.omega.normalized_act_left
+#axioms cwop.omega.normalized_act_right
+
++ cwop.mv_matrix_congr (n : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (same : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (A w) (B w))
+    (x : (ℂ → ℝ) → ℕ → ℂ) :
+    ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, clus.mv n A x w i=clus.mv n B x w i
+  intro w fw i ii; unfold clus.mv; apply csum.congr; intro k kk; rw [same w fw i ii k kk]
+
++ cwop.sources.matrix_congr (d N n : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (same : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (A w) (B w))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwop.finite_local n f) (J : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) :
+    cwop.sources d N n A f J u ↔ cwop.sources d N n B f J u
+  have near : ∀ x y : (ℂ → ℝ) → ℕ → ℂ, cwop.equiv n A x y ↔ cwop.equiv n B x y
+    intro x y; rw [cwop.equiv_def,cwop.equiv_def,cwop.near_congr_finite n _ _ _ _ (cwop.mv_matrix_congr n A B same x) (cwop.mv_matrix_congr n A B same y)]
+  have values : ∀ x : (ℂ → ℝ) → ℕ → ℂ, f (clus.mv n A x)=f (clus.mv n B x)
+    intro x; exact hf _ _ (cwop.mv_matrix_congr n A B same x)
+  constructor
+  · intro h; refine ⟨h.rep,?_,?_⟩
+    · intro x rx fx; rw [←values x] at fx; obtain ⟨k,kk,e⟩ := h.cover x rx fx; exact ⟨k,kk,(near x (u k)).mp e⟩
+    · intro k kk l ll equiv; exact h.distinct k kk l ll ((near (u k) (u l)).mpr equiv)
+  · intro h; refine ⟨h.rep,?_,?_⟩
+    · intro x rx fx; rw [values x] at fx; obtain ⟨k,kk,e⟩ := h.cover x rx fx; exact ⟨k,kk,(near x (u k)).mpr e⟩
+    · intro k kk l ll equiv; exact h.distinct k kk l ll ((near (u k) (u l)).mp equiv)
+
++ cwop.omega.matrix_congr (d N n : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (same : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (A w) (B w))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwop.finite_local n f) (c : ℂ) (J : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cwop.omega d N n A c J u f z=cwop.omega d N n B c J u f z
+  unfold cwop.omega; congr 1; apply csum.congr; intro j jj; unfold cwop.term
+  rw [hf _ _ (cwop.mv_matrix_congr n A B same (u j))]
+
++ cwop.saturation_product.matrix_congr (N0 d s n : ℕ) (par : cm_params N0 d) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (same : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (A w) (B w)) :
+    let E := cm_field d (cm_N1 N0 s) in
+    cmat.represented_finite_gl E n A → cmat.represented_finite_gl E n B →
+    cwop.saturation_scalar N0 d s n A=cwop.saturation_scalar N0 d s n B ∧
+    cwop.saturation_delta N0 d s n A=cwop.saturation_delta N0 d s n B
+  intro ar br
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf
+  have common := cwop.saturation_product.same_local N0 d s n par A B; rw [←hN,←hE] at common
+  apply common ar br
+  · intro w fw; constructor
+    · intro a; exact cmat.is_val_int_congr w n (A w) (B w) (same w fw) a
+    · intro b; exact cmat.is_val_int_congr w n (B w) (A w) (cmat.eq_on_symm n _ _ (same w fw)) b
+  · intro w fw; obtain ⟨p,pw⟩ := fw; have hv := cpadic_place.ultrametric p w pw
+    have mem : ∀ G : (ℂ → ℝ) → ℕ → ℕ → ℂ, cmat.represented_finite_gl E n G → ∀ i<n, ∀ j<n, E (G w i j)
+      intro G rg i ii j jj; obtain ⟨H,fam,h⟩ := rg.entries i ii j jj; rw [h w ⟨p,pw⟩]; exact fam.mem w ⟨p,pw⟩
+    exact cmat.saturation_det_val.same E nf.1 w w hv hv (cnf_same.refl E w) n (A w) (B w) (mem A ar) (mem B br) (same w ⟨p,pw⟩)
+
++ cwop.act_scalar.matrix_congr (N0 d s n : ℕ) (par : cm_params N0 d) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (au : cm_adelic.left_unitary n A) (bu : cm_adelic.left_unitary n B)
+    (same : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (A w) (B w)) :
+    let E := cm_field d (cm_N1 N0 s) in
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => A w i j)) →
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => B w i j)) →
+    cwop.act_scalar N0 d s n A=cwop.act_scalar N0 d s n B
+  intro ar br; set E := cm_field d (cm_N1 N0 s) with hE
+  have ok := ctf.field_ok_of_params N0 d s par
+  have closed := cm_field.conj_closed d (cm_N1 N0 s) ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at closed
+  set I := fun w => cmat.adj (A (cm_conj_place w)) with hI
+  set J := fun w => cmat.adj (B (cm_conj_place w)) with hJ
+  have eq : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (I w) (J w)
+    intro w fw i ii j jj; obtain ⟨p,pw⟩ := fw
+    rw [hI,hJ]; unfold cmat.adj; rw [same (cm_conj_place w) ⟨p,cm_conj_place.is_place p w pw⟩ j jj i ii]
+  have ir := cwop.act_scalar.inverse E closed n A ar au; rw [←hI] at ir
+  have jr := cwop.act_scalar.inverse E closed n B br bu; rw [←hJ] at jr
+  have out := cwop.saturation_product.matrix_congr N0 d s n par I J eq; rw [←hE] at out
+  unfold cwop.act_scalar; rw [←hI,←hJ]; exact (out ir jr).1
+
+#axioms cwop.mv_matrix_congr
+#axioms cwop.sources.matrix_congr
+#axioms cwop.omega.matrix_congr
+#axioms cwop.saturation_product.matrix_congr
+#axioms cwop.act_scalar.matrix_congr
+
++ cm_adelic.hom_action.source_mul (n r : ℕ) (rp : 0<r) (H Z K : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) :
+    cmat.eq_on (n*r) (cmat.mul (n*r) (cm_adelic.hom_action r (fun _ => cmat.id) K w) (cm_adelic.hom_action r H Z w))
+      (cm_adelic.hom_action r H (fun v => cmat.mul r (Z v) (K v)) w)
+  intro i ii j jj
+  unfold cm_adelic.hom_action
+  rw [cmat.kronecker_mul n r rp]
+  have ri := (div_lt_iff_lt_mul.nat i n r rp).mpr ii
+  unfold cmat.kronecker
+  rw [cmat.mul_id_left n (H w) (i/r) (j/r) ri,cmat.transpose_mul]
+
++ cwop.omega.normalized_hom_source_mul (N0 d s n r : ℕ) (par : cm_params N0 d) (rp : 0<r)
+    (H Z K : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hu : cm_adelic.left_unitary n H) (zu : cm_adelic.right_unitary r Z) (ku : cm_adelic.right_unitary r K)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w r (K w))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwop.finite_local (n*r) f)
+    (J : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let m := n*r in
+    let G := cm_adelic.hom_action r H Z in
+    let C := cm_adelic.hom_action r (fun _ => cmat.id) K in
+    let A := cm_adelic.hom_action r H (fun w => cmat.mul r (Z w) (K w)) in
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => H w i j)) →
+    (∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => Z w i j)) →
+    (∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => K w i j)) →
+    (cwop.sources d N m A f J u ↔ cwop.sources d N m G (clus.act m C f) J u) ∧
+    cwop.omega d N m A (cwop.act_scalar N0 d s m A) J u f z=
+      cwop.omega d N m G (cwop.act_scalar N0 d s m G) J u (clus.act m C f) z
+  intro hr zr kr
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set m := n*r with hm
+  set S := fun w => cmat.mul r (Z w) (K w) with hS
+  set G := cm_adelic.hom_action r H Z with hG
+  set C := cm_adelic.hom_action r (fun _ => cmat.id) K with hC
+  set A := cm_adelic.hom_action r H S with hA
+  set B := fun w => cmat.mul m (C w) (G w) with hB
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf
+  have left : ∀ X : (ℂ → ℝ) → ℕ → ℕ → ℂ, cm_adelic.right_unitary r X → cm_adelic.left_unitary r X
+    intro X xu w; exact cmat.right_inverse_of_left r (cmat.adj (X (cm_conj_place w))) (X w) (xu w)
+  have su : cm_adelic.right_unitary r S
+    rw [hS]; exact cm_adelic.left_unitary.right r _ (cm_adelic.left_unitary_product r Z K (left Z zu) (left K ku))
+  have sr : ∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => S w i j)
+    intro i ii j jj; rw [hS]; exact cmat.place_product_represented E _ nf r Z K i j (zr i ii) (by intro l ll; exact kr l ll j jj)
+  have gu : cm_adelic.left_unitary m G := by rw [hm,hG]; exact cm_adelic.hom_action.unitary n r H Z hu zu
+  have cu : cm_adelic.left_unitary m C := by rw [hm,hC]; exact cm_adelic.hom_action.unitary n r (fun _ => cmat.id) K (cm_adelic.identity_unitary n) ku
+  have au : cm_adelic.left_unitary m A := by rw [hm,hA]; exact cm_adelic.hom_action.unitary n r H S hu su
+  have bu : cm_adelic.left_unitary m B := by rw [hB]; exact cm_adelic.left_unitary_product m C G cu gu
+  have gr : ∀ i<m, ∀ j<m, cm_finite_phase.represented E (fun w => G w i j)
+    rw [hm,hG]; exact cm_adelic.hom_action.represented E nf.1 n r H Z hr zr
+  have cr : ∀ i<m, ∀ j<m, cm_finite_phase.represented E (fun w => C w i j)
+    have ir : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun _ => cmat.id i j) := by intro i ii j jj; exact cmat.identity_represented E _ nf i j
+    rw [hm,hC]; exact cm_adelic.hom_action.represented E nf.1 n r (fun _ => cmat.id) K ir kr
+  have ar : ∀ i<m, ∀ j<m, cm_finite_phase.represented E (fun w => A w i j)
+    rw [hm,hA]; exact cm_adelic.hom_action.represented E nf.1 n r H S hr sr
+  have br : ∀ i<m, ∀ j<m, cm_finite_phase.represented E (fun w => B w i j)
+    intro i ii j jj; rw [hB]; exact cmat.place_product_represented E _ nf m C G i j (cr i ii) (by intro l ll; exact gr l ll j jj)
+  have cc : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w m (C w)
+    have ic : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n cmat.id := by intro w fw; obtain ⟨p,pw⟩ := fw; exact cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) n
+    rw [hm,hC]; exact cm_adelic.hom_action.compact n r (fun _ => cmat.id) K ic compact
+  have same : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on m (B w) (A w)
+    intro w fw; rw [hB,hA,hC,hG,hS,hm]; exact cm_adelic.hom_action.source_mul n r rp H Z K w
+  have x := cwop.omega.normalized_act_left N0 d s m par G C gu cu cc f J u z
+  rw [←hN,←hE,←hB] at x
+  have cov := x gr cr
+  have scalar := cwop.act_scalar.matrix_congr N0 d s m par B A bu au same; rw [←hN,←hE] at scalar
+  have osc := cwop.omega.matrix_congr d N m B A same f hf (cwop.act_scalar N0 d s m B) J u z
+  rw [scalar br ar] at osc
+  have equiv := cwop.sources.matrix_congr d N m B A same f hf J u
+  constructor
+  · constructor
+    · intro a; exact cov.1.mpr (equiv.mpr a)
+    · intro g; exact equiv.mp (cov.1.mp g)
+  · have ce := scalar br ar
+    have moved := cov.2
+    rw [ce] at moved
+    rw [osc] at moved; exact moved
+
+#axioms cm_adelic.hom_action.source_mul
+#axioms cwop.omega.normalized_hom_source_mul
+
++ SplitPrincipalPlaces.lift_represented (V : SplitPrincipalPlaces) (N0 d s r y : ℕ) (piG : ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in let E := cm_field d N in
+    V.at_split d N piG →
+    (∀ i<V.count, ∀ j<V.count, cm_same_place d N (V.place i) (V.place j) → i=j) →
+    ∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => V.compact_lift d N r y w i j)
+  intro split distinct i ii j jj
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at field
+  have closed := cm_field.conj_closed d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at closed
+  apply cm_finite_phase.represented_of_finite
+  · intro w fw; exact (SplitPrincipalPlaces.lift_field V d N r y w E field closed).1 i j
+  · intro v w fv fw same
+    rw [SplitPrincipalPlaces.lift_same_place V d N r y v w ok.d4 ok.N1_pos distinct (cnf_same.cm_same_place d N v w (by rw [←hE]; exact same))]
+  · use 0; intro p w pw gt; exact (SplitPrincipalPlaces.lift_integral V d N r y p w ok.d4 ok.N1_pos split.valid pw).1 i ii j jj
+
++ FiniteVacuumPacket.value_finite_local (F : FiniteVacuumPacket) (d N : ℕ)
+    (physical : ∀ k<F.terms, ∀ x : (ℂ → ℝ) → ℕ → ℂ, F.phase k x=cm_adelic.translate_phase d N F.coordinates (F.center k) x) :
+    cwop.finite_local F.coordinates F.value
+  intro x y xy
+  rw [←FiniteVacuumPacket.act_vacuum F d N physical]
+  unfold FiniteVacuumPacket.act
+  apply csum.congr; intro k kk
+  have eq := cm_adelic.vacuum_translate.congr_finite d N F.coordinates (F.center k) x y xy
+  unfold cm_adelic.vacuum_translate at eq; rw [eq]
+
+#axioms SplitPrincipalPlaces.lift_represented
+#axioms FiniteVacuumPacket.value_finite_local

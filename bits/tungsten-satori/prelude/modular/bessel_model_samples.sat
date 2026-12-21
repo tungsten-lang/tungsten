@@ -1,0 +1,71 @@
+-- Construct the sampling rules from the same local model that
+-- supplies the discrete series and highest weight coefficients.
+import modular.bessel_graph_model
+import modular.compact_matching_from_gap
+import modular.separated_graph_mass
+import modular.two_factor_scale
+import modular.fixed_compact_averages
+
++ RuleChart.dist.self (U : RuleChart α) (s : box_seminorm U.d U.p) (x : α) :
+    U.dist x x=0
+  have e : (fun i => U.v x i-U.v x i)=(fun _ => 0) := by funext i; ring
+  unfold RuleChart.dist; rw [e,box_seminorm.zero U.d U.p s]
+
++ LaplacePair.geometry.center (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (b : 2400≤P.beta) (x : β) (c : C x) :
+    P.ball j (move x x)
+  obtain ⟨R,A,avg,w⟩ := h.average
+  have u := fcoord.together.norm (P.d+P.r) P.m (P.first j) (P.second j)
+  apply LaplacePair.patch.base P j avg.dim b (move x x)
+  apply LaplacePair.geometry.translate P l l2 C j move h g (2*P.beta) (by linarith) x x c c
+  rw [RuleChart.dist.self (P.both j) u x]; linarith
+
+-> bframe.move (n : ℕ) (X Y : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ := cmat.mul n Y (cmat.inv n X)
+
++ bframe.move.member (n d k : ℕ) (N : ℝ) (size : n=d+(2*k+2))
+    (X Y : ℕ → ℕ → ℂ) (x : bframe.member d k N X) (y : bframe.member d k N Y) :
+    bframe.member d k N (bframe.move n X Y)
+  unfold bframe.move; rw [size]
+  exact bframe.member.mul d k N Y _ y (bframe.member.inv d k N X x)
+
+-> bframe.samples (n d k : ℕ) (N : ℝ) (Q : LaplacePair (ℕ → ℕ → ℂ)) : ℕ → AmpRule (ℕ → ℕ → ℂ) :=
+  Q.sample (bframe.member d k N) (chsp.trunc n) (bframe.move n)
++ bframe.model.geometry (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q) :
+    1≤Q.N ∧ 2400≤Q.beta ∧ Q.factors l (dsnear.axis.test Q.m d a) ∧
+    Q.geometry l (dsnear.axis.test Q.m d a) (bframe.member d k N) (chsp.trunc n) (bframe.move n)
+  obtain ⟨L,dim,bound,lab,v⟩ := h.labels
+  have c := LaplacePair.local_factors.canonical Q d a l h.factors
+  have u := LaplacePair.canonical.fixed Q d a l c L bound lab
+  have w := LaplacePair.fixed.integrals Q d a l u
+  have axis := LaplacePair.integrals.axis Q d a l w L bound lab
+  have s := LaplacePair.axis.standard Q d a l (dsnear.axis.test Q.m d a) axis
+  have nat_bound := (cast_le.real _ _).mpr dim
+  have size : ((Q.d+Q.r+Q.m : ℕ) : ℝ)≤Q.beta := by linarith
+  obtain ⟨factors,up,count⟩ := LaplacePair.standard.bound Q l (dsnear.axis.test Q.m d a) s size
+  have decay : ∀ x, bframe.member d k N x → Q.decay (chsp.trunc n x)*cmat.radius (Q.d+Q.r) (Q.j (chsp.trunc n x))≤2*sqrt ((Q.d+Q.r : ℕ) : ℝ)
+    intro x cx; rw [s.norm (chsp.trunc n x)]; linarith
+  have g := LaplacePair.geometry.standard Q l (dsnear.axis.test Q.m d a) (bframe.member d k N) (chsp.trunc n) (bframe.move n) factors L s.big up dim bound lab (dsnear.axis.test.labels Q.m d a L v) count axis.sign h.cancel decay
+  exact ⟨g.1,by linarith [s.big],factors,g.2⟩
++ bframe.model.separated (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (size : n=d+(2*k+2)) (t : ℕ) :
+    Q.separated (bframe.member d k N) (chsp.trunc n) (bframe.move n) t (bframe.samples n d k N Q t)
+  obtain ⟨pos,b,f,g⟩ := bframe.model.geometry n d k a N p l K Q h
+  have u := bframe.member.one d k N
+  have v := bframe.move.member n d k N size cmat.id cmat.id u u
+  have e := LaplacePair.geometry.center Q l (dsnear.axis.test Q.m d a) (bframe.member d k N) (chsp.trunc n) (bframe.move n) f g b cmat.id u
+  exact LaplacePair.sample.spec Q l (dsnear.axis.test Q.m d a) (bframe.member d k N) (chsp.trunc n) (bframe.move n) f g b _ v e t
+
++ bframe.model.mass (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (size : n=d+(2*k+2)) (G : BesselGraphSum) (samples : G.sample=bframe.samples n d k N Q) :
+    Q.bounds ∧ 1≤Q.N ∧ 16≤Q.beta ∧ (∀ t, (G.sample t).positive (bframe.member d k N)) ∧ G.mass Q (chsp.trunc n)
+  obtain ⟨pos,b,f,g⟩ := bframe.model.geometry n d k a N p l K Q h
+  have r : ∀ t, Q.separated (bframe.member d k N) (chsp.trunc n) (bframe.move n) t (G.sample t)
+    intro t; rw [samples]; exact bframe.model.separated n d k a N p l K Q h size t
+  have z : ∀ t, (G.sample t).positive (bframe.member d k N)
+    intro t; exact LaplacePair.separated.positive Q (bframe.member d k N) (chsp.trunc n) (bframe.move n) t _ (r t)
+  have small := BesselGraphSum.small_mass.of_separated G Q l (dsnear.axis.test Q.m d a) (bframe.member d k N) (chsp.trunc n) (bframe.move n) f g b pos (bframe.move.member n d k N size) r
+  exact ⟨LaplacePair.factors.bounds Q l _ f,pos,by linarith,z,BesselGraphSum.mass.of_small G Q l (dsnear.axis.test Q.m d a) (bframe.member d k N) (chsp.trunc n) z f small⟩

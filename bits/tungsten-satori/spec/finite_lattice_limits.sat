@@ -1,0 +1,7 @@
+import modular.finite_lattice_limits
+
+#axioms finlim.local_entry
+#axioms finlim.both
+#axioms finlim.local_transition
+#axioms finlim.transition
+#axioms finlim.weighted

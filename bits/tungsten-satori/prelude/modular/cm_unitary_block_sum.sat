@@ -1,0 +1,62 @@
+-- Orthogonal direct sums of represented finite adelic unitary matrices.
+import modular.finite_unitary_determinant
+import algebra.weyl_cartan_products
+
++ cmat.block_diag_adj (n : ℕ) (A B : ℕ → ℕ → ℂ) :
+    cmat.adj (cmat.block_diag n A B)=cmat.block_diag n (cmat.adj A) (cmat.adj B)
+  funext i; funext j; unfold cmat.adj cmat.block_diag
+  have zero : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+  by_cases ii : i<n
+  · by_cases jj : j<n
+    · simp only [if_pos ii,if_pos jj,if_pos ii,if_pos jj]
+    · simp only [if_neg jj,if_pos ii,if_pos ii,if_neg jj,zero]
+  · by_cases jj : j<n
+    · simp only [if_pos jj,if_neg ii,if_neg ii,if_pos jj,zero]
+    · simp only [if_neg ii,if_neg jj,if_neg ii,if_neg jj]
+
++ cm_adelic.identity_unitary (n : ℕ) : cm_adelic.left_unitary n (fun _ => cmat.id)
+  intro w i ii j jj
+  rw [cmat.mul_congr_left n (cmat.adj cmat.id) cmat.id cmat.id i j (by intro k kk; exact cmat.adj_id i k)]
+  exact cmat.mul_id_right n cmat.id i j jj
+
++ cmat.identity_represented (E : ℂ → Prop) (rank : ℕ) (nf : cnf E rank) (i j : ℕ) :
+    cm_finite_phase.represented E (fun _ => cmat.id i j)
+  have e : E (cmat.id i j)
+    unfold cmat.id; by_cases eq : i=j
+    · simp only [if_pos eq]; exact nf.1.1.2.1
+    · simp only [if_neg eq]; exact nf.1.1.1
+  exact ⟨(fun _ => cmat.id i j),cm_finite_phase.family.constant E rank nf _ e,by intro w fw; rfl⟩
+
++ cm_adelic.left_unitary.block_diag (n r : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : cm_adelic.left_unitary n A) (b : cm_adelic.left_unitary r B) :
+    cm_adelic.left_unitary (n+r) (fun w => cmat.block_diag n (A w) (B w))
+  intro w i ii j jj
+  rw [cmat.block_diag_adj,cmat.block_diag_mul n r _ _ _ _ i ii j jj,←cmat.block_diag_id n r i ii j jj]
+  unfold cmat.block_diag; by_cases hi : i<n
+  · by_cases hj : j<n
+    · simp only [if_pos hi,if_pos hj,if_pos hi,if_pos hj]; exact a w i hi j hj
+    · simp only [if_pos hi,if_neg hj,if_pos hi,if_neg hj]
+  · by_cases hj : j<n
+    · simp only [if_neg hi,if_pos hj,if_neg hi,if_pos hj]
+    · simp only [if_neg hi,if_neg hj,if_neg hi,if_neg hj]; exact b w (i-n) (by omega) (j-n) (by omega)
+
++ cmat.block_diag_represented (E : ℂ → Prop) (rank n r : ℕ) (nf : cnf E rank) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => A w i j))
+    (b : ∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => B w i j)) :
+    ∀ i<n+r, ∀ j<n+r, cm_finite_phase.represented E (fun w => cmat.block_diag n (A w) (B w) i j)
+  intro i ii j jj; unfold cmat.block_diag
+  have zero : cm_finite_phase.represented E (fun _ => complex.zero) :=
+    ⟨(fun _ => complex.zero),cm_finite_phase.family.constant E rank nf complex.zero nf.1.1.1,by intro w fw; rfl⟩
+  by_cases hi : i<n
+  · by_cases hj : j<n
+    · rw [if_pos hi,if_pos hj]; exact a i hi j hj
+    · rw [if_pos hi,if_neg hj]; exact zero
+  · by_cases hj : j<n
+    · rw [if_neg hi,if_pos hj]; exact zero
+    · rw [if_neg hi,if_neg hj]; exact b (i-n) (by omega) (j-n) (by omega)
+
+#axioms cmat.block_diag_adj
+#axioms cm_adelic.identity_unitary
+#axioms cmat.identity_represented
+#axioms cm_adelic.left_unitary.block_diag
+#axioms cmat.block_diag_represented

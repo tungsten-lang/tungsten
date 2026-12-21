@@ -1,0 +1,40 @@
+import modular.rh_scalar_2
+
+-- SECTION 3: THE COMPACT CASE  (index 1, scalar 1, ω(g) = composition)
+-- ====================================================================================
+
++ cwsc.count_one (J : ℕ → Prop) (h : J 0) : ccm_count 1 J = 1
+  have e := nfmk.count_succ_pos 0 J h
+  rw [nfmk.count_zero] at e
+  exact e
+
++ cwsc.index_compact (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (g w))
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k)) :
+    cwsc.index d (cm_N1 N0 s) n g = 1
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have sc := cwop.sources_vac_compact N0 d s n hP g unit compact
+  rw [cwsc.index_eq N0 d s n hP g unit hgr 1 (fun _ _ _ => complex.zero) sc, cwsc.count_def]
+  apply cwsc.count_one
+  rw [cwsc.nz_def, ccpa.mv_zero, cwop.vac_zero d (cm_N1 N0 s) n hF]
+  exact complex.one_ne_zero
+
++ cwsc.scalar_compact (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (g w))
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k)) :
+    cwsc.scalar d (cm_N1 N0 s) n g = complex.one
+  rw [cwsc.scalar_def, cwsc.index_compact N0 d s n hP g unit compact hgr, cast_one.real, sqrt_one]
+  have e : (1 : ℝ) / 1 = 1 := by norm_num
+  rw [e, complex.of_real_one]
+
+-- With the canonical scalar, ω(g) f = f ∘ g for g compact at every finite place (every reproduced f, every source system).
++ cwsc.omega_agree (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (g w))
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwop.reproduced d (cm_N1 N0 s) n f) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hu : cwop.sources d (cm_N1 N0 s) n g f K u) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwop.omega d (cm_N1 N0 s) n g (cwsc.scalar d (cm_N1 N0 s) n g) K u f z = clus.act n g f z
+  rw [cwsc.scalar_compact N0 d s n hP g unit compact hgr]
+  exact cwop.omega_agree N0 d s n hP g unit compact hgr f hf K u hu z hz
+
+-- ====================================================================================

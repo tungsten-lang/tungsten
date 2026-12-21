@@ -1,0 +1,3 @@
+import modular.class_cell_separation
+
+#axioms amp.cells.separated

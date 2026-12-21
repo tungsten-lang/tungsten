@@ -1,0 +1,220 @@
+-- Rational CM representatives of finite adelic unit cosets with a fixed denominator.
+import modular.divided_vacuum_profile
+import modular.cm_scalar_lattice_index
+
+-> cm_adelic.rational_center (d N r : ℕ) (y : ℕ → ℂ) : (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  cm_adelic.unflatten r (cm_adelic.diagonal d N y)
+
++ cm_adelic.rational_center_entries (d N n r : ℕ) (ok : ctp.field_ok d N) (y : ℕ → ℂ) (rat : cthj.rat_vec d N (n*r) y) :
+    ∀ i<n*r, cm_finite_phase.represented (cm_field d N) (fun w => cm_adelic.flatten r (cm_adelic.rational_center d N r y) w i)
+  intro i ii; unfold cm_adelic.rational_center; rw [cm_adelic.flatten_unflatten]
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have fam := cm_adelic.normalize.family d N ok.prime ok.d4 ok.N1_pos ok.not_dvd (fun _ => y) i (cm_finite_phase.family.constant _ _ nf (y i) (rat.1 i ii))
+  unfold cm_adelic.normalize at fam; exact ⟨fun w => cm_adelic.diagonal d N y w i,fam,by intro w fw; rfl⟩
+
++ cm_adelic.rational_center_coset (d N n r : ℕ) (ok : ctp.field_ok d N) (a b : ℕ → ℂ) (ra : cthj.rat_vec d N (n*r) a) (rb : cthj.rat_vec d N (n*r) b) :
+    let M := cm_adelic.rational_center d N r in cm_adelic.matrix_coset (cm_field d N) n r (M a) (M b) ↔ ctd.lattice d N (n*r) (fun i => complex.add (a i) (complex.neg (b i)))
+  set E := cm_field d N with hE; set m := n*r with hm; set M := cm_adelic.rational_center d N r with hM
+  set delta := fun i => complex.add (a i) (complex.neg (b i)) with hd; set D := cm_adelic.diagonal d N with hD
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at field
+  have member : cthj.rat_vec d N m delta
+    constructor
+    · intro i ii; have ea : E (a i) := by rw [hE]; exact ra.1 i ii
+      have eb : E (b i) := by rw [hE]; exact rb.1 i ii
+      rw [hd,←hE]; exact field.1.2.2.1 (a i) (complex.neg (b i)) ea (field.1.2.2.2.1 (b i) eb)
+    · intro i ii; rw [hd,ra.2 i ii,rb.2 i ii]; ring
+  have flat : ∀ z, cm_adelic.flatten r (M z)=D z := by intro z; rw [hM,hD]; unfold cm_adelic.rational_center; exact cm_adelic.flatten_unflatten r _
+  have eq : cm_adelic.shift (D a) (fun w i => complex.neg (D b w i))=D delta := by funext w; funext i; rw [hD,hd]; unfold cm_adelic.shift cm_adelic.diagonal; ring
+  have fb := cm_adelic.rational_center_entries d N n r ok b (by rw [←hm]; exact rb); simp only [←hm,←hM,←hE,flat] at fb
+  unfold cm_adelic.matrix_coset; rw [←hm,flat,flat]; constructor
+  · intro ball; have box := ball.integral; rw [eq,hD] at box; exact ctd.lattice_of_integral d N m delta member box
+  · intro h; refine ⟨fb,?_⟩; rw [eq,hD]; exact ctd.lattice_integral d N m delta h
+
++ cm_adelic.rational_coset_approximation (d N n r q : ℕ) (ok : ctp.field_ok d N) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let E := cm_field d N in let m := n*r in let z := ccm_box.den q in let x := cm_adelic.flatten r X in
+    (∀ i<m, cm_finite_phase.represented E (fun w => x w i)) → cm_adelic.integral_at cfin_place m (fun w i => complex.mul z (x w i)) →
+    ∃ a, ctd.inv_lattice d N m z a ∧ cm_adelic.matrix_coset E n r X (cm_adelic.rational_center d N r a)
+  intro fx bounded; set E := cm_field d N with hE; set m := n*r with hm; set z := ccm_box.den q with hz; set x := cm_adelic.flatten r X with hx
+  set R := fun (w : ℂ → ℝ) (i : ℕ) => cm_finite_phase.representative E (fun v => x v i) w with hR
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf
+  have spec : ∀ i<m, cm_finite_phase.family E (fun w => R w i) ∧ ∀ w : ℂ → ℝ, cfin_place w → x w i=R w i := by intro i ii; rw [hR]; exact cm_finite_phase.representative_spec E _ (fx i ii)
+  set y := cm_adelic.center_row d N 1 R with hy; set a := fun i => if i<m then y i else complex.zero with ha
+  have law := cm_adelic.center_row.approx d N 1 m ok.prime ok.d4 ok.N1_pos ok.not_dvd (by decide) R (by intro i ii; rw [←hE]; exact (spec i ii).1)
+  have one : ccm_box.den 1=complex.one := by rfl
+  simp only [←hy,←hE,one,complex.one_mul] at law
+  obtain ⟨mem,T,it,err⟩ := law
+  have ai : ∀ i<m, a i=y i := by intro i ii; rw [ha,if_pos ii]
+  have rat : cthj.rat_vec d N m a := by constructor; (intro i ii; rw [ai i ii,←hE]; exact mem i ii); (intro i ii; rw [ha,if_neg (by omega)])
+  set D := cm_adelic.diagonal d N with hD
+  have close : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<m, w (complex.sub (D a w i) (x w i))≤1
+    intro w fw i ii; have eq := err w i ii; unfold cm_adelic.difference at eq; rw [hD] at eq; unfold cm_adelic.diagonal at eq; rw [hD]; unfold cm_adelic.diagonal
+    rw [ai i ii,(spec i ii).2 w fw,eq]; exact it w fw i ii
+  have iz : E z := by rw [hz]; exact csubfield.of_nat_mem E nf.1 q
+  have scaled : cthj.rat_vec d N m (fun i => complex.mul z (a i))
+    constructor; (intro i ii; rw [←hE]; exact nf.1.1.2.2.2.2 _ _ iz (by rw [hE]; exact rat.1 i ii)); (intro i ii; rw [rat.2 i ii,complex.mul_zero])
+  use a; constructor
+  · refine ⟨rat,?_⟩; apply ctd.lattice_of_integral d N m _ scaled
+    intro w fw i ii; obtain ⟨p,pw⟩ := fw
+    have scale := nfres.mul_le_one p w pw z _ (by rw [hz]; exact cpadic_place.nat_le_one p w pw q) (close w ⟨p,pw⟩ i ii)
+    have sum := nfres.add_le p w pw _ _ 1 scale (bounded w ⟨p,pw⟩ i ii)
+    have eq : complex.add (complex.mul z (complex.sub (D a w i) (x w i))) (complex.mul z (x w i))=cm_adelic.diagonal d N (fun i => complex.mul z (a i)) w i := by rw [hD]; unfold cm_adelic.diagonal; ring
+    rw [eq] at sum; exact sum
+  · unfold cm_adelic.matrix_coset; simp only [←hm,←hx]; refine ⟨?_,?_⟩
+    · have h := cm_adelic.rational_center_entries d N n r ok a (by rw [←hm]; exact rat); rw [←hE,←hm] at h; exact h
+    · unfold cm_adelic.rational_center; rw [cm_adelic.flatten_unflatten,←hD]; intro w fw i ii; obtain ⟨p,pw⟩ := fw
+      have eq : ∀ u v : ℂ, complex.add u (complex.neg v)=complex.neg (complex.sub v u) := by intro u v; ring
+      unfold cm_adelic.shift; rw [eq,cpadic_place.neg p w pw]; exact close w ⟨p,pw⟩ i ii
+
+#axioms cm_adelic.rational_center_entries
+#axioms cm_adelic.rational_center_coset
+#axioms cm_adelic.rational_coset_approximation
+
++ cm_adelic.rational_unit_cosets (d N n r q p : ℕ) (ok : ctp.field_ok d N) (y : ℕ → ℕ → ℂ) :
+    let E := cm_field d N in let m := n*r in let z := ccm_box.den q in let M := cm_adelic.rational_center d N r in
+    ctd.rep_system (ctd.inv_lattice d N m z) (ctd.lattice d N m) p y →
+    ∀ X, (∀ i<m, cm_finite_phase.represented E (fun w => cm_adelic.flatten r X w i)) →
+    cm_adelic.integral_at cfin_place m (fun w i => complex.mul z (cm_adelic.flatten r X w i)) →
+    ∃ i, i<p ∧ cm_adelic.matrix_coset E n r X (M (y i)) ∧ ∀ j<p, cm_adelic.matrix_coset E n r X (M (y j)) → j=i
+  intro table X fx bounded; set E := cm_field d N with hE; set m := n*r with hm; set z := ccm_box.den q with hz; set M := cm_adelic.rational_center d N r with hM
+  have approx := cm_adelic.rational_coset_approximation d N n r q ok X; simp only [←hE,←hm,←hz,←hM] at approx
+  obtain ⟨a,fa,close⟩ := approx fx bounded
+  have row : ∀ j<p, cm_adelic.matrix_coset E n r X (M (y j)) ↔ ctd.lattice d N m (fun l => complex.add (a l) (complex.neg (y j l)))
+    intro j jj; have h := cm_adelic.rational_center_coset d N n r ok a (y j) (by rw [←hm]; exact fa.1) (by rw [←hm]; exact (table.mem j jj).1)
+    rw [←hM,←hE,←hm] at h; rw [cm_adelic.same_matrix_coset E n r X (M a) (M (y j)) close]; exact h
+  obtain ⟨i,ii,cell,unique⟩ := table.unique a fa; exact ⟨i,ii,(row i ii).mpr cell,by intro j jj cj; exact unique j jj ((row j jj).mp cj)⟩
+
+#axioms cm_adelic.rational_unit_cosets
+
++ cm_adelic.kernel_zero_off_coset (d N n r : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (fy : ∀ i<n*r, cm_finite_phase.represented (cm_field d N) (fun w => cm_adelic.flatten r Y w i)) (off : ¬cm_adelic.matrix_coset (cm_field d N) n r X Y) :
+    cm_adelic.translated_vacuum_kernel d N n r X Y=complex.zero
+  by_contra nz; apply off; apply (cm_adelic.matrix_coset_entries (cm_field d N) n r X Y).mpr; refine ⟨fy,?_⟩
+  intro w fw i ii j jj; obtain ⟨p,pw⟩ := fw; exact cm_adelic.kernel_entry_distance d N n r X Y nz p w pw i ii j jj
+
++ SplitDividedLattice.lattice_site_denominator (L : SplitDividedLattice (ℂ → ℝ)) (r q : ℕ) (E : ℂ → Prop) (factor : L.factors)
+    (gamma : ∀ p w, cpadic_place p w → cmat.is_val_int w L.rank (cmat.scalar_multiple (ccm_box.den q) (L.gamma w))) (X W : (ℂ → ℝ) → ℕ → ℕ → ℂ) (site : L.lattice_site E r X W) :
+    cm_adelic.integral_at cfin_place (L.rank*r) (fun w i => complex.mul (ccm_box.den q) (cm_adelic.flatten r X w i))
+  set n := L.rank with hn; set z := ccm_box.den q with hz; set Y := L.inverse_action W with hY
+  have delta := ((cm_adelic.matrix_coset_entries E n r X W).mp (by rw [hn]; exact site.1)).2; have inside := site.2; simp only [←hn,←hY] at inside
+  have box : ∀ p w, cpadic_place p w → ∀ i<n, ∀ j<r, w (complex.mul z (W w i j))≤1
+    intro p w pw i ii j jj
+    have undo := cmat.place_cancel_left n L.gamma L.inverse W (by intro v; rw [hn]; exact (SplitDividedLattice.unitary L v factor).1) w i ii j
+    unfold cmat.place_product at undo; have eq : cmat.mul n (L.gamma w) (Y w) i j=W w i j := by rw [hY]; unfold SplitDividedLattice.inverse_action; rw [←hn]; exact undo
+    have bound := is_ultrametric_norm.matrix_product_le w (cpadic_place.ultrametric p w pw) n (cmat.scalar_multiple z (L.gamma w)) (Y w) i j 1 1 (by decide) (by decide) (gamma p w pw i ii) (by intro k kk; exact inside w ⟨p,pw⟩ k kk j jj)
+    rw [cmat.scalar_multiple_mul] at bound; unfold cmat.scalar_multiple at bound; rw [eq] at bound; exact bound
+  have mat : cmat.integral_box cfin_place n r (fun w => cmat.scalar_multiple z (X w))
+    intro w fw i ii j jj; obtain ⟨p,pw⟩ := fw
+    have scale := nfres.mul_le_one p w pw z _ (by rw [hz]; exact cpadic_place.nat_le_one p w pw q) (delta w ⟨p,pw⟩ i ii j jj)
+    have plus := nfres.add_le p w pw _ _ 1 scale (box p w pw i ii j jj)
+    have undo : ∀ a b c : ℂ, complex.add (complex.mul c (complex.sub a b)) (complex.mul c b)=complex.mul c a := by intro a b c; ring
+    rw [undo] at plus; exact plus
+  have flat := (cm_adelic.flatten_box n r (fun w => cmat.scalar_multiple z (X w))).mpr mat
+  unfold cm_adelic.flatten cmat.scalar_multiple at flat; unfold cm_adelic.flatten; exact flat
+
+#axioms cm_adelic.kernel_zero_off_coset
+#axioms SplitDividedLattice.lattice_site_denominator
+
+-- The table stores one sample per rational unit coset and uses physical Heisenberg translates.
+-> cm_adelic.rational_vacuum_packet (d N n r p : ℕ) (y : ℕ → ℕ → ℂ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) : FiniteVacuumPacket :=
+  let a := fun j w i => complex.neg (cm_adelic.diagonal d N (y j) w i) in
+  FiniteVacuumPacket.mk (n*r) p a (fun j => g (cm_adelic.rational_center d N r (y j))) (fun j => cm_adelic.translate_phase d N (n*r) (a j))
+
++ cm_adelic.rational_packet_kernel (d N n r p : ℕ) (y : ℕ → ℕ → ℂ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let F := cm_adelic.rational_vacuum_packet d N n r p y g in let M := cm_adelic.rational_center d N r in
+    F.act d N (cm_adelic.vacuum d N (n*r)) (cm_adelic.flatten r X)=csum p (fun j => complex.mul (g (M (y j))) (cm_adelic.translated_vacuum_kernel d N n r X (M (y j))))
+  set F := cm_adelic.rational_vacuum_packet d N n r p y g with hF; set M := cm_adelic.rational_center d N r with hM
+  have terms : F.terms=p := by rw [hF]; rfl
+  have dim : F.coordinates=n*r := by rw [hF]; rfl
+  have coef : F.coefficient=(fun j => g (M (y j))) := by rw [hF,hM]; rfl
+  have center : F.center=(fun j w i => complex.neg (cm_adelic.diagonal d N (y j) w i)) := by rw [hF]; rfl
+  unfold FiniteVacuumPacket.act; rw [terms,dim,coef,center]; apply csum.congr; intro j jj; congr 1; unfold cm_adelic.translated_vacuum_kernel; rw [hM]; unfold cm_adelic.rational_center; rw [cm_adelic.flatten_unflatten]
+
++ SplitDividedLattice.vacuum_boundary.expand (L : SplitDividedLattice (ℂ → ℝ)) (d N r q p : ℕ) (ok : ctp.field_ok d N) (fac : L.factors) (beta : ℂ)
+    (y : ℕ → ℕ → ℂ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let n := L.rank in let m := n*r in let E := cm_field d N in let F := cm_adelic.rational_vacuum_packet d N n r p y g in
+    L.vacuum_boundary d N r beta g → (∀ p w, cpadic_place p w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den q) (L.gamma w))) →
+    ctd.rep_system (ctd.inv_lattice d N m (ccm_box.den q)) (ctd.lattice d N m) p y → (∀ i<m, cm_finite_phase.represented E (fun w => cm_adelic.flatten r X w i)) →
+    F.act d N (cm_adelic.vacuum d N m) (cm_adelic.flatten r X)=g X
+  intro bd gamma table fx; set n := L.rank with hn; set m := n*r with hm; set E := cm_field d N with hE; set M := cm_adelic.rational_center d N r with hM
+  set K := cm_adelic.translated_vacuum_kernel d N n r X with hK; set term := fun j => complex.mul (g (M (y j))) (K (M (y j))) with hterm
+  have form := cm_adelic.rational_packet_kernel d N n r p y g X; simp only [←hM,←hm,←hK,←hterm] at form
+  rw [form]; set cell := fun j => cm_adelic.matrix_coset E n r X (M (y j)) with hcell
+  have vanish : ∀ j<p, ¬cell j → term j=complex.zero
+    intro j jj off; have fy := cm_adelic.rational_center_entries d N n r ok (y j) (by rw [←hm]; exact (table.mem j jj).1); simp only [←hE,←hm,←hM] at fy
+    have law := cm_adelic.kernel_zero_off_coset d N n r X (M (y j)); simp only [←hE,←hm,←hK,←hcell] at law
+    rw [hcell] at off; rw [hterm,law fy off,complex.mul_zero]
+  have unique := cm_adelic.rational_unit_cosets d N n r q p ok y; simp only [←hE,←hm,←hM] at unique
+  by_cases bounded : cm_adelic.integral_at cfin_place m (fun w i => complex.mul (ccm_box.den q) (cm_adelic.flatten r X w i))
+  · obtain ⟨i,ii,hit,only⟩ := unique table X fx bounded
+    have sum : csum p term=term i
+      rw [←csum.single p i term ii]; apply csum.congr; intro j jj
+      by_cases eq : j=i; (rw [if_pos eq]); (rw [if_neg eq]; exact vanish j jj (by intro cj; rw [hcell] at cj; exact eq (only j jj cj)))
+    have on := bd.ordinary; simp only [←hn,←hm,←hE] at on
+    rw [sum,hterm,hK,complex.mul_comm,on X (M (y i)) fx hit]
+  · have vzero : g X=complex.zero
+      apply bd.outside X (by rw [←hE,←hn,←hm]; exact fx); intro witness; obtain ⟨W,sw⟩ := witness
+      have ready := SplitDividedLattice.lattice_site_denominator L r q (cm_field d N) fac (by rw [←hn]; exact gamma) X W sw; rw [←hn,←hm] at ready; exact bounded ready
+    have missing : ∀ j<p, term j=complex.zero
+      intro j jj; by_cases yes : cell j
+      · have on := bd.ordinary; simp only [←hn,←hm,←hE] at on; rw [hcell] at yes; rw [hterm,hK,complex.mul_comm,on X (M (y j)) fx yes,vzero]
+      · exact vanish j jj yes
+    rw [csum.zero_of_all_zero p term missing,vzero]
+
+#axioms cm_adelic.rational_packet_kernel
+#axioms SplitDividedLattice.vacuum_boundary.expand
+
+-> SplitDividedLattice.lattice_coefficient (L : SplitDividedLattice (ℂ → ℝ)) (d N r : ℕ) (beta : ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  complex.mul (complex.inv (complex.conj beta)) (L.mode_value d N r X (fun _ _ => complex.zero))
+
++ SplitDividedLattice.vacuum_boundary.coefficient (L : SplitDividedLattice (ℂ → ℝ)) (d N r : ℕ) (ok : ctp.field_ok d N) (beta : ℂ)
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (bd : L.vacuum_boundary d N r beta g) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (fx : ∀ i<L.rank*r, cm_finite_phase.represented (cm_field d N) (fun w => cm_adelic.flatten r X w i)) : L.lattice_coefficient d N r beta X=g X
+  set E := cm_field d N with hE; set n := L.rank with hn; set m := n*r with hm; set a := fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero with ha
+  set site := L.mode_site E r X a with hs
+  have convert : ∀ W, site W ↔ L.lattice_site E r X W := by intro W; rw [hs,ha]; exact SplitDividedLattice.zero_mode_site L E r X W
+  have b0 := bd.ordinary; have b1 := bd.divided; have b2 := bd.outside; simp only [←hE,←hn,←hm] at b0 b1 b2
+  unfold SplitDividedLattice.lattice_coefficient SplitDividedLattice.mode_value; simp only [←hE,←ha,←hs]
+  by_cases hit : ∃ W, site W
+  · rw [if_pos hit]; set W := choice site with hW; have live := (convert W).mp (by rw [hW]; exact choice.spec site hit)
+    unfold SplitDividedLattice.lattice_site at live; rw [←hn] at live
+    have fw := ((cm_adelic.matrix_coset_entries E n r X W).mp live.1).1; rw [←hm] at fw
+    have value := b0 X W fx live.1; rw [b1 W fw live.2] at value
+    rw [←value]; unfold SplitDividedLattice.mode_amplitude; simp only [←hE,←ha,←hs,←hW,←hn,←hm]
+    rw [ha,cm_adelic.vacuum_translate_zero d N m ok.prime ok.d4 ok.N1_pos ok.not_dvd]; ring
+  · have empty : ¬∃ W, L.lattice_site E r X W := by intro hw; obtain ⟨W,sw⟩ := hw; exact hit ⟨W,(convert W).mpr sw⟩
+    rw [if_neg hit,complex.mul_zero,b2 X fx empty]
+
++ SplitDividedLattice.vacuum_boundary.packet_expansion (L : SplitDividedLattice (ℂ → ℝ)) (d N r q p : ℕ) (ok : ctp.field_ok d N) (fac : L.factors) (beta : ℂ)
+    (y : ℕ → ℕ → ℂ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) :
+    let n := L.rank in let m := n*r in let E := cm_field d N in let F := cm_adelic.rational_vacuum_packet d N n r p y (L.lattice_coefficient d N r beta) in
+    L.vacuum_boundary d N r beta g → (∀ p w, cpadic_place p w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den q) (L.gamma w))) →
+    ctd.rep_system (ctd.inv_lattice d N m (ccm_box.den q)) (ctd.lattice d N m) p y → F.terms=p ∧ F.coordinates=m ∧ F.act d N (cm_adelic.vacuum d N m)=F.value ∧
+      ∀ X, (∀ i<m, cm_finite_phase.represented E (fun w => cm_adelic.flatten r X w i)) → F.value (cm_adelic.flatten r X)=g X
+  intro bd gamma table; set n := L.rank with hn; set m := n*r with hm; set E := cm_field d N with hE
+  set c := L.lattice_coefficient d N r beta with hc; set F := cm_adelic.rational_vacuum_packet d N n r p y c with hF
+  have dims : F.coordinates=m := by rw [hF,hm]; rfl
+  have act : F.act d N (cm_adelic.vacuum d N m)=F.value
+    rw [←dims]; apply FiniteVacuumPacket.act_vacuum; intro j jj z; rw [hF]; rfl
+  refine ⟨by rw [hF]; rfl,dims,act,?_⟩; intro X fx
+  have law := SplitDividedLattice.vacuum_boundary.expand L d N r q p ok fac beta y g X; simp only [←hn,←hm,←hE] at law
+  have target := law bd gamma table fx
+  set M := cm_adelic.rational_center d N r with hM
+  have coord : ∀ j<p, c (M (y j))=g (M (y j))
+    intro j jj; have fy := cm_adelic.rational_center_entries d N n r ok (y j) (by rw [←hm]; exact (table.mem j jj).1)
+    rw [hc]; apply SplitDividedLattice.vacuum_boundary.coefficient L d N r ok beta g bd (M (y j)); rw [←hn,hM]; exact fy
+  have left := cm_adelic.rational_packet_kernel d N n r p y c X; simp only [←hF,←hm,←hM,act] at left
+  have right := cm_adelic.rational_packet_kernel d N n r p y g X; simp only [←hm,←hM] at right
+  rw [←target,left,right]; apply csum.congr; intro j jj; rw [coord j jj]
+
+#axioms SplitDividedLattice.vacuum_boundary.coefficient
+#axioms SplitDividedLattice.vacuum_boundary.packet_expansion
+
++ SplitDividedLattice.vacuum_boundary.congr (L : SplitDividedLattice (ℂ → ℝ)) (d N r : ℕ) (beta : ℂ)
+    (g f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (bd : L.vacuum_boundary d N r beta g)
+    (same : ∀ X, (∀ i<L.rank*r, cm_finite_phase.represented (cm_field d N) (fun w => cm_adelic.flatten r X w i)) → f X=g X) : L.vacuum_boundary d N r beta f
+  refine ⟨?_,?_,?_⟩
+  · intro X W fx cell; have fw := ((cm_adelic.matrix_coset_entries (cm_field d N) L.rank r X W).mp cell).1; rw [same X fx,same W fw,bd.ordinary X W fx cell]
+  · intro W fw iw; rw [same W fw,bd.divided W fw iw]
+  · intro X fx off; rw [same X fx,bd.outside X fx off]
+
+#axioms SplitDividedLattice.vacuum_boundary.congr

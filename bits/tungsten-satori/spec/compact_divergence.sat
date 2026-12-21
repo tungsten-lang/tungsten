@@ -1,0 +1,5 @@
+import modular.compact_divergence
+
+#axioms AmpRule.zero.null
+#axioms AmpRule.zero.sum
+#axioms pair_diff.has.divergence

@@ -1,0 +1,419 @@
+-- The θ-equivariance constant κ(γ) of the finite Weil operator with the CANONICAL scalar (K2 of the Theorem A gap map,
+-- satori-rh/THEOREM_A_CM_MAP.md, "Equivariance verdict").  Conventions of modular/cm_weil_scalar.sat (cwsc.): for a rational
+-- unitary γ (entries in E = cm_field, `cmat.is_unitary n cmat.id γ`), c(γ) = `cwsc.scalar` = [Λ : Λ ∩ γΛ]^(−1/2) and
+-- Θ_(ω(γ) vac) = κ Θ_(vac ∘ γ) (`cwte.theta_omega_vac`).
+--
+-- This module proves (0 custom axioms):
+--   1. κ(γ) AS A FUNCTION OF γ.  `cwka.kappa d N n γ` (a chosen κ for the chosen source system `cwsc.src`):
+--      Θ_(ω(γ) vac) = κ(γ) Θ_(vac ∘ γ) for EVERY source system (`cwka.kappa_spec`), and κ(γ) is the ONLY such scalar once
+--      Θ_vac ≢ 0 (`cwka.kappa_unique`).  So κ depends on γ alone (not on the source system), given Θ_vac ≢ 0.
+--      VALUE FORMULA: κ(γ) Θ_vac(0) = ∑_k coef_k (T_(−ŷ_k) Θ_vac)(0) = Θ_(ω(γ) vac)(0) (`cwka.kappa_at_zero`), i.e. κ(γ) is
+--      c(γ) times a combination of theta values at torsion points divided by the theta-null, when Θ_vac(0) ≠ 0.
+--   2. INVERSE: κ(γ) κ(γ†) = 1 (`cwka.kappa_inv`, from `cwsc.kappa_inverse`).
+--   3. COMPACT CASE: κ(γ) = 1 when γ ∈ GL_n(O_w) at every finite place (`cwka.kappa_compact`).
+--   4. COMPACT INVARIANCE: κ(h γ) = κ(γ) = κ(γ h) for rational unitary h compact at every finite place
+--      (`cwka.kappa_mul_compact_left`, `cwka.kappa_mul_compact_right`).
+--   5. INVOLUTIONS: if γ† = h γ h' with h, h' rational unitary and compact (in particular γ† = γ, i.e. γ² = 1), then
+--      κ(γ)² = 1, so κ(γ) = ±1 (`cwka.kappa_sq_of_adj`, `cwka.kappa_pm_of_adj`, `cwka.kappa_involution`; the hypotheses
+--      γ† = γ, γ† = h γ h' are equalities of functions ℕ → ℕ → ℂ, so pad matrices by 0 outside the n × n block):
+--      |κ(γ)| = 1 and v(κ(γ)) = 1 at EVERY p-adic place, for every p (`cwka.kappa_involution_padic`, `cwka.kappa_involution_abs`), and the transport scalar
+--      μ = κ(γ) c(γ) is a p-adic unit when γ, γ† are integral above p (`cwka.transport_unit_involution`).
+--
+-- What is NOT proved, and why (deviation from the brief).  (a) An explicit value of κ(γ) for general γ.  Every identity
+-- available from Heisenberg covariance and the dimension-one theorem is homogeneous in the finite data; κ(γ) is fixed only
+-- through the archimedean rotation y ↦ arch(γ†) y, e.g. κ(γ) Θ_vac(0) = c(γ) ∑_k e_k (T_(−u_k) Θ_vac)(0) (theta values at
+-- torsion points over the theta-null), and Lean's exact equivariance puts the missing phase into the splitting character
+-- υ(det γ) of Lean's Δ_f, which is not in Satori's prelude.  (b) v(κ(γ)) = 1 for general p-integral γ: the products
+-- κ(γ)κ(γ†) = 1, compact invariance and the involution case are proved, but these cannot reach γ = diag(ζ, 1, …) with
+-- ζ ∈ E¹ not a root of unity: involutions have det ±1 and rational unitary matrices compact at every finite place have det a
+-- root of unity, so such γ is not in the group they generate (and no two-factor cocycle for non-compact factors is proved).
+-- This determinant part is where Lean's υ(det) phase lives; its p-adic size is a CM Hecke-character statement, out of
+-- reach here.  (c) |κ(γ)| = 1 for general γ (needs κ(γ†) = conj κ(γ), an L² statement on theta functions).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_weil_scalar
+
+-- ====================================================================================
+-- SECTION 1: κ(γ) AS A FUNCTION OF γ
+-- ====================================================================================
+
+-- κ satisfies the equivariance relation for the chosen source system of (γ, vac), with the canonical scalar.
+-> cwka.is_kappa (d N n : ℕ) (γ : ℕ → ℕ → ℂ) (κ : ℂ) : Prop :=
+  ∀ y : ℕ → ℂ, ctd.theta d N n (cwop.omega d N n (fun _ => γ) (cwsc.scalar d N n (fun _ => γ)) (cwsc.src d N n (fun _ => γ)).1 (cwsc.src d N n (fun _ => γ)).2 (cm_adelic.vacuum d N n)) y = complex.mul κ (ctd.theta d N n (clus.act n (fun _ => γ) (cm_adelic.vacuum d N n)) y)
+
+-> cwka.kappa (d N n : ℕ) (γ : ℕ → ℕ → ℂ) : ℂ := choice (cwka.is_kappa d N n γ)
+
++ cwka.kappa_def (d N n : ℕ) (γ : ℕ → ℕ → ℂ) : cwka.kappa d N n γ = choice (cwka.is_kappa d N n γ) := by rfl
+
+-- Θ_(ω(γ) vac) = κ(γ) Θ_(vac ∘ γ) for every source system (K, u) of (γ, vac), with the canonical scalar c(γ).
++ cwka.kappa_spec (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u) (y : ℕ → ℂ) :
+    ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)) K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y =
+      complex.mul (cwka.kappa d (cm_N1 N0 s) n γ) (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have unit := cwte.unit n γ hu
+  have hgr := cwte.rep_const d (cm_N1 N0 s) n hF γ hE
+  have sp := cwsc.src_spec N0 d s n hP (fun _ => γ) unit hgr
+  have uni := cwte.theta_omega_vac_uniform N0 d s n hP hn γ hu hE (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ))
+  obtain ⟨κ0, hκ0⟩ := uni
+  have ex : ∃ κ : ℂ, cwka.is_kappa d (cm_N1 N0 s) n γ κ
+    refine ⟨κ0, ?_⟩
+    unfold cwka.is_kappa
+    intro y'
+    exact hκ0 _ _ sp y'
+  have hk := choice.spec (cwka.is_kappa d (cm_N1 N0 s) n γ) ex
+  have hk2 : cwka.is_kappa d (cm_N1 N0 s) n γ (cwka.kappa d (cm_N1 N0 s) n γ) := hk
+  have same : ∀ q : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n q → cwop.omega d (cm_N1 N0 s) n (fun _ => γ) (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)) K u (cm_adelic.vacuum d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s) q) = cwop.omega d (cm_N1 N0 s) n (fun _ => γ) (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)) (cwsc.src d (cm_N1 N0 s) n (fun _ => γ)).1 (cwsc.src d (cm_N1 N0 s) n (fun _ => γ)).2 (cm_adelic.vacuum d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s) q)
+    intro q hq
+    exact cwop.omega_indep N0 d s n hP (fun _ => γ) unit hgr (cm_adelic.vacuum d (cm_N1 N0 s) n) (cwop.repro_vac N0 d s n hP) (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)) K _ u _ hus sp (cm_adelic.diagonal d (cm_N1 N0 s) q) (csdr.rep_pt_diag d (cm_N1 N0 s) n hF q hq)
+  have tc := clus.theta_congr d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)) K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)) (cwsc.src d (cm_N1 N0 s) n (fun _ => γ)).1 (cwsc.src d (cm_N1 N0 s) n (fun _ => γ)).2 (cm_adelic.vacuum d (cm_N1 N0 s) n)) same y
+  rw [tc]
+  exact hk2 y
+
+-- Θ_vac(y0) ≠ 0 ⇒ Θ_(vac ∘ γ)(arch(γ†) y0) ≠ 0.
++ cwka.theta_act_ne (N0 d s n : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (y0 : ℕ → ℂ)
+    (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) :
+    ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) (clus.arch d (cm_N1 N0 s) n (cmat.adj γ) y0) ≠ complex.zero
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hEd := cwte.adj_field d (cm_N1 N0 s) n hF γ hE
+  have e := cwte.theta_act_arch d (cm_N1 N0 s) n hF γ hu hE (cm_adelic.vacuum d (cm_N1 N0 s) n) (clus.local_vacuum d (cm_N1 N0 s) n) (clus.arch d (cm_N1 N0 s) n (cmat.adj γ) y0)
+  have r : ∀ i < n, ∀ j < n, cmat.mul n γ (cmat.adj γ) i j = cmat.id i j
+    intro i hi j hj
+    exact cmat.unitary_right_gram n γ hu i j hi hj
+  have l := cdo.loc_theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) _ y0 (cwte.arch_inv d (cm_N1 N0 s) n hF γ (cmat.adj γ) hE hEd r y0)
+  rw [e, l]
+  exact h0
+
+-- UNIQUENESS: any κ with Θ_(ω(γ) vac) = κ Θ_(vac ∘ γ) (canonical scalar, any source system) is κ(γ), once Θ_vac ≢ 0.
++ cwka.kappa_unique (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u) (κ : ℂ)
+    (hκ : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)) K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul κ (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y))
+    (y0 : ℕ → ℂ) (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) :
+    κ = cwka.kappa d (cm_N1 N0 s) n γ
+  have ne := cwka.theta_act_ne N0 d s n hP γ hu hE y0 h0
+  have a := hκ (clus.arch d (cm_N1 N0 s) n (cmat.adj γ) y0)
+  have b := cwka.kappa_spec N0 d s n hP hn γ hu hE K u hus (clus.arch d (cm_N1 N0 s) n (cmat.adj γ) y0)
+  rw [a] at b
+  exact cwsc.alg_cancel _ _ _ ne b
+
+-- THE VALUE FORMULA: κ(γ) Θ_vac(0) = Θ_(ω(γ) vac)(0) = ∑_k coef_k (T_(−ŷ_k) Θ_vac)(0)  (vac ∘ γ and vac have the same Θ at
+-- y = 0, since arch(γ†) fixes 0).  So κ(γ) = c(γ) ∑_k vac(γ u_k) K(u_k, α⁻¹ŷ_k)⁻¹ (T_(−ŷ_k) Θ_vac)(0) / Θ_vac(0) when the
+-- theta-null Θ_vac(0) is non-zero: theta values at torsion points over the theta-null.
++ cwka.kappa_at_zero (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u) :
+    complex.mul (cwka.kappa d (cm_N1 N0 s) n γ) (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ => complex.zero)) =
+      csum K (fun k => cwte.shifted d (cm_N1 N0 s) n (cwte.ocoef d (cm_N1 N0 s) n (fun _ => γ) (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)) u (cm_adelic.vacuum d (cm_N1 N0 s) n)) u k (fun _ => complex.zero))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have a := cwka.kappa_spec N0 d s n hP hn γ hu hE K u hus (fun _ => complex.zero)
+  have e := cwte.theta_act_arch d (cm_N1 N0 s) n hF γ hu hE (cm_adelic.vacuum d (cm_N1 N0 s) n) (clus.local_vacuum d (cm_N1 N0 s) n) (fun _ => complex.zero)
+  have z : ∀ p < euler_totient (cm_N1 N0 s) * n, clus.arch d (cm_N1 N0 s) n γ (fun _ => complex.zero) p = complex.zero
+    intro p hp
+    rw [clus.arch_eval d (cm_N1 N0 s) n γ _ p hp]
+    apply csum.zero_of_all_zero
+    intro k hk
+    exact complex.mul_zero _
+  have l := cdo.loc_theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) _ _ z
+  rw [e, l] at a
+  rw [← a, cwte.theta_omega_expand N0 d s n hP hn (fun _ => γ) _ K u hus.rep (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ => complex.zero)]
+
+-- ====================================================================================
+-- SECTION 2: κ(γ) κ(γ†) = 1 AND THE COMPACT CASE
+-- ====================================================================================
+
+-- κ(γ) κ(γ†) = 1 (canonical scalars, Θ_vac ≢ 0).
++ cwka.kappa_inv (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (y0 : ℕ → ℂ)
+    (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) :
+    complex.mul (cwka.kappa d (cm_N1 N0 s) n γ) (cwka.kappa d (cm_N1 N0 s) n (cmat.adj γ)) = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hEd := cwte.adj_field d (cm_N1 N0 s) n hF γ hE
+  have hud := cmat.unitary_adjoint n γ hu
+  have unit := cwte.unit n γ hu
+  have unit' := cwte.unit n (cmat.adj γ) hud
+  have hgr := cwte.rep_const d (cm_N1 N0 s) n hF γ hE
+  have hgr' := cwte.rep_const d (cm_N1 N0 s) n hF (cmat.adj γ) hEd
+  have sp := cwsc.src_spec N0 d s n hP (fun _ => γ) unit hgr
+  have sp' := cwsc.src_spec N0 d s n hP (fun _ => cmat.adj γ) unit' hgr'
+  have k1 := cwka.kappa_spec N0 d s n hP hn γ hu hE _ _ sp
+  have k2 := cwka.kappa_spec N0 d s n hP hn (cmat.adj γ) hud hEd _ _ sp'
+  exact cwsc.kappa_inverse N0 d s n hP hn γ hu hE _ _ _ _ sp sp' _ _ k1 k2 y0 h0
+
+-- κ(γ) = 1 for γ compact at every finite place (c(γ) = 1 and ω(γ) vac = vac ∘ γ).
++ cwka.kappa_compact (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n γ) (y0 : ℕ → ℂ)
+    (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) :
+    cwka.kappa d (cm_N1 N0 s) n γ = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have unit := cwte.unit n γ hu
+  have hgr := cwte.rep_const d (cm_N1 N0 s) n hF γ hE
+  have sc := cwop.sources_vac_compact N0 d s n hP (fun _ => γ) unit compact
+  have hκ : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)) 1 (fun _ _ _ => complex.zero) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul complex.one (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y)
+    intro y
+    rw [complex.one_mul]
+    apply clus.theta_congr
+    intro q hq
+    exact cwsc.omega_agree N0 d s n hP (fun _ => γ) unit compact hgr (cm_adelic.vacuum d (cm_N1 N0 s) n) (cwop.repro_vac N0 d s n hP) 1 (fun _ _ _ => complex.zero) sc (cm_adelic.diagonal d (cm_N1 N0 s) q) (csdr.rep_pt_diag d (cm_N1 N0 s) n hF q hq)
+  have e := cwka.kappa_unique N0 d s n hP hn γ hu hE 1 (fun _ _ _ => complex.zero) sc complex.one hκ y0 h0
+  exact e.symm
+
+-- ====================================================================================
+-- SECTION 3: INVOLUTIONS — κ(γ) = ±1
+-- ====================================================================================
+
++ cwka.alg_sq_one (z : ℂ) (h : complex.mul z z = complex.one) : z = complex.one ∨ z = complex.neg complex.one
+  by_contra no
+  have a : z ≠ complex.one
+    intro e
+    apply no
+    left
+    exact e
+  have b : z ≠ complex.neg complex.one
+    intro e
+    apply no
+    right
+    exact e
+  have a1 : complex.sub z complex.one ≠ complex.zero
+    intro e
+    apply a
+    have r : z = complex.add (complex.sub z complex.one) complex.one := by ring
+    rw [r, e]
+    ring
+  have b1 : complex.add z complex.one ≠ complex.zero
+    intro e
+    apply b
+    have r : z = complex.sub (complex.add z complex.one) complex.one := by ring
+    rw [r, e]
+    ring
+  have m := complex.mul_ne_zero _ _ a1 b1
+  apply m
+  have f : complex.mul (complex.sub z complex.one) (complex.add z complex.one) = complex.sub (complex.mul z z) complex.one := by ring
+  rw [f, h, complex.sub_self]
+
++ cwka.abs_one : complex.abs complex.one = 1
+  have hsq : complex.abs complex.one * complex.abs complex.one = 1 * 1 := by rw [complex.abs_sq]; unfold complex.norm_sq; simp
+  exact eq_of_sq_eq_nonneg (complex.abs complex.one) 1 (complex.abs_nonneg complex.one) (by decide) hsq
+
+-- γ† = γ (γ² = 1): κ(γ)² = 1.
++ cwka.kappa_sq_involution (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (hsym : cmat.adj γ = γ) (y0 : ℕ → ℂ)
+    (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) :
+    complex.mul (cwka.kappa d (cm_N1 N0 s) n γ) (cwka.kappa d (cm_N1 N0 s) n γ) = complex.one
+  have i := cwka.kappa_inv N0 d s n hP hn γ hu hE y0 h0
+  rw [hsym] at i
+  exact i
+
+-- INVOLUTIONS: γ† = γ ⇒ κ(γ) = ±1.
++ cwka.kappa_involution (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (hsym : cmat.adj γ = γ) (y0 : ℕ → ℂ)
+    (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) :
+    cwka.kappa d (cm_N1 N0 s) n γ = complex.one ∨ cwka.kappa d (cm_N1 N0 s) n γ = complex.neg complex.one
+  exact cwka.alg_sq_one _ (cwka.kappa_sq_involution N0 d s n hP hn γ hu hE hsym y0 h0)
+
++ cwka.padic_pm_one (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (z : ℂ) (hz : z = complex.one ∨ z = complex.neg complex.one) : v z = 1
+  obtain e | e := hz
+  · rw [e]
+    exact cpadic_place.one l v hv
+  · rw [e, cpadic_place.neg_val l v hv complex.one]
+    exact cpadic_place.one l v hv
+
++ cwka.abs_pm_one (z : ℂ) (hz : z = complex.one ∨ z = complex.neg complex.one) : complex.abs z = 1
+  obtain e | e := hz
+  · rw [e]
+    exact cwka.abs_one
+  · rw [e, complex.abs_neg]
+    exact cwka.abs_one
+
+-- v(κ(γ)) = 1 at every p-adic place, for EVERY p, when γ† = γ.
++ cwka.kappa_involution_padic (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (hsym : cmat.adj γ = γ) (y0 : ℕ → ℂ)
+    (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    v (cwka.kappa d (cm_N1 N0 s) n γ) = 1
+  exact cwka.padic_pm_one p v hv _ (cwka.kappa_involution N0 d s n hP hn γ hu hE hsym y0 h0)
+
+-- |κ(γ)| = 1 when γ† = γ.
++ cwka.kappa_involution_abs (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (hsym : cmat.adj γ = γ) (y0 : ℕ → ℂ)
+    (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) :
+    complex.abs (cwka.kappa d (cm_N1 N0 s) n γ) = 1
+  exact cwka.abs_pm_one _ (cwka.kappa_involution N0 d s n hP hn γ hu hE hsym y0 h0)
+
+-- The transport scalar μ = κ(γ) c(γ) is a p-adic unit for γ† = γ integral above p.
++ cwka.transport_unit_involution (N0 d s n p : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (hsym : cmat.adj γ = γ)
+    (hint : ∀ v : ℂ → ℝ, cpadic_place p v → ∀ i < n, ∀ k < n, v (γ i k) ≤ 1 ∧ v (cmat.adj γ i k) ≤ 1) (y0 : ℕ → ℂ)
+    (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    v (complex.mul (cwka.kappa d (cm_N1 N0 s) n γ) (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ))) = 1
+  rw [cpadic_place.mul p v hv, cwka.kappa_involution_padic N0 d s n hP hn γ hu hE hsym y0 h0 p v hv, cwsc.scalar_unit_of_integral N0 d s n p hP γ hu hE hint v hv]
+  norm_num
+
+-- ====================================================================================
+-- SECTION 4: COMPACT INVARIANCE  κ(h γ) = κ(γ) = κ(γ h)
+-- ====================================================================================
+
++ cwka.unitary_mul (n : ℕ) (A B : ℕ → ℕ → ℂ) (hA : cmat.is_unitary n cmat.id A) (hB : cmat.is_unitary n cmat.id B) :
+    cmat.is_unitary n cmat.id (cmat.mul n A B)
+  intro i hi j hj
+  have hAa := cmat.unitary_adj_mul_eq_id n A hA
+  have hBa := cmat.unitary_adj_mul_eq_id n B hB
+  have e1 : cmat.mul n (cmat.mul n (cmat.adj (cmat.mul n A B)) cmat.id) (cmat.mul n A B) i j = cmat.mul n (cmat.adj (cmat.mul n A B)) (cmat.mul n A B) i j
+    apply cmat.mul_congr_left
+    intro k hk
+    exact cmat.mul_id_right n (cmat.adj (cmat.mul n A B)) i k hk
+  have e2 : cmat.mul n (cmat.adj (cmat.mul n A B)) (cmat.mul n A B) i j = cmat.mul n (cmat.mul n (cmat.adj B) (cmat.adj A)) (cmat.mul n A B) i j
+    apply cmat.mul_congr_left
+    intro k hk
+    exact cmat.adj_mul n A B i k
+  have e3 : cmat.mul n (cmat.adj B) (cmat.mul n (cmat.adj A) (cmat.mul n A B)) i j = cmat.mul n (cmat.adj B) B i j
+    apply cmat.mul_congr_right
+    intro k hk
+    rw [← cmat.mul_assoc n (cmat.adj A) A B k j]
+    have e4 : cmat.mul n (cmat.mul n (cmat.adj A) A) B k j = cmat.mul n cmat.id B k j
+      apply cmat.mul_congr_left
+      intro r hr
+      exact hAa k hk r hr
+    rw [e4, cmat.mul_id_left n B k j hk]
+  rw [e1, e2, cmat.mul_assoc n (cmat.adj B) (cmat.adj A) (cmat.mul n A B) i j, e3]
+  exact hBa i hi j hj
+
++ cwka.field_mul (d N n : ℕ) (hF : ctp.field_ok d N) (A B : ℕ → ℕ → ℂ) (hA : ∀ i < n, ∀ j < n, cm_field d N (A i j))
+    (hB : ∀ i < n, ∀ j < n, cm_field d N (B i j)) : ∀ i < n, ∀ j < n, cm_field d N (cmat.mul n A B i j)
+  intro i hi j hj
+  have field := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  unfold cmat.mul
+  apply csubring.csum_mem (cm_field d N) field.1 n
+  intro k hk
+  exact field.1.2.2.2.2 _ _ (hA i hi k hk) (hB k hk j hj)
+
+-- A rational unitary h compact at every finite place has h† compact at every finite place.
++ cwka.adj_compact (n : ℕ) (h : ℕ → ℕ → ℂ) (hhu : cmat.is_unitary n cmat.id h) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n h) :
+    ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (cmat.adj h)
+  intro w fw
+  have unit := cwte.unit n h hhu
+  have c := compact w fw
+  obtain ⟨gi, K, Ki, h1, h2⟩ := c
+  have e := ccpa.ginv_K n (fun _ => h) unit w K h1
+  have gk : cmat.is_val_gl w n K
+    unfold cmat.is_val_gl
+    exact ⟨Ki, h, gi, h2, h1⟩
+  have e2 : cmat.eq_on n K (cmat.adj h)
+    intro i hi j hj
+    rw [← e i hi j hj]
+    rfl
+  exact cmat.is_val_gl_congr w n K (cmat.adj h) e2 gk
+
++ cwka.alg_inv_unique (a c b : ℂ) (h1 : complex.mul a b = complex.one) (h2 : complex.mul c b = complex.one) : a = c
+  calc a = complex.mul a (complex.mul c b) := by rw [h2, complex.mul_one]
+    _ = complex.mul (complex.mul a b) c := by ring
+    _ = c := by rw [h1, complex.one_mul]
+
+-- κ(h γ) = κ(γ) for h rational unitary and compact at every finite place.
++ cwka.kappa_mul_compact_left (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ h : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (hhu : cmat.is_unitary n cmat.id h)
+    (hhE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (h i j)) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n h) (y0 : ℕ → ℂ)
+    (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) :
+    cwka.kappa d (cm_N1 N0 s) n (cmat.mul n h γ) = cwka.kappa d (cm_N1 N0 s) n γ
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have unit := cwte.unit n γ hu
+  have unith := cwte.unit n h hhu
+  have hgr := cwte.rep_const d (cm_N1 N0 s) n hF γ hE
+  have hpu := cwka.unitary_mul n h γ hhu hu
+  have hpE := cwka.field_mul d (cm_N1 N0 s) n hF h γ hhE hE
+  have sp := cwsc.src_spec N0 d s n hP (fun _ => γ) unit hgr
+  have ev : clus.act n (fun _ => h) (cm_adelic.vacuum d (cm_N1 N0 s) n) = cm_adelic.vacuum d (cm_N1 N0 s) n
+    funext z
+    rw [clus.act_def]
+    exact clus.vacuum_mv d (cm_N1 N0 s) n (fun _ => h) unith compact z
+  have s1 : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (clus.act n (fun _ => h) (cm_adelic.vacuum d (cm_N1 N0 s) n)) (cwsc.src d (cm_N1 N0 s) n (fun _ => γ)).1 (cwsc.src d (cm_N1 N0 s) n (fun _ => γ)).2
+    rw [ev]
+    exact sp
+  have s2 := (cwop.sources_act_left d (cm_N1 N0 s) n (fun _ => γ) (fun _ => h) unith compact (cm_adelic.vacuum d (cm_N1 N0 s) n) _ _).mp s1
+  have s3 : cwop.sources d (cm_N1 N0 s) n (fun _ => cmat.mul n h γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) (cwsc.src d (cm_N1 N0 s) n (fun _ => γ)).1 (cwsc.src d (cm_N1 N0 s) n (fun _ => γ)).2 := s2
+  have sc : cwsc.scalar d (cm_N1 N0 s) n (fun _ => cmat.mul n h γ) = cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)
+    have ix := cwsc.index_compact_left N0 d s n hP (fun _ => γ) unit hgr (fun _ => h) unith compact
+    have ix2 : cwsc.index d (cm_N1 N0 s) n (fun _ => cmat.mul n h γ) = cwsc.index d (cm_N1 N0 s) n (fun _ => γ) := ix
+    rw [cwsc.scalar_def, cwsc.scalar_def, ix2]
+  have ea : clus.act n (fun _ => cmat.mul n h γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) = clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)
+    funext z
+    rw [clus.act_def, clus.act_def]
+    have m := cwop.mv_mul n (fun _ => h) (fun _ => γ) z
+    have m2 : clus.mv n (fun _ => h) (clus.mv n (fun _ => γ) z) = clus.mv n (fun _ => cmat.mul n h γ) z := m
+    rw [← m2]
+    exact clus.vacuum_mv d (cm_N1 N0 s) n (fun _ => h) unith compact _
+  have eo : cwop.omega d (cm_N1 N0 s) n (fun _ => cmat.mul n h γ) (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)) (cwsc.src d (cm_N1 N0 s) n (fun _ => γ)).1 (cwsc.src d (cm_N1 N0 s) n (fun _ => γ)).2 (cm_adelic.vacuum d (cm_N1 N0 s) n) = cwop.omega d (cm_N1 N0 s) n (fun _ => γ) (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)) (cwsc.src d (cm_N1 N0 s) n (fun _ => γ)).1 (cwsc.src d (cm_N1 N0 s) n (fun _ => γ)).2 (cm_adelic.vacuum d (cm_N1 N0 s) n)
+    funext z
+    have oa := cwop.omega_act_left d (cm_N1 N0 s) n (fun _ => γ) (fun _ => h) (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)) (cwsc.src d (cm_N1 N0 s) n (fun _ => γ)).1 (cwsc.src d (cm_N1 N0 s) n (fun _ => γ)).2 (cm_adelic.vacuum d (cm_N1 N0 s) n) z
+    rw [ev] at oa
+    exact oa.symm
+  have ne := cwka.theta_act_ne N0 d s n hP γ hu hE y0 h0
+  have a := cwka.kappa_spec N0 d s n hP hn (cmat.mul n h γ) hpu hpE _ _ s3 (clus.arch d (cm_N1 N0 s) n (cmat.adj γ) y0)
+  have b := cwka.kappa_spec N0 d s n hP hn γ hu hE _ _ sp (clus.arch d (cm_N1 N0 s) n (cmat.adj γ) y0)
+  rw [sc, eo, b, ea] at a
+  exact (cwsc.alg_cancel _ _ _ ne a).symm
+
+-- κ(γ h) = κ(γ) for h rational unitary and compact at every finite place (via κ(γ h) κ(h† γ†) = 1).
++ cwka.kappa_mul_compact_right (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ h : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (hhu : cmat.is_unitary n cmat.id h)
+    (hhE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (h i j)) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n h) (y0 : ℕ → ℂ)
+    (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) :
+    cwka.kappa d (cm_N1 N0 s) n (cmat.mul n γ h) = cwka.kappa d (cm_N1 N0 s) n γ
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hpu := cwka.unitary_mul n γ h hu hhu
+  have hpE := cwka.field_mul d (cm_N1 N0 s) n hF γ h hE hhE
+  have hEd := cwte.adj_field d (cm_N1 N0 s) n hF γ hE
+  have hud := cmat.unitary_adjoint n γ hu
+  have hhEd := cwte.adj_field d (cm_N1 N0 s) n hF h hhE
+  have hhud := cmat.unitary_adjoint n h hhu
+  have cd := cwka.adj_compact n h hhu compact
+  have hadj : cmat.adj (cmat.mul n γ h) = cmat.mul n (cmat.adj h) (cmat.adj γ)
+    funext i
+    funext j
+    exact cmat.adj_mul n γ h i j
+  have i1 := cwka.kappa_inv N0 d s n hP hn (cmat.mul n γ h) hpu hpE y0 h0
+  rw [hadj, cwka.kappa_mul_compact_left N0 d s n hP hn (cmat.adj γ) (cmat.adj h) hud hEd hhud hhEd cd y0 h0] at i1
+  have i2 := cwka.kappa_inv N0 d s n hP hn γ hu hE y0 h0
+  exact cwka.alg_inv_unique _ _ _ i1 i2
+
+-- If γ† = h γ h' with h, h' rational unitary and compact at every finite place, then κ(γ)² = 1.
++ cwka.kappa_sq_of_adj (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ h h' : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (hhu : cmat.is_unitary n cmat.id h)
+    (hhE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (h i j)) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n h)
+    (hhu' : cmat.is_unitary n cmat.id h') (hhE' : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (h' i j))
+    (compact' : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n h') (hadj : cmat.adj γ = cmat.mul n (cmat.mul n h γ) h') (y0 : ℕ → ℂ)
+    (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) :
+    complex.mul (cwka.kappa d (cm_N1 N0 s) n γ) (cwka.kappa d (cm_N1 N0 s) n γ) = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hpu := cwka.unitary_mul n h γ hhu hu
+  have hpE := cwka.field_mul d (cm_N1 N0 s) n hF h γ hhE hE
+  have i := cwka.kappa_inv N0 d s n hP hn γ hu hE y0 h0
+  rw [hadj, cwka.kappa_mul_compact_right N0 d s n hP hn (cmat.mul n h γ) h' hpu hpE hhu' hhE' compact' y0 h0, cwka.kappa_mul_compact_left N0 d s n hP hn γ h hu hE hhu hhE compact y0 h0] at i
+  exact i
+
+-- Hence κ(γ) = ±1 and v(κ(γ)) = 1 at every p-adic place when γ† ∈ K γ K (K = rational unitary matrices compact at every finite place).
++ cwka.kappa_pm_of_adj (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ h h' : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (hhu : cmat.is_unitary n cmat.id h)
+    (hhE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (h i j)) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n h)
+    (hhu' : cmat.is_unitary n cmat.id h') (hhE' : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (h' i j))
+    (compact' : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n h') (hadj : cmat.adj γ = cmat.mul n (cmat.mul n h γ) h') (y0 : ℕ → ℂ)
+    (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) :
+    (cwka.kappa d (cm_N1 N0 s) n γ = complex.one ∨ cwka.kappa d (cm_N1 N0 s) n γ = complex.neg complex.one) ∧ v (cwka.kappa d (cm_N1 N0 s) n γ) = 1 ∧ complex.abs (cwka.kappa d (cm_N1 N0 s) n γ) = 1
+  have pm := cwka.alg_sq_one _ (cwka.kappa_sq_of_adj N0 d s n hP hn γ h h' hu hE hhu hhE compact hhu' hhE' compact' hadj y0 h0)
+  exact ⟨pm, cwka.padic_pm_one p v hv _ pm, cwka.abs_pm_one _ pm⟩
+
+#axioms cwka.kappa_spec
+#axioms cwka.kappa_unique
+#axioms cwka.kappa_at_zero
+#axioms cwka.kappa_inv
+#axioms cwka.kappa_compact
+#axioms cwka.kappa_involution
+#axioms cwka.kappa_involution_padic
+#axioms cwka.kappa_involution_abs
+#axioms cwka.transport_unit_involution
+#axioms cwka.kappa_mul_compact_left
+#axioms cwka.kappa_mul_compact_right
+#axioms cwka.kappa_sq_of_adj
+#axioms cwka.kappa_pm_of_adj

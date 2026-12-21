@@ -1,0 +1,82 @@
+-- Transport a finite-place matrix group to lattice coordinates.
+import modular.finite_matrix_group
+import modular.graded_basis_transport
+import modular.relative_positions
+
++ cuwa.position.assoc (n : ℕ) (A B C : ℕ → ℕ → ℂ) :
+    cmat.mul n (cmat.mul n A B) C=cmat.mul n A (cmat.mul n B C)
+  funext i; funext j; exact cmat.mul_assoc n A B C i j
+
++ cuwa.position.product (n : ℕ) (J T A B : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id) :
+    cmat.eq_on n (cmat.mul n (cuwa.position n J T A) (cuwa.position n J T B)) (cuwa.position n J T (cmat.mul n A B))
+  have rev := cmat.right_inverse_of_left n T J inv
+  have e : cmat.eq_on n (cmat.mul n T (cmat.mul n J B)) B
+    intro i hi j hj
+    rw [←cmat.mul_assoc,cmat.mul_congr_left n _ _ _ i j (rev i hi),cmat.mul_id_left n _ i j hi]
+  have a := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (cmat.mul n J A)) e
+  have b := cmat.mul_eq_on n _ _ _ _ a (cmat.eq_on_refl n T)
+  unfold cuwa.position
+  rw [←cuwa.position.assoc n _ _ T,cuwa.position.assoc n (cmat.mul n J A) T (cmat.mul n J B),←cuwa.position.assoc n J A B]
+  exact b
+
+-> fgl.chart (n : ℕ) (J T A : (ℂ → ℝ) → ℕ → ℕ → ℂ) : (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  fgl.cut n (fun w => cuwa.position n (J w) (T w) (A w))
+
++ fgl.chart.ext (n : ℕ) (J T A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (e : ∀ w, cfin_place w → cmat.eq_on n (A w) (B w)) :
+    fgl.chart n J T A=fgl.chart n J T B
+  unfold fgl.chart; apply fgl.cut.ext; intro w fw
+  have a := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (J w)) (e w fw)
+  exact cmat.mul_eq_on n _ _ _ _ a (cmat.eq_on_refl n (T w))
+
++ fgl.chart.mul (n : ℕ) (J T A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id) :
+    fgl.mul n (fgl.chart n J T A) (fgl.chart n J T B)=fgl.chart n J T (fun w => cmat.mul n (A w) (B w))
+  unfold fgl.chart; rw [fgl.mul.cut]; unfold fgl.mul; apply fgl.cut.ext
+  intro w fw; exact cuwa.position.product n (J w) (T w) (A w) (B w) (inv w fw)
+
++ fgl.cut.inverse (n : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (e : fgl.mul n (fgl.cut n A) (fgl.cut n B)=fgl.one n) :
+    fgl.group n (fgl.cut n A) ∧ fgl.inv n (fgl.cut n A)=fgl.cut n B
+  rw [fgl.mul.cut] at e
+  have right : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (A w) (B w)) cmat.id
+    intro w fw
+    have t := fgl.mul.eq n A B w fw
+    rw [e] at t
+    have id : cmat.eq_on n (fgl.one n w) cmat.id := fgl.cut.eq n (fun _ => cmat.id) w fw
+    exact cmat.eq_on_trans n _ _ _ (cmat.eq_on_symm n _ _ t) id
+  have reg : fgl.regular n A
+    intro w fw z
+    have t := cmat.det_congr n (cmat.mul n (A w) (B w)) cmat.id (right w fw)
+    rw [cmat.det_mul,z,complex.zero_mul,cmat.det_id] at t; exact complex.one_ne_zero t.symm
+  have h := fgl.cut.in n A reg
+  refine ⟨h,?_⟩; unfold fgl.inv; apply fgl.cut.ext
+  intro w fw
+  have a := cmat.inv_congr n _ _ (fgl.cut.eq n A w fw) (h.2 w fw)
+  have b := cmat.inv_eq_of_mul_id n (A w) (B w) (reg w fw) (right w fw)
+  exact cmat.eq_on_trans n _ _ _ a (cmat.eq_on_symm n _ _ b)
+
++ fgl.chart.inverse (n : ℕ) (J T A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (ab : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (A w) (B w)) cmat.id) :
+    fgl.group n (fgl.chart n J T A) ∧ fgl.inv n (fgl.chart n J T A)=fgl.chart n J T B
+  have e : fgl.mul n (fgl.chart n J T A) (fgl.chart n J T B)=fgl.one n
+    rw [fgl.chart.mul n J T A B inv]; unfold fgl.chart fgl.one; apply fgl.cut.ext
+    intro w fw
+    exact cuwa.position.identity n (T w) (J w) _ (cmat.right_inverse_of_left n (T w) (J w) (inv w fw)) (ab w fw)
+  unfold fgl.chart at e ⊢
+  exact fgl.cut.inverse n _ _ e
+
++ fgl.chart.relative (n : ℕ) (J T A B U : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (ab : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (A w) (B w)) cmat.id) :
+    fgl.mul n (fgl.mul n (fgl.inv n (fgl.chart n J T A)) (fgl.chart n J T U)) (fgl.chart n J T A)=
+      fgl.chart n (fun w => cmat.mul n (J w) (B w)) (fun w => cmat.mul n (A w) (T w)) U
+  rw [(fgl.chart.inverse n J T A B inv ab).2,fgl.chart.mul n J T B U inv,fgl.chart.mul n J T _ A inv]
+  unfold fgl.chart; apply fgl.cut.ext
+  intro w fw; unfold cuwa.position
+  rw [cuwa.position.assoc n (cmat.mul n (J w) (B w)) (U w) (cmat.mul n (A w) (T w))]
+  rw [cuwa.position.assoc n (J w) (B w),cuwa.position.assoc n (J w) _ (T w)]
+  rw [cuwa.position.assoc n _ (A w) (T w),cuwa.position.assoc n (B w) (U w)]
+  exact cmat.eq_on_refl n _

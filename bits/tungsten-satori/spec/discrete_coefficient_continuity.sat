@@ -1,0 +1,5 @@
+import modular.discrete_coefficient_continuity
+
+#axioms cmat.polar.factors.exists
+#axioms cmat.polar.factors.sequence
+#axioms dsnear.psi.continuous

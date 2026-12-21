@@ -1,0 +1,5 @@
+import modular.bounded_quotient_tests
+
+#axioms ctest.congr
+#axioms ctest.conj
+#axioms ctest.inv

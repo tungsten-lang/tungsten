@@ -1,0 +1,47 @@
+-- A positive quadrature bound with a varying normalizing factor.
+import modular.laplace_quadrature
+import limit_order
+import analysis.landau_oscillation
+import analysis.weierstrass_gamma
+import algebra.dyad_spread
+import number_theory.polya_vinogradov
+
++ AmpRule.affine (R : AmpRule α) (C : α → Prop) (pos : R.positive C)
+    (unit : R.mean (fun _ => 1)=1) (F : α → ℂ) (M : α → ℝ) (u : ℂ) (k a b : ℝ)
+    (pt : ∀ x, C x → complex.abs (complex.sub (complex.mul u (F x)) (complex.of_real (k*M x)))≤a*M x+b) :
+    complex.abs (complex.sub (complex.mul u (R.sum F)) (complex.of_real (k*R.mean M)))≤a*R.mean M+b
+  have right : a*R.mean M+b=∑ l<R.size, complex.re (R.weight l)*(a*M (R.point l)+b)
+    have e : a*R.mean M+b=a*R.mean M+b*R.mean (fun _ => 1) := by rw [unit]; ring
+    rw [e]; unfold AmpRule.mean
+    rw [←sum_const_mul.real,←sum_const_mul.real,←sum_add.real]
+    apply sum_congr.real; intro l hl; ring
+  rw [right]
+  unfold AmpRule.sum AmpRule.mean
+  rw [←csum.scale_left,←sum_const_mul.real,←csum.of_real_eq,←csum.sub]
+  have lower := csum.abs_le R.size (fun i => complex.sub (complex.mul u (complex.mul (R.weight i) (F (R.point i)))) (complex.of_real (k*(complex.re (R.weight i)*M (R.point i)))))
+  apply le_trans.real _ _ _ lower
+  apply sum_le_sum_real_m50; intro l hl
+  obtain ⟨mem,r,rp,w⟩ := pos.2 l hl
+  have e : complex.sub (complex.mul u (complex.mul (R.weight l) (F (R.point l)))) (complex.of_real (k*(complex.re (R.weight l)*M (R.point l))))=complex.mul (complex.of_real r) (complex.sub (complex.mul u (F (R.point l))) (complex.of_real (k*M (R.point l))))
+    rw [w]; simp only [complex.of_real_mul]; simp; ring
+  rw [e,complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real r (by linarith),w]
+  have re : complex.re (complex.of_real r)=r := by simp
+  rw [re]; exact mul_le_mul_of_nonneg_left.real _ _ r (pt _ mem) (by linarith)
+
++ AmpRule.affine.limit (R : ℕ → AmpRule α) (C : α → Prop) (pos : ∀ t, (R t).positive C)
+    (unit : ∀ t, (R t).mean (fun _ => 1)=1) (F : α → ℂ) (M : α → ℝ) (H : ℝ) (ψ u : ℂ) (k a b : ℝ)
+    (hp : 0<H) (mass : tends_to (fun t => (R t).mean M) H)
+    (val : ctends_to (fun t => (R t).sum F) (complex.mul (complex.of_real H) ψ))
+    (pt : ∀ x, C x → complex.abs (complex.sub (complex.mul u (F x)) (complex.of_real (k*M x)))≤a*M x+H*b) :
+    complex.abs (complex.sub (complex.mul u ψ) (complex.of_real k))≤a+b
+  have f := ctends_to.const_mul u _ _ val
+  have m := ctends_to.of_real _ _ (tends_to.const_mul _ _ k mass)
+  have lhs := ctends_to.abs _ _ (ctends_to.sub _ _ _ _ f m)
+  have rhs := tends_to.add _ _ _ _ (tends_to.const_mul _ _ a mass) (tends_to.const (H*b))
+  have bound := tends_to.le_of_eventual_le _ _ _ _ lhs rhs 0 (fun t ht => AmpRule.affine (R t) C (pos t) (unit t) F M u k a (H*b) pt)
+  have e : complex.sub (complex.mul u (complex.mul (complex.of_real H) ψ)) (complex.of_real (k*H))=complex.mul (complex.of_real H) (complex.sub (complex.mul u ψ) (complex.of_real k))
+    rw [complex.of_real_mul]; ring
+  rw [e,complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real H (by linarith)] at bound
+  by_contra no
+  have gt := mul_lt_mul_of_pos_left.real _ _ H (not_le.real _ _ no) hp
+  linarith

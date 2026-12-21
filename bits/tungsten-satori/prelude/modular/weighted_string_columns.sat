@@ -1,0 +1,63 @@
+-- The first k+1 columns of U⁻¹ diag(w) U have at most
+-- two nonzero entries. The first subdiagonal entry is free.
+import modular.reflected_trace_sum
+
+-> bframe.band (k : ℕ) (a p : ℂ) (D : ℕ → ℕ → ℂ) : Prop :=
+  ∃ q, ∀ i<k+1, ∀ j<2*k+2, D j i=complex.add (complex.mul a (cmat.id j i))
+    (complex.mul (if i=0 then q else p) (cmat.id j (i+1)))
+
+-> bframe.operator (k : ℕ) (w : ℕ → ℤ) (U : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul (2*k+2) (cmat.inv (2*k+2) U) (cmat.mul (2*k+2) (dsnear.int_diag w) U)
+
++ bframe.column.product (n : ℕ) (A B C : ℕ → ℕ → ℂ) (i j : ℕ) (a b : ℂ)
+    (v : ∀ r<n, B r i=complex.add (complex.mul a (C r i)) (complex.mul b (C r (i+1)))) :
+    cmat.mul n A B j i=
+    complex.add (complex.mul a (cmat.mul n A C j i)) (complex.mul b (cmat.mul n A C j (i+1)))
+  unfold cmat.mul; rw [←csum.scale_left,←csum.scale_left,←csum.add]
+  apply csum.congr; intro r hr; rw [v r hr]; ring
+
++ bframe.basis.band (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ)
+    (h : bframe.basis k w a N p U) :
+    bframe.band k (complex.of_real (a : ℝ)) p (bframe.operator k w U)
+  obtain ⟨q,v⟩ := h.chain
+  have l := cmat.inv_mul_eq_id (2*k+2) U h.regular
+  refine ⟨q,?_⟩; intro i hi j hj
+  have e : ∀ r<2*k+2, cmat.mul (2*k+2) (dsnear.int_diag w) U r i=
+      complex.add (complex.mul (complex.of_real (a : ℝ)) (U r i)) (complex.mul (if i=0 then q else p) (U r (i+1)))
+    intro r hr
+    have m : dsnear.int_diag w=cmat.diag_real (fun j => (w j : ℝ))
+      funext r; funext c; unfold dsnear.int_diag cmat.diag_real; trivial
+    rw [m,cmat.diag_real.apply _ _ _ r i hr]; exact v r hr i hi
+  unfold bframe.operator
+  rw [bframe.column.product (2*k+2) _ _ U i j _ _ e,l j hj i (by omega),l j hj (i+1) (by omega)]
+
++ bframe.band.vanish (k : ℕ) (a p : ℂ) (D : ℕ → ℕ → ℂ) (h : bframe.band k a p D) :
+    ∀ i<k+1, ∀ j<2*k+2, k+2≤j → D j i=complex.zero
+  obtain ⟨q,v⟩ := h; intro i hi j hj e; rw [v i hi j hj]; unfold cmat.id
+  rw [if_neg (by omega),if_neg (by omega)]; ring
+
++ bframe.band.entry (k : ℕ) (a p : ℂ) (D A : ℕ → ℕ → ℂ) (h : bframe.band k a p D)
+    (i : ℕ) (hi : i<k) (z : A (1+i) (1+i)=complex.zero) :
+    cmat.mul (2*k+2) A D (1+i) (1+i)=complex.mul p (A (1+i) (1+i+1))
+  obtain ⟨q,v⟩ := h
+  have e : 1+i≠0 := by omega
+  rw [bframe.column.product (2*k+2) A D cmat.id (1+i) (1+i) a _ (v (1+i) (by omega))]
+  rw [cmat.mul_id_right _ A (1+i) (1+i) (by omega),cmat.mul_id_right _ A (1+i) (1+i+1) (by omega),z,if_neg e]; ring
+
++ bframe.band.head (k : ℕ) (a p : ℂ) (D A : ℕ → ℕ → ℂ) (h : bframe.band k a p D)
+    (z : A 0 1=complex.zero) :
+    cmat.mul (2*k+2) A D 0 0=complex.mul a (A 0 0)
+  obtain ⟨q,v⟩ := h
+  rw [bframe.column.product (2*k+2) A D cmat.id 0 0 a _ (v 0 (by omega))]
+  rw [cmat.mul_id_right _ A 0 0 (by omega),cmat.mul_id_right _ A 0 (0+1) (by omega)]
+  have o : 0+1=1 := by omega
+  rw [o,z]; ring
+
+-> bframe.adjacent (k : ℕ) (A : ℕ → ℕ → ℂ) : ℂ :=
+  csum k (fun i => A (1+i) (1+i+1))
+
++ bframe.band.steps (k : ℕ) (a p : ℂ) (D A : ℕ → ℕ → ℂ) (h : bframe.band k a p D)
+    (z : ∀ i<k, A (1+i) (1+i)=complex.zero) :
+    csum k (fun i => cmat.mul (2*k+2) A D (1+i) (1+i))=complex.mul p (bframe.adjacent k A)
+  unfold bframe.adjacent; rw [←csum.scale_left]; apply csum.congr
+  intro i hi; exact bframe.band.entry k a p D A h i hi (z i hi)

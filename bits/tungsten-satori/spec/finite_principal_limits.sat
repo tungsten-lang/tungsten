@@ -1,0 +1,10 @@
+import modular.finite_principal_limits
+
+#axioms finlim.below
+#axioms finlim.half.gl
+#axioms finlim.half.inverse
+#axioms finlim.half.adj
+#axioms finlim.half.at_primes
+#axioms finlim.against_id
+#axioms finlim.by_frame.limit
+#axioms finlim.half.simultaneous

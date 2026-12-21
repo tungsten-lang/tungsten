@@ -1,0 +1,63 @@
+-- At one sample time the overlap table only needs a finite
+-- absolute bound on each source column. No bound uniform in
+-- the sample time is used.
+import modular.integrable_cutoff
+
++ cfam_abs.converges.constant (P : α → Prop) (H : α → ℂ) (B : ℝ) (b : cfam_abs P H B) :
+    cfam_abs.converges P (fun _ => H)
+  refine ⟨H,B,b,?_⟩
+  intro ε p; refine ⟨0,?_⟩; intro t ht k x hx
+  have z : (fun i => complex.abs (complex.sub (H (x i)) (H (x i))))=(fun _ => (0 : ℝ))
+    funext i; rw [complex.sub_self,complex.abs_zero]
+  rw [z,sum_const.real]; linarith
+
++ cfam_sum.overlap.fixed (P : α → Prop) (R : α → α → Prop)
+    (sub : ∀ a b, R a b → P a ∧ P b) (k : ℕ) (C D : ℕ → α → Prop) (V : ℕ → α → ℂ)
+    (sec : ∀ l<k, cfam_sum.section P R (D l))
+    (bound : ∀ l<k, ∃ b, cfam_abs P (fun a => if C l a then V l a else complex.zero) b) :
+    cfam_abs.converges (fun z => R (fst z) (snd z))
+      (cfam_sum.overlap.table (fun _ => k) (fun _ => C) (fun _ => D) (fun _ => V))
+  set b := fun l => choice (fun B => cfam_abs P (fun a => if C l a then V l a else complex.zero) B) with e
+  have h : ∀ l<k, cfam_abs P (fun a => if C l a then V l a else complex.zero) (b l)
+    intro l hl; rw [e]; exact choice.spec _ (bound l hl)
+  have u := cfam_sum.overlap.budget P R sub (fun _ => k) (fun _ => C) (fun _ => D) (fun _ => V) (fun _ => b) 0 sec h
+  have a := cfam_abs.budget.bound _ _ _ _ u
+  exact cfam_abs.converges.constant _ _ _ a
+-> amp.source (n m x : ℕ) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (B : Prop)
+    (e : ℕ) (one : α) (pull : α → β → β) (pick : ℕ → (β → Prop) → β) (W : β → ℕ → ℂ)
+    (k : ℕ) (Y : ℕ → β) (q : ℕ → ℂ) : Prop :=
+  let P := amp.terms n O H B (x/m) e in
+  let C := amp.cells O H e one pull pick in let cut := fun i => amp.indicator (C i) in
+  ∀ y<n*m, ∀ l<k, ∃ b, cfam_abs P (fun a => if amp.old_cut C pull (Y l) a then
+    amp.uncut m x W cut pull (Y l) (q l) y a else complex.zero) b
+
++ amp.source.overlaps (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (B : Prop) (m x : ℕ) (hx : x<n*m) (s : ℕ) (hs : s<N)
+    (σ π : ℕ → ℕ) (bound : ∀ j<n, σ j<n) (back : ∀ j<n, π j<n)
+    (right : ∀ j<n, σ (π j)=j)
+    (A : ℕ → α) (lift : ∀ j<n, O (σ j) s j (A j) ∧ H (A j))
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ℕ → (β → Prop) → β) (choose : ∀ j<n, ∀ S, (∃ z, S z) → S (pick j S))
+    (W : β → ℕ → ℂ)
+    (k : ℕ) (Y : ℕ → β) (q : ℕ → ℂ)
+    (free : ∀ l<k, ∀ a b, D a → D b → pull a (Y l)=pull b (Y l) → a=b)
+    (lim : amp.source n m x O H B e one pull pick W k Y q) :
+    amp.overlaps n m x D O H B e one mul π A pull pick W (fun _ => k) (fun _ => Y) (fun _ => q)
+  have hi := (cmat.block_range n m x hx).1
+  have mv : ∀ a<n, O a s (π a) (A (π a)) ∧ H (A (π a))
+    intro a ha; have t := lift _ (back a ha); rw [right a ha] at t; exact t
+  unfold amp.source at lim
+  unfold amp.overlaps
+  intro y hy
+  have input := lim y hy
+  set C := amp.cells O H e one pull pick with hC
+  set P := amp.terms n O H B (x/m) e with hP
+  have sub : ∀ a b, amp.link P D H mul a b → P a ∧ P b
+    intro a b rel; exact ⟨rel.1,rel.2.1⟩
+  have new : ∀ l<k, cfam_sum.section P (amp.link P D H mul) (amp.new_cut C pull mul π A (Y l))
+    intro l hl; rw [hC,hP]
+    exact amp.new_cut.section N e r v G n D H one mul inv g h O pos pull act pick choose _ (free l hl) B (x/m) hi s hs π back A mv
+  exact cfam_sum.overlap.fixed P (amp.link P D H mul) sub k (fun l => amp.old_cut C pull (Y l)) (fun l => amp.new_cut C pull mul π A (Y l)) (fun l => amp.uncut m x W (fun i => amp.indicator (C i)) pull (Y l) (q l) y) new input

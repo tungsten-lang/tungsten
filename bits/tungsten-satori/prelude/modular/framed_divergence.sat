@@ -1,0 +1,50 @@
+-- The remaining identity is pointwise. There is no limit,
+-- quadrature or choice of extension in its conclusion.
+import modular.framed_direction
+
+-> dsnear.divergence_identity (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) : Prop :=
+  ∀ A X B D, cmat.det n A≠complex.zero → cmat.is_accretive n X →
+    cmat.in_block_diag_alg n s B →
+    pair_diff.has (cmat.in_max_compact n s) n
+      (dsnear.paired.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) A X)
+      (dsnear.polar.term n (dsnear.lowest_k_type n s l) (fun i => -(dsnear.param_add_rho n l i)) A X) D →
+    ∀ x, cmat.in_max_compact n s x →
+      D x (cmat.orbit_value n B x) cmat.null_matrix=
+        cmat.divergence n s l D (dsnear.polar.term n (dsnear.lowest_k_type n s l) (fun i => -(dsnear.param_add_rho n l i)) A X) B x
+
++ dsnear.paired.cancel (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (A X B : Mat n n) (D : Mat n n → Mat n n → Mat n n → ℂ)
+    (p : dsnear.divergence_identity n s l) (a : cmat.det n A≠complex.zero) (h : cmat.is_accretive n X)
+    (b : cmat.in_block_diag_alg n s B)
+    (d : pair_diff.has (cmat.in_max_compact n s) n
+      (dsnear.paired.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) A X)
+      (dsnear.polar.term n (dsnear.lowest_k_type n s l) (fun i => -(dsnear.param_add_rho n l i)) A X) D) :
+    ctends_to (fun j => (cmat.compact.rule n s j).sum (fun x => D x (cmat.orbit_value n B x) cmat.null_matrix)) complex.zero
+  have test := dsnear.accretive.test n s (dsnear.lowest_k_type n s l) (fun i => -(dsnear.param_add_rho n l i)) A X a h
+  have u : ∀ x U, cmat.in_max_compact n s x → cmat.in_max_compact n s U →
+      dsnear.paired.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) A X x U (cmat.adj U)=
+      dsnear.polar.term n (dsnear.lowest_k_type n s l) (fun i => -(dsnear.param_add_rho n l i)) A X (cmat.mul n x U)
+    intro x U k v; exact dsnear.paired.translate n _ _ A X x U
+  have e : (fun j => (cmat.compact.rule n s j).sum (fun x => D x (cmat.orbit_value n B x) cmat.null_matrix))=
+      (fun j => (cmat.compact.rule n s j).sum (cmat.divergence n s l D (dsnear.polar.term n (dsnear.lowest_k_type n s l) (fun i => -(dsnear.param_add_rho n l i)) A X) B))
+    funext j; apply AmpRule.sum.agree _ _ ((cmat.compact.rule.spec n s).pos j)
+    exact p A X B D a h b d
+  rw [e]
+  have m := pair_diff.has.divergence
+  exact m n s l _ D _ B d test u
+
++ dsnear.zero_mean.of_divergence (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (p : dsnear.divergence_identity n s l) :
+    dsnear.zero_mean n s l
+  intro g A H reg a b h
+  have ne := (cmat.is_accretive_inv_mul n g A reg h).1
+  have block := cmat.block.mul n s _ _ (cmat.block.inv n s A a ne) b
+  obtain ⟨D,d⟩ := dsnear.paired.diff n s (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) A _ ne h
+  have z := dsnear.paired.cancel n s l A _ _ D p ne h block d
+  have t : pair_diff.has (cmat.in_max_compact n s) n
+      (dsnear.paired.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) A (cmat.mul n (cmat.inv n g) A))
+      (dsnear.framed.term n s l g A) D
+    unfold dsnear.framed.term; exact d
+  have u := dsnear.paired.direction n s l g A H D t reg h
+  have e : (fun j => (cmat.compact.rule n s j).sum (dsnear.framed.derivative n s l g A H))=
+      (fun j => (cmat.compact.rule n s j).sum (fun x => D x (cmat.orbit_value n (cmat.mul n (cmat.inv n A) H) x) cmat.null_matrix))
+    funext j; exact AmpRule.sum.agree _ _ ((cmat.compact.rule.spec n s).pos j) _ _ u
+  rw [e]; exact z

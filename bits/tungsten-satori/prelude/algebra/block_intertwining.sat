@@ -1,0 +1,67 @@
+-- Rectangular maps intertwining two actions that fix complementary
+-- coordinates pointwise. The upper right block need not be zero.
+import modular.compact_block_identity
+import modular.finite_rectangular_blocks
+
++ cmat.block_diag.left (p q : ℕ) (Z B : (ℕ → ℕ → ℂ)) (i j : ℕ) (hi : i<p+q) :
+    cmat.mul (p+q) (cmat.block_diag p Z cmat.id) B i j=
+      (if i<p then cmat.mul p Z B i j else B i j)
+  by_cases e : i<p
+  · rw [if_pos e]; unfold cmat.mul; rw [csum.split_add]
+    have z : csum q (fun k => complex.mul (cmat.block_diag p Z cmat.id i (p+k)) (B (p+k) j))=complex.zero
+      apply csum.zero_of_all_zero; intro k hk
+      unfold cmat.block_diag; rw [if_pos e,if_neg (by omega),complex.zero_mul]
+    rw [z,complex.add_zero]; apply csum.congr; intro k hk
+    unfold cmat.block_diag; rw [if_pos e,if_pos hk]
+  · rw [if_neg e]
+    have h : ∀ k<p+q, cmat.block_diag p Z cmat.id i k=cmat.id i k
+      intro k hk
+      have u : cmat.block_diag p cmat.id cmat.id i k=cmat.id i k := by rw [cmat.block_identity]
+      unfold cmat.block_diag at u; rw [if_neg e] at u
+      unfold cmat.block_diag; rw [if_neg e,u]
+    rw [cmat.mul_congr_left (p+q) _ cmat.id B i j h,cmat.mul_id_left _ _ _ _ hi]
+
++ cmat.block_diag.right (a l : ℕ) (G B : (ℕ → ℕ → ℂ)) (i j : ℕ) (hj : j<a+l) :
+    cmat.mul (a+l) B (cmat.block_diag a G cmat.id) i j=
+      (if j<a then cmat.mul a B G i j else B i j)
+  have u := cmat.block_diag.left a l (cmat.transpose G) (cmat.transpose B) j i hj
+  have e : cmat.transpose cmat.id=cmat.id
+    funext r; funext k; exact cmat.id_symm r k
+  rw [←e] at u
+  rw [←cmat.block_diag_transpose,←cmat.transpose_mul,←cmat.transpose_mul] at u
+  exact u
+
++ cmat.block_diag.intertwine (p q a l : ℕ) (Z G B : (ℕ → ℕ → ℂ))
+    (top : ∀ i<p, ∀ j<a+l, cmat.mul p Z B i j=(if j<a then cmat.mul a B G i j else B i j))
+    (bot : ∀ i<p+q, p≤i → ∀ j<a, B i j=complex.zero)
+    (i j : ℕ) (hi : i<p+q) (hj : j<a+l) :
+    cmat.mul (p+q) (cmat.block_diag p Z cmat.id) B i j=
+    cmat.mul (a+l) B (cmat.block_diag a G cmat.id) i j
+  rw [cmat.block_diag.left p q Z B i j hi,cmat.block_diag.right a l G B i j hj]
+  by_cases h : i<p
+  · rw [if_pos h,top i h j hj]
+  · rw [if_neg h]
+    by_cases u : j<a
+    · rw [if_pos u,bot i hi (by omega) j u]
+      symm; unfold cmat.mul; apply csum.zero_of_all_zero; intro k hk
+      rw [bot i hi (by omega) k hk,complex.zero_mul]
+    · rw [if_neg u]
+
+-- Extra columns may use any fixed column of the auxiliary matrix L.
++ cmat.block_diag.intertwine_line (p q a l h : ℕ) (Z G B L : (ℕ → ℕ → ℂ)) (c : ℕ → ℂ)
+    (inc : ∀ i<p, ∀ j<a, cmat.mul p Z L i j=cmat.mul a L G i j)
+    (fix : ∀ i<p, cmat.mul p Z L i h=L i h)
+    (row : ∀ i<p, ∀ j<a+l, B i j=(if j<a then L i j else complex.mul (L i h) (c j)))
+    (bot : ∀ i<p+q, p≤i → ∀ j<a, B i j=complex.zero)
+    (i j : ℕ) (hi : i<p+q) (hj : j<a+l) :
+    cmat.mul (p+q) (cmat.block_diag p Z cmat.id) B i j=
+    cmat.mul (a+l) B (cmat.block_diag a G cmat.id) i j
+  have top : ∀ u<p, ∀ t<a+l, cmat.mul p Z B u t=(if t<a then cmat.mul a B G u t else B u t)
+    intro u hu t ht
+    by_cases e : t<a
+    · rw [if_pos e,cmat.mul_congr_right p Z B L u t (by intro v hv; rw [row v hv t ht,if_pos e]),inc u hu t e]
+      apply cmat.mul_congr_left; intro k hk; rw [row u hu k (by omega),if_pos hk]
+    · rw [if_neg e,row u hu t ht,if_neg e,←fix u hu]
+      unfold cmat.mul; rw [←csum.scale_right]; apply csum.congr; intro v hv
+      rw [row v hv t ht,if_neg e,complex.mul_assoc]
+  exact cmat.block_diag.intertwine p q a l Z G B top bot i j hi hj

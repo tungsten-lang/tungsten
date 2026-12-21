@@ -1,0 +1,4 @@
+import pair_descent
+
+#axioms pair_descent
+#axioms pair_descent.single

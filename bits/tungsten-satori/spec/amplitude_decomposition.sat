@@ -1,0 +1,10 @@
+import modular.amplitude_decomposition
+
+#axioms cfam_sum.normalized.value
+#axioms cfam_sum.normalized.restrict
+#axioms cfam_sum.reweighted.normalized
+#axioms cfam_sum.normalized.split
+#axioms amp.data.diagonal
+#axioms amp.data.principal
+#axioms amp.data.covariance
+#axioms amp.data.split

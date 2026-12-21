@@ -1,0 +1,6 @@
+import modular.cm_tensor_chain
+
+#axioms ctch.tensor.last
+#axioms ctch.tensor.contract
+#axioms ctch.chain.weighted_succ
+#axioms ctch.chain.tensor

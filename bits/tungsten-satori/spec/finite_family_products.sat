@@ -1,0 +1,9 @@
+import analysis.finite_family_products
+
+#axioms cfam_box.injective
+#axioms cfam_box.succ
+#axioms cfam_box.singleton
+#axioms cfam_box.read
+#axioms cfam_sum.cprod
+#axioms cfam_sum.keep
+#axioms cfam_sum.keep.products

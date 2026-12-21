@@ -1,0 +1,6 @@
+import modular.finite_weighted_limits
+
+#axioms finlim.action.scale
+#axioms finlim.action.weighted
+#axioms cwfc.normalized.box.weighted
+#axioms chwp.pt.fixed

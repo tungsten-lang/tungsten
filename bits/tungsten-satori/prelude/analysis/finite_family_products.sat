@@ -1,0 +1,117 @@
+-- Finite products of unordered sums. A fixed tail makes every
+-- tuple unique, including the tuple with no coordinates.
+import analysis.unordered_absolute
+import algebra.finite_fibre_sums
+
+-> cfam_box (P : ℕ → α → Prop) (a : α) (n : ℕ) (x : ℕ → α) : Prop :=
+  (∀ j<n, P j (x j)) ∧ ∀ j, n≤j → x j=a
+
+-> cfam_box.put (n : ℕ) (x : ℕ → α) (b : α) (j : ℕ) : α :=
+  if j=n then b else x j
+
++ cfam_box.injective (P : ℕ → α → Prop) (a : α) (n : ℕ)
+    (x y : ℕ → α) (b c : α) (hx : cfam_box P a n x) (hy : cfam_box P a n y)
+    (eq : cfam_box.put n x b=cfam_box.put n y c) : x=y ∧ b=c
+  have read : ∀ j, cfam_box.put n x b j=cfam_box.put n y c j
+    intro j; rw [eq]
+  constructor
+  · funext j; by_cases e : j=n
+    · rw [hx.2 j (by omega),hy.2 j (by omega)]
+    have h := read j; unfold cfam_box.put at h
+    rw [if_neg e,if_neg e] at h; exact h
+  have h := read n; unfold cfam_box.put at h
+  simp only [if_pos (by rfl)] at h; exact h
+
++ cfam_box.succ (P : ℕ → α → Prop) (a : α) (n : ℕ) (x : ℕ → α) :
+    cfam_box P a (n+1) x ↔ ∃ y b, cfam_box P a n y ∧ P n b ∧ x=cfam_box.put n y b
+  constructor
+  · intro h
+    refine ⟨cfam_box.put n x a,x n,⟨?_,?_⟩,h.1 n (by omega),?_⟩
+    · intro j hj; unfold cfam_box.put; rw [if_neg (by omega)]; exact h.1 j (by omega)
+    · intro j hj; unfold cfam_box.put
+      by_cases e : j=n
+      · rw [if_pos e]
+      rw [if_neg e,h.2 j (by omega)]
+    funext j; unfold cfam_box.put
+    by_cases e : j=n
+    · rw [if_pos e,e]
+    rw [if_neg e,if_neg e]
+  intro h; obtain ⟨y,b,hy,hb,eq⟩ := h; rw [eq]
+  constructor
+  · intro j hj; unfold cfam_box.put
+    by_cases e : j=n
+    · rw [if_pos e,e]; exact hb
+    rw [if_neg e]; exact hy.1 j (by omega)
+  intro j hj; unfold cfam_box.put; rw [if_neg (by omega),hy.2 j (by omega)]
+
++ cfam_box.singleton (P : ℕ → α → Prop) (a : α) (f : (ℕ → α) → ℂ) :
+    cfam_sum (cfam_box P a 0) f (f (fun _ => a))
+  have list : cfam_list (cfam_box P a 0) 1 (fun _ _ => a)
+    constructor
+    · intro i hi; constructor
+      · intro j hj; omega
+      intro j hj; rfl
+    intro i hi j hj ne; exfalso; apply ne; omega
+  have all : ∀ x, cfam_box P a 0 x → ∃ j<1, (fun _ => a)=x
+    intro x hx; refine ⟨0,by omega,?_⟩; funext j; rw [hx.2 j (by omega)]
+  have h := cfam_sum.finite (cfam_box P a 0) f (0+1) (fun _ _ => a) list all
+  rw [csum.succ,csum.zero,complex.zero_add] at h; exact h
+
++ cfam_box.read (n : ℕ) (f : ℕ → α → ℂ) (x : ℕ → α) (b : α) :
+    cprod_c (n+1) (fun j => f j (cfam_box.put n x b j))=
+      complex.mul (cprod_c n (fun j => f j (x j))) (f n b)
+  have eq : cprod_c n (fun j => f j (cfam_box.put n x b j))=cprod_c n (fun j => f j (x j))
+    apply cprod_c.congr; intro j hj; unfold cfam_box.put; rw [if_neg (by omega)]
+  rw [cprod_c.succ_eq,eq]; unfold cfam_box.put; trivial
+
++ cfam_sum.cprod (P : ℕ → α → Prop) (a : α) (f : ℕ → α → ℂ) (s : ℕ → ℂ)
+    (n : ℕ) (sums : ∀ j<n, cfam_sum (P j) (f j) (s j)) :
+    cfam_sum (cfam_box P a n) (fun x => cprod_c n (fun j => f j (x j))) (cprod_c n s)
+  induction n with base k ih all
+  · simp only [cprod_c.zero_eq]
+    exact cfam_box.singleton P a (fun _ => complex.one)
+  rw [succ_eq_add_one.nat] at all ⊢
+  have h := ih (by intro j hj; exact all j (by omega))
+  have g := all k (by omega)
+  obtain ⟨B,ab⟩ := cfam_sum.exists_abs _ _ _ h
+  obtain ⟨C,ac⟩ := cfam_sum.exists_abs _ _ _ g
+  rw [cprod_c.succ_eq k s]
+  exact cfam_sum.prod (cfam_box P a k) (P k) (cfam_box P a (k+1)) (cfam_box.put k) (fun x => cprod_c k (fun j => f j (x j))) (f k) (fun x => cprod_c (k+1) (fun j => f j (x j))) (by intro x y b c hx hy hb hc eq; exact cfam_box.injective P a k x y b c hx hy eq) (by intro x; exact cfam_box.succ P a k x) (by intro x b hx hb; exact cfam_box.read k f x b) B C (cprod_c k s) (s k) ab ac h g
+
++ cfam_sum.keep (P : α → Prop) (n : ℕ) (Q : ℕ → Prop) (f : ℕ → α → ℂ) (s : ℕ → ℂ)
+    (sums : ∀ i<n, Q i → cfam_sum P (f i) (s i)) :
+    cfam_sum P (fun x => csum.keep n Q (fun i => f i x)) (csum.keep n Q s)
+  unfold csum.keep
+  induction n with base k ih all
+  · intro e pos
+    refine ⟨0,(fun _ => ε (fun t : α => True)),cfam_list.empty P _,?_⟩
+    intro m u list sub
+    rw [csum.zero,csum.zero_of_all_zero m _ (by intro i hi; rw [csum.zero]),complex.sub_self,complex.abs_zero]; exact pos
+  rw [succ_eq_add_one.nat] at all ⊢
+  have prev := ih (by intro i hi q; exact all i (by omega) q)
+  have eq : (fun x => csum (k+1) (fun i => if Q i then f i x else complex.zero))=
+      (fun x => complex.add (csum k (fun i => if Q i then f i x else complex.zero)) (if Q k then f k x else complex.zero))
+    funext x; rw [csum.succ]
+  rw [eq,csum.succ]
+  by_cases hit : Q k
+  · simp only [if_pos hit]; exact cfam_sum.add P _ _ _ _ prev (all k (by omega) hit)
+  simp only [if_neg hit,complex.add_zero]; exact prev
+
+-- Insert independently normalized sums in each retained term.
+-- Neither the index sets nor their supports need enumerations.
++ cfam_sum.keep.products (P : ℕ → α → Prop) (a : α) (m n : ℕ) (Q : ℕ → Prop)
+    (w : ℕ → ℂ) (f : ℕ → ℕ → α → ℂ)
+    (sums : ∀ i<m, Q i → ∀ j<n, cfam_sum (P j) (f i j) complex.one) :
+    cfam_sum (cfam_box P a n)
+      (fun x => csum.keep m Q (fun i => complex.mul (w i) (cprod_c n (fun j => f i j (x j)))))
+      (csum.keep m Q w)
+  have one : ∀ k, cprod_c k (fun _ => complex.one)=complex.one
+    intro k; induction k with l ih
+    · rw [cprod_c.zero_eq]
+    rw [succ_eq_add_one.nat,cprod_c.succ_eq,ih,complex.mul_one]
+  apply cfam_sum.keep (cfam_box P a n) m Q (fun i x => complex.mul (w i) (cprod_c n (fun j => f i j (x j)))) w
+  intro i hi hit
+  have term := cfam_sum.cprod P a (f i) (fun _ => complex.one) n (sums i hi hit)
+  have total := cfam_sum.const_mul _ _ _ (w i) term
+  rw [one n,complex.mul_one] at total
+  exact total

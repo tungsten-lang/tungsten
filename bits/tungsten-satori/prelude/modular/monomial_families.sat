@@ -1,0 +1,55 @@
+-- Piecewise changes of represented bases. A place test need only
+-- respect equality on the number field at finite places.
+import modular.paired_string
+import modular.primitive_frame_hermite
+import modular.finite_place_representatives
+import modular.cm_unitary_weak_approx
+
++ cuwa.select_rep (E : ℂ → Prop) (n : ℕ) (p : (ℂ → ℝ) → Prop)
+    (test : ∀ v w, cfin_place v → cfin_place w → cnf_same E v w → (p v ↔ p w))
+    (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.rep E n n X) (b : fher.rep E n n Y) :
+    fher.rep E n n (fun w => if p w then X w else Y w)
+  intro i hi j hj
+  have x := cuwa.rep_facts E _ (a i hi j hj)
+  have y := cuwa.rep_facts E _ (b i hi j hj)
+  apply cm_finite_phase.represented_of_finite E (fun w => (if p w then X w else Y w) i j)
+  · intro w fw; by_cases h : p w
+    · rw [if_pos h]; exact x.1 w fw
+    · rw [if_neg h]; exact y.1 w fw
+  · intro v w fv fw same; have eq := test v w fv fw same
+    by_cases h : p v
+    · rw [if_pos h,if_pos (eq.mp h)]; exact x.2 v w fv fw same
+    · have t : ¬p w := by intro k; exact h (eq.mpr k)
+      rw [if_neg h,if_neg t]; exact y.2 v w fv fw same
+  · obtain ⟨u,f,e⟩ := a i hi j hj
+    obtain ⟨v,g,r⟩ := b i hi j hj
+    obtain ⟨m,t⟩ := f.restricted; obtain ⟨l,s⟩ := g.restricted
+    use m+l; intro q w pw gt; by_cases h : p w
+    · rw [if_pos h,e w ⟨q,pw⟩]; exact t q w pw (by omega)
+    · rw [if_neg h,r w ⟨q,pw⟩]; exact s q w pw (by omega)
+
++ cuwa.string.mem (E : ℂ → Prop) (f : csubfield E) (star : ∀ x, E x → E (complex.conj x))
+    (b k : ℕ) (c e z y : ℂ) (mc : E c) (me : E e) (mz : E z) (my : E y)
+    (ne : e≠complex.zero) (ny : y≠complex.zero) (i : ℕ) : E (cuwa.string b k c e z y i)
+  unfold cuwa.string
+  by_cases h : i<b
+  · rw [if_pos h]; exact f.1.2.1
+  rw [if_neg h]; by_cases v : i≤b+k
+  · rw [if_pos v]; exact f.1.2.2.2.2 _ _ mc (csubring.cpow_mem E f.1 z mz (b+k-i))
+  rw [if_neg v]
+  have u := f.1.2.2.2.2 _ _ me (csubring.cpow_mem E f.1 y my (i-(b+k)))
+  have t := complex.mul_ne_zero _ _ ne (cpow_nat.ne_zero y ny (i-(b+k)))
+  exact f.2 _ (star _ u) (complex.conj_ne_zero _ t)
+
++ cuwa.axis.rep (E : ℂ → Prop) (r n : ℕ) (nf : cnf E r) (σ : ℕ → ℕ) (a : ℕ → ℂ)
+    (mem : ∀ i, E (a i)) (nz : ∀ i, a i≠complex.zero) :
+    fher.rep E n n (fun _ => cuwa.back σ a) ∧ fher.rep E n n (fun _ => cuwa.axis σ a)
+  have rep : ∀ x, E x → cm_finite_phase.represented E (fun _ => x)
+    intro x hx; exact ⟨fun _ => x,cm_finite_phase.family.constant E r nf x hx,by intro w fw; rfl⟩
+  constructor
+  · intro i hi j hj; apply rep; unfold cuwa.back; by_cases h : i=σ j
+    · rw [if_pos h]; exact nf.1.2 _ (mem j) (nz j)
+    · rw [if_neg h]; exact nf.1.1.1
+  · intro i hi j hj; apply rep; unfold cuwa.axis; by_cases h : j=σ i
+    · rw [if_pos h]; exact mem i
+    · rw [if_neg h]; exact nf.1.1.1

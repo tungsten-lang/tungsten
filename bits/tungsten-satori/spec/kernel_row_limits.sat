@@ -1,0 +1,6 @@
+import modular.kernel_row_limits
+
+#axioms cmat.row_limit.apply
+#axioms cmat.row_limit.change
+#axioms cmat.kernel_row.pair.apply
+#axioms amp.kernel_samples.pair

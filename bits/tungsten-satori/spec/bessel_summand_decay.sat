@@ -1,0 +1,5 @@
+import modular.bessel_summand_decay
+
+#axioms LaplacePair.power_bound.product
+#axioms BesselGraphSum.response_bound
+#axioms BesselGraphSum.term.power_bound

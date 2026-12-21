@@ -1,0 +1,1118 @@
+-- Triviality of the finite Weil cocycle σ (doubling module D, part 2; θ-invariance port of satori-rh/THEOREM_A_CM_MAP.md):
+-- reduction of σ = 1 to ONE conjugate pair of finite places, and the exact group law from it.  Conventions of
+-- modular/cm_weil_finite_cocycle.sat (cwfc.): ω_c(g) = `cwfc.Om` (act convention), σ(g, h) = `cwfc.sigma`
+-- = (ω_act(g) ω_act(h) vac)(0) / act_scalar(h g), products h g = `fun w => cmat.mul n (h w) (g w)`; "admissible" =
+-- `cwct.ok` (left-unitary, represented entries); a conjugate pair {w0, w̄0} = `cwct.pair`.  Route of grh-compact
+-- Lib/Weil/Construction/ThetaFunctional.lean:80–121 (`mem_cocycleRadical`, `mem_of_Kf_le_of_supportedOn_le`).
+--
+-- This module proves (0 custom axioms):
+--   1. σ ONLY SEES n × n BLOCKS: `cwct.Om_agree`, `cwct.act_agree`, `cwct.sigma_agree_right/left`.
+--   2. THE RADICAL `cwct.rad` = {h : σ(g, h) = 1 for all admissible g} contains the compact elements (`cwct.rad_compact`),
+--      is closed under products (`cwct.rad_mul`, from cwfc.sigma_cocycle) and under block agreement (`cwct.rad_agree`);
+--      σ is balanced over compact k: σ(a, c k) = σ(k a, c) (`cwct.sigma_balance`).
+--   3. CUTTING AT A PAIR: g = cut(g) · away(g) (`cwct.split`) with both factors admissible (`cwct.cut_ok`, `cwct.away_ok`);
+--      every admissible g is non-compact at finitely many pairs (`cwct.exists_cover`); GENERATION by induction
+--      (`cwct.cover_rad_all`): σ ≡ 1 follows from the local statement `cwct.local_trivial` (σ(·, h) = 1 for h supported at
+--      one pair) — `cwct.sigma_one_of_local`.
+--   4. DISJOINT SUPPORTS (proved, unconditional): for x the identity on a pair and y supported on it,
+--      (ω_cx(x) ω_cy(y) vac)(0) = cx·cy (`cwct.disj_value_sys`, explicit double source sum `cwct.disj_term`),
+--      act_scalar(y x) = act_scalar(x) act_scalar(y) (`cwct.disj_act`), hence σ(x, y) = 1 (`cwct.sigma_disjoint`).
+--   5. With 4 and the cocycle identity, the local statement follows from the SAME-PAIR statement `cwct.pair_trivial`
+--      (σ(g, h) = 1 for g, h both supported at one conjugate pair): `cwct.local_of_pair`, `cwct.sigma_one_of_pair`.
+--   6. EXACT GROUP LAW ω_act(g) ω_act(h) = ω_act(h g) on the class cwfc.fin, given the local / same-pair statement
+--      (`cwct.Om_mul_exact`, `cwct.omega_mul_exact` on arbitrary source systems, `cwct.Om_mul_exact_of_pair`).
+--
+-- NOT proved (named hypothesis `cwct.pair_trivial`, a definition, not an axiom): σ(g, h) = 1 for g, h supported at one
+-- conjugate pair of finite places.  Missing infrastructure: (a) the local–global index identity
+-- [Λ : Λ ∩ g⁻¹Λ] = ∏_w q_w^(k_w(g)) (counting Λ/(Λ ∩ g⁻¹Λ) by CRT over places and the residue-ring count
+-- [O_w^n : O_w^n ∩ g⁻¹O_w^n] = q_w^(k_w) from the Smith form; the prelude has no residue-ring cardinalities), hence
+-- |act_scalar g|² = 1/index and |σ| = 1; (b) the local Gauss-sum sign at one pair: positivity at split pairs and the
+-- mod-4 orbit argument at inert places (Lean `eq_one_of_orbits`, needs the orbit of multiplication by i on the local
+-- quotient module and υ = −1 at inert places, `csplit_char.inert`).  The compact edition gets (a) from unitarity of
+-- ω and measure theory; Satori's ω is discretised on source systems, so (a) needs the counting.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_weil_finite_cocycle
+import modular.cm_weil_exact_equivariance
+
+-- ====================================================================================
+-- SECTION 1: σ ONLY SEES THE n × n BLOCKS OF THE PLACE MATRICES
+-- ====================================================================================
+
+-- Families agreeing on the n × n blocks move every point to points agreeing on the coordinates i < n.
++ cwct.mv_agree (n : ℕ) (g g' : (ℂ → ℝ) → ℕ → ℕ → ℂ) (e : ∀ w : ℂ → ℝ, cmat.eq_on n (g w) (g' w)) (x : (ℂ → ℝ) → ℕ → ℂ)
+    (w : ℂ → ℝ) (i : ℕ) (hi : i < n) : clus.mv n g x w i = clus.mv n g' x w i
+  unfold clus.mv
+  apply csum.congr
+  intro k hk
+  rw [e w i hi k hk]
+
++ cwct.eq_on_symm_all (n : ℕ) (g g' : (ℂ → ℝ) → ℕ → ℕ → ℂ) (e : ∀ w : ℂ → ℝ, cmat.eq_on n (g w) (g' w)) :
+    ∀ w : ℂ → ℝ, cmat.eq_on n (g' w) (g w)
+  intro w
+  exact cmat.eq_on_symm n (g w) (g' w) (e w)
+
++ cwct.equiv_agree (n : ℕ) (g g' : (ℂ → ℝ) → ℕ → ℕ → ℂ) (e : ∀ w : ℂ → ℝ, cmat.eq_on n (g w) (g' w)) (x y : (ℂ → ℝ) → ℕ → ℂ)
+    (h : cwop.equiv n g x y) : cwop.equiv n g' x y
+  rw [cwop.equiv_def] at h ⊢
+  have ax : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, clus.mv n g x w i = clus.mv n g' x w i
+    intro w fw i hi
+    exact cwct.mv_agree n g g' e x w i hi
+  have ay : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, clus.mv n g y w i = clus.mv n g' y w i
+    intro w fw i hi
+    exact cwct.mv_agree n g g' e y w i hi
+  have c := cwop.near_congr_finite n (clus.mv n g x) (clus.mv n g' x) (clus.mv n g y) (clus.mv n g' y) ax ay
+  exact ⟨h.1, c.mp h.2⟩
+
++ cwct.sources_agree (d N n : ℕ) (hF : ctp.field_ok d N) (g g' : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (e : ∀ w : ℂ → ℝ, cmat.eq_on n (g w) (g' w))
+    (gr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => g w i k))
+    (gr' : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => g' w i k))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d N n f) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hu : cwop.sources d N n g f K u) : cwop.sources d N n g' f K u
+  have e' := cwct.eq_on_symm_all n g g' e
+  refine ⟨hu.rep, ?_, ?_⟩
+  · intro x hx v
+    have ag : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, clus.mv n g x w i = clus.mv n g' x w i
+      intro w fw i hi
+      exact cwct.mv_agree n g g' e x w i hi
+    have same : f (clus.mv n g x) = f (clus.mv n g' x) := cwfc.fin_point d N n f hf (clus.mv n g x) (clus.mv n g' x) (ccpa.rep_mv d N n hF g gr x hx) (ccpa.rep_mv d N n hF g' gr' x hx) ag
+    have v' : f (clus.mv n g x) ≠ complex.zero
+      rw [same]
+      exact v
+    obtain ⟨k, hk, ek⟩ := hu.cover x hx v'
+    exact ⟨k, hk, cwct.equiv_agree n g g' e x (u k) ek⟩
+  · intro k hk l hl el
+    exact hu.distinct k hk l hl (cwct.equiv_agree n g' g e' (u k) (u l) el)
+
+-- Om(g) = Om(g') on the class when g, g' agree on the n × n blocks.
++ cwct.Om_agree (N0 d s n : ℕ) (hP : cm_params N0 d) (g g' : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gu : cm_adelic.left_unitary n g) (gu' : cm_adelic.left_unitary n g')
+    (gr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (gr' : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g' w i k))
+    (e : ∀ w : ℂ → ℝ, cmat.eq_on n (g w) (g' w)) (c : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwfc.Om d (cm_N1 N0 s) n g c f z = cwfc.Om d (cm_N1 N0 s) n g' c f z
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have sp := cwfc.src_spec N0 d s n hP g gu gr f hf
+  have sp' := cwct.sources_agree d (cm_N1 N0 s) n hF g g' e gr gr' f hf _ _ sp
+  rw [cwfc.Om_eq N0 d s n hP g' gu' gr' c f hf _ _ sp' z hz, cwfc.Om_def, cwop.omega_def, cwop.omega_def]
+  have t : csum (cwfc.src d (cm_N1 N0 s) n g f).1 (fun k => cwop.term d (cm_N1 N0 s) n g f z ((cwfc.src d (cm_N1 N0 s) n g f).2 k)) = csum (cwfc.src d (cm_N1 N0 s) n g f).1 (fun k => cwop.term d (cm_N1 N0 s) n g' f z ((cwfc.src d (cm_N1 N0 s) n g f).2 k))
+    apply csum.congr
+    intro k hk
+    have uk := sp.rep k hk
+    have ag : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, clus.mv n g ((cwfc.src d (cm_N1 N0 s) n g f).2 k) w i = clus.mv n g' ((cwfc.src d (cm_N1 N0 s) n g f).2 k) w i
+      intro w fw i hi
+      exact cwct.mv_agree n g g' e _ w i hi
+    have same := cwfc.fin_point d (cm_N1 N0 s) n f hf _ _ (ccpa.rep_mv d (cm_N1 N0 s) n hF g gr _ uk) (ccpa.rep_mv d (cm_N1 N0 s) n hF g' gr' _ uk) ag
+    rw [cwop.term_def, cwop.term_def, same]
+  rw [t]
+
+#axioms cwct.Om_agree
+
+-- The local saturation factor only sees the n × n block.
++ cwct.sat_local_agree (N0 d s n : ℕ) (hP : cm_params N0 d) (w : ℂ → ℝ) (fw : cfin_place w) (A A' : ℕ → ℕ → ℂ)
+    (eA : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (A i j)) (eA' : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (A' i j))
+    (e : cmat.eq_on n A A') :
+    cwop.saturation_scalar_local N0 d s n w A = cwop.saturation_scalar_local N0 d s n w A'
+  have F := ctf.field_ok_of_params N0 d s hP
+  have nf := cm_field.cnf d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  obtain ⟨p, pw⟩ := fw
+  have o := cmat.saturation_order.same (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) p p nf w w pw pw (cnf_same.refl (cm_field d (cm_N1 N0 s)) w) n A A' eA eA' e
+  unfold cwop.saturation_scalar_local
+  rw [o]
+
+-- Entries of a represented family lie in the field at finite places.
++ cwct.rep_mem (E : ℂ → Prop) (X : (ℂ → ℝ) → ℂ) (h : cm_finite_phase.represented E X) (w : ℂ → ℝ) (fw : cfin_place w) : E (X w)
+  obtain ⟨Y, fam, eq⟩ := h
+  rw [eq w fw]
+  exact fam.mem w fw
+
+-- The saturation scalar only sees the n × n blocks.
++ cwct.sat_agree (N0 d s n : ℕ) (hP : cm_params N0 d) (G G' : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (rep : cmat.represented_finite_gl (cm_field d (cm_N1 N0 s)) n G) (rep' : cmat.represented_finite_gl (cm_field d (cm_N1 N0 s)) n G')
+    (e : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (G w) (G' w)) :
+    cwop.saturation_scalar N0 d s n G = cwop.saturation_scalar N0 d s n G'
+  have own := cwop.saturation_places.spec N0 d s n hP G'
+  have ok' := own rep'
+  have ok : cwop.saturation_places_ok (cm_field d (cm_N1 N0 s)) n G (cwop.saturation_places N0 d s n G')
+    refine ⟨ok'.1, ?_⟩
+    intro w fw nonint
+    apply ok'.2 w fw
+    intro i'
+    apply nonint
+    intro i hi j hj
+    rw [e w fw i hi j hj]
+    exact i' i hi j hj
+  have l1 := cwop.saturation_product.lists N0 d s n hP G (cwop.saturation_places N0 d s n G')
+  have l2 := cwop.saturation_product.lists N0 d s n hP G' (cwop.saturation_places N0 d s n G')
+  have a1 := (l1 rep ok).1
+  have a2 := (l2 rep' ok').1
+  rw [a1, a2]
+  apply cprod_c.congr
+  intro j hj
+  have fw := ok'.1.1 j hj
+  have eG : ∀ i < n, ∀ k < n, cm_field d (cm_N1 N0 s) (G ((cwop.saturation_places N0 d s n G').2 j) i k)
+    intro i hi k hk
+    exact cwct.rep_mem (cm_field d (cm_N1 N0 s)) (fun w => G w i k) (rep.entries i hi k hk) _ fw
+  have eG' : ∀ i < n, ∀ k < n, cm_field d (cm_N1 N0 s) (G' ((cwop.saturation_places N0 d s n G').2 j) i k)
+    intro i hi k hk
+    exact cwct.rep_mem (cm_field d (cm_N1 N0 s)) (fun w => G' w i k) (rep'.entries i hi k hk) _ fw
+  exact cwct.sat_local_agree N0 d s n hP _ fw _ _ eG eG' (e _ fw)
+
++ cwct.conj_closed (N0 d s : ℕ) (hP : cm_params N0 d) : ∀ z : ℂ, cm_field d (cm_N1 N0 s) z → cm_field d (cm_N1 N0 s) (complex.conj z)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  intro z hz
+  exact cm_field.conj_closed d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd z hz
+
+-- act_scalar only sees the n × n blocks.
++ cwct.act_agree (N0 d s n : ℕ) (hP : cm_params N0 d) (h h' : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hu : cm_adelic.left_unitary n h) (hu' : cm_adelic.left_unitary n h')
+    (hr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i k))
+    (hr' : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h' w i k))
+    (e : ∀ w : ℂ → ℝ, cmat.eq_on n (h w) (h' w)) :
+    cwop.act_scalar N0 d s n h = cwop.act_scalar N0 d s n h'
+  have closed := cwct.conj_closed N0 d s hP
+  have rep := cwop.act_scalar.inverse (cm_field d (cm_N1 N0 s)) closed n h hr hu
+  have rep' := cwop.act_scalar.inverse (cm_field d (cm_N1 N0 s)) closed n h' hr' hu'
+  have ea : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.adj (h (cm_conj_place w))) (cmat.adj (h' (cm_conj_place w)))
+    intro w fw i hi j hj
+    unfold cmat.adj
+    rw [e (cm_conj_place w) j hj i hi]
+  unfold cwop.act_scalar
+  exact cwct.sat_agree N0 d s n hP _ _ rep rep' ea
+
+#axioms cwct.act_agree
+
+-- σ(g, h) = σ(g, h') when h, h' agree on the n × n blocks.
++ cwct.sigma_agree_right (N0 d s n : ℕ) (hP : cm_params N0 d) (g h h' : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gu : cm_adelic.left_unitary n g) (hu : cm_adelic.left_unitary n h) (hu' : cm_adelic.left_unitary n h')
+    (gr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (hr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i k))
+    (hr' : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h' w i k))
+    (e : ∀ w : ℂ → ℝ, cmat.eq_on n (h w) (h' w)) :
+    cwfc.sigma N0 d s n g h = cwfc.sigma N0 d s n g h'
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have fv := cwfc.fin_vac d (cm_N1 N0 s) n hF
+  have ro := cwop.rep_zero d (cm_N1 N0 s) n hF
+  have ah := cwct.act_agree N0 d s n hP h h' hu hu' hr hr' e
+  have fO := cwfc.Om_fin N0 d s n hP h hu hr (cwop.act_scalar N0 d s n h) (cm_adelic.vacuum d (cm_N1 N0 s) n) fv
+  have same : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y → cwfc.Om d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) (cm_adelic.vacuum d (cm_N1 N0 s) n) y = cwfc.Om d (cm_N1 N0 s) n h' (cwop.act_scalar N0 d s n h') (cm_adelic.vacuum d (cm_N1 N0 s) n) y
+    intro y hy
+    rw [cwct.Om_agree N0 d s n hP h h' hu hu' hr hr' e (cwop.act_scalar N0 d s n h) (cm_adelic.vacuum d (cm_N1 N0 s) n) fv y hy, ah]
+  have e2 : ∀ w : ℂ → ℝ, cmat.eq_on n (cmat.mul n (h w) (g w)) (cmat.mul n (h' w) (g w))
+    intro w i hi j hj
+    exact cmat.mul_congr_left n (h w) (h' w) (g w) i j (e w i hi)
+  have ku := cwfc.prod_unitary n h g hu gu
+  have ku' := cwfc.prod_unitary n h' g hu' gu
+  have kr := cwfc.prod_rep d (cm_N1 N0 s) n hF h g hr gr
+  have kr' := cwfc.prod_rep d (cm_N1 N0 s) n hF h' g hr' gr
+  have ak := cwct.act_agree N0 d s n hP (fun w => cmat.mul n (h w) (g w)) (fun w => cmat.mul n (h' w) (g w)) ku ku' kr kr' e2
+  rw [cwfc.sigma_def, cwfc.sigma_def, cwfc.Om_congr N0 d s n hP g gu gr (cwop.act_scalar N0 d s n g) _ _ fO same (fun _ _ => complex.zero) ro, ak]
+
+-- σ(g, h) = σ(g', h) when g, g' agree on the n × n blocks.
++ cwct.sigma_agree_left (N0 d s n : ℕ) (hP : cm_params N0 d) (g g' h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gu : cm_adelic.left_unitary n g) (gu' : cm_adelic.left_unitary n g') (hu : cm_adelic.left_unitary n h)
+    (gr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (gr' : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g' w i k))
+    (hr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i k))
+    (e : ∀ w : ℂ → ℝ, cmat.eq_on n (g w) (g' w)) :
+    cwfc.sigma N0 d s n g h = cwfc.sigma N0 d s n g' h
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have fv := cwfc.fin_vac d (cm_N1 N0 s) n hF
+  have ro := cwop.rep_zero d (cm_N1 N0 s) n hF
+  have ag := cwct.act_agree N0 d s n hP g g' gu gu' gr gr' e
+  have fO := cwfc.Om_fin N0 d s n hP h hu hr (cwop.act_scalar N0 d s n h) (cm_adelic.vacuum d (cm_N1 N0 s) n) fv
+  have o := cwct.Om_agree N0 d s n hP g g' gu gu' gr gr' e (cwop.act_scalar N0 d s n g) _ fO (fun _ _ => complex.zero) ro
+  have e2 : ∀ w : ℂ → ℝ, cmat.eq_on n (cmat.mul n (h w) (g w)) (cmat.mul n (h w) (g' w))
+    intro w i hi j hj
+    have col : ∀ k < n, g w k j = g' w k j
+      intro k hk
+      exact e w k hk j hj
+    exact cmat.mul_congr_right n (h w) (g w) (g' w) i j col
+  have ku := cwfc.prod_unitary n h g hu gu
+  have ku' := cwfc.prod_unitary n h g' hu gu'
+  have kr := cwfc.prod_rep d (cm_N1 N0 s) n hF h g hr gr
+  have kr' := cwfc.prod_rep d (cm_N1 N0 s) n hF h g' hr gr'
+  have ak := cwct.act_agree N0 d s n hP (fun w => cmat.mul n (h w) (g w)) (fun w => cmat.mul n (h w) (g' w)) ku ku' kr kr' e2
+  rw [cwfc.sigma_def, cwfc.sigma_def, o, ag, ak]
+
+#axioms cwct.sigma_agree_right
+#axioms cwct.sigma_agree_left
+
+-- ====================================================================================
+-- SECTION 2: THE COCYCLE RADICAL {h : σ(·, h) = 1} IS A SUBGROUP CONTAINING THE COMPACT ELEMENTS
+-- ====================================================================================
+
+-- Left-unitary with represented entries.
+-> cwct.ok (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  cm_adelic.left_unitary n g ∧ ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => g w i k)
+
+-- The radical (Lean `cocycleRadical`): σ(g, h) = 1 for every admissible g.
+-> cwct.rad (N0 d s n : ℕ) (h : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ g : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) n g → cwfc.sigma N0 d s n g h = complex.one
+
++ cwct.ok_mul (N0 d s n : ℕ) (hP : cm_params N0 d) (h g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (ho : cwct.ok d (cm_N1 N0 s) n h) (go : cwct.ok d (cm_N1 N0 s) n g) :
+    cwct.ok d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  exact ⟨cwfc.prod_unitary n h g ho.1 go.1, cwfc.prod_rep d (cm_N1 N0 s) n hF h g ho.2 go.2⟩
+
+-- Compact elements lie in the radical (cwfc.sigma_compact_right).
++ cwct.rad_compact (N0 d s n : ℕ) (hP : cm_params N0 d) (h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ho : cwct.ok d (cm_N1 N0 s) n h)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (h w)) : cwct.rad N0 d s n h
+  intro g go
+  exact cwfc.sigma_compact_right N0 d s n hP g h go.1 ho.1 go.2 ho.2 compact
+
+-- The radical is closed under products: b, c ∈ rad ⇒ c b ∈ rad (cocycle identity σ(b,c)σ(a,cb) = σ(a,b)σ(ba,c)).
++ cwct.rad_mul (N0 d s n : ℕ) (hP : cm_params N0 d) (b c : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (bo : cwct.ok d (cm_N1 N0 s) n b) (co : cwct.ok d (cm_N1 N0 s) n c)
+    (rb : cwct.rad N0 d s n b) (rc : cwct.rad N0 d s n c) :
+    cwct.rad N0 d s n (fun w => cmat.mul n (c w) (b w))
+  intro a ao
+  have cyc := cwfc.sigma_cocycle N0 d s n hP a b c ao.1 bo.1 co.1 ao.2 bo.2 co.2
+  have bao := cwct.ok_mul N0 d s n hP b a bo ao
+  rw [rb a ao, rc b bo, rc _ bao, complex.one_mul, complex.one_mul] at cyc
+  exact cyc
+
+-- The radical respects agreement on the n × n blocks.
++ cwct.rad_agree (N0 d s n : ℕ) (hP : cm_params N0 d) (h h' : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (ho : cwct.ok d (cm_N1 N0 s) n h) (ho' : cwct.ok d (cm_N1 N0 s) n h')
+    (e : ∀ w : ℂ → ℝ, cmat.eq_on n (h w) (h' w)) (rh : cwct.rad N0 d s n h) : cwct.rad N0 d s n h'
+  intro g go
+  rw [← cwct.sigma_agree_right N0 d s n hP g h h' go.1 ho.1 ho'.1 go.2 ho.2 ho'.2 e]
+  exact rh g go
+
+-- Compact left factors: σ(g, h) = 1 for g compact at every finite place.
++ cwct.sigma_compact_left (N0 d s n : ℕ) (hP : cm_params N0 d) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (go : cwct.ok d (cm_N1 N0 s) n g) (ho : cwct.ok d (cm_N1 N0 s) n h)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (g w)) : cwfc.sigma N0 d s n g h = complex.one
+  exact cwfc.sigma_compact_left N0 d s n hP g h go.1 ho.1 go.2 ho.2 compact
+
+#axioms cwct.rad_compact
+#axioms cwct.rad_mul
+#axioms cwct.rad_agree
+
+-- ====================================================================================
+-- SECTION 3: CUTTING AN ELEMENT AT ONE PAIR OF CONJUGATE PLACES; GENERATION
+-- ====================================================================================
+
+-- w lies in the conjugate pair {w0, w̄0} (finite places, up to equality on E).
+-> cwct.pair (E : ℂ → Prop) (w0 w : ℂ → ℝ) : Prop :=
+  cfin_place w ∧ (cnf_same E w w0 ∨ cnf_same E w (cm_conj_place w0))
+
++ cwct.same_conj (E : ℂ → Prop) (closed : ∀ z : ℂ, E z → E (complex.conj z)) (v w : ℂ → ℝ)
+    (h : cnf_same E (cm_conj_place v) w) : cnf_same E v (cm_conj_place w)
+  intro x hx
+  have a := h (complex.conj x) (closed x hx)
+  have e1 : cm_conj_place v (complex.conj x) = v x
+    unfold cm_conj_place
+    rw [complex.conj_conj]
+  have e2 : cm_conj_place w x = w (complex.conj x) := by rfl
+  rw [e2, ← a, e1]
+
++ cwct.fin_unconj (w : ℂ → ℝ) (h : cfin_place (cm_conj_place w)) : cfin_place w
+  obtain ⟨l, pl⟩ := h
+  have c := cm_conj_place.is_place l (cm_conj_place w) pl
+  rw [cwfc.conj_twice] at c
+  exact ⟨l, c⟩
+
++ cwct.pair_unconj (E : ℂ → Prop) (closed : ∀ z : ℂ, E z → E (complex.conj z)) (w0 w : ℂ → ℝ)
+    (h : cwct.pair E w0 (cm_conj_place w)) : cwct.pair E w0 w
+  obtain ⟨fw, sw⟩ := h
+  refine ⟨cwct.fin_unconj w fw, ?_⟩
+  obtain a | b := sw
+  · right
+    exact cwct.same_conj E closed w w0 a
+  · left
+    have c := cwct.same_conj E closed w (cm_conj_place w0) b
+    rw [cwfc.conj_twice] at c
+    exact c
+
++ cwct.pair_conj (E : ℂ → Prop) (closed : ∀ z : ℂ, E z → E (complex.conj z)) (w0 w : ℂ → ℝ)
+    (h : cwct.pair E w0 w) : cwct.pair E w0 (cm_conj_place w)
+  have h' : cwct.pair E w0 (cm_conj_place (cm_conj_place w))
+    rw [cwfc.conj_twice]
+    exact h
+  exact cwct.pair_unconj E closed w0 (cm_conj_place w) h'
+
++ cwct.pair_same (E : ℂ → Prop) (w0 v w : ℂ → ℝ) (fv : cfin_place v) (fw : cfin_place w) (same : cnf_same E v w)
+    (h : cwct.pair E w0 v) : cwct.pair E w0 w
+  obtain ⟨_, sv⟩ := h
+  refine ⟨fw, ?_⟩
+  obtain a | b := sv
+  · left
+    exact cnf_same.trans E w v w0 (cnf_same.symm E v w same) a
+  · right
+    exact cnf_same.trans E w v (cm_conj_place w0) (cnf_same.symm E v w same) b
+
+-- The part of g at the pair (identity elsewhere) and the part away from it (identity on the pair).
+-> cwct.cut (E : ℂ → Prop) (w0 : ℂ → ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (i j : ℕ) : ℂ :=
+  if cwct.pair E w0 w then g w i j else cmat.id i j
+
+-> cwct.away (E : ℂ → Prop) (w0 : ℂ → ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (i j : ℕ) : ℂ :=
+  if cwct.pair E w0 w then cmat.id i j else g w i j
+
++ cwct.cut_in (E : ℂ → Prop) (w0 : ℂ → ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (h : cwct.pair E w0 w) :
+    cwct.cut E w0 g w = g w
+  funext i
+  funext j
+  unfold cwct.cut
+  rw [if_pos h]
+
++ cwct.cut_out (E : ℂ → Prop) (w0 : ℂ → ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (h : ¬ cwct.pair E w0 w) :
+    cwct.cut E w0 g w = cmat.id
+  funext i
+  funext j
+  unfold cwct.cut
+  rw [if_neg h]
+
++ cwct.away_in (E : ℂ → Prop) (w0 : ℂ → ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (h : cwct.pair E w0 w) :
+    cwct.away E w0 g w = cmat.id
+  funext i
+  funext j
+  unfold cwct.away
+  rw [if_pos h]
+
++ cwct.away_out (E : ℂ → Prop) (w0 : ℂ → ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (h : ¬ cwct.pair E w0 w) :
+    cwct.away E w0 g w = g w
+  funext i
+  funext j
+  unfold cwct.away
+  rw [if_neg h]
+
++ cwct.id_unitary (n : ℕ) : cmat.eq_on n (cmat.mul n (cmat.adj cmat.id) cmat.id) cmat.id
+  intro i hi j hj
+  rw [cmat.mul_id_right n (cmat.adj cmat.id) i j hj, cmat.adj_id]
+
+-- g = cut · away on every n × n block.
++ cwct.split (E : ℂ → Prop) (n : ℕ) (w0 : ℂ → ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    ∀ w : ℂ → ℝ, cmat.eq_on n (cmat.mul n (cwct.cut E w0 g w) (cwct.away E w0 g w)) (g w)
+  intro w i hi j hj
+  by_cases h : cwct.pair E w0 w
+  · rw [cwct.cut_in E w0 g w h, cwct.away_in E w0 g w h]
+    exact cmat.mul_id_right n (g w) i j hj
+  · rw [cwct.cut_out E w0 g w h, cwct.away_out E w0 g w h]
+    exact cmat.mul_id_left n (g w) i j hi
+
++ cwct.cut_unitary (E : ℂ → Prop) (closed : ∀ z : ℂ, E z → E (complex.conj z)) (n : ℕ) (w0 : ℂ → ℝ)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (gu : cm_adelic.left_unitary n g) : cm_adelic.left_unitary n (cwct.cut E w0 g)
+  intro w
+  by_cases h : cwct.pair E w0 w
+  · have hc := cwct.pair_conj E closed w0 w h
+    rw [cwct.cut_in E w0 g w h, cwct.cut_in E w0 g (cm_conj_place w) hc]
+    exact gu w
+  · have hc : ¬ cwct.pair E w0 (cm_conj_place w)
+      intro hc
+      exact h (cwct.pair_unconj E closed w0 w hc)
+    rw [cwct.cut_out E w0 g w h, cwct.cut_out E w0 g (cm_conj_place w) hc]
+    exact cwct.id_unitary n
+
++ cwct.away_unitary (E : ℂ → Prop) (closed : ∀ z : ℂ, E z → E (complex.conj z)) (n : ℕ) (w0 : ℂ → ℝ)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (gu : cm_adelic.left_unitary n g) : cm_adelic.left_unitary n (cwct.away E w0 g)
+  intro w
+  by_cases h : cwct.pair E w0 w
+  · have hc := cwct.pair_conj E closed w0 w h
+    rw [cwct.away_in E w0 g w h, cwct.away_in E w0 g (cm_conj_place w) hc]
+    exact cwct.id_unitary n
+  · have hc : ¬ cwct.pair E w0 (cm_conj_place w)
+      intro hc
+      exact h (cwct.pair_unconj E closed w0 w hc)
+    rw [cwct.away_out E w0 g w h, cwct.away_out E w0 g (cm_conj_place w) hc]
+    exact gu w
+
+#axioms cwct.split
+#axioms cwct.cut_unitary
+#axioms cwct.away_unitary
+
+-- A family switching between two represented families along a place-coherent condition is represented.
++ cwct.rep_ite (E : ℂ → Prop) (S : (ℂ → ℝ) → Prop)
+    (hS : ∀ v w : ℂ → ℝ, cfin_place v → cfin_place w → cnf_same E v w → S v → S w)
+    (X Z : (ℂ → ℝ) → ℂ) (hX : cm_finite_phase.represented E X) (hZ : cm_finite_phase.represented E Z) :
+    cm_finite_phase.represented E (fun w => if S w then X w else Z w)
+  obtain ⟨Y, fy, ey⟩ := hX
+  obtain ⟨Y', fz, ez⟩ := hZ
+  obtain ⟨B1, b1⟩ := fy.restricted
+  obtain ⟨B2, b2⟩ := fz.restricted
+  apply cm_finite_phase.represented_of_finite
+  · intro w fw
+    show E (if S w then X w else Z w)
+    by_cases hs : S w
+    · rw [if_pos hs, ey w fw]
+      exact fy.mem w fw
+    · rw [if_neg hs, ez w fw]
+      exact fz.mem w fw
+  · intro v w fv fw same
+    show (if S v then X v else Z v) = (if S w then X w else Z w)
+    by_cases hs : S v
+    · have hw := hS v w fv fw same hs
+      rw [if_pos hs, if_pos hw, ey v fv, ey w fw]
+      exact fy.coherent v w same
+    · have hw : ¬ S w
+        intro hw
+        exact hs (hS w v fw fv (cnf_same.symm E v w same) hw)
+      rw [if_neg hs, if_neg hw, ez v fv, ez w fw]
+      exact fz.coherent v w same
+  · refine ⟨B1 + B2, ?_⟩
+    intro p w pw gt
+    show w (if S w then X w else Z w) ≤ 1
+    by_cases hs : S w
+    · rw [if_pos hs, ey w ⟨p, pw⟩]
+      exact b1 p w pw (by omega)
+    · rw [if_neg hs, ez w ⟨p, pw⟩]
+      exact b2 p w pw (by omega)
+
++ cwct.pair_coherent (E : ℂ → Prop) (w0 : ℂ → ℝ) :
+    ∀ v w : ℂ → ℝ, cfin_place v → cfin_place w → cnf_same E v w → cwct.pair E w0 v → cwct.pair E w0 w
+  intro v w fv fw same h
+  exact cwct.pair_same E w0 v w fv fw same h
+
++ cwct.not_pair_coherent (E : ℂ → Prop) (w0 : ℂ → ℝ) :
+    ∀ v w : ℂ → ℝ, cfin_place v → cfin_place w → cnf_same E v w → ¬ cwct.pair E w0 v → ¬ cwct.pair E w0 w
+  intro v w fv fw same h hw
+  exact h (cwct.pair_same E w0 w v fw fv (cnf_same.symm E v w same) hw)
+
++ cwct.cut_rep (d N n : ℕ) (hF : ctp.field_ok d N) (w0 : ℂ → ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => g w i k)) :
+    ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => cwct.cut (cm_field d N) w0 g w i k)
+  have nf := cm_field.cnf d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  intro i hi k hk
+  have r := cwct.rep_ite (cm_field d N) (cwct.pair (cm_field d N) w0) (cwct.pair_coherent (cm_field d N) w0) (fun w => g w i k) (fun _ => cmat.id i k) (gr i hi k hk) (cmat.identity_represented (cm_field d N) (2 * euler_totient N) nf i k)
+  have e : (fun w => cwct.cut (cm_field d N) w0 g w i k) = (fun w => if cwct.pair (cm_field d N) w0 w then g w i k else cmat.id i k)
+    funext w
+    unfold cwct.cut
+    trivial
+  rw [e]
+  exact r
+
++ cwct.away_rep (d N n : ℕ) (hF : ctp.field_ok d N) (w0 : ℂ → ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => g w i k)) :
+    ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => cwct.away (cm_field d N) w0 g w i k)
+  have nf := cm_field.cnf d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  intro i hi k hk
+  have r := cwct.rep_ite (cm_field d N) (fun w => ¬ cwct.pair (cm_field d N) w0 w) (cwct.not_pair_coherent (cm_field d N) w0) (fun w => g w i k) (fun _ => cmat.id i k) (gr i hi k hk) (cmat.identity_represented (cm_field d N) (2 * euler_totient N) nf i k)
+  have e : (fun w => cwct.away (cm_field d N) w0 g w i k) = (fun w => if ¬ cwct.pair (cm_field d N) w0 w then g w i k else cmat.id i k)
+    funext w
+    unfold cwct.away
+    by_cases h : cwct.pair (cm_field d N) w0 w
+    · have nh : ¬ ¬ cwct.pair (cm_field d N) w0 w
+        intro q
+        exact q h
+      rw [if_pos h, if_neg nh]
+    · rw [if_neg h, if_pos h]
+  rw [e]
+  exact r
+
++ cwct.cut_ok (N0 d s n : ℕ) (hP : cm_params N0 d) (w0 : ℂ → ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) :
+    cwct.ok d (cm_N1 N0 s) n (cwct.cut (cm_field d (cm_N1 N0 s)) w0 g)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  exact ⟨cwct.cut_unitary (cm_field d (cm_N1 N0 s)) (cwct.conj_closed N0 d s hP) n w0 g go.1, cwct.cut_rep d (cm_N1 N0 s) n hF w0 g go.2⟩
+
++ cwct.away_ok (N0 d s n : ℕ) (hP : cm_params N0 d) (w0 : ℂ → ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) :
+    cwct.ok d (cm_N1 N0 s) n (cwct.away (cm_field d (cm_N1 N0 s)) w0 g)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  exact ⟨cwct.away_unitary (cm_field d (cm_N1 N0 s)) (cwct.conj_closed N0 d s hP) n w0 g go.1, cwct.away_rep d (cm_N1 N0 s) n hF w0 g go.2⟩
+
+#axioms cwct.cut_ok
+#axioms cwct.away_ok
+
+-- h is the identity away from the conjugate pair of w0.
+-> cwct.supported (E : ℂ → Prop) (w0 : ℂ → ℝ) (h : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w : ℂ → ℝ, ¬ cwct.pair E w0 w → h w = cmat.id
+
++ cwct.cut_supported (E : ℂ → Prop) (w0 : ℂ → ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : cwct.supported E w0 (cwct.cut E w0 g)
+  intro w h
+  exact cwct.cut_out E w0 g w h
+
+-- THE LOCAL STATEMENT (Lean `mem_cocycleRadical` at one place w): every admissible element supported at one
+-- conjugate pair of finite places lies in the radical.
+-> cwct.local_trivial (N0 d s n : ℕ) : Prop :=
+  ∀ (w0 : ℂ → ℝ) (h : (ℂ → ℝ) → ℕ → ℕ → ℂ), cfin_place w0 → cwct.ok d (cm_N1 N0 s) n h →
+    cwct.supported (cm_field d (cm_N1 N0 s)) w0 h → cwct.rad N0 d s n h
+
+-- Elements whose non-compact finite places lie in m given conjugate pairs are in the radical.
+-> cwct.cover_rad (N0 d s n m : ℕ) : Prop :=
+  ∀ (W : ℕ → ℂ → ℝ) (h : (ℂ → ℝ) → ℕ → ℕ → ℂ), (∀ j < m, cfin_place (W j)) → cwct.ok d (cm_N1 N0 s) n h →
+    (∀ w : ℂ → ℝ, cfin_place w → ¬ cmat.is_val_gl w n (h w) → ∃ j < m, cwct.pair (cm_field d (cm_N1 N0 s)) (W j) w) →
+    cwct.rad N0 d s n h
+
+-- GENERATION (Lean `mem_of_Kf_le_of_supportedOn_le`): by induction on the number of pairs, h = cut · away.
++ cwct.cover_rad_all (N0 d s n : ℕ) (hP : cm_params N0 d) (loc : cwct.local_trivial N0 d s n) (m : ℕ) :
+    cwct.cover_rad N0 d s n m
+  induction m with r ih
+  · intro W h cW oh cov
+    apply cwct.rad_compact N0 d s n hP h oh
+    intro w fw
+    by_contra nc
+    obtain ⟨j, hj, pj⟩ := cov w fw nc
+    omega
+  · intro W h cW oh cov
+    rw [succ_eq_add_one.nat] at cW cov
+    have fw0 : cfin_place (W r) := cW r (by omega)
+    have oc := cwct.cut_ok N0 d s n hP (W r) h oh
+    have ob := cwct.away_ok N0 d s n hP (W r) h oh
+    have rc := loc (W r) (cwct.cut (cm_field d (cm_N1 N0 s)) (W r) h) fw0 oc (cwct.cut_supported (cm_field d (cm_N1 N0 s)) (W r) h)
+    have cW' : ∀ j < r, cfin_place (W j)
+      intro j hj
+      exact cW j (by omega)
+    have cov' : ∀ w : ℂ → ℝ, cfin_place w → ¬ cmat.is_val_gl w n (cwct.away (cm_field d (cm_N1 N0 s)) (W r) h w) → ∃ j < r, cwct.pair (cm_field d (cm_N1 N0 s)) (W j) w
+      intro w fw nc
+      by_cases hp : cwct.pair (cm_field d (cm_N1 N0 s)) (W r) w
+      · exfalso
+        apply nc
+        rw [cwct.away_in (cm_field d (cm_N1 N0 s)) (W r) h w hp]
+        obtain ⟨l, pl⟩ := fw
+        exact cmat.is_val_gl_id w (cpadic_place.ultrametric l w pl) n
+      · rw [cwct.away_out (cm_field d (cm_N1 N0 s)) (W r) h w hp] at nc
+        obtain ⟨j, hj, pj⟩ := cov w fw nc
+        by_cases ej : j = r
+        · exfalso
+          rw [ej] at pj
+          exact hp pj
+        · exact ⟨j, by omega, pj⟩
+    have rb := ih W (cwct.away (cm_field d (cm_N1 N0 s)) (W r) h) cW' ob cov'
+    have rp := cwct.rad_mul N0 d s n hP (cwct.away (cm_field d (cm_N1 N0 s)) (W r) h) (cwct.cut (cm_field d (cm_N1 N0 s)) (W r) h) ob oc rb rc
+    have op := cwct.ok_mul N0 d s n hP (cwct.cut (cm_field d (cm_N1 N0 s)) (W r) h) (cwct.away (cm_field d (cm_N1 N0 s)) (W r) h) oc ob
+    have sp := cwct.split (cm_field d (cm_N1 N0 s)) n (W r) h
+    exact cwct.rad_agree N0 d s n hP (fun w => cmat.mul n (cwct.cut (cm_field d (cm_N1 N0 s)) (W r) h w) (cwct.away (cm_field d (cm_N1 N0 s)) (W r) h w)) h op oh sp rp
+
+#axioms cwct.cover_rad_all
+
+-- Every admissible element is non-compact only at finitely many conjugate pairs.
++ cwct.exists_cover (N0 d s n : ℕ) (hP : cm_params N0 d) (h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oh : cwct.ok d (cm_N1 N0 s) n h) :
+    ∃ (m : ℕ) (W : ℕ → ℂ → ℝ), (∀ j < m, cfin_place (W j)) ∧
+      ∀ w : ℂ → ℝ, cfin_place w → ¬ cmat.is_val_gl w n (h w) → ∃ j < m, cwct.pair (cm_field d (cm_N1 N0 s)) (W j) w
+  have F := ctf.field_ok_of_params N0 d s hP
+  have nf := cm_field.cnf d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have G := cm_field.norm_data d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have right : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n (h w) (ccpa.ginv h w)) cmat.id
+    intro w fw
+    exact cwfc.ginv_right n h oh.1 w
+  have rep := cmat.represented_finite_gl.of_right_inverse (cm_field d (cm_N1 N0 s)) n h (ccpa.ginv h) oh.2 (ccpa.ginv_rep d (cm_N1 N0 s) n F h oh.2) right
+  obtain ⟨b, bd⟩ := rep.restricted
+  obtain ⟨M, lf, W, pw, cover⟩ := cnf.places_below (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) nf (2 * cm_N1 N0 s) (fun i => zmod.is_unit (cm_N1 N0 s) (i % cm_N1 N0 s)) (cm_full_gal d (cm_N1 N0 s)) G b
+  have fW : ∀ j < M, cfin_place (W j)
+    intro j hj
+    exact ⟨lf j, pw j hj⟩
+  refine ⟨M, W, fW, ?_⟩
+  intro w fw nc
+  obtain ⟨l, pl⟩ := fw
+  have lb : l ≤ b
+    by_contra big
+    exact nc (bd l w pl (by omega))
+  obtain ⟨j, hj, sj⟩ := cover l w lb pl
+  have sj' : cnf_same (cm_field d (cm_N1 N0 s)) w (W j) ∨ cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place (W j))
+    left
+    exact sj
+  have pr : cwct.pair (cm_field d (cm_N1 N0 s)) (W j) w := ⟨⟨l, pl⟩, sj'⟩
+  exact ⟨j, hj, pr⟩
+
+-- REDUCTION OF σ = 1 TO ONE CONJUGATE PAIR OF PLACES.
++ cwct.sigma_one_of_local (N0 d s n : ℕ) (hP : cm_params N0 d) (loc : cwct.local_trivial N0 d s n)
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) (ho : cwct.ok d (cm_N1 N0 s) n h) :
+    cwfc.sigma N0 d s n g h = complex.one
+  obtain ⟨m, W, fW, cov⟩ := cwct.exists_cover N0 d s n hP h ho
+  have r := cwct.cover_rad_all N0 d s n hP loc m W h fW ho cov
+  exact r g go
+
+#axioms cwct.exists_cover
+#axioms cwct.sigma_one_of_local
+
+-- ====================================================================================
+-- SECTION 4: THE EXACT GROUP LAW FROM THE LOCAL STATEMENT
+-- ====================================================================================
+
+-- ω_act(g) ω_act(h) = ω_act(h g) on the class cwfc.fin (canonical operators), given the local statement.
++ cwct.Om_mul_exact (N0 d s n : ℕ) (hP : cm_params N0 d) (loc : cwct.local_trivial N0 d s n)
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) (ho : cwct.ok d (cm_N1 N0 s) n h)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwfc.Om d (cm_N1 N0 s) n g (cwop.act_scalar N0 d s n g) (cwfc.Om d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) f) z =
+      cwfc.Om d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w))) f z
+  have e := cwfc.Om_mul N0 d s n hP g h go.1 ho.1 go.2 ho.2 f hf z hz
+  rw [e, cwct.sigma_one_of_local N0 d s n hP loc g h go ho, complex.one_mul]
+
+-- The same on arbitrary source systems (cwop.omega), given the local statement.
++ cwct.omega_mul_exact (N0 d s n : ℕ) (hP : cm_params N0 d) (loc : cwct.local_trivial N0 d s n)
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) (ho : cwct.ok d (cm_N1 N0 s) n h)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f)
+    (K1 : ℕ) (u1 : ℕ → (ℂ → ℝ) → ℕ → ℂ) (s1 : cwop.sources d (cm_N1 N0 s) n h f K1 u1)
+    (K2 : ℕ) (u2 : ℕ → (ℂ → ℝ) → ℕ → ℂ) (s2 : cwop.sources d (cm_N1 N0 s) n g (cwop.omega d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) K1 u1 f) K2 u2)
+    (K3 : ℕ) (u3 : ℕ → (ℂ → ℝ) → ℕ → ℂ) (s3 : cwop.sources d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) f K3 u3)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwop.omega d (cm_N1 N0 s) n g (cwop.act_scalar N0 d s n g) K2 u2 (cwop.omega d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) K1 u1 f) z =
+      cwop.omega d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w))) K3 u3 f z
+  have e := cwfc.omega_mul N0 d s n hP g h go.1 ho.1 go.2 ho.2 f hf K1 u1 s1 K2 u2 s2 K3 u3 s3 z hz
+  rw [e, cwct.sigma_one_of_local N0 d s n hP loc g h go ho, complex.one_mul]
+
+#axioms cwct.Om_mul_exact
+#axioms cwct.omega_mul_exact
+
+-- ====================================================================================
+-- SECTION 5: DISJOINT SUPPORTS — σ(x, y) = 1 WHEN x IS TRIVIAL ON A CONJUGATE PAIR AND y IS SUPPORTED THERE
+-- ====================================================================================
+
+-- x is the identity (on n × n blocks) at the pair of w0; y is the identity at every finite place off the pair.
+-> cwct.triv_on (E : ℂ → Prop) (w0 : ℂ → ℝ) (n : ℕ) (x : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w : ℂ → ℝ, cwct.pair E w0 w → cmat.eq_on n (x w) cmat.id
+
+-> cwct.supp_on (E : ℂ → Prop) (w0 : ℂ → ℝ) (n : ℕ) (y : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w : ℂ → ℝ, cfin_place w → ¬ cwct.pair E w0 w → cmat.eq_on n (y w) cmat.id
+
++ cwct.mv_id_at (n : ℕ) (x : (ℂ → ℝ) → ℕ → ℕ → ℂ) (v : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (e : cmat.eq_on n (x w) cmat.id)
+    (i : ℕ) (hi : i < n) : clus.mv n x v w i = v w i
+  unfold clus.mv
+  have r : csum n (fun k => complex.mul (x w i k) (v w k)) = csum n (fun k => complex.mul (cmat.id i k) (v w k))
+    apply csum.congr
+    intro k hk
+    rw [e i hi k hk]
+  rw [r]
+  have m := cmat.mul_id_left n (fun (k : ℕ) (_ : ℕ) => v w k) i 0 hi
+  unfold cmat.mul at m
+  exact m
+
+-- Integrality transfer for disjoint supports.
++ cwct.disj_int (E : ℂ → Prop) (w0 : ℂ → ℝ) (n : ℕ) (x y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (ox : cwct.triv_on E w0 n x) (sy : cwct.supp_on E w0 n y) (u v : (ℂ → ℝ) → ℕ → ℂ)
+    (iv : cm_adelic.integral_at cfin_place n v) (iyu : cm_adelic.integral_at cfin_place n (clus.mv n y u))
+    (nr : cwop.near n (clus.mv n x v) u) :
+    cm_adelic.integral_at cfin_place n u ∧ cm_adelic.integral_at cfin_place n (clus.mv n x v)
+  rw [cwop.near_def] at nr
+  have iu : cm_adelic.integral_at cfin_place n u
+    intro w fw i hi
+    obtain ⟨p, pw⟩ := fw
+    by_cases hp : cwct.pair E w0 w
+    · have e : u w i = complex.sub (clus.mv n x v w i) (cm_adelic.shift (clus.mv n x v) (fun w i => complex.neg (u w i)) w i)
+        unfold cm_adelic.shift
+        ring
+      rw [e, cwct.mv_id_at n x v w (ox w hp) i hi]
+      exact nfres.sub_le p w pw _ _ 1 (iv w ⟨p, pw⟩ i hi) (nr w ⟨p, pw⟩ i hi)
+    · have m := iyu w ⟨p, pw⟩ i hi
+      rw [cwct.mv_id_at n y u w (sy w ⟨p, pw⟩ hp) i hi] at m
+      exact m
+  refine ⟨iu, ?_⟩
+  intro w fw i hi
+  obtain ⟨p, pw⟩ := fw
+  have e : clus.mv n x v w i = complex.add (u w i) (cm_adelic.shift (clus.mv n x v) (fun w i => complex.neg (u w i)) w i)
+    unfold cm_adelic.shift
+    ring
+  rw [e]
+  exact nfres.add_le p w pw _ _ 1 (iu w ⟨p, pw⟩ i hi) (nr w ⟨p, pw⟩ i hi)
+
++ cwct.ker_zero_right (d N n : ℕ) (hF : ctp.field_ok d N) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    cwop.ker d N n x (fun _ _ => complex.zero) = cm_adelic.vacuum d N n x
+  rw [cwop.ker_def]
+  have e : (fun (w : ℂ → ℝ) (i : ℕ) => complex.neg ((fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero) w i)) = (fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero)
+    funext w
+    funext i
+    apply complex.ext <;> simp
+  rw [e, cwop.vac_translate_zero d N n hF x]
+
++ cwct.near_of_int (n : ℕ) (a b : (ℂ → ℝ) → ℕ → ℂ) (ia : cm_adelic.integral_at cfin_place n a) (ib : cm_adelic.integral_at cfin_place n b) :
+    cwop.near n a b
+  rw [cwop.near_def]
+  intro w fw i hi
+  obtain ⟨p, pw⟩ := fw
+  unfold cm_adelic.shift
+  have nb : w (complex.neg (b w i)) ≤ 1
+    rw [cpadic_place.neg_val p w pw]
+    exact ib w ⟨p, pw⟩ i hi
+  exact nfres.add_le p w pw _ _ 1 (ia w ⟨p, pw⟩ i hi) nb
+
+#axioms cwct.disj_int
+
+-- The double source term at 0 for disjoint supports: 1 when v ≡ 0 mod Λ ∩ x⁻¹Λ and u ≡ 0 mod Λ ∩ y⁻¹Λ, else 0.
++ cwct.disj_term (N0 d s n : ℕ) (hP : cm_params N0 d) (w0 : ℂ → ℝ) (x y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (xu : cm_adelic.left_unitary n x) (yu : cm_adelic.left_unitary n y)
+    (xr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => x w i k))
+    (ox : cwct.triv_on (cm_field d (cm_N1 N0 s)) w0 n x) (sy : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n y)
+    (u v : (ℂ → ℝ) → ℕ → ℂ) (hu : csdr.rep_pt d (cm_N1 N0 s) n u) (hv : csdr.rep_pt d (cm_N1 N0 s) n v) :
+    complex.mul (complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n y u)) (cwop.ker d (cm_N1 N0 s) n (clus.mv n x v) u)) (cwop.ker d (cm_N1 N0 s) n (fun _ _ => complex.zero) v) =
+      (if cwop.equiv n x (fun _ _ => complex.zero) v ∧ cwop.equiv n y (fun _ _ => complex.zero) u then complex.one else complex.zero)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have h0 := cwop.rep_zero d (cm_N1 N0 s) n hF
+  have hxv := ccpa.rep_mv d (cm_N1 N0 s) n hF x xr v hv
+  rw [cwop.ker_zero_left d (cm_N1 N0 s) n hF v]
+  by_cases all : cwop.equiv n x (fun _ _ => complex.zero) v ∧ cwop.equiv n y (fun _ _ => complex.zero) u
+  · rw [if_pos all]
+    have ax := (cwop.equiv_zero n x v).mp all.1
+    have ay := (cwop.equiv_zero n y u).mp all.2
+    have vyu : cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n y u) = cwop.ker d (cm_N1 N0 s) n u (fun _ _ => complex.zero)
+      rw [cwct.ker_zero_right d (cm_N1 N0 s) n hF u, ccpa.vac_int d (cm_N1 N0 s) n _ ay.2, ccpa.vac_int d (cm_N1 N0 s) n _ ay.1, clus.semichar_mv d (cm_N1 N0 s) n y yu]
+    have nr := cwct.near_of_int n (clus.mv n x v) u ax.2 ay.1
+    have k1 := cwop.ker_compose N0 d s n hP (clus.mv n x v) u (fun _ _ => complex.zero) hxv hu h0
+    rw [if_pos nr, cwct.ker_zero_right d (cm_N1 N0 s) n hF (clus.mv n x v)] at k1
+    have vxv : cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n x v) = cm_adelic.vacuum d (cm_N1 N0 s) n v
+      rw [ccpa.vac_int d (cm_N1 N0 s) n _ ax.2, ccpa.vac_int d (cm_N1 N0 s) n _ ax.1, clus.semichar_mv d (cm_N1 N0 s) n x xu]
+    have r : ∀ a b c : ℂ, complex.mul (complex.mul a b) c = complex.mul (complex.mul b a) c
+      intro a b c
+      ring
+    rw [vyu, r, k1, vxv]
+    exact cwop.vac_mul_neg N0 d s n hP v hv ax.1
+  · rw [if_neg all]
+    by_cases iv : cm_adelic.integral_at cfin_place n v
+    · by_cases iyu : cm_adelic.integral_at cfin_place n (clus.mv n y u)
+      · by_cases nr : cwop.near n (clus.mv n x v) u
+        · exfalso
+          have both := cwct.disj_int (cm_field d (cm_N1 N0 s)) w0 n x y ox sy u v iv iyu nr
+          apply all
+          exact ⟨(cwop.equiv_zero n x v).mpr ⟨iv, both.2⟩, (cwop.equiv_zero n y u).mpr ⟨both.1, iyu⟩⟩
+        · rw [cwop.ker_zero d (cm_N1 N0 s) n _ _ nr, complex.mul_zero, complex.zero_mul]
+      · rw [cm_adelic.vacuum_eq d (cm_N1 N0 s) n (clus.mv n y u), if_neg iyu, complex.zero_mul, complex.zero_mul]
+    · have i3 : ¬ cm_adelic.integral_at cfin_place n (fun w i => complex.neg (v w i))
+        intro h
+        exact iv ((cwop.int_neg n v).mp h)
+      rw [cm_adelic.vacuum_eq d (cm_N1 N0 s) n (fun w i => complex.neg (v w i)), if_neg i3, complex.mul_zero]
+
+#axioms cwct.disj_term
+
+-- A source system meets the class of 0 exactly once when f(0) ≠ 0.
++ cwct.zero_class_sum (d N n : ℕ) (hF : ctp.field_ok d N) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hu : cwop.sources d N n g f K u) (f0 : f (fun _ _ => complex.zero) ≠ complex.zero) :
+    csum K (fun k => if cwop.equiv n g (fun _ _ => complex.zero) (u k) then complex.one else complex.zero) = complex.one
+  have v0 : f (clus.mv n g (fun _ _ => complex.zero)) ≠ complex.zero
+    rw [ccpa.mv_zero]
+    exact f0
+  obtain ⟨k0, hk0, e0⟩ := hu.cover (fun _ _ => complex.zero) (cwop.rep_zero d N n hF) v0
+  have only : ∀ k < K, cwop.equiv n g (fun _ _ => complex.zero) (u k) → k = k0
+    intro k hk ek
+    exact hu.distinct k hk k0 hk0 (cwop.equiv_trans n g (u k) (fun _ _ => complex.zero) (u k0) (cwop.equiv_symm n g (fun _ _ => complex.zero) (u k) ek) e0)
+  exact cwop.unique_ind K (fun k => cwop.equiv n g (fun _ _ => complex.zero) (u k)) k0 (fun k => complex.one) hk0 e0 only
+
+-- ∑_j ∑_k [A j ∧ B k] = 1 when A and B each hold for exactly one index (as 0/1 sums).
++ cwct.double_sum (K1 K2 : ℕ) (A B : ℕ → Prop) (T : ℕ → ℕ → ℂ)
+    (hT : ∀ j < K2, ∀ k < K1, T j k = (if A j ∧ B k then complex.one else complex.zero))
+    (sA : csum K2 (fun j => if A j then complex.one else complex.zero) = complex.one)
+    (sB : csum K1 (fun k => if B k then complex.one else complex.zero) = complex.one) :
+    csum K2 (fun j => csum K1 (fun k => T j k)) = complex.one
+  have inner : ∀ j < K2, csum K1 (fun k => T j k) = (if A j then complex.one else complex.zero)
+    intro j hj
+    by_cases a : A j
+    · rw [if_pos a]
+      have e : ∀ k < K1, T j k = (if B k then complex.one else complex.zero)
+        intro k hk
+        rw [hT j hj k hk]
+        by_cases b : B k
+        · have ab : A j ∧ B k := ⟨a, b⟩
+          rw [if_pos ab, if_pos b]
+        · have ab : ¬ (A j ∧ B k)
+            intro h
+            exact b h.2
+          rw [if_neg ab, if_neg b]
+      rw [csum.congr K1 (fun k => T j k) (fun k => if B k then complex.one else complex.zero) e, sB]
+    · rw [if_neg a]
+      apply csum.zero_of_all_zero
+      intro k hk
+      have ab : ¬ (A j ∧ B k)
+        intro h
+        exact a h.1
+      rw [hT j hj k hk, if_neg ab]
+  rw [csum.congr K2 (fun j => csum K1 (fun k => T j k)) (fun j => if A j then complex.one else complex.zero) inner, sA]
+
+#axioms cwct.double_sum
+
+-- One term of the double source sum (ω(x) ω(y) vac)(0).
+-> cwct.dterm (d N n : ℕ) (x y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u v : ℕ → (ℂ → ℝ) → ℕ → ℂ) (j k : ℕ) : ℂ :=
+  complex.mul (cwop.term d N n y (cm_adelic.vacuum d N n) (clus.mv n x (v j)) (u k)) (cwop.ker d N n (fun _ _ => complex.zero) (v j))
+
++ cwct.dterm_def (d N n : ℕ) (x y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u v : ℕ → (ℂ → ℝ) → ℕ → ℂ) (j k : ℕ) :
+    cwct.dterm d N n x y u v j k = complex.mul (cwop.term d N n y (cm_adelic.vacuum d N n) (clus.mv n x (v j)) (u k)) (cwop.ker d N n (fun _ _ => complex.zero) (v j)) := by rfl
+
+-- THE DISJOINT-SUPPORT VALUE on any source systems:  (ω_cx(x) ω_cy(y) vac)(0) = cx · cy.
++ cwct.disj_value_sys (N0 d s n : ℕ) (hP : cm_params N0 d) (w0 : ℂ → ℝ) (x y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (xo : cwct.ok d (cm_N1 N0 s) n x) (yo : cwct.ok d (cm_N1 N0 s) n y)
+    (ox : cwct.triv_on (cm_field d (cm_N1 N0 s)) w0 n x) (sy : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n y)
+    (cx cy : ℂ) (hcy : cy ≠ complex.zero)
+    (K1 : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hu : cwop.sources d (cm_N1 N0 s) n y (cm_adelic.vacuum d (cm_N1 N0 s) n) K1 u)
+    (K2 : ℕ) (v : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hv : cwop.sources d (cm_N1 N0 s) n x (cwfc.Om d (cm_N1 N0 s) n y cy (cm_adelic.vacuum d (cm_N1 N0 s) n)) K2 v) :
+    cwop.omega d (cm_N1 N0 s) n x cx K2 v (cwfc.Om d (cm_N1 N0 s) n y cy (cm_adelic.vacuum d (cm_N1 N0 s) n)) (fun _ _ => complex.zero) = complex.mul cx cy
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have fv := cwfc.fin_vac d (cm_N1 N0 s) n hF
+  have F0 : cwfc.Om d (cm_N1 N0 s) n y cy (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero) ≠ complex.zero
+    rw [cwfc.Om_vac_zero N0 d s n hP y yo.1 yo.2 cy]
+    exact hcy
+  have V0 : cm_adelic.vacuum d (cm_N1 N0 s) n (fun _ _ => complex.zero) ≠ complex.zero
+    rw [cwop.vac_zero d (cm_N1 N0 s) n hF]
+    exact complex.one_ne_zero
+  have sB := cwct.zero_class_sum d (cm_N1 N0 s) n hF y (cm_adelic.vacuum d (cm_N1 N0 s) n) K1 u hu V0
+  have sA := cwct.zero_class_sum d (cm_N1 N0 s) n hF x (cwfc.Om d (cm_N1 N0 s) n y cy (cm_adelic.vacuum d (cm_N1 N0 s) n)) K2 v hv F0
+  have T : ∀ j < K2, ∀ k < K1, cwct.dterm d (cm_N1 N0 s) n x y u v j k = (if cwop.equiv n x (fun _ _ => complex.zero) (v j) ∧ cwop.equiv n y (fun _ _ => complex.zero) (u k) then complex.one else complex.zero)
+    intro j hj k hk
+    rw [cwct.dterm_def, cwop.term_def]
+    exact cwct.disj_term N0 d s n hP w0 x y xo.1 yo.1 xo.2 ox sy (u k) (v j) (hu.rep k hk) (hv.rep j hj)
+  have D := cwct.double_sum K1 K2 (fun j => cwop.equiv n x (fun _ _ => complex.zero) (v j)) (fun k => cwop.equiv n y (fun _ _ => complex.zero) (u k)) (cwct.dterm d (cm_N1 N0 s) n x y u v) T sA sB
+  have each : ∀ j < K2, cwop.term d (cm_N1 N0 s) n x (cwfc.Om d (cm_N1 N0 s) n y cy (cm_adelic.vacuum d (cm_N1 N0 s) n)) (fun _ _ => complex.zero) (v j) = complex.mul cy (csum K1 (fun k => cwct.dterm d (cm_N1 N0 s) n x y u v j k))
+    intro j hj
+    have rj := ccpa.rep_mv d (cm_N1 N0 s) n hF x xo.2 (v j) (hv.rep j hj)
+    have oe := cwfc.Om_eq N0 d s n hP y yo.1 yo.2 cy (cm_adelic.vacuum d (cm_N1 N0 s) n) fv K1 u hu (clus.mv n x (v j)) rj
+    have c : ∀ k < K1, complex.mul (cwop.term d (cm_N1 N0 s) n y (cm_adelic.vacuum d (cm_N1 N0 s) n) (clus.mv n x (v j)) (u k)) (cwop.ker d (cm_N1 N0 s) n (fun _ _ => complex.zero) (v j)) = cwct.dterm d (cm_N1 N0 s) n x y u v j k
+      intro k hk
+      rw [cwct.dterm_def]
+    have cs := csum.congr K1 (fun k => complex.mul (cwop.term d (cm_N1 N0 s) n y (cm_adelic.vacuum d (cm_N1 N0 s) n) (clus.mv n x (v j)) (u k)) (cwop.ker d (cm_N1 N0 s) n (fun _ _ => complex.zero) (v j))) (fun k => cwct.dterm d (cm_N1 N0 s) n x y u v j k) c
+    have sr := csum.scale_right K1 (cwop.ker d (cm_N1 N0 s) n (fun _ _ => complex.zero) (v j)) (fun k => cwop.term d (cm_N1 N0 s) n y (cm_adelic.vacuum d (cm_N1 N0 s) n) (clus.mv n x (v j)) (u k))
+    rw [cwop.term_def, oe, cwop.omega_def, complex.mul_assoc, ← sr, cs]
+  have ce := csum.congr K2 (fun j => cwop.term d (cm_N1 N0 s) n x (cwfc.Om d (cm_N1 N0 s) n y cy (cm_adelic.vacuum d (cm_N1 N0 s) n)) (fun _ _ => complex.zero) (v j)) (fun j => complex.mul cy (csum K1 (fun k => cwct.dterm d (cm_N1 N0 s) n x y u v j k))) each
+  rw [cwop.omega_def, ce, csum.scale_left, D, complex.mul_one]
+
+#axioms cwct.disj_value_sys
+
++ cwct.adj_eq_on (n : ℕ) (A B : ℕ → ℕ → ℂ) (e : cmat.eq_on n A B) : cmat.eq_on n (cmat.adj A) (cmat.adj B)
+  intro i hi j hj
+  unfold cmat.adj
+  rw [e j hj i hi]
+
++ cwct.adj_id_on (n : ℕ) (A : ℕ → ℕ → ℂ) (e : cmat.eq_on n A cmat.id) : cmat.eq_on n (cmat.adj A) cmat.id
+  intro i hi j hj
+  rw [cwct.adj_eq_on n A cmat.id e i hi j hj, cmat.adj_id]
+
++ cwct.mul_right_id (n : ℕ) (A B : ℕ → ℕ → ℂ) (e : cmat.eq_on n B cmat.id) : cmat.eq_on n (cmat.mul n A B) A
+  intro i hi j hj
+  have col : ∀ k < n, B k j = cmat.id k j
+    intro k hk
+    exact e k hk j hj
+  rw [cmat.mul_congr_right n A B cmat.id i j col, cmat.mul_id_right n A i j hj]
+
++ cwct.mul_left_id (n : ℕ) (A B : ℕ → ℕ → ℂ) (e : cmat.eq_on n A cmat.id) : cmat.eq_on n (cmat.mul n A B) B
+  intro i hi j hj
+  rw [cmat.mul_congr_left n A cmat.id B i j (e i hi), cmat.mul_id_left n B i j hi]
+
++ cwct.int_of_eq_on (w : ℂ → ℝ) (n : ℕ) (A B : ℕ → ℕ → ℂ) (e : cmat.eq_on n A B) (h : cmat.is_val_int w n B) : cmat.is_val_int w n A
+  intro i hi j hj
+  rw [e i hi j hj]
+  exact h i hi j hj
+
+-- For disjoint supports the adjoint families of x, y and y x satisfy, at every finite place w:
+-- on the pair, G_x w = 1 and G_(yx) w = G_y w; off the pair, G_y w = 1 and G_(yx) w = G_x w.
++ cwct.disj_adj (N0 d s n : ℕ) (hP : cm_params N0 d) (w0 : ℂ → ℝ) (x y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (ox : cwct.triv_on (cm_field d (cm_N1 N0 s)) w0 n x) (sy : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n y)
+    (w : ℂ → ℝ) (fw : cfin_place w) :
+    (cwct.pair (cm_field d (cm_N1 N0 s)) w0 w → cmat.eq_on n (cmat.adj (x (cm_conj_place w))) cmat.id ∧
+      cmat.eq_on n (cmat.adj (cmat.mul n (y (cm_conj_place w)) (x (cm_conj_place w)))) (cmat.adj (y (cm_conj_place w)))) ∧
+    (¬ cwct.pair (cm_field d (cm_N1 N0 s)) w0 w → cmat.eq_on n (cmat.adj (y (cm_conj_place w))) cmat.id ∧
+      cmat.eq_on n (cmat.adj (cmat.mul n (y (cm_conj_place w)) (x (cm_conj_place w)))) (cmat.adj (x (cm_conj_place w))))
+  have closed := cwct.conj_closed N0 d s hP
+  constructor
+  · intro hp
+    have hc := cwct.pair_conj (cm_field d (cm_N1 N0 s)) closed w0 w hp
+    have xi := ox (cm_conj_place w) hc
+    exact ⟨cwct.adj_id_on n (x (cm_conj_place w)) xi, cwct.adj_eq_on n (cmat.mul n (y (cm_conj_place w)) (x (cm_conj_place w))) (y (cm_conj_place w)) (cwct.mul_right_id n (y (cm_conj_place w)) (x (cm_conj_place w)) xi)⟩
+  · intro hp
+    have hc : ¬ cwct.pair (cm_field d (cm_N1 N0 s)) w0 (cm_conj_place w)
+      intro q
+      exact hp (cwct.pair_unconj (cm_field d (cm_N1 N0 s)) closed w0 w q)
+    obtain ⟨p, pw⟩ := fw
+    have fc : cfin_place (cm_conj_place w) := ⟨p, cm_conj_place.is_place p w pw⟩
+    have yi := sy (cm_conj_place w) fc hc
+    exact ⟨cwct.adj_id_on n (y (cm_conj_place w)) yi, cwct.adj_eq_on n (cmat.mul n (y (cm_conj_place w)) (x (cm_conj_place w))) (x (cm_conj_place w)) (cwct.mul_left_id n (y (cm_conj_place w)) (x (cm_conj_place w)) yi)⟩
+
+#axioms cwct.disj_adj
+
+-- The adjoint family behind act_scalar: G g w = g(w̄)†.
+-> cwct.G (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (i j : ℕ) : ℂ := cmat.adj (g (cm_conj_place w)) i j
+
++ cwct.G_at (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : cwct.G g w = cmat.adj (g (cm_conj_place w))
+  funext i
+  funext j
+  unfold cwct.G
+  trivial
+
++ cwct.G_eq (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : (fun w => cmat.adj (g (cm_conj_place w))) = cwct.G g
+  funext w
+  rw [cwct.G_at]
+
++ cwct.act_G (N0 d s n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : cwop.act_scalar N0 d s n g = cwop.saturation_scalar N0 d s n (cwct.G g)
+  unfold cwop.act_scalar
+  rw [cwct.G_eq]
+
++ cwct.G_rep (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) :
+    cmat.represented_finite_gl (cm_field d (cm_N1 N0 s)) n (cwct.G g)
+  have r := cwop.act_scalar.inverse (cm_field d (cm_N1 N0 s)) (cwct.conj_closed N0 d s hP) n g go.2 go.1
+  rw [cwct.G_eq] at r
+  exact r
+
+-- The local factor at w of G is 1 where G w is the identity block.
++ cwct.loc_one (N0 d s n : ℕ) (hP : cm_params N0 d) (w : ℂ → ℝ) (fw : cfin_place w) (A : ℕ → ℕ → ℂ) (e : cmat.eq_on n A cmat.id) :
+    cwop.saturation_scalar_local N0 d s n w A = complex.one
+  obtain ⟨p, pw⟩ := fw
+  have int := cwct.int_of_eq_on w n A cmat.id e (cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) n)
+  exact (cwop.saturation_scalar_local.of_integral N0 d s n p hP w pw A int).1
+
+#axioms cwct.G_rep
+#axioms cwct.loc_one
+
+-- The local factors multiply for disjoint supports.
++ cwct.disj_loc (N0 d s n : ℕ) (hP : cm_params N0 d) (w0 : ℂ → ℝ) (x y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (xo : cwct.ok d (cm_N1 N0 s) n x) (yo : cwct.ok d (cm_N1 N0 s) n y)
+    (ox : cwct.triv_on (cm_field d (cm_N1 N0 s)) w0 n x) (sy : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n y)
+    (w : ℂ → ℝ) (fw : cfin_place w) :
+    cwop.saturation_scalar_local N0 d s n w (cwct.G (fun w => cmat.mul n (y w) (x w)) w) =
+      complex.mul (cwop.saturation_scalar_local N0 d s n w (cwct.G x w)) (cwop.saturation_scalar_local N0 d s n w (cwct.G y w))
+  have ko := cwct.ok_mul N0 d s n hP y x yo xo
+  have repk := cwct.G_rep N0 d s n hP (fun w => cmat.mul n (y w) (x w)) ko
+  have repx := cwct.G_rep N0 d s n hP x xo
+  have repy := cwct.G_rep N0 d s n hP y yo
+  have Gk : cwct.G (fun w => cmat.mul n (y w) (x w)) w = cmat.adj (cmat.mul n (y (cm_conj_place w)) (x (cm_conj_place w)))
+    rw [cwct.G_at]
+  have ek : ∀ i < n, ∀ k < n, cm_field d (cm_N1 N0 s) (cwct.G (fun w => cmat.mul n (y w) (x w)) w i k)
+    intro i hi k hk
+    exact cwct.rep_mem (cm_field d (cm_N1 N0 s)) (fun w => cwct.G (fun w => cmat.mul n (y w) (x w)) w i k) (repk.entries i hi k hk) w fw
+  have ex : ∀ i < n, ∀ k < n, cm_field d (cm_N1 N0 s) (cwct.G x w i k)
+    intro i hi k hk
+    exact cwct.rep_mem (cm_field d (cm_N1 N0 s)) (fun w => cwct.G x w i k) (repx.entries i hi k hk) w fw
+  have ey : ∀ i < n, ∀ k < n, cm_field d (cm_N1 N0 s) (cwct.G y w i k)
+    intro i hi k hk
+    exact cwct.rep_mem (cm_field d (cm_N1 N0 s)) (fun w => cwct.G y w i k) (repy.entries i hi k hk) w fw
+  rw [Gk] at ek
+  rw [cwct.G_at] at ex ey
+  rw [Gk, cwct.G_at, cwct.G_at]
+  have D := cwct.disj_adj N0 d s n hP w0 x y ox sy w fw
+  by_cases hp : cwct.pair (cm_field d (cm_N1 N0 s)) w0 w
+  · rw [cwct.loc_one N0 d s n hP w fw (cmat.adj (x (cm_conj_place w))) (D.1 hp).1, complex.one_mul]
+    exact cwct.sat_local_agree N0 d s n hP w fw _ _ ek ey (D.1 hp).2
+  · rw [cwct.loc_one N0 d s n hP w fw (cmat.adj (y (cm_conj_place w))) (D.2 hp).1, complex.mul_one]
+    exact cwct.sat_local_agree N0 d s n hP w fw _ _ ek ex (D.2 hp).2
+
+#axioms cwct.disj_loc
+
+-- act_scalar(y x) = act_scalar(x) · act_scalar(y) for disjoint supports.
++ cwct.disj_act (N0 d s n : ℕ) (hP : cm_params N0 d) (w0 : ℂ → ℝ) (x y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (xo : cwct.ok d (cm_N1 N0 s) n x) (yo : cwct.ok d (cm_N1 N0 s) n y)
+    (ox : cwct.triv_on (cm_field d (cm_N1 N0 s)) w0 n x) (sy : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n y) :
+    cwop.act_scalar N0 d s n (fun w => cmat.mul n (y w) (x w)) = complex.mul (cwop.act_scalar N0 d s n x) (cwop.act_scalar N0 d s n y)
+  have ko := cwct.ok_mul N0 d s n hP y x yo xo
+  have repk := cwct.G_rep N0 d s n hP (fun w => cmat.mul n (y w) (x w)) ko
+  have repx := cwct.G_rep N0 d s n hP x xo
+  have repy := cwct.G_rep N0 d s n hP y yo
+  have own := cwop.saturation_places.spec N0 d s n hP (cwct.G (fun w => cmat.mul n (y w) (x w)))
+  have okk := own repk
+  have Gk : ∀ w : ℂ → ℝ, cwct.G (fun w => cmat.mul n (y w) (x w)) w = cmat.adj (cmat.mul n (y (cm_conj_place w)) (x (cm_conj_place w)))
+    intro w
+    rw [cwct.G_at]
+  have okx : cwop.saturation_places_ok (cm_field d (cm_N1 N0 s)) n (cwct.G x) (cwop.saturation_places N0 d s n (cwct.G (fun w => cmat.mul n (y w) (x w))))
+    refine ⟨okk.1, ?_⟩
+    intro w fw nx
+    apply okk.2 w fw
+    intro ik
+    apply nx
+    have D := cwct.disj_adj N0 d s n hP w0 x y ox sy w fw
+    rw [cwct.G_at]
+    rw [Gk w] at ik
+    by_cases hp : cwct.pair (cm_field d (cm_N1 N0 s)) w0 w
+    · obtain ⟨p, pw⟩ := fw
+      exact cwct.int_of_eq_on w n (cmat.adj (x (cm_conj_place w))) cmat.id (D.1 hp).1 (cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) n)
+    · exact cwct.int_of_eq_on w n (cmat.adj (x (cm_conj_place w))) (cmat.adj (cmat.mul n (y (cm_conj_place w)) (x (cm_conj_place w)))) (cmat.eq_on_symm n _ _ (D.2 hp).2) ik
+  have oky : cwop.saturation_places_ok (cm_field d (cm_N1 N0 s)) n (cwct.G y) (cwop.saturation_places N0 d s n (cwct.G (fun w => cmat.mul n (y w) (x w))))
+    refine ⟨okk.1, ?_⟩
+    intro w fw ny
+    apply okk.2 w fw
+    intro ik
+    apply ny
+    have D := cwct.disj_adj N0 d s n hP w0 x y ox sy w fw
+    rw [cwct.G_at]
+    rw [Gk w] at ik
+    by_cases hp : cwct.pair (cm_field d (cm_N1 N0 s)) w0 w
+    · exact cwct.int_of_eq_on w n (cmat.adj (y (cm_conj_place w))) (cmat.adj (cmat.mul n (y (cm_conj_place w)) (x (cm_conj_place w)))) (cmat.eq_on_symm n _ _ (D.1 hp).2) ik
+    · obtain ⟨p, pw⟩ := fw
+      exact cwct.int_of_eq_on w n (cmat.adj (y (cm_conj_place w))) cmat.id (D.2 hp).1 (cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) n)
+  have lk0 := cwop.saturation_product.lists N0 d s n hP (cwct.G (fun w => cmat.mul n (y w) (x w))) (cwop.saturation_places N0 d s n (cwct.G (fun w => cmat.mul n (y w) (x w))))
+  have lx0 := cwop.saturation_product.lists N0 d s n hP (cwct.G x) (cwop.saturation_places N0 d s n (cwct.G (fun w => cmat.mul n (y w) (x w))))
+  have ly0 := cwop.saturation_product.lists N0 d s n hP (cwct.G y) (cwop.saturation_places N0 d s n (cwct.G (fun w => cmat.mul n (y w) (x w))))
+  have lk := (lk0 repk okk).1
+  have lx := (lx0 repx okx).1
+  have ly := (ly0 repy oky).1
+  rw [cwct.act_G, cwct.act_G, cwct.act_G, lk, lx, ly, ← cprod_c.mul]
+  apply cprod_c.congr
+  intro j hj
+  exact cwct.disj_loc N0 d s n hP w0 x y xo yo ox sy _ (okk.1.1 j hj)
+
+#axioms cwct.disj_act
+
+-- σ(x, y) = 1 FOR DISJOINT SUPPORTS: x trivial on the conjugate pair of w0, y supported on it.
++ cwct.sigma_disjoint (N0 d s n : ℕ) (hP : cm_params N0 d) (w0 : ℂ → ℝ) (x y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (xo : cwct.ok d (cm_N1 N0 s) n x) (yo : cwct.ok d (cm_N1 N0 s) n y)
+    (ox : cwct.triv_on (cm_field d (cm_N1 N0 s)) w0 n x) (sy : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n y) :
+    cwfc.sigma N0 d s n x y = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have fv := cwfc.fin_vac d (cm_N1 N0 s) n hF
+  have ny := cwfc.act_ne_zero N0 d s n hP y yo.1 yo.2
+  have ko := cwct.ok_mul N0 d s n hP y x yo xo
+  have nk := cwfc.act_ne_zero N0 d s n hP (fun w => cmat.mul n (y w) (x w)) ko.1 ko.2
+  have fF := cwfc.Om_fin N0 d s n hP y yo.1 yo.2 (cwop.act_scalar N0 d s n y) (cm_adelic.vacuum d (cm_N1 N0 s) n) fv
+  have spx := cwfc.src_spec N0 d s n hP x xo.1 xo.2 (cwfc.Om d (cm_N1 N0 s) n y (cwop.act_scalar N0 d s n y) (cm_adelic.vacuum d (cm_N1 N0 s) n)) fF
+  have spy := cwfc.src_spec N0 d s n hP y yo.1 yo.2 (cm_adelic.vacuum d (cm_N1 N0 s) n) fv
+  have val := cwct.disj_value_sys N0 d s n hP w0 x y xo yo ox sy (cwop.act_scalar N0 d s n x) (cwop.act_scalar N0 d s n y) ny _ _ spy _ _ spx
+  have ak := cwct.disj_act N0 d s n hP w0 x y xo yo ox sy
+  rw [cwfc.sigma_def, cwfc.Om_def, val]
+  rw [ak] at nk
+  rw [ak]
+  exact complex.mul_inv_cancel _ nk
+
+#axioms cwct.sigma_disjoint
+
+-- THE SAME-PAIR STATEMENT: σ(g, h) = 1 for g, h both supported at one conjugate pair of finite places.
+-> cwct.pair_trivial (N0 d s n : ℕ) : Prop :=
+  ∀ (w0 : ℂ → ℝ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ), cfin_place w0 → cwct.ok d (cm_N1 N0 s) n g → cwct.ok d (cm_N1 N0 s) n h →
+    cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n g → cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n h → cwfc.sigma N0 d s n g h = complex.one
+
+-- The same-pair statement implies the local statement (cocycle identity with g = cut(g) · away(g)).
++ cwct.local_of_pair (N0 d s n : ℕ) (hP : cm_params N0 d) (pt : cwct.pair_trivial N0 d s n) : cwct.local_trivial N0 d s n
+  intro w0 h fw0 ho hs g go
+  have bo := cwct.cut_ok N0 d s n hP w0 g go
+  have ao := cwct.away_ok N0 d s n hP w0 g go
+  have sb : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n (cwct.cut (cm_field d (cm_N1 N0 s)) w0 g)
+    intro w fw hp
+    rw [cwct.cut_out (cm_field d (cm_N1 N0 s)) w0 g w hp]
+    exact cmat.eq_on_refl n cmat.id
+  have sh : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n h
+    intro w fw hp
+    rw [hs w hp]
+    exact cmat.eq_on_refl n cmat.id
+  have ta : cwct.triv_on (cm_field d (cm_N1 N0 s)) w0 n (cwct.away (cm_field d (cm_N1 N0 s)) w0 g)
+    intro w hp
+    rw [cwct.away_in (cm_field d (cm_N1 N0 s)) w0 g w hp]
+    exact cmat.eq_on_refl n cmat.id
+  have cbo := cwct.ok_mul N0 d s n hP h (cwct.cut (cm_field d (cm_N1 N0 s)) w0 g) ho bo
+  have scb : cwct.supp_on (cm_field d (cm_N1 N0 s)) w0 n (fun w => cmat.mul n (h w) (cwct.cut (cm_field d (cm_N1 N0 s)) w0 g w))
+    intro w fw hp
+    have e1 := sb w fw hp
+    have e2 : cmat.eq_on n (cmat.mul n (h w) (cwct.cut (cm_field d (cm_N1 N0 s)) w0 g w)) (h w) := cwct.mul_right_id n (h w) (cwct.cut (cm_field d (cm_N1 N0 s)) w0 g w) e1
+    exact cmat.eq_on_trans n _ _ _ e2 (sh w fw hp)
+  have s1 := pt w0 (cwct.cut (cm_field d (cm_N1 N0 s)) w0 g) h fw0 bo ho sb sh
+  have s2 := cwct.sigma_disjoint N0 d s n hP w0 (cwct.away (cm_field d (cm_N1 N0 s)) w0 g) (fun w => cmat.mul n (h w) (cwct.cut (cm_field d (cm_N1 N0 s)) w0 g w)) ao cbo ta scb
+  have s3 := cwct.sigma_disjoint N0 d s n hP w0 (cwct.away (cm_field d (cm_N1 N0 s)) w0 g) (cwct.cut (cm_field d (cm_N1 N0 s)) w0 g) ao bo ta sb
+  have cyc := cwfc.sigma_cocycle N0 d s n hP (cwct.away (cm_field d (cm_N1 N0 s)) w0 g) (cwct.cut (cm_field d (cm_N1 N0 s)) w0 g) h ao.1 bo.1 ho.1 ao.2 bo.2 ho.2
+  rw [s1, s2, s3, complex.one_mul, complex.one_mul] at cyc
+  have bao := cwct.ok_mul N0 d s n hP (cwct.cut (cm_field d (cm_N1 N0 s)) w0 g) (cwct.away (cm_field d (cm_N1 N0 s)) w0 g) bo ao
+  have ag := cwct.sigma_agree_left N0 d s n hP (fun w => cmat.mul n (cwct.cut (cm_field d (cm_N1 N0 s)) w0 g w) (cwct.away (cm_field d (cm_N1 N0 s)) w0 g w)) g h bao.1 go.1 ho.1 bao.2 go.2 ho.2 (cwct.split (cm_field d (cm_N1 N0 s)) n w0 g)
+  rw [← ag]
+  exact cyc.symm
+
+-- REDUCTION OF σ = 1 TO THE SAME-PAIR STATEMENT, and the exact group law from it.
++ cwct.sigma_one_of_pair (N0 d s n : ℕ) (hP : cm_params N0 d) (pt : cwct.pair_trivial N0 d s n)
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) (ho : cwct.ok d (cm_N1 N0 s) n h) :
+    cwfc.sigma N0 d s n g h = complex.one
+  exact cwct.sigma_one_of_local N0 d s n hP (cwct.local_of_pair N0 d s n hP pt) g h go ho
+
++ cwct.Om_mul_exact_of_pair (N0 d s n : ℕ) (hP : cm_params N0 d) (pt : cwct.pair_trivial N0 d s n)
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) (ho : cwct.ok d (cm_N1 N0 s) n h)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwfc.Om d (cm_N1 N0 s) n g (cwop.act_scalar N0 d s n g) (cwfc.Om d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) f) z =
+      cwfc.Om d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w))) f z
+  exact cwct.Om_mul_exact N0 d s n hP (cwct.local_of_pair N0 d s n hP pt) g h go ho f hf z hz
+
+#axioms cwct.local_of_pair
+#axioms cwct.sigma_one_of_pair
+#axioms cwct.Om_mul_exact_of_pair
+
+-- σ is balanced over compact elements: σ(a, c k) = σ(k a, c) for k in GL_n of the integers at every finite place.
++ cwct.sigma_balance (N0 d s n : ℕ) (hP : cm_params N0 d) (a k c : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (ao : cwct.ok d (cm_N1 N0 s) n a) (ko : cwct.ok d (cm_N1 N0 s) n k) (co : cwct.ok d (cm_N1 N0 s) n c)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (k w)) :
+    cwfc.sigma N0 d s n a (fun w => cmat.mul n (c w) (k w)) = cwfc.sigma N0 d s n (fun w => cmat.mul n (k w) (a w)) c
+  have cyc := cwfc.sigma_cocycle N0 d s n hP a k c ao.1 ko.1 co.1 ao.2 ko.2 co.2
+  have s1 := cwfc.sigma_compact_left N0 d s n hP k c ko.1 co.1 ko.2 co.2 compact
+  have s2 := cwfc.sigma_compact_right N0 d s n hP a k ao.1 ko.1 ao.2 ko.2 compact
+  rw [s1, s2, complex.one_mul, complex.one_mul] at cyc
+  exact cyc
+
+#axioms cwct.sigma_balance

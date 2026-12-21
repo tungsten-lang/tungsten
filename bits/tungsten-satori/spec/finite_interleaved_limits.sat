@@ -1,0 +1,6 @@
+import modular.finite_interleaved_limits
+
+#axioms finlim.interleave.even
+#axioms finlim.interleave.odd
+#axioms finlim.interleave.adele
+#axioms finlim.interleave.value

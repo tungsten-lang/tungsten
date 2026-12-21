@@ -1,0 +1,83 @@
+-- Coordinate projection from the indexed product used at a level.
+import algebra.frame_action
+import algebra.green_label_idempotents
+import algebra.orbital_products
+
++ FinGroupHom.comp (N a : ℕ) (L : ℕ → ℕ → ℕ) (l : ℕ → ℕ)
+    (M b : ℕ) (R : ℕ → ℕ → ℕ) (r : ℕ → ℕ)
+    (T c : ℕ) (S : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (u w : ℕ → ℕ)
+    (hu : FinGroupHom N a L l M b R r u) (hw : FinGroupHom M b R r T c S v w) :
+    FinGroupHom N a L l T c S v (fun s => w (u s))
+  refine ⟨fun i hi => hw.map_lt _ (hu.map_lt i hi),?_,?_⟩
+  · rw [hu.map_one,hw.map_one]
+  · intro i hi j hj; rw [hu.map_mul i hi j hj,hw.map_mul _ (hu.map_lt i hi) _ (hu.map_lt j hj)]
+
++ FinGroupHom.coordinates (p a : ℕ) (L : ℕ → ℕ → ℕ) (l : ℕ → ℕ)
+    (q b : ℕ) (R : ℕ → ℕ → ℕ) (r : ℕ → ℕ) (H : FinGroup q b R r) :
+    FinGroupHom (p*q) (a*q+b) (fun i j => L (i/q) (j/q)*q+R (i%q) (j%q)) (fun i => l (i/q)*q+r (i%q)) p a L l (fun i => i/q) ∧
+    FinGroupHom (p*q) (a*q+b) (fun i j => L (i/q) (j/q)*q+R (i%q) (j%q)) (fun i => l (i/q)*q+r (i%q)) q b R r (fun i => i%q)
+  have hb := H.one_lt
+  have pos : 0<q := by omega
+  have id := galg.flat_coord q a b hb
+  have lt : ∀ i<p*q, ∀ j<p*q, R (i%q) (j%q)<q
+    intro i hi j hj; exact H.mul_lt _ (mod_lt.nat i q pos) _ (mod_lt.nat j q pos)
+  refine ⟨⟨fun i hi => (galg.flat_range p q i hi pos).1,id.1,?_⟩,⟨fun i hi => mod_lt.nat i q pos,id.2,?_⟩⟩
+  · intro i hi j hj; exact (galg.flat_coord q (L (i/q) (j/q)) _ (lt i hi j hj)).1
+  intro i hi j hj; exact (galg.flat_coord q (L (i/q) (j/q)) _ (lt i hi j hj)).2
+
++ green.pi_coord.hom (Ns ones : ℕ → ℕ) (muls : ℕ → ℕ → ℕ → ℕ) (invs : ℕ → ℕ → ℕ)
+    (k : ℕ) (grp : ∀ i<k, FinGroup (Ns i) (ones i) (muls i) (invs i)) (j : ℕ) (hj : j<k) :
+    FinGroupHom (fg.pi_card Ns k) (fg.pi_one Ns ones k) (fg.pi_mul Ns muls k) (fg.pi_inv Ns invs k)
+      (Ns j) (ones j) (muls j) (invs j) (fun x => green.pi_coord Ns k x j)
+  induction k with grp hj s ih grp hj
+  · omega
+  rw [succ_eq_add_one.nat] at grp hj ⊢
+  have pair := FinGroupHom.coordinates (fg.pi_card Ns s) (fg.pi_one Ns ones s) (fg.pi_mul Ns muls s) (fg.pi_inv Ns invs s) (Ns s) (ones s) (muls s) (invs s) (grp s (by omega))
+  have hc : fg.pi_card Ns (s+1)=fg.pi_card Ns s*Ns s := rfl
+  have ho : fg.pi_one Ns ones (s+1)=fg.pi_one Ns ones s*Ns s+ones s := rfl
+  have hm : fg.pi_mul Ns muls (s+1)=fun x y => fg.pi_mul Ns muls s (x/Ns s) (y/Ns s)*Ns s+muls s (x%Ns s) (y%Ns s)
+    funext x; funext y; rfl
+  have hv : fg.pi_inv Ns invs (s+1)=fun x => fg.pi_inv Ns invs s (x/Ns s)*Ns s+invs s (x%Ns s)
+    funext x; rfl
+  have h : (fun x => green.pi_coord Ns (s+1) x j)=(fun x => if j=s then x%Ns s else green.pi_coord Ns s (x/Ns s) j)
+    funext x; rfl
+  rw [hc,ho,hm,hv,h]
+  by_cases last : j=s
+  · rw [if_pos last,last]; exact pair.2
+  rw [if_neg last]
+  have rec := ih (fun i hi => grp i (by omega)) (by omega)
+  exact FinGroupHom.comp _ _ _ _ _ _ _ _ _ _ _ _ (fun x => x/Ns s) (fun x => green.pi_coord Ns s x j) pair.1 rec
+
++ fmat.action.of_gl (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv)
+    (n N e : ℕ) (R : ℕ → ℕ → ℕ) (v u : ℕ → ℕ)
+    (h : FinGroupHom N e R v (fmat.gl_card q add neg mul n) (fmat.gl_one q add neg mul n) (fmat.gl_mul q add neg mul n) (fmat.gl_inv q add neg mul inv n) u) :
+    fmat.action q add mul N e R n (fun s => fmat.gl_mat q add neg mul n (u s))
+  have H := fmat.gl_code.rep q add neg mul inv F n
+  have E : ∀ s : ℕ, fmat.gl_mat q add neg mul n s=fmat.decode q n (fmat.gl_code q add neg mul n s)
+    intro s; unfold fmat.gl_mat fmat.gl_code; trivial
+  refine ⟨?_,?_,?_⟩
+  · intro s hs; exact (fmat.gl_mat_spec q add neg mul inv F n _ (h.map_lt s hs)).1
+  · rw [h.map_one,E,H.one]; exact fmat.decode_encode q n (FinField.zero_lt q add neg mul inv F) _ (fmat.id_valid q add neg mul inv F n)
+  · intro s hs t ht; rw [h.map_mul s hs t ht,E,H.mul _ (h.map_lt s hs) _ (h.map_lt t ht),E (u s),E (u t)]
+    exact fmat.code_mul.decode q add neg mul inv F n _ _
+
+-> cm_data.first_matrix (N0 s n p q j x : ℕ) : ℕ → ℕ → ℕ :=
+  fmat.gl_mat p (zmod.add p) (zmod.neg p) (zmod.mul p) n
+    (green.pi_coord (fun _ => cm_data.gl_card p n) (cm_data.f N0 s) (x/cm_data.G_factor_card N0 s n q) j)
+
++ cm_data.first_matrix.action (N0 s n p q j : ℕ) (hp : is_prime_nat p) (hq : is_prime_nat q) (hj : j<cm_data.f N0 s) :
+    fmat.action p (zmod.add p) (zmod.mul p) (cm_data.G_card N0 s n p q) (cm_data.G_one N0 s n p q) (cm_data.G_mul N0 s n p q) n (cm_data.first_matrix N0 s n p q j)
+  have H := cm_data.G_factor_is_group N0 s n q hq
+  have G := green.fp_is_field p hp
+  have U : FinGroup (cm_data.gl_card p n) (cm_data.gl_one p n) (cm_data.gl_mul p n) (cm_data.gl_inv p n)
+    exact fmat.gl_is_group p (zmod.add p) (zmod.neg p) (zmod.mul p) (green.fp_inv p) G n
+  have fst := FinGroupHom.coordinates (cm_data.G_factor_card N0 s n p) (cm_data.G_factor_one N0 s n p) (cm_data.G_factor_mul N0 s n p) (cm_data.G_factor_inv N0 s n p) (cm_data.G_factor_card N0 s n q) (cm_data.G_factor_one N0 s n q) (cm_data.G_factor_mul N0 s n q) (cm_data.G_factor_inv N0 s n q) H
+  have pr : FinGroupHom (cm_data.G_factor_card N0 s n p) (cm_data.G_factor_one N0 s n p) (cm_data.G_factor_mul N0 s n p) (cm_data.G_factor_inv N0 s n p)
+      (cm_data.gl_card p n) (cm_data.gl_one p n) (cm_data.gl_mul p n) (cm_data.gl_inv p n) (fun z => green.pi_coord (fun _ => cm_data.gl_card p n) (cm_data.f N0 s) z j)
+    unfold cm_data.G_factor_card cm_data.G_factor_one cm_data.G_factor_mul cm_data.G_factor_inv
+    exact green.pi_coord.hom (fun _ => cm_data.gl_card p n) (fun _ => cm_data.gl_one p n) (fun _ => cm_data.gl_mul p n) (fun _ => cm_data.gl_inv p n) (cm_data.f N0 s) (fun i hi => U) j hj
+  have hom := FinGroupHom.comp _ _ _ _ _ _ _ _ _ _ _ _ (fun x => x/cm_data.G_factor_card N0 s n q) (fun z => green.pi_coord (fun _ => cm_data.gl_card p n) (cm_data.f N0 s) z j) fst.1 pr
+  unfold cm_data.gl_card cm_data.gl_one cm_data.gl_mul cm_data.gl_inv at hom
+  unfold cm_data.G_card cm_data.G_one cm_data.G_mul cm_data.first_matrix
+  exact fmat.action.of_gl p (zmod.add p) (zmod.neg p) (zmod.mul p) (green.fp_inv p) G n _ _ _ _ _ hom

@@ -1,0 +1,4 @@
+import modular.finite_oscillator_slices
+
+#axioms finlim.linear.ext_box
+#axioms cwfc.normalized.section

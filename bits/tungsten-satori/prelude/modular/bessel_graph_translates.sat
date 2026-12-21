@@ -1,0 +1,63 @@
+-- Two types of translates suffice. The sample matrices need only
+-- the string pattern for the change of variables in the summand.
+import modular.bessel_graph_sums
+
++ bgraph.back (n : ℕ) (U V Y W : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n U V) cmat.id) (eq : cmat.eq_on n W (cmat.mul n V Y)) :
+    cmat.eq_on n (cmat.mul n U W) Y
+  intro i hi j hj
+  rw [cmat.mul_congr_right n U W (cmat.mul n V Y) i j (fun l hl => eq l hl j hj),←cmat.mul_assoc]
+  rw [cmat.mul_congr_left n _ cmat.id Y i j (inv i hi),cmat.mul_id_left n Y i j hi]
+
++ bgraph.rational (d N n b k i : ℕ) (ok : ctp.field_ok d N) (hi : i<euler_totient N)
+    (A : ℕ → ℕ → ℂ) (shape : cuwa.string_block n b k A) (gl : cmat.gl_over (cm_field d N) n A) :
+    let U := ckgp.emb_fam d N A i in let V := ckgp.emb_fam d N (cmat.inv n A) i in
+    cuwa.string_block n b k U ∧ cmat.eq_on n (cmat.mul n U V) cmat.id
+  constructor
+  · intro a ha c hc no; unfold ckgp.emb_fam
+    rw [shape a ha c hc no,clus.emb_id d N i ok hi a c]
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have inv := cmat.field_inverse.of_det _ field n A gl.1 gl.2
+  have mul := ckgp.emb_fam.mul d N n ok A (cmat.inv n A) gl.1 inv.inverse_entries i hi
+  intro a ha c hc; rw [←mul a ha c hc]
+  unfold ckgp.emb_fam
+  rw [cmat.mul_inv_eq_id n A gl.2 a ha c hc,clus.emb_id d N i ok hi a c]
+
++ bgraph.compact (b s k : ℕ) (U : ℕ → ℕ → ℂ) (unit : cmat.is_unitary b cmat.id U) :
+    let A := cmat.block_diag b (cmat.adj U) cmat.id in let V := cmat.block_diag b U cmat.id in
+    cuwa.string_block (b+s) b k A ∧ cmat.eq_on (b+s) (cmat.mul (b+s) A V) cmat.id
+  constructor
+  · exact cuwa.string_block.border b s k (fun _ => cmat.adj U) (fun _ => 0)
+  intro i hi j hj
+  rw [cmat.block_diag_mul b s (cmat.adj U) U cmat.id cmat.id i hi j hj,←cmat.block_diag_id b s i hi j hj]
+  unfold cmat.block_diag
+  by_cases a : i<b
+  · rw [if_pos a,if_pos a]; by_cases c : j<b
+    · rw [if_pos c,if_pos c,cmat.unitary_adj_mul_eq_id b U unit i a j c]
+    rw [if_neg c,if_neg c]
+  rw [if_neg a,if_neg a]; by_cases c : j<b
+  · rw [if_pos c,if_pos c]
+  rw [if_neg c,if_neg c,cmat.mul_id_left s cmat.id (i-b) (j-b) (by omega)]
+
+prop_structure BesselGraphSum.model (G : BesselGraphSum) (n b k : ℕ) (κ : ℕ → ℕ) (e : ℤ) (B : ℕ → ℕ → ℂ) (z : ℂ) :=
+  rank : G.n=n
+  dim : G.m=schur.dim b κ
+  action : G.response=bgraph.response b k κ e B z
+  ext : ∀ A C, cmat.eq_on n A C → G.kernel A=G.kernel C
+  shape : ∀ t, ∀ l<(G.sample t).size, cuwa.string_block n b k ((G.sample t).point l)
+
++ BesselGraphSum.model.law (G : BesselGraphSum) (n b k : ℕ) (κ : ℕ → ℕ) (e : ℤ) (B : ℕ → ℕ → ℂ) (z : ℂ)
+    (model : G.model n b k κ e B z) (len : b+k<n) (nz : cmat.det (schur.dim b κ) B≠complex.zero)
+    (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L)
+    (A Y W : ℕ → ℕ → ℂ) (shape : cuwa.string_block n b k A) (stable : G.stable A)
+    (back : cmat.eq_on n (cmat.mul n A W) Y) (i : ℕ) (hi : i<schur.dim b κ) :
+    G.field L W i=cmat.apply (schur.dim b κ) (bgraph.response b k κ e B z A) (G.field L Y) i
+  have prod : ∀ t, ∀ l<(G.sample t).size, let S := (G.sample t).point l in
+      cmat.eq_on G.m (G.response (cmat.mul G.n S A)) (cmat.mul G.m (G.response A) (G.response S))
+    intro t l hl; rw [model.dim,model.rank,model.action]
+    exact bgraph.response.product n b k len κ e B nz z _ A (model.shape t l hl) shape
+  have ext := model.ext
+  rw [←model.rank] at ext back
+  rw [←model.dim] at hi
+  rw [←model.dim,←model.action]
+  exact BesselGraphSum.field.transform G L h ext A stable prod Y W back i hi

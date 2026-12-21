@@ -1,0 +1,10 @@
+import modular.matrix_pair_differential
+
+#axioms pair_diff.left
+#axioms pair_diff.right
+#axioms pair_diff.constant
+#axioms pair_diff.const
+#axioms pair_diff.add
+#axioms pair_diff.has.mul
+#axioms pair_diff.mul
+#axioms pair_diff.inv

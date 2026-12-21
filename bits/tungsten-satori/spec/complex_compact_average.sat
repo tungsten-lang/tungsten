@@ -1,0 +1,6 @@
+import modular.complex_compact_average
+
+#axioms AmpRule.components
+#axioms packing.system.complex
+#axioms cmat.compact.lip
+#axioms cmat.compact.integral.spec

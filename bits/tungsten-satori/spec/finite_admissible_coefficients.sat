@@ -1,0 +1,17 @@
+import number_theory.finite_admissible_coefficients
+#axioms admissible.join.eval
+#axioms admissible.join.mass
+#axioms admissible.coeffs.bind
+#axioms admissible.coeffs.unit
+#axioms admissible.abs_nat
+#axioms admissible.coeffs.clear
+#axioms admissible.collect.eval
+#axioms admissible.coeffs.collect
+#axioms admissible.assemble.eval
+#axioms admissible.coeffs.assemble
+#axioms admissible.product.succ
+#axioms admissible.abs_one
+#axioms admissible.coeffs.product
+#axioms admissible.reciprocal.unit
+#axioms admissible.reciprocal.small
+#axioms admissible.coeffs.cover

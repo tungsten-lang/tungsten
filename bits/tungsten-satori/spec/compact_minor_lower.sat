@@ -1,0 +1,9 @@
+import modular.compact_minor_lower
+
+#axioms dsnear.coord_proj.radius
+#axioms dsnear.minor.error
+#axioms dsnear.minor.lower
+#axioms hmat.czpow.unit
+#axioms dsnear.minor.product
+#axioms dsnear.minor.scale
+#axioms dsnear.minor.mass

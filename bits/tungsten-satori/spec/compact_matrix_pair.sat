@@ -1,0 +1,8 @@
+import modular.compact_matrix_pair
+
+#axioms pair_diff.matrix.base
+#axioms pair_diff.matrix.fixed
+#axioms pair_diff.matrix.column
+#axioms pair_diff.matrix.row
+#axioms cmat.orbit_pair.diff
+#axioms cmat.orbit_pair.test

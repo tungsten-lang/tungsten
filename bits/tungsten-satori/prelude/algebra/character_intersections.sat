@@ -1,0 +1,162 @@
+-- Bound the correlation mass by covering the compatible double cosets.
+-- Representatives may repeat. No orbit-stabilizer axiom or division by the
+-- intersection order is needed.
+import algebra.orbital_projection
+
++ galg.sum_mul_left (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (b : ℕ) (hb : b<N) (f : ℕ → ℝ) :
+    (∑ x<N, f (m b x))=∑ x<N, f x
+  have h := FinGroup.csum_mul_left N e m v G b hb (fun x => complex.of_real (f x))
+  have r : complex.re (csum N (fun x => complex.of_real (f (m b x))))=complex.re (csum N (fun x => complex.of_real (f x))) := by rw [h]
+  rw [csum.re_eq,csum.re_eq] at r; simp at r; exact r
+
++ galg.subgroup_phase.inv (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (p : ℕ → ℂ) (P : galg.subgroup_phase N e m p) (x : ℕ) (hx : x<N) (live : p x≠complex.zero) :
+    p (v x)≠complex.zero
+  intro zero
+  have eq := P.translate x hx live (v x) (G.inv_lt x hx)
+  rw [G.mul_inv x hx,P.one,zero,complex.mul_zero] at eq
+  exact complex.one_ne_zero eq
+
++ galg.subgroup_phase.mul (N e : ℕ) (m : ℕ → ℕ → ℕ) (p : ℕ → ℂ) (P : galg.subgroup_phase N e m p)
+    (x y : ℕ) (hx : x<N) (hy : y<N) (a : p x≠complex.zero) (b : p y≠complex.zero) :
+    p (m x y)≠complex.zero
+  rw [P.translate x hx a y hy]; exact complex.mul_ne_zero _ _ a b
+
+-> galg.phase_weight (p : ℕ → ℂ) (a : ℕ) : ℝ := if p a≠complex.zero then 1 else 0
+
+-> galg.phase_order (N : ℕ) (p : ℕ → ℂ) : ℝ := ∑ a<N, galg.phase_weight p a
+
+-> galg.double_fiber (N : ℕ) (m : ℕ → ℕ → ℕ) (p : ℕ → ℂ) (t g : ℕ) : ℝ :=
+  ∑ b<N, ∑ a<N, (galg.phase_weight p a*galg.phase_weight p b)*(if g=m (m a t) b then 1 else 0)
+
++ galg.double_fiber.total (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (p : ℕ → ℂ) (t : ℕ) (ht : t<N) :
+    (∑ g<N, galg.double_fiber N m p t g)=galg.phase_order N p*galg.phase_order N p
+  unfold galg.double_fiber; rw [sum_below.swap.real]
+  have one : ∀ b<N, (∑ g<N, ∑ a<N, (galg.phase_weight p a*galg.phase_weight p b)*(if g=m (m a t) b then 1 else 0))=
+      galg.phase_order N p*galg.phase_weight p b
+    intro b hb; rw [sum_below.swap.real]
+    unfold galg.phase_order; rw [←sum_mul_const.real]
+    apply sum_below.congr; intro a ha
+    exact sum_below.single.real (fun _ => galg.phase_weight p a*galg.phase_weight p b) N (m (m a t) b) (G.mul_lt _ (G.mul_lt a ha t ht) b hb)
+  rw [sum_below.congr _ _ N one,sum_const_mul.real]; rfl
+
++ galg.double_fiber.nn (p : ℕ → ℂ) (a b g t : ℕ) :
+    0≤(galg.phase_weight p a*galg.phase_weight p b)*(if g=t then 1 else 0)
+  have n : ∀ x : ℕ, 0≤galg.phase_weight p x
+    intro x; unfold galg.phase_weight; by_cases z : p x≠complex.zero
+    · rw [if_pos z]; linarith
+    rw [if_neg z]; linarith
+  by_cases h : g=t
+  · rw [if_pos h,mul_one.real]; exact mul_nonneg.real _ _ (n a) (n b)
+  rw [if_neg h,mul_zero.real]; linarith
+
++ galg.double_fiber.nonneg (N : ℕ) (m : ℕ → ℕ → ℕ) (p : ℕ → ℂ) (t g : ℕ) :
+    0≤galg.double_fiber N m p t g
+  unfold galg.double_fiber; apply sum_nonneg.real; intro b hb; apply sum_nonneg.real
+  intro a ha; exact galg.double_fiber.nn p a b g (m (m a t) b)
+
+-- If g = a t b and both x and gxg⁻¹ are in the support, use the
+-- factorization g = ((gxg⁻¹)⁻¹ a) t (b x). Its last coordinate recovers x.
++ galg.double_fiber.move (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (a b t g x : ℕ) (ha : a<N) (hb : b<N) (ht : t<N) (hg : g<N) (hx : x<N) (eq : g=m (m a t) b) :
+    g=m (m (m (v (galg.conjugate m v g x)) a) t) (m b x)
+  set y := galg.conjugate m v g x with hy
+  have lt : y<N := by rw [hy]; exact galg.conjugate.lt N e m v G g x hg hx
+  have shift : m y g=m g x
+    rw [hy]; unfold galg.conjugate
+    rw [G.mul_assoc _ (G.mul_lt g hg x hx) _ (G.inv_lt g hg) g hg,G.inv_mul g hg,G.mul_one _ (G.mul_lt g hg x hx)]
+  have inv := G.inv_lt y lt
+  rw [G.mul_assoc (v y) inv a ha t ht,G.mul_assoc (v y) inv (m a t) (G.mul_lt a ha t ht) _ (G.mul_lt b hb x hx)]
+  rw [←G.mul_assoc _ (G.mul_lt a ha t ht) b hb x hx,←eq,←shift,←G.mul_assoc (v y) inv y lt g hg,G.inv_mul y lt,G.one_mul g hg]
+
++ galg.double_fiber.covers (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (p : ℕ → ℂ) (P : galg.subgroup_phase N e m p)
+    (a b t g : ℕ) (ha : a<N) (hb : b<N) (ht : t<N) (hg : g<N)
+    (left : p a≠complex.zero) (right : p b≠complex.zero) (eq : g=m (m a t) b) :
+    (∑ x<N, if galg.phase_agrees N m v p g ∧ galg.phase_overlap m v p g x then 1 else 0)≤galg.double_fiber N m p t g
+  unfold galg.double_fiber
+  rw [←galg.sum_mul_left N e m v G b hb (fun z => ∑ i<N, (galg.phase_weight p i*galg.phase_weight p z)*(if g=m (m i t) z then 1 else 0))]
+  apply sum_le.real; intro x hx
+  have nn : ∀ i<N, 0≤(galg.phase_weight p i*galg.phase_weight p (m b x))*(if g=m (m i t) (m b x) then 1 else 0)
+    intro i hi; exact galg.double_fiber.nn p i (m b x) g _
+  by_cases h : galg.phase_agrees N m v p g ∧ galg.phase_overlap m v p g x
+  · rw [if_pos h]
+    set y := galg.conjugate m v g x with hy
+    have lt : y<N := by rw [hy]; exact galg.conjugate.lt N e m v G g x hg hx
+    have ta := galg.subgroup_phase.mul N e m p P (v y) a (G.inv_lt y lt) ha (galg.subgroup_phase.inv N e m v G p P y lt (by rw [hy]; exact h.2.2)) left
+    have tb := galg.subgroup_phase.mul N e m p P b x hb hx right h.2.1
+    have shift : g=m (m (m (v y) a) t) (m b x) := by rw [hy]; exact galg.double_fiber.move N e m v G a b t g x ha hb ht hg hx eq
+    have d := single_le_sum.real _ N (m (v y) a) nn (G.mul_lt _ (G.inv_lt y lt) a ha)
+    have one : galg.phase_weight p (m (v y) a)=1 := by unfold galg.phase_weight; rw [if_pos ta]
+    have two : galg.phase_weight p (m b x)=1 := by unfold galg.phase_weight; rw [if_pos tb]
+    have u : 1≤(galg.phase_weight p (m (v y) a)*galg.phase_weight p (m b x))*(if g=m (m (m (v y) a) t) (m b x) then 1 else 0)
+      rw [one,two,if_pos shift]; linarith
+    exact le_trans.real _ _ _ u d
+  rw [if_neg h]; exact sum_nonneg.real _ N nn
+
+-> galg.intertwiner_cover (N : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (p : ℕ → ℂ) (r : ℕ) (t : ℕ → ℕ) : Prop :=
+  (∀ j<r, t j<N) ∧
+    ∀ g<N, galg.phase_agrees N m v p g → ∃ j a b : ℕ,
+      j<r ∧ a<N ∧ b<N ∧ p a≠complex.zero ∧ p b≠complex.zero ∧ g=m (m a (t j)) b
+
++ galg.intertwiner_cover.bound (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (p : ℕ → ℂ) (P : galg.subgroup_phase N e m p) (r : ℕ) (t : ℕ → ℕ)
+    (cover : galg.intertwiner_cover N m v p r t) :
+    galg.intertwining_mass N m v p≤(r:ℝ)*(galg.phase_order N p*galg.phase_order N p)
+  have total : (∑ g<N, ∑ j<r, galg.double_fiber N m p (t j) g)=(r:ℝ)*(galg.phase_order N p*galg.phase_order N p)
+    rw [sum_below.swap.real,←sum_const.real]
+    apply sum_below.congr; intro j hj; exact galg.double_fiber.total N e m v G p (t j) (cover.1 j hj)
+  rw [←total]; unfold galg.intertwining_mass; apply sum_le.real; intro g hg
+  have nn : ∀ j<r, 0≤galg.double_fiber N m p (t j) g
+    intro j hj; exact galg.double_fiber.nonneg N m p (t j) g
+  by_cases ok : galg.phase_agrees N m v p g
+  · obtain ⟨j,a,b,hj,ha,hb,left,right,eq⟩ := cover.2 g hg ok
+    exact le_trans.real _ _ _ (galg.double_fiber.covers N e m v G p P a b (t j) g ha hb (cover.1 j hj) hg left right eq) (single_le_sum.real (fun i => galg.double_fiber N m p (t i) g) r j nn hj)
+  have zero : ∀ x<N, (if galg.phase_agrees N m v p g ∧ galg.phase_overlap m v p g x then (1:ℝ) else 0)=0
+    intro x hx; rw [if_neg (by intro q; exact ok q.1)]
+  rw [sum_below.congr _ _ N zero,sum_const.real,mul_zero.real]
+  exact sum_nonneg.real _ r nn
+
++ galg.intertwiner_cover.floor (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (p : ℕ → ℂ) (P : galg.subgroup_phase N e m p) (r : ℕ) (t : ℕ → ℕ)
+    (cover : galg.intertwiner_cover N m v p r t) (B : ℝ)
+    (size : (r:ℝ)*(galg.phase_order N p*galg.phase_order N p)≤(N:ℝ)*B) :
+    (∑ x<N, complex.norm_sq (galg.class_mean N m v p x))≤B
+  exact (galg.subgroup_phase.floor_iff N e m v G p P B).mpr (le_trans.real _ _ _ (galg.intertwiner_cover.bound N e m v G p P r t cover) size)
+
+-- Agreement can also be tested with the two translations used for an
+-- equivariant amplitude, without forming an intersection of subgroups.
++ galg.phase_agrees.iff (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (p : ℕ → ℂ) (g : ℕ) (hg : g<N) :
+    galg.phase_agrees N m v p g ↔
+    ∀ a<N, ∀ b<N, p a≠complex.zero → p b≠complex.zero → m a g=m g b → p a=p b
+  constructor
+  · intro h a ha b hb la lb shift
+    have eq : galg.conjugate m v g b=a
+      unfold galg.conjugate
+      rw [←shift,G.mul_assoc a ha g hg _ (G.inv_lt g hg),G.mul_inv g hg,G.mul_one a ha]
+    rw [←eq]; exact h b hb ⟨lb,by rw [eq]; exact la⟩
+  · intro h b hb common
+    apply h _ (galg.conjugate.lt N e m v G g b hg hb) b hb common.2 common.1
+    unfold galg.conjugate
+    rw [G.mul_assoc _ (G.mul_lt g hg b hb) _ (G.inv_lt g hg) g hg,G.inv_mul g hg,G.mul_one _ (G.mul_lt g hg b hb)]
+
++ galg.equivariant.zero (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (p A : ℕ → ℂ) (g : ℕ) (hg : g<N)
+    (move : ∀ a<N, ∀ b<N, p a≠complex.zero → p b≠complex.zero →
+      A (m (m a g) (v b))=complex.mul (complex.mul (complex.inv (p a)) (p b)) (A g))
+    (fail : ¬ galg.phase_agrees N m v p g) : A g=complex.zero
+  by_contra nz; apply fail; apply (galg.phase_agrees.iff N e m v G p g hg).mpr
+  intro a ha b hb la lb shift
+  have t := move a ha b hb la lb
+  rw [shift,G.mul_assoc g hg b hb _ (G.inv_lt b hb),G.mul_inv b hb,G.mul_one g hg] at t
+  have eq : complex.mul (p a) (A g)=complex.mul (p b) (A g)
+    calc
+      complex.mul (p a) (A g) = complex.mul (p a) (complex.mul (complex.mul (complex.inv (p a)) (p b)) (A g)) := by rw [←t]
+      _ = complex.mul (complex.mul (p a) (complex.inv (p a))) (complex.mul (p b) (A g)) := by ring
+      _ = complex.mul (p b) (A g) := by rw [complex.mul_inv_cancel _ la,complex.one_mul]
+  have div : ∀ z : ℂ, complex.mul (complex.mul z (A g)) (complex.inv (A g))=z
+    intro z; rw [complex.mul_assoc,complex.mul_inv_cancel _ nz,complex.mul_one_r]
+  rw [←div (p a),eq,div]

@@ -1,0 +1,329 @@
+-- Admissible combinations of signed finite Heisenberg translates.
+-- The identity is required on every represented point, the same domain
+-- on which a finite Weil operator respects linear combinations.
+import modular.cm_rational_heisenberg
+import modular.finite_place_products
+import modular.cm_weil_inert_sign
+import modular.cm_orthogonal_frame
+import modular.cm_integral_vacuum
+import number_theory.finite_admissible_coefficients
+
+-> ctd.admissible_comb (d N n q : ℕ) (δ : ℂ) (D : ℕ) (small : Prop) (B : ℝ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
+  ∃ (M : ℕ) (a : ℕ → ℂ) (X : ℕ → (ℂ → ℝ) → ℕ → ℂ),
+    admissible.coeffs q D small B M a ∧
+    (∀ j<M, cm_adelic.translations d N n q δ (X j)) ∧
+    ∀ z, csdr.rep_pt d N n z →
+      f z=csum M (fun j => complex.mul (a j) (ctd.fin_heis d N n (X j) (cm_adelic.vacuum d N n) z))
+
++ ctd.fin_heis.finite (d N n : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) (hx : csdr.rep_pt d N n x) :
+    cwfc.fin d N n (ctd.fin_heis d N n x (cm_adelic.vacuum d N n))
+  have h := cwfc.fin_add d N n _ _ (ctd.semichar d N n x) (cwfc.fin_zero d N n) (cwfc.fin_translate d N n x hx)
+  apply cwfc.fin_congr d N n _ _ h
+  intro z hz; rw [complex.zero_add]; rfl
+
++ ctd.admissible_comb.finite (d N n q : ℕ) (δ : ℂ) (D : ℕ) (small : Prop) (B : ℝ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (h : ctd.admissible_comb d N n q δ D small B f) :
+    cwfc.fin d N n f
+  obtain ⟨M,a,X,ha,hX,eq⟩ := h
+  have fin := cwfc.fin_csum d N n M a (fun j => ctd.fin_heis d N n (X j) (cm_adelic.vacuum d N n)) (fun j hj => ctd.fin_heis.finite d N n (X j) (hX j hj).1)
+  exact cwfc.fin_congr d N n _ f fin (fun z hz => (eq z hz).symm)
+
+-- K can include unused terms. No uniform lower bound on K is needed.
++ ctd.admissible_comb.map (d N n q : ℕ) (δ ε : ℂ) (D E : ℕ) (small : Prop) (B C : ℝ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (h : ctd.admissible_comb d N n q δ D small B f)
+    (Q : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (φ : ((ℂ → ℝ) → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (op : cwfc.op d N n Q φ)
+    (K : ℕ) (b : ((ℂ → ℝ) → ℕ → ℂ) → ℕ → ℂ)
+    (Y : ((ℂ → ℝ) → ℕ → ℂ) → ℕ → (ℂ → ℝ) → ℕ → ℂ) (pos : 0≤C)
+    (each : ∀ x, cm_adelic.translations d N n q δ x →
+      admissible.coeffs q E small C K (b x) ∧
+      (∀ k<K, cm_adelic.translations d N n q ε (Y x k)) ∧
+      ∀ z, csdr.rep_pt d N n z → Q (ctd.fin_heis d N n x (cm_adelic.vacuum d N n)) z=
+        csum K (fun k => complex.mul (b x k) (ctd.fin_heis d N n (Y x k) (cm_adelic.vacuum d N n) z))) :
+    ctd.admissible_comb d N n q ε (D*E) small (B*C) (Q f)
+  have fin := ctd.admissible_comb.finite d N n q δ D small B f h
+  obtain ⟨M,a,X,ha,hX,eq⟩ := h
+  refine ⟨M*K,admissible.join K a (fun j => b (X j)),fun k => Y (X (k/K)) (k%K),?_,?_,?_⟩
+  · exact admissible.coeffs.bind q D E small B C M K a (fun j => b (X j)) pos ha (fun j hj => (each (X j) (hX j hj)).1)
+  · intro k hk
+    have kp : 0<K := by nlinarith
+    have hi : k/K<M := by nlinarith [div_mul_le.nat k K]
+    exact (each (X (k/K)) (hX _ hi)).2.1 _ (mod_lt.nat k K kp)
+  · intro z hz
+    have lin := op.lin M a (fun j => ctd.fin_heis d N n (X j) (cm_adelic.vacuum d N n)) (fun j hj => ctd.fin_heis.finite d N n (X j) (hX j hj).1) z hz
+    have split := admissible.join.eval M K a (fun j => b (X j)) (fun j k => ctd.fin_heis d N n (Y (X j) k) (cm_adelic.vacuum d N n) z)
+    rw [op.congr f _ fin eq z hz,lin,split]
+    apply csum.congr; intro j hj; rw [(each (X j) (hX j hj)).2.2 z hz]
+
+-- A zero multiplier deletes a term without reindexing the sum.
++ admissible.coeffs.twist_or_zero (q D : ℕ) (small : Prop) (B : ℝ) (M : ℕ) (a t : ℕ → ℂ)
+    (ha : admissible.coeffs q D small B M a)
+    (phase : ∀ j<M, t j=complex.zero ∨ ∃ m : ℕ, 1≤m ∧ cpow_nat (t j) m=complex.one) :
+    admissible.coeffs q D small B M (fun j => complex.mul (a j) (t j))
+  constructor
+  · intro j hj p v pv away
+    have ph := phase j hj; cases ph with zero root
+    · rw [zero,complex.mul_zero,complex.mul_zero,cpadic_place.zero p v pv]; norm_num
+    · obtain ⟨m,mp,e⟩ := root
+      rw [←complex.mul_assoc]
+      exact nfres.mul_le_one p v pv _ _ (ha.1 j hj p v pv away) (cwis.root_le p v pv _ m mp e).1
+  · intro h τ aut
+    have le : (∑ j<M, complex.abs (τ (complex.mul (a j) (t j))))≤(∑ j<M, complex.abs (τ (a j)))
+      apply sum_le.real; intro j hj
+      have ph := phase j hj; cases ph with zero root
+      · rw [zero,complex.mul_zero,cfield_aut.zero τ aut,complex.abs_zero]; exact complex.abs_nonneg _
+      · obtain ⟨m,mp,e⟩ := root
+        rw [aut.2.2.1,complex.abs_mul,civ.abs_aut_root τ aut _ m mp e,mul_one.real]; linarith
+    exact le_trans.real _ _ _ le (ha.2 h τ aut)
+
++ admissible.coeffs.twist (q D : ℕ) (small : Prop) (B : ℝ) (M : ℕ) (a t : ℕ → ℂ)
+    (ha : admissible.coeffs q D small B M a)
+    (phase : ∀ j<M, ∃ m : ℕ, 1≤m ∧ cpow_nat (t j) m=complex.one) :
+    admissible.coeffs q D small B M (fun j => complex.mul (a j) (t j))
+  apply admissible.coeffs.twist_or_zero q D small B M a t ha
+  intro j hj; right; exact phase j hj
+
++ ctd.semichar.finite_order (d N n : ℕ) (field : ctp.field_ok d N)
+    (x : (ℂ → ℝ) → ℕ → ℂ) (hx : csdr.rep_pt d N n x) :
+    ∃ m : ℕ, 1≤m ∧ cpow_nat (ctd.semichar d N n x) m=complex.one
+  unfold ctd.semichar
+  exact cwis.char_root d N field _ (cwis.pa_rep d N n field (quad_c0 d) (cwis.c0_mem d N field) x x hx hx)
+
+-- A physical vacuum packet uses unsigned translates. Insert the inverse
+-- semicharacter into the coefficient before applying the signed theorem.
++ FiniteVacuumPacket.admissible (F : FiniteVacuumPacket) (d N n q : ℕ) (field : ctp.field_ok d N)
+    (δ : ℂ) (D : ℕ) (small : Prop) (B : ℝ) (dim : F.coordinates=n)
+    (coeff : admissible.coeffs q D small B F.terms F.coefficient)
+    (centers : ∀ j<F.terms, cm_adelic.translations d N n q δ (F.center j)) :
+    ctd.admissible_comb d N n q δ D small B (F.act d N (cm_adelic.vacuum d N n))
+  refine ⟨F.terms,fun j => complex.mul (F.coefficient j) (complex.conj (ctd.semichar d N n (F.center j))),F.center,?_,centers,?_⟩
+  · apply admissible.coeffs.twist q D small B F.terms F.coefficient (fun j => complex.conj (ctd.semichar d N n (F.center j))) coeff
+    intro j hj
+    obtain ⟨m,mp,e⟩ := ctd.semichar.finite_order d N n field (F.center j) (centers j hj).1
+    exact ⟨m,mp,by rw [←cpow_nat.conj,e,complex.conj_one]⟩
+  · intro z hz; unfold FiniteVacuumPacket.act
+    rw [dim]; apply csum.congr; intro j hj
+    unfold ctd.fin_heis
+    rw [complex.mul_assoc,←complex.mul_assoc (complex.conj (ctd.semichar d N n (F.center j))),cof.semichar_unit,complex.one_mul]
+
+-- Enlarge the common denominator and restrict the case in which the
+-- mass estimate is needed. The witnesses and the function do not change.
++ ctd.admissible_comb.weaken (d N n q : ℕ) (δ : ℂ) (D E : ℕ) (small test : Prop) (B : ℝ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (h : ctd.admissible_comb d N n q δ D small B f)
+    (pos : 0<D) (div : D∣E) (when : test → small) :
+    ctd.admissible_comb d N n q δ E test B f
+  obtain ⟨k,ek⟩ := (dvd.iff_exists D E pos).mp div
+  obtain ⟨M,a,X,ha,hX,eq⟩ := h
+  refine ⟨M,a,X,⟨?_,fun ht => ha.2 (when ht)⟩,hX,eq⟩
+  intro j hj p v pv away
+  rw [ek,mul_comm.nat D k,cast_mul.real,complex.of_real_mul,complex.mul_assoc]
+  exact nfres.mul_le_one p v pv _ _ (cpadic_place.nat_le_one p v pv k) (ha.1 j hj p v pv away)
+
++ ctd.admissible_comb.smul (d N n q : ℕ) (δ : ℂ) (D : ℕ) (small : Prop) (B : ℝ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (h : ctd.admissible_comb d N n q δ D small B f) (c : ℂ)
+    (local : ∀ (p : ℕ) (v : ℂ → ℝ), cpadic_place p v → ¬ (p∣q) → v c≤1)
+    (arch : small → ∀ τ : ℂ → ℂ, cfield_aut τ → complex.abs (τ c)≤1) :
+    ctd.admissible_comb d N n q δ D small B (fun z => complex.mul c (f z))
+  obtain ⟨M,a,X,ha,hX,eq⟩ := h
+  refine ⟨M,fun j => complex.mul (a j) c,X,⟨?_,?_⟩,hX,?_⟩
+  · intro j hj p v pv away
+    rw [←complex.mul_assoc]
+    exact nfres.mul_le_one p v pv _ _ (ha.1 j hj p v pv away) (local p v pv away)
+  · intro ht τ aut
+    apply le_trans.real _ _ _ _ (ha.2 ht τ aut)
+    apply sum_le.real; intro j hj
+    have step := mul_le_mul_of_nonneg_left.real _ _ _ (arch ht τ aut) (complex.abs_nonneg (τ (a j)))
+    rw [mul_one.real] at step
+    rw [aut.2.2.1,complex.abs_mul]; exact step
+  · intro z hz; rw [eq z hz,←csum.scale_left]
+    apply csum.congr; intro j hj; ring
+
+-- One index for the ordered pair. Both inputs stay in the same term
+-- when a subsequent linear functional evaluates the product.
++ ctd.admissible_comb.pair (d N n r q : ℕ) (δ ε : ℂ) (D E : ℕ) (small : Prop) (B C : ℝ)
+    (f g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (pos : 0≤C)
+    (hf : ctd.admissible_comb d N n q δ D small B f)
+    (hg : ctd.admissible_comb d N r q ε E small C g) :
+    ∃ (K : ℕ) (a : ℕ → ℂ) (X Y : ℕ → (ℂ → ℝ) → ℕ → ℂ),
+      admissible.coeffs q (D*E) small (B*C) K a ∧
+      (∀ k<K, cm_adelic.translations d N n q δ (X k) ∧ cm_adelic.translations d N r q ε (Y k)) ∧
+      ∀ x y, csdr.rep_pt d N n x → csdr.rep_pt d N r y →
+        complex.mul (f x) (g y)=csum K (fun k => complex.mul (a k)
+          (complex.mul (ctd.fin_heis d N n (X k) (cm_adelic.vacuum d N n) x)
+            (ctd.fin_heis d N r (Y k) (cm_adelic.vacuum d N r) y)))
+  obtain ⟨M,a,X,ha,hX,ef⟩ := hf
+  obtain ⟨L,b,Y,hb,hY,eg⟩ := hg
+  refine ⟨M*L,admissible.join L a (fun _ => b),fun k => X (k/L),fun k => Y (k%L),?_,?_,?_⟩
+  · exact admissible.coeffs.bind q D E small B C M L a (fun _ => b) pos ha (fun i hi => hb)
+  · intro k hk
+    have lp : 0<L := by nlinarith
+    have hi : k/L<M := by nlinarith [div_mul_le.nat k L]
+    exact ⟨hX _ hi,hY _ (mod_lt.nat k L lp)⟩
+  · intro x y hx hy
+    have split := admissible.join.eval M L a (fun _ => b) (fun i j => complex.mul (ctd.fin_heis d N n (X i) (cm_adelic.vacuum d N n) x) (ctd.fin_heis d N r (Y j) (cm_adelic.vacuum d N r) y))
+    rw [split,ef x hx,eg y hy,←csum.scale_right]; apply csum.congr; intro i hi
+    rw [←csum.scale_left,←csum.scale_left]; apply csum.congr; intro j hj; ring
+
+-- Coordinate weights allow different clearing ideals on the two
+-- summands of a Hermitian space. Matrices may be rectangular.
+-> cm_adelic.weighted (d N n q : ℕ) (W : ℕ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) : Prop :=
+  csdr.rep_pt d N n x ∧ ∀ p : ℕ, ¬(p∣q) → ∀ i<n, ∀ w, cpadic_place p w → w (complex.mul (W i) (x w i))≤1
+
++ cm_adelic.weighted.add (d N n q : ℕ) (field : ctp.field_ok d N) (W : ℕ → ℂ)
+    (x y : (ℂ → ℝ) → ℕ → ℂ) (hx : cm_adelic.weighted d N n q W x) (hy : cm_adelic.weighted d N n q W y) :
+    cm_adelic.weighted d N n q W (cm_adelic.shift x y)
+  refine ⟨csdr.rep_pt_shift d N n field x y hx.1 hy.1,?_⟩
+  intro p away i hi w pw; unfold cm_adelic.shift; rw [complex.left_distrib]
+  exact nfres.add_le p w pw _ _ 1 (hx.2 p away i hi w pw) (hy.2 p away i hi w pw)
+
+-- The rectangular adjoint acts at the conjugate place. No square
+-- matrix, invertibility, or isometry is needed for these identities.
++ csdr.rep_pt.mv_rect (d N m n : ℕ) (field : ctp.field_ok d N)
+    (B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (rep : ∀ i<m, ∀ j<n, cm_finite_phase.represented (cm_field d N) (fun w => B w i j))
+    (x : (ℂ → ℝ) → ℕ → ℂ) (hx : csdr.rep_pt d N n x) :
+    csdr.rep_pt d N m (clus.mv n B x)
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  intro i hi
+  have e := cmat.place_product_represented _ _ nf n B (fun w j k => x w j) i 0 (rep i hi) hx
+  unfold cmat.place_product cmat.mul at e; unfold clus.mv; exact e
+
++ cm_adelic.integral_mv_rect (m n : ℕ) (B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (intg : ∀ w, cfin_place w → ∀ i<m, ∀ j<n, w (B w i j)≤1)
+    (x : (ℂ → ℝ) → ℕ → ℂ) (hx : cm_adelic.integral_at cfin_place n x) :
+    cm_adelic.integral_at cfin_place m (clus.mv n B x)
+  intro w fw i hi; obtain ⟨p,pw⟩ := fw
+  unfold clus.mv; apply cpadic_place.csum_le p w pw n _ 1 (by norm_num)
+  intro j hj; exact nfres.mul_le_one p w pw _ _ (intg w ⟨p,pw⟩ i hi j hj) (hx w ⟨p,pw⟩ j hj)
+
++ cm_adelic.argument_adjoint (d N m n : ℕ) (c : ℂ) (B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (x y : (ℂ → ℝ) → ℕ → ℂ) :
+    cm_adelic.phase_argument d N m c (clus.mv n B x) y=
+      cm_adelic.phase_argument d N n c x (clus.mv m (fun w => cmat.adj (B (cm_conj_place w))) y)
+  funext w; unfold cm_adelic.phase_argument; congr 1; congr 1
+  unfold clus.mv cmat.adj
+  simp only [csum.conj,←csum.scale_right,←csum.scale_left]
+  rw [csum.swap]; apply csum.congr; intro j hj; apply csum.congr; intro i hi
+  rw [complex.conj_mul]; ring
+
+-- Only nonzero entries of B need to preserve the valuations. The
+-- conjugate place in this condition is forced by the adjoint.
++ cm_adelic.weighted.adj (d N m n q : ℕ) (field : ctp.field_ok d N)
+    (U V : ℕ → ℂ) (B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (rep : ∀ i<m, ∀ j<n, cm_finite_phase.represented (cm_field d N) (fun w => B w i j))
+    (intg : ∀ p : ℕ, ¬(p∣q) → ∀ w, cpadic_place p w → ∀ i<m, ∀ j<n, w (B w i j)≤1)
+    (compat : ∀ p : ℕ, ¬(p∣q) → ∀ w, cpadic_place p w → ∀ i<m, ∀ j<n,
+      w (U i)≠w (V j) → B (cm_conj_place w) i j=complex.zero)
+    (x : (ℂ → ℝ) → ℕ → ℂ) (hx : cm_adelic.weighted d N m q U x) :
+    cm_adelic.weighted d N n q V (clus.mv m (fun w => cmat.adj (B (cm_conj_place w))) x)
+  have closed := cm_field.conj_closed d N field.prime field.d4 field.N1_pos field.not_dvd
+  constructor
+  · have entries : ∀ j<n, ∀ i<m, cm_finite_phase.represented (cm_field d N) (fun w => cmat.adj (B (cm_conj_place w)) j i)
+      intro j hj i hi; exact cm_finite_phase.represented.star _ closed _ (rep i hi j hj)
+    exact csdr.rep_pt.mv_rect d N n m field (fun w => cmat.adj (B (cm_conj_place w))) entries x hx.1
+  · intro p away j hj w pw
+    unfold clus.mv; rw [←csum.scale_left]
+    apply cpadic_place.csum_le p w pw m _ 1 (by norm_num)
+    intro i hi
+    by_cases eq : w (U i)=w (V j)
+    · have h := hx.2 p away i hi w pw
+      rw [cpadic_place.mul p w pw,eq] at h
+      have le : w (cmat.adj (B (cm_conj_place w)) j i)≤1
+        exact intg p away (cm_conj_place w) (cm_conj_place.is_place p w pw) i hi j hj
+      have swap : ∀ a b c : ℂ, complex.mul a (complex.mul b c)=complex.mul b (complex.mul a c) := by intro a b c; ring
+      rw [swap]
+      apply nfres.mul_le_one p w pw _ _ le
+      rw [cpadic_place.mul p w pw]; exact h
+    · have zero : cmat.adj (B (cm_conj_place w)) j i=complex.zero
+        unfold cmat.adj; rw [compat p away w pw i hi j hj eq]; ring
+      rw [zero,complex.zero_mul,complex.mul_zero,cpadic_place.zero p w pw]; norm_num
+
+-- Two centers have no cross term if they never meet in paired
+-- coordinates at conjugate places. No integrality or oddness is needed.
+-> cm_adelic.separated (n : ℕ) (x y : (ℂ → ℝ) → ℕ → ℂ) : Prop :=
+  ∀ w, cfin_place w → ∀ i<n, x (cm_conj_place w) i=complex.zero ∨ y w i=complex.zero
+
++ cm_adelic.separated.swap (n : ℕ) (x y : (ℂ → ℝ) → ℕ → ℂ)
+    (h : cm_adelic.separated n x y) : cm_adelic.separated n y x
+  intro w fw i hi; obtain ⟨p,pw⟩ := fw
+  have fv : cfin_place (cm_conj_place w) := ⟨p,cm_conj_place.is_place p w pw⟩
+  have g := h _ fv i hi; rw [cwfc.conj_twice] at g
+  cases g with a b
+  · right; exact a
+  · left; exact b
+
++ cm_adelic.separated.entry (n : ℕ) (x y : (ℂ → ℝ) → ℕ → ℂ)
+    (h : cm_adelic.separated n x y) (w : ℂ → ℝ) (fw : cfin_place w) (i : ℕ) (hi : i<n) :
+    complex.mul (complex.conj (x (cm_conj_place w) i)) (y w i)=complex.zero
+  have e := h w fw i hi
+  cases e with a b
+  · rw [a]; ring
+  · rw [b,complex.mul_zero]
+
++ cm_adelic.separated.bichar (d N n : ℕ) (field : ctp.field_ok d N)
+    (x y : (ℂ → ℝ) → ℕ → ℂ) (h : cm_adelic.separated n x y) :
+    cm_adelic.bicharacter d N n x y=complex.one
+  unfold cm_adelic.bicharacter
+  apply cm_finite_phase.integral d N field.prime field.d4 field.N1_pos field.not_dvd
+  intro p w pw
+  have nil : csum n (fun i => complex.mul (complex.conj (x (cm_conj_place w) i)) (y w i))=complex.zero
+    apply csum.zero_of_all_zero
+    have fw : cfin_place w := ⟨p,pw⟩
+    intro i hi; exact cm_adelic.separated.entry n x y h w fw i hi
+  unfold cm_adelic.phase_argument; rw [nil,complex.mul_zero,complex.mul_zero,cpadic_place.zero p w pw]; norm_num
+
++ ctd.semichar.separated (d N n : ℕ) (field : ctp.field_ok d N)
+    (x y : (ℂ → ℝ) → ℕ → ℂ) (rx : csdr.rep_pt d N n x) (ry : csdr.rep_pt d N n y)
+    (h : cm_adelic.separated n x y) :
+    ctd.semichar d N n (cm_adelic.shift x y)=complex.mul (ctd.semichar d N n x) (ctd.semichar d N n y)
+  have rep : ∀ u, csdr.rep_pt d N n u →
+      cm_finite_phase.represented (cm_field d N) (cm_adelic.phase_argument d N n (quad_c0 d) u u)
+    intro u ru; exact cwis.pa_rep d N n field (quad_c0 d) (cwis.c0_mem d N field) u u ru ru
+  unfold ctd.semichar
+  rw [←cm_finite_phase.add_represented d N field _ _ (rep x rx) (rep y ry)]
+  apply cm_finite_phase.char_congr_integral; intro p w pw
+  have fw : cfin_place w := ⟨p,pw⟩
+  have eq : csum n (fun i => complex.mul (complex.conj (cm_adelic.shift x y (cm_conj_place w) i)) (cm_adelic.shift x y w i))=
+      complex.add (csum n (fun i => complex.mul (complex.conj (x (cm_conj_place w) i)) (x w i)))
+        (csum n (fun i => complex.mul (complex.conj (y (cm_conj_place w) i)) (y w i)))
+    rw [←csum.add]; apply csum.congr; intro i hi
+    have a := cm_adelic.separated.entry n x y h w fw i hi
+    have b := cm_adelic.separated.entry n y x (cm_adelic.separated.swap n x y h) w fw i hi
+    unfold cm_adelic.shift
+    have expand : ∀ u v r s : ℂ,
+        complex.mul (complex.conj (complex.add u v)) (complex.add r s)=
+        complex.add (complex.add (complex.mul (complex.conj u) r) (complex.mul (complex.conj v) s))
+          (complex.add (complex.mul (complex.conj u) s) (complex.mul (complex.conj v) r))
+      intro u v r s; ring
+    rw [expand,a,b,complex.add_zero,complex.add_zero]
+  unfold cm_adelic.phase_argument; rw [eq]
+  have distr : ∀ a b c r : ℂ, complex.mul a (complex.mul b (complex.add c r))=
+      complex.add (complex.mul a (complex.mul b c)) (complex.mul a (complex.mul b r)) := by intro a b c r; ring
+  rw [distr,complex.sub_self,cpadic_place.zero p w pw]; norm_num
+
++ ctd.fin_heis.separated (d N n : ℕ) (field : ctp.field_ok d N)
+    (x y z : (ℂ → ℝ) → ℕ → ℂ) (rx : csdr.rep_pt d N n x) (ry : csdr.rep_pt d N n y)
+    (rz : csdr.rep_pt d N n z) (h : cm_adelic.separated n x y) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    ctd.fin_heis d N n x (ctd.fin_heis d N n y f) z=ctd.fin_heis d N n (cm_adelic.shift x y) f z
+  have comp := ccpa.heis_heis d N n field x y z f rx ry rz
+  rw [cm_adelic.separated.bichar d N n field y x (cm_adelic.separated.swap n x y h),complex.one_mul] at comp
+  unfold ctd.fin_heis cm_adelic.heisenberg
+  rw [ctd.semichar.separated d N n field x y rx ry h,←comp]; ring
+
+
++ ctd.fin_heis.drop_integral (N0 d s n : ℕ) (par : cm_params N0 d) (x y z : (ℂ → ℝ) → ℕ → ℂ) :
+    let N := cm_N1 N0 s in
+    csdr.rep_pt d N n x → csdr.rep_pt d N n y → csdr.rep_pt d N n z →
+    cm_adelic.separated n x y → cm_adelic.integral_at cfin_place n y →
+    ctd.fin_heis d N n (cm_adelic.shift x y) (cm_adelic.vacuum d N n) z=
+    ctd.fin_heis d N n x (cm_adelic.vacuum d N n) z
+  intro rx ry rz h intg
+  have field := ctf.field_ok_of_params N0 d s par
+  have rep := csdr.rep_pt_shift d (cm_N1 N0 s) n field z x rz rx
+  have fixed := ctd.fin_heis_integral_vacuum N0 d s n par y (cm_adelic.shift z x) ry rep intg
+  rw [←ctd.fin_heis.separated d (cm_N1 N0 s) n field x y z rx ry rz h]
+  have step : ∀ f g, f (cm_adelic.shift z x)=g (cm_adelic.shift z x) →
+      ctd.fin_heis d (cm_N1 N0 s) n x f z=ctd.fin_heis d (cm_N1 N0 s) n x g z
+    intro f g eq; unfold ctd.fin_heis cm_adelic.heisenberg; rw [eq]
+  exact step _ _ fixed

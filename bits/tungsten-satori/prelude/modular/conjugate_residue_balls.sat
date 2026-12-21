@@ -1,0 +1,139 @@
+-- Integral changes of divided-lattice coordinates at a split pair.
+import modular.stack_residue_balls
+
++ DividedBlock.transition_integral (B : DividedBlock) (e p : ℕ) (piG : ℂ) (s z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (pw : cpadic_place p w) (chosen : cm_split.divided_support piG w) (near : ∀ i<e, ∀ l<B.large, w (complex.sub (s w i l) (z w i l))≤w (complex.conj piG)) :
+    let n := B.large+B.small in let L := B.lattice e piG s in let M := B.lattice e piG z in
+    cmat.is_val_int w n (cmat.mul n (L.inverse w) (M.gamma w))
+  set n := B.large+B.small with hn; set M := B.lattice e piG z with hM; set pi := complex.conj piG with hpi
+  obtain ⟨q,qw,pos,small,unit⟩ := chosen
+  have pp : 0<w pi := by rw [hpi]; exact pos
+  have rk : M.rank=n := by rw [hM,hn]; rfl
+  have side := (SplitDividedLattice.unitary M w (by rw [hM]; exact DividedBlock.factors B e piG z)).2.1; rw [rk] at side
+  have scaled : ∀ (rows : (ℂ → ℝ) → ℕ → ℕ → ℂ) (i j : ℕ),
+      w (complex.sub (cmat.mul n ((B.lattice e piG rows).scaled_inverse w) (M.gamma w) i j) complex.zero)=w pi*w (cmat.mul n ((B.lattice e piG rows).inverse w) (M.gamma w) i j)
+    intro rows i j; set L := B.lattice e piG rows with hL
+    have sel : L.chosen w := by rw [hL]; exact chosen
+    have gen : L.generator w=pi := by unfold SplitDividedLattice.generator; rw [if_pos sel,hL,hpi]; rfl
+    have sub : ∀ x : ℂ, complex.sub x complex.zero=x := by intro x; ring
+    unfold SplitDividedLattice.scaled_inverse; rw [sub,cmat.scalar_multiple_mul,gen,cpadic_place.mul p w pw]
+  intro i ii j jj
+  have equiv := DividedBlock.inverse_ball_congr_rows B e p piG s z w pw chosen (by rw [←hpi]; exact near) (w pi) (M.gamma w) (fun a l => complex.zero) j (by linarith) (by intro a aa; rfl)
+  have hit : B.in_inverse_ball e piG z w (w pi) (M.gamma w) (fun a l => complex.zero) j
+    unfold DividedBlock.in_inverse_ball; rw [←hn]; intro a aa; rw [scaled z a j,←hM,side a aa j jj]
+    have small := cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) n a aa j jj; nlinarith
+  have bound := (equiv.mpr hit) i (by rw [←hn]; exact ii); rw [←hn,scaled s i j] at bound; nlinarith
+
+#axioms DividedBlock.transition_integral
+
++ cmat.adjoint_transition (n : ℕ) (A K M : Mat n n) (cancel : cmat.eq_on n (cmat.mul n A K) cmat.id) :
+    cmat.eq_on n (cmat.mul n (cmat.adj (cmat.mul n K M)) (cmat.adj A)) (cmat.adj M)
+  intro i ii j jj; rw [←cmat.adj_mul]; unfold cmat.adj; rw [←cmat.mul_assoc,cmat.mul_congr_left n (cmat.mul n A K) cmat.id M j i (cancel j jj),cmat.mul_id_left n M j i jj]
+
++ DividedBlock.conjugate_pair_ball_of_rows (B : DividedBlock) (e p : ℕ) (piG : ℂ) (s z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (pw : cpadic_place p w) (chosen : cm_split.divided_support piG w) (near : ∀ i<e, ∀ l<B.large, w (complex.sub (s w i l) (z w i l))≤w (complex.conj piG)) :
+    let L := B.lattice e piG s in let M := B.lattice e piG z in let n := B.large+B.small in let v := cm_conj_place w in
+    ∀ (r : ℕ) (g X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : ℂ) (j : ℕ) (b : ℝ), 0≤b →
+    (∀ i<n, v (complex.mul a (L.pair_argument r g X v i j))≤b) → ∀ i<n, v (complex.mul a (M.pair_argument r g X v i j))≤b
+  set L := B.lattice e piG s with hL; set M := B.lattice e piG z with hM; set n := B.large+B.small with hn; set v := cm_conj_place w with hv
+  have lf : L.factors := by rw [hL]; exact DividedBlock.factors B e piG s
+  have mf : M.factors := by rw [hM]; exact DividedBlock.factors B e piG z
+  have lr : L.rank=n := by rw [hL,hn]; rfl
+  have mr : M.rank=n := by rw [hM,hn]; rfl
+  have ls : L.star=cm_conj_place := by rw [hL]; rfl
+  have ms : M.star=cm_conj_place := by rw [hM]; rfl
+  have pv : cpadic_place p v := by rw [hv]; exact cm_conj_place.is_place p w pw
+  have left := (SplitDividedLattice.unitary L lf (L.star w)).2.2; rw [lf.invol w,lr,ls,←hv] at left
+  have right := (SplitDividedLattice.unitary M mf (M.star w)).2.2; rw [mf.invol w,mr,ms,←hv] at right
+  have cancel := (SplitDividedLattice.unitary L lf w).1; rw [lr] at cancel
+  set U := cmat.mul n (L.inverse w) (M.gamma w) with hU
+  have int := DividedBlock.transition_integral B e p piG s z w pw chosen near; rw [←hn,←hL,←hM,←hU] at int
+  have adjint : cmat.is_val_int v n (cmat.adj U)
+    intro i ii l ll; rw [hv]; unfold cm_conj_place cmat.adj; rw [complex.conj_conj]; exact int l ll i ii
+  have trans := cmat.adjoint_transition n (L.gamma w) (L.inverse w) (M.gamma w) cancel; rw [←hU] at trans
+  have eq : cmat.eq_on n (cmat.mul n (cmat.adj U) (L.inverse v)) (M.inverse v)
+    intro i ii l ll; rw [cmat.mul_congr_right n (cmat.adj U) (L.inverse v) (cmat.adj (L.gamma w)) i l (by intro t tt; exact (left t tt l ll).symm),trans i ii l ll,right i ii l ll]
+  intro r g X a j b bp hit
+  set Y := cmat.place_product r X g v with hY
+  have arg : ∀ (T : SplitDividedLattice (ℂ → ℝ)), T.rank=n → ∀ (i l : ℕ), T.pair_argument r g X v i l=cmat.mul n (T.inverse v) Y i l
+    intro T tr i l; unfold SplitDividedLattice.pair_argument SplitDividedLattice.inverse_action cmat.place_product; rw [tr,cmat.mul_rect_assoc,hY]; rfl
+  set W := fun i l => complex.mul a (L.pair_argument r g X v i l) with hW
+  have acts : ∀ i<n, cmat.mul n (cmat.adj U) W i j=complex.mul a (M.pair_argument r g X v i j)
+    intro i ii
+    have replace : W=cmat.scalar_multiple a (cmat.mul n (L.inverse v) Y) := by funext k; funext l; rw [hW,arg L lr]; rfl
+    rw [replace,cmat.mul_scalar_multiple,←cmat.mul_assoc,cmat.mul_congr_left n (cmat.mul n (cmat.adj U) (L.inverse v)) (M.inverse v) Y i j (eq i ii),arg M mr]
+  intro i ii; rw [←acts i ii]
+  have val := cmat.ult_matvec_le v (cpadic_place.ultrametric p v pv) n n (cmat.adj U) (fun l => W l j) 1 b (by decide) bp adjint (by intro l ll; rw [hW]; exact hit l ll) i ii
+  rw [one_mul.real] at val; exact val
+
+#axioms cmat.adjoint_transition
+#axioms DividedBlock.conjugate_pair_ball_of_rows
+
++ SplitPrincipalPlaces.prime_pair_domain_congr_rows (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (split : V.at_split d N piG) (near : ∀ k<V.count, ∀ i<e, ∀ l<B.large, V.place k (complex.sub (s (V.place k) i l) (z (V.place k) i l))≤1/(V.prime k:ℝ))
+    (g X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    V.prime_pair_domain B ((B.lattice e piG s).pair_argument B.columns g X) ↔ V.prime_pair_domain B ((B.lattice e piG z).pair_argument B.columns g X)
+  have forward : ∀ (a c : (ℂ → ℝ) → ℕ → ℕ → ℂ),
+      (∀ k<V.count, ∀ i<e, ∀ l<B.large, V.place k (complex.sub (a (V.place k) i l) (c (V.place k) i l))≤1/(V.prime k:ℝ)) →
+      V.prime_pair_domain B ((B.lattice e piG a).pair_argument B.columns g X) → V.prime_pair_domain B ((B.lattice e piG c).pair_argument B.columns g X)
+    intro a c ac hit k kk i ii j jj; set w := V.place k with hw; set p := V.prime k with hp
+    have pw : cpadic_place p w := by rw [hp,hw]; exact split.valid k kk
+    have chosen : cm_split.divided_support piG w := by rw [hw]; exact split.chosen k kk
+    have dist : ∀ t<e, ∀ l<B.large, w (complex.sub (a w t l) (c w t l))≤w (complex.conj piG) := by intro t tt l ll; rw [hw,split.uniformizer k kk]; exact ac k kk t tt l ll
+    have sub : ∀ x : ℂ, complex.sub x complex.zero=x := by intro x; ring
+    have pos := DividedBlock.chosen_pair_ball_congr B e p piG a c w pw chosen dist g X (fun t l => complex.zero) j 1 (by decide) (by intro t tt; rfl)
+    have good := pos.mp (by intro t tt; rw [sub,hw]; exact (hit k kk t tt j jj).1) i ii; rw [sub] at good
+    have dual := DividedBlock.conjugate_pair_ball_of_rows B e p piG a c w pw chosen dist B.columns g X (cmat.nat_entry p) j 1 (by decide)
+      (by intro t tt; rw [hw,hp]; exact (hit k kk t tt j jj).2) i ii
+    exact ⟨good,dual⟩
+  constructor
+  · exact forward s z near
+  · apply forward z s; intro k kk i ii l ll; rw [nfapx.val_sub_comm (V.prime k) (V.place k) (split.valid k kk)]; exact near k kk i ii l ll
+
++ SplitPrincipalPlaces.complement_source_congr (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s z g X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (cover : ∀ w : ℂ → ℝ, cm_split.divided_support piG w → V.supported d N w) :
+    cm_adelic.outside (V.split_pairs d N) (cm_adelic.flatten B.columns ((B.lattice e piG s).pair_argument B.columns g X))=
+    cm_adelic.outside (V.split_pairs d N) (cm_adelic.flatten B.columns ((B.lattice e piG z).pair_argument B.columns g X))
+  funext w; funext q; unfold cm_adelic.outside; by_cases on : V.split_pairs d N w
+  · rw [if_pos on,if_pos on]
+  · rw [if_neg on,if_neg on]
+    have non : ¬cm_split.divided_support piG w := by intro chosen; apply on; left; exact cover w chosen
+    have other : ¬cm_split.divided_support piG (cm_conj_place w) := by intro chosen; apply on; right; exact cover _ chosen
+    have inv : ∀ rows : (ℂ → ℝ) → ℕ → ℕ → ℂ, (B.lattice e piG rows).inverse w=cmat.id
+      intro rows; set L := B.lattice e piG rows with hL
+      have no : ¬L.chosen w := by rw [hL]; exact non
+      have no' : ¬L.chosen (L.star w) := by rw [hL]; exact other
+      exact (SplitDividedLattice.support L w no no').2
+    unfold cm_adelic.flatten SplitDividedLattice.pair_argument SplitDividedLattice.inverse_action cmat.place_product; rw [inv s,inv z]; rfl
+
+#axioms SplitPrincipalPlaces.prime_pair_domain_congr_rows
+#axioms SplitPrincipalPlaces.complement_source_congr
+
++ complex.abs_and_zero_of_scaled_eq (x y : ℂ) (c : ℝ) (pos : 0<c) (same : c*complex.abs x=c*complex.abs y) :
+    complex.abs x=complex.abs y ∧ (x=complex.zero ↔ y=complex.zero)
+  have eq : complex.abs x=complex.abs y := by nlinarith
+  refine ⟨eq,?_⟩; constructor
+  · intro zero; apply (complex.abs_eq_zero y).mp; rw [←eq,zero,complex.abs_zero]
+  · intro zero; apply (complex.abs_eq_zero x).mp; rw [eq,zero,complex.abs_zero]
+
+#axioms complex.abs_and_zero_of_scaled_eq
+
++ SplitPrincipalPlaces.prime_packet_abs_congr_rows (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s z g X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (split : V.at_split d N piG) (cover : ∀ w : ℂ → ℝ, cm_split.divided_support piG w → V.supported d N w)
+    (near : ∀ k<V.count, ∀ i<e, ∀ l<B.large, V.place k (complex.sub (s (V.place k) i l) (z (V.place k) i l))≤1/(V.prime k:ℝ)) :
+    let M := fun rows => (B.lattice e piG rows).pair_argument B.columns g X in
+    complex.abs (V.prime_packet_value T B d N (M s))=complex.abs (V.prime_packet_value T B d N (M z))
+  set M := fun rows => (B.lattice e piG rows).pair_argument B.columns g X with hM
+  set m := (B.large+B.small)*B.columns with hm
+  have positive : ∀ k<V.count, 0<V.prime k := by intro k kk; have pp := (split.valid k kk).1.1; omega
+  have dom : V.prime_pair_domain B (M s) ↔ V.prime_pair_domain B (M z) := by rw [hM]; exact SplitPrincipalPlaces.prime_pair_domain_congr_rows V B d N e piG s z split near g X
+  have src : cm_adelic.outside (V.split_pairs d N) (cm_adelic.flatten B.columns (M s))=cm_adelic.outside (V.split_pairs d N) (cm_adelic.flatten B.columns (M z)) := by rw [hM]; exact SplitPrincipalPlaces.complement_source_congr V B d N e piG s z g X cover
+  have rest : V.complement_value T d N m (cm_adelic.flatten B.columns (M s))=V.complement_value T d N m (cm_adelic.flatten B.columns (M z)) := by unfold SplitPrincipalPlaces.complement_value; rw [src]
+  have a := SplitPrincipalPlaces.prime_packet_abs V T B d N (M s) positive; rw [←hm] at a
+  have b := SplitPrincipalPlaces.prime_packet_abs V T B d N (M z) positive; rw [←hm] at b
+  have count : 0<V.frequency_count m := by unfold SplitPrincipalPlaces.frequency_count; apply nfmk.prod_positive; exact SplitPrincipalPlaces.radix_positive V m positive
+  have eq : (V.frequency_count m:ℝ)*complex.abs (V.prime_packet_value T B d N (M s))=(V.frequency_count m:ℝ)*complex.abs (V.prime_packet_value T B d N (M z)) := by rw [a,b,dom,rest]
+  have result := (complex.abs_and_zero_of_scaled_eq (V.prime_packet_value T B d N (M s)) (V.prime_packet_value T B d N (M z)) (V.frequency_count m:ℝ) ((cast_pos.real _).mpr count) eq).1
+  simp only [hM] at result ⊢; exact result
+
+#axioms SplitPrincipalPlaces.prime_packet_abs_congr_rows

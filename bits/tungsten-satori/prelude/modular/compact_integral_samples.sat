@@ -1,0 +1,31 @@
+-- The first-factor samples and their normalization can be chosen
+-- in advance of the coefficient. Two integral identities remain.
+import modular.compact_weight_quadrature
+import modular.two_factor_integrals
+
+prop_structure dsnear.identities (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (T : ℝ) (ψ : (ℕ → ℕ → ℂ) → ℂ) (R : ℕ → AmpRule (ℕ → ℕ → ℂ)) (H : ℝ) :=
+  polar : ∀ g K Z, cmat.is_indef_unitary n s g → cmat.in_max_compact n s K → cmat.is_indef_unitary n s Z → cmat.is_pd n Z → cmat.eq_on n g (cmat.mul n K Z) → ctends_to (fun t => (R t).sum (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) K Z)) (complex.mul (complex.of_real H) (ψ g))
+  near : ∀ g, cmat.is_indef_unitary n s g → sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))≤10*((1/(10 : ℝ)^13)/T) → ctends_to (fun t => (R t).sum (dsnear.quotient n s l g)) (complex.mul (complex.of_real H) (ψ g))
+
++ dsnear.integrals.samples (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (gap : ℕ) (T : ℝ)
+    (dim : 1≤n) (sign : cmat.is_sign_vec n s) (regular : ∀ i<n, ∀ j<n, l i=l j → i=j)
+    (sep : ∀ i<n, ∀ j<n, s i≠s j → (gap : ℤ)≤dsnear.param_add_rho n l i-dsnear.param_add_rho n l j ∨ (gap : ℤ)≤dsnear.param_add_rho n l j-dsnear.param_add_rho n l i)
+    (N L : ℕ) (β : ℝ) (lab : dsnear.labels n L l) (size : (L : ℝ)≤β)
+    (count : n*n≤N) (big : (10 : ℝ)^12≤β) (scale : T=(N : ℝ)*log β) :
+    ∃ R : ℕ → AmpRule (ℕ → ℕ → ℂ), ∃ H : ℝ,
+      packing.system (cmat.in_max_compact n s) (cmat.mul n) (cmat.close n) R ∧
+      exp (-(5000*T))≤H ∧
+      (∀ K, cmat.in_max_compact n s K → tends_to (fun t => (R t).mean (fun x => dsnear.polar.mass n (dsnear.lowest_k_type n s l) (cmat.mul n K x))) H) ∧
+      ∀ ψ, dsnear.identities n s l T ψ R H → dsnear.integrals n s l gap T ψ R H
+  obtain ⟨R,h⟩ := cmat.compact.samples n s
+  obtain ⟨H,m⟩ := dsnear.polar.moment n s (dsnear.lowest_k_type n s l) dim R h
+  have a := (cast_le.real _ _).mpr count; rw [cast_mul.real] at a
+  have b := (cast_le.real _ _).mpr dim; rw [cast_one.real] at b
+  have time : 1≤T
+    have lo : 1≤(N : ℝ) := by nlinarith
+    rw [scale]; nlinarith [(dsnear.scale.log β big).1]
+  have w := dsnear.labels.range n L s l (dsnear.lowest_k_type n s l) lab (fun i hi => by rfl)
+  have low := dsnear.polar.lower n N L s _ β T H R sign dim lab.1 w count size (by linarith) time scale h.pos h.unit m
+  refine ⟨R,H,h,low,m,?_⟩
+  intro ψ eq
+  exact ⟨dim,sign,regular,sep,h.pos,h.unit,m,eq.polar,eq.near⟩

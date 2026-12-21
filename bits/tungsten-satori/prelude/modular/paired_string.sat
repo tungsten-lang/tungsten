@@ -1,0 +1,73 @@
+-- A central coefficient and two simple-root scalings determine
+-- dual monomial frames on an odd string and its conjugate.
+import modular.monomial_chart
+import number_theory.hecke_u1
+
+-> cuwa.string (b k : ℕ) (c e z y : ℂ) (i : ℕ) : ℂ :=
+  if i<b then complex.one else
+  if i≤b+k then complex.mul c (cpow_nat z (b+k-i))
+  else complex.inv (complex.conj (complex.mul e (cpow_nat y (i-(b+k)))))
+
++ cuwa.string.nz (b k : ℕ) (c e z y : ℂ) (nc : c≠complex.zero) (ne : e≠complex.zero)
+    (nz : z≠complex.zero) (ny : y≠complex.zero) (i : ℕ) :
+    cuwa.string b k c e z y i≠complex.zero
+  unfold cuwa.string
+  by_cases h : i<b
+  · rw [if_pos h]; exact complex.one_ne_zero
+  rw [if_neg h]; by_cases v : i≤b+k
+  · rw [if_pos v]; exact complex.mul_ne_zero _ _ nc (cpow_nat.ne_zero z nz (b+k-i))
+  rw [if_neg v]; exact complex.inv_ne_zero _ (complex.conj_ne_zero _ (complex.mul_ne_zero _ _ ne (cpow_nat.ne_zero y ny (i-(b+k)))))
+
++ cuwa.string.step (b k : ℕ) (c e z y : ℂ) (i : ℕ) (hi : i<k) :
+    cuwa.string b k c e z y (b+i)=complex.mul (cuwa.string b k c e z y (b+i+1)) z
+  have eq : b+k-(b+i)=b+k-(b+i+1)+1 := by omega
+  have u : ∀ t, cpow_nat z (t+1)=complex.mul (cpow_nat z t) z := by intro t; rfl
+  unfold cuwa.string
+  have a : ¬b+i<b := by omega
+  have f : ¬b+i+1<b := by omega
+  have g : b+i≤b+k := by omega
+  have h : b+i+1≤b+k := by omega
+  rw [if_neg a,if_neg f,if_pos g,if_pos h]
+  rw [eq,u,complex.mul_assoc]
+
++ cuwa.string.position (n b k : ℕ) (σ : ℕ → ℕ) (s : cuwa.reindex n σ) (c e z y : ℂ)
+    (nc : c≠complex.zero) (ne : e≠complex.zero) (nz : z≠complex.zero) (ny : y≠complex.zero)
+    (K : ℕ → ℕ → ℂ) (i : ℕ) (hi : i<k) (room : b+k<n) :
+    cuwa.position n (cuwa.axis σ (cuwa.string b k c e z y)) (cuwa.back σ (cuwa.string b k c e z y)) K (b+i) (b+i+1)=
+      complex.mul z (K (σ (b+i)) (σ (b+i+1)))
+  have h := cuwa.string.nz b k c e z y nc ne nz ny (b+i+1)
+  rw [cuwa.axis.position n σ s _ K (b+i) (by omega) (b+i+1) (by omega),cuwa.string.step b k c e z y i hi]
+  have cancel : ∀ a x : ℂ, a≠complex.zero → complex.mul (complex.mul (complex.mul a z) x) (complex.inv a)=complex.mul z x
+    intro a x na
+    have t : complex.mul (complex.mul (complex.mul a z) x) (complex.inv a)=complex.mul (complex.mul a (complex.inv a)) (complex.mul z x) := by ring
+    rw [t,complex.mul_inv_cancel a na,complex.one_mul]
+  exact cancel _ _ h
+
++ cuwa.string.pair (b k : ℕ) (c e z y H : ℂ) (nc : c≠complex.zero) (ne : e≠complex.zero)
+    (nz : z≠complex.zero) (ny : y≠complex.zero)
+    (mid : complex.mul (complex.mul H c) (complex.conj e)=complex.one)
+    (i j : ℕ) (rev : (i<b ∧ j=i) ∨ (b≤i ∧ b≤j ∧ i+j=2*(b+k))) :
+    complex.mul (complex.mul (if i=b+k then H else complex.one) (cuwa.string b k c e z y j))
+      (complex.conj (cuwa.string b k e c y z i))=complex.one
+  unfold cuwa.string
+  obtain u | v := rev
+  · rw [if_neg (by omega),if_pos (by omega),if_pos (by omega),complex.conj_one,complex.one_mul,complex.mul_one]
+  have l : ¬j<b := by omega
+  have r : ¬i<b := by omega
+  rw [if_neg l,if_neg r]
+  by_cases same : i=b+k
+  · have a : j=b+k := by omega
+    have power : ∀ t, cpow_nat t 0=complex.one := by intro t; rfl
+    have t : b+k-j=0 := by omega
+    have w : b+k-i=0 := by omega
+    rw [if_pos same,if_pos (by omega),if_pos (by omega),t,w]
+    simp only [power,complex.mul_one]; exact mid
+  rw [if_neg same,complex.one_mul]
+  by_cases h : i<b+k
+  · have eq : j-(b+k)=b+k-i := by omega
+    rw [if_neg (by omega),if_pos (by omega),eq]
+    exact complex.inv_mul_cancel _ (complex.conj_ne_zero _ (complex.mul_ne_zero _ _ ne (cpow_nat.ne_zero y ny (b+k-i))))
+  have eq : i-(b+k)=b+k-j := by omega
+  rw [if_pos (by omega),if_neg (by omega),eq]
+  have t := complex.mul_ne_zero _ _ nc (cpow_nat.ne_zero z nz (b+k-j))
+  rw [complex.conj_inv _ (complex.conj_ne_zero _ t),complex.conj_conj,complex.mul_inv_cancel _ t]

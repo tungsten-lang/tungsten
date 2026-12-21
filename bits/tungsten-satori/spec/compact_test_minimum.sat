@@ -1,0 +1,5 @@
+import modular.compact_test_minimum
+
+#axioms select.sum
+#axioms cmat.tends.dist
+#axioms cmat.compact.minimum

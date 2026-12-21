@@ -1,0 +1,74 @@
+-- A matrix acts on limits of finite approximations to vector integrals.
+-- The number of sample points may vary at every step.
+import modular.conjugate_coefficients
+import modular.theta_test_expansion
+
+-> cmat.row_limit (n : ℕ) (k : ℕ → ℕ) (F : ℕ → ℕ → ℕ → ℂ) (v : ℕ → ℂ) : Prop :=
+  ∀ i<n, ctends_to (fun t => csum (k t) (fun j => F t j i)) (v i)
+
++ cmat.row_limit.apply (n : ℕ) (k : ℕ → ℕ) (F : ℕ → ℕ → ℕ → ℂ) (v : ℕ → ℂ)
+    (lim : cmat.row_limit n k F v) (L : ℕ → ℕ → ℂ) :
+    cmat.row_limit n k (fun t j => cmat.apply n L (F t j)) (cmat.apply n L v)
+  intro i hi
+  have h : ∀ a<n, ctends_to (fun t => complex.mul (L i a) (csum (k t) (fun j => F t j a))) (complex.mul (L i a) (v a))
+    intro a ha; exact ctends_to.const_mul (L i a) _ _ (lim a ha)
+  have u := theta_block.tends_csum n (fun a t => complex.mul (L i a) (csum (k t) (fun j => F t j a))) (fun a => complex.mul (L i a) (v a)) h
+  have eq : (fun t => csum (k t) (fun j => cmat.apply n L (F t j) i))=
+      (fun t => csum n (fun a => complex.mul (L i a) (csum (k t) (fun j => F t j a))))
+    funext t; unfold cmat.apply; rw [csum.swap]
+    apply csum.congr; intro a ha; rw [csum.scale_left]
+  rw [eq]; exact u
+
++ cmat.row_limit.change (n : ℕ) (k : ℕ → ℕ) (F Q : ℕ → ℕ → ℕ → ℂ) (v w : ℕ → ℂ)
+    (lim : cmat.row_limit n k F v) (lim2 : cmat.row_limit n k Q w) (L : ℕ → ℕ → ℂ)
+    (law : ∀ t : ℕ, ∀ j<k t, ∀ i<n, Q t j i=cmat.apply n L (F t j) i) :
+    ∀ i<n, w i=cmat.apply n L v i
+  intro i hi
+  have h := cmat.row_limit.apply n k F v lim L i hi
+  have eq : (fun t => csum (k t) (fun j => Q t j i))=(fun t => csum (k t) (fun j => cmat.apply n L (F t j) i))
+    funext t; apply csum.congr; intro j hj; exact law t j hj i hi
+  have a := lim2 i hi; rw [eq] at a
+  exact ctends_to.unique _ _ _ a h
+
+-- Both integrals use the same samples and left weight. In the second
+-- argument the right translate contributes the phase and inverse action.
+-> cmat.kernel_row.pair (n m a j : ℕ) (χ : ℂ) (A : ℕ → ℕ → ℂ) (v w : ℕ → ℂ) : Prop :=
+  ∃ k : ℕ → ℕ, ∃ z : ℕ → ℕ → ℂ, ∃ Y : ℕ → ℕ → ℕ → ℂ,
+    cmat.row_limit (n*m) k (fun t l => cmat.row_block m a (cmat.kernel_row (z t l) (Y t l))) v ∧
+    cmat.row_limit (n*m) k (fun t l => cmat.row_block m j (cmat.kernel_row (z t l)
+      (fun i => complex.mul χ (cmat.apply m (cmat.adj A) (Y t l) i)))) w
+
++ cmat.kernel_row.pair.apply (n m : ℕ) (σ : ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℂ)
+    (lt : ∀ i<n, σ i<n) (inj : ∀ i<n, ∀ j<n, σ i=σ j → i=j) (j : ℕ) (hj : j<n)
+    (χ : ℂ) (v w : ℕ → ℂ) (pair : cmat.kernel_row.pair n m (σ j) j χ (U j) v w) :
+    ∀ y<n*m, w y=cmat.apply (n*m) (cmat.adj (cmat.block_perm m σ (fun b => cmat.scalar_multiple χ (cmat.map complex.conj (U b))))) v y
+  obtain ⟨k,z,Y,p,q⟩ := pair
+  apply cmat.row_limit.change (n*m) k _ _ v w p q
+  intro t l hl y hy; exact cmat.kernel_row.block n m σ U lt inj j hj (z t l) χ (Y t l) y hy
+
+-- Here pull a sends y to a⁻¹ y. Replacing the cutoff of class a by
+-- the pullback of that of class j is essential for a common left weight.
+-- A cutoff and the class at which it is read may be changed independently
+-- of the support of the output block.
+-> amp.kernel_samples (n m x a j : ℕ) (W : β → ℕ → ℂ) (cut : ℕ → β → ℂ)
+    (b d : β → β) (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (v : ℕ → ℂ) : Prop :=
+  cmat.row_limit (n*m) k (fun t l => cmat.row_block m a
+    (cmat.kernel_row (complex.mul (q t l) (complex.mul (cut (x/m) (Y t l))
+      (complex.mul (cut j (d (Y t l))) (W (Y t l) (x%m))))) (W (b (Y t l))))) v
+
++ amp.kernel_samples.pair (n m x a j : ℕ) (W : β → ℕ → ℂ) (cut : ℕ → β → ℂ)
+    (b d : β → β) (χ : ℂ) (U : ℕ → ℕ → ℂ)
+    (law : ∀ y : β, ∀ i<m, W (d y) i=complex.mul χ (cmat.apply m (cmat.adj U) (W (b y)) i))
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (v w : ℕ → ℂ)
+    (source : amp.kernel_samples n m x a j W cut b d k Y q v)
+    (target : amp.kernel_samples n m x j j W cut d d k Y q w) :
+    cmat.kernel_row.pair n m a j χ U v w
+  set z := fun t l => complex.mul (q t l) (complex.mul (cut (x/m) (Y t l)) (complex.mul (cut j (d (Y t l))) (W (Y t l) (x%m)))) with hz
+  refine ⟨k,z,(fun t l => W (b (Y t l))),?_,?_⟩
+  · rw [hz]; exact source
+  intro i hi
+  have eq : (fun t => csum (k t) (fun l => cmat.row_block m j (cmat.kernel_row (z t l) (fun p => complex.mul χ (cmat.apply m (cmat.adj U) (W (b (Y t l))) p))) i))=
+      (fun t => csum (k t) (fun l => cmat.row_block m j (cmat.kernel_row (z t l) (W (d (Y t l)))) i))
+    funext t; apply csum.congr; intro l hl; unfold cmat.row_block cmat.kernel_row
+    rw [law (Y t l) (i%m) (cmat.block_range n m i hi).2]
+  rw [eq,hz]; exact target i hi

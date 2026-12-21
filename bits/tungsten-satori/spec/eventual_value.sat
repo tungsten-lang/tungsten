@@ -1,0 +1,5 @@
+import eventual_value
+
+#axioms eventual.unique
+#axioms eventual.tail
+#axioms eventual.congr

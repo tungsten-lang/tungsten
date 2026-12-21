@@ -1,0 +1,1157 @@
+-- The composition law of the finite Weil operator for two NON-compact factors, and its cocycle (θ-invariance module D of
+-- satori-rh/THEOREM_A_CM_MAP.md; Lean Lib/Weil/Construction/WeilOperators.lean `weilOp_inv_mul_weilOp_mul_weilOp` and
+-- FiniteCocycle.lean).  Conventions of modular/cm_weil_operator.sat (cwop.): ω(g) = `cwop.omega` on a source system, act
+-- convention ω(g) ω(h) ~ ω(h g), h g = `fun w => cmat.mul n (h w) (g w)`; saturation scalar c(g) = `cwop.act_scalar`.
+-- The class of tests: f agreeing at represented points with a finite combination ∑_j a_j H(t_j) vac of vacuum translates at
+-- represented centres (`cwfc.fin`; contains every rational vacuum translate and their combinations, i.e. the class of
+-- `cwee.theta_inv`, and is stable under every ω(g)).
+--
+-- This module proves (0 custom axioms):
+--   1. SOURCES AND A CANONICAL OPERATOR.  Every test of the class has a source system for every left-unitary represented g
+--      (`cwfc.exists_sources`); `cwfc.Om g c f` is ω(g) on a source system chosen by choice and equals ω on EVERY source
+--      system (`cwfc.Om_eq`).  Om maps the class to itself, is linear, respects agreement at represented points and is
+--      Heisenberg covariant: Om(g)(H(g x) f) = H(x) Om(g) f (`cwfc.Om_op`).  Such operators compose (`cwfc.op_comp`).
+--   2. SCHUR (finite Stone–von Neumann on the class, via `FiniteVacuumPacket.fixed_vacuum_line`): an operator of this kind
+--      commuting with every H(x) is the scalar (Q vac)(0) (`cwfc.schur`).
+--   3. GROUP LAW for any two left-unitary represented g, h (compact or not) and any scalars cg, ch:
+--        ω_cg(g) ω_ch(h) f = (ω_cg(g) ω_ch(h) vac)(0) · ω_1(h g) f     (`cwfc.group_law`, `cwfc.omega_mul_scalars`),
+--      from the scalars T = Om(k⁻¹)Om(g)Om(h) and Om(k)Om(k⁻¹) (k = h g); the latter is the positive number of sources lying
+--      in Λ (`cwfc.pair_ne_zero`).
+--   4. WITH THE SATURATION SCALARS:  ω_act(g) ω_act(h) f = σ(g, h) · ω_act(h g) f on every source system (`cwfc.omega_mul`,
+--      `cwfc.Om_mul`), with the explicit cocycle σ(g, h) = (ω_act(g) ω_act(h) vac)(0) / act_scalar(h g) (`cwfc.sigma`),
+--      act_scalar ≠ 0 (`cwfc.act_ne_zero`).  σ is a 2-cocycle: σ(b, c) σ(a, c b) = σ(a, b) σ(b a, c) (`cwfc.sigma_cocycle`),
+--      and σ(g, h) = 1 when g or h lies in GL_n of the integers at every finite place (`cwfc.sigma_compact_left/right`,
+--      Lean `finProjAction_cocycle_eq_one_of_mem`; act_scalar = 1 there, `cwfc.act_compact`).
+--
+-- NOT proved: σ(g, h) = 1 for two non-compact factors (Lean `mem_cocycleRadical`).  Lean needs (a) |σ| = 1 from the
+-- unitarity of ω (`norm_cocycle_eq_one`; in Satori this is equivalent to the local-global index identity
+-- ∏_w q_w^(k_w) = [Λ : Λ ∩ g⁻¹Λ] left open in cm_weil_local_gauss.sat), (b) generation of the finite unitary group by the
+-- standard level and elements supported at one pair of conjugate places (`mem_of_stdLevel_le_of_supportedOn_le`), with
+-- σ(g, ·) = 1 closed under products (here: `cwfc.sigma_cocycle`), and (c) the local Gauss-sum sign at split places
+-- (positivity) and inert places (orbits of i, residue degree r ≡ 3 mod 4, `eq_one_of_apply_apply_eq_neg`).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_weil_local_gauss
+import modular.cm_weil_twisted_equivariance
+import modular.cm_weil_compact_transport
+import modular.represented_vacuum_line
+
+-- ====================================================================================
+-- SECTION 1: FINITE COMBINATIONS OF VACUUM TRANSLATES
+-- ====================================================================================
+
+-- ∑_(j<p) a_j H(t_j) vac.
+-> cwfc.comb (d N n p : ℕ) (a : ℕ → ℂ) (t : ℕ → (ℂ → ℝ) → ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  csum p (fun j => complex.mul (a j) (cm_adelic.vacuum_translate d N n (t j) z))
+
++ cwfc.comb_def (d N n p : ℕ) (a : ℕ → ℂ) (t : ℕ → (ℂ → ℝ) → ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cwfc.comb d N n p a t z = csum p (fun j => complex.mul (a j) (cm_adelic.vacuum_translate d N n (t j) z)) := by rfl
+
+-- f agrees at represented points with a finite combination of vacuum translates at represented centres.
+-> cwfc.fin (d N n : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
+  ∃ (p : ℕ) (a : ℕ → ℂ) (t : ℕ → (ℂ → ℝ) → ℕ → ℂ), (∀ j < p, csdr.rep_pt d N n (t j)) ∧
+    ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n z → f z = cwfc.comb d N n p a t z
+
++ cwfc.comb_repro (N0 d s n p : ℕ) (hP : cm_params N0 d) (a : ℕ → ℂ) (t : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (ht : ∀ j < p, csdr.rep_pt d (cm_N1 N0 s) n (t j)) :
+    cwop.reproduced d (cm_N1 N0 s) n (cwfc.comb d (cm_N1 N0 s) n p a t)
+  have each : ∀ j < p, cwop.reproduced d (cm_N1 N0 s) n ((fun j => cm_adelic.vacuum_translate d (cm_N1 N0 s) n (t j)) j)
+    intro j hj
+    exact cwop.repro_translate N0 d s n hP (t j) (ht j hj)
+  have r : cwop.reproduced d (cm_N1 N0 s) n (fun y => csum p (fun j => complex.mul (a j) (cm_adelic.vacuum_translate d (cm_N1 N0 s) n (t j) y))) := cwop.repro_csum d (cm_N1 N0 s) n p a (fun j => cm_adelic.vacuum_translate d (cm_N1 N0 s) n (t j)) each
+  have e : cwfc.comb d (cm_N1 N0 s) n p a t = (fun y => csum p (fun j => complex.mul (a j) (cm_adelic.vacuum_translate d (cm_N1 N0 s) n (t j) y)))
+    funext y
+    exact cwfc.comb_def d (cm_N1 N0 s) n p a t y
+  rw [e]
+  exact r
+
++ cwfc.fin_repro (N0 d s n : ℕ) (hP : cm_params N0 d) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f) :
+    cwop.reproduced d (cm_N1 N0 s) n f
+  obtain ⟨p, a, t, ht, hc⟩ := hf
+  have r := cwfc.comb_repro N0 d s n p hP a t ht
+  apply cwop.repro_congr d (cm_N1 N0 s) n _ _ r
+  intro y hy
+  exact (hc y hy).symm
+
++ cwfc.fin_congr (d N n : ℕ) (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d N n f)
+    (same : ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n z → f z = f' z) : cwfc.fin d N n f'
+  obtain ⟨p, a, t, ht, hc⟩ := hf
+  refine ⟨p, a, t, ht, ?_⟩
+  intro z hz
+  rw [← same z hz]
+  exact hc z hz
+
++ cwfc.fin_comb (d N n p : ℕ) (a : ℕ → ℂ) (t : ℕ → (ℂ → ℝ) → ℕ → ℂ) (ht : ∀ j < p, csdr.rep_pt d N n (t j)) :
+    cwfc.fin d N n (cwfc.comb d N n p a t)
+  refine ⟨p, a, t, ht, ?_⟩
+  intro z hz
+  rfl
+
++ cwfc.fin_translate (d N n : ℕ) (t : (ℂ → ℝ) → ℕ → ℂ) (ht : csdr.rep_pt d N n t) :
+    cwfc.fin d N n (cm_adelic.vacuum_translate d N n t)
+  refine ⟨0 + 1, fun _ => complex.one, fun _ => t, ?_, ?_⟩
+  · intro j hj
+    exact ht
+  · intro z hz
+    rw [cwfc.comb_def, csum.succ, csum.zero, complex.one_mul, complex.zero_add]
+
++ cwfc.fin_vac (d N n : ℕ) (hF : ctp.field_ok d N) : cwfc.fin d N n (cm_adelic.vacuum d N n)
+  have t := cwfc.fin_translate d N n (fun _ _ => complex.zero) (cwop.rep_zero d N n hF)
+  apply cwfc.fin_congr d N n _ _ t
+  intro z hz
+  exact cwop.vac_translate_zero d N n hF z
+
++ cwfc.fin_zero (d N n : ℕ) : cwfc.fin d N n (fun _ => complex.zero)
+  refine ⟨0, fun _ => complex.zero, fun _ => (fun _ _ => complex.zero), ?_, ?_⟩
+  · intro j hj
+    omega
+  · intro z hz
+    rw [cwfc.comb_def, csum.zero]
+
+
+-- Concatenation of two coefficient lists (the second scaled by c) and of two centre lists.
+-> cwfc.cat_a (p : ℕ) (a b : ℕ → ℂ) (c : ℂ) (i : ℕ) : ℂ := if i < p then a i else complex.mul c (b (i - p))
+
+-> cwfc.cat_t (p : ℕ) (s t : ℕ → (ℂ → ℝ) → ℕ → ℂ) (i : ℕ) (w : ℂ → ℝ) (k : ℕ) : ℂ := if i < p then s i w k else t (i - p) w k
+
++ cwfc.cat_t_lo (p i : ℕ) (s t : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hi : i < p) : cwfc.cat_t p s t i = s i
+  funext w
+  funext k
+  have e : cwfc.cat_t p s t i w k = (if i < p then s i w k else t (i - p) w k) := by rfl
+  rw [e, if_pos hi]
+
++ cwfc.cat_t_hi (p j : ℕ) (s t : ℕ → (ℂ → ℝ) → ℕ → ℂ) : cwfc.cat_t p s t (p + j) = t j
+  funext w
+  funext k
+  have h : ¬ (p + j < p) := by omega
+  have m : p + j - p = j := by omega
+  have e : cwfc.cat_t p s t (p + j) w k = (if p + j < p then s (p + j) w k else t (p + j - p) w k) := by rfl
+  rw [e, if_neg h, m]
+
++ cwfc.cat_a_lo (p i : ℕ) (a b : ℕ → ℂ) (c : ℂ) (hi : i < p) : cwfc.cat_a p a b c i = a i
+  have e : cwfc.cat_a p a b c i = (if i < p then a i else complex.mul c (b (i - p))) := by rfl
+  rw [e, if_pos hi]
+
++ cwfc.cat_a_hi (p j : ℕ) (a b : ℕ → ℂ) (c : ℂ) : cwfc.cat_a p a b c (p + j) = complex.mul c (b j)
+  have h : ¬ (p + j < p) := by omega
+  have m : p + j - p = j := by omega
+  have e : cwfc.cat_a p a b c (p + j) = (if p + j < p then a (p + j) else complex.mul c (b (p + j - p))) := by rfl
+  rw [e, if_neg h, m]
+
++ cwfc.comb_cat (d N n p q : ℕ) (a b : ℕ → ℂ) (c : ℂ) (s t : ℕ → (ℂ → ℝ) → ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cwfc.comb d N n (p + q) (cwfc.cat_a p a b c) (cwfc.cat_t p s t) z = complex.add (cwfc.comb d N n p a s z) (complex.mul c (cwfc.comb d N n q b t z))
+  have sp : csum (p + q) (fun j => complex.mul (cwfc.cat_a p a b c j) (cm_adelic.vacuum_translate d N n (cwfc.cat_t p s t j) z)) = complex.add (csum p (fun j => complex.mul (cwfc.cat_a p a b c j) (cm_adelic.vacuum_translate d N n (cwfc.cat_t p s t j) z))) (csum q (fun j => complex.mul (cwfc.cat_a p a b c (p + j)) (cm_adelic.vacuum_translate d N n (cwfc.cat_t p s t (p + j)) z))) := csum.split_add p q (fun j => complex.mul (cwfc.cat_a p a b c j) (cm_adelic.vacuum_translate d N n (cwfc.cat_t p s t j) z))
+  have e1 : csum p (fun j => complex.mul (cwfc.cat_a p a b c j) (cm_adelic.vacuum_translate d N n (cwfc.cat_t p s t j) z)) = csum p (fun j => complex.mul (a j) (cm_adelic.vacuum_translate d N n (s j) z))
+    apply csum.congr
+    intro i hi
+    rw [cwfc.cat_a_lo p i a b c hi, cwfc.cat_t_lo p i s t hi]
+  have e2 : csum q (fun j => complex.mul (cwfc.cat_a p a b c (p + j)) (cm_adelic.vacuum_translate d N n (cwfc.cat_t p s t (p + j)) z)) = csum q (fun j => complex.mul c (complex.mul (b j) (cm_adelic.vacuum_translate d N n (t j) z)))
+    apply csum.congr
+    intro j hj
+    rw [cwfc.cat_a_hi p j a b c, cwfc.cat_t_hi p j s t]
+    ring
+  rw [cwfc.comb_def, cwfc.comb_def, cwfc.comb_def, sp, e1, e2, csum.scale_left]
+
++ cwfc.fin_add (d N n : ℕ) (f g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (c : ℂ) (hf : cwfc.fin d N n f) (hg : cwfc.fin d N n g) :
+    cwfc.fin d N n (fun y => complex.add (f y) (complex.mul c (g y)))
+  obtain ⟨p, a, s, hs, hcf⟩ := hf
+  obtain ⟨q, b, t, ht, hcg⟩ := hg
+  refine ⟨p + q, cwfc.cat_a p a b c, cwfc.cat_t p s t, ?_, ?_⟩
+  · intro j hj
+    by_cases lo : j < p
+    · rw [cwfc.cat_t_lo p j s t lo]
+      exact hs j lo
+    · have hx : ∃ m : ℕ, j = p + m := ⟨j - p, by omega⟩
+      obtain ⟨m, hm⟩ := hx
+      have mq : m < q := by omega
+      rw [hm, cwfc.cat_t_hi p m s t]
+      exact ht m mq
+  · intro z hz
+    show complex.add (f z) (complex.mul c (g z)) = cwfc.comb d N n (p + q) (cwfc.cat_a p a b c) (cwfc.cat_t p s t) z
+    rw [cwfc.comb_cat, hcf z hz, hcg z hz]
+
++ cwfc.fin_csum (d N n p : ℕ) (a : ℕ → ℂ) (f : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : ∀ j < p, cwfc.fin d N n (f j)) :
+    cwfc.fin d N n (fun y => csum p (fun j => complex.mul (a j) (f j y)))
+  have hrec : ∀ m : ℕ, m ≤ p → cwfc.fin d N n (fun y => csum m (fun j => complex.mul (a j) (f j y)))
+    intro m
+    induction m with h0 r ih hr
+    · apply cwfc.fin_congr d N n _ _ (cwfc.fin_zero d N n)
+      intro z hz
+      show complex.zero = csum 0 (fun j => complex.mul (a j) (f j z))
+      rw [csum.zero]
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have prev := ih (by omega)
+      have sum := cwfc.fin_add d N n (fun y => csum r (fun j => complex.mul (a j) (f j y))) (f r) (a r) prev (hf r (by omega))
+      apply cwfc.fin_congr d N n _ _ sum
+      intro z hz
+      show complex.add (csum r (fun j => complex.mul (a j) (f j z))) (complex.mul (a r) (f r z)) = csum (r + 1) (fun j => complex.mul (a j) (f j z))
+      exact (csum.succ r (fun j => complex.mul (a j) (f j z))).symm
+  exact hrec p (by omega)
+
+-- H(t) H(r) vac = B(r, t) H(r + t) vac at represented points.
++ cwfc.heis_vt (d N n : ℕ) (hF : ctp.field_ok d N) (t r z : (ℂ → ℝ) → ℕ → ℂ) (ht : csdr.rep_pt d N n t) (hr : csdr.rep_pt d N n r)
+    (hz : csdr.rep_pt d N n z) :
+    cm_adelic.heisenberg d N n t (cm_adelic.vacuum_translate d N n r) z = complex.mul (cm_adelic.bicharacter d N n r t) (cm_adelic.vacuum_translate d N n (cm_adelic.shift r t) z)
+  have a1 := (cm_adelic.bicharacter_add_represented d N n hF z t r hz ht hr).2
+  have a2 := (cm_adelic.bicharacter_add_represented d N n hF r t z hr ht hz).1
+  have e : cm_adelic.shift (cm_adelic.shift z t) r = cm_adelic.shift z (cm_adelic.shift r t)
+    funext w
+    funext i
+    unfold cm_adelic.shift
+    ring
+  unfold cm_adelic.vacuum_translate cm_adelic.heisenberg
+  rw [a1, a2, e]
+  ring
+
++ cwfc.fin_heis (d N n : ℕ) (hF : ctp.field_ok d N) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d N n f)
+    (t : (ℂ → ℝ) → ℕ → ℂ) (ht : csdr.rep_pt d N n t) : cwfc.fin d N n (cm_adelic.heisenberg d N n t f)
+  obtain ⟨p, a, s, hs, hc⟩ := hf
+  refine ⟨p, fun j => complex.mul (a j) (cm_adelic.bicharacter d N n (s j) t), fun j => cm_adelic.shift (s j) t, ?_, ?_⟩
+  · intro j hj
+    exact csdr.rep_pt_shift d N n hF (s j) t (hs j hj) ht
+  · intro z hz
+    have hzt := csdr.rep_pt_shift d N n hF z t hz ht
+    rw [ccpa.heis_apply, hc (cm_adelic.shift z t) hzt, cwfc.comb_def, cwfc.comb_def, ← csum.scale_left]
+    apply csum.congr
+    intro j hj
+    have e := cwfc.heis_vt d N n hF t (s j) z ht (hs j hj) hz
+    rw [ccpa.heis_apply] at e
+    have r : complex.mul (cm_adelic.bicharacter d N n t z) (complex.mul (a j) (cm_adelic.vacuum_translate d N n (s j) (cm_adelic.shift z t))) = complex.mul (a j) (complex.mul (cm_adelic.bicharacter d N n t z) (cm_adelic.vacuum_translate d N n (s j) (cm_adelic.shift z t)))
+      ring
+    rw [r, e]
+    ring
+
+-- A test of the class takes the same value at represented points agreeing at the finite places.
++ cwfc.fin_point (d N n : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d N n f) (x y : (ℂ → ℝ) → ℕ → ℂ)
+    (hx : csdr.rep_pt d N n x) (hy : csdr.rep_pt d N n y) (same : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, x w i = y w i) : f x = f y
+  obtain ⟨p, a, s, hs, hc⟩ := hf
+  rw [hc x hx, hc y hy, cwfc.comb_def, cwfc.comb_def]
+  apply csum.congr
+  intro j hj
+  rw [cm_adelic.vacuum_translate.congr_finite d N n (s j) x y same]
+
+-- H(t) f = H(t') f at represented points when t, t' agree at the finite places.
++ cwfc.heis_congr (d N n : ℕ) (hF : ctp.field_ok d N) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d N n f)
+    (t t' z : (ℂ → ℝ) → ℕ → ℂ) (ht : csdr.rep_pt d N n t) (ht' : csdr.rep_pt d N n t') (hz : csdr.rep_pt d N n z)
+    (same : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, t w i = t' w i) :
+    cm_adelic.heisenberg d N n t f z = cm_adelic.heisenberg d N n t' f z
+  have b : cm_adelic.bicharacter d N n t z = cm_adelic.bicharacter d N n t' z
+    unfold cm_adelic.bicharacter
+    exact cm_adelic.phase_congr_finite d N n complex.one t t' z z same (by intro w fw i hi; rfl)
+  have sh : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, cm_adelic.shift z t w i = cm_adelic.shift z t' w i
+    intro w fw i hi
+    unfold cm_adelic.shift
+    rw [same w fw i hi]
+  have v := cwfc.fin_point d N n f hf (cm_adelic.shift z t) (cm_adelic.shift z t') (csdr.rep_pt_shift d N n hF z t hz ht) (csdr.rep_pt_shift d N n hF z t' hz ht') sh
+  rw [ccpa.heis_apply, ccpa.heis_apply, b, v]
+
+#axioms cwfc.fin_csum
+#axioms cwfc.fin_heis
+#axioms cwfc.heis_congr
+
+#axioms cwfc.fin_repro
+#axioms cwfc.fin_vac
+
+-- ====================================================================================
+-- SECTION 2: SOURCE SYSTEMS FOR THE CLASS AND THE CANONICAL OPERATOR Om
+-- ====================================================================================
+
++ cwfc.sources_congr (d N n : ℕ) (hF : ctp.field_ok d N) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => g w i k))
+    (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (same : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n y → f y = f' y)
+    (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hu : cwop.sources d N n g f K u) : cwop.sources d N n g f' K u
+  refine ⟨hu.rep, ?_, hu.distinct⟩
+  intro x hx v
+  apply hu.cover x hx
+  rw [same (clus.mv n g x) (ccpa.rep_mv d N n hF g hgr x hx)]
+  exact v
+
++ cwfc.sources_smul (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (a : ℂ)
+    (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hu : cwop.sources d N n g f K u) : cwop.sources d N n g (fun y => complex.mul a (f y)) K u
+  refine ⟨hu.rep, ?_, hu.distinct⟩
+  intro x hx v
+  apply hu.cover x hx
+  intro e
+  apply v
+  show complex.mul a (f (clus.mv n g x)) = complex.zero
+  rw [e, complex.mul_zero]
+
++ cwfc.ginv_right (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (w : ℂ → ℝ) :
+    cmat.eq_on n (cmat.mul n (g w) (ccpa.ginv g w)) cmat.id
+  exact cmat.right_inverse_of_left n (g w) (ccpa.ginv g w) (ccpa.ginv_left n g unit w)
+
++ cwfc.mv_ginv (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (x : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ)
+    (i : ℕ) (hi : i < n) : clus.mv n g (clus.mv n (ccpa.ginv g) x) w i = x w i
+  exact ccpa.mv_mv n g (ccpa.ginv g) x w (cwfc.ginv_right n g unit w) i hi
+
++ cwfc.sources_translate (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (t : (ℂ → ℝ) → ℕ → ℂ) (ht : csdr.rep_pt d (cm_N1 N0 s) n t) :
+    ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d (cm_N1 N0 s) n g (cm_adelic.vacuum_translate d (cm_N1 N0 s) n t) K u
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have rx := ccpa.rep_mv d (cm_N1 N0 s) n hF (ccpa.ginv g) (ccpa.ginv_rep d (cm_N1 N0 s) n hF g hgr) t ht
+  obtain ⟨K, u, hu⟩ := cwop.exists_sources_translate N0 d s n hP g unit hgr (clus.mv n (ccpa.ginv g) t) rx
+  have same : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y → cm_adelic.vacuum_translate d (cm_N1 N0 s) n (clus.mv n g (clus.mv n (ccpa.ginv g) t)) y = cm_adelic.vacuum_translate d (cm_N1 N0 s) n t y
+    intro y hy
+    have ab : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, clus.mv n g (clus.mv n (ccpa.ginv g) t) w i = t w i
+      intro w fw i hi
+      exact cwfc.mv_ginv n g unit t w i hi
+    exact cm_adelic.vacuum_translate.congr_both_finite d (cm_N1 N0 s) n (clus.mv n g (clus.mv n (ccpa.ginv g) t)) t y y ab (by intro w fw i hi; rfl)
+  exact ⟨K, u, cwfc.sources_congr d (cm_N1 N0 s) n hF g hgr _ _ same K u hu⟩
+
+-- Every test of the class has a source system, for every left-unitary g with represented entries.
++ cwfc.exists_sources (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f) :
+    ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d (cm_N1 N0 s) n g f K u
+  have hF := ctf.field_ok_of_params N0 d s hP
+  obtain ⟨p, a, t, ht, hc⟩ := hf
+  have ex : ∀ j < p, ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d (cm_N1 N0 s) n g ((fun j => cm_adelic.vacuum_translate d (cm_N1 N0 s) n (t j)) j) K u
+    intro j hj
+    exact cwfc.sources_translate N0 d s n hP g unit hgr (t j) (ht j hj)
+  obtain ⟨K, u, hs, hus⟩ := cwtq.common_sources_sys d (cm_N1 N0 s) n g p (fun j => cm_adelic.vacuum_translate d (cm_N1 N0 s) n (t j)) ex
+  have hFc : ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n z → f z = csum p (fun j => complex.mul (a j) ((fun j => cm_adelic.vacuum_translate d (cm_N1 N0 s) n (t j)) j z))
+    intro z hz
+    rw [hc z hz]
+    exact cwfc.comb_def d (cm_N1 N0 s) n p a t z
+  exact ⟨K, u, cwtq.sources_comb d (cm_N1 N0 s) n hF g hgr p a (fun j => cm_adelic.vacuum_translate d (cm_N1 N0 s) n (t j)) K u hs hus f hFc⟩
+
++ cwfc.common_sources (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (p : ℕ) (f : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : ∀ j < p, cwfc.fin d (cm_N1 N0 s) n (f j)) :
+    ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwtq.sys d (cm_N1 N0 s) n g K u ∧ ∀ j < p, cwop.sources d (cm_N1 N0 s) n g (f j) K u
+  have ex : ∀ j < p, ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d (cm_N1 N0 s) n g (f j) K u
+    intro j hj
+    exact cwfc.exists_sources N0 d s n hP g unit hgr (f j) (hf j hj)
+  exact cwtq.common_sources_sys d (cm_N1 N0 s) n g p f ex
+
+-- The canonical operator: ω(g) with a source system chosen by choice.
+-> cwfc.src_ok (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (q : ℕ × (ℕ → (ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  cwop.sources d N n g f q.1 q.2
+
+-> cwfc.src (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : ℕ × (ℕ → (ℂ → ℝ) → ℕ → ℂ) :=
+  choice (cwfc.src_ok d N n g f)
+
+-> cwfc.Om (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  cwop.omega d N n g c (cwfc.src d N n g f).1 (cwfc.src d N n g f).2 f z
+
++ cwfc.Om_def (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cwfc.Om d N n g c f z = cwop.omega d N n g c (cwfc.src d N n g f).1 (cwfc.src d N n g f).2 f z := by rfl
+
++ cwfc.src_spec (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f) :
+    cwop.sources d (cm_N1 N0 s) n g f (cwfc.src d (cm_N1 N0 s) n g f).1 (cwfc.src d (cm_N1 N0 s) n g f).2
+  obtain ⟨K, u, hu⟩ := cwfc.exists_sources N0 d s n hP g unit hgr f hf
+  have ex : ∃ q : ℕ × (ℕ → (ℂ → ℝ) → ℕ → ℂ), cwfc.src_ok d (cm_N1 N0 s) n g f q := ⟨(K, u), hu⟩
+  have c := choice.spec (cwfc.src_ok d (cm_N1 N0 s) n g f) ex
+  exact c
+
+-- For tests of the class, Om agrees with ω on every source system.
++ cwfc.Om_eq (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k)) (c : ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hu : cwop.sources d (cm_N1 N0 s) n g f K u) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwfc.Om d (cm_N1 N0 s) n g c f z = cwop.omega d (cm_N1 N0 s) n g c K u f z
+  have sp := cwfc.src_spec N0 d s n hP g unit hgr f hf
+  rw [cwfc.Om_def]
+  exact cwop.omega_indep N0 d s n hP g unit hgr f (cwfc.fin_repro N0 d s n hP f hf) c (cwfc.src d (cm_N1 N0 s) n g f).1 K (cwfc.src d (cm_N1 N0 s) n g f).2 u sp hu z hz
+
++ cwfc.omega_fin (d N n : ℕ) (hF : ctp.field_ok d N) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hrep : ∀ k < K, csdr.rep_pt d N n (u k)) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : cwfc.fin d N n (cwop.omega d N n g c K u f)
+  refine ⟨K, fun k => complex.mul c (f (clus.mv n g (u k))), fun k => (fun w i => complex.neg (u k w i)), ?_, ?_⟩
+  · intro k hk
+    exact cwop.rep_neg d N n hF (u k) (hrep k hk)
+  · intro z hz
+    rw [cwop.omega_def, cwfc.comb_def, ← csum.scale_left]
+    apply csum.congr
+    intro k hk
+    rw [cwop.term_def, cwop.ker_def]
+    ring
+
++ cwfc.Om_fin (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k)) (c : ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f) : cwfc.fin d (cm_N1 N0 s) n (cwfc.Om d (cm_N1 N0 s) n g c f)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have sp := cwfc.src_spec N0 d s n hP g unit hgr f hf
+  have e : cwfc.Om d (cm_N1 N0 s) n g c f = cwop.omega d (cm_N1 N0 s) n g c (cwfc.src d (cm_N1 N0 s) n g f).1 (cwfc.src d (cm_N1 N0 s) n g f).2 f
+    funext z
+    exact cwfc.Om_def d (cm_N1 N0 s) n g c f z
+  rw [e]
+  exact cwfc.omega_fin d (cm_N1 N0 s) n hF g c _ _ sp.rep f
+
++ cwfc.Om_congr (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k)) (c : ℂ)
+    (f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f)
+    (same : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y → f y = f' y) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwfc.Om d (cm_N1 N0 s) n g c f z = cwfc.Om d (cm_N1 N0 s) n g c f' z
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hf' := cwfc.fin_congr d (cm_N1 N0 s) n f f' hf same
+  have sp := cwfc.src_spec N0 d s n hP g unit hgr f hf
+  have sp' := cwfc.sources_congr d (cm_N1 N0 s) n hF g hgr f f' same _ _ sp
+  rw [cwfc.Om_eq N0 d s n hP g unit hgr c f' hf' _ _ sp' z hz, cwfc.Om_def]
+  exact cwte.omega_congr_fun d (cm_N1 N0 s) n hF g hgr c _ _ sp.rep f f' same z
+
++ cwfc.Om_smul (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k)) (c a : ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwfc.Om d (cm_N1 N0 s) n g c (fun y => complex.mul a (f y)) z = complex.mul a (cwfc.Om d (cm_N1 N0 s) n g c f z)
+  have sp := cwfc.src_spec N0 d s n hP g unit hgr f hf
+  have f0 := cwfc.fin_add d (cm_N1 N0 s) n (fun _ => complex.zero) f a (cwfc.fin_zero d (cm_N1 N0 s) n) hf
+  have fs : cwfc.fin d (cm_N1 N0 s) n (fun y => complex.mul a (f y))
+    apply cwfc.fin_congr d (cm_N1 N0 s) n _ _ f0
+    intro y hy
+    show complex.add complex.zero (complex.mul a (f y)) = complex.mul a (f y)
+    rw [complex.zero_add]
+  rw [cwfc.Om_eq N0 d s n hP g unit hgr c _ fs _ _ (cwfc.sources_smul d (cm_N1 N0 s) n g f a _ _ sp) z hz, cwfc.Om_def]
+  exact cwte.omega_smul d (cm_N1 N0 s) n g c _ _ a f z
+
++ cwfc.Om_lin (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k)) (c : ℂ)
+    (p : ℕ) (a : ℕ → ℂ) (f : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : ∀ j < p, cwfc.fin d (cm_N1 N0 s) n (f j))
+    (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwfc.Om d (cm_N1 N0 s) n g c (fun y => csum p (fun j => complex.mul (a j) (f j y))) z = csum p (fun j => complex.mul (a j) (cwfc.Om d (cm_N1 N0 s) n g c (f j) z))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  obtain ⟨K, u, hs, hus⟩ := cwfc.common_sources N0 d s n hP g unit hgr p f hf
+  have hsum := cwtq.sources_comb d (cm_N1 N0 s) n hF g hgr p a f K u hs hus (fun y => csum p (fun j => complex.mul (a j) (f j y))) (by intro y hy; rfl)
+  have fs := cwfc.fin_csum d (cm_N1 N0 s) n p a f hf
+  rw [cwfc.Om_eq N0 d s n hP g unit hgr c _ fs K u hsum z hz, cwop.omega_csum]
+  apply csum.congr
+  intro j hj
+  rw [cwfc.Om_eq N0 d s n hP g unit hgr c (f j) (hf j hj) K u (hus j hj) z hz]
+
+-- Heisenberg covariance of Om:  Om(g) (H(g x) f) = H(x) Om(g) f.
++ cwfc.Om_heis (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k)) (c : ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f) (x : (ℂ → ℝ) → ℕ → ℂ) (hx : csdr.rep_pt d (cm_N1 N0 s) n x)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwfc.Om d (cm_N1 N0 s) n g c (cm_adelic.heisenberg d (cm_N1 N0 s) n (clus.mv n g x) f) z = cm_adelic.heisenberg d (cm_N1 N0 s) n x (cwfc.Om d (cm_N1 N0 s) n g c f) z
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have sp := cwfc.src_spec N0 d s n hP g unit hgr f hf
+  have sh := cwop.sources_heis d (cm_N1 N0 s) n hF g f _ _ sp x hx
+  have fh := cwfc.fin_heis d (cm_N1 N0 s) n hF f hf (clus.mv n g x) (ccpa.rep_mv d (cm_N1 N0 s) n hF g hgr x hx)
+  have e : cwfc.Om d (cm_N1 N0 s) n g c f = cwop.omega d (cm_N1 N0 s) n g c (cwfc.src d (cm_N1 N0 s) n g f).1 (cwfc.src d (cm_N1 N0 s) n g f).2 f
+    funext y
+    exact cwfc.Om_def d (cm_N1 N0 s) n g c f y
+  rw [cwfc.Om_eq N0 d s n hP g unit hgr c _ fh _ _ sh z hz, e]
+  exact cwop.omega_heis d (cm_N1 N0 s) n hF g unit f c _ _ sp.rep x hx z hz
+
+#axioms cwfc.exists_sources
+#axioms cwfc.Om_eq
+#axioms cwfc.Om_lin
+#axioms cwfc.Om_heis
+
+-- ====================================================================================
+-- SECTION 3: HEISENBERG-COVARIANT OPERATORS ON THE CLASS AND A SCHUR LEMMA
+-- ====================================================================================
+
+-- Q maps the class to itself, respects agreement at represented points, is linear, and Q (H(φ x) f) = H(x) (Q f).
+prop_structure cwfc.op (d N n : ℕ) (Q : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (φ : ((ℂ → ℝ) → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) :=
+  fin : ∀ f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, cwfc.fin d N n f → cwfc.fin d N n (Q f)
+  congr : ∀ f f' : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, cwfc.fin d N n f → (∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n y → f y = f' y) → ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n z → Q f z = Q f' z
+  lin : ∀ (p : ℕ) (a : ℕ → ℂ) (f : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ), (∀ j < p, cwfc.fin d N n (f j)) → ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n z → Q (fun y => csum p (fun j => complex.mul (a j) (f j y))) z = csum p (fun j => complex.mul (a j) (Q (f j) z))
+  smul : ∀ (a : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ), cwfc.fin d N n f → ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n z → Q (fun y => complex.mul a (f y)) z = complex.mul a (Q f z)
+  rep : ∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n x → csdr.rep_pt d N n (φ x)
+  heis : ∀ f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, cwfc.fin d N n f → ∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n x → ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n z → Q (cm_adelic.heisenberg d N n (φ x) f) z = cm_adelic.heisenberg d N n x (Q f) z
+
+-- Om(g) is such an operator with φ = g.
++ cwfc.Om_op (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k)) (c : ℂ) :
+    cwfc.op d (cm_N1 N0 s) n (cwfc.Om d (cm_N1 N0 s) n g c) (clus.mv n g)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro f hf
+    exact cwfc.Om_fin N0 d s n hP g unit hgr c f hf
+  · intro f f' hf same z hz
+    exact cwfc.Om_congr N0 d s n hP g unit hgr c f f' hf same z hz
+  · intro p a f hf z hz
+    exact cwfc.Om_lin N0 d s n hP g unit hgr c p a f hf z hz
+  · intro a f hf z hz
+    exact cwfc.Om_smul N0 d s n hP g unit hgr c a f hf z hz
+  · intro x hx
+    exact ccpa.rep_mv d (cm_N1 N0 s) n hF g hgr x hx
+  · intro f hf x hx z hz
+    exact cwfc.Om_heis N0 d s n hP g unit hgr c f hf x hx z hz
+
+-- Composition of two such operators (Q1 first).
++ cwfc.op_comp (d N n : ℕ) (hF : ctp.field_ok d N) (Q1 Q2 : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (φ1 φ2 : ((ℂ → ℝ) → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (h1 : cwfc.op d N n Q1 φ1) (h2 : cwfc.op d N n Q2 φ2) :
+    cwfc.op d N n (fun f => Q2 (Q1 f)) (fun x => φ1 (φ2 x))
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro f hf
+    exact h2.fin (Q1 f) (h1.fin f hf)
+  · intro f f' hf same z hz
+    exact h2.congr (Q1 f) (Q1 f') (h1.fin f hf) (h1.congr f f' hf same) z hz
+  · intro p a f hf z hz
+    show Q2 (Q1 (fun y => csum p (fun j => complex.mul (a j) (f j y)))) z = csum p (fun j => complex.mul (a j) (Q2 (Q1 (f j)) z))
+    have s1 : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n y → Q1 (fun y => csum p (fun j => complex.mul (a j) (f j y))) y = csum p (fun j => complex.mul (a j) (Q1 (f j) y)) := h1.lin p a f hf
+    have fin1 := h1.fin (fun y => csum p (fun j => complex.mul (a j) (f j y))) (cwfc.fin_csum d N n p a f hf)
+    have each : ∀ j < p, cwfc.fin d N n ((fun j => Q1 (f j)) j)
+      intro j hj
+      exact h1.fin (f j) (hf j hj)
+    have c2 := h2.congr (Q1 (fun y => csum p (fun j => complex.mul (a j) (f j y)))) (fun y => csum p (fun j => complex.mul (a j) (Q1 (f j) y))) fin1 s1 z hz
+    rw [c2]
+    exact h2.lin p a (fun j => Q1 (f j)) each z hz
+  · intro a f hf z hz
+    show Q2 (Q1 (fun y => complex.mul a (f y))) z = complex.mul a (Q2 (Q1 f) z)
+    have s1 : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n y → Q1 (fun y => complex.mul a (f y)) y = complex.mul a (Q1 f y) := h1.smul a f hf
+    have f0 := cwfc.fin_add d N n (fun _ => complex.zero) f a (cwfc.fin_zero d N n) hf
+    have fs : cwfc.fin d N n (fun y => complex.mul a (f y))
+      apply cwfc.fin_congr d N n _ _ f0
+      intro y hy
+      show complex.add complex.zero (complex.mul a (f y)) = complex.mul a (f y)
+      rw [complex.zero_add]
+    have c2 := h2.congr (Q1 (fun y => complex.mul a (f y))) (fun y => complex.mul a (Q1 f y)) (h1.fin _ fs) s1 z hz
+    rw [c2]
+    exact h2.smul a (Q1 f) (h1.fin f hf) z hz
+  · intro x hx
+    exact h1.rep (φ2 x) (h2.rep x hx)
+  · intro f hf x hx z hz
+    show Q2 (Q1 (cm_adelic.heisenberg d N n (φ1 (φ2 x)) f)) z = cm_adelic.heisenberg d N n x (fun y => Q2 (Q1 f) y) z
+    have r2 := h2.rep x hx
+    have s1 : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n y → Q1 (cm_adelic.heisenberg d N n (φ1 (φ2 x)) f) y = cm_adelic.heisenberg d N n (φ2 x) (Q1 f) y := h1.heis f hf (φ2 x) r2
+    have fin1 := h1.fin _ (cwfc.fin_heis d N n hF f hf (φ1 (φ2 x)) (h1.rep (φ2 x) r2))
+    have c2 := h2.congr (Q1 (cm_adelic.heisenberg d N n (φ1 (φ2 x)) f)) (cm_adelic.heisenberg d N n (φ2 x) (Q1 f)) fin1 s1 z hz
+    rw [c2]
+    exact h2.heis (Q1 f) (h1.fin f hf) x hx z hz
+
+#axioms cwfc.Om_op
+#axioms cwfc.op_comp
+
+-- H(u) vac = vac(u) vac at represented points, for u represented and integral.
++ cwfc.heis_int_vac (N0 d s n : ℕ) (hP : cm_params N0 d) (u y : (ℂ → ℝ) → ℕ → ℂ) (hu : csdr.rep_pt d (cm_N1 N0 s) n u)
+    (iu : cm_adelic.integral_at cfin_place n u) (hy : csdr.rep_pt d (cm_N1 N0 s) n y) :
+    cm_adelic.heisenberg d (cm_N1 N0 s) n u (cm_adelic.vacuum d (cm_N1 N0 s) n) y = complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n u) (cm_adelic.vacuum d (cm_N1 N0 s) n y)
+  rw [ccpa.heis_apply, ccpa.vac_add N0 d s n hP y u hy hu iu]
+  by_cases iy : cm_adelic.integral_at cfin_place n y
+  · have sq := ccpa.bichar_sq N0 d s n hP u y hu hy iu iy
+    have r : complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n u y) (complex.mul (complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n y) (cm_adelic.vacuum d (cm_N1 N0 s) n u)) (cm_adelic.bicharacter d (cm_N1 N0 s) n u y)) = complex.mul (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n u y) (cm_adelic.bicharacter d (cm_N1 N0 s) n u y)) (complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n u) (cm_adelic.vacuum d (cm_N1 N0 s) n y))
+      ring
+    rw [r, sq, complex.one_mul]
+  · have z : cm_adelic.vacuum d (cm_N1 N0 s) n y = complex.zero
+      rw [cm_adelic.vacuum_eq, if_neg iy]
+    rw [z]
+    ring
+
+-- The signed translate along a lattice point fixes the vacuum at represented points.
++ cwfc.fin_heis_vac (N0 d s n : ℕ) (hP : cm_params N0 d) (a : ℕ → ℂ) (ha : ctd.lattice d (cm_N1 N0 s) n a)
+    (y : (ℂ → ℝ) → ℕ → ℂ) (hy : csdr.rep_pt d (cm_N1 N0 s) n y) :
+    ctd.fin_heis d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a) (cm_adelic.vacuum d (cm_N1 N0 s) n) y = cm_adelic.vacuum d (cm_N1 N0 s) n y
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have rm := csdr.rep_pt_diag d (cm_N1 N0 s) n hF a ha.1
+  have im : cm_adelic.integral_at cfin_place n (cm_adelic.diagonal d (cm_N1 N0 s) a) := ctd.lattice_integral d (cm_N1 N0 s) n a ha
+  have e : ctd.fin_heis d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a) (cm_adelic.vacuum d (cm_N1 N0 s) n) y = complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a)) (cm_adelic.heisenberg d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a) (cm_adelic.vacuum d (cm_N1 N0 s) n) y) := by rfl
+  have sq := ctd.semichar_sq N0 d s n hP a ha
+  rw [e, cwfc.heis_int_vac N0 d s n hP _ y rm im hy, ccpa.vac_int d (cm_N1 N0 s) n _ im]
+  have r : complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a)) (complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a)) (cm_adelic.vacuum d (cm_N1 N0 s) n y)) = complex.mul (complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a)) (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a))) (cm_adelic.vacuum d (cm_N1 N0 s) n y)
+    ring
+  rw [r, sq, complex.one_mul]
+
+#axioms cwfc.heis_int_vac
+#axioms cwfc.fin_heis_vac
+
+-- If φ x agrees with x at the finite places, Q commutes with every H(x).
++ cwfc.op_heis_near (N0 d s n : ℕ) (hP : cm_params N0 d) (Q : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (φ : ((ℂ → ℝ) → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (hQ : cwfc.op d (cm_N1 N0 s) n Q φ)
+    (near : ∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n x → ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, φ x w i = x w i)
+    (g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hg : cwfc.fin d (cm_N1 N0 s) n g) (x : (ℂ → ℝ) → ℕ → ℂ) (hx : csdr.rep_pt d (cm_N1 N0 s) n x)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    Q (cm_adelic.heisenberg d (cm_N1 N0 s) n x g) z = cm_adelic.heisenberg d (cm_N1 N0 s) n x (Q g) z
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have same : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y → cm_adelic.heisenberg d (cm_N1 N0 s) n x g y = cm_adelic.heisenberg d (cm_N1 N0 s) n (φ x) g y
+    intro y hy
+    exact cwfc.heis_congr d (cm_N1 N0 s) n hF g hg x (φ x) y hx (hQ.rep x hx) hy (by intro w fw i hi; exact (near x hx w fw i hi).symm)
+  rw [hQ.congr (cm_adelic.heisenberg d (cm_N1 N0 s) n x g) (cm_adelic.heisenberg d (cm_N1 N0 s) n (φ x) g) (cwfc.fin_heis d (cm_N1 N0 s) n hF g hg x hx) same z hz]
+  exact hQ.heis g hg x hx z hz
+
+-- The represented vacuum line, for a packet given as a variable.
++ cwfc.packet_line (N0 d s n : ℕ) (hP : cm_params N0 d) (F : FiniteVacuumPacket) (dim : F.coordinates = n)
+    (centers : ∀ j < F.terms, csdr.rep_pt d (cm_N1 N0 s) n (F.center j))
+    (fixedF : ∀ a : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n a → ∀ b : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n b →
+      ctd.fin_heis d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a) (F.act d (cm_N1 N0 s) (cm_adelic.vacuum d (cm_N1 N0 s) n)) (cm_adelic.diagonal d (cm_N1 N0 s) b) = F.act d (cm_N1 N0 s) (cm_adelic.vacuum d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s) b))
+    (x : (ℂ → ℝ) → ℕ → ℂ) (hx : csdr.rep_pt d (cm_N1 N0 s) n x) :
+    F.act d (cm_N1 N0 s) (cm_adelic.vacuum d (cm_N1 N0 s) n) x = complex.mul (F.act d (cm_N1 N0 s) (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero)) (cm_adelic.vacuum d (cm_N1 N0 s) n x)
+  have key := FiniteVacuumPacket.fixed_vacuum_line F N0 d s n hP
+  exact key dim centers fixedF x hx
+
+-- SCHUR LEMMA (finite Stone–von Neumann): a covariant operator on the class with φ x ≡ x at the finite places is the scalar
+-- (Q vac)(0) at represented points.
++ cwfc.schur (N0 d s n : ℕ) (hP : cm_params N0 d) (Q : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (φ : ((ℂ → ℝ) → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (hQ : cwfc.op d (cm_N1 N0 s) n Q φ)
+    (near : ∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n x → ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, φ x w i = x w i)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    Q f z = complex.mul (Q (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero)) (f z)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have fv := cwfc.fin_vac d (cm_N1 N0 s) n hF
+  have qv := hQ.fin (cm_adelic.vacuum d (cm_N1 N0 s) n) fv
+  have ro := cwop.rep_zero d (cm_N1 N0 s) n hF
+  have fixed : ∀ a : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n a → ∀ b : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n b →
+      ctd.fin_heis d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a) (Q (cm_adelic.vacuum d (cm_N1 N0 s) n)) (cm_adelic.diagonal d (cm_N1 N0 s) b) = Q (cm_adelic.vacuum d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s) b)
+    intro a ha b hb
+    have rm := csdr.rep_pt_diag d (cm_N1 N0 s) n hF a ha.1
+    have rb := csdr.rep_pt_diag d (cm_N1 N0 s) n hF b hb
+    have e1 : ctd.fin_heis d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a) (Q (cm_adelic.vacuum d (cm_N1 N0 s) n)) (cm_adelic.diagonal d (cm_N1 N0 s) b) = complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a)) (cm_adelic.heisenberg d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a) (Q (cm_adelic.vacuum d (cm_N1 N0 s) n)) (cm_adelic.diagonal d (cm_N1 N0 s) b)) := by rfl
+    have hv := cwfc.fin_heis d (cm_N1 N0 s) n hF (cm_adelic.vacuum d (cm_N1 N0 s) n) fv (cm_adelic.diagonal d (cm_N1 N0 s) a) rm
+    have s1 : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y → cm_adelic.vacuum d (cm_N1 N0 s) n y = complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a)) (cm_adelic.heisenberg d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a) (cm_adelic.vacuum d (cm_N1 N0 s) n) y)
+      intro y hy
+      have e : ctd.fin_heis d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a) (cm_adelic.vacuum d (cm_N1 N0 s) n) y = complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a)) (cm_adelic.heisenberg d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a) (cm_adelic.vacuum d (cm_N1 N0 s) n) y) := by rfl
+      rw [← e]
+      exact (cwfc.fin_heis_vac N0 d s n hP a ha y hy).symm
+    have c1 := hQ.congr (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun y => complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a)) (cm_adelic.heisenberg d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a) (cm_adelic.vacuum d (cm_N1 N0 s) n) y)) fv s1 (cm_adelic.diagonal d (cm_N1 N0 s) b) rb
+    have c2 := hQ.smul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a)) (cm_adelic.heisenberg d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a) (cm_adelic.vacuum d (cm_N1 N0 s) n)) hv (cm_adelic.diagonal d (cm_N1 N0 s) b) rb
+    have c3 := cwfc.op_heis_near N0 d s n hP Q φ hQ near (cm_adelic.vacuum d (cm_N1 N0 s) n) fv (cm_adelic.diagonal d (cm_N1 N0 s) a) rm (cm_adelic.diagonal d (cm_N1 N0 s) b) rb
+    rw [e1, ← c3, ← c2, ← c1]
+  obtain ⟨p, cf, t, ht, hc⟩ := qv
+  have pact : ∀ x : (ℂ → ℝ) → ℕ → ℂ, (FiniteVacuumPacket.of_translates d (cm_N1 N0 s) n p t cf).act d (cm_N1 N0 s) (cm_adelic.vacuum d (cm_N1 N0 s) n) x = cwfc.comb d (cm_N1 N0 s) n p cf t x
+    intro x
+    have tt : (FiniteVacuumPacket.of_translates d (cm_N1 N0 s) n p t cf).terms = p := by rfl
+    have tc : (FiniteVacuumPacket.of_translates d (cm_N1 N0 s) n p t cf).coefficient = cf := by rfl
+    have tp : (FiniteVacuumPacket.of_translates d (cm_N1 N0 s) n p t cf).center = t := by rfl
+    have td : (FiniteVacuumPacket.of_translates d (cm_N1 N0 s) n p t cf).coordinates = n := by rfl
+    rw [cwfc.comb_def]
+    unfold FiniteVacuumPacket.act cm_adelic.vacuum_translate
+    rw [tt, tc, tp, td]
+  have agree : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y → (FiniteVacuumPacket.of_translates d (cm_N1 N0 s) n p t cf).act d (cm_N1 N0 s) (cm_adelic.vacuum d (cm_N1 N0 s) n) y = Q (cm_adelic.vacuum d (cm_N1 N0 s) n) y
+    intro y hy
+    rw [pact y, hc y hy]
+  have fixedP : ∀ a : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n a → ∀ b : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n b →
+      ctd.fin_heis d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a) ((FiniteVacuumPacket.of_translates d (cm_N1 N0 s) n p t cf).act d (cm_N1 N0 s) (cm_adelic.vacuum d (cm_N1 N0 s) n)) (cm_adelic.diagonal d (cm_N1 N0 s) b) = (FiniteVacuumPacket.of_translates d (cm_N1 N0 s) n p t cf).act d (cm_N1 N0 s) (cm_adelic.vacuum d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s) b)
+    intro a ha b hb
+    have rm := csdr.rep_pt_diag d (cm_N1 N0 s) n hF a ha.1
+    have rb := csdr.rep_pt_diag d (cm_N1 N0 s) n hF b hb
+    have rs := csdr.rep_pt_shift d (cm_N1 N0 s) n hF (cm_adelic.diagonal d (cm_N1 N0 s) b) (cm_adelic.diagonal d (cm_N1 N0 s) a) rb rm
+    have e1 : ctd.fin_heis d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a) ((FiniteVacuumPacket.of_translates d (cm_N1 N0 s) n p t cf).act d (cm_N1 N0 s) (cm_adelic.vacuum d (cm_N1 N0 s) n)) (cm_adelic.diagonal d (cm_N1 N0 s) b) = complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a)) (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a) (cm_adelic.diagonal d (cm_N1 N0 s) b)) ((FiniteVacuumPacket.of_translates d (cm_N1 N0 s) n p t cf).act d (cm_N1 N0 s) (cm_adelic.vacuum d (cm_N1 N0 s) n) (cm_adelic.shift (cm_adelic.diagonal d (cm_N1 N0 s) b) (cm_adelic.diagonal d (cm_N1 N0 s) a)))) := by rfl
+    have e2 : ctd.fin_heis d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a) (Q (cm_adelic.vacuum d (cm_N1 N0 s) n)) (cm_adelic.diagonal d (cm_N1 N0 s) b) = complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a)) (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) a) (cm_adelic.diagonal d (cm_N1 N0 s) b)) (Q (cm_adelic.vacuum d (cm_N1 N0 s) n) (cm_adelic.shift (cm_adelic.diagonal d (cm_N1 N0 s) b) (cm_adelic.diagonal d (cm_N1 N0 s) a)))) := by rfl
+    rw [e1, agree _ rs, ← e2, agree _ rb]
+    exact fixed a ha b hb
+  have centers : ∀ j < p, csdr.rep_pt d (cm_N1 N0 s) n (t j)
+    intro j hj
+    exact ht j hj
+  have line := cwfc.packet_line N0 d s n hP (FiniteVacuumPacket.of_translates d (cm_N1 N0 s) n p t cf) (by rfl) centers fixedP
+  have vline : ∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n x → Q (cm_adelic.vacuum d (cm_N1 N0 s) n) x = complex.mul (Q (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero)) (cm_adelic.vacuum d (cm_N1 N0 s) n x)
+    intro x hx
+    rw [← agree x hx, ← agree (fun _ _ => complex.zero) ro]
+    exact line x hx
+  have hf0 := hf
+  obtain ⟨q, b, r, hr, hcf⟩ := hf0
+  have ec : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y → f y = csum q (fun j => complex.mul (b j) (cm_adelic.vacuum_translate d (cm_N1 N0 s) n (r j) y))
+    intro y hy
+    rw [hcf y hy]
+    exact cwfc.comb_def d (cm_N1 N0 s) n q b r y
+  have each : ∀ j < q, cwfc.fin d (cm_N1 N0 s) n ((fun j => cm_adelic.vacuum_translate d (cm_N1 N0 s) n (r j)) j)
+    intro j hj
+    exact cwfc.fin_translate d (cm_N1 N0 s) n (r j) (hr j hj)
+  have lin1 : Q (fun y => csum q (fun j => complex.mul (b j) (cm_adelic.vacuum_translate d (cm_N1 N0 s) n (r j) y))) z = csum q (fun j => complex.mul (b j) (Q (cm_adelic.vacuum_translate d (cm_N1 N0 s) n (r j)) z)) := hQ.lin q b (fun j => cm_adelic.vacuum_translate d (cm_N1 N0 s) n (r j)) each z hz
+  rw [hQ.congr f (fun y => csum q (fun j => complex.mul (b j) (cm_adelic.vacuum_translate d (cm_N1 N0 s) n (r j) y))) hf ec z hz, lin1, ec z hz, ← csum.scale_left]
+  apply csum.congr
+  intro j hj
+  have ev : cm_adelic.vacuum_translate d (cm_N1 N0 s) n (r j) = cm_adelic.heisenberg d (cm_N1 N0 s) n (r j) (cm_adelic.vacuum d (cm_N1 N0 s) n)
+    funext y
+    rfl
+  have rs := csdr.rep_pt_shift d (cm_N1 N0 s) n hF z (r j) hz (hr j hj)
+  rw [ev, cwfc.op_heis_near N0 d s n hP Q φ hQ near (cm_adelic.vacuum d (cm_N1 N0 s) n) fv (r j) (hr j hj) z hz]
+  rw [ccpa.heis_apply d (cm_N1 N0 s) n (r j) (Q (cm_adelic.vacuum d (cm_N1 N0 s) n)) z, ccpa.heis_apply d (cm_N1 N0 s) n (r j) (cm_adelic.vacuum d (cm_N1 N0 s) n) z, vline _ rs]
+  ring
+
+#axioms cwfc.schur
+
+-- ====================================================================================
+-- SECTION 4: THE PRODUCT h g AND ITS INVERSE
+-- ====================================================================================
+
++ cwfc.conj_twice (w : ℂ → ℝ) : cm_conj_place (cm_conj_place w) = w
+  funext z
+  unfold cm_conj_place
+  rw [complex.conj_conj]
+
++ cwfc.prod_unitary (n : ℕ) (h g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (hu : cm_adelic.left_unitary n h) (gu : cm_adelic.left_unitary n g) :
+    cm_adelic.left_unitary n (fun w => cmat.mul n (h w) (g w))
+  have e : cmat.place_product n h g = (fun w => cmat.mul n (h w) (g w))
+    funext w
+    rfl
+  have u := cm_adelic.left_unitary_product n h g hu gu
+  rw [e] at u
+  exact u
+
++ cwfc.prod_rep (d N n : ℕ) (hF : ctp.field_ok d N) (h g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => h w i k))
+    (gr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => g w i k)) :
+    ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => cmat.mul n (h w) (g w) i k)
+  have nf := cm_field.cnf d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  intro i hi k hk
+  have row : ∀ l < n, cm_finite_phase.represented (cm_field d N) (fun w => h w i l)
+    intro l hl
+    exact hr i hi l hl
+  have col : ∀ l < n, cm_finite_phase.represented (cm_field d N) (fun w => g w l k)
+    intro l hl
+    exact gr l hl k hk
+  exact cmat.place_product_represented (cm_field d N) (2 * euler_totient N) nf n h g i k row col
+
++ cwfc.ginv_unitary (n : ℕ) (k : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n k) :
+    cm_adelic.left_unitary n (ccpa.ginv k)
+  intro w
+  have e : cmat.adj (ccpa.ginv k (cm_conj_place w)) = k w
+    funext i
+    funext j
+    rw [ccpa.ginv_eq k (cm_conj_place w), cmat.adj_adj, cwfc.conj_twice w]
+  rw [e]
+  exact cwfc.ginv_right n k unit w
+
+#axioms cwfc.prod_unitary
+#axioms cwfc.prod_rep
+#axioms cwfc.ginv_unitary
+
+-- ====================================================================================
+-- SECTION 5: THE GROUP LAW  Om(g) Om(h) = (Om(g) Om(h) vac)(0) · Om₁(h g)
+-- ====================================================================================
+
++ cwfc.Om_vac_zero (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k)) (c : ℂ) :
+    cwfc.Om d (cm_N1 N0 s) n g c (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero) = c
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have fv := cwfc.fin_vac d (cm_N1 N0 s) n hF
+  have sp := cwfc.src_spec N0 d s n hP g unit hgr (cm_adelic.vacuum d (cm_N1 N0 s) n) fv
+  rw [cwfc.Om_def]
+  exact cwop.omega_vac_zero N0 d s n hP g unit c _ _ sp
+
+-- Om(c) = c · Om(1).
++ cwfc.Om_scalar (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cwfc.Om d N n g c f z = complex.mul c (cwfc.Om d N n g complex.one f z)
+  rw [cwfc.Om_def, cwfc.Om_def]
+  exact cwop.omega_scalar d N n g c _ _ f z
+
+-- A sum of zeros and ones with at least one 1 is not zero.
++ cwfc.csum_01 (K : ℕ) (f : ℕ → ℂ) (h01 : ∀ j < K, f j = complex.zero ∨ f j = complex.one) (h1 : ∃ j : ℕ, j < K ∧ f j = complex.one) :
+    csum K f ≠ complex.zero
+  have re0 : complex.re complex.zero = 0 := by simp
+  have re1 : complex.re complex.one = 1 := by simp
+  have hrec : ∀ m : ℕ, m ≤ K → 0 ≤ complex.re (csum m f) ∧ ((∃ j : ℕ, j < m ∧ f j = complex.one) → 1 ≤ complex.re (csum m f))
+    intro m
+    induction m with h0 r ih hr
+    · rw [csum.zero, re0]
+      constructor
+      · norm_num
+      · intro ex
+        obtain ⟨j, hj, e⟩ := ex
+        omega
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have prev := ih (by omega)
+      rw [csum.succ, complex.add_re]
+      have last := h01 r (by omega)
+      constructor
+      · cases last with a b
+        · rw [a, re0]
+          linarith [prev.1]
+        · rw [b, re1]
+          linarith [prev.1]
+      · intro ex
+        obtain ⟨j, hj, e⟩ := ex
+        by_cases jr : j < r
+        · have big := prev.2 ⟨j, jr, e⟩
+          cases last with a b
+          · rw [a, re0]
+            linarith
+          · rw [b, re1]
+            linarith
+        · have jr2 : j = r := by omega
+          rw [jr2] at e
+          rw [e, re1]
+          linarith [prev.1]
+  have fin := hrec K (by omega)
+  have big := fin.2 h1
+  intro z
+  rw [z, re0] at big
+  linarith
+
+-- Om(k⁻¹) vac at k u equals vac(u) for u integral.
++ cwfc.inv_vac_value (N0 d s n : ℕ) (hP : cm_params N0 d) (k : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n k)
+    (hkr : ∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => k w i j))
+    (u : (ℂ → ℝ) → ℕ → ℂ) (hu : csdr.rep_pt d (cm_N1 N0 s) n u) (iu : cm_adelic.integral_at cfin_place n u) :
+    cwfc.Om d (cm_N1 N0 s) n (ccpa.ginv k) complex.one (cm_adelic.vacuum d (cm_N1 N0 s) n) (clus.mv n k u) = cm_adelic.vacuum d (cm_N1 N0 s) n u
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have ku := cwfc.ginv_unitary n k unit
+  have kir := ccpa.ginv_rep d (cm_N1 N0 s) n hF k hkr
+  have fv := cwfc.fin_vac d (cm_N1 N0 s) n hF
+  have ro := cwop.rep_zero d (cm_N1 N0 s) n hF
+  have rk := ccpa.rep_mv d (cm_N1 N0 s) n hF k hkr u hu
+  have rki := ccpa.rep_mv d (cm_N1 N0 s) n hF (ccpa.ginv k) kir (clus.mv n k u) rk
+  have cov := cwfc.Om_heis N0 d s n hP (ccpa.ginv k) ku kir complex.one (cm_adelic.vacuum d (cm_N1 N0 s) n) fv (clus.mv n k u) rk (fun _ _ => complex.zero) ro
+  rw [ccpa.heis_apply, cwop.bichar_zero_right d (cm_N1 N0 s) n hF, ccpa.shift_zero_left, complex.one_mul] at cov
+  rw [← cov]
+  have same : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y → cm_adelic.heisenberg d (cm_N1 N0 s) n (clus.mv n (ccpa.ginv k) (clus.mv n k u)) (cm_adelic.vacuum d (cm_N1 N0 s) n) y = complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n u) (cm_adelic.vacuum d (cm_N1 N0 s) n y)
+    intro y hy
+    have near : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, clus.mv n (ccpa.ginv k) (clus.mv n k u) w i = u w i
+      intro w fw i hi
+      exact ccpa.mv_mv n (ccpa.ginv k) k u w (ccpa.ginv_left n k unit w) i hi
+    rw [cwfc.heis_congr d (cm_N1 N0 s) n hF (cm_adelic.vacuum d (cm_N1 N0 s) n) fv _ u y rki hu hy near]
+    exact cwfc.heis_int_vac N0 d s n hP u y hu iu hy
+  have fh := cwfc.fin_heis d (cm_N1 N0 s) n hF (cm_adelic.vacuum d (cm_N1 N0 s) n) fv (clus.mv n (ccpa.ginv k) (clus.mv n k u)) rki
+  rw [cwfc.Om_congr N0 d s n hP (ccpa.ginv k) ku kir complex.one _ (fun y => complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n u) (cm_adelic.vacuum d (cm_N1 N0 s) n y)) fh same (fun _ _ => complex.zero) ro]
+  rw [cwfc.Om_smul N0 d s n hP (ccpa.ginv k) ku kir complex.one (cm_adelic.vacuum d (cm_N1 N0 s) n u) (cm_adelic.vacuum d (cm_N1 N0 s) n) fv (fun _ _ => complex.zero) ro]
+  rw [cwfc.Om_vac_zero N0 d s n hP (ccpa.ginv k) ku kir complex.one, complex.mul_one]
+
+-- (Om₁(k) Om₁(k⁻¹) vac)(0) ≠ 0: it is the number of sources lying in Λ.
++ cwfc.pair_ne_zero (N0 d s n : ℕ) (hP : cm_params N0 d) (k : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n k)
+    (hkr : ∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => k w i j)) :
+    cwfc.Om d (cm_N1 N0 s) n k complex.one (cwfc.Om d (cm_N1 N0 s) n (ccpa.ginv k) complex.one (cm_adelic.vacuum d (cm_N1 N0 s) n)) (fun _ _ => complex.zero) ≠ complex.zero
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have ku := cwfc.ginv_unitary n k unit
+  have kir := ccpa.ginv_rep d (cm_N1 N0 s) n hF k hkr
+  have fv := cwfc.fin_vac d (cm_N1 N0 s) n hF
+  have ro := cwop.rep_zero d (cm_N1 N0 s) n hF
+  have fG := cwfc.Om_fin N0 d s n hP (ccpa.ginv k) ku kir complex.one (cm_adelic.vacuum d (cm_N1 N0 s) n) fv
+  have sp := cwfc.src_spec N0 d s n hP k unit hkr (cwfc.Om d (cm_N1 N0 s) n (ccpa.ginv k) complex.one (cm_adelic.vacuum d (cm_N1 N0 s) n)) fG
+  set G := cwfc.Om d (cm_N1 N0 s) n (ccpa.ginv k) complex.one (cm_adelic.vacuum d (cm_N1 N0 s) n) with hG
+  set K := (cwfc.src d (cm_N1 N0 s) n k G).1 with hK
+  set u := (cwfc.src d (cm_N1 N0 s) n k G).2 with hu
+  have val : ∀ j < K, cwop.term d (cm_N1 N0 s) n k G (fun _ _ => complex.zero) (u j) = complex.zero ∨ cwop.term d (cm_N1 N0 s) n k G (fun _ _ => complex.zero) (u j) = complex.one
+    intro j hj
+    have ruj := sp.rep j hj
+    rw [cwop.term_def, cwop.ker_zero_left d (cm_N1 N0 s) n hF (u j)]
+    by_cases iu : cm_adelic.integral_at cfin_place n (u j)
+    · right
+      rw [hG, cwfc.inv_vac_value N0 d s n hP k unit hkr (u j) ruj iu]
+      exact cwop.vac_mul_neg N0 d s n hP (u j) ruj iu
+    · left
+      have ni : ¬ cm_adelic.integral_at cfin_place n (fun w i => complex.neg (u j w i))
+        intro h
+        exact iu ((cwop.int_neg n (u j)).mp h)
+      rw [cm_adelic.vacuum_eq d (cm_N1 N0 s) n (fun w i => complex.neg (u j w i)), if_neg ni, complex.mul_zero]
+  have g0 : G (clus.mv n k (fun _ _ => complex.zero)) ≠ complex.zero
+    rw [ccpa.mv_zero, hG, cwfc.Om_vac_zero N0 d s n hP (ccpa.ginv k) ku kir complex.one]
+    exact complex.one_ne_zero
+  have cv := sp.cover (fun _ _ => complex.zero) ro g0
+  obtain ⟨j0, hj0, e0⟩ := cv
+  have i0 := ((cwop.equiv_zero n k (u j0)).mp e0).1
+  have one : ∃ j : ℕ, j < K ∧ cwop.term d (cm_N1 N0 s) n k G (fun _ _ => complex.zero) (u j) = complex.one
+    refine ⟨j0, hj0, ?_⟩
+    have ruj := sp.rep j0 hj0
+    rw [cwop.term_def, cwop.ker_zero_left d (cm_N1 N0 s) n hF (u j0), hG, cwfc.inv_vac_value N0 d s n hP k unit hkr (u j0) ruj i0]
+    exact cwop.vac_mul_neg N0 d s n hP (u j0) ruj i0
+  have nz := cwfc.csum_01 K (fun j => cwop.term d (cm_N1 N0 s) n k G (fun _ _ => complex.zero) (u j)) val one
+  rw [cwfc.Om_def, ← hK, ← hu, cwop.omega_def, complex.one_mul]
+  exact nz
+
+#axioms cwfc.csum_01
+#axioms cwfc.inv_vac_value
+#axioms cwfc.pair_ne_zero
+
++ cwfc.alg_cancel (t2 t1 X Y X0 : ℂ) (h : t2 ≠ complex.zero) (e1 : complex.mul t2 X = complex.mul t1 Y) (e0 : complex.mul t2 X0 = t1) :
+    X = complex.mul X0 Y
+  have a : complex.mul t2 X = complex.mul t2 (complex.mul X0 Y)
+    rw [e1, ← e0]
+    ring
+  have b : X = complex.mul (complex.inv t2) (complex.mul t2 X)
+    have r : complex.mul (complex.inv t2) (complex.mul t2 X) = complex.mul (complex.mul (complex.inv t2) t2) X := by ring
+    rw [r, complex.inv_mul_cancel t2 h, complex.one_mul]
+  have c : complex.mul (complex.inv t2) (complex.mul t2 (complex.mul X0 Y)) = complex.mul X0 Y
+    have r : complex.mul (complex.inv t2) (complex.mul t2 (complex.mul X0 Y)) = complex.mul (complex.mul (complex.inv t2) t2) (complex.mul X0 Y) := by ring
+    rw [r, complex.inv_mul_cancel t2 h, complex.one_mul]
+  rw [b, a, c]
+
+-- THE GROUP LAW for any two left-unitary represented g, h (compact or not) and any scalars, on the class:
+--   Om_cg(g) Om_ch(h) f = (Om_cg(g) Om_ch(h) vac)(0) · Om_1(h g) f   at represented points.
+-- Proof: T = Om(k⁻¹) Om(g) Om(h) (k = h g) and Om(k) Om(k⁻¹) commute with every H(x), so both are scalars (Schur);
+-- the second scalar is the positive number of sources in Λ (`cwfc.pair_ne_zero`).
++ cwfc.group_law_core (N0 d s n : ℕ) (hP : cm_params N0 d) (g h k : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gu : cm_adelic.left_unitary n g) (hu : cm_adelic.left_unitary n h)
+    (gr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (hr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i k))
+    (ku : cm_adelic.left_unitary n k) (kr : ∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => k w i j))
+    (hk : ∀ x : (ℂ → ℝ) → ℕ → ℂ, clus.mv n h (clus.mv n g x) = clus.mv n k x)
+    (cg ch : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwfc.Om d (cm_N1 N0 s) n g cg (cwfc.Om d (cm_N1 N0 s) n h ch f) z =
+      complex.mul (cwfc.Om d (cm_N1 N0 s) n g cg (cwfc.Om d (cm_N1 N0 s) n h ch (cm_adelic.vacuum d (cm_N1 N0 s) n)) (fun _ _ => complex.zero))
+        (cwfc.Om d (cm_N1 N0 s) n k complex.one f z)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have fv := cwfc.fin_vac d (cm_N1 N0 s) n hF
+  have ro := cwop.rep_zero d (cm_N1 N0 s) n hF
+  have kiu := cwfc.ginv_unitary n k ku
+  have kir := ccpa.ginv_rep d (cm_N1 N0 s) n hF k kr
+  have oh := cwfc.Om_op N0 d s n hP h hu hr ch
+  have og := cwfc.Om_op N0 d s n hP g gu gr cg
+  have oki := cwfc.Om_op N0 d s n hP (ccpa.ginv k) kiu kir complex.one
+  have ok1 := cwfc.Om_op N0 d s n hP k ku kr complex.one
+  have A : cwfc.op d (cm_N1 N0 s) n (fun F => cwfc.Om d (cm_N1 N0 s) n g cg (cwfc.Om d (cm_N1 N0 s) n h ch F)) (fun x => clus.mv n h (clus.mv n g x)) := cwfc.op_comp d (cm_N1 N0 s) n hF (cwfc.Om d (cm_N1 N0 s) n h ch) (cwfc.Om d (cm_N1 N0 s) n g cg) (clus.mv n h) (clus.mv n g) oh og
+  have Q1 : cwfc.op d (cm_N1 N0 s) n (fun F => cwfc.Om d (cm_N1 N0 s) n (ccpa.ginv k) complex.one (cwfc.Om d (cm_N1 N0 s) n g cg (cwfc.Om d (cm_N1 N0 s) n h ch F))) (fun x => clus.mv n h (clus.mv n g (clus.mv n (ccpa.ginv k) x))) := cwfc.op_comp d (cm_N1 N0 s) n hF (fun F => cwfc.Om d (cm_N1 N0 s) n g cg (cwfc.Om d (cm_N1 N0 s) n h ch F)) (cwfc.Om d (cm_N1 N0 s) n (ccpa.ginv k) complex.one) (fun x => clus.mv n h (clus.mv n g x)) (clus.mv n (ccpa.ginv k)) A oki
+  have Q2 : cwfc.op d (cm_N1 N0 s) n (fun F => cwfc.Om d (cm_N1 N0 s) n k complex.one (cwfc.Om d (cm_N1 N0 s) n (ccpa.ginv k) complex.one F)) (fun x => clus.mv n (ccpa.ginv k) (clus.mv n k x)) := cwfc.op_comp d (cm_N1 N0 s) n hF (cwfc.Om d (cm_N1 N0 s) n (ccpa.ginv k) complex.one) (cwfc.Om d (cm_N1 N0 s) n k complex.one) (clus.mv n (ccpa.ginv k)) (clus.mv n k) oki ok1
+  have near1 : ∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n x → ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, clus.mv n h (clus.mv n g (clus.mv n (ccpa.ginv k) x)) w i = x w i
+    intro x hx w fw i hi
+    rw [hk (clus.mv n (ccpa.ginv k) x)]
+    exact cwfc.mv_ginv n k ku x w i hi
+  have near2 : ∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n x → ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, clus.mv n (ccpa.ginv k) (clus.mv n k x) w i = x w i
+    intro x hx w fw i hi
+    exact ccpa.mv_mv n (ccpa.ginv k) k x w (ccpa.ginv_left n k ku w) i hi
+  have S1 : ∀ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, cwfc.fin d (cm_N1 N0 s) n F → ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y →
+      cwfc.Om d (cm_N1 N0 s) n (ccpa.ginv k) complex.one (cwfc.Om d (cm_N1 N0 s) n g cg (cwfc.Om d (cm_N1 N0 s) n h ch F)) y = complex.mul (cwfc.Om d (cm_N1 N0 s) n (ccpa.ginv k) complex.one (cwfc.Om d (cm_N1 N0 s) n g cg (cwfc.Om d (cm_N1 N0 s) n h ch (cm_adelic.vacuum d (cm_N1 N0 s) n))) (fun _ _ => complex.zero)) (F y)
+    intro F hFf y hy
+    exact cwfc.schur N0 d s n hP _ _ Q1 near1 F hFf y hy
+  have S2 : ∀ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, cwfc.fin d (cm_N1 N0 s) n F → ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y →
+      cwfc.Om d (cm_N1 N0 s) n k complex.one (cwfc.Om d (cm_N1 N0 s) n (ccpa.ginv k) complex.one F) y = complex.mul (cwfc.Om d (cm_N1 N0 s) n k complex.one (cwfc.Om d (cm_N1 N0 s) n (ccpa.ginv k) complex.one (cm_adelic.vacuum d (cm_N1 N0 s) n)) (fun _ _ => complex.zero)) (F y)
+    intro F hFf y hy
+    exact cwfc.schur N0 d s n hP _ _ Q2 near2 F hFf y hy
+  have key : ∀ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, cwfc.fin d (cm_N1 N0 s) n F → ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y →
+      complex.mul (cwfc.Om d (cm_N1 N0 s) n k complex.one (cwfc.Om d (cm_N1 N0 s) n (ccpa.ginv k) complex.one (cm_adelic.vacuum d (cm_N1 N0 s) n)) (fun _ _ => complex.zero)) (cwfc.Om d (cm_N1 N0 s) n g cg (cwfc.Om d (cm_N1 N0 s) n h ch F) y) = complex.mul (cwfc.Om d (cm_N1 N0 s) n (ccpa.ginv k) complex.one (cwfc.Om d (cm_N1 N0 s) n g cg (cwfc.Om d (cm_N1 N0 s) n h ch (cm_adelic.vacuum d (cm_N1 N0 s) n))) (fun _ _ => complex.zero)) (cwfc.Om d (cm_N1 N0 s) n k complex.one F y)
+    intro F hFf y hy
+    have fA : cwfc.fin d (cm_N1 N0 s) n (cwfc.Om d (cm_N1 N0 s) n g cg (cwfc.Om d (cm_N1 N0 s) n h ch F)) := A.fin F hFf
+    have fQ : cwfc.fin d (cm_N1 N0 s) n (cwfc.Om d (cm_N1 N0 s) n (ccpa.ginv k) complex.one (cwfc.Om d (cm_N1 N0 s) n g cg (cwfc.Om d (cm_N1 N0 s) n h ch F))) := Q1.fin F hFf
+    rw [← S2 (cwfc.Om d (cm_N1 N0 s) n g cg (cwfc.Om d (cm_N1 N0 s) n h ch F)) fA y hy]
+    rw [cwfc.Om_congr N0 d s n hP k ku kr complex.one _ (fun y => complex.mul (cwfc.Om d (cm_N1 N0 s) n (ccpa.ginv k) complex.one (cwfc.Om d (cm_N1 N0 s) n g cg (cwfc.Om d (cm_N1 N0 s) n h ch (cm_adelic.vacuum d (cm_N1 N0 s) n))) (fun _ _ => complex.zero)) (F y)) fQ (S1 F hFf) y hy]
+    exact cwfc.Om_smul N0 d s n hP k ku kr complex.one _ F hFf y hy
+  have e1 := key f hf z hz
+  have e0 := key (cm_adelic.vacuum d (cm_N1 N0 s) n) fv (fun _ _ => complex.zero) ro
+  rw [cwfc.Om_vac_zero N0 d s n hP k ku kr complex.one, complex.mul_one] at e0
+  exact cwfc.alg_cancel _ _ _ _ _ (cwfc.pair_ne_zero N0 d s n hP k ku kr) e1 e0
+
+
++ cwfc.group_law (N0 d s n : ℕ) (hP : cm_params N0 d) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gu : cm_adelic.left_unitary n g) (hu : cm_adelic.left_unitary n h)
+    (gr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (hr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i k))
+    (cg ch : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwfc.Om d (cm_N1 N0 s) n g cg (cwfc.Om d (cm_N1 N0 s) n h ch f) z =
+      complex.mul (cwfc.Om d (cm_N1 N0 s) n g cg (cwfc.Om d (cm_N1 N0 s) n h ch (cm_adelic.vacuum d (cm_N1 N0 s) n)) (fun _ _ => complex.zero))
+        (cwfc.Om d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) complex.one f z)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have ku := cwfc.prod_unitary n h g hu gu
+  have kr := cwfc.prod_rep d (cm_N1 N0 s) n hF h g hr gr
+  have hk : ∀ x : (ℂ → ℝ) → ℕ → ℂ, clus.mv n h (clus.mv n g x) = clus.mv n (fun w => cmat.mul n (h w) (g w)) x
+    intro x
+    exact cwop.mv_mul n h g x
+  exact cwfc.group_law_core N0 d s n hP g h (fun w => cmat.mul n (h w) (g w)) gu hu gr hr ku kr hk cg ch f hf z hz
+
+#axioms cwfc.group_law
+
+-- ====================================================================================
+-- SECTION 6: THE SATURATION NORMALISATION: ω_act(g) ω_act(h) = σ(g, h) ω_act(h g)
+-- ====================================================================================
+
++ cwfc.act_ne_zero (N0 d s n : ℕ) (hP : cm_params N0 d) (k : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ku : cm_adelic.left_unitary n k)
+    (kr : ∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => k w i j)) :
+    cwop.act_scalar N0 d s n k ≠ complex.zero
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have closed : ∀ z : ℂ, cm_field d (cm_N1 N0 s) z → cm_field d (cm_N1 N0 s) (complex.conj z)
+    intro z hz
+    exact cm_field.conj_closed d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd z hz
+  have rep := cwop.act_scalar.inverse (cm_field d (cm_N1 N0 s)) closed n k kr ku
+  unfold cwop.act_scalar
+  exact cwop.saturation_scalar.nonzero N0 d s n hP _ rep
+
+-- act_scalar(h) = 1 for h in GL_n of the integers at every finite place.
++ cwfc.act_compact (N0 d s n : ℕ) (hP : cm_params N0 d) (h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (hu : cm_adelic.left_unitary n h)
+    (hr : ∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i j))
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (h w)) :
+    cwop.act_scalar N0 d s n h = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have closed : ∀ z : ℂ, cm_field d (cm_N1 N0 s) z → cm_field d (cm_N1 N0 s) (complex.conj z)
+    intro z hz
+    exact cm_field.conj_closed d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd z hz
+  have rep := cwop.act_scalar.inverse (cm_field d (cm_N1 N0 s)) closed n h hr hu
+  have int : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.adj (h (cm_conj_place w)))
+    intro w fw
+    obtain ⟨p, pw⟩ := fw
+    exact ccpa.ginv_int n p h hu compact w pw
+  unfold cwop.act_scalar
+  exact cwop.saturation_scalar.compact N0 d s n hP _ rep int
+
+-- THE FINITE WEIL COCYCLE with the saturation scalars c = `cwop.act_scalar`, read off at the vacuum:
+--   σ(g, h) = (ω_act(g) ω_act(h) vac)(0) / act_scalar(h g).
+-> cwfc.sigma (N0 d s n : ℕ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  complex.mul (cwfc.Om d (cm_N1 N0 s) n g (cwop.act_scalar N0 d s n g) (cwfc.Om d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) (cm_adelic.vacuum d (cm_N1 N0 s) n)) (fun _ _ => complex.zero))
+    (complex.inv (cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w))))
+
++ cwfc.sigma_def (N0 d s n : ℕ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cwfc.sigma N0 d s n g h = complex.mul (cwfc.Om d (cm_N1 N0 s) n g (cwop.act_scalar N0 d s n g) (cwfc.Om d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) (cm_adelic.vacuum d (cm_N1 N0 s) n)) (fun _ _ => complex.zero))
+      (complex.inv (cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w)))) := by rfl
+
+-- MAIN THEOREM (composition of two finite Weil operators, either or both non-compact, on every source system):
+--   ω_act(g) (ω_act(h) f) = σ(g, h) · ω_act(h g) f   at represented points,
+-- for f agreeing at represented points with a finite combination of vacuum translates at represented centres.
++ cwfc.omega_mul (N0 d s n : ℕ) (hP : cm_params N0 d) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gu : cm_adelic.left_unitary n g) (hu : cm_adelic.left_unitary n h)
+    (gr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (hr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i k))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f)
+    (K1 : ℕ) (u1 : ℕ → (ℂ → ℝ) → ℕ → ℂ) (s1 : cwop.sources d (cm_N1 N0 s) n h f K1 u1)
+    (K2 : ℕ) (u2 : ℕ → (ℂ → ℝ) → ℕ → ℂ) (s2 : cwop.sources d (cm_N1 N0 s) n g (cwop.omega d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) K1 u1 f) K2 u2)
+    (K3 : ℕ) (u3 : ℕ → (ℂ → ℝ) → ℕ → ℂ) (s3 : cwop.sources d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) f K3 u3)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwop.omega d (cm_N1 N0 s) n g (cwop.act_scalar N0 d s n g) K2 u2 (cwop.omega d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) K1 u1 f) z =
+      complex.mul (cwfc.sigma N0 d s n g h) (cwop.omega d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w))) K3 u3 f z)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have ku := cwfc.prod_unitary n h g hu gu
+  have kr := cwfc.prod_rep d (cm_N1 N0 s) n hF h g hr gr
+  have fF1 := cwfc.omega_fin d (cm_N1 N0 s) n hF h (cwop.act_scalar N0 d s n h) K1 u1 s1.rep f
+  have same1 : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y → cwop.omega d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) K1 u1 f y = cwfc.Om d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) f y
+    intro y hy
+    exact (cwfc.Om_eq N0 d s n hP h hu hr (cwop.act_scalar N0 d s n h) f hf K1 u1 s1 y hy).symm
+  rw [← cwfc.Om_eq N0 d s n hP g gu gr (cwop.act_scalar N0 d s n g) _ fF1 K2 u2 s2 z hz]
+  rw [cwfc.Om_congr N0 d s n hP g gu gr (cwop.act_scalar N0 d s n g) _ _ fF1 same1 z hz]
+  rw [← cwfc.Om_eq N0 d s n hP (fun w => cmat.mul n (h w) (g w)) ku kr (cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w))) f hf K3 u3 s3 z hz]
+  rw [cwfc.group_law N0 d s n hP g h gu hu gr hr (cwop.act_scalar N0 d s n g) (cwop.act_scalar N0 d s n h) f hf z hz]
+  rw [cwfc.Om_scalar d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w))) f z, cwfc.sigma_def]
+  have nz := cwfc.act_ne_zero N0 d s n hP _ ku kr
+  have alg : ∀ A X c : ℂ, c ≠ complex.zero → complex.mul A X = complex.mul (complex.mul A (complex.inv c)) (complex.mul c X)
+    intro A X c hc
+    have r : complex.mul (complex.mul A (complex.inv c)) (complex.mul c X) = complex.mul (complex.mul A X) (complex.mul (complex.inv c) c) := by ring
+    rw [r, complex.inv_mul_cancel c hc, complex.mul_one]
+  exact alg _ _ _ nz
+
+-- The same with arbitrary normalising scalars: ω_cg(g) ω_ch(h) f = (ω_cg(g) ω_ch(h) vac)(0) · ω_1(h g) f.
++ cwfc.omega_mul_scalars (N0 d s n : ℕ) (hP : cm_params N0 d) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gu : cm_adelic.left_unitary n g) (hu : cm_adelic.left_unitary n h)
+    (gr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (hr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i k))
+    (cg ch : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f)
+    (K1 : ℕ) (u1 : ℕ → (ℂ → ℝ) → ℕ → ℂ) (s1 : cwop.sources d (cm_N1 N0 s) n h f K1 u1)
+    (K2 : ℕ) (u2 : ℕ → (ℂ → ℝ) → ℕ → ℂ) (s2 : cwop.sources d (cm_N1 N0 s) n g (cwop.omega d (cm_N1 N0 s) n h ch K1 u1 f) K2 u2)
+    (K3 : ℕ) (u3 : ℕ → (ℂ → ℝ) → ℕ → ℂ) (s3 : cwop.sources d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) f K3 u3)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwop.omega d (cm_N1 N0 s) n g cg K2 u2 (cwop.omega d (cm_N1 N0 s) n h ch K1 u1 f) z =
+      complex.mul (cwfc.Om d (cm_N1 N0 s) n g cg (cwfc.Om d (cm_N1 N0 s) n h ch (cm_adelic.vacuum d (cm_N1 N0 s) n)) (fun _ _ => complex.zero)) (cwop.omega d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) complex.one K3 u3 f z)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have ku := cwfc.prod_unitary n h g hu gu
+  have kr := cwfc.prod_rep d (cm_N1 N0 s) n hF h g hr gr
+  have fF1 := cwfc.omega_fin d (cm_N1 N0 s) n hF h ch K1 u1 s1.rep f
+  have same1 : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y → cwop.omega d (cm_N1 N0 s) n h ch K1 u1 f y = cwfc.Om d (cm_N1 N0 s) n h ch f y
+    intro y hy
+    exact (cwfc.Om_eq N0 d s n hP h hu hr ch f hf K1 u1 s1 y hy).symm
+  rw [← cwfc.Om_eq N0 d s n hP g gu gr cg _ fF1 K2 u2 s2 z hz]
+  rw [cwfc.Om_congr N0 d s n hP g gu gr cg _ _ fF1 same1 z hz]
+  rw [← cwfc.Om_eq N0 d s n hP (fun w => cmat.mul n (h w) (g w)) ku kr complex.one f hf K3 u3 s3 z hz]
+  exact cwfc.group_law N0 d s n hP g h gu hu gr hr cg ch f hf z hz
+
+#axioms cwfc.act_ne_zero
+#axioms cwfc.act_compact
+#axioms cwfc.omega_mul
+#axioms cwfc.omega_mul_scalars
+
+-- σ(g, h) = 1 when h is in GL_n of the integers at every finite place (Lean `finProjAction_cocycle_eq_one_of_mem`).
++ cwfc.sigma_compact_right (N0 d s n : ℕ) (hP : cm_params N0 d) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gu : cm_adelic.left_unitary n g) (hu : cm_adelic.left_unitary n h)
+    (gr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (hr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i k))
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (h w)) :
+    cwfc.sigma N0 d s n g h = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have fv := cwfc.fin_vac d (cm_N1 N0 s) n hF
+  have ro := cwop.rep_zero d (cm_N1 N0 s) n hF
+  have ah := cwfc.act_compact N0 d s n hP h hu hr compact
+  have ak := (cwop.act_scalar.compact_factors N0 d s n hP g h gu hu compact gr hr).1
+  have same : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y → cwfc.Om d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) (cm_adelic.vacuum d (cm_N1 N0 s) n) y = cm_adelic.vacuum d (cm_N1 N0 s) n y
+    intro y hy
+    rw [cwfc.Om_eq N0 d s n hP h hu hr (cwop.act_scalar N0 d s n h) (cm_adelic.vacuum d (cm_N1 N0 s) n) fv 1 (fun _ _ _ => complex.zero) (cwop.sources_vac_compact N0 d s n hP h hu compact) y hy]
+    rw [cwop.omega_vac_compact N0 d s n hP h hu compact hr (cwop.act_scalar N0 d s n h) y hy, ah, complex.one_mul]
+  have fOh := cwfc.Om_fin N0 d s n hP h hu hr (cwop.act_scalar N0 d s n h) (cm_adelic.vacuum d (cm_N1 N0 s) n) fv
+  rw [cwfc.sigma_def, cwfc.Om_congr N0 d s n hP g gu gr (cwop.act_scalar N0 d s n g) _ (cm_adelic.vacuum d (cm_N1 N0 s) n) fOh same (fun _ _ => complex.zero) ro]
+  rw [cwfc.Om_vac_zero N0 d s n hP g gu gr (cwop.act_scalar N0 d s n g), ak]
+  exact complex.mul_inv_cancel _ (cwfc.act_ne_zero N0 d s n hP g gu gr)
+
+-- σ(g, h) = 1 when g is in GL_n of the integers at every finite place.
++ cwfc.sigma_compact_left (N0 d s n : ℕ) (hP : cm_params N0 d) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gu : cm_adelic.left_unitary n g) (hu : cm_adelic.left_unitary n h)
+    (gr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (hr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i k))
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (g w)) :
+    cwfc.sigma N0 d s n g h = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have fv := cwfc.fin_vac d (cm_N1 N0 s) n hF
+  have ro := cwop.rep_zero d (cm_N1 N0 s) n hF
+  have ag := cwfc.act_compact N0 d s n hP g gu gr compact
+  have ak := (cwop.act_scalar.compact_factors N0 d s n hP h g hu gu compact hr gr).2
+  have fG := cwfc.Om_fin N0 d s n hP h hu hr (cwop.act_scalar N0 d s n h) (cm_adelic.vacuum d (cm_N1 N0 s) n) fv
+  have sp := cwfc.src_spec N0 d s n hP g gu gr (cwfc.Om d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) (cm_adelic.vacuum d (cm_N1 N0 s) n)) fG
+  have agree : cwfc.Om d (cm_N1 N0 s) n g (cwop.act_scalar N0 d s n g) (cwfc.Om d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) (cm_adelic.vacuum d (cm_N1 N0 s) n)) (fun _ _ => complex.zero) = cwfc.Om d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero)
+    rw [cwfc.Om_scalar d (cm_N1 N0 s) n g (cwop.act_scalar N0 d s n g) (cwfc.Om d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) (cm_adelic.vacuum d (cm_N1 N0 s) n)) (fun _ _ => complex.zero), ag, complex.one_mul, cwfc.Om_def]
+    have a := cwop.omega_agree N0 d s n hP g gu compact gr (cwfc.Om d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) (cm_adelic.vacuum d (cm_N1 N0 s) n)) (cwfc.fin_repro N0 d s n hP _ fG) _ _ sp (fun _ _ => complex.zero) ro
+    rw [a, clus.act_def, ccpa.mv_zero]
+  rw [cwfc.sigma_def, agree, cwfc.Om_vac_zero N0 d s n hP h hu hr (cwop.act_scalar N0 d s n h), ak]
+  exact complex.mul_inv_cancel _ (cwfc.act_ne_zero N0 d s n hP h hu hr)
+
+#axioms cwfc.sigma_compact_right
+#axioms cwfc.sigma_compact_left
+
+-- The group law on Om with the saturation scalars:  Om_act(g) Om_act(h) f = σ(g, h) Om_act(h g) f.
++ cwfc.Om_mul (N0 d s n : ℕ) (hP : cm_params N0 d) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gu : cm_adelic.left_unitary n g) (hu : cm_adelic.left_unitary n h)
+    (gr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (hr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i k))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) n f) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwfc.Om d (cm_N1 N0 s) n g (cwop.act_scalar N0 d s n g) (cwfc.Om d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) f) z =
+      complex.mul (cwfc.sigma N0 d s n g h) (cwfc.Om d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w))) f z)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have ku := cwfc.prod_unitary n h g hu gu
+  have kr := cwfc.prod_rep d (cm_N1 N0 s) n hF h g hr gr
+  rw [cwfc.group_law N0 d s n hP g h gu hu gr hr (cwop.act_scalar N0 d s n g) (cwop.act_scalar N0 d s n h) f hf z hz]
+  rw [cwfc.Om_scalar d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w))) f z, cwfc.sigma_def]
+  have nz := cwfc.act_ne_zero N0 d s n hP _ ku kr
+  have alg : ∀ A X c : ℂ, c ≠ complex.zero → complex.mul A X = complex.mul (complex.mul A (complex.inv c)) (complex.mul c X)
+    intro A X c hc
+    have r : complex.mul (complex.mul A (complex.inv c)) (complex.mul c X) = complex.mul (complex.mul A X) (complex.mul (complex.inv c) c) := by ring
+    rw [r, complex.inv_mul_cancel c hc, complex.mul_one]
+  exact alg _ _ _ nz
+
++ cwfc.alg_cancel_right (X Y c : ℂ) (hc : c ≠ complex.zero) (e : complex.mul X c = complex.mul Y c) : X = Y
+  have a : X = complex.mul (complex.mul X c) (complex.inv c)
+    have r : complex.mul (complex.mul X c) (complex.inv c) = complex.mul X (complex.mul c (complex.inv c)) := by ring
+    rw [r, complex.mul_inv_cancel c hc, complex.mul_one]
+  have b : Y = complex.mul (complex.mul Y c) (complex.inv c)
+    have r : complex.mul (complex.mul Y c) (complex.inv c) = complex.mul Y (complex.mul c (complex.inv c)) := by ring
+    rw [r, complex.mul_inv_cancel c hc, complex.mul_one]
+  rw [a, b, e]
+
+-- THE 2-COCYCLE IDENTITY of σ (associativity of the operators):  σ(b, c) σ(a, c b) = σ(a, b) σ(b a, c).
++ cwfc.sigma_cocycle (N0 d s n : ℕ) (hP : cm_params N0 d) (a b c : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (au : cm_adelic.left_unitary n a) (bu : cm_adelic.left_unitary n b) (cu : cm_adelic.left_unitary n c)
+    (ar : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => a w i k))
+    (br : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => b w i k))
+    (cr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => c w i k)) :
+    complex.mul (cwfc.sigma N0 d s n b c) (cwfc.sigma N0 d s n a (fun w => cmat.mul n (c w) (b w))) =
+      complex.mul (cwfc.sigma N0 d s n a b) (cwfc.sigma N0 d s n (fun w => cmat.mul n (b w) (a w)) c)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have fv := cwfc.fin_vac d (cm_N1 N0 s) n hF
+  have ro := cwop.rep_zero d (cm_N1 N0 s) n hF
+  have cbu := cwfc.prod_unitary n c b cu bu
+  have cbr := cwfc.prod_rep d (cm_N1 N0 s) n hF c b cr br
+  have bau := cwfc.prod_unitary n b a bu au
+  have bar := cwfc.prod_rep d (cm_N1 N0 s) n hF b a br ar
+  have k1u := cwfc.prod_unitary n (fun w => cmat.mul n (c w) (b w)) a cbu au
+  have k1r := cwfc.prod_rep d (cm_N1 N0 s) n hF (fun w => cmat.mul n (c w) (b w)) a cbr ar
+  have fc := cwfc.Om_fin N0 d s n hP c cu cr (cwop.act_scalar N0 d s n c) (cm_adelic.vacuum d (cm_N1 N0 s) n) fv
+  have fbc := cwfc.Om_fin N0 d s n hP b bu br (cwop.act_scalar N0 d s n b) _ fc
+  have fcb := cwfc.Om_fin N0 d s n hP (fun w => cmat.mul n (c w) (b w)) cbu cbr (cwop.act_scalar N0 d s n (fun w => cmat.mul n (c w) (b w))) (cm_adelic.vacuum d (cm_N1 N0 s) n) fv
+  have inner : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y → cwfc.Om d (cm_N1 N0 s) n b (cwop.act_scalar N0 d s n b) (cwfc.Om d (cm_N1 N0 s) n c (cwop.act_scalar N0 d s n c) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul (cwfc.sigma N0 d s n b c) (cwfc.Om d (cm_N1 N0 s) n (fun w => cmat.mul n (c w) (b w)) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (c w) (b w))) (cm_adelic.vacuum d (cm_N1 N0 s) n) y)
+    intro y hy
+    exact cwfc.Om_mul N0 d s n hP b c bu cu br cr (cm_adelic.vacuum d (cm_N1 N0 s) n) fv y hy
+  have k1 : cwfc.Om d (cm_N1 N0 s) n a (cwop.act_scalar N0 d s n a) (cwfc.Om d (cm_N1 N0 s) n (fun w => cmat.mul n (c w) (b w)) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (c w) (b w))) (cm_adelic.vacuum d (cm_N1 N0 s) n)) (fun _ _ => complex.zero) = complex.mul (cwfc.sigma N0 d s n a (fun w => cmat.mul n (c w) (b w))) (cwfc.Om d (cm_N1 N0 s) n (fun w => cmat.mul n (cmat.mul n (c w) (b w)) (a w)) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (cmat.mul n (c w) (b w)) (a w))) (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero)) := cwfc.Om_mul N0 d s n hP a (fun w => cmat.mul n (c w) (b w)) au cbu ar cbr (cm_adelic.vacuum d (cm_N1 N0 s) n) fv (fun _ _ => complex.zero) ro
+  have k2a : cwfc.Om d (cm_N1 N0 s) n a (cwop.act_scalar N0 d s n a) (cwfc.Om d (cm_N1 N0 s) n b (cwop.act_scalar N0 d s n b) (cwfc.Om d (cm_N1 N0 s) n c (cwop.act_scalar N0 d s n c) (cm_adelic.vacuum d (cm_N1 N0 s) n))) (fun _ _ => complex.zero) = complex.mul (cwfc.sigma N0 d s n a b) (cwfc.Om d (cm_N1 N0 s) n (fun w => cmat.mul n (b w) (a w)) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (b w) (a w))) (cwfc.Om d (cm_N1 N0 s) n c (cwop.act_scalar N0 d s n c) (cm_adelic.vacuum d (cm_N1 N0 s) n)) (fun _ _ => complex.zero)) := cwfc.Om_mul N0 d s n hP a b au bu ar br _ fc (fun _ _ => complex.zero) ro
+  have k2b : cwfc.Om d (cm_N1 N0 s) n (fun w => cmat.mul n (b w) (a w)) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (b w) (a w))) (cwfc.Om d (cm_N1 N0 s) n c (cwop.act_scalar N0 d s n c) (cm_adelic.vacuum d (cm_N1 N0 s) n)) (fun _ _ => complex.zero) = complex.mul (cwfc.sigma N0 d s n (fun w => cmat.mul n (b w) (a w)) c) (cwfc.Om d (cm_N1 N0 s) n (fun w => cmat.mul n (c w) (cmat.mul n (b w) (a w))) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (c w) (cmat.mul n (b w) (a w)))) (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero)) := cwfc.Om_mul N0 d s n hP (fun w => cmat.mul n (b w) (a w)) c bau cu bar cr (cm_adelic.vacuum d (cm_N1 N0 s) n) fv (fun _ _ => complex.zero) ro
+  have fam : (fun w => cmat.mul n (c w) (cmat.mul n (b w) (a w))) = (fun w => cmat.mul n (cmat.mul n (c w) (b w)) (a w))
+    funext w
+    funext i
+    funext j
+    exact (cmat.mul_assoc n (c w) (b w) (a w) i j).symm
+  have k2u := cwfc.prod_unitary n c (fun w => cmat.mul n (b w) (a w)) cu bau
+  have k2r := cwfc.prod_rep d (cm_N1 N0 s) n hF c (fun w => cmat.mul n (b w) (a w)) cr bar
+  have ea : cwop.act_scalar N0 d s n (fun w => cmat.mul n (c w) (cmat.mul n (b w) (a w))) = cwop.act_scalar N0 d s n (fun w => cmat.mul n (cmat.mul n (c w) (b w)) (a w))
+    rw [fam]
+  have v1 : cwfc.Om d (cm_N1 N0 s) n (fun w => cmat.mul n (cmat.mul n (c w) (b w)) (a w)) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (cmat.mul n (c w) (b w)) (a w))) (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero) = cwop.act_scalar N0 d s n (fun w => cmat.mul n (cmat.mul n (c w) (b w)) (a w)) := cwfc.Om_vac_zero N0 d s n hP _ k1u k1r _
+  have v2 : cwfc.Om d (cm_N1 N0 s) n (fun w => cmat.mul n (c w) (cmat.mul n (b w) (a w))) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (c w) (cmat.mul n (b w) (a w)))) (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero) = cwop.act_scalar N0 d s n (fun w => cmat.mul n (c w) (cmat.mul n (b w) (a w))) := cwfc.Om_vac_zero N0 d s n hP _ k2u k2r _
+  have t1 := cwfc.Om_congr N0 d s n hP a au ar (cwop.act_scalar N0 d s n a) _ _ fbc inner (fun _ _ => complex.zero) ro
+  have sm := cwfc.Om_smul N0 d s n hP a au ar (cwop.act_scalar N0 d s n a) (cwfc.sigma N0 d s n b c) _ fcb (fun _ _ => complex.zero) ro
+  have T1 : cwfc.Om d (cm_N1 N0 s) n a (cwop.act_scalar N0 d s n a) (cwfc.Om d (cm_N1 N0 s) n b (cwop.act_scalar N0 d s n b) (cwfc.Om d (cm_N1 N0 s) n c (cwop.act_scalar N0 d s n c) (cm_adelic.vacuum d (cm_N1 N0 s) n))) (fun _ _ => complex.zero) = complex.mul (complex.mul (cwfc.sigma N0 d s n b c) (cwfc.sigma N0 d s n a (fun w => cmat.mul n (c w) (b w)))) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (cmat.mul n (c w) (b w)) (a w)))
+    rw [t1, sm, k1, v1]
+    ring
+  have T2 : cwfc.Om d (cm_N1 N0 s) n a (cwop.act_scalar N0 d s n a) (cwfc.Om d (cm_N1 N0 s) n b (cwop.act_scalar N0 d s n b) (cwfc.Om d (cm_N1 N0 s) n c (cwop.act_scalar N0 d s n c) (cm_adelic.vacuum d (cm_N1 N0 s) n))) (fun _ _ => complex.zero) = complex.mul (complex.mul (cwfc.sigma N0 d s n a b) (cwfc.sigma N0 d s n (fun w => cmat.mul n (b w) (a w)) c)) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (cmat.mul n (c w) (b w)) (a w)))
+    rw [k2a, k2b, v2, ea]
+    ring
+  have T3 : complex.mul (complex.mul (cwfc.sigma N0 d s n b c) (cwfc.sigma N0 d s n a (fun w => cmat.mul n (c w) (b w)))) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (cmat.mul n (c w) (b w)) (a w))) = complex.mul (complex.mul (cwfc.sigma N0 d s n a b) (cwfc.sigma N0 d s n (fun w => cmat.mul n (b w) (a w)) c)) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (cmat.mul n (c w) (b w)) (a w)))
+    rw [← T1, ← T2]
+  have nz := cwfc.act_ne_zero N0 d s n hP _ k1u k1r
+  exact cwfc.alg_cancel_right _ _ _ nz T3
+
+#axioms cwfc.Om_mul
+#axioms cwfc.sigma_cocycle

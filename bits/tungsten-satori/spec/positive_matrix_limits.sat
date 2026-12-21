@@ -1,0 +1,6 @@
+import modular.positive_matrix_limits
+
+#axioms cmat.psd.regular
+#axioms cmat.tends.pairing
+#axioms cmat.tends.psd
+#axioms cmat.tends.positive_unitary

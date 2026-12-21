@@ -1,0 +1,10 @@
+import modular.tensor_metric_basis
+
+#axioms cmat.tensor_family.zero
+#axioms cmat.tensor_family.step
+#axioms cmat.tensor_family.congr
+#axioms cmat.tensor_family.id
+#axioms cmat.tensor_family.mul
+#axioms cmat.tensor_family.adj
+#axioms cmat.metric_basis.gram
+#axioms cmat.metric_basis.tensor

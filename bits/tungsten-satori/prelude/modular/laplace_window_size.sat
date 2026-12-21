@@ -1,0 +1,55 @@
+-- Translation multiplies the size by at most the size of
+-- the translating element. On bounded sets the majorant is
+-- bounded away from zero.
+import modular.laplace_transport_limit
+
++ fcoord.together.product (n m : ℕ) (F G : α → ℕ → ℕ → ℂ) (x y z : α)
+    (a : cmat.eq_on n (F z) (cmat.mul n (F x) (F y)))
+    (b : cmat.eq_on m (G z) (cmat.mul m (G x) (G y))) :
+    (fcoord.together n m F G).size z≤(fcoord.together n m F G).size x*(fcoord.together n m F G).size y
+  simp only [fcoord.together.size]
+  rw [cmat.radius.congr n _ _ a,cmat.radius.congr m _ _ b]
+  have v := mul_nonneg.real _ _ (cmat.radius.nn n (F x)) (cmat.radius.nn m (G y))
+  have u := mul_nonneg.real _ _ (cmat.radius.nn m (G x)) (cmat.radius.nn n (F y))
+  linarith [cmat.radius.mul n (F x) (F y),cmat.radius.mul m (G x) (G y)]
+
++ LaplacePair.geometry.size_nn (P : LaplacePair α) (j : β → α) (x : β) :
+    0≤(P.both j).size x
+  unfold LaplacePair.both; rw [fcoord.together.size]
+  linarith [cmat.radius.nn (P.d+P.r) (P.first j x),cmat.radius.nn P.m (P.second j x)]
+
++ LaplacePair.geometry.size_move (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (x y : β) (cx : C x) (cy : C y) :
+    (P.both j).size (move x y)≤(P.both j).size y*(P.both j).size x
+  have a := LaplacePair.geometry.shift P l l2 C j move h g x y cx cy
+  have b := LaplacePair.factors.bounds P l l2 h
+  have u := cmat.radius.inv (P.d+P.r) P.sign b.hs (P.first j x) (h.H.2.1 (j x))
+  have v := cmat.radius.inv P.m P.sign2 b.hs2 (P.second j x) (h.H.2.2.1 (j x))
+  have r := cmat.radius.mul (P.d+P.r) (P.first j y) (cmat.inv (P.d+P.r) (P.first j x))
+  have s := cmat.radius.mul P.m (P.second j y) (cmat.inv P.m (P.second j x))
+  rw [←cmat.radius.congr _ _ _ a.1,u] at r
+  rw [←cmat.radius.congr _ _ _ a.2,v] at s
+  unfold LaplacePair.both; simp only [fcoord.together.size]
+  have p := mul_nonneg.real _ _ (cmat.radius.nn (P.d+P.r) (P.first j y)) (cmat.radius.nn P.m (P.second j x))
+  have q := mul_nonneg.real _ _ (cmat.radius.nn P.m (P.second j y)) (cmat.radius.nn (P.d+P.r) (P.first j x))
+  linarith
++ LaplacePair.majorant.low (P : LaplacePair α) (j : β → α)
+    (dim : 1≤P.d+P.r) (norm : ∀ a, P.decay a*cmat.radius (P.d+P.r) (P.j a)=2*sqrt ((P.d+P.r : ℕ) : ℝ))
+    (B : ℝ) (p : 0<B) (x : β) (nn : 0≤P.decay (j x)) (u : (P.both j).size x≤B) :
+    (1/B)^(8*P.N)≤P.majorant (j x)
+  have k := norm (j x)
+  have b : cmat.radius (P.d+P.r) (P.j (j x))≤B
+    unfold LaplacePair.both at u; rw [fcoord.together.size] at u
+    unfold LaplacePair.first at u; linarith [cmat.radius.nn P.m (P.second j x)]
+  have z := mul_le_mul_of_nonneg_left.real _ _ _ b nn
+  have r : 1/B≤P.decay (j x)
+    apply (div_le_iff.real _ _ _ p).mpr
+    linarith [(fcoord.root _ dim).1]
+  exact pow_le_pow_left.real (1/B) (P.decay (j x)) (8*P.N) (div_nonneg.real 1 B (by linarith) (by linarith)) r
++ LaplacePair.geometry.size_back (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (x y : β) (cx : C x) (cy : C y) :
+    (P.both j).size y≤(P.both j).size (move x y)*(P.both j).size x
+  have a := LaplacePair.geometry.actions P l l2 C j move h g
+  exact fcoord.together.product (P.d+P.r) P.m (P.first j) (P.second j) (move x y) x y (a.1 x y cx cy) (a.2 x y cx cy)

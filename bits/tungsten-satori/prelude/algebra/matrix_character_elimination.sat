@@ -1,0 +1,176 @@
+-- Isolate the last coordinate with two elementary operations.
+import algebra.matrix_character_descent
+
++ cmat.character.clear (E : ℂ → Prop) (F : csubfield E) (n : ℕ)
+    (A : (ℕ → ℕ → ℂ)) (a : cmat.gl_over E (n+1) A) (p : A n n≠complex.zero) :
+    ∃ B, cmat.gl_over E n B ∧ ∀ χ, cmat.character E (n+1) χ →
+      χ A=complex.mul (χ (cmat.dilate n (A n n))) (χ (cmat.block_ext n B))
+  have s : n<n+1 := by omega
+  have x := a.1 n s n s
+  have ix := F.2 _ x p
+  set u := fun i => complex.neg (complex.mul (A i n) (complex.inv (A n n))) with hu
+  set v := fun j => complex.neg (complex.mul (complex.inv (A n n)) (A n j)) with hv
+  have cu : ∀ i<n, E (u i)
+    intro i hi; rw [hu]; exact F.1.2.2.2.1 _ (F.1.2.2.2.2 _ _ (a.1 i (by omega) n s) ix)
+  have cv : ∀ j<n, E (v j)
+    intro j hj; rw [hv]; exact F.1.2.2.2.1 _ (F.1.2.2.2.2 _ _ ix (a.1 n s j (by omega)))
+  set C := cmat.mul (n+1) (cmat.elim_col_last n u) A with hc
+  set B := cmat.mul (n+1) C (cmat.elim_row_last n v) with hb
+  have left := cmat.gl_over.elim_col E F n u cu
+  have right := cmat.gl_over.elim_row E F n v cv
+  have c : cmat.gl_over E (n+1) C := by rw [hc]; exact cmat.gl_over.mul E F _ _ _ left a
+  have b : cmat.gl_over E (n+1) B := by rw [hb]; exact cmat.gl_over.mul E F _ _ _ c right
+  have last : ∀ j, C n j=A n j
+    intro j; rw [hc,cmat.mul_elim_col_last_left n u A n j s,if_neg (by omega)]
+  have nl : ∀ x y : ℂ, complex.mul (complex.neg x) y=complex.neg (complex.mul x y) := by intro x y; ring
+  have nr : ∀ x y : ℂ, complex.mul x (complex.neg y)=complex.neg (complex.mul x y) := by intro x y; ring
+  have col : ∀ i<n, B i n=complex.zero
+    intro i hi
+    rw [hb,cmat.mul_elim_row_last_right n v C i n s,if_neg (by omega),hc,cmat.mul_elim_col_last_left n u A i n (by omega),if_pos hi,hu]
+    rw [nl,complex.mul_assoc,complex.inv_mul_cancel _ p,complex.mul_one,complex.add_neg]
+  have row : ∀ j<n, B n j=complex.zero
+    intro j hj
+    rw [hb,cmat.mul_elim_row_last_right n v C n j (by omega),if_pos hj,last j,last n,hv]
+    rw [nr,←complex.mul_assoc,complex.mul_inv_cancel _ p,complex.one_mul,complex.add_neg]
+  have nn : B n n=A n n := by rw [hb,cmat.mul_elim_row_last_right n v C n n s,if_neg (by omega),last]
+  have top : cmat.gl_over E n B
+    refine ⟨by intro i hi j hj; exact b.1 i (by omega) j (by omega),?_⟩
+    intro z; apply b.2; rw [cmat.det_block_lower n B col,z,complex.mul_zero_r]
+  have e : cmat.eq_on (n+1) B (cmat.mul (n+1) (cmat.dilate n (A n n)) (cmat.block_ext n B))
+    intro i hi j hj; rw [cmat.dilate.left _ _ _ _ i j hi]
+    by_cases t : i=n
+    · rw [if_pos t,t,cmat.block_ext.last n B n j (by omega)]
+      unfold cmat.id
+      by_cases r : j=n
+      · rw [r,nn,if_pos (by rfl),complex.mul_one]
+      rw [row j (by omega),if_neg (by omega),complex.mul_zero_r]
+    rw [if_neg t,complex.one_mul]
+    by_cases r : j=n
+    · rw [r,col i (by omega),cmat.block_ext.last n B i n (by omega)]; unfold cmat.id; rw [if_neg t]
+    exact (cmat.block_ext.top n B i (by omega) j (by omega)).symm
+  refine ⟨B,top,?_⟩; intro χ h
+  have d := cmat.gl_over.dilate E F (n+1) n _ x p
+  have t := cmat.gl_over.block E F n B top
+  have value := h.same _ _ b (cmat.gl_over.mul E F _ _ _ d t) e
+  rw [h.mul _ _ d t,hb,h.mul _ _ c right,cmat.character.elim_row E F n χ h v cv,complex.mul_one,hc,h.mul _ _ left a,cmat.character.elim_col E F n χ h u cu,complex.one_mul] at value
+  rw [hb,hc]; exact value
+
++ cmat.character.pivot (E : ℂ → Prop) (F : csubfield E) (n : ℕ)
+    (A : (ℕ → ℕ → ℂ)) (a : cmat.gl_over E (n+1) A) :
+    ∃ B, cmat.gl_over E (n+1) B ∧ B n n≠complex.zero ∧ ∀ χ, cmat.character E (n+1) χ → χ A=χ B
+  by_cases nz : A n n≠complex.zero
+  · exact ⟨A,a,nz,by intro χ h; rfl⟩
+  have z : A n n=complex.zero := by by_contra ne; exact nz ne
+  have hit : ∃ i<n, A i n≠complex.zero
+    by_contra no; apply a.2; apply cmat.det_zero_last_col
+    intro i hi; by_cases t : i=n
+    · rw [t,z]
+    by_contra ne; exact no ⟨i,by omega,ne⟩
+  obtain ⟨i,hi,v⟩ := hit
+  set w := fun j => if j=i then complex.one else complex.zero with hw
+  have u : ∀ j<n, E (w j)
+    intro j hj; rw [hw]; by_cases e : j=i
+    · rw [if_pos e]; exact F.1.2.1
+    rw [if_neg e]; exact F.1.1
+  have l := cmat.gl_over.elim_row E F n w u
+  refine ⟨cmat.mul (n+1) (cmat.elim_row_last n w) A,cmat.gl_over.mul E F _ _ _ l a,?_,?_⟩
+  · have eq : cmat.mul (n+1) (cmat.elim_row_last n w) A n n=A i n
+      unfold cmat.mul; rw [csum.succ]
+      rw [z,complex.mul_zero_r,complex.add_zero,←csum.single n i (fun j => A j n) hi]
+      apply csum.congr; intro j hj
+      have r : cmat.elim_row_last n w n j=w j
+        unfold cmat.elim_row_last cmat.transpose cmat.elim_col_last
+        rw [if_neg (by omega),if_pos hj]
+      rw [r,hw]; by_cases t : j=i
+      · rw [if_pos t,if_pos t,complex.one_mul]
+      rw [if_neg t,if_neg t,complex.mul_zero_l]
+    rw [eq]; exact v
+  intro χ h; rw [h.mul _ _ l a,cmat.character.elim_row E F n χ h w u,complex.one_mul]
+
++ cmat.character.id (E : ℂ → Prop) (F : csubfield E) (n : ℕ)
+    (χ : ((ℕ → ℕ → ℂ) → ℂ)) (h : cmat.character E n χ) : χ cmat.id=complex.one
+  have a := cmat.gl_over.id E F n
+  have e := h.same _ _ (cmat.gl_over.mul E F _ _ _ a a) a (by intro i hi j hj; exact cmat.mul_id_left n cmat.id i j hi)
+  rw [h.mul _ _ a a] at e
+  have t : complex.mul (complex.inv (χ cmat.id)) (complex.mul (χ cmat.id) (χ cmat.id))=χ cmat.id
+    rw [←complex.mul_assoc,complex.inv_mul_cancel _ (h.nz _ a),complex.one_mul]
+  rw [e,complex.inv_mul_cancel _ (h.nz _ a)] at t; exact t.symm
+
++ cmat.character.ext (E : ℂ → Prop) (F : csubfield E) (n : ℕ) :
+    ∀ χ ψ : ((ℕ → ℕ → ℂ) → ℂ), cmat.character E n χ → cmat.character E n ψ →
+      (0<n → ∀ x, E x → x≠complex.zero → χ (cmat.dilate 0 x)=ψ (cmat.dilate 0 x)) →
+      ∀ A, cmat.gl_over E n A → χ A=ψ A
+  induction n with χ ψ h g eq A a n ih χ ψ h g eq A a
+  · have e : cmat.eq_on 0 A cmat.id := by intro i hi; omega
+    have id := cmat.gl_over.id E F 0
+    rw [h.same _ _ a id e,g.same _ _ a id e,cmat.character.id E F 0 χ h,cmat.character.id E F 0 ψ g]
+  · rw [succ_eq_add_one.nat] at h g eq a
+    obtain ⟨B,b,nz,e⟩ := cmat.character.pivot E F n A a
+    obtain ⟨M,m,r⟩ := cmat.character.clear E F n B b nz
+    have hx := b.1 n (by omega) n (by omega)
+    have agree : 0<n → ∀ x, E x → x≠complex.zero → χ (cmat.block_ext n (cmat.dilate 0 x))=ψ (cmat.block_ext n (cmat.dilate 0 x))
+      intro hn x u v
+      rw [cmat.character.block_dilate E F n χ h 0 hn x u v,cmat.character.block_dilate E F n ψ g 0 hn x u v]
+      exact eq (by omega) x u v
+    have top := ih (fun X => χ (cmat.block_ext n X)) (fun X => ψ (cmat.block_ext n X)) (cmat.character.block E F n χ h) (cmat.character.block E F n ψ g) agree M m
+    rw [e χ h,e ψ g,r χ h,r ψ g,top,cmat.character.dilate E F (n+1) χ h n 0 (by omega) (by omega) _ hx nz,cmat.character.dilate E F (n+1) ψ g n 0 (by omega) (by omega) _ hx nz,eq (by omega) _ hx nz]
+
++ cmat.gl_over.det_mem (E : ℂ → Prop) (F : csubfield E) (n : ℕ) :
+    ∀ A : (ℕ → ℕ → ℂ), (∀ i<n, ∀ j<n, E (A i j)) → E (cmat.det n A)
+  induction n with A h n ih A h
+  · rw [cmat.det_zero_eq]; exact F.1.2.1
+  · rw [succ_eq_add_one.nat] at h ⊢
+    rw [cmat.det_succ_eq]; apply csubring.csum_mem E F.1; intro j hj
+    have sign : E (csign (n+j))
+      unfold csign; by_cases e : (n+j)%2=0
+      · rw [if_pos e]; exact F.1.2.1
+      rw [if_neg e]; exact F.1.2.2.2.1 _ F.1.2.1
+    have minor : ∀ k<n, ∀ l<n, E (minor_mat A n j k l)
+      intro k hk l hl; unfold minor_mat; rw [if_pos hk]
+      by_cases e : l<j
+      · rw [if_pos e]; exact h k (by omega) l (by omega)
+      rw [if_neg e]; exact h k (by omega) (l+1) (by omega)
+    exact F.1.2.2.2.2 _ _ sign (F.1.2.2.2.2 _ _ (h n (by omega) j hj) (ih _ minor))
+
++ cmat.dilate.det (n k : ℕ) (x : ℂ) :
+    cmat.det n (cmat.dilate k x)=(if k<n then x else complex.one)
+  unfold cmat.dilate; rw [cmat.det_diag]
+  induction n with n ih
+  · rw [cprod_c.zero_eq,if_neg (by omega)]
+  · rw [succ_eq_add_one.nat,cprod_c.succ_eq,ih]
+    by_cases e : k<n
+    · rw [if_pos e,if_neg (by omega),if_pos (by omega),complex.mul_one]
+    rw [if_neg e,complex.one_mul]
+    by_cases a : n=k
+    · rw [if_pos a,if_pos (by omega)]
+    rw [if_neg a,if_neg (by omega)]
+
++ cmat.dilate.mul (n k : ℕ) (x y : ℂ) :
+    cmat.eq_on n (cmat.mul n (cmat.dilate k x) (cmat.dilate k y)) (cmat.dilate k (complex.mul x y))
+  intro i hi j hj; rw [cmat.dilate.right _ _ _ _ i j hj]
+  unfold cmat.dilate cmat.diag
+  by_cases e : i=j
+  · rw [if_pos e,if_pos e,e]
+    by_cases t : j=k
+    · rw [if_pos t,if_pos t,if_pos t]
+    rw [if_neg t,if_neg t,if_neg t,complex.mul_one]
+  rw [if_neg e,if_neg e,complex.mul_zero_l]
+
++ cmat.character.det (E : ℂ → Prop) (F : csubfield E) (n : ℕ)
+    (χ : ((ℕ → ℕ → ℂ) → ℂ)) (h : cmat.character E n χ) (A : (ℕ → ℕ → ℂ)) (a : cmat.gl_over E n A) :
+    χ A=χ (cmat.dilate 0 (cmat.det n A))
+  have diag : ∀ X, cmat.gl_over E n X → cmat.gl_over E n (cmat.dilate 0 (cmat.det n X))
+    intro X u
+    exact cmat.gl_over.dilate E F n 0 _ (cmat.gl_over.det_mem E F n X u.1) u.2
+  have t : cmat.character E n (fun X => χ (cmat.dilate 0 (cmat.det n X)))
+    refine ⟨?_,?_,?_⟩
+    · intro X u; exact h.nz _ (diag X u)
+    · intro X Y u v e; rw [cmat.det_congr n X Y e]
+    intro X Y u v; have l := diag X u; have r := diag Y v
+    have b := diag _ (cmat.gl_over.mul E F n X Y u v)
+    rw [cmat.det_mul] at b ⊢
+    have e := h.same _ _ (cmat.gl_over.mul E F n _ _ l r) b (cmat.dilate.mul n 0 _ _)
+    rw [←e,h.mul _ _ l r]
+  have same : 0<n → ∀ x, E x → x≠complex.zero → χ (cmat.dilate 0 x)=χ (cmat.dilate 0 (cmat.det n (cmat.dilate 0 x)))
+    intro hn x hx nz; rw [cmat.dilate.det,if_pos hn]
+  exact cmat.character.ext E F n χ (fun X => χ (cmat.dilate 0 (cmat.det n X))) h t same A a

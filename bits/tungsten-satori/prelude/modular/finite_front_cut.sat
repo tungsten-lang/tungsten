@@ -1,0 +1,55 @@
+-- A lattice cut for a transformation of the first block.
+import modular.finite_axis_columns
+import modular.finite_lattice_cut
+
++ cwct.columns.bounded (m r : ℕ) (pos : 0<r) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (fw : cfin_place w)
+    (a : cwct.bounded_at r (ccpa.ginv A) w) : cwct.bounded_at (m*r) (cwct.columns r A) w
+  obtain ⟨p,pw⟩ := fw; intro i hi j hj
+  rw [cwct.columns.kron]; unfold cmat.kron_rect cmat.transpose
+  have d := cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) m (i/r) ((div_lt_iff_lt_mul.nat i m r pos).mpr hi) (j/r) ((div_lt_iff_lt_mul.nat j m r pos).mpr hj)
+  exact nfres.mul_le_one p w pw _ _ d (a (j%r) (mod_lt.nat j r pos) (i%r) (mod_lt.nat i r pos))
+
++ cwct.columns.comparable (m r : ℕ) (pos : 0<r) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.comparable r A) :
+    cwct.comparable (m*r) (cwct.columns r A)
+  intro w fw; rw [cwct.columns.inverse]
+  obtain l | t := a w fw
+  · right; apply cwct.columns.bounded m r pos _ w fw; rw [cwun.ginv_ginv]; exact l
+  · left; exact cwct.columns.bounded m r pos _ w fw t
+
++ cwct.keep.front (n r : ℕ) (B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (unit : cm_adelic.left_unitary n B) (cmp : cwct.comparable n B)
+    (x y z : ((ℂ → ℝ) → ℕ → ℂ)) (near : cwop.near (n+r) x y)
+    (intg : cm_adelic.integral_at cfin_place (n+r) (clus.mv (n+r) (cwct.blocks n B (fun _ => cmat.id)) y))
+    (head : ∀ w, ∀ i<n, z w i=cwct.cut_vec (cwct.keep n B) x w i)
+    (tail : ∀ w, ∀ i<r, cm_adelic.tail n z w i=cm_adelic.tail n x w i ∨ cm_adelic.tail n z w i=complex.zero) :
+    let G := clus.mv (n+r) (cwct.blocks n B (fun _ => cmat.id)) in
+    cwop.near (n+r) x z ∧ cm_adelic.integral_at cfin_place (n+r) (G z) ∧ cm_adelic.integral_at cfin_place (n+r) (G (G z))
+  have h := (cwop.near.split_blocks n r x y).mp near
+  have iy : cm_adelic.integral_at cfin_place r (cm_adelic.tail n y)
+    intro w fw i hi; unfold cm_adelic.tail; rw [←cwct.blocks.fixed_tail n r B y w (n+i) (by omega) (by omega)]; exact intg w fw _ (by omega)
+  have ix := cwsc.int_of_near r _ _ iy (cwop.near_symm r _ _ h.2)
+  have iz : cm_adelic.integral_at cfin_place r (cm_adelic.tail n z)
+    intro w fw i hi; obtain l | t := tail w i hi
+    · rw [l]; exact ix w fw i hi
+    rw [t]; exact cwop.int_zero r w fw i hi
+  have it : cm_adelic.integral_at cfin_place n (clus.mv n B y)
+    intro w fw i hi; rw [←cwct.blocks.first n r B (fun _ => cmat.id) y w i hi]; exact intg w fw i (by omega)
+  have t := cwct.keep.pull n B unit cmp _ _ h.1 it
+  have e := clus.mv.congr_coordinates n B z _ head
+  have b : cm_adelic.integral_at cfin_place n (clus.mv n B z) := by rw [e]; exact t.2
+  constructor
+  · apply (cwop.near.split_blocks n r x z).mpr
+    refine ⟨?_,cwop.near_of_int r _ _ ix iz⟩
+    intro w fw i hi; unfold cm_adelic.shift; rw [head w i hi]; exact t.1 w fw i hi
+  have gz : cm_adelic.integral_at cfin_place (n+r) (clus.mv (n+r) (cwct.blocks n B (fun _ => cmat.id)) z)
+    apply (cm_adelic.integral_blocks cfin_place n r _).mpr; constructor
+    · intro w fw i hi; rw [cwct.blocks.first n r B _ _ w i hi]; exact b w fw i hi
+    · intro w fw i hi; unfold cm_adelic.tail; rw [cwct.blocks.fixed_tail n r B _ w (n+i) (by omega) (by omega)]; exact iz w fw i hi
+  refine ⟨gz,?_⟩
+  intro w fw i hi; by_cases l : i<n
+  · have eq := clus.mv.congr_coordinates n B (clus.mv (n+r) (cwct.blocks n B (fun _ => cmat.id)) z) (clus.mv n B z) (cwct.blocks.first n r B (fun _ => cmat.id) z)
+    rw [cwct.blocks.first n r B _ _ w i l,eq]; obtain ⟨p,pw⟩ := fw
+    by_cases a : cwct.bounded_at n B w
+    · exact ccpa.mv_int n p w pw B _ a (b w ⟨p,pw⟩) i l
+    rw [e,cwct.cut_vec.mv,cwct.cut_vec.mv]
+    unfold cwct.cut_vec cwct.keep; rw [if_neg a,complex.zero_mul,cpadic_place.zero p w pw]; norm_num
+  rw [cwct.blocks.fixed_tail n r B _ w i (by omega) hi]; exact gz w fw i hi

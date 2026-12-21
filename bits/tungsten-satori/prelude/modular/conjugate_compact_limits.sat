@@ -1,0 +1,55 @@
+-- Move conjugation through the finite rules and their limits.
+import modular.weight_adjoint
+import modular.normalized_polar_coefficient
+
++ ctends_to.adjoint (f : ℕ → ℂ) (v : ℂ) (h : ctends_to f v) :
+    ctends_to (fun i => complex.conj (f i)) (complex.conj v)
+  intro ε p; obtain ⟨N,k⟩ := h ε p
+  refine ⟨N,?_⟩; intro i hi; rw [←complex.conj_sub,complex.abs_conj]; exact k i hi
+
++ AmpRule.sum.adjoint (R : AmpRule α) (C : α → Prop) (p : R.positive C) (F : α → ℂ) :
+    R.sum (fun x => complex.conj (F x))=complex.conj (R.sum F)
+  unfold AmpRule.sum; rw [csum.conj]; apply csum.congr; intro i hi
+  obtain ⟨_,a,_,e⟩ := p.2 i hi
+  rw [e,complex.conj_mul,complex.conj_of_real]
+
+-> dsnear.mean (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (A B : Mat n n) (v : ℂ) : Prop :=
+  ctends_to (fun t => (cmat.compact.rule n s t).sum (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) A B)) v
+
++ dsnear.mean.transfer (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (A B P Q : Mat n n) (v : ℂ)
+    (h : dsnear.mean n s l A B v)
+    (agree : ∀ x, cmat.in_max_compact n s x →
+      dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) P Q x=
+      dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) A B x) :
+    dsnear.mean n s l P Q v
+  have e : (fun t => (cmat.compact.rule n s t).sum (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) P Q))=
+      (fun t => (cmat.compact.rule n s t).sum (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) A B))
+    funext t; exact AmpRule.sum.agree _ _ ((cmat.compact.rule.spec n s).pos t) _ _ agree
+  unfold dsnear.mean; rw [e]; exact h
+
++ dsnear.polar.unframed (n : ℕ) (w μ : ℕ → ℤ) (A x : Mat n n) :
+    dsnear.polar.term n w μ cmat.id A x=
+    complex.div (complex.of_real (complex.norm_sq (hmat.weight_minors n w x))) (hmat.weight_minors n (fun i => -μ i) (cmat.mul n (cmat.mul n (cmat.adj x) A) x))
+  have e : cmat.eq_on n (cmat.mul n cmat.id x) x := by intro i hi j hj; exact cmat.mul_id_left n x i j hi
+  unfold dsnear.polar.term; rw [hmat.weight_minors.congr n w _ _ e,complex.mul_conj]
+
++ dsnear.polar.adjoint (n : ℕ) (w μ : ℕ → ℤ) (A x : Mat n n) :
+    dsnear.polar.term n w μ cmat.id (cmat.adj A) x=complex.conj (dsnear.polar.term n w μ cmat.id A x)
+  have e : cmat.adj (cmat.mul n (cmat.mul n (cmat.adj x) A) x)=cmat.mul n (cmat.mul n (cmat.adj x) (cmat.adj A)) x
+    have b : cmat.adj (cmat.mul n (cmat.adj x) A)=cmat.mul n (cmat.adj A) x
+      have r : cmat.adj (cmat.adj x)=x := by funext i; funext j; exact cmat.adj_adj x i j
+      funext i; funext j; rw [cmat.adj_mul,r]
+    funext i; funext j; rw [cmat.adj_mul,b,cmat.mul_assoc]
+  rw [dsnear.polar.unframed,dsnear.polar.unframed,←e,hmat.weight_minors.adjoint,←complex.div_conj_all,complex.conj_of_real]
+
++ dsnear.mean.adjoint (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (A : Mat n n) (v : ℂ) (h : dsnear.mean n s l cmat.id A v) :
+    dsnear.mean n s l cmat.id (cmat.adj A) (complex.conj v)
+  set F := dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) cmat.id A with hf
+  have e : (fun t => (cmat.compact.rule n s t).sum (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) cmat.id (cmat.adj A)))=
+      (fun t => complex.conj ((cmat.compact.rule n s t).sum F))
+    funext t
+    have p := (cmat.compact.rule.spec n s).pos t
+    rw [←AmpRule.sum.adjoint _ _ p F,hf]
+    apply AmpRule.sum.agree _ _ p; intro x hx; exact dsnear.polar.adjoint n _ _ A x
+  unfold dsnear.mean; rw [e,hf]; unfold dsnear.mean at h
+  exact ctends_to.adjoint _ v h

@@ -1,0 +1,6 @@
+import modular.triangular_weight_shift
+
+#axioms hmat.czpow.identity
+#axioms hds.diag_char.unipotent
+#axioms dsnear.upper.trivial
+#axioms dsnear.upper.mean

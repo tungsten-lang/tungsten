@@ -1,0 +1,62 @@
+-- At time t, take a largest separated list inside a window of
+-- radius 2W. Normalize by the packing number of the fixed ball
+-- at the same separation scale.
+import modular.laplace_window_packing
+
++ packing.windows.exists (C B D : α → Prop) (E : α → α → Prop) (K : ℝ)
+    (pack : rule_packing C D E K) (sub : ∀ x, C x → B x → D x) (a : α) (c : C a) (b : B a) :
+    ∃ m n : ℕ, ∃ F G : ℕ → α, packing.windows C B D E m n F G
+  have bd : rule_packing (fun x => C x ∧ B x) (fun x => C x ∧ B x) E K
+    intro n F mem sep
+    apply pack n F _ sep
+    intro i hi; have p := (mem i hi).1; exact ⟨p.1,sub _ p.1 p.2⟩
+  have big : rule_packing (fun x => C x ∧ D x) (fun x => C x ∧ D x) E K
+    intro n F mem sep; exact pack n F (fun i hi => (mem i hi).1) sep
+  obtain ⟨m,F,k,u,v⟩ := packing.largest (fun x => C x ∧ B x) E K bd a ⟨c,b⟩
+  obtain ⟨n,G,t,p,q⟩ := packing.largest (fun x => C x ∧ D x) E K big a ⟨c,sub a c b⟩
+  exact ⟨m,n,F,G,k,t,u,v,p,q⟩
+
+-> LaplacePair.extent (P : LaplacePair α) (t : ℕ) : ℝ := (t : ℝ)+P.beta+2*P.beta*P.inner_scale
+
++ LaplacePair.extent.bounds (P : LaplacePair α) (b : 2400≤P.beta) (t : ℕ) :
+    P.beta≤P.extent t ∧ (t : ℝ)≤P.extent t ∧ 2*P.beta*P.inner_scale≤200*(P.extent t)^5
+  have a := (LaplacePair.inner_scale.bound P b).1
+  have h : 0≤2*P.beta*P.inner_scale := by positivity
+  have z : 0≤(t : ℝ) := by positivity
+  have u : P.beta≤P.extent t := by unfold LaplacePair.extent; linarith
+  have k := pow_le_pow_right.real (P.extent t) 1 5 (by linarith) (by omega)
+  rw [pow_one.real] at k
+  have v : 2*P.beta*P.inner_scale≤P.extent t := by unfold LaplacePair.extent; linarith
+  refine ⟨u,?_,by linarith⟩; unfold LaplacePair.extent; linarith
+
+-> LaplacePair.separated (P : LaplacePair α) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (t : ℕ) (S : AmpRule β) : Prop :=
+  ∃ m n : ℕ, ∃ F G : ℕ → β,
+    packing.windows C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)^5)) m n F G ∧
+    S=packing.scaled m n G
+
+-> LaplacePair.sample (P : LaplacePair α) (C : β → Prop) (j : β → α) (move : β → β → β) (t : ℕ) : AmpRule β :=
+  choice (fun S => P.separated C j move t S)
++ LaplacePair.geometry.in_window (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (W : ℝ) (w : P.beta≤W) (x : β) (c : C x) (b : P.ball j x) :
+    P.window j W x
+  unfold LaplacePair.window; linarith [(LaplacePair.geometry.base_size P l l2 C j move h g x c b).2]
+
++ LaplacePair.sample.spec (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (b : 2400≤P.beta) (a : β) (ca : C a) (ba : P.ball j a) (t : ℕ) :
+    P.separated C j move t (P.sample C j move t)
+  have w := (LaplacePair.extent.bounds P b t).1
+  have pack := LaplacePair.geometry.window_pack P l l2 C j move h g (P.extent t) (by linarith)
+  have sub := LaplacePair.geometry.in_window P l l2 C j move h g (P.extent t) w
+  obtain ⟨m,n,F,G,u⟩ := packing.windows.exists C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)^5)) _ pack sub a ca ba
+  unfold LaplacePair.sample
+  apply choice.spec (fun S => P.separated C j move t S)
+  exact ⟨packing.scaled m n G,m,n,F,G,u,by rfl⟩
+
++ LaplacePair.separated.positive (P : LaplacePair α) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (t : ℕ) (S : AmpRule β) (u : P.separated C j move t S) :
+    S.positive C
+  obtain ⟨m,n,F,G,v,e⟩ := u; rw [e]
+  exact packing.windows.positive C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)^5)) m n F G v

@@ -1,0 +1,823 @@
+-- The frame product is the theta function of an explicit test (brief RA2; removes the Fourier-inversion hypothesis
+-- `crp.fourier_inversion` from the resolution-product existence theorem of modular/cm_resolution_product.sat).
+--
+-- Model.  As in modular/cm_resolution_product.sat: E = cm_field d N1, X = φ(N1) n coordinates, factors i = j n + k < J n of
+-- degree m_j, linear forms A_i = `crp.form d N1 n (crp.sc d b) w i`, pulled-back product S = `crp.prod_fun`.  Every
+-- factor is assumed to be given by its Fock (Bargmann) lattice-sum expansion (the interface with
+-- analysis/cm_fock_sections.sat, brief RA1, whose definitions `cxt.term`, `cxt.lat` are copied here literally):
+--     f_i(z) = ∑_{x ∈ (1/m_i)Λ} c_i(x) exp(−a_i |x|²/2 + a_i conj(x) z),   a_i = π m_i / A,  A = cth_area w1 w2.
+-- Expanding the product, ∏_i f_i(A_i y) = ∑_x ∏_i c_i(x_i) exp(−∑ a_i|x_i|²/2 + ∑ a_i conj(x_i) A_i y) over tuples
+-- x = (x_i) (`cxt.tup`); the linear part is ⟨u(x), y⟩ with u(x) = ∑_i a_i x_i conj(coeff_i), and u(x) = A γ(x) for the
+-- explicit rational vector γ(x)_k = ∑_j (a_j x_(jn+k) conj(b/κ)/κ) w_j (`cxt.gam`; the coefficients lie in K because the CM
+-- lattice is K·a).  Regrouping the tuples by γ (Fubini over the fibres, `cfam_sum.fiber`) gives
+--     S(y) = ∑_γ C(γ) vac(Aγ) e^⟨Aγ, y⟩,   C(γ) = ∑_{γ(x) = γ} ∏_i c_i(x_i) exp(−∑ a_i|x_i|²/2) / vac(Aγ),
+-- the theta function `ctd.theta` of the explicit test F(Fn γ) = C(γ) (`cxt.test`; Fn = cm_adelic.diagonal is injective).
+--
+-- This module proves:
+--   1. Finite products of absolutely summable unordered sums are the sums over the product family (`cxt.prod_sum`,
+--      by induction from `cfam_sum.prod`; the regrouping over fibres is `cfam_sum.fiber` of analysis/family_sum.sat).
+--   2. The algebra: the coefficients of γ(x) lie in K (`cxt.cf_quad`), γ(x) is rational (`cxt.gam_rat`), A γ(x) = u(x)
+--      (`cxt.u_coord`), ∑_i a_i conj(x_i) A_i(y) = ⟨Aγ(x), y⟩ (`cxt.adjoint`), the product term is the Bargmann kernel
+--      at Aγ(x) times the weight (`cxt.ptm_eq`), Fn is injective and F(Fn γ) = C(γ) (`cxt.diag_inj`, `cxt.test_at`).
+--   3. `cxt.prod_fun_eq_theta_of` (general form) and `cxt.prod_fun_eq_theta`: under the hypotheses of
+--      `crp.exists_is_resolution_product_of_is_tight_frame` (without `crp.fourier_inversion`) and the Fock expansions of
+--      the factors (absolutely summable at every point), the explicit test `cxt.test` has ∀ y, ctd.theta F y = S(y).
+--   4. `cxt.exists_is_resolution_product_of_is_tight_frame`, `cxt.theta_product_of_expansions`,
+--      `cxt.theta_product_cm_curve_of_expansions`: the existence theorems with the expansions in place of
+--      `crp.fourier_inversion` (via `crp.resolution_product_of_theta_eq` / `crp.theta_product_of_theta_eq`), for the
+--      explicit test, assuming its lattice charts at rational translates (hypothesis `hch`, see below).
+--   5. Toward the charts: `cxt.test_support` (F vanishes off the γ(x)), `cxt.energy_le` (|Aγ(x)|² ≤ ∑_i a_i|x_i|², by
+--      tightness) and `cxt.wgt_abs_le` (|weight(x)| ≤ |∏_i c_i(x_i)|).
+--
+-- NOT PROVED.  (a) The lattice charts `crp.charted` of the explicit test at rational translates (brief item 3) remain a
+-- hypothesis of the existence theorems: they need a ℤ-basis of the lattice spanned by the γ(x) and a rational translate,
+-- the nondegeneracy of the CM-type embedding of Eⁿ (a MetricFrame with positive Gram matrix), and a bound on C(γ) uniform
+-- in γ (a Gaussian sum over a translate of the kernel lattice of γ).  No `cthj.lattice_enum` has been constructed for the
+-- rational vectors anywhere in Satori's prelude yet.  (b) Test-level invariance (brief item 5: `cfi.diag_inv` and
+-- invariance under `ctd.fin_heis` along δ̄ 𝔞₀ⁿ).  Caveat: the support of F is the lattice of the γ(x), which need not be
+-- stable under 𝔞₀ⁿ, so `cfi.diag_inv` can fail for F itself; the invariance along δ̄ 𝔞₀ⁿ should follow from the theta
+-- law of the c_i (the frame values of δ̄ 𝔞₀ⁿ lie in Λ, `crp.shift_mem_star`) but is not proved.  (c) Absolute
+-- summability of the Fock series is a hypothesis (`habs`); analysis/cm_fock_sections.sat (RA1) proves it from bounded c.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_resolution_product
+
+-- ====================================================================================
+-- SECTION 0: THE INTERFACE WITH analysis/cm_fock_sections.sat (definitions copied literally)
+-- ====================================================================================
+
+-- The Fock term c(x) exp(−a|x|²/2 + a conj(x) z) of the lattice-sum expansion.
+-> cxt.term (a : ℝ) (c : ℂ → ℂ) (z x : ℂ) : ℂ :=
+  complex.mul (c x) (complex.exp (complex.add (complex.neg (complex.of_real (a * complex.norm_sq x / 2))) (complex.mul (complex.of_real a) (complex.mul (complex.conj x) z))))
+
+-- The lattice (1/m)Λ.
+-> cxt.lat (w1 w2 : ℂ) (m : ℕ) (x : ℂ) : Prop :=
+  clattice (complex.mul (complex.inv (complex.of_real (m : ℝ))) w1) (complex.mul (complex.inv (complex.of_real (m : ℝ))) w2) x
+
+-- ====================================================================================
+-- SECTION 1: FINITE PRODUCTS OF UNORDERED SUMS
+-- ====================================================================================
+
+-- The product family: tuples x with x_i ∈ P_i for i < I and x_i = 0 beyond.
+-> cxt.pfam (I : ℕ) (P : ℕ → ℂ → Prop) (x : ℕ → ℂ) : Prop := (∀ i < I, P i (x i)) ∧ ∀ i : ℕ, I ≤ i → x i = complex.zero
+
+-- Appending the entry b at position I.
+-> cxt.snoc (I : ℕ) (a : ℕ → ℂ) (b : ℂ) (i : ℕ) : ℂ := if i = I then b else a i
+
++ cxt.pfam_succ (I : ℕ) (P : ℕ → ℂ → Prop) (x : ℕ → ℂ) :
+    cxt.pfam (I + 1) P x ↔ ∃ (a : ℕ → ℂ) (b : ℂ), cxt.pfam I P a ∧ P I b ∧ x = cxt.snoc I a b
+  constructor
+  · intro hx
+    refine ⟨cxt.snoc I x complex.zero, x I, ?_, hx.1 I (by omega), ?_⟩
+    · constructor
+      · intro i hi
+        have ne : ¬ (i = I) := by omega
+        unfold cxt.snoc; rw [if_neg ne]; exact hx.1 i (by omega)
+      · intro i hi
+        unfold cxt.snoc
+        by_cases e : i = I
+        · rw [if_pos e]
+        · rw [if_neg e]; exact hx.2 i (by omega)
+    · funext i
+      unfold cxt.snoc
+      by_cases e : i = I
+      · rw [if_pos e, e]
+      · rw [if_neg e, if_neg e]
+  · intro hx
+    obtain ⟨a, b, ha, hb, e⟩ := hx
+    rw [e]
+    constructor
+    · intro i hi
+      unfold cxt.snoc
+      by_cases c : i = I
+      · rw [if_pos c, c]; exact hb
+      · rw [if_neg c]; exact ha.1 i (by omega)
+    · intro i hi
+      have ne : ¬ (i = I) := by omega
+      unfold cxt.snoc; rw [if_neg ne]; exact ha.2 i (by omega)
+
++ cxt.snoc_inj (I : ℕ) (P : ℕ → ℂ → Prop) (a a' : ℕ → ℂ) (b b' : ℂ) (ha : cxt.pfam I P a) (ha' : cxt.pfam I P a')
+    (e : cxt.snoc I a b = cxt.snoc I a' b') : a = a' ∧ b = b'
+  have eI : cxt.snoc I a b I = cxt.snoc I a' b' I := by rw [e]
+  unfold cxt.snoc at eI
+  refine ⟨?_, eI⟩
+  funext i
+  by_cases c : i = I
+  · rw [ha.2 i (by omega), ha'.2 i (by omega)]
+  · have ei : cxt.snoc I a b i = cxt.snoc I a' b' i := by rw [e]
+    unfold cxt.snoc at ei
+    rw [if_neg c, if_neg c] at ei
+    exact ei
+
++ cxt.snoc_prod (I : ℕ) (g : ℕ → ℂ → ℂ) (a : ℕ → ℂ) (b : ℂ) :
+    cprod_c (I + 1) (fun i => g i (cxt.snoc I a b i)) = complex.mul (cprod_c I (fun i => g i (a i))) (g I b)
+  rw [cprod_c.succ_eq]
+  have e1 : cprod_c I (fun i => g i (cxt.snoc I a b i)) = cprod_c I (fun i => g i (a i))
+    apply cprod_c.congr; intro i hi
+    have ne : ¬ (i = I) := by omega
+    unfold cxt.snoc; rw [if_neg ne]
+  have e2 : cxt.snoc I a b I = b
+    unfold cxt.snoc
+    trivial
+  rw [e1, e2]
+
++ cxt.pfam_zero (P : ℕ → ℂ → Prop) (x : ℕ → ℂ) : cxt.pfam 0 P x ↔ x = (fun _ => complex.zero)
+  constructor
+  · intro hx; funext i; exact hx.2 i (by omega)
+  · intro e; rw [e]
+    constructor
+    · intro i hi; omega
+    · intro i hi; trivial
+
+-- A finite product of absolutely summable unordered sums is the (absolutely summable) sum over the product family.
++ cxt.prod_sum (P : ℕ → ℂ → Prop) (g : ℕ → ℂ → ℂ) :
+    ∀ I : ℕ, (∀ i < I, ∃ B : ℝ, cfam_abs (P i) (g i) B) →
+      (∃ B : ℝ, cfam_abs (cxt.pfam I P) (fun x => cprod_c I (fun i => g i (x i))) B) ∧
+        cfam_sum (cxt.pfam I P) (fun x => cprod_c I (fun i => g i (x i))) (cprod_c I (fun i => cthj.usum (P i) (g i)))
+  intro I
+  induction I with hB r ih hB
+  · have hl : cfam_list (cxt.pfam 0 P) 1 (fun _ => (fun _ => complex.zero))
+      constructor
+      · intro j hj; exact (cxt.pfam_zero P (fun _ => complex.zero)).mpr (by rfl)
+      · intro i hi j hj hij; omega
+    have hall : ∀ x : ℕ → ℂ, cxt.pfam 0 P x → ∃ j < 1, (fun (_ : ℕ) => (fun (_ : ℕ) => complex.zero)) j = x
+      intro x hx
+      refine ⟨0, by omega, ?_⟩
+      rw [(cxt.pfam_zero P x).mp hx]
+    have hs := cfam_sum.finite (cxt.pfam 0 P) (fun x => cprod_c 0 (fun i => g i (x i))) 1 (fun _ => (fun _ => complex.zero)) hl hall
+    have ha := cfam_abs.finite (cxt.pfam 0 P) (fun x => cprod_c 0 (fun i => g i (x i))) 1 (fun _ => (fun _ => complex.zero)) hl hall
+    have e1 : csum 1 (fun j => (fun x => cprod_c 0 (fun i => g i (x i))) ((fun (_ : ℕ) => (fun (_ : ℕ) => complex.zero)) j)) = complex.add (csum 0 (fun j => (fun x => cprod_c 0 (fun i => g i (x i))) ((fun (_ : ℕ) => (fun (_ : ℕ) => complex.zero)) j))) ((fun x => cprod_c 0 (fun i => g i (x i))) ((fun (_ : ℕ) => (fun (_ : ℕ) => complex.zero)) 0)) := csum.succ 0 _
+    rw [e1, csum.zero, cprod_c.zero_eq, complex.zero_add] at hs
+    rw [cprod_c.zero_eq]
+    exact ⟨⟨∑ j < 1, complex.abs ((fun x => cprod_c 0 (fun i => g i (x i))) ((fun (_ : ℕ) => (fun (_ : ℕ) => complex.zero)) j)), ha⟩, hs⟩
+  · rw [succ_eq_add_one.nat] at hB ⊢
+    have hB' : ∀ i < r, ∃ B : ℝ, cfam_abs (P i) (g i) B
+      intro i hi; exact hB i (by omega)
+    obtain ⟨ihA, ihS⟩ := ih hB'
+    obtain ⟨B1, hB1⟩ := ihA
+    obtain ⟨B2, hB2⟩ := hB r (by omega)
+    obtain ⟨S2, hS2⟩ := cfam_abs.exists_sum (P r) (g r) B2 hB2
+    have hu : cthj.usum (P r) (g r) = S2 := cthj.usum_eq (P r) (g r) S2 hS2
+    have hinj : ∀ (a a' : ℕ → ℂ) (b b' : ℂ), cxt.pfam r P a → cxt.pfam r P a' → P r b → P r b' → cxt.snoc r a b = cxt.snoc r a' b' → a = a' ∧ b = b'
+      intro a a' b b' ha ha' hb hb' e
+      exact cxt.snoc_inj r P a a' b b' ha ha' e
+    have hR : ∀ x : ℕ → ℂ, cxt.pfam (r + 1) P x ↔ ∃ (a : ℕ → ℂ) (b : ℂ), cxt.pfam r P a ∧ P r b ∧ x = cxt.snoc r a b
+      intro x; exact cxt.pfam_succ r P x
+    have hh : ∀ (a : ℕ → ℂ) (b : ℂ), cxt.pfam r P a → P r b → (fun x => cprod_c (r + 1) (fun i => g i (x i))) (cxt.snoc r a b) = complex.mul ((fun x => cprod_c r (fun i => g i (x i))) a) (g r b)
+      intro a b ha hb; exact cxt.snoc_prod r g a b
+    have hS := cfam_sum.prod (cxt.pfam r P) (P r) (cxt.pfam (r + 1) P) (cxt.snoc r) (fun x => cprod_c r (fun i => g i (x i))) (g r) (fun x => cprod_c (r + 1) (fun i => g i (x i))) hinj hR hh B1 B2 (cprod_c r (fun i => cthj.usum (P i) (g i))) S2 hB1 hB2 ihS hS2
+    have hA := cfam_abs.prod (cxt.pfam r P) (P r) (cxt.pfam (r + 1) P) (cxt.snoc r) (fun x => cprod_c r (fun i => g i (x i))) (g r) (fun x => cprod_c (r + 1) (fun i => g i (x i))) hinj hR hh B1 B2 hB1 hB2
+    rw [cprod_c.succ_eq, hu]
+    exact ⟨⟨B1 * B2, hA⟩, hS⟩
+
+#axioms cxt.prod_sum
+
+-- ====================================================================================
+-- SECTION 2: THE RATIONAL VECTOR γ(x) OF A TUPLE
+-- ====================================================================================
+
+-- Tuples x = (x_i)_(i < J n) with x_i ∈ (1/m_(i/n))Λ (and x_i = 0 beyond).
+-> cxt.tup (n J : ℕ) (w1 w2 : ℂ) (m : ℕ → ℕ) (x : ℕ → ℂ) : Prop := cxt.pfam (J * n) (fun i => cxt.lat w1 w2 (m (i / n))) x
+
+-- The coefficient a_j x_(jn+k) conj(b/κ)/κ of w_j in γ(x)_k (a_j = π m_j / A).
+-> cxt.cf (d n : ℕ) (b : ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (x : ℕ → ℂ) (j k : ℕ) : ℂ :=
+  complex.mul (complex.of_real (pi * (m j : ℝ) / cth_area w1 w2)) (complex.mul (x (j * n + k)) (complex.mul (complex.conj (crp.sc d b)) (complex.inv (ctd.kap d))))
+
+-- The rational vector γ(x): γ(x)_k = ∑_j cf_jk w_j for k < n, 0 beyond.
+-> cxt.gam (d n J : ℕ) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (x : ℕ → ℂ) (k : ℕ) : ℂ :=
+  if k < n then csum J (fun j => complex.mul (cxt.cf d n b w1 w2 m x j k) (w j)) else complex.zero
+
++ cxt.alg1 (P S K Bm Mr : ℂ) (h1 : complex.mul P (complex.mul (complex.mul (complex.conj S) S) Mr) = complex.one)
+    (h2 : complex.mul (complex.inv K) K = complex.one) (hb : complex.mul S K = Bm) :
+    complex.mul (complex.mul P (complex.mul (complex.conj S) (complex.inv K))) (complex.mul Bm Mr) = complex.one
+  rw [← hb]
+  calc complex.mul (complex.mul P (complex.mul (complex.conj S) (complex.inv K))) (complex.mul (complex.mul S K) Mr)
+        = complex.mul (complex.mul P (complex.mul (complex.mul (complex.conj S) S) Mr)) (complex.mul (complex.inv K) K) := by ring
+    _ = complex.one := by rw [h1, h2, complex.one_mul]
+
+-- Q = (π/A) conj(b/κ)/κ is the inverse of b M when A = |b|² M √d/2.
++ cxt.Q_mul (d M : ℕ) (b : ℂ) (area : ℝ) (hd : 1 ≤ d) (h_area : area = complex.norm_sq b * (M : ℝ) * sqrt (d : ℝ) / 2) (hpos : area ≠ 0) :
+    complex.mul (complex.mul (complex.of_real (pi / area)) (complex.mul (complex.conj (crp.sc d b)) (complex.inv (ctd.kap d)))) (complex.mul b (complex.of_real (M : ℝ))) = complex.one
+  have k0 := crp.kap_ne_zero d hd
+  have k1 := complex.inv_mul_cancel (ctd.kap d) k0
+  have sck : complex.mul (crp.sc d b) (ctd.kap d) = b
+    unfold crp.sc; rw [complex.mul_assoc, k1, complex.mul_one]
+  have sc1 := crp.scale_const d M b area h_area hpos
+  exact cxt.alg1 (complex.of_real (pi / area)) (crp.sc d b) (ctd.kap d) b (complex.of_real (M : ℝ)) sc1 k1 sck
+
++ cxt.alg2 (Q u y Mr a b cd : ℂ) (hQ : complex.mul Q (complex.mul b Mr) = complex.one) (ha : a = complex.mul u y)
+    (hb : complex.mul b cd = a) (hz : complex.mul y Mr ≠ complex.zero) :
+    complex.mul Q u = complex.mul cd (complex.inv (complex.mul y Mr))
+  have e1 : complex.mul (complex.mul Q u) (complex.mul y Mr) = cd
+    calc complex.mul (complex.mul Q u) (complex.mul y Mr) = complex.mul Q (complex.mul (complex.mul u y) Mr) := by ring
+      _ = complex.mul Q (complex.mul a Mr) := by rw [ha]
+      _ = complex.mul Q (complex.mul (complex.mul b cd) Mr) := by rw [hb]
+      _ = complex.mul (complex.mul Q (complex.mul b Mr)) cd := by ring
+      _ = cd := by rw [hQ, complex.one_mul]
+  calc complex.mul Q u = complex.mul (complex.mul Q u) (complex.mul (complex.mul y Mr) (complex.inv (complex.mul y Mr))) := by rw [complex.mul_inv_cancel (complex.mul y Mr) hz, complex.mul_one]
+    _ = complex.mul (complex.mul (complex.mul Q u) (complex.mul y Mr)) (complex.inv (complex.mul y Mr)) := by ring
+    _ = complex.mul cd (complex.inv (complex.mul y Mr)) := by rw [e1]
+
++ cxt.alg3 (Mr Mi P Q w1 w2 : ℂ) (h : complex.mul Mr Mi = complex.one) :
+    complex.mul Mr (complex.add (complex.mul P (complex.mul Mi w1)) (complex.mul Q (complex.mul Mi w2))) = complex.add (complex.mul P w1) (complex.mul Q w2)
+  calc complex.mul Mr (complex.add (complex.mul P (complex.mul Mi w1)) (complex.mul Q (complex.mul Mi w2)))
+        = complex.mul (complex.mul Mr Mi) (complex.add (complex.mul P w1) (complex.mul Q w2)) := by ring
+    _ = complex.add (complex.mul P w1) (complex.mul Q w2) := by rw [h, complex.one_mul]
+
+-- m x ∈ Λ for x ∈ (1/m)Λ, m ≥ 1.
++ cxt.lat_mul (w1 w2 : ℂ) (m : ℕ) (hm : 1 ≤ m) (x : ℂ) (hx : cxt.lat w1 w2 m x) : clattice w1 w2 (complex.mul (complex.of_real (m : ℝ)) x)
+  unfold cxt.lat at hx
+  obtain ⟨p, q, e⟩ := hx
+  have h := complex.mul_inv_cancel (complex.of_real (m : ℝ)) (complex.of_real_nat_ne_zero m (by omega))
+  refine ⟨p, q, ?_⟩
+  rw [e]
+  exact cxt.alg3 (complex.of_real (m : ℝ)) (complex.inv (complex.of_real (m : ℝ))) (c_of_int p) (c_of_int q) w1 w2 h
+
++ cxt.alg4 (A Mj x CS P : ℂ) (h : A = complex.mul Mj P) :
+    complex.mul A (complex.mul x CS) = complex.mul (complex.mul Mj x) (complex.mul P CS)
+  rw [h]; ring
+
+-- THE COEFFICIENTS OF γ(x) LIE IN K: for b = a/δ̄ (a ∈ Λ nonzero, δ δ̄ = N ≠ 0) and area = |a|²/N · M √d / 2, the
+-- coefficient a_j x_(jn+k) conj(b/κ)/κ = (m_j x)·Q with Q (b M) = 1 is in K = quad_field d (Λ = u 𝔞 with 𝔞 ⊂ K).
++ cxt.cf_quad (N0 d n M N : ℕ) (hP : cm_params N0 d) (m : ℕ → ℕ) (δ : ℂ) (hδ : quad_int d δ) (hN_ne : N ≠ 0)
+    (hN : complex.mul δ (complex.conj δ) = complex.of_real (N : ℝ)) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (a : ℂ) (ha : clattice w1 w2 a)
+    (h_area : cth_area w1 w2 = complex.norm_sq a / (N : ℝ) * (M : ℝ) * sqrt (d : ℝ) / 2) (x : ℕ → ℂ) (j k : ℕ) (hx : cxt.lat w1 w2 (m j) (x (j * n + k))) :
+    quad_field d (cxt.cf d n (complex.mul a (complex.inv (complex.conj δ))) w1 w2 m x j k)
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hd : 1 ≤ d := by omega
+  have hK := quad_field.subfield d hd
+  have hA := hC.pos
+  have hpos : cth_area w1 w2 ≠ 0 := by unfold cth_area; linarith
+  have hδ0 : δ ≠ complex.zero
+    intro h0
+    rw [h0, complex.zero_mul] at hN
+    have z := complex.of_real_inj 0 (N : ℝ) (by rw [complex.of_real_zero]; exact hN)
+    have p : (0 : ℝ) < (N : ℝ) := (cast_pos.real N).mpr (by omega)
+    linarith
+  have hcd0 := complex.conj_ne_zero δ hδ0
+  have h_area' := crp.area_eq d M N a δ (cth_area w1 w2) hN_ne hN h_area
+  have hM : M ≠ 0
+    intro h0
+    rw [h0, cast_zero.real] at h_area
+    apply hpos; rw [h_area]; ring
+  have ha0 : a ≠ complex.zero
+    intro h0
+    rw [h0, complex.norm_sq_zero] at h_area
+    apply hpos; rw [h_area]; simp
+  set b := complex.mul a (complex.inv (complex.conj δ)) with hbdef
+  set Q := complex.mul (complex.of_real (pi / cth_area w1 w2)) (complex.mul (complex.conj (crp.sc d b)) (complex.inv (ctd.kap d))) with hQdef
+  have hQ : complex.mul Q (complex.mul b (complex.of_real (M : ℝ))) = complex.one
+    rw [hQdef]; exact cxt.Q_mul d M b (cth_area w1 w2) hd h_area' hpos
+  have hbcd : complex.mul b (complex.conj δ) = a
+    rw [hbdef, complex.mul_assoc, complex.inv_mul_cancel (complex.conj δ) hcd0, complex.mul_one]
+  obtain ⟨u, A0, hu, hA0, hΛ⟩ := cil.lattice_eq_scale d hd4 w1 w2 t a1 hC
+  have ha' : qscale u A0 a := by rw [← hΛ]; exact ha
+  obtain ⟨y', hy'A, hy'e⟩ := ha'
+  have hy'K : quad_field d y' := hA0.2 y' hy'A
+  have hy'0 : y' ≠ complex.zero
+    intro h0; apply ha0; rw [hy'e, h0, complex.mul_zero]
+  have hMr0 : complex.of_real (M : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero M (by omega)
+  have hz : complex.mul y' (complex.of_real (M : ℝ)) ≠ complex.zero
+    intro h0
+    have e := complex.inv_mul_cancel y' hy'0
+    have e2 : complex.mul (complex.mul (complex.inv y') (complex.mul y' (complex.of_real (M : ℝ)))) (complex.inv (complex.of_real (M : ℝ))) = complex.one
+      calc complex.mul (complex.mul (complex.inv y') (complex.mul y' (complex.of_real (M : ℝ)))) (complex.inv (complex.of_real (M : ℝ)))
+            = complex.mul (complex.mul (complex.inv y') y') (complex.mul (complex.of_real (M : ℝ)) (complex.inv (complex.of_real (M : ℝ)))) := by ring
+        _ = complex.one := by rw [e, complex.mul_inv_cancel (complex.of_real (M : ℝ)) hMr0, complex.one_mul]
+    rw [h0, complex.mul_zero, complex.zero_mul] at e2
+    have h3 : complex.re complex.zero = complex.re complex.one := by rw [e2]
+    simp at h3
+  have hQu := cxt.alg2 Q u y' (complex.of_real (M : ℝ)) a b (complex.conj δ) hQ hy'e hbcd hz
+  have hMK : quad_field d (complex.of_real (M : ℝ)) := quad_field.of_crat d _ (crat.of_nat M)
+  have hcdK : quad_field d (complex.conj δ) := quad_field.conj_closed d δ (quad_int.to_quad_field d δ hδ)
+  have hyMK : quad_field d (complex.mul y' (complex.of_real (M : ℝ))) := hK.1.2.2.2.2 _ _ hy'K hMK
+  have hQuK : quad_field d (complex.mul Q u)
+    rw [hQu]; exact hK.1.2.2.2.2 _ _ hcdK (hK.2 _ hyMK hz)
+  have hpm : pi * (m j : ℝ) / cth_area w1 w2 = (m j : ℝ) * (pi / cth_area w1 w2)
+    rw [← mul_div_assoc.real (m j : ℝ) pi (cth_area w1 w2)]
+    have e : pi * (m j : ℝ) = (m j : ℝ) * pi := by ring
+    rw [e]
+  have hcf : cxt.cf d n b w1 w2 m x j k = complex.mul (complex.mul (complex.of_real (m j : ℝ)) (x (j * n + k))) Q
+    unfold cxt.cf
+    rw [hQdef]
+    have e : complex.of_real (pi * (m j : ℝ) / cth_area w1 w2) = complex.mul (complex.of_real (m j : ℝ)) (complex.of_real (pi / cth_area w1 w2)) := by rw [hpm, complex.of_real_mul]
+    rw [cxt.alg4 (complex.of_real (pi * (m j : ℝ) / cth_area w1 w2)) (complex.of_real (m j : ℝ)) (x (j * n + k)) (complex.mul (complex.conj (crp.sc d b)) (complex.inv (ctd.kap d))) (complex.of_real (pi / cth_area w1 w2)) e]
+  rw [hcf]
+  by_cases hm : m j = 0
+  · rw [hm, cast_zero.real, complex.of_real_zero, complex.zero_mul, complex.zero_mul]
+    exact hK.1.1
+  · have hl := cxt.lat_mul w1 w2 (m j) (by omega) (x (j * n + k)) hx
+    rw [hΛ] at hl
+    obtain ⟨y, hyA, hye⟩ := hl
+    have hyK : quad_field d y := hA0.2 y hyA
+    rw [hye]
+    have e : complex.mul (complex.mul u y) Q = complex.mul y (complex.mul Q u) := by ring
+    rw [e]
+    exact hK.1.2.2.2.2 _ _ hyK hQuK
+
+#axioms cxt.cf_quad
+
+-- The embeddings of the CM type are K-linear on E.
++ cxt.emb_lin (d N1 : ℕ) (hF : ctp.field_ok d N1) (s : ℕ) (hs : s < euler_totient N1) (J : ℕ) (q v : ℕ → ℂ)
+    (hq : ∀ j < J, quad_field d (q j)) (hv : ∀ j < J, cm_field d N1 (v j)) :
+    ctp.emb d N1 s (csum J (fun j => complex.mul (q j) (v j))) = csum J (fun j => complex.mul (q j) (ctp.emb d N1 s (v j))) ∧
+      cm_field d N1 (csum J (fun j => complex.mul (q j) (v j)))
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have pa := (ctp.place_spec N1 s hs).2.1
+  have hrec : ∀ r : ℕ, r ≤ J → ctp.emb d N1 s (csum r (fun j => complex.mul (q j) (v j))) = csum r (fun j => complex.mul (q j) (ctp.emb d N1 s (v j))) ∧ cm_field d N1 (csum r (fun j => complex.mul (q j) (v j)))
+    intro r
+    induction r with h0 r ih hr
+    · rw [csum.zero, csum.zero]
+      constructor
+      · unfold ctp.emb; exact cm_gal.map_zero d N1 (ctp.place N1 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd pa
+      · exact hE.1.1
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      obtain ⟨ih1, ih2⟩ := ih (by omega)
+      have hqE : cm_field d N1 (q r) := cm_field.of_quad d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd (q r) (hq r (by omega))
+      have hm : cm_field d N1 (complex.mul (q r) (v r)) := hE.1.2.2.2.2 _ _ hqE (hv r (by omega))
+      rw [csum.succ, csum.succ]
+      constructor
+      · have e1 : ctp.emb d N1 s (complex.add (csum r (fun j => complex.mul (q j) (v j))) (complex.mul (q r) (v r))) = complex.add (ctp.emb d N1 s (csum r (fun j => complex.mul (q j) (v j)))) (ctp.emb d N1 s (complex.mul (q r) (v r)))
+          unfold ctp.emb; exact cm_gal.map_add d N1 (ctp.place N1 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd pa _ _ ih2 hm
+        rw [e1, ih1, crp.emb_quad_mul d N1 hF s hs (q r) (v r) (hq r (by omega)) (hv r (by omega))]
+      · exact hE.1.2.2.1 _ _ ih2 hm
+  exact hrec J (by omega)
+
+-- γ(x) is a rational vector.
++ cxt.gam_rat (d N1 n J : ℕ) (hF : ctp.field_ok d N1) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (x : ℕ → ℂ)
+    (hq : ∀ j < J, ∀ k < n, quad_field d (cxt.cf d n b w1 w2 m x j k)) (hw : ∀ j < J, cm_field d N1 (w j)) :
+    cthj.rat_vec d N1 n (cxt.gam d n J b w w1 w2 m x)
+  have hd : 1 ≤ d := by have h := hF.prime.1; omega
+  constructor
+  · intro k hk
+    unfold cxt.gam; rw [if_pos hk]
+    have s1 := euler_totient.pos N1 hF.N1_pos
+    have s0 : 0 < euler_totient N1 := by omega
+    exact (cxt.emb_lin d N1 hF 0 s0 J (fun j => cxt.cf d n b w1 w2 m x j k) w (by intro j hj; exact hq j hj k hk) hw).2
+  · intro k hk
+    have ne : ¬ (k < n) := by omega
+    unfold cxt.gam; rw [if_neg ne]
+
++ cxt.alg5 (K Ki A X CS E : ℂ) (h : complex.mul Ki K = complex.one) :
+    complex.mul K (complex.mul (complex.mul A (complex.mul X (complex.mul CS Ki))) E) = complex.mul A (complex.mul X (complex.mul CS E))
+  calc complex.mul K (complex.mul (complex.mul A (complex.mul X (complex.mul CS Ki))) E)
+        = complex.mul (complex.mul Ki K) (complex.mul A (complex.mul X (complex.mul CS E))) := by ring
+    _ = complex.mul A (complex.mul X (complex.mul CS E)) := by rw [h, complex.one_mul]
+
+-- The real image of γ(x) is u(x) = ∑_j a_j x_(jn+k) conj(b/κ) Φ_s(w_j) at the coordinate s n + k.
++ cxt.u_coord (d N1 n J : ℕ) (hF : ctp.field_ok d N1) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (x : ℕ → ℂ)
+    (hq : ∀ j < J, ∀ k < n, quad_field d (cxt.cf d n b w1 w2 m x j k)) (hw : ∀ j < J, cm_field d N1 (w j)) (s k : ℕ) (hs : s < euler_totient N1) (hk : k < n) :
+    ctd.real_image d N1 n (cxt.gam d n J b w w1 w2 m x) (s * n + k) =
+      csum J (fun j => complex.mul (complex.of_real (pi * (m j : ℝ) / cth_area w1 w2)) (complex.mul (x (j * n + k)) (complex.mul (complex.conj (crp.sc d b)) (ctp.emb d N1 s (w j)))))
+  have hd : 1 ≤ d := by have h := hF.prime.1; omega
+  have lt : s * n + k < euler_totient N1 * n
+    have h1 : s * n + k < s * n + n := by omega
+    have h2 : s * n + n = (s + 1) * n := by ring
+    have h3 : (s + 1) * n ≤ euler_totient N1 * n := mul_le_mul_right.nat n (s + 1) (euler_totient N1) (by omega)
+    omega
+  have dm := ctd.div_mod s k n hk
+  unfold ctd.real_image ctp.coord
+  rw [if_pos lt, dm.1, dm.2]
+  unfold cxt.gam; rw [if_pos hk]
+  rw [(cxt.emb_lin d N1 hF s hs J (fun j => cxt.cf d n b w1 w2 m x j k) w (by intro j hj; exact hq j hj k hk) hw).1]
+  rw [← csum.scale_left]
+  apply csum.congr; intro j hj
+  unfold cxt.cf
+  exact cxt.alg5 (ctd.kap d) (complex.inv (ctd.kap d)) (complex.of_real (pi * (m j : ℝ) / cth_area w1 w2)) (x (j * n + k)) (complex.conj (crp.sc d b)) (ctp.emb d N1 s (w j)) (complex.inv_mul_cancel (ctd.kap d) (crp.kap_ne_zero d hd))
+
+#axioms cxt.u_coord
+
+-- ====================================================================================
+-- SECTION 3: THE LINEAR PART OF THE EXPONENT IS ⟨A γ(x), y⟩ (the adjoint of the frame map)
+-- ====================================================================================
+
+-> cxt.T (d N1 n : ℕ) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (x y : ℕ → ℂ) (j k s : ℕ) : ℂ :=
+  complex.mul (complex.of_real (pi * (m j : ℝ) / cth_area w1 w2)) (complex.mul (complex.conj (x (j * n + k))) (complex.mul (complex.mul (crp.sc d b) (complex.conj (ctp.emb d N1 s (w j)))) (y (s * n + k))))
+
++ cxt.T_def (d N1 n : ℕ) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (x y : ℕ → ℂ) (j k s : ℕ) :
+    cxt.T d N1 n b w w1 w2 m x y j k s = complex.mul (complex.of_real (pi * (m j : ℝ) / cth_area w1 w2)) (complex.mul (complex.conj (x (j * n + k))) (complex.mul (complex.mul (crp.sc d b) (complex.conj (ctp.emb d N1 s (w j)))) (y (s * n + k)))) := by rfl
+
++ cxt.alg6 (A : ℝ) (X S E Y : ℂ) :
+    complex.mul (complex.conj (complex.mul (complex.of_real A) (complex.mul X (complex.mul (complex.conj S) E)))) Y = complex.mul (complex.of_real A) (complex.mul (complex.conj X) (complex.mul (complex.mul S (complex.conj E)) Y))
+  rw [complex.conj_mul, complex.conj_mul, complex.conj_mul, complex.conj_of_real, complex.conj_conj]; ring
+
+-- ∑_i a_i conj(x_i) A_i(y) = ⟨A γ(x), y⟩.
++ cxt.adjoint (d N1 n J : ℕ) (hF : ctp.field_ok d N1) (hn : 0 < n) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (x y : ℕ → ℂ)
+    (hq : ∀ j < J, ∀ k < n, quad_field d (cxt.cf d n b w1 w2 m x j k)) (hw : ∀ j < J, cm_field d N1 (w j)) :
+    csum (J * n) (fun i => complex.mul (complex.of_real (pi * (m (i / n) : ℝ) / cth_area w1 w2)) (complex.mul (complex.conj (x i)) (crp.form d N1 n (crp.sc d b) w i y))) =
+      cdot (euler_totient N1 * n) (ctd.real_image d N1 n (cxt.gam d n J b w w1 w2 m x)) y
+  have L : csum (J * n) (fun i => complex.mul (complex.of_real (pi * (m (i / n) : ℝ) / cth_area w1 w2)) (complex.mul (complex.conj (x i)) (crp.form d N1 n (crp.sc d b) w i y))) =
+      csum J (fun j => csum n (fun k => csum (euler_totient N1) (fun s => cxt.T d N1 n b w w1 w2 m x y j k s)))
+    rw [csum.rectangular_table J n]
+    apply csum.congr; intro j hj; apply csum.congr; intro k hk
+    have dm := ctd.div_mod j k n hk
+    rw [crp.form_eq d N1 n (crp.sc d b) w (j * n + k) y hn, dm.1, dm.2, ← csum.scale_left, ← csum.scale_left]
+    apply csum.congr; intro s hs
+    rw [cxt.T_def]
+  have SW : csum J (fun j => csum n (fun k => csum (euler_totient N1) (fun s => cxt.T d N1 n b w w1 w2 m x y j k s))) =
+      csum (euler_totient N1) (fun s => csum n (fun k => csum J (fun j => cxt.T d N1 n b w w1 w2 m x y j k s)))
+    rw [csum.swap J n (fun j k => csum (euler_totient N1) (fun s => cxt.T d N1 n b w w1 w2 m x y j k s))]
+    have e : csum n (fun k => csum J (fun j => csum (euler_totient N1) (fun s => cxt.T d N1 n b w w1 w2 m x y j k s))) =
+        csum n (fun k => csum (euler_totient N1) (fun s => csum J (fun j => cxt.T d N1 n b w w1 w2 m x y j k s)))
+      apply csum.congr; intro k hk
+      exact csum.swap J (euler_totient N1) (fun j s => cxt.T d N1 n b w w1 w2 m x y j k s)
+    rw [e]
+    exact csum.swap n (euler_totient N1) (fun k s => csum J (fun j => cxt.T d N1 n b w w1 w2 m x y j k s))
+  have R : cdot (euler_totient N1 * n) (ctd.real_image d N1 n (cxt.gam d n J b w w1 w2 m x)) y =
+      csum (euler_totient N1) (fun s => csum n (fun k => csum J (fun j => cxt.T d N1 n b w w1 w2 m x y j k s)))
+    unfold cdot
+    rw [csum.rectangular_table (euler_totient N1) n]
+    apply csum.congr; intro s hs; apply csum.congr; intro k hk
+    rw [cxt.u_coord d N1 n J hF b w w1 w2 m x hq hw s k hs hk, csum.conj, ← csum.scale_right]
+    apply csum.congr; intro j hj
+    rw [cxt.T_def]
+    exact cxt.alg6 (pi * (m j : ℝ) / cth_area w1 w2) (x (j * n + k)) (crp.sc d b) (ctp.emb d N1 s (w j)) (y (s * n + k))
+  rw [L, SW, R]
+
+#axioms cxt.adjoint
+
+-- ====================================================================================
+-- SECTION 4: THE PRODUCT TERM, THE WEIGHT AND THE EXPLICIT TEST
+-- ====================================================================================
+
+-- The term of the expanded product at a tuple x: ∏_i c_i(x_i) exp(−a_i|x_i|²/2 + a_i conj(x_i) A_i(y)).
+-> cxt.ptm (d N1 n J : ℕ) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (c : ℕ → ℂ → ℂ) (y x : ℕ → ℂ) : ℂ :=
+  cprod_c (J * n) (fun i => cxt.term (pi * (m (i / n) : ℝ) / cth_area w1 w2) (c i) (crp.form d N1 n (crp.sc d b) w i y) (x i))
+
+-- The weight of a tuple: ∏_i c_i(x_i) exp(−∑ a_i|x_i|²/2) / vac(A γ(x)) (independent of y).
+-> cxt.wgt (d N1 n J : ℕ) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (c : ℕ → ℂ → ℂ) (x : ℕ → ℂ) : ℂ :=
+  complex.mul (cprod_c (J * n) (fun i => c i (x i))) (complex.mul (complex.exp (complex.neg (csum (J * n) (fun i => complex.of_real (pi * (m (i / n) : ℝ) / cth_area w1 w2 * complex.norm_sq (x i) / 2))))) (complex.inv (fock.vacuum (euler_totient N1 * n) (ctd.real_image d N1 n (cxt.gam d n J b w w1 w2 m x)))))
+
+-- The fibre of γ over a rational vector g.
+-> cxt.fib (d n J : ℕ) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (g x : ℕ → ℂ) : Prop :=
+  cxt.tup n J w1 w2 m x ∧ cxt.gam d n J b w w1 w2 m x = g
+
+-- The coefficient C(γ) = ∑_(γ(x) = γ) weight(x).
+-> cxt.coef (d N1 n J : ℕ) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (c : ℕ → ℂ → ℂ) (g : ℕ → ℂ) : ℂ :=
+  cthj.usum (cxt.fib d n J b w w1 w2 m g) (cxt.wgt d N1 n J b w w1 w2 m c)
+
+-- The rational vectors with finite image z.
+-> cxt.pre (d N1 n : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) (g : ℕ → ℂ) : Prop := cthj.rat_vec d N1 n g ∧ cm_adelic.diagonal d N1 g = z
+
+-- THE EXPLICIT TEST: F(Fn γ) = C(γ) at finite images of rational vectors, 0 elsewhere.
+-> cxt.test (d N1 n J : ℕ) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (c : ℕ → ℂ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  if (∃ g : ℕ → ℂ, cxt.pre d N1 n z g) then cxt.coef d N1 n J b w w1 w2 m c (choice (cxt.pre d N1 n z)) else complex.zero
+
++ cxt.ptm_def (d N1 n J : ℕ) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (c : ℕ → ℂ → ℂ) (y x : ℕ → ℂ) :
+    cxt.ptm d N1 n J b w w1 w2 m c y x = cprod_c (J * n) (fun i => cxt.term (pi * (m (i / n) : ℝ) / cth_area w1 w2) (c i) (crp.form d N1 n (crp.sc d b) w i y) (x i)) := by rfl
+
++ cxt.tup_def (n J : ℕ) (w1 w2 : ℂ) (m : ℕ → ℕ) (x : ℕ → ℂ) : cxt.tup n J w1 w2 m x = cxt.pfam (J * n) (fun i => cxt.lat w1 w2 (m (i / n))) x := by rfl
+
++ cxt.fib_def (d n J : ℕ) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (g x : ℕ → ℂ) :
+    cxt.fib d n J b w w1 w2 m g x = (cxt.tup n J w1 w2 m x ∧ cxt.gam d n J b w w1 w2 m x = g) := by rfl
+
+-- Fn = cm_adelic.diagonal is injective (α_w ≠ 0).
++ cxt.diag_inj (d N1 : ℕ) (hN : 1 ≤ N1) (g g' : ℕ → ℂ) (h : cm_adelic.diagonal d N1 g = cm_adelic.diagonal d N1 g') : g = g'
+  funext i
+  have e : cm_adelic.diagonal d N1 g (fun _ => 0) i = cm_adelic.diagonal d N1 g' (fun _ => 0) i := by rw [h]
+  unfold cm_adelic.diagonal at e
+  have a0 := ctf.alpha_ne_zero d N1 hN (fun _ => 0)
+  set al := cm_weil_alpha_at d N1 (fun _ => 0) with hal
+  have k := complex.mul_inv_cancel al a0
+  calc g i = complex.mul (complex.mul al (complex.inv al)) (g i) := by rw [k, complex.one_mul]
+    _ = complex.mul al (complex.mul (complex.inv al) (g i)) := by ring
+    _ = complex.mul al (complex.mul (complex.inv al) (g' i)) := by rw [e]
+    _ = complex.mul (complex.mul al (complex.inv al)) (g' i) := by ring
+    _ = g' i := by rw [k, complex.one_mul]
+
+-- F(Fn γ) = C(γ) for rational γ.
++ cxt.test_at (d N1 n J : ℕ) (hN : 1 ≤ N1) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (c : ℕ → ℂ → ℂ) (g : ℕ → ℂ) (hg : cthj.rat_vec d N1 n g) :
+    cxt.test d N1 n J b w w1 w2 m c (cm_adelic.diagonal d N1 g) = cxt.coef d N1 n J b w w1 w2 m c g
+  have ex : ∃ g' : ℕ → ℂ, cxt.pre d N1 n (cm_adelic.diagonal d N1 g) g'
+    refine ⟨g, ?_⟩
+    have e : cm_adelic.diagonal d N1 g = cm_adelic.diagonal d N1 g := by rfl
+    exact ⟨hg, e⟩
+  have sp := choice.spec (cxt.pre d N1 n (cm_adelic.diagonal d N1 g)) ex
+  have sp2 : cm_adelic.diagonal d N1 (choice (cxt.pre d N1 n (cm_adelic.diagonal d N1 g))) = cm_adelic.diagonal d N1 g := sp.2
+  have eg := cxt.diag_inj d N1 hN (choice (cxt.pre d N1 n (cm_adelic.diagonal d N1 g))) g sp2
+  unfold cxt.test
+  rw [if_pos ex, eg]
+
+#axioms cxt.test_at
+
++ cxt.alg7 (P EN EC V Vi : ℂ) (h : complex.mul V Vi = complex.one) :
+    complex.mul P (complex.mul EN EC) = complex.mul (complex.mul V EC) (complex.mul P (complex.mul EN Vi))
+  calc complex.mul P (complex.mul EN EC) = complex.mul (complex.mul V Vi) (complex.mul P (complex.mul EN EC)) := by rw [h, complex.one_mul]
+    _ = complex.mul (complex.mul V EC) (complex.mul P (complex.mul EN Vi)) := by ring
+
+-- The term of the expanded product at x is the Bargmann kernel at A γ(x) times the weight of x.
++ cxt.ptm_eq (d N1 n J : ℕ) (hF : ctp.field_ok d N1) (hn : 0 < n) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (c : ℕ → ℂ → ℂ) (y x : ℕ → ℂ)
+    (hq : ∀ j < J, ∀ k < n, quad_field d (cxt.cf d n b w1 w2 m x j k)) (hw : ∀ j < J, cm_field d N1 (w j)) :
+    cxt.ptm d N1 n J b w w1 w2 m c y x = complex.mul (cthl.kernel (euler_totient N1 * n) y (ctd.real_image d N1 n (cxt.gam d n J b w w1 w2 m x))) (cxt.wgt d N1 n J b w w1 w2 m c x)
+  rw [cxt.ptm_def]
+  unfold cxt.term
+  rw [cprod_c.mul, crp.cprod_exp, csum.add, csum.neg, cxt.adjoint d N1 n J hF hn b w w1 w2 m x y hq hw, complex.exp_add]
+  unfold cthl.kernel cxt.wgt
+  exact cxt.alg7 (cprod_c (J * n) (fun i => c i (x i))) (complex.exp (complex.neg (csum (J * n) (fun i => complex.of_real (pi * (m (i / n) : ℝ) / cth_area w1 w2 * complex.norm_sq (x i) / 2))))) (complex.exp (cdot (euler_totient N1 * n) (ctd.real_image d N1 n (cxt.gam d n J b w w1 w2 m x)) y)) (fock.vacuum (euler_totient N1 * n) (ctd.real_image d N1 n (cxt.gam d n J b w w1 w2 m x))) (complex.inv (fock.vacuum (euler_totient N1 * n) (ctd.real_image d N1 n (cxt.gam d n J b w w1 w2 m x)))) (complex.mul_inv_cancel (fock.vacuum (euler_totient N1 * n) (ctd.real_image d N1 n (cxt.gam d n J b w w1 w2 m x))) (cthl.vacuum_ne (euler_totient N1 * n) (ctd.real_image d N1 n (cxt.gam d n J b w w1 w2 m x))))
+
+#axioms cxt.ptm_eq
+
+-- ====================================================================================
+-- SECTION 5: THE FRAME PRODUCT IS THE THETA FUNCTION OF THE EXPLICIT TEST
+-- ====================================================================================
+
++ cxt.alg8 (Ki K W : ℂ) (h : complex.mul Ki K = complex.one) : complex.mul Ki (complex.mul K W) = W
+  calc complex.mul Ki (complex.mul K W) = complex.mul (complex.mul Ki K) W := by ring
+    _ = W := by rw [h, complex.one_mul]
+
++ cxt.alg9 (Ki K T : ℂ) (h : complex.mul Ki K = complex.one) : complex.mul K (complex.mul Ki T) = T
+  calc complex.mul K (complex.mul Ki T) = complex.mul (complex.mul Ki K) T := by ring
+    _ = T := by rw [h, complex.one_mul]
+
++ cxt.neg_add (C : ℂ) : complex.add (complex.neg C) C = complex.zero := by ring
+
++ cxt.kernel_inv (X : ℕ) (y u : ℕ → ℂ) :
+    complex.mul (complex.mul (complex.inv (fock.vacuum X u)) (complex.exp (complex.neg (cdot X u y)))) (cthl.kernel X y u) = complex.one
+  unfold cthl.kernel
+  have hv := complex.inv_mul_cancel (fock.vacuum X u) (cthl.vacuum_ne X u)
+  set V := fock.vacuum X u with hV
+  set C := cdot X u y with hC
+  calc complex.mul (complex.mul (complex.inv V) (complex.exp (complex.neg C))) (complex.mul V (complex.exp C))
+        = complex.mul (complex.mul (complex.inv V) V) (complex.exp (complex.add (complex.neg C) C)) := by rw [complex.exp_add]; ring
+    _ = complex.one := by rw [hv, complex.one_mul, cxt.neg_add C, complex.exp_zero]
+
+-- THE MAIN IDENTITY (general form): if every factor f_i is the Fock lattice sum of c_i over (1/m_i)Λ (absolutely
+-- summable at every point), and the coefficients of γ(x) lie in K and the w_j in E, then Θ_F = S for the explicit test F.
++ cxt.prod_fun_eq_theta_of (d N1 n J : ℕ) (hF : ctp.field_ok d N1) (hn : 0 < n) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (c : ℕ → ℂ → ℂ) (f : ℕ → ℂ → ℂ)
+    (hq : ∀ x : ℕ → ℂ, cxt.tup n J w1 w2 m x → ∀ j < J, ∀ k < n, quad_field d (cxt.cf d n b w1 w2 m x j k)) (hw : ∀ j < J, cm_field d N1 (w j))
+    (habs : ∀ i < J * n, ∀ z : ℂ, ∃ B : ℝ, cfam_abs (cxt.lat w1 w2 (m (i / n))) (cxt.term (pi * (m (i / n) : ℝ) / cth_area w1 w2) (c i) z) B)
+    (hexp : ∀ i < J * n, ∀ z : ℂ, f i z = cthj.usum (cxt.lat w1 w2 (m (i / n))) (cxt.term (pi * (m (i / n) : ℝ) / cth_area w1 w2) (c i) z)) (y : ℕ → ℂ) :
+    ctd.theta d N1 n (cxt.test d N1 n J b w w1 w2 m c) y = crp.prod_fun d N1 n J b w f y
+  have hP : crp.prod_fun d N1 n J b w f y = cprod_c (J * n) (fun i => cthj.usum (cxt.lat w1 w2 (m (i / n))) (cxt.term (pi * (m (i / n) : ℝ) / cth_area w1 w2) (c i) (crp.form d N1 n (crp.sc d b) w i y)))
+    unfold crp.prod_fun
+    apply cprod_c.congr; intro i hi
+    exact hexp i hi (crp.form d N1 n (crp.sc d b) w i y)
+  have hg : ∀ i < J * n, ∃ B : ℝ, cfam_abs ((fun i => cxt.lat w1 w2 (m (i / n))) i) ((fun i => cxt.term (pi * (m (i / n) : ℝ) / cth_area w1 w2) (c i) (crp.form d N1 n (crp.sc d b) w i y)) i) B
+    intro i hi; exact habs i hi (crp.form d N1 n (crp.sc d b) w i y)
+  have pr := cxt.prod_sum (fun i => cxt.lat w1 w2 (m (i / n))) (fun i => cxt.term (pi * (m (i / n) : ℝ) / cth_area w1 w2) (c i) (crp.form d N1 n (crp.sc d b) w i y)) (J * n) hg
+  obtain ⟨prA, prS⟩ := pr
+  obtain ⟨B, hB⟩ := prA
+  have hiff : ∀ x : ℕ → ℂ, cxt.pfam (J * n) (fun i => cxt.lat w1 w2 (m (i / n))) x ↔ cxt.tup n J w1 w2 m x
+    intro x
+    constructor
+    · intro h; rw [cxt.tup_def]; exact h
+    · intro h; rw [cxt.tup_def] at h; exact h
+  have hfg : ∀ x : ℕ → ℂ, cxt.pfam (J * n) (fun i => cxt.lat w1 w2 (m (i / n))) x → cprod_c (J * n) (fun i => cxt.term (pi * (m (i / n) : ℝ) / cth_area w1 w2) (c i) (crp.form d N1 n (crp.sc d b) w i y) (x i)) = cxt.ptm d N1 n J b w w1 w2 m c y x
+    intro x hx; rw [cxt.ptm_def]
+  have hS := cfam_sum.congr (cxt.pfam (J * n) (fun i => cxt.lat w1 w2 (m (i / n)))) (cxt.tup n J w1 w2 m) (fun x => cprod_c (J * n) (fun i => cxt.term (pi * (m (i / n) : ℝ) / cth_area w1 w2) (c i) (crp.form d N1 n (crp.sc d b) w i y) (x i))) (cxt.ptm d N1 n J b w w1 w2 m c y) (cprod_c (J * n) (fun i => cthj.usum (cxt.lat w1 w2 (m (i / n))) (cxt.term (pi * (m (i / n) : ℝ) / cth_area w1 w2) (c i) (crp.form d N1 n (crp.sc d b) w i y)))) hiff hfg prS
+  have hA := cfam_abs.congr (cxt.pfam (J * n) (fun i => cxt.lat w1 w2 (m (i / n)))) (cxt.tup n J w1 w2 m) (fun x => cprod_c (J * n) (fun i => cxt.term (pi * (m (i / n) : ℝ) / cth_area w1 w2) (c i) (crp.form d N1 n (crp.sc d b) w i y) (x i))) (cxt.ptm d N1 n J b w w1 w2 m c y) B hiff hfg hB
+  have hpr : ∀ x : ℕ → ℂ, cxt.tup n J w1 w2 m x → cthj.rat_vec d N1 n (cxt.gam d n J b w w1 w2 m x)
+    intro x hx; exact cxt.gam_rat d N1 n J hF b w w1 w2 m x (hq x hx) hw
+  have hSb : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → cfam_sum (fun x => cxt.tup n J w1 w2 m x ∧ cxt.gam d n J b w w1 w2 m x = g) (cxt.ptm d N1 n J b w w1 w2 m c y) (cthj.term (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (cthl.kernel (euler_totient N1 * n) y) (cxt.test d N1 n J b w w1 w2 m c) g)
+    intro g hg
+    have hsub : ∀ x : ℕ → ℂ, (cxt.tup n J w1 w2 m x ∧ cxt.gam d n J b w w1 w2 m x = g) → cxt.tup n J w1 w2 m x
+      intro x hx; exact hx.1
+    obtain ⟨T, hT⟩ := cfam_sum.restrict_exists (cxt.tup n J w1 w2 m) (fun x => cxt.tup n J w1 w2 m x ∧ cxt.gam d n J b w w1 w2 m x = g) (cxt.ptm d N1 n J b w w1 w2 m c y) B hA hsub
+    have hKK := cxt.kernel_inv (euler_totient N1 * n) y (ctd.real_image d N1 n g)
+    set Ki := complex.mul (complex.inv (fock.vacuum (euler_totient N1 * n) (ctd.real_image d N1 n g))) (complex.exp (complex.neg (cdot (euler_totient N1 * n) (ctd.real_image d N1 n g) y))) with hKi
+    have h1 := cfam_sum.const_mul (fun x => cxt.tup n J w1 w2 m x ∧ cxt.gam d n J b w w1 w2 m x = g) (cxt.ptm d N1 n J b w w1 w2 m c y) T Ki hT
+    have hiff2 : ∀ x : ℕ → ℂ, (cxt.tup n J w1 w2 m x ∧ cxt.gam d n J b w w1 w2 m x = g) ↔ cxt.fib d n J b w w1 w2 m g x
+      intro x
+      constructor
+      · intro h; rw [cxt.fib_def]; exact h
+      · intro h; rw [cxt.fib_def] at h; exact h
+    have hfg2 : ∀ x : ℕ → ℂ, (cxt.tup n J w1 w2 m x ∧ cxt.gam d n J b w w1 w2 m x = g) → complex.mul Ki (cxt.ptm d N1 n J b w w1 w2 m c y x) = cxt.wgt d N1 n J b w w1 w2 m c x
+      intro x hx
+      rw [cxt.ptm_eq d N1 n J hF hn b w w1 w2 m c y x (hq x hx.1) hw, hx.2]
+      exact cxt.alg8 Ki (cthl.kernel (euler_totient N1 * n) y (ctd.real_image d N1 n g)) (cxt.wgt d N1 n J b w w1 w2 m c x) hKK
+    have hW := cfam_sum.congr (fun x => cxt.tup n J w1 w2 m x ∧ cxt.gam d n J b w w1 w2 m x = g) (cxt.fib d n J b w w1 w2 m g) (fun x => complex.mul Ki (cxt.ptm d N1 n J b w w1 w2 m c y x)) (cxt.wgt d N1 n J b w w1 w2 m c) (complex.mul Ki T) hiff2 hfg2 h1
+    have hC : cxt.coef d N1 n J b w w1 w2 m c g = complex.mul Ki T
+      unfold cxt.coef
+      exact cthj.usum_eq (cxt.fib d n J b w w1 w2 m g) (cxt.wgt d N1 n J b w w1 w2 m c) (complex.mul Ki T) hW
+    have e : cthj.term (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (cthl.kernel (euler_totient N1 * n) y) (cxt.test d N1 n J b w w1 w2 m c) g = T
+      unfold cthj.term
+      rw [cxt.test_at d N1 n J hF.N1_pos b w w1 w2 m c g hg, hC]
+      exact cxt.alg9 Ki (cthl.kernel (euler_totient N1 * n) y (ctd.real_image d N1 n g)) T hKK
+    rw [e]; exact hT
+  have hfin := cfam_sum.fiber (cxt.gam d n J b w w1 w2 m) (cxt.tup n J w1 w2 m) (cthj.rat_vec d N1 n) hpr (cxt.ptm d N1 n J b w w1 w2 m c y) B hA (cthj.term (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (cthl.kernel (euler_totient N1 * n) y) (cxt.test d N1 n J b w w1 w2 m c)) hSb (cprod_c (J * n) (fun i => cthj.usum (cxt.lat w1 w2 (m (i / n))) (cxt.term (pi * (m (i / n) : ℝ) / cth_area w1 w2) (c i) (crp.form d N1 n (crp.sc d b) w i y)))) hS
+  unfold ctd.theta
+  rw [cthl.entire_theta_eq_kernel, hP]
+  unfold cthj.theta
+  exact cthj.usum_eq (cthj.rat_vec d N1 n) (cthj.term (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (cthl.kernel (euler_totient N1 * n) y) (cxt.test d N1 n J b w w1 w2 m c)) (cprod_c (J * n) (fun i => cthj.usum (cxt.lat w1 w2 (m (i / n))) (cxt.term (pi * (m (i / n) : ℝ) / cth_area w1 w2) (c i) (crp.form d N1 n (crp.sc d b) w i y)))) hfin
+
+#axioms cxt.prod_fun_eq_theta_of
+
+-- THE MAIN IDENTITY (`cxt.prod_fun_eq_theta`): under the hypotheses of `crp.exists_is_resolution_product_of_is_tight_frame`
+-- without `crp.fourier_inversion` (δ δ̄ = N ≠ 0, a tight frame w of length M in 𝔞₀, a CM lattice with a ∈ Λ and area
+-- |a|²/N · M √d/2, scale b = a/δ̄), if every factor f_i (i < J n, degree m_(i/n)) is the Fock lattice sum of c_i over
+-- (1/m_(i/n))Λ, absolutely summable at every point, then the explicit test F = `cxt.test` has Θ_F = ∏_i f_i ∘ A_i.
++ cxt.prod_fun_eq_theta (N0 d s n J M N : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (w : ℕ → ℂ) (m : ℕ → ℕ)
+    (δ : ℂ) (hδ : quad_int d δ) (hN_ne : N ≠ 0) (hN : complex.mul δ (complex.conj δ) = complex.of_real (N : ℝ)) (hw : ctf.is_tight_frame d (cm_N1 N0 s) J w m M)
+    (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (a : ℂ) (ha : clattice w1 w2 a)
+    (h_area : cth_area w1 w2 = complex.norm_sq a / (N : ℝ) * (M : ℝ) * sqrt (d : ℝ) / 2) (c : ℕ → ℂ → ℂ) (f : ℕ → ℂ → ℂ)
+    (habs : ∀ i < J * n, ∀ z : ℂ, ∃ B : ℝ, cfam_abs (cxt.lat w1 w2 (m (i / n))) (cxt.term (pi * (m (i / n) : ℝ) / cth_area w1 w2) (c i) z) B)
+    (hexp : ∀ i < J * n, ∀ z : ℂ, f i z = cthj.usum (cxt.lat w1 w2 (m (i / n))) (cxt.term (pi * (m (i / n) : ℝ) / cth_area w1 w2) (c i) z)) :
+    ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cxt.test d (cm_N1 N0 s) n J (complex.mul a (complex.inv (complex.conj δ))) w w1 w2 m c) y = crp.prod_fun d (cm_N1 N0 s) n J (complex.mul a (complex.inv (complex.conj δ))) w f y
+  intro y
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hq : ∀ x : ℕ → ℂ, cxt.tup n J w1 w2 m x → ∀ j < J, ∀ k < n, quad_field d (cxt.cf d n (complex.mul a (complex.inv (complex.conj δ))) w1 w2 m x j k)
+    intro x hx j hj k hk
+    rw [cxt.tup_def] at hx
+    have lt : j * n + k < J * n
+      have h1 : j * n + k < j * n + n := by omega
+      have h2 : j * n + n = (j + 1) * n := by ring
+      have h3 : (j + 1) * n ≤ J * n := mul_le_mul_right.nat n (j + 1) J (by omega)
+      omega
+    have hl := hx.1 (j * n + k) lt
+    have dm := ctd.div_mod j k n hk
+    rw [dm.1] at hl
+    exact cxt.cf_quad N0 d n M N hP m δ hδ hN_ne hN w1 w2 t a1 hC a ha h_area x j k hl
+  have hwE : ∀ j < J, cm_field d (cm_N1 N0 s) (w j)
+    intro j hj; exact (ctf.is_tight_frame.mem d (cm_N1 N0 s) J w m M hw j hj).1
+  exact cxt.prod_fun_eq_theta_of d (cm_N1 N0 s) n J hF hn (complex.mul a (complex.inv (complex.conj δ))) w w1 w2 m c f hq hwE habs hexp y
+
+#axioms cxt.prod_fun_eq_theta
+
+-- ====================================================================================
+-- SECTION 6: EXISTENCE OF THE RESOLUTION PRODUCT WITHOUT FOURIER INVERSION
+-- ====================================================================================
+
+-- Lean `exists_isResolutionProduct_of_isTightFrame` with the Fock expansions of the monomial sections θ^a (σ̃²)^b G^c (and
+-- the lattice charts of the explicit test at rational translates) in place of `crp.fourier_inversion`: the explicit test
+-- `cxt.test` is the resolution product, its values θ(vac ⊗ ϱ(α⁻¹γ) F) at rational translates are integral at every p-adic
+-- place, and its entire theta function is a theta function for δ̄ 𝔞₀ⁿ.
++ cxt.exists_is_resolution_product_of_is_tight_frame (N0 d s n J M N : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (w : ℕ → ℂ) (m : ℕ → ℕ)
+    (δ : ℂ) (hδ : quad_int d δ) (hN_ne : N ≠ 0) (hN : complex.mul δ (complex.conj δ) = complex.of_real (N : ℝ)) (hw : ctf.is_tight_frame d (cm_N1 N0 s) J w m M)
+    (xa xb xc : ℕ → ℕ) (hx : ∀ i < J * n, xa i + 2 * xb i + 3 * xc i = m (i / n)) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (a : ℂ) (ha : clattice w1 w2 a)
+    (h_area : cth_area w1 w2 = complex.norm_sq a / (N : ℝ) * (M : ℝ) * sqrt (d : ℝ) / 2) (c : ℕ → ℂ → ℂ)
+    (habs : ∀ i < J * n, ∀ z : ℂ, ∃ B : ℝ, cfam_abs (cxt.lat w1 w2 (m (i / n))) (cxt.term (pi * (m (i / n) : ℝ) / cth_area w1 w2) (c i) z) B)
+    (hexp : ∀ i < J * n, ∀ z : ℂ, cm_mono w1 w2 t a1 (xa i) (xb i) (xc i) z = cthj.usum (cxt.lat w1 w2 (m (i / n))) (cxt.term (pi * (m (i / n) : ℝ) / cth_area w1 w2) (c i) z))
+    (hch : ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → crp.charted d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n g (cxt.test d (cm_N1 N0 s) n J (complex.mul a (complex.inv (complex.conj δ))) w w1 w2 m c))) :
+    crp.is_resolution_product d (cm_N1 N0 s) n J (cth_area w1 w2) (complex.mul a (complex.inv (complex.conj δ))) w m (fun i => cm_mono w1 w2 t a1 (xa i) (xb i) (xc i)) (cxt.test d (cm_N1 N0 s) n J (complex.mul a (complex.inv (complex.conj δ))) w w1 w2 m c) ∧
+      (∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g →
+        v (cthj.theta (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * n)) (ctd.rho d (cm_N1 N0 s) n g (cxt.test d (cm_N1 N0 s) n J (complex.mul a (complex.inv (complex.conj δ))) w w1 w2 m c))) ≤ 1) ∧
+      ctd.is_theta_function d (cm_N1 N0 s) n (ctd.star_lattice d (cm_N1 N0 s) n δ) (ctd.theta d (cm_N1 N0 s) n (cxt.test d (cm_N1 N0 s) n J (complex.mul a (complex.inv (complex.conj δ))) w w1 w2 m c))
+  have hΘ := cxt.prod_fun_eq_theta N0 d s n J M N hP hn w m δ hδ hN_ne hN hw w1 w2 t a1 hC a ha h_area c (fun i => cm_mono w1 w2 t a1 (xa i) (xb i) (xc i)) habs hexp
+  exact crp.resolution_product_of_theta_eq N0 d s n J M N hP hn w m δ hδ hN_ne hN hw xa xb xc hx w1 w2 t a1 hC a ha h_area (cxt.test d (cm_N1 N0 s) n J (complex.mul a (complex.inv (complex.conj δ))) w w1 w2 m c) hch hΘ
+
+#axioms cxt.exists_is_resolution_product_of_is_tight_frame
+
+-- Lean `exists_isThetaProduct` with the Fock expansion of θ^q₁ in place of `crp.fourier_inversion`: for a CM lattice of
+-- area |Ω|² √d/2 with Ω e ∈ Λ (e ≥ 1), if θ^q₁ is the Fock lattice sum of c_i over (1/q₁)Λ for every factor (absolutely
+-- summable) and the explicit test is charted at rational translates, the explicit test is a theta product for C, Ω, e.
++ cxt.theta_product_of_expansions (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (w1 w2 t a1 Om : ℂ) (hC : cm_lat d w1 w2 t a1) (e : ℕ) (he1 : 1 ≤ e)
+    (he : clattice w1 w2 (complex.mul Om (complex.of_real (e : ℝ)))) (h_area : cth_area w1 w2 = complex.norm_sq Om * sqrt (d : ℝ) / 2) (c : ℕ → ℂ → ℂ)
+    (habs : ∀ i < cm_N1 N0 s * n, ∀ z : ℂ, ∃ B : ℝ, cfam_abs (cxt.lat w1 w2 (cm_N1 N0 s)) (cxt.term (pi * (cm_N1 N0 s : ℝ) / cth_area w1 w2) (c i) z) B)
+    (hexp : ∀ i < cm_N1 N0 s * n, ∀ z : ℂ, cm_mono w1 w2 t a1 (cm_N1 N0 s) 0 0 z = cthj.usum (cxt.lat w1 w2 (cm_N1 N0 s)) (cxt.term (pi * (cm_N1 N0 s : ℝ) / cth_area w1 w2) (c i) z))
+    (hch : ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → crp.charted d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n g (cxt.test d (cm_N1 N0 s) n (cm_N1 N0 s) (complex.mul Om (complex.inv (complex.of_real (cm_N1 N0 s : ℝ)))) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) w1 w2 (fun _ => cm_N1 N0 s) c))) :
+    crp.is_theta_product N0 d s n w1 w2 t a1 Om e (cxt.test d (cm_N1 N0 s) n (cm_N1 N0 s) (complex.mul Om (complex.inv (complex.of_real (cm_N1 N0 s : ℝ)))) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) w1 w2 (fun _ => cm_N1 N0 s) c)
+  have hq := cm_params.N1_pos N0 d s hP
+  have hqe : 1 ≤ cm_N1 N0 s * e
+    have h := mul_le_mul.nat 1 (cm_N1 N0 s) 1 e hq he1 (by omega) (by omega)
+    omega
+  have hNne : (cm_N1 N0 s * e) * (cm_N1 N0 s * e) ≠ 0
+    have h := mul_le_mul.nat 1 (cm_N1 N0 s * e) 1 (cm_N1 N0 s * e) hqe hqe (by omega) (by omega)
+    omega
+  have hδ : quad_int d (complex.of_real ((cm_N1 N0 s * e : ℕ) : ℝ))
+    refine ⟨((cm_N1 N0 s * e : ℕ) : ℤ), 0, ?_⟩
+    have hc : (((cm_N1 N0 s * e : ℕ) : ℤ) : ℝ) = ((cm_N1 N0 s * e : ℕ) : ℝ) := by norm_num
+    unfold c_of_int
+    apply complex.ext <;> simp [hc]
+  have hN : complex.mul (complex.of_real ((cm_N1 N0 s * e : ℕ) : ℝ)) (complex.conj (complex.of_real ((cm_N1 N0 s * e : ℕ) : ℝ))) = complex.of_real (((cm_N1 N0 s * e) * (cm_N1 N0 s * e) : ℕ) : ℝ)
+    rw [complex.conj_of_real, ← complex.of_real_mul, cast_mul.real (cm_N1 N0 s * e) (cm_N1 N0 s * e)]
+  have hw := ctf.is_tight_frame_zeta_pow N0 d s hP (cm_N1 N0 s)
+  have qr : (0 : ℝ) < (cm_N1 N0 s : ℝ) := (cast_pos.real (cm_N1 N0 s)).mpr (by omega)
+  have er : (0 : ℝ) < (e : ℝ) := (cast_pos.real e).mpr (by omega)
+  have h_area' : cth_area w1 w2 = complex.norm_sq (complex.mul Om (complex.of_real (e : ℝ))) / ((((cm_N1 N0 s * e) * (cm_N1 N0 s * e) : ℕ) : ℝ)) * ((cm_N1 N0 s * cm_N1 N0 s : ℕ) : ℝ) * sqrt (d : ℝ) / 2
+    have ne : complex.norm_sq (complex.of_real (e : ℝ)) = (e : ℝ) * (e : ℝ) := by unfold complex.norm_sq complex.of_real; simp
+    rw [complex.norm_sq_mul, ne, cast_mul.real (cm_N1 N0 s * e) (cm_N1 N0 s * e), cast_mul.real (cm_N1 N0 s) e, cast_mul.real (cm_N1 N0 s) (cm_N1 N0 s), h_area]
+    field_simp
+  have hE : complex.of_real (e : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero e (by omega)
+  have hQ : complex.of_real (cm_N1 N0 s : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero (cm_N1 N0 s) (by omega)
+  have escale : complex.mul (complex.mul Om (complex.of_real (e : ℝ))) (complex.inv (complex.conj (complex.of_real ((cm_N1 N0 s * e : ℕ) : ℝ)))) = complex.mul Om (complex.inv (complex.of_real (cm_N1 N0 s : ℝ)))
+    rw [complex.conj_of_real, cast_mul.real (cm_N1 N0 s) e, complex.of_real_mul]
+    exact crp.scale_cancel Om (complex.of_real (e : ℝ)) (complex.of_real (cm_N1 N0 s : ℝ)) hE hQ
+  have habs' : ∀ i < cm_N1 N0 s * n, ∀ z : ℂ, ∃ B : ℝ, cfam_abs (cxt.lat w1 w2 ((fun (_ : ℕ) => cm_N1 N0 s) (i / n))) (cxt.term (pi * ((fun (_ : ℕ) => cm_N1 N0 s) (i / n) : ℝ) / cth_area w1 w2) (c i) z) B
+    intro i hi z; exact habs i hi z
+  have hexp' : ∀ i < cm_N1 N0 s * n, ∀ z : ℂ, (fun i => cm_mono w1 w2 t a1 (cm_N1 N0 s) 0 0) i z = cthj.usum (cxt.lat w1 w2 ((fun (_ : ℕ) => cm_N1 N0 s) (i / n))) (cxt.term (pi * ((fun (_ : ℕ) => cm_N1 N0 s) (i / n) : ℝ) / cth_area w1 w2) (c i) z)
+    intro i hi z; exact hexp i hi z
+  have hΘ := cxt.prod_fun_eq_theta N0 d s n (cm_N1 N0 s) (cm_N1 N0 s * cm_N1 N0 s) ((cm_N1 N0 s * e) * (cm_N1 N0 s * e)) hP hn (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) (fun _ => cm_N1 N0 s) (complex.of_real ((cm_N1 N0 s * e : ℕ) : ℝ)) hδ hNne hN hw w1 w2 t a1 hC (complex.mul Om (complex.of_real (e : ℝ))) he h_area' c (fun i => cm_mono w1 w2 t a1 (cm_N1 N0 s) 0 0) habs' hexp'
+  rw [escale] at hΘ
+  exact crp.theta_product_of_theta_eq N0 d s n hP hn w1 w2 t a1 Om hC e he1 he h_area (cxt.test d (cm_N1 N0 s) n (cm_N1 N0 s) (complex.mul Om (complex.inv (complex.of_real (cm_N1 N0 s : ℝ)))) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) w1 w2 (fun _ => cm_N1 N0 s) c) hch hΘ
+
+-- The level-one theta product for the lattice Ω₀ 𝓞_K of `ctf.cm_curve`, from the Fock expansions of θ^q₁.
++ cxt.theta_product_cm_curve_of_expansions (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 0 < n) (c : ℕ → ℂ → ℂ)
+    (habs : ∀ i < cm_N1 N0 s * n, ∀ z : ℂ, ∃ B : ℝ, cfam_abs (cxt.lat (ctf.cm_curve d 0) (ctf.cm_curve d 1) (cm_N1 N0 s)) (cxt.term (pi * (cm_N1 N0 s : ℝ) / cth_area (ctf.cm_curve d 0) (ctf.cm_curve d 1)) (c i) z) B)
+    (hexp : ∀ i < cm_N1 N0 s * n, ∀ z : ℂ, cm_mono (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2) (ctf.cm_curve d 3) (cm_N1 N0 s) 0 0 z = cthj.usum (cxt.lat (ctf.cm_curve d 0) (ctf.cm_curve d 1) (cm_N1 N0 s)) (cxt.term (pi * (cm_N1 N0 s : ℝ) / cth_area (ctf.cm_curve d 0) (ctf.cm_curve d 1)) (c i) z))
+    (hch : ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → crp.charted d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n g (cxt.test d (cm_N1 N0 s) n (cm_N1 N0 s) (complex.mul (ctf.cm_period d) (complex.inv (complex.of_real (cm_N1 N0 s : ℝ)))) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) (ctf.cm_curve d 0) (ctf.cm_curve d 1) (fun _ => cm_N1 N0 s) c))) :
+    crp.is_theta_product N0 d s n (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2) (ctf.cm_curve d 3) (ctf.cm_period d) 1 (cxt.test d (cm_N1 N0 s) n (cm_N1 N0 s) (complex.mul (ctf.cm_period d) (complex.inv (complex.of_real (cm_N1 N0 s : ℝ)))) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) (ctf.cm_curve d 0) (ctf.cm_curve d 1) (fun _ => cm_N1 N0 s) c)
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have he : clattice (ctf.cm_curve d 0) (ctf.cm_curve d 1) (complex.mul (ctf.cm_period d) (complex.of_real ((1 : ℕ) : ℝ)))
+    rw [cast_one.real, complex.of_real_one, complex.mul_one]
+    exact ctf.cm_period_mem_lattice d hd4
+  exact cxt.theta_product_of_expansions N0 d s n hP hn (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2) (ctf.cm_curve d 3) (ctf.cm_period d) (ctf.cm_curve_is_cm d hd4) 1 (by omega) he (crp.cm_curve_area d hd4) c habs hexp hch
+
+#axioms cxt.theta_product_of_expansions
+#axioms cxt.theta_product_cm_curve_of_expansions
+
+-- ====================================================================================
+-- SECTION 7: TOWARD THE CHARTS — SUPPORT OF THE TEST AND THE BOUND ON THE WEIGHTS
+-- ====================================================================================
+
+-- The explicit test vanishes off the finite images of the vectors γ(x).
++ cxt.test_support (d N1 n J : ℕ) (hN : 1 ≤ N1) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (c : ℕ → ℂ → ℂ) (g : ℕ → ℂ) (hg : cthj.rat_vec d N1 n g)
+    (hne : cxt.test d N1 n J b w w1 w2 m c (cm_adelic.diagonal d N1 g) ≠ complex.zero) :
+    ∃ x : ℕ → ℂ, cxt.tup n J w1 w2 m x ∧ cxt.gam d n J b w w1 w2 m x = g
+  by_contra no
+  apply hne
+  rw [cxt.test_at d N1 n J hN b w w1 w2 m c g hg]
+  unfold cxt.coef
+  have emp : ∀ x : ℕ → ℂ, ¬ cxt.fib d n J b w w1 w2 m g x
+    intro x hx
+    rw [cxt.fib_def] at hx
+    exact no ⟨x, hx.1, hx.2⟩
+  exact cthj.usum_eq (cxt.fib d n J b w w1 w2 m g) (cxt.wgt d N1 n J b w w1 w2 m c) complex.zero (cfam_sum.empty (cxt.fib d n J b w w1 w2 m g) (cxt.wgt d N1 n J b w w1 w2 m c) emp)
+
++ cxt.ns_sub (x f : ℂ) : complex.norm_sq (complex.sub x f) = complex.norm_sq x - 2 * complex.re (complex.mul (complex.conj x) f) + complex.norm_sq f
+  unfold complex.norm_sq; simp; ring
+
++ cxt.re_ofr_mul (a : ℝ) (z : ℂ) : complex.re (complex.mul (complex.of_real a) z) = a * complex.re z
+  simp
+  ring
+
++ cxt.re_conj_self (f : ℂ) : complex.re (complex.mul (complex.conj f) f) = complex.norm_sq f
+  unfold complex.norm_sq; simp; ring
+
+-- THE GAUSSIAN ENERGY INEQUALITY (tightness): |A γ(x)|² ≤ ∑_i a_i |x_i|², since ∑_i a_i |x_i − A_i(Aγ(x))|² =
+-- ∑_i a_i |x_i|² − |A γ(x)|² by the adjoint identity and `crp.sum_pull_form`.
++ cxt.energy_le (d N1 n J M : ℕ) (hF : ctp.field_ok d N1) (hn : 0 < n) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (x : ℕ → ℂ)
+    (hq : ∀ j < J, ∀ k < n, quad_field d (cxt.cf d n b w1 w2 m x j k)) (hwE : ∀ j < J, cm_field d N1 (w j)) (hw : ctf.is_tight_frame d N1 J w m M)
+    (h_area : cth_area w1 w2 = complex.norm_sq b * (M : ℝ) * sqrt (d : ℝ) / 2) (hpos : 0 < cth_area w1 w2) :
+    complex.re (cdot (euler_totient N1 * n) (ctd.real_image d N1 n (cxt.gam d n J b w w1 w2 m x)) (ctd.real_image d N1 n (cxt.gam d n J b w w1 w2 m x))) ≤
+      ∑ i < J * n, pi * (m (i / n) : ℝ) / cth_area w1 w2 * complex.norm_sq (x i)
+  have hA0 : cth_area w1 w2 ≠ 0 := by linarith
+  set u := ctd.real_image d N1 n (cxt.gam d n J b w w1 w2 m x) with hu
+  have hadj := cxt.adjoint d N1 n J hF hn b w w1 w2 m x u hq hwE
+  rw [← hu] at hadj
+  have hpull := crp.sum_pull_form d N1 n J M w m hw b (cth_area w1 w2) h_area hA0 hn u u
+  have hapos : ∀ i : ℕ, 0 ≤ pi * (m (i / n) : ℝ) / cth_area w1 w2
+    intro i
+    have p := pi_pos
+    have c0 := cast_nonneg.real (m (i / n))
+    have h1 : 0 ≤ pi * (m (i / n) : ℝ) := by nlinarith
+    exact div_nonneg.real _ _ h1 (by linarith)
+  have hnn : 0 ≤ ∑ i < J * n, pi * (m (i / n) : ℝ) / cth_area w1 w2 * complex.norm_sq (complex.sub (x i) (crp.form d N1 n (crp.sc d b) w i u))
+    apply sum_nonneg.real; intro i hi
+    have a0 := hapos i
+    have n0 := complex.norm_sq_nonneg (complex.sub (x i) (crp.form d N1 n (crp.sc d b) w i u))
+    nlinarith
+  have hpt : ∀ i < J * n, pi * (m (i / n) : ℝ) / cth_area w1 w2 * complex.norm_sq (complex.sub (x i) (crp.form d N1 n (crp.sc d b) w i u)) =
+      pi * (m (i / n) : ℝ) / cth_area w1 w2 * complex.norm_sq (x i) - 2 * complex.re (complex.mul (complex.of_real (pi * (m (i / n) : ℝ) / cth_area w1 w2)) (complex.mul (complex.conj (x i)) (crp.form d N1 n (crp.sc d b) w i u))) + complex.re (complex.mul (complex.of_real ((m (i / n) : ℝ) * pi / cth_area w1 w2)) (complex.mul (complex.conj (crp.form d N1 n (crp.sc d b) w i u)) (crp.form d N1 n (crp.sc d b) w i u)))
+    intro i hi
+    have e1 : (m (i / n) : ℝ) * pi = pi * (m (i / n) : ℝ) := by ring
+    rw [cxt.ns_sub, cxt.re_ofr_mul, cxt.re_ofr_mul, cxt.re_conj_self, e1]
+    ring
+  rw [sum_below.congr _ _ (J * n) hpt, sum_add.real, sum_sub.real, sum_const_mul.real] at hnn
+  have r1 : (∑ i < J * n, complex.re (complex.mul (complex.of_real (pi * (m (i / n) : ℝ) / cth_area w1 w2)) (complex.mul (complex.conj (x i)) (crp.form d N1 n (crp.sc d b) w i u)))) = complex.re (cdot (euler_totient N1 * n) u u)
+    rw [← hadj, csum.re]
+  have r2 : (∑ i < J * n, complex.re (complex.mul (complex.of_real ((m (i / n) : ℝ) * pi / cth_area w1 w2)) (complex.mul (complex.conj (crp.form d N1 n (crp.sc d b) w i u)) (crp.form d N1 n (crp.sc d b) w i u)))) = complex.re (cdot (euler_totient N1 * n) u u)
+    rw [← hpull, csum.re]
+  rw [r1, r2] at hnn
+  linarith
+
+#axioms cxt.energy_le
+
+-- THE WEIGHTS ARE BOUNDED BY THE COEFFICIENTS: |weight(x)| = |∏_i c_i(x_i)| exp(−(∑_i a_i|x_i|² − |Aγ(x)|²)/2) ≤ |∏_i c_i(x_i)|.
++ cxt.wgt_abs_le (d N1 n J M : ℕ) (hF : ctp.field_ok d N1) (hn : 0 < n) (b : ℂ) (w : ℕ → ℂ) (w1 w2 : ℂ) (m : ℕ → ℕ) (c : ℕ → ℂ → ℂ) (x : ℕ → ℂ)
+    (hq : ∀ j < J, ∀ k < n, quad_field d (cxt.cf d n b w1 w2 m x j k)) (hwE : ∀ j < J, cm_field d N1 (w j)) (hw : ctf.is_tight_frame d N1 J w m M)
+    (h_area : cth_area w1 w2 = complex.norm_sq b * (M : ℝ) * sqrt (d : ℝ) / 2) (hpos : 0 < cth_area w1 w2) :
+    complex.abs (cxt.wgt d N1 n J b w w1 w2 m c x) ≤ complex.abs (cprod_c (J * n) (fun i => c i (x i)))
+  have hE := cxt.energy_le d N1 n J M hF hn b w w1 w2 m x hq hwE hw h_area hpos
+  set u := ctd.real_image d N1 n (cxt.gam d n J b w w1 w2 m x) with hu
+  set H := complex.re (cdot (euler_totient N1 * n) u u) with hH
+  set Sr := ∑ i < J * n, pi * (m (i / n) : ℝ) / cth_area w1 w2 * complex.norm_sq (x i) with hSr
+  have pt : ∀ i < J * n, complex.re (complex.of_real (pi * (m (i / n) : ℝ) / cth_area w1 w2 * complex.norm_sq (x i) / 2)) = (1 / 2) * (pi * (m (i / n) : ℝ) / cth_area w1 w2 * complex.norm_sq (x i))
+    intro i hi; simp; ring
+  have hS : complex.re (csum (J * n) (fun i => complex.of_real (pi * (m (i / n) : ℝ) / cth_area w1 w2 * complex.norm_sq (x i) / 2))) = (1 / 2) * Sr
+    rw [csum.re, sum_below.congr _ _ (J * n) pt, sum_const_mul.real, hSr]
+  have hneg : complex.re (complex.neg (csum (J * n) (fun i => complex.of_real (pi * (m (i / n) : ℝ) / cth_area w1 w2 * complex.norm_sq (x i) / 2)))) = -((1 / 2) * Sr)
+    rw [← hS]
+    simp
+    ring
+  have hV : fock.vacuum (euler_totient N1 * n) u = complex.of_real (exp (-H / 2))
+    unfold fock.vacuum; rw [hH]
+  have ep := exp_pos (-H / 2)
+  have hVabs : complex.abs (fock.vacuum (euler_totient N1 * n) u) = exp (-H / 2)
+    rw [hV]; exact complex.abs_of_real_nonneg (exp (-H / 2)) (by linarith)
+  have hinv : complex.abs (complex.inv (fock.vacuum (euler_totient N1 * n) u)) * exp (-H / 2) = 1
+    rw [← hVabs, ← complex.abs_mul, complex.inv_mul_cancel (fock.vacuum (euler_totient N1 * n) u) (cthl.vacuum_ne (euler_totient N1 * n) u), cfs.abs_one]
+  have hle : exp (-((1 / 2) * Sr)) ≤ exp (-H / 2)
+    apply (exp_le_exp (-((1 / 2) * Sr)) (-H / 2)).mpr
+    linarith
+  have i0 := complex.abs_nonneg (complex.inv (fock.vacuum (euler_totient N1 * n) u))
+  have p0 := complex.abs_nonneg (cprod_c (J * n) (fun i => c i (x i)))
+  have k1 : exp (-((1 / 2) * Sr)) * complex.abs (complex.inv (fock.vacuum (euler_totient N1 * n) u)) ≤ 1 := by nlinarith
+  have k0 : 0 ≤ exp (-((1 / 2) * Sr)) * complex.abs (complex.inv (fock.vacuum (euler_totient N1 * n) u))
+    have e0 := exp_pos (-((1 / 2) * Sr))
+    nlinarith
+  unfold cxt.wgt
+  rw [← hu, complex.abs_mul, complex.abs_mul, complex.abs_exp, hneg]
+  nlinarith
+
+#axioms cxt.wgt_abs_le

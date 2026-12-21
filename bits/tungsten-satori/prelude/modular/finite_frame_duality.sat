@@ -1,0 +1,73 @@
+-- Dual of the lattice of z with A z integral is A† applied to
+-- integral vectors. Hermite adapts the frame to this lattice.
+import modular.finite_frame_vectors
+
++ fher.star_cancel (E : ℂ → Prop) (k : ℕ) (B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (b : fher.frame E k k B)
+    (x y : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ)
+    (eq : ∀ i<k, clus.mv k (frame_ring.star_mat B) x w i=clus.mv k (frame_ring.star_mat B) y w i) :
+    ∀ i<k, x w i=y w i
+  obtain ⟨C,c,left⟩ := b.section
+  have right := cmat.right_inverse_of_left k (B (cm_conj_place w)) (C (cm_conj_place w)) (left (cm_conj_place w))
+  have id := fher.star_id k (frame_ring.prod k B C) w right
+  rw [←fher.prod_star] at id
+  intro i hi
+  have both : ∀ z, clus.mv k (frame_ring.star_mat C) (clus.mv k (frame_ring.star_mat B) z) w i=z w i
+    intro z; rw [fher.mv_mul]; exact fher.mv_id k _ z w id i hi
+  have ex := both x; have ey := both y
+  rw [←ex,←ey]
+  unfold clus.mv; apply csum.congr; intro j hj; congr 1; exact eq j hj
+
++ fher.primitive_lift (N0 d s n k : ℕ) (par : cm_params N0 d)
+    (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (p : frame_ring.primitive (cm_field d (cm_N1 N0 s)) n k X)
+    (v : ((ℂ → ℝ) → ℕ → ℂ)) (rv : csdr.rep_pt d (cm_N1 N0 s) k v) (iv : cm_adelic.integral_at cfin_place k v) :
+    ∃ l, csdr.rep_pt d (cm_N1 N0 s) n l ∧ cm_adelic.integral_at cfin_place n l ∧
+      ∀ w, cfin_place w → ∀ i<k, clus.mv n (frame_ring.star_mat X) l w i=v w i
+  obtain ⟨L,a,left⟩ := p.section
+  have adj := frame_ring.matrix.star _ (frame_ring.cm N0 d s par) k n L a
+  have field := ctf.field_ok_of_params N0 d s par
+  use clus.mv k (frame_ring.star_mat L) v
+  refine ⟨fher.mv_rep d _ n k field _ (fher.matrix_rep _ _ _ _ adj) v rv,fher.mv_int _ n k _ adj v iv,?_⟩
+  intro w fw i hi
+  rw [fher.mv_mul,fher.prod_star]
+  have id := fher.star_id k (frame_ring.prod n L X) w (left _ (frame_ring.at_conj w fw))
+  exact fher.mv_id k _ v w id i hi
+
++ fher.frame_dual (N0 d s n k : ℕ) (par : cm_params N0 d)
+    (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : fher.frame (cm_field d (cm_N1 N0 s)) n k A)
+    (v : ((ℂ → ℝ) → ℕ → ℂ)) (rv : csdr.rep_pt d (cm_N1 N0 s) k v)
+    (ann : ∀ z, csdr.rep_pt d (cm_N1 N0 s) k z → cm_adelic.integral_at cfin_place n (clus.mv k A z) →
+      cm_adelic.pairing d (cm_N1 N0 s) k v z=complex.one) :
+    ∃ l, csdr.rep_pt d (cm_N1 N0 s) n l ∧ cm_adelic.integral_at cfin_place n l ∧
+      ∀ w, cfin_place w → ∀ i<k, clus.mv n (frame_ring.star_mat A) l w i=v w i
+  have field := ctf.field_ok_of_params N0 d s par
+  have F := frame_ring.cm N0 d s par
+  obtain ⟨B,b,upper,nz,prim⟩ := fher.reduce _ F n k A a
+  have rep := fher.mv_rep d _ k k field _ (fher.star_rep _ F k k B b.rep) v rv
+  have integral : cm_adelic.integral_at cfin_place k (clus.mv k (frame_ring.star_mat B) v)
+    apply (cm_adelic.self_dual N0 d s k par _ rep).mpr
+    intro z rz iz
+    rw [←fher.pairing]
+    apply ann _ (fher.mv_rep d _ k k field B b.rep z rz)
+    rw [fher.mv_mul]; exact fher.mv_int _ n k _ prim.mat z iz
+  obtain ⟨l,rl,il,eq⟩ := fher.primitive_lift N0 d s n k par _ prim _ rep integral
+  refine ⟨l,rl,il,?_⟩; intro w fw
+  apply fher.star_cancel _ k B b _ _ w
+  rw [fher.mv_mul,fher.prod_star]; exact eq w fw
+
++ fher.frame.change (d N n k : ℕ) (field : ctp.field_ok d N)
+    (K M U : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (frame : fher.frame (cm_field d N) n k K)
+    (m : fher.rep (cm_field d N) n n M) (u : fher.rep (cm_field d N) n n U)
+    (inv : ∀ w, cmat.eq_on n (cmat.mul n (M w) (U w)) cmat.id) :
+    fher.frame (cm_field d N) n k (frame_ring.prod n U K)
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  obtain ⟨L,l,left⟩ := frame.section
+  refine ⟨fher.rep.mul _ _ n n k nf U K u frame.rep,frame_ring.prod n L M,fher.rep.mul _ _ k n n nf L M l m,?_⟩
+  intro w i hi j hj; unfold frame_ring.prod
+  rw [cmat.mul_assoc,←left w i hi j hj]
+  apply cmat.mul_congr_right; intro r hr
+  rw [←cmat.mul_assoc,cmat.mul_congr_left n _ _ _ r j (inv w r hr),cmat.mul_id_left n _ r j hr]
+
++ fher.star_star (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : frame_ring.star_mat (frame_ring.star_mat X)=X
+  funext w; funext i; funext j; unfold frame_ring.star_mat
+  have twice : cm_conj_place (cm_conj_place w)=w := by funext x; unfold cm_conj_place; rw [complex.conj_conj]
+  rw [cmat.adj_adj,twice]

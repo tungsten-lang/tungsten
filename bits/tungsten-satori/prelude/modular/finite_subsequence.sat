@@ -1,0 +1,45 @@
+-- Simultaneous selection for a finite family of sequences.
+import modular.bounded_subsequence
+
+-> select.along (R : (ℕ → α) → α → Prop) : Prop :=
+  ∀ a v f, R a v → (∀ t, t≤f t) → R (fun t => a (f t)) v
+
++ select.family (C : α → Prop) (R : (ℕ → α) → α → Prop) (stable : select.along R)
+    (pick : ∀ a : ℕ → α, (∀ i, C (a i)) → ∃ v f, (∀ t, t≤f t) ∧ R (fun t => a (f t)) v)
+    (n : ℕ) (a : ℕ → ℕ → α) (h : ∀ t, ∀ i<n, C (a t i)) :
+    ∃ v : ℕ → α, ∃ f : ℕ → ℕ, (∀ t, t≤f t) ∧ ∀ i<n, R (fun t => a (f t) i) (v i)
+  induction n with h m ih h
+  · refine ⟨a 0,fun i => i,?_,?_⟩
+    · intro i; omega
+    intro i hi; exfalso; omega
+  rw [succ_eq_add_one.nat] at h ⊢
+  obtain ⟨v,p,b,c⟩ := ih (by intro t i hi; exact h t i (by omega))
+  obtain ⟨w,q,e,k⟩ := pick (fun t => a (p t) m) (by intro t; exact h (p t) m (by omega))
+  refine ⟨fun i => if i=m then w else v i,fun t => p (q t),?_,?_⟩
+  · intro t; have x := b (q t); have y := e t; omega
+  intro i hi; by_cases u : i=m
+  · rw [if_pos u,u]; exact k
+  rw [if_neg u]; exact stable (fun t => a (p t) i) (v i) q (c i (by omega)) e
+
++ select.ctends : select.along ctends_to
+  intro a v f h w ε he; obtain ⟨N,b⟩ := h ε he
+  refine ⟨N,?_⟩; intro t ht; exact b (f t) (by have u := w t; omega)
+
++ select.vector (B : ℝ) (n : ℕ) (a : ℕ → ℕ → ℂ) (h : ∀ t, ∀ i<n, complex.abs (a t i)≤B) :
+    ∃ v : ℕ → ℂ, ∃ f : ℕ → ℕ, (∀ t, t≤f t) ∧ ∀ i<n, ctends_to (fun t => a (f t) i) (v i)
+  exact select.family (fun z => complex.abs z≤B) ctends_to select.ctends (fun x hx => select.complex x B hx) n a h
+
+-> cmat.tends (n : ℕ) (a : ℕ → ℕ → ℕ → ℂ) (v : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, ctends_to (fun t => a t i j) (v i j)
+
++ select.matrix (B : ℝ) (n : ℕ) (a : ℕ → ℕ → ℕ → ℂ)
+    (h : ∀ t, ∀ i<n, ∀ j<n, complex.abs (a t i j)≤B) :
+    ∃ v : ℕ → ℕ → ℂ, ∃ f : ℕ → ℕ, (∀ t, t≤f t) ∧ cmat.tends n (fun t => a (f t)) v
+  set R := fun (b : ℕ → ℕ → ℂ) v => ∀ j<n, ctends_to (fun t => b t j) (v j) with hr
+  have stable : select.along R
+    rw [hr]; intro b v f u w j hj
+    exact select.ctends (fun t => b t j) (v j) f (u j hj) w
+  have pick : ∀ b : ℕ → ℕ → ℂ, (∀ t, ∀ j<n, complex.abs (b t j)≤B) → ∃ v f, (∀ t, t≤f t) ∧ R (fun t => b (f t)) v
+    intro b p; rw [hr]; exact select.vector B n b p
+  obtain ⟨v,f,w,d⟩ := select.family (fun x => ∀ j<n, complex.abs (x j)≤B) R stable pick n a h
+  rw [hr] at d; exact ⟨v,f,w,d⟩

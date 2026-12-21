@@ -1,0 +1,135 @@
+-- A lattice-preserving factor followed by a unitary map.
+import modular.finite_symplectic_commutation
+import modular.finite_relative_inverse
+
++ cwfc.normalized.pair (N0 d s m : ℕ) (par : cm_params N0 d) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (a : cwct.ok d (cm_N1 N0 s) m A) (b : cwct.ok d (cm_N1 N0 s) m B)
+    (eq : ∀ w, cmat.eq_on m (frame_ring.prod m A B w) (frame_ring.prod m B A w))
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f) (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) m z) :
+    cwfc.normalized N0 d s m B (cwfc.normalized N0 d s m A f) z=
+      cwfc.normalized N0 d s m A (cwfc.normalized N0 d s m B f) z
+  have u : cwct.ok d (cm_N1 N0 s) m (frame_ring.prod m B A) := cwct.ok_mul N0 d s m par B A b a
+  rw [cwfc.normalized.product N0 d s m par A B _ a b u eq f hf z rz]
+  symm; exact cwfc.normalized.product N0 d s m par B A _ b a u (fun w => cmat.eq_on_refl _ _) f hf z rz
+
++ cwfc.normalized.factor (N0 d s m : ℕ) (par : cm_params N0 d)
+    (D : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) m D)
+    (X K : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (x : cwfc.symplectic d (cm_N1 N0 s) m X) (k : cwfc.symplectic d (cm_N1 N0 s) m K)
+    (intg : ∀ y, csdr.rep_pt d (cm_N1 N0 s) m y → cm_adelic.integral_at cfin_place m y → cm_adelic.integral_at cfin_place m (K y))
+    (eq : ∀ y, csdr.rep_pt d (cm_N1 N0 s) m y → ∀ w, cfin_place w → ∀ i<m, X (K y) w i=clus.mv m D y w i)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f) (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) m z) :
+    let N := cm_N1 N0 s in
+    cwfc.normalized N0 d s m D f z=complex.mul (cwop.act_scalar N0 d s m D)
+      (cwfc.average d N m K (cwfc.average d N m X f) z)
+  have field := ctf.field_ok_of_params N0 d s par
+  have u := cwfc.average.op N0 d s m par X x
+  have v := cwfc.average.op N0 d s m par K k
+  have q := cwfc.op_comp d _ m field _ _ X K u v
+  have apart : cwfc.separate d (cm_N1 N0 s) m K X
+    intro y ry iy t rt near it; exact intg y ry iy
+  have t := cwfc.op.unitary_scalar N0 d s m par D ok _ _ q eq f hf z rz
+  rw [cwfc.average.separate N0 d s m par K X k x apart,complex.one_mul] at t
+  rw [t]; unfold cwfc.normalized; exact cwfc.Om_scalar d _ m D _ f z
+
++ cwfc.normalized.integral (N0 d s m : ℕ) (par : cm_params N0 d)
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) m g)
+    (K L : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (k : cwfc.symplectic d (cm_N1 N0 s) m K) (l : cwfc.symplectic d (cm_N1 N0 s) m L)
+    (intg : ∀ y, csdr.rep_pt d (cm_N1 N0 s) m y → cm_adelic.integral_at cfin_place m y → cm_adelic.integral_at cfin_place m (K y))
+    (back : ∀ y, csdr.rep_pt d (cm_N1 N0 s) m y → cm_adelic.integral_at cfin_place m (K y) → cm_adelic.integral_at cfin_place m y)
+    (inv : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z → ∀ w, cfin_place w → ∀ i<m, L (K z) w i=z w i)
+    (mat : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z → ∀ w, cfin_place w → ∀ i<m,
+      K (clus.mv m g (L z)) w i=clus.mv m g z w i)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f) (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) m z) :
+    let N := cm_N1 N0 s in
+    cwfc.normalized N0 d s m g (cwfc.average d N m K f) z=
+      cwfc.average d N m K (cwfc.normalized N0 d s m g f) z
+  have left : cwfc.separate d (cm_N1 N0 s) m K (clus.mv m g)
+    intro y ry iy t rt near it; exact intg y ry iy
+  have right : cwfc.separate d (cm_N1 N0 s) m (clus.mv m g) K
+    intro y ry iy t rt near it
+    exact cwsc.int_of_near m _ _ (back t rt it) (cwop.near_symm m _ _ near)
+  exact cwfc.normalized.commute N0 d s m par g a K L k l inv mat left right f hf z rz
+
++ cwfc.normalized.cancel (N0 d s m : ℕ) (par : cm_params N0 d)
+    (D : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) m D)
+    (f h : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f) (hh : cwfc.fin d (cm_N1 N0 s) m h) (c : ℂ)
+    (eq : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z →
+      cwfc.normalized N0 d s m D f z=complex.mul c (cwfc.normalized N0 d s m D h z))
+    (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) m z) : f z=complex.mul c (h z)
+  have inv := cwct.ok.inverse d _ m (ctf.field_ok_of_params N0 d s par) _ ok
+  have u := cwfc.normalized.op N0 d s m par D ok
+  have v := cwfc.normalized.op N0 d s m par _ inv
+  have p := v.congr _ _ (u.fin _ hf) eq z rz
+  have t := cwfc.normalized.undo N0 d s m par _ inv f hf z rz
+  have r := cwfc.normalized.undo N0 d s m par _ inv h hh z rz
+  rw [cwun.ginv_ginv] at t r
+  rw [t,v.smul _ _ (u.fin _ hh) z rz,r] at p; exact p
+
++ cwfc.relative.factor (N0 d s m n : ℕ) (par : cm_params N0 d)
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) m g)
+    (G : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (b : cwct.ok d (cm_N1 N0 s) n G)
+    (E : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : ∀ f, cwfc.fin d (cm_N1 N0 s) n f → cwfc.fin d (cm_N1 N0 s) m (E f))
+    (X : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (x : cwfc.symplectic d (cm_N1 N0 s) m X) (c : ℂ)
+    (rel : cwfc.relative N0 d s n m (fun f => cwfc.average d (cm_N1 N0 s) m X (E f)) G g c)
+    (D : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) m D)
+    (pair : ∀ w, cmat.eq_on m (frame_ring.prod m g D w) (frame_ring.prod m D g w))
+    (K L : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (k : cwfc.symplectic d (cm_N1 N0 s) m K) (l : cwfc.symplectic d (cm_N1 N0 s) m L)
+    (intg : ∀ y, csdr.rep_pt d (cm_N1 N0 s) m y → cm_adelic.integral_at cfin_place m y → cm_adelic.integral_at cfin_place m (K y))
+    (back : ∀ y, csdr.rep_pt d (cm_N1 N0 s) m y → cm_adelic.integral_at cfin_place m (K y) → cm_adelic.integral_at cfin_place m y)
+    (inv : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z → ∀ w, cfin_place w → ∀ i<m, L (K z) w i=z w i)
+    (mat : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z → ∀ w, cfin_place w → ∀ i<m,
+      K (clus.mv m g (L z)) w i=clus.mv m g z w i)
+    (eq : ∀ y, csdr.rep_pt d (cm_N1 N0 s) m y → ∀ w, cfin_place w → ∀ i<m, X (K y) w i=clus.mv m D y w i) :
+    cwfc.relative N0 d s n m E G g c
+  intro f hf y ry
+  have u := cwfc.normalized.op N0 d s m par g a
+  have v := cwfc.average.op N0 d s m par K k
+  have t := cwfc.average.op N0 d s m par X x
+  have p := (cwfc.normalized.op N0 d s n par G b).fin f hf
+  have h := fin f hf
+  have cf : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z →
+      cwfc.normalized N0 d s m D (E (cwfc.normalized N0 d s n G f)) z=
+      complex.mul c (cwfc.normalized N0 d s m D (cwfc.normalized N0 d s m g (E f)) z)
+    intro z rz
+    have id := v.congr _ _ (t.fin _ (fin _ p)) (rel f hf) z rz
+    rw [v.smul c _ (u.fin _ (t.fin _ h)) z rz,←cwfc.normalized.integral N0 d s m par g a K L k l intg back inv mat _ (t.fin _ h) z rz] at id
+    rw [cwfc.normalized.factor N0 d s m par D ok X K x k intg eq _ (fin _ p) z rz,id,cwfc.normalized.pair N0 d s m par g D a ok pair _ h z rz]
+    have fac := cwfc.normalized.factor N0 d s m par D ok X K x k intg eq _ h
+    have move := u.congr _ _ ((cwfc.normalized.op N0 d s m par D ok).fin _ h) fac z rz
+    rw [move,u.smul _ _ (v.fin _ (t.fin _ h)) z rz]; ring
+  exact cwfc.normalized.cancel N0 d s m par D ok _ _ (fin _ p) (u.fin _ h) c cf y ry
+
++ cwct.middle.commutes_source (a b c : ℕ) (ap : 0<a) (g D : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) :
+    let m := b*a+c*b in let G := cwct.middle a b g in let T := cwct.source a b D in
+    cmat.eq_on m (frame_ring.prod m G T w) (frame_ring.prod m T G w)
+  set A := cwct.rows a g with ha
+  set B := cwct.columns a D with hb
+  set C := cwct.columns b g with hc
+  have e : cmat.eq_on (b*a) (frame_ring.prod (b*a) B A w) (frame_ring.prod (b*a) A B w)
+    intro i hi j hj; rw [ha,hb]; unfold frame_ring.prod cwct.rows
+    rw [cwct.columns.kron,cmat.kron_rect_mul b a a a ap,cmat.kron_rect_mul b a a a ap]
+    unfold cmat.kron_rect
+    rw [cmat.mul_id_left b _ _ _ ((div_lt_iff_lt_mul.nat i b a ap).mpr hi),cmat.mul_id_right b _ _ _ ((div_lt_iff_lt_mul.nat j b a ap).mpr hj),cmat.mul_id_left a _ _ _ (mod_lt.nat i a ap),cmat.mul_id_right a _ _ _ (mod_lt.nat j a ap)]
+  have h : cmat.eq_on (c*b) (frame_ring.prod (c*b) C (fun _ => cmat.id) w) (C w)
+    intro i hi j hj; exact cmat.mul_id_right (c*b) (C w) i j hj
+  have t : cmat.eq_on (c*b) (frame_ring.prod (c*b) (fun _ => cmat.id) C w) (C w)
+    intro i hi j hj; exact cmat.mul_id_left (c*b) (C w) i j hi
+  have p := cwct.blocks.product (b*a) (c*b) A B (frame_ring.prod (b*a) A B) C (fun _ => cmat.id) C w (cmat.eq_on_refl _ _) h
+  have q := cwct.blocks.product (b*a) (c*b) B A (frame_ring.prod (b*a) A B) (fun _ => cmat.id) C C w e t
+  rw [ha,hb,hc] at p q
+  exact cmat.eq_on_trans (b*a+c*b) _ _ _ p (cmat.eq_on_symm _ _ _ q)
+
++ cwct.blocks.head_dilate (a c k : ℕ) (ka : k<a) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (y : ℂ)
+    (e : cmat.eq_on a (g w) (cmat.dilate k y)) :
+    cmat.eq_on (a+c) (cwct.blocks a g (fun _ => cmat.id) w) (cmat.dilate k y)
+  intro u hu t ht
+  by_cases top : u<a
+  · by_cases left : t<a
+    · unfold cwct.blocks cmat.block_diag; rw [if_pos top,if_pos left,e u top t left]
+    · unfold cwct.blocks cmat.block_diag
+      rw [if_pos top,if_neg left,cmat.dilate.off k y _ _ (by intro w; have ht := w.2; omega)]
+      unfold cmat.id; rw [if_neg (by omega)]
+  · have id : cmat.block_diag a cmat.id cmat.id u t=cmat.id u t := by rw [cmat.block_identity]
+    unfold cmat.block_diag at id; rw [if_neg top] at id
+    unfold cwct.blocks cmat.block_diag
+    rw [if_neg top,id,cmat.dilate.off k y _ _ (by intro w; have ht := w.1; omega)]

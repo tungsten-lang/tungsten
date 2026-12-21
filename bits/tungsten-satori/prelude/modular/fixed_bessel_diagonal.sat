@@ -1,0 +1,113 @@
+-- The Bessel part above the identity has one contributing point
+-- at each sample time. Apply the linear extension only after summing.
+import modular.poincare_row_sum
+import modular.matrix_row_extension
+import algebra.dyad_spread
+
+-> amp.fixed_part (n m x : ℕ) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (B : Prop)
+    (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (s t y : ℕ) : ℂ :=
+  cfam_sum.normalized (amp.terms n O H B (x/m) s)
+    (fun p => amp.fixed m x pull W (fun i => amp.indicator (C i)) (k t) (Y t) (q t) p y) ν
+
++ amp.fixed_part.point (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n m : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (diag : ∀ i<n, ∀ j<n, ∀ a, H a → O i e j a → i=j)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (W : β → ℕ → ℂ) (pick : ℕ → (β → Prop) → β) (x : ℕ) (hx : x<n*m)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (nz : ν≠complex.zero)
+    (gram : cmat.row_limit m k (fun t l => amp.gram_sample m x W (amp.cells O H e one pull pick (x/m)) (Y t l) (q t l))
+      (fun j => complex.mul ν (cmat.id j (x%m)))) (y : ℕ) (hy : y<n*m) :
+    ltest.mean (fun t => amp.fixed_part n m x O H True pull W (amp.cells O H e one pull pick) k Y q ν e t y)=cmat.id y x
+  have hi := (cmat.block_range n m x hx).1
+  set U := amp.stabilizer O H e (x/m) with hU
+  have sub := amp.stabilizer.sub N e r v G n D H one mul inv h O pos (x/m) hi
+  rw [←hU] at sub
+  have group := cspa.sub.group D U one mul inv g sub
+  have law : ∀ a b, U a → U b → ∀ z, pull (mul a b) z=pull b (pull a z)
+    intro a b ha hb; exact act a b (sub.le a ha) (sub.le b hb)
+  set C := amp.cells O H e one pull pick with hC
+  have c : C (x/m)=amp.cell U one pull (pick (x/m)) := by rw [hC,hU]; unfold amp.cells; trivial
+  have id : ∀ z, C (x/m) z → pull one z=z
+    rw [c]; intro z cell; exact cell.2.1
+  have apart : ∀ a, U a → ∀ z, C (x/m) z → C (x/m) (pull a z) → a=one
+    rw [c]; intro a ha z u w; exact amp.cell.separate U one mul inv group pull law (pick (x/m)) a ha z u w
+  have lim := amp.cell_samples.limit n m x U one pull W C ν id apart k Y q gram one sub.one_in y hy
+  rw [if_pos (by rfl)] at lim
+  set F := fun t p => amp.fixed m x pull W (fun i => amp.indicator (C i)) (k t) (Y t) (q t) p y with hF
+  have value : ltest.mean (fun t => F t (x/m,one))=complex.mul ν (cmat.id y x)
+    have d := amp.delta_block.value m x one ν y
+    have b : cmat.row_block m (x/m) (fun j => complex.mul ν (cmat.id j (x%m))) y=complex.mul ν (cmat.id y x) := by unfold amp.delta_block at d; exact d
+    rw [←b]; apply ltest.mean.spec.1.1; rw [hF]
+    simp only [amp.fixed.eval]; unfold amp.cut_product; exact lim
+  have atom : amp.terms n O H True (x/m) e (x/m,one)
+    exact ⟨hi,pos.id _ hi,by constructor; (intro u; trivial); (intro u; exact h.one_in)⟩
+  have eq : ∀ t, cfam_sum.total (amp.terms n O H True (x/m) e) (F t)=F t (x/m,one)
+    intro t
+    have off : ∀ p, amp.terms n O H True (x/m) e p → p≠(x/m,one) → F t p=complex.zero
+      intro p hp diff
+      have mem := hp.2.2.mpr (by trivial)
+      have j := diag _ hi _ hp.1 _ mem hp.2.1
+      have eta : (fst p,snd p)=p := by cases p with b a; rfl
+      have o := hp.2.1; rw [←j] at eta o
+      have ha : U (snd p) := by rw [hU]; exact ⟨o,mem⟩
+      have ne : snd p≠one := by intro eq; rw [eq] at eta; exact diff eta.symm
+      rw [hF,amp.fixed.eval]; apply csum.zero_of_all_zero; intro l hl
+      unfold amp.cut_product cmat.row_block cmat.kernel_row
+      by_cases cell : C (x/m) (Y t l)
+      · have no : ¬C (fst p) (pull (snd p) (Y t l))
+          rw [←j]; intro h0; exact ne (apart _ ha _ cell h0)
+        unfold amp.indicator; simp only [if_neg no,complex.zero_mul,complex.mul_zero]; simp
+      unfold amp.indicator; simp only [if_neg cell,complex.zero_mul,complex.mul_zero]; simp
+    have sum := cfam_sum.of_single_support _ (F t) _ atom off
+    obtain ⟨B,ab⟩ := cfam_sum.exists_abs _ _ _ sum
+    exact cfam_sum.unique _ _ _ _ (cfam_abs.has_total _ _ B ab) sum
+  have r : (fun t => amp.fixed_part n m x O H True pull W C k Y q ν e t y)=(fun t => complex.mul (complex.inv ν) (F t (x/m,one)))
+    funext t; unfold amp.fixed_part cfam_sum.normalized; rw [hF] at eq ⊢; rw [eq t]
+  rw [r,ltest.scale ltest.mean ltest.mean.spec.1 (fun t => F t (x/m,one)) (complex.inv ν),value,←complex.mul_assoc,complex.inv_mul_cancel ν nz,complex.one_mul]
++ amp.fixed_part.translated (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n m : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (diag : ∀ i<n, ∀ j<n, ∀ a, H a → O i e j a → i=j)
+    (x : ℕ) (hx : x<n*m) (s : ℕ) (hs : s<N)
+    (σ π : ℕ → ℕ) (bound : ∀ j<n, σ j<n) (back : ∀ j<n, π j<n)
+    (left : ∀ j<n, π (σ j)=j) (right : ∀ j<n, σ (π j)=j)
+    (A : ℕ → α) (lift : ∀ j<n, O (σ j) s j (A j) ∧ H (A j))
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ℕ → (β → Prop) → β) (choose : ∀ j<n, ∀ S, (∃ z, S z) → S (pick j S))
+    (W : β → ℕ → ℂ) (fixed : ∀ j<n, ∀ a, amp.stabilizer O H e j a → ∀ z, ∀ l<m, W (pull a z) l=W z l)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ)
+    (free : ∀ t, ∀ l<k t, ∀ a b, D a → D b → pull a (Y t l)=pull b (Y t l) → a=b)
+    (lim : ∀ t, amp.source n m x O H True e one pull pick W (k t) (Y t) (q t))
+    (χ : ℂ) (U : ℕ → ℕ → ℕ → ℂ)
+    (cov : ∀ j<n, ∀ z, ∀ i<m, W (pull (A j) z) i=complex.mul χ (cmat.apply m (cmat.adj (U j)) (W z) i))
+    (ν : ℂ) (nz : ν≠complex.zero)
+    (gram : cmat.row_limit m k (fun t l => amp.gram_sample m x W (amp.cells O H e one pull pick (x/m)) (Y t l) (q t l))
+      (fun j => complex.mul ν (cmat.id j (x%m)))) (y : ℕ) (hy : y<n*m) :
+    ltest.mean (fun t => amp.fixed_part n m x O H True pull W (amp.cells O H e one pull pick) k Y q ν s t y)=amp.block_matrix m σ χ U y x
+  set F := amp.fixed_part n m x O H True pull W (amp.cells O H e one pull pick) k Y q ν with hF
+  set M := amp.block_matrix m σ χ U with hM
+  have law : ∀ t, ∀ i<n*m, F s t i=cmat.apply (n*m) M (F e t) i
+    intro t i hi; rw [hF,hM]; unfold amp.fixed_part
+    exact amp.source.covariance N e r v G n D H one mul inv g h O pos True m x hx s hs σ π bound back left right A lift pull act pick choose W fixed (k t) (Y t) (q t) (free t) (lim t) χ U cov ν nz i hi
+  have mv := ltest.covariance ltest.mean ltest.mean.spec.1 (n*m) M (F e) (F s) law y hy
+  have eq : cmat.apply (n*m) M (fun i => ltest.mean (fun t => F e t i)) y=cmat.apply (n*m) M (cmat.col cmat.id x) y
+    unfold cmat.apply; apply csum.congr; intro i hi
+    have d := amp.fixed_part.point N e r v G n m D H one mul inv g h O pos diag pull act W pick x hx k Y q ν nz gram i hi
+    rw [hF,d]; unfold cmat.col; trivial
+  rw [eq,cmat.apply_id_col (n*m) M x y hx] at mv
+  unfold cmat.col at mv; exact mv
++ amp.fixed_part.outside (n m x y s : ℕ) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop)
+    (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (nz : ν≠complex.zero)
+    (empty : ∀ j<n, ∀ a, O (x/m) s j a → H a → False) :
+    ltest.mean (fun t => amp.fixed_part n m x O H True pull W C k Y q ν s t y)=complex.zero
+  have e : (fun t => amp.fixed_part n m x O H True pull W C k Y q ν s t y)=(fun _ => complex.zero)
+    funext t; unfold amp.fixed_part
+    apply cfam_sum.normalized.value _ _ ν nz
+    rw [complex.mul_zero]; apply cfam_sum.empty
+    intro p h; exact empty _ h.1 _ h.2.1 (h.2.2.mpr (by trivial))
+  rw [e]; exact ltest.mean.spec.1.1 _ _ (ctends_to.const complex.zero)

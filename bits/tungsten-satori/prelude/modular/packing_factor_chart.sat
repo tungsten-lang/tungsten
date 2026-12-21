@@ -1,0 +1,43 @@
+-- A ball with radius reciprocal to its centre's size has
+-- diameter at most four times the reciprocal size at either end.
+import modular.packing_factor_layers
+import modular.packing_chart_operations
+
++ RuleChart.dist.nn (U : RuleChart α) (s : box_seminorm U.d U.p) (x y : α) : 0≤U.dist x y
+  have u := box_seminorm.diam U.d U.p s (fun i => U.v y i-U.v x i) (fun i => U.v y i-U.v x i)
+  have z : (fun i => (U.v y i-U.v x i)-(U.v y i-U.v x i))=(fun _ => 0) := by funext i; ring
+  rw [z,box_seminorm.zero _ _ s] at u; unfold RuleChart.dist; linarith
+
++ RuleChart.dist.neighbours (U : RuleChart α) (s : box_seminorm U.d U.p) (x y z : α)
+    (low : 1≤U.size x) (a : U.dist x y*U.size x<1) (b : U.dist x z*U.size x<1) :
+    U.dist y z*U.size y<4
+  have tri : U.dist y z≤U.dist x y+U.dist x z
+    have t := box_seminorm.diam U.d U.p s (fun i => U.v z i-U.v x i) (fun i => U.v y i-U.v x i)
+    have e : (fun i => (U.v z i-U.v x i)-(U.v y i-U.v x i))=(fun i => U.v z i-U.v y i) := by funext i; ring
+    rw [e] at t; unfold RuleChart.dist; linarith
+  have step : U.size y≤U.size x+U.dist x y
+    have t := s.add (U.v x) (fun i => U.v y i-U.v x i)
+    have e : (fun i => U.v x i+(U.v y i-U.v x i))=U.v y := by funext i; ring
+    rw [e] at t; exact t
+  have v := mul_le_mul_of_nonneg_left.real _ _ _ low (RuleChart.dist.nn U s x y)
+  have l : U.size y≤2*U.size x := by linarith
+  have q := mul_le_mul_of_nonneg_right.real _ _ (U.size x) tri (by linarith)
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ l (RuleChart.dist.nn U s y z)]
+
++ RuleChart.factor (U : RuleChart α) (s : box_seminorm U.d U.p) (N : ℕ) (n : 1≤N)
+    (dim : U.d≤2*N) (C : α → Prop) (E : α → α → Prop)
+    (low : ∀ x, C x → 1≤U.size x)
+    (test : ∀ x y, C x → C y → U.dist x y*U.size x<4 → E x y) :
+    packing.factor C E (fun x => (1/U.size x)^(8*N)) (2*16^(8*N))
+  set R := fun x y => U.dist x y*U.size x<1 with hR
+  have pack := RuleChart.shell U N C R s dim low (by intro x y cx cy a; rw [hR]; exact a)
+  have loc : ∀ x y z, C x → C y → C z → R x y → R x z → E y z
+    intro x y z hx hy hz a b; rw [hR] at a b
+    exact test y z hy hz (RuleChart.dist.neighbours U s x y z (low x hx) a b)
+  have decay : ∀ x, C x → 0<1/U.size x ∧ 1/U.size x≤2/2^(U.level x)
+    intro x hx
+    have r := low x hx; have p := one_div_pos.real (U.size x) (by linarith)
+    refine ⟨p,?_⟩
+    apply RuleChart.layer.decay U x r (1/U.size x) (by linarith)
+    rw [mul_div_cancel.real _ _ (by linarith)]; linarith
+  exact packing.factor.layers C E R loc U.level (fun x => (1 : ℝ)/U.size x) N n decay pack

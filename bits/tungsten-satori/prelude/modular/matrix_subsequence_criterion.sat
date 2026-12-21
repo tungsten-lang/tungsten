@@ -1,0 +1,40 @@
+-- Subsequences are indexed by maps f with t ≤ f(t).
+-- This weaker convention suffices for all limits here.
+import modular.positive_matrix_limits
+
++ select.ctends.of_subsequences (a : ℕ → ℂ) (b : ℂ)
+    (test : ∀ f : ℕ → ℕ, (∀ t, t≤f t) → ∃ g : ℕ → ℕ, ctends_to (fun t => a (f (g t))) b) :
+    ctends_to a b
+  intro ε p; by_contra no
+  have bad : ∀ N : ℕ, ∃ t, N≤t ∧ ¬complex.abs (complex.sub (a t) b)<ε
+    intro N; by_contra fail; apply no; refine ⟨N,?_⟩; intro t ht
+    by_contra h; exact fail ⟨t,ht,h⟩
+  set f := fun N : ℕ => choice (fun t => N≤t ∧ ¬complex.abs (complex.sub (a t) b)<ε) with e
+  have h : ∀ t, t≤f t ∧ ¬complex.abs (complex.sub (a (f t)) b)<ε
+    intro t; rw [e]; exact choice.spec _ (bad t)
+  obtain ⟨g,v⟩ := test f (fun t => (h t).1)
+  obtain ⟨N,z⟩ := v ε p
+  exact (h (g N)).2 (z N (by omega))
+
++ cmat.tends.along (n : ℕ) (F : ℕ → Mat n n) (A : Mat n n) (a : cmat.tends n F A)
+    (f : ℕ → ℕ) (h : ∀ t, t≤f t) : cmat.tends n (fun t => F (f t)) A
+  intro i hi j hj; exact select.ctends _ _ f (a i hi j hj) h
+
++ cmat.tends.congr (n : ℕ) (F G : ℕ → Mat n n) (A B : Mat n n)
+    (a : cmat.tends n F A) (e : ∀ t, cmat.eq_on n (F t) (G t)) (b : cmat.eq_on n A B) :
+    cmat.tends n G B
+  intro i hi j hj
+  have h : (fun t => F t i j)=(fun t => G t i j) := by funext t; exact e t i hi j hj
+  rw [←h,←b i hi j hj]; exact a i hi j hj
+
++ cmat.tends.unique (n : ℕ) (F G : ℕ → Mat n n) (A B : Mat n n)
+    (a : cmat.tends n F A) (b : cmat.tends n G B) (e : ∀ t, cmat.eq_on n (F t) (G t)) :
+    cmat.eq_on n A B
+  have v := cmat.tends.congr n F G A A a e (cmat.eq_on_refl n A)
+  intro i hi j hj; exact ctends_to.unique _ _ _ (v i hi j hj) (b i hi j hj)
+
++ cmat.tends.of_subsequences (n : ℕ) (F : ℕ → Mat n n) (A : Mat n n)
+    (test : ∀ f : ℕ → ℕ, (∀ t, t≤f t) → ∃ g : ℕ → ℕ, cmat.tends n (fun t => F (f (g t))) A) :
+    cmat.tends n F A
+  intro i hi j hj; apply select.ctends.of_subsequences
+  intro f h; obtain ⟨g,v⟩ := test f h; exact ⟨g,v i hi j hj⟩

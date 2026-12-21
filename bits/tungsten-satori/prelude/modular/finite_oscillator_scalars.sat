@@ -1,0 +1,19 @@
+-- One scalar may be shared by two eventually equal evaluations.
+import modular.finite_oscillator_functional
+
++ finlim.linear.scale_eq (d N m : ℕ) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d N m L)
+    (f g : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d N m f) (hg : cwfc.fin d N m g) (c : ℂ)
+    (eq : ∀ x, csdr.rep_pt d N m x → f x=complex.mul c (g x)) :
+    L f=complex.mul c (L g)
+  rw [lin.add.congr f (fun x => complex.mul c (g x)) hf (finlim.fin_scale d N m c g hg) eq,lin.mul c g hg]
+
++ finlim.linear.compare (d N m : ℕ) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d N m L)
+    (f g u v : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d N m f) (hg : cwfc.fin d N m g)
+    (hu : cwfc.fin d N m u) (hv : cwfc.fin d N m v) (same : L u=L v)
+    (c : ℕ → ℂ)
+    (a : ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ x, csdr.rep_pt d N m x → f x=complex.mul (c n) (u x))
+    (b : ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ x, csdr.rep_pt d N m x → g x=complex.mul (c n) (v x)) :
+    L f=L g
+  obtain ⟨J,p⟩ := a; obtain ⟨K,q⟩ := b
+  let n := J+K+1
+  rw [finlim.linear.scale_eq d N m L lin f u hf hu (c n) (p n (by omega)),finlim.linear.scale_eq d N m L lin g v hg hv (c n) (q n (by omega)),same]

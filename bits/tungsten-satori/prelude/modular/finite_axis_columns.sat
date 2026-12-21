@@ -1,0 +1,90 @@
+-- Normalization of the contragredient action on a repeated column.
+import modular.finite_column_actions
+import modular.finite_uniform_phase
+import modular.finite_uniform_scalar
+
++ cwct.columns.axis (a : ℕ) (u : ((ℂ → ℝ) → ℂ)) (w : ℂ → ℝ) :
+    cmat.eq_on a (cwct.columns a (cwct.axis u) w) (cwct.axis (cwct.star_value u) w)
+  intro i hi j hj
+  have x := div_mod_unique.nat i a 0 i (by ring) hi
+  have y := div_mod_unique.nat j a 0 j (by ring) hj
+  rw [cwct.columns.kron,cwct.axis.inverse]
+  unfold cmat.kron_rect
+  rw [←x.1,←y.1,←x.2,←y.2]
+  have e : cmat.id 0 0=complex.one := by rfl
+  rw [e,complex.one_mul]
+  unfold cmat.transpose cwct.axis cmat.dilate cmat.diag
+  by_cases eq : i=j
+  · rw [eq]
+  · rw [if_neg (by omega),if_neg eq]
+
++ cwct.axis.widen (d N a : ℕ) (field : ctp.field_ok d N) (ap : 0<a)
+    (u : ((ℂ → ℝ) → ℂ)) (ok : cwct.ok d N 1 (cwct.axis u)) : cwct.ok d N a (cwct.axis u)
+  have t := cwct.blocks.ok d N 1 (a-1) field _ _ ok (cwct.ident d N (a-1) field)
+  have e : 1+(a-1)=a := by omega
+  rw [e,cwct.axis.extend 1 (by omega)] at t; exact t
+
++ cwct.columns.axis_once (N0 d s a : ℕ) (par : cm_params N0 d) (ap : 0<a)
+    (u : ((ℂ → ℝ) → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) 1 (cwct.axis u)) :
+    cwop.act_scalar N0 d s a (cwct.columns a (cwct.axis u))=
+      cwop.act_scalar N0 d s 1 (cwct.uniform 1 (cwct.star_value u))
+  have field := ctf.field_ok_of_params N0 d s par
+  have b := cwct.ok.inverse d _ 1 field _ ok
+  rw [cwct.axis.inverse] at b
+  have x := cwct.columns.ok d _ a 1 field _ (cwct.axis.widen d _ a field ap u ok)
+  rw [one_mul.nat] at x
+  have y := cwct.axis.widen d _ a field ap _ b
+  have eq := cwop.act_scalar.matrix_congr N0 d s a par _ _ x.1 y.1 (by intro w fw; exact cwct.columns.axis a u w) x.2 y.2
+  have t := cwct.uniform.pad N0 d s 1 (a-1) par _ (by omega) b
+  have e : 1+(a-1)=a := by omega
+  rw [e,cwct.uniform.one] at t
+  rw [eq,cwct.uniform.one,t]
+
++ cwct.columns.axis_scalar (N0 d s a b : ℕ) (par : cm_params N0 d) (ap : 0<a)
+    (u : ((ℂ → ℝ) → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) 1 (cwct.axis u)) :
+    cwop.act_scalar N0 d s (b*a) (cwct.columns a (cwct.axis u))=
+      cwop.act_scalar N0 d s b (cwct.uniform b (cwct.star_value u))
+  have field := ctf.field_ok_of_params N0 d s par
+  have z := cwct.ok.inverse d _ 1 field _ ok
+  rw [cwct.axis.inverse] at z
+  have x := cwct.axis.widen d _ a field ap _ ok
+  induction b with r ih
+  · rw [zero_mul.nat]
+    have h := cwct.columns.ok d _ a 0 field _ x; rw [zero_mul.nat] at h
+    have k := cwct.uniform.ok d _ 0 field _ z
+    exact cwop.act_scalar.matrix_congr N0 d s 0 par _ _ h.1 k.1 (by intro w fw i hi; omega) h.2 k.2
+  · have y := cwct.columns.ok d _ a 1 field _ x; rw [one_mul.nat] at y
+    have e : (r+1)*a=r*a+a := by ring
+    have block := cwct.blocks.ok d _ (r*a) a field _ _ (cwct.columns.ok d _ a r field _ x) y
+    have eq := cwct.scalar_blocks N0 d s (r*a) a par _ _ _ (cwct.columns.ok d _ a r field _ x) y block (by intro w fw; exact cmat.eq_on_refl _ _)
+    rw [←cwct.columns.split r a ap] at eq
+    rw [succ_eq_add_one.nat,e,eq,ih,cwct.columns.axis_once N0 d s a par ap u ok,cwct.uniform.add N0 d s r 1 par _ z]
+
++ cwct.source.axis_scalar (N0 d s a b m : ℕ) (par : cm_params N0 d) (ap : 0<a)
+    (u : ((ℂ → ℝ) → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) 1 (cwct.axis u)) :
+    cwop.act_scalar N0 d s (b*a+m) (cwct.source a b (cwct.axis u))=
+      cwop.act_scalar N0 d s b (cwct.uniform b (cwct.star_value u))
+  have field := ctf.field_ok_of_params N0 d s par
+  have x := cwct.columns.ok d _ a b field _ (cwct.axis.widen d _ a field ap _ ok)
+  have y := cwct.ident d (cm_N1 N0 s) m field
+  have h := cwct.blocks.ok d _ (b*a) m field _ _ x y
+  have e := cwct.scalar_blocks N0 d s (b*a) m par _ _ _ x y h (by intro w fw; exact cmat.eq_on_refl _ _)
+  unfold cwct.source; rw [e,cwct.scalar_identity N0 d s m par,complex.mul_one,cwct.columns.axis_scalar N0 d s a b par ap u ok]
+
++ cwct.middle.axis_scalar (N0 d s a b c : ℕ) (par : cm_params N0 d) (ap : 0<a) (bp : 0<b)
+    (u : ((ℂ → ℝ) → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) 1 (cwct.axis u)) :
+    cwop.act_scalar N0 d s (b*a+c*b) (cwct.middle a b (cwct.axis u))=
+      complex.mul (cwop.act_scalar N0 d s a (cwct.uniform a u))
+        (cwop.act_scalar N0 d s c (cwct.uniform c (cwct.star_value u)))
+  have field := ctf.field_ok_of_params N0 d s par
+  have z := cwct.axis.widen d _ b field bp _ ok
+  have x := cwct.rows.ok d _ b a field _ z
+  have y := cwct.columns.ok d _ b c field _ z
+  have h := cwct.blocks.ok d _ (b*a) (c*b) field _ _ x y
+  have e := cwct.scalar_blocks N0 d s (b*a) (c*b) par _ _ _ x y h (by intro w fw; exact cmat.eq_on_refl _ _)
+  have dim : a+(b*a-a)=b*a
+    have le := mul_le_mul_right.nat a 1 b (by omega); omega
+  have first := cwct.uniform.pad N0 d s a (b*a-a) par u ap ok
+  rw [dim] at first
+  have row : cwct.rows a (cwct.axis u)=cwct.uniform a u := by rfl
+  unfold cwct.middle; rw [e,cwct.columns.axis_scalar N0 d s b c par bp u ok,row,first]

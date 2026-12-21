@@ -1,0 +1,39 @@
+-- Change coordinates on the orthogonal quotient of a flag.
+import modular.primitive_flag_rotation
+import modular.finite_frame_vectors
+import modular.compact_matrix_approximation
+
++ flagrot.conjugate (n k : ℕ) (X U y : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : ((ℂ → ℝ) → ℂ))
+    (unit : cm_adelic.left_unitary n y) (act : flagrot.scalar n k X U a) :
+    flagrot.scalar n k (frame_ring.prod n y X)
+      (frame_ring.prod n (frame_ring.prod n y U) (ccpa.ginv y)) a
+  intro w fw R S i j left right
+  have l : ∀ h<k, cmat.mul n (cmat.mul n R (y w)) (X w) i h=complex.zero
+    intro h hh; rw [cmat.mul_assoc]; exact left h hh
+  have r : ∀ h<k, cmat.mul n (frame_ring.star_mat X w) (cmat.mul n (ccpa.ginv y w) S) h j=complex.zero
+    intro h hh; rw [←cmat.mul_assoc,ccpa.ginv_eq]
+    have e := right h hh
+    rw [←fher.prod_star] at e; exact e
+  have e := act w fw _ _ i j l r
+  have eq : cmat.mul n (cmat.mul n R (y w)) (cmat.mul n (ccpa.ginv y w) S) i j=cmat.mul n R S i j
+    rw [←cmat.mul_assoc]
+    apply cmat.mul_congr_left; intro h hh
+    exact cmat.cancel_right_entries n R _ _ (cwfc.ginv_right n y unit w) i h hh
+  rw [eq,←cmat.mul_assoc,←cmat.mul_assoc] at e
+  unfold frame_ring.prod; rw [←cmat.mul_assoc]
+  have h : cmat.mul n R (cmat.mul n (cmat.mul n (y w) (U w)) (ccpa.ginv y w))=
+      cmat.mul n (cmat.mul n (cmat.mul n R (y w)) (U w)) (ccpa.ginv y w)
+    funext l; funext t; rw [←cmat.mul_assoc]; apply cmat.mul_congr_left; intro p hp; rw [cmat.mul_assoc]
+  rw [h]
+  exact e
+
++ flagrot.fixed_dual (n k : ℕ) (X g : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (unit : cm_adelic.left_unitary n g) (fix : frame_ring.maps n k g X X)
+    (w : ℂ → ℝ) (fw : cfin_place w) (i : ℕ) (hi : i<k) (j : ℕ) (hj : j<n) :
+    cmat.mul n (frame_ring.star_mat X w) (g w) i j=frame_ring.star_mat X w i j
+  have eq : ∀ h<n, frame_ring.star_mat (frame_ring.prod n g X) w i h=frame_ring.star_mat X w i h
+    intro h hh; unfold frame_ring.star_mat cmat.adj frame_ring.prod
+    rw [fix _ (frame_ring.at_conj w fw) h hh i hi]
+  rw [←cmat.mul_congr_left n _ _ _ i j eq,←fher.prod_star]
+  unfold frame_ring.prod
+  exact cmat.cancel_right_entries n (frame_ring.star_mat X w) _ _ (ccpa.ginv_left n g unit w) i j hj

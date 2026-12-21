@@ -1,0 +1,88 @@
+-- Positive sampling on an invariant set. Extra tests may depend on
+-- the precision and must be preserved by averaging with a translate.
+import modular.rotated_quadrature
+
+-> AmpRule.normalized (R : AmpRule α) (m : ℕ) (X : α → ℕ → ℂ) (D : α → Prop) : Prop :=
+  R.positive D ∧ cmat.trace m (R.matrix X)=complex.of_real (m : ℝ)
+
++ AmpRule.normalized.single (m : ℕ) (pos : 0<m) (X : α → ℕ → ℂ) (D : α → Prop)
+    (y : α) (inside : D y) (nz : ∃ i<m, X y i≠complex.zero) :
+    ∃ R, AmpRule.normalized R m X D
+  set e := ∑ i < m, complex.norm_sq (X y i) with he
+  obtain ⟨i,hi,u⟩ := nz
+  have ep : 0<e
+    have nonneg := complex.norm_sq_nonneg (X y i)
+    have ne : complex.norm_sq (X y i)≠0
+      intro z; exact u ((complex.norm_sq_eq_zero (X y i)).mp z)
+    have le := single_le_sum.real (fun j => complex.norm_sq (X y j)) m i (fun j hj => complex.norm_sq_nonneg _) hi
+    rw [he]; linarith
+  have weight := div_pos.real (m : ℝ) e ((cast_pos.real m).mpr pos) ep
+  set R := AmpRule.mk 1 (fun _ => y) (fun _ => complex.of_real ((m : ℝ)/e)) with hR
+  have size : R.size=1 := by rw [hR]; rfl
+  have point : R.point=(fun _ => y) := by rw [hR]; rfl
+  have value : R.weight=(fun _ => complex.of_real ((m : ℝ)/e)) := by rw [hR]; rfl
+  refine ⟨R,?_,?_⟩
+  · unfold AmpRule.positive; rw [size,point,value]
+    exact ⟨by omega,fun j hj => ⟨inside,(m : ℝ)/e,weight,by rfl⟩⟩
+  unfold AmpRule.matrix; rw [←amp.power.trace,size,point,value]
+  have one : (1 : ℕ)=0+1 := by omega
+  unfold amp.power; rw [one,csum.succ,csum.zero,complex.zero_add,←he,←complex.of_real_mul]
+  have cancel : ((m : ℝ)/e)*e=(m : ℝ) := by field_simp
+  rw [cancel]
+
++ AmpRule.normalized.half (R : AmpRule α) (m : ℕ) (X : α → ℕ → ℂ) (D : α → Prop)
+    (norm : R.normalized m X D) (U : ℕ → ℕ → ℂ) (unit : cmat.is_unitary m cmat.id U) (F : α → α)
+    (maps : ∀ y, D y → D (F y))
+    (act : ∀ y, D y → ∀ i<m, X (F y) i=cmat.apply m U (X y) i) :
+    (R.half F).normalized m X D
+  have eq := AmpRule.half.rotate R X m U F (fun j hj => act (R.point j) (norm.1.2 j hj).1)
+  refine ⟨AmpRule.half.positive R D norm.1 F maps,?_⟩
+  rw [cmat.midpoint.trace m _ (R.matrix X) U unit eq,norm.2]
+
++ AmpRule.averages (n m : ℕ) (X : α → ℕ → ℂ) (D : α → Prop) (R : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (unit : ∀ U, cmat.is_unitary n cmat.id U → cmat.is_unitary m cmat.id (R U))
+    (test : ℕ → AmpRule α → Prop)
+    (start : ∀ t, ∃ S, AmpRule.normalized S m X D ∧ test t S)
+    (turn : ∀ U, cmat.is_unitary n cmat.id U → ∃ F : α → α,
+      (∀ y, D y → D (F y)) ∧ (∀ y, D y → ∀ i<m, X (F y) i=cmat.apply m (R U) (X y) i) ∧
+      (∀ t S, AmpRule.normalized S m X D → test t S → test t (S.half F))) :
+    ∃ S : ℕ → AmpRule α,
+      (∀ t, (S t).positive D ∧ test t (S t)) ∧
+      (∀ U, cmat.is_unitary n cmat.id U → amp.invariant m (fun t => (S t).size) (fun t => (S t).weight) (fun t l => X ((S t).point l)) (R U)) ∧
+      ctends_to (fun t => amp.power m (S t).size (S t).weight (fun l => X ((S t).point l))) (complex.of_real (m : ℝ))
+  set good := fun t (S : AmpRule α) => S.normalized m X D ∧ test t S with hg
+  set best := fun t (S : AmpRule α) => good t S ∧ cmat.near_minimal m (AmpRule.possible m X (good t)) t (S.matrix X) with hb
+  set S := fun t => choice (best t) with hS
+  have chosen : ∀ t, best t (S t)
+    intro t; rw [hS]; apply choice.spec
+    rw [hb,hg]; exact AmpRule.select m X _ t (start t)
+  rw [hb] at chosen
+  have ok : ∀ t, (S t).normalized m X D ∧ test t (S t)
+    intro t; have v := (chosen t).1; rw [hg] at v; exact v
+  refine ⟨S,fun t => ⟨(ok t).1.1,(ok t).2⟩,?_,?_⟩
+  · intro U hu; obtain ⟨F,maps,act,stable⟩ := turn U hu
+    apply AmpRule.invariant m X good S (fun t => (chosen t).2) (R U) (unit U hu) F
+    · intro t l hl; exact act ((S t).point l) ((ok t).1.1.2 l hl).1
+    intro t; rw [hg]
+    exact ⟨AmpRule.normalized.half (S t) m X D (ok t).1 (R U) (unit U hu) F maps act,stable t (S t) (ok t).1 (ok t).2⟩
+  have norm : ∀ t, amp.power m (S t).size (S t).weight (fun l => X ((S t).point l))=complex.of_real (m : ℝ)
+    intro t; rw [amp.power.trace]; exact (ok t).1.2
+  simp only [norm]; exact ctends_to.const _
+
++ AmpRule.of_nonzero (n m : ℕ) (pos : 0<m) (X : α → ℕ → ℂ) (D : α → Prop) (R : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (unit : ∀ U, cmat.is_unitary n cmat.id U → cmat.is_unitary m cmat.id (R U))
+    (nonzero : ∃ y, D y ∧ ∃ i<m, X y i≠complex.zero)
+    (turn : ∀ U, cmat.is_unitary n cmat.id U → ∃ F : α → α,
+      (∀ y, D y → D (F y)) ∧ (∀ y, D y → ∀ i<m, X (F y) i=cmat.apply m (R U) (X y) i)) :
+    ∃ S : ℕ → AmpRule α,
+      (∀ t, (S t).positive D) ∧
+      (∀ U, cmat.is_unitary n cmat.id U → amp.invariant m (fun t => (S t).size) (fun t => (S t).weight) (fun t l => X ((S t).point l)) (R U)) ∧
+      ctends_to (fun t => amp.power m (S t).size (S t).weight (fun l => X ((S t).point l))) (complex.of_real (m : ℝ))
+  obtain ⟨y,hy,nz⟩ := nonzero
+  obtain ⟨S,h⟩ := AmpRule.normalized.single m pos X D y hy nz
+  have stable : ∀ U, cmat.is_unitary n cmat.id U → ∃ F : α → α,
+      (∀ y, D y → D (F y)) ∧ (∀ y, D y → ∀ i<m, X (F y) i=cmat.apply m (R U) (X y) i) ∧
+      (∀ t : ℕ, ∀ T, AmpRule.normalized T m X D → True → True)
+    intro U hu; obtain ⟨F,p,q⟩ := turn U hu; exact ⟨F,p,q,fun t T h v => v⟩
+  obtain ⟨L,g,rot,pow⟩ := AmpRule.averages n m X D R unit (fun _ _ => True) (fun t => ⟨S,h,by trivial⟩) stable
+  exact ⟨L,fun t => (g t).1,rot,pow⟩

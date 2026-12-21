@@ -1,0 +1,8 @@
+import modular.finite_packet_duality
+
+#axioms cm_adelic.pairing_reverse
+#axioms cm_adelic.integral_of_right_pairing
+#axioms cm_adelic.rep_difference
+#axioms cm_adelic.cancel_phase
+#axioms cm_adelic.pair_diff
+#axioms cm_adelic.center_integral

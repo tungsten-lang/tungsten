@@ -1,0 +1,8 @@
+import modular.weyl_gauge_pairing
+#axioms cmat.pairing_dual
+#axioms schur.weyl_adjoint
+#axioms schur.gram_form_dual
+#axioms cpadic_place.mul_le_one
+#axioms schur.gram_form_integral
+#axioms def_forms.weyl_gauge_pairing
+#axioms wgc.form_vec_integral_pairing

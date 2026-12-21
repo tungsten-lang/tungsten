@@ -1,0 +1,117 @@
+-- Strong approximation for the unipotent radical of a graded Hermitian
+-- space. No restriction on residue characteristics or middle multiplicity.
+import modular.finite_matrix_precision
+
+-> cuwa.local_group (E : ℂ → Prop) (n : ℕ) (d : ℕ → ℕ) (H : ℕ → ℕ → ℂ)
+    (U : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => U w i j)) ∧
+  (∀ w, cfin_place w → cuwa.unipotent n d (U w)) ∧
+  ∀ w, cfin_place w → cmat.eq_on n (cuwa.gram n H (U w) (U (cm_conj_place w))) H
+
++ cuwa.parameter.rep (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (n : ℕ) (d : ℕ → ℕ)
+    (H : ℕ → ℕ → ℂ) (h : ∀ i<n, ∀ j<n, E (H i j)) (U : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (u : cuwa.local_group E n d H U) :
+    ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => cuwa.parameter n H (U w) i j)
+  have half : E (complex.of_real (1/2))
+    apply csubfield.contains_crat E nf.1; refine ⟨1,2,by decide,?_⟩; left; norm_num
+  have a : fprec.matrix E n (fun t => U) U
+    intro i hi j hj; exact fprec.constant E _ (u.1 i hi j hj)
+  have one := fprec.matrix.id E r nf n
+  have plus := fprec.matrix.add E nf.1 n _ _ _ _ one a
+  have base := fprec.matrix.scale E r nf n _ half _ _ plus
+  have det : ∀ w, cfin_place w → cmat.det n (cuwa.half_sum (U w))=complex.one
+    intro w fw; exact cmat.supports_order.det n d _ (cuwa.unipotent.half n d _ (u.2.1 w fw))
+  have inv := fprec.matrix.inv E r nf n _ _ base (by intro t w fw; exact det w fw) det
+  have co := fprec.matrix.sub E nf.1 n _ _ _ _ inv one
+  have prod := fprec.matrix.mul E r nf n _ _ _ _ (fprec.matrix.fixed E r nf n H h) co
+  have par := fprec.matrix.scale E r nf n _ half _ _ prod
+  intro i hi j hj; exact (par i hi j hj).rep
+
++ cuwa.cut.limit (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (star : ∀ z, E z → E (complex.conj z))
+    (n c : ℕ) (d : ℕ → ℕ) (A : ℕ → ℕ → ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : fprec.matrix E n (fun t w => A t) X) :
+    fprec.matrix E n (fun t w => cuwa.cut c d (A t) (A t)) (fun w => cuwa.cut c d (X w) (X (cm_conj_place w)))
+  intro i hi j hj; unfold cuwa.cut
+  by_cases q : d i+d j≤c
+  · simp only [if_pos q]; exact fprec.scalar E r nf _ nf.1.1.1
+  · simp only [if_neg q]
+    exact fprec.limit.sub E nf.1 _ _ _ _ (a i hi j hj) (fprec.limit.star E star _ _ (a j hj i hi))
+
++ cuwa.cayley.limit (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (n : ℕ) (d : ℕ → ℕ)
+    (A : ℕ → ℕ → ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : fprec.matrix E n (fun t w => A t) X)
+    (p : ∀ t, cuwa.strict n d (A t)) (q : ∀ w, cuwa.strict n d (X w)) :
+    fprec.matrix E n (fun t w => cuwa.cayley n (A t)) (fun w => cuwa.cayley n (X w))
+  have one := fprec.matrix.id E r nf n
+  have plus := fprec.matrix.add E nf.1 n _ _ _ _ one a
+  have minus := fprec.matrix.sub E nf.1 n _ _ _ _ one a
+  have ap : ∀ t : ℕ, ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (cuwa.madd cmat.id (A t))=complex.one
+    intro t w fw; exact cmat.supports_order.det n d _ (cuwa.strict.add n d _ (p t))
+  have xp : ∀ w, cfin_place w → cmat.det n (cuwa.madd cmat.id (X w))=complex.one
+    intro w fw; exact cmat.supports_order.det n d _ (cuwa.strict.add n d _ (q w))
+  have inv := fprec.matrix.inv E r nf n _ _ plus ap xp
+  have prod := fprec.matrix.mul E r nf n _ _ _ _ minus inv
+  intro i hi j hj
+  apply fprec.limit.change E _ _ _ _ (prod i hi j hj)
+  · intro t w fw; rw [cuwa.cayley_eq]
+  · intro w fw; rw [cuwa.cayley_eq]
+
++ cuwa.point.limit (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (star : ∀ z, E z → E (complex.conj z))
+    (n c : ℕ) (d : ℕ → ℕ) (L : ℕ → ℕ → ℂ) (h : cuwa.opposite n c d L)
+    (l : ∀ i<n, ∀ j<n, E (L i j)) (A : ℕ → ℕ → ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : fprec.matrix E n (fun t w => A t) X) :
+    fprec.matrix E n (fun t w => cuwa.point n c d L (A t) (A t)) (fun w => cuwa.point n c d L (X w) (X (cm_conj_place w)))
+  have m := cuwa.cut.limit E r nf star n c d A X a
+  have e := fprec.matrix.mul E r nf n _ _ _ _ (fprec.matrix.fixed E r nf n L l) m
+  exact cuwa.cayley.limit E r nf n d (fun t => cuwa.decode n c d L (A t) (A t)) (fun w => cuwa.decode n c d L (X w) (X (cm_conj_place w))) e (by intro t; exact cuwa.decode.strict n c d L _ _ h) (by intro w; exact cuwa.decode.strict n c d L _ _ h)
+
+-> cuwa.rational_group (E : ℂ → Prop) (n : ℕ) (d : ℕ → ℕ) (H U : ℕ → ℕ → ℂ) : Prop :=
+  cuwa.unipotent n d U ∧ cmat.is_unitary n H U ∧ ∀ i<n, ∀ j<n, E (U i j)
+
++ cuwa.dense (p N : ℕ) (ok : ctp.field_ok p N) (n c : ℕ) (d : ℕ → ℕ)
+    (H L : ℕ → ℕ → ℂ) (dual : cuwa.duality n c d H L)
+    (h : ∀ i<n, ∀ j<n, cm_field p N (H i j)) (l : ∀ i<n, ∀ j<n, cm_field p N (L i j))
+    (U : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u : cuwa.local_group (cm_field p N) n d H U) :
+    ∃ F : ℕ → ℕ → ℕ → ℂ, (∀ t : ℕ, 1≤t → cuwa.rational_group (cm_field p N) n d H (F t)) ∧
+      fprec.matrix (cm_field p N) n (fun t w => F t) U
+  have nf := cm_field.cnf p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have star := cm_field.conj_closed p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  set X := fun w => cuwa.parameter n H (U w) with hX
+  have rep : ∀ i<n, ∀ j<n, cm_finite_phase.represented (cm_field p N) (fun w => X w i j)
+    rw [hX]; exact cuwa.parameter.rep _ _ nf n d H h U u
+  set A := fun t i j => fprec.round p N t (fun w => X w i j) with hA
+  have a : fprec.matrix (cm_field p N) n (fun t w => A t) X
+    intro i hi j hj; rw [hA]; exact fprec.round.limit p N ok _ (rep i hi j hj)
+  refine ⟨fun t => cuwa.point n c d L (A t) (A t),?_,?_⟩
+  · intro t ht
+    apply cuwa.point.rational _ nf.1 star n c d H L (A t) dual l
+    intro i hi j hj; rw [hA]; exact (fprec.round.spec p N t ok ht _ (rep i hi j hj)).1
+  · have lim := cuwa.point.limit _ _ nf star n c d L dual.back l A X a
+    intro i hi j hj
+    apply fprec.limit.change _ _ _ _ _ (lim i hi j hj)
+    · intro t w fw; rfl
+    · intro w fw; rw [hX]
+      obtain ⟨q,pw⟩ := fw
+      have fv : cfin_place (cm_conj_place w) := ⟨q,cm_conj_place.is_place q w pw⟩
+      have e := cuwa.point.parameter n c d H L _ _ dual (u.2.1 w ⟨q,pw⟩) (u.2.1 _ fv) (u.2.2 w ⟨q,pw⟩)
+      exact e i hi j hj
+
++ cuwa.dense.test (p N : ℕ) (ok : ctp.field_ok p N) (n c : ℕ) (d : ℕ → ℕ)
+    (H L : ℕ → ℕ → ℂ) (dual : cuwa.duality n c d H L)
+    (h : ∀ i<n, ∀ j<n, cm_field p N (H i j)) (l : ∀ i<n, ∀ j<n, cm_field p N (L i j))
+    (U : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u : cuwa.local_group (cm_field p N) n d H U)
+    (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : ∀ i<n, ∀ j<n, cm_finite_phase.represented (cm_field p N) (fun w => A w i j))
+    (b : ∀ i<n, ∀ j<n, cm_finite_phase.represented (cm_field p N) (fun w => B w i j))
+    (Z : (ℂ → ℝ) → ℂ) (z : cm_finite_phase.represented (cm_field p N) Z) :
+    ∃ Q : ℕ → ℕ → ℂ, cuwa.rational_group (cm_field p N) n d H Q ∧ ∀ i<n, ∀ j<n,
+      fprec.small Z (fun w => complex.sub (cmat.mul n (cmat.mul n (A w) Q) (B w) i j) (cmat.mul n (cmat.mul n (A w) (U w)) (B w) i j))
+  obtain ⟨F,rat,lim⟩ := cuwa.dense p N ok n c d H L dual h l U u
+  have nf := cm_field.cnf p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have ma : fprec.matrix (cm_field p N) n (fun t => A) A
+    intro i hi j hj; exact fprec.constant _ _ (a i hi j hj)
+  have mb : fprec.matrix (cm_field p N) n (fun t => B) B
+    intro i hi j hj; exact fprec.constant _ _ (b i hi j hj)
+  have prod := fprec.matrix.mul _ _ nf n _ _ _ _ (fprec.matrix.mul _ _ nf n _ _ _ _ ma lim) mb
+  obtain ⟨D,pos,t⟩ := fprec.matrix.test _ n _ _ prod Z z
+  exact ⟨F (D*1),rat _ (fprec.positive D 1 pos (by decide)),t 1 (by decide)⟩

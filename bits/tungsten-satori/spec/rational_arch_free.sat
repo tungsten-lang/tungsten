@@ -1,0 +1,5 @@
+import modular.rational_arch_free
+
+#axioms fgl.arch.free
+#axioms fgl.rational.eq_of_read
+#axioms fgl.pull.free

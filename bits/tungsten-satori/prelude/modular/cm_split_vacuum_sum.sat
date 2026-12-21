@@ -1,0 +1,318 @@
+-- The SUMMED split-place vacuum identities hvac / hvacs of modular/cm_concrete_jet_datum.sat (ccjd.) for Φ = the lattice vacuum,
+-- after `cswn.hcrit_false` (modular/cm_split_weil_name.sat) refuted the per-coset criterion hcrit.  Lean (compact edition,
+-- grh-compact/src/Lib/Weil/Unramified/HeckeTransfer.lean `sum_heckePolyCoeff_smul_pairWeil`, Weil/DualPair/PairSumNegation.lean
+-- `pairWeil_name_on`) proves the summed identity in the MIXED model (Schrödinger at w).
+--
+-- RESULT: the summed identities are FALSE in the lattice model as well; the corrected lattice statement is proved.
+--
+-- This module proves (0 custom axioms):
+--   1. ω(1, β) vac ON Λ (`csvs.wt_vac_lattice`, from `cswn.wt_vac` with the source y = 0 ≡ z mod Λ, G 0 = 0 ∈ Λ, and
+--      K(z, 0) = vac(z) `csvs.ker_zero_right`): for EVERY admissible β (cwct.ok) and every represented z ∈ Λ,
+--         ω(1, β) vac (z) = act_scalar(pt(1, β)) · vac(z),
+--      and the same on the source side (`csvs.ws_vac_lattice`, ω(γ, 1)).  Together with `cswn.wt_vac` (off Λ: supported on
+--      Λ + G⁻¹Λ, value c · vac(G y) K(z, y)) this is ω(β_U) vac completely, up to the closed form of c_U = act_scalar (not evaluated).
+--   2. THE CORRECTED (LATTICE) IDENTITY (`csvs.sum_wt_lattice`, `csvs.sum_ws_lattice`): on Λ every weighted coset sum is a
+--      CONSTANT multiple of the vacuum, a ∑_t ω(1, β_t) vac (z) = (a ∑_t act_scalar(pt(1, β_t))) · vac(z), independent of the residue
+--      of z at w; hence (`csvs.wt_forced`, `csvs.ws_forced`) any identity a ∑_t ω(1, β_t) vac (z) = X(z) vac(z) at a lattice point
+--      forces X(z) = a ∑_t c_t.
+--   3. th_ν(k)_1 = −ν [k]_q (`csvs.th_one`), and for q ≥ 1, ν ≠ 0 it determines k (`csvs.th_one_inj`, via [k]_q strictly
+--      increasing `csvs.qbn_one_lt`).
+--   4. HEADLINES (refutations).  `csvs.hvac_false`: hvac of `ccjd.loc` / `ccjd.stage_full` in its exact shape,
+--         ∀ i < K, ∀ p, st_i ∑_(t < Mt i) ω(1, βt i t) vac (p) = th_ν(kk + rs p)_i vac(p),
+--      has NO solution for any admissible cosets βt, any st, q ≥ 1, ν ≠ 0, kk, once K ≥ 2 and rs takes two different values on
+--      represented points of Λ (as the residue rank rs p = n − rank(p mod w) of `cswn.hdim` does: rs 0 = n, rs = 0 where the reduction
+--      has full rank).  The degree-one form at represented points only (all the jet datum reads) is `csvs.hvac_one_false`.
+--      `csvs.hvacs_false` / `csvs.hvacs_one_false`: the same for hvacs (source side).  `csvs.hvac_split_false`: the brief's
+--      instantiation — split prime p ≡ 1 mod N1 d, β_(i,t) = `cswn.beta_pt` of the canonical i-dim subspaces decode(enc i t) of F_p^N,
+--      st_i = (−1)^i p^(i(i−1)/2) (`cshv.sg`), z0 = 0.
+--
+-- Why (the brief's transport argument fails).  The partial Fourier transform at w̄ does intertwine the lattice and mixed models and
+-- does carry vac to the spherical vector 1_(O_w), and in the mixed model ∑_U ω(β_U) 1_O = m · 1_O with m(x) = Σ_U [U ⊆ ker x̄]
+-- (Lean).  But m depends on x mod p, so it is NOT Λ_w-periodic, and multiplication by m in the mixed model is not pointwise
+-- multiplication in the lattice model: the lattice image of m·1_O is f(x, y) = ∫_(O_w) m(x + a) ψ(⟨a, y⟩) da, which on Λ is the
+-- average of m (a constant — item 2) and off Λ is the Fourier transform of m − avg(m), supported on Λ_w × p⁻¹Λ_w̄ (so the off-lattice
+-- pieces of the cswn computation should not cancel across U; this part is informal, see Not done (b)).  Pointwise, a lattice-model function is Λ-quasi-periodic, so no identity
+-- with a coefficient th(kk + rs p) that varies with p mod Λ can hold (item 4).
+--
+-- Not done.  (a) The closed form of c_U = act_scalar(pt(1, β_U)) (expected υ_w̄^(i n) p^(−i n/2), the same for all U of
+-- dimension i; it needs an explicit `cmat.val_saturator` certificate for the adjoint of the Hom-space point at w̄'s class).  With it
+-- the case ν = 0 (where hvac at i = 1 would say ∑_U c_U = 0) would also be refuted; `csvs.hvac_false` assumes ν ≠ 0.  (b) The
+-- off-lattice non-cancellation (which would refute EVERY hvac-shape identity for vac, also with a p-independent coefficient) is
+-- not formalised.  (c) `csvs.stage_full` (goal 3 of the brief) is not provable as briefed: its inputs hvac / hvacs are false for
+-- Φ = vac in the lattice model (item 4); the chain needs the mixed (Schrödinger-at-w) model, i.e. a test Φ that is the w̄-partial
+-- Fourier transform of a function of the w-component, or a Hecke statement for ω read through that transform.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_split_weil_name
+
+-- ====================================================================================
+-- SECTION 1: ω(1, β) AND ω(γ, 1) ON THE LATTICE VACUUM, EVALUATED ON Λ
+-- ====================================================================================
+
+-- The reproducing kernel against the origin is the vacuum: K(z, 0) = vac(z).
++ csvs.ker_zero_right (d N m : ℕ) (hF : ctp.field_ok d N) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cwop.ker d N m z (fun _ _ => complex.zero) = cm_adelic.vacuum d N m z
+  have e0 : (fun (w : ℂ → ℝ) (i : ℕ) => complex.neg ((fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero) w i)) = (fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero)
+    funext w
+    funext i
+    ring
+  rw [cwop.ker_def, e0]
+  unfold cm_adelic.vacuum_translate cm_adelic.heisenberg
+  rw [cwop.bichar_zero_left d N m hF, ccpa.shift_zero_right, complex.one_mul]
+
+-- ON Λ: for every admissible β and every represented z ∈ Λ, ω(1, β) vac (z) = act_scalar(pt(1, β)) · vac(z)
+-- (the source y = 0 ≡ z mod Λ has G 0 = 0 ∈ Λ, so `cswn.wt_vac` evaluates the operator there).
++ csvs.wt_vac_lattice (N0 d s N n : ℕ) (hP : cm_params N0 d) (β : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oβ : cwct.ok d (cm_N1 N0 s) N β) (z : (ℂ → ℝ) → ℕ → ℂ)
+    (hz : csdr.rep_pt d (cm_N1 N0 s) (N * n) z) (iz : cm_adelic.integral_at cfin_place (N * n) z) :
+    ccjd.wt N0 d s N n β (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z =
+      complex.mul (cwop.act_scalar N0 d s (N * n) (chwp.pt n (fun _ => cmat.id) β)) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) z)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have r0 := cwop.rep_zero d (cm_N1 N0 s) (N * n) hF
+  have nz := cwop.near_of_int (N * n) z (fun _ _ => complex.zero) iz (cwop.int_zero (N * n))
+  have i0 : cm_adelic.integral_at cfin_place (N * n) (clus.mv (N * n) (chwp.pt n (fun _ => cmat.id) β) (fun _ _ => complex.zero))
+    rw [ccpa.mv_zero]
+    exact cwop.int_zero (N * n)
+  have ev := (cswn.wt_vac N0 d s N n hP β oβ z hz).1 (fun _ _ => complex.zero) r0 nz i0
+  rw [ev, cwop.term_def, ccpa.mv_zero, cwop.vac_zero d (cm_N1 N0 s) (N * n) hF, complex.one_mul, csvs.ker_zero_right d (cm_N1 N0 s) (N * n) hF z]
+
+-- The source side: ω(γ, 1) vac (z) = act_scalar(pt(γ, 1)) · vac(z) for represented z ∈ Λ.
++ csvs.ws_vac_lattice (N0 d s N n : ℕ) (hP : cm_params N0 d) (γ : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oγ : cwct.ok d (cm_N1 N0 s) n γ) (z : (ℂ → ℝ) → ℕ → ℂ)
+    (hz : csdr.rep_pt d (cm_N1 N0 s) (N * n) z) (iz : cm_adelic.integral_at cfin_place (N * n) z) :
+    ccjd.ws N0 d s N n γ (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z =
+      complex.mul (cwop.act_scalar N0 d s (N * n) (chwp.pt n γ (fun _ => cmat.id))) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) z)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have ok := chwp.pt_ok N0 d s N n hP γ (fun _ => cmat.id) oγ (chwp.one_ok N0 d s N hP)
+  have hf := cwfc.fin_vac d (cm_N1 N0 s) (N * n) hF
+  have sp := cwfc.src_spec N0 d s (N * n) hP (chwp.pt n γ (fun _ => cmat.id)) ok.1 ok.2 (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) hf
+  have r0 := cwop.rep_zero d (cm_N1 N0 s) (N * n) hF
+  have nz := cwop.near_of_int (N * n) z (fun _ _ => complex.zero) iz (cwop.int_zero (N * n))
+  have i0 : cm_adelic.integral_at cfin_place (N * n) (clus.mv (N * n) (chwp.pt n γ (fun _ => cmat.id)) (fun _ _ => complex.zero))
+    rw [ccpa.mv_zero]
+    exact cwop.int_zero (N * n)
+  have ev := cswn.omega_vac_eval N0 d s (N * n) hP (chwp.pt n γ (fun _ => cmat.id)) ok.1 ok.2 (cwop.act_scalar N0 d s (N * n) (chwp.pt n γ (fun _ => cmat.id))) _ _ sp z (fun _ _ => complex.zero) hz r0 nz i0
+  rw [ccjd.ws_eq, chwp.om_fun, cwfc.Om_def, ev, cwop.term_def, ccpa.mv_zero, cwop.vac_zero d (cm_N1 N0 s) (N * n) hF, complex.one_mul, csvs.ker_zero_right d (cm_N1 N0 s) (N * n) hF z]
+
+-- ====================================================================================
+-- SECTION 2: COSET SUMS ON Λ ARE A CONSTANT MULTIPLE OF THE VACUUM
+-- ====================================================================================
+
+-- Cancel a nonzero right factor.
++ csvs.cancel_right (a b v : ℂ) (hv : v ≠ complex.zero) (h : complex.mul a v = complex.mul b v) : a = b
+  have e : complex.mul (complex.inv v) (complex.mul a v) = complex.mul (complex.inv v) (complex.mul b v)
+    rw [h]
+  have r1 : complex.mul (complex.inv v) (complex.mul a v) = complex.mul a (complex.mul (complex.inv v) v) := by ring
+  have r2 : complex.mul (complex.inv v) (complex.mul b v) = complex.mul b (complex.mul (complex.inv v) v) := by ring
+  rw [r1, r2, complex.inv_mul_cancel v hv, complex.mul_one, complex.mul_one] at e
+  exact e
+
+-- A weighted sum of operators that each act on Λ by a scalar c_t acts on Λ by a ∑_t c_t.
++ csvs.sum_scalar (M : ℕ) (F : ℕ → ℂ) (c : ℕ → ℂ) (v a : ℂ) (hF : ∀ t < M, F t = complex.mul (c t) v) :
+    complex.mul a (csum M F) = complex.mul (complex.mul a (csum M c)) v
+  have e1 : csum M F = csum M (fun t => complex.mul (c t) v) := csum.congr M F (fun t => complex.mul (c t) v) hF
+  have e2 : csum M (fun t => complex.mul (c t) v) = complex.mul (csum M c) v := csum.scale_right M v c
+  rw [e1, e2]
+  ring
+
+-- THE CORRECTED (LATTICE) IDENTITY, target side: on Λ every weighted coset sum of ω(1, β_t) vac is the CONSTANT
+-- a ∑_t act_scalar(pt(1, β_t)) times vac — whatever the residue of z at w.  (Off Λ each term lives on Λ + G_t⁻¹Λ, `cswn.wt_vac`.)
++ csvs.sum_wt_lattice (N0 d s N n : ℕ) (hP : cm_params N0 d) (M : ℕ) (β : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (oβ : ∀ t < M, cwct.ok d (cm_N1 N0 s) N (β t))
+    (a : ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) (N * n) z) (iz : cm_adelic.integral_at cfin_place (N * n) z) :
+    complex.mul a (csum M (fun t => ccjd.wt N0 d s N n (β t) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z)) =
+      complex.mul (complex.mul a (csum M (fun t => cwop.act_scalar N0 d s (N * n) (chwp.pt n (fun _ => cmat.id) (β t))))) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) z)
+  have each : ∀ t < M, ccjd.wt N0 d s N n (β t) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z = complex.mul (cwop.act_scalar N0 d s (N * n) (chwp.pt n (fun _ => cmat.id) (β t))) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) z)
+    intro t ht
+    exact csvs.wt_vac_lattice N0 d s N n hP (β t) (oβ t ht) z hz iz
+  exact csvs.sum_scalar M (fun t => ccjd.wt N0 d s N n (β t) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z) (fun t => cwop.act_scalar N0 d s (N * n) (chwp.pt n (fun _ => cmat.id) (β t))) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) z) a each
+
+-- The source side: on Λ, a ∑_t ω(γ_t, 1) vac = (a ∑_t act_scalar(pt(γ_t, 1))) vac.
++ csvs.sum_ws_lattice (N0 d s N n : ℕ) (hP : cm_params N0 d) (M : ℕ) (γ : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (oγ : ∀ t < M, cwct.ok d (cm_N1 N0 s) n (γ t))
+    (a : ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) (N * n) z) (iz : cm_adelic.integral_at cfin_place (N * n) z) :
+    complex.mul a (csum M (fun t => ccjd.ws N0 d s N n (γ t) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z)) =
+      complex.mul (complex.mul a (csum M (fun t => cwop.act_scalar N0 d s (N * n) (chwp.pt n (γ t) (fun _ => cmat.id))))) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) z)
+  have each : ∀ t < M, ccjd.ws N0 d s N n (γ t) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z = complex.mul (cwop.act_scalar N0 d s (N * n) (chwp.pt n (γ t) (fun _ => cmat.id))) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) z)
+    intro t ht
+    exact csvs.ws_vac_lattice N0 d s N n hP (γ t) (oγ t ht) z hz iz
+  exact csvs.sum_scalar M (fun t => ccjd.ws N0 d s N n (γ t) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z) (fun t => cwop.act_scalar N0 d s (N * n) (chwp.pt n (γ t) (fun _ => cmat.id))) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) z) a each
+
+-- FORCING: if a vacuum identity a ∑_t ω(1, β_t) vac (p) = X(p) vac(p) holds at a represented p ∈ Λ, then X(p) is the constant
+-- a ∑_t act_scalar(pt(1, β_t)).
++ csvs.wt_forced (N0 d s N n : ℕ) (hP : cm_params N0 d) (M : ℕ) (β : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (oβ : ∀ t < M, cwct.ok d (cm_N1 N0 s) N (β t))
+    (a X : ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) (N * n) z) (iz : cm_adelic.integral_at cfin_place (N * n) z)
+    (H : complex.mul a (csum M (fun t => ccjd.wt N0 d s N n (β t) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z)) = complex.mul X (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) z)) :
+    X = complex.mul a (csum M (fun t => cwop.act_scalar N0 d s (N * n) (chwp.pt n (fun _ => cmat.id) (β t))))
+  have e := csvs.sum_wt_lattice N0 d s N n hP M β oβ a z hz iz
+  rw [e] at H
+  have v0 := cswn.vac_ne d (cm_N1 N0 s) (N * n) z iz
+  exact (csvs.cancel_right _ _ _ v0 H).symm
+
++ csvs.ws_forced (N0 d s N n : ℕ) (hP : cm_params N0 d) (M : ℕ) (γ : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (oγ : ∀ t < M, cwct.ok d (cm_N1 N0 s) n (γ t))
+    (a X : ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) (N * n) z) (iz : cm_adelic.integral_at cfin_place (N * n) z)
+    (H : complex.mul a (csum M (fun t => ccjd.ws N0 d s N n (γ t) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z)) = complex.mul X (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) z)) :
+    X = complex.mul a (csum M (fun t => cwop.act_scalar N0 d s (N * n) (chwp.pt n (γ t) (fun _ => cmat.id))))
+  have e := csvs.sum_ws_lattice N0 d s N n hP M γ oγ a z hz iz
+  rw [e] at H
+  have v0 := cswn.vac_ne d (cm_N1 N0 s) (N * n) z iz
+  exact (csvs.cancel_right _ _ _ v0 H).symm
+
+-- ====================================================================================
+-- SECTION 3: THE DEGREE-ONE HECKE COEFFICIENT SEPARATES RESIDUE RANKS
+-- ====================================================================================
+
++ csvs.qbn_one_succ (q n : ℕ) : cshv.qbn q (n + 1) 1 = 1 + q * cshv.qbn q n 1
+  have e : cshv.qbn_step q (cshv.qbn q n) 1 = cshv.qbn q n 0 + q ^ 1 * cshv.qbn q n 1 := by rfl
+  rw [cshv.qbn_succ, e, cshv.qbn_at_zero]
+  ring
+
++ csvs.le_mul (q x : ℕ) (hq : 0 < q) : x ≤ q * x
+  have ex : ∃ k : ℕ, q = k + 1 := ⟨q - 1, by omega⟩
+  obtain ⟨k, hk⟩ := ex
+  rw [hk]
+  have m : (k + 1) * x = k * x + x := by ring
+  rw [m]
+  omega
+
+-- [n]_q = 1 + q + … + q^(n−1) is strictly increasing in n.
++ csvs.qbn_one_lt (q a : ℕ) (hq : 0 < q) : ∀ b : ℕ, a < b → cshv.qbn q a 1 < cshv.qbn q b 1
+  intro b
+  induction b with h0 r ih hab
+  · omega
+  · rw [succ_eq_add_one.nat] at hab ⊢
+    rw [csvs.qbn_one_succ]
+    have big := csvs.le_mul q (cshv.qbn q r 1) hq
+    by_cases e : a = r
+    · rw [e]
+      omega
+    · have lt := ih (by omega)
+      omega
+
++ csvs.qbn_one_inj (q a b : ℕ) (hq : 0 < q) (h : cshv.qbn q a 1 = cshv.qbn q b 1) : a = b
+  by_contra ne
+  by_cases lt : a < b
+  · have l := csvs.qbn_one_lt q a hq b lt
+    omega
+  · have l := csvs.qbn_one_lt q b hq a (by omega)
+    omega
+
+-- th_ν(k)_1 = −ν [k]_q.
++ csvs.th_one (q : ℕ) (hq : 0 < q) (ν : ℂ) (k : ℕ) :
+    chtr.th (complex.of_real (q : ℝ)) ν k 1 = complex.mul (complex.neg ν) (complex.of_real ((cshv.qbn q k 1 : ℕ) : ℝ))
+  have s1 : cshv.sg (complex.of_real (q : ℝ)) ν 1 = complex.mul (complex.neg (complex.mul (cpow_nat (complex.of_real (q : ℝ)) 0) ν)) (cshv.sg (complex.of_real (q : ℝ)) ν 0) := cshv.sg_succ (complex.of_real (q : ℝ)) ν 0
+  have p0 : cpow_nat (complex.of_real (q : ℝ)) 0 = complex.one := by rfl
+  rw [p0, cshv.sg_zero, complex.one_mul, complex.mul_one] at s1
+  rw [cshv.th_qb, cshv.qbn_cast q hq k 1, s1]
+
+-- For ν ≠ 0 the coefficient th_ν(k)_1 determines k.
++ csvs.th_one_inj (q : ℕ) (hq : 0 < q) (ν : ℂ) (hν : ν ≠ complex.zero) (k1 k2 : ℕ)
+    (h : chtr.th (complex.of_real (q : ℝ)) ν k1 1 = chtr.th (complex.of_real (q : ℝ)) ν k2 1) : k1 = k2
+  rw [csvs.th_one q hq ν k1, csvs.th_one q hq ν k2] at h
+  have nn := cshv.neg_ne_zero ν hν
+  have c : complex.mul (complex.of_real ((cshv.qbn q k1 1 : ℕ) : ℝ)) (complex.neg ν) = complex.mul (complex.of_real ((cshv.qbn q k2 1 : ℕ) : ℝ)) (complex.neg ν)
+    rw [complex.mul_comm, h, complex.mul_comm]
+  have e := csvs.cancel_right _ _ _ nn c
+  have r := complex.of_real_inj _ _ e
+  have nq := nat_cast_inj.real (cshv.qbn q k1 1) (cshv.qbn q k2 1) r
+  exact csvs.qbn_one_inj q k1 k2 hq nq
+
+-- ====================================================================================
+-- SECTION 4: REFUTATION OF THE SUMMED VACUUM IDENTITIES hvac / hvacs IN THE LATTICE MODEL
+-- ====================================================================================
+
+-- Degree one, target side, weakest form (only at represented points, which is all the jet datum reads): for ANY admissible coset
+-- points β_t, ANY weight a, q ≥ 1 and ν ≠ 0, the identity a ∑_t ω(1, β_t) vac (p) = th_ν(kk + rs p)_1 vac(p) fails as soon as rs takes
+-- two different values on represented points of Λ.  (On Λ the left side is a constant times vac, `csvs.wt_forced`, while
+-- th_ν(k)_1 = −ν [k]_q determines k, `csvs.th_one_inj`.)
++ csvs.hvac_one_false (N0 d s N n : ℕ) (hP : cm_params N0 d) (M : ℕ) (β : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (oβ : ∀ t < M, cwct.ok d (cm_N1 N0 s) N (β t))
+    (a : ℂ) (q : ℕ) (hq : 0 < q) (ν : ℂ) (hν : ν ≠ complex.zero) (kk : ℕ) (rs : ((ℂ → ℝ) → ℕ → ℂ) → ℕ)
+    (z0 z1 : (ℂ → ℝ) → ℕ → ℂ) (hz0 : csdr.rep_pt d (cm_N1 N0 s) (N * n) z0) (iz0 : cm_adelic.integral_at cfin_place (N * n) z0)
+    (hz1 : csdr.rep_pt d (cm_N1 N0 s) (N * n) z1) (iz1 : cm_adelic.integral_at cfin_place (N * n) z1) (hne : rs z0 ≠ rs z1) :
+    ¬ (∀ p : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) p →
+      complex.mul a (csum M (fun t => ccjd.wt N0 d s N n (β t) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) p)) = complex.mul (chtr.th (complex.of_real (q : ℝ)) ν (kk + rs p) 1) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) p))
+  intro H
+  have f0 := csvs.wt_forced N0 d s N n hP M β oβ a (chtr.th (complex.of_real (q : ℝ)) ν (kk + rs z0) 1) z0 hz0 iz0 (H z0 hz0)
+  have f1 := csvs.wt_forced N0 d s N n hP M β oβ a (chtr.th (complex.of_real (q : ℝ)) ν (kk + rs z1) 1) z1 hz1 iz1 (H z1 hz1)
+  rw [← f1] at f0
+  have k := csvs.th_one_inj q hq ν hν (kk + rs z0) (kk + rs z1) f0
+  omega
+
+-- The source side, degree one: a ∑_t ω(γ_t, 1) vac (p) = th_ν2(rs p)_1 vac(p) fails likewise.
++ csvs.hvacs_one_false (N0 d s N n : ℕ) (hP : cm_params N0 d) (M : ℕ) (γ : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (oγ : ∀ t < M, cwct.ok d (cm_N1 N0 s) n (γ t))
+    (a : ℂ) (q : ℕ) (hq : 0 < q) (ν2 : ℂ) (hν : ν2 ≠ complex.zero) (rs : ((ℂ → ℝ) → ℕ → ℂ) → ℕ)
+    (z0 z1 : (ℂ → ℝ) → ℕ → ℂ) (hz0 : csdr.rep_pt d (cm_N1 N0 s) (N * n) z0) (iz0 : cm_adelic.integral_at cfin_place (N * n) z0)
+    (hz1 : csdr.rep_pt d (cm_N1 N0 s) (N * n) z1) (iz1 : cm_adelic.integral_at cfin_place (N * n) z1) (hne : rs z0 ≠ rs z1) :
+    ¬ (∀ p : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) (N * n) p →
+      complex.mul a (csum M (fun t => ccjd.ws N0 d s N n (γ t) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) p)) = complex.mul (chtr.th (complex.of_real (q : ℝ)) ν2 (rs p) 1) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) p))
+  intro H
+  have f0 := csvs.ws_forced N0 d s N n hP M γ oγ a (chtr.th (complex.of_real (q : ℝ)) ν2 (rs z0) 1) z0 hz0 iz0 (H z0 hz0)
+  have f1 := csvs.ws_forced N0 d s N n hP M γ oγ a (chtr.th (complex.of_real (q : ℝ)) ν2 (rs z1) 1) z1 hz1 iz1 (H z1 hz1)
+  rw [← f1] at f0
+  exact hne (csvs.th_one_inj q hq ν2 hν (rs z0) (rs z1) f0)
+
+-- HEADLINE (goal 2, refutation): hvac of `ccjd.loc` / `ccjd.stage_full` IN ITS EXACT SHAPE is false for Φ = the lattice vacuum,
+-- for every family of admissible target cosets βt (in particular β_U = `cswn.beta_pt` of the i-dim subspaces U), every
+-- normalisation st, every q ≥ 1, every ν ≠ 0 and every kk, once K ≥ 2 and rs separates two represented points of Λ — as the residue
+-- rank rs p = n − rank(p mod w) of `cswn.hdim` does (rs 0 = n, rs = 0 at a point with full-rank reduction).
++ csvs.hvac_false (N0 d s N n : ℕ) (hP : cm_params N0 d) (K : ℕ) (hK : 1 < K) (Mt : ℕ → ℕ) (βt : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hβ : ∀ i < K, ∀ t < Mt i, cwct.ok d (cm_N1 N0 s) N (βt i t)) (st : ℕ → ℂ) (q : ℕ) (hq : 0 < q) (ν : ℂ) (hν : ν ≠ complex.zero)
+    (kk : ℕ) (rs : ((ℂ → ℝ) → ℕ → ℂ) → ℕ)
+    (z0 z1 : (ℂ → ℝ) → ℕ → ℂ) (hz0 : csdr.rep_pt d (cm_N1 N0 s) (N * n) z0) (iz0 : cm_adelic.integral_at cfin_place (N * n) z0)
+    (hz1 : csdr.rep_pt d (cm_N1 N0 s) (N * n) z1) (iz1 : cm_adelic.integral_at cfin_place (N * n) z1) (hne : rs z0 ≠ rs z1) :
+    ¬ (∀ i < K, ∀ p : (ℂ → ℝ) → ℕ → ℂ, complex.mul (st i) (csum (Mt i) (fun t => ccjd.wt N0 d s N n (βt i t) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) p)) =
+      complex.mul (chtr.th (complex.of_real (q : ℝ)) ν (kk + rs p) i) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) p))
+  intro H
+  have o1 : ∀ t < Mt 1, cwct.ok d (cm_N1 N0 s) N (βt 1 t) := hβ 1 hK
+  apply csvs.hvac_one_false N0 d s N n hP (Mt 1) (βt 1) o1 (st 1) q hq ν hν kk rs z0 z1 hz0 iz0 hz1 iz1 hne
+  intro p hp
+  exact H 1 hK p
+
+-- HEADLINE (goal 3, refutation): hvacs of `ccjd.stage_full` (the source-side summed identity) is false for Φ = vac in the same way.
++ csvs.hvacs_false (N0 d s N n : ℕ) (hP : cm_params N0 d) (K : ℕ) (hK : 1 < K) (Ms : ℕ → ℕ) (γs : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hγ : ∀ b < K, ∀ t < Ms b, cwct.ok d (cm_N1 N0 s) n (γs b t)) (ss : ℕ → ℂ) (q : ℕ) (hq : 0 < q) (ν2 : ℂ) (hν : ν2 ≠ complex.zero)
+    (rs : ((ℂ → ℝ) → ℕ → ℂ) → ℕ)
+    (z0 z1 : (ℂ → ℝ) → ℕ → ℂ) (hz0 : csdr.rep_pt d (cm_N1 N0 s) (N * n) z0) (iz0 : cm_adelic.integral_at cfin_place (N * n) z0)
+    (hz1 : csdr.rep_pt d (cm_N1 N0 s) (N * n) z1) (iz1 : cm_adelic.integral_at cfin_place (N * n) z1) (hne : rs z0 ≠ rs z1) :
+    ¬ (∀ b < K, ∀ p : (ℂ → ℝ) → ℕ → ℂ, complex.mul (ss b) (csum (Ms b) (fun t => ccjd.ws N0 d s N n (γs b t) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) p)) =
+      complex.mul (chtr.th (complex.of_real (q : ℝ)) ν2 (rs p) b) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) p))
+  intro H
+  have o1 : ∀ t < Ms 1, cwct.ok d (cm_N1 N0 s) n (γs 1 t) := hγ 1 hK
+  apply csvs.hvacs_one_false N0 d s N n hP (Ms 1) (γs 1) o1 (ss 1) q hq ν2 hν rs z0 z1 hz0 iz0 hz1 iz1 hne
+  intro p hp
+  exact H 1 hK p
+
+-- THE BRIEF'S INSTANTIATION: at a split prime p ≡ 1 mod N1 d with p-adic place w, the cosets β_(i,t) = `cswn.beta_pt` of the
+-- canonical i-dim subspaces U_(i,t) = decode(enc i t) of F_p^N (the codes of cshv's enumeration henc), the Hecke normalisation
+-- st_i = (−1)^i p^(i(i−1)/2) (`cshv.sg`), any ν ≠ 0 (e.g. a coset scalar act_scalar, `cwfc.act_ne_zero`), any kk, and any residue rank
+-- rs with rs z1 ≠ rs 0 at some represented z1 ∈ Λ: hvac FAILS for Φ = vac.
++ csvs.hvac_split_false (N0 d s N n p : ℕ) (hP : cm_params N0 d) (split : p % (cm_N1 N0 s * d) = 1) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (K : ℕ) (hK : 1 < K) (Mt : ℕ → ℕ) (enc : ℕ → ℕ → ℕ) (hsc : ∀ i < K, ∀ t < Mt i, cshv.sc p N i (enc i t))
+    (ν : ℂ) (hν : ν ≠ complex.zero) (kk : ℕ) (rs : ((ℂ → ℝ) → ℕ → ℂ) → ℕ)
+    (z1 : (ℂ → ℝ) → ℕ → ℂ) (hz1 : csdr.rep_pt d (cm_N1 N0 s) (N * n) z1) (iz1 : cm_adelic.integral_at cfin_place (N * n) z1)
+    (hne : rs (fun _ _ => complex.zero) ≠ rs z1) :
+    ¬ (∀ i < K, ∀ z : (ℂ → ℝ) → ℕ → ℂ, complex.mul (cshv.sg (complex.of_real (p : ℝ)) complex.one i)
+        (csum (Mt i) (fun t => ccjd.wt N0 d s N n (cswn.beta_pt d (cm_N1 N0 s) p w (fmat.decode p N (enc i t))) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n)) z)) =
+      complex.mul (chtr.th (complex.of_real (p : ℝ)) ν (kk + rs z) i) (cm_adelic.vacuum d (cm_N1 N0 s) (N * n) z))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have p2 : 2 ≤ p := pw.1.1
+  have hβ : ∀ i < K, ∀ t < Mt i, cwct.ok d (cm_N1 N0 s) N (cswn.beta_pt d (cm_N1 N0 s) p w (fmat.decode p N (enc i t)))
+    intro i hi t ht
+    exact cswn.beta_ok N0 d s p N hP split w pw (fmat.decode p N (enc i t)) (hsc i hi t ht).1
+  have key := csvs.hvac_false (N0 := N0) (d := d) (s := s) (N := N) (n := n) (hP := hP) (K := K) (hK := hK) (Mt := Mt)
+      (βt := fun i t => cswn.beta_pt d (cm_N1 N0 s) p w (fmat.decode p N (enc i t))) (hβ := hβ)
+      (st := fun i => cshv.sg (complex.of_real (p : ℝ)) complex.one i) (q := p) (hq := by omega) (ν := ν) (hν := hν) (kk := kk) (rs := rs)
+      (z0 := fun _ _ => complex.zero) (z1 := z1) (hz0 := cwop.rep_zero d (cm_N1 N0 s) (N * n) hF) (iz0 := cwop.int_zero (N * n)) (hz1 := hz1) (iz1 := iz1) (hne := hne)
+  exact key
+
+#axioms csvs.ker_zero_right
+#axioms csvs.wt_vac_lattice
+#axioms csvs.ws_vac_lattice
+#axioms csvs.sum_wt_lattice
+#axioms csvs.sum_ws_lattice
+#axioms csvs.wt_forced
+#axioms csvs.ws_forced
+#axioms csvs.th_one
+#axioms csvs.th_one_inj
+#axioms csvs.hvac_one_false
+#axioms csvs.hvacs_one_false
+#axioms csvs.hvac_false
+#axioms csvs.hvacs_false
+#axioms csvs.hvac_split_false

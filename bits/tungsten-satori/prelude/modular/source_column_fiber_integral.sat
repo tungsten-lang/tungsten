@@ -1,0 +1,220 @@
+-- The integrand is constant on each actual chosen residue cell. Coordinates
+-- away from the chosen places, including their conjugates, are held fixed.
+import modular.source_schrodinger_integral
+
+-- Integration on residue tests is determined by normalization, finite sums and
+-- translation invariance. The carrier can have arbitrarily many points per cell.
+prop_structure nfmk.cylinder_integral (n : ℕ) (R : ℕ → ℕ) (P : α → Prop) (res : α → ℕ) (I : (α → ℂ) → ℂ) :=
+  congruent : ∀ f g : α → ℂ, (∀ x, P x → f x=g x) → I f=I g
+  constant : ∀ c : ℂ, I (fun _ => c)=c
+  finite_sum : let q := prod_below n R in ∀ g : ℕ → α → ℂ, I (fun x => csum q (fun u => g u x))=csum q (fun u => I (g u))
+  translate : let q := prod_below n R in let move := fun u => nfmk.shift_digits n R (nfmk.digit R n u) in
+    ∀ u<q, ∀ f : ℕ → ℂ, I (fun x => f (move u (res x)))=I (fun x => f (res x))
+
++ nfmk.cylinder_integral.of_section (n : ℕ) (R : ℕ → ℕ) (P : α → Prop) (res : α → ℕ) (repr : ℕ → α) (pos : ∀ t<n, 0<R t) :
+    let q := prod_below n R in (∀ v<q, P (repr v) ∧ res (repr v)=v) →
+    nfmk.cylinder_integral n R P res (fun f => haar_avg q (fun v => f (repr v)))
+  intro reps; set q := prod_below n R with hq
+  have size : 0<q := by rw [hq]; exact nfmk.prod_positive n R pos
+  refine ⟨?_,?_,?_,?_⟩
+  · intro f g eq; apply haar_avg.congr; intro v vv; exact eq (repr v) (reps v vv).1
+  · intro c; exact haar_avg.const q c size
+  · intro g; unfold haar_avg; rw [←hq,csum.swap q q (fun b u => g u (repr b))]
+    simp only [nfres.smul_eq,csum.scale_left]
+  · intro u uu f; set move := nfmk.shift_digits n R (nfmk.digit R n u) with hm
+    have a : haar_avg q (fun v => f (move (res (repr v))))=haar_avg q (fun v => f (move v)) := by apply haar_avg.congr; intro v vv; rw [(reps v vv).2]
+    have b : haar_avg q (fun v => f (res (repr v)))=haar_avg q f := by apply haar_avg.congr; intro v vv; rw [(reps v vv).2]
+    rw [a,b,hm,hq]; apply nfmk.haar_shift n R _ pos; intro t tt; exact nfmk.digit_bound R n pos u t tt
+
++ nfmk.cylinder_integral.eval (n : ℕ) (R : ℕ → ℕ) (P : α → Prop) (res : α → ℕ) (I : (α → ℂ) → ℂ) (pos : ∀ t<n, 0<R t)
+    (integral : nfmk.cylinder_integral n R P res I) (F : α → ℂ) (f : ℕ → ℂ) (on : ∀ x, P x → F x=f (res x)) :
+    I F=haar_avg (prod_below n R) f
+  rw [integral.congruent F (fun x => f (res x)) on]
+  exact nfmk.haar_cylinder_unique n R pos P res I integral.congruent integral.constant integral.finite_sum integral.translate f
+
+#axioms nfmk.cylinder_integral.of_section
+#axioms nfmk.cylinder_integral.eval
+
++ SplitPrincipalPlaces.source_packet_residue (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d t e : ℕ) (piG : ℂ)
+    (s Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let b := V.half_column_sample B Z in
+    V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    (∀ k<V.count, ∀ i<e, ∀ j<B.large, E (s (V.place k) i j)) →
+    (∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ l<B.large, w (s w i l)≤1) →
+    (∀ k<V.count, ∀ i<n, ∀ j<r, E (Z (V.place k) i j)) → V.chosen_matrix_integral n r Z →
+    V.source_packet_weight T B d N e piG s (V.column_sample_at B d N b Z)=V.source_packet_weight T B d N e piG s Z
+  intro split ec distinct entries ints mem live
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set b := V.half_column_sample B Z with hb; set Y := V.column_sample_at B d N b Z with hY; set J := V.sample_frame B with hJ
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have rule : ∀ X, (∀ k<V.count, ∀ i<n, ∀ j<r, E (X (V.place k) i j)) → V.chosen_matrix_integral n r X →
+      V.half_column_sample B X<J.ambient ∧ (V.source_columns B e piG s X ↔ V.column_cut B e piG s (V.half_column_sample B X))
+    intro X fx ix; have law := SplitPrincipalPlaces.half_grid_columns V B N0 d t e piG s X par
+    simp only [←hN,←hE,←hn,←hr,←hJ] at law
+    unfold SplitPrincipalPlaces.half_column_sample; rw [←hn,←hr]; exact law split (by rw [hE]; exact cm_int.to_cm_field d N _ ec) entries ints fx ix
+  have here := rule Z mem live; rw [←hb] at here
+  have rep := SplitPrincipalPlaces.column_sample_at_spec V B d N piG b Z par.d_prime d4 np nd split ec distinct; simp only [←hJ,←hY,←hn,←hr,←hE] at rep
+  obtain ⟨iy,fy,by0,freq,star,outside⟩ := rep here.1
+  have there := rule Y fy iy; rw [by0] at there
+  have cols : V.source_columns B e piG s Y ↔ V.source_columns B e piG s Z := by rw [there.2,here.2]
+  have prime : V.source_prime_domain B d N e piG s Y ↔ V.source_prime_domain B d N e piG s Z
+    unfold SplitPrincipalPlaces.source_columns at cols; unfold SplitPrincipalPlaces.source_prime_domain; rw [cols,star,freq]
+  set i := V.square_point n r (fun k => cmat.mul n ((B.lattice e piG (fun _ _ _ => complex.zero)).gamma (V.place k)) B.inclusion) with hi
+  have phase : ∀ X, V.source_residue_character B d N e piG X=complex.mul (J.basis (V.half_column_sample B X) (V.pair_frequency B d N X)) (complex.conj (J.basis i (V.pair_frequency B d N X)))
+    intro X; rw [hJ,hi,hn,hr]; unfold SplitPrincipalPlaces.source_residue_character SplitPrincipalPlaces.half_column_sample cmat.half_input cm_adelic.half_matrix; trivial
+  have same : V.source_residue_character B d N e piG Y=V.source_residue_character B d N e piG Z := by rw [phase Y,phase Z,freq,by0,hb]
+  have comp : V.complement_value T d N m (cm_adelic.flatten r Y)=V.complement_value T d N m (cm_adelic.flatten r Z) := by unfold SplitPrincipalPlaces.complement_value; rw [outside]
+  unfold SplitPrincipalPlaces.source_packet_weight; simp only [←hn,←hr,←hm,same,comp]
+  by_cases hit : V.source_prime_domain B d N e piG s Z
+  · rw [if_pos (prime.mpr hit),if_pos hit]
+  · rw [if_neg (by intro yes; exact hit (prime.mp yes)),if_neg hit]
+
+#axioms SplitPrincipalPlaces.source_packet_residue
+
+prop_structure SplitPrincipalPlaces.chosen_column_fiber (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (Z Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  integral : V.chosen_matrix_integral (B.large+B.small) B.columns Y
+  field : ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, cm_field d N (Y (V.place k) i j)
+  away : ∀ w : ℂ → ℝ, ¬V.supported d N w → Y w=Z w
+
++ SplitPrincipalPlaces.source_column_sample_on_fiber (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d t e : ℕ) (piG : ℂ)
+    (s Z Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let C := cmat.nat_entry (V.frequency_count (n*r)) in
+    V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    (∀ k<V.count, ∀ i<e, ∀ j<B.large, E (s (V.place k) i j)) →
+    (∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ l<B.large, w (s w i l)≤1) →
+    V.chosen_matrix_integral n r Z → V.chosen_column_fiber B d N Z Y →
+    V.source_column_samples T B d N e piG s Z phi (V.half_column_sample B Y)=complex.mul (complex.inv C) (complex.mul (V.source_packet_weight T B d N e piG s Y) phi)
+  intro split ec distinct entries ints live fiber
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set b := V.half_column_sample B Y with hb
+  have same : V.column_sample_at B d N b Z=V.column_sample_at B d N b Y
+    funext w; unfold SplitPrincipalPlaces.column_sample_at; by_cases on : V.supported d N w
+    · rw [if_pos on,if_pos on]
+    · rw [if_neg on,if_neg on,fiber.away w on]
+  have law := SplitPrincipalPlaces.source_packet_residue V T B N0 d t e piG s Y par; simp only [←hN,←hE,←hn,←hr,←hb] at law
+  have fy := fiber.field; have iy := fiber.integral; simp only [←hn,←hr,←hE] at fy iy
+  have weight := law split ec distinct entries ints fy iy
+  unfold SplitPrincipalPlaces.source_column_samples; simp only [←hn,←hr,if_pos live,same,weight]
+
+#axioms SplitPrincipalPlaces.source_column_sample_on_fiber
+
+-> SplitPrincipalPlaces.column_integral_rule (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (I : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) → ℂ) : Prop :=
+  let m := (B.large+B.small)*B.columns in nfmk.cylinder_integral (V.count*m) (nfmk.square_radix (V.frequency_radix m))
+    (V.chosen_column_fiber B d N Z) (V.half_column_sample B) I
+
++ SplitPrincipalPlaces.column_integral_rule.exists (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t : ℕ) (piG : ℂ)
+    (par : cm_params N0 d) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 t in V.at_split d N piG → cm_int d N (complex.conj piG) →
+    (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) → ∃ I, V.column_integral_rule B d N Z I
+  intro split ec distinct
+  set N := cm_N1 N0 t with hN; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set R := nfmk.square_radix (V.frequency_radix m) with hR; set q := prod_below (V.count*m) R with hq
+  set rep := fun v => V.column_sample_at B d N v Z with hrep
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have rad : ∀ i<V.count*m, 0<R i := by intro i ii; have p := SplitPrincipalPlaces.radix_positive V m pos i ii; rw [hR]; unfold nfmk.square_radix; exact mul_pos.nat _ _ p p
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have size : (V.sample_frame B).ambient=q := by rw [hq,hR,hm,hn,hr]; rfl
+  use fun f => haar_avg q (fun v => f (rep v)); unfold SplitPrincipalPlaces.column_integral_rule; simp only [←hn,←hr,←hm,←hR]
+  rw [hq]; apply nfmk.cylinder_integral.of_section (V.count*m) R (V.chosen_column_fiber B d N Z) (V.half_column_sample B) rep rad
+  intro v vv; have law := SplitPrincipalPlaces.column_sample_at_spec V B d N piG v Z par.d_prime d4 np nd split ec distinct
+  rw [size,hq] at law; obtain ⟨iy,fy,same,_⟩ := law vv; rw [hrep]; refine ⟨⟨iy,fy,?_⟩,same⟩
+  intro w off; unfold SplitPrincipalPlaces.column_sample_at; rw [if_neg off]
+
+-- The integrand uses the untabulated packet at the local matrix supplied by the integral.
+-> SplitPrincipalPlaces.source_fiber_integral (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N e : ℕ) (piG : ℂ)
+    (s Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : ℂ) (I : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) → ℂ) : ℂ :=
+  let m := (B.large+B.small)*B.columns in let C := cmat.nat_entry (V.frequency_count m) in let box := V.half_box_mode B d N (V.pair_frequency B d N Z) in
+  complex.mul (box Z) (I (fun Y => complex.mul (complex.conj (box Y)) (complex.mul (complex.inv C) (complex.mul (V.source_packet_weight T B d N e piG s Y) phi))))
+
++ SplitPrincipalPlaces.source_fiber_integral_eq (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d t e : ℕ) (piG : ℂ)
+    (s Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : ℂ) (I : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) → ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in
+    V.at_split d N piG → E piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    (∀ k<V.count, ∀ i<e, ∀ j<B.large, E (s (V.place k) i j)) →
+    (∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ l<B.large, w (s w i l)≤1) →
+    V.chosen_matrix_integral n r Z → V.column_integral_rule B d N Z I →
+    V.source_fiber_integral T B d N e piG s Z phi I=V.source_schrodinger_integral T B d N e piG s Z phi
+  intro split ep ec distinct entries ints live rule
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set R := nfmk.square_radix (V.frequency_radix m) with hR; set J := V.sample_frame B with hJ
+  set h := V.pair_frequency B d N Z with hh; set box := V.half_box_mode B d N h with hbox
+  set C := cmat.nat_entry (V.frequency_count m) with hC; set b := V.half_column_sample B with hb
+  set cell := V.chosen_column_fiber B d N Z with hcell; set rep := fun v => V.column_sample_at B d N v Z with hrep
+  set f := V.source_column_samples T B d N e piG s Z phi with hf
+  set F := fun Y => complex.mul (complex.conj (box Y)) (complex.mul (complex.inv C) (complex.mul (V.source_packet_weight T B d N e piG s Y) phi)) with hF
+  set v := fun a => complex.mul (complex.conj (J.basis a h)) (f a) with hv
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have rad : ∀ i<V.count*m, 0<R i := by intro i ii; have p := SplitPrincipalPlaces.radix_positive V m pos i ii; rw [hR]; unfold nfmk.square_radix; exact mul_pos.nat _ _ p p
+  have q : prod_below (V.count*m) R=J.ambient := by rw [hJ,hR,hm,hn,hr]; rfl
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have basis : ∀ Y, (∀ k<V.count, ∀ i<n, ∀ j<r, E (Y (V.place k) i j)) → V.chosen_matrix_integral n r Y → box Y=J.basis (b Y) h
+    intro Y fy iy; have law := SplitPrincipalPlaces.half_box_mode_eq V B N0 d t h piG par Y; simp only [←hN,←hE,←hn,←hr,←hJ,←hbox,←hb] at law; exact law split ep distinct fy iy
+  have local : ∀ Y, cell Y → F Y=v (b Y)
+    intro Y cy; rw [hcell] at cy; have law := SplitPrincipalPlaces.source_column_sample_on_fiber V T B N0 d t e piG s Z Y phi par
+    simp only [←hN,←hE,←hn,←hr,←hm,←hC,←hb,←hf] at law
+    have eq := law split ec distinct entries ints live cy
+    have fy := cy.field; have iy := cy.integral; simp only [←hn,←hr,←hE] at fy iy
+    rw [hF,hv,basis Y fy iy,eq]
+  have point : ∀ a<J.ambient, box (rep a)=J.basis a h
+    intro a aa; have repdata := SplitPrincipalPlaces.column_sample_at_spec V B d N piG a Z par.d_prime d4 np nd split ec distinct
+    simp only [←hJ,←hn,←hr,←hE,←hb] at repdata
+    obtain ⟨iy,fy,ba,_⟩ := repdata aa; rw [hrep,basis _ fy iy,ba]
+  unfold SplitPrincipalPlaces.column_integral_rule at rule; simp only [←hn,←hr,←hm,←hR,←hcell,←hb] at rule
+  have val := nfmk.cylinder_integral.eval (V.count*m) R cell b I rad rule F v local; rw [q] at val
+  have avg := haar_avg.congr J.ambient v (fun a => complex.mul (complex.conj (box (rep a))) (f a)) (by intro a aa; rw [hv,point a aa])
+  rw [avg] at val; rw [hrep] at val
+  unfold SplitPrincipalPlaces.source_fiber_integral SplitPrincipalPlaces.source_schrodinger_integral
+  simp only [←hn,←hr,←hm,←hC,←hh,←hbox,←hJ,←hf,←hF,val]
+
+#axioms SplitPrincipalPlaces.column_integral_rule.exists
+#axioms SplitPrincipalPlaces.source_fiber_integral_eq
+
+
+-- No sample contributes outside the chosen integral box.
++ SplitPrincipalPlaces.source_schrodinger_integral_off (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N e : ℕ) (piG : ℂ)
+    (s Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : ℂ) (off : ¬V.chosen_matrix_integral (B.large+B.small) B.columns Z) :
+    V.source_schrodinger_integral T B d N e piG s Z phi=complex.zero
+  have zero : ∀ v, V.source_column_samples T B d N e piG s Z phi v=complex.zero := by intro v; unfold SplitPrincipalPlaces.source_column_samples; rw [if_neg off]
+  unfold SplitPrincipalPlaces.source_schrodinger_integral haar_avg
+  rw [csum.zero_of_all_zero _ _ (by intro v vv; rw [zero,complex.mul_zero]),nfres.smul_eq,complex.mul_zero,complex.mul_zero]
+
+#axioms SplitPrincipalPlaces.source_schrodinger_integral_off
+
+-- Restrict the unordered period to the integral fibers before substituting
+-- their integrals, including after the compact line and conjugation.
++ SplitPrincipalPlaces.source_fiber_period (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d t e : ℕ) (piG : ℂ)
+    (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (P : α → Prop) (arg : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : α → ℂ) (line x z : ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in
+    let live := fun a => V.chosen_matrix_integral n r (arg a) in let f := fun a => V.source_schrodinger_integral T B d N e piG s (arg a) (c a) in
+    V.at_split d N piG → E piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    (∀ k<V.count, ∀ i<e, ∀ j<B.large, E (s (V.place k) i j)) →
+    (∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ l<B.large, w (s w i l)≤1) →
+    cfam_sum P f x → cfam_sum P (fun a => complex.conj (complex.mul line (f a))) z →
+    (∃ I, ∀ a, V.column_integral_rule B d N (arg a) (I a)) ∧ ∀ I, (∀ a, P a → live a → V.column_integral_rule B d N (arg a) (I a)) →
+      let Q := fun a => P a ∧ live a in let g := fun a => V.source_fiber_integral T B d N e piG s (arg a) (c a) (I a) in
+      cfam_sum Q g x ∧ cfam_sum Q (fun a => complex.conj (complex.mul line (g a))) z
+  intro split ep ec distinct entries ints sum signed
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr
+  set live := fun a => V.chosen_matrix_integral n r (arg a) with hl; set Q := fun a => P a ∧ live a with hQ
+  set f := fun a => V.source_schrodinger_integral T B d N e piG s (arg a) (c a) with hf
+  set sign := fun v => complex.conj (complex.mul line v) with hs
+  have off : ∀ a, P a → ¬live a → f a=complex.zero
+    intro a pa no; rw [hl] at no; rw [hf]; exact SplitPrincipalPlaces.source_schrodinger_integral_off V T B d N e piG s (arg a) (c a) (by rw [←hn,←hr]; exact no)
+  have a1 := (cfam_sum.restrict_zero_terms P live f x off).mp sum
+  have signed_sum : cfam_sum P (fun a => sign (f a)) z := by rw [hs,hf]; exact signed
+  have a2 := (cfam_sum.restrict_zero_terms P live (fun a => sign (f a)) z (by intro a pa no; rw [off a pa no,hs,complex.mul_zero]; apply complex.ext <;> simp)).mp signed_sum
+  rw [←hQ] at a1 a2; constructor
+  · have exist : ∀ a, ∃ i, V.column_integral_rule B d N (arg a) i
+      intro a; have law := SplitPrincipalPlaces.column_integral_rule.exists V B N0 d t piG par (arg a); rw [←hN] at law; exact law split ec distinct
+    use fun a => choice (V.column_integral_rule B d N (arg a)); intro a; exact choice.spec _ (exist a)
+  · intro I valid; set g := fun a => V.source_fiber_integral T B d N e piG s (arg a) (c a) (I a) with hg
+    have same : ∀ a, Q a → f a=g a
+      intro a qa; rw [hQ] at qa; have law := SplitPrincipalPlaces.source_fiber_integral_eq V T B N0 d t e piG s (arg a) (c a) (I a) par
+      simp only [←hN,←hE,←hn,←hr] at law; have alive := qa.2; rw [hl] at alive
+      rw [hf,hg]; exact (law split ep ec distinct entries ints alive (valid a qa.1 alive)).symm
+    have id : ∀ a, Q a ↔ Q a := by intro a; rfl
+    have plain := cfam_sum.congr Q Q f g x id same a1
+    have marked := cfam_sum.congr Q Q (fun a => sign (f a)) (fun a => sign (g a)) z id (by intro a qa; rw [same a qa]) a2
+    rw [hQ,hl] at plain; rw [hQ,hl,hg,hs] at marked; exact ⟨plain,marked⟩
+
+#axioms SplitPrincipalPlaces.source_fiber_period

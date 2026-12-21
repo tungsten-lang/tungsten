@@ -1,0 +1,87 @@
+-- The compact member of a pair with a single nonzero weight.
+import modular.two_factor_scale
+import modular.compact_axis_gaussian
+import modular.definite_principal_stabilizer
+import algebra.hilbert_comparison
+
++ hmat.weight_minors.axis (n u a : ℕ) (w : ℕ → ℤ) (hu : u<n)
+    (weight : ∀ i<n, w i=if i=u then (a : ℤ) else 0)
+    (A : ℕ → ℕ → ℂ) (reg : cmat.det n A≠complex.zero) :
+    hmat.weight_minors n w A=cpow_nat (A u u) a
+  have bounds : ∀ i<n, 0≤w i ∧ w i≤(a : ℤ)
+    intro i hi; rw [weight i hi]; by_cases eq : i=u
+    · rw [if_pos eq]; omega
+    rw [if_neg eq]; omega
+  rw [hmat.weight_minors_eq_bounds n (by omega) w A reg 0 (a : ℤ) (fun i hi => (bounds i hi).1) (fun i hi => (bounds i hi).2)]
+  unfold hmat.weight_minors_bounds
+  have zero : hmat.czpow (cmat.det n A) 0=complex.one := by unfold hmat.czpow; trivial
+  have count : nat_of_int ((a : ℤ)-0)=a := by have h := int_of_nat_of_int ((a : ℤ)-0) (by omega); omega
+  rw [zero,count,complex.mul_one_l,←cprod_c.const_eq_cpow_nat]
+  apply cprod_c.congr; intro k hk
+  rw [←hmat.principal_minor_singleton n u hu A]
+  apply cmat.principal_minor_congr
+  · intro i hi; rw [weight i hi]; by_cases eq : i=u
+    · rw [if_pos eq]; exact ⟨fun h => eq,fun h => by omega⟩
+    rw [if_neg eq]; constructor
+    · intro h; omega
+    intro h; omega
+  intro i hi j hj p q; rfl
+
++ cmat.unitary.of_positive (n : ℕ) (A : ℕ → ℕ → ℂ) (h : cmat.is_indef_unitary n (fun _ => 1) A) :
+    cmat.is_unitary n cmat.id A
+  have d : cmat.diag_real (fun _ => 1)=cmat.id
+    funext i; funext j; unfold cmat.diag_real cmat.id; rw [complex.of_real_one]
+  unfold cmat.is_indef_unitary at h; rw [d] at h; exact h
+
++ dsnear.coefficient.axis (n u a gap : ℕ) (w : ℕ → ℤ) (hu : u<n)
+    (weight : ∀ i<n, w i=if i=u then (a : ℤ) else 0)
+    (ψ : (ℕ → ℕ → ℂ) → ℂ)
+    (formula : ∀ g, cmat.is_indef_unitary n (fun _ => 1) g → ψ g=complex.conj (cpow_nat (g u u) a)) :
+    dsnear.coefficient n (fun _ => 1) w gap ψ
+  constructor
+  · intro A X Y compact x y stab eq
+    have reg : ∀ g, cmat.is_indef_unitary n (fun _ => 1) g → cmat.det n g≠complex.zero
+      intro g h z
+      have t := cmat.det_unitary_norm_sq n g (cmat.unitary.of_positive n g h)
+      rw [z] at t; unfold complex.norm_sq at t; simp at t
+    unfold cmat.eq_on at eq
+    have prod : cmat.det n (cmat.mul n A X)≠complex.zero
+      rw [←cmat.det_congr n Y (cmat.mul n A X) eq]; exact reg Y y
+    have e := stab X (reg X x)
+    rw [hmat.weight_minors.axis n u a w hu weight _ prod,hmat.weight_minors.axis n u a w hu weight _ (reg X x),←eq u hu u hu] at e
+    rw [formula X x,formula Y y,e]
+  intro g hg
+  have unit := cmat.unitary.of_positive n g hg
+  have block : cmat.block_diag_part (fun _ => 1) g=g
+    funext i; funext j; unfold cmat.block_diag_part; simp
+  have ub := pow_le_one.real _ a (complex.abs_nonneg (g u u)) (cmat.unitary_entry_abs_le_one n g unit u u hu hu)
+  have aux := pow_le_one.real _ 4 (pow_nonneg.real _ a (complex.abs_nonneg (g u u))) ub
+  unfold dsnear.block; rw [formula g hg,complex.abs_conj,hmat.abs_cpow_nat,block,cmat.det_unitary_norm_sq n g unit]
+  have bound := pow_le_one.real 1 gap (by linarith) (by linarith)
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ bound (pow_nonneg.real _ 4 (pow_nonneg.real _ a (complex.abs_nonneg (g u u))))]
+
+prop_structure LaplacePair.axis (P : LaplacePair α) (u a : ℕ) (l l2 : ℕ → ℤ) :=
+  H : btwo.is_two_factor P.one P.mul P.d P.r P.m P.sign P.sign2 P.w P.w2 P.j P.j2 P.tau P.B P.phase
+  hB : 1≤P.B
+  hh : (10 : ℝ)^30*(P.T*P.T*P.T)≤(P.gap : ℝ)
+  left : dsnear.coefficient (P.d+P.r) P.sign P.w P.gap P.psi
+  sign : P.sign2=(fun _ => 1)
+  index : u<P.m
+  weight : ∀ i<P.m, P.w2 i=if i=u then (a : ℤ) else 0
+  formula : ∀ g, cmat.is_indef_unitary P.m P.sign2 g → P.psi2 g=complex.conj (cpow_nat (g u u) a)
+  average : ∃ R H0, dsnear.average (P.d+P.r) P.sign l P.T P.psi R H0 ∧ ∀ i<P.d+P.r, dsnear.lowest_k_type (P.d+P.r) P.sign l i=P.w i
+  separated : dsnear.axis.separated P.m u a l2
+  count : P.N=(P.d+P.r+P.m)^2
+  big : (10 : ℝ)^12≤P.beta
+  time : P.T=(P.N : ℝ)*log P.beta
+  norm : ∀ a, P.decay a*cmat.radius (P.d+P.r) (P.j a)=2*sqrt ((P.d+P.r : ℕ) : ℝ)
+
++ LaplacePair.axis.standard (P : LaplacePair α) (u a : ℕ) (l l2 : ℕ → ℤ) (h : P.axis u a l l2) :
+    P.standard l l2
+  refine ⟨h.H,h.hB,h.hh,h.left,?_,h.average,?_,h.count,h.big,h.time,h.norm⟩
+  · have formula := h.formula
+    rw [h.sign] at formula ⊢
+    exact dsnear.coefficient.axis P.m u a P.gap P.w2 h.index h.weight P.psi2 formula
+  have formula := h.formula
+  rw [h.sign] at formula ⊢
+  exact dsnear.opposite.of_axis P.m u a P.w2 l2 P.T P.psi2 h.index h.weight h.separated formula

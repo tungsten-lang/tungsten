@@ -1,0 +1,85 @@
+-- Disjoint blocks of represented finite oscillator functions.
+import modular.finite_oscillator_functional
+import modular.cm_weil_block_sources
+import modular.finite_vacuum_reproduction
+
++ cwfc.fin.coordinates (d N a : ℕ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d N a f)
+    (x y : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N a x) (ry : csdr.rep_pt d N a y)
+    (same : ∀ w, cfin_place w → ∀ j<a, x w j=y w j) : f x=f y
+  obtain ⟨p,c,T,r,ev⟩ := hf
+  rw [ev x rx,ev y ry]; unfold cwfc.comb; apply csum.congr
+  intro i hi; rw [cm_adelic.vacuum_translate.congr_finite d N a (T i) x y same]
+
++ cwfc.fin.box_atom (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (u v : ((ℂ → ℝ) → ℕ → ℂ)) (hu : csdr.rep_pt d (cm_N1 N0 s) a u) (hv : csdr.rep_pt d (cm_N1 N0 s) b v) :
+    let N := cm_N1 N0 s in
+    cwfc.fin d (cm_N1 N0 s) (a+b) (cwop.box_test a (cm_adelic.vacuum_translate d (cm_N1 N0 s) a u) (cm_adelic.vacuum_translate d (cm_N1 N0 s) b v))
+  have field := ctf.field_ok_of_params N0 d s par
+  have rep := csdr.rep_pt.join_blocks d (cm_N1 N0 s) a b u v hu hv
+  apply cwfc.fin_congr d (cm_N1 N0 s) (a+b) _ _ (cwfc.fin_translate d (cm_N1 N0 s) (a+b) _ rep)
+  intro x rx
+  have z := cwop.ker.split_blocks N0 d s a b par x _ rx (cwop.rep_neg d (cm_N1 N0 s) (a+b) field _ rep)
+  have tail : cm_adelic.tail a (fun w i => complex.neg (cm_adelic.join a u v w i))=(fun w i => complex.neg (v w i))
+    funext w; funext i; unfold cm_adelic.tail; rw [cm_adelic.join_apply_last]
+  rw [tail] at z
+  unfold cwop.ker cm_adelic.vacuum_translate at z
+  simp only [complex.neg_neg] at z
+  have head : cm_adelic.vacuum_translate d (cm_N1 N0 s) a (cm_adelic.join a u v) x=cm_adelic.vacuum_translate d (cm_N1 N0 s) a u x
+    apply cm_adelic.vacuum_translate.congr_both_finite
+    · intro w fw j hj; exact cm_adelic.join_apply_first _ _ _ w j hj
+    · intro w fw j hj; rfl
+  unfold cwop.box_test; rw [←head]; exact z
+
++ cwfc.fin.box (N0 d s a b : ℕ) (par : cm_params N0 d) (f g : (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (hf : cwfc.fin d (cm_N1 N0 s) a f) (hg : cwfc.fin d (cm_N1 N0 s) b g) :
+    cwfc.fin d (cm_N1 N0 s) (a+b) (cwop.box_test a f g)
+  obtain ⟨p,c,X,rep,ev⟩ := hf; obtain ⟨q,e,Y,ry,ey⟩ := hg
+  set T := fun i j => cwop.box_test a (cm_adelic.vacuum_translate d (cm_N1 N0 s) a (X i)) (cm_adelic.vacuum_translate d (cm_N1 N0 s) b (Y j)) with ht
+  have rows : ∀ i<p, cwfc.fin d (cm_N1 N0 s) (a+b) (fun x => csum q (fun j => complex.mul (e j) (T i j x)))
+    intro i hi; apply cwfc.fin_csum; intro j hj
+    rw [ht]; exact cwfc.fin.box_atom N0 d s a b par (X i) (Y j) (rep i hi) (ry j hj)
+  have comb := cwfc.fin_csum d (cm_N1 N0 s) (a+b) p c _ rows
+  apply cwfc.fin_congr _ _ _ _ _ comb; intro x hx
+  have h := (csdr.rep_pt.split_blocks d (cm_N1 N0 s) a b x).mp hx
+  unfold cwop.box_test; rw [ev x h.1,ey _ h.2]
+  unfold cwfc.comb
+  rw [←csum.scale_right]
+  apply csum.congr; intro i hi
+  rw [complex.mul_assoc]; congr 1; rw [←csum.scale_left]
+  apply csum.congr; intro j hj; rw [ht]; unfold cwop.box_test; ring
+
++ finlim.linear.box_left (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d (cm_N1 N0 s) (a+b) L)
+    (g : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hg : cwfc.fin d (cm_N1 N0 s) b g) :
+    finlim.linear d (cm_N1 N0 s) a (fun f => L (cwop.box_test a f g))
+  have box := cwfc.fin.box N0 d s a b par
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro f h hf hh e
+    apply lin.add.congr _ _ (box f g hf hg) (box h g hh hg)
+    intro x rx; unfold cwop.box_test; rw [e x ((csdr.rep_pt.split_blocks _ _ a b x).mp rx).1]
+  · intro n F h
+    have sum : cwop.box_test a (fun x => csum n (fun i => F i x)) g=(fun x => csum n (fun i => cwop.box_test a (F i) g x))
+      funext x; unfold cwop.box_test; rw [csum.scale_right]
+    rw [sum]; exact lin.add.sum n (fun i => cwop.box_test a (F i) g) (by intro i hi; exact box _ _ (h i hi) hg)
+  · intro c f hf
+    have e : cwop.box_test a (fun x => complex.mul c (f x)) g=(fun x => complex.mul c (cwop.box_test a f g x))
+      funext x; unfold cwop.box_test; ring
+    rw [e]; exact lin.mul c _ (box f g hf hg)
+
++ finlim.linear.box_right (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d (cm_N1 N0 s) (a+b) L)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) a f) :
+    finlim.linear d (cm_N1 N0 s) b (fun g => L (cwop.box_test a f g))
+  have box := cwfc.fin.box N0 d s a b par
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro g h hg hh e
+    apply lin.add.congr _ _ (box f g hf hg) (box f h hf hh)
+    intro x rx; unfold cwop.box_test; rw [e _ ((csdr.rep_pt.split_blocks _ _ a b x).mp rx).2]
+  · intro n G h
+    have sum : cwop.box_test a f (fun x => csum n (fun i => G i x))=(fun x => csum n (fun i => cwop.box_test a f (G i) x))
+      funext x; unfold cwop.box_test; rw [csum.scale_left]
+    rw [sum]; exact lin.add.sum n (fun i => cwop.box_test a f (G i)) (by intro i hi; exact box _ _ hf (h i hi))
+  · intro c g hg
+    have e : cwop.box_test a f (fun x => complex.mul c (g x))=(fun x => complex.mul c (cwop.box_test a f g x))
+      funext x; unfold cwop.box_test; ring
+    rw [e]; exact lin.mul c _ (box f g hf hg)

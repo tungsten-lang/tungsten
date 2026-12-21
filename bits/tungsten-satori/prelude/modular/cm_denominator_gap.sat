@@ -1,0 +1,49 @@
+-- A common finite denominator converts the CM embeddings into
+-- a uniform separation test, including the conjugate places.
+import modular.definite_principal_stabilizer
+import modular.cm_left_unitary_std
+
++ ctp.emb.detect (d N : ℕ) (ok : ctp.field_ok d N) (m : ℕ) (pos : 1≤m)
+    (z : ℂ) (mem : cm_field d N z) (integer : cnf_int (cm_field d N) (complex.mul (ccm_box.den m) z))
+    (R : ℝ) (small : (m : ℝ)*R<1) (b : ∀ t<euler_totient N, complex.abs (ctp.emb d N t z)≤R) :
+    z=complex.zero
+  have cm := cm_field.ccm_type d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have h : complex.mul (ccm_box.den m) z=complex.zero
+    apply cnf_int.zero_of_small_conjugates _ _ nf _ integer
+    intro s aut
+    obtain ⟨j,hj,u,case⟩ := cm.complete s aut
+    have t := b (ctp.idx N j) (ctp.idx_lt_total N j u hj)
+    unfold ctp.emb at t; rw [ctp.place_idx N j u hj] at t
+    have eq := (cm_gal_aut.spec d N j ok.prime ok.d4 ok.N1_pos ok.not_dvd u).2 z mem
+    have bound : complex.abs (s z)≤R
+      obtain l | l := case
+      · rw [l z mem,eq]; exact t
+      rw [l z mem,complex.abs_conj,eq]; exact t
+    unfold ccm_box.den
+    rw [aut.2.2.1,cfield_aut.of_nat s aut m,complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real _ (cast_nonneg.real m)]
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ bound (cast_nonneg.real m)]
+  by_contra ne
+  exact complex.mul_ne_zero _ _ (ccm_box.den_ne_zero m pos) ne h
++ ctp.emb.gap (d N : ℕ) (ok : ctp.field_ok d N) (m : ℕ) (pos : 1≤m)
+    (z : ℂ) (mem : cm_field d N z)
+    (clear : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → w (complex.mul (ccm_box.den m) z)≤1)
+    (i j : ℕ) (R : ℝ) (small : (m : ℝ)*R<1)
+    (b : ∀ t<euler_totient N, complex.abs (complex.sub (ctp.emb d N t z) (cmat.id i j))≤R) :
+    z=cmat.id i j
+  have F := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have h := cnf_int.subring _ F
+  have e : cnf_int (cm_field d N) (cmat.id i j)
+    unfold cmat.id; by_cases q : i=j
+    · rw [if_pos q]; exact h.2.1
+    rw [if_neg q]; exact h.1
+  have a : cnf_int (cm_field d N) (ccm_box.den m)
+    exact ⟨csubfield.of_nat_mem _ F m,by intro p w pw; exact cpadic_place.nat_le_one p w pw m⟩
+  have f : cnf_int (cm_field d N) (complex.mul (ccm_box.den m) z) := ⟨F.1.2.2.2.2 _ _ a.1 mem,clear⟩
+  have u : cnf_int (cm_field d N) (complex.mul (ccm_box.den m) (complex.sub z (cmat.id i j)))
+    have eq : ∀ a b c : ℂ, complex.mul a (complex.sub b c)=complex.sub (complex.mul a b) (complex.mul a c) := by intro x y v; ring
+    rw [eq]; exact csubring.sub_mem _ h _ _ f (h.2.2.2.2 _ _ a e)
+  apply cfs.eq_of_sub_eq_zero
+  apply ctp.emb.detect d N ok m pos _ (csubring.sub_mem _ F.1 _ _ mem e.1) u R small
+  intro t ht
+  rw [csv.emb_sub d N t ok ht _ _ mem e.1,clus.emb_id d N t ok ht i j]; exact b t ht

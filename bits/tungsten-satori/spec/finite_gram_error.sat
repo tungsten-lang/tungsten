@@ -1,0 +1,8 @@
+import modular.finite_gram_error
+
+#axioms frame_cong.denominator
+#axioms frame_cong.bound
+#axioms frame_cong.pull
+#axioms frame_cong.accuracy
+#axioms frame_cong.product
+#axioms frame_cong.tail

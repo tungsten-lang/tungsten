@@ -1,0 +1,8 @@
+import algebra.energy_layers
+
+#axioms l2.energy.nonneg
+#axioms l2.energy.split
+#axioms l2.energy.two
+#axioms l2.energy.layers
+#axioms l2.energy.absorb
+#axioms l2.energy.crude

@@ -1,0 +1,12 @@
+import modular.finite_isotropic_limits
+
+#axioms finlim.small
+#axioms finlim.phase_small
+#axioms finlim.vec_const
+#axioms finlim.null_phase
+#axioms finlim.compose_null
+#axioms finlim.action_spec
+#axioms finlim.action_fin
+#axioms finlim.orbit_spec
+#axioms finlim.orbit_add
+#axioms finlim.orbit_eigen

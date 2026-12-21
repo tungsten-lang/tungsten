@@ -1,0 +1,8 @@
+import modular.quadrature_mass_bound
+
+#axioms cfam_abs.budget.bound
+#axioms cfam_abs.budget.error
+#axioms cfam_list.limit
+#axioms cfam_list.error_limit
+#axioms cfam_abs.budget.limit
+#axioms cfam_abs.budget.converges

@@ -1,0 +1,47 @@
+-- The block diagonal algebra is closed under multiplication
+-- and inversion. Its unitary matrices preserve the signed form.
+import algebra.minors_polar_and_exp
+import algebra.smith_hecke
+import modular.fock_compact_matrix_input
+
++ cmat.block.mul (n : ℕ) (s : ℕ → ℝ) (A B : Mat n n)
+    (a : cmat.in_block_diag_alg n s A) (b : cmat.in_block_diag_alg n s B) :
+    cmat.in_block_diag_alg n s (cmat.mul n A B)
+  intro i hi j hj d
+  unfold cmat.mul; apply csum.zero_of_all_zero
+  intro k hk; by_cases e : s i=s k
+  · have f : s k≠s j := by intro g; apply d; rw [e,g]
+    rw [b k hk j hj f]; ring
+  rw [a i hi k hk e]; ring
+
++ cmat.commutes.inv (n : ℕ) (A D : Mat n n)
+    (a : cmat.det n A≠complex.zero) (e : cmat.eq_on n (cmat.mul n D A) (cmat.mul n A D)) :
+    cmat.eq_on n (cmat.mul n D (cmat.inv n A)) (cmat.mul n (cmat.inv n A) D)
+  set V := cmat.inv n A with hv
+  have r : cmat.eq_on n (cmat.mul n A V) cmat.id := by rw [hv]; exact cmat.mul_inv_eq_id n A a
+  have l : cmat.eq_on n (cmat.mul n V A) cmat.id := by rw [hv]; exact cmat.inv_mul_eq_id n A a
+  have y : cmat.eq_on n (cmat.mul n (cmat.mul n D A) V) D
+    intro i hi j hj; rw [cmat.mul_assoc]
+    rw [cmat.mul_congr_right n D (cmat.mul n A V) cmat.id i j (fun k hk => r k hk j hj),cmat.mul_id_right n D i j hj]
+  have x : cmat.eq_on n (cmat.mul n V (cmat.mul n D A)) D
+    intro i hi j hj
+    rw [cmat.mul_congr_right n V (cmat.mul n D A) (cmat.mul n A D) i j (fun k hk => e k hk j hj),←cmat.mul_assoc]
+    rw [cmat.mul_congr_left n (cmat.mul n V A) cmat.id D i j (fun k hk => l i hi k hk),cmat.mul_id_left n D i j hi]
+  intro i hi j hj
+  rw [←cmat.mul_congr_left n (cmat.mul n V (cmat.mul n D A)) D V i j (fun k hk => x i hi k hk),cmat.mul_assoc]
+  apply cmat.mul_congr_right; intro k hk; exact y k hk j hj
+
++ cmat.block.inv (n : ℕ) (s : ℕ → ℝ) (A : Mat n n)
+    (a : cmat.in_block_diag_alg n s A) (ne : cmat.det n A≠complex.zero) :
+    cmat.in_block_diag_alg n s (cmat.inv n A)
+  apply (cmat.in_block_diag_alg_iff_commute n s _).mpr
+  exact cmat.commutes.inv n A (cmat.diag_real s) ne ((cmat.in_block_diag_alg_iff_commute n s A).mp a)
+
++ cmat.block.compact (n : ℕ) (s : ℕ → ℝ) (U : Mat n n)
+    (a : cmat.in_block_diag_alg n s U) (u : cmat.is_unitary n cmat.id U) :
+    cmat.in_max_compact n s U
+  have e := (cmat.in_block_diag_alg_iff_commute n s U).mp a
+  refine ⟨?_,u,cmat.unitary_adjoint n U u⟩
+  intro i hi j hj; rw [cmat.mul_assoc]
+  rw [cmat.mul_congr_right n (cmat.adj U) (cmat.mul n (cmat.diag_real s) U) (cmat.mul n U (cmat.diag_real s)) i j (fun k hk => e k hk j hj),←cmat.mul_assoc]
+  rw [cmat.mul_congr_left n (cmat.mul n (cmat.adj U) U) cmat.id (cmat.diag_real s) i j (fun k hk => cmat.unitary_adj_mul_eq_id n U u i hi k hk),cmat.mul_id_left n _ i j hi]

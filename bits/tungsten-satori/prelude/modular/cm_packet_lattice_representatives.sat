@@ -1,0 +1,251 @@
+-- Finite quotients of the CM theta lattice at a positive scalar conductor.
+import modular.packet_fourier_dictionary
+import modular.residue_mode_pairing
+import algebra.finite_field_lin_alg
+
+-> ctd.same_coset (H : (ℕ → ℂ) → Prop) (x y : ℕ → ℂ) : Prop := H (fun p => complex.add (x p) (complex.neg (y p)))
+
++ ctd.same_coset.equiv (H : (ℕ → ℂ) → Prop) (grp : ctd.subgroup H) :
+    (∀ x, ctd.same_coset H x x) ∧ (∀ x y, ctd.same_coset H x y → ctd.same_coset H y x) ∧
+    (∀ x y z, ctd.same_coset H x y → ctd.same_coset H y z → ctd.same_coset H x z)
+  unfold ctd.same_coset; refine ⟨?_,?_,?_⟩
+  · intro x; have eq : (fun p => complex.add (x p) (complex.neg (x p)))=(fun _ => complex.zero) := by funext p; ring
+    rw [eq]; exact grp.zero
+  · intro x y mem; have neg := grp.neg _ mem
+    have eq : (fun p => complex.neg (complex.add (x p) (complex.neg (y p))))=(fun p => complex.add (y p) (complex.neg (x p))) := by funext p; ring
+    rw [eq] at neg; exact neg
+  · intro x y z a b; have sum := grp.add _ _ a b
+    have eq : (fun p => complex.add (complex.add (x p) (complex.neg (y p))) (complex.add (y p) (complex.neg (z p))))=(fun p => complex.add (x p) (complex.neg (z p))) := by funext p; ring
+    rw [eq] at sum; exact sum
+
+-- Choose the least occupied code in each coset, then enumerate just those codes.
++ ctd.rep_system.of_codes (K H : (ℕ → ℂ) → Prop) (sub : ctd.subgroup H) (bound : ℕ) (code : (ℕ → ℂ) → ℕ)
+    (bounded : ∀ x, K x → code x<bound)
+    (fiber : ∀ x y, K x → K y → code x=code y → ctd.same_coset H x y) :
+    ∃ (size : ℕ) (rep : ℕ → ℕ → ℂ), ctd.rep_system K H size rep
+  set rel := ctd.same_coset H with hr
+  have eqv := ctd.same_coset.equiv H sub; rw [←hr] at eqv
+  set occurs := fun x i => ∃ y : ℕ → ℂ, K y ∧ rel x y ∧ code y=i with ho
+  set first := fun x i => occurs x i ∧ ∀ j<i, ¬occurs x j with hf
+  set live := fun i => ∃ x : ℕ → ℂ, K x ∧ code x=i ∧ first x i with hl
+  set row := fun i => choice (fun x : ℕ → ℂ => K x ∧ code x=i ∧ first x i) with hrow
+  have spec : ∀ i, live i → K (row i) ∧ code (row i)=i ∧ first (row i) i := by intro i hi; rw [hrow]; rw [hl] at hi; exact choice.spec _ hi
+  have transport : ∀ x y, rel x y → ∀ i, occurs x i ↔ occurs y i
+    intro x y xy i; rw [ho]; constructor
+    · intro h; obtain ⟨z,hz,xz,e⟩ := h; exact ⟨z,hz,eqv.2.2 y x z (eqv.2.1 x y xy) xz,e⟩
+    · intro h; obtain ⟨z,hz,yz,e⟩ := h; exact ⟨z,hz,eqv.2.2 x y z xy yz,e⟩
+  have shift : ∀ x y, rel x y → ∀ i, first x i → first y i
+    intro x y xy i least; rw [hf] at least; rw [hf]; exact ⟨(transport x y xy i).mp least.1,(by intro j ji h; exact least.2 j ji ((transport x y xy j).mpr h))⟩
+  set size := fin_filter.count live bound with hs; set pos := fin_filter.nth live bound with hp
+  use size,(fun k => row (pos k)); constructor
+  · intro k kk; rw [hs] at kk; have sel := fin_filter.nth_spec live bound k kk; rw [←hp] at sel; exact (spec (pos k) sel.2.1).1
+  · intro x hx; have occ : occurs x (code x) := by rw [ho]; exact ⟨x,hx,eqv.1 x,rfl⟩
+    obtain ⟨i,here,low⟩ := nat.exists_least_of (occurs x) (code x) occ
+    have fi : first x i := by rw [hf]; exact ⟨here,low⟩
+    rw [ho] at here; obtain ⟨y,hy,xy,yi⟩ := here
+    have ib : i<bound := by rw [←yi]; exact bounded y hy
+    have li : live i := by rw [hl]; exact ⟨y,hy,yi,shift x y xy i fi⟩
+    have ix := fin_filter.nth_count live bound i ib li; simp only [←hs,←hp] at ix
+    have ri := spec i li
+    have xr : rel x (row i) := eqv.2.2 x y (row i) xy (fiber y (row i) hy ri.1 (by rw [yi,ri.2.1]))
+    use fin_filter.count live i; refine ⟨ix.1,?_,?_⟩
+    · rw [ix.2]; rw [hr] at xr; unfold ctd.same_coset at xr; exact xr
+    · intro j jj relj; rw [hs] at jj; have sel := fin_filter.nth_spec live bound j jj; rw [←hp] at sel
+      have rj := spec (pos j) sel.2.1
+      change ctd.same_coset H x (row (pos j)) at relj; rw [←hr] at relj
+      have fj := shift (row (pos j)) x (eqv.2.1 x (row (pos j)) relj) (pos j) rj.2.2
+      rw [hf] at fj fi; have same := nat.least_unique (occurs x) (pos j) i fj fi
+      rw [same] at sel; exact sel.2.2.symm
+
+#axioms ctd.rep_system.of_codes
+
+-- Multiplication by N clears the relative different in the defining local inequalities of a₀.
++ ctf.in_lattice.cleared_by_level (N0 d s : ℕ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in ∀ y, ctf.in_lattice d N y → cnf_int (cm_field d N) (complex.mul (ccm_box.den N) y)
+  intro y hy; set N := cm_N1 N0 s with hN; have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have en := cm_int.to_cm_field d N _ (cm_int.of_nat d N ok.d4 ok.N1_pos N)
+  refine ⟨field.1.2.2.2.2 _ _ en hy.1,?_⟩; intro l w pw
+  have bd := ((csv.in_lattice_iff d N ok.N1_pos y).mp hy).2 l w pw
+  by_cases special : cm_prime_ideal d N w (quad_c0 d)
+  · rw [if_pos special] at bd; obtain ⟨q,integer,fac⟩ := cm_rel_different_gen.dvd_N1 d N ok.d4 ok.N1_pos
+    have eq : complex.mul (ccm_box.den N) y=complex.mul q (complex.mul (cm_rel_different_gen N) y) := by unfold ccm_box.den; rw [←fac]; ring
+    rw [eq]; exact nfres.mul_le_one l w pw _ _ (cm_int.padic_le_one d N l w ok.d4 ok.N1_pos pw q integer) bd
+  · rw [if_neg special,complex.one_mul] at bd; exact nfres.mul_le_one l w pw _ _ (cpadic_place.nat_le_one l w pw N) bd
+
+#axioms ctf.in_lattice.cleared_by_level
+
+-- Equal finite block codes give coordinatewise congruence for any two cleared vectors.
++ ResidueRepresentatives.vector_codes (R : ResidueRepresentatives) (E : ℂ → Prop) (field : csubfield E) (den period n : ℕ) (classes : R.source_classes E den period) :
+    let code := fun x : ℕ → ℂ => R.block_code E period n 1 (fun i _ => x i) in
+    let clears := fun x : ℕ → ℂ => ∀ i<n, cnf_int E (complex.mul (ccm_box.den den) (x i)) in
+    (∀ x, clears x → code x<R.count^(n*1)) ∧
+    (∀ x y, clears x → clears y → code x=code y → ∀ i<n, ccm_cong E (ccm_box.den period) (x i) (y i))
+  set code := fun x : ℕ → ℂ => R.block_code E period n 1 (fun i _ => x i) with hc
+  have law : ∀ x : ℕ → ℂ, (∀ i<n, cnf_int E (complex.mul (ccm_box.den den) (x i))) → code x<R.count^(n*1) ∧ ∀ i<n, ccm_cong E (ccm_box.den period) (x i) (R.block_sample n 1 (code x) i 0)
+    intro x clear; have s := ResidueRepresentatives.block_code_spec R E den period n 1 classes (fun i _ => x i) (by intro i ii j jj; exact clear i ii)
+    rw [hc]; exact ⟨s.1,(by intro i ii; exact s.2 i ii 0 (by omega))⟩
+  refine ⟨by intro x cl; have bound := (law x cl).1; rw [hc] at bound; exact bound,?_⟩
+  intro x y xc yc eq i ii; have eqc : code x=code y := by rw [hc]; exact eq
+  have a := (law x xc).2 i ii; have b := (law y yc).2 i ii
+  rw [eqc] at a; exact ccm_cong.trans E field _ _ _ _ a (ccm_cong.symm E field _ _ _ b)
+
+#axioms ResidueRepresentatives.vector_codes
+
+-- Both quotient relations contain c Oⁿ. The inverse lattice fits inside (Nc)⁻¹ Oⁿ.
++ cfi.scalar_quotient_codes (N0 d s n c : ℕ) (par : cm_params N0 d) (cp : 1≤c) :
+    let N := cm_N1 N0 s in let delta := ccm_box.den c in let inv := ctd.inv_lattice d N n delta in let star := ctd.star_lattice d N n delta in
+    ∃ (bound : ℕ) (code : (ℕ → ℂ) → ℕ), (∀ x, inv x → code x<bound) ∧ (∀ x y, inv x → inv y → code x=code y → ctd.same_coset star x y)
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set delta := ccm_box.den c with hd
+  set inv := ctd.inv_lattice d N n delta with hi; set star := ctd.star_lattice d N n delta with hs
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at field
+  have lat := cm_field.ccm_lattice_basis d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have finite : ccm_quot_fin E := by rw [hE]; exact ccm_lattice.quot_fin _ _ _ _ _ _ lat
+  obtain ⟨R,classes⟩ := ccm_quot_fin.source_classes E field finite (N*c) c (by have np := ok.N1_pos; nlinarith) cp
+  set code := fun x : ℕ → ℂ => R.block_code E c n 1 (fun i _ => x i) with hc
+  have law := ResidueRepresentatives.vector_codes R E field (N*c) c n classes; simp only [←hc] at law
+  have clears : ∀ x, inv x → ∀ i<n, cnf_int E (complex.mul (ccm_box.den (N*c)) (x i))
+    intro x hx i ii; rw [hi] at hx; have clear := ctf.in_lattice.cleared_by_level N0 d s par; rw [←hN] at clear
+    have val := clear _ (hx.2.2 i ii); rw [←hE,hd] at val; unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul,complex.mul_assoc]; exact val
+  use R.count^(n*1),code; refine ⟨by intro x hx; rw [hc]; exact law.1 x (clears x hx),?_⟩
+  intro x y hx hy eq; rw [hc] at eq; have near := law.2 x y (clears x hx) (clears y hy) eq
+  rw [hi] at hx hy; have std := ctd.std_datum d N n ok
+  set diff := fun i => complex.add (x i) (complex.neg (y i)) with hf
+  have rat : cthj.rat_vec d N n diff := by rw [hf]; exact std.add x _ hx.1 (std.neg y hy.1)
+  have invc : complex.inv (complex.conj delta)=complex.inv delta := by rw [hd]; unfold ccm_box.den; rw [complex.conj_of_real]
+  have nz : delta≠complex.zero := by rw [hd]; exact ccm_box.den_ne_zero c cp
+  have values : ∀ i<n, cnf_int E (complex.mul (complex.inv delta) (diff i))
+    intro i ii; obtain ⟨z,iz,eq⟩ := near i ii
+    rw [←hd] at eq; have dist : diff i=complex.mul delta z := by rw [hf,eq]; ring
+    rw [dist,←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul]; exact iz
+  change ctd.same_coset star x y; rw [hs]; unfold ctd.same_coset ctd.star_lattice; rw [←hf,invc]; refine ⟨rat,⟨?_,?_⟩,?_⟩
+  · intro i ii; have mem := (values i ii).1; rw [hE,hf] at mem; exact mem
+  · intro i ii; have z := rat.2 i ii; rw [hf] at z; rw [z,complex.mul_zero]
+  · intro i ii; have mem := values i ii; rw [hE] at mem
+    have integer := (cm_int.iff_cnf_int d N ok.prime ok.d4 ok.N1_pos ok.not_dvd _).mpr mem
+    have inlat := ctf.fin_image_int_mem N0 d s par; rw [←hN] at inlat; have ans := inlat _ integer; rw [hf] at ans; exact ans
+
+#axioms cfi.scalar_quotient_codes
+
+-- Inverse and conjugate scalar quotients admit honest representatives of equal positive size.
++ cfi.scalar_representatives (N0 d s n c : ℕ) (par : cm_params N0 d) (cp : 1≤c) :
+    let N := cm_N1 N0 s in let delta := ccm_box.den c in let A := ctd.lattice d N n in
+    ∃ (M : ℕ) (y gamma : ℕ → ℕ → ℂ), 0<M ∧ ctd.rep_system (ctd.inv_lattice d N n delta) A M y ∧ ctd.rep_system A (ctd.star_lattice d N n delta) M gamma
+  set N := cm_N1 N0 s with hN; set delta := ccm_box.den c with hd; set A := ctd.lattice d N n with hA
+  set K := ctd.inv_lattice d N n delta with hK; set H := ctd.star_lattice d N n delta with hH
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have integer : cm_int d N delta := by rw [hd]; exact cm_int.of_nat d N ok.d4 ok.N1_pos c
+  have nz : delta≠complex.zero := by rw [hd]; exact ccm_box.den_ne_zero c cp
+  have top := ctd.lattice_le_inv d N n ok delta integer; rw [←hA,←hK] at top
+  have bot := ctd.star_le_lattice d N n ok delta integer nz; rw [←hA,←hH] at bot
+  have codes := cfi.scalar_quotient_codes N0 d s n c par cp; simp only [←hN,←hd,←hK,←hH] at codes; obtain ⟨b,f,bound,near⟩ := codes
+  have ga := ctd.lattice_subgroup d N n ok; rw [←hA] at ga
+  have gh := ctd.star_lattice_subgroup d N n ok delta; rw [←hH] at gh
+  have ka : ∀ x y, K x → K y → f x=f y → ctd.same_coset A x y
+    intro x y hx hy eq; have z := near x y hx hy eq; unfold ctd.same_coset at z; exact bot _ z
+  obtain ⟨M,y,yr⟩ := ctd.rep_system.of_codes K A ga b f bound ka
+  obtain ⟨L,gamma,gr⟩ := ctd.rep_system.of_codes A H gh b f (by intro x hx; exact bound x (top x hx)) (by intro x z hx hz eq; exact near x z (top x hx) (top z hz) eq)
+  have count := cfi.card_representatives_eq N0 d s n par delta; simp only [←hN,←hK,←hA,←hH] at count
+  have eq := count M L y gamma integer nz yr gr; rw [←eq] at gr
+  obtain ⟨i,ii,rest⟩ := yr.unique _ (top _ ga.zero)
+  use M,y,gamma; exact ⟨by omega,yr,gr⟩
+
+#axioms cfi.scalar_representatives
+
+-- A single pair of quotient tables serves every test with the same conductor and dimension.
+structure CMThetaQuotient :=
+  (dimension size : ℕ)
+  (shift dual : ℕ → ℕ → ℂ)
+
+shape CMThetaQuotient.shift (C : CMThetaQuotient) : Mat (C.size) (C.dimension)
+shape CMThetaQuotient.dual (C : CMThetaQuotient) : Mat (C.size) (C.dimension)
+
+prop_structure CMThetaQuotient.at_level (C : CMThetaQuotient) (d N c : ℕ) :=
+  positive : 0<C.size
+  shifts : ctd.rep_system (ctd.inv_lattice d N C.dimension (ccm_box.den c)) (ctd.lattice d N C.dimension) C.size C.shift
+  frequencies : ctd.rep_system (ctd.lattice d N C.dimension) (ctd.star_lattice d N C.dimension (ccm_box.den c)) C.size C.dual
+
++ CMThetaQuotient.exists_at_level (N0 d s n c : ℕ) (par : cm_params N0 d) (cp : 1≤c) :
+    ∃ C : CMThetaQuotient, C.dimension=n ∧ C.at_level d (cm_N1 N0 s) c
+  obtain ⟨m,y,g,pos,rep,freq⟩ := cfi.scalar_representatives N0 d s n c par cp
+  use CMThetaQuotient.mk n m y g; exact ⟨rfl,pos,rep,freq⟩
+
+-> CMThetaQuotient.sample (C : CMThetaQuotient) (d N : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (i : ℕ) : ℂ :=
+  f (cm_adelic.diagonal d N (fun p => complex.neg (C.shift i p)))
+
+-> CMThetaQuotient.synthesis (C : CMThetaQuotient) (d N : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : ((ℂ → ℝ) → ℕ → ℂ) → ℂ :=
+  cfi.fin_test d N C.dimension C.size (C.sample d N f) C.shift
+
+-> CMThetaQuotient.average (C : CMThetaQuotient) (d N : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (i : ℕ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  csum C.size (fun j => ctd.fin_heis d N C.dimension (cm_adelic.diagonal d N (C.dual j)) (ctd.rho d N C.dimension (fun p => complex.neg (C.shift i p)) f) z)
+
+prop_structure CMThetaQuotient.inverts (C : CMThetaQuotient) (d N : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :=
+  diagonal : ∀ x, cthj.rat_vec d N C.dimension x → C.synthesis d N f (cm_adelic.diagonal d N x)=f (cm_adelic.diagonal d N x)
+  theta : ∀ w, ctd.theta d N C.dimension (C.synthesis d N f) w=ctd.theta d N C.dimension f w
+  average : ∀ i<C.size, ∀ w, ctd.theta d N C.dimension (C.average d N f i) w=
+    complex.mul (complex.mul (cmat.nat_entry C.size) (C.sample d N f i)) (ctd.theta d N C.dimension (cm_adelic.vacuum d N C.dimension) w)
+
++ CMThetaQuotient.inverts_of_conductor (C : CMThetaQuotient) (N0 d s c : ℕ) (par : cm_params N0 d) (cp : 1≤c) :
+    let N := cm_N1 N0 s in C.at_level d N c → ∀ f, cfi.packet_conductor d N C.dimension (ccm_box.den c) f → C.inverts d N f
+  intro quotient f conductor; set N := cm_N1 N0 s with hN
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have integer := cm_int.of_nat d N ok.d4 ok.N1_pos c; have nz := ccm_box.den_ne_zero c cp
+  have fix := conductor.fixed; unfold cfi.fixed_by_star at fix
+  have coeff : ∀ (L i : ℕ), cfi.fourier_coeff d N C.dimension L f (C.shift i)=complex.mul (cmat.nat_entry L) (C.sample d N f i)
+    intro L i; unfold cmat.nat_entry CMThetaQuotient.sample; exact cfi.fourier_coeff_eq d N C.dimension L ok f (C.shift i)
+  have one : cmat.nat_entry 1=complex.one := by unfold cmat.nat_entry; exact complex.of_real_one
+  have read : ∀ x, cthj.rat_vec d N C.dimension x → C.synthesis d N f (cm_adelic.diagonal d N x)=f (cm_adelic.diagonal d N x)
+    intro x hx; have inv := cfi.fourier_inversion N0 d s C.dimension par (ccm_box.den c); rw [←hN] at inv
+    have val := inv C.size 1 C.shift f x integer nz quotient.shifts conductor.diagonal fix hx
+    simp only [coeff,one,complex.of_real_one,complex.one_mul] at val
+    unfold CMThetaQuotient.synthesis cfi.fin_test; exact val
+  refine ⟨read,?_,?_⟩
+  · intro w; unfold ctd.theta; apply ctd.entire_theta_congr; exact read
+  · intro i ii w; have avg := cfi.theta_fourier_average N0 d s C.dimension par (ccm_box.den c); rw [←hN] at avg
+    have val := avg C.size C.size C.shift C.dual f i w integer nz quotient.shifts quotient.frequencies conductor.diagonal fix ii
+    rw [coeff] at val; unfold CMThetaQuotient.average; exact val
+
+#axioms CMThetaQuotient.exists_at_level
+#axioms CMThetaQuotient.inverts_of_conductor
+
+-> CMThetaQuotient.packet_readout (C : CMThetaQuotient) (d N c : ℕ) (F : FiniteVacuumPacket) (X : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  C.synthesis d N (F.act d N (cm_adelic.vacuum d N C.dimension)) (cm_adelic.diagonal d N (cm_adelic.sample_argument d N C.dimension c X))
+
++ CMThetaQuotient.packet (C : CMThetaQuotient) (F : FiniteVacuumPacket) (N0 d s c : ℕ) (par : cm_params N0 d) (dim : F.coordinates=C.dimension) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let f := F.act d N (cm_adelic.vacuum d N C.dimension) in
+    C.at_level d N c → F.cleared_phases d N c → F.fourier_dictionary d N c →
+    C.inverts d N f ∧ ∀ X, (∀ i<C.dimension, cm_finite_phase.represented E (fun v => X v i)) → F.sample_value d N c X=C.packet_readout d N c F X
+  intro table clear dict; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set f := F.act d N (cm_adelic.vacuum d N C.dimension) with hf
+  have cond := dict.conductor; rw [dim,←hf] at cond
+  have inv := CMThetaQuotient.inverts_of_conductor C N0 d s c par clear.positive; rw [←hN] at inv; have basis := inv table f cond
+  refine ⟨basis,?_⟩; intro X mem
+  have old := dict.evaluate X; rw [dim,←hf,←hE] at old
+  have input := FiniteVacuumPacket.at_sample_argument F N0 d s c par; simp only [←hN,←hE,dim,←hf] at input
+  have arg := input clear X mem
+  unfold CMThetaQuotient.packet_readout; rw [←hf,basis.diagonal _ arg.1,←arg.2]; exact (old mem).symm
+
+#axioms CMThetaQuotient.packet
+
+-- Pair a coefficient table with Schur class periods after summing each translated vacuum on the source grid.
+-> CMThetaQuotient.vacuum_row (C : CMThetaQuotient) (d N c : ℕ) (X : (ℂ → ℝ) → ℕ → ℂ) (i : ℕ) : ℂ :=
+  ctd.rho d N C.dimension (C.shift i) (cm_adelic.vacuum d N C.dimension) (cm_adelic.diagonal d N (cm_adelic.sample_argument d N C.dimension c X))
+
+-> CMThetaQuotient.period (C : CMThetaQuotient) (d N c a b : ℕ) (F : FiniteVacuumPacket) (X : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℂ) (weights : Mat a b) : ℂ :=
+  let f := F.act d N (cm_adelic.vacuum d N C.dimension) in
+  csum C.size (fun i => complex.mul (C.sample d N f i) (theta_block.eval a b (fun h k => C.vacuum_row d N c (X h k) i) weights))
+
++ CMThetaQuotient.period_eq (C : CMThetaQuotient) (d N c a b : ℕ) (F : FiniteVacuumPacket) (X : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℂ) (weights : Mat a b) :
+    theta_block.eval a b (fun h k => C.packet_readout d N c F (X h k)) weights=C.period d N c a b F X weights
+  set f := F.act d N (cm_adelic.vacuum d N C.dimension) with hf
+  set T := fun i h k => C.vacuum_row d N c (X h k) i with hT
+  set L := fun A => csum a (fun h => csum b (fun k => complex.mul (weights h k) (A h k))) with hL
+  have linear : theta_block.linear L
+    rw [hL]; apply theta_block.linear_csum a (fun h A => csum b (fun k => complex.mul (weights h k) (A h k))); intro h hh
+    exact theta_block.linear_weighted_sum b (weights h) (fun k A => A h k) (by intro k kk; exact theta_block.linear_at h k)
+  have evaluate : ∀ A : Mat a b, theta_block.eval a b A weights=L A
+    intro A; unfold theta_block.eval; rw [hL]; apply csum.congr; intro h hh; apply csum.congr; intro k kk; ring
+  have table : (fun h k => C.packet_readout d N c F (X h k))=theta_block.combine C.size (C.sample d N f) T := by funext h; funext k; rw [hf,hT]; unfold CMThetaQuotient.packet_readout CMThetaQuotient.synthesis cfi.fin_test theta_block.combine CMThetaQuotient.vacuum_row; trivial
+  unfold CMThetaQuotient.period; rw [←hf,table,evaluate,linear C.size (C.sample d N f) T]; apply csum.congr; intro i ii; rw [←evaluate (T i),hT]
+
+#axioms CMThetaQuotient.period_eq

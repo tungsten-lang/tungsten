@@ -1,0 +1,101 @@
+import modular.finite_symplectic_kernel
+import modular.finite_oscillator_origin
+import modular.split_vacuum_complement
+
+-- In a coset with integral image, only its own class contributes
+-- to the transformed vacuum.
++ cwfc.average.vacuum (N0 d s m : ℕ) (par : cm_params N0 d)
+    (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d (cm_N1 N0 s) m G)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) m x)
+    (u : cm_adelic.integral_at cfin_place m (G x)) :
+    let N := cm_N1 N0 s in cwfc.average d N m G (cm_adelic.vacuum d N m) x=cm_adelic.vacuum d N m (G x)
+  have field := ctf.field_ok_of_params N0 d s par
+  obtain ⟨L,Z,t⟩ := cwfc.disk.list d _ m field G g x rx
+  obtain ⟨j,hj,h⟩ := t.2.2 x ⟨rx,cwop.near_refl m x⟩
+  rw [cwfc.average.eval N0 d s m par G g _ (cwfc.fin_vac d _ m field) x rx L Z t]
+  rw [←csum.single L j (fun _ => cm_adelic.vacuum d (cm_N1 N0 s) m (G x)) hj]
+  apply csum.congr; intro i hi
+  obtain ⟨r,a⟩ := t.1 i hi
+  unfold cwfc.summand
+  by_cases e : i=j
+  · have b : cwop.near m (G x) (G (Z i)) := by rw [e]; exact cwop.near_symm m _ _ h
+    rw [if_pos e,←cwfc.symplectic.kernel d _ m field G g x _ rx r a b,complex.mul_comm]
+    have v := cwop.repro_vac N0 d s m par _ _ (g.rep x rx) (g.rep _ r)
+    rw [if_pos b] at v; exact v
+  · have out : ¬cm_adelic.integral_at cfin_place m (G (Z i))
+      intro c
+      have p := cwop.near_of_int m _ _ c u
+      exact e (t.2.1 i hi j hj (cwop.near_trans m _ _ _ p (cwop.near_symm m _ _ h)))
+    rw [if_neg e,cm_adelic.vacuum_eq,if_neg out,complex.zero_mul]
+
++ cwfc.average.origin (N0 d s m : ℕ) (par : cm_params N0 d)
+    (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d (cm_N1 N0 s) m G) :
+    let N := cm_N1 N0 s in cwfc.average d N m G (cm_adelic.vacuum d N m) (fun _ _ => complex.zero)=complex.one
+  have field := ctf.field_ok_of_params N0 d s par
+  have z := (finlim.grid.additive G g.sub).1
+  have i : cm_adelic.integral_at cfin_place m (G (fun _ _ => complex.zero))
+    rw [z]; exact cwop.int_zero m
+  rw [cwfc.average.vacuum N0 d s m par G g (fun _ _ => complex.zero) (cwop.rep_zero d (cm_N1 N0 s) m field) i,z,cwop.vac_zero d (cm_N1 N0 s) m field]
+
+-> cwfc.disk.index (d N m : ℕ) (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) : ℂ :=
+  csum (cwfc.disk.size d N m G (fun _ _ => complex.zero)) (fun _ => complex.one)
+
++ cwfc.disk.index.ne (d N m : ℕ) (field : ctp.field_ok d N)
+    (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d N m G) :
+    cwfc.disk.index d N m G≠complex.zero
+  have r := cwop.rep_zero d N m field
+  have t := cwfc.disk.valid d N m field G g _ r
+  obtain ⟨j,hj,e⟩ := t.2.2 (fun _ _ => complex.zero) ⟨r,cwop.near_refl m _⟩
+  unfold cwfc.disk.index
+  apply cwfc.csum_01 (cwfc.disk.size d N m G (fun _ _ => complex.zero)) (fun _ => complex.one)
+  · intro i hi; right; rfl
+  · exact ⟨j,hj,rfl⟩
+
++ cwfc.average.mass (N0 d s m : ℕ) (par : cm_params N0 d)
+    (G H : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d (cm_N1 N0 s) m G) (h : cwfc.symplectic d (cm_N1 N0 s) m H)
+    (inv : ∀ x, csdr.rep_pt d (cm_N1 N0 s) m x → ∀ w, cfin_place w → ∀ i<m, H (G x) w i=x w i) :
+    let N := cm_N1 N0 s in
+    cwfc.average d N m G (cwfc.average d N m H (cm_adelic.vacuum d N m)) (fun _ _ => complex.zero)=cwfc.disk.index d N m G
+  have field := ctf.field_ok_of_params N0 d s par
+  have t := cwfc.disk.valid d _ m field G g _ (cwop.rep_zero d _ m field)
+  unfold cwfc.disk.index
+  unfold cwfc.average
+  apply csum.congr; intro j hj
+  have val : ∀ x, cwfc.disk d (cm_N1 N0 s) m (fun _ _ => complex.zero) x →
+      cwfc.summand d (cm_N1 N0 s) m G (cwfc.average d (cm_N1 N0 s) m H (cm_adelic.vacuum d (cm_N1 N0 s) m)) (fun _ _ => complex.zero) x=complex.one
+    intro x a; obtain ⟨r,u⟩ := a
+    rw [cwop.near_def,ccpa.shift_zero_left,cwop.int_neg] at u
+    have back : cm_adelic.integral_at cfin_place m (H (G x))
+      intro w fw i hi; rw [inv x r w fw i hi]; exact u w fw i hi
+    unfold cwfc.summand
+    rw [cwfc.average.vacuum N0 d s m par H h (G x) (g.rep x r) back,cm_adelic.vacuum_congr_finite d _ m _ _ (inv x r),cwop.ker_zero_left d _ m field x]
+    exact cwop.vac_mul_neg N0 d s m par x r u
+  exact val _ (t.1 j hj)
+
++ cwfc.average.inverse (N0 d s m : ℕ) (par : cm_params N0 d)
+    (G H : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d (cm_N1 N0 s) m G) (h : cwfc.symplectic d (cm_N1 N0 s) m H)
+    (inv : ∀ x, csdr.rep_pt d (cm_N1 N0 s) m x → ∀ w, cfin_place w → ∀ i<m, H (G x) w i=x w i)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f) (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) m z) :
+    let N := cm_N1 N0 s in
+    cwfc.average d N m G (cwfc.average d N m H f) z=complex.mul (cwfc.disk.index d N m G) (f z)
+  have field := ctf.field_ok_of_params N0 d s par
+  have a := cwfc.average.op N0 d s m par G g
+  have b := cwfc.average.op N0 d s m par H h
+  have q := cwfc.op_comp d _ m field _ _ H G b a
+  have eq := cwfc.schur N0 d s m par _ (fun x => H (G x)) q inv f hf z rz
+  rw [cwfc.average.mass N0 d s m par G H g h inv] at eq; exact eq
+
+-- Remove one inverse from a scalar identity on represented tests.
++ cwfc.average.undo (d N m : ℕ) (field : ctp.field_ok d N)
+    (G H : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d N m G)
+    (op : cwfc.op d N m (cwfc.average d N m G) G) (back : cwfc.op d N m (cwfc.average d N m H) H)
+    (inv : ∀ f, cwfc.fin d N m f → ∀ z, csdr.rep_pt d N m z →
+      cwfc.average d N m G (cwfc.average d N m H f) z=complex.mul (cwfc.disk.index d N m G) (f z))
+    (u v : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hu : cwfc.fin d N m u) (hv : cwfc.fin d N m v) (c : ℂ)
+    (eq : ∀ y, csdr.rep_pt d N m y → cwfc.average d N m H u y=complex.mul c (v y))
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) :
+    u x=complex.mul (complex.mul (complex.inv (cwfc.disk.index d N m G)) c) (cwfc.average d N m G v x)
+  have e := op.congr _ (fun y => complex.mul c (v y)) (back.fin _ hu) eq x rx
+  rw [inv u hu x rx,op.smul c v hv x rx] at e
+  have q := complex.inv_mul_cancel _ (cwfc.disk.index.ne d N m field G g)
+  rw [complex.mul_assoc,←e,←complex.mul_assoc,q,complex.one_mul]

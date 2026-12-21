@@ -1,0 +1,8 @@
+import modular.finite_block_isometry
+
+#axioms fher.border.entry
+#axioms fher.border.column
+#axioms fher.border.commutes
+#axioms fher.border.gram
+#axioms fher.include_block.ok
+#axioms fher.include_block.coordinates

@@ -1,0 +1,106 @@
+-- Elementary changes of basis, then restriction to a principal block.
+import algebra.matrix_character
+
++ cmat.gl_over.swap (E : ℂ → Prop) (F : csubfield E) (n k l : ℕ) (a : k<n) (b : l<n) :
+    cmat.gl_over E n (cmat.swap_mat k l)
+  constructor
+  · intro i hi j hj; unfold cmat.swap_mat; by_cases t : i=swap_idx k l j
+    · rw [if_pos t]; exact F.1.2.1
+    rw [if_neg t]; exact F.1.1
+  have eq : cmat.det n (cmat.mul n (cmat.swap_mat k l) (cmat.swap_mat k l))=cmat.det n cmat.id
+    apply cmat.det_congr; intro i hi j hj
+    rw [cmat.mul_swap_right n k l a b _ i j hj]
+    unfold cmat.swap_mat cmat.id; rw [swap_idx.involution]
+  intro z; rw [cmat.det_mul,z,complex.mul_zero_l,cmat.det_id] at eq; exact complex.one_ne_zero eq.symm
+
++ cmat.dilate.swap (n k l : ℕ) (x : ℂ) :
+    cmat.eq_on n (cmat.mul n (cmat.swap_mat k l) (cmat.dilate k x)) (cmat.mul n (cmat.dilate l x) (cmat.swap_mat k l))
+  intro i hi j hj
+  rw [cmat.dilate.right _ _ _ _ i j hj,cmat.dilate.left _ _ _ _ i j hi]
+  unfold cmat.swap_mat
+  by_cases e : i=swap_idx k l j
+  · rw [if_pos e,complex.one_mul,complex.mul_one,e]
+    have t : swap_idx k l k=l := by unfold swap_idx; simp
+    by_cases b : j=k
+    · rw [b,t]; simp
+    have h : swap_idx k l j≠l
+      intro p; have q := swap_idx.involution k l j; have s := swap_idx.involution k l k; rw [t] at s; rw [p,s] at q; exact b q.symm
+    rw [if_neg b,if_neg h]
+  rw [if_neg e,complex.mul_zero_l,complex.mul_zero_r]
+
++ cmat.character.dilate (E : ℂ → Prop) (F : csubfield E) (n : ℕ)
+    (χ : ((ℕ → ℕ → ℂ) → ℂ)) (h : cmat.character E n χ)
+    (k l : ℕ) (a : k<n) (b : l<n) (x : ℂ) (hx : E x) (nz : x≠complex.zero) :
+    χ (cmat.dilate k x)=χ (cmat.dilate l x)
+  have t := cmat.gl_over.swap E F n k l a b
+  have u := cmat.gl_over.dilate E F n k x hx nz
+  have v := cmat.gl_over.dilate E F n l x hx nz
+  have e := h.same _ _ (cmat.gl_over.mul E F _ _ _ t u) (cmat.gl_over.mul E F _ _ _ v t) (cmat.dilate.swap n k l x)
+  rw [h.mul _ _ t u,h.mul _ _ v t,complex.mul_comm (χ (cmat.dilate l x))] at e
+  have cancel : ∀ a b c : ℂ, a≠complex.zero → complex.mul a b=complex.mul a c → b=c
+    intro a b c p r
+    have t : complex.mul (complex.inv a) (complex.mul a b)=complex.mul (complex.inv a) (complex.mul a c) := by rw [r]
+    rw [←complex.mul_assoc,←complex.mul_assoc,complex.inv_mul_cancel _ p,complex.one_mul,complex.one_mul] at t; exact t
+  exact cancel _ _ _ (h.nz _ t) e
+
++ cmat.block_ext.top (n : ℕ) (A : (ℕ → ℕ → ℂ)) : cmat.eq_on n (cmat.block_ext n A) A
+  intro i hi j hj; unfold cmat.block_ext; rw [if_pos (by exact ⟨hi,hj⟩)]
+
++ cmat.block_ext.last (n : ℕ) (A : (ℕ → ℕ → ℂ)) (i j : ℕ) (e : i=n ∨ j=n) :
+    cmat.block_ext n A i j=cmat.id i j
+  unfold cmat.block_ext cmat.id
+  rw [if_neg (by omega)]
+  by_cases h : i=j
+  · rw [if_pos (by omega),if_pos h]
+  rw [if_neg (by omega),if_neg h]
+
++ cmat.det.block_ext (n : ℕ) (A : (ℕ → ℕ → ℂ)) :
+    cmat.det (n+1) (cmat.block_ext n A)=cmat.det n A
+  have z : ∀ i<n, cmat.block_ext n A i n=complex.zero
+    intro i hi; rw [cmat.block_ext.last n A i n (by omega)]; unfold cmat.id; rw [if_neg (by omega)]
+  rw [cmat.det_block_lower n _ z,cmat.det_congr n (cmat.block_ext n A) A (cmat.block_ext.top n A),cmat.block_ext.last n A n n (by omega)]
+  have e : cmat.id n n=complex.one := by unfold cmat.id; rfl
+  rw [e,complex.one_mul]
+
++ cmat.gl_over.block (E : ℂ → Prop) (F : csubfield E) (n : ℕ) (A : (ℕ → ℕ → ℂ))
+    (a : cmat.gl_over E n A) : cmat.gl_over E (n+1) (cmat.block_ext n A)
+  refine ⟨?_,by rw [cmat.det.block_ext]; exact a.2⟩
+  intro i hi j hj
+  by_cases t : i<n ∧ j<n
+  · rw [cmat.block_ext.top n A i t.1 j t.2]; exact a.1 i t.1 j t.2
+  have side : i=n ∨ j=n
+    by_cases h : i=n
+    · left; exact h
+    right; by_contra ne; exact t ⟨by omega,by omega⟩
+  rw [cmat.block_ext.last n A i j side]
+  exact (cmat.gl_over.id E F (n+1)).1 i hi j hj
+
++ cmat.character.block (E : ℂ → Prop) (F : csubfield E) (n : ℕ)
+    (χ : ((ℕ → ℕ → ℂ) → ℂ)) (h : cmat.character E (n+1) χ) :
+    cmat.character E n (fun A => χ (cmat.block_ext n A))
+  refine ⟨?_,?_,?_⟩
+  · intro A a; exact h.nz _ (cmat.gl_over.block E F n A a)
+  · intro A B a b e; apply h.same _ _ (cmat.gl_over.block E F n A a) (cmat.gl_over.block E F n B b)
+    intro i hi j hj; unfold cmat.block_ext
+    by_cases t : i<n ∧ j<n
+    · rw [if_pos t,if_pos t,e i t.1 j t.2]
+    rw [if_neg t,if_neg t]
+  intro A B a b
+  have u := cmat.gl_over.block E F n A a
+  have v := cmat.gl_over.block E F n B b
+  have t := h.same _ _ (cmat.gl_over.mul E F _ _ _ u v) (cmat.gl_over.block E F n _ (cmat.gl_over.mul E F _ _ _ a b)) (cmat.block_ext_mul n A B)
+  rw [←t,h.mul _ _ u v]
+
++ cmat.character.block_dilate (E : ℂ → Prop) (F : csubfield E) (n : ℕ)
+    (χ : ((ℕ → ℕ → ℂ) → ℂ)) (h : cmat.character E (n+1) χ) (k : ℕ) (hk : k<n)
+    (x : ℂ) (hx : E x) (nz : x≠complex.zero) :
+    χ (cmat.block_ext n (cmat.dilate k x))=χ (cmat.dilate k x)
+  apply h.same _ _ (cmat.gl_over.block E F n _ (cmat.gl_over.dilate E F n k x hx nz)) (cmat.gl_over.dilate E F (n+1) k x hx nz)
+  intro i hi j hj; unfold cmat.block_ext
+  by_cases t : i<n ∧ j<n
+  · rw [if_pos t]
+  rw [if_neg t]; unfold cmat.dilate cmat.diag
+  by_cases h : i=j
+  · have a : i=n := by by_contra ne; exact t ⟨by omega,by omega⟩
+    rw [if_pos (by omega),if_pos h,if_neg (by omega)]
+  rw [if_neg (by omega),if_neg h]

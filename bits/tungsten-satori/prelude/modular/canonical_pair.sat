@@ -1,0 +1,31 @@
+-- Only the local identity between two explicit integrals is needed.
+import modular.normalized_polar_coefficient
+
+
+prop_structure LaplacePair.canonical (P : LaplacePair α) (u a : ℕ) (l : ℕ → ℤ) :=
+  H : btwo.is_two_factor P.one P.mul P.d P.r P.m P.sign P.sign2 P.w P.w2 P.j P.j2 P.tau P.B P.phase
+  hB : 1≤P.B
+  hh : (10 : ℝ)^30*(P.T*P.T*P.T)≤(P.gap : ℝ)
+  left : P.w=dsnear.lowest_k_type (P.d+P.r) P.sign l
+  sign : P.sign2=(fun _ => 1)
+  index : u<P.m
+  weight : ∀ i<P.m, P.w2 i=if i=u then (a : ℤ) else 0
+  formula : ∀ g, cmat.is_indef_unitary P.m P.sign2 g → P.psi2 g=complex.conj (cpow_nat (g u u) a)
+  dim : 1≤P.d+P.r
+  signs : cmat.is_sign_vec (P.d+P.r) P.sign
+  regular : ∀ i<P.d+P.r, ∀ j<P.d+P.r, l i=l j → i=j
+  separated : ∀ i<P.d+P.r, ∀ j<P.d+P.r, P.sign i≠P.sign j → (P.gap : ℤ)≤dsnear.param_add_rho (P.d+P.r) l i-dsnear.param_add_rho (P.d+P.r) l j ∨ (P.gap : ℤ)≤dsnear.param_add_rho (P.d+P.r) l j-dsnear.param_add_rho (P.d+P.r) l i
+  psi : ∀ g, cmat.is_indef_unitary (P.d+P.r) P.sign g → P.psi g=dsnear.psi (P.d+P.r) P.sign l g
+  local_eq : dsnear.matching (P.d+P.r) P.sign l P.T
+  count : P.N=(P.d+P.r+P.m)^2
+  big : (10 : ℝ)^12≤P.beta
+  time : P.T=(P.N : ℝ)*log P.beta
+  norm : ∀ a, P.decay a*cmat.radius (P.d+P.r) (P.j a)=2*sqrt ((P.d+P.r : ℕ) : ℝ)
+
++ LaplacePair.canonical.fixed (P : LaplacePair α) (u a : ℕ) (l : ℕ → ℤ) (h : P.canonical u a l)
+    (L : ℕ) (size : (L : ℝ)≤P.beta) (lab : dsnear.labels (P.d+P.r) L l) :
+    P.fixed u a l
+  have count : (P.d+P.r)*(P.d+P.r)≤P.N := by rw [h.count]; nlinarith
+  obtain ⟨t,norm⟩ := dsnear.compact.positive (P.d+P.r) P.sign l h.dim h.signs P.N L P.beta P.T lab size count h.big h.time
+  have e := dsnear.psi.identities (P.d+P.r) P.sign l P.T P.psi h.dim h.signs h.regular t norm h.psi h.local_eq
+  exact ⟨h.H,h.hB,h.hh,h.left,h.sign,h.index,h.weight,h.formula,⟨h.dim,h.signs,h.regular,h.separated,e⟩,h.count,h.big,h.time,h.norm⟩

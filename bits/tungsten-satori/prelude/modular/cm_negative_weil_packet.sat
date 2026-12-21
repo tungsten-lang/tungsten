@@ -1,0 +1,64 @@
+-- The negative definite finite Weil kernel has the conjugate Heisenberg phase.
+-- Its finite GL multiplier is computed from the same saturation data.
+import modular.weil_packet_sources
+
+-> cwop.omega_negative (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ)
+    (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  complex.mul c (csum K (fun k => complex.mul (f (clus.mv n g (u k))) (complex.conj (cwop.ker d N n z (u k)))))
+
++ cwop.omega_negative.conj (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ)
+    (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cwop.omega_negative d N n g c K u (fun x => complex.conj (f x)) z=
+      complex.conj (cwop.omega d N n g (complex.conj c) K u f z)
+  unfold cwop.omega_negative cwop.omega; rw [complex.conj_mul,complex.conj_conj,csum.conj]
+  congr 1; apply csum.congr; intro k kk; rw [cwop.term_def,complex.conj_mul]
+
++ cwop.sources.conj (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    cwop.sources d N n g (fun x => complex.conj (f x)) K u ↔ cwop.sources d N n g f K u
+  have zc : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+  constructor
+  · intro h; refine ⟨h.rep,?_,h.distinct⟩
+    intro x rx live; exact h.cover x rx (complex.conj_ne_zero _ live)
+  · intro h; refine ⟨h.rep,?_,h.distinct⟩
+    intro x rx live; apply h.cover x rx
+    intro dead; apply live; rw [dead,zc]
+
+-- One ordinary physical packet represents the conjugate of the negative output.
+-- This lets the same center and phase clearance control both signs.
++ cwop.apply_negative_packet (N0 d s n : ℕ) (par : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (unit : cm_adelic.left_unitary n g) (entries : ∀ i<n, ∀ j<n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i j))
+    (F : FiniteVacuumPacket) (dim : F.coordinates=n)
+    (physical : ∀ h<F.terms, ∀ x : (ℂ → ℝ) → ℕ → ℂ, F.phase h x=cm_adelic.translate_phase d (cm_N1 N0 s) F.coordinates (F.center h) x)
+    (rep : ∀ j<F.terms, csdr.rep_pt d (cm_N1 N0 s) n (F.center j)) :
+    let N := cm_N1 N0 s in let c := cwop.act_scalar N0 d s n g in
+    ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (q : ℕ),
+    let T := cwop.vacuum_packet d N n g (complex.conj c) K u F.value in
+    cwop.sources d N n g (fun x => complex.conj (F.value x)) K u ∧
+    T.coordinates=n ∧ T.cleared_phases d N q ∧
+    (∀ h<T.terms, ∀ z : (ℂ → ℝ) → ℕ → ℂ, T.phase h z=cm_adelic.translate_phase d N T.coordinates (T.center h) z) ∧
+    (∀ z : (ℂ → ℝ) → ℕ → ℂ, cwop.omega_negative d N n g c K u (fun x => complex.conj (F.value x)) z=complex.conj (T.value z)) ∧
+    (∀ (K' : ℕ) (u' : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d N n g (fun x => complex.conj (F.value x)) K' u' →
+      ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n z → cwop.omega_negative d N n g c K' u' (fun x => complex.conj (F.value x)) z=complex.conj (T.value z))
+  set N := cm_N1 N0 s with hN; set c := cwop.act_scalar N0 d s n g with hc
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have src := cwop.packet_sources N0 d s n par g unit (by rw [←hN]; exact entries) F dim (by rw [←hN]; exact physical) (by rw [←hN]; exact rep)
+  rw [←hN] at src; obtain ⟨K,u,source⟩ := src
+  set T := cwop.vacuum_packet d N n g (complex.conj c) K u F.value with hT
+  have fact := cwop.vacuum_packet.physical d N n g (complex.conj c) K u F.value; rw [←hT] at fact
+  obtain ⟨q,clear⟩ := cwop.vacuum_packet.cleared d N n ok g (complex.conj c) K u F.value source.rep
+  rw [←hT] at clear
+  have reproduction := cwop.packet_reproduced N0 d s n par F dim (by rw [←hN]; exact physical) (by rw [←hN]; exact rep)
+  use K,u,q; rw [←hT]
+  refine ⟨(cwop.sources.conj d N n g K u F.value).mpr source,fact.1,clear,?_,?_,?_⟩
+  · intro h hh z; rw [hT]; rfl
+  · intro z; rw [cwop.omega_negative.conj,fact.2.2]
+  · intro K' u' other z rz
+    have equal := cwop.omega_indep N0 d s n par g unit (by rw [←hN]; exact entries) F.value reproduction (complex.conj c) K' K u' u
+    rw [←hN] at equal
+    have use_other := (cwop.sources.conj d N n g K' u' F.value).mp other
+    rw [cwop.omega_negative.conj,equal use_other source z rz,fact.2.2]
+
+#axioms cwop.omega_negative.conj
+#axioms cwop.sources.conj
+#axioms cwop.apply_negative_packet

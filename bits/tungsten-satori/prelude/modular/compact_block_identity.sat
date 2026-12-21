@@ -1,0 +1,44 @@
+-- Identity compact coordinates on each row block of a polynomial Gaussian.
+import modular.fock_identity_cartan
+import modular.fock_block_pullback
+
++ cmat.block_identity (offset : ℕ) : cmat.block_diag offset cmat.id cmat.id=cmat.id
+  funext i; funext j; exact cmat.block_diag_id offset (i+j+1) i (by omega) j (by omega)
+
++ fock.compact_multiplier_identity (f n r a : ℕ) (et es : ℕ → ℤ) :
+    fock.compact_multiplier f n r a et es (fun _ => cmat.id) (fun _ => cmat.id)=complex.one
+  set X := f*(n*r) with hX; set neg := fun i => a≤(i%(n*r))%r with hn
+  set U := fock.pair_places n r (fun _ => cmat.id) (fun _ => cmat.id) with hU
+  have id : cmat.eq_on X U cmat.id := by rw [hX,hU]; exact fock.pair_places_identity f n r
+  have eq := cmat.principal_minor_congr X neg neg U cmat.id (by intro i ii; trivial) (by intro i ii j jj ni nj; exact id i ii j jj)
+  rw [cmat.principal_minor_id] at eq; unfold fock.compact_multiplier fock.negative_pair_minor; rw [fock.pair_character_identity,←hX,←hn,←hU,eq,complex.conj_one,complex.one_mul]
+
++ FockLetterLayout.compact_argument_identity (L : FockLetterLayout) (a : ℕ) (x : ℕ → ℂ) :
+    let X := L.places*(L.rows*L.columns) in ∀ i<X, L.compact_argument a (fun _ => cmat.id) (fun _ => cmat.id) x i=fock.hol_coord (L.negative_column a) x i
+  intro i ii; set X := L.places*(L.rows*L.columns) with hX
+  set U := fock.pair_places L.rows L.columns (fun _ => cmat.id) (fun _ => cmat.id) with hU; set neg := L.negative_column a with hn
+  have id : cmat.eq_on X U cmat.id := by rw [hX,hU]; apply fock.pair_places_identity
+  have A := fock.compact_substitution_identity X neg U id
+  have eq : ∀ z : ℕ → ℂ, cmat.apply X (fock.compact_substitution neg (cmat.inv X U)) z i=z i
+    intro z; rw [←cmat.apply_id_m50 X z i ii]; unfold cmat.apply; apply csum.congr; intro j jj; rw [A i ii j jj]
+  have sign : (fun i => a≤(i%(L.rows*L.columns))%L.columns)=neg := by rw [hn]; rfl
+  unfold FockLetterLayout.compact_argument; rw [←hX,←hU,sign]; exact eq (fock.hol_coord neg x)
+
++ FockLetterLayout.compact_block_identity (L : FockLetterLayout) (off d a : ℕ) (inside : off+d≤L.rows) (k : ℕ → ℕ → ℕ)
+    (keep : ℕ → Prop) (ord : ℕ → ℕ) (x z v : ℕ → ℂ)
+    (agree : ∀ t<L.places, ∀ i<d, ∀ c<L.columns, x (L.slot t (off+i) c)=z ((L.row_layout d).slot t i c)) :
+    let Q := L.row_layout d in let S := Q.letters k keep ord in
+    L.block_value off d k keep ord (L.compact_argument a (fun _ => cmat.id) (fun _ => cmat.id) x) v=
+      mvpoly.eval S.variables (S.degree L.places) (S.poly L.places v) (fock.hol_coord (Q.negative_column a) z)
+  have local : L.row_agreement off d (L.compact_argument a (fun _ => cmat.id) (fun _ => cmat.id) x) (fock.hol_coord (L.negative_column a) x)
+    intro t tt i ii c cc; apply FockLetterLayout.compact_argument_identity
+    have ub := mul_le_mul_right.nat L.rows (t+1) L.places (by omega)
+    have row : t*L.rows+(off+i)+1≤L.places*L.rows := by nlinarith
+    have bd := mul_le_mul_right.nat L.columns _ _ row
+    unfold FockLetterLayout.slot; nlinarith
+  rw [FockLetterLayout.block_value_congr L off d k keep ord _ _ v local]; exact FockLetterLayout.signed_block L off d a inside k keep ord x z v agree
+
+#axioms cmat.block_identity
+#axioms fock.compact_multiplier_identity
+#axioms FockLetterLayout.compact_argument_identity
+#axioms FockLetterLayout.compact_block_identity

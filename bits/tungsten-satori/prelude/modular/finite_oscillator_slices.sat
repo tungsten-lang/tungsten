@@ -1,0 +1,48 @@
+-- The product tests span the finite oscillator space. Consequently
+-- two linear functionals can be compared on separate variables.
+import modular.finite_oscillator_sections
+
++ finlim.linear.ext_box (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (L M : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : finlim.linear d (cm_N1 N0 s) (a+b) L) (r : finlim.linear d (cm_N1 N0 s) (a+b) M)
+    (same : ∀ f g, cwfc.fin d (cm_N1 N0 s) a f → cwfc.fin d (cm_N1 N0 s) b g →
+      L (cwop.box_test a f g)=M (cwop.box_test a f g)) :
+    ∀ h, cwfc.fin d (cm_N1 N0 s) (a+b) h → L h=M h
+  intro h hh
+  obtain ⟨m,c,U,V,u,v,eq⟩ := cwfc.fin.tensors N0 d s a b par h hh
+  have fin : ∀ j<m, cwfc.fin d (cm_N1 N0 s) (a+b) (cwop.box_test a (U j) (V j))
+    intro j hj; exact cwfc.fin.box N0 d s a b par _ _ (u j hj) (v j hj)
+  have sum := cwfc.fin_csum d (cm_N1 N0 s) (a+b) m c (fun j => cwop.box_test a (U j) (V j)) fin
+  rw [l.add.congr h _ hh sum eq,r.add.congr h _ hh sum eq]
+  rw [finlim.linear.sum_scaled d _ _ L l m c (fun j => cwop.box_test a (U j) (V j)) fin,finlim.linear.sum_scaled d _ _ M r m c (fun j => cwop.box_test a (U j) (V j)) fin]
+  apply csum.congr; intro j hj; rw [same _ _ (u j hj) (v j hj)]
+
++ cwfc.normalized.section (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ob : cwct.ok d (cm_N1 N0 s) b B)
+    (x y : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) a x) (ry : csdr.rep_pt d (cm_N1 N0 s) b y)
+    : ∀ h, cwfc.fin d (cm_N1 N0 s) (a+b) h →
+    cwfc.normalized N0 d s (a+b) (cwct.blocks a (fun _ => cmat.id) B) h (cm_adelic.join a x y)=
+      cwfc.normalized N0 d s b B (fun t => h (cm_adelic.join a x t)) y
+  have oa := chwp.one_ok N0 d s a par
+  have ok := cwct.blocks.ok d _ a b (ctf.field_ok_of_params N0 d s par) _ B oa ob
+  have p := cwfc.normalized.op N0 d s (a+b) par _ ok
+  have q := cwfc.normalized.op N0 d s b par B ob
+  have rep := csdr.rep_pt.join_blocks d _ a b x y rx ry
+  have l := finlim.linear.comp d _ _ _ (finlim.linear.at d _ _ _ rep) _ _ p
+  have r := finlim.linear.section N0 d s a b par x rx _ (finlim.linear.comp d _ _ _ (finlim.linear.at d _ _ _ ry) _ _ q)
+  have same : ∀ f g, cwfc.fin d (cm_N1 N0 s) a f → cwfc.fin d (cm_N1 N0 s) b g →
+      cwfc.normalized N0 d s (a+b) (cwct.blocks a (fun _ => cmat.id) B) (cwop.box_test a f g) (cm_adelic.join a x y)=
+      cwfc.normalized N0 d s b B (fun t => cwop.box_test a f g (cm_adelic.join a x t)) y
+    intro f g hf hg
+    rw [cwfc.normalized.box N0 d s a b par _ B oa ob f g hf hg _ rep]
+    have coord : ∀ t, csdr.rep_pt d (cm_N1 N0 s) b t → f (cm_adelic.join a x t)=f x
+      intro t rt
+      have left := ((csdr.rep_pt.split_blocks d _ a b _).mp (csdr.rep_pt.join_blocks d _ a b x t rx rt)).1
+      apply cwfc.fin.coordinates d _ a f hf _ _ left rx
+      intro w fw i hi; exact cm_adelic.join_apply_first _ _ _ w i hi
+    have e : ∀ t, csdr.rep_pt d (cm_N1 N0 s) b t → cwop.box_test a f g (cm_adelic.join a x t)=complex.mul (f x) (g t)
+      intro t rt; unfold cwop.box_test; rw [coord t rt,cm_adelic.tail_join]
+    have fin := cwfc.fin.section N0 d s a b par x rx _ (cwfc.fin.box N0 d s a b par f g hf hg)
+    rw [q.congr _ _ fin e y ry,q.smul _ _ hg y ry]
+    unfold cwop.box_test
+    rw [cwfc.normalized.id N0 d s a par f hf _ ((csdr.rep_pt.split_blocks d _ a b _).mp rep).1,coord y ry,cm_adelic.tail_join]
+  exact finlim.linear.ext_box N0 d s a b par _ _ l r same

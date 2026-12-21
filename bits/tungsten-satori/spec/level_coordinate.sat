@@ -1,0 +1,7 @@
+import algebra.level_coordinate
+
+#axioms FinGroupHom.comp
+#axioms FinGroupHom.coordinates
+#axioms green.pi_coord.hom
+#axioms fmat.action.of_gl
+#axioms cm_data.first_matrix.action

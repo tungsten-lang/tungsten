@@ -1,0 +1,54 @@
+-- A positive semidefinite limit is positive definite when
+-- invertibility is retained, for example on a unitary group.
+import modular.compact_matrix_limits
+import modular.definite_level_forms
+import algebra.orthogonal_preimage
+import limit_order
+
++ cmat.psd.regular (n : ℕ) (G : Mat n n) (h : cmat.is_psd n G) (r : cmat.det n G≠complex.zero) :
+    cmat.is_pd n G
+  refine ⟨h.1,?_⟩
+  intro v nz
+  obtain ⟨i,hi,nv⟩ := nz
+  have t := single_le_sum.real (fun j => complex.norm_sq (v j)) n i (fun j hj => complex.norm_sq_nonneg _) hi
+  have p : 0<complex.re (cdot n v v)
+    rw [cdot.self_re]; linarith [complex.norm_sq_pos _ nv]
+  have e : cmat.pairing n G v (cmat.apply n (cmat.inv n G) v)=cdot n v v
+    unfold cmat.pairing cdot; apply csum.congr; intro j hj
+    rw [←cmat.apply_mul,cmat.apply_of_agree n _ cmat.id v v j (cmat.mul_inv_eq_id n G r j hj) (fun k hk => by rfl),cmat.apply_id_m50 n v j hj]
+  have b := cmat.psd_pairing_cauchy_schwarz n G h v (cmat.apply n (cmat.inv n G) v)
+  rw [e] at b
+  by_contra no
+  have z : complex.re (cmat.pairing n G v v)=0 := by linarith [h.2 v]
+  rw [z,zero_mul.real] at b
+  have u := (complex.norm_sq_eq_zero _).mp (le_antisymm.real _ _ b (complex.norm_sq_nonneg _))
+  rw [u] at p; simp at p; linarith
+
++ cmat.tends.pairing (n : ℕ) (F : ℕ → Mat n n) (A : Mat n n) (a : cmat.tends n F A) (u v : ℕ → ℂ) :
+    ctends_to (fun t => cmat.pairing n (F t) u v) (cmat.pairing n A u v)
+  unfold cmat.pairing cdot
+  apply cfk.tends_csum n (fun i t => complex.mul (complex.conj (u i)) (cmat.apply n (F t) v i))
+  intro i hi; apply ctends_to.mul _ _ _ _ (ctends_to.const (complex.conj (u i)))
+  unfold cmat.apply; apply cfk.tends_csum n (fun j t => complex.mul (F t i j) (v j))
+  intro j hj; exact ctends_to.mul _ _ _ _ (a i hi j hj) (ctends_to.const (v j))
++ cmat.tends.psd (n : ℕ) (F : ℕ → Mat n n) (A : Mat n n)
+    (a : cmat.tends n F A) (p : ∀ t, cmat.is_psd n (F t)) : cmat.is_psd n A
+  constructor
+  · intro i hi j hj
+    have b := ctends_to.adjoint _ _ (a j hj i hi)
+    have e : (fun t => complex.conj (F t j i))=(fun t => F t i j)
+      funext t; rw [(p t).1 i hi j hj]
+    rw [e] at b; exact ctends_to.unique _ _ _ (a i hi j hj) b
+  intro v
+  have b := ((ctends_to.iff_re_im _ _).mp (cmat.tends.pairing n F A a v v)).1
+  have z : tends_to (fun _ => 0) 0
+    intro ε e; refine ⟨0,?_⟩; intro t ht; rw [abs_of_nonneg.real _ (by linarith)]; linarith
+  exact tends_to.le_of_eventual_le _ _ _ _ z b 0 (fun t ht => (p t).2 v)
+
++ cmat.tends.positive_unitary (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s)
+    (F : ℕ → Mat n n) (A : Mat n n) (a : cmat.tends n F A)
+    (u : ∀ t, cmat.is_indef_unitary n s (F t)) (p : ∀ t, cmat.is_pd n (F t)) :
+    cmat.is_indef_unitary n s A ∧ cmat.is_pd n A
+  have v := cmat.tends.unitary n F A (cmat.diag_real s) a u
+  have b := cmat.tends.psd n F A a (fun t => cmat.pd_implies_psd _ _ (p t))
+  exact ⟨v,cmat.psd.regular n A b (cmat.indef_unitary_inv_eq n s hs A v).1⟩

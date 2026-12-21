@@ -1,0 +1,95 @@
+-- Combine a pair of mixed-radix words by pairing their digits.
+import modular.cm_principal_residues
+import modular.cm_hom_weil_action
+import modular.determinant_character_mean
+import algebra.finite_fibre_permutations
+
+-> nfmk.pair (n : ℕ) (C D : ℕ → ℕ) (a b : ℕ) : ℕ :=
+  nfmk.enc (fun j => C j*D j) (fun j => D j*nfmk.digit C n a j+nfmk.digit D n b j) n
+
++ nfmk.pair.size (n : ℕ) (C D : ℕ → ℕ) :
+    prod_below n (fun j => C j*D j)=prod_below n C*prod_below n D
+  induction n with m ih
+  · simp
+  · rw [succ_eq_add_one.nat,prod_below_succ,prod_below_succ,prod_below_succ,ih]; ring
+
++ nfmk.pair.bound (n : ℕ) (C D : ℕ → ℕ) (c : ∀ j<n, 0<C j) (d : ∀ j<n, 0<D j)
+    (a b : ℕ) (j : ℕ) (hj : j<n) :
+    D j*nfmk.digit C n a j+nfmk.digit D n b j<C j*D j
+  have x := nfmk.digit_bound C n c a j hj
+  have y := nfmk.digit_bound D n d b j hj
+  nlinarith
+
++ nfmk.pair.lt (n : ℕ) (C D : ℕ → ℕ) (c : ∀ j<n, 0<C j) (d : ∀ j<n, 0<D j)
+    (a b : ℕ) : nfmk.pair n C D a b<prod_below n (fun j => C j*D j)
+  exact nfmk.enc_lt _ _ n (nfmk.pair.bound n C D c d a b)
+
++ nfmk.pair.read (n : ℕ) (C D : ℕ → ℕ) (c : ∀ j<n, 0<C j) (d : ∀ j<n, 0<D j)
+    (a b j : ℕ) (hj : j<n) :
+    nfmk.digit (fun i => C i*D i) n (nfmk.pair n C D a b) j / D j=nfmk.digit C n a j ∧
+    nfmk.digit (fun i => C i*D i) n (nfmk.pair n C D a b) j % D j=nfmk.digit D n b j
+  have e := nfmk.digit_enc (fun i => C i*D i) (fun i => D i*nfmk.digit C n a i+nfmk.digit D n b i) n (nfmk.pair.bound n C D c d a b) j hj
+  have u := div_mod_unique.nat _ (D j) (nfmk.digit C n a j) (nfmk.digit D n b j) e (nfmk.digit_bound D n d b j hj)
+  exact ⟨u.1.symm,u.2.symm⟩
+
++ nfmk.pair.inj (n : ℕ) (C D : ℕ → ℕ) (c : ∀ j<n, 0<C j) (d : ∀ j<n, 0<D j)
+    (a b x y : ℕ) (ha : a<prod_below n C) (hb : b<prod_below n D)
+    (hx : x<prod_below n C) (hy : y<prod_below n D)
+    (e : nfmk.pair n C D a b=nfmk.pair n C D x y) : a=x ∧ b=y
+  have f : ∀ j<n, nfmk.digit C n a j=nfmk.digit C n x j ∧ nfmk.digit D n b j=nfmk.digit D n y j
+    intro j hj
+    have u := nfmk.pair.read n C D c d a b j hj
+    rw [e] at u
+    have v := nfmk.pair.read n C D c d x y j hj
+    exact ⟨by rw [←u.1,v.1],by rw [←u.2,v.2]⟩
+  have h := nfmk.enc_congr C (nfmk.digit C n a) (nfmk.digit C n x) n (by intro j hj; exact (f j hj).1)
+  have k := nfmk.enc_congr D (nfmk.digit D n b) (nfmk.digit D n y) n (by intro j hj; exact (f j hj).2)
+  rw [nfmk.enc_digit C n c a ha,nfmk.enc_digit C n c x hx] at h
+  rw [nfmk.enc_digit D n d b hb,nfmk.enc_digit D n d y hy] at k
+  exact ⟨h,k⟩
+
++ nfmk.radix_pos (R : ℕ → ℕ) (n : ℕ) : 0<prod_below n R → ∀ j<n, 0<R j
+  induction n with base j hj i ih h j hj
+  · omega
+  · rw [succ_eq_add_one.nat,prod_below_succ] at h
+    by_cases last : j=i
+    · rw [last]; nlinarith
+    · exact ih (by nlinarith) j (by omega)
+
++ nfmk.pair.sum_pos (n : ℕ) (C D : ℕ → ℕ) (c : ∀ j<n, 0<C j) (d : ∀ j<n, 0<D j)
+    (f : ℕ → ℂ) :
+    csum (prod_below n (fun j => C j*D j)) f=
+      csum (prod_below n C) (fun a => csum (prod_below n D) (fun b => f (nfmk.pair n C D a b)))
+  rw [nfmk.pair.size]
+  set s := prod_below n C with hs; set t := prod_below n D with ht
+  set p := fun k => nfmk.pair n C D (k/t) (k%t) with hp
+  have bound : ∀ k<s*t, p k<s*t
+    intro k hk
+    have u := nfmk.pair.lt n C D c d (k/t) (k%t)
+    rw [nfmk.pair.size,←hs,←ht] at u
+    rw [hp]; exact u
+  have inj : ∀ k<s*t, ∀ l<s*t, p k=p l → k=l
+    intro k hk l hl e
+    rw [hp] at e
+    have u := fibre_perm.indices s t k hk; have v := fibre_perm.indices s t l hl
+    rw [hs] at u; rw [hs] at v
+    have w := nfmk.pair.inj n C D c d (k/t) (k%t) (l/t) (l%t) u.1 (by rw [←ht]; exact u.2) v.1 (by rw [←ht]; exact v.2) e
+    have h := div_add_mod.nat k t
+    rw [w.1,w.2,div_add_mod.nat l t] at h; exact h.symm
+  rw [←csum.of_bounded_injection (s*t) p f bound inj,csum.split_mul]
+  apply csum.congr; intro a ha; apply csum.congr; intro b hb
+  have e := div_mod_unique.nat (t*a+b) t a b (by rfl) hb
+  rw [hp,←e.1,←e.2]
+
+-- Even when one alphabet is empty, both sides evaluate to zero.
++ nfmk.pair.sum (n : ℕ) (C D : ℕ → ℕ) (f : ℕ → ℂ) :
+    csum (prod_below n (fun j => C j*D j)) f=
+      csum (prod_below n C) (fun a => csum (prod_below n D) (fun b => f (nfmk.pair n C D a b)))
+  by_cases c : 0<prod_below n C
+  · by_cases d : 0<prod_below n D
+    · exact nfmk.pair.sum_pos n C D (nfmk.radix_pos C n c) (nfmk.radix_pos D n d) f
+    · have e : prod_below n D=0 := by omega
+      rw [nfmk.pair.size,e,mul_zero.nat,csum.zero]
+      symm; apply csum.zero_of_all_zero; intro i hi; rw [csum.zero]
+  · have e : prod_below n C=0 := by omega
+    rw [nfmk.pair.size,e,zero_mul.nat,csum.zero,csum.zero]

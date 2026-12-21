@@ -1,0 +1,150 @@
+-- The change of basis between the conjugates by g and t is gt⁻¹.
+import algebra.shift_packing
+
++ FinMonoid.inner.change (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (M z : ℕ) (k : ℕ → ℕ → ℕ) (H : FinMonoid M z k) (u : ℕ → ℕ) (U : FinMonoid.rep N e m M z k u)
+    (a : ℕ) (ha : a<M) (g t : ℕ) (hg : g<N) (ht : t<N) :
+    k (FinMonoid.inner k u v g a) (u (m g (v t)))=k (u (m g (v t))) (FinMonoid.inner k u v t a)
+  have x := U.bound g hg
+  have y := U.bound t ht
+  have l := U.bound _ (G.inv_lt g hg)
+  have r := U.bound _ (G.inv_lt t ht)
+  have left := FinMonoid.inner.lt N e m v G M z k H u U g hg a ha
+  have right := FinMonoid.inner.lt N e m v G M z k H u U t ht a ha
+  have f : k (FinMonoid.inner k u v g a) (u g)=k (u g) a
+    unfold FinMonoid.inner
+    rw [H.assoc _ (H.mul_lt _ x _ ha) _ l _ x,←U.mul _ (G.inv_lt g hg) g hg,G.inv_mul g hg,U.one,H.mul_one _ (H.mul_lt _ x _ ha)]
+  have b : k (u (v t)) (FinMonoid.inner k u v t a)=k a (u (v t))
+    unfold FinMonoid.inner
+    rw [←H.assoc _ r _ (H.mul_lt _ y _ ha) _ r,←H.assoc _ r _ y _ ha,←U.mul _ (G.inv_lt t ht) t ht,G.inv_mul t ht,U.one,H.one_mul a ha]
+  rw [U.mul g hg _ (G.inv_lt t ht),←H.assoc _ left _ x _ r,H.assoc _ x _ r _ right,f,b,H.assoc _ x _ ha _ r]
+
++ fmat.code_mul.eq (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (a b c d : ℕ) (eq : fmat.code_mul q add mul n a b=fmat.code_mul q add mul n c d) :
+    fmat.eq_on n (fmat.mul add mul n (fmat.decode q n a) (fmat.decode q n b)) (fmat.mul add mul n (fmat.decode q n c) (fmat.decode q n d))
+  intro i hi j hj
+  rw [←fmat.code_mul.decode q add neg mul inv F n a b i hi j hj,eq,fmat.code_mul.decode q add neg mul inv F n c d i hi j hj]
+
++ fmat.decode.eq_code (q n a b : ℕ) (pos : 0<q) (ha : a<q^(n*n)) (hb : b<q^(n*n))
+    (eq : fmat.eq_on n (fmat.decode q n a) (fmat.decode q n b)) : a=b
+  have h := fmat.encode_congr q n _ _ eq
+  rw [fmat.encode_decode q n a pos ha,fmat.encode_decode q n b pos hb] at h; exact h
+
++ fmat.rep.entry (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ)
+    (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v) (u : ℕ → ℕ)
+    (U : FinMonoid.rep N e m (q^(n*n)) (fmat.encode q n fmat.id) (fmat.code_mul q add mul n) u) (g h : ℕ) (hg : g<N) (hh : h<N) (i j : ℕ) (hi : i<n) (hj : j<n) :
+    fmat.decode q n (u (m g h)) i j=fmat.mul add mul n (fmat.decode q n (u g)) (fmat.decode q n (u h)) i j
+  rw [U.mul g hg h hh]; exact fmat.code_mul.decode q add neg mul inv F n (u g) (u h) i hi j hj
+
++ fmat.rep.row (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ)
+    (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v) (u : ℕ → ℕ)
+    (U : FinMonoid.rep N e m (q^(n*n)) (fmat.encode q n fmat.id) (fmat.code_mul q add mul n) u) (g h t : ℕ) (hg : g<N) (hh : h<N) (ht : t<N) (i : ℕ) (hi : i<n)
+    (same : ∀ j<n, fmat.decode q n (u g) i j=fmat.decode q n (u h) i j) :
+    ∀ j<n, fmat.decode q n (u (m g t)) i j=fmat.decode q n (u (m h t)) i j
+  intro j hj
+  rw [fmat.rep.entry q add neg mul inv F n N e m v G u U g t hg ht i j hi hj,fmat.rep.entry q add neg mul inv F n N e m v G u U h t hh ht i j hi hj]
+  unfold fmat.mul rmat.mul; apply scr.sum_congr; intro b hb; rw [same b hb]
+
++ fmat.rep.column (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ)
+    (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v) (u : ℕ → ℕ)
+    (U : FinMonoid.rep N e m (q^(n*n)) (fmat.encode q n fmat.id) (fmat.code_mul q add mul n) u) (g h t : ℕ) (hg : g<N) (hh : h<N) (ht : t<N) (j : ℕ) (hj : j<n)
+    (same : ∀ i<n, fmat.decode q n (u g) i j=fmat.decode q n (u h) i j) :
+    ∀ i<n, fmat.decode q n (u (m t g)) i j=fmat.decode q n (u (m t h)) i j
+  intro i hi
+  rw [fmat.rep.entry q add neg mul inv F n N e m v G u U t g ht hg i j hi hj,fmat.rep.entry q add neg mul inv F n N e m v G u U t h ht hh i j hi hj]
+  unfold fmat.mul rmat.mul; apply scr.sum_congr; intro b hb; rw [same b hb]
+
++ fmat.decode.full_row (q n a b i : ℕ)
+    (same : ∀ j<n, fmat.decode q n a i j=fmat.decode q n b i j) :
+    fmat.decode q n a i=fmat.decode q n b i
+  funext j; by_cases hj : j<n
+  · exact same j hj
+  have no : ¬ (i<n ∧ j<n) := by intro x; exact hj x.2
+  unfold fmat.decode; rw [if_neg no,if_neg no]
+
++ fmat.decode.full_col (q n a b j : ℕ)
+    (same : ∀ i<n, fmat.decode q n a i j=fmat.decode q n b i j) :
+    (fun i => fmat.decode q n a i j)=(fun i => fmat.decode q n b i j)
+  funext i; by_cases hi : i<n
+  · exact same i hi
+  have no : ¬ (i<n ∧ j<n) := by intro x; exact hi x.1
+  unfold fmat.decode; rw [if_neg no,if_neg no]
+
++ fmat.rep.flag_family (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ)
+    (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v) (u : ℕ → ℕ)
+    (U : FinMonoid.rep N e m (q^(n*n)) (fmat.encode q n fmat.id) (fmat.code_mul q add mul n) u)
+    (inj : ∀ g<N, ∀ h<N, u g=u h → g=h) (k : ℕ) (large : 2*k<n) (a : ℕ) (ha : a<q^(n*n)) :
+    fmat.flag_family q add mul n k
+      (fun g => g<N ∧ fmat.shift_set q n k (FinMonoid.inner (fmat.code_mul q add mul n) u v g a))
+      (fun g => fmat.decode q n (FinMonoid.inner (fmat.code_mul q add mul n) u v g a))
+      (fun g t => fmat.decode q n (u (m g (v t))))
+      (fun g i => fmat.decode q n (u (v g)) i 0) (fun g => fmat.decode q n (u g) (2*k))
+  have pos := FinField.zero_lt q add neg mul inv F
+  have hn : 0<n := by omega
+  have H := fmat.codes.monoid q add neg mul inv F n
+  have I := fmat.decode_encode q n pos fmat.id (fmat.id_valid q add neg mul inv F n)
+  have app : ∀ f g : ℕ → ℕ, f=g → ∀ i, f i=g i
+    intro f g h i; rw [h]
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · intro g hg; exact fmat.decode_valid q n _ pos
+  · intro g hg; exact hg.2
+  · intro g t hg ht; exact fmat.decode_valid q n _ pos
+  · intro g t hg ht
+    have eq := FinMonoid.inner.change N e m v G _ _ _ H u U a ha g t hg.1 ht.1
+    exact fmat.code_mul.eq q add neg mul inv F n _ _ _ _ eq
+  · intro g hg i hi; exact fmat.decode_valid q n (u (v g)) pos i hi 0 hn
+  · intro g h hg hh same; exact fmat.decode.full_col q n _ _ 0 same
+  · intro g t hg ht same i hi
+    have col : ∀ b<n, fmat.decode q n (u (v t)) b 0=fmat.decode q n (u (v g)) b 0
+      intro b hb
+      exact (app _ _ same b).symm
+    have e := fmat.rep.column q add neg mul inv F n N e m v G u U (v t) (v g) g (G.inv_lt t ht.1) (G.inv_lt g hg.1) hg.1 0 hn col i hi
+    rw [G.mul_inv g hg.1,U.one,I i hi 0 hn] at e; exact e
+  · intro g t hg ht same i hi
+    have row : ∀ b<n, fmat.decode q n (u g) (2*k) b=fmat.decode q n (u t) (2*k) b
+      intro b hb; rw [same]
+    have e := fmat.rep.row q add neg mul inv F n N e m v G u U g t (v t) hg.1 ht.1 (G.inv_lt t ht.1) _ large row i hi
+    rw [G.mul_inv t ht.1,U.one,I _ large i hi] at e; exact e
+  · intro g h t hg hh ht same
+    have ag := G.mul_lt g hg.1 _ (G.inv_lt t ht.1)
+    have ah := G.mul_lt h hh.1 _ (G.inv_lt t ht.1)
+    have row := fmat.rep.row q add neg mul inv F n N e m v G u U _ _ t ag ah ht.1 _ large same
+    have undo : ∀ x<N, m (m x (v t)) t=x
+      intro x hx; rw [G.mul_assoc x hx _ (G.inv_lt t ht.1) t ht.1,G.inv_mul t ht.1,G.mul_one x hx]
+    rw [undo g hg.1,undo h hh.1] at row
+    exact fmat.decode.full_row q n _ _ _ row
+  intro g h t hg hh ht eq
+  have ag := G.mul_lt g hg.1 _ (G.inv_lt t ht.1)
+  have ah := G.mul_lt h hh.1 _ (G.inv_lt t ht.1)
+  have same := fmat.decode.eq_code q n _ _ pos (U.bound _ ag) (U.bound _ ah) eq
+  exact FinGroup.mul_right_cancel N e m v G g h (v t) hg.1 hh.1 (G.inv_lt t ht.1) (inj _ ag _ ah same)
+
++ fmat.shift_set.count (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n) (a : ℕ) (ha : a<q^(n*n)) :
+    (∑ g<fmat.gl_card q add neg mul n, if fmat.shift_set q n k (fmat.code_conj q add neg mul inv n g a) then 1 else 0)≤fmat.shift_size q n k
+  have G := fmat.gl_is_group q add neg mul inv F n
+  have U := fmat.gl_code.rep q add neg mul inv F n
+  have inj : ∀ i<fmat.gl_card q add neg mul n, ∀ j<fmat.gl_card q add neg mul n, fmat.gl_code q add neg mul n i=fmat.gl_code q add neg mul n j → i=j
+    intro i hi j hj e; exact fmat.gl_code.inj q add neg mul n i hi j hj e
+  have H := fmat.rep.flag_family q add neg mul inv F n _ _ _ _ G _ U inj k large a ha
+  have h := fmat.flag_table.count q add neg mul inv F n k large _ _ _ _ _ H (fmat.gl_card q add neg mul n)
+  have eq : ∀ g<fmat.gl_card q add neg mul n, (if g<fmat.gl_card q add neg mul n ∧ fmat.shift_set q n k (fmat.code_conj q add neg mul inv n g a) then (1:ℝ) else 0)=(if fmat.shift_set q n k (fmat.code_conj q add neg mul inv n g a) then 1 else 0)
+    intro g hg; by_cases yes : fmat.shift_set q n k (fmat.code_conj q add neg mul inv n g a)
+    · rw [if_pos (by exact ⟨hg,yes⟩),if_pos yes]
+    rw [if_neg (by intro both; exact yes both.2),if_neg yes]
+  rw [←sum_below.congr _ _ _ eq]; exact h
+
+-> fmat.shift_phase (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (n k : ℕ)
+    (ψ : ℕ → ℂ) : ℕ → ℂ :=
+  fmat.slice_phase q add neg mul n ψ (fmat.shift_set q n k) (fmat.shift_size q n k)
+
++ fmat.shift_phase.budget (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n) (big : 2<(q:ℝ))
+    (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ) :
+    galg.phase_budget (fmat.gl_card q add neg mul n) (fmat.gl_one q add neg mul n) (fmat.gl_mul q add neg mul n) (fmat.gl_inv q add neg mul inv n) (fmat.shift_phase q add neg mul n k ψ) (1+1/((q:ℝ)-2))
+  unfold fmat.shift_phase
+  exact fmat.slice_phase.budget q add neg mul inv F n ψ h big (fmat.shift_set q n k) (fmat.shift_size q n k) (fmat.shift_size.pos q n k F.two_le) (by rfl) (by intro a ha; exact fmat.shift_set.count q add neg mul inv F n k large a ha)

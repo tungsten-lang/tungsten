@@ -1,0 +1,82 @@
+-- A form operator on a finite class list is recovered from its coordinate
+-- columns. The output may have arbitrary shape. No positive dimension or
+-- freeness hypothesis on the image of the ramification operator is needed.
+import modular.cm_short_span
+
+-> cssp.columns (C D : ℕ) (F : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (k a i : ℕ) : ℂ :=
+  F (cssp.delta C D i) k a
+
+-> cssp.apply_columns (C D : ℕ) (F : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (z : ℕ → ℂ) (k a : ℕ) : ℂ :=
+  cmat.apply (C * D) (cssp.columns C D F k) z a
+
++ cssp.apply_columns.unflat (C D : ℕ) (F : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (lin : CLinear cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul F) (z : ℕ → ℂ) :
+    cssp.apply_columns C D F z = F (cmot.unflat C D z)
+  have dec := cssp.box_decomp C D (cmot.unflat C D z) (cssp.unflat_box C D z)
+  have mv := CLinear.map_vsum cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul F lin (C * D) (fun i => cmot.fsmul (ctch.flat D (cmot.unflat C D z) i) (cssp.delta C D i))
+  rw [←dec] at mv
+  funext k; funext a
+  rw [mv, cssp.vsum_apply]
+  unfold cssp.apply_columns cssp.columns cmat.apply
+  apply csum.congr
+  intro i hi
+  have h := ctch.flat_index C D i hi
+  have eq : ctch.flat D (cmot.unflat C D z) i = z i
+    unfold ctch.flat
+    rw [cmot.unflat_in C D z (i / D) (i % D) h.1 h.2]
+    have dm := div_add_mod.nat i D
+    have ix : i / D * D + i % D = i := by linarith
+    rw [ix]
+  rw [eq, lin.map_smul]
+  unfold cmot.fsmul
+  ring
+
++ cssp.apply_columns.flat (C D : ℕ) (F : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (lin : CLinear cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul F)
+    (loc : ∀ φ ψ : ℕ → ℕ → ℂ, cmot.agree C D φ ψ → F φ = F ψ) (φ : ℕ → ℕ → ℂ) :
+    cssp.apply_columns C D F (ctch.flat D φ) = F φ
+  rw [cssp.apply_columns.unflat C D F lin]
+  apply loc
+  intro k hk a ha
+  rw [cmot.unflat_in C D (ctch.flat D φ) k a hk ha]
+  exact ctch.unflat_flat D φ k a ha
+
+-- Agreement on a finite list of translated columns suffices even if
+-- translation can move forms outside the original coordinate rectangle.
++ cssp.ramified_ext (C D : ℕ) (Z : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (m : ℕ)
+    (hZ : ∀ w < m, CLinear cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul (Z w))
+    (F G : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (hF : CLinear cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul F)
+    (hG : CLinear cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul G)
+    (cols : ∀ i < C * D, F (cssp.rop Z m (cssp.delta C D i)) = G (cssp.rop Z m (cssp.delta C D i)))
+    (φ : ℕ → ℕ → ℂ) (ram : cssp.ramified C D Z m φ) : F φ = G φ
+  obtain ⟨ψ,box,e⟩ := ram
+  have hr := cssp.rop_clinear Z m hZ
+  have lf := cmot.clinear_comp cmot.f0 cmot.fadd cmot.fsmul F (cssp.rop Z m) hF hr
+  have lg := cmot.clinear_comp cmot.f0 cmot.fadd cmot.fsmul G (cssp.rop Z m) hG hr
+  have dec := cssp.box_decomp C D ψ box
+  set b := fun i => cmot.fsmul (ctch.flat D ψ i) (cssp.delta C D i) with hb
+  have l := CLinear.map_vsum cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul (fun x => F (cssp.rop Z m x)) lf (C * D) b
+  have r := CLinear.map_vsum cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul (fun x => G (cssp.rop Z m x)) lg (C * D) b
+  rw [←dec] at l r
+  rw [e,l,r]
+  apply val_mod.vsum_congr
+  intro i hi
+  rw [hb,hr.map_smul,hF.map_smul,hG.map_smul,cols i hi]
+
+-- One lift reads only the declared classes and coordinates. Later lifts
+-- therefore agree at every output, even off the terminal rectangle.
++ ctch.chain_local (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (φ ψ : ℕ → ℕ → ℂ) (h : cmot.agree (C 0) (D 0) φ ψ) (m : ℕ) (hm : 1 ≤ m) :
+    ctch.chain D C aut R J φ m = ctch.chain D C aut R J ψ m
+  have aux : ∀ j : ℕ, ctch.chain D C aut R J φ (j+1) = ctch.chain D C aut R J ψ (j+1)
+    intro j
+    induction j with t ih
+    · rw [ctch.chain_succ,ctch.chain_succ,ctch.chain_zero,ctch.chain_zero]
+      funext l; funext a
+      exact ctch.lift_congr (D 0) (C 0) (aut 0) (R 0) (R (0+1)) (J 0) φ ψ h l a
+    · rw [succ_eq_add_one.nat,ctch.chain_succ D C aut R J φ (t+1),ctch.chain_succ D C aut R J ψ (t+1),ih]
+  have e : m = (m-1)+1 := by omega
+  rw [e]
+  exact aux (m-1)

@@ -1,0 +1,97 @@
+-- Represented isometries automatically have integral inverses away from finitely many primes.
+import modular.finite_source_clearing
+import modular.divided_input_approximation
+import modular.divided_adelic_integral
+
++ cm_finite_phase.represented_list_restricted (E : ℂ → Prop) (x : ℕ → (ℂ → ℝ) → ℂ) (count : ℕ) :
+    (∀ i<count, cm_finite_phase.represented E (x i)) → ∃ B : ℕ, ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → B<p → ∀ i<count, w (x i w)≤1
+  induction count with zero k ih sites
+  · use 0; intro p w pw after i ii; omega
+  · obtain ⟨a,prior⟩ := ih (by intro i ii; exact sites i (by omega))
+    obtain ⟨f,fam,eq⟩ := sites k (by omega); obtain ⟨b,last⟩ := fam.restricted
+    use a+b; intro p w pw after i ii; by_cases early : i<k
+    · exact prior p w pw (by omega) i early
+    · have id : i=k := by omega; rw [id,eq w ⟨p,pw⟩]; exact last p w pw (by omega)
+
++ cmat.represented_integral_above (E : ℂ → Prop) (n : ℕ) (A : (ℂ → ℝ) → Mat n n)
+    (entries : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => A w i j)) :
+    ∃ b : ℕ, ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → b<p → cmat.is_val_int w n (A w)
+  have flat := (cm_adelic.represented_entries E n n A).mpr entries
+  obtain ⟨b,all⟩ := cm_finite_phase.represented_list_restricted E (fun k w => cm_adelic.flatten n A w k) (n*n) flat
+  use b; intro p w pw after i ii j jj; have div := div_mod_unique.nat (i*n+j) n i j (by ring) jj
+  have size := mul_le_mul_right.nat n (i+1) n (by omega); have val := all p w pw after (i*n+j) (by nlinarith)
+  unfold cm_adelic.flatten at val; rw [←div.1,←div.2] at val; exact val
+
++ cmat.represented_finite_gl.of_right_inverse (E : ℂ → Prop) (n : ℕ) (A J : (ℂ → ℝ) → Mat n n)
+    (entries : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => A w i j)) (inv_entries : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => J w i j))
+    (right : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n (A w) (J w)) cmat.id) : cmat.represented_finite_gl E n A
+  refine ⟨entries,?_,?_⟩
+  · intro w fw zero; have det := cmat.det_congr n (cmat.mul n (A w) (J w)) cmat.id (right w fw)
+    rw [cmat.det_mul,cmat.det_id,zero,complex.zero_mul] at det; exact complex.one_ne_zero det.symm
+  · obtain ⟨a,aa⟩ := cmat.represented_integral_above E n A entries; obtain ⟨b,bb⟩ := cmat.represented_integral_above E n J inv_entries
+    use a+b; intro p w pw after
+    have inv := right w ⟨p,pw⟩; exact ⟨aa p w pw (by omega),J w,bb p w pw (by omega),inv,cmat.right_inverse_of_left n (J w) (A w) inv⟩
+
++ cmat.represented_finite_gl.of_right_unitary (E : ℂ → Prop) (closed : ∀ z : ℂ, E z → E (complex.conj z)) (n : ℕ) (A : (ℂ → ℝ) → Mat n n)
+    (entries : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => A w i j)) (unit : cm_adelic.right_unitary n A) : cmat.represented_finite_gl E n A
+  set J := fun w => cmat.adj (A (cm_conj_place w)) with hJ
+  have inv_entries := cmat.adjoint_represented E closed n A J entries (by intro w i ii j jj; rw [hJ])
+  apply cmat.represented_finite_gl.of_right_inverse E n A J entries inv_entries; intro w fw; rw [hJ]; exact unit w
+
+#axioms cm_finite_phase.represented_list_restricted
+#axioms cmat.represented_integral_above
+#axioms cmat.represented_finite_gl.of_right_inverse
+#axioms cmat.represented_finite_gl.of_right_unitary
+
+-- A CM-rational nonsingular Gram matrix can have any Hermitian signature.
+-> cmat.finite_form_isometry (n : ℕ) (H : Mat n n) (A : (ℂ → ℝ) → Mat n n) : Prop :=
+  ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.adj (A (cm_conj_place w))) H) (A w)) H
+
++ cmat.represented_finite_gl.of_isometry (E : ℂ → Prop) (degree : ℕ) (nf : cnf E degree) (closed : ∀ z : ℂ, E z → E (complex.conj z))
+    (n : ℕ) (H : Mat n n) (he : ∀ i<n, ∀ j<n, E (H i j)) (det : cmat.det n H≠complex.zero) (A : (ℂ → ℝ) → Mat n n)
+    (entries : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => A w i j)) (iso : cmat.finite_form_isometry n H A) : cmat.represented_finite_gl E n A
+  set I := cmat.inv n H with hI; have hi := cmat.field_inverse.of_det (E := E) (field := nf.1) (n := n) (A := H) (field_entries := he) (nz := det); rw [←hI] at hi
+  set star := fun w => cmat.adj (A (cm_conj_place w)) with hs
+  have st := cmat.adjoint_represented E closed n A star entries (by intro w i ii j jj; rw [hs])
+  have constant : ∀ a : ℂ, E a → cm_finite_phase.represented E (fun _ => a)
+    intro a ea; use (fun _ => a); exact ⟨cm_finite_phase.family.constant E degree nf a ea,by intro w fw; rfl⟩
+  set K := cmat.place_product n star (fun _ => H) with hK; set J := cmat.place_product n (fun _ => I) K with hJ
+  have ke : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => K w i j)
+    intro i ii j jj; rw [hK]; exact cmat.place_product_represented E degree nf n star (fun _ => H) i j (st i ii) (by intro k kk; exact constant _ (he k kk j jj))
+  have je : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => J w i j)
+    intro i ii j jj; rw [hJ]; exact cmat.place_product_represented E degree nf n (fun _ => I) K i j (by intro k kk; exact constant _ (hi.inverse_entries i ii k kk)) (by intro k kk; exact ke k kk j jj)
+  apply cmat.represented_finite_gl.of_right_inverse E n A J entries je
+  intro w fw; apply cmat.right_inverse_of_left; intro i ii j jj
+  have preserve : cmat.eq_on n (cmat.mul n (K w) (A w)) H := by rw [hK,hs]; exact iso w fw
+  rw [hJ]; unfold cmat.place_product; rw [cmat.mul_assoc,cmat.mul_congr_right n I _ H i j (by intro k kk; exact preserve k kk j jj)]
+  exact hi.left i ii j jj
+
+#axioms cmat.represented_finite_gl.of_isometry
+
+-- The finite Gram matrix for a basis with the positive coordinates first.
+-> cmat.signature_gram (a : ℕ) : ℕ → ℕ → ℂ :=
+  cmat.diag (fun i => if a≤i then complex.neg complex.one else complex.one)
+
++ cmat.signature_gram.regular (E : ℂ → Prop) (field : csubfield E) (n a : ℕ) :
+    (∀ i<n, ∀ j<n, E (cmat.signature_gram a i j)) ∧ cmat.det n (cmat.signature_gram a)≠complex.zero
+  unfold cmat.signature_gram; constructor
+  · intro i ii j jj; unfold cmat.diag; by_cases eq : i=j
+    · rw [if_pos eq]; by_cases neg : a≤i
+      · rw [if_pos neg]; exact field.1.2.2.2.1 _ field.1.2.1
+      · rw [if_neg neg]; exact field.1.2.1
+    · rw [if_neg eq]; exact field.1.1
+  · rw [cmat.det_diag]; apply cprod_c.ne_zero; intro i ii; by_cases neg : a≤i
+    · rw [if_pos neg]; intro zero; have re : complex.re (complex.neg complex.one)=complex.re complex.zero := by rw [zero]
+      norm_num at re
+    · rw [if_neg neg]; exact complex.one_ne_zero
+
++ cmat.represented_finite_gl.of_signature (d N n a : ℕ) (ok : ctp.field_ok d N) (A : (ℂ → ℝ) → Mat n n) :
+    let E := cm_field d N in (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => A w i j)) →
+    cmat.finite_form_isometry n (cmat.signature_gram a) A → cmat.represented_finite_gl E n A
+  intro entries iso; have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have star := cm_field.conj_closed d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have h := cmat.signature_gram.regular (cm_field d N) nf.1 n a
+  exact cmat.represented_finite_gl.of_isometry (cm_field d N) (2*euler_totient N) nf star n (cmat.signature_gram a) h.1 h.2 A entries iso
+
+#axioms cmat.signature_gram.regular
+#axioms cmat.represented_finite_gl.of_signature

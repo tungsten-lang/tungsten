@@ -1,0 +1,56 @@
+-- Permute the rows of a rectangular table and, independently in
+-- each source row, its columns. The empty cases require no padding.
+import choice
+import divmod
+import arith
+
+-> fibre_perm (n : ℕ) (p : ℕ → ℕ) : Prop :=
+  (∀ i<n, p i<n) ∧ ∀ i<n, ∀ j<n, p i=p j → i=j
+
+-> fibre_perm.act (m : ℕ) (p : ℕ → ℕ) (q : ℕ → ℕ → ℕ) (k : ℕ) : ℕ :=
+  p (k/m)*m+q (k/m) (k%m)
+
++ fibre_perm.indices (n m k : ℕ) (h : k<n*m) : k/m<n ∧ k%m<m
+  have pos : 0<m := by nlinarith
+  exact ⟨by nlinarith [div_mul_le.nat k m],mod_lt.nat k m pos⟩
+
++ fibre_perm.digits (n m : ℕ) (p : ℕ → ℕ) (q : ℕ → ℕ → ℕ)
+    (a : fibre_perm n p) (b : ∀ i<n, fibre_perm m (q i)) (k : ℕ) (hk : k<n*m) :
+    fibre_perm.act m p q k<n*m ∧ fibre_perm.act m p q k/m=p (k/m) ∧
+      fibre_perm.act m p q k%m=q (k/m) (k%m)
+  obtain ⟨hi,hj⟩ := fibre_perm.indices n m k hk
+  have x := a.1 _ hi; have y := (b _ hi).1 _ hj
+  unfold fibre_perm.act
+  have h := div_mod_unique.nat (p (k/m)*m+q (k/m) (k%m)) m (p (k/m)) (q (k/m) (k%m)) (by ring) y
+  exact ⟨by nlinarith,h.1.symm,h.2.symm⟩
+
++ fibre_perm.combine (n m : ℕ) (p : ℕ → ℕ) (q : ℕ → ℕ → ℕ)
+    (a : fibre_perm n p) (b : ∀ i<n, fibre_perm m (q i)) :
+    fibre_perm (n*m) (fibre_perm.act m p q)
+  constructor
+  · intro k hk; exact (fibre_perm.digits n m p q a b k hk).1
+  intro k hk l hl e
+  have x := (fibre_perm.digits n m p q a b k hk).2
+  have y := (fibre_perm.digits n m p q a b l hl).2
+  have u := fibre_perm.indices n m k hk
+  have v := fibre_perm.indices n m l hl
+  have i := a.2 _ u.1 _ v.1 (by rw [←x.1,←y.1,e])
+  have j := (b _ v.1).2 _ u.2 _ v.2 (by rw [←y.2,←e,x.2,i])
+  have d := div_add_mod.nat k m
+  rw [i,j,div_add_mod.nat l m] at d; exact d.symm
+
+-- The inner permutation may be specified by a relation only.
++ fibre_perm.lift (n m : ℕ) (p : ℕ → ℕ) (a : fibre_perm n p) (R : ℕ → ℕ → ℕ → Prop)
+    (ex : ∀ i<n, ∃ q, fibre_perm m q ∧ ∀ j<m, R i j (q j)) :
+    ∃ s, fibre_perm (n*m) s ∧ ∀ k<n*m,
+      s k/m=p (k/m) ∧ R (k/m) (k%m) (s k%m)
+  set q := fun i => choice (fun h => fibre_perm m h ∧ ∀ j<m, R i j (h j)) with eq
+  have step : ∀ i<n, fibre_perm m (q i) ∧ ∀ j<m, R i j (q i j)
+    intro i hi; rw [eq]; exact choice.spec _ (ex i hi)
+  have b : ∀ i<n, fibre_perm m (q i) := by intro i hi; exact (step i hi).1
+  refine ⟨fibre_perm.act m p q,fibre_perm.combine n m p q a b,?_⟩
+  intro k hk
+  have d := fibre_perm.digits n m p q a b k hk
+  have r := fibre_perm.indices n m k hk
+  refine ⟨d.2.1,?_⟩
+  rw [d.2.2]; exact (step _ r.1).2 _ r.2

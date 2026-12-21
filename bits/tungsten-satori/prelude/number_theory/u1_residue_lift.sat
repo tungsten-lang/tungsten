@@ -1,0 +1,219 @@
+-- Rational representatives for local norm-one ideles at the residue level.
+import number_theory.hecke_u1
+import number_theory.nf_residue
+
+-> cu1_local.near (w : ℂ → ℝ) (u t : ℂ) : Prop := w (complex.sub u t)<w t
+
+private + u1_sub_symm (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a b : ℂ) :
+    w (complex.sub a b)=w (complex.sub b a)
+  have eq : complex.sub a b=complex.neg (complex.sub b a) := by ring
+  rw [eq,cpadic_place.neg p w pw]
+
++ cu1_local.near.value (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (u t : ℂ) (near : cu1_local.near w u t) :
+    w u=w t
+  unfold cu1_local.near at near
+  have back := u1_sub_symm p w pw t u
+  have a := nfres.add_le p w pw (complex.sub u t) t (w t) (by linarith) (by linarith)
+  have add : complex.add (complex.sub u t) t=u := by ring
+  rw [add] at a
+  by_contra lt
+  have eq : complex.add (complex.sub t u) u=t := by ring
+  have b := nfres.add_lt p w pw (complex.sub t u) u (w t) (by rw [back]; exact near) (by linarith)
+  rw [eq] at b; linarith
+
++ cu1_local.near.common (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (x y t : ℂ)
+    (a : cu1_local.near w x t) (b : cu1_local.near w y t) : cu1_local.near w x y
+  have eq := cu1_local.near.value p w pw y t b
+  unfold cu1_local.near at a b ⊢; rw [eq]
+  have c := nfres.sub_lt p w pw (complex.sub x t) (complex.sub y t) (w t) a b
+  have d : complex.sub (complex.sub x t) (complex.sub y t)=complex.sub x y := by ring
+  rw [d] at c; exact c
+
++ cu1_local.near.principal (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (x y : ℂ)
+    (yn : y≠complex.zero) (near : cu1_local.near w x y) :
+    nfres.cong w (complex.mul x (complex.inv y)) complex.one
+  have pos := pw.2.2 y yn
+  have eq : complex.sub (complex.mul x (complex.inv y)) complex.one=complex.mul (complex.sub x y) (complex.inv y)
+    have e := complex.mul_inv_cancel y yn; rw [←e]; ring
+  unfold nfres.cong; rw [eq,cpadic_place.mul p w pw,cpadic_place.inv p w pw y yn]
+  unfold cu1_local.near at near
+  have hp : (1/w y)*w y=1 := by field_simp
+  have nn : 0<1/w y := by exact div_pos.real 1 (w y) (by linarith) pos
+  nlinarith
+
++ cu1_local.lift_split (E : ℂ → Prop) (rank p : ℕ) (nf : cnf E rank) (closed : ∀ z : ℂ, E z → E (complex.conj z))
+    (w : ℂ → ℝ) (pw : cpadic_place p w) (split : ¬cnf_same E w (cplace_conj w))
+    (t : ℂ) (mem : E t) (nz : t≠complex.zero) :
+    ∃ u : ℂ, cu1 E u ∧ cu1_local.near w u t
+  set v := cplace_conj w with hv
+  have pv : cpadic_place p v := by rw [hv]; exact cpadic_place.conj p w pw
+  set den := 2+w (complex.sub t complex.one)+v (complex.sub t complex.one) with hd
+  have a0 := cpadic_place.nonneg p w pw (complex.sub t complex.one)
+  have b0 := cpadic_place.nonneg p v pv (complex.sub t complex.one)
+  have dp : 0<den := by rw [hd]; linarith
+  have tp := pw.2.2 t nz
+  set m := min (w t) 1 with hm
+  have mpos : 0<m := by rw [hm]; exact lt_min.real (w t) 1 0 tp (by linarith)
+  set eps := m/den with he
+  have ep : 0<eps := by rw [he]; exact div_pos.real m den mpos dp
+  have prod : eps*den=m := by rw [he]; field_simp
+  have le_t : m≤w t := by rw [hm]; exact min_le_left.real _ _
+  have le_1 : m≤1 := by rw [hm]; exact min_le_right.real _ _
+  set V := fun i => if i=0 then w else v with hV
+  have first : V 0=w := by rw [hV,if_pos (by decide)]
+  have second : V 1=v := by rw [hV,if_neg (by decide)]
+  have places : ∀ j<2, cpadic_place p (V j)
+    intro j jj; by_cases zero : j=0
+    · rw [zero,first]; exact pw
+    · have one : j=1 := by omega; rw [one,second]; exact pv
+  have compatible : ∀ j<2, ∀ k<2, j=0 → cnf_same E (V j) (V k) → k=0
+    intro j jj k kk jz same; by_contra no
+    have one : k=1 := by omega; rw [jz,one,first,second] at same; exact split same
+  obtain ⟨x,ex,here,there⟩ := cnf.approx E rank nf 2 (fun _ => p) V places (fun j => j=0) compatible eps ep
+  have near := here 0 (by decide) (by rfl); rw [first] at near
+  have small := there 1 (by decide) (by decide); rw [second] at small
+  set a := complex.add complex.one (complex.mul (complex.sub t complex.one) x) with ha
+  have ea : E a
+    rw [ha]; exact nf.1.1.2.2.1 _ _ nf.1.1.2.1 (nf.1.1.2.2.2.2 _ _ (csubring.sub_mem E nf.1.1 _ _ mem nf.1.1.2.1) ex)
+  have e1 : complex.sub a t=complex.mul (complex.sub t complex.one) (complex.sub x complex.one) := by rw [ha]; ring
+  have e2 : complex.sub a complex.one=complex.mul (complex.sub t complex.one) x := by rw [ha]; ring
+  have diff : w (complex.sub a t)<w t
+    rw [e1,cpadic_place.mul p w pw]; rw [hd] at prod; nlinarith
+  have diffc : v (complex.sub a complex.one)<1
+    rw [e2,cpadic_place.mul p v pv]; rw [hd] at prod; nlinarith
+  have vc : v a=1
+    have val := cu1_local.near.value p v pv a complex.one (by unfold cu1_local.near; rw [cpadic_place.one p v pv]; exact diffc)
+    rw [cpadic_place.one p v pv] at val; exact val
+  have ca : w (complex.conj a)=1 := by rw [←vc,hv]; rfl
+  have az : a≠complex.zero := by intro bad; rw [bad,cpadic_place.zero p v pv] at vc; linarith
+  have cn := complex.conj_ne_zero a az
+  use complex.mul a (complex.inv (complex.conj a))
+  refine ⟨cu1.of_quot E nf.1 closed a ea az,?_⟩
+  have cq : w (complex.sub complex.one (complex.conj a))<1
+    rw [u1_sub_symm p w pw complex.one (complex.conj a)]
+    have law : complex.sub (complex.conj a) complex.one=complex.conj (complex.sub a complex.one)
+      rw [complex.conj_sub,complex.conj_one]
+    rw [law]; rw [hv] at diffc; exact diffc
+  have bt : w (complex.mul t (complex.sub complex.one (complex.conj a)))<w t
+    rw [cpadic_place.mul p w pw]; nlinarith
+  have add := nfres.add_lt p w pw (complex.sub a t) (complex.mul t (complex.sub complex.one (complex.conj a))) (w t) diff bt
+  have balance : complex.sub (complex.mul a (complex.inv (complex.conj a))) t=
+      complex.mul (complex.add (complex.sub a t) (complex.mul t (complex.sub complex.one (complex.conj a)))) (complex.inv (complex.conj a))
+    have eq : complex.mul (complex.mul t (complex.conj a)) (complex.inv (complex.conj a))=t
+      rw [complex.mul_assoc,complex.mul_inv_cancel _ cn,complex.mul_one]
+    have step : complex.sub (complex.mul a (complex.inv (complex.conj a))) t=
+      complex.sub (complex.mul a (complex.inv (complex.conj a))) (complex.mul (complex.mul t (complex.conj a)) (complex.inv (complex.conj a))) := by rw [eq]
+    rw [step]; ring
+  unfold cu1_local.near; rw [balance,cpadic_place.mul p w pw,cpadic_place.inv p w pw _ cn,ca]; linarith
+
+#axioms cu1_local.near.value
+#axioms cu1_local.near.common
+#axioms cu1_local.near.principal
+#axioms cu1_local.lift_split
+
+
++ cu1_local.near.refl (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (t : ℂ) (nz : t≠complex.zero) :
+    cu1_local.near w t t
+  unfold cu1_local.near; rw [complex.sub_self,cpadic_place.zero p w pw]
+  exact pw.2.2 t nz
+
++ cu1_local.near.mul (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a b x y : ℂ)
+    (xn : x≠complex.zero) (yn : y≠complex.zero) (ax : cu1_local.near w a x) (byy : cu1_local.near w b y) :
+    cu1_local.near w (complex.mul a b) (complex.mul x y)
+  have eq := cu1_local.near.value p w pw a x ax
+  have h1 : w (complex.mul a (complex.sub b y))<w x*w y
+    rw [cpadic_place.mul p w pw,eq]; unfold cu1_local.near at byy
+    nlinarith [pw.2.2 x xn]
+  have h2 : w (complex.mul (complex.sub a x) y)<w x*w y
+    rw [cpadic_place.mul p w pw]; unfold cu1_local.near at ax
+    nlinarith [pw.2.2 y yn]
+  have e : complex.sub (complex.mul a b) (complex.mul x y)=
+    complex.add (complex.mul a (complex.sub b y)) (complex.mul (complex.sub a x) y) := by ring
+  unfold cu1_local.near; rw [e,cpadic_place.mul p w pw x y]
+  exact nfres.add_lt p w pw _ _ _ h1 h2
+
++ cu1_local.near.conj_inv (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a t : ℂ)
+    (an : a≠complex.zero) (tn : t≠complex.zero) (near : cu1_local.near (cplace_conj w) a t) :
+    cu1_local.near w (complex.conj (complex.inv a)) (complex.conj (complex.inv t))
+  have cv := cpadic_place.conj p w pw
+  have eq := cu1_local.near.value p (cplace_conj w) cv a t near
+  set v := cplace_conj w with hv
+  have e : complex.sub (complex.inv a) (complex.inv t)=complex.mul (complex.sub t a) (complex.mul (complex.inv a) (complex.inv t))
+    have ea := complex.mul_inv_cancel a an
+    have et := complex.mul_inv_cancel t tn
+    have e1 : complex.mul (complex.mul t (complex.inv a)) (complex.inv t)=complex.inv a
+      have q : complex.mul (complex.mul t (complex.inv a)) (complex.inv t)=complex.mul (complex.mul t (complex.inv t)) (complex.inv a) := by ring
+      rw [q,et,complex.one_mul]
+    have e2 : complex.mul (complex.mul a (complex.inv a)) (complex.inv t)=complex.inv t := by rw [ea,complex.one_mul]
+    have q : complex.mul (complex.sub t a) (complex.mul (complex.inv a) (complex.inv t))=
+      complex.sub (complex.mul (complex.mul t (complex.inv a)) (complex.inv t)) (complex.mul (complex.mul a (complex.inv a)) (complex.inv t)) := by ring
+    rw [q,e1,e2]
+  have pv : cpadic_place p v := by rw [hv]; exact cv
+  have tp := pv.2.2 t tn
+  have ip : 0<1/v t := div_pos.real 1 (v t) (by linarith) tp
+  have canc : (1/v t)*v t=1 := by field_simp
+  have nn : 0<(1/v t)*(1/v t) := mul_pos.real _ _ ip ip
+  have lt : v (complex.sub (complex.inv a) (complex.inv t))<v (complex.inv t)
+    rw [e,cpadic_place.mul p v pv,cpadic_place.mul p v pv,cpadic_place.inv p v pv a an,cpadic_place.inv p v pv t tn,eq,u1_sub_symm p v pv t a]
+    unfold cu1_local.near at near
+    have h : v (complex.sub a t)*((1/v t)*(1/v t))<v t*((1/v t)*(1/v t)) := mul_lt_mul_of_pos_right.real _ _ _ near nn
+    have right : v t*((1/v t)*(1/v t))=1/v t
+      rw [←mul_assoc.real,mul_comm.real (v t) (1/v t),canc,one_mul.real]
+    rw [right] at h; exact h
+  unfold cu1_local.near; rw [←complex.conj_sub]; rw [hv] at lt; exact lt
+
++ checke_u1.nu_near (E : ℂ → Prop) (field : csubfield E) (r p : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (char : checke_u1 E r J phi e C nu psi)
+    (w : ℂ → ℝ) (pw : cpadic_place p w) (a b : ℂ) (ea : cu1 E a) (eb : cu1 E b) (near : cu1_local.near w a b) :
+    nu w a=nu w b
+  set u := complex.mul a (complex.inv b) with hu
+  have eu : cu1 E u := by rw [hu]; exact cu1.mul E field a (complex.inv b) ea (cu1.inv E field b eb)
+  have nz := cu1.ne_zero E b eb
+  have appr := cu1_local.near.principal p w pw a b nz near; rw [←hu] at appr
+  have unit : w u=1
+    have e := cu1_local.near.value p w pw u complex.one (by unfold cu1_local.near; rw [cpadic_place.one p w pw]; exact appr)
+    rw [cpadic_place.one p w pw] at e; exact e
+  have integral : ∀ v : ℂ → ℝ, cfin_place v → v u=1 → nfres.cong v u complex.one → psi v u=complex.one
+    intro v fv unit cong
+    have h := char.psi_char v fv
+    rw [h.2.2 u complex.one eu.1 field.1.2.1 unit cong]; exact h.1
+  have local : nu w u=complex.one
+    by_cases fixed : cnf_same E w (cplace_conj w)
+    · rw [char.tame_inert w ⟨p,pw⟩ fixed u eu]; exact integral w ⟨p,pw⟩ unit appr
+    · have vc := cpadic_place.conj p w pw
+      have eq := cu1.val_conj E p w pw u eu
+      rw [unit,mul_one.real] at eq
+      have nc := cu1.ne_zero E u eu
+      have conj_eq : complex.conj u=complex.inv u := (cu1.inv_eq_conj E u eu).symm
+      have diff : complex.sub (complex.inv u) complex.one=complex.mul (complex.sub complex.one u) (complex.inv u)
+        have step : complex.sub (complex.inv u) complex.one=
+          complex.sub (complex.inv u) (complex.mul u (complex.inv u)) := by rw [complex.mul_inv_cancel u nc]
+        rw [step]; ring
+      have other : nfres.cong (cplace_conj w) u complex.one
+        unfold nfres.cong; rw [cplace_conj.apply,complex.conj_sub,complex.conj_one,conj_eq,diff,cpadic_place.mul p w pw,cpadic_place.inv p w pw _ nc,unit,u1_sub_symm p w pw complex.one u]
+        unfold nfres.cong at appr; nlinarith
+      rw [char.tame_split w ⟨p,pw⟩ fixed u eu unit,integral w ⟨p,pw⟩ unit appr,integral (cplace_conj w) ⟨p,vc⟩ eq other,complex.one_mul]
+  have eq : complex.mul u b=a := by rw [hu,complex.mul_assoc,complex.inv_mul_cancel b nz,complex.mul_one]
+  have value := char.nu_mul w ⟨p,pw⟩ u b eu eb
+  rw [eq,local,complex.one_mul] at value; exact value
+
+#axioms cu1_local.near.refl
+#axioms cu1_local.near.mul
+#axioms cu1_local.near.conj_inv
+#axioms checke_u1.nu_near
+
+
+-> cu1_local.eval (E : ℂ → Prop) (nu : (ℂ → ℝ) → ℂ → ℂ) (w : ℂ → ℝ) (z : ℂ) : ℂ :=
+  nu w (choice (fun a : ℂ => cu1 E a ∧ cu1_local.near w a z))
+
++ cu1_local.eval.of_lift (E : ℂ → Prop) (field : csubfield E) (r p : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (char : checke_u1 E r J phi e C nu psi)
+    (w : ℂ → ℝ) (pw : cpadic_place p w) (z a : ℂ) (ea : cu1 E a) (near : cu1_local.near w a z) :
+    cu1_local.eval E nu w z=nu w a
+  have exists : ∃ b : ℂ, cu1 E b ∧ cu1_local.near w b z := ⟨a,ea,near⟩
+  have b := choice.spec (fun b : ℂ => cu1 E b ∧ cu1_local.near w b z) exists
+  have dist := cu1_local.near.common p w pw (choice (fun b : ℂ => cu1 E b ∧ cu1_local.near w b z)) a z b.2 near
+  unfold cu1_local.eval
+  exact checke_u1.nu_near E field r p J phi e C nu psi char w pw _ a b.1 ea dist
+
+#axioms cu1_local.eval.of_lift

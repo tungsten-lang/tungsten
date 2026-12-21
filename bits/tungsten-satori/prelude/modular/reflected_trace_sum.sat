@@ -1,0 +1,28 @@
+-- Evaluate the late diagonal entries by reflection and
+-- reversing the order in the finite sum.
+import modular.rectangular_trace_cut
+
++ bframe.adjoint.diagonal (k : ℕ) (N : ℂ) (D A B : ℕ → ℕ → ℂ) (nz : N≠complex.zero)
+    (d : bframe.adjoint k N D D) (h : bframe.adjoint k N A B)
+    (j : ℕ) (hj : j<2*k+2) :
+    cmat.mul (2*k+2) D A j j=complex.conj (cmat.mul (2*k+2) B D (bframe.reverse k j) (bframe.reverse k j))
+  have a : ∀ i<2*k+2, bframe.reverse k i<2*k+2 := by intro i hi; exact (bframe.reverse.spec k i hi).1
+  have e : ∀ i<2*k+2, bframe.reverse k (bframe.reverse k i)=i := by intro i hi; exact (bframe.reverse.spec k i hi).2.1
+  have v := csum.bij (2*k+2) (bframe.reverse k) (bframe.reverse k)
+    (fun i => complex.mul (B (bframe.reverse k j) i) (D i (bframe.reverse k j))) a a e e
+  unfold cmat.mul; rw [←v,csum.conj]; apply csum.congr
+  intro i hi; rw [bframe.adjoint.product k N D A B nz d h i j hi hj,complex.mul_comm]
+
++ bframe.adjoint.tail (k : ℕ) (N : ℂ) (D A B : ℕ → ℕ → ℂ) (nz : N≠complex.zero)
+    (d : bframe.adjoint k N D D) (h : bframe.adjoint k N A B) :
+    csum k (fun r => cmat.mul (2*k+2) D A (k+2+r) (k+2+r))=
+      complex.conj (csum k (fun i => cmat.mul (2*k+2) B D (1+i) (1+i)))
+  have a : ∀ i<k, k-1-i<k := by intro i hi; omega
+  have e : ∀ i<k, k-1-(k-1-i)=i := by intro i hi; omega
+  have v := csum.bij k (fun i => k-1-i) (fun i => k-1-i)
+    (fun i => cmat.mul (2*k+2) B D (1+i) (1+i)) a a e e
+  rw [←v,csum.conj]; apply csum.congr; intro i hi
+  have u : bframe.reverse k (k+2+i)=1+(k-1-i)
+    unfold bframe.reverse; rw [if_neg (by omega)]; omega
+  have t := bframe.adjoint.diagonal k N D A B nz d h (k+2+i) (by omega)
+  rw [u] at t; exact t

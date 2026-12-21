@@ -1,0 +1,79 @@
+-- A matrix preserving a unimodular form has integral inverse
+-- once both it and its conjugate transpose are integral.
+import modular.finite_metric_transport
+import modular.graded_reindex
+
++ cmat.is_val_gl.of_metric (w : ℂ → ℝ) (hv : is_ultrametric_norm w) (n : ℕ)
+    (M A B : ℕ → ℕ → ℂ) (m : cmat.is_val_gl w n M)
+    (a : cmat.is_val_int w n A) (b : cmat.is_val_int w n B)
+    (e : cmat.eq_on n (cmat.mul n B (cmat.mul n M A)) M) :
+    cmat.is_val_gl w n A
+  obtain ⟨I,intg,_,left⟩ := m.2
+  have p := cmat.is_val_int_mul w hv n B M b m.1
+  have q := cmat.is_val_int_mul w hv n I _ intg p
+  have inv : cmat.eq_on n (cmat.mul n (cmat.mul n I (cmat.mul n B M)) A) cmat.id
+    intro i hi j hj
+    have c : ∀ k<n, cmat.mul n (cmat.mul n B M) A k j=M k j
+      intro k hk; rw [cmat.mul_assoc]; exact e k hk j hj
+    rw [cmat.mul_assoc,cmat.mul_congr_right n _ _ _ i j c]
+    exact left i hi j hj
+  exact ⟨a,cmat.mul n I (cmat.mul n B M),q,cmat.right_inverse_of_left n A _ inv,inv⟩
+
++ frame_ring.compact.of_metric (n : ℕ) (M A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (m : frame_ring.compact n M) (intg : ∀ w, cfin_place w → cmat.is_val_int w n (A w))
+    (e : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (frame_ring.star_mat A w) (cmat.mul n (M w) (A w))) (M w)) :
+    frame_ring.compact n A
+  intro w fw; obtain ⟨p,pw⟩ := fw
+  refine cmat.is_val_gl.of_metric w (cpadic_place.ultrametric p w pw) n (M w) (A w) (frame_ring.star_mat A w) (m w ⟨p,pw⟩) (intg w ⟨p,pw⟩) ?_ (e w ⟨p,pw⟩)
+  intro i hi j hj; exact intg _ (frame_ring.at_conj w ⟨p,pw⟩) j hj i hi
+
++ cuwa.reindex.compact (n : ℕ) (σ : ℕ → ℕ) (s : cuwa.reindex n σ)
+    (w : ℂ → ℝ) (hv : is_ultrametric_norm w) :
+    cmat.is_val_gl w n (cuwa.rows σ cmat.id) ∧ cmat.is_val_gl w n (cuwa.cols σ cmat.id)
+  have h := cmat.is_val_int_id w hv n
+  have l : cmat.is_val_int w n (cuwa.rows σ cmat.id) := by intro i hi j hj; exact h _ (s.bound i hi) j hj
+  have r : cmat.is_val_int w n (cuwa.cols σ cmat.id) := by intro i hi j hj; exact h i hi _ (s.bound j hj)
+  have e := cuwa.reindex.inverse n σ s cmat.id cmat.id (by intro i hi j hj; exact cmat.mul_id_left n _ i j hi)
+  have rev := cmat.right_inverse_of_left n (cuwa.cols σ cmat.id) (cuwa.rows σ cmat.id) e
+  exact ⟨⟨l,cuwa.cols σ cmat.id,r,e,rev⟩,⟨r,cuwa.rows σ cmat.id,l,rev,e⟩⟩
+
++ cuwa.reindex.position_gl (n : ℕ) (σ : ℕ → ℕ) (s : cuwa.reindex n σ)
+    (w : ℂ → ℝ) (hv : is_ultrametric_norm w) (J T U : ℕ → ℕ → ℂ)
+    (gl : cmat.is_val_gl w n (cuwa.position n J T U)) :
+    cmat.is_val_gl w n (cuwa.position n (cuwa.rows σ J) (cuwa.cols σ T) U)
+  obtain ⟨l,r⟩ := cuwa.reindex.compact n σ s w hv
+  have a := cmat.is_val_gl_mul w hv n _ _ l gl
+  have b := cmat.is_val_gl_mul w hv n _ _ a r
+  refine cmat.is_val_gl_congr w n _ _ ?_ b
+  intro i hi j hj
+  change cmat.mul n (cmat.mul n (cuwa.rows σ cmat.id) (cuwa.position n J T U)) cmat.id i (σ j)=cuwa.position n J T U (σ i) (σ j)
+  rw [cmat.mul_id_right n _ i _ (s.bound j hj)]
+  exact cmat.mul_id_left n (cuwa.position n J T U) (σ i) (σ j) (s.bound i hi)
+
++ cuwa.position.gl (n : ℕ) (w : ℂ → ℝ) (hv : is_ultrametric_norm w) (J T A : ℕ → ℕ → ℂ)
+    (gl : cmat.is_val_gl w n T) (inv : cmat.eq_on n (cmat.mul n T J) cmat.id) (a : cmat.is_val_gl w n A) :
+    cmat.is_val_gl w n (cuwa.position n J T A)
+  have eq := cmat.inv_eq_of_mul_id n T J (cmat.is_val_gl_det_ne_zero w hv n T gl) inv
+  have l := cmat.is_val_gl_congr w n _ _ (cmat.eq_on_symm n _ _ eq) (cmat.is_val_gl_inv w hv n T gl)
+  exact cmat.is_val_gl_mul w hv n _ _ (cmat.is_val_gl_mul w hv n J A l a) gl
+
++ cuwa.position.gl_iff (n : ℕ) (w : ℂ → ℝ) (hv : is_ultrametric_norm w) (J T A : ℕ → ℕ → ℂ)
+    (gl : cmat.is_val_gl w n T) (inv : cmat.eq_on n (cmat.mul n T J) cmat.id) :
+    cmat.is_val_gl w n (cuwa.position n J T A) ↔ cmat.is_val_gl w n A
+  constructor
+  · intro h
+    have eq := cmat.inv_eq_of_mul_id n T J (cmat.is_val_gl_det_ne_zero w hv n T gl) inv
+    have l := cmat.is_val_gl_congr w n _ _ (cmat.eq_on_symm n _ _ eq) (cmat.is_val_gl_inv w hv n T gl)
+    have a := cuwa.position.gl n w hv T J _ l (cmat.right_inverse_of_left n J T inv) h
+    exact cmat.is_val_gl_congr w n _ _ (cuwa.position.undo n T J A inv) a
+  · intro h; exact cuwa.position.gl n w hv J T A gl inv h
+
++ cuwa.position.compose (n : ℕ) (J T L R U : ℕ → ℕ → ℂ) :
+    cuwa.position n (cmat.mul n J L) (cmat.mul n R T) U=
+      cuwa.position n J T (cuwa.position n L R U)
+  funext i; funext j; unfold cuwa.position
+  have h : cmat.mul n (cmat.mul n J L) U=cmat.mul n J (cmat.mul n L U)
+    funext a; funext b; rw [cmat.mul_assoc]
+  have k : cmat.mul n (cmat.mul n J (cmat.mul n L U)) R=cmat.mul n J (cmat.mul n (cmat.mul n L U) R)
+    funext a; funext b; rw [cmat.mul_assoc]
+  rw [h,←cmat.mul_assoc n _ R T,k]

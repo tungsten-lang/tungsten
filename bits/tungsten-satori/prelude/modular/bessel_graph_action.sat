@@ -1,0 +1,94 @@
+-- Weyl action in a fixed orthonormal basis, on the head of a
+-- string block. Multiplicativity also holds away from the unitary group.
+import modular.bessel_phase_product
+import modular.graded_block_action
+import modular.schur_commutant
+import modular.bessel_generators
+
+-> schur.based (b : ℕ) (κ : ℕ → ℕ) (e : ℤ) (B A : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.in_basis (schur.dim b κ) B (schur.weyl_rep b κ e A)
+
++ schur.based.product (b : ℕ) (κ : ℕ → ℕ) (e : ℤ) (B : ℕ → ℕ → ℂ) (nz : cmat.det (schur.dim b κ) B≠complex.zero)
+    (A D C : ℕ → ℕ → ℂ) (eq : cmat.eq_on b C (cmat.mul b A D)) :
+    cmat.eq_on (schur.dim b κ) (schur.based b κ e B C)
+      (cmat.mul (schur.dim b κ) (schur.based b κ e B A) (schur.based b κ e B D))
+  unfold schur.based
+  apply cmat.in_basis.product (schur.dim b κ) B _ _ _ nz
+  intro i hi j hj; rw [←schur.weyl_rep_mul b κ e A D i j hi hj]
+  unfold schur.weyl_rep
+  rw [cmat.det_congr b C (cmat.mul b A D) (fun r hr s hs => eq r hr s hs),schur.mat_congr b κ C (cmat.mul b A D) (fun r hr s hs => eq r hr s hs) i j hi hj]
+
++ schur.based.one (b : ℕ) (κ : ℕ → ℕ) (e : ℤ) (B : ℕ → ℕ → ℂ) (nz : cmat.det (schur.dim b κ) B≠complex.zero) :
+    cmat.eq_on (schur.dim b κ) (schur.based b κ e B cmat.id) cmat.id
+  unfold schur.based; apply cmat.in_basis.one (schur.dim b κ) B _ nz
+  intro i hi j hj; exact schur.weyl_rep_one b κ e i j hi hj
+
++ schur.based.inverse (b : ℕ) (κ : ℕ → ℕ) (e : ℤ) (B : ℕ → ℕ → ℂ)
+    (basis : cmat.metric_basis (schur.dim b κ) (schur.weyl_gram b κ) B)
+    (U V : ℕ → ℕ → ℂ) (unit : cmat.is_unitary b cmat.id U)
+    (back : cmat.eq_on b (cmat.mul b V U) cmat.id) :
+    cmat.eq_on (schur.dim b κ) (cmat.adj (schur.based b κ e B V)) (schur.based b κ e B U)
+  have rep : cmat.is_unitary (schur.dim b κ) cmat.id (schur.based b κ e B U)
+    unfold schur.based
+    exact cmat.in_basis.unitary _ _ _ _ basis (schur.weyl_rep_is_unitary b κ e U unit)
+  have prod := schur.based.product b κ e B basis.1 V U cmat.id (cmat.eq_on_symm b _ _ back)
+  have one := schur.based.one b κ e B basis.1
+  set m := schur.dim b κ with hm
+  set A := schur.based b κ e B U with hA
+  set D := schur.based b κ e B V with hD
+  have adj := cmat.unitary_adj_mul_eq_id m A rep
+  have inv := cmat.right_inverse_of_left m A (cmat.adj A) adj
+  have left : cmat.eq_on m (cmat.mul m D A) cmat.id
+    intro i hi j hj; rw [←prod i hi j hj,one i hi j hj]
+  have eq : cmat.eq_on m D (cmat.adj A)
+    intro i hi j hj
+    rw [←cmat.mul_id_right m D i j hj,←cmat.mul_congr_right m D (cmat.mul m A (cmat.adj A)) cmat.id i j (fun k hk => inv k hk j hj)]
+    rw [←cmat.mul_assoc,cmat.mul_congr_left m _ cmat.id (cmat.adj A) i j (left i hi),cmat.mul_id_left m _ i j hi]
+  intro i hi j hj
+  have h : cmat.adj D i j=cmat.adj (cmat.adj A) i j
+    unfold cmat.adj; rw [eq j hj i hi]; rfl
+  rw [h,cmat.adj_adj]
+
++ fprec.arch_phase.product (n b k : ℕ) (len : b+k<n) (z : ℂ) (A D : ℕ → ℕ → ℂ)
+    (a : cuwa.string_block n b k A) (d : cuwa.string_block n b k D) :
+    fprec.arch_phase b k z (cmat.mul n A D)=complex.mul (fprec.arch_phase b k z A) (fprec.arch_phase b k z D)
+  unfold fprec.arch_phase fprec.trace_wave
+  rw [fprec.adjacent.add n b k len A D a d,complex.left_distrib,complex.conj_add,←pfr.e_add]
+  congr 1; ring
+
++ fprec.arch_phase.head (b k : ℕ) (z : ℂ) (A : ℕ → ℕ → ℂ) :
+    fprec.arch_phase b k z (cmat.block_diag b A cmat.id)=complex.one
+  have nil : fprec.adjacent b k (cmat.block_diag b A cmat.id)=complex.zero
+    unfold fprec.adjacent; apply csum.zero_of_all_zero; intro i hi
+    unfold cmat.block_diag
+    rw [if_neg (by omega),if_neg (by omega)]; unfold cmat.id; rw [if_neg (by omega)]
+  have zero : complex.add complex.zero (complex.conj complex.zero)=complex.zero := by apply complex.ext <;> simp
+  unfold fprec.arch_phase fprec.trace_wave; rw [nil,complex.mul_zero,zero,pfr.e_zero]
+
+-> bgraph.response (b k : ℕ) (κ : ℕ → ℕ) (e : ℤ) (B : ℕ → ℕ → ℂ) (z : ℂ) : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ :=
+  cuwa.response (schur.based b κ e B) (fprec.arch_phase b k z)
+
++ bgraph.response.product (n b k : ℕ) (len : b+k<n) (κ : ℕ → ℕ) (e : ℤ) (B : ℕ → ℕ → ℂ)
+    (nz : cmat.det (schur.dim b κ) B≠complex.zero) (z : ℂ) (A D : ℕ → ℕ → ℂ)
+    (a : cuwa.string_block n b k A) (d : cuwa.string_block n b k D) :
+    let R := bgraph.response b k κ e B z in
+    cmat.eq_on (schur.dim b κ) (R (cmat.mul n A D)) (cmat.mul (schur.dim b κ) (R D) (R A))
+  have head := cuwa.string_block.project n b k (by omega) A D a d
+  have rep := schur.based.product b κ e B nz A D (cmat.mul n A D) head
+  have phase := fprec.arch_phase.product n b k len z A D a d
+  intro i hi j hj; unfold bgraph.response cuwa.response
+  rw [cmat.scalar_multiple.product,←cmat.adj_mul]
+  unfold cmat.scalar_multiple cmat.adj; rw [rep j hj i hi,phase]; ring
+
++ bgraph.response.head (b k : ℕ) (κ : ℕ → ℕ) (e : ℤ) (B : ℕ → ℕ → ℂ)
+    (basis : cmat.metric_basis (schur.dim b κ) (schur.weyl_gram b κ) B)
+    (z : ℂ) (U : ℕ → ℕ → ℂ) (unit : cmat.is_unitary b cmat.id U) :
+    cmat.eq_on (schur.dim b κ) (bgraph.response b k κ e B z (cmat.block_diag b (cmat.adj U) cmat.id)) (schur.based b κ e B U)
+  have back : cmat.eq_on b (cmat.mul b (cmat.block_diag b (cmat.adj U) cmat.id) U) cmat.id
+    have eq : cmat.eq_on b (cmat.block_diag b (cmat.adj U) cmat.id) (cmat.adj U)
+      intro i hi j hj; unfold cmat.block_diag; rw [if_pos hi,if_pos hj]
+    intro i hi j hj
+    rw [cmat.mul_congr_left b _ _ U i j (eq i hi),cmat.unitary_adj_mul_eq_id b U unit i hi j hj]
+  intro i hi j hj; unfold bgraph.response cuwa.response cmat.scalar_multiple
+  rw [fprec.arch_phase.head,complex.one_mul]
+  exact schur.based.inverse b κ e B basis U _ unit back i hi j hj

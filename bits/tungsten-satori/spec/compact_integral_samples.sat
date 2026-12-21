@@ -1,0 +1,3 @@
+import modular.compact_integral_samples
+
+#axioms dsnear.integrals.samples

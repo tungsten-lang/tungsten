@@ -1,0 +1,304 @@
+-- The single-coordinate Heisenberg vacuum kernel at a split place and its conjugate.
+import modular.conjugate_unit_fiber
+import modular.split_vacuum_complement
+
++ cm_split.phase_difference (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (sp : p%(N*d)=1) (pw : cpadic_place p w)
+    (a b : ℂ) (ea : cm_field d N a) (eb : cm_field d N b) :
+    padic_phase.char p w (complex.sub a b)=complex.mul (padic_phase.char p w a) (complex.conj (padic_phase.char p w b))
+  set E := cm_field d N with hE; set ch := padic_phase.char p w with hc
+  have field := cm_field.subfield d N dp d4 np nd; rw [←hE] at field
+  have spec := cm_split.phase_spec d N p w dp d4 np nd sp pw; rw [←hE,←hc] at spec
+  have law := (spec (complex.sub a b) (csubring.sub_mem E field.1 _ _ ea eb)).2.2 b eb
+  have sum : complex.add (complex.sub a b) b=a := by ring
+  have abs := complex.abs_sq (ch b); rw [(spec b eb).1] at abs
+  have unit := complex.conj_mul_self_of_unit (ch b) (by linarith)
+  rw [sum] at law; have reorder : ∀ x v : ℂ, complex.mul (complex.mul x v) (complex.conj v)=complex.mul x (complex.mul (complex.conj v) v) := by intro x v; ring
+  rw [law,reorder,unit,complex.mul_one]
+
++ cm_split.phase_congr_ball (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (sp : p%(N*d)=1) (pw : cpadic_place p w)
+    (a b : ℂ) (ea : cm_field d N a) (eb : cm_field d N b) (near : w (complex.sub a b)≤1) :
+    padic_phase.char p w a=padic_phase.char p w b
+  have sub := csubring.sub_mem (cm_field d N) (cm_field.subfield d N dp d4 np nd).1 a b ea eb
+  have law := (cm_split.phase_spec d N p w dp d4 np nd sp pw (complex.sub a b) sub).2.2 b eb
+  have sum : complex.add (complex.sub a b) b=a := by ring
+  rw [sum,padic_phase.char_integral p w pw _ near,complex.one_mul] at law; exact law
+
+-- The factor at a single place of the shifted vacuum rho(-y) vac evaluated at x.
+-- The starred entries are the original entries at the conjugate finite place.
+-> cm_split.shifted_vacuum_component (d N p : ℕ) (w : ℂ → ℝ) (x xs y ys : ℂ) : ℂ :=
+  let t := complex.sub x y in let ts := complex.sub xs ys in
+  let a := complex.mul (cm_adelic.phase_scale d N complex.one w) (complex.mul (complex.conj (complex.neg ys)) x) in
+  let b := complex.mul (cm_adelic.phase_scale d N (quad_c0 d) w) (complex.mul (complex.conj ts) t) in
+  if w t≤1 then complex.mul (padic_phase.char p w a) (padic_phase.char p w b) else complex.zero
+
++ cm_split.shifted_vacuum_component_live (N0 d t p : ℕ) (w : ℂ → ℝ) (par : cm_params N0 d) (pw : cpadic_place p w) (x xs y ys : ℂ) :
+    let N := cm_N1 N0 t in p%(N*d)=1 → w (complex.sub x y)≤1 → cm_conj_place w (complex.sub xs ys)≤1 →
+    cm_split.shifted_vacuum_component d N p w x xs y ys=padic_phase.char p w (complex.mul (cm_adelic.phase_scale d N complex.one w) (complex.mul (complex.conj (complex.neg ys)) x))
+  intro split box star; set N := cm_N1 N0 t with hN
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; rw [←hN] at np
+  have c0 := cm_int.of_quad_int d N d4 np (quad_c0 d) (quad_int.c0_mem d)
+  have scale := cm_split.phase_scale_integral N0 d t p w par pw; rw [←hN] at scale
+  have good := scale split (quad_c0 d) (cm_int.padic_le_one d N p w d4 np pw _ c0)
+  unfold cm_conj_place at star
+  have bound := nfres.mul_le_one p w pw _ _ good (nfres.mul_le_one p w pw _ _ star box)
+  unfold cm_split.shifted_vacuum_component; rw [if_pos box,padic_phase.char_integral p w pw _ bound,complex.mul_one]
+
+#axioms cm_split.phase_difference
+#axioms cm_split.phase_congr_ball
+#axioms cm_split.shifted_vacuum_component_live
+
+-- Over an integral conjugate ball the only surviving Heisenberg phase is the
+-- ratio of the input and sample characters at the true conjugate frequency.
+-> cm_split.point_modulation (d N p : ℕ) (w : ℂ → ℝ) (xs x : ℂ) : ℂ :=
+  padic_phase.char p w (complex.neg (complex.mul (cm_adelic.phase_scale d N complex.one w) (complex.mul (complex.conj xs) x)))
+
++ cm_split.shifted_vacuum_pair (N0 d t p : ℕ) (w : ℂ → ℝ) (par : cm_params N0 d) (pw : cpadic_place p w) (x xs y ys : ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let v := cm_conj_place w in p%(N*d)=1 → E x → E xs → E y → E ys →
+    w x≤1 → w y≤1 → v (complex.sub xs ys)≤1 →
+    complex.mul (cm_split.shifted_vacuum_component d N p w x xs y ys) (cm_split.shifted_vacuum_component d N p v xs x ys y)=
+    complex.mul (cm_split.point_modulation d N p w xs x) (complex.conj (cm_split.point_modulation d N p w xs y))
+  intro sp ex es ey et ix iy near
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set v := cm_conj_place w with hv; set K := cm_adelic.phase_scale d N complex.one with hK
+  set ch := padic_phase.char p w with hc; set cv := padic_phase.char p v with hcv
+  have dp := par.d_prime; have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have field := cm_field.subfield d N dp d4 np nd; rw [←hE] at field
+  have star := cm_field.conj_closed d N dp d4 np nd; rw [←hE] at star
+  have vp := cm_conj_place.is_place p w pw; rw [←hv] at vp
+  have invol : cm_conj_place v=w := by rw [hv]; funext z; unfold cm_conj_place; rw [complex.conj_conj]
+  have box := nfres.sub_le p w pw x y 1 ix iy
+  have wc := cm_split.shifted_vacuum_component_live N0 d t p w par pw x xs y ys; have vc := cm_split.shifted_vacuum_component_live N0 d t p v par vp xs x ys y
+  simp only [←hN,←hK,←hc,←hcv,←hv,invol] at wc vc
+  set a := complex.mul (K w) (complex.mul (complex.conj (complex.neg ys)) x) with ha
+  set b := complex.mul (K v) (complex.mul (complex.conj (complex.neg y)) xs) with hb
+  have left := wc sp box near; have right := vc sp near box
+  set g := fun z => complex.neg (complex.mul (K w) (complex.mul (complex.conj xs) z)) with hg
+  have target : ∀ z, cm_split.point_modulation d N p w xs z=ch (g z) := by intro z; rw [hg,hc,hK]; unfold cm_split.point_modulation; trivial
+  have kh : ∀ z : ℂ → ℝ, E (K z)
+    intro z; rw [hK]; unfold cm_adelic.phase_scale; rw [complex.one_mul]
+    have scale := cm_split.weil_scale_mem d N z dp d4 np nd; rw [←hE] at scale
+    have qt : crat (complex.of_real (1/2)) := by refine ⟨1,2,by decide,?_⟩; left; norm_num
+    exact field.1.2.2.2.2 _ _ scale (csubfield.contains_crat E field _ qt)
+  have ea : E a := by rw [ha]; exact field.1.2.2.2.2 _ _ (kh w) (field.1.2.2.2.2 _ _ (star _ (field.1.2.2.2.1 _ et)) ex)
+  have eb : E b := by rw [hb]; exact field.1.2.2.2.2 _ _ (kh v) (field.1.2.2.2.2 _ _ (star _ (field.1.2.2.2.1 _ ey)) es)
+  have eg : ∀ z, E z → E (g z) := by intro z ez; rw [hg]; exact field.1.2.2.2.1 _ (field.1.2.2.2.2 _ _ (kh w) (field.1.2.2.2.2 _ _ (star _ es) ez))
+  have cb := cm_split.phase_conjugate d N p w dp d4 np nd sp pw (complex.conj b) (by rw [←hE]; exact star _ eb)
+  simp only [←hv,←hc,←hcv,complex.conj_conj] at cb
+  have sym : complex.conj (K v)=complex.neg (K w)
+    rw [hv,hK]; unfold cm_adelic.phase_scale; simp only [complex.one_mul,complex.conj_mul,complex.conj_of_real,cm_split.weil_scale_star d N w (by have b:=dp.1; omega)]; ring
+  have neg : ∀ z, complex.conj (complex.neg z)=complex.neg (complex.conj z) := by intro z; apply complex.ext <;> simp <;> ring
+  have cbval : complex.conj b=complex.mul (K w) (complex.mul y (complex.conj xs)) := by rw [hb,complex.conj_mul,sym,complex.conj_mul,complex.conj_conj]; ring
+  have diff : complex.sub (complex.add a (complex.conj b)) (complex.sub (g x) (g y))=complex.mul (K w) (complex.mul (complex.conj (complex.sub xs ys)) x) := by rw [cbval,ha,hg,neg,complex.conj_sub]; ring
+  have scale := cm_split.phase_scale_integral N0 d t p w par pw; rw [←hN] at scale; have wk := scale sp complex.one (by rw [cpadic_place.one p w pw]; norm_num); simp only [←hK] at wk
+  have close : w (complex.sub (complex.add a (complex.conj b)) (complex.sub (g x) (g y)))≤1 := by rw [diff]; rw [hv] at near; unfold cm_conj_place at near; exact nfres.mul_le_one p w pw _ _ wk (nfres.mul_le_one p w pw _ _ near ix)
+  have add := (cm_split.phase_spec d N p w dp d4 np nd sp pw a (by rw [←hE]; exact ea)).2.2 (complex.conj b) (by rw [←hE]; exact star _ eb)
+  have same := cm_split.phase_congr_ball d N p w dp d4 np nd sp pw (complex.add a (complex.conj b)) (complex.sub (g x) (g y)) (by rw [←hE]; exact field.1.2.2.1 _ _ ea (star _ eb)) (by rw [←hE]; exact csubring.sub_mem E field.1 _ _ (eg x ex) (eg y ey)) close
+  have sub := cm_split.phase_difference d N p w dp d4 np nd sp pw (g x) (g y) (by rw [←hE]; exact eg x ex) (by rw [←hE]; exact eg y ey)
+  simp only [←hc] at add same sub; rw [left,right,target x,target y,cb,←add,same,sub]
+
+#axioms cm_split.shifted_vacuum_pair
+-- A conjugate coordinate in a squared-level coset acts by its ordinary Fourier digit.
++ cm_split.point_modulation_digit (N0 d t p : ℕ) (w : ℂ → ℝ) (par : cm_params N0 d) (pw : cpadic_place p w) (x xs : ℂ) (i a : ℕ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let U := cm_split.weil_scale d N w in let half := complex.of_real (1/2) in
+    p%(N*d)=1 → E x → E xs → w x≤1 →
+    w (complex.sub (cm_split.conjugate_coordinate U (p*p) xs) (cmat.nat_entry a))≤(1/(p : ℝ))^2 →
+    w (complex.sub (complex.mul half x) (cmat.nat_entry i))≤(1/(p : ℝ))^2 →
+    cm_split.point_modulation d N p w xs x=cpow_nat (zeta_q (p*p)) (i*a)
+  intro sp ex es ix fr digit; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE
+  set U := cm_split.weil_scale d N w with hU; set half := complex.of_real (1/2) with hh; set K := cm_adelic.phase_scale d N complex.one w with hK
+  have dp := par.d_prime; have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have f := cm_field.subfield d N dp d4 np nd; have star := cm_field.conj_closed d N dp d4 np nd; rw [←hE] at f star
+  have mul := f.1.2.2.2.2; have neg := f.1.2.2.2.1
+  have qt : crat half := by rw [hh]; refine ⟨1,2,by decide,?_⟩; left; norm_num
+  have eh := csubfield.contains_crat E f half qt
+  have eu := cm_split.weil_scale_mem d N w dp d4 np nd; rw [←hU,←hE] at eu
+  have unit := cm_split.weil_scale_unit N0 d t p w par pw; rw [←hN,←hU] at unit; have one := unit sp
+  have nz : U≠complex.zero := by intro z; rw [z,cpadic_place.zero p w pw] at one; linarith
+  have keq : K=complex.mul U half := by rw [hK,hU,hh]; unfold cm_adelic.phase_scale; rw [complex.one_mul]
+  have ek : E K := by rw [keq]; exact mul _ _ eu eh
+  set F := cm_split.dual_frequency U (p*p) a with hF
+  have pos : 0<p := by have ge := pw.1.1; omega
+  have ef : E F := by rw [hF]; unfold cm_split.dual_frequency; exact star _ (mul _ _ (f.2 _ eu nz) (mul _ _ (f.2 _ (csubfield.of_nat_mem E f (p*p)) (complex.of_real_nat_ne_zero (p*p) (mul_pos.nat p p pos pos))) (csubfield.of_nat_mem E f a)))
+  have ball := (cm_split.square_box_residue p a w pw U xs one).mpr fr; rw [←hF] at ball; unfold cm_conj_place at ball
+  set A := complex.neg (complex.mul K (complex.mul (complex.conj xs) x)) with hA
+  set B := complex.mul U (complex.mul (complex.conj F) (complex.mul half x)) with hB
+  have ea : E A := by rw [hA]; exact neg _ (mul _ _ ek (mul _ _ (star _ es) ex))
+  have eb : E B := by rw [hB]; exact mul _ _ eu (mul _ _ (star _ ef) (mul _ _ eh ex))
+  have diff : complex.sub A B=complex.neg (complex.mul K (complex.mul (complex.conj (complex.add xs F)) x)) := by rw [hA,hB,keq,complex.conj_add]; ring
+  have scale := cm_split.phase_scale_integral N0 d t p w par pw; rw [←hN] at scale
+  have wk := scale sp complex.one (by rw [cpadic_place.one p w pw]; norm_num); simp only [←hK] at wk
+  have dist : w (complex.sub A B)≤1 := by rw [diff,cpadic_place.neg p w pw]; exact nfres.mul_le_one p w pw _ _ wk (nfres.mul_le_one p w pw _ _ ball ix)
+  have eq := cm_split.phase_congr_ball d N p w dp d4 np nd sp pw A B (by rw [←hE]; exact ea) (by rw [←hE]; exact eb) dist
+  have mode := cm_split.squared_mode p w pw U nz i a (complex.mul half x) digit
+  simp only [←hF] at mode; unfold cm_split.pure_modulation at mode; rw [←hB,mul_comm.nat a i] at mode
+  unfold cm_split.point_modulation; rw [←hK,←hA,eq,mode]
+
+#axioms cm_split.point_modulation_digit
+
+-- Evaluate the actual conjugate coordinate against any chosen-place matrix.
++ SplitPrincipalPlaces.point_modulation_basis (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (X Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in
+    V.at_split d N piG → (∀ k<V.count, ∀ i<n, ∀ j<r, E (X (cm_conj_place (V.place k)) i j)) →
+    (∀ k<V.count, ∀ i<n, ∀ j<r, E (Z (V.place k) i j)) → V.conjugate_integral B d N X → V.chosen_matrix_integral n r Z →
+    cprod_c V.count (fun k => let w := V.place k in cprod_c n (fun i => cprod_c r (fun j => cm_split.point_modulation d N (V.prime k) w (X (cm_conj_place w) i j) (Z w i j))))=
+      (V.sample_frame B).basis (V.half_column_sample B Z) (V.pair_frequency B d N X)
+  intro split xs zs support iz; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr
+  have dp := par.d_prime; have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have field := cm_field.subfield d N dp d4 np nd; have star := cm_field.conj_closed d N dp d4 np nd; rw [←hE] at field star
+  set A := V.conjugate_matrix d N X with hA; set Y := fun k => cm_adelic.half_matrix Z (V.place k) with hY
+  set c := complex.of_real (1/2) with hc; set b := V.half_column_sample B Z with hb; set h := V.pair_frequency B d N X with hh
+  have rat : crat c := by rw [hc]; refine ⟨1,2,by decide,?_⟩; left; norm_num
+  have member := csubfield.contains_crat E field c rat
+  have half := SplitPrincipalPlaces.chosen_half_integral V N0 d t piG par (by rw [←hN]; exact split); rw [←hc] at half
+  have val : ∀ k i j : ℕ, Y k i j=complex.mul c (Z (V.place k) i j) := by intro k i j; rw [hY,hc]; rfl
+  have fy : ∀ k<V.count, ∀ i<n, ∀ j<r, E (Y k i j) := by intro k kk i ii j jj; rw [val]; exact field.1.2.2.2.2 _ _ member (zs k kk i ii j jj)
+  have iy : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (Y k i j)≤1 := by intro k kk i ii j jj; rw [val]; exact nfres.mul_le_one _ _ (split.valid k kk) _ _ (half k kk) (iz k kk i ii j jj)
+  have fa : ∀ k<V.count, ∀ i<n, ∀ j<r, E (A k i j)
+    intro k kk i ii j jj; have u := cm_split.weil_scale_mem d N (V.place k) dp d4 np nd; rw [←hE] at u
+    rw [hA]; unfold SplitPrincipalPlaces.conjugate_matrix cm_split.conjugate_coordinate
+    exact field.1.2.2.2.1 _ (field.1.2.2.2.2 _ _ u (field.1.2.2.2.2 _ _ (csubfield.of_nat_mem E field (V.prime k*V.prime k)) (star _ (xs k kk i ii j jj))))
+  have ia : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (A k i j)≤1 := by intro k kk i ii j jj; rw [hA]; rw [hn] at ii; rw [hr] at jj; exact support k kk i ii j jj
+  have row := SplitPrincipalPlaces.square_point_spec V d N n r piG dp d4 np nd split Y (by rw [←hE]; exact fy) iy
+  have freq := SplitPrincipalPlaces.square_point_spec V d N n r piG dp d4 np nd split A (by rw [←hE]; exact fa) ia
+  have name : b=V.square_point n r Y := by rw [hb,hn,hr,hY]; rfl
+  have label : h=V.square_point n r A := by rw [hh,hn,hr,hA]; rfl
+  rw [←name] at row; rw [←label] at freq
+  have basis := SplitPrincipalPlaces.sample_frame_basis V B b h; rw [←hn,←hr] at basis; rw [basis]; apply cprod_c.congr; intro k kk; apply cprod_c.congr; intro i ii; apply cprod_c.congr; intro j jj
+  have mode := cm_split.point_modulation_digit N0 d t (V.prime k) (V.place k) par (split.valid k kk) (Z (V.place k) i j) (X (cm_conj_place (V.place k)) i j) (V.square_digit n r b k i j) (V.square_digit n r h k i j)
+  simp only [←hN,←hE,←hc] at mode
+  have af := freq.2 k kk i ii j jj; rw [hA] at af; unfold SplitPrincipalPlaces.conjugate_matrix at af
+  have ry := row.2 k kk i ii j jj; rw [val] at ry
+  have eq := mode (split.split k kk) (zs k kk i ii j jj) (xs k kk i ii j jj) (iz k kk i ii j jj) af ry
+  have digits : ∀ v : ℕ, V.square_digit n r v k i j=V.refined_digit B v k i j := by intro v; rw [hn,hr]; rfl
+  rw [digits b,digits h] at eq; exact eq
+
+#axioms SplitPrincipalPlaces.point_modulation_basis
+
+-- Product of the shifted-vacuum factors over every matrix entry and both places
+-- of every selected split pair.
+-> SplitPrincipalPlaces.split_vacuum_kernel (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  cprod_c V.count (fun k => let w := V.place k in let v := cm_conj_place w in let p := V.prime k in
+    cprod_c (B.large+B.small) (fun i => cprod_c B.columns (fun j =>
+      complex.mul (cm_split.shifted_vacuum_component d N p w (X w i j) (X v i j) (Y w i j) (Y v i j))
+        (cm_split.shifted_vacuum_component d N p v (X v i j) (X w i j) (Y v i j) (Y w i j)))))
+
++ SplitPrincipalPlaces.split_vacuum_kernel_basis (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in
+    let h := V.pair_frequency B d N X in let J := V.sample_frame B in let b := V.half_column_sample B in
+    V.at_split d N piG → (∀ k<V.count, ∀ i<n, ∀ j<r, let w := V.place k in let v := cm_conj_place w in
+      E (X w i j) ∧ E (X v i j) ∧ E (Y w i j) ∧ E (Y v i j) ∧ v (complex.sub (X v i j) (Y v i j))≤1) →
+    V.chosen_matrix_integral n r X → V.chosen_matrix_integral n r Y → V.conjugate_integral B d N X →
+    V.split_vacuum_kernel B d N X Y=complex.mul (J.basis (b X) h) (complex.conj (J.basis (b Y) h))
+  intro split field ix iy support; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr
+  set mode := fun Z k i j => cm_split.point_modulation d N (V.prime k) (V.place k) (X (cm_conj_place (V.place k)) i j) (Z (V.place k) i j) with hm
+  set prod := fun Z => cprod_c V.count (fun k => cprod_c n (fun i => cprod_c r (fun j => mode Z k i j))) with hp
+  have eval : ∀ Z, (∀ k<V.count, ∀ i<n, ∀ j<r, E (Z (V.place k) i j)) → V.chosen_matrix_integral n r Z →
+      prod Z=(V.sample_frame B).basis (V.half_column_sample B Z) (V.pair_frequency B d N X)
+    intro Z ez iz; have basis := SplitPrincipalPlaces.point_modulation_basis V B N0 d t piG par X Z; simp only [←hN,←hE,←hn,←hr] at basis
+    rw [hp,hm]; exact basis split (by intro k kk i ii j jj; exact (field k kk i ii j jj).2.1) ez support iz
+  have first := eval X (by intro k kk i ii j jj; exact (field k kk i ii j jj).1) ix
+  have second := eval Y (by intro k kk i ii j jj; exact (field k kk i ii j jj).2.2.1) iy
+  rw [←first,←second,hp]; unfold SplitPrincipalPlaces.split_vacuum_kernel; simp only [←hn,←hr,cmh.cprod_conj,←cprod_c.mul]
+  apply cprod_c.congr; intro k kk; apply cprod_c.congr; intro i ii; apply cprod_c.congr; intro j jj
+  have live := field k kk i ii j jj
+  have local := cm_split.shifted_vacuum_pair N0 d t (V.prime k) (V.place k) par (split.valid k kk) (X (V.place k) i j) (X (cm_conj_place (V.place k)) i j) (Y (V.place k) i j) (Y (cm_conj_place (V.place k)) i j)
+  simp only [←hN,←hE] at local; rw [hm]
+  exact local (split.split k kk) live.1 live.2.1 live.2.2.1 live.2.2.2.1 (ix k kk i ii j jj) (iy k kk i ii j jj) live.2.2.2.2
+
+#axioms SplitPrincipalPlaces.split_vacuum_kernel_basis
+
+-- On a chosen fiber with fixed conjugate components this is the integral
+-- of the translated vacuum itself, multiplied by the original source packet.
+-> SplitPrincipalPlaces.source_vacuum_integral (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N e : ℕ) (piG : ℂ)
+    (s Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : ℂ) (I : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) → ℂ) : ℂ :=
+  let C := cmat.nat_entry (V.frequency_count ((B.large+B.small)*B.columns)) in
+  I (fun Y => complex.mul (V.split_vacuum_kernel B d N Z Y) (complex.mul (complex.inv C) (complex.mul (V.source_packet_weight T B d N e piG s Y) phi)))
+
++ SplitPrincipalPlaces.source_vacuum_integral_eq (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d t e : ℕ) (piG : ℂ)
+    (s Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : ℂ) (I : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) → ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in
+    V.at_split d N piG → E piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    (∀ k<V.count, ∀ i<e, ∀ j<B.large, E (s (V.place k) i j)) →
+    (∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ l<B.large, w (s w i l)≤1) →
+    (∀ k<V.count, ∀ i<n, ∀ j<r, E (Z (V.place k) i j) ∧ E (Z (cm_conj_place (V.place k)) i j)) →
+    V.chosen_matrix_integral n r Z → V.column_integral_rule B d N Z I →
+    V.source_vacuum_integral T B d N e piG s Z phi I=V.source_schrodinger_integral T B d N e piG s Z phi
+  intro split ep ec distinct entries ints members live rule
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set R := nfmk.square_radix (V.frequency_radix m) with hR; set J := V.sample_frame B with hJ
+  set h := V.pair_frequency B d N Z with hh; set box := V.half_box_mode B d N h with hbox
+  set C := cmat.nat_entry (V.frequency_count m) with hC; set b := V.half_column_sample B with hb
+  set cell := V.chosen_column_fiber B d N Z with hcell; set rep := fun v => V.column_sample_at B d N v Z with hrep
+  set f := V.source_column_samples T B d N e piG s Z phi with hf
+  set F := fun Y => complex.mul (V.split_vacuum_kernel B d N Z Y) (complex.mul (complex.inv C) (complex.mul (V.source_packet_weight T B d N e piG s Y) phi)) with hF
+  set v := fun a => complex.mul (complex.conj (J.basis a h)) (f a) with hv
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (split.valid k kk).1.1; omega
+  have rad : ∀ i<V.count*m, 0<R i := by intro i ii; have p := SplitPrincipalPlaces.radix_positive V m pos i ii; rw [hR]; unfold nfmk.square_radix; exact mul_pos.nat _ _ p p
+  have q : prod_below (V.count*m) R=J.ambient := by rw [hJ,hR,hm,hn,hr]; rfl
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have basis : ∀ Y, (∀ k<V.count, ∀ i<n, ∀ j<r, E (Y (V.place k) i j)) → V.chosen_matrix_integral n r Y → box Y=J.basis (b Y) h
+    intro Y fy iy; have law := SplitPrincipalPlaces.half_box_mode_eq V B N0 d t h piG par Y; simp only [←hN,←hE,←hn,←hr,←hJ,←hbox,←hb] at law; exact law split ep distinct fy iy
+  have local : ∀ Y, cell Y → F Y=complex.mul (box Z) (v (b Y))
+    intro Y cy; rw [hcell] at cy; have law := SplitPrincipalPlaces.source_column_sample_on_fiber V T B N0 d t e piG s Z Y phi par
+    simp only [←hN,←hE,←hn,←hr,←hm,←hC,←hb,←hf] at law
+    have eq := law split ec distinct entries ints live cy
+    have fy := cy.field; have iy := cy.integral; simp only [←hn,←hr,←hE] at fy iy
+    have off : ∀ k<V.count, ¬V.supported d N (cm_conj_place (V.place k)) := by intro k kk; exact SplitPrincipalPlaces.supported_star_disjoint V d N piG split d4 np ec (V.place k) ⟨k,kk,cm_same_place.refl d N (V.place k)⟩
+    have same : ∀ k<V.count, Y (cm_conj_place (V.place k))=Z (cm_conj_place (V.place k)) := by intro k kk; exact cy.away _ (off k kk)
+    rw [hF,hv,eq]; by_cases yes : V.conjugate_integral B d N Z
+    · have law := SplitPrincipalPlaces.split_vacuum_kernel_basis V B N0 d t piG par Z Y; simp only [←hN,←hE,←hn,←hr,←hh,←hJ,←hb] at law
+      have ker := law split (by intro k kk i ii j jj; have vz := members k kk i ii j jj; rw [same k kk]; refine ⟨vz.1,vz.2,fy k kk i ii j jj,vz.2,?_⟩; rw [complex.sub_self,cpadic_place.zero _ _ (cm_conj_place.is_place _ _ (split.valid k kk))]; norm_num) live iy yes
+      rw [ker,basis Z (by intro k kk i ii j jj; exact (members k kk i ii j jj).1) live]; ring
+    · have no : ¬V.source_prime_domain B d N e piG s Y
+        intro dom; apply yes; intro k kk i ii j jj; have val := dom.2.1 k kk i ii j jj; unfold SplitPrincipalPlaces.conjugate_matrix at val ⊢; rw [same k kk] at val; exact val
+      unfold SplitPrincipalPlaces.source_packet_weight; rw [if_neg no]; ring
+  have point : ∀ a<J.ambient, box (rep a)=J.basis a h
+    intro a aa; have repdata := SplitPrincipalPlaces.column_sample_at_spec V B d N piG a Z par.d_prime d4 np nd split ec distinct
+    simp only [←hJ,←hn,←hr,←hE,←hb] at repdata
+    obtain ⟨iy,fy,ba,_⟩ := repdata aa; rw [hrep,basis _ fy iy,ba]
+  unfold SplitPrincipalPlaces.column_integral_rule at rule; simp only [←hn,←hr,←hm,←hR,←hcell,←hb] at rule
+  have val := nfmk.cylinder_integral.eval (V.count*m) R cell b I rad rule F (fun a => complex.mul (box Z) (v a)) local; rw [q,haar_avg.scale_left] at val
+  have avg := haar_avg.congr J.ambient v (fun a => complex.mul (complex.conj (box (rep a))) (f a)) (by intro a aa; rw [hv,point a aa])
+  rw [avg] at val; rw [hrep] at val
+  unfold SplitPrincipalPlaces.source_vacuum_integral SplitPrincipalPlaces.source_schrodinger_integral
+  simp only [←hn,←hr,←hm,←hC,←hh,←hbox,←hJ,←hf,←hF,val]
+
+#axioms SplitPrincipalPlaces.source_vacuum_integral_eq
+
+-- their integrals, including after the compact line and conjugation.
++ SplitPrincipalPlaces.source_vacuum_period (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d t e : ℕ) (piG : ℂ)
+    (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (P : α → Prop) (arg : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : α → ℂ) (line x z : ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in
+    let live := fun a => V.chosen_matrix_integral n r (arg a) in let f := fun a => V.source_schrodinger_integral T B d N e piG s (arg a) (c a) in
+    V.at_split d N piG → E piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    (∀ k<V.count, ∀ i<e, ∀ j<B.large, E (s (V.place k) i j)) →
+    (∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ l<B.large, w (s w i l)≤1) →
+    (∀ a, P a → ∀ k<V.count, ∀ i<n, ∀ j<r, E (arg a (V.place k) i j) ∧ E (arg a (cm_conj_place (V.place k)) i j)) →
+    cfam_sum P f x → cfam_sum P (fun a => complex.conj (complex.mul line (f a))) z →
+    (∃ I, ∀ a, V.column_integral_rule B d N (arg a) (I a)) ∧ ∀ I, (∀ a, P a → live a → V.column_integral_rule B d N (arg a) (I a)) →
+      let Q := fun a => P a ∧ live a in let g := fun a => V.source_vacuum_integral T B d N e piG s (arg a) (c a) (I a) in
+      cfam_sum Q g x ∧ cfam_sum Q (fun a => complex.conj (complex.mul line (g a))) z
+  intro split ep ec distinct entries ints members product signed
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr
+  set live := fun a => V.chosen_matrix_integral n r (arg a) with hl; set Q := fun a => P a ∧ live a with hQ
+  have law := SplitPrincipalPlaces.source_fiber_period V T B N0 d t e piG s P arg c line x z par
+  simp only [←hN,←hE,←hn,←hr,←hl,←hQ] at law
+  obtain ⟨exist,integrate⟩ := law split ep ec distinct entries ints product signed; refine ⟨exist,?_⟩
+  intro I valid; obtain ⟨plain,marked⟩ := integrate I valid
+  set f := fun a => V.source_fiber_integral T B d N e piG s (arg a) (c a) (I a) with hf
+  set g := fun a => V.source_vacuum_integral T B d N e piG s (arg a) (c a) (I a) with hg
+  have eq : ∀ a, Q a → f a=g a
+    intro a qa; rw [hQ] at qa; have ix := qa.2; rw [hl] at ix; have rule := valid a qa.1 ix
+    have old := SplitPrincipalPlaces.source_fiber_integral_eq V T B N0 d t e piG s (arg a) (c a) (I a) par
+    have vac := SplitPrincipalPlaces.source_vacuum_integral_eq V T B N0 d t e piG s (arg a) (c a) (I a) par
+    simp only [←hN,←hE,←hn,←hr] at old vac
+    rw [hf,hg,old split ep ec distinct entries ints ix rule,vac split ep ec distinct entries ints (members a qa.1) ix rule]
+  have id : ∀ a, Q a ↔ Q a := by intro a; rfl
+  have plain0 : cfam_sum Q f x := by rw [hQ,hl]; exact plain
+  have mark0 : cfam_sum Q (fun a => complex.conj (complex.mul line (f a))) z := by rw [hQ,hl,hf]; exact marked
+  have p1 := cfam_sum.congr Q Q f g x id eq plain0
+  have s1 := cfam_sum.congr Q Q (fun a => complex.conj (complex.mul line (f a))) (fun a => complex.conj (complex.mul line (g a))) z id (by intro a qa; rw [eq a qa]) mark0
+  rw [hQ,hl] at p1; rw [hQ,hl,hg] at s1; exact ⟨p1,s1⟩
+
+#axioms SplitPrincipalPlaces.source_vacuum_period

@@ -1,0 +1,75 @@
+-- A cofinal sequence gives a linear graph on all sequences
+-- with a finite ultralimit. Extend that graph only after fixing
+-- its values on the bounded sequences.
+import modular.bounded_ultralimits
+import modular.linear_limit_tests
+import real_bounds
+
++ ltest.ultralimit.sub (f : ℕ → ℕ) (x y : ℕ → ℂ) (a b c : ℂ)
+    (h : ltest.ultralimit f x a) (v : ltest.ultralimit f y b) :
+    ltest.ultralimit f (ltest.sub x y c) (complex.sub a (complex.mul c b))
+  intro ε p
+  have pos : 0<2*(1+complex.abs c) := by linarith [complex.abs_nonneg c]
+  have u := nfilter.hyperfilter_spec.filter
+  have r := u.inter_mem _ _ (h (ε/2) (by linarith)) (v (ε/(2*(1+complex.abs c))) ((lt_div_iff.real 0 ε _ pos).mpr (by linarith)))
+  apply u.upward _ _ r
+  intro i t
+  have eq : complex.sub (ltest.sub x y c (f i)) (complex.sub a (complex.mul c b))=
+      complex.add (complex.sub (x (f i)) a) (complex.neg (complex.mul c (complex.sub (y (f i)) b)))
+    unfold ltest.sub; ring
+  rw [eq]
+  have m := complex.abs_add_le (complex.sub (x (f i)) a) (complex.neg (complex.mul c (complex.sub (y (f i)) b)))
+  rw [complex.abs_neg,complex.abs_mul] at m
+  have e := (lt_div_iff.real _ ε _ pos).mp t.2
+  linarith [t.1,complex.abs_nonneg (complex.sub (y (f i)) b)]
+
++ ltest.ultralimit.graph (f : ℕ → ℕ) (h : ∀ i, i≤f i) : ltest.graph (ltest.ultralimit f)
+  refine ⟨?_,?_,fun x y a b c u v => ltest.ultralimit.sub f x y a b c u v⟩
+  · intro x a t ε p
+    obtain ⟨N,q⟩ := t ε p
+    apply nfilter.hyperfilter_spec.filter.upward _ _ (nfilter.hyperfilter_spec.cofinite N)
+    intro i hi; exact q (f i) (by have w := h i; omega)
+  intro a v
+  have e := ltest.ultralimit.bound f (fun _ => complex.zero) a 0 v (by intro i; rw [complex.abs_zero]; linarith)
+  exact (complex.abs_eq_zero a).mp (by linarith [complex.abs_nonneg a])
+
+-> ltest.controlled (L : (ℕ → ℂ) → ℂ) : Prop :=
+  ltest.linear L ∧ ∀ x : ℕ → ℂ, ∀ B : ℝ, (∀ i, complex.abs (x i)≤B) → complex.abs (L x)≤B
+
++ ltest.ultralimit.control (f : ℕ → ℕ) (L : (ℕ → ℂ) → ℂ)
+    (h : ltest.linear L) (e : ∀ x a, ltest.ultralimit f x a → L x=a) :
+    ltest.controlled L
+  refine ⟨h,?_⟩; intro x B b
+  obtain ⟨a,u⟩ := ltest.ultralimit.exists f x B b
+  rw [e x a u]; exact ltest.ultralimit.bound f x a B u b
++ ltest.controlled.ultralimit (f : ℕ → ℕ) (h : ∀ i, i≤f i) (x : ℕ → ℂ) (a : ℂ)
+    (test : ∀ L, ltest.controlled L → L x=a) : ltest.ultralimit f x a
+  have g := ltest.ultralimit.graph f h
+  by_cases conv : ∃ b, ltest.ultralimit f x b
+  · obtain ⟨b,t⟩ := conv
+    obtain ⟨L,p,r⟩ := ltest.total _ g
+    have ok := ltest.ultralimit.control f L p r
+    rw [←test L ok,r x b t]; exact t
+  set b := complex.add a complex.one with hb
+  have ext := ltest.extend.graph _ g x b conv
+  obtain ⟨L,p,r⟩ := ltest.total _ ext
+  have keep : ∀ y c, ltest.ultralimit f y c → L y=c
+    intro y c z; exact r y c (ltest.extend.le (ltest.ultralimit f) x b y c z)
+  have eq := r x b (ltest.extend.mem (ltest.ultralimit f) g x b)
+  rw [test L (ltest.ultralimit.control f L p keep),hb] at eq
+  have re : complex.re a=complex.re (complex.add a complex.one) := by rw [←eq]
+  simp at re; exfalso; linarith
+
++ ltest.controlled.detect (x : ℕ → ℂ) (a : ℂ) (test : ∀ L, ltest.controlled L → L x=a) :
+    ctends_to x a
+  intro ε p; by_contra fail
+  set S := fun i => complex.abs (complex.sub (x i) a)<ε with s
+  have ex : ∀ N : ℕ, ∃ t, N≤t ∧ ¬S t
+    intro N; by_contra no; apply fail; refine ⟨N,?_⟩; intro t ht
+    by_contra bad; apply no; refine ⟨t,ht,?_⟩; rw [s]; exact bad
+  set f := fun N : ℕ => choice (fun t => N≤t ∧ ¬S t) with e
+  have h : ∀ t, t≤f t ∧ ¬S (f t)
+    intro t; rw [e]; exact choice.spec _ (ex t)
+  have v := ltest.controlled.ultralimit f x a (fun t => (h t).1) test
+  obtain ⟨t,r⟩ := nfilter.hyperfilter.hit _ (v ε p)
+  rw [s] at h; exact (h t).2 r

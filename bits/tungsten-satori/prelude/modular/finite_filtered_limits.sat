@@ -1,0 +1,74 @@
+-- Valuation comparison at one isolated weight. Only the block
+-- crossing the given weight has to converge to the identity.
+import modular.finite_weighted_frames
+import modular.finite_place_limits
+
+-> fher.at_weight (w : ℂ → ℝ) (r : ℕ) (wt : ℕ → ℕ) (i : ℕ) (A : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ j<r, ∀ k<r, wt i≤wt j → wt k≤wt i → finlim.same w (fun n => A n j k) (fun n => cmat.id j k)
+
++ fher.at_weight.column (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (r : ℕ) (wt : ℕ → ℕ) (i : ℕ) (hi : i<r) (B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (b : fher.filtered r wt B)
+    (A : ℕ → ℕ → ℕ → ℂ) (h : fher.at_weight w r wt i A) (j : ℕ) (hj : j<r) (le : wt i≤wt j) :
+    finlim.same w (fun n => cmat.mul r (A n) (B w) j i) (fun n => B w j i)
+  have e : (fun (_ : ℕ) => B w j i)=(fun (_ : ℕ) => cmat.mul r cmat.id (B w) j i)
+    funext n; rw [cmat.mul_id_left r _ j i hj]
+  rw [e]; unfold cmat.mul
+  apply finlim.sum p w pw r (fun n k => complex.mul (A n j k) (B w k i)) (fun n k => complex.mul (cmat.id j k) (B w k i))
+  intro k hk
+  by_cases low : wt k≤wt i
+  · exact finlim.mul p w pw _ _ _ _ (h j hj k hk le low) (finlim.const p w pw (B w k i))
+  simp only [b k hk i hi (by omega) w,complex.mul_zero]
+  exact finlim.const p w pw complex.zero
+
++ fher.at_weight.entry (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (r : ℕ) (wt : ℕ → ℕ) (i : ℕ) (hi : i<r) (alone : ∀ j<r, wt j=wt i → j=i)
+    (U B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (u : fher.filtered r wt U) (b : fher.filtered r wt B)
+    (A : ℕ → ℕ → ℕ → ℂ) (h : fher.at_weight w r wt i A) :
+    finlim.same w (fun n => cmat.mul r (U w) (cmat.mul r (A n) (B w)) i i) (fun n => complex.mul (U w i i) (B w i i))
+  have e : cmat.mul r (U w) (B w) i i=complex.mul (U w i i) (B w i i)
+    unfold cmat.mul; rw [←csum.single r i (fun j => complex.mul (U w i j) (B w j i)) hi]
+    apply csum.congr; intro j hj
+    by_cases eq : j=i
+    · rw [if_pos eq]
+    rw [if_neg eq]
+    have diff : wt j≠wt i := by intro same; exact eq (alone j hj same)
+    by_cases lt : wt j<wt i
+    · rw [u i hi j hj lt w,complex.zero_mul]
+    rw [b j hj i hi (by omega) w,complex.mul_zero]
+  rw [←e]
+  apply finlim.sum p w pw r (fun n j => complex.mul (U w i j) (cmat.mul r (A n) (B w) j i)) (fun n j => complex.mul (U w i j) (B w j i))
+  intro j hj
+  by_cases le : wt i≤wt j
+  · exact finlim.mul p w pw _ _ _ _ (finlim.const p w pw (U w i j)) (fher.at_weight.column p w pw r wt i hi B b A h j hj le)
+  simp only [u i hi j hj (by omega) w,complex.zero_mul]
+  exact finlim.const p w pw complex.zero
+
++ fher.at_weight.compare (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (r : ℕ) (wt : ℕ → ℕ) (i : ℕ) (hi : i<r) (alone : ∀ j<r, wt j=wt i → j=i)
+    (U B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (u : fher.filtered r wt U) (b : fher.filtered r wt B)
+    (A : ℕ → ℕ → ℕ → ℂ) (h : fher.at_weight w r wt i A)
+    (t : ℂ) (inv : complex.mul (U w i i) t=complex.one)
+    (int : ∃ K : ℕ, ∀ n : ℕ, K<n → w (cmat.mul r (U w) (cmat.mul r (A n) (B w)) i i)≤1) :
+    w (B w i i)≤w t
+  obtain ⟨K,key⟩ := int
+  have lim := fher.at_weight.entry p w pw r wt i hi alone U B u b A h
+  obtain ⟨J,est⟩ := finlim.symm p w pw _ _ lim 1 (by norm_num)
+  have eq := nfres.add_le p w pw _ _ 1 (est J (J+K+1) (by omega) (by omega)) (key (J+K+1) (by omega))
+  have cancel : ∀ x y : ℂ, complex.add (complex.sub x y) y=x := by intro x y; ring
+  rw [cancel] at eq
+  have c := mul_le_mul_of_nonneg_right.real _ _ _ eq (cpadic_place.nonneg p w pw t)
+  have v : complex.mul (complex.mul (U w i i) (B w i i)) t=B w i i
+    have z : complex.mul (complex.mul (U w i i) (B w i i)) t=complex.mul (complex.mul (U w i i) t) (B w i i) := by ring
+    rw [z,inv,complex.one_mul]
+  rw [←cpadic_place.mul p w pw,v,one_mul.real] at c; exact c
+
+-- Factor the transition through two different adapted lattices.
++ fher.at_weight.through (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (r : ℕ) (U X Y B : Mat r r)
+    (left : cmat.is_val_int w r (cmat.mul r U X)) (right : cmat.is_val_int w r (cmat.mul r Y B)) :
+    cmat.is_val_int w r (cmat.mul r U (cmat.mul r (cmat.mul r X Y) B))
+  have z := cmat.is_val_int_mul w (cpadic_place.ultrametric p w pw) r _ _ left right
+  intro i hi j hj
+  have e : cmat.mul r (cmat.mul r X Y) B=cmat.mul r X (cmat.mul r Y B)
+    funext a; funext b; exact cmat.mul_assoc r X Y B a b
+  rw [e,←cmat.mul_assoc]; exact z i hi j hj

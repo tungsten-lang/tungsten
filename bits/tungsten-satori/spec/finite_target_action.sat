@@ -1,0 +1,14 @@
+import modular.finite_target_action
+
+#axioms cwct.rows.action
+#axioms cwct.ident
+#axioms cwct.rows.ok
+#axioms cwct.blocks.ok
+#axioms cwct.blocks.first
+#axioms cwct.blocks.last
+#axioms cwct.blocks.fixed
+#axioms cwct.rows.entry
+#axioms cwct.rows.intertwine
+#axioms cwct.rows.identity
+#axioms cwct.rows.blocks
+#axioms cwct.rows.tail

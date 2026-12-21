@@ -1,0 +1,38 @@
+-- Read a class point using the coordinates and metric carried by the kernel.
+import modular.class_fixed_point_image
+
+-> ClassThetaKernel.point_value (K : ClassThetaKernel α) (D : α → Prop) (rho : ℕ → ℕ → Mat (K.forms.fiber) (K.forms.fiber))
+    (c : ℕ) (u : Vec (K.forms.fiber)) (x : α) : ℂ :=
+  let F := K.forms in let I := K.sites D in let z := F.point_coordinates c (fun t => cmat.apply F.fiber (rho c t) u) in
+  period.synthesis I.size (K.source D) ((K.matrix D : Mat I.size (F.space.dim))*(z : Vec (F.space.dim))) x
+
++ ClassThetaKernel.point_value_at (W : ClassValueFrame) (rho : ℕ → ℕ → Mat (W.fiber) (W.fiber)) (density : α → ℕ → ℕ → ℂ) (D : α → Prop)
+    (c : ℕ) (u : Vec (W.fiber)) (pd : cmat.is_pd (W.classes*W.fiber) W.space.metric) (occ : c<W.classes) (x : α) (dx : D x) :
+    let K := ClassThetaKernel.mk (W.stabilizer_frame rho) density in
+    K.point_value D rho c u x=W.stabilizer_pair c (density x c) (fun t => cmat.apply W.fiber (rho c t) u)
+  set F := W.stabilizer_frame rho with hF; set K := ClassThetaKernel.mk F density with hK
+  have forms : K.forms=F := by rw [hK]; rfl
+  have fiber : F.fiber=W.fiber := by rw [hF]; rfl
+  have read := ClassThetaKernel.stabilizer_point W rho density D c u (pd := pd) (hc := occ); rw [←hF,←hK] at read
+  unfold ClassThetaKernel.point_value; rw [forms,fiber,read x dx,ClassValueFrame.class_sum_point W c (density x) _ occ]
+
+-> ClassThetaKernel.normalize_rows (K : ClassThetaKernel α) (scale : ℕ → ℂ) : ClassThetaKernel α :=
+  ClassThetaKernel.mk K.forms (fun x b i => complex.mul (complex.inv (scale b)) (K.density x b i))
+
++ ClassThetaKernel.normalize_rows_point (W : ClassValueFrame) (rho : ℕ → ℕ → Mat (W.fiber) (W.fiber)) (density : α → ℕ → ℕ → ℂ) (D : α → Prop)
+    (scale : ℕ → ℂ) (c : ℕ) (u : Vec (W.fiber)) (pd : cmat.is_pd (W.classes*W.fiber) W.space.metric) (occ : c<W.classes) (nz : scale c≠complex.zero) :
+    let F := W.stabilizer_frame rho in let K := ClassThetaKernel.mk F density in
+    let M := K.normalize_rows scale in
+    ∀ x, D x → M.point_value D rho c (fun i => complex.mul (scale c) (u i)) x=K.point_value D rho c u x
+  intro x dx; unfold ClassThetaKernel.normalize_rows; simp
+  rw [ClassThetaKernel.point_value_at W rho _ D c _ pd occ x dx,ClassThetaKernel.point_value_at W rho density D c u pd occ x dx]
+  unfold ClassValueFrame.stabilizer_pair; congr 1; apply csum.congr; intro t tt; apply csum.congr; intro i ii
+  have factor : cmat.apply W.fiber (rho c t) (fun j => complex.mul (scale c) (u j)) i=complex.mul (scale c) (cmat.apply W.fiber (rho c t) u i)
+    unfold cmat.apply; rw [←csum.scale_left]; apply csum.congr; intro k kk; ring
+  rw [factor]; set v := cmat.apply W.fiber (rho c t) u i with hv
+  calc
+    complex.mul (complex.mul (complex.inv (scale c)) (density x c i)) (complex.mul (scale c) v)=complex.mul (complex.mul (complex.inv (scale c)) (scale c)) (complex.mul (density x c i) v) := by ring
+    _=complex.mul (density x c i) v := by rw [complex.inv_mul_cancel _ nz,complex.one_mul]
+
+#axioms ClassThetaKernel.point_value_at
+#axioms ClassThetaKernel.normalize_rows_point

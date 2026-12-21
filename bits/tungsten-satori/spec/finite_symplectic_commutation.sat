@@ -1,0 +1,9 @@
+import modular.finite_symplectic_commutation
+
+#axioms cwfc.average.exchange
+#axioms cwfc.average.commute
+#axioms cwfc.normalized.commute
+#axioms cwfc.average.cancel
+#axioms cwfc.relative.cancel
+#axioms cwfc.disjoint.symm
+#axioms cwfc.disjoint.separate

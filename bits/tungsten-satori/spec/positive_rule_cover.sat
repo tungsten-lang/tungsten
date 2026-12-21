@@ -1,0 +1,5 @@
+import modular.positive_rule_cover
+
+#axioms AmpRule.covered.bound
+#axioms AmpRule.mass.nonnegative
+#axioms AmpRule.covered.lower

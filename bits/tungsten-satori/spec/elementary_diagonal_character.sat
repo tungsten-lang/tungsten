@@ -1,0 +1,6 @@
+import modular.elementary_diagonal_character
+
+#axioms cprod_c.single_value
+#axioms hds.diag_char.step
+#axioms hmat.czpow.regular
+#axioms hmat.czpow.ratio

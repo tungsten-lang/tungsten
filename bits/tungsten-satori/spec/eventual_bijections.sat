@@ -1,0 +1,4 @@
+import algebra.eventual_bijections
+
+#axioms transversal.transfer
+#axioms transversal.sizes

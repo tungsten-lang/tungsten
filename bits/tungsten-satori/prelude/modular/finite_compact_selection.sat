@@ -1,0 +1,129 @@
+-- Sequential compactness of integral matrices, expressed using Cauchy
+-- representatives. Congruence modulo D is tested at every place at once.
+import number_theory.diagonal_selection
+import modular.finite_translation_cover
+
++ finlim.radius (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (e : ℝ) (pos : 0<e) :
+    ∃ i : ℕ, w (ccm_box.den (i+1))≤e
+  have pp : 2≤p := pw.1.1
+  have big : 1<(p : ℝ) := by have h := (cast_lt.real 1 p).mpr (by omega); simp at h; exact h
+  have h : w (ccm_box.den p)*(p : ℝ)=1 := nfapx.val_prime p w pw
+  obtain ⟨k,small⟩ := nfapx.pow_small_of (p : ℝ) (w (ccm_box.den p)) e big (cpadic_place.nonneg p w pw _) (by linarith) pos
+  have val : ∀ n : ℕ, w (ccm_box.den (p^n))=w (ccm_box.den p)^n
+    intro n; induction n with m ih
+    · rw [pow_zero.nat,pow_zero.real]; unfold ccm_box.den; exact cpadic_place.one p w pw
+    · rw [succ_eq_add_one.nat,pow_succ.nat,pow_succ.real]
+      have mul : w (ccm_box.den (p^m*p))=w (ccm_box.den (p^m))*w (ccm_box.den p) := cpadic_place.nat_mul p w pw _ _
+      rw [mul,ih]
+  have kp := pow_pos.nat p k (by omega)
+  have eq : p^k-1+1=p^k := by omega
+  use p^k-1; rw [eq,val]; have g := small k (by omega); linarith
+
++ finlim.shrink (p D : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (pos : 1≤D) (z : ℂ)
+    (hz : w (complex.mul (ccm_box.fraction D) z)≤1) : w z≤w (ccm_box.den D)
+  have a := mul_le_mul_of_nonneg_left.real _ _ _ hz (cpadic_place.nonneg p w pw (ccm_box.den D))
+  rw [←cpadic_place.mul p w pw,(ccm_box.scale_cancel D pos z).1,mul_one.real] at a
+  exact a
+
+-> finlim.residue_ball (m : ℕ) (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (i n k : ℕ) : Prop :=
+  ∀ w, cfin_place w → ∀ j<m, w (complex.sub (X n w j) (X k w j))≤w (ccm_box.den (i+1))
+
++ finlim.coloring (d N m : ℕ) (field : ctp.field_ok d N)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : ∀ n, clic.P0 d N m (X n)) (i : ℕ) :
+    ∃ f, diagseq.refines (finlim.residue_ball m X i) f
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  have den : cm_field d N (ccm_box.fraction (i+1)) := nf.1.2 _ (csubfield.of_nat_mem _ nf.1 (i+1)) (ccm_box.den_ne_zero (i+1) (by omega))
+  obtain ⟨L,Y,cover⟩ := finlim.residues d N m field _ den
+  set R := fun n l => l<L ∧ ∀ w, cfin_place w → ∀ j<m, w (complex.mul (ccm_box.fraction (i+1)) (complex.sub (X n w j) (Y l w j)))≤1 with hR
+  set f := fun n => choice (R n) with hf
+  have ok : ∀ n, R n (f n)
+    intro n; rw [hf]; apply choice.spec
+    rw [hR]; exact cover (X n) (x n)
+  rw [hR] at ok
+  refine ⟨f,⟨L,by intro n; exact (ok n).1⟩,?_⟩
+  intro n k eq w fw j hj
+  obtain ⟨p,pw⟩ := fw
+  apply finlim.chain p w pw _ (Y (f n) w j)
+  · exact finlim.shrink p (i+1) w pw (by omega) _ ((ok n).2 w ⟨p,pw⟩ j hj)
+  · rw [eq,finlim.flip p w pw]; exact finlim.shrink p (i+1) w pw (by omega) _ ((ok k).2 w ⟨p,pw⟩ j hj)
+
++ finlim.select_vector (d N m : ℕ) (field : ctp.field_ok d N)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : ∀ n, clic.P0 d N m (X n)) :
+    ∃ u : ℕ → ℕ, (∀ n : ℕ, n≤u n) ∧ ∀ w, cfin_place w → ∀ j<m, finlim.cauchy w (fun n => X (u n) w j)
+  obtain ⟨u,h,ball⟩ := diagseq.cover (finlim.residue_ball m X) (finlim.coloring d N m field X x)
+  refine ⟨u,h,?_⟩
+  intro w fw j hj e he; obtain ⟨p,pw⟩ := fw
+  obtain ⟨i,hi⟩ := finlim.radius p w pw e he
+  refine ⟨i+1,?_⟩; intro n k hn hk
+  exact le_trans.real _ _ _ (ball i n k (by omega) (by omega) w ⟨p,pw⟩ j hj) hi
+
++ finlim.select_matrix (d N r s : ℕ) (field : ctp.field_ok d N)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (rep : ∀ n, fher.rep (cm_field d N) r s (X n))
+    (int : ∀ n w, cfin_place w → ∀ i<r, ∀ j<s, w (X n w i j)≤1) :
+    ∃ u : ℕ → ℕ, (∀ n : ℕ, n≤u n) ∧ finlim.adele (cm_field d N) r s (fun n => X (u n))
+  have good : ∀ n, clic.P0 d N (r*s) (cm_adelic.flatten s (X n))
+    intro n
+    have sp : ∀ k<r*s, 0<s
+      intro k hk; by_contra z; have e : s=0 := by omega
+      rw [e,mul_zero.nat] at hk; omega
+    constructor
+    · intro k hk
+      exact rep n _ ((div_lt_iff_lt_mul.nat k r s (sp k hk)).mpr hk) _ (mod_lt.nat k s (sp k hk))
+    · intro w fw k hk
+      exact int n w fw _ ((div_lt_iff_lt_mul.nat k r s (sp k hk)).mpr hk) _ (mod_lt.nat k s (sp k hk))
+  obtain ⟨u,h,c⟩ := finlim.select_vector d N (r*s) field (fun n => cm_adelic.flatten s (X n)) good
+  refine ⟨u,h,⟨by intro n; exact rep (u n),?_,0,?_⟩⟩
+  · intro p w pw i hi j hj
+    have lt : i*s+j<r*s := by nlinarith
+    have e := div_mod_unique.nat (i*s+j) s i j (by ring) hj
+    have a := c w ⟨p,pw⟩ (i*s+j) lt
+    unfold cm_adelic.flatten at a; rw [←e.1,←e.2] at a; exact a
+  · intro p w pw hp n; exact int (u n) w ⟨p,pw⟩
+
+-- Replacing a name by any cofinal sampling preserves its value.
++ finlim.sample (w : ℂ → ℝ) (r s : ℕ) (X : ℕ → ℕ → ℕ → ℂ) (x : finlim.mat w r s X)
+    (v : ℕ → ℕ) (grow : ∀ n : ℕ, n≤v n) : finlim.matrix w r s X (fun n => X (v n))
+  intro i hi j hj e he; obtain ⟨N,t⟩ := x i hi j hj e he
+  refine ⟨N,?_⟩; intro n m hn hm
+  exact t n (v m) hn (by have a := grow m; omega)
+
++ finlim.copy (E : ℂ → Prop) (r s : ℕ) (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : finlim.adele E r s X)
+    (eq : ∀ n w, cfin_place w → ∀ i<r, ∀ j<s, Y n w i j=X n w i j) : finlim.adele E r s Y
+  refine ⟨?_,?_,?_⟩
+  · intro n i hi j hj
+    obtain ⟨a,h,ha⟩ := x.rep n i hi j hj
+    refine ⟨a,h,?_⟩; intro w fw; rw [eq n w fw i hi j hj]; exact ha w fw
+  · intro p w pw i hi j hj
+    unfold finlim.same; intro e he
+    obtain ⟨N,t⟩ := x.at_place p w pw i hi j hj e he
+    refine ⟨N,?_⟩; intro n m hn hm
+    rw [eq n w ⟨p,pw⟩ i hi j hj,eq m w ⟨p,pw⟩ i hi j hj]; exact t n m hn hm
+  · obtain ⟨a,h⟩ := x.restricted
+    refine ⟨a,?_⟩; intro p w pw hp n i hi j hj
+    rw [eq n w ⟨p,pw⟩ i hi j hj]; exact h p w pw hp n i hi j hj
+
++ finlim.transport (d N r : ℕ) (field : ctp.field_ok d N) (Y Z : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (G U : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (y : cwct.ok d N r Y) (z : cwct.ok d N r Z) (u : finlim.adele (cm_field d N) r r U)
+    (eq : ∀ n w, cmat.eq_on r (cmat.mul r (G n w) (Y w)) (cmat.mul r (Z w) (U n w))) :
+    finlim.adele (cm_field d N) r r G
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  have inv := finlim.fixed (cm_field d N) r r (ccpa.ginv Y) (ccpa.ginv_rep d N r field Y y.2)
+  have l := finlim.prod _ _ nf r r r _ U (finlim.fixed (cm_field d N) r r Z z.2) u
+  have t := finlim.prod _ _ nf r r r _ _ l inv
+  apply finlim.copy _ r r _ G t
+  intro n w fw i hi j hj
+  unfold frame_ring.prod
+  rw [←cmat.mul_congr_left r _ _ (ccpa.ginv Y w) i j (eq n w i hi)]
+  symm; exact cmat.cancel_right_entries r (G n w) _ _ (cwfc.ginv_right r Y y.1 w) i j hj
+
++ finlim.ginv_adele (d N r : ℕ) (field : ctp.field_ok d N) (G : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (h : finlim.adele (cm_field d N) r r G) :
+    finlim.adele (cm_field d N) r r (fun n => ccpa.ginv (G n))
+  refine ⟨?_,?_,?_⟩
+  · intro n; exact ccpa.ginv_rep d N r field (G n) (h.rep n)
+  · intro p w pw
+    have a := h.at_place p _ (cm_conj_place.is_place p w pw)
+    exact finlim.adj w r r (fun n => G n (cm_conj_place w)) (fun n => G n (cm_conj_place w)) a
+  · obtain ⟨a,b⟩ := h.restricted
+    refine ⟨a,?_⟩; intro p w pw hp n i hi j hj
+    exact b p _ (cm_conj_place.is_place p w pw) hp n j hj i hi

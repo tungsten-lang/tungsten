@@ -1,0 +1,8 @@
+import modular.frobenius_midpoint
+
+#axioms cmat.frob_adjoint
+#axioms cmat.frob_rotation
+#axioms cmat.frob_ge_entry
+#axioms cmat.frob_midpoint
+#axioms cmat.midpoint.error
+#axioms ctends_to.of_scaled_square

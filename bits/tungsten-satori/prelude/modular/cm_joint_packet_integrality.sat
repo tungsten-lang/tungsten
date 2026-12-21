@@ -1,0 +1,163 @@
+-- Finite-place norms for the original tame Fourier table and the joint divided packet.
+import modular.cm_packet_local_units
+import number_theory.hecke_tame_finite
+import modular.tame_character_frame
+import modular.tame_block_vacuum
+import modular.determinant_frequency_rows
+import modular.cm_polarized_test_action
+import modular.divided_input_approximation
+
++ cres_char.residue_padic_value (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (v : ℂ → ℝ) (finite : cfin_place v)
+    (psi : ℂ → ℂ) (char : cres_char E v psi) (x : ℂ) (ex : E x) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    w (cres_char.residue_value v psi x)=(if v x=1 then (1 : ℝ) else 0)
+  unfold cres_char.residue_value; by_cases unit : v x=1
+  · rw [if_pos unit,if_pos unit]; obtain ⟨l,lv⟩ := finite
+    have norm := cnf_norm.ge E n nf l v lv; have lp := lv.1.1
+    exact ctf.place_root p w pw (psi x) (cnf_norm E l v-1) (by omega) (htf.char_root E n nf l v lv psi char x ex unit)
+  · rw [if_neg unit,if_neg unit,cpadic_place.zero p w pw]
+
++ cpadic_place.cprod_indicators (p n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (f : ℕ → ℂ) (P : ℕ → Prop)
+    (values : ∀ k<n, w (f k)=(if P k then (1 : ℝ) else 0)) :
+    w (cprod_c n f)=(if ∀ k<n, P k then (1 : ℝ) else 0)
+  induction n with base k ih good
+  · rw [cprod_c.zero_eq,cpadic_place.one p w pw,if_pos (by intro j jj; omega)]
+  · rw [succ_eq_add_one.nat,cprod_c.succ_eq,cpadic_place.mul p w pw,ih (by intro j jj; exact good j (by omega)),good k (by omega)]
+    by_cases all : ∀ i<k, P i
+    · rw [if_pos all]; by_cases last : P k
+      · have next : ∀ i<k+1, P i := by intro i ii; by_cases past : i<k; (exact all i past); (have e : i=k := by omega; rw [e]; exact last)
+        rw [if_pos last,if_pos next]; ring
+      · rw [if_neg last,if_neg (by intro h; exact last (h k (by omega)))]; ring
+    · rw [if_neg all,if_neg (by intro h; apply all; intro i ii; exact h i (by omega)),zero_mul.real]
+
++ TamePlaceList.cell_padic_value (Q : TamePlaceList) (A : ℕ → ResidueRepresentatives) (E : ℂ → Prop) (n : ℕ) (nf : cnf E n)
+    (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : ∀ k<Q.count, (A k).covers E (Q.place k))
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (chars : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) (r t p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    w (Q.cell_value A r psi t)=(if ∀ k<Q.count, Q.place k (cmat.det r (Q.cell_matrix A r t k))=1 then (1 : ℝ) else 0)
+  unfold TamePlaceList.cell_value; apply cpadic_place.cprod_indicators p Q.count w pw; intro k kk
+  have entry : ∀ i<r, ∀ j<r, E (Q.cell_matrix A r t k i j)
+    intro i ii j jj; unfold TamePlaceList.cell_matrix
+    exact ((chart k kk).integral _ (frect.decode_valid (A k).count r r (Q.cell_index A r t k) (chart k kk).pos i ii j jj)).1
+  exact cres_char.residue_padic_value E n nf (Q.place k) (places k kk) _ (chars k kk) _ (csubring.det_bounded E nf.1.1 r _ entry) p w pw
+
++ ResidueRepresentatives.trace_inverse_padic (R : ResidueRepresentatives) (d N p : ℕ) (ok : ctp.field_ok d N) (v w : ℂ → ℝ) (pw : cpadic_place p w)
+    (c : ℂ) (ec : cm_field d N c) (cover : R.covers (cm_field d N) v) (h b : ℕ) (hh : h<R.count) (bb : b<R.count) :
+    w (complex.mul (ccm_box.den R.count) (R.trace_inverse d N v c h b))=1
+  have fld := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have eq : ccm_box.den R.count=complex.of_real ((R.count):ℝ) := by rfl
+  unfold ResidueRepresentatives.trace_inverse; rw [←eq,←complex.mul_assoc,complex.mul_inv_cancel _ (ccm_box.den_ne_zero R.count (by have hp := cover.pos; omega)),complex.one_mul]
+  unfold cm_finite_phase.residue_char cm_finite_phase.local; apply cm_finite_phase.padic_unit d N p ok w pw
+  apply cm_finite_phase.at_place_family (cm_field d N) (2*euler_totient N) (cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd)
+  exact fld.1.2.2.2.2 _ _ ec (fld.1.2.2.2.2 _ _ (fld.1.2.2.2.1 _ (cover.integral b bb).1) (cover.integral h hh).1)
+
++ TameFourierChart.minor_inverse_padic (A : TameFourierChart) (Q : TamePlaceList) (d N r p : ℕ) (ok : ctp.field_ok d N)
+    (chart : A.valid Q d N) (w : ℂ → ℝ) (pw : cpadic_place p w) (h b : ℕ) :
+    let T := A.minor_frame Q d N r in w (complex.mul (ccm_box.den T.dim) (A.minor_inverse Q d N r h b))=1
+  set n := Q.count*(r*r) with hn; set R := A.entry_radix r with hR
+  have pos : ∀ u<n, 0<R u
+    intro u uu; have pp : 0<r*r := by by_contra no; have eq : r*r=0 := by omega; rw [hn,eq,mul_zero.nat] at uu; omega
+    rw [hR]; unfold TameFourierChart.entry_radix; exact (chart.covers _ ((div_lt_iff_lt_mul.nat u Q.count (r*r) pp).mpr (by rw [←hn]; exact uu))).pos
+  have dim : (A.minor_frame Q d N r).dim=prod_below n R := by rw [hn,hR]; rfl
+  rw [dim]; unfold TameFourierChart.minor_inverse nfmk.matrix_tensor; rw [←hn,←hR]
+  apply cprod_c.normalized_padic p n w pw R; intro u uu
+  have pp : 0<r*r := by by_contra no; have eq : r*r=0 := by omega; rw [hn,eq,mul_zero.nat] at uu; omega
+  have kk := (div_lt_iff_lt_mul.nat u Q.count (r*r) pp).mpr (by rw [←hn]; exact uu)
+  have radix : R u=(A.residues (u/(r*r))).count := by rw [hR]; rfl
+  have bounds := fun (a : ℕ) => nfmk.digit_bound R n pos a u uu; rw [radix] at bounds
+  rw [radix]; exact ResidueRepresentatives.trace_inverse_padic (A.residues (u/(r*r))) d N p ok (Q.place (u/(r*r))) w pw _ (chart.conductor _ kk).mem (chart.covers _ kk) _ _ (bounds h) (bounds b)
+
++ TameFourierChart.determinant_coefficient_padic (A : TameFourierChart) (Q : TamePlaceList) (d N p : ℕ) (ok : ctp.field_ok d N) (B : DividedBlock)
+    (psi : (ℂ → ℝ) → ℂ → ℂ) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N)
+    (chars : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k))) (w : ℂ → ℝ) (pw : cpadic_place p w) (h : ℕ) :
+    let F := A.determinant_packet Q d N B psi in w (complex.mul (ccm_box.den F.terms) (F.coefficient h))≤1
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have size := (TameFourierChart.determinant_coordinates A Q d N B psi ok.prime ok.d4 ok.N1_pos ok.not_dvd places chart).2.1
+  rw [size,TameFourierChart.determinant_coefficient,←csum.scale_left]; apply cpadic_place.csum_le p w pw _ _ 1 (by decide); intro t tt
+  have inv := TameFourierChart.cell_inverse_column A Q d N B t h (by intro k kk; exact (chart.covers k kk).pos)
+  have cell := TamePlaceList.cell_padic_value Q A.residues _ _ nf places (by intro k kk; exact chart.covers k kk) psi chars B.columns t p w pw
+  have reorder : ∀ a b c : ℂ, complex.mul a (complex.mul b c)=complex.mul b (complex.mul a c) := by intro a b c; ring
+  rw [inv,reorder,cpadic_place.mul p w pw,TameFourierChart.minor_inverse_padic A Q d N B.columns p ok chart w pw,cell,mul_one.real]
+  by_cases good : ∀ k<Q.count, Q.place k (cmat.det B.columns (Q.cell_matrix A.residues B.columns t k))=1
+  · rw [if_pos good]; linarith
+  · rw [if_neg good]; linarith
+
++ FiniteVacuumPacket.scaled_act_padic (F : FiniteVacuumPacket) (d N p : ℕ) (ok : ctp.field_ok d N) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (a : ℂ) (coeff : ∀ h<F.terms, w (complex.mul a (F.coefficient h))≤1)
+    (center : ∀ h<F.terms, ∀ i<F.coordinates, cm_finite_phase.family (cm_field d N) (fun v => F.center h v i))
+    (x : (ℂ → ℝ) → ℕ → ℂ) (fx : ∀ i<F.coordinates, cm_finite_phase.represented (cm_field d N) (fun v => x v i)) :
+    w (complex.mul a (F.act d N (cm_adelic.vacuum d N F.coordinates) x))≤1
+  set H := FiniteVacuumPacket.mk F.coordinates F.terms F.center (fun h => complex.mul a (F.coefficient h)) F.phase with hH
+  have shape : H.coordinates=F.coordinates ∧ H.terms=F.terms ∧ H.center=F.center := by rw [hH]; exact ⟨rfl,rfl,rfl⟩
+  have weights : ∀ h : ℕ, H.coefficient h=complex.mul a (F.coefficient h) := by intro h; rw [hH]; rfl
+  set z := fun v i => cm_finite_phase.representative (cm_field d N) (fun u => x u i) v with hz
+  have family : ∀ i<F.coordinates, cm_finite_phase.family (cm_field d N) (fun v => z v i) := by intro i ii; rw [hz]; exact (cm_finite_phase.representative_spec _ _ (fx i ii)).1
+  have move := FiniteVacuumPacket.act_congr_finite F d N F.coordinates (by rfl) x z (by intro v fv i ii; rw [hz]; exact (cm_finite_phase.representative_spec _ _ (fx i ii)).2 v fv)
+  rw [move]; have bound := FiniteVacuumPacket.act_padic_bound H d N p ok w pw 1 (by decide)
+    (by intro h hh; rw [weights]; rw [shape.2.1] at hh; exact coeff h hh)
+    (by rw [shape.2.1,shape.1,shape.2.2]; exact center) z (by rw [shape.1]; exact family)
+  unfold FiniteVacuumPacket.act at bound ⊢; rw [shape.1,shape.2.1,shape.2.2] at bound
+  rw [←csum.scale_left]; have eq : ∀ h : ℕ, H.coefficient h=complex.mul a (F.coefficient h) := weights
+  simp only [eq,complex.mul_assoc] at bound; exact bound
+
++ SplitPrincipalPlaces.joint_terms (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) :
+    (V.joint_packet Q A d N B piG psi).terms=V.frequency_count ((B.large+B.small)*B.columns)*(A.minor_frame Q d N B.columns).dim
+  set m := (B.large+B.small)*B.columns with hm; set T := A.determinant_packet Q d N B psi with hT
+  set H := V.residue_packet d N m (V.inclusion_samples (cm_field d N) B piG) with hH
+  have left : H.terms=V.frequency_count m := by rw [hH]; rfl
+  have right : T.terms=(A.minor_frame Q d N B.columns).dim
+    have radix : (fun u => (A.cell_factors Q d N B 0 u).terms)=A.entry_radix B.columns := by funext u; rfl
+    have count : T.terms=prod_below (Q.count*(B.columns*B.columns)) (fun u => (A.cell_factors Q d N B 0 u).terms) := by rw [hT]; simp [TameFourierChart.determinant_packet,TameFourierChart.cell_tensor,FiniteVacuumPacket.tensor]
+    rw [count,radix]; rfl
+  rw [←left,←right]; unfold SplitPrincipalPlaces.joint_packet; rw [←hm,←hH,←hT]; unfold FiniteVacuumPacket.tensor
+  change prod_below 2 (fun t => (if t=0 then H else T).terms)=H.terms*T.terms
+  have two : 2=1+1 := by decide; have one : 1=0+1 := by decide
+  rw [two,prod_below_succ,one,prod_below_succ,prod_below_zero,one_mul.nat,if_pos (by rfl),if_neg (by decide)]
+
++ SplitPrincipalPlaces.joint_packet_padic (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (N0 d s : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG) (epi : cm_field d (cm_N1 N0 s) piG)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (D : ℕ) (dp : 1≤D) (multiple : ∀ k<V.count, (V.prime k)∣D) (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d (cm_N1 N0 s))
+    (chars : ∀ k<Q.count, cres_char (cm_field d (cm_N1 N0 s)) (Q.place k) (psi (Q.place k))) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    let N := cm_N1 N0 s in let F := V.joint_packet Q A d N B piG psi in let a := ccm_box.den F.terms in
+    (∀ h : ℕ, w (complex.mul a (F.coefficient h))≤1) ∧ ∀ x : (ℂ → ℝ) → ℕ → ℂ, (∀ i<F.coordinates, cm_finite_phase.represented (cm_field d N) (fun v => x v i)) →
+      w (complex.mul a (F.act d N (cm_adelic.vacuum d N F.coordinates) x))≤1
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set m := (B.large+B.small)*B.columns with hm
+  set sample := V.inclusion_samples E B piG with hs; set H := V.residue_packet d N m sample with hH
+  set T := A.determinant_packet Q d N B psi with hT; set F := V.joint_packet Q A d N B piG psi with hF
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have count : F.terms=H.terms*T.terms
+    have left : H.terms=V.frequency_count m := by rw [hH]; rfl
+    have right := (TameFourierChart.determinant_coordinates A Q d N B psi ok.prime ok.d4 ok.N1_pos ok.not_dvd places chart).2.1; rw [←hT] at right
+    rw [hF,left,right,hm,SplitPrincipalPlaces.joint_terms]
+  have normalized : ∀ h : ℕ, w (complex.mul (ccm_box.den F.terms) (F.coefficient h))≤1
+    intro h; set k := (h/T.terms)%H.terms with hk
+    have loc := (SplitPrincipalPlaces.residue_localized V N0 d s m piG par (by rw [←hN]; exact split) D dp multiple sample).1; rw [←hN,←hH] at loc
+    have kk : k<H.terms := by rw [hk]; exact mod_lt.nat _ _ loc.positive
+    have left := (SplitPrincipalPlaces.inclusion_packet V N0 d s piG par (by rw [←hN]; exact split) (by rw [←hN,←hE]; exact epi) (by rw [←hN,←hE]; exact distinct) D dp multiple B).1
+    simp only [←hN,←hE,←hm,←hs] at left
+    have measure : (V.adelic_packet d N m B.flat_inclusion).terms=H.terms := by rw [hH]; rfl
+    have spec := left k (by rw [measure]; exact kk)
+    have cH : H.coefficient k=(V.frequency_frame m).coordinates sample k := by rw [hH]; rfl
+    have cF : (V.adelic_packet d N m B.flat_inclusion).coefficient k=V.frequency_coefficient m B.flat_inclusion k := by rfl
+    have size : H.terms=V.frequency_count m := by rw [hH]; rfl
+    have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+    have a : w (complex.mul (ccm_box.den H.terms) (H.coefficient k))=1
+      rw [size,cH,spec,cF]; apply SplitPrincipalPlaces.frequency_coefficient_padic V d N m p piG ok split w pw
+      intro i ii; unfold DividedBlock.flat_inclusion; exact DividedBlock.inclusion_mem B (cm_field d N) field _ _
+    have b := TameFourierChart.determinant_coefficient_padic A Q d N p ok B psi places chart (by rw [←hE]; exact chars) w pw (h%T.terms); rw [←hT] at b
+    have coef := SplitPrincipalPlaces.joint_tame_coefficient V A Q d N B piG psi h; simp only [←hm,←hE,←hs,←hH,←hT,←hF,←hk] at coef
+    have scale : ccm_box.den (H.terms*T.terms)=complex.mul (ccm_box.den H.terms) (ccm_box.den T.terms) := by unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]
+    have align : ∀ u v x y : ℂ, complex.mul (complex.mul u v) (complex.mul x y)=complex.mul (complex.mul u x) (complex.mul v y) := by intro u v x y; ring
+    rw [count,coef,scale,align,cpadic_place.mul p w pw,a,one_mul.real]; exact b
+  refine ⟨normalized,?_⟩; intro x fx
+  have loc := SplitPrincipalPlaces.joint_localized V Q A N0 d s B piG psi par (by rw [←hN]; exact split) D dp multiple (by rw [←hN]; exact chart); rw [←hN,←hF] at loc
+  exact FiniteVacuumPacket.scaled_act_padic F d N p ok w pw _ (by intro h hh; exact normalized h) loc.family x (by rw [←hE]; exact fx)
+
+#axioms cres_char.residue_padic_value
+#axioms cpadic_place.cprod_indicators
+#axioms TamePlaceList.cell_padic_value
+#axioms ResidueRepresentatives.trace_inverse_padic
+#axioms TameFourierChart.minor_inverse_padic
+#axioms TameFourierChart.determinant_coefficient_padic
+#axioms FiniteVacuumPacket.scaled_act_padic
+#axioms SplitPrincipalPlaces.joint_packet_padic
+#axioms SplitPrincipalPlaces.joint_terms

@@ -1,0 +1,53 @@
+-- Polynomial decay in the paired chart for any fixed unitary
+-- argument. The bound may depend on that argument.
+import modular.ambient_bessel_matrices
+
++ bframe.model.gap (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q) :
+    36*Q.N≤Q.gap
+  have pos := (bframe.model.geometry n d k a N p l K Q h).1
+  obtain ⟨L,dim,bound,lab,v⟩ := h.labels
+  have t := (cast_le.real _ _).mpr dim
+  have sz : (Q.N : ℝ)≤Q.beta^2
+    rw [h.factors.count,cast_pow.real]
+    exact pow_le_pow_left.real ((Q.d+Q.r+Q.m : ℕ) : ℝ) Q.beta 2 (by positivity) (by linarith)
+  exact (dsnear.scale.bounds Q.beta Q.T Q.N Q.gap h.factors.big pos sz h.factors.time h.factors.hh).2.2
+
++ bframe.ambient.chart_size (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (S : ℕ → ℕ → ℂ) (u : bframe.member d k N S) :
+    (Q.both (chsp.trunc n)).size S=cmat.radius n (bframe.matrix n W S)+sqrt (Q.m : ℝ)
+  obtain ⟨pos,b,f,geom⟩ := bframe.model.geometry n d k a N p l K Q h
+  have c := geom.compact S u
+  unfold LaplacePair.both; rw [fcoord.together.size]
+  unfold LaplacePair.first LaplacePair.second
+  rw [cmat.radius.unitary Q.m _ c,g.action S u,g.rank]
++ bframe.ambient.decay (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (Y : ℕ → ℕ → ℂ) (v : cmat.is_unitary n (bframe.metric d k N) Y)
+    (S : ℕ → ℕ → ℂ) (u : bframe.member d k N S) :
+    complex.abs (K (cmat.mul n S Y))*((Q.both (chsp.trunc n)).size S)^(8*Q.N+1)≤
+      (2*sqrt (n : ℝ))^(18*Q.N)*(cmat.radius n (bframe.matrix n W Y)+sqrt (Q.m : ℝ))^(8*Q.N+1)
+  obtain ⟨pos,b,f,geom⟩ := bframe.model.geometry n d k a N p l K Q h
+  have coeff := f.left
+  have dim := h.factors.dim
+  have signs := (LaplacePair.factors.bounds Q l (dsnear.axis.test Q.m d a) f).hs
+  rw [g.rank] at coeff dim signs
+  have us : cmat.is_unitary n (bframe.metric d k N) S := by rw [size]; exact u.unit
+  have t := unitary.mul_mem n (bframe.metric d k N) S Y us v
+  have r := bframe.matrix.isometry n W (bframe.metric d k N) Q.sign g.regular g.gram Y v
+  have z := bframe.matrix.isometry n W (bframe.metric d k N) Q.sign g.regular g.gram _ t
+  have e := bframe.matrix.product n W S Y g.regular
+  rw [bframe.ambient.chart_size n d k a N p l K Q h W g S u,g.value _ t]
+  exact dsnear.coefficient.translated n Q.m Q.sign Q.w Q.gap Q.psi coeff dim signs _ _ _ r z e Q.N pos (bframe.model.gap n d k a N p l K Q h)
++ bframe.ambient.power_bound (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (Y : ℕ → ℕ → ℂ) (v : cmat.is_unitary n (bframe.metric d k N) Y) :
+    Q.power_bound (bframe.member d k N) (chsp.trunc n) (fun S => K (cmat.mul n S Y))
+  set M := (2*sqrt (n : ℝ))^(18*Q.N)*(cmat.radius n (bframe.matrix n W Y)+sqrt (Q.m : ℝ))^(8*Q.N+1) with e
+  refine ⟨1+|M|,by linarith [abs_nonneg.real M],?_⟩
+  intro S u
+  have v1 := bframe.ambient.decay n d k a N p l K Q h W g size Y v S u
+  rw [←e] at v1; linarith [le_abs_self.real M]

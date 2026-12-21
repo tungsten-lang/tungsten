@@ -1,0 +1,10 @@
+import modular.finite_lattice_scaling
+
+#axioms finlim.grid.cleared
+#axioms finlim.grid.int
+#axioms finlim.grid.times_zero
+#axioms finlim.grid.times_succ
+#axioms finlim.grid.times_rep
+#axioms finlim.grid.additive
+#axioms finlim.grid.commutes
+#axioms finlim.grid.preserve

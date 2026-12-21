@@ -1,0 +1,60 @@
+-- Direct sums with separate cuts in the row and column indices.
+import modular.finite_target_action
+
+-> cmat.rect_sum (p a : ℕ) (L M : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if i<p then (if j<a then L i j else complex.zero)
+  else (if j<a then complex.zero else M (i-p) (j-a))
+
++ cmat.rect_sum.square (n : ℕ) (L M : ℕ → ℕ → ℂ) :
+    cmat.block_diag n L M=cmat.rect_sum n n L M
+  funext i; funext j; rfl
+
++ cmat.rect_sum.mul (p a q l : ℕ) (L M T U : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul (a+l) (cmat.rect_sum p a L M) (cmat.rect_sum a q T U) i j=
+      cmat.rect_sum p q (cmat.mul a L T) (cmat.mul l M U) i j
+  unfold cmat.mul; rw [csum.split_add]
+  have a0 : ∀ k<a, cmat.rect_sum p a L M i k=(if i<p then L i k else complex.zero)
+    intro k hk; unfold cmat.rect_sum; rw [if_pos hk,if_pos hk]
+  have a1 : ∀ k<a, cmat.rect_sum a q T U k j=(if j<q then T k j else complex.zero)
+    intro k hk; unfold cmat.rect_sum; rw [if_pos hk]
+  have b0 : ∀ k, cmat.rect_sum p a L M i (a+k)=(if i<p then complex.zero else M (i-p) k)
+    intro k; have no : ¬a+k<a := by omega
+    have e : a+k-a=k := by omega
+    unfold cmat.rect_sum; rw [if_neg no,if_neg no,e]
+  have b1 : ∀ k, cmat.rect_sum a q T U (a+k) j=(if j<q then complex.zero else U k (j-q))
+    intro k; have no : ¬a+k<a := by omega
+    have e : a+k-a=k := by omega
+    unfold cmat.rect_sum; rw [if_neg no,e]
+  have left : csum a (fun k => complex.mul (cmat.rect_sum p a L M i k) (cmat.rect_sum a q T U k j))=
+      csum a (fun k => complex.mul (if i<p then L i k else complex.zero) (if j<q then T k j else complex.zero))
+    apply csum.congr; intro k hk; rw [a0 k hk,a1 k hk]
+  rw [left]; simp only [b0,b1]
+  unfold cmat.rect_sum cmat.mul
+  have z : ∀ n, csum n (fun _ => complex.zero)=complex.zero
+    intro n; apply csum.zero_of_all_zero; intro k hk; rfl
+  by_cases top : i<p
+  · rw [if_pos top]
+    by_cases first : j<q
+    · simp only [if_pos top,if_pos first,complex.zero_mul,z,complex.add_zero]
+    · simp only [if_pos top,if_neg first,complex.zero_mul,complex.mul_zero,z,complex.add_zero]
+  · rw [if_neg top]
+    by_cases first : j<q
+    · simp only [if_neg top,if_pos first,complex.zero_mul,complex.mul_zero,z,complex.add_zero]
+    · simp only [if_neg top,if_neg first,complex.zero_mul,z,complex.zero_add]
+
++ cmat.rect_sum.intertwine (p q a l : ℕ) (L M Z G : ℕ → ℕ → ℂ)
+    (eq : ∀ i<q, ∀ j<l, cmat.mul q Z M i j=cmat.mul l M G i j)
+    (i j : ℕ) (hi : i<p+q) (hj : j<a+l) :
+    cmat.mul (p+q) (cmat.block_diag p cmat.id Z) (cmat.rect_sum p a L M) i j=
+    cmat.mul (a+l) (cmat.rect_sum p a L M) (cmat.block_diag a cmat.id G) i j
+  rw [cmat.rect_sum.square,cmat.rect_sum.square,cmat.rect_sum.mul,cmat.rect_sum.mul]
+  unfold cmat.rect_sum
+  by_cases top : i<p
+  · rw [if_pos top,if_pos top]
+    by_cases first : j<a
+    · rw [if_pos first,if_pos first,cmat.mul_id_left p _ i j top,cmat.mul_id_right a _ i j first]
+    · rw [if_neg first,if_neg first]
+  · rw [if_neg top,if_neg top]
+    by_cases first : j<a
+    · rw [if_pos first,if_pos first]
+    · rw [if_neg first,if_neg first,eq (i-p) (by omega) (j-a) (by omega)]

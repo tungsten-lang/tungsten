@@ -1,0 +1,105 @@
+-- A homomorphism on represented unitary matrices only needs to
+-- respect equality and multiplication on the finite coordinates.
+import modular.finite_relative_congruence
+import modular.finite_relative_compact
+import modular.finite_unitary_dilation
+
+prop_structure cwct.hom (d N n m : ℕ) (R : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) :=
+  ok : ∀ g, cwct.ok d N n g → cwct.ok d N m (R g)
+  same : ∀ g h, cwct.ok d N n g → cwct.ok d N n h →
+    (∀ w, cfin_place w → cmat.eq_on n (g w) (h w)) →
+    ∀ w, cfin_place w → cmat.eq_on m (R g w) (R h w)
+  mul : ∀ g h, cwct.ok d N n g → cwct.ok d N n h →
+    ∀ w, cfin_place w → cmat.eq_on m (frame_ring.prod m (R g) (R h) w) (R (frame_ring.prod n g h) w)
+
++ cwct.hom.comp (N0 d u n m k : ℕ) (par : cm_params N0 d) (R S : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (r : cwct.hom d (cm_N1 N0 u) n m R) (s : cwct.hom d (cm_N1 N0 u) m k S) :
+    cwct.hom d (cm_N1 N0 u) n k (fun g => S (R g))
+  refine ⟨?_,?_,?_⟩
+  · intro g a; exact s.ok _ (r.ok g a)
+  · intro g h a b eq; exact s.same _ _ (r.ok g a) (r.ok h b) (r.same g h a b eq)
+  intro g h a b w fw i hi j hj
+  have e := s.same (frame_ring.prod m (R g) (R h)) (R (frame_ring.prod n g h)) (cwct.ok_mul N0 d u m par _ _ (r.ok g a) (r.ok h b)) (r.ok _ (cwct.ok_mul N0 d u n par g h a b)) (r.mul g h a b) w fw
+  rw [s.mul _ _ (r.ok g a) (r.ok h b) w fw i hi j hj,e i hi j hj]
+
+-- The scalar ambiguity for an equivariant response is a character.
++ cwfc.relative.character (N0 d s n m k : ℕ) (par : cm_params N0 d)
+    (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (resp : cwfc.response d (cm_N1 N0 s) m k F)
+    (R S : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (r : cwct.hom d (cm_N1 N0 s) n m R) (t : cwct.hom d (cm_N1 N0 s) n k S)
+    (rel : ∀ g, cwct.ok d (cm_N1 N0 s) n g → ∃ c, cwfc.relative N0 d s m k F (R g) (S g) c) :
+    ∃ χ, cwct.character d (cm_N1 N0 s) n χ ∧
+      ∀ g, cwct.ok d (cm_N1 N0 s) n g → cwfc.relative N0 d s m k F (R g) (S g) (χ g)
+  set χ := fun g => choice (cwfc.relative N0 d s m k F (R g) (S g)) with defχ
+  have val : ∀ g, cwct.ok d (cm_N1 N0 s) n g → cwfc.relative N0 d s m k F (R g) (S g) (χ g)
+    intro g a; rw [defχ]; exact choice.spec _ (rel g a)
+  refine ⟨χ,⟨?_,?_,?_⟩,val⟩
+  · intro g a
+    exact cwfc.relative.ne N0 d s m k par F resp _ _ (r.ok g a) _ (val g a)
+  · intro g h a b eq
+    exact cwfc.relative.same N0 d s m k par F resp _ _ _ _ (r.ok g a) (r.ok h b) (t.ok g a) (t.ok h b) (r.same g h a b eq) (t.same g h a b eq) _ _ (val g a) (val h b)
+  intro g h a b
+  have ab : cwct.ok d (cm_N1 N0 s) n (frame_ring.prod n g h) := cwct.ok_mul N0 d s n par g h a b
+  have big : cwct.ok d (cm_N1 N0 s) m (frame_ring.prod m (R g) (R h)) := cwct.ok_mul N0 d s m par _ _ (r.ok g a) (r.ok h b)
+  have small : cwct.ok d (cm_N1 N0 s) k (frame_ring.prod k (S g) (S h)) := cwct.ok_mul N0 d s k par _ _ (t.ok g a) (t.ok h b)
+  have e := cwfc.relative.product N0 d s m k par F resp _ _ _ _ _ _ (r.ok g a) (r.ok h b) big (t.ok g a) (t.ok h b) small (by intro w; exact cmat.eq_on_refl _ _) (by intro w; exact cmat.eq_on_refl _ _) _ _ (val g a) (val h b)
+  exact (cwfc.relative.same N0 d s m k par F resp _ _ _ _ big (r.ok _ ab) small (t.ok _ ab) (r.mul g h a b) (t.mul g h a b) _ _ e (val _ ab)).symm
+
+-- The marked prime may impose an extra condition on the last row
+-- and column. A dilation of the first axis still fixes both.
++ cwct.character.units_last (N0 d s n q : ℕ) (par : cm_params N0 d) (two : 1<n)
+    (χ : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (h : cwct.character d (cm_N1 N0 s) n χ)
+    (base : ∀ g, cwct.ok d (cm_N1 N0 s) n g →
+      (∀ w, cfin_place w → ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) → cmat.is_val_gl w n (g w)) →
+      (∀ w, cpadic_place q w → ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) →
+        ∀ i<n, ∀ j<n, i+1=n ∨ j+1=n → g w i j=cmat.id i j) → χ g=complex.one)
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) n g)
+    (units : ∀ w, cfin_place w → ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) → w (cmat.det n (g w))=1) :
+    χ g=complex.one
+  have clean_case : ∀ u, cwct.ok d (cm_N1 N0 s) n u →
+      (∀ w, cfin_place w → ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) → cwct.clean q n w (u w)) → χ u=complex.one
+    intro u a clean; apply base u a
+    · intro w fw split; exact (clean w fw split).1
+    intro w pw split i hi j hj touch
+    exact (clean w ⟨q,pw⟩ split).2 q (by omega) pw i hi j hj
+  have axis : ∀ v, cfin_place v → ¬cnf_same (cm_field d (cm_N1 N0 s)) v (cm_conj_place v) →
+      ∀ x, cm_field d (cm_N1 N0 s) x → x≠complex.zero → v x=1 →
+      χ (fpatch.local (cm_field d (cm_N1 N0 s)) n v (cmat.dilate 0 x))=complex.one
+    intro v fv split x hx nz unit
+    have F := frame_ring.cm N0 d s par
+    have gl := cmat.gl_over.dilate _ F.field n 0 x hx nz
+    have local := fpatch.local.ok d _ n F v fv split (cmat.dilate 0 x) gl
+    apply base _ local
+    · intro w fw sp; exact fpatch.local.dilate_compact _ v n 0 x hx nz unit w fw
+    intro w pw sp i hi j hj touch
+    have off : ¬(i=0 ∧ j=0)
+      intro eq; obtain ⟨a,b⟩ := eq
+      obtain left | right := touch
+      · omega
+      omega
+    rw [fpatch.local.dilate (cm_field d (cm_N1 N0 s)) v n 0 x nz w i hi j hj,cmat.dilate.off 0 (fpatch.scalar (cm_field d (cm_N1 N0 s)) v x w) i j off]
+  exact cwct.character.units N0 d s n q par χ h clean_case axis g ok units
+
++ cwfc.relative.units (N0 d s n m k : ℕ) (par : cm_params N0 d)
+    (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (resp : cwfc.response d (cm_N1 N0 s) m k F)
+    (R S : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (r : cwct.hom d (cm_N1 N0 s) n m R) (t : cwct.hom d (cm_N1 N0 s) n k S)
+    (rel : ∀ g, cwct.ok d (cm_N1 N0 s) n g → ∃ c, cwfc.relative N0 d s m k F (R g) (S g) c)
+    (q : ℕ) (two : 1<n)
+    (base : ∀ g, cwct.ok d (cm_N1 N0 s) n g →
+      (∀ w, cfin_place w → ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) → cmat.is_val_gl w n (g w)) →
+      (∀ w, cpadic_place q w → ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) →
+        ∀ i<n, ∀ j<n, i+1=n ∨ j+1=n → g w i j=cmat.id i j) → (∀ w, cfin_place w → cmat.is_val_gl w m (R g w)) ∧
+         (∀ w, cfin_place w → cmat.is_val_gl w k (S g w)))
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) n g)
+    (units : ∀ w, cfin_place w → ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) → w (cmat.det n (g w))=1) :
+    cwfc.relative N0 d s m k F (R g) (S g) complex.one
+  obtain ⟨χ,char,val⟩ := cwfc.relative.character N0 d s n m k par F resp R S r t rel
+  have test : ∀ g, cwct.ok d (cm_N1 N0 s) n g →
+      (∀ w, cfin_place w → ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) → cmat.is_val_gl w n (g w)) →
+      (∀ w, cpadic_place q w → ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) →
+        ∀ i<n, ∀ j<n, i+1=n ∨ j+1=n → g w i j=cmat.id i j) → χ g=complex.one
+    intro a ao compact row
+    obtain ⟨big,small⟩ := base a ao compact row
+    exact cwfc.relative.compact N0 d s m k par F resp _ _ (r.ok a ao) (t.ok a ao) big small _ (val a ao)
+  have e := val g ok
+  rw [cwct.character.units_last N0 d s n q par two χ char test g ok units] at e
+  exact e

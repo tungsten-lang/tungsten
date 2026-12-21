@@ -1,0 +1,174 @@
+-- Ordinary limits are detected by all algebraic linear extensions of
+-- the limit map. No boundedness or positivity of the sequences is needed.
+import algebra.valuation_zorn
+import analysis.weierstrass_gamma
+
+-> ltest.sub (x y : ℕ → ℂ) (b : ℂ) (t : ℕ) : ℂ :=
+  complex.sub (x t) (complex.mul b (y t))
+
+-> ltest.le (G H : (ℕ → ℂ) → ℂ → Prop) : Prop :=
+  ∀ x a, G x a → H x a
+
+-> ltest.graph (G : (ℕ → ℂ) → ℂ → Prop) : Prop :=
+  ltest.le ctends_to G ∧
+  (∀ a, G (fun _ => complex.zero) a → a=complex.zero) ∧
+  (∀ x y a b c, G x a → G y b → G (ltest.sub x y c) (complex.sub a (complex.mul c b)))
+
++ ltest.limits : ltest.graph ctends_to
+  refine ⟨fun x a h => h,?_,?_⟩
+  · intro a h; exact ctends_to.unique _ _ _ h (ctends_to.const complex.zero)
+  intro x y a b c hx hy
+  exact ctends_to.sub _ _ _ _ hx (ctends_to.const_mul c y b hy)
+
++ ltest.unique (G : (ℕ → ℂ) → ℂ → Prop) (h : ltest.graph G) (x : ℕ → ℂ) (a b : ℂ)
+    (u : G x a) (v : G x b) : a=b
+  have t := h.2.2 x x a b complex.one u v
+  have eq : ltest.sub x x complex.one=(fun _ => complex.zero)
+    funext i; unfold ltest.sub; ring
+  rw [eq,complex.one_mul] at t
+  have e := h.2.1 _ t
+  have r : a=complex.add (complex.sub a b) b := by ring
+  rw [r,e,complex.zero_add]
+
+-> ltest.extend (G : (ℕ → ℂ) → ℂ → Prop) (v : ℕ → ℂ) (w : ℂ) (x : ℕ → ℂ) (a : ℂ) : Prop :=
+  ∃ b : ℂ, G (ltest.sub x v b) (complex.sub a (complex.mul b w))
+
++ ltest.extend.le (G : (ℕ → ℂ) → ℂ → Prop) (v : ℕ → ℂ) (w : ℂ) :
+    ltest.le G (ltest.extend G v w)
+  intro x a h
+  have e : ltest.sub x v complex.zero=x
+    funext i; unfold ltest.sub; ring
+  have sub : complex.sub a (complex.mul complex.zero w)=a := by ring
+  refine ⟨complex.zero,?_⟩; rw [e,sub]; exact h
+
++ ltest.extend.mem (G : (ℕ → ℂ) → ℂ → Prop) (h : ltest.graph G) (v : ℕ → ℂ) (w : ℂ) :
+    ltest.extend G v w v w
+  have e : ltest.sub v v complex.one=(fun _ => complex.zero)
+    funext i; unfold ltest.sub; ring
+  refine ⟨complex.one,?_⟩; rw [e,complex.one_mul,complex.sub_self]
+  exact h.1 _ _ (ctends_to.const complex.zero)
+
++ ltest.extend.graph (G : (ℕ → ℂ) → ℂ → Prop) (h : ltest.graph G) (v : ℕ → ℂ) (w : ℂ)
+    (out : ¬∃ b, G v b) : ltest.graph (ltest.extend G v w)
+  refine ⟨fun x a p => ltest.extend.le G v w x a (h.1 x a p),?_,?_⟩
+  · intro a ha; obtain ⟨b,g⟩ := ha
+    by_cases z : b=complex.zero
+    · rw [z] at g
+      have e : ltest.sub (fun _ => complex.zero) v complex.zero=(fun _ => complex.zero)
+        funext i; unfold ltest.sub; ring
+      have sub : complex.sub a (complex.mul complex.zero w)=a := by ring
+      rw [e,sub] at g
+      exact h.2.1 _ g
+    have zero := h.1 _ _ (ctends_to.const complex.zero)
+    have back := h.2.2 _ _ _ _ (complex.inv b) zero g
+    have e : ltest.sub (fun _ => complex.zero) (ltest.sub (fun _ => complex.zero) v b) (complex.inv b)=v
+      funext i; unfold ltest.sub
+      have inv := complex.inv_mul_cancel b z
+      have sub : complex.sub complex.zero (complex.mul (complex.inv b) (complex.sub complex.zero (complex.mul b (v i))))=complex.mul (complex.mul (complex.inv b) b) (v i) := by ring
+      rw [sub,inv,complex.one_mul]
+    rw [e] at back; exfalso; exact out ⟨complex.sub complex.zero (complex.mul (complex.inv b) (complex.sub a (complex.mul b w))),back⟩
+  intro x y a b c hx hy; obtain ⟨r,u⟩ := hx; obtain ⟨s,p⟩ := hy
+  refine ⟨complex.sub r (complex.mul c s),?_⟩
+  have eq : ltest.sub (ltest.sub x y c) v (complex.sub r (complex.mul c s))=ltest.sub (ltest.sub x v r) (ltest.sub y v s) c
+    funext i; unfold ltest.sub; ring
+  have val : complex.sub (complex.sub a (complex.mul c b)) (complex.mul (complex.sub r (complex.mul c s)) w)=complex.sub (complex.sub a (complex.mul r w)) (complex.mul c (complex.sub b (complex.mul s w))) := by ring
+  rw [eq,val]; exact h.2.2 _ _ _ _ c u p
+
+-> ltest.union (C : ((ℕ → ℂ) → ℂ → Prop) → Prop) (x : ℕ → ℂ) (a : ℂ) : Prop :=
+  ∃ G, C G ∧ G x a
+
++ ltest.upper (C : ((ℕ → ℂ) → ℂ → Prop) → Prop) (nonempty : ∃ G, C G)
+    (valid : ∀ G, C G → ltest.graph G) (chain : sernau.bw_is_chain ltest.le C) :
+    ltest.graph (ltest.union C) ∧ (∀ G, C G → ltest.le G (ltest.union C)) ∧
+      (∀ H, ltest.graph H → (∀ G, C G → ltest.le G H) → ltest.le (ltest.union C) H)
+  refine ⟨?_,fun G g x a h => ⟨G,g,h⟩,?_⟩
+  · obtain ⟨G,g⟩ := nonempty
+    refine ⟨fun x a h => ⟨G,g,(valid G g).1 x a h⟩,?_,?_⟩
+    · intro a u; obtain ⟨A,p,y⟩ := u; exact (valid A p).2.1 a y
+    intro x y a b c hx hy
+    obtain ⟨A,p,u⟩ := hx; obtain ⟨B,q,v⟩ := hy
+    obtain f | f := chain A B p q
+    · exact ⟨B,q,(valid B q).2.2 x y a b c (f x a u) v⟩
+    exact ⟨A,p,(valid A p).2.2 x y a b c u (f y b v)⟩
+  intro H h le x a u; obtain ⟨G,g,t⟩ := u; exact le G g x a t
+
+-> ltest.linear (L : (ℕ → ℂ) → ℂ) : Prop :=
+  (∀ x a, ctends_to x a → L x=a) ∧
+  (∀ x y c, L (ltest.sub x y c)=complex.sub (L x) (complex.mul c (L y)))
+
+-> ltest.above (G H : (ℕ → ℂ) → ℂ → Prop) : Prop := ltest.graph H ∧ ltest.le G H
+
++ ltest.total (G : (ℕ → ℂ) → ℂ → Prop) (h : ltest.graph G) :
+    ∃ L, ltest.linear L ∧ ∀ x a, G x a → L x=a
+  have bot : ltest.above G G := ⟨h,fun x a p => p⟩
+  have low : ∀ H, ltest.above G H → ltest.le G H := fun H t => t.2
+  have refl : ∀ H, ltest.above G H → ltest.le H H := fun H t x a p => p
+  have trans : ∀ A B D, ltest.above G A → ltest.above G B → ltest.above G D → ltest.le A B → ltest.le B D → ltest.le A D
+    intro A B D _ _ _ u v x a p; exact v x a (u x a p)
+  have anti : ∀ A B, ltest.above G A → ltest.above G B → ltest.le A B → ltest.le B A → A=B
+    intro A B _ _ u v; funext x; funext a; exact ⟨u x a,v x a⟩
+  have upper : ∀ C, (∃ H, C H) → (∀ H, C H → ltest.above G H) → sernau.bw_is_chain ltest.le C →
+      ltest.above G (ltest.union C) ∧ (∀ H, C H → ltest.le H (ltest.union C)) ∧
+        (∀ H, ltest.above G H → (∀ A, C A → ltest.le A H) → ltest.le (ltest.union C) H)
+    intro C nonempty valid chain
+    have k := ltest.upper C nonempty (fun H t => (valid H t).1) chain
+    obtain ⟨A,p⟩ := nonempty
+    exact ⟨⟨k.1,fun x a t => k.2.1 A p x a ((valid A p).2 x a t)⟩,k.2.1,fun H t r => k.2.2 H t.1 r⟩
+  obtain ⟨M,u,maximal⟩ := zorn.exists_maximal (ltest.above G) ltest.le G ltest.union bot low refl trans anti upper
+  have dom : ∀ x, ∃ a, M x a
+    intro x; by_contra out
+    have more := ltest.extend.le M x complex.zero
+    have adm : ltest.above G (ltest.extend M x complex.zero) := ⟨ltest.extend.graph M u.1 x complex.zero out,fun y b t => more y b (u.2 y b t)⟩
+    have e := maximal _ adm more
+    have mem := ltest.extend.mem M u.1 x complex.zero
+    rw [e] at mem; exact out ⟨complex.zero,mem⟩
+  set L := fun x => choice (M x) with hL
+  have point : ∀ x, M x (L x)
+    intro x; rw [hL]; exact choice.spec _ (dom x)
+  have read : ∀ x a, M x a → L x=a
+    intro x a g; exact ltest.unique M u.1 x (L x) a (point x) g
+  refine ⟨L,⟨fun x a t => read x a (u.1.1 x a t),?_⟩,fun x a t => read x a (u.2 x a t)⟩
+  intro x y c; exact read _ _ (u.1.2.2 x y (L x) (L y) c (point x) (point y))
+
++ ltest.detect (x : ℕ → ℂ) (a : ℂ) (test : ∀ L, ltest.linear L → L x=a) : ctends_to x a
+  by_cases conv : ∃ b, ctends_to x b
+  · obtain ⟨b,t⟩ := conv
+    obtain ⟨L,h,r⟩ := ltest.total ctends_to ltest.limits
+    rw [←test L h,r x b t]; exact t
+  set b := complex.add a complex.one with hb
+  have ext := ltest.extend.graph ctends_to ltest.limits x b conv
+  obtain ⟨L,h,r⟩ := ltest.total _ ext
+  have eq := r x b (ltest.extend.mem ctends_to ltest.limits x b)
+  rw [test L h,hb] at eq
+  have re : complex.re a=complex.re (complex.add a complex.one) := by rw [←eq]
+  simp at re; linarith
+
++ ltest.same (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) (x y : ℕ → ℂ)
+    (p : ctends_to (fun t => complex.sub (x t) (y t)) complex.zero) : L x=L y
+  have eq : ltest.sub x y complex.one=(fun t => complex.sub (x t) (y t))
+    funext i; unfold ltest.sub; rw [complex.one_mul]
+  rw [←eq] at p
+  have e := h.1 _ _ p; rw [h.2,complex.one_mul] at e
+  have r : L x=complex.add (complex.sub (L x) (L y)) (L y) := by ring
+  rw [r,e,complex.zero_add]
+
++ ltest.scale (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) (x : ℕ → ℂ) (a : ℂ) :
+    L (fun t => complex.mul a (x t))=complex.mul a (L x)
+  have eq : (fun t => complex.mul a (x t))=ltest.sub (fun _ => complex.zero) x (complex.neg a)
+    funext i; unfold ltest.sub; ring
+  rw [eq,h.2,h.1 _ _ (ctends_to.const complex.zero)]; ring
+
++ ltest.add (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) (x y : ℕ → ℂ) :
+    L (fun t => complex.add (x t) (y t))=complex.add (L x) (L y)
+  have eq : (fun t => complex.add (x t) (y t))=ltest.sub x y (complex.neg complex.one)
+    funext i; unfold ltest.sub; ring
+  rw [eq,h.2]; ring
+
++ ltest.sum (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) (m : ℕ) (x : ℕ → ℕ → ℂ) :
+    L (fun t => csum m (x t))=csum m (fun i => L (fun t => x t i))
+  induction m with m ih
+  · simp only [csum.zero]; exact h.1 _ _ (ctends_to.const complex.zero)
+  rw [succ_eq_add_one.nat,csum.succ]
+  have eq : (fun t => csum (m+1) (x t))=(fun t => complex.add (csum m (x t)) (x t m))
+    funext t; rw [csum.succ]
+  rw [eq,ltest.add L h (fun t => csum m (x t)) (fun t => x t m),ih]

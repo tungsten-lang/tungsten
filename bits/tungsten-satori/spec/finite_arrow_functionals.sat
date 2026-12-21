@@ -1,0 +1,6 @@
+import modular.finite_arrow_functionals
+
+#axioms chwp.pt.product
+#axioms chwp.arrows.product
+#axioms finlim.at_arrows.linear
+#axioms finlim.at_arrows.read

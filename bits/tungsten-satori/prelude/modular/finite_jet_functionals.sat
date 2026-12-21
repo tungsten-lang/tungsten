@@ -1,0 +1,29 @@
+-- Each matrix entry of the Schur jet acts on finite tests.
+import modular.finite_theta_mean
+import modular.finite_tensor_functionals
+import modular.cm_concrete_jet_datum
+
+-> ctch.entry (d N1 N n : ℕ) (κ : ℕ → ℕ → ℕ) (c : ℂ) (x y : ℕ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) : ℂ :=
+  ckg.jet_mat (euler_totient N1) N n κ (csd.jet_series d N1 (N*n) c f) x y
+
++ ctch.entry.linear (N0 d s N n : ℕ) (par : cm_params N0 d) (pos : 1≤N*n)
+    (κ : ℕ → ℕ → ℕ) (c : ℂ) (x y : ℕ) :
+    finlim.linear d (cm_N1 N0 s) (N*n) (ctch.entry d (cm_N1 N0 s) N n κ c x y)
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro f g hf hg eq
+    unfold ctch.entry
+    rw [csdd.jet_series_eq,csdd.jet_series_eq]
+    have h := cthj.jet_series_congr ((euler_totient (cm_N1 N0 s))*(N*n)) (cthj.rat_vec d (cm_N1 N0 s) (N*n)) (ctd.real_image d (cm_N1 N0 s) (N*n)) (cm_adelic.diagonal d (cm_N1 N0 s)) c f g (fun r hr => eq _ (csdr.rep_pt_diag d _ (N*n) (ctf.field_ok_of_params N0 d s par) r hr))
+    rw [h]
+  · intro K G fin
+    have hs : ∀ i<K, cthj.jet_summable ((euler_totient (cm_N1 N0 s))*(N*n)) (cthj.rat_vec d (cm_N1 N0 s) (N*n)) (ctd.real_image d (cm_N1 N0 s) (N*n)) (cm_adelic.diagonal d (cm_N1 N0 s)) (G i)
+      intro i hi
+      exact ckg.summable_of_charted d _ _ _ (cwfc.fin_charted N0 d s (N*n) par pos (G i) (fin i hi))
+    have sum := csdr.jet_series_csum ((euler_totient (cm_N1 N0 s))*(N*n)) (cthj.rat_vec d (cm_N1 N0 s) (N*n)) (ctd.real_image d (cm_N1 N0 s) (N*n)) (cm_adelic.diagonal d (cm_N1 N0 s)) c K G hs
+    have sc := ccjd.schur_jet_csum (euler_totient (cm_N1 N0 s)) N n κ (schur.fam_index (euler_totient (cm_N1 N0 s)) N κ x) (schur.fam_index (euler_totient (cm_N1 N0 s)) n κ y) (fun i => cthj.jet_series ((euler_totient (cm_N1 N0 s))*(N*n)) (cthj.rat_vec d (cm_N1 N0 s) (N*n)) (ctd.real_image d (cm_N1 N0 s) (N*n)) (cm_adelic.diagonal d (cm_N1 N0 s)) c (G i)) K
+    unfold ctch.entry ckg.jet_mat
+    rw [csdd.jet_series_eq,ckg.schur_jet_congr (euler_totient (cm_N1 N0 s)) N n κ _ _ sum,sc]
+    apply csum.congr; intro i hi; rw [csdd.jet_series_eq]
+  intro a f hf
+  unfold ctch.entry ckg.jet_mat
+  rw [csdd.jet_series_eq,csdd.jet_series_eq,cthj.jet_series_smul_test,ckg.schur_jet_smul]

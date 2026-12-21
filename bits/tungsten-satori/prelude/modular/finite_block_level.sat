@@ -1,0 +1,54 @@
+-- Test the change from the identity on the smaller summand only.
+-- Integral displacements give compactness. Strict inequalities give
+-- principal reduction at any specified subset of finite places.
+import modular.finite_block_isometry
+import modular.finite_frame_contraction
+
+-> fher.small (w : ℂ → ℝ) (strict : Prop) (x : ℂ) : Prop := w x≤1 ∧ (strict → w x<1)
+
++ fher.small.sum (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (strict : Prop) (n : ℕ) (f : ℕ → ℂ)
+    (h : ∀ i<n, fher.small w strict (f i)) : fher.small w strict (csum n f)
+  refine ⟨cpadic_place.csum_le p w pw n f 1 (by norm_num) (by intro i hi; exact (h i hi).1),?_⟩
+  intro e; exact cpadic_place.csum_lt p w pw n f 1 (by norm_num) (by intro i hi; exact (h i hi).2 e)
+
++ fher.small.mul (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (strict : Prop) (a x b : ℂ)
+    (l : w a≤1) (r : w b≤1) (u : fher.small w strict x) :
+    fher.small w strict (complex.mul a (complex.mul x b))
+  have e : complex.mul a (complex.mul x b)=complex.mul x (complex.mul a b) := by ring
+  rw [e]
+  have v := nfres.mul_le_one p w pw a b l r
+  refine ⟨nfres.mul_le_one p w pw _ _ u.1 v,?_⟩; intro t
+  rw [cpadic_place.mul p w pw]
+  exact nfres.mul_lt_one _ _ (cpadic_place.nonneg p w pw x) (u.2 t) (cpadic_place.nonneg p w pw (complex.mul a b)) v
+
++ fher.include_block.small (p b s : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (strict : Prop)
+    (R L g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (inv : cmat.eq_on (b+s) (cmat.mul (b+s) (R w) (L w)) cmat.id)
+    (h : ∀ i<b+s, ∀ j<b+s, ∀ u<b, ∀ v<b, fher.small w strict
+      (complex.mul (L w i u) (complex.mul (complex.sub (g w u v) (cmat.id u v)) (R w v j)))) :
+    ∀ i<b+s, ∀ j<b+s, fher.small w strict (complex.sub (fher.include_block b s R L g w i j) (cmat.id i j))
+  intro i hi j hj
+  have fw : cfin_place w := ⟨p,pw⟩
+  unfold fher.include_block fher.change; rw [if_pos fw]; unfold frame_ring.prod
+  rw [cmat.mul_assoc,←fher.increment (b+s) (L w) _ (R w) (cmat.right_inverse_of_left (b+s) (L w) (R w) inv) i j hi hj]
+  unfold cmat.mul; apply fher.small.sum p w pw
+  intro u hu; rw [←csum.scale_left]; apply fher.small.sum p w pw
+  intro v hv; rw [fher.border.entry b s g w u v hu hv]
+  by_cases a : u<b ∧ v<b
+  · rw [if_pos a]; exact h i hi j hj u a.1 v a.2
+  rw [if_neg a,complex.sub_self,complex.zero_mul,complex.mul_zero]
+  unfold fher.small; rw [cpadic_place.zero p w pw]; exact ⟨by norm_num,by intro t; norm_num⟩
+
++ fher.compact_of_small (n : ℕ) (U : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (unit : cm_adelic.left_unitary n U)
+    (h : ∀ w, cfin_place w → ∀ i<n, ∀ j<n, w (complex.sub (U w i j) (cmat.id i j))≤1) :
+    frame_ring.compact n U
+  have intg : ∀ w, cfin_place w → cmat.is_val_int w n (U w)
+    intro w fw i hi j hj
+    have a := h w fw i hi j hj
+    obtain ⟨p,pw⟩ := fw
+    have e : complex.add (complex.sub (U w i j) (cmat.id i j)) (cmat.id i j)=U w i j := by ring
+    have c := nfres.add_le p w pw _ _ 1 a (cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) n i hi j hj)
+    rw [e] at c; exact c
+  intro w fw
+  refine ⟨intg w fw,ccpa.ginv U w,?_,cwfc.ginv_right n U unit w,ccpa.ginv_left n U unit w⟩
+  intro i hi j hj
+  exact intg (cm_conj_place w) (frame_ring.at_conj w fw) j hj i hi

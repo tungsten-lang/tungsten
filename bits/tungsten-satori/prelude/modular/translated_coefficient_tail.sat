@@ -1,0 +1,17 @@
+-- Spend eight powers per dimension parameter on summation.
+-- The remaining ten give decay in any lower bound for the orbit radius.
+import modular.translated_matrix_shells
+import modular.block_determinant_decay
+
++ dsnear.coefficient.tail (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (gap : ℕ) (ψ : (ℕ → ℕ → ℂ) → ℂ)
+    (h : dsnear.coefficient n s w gap ψ) (hn : 1≤n) (hs : cmat.is_sign_vec n s)
+    (X : Mat n n) (unit : cmat.is_indef_unitary n s X) (N : ℕ) (large : 36*N≤gap)
+    (R : ℝ) (r : 0≤R) (low : R≤cmat.radius n X) :
+    complex.abs (ψ X)*R^(10*N)≤(2*sqrt (n : ℝ))^(10*N)*(fcoord.envelope n X)^(8*N)
+  obtain ⟨p,eq⟩ := fcoord.envelope.norm n s X hn hs unit
+  have a := (dsnear.coefficient.decay n s w gap ψ h hn hs X unit (fcoord.envelope n X) eq N large).2
+  have b := pow_le_pow_left.real R _ (10*N) r low
+  have z := mul_le_mul.real _ _ _ _ a b (pow_nonneg.real R (10*N) r) (pow_nonneg.real _ (18*N) p)
+  have e : 18*N=8*N+10*N := by omega
+  rw [e,pow_add.real,mul_assoc.real,←mul_pow.real,eq] at z
+  linarith

@@ -1,0 +1,45 @@
+-- C is the group, B the reference ball, D the finite-radius
+-- sampling domain. E specifies the separation scale.
+import modular.normalized_packing
+
+prop_structure packing.windows (C B D : α → Prop) (E : α → α → Prop) (m n : ℕ) (F G : ℕ → α) :=
+  reference : 1≤m
+  sample : 1≤n
+  base : packing.list (fun x => C x ∧ B x) E m F
+  largest : packing.top (fun x => C x ∧ B x) E m
+  points : packing.list (fun x => C x ∧ D x) E n G
+  top : packing.top (fun x => C x ∧ D x) E n
+
+prop_structure packing.translations (C : α → Prop) (E : α → α → Prop) (move : α → α → α) :=
+  sym : ∀ x y, C x → C y → E x y → E y x
+  map : ∀ x y, C x → C y → C (move x y)
+  reflect : ∀ x y z, C x → C y → C z → E (move x y) (move x z) → E y z
+
++ packing.windows.positive (C B D : α → Prop) (E : α → α → Prop) (m n : ℕ) (F G : ℕ → α)
+    (h : packing.windows C B D E m n F G) :
+    (packing.scaled m n G).positive C
+  apply packing.scaled.positive C m n G h.reference h.sample
+  intro i hi; exact (h.points.1 i hi).1
+
++ packing.windows.far (C B D : α → Prop) (E : α → α → Prop) (m n : ℕ) (F G : ℕ → α)
+    (h : packing.windows C B D E m n F G) (move : α → α → α) (t : packing.translations C E move) (x : α) (cx : C x) :
+    (packing.scaled m n G).mass (fun y => B (move x y))≤1
+  apply packing.scaled.le_top (fun y => C y ∧ B y) E m h.reference h.largest n G (fun y => B (move x y)) (move x)
+  · intro i hi b; exact ⟨t.map x (G i) cx (h.points.1 i hi).1,b⟩
+  intro i hi j hj a b e
+  exact h.points.2 i hi j hj (t.reflect x (G i) (G j) cx (h.points.1 i hi).1 (h.points.1 j hj).1 e)
+
++ packing.windows.near (C B D : α → Prop) (E : α → α → Prop) (m n : ℕ) (F G : ℕ → α)
+    (h : packing.windows C B D E m n F G) (move : α → α → α) (t : packing.translations C E move)
+    (T Q : α → Prop) (sub : ∀ y, C y → T y → D y) (near : ∀ y z, C y → C z → T y → E y z → Q z)
+    (x : α) (cx : C x) :
+    (packing.scaled m m F).mass (fun y => T (move x y))≤(packing.scaled m n G).mass Q
+  have sym : ∀ x y, C x ∧ D x → C y ∧ D y → E x y → E y x
+    intro x y a b e; exact t.sym x y a.1 b.1 e
+  apply packing.scaled.compare (fun z => C z ∧ D z) E sym n G h.points h.top m F (fun y => T (move x y)) Q (move x) h.reference
+  · intro i hi a; have v := t.map x (F i) cx (h.base.1 i hi).1
+    exact ⟨v,sub _ v a⟩
+  · intro i hi j hj a b e
+    exact h.base.2 i hi j hj (t.reflect x (F i) (F j) cx (h.base.1 i hi).1 (h.base.1 j hj).1 e)
+  intro i hi j hj p e
+  exact near _ _ (t.map x (F i) cx (h.base.1 i hi).1) (h.points.1 j hj).1 p e

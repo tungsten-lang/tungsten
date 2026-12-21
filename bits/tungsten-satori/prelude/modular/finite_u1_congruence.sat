@@ -1,0 +1,28 @@
+import modular.finite_u1_character
+import modular.finite_unitary_determinant
+import modular.finite_unitary_character
+
++ cu1_finite.eval.congr (d N r : ℕ) (F : ctp.field_ok d N) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 (cm_field d N) r J phi e C nu psi)
+    (u v : ((ℂ → ℝ) → ℂ)) (hu : cm_finite_norm_one (cm_field d N) u) (hv : cm_finite_norm_one (cm_field d N) v)
+    (same : ∀ w, cfin_place w → u w=v w) :
+    cu1_finite.eval (cm_field d N) C nu u=cu1_finite.eval (cm_field d N) C nu v
+  obtain ⟨L,a⟩ := cu1_finite.cover.exists d N r F J phi e C nu psi u char hu
+  have b : cu1_finite.cover (cm_field d N) C v L
+    refine ⟨a.1,?_⟩; intro w fw h; apply a.2 w fw; rw [same w fw]; exact h
+  rw [cu1_finite.eval.on_cover d N r F J phi e C nu psi u L char hu a,cu1_finite.eval.on_cover d N r F J phi e C nu psi v L char hv b]
+  apply cprod_c.congr; intro j hj; rw [same (L.2 j) (a.1.1 j hj)]
+
++ cu1_finite.eval.det_congr (N0 d s n m : ℕ) (par : cm_params N0 d)
+    (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 (cm_field d (cm_N1 N0 s)) (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) e C nu psi)
+    (g h : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) n g) (b : cwct.ok d (cm_N1 N0 s) m h)
+    (same : ∀ w, cfin_place w → cmat.det n (g w)=cmat.det m (h w)) :
+    let E := cm_field d (cm_N1 N0 s) in
+    cu1_finite.eval E C nu (fun w => cmat.det n (g w))=cu1_finite.eval E C nu (fun w => cmat.det m (h w))
+  have f := ctf.field_ok_of_params N0 d s par
+  have F := frame_ring.cm N0 d s par
+  have x := cm_adelic.left_unitary.determinant _ F.field F.closed n g a.2 a.1
+  have y := cm_adelic.left_unitary.determinant _ F.field F.closed m h b.2 b.1
+  exact cu1_finite.eval.congr d _ _ f _ _ e C nu psi char _ _ x y same

@@ -1,0 +1,85 @@
+-- A single scalar Fourier expansion of an orbit suffices. There is
+-- no need to extend the zero coefficient to a functional on all tests.
+import analysis.translation_mean
+import modular.finite_isotropic_box
+
++ finlim.domain (d N k : ℕ) (field : ctp.field_ok d N) :
+    tmean.domain (csdr.rep_pt d N k) cm_adelic.shift
+  refine ⟨⟨fun _ _ => complex.zero,cwop.rep_zero d N k field⟩,csdr.rep_pt_shift d N k field,?_⟩
+  intro x y z rx ry rz; funext w; funext j; unfold cm_adelic.shift; ring
+
++ finlim.orbit_fin (d N m k : ℕ) (field : ctp.field_ok d N) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : finlim.null_gram d N m k K)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f) (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d N k z) :
+    cwfc.fin d N m (finlim.orbit d N m k K z f)
+  exact finlim.action_fin d N m field _ (finlim.mv d N k field m K h.1 _ (finlim.vec_const d N k z rz)) f fin
+
++ finlim.zero_sum (d N m : ℕ) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.additive d N m L)
+    (l : ℕ) (F : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : ∀ i<l, cwfc.fin d N m (F i))
+    (zero : ∀ x, csdr.rep_pt d N m x → csum l (fun i => F i x)=complex.zero) :
+    csum l (fun i => L (F i))=complex.zero
+  have sf : cwfc.fin d N m (fun x => csum l (fun i => F i x))
+    apply cwfc.fin_congr d N m _ _ (cwfc.fin_csum d N m l (fun _ => complex.one) F fin)
+    intro x rx; apply csum.congr; intro i hi; rw [complex.one_mul]
+  have z := lin.sum 0 F (by intro i hi; omega)
+  simp only [csum.zero] at z
+  have e := lin.congr _ _ sf (cwfc.fin_zero d N m) zero
+  rw [lin.sum l F fin,z] at e; exact e
+
++ finlim.raw_sum (d N m l : ℕ) (field : ctp.field_ok d N) (t : ((ℂ → ℝ) → ℕ → ℂ)) (rt : csdr.rep_pt d N m t)
+    (F : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (zero : ∀ x, csdr.rep_pt d N m x → csum l (fun i => F i x)=complex.zero)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) :
+    csum l (fun i => ctd.fin_heis d N m t (F i) x)=complex.zero
+  have a := zero (cm_adelic.shift x t) (csdr.rep_pt_shift d N m field x t rx rt)
+  unfold ctd.fin_heis cm_adelic.heisenberg
+  rw [csum.scale_left,csum.scale_left,a,complex.mul_zero,complex.mul_zero]
+
++ finlim.move_sum (d N m : ℕ) (field : ctp.field_ok d N) (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.vector d N m X)
+    (l : ℕ) (F H : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (agree : ∀ i<l, finlim.agrees d N m X (F i) (H i))
+    (zero : ∀ x, csdr.rep_pt d N m x → csum l (fun i => F i x)=complex.zero) :
+    ∀ x, csdr.rep_pt d N m x → csum l (fun i => H i x)=complex.zero
+  have each : ∀ i<l, ∃ b : ℕ, ∀ n : ℕ, b<n → ∀ x, csdr.rep_pt d N m x → ctd.fin_heis d N m (X n) (F i) x=H i x
+    intro i hi; exact agree i hi
+  obtain ⟨J,u⟩ := finlim.threshold l (fun i n => ∀ x, csdr.rep_pt d N m x → ctd.fin_heis d N m (X n) (F i) x=H i x) each
+  intro x rx
+  have e : csum l (fun i => H i x)=csum l (fun i => ctd.fin_heis d N m (X (J+1)) (F i) x)
+    apply csum.congr; intro i hi; exact (u (J+1) (by omega) i hi x rx).symm
+  rw [e]; exact finlim.raw_sum d N m l field (X (J+1)) (finlim.rep d N m X h (J+1)) F zero x rx
+
++ finlim.orbit_zero (d N m k : ℕ) (field : ctp.field_ok d N) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : finlim.null_gram d N m k K)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f)
+    (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.additive d N m L)
+    (l : ℕ) (v : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (hv : ∀ i<l, csdr.rep_pt d N k (v i))
+    (zero : ∀ x, csdr.rep_pt d N m x → csum l (fun i => finlim.orbit d N m k K (v i) f x)=complex.zero) :
+    ∀ z, csdr.rep_pt d N k z → csum l (fun i => L (finlim.orbit d N m k K (cm_adelic.shift z (v i)) f))=complex.zero
+  intro z rz
+  have a : ∀ i<l, cwfc.fin d N m (finlim.orbit d N m k K (v i) f)
+    intro i hi; exact finlim.orbit_fin d N m k field K h f fin _ (hv i hi)
+  have agree : ∀ i<l, finlim.agrees d N m (fun n => clus.mv k (K n) z) (finlim.orbit d N m k K (v i) f) (finlim.orbit d N m k K z (finlim.orbit d N m k K (v i) f))
+    intro i hi; exact finlim.orbit_spec d N m k field K h _ (a i hi) z rz
+  have u := finlim.move_sum d N m field _ (finlim.mv d N k field m K h.1 _ (finlim.vec_const d N k z rz)) l (fun i => finlim.orbit d N m k K (v i) f) (fun i => finlim.orbit d N m k K z (finlim.orbit d N m k K (v i) f)) agree zero
+  apply finlim.zero_sum d N m L lin l (fun i => finlim.orbit d N m k K (cm_adelic.shift z (v i)) f)
+  · intro i hi; exact finlim.orbit_fin d N m k field K h f fin _ (csdr.rep_pt_shift d N k field _ _ rz (hv i hi))
+  · intro x rx; rw [←u x rx]
+    apply csum.congr; intro i hi; exact finlim.orbit_add d N m k field K h f fin z _ rz (hv i hi) x rx
+
++ finlim.mean_detect (d N m k : ℕ) (field : ctp.field_ok d N) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : finlim.null_gram d N m k K)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f)
+    (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.additive d N m L)
+    (c : ℂ) (nz : c≠complex.zero)
+    (mean : tmean.has (csdr.rep_pt d N k) cm_adelic.shift (fun z => L (finlim.orbit d N m k K z f)) c) :
+    ∃ x, csdr.rep_pt d N m x ∧ finlim.total d N m k K f x≠complex.zero
+  obtain ⟨D,packet⟩ := finlim.packet_exists d N m field f fin
+  obtain ⟨l,v,tab⟩ := finlim.bounded_table d N m k K f field D packet
+  obtain ⟨i,hi,e⟩ := tab.2.2 _ (finlim.bounded_zero d N m k field K h f fin D)
+  have hit : ∃ x, csdr.rep_pt d N m x ∧ csum l (fun j => finlim.orbit d N m k K (v j) f x)≠complex.zero
+    by_contra no
+    have zero : ∀ x, csdr.rep_pt d N m x → csum l (fun j => finlim.orbit d N m k K (v j) f x)=complex.zero
+      intro x rx; by_contra bad; exact no ⟨x,rx,bad⟩
+    have hv : ∀ j<l, csdr.rep_pt d N k (v j) := by intro j hj; exact (tab.1 j hj).1
+    have u := finlim.orbit_zero d N m k field K h f fin L lin l v hv zero
+    exact nz (tmean.detect (csdr.rep_pt d N k) cm_adelic.shift (finlim.domain d N k field) (fun z => L (finlim.orbit d N m k K z f)) c mean l (by omega) v hv u)
+  obtain ⟨x,rx,hx⟩ := hit
+  have cx : finlim.cleared m D x
+    by_contra no; apply hx; apply csum.zero_of_all_zero
+    intro j hj; exact finlim.outside d N m k K f field D packet x (v j) rx no (tab.1 j hj)
+  refine ⟨x,rx,?_⟩; rw [finlim.box_total d N m k field K h f fin D packet l v tab x rx cx]; exact hx

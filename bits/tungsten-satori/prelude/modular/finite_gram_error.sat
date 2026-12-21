@@ -1,0 +1,80 @@
+-- A common denominator bounds the local operator norms uniformly.
+-- Pulling a Gram error back through a fixed matrix costs its squared bound.
+import modular.primitive_frame_congruence
+import modular.relative_class_support
+import algebra.valued_matrix_and_sylvester
+import number_theory.nf_uniformizer
+import algebra.flag_projector
+import modular.cm_dyadic_signature
+
++ frame_cong.denominator (p e : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (ep : 1≤e)
+    (z : ℂ) (le : w (complex.mul (ccm_box.den e) z)≤1) : w z≤(e:ℝ)
+  have pos : 0<e := by omega
+  have h := padic.abs_mul_pow p e pw.1.1 pos
+  have a := le_of_dvd.nat e (p^(vp p e)) pos (vp.pow_dvd p e pw.1.1 pos)
+  have b := (cast_le.real _ _).mpr a
+  rw [cast_pow.real] at b
+  have pp := padic.abs_pos p e pos
+  change w (complex.mul (complex.of_real (e:ℝ)) z)≤1 at le
+  rw [cpadic_place.mul p w pw,cpadic_place.of_nat_eq p w pw e] at le
+  nlinarith
+
++ frame_cong.bound (d N n : ℕ) (field : ctp.field_ok d N) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d N n A) :
+    ∃ B : ℝ, 1≤B ∧ ∀ w, cfin_place w → ∀ i<n, ∀ j<n, w (A w i j)≤B
+  obtain ⟨e,ep,clear⟩ := cmat.represented_matrices.clear d N n 1 field (fun _ => A) (fun _ _ => ok.2)
+  refine ⟨(e:ℝ),?_,?_⟩
+  · exact (cast_le.real 1 e).mpr ep
+  · intro w fw i hi j hj
+    have z := clear 0 (by decide) w fw i hi j hj
+    obtain ⟨p,pw⟩ := fw; exact frame_cong.denominator p e w pw ep (A w i j) z
+
++ frame_cong.pull (n k : ℕ) (w : ℂ → ℝ) (fw : cfin_place w) (A M C : ℕ → ℕ → ℂ)
+    (B δ : ℝ) (bp : 0≤B) (dp : 0≤δ)
+    (a : ∀ i<k, ∀ j<n, w (A i j)≤B) (c : ∀ i<n, ∀ j<k, w (C i j)≤B)
+    (small : ∀ i<n, ∀ j<n, w (complex.sub (cmat.id i j) (M i j))≤δ) (i j : ℕ) (hi : i<k) (hj : j<k) :
+    w (complex.sub (cmat.mul n A C i j) (cmat.mul n A (cmat.mul n M C) i j))≤B*(δ*B)
+  obtain ⟨p,pw⟩ := fw
+  have hv := cpadic_place.ultrametric p w pw
+  rw [←flagproj.mul_sub n A C (cmat.mul n M C)]
+  have sub : ∀ r<n, ∀ s<k, w (complex.sub (C r s) (cmat.mul n M C r s))≤δ*B
+    intro r hr s hs
+    have h := cmat.ult_mul_le w hv n n k (fun x y => complex.sub (cmat.id x y) (M x y)) C δ B dp bp small c r hr s hs
+    rw [flagproj.sub_mul n cmat.id M C,cmat.mul_id_left n C r s hr] at h
+    exact h
+  exact cmat.ult_mul_le w hv k n k A (fun x y => complex.sub (C x y) (cmat.mul n M C x y)) B (δ*B) bp (mul_nonneg.real _ _ dp bp) a sub i hi j hj
+
++ frame_cong.accuracy (B ε : ℝ) (ep : 0<ε) :
+    ∃ K : ℕ, ∀ m : ℕ, K≤m → B*((1/2 : ℝ)^(2^m)*B)≤ε
+  obtain ⟨K,h⟩ := cm_norm.dyadic_accuracy (B*B) ε ep
+  refine ⟨K,?_⟩; intro m hm
+  have e : ∀ x : ℝ, B*(x*B)=x*(B*B) := by intro x; ring
+  rw [e]; have l := h m hm; linarith
+
++ frame_cong.product (E : ℂ → Prop) (n k : ℕ) (Y X : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : frame_ring.matrix E n k X)
+    (B : ℝ) (bp : 0≤B) (bound : ∀ w, cfin_place w → ∀ i<n, ∀ j<n, w (Y w i j)≤B)
+    (w : ℂ → ℝ) (fw : cfin_place w) (i : ℕ) (hi : i<n) (j : ℕ) (hj : j<k) :
+    w (frame_ring.prod n Y X w i j)≤B
+  obtain ⟨p,pw⟩ := fw
+  have c : ∀ i<n, ∀ j<k, w (X w i j)≤1 := by intro r hr s hs; exact (x r hr s hs).integral w ⟨p,pw⟩
+  have a := cmat.ult_mul_le w (cpadic_place.ultrametric p w pw) n n k (Y w) (X w) B 1 bp (by decide) (bound w ⟨p,pw⟩) c i hi j hj
+  rw [mul_one.real] at a; exact a
+
++ frame_cong.tail (d N n k : ℕ) (field : ctp.field_ok d N) (Y : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d N n Y)
+    (ε : ℝ) (ep : 0<ε) :
+    ∃ K : ℕ, ∀ m : ℕ, K≤m → ∀ X, frame_ring.matrix (cm_field d N) n k X →
+    ∀ w, cfin_place w → ∀ M : ℕ → ℕ → ℂ,
+    (∀ i<n, ∀ j<n, w (complex.sub (cmat.id i j) (M i j))≤(1/2 : ℝ)^(2^m)) →
+    ∀ i<k, ∀ j<k, w (complex.sub (frame_reflect.inner n X X i j w)
+      (cmat.mul n (frame_ring.star_mat (frame_ring.prod n Y X) w) (cmat.mul n M (frame_ring.prod n Y X w)) i j))≤ε
+  obtain ⟨B,bp,b⟩ := frame_cong.bound d N n field Y ok
+  obtain ⟨K,h⟩ := frame_cong.accuracy B ε ep
+  refine ⟨K,?_⟩; intro m hm X x w fw M small i hi j hj
+  have bp0 : 0≤B := by linarith
+  have u := frame_cong.product _ n k Y X x B bp0 b
+  have adj : ∀ i<k, ∀ j<n, w (frame_ring.star_mat (frame_ring.prod n Y X) w i j)≤B
+    intro r hr s hs; exact u _ (frame_ring.at_conj w fw) s hs r hr
+  have c : ∀ i<n, ∀ j<k, w (frame_ring.prod n Y X w i j)≤B := by intro r hr s hs; exact u w fw r hr s hs
+  have e := frame_cong.pull n k w fw (frame_ring.star_mat (frame_ring.prod n Y X) w) M (frame_ring.prod n Y X w) B ((1/2 : ℝ)^(2^m)) bp0 (pow_nonneg.real (1/2) (2^m) (by norm_num)) adj c small i j hi hj
+  unfold frame_ring.star_mat at e
+  rw [frame_ring.gram_left n Y X ok.1 w i j] at e
+  exact le_trans.real _ _ _ e (h m hm)

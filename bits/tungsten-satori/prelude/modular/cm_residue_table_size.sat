@@ -1,0 +1,113 @@
+-- A separated residue chart has the cardinality of its residue field.
+import modular.cm_joint_level_denominator
+import algebra.weyl_character_alternants
+import algebra.hilbert_comparison
+
++ ResidueRepresentatives.unit_table (R : ResidueRepresentatives) (E : ℂ → Prop) (f : csubfield E) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (cover : R.covers E w) (sep : R.separated w) :
+    let m := R.count-1 in ∃ U : ℕ → ℂ, (∀ i<m, E (U i) ∧ w (U i)=1) ∧
+      (∀ x : ℂ, E x → w x=1 → ∃ i<m, nfres.cong w x (U i)) ∧ (∀ i<m, ∀ j<m, nfres.cong w (U i) (U j) → i=j)
+  have sub0 : ∀ z : ℂ, complex.sub z complex.zero=z := by intro z; ring
+  set m := R.count-1 with hm; have total : R.count=m+1 := by have rp := cover.pos; omega
+  obtain ⟨z,zz,zero⟩ := cover.residue complex.zero f.1.1 (by rw [cpadic_place.zero p w pw]; decide)
+  have small := nfres.cong.symm p w pw complex.zero (R.rep z) zero; unfold nfres.cong at small; rw [sub0] at small
+  have unit : ∀ i<R.count, i≠z → w (R.rep i)=1
+    intro i ii ne; have le := (cover.integral i ii).2 p w pw; by_contra diff
+    have near : nfres.cong w (R.rep i) complex.zero := by unfold nfres.cong; rw [sub0]; linarith
+    exact ne (sep i ii z zz (nfres.cong.trans p w pw _ _ _ near zero))
+  set U := fun i => R.rep (rperm.skip z i) with hU
+  have size : ∀ i<m, rperm.skip z i<R.count := by intro i ii; rw [total] at zz ⊢; exact rperm.skip_lt m z i zz ii
+  use U; refine ⟨?_,?_,?_⟩
+  · intro i ii; rw [hU]; exact ⟨(cover.integral _ (size i ii)).1,unit _ (size i ii) (rperm.skip_ne z i)⟩
+  · intro x ex ux; obtain ⟨j,jj,near⟩ := cover.residue x ex (by linarith)
+    have ne : j≠z := by intro eq; rw [eq] at near; have lt := nfres.cong.lt_one p w pw x (R.rep z) near small; linarith
+    use rperm.unskip z j; refine ⟨?_,?_⟩
+    · rw [total] at zz jj; exact rperm.unskip_lt m z j zz jj ne
+    · rw [hU,rperm.skip_unskip z j ne]; exact near
+  · intro i ii j jj near; rw [hU] at near
+    exact rperm.skip_inj z i j (sep _ (size i ii) _ (size j jj) near)
+
++ nfres.unit_table_fermat (E : ℂ → Prop) (field : csubfield E) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (m : ℕ) (U : ℕ → ℂ)
+    (units : ∀ i<m, E (U i) ∧ w (U i)=1) (cover : ∀ z : ℂ, E z → w z=1 → ∃ i<m, nfres.cong w z (U i))
+    (separate : ∀ i<m, ∀ j<m, nfres.cong w (U i) (U j) → i=j) (x : ℂ) (ex : E x) (ux : w x=1) :
+    nfres.cong w (cpow_nat x m) complex.one
+  set P := fun i j => j<m ∧ nfres.cong w (complex.mul x (U i)) (U j) with hP; set t := fun i => choice (P i) with ht
+  have spec : ∀ i<m, t i<m ∧ nfres.cong w (complex.mul x (U i)) (U (t i))
+    intro i ii; have u := units i ii
+    have exists : ∃ j, P i j := by rw [hP]; exact cover _ (field.1.2.2.2.2 _ _ ex u.1) (by rw [cpadic_place.mul p w pw,ux,u.2,one_mul.real])
+    have chosen := choice.spec (P i) exists; rw [hP] at chosen; rw [ht,hP]; exact chosen
+  have perm : rperm.is_perm m t
+    refine ⟨by intro i ii; exact (spec i ii).1,?_⟩; intro i ii j jj eq
+    have a := (spec i ii).2; have b := (spec j jj).2; rw [eq] at a
+    have near := nfres.cong.trans p w pw _ _ _ a (nfres.cong.symm p w pw _ _ b); unfold nfres.cong at near
+    have distribution : complex.sub (complex.mul x (U i)) (complex.mul x (U j))=complex.mul x (complex.sub (U i) (U j)) := by ring
+    rw [distribution,cpadic_place.mul p w pw,ux,one_mul.real] at near; exact separate i ii j jj near
+  set prod := cprod_c m U with hp
+  have norm : w prod=1 := by rw [hp]; exact cmrd.cprod_val_one p w pw m U (by intro i ii; exact (units i ii).2)
+  have cong := cmrd.cprod_cong p w pw m (fun i => complex.mul x (U i)) (fun i => U (t i))
+    (by intro i ii; rw [cpadic_place.mul p w pw,ux,(units i ii).2,one_mul.real]; linarith)
+    (by intro i ii; have v := (units (t i) (spec i ii).1).2; linarith) (by intro i ii; exact (spec i ii).2)
+  have scale := cprod_c.mul m (fun _ => x) U; rw [cprod_c.const_eq_cpow_nat x m,←hp] at scale
+  rw [scale,orb.cprod_comp_perm m t U perm,←hp] at cong
+  unfold nfres.cong at cong ⊢; have out : complex.sub (complex.mul (cpow_nat x m) prod) prod=complex.mul (complex.sub (cpow_nat x m) complex.one) prod := by ring
+  rw [out,cpadic_place.mul p w pw,norm,mul_one.real] at cong; exact cong
+
++ ResidueRepresentatives.frobenius_count (R : ResidueRepresentatives) (E : ℂ → Prop) (field : csubfield E) (p : ℕ) (w : ℂ → ℝ)
+    (pw : cpadic_place p w) (cover : R.covers E w) (sep : R.separated w) :
+    1<R.count ∧ ∀ x : ℂ, E x → w x≤1 → nfres.cong w (cpow_nat x R.count) x
+  have sub0 : ∀ z : ℂ, complex.sub z complex.zero=z := by intro z; ring
+  set m := R.count-1 with hm; have total : R.count=m+1 := by have rp := cover.pos; omega
+  obtain ⟨U,units,all,unique⟩ := ResidueRepresentatives.unit_table R E field p w pw cover sep
+  rw [←hm] at units all unique
+  obtain ⟨i,ii,one⟩ := all complex.one field.1.2.1 (cpadic_place.one p w pw)
+  refine ⟨by omega,?_⟩; intro x ex ix
+  by_cases unit : w x=1
+  · have pow := nfres.unit_table_fermat E field p w pw m U units all unique x ex unit
+    have near := nfres.cong.mul p w pw _ _ x x pow (nfres.cong.refl p w pw x) ix (by rw [cpadic_place.one p w pw]; linarith)
+    rw [complex.one_mul] at near; rw [total,cpow_nat.succ_def]; exact near
+  · have zero : nfres.cong w x complex.zero := by unfold nfres.cong; rw [sub0]; linarith
+    have near := nfres.cong.pow p w pw x complex.zero zero ix (by rw [cpadic_place.zero p w pw]; linarith) R.count
+    rw [total,cpow_nat.zero_succ] at near; rw [total]
+    exact nfres.cong.trans p w pw _ _ _ near (nfres.cong.symm p w pw x complex.zero zero)
+
++ ResidueRepresentatives.count_eq_place_norm (R : ResidueRepresentatives) (d N p : ℕ) (ok : ctp.field_ok d N) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (cover : R.covers (cm_field d N) w) (sep : R.separated w) : R.count=cplace_norm (cm_field d N) w
+  set E := cm_field d N with hE; have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf
+  have div := ResidueRepresentatives.count_dvd_place_norm R d N p ok w pw (by rw [←hE]; exact cover) sep; rw [←hE,cplace_norm.eq E p w pw] at div
+  set f := cnf_res_deg E p w with hf; set e := vp p R.count with he
+  have order : R.count∣p^f := by rw [hf]; exact div
+  have power := cpn.eq_pow_of_dvd p R.count pw.1 cover.pos (by intro l lp hit; by_contra ne; exact prime_not_dvd_pow l p f lp (distinct_primes_not_dvd l p lp pw.1 ne) (dvd.trans_nat l R.count _ (by have pr := lp.1; omega) cover.pos hit order))
+  rw [←he] at power
+  have residues := ResidueRepresentatives.frobenius_count R E nf.1 p w pw cover sep
+  have ep : 1≤e := by by_contra no; have zero : e=0 := by omega; rw [zero,pow_zero.nat] at power; have large := residues.1; omega
+  have frob : cnf_frob E p w e
+    refine ⟨ep,?_⟩; intro x ex ix; rw [←power]; exact residues.2 x ex ix
+  have degree := cnf_res_deg.spec E _ nf p w pw; rw [←hf] at degree
+  have lo : f≤e := by by_contra no; exact degree.2 e (by omega) frob
+  have eq : e=f
+    by_contra ne; have pr := pw.1.1; have pf := pow_pos.nat p f (by omega)
+    obtain ⟨u,fac⟩ := (dvd.iff_exists R.count (p^f) cover.pos).mp order
+    have up : 0<u := by by_contra no; have zero : u=0 := by omega; rw [zero,mul_zero.nat] at fac; omega
+    have upper := mul_le_mul_left.nat R.count 1 u (by omega); rw [mul_one.nat,←fac] at upper
+    have strict := pow_lt_pow_right.nat p f e (by omega) (by omega); rw [←power] at strict; omega
+  rw [cplace_norm.eq E p w pw]; unfold cnf_norm; rw [←hf,←eq]; exact power
+
++ SplitPrincipalPlaces.joint_terms_at_places (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (ok : ctp.field_ok d N) (chart : A.valid Q d N) (places : ∀ k<Q.count, cfin_place (Q.place k)) :
+    let m := (B.large+B.small)*B.columns in let level := prod_below Q.count (fun k => cplace_norm (cm_field d N) (Q.place k)) in
+    (V.joint_packet Q A d N B piG psi).terms=((prod_below V.count V.prime)^m)*(level^(B.columns*B.columns))
+  set m := (B.large+B.small)*B.columns with hm; set r := B.columns with hr; set b := r*r with hb
+  set R := fun k => (A.residues k).count with hR; set norm := fun k => cplace_norm (cm_field d N) (Q.place k) with hnorm
+  have equal : prod_below Q.count R=prod_below Q.count norm
+    apply nfdv.prod_congr Q.count R norm; intro k kk; obtain ⟨p,pw⟩ := places k kk; rw [hR,hnorm]
+    exact ResidueRepresentatives.count_eq_place_norm (A.residues k) d N p ok (Q.place k) pw (chart.covers k kk) (chart.separated k kk)
+  have size : (A.minor_frame Q d N r).dim=(prod_below Q.count R)^b
+    have rep := nfmk.product_repeated_radix R Q.count b; rw [hb,hr,hR] at rep ⊢; exact rep
+  have freq : V.frequency_count m=(prod_below V.count V.prime)^m := by unfold SplitPrincipalPlaces.frequency_count SplitPrincipalPlaces.frequency_radix; exact nfmk.product_repeated_radix V.prime V.count m
+  rw [SplitPrincipalPlaces.joint_terms,←hr,←hm,freq,size,equal]
+
+#axioms ResidueRepresentatives.unit_table
+#axioms nfres.unit_table_fermat
+#axioms ResidueRepresentatives.frobenius_count
+#axioms ResidueRepresentatives.count_eq_place_norm
+#axioms SplitPrincipalPlaces.joint_terms_at_places

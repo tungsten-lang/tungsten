@@ -1,0 +1,9 @@
+import modular.finite_symplectic_factors
+
+#axioms cwfc.normalized.pair
+#axioms cwfc.normalized.factor
+#axioms cwfc.normalized.integral
+#axioms cwfc.normalized.cancel
+#axioms cwfc.relative.factor
+#axioms cwct.middle.commutes_source
+#axioms cwct.blocks.head_dilate

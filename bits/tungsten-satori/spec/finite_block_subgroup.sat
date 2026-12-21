@@ -1,0 +1,7 @@
+import modular.finite_block_subgroup
+
+#axioms cuwa.string_block.transfer
+#axioms fgl.pattern.mul
+#axioms fgl.block.sub
+#axioms fgl.block.chart
+#axioms fgl.bessel.sub

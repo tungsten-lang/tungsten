@@ -1,0 +1,51 @@
+-- The algebraic data needed at the identity of the graph.
+import modular.bessel_graph_evaluation
+
+-> bframe.labels (d k a : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (B β : ℝ) (gap : ℕ) : Prop :=
+  1≤B ∧ btwo.is_steep d (2*k+2) s (dsnear.lowest_k_type (d+(2*k+2)) s l) B ∧
+  bframe.separated (d+(2*k+2)) (d+1) s l β gap ∧
+  ∃ L : ℕ, d+(2*k+2)+(d+1)≤L ∧ (L : ℝ)≤β ∧ dsnear.labels (d+(2*k+2)) L l ∧ 2*(a+(d+1))≤L
+
+prop_structure bframe.model (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ) (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) :=
+  head : Q.m=d+1
+  ext : ∀ A B, cmat.eq_on n A B → K A=K B
+  factors : Q.local_factors d a l
+  labels : ∃ L : ℕ, Q.d+Q.r+Q.m≤L ∧ (L : ℝ)≤Q.beta ∧ dsnear.labels (Q.d+Q.r) L l ∧ 2*(a+Q.m)≤L
+  eval : ∀ S, bframe.member d k N S → K (cmat.mul n S cmat.id)=Q.psi (Q.j (chsp.trunc n S)) ∧ Q.j2 (chsp.trunc n S) d d=S d d ∧ Q.phase (chsp.trunc n S)=bframe.phase d k p S
+  cancel : ∀ X Y, bframe.member d k N X → bframe.member d k N Y → Q.mul (chsp.trunc n (cmat.mul n Y (cmat.inv n X))) (chsp.trunc n X)=chsp.trunc n Y
+
++ bframe.model.of_basis (d k a : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (N : ℝ) (p : ℂ)
+    (U : ℕ → ℕ → ℂ) (B β : ℝ) (gap : ℕ) (h : bframe.labels d k a s l B β gap)
+    (u : bframe.basis k (fun i => dsnear.lowest_k_type (d+(2*k+2)) s l (d+i)) (a : ℤ) N p U)
+    (nz : complex.of_real N≠complex.zero) :
+    bframe.model (d+(2*k+2)) d k a N p l
+      (bframe.coefficient (d+(2*k+2)) s l (cmat.block_diag d cmat.id U)) (bframe.pair d k s l a N p U B β gap)
+  have t := bframe.pair.factors d k s l a N p U B β gap h.2.1 u nz h.1 h.2.2.1
+  refine ⟨?_,?_,t,?_,?_,?_⟩
+  · rfl
+  · intro A B e; exact bframe.coefficient.ext _ s l _ A B e
+  · exact h.2.2.2
+  · intro S v; exact bframe.pair.evaluate d k s l a N p U S B β gap v
+  intro X Y x y
+  have e : (bframe.pair d k s l a N p U B β gap).mul=bframe.product d k N := by rfl
+  rw [e]; exact bframe.product.cancel d k N X Y x y
++ bframe.model.exists (d k a : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (N : ℝ) (p : ℂ)
+    (B β : ℝ) (gap : ℕ) (h : bframe.labels d k a s l B β gap) (pos : 0<N) (nz : p≠complex.zero) :
+    ∃ U, bframe.basis k (fun i => dsnear.lowest_k_type (d+(2*k+2)) s l (d+i)) (a : ℤ) N p U ∧
+      bframe.model (d+(2*k+2)) d k a N p l
+        (bframe.coefficient (d+(2*k+2)) s l (cmat.block_diag d cmat.id U)) (bframe.pair d k s l a N p U B β gap)
+  obtain ⟨U,u⟩ := btwo.steep.bessel_basis d k s (dsnear.lowest_k_type (d+(2*k+2)) s l) B a N p h.2.1 h.1 pos nz
+  have n : complex.of_real N≠complex.zero
+    intro e; have r : complex.re (complex.of_real N)=complex.re complex.zero := by rw [e]
+    simp at r; linarith
+  exact ⟨U,u,bframe.model.of_basis d k a s l N p U B β gap h u n⟩
+
++ bframe.model.replace (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K L : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (e : ∀ A B, cmat.eq_on n A B → L A=L B) (same : ∀ S, bframe.member d k N S → L S=K S) :
+    bframe.model n d k a N p l L Q
+  refine ⟨h.head,e,h.factors,h.labels,?_,h.cancel⟩
+  intro S v; obtain ⟨x,y,z⟩ := h.eval S v; refine ⟨?_,y,z⟩
+  have r : cmat.eq_on n (cmat.mul n S cmat.id) S
+    intro i hi j hj; exact cmat.mul_id_right n S i j hj
+  rw [e _ _ r,same S v,←h.ext _ _ r,x]

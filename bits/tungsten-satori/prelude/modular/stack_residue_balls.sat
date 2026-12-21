@@ -1,0 +1,153 @@
+-- Congruent gluing representatives give the same local lattice balls at every depth.
+import modular.gluing_row_congruence
+
++ cmat.stack_action_ball (p e n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (pi : ℂ) (s X : ℕ → ℕ → ℂ) (j : ℕ) (b : ℝ) :
+    (∀ i<e+n, w (cmat.mul n (cmat.stack_uniformizer e s pi) X i j)≤b) ↔
+    (∀ i<e, w (cmat.mul n s X i j)≤b) ∧ (∀ l<n, w pi*w (X l j)≤b)
+  set A := cmat.stack_uniformizer e s pi with hA
+  have top : ∀ i<e, cmat.mul n A X i j=cmat.mul n s X i j := by intro i ii; apply cmat.mul_congr_left; intro l ll; rw [hA]; unfold cmat.stack_uniformizer; rw [if_pos ii]
+  have bottom : ∀ i<n, cmat.mul n A X (e+i) j=complex.mul pi (X i j)
+    intro i ii; have row := cmat.mul_congr_left n A (fun k l => cmat.scalar_multiple pi cmat.id (k-e) l) X (e+i) j (by intro l ll; rw [hA,cmat.stack_bottom]; have eq : e+i-e=i := by omega; rw [eq])
+    have eq : e+i-e=i := by omega
+    rw [row]; unfold cmat.mul cmat.scalar_multiple; rw [eq]
+    have mul : ∀ l<n, complex.mul (complex.mul pi (cmat.id i l)) (X l j)=complex.mul pi (complex.mul (cmat.id i l) (X l j)) := by intro l ll; ring
+    rw [csum.congr n _ _ mul,csum.scale_left]; congr 1; exact cmat.mul_id_left n X i j ii
+  constructor
+  · intro hit; constructor
+    · intro i ii; rw [←top i ii]; exact hit i (by omega)
+    · intro i ii; have low := hit (e+i) (by omega); rw [bottom i ii,cpadic_place.mul p w pw] at low; exact low
+  · intro both i ii; by_cases above : i<e
+    · rw [top i above]; exact both.1 i above
+    · have decomp : i=e+(i-e) := by omega
+      rw [decomp,bottom (i-e) (by omega),cpadic_place.mul p w pw]; exact both.2 (i-e) (by omega)
+
++ cmat.stack_ball_congr_rows (p e n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (pi : ℂ) (s z X : ℕ → ℕ → ℂ) (j : ℕ) (b : ℝ) (bp : 0≤b)
+    (near : ∀ i<e, ∀ l<n, w (complex.sub (s i l) (z i l))≤w pi) :
+    (∀ i<e+n, w (cmat.mul n (cmat.stack_uniformizer e s pi) X i j)≤b) ↔ (∀ i<e+n, w (cmat.mul n (cmat.stack_uniformizer e z pi) X i j)≤b)
+  rw [cmat.stack_action_ball p e n w pw pi s X j b,cmat.stack_action_ball p e n w pw pi z X j b]
+  have upper : (∀ l<n, w pi*w (X l j)≤b) → ∀ i<e, w (cmat.mul n s X i j)≤b ↔ w (cmat.mul n z X i j)≤b
+    intro low i ii; unfold cmat.mul; apply cmat.row_action_ball_iff p n w pw _ _ _ b bp
+    intro l ll; have le := mul_le_mul_of_nonneg_right.real _ _ _ (near i ii l ll) (cpadic_place.nonneg p w pw (X l j)); exact le_trans.real _ _ _ le (low l ll)
+  constructor
+  · intro hit; exact ⟨(by intro i ii; exact (upper hit.2 i ii).mp (hit.1 i ii)),hit.2⟩
+  · intro hit; exact ⟨(by intro i ii; exact (upper hit.2 i ii).mpr (hit.1 i ii)),hit.2⟩
+
++ cmat.stack_congruent_products_iff (p e n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (pi : ℂ) (s z X Y : ℕ → ℕ → ℂ) (j : ℕ) (b : ℝ) (bp : 0≤b)
+    (near : ∀ i<e, ∀ l<n, w (complex.sub (s i l) (z i l))≤w pi) :
+    cmat.congruent_products (e+n) n w b (cmat.stack_uniformizer e s pi) X Y j ↔ cmat.congruent_products (e+n) n w b (cmat.stack_uniformizer e z pi) X Y j
+  have law := cmat.stack_ball_congr_rows p e n w pw pi s z (fun l k => complex.sub (X l k) (Y l k)) j b bp near
+  simp only [cmat.mul_difference] at law; exact law
+
+#axioms cmat.stack_action_ball
+#axioms cmat.stack_ball_congr_rows
+#axioms cmat.stack_congruent_products_iff
+
+-> DividedBlock.in_marked_slice_ball (B : DividedBlock) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (b : ℝ) (X : Mat B.large B.columns) (j : ℕ) : Prop :=
+  ∀ i<B.large+B.small, w (complex.sub (cmat.mul (B.large+B.small) ((B.lattice e piG s).scaled_inverse w)
+    (cmat.from_rows B.large X (cmat.inclusion B.marked)) i j) (cmat.divided_target B.large (complex.conj piG) B.marked i j))≤b
+
++ DividedBlock.marked_slice_ball_congr (B : DividedBlock) (e p : ℕ) (piG : ℂ) (s z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (pw : cpadic_place p w) (chosen : cm_split.divided_support piG w) (emb : B.row_embeddings)
+    (near : ∀ i<e, ∀ l<B.large, w (complex.sub (s w i l) (z w i l))≤w (complex.conj piG)) :
+    ∀ (b : ℝ) (X : Mat B.large B.columns) (j : ℕ), 0≤b → j<B.columns →
+      (B.in_marked_slice_ball e piG s w b X j ↔ B.in_marked_slice_ball e piG z w b X j)
+  intro b X j bp jj; unfold DividedBlock.in_marked_slice_ball
+  rw [DividedBlock.slice B e piG s w chosen b bp X j jj (emb.marked_bound j jj) emb.marked_inj,
+      DividedBlock.slice B e piG z w chosen b bp X j jj (emb.marked_bound j jj) emb.marked_inj]
+  exact cmat.stack_congruent_products_iff p e B.large w pw (complex.conj piG) (s w) (z w) X (cmat.inclusion B.fixed) j b bp near
+
+#axioms DividedBlock.marked_slice_ball_congr
+
++ cmat.divided_numerator_top_action (n m : ℕ) (pi : ℂ) (sel : ℕ → Prop) (D E X : ℕ → ℕ → ℂ) (i j : ℕ) (ii : i<n) :
+    cmat.mul (n+m) (cmat.divided_numerator n pi sel D E) X i j=
+    cmat.mul n D (fun l t => complex.sub (X l t) (cmat.mul m E (fun k a => X (n+k) a) l t)) i j
+  set Y := fun k a => X (n+k) a with hY
+  have neg : cmat.mul m (cmat.coupling n D E) Y i j=complex.neg (cmat.mul m (cmat.mul n D E) Y i j)
+    unfold cmat.mul; rw [←csum.neg]; apply csum.congr; intro l ll; unfold cmat.coupling cmat.mul; ring
+  rw [cmat.mul_rect_assoc n m D E Y i j] at neg
+  unfold cmat.divided_numerator; rw [cmat.upper_action_top n m D (cmat.coupling n D E) X (cmat.split_weight pi sel) i j ii,←hY,neg,cmat.mul_difference]; ring
+
+-- Lower-block centers include the marked inclusion and zero. The input X is unrestricted.
+-> DividedBlock.in_inverse_ball (B : DividedBlock) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (w : ℂ → ℝ) (b : ℝ) (X Z : ℕ → ℕ → ℂ) (j : ℕ) : Prop :=
+  ∀ i<B.large+B.small, w (complex.sub (cmat.mul (B.large+B.small) ((B.lattice e piG s).scaled_inverse w) X i j) (Z i j))≤b
+
+-> DividedBlock.upper_residual (B : DividedBlock) (X : ℕ → ℕ → ℂ) (l t : ℕ) : ℂ :=
+  complex.sub (X l t) (cmat.mul B.small (cmat.marked_link B.columns B.fixed B.marked) (fun k a => X (B.large+k) a) l t)
+
++ DividedBlock.inverse_ball_rows (B : DividedBlock) (e p : ℕ) (piG : ℂ) (v : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (pw : cpadic_place p w) (chosen : cm_split.divided_support piG w) (b : ℝ) (X Z : ℕ → ℕ → ℂ) (j : ℕ) (bp : 0≤b) (zero : ∀ i<B.large, Z i j=complex.zero) :
+    B.in_inverse_ball e piG v w b X Z j ↔
+      (∀ i<e+B.large, w (cmat.mul B.large (cmat.stack_uniformizer e (v w) (complex.conj piG)) (B.upper_residual X) i j)≤b) ∧
+      (∀ i<B.small, w (complex.sub (complex.mul (cmat.split_weight (complex.conj piG) (cmat.marked B.columns B.marked) i) (X (B.large+i) j)) (Z (B.large+i) j))≤b)
+  set n := B.large with hn; set m := B.small with hm; set pi := complex.conj piG with hpi
+  set E := cmat.marked_link B.columns B.fixed B.marked with hE; set sel := cmat.marked B.columns B.marked with hsel
+  set Y := B.upper_residual X with hY
+  set F := cm_split.stack_basis e n piG v w with hF; set A := cmat.stack_uniformizer e (v w) pi with hA; set D := F.rows A with hD
+  have span := cm_split.stack_spans e n piG v w chosen; rw [←hF,←hpi,←hA] at span
+  have upper := ValuationRowBasis.congruence F (e+n) n A Y w b j span (cpadic_place.ultrametric p w pw) bp; rw [←hD] at upper
+  have selw : (B.lattice e piG v).chosen w := chosen
+  have matrix := SplitDividedLattice.scaled_inverse_chosen (B.lattice e piG v) w (DividedBlock.factors B e piG v) selw
+  have num : (B.lattice e piG v).scaled_inverse w=cmat.divided_numerator n pi sel D E
+    rw [matrix,hD,hA,hF,hE,hsel,hpi,hn]; rfl
+  unfold DividedBlock.in_inverse_ball; simp only [←hn,←hm,num]
+  have form : Y=(fun l t => complex.sub (X l t) (cmat.mul m E (fun k a => X (n+k) a) l t)) := by rw [hY,hm,hE,hn]; rfl
+  have top : ∀ i<n, complex.sub (cmat.mul (n+m) (cmat.divided_numerator n pi sel D E) X i j) (Z i j)=cmat.mul n D Y i j
+    intro i ii; have sub : ∀ a : ℂ, complex.sub a complex.zero=a := by intro a; ring
+    rw [zero i ii,cmat.divided_numerator_top_action n m pi sel D E X i j ii,sub,←form]
+  have low : ∀ i<m, cmat.mul (n+m) (cmat.divided_numerator n pi sel D E) X (n+i) j=complex.mul (cmat.split_weight pi sel i) (X (n+i) j)
+    intro i ii; unfold cmat.divided_numerator; exact cmat.upper_action_bottom n m D _ X _ i j ii
+  constructor
+  · intro hit; constructor
+    · apply upper.mpr; intro i ii; have bound := hit i (by omega); rw [top i ii] at bound; exact bound
+    · intro i ii; have bound := hit (n+i) (by omega); rw [low i ii] at bound; exact bound
+  · intro hit i ii; by_cases small : i<n
+    · rw [top i small]; exact (upper.mp hit.1) i small
+    · have rep : i=n+(i-n) := by omega; rw [rep,low (i-n) (by omega)]; exact hit.2 (i-n) (by omega)
+
+#axioms DividedBlock.inverse_ball_rows
+
++ DividedBlock.inverse_ball_congr_rows (B : DividedBlock) (e p : ℕ) (piG : ℂ) (s z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (pw : cpadic_place p w) (chosen : cm_split.divided_support piG w) (near : ∀ i<e, ∀ l<B.large, w (complex.sub (s w i l) (z w i l))≤w (complex.conj piG)) :
+    ∀ (b : ℝ) (X Z : ℕ → ℕ → ℂ) (j : ℕ), 0≤b → (∀ i<B.large, Z i j=complex.zero) →
+    (B.in_inverse_ball e piG s w b X Z j ↔ B.in_inverse_ball e piG z w b X Z j)
+  intro b X Z j bp zero
+  rw [DividedBlock.inverse_ball_rows B e p piG s w pw chosen b X Z j bp zero,DividedBlock.inverse_ball_rows B e p piG z w pw chosen b X Z j bp zero]
+  rw [cmat.stack_ball_congr_rows p e B.large w pw (complex.conj piG) (s w) (z w) (B.upper_residual X) j b bp near]
+
+#axioms cmat.divided_numerator_top_action
+#axioms DividedBlock.inverse_ball_congr_rows
+
++ SplitDividedLattice.generator_pair_argument (L : SplitDividedLattice (ℂ → ℝ)) (r : ℕ) (g X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (i j : ℕ) :
+    cmat.mul L.rank (L.scaled_inverse w) (cmat.place_product r X g w) i j=complex.mul (L.generator w) (L.pair_argument r g X w i j)
+  unfold SplitDividedLattice.scaled_inverse SplitDividedLattice.pair_argument SplitDividedLattice.inverse_action cmat.place_product
+  rw [cmat.scalar_multiple_mul,cmat.mul_rect_assoc]
+
++ DividedBlock.chosen_pair_ball_congr (B : DividedBlock) (e p : ℕ) (piG : ℂ) (s z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (pw : cpadic_place p w) (chosen : cm_split.divided_support piG w) (near : ∀ i<e, ∀ l<B.large, w (complex.sub (s w i l) (z w i l))≤w (complex.conj piG)) :
+    ∀ (g X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (Z : ℕ → ℕ → ℂ) (j : ℕ) (b : ℝ), 0≤b → (∀ i<B.large, Z i j=complex.zero) →
+    ((∀ i<B.large+B.small, w (complex.sub ((B.lattice e piG s).pair_argument B.columns g X w i j) (Z i j))≤b) ↔
+     (∀ i<B.large+B.small, w (complex.sub ((B.lattice e piG z).pair_argument B.columns g X w i j) (Z i j))≤b))
+  intro g X Z j b bp zero; set pi := complex.conj piG with hpi; set R := fun i l => complex.mul pi (Z i l) with hR
+  have pp : 0<w pi := by rw [hpi]; obtain ⟨prime,place,pos,rest⟩ := chosen; exact pos
+  have shape : ∀ v : (ℂ → ℝ) → ℕ → ℕ → ℂ, B.in_inverse_ball e piG v w (w pi*b) (cmat.place_product B.columns X g w) R j ↔
+      (∀ i<B.large+B.small, w (complex.sub ((B.lattice e piG v).pair_argument B.columns g X w i j) (Z i j))≤b)
+    intro v; set L := B.lattice e piG v with hL
+    have rk : L.rank=B.large+B.small := by rw [hL]; rfl
+    have sel : L.chosen w := by rw [hL]; exact chosen
+    have gen : L.generator w=pi := by unfold SplitDividedLattice.generator; rw [if_pos sel,hL,hpi]; rfl
+    have expr : ∀ i : ℕ, w (complex.sub (cmat.mul (B.large+B.small) (L.scaled_inverse w) (cmat.place_product B.columns X g w) i j) (R i j))=
+        w pi*w (complex.sub (L.pair_argument B.columns g X w i j) (Z i j))
+      intro i; rw [←rk,SplitDividedLattice.generator_pair_argument L B.columns g X w i j,gen,hR]
+      have distribute : ∀ x y : ℂ, complex.sub (complex.mul pi x) (complex.mul pi y)=complex.mul pi (complex.sub x y) := by intro x y; ring
+      rw [distribute,cpadic_place.mul p w pw]
+    unfold DividedBlock.in_inverse_ball; rw [←hL]; constructor
+    · intro hit i ii; have h := hit i ii; rw [expr i] at h; nlinarith
+    · intro hit i ii; rw [expr i]; exact mul_le_mul_of_nonneg_left.real _ _ _ (hit i ii) (by linarith)
+  have bound := DividedBlock.inverse_ball_congr_rows B e p piG s z w pw chosen (by rw [←hpi]; exact near) (w pi*b) (cmat.place_product B.columns X g w) R j (mul_nonneg.real _ _ (by linarith) bp)
+    (by intro i ii; rw [hR,zero i ii,complex.mul_zero])
+  rw [shape s,shape z] at bound; exact bound
+
+#axioms SplitDividedLattice.generator_pair_argument
+#axioms DividedBlock.chosen_pair_ball_congr

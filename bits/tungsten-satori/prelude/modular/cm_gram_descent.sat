@@ -1,0 +1,261 @@
+-- A least-norm integral denominator for the graph of a CM Gram factor.
+import algebra.gram_descent
+import modular.cm_lattice_approx
+import number_theory.nf_lattice_count
+import algebra.valuation_torsion
+
++ cm_gram.star (d N : ℕ) (F : ctp.field_ok d N) (x : ℂ) (hx : cnf_int (cm_field d N) x) :
+    cnf_int (cm_field d N) (complex.conj x)
+  have h := (cm_int.iff_cnf_int d N F.prime F.d4 F.N1_pos F.not_dvd x).mpr hx
+  exact (cm_int.iff_cnf_int d N F.prime F.d4 F.N1_pos F.not_dvd _).mp (cm_int.conj_closed d N F.d4 F.N1_pos x h)
+
++ cm_gram.norm_small (N : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ) (x : ℂ)
+    (small : ∀ i<N, J i → complex.abs (φ i x)≤1/2) :
+    ccm_norm N J φ x≤1 ∧ (1≤ccm_count N J → ccm_norm N J φ x<1)
+  induction N with k ih
+  · rw [nflc.norm_zero,nflc.count_zero]; refine ⟨by linarith,?_⟩; intro h; omega
+  · rw [succ_eq_add_one.nat] at small ⊢
+    have prev := ih (fun i hi => small i (by omega))
+    rw [nflc.norm_succ,nflc.count_succ]
+    by_cases active : J k
+    · rw [if_pos active,if_pos active]
+      have le := small k (by omega) active
+      have sq : complex.abs (φ k x)*complex.abs (φ k x)≤1/4 := by nlinarith [complex.abs_nonneg (φ k x)]
+      have cut := mul_le_mul_of_nonneg_left.real _ _ _ sq (ccm_norm.nonneg k J φ x)
+      refine ⟨by linarith [prev.1],?_⟩; intro _; linarith [prev.1]
+    · rw [if_neg active,if_neg active]; simp
+
+-> cm_gram.same (n : ℕ) (V Y : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, cdot n (cmat.col V i) (cmat.col V j)=cdot n (cmat.col Y i) (cmat.col Y j)
+
+-> cm_gram.norm (d N : ℕ) (x : ℂ) : ℝ := ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) x
+
+-> cm_gram.optimal (d N n : ℕ) (V : ℕ → ℕ → ℂ) (z : ℂ) : Prop :=
+  z≠complex.zero ∧ cmat.clears_det (cnf_int (cm_field d N)) n (cmat.graph_row (cnf_int (cm_field d N)) n V) z ∧
+  ∀ (U : ℕ → ℕ → ℂ) (w : ℂ), cm_gram.same n U V → w≠complex.zero →
+    cmat.clears_det (cnf_int (cm_field d N)) n (cmat.graph_row (cnf_int (cm_field d N)) n U) w →
+    cm_gram.norm d N z≤cm_gram.norm d N w
+
++ cm_gram.optimal.exists (d N n : ℕ) (F : ctp.field_ok d N)
+    (Y : ℕ → ℕ → ℂ) (mem : ∀ i<n, ∀ j<n, cm_field d N (Y i j)) :
+    ∃ (V : ℕ → ℕ → ℂ) (z : ℂ), cm_gram.same n V Y ∧ cm_gram.optimal d N n V z
+  have L := cm_field.ccm_lattice_basis d N F.prime F.d4 F.N1_pos F.not_dvd
+  have field := L.nf.1
+  have ringR := cnf_int.subring (cm_field d N) field
+  have integral : ∀ (V : ℕ → ℕ → ℂ) (z : ℂ), cmat.clears_det (cnf_int (cm_field d N)) n (cmat.graph_row (cnf_int (cm_field d N)) n V) z →
+      ∃ k : ℕ, cm_gram.norm d N z=(k : ℝ)
+    intro V z den
+    have iz := (cmat.clears_det.integral (cnf_int (cm_field d N)) ringR n V z den).1
+    exact ccm_norm.int _ _ _ _ _ _ L z iz
+  set P := fun k : ℕ => ∃ (V : ℕ → ℕ → ℂ) (z : ℂ), cm_gram.same n V Y ∧ z≠complex.zero ∧
+    cmat.clears_det (cnf_int (cm_field d N)) n (cmat.graph_row (cnf_int (cm_field d N)) n V) z ∧ cm_gram.norm d N z=(k : ℝ) with hP
+  have ex : ∃ k, P k
+    set f := fun a => Y (a/n) (a%n) with hf
+    have good : ∀ a<n*n, (cm_field d N) (f a)
+      intro a ha
+      have np : 0<n := by nlinarith
+      have ia : a/n<n := by nlinarith [div_mul_le.nat a n]
+      rw [hf]; exact mem _ ia _ (mod_lt.nat a n np)
+    have nf : cnf (cm_field d N) (2*euler_totient N) := L.nf
+    obtain ⟨D,hD,all⟩ := cnf.common_denominator (cm_field d N) (2*euler_totient N) nf (n*n) f good
+    have mul : ∀ i<n, ∀ j<n, (cnf_int (cm_field d N)) (complex.mul (complex.of_real (D : ℝ)) (Y i j))
+      intro i hi j hj
+      have ij := div_mod_unique.nat (n*i+j) n i j (by rfl) hj
+      have h := all (n*i+j) (by nlinarith)
+      rw [hf,←ij.1,←ij.2] at h; exact h
+    have clear := cmat.clears_det.of_multiple (cnf_int (cm_field d N)) ringR (complex.of_real (D : ℝ)) (cnf_int.of_nat (cm_field d N) field D) n Y mul
+    obtain ⟨k,eq⟩ := integral Y _ clear
+    use k; rw [hP]
+    exact ⟨Y,cpow_nat (complex.of_real (D : ℝ)) n,fun i hi j hj => by rfl,cpow_nat.ne_zero _ (ccm_box.den_ne_zero D hD) n,clear,eq⟩
+  obtain ⟨k,hk,least⟩ := nat.exists_least P ex
+  rw [hP] at hk
+  obtain ⟨V,z,same,nz,den,eq⟩ := hk
+  refine ⟨V,z,same,nz,den,?_⟩
+  intro U w rel nw clear
+  obtain ⟨l,el⟩ := integral U w clear
+  rw [eq,el]
+  apply (cast_le.real k l).mpr; apply nat.least_le P k l least
+  rw [hP]; refine ⟨U,w,?_,nw,clear,el⟩
+  intro i hi j hj; rw [rel i hi j hj,same i hi j hj]
+
++ cm_gram.optimal.field (d N n : ℕ) (F : ctp.field_ok d N) (V : ℕ → ℕ → ℂ) (z : ℂ)
+    (opt : cm_gram.optimal d N n V z) : ∀ i<n, ∀ j<n, cm_field d N (V i j)
+  have field := cm_field.subfield d N F.prime F.d4 F.N1_pos F.not_dvd
+  have info := cmat.clears_det.integral (cnf_int (cm_field d N)) (cnf_int.subring _ field) n V z opt.2.1
+  intro i hi j hj
+  have h := field.1.2.2.2.2 _ _ (field.2 z info.1.1 opt.1) (info.2 i hi j hj).1
+  rw [←complex.mul_assoc,complex.inv_mul_cancel z opt.1,complex.mul_one_l] at h
+  exact h
+
++ cm_gram.optimal.obstruction (d N n : ℕ) (F : ctp.field_ok d N) (V : ℕ → ℕ → ℂ) (z : ℂ)
+    (opt : cm_gram.optimal d N n V z) (U : ℕ → ℕ → ℂ) (a : ℂ)
+    (same : cm_gram.same n U V) (nz : a≠complex.zero)
+    (den : cmat.clears_det (cnf_int (cm_field d N)) n (cmat.graph_row (cnf_int (cm_field d N)) n U) (complex.mul z a)) :
+    ¬ cscb.small d N (1/2) a
+  intro small
+  have L := cm_field.ccm_lattice_basis d N F.prime F.d4 F.N1_pos F.not_dvd
+  have pos := ccm_norm.pos _ _ _ _ _ _ L z opt.1
+  have le := opt.2.2 U (complex.mul z a) same (complex.mul_ne_zero z a opt.1 nz) den
+  unfold cm_gram.norm at le
+  rw [ccm_norm.mul _ _ _ _ _ _ L z a] at le
+  have cnt : 1≤ccm_count N (zmod.is_unit N) := by rw [←L.count]; exact euler_totient.pos N F.N1_pos
+  have lt := (cm_gram.norm_small N (zmod.is_unit N) (cm_gal_aut d N) a small).2 cnt
+  have red := mul_lt_mul_of_pos_left.real _ _ _ lt pos
+  linarith
+
++ cm_gram.correction_small (d N q : ℕ) (F : ctp.field_ok d N) (h e : ℂ) (B : ℝ)
+    (bound : (q : ℝ)*B≤1/4) (small : cscb.small d N B h)
+    (mem : cm_field d N e) (err : cscb.small d N (1/8) e) :
+    cscb.small d N (1/2) (cdot.correction (complex.of_real (q : ℝ)) h e)
+  have bar := cscb.small_conj d N F (1/8) e mem err
+  intro j hj unit
+  have aut := (cm_gal_aut.spec d N j F.prime F.d4 F.N1_pos F.not_dvd unit).1
+  unfold cdot.correction
+  rw [aut.2.1,aut.2.2.1,cfield_aut.of_nat _ aut q,cfield_aut.sub _ aut,complex.sub_eq_add_neg]
+  set τ := cm_gal_aut d N j with ht
+  have m := mul_le_mul_of_nonneg_left.real _ _ _ (small j hj unit) (cast_nonneg.real q)
+  have s := complex.abs_add_le (τ e) (complex.neg (τ (complex.conj e)))
+  have h1 := complex.abs_add_le (complex.mul (complex.of_real (q : ℝ)) (τ h)) (complex.add (τ e) (complex.neg (τ (complex.conj e))))
+  rw [complex.abs_mul,complex.abs_of_real_nonneg (q : ℝ) (cast_nonneg.real q)] at h1
+  rw [complex.abs_neg] at s
+  rw [ht] at h1 s ⊢
+  linarith [err j hj unit,bar j hj unit]
+
++ cm_gram.self_zero (n : ℕ) (z : ℕ → ℂ) (zero : cdot n z z=complex.zero) :
+    ∀ i<n, z i=complex.zero
+  intro i hi
+  have h := cdot.eq_zero_of_self_zero n z (fun j => cmat.id j i) (by rw [zero]; rfl)
+  have e := cmat.mul_id_right n (fun _ j => complex.conj (z j)) i i hi
+  unfold cdot at h; unfold cmat.mul at e; rw [e] at h
+  rw [←complex.conj_conj (z i),h]; ring
+
++ cm_gram.optimal.exact (d N n k Q : ℕ) (F : ctp.field_ok d N)
+    (hk : k<n) (hq : 1≤Q) (acc : csbk.Bd d N/(Q : ℝ)≤1/8)
+    (A : ℝ) (ha : 0≤A) (cut : ((Q^(2*euler_totient N) : ℕ) : ℝ)*((n : ℝ)*(A*A))≤1/4)
+    (V : ℕ → ℕ → ℂ) (delta : ℂ) (opt : cm_gram.optimal d N n V delta)
+    (gram : ∀ i<n, ∀ j<n, cnf_int (cm_field d N) (cdot n (cmat.col V i) (cmat.col V j)))
+    (l : ℕ) (u : ℕ → ℂ) (iu : ∀ i<n, cnf_int (cm_field d N) (u i))
+    (close : ∀ i<n, cscb.small d N A (complex.sub (u i) (complex.mul (complex.of_real (l : ℝ)) (V i k)))) :
+    ∀ i<n, complex.mul (complex.of_real (l : ℝ)) (V i k)=u i
+  have field := cm_field.subfield d N F.prime F.d4 F.N1_pos F.not_dvd
+  have ringR := cnf_int.subring _ field
+  have mv := cm_gram.optimal.field d N n F V delta opt
+  set z := fun i => complex.sub (u i) (complex.mul (complex.of_real (l : ℝ)) (cmat.col V k i)) with hz
+  have mz : ∀ i<n, cm_field d N (z i)
+    intro i hi; rw [hz]; unfold cmat.col
+    exact csubring.sub_mem _ field.1 _ _ (iu i hi).1 (field.1.2.2.2.2 _ _ (csubfield.of_nat_mem _ field l) (mv i hi k hk))
+  have hs : cscb.small d N ((n : ℝ)*(A*A)) (cdot n z z)
+    have each : ∀ i<n, ∀ j<n, cm_field d N (z i) ∧ cscb.small d N A (z i)
+      intro i hi j hj; refine ⟨mz i hi,?_⟩; rw [hz]; unfold cmat.col; exact close i hi
+    have g := cscb.gram_small d N n F A ha (fun i _ => z i) each k hk k hk
+    unfold cscb.gram cmat.mul cmat.adj at g; unfold cdot; exact g
+  set x := complex.mul (complex.of_real (l : ℝ)) (cdot n z (cmat.col V k)) with hx
+  have mx : cm_field d N x
+    rw [hx]; apply field.1.2.2.2.2
+    · exact csubfield.of_nat_mem _ field l
+    · unfold cdot cmat.col; apply csubring.csum_mem _ field.1; intro j hj
+      exact field.1.2.2.2.2 _ _ (cm_field.conj_closed d N F.prime F.d4 F.N1_pos F.not_dvd _ (mz j hj)) (mv j hj k hk)
+  obtain ⟨q,w,lo,hi,iw,err⟩ := cm_approx.simultaneous d N 1 Q F (by omega) hq (fun _ => x) (fun i h => mx)
+  have up : (q : ℝ)*((n : ℝ)*(A*A))≤1/4
+    have bound : q≤Q^(2*euler_totient N) := by simpa using hi
+    have nn := mul_nonneg.real (n : ℝ) (A*A) (cast_nonneg.real n) (mul_nonneg.real A A ha ha)
+    exact le_trans.real _ _ _ (mul_le_mul_of_nonneg_right.real _ _ _ ((cast_le.real _ _).mpr bound) nn) cut
+  have pos : complex.add (complex.of_real (q : ℝ)) (complex.of_real (q : ℝ))≠complex.zero
+    rw [←complex.of_real_add,←cast_add.real]; exact ccm_box.den_ne_zero (q+q) (by omega)
+  have me : cm_field d N (complex.sub (w 0) (complex.mul (complex.of_real (q : ℝ)) x))
+    exact csubring.sub_mem _ field.1 _ _ (iw 0 (by omega)).1 (field.1.2.2.2.2 _ _ (csubfield.of_nat_mem _ field q) mx)
+  have small := cm_gram.correction_small d N q F (cdot n z z) _ _ up hs me (cscb.small_mono d N _ _ _ (err 0 (by omega)) acc)
+  have zero : cdot n z z=complex.zero
+    by_contra nz
+    have step := cmat.gram_reduction (cnf_int (cm_field d N)) ringR (cm_gram.star d N F) n k hk V delta opt.2.1 gram u z
+      (complex.of_real (l : ℝ)) (complex.of_real (q : ℝ)) (w 0) iu (cnf_int.of_nat _ field l) (cnf_int.of_nat _ field q)
+      (iw 0 (by omega)) (complex.conj_of_real _) (complex.conj_of_real _) pos hz nz
+    rw [hx] at small
+    set a := cdot.correction (complex.of_real (q : ℝ)) (cdot n z z) (complex.sub (w 0) (complex.mul (complex.of_real (q : ℝ)) (complex.mul (complex.of_real (l : ℝ)) (cdot n z (cmat.col V k))))) with ha0
+    set U := cmat.rank_change V z (fun i => complex.mul (complex.add (complex.of_real (q : ℝ)) (complex.of_real (q : ℝ))) (cdot n z (cmat.col V i))) a with hu0
+    apply cm_gram.optimal.obstruction d N n F V delta opt U a
+    · unfold cm_gram.same; exact step.2.2
+    · exact step.1
+    · exact step.2.1
+    · exact small
+  intro i hi
+  have coord := cm_gram.self_zero n z zero i hi
+  rw [hz] at coord; unfold cmat.col at coord
+  calc complex.mul (complex.of_real (l : ℝ)) (V i k)
+      = complex.sub (u i) (complex.sub (u i) (complex.mul (complex.of_real (l : ℝ)) (V i k))) := by ring
+    _ = u i := by rw [coord]; ring
+
+-- A common multiplier for the whole matrix avoids multiplying n unrelated
+-- column denominators. K bounds the second (phase) approximation.
+-> cm_gram.Q (d N : ℕ) : ℕ := 8*(1+(d+2)*euler_totient N)
+-> cm_gram.M (d N n : ℕ) : ℕ := cm_gram.Q d N*(n+1)*cm_gram.Q d N^(2*euler_totient N)
+-> cm_gram.bound (d N n : ℕ) : ℕ := cm_gram.M d N n^((n*n)*(2*euler_totient N))
+
++ cm_gram.radii (d N n : ℕ) :
+    let Q := cm_gram.Q d N in let M := cm_gram.M d N n in let K := Q^(2*euler_totient N) in
+    let A := csbk.Bd d N/(M : ℝ) in
+    1≤Q ∧ 1≤M ∧ csbk.Bd d N/(Q : ℝ)≤1/8 ∧ 0≤A ∧ (K : ℝ)*((n : ℝ)*(A*A))≤1/4
+  set Q := cm_gram.Q d N with hq
+  set K := Q^(2*euler_totient N) with hk
+  set M := cm_gram.M d N n with hm
+  have qp : 1≤Q := by rw [hq]; unfold cm_gram.Q; omega
+  have kp : 1≤K
+    rw [hk]; exact one_le_pow.nat Q (2*euler_totient N) qp
+  have size : M=Q*(n+1)*K := by rw [hm,hk,hq]; unfold cm_gram.M; trivial
+  have mp : 1≤M := by rw [size]; nlinarith
+  have eq : (Q : ℝ)=8*csbk.Bd d N
+    rw [hq]; unfold cm_gram.Q csbk.Bd
+    rw [cast_mul.real,cast_add.real,cast_mul.real,cast_add.real]; norm_num
+  have qr := (cast_pos.real Q).mpr (by omega)
+  have mr := (cast_pos.real M).mpr (by omega)
+  have kr : (1 : ℝ)≤(K : ℝ) := by rw [←cast_one.real]; exact (cast_le.real _ _).mpr kp
+  have acc : csbk.Bd d N/(Q : ℝ)≤1/8
+    have e : (Q : ℝ)*(csbk.Bd d N/(Q : ℝ))=csbk.Bd d N := by field_simp
+    by_contra bad; have gt : 1/8<csbk.Bd d N/(Q : ℝ) := by linarith
+    nlinarith
+  set A := csbk.Bd d N/(M : ℝ) with ha
+  have prod : (M : ℝ)*A=csbk.Bd d N := by rw [ha]; field_simp
+  have pos : 0≤A := by nlinarith
+  have scale : (Q : ℝ)*((n : ℝ)+1)*(K : ℝ)*A=csbk.Bd d N
+    rw [size,cast_mul.real,cast_mul.real,cast_add.real,cast_one.real] at prod; exact prod
+  have limit : ((n : ℝ)+1)*(K : ℝ)*A≤1/8
+    by_contra bad
+    have gt : 1/8<((n : ℝ)+1)*(K : ℝ)*A := by linarith
+    have h := mul_lt_mul_of_pos_left.real _ _ _ gt qr
+    nlinarith
+  have kn := mul_nonneg.real (n : ℝ) (K : ℝ) (cast_nonneg.real n) (by linarith)
+  have nn := mul_nonneg.real _ _ kn pos
+  have ka := mul_le_mul_of_nonneg_right.real _ _ _ kr pos
+  have one : A≤1 := by nlinarith
+  have less := mul_le_mul_of_nonneg_left.real _ _ _ one nn
+  refine ⟨qp,mp,acc,pos,?_⟩; nlinarith
+
++ cm_gram.bounded_factor (d N n : ℕ) (F : ctp.field_ok d N) (hn : 1≤n)
+    (Y : ℕ → ℕ → ℂ) (mem : ∀ i<n, ∀ j<n, cm_field d N (Y i j))
+    (gram : ∀ i<n, ∀ j<n, cnf_int (cm_field d N) (cdot n (cmat.col Y i) (cmat.col Y j))) :
+    ∃ (V : ℕ → ℕ → ℂ) (m : ℕ), cm_gram.same n V Y ∧
+      (∀ i<n, ∀ j<n, cm_field d N (V i j)) ∧ 1≤m ∧ m≤cm_gram.bound d N n ∧
+      ∀ i<n, ∀ j<n, cnf_int (cm_field d N) (complex.mul (complex.of_real (m : ℝ)) (V i j))
+  obtain ⟨V,delta,same,opt⟩ := cm_gram.optimal.exists d N n F Y mem
+  have mv := cm_gram.optimal.field d N n F V delta opt
+  have ig : ∀ i<n, ∀ j<n, cnf_int (cm_field d N) (cdot n (cmat.col V i) (cmat.col V j))
+    intro i hi j hj; rw [same i hi j hj]; exact gram i hi j hj
+  obtain ⟨qp,mp,acc,pos,cut⟩ := cm_gram.radii d N n
+  set x := fun i => V (i/n) (i%n) with hx
+  have mx : ∀ i<n*n, cm_field d N (x i)
+    intro i hi
+    have ii : i/n<n := by nlinarith [div_mul_le.nat i n]
+    rw [hx]; exact mv _ ii _ (mod_lt.nat i n (by omega))
+  obtain ⟨m,u,lo,hi,iu,err⟩ := cm_approx.simultaneous d N (n*n) (cm_gram.M d N n) F (by nlinarith) mp x mx
+  refine ⟨V,m,same,mv,lo,hi,?_⟩
+  intro i ii k kk
+  have ir : ∀ j<n, cnf_int (cm_field d N) (u (n*j+k))
+    intro j hj; exact iu _ (by nlinarith)
+  have close : ∀ j<n, cscb.small d N (csbk.Bd d N/(cm_gram.M d N n : ℝ))
+      (complex.sub (u (n*j+k)) (complex.mul (complex.of_real (m : ℝ)) (V j k)))
+    intro j hj
+    have h := err (n*j+k) (by nlinarith)
+    have ij := div_mod_unique.nat (n*j+k) n j k (by rfl) kk
+    rw [hx,←ij.1,←ij.2] at h; exact h
+  have e := cm_gram.optimal.exact d N n k (cm_gram.Q d N) F kk qp acc (csbk.Bd d N/(cm_gram.M d N n : ℝ)) pos cut V delta opt ig m (fun j => u (n*j+k)) ir close i ii
+  rw [e]; exact ir i ii

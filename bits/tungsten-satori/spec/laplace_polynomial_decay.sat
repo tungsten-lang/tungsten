@@ -1,0 +1,4 @@
+import modular.laplace_polynomial_decay
+
+#axioms LaplacePair.power_bound.localized
+#axioms LaplacePair.power_bound.translate

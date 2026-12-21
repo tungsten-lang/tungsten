@@ -1,0 +1,5 @@
+import modular.monomial_families
+
+#axioms cuwa.select_rep
+#axioms cuwa.string.mem
+#axioms cuwa.axis.rep

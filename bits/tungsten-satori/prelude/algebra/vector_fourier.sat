@@ -1,0 +1,179 @@
+-- Orthogonality on coded vectors by translation by a basis element.
+import algebra.matrix_fourier
+
++ fvec.decode.zero (q n i : ℕ) (pos : 0<q) (hi : i<n) : fvec.decode q n 0 i=0
+  unfold fvec.decode ff.base_decode; rw [if_pos hi]
+  have d := div_mod_unique.nat 0 (q^i) 0 0 (by ring) (pow_pos.nat q i pos)
+  have m := div_mod_unique.nat 0 q 0 0 (by ring) pos
+  rw [←d.1,←m.2]
+
++ fvec.decode.inj (q n : ℕ) (pos : 0<q) (a b : ℕ) (ha : a<q^n) (hb : b<q^n)
+    (eq : fvec.eq_on n (fvec.decode q n a) (fvec.decode q n b)) : a=b
+  have codes := fvec.encode_congr q n _ _ eq
+  rw [fvec.encode_decode q n a pos ha,fvec.encode_decode q n b pos hb] at codes; exact codes
+
+-> fvec.translate (q : ℕ) (add : ℕ → ℕ → ℕ) (n : ℕ) (Y : ℕ → ℕ) (x : ℕ) : ℕ :=
+  fvec.encode q n (fvec.add add Y (fvec.decode q n x))
+
++ fvec.translate.valid (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (Y : ℕ → ℕ) (V : fvec.valid q n Y) (x : ℕ) :
+    fvec.valid q n (fvec.add add Y (fvec.decode q n x))
+  intro i hi
+  exact F.add_lt _ (V i hi) _ (fvec.decode_valid q n x (FinField.zero_lt q add neg mul inv F) i hi)
+
++ fvec.translate.undo (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (Y Z : ℕ → ℕ)
+    (V : fvec.valid q n Y) (W : fvec.valid q n Z) (cancel : ∀ i<n, add (Z i) (Y i)=0)
+    (x : ℕ) (hx : x<q^(n)) :
+    fvec.translate q add n Z (fvec.translate q add n Y x)=x
+  have pos := FinField.zero_lt q add neg mul inv F
+  have X := fvec.decode_valid q n x pos
+  have h := fvec.decode_encode q n pos _ (fvec.translate.valid q add neg mul inv F n Y V x)
+  have eq : fvec.translate q add n Z (fvec.translate q add n Y x)=fvec.encode q n (fvec.decode q n x)
+    unfold fvec.translate; apply fvec.encode_congr; intro i hi
+    unfold fvec.add; rw [h i hi]; unfold fvec.add
+    rw [←F.add_assoc _ (W i hi) _ (V i hi) _ (X i hi),cancel i hi,F.zero_add _ (X i hi)]
+  rw [eq,fvec.encode_decode q n x pos hx]
+
++ fvec.translate.sum (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (Y : ℕ → ℕ) (V : fvec.valid q n Y) (f : ℕ → ℂ) :
+    csum (q^(n)) (fun x => f (fvec.translate q add n Y x))=csum (q^(n)) f
+  set Z := fun i => neg (Y i) with hz
+  have W : fvec.valid q n Z := by intro i hi; rw [hz]; exact F.neg_lt _ (V i hi)
+  have b : ∀ B, fvec.valid q n B → ∀ x<q^(n), fvec.translate q add n B x<q^(n)
+    intro B hB x hx
+    exact fvec.encode_lt q n (FinField.zero_lt q add neg mul inv F) _ (fvec.translate.valid q add neg mul inv F n B hB x)
+  have l : ∀ i<n, add (Z i) (Y i)=0
+    intro i hi; rw [hz]; exact F.neg_add _ (V i hi)
+  have r : ∀ i<n, add (Y i) (Z i)=0
+    intro i hi; rw [hz]; exact FinField.add_neg q add neg mul inv F _ (V i hi)
+  refine csum.bij (q^(n)) (fvec.translate q add n Y) (fvec.translate q add n Z) f (b Y V) (b Z W) ?_ ?_
+  · intro x hx; exact fvec.translate.undo q add neg mul inv F n Y Z V W l x hx
+  intro x hx; exact fvec.translate.undo q add neg mul inv F n Z Y W V r x hx
+
++ fvec.dot.lt (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (u w : ℕ → ℕ)
+    (U : fvec.valid q n u) (W : fvec.valid q n w) : fvec.dot add mul n u w<q
+  unfold fvec.dot; apply FinField.sum_lt q add neg mul inv F
+  intro i hi; exact F.mul_lt _ (U i hi) _ (W i hi)
+
++ fvec.dot.add (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (u w v : ℕ → ℕ)
+    (U : fvec.valid q n u) (W : fvec.valid q n w) (V : fvec.valid q n v) :
+    fvec.dot add mul n u (fvec.add add w v)=add (fvec.dot add mul n u w) (fvec.dot add mul n u v)
+  unfold fvec.dot fvec.add
+  have eq := FinField.sum_add q add neg mul inv F n (fun i => mul (u i) (w i)) (fun i => mul (u i) (v i)) (fun i hi => F.mul_lt _ (U i hi) _ (W i hi)) (fun i hi => F.mul_lt _ (U i hi) _ (V i hi))
+  rw [←eq]; apply FinField.sum_congr; intro i hi
+  exact F.left_distrib _ (U i hi) _ (W i hi) _ (V i hi)
+
+-> fvec.axis (j i : ℕ) : ℕ := if i=j then 1 else 0
+
++ fvec.axis.valid (q n j : ℕ) (two : 2≤q) : fvec.valid q n (fvec.axis j)
+  intro i hi; unfold fvec.axis; by_cases e : i=j
+  · rw [if_pos e]; omega
+  rw [if_neg e]; omega
+
++ fvec.dot.axis (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ)
+    (u : ℕ → ℕ) (U : fvec.valid q n u) (i : ℕ) (hi : i<n) :
+    fvec.dot add mul n u (fvec.axis i)=u i
+  have a := fvec.axis.valid q n i F.two_le
+  have z : ∀ j<n, j≠i → mul (u j) (fvec.axis i j)=0
+    intro j hj ne; unfold fvec.axis; rw [if_neg ne,FinField.mul_zero q add neg mul inv F _ (U j hj)]
+  unfold fvec.dot; rw [FinField.sum_single q add neg mul inv F n i hi (fun j => mul (u j) (fvec.axis i j)) (F.mul_lt _ (U i hi) _ (a i hi)) z]
+  unfold fvec.axis; rw [FinField.mul_one q add neg mul inv F _ (U i hi)]
+
+-> fvec.fourier (q : ℕ) (add mul : ℕ → ℕ → ℕ) (n : ℕ) (ψ : ℕ → ℂ) (a x : ℕ) : ℂ :=
+  ψ (fvec.dot add mul n (fvec.decode q n a) (fvec.decode q n x))
+
++ fvec.fourier.unit (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ)
+    (a x : ℕ) : complex.norm_sq (fvec.fourier q add mul n ψ a x)=1
+  have pos := FinField.zero_lt q add neg mul inv F
+  exact h.unit _ (fvec.dot.lt q add neg mul inv F n _ _ (fvec.decode_valid q n a pos) (fvec.decode_valid q n x pos))
+
++ fvec.fourier.shift (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ)
+    (i : ℕ) (hi : i<n) (a x : ℕ) :
+    fvec.fourier q add mul n ψ a (fvec.translate q add n (fvec.axis i) x)=complex.mul (ψ (fvec.decode q n a i)) (fvec.fourier q add mul n ψ a x)
+  have pos := FinField.zero_lt q add neg mul inv F
+  have A := fvec.decode_valid q n a pos
+  have X := fvec.decode_valid q n x pos
+  have V := fvec.axis.valid q n i F.two_le
+  have eq := fvec.decode_encode q n pos _ (fvec.translate.valid q add neg mul inv F n _ V x)
+  have d : fvec.dot add mul n (fvec.decode q n a) (fvec.decode q n (fvec.translate q add n (fvec.axis i) x))=
+      fvec.dot add mul n (fvec.decode q n a) (fvec.add add (fvec.axis i) (fvec.decode q n x))
+    unfold fvec.dot fvec.translate; apply FinField.sum_congr; intro j hj; rw [eq j hj]
+  unfold fvec.fourier
+  rw [d,fvec.dot.add q add neg mul inv F n _ _ _ A V X,fvec.dot.axis q add neg mul inv F n _ A i hi,h.map _ (A i hi) _ (fvec.dot.lt q add neg mul inv F n _ _ A X)]
+
++ fvec.fourier.orthogonal (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ) :
+    cdot.orthogonal (q^(n)) (q^(n)) (fvec.fourier q add mul n ψ) ((q^(n):ℕ):ℝ)
+  intro a ha b hb
+  by_cases same : a=b
+  · rw [if_pos same,same]
+    unfold cdot
+    have row : ∀ x<q^(n), complex.mul (complex.conj (fvec.fourier q add mul n ψ b x)) (fvec.fourier q add mul n ψ b x)=complex.one
+      intro x hx; exact complex.conj_mul_self_of_unit _ (fvec.fourier.unit q add neg mul inv F n ψ h b x)
+    rw [csum.congr _ _ (fun _ => complex.one) row,csum.const]; apply complex.ext <;> simp
+  rw [if_neg same]; by_contra nz; apply same
+  have pos := FinField.zero_lt q add neg mul inv F
+  have eq : fvec.eq_on n (fvec.decode q n a) (fvec.decode q n b)
+    intro i hi
+    have ua := fvec.decode_valid q n a pos i hi
+    have ub := fvec.decode_valid q n b pos i hi
+    apply h.inj _ ua _ ub
+    have valid := fvec.axis.valid q n i F.two_le
+    have perm : ∀ f : ℕ → ℂ, csum (q^(n)) (fun x => f (fvec.translate q add n (fvec.axis i) x))=csum (q^(n)) f
+      intro f; exact fvec.translate.sum q add neg mul inv F n _ valid f
+    refine cdot.same_eigenvalue (q^(n)) (fvec.translate q add n (fvec.axis i)) perm (fvec.fourier q add mul n ψ a) (fvec.fourier q add mul n ψ b) (ψ (fvec.decode q n a i)) (ψ (fvec.decode q n b i)) (h.unit _ ua) ?_ ?_ nz
+    · intro x hx; exact fvec.fourier.shift q add neg mul inv F n ψ h i hi a x
+    intro x hx; exact fvec.fourier.shift q add neg mul inv F n ψ h i hi b x
+  have codes := fvec.encode_congr q n _ _ eq
+  rw [fvec.encode_decode q n a pos ha,fvec.encode_decode q n b pos hb] at codes; exact codes
+
++ ff.faithful_additive.zero (q : ℕ) (add : ℕ → ℕ → ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ)
+    (pos : 0<q) (z : add 0 0=0) : ψ 0=complex.one
+  have a := h.map 0 pos 0 pos
+  rw [z] at a
+  have u := complex.conj_mul_self_of_unit _ (h.unit 0 pos)
+  have eq : complex.mul (complex.conj (ψ 0)) (ψ 0)=complex.mul (complex.conj (ψ 0)) (complex.mul (ψ 0) (ψ 0))
+    rw [←a]
+  rw [←complex.mul_assoc,u,complex.one_mul] at eq; exact eq.symm
+
++ fvec.dot.comm (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (u w : ℕ → ℕ) (U : fvec.valid q n u) (W : fvec.valid q n w) :
+    fvec.dot add mul n u w=fvec.dot add mul n w u
+  unfold fvec.dot; apply FinField.sum_congr; intro i hi; exact F.mul_comm _ (U i hi) _ (W i hi)
+
++ fvec.fourier.sum (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ)
+    (u : ℕ → ℕ) (U : fvec.valid q n u) :
+    csum (q^n) (fun x => ψ (fvec.dot add mul n (fvec.decode q n x) u))=
+      (if (∀ i<n, u i=0) then complex.of_real ((q^n:ℕ):ℝ) else complex.zero)
+  have pos := FinField.zero_lt q add neg mul inv F
+  have z := ff.faithful_additive.zero q add ψ h pos (F.zero_add 0 pos)
+  have m := fvec.encode_lt q n pos u U
+  have d := fvec.decode_encode q n pos u U
+  have p := pow_pos.nat q n pos
+  have ort := fvec.fourier.orthogonal q add neg mul inv F n ψ h 0 p _ m
+  have eq : ∀ x<q^n, complex.mul (complex.conj (fvec.fourier q add mul n ψ 0 x)) (fvec.fourier q add mul n ψ (fvec.encode q n u) x)=ψ (fvec.dot add mul n (fvec.decode q n x) u)
+    intro x hx
+    have X := fvec.decode_valid q n x pos
+    have zero : fvec.dot add mul n (fvec.decode q n 0) (fvec.decode q n x)=0
+      unfold fvec.dot; apply FinField.sum_zero q add neg mul inv F
+      intro i hi; rw [fvec.decode.zero q n i pos hi,FinField.zero_mul q add neg mul inv F _ (X i hi)]
+    have a : fvec.dot add mul n (fvec.decode q n (fvec.encode q n u)) (fvec.decode q n x)=fvec.dot add mul n u (fvec.decode q n x)
+      unfold fvec.dot; apply FinField.sum_congr; intro i hi; rw [d i hi]
+    unfold fvec.fourier; rw [zero,z,a,fvec.dot.comm q add neg mul inv F n _ _ U X]; ring
+  unfold cdot at ort; rw [csum.congr _ _ _ eq] at ort
+  by_cases b : ∀ i<n, u i=0
+  · have same : 0=fvec.encode q n u
+      apply fvec.decode.inj q n pos _ _ p m; intro i hi
+      rw [d i hi,b i hi,fvec.decode.zero q n i pos hi]
+    rw [ort,if_pos b,if_pos same]
+  have ne : 0≠fvec.encode q n u
+    intro a; apply b; intro i hi
+    rw [←d i hi,←a,fvec.decode.zero q n i pos hi]
+  rw [ort,if_neg b,if_neg ne]

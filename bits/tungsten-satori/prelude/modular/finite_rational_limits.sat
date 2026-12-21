@@ -1,0 +1,48 @@
+-- Untwisted strong approximation. One field element is used at every
+-- place, with the precision specified by a positive natural multiple.
+import modular.finite_congruence_limits
+
+-> fprec.round (d N t : ℕ) (X : (ℂ → ℝ) → ℂ) : ℂ :=
+  complex.mul (ccm_box.den t) (choice (cm_finite_phase.rep d N (fun w => complex.mul (complex.inv (ccm_box.den t)) (cm_finite_phase.representative (cm_field d N) X w))))
+
++ fprec.round.spec (d N t : ℕ) (ok : ctp.field_ok d N) (pos : 1≤t)
+    (X : (ℂ → ℝ) → ℂ) (x : cm_finite_phase.represented (cm_field d N) X) :
+    cm_field d N (fprec.round d N t X) ∧ ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w →
+      ∃ z : ℂ, w z≤1 ∧ complex.sub (fprec.round d N t X) (X w)=complex.mul (ccm_box.den t) z
+  set E := cm_field d N with hE
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf
+  set a := ccm_box.den t with ha; set b := complex.inv a with hb
+  have ea : E a := by rw [ha]; exact csubfield.of_nat_mem E nf.1 t
+  have nz : a≠complex.zero := by rw [ha]; exact ccm_box.den_ne_zero t pos
+  have inv : complex.mul a b=complex.one := by rw [hb]; exact complex.mul_inv_cancel a nz
+  set Y := cm_finite_phase.representative E X with hY
+  have fam := cm_finite_phase.representative_spec E X x; rw [←hY] at fam
+  set f := fun w => complex.mul b (Y w) with hf
+  set s := choice (cm_finite_phase.rep d N f) with hs
+  have rep : cm_finite_phase.rep d N f s
+    rw [hs]; apply choice.spec (cm_finite_phase.rep d N f)
+    apply cm_finite_phase.family.rep d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+    rw [hf,←hE]
+    exact cm_finite_phase.family.mul E nf.1 _ _ (cm_finite_phase.family.constant E _ nf b (by rw [hb]; exact nf.1.2 _ ea nz)) fam.1
+  have val : fprec.round d N t X=complex.mul a s := by rw [hs,hf,hY,hb,ha,hE]; rfl
+  rw [val]; constructor
+  · exact nf.1.1.2.2.2.2 _ _ ea (by rw [hE]; exact rep.1)
+  · intro p w pw
+    refine ⟨complex.sub s (f w),?_,?_⟩
+    · have eq : complex.sub s (f w)=complex.sub complex.zero (complex.sub (f w) s) := by ring
+      rw [eq]; exact nfres.sub_le p w pw _ _ 1 (by rw [cpadic_place.zero p w pw]; norm_num) (rep.2 p w pw)
+    · have e : complex.mul a (complex.sub s (f w))=complex.sub (complex.mul a s) (complex.mul (complex.mul a b) (Y w)) := by rw [hf]; ring
+      rw [e,inv,complex.one_mul,fam.2 w ⟨p,pw⟩]
+
++ fprec.round.limit (d N : ℕ) (ok : ctp.field_ok d N)
+    (X : (ℂ → ℝ) → ℂ) (x : cm_finite_phase.represented (cm_field d N) X) :
+    fprec.limit (cm_field d N) (fun t w => fprec.round d N t X) X
+  refine ⟨x,?_⟩; intro Z z
+  obtain ⟨Y,hY,eq⟩ := z
+  obtain ⟨D,pos,clear⟩ := cm_finite_phase.family.denominator d N Y ok.prime ok.d4 ok.N1_pos ok.not_dvd hY
+  refine ⟨D,pos,?_⟩; intro k hk p w pw
+  obtain ⟨u,hu,e⟩ := (fprec.round.spec d N (D*k) ok (fprec.positive D k pos hk) X x).2 p w pw
+  have f : complex.mul (Y w) (complex.mul (ccm_box.den (D*k)) u)=complex.mul (complex.mul (ccm_box.den D) (Y w)) (complex.mul (ccm_box.den k) u)
+    unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]; ring
+  rw [e,eq w ⟨p,pw⟩,f]
+  exact nfres.mul_le_one p w pw _ _ (clear p w pw) (nfres.mul_le_one p w pw _ _ (cpadic_place.nat_le_one p w pw k) hu)

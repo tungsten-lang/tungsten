@@ -1,0 +1,712 @@
+-- The value at 0 of ω(γ) vac, its place-by-place decomposition, and why it is NOT the θ-equivariance constant κ(γ)
+-- (κ_sat route, steps 2–4 of the Theorem A gap map, satori-rh/THEOREM_A_CM_MAP.md, "κ_sat = 1 plan").  Conventions of
+-- modular/cm_weil_operator.sat (cwop.: ω(g) = `cwop.omega` on a source system (K, u), scalar c, act convention),
+-- modular/cm_weil_scalar.sat (cwsc.: index [Λ : Λ ∩ γΛ] = `cwsc.index`), modular/cm_weil_normalizer.sat (saturation scalar
+-- c = `cwop.act_scalar` = ∏_w c_w(γ†), c_w = `cwop.saturation_scalar_local` = υ_w^(k_w) q_w^(−k_w/2), k_w = saturation order).
+-- γ is rational unitary (entries in E = cm_field, γ†γ = 1) viewed as the constant family.
+--
+-- This module proves (0 custom axioms):
+--   1. VALUE AT 0 (`cwlg.value_zero`, any left-unitary represented g, any c, any source system):
+--        (ω(g) vac)(0) = c · ∑_k vac(g u_k) vac(−u_k)   and   ∑_k vac(g u_k) vac(−u_k) = 1,
+--      each term being 1 if u_k ∈ Λ ∩ g⁻¹Λ and 0 otherwise (`cwlg.gauss_term`).  So the "Gauss-type sum over Λ/(Λ ∩ γ⁻¹Λ)" of
+--      the brief is identically 1: vac vanishes off Λ, so only the source in the class of 0 contributes and no character
+--      value survives.  With the saturation scalar: (ω_sat(γ) vac)(0) = act_scalar(γ) (`cwlg.value_sat`).
+--   2. PLACE BY PLACE (`cwlg.value_local`): for every list of finite places covering the places where γ† is not integral
+--      (e.g. `cwop.saturation_places`, `cwlg.places_ok`), (ω_sat(γ) vac)(0) = ∏_j c_(w_j)(γ†); the local Gauss factors are 1.
+--   3. LOCAL FACTORS: |c_w| = q_w^(−k_w/2), phase υ_w^(k_w) by definition (`cwlg.local_abs`); k_w ≥ 1 wherever the matrix is
+--      not integral at w (`cwlg.local_order_pos`), so |c_w G_w| = |c_w| < 1 there (`cwlg.local_abs_lt`), and
+--      |(ω_sat(γ) vac)(0)| < 1 as soon as γ (or γ†) is not integral at one finite place (`cwlg.value_abs_lt`,
+--      `cwlg.value_abs_lt_of_gamma`).  DEVIATION: the brief's target |c_w G_w(γ)| = 1 is FALSE at every non-integral place.
+--   4. κ IS NOT THE VALUE AT 0.  If Θ_(ω_c(γ) vac) = c Θ_(vac∘γ) and Θ_(ω_c'(γ†) vac) = c' Θ_(vac∘γ†) (c, c' ≠ 0, Θ_vac ≢ 0),
+--      then [Λ : Λ ∩ γΛ] = [Λ : Λ ∩ γ†Λ] = 1 (`cwlg.index_one_of_kappa_value`) and γ, γ† are integral at every finite place
+--      (`cwlg.integral_of_index_one`, `cwlg.kappa_value_forces_compact`).  Hence for every rational unitary γ that is not
+--      integral at some finite place: "κ_sat = (ω_sat vac)(0)" fails for γ or for γ† (`cwlg.kappa_sat_ne_value`), and the
+--      θ-functions of ω_c(γ) vac and κ·(vac∘γ) agree while their values at 0 differ, for γ or for γ†
+--      (`cwlg.theta_coeff_mismatch`); unconditionally, either Θ_vac ≡ 0 (although vac(0) = 1) or that mismatch occurs
+--      (`cwlg.no_coeff_uniqueness`).  So NO coefficient-uniqueness theorem "Θ_F ≡ Θ_G ⇒ F(0) = G(0)" can hold on a class of
+--      tests containing ω(γ) vac (a finite combination of vacuum translates) and vac∘γ (or vac itself): step (2) of the
+--      κ_sat plan, "κ_sat(γ) = (ω_sat(γ) vac)(0) by uniqueness of exponential expansions", is false as stated.  (Reason:
+--      ω(γ) vac lives on Λ + γ⁻¹Λ, vac∘γ on γ⁻¹Λ; Θ only sees Gaussian-weighted exponentials over a dense set of frequencies,
+--      which satisfy linear relations, cf. von Neumann lattices of coherent states.)
+--   5. WHAT κ(γ)κ(γ†) IS (`cwlg.kappa_pair`, any scalars): κ_c(γ) κ_c'(γ†) = c c' [Λ : Λ ∩ γΛ] = c c' [Λ : Λ ∩ γ†Λ], and
+--      [Λ : Λ ∩ γΛ] = [Λ : Λ ∩ γ†Λ] (`cwlg.index_symm`), both for Θ_vac ≢ 0.  With the saturation scalars,
+--      κ_sat(γ) κ_sat(γ†) = act_scalar(γ) act_scalar(γ†) [Λ : Λ ∩ γΛ]; |κ_sat(γ) κ_sat(γ†)| = 1 is therefore equivalent to the
+--      local-global index identity ∏_w q_w^((k_w(γ) + k_w(γ†))/2) = [Λ : Λ ∩ γΛ], which is NOT proved here.
+--
+-- Not done: the local-global index identity of item 5 (CRT decomposition of Λ/(Λ ∩ γΛ) and [O_w^n : O_w^n ∩ g⁻¹O_w^n] =
+-- q_w^(k_w)); the phase of κ_sat (split / inert analysis) — moot for the value at 0, whose local factors are c_w.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_weil_kappa
+import modular.cm_weil_normalizer
+import modular.determinant_frequency_gauss
+
+-- ====================================================================================
+-- SECTION 1: THE VALUE OF ω(g) vac AT 0 — THE "GAUSS SUM" OVER THE SOURCES IS 1
+-- ====================================================================================
+
+-- The source sum at 0:  ∑_k vac(g u_k) · K(0, u_k) = ∑_k vac(g u_k) · vac(−u_k).
+-> cwlg.gauss_sum (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  csum K (fun k => complex.mul (cm_adelic.vacuum d N n (clus.mv n g (u k))) (cm_adelic.vacuum d N n (fun w i => complex.neg (u k w i))))
+
++ cwlg.gauss_sum_def (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) :
+    cwlg.gauss_sum d N n g K u = csum K (fun k => complex.mul (cm_adelic.vacuum d N n (clus.mv n g (u k))) (cm_adelic.vacuum d N n (fun w i => complex.neg (u k w i)))) := by rfl
+
+-- Each term of the source sum is 1 if u ∈ Λ ∩ g⁻¹Λ and 0 otherwise: no character value survives (vac vanishes off Λ).
++ cwlg.gauss_term (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (u : (ℂ → ℝ) → ℕ → ℂ) (hu : csdr.rep_pt d (cm_N1 N0 s) n u) :
+    complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n g u)) (cm_adelic.vacuum d (cm_N1 N0 s) n (fun w i => complex.neg (u w i))) =
+      (if cm_adelic.integral_at cfin_place n u ∧ cm_adelic.integral_at cfin_place n (clus.mv n g u) then complex.one else complex.zero)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have t := cwop.vac_term_zero N0 d s n hP g unit u hu
+  rw [cwop.term_def, cwop.ker_zero_left d (cm_N1 N0 s) n hF u] at t
+  rw [t]
+  by_cases e : cwop.equiv n g (fun _ _ => complex.zero) u
+  · have ii := (cwop.equiv_zero n g u).mp e
+    rw [if_pos e, if_pos ii]
+  · have ii : ¬ (cm_adelic.integral_at cfin_place n u ∧ cm_adelic.integral_at cfin_place n (clus.mv n g u))
+      intro h
+      exact e ((cwop.equiv_zero n g u).mpr h)
+    rw [if_neg e, if_neg ii]
+
+-- VALUE AT 0: for every left-unitary represented g, every source system of (g, vac) and every scalar c,
+--   (ω(g) vac)(0) = c · ∑_k vac(g u_k) vac(−u_k)   and   ∑_k vac(g u_k) vac(−u_k) = 1.
+-- Only the source in the class of 0 modulo Λ ∩ g⁻¹Λ contributes, so the "Gauss sum over Λ/(Λ ∩ g⁻¹Λ)" is identically 1.
++ cwlg.value_zero (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hu : cwop.sources d (cm_N1 N0 s) n g (cm_adelic.vacuum d (cm_N1 N0 s) n) K u) :
+    cwop.omega d (cm_N1 N0 s) n g c K u (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero) = complex.mul c (cwlg.gauss_sum d (cm_N1 N0 s) n g K u) ∧
+      cwlg.gauss_sum d (cm_N1 N0 s) n g K u = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have e : csum K (fun k => cwop.term d (cm_N1 N0 s) n g (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero) (u k)) = cwlg.gauss_sum d (cm_N1 N0 s) n g K u
+    rw [cwlg.gauss_sum_def]
+    apply csum.congr
+    intro k hk
+    rw [cwop.term_def, cwop.ker_zero_left d (cm_N1 N0 s) n hF (u k)]
+  have one := cwop.omega_vac_zero N0 d s n hP g unit complex.one K u hu
+  rw [cwop.omega_def, e, complex.one_mul] at one
+  constructor
+  · rw [cwop.omega_def, e]
+  · exact one
+
+-- With the saturation scalar c = `cwop.act_scalar` (Lean's Δ_f/|Δ_f|² for the inverse): (ω_sat(γ) vac)(0) = act_scalar(γ).
++ cwlg.value_sat (N0 d s n : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ) (K : ℕ)
+    (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u) :
+    cwop.omega d (cm_N1 N0 s) n (fun _ => γ) (cwop.act_scalar N0 d s n (fun _ => γ)) K u (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero) = cwop.act_scalar N0 d s n (fun _ => γ)
+  exact cwop.omega_vac_zero N0 d s n hP (fun _ => γ) (cwte.unit n γ hu) (cwop.act_scalar N0 d s n (fun _ => γ)) K u hus
+
+#axioms cwlg.gauss_term
+#axioms cwlg.value_zero
+#axioms cwlg.value_sat
+
+-- ====================================================================================
+-- SECTION 2: PLACE-BY-PLACE DECOMPOSITION OF THE VALUE AT 0
+-- ====================================================================================
+
+-- The family seen by `cwop.act_scalar` for a rational unitary γ is the constant family γ† (a represented finite GL family).
++ cwlg.act_family_rep (N0 d s n : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) :
+    cmat.represented_finite_gl (cm_field d (cm_N1 N0 s)) n (fun _ => cmat.adj γ)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have closed : ∀ z : ℂ, cm_field d (cm_N1 N0 s) z → cm_field d (cm_N1 N0 s) (complex.conj z) := cm_field.conj_closed d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have r := cwop.act_scalar.inverse (cm_field d (cm_N1 N0 s)) closed n (fun _ => γ) (cwte.rep_const d (cm_N1 N0 s) n hF γ hE) (cwte.unit n γ hu)
+  exact r
+
++ cwlg.act_scalar_eq (N0 d s n : ℕ) (γ : ℕ → ℕ → ℂ) :
+    cwop.act_scalar N0 d s n (fun _ => γ) = cwop.saturation_scalar N0 d s n (fun _ => cmat.adj γ)
+  unfold cwop.act_scalar
+  trivial
+
+-- PLACE-BY-PLACE: for every list L of finite places covering the places where γ† is non-integral,
+--   (ω_sat(γ) vac)(0) = ∏_(j < L.1) c_(w_j)(γ†),   c_w = `cwop.saturation_scalar_local` = υ_w^(k_w) q_w^(−k_w/2),
+-- with every local Gauss factor G_w = 1 (Section 1: the global source sum at 0 is 1, term by term).
++ cwlg.value_local (N0 d s n : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u) (L : ℕ × (ℕ → ℂ → ℝ))
+    (hL : cwop.saturation_places_ok (cm_field d (cm_N1 N0 s)) n (fun _ => cmat.adj γ) L) :
+    cwop.omega d (cm_N1 N0 s) n (fun _ => γ) (cwop.act_scalar N0 d s n (fun _ => γ)) K u (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero) =
+      cprod_c L.1 (fun j => cwop.saturation_scalar_local N0 d s n (L.2 j) (cmat.adj γ))
+  have rep := cwlg.act_family_rep N0 d s n hP γ hu hE
+  have pr := cwop.saturation_product.lists N0 d s n hP (fun _ => cmat.adj γ) L
+  have both := pr rep hL
+  rw [cwlg.value_sat N0 d s n hP γ hu K u hus, cwlg.act_scalar_eq N0 d s n γ]
+  exact both.1
+
+-- The canonical list `cwop.saturation_places` is such a list.
++ cwlg.places_ok (N0 d s n : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) :
+    cwop.saturation_places_ok (cm_field d (cm_N1 N0 s)) n (fun _ => cmat.adj γ) (cwop.saturation_places N0 d s n (fun _ => cmat.adj γ))
+  have rep := cwlg.act_family_rep N0 d s n hP γ hu hE
+  have sp := cwop.saturation_places.spec N0 d s n hP (fun _ => cmat.adj γ)
+  exact sp rep
+
+#axioms cwlg.value_local
+#axioms cwlg.places_ok
+
+-- ====================================================================================
+-- SECTION 3: THE LOCAL FACTORS  c_w G_w = c_w,  |c_w| = q_w^(−k_w/2) < 1 AT EVERY NON-INTEGRAL PLACE
+-- ====================================================================================
+
+-- |c_w| = q_w^(−k_w/2) (the phase of c_w is υ_w^(k_w), by definition).
++ cwlg.local_abs (N0 d s n p : ℕ) (hP : cm_params N0 d) (w : ℂ → ℝ) (pw : cpadic_place p w) (g : ℕ → ℕ → ℂ) :
+    complex.abs (cwop.saturation_scalar_local N0 d s n w g) =
+      rpow ((cplace_norm (cm_field d (cm_N1 N0 s)) w : ℕ) : ℝ) (-((cmat.saturation_order (cm_field d (cm_N1 N0 s)) w n g : ℤ) : ℝ)/2)
+  set E := cm_field d (cm_N1 N0 s) with hE
+  set k := cmat.saturation_order E w n g with hk
+  set q := ((cplace_norm E w : ℕ) : ℝ) with hq
+  have unit := (cm_upsilon.spec N0 d s hP).unit w ⟨p, pw⟩
+  have au := cwd.abs_cpow_int _ (cwd.abs_eq_one _ unit) k
+  have pos := rpow.pos q (-(k : ℝ)/2)
+  unfold cwop.saturation_scalar_local
+  rw [←hE,←hk,←hq,complex.abs_mul,au,one_mul.real,complex.abs_of_real,abs_of_nonneg.real (rpow q (-(k : ℝ)/2)) (by linarith)]
+
+-- If g is not integral at w, its local saturation order k_w is ≥ 1 (a saturator U with v(det U) = 1 would be in GL_n(O_w),
+-- and then g = (g U) U⁻¹ would be integral).
++ cwlg.local_order_pos (N0 d s n p : ℕ) (hP : cm_params N0 d) (w : ℂ → ℝ) (pw : cpadic_place p w) (g : ℕ → ℕ → ℂ)
+    (entries : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (g i j)) (non : ¬ cmat.is_val_int w n g) :
+    1 ≤ cmat.saturation_order (cm_field d (cm_N1 N0 s)) w n g
+  set N := cm_N1 N0 s with hN
+  set E := cm_field d N with hE
+  have F := ctf.field_ok_of_params N0 d s hP
+  rw [←hN] at F
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd
+  rw [←hE] at nf
+  have hv := cpadic_place.ultrametric p w pw
+  have nonneg := cmat.saturation_order.nonnegative E (2*euler_totient N) p nf w pw n g entries
+  by_contra small
+  have zero : cmat.saturation_order E w n g = 0 := by omega
+  have rel := cmat.saturation_order.spec E (2*euler_totient N) p nf w pw n g entries
+  rw [zero] at rel
+  have one := hexist.zrel.one_of_zero _ _ rel
+  obtain ⟨U, I, sat⟩ := cmat.val_saturator.exists_local w hv n g
+  rw [cmat.saturation_det_val.spec w hv n g U I sat] at one
+  have gl := cmat.is_val_gl_of_unit_det p w pw n U sat.integral one
+  obtain ⟨uint, Ki, kint, uk, ku⟩ := gl
+  have prod := cmat.is_val_int_mul w hv n (cmat.mul n g U) Ki sat.moved kint
+  apply non
+  intro i ii j jj
+  have col : ∀ k < n, cmat.mul n U Ki k j = cmat.id k j
+    intro k kk
+    exact uk k kk j jj
+  have e : cmat.mul n (cmat.mul n g U) Ki i j = g i j
+    rw [cmat.mul_assoc, cmat.mul_congr_right n g (cmat.mul n U Ki) cmat.id i j col, cmat.mul_id_right n g i j jj]
+  rw [←e]
+  exact prod i ii j jj
+
+-- Hence |c_w| < 1 at every finite place where g is not integral.
++ cwlg.local_abs_lt (N0 d s n p : ℕ) (hP : cm_params N0 d) (w : ℂ → ℝ) (pw : cpadic_place p w) (g : ℕ → ℕ → ℂ)
+    (entries : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (g i j)) (non : ¬ cmat.is_val_int w n g) :
+    complex.abs (cwop.saturation_scalar_local N0 d s n w g) < 1
+  have k1 := cwlg.local_order_pos N0 d s n p hP w pw g entries non
+  set N := cm_N1 N0 s with hN
+  set E := cm_field d N with hE
+  have F := ctf.field_ok_of_params N0 d s hP
+  rw [←hN] at F
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd
+  rw [←hE] at nf
+  rw [cwlg.local_abs N0 d s n p hP w pw g, ←hN, ←hE]
+  set k := cmat.saturation_order E w n g with hk
+  set q := ((cplace_norm E w : ℕ) : ℝ) with hq
+  have big := cplace_norm.ge E (2*euler_totient N) nf p w pw
+  have pr := pw.1.1
+  have two : (2 : ℕ) ≤ cplace_norm E w := by omega
+  have q2 : (2 : ℝ) ≤ q
+    rw [hq]
+    have c := (cast_le.real 2 (cplace_norm E w)).mpr two
+    exact c
+  have lq := log_pos q (by linarith)
+  have kr : (1 : ℝ) ≤ (k : ℝ)
+    have c := (int_cast_le.real 1 k).mpr k1
+    rw [int_cast_one.real] at c
+    exact c
+  have neg : -(k : ℝ)/2 * log q < 0 := by nlinarith
+  unfold rpow
+  exact (exp_lt_one (-(k : ℝ)/2 * log q)).mpr neg
+
+#axioms cwlg.local_abs
+#axioms cwlg.local_order_pos
+#axioms cwlg.local_abs_lt
+
++ cwlg.prod_abs_le (M : ℕ) (f : ℕ → ℂ) (all : ∀ j < M, complex.abs (f j) ≤ 1) : complex.abs (cprod_c M f) ≤ 1
+  have hrec : ∀ m : ℕ, m ≤ M → complex.abs (cprod_c m f) ≤ 1
+    intro m
+    induction m with h0 k ih hk
+    · rw [cprod_c.zero_eq, cwka.abs_one]
+      linarith
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      rw [cprod_c.succ_eq, complex.abs_mul]
+      have a := ih (by omega)
+      have b := all k (by omega)
+      have c := complex.abs_nonneg (cprod_c k f)
+      have e := complex.abs_nonneg (f k)
+      nlinarith
+  exact hrec M (by omega)
+
++ cwlg.prod_abs_lt (M : ℕ) (f : ℕ → ℂ) (all : ∀ j < M, complex.abs (f j) ≤ 1) (j0 : ℕ) (hj0 : j0 < M)
+    (lt : complex.abs (f j0) < 1) : complex.abs (cprod_c M f) < 1
+  have hrec : ∀ m : ℕ, (m ≤ M ∧ j0 < m) → complex.abs (cprod_c m f) < 1
+    intro m
+    induction m with h0 k ih hk
+    · omega
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      rw [cprod_c.succ_eq, complex.abs_mul]
+      have c := complex.abs_nonneg (cprod_c k f)
+      have e := complex.abs_nonneg (f k)
+      by_cases before : j0 < k
+      · have a := ih ⟨by omega, before⟩
+        have b := all k (by omega)
+        nlinarith
+      · have eq : j0 = k := by omega
+        have below : ∀ j < k, complex.abs (f j) ≤ 1
+          intro j hj
+          exact all j (by omega)
+        have a := cwlg.prod_abs_le k f below
+        rw [eq] at lt
+        nlinarith
+  exact hrec M ⟨by omega, hj0⟩
+
+-- γ not integral at w ⇒ γ† not integral at the conjugate place w̄.
++ cwlg.adj_non_integral (n : ℕ) (γ : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (non : ¬ cmat.is_val_int w n γ) :
+    ¬ cmat.is_val_int (cm_conj_place w) n (cmat.adj γ)
+  intro h
+  apply non
+  intro i ii j jj
+  have a := h j jj i ii
+  unfold cmat.adj cm_conj_place at a
+  rw [complex.conj_conj] at a
+  exact a
+
+-- THE VALUE AT 0 IS NOT A UNIT: if γ† is not integral at some finite place w (equivalently γ is not integral at w̄), then
+-- |(ω_sat(γ) vac)(0)| = ∏_w q_w^(−k_w/2) < 1.  So |c_w G_w(γ)| = |c_w| < 1 at that place: the brief's "|c_w G_w| = 1" fails.
++ cwlg.value_abs_lt (N0 d s n : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u)
+    (w : ℂ → ℝ) (fw : cfin_place w) (non : ¬ cmat.is_val_int w n (cmat.adj γ)) :
+    complex.abs (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) (cwop.act_scalar N0 d s n (fun _ => γ)) K u (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero)) < 1
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hEd := cwte.adj_field d (cm_N1 N0 s) n hF γ hE
+  set L := cwop.saturation_places N0 d s n (fun _ => cmat.adj γ) with hL
+  have ok := cwlg.places_ok N0 d s n hP γ hu hE
+  rw [←hL] at ok
+  rw [cwlg.value_local N0 d s n hP γ hu hE K u hus L ok]
+  have all : ∀ j < L.1, complex.abs (cwop.saturation_scalar_local N0 d s n (L.2 j) (cmat.adj γ)) ≤ 1
+    intro j hj
+    have fj := ok.1.1 j hj
+    obtain ⟨p, pw⟩ := fj
+    exact cwop.saturation_scalar_local.abs_le_one N0 d s n p hP (L.2 j) pw (cmat.adj γ) hEd
+  have cov := ok.2 w fw non
+  obtain ⟨j0, hj0, same⟩ := cov
+  have rep := cwlg.act_family_rep N0 d s n hP γ hu hE
+  have sm := cwop.saturation_local.same N0 d s n hP (fun _ => cmat.adj γ) rep.entries w (L.2 j0) fw (ok.1.1 j0 hj0) same
+  have e : cwop.saturation_scalar_local N0 d s n w (cmat.adj γ) = cwop.saturation_scalar_local N0 d s n (L.2 j0) (cmat.adj γ) := sm.1
+  obtain ⟨p, pw⟩ := fw
+  have lt := cwlg.local_abs_lt N0 d s n p hP w pw (cmat.adj γ) hEd non
+  rw [e] at lt
+  exact cwlg.prod_abs_lt L.1 (fun j => cwop.saturation_scalar_local N0 d s n (L.2 j) (cmat.adj γ)) all j0 hj0 lt
+
+-- The same in terms of γ: γ not integral at some finite place w ⇒ |(ω_sat(γ) vac)(0)| < 1.
++ cwlg.value_abs_lt_of_gamma (N0 d s n : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u)
+    (w : ℂ → ℝ) (fw : cfin_place w) (non : ¬ cmat.is_val_int w n γ) :
+    complex.abs (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) (cwop.act_scalar N0 d s n (fun _ => γ)) K u (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero)) < 1
+  have fw' : cfin_place (cm_conj_place w)
+    obtain ⟨p, pw⟩ := fw
+    exact ⟨p, cm_conj_place.is_place p w pw⟩
+  exact cwlg.value_abs_lt N0 d s n hP γ hu hE K u hus (cm_conj_place w) fw' (cwlg.adj_non_integral n γ w non)
+
+#axioms cwlg.prod_abs_lt
+#axioms cwlg.value_abs_lt
+#axioms cwlg.value_abs_lt_of_gamma
+
+-- ====================================================================================
+-- SECTION 4: κ IS NOT THE VALUE AT 0.  If Θ_(ω_c(γ) vac) = c Θ_(vac∘γ) and Θ_(ω_c'(γ†) vac) = c' Θ_(vac∘γ†) (i.e. "κ equals
+-- (ω vac)(0)" for γ and for γ†, any non-zero scalars c, c'), then [Λ : Λ ∩ γΛ] = [Λ : Λ ∩ γ†Λ] = 1, hence γ and γ† are
+-- integral at every finite place.  So for a non-compact rational unitary γ the identification κ_sat(γ) = (ω_sat(γ) vac)(0)
+-- fails for γ or for γ†, and no coefficient-uniqueness statement for Θ can identify κ with a vacuum value.
+-- ====================================================================================
+
++ cwlg.count_two (J : ℕ → Prop) (a b M : ℕ) (ha : a < M) (hb : b < M) (hab : a < b) (Ja : J a) (Jb : J b) : 2 ≤ ccm_count M J
+  have hrec : ∀ m : ℕ, b < m → 2 ≤ ccm_count m J
+    intro m
+    induction m with h0 k ih hk
+    · omega
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      by_cases last : b < k
+      · have a1 := ih last
+        by_cases jk : J k
+        · rw [nfmk.count_succ_pos k J jk]
+          omega
+        · rw [nfmk.count_succ_neg k J jk]
+          omega
+      · have eq : b = k := by omega
+        rw [eq] at Jb
+        have a1 := nfmk.count_pos k J a (by omega) Ja
+        rw [nfmk.count_succ_pos k J Jb]
+        omega
+  exact hrec M hb
+
+-- Column j of γ† as a constant point.
+-> cwlg.col (γ : ℕ → ℕ → ℂ) (j : ℕ) (w : ℂ → ℝ) (k : ℕ) : ℂ := cmat.adj γ k j
+
++ cwlg.col_def (γ : ℕ → ℕ → ℂ) (j : ℕ) (w : ℂ → ℝ) (k : ℕ) : cwlg.col γ j w k = cmat.adj γ k j := by rfl
+
+-- [Λ : Λ ∩ γΛ] = 1 ⇒ γ† is integral at every finite place (γ⁻¹Λ ⊂ Λ: the point γ† e_j has γ γ† e_j = e_j ∈ Λ).
++ cwlg.integral_of_index_one (N0 d s n : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (one : cwsc.index d (cm_N1 N0 s) n (fun _ => γ) = 1) :
+    ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.adj γ)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have nf := cm_field.cnf d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hEd := cwte.adj_field d (cm_N1 N0 s) n hF γ hE
+  have unit := cwte.unit n γ hu
+  have hgr := cwte.rep_const d (cm_N1 N0 s) n hF γ hE
+  have ex := cwop.exists_sources_vac N0 d s n hP (fun _ => γ) unit hgr
+  obtain ⟨K, u, hus⟩ := ex
+  have ie := cwsc.index_eq N0 d s n hP (fun _ => γ) unit hgr K u hus
+  rw [one, cwsc.count_def] at ie
+  intro w fw i ii j jj
+  have rx : csdr.rep_pt d (cm_N1 N0 s) n (cwlg.col γ j)
+    intro k hk
+    exact ⟨fun _ => cmat.adj γ k j, cm_finite_phase.family.constant (cm_field d (cm_N1 N0 s)) _ nf (cmat.adj γ k j) (hEd k hk j jj), by intro v fv; rfl⟩
+  have gx : ∀ v : ℂ → ℝ, ∀ i' < n, clus.mv n (fun _ => γ) (cwlg.col γ j) v i' = cmat.id i' j
+    intro v i' hi'
+    have e1 : clus.mv n (fun _ => γ) (cwlg.col γ j) v i' = cmat.mul n γ (cmat.adj γ) i' j
+      rw [cwop.mv_apply]
+      unfold cmat.mul
+      apply csum.congr
+      intro k hk
+      rw [cwlg.col_def]
+    rw [e1]
+    exact cmat.unitary_right_gram n γ hu i' j hi' jj
+  have ig : cm_adelic.integral_at cfin_place n (clus.mv n (fun _ => γ) (cwlg.col γ j))
+    intro v fv i' hi'
+    rw [gx v i' hi']
+    obtain ⟨p, pv⟩ := fv
+    unfold cmat.id
+    by_cases e : i' = j
+    · rw [if_pos e, cpadic_place.one p v pv]
+      linarith
+    · rw [if_neg e, cpadic_place.zero p v pv]
+      norm_num
+  have vne := (cwsc.vac_ne_iff d (cm_N1 N0 s) n (clus.mv n (fun _ => γ) (cwlg.col γ j))).mpr ig
+  have cv := hus.cover (cwlg.col γ j) rx vne
+  obtain ⟨k, hk, ek⟩ := cv
+  have nk : cwsc.nz d (cm_N1 N0 s) n (fun _ => γ) u k
+    rw [cwsc.nz_def]
+    exact cwsc.nz_equiv d (cm_N1 N0 s) n (fun _ => γ) (cwlg.col γ j) (u k) ek vne
+  have v0 : cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n (fun _ => γ) (fun _ _ => complex.zero)) ≠ complex.zero
+    rw [ccpa.mv_zero, cwop.vac_zero d (cm_N1 N0 s) n hF]
+    exact complex.one_ne_zero
+  have cv0 := hus.cover (fun _ _ => complex.zero) (cwop.rep_zero d (cm_N1 N0 s) n hF) v0
+  obtain ⟨k0, hk0, e0⟩ := cv0
+  have nk0 : cwsc.nz d (cm_N1 N0 s) n (fun _ => γ) u k0
+    rw [cwsc.nz_def]
+    exact cwsc.nz_equiv d (cm_N1 N0 s) n (fun _ => γ) (fun _ _ => complex.zero) (u k0) e0 v0
+  have same : k = k0
+    by_contra ne
+    by_cases lt : k < k0
+    · have c2 := cwlg.count_two (cwsc.nz d (cm_N1 N0 s) n (fun _ => γ) u) k k0 K hk hk0 lt nk nk0
+      omega
+    · have lt2 : k0 < k := by omega
+      have c2 := cwlg.count_two (cwsc.nz d (cm_N1 N0 s) n (fun _ => γ) u) k0 k K hk0 hk lt2 nk0 nk
+      omega
+  rw [same] at ek
+  rw [cwop.equiv_def] at ek e0
+  have near : cwop.near n (fun _ _ => complex.zero) (cwlg.col γ j) := cwop.near_trans n _ (u k0) _ e0.1 (cwop.near_symm n _ _ ek.1)
+  have ix := cwsc.int_of_near n _ _ (cwop.int_zero n) near
+  have a := ix w fw i ii
+  rw [cwlg.col_def] at a
+  exact a
+
+#axioms cwlg.integral_of_index_one
+
++ cwlg.alg_count (a b : ℂ) (m L : ℕ) (hab : complex.mul a b ≠ complex.zero)
+    (h : complex.mul (complex.mul a b) (complex.of_real ((m : ℕ) : ℝ)) = complex.mul (complex.of_real ((L : ℕ) : ℝ)) (complex.mul a b)) : m = L
+  have e : complex.mul (complex.of_real ((m : ℕ) : ℝ)) (complex.mul a b) = complex.mul (complex.of_real ((L : ℕ) : ℝ)) (complex.mul a b)
+    rw [← h]
+    ring
+  have c := cwsc.alg_cancel _ _ _ hab e
+  exact (cast_inj.real _ _).mp (complex.of_real_inj _ _ c)
+
++ cwlg.nat_one (a L : ℕ) (hL : 1 ≤ L) (h : a * L = L) : a = 1
+  by_cases z : a = 0
+  · rw [z] at h
+    omega
+  · by_cases o : a = 1
+    · exact o
+    · have two : 2 ≤ a := by omega
+      have big : 2 * L ≤ a * L := by nlinarith
+      omega
+
+-- If κ equals the vacuum value for γ and for γ† (Θ_(ω_c(γ) vac) = c Θ_(vac∘γ), Θ_(ω_c'(γ†) vac) = c' Θ_(vac∘γ†), c, c' ≠ 0),
+-- then [Λ : Λ ∩ γΛ] = [Λ : Λ ∩ γ†Λ] = 1.  (From `cwsc.kappa_product` and the fibre identity `cwsc.index_fiber`.)
++ cwlg.index_one_of_kappa_value (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (c c' : ℂ) (hc : c ≠ complex.zero) (hc' : c' ≠ complex.zero)
+    (K K' : ℕ) (u u' : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u)
+    (hus' : cwop.sources d (cm_N1 N0 s) n (fun _ => cmat.adj γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K' u')
+    (hκ : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul c (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y))
+    (hκ' : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => cmat.adj γ) c' K' u' (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul c' (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => cmat.adj γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y))
+    (y0 : ℕ → ℂ) (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) :
+    cwsc.index d (cm_N1 N0 s) n (fun _ => γ) = 1 ∧ cwsc.index d (cm_N1 N0 s) n (fun _ => cmat.adj γ) = 1
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hEd := cwte.adj_field d (cm_N1 N0 s) n hF γ hE
+  have hud := cmat.unitary_adjoint n γ hu
+  have cd := cwsc.common_den N0 d s n hP γ hE
+  obtain ⟨D, hD, hγD, hγD'⟩ := cd
+  have hγD'' : ∀ i < n, ∀ k < n, cm_adelic.clears D (fun _ => cmat.adj (cmat.adj γ) i k)
+    rw [clus.adj_adj]
+    exact hγD
+  have reps := cfi.scalar_representatives_sized N0 d s n D hP hD
+  obtain ⟨yy, gam, ry, rg⟩ := reps
+  have fib1 := cwsc.index_fiber N0 d s n D hP hD γ hu hE hγD' _ gam rg
+  have fib2 := cwsc.index_fiber N0 d s n D hP hD (cmat.adj γ) hud hEd hγD'' _ gam rg
+  rw [clus.adj_adj] at fib2
+  have kp1 := cwsc.kappa_product N0 d s n D hP hn hD γ hu hE hγD hγD' _ gam rg c c' K K' u u' hus hus' c c' hκ hκ' y0 h0
+  have hus2 : cwop.sources d (cm_N1 N0 s) n (fun _ => cmat.adj (cmat.adj γ)) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u
+    rw [clus.adj_adj]
+    exact hus
+  have hκ2 : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => cmat.adj (cmat.adj γ)) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul c (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => cmat.adj (cmat.adj γ)) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y)
+    rw [clus.adj_adj]
+    exact hκ
+  have kp2 := cwsc.kappa_product N0 d s n D hP hn hD (cmat.adj γ) hud hEd hγD' hγD'' _ gam rg c' c K' K u' u hus' hus2 c' c hκ' hκ2 y0 h0
+  have n1 := cwlg.alg_count c c' _ _ (complex.mul_ne_zero c c' hc hc') kp1
+  have n2 := cwlg.alg_count c' c _ _ (complex.mul_ne_zero c' c hc' hc) kp2
+  have Lpos := one_le_pow.nat D (2 * euler_totient (cm_N1 N0 s) * n) hD
+  rw [n2] at fib1
+  rw [n1] at fib2
+  exact ⟨cwlg.nat_one _ _ Lpos fib1, cwlg.nat_one _ _ Lpos fib2⟩
+
+-- MAIN REFUTATION (any scalars c, c' ≠ 0): κ = (ω vac)(0) for both γ and γ† forces γ, γ† ∈ GL_n(O_w)-integral at every
+-- finite place.
++ cwlg.kappa_value_forces_compact (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (c c' : ℂ) (hc : c ≠ complex.zero) (hc' : c' ≠ complex.zero)
+    (K K' : ℕ) (u u' : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u)
+    (hus' : cwop.sources d (cm_N1 N0 s) n (fun _ => cmat.adj γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K' u')
+    (hκ : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul c (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y))
+    (hκ' : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => cmat.adj γ) c' K' u' (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul c' (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => cmat.adj γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y))
+    (y0 : ℕ → ℂ) (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) :
+    ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n γ ∧ cmat.is_val_int w n (cmat.adj γ)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hEd := cwte.adj_field d (cm_N1 N0 s) n hF γ hE
+  have hud := cmat.unitary_adjoint n γ hu
+  have io := cwlg.index_one_of_kappa_value N0 d s n hP hn γ hu hE c c' hc hc' K K' u u' hus hus' hκ hκ' y0 h0
+  have a := cwlg.integral_of_index_one N0 d s n hP γ hu hE io.1
+  have b := cwlg.integral_of_index_one N0 d s n hP (cmat.adj γ) hud hEd io.2
+  rw [clus.adj_adj] at b
+  intro w fw
+  exact ⟨b w fw, a w fw⟩
+
+#axioms cwlg.index_one_of_kappa_value
+#axioms cwlg.kappa_value_forces_compact
+
+-- With the saturation scalars: for γ not integral at some finite place, "κ_sat = (ω_sat vac)(0)" cannot hold for both γ and
+-- γ† (Θ_vac ≢ 0).
++ cwlg.kappa_sat_ne_value (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (K K' : ℕ) (u u' : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u)
+    (hus' : cwop.sources d (cm_N1 N0 s) n (fun _ => cmat.adj γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K' u')
+    (y0 : ℕ → ℂ) (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero)
+    (w : ℂ → ℝ) (fw : cfin_place w) (non : ¬ cmat.is_val_int w n γ) :
+    ¬ ((∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) (cwop.act_scalar N0 d s n (fun _ => γ)) K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) (cwop.act_scalar N0 d s n (fun _ => γ)) K u (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero)) (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y)) ∧
+      (∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => cmat.adj γ) (cwop.act_scalar N0 d s n (fun _ => cmat.adj γ)) K' u' (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul (cwop.omega d (cm_N1 N0 s) n (fun _ => cmat.adj γ) (cwop.act_scalar N0 d s n (fun _ => cmat.adj γ)) K' u' (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero)) (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => cmat.adj γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y)))
+  intro both
+  obtain ⟨h1, h2⟩ := both
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hEd := cwte.adj_field d (cm_N1 N0 s) n hF γ hE
+  have hud := cmat.unitary_adjoint n γ hu
+  have v1 := cwlg.value_sat N0 d s n hP γ hu K u hus
+  have v2 := cwlg.value_sat N0 d s n hP (cmat.adj γ) hud K' u' hus'
+  rw [v1] at h1
+  rw [v2] at h2
+  have nz1 : cwop.act_scalar N0 d s n (fun _ => γ) ≠ complex.zero
+    rw [cwlg.act_scalar_eq]
+    exact cwop.saturation_scalar.nonzero N0 d s n hP (fun _ => cmat.adj γ) (cwlg.act_family_rep N0 d s n hP γ hu hE)
+  have nz2 : cwop.act_scalar N0 d s n (fun _ => cmat.adj γ) ≠ complex.zero
+    rw [cwlg.act_scalar_eq]
+    exact cwop.saturation_scalar.nonzero N0 d s n hP (fun _ => cmat.adj (cmat.adj γ)) (cwlg.act_family_rep N0 d s n hP (cmat.adj γ) hud hEd)
+  have fc := cwlg.kappa_value_forces_compact N0 d s n hP hn γ hu hE (cwop.act_scalar N0 d s n (fun _ => γ)) (cwop.act_scalar N0 d s n (fun _ => cmat.adj γ)) nz1 nz2 K K' u u' hus hus' h1 h2 y0 h0
+  exact non (fc w fw).1
+
+-- NO COEFFICIENT UNIQUENESS FOR Θ ACROSS ω(γ) vac AND vac ∘ γ: for γ not integral at some finite place and any scalars
+-- c, c' ≠ 0, the θ-equivariance constants κ, κ' of γ, γ† (`cwte.theta_omega_vac_uniform`) satisfy
+-- (ω_c(γ) vac)(0) ≠ κ (vac∘γ)(0) or (ω_c'(γ†) vac)(0) ≠ κ' (vac∘γ†)(0): equal θ-functions, different values at 0.
++ cwlg.theta_coeff_mismatch (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (c c' : ℂ) (hc : c ≠ complex.zero) (hc' : c' ≠ complex.zero)
+    (K K' : ℕ) (u u' : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u)
+    (hus' : cwop.sources d (cm_N1 N0 s) n (fun _ => cmat.adj γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K' u')
+    (y0 : ℕ → ℂ) (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero)
+    (w : ℂ → ℝ) (fw : cfin_place w) (non : ¬ cmat.is_val_int w n γ) :
+    ∃ κ κ' : ℂ, (∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul κ (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y)) ∧
+      (∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => cmat.adj γ) c' K' u' (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul κ' (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => cmat.adj γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y)) ∧
+      (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero) ≠ complex.mul κ (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero)) ∨
+        cwop.omega d (cm_N1 N0 s) n (fun _ => cmat.adj γ) c' K' u' (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero) ≠ complex.mul κ' (clus.act n (fun _ => cmat.adj γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero)))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hEd := cwte.adj_field d (cm_N1 N0 s) n hF γ hE
+  have hud := cmat.unitary_adjoint n γ hu
+  have ex1 := cwte.theta_omega_vac_uniform N0 d s n hP hn γ hu hE c
+  obtain ⟨κ, hκ⟩ := ex1
+  have ex2 := cwte.theta_omega_vac_uniform N0 d s n hP hn (cmat.adj γ) hud hEd c'
+  obtain ⟨κ', hκ'⟩ := ex2
+  have k1 := hκ K u hus
+  have k2 := hκ' K' u' hus'
+  refine ⟨κ, κ', k1, k2, ?_⟩
+  by_contra both
+  have e1 : cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero) = complex.mul κ (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero))
+    by_contra x
+    apply both
+    left
+    exact x
+  have e2 : cwop.omega d (cm_N1 N0 s) n (fun _ => cmat.adj γ) c' K' u' (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero) = complex.mul κ' (clus.act n (fun _ => cmat.adj γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero))
+    by_contra x
+    apply both
+    right
+    exact x
+  rw [clus.act_def, ccpa.mv_zero, cwop.vac_zero d (cm_N1 N0 s) n hF, complex.mul_one, cwop.omega_vac_zero N0 d s n hP (fun _ => γ) (cwte.unit n γ hu) c K u hus] at e1
+  rw [clus.act_def, ccpa.mv_zero, cwop.vac_zero d (cm_N1 N0 s) n hF, complex.mul_one, cwop.omega_vac_zero N0 d s n hP (fun _ => cmat.adj γ) (cwte.unit n (cmat.adj γ) hud) c' K' u' hus'] at e2
+  have h1 : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul c (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y)
+    intro y
+    have t := k1 y
+    rw [← e1] at t
+    exact t
+  have h2 : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => cmat.adj γ) c' K' u' (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul c' (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => cmat.adj γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y)
+    intro y
+    have t := k2 y
+    rw [← e2] at t
+    exact t
+  have fc := cwlg.kappa_value_forces_compact N0 d s n hP hn γ hu hE c c' hc hc' K K' u u' hus hus' h1 h2 y0 h0
+  exact non (fc w fw).1
+
+#axioms cwlg.kappa_sat_ne_value
+#axioms cwlg.theta_coeff_mismatch
+
+-- ====================================================================================
+-- SECTION 5: WHAT κ(γ) κ(γ†) IS FOR ARBITRARY SCALARS:  κ_c(γ) κ_c'(γ†) = c c' [Λ : Λ ∩ γΛ],  [Λ : Λ ∩ γΛ] = [Λ : Λ ∩ γ†Λ]
+-- ====================================================================================
+
++ cwlg.ofnat_ne_zero (m : ℕ) (h : 1 ≤ m) : complex.of_real ((m : ℕ) : ℝ) ≠ complex.zero
+  intro z
+  have z2 : complex.of_real ((m : ℕ) : ℝ) = complex.of_real 0
+    rw [z]
+    apply complex.ext <;> simp
+  have z3 := complex.of_real_inj _ _ z2
+  have c := (cast_le.real 1 m).mpr h
+  rw [cast_one.real] at c
+  linarith
+
++ cwlg.alg_pair (k a X I : ℂ) (L : ℂ) (hX : X ≠ complex.zero) (hL : L = complex.mul I X)
+    (h : complex.mul k X = complex.mul L a) : k = complex.mul a I
+  have e : complex.mul k X = complex.mul (complex.mul a I) X
+    rw [h, hL]
+    ring
+  exact cwsc.alg_cancel _ _ _ hX e
+
+-- κ_c(γ) κ_c'(γ†) = c c' [Λ : Λ ∩ γΛ] = c c' [Λ : Λ ∩ γ†Λ] (Θ_vac ≢ 0, any scalars, any source systems).  With the saturation
+-- scalars: κ_sat(γ) κ_sat(γ†) = act_scalar(γ) act_scalar(γ†) [Λ : Λ ∩ γΛ], so |κ_sat(γ) κ_sat(γ†)| = 1 is EQUIVALENT to the
+-- local-global index identity ∏_w q_w^((k_w(γ) + k_w(γ†))/2) = [Λ : Λ ∩ γΛ] (not proved here).
++ cwlg.kappa_pair (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (c c' κ κ' : ℂ) (K K' : ℕ) (u u' : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u)
+    (hus' : cwop.sources d (cm_N1 N0 s) n (fun _ => cmat.adj γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K' u')
+    (hκ : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul κ (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y))
+    (hκ' : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => cmat.adj γ) c' K' u' (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul κ' (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => cmat.adj γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y))
+    (y0 : ℕ → ℂ) (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) :
+    complex.mul κ κ' = complex.mul (complex.mul c c') (complex.of_real ((cwsc.index d (cm_N1 N0 s) n (fun _ => γ) : ℕ) : ℝ)) ∧
+      complex.mul κ κ' = complex.mul (complex.mul c c') (complex.of_real ((cwsc.index d (cm_N1 N0 s) n (fun _ => cmat.adj γ) : ℕ) : ℝ))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hEd := cwte.adj_field d (cm_N1 N0 s) n hF γ hE
+  have hud := cmat.unitary_adjoint n γ hu
+  have cd := cwsc.common_den N0 d s n hP γ hE
+  obtain ⟨D, hD, hγD, hγD'⟩ := cd
+  have hγD'' : ∀ i < n, ∀ k < n, cm_adelic.clears D (fun _ => cmat.adj (cmat.adj γ) i k)
+    rw [clus.adj_adj]
+    exact hγD
+  have reps := cfi.scalar_representatives_sized N0 d s n D hP hD
+  obtain ⟨yy, gam, ry, rg⟩ := reps
+  have fib1 := cwsc.index_fiber N0 d s n D hP hD γ hu hE hγD' _ gam rg
+  have fib2 := cwsc.index_fiber N0 d s n D hP hD (cmat.adj γ) hud hEd hγD'' _ gam rg
+  rw [clus.adj_adj] at fib2
+  have kp1 := cwsc.kappa_product N0 d s n D hP hn hD γ hu hE hγD hγD' _ gam rg c c' K K' u u' hus hus' κ κ' hκ hκ' y0 h0
+  have hus2 : cwop.sources d (cm_N1 N0 s) n (fun _ => cmat.adj (cmat.adj γ)) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u
+    rw [clus.adj_adj]
+    exact hus
+  have hκ2 : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => cmat.adj (cmat.adj γ)) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul κ (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => cmat.adj (cmat.adj γ)) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y)
+    rw [clus.adj_adj]
+    exact hκ
+  have kp2 := cwsc.kappa_product N0 d s n D hP hn hD (cmat.adj γ) hud hEd hγD' hγD'' _ gam rg c' c K' K u' u hus' hus2 κ' κ hκ' hκ2 y0 h0
+  have Lpos := one_le_pow.nat D (2 * euler_totient (cm_N1 N0 s) * n) hD
+  have c1pos : 1 ≤ ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n γ (gam j)))
+    by_contra z
+    have z0 : ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n γ (gam j))) = 0 := by omega
+    rw [z0, mul_zero.nat] at fib2
+    omega
+  have c2pos : 1 ≤ ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) (gam j)))
+    by_contra z
+    have z0 : ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) (gam j))) = 0 := by omega
+    rw [z0, mul_zero.nat] at fib1
+    omega
+  have L1 : complex.of_real ((D ^ (2 * euler_totient (cm_N1 N0 s) * n) : ℕ) : ℝ) = complex.mul (complex.of_real ((cwsc.index d (cm_N1 N0 s) n (fun _ => cmat.adj γ) : ℕ) : ℝ)) (complex.of_real ((ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n γ (gam j))) : ℕ) : ℝ))
+    rw [← complex.of_real_mul, ← cast_mul.real, fib2]
+  have L2 : complex.of_real ((D ^ (2 * euler_totient (cm_N1 N0 s) * n) : ℕ) : ℝ) = complex.mul (complex.of_real ((cwsc.index d (cm_N1 N0 s) n (fun _ => γ) : ℕ) : ℝ)) (complex.of_real ((ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) (gam j))) : ℕ) : ℝ))
+    rw [← complex.of_real_mul, ← cast_mul.real, fib1]
+  have a1 := cwlg.alg_pair _ _ _ _ _ (cwlg.ofnat_ne_zero _ c1pos) L1 kp1
+  have a2 := cwlg.alg_pair _ _ _ _ _ (cwlg.ofnat_ne_zero _ c2pos) L2 kp2
+  have sw : complex.mul κ κ' = complex.mul κ' κ := by ring
+  have sw2 : complex.mul c c' = complex.mul c' c := by ring
+  rw [← sw, ← sw2] at a2
+  exact ⟨a2, a1⟩
+
+-- [Λ : Λ ∩ γΛ] = [Λ : Λ ∩ γ†Λ] for rational unitary γ (Θ_vac ≢ 0).
++ cwlg.index_symm (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (y0 : ℕ → ℂ)
+    (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) :
+    cwsc.index d (cm_N1 N0 s) n (fun _ => γ) = cwsc.index d (cm_N1 N0 s) n (fun _ => cmat.adj γ)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hEd := cwte.adj_field d (cm_N1 N0 s) n hF γ hE
+  have hud := cmat.unitary_adjoint n γ hu
+  have s1 := cwop.exists_sources_vac N0 d s n hP (fun _ => γ) (cwte.unit n γ hu) (cwte.rep_const d (cm_N1 N0 s) n hF γ hE)
+  obtain ⟨K, u, hus⟩ := s1
+  have s2 := cwop.exists_sources_vac N0 d s n hP (fun _ => cmat.adj γ) (cwte.unit n (cmat.adj γ) hud) (cwte.rep_const d (cm_N1 N0 s) n hF (cmat.adj γ) hEd)
+  obtain ⟨K', u', hus'⟩ := s2
+  have ex1 := cwte.theta_omega_vac_uniform N0 d s n hP hn γ hu hE complex.one
+  obtain ⟨κ, hκ⟩ := ex1
+  have ex2 := cwte.theta_omega_vac_uniform N0 d s n hP hn (cmat.adj γ) hud hEd complex.one
+  obtain ⟨κ', hκ'⟩ := ex2
+  have pr := cwlg.kappa_pair N0 d s n hP hn γ hu hE complex.one complex.one κ κ' K K' u u' hus hus' (hκ K u hus) (hκ' K' u' hus') y0 h0
+  obtain ⟨p1, p2⟩ := pr
+  rw [p1, complex.one_mul, complex.one_mul, complex.one_mul] at p2
+  exact (cast_inj.real _ _).mp (complex.of_real_inj _ _ p2)
+
+#axioms cwlg.kappa_pair
+#axioms cwlg.index_symm
+
+-- UNCONDITIONAL FORM (no theta-null hypothesis): for a rational unitary γ not integral at some finite place, either Θ_vac ≡ 0
+-- although vac(0) = 1, or the θ-equivariance constants of γ, γ† mismatch the values at 0 as in `cwlg.theta_coeff_mismatch`.
+-- Either way "Θ_F determines F(0)" fails for finite combinations of vacuum translates.
++ cwlg.no_coeff_uniqueness (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (c c' : ℂ) (hc : c ≠ complex.zero) (hc' : c' ≠ complex.zero)
+    (K K' : ℕ) (u u' : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u)
+    (hus' : cwop.sources d (cm_N1 N0 s) n (fun _ => cmat.adj γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K' u')
+    (w : ℂ → ℝ) (fw : cfin_place w) (non : ¬ cmat.is_val_int w n γ) :
+    cm_adelic.vacuum d (cm_N1 N0 s) n (fun _ _ => complex.zero) = complex.one ∧
+      ((∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y = complex.zero) ∨
+        ∃ κ κ' : ℂ, (∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul κ (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y)) ∧
+          (∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => cmat.adj γ) c' K' u' (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul κ' (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => cmat.adj γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y)) ∧
+          (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) c K u (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero) ≠ complex.mul κ (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero)) ∨
+            cwop.omega d (cm_N1 N0 s) n (fun _ => cmat.adj γ) c' K' u' (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero) ≠ complex.mul κ' (clus.act n (fun _ => cmat.adj γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero))))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  constructor
+  · exact cwop.vac_zero d (cm_N1 N0 s) n hF
+  · by_cases ex : ∃ y0 : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero
+    · obtain ⟨y0, h0⟩ := ex
+      right
+      exact cwlg.theta_coeff_mismatch N0 d s n hP hn γ hu hE c c' hc hc' K K' u u' hus hus' y0 h0 w fw non
+    · left
+      intro y
+      by_contra x
+      exact ex ⟨y, x⟩
+
+#axioms cwlg.no_coeff_uniqueness

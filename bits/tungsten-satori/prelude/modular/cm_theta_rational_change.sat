@@ -1,0 +1,55 @@
+-- Rational changes of both matrix factors in the CM theta distribution.
+import modular.cm_matrix_theta
+import modular.cm_matrix_reindex
+
++ cthj.matrix_theta.unordered (d N n r : ℕ) (arch : Mat n r → ℕ → ℂ) (phi : (ℕ → ℂ) → ℂ) (f : ((ℂ → ℝ) → Mat n r) → ℂ) :
+    let finite := fun Y w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y in let dom := cmat.bounded_matrix (cm_field d N) n r in
+    cthj.matrix_theta d N n r arch phi f=cthj.usum dom (fun Y => complex.mul (phi (arch Y)) (f (finite Y)))
+  set finite := fun Y w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y with hf
+  set dom := cmat.bounded_matrix (cm_field d N) n r with hd; set rat := cthj.rat_vec d N (n*r) with hr
+  set row := cmat.of_entry_vector n r with hrow; set term := fun Y => complex.mul (phi (arch Y)) (f (finite Y)) with ht
+  have eval : cthj.matrix_theta d N n r arch phi f=cthj.usum rat (fun x => term (row x))
+    unfold cthj.matrix_theta cthj.theta; rw [←hr]; apply cthj.usum_congr; intro x fx
+    have eq : (fun w => cmat.of_entry_vector n r (cm_adelic.diagonal d N x w))=finite (row x) := by
+      funext w; rw [hf,hrow]; exact cm_adelic.diagonal_rows d N n r x w
+    unfold cthj.term; rw [ht,eq,hrow]
+  have original : (fun Y => complex.mul (phi (arch Y)) (f (fun w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y)))=term := by rw [ht,hf]
+  rw [eval,original]; have same : ∀ v, cfam_sum dom term v ↔ cfam_sum rat (fun x => term (row x)) v
+    intro v; rw [hd,hr,hrow]; exact cmat.rational_matrix_sum d N n r term v
+  by_cases ex : ∃ v, cfam_sum dom term v
+  · obtain ⟨v,ok⟩ := ex; rw [cthj.usum_eq dom term v ok,cthj.usum_eq rat _ v ((same v).mp ok)]
+  · have no : ¬(∃ v, cfam_sum rat (fun x => term (row x)) v) := by intro yes; obtain ⟨v,ok⟩ := yes; exact ex ⟨v,(same v).mpr ok⟩
+    rw [cthj.usum_not dom term ex,cthj.usum_not rat _ no]
+
++ cmat.change_scale_matrix (n r : ℕ) (A : Mat n n) (B : Mat r r) (Y : Mat n r) (c : ℂ) :
+    cmat.change_matrix n r A B (cmat.scalar_multiple c Y)=cmat.scalar_multiple c (cmat.change_matrix n r A B Y)
+  funext i; funext j; by_cases hit : i<n ∧ j<r
+  · have e := cmat.change_scale n r A B Y c i j hit.1 hit.2
+    unfold cmat.scalar_multiple; rw [e]; unfold cmat.change_matrix cmat.pad_matrix; rw [if_pos hit]
+  · unfold cmat.change_matrix cmat.pad_matrix cmat.scalar_multiple; rw [if_neg hit,if_neg hit,complex.mul_zero]
+
++ cthj.matrix_theta.rational_change (d N n r : ℕ) (arch : Mat n r → ℕ → ℂ) (phi : (ℕ → ℂ) → ℂ) (f : ((ℂ → ℝ) → Mat n r) → ℂ)
+    (A : Mat n n) (B : Mat r r) (field : csubfield (cm_field d N)) (ae : ∀ i<n, ∀ j<n, cm_field d N (A i j)) (ad : cmat.det n A≠complex.zero)
+    (be : ∀ i<r, ∀ j<r, cm_field d N (B i j)) (bd : cmat.det r B≠complex.zero) :
+    let act := cmat.change_matrix n r A B in
+    cthj.matrix_theta d N n r arch phi f=cthj.matrix_theta d N n r (fun Y => arch (act Y)) phi (fun Z => f (fun w => act (Z w)))
+  set E := cm_field d N with hE; set dom := cmat.bounded_matrix E n r with hd; set act := cmat.change_matrix n r A B with ha
+  set back := cmat.change_matrix n r (cmat.inv n A) (cmat.inv r B) with hb
+  have ai := cmat.field_inverse.of_det (E := E) (field := field) (n := n) (A := A) (field_entries := ae) (nz := ad)
+  have bj := cmat.field_inverse.of_det (E := E) (field := field) (n := r) (A := B) (field_entries := be) (nz := bd)
+  have into : ∀ Y, dom Y → dom (act Y) := by intro Y fy; rw [hd,ha]; exact cmat.change_mem E field.1 n r A B Y ai.entries bj.entries (by rw [←hd]; exact fy)
+  have onto : ∀ Y, dom Y → dom (back Y) := by intro Y fy; rw [hd,hb]; exact cmat.change_mem E field.1 n r _ _ Y ai.inverse_entries bj.inverse_entries (by rw [←hd]; exact fy)
+  have undo : ∀ Y, dom Y → back (act Y)=Y := by intro Y fy; rw [ha,hb]; exact cmat.undo_change E n r A _ B _ Y ai.left bj.right (by rw [←hd]; exact fy)
+  have redo : ∀ Y, dom Y → act (back Y)=Y := by intro Y fy; rw [ha,hb]; exact cmat.undo_change E n r _ A _ B Y ai.right bj.left (by rw [←hd]; exact fy)
+  set finite := fun Y w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y with hf
+  set term := fun Y => complex.mul (phi (arch Y)) (f (finite Y)) with ht
+  have eval := cthj.matrix_theta.unordered d N n r arch phi f; simp only [←hE,←hd,←hf,←ht] at eval
+  have moved := cthj.matrix_theta.unordered d N n r (fun Y => arch (act Y)) phi (fun Z => f (fun w => act (Z w))); simp only [←hE,←hd,←hf] at moved
+  have diag : ∀ Y, (fun w => act (finite Y w))=finite (act Y) := by intro Y; funext w; rw [hf,ha]; exact cmat.change_scale_matrix n r A B Y _
+  have original : (fun Y => complex.mul (phi (arch Y)) (f (fun w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y)))=term := by rw [ht,hf]
+  rw [eval,moved,original,ctd.usum_reindex dom term act back into onto redo undo]; apply cthj.usum_congr; intro Y fy
+  rw [ht,hf]; have p := diag Y; rw [hf] at p; rw [p]
+
+#axioms cthj.matrix_theta.unordered
+#axioms cmat.change_scale_matrix
+#axioms cthj.matrix_theta.rational_change

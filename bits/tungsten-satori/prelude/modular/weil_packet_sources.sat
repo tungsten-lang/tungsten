@@ -1,0 +1,208 @@
+-- Common source representatives for finite sums of Heisenberg translates.
+import modular.weil_source_packet
+import modular.cm_weil_normalizer
+import modular.finite_unitary_determinant
+import analysis.lattice_sums
+import modular.refined_source_vacuum
+
++ cwop.equiv_class_eq (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a b : (ℂ → ℝ) → ℕ → ℂ) :
+    ((fun x => cwop.equiv n g x a)=(fun x => cwop.equiv n g x b)) ↔ cwop.equiv n g a b
+  constructor
+  · intro eq
+    have z := cwop.equiv_refl n g a
+    have hit : (fun x => cwop.equiv n g x a) a := z
+    rw [eq] at hit; exact hit
+  · intro h; funext x; constructor
+    · intro xa; exact cwop.equiv_trans n g x a b xa h
+    · intro xb; exact cwop.equiv_trans n g x b a xb (cwop.equiv_symm n g a b h)
+
++ cwop.dedup_sources (d N n L : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (rep : ∀ j<L, csdr.rep_pt d N n (u j)) :
+    ∃ (K : ℕ) (v : ℕ → (ℂ → ℝ) → ℕ → ℂ), (∀ k<K, csdr.rep_pt d N n (v k)) ∧
+    (∀ i<K, ∀ j<K, cwop.equiv n g (v i) (v j) → i=j) ∧
+    (∀ j<L, ∃ k<K, cwop.equiv n g (u j) (v k))
+  set coset := fun a x => cwop.equiv n g x a with hc
+  set values := fun j => coset (u j) with hv
+  set member := fun c => ∃ j<L, values j=c with hm
+  have cover : ∀ c, member c → ∃ j<L, values j=c
+    intro c cc; rw [hm] at cc; exact cc
+  obtain ⟨K,b,list,kb,all⟩ := lsum.dedup member L values cover
+  set v := fun k => u (choice (fun j => j<L ∧ values j=b k)) with hV
+  have ref : ∀ k<K, ∃ j<L, values j=b k
+    intro k kk; exact cover (b k) (list.1 k kk)
+  have spec : ∀ k<K, let j := choice (fun j => j<L ∧ values j=b k) in j<L ∧ values j=b k
+    intro k kk; exact choice.spec (fun j => j<L ∧ values j=b k) (ref k kk)
+  have val : ∀ j : ℕ, values j=coset (u j) := by intro j; rw [hv]
+  have classes : ∀ k<K, coset (v k)=b k
+    intro k kk; rw [hV,←val]; exact (spec k kk).2
+  have same : ∀ a b : (ℂ → ℝ) → ℕ → ℂ, (coset a=coset b) ↔ cwop.equiv n g a b
+    intro a b; rw [hc]; exact cwop.equiv_class_eq n g a b
+  use K,v; refine ⟨?_,?_,?_⟩
+  · intro k kk; rw [hV]; exact rep _ (spec k kk).1
+  · intro i ii j jj rel; have eq := (same (v i) (v j)).mpr rel
+    rw [classes i ii,classes j jj] at eq; by_contra different; exact list.2 i ii j jj different eq
+  · intro j jj; have hit : member (values j) := by rw [hm]; exact ⟨j,jj,by rfl⟩
+    obtain ⟨k,kk,eq⟩ := all (values j) hit
+    have e : coset (u j)=coset (v k) := by rw [←val,classes k kk]; exact eq.symm
+    exact ⟨k,kk,(same (u j) (v k)).mp e⟩
+
+#axioms cwop.equiv_class_eq
+#axioms cwop.dedup_sources
+
+
++ cwop.sources.common_translates (N0 d s n J : ℕ) (par : cm_params N0 d)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (entries : ∀ i<n, ∀ j<n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i j))
+    (X : ℕ → (ℂ → ℝ) → ℕ → ℂ) (rep : ∀ j<J, csdr.rep_pt d (cm_N1 N0 s) n (X j)) :
+    let N := cm_N1 N0 s in
+    ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ),
+      (∀ k<K, csdr.rep_pt d N n (u k)) ∧ (∀ j<J, cwop.sources d N n g (cm_adelic.vacuum_translate d N n (clus.mv n g (X j))) K u)
+  set N := cm_N1 N0 s with hN
+  have F := ctf.field_ok_of_params N0 d s par; rw [←hN] at F
+  have ex := cwop.exists_sources_vac N0 d s n par g unit (by rw [←hN]; exact entries)
+  rw [←hN] at ex; obtain ⟨L,v,base⟩ := ex
+  set W := fun j k => cm_adelic.shift (v k) (fun w i => complex.neg (X j w i)) with hW
+  have src : ∀ j<J, cwop.sources d N n g (cm_adelic.vacuum_translate d N n (clus.mv n g (X j))) L (W j)
+    intro j jj; rw [hW]
+    have f : cm_adelic.vacuum_translate d N n (clus.mv n g (X j))=
+      cm_adelic.heisenberg d N n (clus.mv n g (X j)) (cm_adelic.vacuum d N n) := by funext z; rfl
+    rw [f]
+    exact cwop.sources_heis d N n F g (cm_adelic.vacuum d N n) L v base (X j) (rep j jj)
+  set flat := fun k => W (k/L) (k%L) with hf
+  have flat_rep : ∀ k<J*L, csdr.rep_pt d N n (flat k)
+    intro k kk; have lp : 0<L := by by_contra no; have z : L=0 := by omega; rw [z,mul_zero.nat] at kk; omega
+    have row := (div_lt_iff_lt_mul.nat k J L lp).mpr kk
+    rw [hf]; exact (src _ row).rep _ (mod_lt.nat k L lp)
+  obtain ⟨K,u,good,distinct,covers⟩ := cwop.dedup_sources d N n (J*L) g flat flat_rep
+  refine ⟨K,u,good,?_⟩
+  intro j jj; refine ⟨good,?_,distinct⟩
+  intro z ez hit; obtain ⟨l,ll,near⟩ := (src j jj).cover z ez hit
+  have ix : j*L+l<J*L := by have b := mul_le_mul_right.nat L (j+1) J (by omega); nlinarith
+  have e := div_mod_unique.nat (j*L+l) L j l (by ring) ll
+  obtain ⟨k,kk,eq⟩ := covers (j*L+l) ix
+  rw [hf,←e.1,←e.2] at eq
+  exact ⟨k,kk,cwop.equiv_trans n g z (W j l) (u k) near eq⟩
+
++ cwop.sources.csum (d N n J K : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (a : ℕ → ℂ) (F : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (rep : ∀ k<K, csdr.rep_pt d N n (u k)) (unique : ∀ i<K, ∀ j<K, cwop.equiv n g (u i) (u j) → i=j)
+    (source : ∀ j<J, cwop.sources d N n g (F j) K u) :
+    cwop.sources d N n g (fun z => csum J (fun j => complex.mul (a j) (F j z))) K u
+  refine ⟨rep,?_,unique⟩; intro x ex nz
+  have term : ∃ j<J, F j (clus.mv n g x)≠complex.zero
+    by_contra none; apply nz; apply csum.zero_of_all_zero; intro j jj
+    have zero : F j (clus.mv n g x)=complex.zero := by by_contra hit; exact none ⟨j,jj,hit⟩
+    rw [zero,complex.mul_zero]
+  obtain ⟨j,jj,hit⟩ := term; exact (source j jj).cover x ex hit
+
+#axioms cwop.sources.common_translates
+#axioms cwop.sources.csum
+
+
++ csdr.rep_pt.mv (d N n : ℕ) (ok : ctp.field_ok d N) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ)
+    (entries : ∀ i<n, ∀ j<n, cm_finite_phase.represented (cm_field d N) (fun w => g w i j))
+    (rep : csdr.rep_pt d N n x) : csdr.rep_pt d N n (clus.mv n g x)
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  intro i ii
+  have h : (fun w => clus.mv n g x w i)=(fun w => cmat.place_product n g (fun v j _ => x v j) w i 0)
+    funext w; unfold clus.mv cmat.place_product cmat.mul; trivial
+  rw [h]; exact cmat.place_product_represented (cm_field d N) (2*euler_totient N) nf n g (fun v j _ => x v j) i 0 (entries i ii) rep
+
+private + unitary_inverse_mv (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (x : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) (ii : i<n) :
+    clus.mv n g (clus.mv n (fun v => cmat.adj (g (cm_conj_place v))) x) w i=x w i
+  rw [cwop.mv_mul]; unfold clus.mv
+  have right := cm_adelic.left_unitary.right n g unit
+  have eq : ∀ k<n, complex.mul (cmat.mul n (g w) (cmat.adj (g (cm_conj_place w))) i k) (x w k)=
+      (if k=i then x w k else complex.zero)
+    intro k kk; rw [right w i ii k kk]; unfold cmat.id
+    by_cases same : k=i
+    · rw [same,if_pos (by rfl),if_pos (by rfl),complex.one_mul]
+    · rw [if_neg (by intro e; exact same e.symm),if_neg same,complex.zero_mul]
+  rw [csum.congr n _ _ eq,csum.single n i (x w) ii]
+
+private + packet_translate_sum (F : FiniteVacuumPacket) (d N n : ℕ) (dim : F.coordinates=n)
+    (physical : ∀ h<F.terms, ∀ x : (ℂ → ℝ) → ℕ → ℂ, F.phase h x=cm_adelic.translate_phase d N F.coordinates (F.center h) x) :
+    F.value=(fun z => csum F.terms (fun h => complex.mul (F.coefficient h) (cm_adelic.vacuum_translate d N n (F.center h) z)))
+  have act := FiniteVacuumPacket.act_vacuum F d N physical
+  rw [←act,dim]; funext z; unfold FiniteVacuumPacket.act; rw [dim]
+  apply csum.congr; intro h hh; unfold cm_adelic.vacuum_translate; trivial
+
++ cwop.packet_reproduced (N0 d s n : ℕ) (par : cm_params N0 d) (F : FiniteVacuumPacket) (dim : F.coordinates=n)
+    (physical : ∀ h<F.terms, ∀ x : (ℂ → ℝ) → ℕ → ℂ, F.phase h x=cm_adelic.translate_phase d (cm_N1 N0 s) F.coordinates (F.center h) x)
+    (rep : ∀ j<F.terms, csdr.rep_pt d (cm_N1 N0 s) n (F.center j)) :
+    cwop.reproduced d (cm_N1 N0 s) n F.value
+  set N := cm_N1 N0 s with hN
+  rw [packet_translate_sum F d N n dim physical]
+  exact cwop.repro_csum d N n F.terms F.coefficient (fun h => cm_adelic.vacuum_translate d N n (F.center h)) (by intro j jj; rw [hN]; exact cwop.repro_translate N0 d s n par (F.center j) (by rw [←hN]; exact rep j jj))
+
++ cwop.packet_sources (N0 d s n : ℕ) (par : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (unit : cm_adelic.left_unitary n g) (entries : ∀ i<n, ∀ j<n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i j))
+    (F : FiniteVacuumPacket) (dim : F.coordinates=n)
+    (physical : ∀ h<F.terms, ∀ x : (ℂ → ℝ) → ℕ → ℂ, F.phase h x=cm_adelic.translate_phase d (cm_N1 N0 s) F.coordinates (F.center h) x)
+    (rep : ∀ j<F.terms, csdr.rep_pt d (cm_N1 N0 s) n (F.center j)) :
+    ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d (cm_N1 N0 s) n g F.value K u
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have closed := cm_field.conj_closed d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at closed
+  set H := fun w => cmat.adj (g (cm_conj_place w)) with hH
+  have inv := cwop.act_scalar.inverse E closed n g entries unit; rw [←hH] at inv
+  set X := fun j => clus.mv n H (F.center j) with hX
+  have xr : ∀ j<F.terms, csdr.rep_pt d N n (X j)
+    intro j jj; rw [hX]; exact csdr.rep_pt.mv d N n ok H (F.center j) (by rw [←hE]; exact inv.entries) (rep j jj)
+  have all := cwop.sources.common_translates N0 d s n F.terms par g unit (by rw [←hN,←hE]; exact entries) X (by rw [←hN]; exact xr)
+  rw [←hN] at all; obtain ⟨K,u,ru,src⟩ := all
+  set G := fun j => cm_adelic.vacuum_translate d N n (F.center j) with hG
+  have center : ∀ j : ℕ, ∀ (w : ℂ → ℝ) (i : ℕ), i<n → clus.mv n g (X j) w i=F.center j w i
+    intro j w i ii; rw [hX,hH]; exact unitary_inverse_mv n g unit (F.center j) w i ii
+  have common : ∀ j<F.terms, cwop.sources d N n g (G j) K u
+    intro j jj
+    have eq : cm_adelic.vacuum_translate d N n (clus.mv n g (X j))=G j
+      funext z; rw [hG]; exact cm_adelic.vacuum_translate.center_coordinates d N n _ _ z (center j)
+    have proof := src j jj; rw [eq] at proof; exact proof
+  by_cases positive : 0<F.terms
+  · use K,u
+    have eq : F.value=(fun z => csum F.terms (fun j => complex.mul (F.coefficient j) (G j z)))
+      funext z; rw [packet_translate_sum F d N n dim physical,hG]
+    rw [eq]
+    exact cwop.sources.csum d N n F.terms K g u F.coefficient G ru (common 0 positive).distinct common
+  · have z : F.terms=0 := by omega
+    use 0,(fun _ _ _ => complex.zero); refine ⟨?_,?_,?_⟩
+    · intro k kk; omega
+    · intro x xx nz; exfalso; apply nz; rw [packet_translate_sum F d N n dim physical,z,csum.zero]
+    · intro i ii; omega
+
+#axioms csdr.rep_pt.mv
+#axioms cwop.packet_reproduced
+#axioms cwop.packet_sources
+
+
++ cwop.apply_packet (N0 d s n : ℕ) (par : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (unit : cm_adelic.left_unitary n g) (entries : ∀ i<n, ∀ j<n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i j))
+    (F : FiniteVacuumPacket) (dim : F.coordinates=n)
+    (physical : ∀ h<F.terms, ∀ x : (ℂ → ℝ) → ℕ → ℂ, F.phase h x=cm_adelic.translate_phase d (cm_N1 N0 s) F.coordinates (F.center h) x)
+    (rep : ∀ j<F.terms, csdr.rep_pt d (cm_N1 N0 s) n (F.center j)) :
+    let N := cm_N1 N0 s in let c := cwop.act_scalar N0 d s n g in
+    ∃ (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (q : ℕ),
+    let T := cwop.vacuum_packet d N n g c K u F.value in
+    cwop.sources d N n g F.value K u ∧ T.coordinates=n ∧ T.cleared_phases d N q ∧
+    T.act d N (cm_adelic.vacuum d N n)=T.value ∧
+    (∀ (K' : ℕ) (u' : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d N n g F.value K' u' →
+      ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n z → T.value z=cwop.omega d N n g c K' u' F.value z)
+  set N := cm_N1 N0 s with hN; set c := cwop.act_scalar N0 d s n g with hc
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have src := cwop.packet_sources N0 d s n par g unit (by rw [←hN]; exact entries) F dim (by rw [←hN]; exact physical) (by rw [←hN]; exact rep)
+  rw [←hN] at src; obtain ⟨K,u,source⟩ := src
+  set T := cwop.vacuum_packet d N n g c K u F.value with hT
+  have fact := cwop.vacuum_packet.physical d N n g c K u F.value; rw [←hT] at fact
+  obtain ⟨q,clear⟩ := cwop.vacuum_packet.cleared d N n ok g c K u F.value source.rep
+  rw [←hT] at clear
+  have reproduction := cwop.packet_reproduced N0 d s n par F dim (by rw [←hN]; exact physical) (by rw [←hN]; exact rep)
+  use K,u,q; rw [←hT]
+  refine ⟨source,fact.1,clear,fact.2.1,?_⟩
+  intro K' u' other z rz
+  have equal := cwop.omega_indep N0 d s n par g unit (by rw [←hN]; exact entries) F.value reproduction c K K' u u'
+  rw [←hN] at equal
+  rw [←fact.2.2]; exact equal source other z rz
+
+#axioms cwop.apply_packet

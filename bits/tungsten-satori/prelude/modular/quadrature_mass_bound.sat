@@ -1,0 +1,110 @@
+-- An estimate for the absolute error on an arbitrary finite list.
+-- Keep the actual error on a fixed core and pay the two remaining
+-- masses on its complement. No enumeration of the ambient set is used.
+import modular.quadrature_margins
+import limit_order
+
+-> cfam_abs.budget (P : α → Prop) (H : α → ℂ) (w : α → ℝ) (B : ℝ) : Prop :=
+  (∀ x, P x → complex.abs (H x)≤w x) ∧
+  ∀ K y, cfam_list P K y → (∑ j<K, w (y j))≤B
+
++ cfam_abs.budget.bound (P : α → Prop) (H : α → ℂ) (w : α → ℝ) (B : ℝ)
+    (b : cfam_abs.budget P H w B) : cfam_abs P H B
+  intro K y hy
+  have t : (∑ j<K, complex.abs (H (y j)))≤∑ j<K, w (y j)
+    apply sum_le.real; intro j hj; exact b.1 _ (hy.1 j hj)
+  have u := b.2 K y hy; linarith
+
++ cfam_abs.budget.error (P : α → Prop) (H L : α → ℂ) (u w : α → ℝ) (A B : ℝ)
+    (a : cfam_abs.budget P H u A) (b : cfam_abs.budget P L w B)
+    (K : ℕ) (x : ℕ → α) (hx : cfam_list P K x) :
+    cfam_abs P (fun y => complex.sub (H y) (L y))
+      ((∑ i<K, complex.abs (complex.sub (H (x i)) (L (x i))))+(A-∑ i<K, u (x i))+(B-∑ i<K, w (x i)))
+  intro N y hy
+  obtain ⟨M,z,hz,cx,cy⟩ := cfs.merge P K x hx N y hy
+  obtain ⟨J,s,hs,_,_,_,add⟩ := cfs.diff P K x hx M z hz cx
+  obtain ⟨I,r,hr,_,_,_,more⟩ := cfs.diff P N y hy M z hz cy
+  have au := a.2 M z hz; have bw := b.2 M z hz
+  rw [add u] at au; rw [add w] at bw
+  set f := fun y => complex.abs (complex.sub (H y) (L y)) with hf
+  have rest : (∑ i<J, f (s i))≤∑ i<J, (u (s i)+w (s i))
+    apply sum_le.real; intro i hi
+    have p := a.1 _ (hs.1 i hi); have q := b.1 _ (hs.1 i hi)
+    have t := complex.abs_add_le (H (s i)) (complex.neg (L (s i)))
+    rw [complex.abs_neg] at t
+    rw [hf,complex.sub_eq_add_neg]; linarith
+  rw [sum_add.real (fun i => u (s i)) (fun i => w (s i)) J] at rest
+  have nn : 0≤∑ i<I, f (r i)
+    apply sum_nonneg.real; intro i hi; rw [hf]; exact complex.abs_nonneg _
+  have eq := add f; have tail := more f
+  rw [hf] at rest nn eq tail
+  linarith
+
++ cfam_list.limit (P : α → Prop) (F : ℕ → α → ℝ) (f : α → ℝ)
+    (lim : ∀ a, P a → tends_to (fun t => F t a) (f a)) (K : ℕ) (x : ℕ → α)
+    (ls : cfam_list P K x) :
+    tends_to (fun t => ∑ i<K, F t (x i)) (∑ i<K, f (x i))
+  induction K with base j ih hx
+  · simp only [sum_below_zero]; exact tends_to.const 0
+  rw [succ_eq_add_one.nat] at hx ⊢
+  have prev := ih (cfs.list_prefix P (j+1) j x (by omega) hx)
+  have last := lim _ (hx.1 j (by omega))
+  simp only [sum_below_succ]; exact tends_to.add _ _ _ _ prev last
+
++ cfam_list.error_limit (P : α → Prop) (F : ℕ → α → ℂ) (f : α → ℂ)
+    (lim : ∀ a, P a → ctends_to (fun t => F t a) (f a)) (K : ℕ) (x : ℕ → α)
+    (ls : cfam_list P K x) :
+    tends_to (fun t => ∑ i<K, complex.abs (complex.sub (F t (x i)) (f (x i)))) 0
+  have h : ∀ a, P a → tends_to (fun t => complex.abs (complex.sub (F t a) (f a))) 0
+    intro a ha ε pos
+    obtain ⟨N,u⟩ := lim a ha ε pos
+    refine ⟨N,?_⟩; intro t ht
+    have n := complex.abs_nonneg (complex.sub (F t a) (f a))
+    apply abs_lt_of.real <;> linarith [u t ht]
+  have e := cfam_list.limit P (fun t a => complex.abs (complex.sub (F t a) (f a))) (fun _ => 0) h K x ls
+  rw [sum_below.zero.real] at e; exact e
+
++ cfam_abs.budget.limit (P : α → Prop) (F : ℕ → α → ℂ) (f : α → ℂ)
+    (U : ℕ → α → ℝ) (w : α → ℝ) (A : ℕ → ℝ) (B : ℝ)
+    (dom : ∀ t, cfam_abs.budget P (F t) (U t) (A t))
+    (point : ∀ a, P a → ctends_to (fun t => F t a) (f a))
+    (local : ∀ a, P a → tends_to (fun t => U t a) (w a))
+    (mass : tends_to A B) : cfam_abs.budget P f w B
+  constructor
+  · intro a ha
+    have h : tends_to (fun t => complex.abs (F t a)) (complex.abs (f a))
+      intro ε pos
+      obtain ⟨N,near⟩ := point a ha ε pos
+      refine ⟨N,?_⟩; intro t ht
+      have u := complex.abs_sub_abs_le (F t a) (f a)
+      have v := complex.abs_sub_abs_le (f a) (F t a)
+      rw [complex.abs_sub_comm] at v
+      apply abs_lt_of.real <;> linarith [near t ht]
+    exact tends_to.le_of_eventual_le _ _ _ _ h (local a ha) 0 (by intro t ht; exact (dom t).1 a ha)
+  intro K x hx
+  have h := cfam_list.limit P U w local K x hx
+  exact tends_to.le_of_eventual_le _ _ _ _ h mass 0 (by intro t ht; exact (dom t).2 K x hx)
+
++ cfam_abs.budget.converges (P : α → Prop) (F : ℕ → α → ℂ) (f : α → ℂ)
+    (U : ℕ → α → ℝ) (w : α → ℝ) (A : ℕ → ℝ) (B : ℝ)
+    (dom : ∀ t, cfam_abs.budget P (F t) (U t) (A t))
+    (point : ∀ a, P a → ctends_to (fun t => F t a) (f a))
+    (local : ∀ a, P a → tends_to (fun t => U t a) (w a))
+    (mass : tends_to A B)
+    (full : ∀ ε : ℝ, 0<ε → ∃ K x, cfam_list P K x ∧ B<(∑ i<K, w (x i))+ε) :
+    cfam_abs.converges P F
+  have b := cfam_abs.budget.limit P F f U w A B dom point local mass
+  refine ⟨f,B,cfam_abs.budget.bound P f w B b,?_⟩
+  intro ε pos
+  have p : 0<ε/6 := by linarith
+  obtain ⟨K,x,hx,large⟩ := full (ε/6) p
+  obtain ⟨N,u⟩ := cfam_list.error_limit P F f point K x hx (ε/6) p
+  obtain ⟨M,v⟩ := cfam_list.limit P U w local K x hx (ε/6) p
+  obtain ⟨R,a⟩ := mass (ε/6) p
+  refine ⟨N+M+R,?_⟩; intro t ht
+  have near := (abs_lt.real _ _).mp (u t (by omega))
+  have gain := (abs_lt.real _ _).mp (v t (by omega))
+  have cap := (abs_lt.real _ _).mp (a t (by omega))
+  have err := cfam_abs.budget.error P (F t) f (U t) w (A t) B (dom t) b K x hx
+  intro J y hy
+  linarith [err J y hy,near.2,gain.1,cap.2]

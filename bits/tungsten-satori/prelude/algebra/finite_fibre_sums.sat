@@ -1,0 +1,136 @@
+-- Remove whole fibres of total weight zero. No enumeration of
+-- classes or choice of representatives is required.
+import determinant
+
+-> csum.keep (n : ℕ) (P : ℕ → Prop) (f : ℕ → ℂ) : ℂ :=
+  csum n (fun j => if P j then f j else complex.zero)
+
++ csum.keep.congr (n : ℕ) (P Q : ℕ → Prop) (f : ℕ → ℂ)
+    (eq : ∀ j<n, P j ↔ Q j) : csum.keep n P f=csum.keep n Q f
+  unfold csum.keep; apply csum.congr; intro j hj
+  by_cases p : P j
+  · rw [if_pos p,if_pos ((eq j hj).mp p)]
+  have no : ¬Q j := by intro q; exact p ((eq j hj).mpr q)
+  rw [if_neg p,if_neg no]
+
++ csum.keep.all (n : ℕ) (P : ℕ → Prop) (f : ℕ → ℂ) (all : ∀ j<n, P j) :
+    csum.keep n P f=csum n f
+  unfold csum.keep; apply csum.congr; intro j hj; rw [if_pos (all j hj)]
+
++ csum.keep.step (n : ℕ) (P R : ℕ → Prop) (f : ℕ → ℂ)
+    (zero : csum.keep n R f=complex.zero) (D : Prop) (constant : ∀ j<n, R j → (P j ↔ D)) :
+    csum.keep n (fun j => P j ∧ ¬R j) f=csum.keep n P f
+  by_cases p : D
+  · have eq : complex.add (csum.keep n (fun j => P j ∧ ¬R j) f) (csum.keep n R f)=csum.keep n P f
+      unfold csum.keep; rw [←csum.add]; apply csum.congr; intro j hj
+      by_cases r : R j
+      · have no : ¬(P j ∧ ¬R j) := by intro h; exact h.2 r
+        rw [if_neg no,if_pos r,if_pos ((constant j hj r).mpr p),complex.zero_add]
+      have e : P j ∧ ¬R j ↔ P j := by constructor; intro h; exact h.1; intro h; exact ⟨h,r⟩
+      rw [if_neg r,complex.add_zero]
+      by_cases q : P j
+      · rw [if_pos q,if_pos (e.mpr q)]
+      have no : ¬(P j ∧ ¬R j) := by intro h; exact q h.1
+      rw [if_neg q,if_neg no]
+    rw [zero,complex.add_zero] at eq; exact eq
+  apply csum.keep.congr
+  intro j hj; constructor
+  · intro h; exact h.1
+  intro h; refine ⟨h,?_⟩
+  intro r; exact p ((constant j hj r).mp h)
+
++ csum.keep.fibres (n : ℕ) (R : ℕ → ℕ → Prop) (P : ℕ → Prop) (f : ℕ → ℂ)
+    (refl : ∀ i<n, R i i)
+    (same : ∀ i<n, ∀ j<n, R i j → ∀ a<n, R a j ↔ R a i)
+    (live : ∀ i<n, ∀ j<n, R i j → P j → P i)
+    (zero : ∀ i<n, ¬P i → csum.keep n (R i) f=complex.zero) :
+    csum.keep n P f=csum n f
+  set Q := (fun k j => ∀ i<k, R i j → P i) with eq
+  have step : ∀ k<n, csum.keep n (Q (k+1)) f=csum.keep n (Q k) f
+    intro k hk
+    by_cases good : P k
+    · apply csum.keep.congr
+      intro j hj; rw [eq]; constructor
+      · intro h i hi r; exact h i (by omega) r
+      intro h i hi r
+      by_cases e : i=k
+      · rw [e]; exact good
+      exact h i (by omega) r
+    have fixed : ∀ j<n, R k j → (Q k j ↔ Q k k)
+      intro j hj r; rw [eq]; constructor
+      · intro h i hi u; exact h i hi ((same k hk j hj r i (by omega)).mpr u)
+      · intro h i hi u; exact h i hi ((same k hk j hj r i (by omega)).mp u)
+    rw [←csum.keep.step n (Q k) (R k) f (zero k hk good) (Q k k) fixed]
+    apply csum.keep.congr
+    intro j hj; rw [eq]; constructor
+    · intro h; exact ⟨by intro i hi e; exact h i (by omega) e,by intro r; exact good (h k (by omega) r)⟩
+    intro h i hi r
+    by_cases e : i=k
+    · rw [e] at r; exfalso; exact h.2 r
+    exact h.1 i (by omega) r
+  have chain : ∀ k≤n, csum.keep n (Q k) f=csum n f
+    intro k; induction k with h k ih h
+    · apply csum.keep.all; intro j hj; rw [eq]; intro i hi; omega
+    · rw [succ_eq_add_one.nat] at h ⊢; rw [step k (by omega)]; exact ih (by omega)
+  rw [←chain n (by omega)]
+  apply csum.keep.congr; intro j hj; rw [eq]; constructor
+  · intro p i hi r; exact live i hi j hj r p
+  · intro h; exact h j hj (refl j hj)
+
+-- Later restrictions must be constant on the earlier fibres.
+-- Consequently the zero-sum condition is checked on the original
+-- summands only, even for arbitrarily long chains of restrictions.
++ csum.keep.chain (n K : ℕ) (R : ℕ → ℕ → ℕ → Prop) (P : ℕ → ℕ → Prop) (f : ℕ → ℂ)
+    (refl : ∀ k<K, ∀ i<n, R k i i)
+    (same : ∀ k<K, ∀ i<n, ∀ j<n, R k i j → ∀ a<n, R k a j ↔ R k a i)
+    (live : ∀ k<K, ∀ i<n, ∀ j<n, R k i j → ∀ t<K, k≤t → (P t j ↔ P t i))
+    (zero : ∀ k<K, ∀ i<n, ¬P k i → csum.keep n (R k i) f=complex.zero) :
+    csum.keep n (fun j => ∀ k<K, P k j) f=csum n f
+  set Q := (fun k j => ∀ t<K, k≤t → P t j) with eq
+  have step : ∀ k<K, csum.keep n (Q k) f=csum.keep n (Q (k+1)) f
+    intro k hk
+    set g := (fun j => if Q (k+1) j then f j else complex.zero) with eg
+    have vanish : ∀ i<n, ¬P k i → csum.keep n (R k i) g=complex.zero
+      intro i hi bad
+      have fixed : ∀ j<n, R k i j → (Q (k+1) j ↔ Q (k+1) i)
+        intro j hj r; rw [eq]; constructor
+        · intro h t ht bound; exact (live k hk i hi j hj r t ht (by omega)).mp (h t ht bound)
+        · intro h t ht bound; exact (live k hk i hi j hj r t ht (by omega)).mpr (h t ht bound)
+      by_cases p : Q (k+1) i
+      · rw [←zero k hk i hi bad]; unfold csum.keep; apply csum.congr; intro j hj
+        by_cases r : R k i j
+        · rw [if_pos r,if_pos r,eg,if_pos ((fixed j hj r).mpr p)]
+        rw [if_neg r,if_neg r]
+      unfold csum.keep; apply csum.zero_of_all_zero; intro j hj
+      by_cases r : R k i j
+      · have no : ¬Q (k+1) j := by intro h; exact p ((fixed j hj r).mp h)
+        rw [if_pos r,eg,if_neg no]
+      rw [if_neg r]
+    have z := csum.keep.fibres n (R k) (P k) g (refl k hk) (same k hk) (by intro i hi j hj r; exact (live k hk i hi j hj r k hk (by omega)).mp) vanish
+    have tail : csum.keep n (Q (k+1)) f=csum n g := by rw [eg]; unfold csum.keep; trivial
+    rw [tail,←z]; unfold csum.keep; apply csum.congr; intro j hj
+    by_cases pk : P k j
+    · rw [if_pos pk,eg]
+      have e : Q k j ↔ Q (k+1) j
+        rw [eq]; constructor
+        · intro h t ht b; exact h t ht (by omega)
+        intro h t ht b
+        by_cases u : t=k
+        · rw [u]; exact pk
+        exact h t ht (by omega)
+      by_cases q : Q k j
+      · rw [if_pos q,if_pos (e.mp q)]
+      have no : ¬Q (k+1) j := by intro h; exact q (e.mpr h)
+      rw [if_neg q,if_neg no]
+    have no : ¬Q k j := by rw [eq]; intro h; exact pk (h k hk (by omega))
+    rw [if_neg pk,if_neg no]
+  have chain : ∀ k≤K, csum.keep n (Q 0) f=csum.keep n (Q k) f
+    intro k; induction k with h k ih h
+    · rfl
+    · rw [succ_eq_add_one.nat] at h ⊢; rw [←step k (by omega)]; exact ih (by omega)
+  have endval : csum.keep n (Q K) f=csum n f
+    apply csum.keep.all; intro j hj; rw [eq]; intro t ht h; omega
+  rw [←endval,←chain K (by omega)]
+  apply csum.keep.congr; intro j hj; rw [eq]; constructor
+  · intro h k hk b; exact h k hk
+  · intro h k hk; exact h k hk (by omega)

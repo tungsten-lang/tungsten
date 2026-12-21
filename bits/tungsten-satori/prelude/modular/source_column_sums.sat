@@ -1,0 +1,52 @@
+-- Only the selected block of a sampled row contributes.
+import modular.fixed_rule_overlap
+import modular.supported_field_sums
+
++ cfam_abs.block (P : ℕ × α → Prop) (Q : α → Prop) (f : α → ℂ) (g : ℕ × α → ℂ)
+    (j : ℕ) (z : ℂ) (b : ℝ) (h : cfam_abs Q f b)
+    (mem : ∀ p, P p → g p≠complex.zero → j=fst p ∧ Q (snd p) ∧ g p=complex.mul z (complex.conj (f (snd p)))) :
+    cfam_abs P g (complex.abs z*b)
+  set R := fun p => P p ∧ g p≠complex.zero with hR
+  have a : cfam_abs R g (complex.abs z*b)
+    intro k F list
+    have e : ∀ i<k, j=fst (F i) ∧ Q (snd (F i)) ∧ g (F i)=complex.mul z (complex.conj (f (snd (F i))))
+      intro i hi; have v := list.1 i hi; rw [hR] at v; exact mem _ v.1 v.2
+    have l : cfam_list Q k (fun i => snd (F i))
+      constructor
+      · intro i hi; exact (e i hi).2.1
+      intro i hi r hr ne same; apply list.2 i hi r hr ne
+      have eta : ∀ p : ℕ × α, (fst p,snd p)=p := by intro p; cases p with u v; rfl
+      have d : (fst (F i),snd (F i))=(fst (F r),snd (F r))
+        rw [←(e i hi).1,←(e r hr).1,same]
+      rw [eta,eta] at d; exact d
+    have v := mul_le_mul_of_nonneg_left.real _ _ _ (h k (fun i => snd (F i)) l) (complex.abs_nonneg z)
+    rw [←sum_const_mul.real] at v
+    have d : (∑ i<k, complex.abs (g (F i)))=(∑ i<k, complex.abs z*complex.abs (f (snd (F i))))
+      apply sum_congr.real; intro i hi; rw [(e i hi).2.2,complex.abs_mul,complex.abs_conj]
+    rw [d]; exact v
+  apply cfam_abs.on_support P R g _ a
+  intro p hp nz; rw [hR]; exact ⟨hp,nz⟩
++ amp.source.of_columns (n m x : ℕ) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (B : Prop)
+    (e : ℕ) (one : α) (pull : α → β → β) (pick : ℕ → (β → Prop) → β) (W : β → ℕ → ℂ)
+    (k : ℕ) (Y : ℕ → β) (q : ℕ → ℂ)
+    (bound : ∀ j<n, ∀ l<k, ∀ i<m, ∃ b, cfam_abs (fun a => O (x/m) e j a ∧ amp.cells O H e one pull pick j (pull a (Y l)))
+      (fun a => W (pull a (Y l)) i) b) :
+    amp.source n m x O H B e one pull pick W k Y q
+  intro y hy l hl
+  have pos : 0<m := by nlinarith
+  obtain ⟨b,h⟩ := bound (y/m) ((div_lt_iff_lt_mul.nat y n m pos).mpr hy) l hl (y%m) (mod_lt.nat y m pos)
+  set C := amp.cells O H e one pull pick with hC
+  set z := complex.mul (q l) (complex.mul (amp.indicator (C (x/m)) (Y l)) (W (Y l) (x%m))) with hz
+  refine ⟨complex.abs z*b,?_⟩
+  apply cfam_abs.block (amp.terms n O H B (x/m) e) (fun a => O (x/m) e (y/m) a ∧ C (y/m) (pull a (Y l))) (fun a => W (pull a (Y l)) (y%m)) (fun p => if amp.old_cut C pull (Y l) p then amp.uncut m x W (fun i => amp.indicator (C i)) pull (Y l) (q l) y p else complex.zero) (y/m) z b h
+  intro p hp nz
+  by_cases c : amp.old_cut C pull (Y l) p
+  · rw [if_pos c] at nz
+    rw [if_pos c]
+    unfold amp.uncut cmat.row_block at nz
+    by_cases eq : y/m=fst p
+    · refine ⟨eq,?_,?_⟩
+      · rw [eq]; exact ⟨hp.2.1,c⟩
+      unfold amp.uncut cmat.row_block cmat.kernel_row; rw [if_pos eq,hz]
+    rw [if_neg eq] at nz; exfalso; apply nz; rfl
+  rw [if_neg c] at nz; exfalso; apply nz; rfl

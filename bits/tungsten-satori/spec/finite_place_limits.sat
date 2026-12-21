@@ -1,0 +1,6 @@
+import modular.finite_place_limits
+
+#axioms finlim.threshold
+#axioms finlim.fixed
+#axioms finlim.prod
+#axioms finlim.compact_pair

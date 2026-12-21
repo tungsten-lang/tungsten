@@ -1,0 +1,48 @@
+-- Pullback by inverse matrices at the different embeddings. The
+-- identity projects unused entries away, so arbitrary inputs are allowed.
+import modular.rational_arch_action
+import modular.orbit_transport
+
+-> fgl.translate (d N n : ℕ) (A : ℕ → ℕ → ℂ) : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ :=
+  fgl.arch d N n (cmat.inv n A)
+
++ fgl.translate.mul (d N n : ℕ) (field : ctp.field_ok d N)
+    (A B : ℕ → ℕ → ℂ) (a : cmat.gl_over (cm_field d N) n A) (b : cmat.gl_over (cm_field d N) n B)
+    (y : ℕ → ℕ → ℕ → ℂ) :
+    fgl.translate d N n (cmat.mul n A B) y=fgl.translate d N n B (fgl.translate d N n A y)
+  have f := cm_field.subfield d N field.prime field.d4 field.N1_pos field.not_dvd
+  have u := cmat.field_inverse.of_det _ f n A a.1 a.2
+  have v := cmat.field_inverse.of_det _ f n B b.1 b.2
+  unfold fgl.translate
+  rw [←fgl.arch.eq d N n _ _ (cmat.inv_mul_eq n A B a.2 b.2) y]
+  exact fgl.arch.mul d N n field (cmat.inv n B) (cmat.inv n A) v.inverse_entries u.inverse_entries y
+
++ fgl.translate.reversible (d N n : ℕ) (field : ctp.field_ok d N) (U : (ℕ → ℕ → ℂ) → Prop)
+    (gl : ∀ A, U A → cmat.gl_over (cm_field d N) n A) (id : U cmat.id)
+    (closed : ∀ A B, U A → U B → U (cmat.mul n A B))
+    (rev : ∀ A, U A → U (cmat.inv n A)) :
+    amp.reversible U cmat.id (cmat.mul n) (fgl.translate d N n)
+  have f := cm_field.subfield d N field.prime field.d4 field.N1_pos field.not_dvd
+  have unit : cmat.eq_on n cmat.id (cmat.inv n cmat.id)
+    apply cmat.inv_eq_of_mul_id n cmat.id cmat.id (gl cmat.id id).2
+    intro i hi j hj; exact cmat.mul_id_left n cmat.id i j hi
+  have same : ∀ y, fgl.translate d N n cmat.id y=fgl.arch d N n cmat.id y
+    intro y; unfold fgl.translate; exact fgl.arch.eq d N n _ _ (cmat.eq_on_symm _ _ _ unit) y
+  have mem := (gl cmat.id id).1
+  refine ⟨id,closed,?_,?_,?_,?_⟩
+  · intro A B a b y; exact fgl.translate.mul d N n field A B (gl A a) (gl B b) y
+  · intro A a y
+    have inv := cmat.field_inverse.of_det _ f n A (gl A a).1 (gl A a).2
+    rw [same]; unfold fgl.translate
+    rw [←fgl.arch.mul d N n field (cmat.inv n A) cmat.id inv.inverse_entries mem y]
+    apply fgl.arch.eq; intro i hi j hj; exact cmat.mul_id_right n _ i j hj
+  · intro A a y
+    have inv := cmat.field_inverse.of_det _ f n A (gl A a).1 (gl A a).2
+    rw [same]; unfold fgl.translate
+    rw [←fgl.arch.mul d N n field cmat.id (cmat.inv n A) mem inv.inverse_entries y]
+    apply fgl.arch.eq; intro i hi j hj; exact cmat.mul_id_left n _ i j hi
+  intro A a; refine ⟨cmat.inv n A,rev A a,?_⟩; intro y
+  have inv := cmat.field_inverse.of_det _ f n A (gl A a).1 (gl A a).2
+  rw [same]; unfold fgl.translate
+  rw [←fgl.arch.eq d N n _ _ (cmat.inv_inv_eq n A (gl A a).2),←fgl.arch.mul d N n field A (cmat.inv n A) (gl A a).1 inv.inverse_entries y]
+  exact fgl.arch.eq d N n (cmat.mul n A (cmat.inv n A)) cmat.id (cmat.mul_inv_eq_id n A (gl A a).2) y

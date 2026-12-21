@@ -1,0 +1,3 @@
+import modular.finite_character_cover
+
+#axioms cwct.character.on_cover

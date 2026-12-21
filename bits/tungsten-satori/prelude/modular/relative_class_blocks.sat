@@ -1,0 +1,55 @@
+-- Transport finite block tests from a class representative to the marked point.
+import modular.block_frequency_period
+import modular.divided_input_approximation
+import modular.cm_left_packet_orbit
+
+-> cmat.relative_class_input (n : ℕ) (h k X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  cmat.place_product n (fun w => cmat.mul n (h w) (cmat.inv n (k w))) X
+
++ cmat.relative_class_input.at_point (n r : ℕ) (h k X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (reg : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (h w)≠complex.zero) (same : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (h w) (k w)) :
+    ∀ w : ℂ → ℝ, cfin_place w → ∀ q<n*r, cm_adelic.flatten r (cmat.relative_class_input n h k X) w q=cm_adelic.flatten r X w q
+  intro w fw q qq; have rp : 0<r := by by_contra neg; have z : r=0 := by omega; rw [z,mul_zero.nat] at qq; omega
+  set i := q/r with hi; set j := q%r with hj
+  have ii : i<n := by rw [hi]; exact (div_lt_iff_lt_mul.nat q n r rp).mpr qq
+  have det := cmat.det_congr n (h w) (k w) (same w fw)
+  have inv := cmat.mul_inv_eq_id n (k w) (by rw [←det]; exact reg w fw)
+  set M := cmat.mul n (h w) (cmat.inv n (k w)) with hM
+  have id : ∀ a<n, M i a=cmat.id i a
+    intro a aa; rw [hM,cmat.mul_congr_left n (h w) (k w) (cmat.inv n (k w)) i a (by intro b bb; exact same w fw i ii b bb)]; exact inv i ii a aa
+  unfold cm_adelic.flatten cmat.relative_class_input cmat.place_product; simp only [←hi,←hj,←hM]
+  rw [cmat.mul_congr_left n M cmat.id (X w) i j id,cmat.mul_id_left n (X w) i j ii]
+
++ SplitPrincipalPlaces.block_product_weight.congr_finite (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock)
+    (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (psi : (ℂ → ℝ) → ℂ → ℂ) (y : ℕ) (x z : (ℂ → ℝ) → ℕ → ℂ)
+    (same : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<(B.large+B.small)*B.columns, x w i=z w i) :
+    V.block_product_weight A Q B d N e piG s psi y x=V.block_product_weight A Q B d N e piG s psi y z
+  set r := B.columns with hr; set a := B.large*r with ha; set b := B.small*r with hb
+  set F := V.column_packet A Q d N B e y piG s psi with hF; set G := V.small_inclusion_packet B d N y with hG
+  have size : (B.large+B.small)*r=a+b := by rw [ha,hb]; ring
+  have fd : F.coordinates=a := by rw [hF,ha,hr]; rfl
+  have gd : G.coordinates=b := by rw [hG,hb,hr]; rfl
+  rw [size] at same
+  have up := FiniteVacuumPacket.act_congr_finite F d N a fd x z (by intro w fw i ii; exact same w fw i (by omega))
+  have low := FiniteVacuumPacket.act_congr_finite G d N b gd (cm_adelic.tail a x) (cm_adelic.tail a z) (by intro w fw i ii; unfold cm_adelic.tail; exact same w fw (a+i) (by omega))
+  unfold SplitPrincipalPlaces.block_product_weight; simp only [←hr,←ha,←hb,←hF,←hG,up,low]
+
+#axioms cmat.relative_class_input.at_point
+#axioms SplitPrincipalPlaces.block_product_weight.congr_finite
+
+-> SplitPrincipalPlaces.class_block_weight (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N e : ℕ)
+    (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (psi : (ℂ → ℝ) → ℂ → ℂ) (h k X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  let z := cm_adelic.flatten B.columns (cmat.relative_class_input (B.large+B.small) h k X) in
+  complex.mul beta (csum (V.size B.columns) (fun y => V.block_product_weight A Q B d N e piG s psi y z))
+
++ SplitPrincipalPlaces.class_block_weight.at_point (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N e : ℕ)
+    (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (psi : (ℂ → ℝ) → ℂ → ℂ) (h k X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let n := B.large+B.small in let r := B.columns in
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.det n (h w)≠complex.zero) → (∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (h w) (k w)) →
+    V.class_block_weight A Q B d N e piG beta s psi h k X=
+      complex.mul beta (csum (V.size r) (fun y => V.block_product_weight A Q B d N e piG s psi y (cm_adelic.flatten r X)))
+  intro reg same; unfold SplitPrincipalPlaces.class_block_weight
+  congr 1; apply csum.congr; intro y yy; apply SplitPrincipalPlaces.block_product_weight.congr_finite
+  exact cmat.relative_class_input.at_point (B.large+B.small) B.columns h k X reg same
+
+#axioms SplitPrincipalPlaces.class_block_weight.at_point

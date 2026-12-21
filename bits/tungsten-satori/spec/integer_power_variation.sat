@@ -1,0 +1,6 @@
+import modular.integer_power_variation
+
+#axioms expansion.scalar
+#axioms expansion.step_factor
+#axioms expansion.step_nat
+#axioms expansion.step_integer

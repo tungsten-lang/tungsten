@@ -1,0 +1,8 @@
+import modular.compact_weight_quadrature
+
+#axioms cmat.dist.nn
+#axioms cmat.compact.entry
+#axioms cmat.compact.norm_sq
+#axioms cmat.compact.weight
+#axioms dsnear.polar.moment
+#axioms dsnear.polar.quadratures

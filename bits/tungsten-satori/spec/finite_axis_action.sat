@@ -1,0 +1,12 @@
+import modular.finite_axis_action
+
+#axioms cwct.axis.inverse
+#axioms cwct.axis.unit
+#axioms cwct.axis.bound
+#axioms cwct.axis.comparable
+#axioms cwct.rows.bounded
+#axioms cwct.rows.comparable
+#axioms cwct.axis.mv
+#axioms cwct.uniform.inverse
+#axioms cwct.uniform.ok
+#axioms cwct.uniform.scalar

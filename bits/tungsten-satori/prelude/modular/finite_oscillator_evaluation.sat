@@ -1,0 +1,27 @@
+-- A single index works for all scalar multiples that eventually
+-- stabilize, even when their individual bounds are not uniform.
+import modular.finite_oscillator_sections
+
++ finlim.eventual_index (c : ℕ → ℂ) :
+    ∃ n, ∀ u v, (∃ J : ℕ, ∀ k, J<k → u=complex.mul (c k) v) → u=complex.mul (c n) v
+  by_cases stable : ∃ R : ℕ, ∀ k, R<k → c k=c (R+1)
+  · obtain ⟨R,eq⟩ := stable
+    refine ⟨R+1,?_⟩
+    intro u v h; obtain ⟨J,hj⟩ := h
+    rw [hj (R+J+1) (by omega),eq _ (by omega)]
+  refine ⟨0,?_⟩
+  intro u v h; obtain ⟨J,hj⟩ := h
+  by_cases zero : v=complex.zero
+  · rw [hj (J+1) (by omega),zero,complex.mul_zero,complex.mul_zero]
+  exfalso; apply stable
+  refine ⟨J,?_⟩
+  intro k hk
+  have e : ∀ i, J<i → complex.mul u (complex.inv v)=c i
+    intro i hi; rw [hj i hi,complex.mul_assoc,complex.mul_inv_cancel v zero,complex.mul_one]
+  rw [←e k hk,←e (J+1) (by omega)]
+
++ finlim.linear.eventual (d N m : ℕ) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d N m L) (c : ℕ → ℂ) :
+    ∃ H, finlim.linear d N m H ∧ ∀ f u, (∃ J : ℕ, ∀ k, J<k → u=complex.mul (c k) (L f)) → u=H f
+  obtain ⟨n,hn⟩ := finlim.eventual_index c
+  refine ⟨fun f => complex.mul (c n) (L f),finlim.linear.scale d N m L lin (c n),?_⟩
+  intro f u h; exact hn u (L f) h

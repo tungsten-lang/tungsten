@@ -1,0 +1,55 @@
+-- The constant in the local decay bound may depend on the
+-- field, the metric and the chosen separation radius.
+import modular.orbit_radius_choice
+
++ packing.factor.mul (C : α → Prop) (E : α → α → Prop) (w : α → ℝ) (K a : ℝ)
+    (h : packing.factor C E w K) (pos : 0<a) :
+    packing.factor C E (fun x => a*w x) (K*a)
+  refine ⟨mul_pos.real _ _ h.1 pos,?_,?_⟩
+  · intro x hx; exact mul_pos.real _ _ pos (h.2.1 x hx)
+  intro n hn F u p B b mass
+  have v := mul_le_mul_of_nonneg_right.real _ _ a (h.2.2 n hn F u p B b mass) (by linarith)
+  have eq : (fun i => u i*(a*w (F i)))=(fun i => u i*w (F i)*a) := by funext i; ring
+  rw [eq,sum_mul_const.real]; linarith
+
+-> packing.majorizes (C : α → Prop) (E : α → α → Prop) (m : ℕ) (F : α → ℕ → ℂ) : Prop :=
+  ∃ w K, packing.factor C E w K ∧ ∀ x, C x → ∀ i<m, complex.abs (F x i)≤w x
+
++ bframe.orbit.majorant (n N d k : ℕ) (M ε : ℝ) (p : 0<ε) (size : n=d+(2*k+2)) (dim : n*n≤N)
+    (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s) (W : Mat n n) (w : cmat.det n W≠complex.zero)
+    (C : α → Prop) (Y : α → ℕ → ℕ → ℂ) (X : α → α → ℕ → ℕ → ℂ)
+    (unit : ∀ x, C x → ∀ S, bframe.member d k M S → cmat.is_indef_unitary n s (bframe.orbit n W (Y x) S))
+    (rel : ∀ x y, C x → C y → cmat.eq_on n (Y y) (cmat.mul n (X x y) (Y x)))
+    (m : ℕ) (F : α → ℕ → ℂ) (B : ℝ)
+    (dec : ∀ x, C x → ∀ i<m, ∀ R : ℝ, 0≤R →
+      (∀ S, bframe.member d k M S → R≤cmat.radius n (bframe.orbit n W (Y x) S)) →
+      complex.abs (F x i)*R^(10*N)≤B) :
+    packing.majorizes C (fun x y => bframe.near d k M ε (X x y)) m F
+  set r := fun x S => cmat.radius n (bframe.orbit n W (Y x) S) with hr
+  have low : ∀ x, C x → ∀ S, bframe.member d k M S → 1≤r x S
+    intro x cx S a; rw [hr]
+    exact le_trans.real _ _ _ (fcoord.root n (by omega)).1 (cmat.radius.low n s hs _ (unit x cx S a))
+  set S := fun x => choice (fun A => bframe.member d k M A ∧ ∀ T, bframe.member d k M T → r x A/2≤r x T) with hS
+  have pick : ∀ x, C x → bframe.member d k M (S x) ∧ ∀ T, bframe.member d k M T → r x (S x)/2≤r x T
+    intro x cx; rw [hS]
+    exact choice.spec _ (packing.near_min (bframe.member d k M) (r x) cmat.id (bframe.member.one d k M) (low x cx))
+  have l : ∀ x, C x → 1≤r x (S x) := by intro x cx; exact low x cx _ (pick x cx).1
+  have lower : ∀ x, C x → ∀ T, bframe.member d k M T → r x (S x)/2≤cmat.radius n (bframe.orbit n W (Y x) T)
+    intro x cx T; have t := (pick x cx).2 T; rw [hr] at t; rw [hr]; exact t
+  have mem : ∀ x, C x → bframe.member d k M (S x)
+    intro x cx; exact (pick x cx).1
+  have h := bframe.orbit.factor n N d k M ε p size dim s hs W w C S Y X mem (by intro x cx; exact unit x cx _ (mem x cx)) rel
+  set D := fcoord.zoom (bframe.distortion n W) ε with hD
+  have z : 1≤D := by rw [hD]; exact fcoord.zoom.low _ _ (bframe.distortion.nn n W) p
+  set A := B*2^(10*N)*D^(8*N) with hA
+  have pos : 0<1+|A| := by linarith [abs_nonneg.real A]
+  refine ⟨fun x => (1+|A|)*bframe.weight n N W ε (bframe.orbit n W (Y x) (S x)),(2*16^(8*N))*(1+|A|),packing.factor.mul _ _ _ _ (1+|A|) h pos,?_⟩
+  intro x cx i hi
+  have u := l x cx
+  have e := dec x cx i hi (r x (S x)/2) (by linarith) (lower x cx)
+  have b := packing.scale_decay N D _ _ B z u (complex.abs_nonneg (F x i)) e
+  rw [←hA] at b
+  have f : A≤1+|A| := by linarith [le_abs_self.real A]
+  have v := pow_nonneg.real (1/(D*r x (S x))) (8*N) (by linarith [one_div_pos.real (D*r x (S x)) (by nlinarith)])
+  have t := le_trans.real _ _ _ b (mul_le_mul_of_nonneg_right.real _ _ _ f v)
+  rw [hr,hD] at t; exact t

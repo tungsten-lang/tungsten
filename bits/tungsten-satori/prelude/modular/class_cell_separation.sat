@@ -1,0 +1,26 @@
+-- A neighbourhood meeting the rational class stabilizer only
+-- in H separates the points picked by a free orbit section.
+import modular.class_term_orbit
+
++ amp.cells.separated (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ℕ → (β → Prop) → β) (choose : ∀ j<n, ∀ S, (∃ z, S z) → S (pick j S))
+    (y : β) (free : ∀ a b, D a → D b → pull a y=pull b y → a=b)
+    (j : ℕ) (hj : j<n) (U : α → Prop) (gap : ∀ t z, O j t j z → U z → H z)
+    (i s : ℕ) (hi : i<n) (hs : s<N) (a b : α) (x : O i s j a) (z : O i s j b) :
+    let C := amp.cells O H e one pull pick j in
+    C (pull a y) → C (pull b y) → U (mul (inv a) b) → a=b
+  intro ca cb near
+  have da := pos.carrier i hi s hs j hj a x
+  have db := pos.carrier i hi s hs j hj b z
+  have rel := pos.compose j hj (v s) (G.inv_lt s hs) i hi s hs j hj (inv a) b (pos.inverse i hi s hs j hj a x) z
+  have h0 := gap _ _ rel near
+  have aa : amp.coset D H mul a a := ⟨da,one,h.one_in,g.mul_one a da⟩
+  have ab : amp.coset D H mul a b
+    refine ⟨da,mul (inv a) b,h0,?_⟩
+    rw [←g.assoc a (inv a) b da (g.inv_in a da) db,g.mul_inv a da,g.one_mul b db]
+  obtain ⟨l,_,_,_,_,unique⟩ := amp.coset.cell N e r v G n D H one mul inv g h O pos pull act pick choose y free (H a) i j s hi hj hs a x (by constructor <;> intro h0 <;> exact h0)
+  rw [unique a x aa ca,unique b z ab cb]

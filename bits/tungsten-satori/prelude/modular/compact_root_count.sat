@@ -1,0 +1,53 @@
+-- Count each oriented compact root once at each end.
+import modular.paired_weight_order
+
++ dsnear.count.scalar (n : ℕ) (P : ℕ → Prop) (z : ℂ) :
+    csum n (fun i => if P i then z else complex.zero)=complex.mul (complex.of_real (dsnear.count_below n P : ℝ)) z
+  induction n with m ih
+  · rw [csum.zero]; unfold dsnear.count_below; rw [complex.of_real_zero]; ring
+  rw [succ_eq_add_one.nat,csum.succ,ih]
+  have e : dsnear.count_below (m+1) P=dsnear.count_below m P+(if P m then 1 else 0) := by rfl
+  rw [e]; by_cases h : P m
+  · simp only [if_pos h]; rw [cast_succ.real,complex.of_real_add,complex.of_real_one]; ring
+  simp only [if_neg h]; rw [cast_add.real,cast_zero.real]; apply complex.ext <;> simp <;> ring
+
++ dsnear.count.difference (n : ℕ) (P Q : ℕ → Prop) (f z : ℂ) (k : ℤ)
+    (e : k=(dsnear.count_below n P : ℤ)-(dsnear.count_below n Q : ℤ)) :
+    complex.sub (csum n (fun i => if P i then complex.mul f z else complex.zero))
+      (csum n (fun i => if Q i then complex.mul f z else complex.zero))=
+      complex.mul (complex.mul f (complex.of_real (k : ℝ))) z
+  rw [dsnear.count.scalar,dsnear.count.scalar,e,int_cast_sub.real]; apply complex.ext <;> simp <;> ring
+
+-> dsnear.positive (s : ℕ → ℝ) (l : ℕ → ℤ) (i j : ℕ) : Prop := s i=s j ∧ l i<l j
+
++ dsnear.count.weight (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (i : ℕ) :
+    dsnear.lowest_k_type n s l i-dsnear.param_add_rho n l i=
+      (dsnear.count_below n (fun j => dsnear.positive s l i j) : ℤ)-
+        (dsnear.count_below n (fun j => dsnear.positive s l j i) : ℤ)
+  have e : (fun j => dsnear.positive s l j i)=(fun j => s i=s j ∧ l j<l i)
+    funext j; constructor
+    · intro h; exact ⟨h.1.symm,h.2⟩
+    intro h; exact ⟨h.1.symm,h.2⟩
+  rw [e]; unfold dsnear.positive dsnear.lowest_k_type dsnear.two_rho; omega
+
+-> dsnear.correction (s : ℕ → ℝ) (l : ℕ → ℤ) (Y : ℕ → ℕ → ℂ) (f : ℂ) (i j : ℕ) : ℂ :=
+  if dsnear.positive s l i j then complex.mul f (complex.sub (Y i i) (Y j j)) else complex.zero
+
+-> dsnear.diagonal (w μ : ℕ → ℤ) (Y : ℕ → ℕ → ℂ) (f : ℂ) (i : ℕ) : ℂ :=
+  complex.mul (complex.mul f (complex.of_real ((w i-μ i : ℤ) : ℝ))) (Y i i)
+
++ dsnear.correction.sum (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (Y : Mat n n) (f : ℂ) :
+    csum n (fun i => csum n (dsnear.correction s l Y f i))=
+      csum n (dsnear.diagonal (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) Y f)
+  set L := (fun i j => if dsnear.positive s l i j then complex.mul f (Y i i) else complex.zero) with hl
+  set R := (fun i j => if dsnear.positive s l i j then complex.mul f (Y j j) else complex.zero) with hr
+  have t : ∀ i, csum n (dsnear.correction s l Y f i)=complex.sub (csum n (L i)) (csum n (R i))
+    intro i; rw [←csum.sub]; apply csum.congr; intro j hj
+    rw [hl,hr]; unfold dsnear.correction; by_cases c : dsnear.positive s l i j
+    · simp only [if_pos c]; ring
+    simp only [if_neg c]; ring
+  have e : (fun i => csum n (dsnear.correction s l Y f i))=(fun i => complex.sub (csum n (L i)) (csum n (R i)))
+    funext i; exact t i
+  rw [e,csum.sub,csum.swap n n R,←csum.sub]
+  apply csum.congr; intro i hi; rw [hl,hr]; unfold dsnear.diagonal
+  exact dsnear.count.difference n (fun j => dsnear.positive s l i j) (fun j => dsnear.positive s l j i) f (Y i i) _ (dsnear.count.weight n s l i)

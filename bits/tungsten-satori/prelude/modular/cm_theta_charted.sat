@@ -1,0 +1,57 @@
+-- Theta functions for 𝔞₀ⁿ without chart hypotheses (n ≥ 1). Combines modular.cm_theta_nonzero (a nonzero strong theta
+-- function Θ* = Θ of the half-lattice twisted vacuum, dimension one), modular.cm_theta_inversion (Fourier inversion
+-- with Θ* in place of Θ_vac, the theta product of the CM curve) and modular.cm_lattice_charts (box-order lattice charts
+-- of the vacuum and of finitely many rational translates of the twisted test).
+import modular.cm_theta_inversion
+import modular.cm_theta_nonzero
+import modular.cm_lattice_charts
+
+-- A test whose theta function is a nonzero strong theta function for 𝔞₀ⁿ, with one chart for any finitely many of its
+-- rational translates.
++ ctu.exists_star_test (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) :
+    ∃ fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, cdo.is_theta_function d (cm_N1 N0 s) n (ctd.lattice d (cm_N1 N0 s) n) (ctd.theta d (cm_N1 N0 s) n fs) ∧ (∃ y0 : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n fs y0 ≠ complex.zero) ∧ cti.common_charts d (cm_N1 N0 s) n fs
+  obtain ⟨δ, hδ, hs, hne⟩ := ctn.exists_ne_zero N0 d s n hP (ccl.charted_vacuum N0 d s n hP hn)
+  have hcc : cti.common_charts d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n δ (ctn.tw d (cm_N1 N0 s) n δ))
+    unfold cti.common_charts
+    exact ccl.common_charts_twisted N0 d s n hP hn δ hδ.1 (ctn.tw d (cm_N1 N0 s) n δ) (ctn.tw_def d (cm_N1 N0 s) n δ)
+  have ex : ∃ y0 : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n δ (ctn.tw d (cm_N1 N0 s) n δ)) y0 ≠ complex.zero := ⟨fun p => complex.neg (ctd.real_image d (cm_N1 N0 s) n δ p), hne⟩
+  exact ⟨ctd.rho d (cm_N1 N0 s) n δ (ctn.tw d (cm_N1 N0 s) n δ), hs, ex, hcc⟩
+
+-- Lean `Space.isThetaFunction_iff` with Θ* in place of Θ_vac: the strong theta functions for 𝔞₀ⁿ are the multiples of
+-- one nonzero strong theta function.
++ ctu.dim_eq_one (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) :
+    ∃ Θs : (ℕ → ℂ) → ℂ, cdo.is_theta_function d (cm_N1 N0 s) n (ctd.lattice d (cm_N1 N0 s) n) Θs ∧ (∃ y : ℕ → ℂ, Θs y ≠ complex.zero) ∧
+      ∀ F : (ℕ → ℂ) → ℂ, cdo.is_theta_function d (cm_N1 N0 s) n (ctd.lattice d (cm_N1 N0 s) n) F → ∃ c : ℂ, ∀ y : ℕ → ℂ, F y = complex.mul c (Θs y)
+  exact ctn.dim_eq_one N0 d s n hP (ccl.charted_vacuum N0 d s n hP hn)
+
+-- Θ_vac is a strong theta function for 𝔞₀ⁿ, and a multiple of Θ* (it may still vanish identically).
++ ctu.theta_vac_strong (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) :
+    cdo.is_theta_function d (cm_N1 N0 s) n (ctd.lattice d (cm_N1 N0 s) n) (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n))
+  exact ctn.theta_vac_strong N0 d s n hP (ccl.charted_vacuum N0 d s n hP hn)
+
++ ctu.theta_vac_eq (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) :
+    ∃ Θs : (ℕ → ℂ) → ℂ, cdo.is_theta_function d (cm_N1 N0 s) n (ctd.lattice d (cm_N1 N0 s) n) Θs ∧ (∃ y : ℕ → ℂ, Θs y ≠ complex.zero) ∧
+      ∃ c : ℂ, ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y = complex.mul c (Θs y)
+  exact ctn.theta_vac_eq N0 d s n hP (ccl.charted_vacuum N0 d s n hP hn)
+
+-- Lean `exists_entireTheta_eq_of_isThetaFunction` for δ = q: every strong theta function for q𝔞₀ⁿ is the theta
+-- function of a test all of whose rational translates are charted.
++ ctu.exists_charted_theta_eq (N0 d s n q : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (hq : 1 ≤ q)
+    (S : (ℕ → ℂ) → ℂ) (hS : cdo.is_theta_function d (cm_N1 N0 s) n (ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den q)) S) :
+    ∃ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, (∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → crp.charted d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n g F)) ∧ ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n F y = S y
+  obtain ⟨fs, hs, hne, hcc⟩ := ctu.exists_star_test N0 d s n hP hn
+  exact cti.exists_charted_theta_eq N0 d s n q hP hq fs hs hne hcc S hS
+
+-- Lean `exists_isThetaProduct_cmCurve`: the theta product of level one for the lattice of the CM curve.
++ ctu.exists_is_theta_product_cm_curve (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 0 < n) :
+    ∃ F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, crp.is_theta_product N0 d s n (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2) (ctf.cm_curve d 3) (ctf.cm_period d) 1 F
+  have hn1 : 1 ≤ n := by omega
+  obtain ⟨fs, hs, hne, hcc⟩ := ctu.exists_star_test N0 d s n hP hn1
+  exact cti.exists_is_theta_product_cm_curve N0 d s n hP hn fs hs hne hcc
+
+#axioms ctu.exists_star_test
+#axioms ctu.dim_eq_one
+#axioms ctu.theta_vac_strong
+#axioms ctu.theta_vac_eq
+#axioms ctu.exists_charted_theta_eq
+#axioms ctu.exists_is_theta_product_cm_curve

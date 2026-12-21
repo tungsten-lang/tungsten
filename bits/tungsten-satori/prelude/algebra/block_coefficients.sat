@@ -1,0 +1,37 @@
+-- Applying the adjoint of a block permutation to a row of coefficients.
+import algebra.class_action
+
++ cmat.block_perm.adjoint (n m : ℕ) (σ : ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℂ)
+    (lt : ∀ i<n, σ i<n) (v : ℕ → ℂ) (y : ℕ) (hy : y<n*m) :
+    cmat.apply (n*m) (cmat.adj (cmat.block_perm m σ U)) v y=
+    cmat.apply m (cmat.adj (U (y/m))) (fun j => v (σ (y/m)*m+j)) (y%m)
+  have hi := lt _ (cmat.block_range n m y hy).1
+  unfold cmat.apply cmat.adj; rw [ctp.csum_flat]
+  have eq : ∀ k<n, csum m (fun i => complex.mul (complex.conj (cmat.block_perm m σ U (k*m+i) y)) (v (k*m+i)))=
+      (if k=σ (y/m) then csum m (fun i => complex.mul (complex.conj (U (y/m) i (y%m))) (v (k*m+i))) else complex.zero)
+    intro k hk; by_cases ok : k=σ (y/m)
+    · rw [if_pos ok]; apply csum.congr; intro i h
+      have u := galg.flat_coord m k i h
+      unfold cmat.block_perm; rw [u.1,u.2,if_pos ok]
+    rw [if_neg ok]; apply csum.zero_of_all_zero; intro i h
+    have u := galg.flat_coord m k i h
+    unfold cmat.block_perm; rw [u.1,if_neg ok]; ring
+  rw [csum.congr n _ _ eq,csum.single n _ _ hi]
+
+-> cmat.row_block (m j : ℕ) (v : ℕ → ℂ) (y : ℕ) : ℂ := if y/m=j then v (y%m) else complex.zero
+
++ cmat.block_perm.row_block (n m : ℕ) (σ : ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℂ)
+    (lt : ∀ i<n, σ i<n) (inj : ∀ i<n, ∀ j<n, σ i=σ j → i=j) (j : ℕ) (hj : j<n)
+    (v : ℕ → ℂ) (y : ℕ) (hy : y<n*m) :
+    cmat.apply (n*m) (cmat.adj (cmat.block_perm m σ U)) (cmat.row_block m (σ j) v) y=
+    cmat.row_block m j (cmat.apply m (cmat.adj (U j)) v) y
+  rw [cmat.block_perm.adjoint n m σ U lt _ y hy]
+  unfold cmat.row_block; by_cases ok : y/m=j
+  · rw [if_pos ok,ok]; unfold cmat.apply; apply csum.congr; intro i hi
+    have c := galg.flat_coord m (σ j) i hi
+    rw [c.1,c.2,if_pos (by rfl)]
+  rw [if_neg ok]; unfold cmat.apply
+  have no : σ (y/m)≠σ j := by intro eq; exact ok (inj _ (cmat.block_range n m y hy).1 j hj eq)
+  apply csum.zero_of_all_zero; intro i hi
+  have c := galg.flat_coord m (σ (y/m)) i hi
+  rw [c.1,if_neg no,complex.mul_zero]

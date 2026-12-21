@@ -1,0 +1,6 @@
+import modular.block_determinant_decay
+
+#axioms dsnear.decay.power
+#axioms dsnear.decay.normalized
+#axioms dsnear.coefficient.bounded
+#axioms dsnear.coefficient.decay

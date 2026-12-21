@@ -1,0 +1,58 @@
+-- Shrink the step once, uniformly over the sample points.
+import modular.uniform_linear_expansion
+
++ expansion.inverse_bound (x : ℂ) (r : ℝ) (pos : 0<r) (lo : r≤complex.abs x) :
+    complex.abs (complex.inv x)≤1/r
+  have ne : x≠complex.zero := by intro e; rw [e,complex.abs_zero] at lo; linarith
+  have one : complex.abs complex.one=1 := by unfold complex.abs complex.norm_sq; simp; exact sqrt_one
+  apply (le_div_iff.real _ _ _ pos).mpr
+  have u := complex.abs_mul (complex.inv x) x
+  rw [complex.inv_mul_cancel x ne,one] at u
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ lo (complex.abs_nonneg (complex.inv x))]
+
++ expansion.inverse_id (t z a d u v : ℂ) (nz : z≠complex.zero) (na : a≠complex.zero)
+    (e : z=complex.add a (complex.mul t u)) (s : u=complex.add d (complex.mul t v)) :
+    let k := complex.neg (complex.mul (complex.mul (complex.inv a) u) (complex.inv z)) in
+    complex.inv z=complex.add (complex.inv a) (complex.mul t k) ∧
+    k=complex.add (complex.neg (complex.mul (complex.mul (complex.inv a) d) (complex.inv a)))
+      (complex.mul t (complex.neg (complex.mul (complex.inv a) (complex.add (complex.mul v (complex.inv a)) (complex.mul u k)))))
+  have x := complex.inv_mul_cancel a na
+  have y := complex.inv_mul_cancel z nz
+  have b : complex.inv z=complex.add (complex.inv a)
+      (complex.mul t (complex.neg (complex.mul (complex.mul (complex.inv a) u) (complex.inv z))))
+    have sub : complex.sub (complex.inv z) (complex.inv a)=complex.sub (complex.mul (complex.mul (complex.inv a) a) (complex.inv z)) (complex.mul (complex.inv a) (complex.mul (complex.inv z) (complex.add a (complex.mul t u))))
+      rw [x,←e,y]; ring
+    have r : complex.sub (complex.inv z) (complex.inv a)=complex.mul t (complex.neg (complex.mul (complex.mul (complex.inv a) u) (complex.inv z))) := by rw [sub]; ring
+    have i : complex.inv z=complex.add (complex.inv a) (complex.sub (complex.inv z) (complex.inv a)) := by ring
+    rw [r] at i; exact i
+  refine ⟨b,?_⟩
+  have q : ∀ k, complex.inv z=complex.add (complex.inv a) (complex.mul t k) →
+      complex.neg (complex.mul (complex.mul (complex.inv a) u) (complex.inv z))=
+      complex.add (complex.neg (complex.mul (complex.mul (complex.inv a) d) (complex.inv a)))
+        (complex.mul t (complex.neg (complex.mul (complex.inv a) (complex.add (complex.mul v (complex.inv a)) (complex.mul u k)))))
+    intro k h; rw [h,s]; ring
+  exact q _ b
+
++ expansion.point.inv (t : ℂ) (A r : ℝ) (z a d : ℂ)
+    (p : expansion.point t A z a d) (pos : 0<r) (lo : r≤complex.abs a) (small : complex.abs t*A<r/2) :
+    let M := 1/(r/2) in let B := M*A*M in
+    expansion.point t (M+B+M*(A*M+A*B)) (complex.inv z) (complex.inv a) (complex.neg (complex.mul (complex.mul (complex.inv a) d) (complex.inv a)))
+  obtain ⟨pz,pa,u,v,pu,pv,e,s⟩ := p
+  have close : r/2≤complex.abs z
+    have b := expansion.product_bound t u (complex.abs t) A (le_refl.real _) pu
+    have f : complex.sub a z=complex.neg (complex.mul t u) := by rw [e]; ring
+    have h := complex.abs_sub_abs_le a z; rw [f,complex.abs_neg] at h; linarith
+  have nz : z≠complex.zero := by intro q; rw [q,complex.abs_zero] at close; linarith
+  have na : a≠complex.zero := by intro q; rw [q,complex.abs_zero] at lo; linarith
+  have m := expansion.inverse_bound a (r/2) (by linarith) (by linarith)
+  have n := expansion.inverse_bound z (r/2) (by linarith) close
+  have k := expansion.product_bound _ _ _ _ (expansion.product_bound _ _ _ _ m pu) n
+  set w := complex.neg (complex.mul (complex.mul (complex.inv a) u) (complex.inv z)) with hw
+  have pw : complex.abs w≤1/(r/2)*A*(1/(r/2)) := by rw [hw,complex.abs_neg]; exact k
+  have y := expansion.product_bound _ _ _ _ m (expansion.sum_bound _ _ _ _ (expansion.product_bound _ _ _ _ pv m) (expansion.product_bound _ _ _ _ pu pw))
+  have c := complex.abs_nonneg w
+  have b := complex.abs_nonneg (complex.inv a)
+  have g := complex.abs_nonneg (complex.mul (complex.inv a) (complex.add (complex.mul v (complex.inv a)) (complex.mul u w)))
+  refine ⟨by linarith,by linarith,w,complex.neg (complex.mul (complex.inv a) (complex.add (complex.mul v (complex.inv a)) (complex.mul u w))),by linarith,?_,?_⟩
+  · rw [complex.abs_neg]; linarith
+  rw [hw]; exact expansion.inverse_id t z a d u v nz na e s

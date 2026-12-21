@@ -1,0 +1,53 @@
+-- Transfer the Bessel shape through a monomial basis, then reduce
+-- the entries where the shape requires equality to the identity.
+import modular.residue_bessel_block
+import modular.monomial_chart
+import modular.graded_block_order
+
++ cuwa.axis.read_id (n : ℕ) (σ : ℕ → ℕ) (s : cuwa.reindex n σ)
+    (a : ℕ → ℂ) (nz : ∀ i<n, a i≠complex.zero) (K : ℕ → ℕ → ℂ)
+    (i j : ℕ) (hi : i<n) (hj : j<n)
+    (e : cuwa.position n (cuwa.axis σ a) (cuwa.back σ a) K i j=cmat.id i j) :
+    K (σ i) (σ j)=cmat.id (σ i) (σ j)
+  rw [cuwa.axis.position n σ s a K i hi j hj] at e
+  have u : complex.mul (complex.mul (a i) (cmat.id (σ i) (σ j))) (complex.inv (a j))=cmat.id i j
+    rw [cuwa.reindex.id n σ s i j hi hj]; unfold cmat.id
+    by_cases q : i=j
+    · rw [if_pos q,q,complex.mul_one,complex.mul_inv_cancel _ (nz j hj)]
+    rw [if_neg q,complex.mul_zero,complex.zero_mul]
+  have cancel : ∀ z : ℂ, complex.mul (complex.inv (a i)) (complex.mul (complex.mul (complex.mul (a i) z) (complex.inv (a j))) (a j))=z
+    intro z; rw [complex.mul_assoc (complex.mul (a i) z),complex.inv_mul_cancel _ (nz j hj),complex.mul_one,←complex.mul_assoc,complex.inv_mul_cancel _ (nz i hi),complex.one_mul]
+  rw [←cancel (K (σ i) (σ j)),e,←u,cancel]
+
+-> cuwa.bessel_shape (n k : ℕ) (K : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, fmat.grade k j≤fmat.grade k i → (i≤2*k ∨ j≤2*k) → K i j=cmat.id i j
+
++ cuwa.axis.bessel (n b k : ℕ) (σ : ℕ → ℕ) (s : cuwa.reindex n σ)
+    (back : ∀ i<n, ∃ l<n, σ l=i ∧ cuwa.string_grade b k l=fmat.grade k i ∧ (i≤2*k → ¬l<b))
+    (a : ℕ → ℂ) (nz : ∀ i<n, a i≠complex.zero) (K : ℕ → ℕ → ℂ)
+    (h : cuwa.string_block n b k (cuwa.position n (cuwa.axis σ a) (cuwa.back σ a) K)) :
+    cuwa.bessel_shape n k K
+  intro i hi j hj low edge
+  obtain ⟨x,hx,xi,dx,ux⟩ := back i hi
+  obtain ⟨y,hy,yj,dy,uy⟩ := back j hj
+  have no : ¬cuwa.string_order b k x y
+    intro bad; obtain lt | f := bad
+    · rw [dx,dy] at lt; omega
+    obtain r | r := edge
+    · exact ux r f.1
+    exact uy r f.2
+  rw [←xi,←yj]
+  exact cuwa.axis.read_id n σ s a nz K x y hx hy (h x hx y hy no)
+
++ cmat.reduces.bessel_shape (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (n k : ℕ)
+    (A : ℕ → ℕ → ℂ) (x : ℕ) (hx : x<cm_data.gl_card p n)
+    (r : cmat.reduces w n A (fmat.gl_mat p (zmod.add p) (zmod.neg p) (zmod.mul p) n x))
+    (shape : cuwa.bessel_shape n k A) :
+    fmat.bessel n k (fmat.gl_mat p (zmod.add p) (zmod.neg p) (zmod.mul p) n x)
+  have F := green.fp_is_field p pw.1
+  have v := (fmat.gl_mat_spec p _ _ _ _ F n x hx).1
+  have z := fmat.id_valid p _ _ _ _ F n
+  intro i hi j hj low edge
+  have e := r i hi j hj; rw [shape i hi j hj low edge] at e
+  apply cspr.nat_cong_eq p w pw _ _ (v i hi j hj) (z i hi j hj)
+  exact nfres.cong.trans p w pw _ _ _ (nfres.cong.symm p w pw _ _ e) (cmat.reduces.id p w pw n i hi j hj)

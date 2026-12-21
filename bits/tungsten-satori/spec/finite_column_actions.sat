@@ -1,0 +1,11 @@
+import modular.finite_column_actions
+
+#axioms cwct.columns.entry
+#axioms cwct.columns.split
+#axioms cwct.columns.kron
+#axioms cwct.columns.intertwine
+#axioms cwct.columns.frame
+#axioms cmat.rect_sum.intertwine_first
+#axioms cwct.columns.block_inverse
+#axioms cwct.columns.inverse
+#axioms cwct.columns.block

@@ -1,0 +1,143 @@
+-- A rational stabilizer can change a fractional grid only at noncompact finite places.
+import modular.divided_class_support
+import modular.compact_matrix_approximation
+import modular.fock_compact_weil
+
++ cmat.compact_of_intertwining (w : ℂ → ℝ) (ultra : is_ultrametric_norm w) (n : ℕ) (A h U : Mat n n)
+    (hc : cmat.is_val_gl w n h) (uc : cmat.is_val_gl w n U) (rel : cmat.eq_on n (A * h) (h * U)) : cmat.is_val_gl w n A
+  set J := cmat.inv n h with hJ
+  have nz := cmat.is_val_gl_det_ne_zero w ultra n h hc
+  have inv : cmat.eq_on n (h * J) cmat.id := by intro i ii j jj; rw [hJ]; exact cmat.mul_inv_eq_id n h nz i ii j jj
+  have jc : cmat.is_val_gl w n J := by rw [hJ]; exact cmat.is_val_gl_inv w ultra n h hc
+  apply cmat.is_val_gl_congr w n ((h * U) * J) A
+  · intro i ii j jj; rw [cmat.mul_congr_left n (cmat.mul n h U) (cmat.mul n A h) J i j (by intro k kk; exact (rel i ii k kk).symm)]
+    exact cmat.cancel_right_entries n A h J inv i j jj
+  · exact cmat.is_val_gl_mul w ultra n _ J (cmat.is_val_gl_mul w ultra n h U hc uc) jc
+
++ DividedBlock.stabilizer_compact_away (B : DividedBlock) (e q : ℕ) (piG : ℂ) (s K U : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (A : Mat (B.large+B.small) (B.large+B.small)) (norm : complex.mul piG (complex.conj piG)=ccm_box.den q) (qp : 0<q) :
+    let n := B.large+B.small in let h := cmat.place_product n (B.lattice e piG s).gamma K in
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (K w)) → (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (U w)) →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n A (h w)) (cmat.mul n (h w) (U w))) →
+    ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ¬(p∣q) → cmat.is_val_gl w n A
+  intro kc uc rel p w pw nd; set n := B.large+B.small with hn; set L := B.lattice e piG s with hL
+  have unit : w (ccm_box.den q)=1 := cpadic_place.nat_unit p w pw q qp nd
+  have prod := cpadic_place.mul p w pw piG (complex.conj piG); rw [norm] at prod
+  have off : ¬cm_split.divided_support piG w
+    intro yes; obtain ⟨l,v,pos,small,one⟩ := yes; rw [one,one_mul.real] at prod; linarith
+  have star : ¬cm_split.divided_support piG (cm_conj_place w)
+    intro yes; obtain ⟨l,v,pos,small,one⟩ := yes; unfold cm_conj_place at small one; rw [complex.conj_conj] at small
+    rw [one,mul_one.real] at prod; linarith
+  have id := (SplitDividedLattice.support (B.lattice e piG s) w off star).1; rw [←hL] at id
+  set h := cmat.place_product n L.gamma K with hh
+  have finite : cfin_place w := ⟨p,pw⟩
+  have hw : cmat.is_val_gl w n (h w) := by
+    apply cmat.is_val_gl_congr w n (K w) (h w)
+    · intro i ii j jj; rw [hh]; unfold cmat.place_product; rw [id,cmat.mul_id_left n (K w) i j ii]
+    · exact kc w finite
+  exact cmat.compact_of_intertwining w (cpadic_place.ultrametric p w pw) n A (h w) (U w) hw (uc w finite) (rel w finite)
+
+-- The two differences of the grids are detected by the local boxes at the exceptional primes.
++ cmat.fractional_grid_boundary (E : ℂ → Prop) (nf : csubfield E) (n r d : ℕ) (A : Mat n n) (bad : ℕ → Prop)
+    (entries : ∀ i<n, ∀ k<n, E (A i k)) (away : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ¬bad p → cmat.is_val_gl w n A) :
+    let field := cmat.bounded_matrix E n r in let grid := cmat.bounded_matrix (fun z => cnf_int E (complex.mul (ccm_box.den d) z)) n r in
+    let move := cmat.change_matrix n r A cmat.id in let pre := fun X => field X ∧ grid (move X) in
+    let local := fun X => ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → bad p → ∀ i<n, ∀ j<r, w (complex.mul (ccm_box.den d) (X i j))≤1 in
+    (∀ X : Mat n r, grid X → field X) → ∀ X : Mat n r,
+      ((grid X ∧ ¬pre X) ↔ (grid X ∧ ¬local (move X))) ∧ ((pre X ∧ ¬grid X) ↔ (pre X ∧ ¬local X))
+  set field := cmat.bounded_matrix E n r with hf; set b := ccm_box.den d with hb
+  set grid := cmat.bounded_matrix (fun z => cnf_int E (complex.mul b z)) n r with hg
+  set move := cmat.change_matrix n r A cmat.id with hm
+  set box := fun (X : Mat n r) (w : ℂ → ℝ) => ∀ i<n, ∀ j<r, w (complex.mul b (X i j))≤1 with hbox
+  set local := fun X => ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → bad p → box X w with hl
+  intro inside X
+  have criterion : ∀ Y : Mat n r, field Y → (grid Y ↔ ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → box Y w)
+    intro Y mem; constructor
+    · intro yes p w pw; rw [hbox]; intro i ii j jj; rw [hg] at yes; exact (yes.1 i ii j jj).2 p w pw
+    · intro all; rw [hg]; rw [hf] at mem; rw [hbox] at all; refine ⟨?_,mem.2⟩; intro i ii j jj
+      exact ⟨nf.1.2.2.2.2 b (Y i j) (by rw [hb]; exact csubfield.of_nat_mem E nf d) (mem.1 i ii j jj),by intro p w pw; exact all p w pw i ii j jj⟩
+  have moved : field X → field (move X)
+    intro mem; rw [hf] at mem; rw [hf,hm]; apply cmat.change_mem (E := E) (ring := nf.1) (ae := entries) (ye := mem)
+    intro i ii j jj; unfold cmat.id; by_cases eq : i=j; (rw [if_pos eq]; exact nf.1.2.1); (rw [if_neg eq]; exact nf.1.1)
+  have same : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ¬bad p → (box (move X) w ↔ box X w)
+    intro p w pw good
+    have image : ∀ i<n, ∀ j<r, complex.mul b (move X i j)=cmat.mul n A (cmat.scalar_multiple b X) i j
+      intro i ii j jj; rw [hm,cmat.change_scale n r A cmat.id X b i j ii jj,cmat.mul_id_right r _ i j jj]
+    have fixed := cmat.integral_row_box n r w (cpadic_place.ultrametric p w pw) A (cmat.scalar_multiple b X) (away p w pw good)
+    rw [hbox]; constructor
+    · intro hit; apply fixed.mp; intro i ii j jj; rw [←image i ii j jj]; exact hit i ii j jj
+    · intro hit i ii j jj; rw [image i ii j jj]; exact fixed.mpr hit i ii j jj
+  have forward : grid X → (grid (move X) ↔ local (move X))
+    intro mem; have orig := (criterion X (inside X mem)).mp mem; rw [criterion (move X) (moved (inside X mem))]; rw [hl]; constructor
+    · intro yes p w pw badp; exact yes p w pw
+    · intro partial p w pw; by_cases bp : bad p; exact partial p w pw bp; exact (same p w pw bp).mpr (orig p w pw)
+  have backward : field X → grid (move X) → (grid X ↔ local X)
+    intro member im; have orig := (criterion (move X) (moved member)).mp im; rw [criterion X member]; rw [hl]; constructor
+    · intro yes p w pw badp; exact yes p w pw
+    · intro partial p w pw; by_cases bp : bad p; exact partial p w pw bp; exact (same p w pw bp).mp (orig p w pw)
+  rw [hl,hbox] at forward backward
+  constructor
+  · constructor
+    · intro v; exact ⟨v.1,by intro yes; exact v.2 ⟨inside X v.1,(forward v.1).mpr yes⟩⟩
+    · intro v; exact ⟨v.1,by intro yes; exact v.2 ((forward v.1).mp yes.2)⟩
+  · constructor
+    · intro v; exact ⟨v.1,by intro yes; exact v.2 ((backward v.1.1 v.1.2).mpr yes)⟩
+    · intro v; exact ⟨v.1,by intro yes; exact v.2 ((backward v.1.1 v.1.2).mp yes)⟩
+
+
+-- In a change of summation domain, the two tails of the same summand give the entire error.
++ cfam_sum.total_of_partition (D I T : α → Prop) (f : α → ℂ) (b : ℝ) (ab : cfam_abs D f b)
+    (cover : ∀ x, (I x ∨ T x) ↔ D x) (apart : ∀ x, ¬(I x ∧ T x)) :
+    let u := cfam_sum.total I f in let t := cfam_sum.total T f in
+    cfam_abs T f b ∧ cfam_sum T f t ∧ cfam_sum.total D f=complex.add u t
+  have ai := cfam_abs.subset D I f b (by intro x mem; exact (cover x).mp (by left; exact mem)) ab
+  have atail := cfam_abs.subset D T f b (by intro x mem; exact (cover x).mp (by right; exact mem)) ab
+  have si := cfam_abs.has_total I f b ai; have st := cfam_abs.has_total T f b atail
+  have both := cfam_sum.union I T f _ _ apart si st
+  have all := cfam_sum.congr (fun x => I x ∨ T x) D f f _ cover (by intro x mem; rfl) both
+  exact ⟨atail,st,cfam_sum.unique D f _ _ (cfam_abs.has_total D f b ab) all⟩
+
++ cfam_sum.change_domain_difference (D P T U : α → Prop) (f : α → ℂ) (a b : ℝ) (ad : cfam_abs D f a) (ap : cfam_abs P f b)
+    (leaves : ∀ x, (D x ∧ ¬P x) ↔ T x) (enters : ∀ x, (P x ∧ ¬D x) ↔ U x) :
+    let t := cfam_sum.total T f in let u := cfam_sum.total U f in let d := cfam_sum.total D f in let p := cfam_sum.total P f in
+    cfam_abs T f a ∧ cfam_sum T f t ∧ cfam_abs U f b ∧ cfam_sum U f u ∧ complex.sub d p=complex.sub t u ∧ (d=p ↔ t=u)
+  set I := fun x => D x ∧ P x with hi
+  have cd : ∀ x, (I x ∨ T x) ↔ D x
+    intro x; rw [hi,←leaves x]; constructor
+    · intro h; obtain l | r := h; exact l.1; exact r.1
+    · intro dx; by_cases px : P x; (left; exact ⟨dx,px⟩); (right; exact ⟨dx,px⟩)
+  have cp : ∀ x, (I x ∨ U x) ↔ P x
+    intro x; rw [hi,←enters x]; constructor
+    · intro h; obtain l | r := h; exact l.2; exact r.1
+    · intro px; by_cases dx : D x; (left; exact ⟨dx,px⟩); (right; exact ⟨px,dx⟩)
+  obtain ⟨at0,st,dt⟩ := cfam_sum.total_of_partition D I T f a ad cd (by intro x both; rw [hi,←leaves x] at both; exact both.2.2 both.1.2)
+  obtain ⟨au,su,pu⟩ := cfam_sum.total_of_partition P I U f b ap cp (by intro x both; rw [hi,←enters x] at both; exact both.2.2 both.1.1)
+  refine ⟨at0,st,au,su,?_,?_⟩
+  · rw [dt,pu]; ring
+  · rw [dt,pu]; constructor
+    · intro eq; have cancel : ∀ x y : ℂ, complex.sub (complex.add x y) x=y := by intro x y; ring
+      rw [←cancel (cfam_sum.total I f) (cfam_sum.total T f),eq,cancel]
+    · intro eq; rw [eq]
+
+-- For a unitary rational matrix, integrality at conjugate places also bounds its inverse.
++ cmat.unitary_compact_above (n p : ℕ) (R : Mat n n) (unit : cmat.is_unitary n cmat.id R)
+    (integral : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_int w n R) :
+    ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w n R
+  intro w pw; have inv := cmat.unitary_inverse_entries n R unit
+  have star := integral (cm_conj_place w) (cm_conj_place.is_place p w pw)
+  unfold cmat.is_val_gl; refine ⟨integral w pw,cmat.inv n R,?_,?_,?_⟩
+  · intro i ii j jj; rw [inv.2 i ii j jj]; exact star j jj i ii
+  · intro i ii j jj; exact cmat.mul_inv_eq_id n R inv.1 i ii j jj
+  · intro i ii j jj; exact cmat.inv_mul_eq_id n R inv.1 i ii j jj
+
+-- With compactness at the remaining primes the original and transported domains coincide.
++ cmat.fractional_grid_fixed (E : ℂ → Prop) (nf : csubfield E) (n r d : ℕ) (A : Mat n n)
+    (entries : ∀ i<n, ∀ k<n, E (A i k)) (compact : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → cmat.is_val_gl w n A) :
+    let field := cmat.bounded_matrix E n r in let grid := cmat.bounded_matrix (fun z => cnf_int E (complex.mul (ccm_box.den d) z)) n r in
+    let move := cmat.change_matrix n r A cmat.id in (∀ X : Mat n r, grid X → field X) → ∀ X : Mat n r, grid X ↔ (field X ∧ grid (move X))
+  intro inside X
+  have border := cmat.fractional_grid_boundary E n r d A (fun _ => False) (nf := nf) (entries := entries) (away := by intro p w pw h; exact compact p w pw)
+  have atX := border inside X
+  constructor
+  · intro yes; by_contra no; exact (atX.1.mp ⟨yes,no⟩).2 (by intro p w pw empty; exfalso; exact empty)
+  · intro yes; by_contra no; exact (atX.2.mp ⟨yes,no⟩).2 (by intro p w pw empty; exfalso; exact empty)

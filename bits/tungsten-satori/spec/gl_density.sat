@@ -1,0 +1,8 @@
+import algebra.gl_density
+
+#axioms fmat.gl_partial_product
+#axioms fmat.gl_density
+#axioms fmat.gl_density.excess
+#axioms fmat.gl_density.total
+#axioms fmat.gl_code.lt
+#axioms fmat.gl_code.inj

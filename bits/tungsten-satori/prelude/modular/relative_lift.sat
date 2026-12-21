@@ -1,0 +1,48 @@
+-- The compact factor in a left move occurs inverted in the
+-- relative position. A unipotent correction is made on the left.
+import modular.relative_positions
+import algebra.tested_projection
+
++ amp.relative.of_move (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (Y : ℕ → α) (i j : ℕ) (di : D (Y i)) (dj : D (Y j))
+    (a b : α) (da : D a) (db : D b) (move : Y i=mul (mul a (Y j)) b) :
+    amp.relative mul inv Y i j a=inv b
+  have l : mul (amp.relative mul inv Y i j a) b=one
+    unfold amp.relative
+    rw [g.assoc _ _ _ (g.mul_in _ _ (g.inv_in _ di) da) dj db,g.assoc _ _ _ (g.inv_in _ di) da (g.mul_in _ _ dj db),←g.assoc _ _ _ da dj db,←move,g.inv_mul _ di]
+  have d : D (amp.relative mul inv Y i j a) := g.mul_in _ _ (g.mul_in _ _ (g.inv_in _ di) da) dj
+  rw [cspa.right_solve D one mul inv g b _ one db d l,g.one_mul _ (g.inv_in _ db)]
+
++ amp.over.of_move (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (D Γ K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (q : cspa.sub D Γ one mul inv) (k : cspa.sub D K one mul inv)
+    (red : α → ℕ) (h : amp.reduction N e r K one mul red)
+    (Y : ℕ → α) (i j : ℕ) (di : D (Y i)) (dj : D (Y j))
+    (a b : α) (da : Γ a) (db : K b) (move : Y i=mul (mul a (Y j)) b) :
+    amp.over Γ K mul inv Y red i (v (red b)) j a
+  unfold amp.over
+  rw [amp.relative.of_move D one mul inv g Y i j di dj a b (q.le a da) (k.le b db) move]
+  exact ⟨da,k.inv_in b db,amp.reduction.inverse N e r v G D K one mul inv g k red h b db⟩
+
++ amp.positions.correct (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (i j s b : ℕ) (hi : i<n) (hj : j<n) (hs : s<N) (hb : b<N)
+    (u a : α) (hu : H u) (ha : H a) (corr : O i (r s b) i u) (base : O i (v b) j a) :
+    O i s j (mul u a) ∧ H (mul u a)
+  have z := pos.compose i hi _ (G.mul_lt s hs b hb) i hi _ (G.inv_lt b hb) j hj u a corr base
+  rw [G.mul_assoc s hs b hb _ (G.inv_lt b hb),G.mul_inv b hb,G.mul_one s hs] at z
+  exact ⟨z,h.mul_in u a hu ha⟩
+
++ amp.pull_product (D : α → Prop) (mul : α → α → α) (pull : α → β → β)
+    (action : ∀ a b, D a → D b → ∀ y : β, pull (mul a b) y=pull b (pull a y))
+    (m : ℕ) (Z : β → ℕ → ℂ) (u a : α) (du : D u) (da : D a) (χ : ℂ) (U : ℕ → ℕ → ℂ)
+    (scalar : ∀ y : β, ∀ i<m, Z (pull u y) i=complex.mul χ (Z y i))
+    (mat : ∀ y : β, ∀ i<m, Z (pull a y) i=cmat.apply m (cmat.adj U) (Z y) i) :
+    ∀ y : β, ∀ i<m, Z (pull (mul u a) y) i=complex.mul χ (cmat.apply m (cmat.adj U) (Z y) i)
+  intro y i hi
+  rw [action u a du da y,mat (pull u y) i hi]
+  have sc := cmat.apply_scaled_vector m (cmat.adj U) χ (Z y)
+  have eq : cmat.apply m (cmat.adj U) (Z (pull u y)) i=cmat.apply m (cmat.adj U) (fun j => complex.mul χ (Z y j)) i
+    unfold cmat.apply; apply csum.congr; intro j hj; rw [scalar y j hj]
+  rw [eq,sc]

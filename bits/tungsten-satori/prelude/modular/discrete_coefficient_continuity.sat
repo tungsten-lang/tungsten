@@ -1,0 +1,26 @@
+-- Continuity on the whole indefinite unitary group.
+import modular.polar_integral_continuity
+
++ cmat.polar.factors.exists (n : ℕ) (s : ℕ → ℝ) (A : Mat n n) (hs : cmat.is_sign_vec n s)
+    (a : cmat.is_indef_unitary n s A) : ∃ L Y, cmat.polar.factors n s A L Y
+  obtain ⟨L,Y,X,v,u,p,lie,expY,f⟩ := cmat.exists_polar_indef_unitary n s hs A a
+  exact ⟨L,Y,v,u,p,f⟩
+
++ cmat.polar.factors.sequence (n : ℕ) (s : ℕ → ℝ) (F : ℕ → Mat n n) (hs : cmat.is_sign_vec n s)
+    (u : ∀ t, cmat.is_indef_unitary n s (F t)) :
+    ∃ K Z : ℕ → Mat n n, ∀ t, cmat.polar.factors n s (F t) (K t) (Z t)
+  set K := fun t => choice (fun L => ∃ Y, cmat.polar.factors n s (F t) L Y) with k
+  have h : ∀ t, ∃ Y, cmat.polar.factors n s (F t) (K t) Y
+    intro t; rw [k]; exact choice.spec _ (cmat.polar.factors.exists n s (F t) hs (u t))
+  refine ⟨K,fun t => choice (fun Y => cmat.polar.factors n s (F t) (K t) Y),?_⟩
+  intro t; exact choice.spec _ (h t)
+
++ dsnear.psi.continuous (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (F : ℕ → Mat n n) (A : Mat n n)
+    (hs : cmat.is_sign_vec n s) (u : ∀ t, cmat.is_indef_unitary n s (F t)) (h : cmat.tends n F A) :
+    ctends_to (fun t => dsnear.psi n s l (F t)) (dsnear.psi n s l A)
+  have a := cmat.tends.unitary n F A (cmat.diag_real s) h u
+  obtain ⟨L,Y,v⟩ := cmat.polar.factors.exists n s A hs a
+  obtain ⟨K,Z,p⟩ := cmat.polar.factors.sequence n s F hs u
+  have r := dsnear.polar.integral.tends n s l F K Z A L Y hs u p a v h
+  unfold dsnear.psi complex.div
+  exact ctends_to.mul _ _ _ _ r (ctends_to.const (complex.inv (complex.of_real (dsnear.compact.norm n s l))))

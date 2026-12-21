@@ -1,0 +1,28 @@
+-- One chart for the small neighbourhood in both factors and one
+-- for the decay layers in the first factor alone.
+import modular.graph_layer_cover
+import modular.packing_coordinates
+
+prop_structure BesselGraphSum.coordinates (G : BesselGraphSum) (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : (ℕ → ℕ → ℂ) → Prop) (j : (ℕ → ℕ → ℂ) → α) (B : (ℕ → ℕ → ℂ) → Prop) (U V : RuleChart (ℕ → ℕ → ℂ)) (move : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) :=
+  dim : U.d≤2*P.N
+  dim2 : V.d≤2*P.N
+  norm : box_seminorm U.d U.p
+  norm2 : box_seminorm V.d V.p
+  radius : ∀ X, C X → B X → 1≤U.size X ∧ U.size X≤2*P.beta
+  low : ∀ X, C X → 1≤V.size X
+  decay : ∀ X, C X → P.decay (j X)*V.size X≤2
+  small : ∀ X S, C X → B X → C S → B S → U.dist X S*U.size X*(200*P.beta^5)<1 → P.small l l2 (j (move X S))
+  base : ∀ X S, C X → C S → V.dist X S*V.size X<1 → B (move X S)
+  weights : ∃ A : ℝ, 0<A ∧ ∀ K : ℕ, ∃ t, K≤t ∧ A≤(G.sample t).mass B ∧ (G.sample t).mass B≤3*A ∧
+    (∀ X, C X → B X → (G.sample t).mass (fun S => P.small l l2 (j (move X S)))≤(G.sample t).mass (fun S => P.small l l2 (j S))+A/P.beta^(20*P.N)) ∧
+    ∀ X, C X → (G.sample t).mass (fun S => B (move X S))≤(G.sample t).mass B+A
+
++ BesselGraphSum.packing.of_coordinates (G : BesselGraphSum) (P : LaplacePair α) (l l2 : ℕ → ℤ)
+    (C : (ℕ → ℕ → ℂ) → Prop) (j : (ℕ → ℕ → ℂ) → α) (B : (ℕ → ℕ → ℂ) → Prop)
+    (U V : RuleChart (ℕ → ℕ → ℂ)) (move : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (h : P.factors l l2) (beta : 2400≤P.beta) (g : G.coordinates P l l2 C j B U V move) :
+    G.packing P l l2 C j B V.level move
+  have base := RuleChart.base U P.N P.beta C B (fun X S => P.small l l2 (j (move X S))) g.norm g.dim beta g.radius g.small
+  have shells := RuleChart.shell V P.N C (fun X S => B (move X S)) g.norm2 g.dim2 g.low g.base
+  refine ⟨?_,base,shells,g.weights⟩
+  intro S c; exact RuleChart.layer.decay V S (g.low S c) _ (h.hg (j S)) (g.decay S c)

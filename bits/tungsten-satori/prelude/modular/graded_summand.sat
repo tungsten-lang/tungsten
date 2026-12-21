@@ -1,0 +1,71 @@
+-- A unitary change on an orthogonal summand of one grade leaves
+-- both the transported order and the complementary entries intact.
+import modular.graded_reindex
+import modular.finite_block_isometry
+import modular.finite_unitary_descent
+
++ cuwa.border.ok (d N b s : ℕ) (field : ctp.field_ok d N) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : cwct.ok d N b g) : cwct.ok d N (b+s) (fher.border b g)
+  have nf := cm_field.cnf _ _ field.prime field.d4 field.N1_pos field.not_dvd
+  have u := cm_adelic.left_unitary.block_diag b s g (fun _ => cmat.id) a.1 (cm_adelic.identity_unitary s)
+  exact ⟨u,cmat.block_diag_represented _ _ b s nf g (fun _ => cmat.id) a.2 (fun i _ j _ => cmat.identity_represented _ _ nf i j)⟩
+
++ cuwa.border.inverse (b : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    ccpa.ginv (fher.border b g)=fher.border b (ccpa.ginv g)
+  have e : cmat.adj cmat.id=cmat.id := by funext i; funext j; exact cmat.adj_id i j
+  funext w; rw [ccpa.ginv_eq]; unfold fher.border; rw [cmat.block_diag_adj,e,ccpa.ginv_eq]
+
++ cuwa.border.gram (b s : ℕ) (H : ℕ → ℕ → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (u : cm_adelic.left_unitary b g) (h : fher.summand b s H) (w : ℂ → ℝ) :
+    cmat.eq_on (b+s) (cuwa.gram (b+s) H (fher.border b g w) (fher.border b g (cm_conj_place w))) H
+  have x := fher.border.commutes b s H g w (by right; exact h)
+  have y : cm_adelic.left_unitary (b+s) (fher.border b g) :=
+    cm_adelic.left_unitary.block_diag b s g (fun _ => cmat.id) u (cm_adelic.identity_unitary s)
+  intro i hi j hj
+  unfold cuwa.gram
+  have z := cmat.mul_eq_on (b+s) _ _ _ _ (cmat.eq_on_refl (b+s) (cmat.adj (fher.border b g (cm_conj_place w)))) x
+  have t := cmat.mul_eq_on (b+s) _ _ _ _ (y w) (cmat.eq_on_refl (b+s) H)
+  rw [cmat.mul_assoc,z i hi j hj,←cmat.mul_assoc,t i hi j hj,cmat.mul_id_left (b+s) H i j hi]
+
++ cuwa.border.respects (b s : ℕ) (d : ℕ → ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (same : ∀ i<b, ∀ j<b, d i=d j) (w : ℂ → ℝ) :
+    cuwa.respects (b+s) d d (fher.border b g w)
+  intro i hi j hj nz; rw [fher.border.entry b s g w i j hi hj] at nz
+  by_cases h : i<b ∧ j<b
+  · exact same i h.1 j h.2
+  rw [if_neg h] at nz; exact cuwa.respects.identity (b+s) d i hi j hj nz
+
++ cuwa.compatible.compose (n : ℕ) (d : ℕ → ℕ) (r : ℕ → ℕ → Prop) (T J A B : ℕ → ℕ → ℂ)
+    (c : cuwa.compatible n d r T J) (u : cuwa.respects n d d A) (v : cuwa.respects n d d B) :
+    cuwa.compatible n d r (cmat.mul n A T) (cmat.mul n J B)
+  intro i hi j hj a ha b hb x y h
+  by_contra bad
+  apply x; unfold cmat.mul; apply csum.zero_of_all_zero; intro l hl
+  by_cases e : A i l=complex.zero
+  · rw [e,complex.zero_mul]
+  have z : T l a=complex.zero
+    by_contra f
+    apply y; unfold cmat.mul; apply csum.zero_of_all_zero; intro k hk
+    by_cases g : B k j=complex.zero
+    · rw [g,complex.mul_zero]
+    have p : J b k=complex.zero
+      by_contra q; apply bad
+      rw [u i hi l hl e,←v k hk j hj g]; exact c l hl k hk a ha b hb f q h
+    rw [p,complex.zero_mul]
+  rw [z,complex.mul_zero]
+
++ cuwa.border.tail (b s : ℕ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (T J K : ℕ → ℕ → ℂ) (i j : ℕ) (lo : b≤i) (hi : i<b+s) (low : b≤j) (hj : j<b+s) :
+    cuwa.position (b+s) (cmat.mul (b+s) (fher.border b g w) T) (cmat.mul (b+s) J (fher.border b h w)) K i j=
+      cuwa.position (b+s) T J K i j
+  have a : ∀ k<b+s, cmat.mul (b+s) (fher.border b g w) T i k=T i k
+    intro k hk
+    have row : ∀ l<b+s, fher.border b g w i l=cmat.id i l
+      intro l hl; rw [fher.border.entry b s g w i l hi hl,if_neg (by omega)]
+    rw [cmat.mul_congr_left (b+s) _ _ T i k row,cmat.mul_id_left (b+s) T i k hi]
+  unfold cuwa.position cmat.mul
+  apply csum.congr; intro k hk
+  have c := fher.border.column b s h w J k j hj
+  rw [if_neg (by omega)] at c
+  have l := cmat.mul_congr_left (b+s) _ _ K i k a
+  unfold cmat.mul at c l; rw [c,l]

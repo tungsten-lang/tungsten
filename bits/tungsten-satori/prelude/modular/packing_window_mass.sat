@@ -1,0 +1,46 @@
+-- The central mass is bounded below using only the
+-- reference packing. The larger list supplies the samples.
+import modular.translated_packing_bounds
+import modular.graph_layer_cover
+
++ packing.mass.slack (β : ℝ) (N : ℕ) (b : 16≤β) :
+    (2*β)^(16*N)≤β^(20*N)
+  have p : 0≤β := by linarith
+  have e := pow_le_pow_left.real 16 β 4 (by linarith) b
+  have a := mul_le_mul_of_nonneg_right.real _ _ (β^16) e (by positivity)
+  have h : (2*β)^16≤β^20 := by linarith
+  rw [pow_mul.real,pow_mul.real]; exact pow_le_pow_left.real _ _ N (by positivity) h
+
++ packing.windows.lower (C B D : α → Prop) (E : α → α → Prop) (m n : ℕ) (F G : ℕ → α)
+    (h : packing.windows C B D E m n F G) (move : α → α → α) (t : packing.translations C E move)
+    (T Q : α → Prop) (sub : ∀ y, C y → T y → D y) (near : ∀ y z, C y → C z → T y → E y z → Q z)
+    (β : ℝ) (N : ℕ) (b : 16≤β)
+    (pack : rule_packing C B (fun x y => T (move x y)) ((2*β)^(16*N))) :
+    1/β^(20*N)≤(packing.scaled m n G).mass Q
+  have a : (packing.scaled m m F).positive C
+    apply packing.scaled.positive C m m F h.reference h.reference
+    intro i hi; exact (h.base.1 i hi).1
+  have e : (packing.scaled m m F).mass B=1
+    apply packing.scaled.base m F B h.reference
+    intro i hi; exact (h.base.1 i hi).2
+  have c : (packing.scaled m m F).covered C B ((2*β)^(16*N)) ((packing.scaled m n G).mass Q)
+    apply AmpRule.covered.of_packing _ C B (fun x y => T (move x y)) _ _ pack
+    intro x cx bx; exact packing.windows.near C B D E m n F G h move t T Q sub near x cx
+  have nn := AmpRule.mass.nonnegative (packing.scaled m n G) C Q (packing.windows.positive C B D E m n F G h)
+  have upper := AmpRule.covered.bound (packing.scaled m m F) C B a _ _ nn c
+  have y := mul_le_mul_of_nonneg_right.real _ _ _ (packing.mass.slack β N b) nn
+  rw [div_le_iff.real _ _ _ (pow_pos.real β (20*N) (by linarith)),mul_comm.real]
+  linarith
++ packing.windows.upper (C B D : α → Prop) (E : α → α → Prop) (m n : ℕ) (F G : ℕ → α)
+    (h : packing.windows C B D E m n F G) (move : α → α → α) (t : packing.translations C E move)
+    (level : α → ℕ) (g : α → ℝ) (N : ℕ) (pos : 1≤N)
+    (decay : ∀ x, C x → 0≤g x ∧ g x≤2/2^(level x))
+    (far : ∀ k, rule_packing C (fun x => level x=k) (fun x y => B (move x y)) (2^(8*N+4*N*k))) :
+    (packing.scaled m n G).mean (fun x => (g x)^(8*N))≤2*16^(8*N)*1
+  have p := packing.windows.positive C B D E m n F G h
+  apply AmpRule.layers.bound (packing.scaled m n G) C p level g N 1 pos (by linarith) decay
+  intro k
+  apply AmpRule.covered.of_packing _ C (fun x => level x=k) (fun x y => B (move x y)) _ _ (far k)
+  intro x cx hx
+  have b := packing.windows.far C B D E m n F G h move t x cx
+  linarith

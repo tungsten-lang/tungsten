@@ -1,0 +1,7 @@
+import modular.finite_frame_rows
+
+#axioms fher.expands.get
+#axioms fher.expands.zero
+#axioms fher.expands.add
+#axioms fher.expands.neg
+#axioms fher.frame.of_rows

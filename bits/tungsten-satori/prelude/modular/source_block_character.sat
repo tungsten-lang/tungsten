@@ -1,0 +1,235 @@
+-- The transported marked inclusion is the common origin for the two block characters.
+import modular.source_prime_domain
+import modular.matched_block_spectrum
+import modular.divided_name_transfer
+
++ DividedBlock.gamma_inclusion (B : DividedBlock) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (chosen : cm_split.divided_support piG w) (emb : B.row_embeddings) (i j : ℕ) (ii : i<B.large+B.small) (jj : j<B.columns) :
+    cmat.mul (B.large+B.small) ((B.lattice e piG s).gamma w) B.inclusion i j=
+      cmat.from_rows B.large (cmat.inclusion B.fixed) (cmat.inclusion B.marked) i j
+  set n := B.large with hn; set m := B.small with hm; set pi := complex.conj piG with hpi
+  set C := (cm_split.stack_basis e n piG s w).bottom e with hC; set E := cmat.marked_link B.columns B.fixed B.marked with hE
+  set v := cmat.split_weight pi (fun l => ¬cmat.marked B.columns B.marked l) with hv
+  set L := B.lattice e piG s with hL; have sel : L.chosen w := by rw [hL]; exact chosen
+  have forward : L.gamma w=B.forward pi C := by unfold SplitDividedLattice.gamma split_place.matrix; rw [if_pos sel,hL,hpi,hC,hn]; rfl
+  have fwd : L.gamma w=cmat.upper_diagonal n C E v := by rw [forward]; unfold DividedBlock.forward cmat.divided_forward; rw [←hn,←hE,←hv]
+  have bottom : (fun k t => B.inclusion (n+k) t)=cmat.inclusion B.marked := by funext k; funext t; rw [hn]; unfold DividedBlock.inclusion; rw [cmat.from_rows_bottom]
+  rw [fwd]; by_cases top : i<n
+  · have zero : cmat.mul n C B.inclusion i j=complex.zero
+      unfold cmat.mul; apply csum.zero_of_all_zero; intro t tt; unfold DividedBlock.inclusion cmat.from_rows; rw [←hn,if_pos tt,complex.mul_zero]
+    rw [cmat.upper_action_top n m C E B.inclusion v i j top,zero,complex.zero_add,bottom,cmat.mul_inclusion m E B.marked i j (by rw [hm]; exact emb.marked_bound j jj),hE,cmat.marked_link_at B.columns B.fixed B.marked i j jj emb.marked_inj]
+    unfold cmat.from_rows; rw [if_pos top]
+  · set l := i-n with hl; have li : l<m := by rw [hl]; omega
+    have rep : i=n+l := by rw [hl]; omega
+    rw [rep,cmat.upper_action_bottom n m C E B.inclusion v l j li,cmat.from_rows_bottom]
+    have entry : B.inclusion (n+l) j=cmat.inclusion B.marked l j := by rw [hn]; unfold DividedBlock.inclusion; rw [cmat.from_rows_bottom]
+    rw [entry,hv]; unfold cmat.split_weight cmat.inclusion cmat.id
+    by_cases marked : l=B.marked j
+    · have hit : cmat.marked B.columns B.marked l := ⟨j,jj,marked.symm⟩
+      rw [if_neg (by intro no; exact no hit),complex.one_mul]
+    · rw [if_neg marked,complex.mul_zero]
+
+#axioms DividedBlock.gamma_inclusion
+
++ SplitPrincipalPlaces.gamma_inclusion_sample (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (emb : B.row_embeddings) :
+    let n := B.large+B.small in let r := B.columns in let L := B.lattice e piG s in
+    V.square_point n r (fun k => cmat.mul n (L.gamma (V.place k)) B.inclusion)=V.inclusion_sample B
+  set n := B.large+B.small with hn; set r := B.columns with hr; set L := B.lattice e piG s with hL
+  set b := V.inclusion_sample B with hb; set X := fun k => cmat.mul n (L.gamma (V.place k)) B.inclusion with hX
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pp := (split.valid k kk).1.1; omega
+  have bd : b<(V.square_frame n r).ambient := by rw [hb,hn,hr]; unfold SplitPrincipalPlaces.inclusion_sample SplitPrincipalPlaces.marked_stack; apply SplitPrincipalPlaces.square_encode_lt; exact pos
+  have digit := SplitPrincipalPlaces.inclusion_sample_digits V B split.valid; rw [←hb] at digit
+  apply SplitPrincipalPlaces.square_point_of_digits V d N n r b piG dp d4 np nd split X bd
+  intro k kk i ii j jj; have eq := DividedBlock.gamma_inclusion B e piG s (V.place k) (split.chosen k kk) emb i j (by rw [←hn]; exact ii) (by rw [←hr]; exact jj)
+  simp only [←hn,←hL] at eq; rw [hX,eq]
+  have ref : V.square_digit n r b k i j=V.refined_digit B b k i j := by rw [hn,hr]; rfl
+  rw [ref]; by_cases upper : i<B.large
+  · rw [digit.1 k kk i upper j (by rw [←hr]; exact jj),cmat.inclusion_digit_cast]; unfold cmat.from_rows; rw [if_pos upper]
+  · have li : i-B.large<B.small := by rw [hn] at ii; omega
+    have rep : i=B.large+(i-B.large) := by omega
+    have low := digit.2 k kk (i-B.large) li j (by rw [←hr]; exact jj)
+    rw [←rep] at low; rw [low,cmat.inclusion_digit_cast]; unfold cmat.from_rows; rw [if_neg upper]
+
+#axioms SplitPrincipalPlaces.gamma_inclusion_sample
+
++ SplitPrincipalPlaces.common_block_character (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (emb : B.row_embeddings) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let J := V.sample_frame B in let n := B.large+B.small in let r := B.columns in let h := V.pair_frequency B d N Z in
+    V.source_residue_character B d N e piG Z=complex.mul (J.basis (V.square_point n r (fun k => cm_adelic.half_matrix Z (V.place k))) h) (complex.conj (J.basis (V.inclusion_sample B) h))
+  have center := SplitPrincipalPlaces.gamma_inclusion_sample V B d N e piG (fun _ _ _ => complex.zero) dp d4 np nd split emb
+  unfold SplitPrincipalPlaces.source_residue_character; rw [center]; unfold cmat.half_input cm_adelic.half_matrix; trivial
+
+#axioms SplitPrincipalPlaces.common_block_character
+
+-> SplitPrincipalPlaces.source_columns (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG : ℂ) (s Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ k<V.count, ∀ j<B.columns, B.source_column e (complex.conj piG) (s (V.place k)) (Z (V.place k)) (V.place k) j
+
++ SplitPrincipalPlaces.indexed_row_on_source_columns (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t e : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (s g U : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let Z := cmat.place_product r U g in
+    let M := (B.lattice e piG s).pair_argument r g U in let k := cmat.nat_entry (V.residue_index B (V.gamma_digits B e piG s)) in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) →
+    (∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ l<B.large, w (s w i l)≤1) →
+    (∀ l<V.count, ∀ i<n, ∀ j<r, E (M (V.place l) i j)) → V.indexed_point_row B d N e piG s M Z →
+    (V.prime_pair_domain B M ↔ V.block_character_domain B d N e s Z ∧ V.source_columns B e piG s Z) ∧
+    V.divided_prime_row B d N M=(if V.source_columns B e piG s Z then complex.mul k (V.block_character_value B d N e s Z) else complex.zero)
+  intro split ep distinct ints mem indexed
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr
+  set Z := cmat.place_product r U g with hZ; set M := (B.lattice e piG s).pair_argument r g U with hM
+  set k := cmat.nat_entry (V.residue_index B (V.gamma_digits B e piG s)) with hk
+  set f := V.divided_prime_row B d N M with hf; set b := V.block_character_value B d N e s Z with hb
+  set P := V.prime_pair_domain B M with hP; set Q := V.block_character_domain B d N e s Z with hQ; set H := V.source_columns B e piG s Z with hH
+  have cn := complex.of_real_nat_ne_zero (V.residue_index B (V.gamma_digits B e piG s)) (SplitPrincipalPlaces.residue_index_pos V B (V.gamma_digits B e piG s) split.valid)
+  have kn : k≠complex.zero := by rw [hk]; exact cn
+  have norm := SplitPrincipalPlaces.divided_prime_row_norm V B N0 d t piG par M; simp only [←hN,←hE,←hn,←hr,←hf,←hP] at norm
+  have pf := (norm split ep distinct mem).2
+  have block := SplitPrincipalPlaces.block_character_support V B d N e s split.valid Z; simp only [←hb,←hQ] at block; have qb := block.2
+  have recover := SplitPrincipalPlaces.conjugate_source_integral_of_prime_pair V B N0 d t e piG par s g U; simp only [←hN,←hr,←hM,←hZ,←hP] at recover
+  have column : H ↔ V.chosen_matrix_integral n r M
+    have at_col : ∀ l<V.count, ∀ j : ℕ, (∀ i<n, V.place l (M (V.place l) i j)≤1) ↔ B.source_column e (complex.conj piG) (s (V.place l)) (Z (V.place l)) (V.place l) j
+      intro l ll j; have law := DividedBlock.chosen_source_column B e (V.prime l) piG s g U (V.place l) (split.valid l ll) (split.chosen l ll) j
+      simp only [←hn,←hr,←hZ,←hM] at law; exact law
+    rw [hH]; unfold SplitPrincipalPlaces.source_columns; rw [←hr]; constructor
+    · intro h l ll i ii j jj; exact (at_col l ll j).mpr (h l ll j jj) i ii
+    · intro h l ll j jj; exact (at_col l ll j).mp (by intro i ii; exact h l ll i ii j jj)
+  unfold SplitPrincipalPlaces.indexed_point_row at indexed; simp only [←hn,←hr,←hk,←hb,←hf] at indexed
+  have live : P → H ∧ f=complex.mul k b
+    intro yes; have ch : V.chosen_matrix_integral n r M := by intro l ll i ii j jj; rw [hP] at yes; exact (yes l ll i (by rw [←hn]; exact ii) j (by rw [←hr]; exact jj)).1
+    exact ⟨column.mpr ch,indexed.2.2 ch (recover split ints yes)⟩
+  have same : Q → H → f=complex.mul k b
+    intro yes h; rw [hQ] at yes; have base := (SplitPrincipalPlaces.pair_domain_parts V B d N Z).mp yes.1
+    exact indexed.2.2 (column.mp h) base.2
+  have law : P ↔ Q ∧ H
+    constructor
+    · intro yes; have m := live yes; refine ⟨?_,m.1⟩; apply qb.mp; intro zero; have nz := pf.mpr yes; rw [m.2,zero,complex.mul_zero] at nz; exact nz rfl
+    · intro both; apply pf.mp; rw [same both.1 both.2]; exact complex.mul_ne_zero k b kn (qb.mpr both.1)
+  refine ⟨law,?_⟩; by_cases h : H
+  · rw [if_pos h]; by_cases q : Q
+    · exact same q h
+    · have bz : b=complex.zero := by by_contra nz; exact q (qb.mp nz)
+      have fz : f=complex.zero := by by_contra nz; exact q (law.mp (pf.mp nz)).1
+      rw [bz,fz,complex.mul_zero]
+  · rw [if_neg h]; by_contra nz; exact h (law.mp (pf.mp nz)).2
+
+#axioms SplitPrincipalPlaces.indexed_row_on_source_columns
+
++ SplitPrincipalPlaces.index_block_normalization (V : SplitPrincipalPlaces) (B : DividedBlock) (e k : ℕ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (valid : ∀ l<V.count, cpadic_place (V.prime l) (V.place l)) :
+    let m := (B.large+B.small)*B.columns in let C := cmat.nat_entry (V.frequency_count m) in let J := V.sample_frame B in
+    k*(V.column_kernel_count B e s*V.size B.columns)=V.frequency_count m →
+    complex.mul C (complex.mul (cmat.nat_entry k) (complex.mul (V.gluing_mass B e s) (complex.inv (cmat.nat_entry J.dim))))=complex.one
+  intro count; set m := (B.large+B.small)*B.columns with hm; set h := V.frequency_count m with hh; set J := V.sample_frame B with hJ
+  set C := cmat.nat_entry h with hC; set mass := V.gluing_mass B e s with hmass
+  have cast : ∀ a b : ℕ, cmat.nat_entry (a*b)=complex.mul (cmat.nat_entry a) (cmat.nat_entry b) := by intro a b; unfold cmat.nat_entry; rw [cast_mul.real,complex.of_real_mul]
+  have scale : complex.mul (cmat.nat_entry k) mass=C := by rw [hmass,hC]; unfold SplitPrincipalPlaces.gluing_mass; rw [←cast,←cast,count]
+  have size := (SplitPrincipalPlaces.frame_sizes V B).2.2; simp only [←hm,←hh,←hJ] at size
+  have dim : cmat.nat_entry J.dim=complex.mul C C := by rw [hC,size,cast]
+  have positive : 0<h := by rw [hh]; unfold SplitPrincipalPlaces.frequency_count; apply nfmk.prod_positive; apply SplitPrincipalPlaces.radix_positive; intro l ll; have pp := (valid l ll).1.1; omega
+  have nz : C≠complex.zero := by rw [hC]; exact complex.of_real_nat_ne_zero h positive
+  have law : ∀ (a b c t : ℂ), complex.mul a (complex.mul b (complex.mul c t))=complex.mul (complex.mul a (complex.mul b c)) t := by intro a b c t; ring
+  rw [dim,law,scale,complex.mul_inv_cancel _ (complex.mul_ne_zero C C nz nz)]
+
++ SplitPrincipalPlaces.source_weight_from_block (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N e k : ℕ) (piG : ℂ) (s Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (emb : B.row_embeddings) :
+    let r := B.columns in let m := (B.large+B.small)*r in let C := cmat.nat_entry (V.frequency_count m) in
+    k*(V.column_kernel_count B e s*V.size r)=V.frequency_count m →
+    (V.source_prime_domain B d N e piG s Z ↔ V.block_character_domain B d N e s Z ∧ V.source_columns B e piG s Z) →
+    V.source_packet_weight T B d N e piG s Z=complex.mul C (complex.mul (cmat.nat_entry k) (if V.source_columns B e piG s Z then
+      complex.mul (V.block_character_value B d N e s Z) (V.complement_value T d N m (cm_adelic.flatten r Z)) else complex.zero))
+  intro count domain; set r := B.columns with hr; set m := (B.large+B.small)*r with hm; set C := cmat.nat_entry (V.frequency_count m) with hC
+  set J := V.sample_frame B with hJ; set ch := V.source_residue_character B d N e piG Z with hch
+  set a := complex.mul (V.gluing_mass B e s) (complex.inv (cmat.nat_entry J.dim)) with ha
+  set P := V.source_prime_domain B d N e piG s Z with hP; set Q := V.block_character_domain B d N e s Z with hQ; set H := V.source_columns B e piG s Z with hH
+  have mass := SplitPrincipalPlaces.index_block_normalization V B e k s split.valid; simp only [←hr,←hm,←hC,←hJ,←ha] at mass
+  have norm := mass count
+  have phase := SplitPrincipalPlaces.common_block_character V B d N e piG dp d4 np nd split emb Z
+  have value : V.block_character_value B d N e s Z=(if Q then complex.mul a ch else complex.zero)
+    rw [hQ,ha,hJ,hch,phase]; unfold SplitPrincipalPlaces.block_character_value; trivial
+  unfold SplitPrincipalPlaces.source_packet_weight; simp only [←hr,←hm,←hP,←hch,value]
+  by_cases h : H
+  · rw [if_pos h]; by_cases q : Q
+    · rw [if_pos (domain.mpr ⟨q,h⟩),if_pos q]
+      have assoc : ∀ (p k a x y : ℂ), complex.mul p (complex.mul k (complex.mul (complex.mul a x) y))=complex.mul (complex.mul p (complex.mul k a)) (complex.mul x y) := by intro p k a x y; ring
+      rw [assoc,norm,complex.one_mul]
+    · rw [if_neg (by intro p; exact q (domain.mp p).1),if_neg q,complex.zero_mul,complex.mul_zero,complex.mul_zero]
+  · rw [if_neg h,if_neg (by intro p; exact h (domain.mp p).2),complex.mul_zero,complex.mul_zero]
+
+#axioms SplitPrincipalPlaces.index_block_normalization
+#axioms SplitPrincipalPlaces.source_weight_from_block
+
+-- Once the physical domain is identified, the only omitted terms are block rows failing the source column test.
+-> SplitPrincipalPlaces.omitted_block_period (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (T : FiniteVacuumPacket) (dom : α → Prop) (Z : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : α → ℂ) (v : ℂ) : Prop :=
+  let m := (B.large+B.small)*B.columns in let k := cmat.nat_entry (V.residue_index B (V.gamma_digits B e piG s)) in
+  cfam_sum (fun X => dom X ∧ V.block_character_domain B d N e s (Z X) ∧ ¬V.source_columns B e piG s (Z X))
+    (fun X => complex.mul (complex.neg (complex.mul k (V.block_character_value B d N e s (Z X))))
+      (complex.mul (V.complement_value T d N m (cm_adelic.flatten B.columns (Z X))) (phi X))) v
+
++ SplitPrincipalPlaces.exclusive_iff_omitted (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (T : FiniteVacuumPacket) (dom : α → Prop) (M Z : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : α → ℂ) (v : ℂ)
+    (region : ∀ x, dom x → (V.prime_pair_domain B (M x) ↔ V.block_character_domain B d N e s (Z x) ∧ V.source_columns B e piG s (Z x))) :
+    V.exclusive_period B d N e piG s T dom M Z phi v ↔ V.omitted_block_period B d N e piG s T dom Z phi v
+  set P := fun x => V.prime_pair_domain B (M x) with hP; set Q := fun x => V.block_character_domain B d N e s (Z x) with hQ; set H := fun x => V.source_columns B e piG s (Z x) with hH
+  have hit : ∀ x, dom x → (P x ↔ Q x ∧ H x) := by intro x dx; rw [hP,hQ,hH]; exact region x dx
+  set a := fun x => dom x ∧ ((P x ∧ ¬Q x) ∨ (Q x ∧ ¬P x)) with ha; set b := fun x => dom x ∧ Q x ∧ ¬H x with hb
+  have eq : ∀ x, a x ↔ b x
+    intro x; rw [ha,hb]; constructor
+    · intro h; obtain side | side := h.2
+      · exfalso; exact side.2 ((hit x h.1).mp side.1).1
+      · exact ⟨h.1,side.1,by intro hx; exact side.2 ((hit x h.1).mpr ⟨side.1,hx⟩)⟩
+    · intro h; refine ⟨h.1,?_⟩; right; exact ⟨h.2.1,by intro px; exact h.2.2 ((hit x h.1).mp px).2⟩
+  have off : ∀ x, b x → ¬P x := by intro x hx px; rw [hb] at hx; exact hx.2.2 ((hit x hx.1).mp px).2
+  set c := cmat.nat_entry (V.residue_index B (V.gamma_digits B e piG s)) with hc
+  set w := fun x => complex.mul (V.complement_value T d N ((B.large+B.small)*B.columns) (cm_adelic.flatten B.columns (Z x))) (phi x) with hw
+  set u := fun x => complex.neg (complex.mul c (V.block_character_value B d N e s (Z x))) with hu
+  set f := fun x => complex.mul (if P x then V.divided_prime_row B d N (M x) else u x) (w x) with hf
+  set g := fun x => complex.mul (u x) (w x) with hg
+  have row : ∀ x, b x → f x=g x := by intro x bx; rw [hf,hg,if_neg (off x bx)]
+  have law : cfam_sum a f v ↔ cfam_sum b g v
+    constructor
+    · intro sums; exact cfam_sum.congr a b f g v eq (by intro x ax; exact row x ((eq x).mp ax)) sums
+    · intro sums; exact cfam_sum.congr b a g f v (by intro x; exact (eq x).symm) (by intro x bx; exact (row x bx).symm) sums
+  unfold SplitPrincipalPlaces.exclusive_period SplitPrincipalPlaces.omitted_block_period
+  simp only [hf,hg,ha,hb,hP,hQ,hH,hu,hw,hc] at law ⊢ <;> exact law
+
+#axioms SplitPrincipalPlaces.exclusive_iff_omitted
+
++ cfam_sum.omitted_share (S : α → Prop) (f w : α → ℂ) (k x z : ℂ) (kn : k≠complex.zero)
+    (h : cfam_sum S (fun t => complex.mul (complex.neg (complex.mul k (f t))) (w t)) (complex.sub x (complex.mul k z))) :
+    ∃ u : ℂ, cfam_sum S (fun t => complex.mul (f t) (w t)) u ∧ complex.mul k u=complex.sub (complex.mul k z) x ∧
+      (x=z ↔ complex.mul k u=complex.mul (complex.sub k complex.one) z)
+  set v := complex.sub (complex.mul k z) x with hv; set u := complex.mul (complex.inv k) v with hu
+  have sign : ∀ a b c : ℂ, complex.neg (complex.mul (complex.neg (complex.mul a b)) c)=complex.mul a (complex.mul b c) := by intro a b c; ring
+  have flip : complex.neg (complex.sub x (complex.mul k z))=v := by rw [hv]; ring
+  have rev := cfam_sum.neg S (fun t => complex.mul (complex.neg (complex.mul k (f t))) (w t)) (complex.sub x (complex.mul k z)) h; simp only [sign,flip] at rev
+  have unscale := cfam_sum.const_mul S (fun t => complex.mul k (complex.mul (f t) (w t))) v (complex.inv k) rev
+  have cancel : ∀ b : ℂ, complex.mul (complex.inv k) (complex.mul k b)=b := by intro b; rw [←complex.mul_assoc,complex.inv_mul_cancel k kn,complex.one_mul]
+  simp only [cancel,←hu] at unscale
+  have eq : complex.mul k u=v := by rw [hu,←complex.mul_assoc,complex.mul_inv_cancel k kn,complex.one_mul]
+  refine ⟨u,unscale,eq,?_⟩; rw [eq,hv]; constructor
+  · intro same; rw [same]; ring
+  · intro le; have add : x=complex.sub (complex.mul k z) (complex.sub (complex.mul k z) x) := by ring
+    rw [add,le]; ring
+
+#axioms cfam_sum.omitted_share
+
++ SplitPrincipalPlaces.omitted_block_period.share (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (T : FiniteVacuumPacket) (dom : α → Prop) (Z : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : α → ℂ) (x z : ℂ)
+    (valid : ∀ l<V.count, cpadic_place (V.prime l) (V.place l)) :
+    let r := B.columns in let m := (B.large+B.small)*r in let k := cmat.nat_entry (V.residue_index B (V.gamma_digits B e piG s)) in
+    let skip := fun Y => dom Y ∧ V.block_character_domain B d N e s (Z Y) ∧ ¬V.source_columns B e piG s (Z Y) in
+    let f := fun Y => complex.mul (V.block_character_value B d N e s (Z Y)) (complex.mul (V.complement_value T d N m (cm_adelic.flatten r (Z Y))) (phi Y)) in
+    V.omitted_block_period B d N e piG s T dom Z phi (complex.sub x (complex.mul k z)) →
+    ∃ u : ℂ, cfam_sum skip f u ∧ complex.mul k u=complex.sub (complex.mul k z) x ∧ (x=z ↔ complex.mul k u=complex.mul (complex.sub k complex.one) z)
+  intro h; set k := cmat.nat_entry (V.residue_index B (V.gamma_digits B e piG s)) with hk
+  set skip := fun Y => dom Y ∧ V.block_character_domain B d N e s (Z Y) ∧ ¬V.source_columns B e piG s (Z Y) with hs
+  set f := fun Y => V.block_character_value B d N e s (Z Y) with hf
+  set w := fun Y => complex.mul (V.complement_value T d N ((B.large+B.small)*B.columns) (cm_adelic.flatten B.columns (Z Y))) (phi Y) with hw
+  have kn : k≠complex.zero := by rw [hk]; exact complex.of_real_nat_ne_zero _ (SplitPrincipalPlaces.residue_index_pos V B (V.gamma_digits B e piG s) valid)
+  unfold SplitPrincipalPlaces.omitted_block_period at h
+  have sums : cfam_sum skip (fun y => complex.mul (complex.neg (complex.mul k (f y))) (w y)) (complex.sub x (complex.mul k z)) := by simp only [hs,hf,hw,hk] at h ⊢ <;> exact h
+  have law := cfam_sum.omitted_share skip f w k x z kn sums
+  simp only [hs,hf,hw,hk] at law ⊢ <;> exact law
+
+#axioms SplitPrincipalPlaces.omitted_block_period.share

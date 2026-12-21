@@ -1,0 +1,837 @@
+-- The zero term and the theta expansion of the doubled vacuum, θ_W = ∑_(ξ ∈ Y(E)) ZT(ϱ(lξ)·) (θ-invariance by doubling,
+-- module TG; grh-compact MixedModel/ZeroTerm.lean:535–615, `hasSum_theta_mixedTerm` :604, `zeroTerm_rho_kAdelic`).
+-- Conventions of modules A/B/E (chsp., cswt., cmsl.): W = V ⊕ V⁻, X = {(v, v)}, Y = {(v, −v)}; cm_params N0 d,
+-- N1 = cm_N1 N0 s, X-dimension φ(N1)·n with 1 ≤ n, 𝔞₀ⁿ = `ctd.lattice`, A = `ctd.real_image`, ⟨u, y⟩ = `cdot` (conjugate-
+-- linear in u), Θ = Θ_vac = `ctd.theta … vac`, χ = `ctd.semichar`, S_μ = `ctd.signed_shift`, T_b = `ctd.shift`.
+--
+-- ROUTE.  Neither multi-dimensional Poisson summation (option a) nor a Gaussian-integral closed form (option b) is used.
+-- The theta expansion of the doubled vacuum is reduced to the DIMENSION-ONE theorem for strong theta functions for 𝔞₀ⁿ
+-- (`cdo.dim_one_multiple`, with the vacuum chart `ccl.charted_vacuum` and `ctn.theta_vac_strong`): the periodised
+-- coherent exponential R(y; z) = ∑_(μ ∈ 𝔞₀ⁿ) S_μ e_z (y), e_z(y) = e^⟨z, y⟩, is a strong theta function in y, hence a multiple
+-- of Θ, and R(0; z) = conj Θ(z) fixes the multiple.  The only analysis is Gaussian summability over 𝔞₀ⁿ (from the chart)
+-- and termwise complex differentiability (`ths.fam_deriv`).
+--
+-- This module proves (0 custom axioms; everything unconditional for cm_params N0 d and 1 ≤ n):
+--   1. SUMMABILITY.  Gaussian weights |vac(α⁻¹γ)| e^(−|Aγ|²/2 + c|Aγ|₁) are absolutely summable over Eⁿ (`cmzt.wt_abs`);
+--      μ ↦ S_μ e_z (y) is absolutely summable over 𝔞₀ⁿ (`cmzt.rk_abs`, `cmzt.rk_sum`).
+--   2. R(·; z) IS A STRONG THETA FUNCTION for 𝔞₀ⁿ (`cmzt.rk_strong`): analytic along affine lines (`cmzt.rk_line_an`, via the
+--      general `cmzt.line_an_of_family`), local (`cmzt.rk_loc`), S_g-invariant for g ∈ 𝔞₀ⁿ (`cmzt.rk_inv`).
+--   3. THE DOUBLING IDENTITY `cmzt.theta_mul_conj`:  Θ(y) · conj Θ(z) = Θ(0) · ∑_(μ ∈ 𝔞₀ⁿ) S_μ e_z (y), and its corollary
+--      `cmzt.theta_vac_zero_iff` (Θ ≡ 0 iff Θ(0) = 0, from |Θ(y)|² = Θ(0) R(y; y)).
+--   4. (M2) THE THETA EXPANSION FOR THE DOUBLED VACUUM, in cmsl's shape `hexp`: with the mixed terms
+--        mixed_ξ(y, y') = [2ξ ∈ 𝔞₀ⁿ] Θ(0) S_(2ξ) e_(y') (y)                       (`cmzt.mixed`, ξ ∈ Y(E) = Eⁿ),
+--      the family (mixed_ξ)_ξ is absolutely summable with sum θ_W(vac_W)(y, y') (`cmzt.mixed_sum`), i.e.
+--        θ_W(vac_W)(y, y') = θ_W[arch_W(y, y')](vac_W) = ∑_(ξ ∈ Y(E)) mixed_ξ(y, y')
+--      (`cmzt.theta_W_vac_expansion`, `cmzt.theta_gen_vac_expansion`); for the rational translates
+--      ϱ(α⁻¹u) vac ⊠ ϱ⁻(α⁻¹u') vac⁻ the expansion is the two-sided Fock translate of this one, term by term
+--      (`cmzt.theta_W_translate_expansion`, translate operator `cmzt.btr`, `cmzt.btr_box`).
+--   5. (M1) THE ZERO TERM ZT(y, y') = Θ(0) e^⟨y', y⟩ (`cmzt.zt`) and its mixed-model laws.  The archimedean translations by
+--      xb ∈ X(ℝ), yc ∈ Y(ℝ) act on Fock-parameter functions by `cmzt.xtr`, `cmzt.ytr` (on box theta functions xtr_b =
+--      T_b ⊗ conj T_b, `cmzt.xtr_box`; for rational b this is θ_W of the finite translate by `ctd.entire_theta_rho`):
+--        - X-INVARIANCE (cmsl's `hk`, for every b ∈ X(ℝ), not only rational b): xtr_b ZT = ZT (`cmzt.zt_xtr`);
+--        - CHARACTERS: xtr_b mixed_ξ = e(R(b, 2ξ)) mixed_ξ (`cmzt.mixed_xtr`, e(R(a, m)) = `ctd.comm`), so
+--          xtr_b θ_W(vac_W) = ∑_ξ e(R(b, 2ξ)) mixed_ξ is the Fourier expansion of the X-translation function over
+--          X(ℝ)/𝔞₀ⁿ (`cmzt.xtr_expansion`) and its trivial-character coefficient is ZT = mixed_0 (`cmzt.mixed_zero`);
+--        - Y-COVARIANCE (ZT(ϱ(lξ)·)): mixed_ξ = χ(2ξ) · ytr_(Aξ) ZT when 2ξ ∈ 𝔞₀ⁿ (`cmzt.mixed_ytr`; the finite half of ϱ(yξ)
+--          contributes [2ξ ∈ 𝔞₀ⁿ] χ(2ξ)).
+--
+-- Deviations / scope.  (i) ZT is given in closed form and characterised as the trivial-character coefficient of the
+-- absolutely convergent character expansion of b ↦ xtr_b θ_W (item 5); the torus integral over X(ℝ)/𝔞₀ⁿ itself (Lean's
+-- `quotMean`) and the uniqueness of such coefficients are not formalised.  (ii) Test class: the doubled vacuum at all Fock
+-- parameters and its rational box translates (item 4).  Box tests f ⊠ g with f, g finite combinations of rational
+-- translates of vac follow by finite linearity (not stated); tests of W that are not boxes (e.g. ω_W(p) vac_W for
+-- non-block-diagonal p) and the squeezed archimedean components ω_∞(p) arch_W are NOT covered, so cmsl's hypotheses
+-- `hcomm` (M3) and `hlaw` (M4) remain open, and `hexp`/`hk` are discharged only on this class (cmsl states them for all
+-- pairs (Φ, F), which is not meaningful for an arbitrary Φ on rational points).  (iii) ZT ≢ 0 iff Θ_vac ≢ 0
+-- (`cmzt.theta_vac_zero_iff`); Θ_vac ≢ 0 itself is not known in general (modular/cm_theta_coeff_unique.sat).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_mixed_slices
+import modular.cm_theta_dim_one
+import modular.cm_lattice_charts
+import analysis.theta_space
+import analysis.cm_theta
+
+-- ====================================================================================
+-- SECTION 1: FAMILY-SUM TOOLS
+-- ====================================================================================
+
+-- An injective enumeration with bounded absolute partial sums that covers the support gives absolute summability.
++ cmzt.abs_of_enum (P : α → Prop) (g : α → ℂ) (gam : ℕ → α) (B : ℝ)
+    (inside : ∀ k : ℕ, P (gam k)) (inj : ∀ k l : ℕ, gam k = gam l → k = l)
+    (cover : ∀ x : α, P x → g x ≠ complex.zero → ∃ k : ℕ, gam k = x)
+    (bound : ∀ t : ℕ, (∑ k < t, complex.abs (g (gam k))) ≤ B) : cfam_abs P g B
+  have ab := cfam_abs.of_nat_partial (fun k => g (gam k)) B bound
+  have hin : ∀ a : ℕ, True → P (gam a) ∧ (∃ k : ℕ, gam k = gam a)
+    intro a ha; exact ⟨inside a, ⟨a, by rfl⟩⟩
+  have hinj : ∀ a a' : ℕ, True → True → gam a = gam a' → a = a'
+    intro a a' ha ha' e; exact inj a a' e
+  have hsurj : ∀ b : α, (P b ∧ (∃ k : ℕ, gam k = b)) → ∃ a : ℕ, True ∧ gam a = b
+    intro b hb; obtain ⟨k, hk⟩ := hb.2; exact ⟨k, by trivial, hk⟩
+  have hQ := cfam_abs.reindex_rev (fun k : ℕ => True) (fun x => P x ∧ (∃ k : ℕ, gam k = x)) gam hin hinj hsurj g B ab
+  obtain ⟨S, hS⟩ := cfam_abs.exists_sum (fun x => P x ∧ (∃ k : ℕ, gam k = x)) g B hQ
+  have sub : ∀ x : α, (P x ∧ (∃ k : ℕ, gam k = x)) → P x
+    intro x hx; exact hx.1
+  have zero : ∀ x : α, P x → ¬ (P x ∧ (∃ k : ℕ, gam k = x)) → g x = complex.zero
+    intro x hx no; by_contra nz; exact no ⟨hx, cover x hx nz⟩
+  exact (cfam_sum.extend_by_zero P (fun x => P x ∧ (∃ k : ℕ, gam k = x)) g B S sub zero hQ hS).1
+
++ cmzt.usum_mul (P : α → Prop) (f : α → ℂ) (c S : ℂ) (h : cfam_sum P f S) :
+    cthj.usum P (fun a => complex.mul c (f a)) = complex.mul c (cthj.usum P f)
+  rw [cthj.usum_eq P f S h, cthj.usum_eq P (fun a => complex.mul c (f a)) (complex.mul c S) (cfam_sum.const_mul P f S c h)]
+
+-- Terms vanishing off A do not change the unordered sum.
++ cmzt.usum_restrict (P A : α → Prop) (f : α → ℂ) (zero : ∀ x : α, P x → ¬ A x → f x = complex.zero) :
+    cthj.usum P f = cthj.usum (fun x => P x ∧ A x) f
+  by_cases ex : ∃ S : ℂ, cfam_sum P f S
+  · obtain ⟨S, hS⟩ := ex
+    have h2 := (cfam_sum.restrict_zero_terms P A f S zero).mp hS
+    rw [cthj.usum_eq P f S hS, cthj.usum_eq (fun x => P x ∧ A x) f S h2]
+  · have nx : ¬ (∃ S : ℂ, cfam_sum (fun x => P x ∧ A x) f S)
+      intro h; obtain ⟨S, hS⟩ := h; exact ex ⟨S, (cfam_sum.restrict_zero_terms P A f S zero).mpr hS⟩
+    rw [cthj.usum_not P f ex, cthj.usum_not (fun x => P x ∧ A x) f nx]
+
+-- ====================================================================================
+-- SECTION 2: GAUSSIAN SUMMABILITY OVER THE RATIONAL VECTORS (from the lattice chart of the vacuum, `ccl.charted_vacuum`)
+-- ====================================================================================
+
+-- The weight |vac(α⁻¹γ)| exp(−|Aγ|²/2 + c |Aγ|₁) of `cthl.weight`, as a function of γ.
+-> cmzt.wt (d N1 n : ℕ) (c : ℝ) (g : ℕ → ℂ) : ℝ :=
+  complex.abs (cm_adelic.vacuum d N1 n (cm_adelic.diagonal d N1 g)) *
+    exp (-(complex.re (cdot (euler_totient N1 * n) (ctd.real_image d N1 n g) (ctd.real_image d N1 n g)))/2 + c * cthl.l1 (euler_totient N1 * n) (ctd.real_image d N1 n g))
+
++ cmzt.wt_nonneg (d N1 n : ℕ) (c : ℝ) (g : ℕ → ℂ) : 0 ≤ cmzt.wt d N1 n c g
+  unfold cmzt.wt
+  have a0 := complex.abs_nonneg (cm_adelic.vacuum d N1 n (cm_adelic.diagonal d N1 g))
+  have e0 := exp_nonneg (-(complex.re (cdot (euler_totient N1 * n) (ctd.real_image d N1 n g) (ctd.real_image d N1 n g)))/2 + c * cthl.l1 (euler_totient N1 * n) (ctd.real_image d N1 n g))
+  exact mul_nonneg.real _ _ a0 e0
+
++ cmzt.wt_abs (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (c : ℝ) (hc : 0 ≤ c) :
+    ∃ B : ℝ, cfam_abs (cthj.rat_vec d (cm_N1 N0 s) n) (fun g => complex.of_real (cmzt.wt d (cm_N1 N0 s) n c g)) B
+  have hch := ccl.charted_vacuum N0 d s n hP hn
+  obtain ⟨Fr, u, gm, M, ch, bd⟩ := hch
+  obtain ⟨B, hB⟩ := cthl.lattice_exp_bound Fr u (euler_totient (cm_N1 N0 s) * n) (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (cm_adelic.vacuum d (cm_N1 N0 s) n) gm ch M bd c hc
+  have wk : ∀ k : ℕ, complex.abs (complex.of_real (cmzt.wt d (cm_N1 N0 s) n c (gm k))) = cthl.weight (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (cm_adelic.vacuum d (cm_N1 N0 s) n) gm c k
+    intro k
+    rw [complex.abs_of_real, abs_of_nonneg.real _ (cmzt.wt_nonneg d (cm_N1 N0 s) n c (gm k))]
+    unfold cmzt.wt cthl.weight
+    trivial
+  have bound : ∀ t : ℕ, (∑ k < t, complex.abs (complex.of_real (cmzt.wt d (cm_N1 N0 s) n c (gm k)))) ≤ B
+    intro t
+    have e : (∑ k < t, complex.abs (complex.of_real (cmzt.wt d (cm_N1 N0 s) n c (gm k)))) = (∑ k < t, cthl.weight (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (cm_adelic.vacuum d (cm_N1 N0 s) n) gm c k)
+      apply sum_congr.real; intro k hk; exact wk k
+    rw [e]; exact hB t
+  have cover : ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → complex.of_real (cmzt.wt d (cm_N1 N0 s) n c g) ≠ complex.zero → ∃ k : ℕ, gm k = g
+    intro g hg nz
+    apply ch.cover g hg
+    intro v0
+    apply nz
+    unfold cmzt.wt
+    rw [v0, complex.abs_zero, zero_mul.real, complex.of_real_zero]
+  use B
+  exact cmzt.abs_of_enum (cthj.rat_vec d (cm_N1 N0 s) n) (fun g => complex.of_real (cmzt.wt d (cm_N1 N0 s) n c g)) gm B ch.rat ch.inj cover bound
+
+
+-- ====================================================================================
+-- SECTION 3: THE COHERENT EXPONENTIAL AND ITS SIGNED SHIFTS; LINE ANALYTICITY OF EXPONENTIAL SERIES
+-- e_z(y) = exp⟨z, y⟩ (`cmzt.coh`, ⟨u, y⟩ = cdot X u y = ∑_p conj(u_p) y_p).  For a rational μ with m = Aμ,
+-- S_μ e_z (y) = χ(μ) exp(⟨z, y⟩ − ⟨m, y⟩ + ⟨z, m⟩ − ⟨m, m⟩/2) (`cmzt.ss_coh`, χ = the semicharacter).
+-- ====================================================================================
+
+-> cmzt.coh (X : ℕ) (z y : ℕ → ℂ) : ℂ := complex.exp (cdot X z y)
+
+-> cmzt.ex (X : ℕ) (m z y : ℕ → ℂ) : ℂ :=
+  complex.add (complex.sub (cdot X z y) (cdot X m y)) (complex.sub (cdot X z m) (complex.mul (complex.of_real (1/2)) (cdot X m m)))
+
++ cmzt.ss_coh (d N1 n : ℕ) (mu z y : ℕ → ℂ) :
+    ctd.signed_shift d N1 n mu (cmzt.coh (euler_totient N1 * n) z) y =
+      complex.mul (ctd.semichar d N1 n (cm_adelic.diagonal d N1 mu)) (complex.exp (cmzt.ex (euler_totient N1 * n) (ctd.real_image d N1 n mu) z y))
+  rw [ctd.signed_shift_def]
+  unfold ctd.rat_shift ctd.shift cmzt.coh
+  rw [cdot.add_right, ← complex.exp_add]
+  unfold cmzt.ex
+  have e : complex.add (complex.neg (complex.add (cdot (euler_totient N1 * n) (ctd.real_image d N1 n mu) y) (complex.mul (complex.of_real (1/2)) (cdot (euler_totient N1 * n) (ctd.real_image d N1 n mu) (ctd.real_image d N1 n mu))))) (complex.add (cdot (euler_totient N1 * n) z y) (cdot (euler_totient N1 * n) z (ctd.real_image d N1 n mu))) =
+      complex.add (complex.sub (cdot (euler_totient N1 * n) z y) (cdot (euler_totient N1 * n) (ctd.real_image d N1 n mu) y)) (complex.sub (cdot (euler_totient N1 * n) z (ctd.real_image d N1 n mu)) (complex.mul (complex.of_real (1/2)) (cdot (euler_totient N1 * n) (ctd.real_image d N1 n mu) (ctd.real_image d N1 n mu))))
+    ring
+  rw [e]
+
+-- The exponent along an affine line y = b + s v is affine in s.
++ cmzt.cdot_line (X : ℕ) (w b v : ℕ → ℂ) (s : ℂ) :
+    cdot X w (fun p => complex.add (b p) (complex.mul s (v p))) = complex.add (cdot X w b) (complex.mul s (cdot X w v))
+  rw [cdot.add_right, cdot.scale_right]
+
++ cmzt.ex_line (X : ℕ) (m z b v : ℕ → ℂ) (s : ℂ) :
+    cmzt.ex X m z (fun p => complex.add (b p) (complex.mul s (v p))) =
+      complex.add (cmzt.ex X m z b) (complex.mul s (complex.sub (cdot X z v) (cdot X m v)))
+  unfold cmzt.ex
+  rw [cmzt.cdot_line X z b v s, cmzt.cdot_line X m b v s]
+  ring
+
++ cmzt.an_exp_aff (A B t : ℂ) : is_canalytic_at (fun s => complex.exp (complex.add A (complex.mul s B))) t
+  have hg : ∀ z : ℂ, is_canalytic_at (fun s => complex.add A (complex.mul s B)) z
+    intro z
+    have h1 := is_canalytic_at.const A z
+    have h2 := is_canalytic_at.id z
+    have h3 := is_canalytic_at.mul (fun s => s) (fun _ => B) z h2 (is_canalytic_at.const B z)
+    exact is_canalytic_at.add (fun _ => A) (fun s => complex.mul s B) z h1 h3
+  exact cmt.an_exp (fun s => complex.add A (complex.mul s B)) hg t
+
+-- LINE ANALYTICITY OF AN ABSOLUTELY CONVERGENT FAMILY: if F = ∑_a u_a pointwise, every u_a is analytic along affine
+-- lines and, near every point of every line, the u_a are dominated by a summable majorant, then F is analytic along
+-- every affine line (`ths.fam_deriv` + `hol.entire_analytic`).
++ cmzt.line_an_of_family (P : α → Prop) (u : α → (ℕ → ℂ) → ℂ) (F : (ℕ → ℂ) → ℂ)
+    (hsum : ∀ y : ℕ → ℂ, cfam_sum P (fun a => u a y) (F y))
+    (han : ∀ a, P a → ∀ (b v : ℕ → ℂ) (t : ℂ), is_canalytic_at (fun s => u a (fun p => complex.add (b p) (complex.mul s (v p)))) t)
+    (hbd : ∀ (b v : ℕ → ℂ) (z0 : ℂ), ∃ (mm : α → ℝ) (Bm : ℝ), cfam_abs P (fun a => complex.of_real (mm a)) Bm ∧
+        ∀ a, P a → ∀ s : ℂ, complex.abs (complex.sub s z0) < 1 → complex.abs (u a (fun p => complex.add (b p) (complex.mul s (v p)))) ≤ mm a) :
+    cdo.line_an F
+  intro b v t
+  have hd : ∀ z0 : ℂ, ∃ V : ℂ, has_cderiv_at (fun s => F (fun p => complex.add (b p) (complex.mul s (v p)))) z0 V
+    intro z0
+    obtain ⟨mm, Bm, hm, hb⟩ := hbd b v z0
+    have han2 : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < 1 → is_canalytic_at (fun s => u a (fun p => complex.add (b p) (complex.mul s (v p)))) z
+      intro a ha z hz; exact han a ha b v z
+    have hb2 : ∀ a, P a → ∀ z, complex.abs (complex.sub z z0) < 1 → complex.abs (u a (fun p => complex.add (b p) (complex.mul z (v p)))) ≤ mm a
+      intro a ha z hz; exact hb a ha z hz
+    have hF : ∀ z, complex.abs (complex.sub z z0) < 1 → cfam_sum P (fun a => u a (fun p => complex.add (b p) (complex.mul z (v p)))) (F (fun p => complex.add (b p) (complex.mul z (v p))))
+      intro z hz; exact hsum (fun p => complex.add (b p) (complex.mul z (v p)))
+    have one : (0 : ℝ) < 1 := by norm_num
+    exact ths.fam_deriv P (fun a s => u a (fun p => complex.add (b p) (complex.mul s (v p)))) z0 1 one mm Bm hm han2 hb2 (fun s => F (fun p => complex.add (b p) (complex.mul s (v p)))) hF
+  exact hol.entire_analytic (fun s => F (fun p => complex.add (b p) (complex.mul s (v p)))) hd t
+
+#axioms cmzt.ss_coh
+#axioms cmzt.line_an_of_family
+
+-- |b + s v|₁ ≤ |b|₁ + |s| |v|₁.
++ cmzt.l1_line (X : ℕ) (b v : ℕ → ℂ) (s : ℂ) :
+    cthl.l1 X (fun p => complex.add (b p) (complex.mul s (v p))) ≤ cthl.l1 X b + complex.abs s * cthl.l1 X v
+  unfold cthl.l1
+  have each : ∀ i < X, complex.abs (complex.add (b i) (complex.mul s (v i))) ≤ complex.abs (b i) + complex.abs s * complex.abs (v i)
+    intro i hi
+    have t := complex.abs_add_le (b i) (complex.mul s (v i))
+    rw [complex.abs_mul] at t
+    exact t
+  have s1 := sum_le.real (fun i => complex.abs (complex.add (b i) (complex.mul s (v i)))) (fun i => complex.abs (b i) + complex.abs s * complex.abs (v i)) X each
+  rw [sum_add.real, sum_const_mul.real] at s1
+  exact s1
+
+-- On the disc |s − z0| < 1 the line stays in the ℓ¹-ball of radius |b|₁ + (|z0| + 1)|v|₁.
++ cmzt.l1_disc (X : ℕ) (b v : ℕ → ℂ) (s z0 : ℂ) (hs : complex.abs (complex.sub s z0) < 1) :
+    cthl.l1 X (fun p => complex.add (b p) (complex.mul s (v p))) ≤ cthl.l1 X b + (complex.abs z0 + 1) * cthl.l1 X v
+  have l := cmzt.l1_line X b v s
+  have t := complex.abs_add_le (complex.sub s z0) z0
+  have es : complex.add (complex.sub s z0) z0 = s := by ring
+  rw [es] at t
+  have v0 := cthl.l1_nonneg X v
+  have sb : complex.abs s ≤ complex.abs z0 + 1 := by linarith
+  have m := mul_le_mul_of_nonneg_right.real (complex.abs s) (complex.abs z0 + 1) (cthl.l1 X v) sb v0
+  linarith
+
+-- re of the exponent: Re(⟨z, y⟩ − ⟨m, y⟩ + ⟨z, m⟩ − ⟨m, m⟩/2) ≤ |z|₁ L − |m|²/2 + (L + |z|₁)|m|₁ when |y|₁ ≤ L.
++ cmzt.ex_re_le (X : ℕ) (m z y : ℕ → ℂ) (L : ℝ) (hL : cthl.l1 X y ≤ L) :
+    complex.re (cmzt.ex X m z y) ≤ cthl.l1 X z * L + (-(complex.re (cdot X m m))/2 + (L + cthl.l1 X z) * cthl.l1 X m)
+  have hre : complex.re (cmzt.ex X m z y) = complex.re (cdot X z y) - complex.re (cdot X m y) + complex.re (cdot X z m) - (1/2) * complex.re (cdot X m m)
+    unfold cmzt.ex
+    simp
+    ring
+  have a1 := complex.re_abs_le (cdot X z y)
+  have a2 := complex.re_abs_le (cdot X m y)
+  have a3 := complex.re_abs_le (cdot X z m)
+  have c1 := cthl.cdot_abs_le X z y
+  have c2 := cthl.cdot_abs_le X m y
+  have c3 := cthl.cdot_abs_le X z m
+  have r1 := le_abs_self.real (complex.re (cdot X z y))
+  have r2 := neg_le_abs.real (complex.re (cdot X m y))
+  have r3 := le_abs_self.real (complex.re (cdot X z m))
+  have z0 := cthl.l1_nonneg X z
+  have m0 := cthl.l1_nonneg X m
+  have zL := mul_le_mul_of_nonneg_left.real (cthl.l1 X y) L (cthl.l1 X z) hL z0
+  have mL := mul_le_mul_of_nonneg_left.real (cthl.l1 X y) L (cthl.l1 X m) hL m0
+  have e : (L + cthl.l1 X z) * cthl.l1 X m = cthl.l1 X m * L + cthl.l1 X z * cthl.l1 X m := by ring
+  rw [hre, e]
+  linarith
+
+-- |S_μ e_z (y)| ≤ exp(|z|₁ L) · wt_(L + |z|₁)(μ) for μ ∈ 𝔞₀ⁿ and |y|₁ ≤ L.
++ cmzt.term_abs (N0 d s n : ℕ) (hP : cm_params N0 d) (mu : ℕ → ℂ) (hmu : ctd.lattice d (cm_N1 N0 s) n mu) (z y : ℕ → ℂ) (L : ℝ)
+    (hL : cthl.l1 (euler_totient (cm_N1 N0 s) * n) y ≤ L) :
+    complex.abs (ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) y) ≤
+      exp (cthl.l1 (euler_totient (cm_N1 N0 s) * n) z * L) * cmzt.wt d (cm_N1 N0 s) n (L + cthl.l1 (euler_totient (cm_N1 N0 s) * n) z) mu
+  rw [cmzt.ss_coh, complex.abs_mul, clus.abs_semichar N0 d s n hP mu hmu, complex.abs_exp]
+  unfold cmzt.wt
+  rw [ctn.vac_lattice d (cm_N1 N0 s) n mu hmu, clus.abs_semichar N0 d s n hP mu hmu]
+  have r := cmzt.ex_re_le (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n mu) z y L hL
+  set A := cthl.l1 (euler_totient (cm_N1 N0 s) * n) z * L with hA
+  set G := -(complex.re (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n mu) (ctd.real_image d (cm_N1 N0 s) n mu)))/2 + (L + cthl.l1 (euler_totient (cm_N1 N0 s) * n) z) * cthl.l1 (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n mu) with hG
+  have e1 : exp A * (1 * exp G) = exp (A + G) := by rw [exp_add]; ring
+  have e2 : 1 * exp (complex.re (cmzt.ex (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n mu) z y)) = exp (complex.re (cmzt.ex (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n mu) z y)) := by ring
+  rw [e1, e2]
+  exact (exp_le_exp _ _).mpr r
+
+
+-- ====================================================================================
+-- SECTION 4: THE PERIODISED COHERENT EXPONENTIAL R(y; z) = ∑_(μ ∈ 𝔞₀ⁿ) S_μ e_z (y) IS A STRONG THETA FUNCTION
+-- ====================================================================================
+
++ cmzt.assoc (a b c : ℂ) : complex.mul a (complex.mul b c) = complex.mul (complex.mul a b) c := by ring
+
+-> cmzt.rk (d N1 n : ℕ) (z y : ℕ → ℂ) : ℂ :=
+  cthj.usum (ctd.lattice d N1 n) (fun mu => ctd.signed_shift d N1 n mu (cmzt.coh (euler_totient N1 * n) z) y)
+
+-- The Gaussian majorant K · wt_c is summable over 𝔞₀ⁿ.
++ cmzt.maj_abs (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (K c : ℝ) (hc : 0 ≤ c) :
+    ∃ B : ℝ, cfam_abs (ctd.lattice d (cm_N1 N0 s) n) (fun mu => complex.of_real (K * cmzt.wt d (cm_N1 N0 s) n c mu)) B
+  obtain ⟨B, hB⟩ := cmzt.wt_abs N0 d s n hP hn c hc
+  have sub : ∀ g : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n g → cthj.rat_vec d (cm_N1 N0 s) n g
+    intro g hg; exact hg.1
+  have h1 := cfam_abs.subset (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.lattice d (cm_N1 N0 s) n) (fun g => complex.of_real (cmzt.wt d (cm_N1 N0 s) n c g)) B sub hB
+  have h2 := cfam_abs.const_mul (ctd.lattice d (cm_N1 N0 s) n) (fun g => complex.of_real (cmzt.wt d (cm_N1 N0 s) n c g)) B (complex.of_real K) h1
+  have iff : ∀ g : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n g ↔ ctd.lattice d (cm_N1 N0 s) n g
+    intro g; constructor
+    · intro t; exact t
+    · intro t; exact t
+  have pt : ∀ g : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n g → complex.mul (complex.of_real K) (complex.of_real (cmzt.wt d (cm_N1 N0 s) n c g)) = complex.of_real (K * cmzt.wt d (cm_N1 N0 s) n c g)
+    intro g hg; rw [complex.of_real_mul]
+  have h3 := cfam_abs.congr (ctd.lattice d (cm_N1 N0 s) n) (ctd.lattice d (cm_N1 N0 s) n) (fun g => complex.mul (complex.of_real K) (complex.of_real (cmzt.wt d (cm_N1 N0 s) n c g))) (fun g => complex.of_real (K * cmzt.wt d (cm_N1 N0 s) n c g)) (complex.abs (complex.of_real K) * B) iff pt h2
+  exact ⟨complex.abs (complex.of_real K) * B, h3⟩
+
+-- The family μ ↦ S_μ e_z (y) is absolutely summable over 𝔞₀ⁿ, with sum R(y; z).
++ cmzt.rk_abs (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (z y : ℕ → ℂ) :
+    ∃ B : ℝ, cfam_abs (ctd.lattice d (cm_N1 N0 s) n) (fun mu => ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) y) B
+  have c0 : 0 ≤ cthl.l1 (euler_totient (cm_N1 N0 s) * n) y + cthl.l1 (euler_totient (cm_N1 N0 s) * n) z
+    have a := cthl.l1_nonneg (euler_totient (cm_N1 N0 s) * n) y
+    have b := cthl.l1_nonneg (euler_totient (cm_N1 N0 s) * n) z
+    linarith
+  obtain ⟨B, hB⟩ := cmzt.maj_abs N0 d s n hP hn (exp (cthl.l1 (euler_totient (cm_N1 N0 s) * n) z * cthl.l1 (euler_totient (cm_N1 N0 s) * n) y)) (cthl.l1 (euler_totient (cm_N1 N0 s) * n) y + cthl.l1 (euler_totient (cm_N1 N0 s) * n) z) c0
+  have dom : ∀ mu : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n mu → complex.abs (ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) y) ≤
+      exp (cthl.l1 (euler_totient (cm_N1 N0 s) * n) z * cthl.l1 (euler_totient (cm_N1 N0 s) * n) y) * cmzt.wt d (cm_N1 N0 s) n (cthl.l1 (euler_totient (cm_N1 N0 s) * n) y + cthl.l1 (euler_totient (cm_N1 N0 s) * n) z) mu
+    intro mu hmu
+    have le : cthl.l1 (euler_totient (cm_N1 N0 s) * n) y ≤ cthl.l1 (euler_totient (cm_N1 N0 s) * n) y := by linarith
+    exact cmzt.term_abs N0 d s n hP mu hmu z y (cthl.l1 (euler_totient (cm_N1 N0 s) * n) y) le
+  have ab := cfam_abs.dominated (ctd.lattice d (cm_N1 N0 s) n) (fun mu => ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) y)
+      (fun mu => exp (cthl.l1 (euler_totient (cm_N1 N0 s) * n) z * cthl.l1 (euler_totient (cm_N1 N0 s) * n) y) * cmzt.wt d (cm_N1 N0 s) n (cthl.l1 (euler_totient (cm_N1 N0 s) * n) y + cthl.l1 (euler_totient (cm_N1 N0 s) * n) z) mu) B hB dom
+  exact ⟨B, ab⟩
+
++ cmzt.rk_sum (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (z y : ℕ → ℂ) :
+    cfam_sum (ctd.lattice d (cm_N1 N0 s) n) (fun mu => ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) y) (cmzt.rk d (cm_N1 N0 s) n z y)
+  obtain ⟨B, ab⟩ := cmzt.rk_abs N0 d s n hP hn z y
+  obtain ⟨S, hS⟩ := cfam_abs.exists_sum (ctd.lattice d (cm_N1 N0 s) n) (fun mu => ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) y) B ab
+  have e : cmzt.rk d (cm_N1 N0 s) n z y = S
+    unfold cmzt.rk
+    exact cthj.usum_eq (ctd.lattice d (cm_N1 N0 s) n) (fun mu => ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) y) S hS
+  rw [e]
+  exact hS
+
+-- R(·; z) is analytic along every affine complex line.
++ cmzt.rk_line_an (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (z : ℕ → ℂ) : cdo.line_an (cmzt.rk d (cm_N1 N0 s) n z)
+  have hsum : ∀ y : ℕ → ℂ, cfam_sum (ctd.lattice d (cm_N1 N0 s) n) (fun mu => ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) y) (cmzt.rk d (cm_N1 N0 s) n z y)
+    intro y; exact cmzt.rk_sum N0 d s n hP hn z y
+  have han : ∀ mu : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n mu → ∀ (b v : ℕ → ℂ) (t : ℂ),
+      is_canalytic_at (fun s0 => ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) (fun p => complex.add (b p) (complex.mul s0 (v p)))) t
+    intro mu hmu b v t
+    have fe : (fun s0 => ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) (fun p => complex.add (b p) (complex.mul s0 (v p)))) =
+        (fun s0 => complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) mu))
+          (complex.exp (complex.add (cmzt.ex (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n mu) z b)
+            (complex.mul s0 (complex.sub (cdot (euler_totient (cm_N1 N0 s) * n) z v) (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n mu) v))))))
+      funext s0
+      rw [cmzt.ss_coh, cmzt.ex_line]
+    rw [fe]
+    have a := cmzt.an_exp_aff (cmzt.ex (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n mu) z b) (complex.sub (cdot (euler_totient (cm_N1 N0 s) * n) z v) (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n mu) v)) t
+    exact is_canalytic_at.const_mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) mu)) (fun s0 => complex.exp (complex.add (cmzt.ex (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n mu) z b) (complex.mul s0 (complex.sub (cdot (euler_totient (cm_N1 N0 s) * n) z v) (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n mu) v))))) t a
+  have hbd : ∀ (b v : ℕ → ℂ) (z0 : ℂ), ∃ (mm : (ℕ → ℂ) → ℝ) (Bm : ℝ), cfam_abs (ctd.lattice d (cm_N1 N0 s) n) (fun a => complex.of_real (mm a)) Bm ∧
+      ∀ a, ctd.lattice d (cm_N1 N0 s) n a → ∀ s0 : ℂ, complex.abs (complex.sub s0 z0) < 1 →
+        complex.abs (ctd.signed_shift d (cm_N1 N0 s) n a (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) (fun p => complex.add (b p) (complex.mul s0 (v p)))) ≤ mm a
+    intro b v z0
+    have L0 : 0 ≤ cthl.l1 (euler_totient (cm_N1 N0 s) * n) b + (complex.abs z0 + 1) * cthl.l1 (euler_totient (cm_N1 N0 s) * n) v
+      have a1 := cthl.l1_nonneg (euler_totient (cm_N1 N0 s) * n) b
+      have a2 := cthl.l1_nonneg (euler_totient (cm_N1 N0 s) * n) v
+      have a3 := complex.abs_nonneg z0
+      have a4 := mul_nonneg.real (complex.abs z0 + 1) (cthl.l1 (euler_totient (cm_N1 N0 s) * n) v) (by linarith) a2
+      linarith
+    have c0 : 0 ≤ (cthl.l1 (euler_totient (cm_N1 N0 s) * n) b + (complex.abs z0 + 1) * cthl.l1 (euler_totient (cm_N1 N0 s) * n) v) + cthl.l1 (euler_totient (cm_N1 N0 s) * n) z
+      have a := cthl.l1_nonneg (euler_totient (cm_N1 N0 s) * n) z
+      linarith
+    obtain ⟨B, hB⟩ := cmzt.maj_abs N0 d s n hP hn (exp (cthl.l1 (euler_totient (cm_N1 N0 s) * n) z * (cthl.l1 (euler_totient (cm_N1 N0 s) * n) b + (complex.abs z0 + 1) * cthl.l1 (euler_totient (cm_N1 N0 s) * n) v))) ((cthl.l1 (euler_totient (cm_N1 N0 s) * n) b + (complex.abs z0 + 1) * cthl.l1 (euler_totient (cm_N1 N0 s) * n) v) + cthl.l1 (euler_totient (cm_N1 N0 s) * n) z) c0
+    refine ⟨fun mu => exp (cthl.l1 (euler_totient (cm_N1 N0 s) * n) z * (cthl.l1 (euler_totient (cm_N1 N0 s) * n) b + (complex.abs z0 + 1) * cthl.l1 (euler_totient (cm_N1 N0 s) * n) v)) * cmzt.wt d (cm_N1 N0 s) n ((cthl.l1 (euler_totient (cm_N1 N0 s) * n) b + (complex.abs z0 + 1) * cthl.l1 (euler_totient (cm_N1 N0 s) * n) v) + cthl.l1 (euler_totient (cm_N1 N0 s) * n) z) mu, B, hB, ?_⟩
+    intro mu hmu s0 hs0
+    have hL := cmzt.l1_disc (euler_totient (cm_N1 N0 s) * n) b v s0 z0 hs0
+    exact cmzt.term_abs N0 d s n hP mu hmu z (fun p => complex.add (b p) (complex.mul s0 (v p))) (cthl.l1 (euler_totient (cm_N1 N0 s) * n) b + (complex.abs z0 + 1) * cthl.l1 (euler_totient (cm_N1 N0 s) * n) v) hL
+  exact cmzt.line_an_of_family (ctd.lattice d (cm_N1 N0 s) n) (fun mu y => ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) y) (cmzt.rk d (cm_N1 N0 s) n z) hsum han hbd
+
+-- R(·; z) depends only on the coordinates p < X.
++ cmzt.rk_loc (d N1 n : ℕ) (z : ℕ → ℂ) : cdo.loc (euler_totient N1 * n) (cmzt.rk d N1 n z)
+  intro y y' h
+  unfold cmzt.rk
+  apply cthj.usum_congr
+  intro mu hmu
+  rw [cmzt.ss_coh, cmzt.ss_coh]
+  unfold cmzt.ex
+  rw [cdot.congr_right (euler_totient N1 * n) z y y' h, cdot.congr_right (euler_totient N1 * n) (ctd.real_image d N1 n mu) y y' h]
+
+-- S_g R(·; z) = R(·; z) for g ∈ 𝔞₀ⁿ (S_g S_μ = S_(g+μ) on 𝔞₀ⁿ, `ctd.signed_shift_add`, and reindexing).
++ cmzt.rk_inv (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (z g : ℕ → ℂ) (hg : ctd.lattice d (cm_N1 N0 s) n g) (y : ℕ → ℂ) :
+    ctd.signed_shift d (cm_N1 N0 s) n g (cmzt.rk d (cm_N1 N0 s) n z) y = cmzt.rk d (cm_N1 N0 s) n z y
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have grp := ctd.lattice_subgroup d (cm_N1 N0 s) n hF
+  have e1 : ∀ F : (ℕ → ℂ) → ℂ, ctd.signed_shift d (cm_N1 N0 s) n g F y =
+      complex.mul (complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g))
+        (complex.exp (complex.neg (complex.add (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n g) y) (complex.mul (complex.of_real (1/2)) (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n g) (ctd.real_image d (cm_N1 N0 s) n g)))))))
+        (F (fun p => complex.add (y p) (ctd.real_image d (cm_N1 N0 s) n g p)))
+    intro F
+    rw [ctd.signed_shift_def]
+    unfold ctd.rat_shift ctd.shift
+    rw [cmzt.assoc]
+  rw [e1 (cmzt.rk d (cm_N1 N0 s) n z)]
+  have hs := cmzt.rk_sum N0 d s n hP hn z (fun p => complex.add (y p) (ctd.real_image d (cm_N1 N0 s) n g p))
+  set c := complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g))
+        (complex.exp (complex.neg (complex.add (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n g) y) (complex.mul (complex.of_real (1/2)) (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n g) (ctd.real_image d (cm_N1 N0 s) n g)))))) with hc
+  have um := cmzt.usum_mul (ctd.lattice d (cm_N1 N0 s) n) (fun mu => ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) (fun p => complex.add (y p) (ctd.real_image d (cm_N1 N0 s) n g p))) c (cmzt.rk d (cm_N1 N0 s) n z (fun p => complex.add (y p) (ctd.real_image d (cm_N1 N0 s) n g p))) hs
+  have r1 : cmzt.rk d (cm_N1 N0 s) n z (fun p => complex.add (y p) (ctd.real_image d (cm_N1 N0 s) n g p)) = cthj.usum (ctd.lattice d (cm_N1 N0 s) n) (fun mu => ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) (fun p => complex.add (y p) (ctd.real_image d (cm_N1 N0 s) n g p)))
+    unfold cmzt.rk
+    trivial
+  rw [r1, ← um]
+  have pt : ∀ mu : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n mu →
+      complex.mul c (ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) (fun p => complex.add (y p) (ctd.real_image d (cm_N1 N0 s) n g p))) =
+        ctd.signed_shift d (cm_N1 N0 s) n (fun i => complex.add (g i) (mu i)) (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) y
+    intro mu hmu
+    rw [ctd.signed_shift_add N0 d s n hP g mu hg hmu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) y, e1 (ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z))]
+  rw [cthj.usum_congr (ctd.lattice d (cm_N1 N0 s) n) (fun mu => complex.mul c (ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) (fun p => complex.add (y p) (ctd.real_image d (cm_N1 N0 s) n g p)))) (fun mu => ctd.signed_shift d (cm_N1 N0 s) n (fun i => complex.add (g i) (mu i)) (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) y) pt]
+  have pu : ∀ a : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n a → ctd.lattice d (cm_N1 N0 s) n (fun i => complex.add (g i) (a i))
+    intro a ha; exact grp.add g a hg ha
+  have pv : ∀ a : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n a → ctd.lattice d (cm_N1 N0 s) n (fun i => complex.add (complex.neg (g i)) (a i))
+    intro a ha; exact grp.add (fun p => complex.neg (g p)) a (grp.neg g hg) ha
+  have uv : ∀ a : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n a → (fun i => complex.add (g i) (complex.add (complex.neg (g i)) (a i))) = a
+    intro a ha; funext i; ring
+  have vu : ∀ a : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n a → (fun i => complex.add (complex.neg (g i)) (complex.add (g i) (a i))) = a
+    intro a ha; funext i; ring
+  have re := ctd.usum_reindex (ctd.lattice d (cm_N1 N0 s) n) (fun mu => ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) z) y)
+      (fun a i => complex.add (g i) (a i)) (fun a i => complex.add (complex.neg (g i)) (a i)) pu pv uv vu
+  unfold cmzt.rk
+  rw [re]
+
+-- R(·; z) is a strong theta function for 𝔞₀ⁿ.
++ cmzt.rk_strong (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (z : ℕ → ℂ) :
+    cdo.is_theta_function d (cm_N1 N0 s) n (ctd.lattice d (cm_N1 N0 s) n) (cmzt.rk d (cm_N1 N0 s) n z)
+  have hinv : ∀ g : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n g → ∀ y : ℕ → ℂ, ctd.signed_shift d (cm_N1 N0 s) n g (cmzt.rk d (cm_N1 N0 s) n z) y = cmzt.rk d (cm_N1 N0 s) n z y
+    intro g hg y; exact cmzt.rk_inv N0 d s n hP hn z g hg y
+  exact cdo.is_theta_function.mk d (cm_N1 N0 s) n (ctd.lattice d (cm_N1 N0 s) n) (cmzt.rk d (cm_N1 N0 s) n z) (cmzt.rk_line_an N0 d s n hP hn z) (cmzt.rk_loc d (cm_N1 N0 s) n z) hinv
+
+
+-- ====================================================================================
+-- SECTION 5: THE DOUBLING IDENTITY Θ(y) · conj Θ(z) = Θ(0) · R(y; z)   (Θ = Θ_vac = `ctd.theta … vac`)
+-- Both y ↦ Θ(y) and y ↦ R(y; z) are strong theta functions for 𝔞₀ⁿ (`ctn.theta_vac_strong` with the chart
+-- `ccl.charted_vacuum`, and `cmzt.rk_strong`), so R(·; z) = c(z) Θ by dimension one (`cdo.dim_one_multiple`) when Θ ≢ 0;
+-- at y = 0, R(0; z) = conj Θ(z) (`cmzt.rk_zero`) gives conj Θ(z) = c(z) Θ(0).  No Poisson summation is used.
+-- ====================================================================================
+
++ cmzt.usum_iff (P Q : α → Prop) (f g : α → ℂ) (hPQ : ∀ a, P a ↔ Q a) (hfg : ∀ a, P a → f a = g a) :
+    cthj.usum P f = cthj.usum Q g
+  by_cases ex : ∃ S : ℂ, cfam_sum P f S
+  · obtain ⟨S, hS⟩ := ex
+    have h2 := cfam_sum.congr P Q f g S hPQ hfg hS
+    rw [cthj.usum_eq P f S hS, cthj.usum_eq Q g S h2]
+  · have nx : ¬ (∃ S : ℂ, cfam_sum Q g S)
+      intro h
+      obtain ⟨S, hS⟩ := h
+      have hQP : ∀ a, Q a ↔ P a
+        intro a; constructor
+        · intro t; exact (hPQ a).mpr t
+        · intro t; exact (hPQ a).mp t
+      have hgf : ∀ a, Q a → g a = f a
+        intro a ha; rw [hfg a ((hPQ a).mpr ha)]
+      exact ex ⟨S, cfam_sum.congr Q P g f S hQP hgf hS⟩
+    rw [cthj.usum_not P f ex, cthj.usum_not Q g nx]
+
++ cmzt.fv_exp (X : ℕ) (m : ℕ → ℂ) : fock.vacuum X m = complex.exp (complex.neg (complex.mul (complex.of_real (1/2)) (cdot X m m)))
+  have him := cdot.self_im X m
+  unfold fock.vacuum
+  apply complex.ext
+  · simp [him]
+    have e : 0 - (1/2 * complex.re (cdot X m m) - 0) = -complex.re (cdot X m m) / 2 := by ring
+    rw [e, cos_zero]
+    ring
+  · simp [him]
+    rw [sin_zero]
+    ring
+
++ cmzt.fv_conj (X : ℕ) (m : ℕ → ℂ) : complex.conj (fock.vacuum X m) = fock.vacuum X m
+  unfold fock.vacuum
+  rw [complex.conj_of_real]
+
++ cmzt.cdot_zero (X : ℕ) (m : ℕ → ℂ) : cdot X m (fun _ => complex.zero) = complex.zero
+  unfold cdot
+  apply csum.zero_of_all_zero
+  intro i hi
+  rw [complex.mul_zero]
+
+-- The semicharacter is real on 𝔞₀ⁿ (χ² = 1 and |χ| = 1).
++ cmzt.semichar_conj (N0 d s n : ℕ) (hP : cm_params N0 d) (g : ℕ → ℂ) (hg : ctd.lattice d (cm_N1 N0 s) n g) :
+    complex.conj (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g)) = ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g)
+  have sq := ctd.semichar_sq N0 d s n hP g hg
+  have un := cof.semichar_unit d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g)
+  set c := ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g) with hc
+  calc complex.conj c = complex.mul (complex.conj c) (complex.mul c c) := by rw [sq, complex.mul_one]
+    _ = complex.mul (complex.mul (complex.conj c) c) c := by ring
+    _ = c := by rw [un, complex.one_mul]
+
+-- R(0; z) = conj Θ(z).
++ cmzt.rk_zero (N0 d s n : ℕ) (hP : cm_params N0 d) (z : ℕ → ℂ) :
+    cmzt.rk d (cm_N1 N0 s) n z (fun _ => complex.zero) = complex.conj (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) z)
+  rw [cswt.theta_series, ← cswt.usum_conj]
+  have zero : ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → ¬ (∀ i < n, ctf.in_lattice d (cm_N1 N0 s) (g i)) →
+      complex.conj (complex.mul (cthl.kernel (euler_totient (cm_N1 N0 s) * n) z (ctd.real_image d (cm_N1 N0 s) n g)) (cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g))) = complex.zero
+    intro g hg hno
+    have nl : ¬ ctd.lattice d (cm_N1 N0 s) n g
+      intro h; exact hno h.2
+    rw [ctn.vac_off d (cm_N1 N0 s) n g hg nl, complex.mul_zero, cswt.conj_zero]
+  rw [cmzt.usum_restrict (cthj.rat_vec d (cm_N1 N0 s) n) (fun g => ∀ i < n, ctf.in_lattice d (cm_N1 N0 s) (g i))
+      (fun g => complex.conj (complex.mul (cthl.kernel (euler_totient (cm_N1 N0 s) * n) z (ctd.real_image d (cm_N1 N0 s) n g)) (cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g)))) zero]
+  unfold cmzt.rk
+  apply cmzt.usum_iff
+  · intro a; constructor
+    · intro h; exact h
+    · intro h; exact h
+  · intro g hg
+    rw [cmzt.ss_coh, ctn.vac_lattice d (cm_N1 N0 s) n g hg]
+    unfold cthl.kernel
+    rw [complex.conj_mul, complex.conj_mul, cmzt.fv_conj, cof.conj_exp, cdot.conj_symm, cmzt.semichar_conj N0 d s n hP g hg, cmzt.fv_exp, ← complex.exp_add]
+    unfold cmzt.ex
+    rw [cmzt.cdot_zero (euler_totient (cm_N1 N0 s) * n) z, cmzt.cdot_zero (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n g)]
+    have e : complex.add (complex.sub complex.zero complex.zero) (complex.sub (cdot (euler_totient (cm_N1 N0 s) * n) z (ctd.real_image d (cm_N1 N0 s) n g)) (complex.mul (complex.of_real (1/2)) (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n g) (ctd.real_image d (cm_N1 N0 s) n g)))) =
+        complex.add (complex.neg (complex.mul (complex.of_real (1/2)) (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n g) (ctd.real_image d (cm_N1 N0 s) n g)))) (cdot (euler_totient (cm_N1 N0 s) * n) z (ctd.real_image d (cm_N1 N0 s) n g))
+      ring
+    rw [e, complex.mul_comm]
+
+-- THE DOUBLING IDENTITY (unconditional, 1 ≤ n): Θ(y) · conj Θ(z) = Θ(0) · ∑_(μ ∈ 𝔞₀ⁿ) S_μ e_z (y).
++ cmzt.theta_mul_conj (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (y z : ℕ → ℂ) :
+    complex.mul (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y) (complex.conj (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) z)) =
+      complex.mul (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ => complex.zero)) (cmzt.rk d (cm_N1 N0 s) n z y)
+  have hstrong := ctn.theta_vac_strong N0 d s n hP (ccl.charted_vacuum N0 d s n hP hn)
+  by_cases hne : ∃ w : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) w ≠ complex.zero
+  · obtain ⟨c, hc⟩ := cdo.dim_one_multiple N0 d s n hP (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) (cmzt.rk d (cm_N1 N0 s) n z) hstrong (cmzt.rk_strong N0 d s n hP hn z) hne
+    have h0 := hc (fun _ => complex.zero)
+    rw [cmzt.rk_zero N0 d s n hP z] at h0
+    rw [hc y, h0]
+    ring
+  · have all : ∀ w : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) w = complex.zero
+      intro w; by_contra h; exact hne ⟨w, h⟩
+    rw [all y, all (fun _ => complex.zero), complex.zero_mul, complex.zero_mul]
+
+
+-- ====================================================================================
+-- SECTION 6: THE MIXED MODEL OF THE DOUBLED VACUUM — ZERO TERM, MIXED TERMS, THETA EXPANSION (M1, M2)
+-- W = V ⊕ V⁻, θ_W(vac_W)(y, y') = Θ(y) conj Θ(y') (`cswt.theta_W_vac`).  ZT(y, y') = Θ(0) e^⟨y', y⟩ (`cmzt.zt`); the mixed
+-- term at ξ ∈ Y(E) = Eⁿ is Θ(0) S_(2ξ) e_(y') (y) when 2ξ ∈ 𝔞₀ⁿ and 0 otherwise (`cmzt.mixed`).
+-- ====================================================================================
+
+-> cmzt.theta0 (d N1 n : ℕ) : ℂ := ctd.theta d N1 n (cm_adelic.vacuum d N1 n) (fun _ => complex.zero)
+
+-> cmzt.zt (d N1 n : ℕ) (y y' : ℕ → ℂ) : ℂ := complex.mul (cmzt.theta0 d N1 n) (cmzt.coh (euler_totient N1 * n) y' y)
+
+-> cmzt.dbl (xi : ℕ → ℂ) (i : ℕ) : ℂ := complex.add (xi i) (xi i)
+
+-> cmzt.mixed (d N1 n : ℕ) (xi y y' : ℕ → ℂ) : ℂ :=
+  if ctd.lattice d N1 n (cmzt.dbl xi) then complex.mul (cmzt.theta0 d N1 n) (ctd.signed_shift d N1 n (cmzt.dbl xi) (cmzt.coh (euler_totient N1 * n) y') y) else complex.zero
+
++ cmzt.theta_W_vac_rk (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (y y' : ℕ → ℂ) :
+    cswt.theta_W d (cm_N1 N0 s) n (cswt.vac_W d (cm_N1 N0 s) n) y y' = complex.mul (cmzt.theta0 d (cm_N1 N0 s) n) (cmzt.rk d (cm_N1 N0 s) n y' y)
+  rw [cswt.theta_W_vac]
+  unfold cmzt.theta0
+  exact cmzt.theta_mul_conj N0 d s n hP hn y y'
+
++ cmzt.half_dbl (x : ℂ) : complex.add (complex.mul chsp.half x) (complex.mul chsp.half x) = x
+  unfold chsp.half
+  apply complex.ext <;> simp <;> ring
+
++ cmzt.cancel_dbl (a b : ℂ) (h : complex.add a a = complex.add b b) : a = b
+  have ea : a = complex.mul chsp.half (complex.add a a)
+    unfold chsp.half
+    apply complex.ext <;> simp <;> ring
+  have eb : b = complex.mul chsp.half (complex.add b b)
+    unfold chsp.half
+    apply complex.ext <;> simp <;> ring
+  rw [ea, eb, h]
+
+-- M2 FOR THE DOUBLED VACUUM (THETA EXPANSION, Lean `hasSum_theta_mixedTerm` for vac ⊠ vac⁻): the family of mixed
+-- terms over Y(E) = Eⁿ sums (unordered, absolutely) to θ_W(vac_W)(y, y').
++ cmzt.mixed_sum (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (y y' : ℕ → ℂ) :
+    cfam_sum (cthj.rat_vec d (cm_N1 N0 s) n) (fun xi => cmzt.mixed d (cm_N1 N0 s) n xi y y') (cswt.theta_W d (cm_N1 N0 s) n (cswt.vac_W d (cm_N1 N0 s) n) y y')
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have fld := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  rw [cmzt.theta_W_vac_rk N0 d s n hP hn y y']
+  have zero : ∀ xi : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n xi → ¬ ctd.lattice d (cm_N1 N0 s) n (cmzt.dbl xi) → cmzt.mixed d (cm_N1 N0 s) n xi y y' = complex.zero
+    intro xi hx hno
+    unfold cmzt.mixed
+    rw [if_neg hno]
+  have hs := cmzt.rk_sum N0 d s n hP hn y' y
+  have hs2 := cfam_sum.const_mul (ctd.lattice d (cm_N1 N0 s) n) (fun mu => ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) y') y) (cmzt.rk d (cm_N1 N0 s) n y' y) (cmzt.theta0 d (cm_N1 N0 s) n) hs
+  have hin : ∀ xi : ℕ → ℂ, (cthj.rat_vec d (cm_N1 N0 s) n xi ∧ ctd.lattice d (cm_N1 N0 s) n (cmzt.dbl xi)) → ctd.lattice d (cm_N1 N0 s) n (cmzt.dbl xi)
+    intro xi hx; exact hx.2
+  have hinj : ∀ xi xi' : ℕ → ℂ, (cthj.rat_vec d (cm_N1 N0 s) n xi ∧ ctd.lattice d (cm_N1 N0 s) n (cmzt.dbl xi)) → (cthj.rat_vec d (cm_N1 N0 s) n xi' ∧ ctd.lattice d (cm_N1 N0 s) n (cmzt.dbl xi')) → cmzt.dbl xi = cmzt.dbl xi' → xi = xi'
+    intro xi xi' hx hx' e
+    funext i
+    have ei : cmzt.dbl xi i = cmzt.dbl xi' i := by rw [e]
+    unfold cmzt.dbl at ei
+    exact cmzt.cancel_dbl (xi i) (xi' i) ei
+  have hhalf := chsp.half_mem (cm_field d (cm_N1 N0 s)) fld
+  have hsurj : ∀ mu : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n mu → ∃ xi : ℕ → ℂ, (cthj.rat_vec d (cm_N1 N0 s) n xi ∧ ctd.lattice d (cm_N1 N0 s) n (cmzt.dbl xi)) ∧ cmzt.dbl xi = mu
+    intro mu hmu
+    have hdm : cmzt.dbl (fun i => complex.mul chsp.half (mu i)) = mu
+      funext i
+      unfold cmzt.dbl
+      exact cmzt.half_dbl (mu i)
+    refine ⟨fun i => complex.mul chsp.half (mu i), ⟨⟨?_, ?_⟩, ?_⟩, hdm⟩
+    · intro i hi; exact fld.1.2.2.2.2 chsp.half (mu i) hhalf (hmu.1.1 i hi)
+    · intro i hi; rw [hmu.1.2 i hi, complex.mul_zero]
+    · rw [hdm]; exact hmu
+  have r := cfam_sum.reindex (fun xi => cthj.rat_vec d (cm_N1 N0 s) n xi ∧ ctd.lattice d (cm_N1 N0 s) n (cmzt.dbl xi)) (ctd.lattice d (cm_N1 N0 s) n) cmzt.dbl hin hinj hsurj
+      (fun mu => complex.mul (cmzt.theta0 d (cm_N1 N0 s) n) (ctd.signed_shift d (cm_N1 N0 s) n mu (cmzt.coh (euler_totient (cm_N1 N0 s) * n) y') y)) (complex.mul (cmzt.theta0 d (cm_N1 N0 s) n) (cmzt.rk d (cm_N1 N0 s) n y' y)) hs2
+  have r2 : cfam_sum (fun xi => cthj.rat_vec d (cm_N1 N0 s) n xi ∧ ctd.lattice d (cm_N1 N0 s) n (cmzt.dbl xi)) (fun xi => cmzt.mixed d (cm_N1 N0 s) n xi y y') (complex.mul (cmzt.theta0 d (cm_N1 N0 s) n) (cmzt.rk d (cm_N1 N0 s) n y' y))
+    apply cfam_sum.congr (fun xi => cthj.rat_vec d (cm_N1 N0 s) n xi ∧ ctd.lattice d (cm_N1 N0 s) n (cmzt.dbl xi)) (fun xi => cthj.rat_vec d (cm_N1 N0 s) n xi ∧ ctd.lattice d (cm_N1 N0 s) n (cmzt.dbl xi))
+        (fun xi => complex.mul (cmzt.theta0 d (cm_N1 N0 s) n) (ctd.signed_shift d (cm_N1 N0 s) n (cmzt.dbl xi) (cmzt.coh (euler_totient (cm_N1 N0 s) * n) y') y)) (fun xi => cmzt.mixed d (cm_N1 N0 s) n xi y y')
+    · intro a; constructor
+      · intro t; exact t
+      · intro t; exact t
+    · intro a ha
+      unfold cmzt.mixed
+      rw [if_pos ha.2]
+    · exact r
+  exact (cfam_sum.restrict_zero_terms (cthj.rat_vec d (cm_N1 N0 s) n) (fun xi => ctd.lattice d (cm_N1 N0 s) n (cmzt.dbl xi)) (fun xi => cmzt.mixed d (cm_N1 N0 s) n xi y y') (complex.mul (cmzt.theta0 d (cm_N1 N0 s) n) (cmzt.rk d (cm_N1 N0 s) n y' y)) zero).mpr r2
+
+--   θ_W(vac_W)(y, y') = ∑_(ξ ∈ Y(E)) mixed_ξ(y, y')   (unordered sum `cthj.usum`, the shape of cmsl's hypothesis `hexp`).
++ cmzt.theta_W_vac_expansion (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (y y' : ℕ → ℂ) :
+    cswt.theta_W d (cm_N1 N0 s) n (cswt.vac_W d (cm_N1 N0 s) n) y y' = cthj.usum (cthj.rat_vec d (cm_N1 N0 s) n) (fun xi => cmzt.mixed d (cm_N1 N0 s) n xi y y')
+  rw [cthj.usum_eq (cthj.rat_vec d (cm_N1 N0 s) n) (fun xi => cmzt.mixed d (cm_N1 N0 s) n xi y y') (cswt.theta_W d (cm_N1 N0 s) n (cswt.vac_W d (cm_N1 N0 s) n) y y') (cmzt.mixed_sum N0 d s n hP hn y y')]
+
+-- The same for cmsl's θ_W[Φ](F) with Φ = arch_W(y, y'), F = vac_W.
++ cmzt.theta_gen_vac_expansion (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (y y' : ℕ → ℂ) :
+    cmsl.theta_gen d (cm_N1 N0 s) n (cswt.arch_W d (cm_N1 N0 s) n y y') (cswt.vac_W d (cm_N1 N0 s) n) = cthj.usum (cthj.rat_vec d (cm_N1 N0 s) n) (fun xi => cmzt.mixed d (cm_N1 N0 s) n xi y y')
+  rw [← cmsl.theta_W_gen d (cm_N1 N0 s) n (cswt.vac_W d (cm_N1 N0 s) n) y y']
+  exact cmzt.theta_W_vac_expansion N0 d s n hP hn y y'
+
+
+-- ====================================================================================
+-- SECTION 7: ZT IS THE X-MEAN — TRANSLATIONS IN THE FOCK PARAMETERS (M1)
+-- The archimedean Heisenberg translation by xb = (b, b) ∈ X(ℝ) (resp. yc = (c, −c) ∈ Y(ℝ)) acts on functions Ψ(y, y') of
+-- the Fock parameters of W by `cmzt.xtr` (resp. `cmzt.ytr`); on box theta functions F(y) conj G(y') it is T_b ⊗ conj T_b
+-- (`cmzt.xtr_box`, T = `ctd.shift`, so for rational b it is θ_W of the finite translate ϱ(α⁻¹b) f ⊠ conj ϱ(α⁻¹b) g by
+-- `ctd.entire_theta_rho`).  The expansion of `cmzt.mixed_sum` is the Fourier expansion of b ↦ xtr_b θ_W in the characters
+-- b ↦ e(R(b, 2ξ)) of X(ℝ)/𝔞₀ⁿ (`cmzt.xtr_expansion`), ZT is its trivial-character component (`cmzt.mixed_zero`) and is
+-- X-invariant (`cmzt.zt_xtr`, cmsl's `hk`), and each mixed term is χ(2ξ) times the Y-translate of ZT (`cmzt.mixed_ytr`).
+-- ====================================================================================
+
+-> cmzt.xtr (X : ℕ) (b : ℕ → ℂ) (Psi : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (y y' : ℕ → ℂ) : ℂ :=
+  complex.mul (complex.exp (complex.neg (complex.add (complex.add (cdot X b y) (cdot X y' b)) (cdot X b b))))
+    (Psi (fun p => complex.add (y p) (b p)) (fun p => complex.add (y' p) (b p)))
+
+-> cmzt.ytr (X : ℕ) (c : ℕ → ℂ) (Psi : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (y y' : ℕ → ℂ) : ℂ :=
+  complex.mul (complex.exp (complex.sub (complex.sub (cdot X y' c) (cdot X c y)) (cdot X c c)))
+    (Psi (fun p => complex.add (y p) (c p)) (fun p => complex.sub (y' p) (c p)))
+
++ cmzt.mul_exp_congr (T A B : ℂ) (h : A = B) : complex.mul T (complex.exp A) = complex.mul T (complex.exp B)
+  rw [h]
+
++ cmzt.cdot_zero_left (X : ℕ) (y : ℕ → ℂ) : cdot X (fun _ => complex.zero) y = complex.zero
+  unfold cdot
+  apply csum.zero_of_all_zero
+  intro i hi
+  rw [cswt.conj_zero, complex.zero_mul]
+
++ cmzt.ri_zero (d N1 n : ℕ) (hF : ctp.field_ok d N1) : ctd.real_image d N1 n (fun _ => complex.zero) = (fun _ => complex.zero)
+  funext p
+  unfold ctd.real_image
+  by_cases hp : p < euler_totient N1 * n
+  · rw [if_pos hp]
+    have cp := ctd.coord_place d N1 n p hp
+    have pa := (ctp.place_spec N1 (p / n) cp.1).2.1
+    unfold ctp.coord ctp.emb
+    rw [cm_gal.map_zero d N1 (ctp.place N1 (p / n)) hF.prime hF.d4 hF.N1_pos hF.not_dvd pa, complex.mul_zero]
+  · rw [if_neg hp]
+
+-- On box theta functions, xtr_b = T_b ⊗ conj T_b.
++ cmzt.xtr_box (X : ℕ) (b : ℕ → ℂ) (F G : (ℕ → ℂ) → ℂ) (y y' : ℕ → ℂ) :
+    cmzt.xtr X b (fun u u' => complex.mul (F u) (complex.conj (G u'))) y y' = complex.mul (ctd.shift X b F y) (complex.conj (ctd.shift X b G y'))
+  unfold cmzt.xtr
+  rw [ctd.shift_def, ctd.shift_def, complex.conj_mul, cof.conj_exp]
+  have c0 : ∀ A C : ℂ, complex.conj (complex.neg (complex.add A (complex.mul (complex.of_real (1/2)) C))) = complex.neg (complex.add (complex.conj A) (complex.mul (complex.of_real (1/2)) (complex.conj C)))
+    intro A C
+    apply complex.ext <;> simp <;> ring
+  rw [c0, cdot.conj_symm, cdot.conj_symm]
+  have ee : complex.exp (complex.neg (complex.add (complex.add (cdot X b y) (cdot X y' b)) (cdot X b b))) =
+      complex.mul (complex.exp (complex.neg (complex.add (cdot X b y) (complex.mul (complex.of_real (1/2)) (cdot X b b))))) (complex.exp (complex.neg (complex.add (cdot X y' b) (complex.mul (complex.of_real (1/2)) (cdot X b b)))))
+    rw [← complex.exp_add]
+    have arg : complex.neg (complex.add (complex.add (cdot X b y) (cdot X y' b)) (cdot X b b)) =
+        complex.add (complex.neg (complex.add (cdot X b y) (complex.mul (complex.of_real (1/2)) (cdot X b b)))) (complex.neg (complex.add (cdot X y' b) (complex.mul (complex.of_real (1/2)) (cdot X b b))))
+      apply complex.ext <;> simp <;> ring
+    rw [arg]
+  rw [ee]
+  ring
+
+-- ZT is invariant under every archimedean X-translation (cmsl's hypothesis `hk`, here for all b ∈ X(ℝ)).
++ cmzt.zt_xtr (d N1 n : ℕ) (b y y' : ℕ → ℂ) : cmzt.xtr (euler_totient N1 * n) b (cmzt.zt d N1 n) y y' = cmzt.zt d N1 n y y'
+  unfold cmzt.xtr cmzt.zt cmzt.coh
+  rw [cdot.add_left, cdot.add_right, cdot.add_right]
+  have e : ∀ P Q T : ℂ, complex.mul (complex.exp P) (complex.mul T (complex.exp Q)) = complex.mul T (complex.exp (complex.add P Q))
+    intro P Q T; rw [complex.exp_add]; ring
+  rw [e]
+  apply cmzt.mul_exp_congr
+  ring
+
+-- The ξ-term of the expansion is an eigenfunction of the X-translations with character b ↦ e(R(b, 2ξ)).
++ cmzt.ss_xtr (d N1 n : ℕ) (mu b y y' : ℕ → ℂ) (c : ℂ) :
+    complex.mul (complex.exp (complex.neg (complex.add (complex.add (cdot (euler_totient N1 * n) b y) (cdot (euler_totient N1 * n) y' b)) (cdot (euler_totient N1 * n) b b))))
+      (complex.mul c (ctd.signed_shift d N1 n mu (cmzt.coh (euler_totient N1 * n) (fun p => complex.add (y' p) (b p))) (fun p => complex.add (y p) (b p)))) =
+    complex.mul (ctd.comm (euler_totient N1 * n) b (ctd.real_image d N1 n mu)) (complex.mul c (ctd.signed_shift d N1 n mu (cmzt.coh (euler_totient N1 * n) y') y))
+  rw [cmzt.ss_coh, cmzt.ss_coh]
+  unfold cmzt.ex ctd.comm
+  rw [cdot.add_left, cdot.add_right, cdot.add_right, cdot.add_right, cdot.add_left]
+  have e : ∀ P Q c0 s0 : ℂ, complex.mul (complex.exp P) (complex.mul c0 (complex.mul s0 (complex.exp Q))) = complex.mul (complex.mul c0 s0) (complex.exp (complex.add P Q))
+    intro P Q c0 s0; rw [complex.exp_add]; ring
+  rw [e, e]
+  apply cmzt.mul_exp_congr
+  ring
+
++ cmzt.mixed_xtr (d N1 n : ℕ) (xi b y y' : ℕ → ℂ) :
+    cmzt.xtr (euler_totient N1 * n) b (cmzt.mixed d N1 n xi) y y' =
+      complex.mul (ctd.comm (euler_totient N1 * n) b (ctd.real_image d N1 n (cmzt.dbl xi))) (cmzt.mixed d N1 n xi y y')
+  by_cases h : ctd.lattice d N1 n (cmzt.dbl xi)
+  · unfold cmzt.xtr cmzt.mixed
+    rw [if_pos h, if_pos h]
+    exact cmzt.ss_xtr d N1 n (cmzt.dbl xi) b y y' (cmzt.theta0 d N1 n)
+  · unfold cmzt.xtr cmzt.mixed
+    rw [if_neg h, if_neg h, complex.mul_zero, complex.mul_zero]
+
+-- The mixed term at ξ = 0 is ZT.
++ cmzt.mixed_zero (N0 d s n : ℕ) (hP : cm_params N0 d) (y y' : ℕ → ℂ) :
+    cmzt.mixed d (cm_N1 N0 s) n (fun _ => complex.zero) y y' = cmzt.zt d (cm_N1 N0 s) n y y'
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have grp := ctd.lattice_subgroup d (cm_N1 N0 s) n hF
+  have dz : cmzt.dbl (fun _ => complex.zero) = (fun _ => complex.zero)
+    funext i; unfold cmzt.dbl; ring
+  unfold cmzt.mixed
+  rw [dz, if_pos grp.zero, cmzt.ss_coh, cof.semichar_zero N0 d s n hP, complex.one_mul, cmzt.ri_zero d (cm_N1 N0 s) n hF]
+  unfold cmzt.ex cmzt.zt cmzt.coh
+  rw [cmzt.cdot_zero_left, cmzt.cdot_zero, cmzt.cdot_zero_left]
+  apply cmzt.mul_exp_congr
+  ring
+
+-- THE FOURIER EXPANSION OF THE X-TRANSLATION FUNCTION: for every b ∈ X(ℝ) ≅ ℂ^X,
+--   xtr_b θ_W(vac_W)(y, y') = ∑_(ξ ∈ Y(E)) e(R(b, 2ξ)) · mixed_ξ(y, y')      (e(R(a, m)) = `ctd.comm X a m`).
+-- The ξ = 0 coefficient is ZT (`cmzt.mixed_zero`): ZT is the mean of b ↦ xtr_b θ_W over X(ℝ)/𝔞₀ⁿ.
++ cmzt.xtr_expansion (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (b y y' : ℕ → ℂ) :
+    cmzt.xtr (euler_totient (cm_N1 N0 s) * n) b (cswt.theta_W d (cm_N1 N0 s) n (cswt.vac_W d (cm_N1 N0 s) n)) y y' =
+      cthj.usum (cthj.rat_vec d (cm_N1 N0 s) n) (fun xi => complex.mul (ctd.comm (euler_totient (cm_N1 N0 s) * n) b (ctd.real_image d (cm_N1 N0 s) n (cmzt.dbl xi))) (cmzt.mixed d (cm_N1 N0 s) n xi y y'))
+  have hs := cmzt.mixed_sum N0 d s n hP hn (fun p => complex.add (y p) (b p)) (fun p => complex.add (y' p) (b p))
+  unfold cmzt.xtr
+  rw [cmzt.theta_W_vac_expansion N0 d s n hP hn (fun p => complex.add (y p) (b p)) (fun p => complex.add (y' p) (b p))]
+  rw [← cmzt.usum_mul (cthj.rat_vec d (cm_N1 N0 s) n) (fun xi => cmzt.mixed d (cm_N1 N0 s) n xi (fun p => complex.add (y p) (b p)) (fun p => complex.add (y' p) (b p)))
+      (complex.exp (complex.neg (complex.add (complex.add (cdot (euler_totient (cm_N1 N0 s) * n) b y) (cdot (euler_totient (cm_N1 N0 s) * n) y' b)) (cdot (euler_totient (cm_N1 N0 s) * n) b b))))
+      (cswt.theta_W d (cm_N1 N0 s) n (cswt.vac_W d (cm_N1 N0 s) n) (fun p => complex.add (y p) (b p)) (fun p => complex.add (y' p) (b p))) hs]
+  apply cthj.usum_congr
+  intro xi hxi
+  have k := cmzt.mixed_xtr d (cm_N1 N0 s) n xi b y y'
+  unfold cmzt.xtr at k
+  exact k
+
+-- Each mixed term is χ(2ξ) times the Y-translate of ZT by c = Aξ (the archimedean half of ϱ(yξ); the finite half
+-- contributes the factor [2ξ ∈ 𝔞₀ⁿ] χ(2ξ)).
++ cmzt.mixed_ytr (N0 d s n : ℕ) (hP : cm_params N0 d) (xi : ℕ → ℂ) (hxi : cthj.rat_vec d (cm_N1 N0 s) n xi)
+    (h2 : ctd.lattice d (cm_N1 N0 s) n (cmzt.dbl xi)) (y y' : ℕ → ℂ) :
+    cmzt.mixed d (cm_N1 N0 s) n xi y y' =
+      complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (cmzt.dbl xi)))
+        (cmzt.ytr (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n xi) (cmzt.zt d (cm_N1 N0 s) n) y y')
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have ra := ctd.real_image_add d (cm_N1 N0 s) n hF xi xi hxi hxi
+  unfold cmzt.mixed
+  rw [if_pos h2, cmzt.ss_coh]
+  have rd : ctd.real_image d (cm_N1 N0 s) n (cmzt.dbl xi) = (fun p => complex.add (ctd.real_image d (cm_N1 N0 s) n xi p) (ctd.real_image d (cm_N1 N0 s) n xi p))
+    unfold cmzt.dbl
+    exact ra
+  rw [rd]
+  unfold cmzt.ex cmzt.ytr cmzt.zt cmzt.coh
+  simp only [cdot.add_left, cdot.add_right, cdot.sub_left, cdot.sub_right]
+  have R : ∀ T S0 P Q : ℂ, complex.mul S0 (complex.mul (complex.exp P) (complex.mul T (complex.exp Q))) = complex.mul (complex.mul T S0) (complex.exp (complex.add P Q))
+    intro T S0 P Q; rw [complex.exp_add]; ring
+  have L : ∀ T S0 E : ℂ, complex.mul T (complex.mul S0 (complex.exp E)) = complex.mul (complex.mul T S0) (complex.exp E)
+    intro T S0 E; ring
+  rw [R, L]
+  apply cmzt.mul_exp_congr
+  ring
+
+
+-- ====================================================================================
+-- SECTION 8: RATIONAL TRANSLATES OF THE DOUBLED VACUUM (Heisenberg covariance of the expansion)
+-- For rational u, u' the box ϱ(α⁻¹u) vac ⊠ ϱ⁻(α⁻¹u') vac⁻ has θ_W = T_u Θ ⊗ conj T_(u') Θ (`ctd.entire_theta_rho`,
+-- `cswt.theta_neg_rho`), i.e. the two-sided Fock translate `cmzt.btr` of θ_W(vac_W); its theta expansion is the translate
+-- of the expansion of `cmzt.mixed_sum`, term by term.
+-- ====================================================================================
+
+-> cmzt.btr (X : ℕ) (u u' : ℕ → ℂ) (Psi : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (y y' : ℕ → ℂ) : ℂ :=
+  complex.mul (complex.mul (complex.exp (complex.neg (complex.add (cdot X u y) (complex.mul (complex.of_real (1/2)) (cdot X u u)))))
+      (complex.exp (complex.neg (complex.add (cdot X y' u') (complex.mul (complex.of_real (1/2)) (cdot X u' u'))))))
+    (Psi (fun p => complex.add (y p) (u p)) (fun p => complex.add (y' p) (u' p)))
+
++ cmzt.btr_box (X : ℕ) (u u' : ℕ → ℂ) (F G : (ℕ → ℂ) → ℂ) (y y' : ℕ → ℂ) :
+    cmzt.btr X u u' (fun a b => complex.mul (F a) (complex.conj (G b))) y y' = complex.mul (ctd.shift X u F y) (complex.conj (ctd.shift X u' G y'))
+  unfold cmzt.btr
+  rw [ctd.shift_def, ctd.shift_def, complex.conj_mul, cof.conj_exp]
+  have c0 : ∀ A C : ℂ, complex.conj (complex.neg (complex.add A (complex.mul (complex.of_real (1/2)) C))) = complex.neg (complex.add (complex.conj A) (complex.mul (complex.of_real (1/2)) (complex.conj C)))
+    intro A C
+    apply complex.ext <;> simp <;> ring
+  rw [c0, cdot.conj_symm, cdot.conj_symm]
+  ring
+
+-- M2 FOR THE RATIONAL TRANSLATES OF THE DOUBLED VACUUM.
++ cmzt.theta_W_translate_expansion (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (u u' : ℕ → ℂ)
+    (hu : cthj.rat_vec d (cm_N1 N0 s) n u) (hu' : cthj.rat_vec d (cm_N1 N0 s) n u') (y y' : ℕ → ℂ) :
+    cswt.theta_W d (cm_N1 N0 s) n (cwop.box_test n (ctd.rho d (cm_N1 N0 s) n u (cm_adelic.vacuum d (cm_N1 N0 s) n)) (cswt.rho_neg d (cm_N1 N0 s) n u' (cswt.vac_neg d (cm_N1 N0 s) n))) y y' =
+      cthj.usum (cthj.rat_vec d (cm_N1 N0 s) n) (fun xi => cmzt.btr (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n u) (ctd.real_image d (cm_N1 N0 s) n u') (cmzt.mixed d (cm_N1 N0 s) n xi) y y')
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hloc := clus.local_rho d (cm_N1 N0 s) n u (cm_adelic.vacuum d (cm_N1 N0 s) n) (clus.local_vacuum d (cm_N1 N0 s) n)
+  rw [cswt.theta_box d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n u (cm_adelic.vacuum d (cm_N1 N0 s) n)) (cswt.rho_neg d (cm_N1 N0 s) n u' (cswt.vac_neg d (cm_N1 N0 s) n)) hloc y y']
+  rw [cswt.vac_neg_eq, cswt.theta_neg_rho, ctd.entire_theta_rho d (cm_N1 N0 s) n hF u hu (cm_adelic.vacuum d (cm_N1 N0 s) n) y, ctd.entire_theta_rho d (cm_N1 N0 s) n hF u' hu' (cm_adelic.vacuum d (cm_N1 N0 s) n) y']
+  unfold ctd.rat_shift
+  rw [← cmzt.btr_box (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n u) (ctd.real_image d (cm_N1 N0 s) n u') (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) y y']
+  have fe : (fun a b => complex.mul (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) a) (complex.conj (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) b))) = cswt.theta_W d (cm_N1 N0 s) n (cswt.vac_W d (cm_N1 N0 s) n)
+    funext a
+    funext b
+    rw [cswt.theta_W_vac]
+  rw [fe]
+  have hs := cmzt.mixed_sum N0 d s n hP hn (fun p => complex.add (y p) (ctd.real_image d (cm_N1 N0 s) n u p)) (fun p => complex.add (y' p) (ctd.real_image d (cm_N1 N0 s) n u' p))
+  unfold cmzt.btr
+  rw [cmzt.theta_W_vac_expansion N0 d s n hP hn (fun p => complex.add (y p) (ctd.real_image d (cm_N1 N0 s) n u p)) (fun p => complex.add (y' p) (ctd.real_image d (cm_N1 N0 s) n u' p))]
+  rw [← cmzt.usum_mul (cthj.rat_vec d (cm_N1 N0 s) n) (fun xi => cmzt.mixed d (cm_N1 N0 s) n xi (fun p => complex.add (y p) (ctd.real_image d (cm_N1 N0 s) n u p)) (fun p => complex.add (y' p) (ctd.real_image d (cm_N1 N0 s) n u' p)))
+      (complex.mul (complex.exp (complex.neg (complex.add (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n u) y) (complex.mul (complex.of_real (1/2)) (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n u) (ctd.real_image d (cm_N1 N0 s) n u))))))
+        (complex.exp (complex.neg (complex.add (cdot (euler_totient (cm_N1 N0 s) * n) y' (ctd.real_image d (cm_N1 N0 s) n u')) (complex.mul (complex.of_real (1/2)) (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n u') (ctd.real_image d (cm_N1 N0 s) n u')))))))
+      (cswt.theta_W d (cm_N1 N0 s) n (cswt.vac_W d (cm_N1 N0 s) n) (fun p => complex.add (y p) (ctd.real_image d (cm_N1 N0 s) n u p)) (fun p => complex.add (y' p) (ctd.real_image d (cm_N1 N0 s) n u' p))) hs]
+
+
+-- ====================================================================================
+-- SECTION 9: NON-VANISHING OF THE ZERO TERM
+-- From the doubling identity at z = y: |Θ(y)|² = Θ(0) R(y; y).  Hence Θ_vac ≡ 0 iff Θ_vac(0) = 0, i.e. the zero term
+-- ZT = Θ(0) e^⟨y', y⟩ of the doubled vacuum vanishes iff θ_W(vac_W) ≡ 0 (which can happen, modular/cm_theta_coeff_unique).
+-- ====================================================================================
+
++ cmzt.theta_vac_zero_iff (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) :
+    (∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y = complex.zero) ↔
+      ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ => complex.zero) = complex.zero
+  constructor
+  · intro h; exact h (fun _ => complex.zero)
+  · intro h0 y
+    have key := cmzt.theta_mul_conj N0 d s n hP hn y y
+    rw [h0, complex.zero_mul, complex.mul_conj] at key
+    have r := complex.of_real_inj (complex.norm_sq (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y)) 0 (by rw [key, complex.of_real_zero])
+    exact (complex.norm_sq_eq_zero (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y)).mp r
+
+#axioms cmzt.theta_mul_conj
+#axioms cmzt.rk_strong
+#axioms cmzt.mixed_sum
+#axioms cmzt.theta_W_vac_expansion
+#axioms cmzt.theta_gen_vac_expansion
+#axioms cmzt.zt_xtr
+#axioms cmzt.mixed_xtr
+#axioms cmzt.mixed_zero
+#axioms cmzt.xtr_expansion
+#axioms cmzt.mixed_ytr
+#axioms cmzt.theta_W_translate_expansion
+#axioms cmzt.theta_vac_zero_iff

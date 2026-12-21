@@ -1,0 +1,7 @@
+import modular.single_cell_amplitude
+
+#axioms cfam_sum.redistribute.atom
+#axioms amp.gram_sample.block
+#axioms amp.cell_samples.limit
+#axioms amp.cell_samples.value
+#axioms amp.cell_samples.point

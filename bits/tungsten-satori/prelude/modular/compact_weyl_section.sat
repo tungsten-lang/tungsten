@@ -1,0 +1,31 @@
+-- Compact Weyl sections carry the matrix layout and their Cartan and Schur data.
+import modular.compact_weyl_coordinates
+
+structure CompactWeylSection :=
+  (layout : FockLetterLayout)
+  (cartan : CartanBlock)
+  (plus minus : SchurLetters)
+  (cut : ℕ)
+  (target_shift source_shift : ℕ → ℤ)
+  (target source : ℕ → ℕ → ℕ → ℂ)
+
+-> CompactWeylSection.test (W : CompactWeylSection) (v : Vec (W.cartan.weight)) : (ℕ → ℂ) → ℂ :=
+  W.cartan.compact_weyl_test W.layout W.plus W.minus W.cut W.target_shift W.source_shift W.target W.source v
+
+prop_structure CompactWeylSection.valid (W : CompactWeylSection) :=
+  shape : W.plus.variables=W.layout.places*(W.layout.rows*W.layout.columns)
+  same : W.minus.variables=W.plus.variables
+  target_unitary : ∀ t<W.layout.places, cmat.is_unitary W.layout.rows cmat.id (W.target t)
+  source_unitary : ∀ t<W.layout.places, cmat.is_unitary W.layout.columns cmat.id (W.source t)
+  signs : ∀ t<W.layout.places, ∀ i<W.layout.columns, ∀ j<W.layout.columns, ¬(W.cut≤i ↔ W.cut≤j) → W.source t i j=complex.zero
+
++ CompactWeylSection.coordinates (W : CompactWeylSection) (v : Vec (W.cartan.weight)) (x y : ℕ → ℂ)
+    (same : ∀ i<W.layout.places*(W.layout.rows*W.layout.columns), x i=y i) : W.test v x=W.test v y
+  unfold CompactWeylSection.test; exact CartanBlock.compact_weyl_test.coordinates W.cartan W.layout W.plus W.minus W.cut W.target_shift W.source_shift W.target W.source v x y same
+
++ CompactWeylSection.basis (W : CompactWeylSection) (valid : W.valid) (v : Vec (W.cartan.weight)) (x : ℕ → ℂ) :
+    W.test v x=csum W.cartan.weight (fun i => complex.mul (W.test (fun k => cmat.id k i) x) (v i))
+  unfold CompactWeylSection.test; exact CartanBlock.compact_weyl_basis W.cartan W.layout W.plus W.minus W.cut W.target_shift W.source_shift W.target W.source v x valid.shape valid.same valid.target_unitary valid.source_unitary valid.signs
+
+#axioms CompactWeylSection.coordinates
+#axioms CompactWeylSection.basis

@@ -1,0 +1,43 @@
+-- One constant for all separated lists, including maps from different domains.
+import modular.packing_tensor_sums
+
++ packing.majorizes.uniform (C : α → Prop) (E : ℕ → α → α → Prop) (m : ℕ) (N : ℕ → ℕ)
+    (F : α → ℕ → ℕ → ℂ) (h : ∀ t<m, packing.majorizes C (E t) (N t) (fun x => F x t)) :
+    ∃ B, ∀ n : ℕ, ∀ f : ℕ → α, (∀ i<n, C (f i)) →
+      (∀ i<n, ∀ l<n, (∀ t<m, E t (f i) (f l)) → i=l) →
+      ∀ j<fg.pi_card N m, (∑ i<n, complex.abs (galg.pi_tensor N (F (f i)) m j))≤B
+  set P := fun t w K => packing.factor C (E t) w K ∧ ∀ x, C x → ∀ i<N t, complex.abs (F x t i)≤w x with hP
+  set w := fun t => choice (fun z => ∃ b, P t z b) with hw
+  set K := fun t => choice (P t (w t)) with hK
+  have r : ∀ t<m, P t (w t) (K t)
+    intro t ht; rw [hK]; apply choice.spec
+    have a : ∃ z b, P t z b := by rw [hP]; exact h t ht
+    rw [hw]; exact choice.spec (fun z => ∃ b, P t z b) a
+  rw [hP] at r
+  refine ⟨∏ t<m, K t,?_⟩
+  intro n f inside apart j hj
+  have b := packing.product_bound C E w K m (by intro t ht; exact (r t ht).1) n f inside apart
+  refine le_trans.real _ _ _ ?_ b
+  apply sum_le.real
+  intro i hi
+  exact packing.tensor_le N (F (f i)) (fun t => w t (f i)) m (by intro t ht; exact (r t ht).2 _ (inside i hi)) j hj
++ cfam_abs.csum_bound (C : α → Prop) (F : ℕ → α → ℂ) (B : ℕ → ℝ) (n : ℕ)
+    (h : ∀ i<n, cfam_abs C (F i) (B i)) :
+    cfam_abs C (fun x => csum n (fun i => F i x)) (∑ i<n, B i)
+  induction n with h k ih h
+  · intro m f list
+    have e : (fun i => complex.abs (csum 0 (fun j => F j (f i))))=(fun _ => (0 : ℝ))
+      funext i; rw [csum.zero,complex.abs_zero]
+    rw [e,sum_const.real,sum_below_zero]; linarith
+  rw [succ_eq_add_one.nat] at h ⊢
+  have v := cfam_abs.add C (fun x => csum k (fun i => F i x)) (F k) _ _ (ih (by intro i hi; exact h i (by omega))) (h k (by omega))
+  have e : (fun x => csum (k+1) (fun i => F i x))=(fun x => complex.add (csum k (fun i => F i x)) (F k x))
+    funext x; rw [csum.succ]
+  rw [e,sum_below_succ]; exact v
+
++ cfam_abs.matrix_bound (C : α → Prop) (n : ℕ) (A : Mat n n) (F : α → ℕ → ℂ) (B : ℝ)
+    (h : ∀ j<n, cfam_abs C (fun x => F x j) B) (i : ℕ) :
+    cfam_abs C (fun x => cmat.apply n A (F x) i) (∑ j<n, complex.abs (A i j)*B)
+  unfold cmat.apply
+  apply cfam_abs.csum_bound C (fun j x => complex.mul (A i j) (F x j)) (fun j => complex.abs (A i j)*B) n
+  intro j hj; exact cfam_abs.const_mul C (fun x => F x j) B (A i j) (h j hj)

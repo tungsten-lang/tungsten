@@ -1,0 +1,7 @@
+import modular.finite_symplectic_bounds
+
+#axioms cwfc.difference
+#axioms cwfc.cleared_map
+#axioms cwfc.matrix_bound
+#axioms cwfc.bounded.back
+#axioms cwfc.symplectic.reverse

@@ -1,0 +1,10 @@
+import algebra.embedded_operator_bound
+
+#axioms cmat.pairing.scale_form
+#axioms cmat.gram_pairing.bound
+#axioms cmat.det_le_of_embedded_bound
+#axioms cmat.contraction.scalar
+#axioms cmat.contraction.adjoint
+#axioms cmat.contraction.metric
+#axioms cmat.contraction.transfer
+#axioms cmat.contraction.det

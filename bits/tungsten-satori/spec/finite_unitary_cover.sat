@@ -1,0 +1,7 @@
+import modular.finite_unitary_cover
+
+#axioms cwct.pair.rel
+#axioms cwct.character.pair_cut
+#axioms cwct.cut_away
+#axioms cwct.character.on_places
+#axioms cwct.character.inert_cut

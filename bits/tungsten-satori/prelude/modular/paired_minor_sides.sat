@@ -1,0 +1,33 @@
+-- Restrict to one variable at a time.
+import modular.elementary_pair_variation
+
++ dsnear.paired.right (n : ℕ) (w μ : ℕ → ℤ) (A X x P : Mat n n) :
+    dsnear.paired.term n w μ A X x P cmat.id=complex.div
+      (complex.mul (hmat.weight_minors n w (cmat.mul n (cmat.mul n A x) P)) (complex.conj (hmat.weight_minors n w x)))
+      (hmat.weight_minors n μ (cmat.mul n (cmat.orbit_value n X x) P))
+  have u : ∀ M : Mat n n, cmat.eq_on n (cmat.mul n cmat.id M) M
+    intro M i hi j hj; exact cmat.mul_id_left n M i j hi
+  have v := cmat.mul_eq_on n _ _ _ _ (u (cmat.orbit_value n X x)) (cmat.eq_on_refl n P)
+  unfold dsnear.paired.term
+  rw [cmat.orbit_pair.sandwich,cmat.mul.assoc n A x P,hmat.weight_minors.congr n w _ _ (u (cmat.adj x)),hmat.weight_minors.adjoint,hmat.weight_minors.congr n μ _ _ v]
+
++ dsnear.paired.left (n : ℕ) (w μ : ℕ → ℤ) (A X x Q : Mat n n) :
+    dsnear.paired.term n w μ A X x cmat.id Q=complex.div
+      (complex.mul (hmat.weight_minors n w (cmat.mul n A x)) (hmat.weight_minors n w (cmat.mul n Q (cmat.adj x))))
+      (hmat.weight_minors n μ (cmat.mul n Q (cmat.orbit_value n X x)))
+  have u : ∀ M : Mat n n, cmat.eq_on n (cmat.mul n M cmat.id) M
+    intro M i hi j hj; exact cmat.mul_id_right n M i j hj
+  have v := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n A) (u x)
+  unfold dsnear.paired.term
+  rw [cmat.orbit_pair.sandwich,hmat.weight_minors.congr n w _ _ v,hmat.weight_minors.congr n μ _ _ (u (cmat.mul n Q (cmat.orbit_value n X x)))]
+
++ dsnear.paired.base (n : ℕ) (w μ : ℕ → ℤ) (A X x : Mat n n) :
+    dsnear.polar.term n w (fun i => -μ i) A X x=complex.div
+      (complex.mul (hmat.weight_minors n w (cmat.mul n A x)) (complex.conj (hmat.weight_minors n w x)))
+      (hmat.weight_minors n μ (cmat.orbit_value n X x))
+  have e : (fun i => -(-μ i))=μ := by funext i; omega
+  unfold dsnear.polar.term cmat.orbit_value; rw [e]
+
++ cmat.orbit_value.accretive (n : ℕ) (s : ℕ → ℝ) (X x : Mat n n) (h : cmat.is_accretive n X)
+    (k : cmat.in_max_compact n s x) : cmat.is_accretive n (cmat.orbit_value n X x)
+  exact cmat.is_accretive_conj_mul n X x h (cmat.compact.regular n s x k)

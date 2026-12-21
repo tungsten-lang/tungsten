@@ -1,0 +1,6 @@
+import modular.matrix_product_derivative
+
+#axioms expansion.sum
+#axioms expansion.matrix.mul
+#axioms expansion.matrix.congr
+#axioms expansion.matrix.sandwich

@@ -1,0 +1,57 @@
+-- Shrink the target patch before packing the base ball.
+import modular.right_matrix_patches
+
++ fcoord.patch.bound (n : ℕ) (A Y Z : ℕ → ℕ → ℂ) (e : cmat.eq_on n Z (cmat.mul n A Y))
+    (R L B : ℝ) (r : 0<R) (l : 0<L) (gap : B*L≤R) (size : cmat.radius n Y≤B)
+    (small : cmat.radius n (dsnear.mat_sub Y cmat.id)≤1/L)
+    (step : cmat.radius n (dsnear.mat_sub A cmat.id)≤1/R) :
+    cmat.radius n (dsnear.mat_sub Z cmat.id)≤2/L
+  have d := cmat.radius.product_error n A Y Z e
+  have u := mul_le_mul_of_nonneg_right.real _ _ _ step (cmat.radius.nn n Y)
+  have v := mul_le_mul_of_nonneg_left.real _ _ (1/R) size (div_nonneg.real _ _ (by linarith) (by linarith))
+  have k : 1/R*B≤1/L
+    have a : 1/R*B=B/R := by rw [div_def.real B]; ring
+    rw [a]; exact (div_le_div_iff.real B 1 R L r l).mpr (by linarith)
+  have z : 2/L=1/L+1/L := by rw [div_def.real 2]; ring
+  rw [z]; linarith
+
+-> LaplacePair.inner_scale (P : LaplacePair α) : ℝ := 200*(2*P.beta)^5
+-> LaplacePair.window (P : LaplacePair α) (j : β → α) (W : ℝ) (x : β) : Prop := (P.both j).size x≤2*W
+
++ LaplacePair.inner_scale.bound (P : LaplacePair α) (b : 2400≤P.beta) :
+    1≤P.inner_scale ∧ 2/P.inner_scale≤1/(200*P.beta^5)
+  unfold LaplacePair.inner_scale
+  have h := one_le_pow.real P.beta 5 (by linarith)
+  constructor
+  · linarith
+  exact (div_le_div_iff.real _ _ _ _ (by linarith) (by linarith)).mpr (by linarith)
+
++ LaplacePair.patch.base (P : LaplacePair α) (j : β → α)
+    (hn : 1≤P.d+P.r) (b : 2400≤P.beta) (x : β) (p : P.patch j P.inner_scale x) :
+    P.ball j x
+  have u := (LaplacePair.inner_scale.bound P b).1
+  have t : 1/P.inner_scale≤1 := (div_le_iff.real _ _ _ (by linarith)).mpr (by linarith)
+  have a := (cast_le.real _ _).mpr hn; rw [cast_one.real] at a
+  unfold LaplacePair.ball fcoord.ball; linarith [p.1]
++ LaplacePair.geometry.base_size (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (x : β) (c : C x) (base : P.ball j x) :
+    1≤(P.both j).size x ∧ (P.both j).size x≤2*P.beta
+  obtain ⟨R,A,avg,w⟩ := h.average
+  exact fcoord.together.bounds (P.d+P.r) P.m (P.first j) (P.second j) avg.dim h.opposite.dim P.sign avg.sign x (h.H.2.1 (j x)) (g.compact x c) P.beta g.scale base
+
++ LaplacePair.geometry.inner (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (b : 2400≤P.beta) (R : ℝ) (r : 0<R) (gap : 2*P.beta*P.inner_scale≤R)
+    (y z : β) (cy : C y) (cz : C z) (p : P.patch j P.inner_scale y) (e : P.close j move R y z) :
+    P.small l l2 (j z)
+  obtain ⟨M,A,avg,w⟩ := h.average
+  have a := LaplacePair.geometry.actions P l l2 C j move h g
+  have u := LaplacePair.inner_scale.bound P b
+  have bound := (LaplacePair.geometry.base_size P l l2 C j move h g y cy (LaplacePair.patch.base P j avg.dim b y p)).2
+  unfold LaplacePair.both at bound; rw [fcoord.together.size] at bound
+  have s : cmat.radius (P.d+P.r) (P.first j y)≤2*P.beta := by linarith [cmat.radius.nn P.m (P.second j y)]
+  have t : cmat.radius P.m (P.second j y)≤2*P.beta := by linarith [cmat.radius.nn (P.d+P.r) (P.first j y)]
+  apply g.near
+  · exact le_trans.real _ _ _ (fcoord.patch.bound _ _ _ _ (a.1 y z cy cz) R P.inner_scale _ r (by linarith [u.1]) gap s p.1 e.1.1) u.2
+  exact le_trans.real _ _ _ (fcoord.patch.bound _ _ _ _ (a.2 y z cy cz) R P.inner_scale _ r (by linarith [u.1]) gap t p.2 e.1.2) u.2

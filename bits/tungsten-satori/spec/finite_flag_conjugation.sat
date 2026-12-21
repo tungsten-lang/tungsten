@@ -1,0 +1,4 @@
+import modular.finite_flag_conjugation
+
+#axioms flagrot.conjugate
+#axioms flagrot.fixed_dual

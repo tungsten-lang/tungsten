@@ -1,0 +1,1845 @@
+-- Tight frames in 𝔞₀ of every large length (Lean: New/Derivatives/Vacuum/ShortVectors.lean: sections Families and
+-- QuadField, namespace Parameters, and namespace Data with the fields of the admissible data as explicit hypotheses).
+--
+-- Encoding (as in modular.cm_tight_frames).  E = cm_field d q₁ with q₁ = cm_N1 N0 s for parameters cm_params N0 d,
+-- K = ℚ(√−d), ζ = zeta_q q₁; the places of the CM type are the indices a < φ(q₁) with embeddings Φ_a = `ctp.emb d q₁ a`;
+-- y ∈ 𝔞₀ = E ∩ αÔ is `ctf.in_lattice d q₁ y`; a tight frame is `ctf.is_tight_frame d q₁ J w m M` (J vectors w j);
+-- β = (1 + √−d)/2 is `quad_c0 d`; P'(ζ) is `cm_rel_different_gen q₁`; a p-adic place is a valuation `cpadic_place l v`.
+--
+-- This module proves:
+--   1. FAMILIES.  `csv.is_tight_frame.sum_elim` (Lean `IsTightFrame.sumElim`, concatenation `csv.cat`),
+--      `csv.is_tight_frame.join_family`, `csv.is_tight_frame.replace_pairs`, `csv.sum_mul_conj_eq_of_real_iff`.
+--   2. THE QUADRATIC FIELD.  `csv.quad_field_crat_of_conj` (Lean `QuadField.exists_algebraMap_eq_of_star_eq`),
+--      `csv.quad_int_eq_int_of_conj` (Lean `exists_eq_intCast_of_mem_quadInt_of_conj_eq`).
+--   3. THE LATTICE 𝔞₀.  `csv.in_lattice_add`, `csv.in_lattice_int_mul` (Lean `finiteImage_add_mem`, `finiteImage_mul_mem`),
+--      `csv.in_lattice_iff` (Lean `finiteImage_mem_iff`), `csv.valuation_emb` (Lean `valuation_galOfPlace`),
+--      `csv.in_lattice_emb` (Lean `finiteImage_galOfPlace_mem`), `csv.emb_c0` (Lean `phi_betaKInE`),
+--      `csv.exists_nat_eq_sum_norm_sq`, the orbit `csv.orbit` and `csv.is_tight_frame_orbit` (Lean `isTightFrame_orbit`).
+--   4. DUAL VECTORS.  `csv.clog` (Lean `ceilLogQ₁`), `csv.cq` (Lean `cyclotomicQuotient`, with `csv.cq_coeff`,
+--      `csv.cq_monic`, `csv.cq_zero_ge`), `csv.dual_vector` (Lean `dualVector`), `csv.sum_dual_vector_mul_conj`,
+--      `csv.sum_mul_conj_dual_vector`, `csv.N1_dvd_pow_clog` (Lean `q₁_dvd_pow_ceilLogQ₁`), `csv.dual_vector_in_lattice`
+--      (Lean `finiteImage_dualVector_mem`).
+--   5. COPRIMALITY.  `csv.pow_add_conj_pow_coprime` (Lean `isCoprime_of_pow_add_conj_pow_eq`),
+--      `csv.exists_pow_add_conj_pow_eq_int`, `csv.one_lt_N1`.
+--   6. THE FRAME OF LENGTH PRIME TO q₁.  `csv.dual_resolution_factor`, `csv.is_tight_frame_big_frame` (Lean
+--      `isTightFrame_sumElim_inv_pow_orbit`), `csv.exists_is_tight_frame_factor_eq_add`,
+--      `csv.exists_is_tight_frame_coprime`.
+--   7. `csv.exists_is_tight_frame_of_coprime` (frames of every length m ≥ q₁ h + R (q₁ + h), multiplicities ≥ R).
+--   8. UNIT LINEAR FORMS.  `csv.norm_zeta_mul_dual_vector`, `csv.has_unit_linear_form`, `csv.exists_has_unit_linear_form`.
+--   9. SIZE BOUNDS.  `csv.abs_cyc_N1_le` (Lean `norm_coeff_cyclotomic_le`), `csv.abs_emb_cq_le`
+--      (`norm_phi_coeff_cyclotomicQuotient_le`), `csv.abs_c0_le` (`norm_quadGen_le`), `csv.abs_emb_dual_vector_le`
+--      (`norm_phi_dualVector_le`), `csv.clog_N1_le` (`ceilLogQ₁_le`).
+--  10. DATA WITH EXPLICIT HYPOTHESES.  `csv.pow_clog_le_exp` (Lean `hasLogUpper_pow_ceilLogQ₁`),
+--      `csv.le_b_of_eq_dual_resolution_factor`, `csv.exists_short_is_tight_frame_coprime`, `csv.exists_is_tight_frame`.
+--
+-- Deviations from the Lean statements.  (a) Index types are bounds: Sum.elim is concatenation of index ranges, I × J is
+-- i J + j, the orbit index (k, ρ) is k φ(q₁) + ρ.  (b) `replace_pairs` keeps the index range of w: the paired members are
+-- replaced by 0 (`csv.unpaired`) instead of being dropped (Lean: the complement of the image of `pair`), followed by the
+-- K sums; zero vectors lie in 𝔞₀ and add nothing to the frame sums.  Consequently the frames of
+-- `exists_isTightFrame_factor_eq_add` / `exists_isTightFrame_coprime` contain φ(q₁) zero members.  (c) Coprimality
+-- `h.Coprime q₁` is `zmod.is_unit q₁ h`; for the integer t of `isCoprime_of_pow_add_conj_pow_eq` it is "no prime factor
+-- of q₁ divides t".  (d) ‖z‖² is `complex.norm_sq z`.  (e) The cyclotomic quotient is a coefficient list in ℂ with
+-- coefficients in 𝓞_E (`csv.cq_int`); Euler's trace formula `trace_coeff_cyclotomicQuotient_div_mul_pow` is not ported:
+-- `sum_dualVector_mul_conj` is proved directly from (X − ζ^σ) Φ_σ(cq) = Φ_q₁.  (f) As in modular.cm_tight_frames, the
+-- p-adic place ιₚ is a valuation v on ℂ, periodFactor takes the Chowla–Selberg unit u as an argument, and
+-- `exists_hasUnitLinearForm` assumes v(u) = 1 and |vacuumRoot|_v = 1/|α|_τ (Lean `norm_iota_vacuumRoot`, which needs the
+-- norm formula for χ_fin, not in Satori's prelude); `norm_map_zeta_mul_dualVector` is stated for a p-adic place w of ℂ
+-- with c₀ ∈ 𝔪_w instead of a p-adic embedding φ.  (g) Namespace Data: the admissible data D is replaced by the weight b
+-- with the size inequality hb (Lean `D.le_of_hasLogBound`), hdiff (Lean `one_le_norm_phi_relDifferentGen`), and a level
+-- M with multiplicity bound R satisfying q₁ b + R (q₁ + b) ≤ M (Lean: M = p₀ p₁, R = ⌈6 f b⌉).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_tight_frames
+
+-- ====================================================================================
+-- SECTION 1: FAMILIES (Lean `IsTightFrame.sumElim`, `IsTightFrame.join_family`, `IsTightFrame.replace_pairs`,
+-- `sum_mul_conj_eq_ofReal_iff`)
+-- ====================================================================================
+
+-- Concatenation of two families read below J and J' (Lean `Sum.elim`).
+-> csv.cat (J : ℕ) (u v : ℕ → α) (j : ℕ) : α := if j < J then u j else v (j - J)
+
++ csv.cat_lt (J j : ℕ) (u v : ℕ → α) (h : j < J) : csv.cat J u v j = u j
+  unfold csv.cat; rw [if_pos h]
+
++ csv.cat_ge (J j : ℕ) (u v : ℕ → α) (h : ¬ (j < J)) : csv.cat J u v j = v (j - J)
+  unfold csv.cat; rw [if_neg h]
+
++ csv.cat_add (J j : ℕ) (u v : ℕ → α) : csv.cat J u v (J + j) = v j
+  have h : ¬ (J + j < J) := by omega
+  rw [csv.cat_ge J (J + j) u v h]
+  have e : J + j - J = j := by omega
+  rw [e]
+
+-- Lean `IsTightFrame.sumElim`: the concatenation of a tight frame of length M (J vectors) and one of length M' (J'
+-- vectors) is a tight frame of length M + M'.
++ csv.is_tight_frame.sum_elim (d N1 J J' : ℕ) (w w' : ℕ → ℂ) (m m' : ℕ → ℕ) (M M' : ℕ)
+    (hw : ctf.is_tight_frame d N1 J w m M) (hw' : ctf.is_tight_frame d N1 J' w' m' M') :
+    ctf.is_tight_frame d N1 (J + J') (csv.cat J w w') (csv.cat J m m') (M + M')
+  refine ⟨?_, ?_, ?_⟩
+  · intro j hj
+    by_cases c : j < J
+    · rw [csv.cat_lt J j w w' c]; exact hw.field j c
+    · rw [csv.cat_ge J j w w' c]; exact hw'.field (j - J) (by omega)
+  · intro v hv i hi
+    rw [ctf.fin_image_eq]
+    by_cases c : i < J
+    · rw [csv.cat_lt J i w w' c, ← ctf.fin_image_eq d N1 w v i]; exact hw.fin_mem v hv i c
+    · rw [csv.cat_ge J i w w' c, ← ctf.fin_image_eq d N1 w' v (i - J)]; exact hw'.fin_mem v hv (i - J) (by omega)
+  · intro a ha b hb
+    rw [csum.split_add J J']
+    have e1 : csum J (fun j => complex.mul (complex.of_real (csv.cat J m m' j : ℝ)) (complex.mul (ctp.emb d N1 a (csv.cat J w w' j)) (complex.conj (ctp.emb d N1 b (csv.cat J w w' j))))) =
+        csum J (fun j => complex.mul (complex.of_real (m j : ℝ)) (complex.mul (ctp.emb d N1 a (w j)) (complex.conj (ctp.emb d N1 b (w j)))))
+      apply csum.congr; intro j hj; rw [csv.cat_lt J j w w' hj, csv.cat_lt J j m m' hj]
+    have e2 : csum J' (fun j => complex.mul (complex.of_real (csv.cat J m m' (J + j) : ℝ)) (complex.mul (ctp.emb d N1 a (csv.cat J w w' (J + j))) (complex.conj (ctp.emb d N1 b (csv.cat J w w' (J + j)))))) =
+        csum J' (fun j => complex.mul (complex.of_real (m' j : ℝ)) (complex.mul (ctp.emb d N1 a (w' j)) (complex.conj (ctp.emb d N1 b (w' j)))))
+      apply csum.congr; intro j hj; rw [csv.cat_add J j w w', csv.cat_add J j m m']
+    rw [e1, e2, hw.sum_mul_conj a ha b hb, hw'.sum_mul_conj a ha b hb]
+    by_cases st : a = b
+    · rw [if_pos st, if_pos st, if_pos st, cast_add.real, complex.of_real_add]
+    · rw [if_neg st, if_neg st, if_neg st, complex.add_zero]
+
+#axioms csv.is_tight_frame.sum_elim
+
+-- The real sum ∑ L i of naturals, read in ℂ, is the complex sum of the casts.
++ csv.of_real_sum_nat (n : ℕ) (L : ℕ → ℕ) : csum n (fun i => complex.of_real (L i : ℝ)) = complex.of_real ((∑ i < n, L i : ℕ) : ℝ)
+  rw [csum.of_real_eq, cast_sum.real]
+
+-- Lean `IsTightFrame.join_family`: I tight frames v i (each J vectors, multiplicities 1, length L i), joined with
+-- index x = i J + j, form a tight frame of length ∑ L i.
++ csv.is_tight_frame.join_family (d N1 I J : ℕ) (v : ℕ → ℕ → ℂ) (L : ℕ → ℕ)
+    (hv : ∀ i < I, ctf.is_tight_frame d N1 J (v i) (fun _ => 1) (L i)) :
+    ctf.is_tight_frame d N1 (I * J) (fun x => v (x / J) (x % J)) (fun _ => 1) (∑ i < I, L i)
+  refine ⟨?_, ?_, ?_⟩
+  · intro x hx
+    have dl := ctp.div_lt J I x hx
+    exact (hv (x / J) dl.1).field (x % J) dl.2
+  · intro w hw x hx
+    have dl := ctp.div_lt J I x hx
+    rw [ctf.fin_image_eq]
+    have h := (hv (x / J) dl.1).fin_mem w hw (x % J) dl.2
+    rw [ctf.fin_image_eq] at h; exact h
+  · intro a ha b hb
+    rw [ctp.csum_flat I J]
+    have e : ∀ s < I, csum J (fun i => complex.mul (complex.of_real ((1 : ℕ) : ℝ)) (complex.mul (ctp.emb d N1 a (v ((s * J + i) / J) ((s * J + i) % J))) (complex.conj (ctp.emb d N1 b (v ((s * J + i) / J) ((s * J + i) % J)))))) =
+        (if a = b then complex.of_real (L s : ℝ) else complex.zero)
+      intro s hs
+      rw [← (hv s hs).sum_mul_conj a ha b hb]
+      apply csum.congr; intro i hi
+      have fd := ctp.flat_div J s i hi
+      rw [fd.1, fd.2]
+    rw [csum.congr I _ _ e]
+    by_cases st : a = b
+    · rw [if_pos st]
+      have e2 : csum I (fun s => if a = b then complex.of_real (L s : ℝ) else complex.zero) = csum I (fun s => complex.of_real (L s : ℝ))
+        apply csum.congr; intro s hs; rw [if_pos st]
+      rw [e2, csv.of_real_sum_nat]
+    · rw [if_neg st]
+      apply csum.zero_of_all_zero; intro s hs; rw [if_neg st]
+
+#axioms csv.is_tight_frame.join_family
+
+-- Lean `sum_mul_conj_eq_ofReal_iff`: ∑ z_i conj(z_i) = r iff r = ∑ |z_i|² (|z|² = `complex.norm_sq z`).
++ csv.sum_mul_conj_eq_of_real_iff (n : ℕ) (z : ℕ → ℂ) (r : ℝ) :
+    csum n (fun i => complex.mul (z i) (complex.conj (z i))) = complex.of_real r ↔ r = ∑ i < n, complex.norm_sq (z i)
+  have e : csum n (fun i => complex.mul (z i) (complex.conj (z i))) = complex.of_real (∑ i < n, complex.norm_sq (z i))
+    rw [← csum.of_real_eq]; apply csum.congr; intro i hi; exact complex.mul_conj (z i)
+  constructor
+  · intro h; rw [e] at h; exact (complex.of_real_inj _ _ h).symm
+  · intro h; rw [e, h]
+
+#axioms csv.sum_mul_conj_eq_of_real_iff
+
+-- The embeddings Φ_a of the CM type are ring maps on E fixing K.
++ csv.emb_zero (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) : ctp.emb d N1 a complex.zero = complex.zero
+  unfold ctp.emb; exact cm_gal.map_zero d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd (ctp.place_spec N1 a ha).2.1
+
++ csv.emb_one (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) : ctp.emb d N1 a complex.one = complex.one
+  unfold ctp.emb; exact cm_gal.map_one d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd (ctp.place_spec N1 a ha).2.1
+
++ csv.emb_add (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) (x y : ℂ) (hx : cm_field d N1 x) (hy : cm_field d N1 y) :
+    ctp.emb d N1 a (complex.add x y) = complex.add (ctp.emb d N1 a x) (ctp.emb d N1 a y)
+  unfold ctp.emb; exact cm_gal.map_add d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd (ctp.place_spec N1 a ha).2.1 x y hx hy
+
++ csv.emb_sub (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) (x y : ℂ) (hx : cm_field d N1 x) (hy : cm_field d N1 y) :
+    ctp.emb d N1 a (complex.sub x y) = complex.sub (ctp.emb d N1 a x) (ctp.emb d N1 a y)
+  unfold ctp.emb; exact cm_gal.map_sub d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd (ctp.place_spec N1 a ha).2.1 x y hx hy
+
++ csv.emb_mul (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) (x y : ℂ) (hx : cm_field d N1 x) (hy : cm_field d N1 y) :
+    ctp.emb d N1 a (complex.mul x y) = complex.mul (ctp.emb d N1 a x) (ctp.emb d N1 a y)
+  unfold ctp.emb; exact cm_gal.map_mul d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd (ctp.place_spec N1 a ha).2.1 x y hx hy
+
++ csv.emb_fix (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) (x : ℂ) (hx : quad_field d x) : ctp.emb d N1 a x = x
+  unfold ctp.emb; exact cm_gal.fix_quad d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd (ctp.place_spec N1 a ha).2.1 x hx
+
++ csv.emb_mem (d N1 a : ℕ) (hF : ctp.field_ok d N1) (x : ℂ) (hx : cm_field d N1 x) : cm_field d N1 (ctp.emb d N1 a x)
+  unfold ctp.emb; exact cm_gal.mem d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd x hx
+
++ csv.emb_inv (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) (x : ℂ) (hx : cm_field d N1 x) (x0 : x ≠ complex.zero) :
+    ctp.emb d N1 a (complex.inv x) = complex.inv (ctp.emb d N1 a x)
+  unfold ctp.emb; exact ctf.gal_inv d N1 (ctp.place N1 a) hF (ctp.place_spec N1 a ha).2.1 x hx x0
+
+-- Sum over the image of an injection (copied from modular.target_level_character, which is not imported here).
++ csv.csum_on_injection (n r : ℕ) (e : ℕ → ℕ) (f : ℕ → ℂ) (bound : ∀ t<r, e t<n) (inj : ∀ t<r, ∀ u<r, e t=e u → t=u) :
+    csum n (fun k => if (∃ t<r, e t=k) then f k else complex.zero)=csum r (fun t => f (e t))
+  set b := fun k t => if k=e t then f k else complex.zero with hb
+  have inner : ∀ k<n, (if (∃ t<r, e t=k) then f k else complex.zero)=csum r (b k)
+    intro k kk; by_cases hit : ∃ t<r, e t=k
+    · obtain ⟨t,tt,eq⟩ := hit; rw [if_pos (by exact ⟨t,tt,eq⟩),←csum.single r t (fun _ => f k) tt]; apply csum.congr; intro u uu
+      by_cases same : u=t
+      · rw [same,hb,if_pos (by rfl),if_pos eq.symm]
+      · rw [if_neg same,hb,if_neg (by intro h; exact same (inj u uu t tt (by rw [←h,eq])))]
+    · rw [if_neg hit]; symm; apply csum.zero_of_all_zero; intro t tt; rw [hb,if_neg (by intro h; exact hit ⟨t,tt,h.symm⟩)]
+  rw [csum.congr n _ (fun k => csum r (b k)) inner,csum.swap]; apply csum.congr; intro t tt; rw [hb]; exact csum.single n (e t) f (bound t tt)
+
+-- The members of w below J that belong to no pair (members e u, u < 2K, are replaced by 0).
+-> csv.unpaired (K : ℕ) (e : ℕ → ℕ) (w : ℕ → ℂ) (i : ℕ) : ℂ := if (∃ u < K + K, e u = i) then complex.zero else w i
+
+-- The sum of the pairs: e j and e (K + j) for j < K.
+-> csv.pair_sum (K : ℕ) (e : ℕ → ℕ) (w : ℕ → ℂ) (j : ℕ) : ℂ := complex.add (w (e j)) (w (e (K + j)))
+
+-- Lean `finiteImage_add_mem`: 𝔞₀ is closed under addition.
++ csv.in_lattice_add (d N1 : ℕ) (hF : ctp.field_ok d N1) (x y : ℂ) (hx : ctf.in_lattice d N1 x) (hy : ctf.in_lattice d N1 y) :
+    ctf.in_lattice d N1 (complex.add x y)
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  apply ctf.in_lattice.of_at d N1 _ (hE.1.2.2.1 _ _ hx.1 hy.1)
+  intro l w hw
+  have ex : complex.mul (complex.inv (cm_weil_alpha_at d N1 w)) (complex.add x y) = complex.add (complex.mul (complex.inv (cm_weil_alpha_at d N1 w)) x) (complex.mul (complex.inv (cm_weil_alpha_at d N1 w)) y) := by ring
+  rw [ex]
+  have m := cpadic_place.add_le_max l w hw (complex.mul (complex.inv (cm_weil_alpha_at d N1 w)) x) (complex.mul (complex.inv (cm_weil_alpha_at d N1 w)) y)
+  have m2 := max_le.real _ _ 1 (ctf.in_lattice.at d N1 x hx l w hw) (ctf.in_lattice.at d N1 y hy l w hw)
+  linarith
+
+-- Lean `finiteImage_mul_mem`: 𝔞₀ is closed under multiplication by integers of E.
++ csv.in_lattice_int_mul (d N1 : ℕ) (hF : ctp.field_ok d N1) (a y : ℂ) (ha : cm_int d N1 a) (hy : ctf.in_lattice d N1 y) :
+    ctf.in_lattice d N1 (complex.mul a y)
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  apply ctf.in_lattice.of_at d N1 _ (hE.1.2.2.2.2 _ _ (cm_int.to_cm_field d N1 a ha) hy.1)
+  intro l w hw
+  have ex : complex.mul (complex.inv (cm_weil_alpha_at d N1 w)) (complex.mul a y) = complex.mul a (complex.mul (complex.inv (cm_weil_alpha_at d N1 w)) y) := by ring
+  rw [ex, cpadic_place.mul l w hw]
+  have h1 := cm_int.padic_le_one d N1 l w hF.d4 hF.N1_pos hw a ha
+  have h2 := ctf.in_lattice.at d N1 y hy l w hw
+  have n1 := cpadic_place.nonneg l w hw a
+  have n2 := cpadic_place.nonneg l w hw (complex.mul (complex.inv (cm_weil_alpha_at d N1 w)) y)
+  nlinarith
+
+#axioms csv.in_lattice_add
+#axioms csv.in_lattice_int_mul
+
++ csv.in_lattice_zero (d N1 : ℕ) (hF : ctp.field_ok d N1) : ctf.in_lattice d N1 complex.zero
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  apply ctf.in_lattice.of_at d N1 _ hE.1.1
+  intro l w hw
+  rw [complex.mul_zero, cpadic_place.zero l w hw]; linarith
+
+-- Lean `IsTightFrame.replace_pairs`.  Let w be a tight frame of length M (J vectors, multiplicities 1) and let the
+-- injection e : [0, 2K) → [0, J) select K disjoint pairs (e j, e (K + j)).  If the cross terms of the pairs add up to
+-- t δ_ab for an integer t, then M + t is a natural number L, and the unpaired members (the paired ones replaced by 0,
+-- `csv.unpaired`) followed by the K sums of the pairs (`csv.pair_sum`) are a tight frame of length L.
++ csv.is_tight_frame.replace_pairs (d N1 J K : ℕ) (hF : ctp.field_ok d N1) (w : ℕ → ℂ) (M : ℕ)
+    (hw : ctf.is_tight_frame d N1 J w (fun _ => 1) M) (e : ℕ → ℕ) (he : ∀ u < K + K, e u < J)
+    (hinj : ∀ u < K + K, ∀ u' < K + K, e u = e u' → u = u') (t : ℤ)
+    (h_cross : ∀ a < euler_totient N1, ∀ b < euler_totient N1, complex.add (csum K (fun j => complex.mul (ctp.emb d N1 a (w (e j))) (complex.conj (ctp.emb d N1 b (w (e (K + j))))))) (csum K (fun j => complex.mul (ctp.emb d N1 a (w (e (K + j)))) (complex.conj (ctp.emb d N1 b (w (e j)))))) = (if a = b then c_of_int t else complex.zero)) :
+    ∃ L : ℕ, (L : ℤ) = (M : ℤ) + t ∧ ctf.is_tight_frame d N1 (J + K) (csv.cat J (csv.unpaired K e w) (csv.pair_sum K e w)) (fun _ => 1) L
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have wE : ∀ j < J, cm_field d N1 (w j) := hw.field
+  have weE : ∀ u < K + K, cm_field d N1 (w (e u))
+    intro u hu; exact wE (e u) (he u hu)
+  set V := csv.cat J (csv.unpaired K e w) (csv.pair_sum K e w) with hV
+  have VL : ∀ x < J + K, ctf.in_lattice d N1 (V x)
+    intro x hx; rw [hV]
+    by_cases c : x < J
+    · rw [csv.cat_lt J x _ _ c]; unfold csv.unpaired
+      by_cases p : ∃ u < K + K, e u = x
+      · rw [if_pos p]; exact csv.in_lattice_zero d N1 hF
+      · rw [if_neg p]; exact ctf.is_tight_frame.mem d N1 J w (fun _ => 1) M hw x c
+    · rw [csv.cat_ge J x _ _ c]; unfold csv.pair_sum
+      have l1 := ctf.is_tight_frame.mem d N1 J w (fun _ => 1) M hw (e (x - J)) (he (x - J) (by omega))
+      have l2 := ctf.is_tight_frame.mem d N1 J w (fun _ => 1) M hw (e (K + (x - J))) (he (K + (x - J)) (by omega))
+      exact csv.in_lattice_add d N1 hF _ _ l1 l2
+  have S : ∀ a < euler_totient N1, ∀ b < euler_totient N1, csum (J + K) (fun x => complex.mul (complex.of_real ((1 : ℕ) : ℝ)) (complex.mul (ctp.emb d N1 a (V x)) (complex.conj (ctp.emb d N1 b (V x))))) = (if a = b then c_of_int ((M : ℤ) + t) else complex.zero)
+    intro a ha b hb
+    rw [csum.split_add J K]
+    have hs : csum J (fun j => complex.mul (complex.of_real ((1 : ℕ) : ℝ)) (complex.mul (ctp.emb d N1 a (w j)) (complex.conj (ctp.emb d N1 b (w j))))) = (if a = b then complex.of_real (M : ℝ) else complex.zero) := hw.sum_mul_conj a ha b hb
+    have inj : csum J (fun k => if (∃ u < K + K, e u = k) then complex.mul (ctp.emb d N1 a (w k)) (complex.conj (ctp.emb d N1 b (w k))) else complex.zero) =
+        csum (K + K) (fun u => complex.mul (ctp.emb d N1 a (w (e u))) (complex.conj (ctp.emb d N1 b (w (e u))))) := csv.csum_on_injection J (K + K) e (fun i => complex.mul (ctp.emb d N1 a (w i)) (complex.conj (ctp.emb d N1 b (w i)))) he hinj
+    have p1 : csum J (fun x => complex.mul (complex.of_real ((1 : ℕ) : ℝ)) (complex.mul (ctp.emb d N1 a (V x)) (complex.conj (ctp.emb d N1 b (V x))))) =
+        complex.sub (csum J (fun j => complex.mul (complex.of_real ((1 : ℕ) : ℝ)) (complex.mul (ctp.emb d N1 a (w j)) (complex.conj (ctp.emb d N1 b (w j)))))) (csum J (fun k => if (∃ u < K + K, e u = k) then complex.mul (ctp.emb d N1 a (w k)) (complex.conj (ctp.emb d N1 b (w k))) else complex.zero))
+      rw [← csum.sub]; apply csum.congr; intro i hi
+      rw [hV, csv.cat_lt J i _ _ hi]; unfold csv.unpaired
+      by_cases p : ∃ u < K + K, e u = i
+      · rw [if_pos p, if_pos p, csv.emb_zero d N1 a hF ha, csv.emb_zero d N1 b hF hb, complex.zero_mul, complex.of_real_one]; ring
+      · rw [if_neg p, if_neg p, complex.of_real_one]; ring
+    have p2 : csum K (fun j => complex.mul (complex.of_real ((1 : ℕ) : ℝ)) (complex.mul (ctp.emb d N1 a (V (J + j))) (complex.conj (ctp.emb d N1 b (V (J + j)))))) =
+        complex.add (csum (K + K) (fun u => complex.mul (ctp.emb d N1 a (w (e u))) (complex.conj (ctp.emb d N1 b (w (e u)))))) (complex.add (csum K (fun j => complex.mul (ctp.emb d N1 a (w (e j))) (complex.conj (ctp.emb d N1 b (w (e (K + j))))))) (csum K (fun j => complex.mul (ctp.emb d N1 a (w (e (K + j)))) (complex.conj (ctp.emb d N1 b (w (e j)))))))
+      rw [csum.split_add K K, ← csum.add, ← csum.add, ← csum.add]
+      apply csum.congr; intro j hj
+      rw [hV, csv.cat_add J j]; unfold csv.pair_sum
+      have l1 := weE j (by omega)
+      have l2 := weE (K + j) (by omega)
+      rw [csv.emb_add d N1 a hF ha _ _ l1 l2, csv.emb_add d N1 b hF hb _ _ l1 l2, complex.conj_add, complex.of_real_one]; ring
+    rw [p1, inj, p2, hs, h_cross a ha b hb]
+    by_cases st : a = b
+    · rw [if_pos st, if_pos st, if_pos st, c_of_int.add, c_of_int.of_nat]; ring
+    · rw [if_neg st, if_neg st, if_neg st]; ring
+  have hf1 := euler_totient.pos N1 hF.N1_pos
+  have hf : 0 < euler_totient N1 := by omega
+  have S0 := S 0 hf 0 hf
+  have r00 : (0 : ℕ) = 0 := by rfl
+  rw [if_pos r00] at S0
+  have S1 : csum (J + K) (fun x => complex.mul (ctp.emb d N1 0 (V x)) (complex.conj (ctp.emb d N1 0 (V x)))) = complex.of_real (((M : ℤ) + t : ℤ) : ℝ)
+    have ec : c_of_int ((M : ℤ) + t) = complex.of_real (((M : ℤ) + t : ℤ) : ℝ) := by rfl
+    rw [← ec, ← S0]; apply csum.congr; intro x hx; rw [ctf.cast_one, complex.one_mul]
+  have S2 : (((M : ℤ) + t : ℤ) : ℝ) = ∑ x < J + K, complex.norm_sq (ctp.emb d N1 0 (V x)) := (csv.sum_mul_conj_eq_of_real_iff (J + K) (fun x => ctp.emb d N1 0 (V x)) (((M : ℤ) + t : ℤ) : ℝ)).mp S1
+  have nn : 0 ≤ ∑ x < J + K, complex.norm_sq (ctp.emb d N1 0 (V x))
+    apply sum_nonneg.real; intro x hx; exact complex.norm_sq_nonneg _
+  have nnr : ((0 : ℤ) : ℝ) ≤ (((M : ℤ) + t : ℤ) : ℝ)
+    rw [int_cast_zero.real, S2]; exact nn
+  have nnz : (0 : ℤ) ≤ (M : ℤ) + t := (int_cast_le.real 0 ((M : ℤ) + t)).mp nnr
+  obtain ⟨L, hL⟩ := int_nonnegative_nat ((M : ℤ) + t) nnz
+  refine ⟨L, hL.symm, ⟨?_, ?_, ?_⟩⟩
+  · intro x hx; exact (VL x hx).1
+  · intro v hv x hx
+    obtain ⟨l, hl⟩ := hv
+    rw [ctf.fin_image_eq]; exact ctf.in_lattice.at d N1 (V x) (VL x hx) l v hl
+  · intro a ha b hb
+    rw [S a ha b hb, hL, c_of_int.of_nat]
+
+#axioms csv.is_tight_frame.replace_pairs
+
+-- ====================================================================================
+-- SECTION 2: THE QUADRATIC FIELD (Lean `QuadField.exists_algebraMap_eq_of_star_eq`,
+-- `exists_eq_intCast_of_mem_quadInt_of_conj_eq`)
+-- ====================================================================================
+
++ csv.crat_im (z : ℂ) (hz : crat z) : complex.im z = 0
+  obtain ⟨a, b, hb, hz⟩ := hz
+  obtain h1 | h2 := hz
+  · rw [h1]; simp
+  · rw [h2]; simp
+
++ csv.sqrt_d_pos (d : ℕ) (hd : 1 ≤ d) : 0 < sqrt (d : ℝ)
+  have h0 : ((1 : ℕ) : ℝ) ≤ (d : ℝ) := (cast_le.real 1 d).mpr hd
+  have h : (1 : ℝ) ≤ (d : ℝ) := by rw [cast_one.real] at h0; exact h0
+  exact sqrt_pos (d : ℝ) (by linarith)
+
+-- Lean `QuadField.exists_algebraMap_eq_of_star_eq`: an element of K = ℚ(√−d) fixed by complex conjugation is rational.
++ csv.quad_field_crat_of_conj (d : ℕ) (hd : 1 ≤ d) (z : ℂ) (hz : quad_field d z) (hc : complex.conj z = z) : crat z
+  obtain ⟨a, b, ha, hb, hab⟩ := hz
+  have sp := csv.sqrt_d_pos d hd
+  have h1 : complex.im (complex.conj z) = complex.im z := by rw [hc]
+  rw [complex.conj_im] at h1
+  have h2 : complex.im z = complex.re b * sqrt (d : ℝ)
+    rw [hab]; unfold quad_sqrt_neg; simp; rw [csv.crat_im a ha]; ring
+  have r0 : complex.re b = 0
+    have l1 : complex.re b ≤ 0 := by nlinarith
+    have l2 : 0 ≤ complex.re b := by nlinarith
+    linarith
+  have b0 : b = complex.zero
+    apply complex.ext
+    · rw [r0]; simp
+    · rw [csv.crat_im b hb]; simp
+  have za : z = a := by rw [hab, b0]; ring
+  rw [za]; exact ha
+
+-- Lean `exists_eq_intCast_of_mem_quadInt_of_conj_eq`: a real integer of K is a rational integer.
++ csv.quad_int_eq_int_of_conj (d : ℕ) (hd : 1 ≤ d) (z : ℂ) (hz : quad_int d z) (hc : complex.conj z = z) : ∃ n : ℤ, z = c_of_int n
+  obtain ⟨a, b, hab⟩ := hz
+  refine ⟨a, ?_⟩
+  have sp := csv.sqrt_d_pos d hd
+  have h1 : complex.im (complex.conj z) = complex.im z := by rw [hc]
+  rw [complex.conj_im] at h1
+  have h2 : complex.im z = (b : ℝ) * (sqrt (d : ℝ) / 2)
+    rw [hab]; unfold c_of_int quad_c0; simp
+  have r0 : (b : ℝ) = 0
+    have l1 : (b : ℝ) ≤ 0 := by nlinarith
+    have l2 : 0 ≤ (b : ℝ) := by nlinarith
+    linarith
+  have b0 : b = 0
+    have r1 : (b : ℝ) = ((0 : ℤ) : ℝ) := by rw [int_cast_zero.real]; exact r0
+    exact (int_cast_inj.real b 0).mp r1
+  rw [hab, b0, c_of_int.zero]; ring
+
+#axioms csv.quad_field_crat_of_conj
+#axioms csv.quad_int_eq_int_of_conj
+
+-- ====================================================================================
+-- SECTION 3: THE LATTICE 𝔞₀ (Lean `finiteImage_mem_iff`, `valuation_galOfPlace`, `finiteImage_galOfPlace_mem`,
+-- `phi_betaKInE`, `exists_natCast_eq_sum_norm_sq`)
+-- ====================================================================================
+
+-- α_w⁻¹ is P'(ζ) at the places with c₀ ∈ 𝔪_w and 1 elsewhere.
++ csv.inv_alpha (d N1 : ℕ) (hN : 1 ≤ N1) (w : ℂ → ℝ) :
+    complex.inv (cm_weil_alpha_at d N1 w) = (if cm_prime_ideal d N1 w (quad_c0 d) then cm_rel_different_gen N1 else complex.one)
+  unfold cm_weil_alpha_at
+  by_cases c : cm_prime_ideal d N1 w (quad_c0 d)
+  · rw [if_pos c, if_pos c, complex.inv_inv _ (cm_rel_different_gen.ne_zero N1 hN)]
+  · rw [if_neg c, if_neg c, complex.inv_one]
+
+-- Lean `finiteImage_mem_iff`: y ∈ 𝔞₀ iff P'(ζ) y is integral at the places dividing c₀ = (1 + √−d)/2 and y is
+-- integral at the other finite places.
++ csv.in_lattice_iff (d N1 : ℕ) (hN : 1 ≤ N1) (y : ℂ) :
+    ctf.in_lattice d N1 y ↔ cm_field d N1 y ∧ ∀ (l : ℕ) (w : ℂ → ℝ), cpadic_place l w → w (complex.mul (if cm_prime_ideal d N1 w (quad_c0 d) then cm_rel_different_gen N1 else complex.one) y) ≤ 1
+  constructor
+  · intro h
+    constructor
+    · exact h.1
+    · intro l w hw; rw [← csv.inv_alpha d N1 hN w]; exact ctf.in_lattice.at d N1 y h l w hw
+  · intro h
+    apply ctf.in_lattice.of_at d N1 y h.1
+    intro l w hw; rw [csv.inv_alpha d N1 hN w]; exact h.2 l w hw
+
+#axioms csv.in_lattice_iff
+
+-- Lean `τ • w`: the place w ∘ τ, τ the automorphism of ℂ extending the Galois element of the place a of the CM type.
+-> csv.place_comp (d N1 a : ℕ) (w : ℂ → ℝ) : ℂ → ℝ := fun z => w (cm_gal_aut d N1 (ctp.place N1 a) z)
+
++ csv.place_comp.is_place (d N1 a l : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) (w : ℂ → ℝ) (hw : cpadic_place l w) :
+    cpadic_place l (csv.place_comp d N1 a w)
+  unfold csv.place_comp
+  exact cpadic_place.comp_aut l w hw (cm_gal_aut d N1 (ctp.place N1 a)) (ctp.emb_aut d N1 a hF ha)
+
+-- Lean `valuation_galOfPlace`: w(τ y) = (τ • w)(y).
++ csv.valuation_emb (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) (w : ℂ → ℝ) (y : ℂ) (hy : cm_field d N1 y) :
+    w (ctp.emb d N1 a y) = csv.place_comp d N1 a w y
+  rw [ctp.emb_eq_aut d N1 a hF ha y hy]; unfold csv.place_comp; trivial
+
+-- Lean `phi_betaKInE`: every embedding of the CM type fixes c₀ = (1 + √−d)/2 (Lean `quadGen d`).
++ csv.emb_c0 (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) : ctp.emb d N1 a (quad_c0 d) = quad_c0 d :=
+  csv.emb_fix d N1 a hF ha (quad_c0 d) (quad_int.to_quad_field d _ (quad_int.c0_mem d))
+
++ csv.emb_conj_c0 (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) :
+    ctp.emb d N1 a (complex.conj (quad_c0 d)) = complex.conj (quad_c0 d) :=
+  csv.emb_fix d N1 a hF ha _ (quad_field.conj_closed d _ (quad_int.to_quad_field d _ (quad_int.c0_mem d)))
+
+-- Lean `finiteImage_galOfPlace_mem`: 𝔞₀ is stable under the Galois group of E/K.
++ csv.in_lattice_emb (N0 d s a : ℕ) (hP : cm_params N0 d) (ha : a < euler_totient (cm_N1 N0 s)) (y : ℂ) (hy : ctf.in_lattice d (cm_N1 N0 s) y) :
+    ctf.in_lattice d (cm_N1 N0 s) (ctp.emb d (cm_N1 N0 s) a y)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hN := hF.N1_pos
+  have P0E : cm_field d (cm_N1 N0 s) (cm_rel_different_gen (cm_N1 N0 s)) := cm_int.to_cm_field d (cm_N1 N0 s) _ (cm_rel_different_gen.mem_int d (cm_N1 N0 s) hF.d4 hN)
+  have c0E : cm_field d (cm_N1 N0 s) (quad_c0 d) := cm_int.to_cm_field d (cm_N1 N0 s) _ (cm_int.of_quad_int d (cm_N1 N0 s) hF.d4 hN _ (quad_int.c0_mem d))
+  apply ctf.in_lattice.of_at d (cm_N1 N0 s) _ (csv.emb_mem d (cm_N1 N0 s) a hF _ hy.1)
+  intro l w hw
+  set w' := csv.place_comp d (cm_N1 N0 s) a w with hw'
+  have pw' : cpadic_place l w' := by rw [hw']; exact csv.place_comp.is_place d (cm_N1 N0 s) a l hF ha w hw
+  have h := ctf.in_lattice.at d (cm_N1 N0 s) y hy l w' pw'
+  have key1 : w (ctp.emb d (cm_N1 N0 s) a y) = w' y := by rw [hw']; exact csv.valuation_emb d (cm_N1 N0 s) a hF ha w y hy.1
+  have wc0 : w' (quad_c0 d) = w (quad_c0 d)
+    rw [hw', ← csv.valuation_emb d (cm_N1 N0 s) a hF ha w _ c0E, csv.emb_c0 d (cm_N1 N0 s) a hF ha]
+  have wP : w' (cm_rel_different_gen (cm_N1 N0 s)) = w (cm_rel_different_gen (cm_N1 N0 s))
+    rw [hw', ← csv.valuation_emb d (cm_N1 N0 s) a hF ha w _ P0E]; unfold ctp.emb
+    exact ctf.v_gal_rel N0 d s l hP w hw (ctp.place (cm_N1 N0 s) a) (ctp.place_spec (cm_N1 N0 s) a ha).2.1
+  have iff : cm_prime_ideal d (cm_N1 N0 s) w' (quad_c0 d) ↔ cm_prime_ideal d (cm_N1 N0 s) w (quad_c0 d)
+    unfold cm_prime_ideal; rw [wc0]
+  have key2 : w (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) = w' (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w'))
+    rw [csv.inv_alpha d (cm_N1 N0 s) hN w, csv.inv_alpha d (cm_N1 N0 s) hN w']
+    by_cases c : cm_prime_ideal d (cm_N1 N0 s) w (quad_c0 d)
+    · rw [if_pos c, if_pos (iff.mpr c), wP]
+    · have nc : ¬ cm_prime_ideal d (cm_N1 N0 s) w' (quad_c0 d) := by intro hc; exact c (iff.mp hc)
+      rw [if_neg c, if_neg nc, cpadic_place.one l w hw, cpadic_place.one l w' pw']
+  rw [cpadic_place.mul l w hw, key1, key2, ← cpadic_place.mul l w' pw']; exact h
+
+#axioms csv.in_lattice_emb
+
+-- Lean `exists_natCast_eq_sum_norm_sq`: for y ∈ 𝔞₀ the number ∑_a |Φ_a(y)|² is a natural number.
++ csv.exists_nat_eq_sum_norm_sq (N0 d s : ℕ) (hP : cm_params N0 d) (y : ℂ) (hy : ctf.in_lattice d (cm_N1 N0 s) y) :
+    ∃ ν : ℕ, (ν : ℝ) = ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a y)
+  have hd1 : 1 ≤ d := by have h := cm_params.lt_d N0 d hP; omega
+  have q := ctf.sum_mul_conj_mem_quad_int N0 d s hP y y hy hy
+  have real : complex.conj (csum (euler_totient (cm_N1 N0 s)) (fun a => complex.mul (ctp.emb d (cm_N1 N0 s) a y) (complex.conj (ctp.emb d (cm_N1 N0 s) a y)))) = csum (euler_totient (cm_N1 N0 s)) (fun a => complex.mul (ctp.emb d (cm_N1 N0 s) a y) (complex.conj (ctp.emb d (cm_N1 N0 s) a y)))
+    rw [csum.conj]; apply csum.congr; intro a ha; rw [complex.conj_mul, complex.conj_conj]; ring
+  obtain ⟨n, hn⟩ := csv.quad_int_eq_int_of_conj d hd1 _ q real
+  have hn' : csum (euler_totient (cm_N1 N0 s)) (fun a => complex.mul (ctp.emb d (cm_N1 N0 s) a y) (complex.conj (ctp.emb d (cm_N1 N0 s) a y))) = complex.of_real (n : ℝ) := by rw [hn]; rfl
+  have hr : (n : ℝ) = ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a y) := (csv.sum_mul_conj_eq_of_real_iff (euler_totient (cm_N1 N0 s)) (fun a => ctp.emb d (cm_N1 N0 s) a y) (n : ℝ)).mp hn'
+  have nn : 0 ≤ ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a y)
+    apply sum_nonneg.real; intro a ha; exact complex.norm_sq_nonneg _
+  have nnr : ((0 : ℤ) : ℝ) ≤ (n : ℝ)
+    rw [int_cast_zero.real, hr]; exact nn
+  have nnz : (0 : ℤ) ≤ n := (int_cast_le.real 0 n).mp nnr
+  obtain ⟨ν, hν⟩ := int_nonnegative_nat n nnz
+  refine ⟨ν, ?_⟩
+  rw [hν] at hr; exact hr
+
+#axioms csv.exists_nat_eq_sum_norm_sq
+
+-- ------------------------------------------------------------------------------------
+-- Orbits (Lean `orbit`, `isTightFrame_orbit`).
+-- ------------------------------------------------------------------------------------
+
+-- Reindexing a complex sum along a bijection of [0, n) (copied from modular.determinant_character_mean, which is not
+-- imported here).
++ csv.csum_of_bounded_injection (n : ℕ) (p : ℕ → ℕ) (f : ℕ → ℂ) (bounded : ∀ i<n, p i<n)
+    (inj : ∀ i<n, ∀ j<n, p i=p j → i=j) : csum n (fun i => f (p i))=csum n f
+  set pre := fun j i => i<n ∧ p i=j with hp; set g := fun j => choice (pre j) with hg
+  have inv : ∀ j<n, g j<n ∧ p (g j)=j
+    intro j jj; have ex : ∃ i : ℕ, pre j i := by rw [hp]; exact nat.surjective_of_injective n p bounded inj j jj
+    have h := choice.spec (pre j) ex; rw [hg,hp]; rw [hp] at h; exact h
+  exact csum.bij n p g f bounded (by intro j jj; exact (inv j jj).1) (by intro i ii; have law := inv (p i) (bounded i ii); exact inj _ law.1 i ii law.2) (by intro j jj; exact (inv j jj).2)
+
+-- The index of the place στ of the CM type (Lean `σ * τ` in Gal(E/K)).
+-> csv.pmul (N1 a b : ℕ) : ℕ := ctp.idx N1 (zmod.mul N1 (ctp.place N1 a) (ctp.place N1 b))
+
++ csv.pmul_unit (N1 a b : ℕ) (hN : 1 ≤ N1) (ha : a < euler_totient N1) (hb : b < euler_totient N1) :
+    zmod.is_unit N1 (zmod.mul N1 (ctp.place N1 a) (ctp.place N1 b)) ∧ zmod.mul N1 (ctp.place N1 a) (ctp.place N1 b) < N1
+  constructor
+  · exact zmod.unit_mul N1 _ _ (by omega) (ctp.place_spec N1 a ha).2.1 (ctp.place_spec N1 b hb).2.1
+  · unfold zmod.mul; exact mod_lt.nat _ N1 (by omega)
+
++ csv.pmul_lt (N1 a b : ℕ) (hN : 1 ≤ N1) (ha : a < euler_totient N1) (hb : b < euler_totient N1) : csv.pmul N1 a b < euler_totient N1
+  have u := csv.pmul_unit N1 a b hN ha hb
+  unfold csv.pmul; exact ctp.idx_lt_total N1 _ u.1 u.2
+
++ csv.place_pmul (N1 a b : ℕ) (hN : 1 ≤ N1) (ha : a < euler_totient N1) (hb : b < euler_totient N1) :
+    ctp.place N1 (csv.pmul N1 a b) = zmod.mul N1 (ctp.place N1 a) (ctp.place N1 b)
+  have u := csv.pmul_unit N1 a b hN ha hb
+  unfold csv.pmul; exact ctp.place_idx N1 _ u.1 u.2
+
+-- Φ_a ∘ Φ_b = Φ_(ab) on E (Lean `phi_mul`).
++ csv.emb_emb (d N1 a b : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) (hb : b < euler_totient N1) (y : ℂ) (hy : cm_field d N1 y) :
+    ctp.emb d N1 a (ctp.emb d N1 b y) = ctp.emb d N1 (csv.pmul N1 a b) y
+  have pa := ctp.place_spec N1 a ha
+  have pb := ctp.place_spec N1 b hb
+  unfold ctp.emb
+  rw [cm_gal.comp d N1 _ _ hF.prime hF.d4 hF.N1_pos hF.not_dvd pa.2.1 pb.2.1 y hy, csv.place_pmul N1 a b hF.N1_pos ha hb]
+  unfold zmod.mul; rw [cm_gal.mod d N1 _ hF.N1_pos y]
+
++ csv.pmul_inj (N1 a b b' : ℕ) (hN : 2 ≤ N1) (ha : a < euler_totient N1) (hb : b < euler_totient N1) (hb' : b' < euler_totient N1)
+    (h : csv.pmul N1 a b = csv.pmul N1 a b') : b = b'
+  have ua := csv.pmul_unit N1 a b (by omega) ha hb
+  have ub := csv.pmul_unit N1 a b' (by omega) ha hb'
+  unfold csv.pmul at h
+  have e1 := ctp.idx_inj N1 _ _ ua.1 ub.1 h
+  have pa := ctp.place_spec N1 a ha
+  have pb := ctp.place_spec N1 b hb
+  have pb' := ctp.place_spec N1 b' hb'
+  obtain ⟨c, hc, hac⟩ := pa.2.1
+  have one : zmod.mul N1 c (ctp.place N1 a) = 1
+    unfold zmod.mul
+    have cm : c * ctp.place N1 a = ctp.place N1 a * c := by ring
+    rw [cm, hac]; exact (div_mod_of_lt.nat 1 N1 (by omega)).2
+  have key : ∀ x < N1, zmod.mul N1 c (zmod.mul N1 (ctp.place N1 a) x) = x
+    intro x hx; rw [← zmod.mul_assoc, one, zmod.mul_comm, zmod.mul_one N1 x hx]
+  have e2 : ctp.place N1 b = ctp.place N1 b' := by rw [← key (ctp.place N1 b) pb.1, e1, key (ctp.place N1 b') pb'.1]
+  rw [← pb.2.2, ← pb'.2.2, e2]
+
+-- Powers of ζ are roots of unity of order dividing q₁.
++ csv.zeta_pow_root (N1 k : ℕ) (hN : 1 ≤ N1) : cpow_nat (cpow_nat (zeta_q N1) k) N1 = complex.one
+  rw [← cpow_nat.mul]
+  have c : k * N1 = N1 * k := by ring
+  rw [c, cpow_nat.mul, zeta_q.pow_eq_one N1 hN, cpow_nat.one]
+
+-- 𝔞₀ is stable under multiplication by roots of unity of E.
++ csv.in_lattice_root_mul (N0 d s : ℕ) (hP : cm_params N0 d) (z : ℂ) (hzE : cm_field d (cm_N1 N0 s) z) (hz : cpow_nat z (cm_N1 N0 s) = complex.one)
+    (x : ℂ) (hx : ctf.in_lattice d (cm_N1 N0 s) x) : ctf.in_lattice d (cm_N1 N0 s) (complex.mul z x)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  apply ctf.in_lattice.of_at d (cm_N1 N0 s) _ (hE.1.2.2.2.2 _ _ hzE hx.1)
+  intro l w hw
+  have ex : complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) (complex.mul z x) = complex.mul z (complex.mul (complex.inv (cm_weil_alpha_at d (cm_N1 N0 s) w)) x) := by ring
+  rw [ex, cpadic_place.mul l w hw, ctf.place_root l w hw z (cm_N1 N0 s) hF.N1_pos hz]
+  have h := ctf.in_lattice.at d (cm_N1 N0 s) x hx l w hw
+  linarith
+
+-- Lean `orbit`: the vectors ζ^k Φ_ρ(y), indexed by x = k φ(q₁) + ρ < q₁ φ(q₁) (k < q₁ and ρ < φ(q₁) a place).
+-> csv.orbit (d N1 : ℕ) (y : ℂ) (x : ℕ) : ℂ := complex.mul (cpow_nat (zeta_q N1) (x / euler_totient N1)) (ctp.emb d N1 (x % euler_totient N1) y)
+
+-- Lean `isTightFrame_orbit`: for y ∈ 𝔞₀ with ν = ∑_a |Φ_a(y)|² the orbit of y is a tight frame of length q₁ ν.
++ csv.is_tight_frame_orbit (N0 d s : ℕ) (hP : cm_params N0 d) (y : ℂ) (hy : ctf.in_lattice d (cm_N1 N0 s) y) (ν : ℕ)
+    (hν : (ν : ℝ) = ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a y)) :
+    ctf.is_tight_frame d (cm_N1 N0 s) (cm_N1 N0 s * euler_totient (cm_N1 N0 s)) (csv.orbit d (cm_N1 N0 s) y) (fun _ => 1) (cm_N1 N0 s * ν)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hN := hF.N1_pos
+  have hN3 := cm_params.N1_ge_three N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have zE := cm_field.zeta_mem d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have mem : ∀ x < cm_N1 N0 s * euler_totient (cm_N1 N0 s), ctf.in_lattice d (cm_N1 N0 s) (csv.orbit d (cm_N1 N0 s) y x)
+    intro x hx
+    have dl := ctp.div_lt (euler_totient (cm_N1 N0 s)) (cm_N1 N0 s) x hx
+    unfold csv.orbit
+    have L := csv.in_lattice_emb N0 d s (x % euler_totient (cm_N1 N0 s)) hP dl.2 y hy
+    have zk := csubring.cpow_mem _ hE.1 _ zE (x / euler_totient (cm_N1 N0 s))
+    exact csv.in_lattice_root_mul N0 d s hP _ zk (csv.zeta_pow_root (cm_N1 N0 s) (x / euler_totient (cm_N1 N0 s)) hN) _ L
+  refine ⟨?_, ?_, ?_⟩
+  · intro x hx; exact (mem x hx).1
+  · intro v hv x hx
+    obtain ⟨l, hl⟩ := hv
+    rw [ctf.fin_image_eq]; exact ctf.in_lattice.at d (cm_N1 N0 s) _ (mem x hx) l v hl
+  · intro a ha b hb
+    rw [ctp.csum_flat (cm_N1 N0 s) (euler_totient (cm_N1 N0 s))]
+    have inner : ∀ k < cm_N1 N0 s, csum (euler_totient (cm_N1 N0 s)) (fun i => complex.mul (complex.of_real ((1 : ℕ) : ℝ)) (complex.mul (ctp.emb d (cm_N1 N0 s) a (csv.orbit d (cm_N1 N0 s) y (k * euler_totient (cm_N1 N0 s) + i))) (complex.conj (ctp.emb d (cm_N1 N0 s) b (csv.orbit d (cm_N1 N0 s) y (k * euler_totient (cm_N1 N0 s) + i)))))) =
+        complex.mul (complex.mul (ctp.emb d (cm_N1 N0 s) a (cpow_nat (zeta_q (cm_N1 N0 s)) k)) (complex.conj (ctp.emb d (cm_N1 N0 s) b (cpow_nat (zeta_q (cm_N1 N0 s)) k)))) (csum (euler_totient (cm_N1 N0 s)) (fun i => complex.mul (ctp.emb d (cm_N1 N0 s) a (ctp.emb d (cm_N1 N0 s) i y)) (complex.conj (ctp.emb d (cm_N1 N0 s) b (ctp.emb d (cm_N1 N0 s) i y)))))
+      intro k hk; rw [← csum.scale_left]; apply csum.congr; intro i hi
+      have fd := ctp.flat_div (euler_totient (cm_N1 N0 s)) k i hi
+      unfold csv.orbit; rw [fd.1, fd.2]
+      have zk := csubring.cpow_mem _ hE.1 _ zE k
+      have ey := csv.emb_mem d (cm_N1 N0 s) i hF y hy.1
+      rw [csv.emb_mul d (cm_N1 N0 s) a hF ha _ _ zk ey, csv.emb_mul d (cm_N1 N0 s) b hF hb _ _ zk ey, complex.conj_mul, complex.of_real_one]; ring
+    rw [csum.congr (cm_N1 N0 s) _ _ inner]
+    have tot : csum (cm_N1 N0 s) (fun k => complex.mul (complex.mul (ctp.emb d (cm_N1 N0 s) a (cpow_nat (zeta_q (cm_N1 N0 s)) k)) (complex.conj (ctp.emb d (cm_N1 N0 s) b (cpow_nat (zeta_q (cm_N1 N0 s)) k)))) (csum (euler_totient (cm_N1 N0 s)) (fun i => complex.mul (ctp.emb d (cm_N1 N0 s) a (ctp.emb d (cm_N1 N0 s) i y)) (complex.conj (ctp.emb d (cm_N1 N0 s) b (ctp.emb d (cm_N1 N0 s) i y)))))) =
+        complex.mul (csum (cm_N1 N0 s) (fun k => complex.mul (ctp.emb d (cm_N1 N0 s) a (cpow_nat (zeta_q (cm_N1 N0 s)) k)) (complex.conj (ctp.emb d (cm_N1 N0 s) b (cpow_nat (zeta_q (cm_N1 N0 s)) k))))) (csum (euler_totient (cm_N1 N0 s)) (fun i => complex.mul (ctp.emb d (cm_N1 N0 s) a (ctp.emb d (cm_N1 N0 s) i y)) (complex.conj (ctp.emb d (cm_N1 N0 s) b (ctp.emb d (cm_N1 N0 s) i y)))))
+      rw [csum.scale_right]
+    have pg : csum (cm_N1 N0 s) (fun k => complex.mul (ctp.emb d (cm_N1 N0 s) a (cpow_nat (zeta_q (cm_N1 N0 s)) k)) (complex.conj (ctp.emb d (cm_N1 N0 s) b (cpow_nat (zeta_q (cm_N1 N0 s)) k)))) = (if a = b then complex.of_real (cm_N1 N0 s : ℝ) else complex.zero)
+      rw [← ctf.pow_gram d (cm_N1 N0 s) hF (zeta_q (cm_N1 N0 s)) zE (ctf.zeta_prim (cm_N1 N0 s) hN) a b ha hb]
+      apply csum.congr; intro k hk; rw [ctf.cast_one, complex.one_mul]
+    rw [tot, pg]
+    by_cases st : a = b
+    · rw [if_pos st, if_pos st, ← st]
+      have B1 : csum (euler_totient (cm_N1 N0 s)) (fun i => complex.mul (ctp.emb d (cm_N1 N0 s) a (ctp.emb d (cm_N1 N0 s) i y)) (complex.conj (ctp.emb d (cm_N1 N0 s) a (ctp.emb d (cm_N1 N0 s) i y)))) =
+          csum (euler_totient (cm_N1 N0 s)) (fun i => complex.mul (ctp.emb d (cm_N1 N0 s) (csv.pmul (cm_N1 N0 s) a i) y) (complex.conj (ctp.emb d (cm_N1 N0 s) (csv.pmul (cm_N1 N0 s) a i) y)))
+        apply csum.congr; intro i hi; rw [csv.emb_emb d (cm_N1 N0 s) a i hF ha hi y hy.1]
+      have B2 : csum (euler_totient (cm_N1 N0 s)) (fun i => complex.mul (ctp.emb d (cm_N1 N0 s) (csv.pmul (cm_N1 N0 s) a i) y) (complex.conj (ctp.emb d (cm_N1 N0 s) (csv.pmul (cm_N1 N0 s) a i) y))) =
+          csum (euler_totient (cm_N1 N0 s)) (fun c => complex.mul (ctp.emb d (cm_N1 N0 s) c y) (complex.conj (ctp.emb d (cm_N1 N0 s) c y)))
+        apply csv.csum_of_bounded_injection (euler_totient (cm_N1 N0 s)) (fun i => csv.pmul (cm_N1 N0 s) a i) (fun c => complex.mul (ctp.emb d (cm_N1 N0 s) c y) (complex.conj (ctp.emb d (cm_N1 N0 s) c y)))
+        · intro i hi; exact csv.pmul_lt (cm_N1 N0 s) a i hN ha hi
+        · intro i hi j hj hij; exact csv.pmul_inj (cm_N1 N0 s) a i j (by omega) ha hi hj hij
+      have B3 : csum (euler_totient (cm_N1 N0 s)) (fun c => complex.mul (ctp.emb d (cm_N1 N0 s) c y) (complex.conj (ctp.emb d (cm_N1 N0 s) c y))) = complex.of_real (ν : ℝ) := (csv.sum_mul_conj_eq_of_real_iff (euler_totient (cm_N1 N0 s)) (fun c => ctp.emb d (cm_N1 N0 s) c y) (ν : ℝ)).mpr hν
+      rw [B1, B2, B3, cast_mul.real, complex.of_real_mul]
+    · rw [if_neg st, if_neg st, complex.zero_mul]
+
+#axioms csv.is_tight_frame_orbit
+
+-- ====================================================================================
+-- SECTION 4: THE DUAL VECTORS (Lean `ceilLogQ₁`, `cyclotomicQuotient`, `dualVector`, `sum_dualVector_mul_conj`,
+-- `sum_mul_conj_dualVector`, `q₁_dvd_pow_ceilLogQ₁`, `finiteImage_dualVector_mem`)
+-- ====================================================================================
+
+-- Lean `ceilLogQ₁` (`Nat.clog 2 q`): the least j with q ≤ 2^j.
+-> csv.is_clog (q j : ℕ) : Prop := q ≤ 2 ^ j ∧ ∀ i < j, ¬ (q ≤ 2 ^ i)
+
+-> csv.clog (q : ℕ) : ℕ := choice (csv.is_clog q)
+
++ csv.clog.spec (q : ℕ) : csv.is_clog q (csv.clog q)
+  have hq : q ≤ 2 ^ q := by have h := lt_two_pow.nat q; omega
+  obtain ⟨n, hn, hmin⟩ := nat.exists_least (fun j => q ≤ 2 ^ j) ⟨q, hq⟩
+  have ex : ∃ j : ℕ, csv.is_clog q j := ⟨n, hn, hmin⟩
+  unfold csv.clog; exact choice.spec (csv.is_clog q) ex
+
++ csv.le_pow_clog (q : ℕ) : q ≤ 2 ^ (csv.clog q) := (csv.clog.spec q).1
+
++ csv.clog_le (q k : ℕ) (h : q ≤ 2 ^ k) : csv.clog q ≤ k
+  by_contra lt
+  exact (csv.clog.spec q).2 k (by omega) h
+
++ csv.clog_pos (q : ℕ) (hq : 2 ≤ q) : 1 ≤ csv.clog q
+  by_contra z
+  have z0 : csv.clog q = 0 := by omega
+  have h := csv.le_pow_clog q
+  rw [z0, pow_zero.nat] at h; omega
+
+-- Lean `cyclotomicQuotient`: the coefficients of Φ_q₁(X) / (X − ζ) = ∏_{u unit, u ≠ 1} (X − ζ^u) (degree φ(q₁) − 1).
+-> csv.cq (N1 : ℕ) : ℕ → ℂ := cpoly_prod_pred (fun u => zmod.is_unit N1 u ∧ u ≠ 1) (fun u => cpow_nat (zeta_q N1) u) N1
+
++ csv.cq_card (N1 : ℕ) (hN : 2 ≤ N1) : card_pred N1 (fun u => zmod.is_unit N1 u ∧ u ≠ 1) = euler_totient N1 - 1
+  have h : card_pred N1 (fun a => zmod.is_unit N1 a) = card_pred N1 (fun u => zmod.is_unit N1 u ∧ u ≠ 1) + 1 := ctf.card_remove_lt (fun a => zmod.is_unit N1 a) 1 N1 (zmod.unit_one N1 hN) (by omega)
+  rw [cyclotomic_cpoly.deg] at h
+  omega
+
+-- Lean `monic_cyclotomicQuotient`.
++ csv.cq_monic (N1 : ℕ) (hN : 2 ≤ N1) : csv.cq N1 (euler_totient N1 - 1) = complex.one
+  unfold csv.cq; rw [← csv.cq_card N1 hN]; exact cpoly_prod_pred.monic _ _ N1
+
+-- Lean `natDegree_cyclotomicQuotient`.
++ csv.cq_zero_ge (N1 k : ℕ) (hN : 2 ≤ N1) (hk : euler_totient N1 ≤ k) : csv.cq N1 k = complex.zero
+  have pos := euler_totient.pos N1 (by omega)
+  unfold csv.cq; apply cpoly_prod_pred.zero_gt; rw [csv.cq_card N1 hN]; omega
+
+-- The coefficients are integers of E.
++ csv.cq_int (d N1 k : ℕ) (hd4 : d % 4 = 3) (hN : 1 ≤ N1) : cm_int d N1 (csv.cq N1 k)
+  unfold csv.cq
+  apply cpoly_prod_pred.mem_subring (cm_int d N1) (cm_int.subring d N1 hd4 hN)
+  intro j hj hPj; exact cm_int.pow_zeta_mem d N1 hd4 hN j
+
++ csv.cq_eval (N1 : ℕ) (hN : 2 ≤ N1) (x : ℂ) :
+    cpoly_eval (csv.cq N1) (euler_totient N1) x = cprod_c N1 (fun u => if zmod.is_unit N1 u ∧ u ≠ 1 then complex.sub x (cpow_nat (zeta_q N1) u) else complex.one)
+  have e : euler_totient N1 = card_pred N1 (fun u => zmod.is_unit N1 u ∧ u ≠ 1) + 1
+    rw [csv.cq_card N1 hN]; have pos := euler_totient.pos N1 (by omega); omega
+  rw [e]; unfold csv.cq; exact cpoly_prod_pred.eval _ _ N1 x
+
+-- Splitting one factor off a finite product.
++ csv.cprod_split (n k : ℕ) (P : ℕ → Prop) (g : ℕ → ℂ) (hk : k < n) (hPk : P k) :
+    cprod_c n (fun i => if P i then g i else complex.one) = complex.mul (g k) (cprod_c n (fun i => if P i ∧ i ≠ k then g i else complex.one))
+  have hrec : ∀ m : ℕ, cprod_c m (fun i => if P i then g i else complex.one) = complex.mul (if k < m then g k else complex.one) (cprod_c m (fun i => if P i ∧ i ≠ k then g i else complex.one))
+    intro m
+    induction m with r ih
+    · rw [cprod_c.zero_eq, cprod_c.zero_eq]
+      have nk : ¬ (k < 0) := by omega
+      rw [if_neg nk]; ring
+    · rw [succ_eq_add_one.nat, cprod_c.succ_eq, cprod_c.succ_eq, ih]
+      by_cases rk : r = k
+      · have a1 : ¬ (k < r) := by omega
+        have a2 : k < r + 1 := by omega
+        have pr : P r := by rw [rk]; exact hPk
+        have npr : ¬ (P r ∧ r ≠ k) := by intro h; exact h.2 rk
+        rw [if_neg a1, if_pos a2, if_pos pr, if_neg npr, rk]; ring
+      · by_cases kr : k < r
+        · have a2 : k < r + 1 := by omega
+          rw [if_pos kr, if_pos a2]
+          by_cases pr : P r
+          · have q : P r ∧ r ≠ k := ⟨pr, rk⟩
+            rw [if_pos pr, if_pos q]; ring
+          · have q : ¬ (P r ∧ r ≠ k) := by intro h; exact pr h.1
+            rw [if_neg pr, if_neg q]; ring
+        · have a2 : ¬ (k < r + 1) := by omega
+          rw [if_neg kr, if_neg a2]
+          by_cases pr : P r
+          · have q : P r ∧ r ≠ k := ⟨pr, rk⟩
+            rw [if_pos pr, if_pos q]; ring
+          · have q : ¬ (P r ∧ r ≠ k) := by intro h; exact pr h.1
+            rw [if_neg pr, if_neg q]; ring
+  have h := hrec n
+  rw [if_pos hk] at h; exact h
+
+-- Φ_q₁(x) = (x − ζ) · cq(x).
++ csv.cyc_eval_split (N1 : ℕ) (hN : 2 ≤ N1) (x : ℂ) :
+    cpoly_eval (cyclotomic_cpoly N1) (euler_totient N1 + 1) x = complex.mul (complex.sub x (zeta_q N1)) (cpoly_eval (csv.cq N1) (euler_totient N1) x)
+  rw [cyclotomic_cpoly.eval, csv.cq_eval N1 hN x]
+  have z1 : cpow_nat (zeta_q N1) 1 = zeta_q N1
+    have e : cpow_nat (zeta_q N1) 1 = complex.mul (cpow_nat (zeta_q N1) 0) (zeta_q N1) := cpow_nat.succ_eq (zeta_q N1) 0
+    rw [e, ctf.pow_zero, complex.one_mul]
+  have sp : cprod_c N1 (fun a => if zmod.is_unit N1 a then complex.sub x (cpow_nat (zeta_q N1) a) else complex.one) =
+      complex.mul (complex.sub x (cpow_nat (zeta_q N1) 1)) (cprod_c N1 (fun a => if zmod.is_unit N1 a ∧ a ≠ 1 then complex.sub x (cpow_nat (zeta_q N1) a) else complex.one)) :=
+    csv.cprod_split N1 1 (fun a => zmod.is_unit N1 a) (fun a => complex.sub x (cpow_nat (zeta_q N1) a)) (by omega) (zmod.unit_one N1 hN)
+  rw [sp, z1]
+
+-- Evaluating (X − r) c from its coefficients.
++ csv.shift_eval (c : ℕ → ℂ) (r x : ℂ) (n : ℕ) (hc : c n = complex.zero) :
+    cpoly_eval (fun k => complex.sub (if 1 ≤ k then c (k - 1) else complex.zero) (complex.mul r (c k))) (n + 1) x = complex.mul (complex.sub x r) (cpoly_eval c n x)
+  unfold cpoly_eval
+  have e1 : csum (n + 1) (fun k => complex.mul (complex.sub (if 1 ≤ k then c (k - 1) else complex.zero) (complex.mul r (c k))) (cpow_nat x k)) =
+      complex.sub (csum (n + 1) (fun k => complex.mul (if 1 ≤ k then c (k - 1) else complex.zero) (cpow_nat x k))) (complex.mul r (csum (n + 1) (fun k => complex.mul (c k) (cpow_nat x k))))
+    rw [← csum.scale_left, ← csum.sub]; apply csum.congr; intro k hk; ring
+  have e2 : csum (n + 1) (fun k => complex.mul (if 1 ≤ k then c (k - 1) else complex.zero) (cpow_nat x k)) = complex.mul x (csum n (fun k => complex.mul (c k) (cpow_nat x k)))
+    rw [csum.succ_zero, ← csum.scale_left]
+    have z0 : ¬ (1 ≤ 0) := by omega
+    rw [if_neg z0, complex.zero_mul, complex.zero_add]
+    apply csum.congr; intro k hk
+    have a : 1 ≤ k + 1 := by omega
+    have b : k + 1 - 1 = k := by omega
+    rw [if_pos a, b, cpow_nat.succ_eq]; ring
+  have e3 : csum (n + 1) (fun k => complex.mul (c k) (cpow_nat x k)) = csum n (fun k => complex.mul (c k) (cpow_nat x k))
+    rw [csum.succ, hc, complex.zero_mul, complex.add_zero]
+  rw [e1, e2, e3]; ring
+
+-- Lean `X_sub_C_mul_cyclotomicQuotient`, coefficientwise: (X − ζ) cq = Φ_q₁.
++ csv.cq_coeff (N1 : ℕ) (hN : 2 ≤ N1) (k : ℕ) (hk : k < euler_totient N1 + 1) :
+    cyclotomic_cpoly N1 k = complex.sub (if 1 ≤ k then csv.cq N1 (k - 1) else complex.zero) (complex.mul (zeta_q N1) (csv.cq N1 k))
+  have h : ∀ z : ℂ, cpoly_eval (cyclotomic_cpoly N1) (euler_totient N1 + 1) z = cpoly_eval (fun k => complex.sub (if 1 ≤ k then csv.cq N1 (k - 1) else complex.zero) (complex.mul (zeta_q N1) (csv.cq N1 k))) (euler_totient N1 + 1) z
+    intro z
+    rw [csv.cyc_eval_split N1 hN z, csv.shift_eval (csv.cq N1) (zeta_q N1) z (euler_totient N1) (csv.cq_zero_ge N1 (euler_totient N1) hN (by omega))]
+  exact cpoly.eq_of_all_eval_eq (euler_totient N1 + 1) _ _ h k hk
+
+-- The same identity under the embedding Φ_a: (X − ζ^(place a)) Φ_a(cq) = Φ_q₁.
++ csv.cq_coeff_emb (d N1 a : ℕ) (hF : ctp.field_ok d N1) (hN : 2 ≤ N1) (ha : a < euler_totient N1) (k : ℕ) (hk : k < euler_totient N1 + 1) :
+    cyclotomic_cpoly N1 k = complex.sub (if 1 ≤ k then ctp.emb d N1 a (csv.cq N1 (k - 1)) else complex.zero) (complex.mul (cpow_nat (zeta_q N1) (ctp.place N1 a)) (ctp.emb d N1 a (csv.cq N1 k)))
+  have zE := cm_field.zeta_mem d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have ck := cm_int.to_cm_field d N1 _ (csv.cq_int d N1 k hF.d4 hF.N1_pos)
+  have fix : ctp.emb d N1 a (cyclotomic_cpoly N1 k) = cyclotomic_cpoly N1 k := csv.emb_fix d N1 a hF ha _ (quad_field.of_crat d _ (cyclotomic_cpoly.crat N1 k hF.N1_pos))
+  rw [← fix, csv.cq_coeff N1 hN k hk]
+  have zc := hE.1.2.2.2.2 _ _ zE ck
+  by_cases c : 1 ≤ k
+  · rw [if_pos c, if_pos c]
+    have ck1 := cm_int.to_cm_field d N1 _ (csv.cq_int d N1 (k - 1) hF.d4 hF.N1_pos)
+    rw [csv.emb_sub d N1 a hF ha _ _ ck1 zc, csv.emb_mul d N1 a hF ha _ _ zE ck, ctf.emb_zeta d N1 a hF ha]
+  · rw [if_neg c, if_neg c]
+    rw [csv.emb_sub d N1 a hF ha _ _ hE.1.1 zc, csv.emb_mul d N1 a hF ha _ _ zE ck, ctf.emb_zeta d N1 a hF ha, csv.emb_zero d N1 a hF ha]
+
++ csv.cq_emb_eval (d N1 a : ℕ) (hF : ctp.field_ok d N1) (hN : 2 ≤ N1) (ha : a < euler_totient N1) (x : ℂ) :
+    cpoly_eval (cyclotomic_cpoly N1) (euler_totient N1 + 1) x = complex.mul (complex.sub x (cpow_nat (zeta_q N1) (ctp.place N1 a))) (cpoly_eval (fun k => ctp.emb d N1 a (csv.cq N1 k)) (euler_totient N1) x)
+  have hc : ctp.emb d N1 a (csv.cq N1 (euler_totient N1)) = complex.zero
+    rw [csv.cq_zero_ge N1 (euler_totient N1) hN (by omega)]; exact csv.emb_zero d N1 a hF ha
+  rw [← csv.shift_eval (fun k => ctp.emb d N1 a (csv.cq N1 k)) (cpow_nat (zeta_q N1) (ctp.place N1 a)) x (euler_totient N1) hc]
+  apply cpoly_eval.congr; intro k hk; exact csv.cq_coeff_emb d N1 a hF hN ha k hk
+
++ csv.emb_csum (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) (n : ℕ) (g : ℕ → ℂ) (hg : ∀ i < n, cm_field d N1 (g i)) :
+    ctp.emb d N1 a (csum n g) = csum n (fun i => ctp.emb d N1 a (g i))
+  unfold ctp.emb; exact cm_gal.map_csum d N1 (ctp.place N1 a) hF.prime hF.d4 hF.N1_pos hF.not_dvd (ctp.place_spec N1 a ha).2.1 n g hg
+
+-- Φ_a(cq) vanishes at the conjugates ζ^(place b), b ≠ a, and takes the value Φ_a(P'(ζ)) at ζ^(place a).
++ csv.cq_emb_at (d N1 a b : ℕ) (hF : ctp.field_ok d N1) (hN : 2 ≤ N1) (ha : a < euler_totient N1) (hb : b < euler_totient N1) :
+    cpoly_eval (fun k => ctp.emb d N1 a (csv.cq N1 k)) (euler_totient N1) (cpow_nat (zeta_q N1) (ctp.place N1 b)) =
+      (if a = b then ctp.emb d N1 a (cm_rel_different_gen N1) else complex.zero)
+  have zE := cm_field.zeta_mem d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have pa := ctp.place_spec N1 a ha
+  have pb := ctp.place_spec N1 b hb
+  by_cases st : a = b
+  · rw [if_pos st, ← st]
+    have ev : cpoly_eval (csv.cq N1) (euler_totient N1) (zeta_q N1) = cm_rel_different_gen N1
+      rw [csv.cq_eval N1 hN, cm_rel_different_gen.eq_prod_sub N1 hN]
+    rw [← ev]
+    have tE : ∀ i < euler_totient N1, cm_field d N1 (complex.mul (csv.cq N1 i) (cpow_nat (zeta_q N1) i))
+      intro i hi
+      exact hE.1.2.2.2.2 _ _ (cm_int.to_cm_field d N1 _ (csv.cq_int d N1 i hF.d4 hF.N1_pos)) (csubring.cpow_mem _ hE.1 _ zE i)
+    unfold cpoly_eval
+    rw [csv.emb_csum d N1 a hF ha _ _ tE]
+    apply csum.congr; intro i hi
+    have ci := cm_int.to_cm_field d N1 _ (csv.cq_int d N1 i hF.d4 hF.N1_pos)
+    rw [csv.emb_mul d N1 a hF ha _ _ ci (csubring.cpow_mem _ hE.1 _ zE i), ctf.emb_pow d N1 a hF ha _ zE i, ctf.emb_zeta d N1 a hF ha]
+  · rw [if_neg st]
+    have e := csv.cq_emb_eval d N1 a hF hN ha (cpow_nat (zeta_q N1) (ctp.place N1 b))
+    rw [cyclotomic_cpoly.eval_prim_root_zero N1 (ctp.place N1 b) hF.N1_pos pb.2.1] at e
+    have ne : complex.sub (cpow_nat (zeta_q N1) (ctp.place N1 b)) (cpow_nat (zeta_q N1) (ctp.place N1 a)) ≠ complex.zero
+      intro z
+      apply st
+      have q := ctf.eq_of_sub_zero _ _ z
+      have pe := zeta_q.pow_inj N1 hF.N1_pos (ctp.place N1 b) (ctp.place N1 a) pb.1 pa.1 q
+      rw [← pa.2.2, ← pb.2.2, pe]
+    exact cgc.eq_zero_of_mul _ _ e.symm ne
+
++ csv.conj_zero : complex.conj complex.zero = complex.zero
+  apply complex.ext <;> simp
+
+-- For a root of unity u, conj(u⁻¹) = u.
++ csv.conj_inv_root (u : ℂ) (N : ℕ) (hN : 1 ≤ N) (hu : cpow_nat u N = complex.one) : complex.conj (complex.inv u) = u
+  have cu := ctf.conj_mul_root u N hN hu
+  have u0 : u ≠ complex.zero
+    intro z; rw [z, complex.mul_zero] at cu; exact complex.one_ne_zero cu.symm
+  have iu : complex.inv u = complex.conj u
+    calc complex.inv u = complex.mul (complex.mul (complex.conj u) u) (complex.inv u) := by rw [cu, complex.one_mul]
+      _ = complex.mul (complex.conj u) (complex.mul u (complex.inv u)) := by ring
+      _ = complex.conj u := by rw [complex.mul_inv_cancel u u0, complex.mul_one]
+  rw [iu, complex.conj_conj]
+
++ csv.emb_ne_zero (d N1 a : ℕ) (hF : ctp.field_ok d N1) (ha : a < euler_totient N1) (x : ℂ) (hx : cm_field d N1 x) (x0 : x ≠ complex.zero) :
+    ctp.emb d N1 a x ≠ complex.zero
+  have hE := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have m := csv.emb_mul d N1 a hF ha x (complex.inv x) hx (hE.2 x hx x0)
+  rw [complex.mul_inv_cancel x x0, csv.emb_one d N1 a hF ha] at m
+  intro z; rw [z, complex.zero_mul] at m; exact complex.one_ne_zero m
+
+-- Lean `dualVector`: e_i = β̄^j b_i / P'(ζ) with β = c₀ = (1 + √−d)/2, j = ⌈log₂ q₁⌉ and b_i the coefficients of cq.
+-> csv.dual_vector (N0 d s i : ℕ) : ℂ :=
+  complex.mul (complex.mul (cpow_nat (complex.conj (quad_c0 d)) (csv.clog (cm_N1 N0 s))) (csv.cq (cm_N1 N0 s) i)) (complex.inv (cm_rel_different_gen (cm_N1 N0 s)))
+
++ csv.conj_c0_mem (d N1 : ℕ) (hF : ctp.field_ok d N1) : cm_field d N1 (complex.conj (quad_c0 d)) :=
+  cm_field.of_quad d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd _ (quad_field.conj_closed d _ (quad_int.to_quad_field d _ (quad_int.c0_mem d)))
+
++ csv.dual_vector_mem (N0 d s i : ℕ) (hP : cm_params N0 d) : cm_field d (cm_N1 N0 s) (csv.dual_vector N0 d s i)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hN := hF.N1_pos
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have P0E : cm_field d (cm_N1 N0 s) (cm_rel_different_gen (cm_N1 N0 s)) := cm_int.to_cm_field d (cm_N1 N0 s) _ (cm_rel_different_gen.mem_int d (cm_N1 N0 s) hF.d4 hN)
+  have bj := csubring.cpow_mem _ hE.1 _ (csv.conj_c0_mem d (cm_N1 N0 s) hF) (csv.clog (cm_N1 N0 s))
+  have ci := cm_int.to_cm_field d (cm_N1 N0 s) _ (csv.cq_int d (cm_N1 N0 s) i hF.d4 hN)
+  have pi := hE.2 _ P0E (cm_rel_different_gen.ne_zero (cm_N1 N0 s) hN)
+  unfold csv.dual_vector
+  exact hE.1.2.2.2.2 _ _ (hE.1.2.2.2.2 _ _ bj ci) pi
+
++ csv.emb_dual_vector (N0 d s a i : ℕ) (hP : cm_params N0 d) (ha : a < euler_totient (cm_N1 N0 s)) :
+    ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i) =
+      complex.mul (complex.mul (cpow_nat (complex.conj (quad_c0 d)) (csv.clog (cm_N1 N0 s))) (ctp.emb d (cm_N1 N0 s) a (csv.cq (cm_N1 N0 s) i))) (complex.inv (ctp.emb d (cm_N1 N0 s) a (cm_rel_different_gen (cm_N1 N0 s))))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hN := hF.N1_pos
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have P0E : cm_field d (cm_N1 N0 s) (cm_rel_different_gen (cm_N1 N0 s)) := cm_int.to_cm_field d (cm_N1 N0 s) _ (cm_rel_different_gen.mem_int d (cm_N1 N0 s) hF.d4 hN)
+  have cE := csv.conj_c0_mem d (cm_N1 N0 s) hF
+  have bj := csubring.cpow_mem _ hE.1 _ cE (csv.clog (cm_N1 N0 s))
+  have ci := cm_int.to_cm_field d (cm_N1 N0 s) _ (csv.cq_int d (cm_N1 N0 s) i hF.d4 hN)
+  have P0 := cm_rel_different_gen.ne_zero (cm_N1 N0 s) hN
+  have pi := hE.2 _ P0E P0
+  unfold csv.dual_vector
+  rw [csv.emb_mul d (cm_N1 N0 s) a hF ha _ _ (hE.1.2.2.2.2 _ _ bj ci) pi, csv.emb_mul d (cm_N1 N0 s) a hF ha _ _ bj ci]
+  rw [ctf.emb_pow d (cm_N1 N0 s) a hF ha _ cE, csv.emb_conj_c0 d (cm_N1 N0 s) a hF ha, csv.emb_inv d (cm_N1 N0 s) a hF ha _ P0E P0]
+
+-- Lean `sum_dualVector_mul_conj`: ∑_{i<φ(q₁)} Φ_a(e_i) conj(Φ_b(ζ^(−i))) = β̄^j δ_ab.
++ csv.sum_dual_vector_mul_conj (N0 d s a b : ℕ) (hP : cm_params N0 d) (ha : a < euler_totient (cm_N1 N0 s)) (hb : b < euler_totient (cm_N1 N0 s)) :
+    csum (euler_totient (cm_N1 N0 s)) (fun i => complex.mul (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i)) (complex.conj (ctp.emb d (cm_N1 N0 s) b (cpow_nat (complex.inv (zeta_q (cm_N1 N0 s))) i)))) =
+      (if a = b then cpow_nat (complex.conj (quad_c0 d)) (csv.clog (cm_N1 N0 s)) else complex.zero)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hN := hF.N1_pos
+  have hN3 := cm_params.N1_ge_three N0 d s hP
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have zE := cm_field.zeta_mem d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have z0 : zeta_q (cm_N1 N0 s) ≠ complex.zero := ctf.prim_root.ne_zero (cm_N1 N0 s) hN _ (ctf.zeta_prim (cm_N1 N0 s) hN)
+  have ziE := hE.2 _ zE z0
+  have P0E : cm_field d (cm_N1 N0 s) (cm_rel_different_gen (cm_N1 N0 s)) := cm_int.to_cm_field d (cm_N1 N0 s) _ (cm_rel_different_gen.mem_int d (cm_N1 N0 s) hF.d4 hN)
+  have zinv : ctp.emb d (cm_N1 N0 s) b (complex.inv (zeta_q (cm_N1 N0 s))) = complex.inv (cpow_nat (zeta_q (cm_N1 N0 s)) (ctp.place (cm_N1 N0 s) b))
+    rw [csv.emb_inv d (cm_N1 N0 s) b hF hb _ zE z0, ctf.emb_zeta d (cm_N1 N0 s) b hF hb]
+  have cz : ∀ i : ℕ, complex.conj (ctp.emb d (cm_N1 N0 s) b (cpow_nat (complex.inv (zeta_q (cm_N1 N0 s))) i)) = cpow_nat (cpow_nat (zeta_q (cm_N1 N0 s)) (ctp.place (cm_N1 N0 s) b)) i
+    intro i
+    rw [ctf.emb_pow d (cm_N1 N0 s) b hF hb _ ziE i, zinv, cpow_nat.conj, csv.conj_inv_root _ (cm_N1 N0 s) hN (csv.zeta_pow_root (cm_N1 N0 s) (ctp.place (cm_N1 N0 s) b) hN)]
+  have terms : csum (euler_totient (cm_N1 N0 s)) (fun i => complex.mul (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i)) (complex.conj (ctp.emb d (cm_N1 N0 s) b (cpow_nat (complex.inv (zeta_q (cm_N1 N0 s))) i)))) =
+      complex.mul (complex.mul (cpow_nat (complex.conj (quad_c0 d)) (csv.clog (cm_N1 N0 s))) (complex.inv (ctp.emb d (cm_N1 N0 s) a (cm_rel_different_gen (cm_N1 N0 s))))) (cpoly_eval (fun k => ctp.emb d (cm_N1 N0 s) a (csv.cq (cm_N1 N0 s) k)) (euler_totient (cm_N1 N0 s)) (cpow_nat (zeta_q (cm_N1 N0 s)) (ctp.place (cm_N1 N0 s) b)))
+    unfold cpoly_eval; rw [← csum.scale_left]; apply csum.congr; intro i hi
+    rw [csv.emb_dual_vector N0 d s a i hP ha, cz i]; ring
+  rw [terms, csv.cq_emb_at d (cm_N1 N0 s) a b hF (by omega) ha hb]
+  by_cases st : a = b
+  · rw [if_pos st, if_pos st]
+    have Pa0 := csv.emb_ne_zero d (cm_N1 N0 s) a hF ha _ P0E (cm_rel_different_gen.ne_zero (cm_N1 N0 s) hN)
+    have ic := complex.inv_mul_cancel _ Pa0
+    have e : complex.mul (complex.mul (cpow_nat (complex.conj (quad_c0 d)) (csv.clog (cm_N1 N0 s))) (complex.inv (ctp.emb d (cm_N1 N0 s) a (cm_rel_different_gen (cm_N1 N0 s))))) (ctp.emb d (cm_N1 N0 s) a (cm_rel_different_gen (cm_N1 N0 s))) =
+        complex.mul (cpow_nat (complex.conj (quad_c0 d)) (csv.clog (cm_N1 N0 s))) (complex.mul (complex.inv (ctp.emb d (cm_N1 N0 s) a (cm_rel_different_gen (cm_N1 N0 s)))) (ctp.emb d (cm_N1 N0 s) a (cm_rel_different_gen (cm_N1 N0 s)))) := by ring
+    rw [e, ic, complex.mul_one]
+  · rw [if_neg st, if_neg st, complex.mul_zero]
+
+#axioms csv.sum_dual_vector_mul_conj
+
+-- Lean `sum_mul_conj_dualVector`: ∑_{i<φ(q₁)} Φ_a(ζ^(−i)) conj(Φ_b(e_i)) = β^j δ_ab.
++ csv.sum_mul_conj_dual_vector (N0 d s a b : ℕ) (hP : cm_params N0 d) (ha : a < euler_totient (cm_N1 N0 s)) (hb : b < euler_totient (cm_N1 N0 s)) :
+    csum (euler_totient (cm_N1 N0 s)) (fun i => complex.mul (ctp.emb d (cm_N1 N0 s) a (cpow_nat (complex.inv (zeta_q (cm_N1 N0 s))) i)) (complex.conj (ctp.emb d (cm_N1 N0 s) b (csv.dual_vector N0 d s i)))) =
+      (if a = b then cpow_nat (quad_c0 d) (csv.clog (cm_N1 N0 s)) else complex.zero)
+  have h := csv.sum_dual_vector_mul_conj N0 d s b a hP hb ha
+  have hc : complex.conj (csum (euler_totient (cm_N1 N0 s)) (fun i => complex.mul (ctp.emb d (cm_N1 N0 s) b (csv.dual_vector N0 d s i)) (complex.conj (ctp.emb d (cm_N1 N0 s) a (cpow_nat (complex.inv (zeta_q (cm_N1 N0 s))) i))))) =
+      complex.conj (if b = a then cpow_nat (complex.conj (quad_c0 d)) (csv.clog (cm_N1 N0 s)) else complex.zero) := by rw [h]
+  rw [csum.conj] at hc
+  have lhs : csum (euler_totient (cm_N1 N0 s)) (fun i => complex.mul (ctp.emb d (cm_N1 N0 s) a (cpow_nat (complex.inv (zeta_q (cm_N1 N0 s))) i)) (complex.conj (ctp.emb d (cm_N1 N0 s) b (csv.dual_vector N0 d s i)))) =
+      csum (euler_totient (cm_N1 N0 s)) (fun i => complex.conj (complex.mul (ctp.emb d (cm_N1 N0 s) b (csv.dual_vector N0 d s i)) (complex.conj (ctp.emb d (cm_N1 N0 s) a (cpow_nat (complex.inv (zeta_q (cm_N1 N0 s))) i)))))
+    apply csum.congr; intro i hi; rw [complex.conj_mul, complex.conj_conj]; ring
+  rw [lhs, hc]
+  by_cases st : a = b
+  · have st' : b = a := st.symm
+    rw [if_pos st', if_pos st, cpow_nat.conj, complex.conj_conj]
+  · have st' : ¬ (b = a) := by intro q; exact st q.symm
+    rw [if_neg st', if_neg st, csv.conj_zero]
+
+#axioms csv.sum_mul_conj_dual_vector
+
+-- If every prime factor of n ≤ 2^j divides m, then n ∣ m^j.
++ csv.dvd_pow_of_primes (m : ℕ) : ∀ F n j : ℕ, n ≤ F → 1 ≤ n → n ≤ 2 ^ j → (∀ p : ℕ, is_prime_nat p → p ∣ n → p ∣ m) → n ∣ m ^ j
+  intro F
+  induction F with n j hF h1 hle hp r ih n j hF h1 hle hp
+  · omega
+  · by_cases n1 : n = 1
+    · rw [n1]; exact dvd.one_left (m ^ j)
+    · have n2 : 2 ≤ n := by omega
+      obtain ⟨q, n', hq, hqn, hn'1, hn'lt⟩ := cmrr.prime_factor n n2
+      have q2 := hq.1
+      have j1 : 1 ≤ j
+        by_contra j0
+        have jz : j = 0 := by omega
+        rw [jz, pow_zero.nat] at hle; omega
+      have ej : 2 ^ j = 2 ^ (j - 1) * 2
+        have e : j = (j - 1) + 1 := by omega
+        rw [e, pow_succ.nat]; have e2 : j - 1 + 1 - 1 = j - 1 := by omega
+        rw [e2]
+      have two : 2 * n' ≤ q * n' := mul_le_mul.nat 2 q n' n' q2 (by omega) (by omega) (by omega)
+      have hle' : n' ≤ 2 ^ (j - 1) := by omega
+      have hp' : ∀ p : ℕ, is_prime_nat p → p ∣ n' → p ∣ m
+        intro p pp pd
+        apply hp p pp
+        rw [hqn]; exact dvd.mul_left_nat p q n' (by have h2 := pp.1; omega) pd
+      have d1 := ih n' (j - 1) (by omega) hn'1 hle' hp'
+      have qd : q ∣ q * n' := (dvd.iff_exists q (q * n') (by omega)).mpr ⟨n', by rfl⟩
+      have d2 : q ∣ m := hp q hq (by rw [hqn]; exact qd)
+      have d3 := dvd_mul_dvd.nat q n' m (m ^ (j - 1)) (by omega) (by omega) d2 d1
+      have em : m ^ j = m * m ^ (j - 1)
+        have e : j = (j - 1) + 1 := by omega
+        rw [e, pow_succ.nat]; have e2 : j - 1 + 1 - 1 = j - 1 := by omega
+        rw [e2]; ring
+      rw [hqn, em]; exact d3
+
+-- Lean `q₁_dvd_pow_ceilLogQ₁`: q₁ ∣ ((d + 1)/4)^j, j = ⌈log₂ q₁⌉.
++ csv.N1_dvd_pow_clog (N0 d s : ℕ) (hP : cm_params N0 d) : cm_N1 N0 s ∣ ((d + 1) / 4) ^ (csv.clog (cm_N1 N0 s))
+  have hN := cm_params.N1_pos N0 d s hP
+  have hp : ∀ p : ℕ, is_prime_nat p → p ∣ cm_N1 N0 s → p ∣ ((d + 1) / 4)
+    intro p pp pd; exact cm_params.dvd_norm_c0 N0 d s p hP pp pd
+  exact csv.dvd_pow_of_primes ((d + 1) / 4) (cm_N1 N0 s) (cm_N1 N0 s) (csv.clog (cm_N1 N0 s)) (by omega) hN (csv.le_pow_clog (cm_N1 N0 s)) hp
+
+#axioms csv.N1_dvd_pow_clog
+
+-- Lean `finiteImage_dualVector_mem`: the dual vectors lie in 𝔞₀.
++ csv.dual_vector_in_lattice (N0 d s i : ℕ) (hP : cm_params N0 d) : ctf.in_lattice d (cm_N1 N0 s) (csv.dual_vector N0 d s i)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hN := hF.N1_pos
+  have hd4 := hF.d4
+  have hO := cm_int.subring d (cm_N1 N0 s) hd4 hN
+  have c0I : cm_int d (cm_N1 N0 s) (quad_c0 d) := cm_int.of_quad_int d (cm_N1 N0 s) hd4 hN _ (quad_int.c0_mem d)
+  have cc0I : cm_int d (cm_N1 N0 s) (complex.conj (quad_c0 d)) := cm_int.conj_closed d (cm_N1 N0 s) hd4 hN _ c0I
+  have bjI := csubring.cpow_mem _ hO _ cc0I (csv.clog (cm_N1 N0 s))
+  have cqI := csv.cq_int d (cm_N1 N0 s) i hd4 hN
+  have P0 := cm_rel_different_gen.ne_zero (cm_N1 N0 s) hN
+  apply (csv.in_lattice_iff d (cm_N1 N0 s) hN _).mpr
+  refine ⟨csv.dual_vector_mem N0 d s i hP, ?_⟩
+  intro l w hw
+  by_cases c : cm_prime_ideal d (cm_N1 N0 s) w (quad_c0 d)
+  · rw [if_pos c]
+    have e : complex.mul (cm_rel_different_gen (cm_N1 N0 s)) (csv.dual_vector N0 d s i) = complex.mul (cpow_nat (complex.conj (quad_c0 d)) (csv.clog (cm_N1 N0 s))) (csv.cq (cm_N1 N0 s) i)
+      unfold csv.dual_vector
+      calc complex.mul (cm_rel_different_gen (cm_N1 N0 s)) (complex.mul (complex.mul (cpow_nat (complex.conj (quad_c0 d)) (csv.clog (cm_N1 N0 s))) (csv.cq (cm_N1 N0 s) i)) (complex.inv (cm_rel_different_gen (cm_N1 N0 s))))
+          = complex.mul (complex.mul (cpow_nat (complex.conj (quad_c0 d)) (csv.clog (cm_N1 N0 s))) (csv.cq (cm_N1 N0 s) i)) (complex.mul (cm_rel_different_gen (cm_N1 N0 s)) (complex.inv (cm_rel_different_gen (cm_N1 N0 s)))) := by ring
+        _ = complex.mul (cpow_nat (complex.conj (quad_c0 d)) (csv.clog (cm_N1 N0 s))) (csv.cq (cm_N1 N0 s) i) := by rw [complex.mul_inv_cancel _ P0, complex.mul_one]
+    rw [e]; exact cm_int.padic_le_one d (cm_N1 N0 s) l w hd4 hN hw _ (hO.2.2.2.2 _ _ bjI cqI)
+  · rw [if_neg c, complex.one_mul]
+    have w1 : w (quad_c0 d) = 1
+      have le := cm_int.padic_le_one d (cm_N1 N0 s) l w hd4 hN hw _ c0I
+      by_contra ne
+      have lt : w (quad_c0 d) < 1
+        by_contra nlt
+        apply ne; linarith
+      exact c ⟨c0I, lt⟩
+    obtain ⟨k, hk⟩ := (dvd.iff_exists (cm_N1 N0 s) (((d + 1) / 4) ^ (csv.clog (cm_N1 N0 s))) (by omega)).mp (csv.N1_dvd_pow_clog N0 d s hP)
+    obtain ⟨q, hq, hPq⟩ := cm_rel_different_gen.dvd_N1 d (cm_N1 N0 s) hd4 hN
+    have pw : cpow_nat (complex.mul (quad_c0 d) (complex.conj (quad_c0 d))) (csv.clog (cm_N1 N0 s)) = complex.mul (complex.mul (cm_rel_different_gen (cm_N1 N0 s)) q) (c_of_int (k : ℤ))
+      rw [quad_c0.mul_conj d hd4, ← c_of_int.pow_nat, ← cast_pow.int, hk, cast_mul.int, c_of_int.mul, c_of_int.of_nat, hPq]
+    have key : complex.mul (cpow_nat (quad_c0 d) (csv.clog (cm_N1 N0 s))) (csv.dual_vector N0 d s i) = complex.mul (complex.mul q (c_of_int (k : ℤ))) (csv.cq (cm_N1 N0 s) i)
+      unfold csv.dual_vector
+      calc complex.mul (cpow_nat (quad_c0 d) (csv.clog (cm_N1 N0 s))) (complex.mul (complex.mul (cpow_nat (complex.conj (quad_c0 d)) (csv.clog (cm_N1 N0 s))) (csv.cq (cm_N1 N0 s) i)) (complex.inv (cm_rel_different_gen (cm_N1 N0 s))))
+          = complex.mul (complex.mul (complex.mul (cpow_nat (quad_c0 d) (csv.clog (cm_N1 N0 s))) (cpow_nat (complex.conj (quad_c0 d)) (csv.clog (cm_N1 N0 s)))) (csv.cq (cm_N1 N0 s) i)) (complex.inv (cm_rel_different_gen (cm_N1 N0 s))) := by ring
+        _ = complex.mul (complex.mul (cpow_nat (complex.mul (quad_c0 d) (complex.conj (quad_c0 d))) (csv.clog (cm_N1 N0 s))) (csv.cq (cm_N1 N0 s) i)) (complex.inv (cm_rel_different_gen (cm_N1 N0 s))) := by rw [cpow_nat.mul_dist]
+        _ = complex.mul (complex.mul (complex.mul (complex.mul (cm_rel_different_gen (cm_N1 N0 s)) q) (c_of_int (k : ℤ))) (csv.cq (cm_N1 N0 s) i)) (complex.inv (cm_rel_different_gen (cm_N1 N0 s))) := by rw [pw]
+        _ = complex.mul (complex.mul (complex.mul q (c_of_int (k : ℤ))) (csv.cq (cm_N1 N0 s) i)) (complex.mul (cm_rel_different_gen (cm_N1 N0 s)) (complex.inv (cm_rel_different_gen (cm_N1 N0 s)))) := by ring
+        _ = complex.mul (complex.mul q (c_of_int (k : ℤ))) (csv.cq (cm_N1 N0 s) i) := by rw [complex.mul_inv_cancel _ P0, complex.mul_one]
+    have hv : w (complex.mul (cpow_nat (quad_c0 d) (csv.clog (cm_N1 N0 s))) (csv.dual_vector N0 d s i)) = w (complex.mul (complex.mul q (c_of_int (k : ℤ))) (csv.cq (cm_N1 N0 s) i)) := by rw [key]
+    rw [cpadic_place.mul l w hw, cpadic_place.pow l w hw, w1, one_pow.real, cpadic_place.mul l w hw, cpadic_place.mul l w hw] at hv
+    have a1 := cm_int.padic_le_one d (cm_N1 N0 s) l w hd4 hN hw q hq
+    have a2 := cpadic_place.of_int_le_one l w hw (k : ℤ)
+    have a3 := cm_int.padic_le_one d (cm_N1 N0 s) l w hd4 hN hw _ cqI
+    have n1 := cpadic_place.nonneg l w hw q
+    have n2 := cpadic_place.nonneg l w hw (c_of_int (k : ℤ))
+    have n3 := cpadic_place.nonneg l w hw (csv.cq (cm_N1 N0 s) i)
+    have a12 : w q * w (c_of_int (k : ℤ)) ≤ 1 := by nlinarith
+    have n12 : 0 ≤ w q * w (c_of_int (k : ℤ)) := by nlinarith
+    nlinarith
+
+#axioms csv.dual_vector_in_lattice
+
+-- ====================================================================================
+-- SECTION 5: β^j + β̄^j IS AN INTEGER PRIME TO q₁ (Lean `isCoprime_of_pow_add_conj_pow_eq`,
+-- `exists_pow_add_conj_pow_eq_intCast`, `one_lt_q₁`)
+-- ====================================================================================
+
+-- s_k = β^k + β̄^k, β = c₀.
+-> csv.sc (d k : ℕ) : ℂ := complex.add (cpow_nat (quad_c0 d) k) (cpow_nat (complex.conj (quad_c0 d)) k)
+
++ csv.sc_def (d k : ℕ) : csv.sc d k = complex.add (cpow_nat (quad_c0 d) k) (cpow_nat (complex.conj (quad_c0 d)) k) := by rfl
+
+-- s_(k+2) = s_(k+1) − N(β) s_k, since β + β̄ = 1 and β β̄ = (d + 1)/4.
++ csv.sc_rec (d k : ℕ) (hd4 : d % 4 = 3) :
+    csv.sc d (k + 2) = complex.sub (csv.sc d (k + 1)) (complex.mul (c_of_int (((d + 1) / 4 : ℕ) : ℤ)) (csv.sc d k))
+  rw [← quad_c0.mul_conj d hd4, csv.sc_def, csv.sc_def, csv.sc_def]
+  have e : k + 2 = (k + 1) + 1 := by omega
+  rw [e, cpow_nat.succ_eq, cpow_nat.succ_eq, cpow_nat.succ_eq, cpow_nat.succ_eq]
+  set a := quad_c0 d with ha
+  have s1 : complex.add a (complex.conj a) = complex.one := by rw [ha]; exact ctp.c0_add_conj d
+  calc complex.add (complex.mul (complex.mul (cpow_nat a k) a) a) (complex.mul (complex.mul (cpow_nat (complex.conj a) k) (complex.conj a)) (complex.conj a))
+      = complex.sub (complex.mul (complex.add (complex.mul (cpow_nat a k) a) (complex.mul (cpow_nat (complex.conj a) k) (complex.conj a))) (complex.add a (complex.conj a))) (complex.mul (complex.mul a (complex.conj a)) (complex.add (cpow_nat a k) (cpow_nat (complex.conj a) k))) := by ring
+    _ = complex.sub (complex.add (complex.mul (cpow_nat a k) a) (complex.mul (cpow_nat (complex.conj a) k) (complex.conj a))) (complex.mul (complex.mul a (complex.conj a)) (complex.add (cpow_nat a k) (cpow_nat (complex.conj a) k))) := by rw [s1, complex.mul_one]
+
++ csv.sc_mod (d : ℕ) (hd4 : d % 4 = 3) : ∀ k : ℕ, ∃ A B X Y : ℤ,
+    csv.sc d (k + 1) = c_of_int A ∧ csv.sc d (k + 2) = c_of_int B ∧ A = 1 + (((d + 1) / 4 : ℕ) : ℤ) * X ∧ B = 1 + (((d + 1) / 4 : ℕ) : ℤ) * Y
+  have s1 : complex.add (quad_c0 d) (complex.conj (quad_c0 d)) = complex.one := ctp.c0_add_conj d
+  have sc1 : csv.sc d (0 + 1) = c_of_int 1
+    rw [csv.sc_def, cpow_nat.succ_eq, cpow_nat.succ_eq, ctf.pow_zero, ctf.pow_zero, complex.one_mul, complex.one_mul, s1, c_of_int.one]
+  have sc0 : csv.sc d 0 = c_of_int 2
+    rw [csv.sc_def, ctf.pow_zero, ctf.pow_zero]
+    have e2 : (2 : ℤ) = 1 + 1 := by decide
+    rw [e2, c_of_int.add, c_of_int.one]
+  intro k
+  induction k with r ih
+  · refine ⟨1, 1 + (((d + 1) / 4 : ℕ) : ℤ) * (-2), 0, -2, sc1, ?_, by ring, by ring⟩
+    have r2 := csv.sc_rec d 0 hd4
+    have e1 : (0 : ℕ) + 2 = 0 + 2 := by rfl
+    rw [r2, sc1, sc0, c_of_int.add, c_of_int.mul, c_of_int.neg, c_of_int.one]
+    have e3 : (2 : ℤ) = 1 + 1 := by decide
+    rw [e3, c_of_int.add, c_of_int.one]; ring
+  · obtain ⟨A, B, X, Y, hA, hB, hX, hY⟩ := ih
+    rw [succ_eq_add_one.nat]
+    refine ⟨B, B - (((d + 1) / 4 : ℕ) : ℤ) * A, Y, Y - A, ?_, ?_, hY, ?_⟩
+    · have e : r + 1 + 1 = r + 2 := by omega
+      rw [e]; exact hB
+    · have e : r + 1 + 2 = (r + 1) + 2 := by rfl
+      rw [csv.sc_rec d (r + 1) hd4]
+      have e1 : r + 1 + 1 = r + 2 := by omega
+      rw [e1, hB, hA]
+      have e4 : B - (((d + 1) / 4 : ℕ) : ℤ) * A = B + (-1) * ((((d + 1) / 4 : ℕ) : ℤ) * A) := by ring
+      rw [e4, c_of_int.add, c_of_int.mul, c_of_int.mul, c_of_int.neg, c_of_int.one]; ring
+    · rw [hY, hX]; ring
+
+-- Lean `exists_pow_add_conj_pow_eq_intCast`: β^j + β̄^j is a rational integer.
++ csv.exists_pow_add_conj_pow_eq_int (d j : ℕ) (hd4 : d % 4 = 3) : ∃ t : ℤ, complex.add (cpow_nat (quad_c0 d) j) (cpow_nat (complex.conj (quad_c0 d)) j) = c_of_int t
+  by_cases j0 : j = 0
+  · refine ⟨2, ?_⟩
+    rw [j0, ctf.pow_zero, ctf.pow_zero]
+    have e2 : (2 : ℤ) = 1 + 1 := by decide
+    rw [e2, c_of_int.add, c_of_int.one]
+  · obtain ⟨A, B, X, Y, hA, hB, hX, hY⟩ := csv.sc_mod d hd4 (j - 1)
+    refine ⟨A, ?_⟩
+    have e : j - 1 + 1 = j := by omega
+    rw [e, csv.sc_def] at hA; exact hA
+
+#axioms csv.exists_pow_add_conj_pow_eq_int
+
+-- Lean `isCoprime_of_pow_add_conj_pow_eq`: for j ≥ 1 the integer t = β^j + β̄^j has no prime factor in common with q₁.
++ csv.pow_add_conj_pow_coprime (N0 d s j : ℕ) (hP : cm_params N0 d) (hj : 1 ≤ j) (t : ℤ)
+    (ht : complex.add (cpow_nat (quad_c0 d) j) (cpow_nat (complex.conj (quad_c0 d)) j) = c_of_int t)
+    (p : ℕ) (hp : is_prime_nat p) (hpN : p ∣ cm_N1 N0 s) (X : ℤ) : t ≠ (p : ℤ) * X
+  have hd4 := cm_params.d_mod4 N0 d hP
+  obtain ⟨A, B, X', Y, hA, hB, hX, hY⟩ := csv.sc_mod d hd4 (j - 1)
+  have e : j - 1 + 1 = j := by omega
+  rw [e, csv.sc_def, ht] at hA
+  have tA := c_of_int.inj t A hA
+  have pn := cm_params.dvd_norm_c0 N0 d s p hP hp hpN
+  have p2 := hp.1
+  obtain ⟨m, hm⟩ := (dvd.iff_exists p ((d + 1) / 4) (by omega)).mp pn
+  have hmz : (((d + 1) / 4 : ℕ) : ℤ) = (p : ℤ) * (m : ℤ) := by rw [hm, cast_mul.int]
+  intro htX
+  have key : (p : ℤ) * (X - (m : ℤ) * X') = 1
+    have h1 : (p : ℤ) * X = 1 + (((d + 1) / 4 : ℕ) : ℤ) * X' := by rw [← htX, tA, hX]
+    rw [hmz] at h1
+    linarith
+  have p2z : (2 : ℤ) ≤ (p : ℤ)
+    have c := (cast_le.int 2 p).mpr p2
+    exact c
+  have gen : ∀ Z : ℤ, (p : ℤ) * Z = 1 → False
+    intro Z hz
+    by_cases pos : 1 ≤ Z
+    · have q : 0 ≤ ((p : ℤ) - 2) * (Z - 1) := by nlinarith
+      nlinarith
+    · have z0 : 0 ≤ 0 - Z := by omega
+      have p0 : 0 ≤ (p : ℤ) := by linarith
+      have q : 0 ≤ (p : ℤ) * (0 - Z) := by nlinarith
+      nlinarith
+  exact gen _ key
+
+#axioms csv.pow_add_conj_pow_coprime
+
+-- Lean `one_lt_q₁`.
++ csv.one_lt_N1 (N0 d s : ℕ) (hP : cm_params N0 d) : 1 < cm_N1 N0 s
+  have h := cm_params.N1_ge_three N0 d s hP
+  omega
+
+-- ====================================================================================
+-- SECTION 6: A TIGHT FRAME OF LENGTH PRIME TO q₁ (Lean `dualResolutionFactor`, `isTightFrame_sumElim_inv_pow_orbit`,
+-- `exists_isTightFrame_factor_eq_add`, `exists_isTightFrame_coprime`)
+-- ====================================================================================
+
+-- Lean `dualResolutionFactor`: q₁ (1 + ∑_{i<φ(q₁)} ∑_a |Φ_a(e_i)|²) + β^j + β̄^j.
+-> csv.dual_resolution_factor (N0 d s : ℕ) : ℂ :=
+  complex.add (complex.mul (complex.of_real (cm_N1 N0 s : ℝ)) (complex.of_real (1 + ∑ i < euler_totient (cm_N1 N0 s), ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i)))))
+    (complex.add (cpow_nat (quad_c0 d) (csv.clog (cm_N1 N0 s))) (cpow_nat (complex.conj (quad_c0 d)) (csv.clog (cm_N1 N0 s))))
+
+-- ζ⁻¹ is a primitive q₁-th root of unity of E.
++ csv.inv_zeta_prim (N1 : ℕ) (hN : 1 ≤ N1) : ctf.prim_root N1 (complex.inv (zeta_q N1))
+  have zp := ctf.zeta_prim N1 hN
+  have ci : complex.conj (complex.inv (zeta_q N1)) = zeta_q N1 := csv.conj_inv_root (zeta_q N1) N1 hN zp.1
+  have pw : ∀ k : ℕ, cpow_nat (complex.inv (zeta_q N1)) k = complex.one → cpow_nat (zeta_q N1) k = complex.one
+    intro k hk
+    have c := cpow_nat.conj (complex.inv (zeta_q N1)) k
+    rw [hk, complex.conj_one, ci] at c
+    exact c.symm
+  constructor
+  · have c := cpow_nat.conj (complex.inv (zeta_q N1)) N1
+    rw [ci, zp.1] at c
+    have c2 : complex.conj (complex.conj (cpow_nat (complex.inv (zeta_q N1)) N1)) = complex.conj complex.one := by rw [c]
+    rw [complex.conj_conj, complex.conj_one] at c2; exact c2
+  · intro k k0 kN hk
+    exact zp.2 k k0 kN (pw k hk)
+
+-- The family of Lean `isTightFrame_sumElim_inv_pow_orbit`: the powers ζ^(−i), i < q₁, followed by the orbits of the dual
+-- vectors e_i, i < φ(q₁) (orbit of e_i at the indices q₁ + i q₁ φ(q₁) + x, x < q₁ φ(q₁)).
+-> csv.big_frame (N0 d s : ℕ) : ℕ → ℂ :=
+  csv.cat (cm_N1 N0 s) (fun i => cpow_nat (complex.inv (zeta_q (cm_N1 N0 s))) i)
+    (fun x => csv.orbit d (cm_N1 N0 s) (csv.dual_vector N0 d s (x / (cm_N1 N0 s * euler_totient (cm_N1 N0 s)))) (x % (cm_N1 N0 s * euler_totient (cm_N1 N0 s))))
+
+-- Lean `isTightFrame_sumElim_inv_pow_orbit`: with ν_i = ∑_a |Φ_a(e_i)|², this family is a tight frame of length
+-- q₁ (1 + ∑ ν_i).
++ csv.is_tight_frame_big_frame (N0 d s : ℕ) (hP : cm_params N0 d) (ν : ℕ → ℕ)
+    (hν : ∀ i < euler_totient (cm_N1 N0 s), (ν i : ℝ) = ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i))) :
+    ctf.is_tight_frame d (cm_N1 N0 s) (cm_N1 N0 s + euler_totient (cm_N1 N0 s) * (cm_N1 N0 s * euler_totient (cm_N1 N0 s))) (csv.big_frame N0 d s) (fun _ => 1)
+      (cm_N1 N0 s * (1 + ∑ i < euler_totient (cm_N1 N0 s), ν i))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hN := hF.N1_pos
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have zE := cm_field.zeta_mem d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have z0 : zeta_q (cm_N1 N0 s) ≠ complex.zero := ctf.prim_root.ne_zero (cm_N1 N0 s) hN _ (ctf.zeta_prim (cm_N1 N0 s) hN)
+  have ziE := hE.2 _ zE z0
+  have fp := ctf.is_tight_frame_pow N0 d s hP (complex.inv (zeta_q (cm_N1 N0 s))) ziE (csv.inv_zeta_prim (cm_N1 N0 s) hN)
+  have hv : ∀ i < euler_totient (cm_N1 N0 s), ctf.is_tight_frame d (cm_N1 N0 s) (cm_N1 N0 s * euler_totient (cm_N1 N0 s)) ((fun i x => csv.orbit d (cm_N1 N0 s) (csv.dual_vector N0 d s i) x) i) (fun _ => 1) ((fun i => cm_N1 N0 s * ν i) i)
+    intro i hi
+    exact csv.is_tight_frame_orbit N0 d s hP (csv.dual_vector N0 d s i) (csv.dual_vector_in_lattice N0 d s i hP) (ν i) (hν i hi)
+  have fj := csv.is_tight_frame.join_family d (cm_N1 N0 s) (euler_totient (cm_N1 N0 s)) (cm_N1 N0 s * euler_totient (cm_N1 N0 s)) (fun i x => csv.orbit d (cm_N1 N0 s) (csv.dual_vector N0 d s i) x) (fun i => cm_N1 N0 s * ν i) hv
+  have fj2 : ctf.is_tight_frame d (cm_N1 N0 s) (euler_totient (cm_N1 N0 s) * (cm_N1 N0 s * euler_totient (cm_N1 N0 s))) (fun x => csv.orbit d (cm_N1 N0 s) (csv.dual_vector N0 d s (x / (cm_N1 N0 s * euler_totient (cm_N1 N0 s)))) (x % (cm_N1 N0 s * euler_totient (cm_N1 N0 s)))) (fun _ => 1) (∑ i < euler_totient (cm_N1 N0 s), cm_N1 N0 s * ν i) := fj
+  have fs := csv.is_tight_frame.sum_elim d (cm_N1 N0 s) (cm_N1 N0 s) (euler_totient (cm_N1 N0 s) * (cm_N1 N0 s * euler_totient (cm_N1 N0 s))) _ _ _ _ _ _ fp fj2
+  have len : cm_N1 N0 s + ∑ i < euler_totient (cm_N1 N0 s), cm_N1 N0 s * ν i = cm_N1 N0 s * (1 + ∑ i < euler_totient (cm_N1 N0 s), ν i)
+    rw [sum_const_mul.nat]; ring
+  rw [len] at fs
+  unfold csv.big_frame
+  apply ctf.is_tight_frame.congr_mult d (cm_N1 N0 s) _ _ (csv.cat (cm_N1 N0 s) (fun _ => 1) (fun _ => 1)) (fun _ => 1) _ fs
+  intro j hj; unfold csv.cat
+  by_cases c : j < cm_N1 N0 s
+  · rw [if_pos c]
+  · rw [if_neg c]
+
+#axioms csv.is_tight_frame_big_frame
+
++ csv.idx_le (N1 u : ℕ) : ctp.idx N1 u ≤ u
+  induction u with r ih
+  · rw [ctp.idx_zero]; omega
+  · rw [succ_eq_add_one.nat, ctp.idx_succ]
+    by_cases c : zmod.is_unit N1 r
+    · rw [if_pos c]; omega
+    · rw [if_neg c]; omega
+
++ csv.totient_le (N1 : ℕ) : euler_totient N1 ≤ N1
+  rw [← ctp.idx_total]; exact csv.idx_le N1 N1
+
+-- The identity place a₀ = idx 1 of the CM type (place a₀ = 1).
++ csv.id_place (N1 : ℕ) (hN : 2 ≤ N1) : ctp.idx N1 1 < euler_totient N1 ∧ ctp.place N1 (ctp.idx N1 1) = 1
+  have u1 := zmod.unit_one N1 hN
+  exact ⟨ctp.idx_lt_total N1 1 u1 (by omega), ctp.place_idx N1 1 u1 (by omega)⟩
+
++ csv.emb_id (d N1 : ℕ) (hF : ctp.field_ok d N1) (hN : 2 ≤ N1) (x : ℂ) (hx : cm_field d N1 x) : ctp.emb d N1 (ctp.idx N1 1) x = x
+  unfold ctp.emb; rw [(csv.id_place N1 hN).2]; exact cm_gal.one d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd x hx
+
++ csv.mul_right_inj (B x y : ℕ) (hB : 0 < B) (h : x * B = y * B) : x = y
+  by_contra ne
+  by_cases lt : x < y
+  · have le := mul_le_mul_right.nat B (x + 1) y (by omega)
+    have e1 : (x + 1) * B = x * B + B := by ring
+    rw [e1, h] at le; linarith
+  · have le := mul_le_mul_right.nat B (y + 1) x (by omega)
+    have e1 : (y + 1) * B = y * B + B := by ring
+    rw [e1, ← h] at le; linarith
+
+-- The pairs of Lean `exists_isTightFrame_factor_eq_add`: e u = u (the power ζ^(−u)) for u < φ(q₁), and
+-- e (φ(q₁) + j) = the member Φ_(a₀)(e_j) = e_j of the orbit of e_j.
+-> csv.pair_idx (N0 s u : ℕ) : ℕ :=
+  if u < euler_totient (cm_N1 N0 s) then u else cm_N1 N0 s + ((u - euler_totient (cm_N1 N0 s)) * (cm_N1 N0 s * euler_totient (cm_N1 N0 s)) + ctp.idx (cm_N1 N0 s) 1)
+
+-- The index of the member ζ e_(φ(q₁)−1) = ζ Φ_(a₀)(e_(φ(q₁)−1)) of the orbit of e_(φ(q₁)−1).
+-> csv.zeta_idx (N0 s : ℕ) : ℕ :=
+  cm_N1 N0 s + ((euler_totient (cm_N1 N0 s) - 1) * (cm_N1 N0 s * euler_totient (cm_N1 N0 s)) + (euler_totient (cm_N1 N0 s) + ctp.idx (cm_N1 N0 s) 1))
+
++ csv.big_frame_low (N0 d s j : ℕ) (hj : j < cm_N1 N0 s) : csv.big_frame N0 d s j = cpow_nat (complex.inv (zeta_q (cm_N1 N0 s))) j
+  unfold csv.big_frame; rw [csv.cat_lt _ j _ _ hj]
+
++ csv.big_frame_orbit (N0 d s j x : ℕ) (hx : x < cm_N1 N0 s * euler_totient (cm_N1 N0 s)) :
+    csv.big_frame N0 d s (cm_N1 N0 s + (j * (cm_N1 N0 s * euler_totient (cm_N1 N0 s)) + x)) = csv.orbit d (cm_N1 N0 s) (csv.dual_vector N0 d s j) x
+  unfold csv.big_frame; rw [csv.cat_add]
+  have fd := ctp.flat_div (cm_N1 N0 s * euler_totient (cm_N1 N0 s)) j x hx
+  rw [fd.1, fd.2]
+
++ csv.big_frame_pair_right (N0 d s j : ℕ) (hP : cm_params N0 d) (hj : j < euler_totient (cm_N1 N0 s)) :
+    csv.big_frame N0 d s (csv.pair_idx N0 s (euler_totient (cm_N1 N0 s) + j)) = csv.dual_vector N0 d s j
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hN3 := cm_params.N1_ge_three N0 d s hP
+  have nl : ¬ (euler_totient (cm_N1 N0 s) + j < euler_totient (cm_N1 N0 s)) := by omega
+  have e : euler_totient (cm_N1 N0 s) + j - euler_totient (cm_N1 N0 s) = j := by omega
+  unfold csv.pair_idx; rw [if_neg nl, e]
+  have a0 := csv.id_place (cm_N1 N0 s) (by omega)
+  have fB := mul_le_mul_right.nat (euler_totient (cm_N1 N0 s)) 1 (cm_N1 N0 s) (by omega)
+  have B : ctp.idx (cm_N1 N0 s) 1 < cm_N1 N0 s * euler_totient (cm_N1 N0 s) := by linarith
+  rw [csv.big_frame_orbit N0 d s j _ B]
+  unfold csv.orbit
+  have dm := div_mod_of_lt.nat (ctp.idx (cm_N1 N0 s) 1) (euler_totient (cm_N1 N0 s)) a0.1
+  rw [dm.1, dm.2, ctf.pow_zero, complex.one_mul, csv.emb_id d (cm_N1 N0 s) hF (by omega) _ (csv.dual_vector_mem N0 d s j hP)]
+
++ csv.big_frame_zeta (N0 d s : ℕ) (hP : cm_params N0 d) :
+    csv.big_frame N0 d s (csv.zeta_idx N0 s) = complex.mul (zeta_q (cm_N1 N0 s)) (csv.dual_vector N0 d s (euler_totient (cm_N1 N0 s) - 1))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hN3 := cm_params.N1_ge_three N0 d s hP
+  have a0 := csv.id_place (cm_N1 N0 s) (by omega)
+  have fB := mul_le_mul_right.nat (euler_totient (cm_N1 N0 s)) 3 (cm_N1 N0 s) (by omega)
+  have B : euler_totient (cm_N1 N0 s) + ctp.idx (cm_N1 N0 s) 1 < cm_N1 N0 s * euler_totient (cm_N1 N0 s) := by linarith
+  unfold csv.zeta_idx
+  rw [csv.big_frame_orbit N0 d s _ _ B]
+  unfold csv.orbit
+  have e1 : euler_totient (cm_N1 N0 s) + ctp.idx (cm_N1 N0 s) 1 = 1 * euler_totient (cm_N1 N0 s) + ctp.idx (cm_N1 N0 s) 1 := by ring
+  have fd := ctp.flat_div (euler_totient (cm_N1 N0 s)) 1 (ctp.idx (cm_N1 N0 s) 1) a0.1
+  have z1 : cpow_nat (zeta_q (cm_N1 N0 s)) 1 = zeta_q (cm_N1 N0 s)
+    have e : cpow_nat (zeta_q (cm_N1 N0 s)) 1 = complex.mul (cpow_nat (zeta_q (cm_N1 N0 s)) 0) (zeta_q (cm_N1 N0 s)) := cpow_nat.succ_eq (zeta_q (cm_N1 N0 s)) 0
+    rw [e, ctf.pow_zero, complex.one_mul]
+  rw [e1, fd.1, fd.2, z1, csv.emb_id d (cm_N1 N0 s) hF (by omega) _ (csv.dual_vector_mem N0 d s (euler_totient (cm_N1 N0 s) - 1) hP)]
+
+-- Lean `exists_isTightFrame_factor_eq_add`: with ν_i = ∑_a |Φ_a(e_i)|² and the integer t = β^j + β̄^j, there is a tight
+-- frame of length h = q₁ (1 + ∑ ν_i) + t (multiplicities 1) containing ζ e_(φ(q₁)−1).  It is the family
+-- `csv.big_frame` with each pair ζ^(−i), e_i (i < φ(q₁)) replaced by its sum (`csv.is_tight_frame.replace_pairs`).
++ csv.exists_is_tight_frame_factor_eq_add (N0 d s : ℕ) (hP : cm_params N0 d) (ν : ℕ → ℕ)
+    (hν : ∀ i < euler_totient (cm_N1 N0 s), (ν i : ℝ) = ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i))) (t : ℤ)
+    (ht : complex.add (cpow_nat (quad_c0 d) (csv.clog (cm_N1 N0 s))) (cpow_nat (complex.conj (quad_c0 d)) (csv.clog (cm_N1 N0 s))) = c_of_int t) :
+    ∃ h J : ℕ, ∃ v : ℕ → ℂ, ctf.is_tight_frame d (cm_N1 N0 s) J v (fun _ => 1) h ∧
+      (h : ℤ) = ((cm_N1 N0 s * (1 + ∑ i < euler_totient (cm_N1 N0 s), ν i) : ℕ) : ℤ) + t ∧
+      ∃ i < J, v i = complex.mul (zeta_q (cm_N1 N0 s)) (csv.dual_vector N0 d s (euler_totient (cm_N1 N0 s) - 1))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hN3 := cm_params.N1_ge_three N0 d s hP
+  have hf1 := euler_totient.pos (cm_N1 N0 s) hF.N1_pos
+  have hfN := csv.totient_le (cm_N1 N0 s)
+  have a0 := csv.id_place (cm_N1 N0 s) (by omega)
+  have hw := csv.is_tight_frame_big_frame N0 d s hP ν hν
+  have fB := mul_le_mul_right.nat (euler_totient (cm_N1 N0 s)) 3 (cm_N1 N0 s) (by omega)
+  have he : ∀ u < euler_totient (cm_N1 N0 s) + euler_totient (cm_N1 N0 s), csv.pair_idx N0 s u < cm_N1 N0 s + euler_totient (cm_N1 N0 s) * (cm_N1 N0 s * euler_totient (cm_N1 N0 s))
+    intro u hu; unfold csv.pair_idx
+    by_cases c : u < euler_totient (cm_N1 N0 s)
+    · rw [if_pos c]; omega
+    · rw [if_neg c]
+      have m := mul_le_mul_right.nat (cm_N1 N0 s * euler_totient (cm_N1 N0 s)) (u - euler_totient (cm_N1 N0 s) + 1) (euler_totient (cm_N1 N0 s)) (by omega)
+      have e1 : (u - euler_totient (cm_N1 N0 s) + 1) * (cm_N1 N0 s * euler_totient (cm_N1 N0 s)) = (u - euler_totient (cm_N1 N0 s)) * (cm_N1 N0 s * euler_totient (cm_N1 N0 s)) + cm_N1 N0 s * euler_totient (cm_N1 N0 s) := by ring
+      rw [e1] at m
+      omega
+  have hinj : ∀ u < euler_totient (cm_N1 N0 s) + euler_totient (cm_N1 N0 s), ∀ u' < euler_totient (cm_N1 N0 s) + euler_totient (cm_N1 N0 s), csv.pair_idx N0 s u = csv.pair_idx N0 s u' → u = u'
+    intro u hu u' hu' heq
+    unfold csv.pair_idx at heq
+    by_cases c : u < euler_totient (cm_N1 N0 s)
+    · by_cases c' : u' < euler_totient (cm_N1 N0 s)
+      · rw [if_pos c, if_pos c'] at heq; exact heq
+      · rw [if_pos c, if_neg c'] at heq; omega
+    · by_cases c' : u' < euler_totient (cm_N1 N0 s)
+      · rw [if_neg c, if_pos c'] at heq; omega
+      · rw [if_neg c, if_neg c'] at heq
+        have h2 : (u - euler_totient (cm_N1 N0 s)) * (cm_N1 N0 s * euler_totient (cm_N1 N0 s)) = (u' - euler_totient (cm_N1 N0 s)) * (cm_N1 N0 s * euler_totient (cm_N1 N0 s)) := by omega
+        have h3 := csv.mul_right_inj (cm_N1 N0 s * euler_totient (cm_N1 N0 s)) _ _ (by omega) h2
+        omega
+  have left : ∀ j < euler_totient (cm_N1 N0 s), csv.big_frame N0 d s (csv.pair_idx N0 s j) = cpow_nat (complex.inv (zeta_q (cm_N1 N0 s))) j
+    intro j hj; unfold csv.pair_idx; rw [if_pos hj]; exact csv.big_frame_low N0 d s j (by omega)
+  have cross : ∀ a < euler_totient (cm_N1 N0 s), ∀ b < euler_totient (cm_N1 N0 s),
+      complex.add (csum (euler_totient (cm_N1 N0 s)) (fun j => complex.mul (ctp.emb d (cm_N1 N0 s) a (csv.big_frame N0 d s (csv.pair_idx N0 s j))) (complex.conj (ctp.emb d (cm_N1 N0 s) b (csv.big_frame N0 d s (csv.pair_idx N0 s (euler_totient (cm_N1 N0 s) + j)))))))
+        (csum (euler_totient (cm_N1 N0 s)) (fun j => complex.mul (ctp.emb d (cm_N1 N0 s) a (csv.big_frame N0 d s (csv.pair_idx N0 s (euler_totient (cm_N1 N0 s) + j)))) (complex.conj (ctp.emb d (cm_N1 N0 s) b (csv.big_frame N0 d s (csv.pair_idx N0 s j)))))) =
+        (if a = b then c_of_int t else complex.zero)
+    intro a ha b hb
+    have s1 : csum (euler_totient (cm_N1 N0 s)) (fun j => complex.mul (ctp.emb d (cm_N1 N0 s) a (csv.big_frame N0 d s (csv.pair_idx N0 s j))) (complex.conj (ctp.emb d (cm_N1 N0 s) b (csv.big_frame N0 d s (csv.pair_idx N0 s (euler_totient (cm_N1 N0 s) + j)))))) =
+        csum (euler_totient (cm_N1 N0 s)) (fun i => complex.mul (ctp.emb d (cm_N1 N0 s) a (cpow_nat (complex.inv (zeta_q (cm_N1 N0 s))) i)) (complex.conj (ctp.emb d (cm_N1 N0 s) b (csv.dual_vector N0 d s i))))
+      apply csum.congr; intro j hj; rw [left j hj, csv.big_frame_pair_right N0 d s j hP hj]
+    have s2 : csum (euler_totient (cm_N1 N0 s)) (fun j => complex.mul (ctp.emb d (cm_N1 N0 s) a (csv.big_frame N0 d s (csv.pair_idx N0 s (euler_totient (cm_N1 N0 s) + j)))) (complex.conj (ctp.emb d (cm_N1 N0 s) b (csv.big_frame N0 d s (csv.pair_idx N0 s j))))) =
+        csum (euler_totient (cm_N1 N0 s)) (fun i => complex.mul (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i)) (complex.conj (ctp.emb d (cm_N1 N0 s) b (cpow_nat (complex.inv (zeta_q (cm_N1 N0 s))) i))))
+      apply csum.congr; intro j hj; rw [left j hj, csv.big_frame_pair_right N0 d s j hP hj]
+    rw [s1, s2, csv.sum_mul_conj_dual_vector N0 d s a b hP ha hb, csv.sum_dual_vector_mul_conj N0 d s a b hP ha hb]
+    by_cases st : a = b
+    · rw [if_pos st, if_pos st, if_pos st, ← ht]
+    · rw [if_neg st, if_neg st, if_neg st, complex.add_zero]
+  obtain ⟨L, hL, hfr⟩ := csv.is_tight_frame.replace_pairs d (cm_N1 N0 s) (cm_N1 N0 s + euler_totient (cm_N1 N0 s) * (cm_N1 N0 s * euler_totient (cm_N1 N0 s))) (euler_totient (cm_N1 N0 s)) hF (csv.big_frame N0 d s) (cm_N1 N0 s * (1 + ∑ i < euler_totient (cm_N1 N0 s), ν i)) hw (csv.pair_idx N0 s) he hinj t cross
+  have mf : (euler_totient (cm_N1 N0 s) - 1 + 1) * (cm_N1 N0 s * euler_totient (cm_N1 N0 s)) = (euler_totient (cm_N1 N0 s) - 1) * (cm_N1 N0 s * euler_totient (cm_N1 N0 s)) + cm_N1 N0 s * euler_totient (cm_N1 N0 s) := by ring
+  have ef : euler_totient (cm_N1 N0 s) - 1 + 1 = euler_totient (cm_N1 N0 s) := by omega
+  rw [ef] at mf
+  have zlt : csv.zeta_idx N0 s < cm_N1 N0 s + euler_totient (cm_N1 N0 s) * (cm_N1 N0 s * euler_totient (cm_N1 N0 s))
+    unfold csv.zeta_idx; omega
+  have unp : ¬ (∃ u < euler_totient (cm_N1 N0 s) + euler_totient (cm_N1 N0 s), csv.pair_idx N0 s u = csv.zeta_idx N0 s)
+    intro hex
+    obtain ⟨u, hu, heq⟩ := hex
+    unfold csv.pair_idx csv.zeta_idx at heq
+    by_cases c : u < euler_totient (cm_N1 N0 s)
+    · rw [if_pos c] at heq; omega
+    · rw [if_neg c] at heq
+      have m := mul_le_mul_right.nat (cm_N1 N0 s * euler_totient (cm_N1 N0 s)) (u - euler_totient (cm_N1 N0 s)) (euler_totient (cm_N1 N0 s) - 1) (by omega)
+      omega
+  refine ⟨L, cm_N1 N0 s + euler_totient (cm_N1 N0 s) * (cm_N1 N0 s * euler_totient (cm_N1 N0 s)) + euler_totient (cm_N1 N0 s), csv.cat (cm_N1 N0 s + euler_totient (cm_N1 N0 s) * (cm_N1 N0 s * euler_totient (cm_N1 N0 s))) (csv.unpaired (euler_totient (cm_N1 N0 s)) (csv.pair_idx N0 s) (csv.big_frame N0 d s)) (csv.pair_sum (euler_totient (cm_N1 N0 s)) (csv.pair_idx N0 s) (csv.big_frame N0 d s)), hfr, hL, csv.zeta_idx N0 s, by omega, ?_⟩
+  rw [csv.cat_lt _ _ _ _ zlt]; unfold csv.unpaired; rw [if_neg unp]
+  exact csv.big_frame_zeta N0 d s hP
+
+#axioms csv.exists_is_tight_frame_factor_eq_add
+
+-- ν_i = ∑_a |Φ_a(e_i)|² as a natural number (Lean: `choose ν hν` in `exists_isTightFrame_coprime`).
+-> csv.is_nu (N0 d s i n : ℕ) : Prop := (n : ℝ) = ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i))
+
+-> csv.nu (N0 d s i : ℕ) : ℕ := choice (csv.is_nu N0 d s i)
+
++ csv.nu.spec (N0 d s i : ℕ) (hP : cm_params N0 d) :
+    (csv.nu N0 d s i : ℝ) = ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i))
+  obtain ⟨n, hn⟩ := csv.exists_nat_eq_sum_norm_sq N0 d s hP _ (csv.dual_vector_in_lattice N0 d s i hP)
+  have ex : ∃ m : ℕ, csv.is_nu N0 d s i m := ⟨n, hn⟩
+  have sp := choice.spec (csv.is_nu N0 d s i) ex
+  unfold csv.nu; exact sp
+
+-- Lean `exists_isTightFrame_coprime`: a tight frame in 𝔞₀ (multiplicities 1) whose length h equals
+-- `csv.dual_resolution_factor` = q₁ (1 + ∑_{i,a} |Φ_a(e_i)|²) + β^j + β̄^j, is prime to q₁ (`zmod.is_unit q₁ h`), and
+-- which contains ζ e_(φ(q₁)−1).
++ csv.exists_is_tight_frame_coprime (N0 d s : ℕ) (hP : cm_params N0 d) :
+    ∃ h J : ℕ, ∃ v : ℕ → ℂ, ctf.is_tight_frame d (cm_N1 N0 s) J v (fun _ => 1) h ∧
+      complex.of_real (h : ℝ) = csv.dual_resolution_factor N0 d s ∧ zmod.is_unit (cm_N1 N0 s) h ∧
+      ∃ i < J, v i = complex.mul (zeta_q (cm_N1 N0 s)) (csv.dual_vector N0 d s (euler_totient (cm_N1 N0 s) - 1))
+  have hN := cm_params.N1_pos N0 d s hP
+  have hN3 := cm_params.N1_ge_three N0 d s hP
+  have hd4 := cm_params.d_mod4 N0 d hP
+  obtain ⟨t, ht⟩ := csv.exists_pow_add_conj_pow_eq_int d (csv.clog (cm_N1 N0 s)) hd4
+  have hν : ∀ i < euler_totient (cm_N1 N0 s), (csv.nu N0 d s i : ℝ) = ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i))
+    intro i hi; exact csv.nu.spec N0 d s i hP
+  obtain ⟨h, J, v, hv, hlen, hmem⟩ := csv.exists_is_tight_frame_factor_eq_add N0 d s hP (csv.nu N0 d s) hν t ht
+  refine ⟨h, J, v, hv, ?_, ?_, hmem⟩
+  · unfold csv.dual_resolution_factor
+    rw [ht]
+    have c1 : c_of_int (h : ℤ) = complex.add (c_of_int ((cm_N1 N0 s * (1 + ∑ i < euler_totient (cm_N1 N0 s), csv.nu N0 d s i) : ℕ) : ℤ)) (c_of_int t) := by rw [hlen, c_of_int.add]
+    rw [c_of_int.of_nat, c_of_int.of_nat] at c1
+    rw [c1]
+    have c3 : (∑ i < euler_totient (cm_N1 N0 s), (csv.nu N0 d s i : ℝ)) = ∑ i < euler_totient (cm_N1 N0 s), ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i)) :=
+      sum_below.congr _ _ (euler_totient (cm_N1 N0 s)) hν
+    have c2 : ((cm_N1 N0 s * (1 + ∑ i < euler_totient (cm_N1 N0 s), csv.nu N0 d s i) : ℕ) : ℝ) = (cm_N1 N0 s : ℝ) * (1 + ∑ i < euler_totient (cm_N1 N0 s), ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i)))
+      rw [cast_mul.real, cast_add.real, cast_one.real, cast_sum.real, c3]
+    rw [c2, complex.of_real_mul]
+  · apply (zmod.is_unit_iff_no_common_prime (cm_N1 N0 s) h (by omega)).mpr
+    intro p hp hpN hph
+    have pp := prime.to_is_prime_nat_ci p hp
+    have p2 := pp.1
+    obtain ⟨Y, hY⟩ := (dvd.iff_exists p h (by omega)).mp hph
+    obtain ⟨Mq, hM⟩ := (dvd.iff_exists p (cm_N1 N0 s) (by omega)).mp hpN
+    apply csv.pow_add_conj_pow_coprime N0 d s (csv.clog (cm_N1 N0 s)) hP (csv.clog_pos (cm_N1 N0 s) (by omega)) t ht p pp hpN ((Y : ℤ) - (Mq : ℤ) * (((1 + ∑ i < euler_totient (cm_N1 N0 s), csv.nu N0 d s i) : ℕ) : ℤ))
+    have h1 : (h : ℤ) = (p : ℤ) * (Y : ℤ) := by rw [hY, cast_mul.int]
+    have eN : ((cm_N1 N0 s : ℕ) : ℤ) = (p : ℤ) * (Mq : ℤ) := by rw [hM, cast_mul.int]
+    rw [cast_mul.int, eN] at hlen
+    linear_combination h1 - hlen
+
+#axioms csv.exists_is_tight_frame_coprime
+
+-- ====================================================================================
+-- SECTION 7: FRAMES OF EVERY LARGE LENGTH (Lean `exists_isTightFrame_of_coprime`)
+-- ====================================================================================
+
+-- Every n ≥ q h is a q a + h b when h is a unit modulo q.
++ csv.coin (q h n : ℕ) (hq : 2 ≤ q) (hu : zmod.is_unit q h) (hn : q * h ≤ n) : ∃ a b : ℕ, a * q + b * h = n
+  obtain ⟨x, hx, hhx⟩ := hu
+  have one : (h * x) % q = 1 := by rw [hhx]; exact (div_mod_of_lt.nat 1 q (by omega)).2
+  set b := (n * x) % q with hb
+  have blt : b < q := by rw [hb]; exact mod_lt.nat _ q (by omega)
+  have rem : (b * h) % q = n % q
+    rw [hb, mul_mod.nat, zmod.mod_mod, ← mul_mod.nat]
+    have e : n * x * h = n * (h * x) := by ring
+    rw [e, mul_mod.nat, one]
+    have e2 : n % q * 1 = n % q := by ring
+    rw [e2, zmod.mod_mod]
+  have bh : b * h ≤ n
+    have m := mul_le_mul_right.nat h b q (by omega)
+    omega
+  have dn := div_add_mod.nat n q
+  have dbh := div_add_mod.nat (b * h) q
+  rw [rem] at dbh
+  have BA : (b * h) / q ≤ n / q
+    by_contra lt
+    have m := mul_le_mul_of_nonneg_left.nat (n / q + 1) ((b * h) / q) q (by omega) (by omega)
+    have e1 : q * (n / q + 1) = q * (n / q) + q := by ring
+    rw [e1] at m
+    omega
+  refine ⟨n / q - (b * h) / q, b, ?_⟩
+  have eA : n / q = (b * h) / q + (n / q - (b * h) / q) := by omega
+  have e3 : q * (n / q) = q * ((b * h) / q) + (n / q - (b * h) / q) * q
+    rw [eA]; have e4 : (b * h) / q + (n / q - (b * h) / q) - (b * h) / q = n / q - (b * h) / q := by omega
+    rw [e4]; ring
+  omega
+
+-- Lean `exists_isTightFrame_of_coprime`: a tight frame v of length h prime to q₁ (multiplicities 1) and the powers ζ^i,
+-- i < q₁, form tight frames of every length m ≥ q₁ h + R (q₁ + h) with all multiplicities at least R.
++ csv.exists_is_tight_frame_of_coprime (N0 d s : ℕ) (hP : cm_params N0 d) (h J : ℕ) (v : ℕ → ℂ)
+    (hv : ctf.is_tight_frame d (cm_N1 N0 s) J v (fun _ => 1) h) (hcop : zmod.is_unit (cm_N1 N0 s) h) (m R : ℕ)
+    (h_large : cm_N1 N0 s * h + R * (cm_N1 N0 s + h) ≤ m) :
+    ∃ c : ℕ → ℕ, ctf.is_tight_frame d (cm_N1 N0 s) (cm_N1 N0 s + J) (csv.cat (cm_N1 N0 s) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) v) c m ∧
+      ∀ j < cm_N1 N0 s + J, R ≤ c j
+  have hN3 := cm_params.N1_ge_three N0 d s hP
+  obtain ⟨a, b, hab⟩ := csv.coin (cm_N1 N0 s) h (m - R * (cm_N1 N0 s + h)) (by omega) hcop (by omega)
+  have hsum : (a + R) * cm_N1 N0 s + (b + R) * h = m
+    have e : (a + R) * cm_N1 N0 s + (b + R) * h = a * cm_N1 N0 s + b * h + R * (cm_N1 N0 s + h) := by ring
+    rw [e, hab]; omega
+  have hpow := ctf.is_tight_frame_zeta_pow N0 d s hP (a + R)
+  have hvm := ctf.is_tight_frame.mul_left d (cm_N1 N0 s) J v (fun _ => 1) h hv (b + R)
+  have fs := csv.is_tight_frame.sum_elim d (cm_N1 N0 s) (cm_N1 N0 s) J _ _ _ _ _ _ hpow hvm
+  have len : (a + R) * cm_N1 N0 s + (b + R) * h = m := hsum
+  rw [len] at fs
+  refine ⟨csv.cat (cm_N1 N0 s) (fun _ => a + R) (fun j => (b + R) * 1), fs, ?_⟩
+  intro j hj; unfold csv.cat
+  by_cases c : j < cm_N1 N0 s
+  · rw [if_pos c]; omega
+  · rw [if_neg c]; omega
+
+#axioms csv.exists_is_tight_frame_of_coprime
+
+-- ====================================================================================
+-- SECTION 8: UNIT LINEAR FORMS (Lean `norm_map_zeta_mul_dualVector`, `HasUnitLinearForm`, `exists_hasUnitLinearForm`)
+-- ====================================================================================
+
+-- At a p-adic place w with c₀ ∈ 𝔪_w, β̄ = 1 − c₀ is a unit.
++ csv.v_conj_c0 (d N1 l : ℕ) (w : ℂ → ℝ) (hw : cpadic_place l w) (hc : cm_prime_ideal d N1 w (quad_c0 d)) :
+    w (complex.conj (quad_c0 d)) = 1
+  have e : complex.conj (quad_c0 d) = complex.add complex.one (complex.neg (quad_c0 d)) := by rw [quad_c0.conj]; ring
+  have lt : w (complex.neg (quad_c0 d)) < w complex.one := by rw [cpadic_place.neg_val l w hw, cpadic_place.one l w hw]; exact hc.2
+  rw [e, cpadic_place.strict_add l w hw _ _ lt, cpadic_place.one l w hw]
+
+-- Lean `norm_map_zeta_mul_dualVector`: at a p-adic place w (Lean: the p-adic embedding φ) with c₀ ∈ 𝔪_w,
+-- |ζ e_(φ(q₁)−1)|_w = 1 / |P'(ζ)|_w.
++ csv.norm_zeta_mul_dual_vector (N0 d s l : ℕ) (hP : cm_params N0 d) (w : ℂ → ℝ) (hw : cpadic_place l w)
+    (hβ : cm_prime_ideal d (cm_N1 N0 s) w (quad_c0 d)) :
+    w (complex.mul (zeta_q (cm_N1 N0 s)) (csv.dual_vector N0 d s (euler_totient (cm_N1 N0 s) - 1))) = 1 / w (cm_rel_different_gen (cm_N1 N0 s))
+  have hN := cm_params.N1_pos N0 d s hP
+  have hN3 := cm_params.N1_ge_three N0 d s hP
+  have P0 := cm_rel_different_gen.ne_zero (cm_N1 N0 s) hN
+  have z1 : w (zeta_q (cm_N1 N0 s)) = 1 := ctf.place_root l w hw (zeta_q (cm_N1 N0 s)) (cm_N1 N0 s) hN (zeta_q.pow_eq_one (cm_N1 N0 s) hN)
+  have b1 := csv.v_conj_c0 d (cm_N1 N0 s) l w hw hβ
+  unfold csv.dual_vector
+  rw [csv.cq_monic (cm_N1 N0 s) (by omega), cpadic_place.mul l w hw, cpadic_place.mul l w hw, cpadic_place.mul l w hw, cpadic_place.pow l w hw]
+  rw [z1, b1, one_pow.real, cpadic_place.one l w hw, cpadic_place.inv l w hw _ P0]; ring
+
+#axioms csv.norm_zeta_mul_dual_vector
+
+-- Lean `HasUnitLinearForm P s p y`: at the p-adic place v (Lean ιₚ : ℂ → ℂ_p), the coefficients periodFactor · conj(Φ_a(y))
+-- of the linear form z ↦ periodFactor ∑_a conj(Φ_a(y)) Φ_a(z) are units.  Lean's periodFactor = vacuumRoot /
+-- chowlaSelbergUnit; as in modular.cm_tight_frames the Chowla–Selberg unit is the argument u (`ctf.period_factor`).
+-> csv.has_unit_linear_form (N0 d s : ℕ) (v : ℂ → ℝ) (u y : ℂ) : Prop :=
+  ∀ a < euler_totient (cm_N1 N0 s), v (complex.mul (ctf.period_factor N0 d s u) (complex.conj (ctp.emb d (cm_N1 N0 s) a y))) = 1
+
+-- Lean `exists_hasUnitLinearForm`: one of y = 1 and y = ζ e_(φ(q₁)−1) has a unit linear form at v.  Hypotheses as in
+-- `ctf.norm_period_factor`: u is a unit at v (Lean `norm_iota_chowlaSelbergUnit`) and |vacuumRoot|_v = 1/|α|_τ for every
+-- τ (Lean `norm_iota_vacuumRoot`, which needs the norm formula for χ_fin at α, not in Satori's prelude).
++ csv.exists_has_unit_linear_form (N0 d s l : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place l v) (u : ℂ) (hu : v u = 1)
+    (hroot : ∀ a < euler_totient (cm_N1 N0 s), v (ctf.vacuum_root N0 d s) = 1 / ctf.alpha_norm d (cm_N1 N0 s) a v) :
+    ∃ y : ℂ, (y = complex.one ∨ y = complex.mul (zeta_q (cm_N1 N0 s)) (csv.dual_vector N0 d s (euler_totient (cm_N1 N0 s) - 1))) ∧
+      csv.has_unit_linear_form N0 d s v u y
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hN := hF.N1_pos
+  have hE := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have vb := cm_conj_place.is_place l v hv
+  have P0 := cm_rel_different_gen.ne_zero (cm_N1 N0 s) hN
+  have P0E : cm_field d (cm_N1 N0 s) (cm_rel_different_gen (cm_N1 N0 s)) := cm_int.to_cm_field d (cm_N1 N0 s) _ (cm_rel_different_gen.mem_int d (cm_N1 N0 s) hF.d4 hN)
+  have c0E : cm_field d (cm_N1 N0 s) (quad_c0 d) := cm_int.to_cm_field d (cm_N1 N0 s) _ (cm_int.of_quad_int d (cm_N1 N0 s) hF.d4 hN _ (quad_int.c0_mem d))
+  have pf : ∀ a < euler_totient (cm_N1 N0 s), v (ctf.period_factor N0 d s u) = 1 / ctf.alpha_norm d (cm_N1 N0 s) a v
+    intro a ha; exact ctf.norm_period_factor N0 d s a l hP ha v hv u hu (hroot a ha)
+  by_cases c : cm_prime_ideal d (cm_N1 N0 s) (cm_conj_place v) (quad_c0 d)
+  · refine ⟨complex.mul (zeta_q (cm_N1 N0 s)) (csv.dual_vector N0 d s (euler_totient (cm_N1 N0 s) - 1)), ?_, ?_⟩
+    · right; rfl
+    · intro a ha
+      have zE := cm_field.zeta_mem d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+      have yE := hE.1.2.2.2.2 _ _ zE (csv.dual_vector_mem N0 d s (euler_totient (cm_N1 N0 s) - 1) hP)
+      have wp := ctf.weight_place.is_place d (cm_N1 N0 s) a l hF ha v hv
+      have ey : v (complex.conj (ctp.emb d (cm_N1 N0 s) a (complex.mul (zeta_q (cm_N1 N0 s)) (csv.dual_vector N0 d s (euler_totient (cm_N1 N0 s) - 1))))) = ctf.weight_place d (cm_N1 N0 s) a v (complex.mul (zeta_q (cm_N1 N0 s)) (csv.dual_vector N0 d s (euler_totient (cm_N1 N0 s) - 1)))
+        rw [ctp.emb_eq_aut d (cm_N1 N0 s) a hF ha _ yE]; unfold ctf.weight_place; trivial
+      have wc0 : ctf.weight_place d (cm_N1 N0 s) a v (quad_c0 d) = cm_conj_place v (quad_c0 d)
+        unfold ctf.weight_place cm_conj_place
+        rw [← ctp.emb_eq_aut d (cm_N1 N0 s) a hF ha _ c0E, csv.emb_c0 d (cm_N1 N0 s) a hF ha]
+      have wP : ctf.weight_place d (cm_N1 N0 s) a v (cm_rel_different_gen (cm_N1 N0 s)) = cm_conj_place v (cm_rel_different_gen (cm_N1 N0 s))
+        have g := ctf.v_gal_rel N0 d s l hP (cm_conj_place v) vb (ctp.place (cm_N1 N0 s) a) (ctp.place_spec (cm_N1 N0 s) a ha).2.1
+        rw [← g]
+        unfold ctf.weight_place cm_conj_place
+        rw [← ctp.emb_eq_aut d (cm_N1 N0 s) a hF ha _ P0E]; unfold ctp.emb; trivial
+      have cw : cm_prime_ideal d (cm_N1 N0 s) (ctf.weight_place d (cm_N1 N0 s) a v) (quad_c0 d)
+        refine ⟨c.1, ?_⟩; rw [wc0]; exact c.2
+      have nz := csv.norm_zeta_mul_dual_vector N0 d s l hP _ wp cw
+      rw [cpadic_place.mul l v hv, pf a ha, ctf.alpha_norm_eq N0 d s a l hP ha v hv, if_pos c, ey, nz, wP]
+      have pos := vb.2.2 _ P0
+      field_simp
+  · refine ⟨complex.one, ?_, ?_⟩
+    · left; rfl
+    · intro a ha
+      rw [csv.emb_one d (cm_N1 N0 s) a hF ha, complex.conj_one, complex.mul_one, pf a ha, ctf.alpha_norm_eq N0 d s a l hP ha v hv, if_neg c]; ring
+
+#axioms csv.exists_has_unit_linear_form
+
+-- ====================================================================================
+-- SECTION 9: SIZE BOUNDS (Lean `ceilLogQ₁_le`, `norm_quadGen_le`, `norm_coeff_cyclotomic_le`,
+-- `norm_phi_coeff_cyclotomicQuotient_le`, `norm_phi_dualVector_le`)
+-- ====================================================================================
+
+-- Lean `ceilLogQ₁_le`: ⌈log₂ q₁⌉ ≤ q₀ + 3 s + 10.
++ csv.clog_N1_le (N0 d s : ℕ) (hP : cm_params N0 d) : csv.clog (cm_N1 N0 s) ≤ N0 + 3 * s + 10
+  apply csv.clog_le
+  unfold cm_N1 cm_tower_deg
+  have h1 : N0 ≤ 2 ^ N0 := by have h := lt_two_pow.nat N0; omega
+  have h2 : 3 ^ (cm_log3 s + 5) ≤ 4 ^ (cm_log3 s + 5) := pow_le_pow_left.nat 3 4 (cm_log3 s + 5) (by omega) (by omega)
+  have l3 := cm_log3.le_self s
+  have h3 : 4 ^ (cm_log3 s + 5) ≤ 4 ^ (s + 5) := pow_le_pow_right.nat 4 (cm_log3 s + 5) (s + 5) (by omega) (by omega)
+  have h4 : 4 ^ (s + 5) = 2 ^ (2 * s + 10)
+    have e4 : (4 : ℕ) = 2 ^ 2 := by decide
+    rw [e4, ← pow_mul.nat]
+    have e : 2 * (s + 5) = 2 * s + 10 := by ring
+    rw [e]
+  have h5 : 2 ^ (N0 + 3 * s + 10) = 2 ^ N0 * (2 ^ (2 * s + 10) * 2 ^ s)
+    have e : N0 + 3 * s + 10 = N0 + ((2 * s + 10) + s) := by omega
+    rw [e, pow_add.nat, pow_add.nat]
+  rw [h5]
+  have m1 : 3 ^ (cm_log3 s + 5) * 2 ^ s ≤ 2 ^ (2 * s + 10) * 2 ^ s := mul_le_mul_right.nat (2 ^ s) _ _ (by omega)
+  exact mul_le_mul.nat _ _ _ _ h1 m1 (by omega) (by omega)
+
+#axioms csv.clog_N1_le
+
+-- Lean `norm_quadGen_le`: |β| ≤ d.
++ csv.abs_c0_le (d : ℕ) (hd4 : d % 4 = 3) : complex.abs (quad_c0 d) ≤ (d : ℝ)
+  have ns : complex.norm_sq (quad_c0 d) = (((d + 1) / 4 : ℕ) : ℝ)
+    have m := complex.mul_conj (quad_c0 d)
+    rw [quad_c0.mul_conj d hd4, c_of_int.of_nat] at m
+    exact (complex.of_real_inj _ _ m).symm
+  have sq := complex.abs_sq (quad_c0 d)
+  have le : (((d + 1) / 4 : ℕ) : ℝ) ≤ (d : ℝ) := (cast_le.real _ d).mpr (by omega)
+  have d1 : ((1 : ℕ) : ℝ) ≤ (d : ℝ) := (cast_le.real 1 d).mpr (by omega)
+  rw [cast_one.real] at d1
+  have a0 := complex.abs_nonneg (quad_c0 d)
+  by_contra big
+  have dd : (d : ℝ) * (d : ℝ) < complex.abs (quad_c0 d) * complex.abs (quad_c0 d) := by nlinarith
+  nlinarith
+
+#axioms csv.abs_c0_le
+
+-- A finite product vanishes only if a factor does.
++ csv.cprod_eq_zero (n : ℕ) (g : ℕ → ℂ) (h : cprod_c n g = complex.zero) : ∃ i < n, g i = complex.zero
+  by_contra no
+  have nz : ∀ i < n, g i ≠ complex.zero
+    intro i hi z; exact no ⟨i, hi, z⟩
+  exact cprod_c.ne_zero n g nz h
+
++ csv.abs_zeta (N1 : ℕ) (hN : 1 ≤ N1) : complex.abs (zeta_q N1) = 1
+  have c := ctf.conj_mul_root (zeta_q N1) N1 hN (zeta_q.pow_eq_one N1 hN)
+  apply complex.abs_of_unit
+  rw [complex.mul_comm]; exact c
+
++ csv.abs_zeta_pow (N1 k : ℕ) (hN : 1 ≤ N1) : complex.abs (cpow_nat (zeta_q N1) k) = 1
+  rw [complex.abs_cpow_nat, csv.abs_zeta N1 hN, one_pow.real]
+
+-- The roots of a cyclotomic polynomial lie on the unit circle.
++ csv.cyc_root_abs (N : ℕ) (hN : 1 ≤ N) (r : ℂ) (hr : cpoly_eval (cyclotomic_cpoly N) (euler_totient N + 1) r = complex.zero) : complex.abs r ≤ 1
+  rw [cyclotomic_cpoly.eval] at hr
+  obtain ⟨a, ha, fa⟩ := csv.cprod_eq_zero N _ hr
+  by_cases u : zmod.is_unit N a
+  · rw [if_pos u] at fa
+    have e := ctf.eq_of_sub_zero _ _ fa
+    rw [e, csv.abs_zeta_pow N a hN]; linarith
+  · rw [if_neg u] at fa
+    exfalso; exact complex.one_ne_zero fa
+
++ csv.abs_cyc_coeff (N k : ℕ) (hN : 1 ≤ N) : complex.abs (cyclotomic_cpoly N k) ≤ (2 : ℝ) ^ (euler_totient N)
+  by_cases hk : k < euler_totient N + 1
+  · have hroots : ∀ r : ℂ, cpoly_eval (cyclotomic_cpoly N) (euler_totient N + 1) r = complex.zero → complex.abs r ≤ 1
+      intro r hr; exact csv.cyc_root_abs N hN r hr
+    exact cpoly.monic_coeff_abs_le (euler_totient N) (cyclotomic_cpoly N) (cyclotomic_cpoly.monic N) hroots k hk
+  · rw [cyclotomic_cpoly.zero_gt N k (by omega), complex.abs_zero]; exact pow_nonneg.real 2 _ (by norm_num)
+
+-- The coefficients of c(X^T) (Lean `expand`).
+-> csv.expand (T : ℕ) (c : ℕ → ℂ) (k : ℕ) : ℂ := if k % T = 0 then c (k / T) else complex.zero
+
++ csv.expand_eval (T : ℕ) (hT : 1 ≤ T) (c : ℕ → ℂ) (z : ℂ) : ∀ m : ℕ, cpoly_eval (csv.expand T c) (T * m + 1) z = cpoly_eval c (m + 1) (cpow_nat z T)
+  intro m
+  induction m with r ih
+  · have e0 : T * 0 + 1 = 0 + 1 := by ring
+    rw [e0, ctf.eval_def, ctf.eval_def, csum.succ, csum.succ, csum.zero, csum.zero]
+    unfold csv.expand
+    have m0 : 0 % T = 0 := (div_mod_of_lt.nat 0 T (by omega)).2
+    have d0 : 0 / T = 0 := (div_mod_of_lt.nat 0 T (by omega)).1
+    rw [if_pos m0, d0, ctf.pow_zero, ctf.pow_zero]
+  · rw [succ_eq_add_one.nat]
+    have e1 : T * (r + 1) + 1 = (T * r + 1) + T := by ring
+    rw [e1, ctf.eval_def, csum.split_add, ← ctf.eval_def, ih, ctf.eval_def c (r + 1 + 1), csum.succ, ← ctf.eval_def]
+    have blk : ∀ j < T, complex.mul (csv.expand T c (T * r + 1 + j)) (cpow_nat z (T * r + 1 + j)) = (if j = T - 1 then complex.mul (c (r + 1)) (cpow_nat (cpow_nat z T) (r + 1)) else complex.zero)
+      intro j hj
+      unfold csv.expand
+      by_cases jT : j = T - 1
+      · rw [if_pos jT]
+        have e2 : T * (r + 1) = T * r + T := by ring
+        have e : T * r + 1 + j = 0 + T * (r + 1) := by omega
+        have hT0 : 0 < T := by omega
+        rw [e, add_mul_mod.nat, add_mul_div.nat 0 (r + 1) T hT0]
+        have m0 : 0 % T = 0 := (div_mod_of_lt.nat 0 T (by omega)).2
+        have d0 : 0 / T = 0 := (div_mod_of_lt.nat 0 T (by omega)).1
+        have r00 : (0 : ℕ) = 0 := by rfl
+        have z1 : 0 + (r + 1) = r + 1 := by omega
+        have z2 : 0 + T * (r + 1) = T * (r + 1) := by omega
+        rw [m0, if_pos r00, d0, z1, z2, cpow_nat.mul]
+      · rw [if_neg jT]
+        have e : T * r + 1 + j = (j + 1) + T * r := by ring
+        have lt : j + 1 < T := by omega
+        rw [e, add_mul_mod.nat, (div_mod_of_lt.nat (j + 1) T lt).2]
+        have nz : ¬ (j + 1 = 0) := by omega
+        rw [if_neg nz, complex.zero_mul]
+    have sb : csum T (fun j => complex.mul (csv.expand T c (T * r + 1 + j)) (cpow_nat z (T * r + 1 + j))) = complex.mul (c (r + 1)) (cpow_nat (cpow_nat z T) (r + 1))
+      rw [csum.congr T _ _ blk]
+      exact csum.single T (T - 1) (fun _ => complex.mul (c (r + 1)) (cpow_nat (cpow_nat z T) (r + 1))) (by omega)
+    rw [sb]
+
+-- Φ_q₁(X) = Φ_q₀(X^(towerDeg s)) coefficientwise (Lean `expand_towerDeg_cyclotomic`).
++ csv.cyc_N1_coeff (N0 d s k : ℕ) (hP : cm_params N0 d) (hk : k < euler_totient (cm_N1 N0 s) + 1) :
+    cyclotomic_cpoly (cm_N1 N0 s) k = csv.expand (cm_tower_deg s) (cyclotomic_cpoly N0) k
+  have hT := cm_tower_deg.pos s
+  have h : ∀ z : ℂ, cpoly_eval (cyclotomic_cpoly (cm_N1 N0 s)) (euler_totient (cm_N1 N0 s) + 1) z = cpoly_eval (csv.expand (cm_tower_deg s) (cyclotomic_cpoly N0)) (euler_totient (cm_N1 N0 s) + 1) z
+    intro z
+    rw [cm_params.expand_tower_deg_cyclotomic N0 d s hP z, cm_params.totient_N1 N0 d s hP, csv.expand_eval (cm_tower_deg s) hT (cyclotomic_cpoly N0) z (euler_totient N0)]
+  exact cpoly.eq_of_all_eval_eq (euler_totient (cm_N1 N0 s) + 1) _ _ h k hk
+
+-- Lean `norm_coeff_cyclotomic_le`: the coefficients of Φ_q₁ have absolute value at most 2^q₀.
++ csv.abs_cyc_N1_le (N0 d s k : ℕ) (hP : cm_params N0 d) : complex.abs (cyclotomic_cpoly (cm_N1 N0 s) k) ≤ (2 : ℝ) ^ N0
+  have hN0 := cm_params.N0_pos N0 d hP
+  have p := pow_le_pow_right.real 2 (euler_totient N0) N0 (by norm_num) (csv.totient_le N0)
+  have p0 := pow_nonneg.real 2 N0 (by norm_num)
+  by_cases hk : k < euler_totient (cm_N1 N0 s) + 1
+  · rw [csv.cyc_N1_coeff N0 d s k hP hk]; unfold csv.expand
+    by_cases c : k % cm_tower_deg s = 0
+    · rw [if_pos c]
+      have b := csv.abs_cyc_coeff N0 (k / cm_tower_deg s) hN0
+      linarith
+    · rw [if_neg c, complex.abs_zero]; exact p0
+  · rw [cyclotomic_cpoly.zero_gt (cm_N1 N0 s) k (by omega), complex.abs_zero]; exact p0
+
+#axioms csv.abs_cyc_N1_le
+
+-- Lean `norm_phi_coeff_cyclotomicQuotient_le`: |Φ_a(b_i)| ≤ q₁ 2^q₀ for the coefficients b_i of cq.
++ csv.abs_emb_cq_le (N0 d s a i : ℕ) (hP : cm_params N0 d) (ha : a < euler_totient (cm_N1 N0 s)) :
+    complex.abs (ctp.emb d (cm_N1 N0 s) a (csv.cq (cm_N1 N0 s) i)) ≤ (cm_N1 N0 s : ℝ) * (2 : ℝ) ^ N0
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hN := hF.N1_pos
+  have hN3 := cm_params.N1_ge_three N0 d s hP
+  have p0 := pow_nonneg.real 2 N0 (by norm_num)
+  have r1 := csv.abs_zeta_pow (cm_N1 N0 s) (ctp.place (cm_N1 N0 s) a) hN
+  have hrec : ∀ m : ℕ, m ≤ euler_totient (cm_N1 N0 s) → ∀ i : ℕ, euler_totient (cm_N1 N0 s) - m ≤ i → complex.abs (ctp.emb d (cm_N1 N0 s) a (csv.cq (cm_N1 N0 s) i)) ≤ (m : ℝ) * (2 : ℝ) ^ N0
+    intro m
+    induction m with hm0 i hi r ih hm i hi
+    · rw [csv.cq_zero_ge (cm_N1 N0 s) i (by omega) (by omega), csv.emb_zero d (cm_N1 N0 s) a hF ha, complex.abs_zero, cast_zero.real]; linarith
+    · rw [succ_eq_add_one.nat] at hm hi ⊢
+      rw [cast_add.real, cast_one.real]
+      have r0 : (0 : ℝ) ≤ (r : ℝ) := cast_nonneg.real r
+      by_cases big : euler_totient (cm_N1 N0 s) - r ≤ i
+      · have b := ih (by omega) i big
+        nlinarith
+      · have co := csv.cq_coeff_emb d (cm_N1 N0 s) a hF (by omega) ha (i + 1) (by omega)
+        have one : 1 ≤ i + 1 := by omega
+        have e1 : i + 1 - 1 = i := by omega
+        rw [if_pos one, e1] at co
+        have gi : ctp.emb d (cm_N1 N0 s) a (csv.cq (cm_N1 N0 s) i) = complex.add (cyclotomic_cpoly (cm_N1 N0 s) (i + 1)) (complex.mul (cpow_nat (zeta_q (cm_N1 N0 s)) (ctp.place (cm_N1 N0 s) a)) (ctp.emb d (cm_N1 N0 s) a (csv.cq (cm_N1 N0 s) (i + 1))))
+          rw [co]; ring
+        rw [gi]
+        have t1 := complex.abs_add_le (cyclotomic_cpoly (cm_N1 N0 s) (i + 1)) (complex.mul (cpow_nat (zeta_q (cm_N1 N0 s)) (ctp.place (cm_N1 N0 s) a)) (ctp.emb d (cm_N1 N0 s) a (csv.cq (cm_N1 N0 s) (i + 1))))
+        rw [complex.abs_mul, r1] at t1
+        have c1 := csv.abs_cyc_N1_le N0 d s (i + 1) hP
+        have b := ih (by omega) (i + 1) (by omega)
+        linarith
+  have fin := hrec (euler_totient (cm_N1 N0 s)) (by omega) i (by omega)
+  have fN : (euler_totient (cm_N1 N0 s) : ℝ) ≤ (cm_N1 N0 s : ℝ) := (cast_le.real _ _).mpr (csv.totient_le (cm_N1 N0 s))
+  nlinarith
+
+#axioms csv.abs_emb_cq_le
+
+-- Lean `norm_phi_dualVector_le`: if |Φ_a(P'(ζ))| ≥ 1 then |Φ_a(e_i)| ≤ d^j q₁ 2^q₀.
++ csv.abs_emb_dual_vector_le (N0 d s a i : ℕ) (hP : cm_params N0 d) (ha : a < euler_totient (cm_N1 N0 s))
+    (h_different : 1 ≤ complex.abs (ctp.emb d (cm_N1 N0 s) a (cm_rel_different_gen (cm_N1 N0 s)))) :
+    complex.abs (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i)) ≤ (d : ℝ) ^ (csv.clog (cm_N1 N0 s)) * ((cm_N1 N0 s : ℝ) * (2 : ℝ) ^ N0)
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hN := hF.N1_pos
+  have P0E : cm_field d (cm_N1 N0 s) (cm_rel_different_gen (cm_N1 N0 s)) := cm_int.to_cm_field d (cm_N1 N0 s) _ (cm_rel_different_gen.mem_int d (cm_N1 N0 s) hF.d4 hN)
+  have Pa0 := csv.emb_ne_zero d (cm_N1 N0 s) a hF ha _ P0E (cm_rel_different_gen.ne_zero (cm_N1 N0 s) hN)
+  rw [csv.emb_dual_vector N0 d s a i hP ha, complex.abs_mul, complex.abs_mul, complex.abs_cpow_nat, complex.abs_conj, complex.abs_inv_eq _ Pa0]
+  have c0 := csv.abs_c0_le d hd4
+  have a0 := complex.abs_nonneg (quad_c0 d)
+  have pj := pow_le_pow_left.real (complex.abs (quad_c0 d)) (d : ℝ) (csv.clog (cm_N1 N0 s)) a0 c0
+  have pj0 := pow_nonneg.real (complex.abs (quad_c0 d)) (csv.clog (cm_N1 N0 s)) a0
+  have bq := csv.abs_emb_cq_le N0 d s a i hP ha
+  have bq0 := complex.abs_nonneg (ctp.emb d (cm_N1 N0 s) a (csv.cq (cm_N1 N0 s) i))
+  set X := complex.abs (ctp.emb d (cm_N1 N0 s) a (cm_rel_different_gen (cm_N1 N0 s))) with hX
+  have Xne : X ≠ 0 := by intro z; rw [z] at h_different; linarith
+  have inv0 : 0 < 1 / X := one_div_pos.real X (by linarith)
+  have xx : X * (1 / X) = 1 := by field_simp
+  have xm : 0 ≤ (X - 1) * (1 / X) := by nlinarith
+  have inv1 : 1 / X ≤ 1 := by nlinarith
+  have m1 : complex.abs (quad_c0 d) ^ csv.clog (cm_N1 N0 s) * complex.abs (ctp.emb d (cm_N1 N0 s) a (csv.cq (cm_N1 N0 s) i)) ≤ (d : ℝ) ^ (csv.clog (cm_N1 N0 s)) * ((cm_N1 N0 s : ℝ) * (2 : ℝ) ^ N0) := mul_le_mul.real _ _ _ _ pj bq bq0 (by linarith)
+  have m0 : 0 ≤ complex.abs (quad_c0 d) ^ csv.clog (cm_N1 N0 s) * complex.abs (ctp.emb d (cm_N1 N0 s) a (csv.cq (cm_N1 N0 s) i)) := by nlinarith
+  nlinarith
+
+#axioms csv.abs_emb_dual_vector_le
+
+-- ====================================================================================
+-- SECTION 10: SHORT FRAMES FOR EXPLICIT BOUNDS (Lean namespace `Data`: `hasLogUpper_pow_ceilLogQ₁`,
+-- `le_b_of_eq_dualResolutionFactor`, `exists_short_isTightFrame_coprime`, `exists_isTightFrame`).  The admissible data D
+-- of Lean (Reduction/Data) is not in Satori's prelude; its fields enter as explicit hypotheses: the weight b and the
+-- size inequality that Lean derives from `D.le_of_hasLogBound` (hb), |Φ_a(P'(ζ))| ≥ 1 (Lean
+-- `one_le_norm_phi_relDifferentGen`, hypothesis hdiff), and the level M with multiplicity bound R (Lean: M = p₀ p₁,
+-- R = ⌈6 f b⌉) related by q₁ b + R (q₁ + b) ≤ M (hM).
+-- ====================================================================================
+
+-- Lean `hasLogUpper_pow_ceilLogQ₁`: if (q₀ + 3 s + 10) d ≤ L then d^j ≤ exp L.
++ csv.pow_clog_le_exp (N0 d s : ℕ) (hP : cm_params N0 d) (L : ℝ) (hL : ((N0 + 3 * s + 10 : ℕ) : ℝ) * (d : ℝ) ≤ L) :
+    (d : ℝ) ^ (csv.clog (cm_N1 N0 s)) ≤ exp L
+  have d0 : (0 : ℝ) ≤ (d : ℝ) := cast_nonneg.real d
+  have de : (d : ℝ) ≤ exp (d : ℝ) := by have h := exp_ge_one_add (d : ℝ); linarith
+  have p1 := pow_le_pow_left.real (d : ℝ) (exp (d : ℝ)) (csv.clog (cm_N1 N0 s)) d0 de
+  rw [← exp_nat_mul] at p1
+  have jl : ((csv.clog (cm_N1 N0 s) : ℕ) : ℝ) ≤ ((N0 + 3 * s + 10 : ℕ) : ℝ) := (cast_le.real _ _).mpr (csv.clog_N1_le N0 d s hP)
+  have m : ((csv.clog (cm_N1 N0 s) : ℕ) : ℝ) * (d : ℝ) ≤ L := by nlinarith
+  have e2 := (exp_le_exp _ _).mpr m
+  linarith
+
+#axioms csv.pow_clog_le_exp
+
+-- Lean `le_b_of_eq_dualResolutionFactor`: a natural number h equal to `csv.dual_resolution_factor` is at most b.
++ csv.le_b_of_eq_dual_resolution_factor (N0 d s : ℕ) (hP : cm_params N0 d) (b : ℝ)
+    (hdiff : ∀ a < euler_totient (cm_N1 N0 s), 1 ≤ complex.abs (ctp.emb d (cm_N1 N0 s) a (cm_rel_different_gen (cm_N1 N0 s))))
+    (hb : (cm_N1 N0 s : ℝ) * (1 + (cm_N1 N0 s : ℝ) * ((euler_totient (cm_N1 N0 s) : ℝ) * ((d : ℝ) ^ (csv.clog (cm_N1 N0 s)) * ((cm_N1 N0 s : ℝ) * (2 : ℝ) ^ N0)) ^ 2)) + ((d : ℝ) ^ (csv.clog (cm_N1 N0 s)) + (d : ℝ) ^ (csv.clog (cm_N1 N0 s))) ≤ b)
+    (h : ℕ) (hlen : complex.of_real (h : ℝ) = csv.dual_resolution_factor N0 d s) : (h : ℝ) ≤ b
+  have hd4 := cm_params.d_mod4 N0 d hP
+  set K := (d : ℝ) ^ (csv.clog (cm_N1 N0 s)) * ((cm_N1 N0 s : ℝ) * (2 : ℝ) ^ N0) with hK
+  have term : ∀ i < euler_totient (cm_N1 N0 s), ∀ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i)) ≤ K * K
+    intro i hi a ha
+    have b1 := csv.abs_emb_dual_vector_le N0 d s a i hP ha (hdiff a ha)
+    rw [← hK] at b1
+    have sq := complex.abs_sq (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i))
+    have a0 := complex.abs_nonneg (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i))
+    nlinarith
+  have inner : ∀ i < euler_totient (cm_N1 N0 s), (∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i))) ≤ (euler_totient (cm_N1 N0 s) : ℝ) * (K * K)
+    intro i hi
+    exact sum_below.le_const.real _ (K * K) (euler_totient (cm_N1 N0 s)) (term i hi)
+  have outer : (∑ i < euler_totient (cm_N1 N0 s), ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i))) ≤ (euler_totient (cm_N1 N0 s) : ℝ) * ((euler_totient (cm_N1 N0 s) : ℝ) * (K * K)) :=
+    sum_below.le_const.real _ _ (euler_totient (cm_N1 N0 s)) inner
+  have Snn : 0 ≤ ∑ i < euler_totient (cm_N1 N0 s), ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i))
+    apply sum_nonneg.real; intro i hi; apply sum_nonneg.real; intro a ha; exact complex.norm_sq_nonneg _
+  have fN : (euler_totient (cm_N1 N0 s) : ℝ) ≤ (cm_N1 N0 s : ℝ) := (cast_le.real _ _).mpr (csv.totient_le (cm_N1 N0 s))
+  have f0 : (0 : ℝ) ≤ (euler_totient (cm_N1 N0 s) : ℝ) := cast_nonneg.real _
+  have N0r : (0 : ℝ) ≤ (cm_N1 N0 s : ℝ) := cast_nonneg.real _
+  have KK : 0 ≤ K * K := by nlinarith
+  have fK : 0 ≤ (euler_totient (cm_N1 N0 s) : ℝ) * (K * K) := by nlinarith
+  have S2 : (∑ i < euler_totient (cm_N1 N0 s), ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i))) ≤ (cm_N1 N0 s : ℝ) * ((euler_totient (cm_N1 N0 s) : ℝ) * (K * K)) := by nlinarith
+  have habs : (h : ℝ) = complex.abs (csv.dual_resolution_factor N0 d s) := by rw [← hlen, complex.abs_of_real_nonneg _ (cast_nonneg.real h)]
+  unfold csv.dual_resolution_factor at habs
+  have t1 := complex.abs_add_le (complex.mul (complex.of_real (cm_N1 N0 s : ℝ)) (complex.of_real (1 + ∑ i < euler_totient (cm_N1 N0 s), ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i))))) (complex.add (cpow_nat (quad_c0 d) (csv.clog (cm_N1 N0 s))) (cpow_nat (complex.conj (quad_c0 d)) (csv.clog (cm_N1 N0 s))))
+  have t2 := complex.abs_add_le (cpow_nat (quad_c0 d) (csv.clog (cm_N1 N0 s))) (cpow_nat (complex.conj (quad_c0 d)) (csv.clog (cm_N1 N0 s)))
+  rw [complex.abs_mul, complex.abs_of_real_nonneg _ N0r, complex.abs_of_real_nonneg _ (by linarith)] at t1
+  rw [complex.abs_cpow_nat, complex.abs_cpow_nat, complex.abs_conj] at t2
+  have pj := pow_le_pow_left.real (complex.abs (quad_c0 d)) (d : ℝ) (csv.clog (cm_N1 N0 s)) (complex.abs_nonneg _) (csv.abs_c0_le d hd4)
+  have sqK : K ^ 2 = K * K := by ring
+  rw [sqK] at hb
+  have m1 : (cm_N1 N0 s : ℝ) * (1 + ∑ i < euler_totient (cm_N1 N0 s), ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i))) ≤ (cm_N1 N0 s : ℝ) * (1 + (cm_N1 N0 s : ℝ) * ((euler_totient (cm_N1 N0 s) : ℝ) * (K * K))) := by nlinarith
+  linarith
+
+#axioms csv.le_b_of_eq_dual_resolution_factor
+
+-- Lean `exists_short_isTightFrame_coprime`: a tight frame of multiplicities 1 and length h prime to q₁ with 1 ≤ h ≤ b;
+-- at every p-adic place (with the hypotheses of `csv.exists_has_unit_linear_form`) some y among the powers of ζ and
+-- the members of the frame has a unit linear form.
++ csv.exists_short_is_tight_frame_coprime (N0 d s : ℕ) (hP : cm_params N0 d) (b : ℝ)
+    (hdiff : ∀ a < euler_totient (cm_N1 N0 s), 1 ≤ complex.abs (ctp.emb d (cm_N1 N0 s) a (cm_rel_different_gen (cm_N1 N0 s))))
+    (hb : (cm_N1 N0 s : ℝ) * (1 + (cm_N1 N0 s : ℝ) * ((euler_totient (cm_N1 N0 s) : ℝ) * ((d : ℝ) ^ (csv.clog (cm_N1 N0 s)) * ((cm_N1 N0 s : ℝ) * (2 : ℝ) ^ N0)) ^ 2)) + ((d : ℝ) ^ (csv.clog (cm_N1 N0 s)) + (d : ℝ) ^ (csv.clog (cm_N1 N0 s))) ≤ b) :
+    ∃ h J : ℕ, ∃ v : ℕ → ℂ, zmod.is_unit (cm_N1 N0 s) h ∧ 1 ≤ h ∧ (h : ℝ) ≤ b ∧ ctf.is_tight_frame d (cm_N1 N0 s) J v (fun _ => 1) h ∧
+      ∀ (l : ℕ) (w : ℂ → ℝ) (u : ℂ), cpadic_place l w → w u = 1 → (∀ a < euler_totient (cm_N1 N0 s), w (ctf.vacuum_root N0 d s) = 1 / ctf.alpha_norm d (cm_N1 N0 s) a w) →
+        ∃ y : ℂ, ((∃ i < cm_N1 N0 s, cpow_nat (zeta_q (cm_N1 N0 s)) i = y) ∨ (∃ i < J, v i = y)) ∧ csv.has_unit_linear_form N0 d s w u y
+  have hN3 := cm_params.N1_ge_three N0 d s hP
+  obtain ⟨h, J, v, hv, hlen, hcop, i0, hi0, hvi0⟩ := csv.exists_is_tight_frame_coprime N0 d s hP
+  have h1 : 1 ≤ h
+    by_contra h0
+    have hz : h = 0 := by omega
+    rw [hz] at hcop
+    obtain ⟨c, hc, hcc⟩ := hcop
+    have e0 : 0 * c = 0 := by ring
+    rw [e0, (div_mod_of_lt.nat 0 (cm_N1 N0 s) (by omega)).2, (div_mod_of_lt.nat 1 (cm_N1 N0 s) (by omega)).2] at hcc
+    omega
+  refine ⟨h, J, v, hcop, h1, csv.le_b_of_eq_dual_resolution_factor N0 d s hP b hdiff hb h hlen, hv, ?_⟩
+  intro l w u hw hu hroot
+  obtain ⟨y, hy, hyu⟩ := csv.exists_has_unit_linear_form N0 d s l hP w hw u hu hroot
+  refine ⟨y, ?_, hyu⟩
+  obtain y1 | y2 := hy
+  · left; refine ⟨0, by omega, ?_⟩; rw [y1, ctf.pow_zero]
+  · right; refine ⟨i0, hi0, ?_⟩; rw [y2, hvi0]
+
+#axioms csv.exists_short_is_tight_frame_coprime
+
+-- Lean `exists_isTightFrame`: a tight frame of length M with all multiplicities at least R, and at every p-adic place a
+-- member with a unit linear form (Lean: M = D.M = p₀ p₁, R = ⌈6 f b⌉; here any M, R with q₁ b + R (q₁ + b) ≤ M).
++ csv.exists_is_tight_frame (N0 d s : ℕ) (hP : cm_params N0 d) (b : ℝ)
+    (hdiff : ∀ a < euler_totient (cm_N1 N0 s), 1 ≤ complex.abs (ctp.emb d (cm_N1 N0 s) a (cm_rel_different_gen (cm_N1 N0 s))))
+    (hb : (cm_N1 N0 s : ℝ) * (1 + (cm_N1 N0 s : ℝ) * ((euler_totient (cm_N1 N0 s) : ℝ) * ((d : ℝ) ^ (csv.clog (cm_N1 N0 s)) * ((cm_N1 N0 s : ℝ) * (2 : ℝ) ^ N0)) ^ 2)) + ((d : ℝ) ^ (csv.clog (cm_N1 N0 s)) + (d : ℝ) ^ (csv.clog (cm_N1 N0 s))) ≤ b)
+    (M R : ℕ) (hM : (cm_N1 N0 s : ℝ) * b + (R : ℝ) * ((cm_N1 N0 s : ℝ) + b) ≤ (M : ℝ)) :
+    ∃ J : ℕ, ∃ v : ℕ → ℂ, ∃ c : ℕ → ℕ, ctf.is_tight_frame d (cm_N1 N0 s) J v c M ∧ (∀ i < J, R ≤ c i) ∧
+      ∀ (l : ℕ) (w : ℂ → ℝ) (u : ℂ), cpadic_place l w → w u = 1 → (∀ a < euler_totient (cm_N1 N0 s), w (ctf.vacuum_root N0 d s) = 1 / ctf.alpha_norm d (cm_N1 N0 s) a w) →
+        ∃ i < J, csv.has_unit_linear_form N0 d s w u (v i)
+  obtain ⟨h, J, v, hcop, h1, hhb, hv, hunit⟩ := csv.exists_short_is_tight_frame_coprime N0 d s hP b hdiff hb
+  have hlarge : cm_N1 N0 s * h + R * (cm_N1 N0 s + h) ≤ M
+    have r : ((cm_N1 N0 s * h + R * (cm_N1 N0 s + h) : ℕ) : ℝ) ≤ (M : ℝ)
+      rw [cast_add.real, cast_mul.real, cast_mul.real, cast_add.real]
+      have R0 : (0 : ℝ) ≤ (R : ℝ) := cast_nonneg.real R
+      have N0r : (0 : ℝ) ≤ (cm_N1 N0 s : ℝ) := cast_nonneg.real _
+      have m1 : (cm_N1 N0 s : ℝ) * (h : ℝ) ≤ (cm_N1 N0 s : ℝ) * b := by nlinarith
+      have m2 : (R : ℝ) * ((cm_N1 N0 s : ℝ) + (h : ℝ)) ≤ (R : ℝ) * ((cm_N1 N0 s : ℝ) + b) := by nlinarith
+      linarith
+    exact (cast_le.real _ _).mp r
+  obtain ⟨c, hc, hcR⟩ := csv.exists_is_tight_frame_of_coprime N0 d s hP h J v hv hcop M R hlarge
+  refine ⟨cm_N1 N0 s + J, csv.cat (cm_N1 N0 s) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) v, c, hc, hcR, ?_⟩
+  intro l w u hw hu hroot
+  obtain ⟨y, hy, hyu⟩ := hunit l w u hw hu hroot
+  obtain y1 | y2 := hy
+  · obtain ⟨i, hi, hiy⟩ := y1
+    have e : csv.cat (cm_N1 N0 s) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) v i = y := by rw [csv.cat_lt (cm_N1 N0 s) i _ _ hi]; exact hiy
+    refine ⟨i, by omega, ?_⟩; rw [e]; exact hyu
+  · obtain ⟨i, hi, hiy⟩ := y2
+    have e : csv.cat (cm_N1 N0 s) (fun i => cpow_nat (zeta_q (cm_N1 N0 s)) i) v (cm_N1 N0 s + i) = y := by rw [csv.cat_add (cm_N1 N0 s) i]; exact hiy
+    refine ⟨cm_N1 N0 s + i, by omega, ?_⟩; rw [e]; exact hyu
+
+#axioms csv.exists_is_tight_frame

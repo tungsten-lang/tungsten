@@ -1,0 +1,31 @@
+-- Relative characters for two factors with opposite weights.
+import modular.finite_relative_inverse
+
++ cprod_c.power_balance (n : ℕ) (f : ℕ → ℂ) (p r a t k : ℕ) (h : p+r=a+t+k) :
+    complex.mul (cprod_c n (fun j => cpow_nat (f j) p)) (cprod_c n (fun j => cpow_nat (f j) r))=
+    complex.mul (complex.mul (cprod_c n (fun j => cpow_nat (f j) a)) (cprod_c n (fun j => cpow_nat (f j) t))) (cprod_c n (fun j => cpow_nat (f j) k))
+  rw [←cprod_c.mul,←cprod_c.mul,←cprod_c.mul]
+  apply cprod_c.congr
+  intro j hj; rw [←cpow_nat.add,←cpow_nat.add,←cpow_nat.add,h]
+
++ complex.ratio_of_cross (u v x y c : ℂ) (nv : v≠complex.zero) (ny : y≠complex.zero) (nc : c≠complex.zero)
+    (cross : complex.mul u y=complex.mul (complex.mul x v) c) :
+    complex.mul (complex.mul u (complex.inv v)) (complex.inv c)=complex.mul x (complex.inv y)
+  have eq : u=complex.mul (complex.mul (complex.mul x v) c) (complex.inv y)
+    rw [←cross,complex.mul_assoc,complex.mul_inv_cancel _ ny,complex.mul_one]
+  have swap : ∀ a b, complex.mul (complex.mul (complex.mul (complex.mul (complex.mul a v) c) b) (complex.inv v)) (complex.inv c)=complex.mul (complex.mul (complex.mul a b) (complex.mul v (complex.inv v))) (complex.mul c (complex.inv c))
+    intro a b; ring
+  rw [eq,swap,complex.mul_inv_cancel _ nv,complex.mul_inv_cancel _ nc,complex.mul_one,complex.mul_one]
+
++ cwfc.relative.weighted_ratio (N0 d s m k : ℕ) (par : cm_params N0 d) (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (resp : cwfc.response d (cm_N1 N0 s) m k F)
+    (G g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (big : cwct.ok d (cm_N1 N0 s) m G) (small : cwct.ok d (cm_N1 N0 s) k g)
+    (c : ℂ) (h : cwfc.relative N0 d s m k F G g c)
+    (u v x y : ℂ) (nv : v≠complex.zero) (ny : y≠complex.zero)
+    (cross : complex.mul u y=complex.mul (complex.mul x v) c)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f) (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) k z) :
+    complex.mul (complex.mul u (complex.inv v)) (F (cwfc.normalized N0 d s m (ccpa.ginv G) f) z)=
+    complex.mul (complex.mul x (complex.inv y)) (cwfc.normalized N0 d s k (ccpa.ginv g) (F f) z)
+  have t := cwfc.relative.inverse N0 d s m k par F resp G g big small c h f hf z rz
+  have nz := cwfc.relative.ne N0 d s m k par F resp G g big c h
+  rw [t,←complex.mul_assoc,complex.ratio_of_cross u v x y c nv ny nz cross]

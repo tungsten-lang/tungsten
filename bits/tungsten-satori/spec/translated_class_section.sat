@@ -1,0 +1,4 @@
+import modular.translated_class_section
+
+#axioms amp.old_cut.section
+#axioms amp.new_cut.section

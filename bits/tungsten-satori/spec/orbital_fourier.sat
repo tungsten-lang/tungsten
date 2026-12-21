@@ -1,0 +1,12 @@
+import algebra.orbital_fourier
+
+#axioms sum_below.restricted_injection_le.real
+#axioms sum_below.injection_le.real
+#axioms cdot.subprobability_bound
+#axioms csum.real_weights
+#axioms ctransform.sum_weights
+#axioms galg.class_mean.fourier_bound
+#axioms galg.slice_weight.sum
+#axioms galg.dual_action.transport
+#axioms galg.dual_action.sum
+#axioms galg.phase_budget.of_slice

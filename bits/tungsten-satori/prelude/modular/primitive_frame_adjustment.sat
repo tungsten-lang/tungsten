@@ -1,0 +1,116 @@
+-- Turn an approximate map of primitive frames into an exact linear
+-- map close to the original operator. The linear adjustment need
+-- not be unitary. Keep the two operators separate.
+import modular.finite_gram_error
+import modular.primitive_frame_hermite
+import algebra.finite_place_matrices
+
+-> frame_cong.diff (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (i j : ℕ) : ℂ :=
+  complex.sub (A w i j) (B w i j)
+
+-> frame_cong.adjust (n k : ℕ) (g A B J : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : ((ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  frame_cong.diff g (frame_ring.prod k (frame_cong.diff (frame_ring.prod n g A) B) J)
+
++ frame_cong.maps (n k : ℕ) (g A B J : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (left : ∀ w, cfin_place w → cmat.eq_on k (frame_ring.prod n J A w) cmat.id) :
+    frame_ring.maps n k (frame_cong.adjust n k g A B J) A B
+  intro w fw i hi j hj
+  set T := frame_cong.diff (frame_ring.prod n g A) B with hT
+  have e : cmat.mul n (frame_ring.prod k T J w) (A w) i j=T w i j
+    unfold frame_ring.prod at left ⊢
+    rw [cmat.mul_rect_assoc k n]
+    have col : ∀ l<k, cmat.mul n (J w) (A w) l j=cmat.id l j := by intro l hl; exact left w fw l hl j hj
+    rw [cmat.mul_congr_right k _ _ _ i j col,cmat.mul_id_right k _ i j hj]
+  unfold frame_cong.adjust; rw [←hT]
+  change cmat.mul n (fun r s => complex.sub (g w r s) (frame_ring.prod k T J w r s)) (A w) i j=B w i j
+  rw [flagproj.sub_mul n (g w) (frame_ring.prod k T J w) (A w),e,hT]
+  unfold frame_cong.diff frame_ring.prod; ring
+
++ frame_cong.close (n k : ℕ) (g A B J : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ε C : ℝ) (ep : 0≤ε) (cp : 0≤C)
+    (bound : ∀ w, cfin_place w → ∀ i<k, ∀ j<n, w (J w i j)≤C)
+    (h : frame_cong.agree n k ε (frame_ring.prod n g A) B) :
+    frame_cong.agree n n (ε*C) g (frame_cong.adjust n k g A B J)
+  intro w fw i hi j hj
+  have sub : ∀ x y, complex.sub x (complex.sub x y)=y := by intro x y; ring
+  unfold frame_cong.adjust frame_cong.diff; rw [sub]
+  obtain ⟨p,pw⟩ := fw
+  exact cmat.ult_mul_le w (cpadic_place.ultrametric p w pw) n k n (frame_cong.diff (frame_ring.prod n g A) B w) (J w) ε C ep cp (h w ⟨p,pw⟩) (bound w ⟨p,pw⟩) i hi j hj
+
++ frame_cong.section (E : ℂ → Prop) (n k : ℕ) (y X L : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (u : cm_adelic.left_unitary n y)
+    (left : ∀ w, cfin_place w → cmat.eq_on k (frame_ring.prod n L X w) cmat.id) :
+    ∀ w, cfin_place w → cmat.eq_on k (frame_ring.prod n (frame_ring.prod n L (ccpa.ginv y)) (frame_ring.prod n y X) w) cmat.id
+  intro w fw i hi j hj
+  have eq : ∀ l<n, cmat.mul n (ccpa.ginv y w) (cmat.mul n (y w) (X w)) l j=X w l j
+    intro l hl
+    rw [←cmat.mul_assoc,cmat.mul_congr_left n _ _ _ l j (ccpa.ginv_left n y u w l hl),cmat.mul_id_left n _ l j hl]
+  unfold frame_ring.prod
+  rw [cmat.mul_assoc,cmat.mul_congr_right n _ _ _ i j eq]; exact left w fw i hi j hj
+
++ frame_cong.linear (E : ℂ → Prop) (n k : ℕ) (y X B g : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (u : cm_adelic.left_unitary n y) (x : frame_ring.primitive E n k X)
+    (ε C : ℝ) (ep : 0≤ε) (cp : 0≤C)
+    (bound : ∀ w, cfin_place w → ∀ i<n, ∀ j<n, w (ccpa.ginv y w i j)≤C)
+    (h : frame_cong.agree n k ε (frame_ring.prod n g (frame_ring.prod n y X)) B) :
+    ∃ v, frame_ring.maps n k v (frame_ring.prod n y X) B ∧ frame_cong.agree n n (ε*C) g v
+  obtain ⟨L,l,left⟩ := x.section
+  have sec := frame_cong.section E n k y X L u left
+  have b : ∀ w, cfin_place w → ∀ i<k, ∀ j<n, w (frame_ring.prod n L (ccpa.ginv y) w i j)≤C
+    intro w fw i hi j hj
+    have a : ∀ i<k, ∀ j<n, w (L w i j)≤1 := by intro r hr s hs; exact (l r hr s hs).integral w fw
+    obtain ⟨p,pw⟩ := fw
+    have e := cmat.ult_mul_le w (cpadic_place.ultrametric p w pw) k n n (L w) (ccpa.ginv y w) 1 C (by decide) cp a (bound w ⟨p,pw⟩) i hi j hj
+    rw [one_mul.real] at e; exact e
+  exact ⟨frame_cong.adjust n k g (frame_ring.prod n y X) B (frame_ring.prod n L (ccpa.ginv y)),frame_cong.maps n k g _ B _ sec,frame_cong.close n k g _ B _ ε C ep cp b h⟩
+
++ frame_cong.sandwich (n : ℕ) (R L g v : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (C D ε : ℝ) (cp : 0≤C) (dp : 0≤D) (ep : 0≤ε)
+    (r : ∀ w, cfin_place w → ∀ i<n, ∀ j<n, w (R w i j)≤C)
+    (l : ∀ w, cfin_place w → ∀ i<n, ∀ j<n, w (L w i j)≤D)
+    (h : frame_cong.agree n n ε g v) :
+    frame_cong.agree n n (C*(ε*D)) (frame_ring.prod n R (frame_ring.prod n g L)) (frame_ring.prod n R (frame_ring.prod n v L))
+  intro w fw i hi j hj
+  have b : ∀ s<n, ∀ t<n, w (complex.sub (cmat.mul n (g w) (L w) s t) (cmat.mul n (v w) (L w) s t))≤ε*D
+    intro s hs t ht
+    rw [←flagproj.sub_mul n (g w) (v w) (L w)]
+    obtain ⟨p,pw⟩ := fw
+    exact cmat.ult_mul_le w (cpadic_place.ultrametric p w pw) n n n (frame_cong.diff g v w) (L w) ε D ep dp (h w ⟨p,pw⟩) (l w ⟨p,pw⟩) s hs t ht
+  unfold frame_ring.prod; rw [←flagproj.mul_sub n (R w)]
+  obtain ⟨p,pw⟩ := fw
+  exact cmat.ult_mul_le w (cpadic_place.ultrametric p w pw) n n n (R w) (frame_cong.diff (frame_ring.prod n g L) (frame_ring.prod n v L) w) C (ε*D) cp (mul_nonneg.real _ _ ep dp) (r w ⟨p,pw⟩) b i hi j hj
+
+-> frame_cong.bounded (n : ℕ) (B : ℝ) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : Prop :=
+  ∀ w, cfin_place w → ∀ i<n, ∀ j<n, w (A w i j)≤B
+
++ frame_cong.represented (d N n : ℕ) (field : ctp.field_ok d N) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (a : fher.rep (cm_field d N) n n A) : ∃ B : ℝ, 1≤B ∧ frame_cong.bounded n B A
+  obtain ⟨e,ep,clear⟩ := cmat.represented_matrices.clear d N n 1 field (fun _ => A) (fun _ _ => a)
+  refine ⟨(e:ℝ),(cast_le.real 1 e).mpr ep,?_⟩
+  intro w fw i hi j hj
+  have z := clear 0 (by decide) w fw i hi j hj
+  obtain ⟨p,pw⟩ := fw; exact frame_cong.denominator p e w pw ep (A w i j) z
+
++ frame_cong.compact_pair (n : ℕ) (R L V W : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (C D : ℝ) (cp : 0≤C) (dp : 0≤D)
+    (r : frame_cong.bounded n C R) (l : frame_cong.bounded n D L)
+    (u : frame_ring.compact n V) (inv : ∀ w, cmat.eq_on n (frame_ring.prod n V W w) cmat.id) :
+    frame_cong.bounded n C (frame_ring.prod n R V) ∧ frame_cong.bounded n D (frame_ring.prod n W L)
+  constructor
+  · intro w fw i hi j hj
+    obtain ⟨p,pw⟩ := fw
+    have e := cmat.ult_mul_le w (cpadic_place.ultrametric p w pw) n n n (R w) (V w) C 1 cp (by decide) (r w ⟨p,pw⟩) (u w ⟨p,pw⟩).1 i hi j hj
+    rw [mul_one.real] at e; exact e
+  · intro w fw i hi j hj
+    obtain ⟨p,pw⟩ := fw
+    have hv := cpadic_place.ultrametric p w pw
+    have a := finlim.inv_int w hv n (V w) (W w) (u w ⟨p,pw⟩) (inv w)
+    have e := cmat.ult_mul_le w hv n n n (W w) (L w) 1 D (by decide) dp a (l w ⟨p,pw⟩) i hi j hj
+    rw [one_mul.real] at e; exact e
+
++ frame_cong.tolerance (C D B ε : ℝ) (ep : 0<ε) :
+    ∃ δ : ℝ, 0<δ ∧ δ<1 ∧ C*((δ*B)*D)≤ε
+  obtain ⟨K,h⟩ := cm_norm.dyadic_accuracy (C*(B*D)) ε ep
+  refine ⟨(1/2 : ℝ)^(2^K),pow_pos.real (1/2) (by norm_num) (2^K),?_,?_⟩
+  · have m : 0<2^K := pow_pos.nat 2 (by decide) K
+    have succ : 2^K=2^K-1+1 := by omega
+    calc (1/2 : ℝ)^(2^K)=(1/2 : ℝ)^(2^K-1)*(1/2) := by rw [←pow_succ.real,←succ]
+      _ < 1 := by have le := pow_le_one.real (1/2) (2^K-1) (by norm_num) (by norm_num); linarith
+  · have e : ∀ x : ℝ, C*((x*B)*D)=x*(C*(B*D)) := by intro x; ring
+    rw [e]; have le := h K (by omega); linarith

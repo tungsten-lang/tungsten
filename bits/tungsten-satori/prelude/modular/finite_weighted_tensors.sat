@@ -1,0 +1,33 @@
+-- A single tensor expansion works for all pairs of weighted actions.
+import modular.finite_oscillator_sections
+import modular.finite_weighted_limits
+
++ cwfc.fin.tensors.weighted (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) (a+b) f)
+    (m : ℕ) (c : ℕ → ℂ) (U V : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (u : ∀ j<m, cwfc.fin d (cm_N1 N0 s) a (U j)) (v : ∀ j<m, cwfc.fin d (cm_N1 N0 s) b (V j))
+    (eq : ∀ x, csdr.rep_pt d (cm_N1 N0 s) (a+b) x → f x=csum m (fun j => complex.mul (c j) (cwop.box_test a (U j) (V j) x)))
+    (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (oa : cwct.ok d (cm_N1 N0 s) a A) (ob : cwct.ok d (cm_N1 N0 s) b B)
+    (p q : ℂ) (X Y : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (l : ∀ j<m, ∀ x, csdr.rep_pt d (cm_N1 N0 s) a x → X j x=complex.mul p (cwfc.normalized N0 d s a A (U j) x))
+    (r : ∀ j<m, ∀ x, csdr.rep_pt d (cm_N1 N0 s) b x → Y j x=complex.mul q (cwfc.normalized N0 d s b B (V j) x))
+    (H : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d (cm_N1 N0 s) (a+b) H) :
+    complex.mul (complex.mul p q) (H (cwfc.normalized N0 d s (a+b) (cwct.blocks a A B) f))=
+      csum m (fun j => complex.mul (c j) (H (cwop.box_test a (X j) (Y j))))
+  have ok := cwct.blocks.ok d _ a b (ctf.field_ok_of_params N0 d s par) A B oa ob
+  have op := cwfc.normalized.op N0 d s (a+b) par _ ok
+  have g : ∀ j<m, cwfc.fin d (cm_N1 N0 s) (a+b) (cwop.box_test a (U j) (V j))
+    intro j hj; exact cwfc.fin.box N0 d s a b par _ _ (u j hj) (v j hj)
+  have t : ∀ j<m, cwfc.fin d (cm_N1 N0 s) (a+b) (cwop.box_test a (X j) (Y j))
+    intro j hj
+    have z := finlim.fin_scale d _ (a+b) (complex.mul p q) _ (op.fin _ (g j hj))
+    apply cwfc.fin_congr d _ (a+b) _ _ z
+    intro x rx; symm
+    exact cwfc.normalized.box.weighted N0 d s a b par A B oa ob _ _ (u j hj) (v j hj) (X j) (Y j) p q (l j hj) (r j hj) x rx
+  have h := cwfc.fin_csum d _ (a+b) m c (fun j => cwop.box_test a (X j) (Y j)) t
+  rw [←finlim.linear.sum_scaled d _ (a+b) H lin m c (fun j => cwop.box_test a (X j) (Y j)) t]; symm
+  apply finlim.linear.scale_eq d _ (a+b) H lin _ _ h (op.fin _ hf)
+  intro x rx
+  rw [op.congr f _ hf eq x rx,op.lin m c (fun j => cwop.box_test a (U j) (V j)) g x rx,←csum.scale_left]
+  apply csum.congr; intro j hj
+  rw [cwfc.normalized.box.weighted N0 d s a b par A B oa ob _ _ (u j hj) (v j hj) (X j) (Y j) p q (l j hj) (r j hj) x rx]; ring

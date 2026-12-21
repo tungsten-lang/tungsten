@@ -2714,15 +2714,7 @@ private + wcb_cprod_one (m : ℕ) : cprod_c m (fun _ => complex.one) = complex.o
 
 private + wcb_cprod_ne_zero (m : ℕ) (f : ℕ → ℂ) (hf : ∀ i < m, f i ≠ complex.zero) :
     cprod_c m f ≠ complex.zero
-  induction m with q ihq
-  · intro h0; rw [cprod_c.zero_eq] at h0; have hre : complex.re complex.one = complex.re complex.zero := by rw [h0]; simp at hre; linarith
-  · rw [succ_eq_add_one.nat] at hf ⊢; rw [cprod_c.succ_eq]
-    have h1 := ihq (fun i hi => hf i (by omega))
-    have h2 := hf q (by omega)
-    intro h0; apply h2
-    have hi : f q = complex.mul (complex.inv (cprod_c q f)) (complex.mul (cprod_c q f) (f q)) := by
-      rw [← complex.mul_assoc, complex.inv_mul_cancel _ h1, complex.mul_one_l]
-    rw [hi, h0, complex.mul_zero_r]
+  exact cprod_c.ne_zero m f hf
 
 -- Inductive LU decomposition of any matrix with all leading principal minors nonzero:
 + cmat.exists_lu_of_principal_minors_ne_zero (m : ℕ) (Y : ℕ → ℕ → ℂ)

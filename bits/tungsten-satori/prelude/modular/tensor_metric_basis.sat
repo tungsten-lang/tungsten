@@ -1,0 +1,91 @@
+-- Tensor a family of local basis matrices in mixed-radix order.
+import algebra.schur_weyl_module
+import algebra.unitary_basis
+import algebra.block_permutation
+import algebra.coordinate_tensor
+
+-> cmat.tensor_family (d : ℕ → ℕ) (A : ℕ → ℕ → ℕ → ℂ) (f : ℕ) : ℕ → ℕ → ℂ :=
+  nat_rec cmat.id (fun j X => cmat.kronecker (d j) X (A j)) f
+
++ cmat.tensor_family.zero (d : ℕ → ℕ) (A : ℕ → ℕ → ℕ → ℂ) :
+    cmat.tensor_family d A 0=cmat.id
+  unfold cmat.tensor_family; rw [nat_rec_zero]
+
++ cmat.tensor_family.step (d : ℕ → ℕ) (A : ℕ → ℕ → ℕ → ℂ) (f : ℕ) :
+    cmat.tensor_family d A (f+1)=cmat.kronecker (d f) (cmat.tensor_family d A f) (A f)
+  have e : cmat.tensor_family d A (succ f)=cmat.kronecker (d f) (cmat.tensor_family d A f) (A f)
+    unfold cmat.tensor_family; rw [nat_rec_succ]
+  rw [succ_eq_add_one.nat] at e; exact e
+
++ cmat.tensor_family.congr (d : ℕ → ℕ) (A B : ℕ → ℕ → ℕ → ℂ)
+    (eq : ∀ i, cmat.eq_on (d i) (A i) (B i)) (f : ℕ) :
+    cmat.eq_on (fg.pi_card d f) (cmat.tensor_family d A f) (cmat.tensor_family d B f)
+  induction f with k ih
+  · rw [cmat.tensor_family.zero,cmat.tensor_family.zero]; exact cmat.eq_on_refl _ _
+  intro i hi j hj
+  obtain ⟨a,b⟩ := cmat.block_range (fg.pi_card d k) (d k) i hi
+  obtain ⟨c,e⟩ := cmat.block_range (fg.pi_card d k) (d k) j hj
+  rw [succ_eq_add_one.nat,cmat.tensor_family.step,cmat.tensor_family.step]
+  unfold cmat.kronecker; rw [ih _ a _ c,eq k _ b _ e]
+
++ cmat.tensor_family.id (d : ℕ → ℕ) (p : ∀ i, 0<d i) (f : ℕ) :
+    cmat.eq_on (fg.pi_card d f) (cmat.tensor_family d (fun _ => cmat.id) f) cmat.id
+  induction f with k ih
+  · rw [cmat.tensor_family.zero]; exact cmat.eq_on_refl _ _
+  intro i hi j hj
+  have id := cmat.kronecker_id (fg.pi_card d k) (d k) (p k) i j hi hj
+  obtain ⟨a,b⟩ := cmat.block_range (fg.pi_card d k) (d k) i hi
+  obtain ⟨c,e⟩ := cmat.block_range (fg.pi_card d k) (d k) j hj
+  rw [succ_eq_add_one.nat,cmat.tensor_family.step,←id]
+  unfold cmat.kronecker; rw [ih _ a _ c]
+
++ cmat.tensor_family.mul (d : ℕ → ℕ) (p : ∀ i, 0<d i) (A B : ℕ → ℕ → ℕ → ℂ) (f : ℕ) :
+    cmat.eq_on (fg.pi_card d f) (cmat.mul (fg.pi_card d f) (cmat.tensor_family d A f) (cmat.tensor_family d B f))
+      (cmat.tensor_family d (fun i => cmat.mul (d i) (A i) (B i)) f)
+  induction f with k ih
+  · rw [cmat.tensor_family.zero,cmat.tensor_family.zero,cmat.tensor_family.zero]
+    intro i hi j hj; exact cmat.mul_id_left _ _ i j hi
+  intro i hi j hj
+  obtain ⟨a,b⟩ := cmat.block_range (fg.pi_card d k) (d k) i hi
+  obtain ⟨c,e⟩ := cmat.block_range (fg.pi_card d k) (d k) j hj
+  have size : fg.pi_card d (k+1)=fg.pi_card d k*d k := by rfl
+  rw [succ_eq_add_one.nat,size,cmat.tensor_family.step,cmat.tensor_family.step,cmat.tensor_family.step]
+  rw [cmat.kronecker_mul (fg.pi_card d k) (d k) (p k)]
+  unfold cmat.kronecker; rw [ih _ a _ c]
+
++ cmat.tensor_family.adj (d : ℕ → ℕ) (A : ℕ → ℕ → ℕ → ℂ) (f : ℕ) :
+    cmat.adj (cmat.tensor_family d A f)=cmat.tensor_family d (fun i => cmat.adj (A i)) f
+  induction f with k ih
+  · rw [cmat.tensor_family.zero,cmat.tensor_family.zero]; funext i; funext j; exact cmat.adj_id i j
+  rw [succ_eq_add_one.nat,cmat.tensor_family.step,cmat.tensor_family.step]
+  funext i; funext j; rw [cmat.kronecker_adj,ih]
+
++ cmat.metric_basis.gram (n : ℕ) (H B : ℕ → ℕ → ℂ) :
+    cmat.eq_on n (cmat.pull_metric n B cmat.id) H ↔ cmat.eq_on n (cmat.mul n (cmat.adj B) B) H
+  have drop : cmat.eq_on n (cmat.pull_metric n B cmat.id) (cmat.mul n (cmat.adj B) B)
+    intro i hi j hj; unfold cmat.pull_metric
+    exact cmat.mul_congr_left n (cmat.mul n (cmat.adj B) cmat.id) (cmat.adj B) B i j (fun k hk => cmat.mul_id_right n (cmat.adj B) i k hk)
+  constructor
+  · intro p; exact cmat.eq_on_trans n _ _ _ (cmat.eq_on_symm n _ _ drop) p
+  intro p; exact cmat.eq_on_trans n _ _ _ drop p
+
++ cmat.metric_basis.tensor (d : ℕ → ℕ) (p : ∀ i, 0<d i) (H B : ℕ → ℕ → ℕ → ℂ)
+    (basis : ∀ i, cmat.metric_basis (d i) (H i) (B i)) (f : ℕ) :
+    cmat.metric_basis (fg.pi_card d f) (cmat.tensor_family d H f) (cmat.tensor_family d B f)
+
+  constructor
+  · set I := fun i => cmat.inv (d i) (B i) with hI
+    have inv : ∀ i, cmat.eq_on (d i) (cmat.mul (d i) (B i) (I i)) cmat.id
+      intro i; rw [hI]; exact cmat.mul_inv_eq_id (d i) (B i) (basis i).1
+    have eq := cmat.tensor_family.congr d (fun i => cmat.mul (d i) (B i) (I i)) (fun _ => cmat.id) inv f
+    have one := cmat.eq_on_trans (fg.pi_card d f) _ _ _ (cmat.tensor_family.mul d p B I f) (cmat.eq_on_trans (fg.pi_card d f) _ _ _ eq (cmat.tensor_family.id d p f))
+    have det := cmat.det_congr (fg.pi_card d f) (cmat.mul (fg.pi_card d f) (cmat.tensor_family d B f) (cmat.tensor_family d I f)) cmat.id one
+    intro z; rw [cmat.det_mul,cmat.det_id,z,complex.zero_mul] at det
+    have bad : complex.re complex.zero=complex.re complex.one := by rw [det]
+    simp at bad
+  apply (cmat.metric_basis.gram (fg.pi_card d f) (cmat.tensor_family d H f) (cmat.tensor_family d B f)).mpr
+  rw [cmat.tensor_family.adj]
+  have local : ∀ i, cmat.eq_on (d i) (cmat.mul (d i) (cmat.adj (B i)) (B i)) (H i)
+    intro i; exact (cmat.metric_basis.gram (d i) (H i) (B i)).mp (basis i).2
+  have eq := cmat.tensor_family.congr d (fun i => cmat.mul (d i) (cmat.adj (B i)) (B i)) H local f
+  exact cmat.eq_on_trans (fg.pi_card d f) _ _ _ (cmat.tensor_family.mul d p (fun i => cmat.adj (B i)) B f) eq

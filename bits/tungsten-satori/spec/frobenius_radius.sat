@@ -1,0 +1,14 @@
+import modular.frobenius_radius
+
+#axioms cmat.radius.nn
+#axioms cmat.radius.square
+#axioms cmat.radius.congr
+#axioms cmat.radius.mul
+#axioms cmat.radius.smul
+#axioms cmat.radius.entry
+#axioms cmat.radius.inv
+#axioms cmat.radius.low
+#axioms cmat.radius.shift
+#axioms cmat.radius.id
+#axioms cmat.radius.unitary
+#axioms cmat.radius.from_id

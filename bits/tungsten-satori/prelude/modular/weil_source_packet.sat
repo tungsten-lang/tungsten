@@ -1,0 +1,47 @@
+-- Express the source-system finite Weil operator as a physical Heisenberg packet.
+import modular.cm_weil_operator
+import modular.represented_packet_level
+import modular.cm_unordered_period
+
+-> cwop.vacuum_packet (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ)
+    (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : FiniteVacuumPacket :=
+  let Y := fun k w i => complex.neg (u k w i) in
+  FiniteVacuumPacket.mk n K Y (fun k => complex.mul c (f (clus.mv n g (u k)))) (fun k => cm_adelic.translate_phase d N n (Y k))
+
++ cwop.vacuum_packet.physical (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ)
+    (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    let F := cwop.vacuum_packet d N n g c K u f in
+    F.coordinates=n ∧ F.act d N (cm_adelic.vacuum d N n)=F.value ∧ cwop.omega d N n g c K u f=F.value
+  set F := cwop.vacuum_packet d N n g c K u f with hF
+  have dim : F.coordinates=n := by rw [hF]; rfl
+  have physical : F.act d N (cm_adelic.vacuum d N n)=F.value
+    rw [←dim]; apply FiniteVacuumPacket.act_vacuum; intro k kk z; rw [hF]; rfl
+  refine ⟨dim,physical,?_⟩
+  rw [←physical]; funext z
+  unfold cwop.omega FiniteVacuumPacket.act; rw [←csum.scale_left]
+  have terms : F.terms=K := by rw [hF]; rfl
+  rw [terms]; apply csum.congr; intro k kk
+  rw [cwop.term_def,cwop.ker_def,hF]; unfold cwop.vacuum_packet cm_adelic.vacuum_translate; ring
+
++ cwop.vacuum_packet.cleared (d N n : ℕ) (ok : ctp.field_ok d N) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (K : ℕ)
+    (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (rep : ∀ k<K, csdr.rep_pt d N n (u k)) : ∃ q : ℕ, (cwop.vacuum_packet d N n g c K u f).cleared_phases d N q
+  set F := cwop.vacuum_packet d N n g c K u f with hF
+  have size : F.terms=K := by rw [hF]; rfl
+  have dim : F.coordinates=n := by rw [hF]; rfl
+  apply FiniteVacuumPacket.represented_phase_denominator (ok := ok)
+  intro k kk i ii; have moved := cwop.rep_neg d N n ok (u k) (rep k (by rw [←size]; exact kk))
+  have eq : F.center k=(fun w j => complex.neg (u k w j)) := by rw [hF]; rfl
+  rw [eq]; exact moved i (by rw [←dim]; exact ii)
+
+#axioms cwop.vacuum_packet.physical
+#axioms cwop.vacuum_packet.cleared
+
++ FiniteVacuumPacket.value_physical_coordinates (F : FiniteVacuumPacket) (d N : ℕ)
+    (physical : ∀ k<F.terms, ∀ Z : (ℂ → ℝ) → ℕ → ℂ, F.phase k Z=cm_adelic.translate_phase d N F.coordinates (F.center k) Z)
+    (X Y : (ℂ → ℝ) → ℕ → ℂ) (same : ∀ (w : ℂ → ℝ) (i : ℕ), i<F.coordinates → X w i=Y w i) :
+    F.value X=F.value Y
+  have act := FiniteVacuumPacket.act_vacuum F d N physical
+  exact FiniteVacuumPacket.value_coordinates F d N F.coordinates (by rfl) act X Y same
+
+#axioms FiniteVacuumPacket.value_physical_coordinates

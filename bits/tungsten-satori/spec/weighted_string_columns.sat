@@ -1,0 +1,8 @@
+import modular.weighted_string_columns
+
+#axioms bframe.column.product
+#axioms bframe.basis.band
+#axioms bframe.band.vanish
+#axioms bframe.band.entry
+#axioms bframe.band.head
+#axioms bframe.band.steps

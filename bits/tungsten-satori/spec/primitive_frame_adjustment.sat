@@ -1,0 +1,10 @@
+import modular.primitive_frame_adjustment
+
+#axioms frame_cong.maps
+#axioms frame_cong.close
+#axioms frame_cong.section
+#axioms frame_cong.linear
+#axioms frame_cong.sandwich
+#axioms frame_cong.represented
+#axioms frame_cong.compact_pair
+#axioms frame_cong.tolerance

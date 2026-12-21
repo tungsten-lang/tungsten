@@ -1,0 +1,5 @@
+import modular.laplace_gap_scale
+
+#axioms LaplacePair.time.cubic
+#axioms LaplacePair.time.rank_bound
+#axioms cm_data.laplace_rank

@@ -1,0 +1,77 @@
+-- Columns in class j move to class σ(j) by the matrix U(j).
+import algebra.orbital_products
+import algebra.orbit_intertwiner
+import analysis.cm_theta_products
+
+-> cmat.block_perm (m : ℕ) (σ : ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℂ) (x y : ℕ) : ℂ :=
+  if x/m=σ (y/m) then U (y/m) (x%m) (y%m) else complex.zero
+
++ cmat.block_range (n m x : ℕ) (hx : x<n*m) : x/m<n ∧ x%m<m
+  have p : 0<m := by by_contra no; have e : m=0 := by omega; rw [e,mul_zero.nat] at hx; omega
+  exact galg.flat_range n m x hx p
+
++ cmat.block_id (m x y : ℕ) :
+    cmat.id x y=(if x/m=y/m then cmat.id (x%m) (y%m) else complex.zero)
+  unfold cmat.id; by_cases eq : x=y
+  · rw [eq]; simp
+  rw [if_neg eq]
+  by_cases h : x/m=y/m
+  · have b : x%m≠y%m
+      intro a; apply eq
+      have u := div_add_mod.nat x m
+      have w := div_add_mod.nat y m
+      rw [h,a] at u; linarith
+    rw [if_pos h,if_neg b]
+  rw [if_neg h]
+
++ cmat.block_perm.right (n m : ℕ) (σ : ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℂ)
+    (lt : ∀ i<n, σ i<n) (A : ℕ → ℕ → ℂ) (x y : ℕ) (hy : y<n*m) :
+    cmat.mul (n*m) A (cmat.block_perm m σ U) x y=
+      csum m (fun i => complex.mul (A x (σ (y/m)*m+i)) (U (y/m) i (y%m)))
+  have hi := lt _ (cmat.block_range n m y hy).1
+  unfold cmat.mul; rw [ctp.csum_flat]
+  have eq : ∀ k<n, csum m (fun i => complex.mul (A x (k*m+i)) (cmat.block_perm m σ U (k*m+i) y))=
+      (if k=σ (y/m) then csum m (fun i => complex.mul (A x (k*m+i)) (U (y/m) i (y%m))) else complex.zero)
+    intro k hk; by_cases ok : k=σ (y/m)
+    · rw [if_pos ok]; apply csum.congr; intro i h
+      have u := galg.flat_coord m k i h
+      unfold cmat.block_perm; rw [u.1,u.2,if_pos ok]
+    rw [if_neg ok]; apply csum.zero_of_all_zero; intro i h
+    have u := galg.flat_coord m k i h
+    unfold cmat.block_perm; rw [u.1,if_neg ok]; ring
+  rw [csum.congr n _ _ eq,csum.single n _ _ hi]
+
++ cmat.block_perm.mul (n m : ℕ) (σ τ : ℕ → ℕ) (U V : ℕ → ℕ → ℕ → ℂ)
+    (lt : ∀ i<n, τ i<n) (x y : ℕ) (hy : y<n*m) :
+    cmat.mul (n*m) (cmat.block_perm m σ U) (cmat.block_perm m τ V) x y=
+      (if x/m=σ (τ (y/m)) then cmat.mul m (U (τ (y/m))) (V (y/m)) (x%m) (y%m) else complex.zero)
+  rw [cmat.block_perm.right n m τ V lt _ x y hy]
+  by_cases ok : x/m=σ (τ (y/m))
+  · rw [if_pos ok]; unfold cmat.mul; apply csum.congr; intro i hi
+    have u := galg.flat_coord m (τ (y/m)) i hi
+    unfold cmat.block_perm; rw [u.1,u.2,if_pos ok]
+  rw [if_neg ok]; apply csum.zero_of_all_zero; intro i hi
+  have u := galg.flat_coord m (τ (y/m)) i hi
+  unfold cmat.block_perm; rw [u.1,if_neg ok]; ring
+
++ cmat.block_perm.unitary (n m : ℕ) (σ : ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℂ)
+    (lt : ∀ i<n, σ i<n) (inj : ∀ i<n, ∀ j<n, σ i=σ j → i=j)
+    (unit : ∀ i<n, cmat.is_unitary m cmat.id (U i)) :
+    cmat.is_unitary (n*m) cmat.id (cmat.block_perm m σ U)
+  intro x hx y hy
+  have a := cmat.block_range n m x hx
+  have b := cmat.block_range n m y hy
+  set T := cmat.block_perm m σ U with ht
+  have id : cmat.mul (n*m) (cmat.mul (n*m) (cmat.adj T) cmat.id) T x y=cmat.mul (n*m) (cmat.adj T) T x y
+    apply cmat.mul_congr_left; intro k hk; rw [cmat.mul_id_right _ _ _ k hk]
+  rw [id,ht,cmat.block_perm.right n m σ U lt _ x y hy,cmat.block_id m x y]
+  by_cases same : x/m=y/m
+  · rw [if_pos same,←cmat.unitary_adj_mul_eq_id m _ (unit _ b.1) _ a.2 _ b.2]
+    unfold cmat.mul; apply csum.congr; intro i hi
+    have u := galg.flat_coord m (σ (y/m)) i hi
+    unfold cmat.adj cmat.block_perm
+    rw [u.1,u.2,same,if_pos (by rfl)]
+  have diff : σ (y/m)≠σ (x/m) := by intro eq; exact same (inj _ a.1 _ b.1 eq.symm)
+  rw [if_neg same]; apply csum.zero_of_all_zero; intro i hi
+  have u := galg.flat_coord m (σ (y/m)) i hi
+  unfold cmat.adj cmat.block_perm; rw [u.1,if_neg diff]; ring

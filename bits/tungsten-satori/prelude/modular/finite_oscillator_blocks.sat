@@ -1,0 +1,84 @@
+-- Factor the canonical finite Weil action on a tensor product of tests.
+import modular.finite_relative_character
+import modular.finite_oscillator_tensor
+import modular.finite_target_action
+import modular.finite_oscillator_conjugation
+
++ cwfc.Om.box_product (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (oa : cwct.ok d (cm_N1 N0 s) a A) (ob : cwct.ok d (cm_N1 N0 s) b B)
+    (f g : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) a f) (hg : cwfc.fin d (cm_N1 N0 s) b g)
+    (coord : ∀ x y, (∀ w, ∀ i<a, x w i=y w i) → f x=f y)
+    (c e : ℂ) (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) (a+b) z) :
+    let N := cm_N1 N0 s in
+    cwfc.Om d N (a+b) (cwct.blocks a A B) (complex.mul c e) (cwop.box_test a f g) z=
+      complex.mul (cwfc.Om d N a A c f z) (cwfc.Om d N b B e g (cm_adelic.tail a z))
+  obtain ⟨K,u,hu⟩ := cwfc.exists_sources N0 d s a par A oa.1 oa.2 f hf
+  obtain ⟨J,v,hv⟩ := cwfc.exists_sources N0 d s b par B ob.1 ob.2 g hg
+  have ok := cwct.blocks.ok d _ a b (ctf.field_ok_of_params N0 d s par) A B oa ob
+  have box := cwfc.fin.box N0 d s a b par f g hf hg
+  have src := cwop.sources.box_product d _ a b K J A B f g u v coord hu hv
+  obtain ⟨r,t⟩ := (csdr.rep_pt.split_blocks d _ a b z).mp rz
+  have e1 : cwct.blocks a A B=(fun w => cmat.block_diag a (A w) (B w)) := by funext w; rfl
+  rw [e1] at ok; rw [e1]
+  rw [cwfc.Om_eq N0 d s (a+b) par (fun w => cmat.block_diag a (A w) (B w)) ok.1 ok.2 (complex.mul c e) (cwop.box_test a f g) box (K*J) (cwop.box_rows a J u v) src z rz,cwfc.Om_eq N0 d s a par A oa.1 oa.2 c f hf K u hu z r,cwfc.Om_eq N0 d s b par B ob.1 ob.2 e g hg J v hv _ t]
+  exact cwop.omega.box_product N0 d s a b K J par A B c e f g u v z coord rz hu.rep hv.rep
+
++ cwfc.normalized.box (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (oa : cwct.ok d (cm_N1 N0 s) a A) (ob : cwct.ok d (cm_N1 N0 s) b B)
+    (f g : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) a f) (hg : cwfc.fin d (cm_N1 N0 s) b g)
+    (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) (a+b) z) :
+    cwfc.normalized N0 d s (a+b) (cwct.blocks a A B) (cwop.box_test a f g) z=
+      cwop.box_test a (cwfc.normalized N0 d s a A f) (cwfc.normalized N0 d s b B g) z
+  have ok := cwct.blocks.ok d _ a b (ctf.field_ok_of_params N0 d s par) A B oa ob
+  have q := cwfc.normalized.op N0 d s (a+b) par _ ok
+  have p := cwfc.normalized.op N0 d s a par A oa
+  have r := (csdr.rep_pt.split_blocks d _ a b z).mp rz
+  have fin := cwfc.fin.box N0 d s a b par f g hf hg
+  obtain ⟨m,c,X,rep,ev⟩ := hf
+  have hf' := cwfc.fin_comb d _ a m c X rep
+  have coord : ∀ x y, (∀ w, ∀ i<a, x w i=y w i) → cwfc.comb d (cm_N1 N0 s) a m c X x=cwfc.comb d (cm_N1 N0 s) a m c X y
+    intro x y xy; unfold cwfc.comb; apply csum.congr; intro j hj
+    rw [cm_adelic.vacuum_translate.congr d _ a (X j) x y xy]
+  have eq : ∀ x, csdr.rep_pt d (cm_N1 N0 s) (a+b) x → cwop.box_test a f g x=cwop.box_test a (cwfc.comb d (cm_N1 N0 s) a m c X) g x
+    intro x rx; unfold cwop.box_test; rw [ev x ((csdr.rep_pt.split_blocks d _ a b x).mp rx).1]
+  rw [q.congr _ _ fin eq z rz]
+  unfold cwop.box_test
+  rw [p.congr f _ ⟨m,c,X,rep,ev⟩ ev z r.1]
+  have scalar : cwop.act_scalar N0 d s (a+b) (cwct.blocks a A B)=complex.mul (cwop.act_scalar N0 d s a A) (cwop.act_scalar N0 d s b B)
+    unfold cwct.blocks; exact cwop.act_scalar.block_diag N0 d s a b par A B oa.1 ob.1 oa.2 ob.2
+  unfold cwfc.normalized; rw [scalar]
+  exact cwfc.Om.box_product N0 d s a b par A B oa ob _ g hf' hg coord _ _ z rz
+
++ cwfc.normalized.translate_box (N0 d s a b : ℕ) (par : cm_params N0 d)
+    (B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ob : cwct.ok d (cm_N1 N0 s) b B)
+    (f g : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) a f) (hg : cwfc.fin d (cm_N1 N0 s) b g)
+    (F G : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (c : ℂ)
+    (first : ∀ x, csdr.rep_pt d (cm_N1 N0 s) a x → F x=f x)
+    (second : ∀ y, csdr.rep_pt d (cm_N1 N0 s) b y → G y=complex.mul c (cwfc.normalized N0 d s b B g y))
+    (x y : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) a x) (ry : csdr.rep_pt d (cm_N1 N0 s) b y)
+    (fix : ∀ w, cfin_place w → ∀ i<b, y w i=clus.mv b B y w i)
+    (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) (a+b) z) :
+    let N := cm_N1 N0 s in let T := cm_adelic.join a x y in
+    ctd.fin_heis d N (a+b) T (cwop.box_test a F G) z=
+      complex.mul c (cwfc.normalized N0 d s (a+b) (cwct.blocks a (fun _ => cmat.id) B) (ctd.fin_heis d N (a+b) T (cwop.box_test a f g)) z)
+  have field := ctf.field_ok_of_params N0 d s par
+  have oa := chwp.one_ok N0 d s a par
+  have ok := cwct.blocks.ok d _ a b field _ B oa ob
+  have box := cwfc.fin.box N0 d s a b par f g hf hg
+  have r := csdr.rep_pt.join_blocks d _ a b x y rx ry
+  have mv : ∀ w, cfin_place w → ∀ i<a+b, cm_adelic.join a x y w i=clus.mv (a+b) (cwct.blocks a (fun _ => cmat.id) B) (cm_adelic.join a x y) w i
+    intro w fw i hi
+    by_cases h : i<a
+    · rw [cwct.blocks.fixed a b B _ w i h]
+    · have e : i=a+(i-a) := by omega
+      rw [e,cwct.blocks.last,cm_adelic.tail_join,cm_adelic.join_apply_last]
+      exact fix w fw _ (by omega)
+  have slide : cwfc.normalized N0 d s (a+b) (cwct.blocks a (fun _ => cmat.id) B) (ctd.fin_heis d (cm_N1 N0 s) (a+b) (cm_adelic.join a x y) (cwop.box_test a f g)) z=ctd.fin_heis d (cm_N1 N0 s) (a+b) (cm_adelic.join a x y) (cwfc.normalized N0 d s (a+b) (cwct.blocks a (fun _ => cmat.id) B) (cwop.box_test a f g)) z
+    unfold cwfc.normalized; exact finlim.slide N0 d s (a+b) par _ ok _ _ box _ _ r r mv z rz
+  have shift := csdr.rep_pt_shift d _ (a+b) field z _ rz r
+  obtain ⟨u,v⟩ := (csdr.rep_pt.split_blocks d _ a b _).mp shift
+  rw [slide]; unfold ctd.fin_heis
+  rw [ccpa.heis_apply,ccpa.heis_apply,cwfc.normalized.box N0 d s a b par _ B oa ob f g hf hg _ shift]
+  unfold cwop.box_test
+  rw [first _ u,second _ v,cwfc.normalized.id N0 d s a par f hf _ u]
+  ring

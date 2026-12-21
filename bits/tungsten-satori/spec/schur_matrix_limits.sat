@@ -1,0 +1,6 @@
+import modular.schur_matrix_limits
+
+#axioms mvpoly.eval.tends
+#axioms cmat.tends.schur
+#axioms cmat.tends.in_basis
+#axioms cmat.tends.apply_vec

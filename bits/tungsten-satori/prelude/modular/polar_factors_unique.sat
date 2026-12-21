@@ -1,0 +1,36 @@
+-- Uniqueness on the finite matrix block, without imposing
+-- conditions on entries outside it.
+import modular.positive_square_unique
+import algebra.minors_polar_and_exp
+
++ cmat.polar.square (n : ℕ) (g K A : Mat n n) (k : cmat.is_unitary n cmat.id K)
+    (h : cmat.is_hermitian n A) (e : cmat.eq_on n g (cmat.mul n K A)) :
+    cmat.eq_on n (cmat.mul n (cmat.adj g) g) (cmat.mul n A A)
+  have f : cmat.eq_on n (cmat.adj g) (cmat.mul n A (cmat.adj K))
+    intro i hi j hj
+    have a : cmat.adj g i j=cmat.adj (cmat.mul n K A) i j
+      unfold cmat.adj; rw [e j hj i hi]
+    rw [a,cmat.adj_mul]; apply cmat.mul_congr_left
+    intro l hl; exact (h i hi l hl).symm
+  have r : cmat.eq_on n (cmat.mul n (cmat.adj K) (cmat.mul n K A)) A
+    intro i hi j hj; rw [←cmat.mul_assoc]
+    rw [cmat.mul_congr_left n (cmat.mul n (cmat.adj K) K) cmat.id A i j (fun l hl => cmat.unitary_adj_mul_eq_id n K k i hi l hl),cmat.mul_id_left n A i j hi]
+  intro i hi j hj
+  rw [cmat.mul_eq_on n (cmat.adj g) (cmat.mul n A (cmat.adj K)) g (cmat.mul n K A) f e i hi j hj,cmat.mul_assoc]
+  exact cmat.mul_congr_right n A (cmat.mul n (cmat.adj K) (cmat.mul n K A)) A i j (fun l hl => r l hl j hj)
+
++ cmat.polar.unique (n : ℕ) (g K A L B : Mat n n)
+    (k : cmat.is_unitary n cmat.id K) (a : cmat.is_pd n A) (e : cmat.eq_on n g (cmat.mul n K A))
+    (l : cmat.is_unitary n cmat.id L) (b : cmat.is_pd n B) (f : cmat.eq_on n g (cmat.mul n L B))
+    (ne : cmat.det n A≠complex.zero) : cmat.eq_on n K L ∧ cmat.eq_on n A B
+  have sq : cmat.eq_on n (cmat.mul n A A) (cmat.mul n B B)
+    intro i hi j hj; rw [←cmat.polar.square n g K A k a.1 e i hi j hj,cmat.polar.square n g L B l b.1 f i hi j hj]
+  have y := cmat.pd.square_unique n A B a b sq
+  have r : cmat.eq_on n g (cmat.mul n L A)
+    intro i hi j hj; rw [f i hi j hj]
+    exact cmat.mul_congr_right n L B A i j (fun t ht => (y t ht j hj).symm)
+  have act : ∀ U : Mat n n, cmat.eq_on n g (cmat.mul n U A) → cmat.eq_on n (cmat.mul n g (cmat.inv n A)) U
+    intro U u i hi j hj
+    rw [cmat.mul_congr_left n g (cmat.mul n U A) (cmat.inv n A) i j (fun t ht => u i hi t ht),cmat.mul_assoc]
+    rw [cmat.mul_congr_right n U (cmat.mul n A (cmat.inv n A)) cmat.id i j (fun t ht => cmat.mul_inv_eq_id n A ne t ht j hj),cmat.mul_id_right n U i j hj]
+  refine ⟨?_,y⟩; intro i hi j hj; rw [←act K e i hi j hj,act L r i hi j hj]

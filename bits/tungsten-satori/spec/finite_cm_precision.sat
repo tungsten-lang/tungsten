@@ -1,0 +1,8 @@
+import modular.finite_cm_precision
+
+#axioms finlim.cell
+#axioms finlim.rep
+#axioms finlim.scalar
+#axioms finlim.move
+#axioms finlim.uniform
+#axioms finlim.congruence

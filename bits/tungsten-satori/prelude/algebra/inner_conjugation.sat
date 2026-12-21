@@ -1,0 +1,79 @@
+-- Extend conjugation from the units of a finite monoid to the
+-- whole monoid. A cyclic function supplies an invariant kernel.
+import algebra.orbital_fourier
+
+prop_structure FinMonoid (M z : ℕ) (mul : ℕ → ℕ → ℕ) :=
+  one_lt : z<M
+  mul_lt : ∀ a<M, ∀ b<M, mul a b<M
+  assoc : ∀ a<M, ∀ b<M, ∀ c<M, mul (mul a b) c=mul a (mul b c)
+  one_mul : ∀ a<M, mul z a=a
+  mul_one : ∀ a<M, mul a z=a
+
+prop_structure FinMonoid.rep (N e : ℕ) (m : ℕ → ℕ → ℕ) (M z : ℕ) (k : ℕ → ℕ → ℕ) (u : ℕ → ℕ) :=
+  bound : ∀ g<N, u g<M
+  one : u e=z
+  mul : ∀ g<N, ∀ h<N, u (m g h)=k (u g) (u h)
+
+-> FinMonoid.inner (k : ℕ → ℕ → ℕ) (u v : ℕ → ℕ) (g a : ℕ) : ℕ :=
+  k (k (u g) a) (u (v g))
+
++ FinMonoid.inner.lt (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (M z : ℕ) (k : ℕ → ℕ → ℕ) (H : FinMonoid M z k) (u : ℕ → ℕ) (U : FinMonoid.rep N e m M z k u)
+    (g : ℕ) (hg : g<N) (a : ℕ) (ha : a<M) : FinMonoid.inner k u v g a<M
+  exact H.mul_lt _ (H.mul_lt _ (U.bound g hg) a ha) _ (U.bound _ (G.inv_lt g hg))
+
++ FinMonoid.inner.embed (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (M z : ℕ) (k : ℕ → ℕ → ℕ) (H : FinMonoid M z k) (u : ℕ → ℕ) (U : FinMonoid.rep N e m M z k u)
+    (g : ℕ) (hg : g<N) (x : ℕ) (hx : x<N) :
+    u (galg.conjugate m v g x)=FinMonoid.inner k u v g (u x)
+  unfold galg.conjugate FinMonoid.inner
+  rw [U.mul _ (G.mul_lt g hg x hx) _ (G.inv_lt g hg),U.mul g hg x hx]
+
++ FinMonoid.inner.mul (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (M z : ℕ) (k : ℕ → ℕ → ℕ) (H : FinMonoid M z k) (u : ℕ → ℕ) (U : FinMonoid.rep N e m M z k u)
+    (g : ℕ) (hg : g<N) (a : ℕ) (ha : a<M) (b : ℕ) (hb : b<M) :
+    k (FinMonoid.inner k u v g a) (FinMonoid.inner k u v g b)=FinMonoid.inner k u v g (k a b)
+  have x := U.bound g hg
+  have y := U.bound _ (G.inv_lt g hg)
+  have s : k (u (v g)) (u g)=z := by rw [←U.mul _ (G.inv_lt g hg) g hg,G.inv_mul g hg,U.one]
+  unfold FinMonoid.inner
+  rw [H.assoc _ (H.mul_lt _ x _ ha) _ y _ (H.mul_lt _ (H.mul_lt _ x _ hb) _ y)]
+  rw [←H.assoc _ y _ (H.mul_lt _ x _ hb) _ y,←H.assoc _ y _ x _ hb,s,H.one_mul b hb]
+  rw [←H.assoc _ (H.mul_lt _ x _ ha) _ hb _ y,H.assoc _ x _ ha _ hb]
+
++ FinMonoid.inner.undo (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (M z : ℕ) (k : ℕ → ℕ → ℕ) (H : FinMonoid M z k) (u : ℕ → ℕ) (U : FinMonoid.rep N e m M z k u)
+    (g : ℕ) (hg : g<N) (a : ℕ) (ha : a<M) :
+    FinMonoid.inner k u v (v g) (FinMonoid.inner k u v g a)=a
+  have x := U.bound g hg
+  have y := U.bound _ (G.inv_lt g hg)
+  have s : k (u (v g)) (u g)=z := by rw [←U.mul _ (G.inv_lt g hg) g hg,G.inv_mul g hg,U.one]
+  unfold FinMonoid.inner
+  rw [FinGroup.inv_inv N e m v G g hg,←H.assoc _ y _ (H.mul_lt _ x _ ha) _ y,←H.assoc _ y _ x _ ha,s,H.one_mul a ha,H.assoc _ ha _ y _ x,s,H.mul_one a ha]
+
++ FinMonoid.inner.cyclic (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (M z : ℕ) (k : ℕ → ℕ → ℕ) (H : FinMonoid M z k) (u : ℕ → ℕ) (U : FinMonoid.rep N e m M z k u)
+    (g : ℕ) (hg : g<N) (a : ℕ) (ha : a<M)
+    (T : ℕ → ℂ) (cyc : ∀ a<M, ∀ b<M, T (k a b)=T (k b a)) :
+    T (FinMonoid.inner k u v g a)=T a
+  have x := U.bound g hg
+  have y := U.bound _ (G.inv_lt g hg)
+  unfold FinMonoid.inner
+  rw [cyc _ (H.mul_lt _ x _ ha) _ y,←H.assoc _ y _ x _ ha,←U.mul _ (G.inv_lt g hg) g hg,G.inv_mul g hg,U.one,H.one_mul a ha]
+
+-- For T(A)=ψ(tr A), the kernel is ψ(tr(A(X−I))).
+-> FinMonoid.trace_kernel (k : ℕ → ℕ → ℕ) (T : ℕ → ℂ) (a x : ℕ) : ℂ :=
+  complex.mul (T (k a x)) (complex.conj (T a))
+
++ FinMonoid.inner.dual (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (M z : ℕ) (k : ℕ → ℕ → ℕ) (H : FinMonoid M z k) (u : ℕ → ℕ) (U : FinMonoid.rep N e m M z k u)
+    (T : ℕ → ℂ) (cyc : ∀ a<M, ∀ b<M, T (k a b)=T (k b a)) :
+    galg.dual_action N m v M (FinMonoid.trace_kernel k T) u (FinMonoid.inner k u v)
+  refine ⟨fun g hg a ha => FinMonoid.inner.lt N e m v G M z k H u U g hg a ha,fun g hg a ha => FinMonoid.inner.undo N e m v G M z k H u U g hg a ha,?_,?_⟩
+  · intro g hg a ha
+    have h := FinMonoid.inner.undo N e m v G M z k H u U (v g) (G.inv_lt g hg) a ha
+    rw [FinGroup.inv_inv N e m v G g hg] at h; exact h
+  intro g hg a ha x hx
+  unfold FinMonoid.trace_kernel
+  rw [FinMonoid.inner.embed N e m v G M z k H u U g hg x hx,FinMonoid.inner.mul N e m v G M z k H u U g hg a ha _ (U.bound x hx)]
+  rw [FinMonoid.inner.cyclic N e m v G M z k H u U g hg _ (H.mul_lt _ ha _ (U.bound x hx)) T cyc,FinMonoid.inner.cyclic N e m v G M z k H u U g hg a ha T cyc]

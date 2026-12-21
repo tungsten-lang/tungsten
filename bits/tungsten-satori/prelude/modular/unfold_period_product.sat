@@ -1,0 +1,49 @@
+-- Pointwise unfolding on a principal level. The source is summed over
+-- all residues. Only the relative residue remains in the target period.
+import modular.relative_period_pull
+
+-> amp.full_fiber (Γ K : α → Prop) (mul : α → α → α) (inv : α → α) (z w a : α) : Prop :=
+  Γ a ∧ K (mul (mul (inv z) a) w)
+
++ amp.period.unfold_product (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (D Γ K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (q : cspa.sub D Γ one mul inv) (k : cspa.sub D K one mul inv)
+    (red : α → ℕ) (h : amp.reduction N e r K one mul red)
+    (pull : α → β → β) (act : ∀ a b, Γ a → Γ b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (z w b : α) (dz : D z) (dw : D w) (db : D b) (y : β) (s : ℕ) (hs : s<N)
+    (C E : β → Prop) (W V : β → ℂ) (A B : ℝ)
+    (source : ∀ a<N, cfam_abs (fun u => amp.fiber Γ K mul inv red z w a u ∧ C (pull u y)) (fun u => W (pull u y)) A)
+    (target : ∀ a<N, cfam_abs (fun u => amp.fiber Γ K mul inv red z b a u ∧ E (pull u y)) (fun u => V (pull u y)) B) :
+    let P := amp.full_fiber Γ K mul inv z w in
+    let F := fun t => complex.mul (W t) (complex.conj (amp.period (amp.fiber Γ K mul inv red w b s) pull E V t)) in
+    let Z := csum N (fun a => complex.mul
+      (complex.conj (amp.period (amp.fiber Γ K mul inv red z b (r a s)) pull E V y))
+      (amp.period (amp.fiber Γ K mul inv red z w a) pull C W y)) in
+    cfam_sum (fun u => P u ∧ C (pull u y)) (fun u => F (pull u y)) Z ∧ Z=amp.period P pull C F y
+  set I := fun u => amp.full_fiber Γ K mul inv z w u ∧ C (pull u y) with hi
+  set a := fun u => red (mul (mul (inv z) u) w) with ha
+  set F := fun t => complex.mul (W t) (complex.conj (amp.period (amp.fiber Γ K mul inv red w b s) pull E V t)) with hf
+  set S := fun i => complex.mul (complex.conj (amp.period (amp.fiber Γ K mul inv red z b (r i s)) pull E V y)) (amp.period (amp.fiber Γ K mul inv red z w i) pull C W y) with hs0
+  have bound : ∀ u, I u → a u<N
+    intro u hu; rw [hi] at hu; rw [ha]; exact h.bound _ hu.1.2
+  have val : ∀ i<N, cfam_sum (fun u => I u ∧ a u=i) (fun u => F (pull u y)) (S i)
+    intro i ix
+    set T := fun u => amp.fiber Γ K mul inv red z w i u ∧ C (pull u y) with ht
+    set c := complex.conj (amp.period (amp.fiber Γ K mul inv red z b (r i s)) pull E V y) with hc
+    have eq : ∀ u, T u ↔ I u ∧ a u=i
+      intro u; rw [ht,hi,ha]; unfold amp.full_fiber amp.fiber
+      constructor
+      · intro v0; exact ⟨⟨⟨v0.1.1,v0.1.2.1⟩,v0.2⟩,v0.1.2.2⟩
+      intro v0; exact ⟨⟨v0.1.1.1,v0.1.1.2,v0.2⟩,v0.1.2⟩
+    have entry : ∀ u, T u → complex.mul c (W (pull u y))=F (pull u y)
+      intro u hu; rw [ht] at hu
+      have e0 := amp.period.relative N e r v G D Γ K one mul inv g q k red h pull act z w b dz dw db y s hs E V B target i ix u hu.1
+      rw [hc,hf,e0,complex.mul_comm]
+    have t := (amp.period.bound (amp.fiber Γ K mul inv red z w i) pull C W y A (source i ix)).1
+    rw [←ht] at t
+    have m := cfam_sum.const_mul T (fun u => W (pull u y)) _ c t
+    rw [hs0,←hc]; exact cfam_sum.congr T _ _ _ _ eq entry m
+  have t := cfam_sum.labels I N a (fun u => F (pull u y)) S bound val
+  have p := choice.spec (fun L => cfam_sum I (fun u => F (pull u y)) L) ⟨csum N S,t⟩
+  have e0 := cfam_sum.unique I (fun u => F (pull u y)) _ _ t p
+  rw [hi,hf] at t e0 ⊢; exact ⟨t,e0⟩

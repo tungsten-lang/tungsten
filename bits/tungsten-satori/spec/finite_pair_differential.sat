@@ -1,0 +1,7 @@
+import modular.finite_pair_differential
+
+#axioms pair_diff.sum
+#axioms pair_diff.prod
+#axioms pair_diff.pow
+#axioms pair_diff.integer
+#axioms pair_diff.matrix.mul

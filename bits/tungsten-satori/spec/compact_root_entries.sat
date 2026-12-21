@@ -1,0 +1,6 @@
+import modular.compact_root_entries
+
+#axioms dsnear.ordered.entries
+#axioms dsnear.entry_rule.split
+#axioms dsnear.entry_rule.sum
+#axioms cmat.divergence.split

@@ -1,0 +1,125 @@
+-- Orthogonal finite translations compose with no scalar, including
+-- the quadratic semicharacter in the signed Heisenberg operators.
+import modular.finite_isotropic_limits
+
+-> finlim.orthogonal (m : ℕ) (x y : ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  ∀ w, cfin_place w → csum m (fun i => complex.mul (complex.conj (x (cm_conj_place w) i)) (y w i))=complex.zero
+
++ finlim.orthogonal.symm (m : ℕ) (x y : ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.orthogonal m x y) :
+    finlim.orthogonal m y x
+  intro w fw
+  have e := h _ (frame_ring.at_conj w fw)
+  rw [cwfc.conj_twice] at e
+  have t : complex.conj (csum m (fun i => complex.mul (complex.conj (x w i)) (y (cm_conj_place w) i)))=complex.zero := by rw [e]; ring
+  rw [csum.conj] at t
+  rw [←t]; apply csum.congr; intro i hi; ring
+
++ finlim.orthogonal.frame (m k : ℕ) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x z : ((ℂ → ℝ) → ℕ → ℂ))
+    (off : ∀ w, cfin_place w → ∀ j<k, clus.mv m (frame_ring.star_mat A) x w j≠complex.zero →
+      z (cm_conj_place w) j=complex.zero) :
+    finlim.orthogonal m (clus.mv k A z) x
+  intro w fw
+  change cmat.mul m (frame_ring.star_mat (fher.column (clus.mv k A z)) w) (fher.column x w) 0 0=complex.zero
+  rw [fher.column_mv k,←fher.prod_star]
+  unfold frame_ring.prod; rw [cmat.mul_rect_assoc]
+  unfold cmat.mul; apply csum.zero_of_all_zero
+  intro j hj
+  by_cases e : clus.mv m (frame_ring.star_mat A) x w j=complex.zero
+  · change complex.mul (frame_ring.star_mat (fher.column z) w 0 j) (clus.mv m (frame_ring.star_mat A) x w j)=complex.zero
+    rw [e,complex.mul_zero]
+  · unfold frame_ring.star_mat cmat.adj fher.column
+    rw [off w fw j hj e]; ring
+
++ finlim.orthogonal.diagonal (m : ℕ) (x y : ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.orthogonal m x y)
+    (w : ℂ → ℝ) (fw : cfin_place w) :
+    let D := fun a b => csum m (fun i => complex.mul (complex.conj (a (cm_conj_place w) i)) (b w i)) in
+    D (cm_adelic.shift x y) (cm_adelic.shift x y)=complex.add (D x x) (D y y)
+  set D := fun (a b : ((ℂ → ℝ) → ℕ → ℂ)) => csum m (fun i => complex.mul (complex.conj (a (cm_conj_place w) i)) (b w i)) with hD
+  have a : D x y=complex.zero := by rw [hD]; exact h w fw
+  have b : D y x=complex.zero := by rw [hD]; have q := finlim.orthogonal.symm m x y h; exact q w fw
+  have e : D (cm_adelic.shift x y) (cm_adelic.shift x y)=complex.add (complex.add (D x x) (D y y)) (complex.add (D x y) (D y x))
+    rw [hD,←csum.add,←csum.add,←csum.add]; apply csum.congr; intro i hi; unfold cm_adelic.shift; ring
+  rw [a,b,complex.add_zero,complex.add_zero,hD] at e; exact e
+
++ finlim.orthogonal.sign (d N m : ℕ) (field : ctp.field_ok d N)
+    (x y : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) (ry : csdr.rep_pt d N m y)
+    (h : finlim.orthogonal m x y) :
+    ctd.semichar d N m (cm_adelic.shift x y)=complex.mul (ctd.semichar d N m x) (ctd.semichar d N m y)
+  have c := cm_int.to_cm_field d N _ (cmrd.c0_mem_int d N field.d4 field.N1_pos)
+  have arg := cm_adelic.argument_represented d N m field.prime field.d4 field.N1_pos field.not_dvd (quad_c0 d) c
+  unfold ctd.semichar
+  rw [←cm_finite_phase.add_represented d N field _ _ (arg x x rx rx) (arg y y ry ry)]
+  apply cm_finite_phase.char_congr_integral
+  intro p w pw
+  have e := finlim.orthogonal.diagonal m x y h w ⟨p,pw⟩
+  unfold cm_adelic.phase_argument
+  have mul : ∀ a b c, complex.mul a (complex.add b c)=complex.add (complex.mul a b) (complex.mul a c) := by intro a b c; ring
+  rw [e,mul,mul,complex.sub_self,cpadic_place.zero p w pw]; norm_num
+
++ finlim.orthogonal.compose (d N m : ℕ) (field : ctp.field_ok d N)
+    (x y : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) (ry : csdr.rep_pt d N m y)
+    (h : finlim.orthogonal m x y) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d N m z) :
+    ctd.fin_heis d N m (cm_adelic.shift x y) f z=ctd.fin_heis d N m x (ctd.fin_heis d N m y f) z
+  have orth := finlim.orthogonal.symm m x y h
+  have one : cm_adelic.bicharacter d N m y x=complex.one
+    unfold cm_adelic.bicharacter
+    apply cm_finite_phase.integral d N field.prime field.d4 field.N1_pos field.not_dvd
+    intro p w pw; unfold cm_adelic.phase_argument
+    rw [orth w ⟨p,pw⟩,complex.mul_zero,complex.mul_zero,cpadic_place.zero p w pw]; norm_num
+  have e := cm_adelic.heisenberg_compose_represented d N m field x y f z rx ry rz
+  rw [one,complex.one_mul] at e
+  unfold ctd.fin_heis
+  rw [finlim.orthogonal.sign d N m field x y rx ry h,←e]
+  unfold cm_adelic.heisenberg ctd.fin_heis; unfold cm_adelic.heisenberg; ring
+
++ finlim.shift_vector (d N m : ℕ) (field : ctp.field_ok d N)
+    (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.vector d N m X) (y : finlim.vector d N m Y) :
+    finlim.vector d N m (fun n => cm_adelic.shift (X n) (Y n))
+  intro i hi
+  obtain ⟨A,g⟩ := (x i hi).restricted; obtain ⟨B,l⟩ := (y i hi).restricted
+  refine ⟨?_,?_,A+B,?_⟩
+  · intro n; exact csdr.rep_pt_shift d N m field _ _ (finlim.rep d N m X x n) (finlim.rep d N m Y y n) i hi
+  · intro p w pw; exact finlim.add p w pw _ _ _ _ ((x i hi).at_place p w pw) ((y i hi).at_place p w pw)
+  · intro p w pw hp n; exact nfres.add_le p w pw _ _ 1 (g p w pw (by omega) n) (l p w pw (by omega) n)
+
++ finlim.action_congr (d N m : ℕ) (field : ctp.field_ok d N)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.vector d N m X)
+    (f g : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d N m f) (hg : cwfc.fin d N m g)
+    (e : ∀ z, csdr.rep_pt d N m z → f z=g z) :
+    ∀ z, csdr.rep_pt d N m z → finlim.action d N m X f z=finlim.action d N m X g z
+  obtain ⟨A,a⟩ := finlim.action_spec d N m field X x f hf
+  obtain ⟨B,b⟩ := finlim.action_spec d N m field X x g hg
+  set n := A+B+1 with hn
+  intro z rz
+  have h := csdr.rep_pt_shift d N m field z _ rz (finlim.rep d N m X x n)
+  rw [←a n (by omega) z rz,←b n (by omega) z rz]
+  unfold ctd.fin_heis cm_adelic.heisenberg; rw [e _ h]
+
++ finlim.same_action (d N m : ℕ) (field : ctp.field_ok d N)
+    (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.vector d N m X) (y : finlim.vector d N m Y)
+    (eq : ∀ w, cfin_place w → ∀ i<m, finlim.same w (fun n => X n w i) (fun n => Y n w i))
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d N m f) :
+    ∀ z, csdr.rep_pt d N m z → finlim.action d N m X f z=finlim.action d N m Y f z
+  obtain ⟨A,a⟩ := finlim.action_spec d N m field X x f hf
+  obtain ⟨B,b⟩ := finlim.action_spec d N m field Y y f hf
+  obtain ⟨C,c⟩ := finlim.independent d N m field X Y x y eq f hf
+  set n := A+B+C+1 with hn
+  intro z rz
+  rw [←a n (by omega) z rz,←b n (by omega) z rz]; exact c n (by omega) z rz
+
++ finlim.action_orthogonal (d N m : ℕ) (field : ctp.field_ok d N)
+    (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.vector d N m X) (y : finlim.vector d N m Y)
+    (orth : ∀ n, finlim.orthogonal m (X n) (Y n))
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d N m f) :
+    ∀ z, csdr.rep_pt d N m z →
+    finlim.action d N m (fun n => cm_adelic.shift (X n) (Y n)) f z=
+      finlim.action d N m X (finlim.action d N m Y f) z
+  obtain ⟨A,a⟩ := finlim.action_spec d N m field _ (finlim.shift_vector d N m field X Y x y) f hf
+  obtain ⟨B,b⟩ := finlim.action_spec d N m field Y y f hf
+  obtain ⟨C,c⟩ := finlim.action_spec d N m field X x _ (finlim.action_fin d N m field Y y f hf)
+  set n := A+B+C+1 with hn
+  intro z rz
+  have r := finlim.rep d N m X x n
+  have v := b n (by omega) _ (csdr.rep_pt_shift d N m field z _ rz r)
+  rw [←a n (by omega) z rz,←c n (by omega) z rz,finlim.orthogonal.compose d N m field _ _ r (finlim.rep d N m Y y n) (orth n) f z rz]
+  unfold ctd.fin_heis cm_adelic.heisenberg at v ⊢; rw [v]

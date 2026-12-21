@@ -1,0 +1,104 @@
+-- Inversion on integral GL is nonexpanding in the entrywise norm.
+import number_theory.finite_place_names
+import algebra.smith_hecke
+
++ finlim.inv_int (w : ℂ → ℝ) (hw : is_ultrametric_norm w) (r : ℕ) (A C : ℕ → ℕ → ℂ)
+    (a : cmat.is_val_gl w r A) (ac : cmat.eq_on r (cmat.mul r A C) cmat.id) : cmat.is_val_int w r C
+  have eq := cmat.inv_eq_of_mul_id r A C (cmat.is_val_gl_det_ne_zero w hw r A a) ac
+  intro i hi j hj; rw [eq i hi j hj]
+  exact (cmat.is_val_gl_inv w hw r A a).1 i hi j hj
+
++ finlim.inv_diff (r : ℕ) (A B C D : ℕ → ℕ → ℂ)
+    (ca : cmat.eq_on r (cmat.mul r C A) cmat.id) (bd : cmat.eq_on r (cmat.mul r B D) cmat.id)
+    (i j : ℕ) (hi : i<r) (hj : j<r) :
+    cmat.mul r (cmat.mul r C (fun k l => complex.sub (B k l) (A k l))) D i j=complex.sub (C i j) (D i j)
+  have e : cmat.mul r C (fun k l => complex.sub (B k l) (A k l))=
+      (fun k l => complex.sub (cmat.mul r C B k l) (cmat.mul r C A k l))
+    funext k; funext l; unfold cmat.mul
+    rw [←csum.sub]; apply csum.congr; intro t ht; ring
+  have d : ∀ X Y : ℕ → ℕ → ℂ, cmat.mul r (fun k l => complex.sub (X k l) (Y k l)) D i j=
+      complex.sub (cmat.mul r X D i j) (cmat.mul r Y D i j)
+    intro X Y; unfold cmat.mul; rw [←csum.sub]; apply csum.congr; intro t ht; ring
+  rw [e,d (cmat.mul r C B) (cmat.mul r C A),cmat.mul_assoc r C B D]
+  rw [cmat.mul_congr_left r (cmat.mul r C A) cmat.id D i j (ca i hi),cmat.mul_id_left r D i j hi]
+  rw [cmat.mul_congr_right r C (cmat.mul r B D) cmat.id i j (by intro k hk; exact bd k hk j hj),cmat.mul_id_right r C i j hj]
+
++ finlim.inv_bound (w : ℂ → ℝ) (hw : is_ultrametric_norm w) (r : ℕ) (A B C D : ℕ → ℕ → ℂ)
+    (a : cmat.is_val_gl w r A) (b : cmat.is_val_gl w r B)
+    (ac : cmat.eq_on r (cmat.mul r A C) cmat.id) (ca : cmat.eq_on r (cmat.mul r C A) cmat.id)
+    (bd : cmat.eq_on r (cmat.mul r B D) cmat.id) (e : ℝ) (he : 0≤e)
+    (diff : ∀ i<r, ∀ j<r, w (complex.sub (B i j) (A i j))≤e) :
+    ∀ i<r, ∀ j<r, w (complex.sub (C i j) (D i j))≤e
+  have c := finlim.inv_int w hw r A C a ac
+  have d := finlim.inv_int w hw r B D b bd
+  have g := cmat.is_val_int_mul_bound w hw r C (fun k l => complex.sub (B k l) (A k l)) 1 e (by norm_num) he c diff
+  rw [one_mul.real] at g
+  intro i hi j hj
+  have h := cmat.is_val_int_mul_bound w hw r _ D e 1 he (by norm_num) g d i hi j hj
+  rw [finlim.inv_diff r A B C D ca bd i j hi hj,mul_one.real] at h
+  exact h
+
+-- Rectangular matrix operations respect equality of Cauchy names.
+-> finlim.matrix (w : ℂ → ℝ) (r s : ℕ) (X Y : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<r, ∀ j<s, finlim.same w (fun n => X n i j) (fun n => Y n i j)
+
+-> finlim.mat (w : ℂ → ℝ) (r s : ℕ) (X : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  finlim.matrix w r s X X
+
++ finlim.constant (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (r s : ℕ) (A : ℕ → ℕ → ℂ) :
+    finlim.mat w r s (fun n => A)
+  intro i hi j hj; exact finlim.const p w pw (A i j)
+
++ finlim.congr (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (r s : ℕ) (X : ℕ → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ)
+    (eq : ∀ n : ℕ, ∀ i<r, ∀ j<s, X n i j=A i j) :
+    finlim.matrix w r s X (fun n => A)
+  intro i hi j hj
+  have f : (fun n => X n i j)=(fun n => A i j)
+    funext n; exact eq n i hi j hj
+  rw [f]; exact finlim.const p w pw (A i j)
+
++ finlim.precision (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (r s : ℕ) (X : ℕ → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ)
+    (h : ∀ n : ℕ, ∀ i<r, ∀ j<s, w (complex.sub (A i j) (X n i j))≤(1/2 : ℝ)^(2^n)) :
+    finlim.matrix w r s X (fun n => A)
+  intro i hi j hj
+  apply finlim.symm p w pw
+  exact finlim.approx p w pw (fun n => A i j) (fun n => X n i j) (finlim.const p w pw (A i j)) (by intro n; exact h n i hi j hj)
+
++ finlim.product (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (r s t : ℕ) (A B X Y : ℕ → ℕ → ℕ → ℂ)
+    (a : finlim.matrix w r s A B) (x : finlim.matrix w s t X Y) :
+    finlim.matrix w r t (fun n => cmat.mul s (A n) (X n)) (fun n => cmat.mul s (B n) (Y n))
+  intro i hi j hj
+  apply finlim.sum p w pw s (fun n k => complex.mul (A n i k) (X n k j)) (fun n k => complex.mul (B n i k) (Y n k j))
+  intro k hk
+  exact finlim.mul p w pw _ _ _ _ (a i hi k hk) (x k hk j hj)
+
++ finlim.compose (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (r s t : ℕ) (A X : ℕ → ℕ → ℕ → ℂ)
+    (a : finlim.mat w r s A) (x : finlim.mat w s t X) :
+    finlim.mat w r t (fun n => cmat.mul s (A n) (X n))
+  exact finlim.product p w pw r s t A A X X a x
+
++ finlim.adj (w : ℂ → ℝ) (r s : ℕ) (A B : ℕ → ℕ → ℕ → ℂ)
+    (a : finlim.matrix (fun z => w (complex.conj z)) r s A B) :
+    finlim.matrix w s r (fun n => cmat.adj (A n)) (fun n => cmat.adj (B n))
+  intro i hi j hj e pos
+  obtain ⟨N,h⟩ := a j hj i hi e pos
+  refine ⟨N,?_⟩; intro n m hn hm
+  unfold cmat.adj; rw [←complex.conj_sub]; exact h n m hn hm
+
++ finlim.integral_pair (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (r : ℕ) (X Y : ℕ → ℕ → ℕ → ℂ)
+    (gl : ∀ n : ℕ, cmat.is_val_gl w r (X n))
+    (inv : ∀ n : ℕ, ∀ i<r, ∀ j<r, cmat.mul r (X n) (Y n) i j=cmat.id i j ∧ cmat.mul r (Y n) (X n) i j=cmat.id i j)
+    (tail : ∀ n k : ℕ, ∀ i<r, ∀ j<r, w (complex.sub (X (n+k) i j) (X n i j))≤(1/2 : ℝ)^(2^n)) :
+    finlim.mat w r r X ∧ finlim.mat w r r Y
+  constructor
+  · intro i hi j hj
+    exact finlim.tail p w pw (fun n => X n i j) (by intro n k; exact tail n k i hi j hj)
+  · intro i hi j hj
+    apply finlim.tail p w pw (fun n => Y n i j)
+    intro n k
+    rw [finlim.flip p w pw (Y n i j) (Y (n+k) i j)]
+    have l : ∀ m : ℕ, cmat.eq_on r (cmat.mul r (X m) (Y m)) cmat.id
+      intro m u hu v hv; exact (inv m u hu v hv).1
+    have q : cmat.eq_on r (cmat.mul r (Y n) (X n)) cmat.id
+      intro u hu v hv; exact (inv n u hu v hv).2
+    exact finlim.inv_bound w (cpadic_place.ultrametric p w pw) r (X n) (X (n+k)) (Y n) (Y (n+k)) (gl n) (gl (n+k)) (l n) q (l (n+k)) _ (pow_nonneg.real (1/2) (2^n) (by norm_num)) (tail n k) i hi j hj

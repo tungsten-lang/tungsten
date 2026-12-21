@@ -1,0 +1,24 @@
+import modular.finite_frame_duality
+import modular.cm_weil_block_sources
+import modular.cm_weil_block_scalar
+
++ fher.frame.change_blocks (d N n r k : ℕ) (field : ctp.field_ok d N)
+    (U V : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (u : fher.frame (cm_field d N) n n U) (v : fher.frame (cm_field d N) r r V)
+    (X Y : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (K : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (frame : fher.frame (cm_field d N) (n+r) k K)
+    (eval : ∀ x, clus.mv k K x=cm_adelic.join n (X x) (Y x)) :
+    ∃ A, fher.frame (cm_field d N) (n+r) k A ∧
+      ∀ x, clus.mv k A x=cm_adelic.join n (clus.mv n U (X x)) (clus.mv r V (Y x))
+  obtain ⟨L,l,lu⟩ := u.section
+  obtain ⟨M,m,mv⟩ := v.section
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  have inv : ∀ w, cmat.eq_on (n+r) (cmat.mul (n+r) (cmat.block_diag n (L w) (M w)) (cmat.block_diag n (U w) (V w))) cmat.id
+    intro w i hi j hj
+    rw [cmat.block_diag_mul n r _ _ _ _ i hi j hj,cmat.block_diag_eq_on n r _ _ _ _ (lu w) (mv w) i hi j hj,cmat.block_diag_id n r i hi j hj]
+  have a := cmat.block_diag_represented _ _ n r nf L M l m
+  have b := cmat.block_diag_represented _ _ n r nf U V u.rep v.rep
+  have g := fher.frame.change d N (n+r) k field K (fun w => cmat.block_diag n (L w) (M w)) (fun w => cmat.block_diag n (U w) (V w)) frame a b inv
+  refine ⟨frame_ring.prod (n+r) (fun w => cmat.block_diag n (U w) (V w)) K,g,?_⟩
+  intro x
+  rw [←fher.mv_mul,eval x,clus.mv.block_diag,cm_adelic.tail_join]
+  have h := clus.mv.congr_coordinates n U (cm_adelic.join n (X x) (Y x)) (X x) (cm_adelic.join_apply_first n (X x) (Y x))
+  rw [h]

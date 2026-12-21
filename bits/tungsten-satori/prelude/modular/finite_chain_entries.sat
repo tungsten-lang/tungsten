@@ -1,0 +1,81 @@
+-- Separate the class and the matrix index at each vertex. The supplied
+-- endpoint is external to both mixed-radix sums.
+import modular.finite_paired_chains
+
+-> ctch.coord (C : ℕ → ℕ) (n l k j : ℕ) : ℕ :=
+  if j=n then l else nfmk.digit C n k j
+
++ ctch.coord.last (C : ℕ → ℕ) (n l k : ℕ) :
+    ctch.coord C n l k n=l
+  unfold ctch.coord; trivial
+
++ ctch.coord.drop (C : ℕ → ℕ) (n l k j : ℕ) (hj : j≤n) :
+    ctch.coord C (n+1) l k j=ctch.coord C n (k%C n) (k/C n) j
+  unfold ctch.coord; rw [if_neg (by omega),nfmk.digit_succ]
+
+-> ctch.edge (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ)) (X Y : ℕ → ℕ) (j : ℕ) : ℂ :=
+  J j (R j (X j)) (R (j+1) (X (j+1))) (Y (j+1)) (Y j)
+
+-> ctch.walk (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ)) (φ : (ℕ → ℕ → ℂ))
+    (m : ℕ) (X Y : ℕ → ℕ) : ℂ :=
+  complex.mul (φ (X 0) (Y 0)) (cprod_c m (ctch.edge R J X Y))
+
++ ctch.walk.drop (D C : ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ)) (φ : (ℕ → ℕ → ℂ)) (q l k a t : ℕ) :
+    ctch.walk R J φ (q+1) (ctch.coord C (q+1) l k) (ctch.coord D (q+1) a t)=
+      complex.mul (J q (R q (k%C q)) (R (q+1) l) a (t%D q))
+      (ctch.walk R J φ q (ctch.coord C q (k%C q) (k/C q)) (ctch.coord D q (t%D q) (t/D q)))
+  have same : cprod_c q (ctch.edge R J (ctch.coord C (q+1) l k) (ctch.coord D (q+1) a t))=
+      cprod_c q (ctch.edge R J (ctch.coord C q (k%C q) (k/C q)) (ctch.coord D q (t%D q) (t/D q)))
+    apply cprod_c.congr; intro j hj; unfold ctch.edge
+    rw [ctch.coord.drop C q l k j (by omega),ctch.coord.drop C q l k (j+1) (by omega),ctch.coord.drop D q a t j (by omega),ctch.coord.drop D q a t (j+1) (by omega)]
+  unfold ctch.walk
+  rw [cprod_c.succ_eq,same,ctch.coord.drop C q l k 0 (by omega),ctch.coord.drop D q a t 0 (by omega)]
+  have last : ctch.edge R J (ctch.coord C (q+1) l k) (ctch.coord D (q+1) a t) q=J q (R q (k%C q)) (R (q+1) l) a (t%D q)
+    unfold ctch.edge
+    rw [ctch.coord.last,ctch.coord.last,ctch.coord.drop C q l k q (by omega),ctch.coord.drop D q a t q (by omega),ctch.coord.last,ctch.coord.last]
+  rw [last]; ring
+
++ ctch.path.entries (D C : ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ)) (φ : (ℕ → ℕ → ℂ)) :
+    ∀ q l k a : ℕ, ctch.path D C (fun _ _ => 1) R J φ q l k a=
+      csum (prod_below q D) (fun t => ctch.walk R J φ q (ctch.coord C q l k) (ctch.coord D q a t))
+  intro q
+  induction q with l k a q ih l k a
+  · rw [ctch.path_zero,prod_below_zero,ctch.csum_one]
+    unfold ctch.walk; rw [ctch.coord.last,ctch.coord.last,cprod_c.zero_eq,complex.mul_one]
+  rw [succ_eq_add_one.nat,ctch.path_succ,ctch.wt_one,ctch.step_one]
+  rw [prod_below_succ,ctch.csum_rect,csum.swap]
+  unfold cmat.apply
+  apply csum.congr; intro b hb
+  rw [ih,←csum.scale_left]
+  apply csum.congr; intro t ht
+  have h := ctch.div_mod_rect t (D q) b hb
+  rw [ctch.walk.drop,h.1,h.2]
+
++ ctch.chain.entries (D C : ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ)) (φ : (ℕ → ℕ → ℂ)) (q l a : ℕ) :
+    ctch.chain D C (fun _ _ => 1) R J φ q l a=
+      csum (prod_below q C) (fun k => csum (prod_below q D) (fun t => ctch.walk R J φ q (ctch.coord C q l k) (ctch.coord D q a t)))
+  rw [ctch.chain_eq_sum]
+  apply csum.congr; intro k hk; exact ctch.path.entries D C R J φ q l k a
+
++ csum.weighted_rect (p m n : ℕ) (w : ℕ → ℂ) (f : ℕ → ℕ → ℕ → ℂ) :
+    csum p (fun u => complex.mul (w u) (csum m (fun k => csum n (f u k))))=
+    csum m (fun k => csum n (fun t => csum p (fun u => complex.mul (w u) (f u k t))))
+  have e : ∀ u<p, complex.mul (w u) (csum m (fun k => csum n (f u k)))=
+      csum m (fun k => csum n (fun t => complex.mul (w u) (f u k t)))
+    intro u hu; rw [←csum.scale_left]; apply csum.congr; intro k hk; rw [csum.scale_left]
+  rw [csum.congr p _ _ e,csum.swap]
+  apply csum.congr; intro k hk; rw [csum.swap]
+
++ ctch.chain2.entries (D C : ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (N : ℕ → ℕ) (w : ℕ → ℕ → ℂ) (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ)) (φ : (ℕ → ℕ → ℂ)) (q l a : ℕ) :
+    ctch.chain2 D C (fun _ _ => 1) R N w J φ q l a=
+      csum (prod_below (2*q) C) (fun k => csum (prod_below (2*q) D) (fun t =>
+        csum (prod_below q N) (fun u => complex.mul (admissible.product N w q u) (ctch.walk R (fun j => J j (nfmk.digit N q u (j/2))) φ (2*q) (ctch.coord C (2*q) l k) (ctch.coord D (2*q) a t)))))
+  rw [ctch.chain2.expand]
+  have swap := csum.weighted_rect (prod_below q N) (prod_below (2*q) C) (prod_below (2*q) D) (admissible.product N w q) (fun u k t => ctch.walk R (fun j => J j (nfmk.digit N q u (j/2))) φ (2*q) (ctch.coord C (2*q) l k) (ctch.coord D (2*q) a t))
+  rw [←swap]
+  apply csum.congr; intro u hu
+  rw [ctch.chain.entries]

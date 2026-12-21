@@ -1,0 +1,92 @@
+-- Restricted adelic Cauchy sequences admit one precision for
+-- simultaneous congruences at every finite place of a CM field.
+import modular.finite_place_limits
+import modular.cm_rational_heisenberg
+import modular.finite_place_products
+
+prop_structure finlim.entry (E : ℂ → Prop) (X : ℕ → (ℂ → ℝ) → ℂ) :=
+  rep : ∀ n : ℕ, cm_finite_phase.represented E (X n)
+  at_place : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → finlim.cauchy w (fun n => X n w)
+  restricted : ∃ b : ℕ, ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → b<p → ∀ n : ℕ, w (X n w)≤1
+
+-> finlim.vector (d N m : ℕ) (X : ℕ → (ℂ → ℝ) → ℕ → ℂ) : Prop :=
+  ∀ i<m, finlim.entry (cm_field d N) (fun n w => X n w i)
+
++ finlim.cell (E : ℂ → Prop) (r s : ℕ) (X : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : finlim.adele E r s X)
+    (i j : ℕ) (hi : i<r) (hj : j<s) : finlim.entry E (fun n w => X n w i j)
+  obtain ⟨b,f⟩ := h.restricted
+  refine ⟨?_,?_,b,?_⟩
+  · intro n; exact h.rep n i hi j hj
+  · intro p w pw; exact h.at_place p w pw i hi j hj
+  · intro p w pw hp n; exact f p w pw hp n i hi j hj
+
++ finlim.rep (d N m : ℕ) (X : ℕ → (ℂ → ℝ) → ℕ → ℂ) (h : finlim.vector d N m X)
+    (n : ℕ) : csdr.rep_pt d N m (X n)
+  intro i hi; exact (h i hi).rep n
+
++ finlim.scalar (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (u : ℂ) (eu : E u)
+    (X : ℕ → (ℂ → ℝ) → ℂ) (h : finlim.entry E X) :
+    finlim.entry E (fun n w => complex.mul u (X n w))
+  have f := cm_finite_phase.family.constant E r nf u eu
+  have g : cm_finite_phase.represented E (fun w => u) := ⟨fun w => u,f,fun w fw => rfl⟩
+  obtain ⟨a,l⟩ := f.restricted; obtain ⟨b,t⟩ := h.restricted
+  refine ⟨?_,?_,a+b,?_⟩
+  · intro n; exact cm_finite_phase.represented.mul E nf.1 (fun w => u) (X n) g (h.rep n)
+  · intro p w pw; exact finlim.mul p w pw (fun n => u) (fun n => u) (fun n => X n w) (fun n => X n w) (finlim.const p w pw u) (h.at_place p w pw)
+  · intro p w pw hp n; exact nfres.mul_le_one p w pw _ _ (l p w pw (by omega)) (t p w pw (by omega) n)
+
++ finlim.move (E : ℂ → Prop) (field : csubfield E) (x y : (ℂ → ℝ) → ℂ)
+    (hx : cm_finite_phase.represented E x) (hy : cm_finite_phase.represented E y)
+    (v w : ℂ → ℝ) (fv : cfin_place v) (fw : cfin_place w) (same : cnf_same E v w) :
+    v (complex.sub (x v) (y v))=w (complex.sub (x w) (y w))
+  have a := (fher.same E x hx v w fv fw same).1
+  have b := (fher.same E y hy v w fv fw same).1
+  obtain ⟨u,f,r⟩ := hx; obtain ⟨t,g,s⟩ := hy
+  have i : E (x v) := by rw [r v fv]; exact f.mem v fv
+  have j : E (y v) := by rw [s v fv]; exact g.mem v fv
+  rw [same _ (csubring.sub_mem E field.1 _ _ i j),a,b]
+
++ finlim.uniform (d N : ℕ) (field : ctp.field_ok d N)
+    (X : ℕ → (ℂ → ℝ) → ℂ) (h : finlim.entry (cm_field d N) X) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ k : ℕ, ∀ w, cfin_place w → w (complex.sub (X (n+k) w) (X n w))≤1
+  obtain ⟨B,t⟩ := h.restricted
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  have norm := cm_field.norm_data d N field.prime field.d4 field.N1_pos field.not_dvd
+  obtain ⟨M,l,w,places,cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) norm B
+  have each : ∀ i<M, ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ k : ℕ, w i (complex.sub (X (n+k) (w i)) (X n (w i)))≤1
+    intro i hi
+    obtain ⟨K,g⟩ := h.at_place (l i) (w i) (places i hi) 1 (by norm_num)
+    refine ⟨K,?_⟩; intro n hn k; exact g (n+k) n (by omega) (by omega)
+  obtain ⟨K,f⟩ := finlim.threshold M (fun i n => ∀ k : ℕ, w i (complex.sub (X (n+k) (w i)) (X n (w i)))≤1) each
+  refine ⟨K,?_⟩; intro n hn k v fv
+  obtain ⟨p,pv⟩ := fv; by_cases big : B<p
+  · exact nfres.sub_le p v pv _ _ 1 (t p v pv big (n+k)) (t p v pv big n)
+  obtain ⟨i,hi,same⟩ := cover p v (by omega) pv
+  rw [finlim.move _ nf.1 (X (n+k)) (X n) (h.rep (n+k)) (h.rep n) v (w i) ⟨p,pv⟩ ⟨l i,places i hi⟩ same]
+  exact f n hn i hi k
+
++ finlim.congruence (d N m : ℕ) (field : ctp.field_ok d N)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.vector d N m X) (D : ℕ) (pos : 1≤D) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ k : ℕ, ∃ U : ((ℂ → ℝ) → ℕ → ℂ),
+      cm_adelic.integral_input m U ∧ ∀ w : ℂ → ℝ, ∀ i<m,
+        cm_adelic.difference (X n) (X (n+k)) w i=complex.mul (ccm_box.den D) (complex.mul (ccm_box.den D) (U w i))
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  set b := ccm_box.den D with hb
+  have nz : b≠complex.zero := by rw [hb]; exact ccm_box.den_ne_zero D pos
+  have e : cm_field d N b := by rw [hb]; exact csubfield.of_nat_mem _ nf.1 D
+  have g := nf.1.2 b e nz
+  set Y := fun n w i => complex.mul (complex.inv b) (complex.mul (complex.inv b) (X n w i)) with eq
+  have each : ∀ i<m, ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ k : ℕ, ∀ w, cfin_place w →
+      w (complex.sub (Y (n+k) w i) (Y n w i))≤1
+    intro i hi
+    have a := finlim.scalar _ _ nf _ g _ (h i hi)
+    rw [eq]; exact finlim.uniform d N field _ (finlim.scalar _ _ nf _ g _ a)
+  obtain ⟨K,f⟩ := finlim.threshold m (fun i n => ∀ k : ℕ, ∀ w, cfin_place w → w (complex.sub (Y (n+k) w i) (Y n w i))≤1) each
+  refine ⟨K,?_⟩; intro n hn k
+  refine ⟨cm_adelic.difference (Y n) (Y (n+k)),?_,?_⟩
+  · intro w fw i hi; exact f n hn i hi k w fw
+  · intro w i hi
+    have cancel : ∀ z : ℂ, complex.mul b (complex.mul b (complex.mul (complex.inv b) (complex.mul (complex.inv b) z)))=z
+      intro z; rw [←complex.mul_assoc b (complex.inv b),complex.mul_inv_cancel b nz,complex.one_mul,←complex.mul_assoc,complex.mul_inv_cancel b nz,complex.one_mul]
+    have dist : ∀ x y : ℂ, complex.mul b (complex.mul b (complex.sub x y))=complex.sub (complex.mul b (complex.mul b x)) (complex.mul b (complex.mul b y)) := by intro x y; ring
+    unfold cm_adelic.difference; rw [dist,eq,cancel,cancel]

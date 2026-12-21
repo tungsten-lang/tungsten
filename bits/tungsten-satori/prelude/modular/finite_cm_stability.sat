@@ -1,0 +1,89 @@
+-- Eventual equality of the phase and the entire translated vacuum,
+-- uniform in the evaluation point. No analytic limit of complex roots
+-- of unity or completeness of the represented CM field is needed.
+import modular.finite_cm_precision
+
++ finlim.clear (d N m : ℕ) (field : ctp.field_ok d N)
+    (Y : ((ℂ → ℝ) → ℕ → ℂ)) (rep : csdr.rep_pt d N m Y) :
+    ∃ D : ℕ, 1≤D ∧ (∀ i<m, cm_adelic.clears D (fun w => Y w i)) ∧
+      cm_adelic.clears D (cm_adelic.phase_scale d N complex.one) ∧ cm_adelic.clears D (cm_adelic.phase_scale d N (quad_c0 d))
+  set F := FiniteVacuumPacket.mk m 1 (fun _ => Y) (fun _ => complex.one) (fun _ _ => complex.one) with hF
+  obtain ⟨D,c⟩ := FiniteVacuumPacket.represented_phase_denominator F d N field (by rw [hF]; intro b hb i hi; exact rep i hi)
+  refine ⟨D,c.positive,?_,c.linear,c.quadratic⟩
+  intro i hi; rw [hF] at c; exact c.centers 0 (by simp) i hi
+
++ finlim.propagate (m D : ℕ) (Y Z U : ((ℂ → ℝ) → ℕ → ℂ))
+    (cy : ∀ i<m, cm_adelic.clears D (fun w => Y w i)) (small : cm_adelic.integral_input m U)
+    (lift : ∀ w : ℂ → ℝ, ∀ i<m,
+      cm_adelic.difference Y Z w i=complex.mul (ccm_box.den 1) (complex.mul (ccm_box.den 1) (U w i))) :
+    ∀ i<m, cm_adelic.clears D (fun w => Z w i)
+  intro i hi p w pw
+  have u := lift w i hi
+  have one : ccm_box.den 1=complex.one := by unfold ccm_box.den; norm_num
+  unfold cm_adelic.difference at u; rw [one,complex.one_mul,complex.one_mul] at u
+  have e : Z w i=complex.add (Y w i) (U w i) := by rw [←u]; ring
+  have norm : w (ccm_box.den D)≤1 := cpadic_place.nat_le_one p w pw D
+  have dist : ∀ a b c, complex.mul a (complex.add b c)=complex.add (complex.mul a b) (complex.mul a c) := by intro a b c; ring
+  rw [e,dist]
+  exact nfres.add_le p w pw _ _ 1 (cy i hi p w pw) (nfres.mul_le_one p w pw _ _ norm (small w ⟨p,pw⟩ i hi))
+
++ finlim.vacuum (d N m : ℕ) (field : ctp.field_ok d N)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.vector d N m X) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ k : ℕ,
+      ctd.semichar d N m (X n)=ctd.semichar d N m (X (n+k)) ∧
+      cm_adelic.vacuum_translate d N m (X n)=cm_adelic.vacuum_translate d N m (X (n+k))
+  obtain ⟨A,first⟩ := finlim.congruence d N m field X h 1 (by omega)
+  obtain ⟨D,pos,cy,cl,cq⟩ := finlim.clear d N m field (X (A+1)) (finlim.rep d N m X h (A+1))
+  obtain ⟨B,next⟩ := finlim.congruence d N m field X h D pos
+  refine ⟨A+B,?_⟩; intro n hn k
+  obtain ⟨U,small,lift⟩ := first (A+1) (by omega) (n-(A+1))
+  have e : A+1+(n-(A+1))=n := by omega
+  rw [e] at lift
+  have clear := finlim.propagate m D (X (A+1)) (X n) U cy small lift
+  obtain ⟨V,sv,lv⟩ := next n (by omega) k
+  have near := cm_adelic.center_congruence_of_square d N m D (X n) (X (n+k)) V clear cl cq sv lv
+  refine ⟨ctd.semichar.square d N m D (X n) (X (n+k)) V clear cq sv lv,?_⟩
+  funext z; unfold cm_adelic.vacuum_translate
+  rw [cm_adelic.heisenberg_center_congr d N m (X n) (X (n+k)) near]
+
++ finlim.shift (d N m : ℕ) (field : ctp.field_ok d N)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.vector d N m X) (T : ((ℂ → ℝ) → ℕ → ℂ)) (rt : csdr.rep_pt d N m T) :
+    finlim.vector d N m (fun n => cm_adelic.shift T (X n))
+  intro i hi
+  obtain ⟨a,f,eq⟩ := rt i hi
+  obtain ⟨A,g⟩ := f.restricted
+  obtain ⟨B,l⟩ := (h i hi).restricted
+  refine ⟨?_,?_,A+B,?_⟩
+  · intro n; exact csdr.rep_pt_shift d N m field T (X n) rt (finlim.rep d N m X h n) i hi
+  · intro p w pw
+    exact finlim.add p w pw (fun n => T w i) (fun n => T w i) (fun n => X n w i) (fun n => X n w i) (finlim.const p w pw (T w i)) ((h i hi).at_place p w pw)
+  · intro p w pw hp n
+    have t : w (T w i)≤1 := by rw [eq w ⟨p,pw⟩]; exact g p w pw (by omega)
+    exact nfres.add_le p w pw _ _ 1 t (l p w pw (by omega) n)
+
++ finlim.bilinear (d N m : ℕ) (field : ctp.field_ok d N)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.vector d N m X) (T : ((ℂ → ℝ) → ℕ → ℂ)) (rt : csdr.rep_pt d N m T) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ k : ℕ,
+      cm_adelic.bicharacter d N m T (X n)=cm_adelic.bicharacter d N m T (X (n+k))
+  obtain ⟨D,pos,ct,cl,cq⟩ := finlim.clear d N m field T rt
+  obtain ⟨K,f⟩ := finlim.congruence d N m field X h D pos
+  refine ⟨K,?_⟩; intro n hn k
+  obtain ⟨U,small,lift⟩ := f n hn k
+  unfold cm_adelic.bicharacter
+  apply cm_adelic.phase_congr_integral; intro p w pw i hi
+  set b := ccm_box.den D with hb
+  set c := cm_adelic.phase_scale d N complex.one w with hc
+  set t := complex.conj (T (cm_conj_place w) i) with ht
+  have a : w (complex.mul b c)≤1 := by rw [hb,hc]; exact cl p w pw
+  have z : w (complex.mul b t)≤1
+    have g := ct i hi p (cm_conj_place w) (cm_conj_place.is_place p w pw)
+    have e : complex.conj (ccm_box.den D)=ccm_box.den D := by unfold ccm_box.den; rw [complex.conj_of_real]
+    unfold cm_conj_place at g; rw [complex.conj_mul,e] at g
+    rw [hb,ht]; exact g
+  have dif := lift w i hi; unfold cm_adelic.difference at dif
+  have fact : complex.mul c (complex.sub (complex.mul t (X (n+k) w i)) (complex.mul t (X n w i)))=
+      complex.mul (complex.mul b c) (complex.mul (complex.mul b t) (U w i))
+    have sub : ∀ x y, complex.sub (complex.mul t x) (complex.mul t y)=complex.mul t (complex.sub x y) := by intro x y; ring
+    rw [sub,dif]; ring
+  rw [fact]
+  exact nfres.mul_le_one p w pw _ _ a (nfres.mul_le_one p w pw _ _ z (small w ⟨p,pw⟩ i hi))

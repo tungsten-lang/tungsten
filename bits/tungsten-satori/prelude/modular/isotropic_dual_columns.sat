@@ -1,0 +1,55 @@
+-- Correct the selected dual columns by half their Gram matrix.
+-- The pairing against the original columns stays fixed.
+import modular.triangular_dual_columns
+
+-> cmat.gram_half (P : ℕ → Prop) (G : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if P i then complex.smul (1/2) (G i j) else complex.zero
+
++ cmat.cross_gram.reverse (N m : ℕ) (H U V : ℕ → ℕ → ℂ) (h : cmat.is_hermitian N H)
+    (e : cmat.eq_on m (cmat.cross_gram N H U V) cmat.id) :
+    cmat.eq_on m (cmat.cross_gram N H V U) cmat.id
+  intro i hi j hj; rw [cmat.cross_gram.flip N H V U h i j,e j hj i hi]
+  unfold cmat.id; by_cases a : j=i
+  · rw [if_pos a,if_pos a.symm]; apply complex.ext <;> simp
+  rw [if_neg a,if_neg (by omega)]; apply complex.ext <;> simp
+
++ cmat.cross_gram.preserve (N m : ℕ) (H U V G : ℕ → ℕ → ℂ) (P : ℕ → Prop)
+    (e : cmat.eq_on m (cmat.cross_gram N H U V) cmat.id)
+    (z : ∀ i<m, ∀ j<m, P j → cmat.cross_gram N H U U i j=complex.zero) :
+    cmat.eq_on m (cmat.cross_gram N H U (cuwa.msub V (cmat.mul m U (cmat.gram_half P G)))) cmat.id
+  intro i hi j hj
+  have a : cmat.mul m (cmat.cross_gram N H U U) (cmat.gram_half P G) i j=complex.zero
+    unfold cmat.mul; apply csum.zero_of_all_zero; intro k hk
+    unfold cmat.gram_half; by_cases d : P k
+    · rw [z i hi k hk d]; ring
+    rw [if_neg d]; ring
+  rw [cmat.cross_gram.modify,e i hi j hj,a]; ring
+
++ cmat.cross_gram.correct (N m : ℕ) (H U V W L : ℕ → ℕ → ℂ)
+    (e : cmat.eq_on m (cmat.cross_gram N H W U) cmat.id)
+    (i j : ℕ) (hi : i<m) :
+    cmat.cross_gram N H W (cuwa.msub V (cmat.mul m U L)) i j=complex.sub (cmat.cross_gram N H W V i j) (L i j)
+  rw [cmat.cross_gram.modify,cmat.mul_congr_left m (cmat.cross_gram N H W U) cmat.id L i j (fun k hk => e i hi k hk),cmat.mul_id_left m L i j hi]
+
++ cmat.cross_gram.isotropic_dual (N m : ℕ) (H U R : ℕ → ℕ → ℂ) (P : ℕ → Prop)
+    (h : cmat.is_hermitian N H) (tri : cmat.is_lower_tri m (cmat.cross_gram N H U R))
+    (diag : ∀ i<m, cmat.cross_gram N H U R i i≠complex.zero)
+    (z : ∀ i<m, ∀ j<m, P j → cmat.cross_gram N H U U i j=complex.zero) :
+    ∃ W, cmat.eq_on m (cmat.cross_gram N H U W) cmat.id ∧
+      ∀ i<m, ∀ j<m, P i → P j → cmat.cross_gram N H W W i j=complex.zero
+  obtain ⟨V,e⟩ := cmat.cross_gram.dual N m H U R tri diag
+  set L := cmat.gram_half P (cmat.cross_gram N H V V) with hl
+  set W := cuwa.msub V (cmat.mul m U L) with hw
+  have a : cmat.eq_on m (cmat.cross_gram N H U W) cmat.id
+    rw [hw,hl]; exact cmat.cross_gram.preserve N m H U V _ P e z
+  have b := cmat.cross_gram.reverse N m H U W h a
+  have c := cmat.cross_gram.reverse N m H U V h e
+  refine ⟨W,a,?_⟩; intro i hi j hj p q
+  have l : cmat.cross_gram N H V W j i=complex.sub (cmat.cross_gram N H V V j i) (L j i)
+    rw [hw]; exact cmat.cross_gram.correct N m H U V V L c j i hj
+  have r : cmat.cross_gram N H W W i j=complex.sub (cmat.cross_gram N H W V i j) (L i j)
+    have u := cmat.cross_gram.correct N m H U V W L b i j hi
+    rw [←hw] at u; exact u
+  rw [r,cmat.cross_gram.flip N H W V h i j,l,hl]
+  unfold cmat.gram_half; rw [if_pos q,if_pos p,cmat.cross_gram.flip N H V V h j i]
+  apply complex.ext <;> simp <;> ring

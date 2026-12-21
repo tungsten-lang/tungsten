@@ -1,0 +1,6 @@
+import algebra.string_level_window
+
+#axioms stringval.transfer
+#axioms stringval.middle
+#axioms stringval.window_upper
+#axioms stringval.window_lower

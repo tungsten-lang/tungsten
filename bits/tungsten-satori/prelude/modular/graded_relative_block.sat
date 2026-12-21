@@ -1,0 +1,63 @@
+-- The middle matrix of a relative position is itself a relative
+-- position. The adjoint of the rational unitary moves back.
+import modular.bessel_generators
+import modular.cm_exact_equivariance
+
+-> cuwa.relative_block (b : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  cmat.mul b (cmat.mul b (ccpa.ginv X w) A) (Y w)
+
++ cuwa.relative_block.ok (N d s b : ℕ) (par : cm_params N d)
+    (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : cwct.ok d (cm_N1 N s) b X) (y : cwct.ok d (cm_N1 N s) b Y)
+    (A : ℕ → ℕ → ℂ) (ent : ∀ i<b, ∀ j<b, cm_field d (cm_N1 N s) (A i j)) (u : cmat.is_unitary b cmat.id A) :
+    cwct.ok d (cm_N1 N s) b (cuwa.relative_block b X Y A)
+  have i := cwct.ok.inverse _ _ b (ctf.field_ok_of_params N d s par) X x
+  have a := cxeq.ok_const N d s b par A u ent
+  have v := cwct.ok_mul N d s b par (ccpa.ginv X) (fun w => A) i a
+  exact cwct.ok_mul N d s b par _ Y v y
+
++ cuwa.relative_block.move (b : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : cm_adelic.left_unitary b X)
+    (A : ℕ → ℕ → ℂ) (u : cmat.is_unitary b cmat.id A) (w : ℂ → ℝ) :
+    cmat.eq_on b (Y w) (cmat.mul b (cmat.mul b (cmat.adj A) (X w)) (cuwa.relative_block b X Y A w))
+  have v : cmat.eq_on b (cmat.mul b (cmat.adj A) A) cmat.id := cmat.unitary_adj_mul_eq_id b A u
+  have t := cwfc.ginv_right b X x w
+  intro i hi j hj; unfold cuwa.relative_block
+  rw [cmat.mul_assoc b (cmat.adj A) (X w),cuwa.position.assoc b (ccpa.ginv X w) A (Y w)]
+  have h := cuwa.undo b (X w) (ccpa.ginv X w) (cmat.mul b A (Y w)) t
+  have e := cmat.mul_eq_on b _ _ _ _ (cmat.eq_on_refl b (cmat.adj A)) h
+  rw [e i hi j hj]
+  exact (cuwa.undo b (cmat.adj A) A (Y w) v i hi j hj).symm
+
++ cuwa.relative_block.project (b s k : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → ℂ) (a : cuwa.string_block (b+s) b k A) (w : ℂ → ℝ) :
+    cmat.eq_on b (cuwa.relative_block b X Y A w)
+      (cmat.mul (b+s) (cmat.mul (b+s) (ccpa.ginv (fher.border b X) w) A) (fher.border b Y w))
+  rw [cuwa.border.inverse]
+  have x := cuwa.string_block.border b s k (ccpa.ginv X) w
+  have y := cuwa.string_block.border b s k Y w
+  have p := cuwa.string_block.project (b+s) b k (by omega) _ A x a
+  have r := cuwa.string_block.mul (b+s) b k _ A x a
+  have t := cuwa.string_block.project (b+s) b k (by omega) _ _ r y
+  have head : ∀ Z : (ℂ → ℝ) → ℕ → ℕ → ℂ, cmat.eq_on b (fher.border b Z w) (Z w)
+    intro Z i hi j hj; exact cmat.block_diag_tl b _ _ i j hi hj
+  have e := cmat.mul_eq_on b _ _ _ _ (head (ccpa.ginv X)) (cmat.eq_on_refl b A)
+  have l := cmat.eq_on_trans b _ _ _ p e
+  have q := cmat.mul_eq_on b _ _ _ _ l (head Y)
+  exact cmat.eq_on_symm b _ _ (cmat.eq_on_trans b _ _ _ t q)
+
++ fgl.read.relative_block (b s k : ℕ) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on (b+s) (cmat.mul (b+s) (J w) (T w)) cmat.id)
+    (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : cm_adelic.left_unitary b X)
+    (A : ℕ → ℕ → ℂ) (a : cuwa.string_block (b+s) b k A)
+    (w : ℂ → ℝ) (fw : cfin_place w) :
+    let n := b+s in let g := fgl.chart n J T (fher.border b X) in let h := fgl.chart n J T (fher.border b Y) in
+    cmat.eq_on b (cuwa.relative_block b X Y A w)
+      (fgl.read n J T w (fgl.mul n (fgl.mul n (fgl.inv n g) (fgl.diagonal n J T A)) h))
+  have u : cm_adelic.left_unitary (b+s) (fher.border b X) :=
+    cm_adelic.left_unitary.block_diag b s X (fun _ => cmat.id) x (cm_adelic.identity_unitary s)
+  have r := fgl.chart.inverse (b+s) J T (fher.border b X) (ccpa.ginv (fher.border b X)) inv (by intro v fv; exact cwfc.ginv_right _ _ u v)
+  unfold fgl.diagonal
+  rw [r.2,fgl.chart.mul (b+s) J T _ _ inv,fgl.chart.mul (b+s) J T _ _ inv]
+  have e := fgl.read.chart (b+s) J T inv w fw (fun v => cmat.mul (b+s) (cmat.mul (b+s) (ccpa.ginv (fher.border b X) v) A) (fher.border b Y v))
+  intro i hi j hj
+  rw [e i (by omega) j (by omega)]
+  exact cuwa.relative_block.project b s k X Y A a w i hi j hj

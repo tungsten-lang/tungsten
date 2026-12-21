@@ -1,0 +1,8 @@
+import modular.schur_commutant
+
+#axioms cmat.in_basis.intertwines
+#axioms cmat.in_basis.commute
+#axioms cmat.commute_untwist
+#axioms cmat.scalar_trace
+#axioms cmat.commutant.transport
+#axioms schur.scalar_in_basis

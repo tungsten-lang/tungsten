@@ -1,0 +1,81 @@
+-- Compare two probability rules via their product. Both left and
+-- right translations preserve separation, so the means are Cauchy.
+import modular.separated_averages
+
++ packing.mean_limit (a : ℕ → ℝ)
+    (cauchy : ∀ ε : ℝ, 0<ε → ∃ N : ℕ, ∀ m n : ℕ, N≤m → N≤n → a m≤a n+ε) :
+    ∃ L : ℝ, tends_to a L
+  set S := fun y : ℝ => ∃ N : ℕ, ∀ i : ℕ, N≤i → y≤a i with hs
+  have up : ∀ N ε, (∀ i, N≤i → a i≤a N+ε) → upper_bound S (a N+ε)
+    intro N ε h y hy; rw [hs] at hy; obtain ⟨j,v⟩ := hy
+    linarith [h (N+j) (by omega),v (N+j) (by omega)]
+  obtain ⟨N,c⟩ := cauchy 1 (by linarith)
+  have member : S (a N-1)
+    rw [hs]; refine ⟨N,?_⟩; intro i hi; linarith [c N i (by omega) hi]
+  have b := up N 1 (fun i hi => c i N hi (by omega))
+  obtain ⟨L,h⟩ := sup_exists S ⟨a N-1,member⟩ ⟨a N+1,b⟩
+  refine ⟨L,?_⟩; intro ε pos
+  obtain ⟨k,e⟩ := cauchy (ε/2) (by linarith)
+  refine ⟨k,?_⟩; intro n hn
+  have mem : S (a n-ε/2)
+    rw [hs]; refine ⟨k,?_⟩; intro m hm; linarith [e n m hn hm]
+  have lower := h.1 (a n-ε/2) mem
+  have upper := h.2 (a n+ε/2) (up n (ε/2) (fun i hi => e i n (by omega) hn))
+  rw [abs_lt.real]; constructor <;> linarith
+
+prop_structure packing.system (C : α → Prop) (mul : α → α → α) (E : ℕ → α → α → Prop) (R : ℕ → AmpRule α) :=
+  pos : ∀ t, (R t).positive C
+  unit : ∀ t, (R t).mean (fun _ => 1)=1
+  sym : ∀ t x y, C x → C y → E t x y → E t y x
+  left : ∀ t x, C x → packing.invariant C (E t) (mul x)
+  right : ∀ t y, C y → packing.invariant C (E t) (fun x => mul x y)
+  sample : ∀ t, packing.realizes C (E t) (R t)
+
+-> packing.continuous (C : α → Prop) (E : ℕ → α → α → Prop) (u : α → ℝ) : Prop :=
+  ∀ ε : ℝ, 0<ε → ∃ N : ℕ, ∀ t : ℕ, N≤t → ∀ x y, C x → C y → E t x y → u x≤u y+ε
+
++ packing.system.limit (C : α → Prop) (mul : α → α → α) (E : ℕ → α → α → Prop) (R : ℕ → AmpRule α)
+    (h : packing.system C mul E R) (u : α → ℝ) (cont : packing.continuous C E u) :
+    ∃ L : ℝ, tends_to (fun t => (R t).mean u) L
+  apply packing.mean_limit
+  intro ε pos; obtain ⟨N,v⟩ := cont (ε/2) (by linarith)
+  refine ⟨N,?_⟩; intro m n hm hn
+  have a := AmpRule.mean.bound (R n) C (h.pos n) (h.unit n)
+    (fun y => (R m).mean (fun x => u (mul x y))) ((R m).mean u-ε/2) ((R m).mean u+ε/2)
+    (fun y cy => packing.realizes.translate C (E m) (R m) (h.sym m) (h.sample m) _ (h.right m y cy) u (ε/2) (v m hm))
+  have b := AmpRule.mean.bound (R m) C (h.pos m) (h.unit m)
+    (fun x => (R n).mean (fun y => u (mul x y))) ((R n).mean u-ε/2) ((R n).mean u+ε/2)
+    (fun x cx => packing.realizes.translate C (E n) (R n) (h.sym n) (h.sample n) _ (h.left n x cx) u (ε/2) (v n hn))
+  have eq := AmpRule.mean.swap (R m) (R n) (fun x y => u (mul x y))
+  linarith [a.1,b.2]
+
++ packing.system.translates (C : α → Prop) (mul : α → α → α) (E : ℕ → α → α → Prop) (R : ℕ → AmpRule α)
+    (h : packing.system C mul E R) (u : α → ℝ) (cont : packing.continuous C E u) :
+    ∃ L : ℝ, tends_to (fun t => (R t).mean u) L ∧
+      ∀ M : α → α, (∀ t, packing.invariant C (E t) M) → tends_to (fun t => (R t).mean (fun x => u (M x))) L
+  obtain ⟨L,lim⟩ := packing.system.limit C mul E R h u cont
+  refine ⟨L,lim,?_⟩; intro M inv ε pos
+  obtain ⟨m,a⟩ := lim (ε/2) (by linarith)
+  obtain ⟨n,b⟩ := cont (ε/2) (by linarith)
+  refine ⟨m+n,?_⟩; intro t ht
+  have close := packing.realizes.translate C (E t) (R t) (h.sym t) (h.sample t) M (inv t) u (ε/2) (b t (by omega))
+  have e := (abs_lt.real _ _).mp (a t (by omega))
+  rw [abs_lt.real]; constructor <;> linarith [e.1,e.2,close.1,close.2]
+
++ packing.system.exists (C : α → Prop) (mul : α → α → α) (E : ℕ → α → α → Prop)
+    (a : α) (ca : C a) (pack : ∀ t, ∃ K, rule_packing C C (E t) K)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (left : ∀ t x, C x → packing.invariant C (E t) (mul x))
+    (right : ∀ t y, C y → packing.invariant C (E t) (fun x => mul x y)) :
+    ∃ R : ℕ → AmpRule α, packing.system C mul E R
+  have one : ∀ t, ∃ R : AmpRule α, packing.realizes C (E t) R
+    intro t; obtain ⟨K,v⟩ := pack t
+    obtain ⟨n,F,p,f,top⟩ := packing.largest C (E t) K v a ca
+    exact ⟨packing.rule n F,n,F,p,f,top,by rfl⟩
+  set R := fun t => choice (fun r => packing.realizes C (E t) r) with hr
+  have sample : ∀ t, packing.realizes C (E t) (R t)
+    intro t; rw [hr]; exact choice.spec _ (one t)
+  have prob : ∀ t, (R t).positive C ∧ (R t).mean (fun _ => 1)=1
+    intro t; obtain ⟨n,F,p,f,top,eq⟩ := sample t
+    rw [eq]; exact packing.rule.probability C (E t) n F p f
+  exact ⟨R,fun t => (prob t).1,fun t => (prob t).2,sym,left,right,sample⟩

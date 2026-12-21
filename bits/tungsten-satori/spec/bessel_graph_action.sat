@@ -1,0 +1,9 @@
+import modular.bessel_graph_action
+
+#axioms schur.based.product
+#axioms schur.based.one
+#axioms schur.based.inverse
+#axioms fprec.arch_phase.product
+#axioms fprec.arch_phase.head
+#axioms bgraph.response.product
+#axioms bgraph.response.head

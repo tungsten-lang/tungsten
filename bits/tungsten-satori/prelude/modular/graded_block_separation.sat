@@ -1,0 +1,95 @@
+-- At a forbidden position of greatest depth, conjugating by
+-- the Bessel subgroup only uses the diagonal blocks. Each entry
+-- of these blocks has modulus at most one.
+import modular.graded_matrix_band
+import modular.finite_unipotent_transport
+import modular.definite_principal_stabilizer
+
++ cuwa.string_block.edge (n b k : ℕ) (A : Mat n n) (a : cuwa.string_block n b k A)
+    (u : cmat.is_unitary b cmat.id A) : cmat.band.edge n (cuwa.string_grade b k) 0 A 1
+  intro i hi j hj eq
+  by_cases h : i<b ∧ j<b
+  · exact cmat.unitary_entry_abs_le_one b A u i j h.1 h.2
+  have no : ¬cuwa.string_order b k i j
+    intro z; obtain w | w := z
+    · omega
+    exact h w
+  rw [a i hi j hj no]; unfold cmat.id
+  by_cases r : i=j
+  · rw [if_pos r,complex.abs_one_eq]; linarith
+  rw [if_neg r,complex.abs_zero]; linarith
+
++ cuwa.string_block.band_position (n b k p : ℕ) (A B X : Mat n n)
+    (a : cuwa.string_block n b k A) (b0 : cuwa.string_block n b k B)
+    (x : cmat.band n (cuwa.string_grade b k) p X) :
+    cmat.band n (cuwa.string_grade b k) p (cuwa.position n A B X)
+  have u := cuwa.string_block.band n b k A a
+  have v := cuwa.string_block.band n b k B b0
+  have z := cmat.band.mul n _ 0 p A X u x
+  have y := cmat.band.mul n _ (0+p) 0 (cmat.mul n A X) B z v
+  have e : 0+p+0=p := by omega
+  rw [e] at y; exact y
+
++ cuwa.string_block.bound_position (n b k p : ℕ) (A B X : Mat n n)
+    (a : cuwa.string_block n b k A) (b0 : cuwa.string_block n b k B)
+    (u : cmat.is_unitary b cmat.id A) (v : cmat.is_unitary b cmat.id B)
+    (x : cmat.band n (cuwa.string_grade b k) p X) (ε : ℝ) (pos : 0≤ε)
+    (near : ∀ i<n, ∀ j<n, complex.abs (complex.sub (X i j) (cmat.id i j))≤ε)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (no : ¬cuwa.string_order b k i j)
+    (eq : cuwa.string_grade b k i=cuwa.string_grade b k j+p) :
+    complex.abs (complex.sub (cuwa.position n A B X i j) (cmat.id i j))≤(n : ℝ)*((n : ℝ)*ε)
+  set d := cuwa.string_grade b k with hd
+  set Y := cuwa.msub X cmat.id with hY
+  have r : cmat.band n d p Y
+    intro l hl m hm lt
+    have ne : l≠m := by intro e; rw [e] at lt; omega
+    rw [hY]; unfold cuwa.msub; rw [x l hl m hm lt]; unfold cmat.id; rw [if_neg ne,complex.sub_self]
+  have w : cmat.band.edge n d p Y ε
+    intro l hl m hm e; rw [hY]; exact near l hl m hm
+  have sa := cuwa.string_block.band n b k A a
+  have sb := cuwa.string_block.band n b k B b0
+  have ea := cuwa.string_block.edge n b k A a u
+  have eb := cuwa.string_block.edge n b k B b0 v
+  rw [←hd] at sa sb ea eb
+  have z := cmat.band.mul n d 0 p A Y sa r
+  have t := cmat.band.edge.mul n d 0 p A Y sa r 1 ε (by linarith) pos ea w
+  rw [one_mul.real] at t
+  have h := cmat.band.edge.mul n d (0+p) 0 (cmat.mul n A Y) B z sb ((n : ℝ)*ε) 1 (by positivity) (by linarith) t eb
+  have g := h i hi j hj (by omega)
+  have ae : cmat.eq_on n (cmat.mul n A Y) (cuwa.msub (cmat.mul n A X) A)
+    intro l hl m hm; rw [hY,cuwa.mul_sub_r,cmat.mul_id_right n A l m hm]; rfl
+  have e := cmat.mul_eq_on n _ _ B B ae (cmat.eq_on_refl n B)
+  rw [e i hi j hj,cuwa.mul_sub_l,cuwa.string_block.mul n b k A B a b0 i hi j hj no,mul_one.real] at g
+  exact g
++ cuwa.string_block.outside (n b k : ℕ) (A : Mat n n) (no : ¬cuwa.string_block n b k A) :
+    let d := cuwa.string_grade b k in
+    ∃ i<n, ∃ j<n, ¬cuwa.string_order b k i j ∧ A i j≠cmat.id i j ∧
+      ∃ p, d i=d j+p ∧ cmat.band n d p A
+  set d := cuwa.string_grade b k with hd
+  have le : ∀ i<n, d i≤n+k
+    intro i hi; rw [hd]; unfold cuwa.string_grade
+    by_cases h : i<b
+    · rw [if_pos h]; omega
+    rw [if_neg h]; omega
+  set P := fun q => ∃ i<n, ∃ j<n, ¬cuwa.string_order b k i j ∧ A i j≠cmat.id i j ∧ d i+q=d j+(n+k) with hP
+  have ex : ∃ q, P q
+    by_contra z; apply no; intro i hi j hj w
+    by_contra neq; apply z
+    refine ⟨d j+(n+k)-d i,?_⟩
+    rw [hP]; exact ⟨i,hi,j,hj,w,neq,by omega [le i hi]⟩
+  obtain ⟨q,hit,least⟩ := nat.exists_least P ex
+  rw [hP] at hit
+  obtain ⟨i,hi,j,hj,w,ne,e⟩ := hit
+  have ge : ¬d i<d j := by intro a; apply w; left; rw [←hd]; exact a
+  refine ⟨i,hi,j,hj,w,ne,d i-d j,by omega,?_⟩
+  intro l hl m hm lt
+  by_contra nz
+  have bad : ¬cuwa.string_order b k l m
+    intro r; obtain a | a := r
+    · rw [←hd] at a; omega
+    have same : d l=d m := by rw [hd]; unfold cuwa.string_grade; rw [if_pos a.1,if_pos a.2]
+    omega
+  have diff : l≠m := by intro f; rw [f] at lt; omega
+  have z : A l m≠cmat.id l m := by unfold cmat.id; rw [if_neg diff]; exact nz
+  apply least (d m+(n+k)-d l) (by omega [le l hl])
+  rw [hP]; exact ⟨l,hl,m,hm,bad,z,by omega [le l hl]⟩

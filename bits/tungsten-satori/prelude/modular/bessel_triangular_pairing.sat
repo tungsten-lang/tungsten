@@ -1,0 +1,54 @@
+-- Pair columns 0,...,k+1 with columns 0,2k+1,...,k+1.
+-- All entries above the diagonal vanish by the moment law.
+import modular.bessel_signed_moments
+
++ bframe.moments.triangular (k : ℕ) (V : ℕ → ℕ → ℂ) (z : ℕ → ℂ) (g : bframe.moments k V) :
+    cmat.is_lower_tri (k+2) (bframe.inner k (bframe.scaled V z) (bframe.opposite k V))
+  intro i hi j hj lt; have a : j≠0 := by omega
+  have u : i+(2*k+2-j)≠0 := by omega
+  have v : i+(2*k+2-j)≠2*k+2 := by omega
+  rw [bframe.opposite.inner,if_neg a,g i (2*k+2-j) (by omega) (by intro e; omega),if_neg u,if_neg v]; ring
+
++ bframe.moments.diagonal (k : ℕ) (V : ℕ → ℕ → ℂ) (z : ℕ → ℂ)
+    (g : bframe.moments k V) (nz : ∀ i<k+2, z i≠complex.zero) :
+    ∀ i<k+2, bframe.inner k (bframe.scaled V z) (bframe.opposite k V) i i≠complex.zero
+  intro i hi
+  have ne : complex.conj (z i)≠complex.zero
+    intro e; apply nz i hi
+    have u : complex.conj (complex.conj (z i))=complex.conj complex.zero := by rw [e]
+    rw [complex.conj_conj] at u; rw [u]; apply complex.ext <;> simp
+  rw [bframe.opposite.inner]; by_cases a : i=0
+  · have u : i+0=0 := by omega
+    rw [if_pos a,g i 0 (by omega) (by intro e; omega),if_pos u,complex.mul_one]; exact ne
+  have u : i+(2*k+2-i)≠0 := by omega
+  have v : i+(2*k+2-i)=2*k+2 := by omega
+  rw [if_neg a,g i (2*k+2-i) (by omega) (by intro e; constructor <;> omega),if_neg u,if_pos v]
+  intro e; apply ne
+  have r : complex.conj (z i)=complex.neg (complex.mul (complex.conj (z i)) (complex.neg complex.one)) := by ring
+  rw [r,e]; ring
+
+-> bframe.inside (k i : ℕ) : Prop := 1≤i ∧ i≤k
+
++ bframe.moments.radical (k : ℕ) (V : ℕ → ℕ → ℂ) (z : ℕ → ℂ) (g : bframe.moments k V) :
+    ∀ i<k+2, ∀ j<k+2, bframe.inside k j → bframe.inner k (bframe.scaled V z) (bframe.scaled V z) i j=complex.zero
+  intro i hi j hj a; unfold bframe.inside at a
+  have u : i+j≠0 := by omega
+  have v : i+j≠2*k+2 := by omega
+  rw [bframe.scaled.inner,g i j (by omega) (by intro e; omega),if_neg u,if_neg v]; ring
+
+prop_structure bframe.dual (k : ℕ) (U W : ℕ → ℕ → ℂ) :=
+  right : cmat.eq_on (k+2) (bframe.inner k U W) cmat.id
+  left : cmat.eq_on (k+2) (bframe.inner k W U) cmat.id
+  zero : ∀ i<k+2, ∀ j<k+2, bframe.inside k i → bframe.inside k j → bframe.inner k W W i j=complex.zero
+
++ bframe.moments.dual (k : ℕ) (V : ℕ → ℕ → ℂ) (z : ℕ → ℂ)
+    (g : bframe.moments k V) (nz : ∀ i<k+2, z i≠complex.zero) :
+    ∃ W, bframe.dual k (bframe.scaled V z) W
+  have tri := bframe.moments.triangular k V z g
+  have diag := bframe.moments.diagonal k V z g nz
+  have rad := bframe.moments.radical k V z g
+  have h := cmat.diag_real.hermitian (2*k+2) bframe.sign
+  unfold bframe.inner at tri diag rad
+  obtain ⟨W,r,q⟩ := cmat.cross_gram.isotropic_dual (2*k+2) (k+2) _ (bframe.scaled V z) (bframe.opposite k V) (bframe.inside k) h tri diag rad
+  have l := cmat.cross_gram.reverse (2*k+2) (k+2) _ _ _ h r
+  exact ⟨W,r,l,q⟩

@@ -1,0 +1,69 @@
+-- Product quadrature with independently varying sample counts and
+-- vector dimensions. Both mixed-radix indices put the last place last.
+import algebra.coordinate_tensor
+import algebra.ultrametric_fourier
+import algebra.block_permutation
+import analysis.weierstrass_gamma
+
+-> amp.moment (k : ℕ) (q : ℕ → ℂ) (W : ℕ → ℕ → ℂ) (x y : ℕ) : ℂ :=
+  csum k (fun l => complex.mul (complex.mul (q l) (W l x)) (complex.conj (W l y)))
+
+-> amp.orthogonal (m : ℕ) (k : ℕ → ℕ) (q : ℕ → ℕ → ℂ) (W : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ x<m, ∀ y<m, ctends_to (fun t => amp.moment (k t) (q t) (W t) x y) (cmat.id y x)
+
+-> amp.tensor_values (m k : ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℂ) (f l : ℕ) : ℕ → ℂ :=
+  galg.pi_tensor m (fun i => W i (green.pi_coord k f l i)) f
+
++ amp.tensor_values.step (m k : ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℂ) (f l x : ℕ) :
+    amp.tensor_values m k W (f+1) l x=complex.mul (amp.tensor_values m k W f (l/k f) (x/m f)) (W f (l%k f) (x%m f))
+  have digit : ∀ n : ℕ → ℕ, ∀ z i, green.pi_coord n (f+1) z i=(if i=f then z%n f else green.pi_coord n f (z/n f) i)
+    intro n z i; rfl
+  unfold amp.tensor_values
+  rw [galg.pi_tensor.product,galg.pi_tensor.product,cprod_c.succ_eq,digit k l f,digit m x f,if_pos (by rfl),if_pos (by rfl)]
+  congr 1; apply cprod_c.congr; intro i hi; rw [digit k l i,digit m x i,if_neg (by omega),if_neg (by omega)]
+
++ amp.moment.tensor (m k : ℕ → ℕ) (q : ℕ → ℕ → ℂ) (W : ℕ → ℕ → ℕ → ℂ)
+    (f : ℕ) (pos : 0<k f) (x y : ℕ) :
+    amp.moment (fg.pi_card k (f+1)) (galg.pi_tensor k q (f+1)) (amp.tensor_values m k W (f+1)) x y=
+      complex.mul (amp.moment (fg.pi_card k f) (galg.pi_tensor k q f) (amp.tensor_values m k W f) (x/m f) (y/m f))
+        (amp.moment (k f) (q f) (W f) (x%m f) (y%m f))
+  have card : fg.pi_card k (f+1)=fg.pi_card k f*k f := by rfl
+  have weight : ∀ l, galg.pi_tensor k q (f+1) l=complex.mul (galg.pi_tensor k q f (l/k f)) (q f (l%k f)) := by intro l; rfl
+  unfold amp.moment; rw [card,←csum.tensor_product _ _ _ _ pos]
+  apply csum.congr; intro l hl
+  rw [weight,amp.tensor_values.step,amp.tensor_values.step,complex.conj_mul]; ring
+
++ amp.orthogonal.tensor (m : ℕ → ℕ) (k : ℕ → ℕ → ℕ) (q : ℕ → ℕ → ℕ → ℂ)
+    (W : ℕ → ℕ → ℕ → ℕ → ℂ) : ∀ f : ℕ, (∀ i<f, ∀ t, 0<k t i) →
+    (∀ i<f, amp.orthogonal (m i) (fun t => k t i) (fun t => q t i) (fun t => W t i)) →
+    amp.orthogonal (fg.pi_card m f) (fun t => fg.pi_card (k t) f)
+      (fun t => galg.pi_tensor (k t) (q t) f) (fun t => amp.tensor_values m (k t) (W t) f)
+  intro f; induction f with pos orth p ih pos orth
+  · intro x hx y hy
+    have card : ∀ d : ℕ → ℕ, fg.pi_card d 0=1 := by intro d; rfl
+    rw [card] at hx hy
+    have eq : (fun t => amp.moment (fg.pi_card (k t) 0) (galg.pi_tensor (k t) (q t) 0) (amp.tensor_values m (k t) (W t) 0) x y)=(fun _ : ℕ => complex.one)
+      funext t; rw [card]; unfold amp.moment
+      have one : (1 : ℕ)=0+1 := by decide
+      rw [one,csum.succ,csum.zero,complex.zero_add]
+      change complex.mul (complex.mul complex.one complex.one) (complex.conj complex.one)=complex.one
+      ring
+    unfold cmat.id; rw [eq,if_pos (by omega)]; exact ctends_to.const complex.one
+  rw [succ_eq_add_one.nat] at pos orth ⊢
+  have pre := ih (by intro i hi t; exact pos i (by omega) t) (by intro i hi; exact orth i (by omega))
+  intro x hx y hy
+  have card : fg.pi_card m (p+1)=fg.pi_card m p*m p := by rfl
+  rw [card] at hx hy
+  obtain ⟨a,b⟩ := cmat.block_range _ _ x hx
+  obtain ⟨c,d⟩ := cmat.block_range _ _ y hy
+  have l := pre _ a _ c; have r := orth p (by omega) _ b _ d
+  have lim := ctends_to.mul _ _ _ _ l r
+  have id : complex.mul (cmat.id (y/m p) (x/m p)) (cmat.id (y%m p) (x%m p))=cmat.id y x
+    rw [cmat.block_id (m p) y x]
+    by_cases e : y/m p=x/m p
+    · rw [if_pos e]; unfold cmat.id; rw [if_pos e,complex.one_mul]
+    rw [if_neg e]; unfold cmat.id; rw [if_neg e,complex.zero_mul]
+  have step : ∀ t, amp.moment (fg.pi_card (k t) (p+1)) (galg.pi_tensor (k t) (q t) (p+1)) (amp.tensor_values m (k t) (W t) (p+1)) x y=
+      complex.mul (amp.moment (fg.pi_card (k t) p) (galg.pi_tensor (k t) (q t) p) (amp.tensor_values m (k t) (W t) p) (x/m p) (y/m p)) (amp.moment (k t p) (q t p) (W t p) (x%m p) (y%m p))
+    intro t; exact amp.moment.tensor m (k t) (q t) (W t) p (pos p (by omega) t) x y
+  rw [id] at lim; simp only [step]; exact lim

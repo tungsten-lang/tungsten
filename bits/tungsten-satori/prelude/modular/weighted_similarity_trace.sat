@@ -1,0 +1,36 @@
+-- Simultaneously transport a trace weight and a displacement
+-- from identity. Only equality on the matrix index set is used.
+import modular.trailing_block_adjoint
+import modular.schur_commutant
+import algebra.trace_charpoly
+
++ cmat.in_basis.shift (n : ℕ) (M g : ℕ → ℕ → ℂ) (reg : cmat.det n M≠complex.zero) :
+    cmat.eq_on n (cmat.mul n (dsnear.mat_sub (cmat.in_basis n M g) cmat.id) M)
+      (cmat.mul n M (dsnear.mat_sub g cmat.id))
+  have a := cmat.in_basis.intertwines n M g reg
+  intro i hi j hj
+  rw [dsnear.sub_mul,dsnear.mul_sub,cmat.mul_id_left n M i j hi,cmat.mul_id_right n M i j hj,a i hi j hj]
+
++ cmat.in_basis.trace_shift (n : ℕ) (M g : ℕ → ℕ → ℂ) (reg : cmat.det n M≠complex.zero) :
+    cmat.trace n (dsnear.mat_sub (cmat.in_basis n M g) cmat.id)=cmat.trace n (dsnear.mat_sub g cmat.id)
+  exact cmat.trace_eq_of_sim n _ M _ reg (cmat.in_basis.shift n M g reg)
+
++ cmat.in_basis.weighted_shift (n : ℕ) (M g L D : ℕ → ℕ → ℂ) (reg : cmat.det n M≠complex.zero)
+    (act : cmat.eq_on n (cmat.mul n M D) (cmat.mul n L M)) :
+    cmat.trace n (cmat.mul n L (dsnear.mat_sub (cmat.in_basis n M g) cmat.id))=
+    cmat.trace n (cmat.mul n D (dsnear.mat_sub g cmat.id))
+  have t := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n L) (cmat.in_basis.shift n M g reg)
+  have b := cmat.mul_eq_on n _ _ _ _ act (cmat.eq_on_refl n (dsnear.mat_sub g cmat.id))
+  apply cmat.trace_eq_of_sim n _ M _ reg
+  intro i hi j hj
+  rw [cmat.mul_assoc n L _ M,t i hi j hj,←cmat.mul_assoc n L M _,←b i hi j hj,cmat.mul_assoc]
+
++ cuwa.string_block.trace (n b k : ℕ) (g : ℕ → ℕ → ℂ) (le : b≤n) (v : cuwa.string_block n b k g) :
+    cmat.trace n (dsnear.mat_sub g cmat.id)=cmat.trace b (dsnear.mat_sub g cmat.id)
+  unfold cmat.trace; apply csum.shorter b n _ le
+  intro i hi h
+  have no : ¬cuwa.string_order b k i i
+    intro t; obtain u | ⟨x,y⟩ := t
+    · omega
+    omega
+  unfold dsnear.mat_sub; rw [v i hi i hi no,complex.sub_self]

@@ -1,0 +1,53 @@
+-- Left composition by an identity-position element permutes the full
+-- fiber, including all terms outside the Bessel subgroup.
+import modular.poincare_translate
+import modular.sampled_column_pair
+import modular.quadrature_transport
+
++ amp.period.stabilizer (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (O : ℕ → ℕ → ℕ → α → Prop) (p : amp.positions N e r v n D one mul inv O)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (i j s : ℕ) (hi : i<n) (hj : j<n) (hs : s<N)
+    (C : β → Prop) (W : β → ℂ) (y : β) (B : ℝ)
+    (h : cfam_abs (fun a => O i s j a ∧ C (pull a y)) (fun a => W (pull a y)) B)
+    (u : α) (hu : O i e i u) :
+    amp.period (O i s j) pull C W (pull u y)=amp.period (O i s j) pull C W y
+  have du := p.carrier i hi e G.one_lt i hi u hu
+  have d := p.carrier i hi s hs j hj
+  have perm : ∀ t a, O i e i t → O i s j a → O i s j (mul t a)
+    intro t a ht ha
+    have b := p.compose i hi e G.one_lt i hi s hs j hj t a ht ha
+    rw [G.one_mul s hs] at b; exact b
+  have iv := p.inverse i hi e G.one_lt i hi u hu
+  rw [FinGroup.inv_one N e r v G] at iv
+  have onto : ∀ a, O i s j a → ∃ b, O i s j b ∧ mul u b=a
+    intro a ha
+    refine ⟨mul (inv u) a,perm _ _ iv ha,?_⟩
+    rw [←g.assoc _ _ _ du (g.inv_in _ du) (d a ha),g.mul_inv _ du,g.one_mul _ (d a ha)]
+  have inj : ∀ a b, O i s j a → O i s j b → mul u a=mul u b → a=b
+    intro a b ha hb; exact cspa.cancel_left _ _ _ _ g u a b du (d a ha) (d b hb)
+  have z := amp.period.reindex (O i s j) (O i s j) pull C W (pull u y) y (mul u) (fun a ha => perm u a hu ha) inj onto (fun a ha => act u a du (d a ha) y) B h
+  exact z.symm
+
+-- Both factors are stabilizer invariant. A common nonzero multiplier
+-- of all quadrature weights cancels before applying the mean.
++ amp.pair.unselected (m x : ℕ) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (U : α → Prop) (pull : α → β → β) (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ)
+    (ν : ℂ) (nz : ν≠complex.zero) (V : β → ℂ)
+    (hit : ∀ t, ∀ i<k t, cfam_sum U (fun a => amp.indicator (C (x/m)) (pull a (Y t i))) complex.one)
+    (source : ∀ a, U a → ∀ y, W (pull a y) (x%m)=W y (x%m))
+    (period : ∀ a, U a → ∀ y, V (pull a y)=V y) :
+    amp.pair m x W C k (fun t i => amp.select U pull (C (x/m)) (Y t i))
+      (fun t i => complex.mul ν (q t i)) ν V=
+    ltest.mean (fun t => csum (k t) (fun i =>
+      complex.mul (q t i) (complex.mul (W (Y t i) (x%m)) (complex.conj (V (Y t i))))))
+  unfold amp.pair
+  congr 1; funext t; rw [←csum.scale_left]; apply csum.congr; intro i hi
+  set u := choice (fun a => U a ∧ C (x/m) (pull a (Y t i))) with hu
+  have b : U u ∧ C (x/m) (pull u (Y t i))
+    rw [hu]; exact choice.spec _ (amp.indicator.hits U pull (C (x/m)) (Y t i) (hit t i hi))
+  unfold amp.pair_value amp.select
+  rw [←hu,source u b.1,period u b.1]
+  unfold amp.indicator; rw [if_pos b.2,complex.one_mul]
+  rw [←complex.mul_assoc,←complex.mul_assoc,←complex.mul_assoc,complex.inv_mul_cancel ν nz,complex.one_mul,complex.mul_assoc]

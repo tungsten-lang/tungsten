@@ -1,0 +1,83 @@
+-- The Laplace pair uses total functions. Extend the matrix
+-- actions by the identity away from the Bessel subgroup.
+import modular.indefinite_basis_change
+
+-> bframe.read (d k : ℕ) (N : ℝ) (g : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  if bframe.member d k N g then g else cmat.id
+
+-> bframe.product (d k : ℕ) (N : ℝ) (g r : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul (d+(2*k+2)) (bframe.read d k N g) (bframe.read d k N r)
+
+-> bframe.first (d k : ℕ) (N : ℝ) (U g : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.in_basis (d+(2*k+2)) (cmat.block_diag d cmat.id U) (bframe.read d k N g)
+
+-> bframe.character (d k : ℕ) (N : ℝ) (p : ℂ) (g : ℕ → ℕ → ℂ) : ℂ :=
+  bframe.phase d k p (bframe.read d k N g)
+
++ bframe.read.eq (d k : ℕ) (N : ℝ) (g : ℕ → ℕ → ℂ) (h : bframe.member d k N g) :
+    bframe.read d k N g=g
+  unfold bframe.read; rw [if_pos h]
+
++ bframe.read.member (d k : ℕ) (N : ℝ) (g : ℕ → ℕ → ℂ) :
+    bframe.member d k N (bframe.read d k N g)
+  by_cases h : bframe.member d k N g
+  · rw [bframe.read.eq d k N g h]; exact h
+  unfold bframe.read; rw [if_neg h]; exact bframe.member.one d k N
+
++ bframe.read.product (d k : ℕ) (N : ℝ) (g r : ℕ → ℕ → ℂ) :
+    bframe.read d k N (bframe.product d k N g r)=cmat.mul (d+(2*k+2)) (bframe.read d k N g) (bframe.read d k N r)
+  unfold bframe.product
+  exact bframe.read.eq d k N _ (bframe.member.mul d k N _ _ (bframe.read.member d k N g) (bframe.read.member d k N r))
+
++ bframe.read.one (d k : ℕ) (N : ℝ) : bframe.read d k N cmat.id=cmat.id
+  exact bframe.read.eq d k N _ (bframe.member.one d k N)
+
++ bframe.read.unitary (d k : ℕ) (N : ℝ) (g : ℕ → ℕ → ℂ) :
+    cmat.is_indef_unitary (d+1) (fun _ => 1) (bframe.read d k N g)
+  have e : cmat.diag_real (fun _ => 1)=cmat.id
+    funext i; funext j; unfold cmat.diag_real cmat.id; rw [complex.of_real_one]
+  unfold cmat.is_indef_unitary; rw [e]; exact (bframe.read.member d k N g).head
+
++ bframe.read.mul (d k : ℕ) (N : ℝ) (g r : ℕ → ℕ → ℂ) :
+    cmat.eq_on (d+1) (bframe.read d k N (bframe.product d k N g r))
+      (cmat.mul (d+1) (bframe.read d k N g) (bframe.read d k N r))
+  rw [bframe.read.product]
+  exact cuwa.string_block.project (d+(2*k+2)) (d+1) k (by omega) _ _ (bframe.read.member d k N g).shape (bframe.read.member d k N r).shape
+
++ bframe.character.mul (d k : ℕ) (N : ℝ) (p : ℂ) (g r : ℕ → ℕ → ℂ) :
+    bframe.character d k N p (bframe.product d k N g r)=complex.add (bframe.character d k N p g) (bframe.character d k N p r)
+  unfold bframe.character; rw [bframe.read.product]
+  exact bframe.phase.mul d k p _ _ (bframe.read.member d k N g).shape (bframe.read.member d k N r).shape
++ bframe.first.mul (d k : ℕ) (N : ℝ) (U g r : ℕ → ℕ → ℂ)
+    (reg : cmat.det (d+(2*k+2)) (cmat.block_diag d cmat.id U)≠complex.zero) :
+    cmat.eq_on (d+(2*k+2)) (bframe.first d k N U (bframe.product d k N g r))
+      (cmat.mul (d+(2*k+2)) (bframe.first d k N U g) (bframe.first d k N U r))
+  unfold bframe.first; rw [bframe.read.product]
+  apply cmat.in_basis.product _ _ _ _ _ reg
+  exact cmat.eq_on_refl _ _
+
++ bframe.first.one (d k : ℕ) (N : ℝ) (U : ℕ → ℕ → ℂ)
+    (reg : cmat.det (d+(2*k+2)) (cmat.block_diag d cmat.id U)≠complex.zero) :
+    cmat.eq_on (d+(2*k+2)) (bframe.first d k N U cmat.id) cmat.id
+  unfold bframe.first; rw [bframe.read.one]
+  exact cmat.in_basis.one _ _ cmat.id reg (cmat.eq_on_refl (d+(2*k+2)) cmat.id)
+
++ bframe.first.unitary (d k : ℕ) (N : ℝ) (s : ℕ → ℝ) (U g : ℕ → ℕ → ℂ)
+    (reg : cmat.det (d+(2*k+2)) (cmat.block_diag d cmat.id U)≠complex.zero)
+    (gram : cmat.eq_on (d+(2*k+2))
+      (cmat.cross_gram (d+(2*k+2)) (cmat.diag_real s) (cmat.block_diag d cmat.id U) (cmat.block_diag d cmat.id U)) (bframe.metric d k N)) :
+    cmat.is_indef_unitary (d+(2*k+2)) s (bframe.first d k N U g)
+  exact cmat.in_basis.isometry _ _ _ _ (bframe.read d k N g) reg gram (bframe.read.member d k N g).unit
+
++ bframe.first.embedding (d k : ℕ) (N : ℝ) (U g : ℕ → ℕ → ℂ)
+    (reg : cmat.det (d+(2*k+2)) (cmat.block_diag d cmat.id U)≠complex.zero)
+    (u : cmat.is_two_sided_unitary d g) :
+    ∃ x, cmat.eq_on (d+(2*k+2)) (dsnear.mat_sub (bframe.first d k N U x) cmat.id)
+        (btwo.embed_block d (fun t => t) (dsnear.mat_sub g cmat.id)) ∧
+      cmat.eq_on (d+1) (dsnear.mat_sub (bframe.read d k N x) cmat.id)
+        (btwo.embed_block d (fun t => t) (dsnear.mat_sub g cmat.id))
+  refine ⟨cmat.block_diag d g cmat.id,?_⟩
+  unfold bframe.first; rw [bframe.read.eq _ _ _ _ (bframe.member.prefix d k N g u.1)]
+  constructor
+  · exact bframe.prefix.shift d (2*k+2) U g reg
+  intro i hi j hj; exact btwo.embed_block.shift d g i j

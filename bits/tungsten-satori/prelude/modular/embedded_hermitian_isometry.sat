@@ -1,0 +1,42 @@
+-- The metric may be indefinite. Only its entries must be
+-- fixed by the extension of the chosen CM embedding.
+import modular.bessel_graph_translates
+import modular.bessel_matrix_inverse
+
++ cmat.det_of_inverse_product (n : ℕ) (A B : ℕ → ℕ → ℂ)
+    (e : cmat.eq_on n (cmat.mul n A B) cmat.id) : cmat.det n A≠complex.zero
+  have t := cmat.det_congr n (cmat.mul n A B) cmat.id e
+  intro z; rw [cmat.det_mul,z,complex.zero_mul,cmat.det_id] at t; exact complex.one_ne_zero t.symm
+
++ cmat.unitary_of_mapped_gram (n : ℕ) (f : ℂ → ℂ) (aut : cfield_aut f) (H A U : ℕ → ℕ → ℂ)
+    (fixed : ∀ i<n, ∀ j<n, f (H i j)=H i j) (unit : cmat.is_unitary n H A)
+    (v : cmat.eq_on n (cmat.map f A) U) (w : cmat.eq_on n (cmat.map f (cmat.adj A)) (cmat.adj U)) :
+    cmat.is_unitary n H U
+  have a := cmat.mul_eq_on n _ _ (cmat.map f H) H w fixed
+  have b := cmat.mul_eq_on n _ _ _ _ a v
+  rw [←cmat.map_mul f aut,←cmat.map_mul f aut] at b
+  intro i hi j hj; rw [←b i hi j hj]
+  unfold cmat.map; rw [unit i hi j hj,fixed i hi j hj]
+
++ ckgp.emb_fam.metric (d N n : ℕ) (ok : ctp.field_ok d N) (t : ℕ) (ht : t<euler_totient N)
+    (H A : ℕ → ℕ → ℂ) (fixed : ∀ i<n, ∀ j<n, cm_gal_aut d N (ctp.place N t) (H i j)=H i j)
+    (a : cmat.entries_in (cm_field d N) n A) (unit : cmat.is_unitary n H A) :
+    cmat.is_unitary n H (ckgp.emb_fam d N A t)
+  apply cmat.unitary_of_mapped_gram n (cm_gal_aut d N (ctp.place N t)) (ctp.emb_aut d N t ok ht) H A _ fixed unit
+  · intro i hi j hj; exact (ctp.emb_eq_aut d N t ok ht _ (a i hi j hj)).symm
+  intro i hi j hj
+  have mem := cm_field.conj_closed d N ok.prime ok.d4 ok.N1_pos ok.not_dvd _ (a j hj i hi)
+  unfold cmat.map cmat.adj ckgp.emb_fam
+  rw [←ctp.emb_eq_aut d N t ok ht _ mem,clus.emb_conj d N t ok ht _ (a j hj i hi)]
++ bgraph.compact.metric (b s k : ℕ) (H : ℕ → ℕ → ℂ) (sum : fher.summand b s H)
+    (U : ℕ → ℕ → ℂ) (u : cmat.is_unitary b cmat.id U) :
+    let A := cmat.block_diag b (cmat.adj U) cmat.id in
+    cmat.det (b+s) A≠complex.zero ∧ cuwa.string_block (b+s) b k A ∧ cmat.is_unitary (b+s) H A
+  have h := bgraph.compact b s k U u
+  refine ⟨cmat.det_of_inverse_product (b+s) _ _ h.2,h.1,?_⟩
+  have a := cmat.unitary_adj_mul_eq_id b U u
+  have v : cm_adelic.left_unitary b (fun _ => cmat.adj U)
+    intro w; have z : cmat.adj (cmat.adj U)=U := by funext i; funext j; rw [cmat.adj_adj]
+    rw [z]
+    exact cmat.right_inverse_of_left b U (cmat.adj U) a
+  exact cuwa.border.gram b s H (fun _ => cmat.adj U) v sum (fun _ => 0)

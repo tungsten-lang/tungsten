@@ -1,0 +1,11 @@
+import algebra.orbit_prime_support
+
+#axioms FinAction.fixed_multiple
+#axioms FinAction.fixed_coprime
+#axioms fin_sub.nth_rank
+#axioms FinSubgroup.pow_card
+#axioms FinAction.orbit_prime_support
+#axioms interval_action.list
+#axioms interval_action.image
+#axioms interval_action.prime_support
+#axioms transversal.orbit_prime_support

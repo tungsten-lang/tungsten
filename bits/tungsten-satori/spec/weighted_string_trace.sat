@@ -1,0 +1,5 @@
+import modular.weighted_string_trace
+
+#axioms bframe.band.early
+#axioms bframe.imag.sum
+#axioms bframe.band.trace

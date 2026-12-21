@@ -1,0 +1,7 @@
+import modular.finite_isotropic_sum
+
+#axioms finlim.common
+#axioms finlim.table_exists
+#axioms finlim.total_eq
+#axioms finlim.table_shift
+#axioms finlim.total_eigen

@@ -1,0 +1,40 @@
+-- Each point has its own threshold. No common bound on the entire
+-- domain and no cardinality assumption are needed to move a list.
+import finite_transversal
+
+-> transversal.eventual (X : α → Prop) (Y : β → Prop) (F : ℕ → α → β) : Prop :=
+  ∀ x, X x → ∃ y, Y y ∧ ∃ M : ℕ, ∀ n : ℕ, M<n → F n x=y
+
++ transversal.transfer (X : α → Prop) (Y : β → Prop) (F : ℕ → α → β) (G : ℕ → β → α)
+    (left : ∀ n x, G n (F n x)=x) (right : ∀ n y, F n (G n y)=y)
+    (to : transversal.eventual X Y F) (back : transversal.eventual Y X G)
+    (k : ℕ) (ex : ∃ r : ℕ → α, transversal X (fun a b => a=b) k r) :
+    ∃ s : ℕ → β, transversal Y (fun a b => a=b) k s
+  obtain ⟨r,ok,inj,onto⟩ := ex
+  set P := fun (i : ℕ) (y : β) => Y y ∧ ∃ M : ℕ, ∀ n : ℕ, M<n → F n (r i)=y with hP
+  set s := fun i => choice (P i) with hs
+  have each : ∀ i<k, Y (s i) ∧ ∃ M : ℕ, ∀ n : ℕ, M<n → F n (r i)=s i
+    intro i hi; have a : P i (s i)
+      rw [hs]; apply choice.spec; rw [hP]; exact to _ (ok i hi)
+    rw [hP] at a; exact a
+  refine ⟨s,fun i hi => (each i hi).1,?_,?_⟩
+  · intro i hi j hj eq
+    obtain ⟨M,a⟩ := (each i hi).2
+    obtain ⟨N,b⟩ := (each j hj).2
+    apply inj i hi j hj
+    rw [←left (M+N+1) (r i),←left (M+N+1) (r j),a (M+N+1) (by omega),b (M+N+1) (by omega),eq]
+  · intro y hy
+    obtain ⟨x,hx,M,a⟩ := back y hy
+    obtain ⟨i,hi,eq⟩ := onto x hx
+    obtain ⟨N,b⟩ := (each i hi).2
+    refine ⟨i,hi,?_⟩
+    rw [←b (M+N+1) (by omega),eq,←a (M+N+1) (by omega),right]
+
++ transversal.sizes (X : α → Prop) (Y : β → Prop) (F : ℕ → α → β) (G : ℕ → β → α)
+    (left : ∀ n x, G n (F n x)=x) (right : ∀ n y, F n (G n y)=y)
+    (to : transversal.eventual X Y F) (back : transversal.eventual Y X G) :
+    (fun k => ∃ r : ℕ → α, transversal X (fun a b => a=b) k r)=
+      (fun k => ∃ s : ℕ → β, transversal Y (fun a b => a=b) k s)
+  funext k; constructor
+  · exact transversal.transfer X Y F G left right to back k
+  · exact transversal.transfer Y X G F right left back to k

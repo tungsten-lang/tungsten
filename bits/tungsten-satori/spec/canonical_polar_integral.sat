@@ -1,0 +1,5 @@
+import modular.canonical_polar_integral
+
+#axioms dsnear.polar.congr
+#axioms dsnear.polar.agree
+#axioms dsnear.polar.integral.spec

@@ -1,0 +1,25 @@
+-- Concrete local factors associated to a signed Bessel basis.
+import modular.bessel_two_factor_pair
+import modular.local_laplace_pair
+
+-> bframe.pair (d k : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (a : ℕ) (N : ℝ) (p : ℂ)
+    (U : ℕ → ℕ → ℂ) (B β : ℝ) (gap : ℕ) : LaplacePair (ℕ → ℕ → ℂ) :=
+  LaplacePair.build cmat.id (bframe.product d k N) d (2*k+2) (d+1) s l d a (bframe.first d k N U)
+    (bframe.read d k N) (fun i => i) (bframe.character d k N p) B β gap
+
+-> bframe.separated (n m : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (β : ℝ) (gap : ℕ) : Prop :=
+  (10 : ℝ)^12≤β ∧ (∃ ε : ℕ → ℤ, s=(fun i => (ε i : ℝ)) ∧ orb.has_gap n ε l gap) ∧
+  (10 : ℝ)^30*(LaplacePair.time n m β*LaplacePair.time n m β*LaplacePair.time n m β)≤(gap : ℝ)
+
++ bframe.pair.factors (d k : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (a : ℕ) (N : ℝ) (p : ℂ)
+    (U : ℕ → ℕ → ℂ) (B β : ℝ) (gap : ℕ)
+    (steep : btwo.is_steep d (2*k+2) s (dsnear.lowest_k_type (d+(2*k+2)) s l) B)
+    (basis : bframe.basis k (fun i => dsnear.lowest_k_type (d+(2*k+2)) s l (d+i)) (a : ℤ) N p U)
+    (nz : complex.of_real N≠complex.zero) (large : 1≤B) (sep : bframe.separated (d+(2*k+2)) (d+1) s l β gap) :
+    LaplacePair.local_factors (bframe.pair d k s l a N p U B β gap) d a l
+  have h := bframe.basis.two_factor d k s (dsnear.lowest_k_type (d+(2*k+2)) s l) B a N p U steep basis nz
+  have e : bframe.head_weight d (a : ℤ)=(fun i => if i=d then (a : ℤ) else 0)
+    funext i; unfold bframe.head_weight; trivial
+  rw [e] at h
+  unfold bframe.pair
+  exact LaplacePair.build.factors cmat.id (bframe.product d k N) d (2*k+2) (d+1) s l d a (bframe.first d k N U) (bframe.read d k N) (fun i => i) (bframe.character d k N p) B β gap (by omega) (by omega) large sep.1 sep.2.1 sep.2.2 h

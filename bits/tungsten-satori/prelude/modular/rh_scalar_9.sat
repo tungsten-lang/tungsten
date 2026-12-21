@@ -1,0 +1,242 @@
+import modular.rh_scalar_8
+
+-- SECTION 7: THE CANONICAL SCALARS.  κ(γ) κ(γ⁻¹) = 1 for c = c(γ), c' = c(γ⁻¹), and the p-unit property of c(γ).
+-- ====================================================================================
+
+-- A common denominator of γ and γ†.
++ cwsc.common_den (N0 d s n : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℕ → ℂ) (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) :
+    ∃ D : ℕ, 1 ≤ D ∧ (∀ i < n, ∀ k < n, cm_adelic.clears D (fun _ => γ i k)) ∧ (∀ i < n, ∀ k < n, cm_adelic.clears D (fun _ => cmat.adj γ i k))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hEd := cwte.adj_field d (cm_N1 N0 s) n hF γ hE
+  have g1 := cwop.ginv_clear d (cm_N1 N0 s) n hF (fun _ => γ) (cwte.rep_const d (cm_N1 N0 s) n hF γ hE)
+  obtain ⟨D1, h1, c1⟩ := g1
+  have g2 := cwop.ginv_clear d (cm_N1 N0 s) n hF (fun _ => cmat.adj γ) (cwte.rep_const d (cm_N1 N0 s) n hF (cmat.adj γ) hEd)
+  obtain ⟨D2, h2, c2⟩ := g2
+  refine ⟨D1 * D2, by nlinarith, ?_, ?_⟩
+  · intro i hi k hk
+    have c := cwop.clears_mul D2 D1 _ (c2 i hi k hk)
+    rw [mul_comm.nat D2 D1] at c
+    intro p w pw
+    have cc := c p w pw
+    unfold ccpa.ginv at cc
+    rw [clus.adj_adj] at cc
+    exact cc
+  · intro i hi k hk
+    have c := cwop.clears_mul D1 D2 _ (c1 i hi k hk)
+    intro p w pw
+    have cc := c p w pw
+    unfold ccpa.ginv at cc
+    exact cc
+
++ cwsc.alg_real (L m1 m2 La r1 r2 : ℝ) (h1 : m1 * La = L) (h2 : m2 * La = L) (s1 : r1 * r1 * m1 = 1) (s2 : r2 * r2 * m2 = 1)
+    (p1 : 0 < r1) (p2 : 0 < r2) (pL : 0 ≤ L) (pa : 0 ≤ La) : L * (r1 * r2) = La
+  have sq : (L * (r1 * r2)) * (L * (r1 * r2)) = La * La
+    linear_combination (-(r1 * r1 * r2 * r2 * L)) * h2 + (-(r1 * r1 * r2 * r2 * m2 * La)) * h1 + (La * La * r2 * r2 * m2) * s1 + (La * La) * s2
+  have r12 : 0 ≤ r1 * r2 := by nlinarith
+  have nn : 0 ≤ L * (r1 * r2) := by nlinarith
+  have f : (L * (r1 * r2) - La) * (L * (r1 * r2) + La) = 0
+    linear_combination sq
+  have c := (mul_eq_zero.real _ _).mp f
+  obtain h | h := c
+  · linarith
+  · nlinarith
+
+-- κ(γ) κ(γ⁻¹) = 1 WITH THE CANONICAL SCALARS c(γ), c(γ⁻¹) (γ rational unitary, Θ_vac ≢ 0, any source systems).
++ cwsc.kappa_inverse (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (K K' : ℕ) (u u' : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (hus : cwop.sources d (cm_N1 N0 s) n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u)
+    (hus' : cwop.sources d (cm_N1 N0 s) n (fun _ => cmat.adj γ) (cm_adelic.vacuum d (cm_N1 N0 s) n) K' u') (κ κ' : ℂ)
+    (hκ : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => γ) (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)) K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul κ (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y))
+    (hκ' : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => cmat.adj γ) (cwsc.scalar d (cm_N1 N0 s) n (fun _ => cmat.adj γ)) K' u' (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul κ' (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => cmat.adj γ) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y))
+    (y0 : ℕ → ℂ) (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) :
+    complex.mul κ κ' = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hEd := cwte.adj_field d (cm_N1 N0 s) n hF γ hE
+  have hud := cmat.unitary_adjoint n γ hu
+  have unit := cwte.unit n γ hu
+  have unit' := cwte.unit n (cmat.adj γ) hud
+  have hgr := cwte.rep_const d (cm_N1 N0 s) n hF γ hE
+  have hgr' := cwte.rep_const d (cm_N1 N0 s) n hF (cmat.adj γ) hEd
+  have cd := cwsc.common_den N0 d s n hP γ hE
+  obtain ⟨D, hD, hγD, hγD'⟩ := cd
+  have hγD'' : ∀ i < n, ∀ k < n, cm_adelic.clears D (fun _ => cmat.adj (cmat.adj γ) i k)
+    rw [clus.adj_adj]
+    exact hγD
+  have reps := cfi.scalar_representatives_sized N0 d s n D hP hD
+  obtain ⟨yy, gam, ry, rg⟩ := reps
+  have fib1 := cwsc.index_fiber N0 d s n D hP hD γ hu hE hγD' _ gam rg
+  have fib2 := cwsc.index_fiber N0 d s n D hP hD (cmat.adj γ) hud hEd hγD'' _ gam rg
+  rw [clus.adj_adj] at fib2
+  have kp1 := cwsc.kappa_product N0 d s n D hP hn hD γ hu hE hγD hγD' _ gam rg (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)) (cwsc.scalar d (cm_N1 N0 s) n (fun _ => cmat.adj γ)) K K' u u' hus hus' κ κ' hκ hκ' y0 h0
+  have hus2 : cwop.sources d (cm_N1 N0 s) n (fun _ => cmat.adj (cmat.adj γ)) (cm_adelic.vacuum d (cm_N1 N0 s) n) K u
+    rw [clus.adj_adj]
+    exact hus
+  have hκ2 : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n (fun _ => cmat.adj (cmat.adj γ)) (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)) K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul κ (ctd.theta d (cm_N1 N0 s) n (clus.act n (fun _ => cmat.adj (cmat.adj γ)) (cm_adelic.vacuum d (cm_N1 N0 s) n)) y)
+    rw [clus.adj_adj]
+    exact hκ
+  have kp2 := cwsc.kappa_product N0 d s n D hP hn hD (cmat.adj γ) hud hEd hγD' hγD'' _ gam rg (cwsc.scalar d (cm_N1 N0 s) n (fun _ => cmat.adj γ)) (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)) K' K u' u hus' hus2 κ' κ hκ' hκ2 y0 h0
+  have sc1 := cwsc.scalar_ne_zero N0 d s n hP (fun _ => γ) unit hgr
+  have sc2 := cwsc.scalar_ne_zero N0 d s n hP (fun _ => cmat.adj γ) unit' hgr'
+  have ka := cwsc.kappa_ne_zero N0 d s n hP hn (fun _ => γ) unit hgr _ sc1 K u hus κ hκ y0 h0
+  have kb := cwsc.kappa_ne_zero N0 d s n hP hn (fun _ => cmat.adj γ) unit' hgr' _ sc2 K' u' hus' κ' hκ' y0 h0
+  have kk := complex.mul_ne_zero κ κ' ka kb
+  -- the two counts agree
+  have ec : complex.mul (complex.of_real ((ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n γ (gam j))) : ℕ) : ℝ)) (complex.mul κ κ') = complex.mul (complex.of_real ((ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) (gam j))) : ℕ) : ℝ)) (complex.mul κ κ')
+    have t1 : complex.mul (complex.of_real ((ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n γ (gam j))) : ℕ) : ℝ)) (complex.mul κ κ') = complex.mul (complex.mul κ κ') (complex.of_real ((ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n γ (gam j))) : ℕ) : ℝ)) := by ring
+    have t2 : complex.mul (complex.of_real ((ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) (gam j))) : ℕ) : ℝ)) (complex.mul κ κ') = complex.mul (complex.mul κ' κ) (complex.of_real ((ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n (cmat.adj γ) (gam j))) : ℕ) : ℝ)) := by ring
+    rw [t1, t2, kp1, kp2]
+    ring
+  have eqc := cwsc.alg_cancel _ _ _ kk ec
+  have eqn := (cast_inj.real _ _).mp (complex.of_real_inj _ _ eqc)
+  rw [← eqn] at fib1
+  -- real arithmetic with the canonical scalars
+  have sp1 := cwsc.scalar_spec N0 d s n hP (fun _ => γ) unit hgr
+  obtain ⟨r1, hr1, he1, hs1⟩ := sp1
+  have sp2 := cwsc.scalar_spec N0 d s n hP (fun _ => cmat.adj γ) unit' hgr'
+  obtain ⟨r2, hr2, he2, hs2⟩ := sp2
+  have f1r : ((cwsc.index d (cm_N1 N0 s) n (fun _ => γ) : ℕ) : ℝ) * ((ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n γ (gam j))) : ℕ) : ℝ) = ((D ^ (2 * euler_totient (cm_N1 N0 s) * n) : ℕ) : ℝ)
+    rw [← cast_mul.real, fib1]
+  have f2r : ((cwsc.index d (cm_N1 N0 s) n (fun _ => cmat.adj γ) : ℕ) : ℝ) * ((ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n γ (gam j))) : ℕ) : ℝ) = ((D ^ (2 * euler_totient (cm_N1 N0 s) * n) : ℕ) : ℝ)
+    rw [← cast_mul.real, fib2]
+  have pL : (0 : ℝ) ≤ ((D ^ (2 * euler_totient (cm_N1 N0 s) * n) : ℕ) : ℝ) := cast_nonneg.real _
+  have pa : (0 : ℝ) ≤ ((ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n γ (gam j))) : ℕ) : ℝ) := cast_nonneg.real _
+  have ar := cwsc.alg_real _ _ _ _ r1 r2 f1r f2r hs1 hs2 hr1 hr2 pL pa
+  rw [he1, he2, ← complex.of_real_mul, ← complex.of_real_mul, ar] at kp1
+  -- the count is non-zero
+  have Lg := ctd.lattice_subgroup d (cm_N1 N0 s) n hF
+  have Sg := ctd.star_lattice_subgroup d (cm_N1 N0 s) n hF (ccm_box.den D)
+  have ex := ctd.rep_system.exists_mem_iff_eq _ _ _ gam Lg Sg rg
+  obtain ⟨i0, hi0, hiff⟩ := ex
+  have cne : complex.of_real ((ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n γ (gam j))) : ℕ) : ℝ) ≠ complex.zero
+    intro z
+    have z2 : complex.of_real ((ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n γ (gam j))) : ℕ) : ℝ) = complex.of_real 0
+      rw [z]
+      apply complex.ext <;> simp
+    have z3 := complex.of_real_inj _ _ z2
+    rw [z3, mul_zero.real] at f2r
+    have z4 : (D ^ (2 * euler_totient (cm_N1 N0 s) * n) : ℕ) = 0
+      have c0 : ((D ^ (2 * euler_totient (cm_N1 N0 s) * n) : ℕ) : ℝ) = ((0 : ℕ) : ℝ)
+        rw [← f2r]
+        norm_num
+      exact (cast_inj.real _ _).mp c0
+    omega
+  have fin : complex.mul (complex.mul κ κ') (complex.of_real ((ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n γ (gam j))) : ℕ) : ℝ)) = complex.mul complex.one (complex.of_real ((ccm_count (D ^ (2 * euler_totient (cm_N1 N0 s) * n)) (fun j => ctd.lattice d (cm_N1 N0 s) n (clus.vec n γ (gam j))) : ℕ) : ℝ))
+    rw [kp1, complex.one_mul]
+  exact cwsc.alg_cancel _ _ _ cne fin
+
+-- THE p-UNIT PROPERTY (Lean `norm_finMultiplier_eq_one`, rational unitary γ): if D γ and D γ† are integral with p ∤ D, then
+-- p ∤ [Λ : Λ ∩ γΛ] and v(c(γ)) = 1 at every p-adic place v.
++ cwsc.index_not_dvd (N0 d s n D p : ℕ) (hP : cm_params N0 d) (hD : 1 ≤ D) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (hγD' : ∀ i < n, ∀ k < n, cm_adelic.clears D (fun _ => cmat.adj γ i k))
+    (hp : is_prime_nat p) (hpD : ¬ p ∣ D) : ¬ p ∣ cwsc.index d (cm_N1 N0 s) n (fun _ => γ)
+  have reps := cfi.scalar_representatives_sized N0 d s n D hP hD
+  obtain ⟨yy, gam, ry, rg⟩ := reps
+  have fib := cwsc.index_fiber N0 d s n D hP hD γ hu hE hγD' _ gam rg
+  have np := prime_not_dvd_pow p D (2 * euler_totient (cm_N1 N0 s) * n) hp hpD
+  intro h
+  apply np
+  rw [← fib]
+  have p0 : 0 < p
+    have h2 := hp.1
+    omega
+  exact dvd.mul_right_nat p _ _ p0 h
+
++ cwsc.scalar_padic_unit (N0 d s n D p : ℕ) (hP : cm_params N0 d) (hD : 1 ≤ D) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j)) (hγD' : ∀ i < n, ∀ k < n, cm_adelic.clears D (fun _ => cmat.adj γ i k))
+    (hpD : ¬ p ∣ D) (v : ℂ → ℝ) (hv : cpadic_place p v) : v (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)) = 1
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have unit := cwte.unit n γ hu
+  have hgr := cwte.rep_const d (cm_N1 N0 s) n hF γ hE
+  have nd := cwsc.index_not_dvd N0 d s n D p hP hD γ hu hE hγD' hv.1 hpD
+  have ip := cwsc.index_pos N0 d s n hP (fun _ => γ) unit hgr
+  have vm := cpadic_place.nat_unit p v hv (cwsc.index d (cm_N1 N0 s) n (fun _ => γ)) (by omega) nd
+  have sp := cwsc.scalar_spec N0 d s n hP (fun _ => γ) unit hgr
+  obtain ⟨r, hr, he, hs⟩ := sp
+  rw [he]
+  have e1 : complex.mul (complex.mul (complex.of_real r) (complex.of_real r)) (complex.of_real ((cwsc.index d (cm_N1 N0 s) n (fun _ => γ) : ℕ) : ℝ)) = complex.one
+    rw [← complex.of_real_mul, ← complex.of_real_mul, hs, complex.of_real_one]
+  have e2 := cpadic_place.one p v hv
+  rw [← e1, cpadic_place.mul p v hv, cpadic_place.mul p v hv, vm, mul_one.real] at e2
+  have nn := cpadic_place.nonneg p v hv (complex.of_real r)
+  nlinarith
+
+-- D = p^a D' with p ∤ D'.
++ cwsc.strip_p (p : ℕ) (hp : is_prime_nat p) : ∀ m D : ℕ, D ≤ m → 1 ≤ D → ∃ a D' : ℕ, D = p ^ a * D' ∧ ¬ p ∣ D' ∧ 1 ≤ D'
+  have p2 := hp.1
+  intro m
+  induction m with D0 hD0 h10 r ih D hD h1
+  · omega
+  · by_cases hdv : p ∣ D
+    · have ex := (dvd.iff_exists p D (by omega)).mp hdv
+      obtain ⟨D1, e1⟩ := ex
+      have D1pos : 1 ≤ D1
+        by_contra c
+        have z : D1 = 0 := by omega
+        rw [z] at e1
+        omega
+      have D1le : D1 ≤ r := by nlinarith
+      have rec := ih D1 D1le D1pos
+      obtain ⟨a, D', e2, nd, pos⟩ := rec
+      refine ⟨a + 1, D', ?_, nd, pos⟩
+      rw [e1, e2, pow_succ.nat]
+      ring
+    · refine ⟨0, D, ?_, hdv, h1⟩
+      rw [pow_zero.nat]
+      ring
+
+-- For γ, γ† integral at the places above p, a common denominator of γ and γ† prime to p.
++ cwsc.coprime_den (N0 d s n p : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℕ → ℂ) (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j))
+    (hp : is_prime_nat p) (hint : ∀ v : ℂ → ℝ, cpadic_place p v → ∀ i < n, ∀ k < n, v (γ i k) ≤ 1 ∧ v (cmat.adj γ i k) ≤ 1) :
+    ∃ D : ℕ, 1 ≤ D ∧ ¬ p ∣ D ∧ (∀ i < n, ∀ k < n, cm_adelic.clears D (fun _ => γ i k)) ∧ (∀ i < n, ∀ k < n, cm_adelic.clears D (fun _ => cmat.adj γ i k))
+  have cd := cwsc.common_den N0 d s n hP γ hE
+  obtain ⟨D0, hD0, c1, c2⟩ := cd
+  have st := cwsc.strip_p p hp D0 D0 (by omega) hD0
+  obtain ⟨a, D', e, nd, pos⟩ := st
+  have gen : ∀ x : ℂ, (∀ v : ℂ → ℝ, cpadic_place p v → v x ≤ 1) → cm_adelic.clears D0 (fun _ => x) → cm_adelic.clears D' (fun _ => x)
+    intro x hx cx q w qw
+    have nn := cpadic_place.nonneg q w qw x
+    have vD := cpadic_place.nat_le_one q w qw D'
+    by_cases hq : q = p
+    · rw [hq] at qw
+      rw [cpadic_place.mul p w qw]
+      have hx1 := hx w qw
+      have vD' := cpadic_place.nat_le_one p w qw D'
+      have nD := cpadic_place.nonneg p w qw (ccm_box.den D')
+      unfold ccm_box.den
+      unfold ccm_box.den at nD
+      nlinarith
+    · have c0 := cx q w qw
+      rw [e, cwop.den_mul, complex.mul_assoc, cpadic_place.mul q w qw] at c0
+      have nqp : ¬ q ∣ p
+        intro h
+        exact hq (is_prime_nat.eq_of_dvd q p qw.1 hp h)
+      have pa : 0 < p ^ a
+        have p2 := hp.1
+        exact pow_pos.nat p a (by omega)
+      have u1 := cpadic_place.nat_unit q w qw (p ^ a) pa (prime_not_dvd_pow q p a qw.1 nqp)
+      unfold ccm_box.den at c0
+      rw [u1, one_mul.real] at c0
+      exact c0
+  refine ⟨D', pos, nd, ?_, ?_⟩
+  · intro i hi k hk
+    have hx : ∀ v : ℂ → ℝ, cpadic_place p v → v (γ i k) ≤ 1
+      intro v hv
+      exact (hint v hv i hi k hk).1
+    exact gen (γ i k) hx (c1 i hi k hk)
+  · intro i hi k hk
+    have hx : ∀ v : ℂ → ℝ, cpadic_place p v → v (cmat.adj γ i k) ≤ 1
+      intro v hv
+      exact (hint v hv i hi k hk).2
+    exact gen (cmat.adj γ i k) hx (c2 i hi k hk)
+
+-- THE p-UNIT PROPERTY for γ integral above p (Lean `norm_finMultiplier_eq_one`, rational unitary γ): v(c(γ)) = 1 at every
+-- place v above p when γ and γ⁻¹ = γ† are integral above p.
++ cwsc.scalar_unit_of_integral (N0 d s n p : ℕ) (hP : cm_params N0 d) (γ : ℕ → ℕ → ℂ) (hu : cmat.is_unitary n cmat.id γ)
+    (hE : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (γ i j))
+    (hint : ∀ v : ℂ → ℝ, cpadic_place p v → ∀ i < n, ∀ k < n, v (γ i k) ≤ 1 ∧ v (cmat.adj γ i k) ≤ 1)
+    (v : ℂ → ℝ) (hv : cpadic_place p v) : v (cwsc.scalar d (cm_N1 N0 s) n (fun _ => γ)) = 1
+  have cd := cwsc.coprime_den N0 d s n p hP γ hE hv.1 hint
+  obtain ⟨D, hD, nd, c1, c2⟩ := cd
+  exact cwsc.scalar_padic_unit N0 d s n D p hP hD γ hu hE c2 nd v hv
+
+-- ====================================================================================

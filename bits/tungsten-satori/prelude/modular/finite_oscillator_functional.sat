@@ -1,0 +1,74 @@
+-- Linear functionals on the finite oscillator representation are
+-- determined by their values on signed translates of the vacuum.
+import modular.finite_isotropic_mean
+
+prop_structure finlim.linear (d N m : ℕ) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) :=
+  add : finlim.additive d N m L
+  mul : ∀ (a : ℂ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)), cwfc.fin d N m f → L (fun y => complex.mul a (f y))=complex.mul a (L f)
+
++ finlim.fin_scale (d N m : ℕ) (a : ℂ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (h : cwfc.fin d N m f) :
+    cwfc.fin d N m (fun y => complex.mul a (f y))
+  have u := cwfc.fin_add d N m _ _ a (cwfc.fin_zero d N m) h
+  apply cwfc.fin_congr d N m _ _ u; intro y ry; rw [complex.zero_add]
+
++ finlim.linear.sum_scaled (d N m : ℕ) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d N m L)
+    (p : ℕ) (a : ℕ → ℂ) (F : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (h : ∀ i<p, cwfc.fin d N m (F i)) :
+    L (fun y => csum p (fun i => complex.mul (a i) (F i y)))=csum p (fun i => complex.mul (a i) (L (F i)))
+  have t := lin.add.sum p (fun i y => complex.mul (a i) (F i y)) (by intro i hi; exact finlim.fin_scale d N m (a i) _ (h i hi))
+  rw [t]; apply csum.congr; intro i hi; exact lin.mul (a i) _ (h i hi)
+
+-> finlim.atom (d N m : ℕ) (x : ((ℂ → ℝ) → ℕ → ℂ)) : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) :=
+  ctd.fin_heis d N m x (cm_adelic.vacuum d N m)
+
++ finlim.atom_def (d N m : ℕ) (x : ((ℂ → ℝ) → ℕ → ℂ)) : finlim.atom d N m x=(fun y => complex.mul (ctd.semichar d N m x) (cm_adelic.vacuum_translate d N m x y))
+  funext y; rfl
+
++ finlim.atom_fin (d N m : ℕ) (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) :
+    cwfc.fin d N m (finlim.atom d N m x)
+  rw [finlim.atom_def]; exact finlim.fin_scale d N m (ctd.semichar d N m x) _ (cwfc.fin_translate d N m x rx)
+
++ finlim.atom_value (d N m : ℕ) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (h : finlim.linear d N m L)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) :
+    L (finlim.atom d N m x)=complex.mul (ctd.semichar d N m x) (L (cm_adelic.vacuum_translate d N m x))
+  rw [finlim.atom_def]; exact h.mul (ctd.semichar d N m x) _ (cwfc.fin_translate d N m x rx)
+
++ finlim.linear.ext (d N m : ℕ) (L M : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : finlim.linear d N m L) (u : finlim.linear d N m M)
+    (same : ∀ x, csdr.rep_pt d N m x → L (finlim.atom d N m x)=M (finlim.atom d N m x)) :
+    ∀ f, cwfc.fin d N m f → L f=M f
+  intro f h
+  have q := h; obtain ⟨p,a,t,rt,e⟩ := q
+  have g := cwfc.fin_comb d N m p a t rt
+  have r : ∀ i<p, cwfc.fin d N m (cm_adelic.vacuum_translate d N m (t i))
+    intro i hi; exact cwfc.fin_translate d N m (t i) (rt i hi)
+  rw [l.add.congr _ _ h g e,u.add.congr _ _ h g e]
+  have j : cwfc.comb d N m p a t=(fun y => csum p (fun i => complex.mul (a i) (cm_adelic.vacuum_translate d N m (t i) y)))
+    funext y; rfl
+  rw [j,finlim.linear.sum_scaled d N m L l p a (fun i => cm_adelic.vacuum_translate d N m (t i)) r,finlim.linear.sum_scaled d N m M u p a (fun i => cm_adelic.vacuum_translate d N m (t i)) r]
+  apply csum.congr; intro i hi
+  have b := same (t i) (rt i hi)
+  rw [finlim.atom_value d N m L l _ (rt i hi),finlim.atom_value d N m M u _ (rt i hi)] at b
+  have cancel : ∀ a b c : ℂ, a≠complex.zero → complex.mul a b=complex.mul a c → b=c
+    intro a b c n e
+    have q : complex.mul (complex.inv a) (complex.mul a b)=complex.mul (complex.inv a) (complex.mul a c) := by rw [e]
+    rw [←complex.mul_assoc,←complex.mul_assoc,complex.inv_mul_cancel _ n,complex.one_mul,complex.one_mul] at q; exact q
+  rw [cancel _ _ _ (ccpa.semichar_ne_zero d N m (t i)) b]
+
++ finlim.linear.comp (d N m : ℕ) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d N m L)
+    (Q : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (φ : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (op : cwfc.op d N m Q φ) :
+    finlim.linear d N m (fun f => L (Q f))
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro f g a b e
+    exact lin.add.congr _ _ (op.fin f a) (op.fin g b) (op.congr f g a e)
+  · intro p F h
+    have eq : ∀ U : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ), (fun y => csum p (fun i => complex.mul complex.one (U i y)))=(fun y => csum p (fun i => U i y))
+      intro U; funext y; apply csum.congr; intro i hi; rw [complex.one_mul]
+    have f := cwfc.fin_csum d N m p (fun _ => complex.one) F h
+    have g := cwfc.fin_csum d N m p (fun _ => complex.one) (fun i => Q (F i)) (by intro i hi; exact op.fin _ (h i hi))
+    have t := lin.add.congr _ _ (op.fin _ f) g (op.lin p (fun _ => complex.one) F h)
+    rw [eq F,eq (fun i => Q (F i))] at t
+    rw [t]; exact lin.add.sum p (fun i => Q (F i)) (by intro i hi; exact op.fin _ (h i hi))
+  · intro a f hf
+    have fa := finlim.fin_scale d N m a f hf
+    have ga := finlim.fin_scale d N m a _ (op.fin f hf)
+    have t := lin.add.congr _ _ (op.fin _ fa) ga (op.smul a f hf)
+    rw [t]; exact lin.mul a _ (op.fin f hf)

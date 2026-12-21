@@ -1,0 +1,33 @@
+-- Choose column multipliers with constant ratio p and a
+-- prescribed negative middle norm. The head stays unscaled.
+import modular.bessel_frame_inverse
+
+-> bframe.scale (k : ℕ) (N : ℝ) (p : ℂ) (i : ℕ) : ℂ :=
+  if i=0 then complex.one else complex.mul (cpow_nat p (k+1-i)) (complex.of_real (sqrt N))
+
++ bframe.scale.head (k : ℕ) (N : ℝ) (p : ℂ) : bframe.scale k N p 0=complex.one
+  unfold bframe.scale; trivial
+
++ bframe.positive (N : ℝ) (pos : 0<N) : complex.of_real N≠complex.zero
+  intro e; have t : complex.re (complex.of_real N)=complex.re complex.zero := by rw [e]
+  simp at t; linarith
+
++ bframe.scale.nonzero (k : ℕ) (N : ℝ) (p : ℂ) (pos : 0<N) (nz : p≠complex.zero) :
+    ∀ i<k+2, bframe.scale k N p i≠complex.zero
+  intro i hi; unfold bframe.scale; by_cases a : i=0
+  · rw [if_pos a]; exact complex.one_ne_zero
+  rw [if_neg a]; exact complex.mul_ne_zero _ _ (hmat.cpow_nat_ne_zero p nz (k+1-i)) (bframe.positive _ (sqrt_pos N pos))
+
++ bframe.scale.middle (k : ℕ) (N : ℝ) (p : ℂ) (pos : 0<N) :
+    complex.mul (complex.conj (bframe.scale k N p (k+1))) (bframe.scale k N p (k+1))=complex.of_real N
+  have e : k+1≠0 := by omega
+  have u : k+1-(k+1)=0 := by omega
+  have y : cpow_nat p 0=complex.one := by rfl
+  have r : sqrt N*sqrt N=N := by nlinarith [sq_sqrt N (by linarith)]
+  unfold bframe.scale; rw [if_neg e,u,y,complex.one_mul,complex.conj_of_real,←complex.of_real_mul,r]
+
++ bframe.scale.ratio (k : ℕ) (N : ℝ) (p : ℂ) (i : ℕ) (lo : 1≤i) (hi : i≤k) :
+    bframe.scale k N p i=complex.mul p (bframe.scale k N p (i+1))
+  have e : k+1-i=k+1-(i+1)+1 := by omega
+  have u : ∀ m, cpow_nat p (m+1)=complex.mul (cpow_nat p m) p := by intro m; rfl
+  unfold bframe.scale; rw [if_neg (by omega),if_neg (by omega),e,u]; ring

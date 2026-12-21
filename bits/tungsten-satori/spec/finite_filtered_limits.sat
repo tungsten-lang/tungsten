@@ -1,0 +1,6 @@
+import modular.finite_filtered_limits
+
+#axioms fher.at_weight.column
+#axioms fher.at_weight.entry
+#axioms fher.at_weight.compare
+#axioms fher.at_weight.through

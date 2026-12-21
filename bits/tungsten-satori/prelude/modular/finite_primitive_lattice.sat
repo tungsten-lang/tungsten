@@ -1,0 +1,58 @@
+-- A change of basis on represented columns preserves their image.
+-- Only an integral section is used to reflect lattice congruence.
+import modular.finite_frame_vectors
+import modular.finite_lattice_cut
+
++ fher.mv_ext (p : ℕ) (K : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x y : ((ℂ → ℝ) → ℕ → ℂ)) (h : ∀ w, ∀ i<p, x w i=y w i) :
+    clus.mv p K x=clus.mv p K y
+  funext w; funext i; unfold clus.mv; apply csum.congr; intro j hj; rw [h w j hj]
+
++ fher.frame.onto (d N p : ℕ) (field : ctp.field_ok d N)
+    (V : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (v : fher.frame (cm_field d N) p p V) (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N p x) :
+    ∃ y, csdr.rep_pt d N p y ∧ ∀ w, ∀ i<p, clus.mv p V y w i=x w i
+  obtain ⟨L,l,left⟩ := v.section
+  refine ⟨clus.mv p L x,fher.mv_rep d N p p field L l x rx,?_⟩
+  intro w; exact ccpa.mv_mv p V L x w (cmat.right_inverse_of_left p (V w) (L w) (left w))
+
++ fher.primitive.integral (E : ℂ → Prop) (m p : ℕ) (K : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : frame_ring.primitive E m p K)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) : cm_adelic.integral_at cfin_place m (clus.mv p K x) ↔ cm_adelic.integral_at cfin_place p x
+  constructor
+  · intro u; obtain ⟨L,l,left⟩ := h.section
+    have t := fher.mv_int E p m L l _ u
+    rw [fher.mv_mul] at t
+    intro w fw i hi
+    rw [←fher.mv_id p (frame_ring.prod m L K) x w (left w fw) i hi]; exact t w fw i hi
+  · exact fher.mv_int E m p K h.mat x
+
++ fher.primitive.near (E : ℂ → Prop) (m p : ℕ) (K : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : frame_ring.primitive E m p K)
+    (x y : ((ℂ → ℝ) → ℕ → ℂ)) : cwop.near m (clus.mv p K x) (clus.mv p K y) ↔ cwop.near p x y
+  have diff : ∀ n a b, cwop.near n a b ↔ cm_adelic.integral_at cfin_place n (fun w i => complex.sub (a w i) (b w i))
+    intro n a b
+    have e : cm_adelic.shift a (fun w i => complex.neg (b w i))=(fun w i => complex.sub (a w i) (b w i))
+      funext w; funext i; unfold cm_adelic.shift; ring
+    rw [cwop.near_def,e]; rfl
+  have e : (fun w i => complex.sub (clus.mv p K x w i) (clus.mv p K y w i))=clus.mv p K (fun w i => complex.sub (x w i) (y w i))
+    funext w; funext i; exact (ccpa.mv_sub p K x y w i).symm
+  rw [diff,diff p,e]; exact fher.primitive.integral E m p K h _
+
+
+-> cwct.scalar_on (p : ℕ) (I : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (u : ((ℂ → ℝ) → ℂ)) : Prop :=
+  ∀ x, ∀ w, cfin_place w → ∀ i<p, clus.mv p I x w i=complex.mul (u w) (x w i)
+
++ cwct.scalar_on.commutes (p : ℕ) (I : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (u : ((ℂ → ℝ) → ℂ)) (s : cwct.scalar_on p I u)
+    (V : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) :
+    ∀ w, cfin_place w → ∀ i<p,
+    clus.mv p V (clus.mv p I x) w i=clus.mv p I (clus.mv p V x) w i
+  intro w fw i hi
+  have e : ∀ v, cfin_place v → ∀ j<p, clus.mv p I x v j=cwct.cut_vec u x v j
+    intro v fv j hj; exact s x v fv j hj
+  rw [cwop.mv_congr_finite p V _ _ e w fw i,cwct.cut_vec.mv,s _ w fw i hi]; rfl
+
++ fher.frame.scalar_change (m p : ℕ) (K V G I : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (u : ((ℂ → ℝ) → ℂ)) (s : cwct.scalar_on p I u)
+    (x : ((ℂ → ℝ) → ℕ → ℂ))
+    (inv : ∀ w, cfin_place w → ∀ i<m, clus.mv m G (clus.mv p K (clus.mv p I (clus.mv p V x))) w i=clus.mv p K (clus.mv p V x) w i) :
+    ∀ w, cfin_place w → ∀ i<m, clus.mv m G (clus.mv p (frame_ring.prod p K V) (clus.mv p I x)) w i=clus.mv p (frame_ring.prod p K V) x w i
+  intro w fw i hi
+  have e : ∀ v, cfin_place v → ∀ j<m, clus.mv p K (clus.mv p V (clus.mv p I x)) v j=clus.mv p K (clus.mv p I (clus.mv p V x)) v j
+    intro v fv j hj; exact cwop.mv_congr_finite p K _ _ (cwct.scalar_on.commutes p I u s V x) v fv j
+  rw [←fher.mv_mul,←fher.mv_mul,cwop.mv_congr_finite m G _ _ e w fw i]; exact inv w fw i hi

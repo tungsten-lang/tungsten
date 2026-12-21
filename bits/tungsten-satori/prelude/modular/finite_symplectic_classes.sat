@@ -1,0 +1,36 @@
+-- Evaluation of a finite Weil sum when the test meets one lattice class.
+import modular.finite_symplectic_kernel
+
++ cwfc.average.witness (d N m : ℕ) (field : ctp.field_ok d N)
+    (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d N m G) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) (live : cwfc.average d N m G f x≠complex.zero) :
+    ∃ y, cwfc.disk d N m x y ∧ f (G y)≠complex.zero
+  by_contra no; apply live
+  have t := cwfc.disk.valid d N m field G g x rx
+  unfold cwfc.average; apply csum.zero_of_all_zero
+  intro i hi
+  have zero : f (G (cwfc.disk.reps d N m G x i))=complex.zero
+    by_contra nz; exact no ⟨cwfc.disk.reps d N m G x i,t.1 i hi,nz⟩
+  unfold cwfc.summand; rw [zero,complex.zero_mul]
+
++ cwfc.average.on_class (N0 d s m : ℕ) (par : cm_params N0 d)
+    (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d (cm_N1 N0 s) m G)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f) (x y : ((ℂ → ℝ) → ℕ → ℂ))
+    (rx : csdr.rep_pt d (cm_N1 N0 s) m x) (a : cwfc.disk d (cm_N1 N0 s) m x y)
+    (only : ∀ v, csdr.rep_pt d (cm_N1 N0 s) m v → f v≠complex.zero → cwop.near m v (G y)) :
+    cwfc.average d (cm_N1 N0 s) m G f x=complex.mul (f (G y)) (cwop.ker d (cm_N1 N0 s) m x y)
+  have field := ctf.field_ok_of_params N0 d s par
+  obtain ⟨L,Z,t⟩ := cwfc.disk.list d _ m field G g x rx
+  obtain ⟨j,hj,h⟩ := t.2.2 y a
+  rw [cwfc.average.eval N0 d s m par G g f hf x rx L Z t]
+  rw [←csum.single L j (fun _ => complex.mul (f (G y)) (cwop.ker d (cm_N1 N0 s) m x y)) hj]
+  apply csum.congr; intro i hi
+  have b := t.1 i hi
+  by_cases e : i=j
+  · rw [if_pos e,e]
+    exact cwfc.summand.period N0 d s m par G g f hf x (Z j) y rx (t.1 j hj) a (cwop.near_symm m _ _ h)
+  have zero : f (G (Z i))=complex.zero
+    by_contra nz
+    have u := only (G (Z i)) (g.rep _ b.1) nz
+    exact e (t.2.1 i hi j hj (cwop.near_trans m _ _ _ u (cwop.near_symm m _ _ h)))
+  rw [if_neg e]; unfold cwfc.summand; rw [zero,complex.zero_mul]

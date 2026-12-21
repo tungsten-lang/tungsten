@@ -1,0 +1,7 @@
+import modular.finite_weighted_frames
+
+#axioms fher.weighted
+#axioms fher.singleton
+#axioms frame_ring.matrix.congr
+#axioms fher.primitive_inv
+#axioms fher.replace

@@ -1,0 +1,131 @@
+-- Normalized counting measure on the chosen compact residue quotient evaluates the
+-- original source against the translated integral-box Schrödinger vector.
+import modular.source_column_samples
+import measure
+
++ nfmk.fourier_haar_coordinate (n : ℕ) (R : ℕ → ℕ) (pos : ∀ t<n, 0<R t) (f : ℕ → ℂ) (h : ℕ) :
+    let F := nfmk.fourier_frame n R in h<F.dim → F.coordinates f h=haar_avg F.ambient (fun v => complex.mul (complex.conj (F.basis v h)) (f v))
+  intro hh; set F := nfmk.fourier_frame n R with hF
+  have count : F.ambient=F.dim := by rw [hF]; rfl
+  have size : 0<F.dim := by rw [hF]; exact nfmk.prod_positive n R pos
+  have rp := (cast_pos.real F.dim).mpr size
+  have val := nfmk.fourier_coordinates n R pos f h; rw [←hF] at val
+  rw [val hh,count]; unfold haar_avg cmat.nat_entry; rw [nfres.smul_eq,complex.inv_of_real _ (by linarith)]
+
+#axioms nfmk.fourier_haar_coordinate
+
+-- The quotient integration rule is invariant under every residue translation and
+-- agrees with its pullback to the coordinatewise squared modulus.
++ nfmk.haar_shift (n : ℕ) (R a : ℕ → ℕ) (pos : ∀ t<n, 0<R t) (digits : ∀ t<n, a t<R t) (f : ℕ → ℂ) :
+    let q := prod_below n R in haar_avg q (fun v => f (nfmk.shift_digits n R a v))=haar_avg q f
+  unfold haar_avg; rw [nfmk.shift_digits_sum n R a pos digits f]
+
++ nfmk.haar_refine (n : ℕ) (R : ℕ → ℕ) (pos : ∀ t<n, 0<R t) (f : ℕ → ℂ) :
+    let S := nfmk.square_radix R in haar_avg (prod_below n S) (fun v => f (nfmk.reduce_sample n R v))=haar_avg (prod_below n R) f
+  set S := nfmk.square_radix R with hS; set U := nfmk.fourier_frame n R with hU; set F := nfmk.fourier_frame n S with hF; set g := fun v => f (nfmk.reduce_sample n R v) with hg
+  have sq : ∀ i<n, 0<S i := by intro i ii; rw [hS]; unfold nfmk.square_radix; exact mul_pos.nat _ _ (pos i ii) (pos i ii)
+  have d0 : 0<F.dim := by rw [hF]; exact nfmk.prod_positive n S sq
+  have div : nfmk.divisible_frequency n R 0 := by intro i ii; rw [nfmk.digit_of_zero _ _ (by rw [←hS]; exact sq)]; exact (div_mod_of_lt.nat 0 _ (pos i ii)).2
+  have law := nfmk.inflated_coordinate n R pos f; simp only [←hS,←hF,←hU,←hg] at law
+  have eq := law 0 d0; rw [if_pos div,nfmk.deflate_zero n R pos] at eq
+  have zero : ∀ (D : ℕ → ℕ), (∀ i<n, 0<D i) → ∀ v : ℕ → ℂ, (nfmk.fourier_frame n D).coordinates v 0=haar_avg (prod_below n D) v
+    intro D dp v; set J := nfmk.fourier_frame n D with hJ; have bd : 0<J.dim := by rw [hJ]; exact nfmk.prod_positive n D dp
+    have coord := nfmk.fourier_haar_coordinate n D dp v 0; rw [←hJ] at coord
+    have size : J.ambient=prod_below n D := by rw [hJ]; rfl
+    rw [coord bd,size]; apply haar_avg.congr; intro b bb; rw [hJ,nfmk.fourier_basis_at_zero n D dp b,complex.conj_one,complex.one_mul]
+  rw [hF,hU,zero S sq g,zero R pos f] at eq; exact eq
+
+#axioms nfmk.haar_shift
+#axioms nfmk.haar_refine
+
+-- Any normalized invariant integral on a compact carrier gives these same
+-- values to functions of its residue coordinates.
++ nfmk.haar_cylinder_unique (n : ℕ) (R : ℕ → ℕ) (pos : ∀ t<n, 0<R t) (carrier : α → Prop) (res : α → ℕ) (I : (α → ℂ) → ℂ) :
+    let q := prod_below n R in let move := fun u => nfmk.shift_digits n R (nfmk.digit R n u) in
+    (∀ f g : α → ℂ, (∀ x, carrier x → f x=g x) → I f=I g) →
+    (∀ c : ℂ, I (fun _ => c)=c) →
+    (∀ g : ℕ → α → ℂ, I (fun x => csum q (fun u => g u x))=csum q (fun u => I (g u))) →
+    (∀ u<q, ∀ f : ℕ → ℂ, I (fun x => f (move u (res x)))=I (fun x => f (res x))) →
+    ∀ f : ℕ → ℂ, I (fun x => f (res x))=haar_avg q f
+  intro ext norm add invariant f
+  set q := prod_below n R with hq; set move := fun u => nfmk.shift_digits n R (nfmk.digit R n u) with hm
+  set G := fun u x => f (move u (res x)) with hG; set v := I (fun x => f (res x)) with hv
+  have comm : ∀ u b, move u b=move b u
+    intro u b; rw [hm]; unfold nfmk.shift_digits; congr 1; funext t; rw [add_comm.nat]
+  have fibers : ∀ x, carrier x → csum q (fun u => G u x)=csum q f
+    intro x cx; have shift := nfmk.shift_digits_sum n R (nfmk.digit R n (res x)) pos (by intro t tt; exact nfmk.digit_bound R n pos (res x) t tt) f
+    rw [←hq] at shift; have eq := csum.congr q (fun u => G u x) (fun u => f (move (res x) u)) (by intro u uu; rw [hG,comm u (res x)])
+    rw [eq,hm]; exact shift
+  have total := ext (fun x => csum q (fun u => G u x)) (fun _ => csum q f) fibers; rw [add G,norm] at total
+  have vals : ∀ u<q, I (G u)=v := by intro u uu; rw [hG,hv,hm]; exact invariant u uu f
+  rw [csum.congr q _ (fun _ => v) vals,csum.const,nfres.smul_eq] at total
+  have size : 0<q := by rw [hq]; exact nfmk.prod_positive n R pos
+  have rp := (cast_pos.real q).mpr size
+  have nz := complex.of_real_nat_ne_zero q size
+  unfold haar_avg; rw [nfres.smul_eq,←complex.inv_of_real (q : ℝ) (by linarith),←total,←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul]
+
+#axioms nfmk.haar_cylinder_unique
+
+-> SplitPrincipalPlaces.half_box_mode (V : SplitPrincipalPlaces) (B : DividedBlock) (d N h : ℕ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  let m := (B.large+B.small)*B.columns in V.schrodinger_box d N m (V.refined_center d N m h) (cm_adelic.flatten B.columns (cm_adelic.half_matrix Z))
+
++ SplitPrincipalPlaces.half_box_mode_eq (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t h : ℕ) (piG : ℂ) (par : cm_params N0 d) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    (∀ k<V.count, ∀ i<n, ∀ j<r, E (Z (V.place k) i j)) → V.chosen_matrix_integral n r Z →
+    V.half_box_mode B d N h Z=(V.sample_frame B).basis (V.half_column_sample B Z) h
+  intro split ep distinct mem integ; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr
+  set Y := cm_adelic.half_matrix Z with hY; set c := complex.of_real (1/2) with hc
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have field := cm_field.subfield d N par.d_prime d4 np nd; rw [←hE] at field
+  have rat : crat c := by rw [hc]; refine ⟨1,2,by decide,?_⟩; left; norm_num
+  have member := csubfield.contains_crat E field c rat
+  have half := SplitPrincipalPlaces.chosen_half_integral V N0 d t piG par (by rw [←hN]; exact split); rw [←hc] at half
+  have val : ∀ k i j : ℕ, Y (V.place k) i j=complex.mul c (Z (V.place k) i j) := by intro k i j; rw [hY,hc]; rfl
+  have fy : ∀ k<V.count, ∀ i<n, ∀ j<r, E (Y (V.place k) i j) := by intro k kk i ii j jj; rw [val]; exact field.1.2.2.2.2 _ _ member (mem k kk i ii j jj)
+  have iy : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (Y (V.place k) i j)≤1 := by intro k kk i ii j jj; rw [val]; exact nfres.mul_le_one _ _ (split.valid k kk) _ _ (half k kk) (integ k kk i ii j jj)
+  have law := SplitPrincipalPlaces.square_phase_basis V N0 d t n r piG par Y h; simp only [←hN,←hE] at law
+  have frame : V.square_frame n r=V.sample_frame B := by rw [hn,hr]; rfl
+  have eq := law split ep (by intro k kk l ll same; rw [hE] at same; exact distinct k kk l ll (cnf_same.cm_same_place d N _ _ same)) fy iy; rw [frame,hY,hn,hr] at eq; exact eq
+
+#axioms SplitPrincipalPlaces.half_box_mode_eq
+
+-> SplitPrincipalPlaces.source_schrodinger_integral (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N e : ℕ) (piG : ℂ)
+    (s Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : ℂ) : ℂ :=
+  let J := V.sample_frame B in let h := V.pair_frequency B d N Z in let box := V.half_box_mode B d N h in
+  complex.mul (box Z) (haar_avg J.ambient (fun v => complex.mul (complex.conj (box (V.column_sample_at B d N v Z))) (V.source_column_samples T B d N e piG s Z phi v)))
+
++ SplitPrincipalPlaces.source_schrodinger_integral_eq (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d t e : ℕ) (piG : ℂ)
+    (s Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in
+    V.at_split d N piG → E piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    (∀ k<V.count, ∀ i<n, ∀ j<r, E (Z (V.place k) i j)) →
+    V.source_schrodinger_integral T B d N e piG s Z phi=V.source_column_average T B d N e piG s Z phi
+  intro split ep ec distinct mem
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set J := V.sample_frame B with hJ; set h := V.pair_frequency B d N Z with hh; set b := V.half_column_sample B Z with hb
+  set box := V.half_box_mode B d N h with hbox; set f := V.source_column_samples T B d N e piG s Z phi with hf
+  set Y := fun v => V.column_sample_at B d N v Z with hY
+  have pos : ∀ l<V.count, 0<V.prime l := by intro l ll; have p := (split.valid l ll).1.1; omega
+  set R := nfmk.square_radix (V.frequency_radix m) with hR
+  have rad : ∀ i<V.count*m, 0<R i := by intro i ii; have p := SplitPrincipalPlaces.radix_positive V m pos i ii; rw [hR]; unfold nfmk.square_radix; exact mul_pos.nat _ _ p p
+  have frame : nfmk.fourier_frame (V.count*m) R=J := by rw [hJ,hR,hm,hn,hr]; rfl
+  have coord := nfmk.fourier_haar_coordinate (V.count*m) R rad f h; rw [frame] at coord
+  have bh := SplitPrincipalPlaces.pair_frequency_bound V B d N Z pos; rw [←hh,←hJ] at bh
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have basis : ∀ X, (∀ l<V.count, ∀ i<n, ∀ j<r, E (X (V.place l) i j)) → V.chosen_matrix_integral n r X → box X=J.basis (V.half_column_sample B X) h
+    intro X entries integ; have law := SplitPrincipalPlaces.half_box_mode_eq V B N0 d t h piG par X; simp only [←hN,←hE,←hn,←hr,←hJ,←hbox] at law; exact law split ep distinct entries integ
+  have point : ∀ v<J.ambient, box (Y v)=J.basis v h
+    intro v vv; have rep := SplitPrincipalPlaces.column_sample_at_spec V B d N piG v Z par.d_prime d4 np nd split ec distinct; simp only [←hJ,←hn,←hr,←hE] at rep
+    obtain ⟨integ,entries,bv,_⟩ := rep vv; rw [hY,basis _ entries integ,bv]
+  have moment := haar_avg.congr J.ambient (fun v => complex.mul (complex.conj (box (Y v))) (f v)) (fun v => complex.mul (complex.conj (J.basis v h)) (f v)) (by intro v vv; rw [point v vv])
+  unfold SplitPrincipalPlaces.source_schrodinger_integral SplitPrincipalPlaces.source_column_average
+  simp only [←hJ,←hh,←hb,←hbox,←hf,←hY,coord bh]
+  by_cases live : V.chosen_matrix_integral n r Z
+  · rw [basis Z mem live,←hb]; congr 1; rw [hY] at moment; exact moment
+  · have zero : ∀ v, f v=complex.zero := by intro v; rw [hf]; unfold SplitPrincipalPlaces.source_column_samples; simp only [←hn,←hr,if_neg live]
+    have vanish : ∀ g : ℕ → ℂ, haar_avg J.ambient (fun v => complex.mul (g v) (f v))=complex.zero
+      intro g; unfold haar_avg; rw [csum.zero_of_all_zero _ _ (by intro v vv; rw [zero,complex.mul_zero])]; rw [nfres.smul_eq,complex.mul_zero]
+    rw [vanish,vanish,complex.mul_zero,complex.mul_zero]
+
+#axioms SplitPrincipalPlaces.source_schrodinger_integral_eq

@@ -1,0 +1,7 @@
+import modular.matrix_patch_limits
+
+#axioms cmat.radius.ge_entry
+#axioms LaplacePair.first.select
+#axioms LaplacePair.patch.shrink
+#axioms LaplacePair.patch.tends
+#axioms LaplacePair.patch.transport

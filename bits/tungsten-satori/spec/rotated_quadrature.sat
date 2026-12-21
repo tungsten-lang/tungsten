@@ -1,0 +1,12 @@
+import modular.rotated_quadrature
+
+#axioms AmpRule.half.size
+#axioms AmpRule.half.point
+#axioms AmpRule.half.weight
+#axioms AmpRule.half.positive
+#axioms AmpRule.half.entry
+#axioms AmpRule.half.rotate
+#axioms cmat.midpoint.trace
+#axioms cmat.frob_congr_on
+#axioms AmpRule.select
+#axioms AmpRule.invariant

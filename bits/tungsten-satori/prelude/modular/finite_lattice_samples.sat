@@ -1,0 +1,58 @@
+-- Truncate a represented family by a growing common denominator.
+-- The lists depend on the family and the precision alone.
+import modular.finite_oscillator_functional
+
++ finlim.lattice_list (d N m D : ℕ) (field : ctp.field_ok d N) (pos : 1≤D)
+    (P : ((ℂ → ℝ) → ℕ → ℂ) → Prop) (rep : ∀ x, P x → csdr.rep_pt d N m x)
+    (cl : ∀ x, P x → finlim.cleared m D x) :
+    ∃ L : ℕ, ∃ Z : ℕ → ((ℂ → ℝ) → ℕ → ℂ), transversal P (cwop.near m) L Z
+  obtain ⟨J,B,cover,same⟩ := finlim.box_classes d N m D field pos
+  have common : ∀ x y z, cwop.near m x y → cwop.near m x z → cwop.near m y z
+    intro x y z a b; exact cwop.near_trans m _ _ _ (cwop.near_symm m _ _ a) b
+  have cov : ∀ x, P x → ∃ i<J, ∃ j<1, B i x
+    intro x hx; obtain ⟨i,hi,h⟩ := cover x (rep x hx) (cl x hx); exact ⟨i,hi,0,by omega,h⟩
+  have rel : ∀ i<J, ∀ j<1, ∀ x y, P x → P y → B i x → B i y → cwop.near m x y
+    intro i hi j hj x y hx hy bx byy
+    obtain ⟨U,u,e⟩ := same i hi y x byy bx
+    have diff : cm_adelic.shift x (fun w k => complex.neg (y w k))=cm_adelic.difference y x
+      funext w; funext k; unfold cm_adelic.shift cm_adelic.difference; ring
+    rw [cwop.near_def,diff]
+    intro w fw k hk; obtain ⟨p,pw⟩ := fw; rw [e w k hk]
+    have one : w (ccm_box.den D)≤1 := cpadic_place.nat_le_one p w pw D
+    exact nfres.mul_le_one p w pw _ _ one (nfres.mul_le_one p w pw _ _ one (u w ⟨p,pw⟩ k hk))
+  obtain ⟨L,hl,Z,t⟩ := transversal.of_fibres P (cwop.near m) common J 1 (fun i j => B i) cov rel
+  exact ⟨L,Z,t⟩
+
++ finlim.cleared.fact (m D n : ℕ) (hd : 1≤D) (dn : D≤n) (x : ((ℂ → ℝ) → ℕ → ℂ)) (cl : finlim.cleared m D x) :
+    finlim.cleared m (fact n) x
+  induction n with dn k ih dn
+  · omega
+  · rw [succ_eq_add_one.nat,fact_succ]
+    by_cases h : D≤k
+    · intro i hi; exact cm_adelic.clears_multiple (fact k) (k+1) _ (ih h i hi)
+    · have e : k+1=D := by omega
+      rw [e]; intro i hi; exact cwop.clears_mul D (fact k) _ (cl i hi)
+
+-- A single sequence of unweighted finite sums can represent an
+-- infinite-dimensional functional. The cutoff may depend on the test.
++ finlim.linear.samples (d N m : ℕ) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : ℕ → ℕ) (Z : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℂ))
+    (rep : ∃ J : ℕ, ∀ n : ℕ, J<n → ∀ i<l n, csdr.rep_pt d N m (Z n i))
+    (ev : ∀ f, cwfc.fin d N m f → ∃ K : ℕ, ∀ n : ℕ, K<n → L f=csum (l n) (fun i => f (Z n i))) :
+    finlim.linear d N m L
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro f g hf hg e
+    obtain ⟨I,a⟩ := ev f hf; obtain ⟨J,b⟩ := ev g hg; obtain ⟨K,h⟩ := rep
+    rw [a (I+J+K+1) (by omega),b (I+J+K+1) (by omega)]
+    apply csum.congr; intro i hi; exact e _ (h (I+J+K+1) (by omega) i hi)
+  · intro p F hf
+    have sum : cwfc.fin d N m (fun x => csum p (fun i => F i x))
+      apply cwfc.fin_congr d N m _ _ (cwfc.fin_csum d N m p (fun _ => complex.one) F hf)
+      intro x rx; apply csum.congr; intro i hi; rw [complex.one_mul]
+    obtain ⟨J,u⟩ := ev _ sum
+    obtain ⟨K,h⟩ := finlim.threshold p (fun j n => L (F j)=csum (l n) (fun i => F j (Z n i))) (fun j hj => ev (F j) (hf j hj))
+    rw [u (J+K+1) (by omega),csum.swap]
+    symm; apply csum.congr; intro j hj; exact h (J+K+1) (by omega) j hj
+  · intro a f hf
+    obtain ⟨J,u⟩ := ev _ (finlim.fin_scale d N m a f hf)
+    obtain ⟨K,h⟩ := ev f hf
+    rw [u (J+K+1) (by omega),h (J+K+1) (by omega),csum.scale_left]

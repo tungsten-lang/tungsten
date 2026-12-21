@@ -1,0 +1,17 @@
+import modular.unitary_commutator_estimate
+
+#axioms dsnear.sub_mul
+#axioms dsnear.mul_sub
+#axioms dsnear.adj_sub
+#axioms dsnear.comm.adj
+#axioms dsnear.comm.diff
+#axioms cmat.radius.adj
+#axioms cmat.radius.sub
+#axioms dsnear.comm.near
+#axioms cmat.radius.trace_mul
+#axioms cmat.trace_adj_self
+#axioms dsnear.comm.trace_square
+#axioms cmat.radius.sub_zero
+#axioms dsnear.comm.shift
+#axioms dsnear.comm.zero_trace
+#axioms dsnear.comm.expand

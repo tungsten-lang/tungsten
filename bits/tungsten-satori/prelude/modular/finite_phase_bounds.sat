@@ -1,0 +1,121 @@
+-- A common precision for phases on a whole bounded set, even when
+-- both arguments vary with the precision. The estimates are uniform
+-- over the finite places.
+import modular.finite_cm_stability
+import modular.finite_gram_error
+
+-> finlim.box_bound (m : ℕ) (B : ℝ) (X : ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  ∀ w, cfin_place w → ∀ i<m, w (X w i)≤B
+
+-> finlim.phase_bound (d N : ℕ) (B : ℝ) : Prop :=
+  ∀ c, c=complex.one ∨ c=quad_c0 d → ∀ w, cfin_place w → w (cm_adelic.phase_scale d N c w)≤B
+
++ finlim.box_bound.clear (d N m : ℕ) (field : ctp.field_ok d N) (X : ((ℂ → ℝ) → ℕ → ℂ)) (rep : csdr.rep_pt d N m X) :
+    ∃ B : ℝ, 1≤B ∧ finlim.box_bound m B X ∧ finlim.phase_bound d N B
+  obtain ⟨D,pos,ct,cl,cq⟩ := finlim.clear d N m field X rep
+  refine ⟨(D:ℝ),(cast_le.real 1 D).mpr pos,?_,?_⟩
+  · intro w fw i hi; obtain ⟨p,pw⟩ := fw
+    exact frame_cong.denominator p D w pw pos _ (ct i hi p w pw)
+  · intro c hc w fw; obtain ⟨p,pw⟩ := fw; cases hc with l q
+    · rw [l]; exact frame_cong.denominator p D w pw pos _ (cl p w pw)
+    · rw [q]; exact frame_cong.denominator p D w pw pos _ (cq p w pw)
+
++ finlim.box_bound.weaken (m : ℕ) (A B : ℝ) (le : A≤B) (X : ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.box_bound m A X) :
+    finlim.box_bound m B X
+  intro w fw i hi; exact le_trans.real _ _ _ (h w fw i hi) le
+
++ finlim.phase_bound.weaken (d N : ℕ) (A B : ℝ) (le : A≤B) (h : finlim.phase_bound d N A) :
+    finlim.phase_bound d N B
+  intro c hc w fw; exact le_trans.real _ _ _ (h c hc w fw) le
+
++ finlim.box_bound.two (d N m : ℕ) (field : ctp.field_ok d N) (X Y : ((ℂ → ℝ) → ℕ → ℂ))
+    (rx : csdr.rep_pt d N m X) (ry : csdr.rep_pt d N m Y) :
+    ∃ B : ℝ, 1≤B ∧ finlim.box_bound m B X ∧ finlim.box_bound m B Y ∧ finlim.phase_bound d N B
+  obtain ⟨A,ap,x,c⟩ := finlim.box_bound.clear d N m field X rx
+  obtain ⟨B,bp,y,e⟩ := finlim.box_bound.clear d N m field Y ry
+  exact ⟨A+B,by linarith,finlim.box_bound.weaken m A _ (by linarith) X x,finlim.box_bound.weaken m B _ (by linarith) Y y,finlim.phase_bound.weaken d N A _ (by linarith) c⟩
+
+-> finlim.box_near (m : ℕ) (ε : ℝ) (U T : ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  ∀ w, cfin_place w → ∀ i<m, w (complex.sub (U w i) (T w i))≤ε
+
++ finlim.box_mul (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a b : ℂ) (A B : ℝ)
+    (ha : w a≤A) (hb : w b≤B) : w (complex.mul a b)≤A*B
+  rw [cpadic_place.mul p w pw]
+  have ap := cpadic_place.nonneg p w pw a
+  have bp := cpadic_place.nonneg p w pw b
+  nlinarith
+
++ finlim.box_near.phase (d N m : ℕ) (c : ℂ) (hc : c=complex.one ∨ c=quad_c0 d)
+    (B ε : ℝ) (scale : finlim.phase_bound d N B) (small : B*(B*ε)≤1)
+    (X T U : ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.box_bound m B X) (near : finlim.box_near m ε U T) :
+    cm_finite_phase.char d N (cm_adelic.phase_argument d N m c X T)=
+      cm_finite_phase.char d N (cm_adelic.phase_argument d N m c X U)
+  apply cm_adelic.phase_congr_integral; intro p w pw i hi
+  have fw : cfin_place w := ⟨p,pw⟩
+  have a : w (complex.conj (X (cm_conj_place w) i))≤B := x _ (frame_ring.at_conj w fw) i hi
+  have z := finlim.box_mul p w pw _ _ _ _ a (near w fw i hi)
+  have y := finlim.box_mul p w pw _ _ _ _ (scale c hc w fw) z
+  have e : ∀ a b c, complex.sub (complex.mul a b) (complex.mul a c)=complex.mul a (complex.sub b c) := by intro a b c; ring
+  rw [e]; exact le_trans.real _ _ _ y small
+
++ finlim.box_near.precision (d N m : ℕ) (B : ℝ) (scale : finlim.phase_bound d N B) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ c, c=complex.one ∨ c=quad_c0 d →
+      ∀ X T U, finlim.box_bound m B X → finlim.box_near m ((1/2 : ℝ)^(2^n)*B) U T →
+      cm_finite_phase.char d N (cm_adelic.phase_argument d N m c X T)=
+        cm_finite_phase.char d N (cm_adelic.phase_argument d N m c X U)
+  obtain ⟨K,f⟩ := cm_norm.dyadic_accuracy (B*(B*B)) 1 (by norm_num)
+  refine ⟨K,?_⟩; intro n hn c hc X T U x h
+  have e : ∀ u : ℝ, B*(B*(u*B))=u*(B*(B*B)) := by intro u; ring
+  have small : B*(B*((1/2 : ℝ)^(2^n)*B))≤1
+    rw [e]; have y := f n (by omega); linarith
+  exact finlim.box_near.phase d N m c hc B _ scale small X T U x h
+
++ finlim.box_near.mv (m k : ℕ) (B ε : ℝ) (bp : 0≤B) (ep : 0≤ε) (A C : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (near : ∀ w, cfin_place w → ∀ i<m, ∀ j<k, w (complex.sub (A w i j) (C w i j))≤ε)
+    (X : ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.box_bound k B X) :
+    finlim.box_near m (ε*B) (clus.mv k A X) (clus.mv k C X)
+  intro w fw i hi; obtain ⟨p,pw⟩ := fw
+  unfold clus.mv; rw [←csum.sub]
+  apply is_ultrametric_norm.csum_le w (cpadic_place.ultrametric p w pw) k _ (ε*B) (mul_nonneg.real _ _ ep bp)
+  intro j hj
+  have e : ∀ a b c, complex.sub (complex.mul a c) (complex.mul b c)=complex.mul (complex.sub a b) c := by intro a b c; ring
+  rw [e]
+  exact finlim.box_mul p w pw _ _ _ _ (near w ⟨p,pw⟩ i hi j hj) (h w ⟨p,pw⟩ j hj)
+
++ finlim.box_bound.mv (m k : ℕ) (B : ℝ) (bp : 0≤B) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (ok : ∀ w, cfin_place w → ∀ i<m, ∀ j<k, w (A w i j)≤1)
+    (X : ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.box_bound k B X) : finlim.box_bound m B (clus.mv k A X)
+  intro w fw i hi; obtain ⟨p,pw⟩ := fw
+  unfold clus.mv; apply is_ultrametric_norm.csum_le w (cpadic_place.ultrametric p w pw) k _ B bp
+  intro j hj
+  have e := finlim.box_mul p w pw _ _ _ _ (ok w ⟨p,pw⟩ i hi j hj) (h w ⟨p,pw⟩ j hj)
+  rw [one_mul.real] at e; exact e
+
+-- An approximate section with error at most half the input bound
+-- detects the integral lattice exactly on all represented points.
++ finlim.box_near.descend (m : ℕ) (X Y : ((ℂ → ℝ) → ℕ → ℂ))
+    (near : ∀ B : ℝ, 1≤B → finlim.box_bound m B X → finlim.box_near m ((1/2 : ℝ)*B) Y X)
+    (intg : cm_adelic.integral_at cfin_place m Y) (n : ℕ) :
+    finlim.box_bound m ((n:ℝ)+1) X → cm_adelic.integral_at cfin_place m X
+  induction n with h0 k ih hk
+  · have e : ((0:ℕ):ℝ)+1=1 := by norm_num
+    rw [e] at h0; exact h0
+  · have k0 : 0≤(k:ℝ) := cast_nonneg.real k
+    rw [succ_eq_add_one.nat,cast_add.real,cast_one.real] at hk
+    have u := near ((k:ℝ)+1+1) (by linarith) hk
+    apply ih; intro w fw i hi
+    have a := intg w fw i hi
+    have b := u w fw i hi
+    obtain ⟨p,pw⟩ := fw
+    have c := nfres.sub_le p w pw (Y w i) (complex.sub (Y w i) (X w i)) ((k:ℝ)+1) (by linarith) (by linarith)
+    have e : ∀ x y, complex.sub y (complex.sub y x)=x := by intro x y; ring
+    rw [e] at c; exact c
+
++ finlim.box_near.integral (d N m : ℕ) (field : ctp.field_ok d N) (X Y : ((ℂ → ℝ) → ℕ → ℂ))
+    (near : ∀ B : ℝ, 1≤B → finlim.box_bound m B X → finlim.box_near m ((1/2 : ℝ)*B) Y X)
+    (x : csdr.rep_pt d N m X) (intg : cm_adelic.integral_at cfin_place m Y) :
+    cm_adelic.integral_at cfin_place m X
+  obtain ⟨D,pos,ct,cl,cq⟩ := finlim.clear d N m field X x
+  apply finlim.box_near.descend m X Y near intg D
+  intro w fw i hi; obtain ⟨p,pw⟩ := fw
+  have z := frame_cong.denominator p D w pw pos (X w i) (ct i hi p w pw); linarith

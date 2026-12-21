@@ -1,0 +1,13 @@
+import modular.finite_congruence_limits
+
+#axioms fprec.positive
+#axioms fprec.event.both
+#axioms fprec.event.all
+#axioms fprec.constant
+#axioms fprec.scalar
+#axioms fprec.limit.add
+#axioms fprec.limit.sub
+#axioms fprec.limit.mul
+#axioms fprec.limit.star
+#axioms fprec.limit.change
+#axioms fprec.limit.sum

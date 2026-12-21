@@ -1,0 +1,263 @@
+-- Orthogonality for ψ(tr(A(X−I))) on all square matrices.
+-- Translating by E_ji detects the ij entry of a frequency.
+import algebra.matrix_conjugation
+
+-> fmat.translate (q : ℕ) (add : ℕ → ℕ → ℕ) (n : ℕ) (Y : ℕ → ℕ → ℕ) (x : ℕ) : ℕ :=
+  fmat.encode q n (fmat.add add Y (fmat.decode q n x))
+
++ fmat.translate.valid (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (Y : ℕ → ℕ → ℕ) (V : fmat.valid q n Y) (x : ℕ) :
+    fmat.valid q n (fmat.add add Y (fmat.decode q n x))
+  intro i hi j hj
+  exact F.add_lt _ (V i hi j hj) _ (fmat.decode_valid q n x (FinField.zero_lt q add neg mul inv F) i hi j hj)
+
++ fmat.translate.undo (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (Y Z : ℕ → ℕ → ℕ)
+    (V : fmat.valid q n Y) (W : fmat.valid q n Z) (cancel : ∀ i<n, ∀ j<n, add (Z i j) (Y i j)=0)
+    (x : ℕ) (hx : x<q^(n*n)) :
+    fmat.translate q add n Z (fmat.translate q add n Y x)=x
+  have pos := FinField.zero_lt q add neg mul inv F
+  have X := fmat.decode_valid q n x pos
+  have h := fmat.decode_encode q n pos _ (fmat.translate.valid q add neg mul inv F n Y V x)
+  have eq : fmat.translate q add n Z (fmat.translate q add n Y x)=fmat.encode q n (fmat.decode q n x)
+    unfold fmat.translate; apply fmat.encode_congr; intro i hi j hj
+    unfold fmat.add; rw [h i hi j hj]; unfold fmat.add
+    rw [←F.add_assoc _ (W i hi j hj) _ (V i hi j hj) _ (X i hi j hj),cancel i hi j hj,F.zero_add _ (X i hi j hj)]
+  rw [eq,fmat.encode_decode q n x pos hx]
+
++ fmat.translate.sum (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (Y : ℕ → ℕ → ℕ) (V : fmat.valid q n Y) (f : ℕ → ℂ) :
+    csum (q^(n*n)) (fun x => f (fmat.translate q add n Y x))=csum (q^(n*n)) f
+  set Z := fun i j => neg (Y i j) with hz
+  have W : fmat.valid q n Z := by intro i hi j hj; rw [hz]; exact F.neg_lt _ (V i hi j hj)
+  have b : ∀ B, fmat.valid q n B → ∀ x<q^(n*n), fmat.translate q add n B x<q^(n*n)
+    intro B hB x hx
+    exact fmat.encode_lt q n (FinField.zero_lt q add neg mul inv F) _ (fmat.translate.valid q add neg mul inv F n B hB x)
+  have l : ∀ i<n, ∀ j<n, add (Z i j) (Y i j)=0
+    intro i hi j hj; rw [hz]; exact F.neg_add _ (V i hi j hj)
+  have r : ∀ i<n, ∀ j<n, add (Y i j) (Z i j)=0
+    intro i hi j hj; rw [hz]; exact FinField.add_neg q add neg mul inv F _ (V i hi j hj)
+  refine csum.bij (q^(n*n)) (fmat.translate q add n Y) (fmat.translate q add n Z) f (b Y V) (b Z W) ?_ ?_
+  · intro x hx; exact fmat.translate.undo q add neg mul inv F n Y Z V W l x hx
+  intro x hx; exact fmat.translate.undo q add neg mul inv F n Z Y W V r x hx
+
+-> fmat.trace_pair (add mul : ℕ → ℕ → ℕ) (n : ℕ) (A B : ℕ → ℕ → ℕ) : ℕ :=
+  scr.sum 0 add n (fun i => fmat.mul add mul n A B i i)
+
++ fmat.trace_pair.lt (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (A B : ℕ → ℕ → ℕ) (V : fmat.valid q n A) (W : fmat.valid q n B) :
+    fmat.trace_pair add mul n A B<q
+  have M := fmat.mul_valid q add neg mul inv F n A B V W
+  unfold fmat.trace_pair
+  exact scr.sum_mem (fun x => x<q) 0 1 add neg mul (FinField.to_sub_comm_ring q add neg mul inv F) n _ (by intro i hi; exact M i hi i hi)
+
++ fmat.trace_pair.add (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (A B C : ℕ → ℕ → ℕ) (V : fmat.valid q n A) (W : fmat.valid q n B)
+    (U : fmat.valid q n C) :
+    fmat.trace_pair add mul n A (fmat.add add B C)=add (fmat.trace_pair add mul n A B) (fmat.trace_pair add mul n A C)
+  have R := FinField.to_sub_comm_ring q add neg mul inv F
+  have M := fmat.mul_valid q add neg mul inv F n A B V W
+  have P := fmat.mul_valid q add neg mul inv F n A C V U
+  unfold fmat.trace_pair
+  rw [←scr.sum_add (fun x => x<q) 0 1 add neg mul R n (fun i => fmat.mul add mul n A B i i) (fun i => fmat.mul add mul n A C i i) (by intro i hi; exact M i hi i hi) (by intro i hi; exact P i hi i hi)]
+  apply scr.sum_congr; intro i hi; unfold fmat.mul rmat.mul
+  rw [←scr.sum_add (fun x => x<q) 0 1 add neg mul R n (fun j => mul (A i j) (B j i)) (fun j => mul (A i j) (C j i)) (by intro j hj; exact F.mul_lt _ (V i hi j hj) _ (W j hj i hi)) (by intro j hj; exact F.mul_lt _ (V i hi j hj) _ (U j hj i hi))]
+  apply scr.sum_congr; intro j hj
+  exact F.left_distrib _ (V i hi j hj) _ (W j hj i hi) _ (U j hj i hi)
+
++ fmat.trace_pair.decode (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (a x : ℕ) :
+    fmat.code_trace q add n (fmat.code_mul q add mul n a x)=fmat.trace_pair add mul n (fmat.decode q n a) (fmat.decode q n x)
+  unfold fmat.trace_pair fmat.code_trace; apply scr.sum_congr; intro i hi
+  exact fmat.code_mul.decode q add neg mul inv F n a x i hi i hi
+
++ fmat.trace_pair.translate (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (Y : ℕ → ℕ → ℕ) (V : fmat.valid q n Y) (a x : ℕ) :
+    fmat.code_trace q add n (fmat.code_mul q add mul n a (fmat.translate q add n Y x))=
+    add (fmat.trace_pair add mul n (fmat.decode q n a) Y) (fmat.code_trace q add n (fmat.code_mul q add mul n a x))
+  have pos := FinField.zero_lt q add neg mul inv F
+  have h := fmat.decode_encode q n pos _ (fmat.translate.valid q add neg mul inv F n Y V x)
+  rw [fmat.trace_pair.decode q add neg mul inv F n a (fmat.translate q add n Y x),fmat.trace_pair.decode q add neg mul inv F n a x]
+  rw [←fmat.trace_pair.add q add neg mul inv F n _ _ _ (fmat.decode_valid q n a pos) V (fmat.decode_valid q n x pos)]
+  unfold fmat.trace_pair fmat.translate
+  apply scr.sum_congr; intro i hi; unfold fmat.mul rmat.mul; apply scr.sum_congr; intro j hj
+  rw [h j hj i hi]
+
+-> fmat.entry_test (i j a b : ℕ) : ℕ :=
+  if a=j ∧ b=i then 1 else 0
+
++ fmat.entry_test.valid (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (i j : ℕ) :
+    fmat.valid q n (fmat.entry_test i j)
+  intro a ha b hb; unfold fmat.entry_test; have h := F.two_le
+  by_cases ok : a=j ∧ b=i
+  · rw [if_pos ok]; omega
+  rw [if_neg ok]; omega
+
++ fmat.entry_test.pair (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (i j : ℕ) (hi : i<n) (hj : j<n)
+    (A : ℕ → ℕ → ℕ) (V : fmat.valid q n A) :
+    fmat.trace_pair add mul n A (fmat.entry_test i j)=A i j
+  have R := FinField.to_sub_comm_ring q add neg mul inv F
+  have W := fmat.entry_test.valid q add neg mul inv F n i j
+  have M := fmat.mul_valid q add neg mul inv F n A _ V W
+  have off : ∀ a<n, a≠i → fmat.mul add mul n A (fmat.entry_test i j) a a=0
+    intro a ha ne; unfold fmat.mul rmat.mul
+    have row : ∀ b<n, mul (A a b) (fmat.entry_test i j b a)=0
+      intro b hb; unfold fmat.entry_test
+      rw [if_neg (by intro h; exact ne h.2),FinField.mul_zero q add neg mul inv F _ (V a ha b hb)]
+    rw [scr.sum_single (fun x => x<q) 0 1 add neg mul R n j hj (fun b => mul (A a b) (fmat.entry_test i j b a)) (F.mul_lt _ (V a ha j hj) _ (W j hj a ha)) (by intro b hb _; exact row b hb),row j hj]
+  unfold fmat.trace_pair
+  rw [scr.sum_single (fun x => x<q) 0 1 add neg mul R n i hi (fun a => fmat.mul add mul n A (fmat.entry_test i j) a a) (M i hi i hi) off]
+  have other : ∀ b<n, b≠j → mul (A i b) (fmat.entry_test i j b i)=0
+    intro b hb ne; unfold fmat.entry_test
+    rw [if_neg (by intro h; exact ne h.1),FinField.mul_zero q add neg mul inv F _ (V i hi b hb)]
+  unfold fmat.mul rmat.mul
+  rw [scr.sum_single (fun x => x<q) 0 1 add neg mul R n j hj (fun b => mul (A i b) (fmat.entry_test i j b i)) (F.mul_lt _ (V i hi j hj) _ (W j hj i hi)) other]
+  unfold fmat.entry_test
+  rw [FinField.mul_one q add neg mul inv F _ (V i hi j hj)]
+
+prop_structure ff.faithful_additive (q : ℕ) (add : ℕ → ℕ → ℕ) (ψ : ℕ → ℂ) :=
+  map : ∀ a<q, ∀ b<q, ψ (add a b)=complex.mul (ψ a) (ψ b)
+  unit : ∀ a<q, complex.norm_sq (ψ a)=1
+  inj : ∀ a<q, ∀ b<q, ψ a=ψ b → a=b
+
++ fmat.code_trace.lt (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (a : ℕ) :
+    fmat.code_trace q add n a<q
+  have V := fmat.decode_valid q n a (FinField.zero_lt q add neg mul inv F)
+  unfold fmat.code_trace
+  exact scr.sum_mem (fun x => x<q) 0 1 add neg mul (FinField.to_sub_comm_ring q add neg mul inv F) n _ (by intro i hi; exact V i hi i hi)
+
++ fmat.trace_kernel.unit (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ) (a x : ℕ) :
+    complex.norm_sq (fmat.trace_kernel q add mul n ψ a x)=1
+  unfold fmat.trace_kernel FinMonoid.trace_kernel
+  rw [complex.norm_sq_mul,complex.norm_sq_conj,h.unit _ (fmat.code_trace.lt q add neg mul inv F n (fmat.code_mul q add mul n a x)),h.unit _ (fmat.code_trace.lt q add neg mul inv F n a)]
+  ring
+
++ fmat.trace_kernel.shift (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ)
+    (Y : ℕ → ℕ → ℕ) (V : fmat.valid q n Y) (a x : ℕ) :
+    fmat.trace_kernel q add mul n ψ a (fmat.translate q add n Y x)=complex.mul (ψ (fmat.trace_pair add mul n (fmat.decode q n a) Y)) (fmat.trace_kernel q add mul n ψ a x)
+  have A := fmat.decode_valid q n a (FinField.zero_lt q add neg mul inv F)
+  unfold fmat.trace_kernel FinMonoid.trace_kernel
+  rw [fmat.trace_pair.translate q add neg mul inv F n Y V a x]
+  rw [h.map _ (fmat.trace_pair.lt q add neg mul inv F n _ Y A V) _ (fmat.code_trace.lt q add neg mul inv F n (fmat.code_mul q add mul n a x)),complex.mul_assoc]
+
++ fmat.trace_kernel.entry_shift (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (a x : ℕ) :
+    fmat.trace_kernel q add mul n ψ a (fmat.translate q add n (fmat.entry_test i j) x)=complex.mul (ψ (fmat.decode q n a i j)) (fmat.trace_kernel q add mul n ψ a x)
+  rw [fmat.trace_kernel.shift q add neg mul inv F n ψ h _ (fmat.entry_test.valid q add neg mul inv F n i j)]
+  rw [fmat.entry_test.pair q add neg mul inv F n i j hi hj _ (fmat.decode_valid q n a (FinField.zero_lt q add neg mul inv F))]
+
+-- A nonzero inner product of unitary eigenfunctions forces the
+-- eigenvalues for a common permutation to coincide.
++ cdot.same_eigenvalue (M : ℕ) (σ : ℕ → ℕ) (perm : ∀ f : ℕ → ℂ, csum M (fun x => f (σ x))=csum M f)
+    (U V : ℕ → ℂ) (a b : ℂ) (unit : complex.norm_sq a=1)
+    (left : ∀ x<M, U (σ x)=complex.mul a (U x)) (right : ∀ x<M, V (σ x)=complex.mul b (V x))
+    (nz : cdot M U V≠complex.zero) : a=b
+  have eq : cdot M U V=complex.mul (complex.mul (complex.conj a) b) (cdot M U V)
+    unfold cdot; rw [←csum.scale_left,←perm (fun x => complex.mul (complex.conj (U x)) (V x))]
+    apply csum.congr; intro x hx; rw [left x hx,right x hx,complex.conj_mul]; ring
+  set z := cdot M U V with hz
+  have one : complex.mul a (complex.conj a)=complex.one
+    rw [complex.mul_conj,unit,complex.of_real_one]
+  have mul : complex.mul a z=complex.mul b z
+    calc
+      complex.mul a z = complex.mul a (complex.mul (complex.mul (complex.conj a) b) z) := by rw [←eq]
+      _ = complex.mul (complex.mul a (complex.conj a)) (complex.mul b z) := by ring
+      _ = complex.mul b z := by rw [one,complex.one_mul]
+  have undo : ∀ c : ℂ, complex.mul (complex.mul c z) (complex.inv z)=c
+    intro c; rw [complex.mul_assoc,complex.mul_inv_cancel z nz,complex.mul_one_r]
+  rw [←undo a,mul,undo]
+
++ fmat.trace_kernel.orthogonal (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ) :
+    cdot.orthogonal (q^(n*n)) (q^(n*n)) (fmat.trace_kernel q add mul n ψ) ((q^(n*n):ℕ):ℝ)
+  intro a ha b hb
+  by_cases same : a=b
+  · rw [if_pos same,same]
+    unfold cdot
+    have row : ∀ x<q^(n*n), complex.mul (complex.conj (fmat.trace_kernel q add mul n ψ b x)) (fmat.trace_kernel q add mul n ψ b x)=complex.one
+      intro x hx; exact complex.conj_mul_self_of_unit _ (fmat.trace_kernel.unit q add neg mul inv F n ψ h b x)
+    rw [csum.congr _ _ (fun _ => complex.one) row,csum.const]; apply complex.ext <;> simp
+  rw [if_neg same]; by_contra nz; apply same
+  have pos := FinField.zero_lt q add neg mul inv F
+  have eq : fmat.eq_on n (fmat.decode q n a) (fmat.decode q n b)
+    intro i hi j hj
+    have ua := fmat.decode_valid q n a pos i hi j hj
+    have ub := fmat.decode_valid q n b pos i hi j hj
+    apply h.inj _ ua _ ub
+    have valid := fmat.entry_test.valid q add neg mul inv F n i j
+    have perm : ∀ f : ℕ → ℂ, csum (q^(n*n)) (fun x => f (fmat.translate q add n (fmat.entry_test i j) x))=csum (q^(n*n)) f
+      intro f; exact fmat.translate.sum q add neg mul inv F n _ valid f
+    refine cdot.same_eigenvalue (q^(n*n)) (fmat.translate q add n (fmat.entry_test i j)) perm (fmat.trace_kernel q add mul n ψ a) (fmat.trace_kernel q add mul n ψ b) (ψ (fmat.decode q n a i j)) (ψ (fmat.decode q n b i j)) (h.unit _ ua) ?_ ?_ nz
+    · intro x hx; exact fmat.trace_kernel.entry_shift q add neg mul inv F n ψ h i j hi hj a x
+    intro x hx; exact fmat.trace_kernel.entry_shift q add neg mul inv F n ψ h i j hi hj b x
+  have codes := fmat.encode_congr q n _ _ eq
+  rw [fmat.encode_decode q n a pos ha,fmat.encode_decode q n b pos hb] at codes; exact codes
+
++ ff.faithful_additive.of_root (q : ℕ) (z : ℂ) (root : is_unitary_prim_root q z) :
+    ff.faithful_additive q (zmod.add q) (cpow_nat z)
+  have separate : ∀ a<q, ∀ b<q, a<b → cpow_nat z a≠cpow_nat z b
+    intro a ha b hb lt same
+    have unit := complex.conj_mul_self_of_unit _ (cpow_nat.norm_sq_one z a root.2.1)
+    have h : cpow_nat z b=complex.mul (cpow_nat z a) (cpow_nat z (b-a))
+      have diff : a+(b-a)=b := by omega
+      rw [←cpow_nat.add,diff]
+    apply root.2.2.2 (b-a) (by omega) (by omega)
+    rw [←complex.one_mul (cpow_nat z (b-a)),←unit,complex.mul_assoc,←h,←same,unit]
+  refine ⟨?_,?_,?_⟩
+  · intro a ha b hb; unfold zmod.add; rw [cpow_nat.pow_mod z q (a+b) root.2.2.1,cpow_nat.add]
+  · intro a ha; exact cpow_nat.norm_sq_one z a root.2.1
+  intro a ha b hb eq; by_contra ne
+  by_cases lt : a<b
+  · exact separate a ha b hb lt eq
+  exact separate b hb a ha (by omega) eq.symm
+
+-> ff.canonical_phase (q : ℕ) : ℕ → ℂ :=
+  cpow_nat (complex.exp (complex.mk 0 (2*pi/(q:ℝ))))
+
++ ff.canonical_phase.faithful (q : ℕ) (pos : 0<q) :
+    ff.faithful_additive q (zmod.add q) (ff.canonical_phase q)
+  exact ff.faithful_additive.of_root q _ (uproot.cexp_is_unitary_prim q pos)
+
++ fmat.trace_kernel.identity (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ)
+    (a : ℕ) (ha : a<q^(n*n)) :
+    fmat.trace_kernel q add mul n ψ a (fmat.gl_code q add neg mul n (fmat.gl_one q add neg mul n))=complex.one
+  have H := fmat.codes.monoid q add neg mul inv F n
+  have U := fmat.gl_code.rep q add neg mul inv F n
+  unfold fmat.trace_kernel FinMonoid.trace_kernel
+  rw [U.one,H.mul_one a ha,complex.mul_conj,h.unit _ (fmat.code_trace.lt q add neg mul inv F n a),complex.of_real_one]
+
+-> fmat.slice_phase (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (n : ℕ)
+    (ψ : ℕ → ℂ) (S : ℕ → Prop) (L : ℝ) (x : ℕ) : ℂ :=
+  ctransform (q^(n*n)) (fmat.trace_kernel q add mul n ψ) (fun a => complex.of_real (galg.slice_weight S L a)) (fmat.gl_code q add neg mul n x)
+
++ fmat.slice_phase.one (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ)
+    (S : ℕ → Prop) (L : ℝ) (pos : 0<L) (size : (∑ a<q^(n*n), if S a then 1 else 0)=L) :
+    fmat.slice_phase q add neg mul n ψ S L (fmat.gl_one q add neg mul n)=complex.one
+  unfold fmat.slice_phase ctransform
+  have eq : ∀ a<q^(n*n), complex.mul (complex.of_real (galg.slice_weight S L a)) (fmat.trace_kernel q add mul n ψ a (fmat.gl_code q add neg mul n (fmat.gl_one q add neg mul n)))=complex.of_real (galg.slice_weight S L a)
+    intro a ha; rw [fmat.trace_kernel.identity q add neg mul inv F n ψ h a ha,complex.mul_one]
+  rw [csum.congr _ _ _ eq,csum.real_weights,galg.slice_weight.sum,size,div_self.real L (by linarith),complex.of_real_one]
+
++ fmat.slice_phase.budget (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ)
+    (large : 2<(q:ℝ)) (S : ℕ → Prop) (L : ℝ) (pos : 0<L) (size : (∑ a<q^(n*n), if S a then 1 else 0)=L)
+    (count : ∀ a<q^(n*n), (∑ g<fmat.gl_card q add neg mul n, if S (fmat.code_conj q add neg mul inv n g a) then 1 else 0)≤L) :
+    galg.phase_budget (fmat.gl_card q add neg mul n) (fmat.gl_one q add neg mul n) (fmat.gl_mul q add neg mul n) (fmat.gl_inv q add neg mul inv n) (fmat.slice_phase q add neg mul n ψ S L) (1+1/((q:ℝ)-2))
+  have G := fmat.gl_is_group q add neg mul inv F n
+  have one := fmat.slice_phase.one q add neg mul inv F n ψ h S L pos size
+  have orth := fmat.trace_kernel.orthogonal q add neg mul inv F n ψ h
+  have T := fmat.code_conj.dual q add neg mul inv F n ψ
+  have ratio := fmat.gl_density.excess q add neg mul inv F n large
+  have bounds : ∀ i<fmat.gl_card q add neg mul n, fmat.gl_code q add neg mul n i<q^(n*n)
+    intro i hi; exact fmat.gl_code.lt q add neg mul n i hi
+  have inj : ∀ i<fmat.gl_card q add neg mul n, ∀ j<fmat.gl_card q add neg mul n, fmat.gl_code q add neg mul n i=fmat.gl_code q add neg mul n j → i=j
+    intro i hi j hj eq; exact fmat.gl_code.inj q add neg mul n i hi j hj eq
+  exact galg.phase_budget.of_slice (fmat.gl_card q add neg mul n) (fmat.gl_one q add neg mul n) (fmat.gl_mul q add neg mul n) (fmat.gl_inv q add neg mul inv n) G (fmat.slice_phase q add neg mul n ψ S L) one (q^(n*n)) (fmat.trace_kernel q add mul n ψ) orth (fmat.gl_code q add neg mul n) bounds inj (fmat.code_conj q add neg mul inv n) T S L pos size (by intro x hx; rfl) count (1+1/((q:ℝ)-2)) ratio

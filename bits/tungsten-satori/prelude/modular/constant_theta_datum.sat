@@ -1,0 +1,246 @@
+-- Named singleton tests in a rectangular matrix space, with the finite vacuum kept explicit.
+import modular.line_field_support
+import modular.cm_right_heisenberg
+import modular.split_vacuum_complement
+import modular.cm_left_packet_orbit
+import modular.weighted_vacuum_period
+
+-> SplitPrincipalPlaces.singleton_near (V : SplitPrincipalPlaces) (Q : TamePlaceList) (n r : ℕ)
+    (Z : ℕ → ℕ → ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  (∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (X (V.place k) i j) (cmat.nat_entry (Z i j)))≤(1/(V.prime k : ℝ))^2) ∧
+  (∀ k<Q.count, ∀ i<n, ∀ j<r, nfres.cong (Q.place k) (X (Q.place k) i j) (cmat.nat_entry (Z i j)))
+
+-> SplitPrincipalPlaces.singleton_datum (V : SplitPrincipalPlaces) (Q : TamePlaceList) (n r : ℕ)
+    (Z : ℕ → ℕ → ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  if V.singleton_near Q n r Z X then complex.one else complex.zero
+
++ SplitPrincipalPlaces.singleton_square_digits (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N n r : ℕ) (piG : ℂ)
+    (prime : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG)
+    (Z : ℕ → ℕ → ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (mem : ∀ k<V.count, ∀ i<n, ∀ j<r, cm_field d N (X (V.place k) i j))
+    (integral : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (X (V.place k) i j)≤1) :
+    V.singleton_near Q n r Z X ↔
+      (∀ k<V.count, ∀ i<n, ∀ j<r, V.field_digits n r X k i j=Z i j%(V.prime k*V.prime k)) ∧
+      (∀ k<Q.count, ∀ i<n, ∀ j<r, nfres.cong (Q.place k) (X (Q.place k) i j) (cmat.nat_entry (Z i j)))
+  have spec := SplitPrincipalPlaces.field_digits_spec V d N n r piG prime d4 np nd split X mem integral
+  have one : ∀ k<V.count, ∀ i<n, ∀ j<r,
+      let p := V.prime k in let w := V.place k in let b := Z i j in let a := b%(p*p) in
+      w (complex.sub (X w i j) (cmat.nat_entry b))≤(1/(p : ℝ))^2 ↔ V.field_digits n r X k i j=a
+    intro k kk i ii j jj; set p := V.prime k with hp; set w := V.place k with hw
+    set b := Z i j with hb; set a := b%(p*p) with ha; set x := X w i j with hx
+    set rad := (1/(p : ℝ))^2 with hrad
+    have pw : cpadic_place p w := by rw [hp,hw]; exact split.valid k kk
+    have p2 : 0<p*p := by have pp := pw.1.1; nlinarith
+    have reduced := cpadic_place.reduce_square p b w pw; rw [←ha,←hrad] at reduced
+    have facts := spec k kk i ii j jj; rw [←hp,←hw,←hx,←hrad] at facts
+    constructor
+    · intro old; apply facts.2.2 a (by rw [ha]; exact mod_lt.nat b (p*p) p2)
+      have e : complex.sub x (cmat.nat_entry a)=complex.sub (complex.sub x (cmat.nat_entry b)) (complex.sub (cmat.nat_entry a) (cmat.nat_entry b)) := by ring
+      rw [e]; exact nfres.sub_le p w pw _ _ rad old reduced
+    · intro same; have e : complex.sub x (cmat.nat_entry b)=complex.add (complex.sub x (cmat.nat_entry a)) (complex.sub (cmat.nat_entry a) (cmat.nat_entry b)) := by ring
+      rw [e]; have near := facts.2.1; rw [same] at near; exact nfres.add_le p w pw _ _ rad near reduced
+  constructor
+  · intro h; refine ⟨?_,h.2⟩; intro k kk i ii j jj; exact (one k kk i ii j jj).mp (h.1 k kk i ii j jj)
+  · intro h; refine ⟨?_,h.2⟩; intro k kk i ii j jj; exact (one k kk i ii j jj).mpr (h.1 k kk i ii j jj)
+
++ SplitPrincipalPlaces.singleton_datum_congr (V : SplitPrincipalPlaces) (Q : TamePlaceList) (n r : ℕ)
+    (Z : ℕ → ℕ → ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (valid : ∀ k<V.count, cfin_place (V.place k)) (tame : ∀ k<Q.count, cfin_place (Q.place k))
+    (same : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ j<r, X w i j=Y w i j) :
+    V.singleton_datum Q n r Z X=V.singleton_datum Q n r Z Y
+  have eq : V.singleton_near Q n r Z X ↔ V.singleton_near Q n r Z Y
+    constructor
+    · intro h; constructor
+      · intro k kk i ii j jj; rw [←same (V.place k) (valid k kk) i ii j jj]; exact h.1 k kk i ii j jj
+      · intro k kk i ii j jj; rw [←same (Q.place k) (tame k kk) i ii j jj]; exact h.2 k kk i ii j jj
+    · intro h; constructor
+      · intro k kk i ii j jj; rw [same (V.place k) (valid k kk) i ii j jj]; exact h.1 k kk i ii j jj
+      · intro k kk i ii j jj; rw [same (Q.place k) (tame k kk) i ii j jj]; exact h.2 k kk i ii j jj
+  unfold SplitPrincipalPlaces.singleton_datum; rw [eq]
+
++ SplitPrincipalPlaces.singleton_datum_abs (V : SplitPrincipalPlaces) (Q : TamePlaceList) (n r : ℕ)
+    (Z : ℕ → ℕ → ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    complex.abs (V.singleton_datum Q n r Z X)≤1
+  unfold SplitPrincipalPlaces.singleton_datum; by_cases hit : V.singleton_near Q n r Z X
+  · rw [if_pos hit,complex.abs_one_eq]; linarith
+  · rw [if_neg hit,complex.abs_zero]; linarith
+
+#axioms SplitPrincipalPlaces.singleton_square_digits
+#axioms SplitPrincipalPlaces.singleton_datum_congr
+#axioms SplitPrincipalPlaces.singleton_datum_abs
+
+
+-> cm_adelic.matrix_vacuum (d N n r : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  cm_adelic.vacuum d N (n*r) (cm_adelic.flatten r X)
+
++ cm_adelic.matrix_vacuum.abs_eq (d N n r : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    complex.abs (cm_adelic.matrix_vacuum d N n r X)=(if cmat.integral_box cfin_place n r X then (1 : ℝ) else 0)
+  unfold cm_adelic.matrix_vacuum; rw [cm_adelic.vacuum_eq]; unfold cm_adelic.integral_at; rw [cm_adelic.flatten_box n r X]
+  by_cases hit : cmat.integral_box cfin_place n r X
+  · rw [if_pos hit,if_pos hit]; apply cm_finite_phase.unit
+  · rw [if_neg hit,if_neg hit,complex.abs_zero]
+
++ cm_adelic.matrix_vacuum.support (d N n r : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cm_adelic.matrix_vacuum d N n r X≠complex.zero ↔ cmat.integral_box cfin_place n r X
+  have a := cm_adelic.matrix_vacuum.abs_eq d N n r X
+  constructor
+  · intro nz; by_contra outside; apply nz; rw [if_neg outside] at a
+    exact (complex.abs_eq_zero _).mp a
+  · intro int zero; rw [if_pos int,zero,complex.abs_zero] at a; linarith
+
++ cm_adelic.matrix_vacuum.congr (d N n r : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (same : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ j<r, X w i j=Y w i j) :
+    cm_adelic.matrix_vacuum d N n r X=cm_adelic.matrix_vacuum d N n r Y
+  unfold cm_adelic.matrix_vacuum; apply cm_adelic.vacuum_congr_finite
+  intro w fw q qq
+  have pos : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat] at qq; omega
+  unfold cm_adelic.flatten; exact same w fw _ ((div_lt_iff_lt_mul.nat q n r pos).mpr qq) _ (mod_lt.nat q r pos)
+
++ cm_adelic.matrix_vacuum.compact (d N n r : ℕ) (h g X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hl : cm_adelic.left_unitary n h) (gr : cm_adelic.right_unitary r g)
+    (hc : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (h w))
+    (gc : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w r (g w)) :
+    cm_adelic.matrix_vacuum d N n r (fun w => cmat.mul r (cmat.mul n (h w) (X w)) (g w))=cm_adelic.matrix_vacuum d N n r X
+  set Y := cmat.place_product n h X with hY
+  have eq : (fun w => cmat.mul r (cmat.mul n (h w) (X w)) (g w))=cmat.place_product r Y g
+    funext w; rw [hY]; unfold cmat.place_product; trivial
+  unfold cm_adelic.matrix_vacuum; rw [eq,cm_adelic.vacuum_right d N n r g Y gr gc,hY]
+  exact cm_adelic.vacuum_left d N n r h X hl hc
+
+-> SplitPrincipalPlaces.named_singleton_vacuum (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N n r : ℕ)
+    (Z : ℕ → ℕ → ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  complex.mul (V.singleton_datum Q n r Z X) (cm_adelic.matrix_vacuum d N n r X)
+
++ SplitPrincipalPlaces.named_singleton_vacuum.abs_eq (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N n r : ℕ)
+    (Z : ℕ → ℕ → ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    complex.abs (V.named_singleton_vacuum Q d N n r Z X)=
+      (if V.singleton_near Q n r Z X ∧ cmat.integral_box cfin_place n r X then (1 : ℝ) else 0)
+  unfold SplitPrincipalPlaces.named_singleton_vacuum SplitPrincipalPlaces.singleton_datum
+  rw [complex.abs_mul,cm_adelic.matrix_vacuum.abs_eq]
+  by_cases hit : V.singleton_near Q n r Z X
+  · rw [if_pos hit,complex.abs_one_eq,one_mul.real]
+    by_cases on : cmat.integral_box cfin_place n r X
+    · rw [if_pos on,if_pos ⟨hit,on⟩]
+    · rw [if_neg on,if_neg (by intro both; exact on both.2)]
+  · rw [if_neg hit,complex.abs_zero,zero_mul.real,if_neg (by intro both; exact hit both.1)]
+
+#axioms cm_adelic.matrix_vacuum.abs_eq
+#axioms cm_adelic.matrix_vacuum.support
+#axioms cm_adelic.matrix_vacuum.congr
+#axioms cm_adelic.matrix_vacuum.compact
+#axioms SplitPrincipalPlaces.named_singleton_vacuum.abs_eq
+
+
++ fock.bounded_vacuum_samples (X rank : ℕ) (x : ℕ → Vec X) (C b : ℝ) (shell : fock.lattice_shells X rank x C b)
+    (weight : ℕ → ℂ) (W : ℝ) (bound : ∀ k : ℕ, complex.abs (weight k)≤W) :
+    gaussian.absolute_box_sum rank (fun k => complex.mul (weight k) (fock.vacuum X (x k)))
+  have result := fock.bounded_poly_samples X 0 0 rank x (fun _ _ => complex.zero) C b shell
+    (by intro s j jj i ii; omega) (sernau.mvps_one 0) (mvpoly.deg_le_one 0 0) weight W bound
+  simp only [mvpoly.eval_one,complex.one_mul] at result
+  exact result
+
++ SplitPrincipalPlaces.named_singleton_vacuum.congr (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N n r : ℕ)
+    (Z : ℕ → ℕ → ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (valid : ∀ k<V.count, cfin_place (V.place k)) (tame : ∀ k<Q.count, cfin_place (Q.place k))
+    (same : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ j<r, X w i j=Y w i j) :
+    V.named_singleton_vacuum Q d N n r Z X=V.named_singleton_vacuum Q d N n r Z Y
+  unfold SplitPrincipalPlaces.named_singleton_vacuum
+  rw [SplitPrincipalPlaces.singleton_datum_congr V Q n r Z X Y valid tame same,cm_adelic.matrix_vacuum.congr d N n r X Y same]
+
++ SplitPrincipalPlaces.named_singleton_vacuum.support (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N n r : ℕ)
+    (Z : ℕ → ℕ → ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    V.named_singleton_vacuum Q d N n r Z X≠complex.zero ↔ V.singleton_near Q n r Z X ∧ cmat.integral_box cfin_place n r X
+  have a := SplitPrincipalPlaces.named_singleton_vacuum.abs_eq V Q d N n r Z X
+  constructor
+  · intro nz; by_contra outside; apply nz; rw [if_neg outside] at a
+    exact (complex.abs_eq_zero _).mp a
+  · intro int zero; rw [if_pos int,zero,complex.abs_zero] at a; linarith
+
++ SplitPrincipalPlaces.named_singleton_vacuum.abs_le_one (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N n r : ℕ)
+    (Z : ℕ → ℕ → ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    complex.abs (V.named_singleton_vacuum Q d N n r Z X)≤1
+  rw [SplitPrincipalPlaces.named_singleton_vacuum.abs_eq]
+  by_cases hit : V.singleton_near Q n r Z X ∧ cmat.integral_box cfin_place n r X
+  · rw [if_pos hit]; linarith
+  · rw [if_neg hit]; linarith
+
+#axioms fock.bounded_vacuum_samples
+#axioms SplitPrincipalPlaces.named_singleton_vacuum.congr
+#axioms SplitPrincipalPlaces.named_singleton_vacuum.support
+#axioms SplitPrincipalPlaces.named_singleton_vacuum.abs_le_one
+
+
++ SplitPrincipalPlaces.named_singleton_vacuum.compact (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N n r : ℕ)
+    (Z : ℕ → ℕ → ℕ) (h g X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hl : cm_adelic.left_unitary n h) (gr : cm_adelic.right_unitary r g)
+    (hc : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (h w))
+    (gc : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w r (g w)) :
+    let A := fun w => cmat.mul r (cmat.mul n (h w) (X w)) (g w) in
+    V.named_singleton_vacuum Q d N n r Z A=complex.mul (V.singleton_datum Q n r Z A) (cm_adelic.matrix_vacuum d N n r X)
+  unfold SplitPrincipalPlaces.named_singleton_vacuum
+  rw [cm_adelic.matrix_vacuum.compact d N n r h g X hl gr hc gc]
+
+#axioms SplitPrincipalPlaces.named_singleton_vacuum.compact
+
+
++ cm_finite_phase.neg_of_rep (d N : ℕ) (ok : ctp.field_ok d N) (X : (ℂ → ℝ) → ℂ) (a : ℂ) (rep : cm_finite_phase.rep d N X a) :
+    cm_finite_phase.char d N (fun w => complex.neg (X w))=complex.conj (cm_finite_phase.char d N X)
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have neg_rep : cm_finite_phase.rep d N (fun w => complex.neg (X w)) (complex.neg a)
+    refine ⟨field.1.2.2.2.1 _ rep.1,?_⟩; intro p w pw
+    have eq : complex.sub (complex.neg (X w)) (complex.neg a)=complex.neg (complex.sub (X w) a) := by ring
+    rw [eq,cpadic_place.neg p w pw]; exact rep.2 p w pw
+  have one : cm_finite_phase.char d N (fun _ => complex.zero)=complex.one
+    apply cm_finite_phase.integral d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+    intro p w pw; rw [cpadic_place.zero p w pw]; linarith
+  have prod := cm_finite_phase.add d N ok.prime ok.d4 ok.N1_pos ok.not_dvd (fun w => complex.neg (X w)) X (complex.neg a) a neg_rep rep
+  have zero : (fun w => complex.add (complex.neg (X w)) (X w))=(fun _ => complex.zero) := by funext w; ring
+  rw [zero,one] at prod
+  set z := cm_finite_phase.char d N X with hz
+  have abs := cm_finite_phase.unit d N X; rw [←hz] at abs
+  have unit : complex.norm_sq z=1 := by rw [←complex.abs_sq,abs]; ring
+  have rhs := complex.conj_mul_self_of_unit z unit
+  have canc : ∀ b : ℂ, complex.mul (complex.mul b z) (complex.conj z)=b
+    intro b; have one : complex.mul z (complex.conj z)=complex.one := by rw [complex.mul_comm]; exact rhs
+    rw [complex.mul_assoc,one,complex.mul_one]
+  rw [←canc (cm_finite_phase.char d N (fun w => complex.neg (X w))),←prod,complex.one_mul]
+
++ cm_adelic.matrix_vacuum.neg_phase (d N n r : ℕ) (ok : ctp.field_ok d N) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (rep : ∀ q<n*r, cm_finite_phase.family (cm_field d N) (fun w => cm_adelic.flatten r X w q)) :
+    let y := cm_adelic.flatten r X in
+    (if cmat.integral_box cfin_place n r X then cm_finite_phase.char d N (cm_adelic.phase_argument d N (n*r) (complex.neg (quad_c0 d)) y y) else complex.zero)=
+      complex.conj (cm_adelic.matrix_vacuum d N n r X)
+  set y := cm_adelic.flatten r X with hy
+  have mem := cm_int.to_cm_field d N _ (cm_int.of_quad_int d N ok.d4 ok.N1_pos (quad_c0 d) (quad_int.c0_mem d))
+  have fam := cm_adelic.argument_family d N (n*r) ok.prime ok.d4 ok.N1_pos ok.not_dvd (quad_c0 d) mem y y rep rep
+  set U := cm_adelic.phase_argument d N (n*r) (quad_c0 d) y y with hU
+  have neg : cm_adelic.phase_argument d N (n*r) (complex.neg (quad_c0 d)) y y=(fun w => complex.neg (U w))
+    funext w; rw [hU]; unfold cm_adelic.phase_argument; ring
+  obtain ⟨a,res⟩ := cm_finite_phase.family.rep d N ok.prime ok.d4 ok.N1_pos ok.not_dvd U fam
+  unfold cm_adelic.matrix_vacuum; rw [cm_adelic.vacuum_eq]; unfold cm_adelic.integral_at; rw [cm_adelic.flatten_box n r X,←hy,←hU,neg]
+  by_cases hit : cmat.integral_box cfin_place n r X
+  · rw [if_pos hit,if_pos hit]; exact cm_finite_phase.neg_of_rep d N ok U a res
+  · rw [if_neg hit,if_neg hit]; apply complex.ext <;> simp
+
+#axioms cm_finite_phase.neg_of_rep
+#axioms cm_adelic.matrix_vacuum.neg_phase
+
+
+-> cm_adelic.matrix_vacuum_signed (d N n r : ℕ) (negative : Prop) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  if negative then complex.conj (cm_adelic.matrix_vacuum d N n r X) else cm_adelic.matrix_vacuum d N n r X
+
++ cm_adelic.matrix_vacuum_signed.abs_eq (d N n r : ℕ) (negative : Prop) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    complex.abs (cm_adelic.matrix_vacuum_signed d N n r negative X)=
+      (if cmat.integral_box cfin_place n r X then (1 : ℝ) else 0)
+  unfold cm_adelic.matrix_vacuum_signed; by_cases neg : negative
+  · rw [if_pos neg,complex.abs_conj,cm_adelic.matrix_vacuum.abs_eq]
+  · rw [if_neg neg,cm_adelic.matrix_vacuum.abs_eq]
+
++ cm_adelic.matrix_vacuum_signed.congr (d N n r : ℕ) (negative : Prop) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (same : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, ∀ j<r, X w i j=Y w i j) :
+    cm_adelic.matrix_vacuum_signed d N n r negative X=cm_adelic.matrix_vacuum_signed d N n r negative Y
+  unfold cm_adelic.matrix_vacuum_signed
+  simp only [cm_adelic.matrix_vacuum.congr d N n r X Y same]
+
+#axioms cm_adelic.matrix_vacuum_signed.abs_eq
+#axioms cm_adelic.matrix_vacuum_signed.congr

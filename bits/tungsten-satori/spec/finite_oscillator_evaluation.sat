@@ -1,0 +1,4 @@
+import modular.finite_oscillator_evaluation
+
+#axioms finlim.eventual_index
+#axioms finlim.linear.eventual

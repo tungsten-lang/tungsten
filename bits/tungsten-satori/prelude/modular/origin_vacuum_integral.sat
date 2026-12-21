@@ -1,0 +1,108 @@
+-- Integrate a compact vacuum kernel using one fixed rule on the standard unit lattice.
+import modular.additive_vacuum_integral
+import modular.named_lattice_translates
+
+-> cm_adelic.zero_matrix : (ℂ → ℝ) → ℕ → ℕ → ℂ := fun _ _ _ => complex.zero
+
++ cm_adelic.zero_coset (E : ℂ → Prop) (n r : ℕ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cm_adelic.matrix_coset E n r cm_adelic.zero_matrix Z ↔ (∀ i<n*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r Z w i)) ∧ cmat.integral_box cfin_place n r Z
+  rw [cm_adelic.matrix_coset_entries]; have neg : ∀ z : ℂ, complex.sub complex.zero z=complex.neg z := by intro z; ring
+  constructor
+  · intro h; refine ⟨h.1,?_⟩; intro w fw i ii j jj; obtain ⟨p,pw⟩ := fw; have a := h.2 w ⟨p,pw⟩ i ii j jj; unfold cm_adelic.zero_matrix at a; rw [neg,cpadic_place.neg p w pw] at a; exact a
+  · intro h; refine ⟨h.1,?_⟩; intro w fw i ii j jj; obtain ⟨p,pw⟩ := fw; unfold cm_adelic.zero_matrix; rw [neg,cpadic_place.neg p w pw]; exact h.2 w ⟨p,pw⟩ i ii j jj
+
++ cm_adelic.matrix_coset_from_origin (E : ℂ → Prop) (field : csubfield E) (n r : ℕ) (X Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (fx : ∀ i<n*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r X w i)) (z : cm_adelic.matrix_coset E n r cm_adelic.zero_matrix Z) :
+    cm_adelic.matrix_coset E n r X (split_osc.add X Z)
+  have fz := (cm_adelic.zero_coset E n r Z).mp z; have self : cm_adelic.matrix_coset E n r X X := by unfold cm_adelic.matrix_coset; exact cm_adelic.represented_ball.self E (n*r) (cm_adelic.flatten r X) fx
+  have law := cm_adelic.matrix_coset_translate E field n r X X Z self fz.1 fz.2
+  have comm : split_osc.add Z X=split_osc.add X Z := by funext w; funext i; funext j; unfold split_osc.add; ring
+  rw [comm] at law; exact law
+
+-> SplitPrincipalPlaces.centered_integral (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) : ℂ :=
+  V.column_quadrature B d N cm_adelic.zero_matrix (fun Z => f (split_osc.add X Z))
+
++ SplitPrincipalPlaces.origin_rule (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t : ℕ) (piG : ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 t in V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    V.coset_integral_rule B d N cm_adelic.zero_matrix (V.column_quadrature B d N cm_adelic.zero_matrix)
+  intro split ec distinct; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr
+  have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok; have nf := cm_field.cnf d N par.d_prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf
+  have spec := SplitPrincipalPlaces.coset_quadrature V B N0 d t piG par cm_adelic.zero_matrix; simp only [←hN,←hE,←hn,←hr] at spec
+  apply spec split ec distinct
+  · intro i ii; unfold cm_adelic.flatten cm_adelic.zero_matrix; exact ⟨fun _ => complex.zero,cm_finite_phase.family.constant E _ nf complex.zero nf.1.1.1,by intro w fw; rfl⟩
+  · intro k kk i ii j jj; unfold cm_adelic.zero_matrix; rw [cpadic_place.zero _ _ (split.valid k kk)]; linarith
+
++ SplitPrincipalPlaces.from_origin_rule (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (J : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in
+    V.at_split d N piG → (∀ i<n*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r X w i)) → V.coset_integral_rule B d N cm_adelic.zero_matrix J →
+    V.kernel_coset_rule B d N X (fun f => J (fun Z => f (split_osc.add X Z)))
+  intro split fx unit; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set R := nfmk.square_radix (V.frequency_radix m) with hR; set b := V.half_column_sample B with hb; set O := cm_adelic.zero_matrix with ho
+  set P := cm_adelic.matrix_coset E n r O with hP; set Q := cm_adelic.matrix_coset E n r X with hQ; set S := split_osc.add X with hS
+  have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok; have field := cm_field.subfield d N par.d_prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at field
+  have inside : ∀ Z, P Z → Q (S Z) := by intro Z pz; rw [hQ,hS]; rw [hP,ho] at pz; apply cm_adelic.matrix_coset_from_origin E field n r X Z; rw [←hm]; exact fx; exact pz
+  unfold SplitPrincipalPlaces.coset_integral_rule at unit; simp only [←hE,←hn,←hr,←hm,←hR,←ho,←hP,←hb] at unit
+  unfold SplitPrincipalPlaces.kernel_coset_rule; simp only [←hE,←hn,←hr,←hQ,←hS]; constructor
+  · intro f v const; rw [unit.congruent (fun Z => f (S Z)) (fun _ => v) (by intro Z pz; exact const _ (inside Z pz)),unit.constant v]
+  · intro ix; have i0 : V.chosen_matrix_integral n r O := by intro k kk i ii j jj; rw [ho]; unfold cm_adelic.zero_matrix; rw [cpadic_place.zero _ _ (split.valid k kk)]; linarith
+    have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pp := (split.valid k kk).1.1; omega
+    have size : (V.square_frame (B.large+B.small) B.columns).ambient=prod_below (V.count*m) R := by rw [hR,hm,hn,hr]; rfl
+    have less : b X<prod_below (V.count*m) R := by rw [←size,hb]; unfold SplitPrincipalPlaces.half_column_sample SplitPrincipalPlaces.square_point; apply SplitPrincipalPlaces.square_encode_lt; exact pos
+    unfold SplitPrincipalPlaces.coset_integral_rule; simp only [←hn,←hr,←hm,←hR,←hE,←hQ,←hb]
+    apply nfmk.cylinder_integral.pushforward (V.count*m) R P b Q b J unit S inside
+    intro g; set move := nfmk.shift_digits (V.count*m) R (nfmk.digit R (V.count*m) (b X)) with ht
+    have eq : J (fun Z => g (b (S Z)))=J (fun Z => g (move (b Z)))
+      apply unit.congruent; intro Z pz; have law := SplitPrincipalPlaces.half_sample_add V B N0 d t piG par O X Z; simp only [←hN,←hE,←hn,←hr,←hm,←hR,←hP,←hb] at law
+      have sh := law split i0 pz fx ix; rw [ht,hS,sh]
+    rw [eq,ht]; exact unit.translate (b X) less g
+
+#axioms nfmk.cylinder_integral.pushforward
+#axioms cm_adelic.zero_coset
+#axioms cm_adelic.matrix_coset_from_origin
+#axioms SplitPrincipalPlaces.origin_rule
+#axioms SplitPrincipalPlaces.from_origin_rule
+
++ SplitPrincipalPlaces.origin_cylinder_value (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (J : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) → ℂ) (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (g : ℕ → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in
+    V.at_split d N piG → (∀ i<n*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r X w i)) → V.coset_integral_rule B d N cm_adelic.zero_matrix J →
+    (∀ Y, cm_adelic.matrix_coset E n r X Y → f Y=g (V.half_column_sample B (split_osc.difference Y X))) →
+      J (fun Z => f (split_osc.add X Z))=haar_avg (V.sample_frame B).ambient g
+  intro split fx rule on; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set R := nfmk.square_radix (V.frequency_radix m) with hR; set P := cm_adelic.matrix_coset E n r cm_adelic.zero_matrix with hP; set b := V.half_column_sample B with hb
+  have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok; have field := cm_field.subfield d N par.d_prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at field
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pp := (split.valid k kk).1.1; omega
+  have size : (V.sample_frame B).ambient=prod_below (V.count*m) R := by rw [hR,hm,hn,hr]; rfl
+  have rad : ∀ i<V.count*m, 0<R i := by intro i ii; have p := SplitPrincipalPlaces.radix_positive V m pos i ii; rw [hR]; unfold nfmk.square_radix; exact mul_pos.nat _ _ p p
+  unfold SplitPrincipalPlaces.coset_integral_rule at rule; simp only [←hE,←hn,←hr,←hm,←hR,←hP,←hb] at rule
+  rw [size]; apply nfmk.cylinder_integral.eval (V.count*m) R P b J rad rule (fun Z => f (split_osc.add X Z)) g
+  intro Z pz; rw [hP] at pz; have cz := cm_adelic.matrix_coset_from_origin E field n r X Z (by rw [←hm]; exact fx) pz
+  have cancel : split_osc.difference (split_osc.add X Z) X=Z := by funext w; funext i; funext j; unfold split_osc.difference split_osc.add; ring
+  rw [on _ cz,cancel,hb]
+
++ SplitPrincipalPlaces.centered_cell_mass (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d t : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let q := (V.sample_frame B).ambient in
+    V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    (∀ i<n*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r X w i)) → ∀ v<q,
+      V.centered_integral B d N X (fun Y => ResidueShift.single v (V.half_column_sample B (split_osc.difference Y X)))=complex.of_real (1/(q : ℝ))
+  intro split ec distinct fx v vv; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set q := (V.sample_frame B).ambient with hq
+  set b := V.half_column_sample B with hb; set J := V.column_quadrature B d N cm_adelic.zero_matrix with hJ
+  have unit := SplitPrincipalPlaces.origin_rule V B N0 d t piG par; simp only [←hN,←hJ] at unit
+  have eval := SplitPrincipalPlaces.origin_cylinder_value V B N0 d t piG par X J (fun Y => ResidueShift.single v (b (split_osc.difference Y X))) (ResidueShift.single v); simp only [←hN,←hE,←hn,←hr,←hb,←hq] at eval
+  have mass := eval split fx (unit split ec distinct) (by intro Y; trivial)
+  have single : ResidueShift.single v=(fun i => if i=v then complex.one else complex.zero) := by funext i; rfl
+  have count : csum q (ResidueShift.single v)=complex.one := by rw [single]; exact csum.single q v (fun _ => complex.one) vv
+  unfold SplitPrincipalPlaces.centered_integral; rw [←hJ,mass]; unfold haar_avg; rw [count]; apply complex.ext <;> simp
+
++ SplitPrincipalPlaces.centered_integral_translate (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (X T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) : V.centered_integral B d N (split_osc.add T X) f=V.centered_integral B d N X (fun Y => f (split_osc.add T Y))
+  unfold SplitPrincipalPlaces.centered_integral; congr 1; funext Z
+  have eq : split_osc.add (split_osc.add T X) Z=split_osc.add T (split_osc.add X Z) := by funext w; funext i; funext j; unfold split_osc.add; ring
+  rw [eq]
+
+#axioms SplitPrincipalPlaces.origin_cylinder_value
+#axioms SplitPrincipalPlaces.centered_cell_mass
+#axioms SplitPrincipalPlaces.centered_integral_translate

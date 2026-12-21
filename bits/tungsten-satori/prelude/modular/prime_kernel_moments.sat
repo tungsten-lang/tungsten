@@ -1,0 +1,126 @@
+-- Exchange the prime character sum with the actual convergent theta family.
+import analysis.unordered_absolute
+import modular.prime_column_spectrum
+
++ MetricFrame.masked_moments (F : MetricFrame) (D : α → Prop) (b : α → ℕ) (w : α → ℂ) (keep : ℕ → Prop) (v : ℂ) :
+    let chi := fun a x => F.basis (b x) a in let K := fun x => csum F.dim (fun a => if keep a then chi a x else complex.zero) in
+    let f := fun a x => complex.mul (chi a x) (w x) in let m := fun a => cfam_sum.total D (f a) in
+    (∀ x, D x → 1≤complex.abs (K x)) → (∀ x, D x → ∀ a<F.dim, complex.abs (chi a x)=1) →
+    cfam_sum D (fun x => complex.mul (K x) (w x)) v →
+    (∃ B : ℝ, cfam_abs D w B ∧ ∀ a<F.dim, cfam_abs D (f a) B ∧ cfam_sum D (f a) (m a)) ∧
+    v=csum F.dim (fun a => if keep a then m a else complex.zero) ∧
+    (v≠complex.zero → ∃ a<F.dim, keep a ∧ m a≠complex.zero)
+  intro size unit sum; set chi := fun a x => F.basis (b x) a with hc
+  set K := fun x => csum F.dim (fun a => if keep a then chi a x else complex.zero) with hK
+  set f := fun a x => complex.mul (chi a x) (w x) with hf; set m := fun a => cfam_sum.total D (f a) with hm
+  set total := fun x => complex.mul (K x) (w x) with ht
+  have series : cfam_sum D total v := by rw [ht,hK,hc]; exact sum
+  simp only [←hc,←hK] at size unit
+  obtain ⟨B,major⟩ := cfam_sum.exists_abs D total v series
+  have bound : cfam_abs D w B
+    intro n x members; have high := major n x members
+    have le := sum_le.real (fun i => complex.abs (w (x i))) (fun i => complex.abs (total (x i))) n
+      (by intro i ii; rw [ht,complex.abs_mul]; have u := mul_le_mul_of_nonneg_right.real 1 _ _ (size _ (members.1 i ii)) (complex.abs_nonneg (w (x i))); rw [one_mul.real] at u; rw [hK,hc]; exact u)
+    linarith
+  have moments : ∀ a<F.dim, cfam_abs D (f a) B ∧ cfam_sum D (f a) (m a)
+    intro a aa; have norm : cfam_abs D (f a) B
+      intro n x members; have same : (∑ i<n,complex.abs (f a (x i)))=(∑ i<n,complex.abs (w (x i))) := by apply sum_below.congr; intro i ii; rw [hf,complex.abs_mul,hc,unit _ (members.1 i ii) a aa,one_mul.real]
+      rw [same]; exact bound n x members
+    refine ⟨norm,?_⟩; rw [hm]; exact cfam_abs.has_total D (f a) B norm
+  set g := fun a x => if keep a then f a x else complex.zero with hg
+  set val := fun a => if keep a then m a else complex.zero with hv
+  have values : ∀ a<F.dim, cfam_sum D (g a) (val a)
+    intro a aa; by_cases on : keep a
+    · have eq : g a=f a := by funext x; rw [hg,if_pos on]
+      rw [eq,hv,if_pos on]; exact (moments a aa).2
+    · have eq : g a=(fun _ => complex.zero) := by funext x; rw [hg,if_neg on]
+      rw [eq,hv,if_neg on]; intro eps ep; use 0; use fun _ => choice (fun t : α => True); refine ⟨cfam_list.empty D _,?_⟩
+      intro n x members cover; rw [csum.zero_of_all_zero n _ (by intro i ii; rfl),complex.sub_self,complex.abs_zero]; exact ep
+  have moved := cfam_sum.csum D F.dim g val values
+  have row : ∀ x, D x → total x=csum F.dim (fun a => g a x)
+    intro x dx; rw [ht,hK,←csum.scale_right]; apply csum.congr; intro a aa; rw [hg,hf]; by_cases on : keep a
+    · rw [if_pos on,if_pos on]
+    · rw [if_neg on,if_neg on,complex.zero_mul]
+  have same := cfam_sum.congr D D total _ v (by intro x; rfl) row series
+  have eq := cfam_sum.unique D _ v (csum F.dim val) same moved
+  have witness : v≠complex.zero → ∃ a<F.dim, keep a ∧ m a≠complex.zero
+    intro nz; by_contra none; apply nz; rw [eq]; apply csum.zero_of_all_zero
+    intro a aa; rw [hv]; by_cases on : keep a
+    · rw [if_pos on]; by_contra bad; exact none ⟨a,aa,on,bad⟩
+    · rw [if_neg on]
+  simp only [hv,hm,hf,hc] at eq moments witness
+  exact ⟨⟨B,bound,moments⟩,eq,witness⟩
+
+#axioms MetricFrame.masked_moments
+
++ complex.indexed_indicator_gap (k : ℕ) (P : Prop) (v : ℂ) (large : 1<k)
+    (scale : complex.mul (cmat.nat_entry k) (if P then complex.one else complex.zero)=complex.add complex.one v) : 1≤complex.abs v
+  have restore : complex.sub (complex.add complex.one v) complex.one=v := by ring
+  rw [←scale] at restore; by_cases hit : P
+  · rw [if_pos hit,complex.mul_one] at restore
+    have val : complex.sub (cmat.nat_entry k) complex.one=complex.of_real ((k : ℝ)-1) := by rw [complex.of_real_sub,complex.of_real_one]; rfl
+    have two := (cast_le.real 2 k).mpr (by omega); have tw : ((2 : ℕ) : ℝ)=2 := by decide
+    rw [val] at restore; rw [←restore,complex.abs_of_real,abs_of_nonneg.real _ (by linarith)]; linarith
+  · rw [if_neg hit,complex.mul_zero] at restore
+    have neg : complex.sub complex.zero complex.one=complex.neg complex.one := by ring
+    rw [neg] at restore; rw [←restore,complex.abs_neg,cfs.abs_one]; linarith
+
++ SplitPrincipalPlaces.prime_kernel_sum_abs_ge_one (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (ep : cm_field d N (complex.conj piG))
+    (entries : ∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j))
+    (integer : ∀ v : ℂ → ℝ, cm_split.divided_support piG v → ∀ i<e, ∀ l<B.large, v (s v i l)≤1) :
+    let A := V.gamma_digits B e piG s in let k := V.residue_index B A in let J := V.sample_frame B in
+    1<k → ∀ b<J.ambient, 1≤complex.abs (V.prime_kernel_sum B A (V.prime_residue B b))
+  intro kp b bb; set A := V.gamma_digits B e piG s with hA; set k := V.residue_index B A with hk; set J := V.sample_frame B with hJ; set U := V.gamma_frequency B e piG s with hU
+  set mask := fun v => if V.column_cut B e piG s v then complex.one else complex.zero with hm
+  have pos : ∀ l<V.count, 0<V.prime l := by intro l ll; have pp := (split.valid l ll).1.1; omega
+  have raw := SplitPrincipalPlaces.column_cut_spectrum V B d N e piG s dp d4 np nd split ep entries integer; simp only [←hA,←hk,←hJ,←hU,←hm] at raw
+  have zero : U 0=0 := by rw [hU]; unfold SplitPrincipalPlaces.gamma_frequency; exact SplitPrincipalPlaces.refined_left_origin V B _ split.valid
+  have scale := MetricFrame.nonzero_kernel_expansion J U mask (cmat.nat_entry k) (by rw [hJ]; exact SplitPrincipalPlaces.sample_frame_regular V B pos) (by rw [hJ]; rfl)
+    (by rw [hJ]; exact SplitPrincipalPlaces.sample_frame_dim_pos V B split.valid) zero (by intro v vv; rw [hJ]; unfold SplitPrincipalPlaces.sample_frame; apply nfmk.fourier_basis_at_zero; exact SplitPrincipalPlaces.square_radices V _ pos) raw.2.2 b bb
+  have reduce := (SplitPrincipalPlaces.prime_kernel_reduction V B d N e piG s dp d4 np nd split ep entries integer).2.2; simp only [←hJ,←hU,←hA] at reduce
+  rw [reduce b bb,hm] at scale
+  exact complex.indexed_indicator_gap k (V.column_cut B e piG s b) _ kp scale
+
+#axioms complex.indexed_indicator_gap
+#axioms SplitPrincipalPlaces.prime_kernel_sum_abs_ge_one
+
+-> SplitPrincipalPlaces.source_prime_residue (V : SplitPrincipalPlaces) (B : DividedBlock) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℕ :=
+  V.prime_residue B (V.square_point (B.large+B.small) B.columns (fun l => Z (V.place l)))
+
+-> SplitPrincipalPlaces.block_test_value (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (T : FiniteVacuumPacket) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : ℂ) : ℂ :=
+  let r := B.columns in let m := (B.large+B.small)*r in
+  complex.mul (V.block_character_value B d N e s Z) (complex.mul (V.complement_value T d N m (cm_adelic.flatten r Z)) phi)
+
+prop_structure MetricFrame.character_moments (F : MetricFrame) (D : α → Prop) (b : α → ℕ) (w : α → ℂ) (keep : ℕ → Prop) (v : ℂ) :=
+  absolute : let f := fun a x => complex.mul (F.basis (b x) a) (w x) in ∃ B : ℝ, cfam_abs D w B ∧
+    ∀ a<F.dim, cfam_abs D (f a) B ∧ cfam_sum D (f a) (cfam_sum.total D (f a))
+  expansion : let m := fun a => cfam_sum.total D (fun x => complex.mul (F.basis (b x) a) (w x)) in
+    v=csum F.dim (fun a => if keep a then m a else complex.zero)
+  witness : v≠complex.zero → ∃ a<F.dim, keep a ∧ cfam_sum.total D (fun x => complex.mul (F.basis (b x) a) (w x))≠complex.zero
+
++ SplitPrincipalPlaces.prime_kernel_moments (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (T : FiniteVacuumPacket) (D : α → Prop) (Z : α → (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : α → ℂ) (v : ℂ) (pos : ∀ l<V.count, 0<V.prime l) :
+    let m := (B.large+B.small)*B.columns in let A := V.gamma_digits B e piG s in let F := V.frequency_frame m in let J := V.sample_frame B in
+    (∀ b<J.ambient, 1≤complex.abs (V.prime_kernel_sum B A (V.prime_residue B b))) →
+    cfam_sum D (fun x => V.prime_kernel_term B d N e piG s T (Z x) (phi x)) v →
+    F.character_moments D (fun x => V.source_prime_residue B (Z x)) (fun x => V.block_test_value B d N e s T (Z x) (phi x)) (fun a => a≠0 ∧ V.prime_transpose_kernel B A a) v
+  intro size sums
+  set m := (B.large+B.small)*B.columns with hm; set A := V.gamma_digits B e piG s with hA; set F := V.frequency_frame m with hF
+  set b := fun x => V.source_prime_residue B (Z x) with hb; set w := fun x => V.block_test_value B d N e s T (Z x) (phi x) with hw
+  set H := fun a => a≠0 ∧ V.prime_transpose_kernel B A a with hH
+  set K := fun x => csum F.dim (fun a => if H a then F.basis (b x) a else complex.zero) with hK
+  have poly : ∀ x, K x=V.prime_kernel_sum B A (b x) := by intro x; rw [hK,hH,hF,hm]; rfl
+  have each : ∀ x, complex.mul (K x) (w x)=V.prime_kernel_term B d N e piG s T (Z x) (phi x)
+    intro x; rw [poly x,hw,hb,hA]; unfold SplitPrincipalPlaces.prime_kernel_term SplitPrincipalPlaces.block_test_value SplitPrincipalPlaces.source_prime_residue; ring
+  have sum : cfam_sum D (fun x => complex.mul (K x) (w x)) v := by apply cfam_sum.congr D D _ _ v (by intro x; rfl) _ sums; intro x dx; exact (each x).symm
+  have law := MetricFrame.masked_moments F D b w H v
+  have lower : ∀ x, D x → 1≤complex.abs (K x)
+    intro x dx; rw [poly x,hb]; unfold SplitPrincipalPlaces.source_prime_residue; apply size
+    have grid : (V.sample_frame B).ambient=(V.square_frame (B.large+B.small) B.columns).ambient := by rfl
+    rw [grid]; unfold SplitPrincipalPlaces.square_point; exact SplitPrincipalPlaces.square_encode_lt V _ _ _ pos
+  have result := law (by rw [hK] at lower; exact lower) (by intro x dx a aa; rw [hF]; unfold SplitPrincipalPlaces.frequency_frame; exact nfmk.fourier_basis_abs _ _ _ _) (by rw [hK] at sum; exact sum)
+  refine ⟨result.1,result.2.1,result.2.2⟩
+
+#axioms SplitPrincipalPlaces.prime_kernel_moments

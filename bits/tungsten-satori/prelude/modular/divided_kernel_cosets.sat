@@ -1,0 +1,132 @@
+-- The divided vacuum integrand descends to cosets of the common integral lattice.
+import modular.adelic_kernel_denominator
+
++ SplitDividedLattice.phase_inverse (L : SplitDividedLattice (ℂ → ℝ)) (factor : L.factors) (star : L.star=cm_conj_place) (d N r : ℕ) (c : ℂ)
+    (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cm_adelic.phase_argument d N (L.rank*r) c (cm_adelic.flatten r (L.inverse_action X)) (cm_adelic.flatten r (L.inverse_action Y))=
+      cm_adelic.phase_argument d N (L.rank*r) c (cm_adelic.flatten r X) (cm_adelic.flatten r Y)
+  funext w; unfold cm_adelic.phase_argument cm_adelic.flatten; rw [cmat.column_pair_flat,cmat.column_pair_flat,←star,SplitDividedLattice.pair_inverse L r X Y w (factor := factor)]
+
++ SplitDividedLattice.inverse_action_neg (L : SplitDividedLattice β) (Y : β → ℕ → ℕ → ℂ) :
+    L.inverse_action (fun w i j => complex.neg (Y w i j))=(fun w i j => complex.neg (L.inverse_action Y w i j))
+  funext w; funext i; funext j; unfold SplitDividedLattice.inverse_action cmat.mul; rw [←csum.neg]; apply csum.congr; intro k kk; ring
+
+prop_structure SplitDividedLattice.common_ball (L : SplitDividedLattice (ℂ → ℝ)) (r : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  ordinary : let x := cm_adelic.flatten r X in let y := cm_adelic.flatten r Y in cm_adelic.integral_at cfin_place (L.rank*r) (cm_adelic.shift x (fun w i => complex.neg (y w i)))
+  divided : let x := cm_adelic.flatten r (L.inverse_action X) in let y := cm_adelic.flatten r (L.inverse_action Y) in cm_adelic.integral_at cfin_place (L.rank*r) (cm_adelic.shift x (fun w i => complex.neg (y w i)))
+
++ SplitDividedLattice.kernel_on_common_ball (L : SplitDividedLattice (ℂ → ℝ)) (factor : L.factors) (star : L.star=cm_conj_place)
+    (d N r : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (close : L.common_ball r X Y) :
+    cm_adelic.translated_vacuum_kernel d N L.rank r (L.inverse_action X) (L.inverse_action Y)=cm_adelic.translated_vacuum_kernel d N L.rank r X Y
+  set neg := fun (M : (ℂ → ℝ) → ℕ → ℕ → ℂ) w i j => complex.neg (M w i j) with hn
+  set m := L.rank*r with hm; set NY := neg Y with hy; set U := split_osc.add X NY with hu
+  set x := cm_adelic.flatten r X with hx; set y := cm_adelic.flatten r Y with hz
+  set a := cm_adelic.flatten r (L.inverse_action X) with ha; set b := cm_adelic.flatten r (L.inverse_action Y) with hb
+  have negs : L.inverse_action NY=neg (L.inverse_action Y) := by rw [hy,hn]; exact SplitDividedLattice.inverse_action_neg L Y
+  have difference : L.inverse_action U=split_osc.add (L.inverse_action X) (neg (L.inverse_action Y)) := by rw [hu,SplitDividedLattice.inverse_action_add,negs]
+  have c0 : cm_adelic.flatten r NY=(fun w i => complex.neg (y w i)) := by rw [hy,hn,hz]; funext w; funext k; simp only [cm_adelic.flatten,cm_adelic.shift,split_osc.add]
+  have c1 : cm_adelic.flatten r (L.inverse_action NY)=(fun w i => complex.neg (b w i)) := by rw [negs,hn,hb]; funext w; funext k; simp only [cm_adelic.flatten,cm_adelic.shift,split_osc.add]
+  have d0 : cm_adelic.flatten r U=cm_adelic.shift x (fun w i => complex.neg (y w i)) := by rw [hu,hy,hn,hx,hz]; funext w; funext k; simp only [cm_adelic.flatten,cm_adelic.shift,split_osc.add]
+  have d1 : cm_adelic.flatten r (L.inverse_action U)=cm_adelic.shift a (fun w i => complex.neg (b w i)) := by rw [difference,hn,ha,hb]; funext w; funext k; simp only [cm_adelic.flatten,cm_adelic.shift,split_osc.add]
+  have lin := SplitDividedLattice.phase_inverse L factor star d N r complex.one NY X; rw [←hm,c1,c0,←ha,←hx] at lin
+  have quad := SplitDividedLattice.phase_inverse L factor star d N r (quad_c0 d) U U; rw [←hm,d1,d0] at quad
+  have box := close.ordinary; have ibox := close.divided; simp only [←hm,←hx,←hz] at box; simp only [←hm,←ha,←hb] at ibox
+  unfold cm_adelic.translated_vacuum_kernel cm_adelic.heisenberg; simp only [←hm,←hx,←hz,←ha,←hb,cm_adelic.vacuum_eq,if_pos ibox,if_pos box,quad]; unfold cm_adelic.bicharacter; rw [lin]
+
+#axioms SplitDividedLattice.phase_inverse
+#axioms SplitDividedLattice.inverse_action_neg
+#axioms SplitDividedLattice.kernel_on_common_ball
+
++ SplitDividedLattice.inverse_preserves_represented (L : SplitDividedLattice (ℂ → ℝ)) (E : ℂ → Prop) (deg r : ℕ) (nf : cnf E deg)
+    (entries : ∀ i<L.rank, ∀ j<L.rank, cm_finite_phase.represented E (fun w => L.inverse w i j)) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let rep := fun Y => ∀ k<L.rank*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r Y w k) in rep X → rep (L.inverse_action X)
+  intro fx; apply (cm_adelic.represented_entries E L.rank r (L.inverse_action X)).mpr
+  have cols := (cm_adelic.represented_entries E L.rank r X).mp fx
+  intro i ii j jj; exact cmat.place_product_represented E deg nf L.rank L.inverse X i j (entries i ii) (by intro k kk; exact cols k kk j jj)
+
++ FiniteVacuumPacket.divided_common_coset (F : FiniteVacuumPacket) (L : SplitDividedLattice (ℂ → ℝ)) (N0 d t r : ℕ) (par : cm_params N0 d)
+    (factor : L.factors) (star : L.star=cm_conj_place) (X Y Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let m := L.rank*r in let rep := fun Y => ∀ i<m, cm_finite_phase.represented E (fun w => cm_adelic.flatten r Y w i) in
+    let K := cm_adelic.translated_vacuum_kernel d N L.rank r in let f := fun W => F.act d N (cm_adelic.vacuum d N m) (cm_adelic.flatten r (L.inverse_action W)) in
+    F.coordinates=m → (∀ b<F.terms, ∀ i<m, cm_finite_phase.represented E (fun w => F.center b w i)) →
+    (∀ i<L.rank, ∀ j<L.rank, cm_finite_phase.represented E (fun w => L.inverse w i j)) →
+    rep X → rep Y → rep Z → L.common_ball r Y Z → complex.mul (K X Z) (f Z)=complex.mul (K X Y) (f Y)
+  intro dim centers inv fx fy fz close
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set m := L.rank*r with hm
+  set K := cm_adelic.translated_vacuum_kernel d N L.rank r with hK
+  set f := fun W => F.act d N (cm_adelic.vacuum d N m) (cm_adelic.flatten r (L.inverse_action W)) with hf
+  have dp := par.d_prime; have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have nf := cm_field.cnf d N dp d4 np nd; rw [←hE] at nf
+  have yi := SplitDividedLattice.inverse_preserves_represented L E _ r nf inv Y; have zlaw := SplitDividedLattice.inverse_preserves_represented L E _ r nf inv Z; rw [←hm] at yi zlaw; have iy := yi fy; have zi := zlaw fz
+  have asK : ∀ A B, cm_adelic.vacuum_translate d N m (fun w i => complex.neg (cm_adelic.flatten r B w i)) (cm_adelic.flatten r A)=K A B := by intro A B; rw [hK,hm]; rfl
+  have triangle := cm_adelic.kernel_compose_on_ball N0 d t m par (cm_adelic.flatten r X) (cm_adelic.flatten r Y) (cm_adelic.flatten r Z); simp only [←hN,←hE] at triangle
+  have ball : cm_adelic.represented_ball E m (cm_adelic.flatten r Y) (cm_adelic.flatten r Z) := ⟨fz,by rw [hm]; exact close.ordinary⟩
+  have product := triangle fx fy ball; rw [asK,asK,asK] at product
+  have law := FiniteVacuumPacket.reproduces F N0 d t m par (cm_adelic.flatten r (L.inverse_action Y)) (cm_adelic.flatten r (L.inverse_action Z)); simp only [←hN,←hE] at law
+  have pulled := law dim centers iy zi; have ibox := close.divided; rw [←hm] at ibox; rw [if_pos ibox,asK] at pulled
+  have same := SplitDividedLattice.kernel_on_common_ball L factor star d N r Y Z close; rw [←hK] at same; rw [same] at pulled
+  have reproduced : complex.mul (K Y Z) (f Z)=f Y := by rw [hf]; exact pulled
+  rw [hf] at reproduced; rw [←product,complex.mul_assoc,reproduced]
+
+#axioms SplitDividedLattice.inverse_preserves_represented
+#axioms FiniteVacuumPacket.divided_common_coset
+
++ SplitDividedLattice.common_ball_shift (L : SplitDividedLattice (ℂ → ℝ)) (r q : ℕ)
+    (scaled : ∀ w, cfin_place w → cmat.is_val_int w L.rank (cmat.scalar_multiple (ccm_box.den q) (L.inverse w)))
+    (Y T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (integral : cmat.integral_box cfin_place L.rank r T) :
+    let U := fun w => cmat.scalar_multiple (ccm_box.den q) (T w) in let Z := split_osc.add Y U in L.common_ball r Z Y
+  set U := fun w => cmat.scalar_multiple (ccm_box.den q) (T w) with hU
+  have diff : ∀ (A H : (ℂ → ℝ) → ℕ → ℕ → ℂ), cm_adelic.shift (cm_adelic.flatten r (split_osc.add A H)) (fun w i => complex.neg (cm_adelic.flatten r A w i))=cm_adelic.flatten r H
+    intro A H; funext w; funext k; unfold cm_adelic.shift cm_adelic.flatten split_osc.add; ring
+  have ui : cmat.integral_box cfin_place L.rank r U
+    intro w fw i ii j jj; obtain ⟨p,pw⟩ := fw; rw [hU]; apply nfres.mul_le_one p w pw; exact cpadic_place.nat_le_one p w pw q; exact integral w ⟨p,pw⟩ i ii j jj
+  have li : cmat.integral_box cfin_place L.rank r (L.inverse_action U)
+    intro w fw i ii j jj; obtain ⟨p,pw⟩ := fw
+    have bound := cpadic_place.csum_le p w pw L.rank (fun k => complex.mul (cmat.scalar_multiple (ccm_box.den q) (L.inverse w) i k) (T w k j)) 1 (by decide)
+      (fun k kk => nfres.mul_le_one p w pw _ _ (scaled w ⟨p,pw⟩ i ii k kk) (integral w ⟨p,pw⟩ k kk j jj))
+    change w (cmat.mul L.rank (cmat.scalar_multiple (ccm_box.den q) (L.inverse w)) (T w) i j)≤1 at bound
+    unfold SplitDividedLattice.inverse_action; rw [hU,cmat.mul_scalar_multiple]; rw [cmat.scalar_multiple_mul] at bound; exact bound
+  constructor
+  · rw [diff]; exact (cm_adelic.flatten_box L.rank r U).mpr ui
+  · rw [SplitDividedLattice.inverse_action_add,diff]; exact (cm_adelic.flatten_box L.rank r (L.inverse_action U)).mpr li
+
+#axioms SplitDividedLattice.common_ball_shift
+
++ cm_adelic.represented_affine_shift (E : ℂ → Prop) (deg n r q : ℕ) (nf : cnf E deg) (Y T : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let rep := fun X => ∀ i<n*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r X w i) in
+    rep Y → rep T → rep (split_osc.add Y (fun w => cmat.scalar_multiple (ccm_box.den q) (T w)))
+  intro fy ft k kk; have y := fy k kk; obtain ⟨v,fv,id⟩ := ft k kk
+  have c := cm_finite_phase.family.constant E deg nf (ccm_box.den q) (csubfield.of_nat_mem E nf.1 q)
+  have u : cm_finite_phase.represented E (fun w => complex.mul (ccm_box.den q) (cm_adelic.flatten r T w k))
+    use fun w => complex.mul (ccm_box.den q) (v w); exact ⟨cm_finite_phase.family.mul E nf.1 _ _ c fv,by intro w fw; rw [id w fw]⟩
+  have sum := cm_finite_phase.represented.add E nf.1 _ _ y u
+  unfold split_osc.add cmat.scalar_multiple cm_adelic.flatten; unfold cm_adelic.flatten at sum; exact sum
+
++ SplitDividedLattice.common_ball_self (L : SplitDividedLattice (ℂ → ℝ)) (r : ℕ) (Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) : L.common_ball r Y Y
+  have same : ∀ x : (ℂ → ℝ) → ℕ → ℂ, cm_adelic.integral_at cfin_place (L.rank*r) (cm_adelic.shift x (fun w i => complex.neg (x w i)))
+    intro x w fw i ii; obtain ⟨p,pw⟩ := fw; unfold cm_adelic.shift; rw [complex.add_neg_cancel,cpadic_place.zero p w pw]; linarith
+  exact ⟨same _,same _⟩
+
+#axioms cm_adelic.represented_affine_shift
+#axioms SplitDividedLattice.common_ball_self
+
++ SplitDividedLattice.common_ball_mean (L : SplitDividedLattice (ℂ → ℝ)) (r q : ℕ) (E : ℂ → Prop) (deg : ℕ) (nf : cnf E deg)
+    (scaled : ∀ w, cfin_place w → cmat.is_val_int w L.rank (cmat.scalar_multiple (ccm_box.den q) (L.inverse w)))
+    (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) :
+    let rep := fun Y => ∀ i<L.rank*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r Y w i) in
+    (∀ U Z, rep U → rep Z → L.common_ball r U Z → f Z=f U) → ∀ Y, rep Y →
+    let cell := fun Z => rep Z ∧ L.common_ball r Y Z in
+    (∀ Z, cell Z → f Z=f Y) ∧ (∀ T, rep T → cmat.integral_box cfin_place L.rank r T →
+        f (split_osc.add Y (fun w => cmat.scalar_multiple (ccm_box.den q) (T w)))=f Y) ∧
+      cfam_integrates_constants cell (fun g => g Y) ∧ ∀ I, cfam_integrates_constants cell I → I f=f Y
+  intro law Y fy
+  have constant : ∀ Z, (∀ i<L.rank*r, cm_finite_phase.represented E (fun w => cm_adelic.flatten r Z w i)) ∧ L.common_ball r Y Z → f Z=f Y
+    intro Z hit; exact law Y Z fy hit.1 hit.2
+  refine ⟨constant,?_,?_,?_⟩
+  · intro T ft it; set Z := split_osc.add Y (fun w => cmat.scalar_multiple (ccm_box.den q) (T w)) with hZ
+    have rep := cm_adelic.represented_affine_shift E deg L.rank r q nf Y T fy ft; rw [←hZ] at rep
+    have near := SplitDividedLattice.common_ball_shift L r q scaled Y T it; rw [←hZ] at near; exact (law Z Y rep fy near).symm
+  · intro g v on; apply on; exact ⟨fy,SplitDividedLattice.common_ball_self L r Y⟩
+  · intro I mean; exact mean f (f Y) constant
+
+#axioms SplitDividedLattice.common_ball_mean

@@ -1,0 +1,6 @@
+import modular.isotropic_dual_columns
+
+#axioms cmat.cross_gram.reverse
+#axioms cmat.cross_gram.preserve
+#axioms cmat.cross_gram.correct
+#axioms cmat.cross_gram.isotropic_dual

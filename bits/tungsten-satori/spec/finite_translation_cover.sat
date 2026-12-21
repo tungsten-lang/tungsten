@@ -1,0 +1,11 @@
+import modular.finite_translation_cover
+
+#axioms finlim.integral_classes
+#axioms finlim.residues
+#axioms finlim.cleared_add
+#axioms finlim.cleared_hit
+#axioms finlim.bichar_square
+#axioms finlim.packet_square
+#axioms finlim.hits
+#axioms finlim.hit_close
+#axioms finlim.translation_cover

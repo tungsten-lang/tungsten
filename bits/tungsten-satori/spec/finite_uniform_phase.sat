@@ -1,0 +1,5 @@
+import modular.finite_uniform_phase
+
+#axioms cwct.uniform.one
+#axioms cwct.uniform.power
+#axioms cwct.uniform.phase

@@ -1,0 +1,5 @@
+import modular.invariant_first_order
+
+#axioms first_order.cancel
+#axioms AmpRule.limit.stationary
+#axioms cmat.compact.stationary

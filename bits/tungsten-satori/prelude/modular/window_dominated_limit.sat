@@ -1,0 +1,60 @@
+-- A common power bound localizes every failure of convergence
+-- relative to the majorant in a single bounded window.
+import modular.laplace_uniform_criterion
+
++ LaplacePair.majorant.window (P : LaplacePair α) (j : β → α)
+    (dim : 1≤P.d+P.r) (norm : ∀ a, P.decay a*cmat.radius (P.d+P.r) (P.j a)=2*sqrt ((P.d+P.r : ℕ) : ℝ))
+    (x : β) (nn : 0≤P.decay (j x)) (v M δ : ℝ) (p : 0<δ)
+    (bound : v*((P.both j).size x)^(8*P.N+1)≤M) (hit : δ*P.majorant (j x)<v) :
+    (P.both j).size x≤M/δ
+  have z : 1≤P.decay (j x)*(P.both j).size x
+    have r := norm (j x)
+    have l := mul_nonneg.real _ _ nn (cmat.radius.nn P.m (P.second j x))
+    unfold LaplacePair.both; rw [fcoord.together.size]; unfold LaplacePair.first
+    linarith [(fcoord.root _ dim).1]
+  have low := one_le_pow.real _ (8*P.N) z
+  rw [mul_pow.real] at low
+  have u := LaplacePair.geometry.size_nn P j x
+  have q := mul_le_mul_of_nonneg_left.real _ _ δ low (le_of_lt.real _ _ p)
+  have a := mul_le_mul_of_nonneg_right.real _ _ _ q u
+  unfold LaplacePair.majorant at hit
+  have r := mul_le_mul_of_nonneg_right.real _ _ _ (le_of_lt.real _ _ hit) (pow_nonneg.real _ (8*P.N+1) u)
+  rw [pow_succ_left.real] at r bound
+  apply (le_div_iff.real _ _ _ p).mpr; linarith
+
++ select.violations (P : ℕ → α → Prop) (N : ℕ) (bad : ∀ k : ℕ, ∃ t, k≤t ∧ ∃ x, P t x) :
+    ∃ f : ℕ → ℕ, ∃ X : ℕ → α, ∀ t, t≤f t ∧ N≤f t ∧ P (f t) (X t)
+  set f := fun k : ℕ => choice (fun t => k+N≤t ∧ ∃ x, P t x) with e
+  have p : ∀ t, t+N≤f t ∧ ∃ x, P (f t) x
+    intro t; rw [e]; exact choice.spec _ (bad (t+N))
+  refine ⟨f,fun t => choice (P (f t)),?_⟩
+  intro t; have z := (p t).1
+  exact ⟨by omega,by omega,choice.spec _ (p t).2⟩
++ LaplacePair.majorant.uniform_limit (P : LaplacePair α) (C : β → Prop) (j : β → α)
+    (dim : 1≤P.d+P.r) (norm : ∀ a, P.decay a*cmat.radius (P.d+P.r) (P.j a)=2*sqrt ((P.d+P.r : ℕ) : ℝ))
+    (nn : ∀ a, 0≤P.decay a) (D : ℕ → β → ℂ)
+    (power : ∃ M : ℝ, 0<M ∧ ∃ N : ℕ, ∀ t, N≤t → ∀ x, C x →
+      complex.abs (D t x)*((P.both j).size x)^(8*P.N+1)≤M)
+    (joint : ∀ f : ℕ → ℕ, (∀ t, t≤f t) → ∀ X : ℕ → β, (∀ t, C (X t)) → ∀ A,
+      cmat.tends (P.d+P.r) (fun t => P.first j (X t)) A → ctends_to (fun t => D (f t) (X t)) complex.zero) :
+    ∀ δ : ℝ, 0<δ → ∃ N : ℕ, ∀ t, N≤t → ∀ x, C x → complex.abs (D t x)≤δ*P.majorant (j x)
+  intro δ p; by_contra no
+  obtain ⟨M,m,N,u⟩ := power
+  have bad : ∀ k : ℕ, ∃ t, k≤t ∧ ∃ x, C x ∧ δ*P.majorant (j x)<complex.abs (D t x)
+    intro k; by_contra fail; apply no; refine ⟨k,?_⟩
+    intro t ht x c; by_contra v; exact fail ⟨t,ht,x,c,not_le.real _ _ v⟩
+  obtain ⟨f,X,h⟩ := select.violations (fun t x => C x ∧ δ*P.majorant (j x)<complex.abs (D t x)) N bad
+  have size : ∀ t, (P.both j).size (X t)≤M/δ
+    intro t; obtain ⟨a,b,c,d⟩ := h t
+    exact LaplacePair.majorant.window P j dim norm (X t) (nn _) _ M δ p (u (f t) b (X t) c) d
+  obtain ⟨A,g,r,v⟩ := LaplacePair.first.select P j X (M/δ) size
+  have idx : ∀ t, t≤f (g t) := by intro t; have b := r t; have c := (h (g t)).1; omega
+  have z := joint (fun t => f (g t)) idx (fun t => X (g t)) (fun t => (h (g t)).2.2.1) A v
+  have q := div_pos.real M δ m p
+  have w := pow_pos.real (1/(M/δ)) (8*P.N) (one_div_pos.real _ q)
+  obtain ⟨k,b⟩ := z _ (mul_pos.real _ _ p w)
+  have e := b k (by omega)
+  have zero : ∀ y, complex.sub y complex.zero=y := by intro y; ring
+  rw [zero] at e
+  have lo := LaplacePair.majorant.low P j dim norm _ q (X (g k)) (nn _) (size (g k))
+  linarith [(h (g k)).2.2.2,mul_le_mul_of_nonneg_left.real _ _ δ lo (by linarith)]

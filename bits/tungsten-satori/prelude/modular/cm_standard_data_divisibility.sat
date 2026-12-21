@@ -1,0 +1,376 @@
+-- Integrality and divisibility of the jets of standard data (Lean: New/Derivatives/Vacuum/Divisibility.lean, all of it:
+-- `norm_jet_jetSeries_le_one`, `norm_jet_jetSeries_le_pow`, `isIntegralAbove_of_finiteImage_mem`,
+-- `exists_hasNormalForm_jetSeries`, `norm_jet_minorProd_jetSeries_le`, `norm_schurJet_jetSeries_le_of_charges`; and
+-- Scale.lean:62 `Space.jet_jetSeries_of_isHomogeneous`).
+--
+-- Model as in modular/cm_standard_data.sat and modular/cm_standard_data_products.sat: N1 = q₁ = cm_N1 N0 s, X = φ(N1) n
+-- variables, standard data `csd.std_data` of level δ at the place v above p (`cpadic_place p v`, ιₚ the identity) for an
+-- integral datum (f*, κ) (`csd.int_datum`), the jet series `csd.jet_series` (Lean `V.jetSeries`), the jet `mv_jet X D Q F`
+-- (Lean `jet R Q F`, in the degree box [0, D]^X; every result holds for every D), series identities on multi-indices
+-- (`cms2.eqm`).  The CM curve is ℂ/Ω₀ 𝓞_K with C = `ctf.cm_curve d 0..3`, Ω₀ = `ctf.cm_period d`.
+--
+-- Lean's `jetScale` = periodFactor · areaScale / Ω₀ with periodFactor = vacuumRoot / chowlaSelbergUnit.  In Satori's
+-- prelude `ctf.jet_scale N0 d s u` takes the unit u as an argument (the Chowla–Selberg unit lives outside the prelude);
+-- every statement below takes u with the hypothesis v u = 1 at the place v (all that Lean uses of the unit here).
+--
+-- This module proves:
+--   1. `csdd.norm_jet_jet_series_le_one` (Lean `norm_jet_jetSeries_le_one`): the jet along an integral Q of the jet series
+--      of standard data of level δ at scale conj δ · d · jetScale is integral.
+--   2. `csdd.norm_jet_jet_series_le_pow` (Lean `norm_jet_jetSeries_le_pow`): for Q homogeneous of degree l, at scale
+--      c · jetScale the jet has valuation ≤ v(c / (conj δ · d))^l.
+--   3. `csdd.int_above_of_fin_image` (Lean `isIntegralAbove_of_finiteImage_mem`, restating `csd.int_above_of_fin_image`
+--      in the form `ctp.int_above`).
+--   4. `csdd.exists_normal_form_jet_series` (Lean `exists_hasNormalForm_jetSeries`): at a non-split p, the jet series of
+--      standard data of level one at c · jetScale (v(c) ≤ 1) has the normal form, with v(ϖ) = p^(−ρ_p), integral λ.
+--   5. `csdd.norm_jet_minor_prod_jet_series_le` (Lean `norm_jet_minorProd_jetSeries_le`) and
+--      `csdd.norm_schur_jet_jet_series_le_of_charges` (Lean `norm_schurJet_jetSeries_le_of_charges`), on the space of
+--      N × n matrices (rank N n, the variable (τ, b, a) is x = (τ N + b) n + a, as in analysis.cm_jet_count).
+--   6. `csdd.jet_jet_series_of_is_homogeneous` (Lean `Space.jet_jetSeries_of_isHomogeneous`, generic in the theta
+--      functional, with the summability hypothesis of `cthj.jet_jet_series_eq_theta`) and
+--      `csdd.std_jet_jet_series_of_is_homogeneous` (for charted tests of the brief's encoding, where summability holds).
+--
+-- Deviations from the Lean statements.  (a) The unit u of `ctf.jet_scale` is a parameter with v u = 1 (see above).
+-- (b) Polynomials are over ℂ with v(Q e) ≤ 1 for all e (Lean: `Q.map embValRing.subtype`); Lean's types of integral
+-- numbers are hypotheses v ≤ 1.  (c) Items 1, 2 take the norm N = δ δ̄ ∈ ℕ from `cpn.norm_nat` (Lean: from the isogeny
+-- of multiplication by δ).  (d) The minor-product bound is stated for any row filling T (`is_row_filling`; Lean: the
+-- standard filling of i', which is `schur.weyl_filling`); the matrix space Hom(stdSpace n, stdSpace n') is the
+-- standard space of rank N n with N = card n'.  (e) Lean's `IsChargeExponent` hypothesis is `is_charge_exponent`.
+-- (f) The rank is at least one (Lean allows any Fintype n; rank zero needs the vacuum expansion, which is stated for
+-- n ≥ 1).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_standard_data_products
+import analysis.cm_schur_minors
+
+-- ====================================================================================
+-- SECTION 0: TOOLS
+-- ====================================================================================
+
+-- Rescaling respects agreement on multi-indices.
++ csdd.resc_congr (X : ℕ) (a : ℂ) (A B : (ℕ → ℕ) → ℂ) (h : cms2.eqm X A B) :
+    cms2.eqm X (sernau.mvps_rescale X a A) (sernau.mvps_rescale X a B)
+  intro e he
+  rw [snf.resc_def, snf.resc_def, h e he]
+
+-- The jet only reads the coefficients at multi-indices.
++ csdd.jet_congr (X D : ℕ) (Q F G : (ℕ → ℕ) → ℂ) (h : cms2.eqm X F G) : mv_jet X D Q F = mv_jet X D Q G
+  have hQ : ∀ e : ℕ → ℕ, sernau.is_midx X e → Q e = Q e
+    intro e he
+    rfl
+  unfold mv_jet
+  exact mvpoly.fock_pairing_congr X D Q Q F G hQ h
+
++ csdd.jet_series_eq (d N1 n : ℕ) (c : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    csd.jet_series d N1 n c f = cthj.jet_series (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) c f
+  funext e
+  rfl
+
+-- Lean `Space.jetSeries_mul_eq_rescale` for `csd.jet_series`.
++ csdd.jet_series_mul (d N1 n : ℕ) (a b : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    csd.jet_series d N1 n (complex.mul a b) f = sernau.mvps_rescale (euler_totient N1 * n) a (csd.jet_series d N1 n b f)
+  rw [csdd.jet_series_eq, csdd.jet_series_eq]
+  exact cthj.jet_series_mul_eq_rescale (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) a b f
+
+-- The first n coordinates of y (a rational vector if they lie in E).
+-> csdd.trunc (n : ℕ) (y : ℕ → ℂ) (i : ℕ) : ℂ := if i < n then y i else complex.zero
+
++ csdd.trunc_rat (d N1 n : ℕ) (y : ℕ → ℂ) (hy : ∀ i < n, cm_field d N1 (y i)) : cthj.rat_vec d N1 n (csdd.trunc n y)
+  constructor
+  · intro i hi
+    unfold csdd.trunc
+    rw [if_pos hi]
+    exact hy i hi
+  · intro i hi
+    have hn : ¬ (i < n) := by omega
+    unfold csdd.trunc
+    rw [if_neg hn]
+
++ csdd.trunc_int_after (d N1 n p : ℕ) (δ : ℂ) (y : ℕ → ℂ) (hy : csd.int_after d N1 n p δ y) : csd.int_after d N1 n p δ (csdd.trunc n y)
+  intro i hi w hw
+  have e : cm_adelic.diagonal d N1 (csdd.trunc n y) w i = cm_adelic.diagonal d N1 y w i
+    rw [ctf.fin_image_eq, ctf.fin_image_eq]
+    unfold csdd.trunc
+    rw [if_pos hi]
+  rw [e]
+  exact hy i hi w hw
+
++ csdd.trunc_dagger (d N1 n : ℕ) (y : ℕ → ℂ) (x : ℕ) (hx : x < euler_totient N1 * n) :
+    ctp.dagger d N1 n (csdd.trunc n y) x = ctp.dagger d N1 n y x
+  have dl := ctp.div_lt n (euler_totient N1) x hx
+  unfold ctp.dagger ctp.coord csdd.trunc
+  rw [if_pos dl.2]
+
+-- The forms ν_j = periodFactor · u_j† (Lean `ιₚ (P.periodFactor s) • daggerForms u`).
+-> csdd.nu (N0 d s n : ℕ) (u : ℂ) (r : ℕ → ℕ → ℂ) (i x : ℕ) : ℂ :=
+  complex.mul (ctf.period_factor N0 d s u) (ctp.dagger_forms d (cm_N1 N0 s) n r i x)
+
+-- Lean `norm_periodFactor_mul_daggerForms_le_one` for the vectors of a resolution (only the first n coordinates count).
++ csdd.norm_nu_le_one (N0 d s n p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place p v) (u : ℂ) (hu : v u = 1)
+    (J : ℕ) (r : ℕ → ℕ → ℂ) (hr : ∀ j < J, csd.int_after d (cm_N1 N0 s) n p complex.one (r j) ∧ ∀ i < n, cm_field d (cm_N1 N0 s) (r j i)) :
+    ∀ j < J, ∀ x < euler_totient (cm_N1 N0 s) * n, v (csdd.nu N0 d s n u r j x) ≤ 1
+  intro j hj x hx
+  have e1 : csdd.nu N0 d s n u r j x = complex.mul (ctf.period_factor N0 d s u) (ctp.dagger d (cm_N1 N0 s) n (csdd.trunc n (r j)) x)
+    rw [csdd.trunc_dagger d (cm_N1 N0 s) n (r j) x hx]
+    rfl
+  rw [e1]
+  have hrat := csdd.trunc_rat d (cm_N1 N0 s) n (r j) (hr j hj).2
+  have hia := csdd.trunc_int_after d (cm_N1 N0 s) n p complex.one (r j) (hr j hj).1
+  exact csd.norm_period_factor_mul_dagger_le_one N0 d s n p hP v hv u hu (csdd.trunc n (r j)) hrat hia x hx
+
+-- (Θ_μ^N H)(a z) ≡ Θ_(a μ)^N H(a z) (`ctp.rescale_theta_prod`), with the scaled forms named μ'.
++ csdd.resc_pow_mul (X J N : ℕ) (Th : ℕ → ℂ) (mu mu' : ℕ → ℕ → ℂ) (m : ℕ → ℕ) (H : (ℕ → ℕ) → ℂ) (a : ℂ)
+    (hmu : (fun j x => complex.mul a (mu j x)) = mu') :
+    cms2.eqm X (sernau.mvps_rescale X a (sernau.mvps_mul X (sernau.mvps_pow X (ctp.theta_prod X J Th mu m) N) H))
+      (sernau.mvps_mul X (sernau.mvps_pow X (ctp.theta_prod X J Th mu' m) N) (sernau.mvps_rescale X a H))
+  have hT := ctp.rescale_theta_prod X J Th mu m a
+  rw [hmu] at hT
+  have h1 := cms2.mul_congr X _ _ (sernau.mvps_rescale X a H) (sernau.mvps_rescale X a H) (cms2.pow_congr X _ _ hT N) (cms2.eqm_refl X (sernau.mvps_rescale X a H))
+  intro e he
+  rw [snf.resc_mul, snf.resc_pow]
+  exact h1 e he
+
+-- ====================================================================================
+-- SECTION 1: INTEGRALITY OF THE JETS (Lean `norm_jet_jetSeries_le_one`, `norm_jet_jetSeries_le_pow`)
+-- ====================================================================================
+
+-- Lean `norm_jet_jetSeries_le_one`: for standard data f of level δ ≠ 0 (δ ∈ 𝓞_K) at the place v above p, an integral
+-- polynomial Q and the unit u (v u = 1) of the jet scale, the jet along Q of the jet series of f at
+-- conj δ · d · jetScale is integral.
++ csdd.norm_jet_jet_series_le_one (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (u : ℂ) (hu : v u = 1) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ) (hD : csd.int_datum N0 d s n fs kp)
+    (δ : ℂ) (hδ : quad_int d δ) (hδ0 : δ ≠ complex.zero) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csd.std_data d (cm_N1 N0 s) n p v fs kp δ f)
+    (Q : (ℕ → ℕ) → ℂ) (hQ : ∀ e : ℕ → ℕ, v (Q e) ≤ 1) (D : ℕ) :
+    v (mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n (complex.mul (complex.mul (complex.conj δ) (complex.of_real (d : ℝ))) (ctf.jet_scale N0 d s u)) f)) ≤ 1
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hd8 := cm_params.d_mod8 N0 d hP
+  have hC := ctf.cm_curve_is_cm d hd4
+  have hNx := cpn.norm_nat d hd4 δ hδ
+  obtain ⟨N, hNe⟩ := hNx
+  obtain ⟨J, r, m, hres, hr, H, hH, heq⟩ := csdp.exists_jet_series_eq_theta_prod_pow_mul N0 d s n hP hn p v hv fs kp hD δ N hδ hδ0 hNe f hf
+  have hnu := csdd.norm_nu_le_one N0 d s n p hP v hv u hu J r hr
+  have hfe : (fun j x => complex.mul (complex.mul (complex.of_real (d : ℝ)) (ctf.period_factor N0 d s u)) (ctp.dagger_forms d (cm_N1 N0 s) n r j x)) = (fun i x => complex.mul (complex.of_real (d : ℝ)) (csdd.nu N0 d s n u r i x))
+    funext i x
+    unfold csdd.nu
+    ring
+  have hH0 := ctp.rescale_mem_ring v J (euler_totient (cm_N1 N0 s) * n) (ctp.dagger_forms d (cm_N1 N0 s) n r) (ctaylor (cm_phi (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2) (ctf.cm_curve d 3))) H (complex.mul (complex.of_real (d : ℝ)) (ctf.period_factor N0 d s u)) hH
+  rw [hfe] at hH0
+  have hsc : complex.mul (complex.mul (complex.conj δ) (complex.of_real (d : ℝ))) (ctf.jet_scale N0 d s u) = complex.mul (complex.mul (complex.of_real (d : ℝ)) (ctf.period_factor N0 d s u)) (complex.mul (complex.conj δ) (complex.mul (ctf.area_scale d) (complex.inv (ctf.cm_period d))))
+    unfold ctf.jet_scale
+    ring
+  have h1 := csdd.resc_congr (euler_totient (cm_N1 N0 s) * n) (complex.mul (complex.of_real (d : ℝ)) (ctf.period_factor N0 d s u)) _ _ heq
+  have h2 := csdd.resc_pow_mul (euler_totient (cm_N1 N0 s) * n) J N (ctaylor (cm_theta (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2))) (ctp.dagger_forms d (cm_N1 N0 s) n r) (fun i x => complex.mul (complex.of_real (d : ℝ)) (csdd.nu N0 d s n u r i x)) m H (complex.mul (complex.of_real (d : ℝ)) (ctf.period_factor N0 d s u)) hfe
+  have h3 := cms2.eqm_trans (euler_totient (cm_N1 N0 s) * n) _ _ _ h1 h2
+  have h4 := csdd.jet_congr (euler_totient (cm_N1 N0 s) * n) D Q _ _ h3
+  rw [hsc, csdd.jet_series_mul, h4]
+  exact cjr.norm_jet_theta_prod_pow_mul_le_one d hd8 (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2) (ctf.cm_curve d 3) hC p v hv J (euler_totient (cm_N1 N0 s) * n) (csdd.nu N0 d s n u r) hnu m N (sernau.mvps_rescale (euler_totient (cm_N1 N0 s) * n) (complex.mul (complex.of_real (d : ℝ)) (ctf.period_factor N0 d s u)) H) hH0 Q hQ D
+
+-- Lean `norm_jet_jetSeries_le_pow`: for Q homogeneous of degree l with integral coefficients, the jet along Q of the jet
+-- series of f at c · jetScale has valuation at least l times that of c / (conj δ · d).
++ csdd.norm_jet_jet_series_le_pow (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (u : ℂ) (hu : v u = 1) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ) (hD : csd.int_datum N0 d s n fs kp)
+    (δ : ℂ) (hδ : quad_int d δ) (hδ0 : δ ≠ complex.zero) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csd.std_data d (cm_N1 N0 s) n p v fs kp δ f)
+    (c : ℂ) (Q : (ℕ → ℕ) → ℂ) (l : ℕ) (hQh : mvpoly.is_homogeneous (euler_totient (cm_N1 N0 s) * n) l Q) (hQ : ∀ e : ℕ → ℕ, v (Q e) ≤ 1) (D : ℕ) :
+    v (mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n (complex.mul c (ctf.jet_scale N0 d s u)) f)) ≤
+      (v (complex.mul c (complex.inv (complex.mul (complex.conj δ) (complex.of_real (d : ℝ)))))) ^ l
+  have hd0 : 0 < d := by have h := hP.d_prime.1; omega
+  have hK : complex.mul (complex.conj δ) (complex.of_real (d : ℝ)) ≠ complex.zero := complex.mul_ne_zero (complex.conj δ) (complex.of_real (d : ℝ)) (complex.conj_ne_zero δ hδ0) (complex.of_real_nat_ne_zero d hd0)
+  have k1 : complex.mul (complex.inv (complex.mul (complex.conj δ) (complex.of_real (d : ℝ)))) (complex.mul (complex.conj δ) (complex.of_real (d : ℝ))) = complex.one
+    rw [complex.mul_comm]
+    exact complex.mul_inv_cancel (complex.mul (complex.conj δ) (complex.of_real (d : ℝ))) hK
+  have e : complex.mul c (ctf.jet_scale N0 d s u) = complex.mul (complex.mul c (complex.inv (complex.mul (complex.conj δ) (complex.of_real (d : ℝ))))) (complex.mul (complex.mul (complex.conj δ) (complex.of_real (d : ℝ))) (ctf.jet_scale N0 d s u))
+    calc complex.mul c (ctf.jet_scale N0 d s u) = complex.mul c (complex.mul (complex.mul (complex.inv (complex.mul (complex.conj δ) (complex.of_real (d : ℝ)))) (complex.mul (complex.conj δ) (complex.of_real (d : ℝ)))) (ctf.jet_scale N0 d s u)) := by rw [k1, complex.one_mul]
+      _ = complex.mul (complex.mul c (complex.inv (complex.mul (complex.conj δ) (complex.of_real (d : ℝ))))) (complex.mul (complex.mul (complex.conj δ) (complex.of_real (d : ℝ))) (ctf.jet_scale N0 d s u)) := by ring
+  have hr := cjr.mv_jet_rescale (euler_totient (cm_N1 N0 s) * n) D l Q (csd.jet_series d (cm_N1 N0 s) n (complex.mul (complex.mul (complex.conj δ) (complex.of_real (d : ℝ))) (ctf.jet_scale N0 d s u)) f) hQh (complex.mul c (complex.inv (complex.mul (complex.conj δ) (complex.of_real (d : ℝ)))))
+  rw [e, csdd.jet_series_mul, hr, cpadic_place.mul p v hv, cpadic_place.pow p v hv]
+  have h1 := csdd.norm_jet_jet_series_le_one N0 d s n hP hn p v hv u hu fs kp hD δ hδ hδ0 f hf Q hQ D
+  have h0 := pow_nonneg.real (v (complex.mul c (complex.inv (complex.mul (complex.conj δ) (complex.of_real (d : ℝ)))))) l (cpadic_place.nonneg p v hv (complex.mul c (complex.inv (complex.mul (complex.conj δ) (complex.of_real (d : ℝ))))))
+  have h2 := cpadic_place.nonneg p v hv (mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n (complex.mul (complex.mul (complex.conj δ) (complex.of_real (d : ℝ))) (ctf.jet_scale N0 d s u)) f))
+  nlinarith
+
+-- ====================================================================================
+-- SECTION 2: THE NORMAL FORM OF STANDARD DATA OF LEVEL ONE (Lean `isIntegralAbove_of_finiteImage_mem`,
+-- `exists_hasNormalForm_jetSeries`)
+-- ====================================================================================
+
+-- Lean `isIntegralAbove_of_finiteImage_mem`: for p ∤ q₁, a vector y of Eⁿ with α⁻¹y integral above p is integral above p.
++ csdd.int_above_of_fin_image (N0 d s n p : ℕ) (hP : cm_params N0 d) (hp : ¬ (p ∣ cm_N1 N0 s)) (y : ℕ → ℂ)
+    (hy : csd.int_after d (cm_N1 N0 s) n p complex.one y) (hyE : ∀ i < n, cm_field d (cm_N1 N0 s) (y i)) (i : ℕ) (hi : i < n) :
+    ctp.int_above d (cm_N1 N0 s) p (y i)
+  have hw : ∀ w : ℂ → ℝ, cpadic_place p w → w (y i) ≤ 1
+    intro w hw
+    exact csd.int_above_of_fin_image N0 d s n p hP hp y hy i hi w hw
+  exact ⟨hyE i hi, hw⟩
+
+-- Normal forms only read the coefficients at multi-indices.
++ csdd.nf_congr (v : ℂ → ℝ) (p nP nc : ℕ) (S : ℕ → Prop) (pr : ℕ → ℕ → ℕ) (vp : ℂ) (l : ℕ → ℕ → ℂ) (F G : (ℕ → ℕ) → ℂ)
+    (h : cms2.eqm (nP * nc) F G) (hF : nf_normal_form v p nP nc S pr vp l F) : nf_normal_form v p nP nc S pr vp l G
+  unfold nf_normal_form at hF
+  obtain ⟨W, hW, he⟩ := hF
+  unfold nf_normal_form
+  refine ⟨W, hW, ?_⟩
+  exact cms2.eqm_trans (nP * nc) _ _ _ (csdd.resc_congr (nP * nc) vp G F (cms2.eqm_symm (nP * nc) F G h)) he
+
++ csdd.pow_one_mul (X : ℕ) (A H : (ℕ → ℕ) → ℂ) :
+    cms2.eqm X (sernau.mvps_mul X (sernau.mvps_pow X A 1) H) (sernau.mvps_mul X A H)
+  have h0 : cms2.eqm X (sernau.mvps_pow X A 1) A
+    intro e he
+    have e1 : sernau.mvps_pow X A 1 = sernau.mvps_mul X (sernau.mvps_one X) A := by rfl
+    rw [e1]
+    exact ((sernau.mvps_ring_and_deg_helpers 1 X).2.2.2.1 A e he).1
+  exact cms2.mul_congr X _ _ H H h0 (cms2.eqm_refl X H)
+
+-- At p ∤ q₁ the period factor is a unit at v.
++ csdd.norm_period_factor_eq_one (N0 d s p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place p v) (u : ℂ) (hu : v u = 1)
+    (hpN : ¬ (p ∣ cm_N1 N0 s)) : v (ctf.period_factor N0 d s u) = 1
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hN1pos : 1 ≤ cm_N1 N0 s := hF.N1_pos
+  have ha1 := euler_totient.pos (cm_N1 N0 s) hN1pos
+  have ha0 : 0 < euler_totient (cm_N1 N0 s) := by omega
+  rw [cnr.norm_period_factor N0 d s 0 p hP ha0 v hv u hu, ctf.alpha_norm_eq_one N0 d s 0 p hP ha0 v hv hpN]
+  norm_num
+
+-- Lean `exists_hasNormalForm_jetSeries`: at a prime p not split in ℚ(√−d), the jet series of standard data of level one
+-- at c · jetScale (v(c) ≤ 1) has the normal form for the partner rule τ ↦ −p^e τ, with v(ϖ) = p^(−ρ_p) and integral λ.
++ csdd.exists_normal_form_jet_series (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (hp : chi_k d p ≠ 1) (u : ℂ) (hu : v u = 1) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ) (hD : csd.int_datum N0 d s n fs kp)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csd.std_data d (cm_N1 N0 s) n p v fs kp complex.one f) (c : ℂ) (hc : v c ≤ 1) :
+    ∃ vp : ℂ, ∃ l : ℕ → ℕ → ℂ, v vp = rpow (p : ℝ) (-varpi_val d p) ∧ (∀ e j : ℕ, v (l e j) ≤ 1) ∧
+      nf_normal_form v p (euler_totient (cm_N1 N0 s)) n (partner_exps d p) (ctp.pr (cm_N1 N0 s) p) vp l
+        (csd.jet_series d (cm_N1 N0 s) n (complex.mul c (ctf.jet_scale N0 d s u)) f)
+  have hd4 := cm_params.d_mod4 N0 d hP
+  have hC := ctf.cm_curve_is_cm d hd4
+  have hpN : ¬ (p ∣ cm_N1 N0 s)
+    intro hdv
+    apply hp
+    exact cm_params.legendre_eq_one_of_dvd_N1 N0 d s p hP hv.1 hdv
+  obtain ⟨vp, l, hvp, hl, hunit, hnf⟩ := ctp.exists_normal_form N0 d s hP (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2) (ctf.cm_curve d 3) hC p v hv hp
+  have h1 : quad_int d complex.one
+    rw [← c_of_int.one]
+    exact quad_int.of_int d 1
+  have hN1 : complex.mul complex.one (complex.conj complex.one) = complex.of_real ((1 : ℕ) : ℝ)
+    rw [complex.conj_one, complex.one_mul, cast_one.real, complex.of_real_one]
+  obtain ⟨J, r, m, hres, hr, H, hH, heq⟩ := csdp.exists_jet_series_eq_theta_prod_pow_mul N0 d s n hP hn p v hv fs kp hD complex.one 1 h1 complex.one_ne_zero hN1 f hf
+  have hint : ∀ j < J, ∀ i < n, ctp.int_above d (cm_N1 N0 s) p (r j i)
+    intro j hj i hi
+    exact csdd.int_above_of_fin_image N0 d s n p hP hpN (r j) (hr j hj).1 (hr j hj).2 i hi
+  have hG := hnf n J r m hres hint H hH
+  have hpm := csdd.pow_one_mul (euler_totient (cm_N1 N0 s) * n) (ctp.theta_prod (euler_totient (cm_N1 N0 s) * n) J (ctaylor (cm_theta (ctf.cm_curve d 0) (ctf.cm_curve d 1) (ctf.cm_curve d 2))) (ctp.dagger_forms d (cm_N1 N0 s) n r) m) H
+  have hq := cms2.eqm_symm (euler_totient (cm_N1 N0 s) * n) _ _ (cms2.eqm_trans (euler_totient (cm_N1 N0 s) * n) _ _ _ heq hpm)
+  have hG1 := csdd.nf_congr v p (euler_totient (cm_N1 N0 s)) n (partner_exps d p) (ctp.pr (cm_N1 N0 s) p) vp l _ _ hq hG
+  have hpf := csdd.norm_period_factor_eq_one N0 d s p hP v hv u hu hpN
+  have ha : v (complex.mul c (ctf.period_factor N0 d s u)) ≤ 1
+    rw [cpadic_place.mul p v hv, hpf]
+    linarith
+  have hR := nf_normal_form.rescale p v hv (euler_totient (cm_N1 N0 s)) n (partner_exps d p) (ctp.pr (cm_N1 N0 s) p) (ctp.pr_lt (cm_N1 N0 s) p) vp l _ hG1 (complex.mul c (ctf.period_factor N0 d s u)) ha
+  have hsc : complex.mul c (ctf.jet_scale N0 d s u) = complex.mul (complex.mul c (ctf.period_factor N0 d s u)) (complex.mul (complex.conj complex.one) (complex.mul (ctf.area_scale d) (complex.inv (ctf.cm_period d))))
+    rw [complex.conj_one]
+    unfold ctf.jet_scale
+    ring
+  have hl' : ∀ e j : ℕ, v (nf_resc_l p (complex.mul c (ctf.period_factor N0 d s u)) l e j) ≤ 1
+    intro e j
+    unfold nf_resc_l
+    have ha0 := cpadic_place.nonneg p v hv (complex.mul c (ctf.period_factor N0 d s u))
+    have k1 := pow_le_pow_of_le_one.real (v (complex.mul c (ctf.period_factor N0 d s u))) 0 ((p ^ e + 1) * p ^ j) ha0 ha (by omega)
+    rw [pow_zero.real] at k1
+    have k2 : v (cpow_nat (complex.mul c (ctf.period_factor N0 d s u)) ((p ^ e + 1) * p ^ j)) ≤ 1
+      rw [cpadic_place.pow p v hv]
+      exact k1
+    exact isr.v_mul_le p v hv _ _ k2 (hl e j)
+  refine ⟨vp, nf_resc_l p (complex.mul c (ctf.period_factor N0 d s u)) l, hvp, hl', ?_⟩
+  rw [hsc, csdd.jet_series_mul]
+  exact hR
+
+-- ====================================================================================
+-- SECTION 3: DIVISIBILITY AT NON-SPLIT PRIMES (Lean `norm_jet_minorProd_jetSeries_le`,
+-- `norm_schurJet_jetSeries_le_of_charges`)
+-- ====================================================================================
+
+-- Lean `norm_jet_minorProd_jetSeries_le`: f standard data of level one on the space of N × n matrices (rank N n, the
+-- variable (τ, b, a) is x = (τ N + b) n + a), p not split, v(c) ≤ 1.  For a row filling T of the diagrams κ and integral
+-- matrices y_τ, the jet of the jet series at c · jetScale along the product of minors of z y has valuation at least the
+-- predicted divisibility less φ(q₁) N³ (1 + log_p max(B, 1)), B the number of boxes in columns of height below N.
++ csdd.norm_jet_minor_prod_jet_series_le (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (p : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (hp : chi_k d p ≠ 1) (u : ℂ) (hu : v u = 1) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ)
+    (hD : csd.int_datum N0 d s (N * n) fs kp) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csd.std_data d (cm_N1 N0 s) (N * n) p v fs kp complex.one f)
+    (c : ℂ) (hc : v c ≤ 1) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling (euler_totient (cm_N1 N0 s)) N κ T)
+    (y : ℕ → ℕ → ℕ → ℂ) (hy : ∀ τ < euler_totient (cm_N1 N0 s), ∀ a < n, ∀ k : ℕ, v (y τ a k) ≤ 1) :
+    v (mv_jet (euler_totient (cm_N1 N0 s) * (N * n)) (boxes (euler_totient (cm_N1 N0 s)) N κ)
+        (minor_prod (euler_totient (cm_N1 N0 s)) N n κ T y) (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) f)) ≤
+      rpow (p : ℝ) (-(predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) κ N -
+        (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+  have hnf := csdd.exists_normal_form_jet_series N0 d s (N * n) hP hNn p v hv hp u hu fs kp hD f hf c hc
+  obtain ⟨vp, l, hvp, hl, hF⟩ := hnf
+  exact cm_params.norm_jet_minor_prod_le_of_has_normal_form N0 d s hP p v hv hp vp hvp l hl N n
+      (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) f) hF κ T hT y hy
+
+-- Lean `norm_schurJet_jetSeries_le_of_charges`: with κ fitting the ranks, the marked places (Lean `erasedPlaces`) and
+-- charge exponents w with `is_charge_exponent` for each partner rule e ∈ I_p°, the Schur jet (i', i) of the jet series
+-- has v ≤ p^(m − (pred(κ°) + γ_p (B − B°) − φ(q₁) N³ (1 + log_p max(B, 1)))), where κ° is κ without the columns of
+-- height one at the marked places and m = `filling_charge` of the standard filling of i'.
++ csdd.norm_schur_jet_jet_series_le_of_charges (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (p : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (hp : chi_k d p ≠ 1) (u : ℂ) (hu : v u = 1) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ)
+    (hD : csd.int_datum N0 d s (N * n) fs kp) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csd.std_data d (cm_N1 N0 s) (N * n) p v fs kp complex.one f)
+    (c : ℂ) (hc : v c ≤ 1) (κ : ℕ → ℕ → ℕ) (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ))
+    (marked : ℕ → Prop) (w : ℕ → ℕ → ℕ → ℕ)
+    (hw : ∀ e : ℕ, partner_exps d p e → is_charge_exponent (euler_totient (cm_N1 N0 s)) N (ctp.pr (cm_N1 N0 s) p e) marked w)
+    (i' i : ℕ → ℕ) (hi' : schur.is_weyl_index (euler_totient (cm_N1 N0 s)) N κ i') (hi : schur.is_weyl_index (euler_totient (cm_N1 N0 s)) n κ i) :
+    v (schur_jet (euler_totient (cm_N1 N0 s)) N n κ (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) f) i' i) ≤
+      rpow (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ w (schur.weyl_filling N κ i') : ℝ) -
+        (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N +
+          gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) -
+          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+  have hnf := csdd.exists_normal_form_jet_series N0 d s (N * n) hP hNn p v hv hp u hu fs kp hD f hf c hc
+  obtain ⟨vp, l, hvp, hl, hF⟩ := hnf
+  have hsel := exists_norm_schur_jet_le_norm_jet_minor_prod p v hv (euler_totient (cm_N1 N0 s)) N n κ hκ
+      (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) f) i' i hi' hi
+  obtain ⟨y, hy1, hy2⟩ := hsel
+  have hy : ∀ τ < euler_totient (cm_N1 N0 s), ∀ a < n, ∀ k : ℕ, v (y τ a k) ≤ 1
+    intro τ hτ a ha k
+    exact hy1 τ a k
+  have hT := schur.weyl_filling.is_row_filling (euler_totient (cm_N1 N0 s)) N κ i' hi'
+  have hw' : ∀ e : ℕ, partner_exps d p e → ∀ τ < euler_totient (cm_N1 N0 s), ∀ h b : ℕ, b < N → κ τ 1 ≠ 0 →
+      κ (ctp.pr (cm_N1 N0 s) p e τ) h ≠ 0 → marked τ ∨ (h = 1 ∧ marked (ctp.pr (cm_N1 N0 s) p e τ)) →
+      w τ 1 b ≠ 0 ∨ w (ctp.pr (cm_N1 N0 s) p e τ) h b ≠ 0
+    intro e he τ hτ h b hb k1 k2 hm
+    exact hw e he τ hτ h b hb hm
+  have hc2 := cm_params.norm_jet_minor_prod_le_of_charges N0 d s hP p v hv hp vp hvp l hl N n
+      (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) f) hF marked w κ (schur.weyl_filling N κ i') hT hw' y hy
+  linarith
+
+-- ====================================================================================
+-- SECTION 4: JETS ALONG HOMOGENEOUS POLYNOMIALS (Lean Scale.lean `Space.jet_jetSeries_of_isHomogeneous`)
+-- ====================================================================================
+
++ csdd.resc_one (X : ℕ) (Q : (ℕ → ℕ) → ℂ) : sernau.mvps_rescale X complex.one Q = Q
+  funext e
+  rw [snf.resc_def, cpow_nat.one, complex.one_mul]
+
+-- Lean `Space.jet_jetSeries_of_isHomogeneous`: for Q homogeneous of degree l, the jet along Q of the jet series at scale
+-- a is a^l θ(v_Q ⊗ f) (v_Q the Fock vector of Q), when the monomial vectors are summable against f.
++ csdd.jet_jet_series_of_is_homogeneous (X D l : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (summable : cthj.jet_summable X R A Fn f) (Q : (ℕ → ℕ) → ℂ) (hQ : mvpoly.is_homogeneous X l Q) (a : ℂ) :
+    mv_jet X D Q (cthj.jet_series X R A Fn a f) = complex.mul (cpow_nat a l) (cthj.theta R A Fn (fock.poly_vector X D cthj.std_signs Q) f)
+  have e1 : cthj.jet_series X R A Fn a f = sernau.mvps_rescale X a (cthj.jet_series X R A Fn complex.one f)
+    rw [← cthj.jet_series_mul_eq_rescale X R A Fn a complex.one f, complex.mul_one]
+  rw [e1, cjr.mv_jet_rescale X D l Q (cthj.jet_series X R A Fn complex.one f) hQ a, cthj.jet_jet_series_eq_theta X D R A Fn f Q complex.one summable, csdd.resc_one X Q]
+
+-- The same for charted tests in the brief's encoding (standard data are charted, `csdp.std_data_charted`).
++ csdd.std_jet_jet_series_of_is_homogeneous (d N1 n D l : ℕ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : crp.charted d N1 n f)
+    (Q : (ℕ → ℕ) → ℂ) (hQ : mvpoly.is_homogeneous (euler_totient N1 * n) l Q) (a : ℂ) :
+    mv_jet (euler_totient N1 * n) D Q (csd.jet_series d N1 n a f) =
+      complex.mul (cpow_nat a l) (cthj.theta (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) (fock.poly_vector (euler_totient N1 * n) D cthj.std_signs Q) f)
+  unfold crp.charted at hf
+  obtain ⟨Fr, uu, gm, M, ch, bd⟩ := hf
+  have js := cthj.jet_summable_of_chart Fr uu (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) f gm ch M bd
+  rw [csdd.jet_series_eq]
+  exact csdd.jet_jet_series_of_is_homogeneous (euler_totient N1 * n) D l (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) f js Q hQ a
+
+#axioms csdd.norm_jet_jet_series_le_one
+#axioms csdd.norm_jet_jet_series_le_pow
+#axioms csdd.int_above_of_fin_image
+#axioms csdd.exists_normal_form_jet_series
+#axioms csdd.norm_jet_minor_prod_jet_series_le
+#axioms csdd.norm_schur_jet_jet_series_le_of_charges
+#axioms csdd.jet_jet_series_of_is_homogeneous
+#axioms csdd.std_jet_jet_series_of_is_homogeneous

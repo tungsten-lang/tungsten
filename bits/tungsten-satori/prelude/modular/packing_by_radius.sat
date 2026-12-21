@@ -1,0 +1,87 @@
+-- The graph only needs distances between the centres of translates.
+import modular.seminorm_packing
+import modular.positive_rule_packing
+
++ box_seminorm.reverse (d : ℕ) (p : (ℕ → ℝ) → ℝ) (s : box_seminorm d p) (x y : ℕ → ℝ) :
+    p (fun i => x i-y i)=p (fun i => y i-x i)
+  have e : (fun i => x i-y i)=(fun i => (-1)*(y i-x i)) := by funext i; ring
+  have one : |(-1 : ℝ)|=1 := by rw [abs_of_nonpos.real _ (by linarith)]; ring
+  rw [e,s.scale (-1) (fun i => y i-x i),one]; ring
+
++ box_seminorm.diam (d : ℕ) (p : (ℕ → ℝ) → ℝ) (s : box_seminorm d p) (x y : ℕ → ℝ) :
+    p (fun i => x i-y i)≤p x+p y
+  have e : (fun i => x i-y i)=(fun i => x i+(-1)*y i) := by funext i; ring
+  have one : |(-1 : ℝ)|=1 := by rw [abs_of_nonpos.real _ (by linarith)]; ring
+  have tri := s.add x (fun i => (-1)*y i)
+  rw [s.scale (-1) y,one] at tri; rw [e]; linarith
+
++ rule_packing.of_radius (C D : α → Prop) (E : α → α → Prop) (d : ℕ)
+    (p : (ℕ → ℝ) → ℝ) (s : box_seminorm d p) (v : α → ℕ → ℝ)
+    (m R B : ℝ) (hm : 0<m) (hb : 2≤B) (ratio : 2*R≤(B-1)*m)
+    (rad : ∀ x, C x → D x → p (v x)≤R)
+    (close : ∀ x y, C x → D x → C y → D y → p (fun i => v y i-v x i)<m → E x y) :
+    rule_packing C D E (B^d)
+  intro n f mem sep
+  have apart : ∀ a<n, ∀ b<a, m≤p (fun i => v (f a) i-v (f b) i)
+    intro a ha b bb
+    have hb' : b<n := by omega
+    by_contra no
+    exact sep a ha b bb (close (f b) (f a) (mem b hb').1 (mem b hb').2 (mem a ha).1 (mem a ha).2 (not_le.real _ _ no))
+  apply box_seminorm.card d p s m B hm hb n (fun a => v (f a))
+  · intro a ha b bb ne
+    by_cases lt : b<a
+    · exact apart a ha b lt
+    rw [box_seminorm.reverse d p s (v (f a)) (v (f b))]
+    exact apart b bb a (by omega)
+  intro a ha b bb
+  linarith [box_seminorm.diam d p s (v (f a)) (v (f b)),rad _ (mem a ha).1 (mem a ha).2,rad _ (mem b bb).1 (mem b bb).2]
+
++ rule_packing.mono (C D : α → Prop) (E : α → α → Prop) (K L : ℝ)
+    (h : rule_packing C D E K) (le : K≤L) : rule_packing C D E L
+  intro n f mem sep; exact le_trans.real _ _ _ (h n f mem sep) le
+
++ rule_packing.ratio (R D B : ℝ) (r : 1≤R) (d : 1≤D) (b : 3*D*R^2≤B) :
+    0<1/(D*R) ∧ 2≤B ∧ 2*R≤(B-1)*(1/(D*R))
+  have hi := mul_le_mul_of_nonneg_left.real 1 D (R^2) d (pow_nonneg.real R 2 (by linarith))
+  have lo := one_le_pow.real R 2 r
+  have pos := mul_pos.real D R (by linarith) (by linarith)
+  refine ⟨div_pos.real 1 (D*R) (by linarith) pos,?_,?_⟩
+  · linarith
+  rw [←mul_div_assoc.real]
+  apply (le_div_iff.real _ _ _ pos).mpr
+  rw [pow_two.real] at hi lo b; linarith
+
++ rule_packing.base (C D : α → Prop) (E : α → α → Prop) (d N : ℕ) (β : ℝ)
+    (p : (ℕ → ℝ) → ℝ) (s : box_seminorm d p) (v : α → ℕ → ℝ)
+    (dim : d≤2*N) (beta : 2400≤β)
+    (rad : ∀ x, C x → D x → p (v x)≤2*β)
+    (close : ∀ x y, C x → D x → C y → D y → p (fun i => v y i-v x i)<1/(200*β^5*(2*β)) → E x y) :
+    rule_packing C D E (β^(16*N))
+  have ratio : 3*(200*β^5)*(2*β)^2≤β^8
+    have h := mul_le_mul_of_nonneg_left.real 2400 β (β^7) beta (pow_nonneg.real β 7 (by linarith))
+    linarith
+  have large : 1≤200*β^5 := by linarith [one_le_pow.real β 5 (by linarith)]
+  obtain ⟨pos,hb,h⟩ := rule_packing.ratio (2*β) (200*β^5) (β^8) (by linarith) large ratio
+  have pack := rule_packing.of_radius C D E d p s v _ _ _ pos hb h rad close
+  apply rule_packing.mono C D E _ _ pack
+  rw [←pow_mul.real]
+  exact pow_le_pow_right.real β (8*d) (16*N) (by linarith) (by omega)
+
++ rule_packing.layer (C D : α → Prop) (E : α → α → Prop) (d N k : ℕ)
+    (p : (ℕ → ℝ) → ℝ) (s : box_seminorm d p) (v : α → ℕ → ℝ)
+    (dim : d≤2*N) (rad : ∀ x, C x → D x → p (v x)≤2^(k+1))
+    (close : ∀ x y, C x → D x → C y → D y → p (fun i => v y i-v x i)<1/2^(k+1) → E x y) :
+    rule_packing C D E (2^(8*N+4*N*k))
+  have r := one_le_pow.real 2 (k+1) (by linarith)
+  have ratio : 3*1*((2 : ℝ)^(k+1))^2≤2^(4+2*k)
+    have e : 4+2*k=2+(k+1)*2 := by omega
+    rw [e,pow_add.real 2 2 ((k+1)*2),pow_mul.real 2 (k+1) 2]
+    linarith [pow_nonneg.real ((2 : ℝ)^(k+1)) 2 (by linarith)]
+  obtain ⟨pos,hb,h⟩ := rule_packing.ratio ((2 : ℝ)^(k+1)) 1 (2^(4+2*k)) r (by linarith) ratio
+  rw [one_mul.real] at pos h
+  have pack := rule_packing.of_radius C D E d p s v _ _ _ pos hb h rad close
+  apply rule_packing.mono C D E _ _ pack
+  rw [←pow_mul.real]
+  have e : (4+2*k)*(2*N)=8*N+4*N*k := by ring
+  rw [←e]
+  exact pow_le_pow_right.real 2 _ _ (by linarith) (mul_le_mul_left.nat (4+2*k) d (2*N) dim)

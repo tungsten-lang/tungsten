@@ -1,0 +1,4 @@
+import modular.finite_weil_reindex
+
+#axioms cwop.sources.involution
+#axioms cwfc.normalized.involution

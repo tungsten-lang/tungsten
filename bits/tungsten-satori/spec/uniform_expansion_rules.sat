@@ -1,0 +1,7 @@
+import modular.uniform_expansion_rules
+
+#axioms expansion.affine
+#axioms expansion.constant
+#axioms expansion.add
+#axioms expansion.mul
+#axioms expansion.inv

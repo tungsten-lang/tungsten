@@ -1,0 +1,103 @@
+-- Pull commuting operators back to the original coordinates. This
+-- works for arbitrary regular bases and determinant twists.
+import algebra.unitary_basis
+import algebra.embedded_adjoints
+import algebra.weyl_cartan_branching
+import number_theory.hecke_u1
+import number_theory.place_heights
+import modular.finite_unitary_homomorphisms
+import modular.cm_divided_pullback
+import modular.split_divided_lattice
+
++ cmat.in_basis.intertwines (m : ℕ) (B A : ℕ → ℕ → ℂ) (reg : cmat.det m B≠complex.zero) :
+    cmat.eq_on m (cmat.mul m (cmat.in_basis m B A) B) (cmat.mul m B A)
+  intro i hi j hj; unfold cmat.in_basis
+  rw [cmat.mul_assoc,cmat.mul_congr_right m (cmat.mul m B A) (cmat.mul m (cmat.inv m B) B) cmat.id i j (fun k hk => cmat.inv_mul_eq_id m B reg k hk j hj),cmat.mul_id_right m _ i j hj]
+
++ cmat.in_basis.commute (m : ℕ) (B T X A : ℕ → ℕ → ℂ) (reg : cmat.det m B≠complex.zero)
+    (change : cmat.eq_on m (cmat.mul m B X) (cmat.mul m T B))
+    (h : cmat.eq_on m (cmat.mul m T (cmat.in_basis m B A)) (cmat.mul m (cmat.in_basis m B A) T)) :
+    cmat.eq_on m (cmat.mul m X A) (cmat.mul m A X)
+  have act := cmat.in_basis.intertwines m B A reg
+  apply cmat.left_cancel_on m (cmat.inv m B) B _ _ (cmat.inv_mul_eq_id m B reg)
+  intro i hi j hj
+  rw [←cmat.mul_assoc,←cmat.mul_assoc,cmat.mul_congr_left m _ _ A i j (change i hi)]
+  rw [←cmat.mul_congr_left m _ _ X i j (act i hi),cmat.mul_assoc,cmat.mul_assoc]
+  rw [←cmat.mul_congr_right m T (cmat.mul m (cmat.in_basis m B A) B) (cmat.mul m B A) i j (fun k hk => act k hk j hj)]
+  rw [cmat.mul_congr_right m (cmat.in_basis m B A) (cmat.mul m B X) (cmat.mul m T B) i j (fun k hk => change k hk j hj)]
+  rw [←cmat.mul_assoc,←cmat.mul_assoc,cmat.mul_congr_left m _ _ B i j (h i hi)]
+
++ cmat.commute_untwist (m : ℕ) (X A : ℕ → ℕ → ℂ) (a : ℂ) (nz : a≠complex.zero)
+    (h : cmat.eq_on m (cmat.mul m X (cmat.scalar_multiple a A)) (cmat.mul m (cmat.scalar_multiple a A) X)) :
+    cmat.eq_on m (cmat.mul m X A) (cmat.mul m A X)
+  intro i hi j hj; have eq := h i hi j hj
+  rw [cmat.mul_scalar_multiple,cmat.scalar_multiple_mul] at eq
+  have e : complex.mul (complex.inv a) (complex.mul a (cmat.mul m X A i j))=complex.mul (complex.inv a) (complex.mul a (cmat.mul m A X i j)) := by rw [eq]
+  rw [←complex.mul_assoc,←complex.mul_assoc,complex.inv_mul_cancel a nz,complex.one_mul,complex.one_mul] at e
+  exact e
+
++ cmat.scalar_trace (m : ℕ) (T : ℕ → ℕ → ℂ) (a : ℂ) (pos : 0<m)
+    (scalar : cmat.eq_on m T (cmat.scalar_multiple a cmat.id))
+    (tr : cmat.trace m T=complex.of_real (m : ℝ)) : cmat.eq_on m T cmat.id
+  have diag : ∀ i<m, T i i=a
+    intro i hi; rw [scalar i hi i hi]; unfold cmat.scalar_multiple cmat.id
+    ring
+  have cast : complex.smul (m : ℝ) a=complex.mul (complex.of_real (m : ℝ)) a
+    apply complex.ext <;> simp [complex.smul] <;> ring
+  unfold cmat.trace at tr
+  rw [csum.congr m _ (fun _ => a) diag,csum.const,cast] at tr
+  have nz := complex.of_real_nat_ne_zero m pos
+  have one : a=complex.one
+    have e : complex.mul (complex.inv (complex.of_real (m : ℝ))) (complex.mul (complex.of_real (m : ℝ)) a)=complex.one
+      rw [tr,complex.inv_mul_cancel _ nz]
+    rw [←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul] at e
+    exact e
+  intro i hi j hj; rw [scalar i hi j hj]; unfold cmat.scalar_multiple; rw [one,complex.one_mul]
+
++ cmat.commutant.transport (n m : ℕ) (A : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (a : (ℕ → ℕ → ℂ) → ℂ)
+    (B T : ℕ → ℕ → ℂ) (reg : cmat.det m B≠complex.zero)
+    (nz : ∀ U, cmat.is_unitary n cmat.id U → a U≠complex.zero)
+    (irred : ∀ X : ℕ → ℕ → ℂ, (∀ U, cmat.is_unitary n cmat.id U →
+      cmat.eq_on m (cmat.mul m X (A U)) (cmat.mul m (A U) X)) →
+      ∃ z : ℂ, cmat.eq_on m X (cmat.scalar_multiple z cmat.id))
+    (h : ∀ U : ℕ → ℕ → ℂ, cmat.is_unitary n cmat.id U →
+      let R := cmat.in_basis m B (cmat.scalar_multiple (a U) (A U)) in
+      cmat.eq_on m (cmat.mul m T R) (cmat.mul m R T)) :
+    ∃ z : ℂ, cmat.eq_on m T (cmat.scalar_multiple z cmat.id)
+  set X := cmat.mul m (cmat.inv m B) (cmat.mul m T B) with hX
+  have change : cmat.eq_on m (cmat.mul m B X) (cmat.mul m T B)
+    intro i hi j hj; rw [hX,←cmat.mul_assoc]
+    rw [cmat.mul_congr_left m _ cmat.id (cmat.mul m T B) i j (cmat.mul_inv_eq_id m B reg i hi),cmat.mul_id_left m _ i j hi]
+  have comm : ∀ U, cmat.is_unitary n cmat.id U →
+      cmat.eq_on m (cmat.mul m X (A U)) (cmat.mul m (A U) X)
+    intro U hu
+    have eq := cmat.in_basis.commute m B T X (cmat.scalar_multiple (a U) (A U)) reg change (h U hu)
+    exact cmat.commute_untwist m X (A U) (a U) (nz U hu) eq
+  obtain ⟨z,sc⟩ := irred X comm
+  refine ⟨z,?_⟩
+  have eq : cmat.eq_on m (cmat.mul m T B) (cmat.mul m (cmat.scalar_multiple z cmat.id) B)
+    intro i hi j hj; rw [←change i hi j hj]
+    have right := cmat.mul_eq_on m _ _ _ _ (cmat.eq_on_refl m B) sc
+    rw [right i hi j hj,cmat.mul_scalar_multiple,cmat.scalar_multiple_mul,cmat.mul_id_left m B i j hi,cmat.mul_id_right m B i j hj]
+  intro i hi j hj; exact cmat.mul_cancel_regular m T (cmat.scalar_multiple z cmat.id) B reg eq i hi j hj
+
++ schur.scalar_in_basis (n : ℕ) (κ : ℕ → ℕ) (e : ℤ) (B T : ℕ → ℕ → ℂ) (reg : cmat.det (schur.dim n κ) B≠complex.zero)
+    (h : ∀ U : ℕ → ℕ → ℂ, cmat.is_unitary n cmat.id U →
+      let m := schur.dim n κ in let A := cmat.in_basis m B (schur.weyl_rep n κ e U) in
+      cmat.eq_on m (cmat.mul m T A) (cmat.mul m A T)) :
+    ∃ a : ℂ, cmat.eq_on (schur.dim n κ) T (cmat.scalar_multiple a cmat.id)
+  have nz : ∀ U, cmat.is_unitary n cmat.id U → cpow_int (cmat.det n U) e≠complex.zero
+    intro U hu
+    have nonzero : cmat.det n U≠complex.zero
+      intro z; have t := cmat.det_unitary_norm_sq n U hu; rw [z] at t; unfold complex.norm_sq at t; simp at t
+    exact cpow_int.ne_zero (cmat.det n U) nonzero e
+  have irred : ∀ X : ℕ → ℕ → ℂ, (∀ U, cmat.is_unitary n cmat.id U →
+      cmat.eq_on (schur.dim n κ) (cmat.mul (schur.dim n κ) X (schur.mat n κ U)) (cmat.mul (schur.dim n κ) (schur.mat n κ U) X)) →
+      ∃ z : ℂ, cmat.eq_on (schur.dim n κ) X (cmat.scalar_multiple z cmat.id)
+    intro X comm
+    obtain ⟨z,sc⟩ := schur.scalar_of_commute_schur n κ X (fun U hu i hi j hj => comm U hu i hi j hj)
+    refine ⟨z,?_⟩; intro i hi j hj; exact sc i hi j hj
+  have rep : ∀ U, schur.weyl_rep n κ e U=cmat.scalar_multiple (cpow_int (cmat.det n U) e) (schur.mat n κ U)
+    intro U; funext i; funext j; unfold schur.weyl_rep cmat.scalar_multiple; trivial
+  simp only [rep] at h
+  exact cmat.commutant.transport n (schur.dim n κ) (schur.mat n κ) (fun U => cpow_int (cmat.det n U) e) B T reg nz irred h

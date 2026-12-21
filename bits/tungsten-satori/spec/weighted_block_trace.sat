@@ -1,0 +1,7 @@
+import modular.weighted_block_trace
+
+#axioms dsnear.int_diag.split
+#axioms cmat.block_diag.int_action
+#axioms cmat.block_diag.int_trace
+#axioms bframe.operator.trace
+#axioms bframe.head_weight.trace

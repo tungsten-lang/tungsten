@@ -1,0 +1,8 @@
+import modular.matrix_unit_decomposition
+
+#axioms cmat.combination.null
+#axioms pair_diff.linear.zero
+#axioms pair_diff.linear.scaled
+#axioms pair_diff.linear.sum
+#axioms cmat.matrix_unit.reconstruct
+#axioms pair_diff.linear.units

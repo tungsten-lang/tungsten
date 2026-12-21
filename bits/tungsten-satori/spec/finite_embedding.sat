@@ -1,0 +1,13 @@
+import finite_embedding
+
++ embedding_test.rect : ∃ p q : ℕ → ℕ, (∀ i<12, p i<12 ∧ q (p i)=i) ∧
+    (∀ j<12, q j<12 ∧ p (q j)=j) ∧ ∀ j<4, q j=(j/2+1)*4+j%2
+  have r : range_embedding 2 3 (fun i => i+1) := ⟨by intro i hi; omega,by intro i hi j hj e; omega⟩
+  have c : range_embedding 2 4 (fun i => i) := ⟨by intro i hi; omega,by intro i hi j hj e; exact e⟩
+  exact range_embedding.extend 12 _ 4 (range_embedding.grids 2 2 3 4 _ _ r c)
+
+#axioms range_embedding.exchange.spec
+#axioms range_embedding.extend
+#axioms range_embedding.blocks
+#axioms range_embedding.grids
+#axioms embedding_test.rect

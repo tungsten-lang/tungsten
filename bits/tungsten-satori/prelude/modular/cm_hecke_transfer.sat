@@ -1,0 +1,1070 @@
+-- The unramified Hecke transfer along a chain of theta lifts: cmko's named hypotheses `htr`/`hc1` (modular/cm_mark_operator.sat)
+-- from per-lift inputs.  Lean (compact edition, GC = grh-compact/src/New, GL = …/src/Lib): GC/Columns/LocalStatement.lean:50
+-- (`Data.IsGoodDatum.exists_hecke_transfer`), GL/Weil/Unramified/HeckeTransfer.lean:101 (`hecke_transfer_of_pairing`), :48
+-- (`sum_heckePolyCoeff_smul_pairWeil`), GL/Weil/Unramified/SphericalHecke.lean (`heckePolyOp`, `sum_coeff_invOfUnit_smul_eq`,
+-- `heckePolyOp_adjoint`), UniformiserScalar.lean (`frobValue`).  Model of cmko./ctch.: forms are values φ(k) on explicit class
+-- lists, lifts are class sums `ctch.lift`, chains `ctch.chain`, Hecke operators are explicit coset sums `cmko.hk`.
+--
+-- This module proves (0 custom axioms):
+--   1. CONVOLUTION KERNELS (`chtr.cv`, `chtr.conv`, `chtr.cv_mul`): Hecke polynomials in coefficient form; the product of two
+--      lower-triangular Toeplitz kernels with a diagonal twist z^c is the kernel of Q(X) R(zX).
+--   2. THE CHAIN INDUCTION (Lean `S e` inside `exists_hecke_transfer`): HEADLINE `chtr.chain_transfer` — if every lift e < m
+--      transfers the Hecke-polynomial coefficient operators (`chtr.stage`: A_(e+1),i (L_e F) = ∑_b Q_e(i − b) λ_e^b L_e(A_e,b F)),
+--      then A_e,i (C_e φ) = ∑_b R_e(i − b) Λ_e^b C_e(A_0,b φ) with R_(e+1)(X) = Q_e(X) R_e(λ_e X) (`chtr.rp`), Λ_e = ∏ λ (`chtr.lp`).
+--   3. COEFFICIENT EXTRACTION (Lean `sum_coeff_invOfUnit_smul_eq`): `chtr.extract` (∑_i E(r − i) X_i = Λ^r Y_r for a truncated
+--      inverse E of R) and the inverse series with integral coefficients `chtr.inv_exists` (R(0) = 1, v(R_t) ≤ 1 at a p-adic place v);
+--      `chtr.rp_int` (R_e integral and normalised when Q_e, λ_e are).
+--   4. cmko's SHAPE: HEADLINE `chtr.hecke_transfer` — from the per-lift transfers, the stage-(j+1) coset form A_i = s_i T_i, and
+--      A_0,r = s0 H: ∃ c, v(c_i) ≤ 1 (i ≤ r) ∧ ∑_(i≤r) c_i T_i (C_(j+1) φ) = zδ C_(j+1)(H φ), i.e. cmko's `hc1` and `htr` (Rn = r + 1),
+--      given κ Λ^r s0 = zδ and v(κ s_i) ≤ 1 (Lean's choice δ = `deltaP`, c_i = p^δ/y_0^r · coeff_(r−i)(Q⁻¹) · ⋯).
+--   5. THE TRANSFER POLYNOMIAL (Lean `trivialHecke q k (μ X)`): coefficients `chtr.th`, evaluation `chtr.th_ev`/`chtr.th_sum`
+--      (∑_t th_t X^t = ∏_(l<k) (1 − q^l μ X)), degree `chtr.th_vanish`, integrality and constant term 1 `chtr.th_int`.
+--   6. ONE LIFT FROM LOCAL INPUTS (Lean `hecke_transfer_of_pairing` from `sum_heckePolyCoeff_smul_pairWeil`): `chtr.stage_of_local` —
+--      target side through cmko's exact equivariance (`cmko.lift_mv`), the lift linear in its datum (`chtr.lift_datum_csum`).
+--   7. ASSEMBLY: HEADLINES `chtr.htr_of_local` (one stage j, one prime) and `chtr.htr_all` (cmko's `hc1` ∧ `htr` verbatim for all
+--      j < m and all primes n < nL, coefficients chosen by `choice.function`).
+--   8. LEAN'S ∀ X FORM: `chtr.poly_zero` (a polynomial vanishing off 0 is zero; continuity `cpoly_eval.abs_continuous`),
+--      `chtr.prod_expand` (Cauchy product), `chtr.coeffs_of_eval`, `chtr.stage_of_eval`; HEADLINE `chtr.htr_of_eval`: cmko's
+--      `hc1`/`htr` from the per-lift transfer stated exactly as Lean's `hecke_transfer_of_pairing` (for all X ∈ ℂ, with
+--      `trivialHecke` as ∏_(l<k) (1 − q^l μ X)).
+--
+-- NAMED INPUTS (hypotheses, never axioms).  Either (I) the per-lift transfer in Lean's ∀ X form (`chtr.htr_of_eval`, hT), or its
+-- three ingredients (`chtr.stage_of_local`, `chtr.htr_of_local`, `chtr.htr_all`): (heq) cmko's (H2) exact equivariance at the target
+-- Hecke points; (LOC) the local computation at the split place w | p (Lean `sum_heckePolyCoeff_smul_pairWeil`: s_i ∑_t J(g, h β_(i,t))
+-- = ∑_b Q(i − b) λ^b Js_b(g, h) at the representative pairs, Js_b the source-moved datum ∑_U ω(γ_U⁻¹, 1) f); (ADJ) lifting with
+-- Js_b is lifting after A_e,b (Lean `heckePolyOp_adjoint` + equivariance of the lift in the source variable).  (II) Integrality
+-- v(q_e), v(μ_e), v(λ_e) ≤ 1 (Lean: ι_p(q) = p^(2h) and `norm_padic_eq_prod` for the chain characters at the uniformiser) and the
+-- δ-bookkeeping κ Λ^r s0 = zδ, v(κ s_i) ≤ 1 (Lean `deltaP`, `ceilLogM`, `nat_le_of_hasLogBound`).
+--
+-- Deviations / not done.  (a) As in cmko: explicit coset sums on explicit class lists, no sphericity predicate; transfers are
+-- stated for all forms.  (b) NOT PROVED: (LOC) and (ADJ).  Satori has no unramified local Weil computation at split places on
+-- residue data (Lean `pairWeil` on `name`/`residueDatum`, `basicCosetRep` indexed by residue subspaces, `q_binomial_submodule`
+-- counting subspaces of k_w^n) and no class-list adjointness of Hecke operators (double-coset bijection with class weights).
+-- (c) Lean's integrality of the chain characters (`norm_padic_eq_prod`) and its explicit δ are not ported; they enter through (II).
+-- (d) Lean inverts Q in the power-series ring; here a truncated inverse (`chtr.is_inv`) with integral coefficients is constructed.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_mark_operator
+import analysis.fundamental_theorem_algebra
+
+-- ====================================================================================
+-- SECTION 1: LOWER-TRIANGULAR CONVOLUTION KERNELS (Hecke polynomials in coefficient form)
+-- ====================================================================================
+
+-- The lower-triangular Toeplitz kernel of a coefficient sequence Q: cv Q i b = Q(i − b) for b ≤ i, else 0 (multiplication by the
+-- polynomial ∑_t Q_t X^t on coefficient sequences).
+-> chtr.cv (Q : ℕ → ℂ) (i b : ℕ) : ℂ := if b ≤ i then Q (i - b) else complex.zero
+
++ chtr.cv_pos (Q : ℕ → ℂ) (i b : ℕ) (h : b ≤ i) : chtr.cv Q i b = Q (i - b)
+  unfold chtr.cv
+  rw [if_pos h]
+
++ chtr.cv_neg (Q : ℕ → ℂ) (i b : ℕ) (h : ¬ (b ≤ i)) : chtr.cv Q i b = complex.zero
+  unfold chtr.cv
+  rw [if_neg h]
+
+-- The twisted Cauchy product: coefficients of Q(X) · R(zX).
+-> chtr.conv (z : ℂ) (Q R : ℕ → ℂ) (n : ℕ) : ℂ := csum (n + 1) (fun t => complex.mul (Q (n - t)) (complex.mul (cpow_nat z t) (R t)))
+
+-- The unit coefficient sequence (the constant polynomial 1).
+-> chtr.delta (n : ℕ) : ℂ := if n = 0 then complex.one else complex.zero
+
++ chtr.delta_zero : chtr.delta 0 = complex.one
+  unfold chtr.delta
+  rfl
+
++ chtr.delta_ne (n : ℕ) (h : n ≠ 0) : chtr.delta n = complex.zero
+  unfold chtr.delta
+  rw [if_neg h]
+
+-- A finite sum supported in a window [off, off + n).
++ chtr.window (N off n : ℕ) (f : ℕ → ℂ) (inside : off + n ≤ N) (away : ∀ j < N, ¬ (off ≤ j ∧ j < off + n) → f j = complex.zero) :
+    csum N f = csum n (fun j => f (off + j))
+  have size : (off + n) + (N - (off + n)) = N := by omega
+  have split := csum.split_add (off + n) (N - (off + n)) f
+  rw [size] at split
+  have head : csum off f = complex.zero
+    apply csum.zero_of_all_zero
+    intro j jj
+    apply away j (by omega)
+    intro hit
+    have lo := hit.1
+    omega
+  have tail : csum (N - (off + n)) (fun j => f ((off + n) + j)) = complex.zero
+    apply csum.zero_of_all_zero
+    intro j jj
+    apply away ((off + n) + j) (by omega)
+    intro hit
+    have hi := hit.2
+    omega
+  rw [split, csum.split_add off n f, head, tail, complex.zero_add, complex.add_zero]
+
+-- KERNEL PRODUCT: (cv Q) · diag(z^c) · (cv R) = cv(Q(X) R(zX)) · diag(z^b), on any index range K above i.
++ chtr.cv_mul (K : ℕ) (z : ℂ) (Q R : ℕ → ℂ) (i b : ℕ) (hi : i < K) :
+    csum K (fun c => complex.mul (chtr.cv Q i c) (complex.mul (cpow_nat z c) (chtr.cv R c b))) = complex.mul (chtr.cv (chtr.conv z Q R) i b) (cpow_nat z b)
+  by_cases hbi : b ≤ i
+  · have away : ∀ c < K, ¬ (b ≤ c ∧ c < b + (i - b + 1)) → complex.mul (chtr.cv Q i c) (complex.mul (cpow_nat z c) (chtr.cv R c b)) = complex.zero
+      intro c hc hn
+      by_cases h1 : c ≤ i
+      · have h2 : ¬ (b ≤ c)
+          intro hbc
+          apply hn
+          constructor
+          · exact hbc
+          · omega
+        rw [chtr.cv_neg R c b h2, complex.mul_zero, complex.mul_zero]
+      · rw [chtr.cv_neg Q i c h1, complex.zero_mul]
+    rw [chtr.window K b (i - b + 1) (fun c => complex.mul (chtr.cv Q i c) (complex.mul (cpow_nat z c) (chtr.cv R c b))) (by omega) away]
+    rw [chtr.cv_pos (chtr.conv z Q R) i b hbi]
+    unfold chtr.conv
+    rw [← csum.scale_right]
+    apply csum.congr
+    intro t ht
+    have e1 : b + t ≤ i := by omega
+    have e2 : b ≤ b + t := by omega
+    rw [chtr.cv_pos Q i (b + t) e1, chtr.cv_pos R (b + t) b e2]
+    have e3 : i - (b + t) = i - b - t := by omega
+    have e4 : b + t - b = t := by omega
+    rw [e3, e4, cpow_nat.add z b t]
+    ring
+  · rw [chtr.cv_neg (chtr.conv z Q R) i b hbi, complex.zero_mul]
+    apply csum.zero_of_all_zero
+    intro c hc
+    by_cases h1 : c ≤ i
+    · have h2 : ¬ (b ≤ c) := by omega
+      rw [chtr.cv_neg R c b h2, complex.mul_zero, complex.mul_zero]
+    · rw [chtr.cv_neg Q i c h1, complex.zero_mul]
+
+-- ====================================================================================
+-- SECTION 2: THE HECKE TRANSFER ALONG A CHAIN OF LIFTS (Lean `exists_hecke_transfer`, the induction `S e`)
+-- ====================================================================================
+
+-- Stage e of the chain carries Hecke-polynomial coefficient operators A e i (Lean (−1)^i q^(i(i−1)/2) T_(w,i), up to a scalar
+-- normalisation chosen by the caller).  The lift from stage e to e + 1 transfers them with the polynomial Q e (Lean
+-- `trivialHecke` q k (μ X)) and the scaling λ e of X: P^(e+1)(X) L F = Q_e(X) · L(P^(e)(λ_e X) F), in coefficient form.
+-> chtr.stage (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) (K e : ℕ) : Prop :=
+  ∀ F : ℕ → ℕ → ℂ, ∀ i < K, ∀ l < C (e + 1), ∀ a < D (e + 1),
+    A (e + 1) i (ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) F) l a =
+      csum K (fun b => complex.mul (complex.mul (chtr.cv (Q e) i b) (cpow_nat (lam e) b)) (ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) (A e b F) l a))
+
+-- The accumulated polynomial after e lifts: R_0 = 1, R_(e+1)(X) = Q_e(X) · R_e(λ_e X) (Lean ∏_(a<e) ∏_k (1 + X q^k ⋯)).
+-> chtr.rp (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) : ℕ → ℕ → ℂ
+  | 0 => chtr.delta
+  | e + 1 => chtr.conv (lam e) (Q e) (chtr.rp Q lam e)
+
++ chtr.rp_zero (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) : chtr.rp Q lam 0 = chtr.delta := by rfl
+
++ chtr.rp_succ (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) (e : ℕ) : chtr.rp Q lam (e + 1) = chtr.conv (lam e) (Q e) (chtr.rp Q lam e)
+  have hs : e + 1 = succ e := (succ_eq_add_one.nat e).symm
+  rw [hs]
+  rfl
+
+-- The accumulated scaling Λ_e = λ_(e−1) ⋯ λ_0.
+-> chtr.lp (lam : ℕ → ℂ) : ℕ → ℂ
+  | 0 => complex.one
+  | e + 1 => complex.mul (lam e) (chtr.lp lam e)
+
++ chtr.lp_zero (lam : ℕ → ℂ) : chtr.lp lam 0 = complex.one := by rfl
+
++ chtr.lp_succ (lam : ℕ → ℂ) (e : ℕ) : chtr.lp lam (e + 1) = complex.mul (lam e) (chtr.lp lam e)
+  have hs : e + 1 = succ e := (succ_eq_add_one.nat e).symm
+  rw [hs]
+  rfl
+
+-- The transfer kernel after e lifts: G_e(i, b) = R_e(i − b) Λ_e^b.
+-> chtr.gk (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) (e i b : ℕ) : ℂ := complex.mul (chtr.cv (chtr.rp Q lam e) i b) (cpow_nat (chtr.lp lam e) b)
+
+-- Lifts are linear in finite sums of forms.
++ chtr.lift_csum (D C : ℕ) (aut : ℕ → ℕ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (n : ℕ) (F : ℕ → ℕ → ℕ → ℂ) (l a : ℕ) :
+    ctch.lift D C aut Rs Rt J (fun k x => csum n (fun t => F t k x)) l a = csum n (fun t => ctch.lift D C aut Rs Rt J (F t) l a)
+  rw [ctch.lift_eq]
+  have e1 : csum C (fun k => ctch.step D (ctch.wt (aut k)) (J (Rs k) (Rt l)) (fun x => csum n (fun t => F t k x)) a) = csum C (fun k => csum n (fun t => ctch.step D (ctch.wt (aut k)) (J (Rs k) (Rt l)) (F t k) a))
+    apply csum.congr
+    intro k hk
+    exact ctch.step_csum D n (ctch.wt (aut k)) (J (Rs k) (Rt l)) (fun t x => F t k x) a
+  rw [e1, csum.swap]
+  apply csum.congr
+  intro t ht
+  rw [ctch.lift_eq]
+
+-- HEADLINE (Lean `exists_hecke_transfer`, the induction `S e`): if every lift e < m transfers the Hecke polynomials
+-- (`chtr.stage`), then after e ≤ m lifts A_e,i (C_e φ) = ∑_b G_e(i, b) · C_e(A_0,b φ) on all classes and coordinates.
++ chtr.chain_transfer (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) (K m : ℕ)
+    (hT : ∀ e < m, chtr.stage D C aut R J A Q lam K e) (φ : ℕ → ℕ → ℂ) :
+    ∀ e : ℕ, e ≤ m → ∀ i < K, ∀ l < C e, ∀ a < D e,
+      A e i (ctch.chain D C aut R J φ e) l a = csum K (fun b => complex.mul (chtr.gk Q lam e i b) (ctch.chain D C aut R J (A 0 b φ) e l a))
+  intro e
+  induction e with he i hi l hl a ha r ih he i hi l hl a ha
+  · rw [ctch.chain_zero]
+    have e1 : ∀ b < K, complex.mul (chtr.gk Q lam 0 i b) (ctch.chain D C aut R J (A 0 b φ) 0 l a) = (if b = i then A 0 b φ l a else complex.zero)
+      intro b hb
+      rw [ctch.chain_zero]
+      unfold chtr.gk
+      rw [chtr.rp_zero, chtr.lp_zero, cpow_nat.one, complex.mul_one]
+      by_cases h : b = i
+      · rw [if_pos h, chtr.cv_pos chtr.delta i b (by omega)]
+        have h0 : i - b = 0 := by omega
+        rw [h0, chtr.delta_zero, complex.one_mul]
+      · rw [if_neg h]
+        by_cases hb2 : b ≤ i
+        · have h0 : i - b ≠ 0 := by omega
+          rw [chtr.cv_pos chtr.delta i b hb2, chtr.delta_ne (i - b) h0, complex.zero_mul]
+        · rw [chtr.cv_neg chtr.delta i b hb2, complex.zero_mul]
+    have e2 := csum.congr K (fun b => complex.mul (chtr.gk Q lam 0 i b) (ctch.chain D C aut R J (A 0 b φ) 0 l a)) (fun b => if b = i then A 0 b φ l a else complex.zero) e1
+    rw [e2]
+    exact (csum.single K i (fun b => A 0 b φ l a) hi).symm
+  · rw [succ_eq_add_one.nat] at he hl ha ⊢
+    rw [ctch.chain_succ]
+    rw [hT r (by omega) (ctch.chain D C aut R J φ r) i hi l hl a ha]
+    have e1 : ∀ c < K, complex.mul (complex.mul (chtr.cv (Q r) i c) (cpow_nat (lam r) c)) (ctch.lift (D r) (C r) (aut r) (R r) (R (r + 1)) (J r) (A r c (ctch.chain D C aut R J φ r)) l a) =
+        csum K (fun b => complex.mul (complex.mul (complex.mul (chtr.cv (Q r) i c) (cpow_nat (lam r) c)) (chtr.gk Q lam r c b)) (ctch.chain D C aut R J (A 0 b φ) (r + 1) l a))
+      intro c hc
+      have hc2 : ∀ k < C r, ∀ x < D r, A r c (ctch.chain D C aut R J φ r) k x = csum K (fun b => complex.mul (chtr.gk Q lam r c b) (ctch.chain D C aut R J (A 0 b φ) r k x))
+        intro k hk x hx
+        exact ih (by omega) c hc k hk x hx
+      rw [ctch.lift_congr (D r) (C r) (aut r) (R r) (R (r + 1)) (J r) (A r c (ctch.chain D C aut R J φ r)) (fun k x => csum K (fun b => complex.mul (chtr.gk Q lam r c b) (ctch.chain D C aut R J (A 0 b φ) r k x))) hc2 l a]
+      rw [chtr.lift_csum (D r) (C r) (aut r) (R r) (R (r + 1)) (J r) K (fun b k x => complex.mul (chtr.gk Q lam r c b) (ctch.chain D C aut R J (A 0 b φ) r k x)) l a]
+      rw [← csum.scale_left]
+      apply csum.congr
+      intro b hb
+      rw [ctch.lift_smul (D r) (C r) (aut r) (R r) (R (r + 1)) (J r) (chtr.gk Q lam r c b) (ctch.chain D C aut R J (A 0 b φ) r) l a]
+      rw [← ctch.chain_succ]
+      ring
+    have e2 := csum.congr K (fun c => complex.mul (complex.mul (chtr.cv (Q r) i c) (cpow_nat (lam r) c)) (ctch.lift (D r) (C r) (aut r) (R r) (R (r + 1)) (J r) (A r c (ctch.chain D C aut R J φ r)) l a)) (fun c => csum K (fun b => complex.mul (complex.mul (complex.mul (chtr.cv (Q r) i c) (cpow_nat (lam r) c)) (chtr.gk Q lam r c b)) (ctch.chain D C aut R J (A 0 b φ) (r + 1) l a))) e1
+    rw [e2, csum.swap]
+    apply csum.congr
+    intro b hb
+    have s1 := csum.scale_right K (ctch.chain D C aut R J (A 0 b φ) (r + 1) l a) (fun c => complex.mul (complex.mul (chtr.cv (Q r) i c) (cpow_nat (lam r) c)) (chtr.gk Q lam r c b))
+    rw [s1]
+    have s2 : csum K (fun c => complex.mul (complex.mul (chtr.cv (Q r) i c) (cpow_nat (lam r) c)) (chtr.gk Q lam r c b)) = complex.mul (csum K (fun c => complex.mul (chtr.cv (Q r) i c) (complex.mul (cpow_nat (lam r) c) (chtr.cv (chtr.rp Q lam r) c b)))) (cpow_nat (chtr.lp lam r) b)
+      rw [← csum.scale_right]
+      apply csum.congr
+      intro c hc
+      unfold chtr.gk
+      ring
+    rw [s2, chtr.cv_mul K (lam r) (Q r) (chtr.rp Q lam r) i b hi]
+    unfold chtr.gk
+    rw [chtr.rp_succ, chtr.lp_succ, cpow_nat.mul_dist]
+    ring
+
+-- ====================================================================================
+-- SECTION 3: COEFFICIENT EXTRACTION (Lean `sum_coeff_invOfUnit_smul_eq`) AND INTEGRALITY OF THE INVERSE SERIES
+-- ====================================================================================
+
+-- E inverts R up to degree r: the coefficients 0..r of E(X) R(X) are those of 1 (Lean `invOfUnit Q 1`, truncated).
+-> chtr.is_inv (E Rr : ℕ → ℂ) (r : ℕ) : Prop := ∀ n < r + 1, chtr.conv complex.one E Rr n = chtr.delta n
+
+-- Coefficient extraction: if X_i = ∑_b R(i − b) Λ^b Y_b for i < K, then ∑_i E(r − i) X_i = Λ^r Y_r.
++ chtr.extract (K r : ℕ) (hr : r < K) (E Rr : ℕ → ℂ) (Λ : ℂ) (hE : chtr.is_inv E Rr r) (X Y : ℕ → ℂ)
+    (hX : ∀ i < K, X i = csum K (fun b => complex.mul (complex.mul (chtr.cv Rr i b) (cpow_nat Λ b)) (Y b))) :
+    csum K (fun i => complex.mul (chtr.cv E r i) (X i)) = complex.mul (cpow_nat Λ r) (Y r)
+  have e1 : csum K (fun i => complex.mul (chtr.cv E r i) (X i)) = csum K (fun i => csum K (fun b => complex.mul (complex.mul (chtr.cv E r i) (complex.mul (cpow_nat complex.one i) (chtr.cv Rr i b))) (complex.mul (cpow_nat Λ b) (Y b))))
+    apply csum.congr
+    intro i hi
+    rw [hX i hi, ← csum.scale_left]
+    apply csum.congr
+    intro b hb
+    rw [cpow_nat.one, complex.one_mul]
+    ring
+  rw [e1, csum.swap]
+  have e2 : ∀ b < K, csum K (fun i => complex.mul (complex.mul (chtr.cv E r i) (complex.mul (cpow_nat complex.one i) (chtr.cv Rr i b))) (complex.mul (cpow_nat Λ b) (Y b))) = (if b = r then complex.mul (cpow_nat Λ b) (Y b) else complex.zero)
+    intro b hb
+    have s1 := csum.scale_right K (complex.mul (cpow_nat Λ b) (Y b)) (fun i => complex.mul (chtr.cv E r i) (complex.mul (cpow_nat complex.one i) (chtr.cv Rr i b)))
+    rw [s1, chtr.cv_mul K complex.one E Rr r b hr, cpow_nat.one, complex.mul_one]
+    by_cases h : b = r
+    · have hb2 : b ≤ r := by omega
+      rw [if_pos h, chtr.cv_pos (chtr.conv complex.one E Rr) r b hb2]
+      have h0 : r - b = 0 := by omega
+      rw [h0, hE 0 (by omega), chtr.delta_zero, complex.one_mul]
+    · rw [if_neg h]
+      by_cases hb2 : b ≤ r
+      · have h0 : r - b ≠ 0 := by omega
+        rw [chtr.cv_pos (chtr.conv complex.one E Rr) r b hb2, hE (r - b) (by omega), chtr.delta_ne (r - b) h0, complex.zero_mul]
+      · rw [chtr.cv_neg (chtr.conv complex.one E Rr) r b hb2, complex.zero_mul]
+  have e3 := csum.congr K (fun b => csum K (fun i => complex.mul (complex.mul (chtr.cv E r i) (complex.mul (cpow_nat complex.one i) (chtr.cv Rr i b))) (complex.mul (cpow_nat Λ b) (Y b)))) (fun b => if b = r then complex.mul (cpow_nat Λ b) (Y b) else complex.zero) e2
+  rw [e3]
+  exact csum.single K r (fun b => complex.mul (cpow_nat Λ b) (Y b)) hr
+
+-- One more coefficient of the inverse series: E'(q + 1) = −∑_(s ≤ q) E(q − s) R(s + 1).
+-> chtr.ext (E Rr : ℕ → ℂ) (q t : ℕ) : ℂ :=
+  if t = q + 1 then complex.neg (csum (q + 1) (fun s => complex.mul (E (q - s)) (Rr (s + 1)))) else E t
+
++ chtr.ext_eq (E Rr : ℕ → ℂ) (q t : ℕ) (h : t = q + 1) : chtr.ext E Rr q t = complex.neg (csum (q + 1) (fun s => complex.mul (E (q - s)) (Rr (s + 1))))
+  unfold chtr.ext
+  rw [if_pos h]
+
++ chtr.ext_top (E Rr : ℕ → ℂ) (q : ℕ) : chtr.ext E Rr q (q + 1) = complex.neg (csum (q + 1) (fun s => complex.mul (E (q - s)) (Rr (s + 1)))) :=
+  chtr.ext_eq E Rr q (q + 1) (by omega)
+
++ chtr.ext_low (E Rr : ℕ → ℂ) (q t : ℕ) (h : t ≠ q + 1) : chtr.ext E Rr q t = E t
+  unfold chtr.ext
+  rw [if_neg h]
+
+-- The twisted product only reads the first coefficients.
++ chtr.conv_congr (z : ℂ) (E E2 Rr : ℕ → ℂ) (n : ℕ) (h : ∀ s < n + 1, E s = E2 s) : chtr.conv z E Rr n = chtr.conv z E2 Rr n
+  unfold chtr.conv
+  apply csum.congr
+  intro t ht
+  rw [h (n - t) (by omega)]
+
+-- The constant coefficient of a twisted product.
++ chtr.conv_zero (z : ℂ) (Q Rr : ℕ → ℂ) : chtr.conv z Q Rr 0 = complex.mul (Q 0) (Rr 0)
+  unfold chtr.conv
+  rw [ctch.csum_one]
+  have h0 : 0 - 0 = 0 := by omega
+  rw [h0]
+  have p0 : cpow_nat z 0 = complex.one := by rfl
+  rw [p0, complex.one_mul]
+
+-- INVERSE SERIES (Lean `invOfUnit`): a coefficient sequence R with R(0) = 1 and every coefficient integral at the p-adic place v
+-- has, for every r, an inverse up to degree r with every coefficient integral at v.
++ chtr.inv_exists (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (Rr : ℕ → ℂ) (h0 : Rr 0 = complex.one) (hRv : ∀ t : ℕ, v (Rr t) ≤ 1) :
+    ∀ r : ℕ, ∃ E : ℕ → ℂ, chtr.is_inv E Rr r ∧ ∀ t : ℕ, v (E t) ≤ 1
+  intro r
+  induction r with q ih
+  · use chtr.delta
+    constructor
+    · intro n hn
+      have n0 : n = 0 := by omega
+      rw [n0, chtr.conv_zero, chtr.delta_zero, h0, complex.mul_one]
+    · intro t
+      by_cases ht : t = 0
+      · rw [ht, chtr.delta_zero, cpadic_place.one p v hv]
+        linarith
+      · rw [chtr.delta_ne t ht, cpadic_place.zero p v hv]
+        linarith
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨E, hE, hEv⟩ := ih
+    use chtr.ext E Rr q
+    constructor
+    · intro n hn
+      by_cases hnq : n < q + 1
+      · have hc : ∀ s < n + 1, chtr.ext E Rr q s = E s
+          intro s hs
+          exact chtr.ext_low E Rr q s (by omega)
+        rw [chtr.conv_congr complex.one (chtr.ext E Rr q) E Rr n hc]
+        exact hE n hnq
+      · have hn1 : n = q + 1 := by omega
+        rw [hn1, chtr.delta_ne (q + 1) (by omega)]
+        unfold chtr.conv
+        rw [csum.succ_zero]
+        have t0 : q + 1 - 0 = q + 1 := by omega
+        have p0 : cpow_nat complex.one 0 = complex.one := by rfl
+        rw [t0, p0, chtr.ext_top, h0, complex.one_mul, complex.mul_one]
+        have e1 : csum (q + 1) (fun t => complex.mul (chtr.ext E Rr q (q + 1 - (t + 1))) (complex.mul (cpow_nat complex.one (t + 1)) (Rr (t + 1)))) = csum (q + 1) (fun s => complex.mul (E (q - s)) (Rr (s + 1)))
+          apply csum.congr
+          intro t ht
+          have e2 : q + 1 - (t + 1) = q - t := by omega
+          rw [e2, chtr.ext_low E Rr q (q - t) (by omega), cpow_nat.one, complex.one_mul]
+        rw [e1]
+        ring
+    · intro t
+      by_cases ht : t = q + 1
+      · rw [ht, chtr.ext_top, cpadic_place.neg_val p v hv]
+        apply cpadic_place.csum_le p v hv (q + 1) (fun s => complex.mul (E (q - s)) (Rr (s + 1))) 1 (by linarith)
+        intro s hs
+        exact nfres.mul_le_one p v hv (E (q - s)) (Rr (s + 1)) (hEv (q - s)) (hRv (s + 1))
+      · rw [chtr.ext_low E Rr q t ht]
+        exact hEv t
+
+-- Integrality and normalisation of the accumulated polynomial: if every Q_e has constant coefficient 1 and integral
+-- coefficients and every λ_e is integral at v, then so is R_e for e ≤ m.
++ chtr.rp_int (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) (m : ℕ)
+    (hQ0 : ∀ e < m, Q e 0 = complex.one) (hQv : ∀ e < m, ∀ t : ℕ, v (Q e t) ≤ 1) (hlv : ∀ e < m, v (lam e) ≤ 1) :
+    ∀ e : ℕ, e ≤ m → chtr.rp Q lam e 0 = complex.one ∧ ∀ t : ℕ, v (chtr.rp Q lam e t) ≤ 1
+  intro e
+  induction e with he r ih he
+  · rw [chtr.rp_zero]
+    constructor
+    · exact chtr.delta_zero
+    · intro t
+      by_cases ht : t = 0
+      · rw [ht, chtr.delta_zero, cpadic_place.one p v hv]
+        linarith
+      · rw [chtr.delta_ne t ht, cpadic_place.zero p v hv]
+        linarith
+  · rw [succ_eq_add_one.nat] at he ⊢
+    have ih2 := ih (by omega)
+    rw [chtr.rp_succ]
+    constructor
+    · rw [chtr.conv_zero, hQ0 r (by omega), ih2.1, complex.mul_one]
+    · intro t
+      unfold chtr.conv
+      apply cpadic_place.csum_le p v hv (t + 1) (fun s => complex.mul (Q r (t - s)) (complex.mul (cpow_nat (lam r) s) (chtr.rp Q lam r s))) 1 (by linarith)
+      intro s hs
+      have hp : v (cpow_nat (lam r) s) ≤ 1
+        rw [cpadic_place.pow p v hv (lam r) s]
+        have l0 := cpadic_place.nonneg p v hv (lam r)
+        exact pow_le_one.real (v (lam r)) s l0 (hlv r (by omega))
+      exact nfres.mul_le_one p v hv _ _ (hQv r (by omega) (t - s)) (nfres.mul_le_one p v hv _ _ hp (ih2.2 s))
+
+-- ====================================================================================
+-- SECTION 4: THE TRANSFER IN THE EXACT SHAPE OF cmko's NAMED HYPOTHESES `htr`, `hc1`
+-- ====================================================================================
+
++ chtr.hk_eq (D Rn : ℕ) (M : ℕ → ℕ) (c : ℕ → ℂ) (σ : ℕ → ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (k a : ℕ) :
+    cmko.hk D Rn M c σ W φ k a = csum Rn (fun r => complex.mul (c r) (csum (M r) (fun i => cmat.apply D (W r k i) (φ (σ r k i)) a)))
+  unfold cmko.hk
+  trivial
+
+-- A single coset operator (Lean `heckeSplit π hw i`): T_i ψ (l) = ∑_t W_i(l, t) ψ(σ_i(l, t)).
++ chtr.hk_one (D M : ℕ) (σ : ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (k a : ℕ) :
+    cmko.hk D 1 (fun _ => M) (fun _ => complex.one) (fun _ => σ) (fun _ => W) φ k a = csum M (fun i => cmat.apply D (W k i) (φ (σ k i)) a)
+  unfold cmko.hk
+  rw [ctch.csum_one, complex.mul_one_l]
+
+-- The coefficients c_i = κ s_i E(r − i) (Lean p^δ / y_0^r · coeff_(r−i)(Q⁻¹) · (−1)^i q^(i(i−1)/2)).
+-> chtr.coef (κ : ℂ) (s E : ℕ → ℂ) (r i : ℕ) : ℂ := complex.mul (complex.mul κ (s i)) (chtr.cv E r i)
+
+-- HEADLINE (Lean `Data.IsGoodDatum.exists_hecke_transfer`, LocalStatement.lean:50; discharges cmko's `htr` and `hc1` for
+-- Rn = r + 1).  Chain of lifts C = ctch.chain; stage e carries Hecke coefficient operators A e i; every lift e ≤ j transfers them
+-- (`chtr.stage`, Lean `hecke_transfer_of_pairing`); the accumulated polynomial R_(j+1) has constant coefficient 1 and integral
+-- coefficients at v (e.g. from `chtr.rp_int`).  At stage j + 1, A_i = s_i T_i with T_i the coset operator (M i, σ i, W i); at
+-- stage 0, A_r = s0 H.  Then for κ with κ Λ^r s0 = zδ (Λ = Λ_(j+1)) and v(κ s_i) ≤ 1 there are c with v(c_i) ≤ 1 and
+-- ∑_(i≤r) c_i T_i (C_(j+1) φ) = zδ · C_(j+1)(H φ).
++ chtr.hecke_transfer (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) (j r : ℕ)
+    (hT : ∀ e < j + 1, chtr.stage D C aut R J A Q lam (r + 1) e)
+    (h0 : chtr.rp Q lam (j + 1) 0 = complex.one) (hRv : ∀ t : ℕ, v (chtr.rp Q lam (j + 1) t) ≤ 1)
+    (M : ℕ → ℕ) (σ : ℕ → ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (s : ℕ → ℂ)
+    (hA : ∀ i < r + 1, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < D (j + 1), A (j + 1) i ψ l a = complex.mul (s i) (cmko.hk (D (j + 1)) 1 (fun _ => M i) (fun _ => complex.one) (fun _ => σ i) (fun _ => W i) ψ l a))
+    (s0 : ℂ) (H : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hH : ∀ φ : ℕ → ℕ → ℂ, A 0 r φ = (fun k b => complex.mul s0 (H φ k b)))
+    (κ zδ : ℂ) (hκ : complex.mul κ (complex.mul (cpow_nat (chtr.lp lam (j + 1)) r) s0) = zδ)
+    (hδ : ∀ i < r + 1, v (complex.mul κ (s i)) ≤ 1) :
+    ∃ c : ℕ → ℂ, (∀ i < r + 1, v (c i) ≤ 1) ∧ ∀ φ : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < D (j + 1),
+      cmko.hk (D (j + 1)) (r + 1) M c σ W (ctch.chain D C aut R J φ (j + 1)) l a = complex.mul zδ (ctch.chain D C aut R J (H φ) (j + 1) l a)
+  have hex := chtr.inv_exists p v hv (chtr.rp Q lam (j + 1)) h0 hRv r
+  obtain ⟨E, hE, hEv⟩ := hex
+  use chtr.coef κ s E r
+  constructor
+  · intro i hi
+    unfold chtr.coef
+    have hcv : v (chtr.cv E r i) ≤ 1
+      have hir : i ≤ r := by omega
+      rw [chtr.cv_pos E r i hir]
+      exact hEv (r - i)
+    exact nfres.mul_le_one p v hv _ _ (hδ i hi) hcv
+  · intro φ l hl a ha
+    rw [chtr.hk_eq]
+    have e1 : ∀ i < r + 1, complex.mul (chtr.coef κ s E r i) (csum (M i) (fun t => cmat.apply (D (j + 1)) (W i l t) (ctch.chain D C aut R J φ (j + 1) (σ i l t)) a)) =
+        complex.mul κ (complex.mul (chtr.cv E r i) (A (j + 1) i (ctch.chain D C aut R J φ (j + 1)) l a))
+      intro i hi
+      rw [hA i hi (ctch.chain D C aut R J φ (j + 1)) l hl a ha, chtr.hk_one]
+      unfold chtr.coef
+      ring
+    have e2 := csum.congr (r + 1) (fun i => complex.mul (chtr.coef κ s E r i) (csum (M i) (fun t => cmat.apply (D (j + 1)) (W i l t) (ctch.chain D C aut R J φ (j + 1) (σ i l t)) a))) (fun i => complex.mul κ (complex.mul (chtr.cv E r i) (A (j + 1) i (ctch.chain D C aut R J φ (j + 1)) l a))) e1
+    rw [e2, csum.scale_left]
+    have hX : ∀ i < r + 1, A (j + 1) i (ctch.chain D C aut R J φ (j + 1)) l a = csum (r + 1) (fun b => complex.mul (complex.mul (chtr.cv (chtr.rp Q lam (j + 1)) i b) (cpow_nat (chtr.lp lam (j + 1)) b)) (ctch.chain D C aut R J (A 0 b φ) (j + 1) l a))
+      intro i hi
+      have key := chtr.chain_transfer D C aut R J A Q lam (r + 1) (j + 1) hT φ (j + 1) (by omega) i hi l hl a ha
+      rw [key]
+      apply csum.congr
+      intro b hb
+      unfold chtr.gk
+      trivial
+    have ex := chtr.extract (r + 1) r (by omega) E (chtr.rp Q lam (j + 1)) (chtr.lp lam (j + 1)) hE (fun i => A (j + 1) i (ctch.chain D C aut R J φ (j + 1)) l a) (fun b => ctch.chain D C aut R J (A 0 b φ) (j + 1) l a) hX
+    rw [ex, hH φ]
+    rw [ctch.chain_smul D C aut R J s0 (H φ) (j + 1) l a, ← hκ]
+    ring
+
+-- ====================================================================================
+-- SECTION 5: THE TRANSFER POLYNOMIAL (Lean `trivialHecke` q k (μ X) = ∏_(l<k) (1 − q^l μ X)) AND ITS INTEGRALITY
+-- ====================================================================================
+
+-- Coefficients of the linear factor 1 − aX.
+-> chtr.lin (a : ℂ) (n : ℕ) : ℂ := if n = 0 then complex.one else (if n = 1 then complex.neg a else complex.zero)
+
++ chtr.lin_0 (a : ℂ) (n : ℕ) (h : n = 0) : chtr.lin a n = complex.one
+  unfold chtr.lin
+  rw [if_pos h]
+
++ chtr.lin_1 (a : ℂ) (n : ℕ) (h0 : n ≠ 0) (h1 : n = 1) : chtr.lin a n = complex.neg a
+  unfold chtr.lin
+  rw [if_neg h0, if_pos h1]
+
++ chtr.lin_2 (a : ℂ) (n : ℕ) (h0 : n ≠ 0) (h1 : n ≠ 1) : chtr.lin a n = complex.zero
+  unfold chtr.lin
+  rw [if_neg h0, if_neg h1]
+
+-- Coefficients of ∏_(l<k) (1 − q^l μ X) (Lean `trivialHecke q k (μ X)`, the factor of `hecke_transfer_of_pairing`).
+-> chtr.th (q μ : ℂ) : ℕ → ℕ → ℂ
+  | 0 => chtr.delta
+  | k + 1 => chtr.conv complex.one (chtr.lin (complex.mul (cpow_nat q k) μ)) (chtr.th q μ k)
+
++ chtr.th_zero (q μ : ℂ) : chtr.th q μ 0 = chtr.delta := by rfl
+
++ chtr.th_succ (q μ : ℂ) (k : ℕ) : chtr.th q μ (k + 1) = chtr.conv complex.one (chtr.lin (complex.mul (cpow_nat q k) μ)) (chtr.th q μ k)
+  have hs : k + 1 = succ k := (succ_eq_add_one.nat k).symm
+  rw [hs]
+  rfl
+
++ chtr.lin_int (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a : ℂ) (ha : v a ≤ 1) (n : ℕ) : v (chtr.lin a n) ≤ 1
+  by_cases h0 : n = 0
+  · rw [chtr.lin_0 a n h0, cpadic_place.one p v hv]
+    linarith
+  · by_cases h1 : n = 1
+    · rw [chtr.lin_1 a n h0 h1, cpadic_place.neg_val p v hv]
+      exact ha
+    · rw [chtr.lin_2 a n h0 h1, cpadic_place.zero p v hv]
+      linarith
+
+-- The transfer polynomial has constant coefficient 1 and coefficients integral at v when q and μ are (Lean: ι_p(q) = p^(2h) and
+-- ‖ι_p(χ(ϖ))‖ ≤ 1 from `norm_padic_eq_prod`).
++ chtr.th_int (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (q μ : ℂ) (hq : v q ≤ 1) (hμ : v μ ≤ 1) :
+    ∀ k : ℕ, chtr.th q μ k 0 = complex.one ∧ ∀ t : ℕ, v (chtr.th q μ k t) ≤ 1
+  intro k
+  induction k with r ih
+  · rw [chtr.th_zero]
+    constructor
+    · exact chtr.delta_zero
+    · intro t
+      by_cases ht : t = 0
+      · rw [ht, chtr.delta_zero, cpadic_place.one p v hv]
+        linarith
+      · rw [chtr.delta_ne t ht, cpadic_place.zero p v hv]
+        linarith
+  · rw [succ_eq_add_one.nat, chtr.th_succ]
+    constructor
+    · rw [chtr.conv_zero, ih.1, chtr.lin_0 (complex.mul (cpow_nat q r) μ) 0 (by omega), complex.mul_one]
+    · intro t
+      have ha : v (complex.mul (cpow_nat q r) μ) ≤ 1
+        have hp : v (cpow_nat q r) ≤ 1
+          rw [cpadic_place.pow p v hv q r]
+          exact pow_le_one.real (v q) r (cpadic_place.nonneg p v hv q) hq
+        exact nfres.mul_le_one p v hv _ _ hp hμ
+      unfold chtr.conv
+      apply cpadic_place.csum_le p v hv (t + 1) (fun s => complex.mul (chtr.lin (complex.mul (cpow_nat q r) μ) (t - s)) (complex.mul (cpow_nat complex.one s) (chtr.th q μ r s))) 1 (by linarith)
+      intro s hs
+      rw [cpow_nat.one, complex.one_mul]
+      exact nfres.mul_le_one p v hv _ _ (chtr.lin_int p v hv (complex.mul (cpow_nat q r) μ) ha (t - s)) (ih.2 s)
+
+-- Multiplying by the linear factor 1 − aX: constant coefficient and higher coefficients.
++ chtr.conv_lin_zero (a : ℂ) (P : ℕ → ℂ) : chtr.conv complex.one (chtr.lin a) P 0 = P 0
+  rw [chtr.conv_zero, chtr.lin_0 a 0 (by omega), complex.one_mul]
+
++ chtr.conv_lin_succ (a : ℂ) (P : ℕ → ℂ) (n : ℕ) : chtr.conv complex.one (chtr.lin a) P (n + 1) = complex.sub (P (n + 1)) (complex.mul a (P n))
+  unfold chtr.conv
+  rw [csum.succ, csum.succ]
+  have z : csum n (fun t => complex.mul (chtr.lin a (n + 1 - t)) (complex.mul (cpow_nat complex.one t) (P t))) = complex.zero
+    apply csum.zero_of_all_zero
+    intro t ht
+    rw [chtr.lin_2 a (n + 1 - t) (by omega) (by omega), complex.zero_mul]
+  rw [z]
+  have e0 : n + 1 - (n + 1) = 0 := by omega
+  have e1 : n + 1 - n = 1 := by omega
+  rw [e0, e1, chtr.lin_0 a 0 (by omega), chtr.lin_1 a 1 (by omega) (by omega), cpow_nat.one, cpow_nat.one]
+  apply complex.ext <;> simp <;> ring
+
+-- The transfer polynomial has degree ≤ k.
++ chtr.th_vanish (q μ : ℂ) : ∀ k n : ℕ, k < n → chtr.th q μ k n = complex.zero
+  intro k
+  induction k with n hn r ih n hn
+  · rw [chtr.th_zero]
+    exact chtr.delta_ne n (by omega)
+  · rw [succ_eq_add_one.nat] at hn ⊢
+    rw [chtr.th_succ]
+    have hn1 : n = (n - 1) + 1 := by omega
+    rw [hn1, chtr.conv_lin_succ, ih (n - 1 + 1) (by omega), ih (n - 1) (by omega), complex.mul_zero]
+    apply complex.ext <;> simp
+
+-- EVALUATION (Lean `trivialHecke q k (μ X)`): ∑_(n≤k) th_n X^n = ∏_(l<k) (1 − q^l μ X).
++ chtr.th_ev (q μ X : ℂ) : ∀ k : ℕ, csum (k + 1) (fun n => complex.mul (chtr.th q μ k n) (cpow_nat X n)) = cprod_c k (fun l => complex.sub complex.one (complex.mul (complex.mul (cpow_nat q l) μ) X))
+  intro k
+  induction k with r ih
+  · have h1 : 0 + 1 = 1 := by omega
+    rw [h1, ctch.csum_one, chtr.th_zero, chtr.delta_zero, cprod_c.zero_eq]
+    have p0 : cpow_nat X 0 = complex.one := by rfl
+    rw [p0, complex.one_mul]
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, ← ih]
+    have e1 : ∀ n < r + 1 + 1, complex.mul (chtr.th q μ (r + 1) n) (cpow_nat X n) = complex.mul (chtr.conv complex.one (chtr.lin (complex.mul (cpow_nat q r) μ)) (chtr.th q μ r) n) (cpow_nat X n)
+      intro n hn
+      rw [chtr.th_succ]
+    have e2 := csum.congr (r + 1 + 1) (fun n => complex.mul (chtr.th q μ (r + 1) n) (cpow_nat X n)) (fun n => complex.mul (chtr.conv complex.one (chtr.lin (complex.mul (cpow_nat q r) μ)) (chtr.th q μ r) n) (cpow_nat X n)) e1
+    rw [e2, csum.succ_zero, chtr.conv_lin_zero]
+    have e3 : ∀ n < r + 1, complex.mul (chtr.conv complex.one (chtr.lin (complex.mul (cpow_nat q r) μ)) (chtr.th q μ r) (n + 1)) (cpow_nat X (n + 1)) =
+        complex.sub (complex.mul (chtr.th q μ r (n + 1)) (cpow_nat X (n + 1))) (complex.mul (complex.mul (complex.mul (cpow_nat q r) μ) X) (complex.mul (chtr.th q μ r n) (cpow_nat X n)))
+      intro n hn
+      rw [chtr.conv_lin_succ]
+      have ps : cpow_nat X (n + 1) = complex.mul (cpow_nat X n) X := by rfl
+      rw [ps]
+      apply complex.ext <;> simp <;> ring
+    have e4 := csum.congr (r + 1) (fun n => complex.mul (chtr.conv complex.one (chtr.lin (complex.mul (cpow_nat q r) μ)) (chtr.th q μ r) (n + 1)) (cpow_nat X (n + 1))) (fun n => complex.sub (complex.mul (chtr.th q μ r (n + 1)) (cpow_nat X (n + 1))) (complex.mul (complex.mul (complex.mul (cpow_nat q r) μ) X) (complex.mul (chtr.th q μ r n) (cpow_nat X n)))) e3
+    rw [e4, csum.sub, csum.scale_left]
+    have e5 := csum.succ_zero r (fun n => complex.mul (chtr.th q μ r n) (cpow_nat X n))
+    have e6 := csum.succ r (fun n => complex.mul (chtr.th q μ r (n + 1)) (cpow_nat X (n + 1)))
+    rw [e6, chtr.th_vanish q μ r (r + 1) (by omega), complex.zero_mul, complex.add_zero, e5]
+    have p0 : cpow_nat X 0 = complex.one := by rfl
+    rw [p0]
+    apply complex.ext <;> simp <;> ring
+
+-- ====================================================================================
+-- SECTION 6: ONE LIFT, FROM THE LOCAL COMPUTATION (Lean `hecke_transfer_of_pairing` from `sum_heckePolyCoeff_smul_pairWeil`)
+-- ====================================================================================
+
+-- The lift reads its datum only at the representative pairs (Rs k, Rt l), in row a and columns below D.
++ chtr.lift_congr_datum (D C : ℕ) (aut : ℕ → ℕ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J1 J2 : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (l a : ℕ)
+    (h : ∀ k < C, ∀ y < D, J1 (Rs k) (Rt l) a y = J2 (Rs k) (Rt l) a y) :
+    ctch.lift D C aut Rs Rt J1 φ l a = ctch.lift D C aut Rs Rt J2 φ l a
+  rw [ctch.lift_eq, ctch.lift_eq]
+  apply csum.congr
+  intro k hk
+  unfold ctch.step
+  have r2 : ∀ y < D, φ k y = φ k y
+    intro y hy
+    rfl
+  rw [ckgp.apply_congr D (J1 (Rs k) (Rt l)) (J2 (Rs k) (Rt l)) (φ k) (φ k) a (h k hk) r2]
+
+-- The lift is linear in its datum.
++ chtr.lift_datum_csum (D C : ℕ) (aut : ℕ → ℕ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (n : ℕ) (z : ℕ → ℂ)
+    (Jb : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (l a : ℕ) :
+    ctch.lift D C aut Rs Rt (fun g h x y => csum n (fun b => complex.mul (z b) (Jb b g h x y))) φ l a = csum n (fun b => complex.mul (z b) (ctch.lift D C aut Rs Rt (Jb b) φ l a))
+  rw [ctch.lift_eq]
+  have e1 : ∀ k < C, ctch.step D (ctch.wt (aut k)) (fun x y => csum n (fun b => complex.mul (z b) (Jb b (Rs k) (Rt l) x y))) (φ k) a = csum n (fun b => complex.mul (z b) (ctch.step D (ctch.wt (aut k)) (Jb b (Rs k) (Rt l)) (φ k) a))
+    intro k hk
+    unfold ctch.step
+    rw [cmko.apply_csum_mat D n (fun b x y => complex.mul (z b) (Jb b (Rs k) (Rt l) x y)) (φ k) a]
+    have e2 : ∀ b < n, cmat.apply D (fun x y => complex.mul (z b) (Jb b (Rs k) (Rt l) x y)) (φ k) a = complex.mul (z b) (cmat.apply D (Jb b (Rs k) (Rt l)) (φ k) a)
+      intro b hb
+      exact cmko.apply_smul_mat D (z b) (Jb b (Rs k) (Rt l)) (φ k) a
+    have e3 := csum.congr n (fun b => cmat.apply D (fun x y => complex.mul (z b) (Jb b (Rs k) (Rt l) x y)) (φ k) a) (fun b => complex.mul (z b) (cmat.apply D (Jb b (Rs k) (Rt l)) (φ k) a)) e2
+    rw [e3, ← csum.scale_left]
+    apply csum.congr
+    intro b hb
+    ring
+  have e4 := csum.congr C (fun k => ctch.step D (ctch.wt (aut k)) (fun x y => csum n (fun b => complex.mul (z b) (Jb b (Rs k) (Rt l) x y))) (φ k) a) (fun k => csum n (fun b => complex.mul (z b) (ctch.step D (ctch.wt (aut k)) (Jb b (Rs k) (Rt l)) (φ k) a))) e1
+  rw [e4, csum.swap]
+  apply csum.congr
+  intro b hb
+  rw [ctch.lift_eq, ← csum.scale_left]
+
+-- One lift (Lean `hecke_transfer_of_pairing` for one kernel).  Target side: A_(e+1),i = s_i T_i with T_i the coset operator of
+-- the representatives β_i (Lean `heckePolyOp_eq_sum`), and exact equivariance at the Hecke points (cmko's (H2) `cmko.exact_eq`).
+-- NAMED INPUTS: (LOC) the local computation at the split place (Lean `sum_heckePolyCoeff_smul_pairWeil`): the target-moved datum
+-- s_i ∑_t J(g, h β_(i,t)) equals ∑_b Q(i − b) λ^b Js_b(g, h) at the representative pairs, Js_b the source-moved datum (Lean
+-- ∑_U coeff_U ω(γ_U⁻¹, 1) f); (ADJ) lifting with Js_b is lifting after A_e,b (Lean `heckePolyOp_adjoint` + equivariance of
+-- the lift in the source variable).  Then the Hecke polynomials transfer through the lift (`chtr.stage`).
++ chtr.stage_of_local (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) (K e Nt : ℕ)
+    (Mt : ℕ → ℕ) (σt : ℕ → ℕ → ℕ → ℕ) (Wt : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (βt : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (st : ℕ → ℂ)
+    (hA : ∀ i < K, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1), A (e + 1) i ψ l a = complex.mul (st i) (cmko.hk (D (e + 1)) 1 (fun _ => Mt i) (fun _ => complex.one) (fun _ => σt i) (fun _ => Wt i) ψ l a))
+    (heq : ∀ i < K, cmko.exact_eq (D e) (D (e + 1)) (C e) (C (e + 1)) Nt 1 (fun _ => Mt i) (fun _ => σt i) (fun _ => Wt i) (fun _ => βt i) (R e) (R (e + 1)) (J e))
+    (Js : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (hloc : ∀ i < K, ∀ k < C e, ∀ l < C (e + 1), ∀ x < D (e + 1), ∀ y < D e,
+      complex.mul (st i) (csum (Mt i) (fun t => J e (R e k) (cmko.rmul Nt (R (e + 1) l) (βt i t)) x y)) =
+        csum K (fun b => complex.mul (complex.mul (chtr.cv (Q e) i b) (cpow_nat (lam e) b)) (Js b (R e k) (R (e + 1) l) x y)))
+    (hadj : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1),
+      ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (Js b) F l a = ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) (A e b F) l a) :
+    chtr.stage D C aut R J A Q lam K e
+  intro F i hi l hl a ha
+  rw [hA i hi (ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) F) l hl a ha]
+  have lm := cmko.lift_mv (D e) (D (e + 1)) (C e) (C (e + 1)) Nt 1 (aut e) (fun _ => Mt i) (fun _ => complex.one) (fun _ => σt i) (fun _ => Wt i) (fun _ => βt i) (R e) (R (e + 1)) (J e) (heq i hi) F l a hl ha
+  rw [← lm]
+  have s1 := chtr.lift_datum_csum (D e) (C e) (aut e) (R e) (R (e + 1)) 1 (fun _ => st i) (fun _ => cmko.mv Nt 1 (fun _ => Mt i) (fun _ => complex.one) (fun _ => βt i) (J e)) F l a
+  rw [ctch.csum_one] at s1
+  rw [← s1]
+  have hc : ∀ k < C e, ∀ y < D e, csum 1 (fun b => complex.mul (st i) (cmko.mv Nt 1 (fun _ => Mt i) (fun _ => complex.one) (fun _ => βt i) (J e) (R e k) (R (e + 1) l) a y)) = csum K (fun b => complex.mul (complex.mul (chtr.cv (Q e) i b) (cpow_nat (lam e) b)) (Js b (R e k) (R (e + 1) l) a y))
+    intro k hk y hy
+    rw [ctch.csum_one]
+    unfold cmko.mv
+    rw [ctch.csum_one, complex.mul_one_l]
+    exact hloc i hi k hk l hl a ha y hy
+  rw [chtr.lift_congr_datum (D e) (C e) (aut e) (R e) (R (e + 1)) (fun g h x y => csum 1 (fun b => complex.mul (st i) (cmko.mv Nt 1 (fun _ => Mt i) (fun _ => complex.one) (fun _ => βt i) (J e) g h x y))) (fun g h x y => csum K (fun b => complex.mul (complex.mul (chtr.cv (Q e) i b) (cpow_nat (lam e) b)) (Js b g h x y))) F l a hc]
+  rw [chtr.lift_datum_csum (D e) (C e) (aut e) (R e) (R (e + 1)) K (fun b => complex.mul (chtr.cv (Q e) i b) (cpow_nat (lam e) b)) Js F l a]
+  apply csum.congr
+  intro b hb
+  rw [hadj b hb F l hl a ha]
+
+-- ====================================================================================
+-- SECTION 7: ASSEMBLY — cmko's `htr` and `hc1` FROM THE LOCAL INPUTS AT EVERY LIFT
+-- ====================================================================================
+
+-- HEADLINE.  For a chain of j + 1 lifts with, at every lift e ≤ j: target coset operators (Mt e i, σt e i, Wt e i, βt e i) with
+-- scalars st e i (A_(e+1),i = st_(e,i) T_(e+1),i), exact equivariance `heq` (cmko's (H2)), the local computation `hloc` with the
+-- transfer polynomial ∏_(l<kk e) (1 − qq_e^l μ_e X) (Lean `trivialHecke`) and scaling λ_e, and the source adjointness `hadj`;
+-- qq_e, μ_e, λ_e integral at v; A_0,r = s0 H; κ Λ^r s0 = zδ and v(κ st_(j,i)) ≤ 1.  Then cmko's `hc1` and `htr` hold for
+-- Rn = r + 1 with the stage-(j+1) coset operators: ∃ c, v(c_i) ≤ 1 ∧ ∑_(i≤r) c_i T_i (C_(j+1) φ) = zδ · C_(j+1)(H φ).
++ chtr.htr_of_local (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (qq μ lam : ℕ → ℂ) (kk : ℕ → ℕ) (j r : ℕ)
+    (hq : ∀ e < j + 1, v (qq e) ≤ 1) (hμ : ∀ e < j + 1, v (μ e) ≤ 1) (hl : ∀ e < j + 1, v (lam e) ≤ 1)
+    (Nt : ℕ → ℕ) (Mt : ℕ → ℕ → ℕ) (σt : ℕ → ℕ → ℕ → ℕ → ℕ) (Wt : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (βt : ℕ → ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (st : ℕ → ℕ → ℂ)
+    (hA : ∀ e < j + 1, ∀ i < r + 1, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1), A (e + 1) i ψ l a = complex.mul (st e i) (cmko.hk (D (e + 1)) 1 (fun _ => Mt e i) (fun _ => complex.one) (fun _ => σt e i) (fun _ => Wt e i) ψ l a))
+    (heq : ∀ e < j + 1, ∀ i < r + 1, cmko.exact_eq (D e) (D (e + 1)) (C e) (C (e + 1)) (Nt e) 1 (fun _ => Mt e i) (fun _ => σt e i) (fun _ => Wt e i) (fun _ => βt e i) (R e) (R (e + 1)) (J e))
+    (Js : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (hloc : ∀ e < j + 1, ∀ i < r + 1, ∀ k < C e, ∀ l < C (e + 1), ∀ x < D (e + 1), ∀ y < D e,
+      complex.mul (st e i) (csum (Mt e i) (fun t => J e (R e k) (cmko.rmul (Nt e) (R (e + 1) l) (βt e i t)) x y)) =
+        csum (r + 1) (fun b => complex.mul (complex.mul (chtr.cv (chtr.th (qq e) (μ e) (kk e)) i b) (cpow_nat (lam e) b)) (Js e b (R e k) (R (e + 1) l) x y)))
+    (hadj : ∀ e < j + 1, ∀ b < r + 1, ∀ F : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1),
+      ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (Js e b) F l a = ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) (A e b F) l a)
+    (s0 : ℂ) (H : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hH : ∀ φ : ℕ → ℕ → ℂ, A 0 r φ = (fun k b => complex.mul s0 (H φ k b)))
+    (κ zδ : ℂ) (hκ : complex.mul κ (complex.mul (cpow_nat (chtr.lp lam (j + 1)) r) s0) = zδ)
+    (hδ : ∀ i < r + 1, v (complex.mul κ (st j i)) ≤ 1) :
+    ∃ c : ℕ → ℂ, (∀ i < r + 1, v (c i) ≤ 1) ∧ ∀ φ : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < D (j + 1),
+      cmko.hk (D (j + 1)) (r + 1) (Mt j) c (σt j) (Wt j) (ctch.chain D C aut R J φ (j + 1)) l a = complex.mul zδ (ctch.chain D C aut R J (H φ) (j + 1) l a)
+  have hT : ∀ e < j + 1, chtr.stage D C aut R J A (fun e2 => chtr.th (qq e2) (μ e2) (kk e2)) lam (r + 1) e
+    intro e he
+    exact chtr.stage_of_local D C aut R J A (fun e2 => chtr.th (qq e2) (μ e2) (kk e2)) lam (r + 1) e (Nt e) (Mt e) (σt e) (Wt e) (βt e) (st e) (hA e he) (heq e he) (Js e) (hloc e he) (hadj e he)
+  have hQ0 : ∀ e < j + 1, chtr.th (qq e) (μ e) (kk e) 0 = complex.one
+    intro e he
+    exact (chtr.th_int p v hv (qq e) (μ e) (hq e he) (hμ e he) (kk e)).1
+  have hQv : ∀ e < j + 1, ∀ t : ℕ, v (chtr.th (qq e) (μ e) (kk e) t) ≤ 1
+    intro e he
+    exact (chtr.th_int p v hv (qq e) (μ e) (hq e he) (hμ e he) (kk e)).2
+  have hR := chtr.rp_int p v hv (fun e2 => chtr.th (qq e2) (μ e2) (kk e2)) lam (j + 1) hQ0 hQv hl (j + 1) (by omega)
+  exact chtr.hecke_transfer p v hv D C aut R J A (fun e2 => chtr.th (qq e2) (μ e2) (kk e2)) lam j r hT hR.1 hR.2 (Mt j) (σt j) (Wt j) (st j) (hA j (by omega)) s0 H hH κ zδ hκ hδ
+
+-- cmko's two named hypotheses for one stage j and one prime: hc1 (v(c_i) ≤ 1, i < Rn) and htr (∑_i c_i T_i (C_(j+1) φ) = z C_(j+1)(H φ)).
+-> chtr.htr_at (v : ℂ → ℝ) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Rn : ℕ) (M : ℕ → ℕ) (σ : ℕ → ℕ → ℕ → ℕ)
+    (W : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (z : ℂ) (H : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (j : ℕ) (c : ℕ → ℂ) : Prop :=
+  (∀ i < Rn, v (c i) ≤ 1) ∧ ∀ φ : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < D (j + 1),
+    cmko.hk (D (j + 1)) Rn M c σ W (ctch.chain D C aut R J φ (j + 1)) l a = complex.mul z (ctch.chain D C aut R J (H φ) (j + 1) l a)
+
+-- HEADLINE (cmko's `hc1` and `htr` verbatim, all stages j < m and all marked primes n < nL; Lean `exists_hecke_transfer` for every
+-- l ∈ Λ and j < m).  Prime n has its own Hecke data at every lift e (index order: prime, stage, Hecke index), target operators
+-- M_(j,n) = Mt n j, σ_(j,n) = σt n j, W_(j,n) = Wt n j with Rn_(j,n) = rr n + 1, the stage-0 operator H n with A_(n,0,rr n) = s0_n H n,
+-- and κ_(j,n) Λ_(n,j+1)^(rr n) s0_n = zδ_n.  From the local inputs (heq, LOC, ADJ) and integrality, coefficients c exist with
+--   ∀ j < m, ∀ n < nL, ∀ r < Rn j n, v (c j n r) ≤ 1                                                 (cmko's hc1)
+--   ∀ j < m, ∀ n < nL, ∀ φ, ∀ l, ∀ a, cmko.hk … (c j n) … (C_(j+1) φ) l a = zδ n · C_(j+1)(H n φ) l a      (cmko's htr).
++ chtr.htr_all (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (m nL : ℕ) (rr : ℕ → ℕ)
+    (A : ℕ → ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (qq μ lam : ℕ → ℕ → ℂ) (kk : ℕ → ℕ → ℕ)
+    (hq : ∀ n < nL, ∀ e < m, v (qq n e) ≤ 1) (hμ : ∀ n < nL, ∀ e < m, v (μ n e) ≤ 1) (hl : ∀ n < nL, ∀ e < m, v (lam n e) ≤ 1)
+    (Nt : ℕ → ℕ → ℕ) (Mt : ℕ → ℕ → ℕ → ℕ) (σt : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ) (Wt : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (βt : ℕ → ℕ → ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (st : ℕ → ℕ → ℕ → ℂ)
+    (hA : ∀ n < nL, ∀ e < m, ∀ i < rr n + 1, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1), A n (e + 1) i ψ l a = complex.mul (st n e i) (cmko.hk (D (e + 1)) 1 (fun _ => Mt n e i) (fun _ => complex.one) (fun _ => σt n e i) (fun _ => Wt n e i) ψ l a))
+    (heq : ∀ n < nL, ∀ e < m, ∀ i < rr n + 1, cmko.exact_eq (D e) (D (e + 1)) (C e) (C (e + 1)) (Nt n e) 1 (fun _ => Mt n e i) (fun _ => σt n e i) (fun _ => Wt n e i) (fun _ => βt n e i) (R e) (R (e + 1)) (J e))
+    (Js : ℕ → ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (hloc : ∀ n < nL, ∀ e < m, ∀ i < rr n + 1, ∀ k < C e, ∀ l < C (e + 1), ∀ x < D (e + 1), ∀ y < D e,
+      complex.mul (st n e i) (csum (Mt n e i) (fun t => J e (R e k) (cmko.rmul (Nt n e) (R (e + 1) l) (βt n e i t)) x y)) =
+        csum (rr n + 1) (fun b => complex.mul (complex.mul (chtr.cv (chtr.th (qq n e) (μ n e) (kk n e)) i b) (cpow_nat (lam n e) b)) (Js n e b (R e k) (R (e + 1) l) x y)))
+    (hadj : ∀ n < nL, ∀ e < m, ∀ b < rr n + 1, ∀ F : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1),
+      ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (Js n e b) F l a = ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) (A n e b F) l a)
+    (s0 : ℕ → ℂ) (H : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hH : ∀ n < nL, ∀ φ : ℕ → ℕ → ℂ, A n 0 (rr n) φ = (fun k b => complex.mul (s0 n) (H n φ k b)))
+    (κ : ℕ → ℕ → ℂ) (zδ : ℕ → ℂ) (hκ : ∀ j < m, ∀ n < nL, complex.mul (κ j n) (complex.mul (cpow_nat (chtr.lp (lam n) (j + 1)) (rr n)) (s0 n)) = zδ n)
+    (hδ : ∀ j < m, ∀ n < nL, ∀ i < rr n + 1, v (complex.mul (κ j n) (st n j i)) ≤ 1) :
+    ∃ c : ℕ → ℕ → ℕ → ℂ, (∀ j < m, ∀ n < nL, ∀ r < rr n + 1, v (c j n r) ≤ 1) ∧
+      ∀ j < m, ∀ n < nL, ∀ φ : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < D (j + 1),
+        cmko.hk (D (j + 1)) (rr n + 1) (Mt n j) (c j n) (σt n j) (Wt n j) (ctch.chain D C aut R J φ (j + 1)) l a = complex.mul (zδ n) (ctch.chain D C aut R J (H n φ) (j + 1) l a)
+  have one : ∀ j < m, ∀ n < nL, ∃ c : ℕ → ℂ, chtr.htr_at v D C aut R J (rr n + 1) (Mt n j) (σt n j) (Wt n j) (zδ n) (H n) j c
+    intro j hj n hn
+    have hq2 : ∀ e < j + 1, v (qq n e) ≤ 1
+      intro e he
+      exact hq n hn e (by omega)
+    have hμ2 : ∀ e < j + 1, v (μ n e) ≤ 1
+      intro e he
+      exact hμ n hn e (by omega)
+    have hl2 : ∀ e < j + 1, v (lam n e) ≤ 1
+      intro e he
+      exact hl n hn e (by omega)
+    have hA2 : ∀ e < j + 1, ∀ i < rr n + 1, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1), A n (e + 1) i ψ l a = complex.mul (st n e i) (cmko.hk (D (e + 1)) 1 (fun _ => Mt n e i) (fun _ => complex.one) (fun _ => σt n e i) (fun _ => Wt n e i) ψ l a)
+      intro e he
+      exact hA n hn e (by omega)
+    have heq2 : ∀ e < j + 1, ∀ i < rr n + 1, cmko.exact_eq (D e) (D (e + 1)) (C e) (C (e + 1)) (Nt n e) 1 (fun _ => Mt n e i) (fun _ => σt n e i) (fun _ => Wt n e i) (fun _ => βt n e i) (R e) (R (e + 1)) (J e)
+      intro e he
+      exact heq n hn e (by omega)
+    have hloc2 : ∀ e < j + 1, ∀ i < rr n + 1, ∀ k < C e, ∀ l < C (e + 1), ∀ x < D (e + 1), ∀ y < D e,
+        complex.mul (st n e i) (csum (Mt n e i) (fun t => J e (R e k) (cmko.rmul (Nt n e) (R (e + 1) l) (βt n e i t)) x y)) =
+          csum (rr n + 1) (fun b => complex.mul (complex.mul (chtr.cv (chtr.th (qq n e) (μ n e) (kk n e)) i b) (cpow_nat (lam n e) b)) (Js n e b (R e k) (R (e + 1) l) x y))
+      intro e he
+      exact hloc n hn e (by omega)
+    have hadj2 : ∀ e < j + 1, ∀ b < rr n + 1, ∀ F : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1),
+        ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (Js n e b) F l a = ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) (A n e b F) l a
+      intro e he
+      exact hadj n hn e (by omega)
+    have key := chtr.htr_of_local p v hv D C aut R J (A n) (qq n) (μ n) (lam n) (kk n) j (rr n) hq2 hμ2 hl2 (Nt n) (Mt n) (σt n) (Wt n) (βt n) (st n) hA2 heq2 (Js n) hloc2 hadj2 (s0 n) (H n) (hH n hn) (κ j n) (zδ n) (hκ j hj n hn) (hδ j hj n hn)
+    obtain ⟨c, hc1, hc2⟩ := key
+    use c
+    constructor
+    · exact hc1
+    · exact hc2
+  have row : ∀ j : ℕ, ∃ cj : ℕ → ℕ → ℂ, ∀ n : ℕ, j < m → n < nL → chtr.htr_at v D C aut R J (rr n + 1) (Mt n j) (σt n j) (Wt n j) (zδ n) (H n) j (cj n)
+    intro j
+    have tot : ∀ n : ℕ, ∃ c : ℕ → ℂ, j < m → n < nL → chtr.htr_at v D C aut R J (rr n + 1) (Mt n j) (σt n j) (Wt n j) (zδ n) (H n) j c
+      intro n
+      by_cases hjn : j < m ∧ n < nL
+      · have ex := one j hjn.1 n hjn.2
+        obtain ⟨c, hc⟩ := ex
+        use c
+        intro h1 h2
+        exact hc
+      · use (fun _ => complex.zero)
+        intro h1 h2
+        exfalso
+        exact hjn ⟨h1, h2⟩
+    exact choice.function (fun n c => j < m → n < nL → chtr.htr_at v D C aut R J (rr n + 1) (Mt n j) (σt n j) (Wt n j) (zδ n) (H n) j c) tot
+  have all := choice.function (fun j cj => ∀ n : ℕ, j < m → n < nL → chtr.htr_at v D C aut R J (rr n + 1) (Mt n j) (σt n j) (Wt n j) (zδ n) (H n) j (cj n)) row
+  obtain ⟨c, hc⟩ := all
+  use c
+  constructor
+  · intro j hj n hn r hr
+    exact (hc j n hj hn).1 r hr
+  · intro j hj n hn φ l hl a ha
+    exact (hc j n hj hn).2 φ l hl a ha
+
+-- ====================================================================================
+-- SECTION 8: LEAN'S ∀ X FORM ⇒ COEFFICIENT FORM (the step inside Lean `sum_coeff_invOfUnit_smul_eq`)
+-- ====================================================================================
+
+-- A polynomial vanishing at every nonzero point has zero coefficients (continuity at 0 via `cpoly_eval.abs_continuous`).
++ chtr.poly_zero : ∀ N : ℕ, ∀ c : ℕ → ℂ, (∀ X : ℂ, X ≠ complex.zero → cpoly_eval c N X = complex.zero) → ∀ n < N, c n = complex.zero
+  intro N
+  induction N with c hc n hn r ih c hc n hn
+  · omega
+  · rw [succ_eq_add_one.nat] at hn hc
+    have shift : ∀ X : ℂ, cpoly_eval c (r + 1) X = complex.add (c 0) (complex.mul X (cpoly_eval (fun i => c (i + 1)) r X))
+      intro X
+      unfold cpoly_eval
+      rw [csum.succ_zero, ← csum.scale_left]
+      have p0 : cpow_nat X 0 = complex.one := by rfl
+      rw [p0, complex.mul_one]
+      have e : csum r (fun i => complex.mul (c (i + 1)) (cpow_nat X (i + 1))) = csum r (fun i => complex.mul X (complex.mul (c (i + 1)) (cpow_nat X i)))
+        apply csum.congr
+        intro i hi
+        have ps : cpow_nat X (i + 1) = complex.mul (cpow_nat X i) X := by rfl
+        rw [ps]
+        ring
+      rw [e]
+    have at0 : cpoly_eval c (r + 1) complex.zero = c 0
+      rw [shift complex.zero, complex.zero_mul, complex.add_zero]
+    have c0 : c 0 = complex.zero
+      by_contra hne
+      have pos : 0 < complex.abs (c 0)
+        have nn := complex.abs_nonneg (c 0)
+        by_contra hle
+        apply hne
+        have z0 : complex.abs (c 0) = 0 := by linarith
+        exact (complex.abs_eq_zero (c 0)).mp z0
+      have cont := cpoly_eval.abs_continuous r c complex.zero (complex.abs (c 0)) pos
+      obtain ⟨d, hd, hz⟩ := cont
+      have zne : complex.mk (d / 2) 0 ≠ complex.zero
+        intro hbad
+        have hre : complex.re (complex.mk (d / 2) 0) = complex.re complex.zero := by rw [hbad]
+        simp at hre
+        linarith
+      have near : complex.abs (complex.sub (complex.mk (d / 2) 0) complex.zero) < d
+        have b := complex.abs_le_re_im (complex.sub (complex.mk (d / 2) 0) complex.zero)
+        simp at b
+        have a0 : d / 2 - 0 = d / 2 := by ring
+        have a1 : |d / 2| = d / 2 := abs_of_nonneg.real (d / 2) (by linarith)
+        rw [a0, a1] at b
+        linarith
+      have key := hz (complex.mk (d / 2) 0) near
+      rw [hc (complex.mk (d / 2) 0) zne, at0, complex.abs_zero] at key
+      have a2 : |0 - complex.abs (c 0)| = complex.abs (c 0)
+        rw [abs_neg.real]
+        exact abs_of_nonneg.real (complex.abs (c 0)) (complex.abs_nonneg (c 0))
+      rw [a2] at key
+      linarith
+    have hc2 : ∀ X : ℂ, X ≠ complex.zero → cpoly_eval (fun i => c (i + 1)) r X = complex.zero
+      intro X hX
+      by_contra hg
+      have hm := complex.mul_ne_zero X (cpoly_eval (fun i => c (i + 1)) r X) hX hg
+      apply hm
+      have e := hc X hX
+      rw [shift X, c0, complex.zero_add] at e
+      exact e
+    by_cases hn0 : n = 0
+    · rw [hn0]
+      exact c0
+    · have hm : c (n - 1 + 1) = complex.zero := ih (fun i => c (i + 1)) hc2 (n - 1) (by omega)
+      have hn1 : n - 1 + 1 = n := by omega
+      rw [hn1] at hm
+      exact hm
+
+-- The coefficients of Q(X) · ∑_b (λX)^b y_b, truncated to degree < 2K.
+-> chtr.cvk (K : ℕ) (Q : ℕ → ℂ) (n b : ℕ) : ℂ := if b ≤ n ∧ n - b < K then Q (n - b) else complex.zero
+
+-> chtr.pad (K : ℕ) (a : ℕ → ℂ) (n : ℕ) : ℂ := if n < K then a n else complex.zero
+
+-> chtr.dif (K : ℕ) (Q : ℕ → ℂ) (l0 : ℂ) (a y : ℕ → ℂ) (n : ℕ) : ℂ :=
+  complex.sub (chtr.pad K a n) (csum K (fun b => complex.mul (complex.mul (chtr.cvk K Q n b) (cpow_nat l0 b)) (y b)))
+
+-- Cauchy product of two polynomials of degree < K.
++ chtr.prod_expand (K : ℕ) (Q : ℕ → ℂ) (l0 X : ℂ) (y : ℕ → ℂ) :
+    csum (K + K) (fun n => complex.mul (csum K (fun b => complex.mul (complex.mul (chtr.cvk K Q n b) (cpow_nat l0 b)) (y b))) (cpow_nat X n)) =
+      complex.mul (csum K (fun t => complex.mul (Q t) (cpow_nat X t))) (csum K (fun b => complex.mul (cpow_nat (complex.mul l0 X) b) (y b)))
+  have e1 : ∀ n < K + K, complex.mul (csum K (fun b => complex.mul (complex.mul (chtr.cvk K Q n b) (cpow_nat l0 b)) (y b))) (cpow_nat X n) = csum K (fun b => complex.mul (complex.mul (cpow_nat l0 b) (y b)) (complex.mul (chtr.cvk K Q n b) (cpow_nat X n)))
+    intro n hn
+    rw [← csum.scale_right]
+    apply csum.congr
+    intro b hb
+    ring
+  have e2 := csum.congr (K + K) (fun n => complex.mul (csum K (fun b => complex.mul (complex.mul (chtr.cvk K Q n b) (cpow_nat l0 b)) (y b))) (cpow_nat X n)) (fun n => csum K (fun b => complex.mul (complex.mul (cpow_nat l0 b) (y b)) (complex.mul (chtr.cvk K Q n b) (cpow_nat X n)))) e1
+  rw [e2, csum.swap, ← csum.scale_left]
+  apply csum.congr
+  intro b hb
+  rw [csum.scale_left]
+  have away : ∀ n < K + K, ¬ (b ≤ n ∧ n < b + K) → complex.mul (chtr.cvk K Q n b) (cpow_nat X n) = complex.zero
+    intro n hn hout
+    have hno : ¬ (b ≤ n ∧ n - b < K)
+      intro hin
+      apply hout
+      constructor
+      · exact hin.1
+      · omega
+    unfold chtr.cvk
+    rw [if_neg hno, complex.zero_mul]
+  rw [chtr.window (K + K) b K (fun n => complex.mul (chtr.cvk K Q n b) (cpow_nat X n)) (by omega) away]
+  have w : csum K (fun t => complex.mul (chtr.cvk K Q (b + t) b) (cpow_nat X (b + t))) = complex.mul (cpow_nat X b) (csum K (fun t => complex.mul (Q t) (cpow_nat X t)))
+    rw [← csum.scale_left]
+    apply csum.congr
+    intro t ht
+    have hin : b ≤ b + t ∧ b + t - b < K
+      constructor
+      · omega
+      · omega
+    unfold chtr.cvk
+    rw [if_pos hin]
+    have e4 : b + t - b = t := by omega
+    rw [e4, cpow_nat.add]
+    ring
+  rw [w, cpow_nat.mul_dist]
+  ring
+
++ chtr.eq_of_sub (x y : ℂ) (h : complex.sub x y = complex.zero) : x = y
+  have hre : complex.re (complex.sub x y) = complex.re complex.zero := by rw [h]
+  have him : complex.im (complex.sub x y) = complex.im complex.zero := by rw [h]
+  simp at hre him
+  apply complex.ext
+  · linarith
+  · linarith
+
+-- COEFFICIENT FORM FROM LEAN'S POLYNOMIAL FORM: if ∑_(i<K) X^i a_i = Q(X) · ∑_(b<K) (λX)^b y_b for every X ∈ ℂ (Q of degree < K),
+-- then a_i = ∑_b Q(i − b) λ^b y_b for every i < K.
++ chtr.coeffs_of_eval (K : ℕ) (Q : ℕ → ℂ) (l0 : ℂ) (a y : ℕ → ℂ)
+    (h : ∀ X : ℂ, csum K (fun i => complex.mul (cpow_nat X i) (a i)) = complex.mul (csum K (fun t => complex.mul (Q t) (cpow_nat X t))) (csum K (fun b => complex.mul (cpow_nat (complex.mul l0 X) b) (y b)))) :
+    ∀ i < K, a i = csum K (fun b => complex.mul (complex.mul (chtr.cv Q i b) (cpow_nat l0 b)) (y b))
+  have hz : ∀ X : ℂ, X ≠ complex.zero → cpoly_eval (chtr.dif K Q l0 a y) (K + K) X = complex.zero
+    intro X hX
+    unfold cpoly_eval
+    have e1 : ∀ n < K + K, complex.mul (chtr.dif K Q l0 a y n) (cpow_nat X n) = complex.sub (complex.mul (chtr.pad K a n) (cpow_nat X n)) (complex.mul (csum K (fun b => complex.mul (complex.mul (chtr.cvk K Q n b) (cpow_nat l0 b)) (y b))) (cpow_nat X n))
+      intro n hn
+      unfold chtr.dif
+      apply complex.ext <;> simp <;> ring
+    have e2 := csum.congr (K + K) (fun n => complex.mul (chtr.dif K Q l0 a y n) (cpow_nat X n)) (fun n => complex.sub (complex.mul (chtr.pad K a n) (cpow_nat X n)) (complex.mul (csum K (fun b => complex.mul (complex.mul (chtr.cvk K Q n b) (cpow_nat l0 b)) (y b))) (cpow_nat X n))) e1
+    rw [e2, csum.sub, chtr.prod_expand K Q l0 X y, ← h X]
+    have e3 : ∀ n < K + K, complex.mul (chtr.pad K a n) (cpow_nat X n) = (if n < K then complex.mul (cpow_nat X n) (a n) else complex.zero)
+      intro n hn
+      unfold chtr.pad
+      by_cases hk : n < K
+      · rw [if_pos hk, if_pos hk]
+        ring
+      · rw [if_neg hk, if_neg hk, complex.zero_mul]
+    have e4 := csum.congr (K + K) (fun n => complex.mul (chtr.pad K a n) (cpow_nat X n)) (fun n => if n < K then complex.mul (cpow_nat X n) (a n) else complex.zero) e3
+    rw [e4, csum.truncate K (K + K) (by omega) (fun n => complex.mul (cpow_nat X n) (a n)), complex.sub_self]
+  intro i hi
+  have hd := chtr.poly_zero (K + K) (chtr.dif K Q l0 a y) hz i (by omega)
+  unfold chtr.dif at hd
+  have hp : chtr.pad K a i = a i
+    unfold chtr.pad
+    rw [if_pos hi]
+  have hk : csum K (fun b => complex.mul (complex.mul (chtr.cvk K Q i b) (cpow_nat l0 b)) (y b)) = csum K (fun b => complex.mul (complex.mul (chtr.cv Q i b) (cpow_nat l0 b)) (y b))
+    apply csum.congr
+    intro b hb
+    unfold chtr.cvk chtr.cv
+    by_cases hbi : b ≤ i
+    · have hin : b ≤ i ∧ i - b < K
+        constructor
+        · exact hbi
+        · omega
+      rw [if_pos hin, if_pos hbi]
+    · have hno : ¬ (b ≤ i ∧ i - b < K)
+        intro hin
+        exact hbi hin.1
+      rw [if_neg hno, if_neg hbi]
+  rw [hp, hk] at hd
+  exact chtr.eq_of_sub (a i) (csum K (fun b => complex.mul (complex.mul (chtr.cv Q i b) (cpow_nat l0 b)) (y b))) hd
+
+-- The per-lift input in Lean's form (`hecke_transfer_of_pairing`: P^ρ(X) L F = Q(X) · L(P^π(λX) F) for all X) gives `chtr.stage`.
++ chtr.stage_of_eval (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) (K e : ℕ)
+    (h : ∀ F : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1), ∀ X : ℂ,
+      csum K (fun i => complex.mul (cpow_nat X i) (A (e + 1) i (ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) F) l a)) =
+        complex.mul (csum K (fun t => complex.mul (Q e t) (cpow_nat X t))) (csum K (fun b => complex.mul (cpow_nat (complex.mul (lam e) X) b) (ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) (A e b F) l a)))) :
+    chtr.stage D C aut R J A Q lam K e
+  intro F i hi l hl a ha
+  exact chtr.coeffs_of_eval K (Q e) (lam e) (fun i2 => A (e + 1) i2 (ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) F) l a) (fun b => ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) (A e b F) l a) (h F l hl a ha) i hi
+
+-- The truncated sum ∑_(t<K) th_t X^t is Lean's `trivialHecke q k (μ X)` = ∏_(l<k) (1 − q^l μ X) once k < K.
++ chtr.th_sum (q μ X : ℂ) (k K : ℕ) (hk : k < K) :
+    csum K (fun t => complex.mul (chtr.th q μ k t) (cpow_nat X t)) = cprod_c k (fun l => complex.sub complex.one (complex.mul (complex.mul (cpow_nat q l) μ) X))
+  have away : ∀ t < K, ¬ (0 ≤ t ∧ t < 0 + (k + 1)) → complex.mul (chtr.th q μ k t) (cpow_nat X t) = complex.zero
+    intro t ht hout
+    have hkt : k < t
+      by_contra hle
+      apply hout
+      constructor
+      · omega
+      · omega
+    rw [chtr.th_vanish q μ k t hkt, complex.zero_mul]
+  rw [chtr.window K 0 (k + 1) (fun t => complex.mul (chtr.th q μ k t) (cpow_nat X t)) (by omega) away]
+  have e1 : csum (k + 1) (fun t => complex.mul (chtr.th q μ k (0 + t)) (cpow_nat X (0 + t))) = csum (k + 1) (fun t => complex.mul (chtr.th q μ k t) (cpow_nat X t))
+    apply csum.congr
+    intro t ht
+    have z : 0 + t = t := by omega
+    rw [z]
+  rw [e1]
+  exact chtr.th_ev q μ X k
+
+-- HEADLINE, LEAN FORM.  The per-lift transfer exactly as Lean's `hecke_transfer_of_pairing` states it, for every X ∈ ℂ:
+--   ∑_(i≤r) X^i A_(e+1),i (L_e F) = ∏_(l<kk e) (1 − qq_e^l μ_e X) · ∑_(b≤r) (λ_e X)^b L_e(A_e,b F)
+-- (kk e ≤ r), with qq, μ, λ integral at v, A_(j+1),i = s_i T_i (coset operators), A_0,r = s0 H, κ Λ^r s0 = zδ, v(κ s_i) ≤ 1.
+-- Then cmko's `hc1` and `htr` hold (Rn = r + 1).
++ chtr.htr_of_eval (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (qq μ lam : ℕ → ℂ) (kk : ℕ → ℕ) (j r : ℕ)
+    (hq : ∀ e < j + 1, v (qq e) ≤ 1) (hμ : ∀ e < j + 1, v (μ e) ≤ 1) (hl : ∀ e < j + 1, v (lam e) ≤ 1) (hkk : ∀ e < j + 1, kk e < r + 1)
+    (hT : ∀ e < j + 1, ∀ F : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1), ∀ X : ℂ,
+      csum (r + 1) (fun i => complex.mul (cpow_nat X i) (A (e + 1) i (ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) F) l a)) =
+        complex.mul (cprod_c (kk e) (fun l2 => complex.sub complex.one (complex.mul (complex.mul (cpow_nat (qq e) l2) (μ e)) X)))
+          (csum (r + 1) (fun b => complex.mul (cpow_nat (complex.mul (lam e) X) b) (ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) (A e b F) l a))))
+    (M : ℕ → ℕ) (σ : ℕ → ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (s : ℕ → ℂ)
+    (hA : ∀ i < r + 1, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < D (j + 1), A (j + 1) i ψ l a = complex.mul (s i) (cmko.hk (D (j + 1)) 1 (fun _ => M i) (fun _ => complex.one) (fun _ => σ i) (fun _ => W i) ψ l a))
+    (s0 : ℂ) (H : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hH : ∀ φ : ℕ → ℕ → ℂ, A 0 r φ = (fun k b => complex.mul s0 (H φ k b)))
+    (κ zδ : ℂ) (hκ : complex.mul κ (complex.mul (cpow_nat (chtr.lp lam (j + 1)) r) s0) = zδ)
+    (hδ : ∀ i < r + 1, v (complex.mul κ (s i)) ≤ 1) :
+    ∃ c : ℕ → ℂ, (∀ i < r + 1, v (c i) ≤ 1) ∧ ∀ φ : ℕ → ℕ → ℂ, ∀ l < C (j + 1), ∀ a < D (j + 1),
+      cmko.hk (D (j + 1)) (r + 1) M c σ W (ctch.chain D C aut R J φ (j + 1)) l a = complex.mul zδ (ctch.chain D C aut R J (H φ) (j + 1) l a)
+  have hS : ∀ e < j + 1, chtr.stage D C aut R J A (fun e2 => chtr.th (qq e2) (μ e2) (kk e2)) lam (r + 1) e
+    intro e he
+    apply chtr.stage_of_eval D C aut R J A (fun e2 => chtr.th (qq e2) (μ e2) (kk e2)) lam (r + 1) e
+    intro F l hl2 a ha X
+    rw [chtr.th_sum (qq e) (μ e) X (kk e) (r + 1) (hkk e he)]
+    exact hT e he F l hl2 a ha X
+  have hQ0 : ∀ e < j + 1, chtr.th (qq e) (μ e) (kk e) 0 = complex.one
+    intro e he
+    exact (chtr.th_int p v hv (qq e) (μ e) (hq e he) (hμ e he) (kk e)).1
+  have hQv : ∀ e < j + 1, ∀ t : ℕ, v (chtr.th (qq e) (μ e) (kk e) t) ≤ 1
+    intro e he
+    exact (chtr.th_int p v hv (qq e) (μ e) (hq e he) (hμ e he) (kk e)).2
+  have hR := chtr.rp_int p v hv (fun e2 => chtr.th (qq e2) (μ e2) (kk e2)) lam (j + 1) hQ0 hQv hl (j + 1) (by omega)
+  exact chtr.hecke_transfer p v hv D C aut R J A (fun e2 => chtr.th (qq e2) (μ e2) (kk e2)) lam j r hS hR.1 hR.2 M σ W s hA s0 H hH κ zδ hκ hδ
+
+#axioms chtr.cv_mul
+#axioms chtr.chain_transfer
+#axioms chtr.extract
+#axioms chtr.inv_exists
+#axioms chtr.rp_int
+#axioms chtr.hecke_transfer
+#axioms chtr.th_int
+#axioms chtr.stage_of_local
+#axioms chtr.htr_of_local
+#axioms chtr.htr_all
+#axioms chtr.th_ev
+#axioms chtr.poly_zero
+#axioms chtr.coeffs_of_eval
+#axioms chtr.stage_of_eval
+#axioms chtr.th_sum
+#axioms chtr.htr_of_eval

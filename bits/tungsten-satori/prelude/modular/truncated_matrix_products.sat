@@ -1,0 +1,45 @@
+-- Choose the zero extension outside the finite index set.
+-- Matrix multiplication then agrees as equality of functions.
+import modular.bessel_matrix_inverse
+import modular.cm_hermitian_split
+
++ chsp.trunc.eq (n : ℕ) (A : ℕ → ℕ → ℂ) : cmat.eq_on n (chsp.trunc n A) A
+  intro i hi j hj; unfold chsp.trunc; rw [if_pos ⟨hi,hj⟩]
+
++ chsp.trunc.ext (n : ℕ) (A B : ℕ → ℕ → ℂ) (e : cmat.eq_on n A B) :
+    chsp.trunc n A=chsp.trunc n B
+  funext i; funext j; unfold chsp.trunc; by_cases a : i<n ∧ j<n
+  · rw [if_pos a,if_pos a,e i a.1 j a.2]
+  rw [if_neg a,if_neg a]
+
++ chsp.trunc.product (n : ℕ) (A B : ℕ → ℕ → ℂ) :
+    cmat.mul n (chsp.trunc n A) (chsp.trunc n B)=chsp.trunc n (cmat.mul n A B)
+  funext i; funext j
+  by_cases a : i<n ∧ j<n
+  · have t := chsp.trunc.eq n (cmat.mul n A B)
+    have e := cmat.mul_eq_on n _ _ _ _ (chsp.trunc.eq n A) (chsp.trunc.eq n B)
+    rw [t i a.1 j a.2,e i a.1 j a.2]
+  unfold chsp.trunc; rw [if_neg a]; unfold cmat.mul; apply csum.zero_of_all_zero
+  intro l hl; unfold chsp.trunc; by_cases u : i<n
+  · have v : ¬(l<n ∧ j<n) := by intro h; exact a ⟨u,h.2⟩
+    rw [if_neg v]; ring
+  have v : ¬(i<n ∧ l<n) := by intro h; exact u h.1
+  rw [if_neg v]; ring
+
++ chsp.trunc.cancel (n : ℕ) (X Y : ℕ → ℕ → ℂ) (reg : cmat.det n X≠complex.zero) :
+    cmat.mul n (chsp.trunc n (cmat.mul n Y (cmat.inv n X))) (chsp.trunc n X)=chsp.trunc n Y
+  rw [chsp.trunc.product]; apply chsp.trunc.ext
+  have t : cmat.eq_on n (cmat.mul n (cmat.inv n X) X) cmat.id := cmat.inv_mul_eq_id n X reg
+  have e := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n Y) t
+  intro i hi j hj; rw [cmat.mul_assoc,e i hi j hj,cmat.mul_id_right n Y i j hj]
++ bframe.read.trunc (d k : ℕ) (N : ℝ) (g : ℕ → ℕ → ℂ) (h : bframe.member d k N g) :
+    bframe.read d k N (chsp.trunc (d+(2*k+2)) g)=chsp.trunc (d+(2*k+2)) g
+  exact bframe.read.eq _ _ _ _ (bframe.member.transfer d k N _ g (chsp.trunc.eq (d+(2*k+2)) g) h)
+
++ bframe.product.cancel (d k : ℕ) (N : ℝ) (X Y : ℕ → ℕ → ℂ)
+    (x : bframe.member d k N X) (y : bframe.member d k N Y) :
+    bframe.product d k N (chsp.trunc (d+(2*k+2)) (cmat.mul (d+(2*k+2)) Y (cmat.inv (d+(2*k+2)) X)))
+      (chsp.trunc (d+(2*k+2)) X)=chsp.trunc (d+(2*k+2)) Y
+  have t := bframe.member.mul d k N Y _ y (bframe.member.inv d k N X x)
+  unfold bframe.product
+  rw [bframe.read.trunc _ _ _ _ t,bframe.read.trunc _ _ _ _ x]; exact chsp.trunc.cancel _ X Y x.regular

@@ -1,0 +1,2070 @@
+-- The split-place vacuum computation for Hecke sums: the inputs (LOC) and (ADJ) of modular/cm_hecke_transfer.sat (chtr.:
+-- `chtr.stage_of_local`, `chtr.htr_of_local`, `chtr.htr_all`).  Lean (compact edition, GL = grh-compact/src/Lib):
+-- GL/Weil/Unramified/HeckeTransfer.lean (`sum_heckePolyCoeff_smul_pairWeil`, `isSphericalWith_trivialHecke`,
+-- `hecke_transfer_of_equivariant`, `hecke_transfer_of_pairing`), HeckeGL.lean (`basicCosetRep`, `v_mul_inv_le_one_iff`,
+-- `heckeFun_basicDoubleCoset_inv`), SphericalHecke.lean (`heckePolyEval`, `heckeSplit_adjoint`, `heckePolyOp_adjoint`), and Lean's
+-- `q_binomial_submodule`.  Model of chtr./cmko./ctch.: forms on explicit class lists, lifts `ctch.lift`, coset operators `cmko.hk`.
+--
+-- This module proves (0 custom axioms):
+--   1. THE q-BINOMIAL THEOREM (`cshv.th_qb`): the coefficients of ∏_(l<n) (1 − q^l μ X) (`chtr.th`, Lean `trivialHecke`) are
+--      (−μ)^k q^(k(k−1)/2) [n, k]_q (`cshv.sg`, Gaussian binomials `cshv.qb`); the second Pascal rule `cshv.qb_pascal2`.
+--   2. SPLITTING (`cshv.th_split`, Lean's `prod_range_add` step of `hecke_transfer_of_equivariant`): th_ν(k + s)_i =
+--      ∑_b th_ν(k)_(i−b) λ^b th_ν'(s)_b whenever λ ν' = q^k ν, i.e. the coefficient form chtr.stage uses.
+--   3. THE VACUUM AT A POINT (`cshv.vacuum_coeff`, `cshv.vacuum_eval`, Lean `sum_heckePolyCoeff_smul_pairWeil` pointwise):
+--      (−1)^i q^(i(i−1)/2) ∑_t ω(γ_(i,t))Φ(x) = th_ν(r)_i Φ(x) from the coset criterion and the count [r, i]_q.
+--   4. (LOC) IN chtr's SHAPE (`cshv.loc`, with Js = `cshv.js`): for a datum Jm that is linear and moved by the target Weil action,
+--      the target coset sums of the vacuum give exactly chtr's hloc; `cshv.js_moved` (Js_b is the source-moved datum ss_b ∑_t J(g γ, h));
+--      `cshv.vac_of_cosets`; `cshv.stage_of_vacuum` (`chtr.stage` with (LOC) discharged).
+--   5. COUNTING SUBSPACES OVER F_q (Lean `q_binomial_submodule`).  Subspaces of F_q^n as codes c < q^(n·n) of canonical echelon
+--      forms (`fsub.is_canon`; `cshv.code_of_subspace`, `cshv.code_unique`); the echelon recursion [n+1, k+1] = [n, k] + q^(k+1) [n, k+1]
+--      (`cshv.count_piv_gen`, `cshv.count_free_gen`, `cshv.masked_count`); HEADLINES `cshv.nsub_eq`, `cshv.subspace_count` (the k-dim
+--      subspaces of F_q^n number [n, k]_q) and `cshv.rsub_eq`, `cshv.subspace_count_in` (the k-dim U ⊆ V number [dim V, k]_q, by the
+--      pivot / forced-column recursion `cshv.mem_piv`, `cshv.mem_free`, `cshv.rsub_piv_succ`, `cshv.rsub_free`).
+--   6. FROM RESIDUE DATA (`cshv.vac_of_residue`, `cshv.stage_of_residue`): basic cosets of index i enumerated by the i-dim subspaces
+--      of k_w^d, the residue kernel at p a subspace Vp p of dimension kk + rs p; the vacuum identity then follows from the coset
+--      criterion alone (the count is item 5 with q = #k_w).
+--   7. (ADJ) (`cshv.csum2_bij`, `cshv.adj_of_pairing`, `cshv.adj`, class-list form of Lean `heckeSplit_adjoint`): lifting with
+--      Js_b is lifting after A_(e,b) = ss_b · (source coset operator), from source exact equivariance J(R_k γ_t, R_l) =
+--      J(R_(σ' k t), R_l) W'(k, t) and a bijection (k, t) ↦ (σ' k t, τ k t) of class × coset pairs with σ(σ' k t, τ k t) = k and
+--      matching class weights wt(aut k) W'(k, t) = wt(aut k') W(k', t').
+--   8. HEADLINE `cshv.stage_full`: chtr's `chtr.stage` (one lift: A_(e+1),i (L F) = ∑_b Q_e(i − b) λ_e^b L(A_e,b F)) with BOTH (LOC)
+--      and (ADJ) discharged, Q_e = ∏_(l<kk) (1 − q^l ν X).  For `chtr.htr_all` apply `cshv.loc` / `cshv.adj` (or `cshv.stage_full`)
+--      at every prime n and lift e.
+--
+-- NAMED INPUTS (hypotheses of `cshv.stage_full`, never axioms).  (K) The datum Jm (Φ ↦ kernel of ω(g, h)Φ) is linear (hlin) and obeys
+-- the group law in the target and source variables (hgrp, hgrps; Lean `Kernel.ω_ω`, chwp.om_mul read on kernels).  (R) Residue data at
+-- the split place w: the index-i basic cosets enumerated by the i-dimensional subspaces of k_w^d (henc, hencs; Lean `basicCosetRep`),
+-- the residue kernels Vp p, Vs p of the point p as canonical subspaces of dimensions kk + rs p and rs p (Lean `residueKer`,
+-- `card_sub_rank`, rs p = n − rank(p mod w), kk = m − n), and the coset criterion ω(1, β_(i,t))Φ(p) = ν^i [U_(i,t) ⊆ Vp p] Φ(p) (hcrit,
+-- hcrits; Lean `pairWeil_name_on`, `v_mul_inv_le_one_iff`).  (P) Source exact equivariance and the weight-compatible pairing of the
+-- source cosets (hseq, hp, hi, hlr, hr, hback, hwt).  (C) cmko's coset forms and target exact equivariance (hA, hAs, heq), as in chtr.
+--
+-- Deviations / not done.  (a) Satori's p-adic model (place families over ℂ, `nfres`, `ResidueRepresentatives`) has no residue field
+-- k_w as a `FinField` with a reduction map O_w → k_w on matrices, so the residue kernel of a point, the residue subspace of a coset
+-- representative, the enumeration henc and the criterion hcrit are inputs; the counting (item 5) is proved for every `FinField`.
+-- (b) The Weil-representation facts hlin, hgrp, hgrps, hcrit are stated for an abstract datum Jm; for the concrete `ctch.jet` of
+-- `chwp.om` they need linearity of the jet in the test function, `chwp.om_mul` on jets, and the split-place action of basic cosets on
+-- the vacuum (Lean `pairWeil_name_on` on residue data), none of which is ported.  (c) (ADJ) is reduced to explicit pairing data;
+-- constructing the pairing from the double cosets Γ R_k K γ K (Lean: bi-invariance in `heckeSplit_adjoint`) is not done.
+-- (d) "U ⊆ V" is formalised as `cshv.inside` (every row of U's canonical form lies in the row space of V), which is U ⊆ V for
+-- subspaces; that equivalence is not proved here.  (e) Hecke normalisation st_i = (−1)^i q^(i(i−1)/2) (Lean `heckePolyEval`), with
+-- q = #k_w a natural number read in ℂ.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_hecke_transfer
+import algebra.finite_field_lin_alg
+
+-- ====================================================================================
+-- SECTION 1: GAUSSIAN BINOMIALS AND THE q-BINOMIAL THEOREM FOR THE TRANSFER POLYNOMIAL
+-- ====================================================================================
+
+-- One Pascal step: [n+1, 0] = 1, [n+1, k] = [n, k] + q^(n+1−k) [n, k−1] (k ≥ 1).
+-> cshv.qstep (q : ℂ) (n : ℕ) (P : ℕ → ℂ) (k : ℕ) : ℂ :=
+  if k = 0 then complex.one else complex.add (P k) (complex.mul (cpow_nat q (n + 1 - k)) (P (k - 1)))
+
+-- The Gaussian binomial [n, k]_q (Lean `q_binomial_submodule`: the number of k-dimensional subspaces of k_w^n when q = #k_w).
+-> cshv.qb (q : ℂ) : ℕ → ℕ → ℂ
+  | 0 => chtr.delta
+  | n + 1 => cshv.qstep q n (cshv.qb q n)
+
++ cshv.qb_zero (q : ℂ) : cshv.qb q 0 = chtr.delta := by rfl
+
++ cshv.qb_succ (q : ℂ) (n : ℕ) : cshv.qb q (n + 1) = cshv.qstep q n (cshv.qb q n)
+  have hs : n + 1 = succ n := (succ_eq_add_one.nat n).symm
+  rw [hs]
+  rfl
+
++ cshv.qb_succ_zero (q : ℂ) (n : ℕ) : cshv.qb q (n + 1) 0 = complex.one
+  rw [cshv.qb_succ]
+  unfold cshv.qstep
+  rfl
+
++ cshv.qb_succ_pos (q : ℂ) (n k : ℕ) (hk : k ≠ 0) :
+    cshv.qb q (n + 1) k = complex.add (cshv.qb q n k) (complex.mul (cpow_nat q (n + 1 - k)) (cshv.qb q n (k - 1)))
+  rw [cshv.qb_succ]
+  unfold cshv.qstep
+  rw [if_neg hk]
+
++ cshv.qb_at_zero (q : ℂ) (n : ℕ) : cshv.qb q n 0 = complex.one
+  by_cases hn : n = 0
+  · rw [hn, cshv.qb_zero, chtr.delta_zero]
+  · have e : n = (n - 1) + 1 := by omega
+    rw [e, cshv.qb_succ_zero]
+
++ cshv.qb_vanish (q : ℂ) : ∀ n k : ℕ, n < k → cshv.qb q n k = complex.zero
+  intro n
+  induction n with k hk r ih k hk
+  · rw [cshv.qb_zero]
+    exact chtr.delta_ne k (by omega)
+  · rw [succ_eq_add_one.nat] at hk ⊢
+    rw [cshv.qb_succ_pos q r k (by omega), ih k (by omega), ih (k - 1) (by omega), complex.mul_zero, complex.add_zero]
+
+-- The Hecke-polynomial sign weight: sg_0 = 1, sg_(k+1) = −q^k μ · sg_k, i.e. sg_k = (−μ)^k q^(k(k−1)/2) (Lean `heckePolyCoeff`
+-- (−X)^k q^(binom k 2) at X = μ).
+-> cshv.sg (q μ : ℂ) : ℕ → ℂ
+  | 0 => complex.one
+  | k + 1 => complex.mul (complex.neg (complex.mul (cpow_nat q k) μ)) (cshv.sg q μ k)
+
++ cshv.sg_zero (q μ : ℂ) : cshv.sg q μ 0 = complex.one := by rfl
+
++ cshv.sg_succ (q μ : ℂ) (k : ℕ) : cshv.sg q μ (k + 1) = complex.mul (complex.neg (complex.mul (cpow_nat q k) μ)) (cshv.sg q μ k)
+  have hs : k + 1 = succ k := (succ_eq_add_one.nat k).symm
+  rw [hs]
+  rfl
+
+-- sg_k(μ) = sg_k(1) · μ^k.
++ cshv.sg_scale (q μ : ℂ) : ∀ k : ℕ, cshv.sg q μ k = complex.mul (cshv.sg q complex.one k) (cpow_nat μ k)
+  intro k
+  induction k with r ih
+  · rw [cshv.sg_zero, cshv.sg_zero]
+    have p0 : cpow_nat μ 0 = complex.one := by rfl
+    rw [p0, complex.mul_one]
+  · rw [succ_eq_add_one.nat, cshv.sg_succ, cshv.sg_succ, ih]
+    have ps : cpow_nat μ (r + 1) = complex.mul (cpow_nat μ r) μ := by rfl
+    rw [ps]
+    apply complex.ext <;> simp <;> ring
+
+-- THE q-BINOMIAL THEOREM (Lean `q_binomial_submodule` read through `trivialHecke`): the coefficients of ∏_(l<n) (1 − q^l μ X)
+-- are th_k = (−μ)^k q^(k(k−1)/2) [n, k]_q.
++ cshv.th_qb (q μ : ℂ) : ∀ n k : ℕ, chtr.th q μ n k = complex.mul (cshv.sg q μ k) (cshv.qb q n k)
+  intro n
+  induction n with k r ih k
+  · rw [chtr.th_zero, cshv.qb_zero]
+    by_cases hk : k = 0
+    · rw [hk, chtr.delta_zero, cshv.sg_zero, complex.mul_one]
+    · rw [chtr.delta_ne k hk, complex.mul_zero]
+  · rw [succ_eq_add_one.nat, chtr.th_succ]
+    by_cases hk : k = 0
+    · rw [hk, chtr.conv_lin_zero, ih 0, cshv.qb_succ_zero, cshv.qb_at_zero]
+    · have ek : k = (k - 1) + 1 := by omega
+      rw [ek, chtr.conv_lin_succ, ih (k - 1 + 1), ih (k - 1), cshv.qb_succ_pos q r (k - 1 + 1) (by omega), cshv.sg_succ]
+      have e1 : r + 1 - (k - 1 + 1) = r - (k - 1) := by omega
+      have e2 : k - 1 + 1 - 1 = k - 1 := by omega
+      rw [e1, e2]
+      by_cases hle : k - 1 ≤ r
+      · have er : cpow_nat q r = complex.mul (cpow_nat q (k - 1)) (cpow_nat q (r - (k - 1)))
+          rw [← cpow_nat.add]
+          have e3 : k - 1 + (r - (k - 1)) = r := by omega
+          rw [e3]
+        rw [er]
+        apply complex.ext <;> simp <;> ring
+      · rw [cshv.qb_vanish q r (k - 1) (by omega)]
+        apply complex.ext <;> simp <;> ring
+
+-- ====================================================================================
+-- SECTION 2: SPLITTING THE TRANSFER POLYNOMIAL (Lean `hecke_transfer_of_equivariant`, the `prod_range_add` step)
+-- ====================================================================================
+
++ cshv.cprod_split (a : ℕ) (f : ℕ → ℂ) : ∀ b : ℕ, cprod_c (a + b) f = complex.mul (cprod_c a f) (cprod_c b (fun l => f (a + l)))
+  intro b
+  induction b with r ih
+  · have e : a + 0 = a := by omega
+    rw [e, cprod_c.zero_eq, complex.mul_one]
+  · rw [succ_eq_add_one.nat]
+    have e : a + (r + 1) = (a + r) + 1 := by omega
+    rw [e, cprod_c.succ_eq, cprod_c.succ_eq, ih]
+    ring
+
+-- ∏_(l<k+s) (1 − q^l ν X) = ∏_(l<k) (1 − q^l ν X) · ∏_(l<s) (1 − q^l ν' (λX)) when λ ν' = q^k ν; in coefficient form (the shape of
+-- `chtr.stage` / `chtr.stage_of_local`): th(k + s)_i = ∑_b cv(th k)(i, b) λ^b th'(s)_b, for every window K > i.
++ cshv.th_split (q ν ν2 lam : ℂ) (k s : ℕ) (hl : complex.mul lam ν2 = complex.mul (cpow_nat q k) ν) (K i : ℕ) (hi : i < K) :
+    chtr.th q ν (k + s) i = csum K (fun b => complex.mul (complex.mul (chtr.cv (chtr.th q ν k) i b) (cpow_nat lam b)) (chtr.th q ν2 s b))
+  have hev : ∀ X : ℂ, csum (K + (k + s + 1)) (fun i2 => complex.mul (cpow_nat X i2) (chtr.th q ν (k + s) i2)) =
+      complex.mul (csum (K + (k + s + 1)) (fun t => complex.mul (chtr.th q ν k t) (cpow_nat X t))) (csum (K + (k + s + 1)) (fun b => complex.mul (cpow_nat (complex.mul lam X) b) (chtr.th q ν2 s b)))
+    intro X
+    have l1 : csum (K + (k + s + 1)) (fun i2 => complex.mul (cpow_nat X i2) (chtr.th q ν (k + s) i2)) = csum (K + (k + s + 1)) (fun i2 => complex.mul (chtr.th q ν (k + s) i2) (cpow_nat X i2))
+      apply csum.congr
+      intro i2 hi2
+      ring
+    have l2 : csum (K + (k + s + 1)) (fun b => complex.mul (cpow_nat (complex.mul lam X) b) (chtr.th q ν2 s b)) = csum (K + (k + s + 1)) (fun b => complex.mul (chtr.th q ν2 s b) (cpow_nat (complex.mul lam X) b))
+      apply csum.congr
+      intro b hb
+      ring
+    rw [l1, l2, chtr.th_sum q ν X (k + s) (K + (k + s + 1)) (by omega), chtr.th_sum q ν X k (K + (k + s + 1)) (by omega), chtr.th_sum q ν2 (complex.mul lam X) s (K + (k + s + 1)) (by omega)]
+    rw [cshv.cprod_split k (fun l => complex.sub complex.one (complex.mul (complex.mul (cpow_nat q l) ν) X)) s]
+    have f2 : ∀ l < s, complex.sub complex.one (complex.mul (complex.mul (cpow_nat q (k + l)) ν) X) = complex.sub complex.one (complex.mul (complex.mul (cpow_nat q l) ν2) (complex.mul lam X))
+      intro l hl2
+      have e1 : complex.mul (complex.mul (cpow_nat q l) ν2) (complex.mul lam X) = complex.mul (complex.mul (cpow_nat q l) (complex.mul lam ν2)) X := by ring
+      rw [e1, hl, cpow_nat.add]
+      ring
+    rw [cprod_c.congr s (fun l => complex.sub complex.one (complex.mul (complex.mul (cpow_nat q (k + l)) ν) X)) (fun l => complex.sub complex.one (complex.mul (complex.mul (cpow_nat q l) ν2) (complex.mul lam X))) f2]
+  have big := chtr.coeffs_of_eval (K + (k + s + 1)) (chtr.th q ν k) lam (chtr.th q ν (k + s)) (chtr.th q ν2 s) hev i (by omega)
+  rw [big, csum.split_add K (k + s + 1)]
+  have tail : csum (k + s + 1) (fun j => complex.mul (complex.mul (chtr.cv (chtr.th q ν k) i (K + j)) (cpow_nat lam (K + j))) (chtr.th q ν2 s (K + j))) = complex.zero
+    apply csum.zero_of_all_zero
+    intro j hj
+    rw [chtr.cv_neg (chtr.th q ν k) i (K + j) (by omega), complex.zero_mul, complex.zero_mul]
+  rw [tail, complex.add_zero]
+
+-- ====================================================================================
+-- SECTION 3: THE VACUUM AT ONE POINT (Lean `isSphericalWith_trivialHecke`, `sum_heckePolyCoeff_smul_pairWeil` pointwise)
+-- ====================================================================================
+
+-- At a point x with residue kernel K_x of dimension r: the i-th Hecke coset sum ∑_(t<M) ω(γ_t)Φ(x) over the M basic cosets of
+-- index i, where ω(γ_t)Φ(x) = ν^i Φ(x) if the residue subspace U_t lies in K_x and 0 otherwise (Lean `pairWeil_name_on` with
+-- `v_mul_inv_le_one_iff`), and #{t : U_t ⊆ K_x} = [r, i]_q (Lean `q_binomial_submodule`).  Then the normalised coset sum
+-- (−1)^i q^(i(i−1)/2) ∑_t ω(γ_t)Φ(x) is the i-th coefficient of ∏_(l<r) (1 − q^l ν X) times Φ(x).
++ cshv.vacuum_coeff (q ν : ℂ) (i M r : ℕ) (ins : ℕ → Prop) (hcnt : complex.of_real ((ccm_count M ins : ℕ) : ℝ) = cshv.qb q r i)
+    (W : ℕ → ℂ) (Φx : ℂ) (hW : ∀ t < M, W t = (if ins t then complex.mul (cpow_nat ν i) Φx else complex.zero)) :
+    complex.mul (cshv.sg q complex.one i) (csum M W) = complex.mul (chtr.th q ν r i) Φx
+  rw [csum.congr M W (fun t => if ins t then complex.mul (cpow_nat ν i) Φx else complex.zero) hW]
+  rw [ccm_count.scalar_sum M ins (complex.mul (cpow_nat ν i) Φx), hcnt, cshv.th_qb, cshv.sg_scale q ν i]
+  ring
+
+-- The same in Lean's polynomial form: ∑_(i<K) X^i (−1)^i q^(i(i−1)/2) T_i Φ(x) = ∏_(l<r) (1 − q^l ν X) Φ(x) once r < K.
++ cshv.vacuum_eval (q ν X : ℂ) (K r : ℕ) (hr : r < K) (M : ℕ → ℕ) (ins : ℕ → ℕ → Prop)
+    (hcnt : ∀ i < K, complex.of_real ((ccm_count (M i) (ins i) : ℕ) : ℝ) = cshv.qb q r i)
+    (W : ℕ → ℕ → ℂ) (Φx : ℂ) (hW : ∀ i < K, ∀ t < M i, W i t = (if ins i t then complex.mul (cpow_nat ν i) Φx else complex.zero)) :
+    csum K (fun i => complex.mul (cpow_nat X i) (complex.mul (cshv.sg q complex.one i) (csum (M i) (W i)))) =
+      complex.mul (cprod_c r (fun l => complex.sub complex.one (complex.mul (complex.mul (cpow_nat q l) ν) X))) Φx
+  have e1 : ∀ i < K, complex.mul (cpow_nat X i) (complex.mul (cshv.sg q complex.one i) (csum (M i) (W i))) = complex.mul (complex.mul (chtr.th q ν r i) (cpow_nat X i)) Φx
+    intro i hi
+    rw [cshv.vacuum_coeff q ν i (M i) r (ins i) (hcnt i hi) (W i) Φx (hW i hi)]
+    ring
+  rw [csum.congr K (fun i => complex.mul (cpow_nat X i) (complex.mul (cshv.sg q complex.one i) (csum (M i) (W i)))) (fun i => complex.mul (complex.mul (chtr.th q ν r i) (cpow_nat X i)) Φx) e1]
+  rw [csum.scale_right, chtr.th_sum q ν X r K hr]
+
+-- ====================================================================================
+-- SECTION 4: LOC IN THE SHAPE OF `chtr.stage_of_local` (Lean `hecke_transfer_of_equivariant` + `sum_heckePolyCoeff_smul_pairWeil`)
+-- ====================================================================================
+
+-- The datum Js_b (Lean: the source-moved vacuum ∑_U coeff_U ω(γ_U⁻¹, 1) f, which `sum_heckePolyCoeff_smul_pairWeil` names as the
+-- vacuum multiplied by the transfer coefficient): the kernel of the Schwartz function p ↦ th(q, ν2, rs p)_b · Φ(p).
+-> cshv.js (Jm : (α → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (q ν2 : ℂ) (rs : α → ℕ) (Φ : α → ℂ) (b : ℕ)
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x y : ℕ) : ℂ :=
+  Jm (fun p => complex.mul (chtr.th q ν2 (rs p) b) (Φ p)) g h x y
+
+-- LOC.  Jm Φ (g, h) is the kernel (jet matrix) of ω(g, h)Φ: linear in Φ (hlin) and moved by the target Weil action at Hecke points
+-- (hgrp, the group law ω(g, h β) = ω(g, h) ω(1, β), `chwp.om_mul`).  If the target coset sums act on the vacuum Φ by the transfer
+-- polynomial of the residue kernel, st_i ∑_t ω(1, β_(i,t))Φ(p) = th(q, ν, kk + rs p)_i Φ(p) (hvac; rs p = n − rank of p mod w, kk =
+-- m − n, Lean `sum_heckePolyCoeff_smul_pairWeil` first half), and λ ν2 = q^kk ν, then chtr's (LOC) holds with Js = `cshv.js`.
++ cshv.loc (Jm : (α → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (hlin : ∀ n : ℕ, ∀ c : ℕ → ℂ, ∀ F : ℕ → α → ℂ, ∀ g h : (ℂ → ℝ) → ℕ → ℕ → ℂ, ∀ x y : ℕ,
+      Jm (fun p => csum n (fun b => complex.mul (c b) (F b p))) g h x y = csum n (fun b => complex.mul (c b) (Jm (F b) g h x y)))
+    (Nt : ℕ) (ωt : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (α → ℂ) → α → ℂ)
+    (hgrp : ∀ F : α → ℂ, ∀ g h β : (ℂ → ℝ) → ℕ → ℕ → ℂ, ∀ x y : ℕ, Jm F g (cmko.rmul Nt h β) x y = Jm (ωt β F) g h x y)
+    (Φ : α → ℂ) (q ν ν2 lam : ℂ) (kk : ℕ) (rs : α → ℕ) (hl : complex.mul lam ν2 = complex.mul (cpow_nat q kk) ν)
+    (K : ℕ) (Mt : ℕ → ℕ) (βt : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (st : ℕ → ℂ)
+    (hvac : ∀ i < K, ∀ p : α, complex.mul (st i) (csum (Mt i) (fun t => ωt (βt i t) Φ p)) = complex.mul (chtr.th q ν (kk + rs p) i) (Φ p)) :
+    ∀ i < K, ∀ g h : (ℂ → ℝ) → ℕ → ℕ → ℂ, ∀ x y : ℕ,
+      complex.mul (st i) (csum (Mt i) (fun t => Jm Φ g (cmko.rmul Nt h (βt i t)) x y)) =
+        csum K (fun b => complex.mul (complex.mul (chtr.cv (chtr.th q ν kk) i b) (cpow_nat lam b)) (cshv.js Jm q ν2 rs Φ b g h x y))
+  intro i hi g h x y
+  have e1 : ∀ t < Mt i, Jm Φ g (cmko.rmul Nt h (βt i t)) x y = Jm (ωt (βt i t) Φ) g h x y
+    intro t ht
+    exact hgrp Φ g h (βt i t) x y
+  rw [csum.congr (Mt i) (fun t => Jm Φ g (cmko.rmul Nt h (βt i t)) x y) (fun t => Jm (ωt (βt i t) Φ) g h x y) e1]
+  rw [← csum.scale_left]
+  have l1 := hlin (Mt i) (fun _ => st i) (fun t => ωt (βt i t) Φ) g h x y
+  rw [← l1]
+  have ef : (fun p => csum (Mt i) (fun b => complex.mul (st i) (ωt (βt i b) Φ p))) = (fun p => csum K (fun b => complex.mul (complex.mul (chtr.cv (chtr.th q ν kk) i b) (cpow_nat lam b)) (complex.mul (chtr.th q ν2 (rs p) b) (Φ p))))
+    funext p
+    rw [csum.scale_left, hvac i hi p, cshv.th_split q ν ν2 lam kk (rs p) hl K i hi, ← csum.scale_right]
+    apply csum.congr
+    intro b hb
+    ring
+  rw [ef]
+  rw [hlin K (fun b => complex.mul (chtr.cv (chtr.th q ν kk) i b) (cpow_nat lam b)) (fun b p => complex.mul (chtr.th q ν2 (rs p) b) (Φ p)) g h x y]
+  apply csum.congr
+  intro b hb
+  unfold cshv.js
+  trivial
+
+-- The vacuum identity of `cshv.loc` from the coset data (Lean `sum_heckePolyCoeff_smul_pairWeil`, pointwise): st_i = (−1)^i q^(i(i−1)/2),
+-- ω(1, β_(i,t))Φ(p) = ν^i Φ(p) if the residue subspace of β_(i,t) lies in the residue kernel of p and 0 otherwise, and that kernel,
+-- of dimension kk + rs p, contains [kk + rs p, i]_q of the index-i residue subspaces.
++ cshv.vac_of_cosets (ωt : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (α → ℂ) → α → ℂ) (Φ : α → ℂ) (q ν : ℂ) (kk : ℕ) (rs : α → ℕ)
+    (K : ℕ) (Mt : ℕ → ℕ) (βt : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (st : ℕ → ℂ) (hst : ∀ i < K, st i = cshv.sg q complex.one i)
+    (ins : ℕ → ℕ → α → Prop)
+    (hcrit : ∀ i < K, ∀ t < Mt i, ∀ p : α, ωt (βt i t) Φ p = (if ins i t p then complex.mul (cpow_nat ν i) (Φ p) else complex.zero))
+    (hcnt : ∀ i < K, ∀ p : α, complex.of_real ((ccm_count (Mt i) (fun t => ins i t p) : ℕ) : ℝ) = cshv.qb q (kk + rs p) i) :
+    ∀ i < K, ∀ p : α, complex.mul (st i) (csum (Mt i) (fun t => ωt (βt i t) Φ p)) = complex.mul (chtr.th q ν (kk + rs p) i) (Φ p)
+  intro i hi p
+  rw [hst i hi]
+  have hW : ∀ t < Mt i, ωt (βt i t) Φ p = (if ins i t p then complex.mul (cpow_nat ν i) (Φ p) else complex.zero)
+    intro t ht
+    exact hcrit i hi t ht p
+  exact cshv.vacuum_coeff q ν i (Mt i) (kk + rs p) (fun t => ins i t p) (hcnt i hi p) (fun t => ωt (βt i t) Φ p) (Φ p) hW
+
+-- The datum Js_b of `cshv.loc` IS the source-moved datum (Lean `sum_heckePolyCoeff_smul_pairWeil` second half): if the source
+-- Weil action moves kernels (hgrps, ω(g γ, h) = ω(g, h) ω(γ, 1)) and the source coset sums act on the vacuum by the transfer
+-- polynomial of the source residue kernel (hvacs), then ss_b ∑_t Jm Φ (g γ_(b,t), h) = Js_b(g, h).
++ cshv.js_moved (Jm : (α → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (hlin : ∀ n : ℕ, ∀ c : ℕ → ℂ, ∀ F : ℕ → α → ℂ, ∀ g h : (ℂ → ℝ) → ℕ → ℕ → ℂ, ∀ x y : ℕ,
+      Jm (fun p => csum n (fun b => complex.mul (c b) (F b p))) g h x y = csum n (fun b => complex.mul (c b) (Jm (F b) g h x y)))
+    (Ns : ℕ) (ωs : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (α → ℂ) → α → ℂ)
+    (hgrps : ∀ F : α → ℂ, ∀ g h γ : (ℂ → ℝ) → ℕ → ℕ → ℂ, ∀ x y : ℕ, Jm F (cmko.rmul Ns g γ) h x y = Jm (ωs γ F) g h x y)
+    (Φ : α → ℂ) (q ν2 : ℂ) (rs : α → ℕ) (K : ℕ) (Ms : ℕ → ℕ) (γs : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (ss : ℕ → ℂ)
+    (hvacs : ∀ b < K, ∀ p : α, complex.mul (ss b) (csum (Ms b) (fun t => ωs (γs b t) Φ p)) = complex.mul (chtr.th q ν2 (rs p) b) (Φ p)) :
+    ∀ b < K, ∀ g h : (ℂ → ℝ) → ℕ → ℕ → ℂ, ∀ x y : ℕ,
+      complex.mul (ss b) (csum (Ms b) (fun t => Jm Φ (cmko.rmul Ns g (γs b t)) h x y)) = cshv.js Jm q ν2 rs Φ b g h x y
+  intro b hb g h x y
+  have e1 : ∀ t < Ms b, Jm Φ (cmko.rmul Ns g (γs b t)) h x y = Jm (ωs (γs b t) Φ) g h x y
+    intro t ht
+    exact hgrps Φ g h (γs b t) x y
+  rw [csum.congr (Ms b) (fun t => Jm Φ (cmko.rmul Ns g (γs b t)) h x y) (fun t => Jm (ωs (γs b t) Φ) g h x y) e1]
+  rw [← csum.scale_left]
+  have l1 := hlin (Ms b) (fun _ => ss b) (fun t => ωs (γs b t) Φ) g h x y
+  rw [← l1]
+  have ef : (fun p => csum (Ms b) (fun t => complex.mul (ss b) (ωs (γs b t) Φ p))) = (fun p => complex.mul (chtr.th q ν2 (rs p) b) (Φ p))
+    funext p
+    rw [csum.scale_left, hvacs b hb p]
+  rw [ef]
+  unfold cshv.js
+  trivial
+
+-- ONE LIFT (chtr's `chtr.stage` from cmko's (H2), this module's LOC, and ADJ).  `chtr.stage_of_local` with its (LOC) discharged by
+-- `cshv.loc`: Q_e = th(q, ν, kk) (Lean `trivialHecke q k (a.frobValue n w X)`), λ_e ν2 = q^kk ν, the datum J_e = Jm Φ of the vacuum Φ,
+-- Js = `cshv.js`.  Remaining inputs: hA, heq (as in chtr), the vacuum identity hvac (`cshv.vac_of_cosets`), and (ADJ) hadj.
++ cshv.stage_of_vacuum (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) (K e Nt : ℕ)
+    (Mt : ℕ → ℕ) (σt : ℕ → ℕ → ℕ → ℕ) (Wt : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (βt : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (st : ℕ → ℂ)
+    (hA : ∀ i < K, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1), A (e + 1) i ψ l a = complex.mul (st i) (cmko.hk (D (e + 1)) 1 (fun _ => Mt i) (fun _ => complex.one) (fun _ => σt i) (fun _ => Wt i) ψ l a))
+    (heq : ∀ i < K, cmko.exact_eq (D e) (D (e + 1)) (C e) (C (e + 1)) Nt 1 (fun _ => Mt i) (fun _ => σt i) (fun _ => Wt i) (fun _ => βt i) (R e) (R (e + 1)) (J e))
+    (Jm : (α → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (hlin : ∀ n : ℕ, ∀ c : ℕ → ℂ, ∀ F : ℕ → α → ℂ, ∀ g h : (ℂ → ℝ) → ℕ → ℕ → ℂ, ∀ x y : ℕ,
+      Jm (fun p => csum n (fun b => complex.mul (c b) (F b p))) g h x y = csum n (fun b => complex.mul (c b) (Jm (F b) g h x y)))
+    (ωt : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (α → ℂ) → α → ℂ)
+    (hgrp : ∀ F : α → ℂ, ∀ g h β : (ℂ → ℝ) → ℕ → ℕ → ℂ, ∀ x y : ℕ, Jm F g (cmko.rmul Nt h β) x y = Jm (ωt β F) g h x y)
+    (Φ : α → ℂ) (q ν ν2 : ℂ) (kk : ℕ) (rs : α → ℕ) (hJ : J e = Jm Φ) (hQ : Q e = chtr.th q ν kk)
+    (hl : complex.mul (lam e) ν2 = complex.mul (cpow_nat q kk) ν)
+    (hvac : ∀ i < K, ∀ p : α, complex.mul (st i) (csum (Mt i) (fun t => ωt (βt i t) Φ p)) = complex.mul (chtr.th q ν (kk + rs p) i) (Φ p))
+    (hadj : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1),
+      ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (cshv.js Jm q ν2 rs Φ b) F l a = ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) (A e b F) l a) :
+    chtr.stage D C aut R J A Q lam K e
+  have hloc : ∀ i < K, ∀ k < C e, ∀ l < C (e + 1), ∀ x < D (e + 1), ∀ y < D e,
+      complex.mul (st i) (csum (Mt i) (fun t => J e (R e k) (cmko.rmul Nt (R (e + 1) l) (βt i t)) x y)) =
+        csum K (fun b => complex.mul (complex.mul (chtr.cv (Q e) i b) (cpow_nat (lam e) b)) (cshv.js Jm q ν2 rs Φ b (R e k) (R (e + 1) l) x y))
+    intro i hi k hk l hl2 x hx y hy
+    rw [hJ, hQ]
+    exact cshv.loc Jm hlin Nt ωt hgrp Φ q ν ν2 (lam e) kk rs hl K Mt βt st hvac i hi (R e k) (R (e + 1) l) x y
+  exact chtr.stage_of_local D C aut R J A Q lam K e Nt Mt σt Wt βt st hA heq (fun b => cshv.js Jm q ν2 rs Φ b) hloc hadj
+
+-- ====================================================================================
+-- SECTION 5: COUNTING SUBSPACES OF k^n (Lean `q_binomial_submodule` for the whole space)
+-- ====================================================================================
+
+-- Counting tools on ℕ codes.
++ cshv.count_false (M : ℕ) : fin_filter.count (fun _ => False) M = 0
+  have hnf : ¬ False := by intro h; exact h
+  induction M with r ih
+  · rw [fin_filter.count.zero]
+  · rw [succ_eq_add_one.nat, fin_filter.count.succ, if_neg hnf, ih]
+    omega
+
++ cshv.count_add (P : ℕ → Prop) (a : ℕ) : ∀ b : ℕ, fin_filter.count P (a + b) = fin_filter.count P a + fin_filter.count (fun y => P (a + y)) b
+  intro b
+  induction b with r ih
+  · have e : a + 0 = a := by omega
+    rw [e, fin_filter.count.zero]
+    omega
+  · rw [succ_eq_add_one.nat]
+    have e : a + (r + 1) = (a + r) + 1 := by omega
+    rw [e, fin_filter.count.succ, fin_filter.count.succ, ih]
+    by_cases h : P (a + r)
+    · rw [if_pos h]
+      omega
+    · rw [if_neg h]
+      omega
+
+-- A bijection between {x < M : S x} and {y < N : T y} (g with inverse h on these sets) preserves the count.
++ cshv.count_bij (M N : ℕ) (S T : ℕ → Prop) (g h : ℕ → ℕ) (hg : ∀ x < M, S x → g x < N ∧ T (g x))
+    (hh : ∀ y < N, T y → h y < M ∧ S (h y) ∧ g (h y) = y) (hu : ∀ x < M, S x → x = h (g x)) :
+    fin_filter.count S M = fin_filter.count T N
+  have hfib : ∀ y < N, T y → fin_filter.count (fun x => S x ∧ g x = y) M = 1
+    intro y hy hTy
+    have hy2 := hh y hy hTy
+    have hiff : ∀ x < M, (S x ∧ g x = y) ↔ x = h y
+      intro x hx
+      constructor
+      · intro hxs
+        have e := hu x hx hxs.1
+        rw [hxs.2] at e
+        exact e
+      · intro hxe
+        rw [hxe]
+        exact ⟨hy2.2.1, hy2.2.2⟩
+    rw [fin_filter.count_congr (fun x => S x ∧ g x = y) (fun x => x = h y) M hiff]
+    exact fin_filter.count_eq_one_single M (h y) hy2.1
+  have key := fin_filter.count_fiber_eq M N 1 S T g hg hfib
+  rw [key]
+  omega
+
+-- Base-q digits of q^n d + y (y < q^n): the low digits are those of y, digit n is d.
++ cshv.digit_low (q n d y i : ℕ) (hq : 0 < q) (hy : y < q ^ n) (hi : i < n) : ff.base_decode q (q ^ n * d + y) i = ff.base_decode q y i
+  unfold ff.base_decode
+  have hp : q ^ n = q ^ i * (q * q ^ (n - i - 1))
+    have h1 : q ^ (i + (1 + (n - i - 1))) = q ^ i * (q * q ^ (n - i - 1))
+      rw [pow_add.nat, pow_add.nat, pow_one.nat]
+    have hs : i + (1 + (n - i - 1)) = n := by omega
+    rw [hs] at h1
+    exact h1
+  have e1 : q ^ n * d + y = y + q ^ i * (q * (q ^ (n - i - 1) * d))
+    rw [hp]
+    ring
+  rw [e1, add_mul_div.nat y (q * (q ^ (n - i - 1) * d)) (q ^ i) (pow_pos.nat q i hq), add_mul_mod.nat]
+
++ cshv.digit_top (q n d y : ℕ) (hq : 0 < q) (hy : y < q ^ n) (hd : d < q) : ff.base_decode q (q ^ n * d + y) n = d
+  unfold ff.base_decode
+  have e1 : q ^ n * d + y = y + q ^ n * d := by ring
+  rw [e1, add_mul_div.nat y d (q ^ n) (pow_pos.nat q n hq)]
+  have z : y / q ^ n = 0 := (div_mod_unique.nat y (q ^ n) 0 y (by ring) hy).1.symm
+  rw [z]
+  have e2 : 0 + d = d := by omega
+  rw [e2]
+  exact (div_mod_unique.nat d q 0 d (by ring) hd).2.symm
+
+-- Codes whose base-q digits vanish outside a set P of positions.
+-> cshv.masked (q n : ℕ) (P : ℕ → Prop) (v : ℕ) : Prop := ∀ i < n, ¬ P i → ff.base_decode q v i = 0
+
++ cshv.masked_succ (q n : ℕ) (P : ℕ → Prop) (hq : 0 < q) (d y : ℕ) (hy : y < q ^ n) (hd : d < q) :
+    cshv.masked q (n + 1) P (q ^ n * d + y) ↔ (cshv.masked q n P y ∧ (¬ P n → d = 0))
+  constructor
+  · intro h
+    constructor
+    · intro i hi hP
+      have e := h i (by omega) hP
+      rw [cshv.digit_low q n d y i hq hy hi] at e
+      exact e
+    · intro hP
+      have e := h n (by omega) hP
+      rw [cshv.digit_top q n d y hq hy hd] at e
+      exact e
+  · intro h i hi hP
+    by_cases hin : i < n
+    · rw [cshv.digit_low q n d y i hq hy hin]
+      exact h.1 i hin hP
+    · have ein : i = n := by omega
+      rw [ein, cshv.digit_top q n d y hq hy hd]
+      rw [ein] at hP
+      exact h.2 hP
+
+-- #{v < q^n : digits vanish off P} = q^#P.
++ cshv.masked_count (q : ℕ) (hq : 0 < q) (P : ℕ → Prop) : ∀ n : ℕ, fin_filter.count (cshv.masked q n P) (q ^ n) = q ^ (fin_filter.count P n)
+  intro n
+  induction n with r ih
+  · have hm : cshv.masked q 0 P 0
+      intro i hi
+      omega
+    have c1 := fin_filter.count.succ (cshv.masked q 0 P) 0
+    rw [fin_filter.count.zero, if_pos hm] at c1
+    have e : q ^ 0 = 0 + 1 := by ring
+    rw [fin_filter.count.zero, e, c1]
+  · rw [succ_eq_add_one.nat]
+    have blocks : ∀ B : ℕ, B ≤ q → fin_filter.count (cshv.masked q (r + 1) P) (q ^ r * B) = fin_filter.count (fun d => ¬ P r → d = 0) B * fin_filter.count (cshv.masked q r P) (q ^ r)
+      intro B
+      induction B with hB m ihB hB
+      · have e : q ^ r * 0 = 0 := by ring
+        rw [e, fin_filter.count.zero, fin_filter.count.zero]
+        omega
+      · rw [succ_eq_add_one.nat] at hB ⊢
+        have e : q ^ r * (m + 1) = q ^ r * m + q ^ r := by ring
+        rw [e, cshv.count_add (cshv.masked q (r + 1) P) (q ^ r * m) (q ^ r), ihB (by omega), fin_filter.count.succ]
+        have hc : ∀ y < q ^ r, cshv.masked q (r + 1) P (q ^ r * m + y) ↔ (cshv.masked q r P y ∧ (¬ P r → m = 0))
+          intro y hy
+          exact cshv.masked_succ q r P hq m y hy (by omega)
+        rw [fin_filter.count_congr (fun y => cshv.masked q (r + 1) P (q ^ r * m + y)) (fun y => cshv.masked q r P y ∧ (¬ P r → m = 0)) (q ^ r) hc]
+        by_cases hm : ¬ P r → m = 0
+        · have hc2 : ∀ y < q ^ r, (cshv.masked q r P y ∧ (¬ P r → m = 0)) ↔ cshv.masked q r P y
+            intro y hy
+            constructor
+            · intro h2
+              exact h2.1
+            · intro h2
+              exact ⟨h2, hm⟩
+          rw [fin_filter.count_congr (fun y => cshv.masked q r P y ∧ (¬ P r → m = 0)) (cshv.masked q r P) (q ^ r) hc2, if_pos hm]
+          ring
+        · have hc2 : ∀ y < q ^ r, (cshv.masked q r P y ∧ (¬ P r → m = 0)) ↔ False
+            intro y hy
+            constructor
+            · intro h2
+              exact hm h2.2
+            · intro h2
+              exfalso
+              exact h2
+          rw [fin_filter.count_congr (fun y => cshv.masked q r P y ∧ (¬ P r → m = 0)) (fun _ => False) (q ^ r) hc2, if_neg hm, cshv.count_false]
+          ring
+    have eq : q ^ (r + 1) = q ^ r * q
+      rw [pow_add.nat, pow_one.nat]
+    rw [eq, blocks q (by omega), ih, fin_filter.count.succ]
+    by_cases hP : P r
+    · have hall : fin_filter.count (fun d => ¬ P r → d = 0) q = q
+        apply (fin_filter.count_eq_M_iff (fun d => ¬ P r → d = 0) q).mpr
+        intro d hd hn
+        exfalso
+        exact hn hP
+      rw [hall, if_pos hP, pow_add.nat, pow_one.nat]
+      ring
+    · have hc3 : ∀ d < q, (¬ P r → d = 0) ↔ d = 0
+        intro d hd
+        constructor
+        · intro h2
+          exact h2 hP
+        · intro h2 h3
+          exact h2
+      rw [fin_filter.count_congr (fun d => ¬ P r → d = 0) (fun d => d = 0) q hc3, fin_filter.count_eq_one_single q 0 hq, if_neg hP]
+      have e0 : fin_filter.count P r + 0 = fin_filter.count P r := by omega
+      rw [e0]
+      ring
+
+-- Truncation of a matrix to the n × n block (fmat.canon) and the two extensions of an n × n canonical form to size n + 1.
++ cshv.canon_in (n : ℕ) (R : ℕ → ℕ → ℕ) (i j : ℕ) (hi : i < n) (hj : j < n) : fmat.canon n R i j = R i j
+  unfold fmat.canon
+  have h : i < n ∧ j < n := ⟨hi, hj⟩
+  rw [if_pos h]
+
++ cshv.canon_out (n : ℕ) (R : ℕ → ℕ → ℕ) (i j : ℕ) (h : ¬ (i < n ∧ j < n)) : fmat.canon n R i j = 0
+  unfold fmat.canon
+  rw [if_neg h]
+
++ cshv.canon_self (q n : ℕ) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon q n R) : fmat.canon n R = R
+  funext i
+  funext j
+  by_cases h : i < n ∧ j < n
+  · exact cshv.canon_in n R i j h.1 h.2
+  · rw [cshv.canon_out n R i j h, hR.2.1 i j h]
+
++ cshv.dec_enc (q n : ℕ) (hq : 0 < q) (R : ℕ → ℕ → ℕ) (hR : fmat.valid q n R) : fmat.decode q n (fmat.encode q n R) = fmat.canon n R
+  funext i
+  funext j
+  by_cases h : i < n ∧ j < n
+  · rw [cshv.canon_in n R i j h.1 h.2]
+    exact fmat.decode_encode q n hq R hR i h.1 j h.2
+  · rw [cshv.canon_out n R i j h]
+    unfold fmat.decode
+    rw [if_neg h]
+
++ cshv.valid_down (q n : ℕ) (R : ℕ → ℕ → ℕ) (hR : fmat.valid q (n + 1) R) : fmat.valid q n R
+  intro i hi j hj
+  exact hR i (by omega) j (by omega)
+
++ cshv.trunc_canon (q n : ℕ) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon q (n + 1) R) : fsub.is_canon q n (fmat.canon n R)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro i hi j hj
+    rw [cshv.canon_in n R i j hi hj]
+    exact hR.1 i (by omega) j (by omega)
+  · intro i j h
+    exact cshv.canon_out n R i j h
+  · intro i hi
+    rw [cshv.canon_in n R i i hi hi]
+    have r := hR.2.2.1 i (by omega)
+    obtain r1 | r2 := r
+    · left
+      exact r1
+    · right
+      intro j hj
+      rw [cshv.canon_in n R i j hi hj]
+      exact r2 j (by omega)
+  · intro i hi j hj
+    rw [cshv.canon_in n R i j hi (by omega)]
+    exact hR.2.2.2.1 i (by omega) j hj
+  · intro i hi j hj hjj hij
+    rw [cshv.canon_in n R j j hj hj] at hjj
+    rw [cshv.canon_in n R i j hi hj]
+    exact hR.2.2.2.2 i (by omega) j (by omega) hjj hij
+
++ cshv.dim_succ (n : ℕ) (R : ℕ → ℕ → ℕ) : fsub.dim (n + 1) R = fsub.dim n (fmat.canon n R) + (if R n n = 1 then 1 else 0)
+  unfold fsub.dim
+  rw [fin_filter.count.succ]
+  have hc : ∀ i < n, (R i i = 1) ↔ (fmat.canon n R i i = 1)
+    intro i hi
+    rw [cshv.canon_in n R i i hi hi]
+  rw [fin_filter.count_congr (fun i => R i i = 1) (fun i => fmat.canon n R i i = 1) n hc]
+
++ cshv.out_succ (n i j : ℕ) (h : ¬ (i < n + 1 ∧ j < n + 1)) : ¬ (i < n ∧ j < n) ∧ ¬ (i = n ∧ j = n) ∧ ¬ (j = n ∧ i < n)
+  refine ⟨?_, ?_, ?_⟩
+  · intro hc
+    have a1 := hc.1
+    have a2 := hc.2
+    exact h ⟨by omega, by omega⟩
+  · intro hc
+    have a1 := hc.1
+    have a2 := hc.2
+    exact h ⟨by omega, by omega⟩
+  · intro hc
+    have a1 := hc.1
+    have a2 := hc.2
+    exact h ⟨by omega, by omega⟩
+
+-- New pivot at n.
+-> cshv.extP (n : ℕ) (R : ℕ → ℕ → ℕ) (i j : ℕ) : ℕ := if i < n ∧ j < n then R i j else (if i = n ∧ j = n then 1 else 0)
+
++ cshv.extP_in (n : ℕ) (R : ℕ → ℕ → ℕ) (i j : ℕ) (hi : i < n) (hj : j < n) : cshv.extP n R i j = R i j
+  unfold cshv.extP
+  have h : i < n ∧ j < n := ⟨hi, hj⟩
+  rw [if_pos h]
+
++ cshv.extP_nn (n : ℕ) (R : ℕ → ℕ → ℕ) : cshv.extP n R n n = 1
+  unfold cshv.extP
+  have h1 : ¬ (n < n ∧ n < n) := by omega
+  rw [if_neg h1]
+
++ cshv.extP_out (n : ℕ) (R : ℕ → ℕ → ℕ) (i j : ℕ) (h1 : ¬ (i < n ∧ j < n)) (h2 : ¬ (i = n ∧ j = n)) : cshv.extP n R i j = 0
+  unfold cshv.extP
+  rw [if_neg h1, if_neg h2]
+
++ cshv.extP_canon (q n : ℕ) (hq : 1 < q) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon q n R) : fsub.is_canon q (n + 1) (cshv.extP n R)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro i hi j hj
+    by_cases h1 : i < n ∧ j < n
+    · rw [cshv.extP_in n R i j h1.1 h1.2]
+      exact hR.1 i h1.1 j h1.2
+    · by_cases h2 : i = n ∧ j = n
+      · rw [h2.1, h2.2, cshv.extP_nn]
+        exact hq
+      · rw [cshv.extP_out n R i j h1 h2]
+        omega
+  · intro i j h
+    have ho := cshv.out_succ n i j h
+    exact cshv.extP_out n R i j ho.1 ho.2.1
+  · intro i hi
+    by_cases hin : i < n
+    · have r := hR.2.2.1 i hin
+      obtain r1 | r2 := r
+      · left
+        rw [cshv.extP_in n R i i hin hin]
+        exact r1
+      · right
+        intro j hj
+        by_cases hjn : j < n
+        · rw [cshv.extP_in n R i j hin hjn]
+          exact r2 j hjn
+        · exact cshv.extP_out n R i j (by omega) (by omega)
+    · left
+      have e : i = n := by omega
+      rw [e, cshv.extP_nn]
+  · intro i hi j hj
+    by_cases hin : i < n
+    · rw [cshv.extP_in n R i j hin (by omega)]
+      exact hR.2.2.2.1 i hin j hj
+    · exact cshv.extP_out n R i j (by omega) (by omega)
+  · intro i hi j hj hjj hij
+    by_cases hjn : j < n
+    · rw [cshv.extP_in n R j j hjn hjn] at hjj
+      by_cases hin : i < n
+      · rw [cshv.extP_in n R i j hin hjn]
+        exact hR.2.2.2.2 i hin j hjn hjj hij
+      · exact cshv.extP_out n R i j (by omega) (by omega)
+    · exact cshv.extP_out n R i j (by omega) (by omega)
+
++ cshv.extP_dim (n : ℕ) (R : ℕ → ℕ → ℕ) : fsub.dim (n + 1) (cshv.extP n R) = fsub.dim n R + 1
+  unfold fsub.dim
+  rw [fin_filter.count.succ, if_pos (cshv.extP_nn n R)]
+  have hc : ∀ i < n, (cshv.extP n R i i = 1) ↔ (R i i = 1)
+    intro i hi
+    rw [cshv.extP_in n R i i hi hi]
+  rw [fin_filter.count_congr (fun i => cshv.extP n R i i = 1) (fun i => R i i = 1) n hc]
+
++ cshv.eq_extP (q n : ℕ) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon q (n + 1) R) (hp : R n n = 1) : cshv.extP n (fmat.canon n R) = R
+  funext i
+  funext j
+  by_cases h1 : i < n ∧ j < n
+  · rw [cshv.extP_in n (fmat.canon n R) i j h1.1 h1.2, cshv.canon_in n R i j h1.1 h1.2]
+  · by_cases h2 : i = n ∧ j = n
+    · rw [h2.1, h2.2, cshv.extP_nn, hp]
+    · rw [cshv.extP_out n (fmat.canon n R) i j h1 h2]
+      by_cases h3 : i < n + 1 ∧ j < n + 1
+      · have hi3 := h3.1
+        have hj3 := h3.2
+        by_cases hi : i = n
+        · have hjn : j ≠ n
+            intro e
+            exact h2 ⟨hi, e⟩
+          rw [hi]
+          exact (hR.2.2.2.1 n (by omega) j (by omega)).symm
+        · have hjn : j = n
+            by_contra hne
+            exact h1 ⟨by omega, by omega⟩
+          rw [hjn]
+          exact (hR.2.2.2.2 i (by omega) n (by omega) hp (by omega)).symm
+      · exact (hR.2.1 i j h3).symm
+
+-- No pivot at n: the column n is free at the pivot rows (code x, digits masked by the pivots of R).
+-> cshv.extN (q n : ℕ) (R : ℕ → ℕ → ℕ) (x i j : ℕ) : ℕ := if i < n ∧ j < n then R i j else (if j = n ∧ i < n then ff.base_decode q x i else 0)
+
++ cshv.extN_in (q n : ℕ) (R : ℕ → ℕ → ℕ) (x i j : ℕ) (hi : i < n) (hj : j < n) : cshv.extN q n R x i j = R i j
+  unfold cshv.extN
+  have h : i < n ∧ j < n := ⟨hi, hj⟩
+  rw [if_pos h]
+
++ cshv.extN_col (q n : ℕ) (R : ℕ → ℕ → ℕ) (x i : ℕ) (hi : i < n) : cshv.extN q n R x i n = ff.base_decode q x i
+  unfold cshv.extN
+  have h1 : ¬ (i < n ∧ n < n) := by omega
+  rw [if_neg h1, if_pos hi]
+
++ cshv.extN_out (q n : ℕ) (R : ℕ → ℕ → ℕ) (x i j : ℕ) (h1 : ¬ (i < n ∧ j < n)) (h2 : ¬ (j = n ∧ i < n)) : cshv.extN q n R x i j = 0
+  unfold cshv.extN
+  rw [if_neg h1, if_neg h2]
+
++ cshv.extN_canon (q n : ℕ) (hq : 0 < q) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon q n R) (x : ℕ) (hx : cshv.masked q n (fun i => R i i = 1) x) :
+    fsub.is_canon q (n + 1) (cshv.extN q n R x)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro i hi j hj
+    by_cases h1 : i < n ∧ j < n
+    · rw [cshv.extN_in q n R x i j h1.1 h1.2]
+      exact hR.1 i h1.1 j h1.2
+    · by_cases h2 : j = n ∧ i < n
+      · rw [h2.1, cshv.extN_col q n R x i h2.2]
+        exact ff.base_decode_lt q x i hq
+      · rw [cshv.extN_out q n R x i j h1 h2]
+        exact hq
+  · intro i j h
+    have ho := cshv.out_succ n i j h
+    exact cshv.extN_out q n R x i j ho.1 ho.2.2
+  · intro i hi
+    by_cases hin : i < n
+    · have r := hR.2.2.1 i hin
+      by_cases hp : R i i = 1
+      · left
+        rw [cshv.extN_in q n R x i i hin hin]
+        exact hp
+      · right
+        have r2 : ∀ j < n, R i j = 0
+          obtain r3 | r4 := r
+          · exfalso
+            exact hp r3
+          · exact r4
+        intro j hj
+        by_cases hjn : j < n
+        · rw [cshv.extN_in q n R x i j hin hjn]
+          exact r2 j hjn
+        · have e : j = n := by omega
+          rw [e, cshv.extN_col q n R x i hin]
+          exact hx i hin hp
+    · right
+      intro j hj
+      exact cshv.extN_out q n R x i j (by omega) (by omega)
+  · intro i hi j hj
+    by_cases hin : i < n
+    · rw [cshv.extN_in q n R x i j hin (by omega)]
+      exact hR.2.2.2.1 i hin j hj
+    · exact cshv.extN_out q n R x i j (by omega) (by omega)
+  · intro i hi j hj hjj hij
+    by_cases hjn : j < n
+    · rw [cshv.extN_in q n R x j j hjn hjn] at hjj
+      by_cases hin : i < n
+      · rw [cshv.extN_in q n R x i j hin hjn]
+        exact hR.2.2.2.2 i hin j hjn hjj hij
+      · exact cshv.extN_out q n R x i j (by omega) (by omega)
+    · have e : j = n := by omega
+      rw [e, cshv.extN_out q n R x n n (by omega) (by omega)] at hjj
+      omega
+
++ cshv.extN_nn (q n : ℕ) (R : ℕ → ℕ → ℕ) (x : ℕ) : cshv.extN q n R x n n = 0 := cshv.extN_out q n R x n n (by omega) (by omega)
+
++ cshv.extN_dim (q n : ℕ) (R : ℕ → ℕ → ℕ) (x : ℕ) : fsub.dim (n + 1) (cshv.extN q n R x) = fsub.dim n R
+  unfold fsub.dim
+  have hne : ¬ (cshv.extN q n R x n n = 1)
+    rw [cshv.extN_nn]
+    omega
+  rw [fin_filter.count.succ, if_neg hne]
+  have hc : ∀ i < n, (cshv.extN q n R x i i = 1) ↔ (R i i = 1)
+    intro i hi
+    rw [cshv.extN_in q n R x i i hi hi]
+  rw [fin_filter.count_congr (fun i => cshv.extN q n R x i i = 1) (fun i => R i i = 1) n hc]
+  omega
+
++ cshv.eq_extN (q n : ℕ) (hq : 0 < q) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon q (n + 1) R) (hp : R n n ≠ 1) :
+    cshv.extN q n (fmat.canon n R) (ff.base_encode q n (fun i => R i n)) = R
+  funext i
+  funext j
+  by_cases h1 : i < n ∧ j < n
+  · rw [cshv.extN_in q n (fmat.canon n R) (ff.base_encode q n (fun i2 => R i2 n)) i j h1.1 h1.2, cshv.canon_in n R i j h1.1 h1.2]
+  · by_cases h2 : j = n ∧ i < n
+    · rw [h2.1, cshv.extN_col q n (fmat.canon n R) (ff.base_encode q n (fun i2 => R i2 n)) i h2.2]
+      have hv : ∀ i2 < n, R i2 n < q
+        intro i2 hi2
+        exact hR.1 i2 (by omega) n (by omega)
+      rw [ff.base_decode_encode q n hq (fun i2 => R i2 n) hv i, if_pos h2.2]
+    · rw [cshv.extN_out q n (fmat.canon n R) (ff.base_encode q n (fun i2 => R i2 n)) i j h1 h2]
+      by_cases h3 : i < n + 1 ∧ j < n + 1
+      · have hi3 := h3.1
+        have hj3 := h3.2
+        have hi : i = n
+          by_contra hne
+          by_cases hjn : j < n
+          · exact h1 ⟨by omega, hjn⟩
+          · exact h2 ⟨by omega, by omega⟩
+        rw [hi]
+        have r := hR.2.2.1 n (by omega)
+        obtain r1 | r2 := r
+        · exfalso
+          exact hp r1
+        · exact (r2 j h3.2).symm
+      · exact (hR.2.1 i j h3).symm
+
++ cshv.col_masked (q n : ℕ) (hq : 0 < q) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon q (n + 1) R) :
+    cshv.masked q n (fun i => fmat.canon n R i i = 1) (ff.base_encode q n (fun i => R i n))
+  intro i hi hp0
+  have hp : ¬ (fmat.canon n R i i = 1) := hp0
+  rw [cshv.canon_in n R i i hi hi] at hp
+  have hv : ∀ i2 < n, R i2 n < q
+    intro i2 hi2
+    exact hR.1 i2 (by omega) n (by omega)
+  rw [ff.base_decode_encode q n hq (fun i2 => R i2 n) hv i, if_pos hi]
+  have r := hR.2.2.1 i (by omega)
+  obtain r1 | r2 := r
+  · exfalso
+    exact hp r1
+  · exact r2 n (by omega)
+
+-- The subspaces of k^n of dimension k, as the codes c < q^(n·n) of their canonical (reduced echelon) forms (`fsub.is_canon`; every
+-- subspace has exactly one, `fsub.exists_canon_of_subspace`, `fsub.unique`).
+-> cshv.sc (q n k c : ℕ) : Prop := fsub.is_canon q n (fmat.decode q n c) ∧ fsub.dim n (fmat.decode q n c) = k
+
+-> cshv.nsub (q n k : ℕ) : ℕ := fin_filter.count (cshv.sc q n k) (q ^ (n * n))
+
+-- Canonical codes with an extra predicate Ψ on the matrix (used below for "U ⊆ V").
+-> cshv.psc (q n k : ℕ) (Ψ : (ℕ → ℕ → ℕ) → Prop) (c : ℕ) : Prop := cshv.sc q n k c ∧ Ψ (fmat.decode q n c)
+
++ cshv.canon_extP (q n : ℕ) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon q n R) : fmat.canon n (cshv.extP n R) = R
+  funext i
+  funext j
+  by_cases h : i < n ∧ j < n
+  · rw [cshv.canon_in n (cshv.extP n R) i j h.1 h.2, cshv.extP_in n R i j h.1 h.2]
+  · rw [cshv.canon_out n (cshv.extP n R) i j h, hR.2.1 i j h]
+
++ cshv.canon_extN (q n : ℕ) (R : ℕ → ℕ → ℕ) (x : ℕ) (hR : fsub.is_canon q n R) : fmat.canon n (cshv.extN q n R x) = R
+  funext i
+  funext j
+  by_cases h : i < n ∧ j < n
+  · rw [cshv.canon_in n (cshv.extN q n R x) i j h.1 h.2, cshv.extN_in q n R x i j h.1 h.2]
+  · rw [cshv.canon_out n (cshv.extN q n R x) i j h, hR.2.1 i j h]
+
+-- Canonical forms of size n + 1 and dimension k + 1 with a pivot at n ↔ canonical forms of size n and dimension k (with predicates
+-- Ψ', Ψ that correspond under truncation).
++ cshv.count_piv_gen (q n k : ℕ) (hq : 1 < q) (Ψ2 Ψ : (ℕ → ℕ → ℕ) → Prop) (hΨ : ∀ R : ℕ → ℕ → ℕ, fsub.is_canon q (n + 1) R → (Ψ2 R ↔ Ψ (fmat.canon n R))) :
+    fin_filter.count (fun c => cshv.psc q (n + 1) (k + 1) Ψ2 c ∧ fmat.decode q (n + 1) c n n = 1) (q ^ ((n + 1) * (n + 1))) = fin_filter.count (cshv.psc q n k Ψ) (q ^ (n * n))
+  have hq0 : 0 < q := by omega
+  have hg : ∀ x < q ^ ((n + 1) * (n + 1)), (cshv.psc q (n + 1) (k + 1) Ψ2 x ∧ fmat.decode q (n + 1) x n n = 1) →
+      fmat.encode q n (fmat.decode q (n + 1) x) < q ^ (n * n) ∧ cshv.psc q n k Ψ (fmat.encode q n (fmat.decode q (n + 1) x))
+    intro x hx hS
+    have hv := cshv.valid_down q n (fmat.decode q (n + 1) x) (fmat.decode_valid q (n + 1) x hq0)
+    have hc : (fsub.is_canon q (n + 1) (fmat.decode q (n + 1) x) ∧ fsub.dim (n + 1) (fmat.decode q (n + 1) x) = k + 1) ∧ Ψ2 (fmat.decode q (n + 1) x) := hS.1
+    constructor
+    · exact fmat.encode_lt q n hq0 (fmat.decode q (n + 1) x) hv
+    · unfold cshv.psc cshv.sc
+      rw [cshv.dec_enc q n hq0 (fmat.decode q (n + 1) x) hv]
+      refine ⟨⟨?_, ?_⟩, ?_⟩
+      · exact cshv.trunc_canon q n (fmat.decode q (n + 1) x) hc.1.1
+      · have hd := cshv.dim_succ n (fmat.decode q (n + 1) x)
+        rw [hc.1.2, if_pos hS.2] at hd
+        omega
+      · exact (hΨ (fmat.decode q (n + 1) x) hc.1.1).mp hc.2
+  have hh : ∀ y < q ^ (n * n), cshv.psc q n k Ψ y →
+      fmat.encode q (n + 1) (cshv.extP n (fmat.decode q n y)) < q ^ ((n + 1) * (n + 1)) ∧
+      (cshv.psc q (n + 1) (k + 1) Ψ2 (fmat.encode q (n + 1) (cshv.extP n (fmat.decode q n y))) ∧ fmat.decode q (n + 1) (fmat.encode q (n + 1) (cshv.extP n (fmat.decode q n y))) n n = 1) ∧
+      fmat.encode q n (fmat.decode q (n + 1) (fmat.encode q (n + 1) (cshv.extP n (fmat.decode q n y)))) = y
+    intro y hy hT
+    have hT2 : (fsub.is_canon q n (fmat.decode q n y) ∧ fsub.dim n (fmat.decode q n y) = k) ∧ Ψ (fmat.decode q n y) := hT
+    have hE := cshv.extP_canon q n hq (fmat.decode q n y) hT2.1.1
+    have hdec : fmat.decode q (n + 1) (fmat.encode q (n + 1) (cshv.extP n (fmat.decode q n y))) = cshv.extP n (fmat.decode q n y)
+      rw [cshv.dec_enc q (n + 1) hq0 (cshv.extP n (fmat.decode q n y)) hE.1, cshv.canon_self q (n + 1) (cshv.extP n (fmat.decode q n y)) hE]
+    have hΨE : Ψ2 (cshv.extP n (fmat.decode q n y))
+      apply (hΨ (cshv.extP n (fmat.decode q n y)) hE).mpr
+      rw [cshv.canon_extP q n (fmat.decode q n y) hT2.1.1]
+      exact hT2.2
+    refine ⟨?_, ?_, ?_⟩
+    · exact fmat.encode_lt q (n + 1) hq0 (cshv.extP n (fmat.decode q n y)) hE.1
+    · unfold cshv.psc cshv.sc
+      rw [hdec, cshv.extP_dim, hT2.1.2, cshv.extP_nn]
+      refine ⟨⟨⟨hE, by rfl⟩, hΨE⟩, by rfl⟩
+    · rw [hdec]
+      have heq : fmat.eq_on n (cshv.extP n (fmat.decode q n y)) (fmat.decode q n y)
+        intro i hi j hj
+        exact cshv.extP_in n (fmat.decode q n y) i j hi hj
+      rw [fmat.encode_congr q n (cshv.extP n (fmat.decode q n y)) (fmat.decode q n y) heq, fmat.encode_decode q n y hq0 hy]
+  have hu : ∀ x < q ^ ((n + 1) * (n + 1)), (cshv.psc q (n + 1) (k + 1) Ψ2 x ∧ fmat.decode q (n + 1) x n n = 1) →
+      x = fmat.encode q (n + 1) (cshv.extP n (fmat.decode q n (fmat.encode q n (fmat.decode q (n + 1) x))))
+    intro x hx hS
+    have hv := cshv.valid_down q n (fmat.decode q (n + 1) x) (fmat.decode_valid q (n + 1) x hq0)
+    have hc : (fsub.is_canon q (n + 1) (fmat.decode q (n + 1) x) ∧ fsub.dim (n + 1) (fmat.decode q (n + 1) x) = k + 1) ∧ Ψ2 (fmat.decode q (n + 1) x) := hS.1
+    rw [cshv.dec_enc q n hq0 (fmat.decode q (n + 1) x) hv, cshv.eq_extP q n (fmat.decode q (n + 1) x) hc.1.1 hS.2, fmat.encode_decode q (n + 1) x hq0 hx]
+  exact cshv.count_bij (q ^ ((n + 1) * (n + 1))) (q ^ (n * n)) (fun c => cshv.psc q (n + 1) (k + 1) Ψ2 c ∧ fmat.decode q (n + 1) c n n = 1) (cshv.psc q n k Ψ)
+      (fun c => fmat.encode q n (fmat.decode q (n + 1) c)) (fun c => fmat.encode q (n + 1) (cshv.extP n (fmat.decode q n c))) hg hh hu
+
+-- Canonical forms of size n + 1 and dimension k without a pivot at n: over each canonical form of size n and dimension k there
+-- are q^k of them (the column n is free at the k pivot rows).
++ cshv.count_free_gen (q n k : ℕ) (hq : 0 < q) (Ψ2 Ψ : (ℕ → ℕ → ℕ) → Prop) (hΨ : ∀ R : ℕ → ℕ → ℕ, fsub.is_canon q (n + 1) R → (Ψ2 R ↔ Ψ (fmat.canon n R))) :
+    fin_filter.count (fun c => cshv.psc q (n + 1) k Ψ2 c ∧ fmat.decode q (n + 1) c n n ≠ 1) (q ^ ((n + 1) * (n + 1))) = q ^ k * fin_filter.count (cshv.psc q n k Ψ) (q ^ (n * n))
+  have hmap : ∀ x < q ^ ((n + 1) * (n + 1)), (cshv.psc q (n + 1) k Ψ2 x ∧ fmat.decode q (n + 1) x n n ≠ 1) →
+      fmat.encode q n (fmat.decode q (n + 1) x) < q ^ (n * n) ∧ cshv.psc q n k Ψ (fmat.encode q n (fmat.decode q (n + 1) x))
+    intro x hx hS
+    have hv := cshv.valid_down q n (fmat.decode q (n + 1) x) (fmat.decode_valid q (n + 1) x hq)
+    have hc : (fsub.is_canon q (n + 1) (fmat.decode q (n + 1) x) ∧ fsub.dim (n + 1) (fmat.decode q (n + 1) x) = k) ∧ Ψ2 (fmat.decode q (n + 1) x) := hS.1
+    constructor
+    · exact fmat.encode_lt q n hq (fmat.decode q (n + 1) x) hv
+    · unfold cshv.psc cshv.sc
+      rw [cshv.dec_enc q n hq (fmat.decode q (n + 1) x) hv]
+      refine ⟨⟨?_, ?_⟩, ?_⟩
+      · exact cshv.trunc_canon q n (fmat.decode q (n + 1) x) hc.1.1
+      · have hd := cshv.dim_succ n (fmat.decode q (n + 1) x)
+        rw [hc.1.2, if_neg hS.2] at hd
+        omega
+      · exact (hΨ (fmat.decode q (n + 1) x) hc.1.1).mp hc.2
+  have hfib : ∀ y < q ^ (n * n), cshv.psc q n k Ψ y →
+      fin_filter.count (fun x => (cshv.psc q (n + 1) k Ψ2 x ∧ fmat.decode q (n + 1) x n n ≠ 1) ∧ fmat.encode q n (fmat.decode q (n + 1) x) = y) (q ^ ((n + 1) * (n + 1))) = q ^ k
+    intro y hy hT
+    have hT2 : (fsub.is_canon q n (fmat.decode q n y) ∧ fsub.dim n (fmat.decode q n y) = k) ∧ Ψ (fmat.decode q n y) := hT
+    have hg2 : ∀ x < q ^ ((n + 1) * (n + 1)), ((cshv.psc q (n + 1) k Ψ2 x ∧ fmat.decode q (n + 1) x n n ≠ 1) ∧ fmat.encode q n (fmat.decode q (n + 1) x) = y) →
+        ff.base_encode q n (fun i => fmat.decode q (n + 1) x i n) < q ^ n ∧ cshv.masked q n (fun i => fmat.decode q n y i i = 1) (ff.base_encode q n (fun i => fmat.decode q (n + 1) x i n))
+      intro x hx hS
+      have hv := cshv.valid_down q n (fmat.decode q (n + 1) x) (fmat.decode_valid q (n + 1) x hq)
+      have hc : (fsub.is_canon q (n + 1) (fmat.decode q (n + 1) x) ∧ fsub.dim (n + 1) (fmat.decode q (n + 1) x) = k) ∧ Ψ2 (fmat.decode q (n + 1) x) := hS.1.1
+      have e : fmat.decode q n y = fmat.canon n (fmat.decode q (n + 1) x)
+        rw [← hS.2, cshv.dec_enc q n hq (fmat.decode q (n + 1) x) hv]
+      have hcol : ∀ i < n, fmat.decode q (n + 1) x i n < q
+        intro i hi
+        exact fmat.decode_valid q (n + 1) x hq i (by omega) n (by omega)
+      constructor
+      · exact ff.base_encode_lt q n hq (fun i => fmat.decode q (n + 1) x i n) hcol
+      · rw [e]
+        exact cshv.col_masked q n hq (fmat.decode q (n + 1) x) hc.1.1
+    have hh2 : ∀ v < q ^ n, cshv.masked q n (fun i => fmat.decode q n y i i = 1) v →
+        fmat.encode q (n + 1) (cshv.extN q n (fmat.decode q n y) v) < q ^ ((n + 1) * (n + 1)) ∧
+        ((cshv.psc q (n + 1) k Ψ2 (fmat.encode q (n + 1) (cshv.extN q n (fmat.decode q n y) v)) ∧ fmat.decode q (n + 1) (fmat.encode q (n + 1) (cshv.extN q n (fmat.decode q n y) v)) n n ≠ 1) ∧
+          fmat.encode q n (fmat.decode q (n + 1) (fmat.encode q (n + 1) (cshv.extN q n (fmat.decode q n y) v))) = y) ∧
+        ff.base_encode q n (fun i => fmat.decode q (n + 1) (fmat.encode q (n + 1) (cshv.extN q n (fmat.decode q n y) v)) i n) = v
+      intro v hv hm
+      have hE := cshv.extN_canon q n hq (fmat.decode q n y) hT2.1.1 v hm
+      have hdec : fmat.decode q (n + 1) (fmat.encode q (n + 1) (cshv.extN q n (fmat.decode q n y) v)) = cshv.extN q n (fmat.decode q n y) v
+        rw [cshv.dec_enc q (n + 1) hq (cshv.extN q n (fmat.decode q n y) v) hE.1, cshv.canon_self q (n + 1) (cshv.extN q n (fmat.decode q n y) v) hE]
+      have hΨE : Ψ2 (cshv.extN q n (fmat.decode q n y) v)
+        apply (hΨ (cshv.extN q n (fmat.decode q n y) v) hE).mpr
+        rw [cshv.canon_extN q n (fmat.decode q n y) v hT2.1.1]
+        exact hT2.2
+      refine ⟨?_, ?_, ?_⟩
+      · exact fmat.encode_lt q (n + 1) hq (cshv.extN q n (fmat.decode q n y) v) hE.1
+      · rw [hdec]
+        constructor
+        · constructor
+          · unfold cshv.psc cshv.sc
+            rw [hdec, cshv.extN_dim, hT2.1.2]
+            exact ⟨⟨hE, by rfl⟩, hΨE⟩
+          · rw [cshv.extN_nn]
+            omega
+        · have heq : fmat.eq_on n (cshv.extN q n (fmat.decode q n y) v) (fmat.decode q n y)
+            intro i hi j hj
+            exact cshv.extN_in q n (fmat.decode q n y) v i j hi hj
+          rw [fmat.encode_congr q n (cshv.extN q n (fmat.decode q n y) v) (fmat.decode q n y) heq, fmat.encode_decode q n y hq hy]
+      · rw [hdec]
+        have hcc : ∀ i < n, cshv.extN q n (fmat.decode q n y) v i n = ff.base_decode q v i
+          intro i hi
+          exact cshv.extN_col q n (fmat.decode q n y) v i hi
+        rw [ff.base_encode_congr q n (fun i => cshv.extN q n (fmat.decode q n y) v i n) (fun i => ff.base_decode q v i) hcc, ff.base_encode_decode q n hq v hv]
+    have hu2 : ∀ x < q ^ ((n + 1) * (n + 1)), ((cshv.psc q (n + 1) k Ψ2 x ∧ fmat.decode q (n + 1) x n n ≠ 1) ∧ fmat.encode q n (fmat.decode q (n + 1) x) = y) →
+        x = fmat.encode q (n + 1) (cshv.extN q n (fmat.decode q n y) (ff.base_encode q n (fun i => fmat.decode q (n + 1) x i n)))
+      intro x hx hS
+      have hv := cshv.valid_down q n (fmat.decode q (n + 1) x) (fmat.decode_valid q (n + 1) x hq)
+      have hc : (fsub.is_canon q (n + 1) (fmat.decode q (n + 1) x) ∧ fsub.dim (n + 1) (fmat.decode q (n + 1) x) = k) ∧ Ψ2 (fmat.decode q (n + 1) x) := hS.1.1
+      have e : fmat.decode q n y = fmat.canon n (fmat.decode q (n + 1) x)
+        rw [← hS.2, cshv.dec_enc q n hq (fmat.decode q (n + 1) x) hv]
+      rw [e, cshv.eq_extN q n hq (fmat.decode q (n + 1) x) hc.1.1 hS.1.2, fmat.encode_decode q (n + 1) x hq hx]
+    have cb := cshv.count_bij (q ^ ((n + 1) * (n + 1))) (q ^ n) (fun x => (cshv.psc q (n + 1) k Ψ2 x ∧ fmat.decode q (n + 1) x n n ≠ 1) ∧ fmat.encode q n (fmat.decode q (n + 1) x) = y)
+        (cshv.masked q n (fun i => fmat.decode q n y i i = 1)) (fun x => ff.base_encode q n (fun i => fmat.decode q (n + 1) x i n))
+        (fun v => fmat.encode q (n + 1) (cshv.extN q n (fmat.decode q n y) v)) hg2 hh2 hu2
+    rw [cb, cshv.masked_count q hq (fun i => fmat.decode q n y i i = 1) n]
+    have hd : fin_filter.count (fun i => fmat.decode q n y i i = 1) n = k
+      have hd2 := hT2.1.2
+      unfold fsub.dim at hd2
+      exact hd2
+    rw [hd]
+  exact fin_filter.count_fiber_eq (q ^ ((n + 1) * (n + 1))) (q ^ (n * n)) (q ^ k) (fun c => cshv.psc q (n + 1) k Ψ2 c ∧ fmat.decode q (n + 1) c n n ≠ 1) (cshv.psc q n k Ψ)
+      (fun c => fmat.encode q n (fmat.decode q (n + 1) c)) hmap hfib
+
+-- The plain counts (Ψ = True).
++ cshv.sc_true (q n k : ℕ) (M : ℕ) : fin_filter.count (cshv.sc q n k) M = fin_filter.count (cshv.psc q n k (fun _ => True)) M
+  have h : ∀ c < M, cshv.sc q n k c ↔ cshv.psc q n k (fun _ => True) c
+    intro c hc
+    constructor
+    · intro h1
+      exact ⟨h1, trivial⟩
+    · intro h1
+      exact h1.1
+  exact fin_filter.count_congr (cshv.sc q n k) (cshv.psc q n k (fun _ => True)) M h
+
++ cshv.count_piv (q n k : ℕ) (hq : 1 < q) :
+    fin_filter.count (fun c => cshv.sc q (n + 1) (k + 1) c ∧ fmat.decode q (n + 1) c n n = 1) (q ^ ((n + 1) * (n + 1))) = cshv.nsub q n k
+  have hΨ : ∀ R : ℕ → ℕ → ℕ, fsub.is_canon q (n + 1) R → (True ↔ True)
+    intro R hR
+    constructor
+    · intro t
+      exact t
+    · intro t
+      exact t
+  have g := cshv.count_piv_gen q n k hq (fun _ => True) (fun _ => True) hΨ
+  have c1 : ∀ c < q ^ ((n + 1) * (n + 1)), (cshv.sc q (n + 1) (k + 1) c ∧ fmat.decode q (n + 1) c n n = 1) ↔ (cshv.psc q (n + 1) (k + 1) (fun _ => True) c ∧ fmat.decode q (n + 1) c n n = 1)
+    intro c hc
+    constructor
+    · intro h1
+      exact ⟨⟨h1.1, trivial⟩, h1.2⟩
+    · intro h1
+      exact ⟨h1.1.1, h1.2⟩
+  unfold cshv.nsub
+  rw [fin_filter.count_congr (fun c => cshv.sc q (n + 1) (k + 1) c ∧ fmat.decode q (n + 1) c n n = 1) (fun c => cshv.psc q (n + 1) (k + 1) (fun _ => True) c ∧ fmat.decode q (n + 1) c n n = 1) (q ^ ((n + 1) * (n + 1))) c1, g, cshv.sc_true]
+
++ cshv.count_free (q n k : ℕ) (hq : 0 < q) :
+    fin_filter.count (fun c => cshv.sc q (n + 1) k c ∧ fmat.decode q (n + 1) c n n ≠ 1) (q ^ ((n + 1) * (n + 1))) = q ^ k * cshv.nsub q n k
+  have hΨ : ∀ R : ℕ → ℕ → ℕ, fsub.is_canon q (n + 1) R → (True ↔ True)
+    intro R hR
+    constructor
+    · intro t
+      exact t
+    · intro t
+      exact t
+  have g := cshv.count_free_gen q n k hq (fun _ => True) (fun _ => True) hΨ
+  have c1 : ∀ c < q ^ ((n + 1) * (n + 1)), (cshv.sc q (n + 1) k c ∧ fmat.decode q (n + 1) c n n ≠ 1) ↔ (cshv.psc q (n + 1) k (fun _ => True) c ∧ fmat.decode q (n + 1) c n n ≠ 1)
+    intro c hc
+    constructor
+    · intro h1
+      exact ⟨⟨h1.1, trivial⟩, h1.2⟩
+    · intro h1
+      exact ⟨h1.1.1, h1.2⟩
+  unfold cshv.nsub
+  rw [fin_filter.count_congr (fun c => cshv.sc q (n + 1) k c ∧ fmat.decode q (n + 1) c n n ≠ 1) (fun c => cshv.psc q (n + 1) k (fun _ => True) c ∧ fmat.decode q (n + 1) c n n ≠ 1) (q ^ ((n + 1) * (n + 1))) c1, g, cshv.sc_true]
+
++ cshv.nsub_zero (q k : ℕ) : cshv.nsub q 0 k = (if k = 0 then 1 else 0)
+  unfold cshv.nsub
+  have hcan : fsub.is_canon q 0 (fmat.decode q 0 0)
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro i hi j hj
+      omega
+    · intro i j h
+      unfold fmat.decode
+      rw [if_neg h]
+    · intro i hi
+      exfalso
+      omega
+    · intro i hi j hj
+      omega
+    · intro i hi j hj hjj hij
+      omega
+  have hdim : fsub.dim 0 (fmat.decode q 0 0) = 0
+    unfold fsub.dim
+    rw [fin_filter.count.zero]
+  have e : q ^ 0 = 0 + 1 := by ring
+  rw [e, fin_filter.count.succ, fin_filter.count.zero]
+  by_cases hk : k = 0
+  · have hs : cshv.sc q 0 k 0
+      unfold cshv.sc
+      rw [hdim, hk]
+      constructor
+      · exact hcan
+      · rfl
+    rw [if_pos hs, if_pos hk]
+    omega
+  · have hs : ¬ cshv.sc q 0 k 0
+      intro h
+      have h2 : fsub.is_canon q 0 (fmat.decode q 0 0) ∧ fsub.dim 0 (fmat.decode q 0 0) = k := h
+      rw [hdim] at h2
+      exact hk h2.2.symm
+    rw [if_neg hs, if_neg hk]
+    omega
+
+-- THE ECHELON RECURSION: [n+1, k+1] = [n, k] + q^(k+1) [n, k+1] for the number of subspaces.
++ cshv.nsub_succ (q n k : ℕ) (hq : 1 < q) : cshv.nsub q (n + 1) (k + 1) = cshv.nsub q n k + q ^ (k + 1) * cshv.nsub q n (k + 1)
+  have hq0 : 0 < q := by omega
+  have split : ∀ c < q ^ ((n + 1) * (n + 1)), cshv.sc q (n + 1) (k + 1) c ↔
+      ((cshv.sc q (n + 1) (k + 1) c ∧ fmat.decode q (n + 1) c n n = 1) ∨ (cshv.sc q (n + 1) (k + 1) c ∧ fmat.decode q (n + 1) c n n ≠ 1))
+    intro c hc
+    constructor
+    · intro h
+      by_cases hp : fmat.decode q (n + 1) c n n = 1
+      · left
+        exact ⟨h, hp⟩
+      · right
+        exact ⟨h, hp⟩
+    · intro h
+      obtain h1 | h2 := h
+      · exact h1.1
+      · exact h2.1
+  have hdisj : ∀ c < q ^ ((n + 1) * (n + 1)), ¬ ((cshv.sc q (n + 1) (k + 1) c ∧ fmat.decode q (n + 1) c n n = 1) ∧ (cshv.sc q (n + 1) (k + 1) c ∧ fmat.decode q (n + 1) c n n ≠ 1))
+    intro c hc h
+    exact h.2.2 h.1.2
+  have e1 : cshv.nsub q (n + 1) (k + 1) = fin_filter.count (fun c => (cshv.sc q (n + 1) (k + 1) c ∧ fmat.decode q (n + 1) c n n = 1) ∨ (cshv.sc q (n + 1) (k + 1) c ∧ fmat.decode q (n + 1) c n n ≠ 1)) (q ^ ((n + 1) * (n + 1)))
+    unfold cshv.nsub
+    exact fin_filter.count_congr (cshv.sc q (n + 1) (k + 1)) (fun c => (cshv.sc q (n + 1) (k + 1) c ∧ fmat.decode q (n + 1) c n n = 1) ∨ (cshv.sc q (n + 1) (k + 1) c ∧ fmat.decode q (n + 1) c n n ≠ 1)) (q ^ ((n + 1) * (n + 1))) split
+  rw [e1, fin_filter.count_disj_union (fun c => cshv.sc q (n + 1) (k + 1) c ∧ fmat.decode q (n + 1) c n n = 1) (fun c => cshv.sc q (n + 1) (k + 1) c ∧ fmat.decode q (n + 1) c n n ≠ 1) (q ^ ((n + 1) * (n + 1))) hdisj]
+  rw [cshv.count_piv q n k hq, cshv.count_free q n (k + 1) hq0]
+
++ cshv.nsub_succ_zero (q n : ℕ) (hq : 0 < q) : cshv.nsub q (n + 1) 0 = cshv.nsub q n 0
+  have only : ∀ c < q ^ ((n + 1) * (n + 1)), cshv.sc q (n + 1) 0 c ↔ (cshv.sc q (n + 1) 0 c ∧ fmat.decode q (n + 1) c n n ≠ 1)
+    intro c hc
+    constructor
+    · intro h
+      constructor
+      · exact h
+      · intro hp
+        have h2 : fsub.is_canon q (n + 1) (fmat.decode q (n + 1) c) ∧ fsub.dim (n + 1) (fmat.decode q (n + 1) c) = 0 := h
+        have hd := cshv.dim_succ n (fmat.decode q (n + 1) c)
+        rw [h2.2, if_pos hp] at hd
+        omega
+    · intro h
+      exact h.1
+  have e1 : cshv.nsub q (n + 1) 0 = fin_filter.count (fun c => cshv.sc q (n + 1) 0 c ∧ fmat.decode q (n + 1) c n n ≠ 1) (q ^ ((n + 1) * (n + 1)))
+    unfold cshv.nsub
+    exact fin_filter.count_congr (cshv.sc q (n + 1) 0) (fun c => cshv.sc q (n + 1) 0 c ∧ fmat.decode q (n + 1) c n n ≠ 1) (q ^ ((n + 1) * (n + 1))) only
+  rw [e1, cshv.count_free q n 0 hq]
+  ring
+
+-- Natural-number Gaussian binomials by the echelon recursion.
+-> cshv.qbn_base (k : ℕ) : ℕ := if k = 0 then 1 else 0
+
+-> cshv.qbn_step (q : ℕ) (P : ℕ → ℕ) (k : ℕ) : ℕ := if k = 0 then 1 else P (k - 1) + q ^ k * P k
+
+-> cshv.qbn (q : ℕ) : ℕ → ℕ → ℕ
+  | 0 => cshv.qbn_base
+  | n + 1 => cshv.qbn_step q (cshv.qbn q n)
+
++ cshv.qbn_zero (q k : ℕ) : cshv.qbn q 0 k = (if k = 0 then 1 else 0)
+  have e : cshv.qbn q 0 = cshv.qbn_base := by rfl
+  rw [e]
+  unfold cshv.qbn_base
+  trivial
+
++ cshv.qbn_succ (q n k : ℕ) : cshv.qbn q (n + 1) k = cshv.qbn_step q (cshv.qbn q n) k
+  have hs : n + 1 = succ n := (succ_eq_add_one.nat n).symm
+  rw [hs]
+  rfl
+
+-- HEADLINE (Lean `q_binomial_submodule` for k_w^n itself): the number of k-dimensional subspaces of F_q^n, counted as codes of
+-- canonical reduced echelon forms, is the Gaussian binomial [n, k]_q.
++ cshv.nsub_eq (q : ℕ) (hq : 1 < q) : ∀ n k : ℕ, cshv.nsub q n k = cshv.qbn q n k
+  intro n
+  induction n with k r ih k
+  · rw [cshv.nsub_zero, cshv.qbn_zero]
+  · rw [succ_eq_add_one.nat, cshv.qbn_succ]
+    unfold cshv.qbn_step
+    by_cases hk : k = 0
+    · rw [hk, if_pos (by rfl), cshv.nsub_succ_zero q r (by omega), ih 0]
+      have z : ∀ m : ℕ, cshv.qbn q m 0 = 1
+        intro m
+        by_cases hm : m = 0
+        · rw [hm, cshv.qbn_zero]
+          trivial
+        · have em : m = (m - 1) + 1 := by omega
+          rw [em, cshv.qbn_succ]
+          unfold cshv.qbn_step
+          trivial
+      rw [z r]
+    · rw [if_neg hk]
+      have ek : k = (k - 1) + 1 := by omega
+      rw [ek, cshv.nsub_succ q r (k - 1) hq, ih (k - 1), ih (k - 1 + 1)]
+      have e2 : k - 1 + 1 - 1 = k - 1 := by omega
+      rw [e2]
+
+-- From the echelon recursion to the Gaussian binomials of SECTION 1: the second Pascal rule for cshv.qb (via ∏_(l<n+1) (1 − q^l μX) =
+-- (1 − μX) ∏_(l<n) (1 − q^l (qμ) X), `cshv.th_split` with k = 1), then the cast.
++ cshv.th_one (q μ : ℂ) : chtr.th q μ 1 0 = complex.one ∧ chtr.th q μ 1 1 = complex.neg μ
+  have e : chtr.th q μ 1 = chtr.conv complex.one (chtr.lin (complex.mul (cpow_nat q 0) μ)) (chtr.th q μ 0) := chtr.th_succ q μ 0
+  have p0 : cpow_nat q 0 = complex.one := by rfl
+  rw [e, p0, chtr.th_zero]
+  constructor
+  · rw [chtr.conv_lin_zero, chtr.delta_zero]
+  · have e1 : chtr.conv complex.one (chtr.lin (complex.mul complex.one μ)) chtr.delta 1 = chtr.conv complex.one (chtr.lin (complex.mul complex.one μ)) chtr.delta (0 + 1) := by rfl
+    rw [e1, chtr.conv_lin_succ, chtr.delta_zero, chtr.delta_ne (0 + 1) (by omega)]
+    apply complex.ext <;> simp <;> ring
+
++ cshv.th_prepend (q μ : ℂ) (n j : ℕ) :
+    chtr.th q μ (1 + n) (j + 1) = complex.sub (chtr.th q (complex.mul q μ) n (j + 1)) (complex.mul μ (chtr.th q (complex.mul q μ) n j))
+  have hl : complex.mul complex.one (complex.mul q μ) = complex.mul (cpow_nat q 1) μ
+    have p1 : cpow_nat q 1 = complex.mul complex.one q := by rfl
+    rw [p1]
+    ring
+  rw [cshv.th_split q μ (complex.mul q μ) complex.one 1 n hl (j + 1 + 1) (j + 1) (by omega), csum.succ, csum.succ]
+  have z : csum j (fun b => complex.mul (complex.mul (chtr.cv (chtr.th q μ 1) (j + 1) b) (cpow_nat complex.one b)) (chtr.th q (complex.mul q μ) n b)) = complex.zero
+    apply csum.zero_of_all_zero
+    intro b hb
+    rw [chtr.cv_pos (chtr.th q μ 1) (j + 1) b (by omega), chtr.th_vanish q μ 1 (j + 1 - b) (by omega), complex.zero_mul, complex.zero_mul]
+  have t := cshv.th_one q μ
+  have e1 : j + 1 - j = 1 := by omega
+  have e0 : j + 1 - (j + 1) = 0 := by omega
+  rw [z, chtr.cv_pos (chtr.th q μ 1) (j + 1) j (by omega), chtr.cv_pos (chtr.th q μ 1) (j + 1) (j + 1) (by omega), e1, e0, t.1, t.2, cpow_nat.one, cpow_nat.one]
+  apply complex.ext <;> simp <;> ring
+
++ cshv.neg_ne_zero (z : ℂ) (hz : z ≠ complex.zero) : complex.neg z ≠ complex.zero
+  intro h
+  apply hz
+  have e : z = complex.neg (complex.neg z) := by apply complex.ext <;> simp <;> ring
+  rw [h] at e
+  rw [e]
+  apply complex.ext <;> simp <;> ring
+
++ cshv.sg_ne_zero (q : ℂ) (hq : q ≠ complex.zero) : ∀ k : ℕ, cshv.sg q complex.one k ≠ complex.zero
+  intro k
+  induction k with h0 r ih hr
+  · rw [cshv.sg_zero] at h0
+    have hre : complex.re complex.one = complex.re complex.zero := by rw [h0]
+    simp at hre
+  · rw [succ_eq_add_one.nat, cshv.sg_succ, complex.mul_one] at hr
+    exact complex.mul_ne_zero (complex.neg (cpow_nat q r)) (cshv.sg q complex.one r) (cshv.neg_ne_zero (cpow_nat q r) (cpow_nat.ne_zero q hq r)) ih hr
+
+-- The second Pascal rule [n+1, j+1] = [n, j] + q^(j+1) [n, j+1] (q ≠ 0).
++ cshv.qb_pascal2 (q : ℂ) (hq : q ≠ complex.zero) (n j : ℕ) :
+    cshv.qb q (n + 1) (j + 1) = complex.add (cshv.qb q n j) (complex.mul (cpow_nat q (j + 1)) (cshv.qb q n (j + 1)))
+  have E := cshv.th_prepend q complex.one n j
+  have e1 : 1 + n = n + 1 := by omega
+  have m1 : complex.mul q complex.one = q := complex.mul_one q
+  rw [e1, m1, cshv.th_qb, cshv.th_qb, cshv.th_qb, cshv.sg_scale q q (j + 1), cshv.sg_scale q q j, cshv.sg_succ, complex.mul_one] at E
+  have ps : cpow_nat q (j + 1) = complex.mul (cpow_nat q j) q := by rfl
+  set s := cshv.sg q complex.one j with hs
+  have hs0 : s ≠ complex.zero
+    rw [hs]
+    exact cshv.sg_ne_zero q hq j
+  have key : complex.mul (complex.mul (cpow_nat q j) s) (complex.sub (cshv.qb q (n + 1) (j + 1)) (complex.add (cshv.qb q n j) (complex.mul (cpow_nat q (j + 1)) (cshv.qb q n (j + 1))))) = complex.zero
+    have r1 : complex.mul (complex.mul (cpow_nat q j) s) (complex.sub (cshv.qb q (n + 1) (j + 1)) (complex.add (cshv.qb q n j) (complex.mul (cpow_nat q (j + 1)) (cshv.qb q n (j + 1))))) =
+        complex.sub (complex.sub (complex.mul (complex.mul (complex.neg (cpow_nat q j)) s) (complex.mul (cpow_nat q (j + 1)) (cshv.qb q n (j + 1)))) (complex.mul complex.one (complex.mul (complex.mul s (cpow_nat q j)) (cshv.qb q n j)))) (complex.mul (complex.mul (complex.neg (cpow_nat q j)) s) (cshv.qb q (n + 1) (j + 1)))
+      rw [ps]
+      apply complex.ext <;> simp <;> ring
+    have r2 : complex.mul (complex.mul (complex.neg (cpow_nat q j)) s) (complex.mul (cpow_nat q (j + 1)) (cshv.qb q n (j + 1))) = complex.mul (complex.mul (complex.mul (complex.neg (cpow_nat q j)) s) (cpow_nat q (j + 1))) (cshv.qb q n (j + 1))
+      ring
+    rw [r1, r2, ← E]
+    apply complex.ext <;> simp <;> ring
+  by_contra hne
+  have hD : complex.sub (cshv.qb q (n + 1) (j + 1)) (complex.add (cshv.qb q n j) (complex.mul (cpow_nat q (j + 1)) (cshv.qb q n (j + 1)))) ≠ complex.zero
+    intro hz
+    apply hne
+    exact chtr.eq_of_sub (cshv.qb q (n + 1) (j + 1)) (complex.add (cshv.qb q n j) (complex.mul (cpow_nat q (j + 1)) (cshv.qb q n (j + 1)))) hz
+  have hc : complex.mul (cpow_nat q j) s ≠ complex.zero := complex.mul_ne_zero (cpow_nat q j) s (cpow_nat.ne_zero q hq j) hs0
+  exact complex.mul_ne_zero (complex.mul (cpow_nat q j) s) (complex.sub (cshv.qb q (n + 1) (j + 1)) (complex.add (cshv.qb q n j) (complex.mul (cpow_nat q (j + 1)) (cshv.qb q n (j + 1))))) hc hD key
+
++ cshv.ccm_eq (J : ℕ → Prop) : ∀ r : ℕ, ccm_count r J = fin_filter.count J r
+  intro r
+  induction r with m ih
+  · rw [nfmk.count_zero, fin_filter.count.zero]
+  · rw [succ_eq_add_one.nat, fin_filter.count.succ]
+    by_cases hJ : J m
+    · rw [nfmk.count_succ_pos m J hJ, if_pos hJ, ih]
+    · rw [nfmk.count_succ_neg m J hJ, if_neg hJ, ih]
+      omega
+
++ cshv.qbn_cast (q : ℕ) (hq : 0 < q) : ∀ n k : ℕ, complex.of_real ((cshv.qbn q n k : ℕ) : ℝ) = cshv.qb (complex.of_real (q : ℝ)) n k
+  have hQ : complex.of_real (q : ℝ) ≠ complex.zero
+    intro h
+    have hre : complex.re (complex.of_real (q : ℝ)) = complex.re complex.zero := by rw [h]
+    simp at hre
+    have pos := (cast_pos.real q).mpr hq
+    linarith
+  intro n
+  induction n with k r ih k
+  · rw [cshv.qbn_zero, cshv.qb_zero]
+    by_cases hk : k = 0
+    · rw [hk, if_pos (by rfl), cast_one.real, complex.of_real_one, chtr.delta_zero]
+    · rw [if_neg hk, cast_zero.real, complex.of_real_zero, chtr.delta_ne k hk]
+  · rw [succ_eq_add_one.nat, cshv.qbn_succ]
+    unfold cshv.qbn_step
+    by_cases hk : k = 0
+    · rw [hk, if_pos (by rfl), cast_one.real, complex.of_real_one, cshv.qb_succ_zero]
+    · rw [if_neg hk]
+      have ek : k = (k - 1) + 1 := by omega
+      rw [ek]
+      have e2 : k - 1 + 1 - 1 = k - 1 := by omega
+      rw [e2, cast_add.real, cast_mul.real, cast_pow.real, complex.of_real_add, complex.of_real_mul, ← cpow_nat.of_real, ih (k - 1), ih (k - 1 + 1)]
+      rw [cshv.qb_pascal2 (complex.of_real (q : ℝ)) hQ r (k - 1)]
+
+-- Codes of canonical forms ARE the subspaces: every subspace of F_q^n has exactly one canonical code.
++ cshv.code_of_subspace (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (n : ℕ) (W : (ℕ → ℕ) → Prop) (hW : fsub.is_subspace q fadd fmul n W) :
+    ∃ c : ℕ, c < q ^ (n * n) ∧ fsub.is_canon q n (fmat.decode q n c) ∧ ∀ v : ℕ → ℕ, fvec.valid q n v → (fsub.mem q fadd fmul n (fmat.decode q n c) v ↔ W v)
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  have ex := fsub.exists_canon_of_subspace q fadd fneg fmul finv hf n W hW
+  obtain ⟨R, hR, hmem⟩ := ex
+  have hd : fmat.decode q n (fmat.encode q n R) = R
+    rw [cshv.dec_enc q n hq0 R hR.1, cshv.canon_self q n R hR]
+  use fmat.encode q n R
+  refine ⟨?_, ?_, ?_⟩
+  · exact fmat.encode_lt q n hq0 R hR.1
+  · rw [hd]
+    exact hR
+  · rw [hd]
+    exact hmem
+
++ cshv.code_unique (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (n c1 c2 : ℕ) (h1 : c1 < q ^ (n * n)) (h2 : c2 < q ^ (n * n)) (k1 : fsub.is_canon q n (fmat.decode q n c1)) (k2 : fsub.is_canon q n (fmat.decode q n c2))
+    (same : ∀ v : ℕ → ℕ, fvec.valid q n v → (fsub.mem q fadd fmul n (fmat.decode q n c1) v ↔ fsub.mem q fadd fmul n (fmat.decode q n c2) v)) : c1 = c2
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  have all : ∀ v : ℕ → ℕ, fsub.mem q fadd fmul n (fmat.decode q n c1) v ↔ fsub.mem q fadd fmul n (fmat.decode q n c2) v
+    intro v
+    constructor
+    · intro hv
+      exact (same v hv.1).mp hv
+    · intro hv
+      exact (same v hv.1).mpr hv
+  have e := fsub.unique q fadd fneg fmul finv hf n (fmat.decode q n c1) (fmat.decode q n c2) k1 k2 all
+  rw [← fmat.encode_decode q n c1 hq0 h1, ← fmat.encode_decode q n c2 hq0 h2, e]
+
+-- HEADLINE (Lean `q_binomial_submodule n k_w ⊤`): over F_q the k-dimensional subspaces of F_q^n (as canonical codes) number [n, k]_q,
+-- in the normalisation of SECTION 1 (so `cshv.vacuum_coeff` applies with q = #k_w).
++ cshv.subspace_count (q n k : ℕ) (hq : 1 < q) :
+    complex.of_real ((ccm_count (q ^ (n * n)) (cshv.sc q n k) : ℕ) : ℝ) = cshv.qb (complex.of_real (q : ℝ)) n k
+  have e : ccm_count (q ^ (n * n)) (cshv.sc q n k) = cshv.nsub q n k
+    rw [cshv.ccm_eq]
+    unfold cshv.nsub
+    trivial
+  rw [e, cshv.nsub_eq q hq n k, cshv.qbn_cast q (by omega) n k]
+
+-- ====================================================================================
+-- SECTION 6: SUBSPACES INSIDE A GIVEN SUBSPACE V (Lean `q_binomial_submodule n k_w V`, the form used for the residue kernel)
+-- ====================================================================================
+
+-- Membership in the row space of a canonical form only reads the first n coordinates.
++ cshv.mem_congr (q : ℕ) (fadd fmul : ℕ → ℕ → ℕ) (n : ℕ) (V : ℕ → ℕ → ℕ) (v w : ℕ → ℕ) (h : ∀ j < n, v j = w j) :
+    fsub.mem q fadd fmul n V v ↔ fsub.mem q fadd fmul n V w
+  have key : ∀ j < n, ff.sum fadd n (fun i => fmul (v i) (V i j)) = ff.sum fadd n (fun i => fmul (w i) (V i j))
+    intro j hj
+    apply FinField.sum_congr
+    intro i hi
+    rw [h i hi]
+  unfold fsub.mem
+  constructor
+  · intro hv
+    constructor
+    · intro i hi
+      rw [← h i hi]
+      exact hv.1 i hi
+    · intro j hj
+      rw [← h j hj, ← key j hj]
+      exact hv.2 j hj
+  · intro hw
+    constructor
+    · intro i hi
+      rw [h i hi]
+      exact hw.1 i hi
+    · intro j hj
+      rw [h j hj, key j hj]
+      exact hw.2 j hj
+
++ cshv.mem_zero (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv) (n : ℕ) (V : ℕ → ℕ → ℕ) (hV : fmat.valid q n V) : fsub.mem q fadd fmul n V (fun _ => 0)
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  unfold fsub.mem
+  constructor
+  · intro i hi
+    exact hq0
+  · intro j hj
+    have z := FinField.sum_zero q fadd fneg fmul finv hf n (fun i => fmul 0 (V i j)) (fun i hi => FinField.zero_mul q fadd fneg fmul finv hf (V i j) (hV i hi j hj))
+    exact z.symm
+
+-- V with a pivot at n: v ∈ V ⟺ v|n ∈ V|n (the last coordinate is free).
++ cshv.mem_piv (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv) (n : ℕ) (V : ℕ → ℕ → ℕ) (hV : fsub.is_canon q (n + 1) V) (hp : V n n = 1) (v : ℕ → ℕ) :
+    fsub.mem q fadd fmul (n + 1) V v ↔ (fsub.mem q fadd fmul n (fmat.canon n V) v ∧ v n < q)
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  have hE : (∀ i < n + 1, v i < q) → ∀ j < n, ff.sum fadd (n + 1) (fun i => fmul (v i) (V i j)) = ff.sum fadd n (fun i => fmul (v i) (fmat.canon n V i j))
+    intro hv j hj
+    have hlt : ∀ i < n, fmul (v i) (V i j) < q
+      intro i hi
+      exact hf.mul_lt (v i) (hv i (by omega)) (V i j) (hV.1 i (by omega) j (by omega))
+    rw [ff.sum.succ, hV.2.2.2.1 n (by omega) j hj, FinField.mul_zero q fadd fneg fmul finv hf (v n) (hv n (by omega))]
+    rw [FinField.add_zero q fadd fneg fmul finv hf (ff.sum fadd n (fun i => fmul (v i) (V i j))) (FinField.sum_lt q fadd fneg fmul finv hf n (fun i => fmul (v i) (V i j)) hlt)]
+    apply FinField.sum_congr
+    intro i hi
+    rw [cshv.canon_in n V i j hi hj]
+  have hN : (∀ i < n + 1, v i < q) → ff.sum fadd (n + 1) (fun i => fmul (v i) (V i n)) = v n
+    intro hv
+    have z := FinField.sum_zero q fadd fneg fmul finv hf n (fun i => fmul (v i) (V i n)) (fun i hi => by rw [hV.2.2.2.2 i (by omega) n (by omega) hp (by omega), FinField.mul_zero q fadd fneg fmul finv hf (v i) (hv i (by omega))])
+    rw [ff.sum.succ, z, hp, FinField.mul_one q fadd fneg fmul finv hf (v n) (hv n (by omega)), hf.zero_add (v n) (hv n (by omega))]
+  constructor
+  · intro h
+    have h2 : fvec.valid q (n + 1) v ∧ ∀ j < n + 1, v j = ff.sum fadd (n + 1) (fun i => fmul (v i) (V i j)) := h
+    constructor
+    · unfold fsub.mem
+      constructor
+      · intro i hi
+        exact h2.1 i (by omega)
+      · intro j hj
+        rw [← hE h2.1 j hj]
+        exact h2.2 j (by omega)
+    · exact h2.1 n (by omega)
+  · intro h
+    have h3 : fvec.valid q n v ∧ ∀ j < n, v j = ff.sum fadd n (fun i => fmul (v i) (fmat.canon n V i j)) := h.1
+    have hv : ∀ i < n + 1, v i < q
+      intro i hi
+      by_cases hin : i < n
+      · exact h3.1 i hin
+      · have e : i = n := by omega
+        rw [e]
+        exact h.2
+    unfold fsub.mem
+    constructor
+    · exact hv
+    · intro j hj
+      by_cases hjn : j < n
+      · rw [hE hv j hjn]
+        exact h3.2 j hjn
+      · have e : j = n := by omega
+        rw [e, hN hv]
+
+-- V without a pivot at n (row n of V is zero): v ∈ V ⟺ v|n ∈ V|n and v_n = ∑_i v_i V(i, n).
++ cshv.mem_free (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv) (n : ℕ) (V : ℕ → ℕ → ℕ) (hV : fsub.is_canon q (n + 1) V) (hp : V n n ≠ 1) (v : ℕ → ℕ) :
+    fsub.mem q fadd fmul (n + 1) V v ↔ (fsub.mem q fadd fmul n (fmat.canon n V) v ∧ v n < q ∧ v n = ff.sum fadd n (fun i => fmul (v i) (V i n)))
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  have hrow : ∀ j < n + 1, V n j = 0
+    have r := hV.2.2.1 n (by omega)
+    obtain r1 | r2 := r
+    · exfalso
+      exact hp r1
+    · exact r2
+  have hE : (∀ i < n + 1, v i < q) → ∀ j < n + 1, ff.sum fadd (n + 1) (fun i => fmul (v i) (V i j)) = ff.sum fadd n (fun i => fmul (v i) (V i j))
+    intro hv j hj
+    have hlt : ∀ i < n, fmul (v i) (V i j) < q
+      intro i hi
+      exact hf.mul_lt (v i) (hv i (by omega)) (V i j) (hV.1 i (by omega) j hj)
+    rw [ff.sum.succ, hrow j hj, FinField.mul_zero q fadd fneg fmul finv hf (v n) (hv n (by omega))]
+    rw [FinField.add_zero q fadd fneg fmul finv hf (ff.sum fadd n (fun i => fmul (v i) (V i j))) (FinField.sum_lt q fadd fneg fmul finv hf n (fun i => fmul (v i) (V i j)) hlt)]
+  have hC : ∀ j < n, ff.sum fadd n (fun i => fmul (v i) (V i j)) = ff.sum fadd n (fun i => fmul (v i) (fmat.canon n V i j))
+    intro j hj
+    apply FinField.sum_congr
+    intro i hi
+    rw [cshv.canon_in n V i j hi hj]
+  constructor
+  · intro h
+    have h2 : fvec.valid q (n + 1) v ∧ ∀ j < n + 1, v j = ff.sum fadd (n + 1) (fun i => fmul (v i) (V i j)) := h
+    refine ⟨?_, ?_, ?_⟩
+    · unfold fsub.mem
+      constructor
+      · intro i hi
+        exact h2.1 i (by omega)
+      · intro j hj
+        rw [← hC j hj, ← hE h2.1 j (by omega)]
+        exact h2.2 j (by omega)
+    · exact h2.1 n (by omega)
+    · rw [← hE h2.1 n (by omega)]
+      exact h2.2 n (by omega)
+  · intro h
+    have h3 : fvec.valid q n v ∧ ∀ j < n, v j = ff.sum fadd n (fun i => fmul (v i) (fmat.canon n V i j)) := h.1
+    have hv : ∀ i < n + 1, v i < q
+      intro i hi
+      by_cases hin : i < n
+      · exact h3.1 i hin
+      · have e : i = n := by omega
+        rw [e]
+        exact h.2.1
+    unfold fsub.mem
+    constructor
+    · exact hv
+    · intro j hj
+      rw [hE hv j hj]
+      by_cases hjn : j < n
+      · rw [hC j hjn]
+        exact h3.2 j hjn
+      · have e : j = n := by omega
+        rw [e]
+        exact h.2.2
+
+-- U ⊆ V for U = rowspace R: every row of R lies in the row space of V.
+-> cshv.inside (q : ℕ) (fadd fmul : ℕ → ℕ → ℕ) (n : ℕ) (V R : ℕ → ℕ → ℕ) : Prop := ∀ i < n, fsub.mem q fadd fmul n V (fun j => R i j)
+
++ cshv.inside_piv (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv) (n : ℕ) (V : ℕ → ℕ → ℕ) (hV : fsub.is_canon q (n + 1) V) (hp : V n n = 1) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon q (n + 1) R) :
+    cshv.inside q fadd fmul (n + 1) V R ↔ cshv.inside q fadd fmul n (fmat.canon n V) (fmat.canon n R)
+  have hV2 := cshv.trunc_canon q n V hV
+  constructor
+  · intro h i hi
+    have m := (cshv.mem_piv q fadd fneg fmul finv hf n V hV hp (fun j => R i j)).mp (h i (by omega))
+    have c : ∀ j < n, R i j = fmat.canon n R i j
+      intro j hj
+      rw [cshv.canon_in n R i j hi hj]
+    exact (cshv.mem_congr q fadd fmul n (fmat.canon n V) (fun j => R i j) (fun j => fmat.canon n R i j) c).mp m.1
+  · intro h i hi
+    apply (cshv.mem_piv q fadd fneg fmul finv hf n V hV hp (fun j => R i j)).mpr
+    constructor
+    · by_cases hin : i < n
+      · have c : ∀ j < n, R i j = fmat.canon n R i j
+          intro j hj
+          rw [cshv.canon_in n R i j hin hj]
+        exact (cshv.mem_congr q fadd fmul n (fmat.canon n V) (fun j => R i j) (fun j => fmat.canon n R i j) c).mpr (h i hin)
+      · have e : i = n := by omega
+        rw [e]
+        have c : ∀ j < n, R n j = 0
+          intro j hj
+          exact hR.2.2.2.1 n (by omega) j hj
+        exact (cshv.mem_congr q fadd fmul n (fmat.canon n V) (fun j => R n j) (fun _ => 0) c).mpr (cshv.mem_zero q fadd fneg fmul finv hf n (fmat.canon n V) hV2.1)
+    · exact hR.1 i hi n (by omega)
+
++ cshv.inside_free (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv) (n : ℕ) (V : ℕ → ℕ → ℕ) (hV : fsub.is_canon q (n + 1) V) (hp : V n n ≠ 1) (R : ℕ → ℕ → ℕ) (hR : fsub.is_canon q (n + 1) R) :
+    cshv.inside q fadd fmul (n + 1) V R ↔
+      (cshv.inside q fadd fmul n (fmat.canon n V) (fmat.canon n R) ∧ R n n ≠ 1 ∧ ∀ i < n, R i n = ff.sum fadd n (fun l => fmul (R i l) (V l n)))
+  have hV2 := cshv.trunc_canon q n V hV
+  have hzero : ∀ j < n + 1, (∀ l < n, R n l = 0) → ff.sum fadd n (fun l => fmul (R n l) (V l j)) = 0
+    intro j hj hz
+    apply FinField.sum_zero q fadd fneg fmul finv hf n
+    intro l hl
+    rw [hz l hl]
+    exact FinField.zero_mul q fadd fneg fmul finv hf (V l j) (hV.1 l (by omega) j hj)
+  have hlow : ∀ l < n, R n l = 0
+    intro l hl
+    exact hR.2.2.2.1 n (by omega) l hl
+  constructor
+  · intro h
+    refine ⟨?_, ?_, ?_⟩
+    · intro i hi
+      have m := (cshv.mem_free q fadd fneg fmul finv hf n V hV hp (fun j => R i j)).mp (h i (by omega))
+      have c : ∀ j < n, R i j = fmat.canon n R i j
+        intro j hj
+        rw [cshv.canon_in n R i j hi hj]
+      exact (cshv.mem_congr q fadd fmul n (fmat.canon n V) (fun j => R i j) (fun j => fmat.canon n R i j) c).mp m.1
+    · intro hRn
+      have m := (cshv.mem_free q fadd fneg fmul finv hf n V hV hp (fun j => R n j)).mp (h n (by omega))
+      have e := m.2.2
+      rw [hzero n (by omega) hlow, hRn] at e
+      omega
+    · intro i hi
+      have m := (cshv.mem_free q fadd fneg fmul finv hf n V hV hp (fun j => R i j)).mp (h i (by omega))
+      exact m.2.2
+  · intro h i hi
+    apply (cshv.mem_free q fadd fneg fmul finv hf n V hV hp (fun j => R i j)).mpr
+    by_cases hin : i < n
+    · have c : ∀ j < n, R i j = fmat.canon n R i j
+        intro j hj
+        rw [cshv.canon_in n R i j hin hj]
+      refine ⟨?_, ?_, ?_⟩
+      · exact (cshv.mem_congr q fadd fmul n (fmat.canon n V) (fun j => R i j) (fun j => fmat.canon n R i j) c).mpr (h.1 i hin)
+      · exact hR.1 i hi n (by omega)
+      · exact h.2.2 i hin
+    · have e : i = n := by omega
+      rw [e]
+      have hrow : ∀ j < n + 1, R n j = 0
+        have r := hR.2.2.1 n (by omega)
+        obtain r1 | r2 := r
+        · exfalso
+          exact h.2.1 r1
+        · exact r2
+      have c : ∀ j < n, R n j = 0
+        intro j hj
+        exact hrow j (by omega)
+      refine ⟨?_, ?_, ?_⟩
+      · exact (cshv.mem_congr q fadd fmul n (fmat.canon n V) (fun j => R n j) (fun _ => 0) c).mpr (cshv.mem_zero q fadd fneg fmul finv hf n (fmat.canon n V) hV2.1)
+      · exact hR.1 n (by omega) n (by omega)
+      · rw [hzero n (by omega) hlow, hrow n (by omega)]
+
+-- The number of k-dimensional subspaces U ⊆ V (codes of canonical forms all of whose rows lie in V).
+-> cshv.rsub (q : ℕ) (fadd fmul : ℕ → ℕ → ℕ) (n : ℕ) (V : ℕ → ℕ → ℕ) (k : ℕ) : ℕ := fin_filter.count (cshv.psc q n k (cshv.inside q fadd fmul n V)) (q ^ (n * n))
+
++ cshv.rsub_unfold (q : ℕ) (fadd fmul : ℕ → ℕ → ℕ) (n : ℕ) (V : ℕ → ℕ → ℕ) (k : ℕ) :
+    cshv.rsub q fadd fmul n V k = fin_filter.count (cshv.psc q n k (cshv.inside q fadd fmul n V)) (q ^ (n * n))
+  unfold cshv.rsub
+  trivial
+
++ cshv.qbn_at_zero (q : ℕ) : ∀ m : ℕ, cshv.qbn q m 0 = 1
+  intro m
+  by_cases hm : m = 0
+  · rw [hm, cshv.qbn_zero]
+    trivial
+  · have em : m = (m - 1) + 1 := by omega
+    rw [em, cshv.qbn_succ]
+    unfold cshv.qbn_step
+    trivial
+
++ cshv.rsub_zero (q : ℕ) (fadd fmul : ℕ → ℕ → ℕ) (V : ℕ → ℕ → ℕ) (k : ℕ) : cshv.rsub q fadd fmul 0 V k = (if k = 0 then 1 else 0)
+  have c : ∀ c < q ^ (0 * 0), cshv.psc q 0 k (cshv.inside q fadd fmul 0 V) c ↔ cshv.sc q 0 k c
+    intro c hc
+    constructor
+    · intro h
+      exact h.1
+    · intro h
+      constructor
+      · exact h
+      · intro i hi
+        exfalso
+        omega
+  have e2 : fin_filter.count (cshv.sc q 0 k) (q ^ (0 * 0)) = cshv.nsub q 0 k
+    unfold cshv.nsub
+    trivial
+  rw [cshv.rsub_unfold, fin_filter.count_congr (cshv.psc q 0 k (cshv.inside q fadd fmul 0 V)) (cshv.sc q 0 k) (q ^ (0 * 0)) c, e2, cshv.nsub_zero]
+
++ cshv.rsub_piv_succ (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv) (n : ℕ) (V : ℕ → ℕ → ℕ) (hV : fsub.is_canon q (n + 1) V) (hp : V n n = 1) (k : ℕ) :
+    cshv.rsub q fadd fmul (n + 1) V (k + 1) = cshv.rsub q fadd fmul n (fmat.canon n V) k + q ^ (k + 1) * cshv.rsub q fadd fmul n (fmat.canon n V) (k + 1)
+  have hq1 := FinField.one_lt q fadd fneg fmul finv hf
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  have hΨ : ∀ R : ℕ → ℕ → ℕ, fsub.is_canon q (n + 1) R → (cshv.inside q fadd fmul (n + 1) V R ↔ cshv.inside q fadd fmul n (fmat.canon n V) (fmat.canon n R))
+    intro R hR
+    exact cshv.inside_piv q fadd fneg fmul finv hf n V hV hp R hR
+  have split : ∀ c < q ^ ((n + 1) * (n + 1)), cshv.psc q (n + 1) (k + 1) (cshv.inside q fadd fmul (n + 1) V) c ↔
+      ((cshv.psc q (n + 1) (k + 1) (cshv.inside q fadd fmul (n + 1) V) c ∧ fmat.decode q (n + 1) c n n = 1) ∨ (cshv.psc q (n + 1) (k + 1) (cshv.inside q fadd fmul (n + 1) V) c ∧ fmat.decode q (n + 1) c n n ≠ 1))
+    intro c hc
+    constructor
+    · intro h
+      by_cases hp2 : fmat.decode q (n + 1) c n n = 1
+      · left
+        exact ⟨h, hp2⟩
+      · right
+        exact ⟨h, hp2⟩
+    · intro h
+      obtain h1 | h2 := h
+      · exact h1.1
+      · exact h2.1
+  have hdisj : ∀ c < q ^ ((n + 1) * (n + 1)), ¬ ((cshv.psc q (n + 1) (k + 1) (cshv.inside q fadd fmul (n + 1) V) c ∧ fmat.decode q (n + 1) c n n = 1) ∧ (cshv.psc q (n + 1) (k + 1) (cshv.inside q fadd fmul (n + 1) V) c ∧ fmat.decode q (n + 1) c n n ≠ 1))
+    intro c hc h
+    exact h.2.2 h.1.2
+  rw [cshv.rsub_unfold, cshv.rsub_unfold, cshv.rsub_unfold]
+  rw [fin_filter.count_congr (cshv.psc q (n + 1) (k + 1) (cshv.inside q fadd fmul (n + 1) V)) (fun c => (cshv.psc q (n + 1) (k + 1) (cshv.inside q fadd fmul (n + 1) V) c ∧ fmat.decode q (n + 1) c n n = 1) ∨ (cshv.psc q (n + 1) (k + 1) (cshv.inside q fadd fmul (n + 1) V) c ∧ fmat.decode q (n + 1) c n n ≠ 1)) (q ^ ((n + 1) * (n + 1))) split]
+  rw [fin_filter.count_disj_union (fun c => cshv.psc q (n + 1) (k + 1) (cshv.inside q fadd fmul (n + 1) V) c ∧ fmat.decode q (n + 1) c n n = 1) (fun c => cshv.psc q (n + 1) (k + 1) (cshv.inside q fadd fmul (n + 1) V) c ∧ fmat.decode q (n + 1) c n n ≠ 1) (q ^ ((n + 1) * (n + 1))) hdisj]
+  rw [cshv.count_piv_gen q n k hq1 (cshv.inside q fadd fmul (n + 1) V) (cshv.inside q fadd fmul n (fmat.canon n V)) hΨ]
+  rw [cshv.count_free_gen q n (k + 1) hq0 (cshv.inside q fadd fmul (n + 1) V) (cshv.inside q fadd fmul n (fmat.canon n V)) hΨ]
+
++ cshv.rsub_piv_zero (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv) (n : ℕ) (V : ℕ → ℕ → ℕ) (hV : fsub.is_canon q (n + 1) V) (hp : V n n = 1) :
+    cshv.rsub q fadd fmul (n + 1) V 0 = cshv.rsub q fadd fmul n (fmat.canon n V) 0
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  have hΨ : ∀ R : ℕ → ℕ → ℕ, fsub.is_canon q (n + 1) R → (cshv.inside q fadd fmul (n + 1) V R ↔ cshv.inside q fadd fmul n (fmat.canon n V) (fmat.canon n R))
+    intro R hR
+    exact cshv.inside_piv q fadd fneg fmul finv hf n V hV hp R hR
+  have only : ∀ c < q ^ ((n + 1) * (n + 1)), cshv.psc q (n + 1) 0 (cshv.inside q fadd fmul (n + 1) V) c ↔ (cshv.psc q (n + 1) 0 (cshv.inside q fadd fmul (n + 1) V) c ∧ fmat.decode q (n + 1) c n n ≠ 1)
+    intro c hc
+    constructor
+    · intro h
+      constructor
+      · exact h
+      · intro hp2
+        have h2 : (fsub.is_canon q (n + 1) (fmat.decode q (n + 1) c) ∧ fsub.dim (n + 1) (fmat.decode q (n + 1) c) = 0) ∧ cshv.inside q fadd fmul (n + 1) V (fmat.decode q (n + 1) c) := h
+        have hd := cshv.dim_succ n (fmat.decode q (n + 1) c)
+        rw [h2.1.2, if_pos hp2] at hd
+        omega
+    · intro h
+      exact h.1
+  rw [cshv.rsub_unfold, cshv.rsub_unfold]
+  rw [fin_filter.count_congr (cshv.psc q (n + 1) 0 (cshv.inside q fadd fmul (n + 1) V)) (fun c => cshv.psc q (n + 1) 0 (cshv.inside q fadd fmul (n + 1) V) c ∧ fmat.decode q (n + 1) c n n ≠ 1) (q ^ ((n + 1) * (n + 1))) only]
+  rw [cshv.count_free_gen q n 0 hq0 (cshv.inside q fadd fmul (n + 1) V) (cshv.inside q fadd fmul n (fmat.canon n V)) hΨ]
+  ring
+
+-- V without a pivot at n: U ⊆ V has no pivot at n and its column n is forced (u_n = ∑_l u_l V(l, n)), so truncation is a bijection.
++ cshv.rsub_free (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv) (n : ℕ) (V : ℕ → ℕ → ℕ) (hV : fsub.is_canon q (n + 1) V) (hp : V n n ≠ 1) (k : ℕ) :
+    cshv.rsub q fadd fmul (n + 1) V k = cshv.rsub q fadd fmul n (fmat.canon n V) k
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  have hg : ∀ x < q ^ ((n + 1) * (n + 1)), cshv.psc q (n + 1) k (cshv.inside q fadd fmul (n + 1) V) x →
+      fmat.encode q n (fmat.decode q (n + 1) x) < q ^ (n * n) ∧ cshv.psc q n k (cshv.inside q fadd fmul n (fmat.canon n V)) (fmat.encode q n (fmat.decode q (n + 1) x))
+    intro x hx hS
+    have hv := cshv.valid_down q n (fmat.decode q (n + 1) x) (fmat.decode_valid q (n + 1) x hq0)
+    have hc : (fsub.is_canon q (n + 1) (fmat.decode q (n + 1) x) ∧ fsub.dim (n + 1) (fmat.decode q (n + 1) x) = k) ∧ cshv.inside q fadd fmul (n + 1) V (fmat.decode q (n + 1) x) := hS
+    have hin := (cshv.inside_free q fadd fneg fmul finv hf n V hV hp (fmat.decode q (n + 1) x) hc.1.1).mp hc.2
+    constructor
+    · exact fmat.encode_lt q n hq0 (fmat.decode q (n + 1) x) hv
+    · unfold cshv.psc cshv.sc
+      rw [cshv.dec_enc q n hq0 (fmat.decode q (n + 1) x) hv]
+      refine ⟨⟨?_, ?_⟩, ?_⟩
+      · exact cshv.trunc_canon q n (fmat.decode q (n + 1) x) hc.1.1
+      · have hd := cshv.dim_succ n (fmat.decode q (n + 1) x)
+        rw [hc.1.2, if_neg hin.2.1] at hd
+        omega
+      · exact hin.1
+  have hh : ∀ y < q ^ (n * n), cshv.psc q n k (cshv.inside q fadd fmul n (fmat.canon n V)) y →
+      fmat.encode q (n + 1) (cshv.extN q n (fmat.decode q n y) (ff.base_encode q n (fun i => ff.sum fadd n (fun l => fmul (fmat.decode q n y i l) (V l n))))) < q ^ ((n + 1) * (n + 1)) ∧
+      cshv.psc q (n + 1) k (cshv.inside q fadd fmul (n + 1) V) (fmat.encode q (n + 1) (cshv.extN q n (fmat.decode q n y) (ff.base_encode q n (fun i => ff.sum fadd n (fun l => fmul (fmat.decode q n y i l) (V l n)))))) ∧
+      fmat.encode q n (fmat.decode q (n + 1) (fmat.encode q (n + 1) (cshv.extN q n (fmat.decode q n y) (ff.base_encode q n (fun i => ff.sum fadd n (fun l => fmul (fmat.decode q n y i l) (V l n))))))) = y
+    intro y hy hT
+    have hT2 : (fsub.is_canon q n (fmat.decode q n y) ∧ fsub.dim n (fmat.decode q n y) = k) ∧ cshv.inside q fadd fmul n (fmat.canon n V) (fmat.decode q n y) := hT
+    have hfv : ∀ i < n, ff.sum fadd n (fun l => fmul (fmat.decode q n y i l) (V l n)) < q
+      intro i hi
+      apply FinField.sum_lt q fadd fneg fmul finv hf n
+      intro l hl
+      exact hf.mul_lt (fmat.decode q n y i l) (hT2.1.1.1 i hi l hl) (V l n) (hV.1 l (by omega) n (by omega))
+    have hdig : ∀ i < n, ff.base_decode q (ff.base_encode q n (fun i2 => ff.sum fadd n (fun l => fmul (fmat.decode q n y i2 l) (V l n)))) i = ff.sum fadd n (fun l => fmul (fmat.decode q n y i l) (V l n))
+      intro i hi
+      rw [ff.base_decode_encode q n hq0 (fun i2 => ff.sum fadd n (fun l => fmul (fmat.decode q n y i2 l) (V l n))) hfv i, if_pos hi]
+    have hm : cshv.masked q n (fun i => fmat.decode q n y i i = 1) (ff.base_encode q n (fun i => ff.sum fadd n (fun l => fmul (fmat.decode q n y i l) (V l n))))
+      intro i hi hpi0
+      have hpi : ¬ (fmat.decode q n y i i = 1) := hpi0
+      rw [hdig i hi]
+      have r := hT2.1.1.2.2.1 i hi
+      have hrow : ∀ l < n, fmat.decode q n y i l = 0
+        obtain r1 | r2 := r
+        · exfalso
+          exact hpi r1
+        · exact r2
+      apply FinField.sum_zero q fadd fneg fmul finv hf n
+      intro l hl
+      rw [hrow l hl]
+      exact FinField.zero_mul q fadd fneg fmul finv hf (V l n) (hV.1 l (by omega) n (by omega))
+    have hE := cshv.extN_canon q n hq0 (fmat.decode q n y) hT2.1.1 (ff.base_encode q n (fun i => ff.sum fadd n (fun l => fmul (fmat.decode q n y i l) (V l n)))) hm
+    have hdec : fmat.decode q (n + 1) (fmat.encode q (n + 1) (cshv.extN q n (fmat.decode q n y) (ff.base_encode q n (fun i => ff.sum fadd n (fun l => fmul (fmat.decode q n y i l) (V l n)))))) = cshv.extN q n (fmat.decode q n y) (ff.base_encode q n (fun i => ff.sum fadd n (fun l => fmul (fmat.decode q n y i l) (V l n))))
+      rw [cshv.dec_enc q (n + 1) hq0 (cshv.extN q n (fmat.decode q n y) (ff.base_encode q n (fun i => ff.sum fadd n (fun l => fmul (fmat.decode q n y i l) (V l n))))) hE.1]
+      rw [cshv.canon_self q (n + 1) (cshv.extN q n (fmat.decode q n y) (ff.base_encode q n (fun i => ff.sum fadd n (fun l => fmul (fmat.decode q n y i l) (V l n))))) hE]
+    have hcolE : ∀ i < n, cshv.extN q n (fmat.decode q n y) (ff.base_encode q n (fun i2 => ff.sum fadd n (fun l => fmul (fmat.decode q n y i2 l) (V l n)))) i n =
+        ff.sum fadd n (fun l => fmul (cshv.extN q n (fmat.decode q n y) (ff.base_encode q n (fun i2 => ff.sum fadd n (fun l2 => fmul (fmat.decode q n y i2 l2) (V l2 n)))) i l) (V l n))
+      intro i hi
+      rw [cshv.extN_col q n (fmat.decode q n y) (ff.base_encode q n (fun i2 => ff.sum fadd n (fun l => fmul (fmat.decode q n y i2 l) (V l n)))) i hi, hdig i hi]
+      apply FinField.sum_congr
+      intro l hl
+      rw [cshv.extN_in q n (fmat.decode q n y) (ff.base_encode q n (fun i2 => ff.sum fadd n (fun l2 => fmul (fmat.decode q n y i2 l2) (V l2 n)))) i l hi hl]
+    have hins : cshv.inside q fadd fmul (n + 1) V (cshv.extN q n (fmat.decode q n y) (ff.base_encode q n (fun i => ff.sum fadd n (fun l => fmul (fmat.decode q n y i l) (V l n)))))
+      apply (cshv.inside_free q fadd fneg fmul finv hf n V hV hp (cshv.extN q n (fmat.decode q n y) (ff.base_encode q n (fun i => ff.sum fadd n (fun l => fmul (fmat.decode q n y i l) (V l n))))) hE).mpr
+      refine ⟨?_, ?_, ?_⟩
+      · rw [cshv.canon_extN q n (fmat.decode q n y) (ff.base_encode q n (fun i => ff.sum fadd n (fun l => fmul (fmat.decode q n y i l) (V l n)))) hT2.1.1]
+        exact hT2.2
+      · rw [cshv.extN_nn]
+        omega
+      · exact hcolE
+    refine ⟨?_, ?_, ?_⟩
+    · exact fmat.encode_lt q (n + 1) hq0 (cshv.extN q n (fmat.decode q n y) (ff.base_encode q n (fun i => ff.sum fadd n (fun l => fmul (fmat.decode q n y i l) (V l n))))) hE.1
+    · unfold cshv.psc cshv.sc
+      rw [hdec, cshv.extN_dim, hT2.1.2]
+      exact ⟨⟨hE, by rfl⟩, hins⟩
+    · rw [hdec]
+      have heq : fmat.eq_on n (cshv.extN q n (fmat.decode q n y) (ff.base_encode q n (fun i => ff.sum fadd n (fun l => fmul (fmat.decode q n y i l) (V l n))))) (fmat.decode q n y)
+        intro i hi j hj
+        exact cshv.extN_in q n (fmat.decode q n y) (ff.base_encode q n (fun i2 => ff.sum fadd n (fun l => fmul (fmat.decode q n y i2 l) (V l n)))) i j hi hj
+      rw [fmat.encode_congr q n (cshv.extN q n (fmat.decode q n y) (ff.base_encode q n (fun i => ff.sum fadd n (fun l => fmul (fmat.decode q n y i l) (V l n))))) (fmat.decode q n y) heq, fmat.encode_decode q n y hq0 hy]
+  have hu : ∀ x < q ^ ((n + 1) * (n + 1)), cshv.psc q (n + 1) k (cshv.inside q fadd fmul (n + 1) V) x →
+      x = fmat.encode q (n + 1) (cshv.extN q n (fmat.decode q n (fmat.encode q n (fmat.decode q (n + 1) x))) (ff.base_encode q n (fun i => ff.sum fadd n (fun l => fmul (fmat.decode q n (fmat.encode q n (fmat.decode q (n + 1) x)) i l) (V l n)))))
+    intro x hx hS
+    have hv := cshv.valid_down q n (fmat.decode q (n + 1) x) (fmat.decode_valid q (n + 1) x hq0)
+    have hc : (fsub.is_canon q (n + 1) (fmat.decode q (n + 1) x) ∧ fsub.dim (n + 1) (fmat.decode q (n + 1) x) = k) ∧ cshv.inside q fadd fmul (n + 1) V (fmat.decode q (n + 1) x) := hS
+    have hin := (cshv.inside_free q fadd fneg fmul finv hf n V hV hp (fmat.decode q (n + 1) x) hc.1.1).mp hc.2
+    rw [cshv.dec_enc q n hq0 (fmat.decode q (n + 1) x) hv]
+    have hb : ∀ i < n, ff.sum fadd n (fun l => fmul (fmat.canon n (fmat.decode q (n + 1) x) i l) (V l n)) = fmat.decode q (n + 1) x i n
+      intro i hi
+      rw [hin.2.2 i hi]
+      apply FinField.sum_congr
+      intro l hl
+      rw [cshv.canon_in n (fmat.decode q (n + 1) x) i l hi hl]
+    rw [ff.base_encode_congr q n (fun i => ff.sum fadd n (fun l => fmul (fmat.canon n (fmat.decode q (n + 1) x) i l) (V l n))) (fun i => fmat.decode q (n + 1) x i n) hb]
+    rw [cshv.eq_extN q n hq0 (fmat.decode q (n + 1) x) hc.1.1 hin.2.1, fmat.encode_decode q (n + 1) x hq0 hx]
+  rw [cshv.rsub_unfold, cshv.rsub_unfold]
+  exact cshv.count_bij (q ^ ((n + 1) * (n + 1))) (q ^ (n * n)) (cshv.psc q (n + 1) k (cshv.inside q fadd fmul (n + 1) V)) (cshv.psc q n k (cshv.inside q fadd fmul n (fmat.canon n V)))
+      (fun c => fmat.encode q n (fmat.decode q (n + 1) c)) (fun c => fmat.encode q (n + 1) (cshv.extN q n (fmat.decode q n c) (ff.base_encode q n (fun i => ff.sum fadd n (fun l => fmul (fmat.decode q n c i l) (V l n)))))) hg hh hu
+
+-- HEADLINE (Lean `q_binomial_submodule n k_w V`): for a subspace V of F_q^n (canonical form V), the k-dimensional subspaces U ⊆ V
+-- number [dim V, k]_q.
++ cshv.rsub_eq (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv) : ∀ n : ℕ, ∀ V : ℕ → ℕ → ℕ, fsub.is_canon q n V → ∀ k : ℕ, cshv.rsub q fadd fmul n V k = cshv.qbn q (fsub.dim n V) k
+  intro n
+  induction n with V hV k r ih V hV k
+  · rw [cshv.rsub_zero]
+    have hd : fsub.dim 0 V = 0
+      unfold fsub.dim
+      rw [fin_filter.count.zero]
+    rw [hd, cshv.qbn_zero]
+  · rw [succ_eq_add_one.nat] at hV ⊢
+    have hV2 := cshv.trunc_canon q r V hV
+    rw [cshv.dim_succ r V]
+    by_cases hp : V r r = 1
+    · rw [if_pos hp]
+      by_cases hk : k = 0
+      · rw [hk, cshv.rsub_piv_zero q fadd fneg fmul finv hf r V hV hp, ih (fmat.canon r V) hV2 0, cshv.qbn_at_zero, cshv.qbn_at_zero]
+      · have ek : k = (k - 1) + 1 := by omega
+        rw [ek, cshv.rsub_piv_succ q fadd fneg fmul finv hf r V hV hp (k - 1), ih (fmat.canon r V) hV2 (k - 1), ih (fmat.canon r V) hV2 (k - 1 + 1), cshv.qbn_succ]
+        unfold cshv.qbn_step
+        have e2 : k - 1 + 1 - 1 = k - 1 := by omega
+        rw [if_neg (by omega), e2]
+    · rw [if_neg hp, cshv.rsub_free q fadd fneg fmul finv hf r V hV hp k, ih (fmat.canon r V) hV2 k]
+      have e0 : fsub.dim r (fmat.canon r V) + 0 = fsub.dim r (fmat.canon r V) := by omega
+      rw [e0]
+
+-- The count in the form `cshv.vacuum_coeff` consumes: #{codes of k-dim U ⊆ V} = [dim V, k]_q in ℂ.
++ cshv.subspace_count_in (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv) (n : ℕ) (V : ℕ → ℕ → ℕ) (hV : fsub.is_canon q n V) (k : ℕ) :
+    complex.of_real ((ccm_count (q ^ (n * n)) (cshv.psc q n k (cshv.inside q fadd fmul n V)) : ℕ) : ℝ) = cshv.qb (complex.of_real (q : ℝ)) (fsub.dim n V) k
+  have hq1 := FinField.one_lt q fadd fneg fmul finv hf
+  rw [cshv.ccm_eq, ← cshv.rsub_unfold, cshv.rsub_eq q fadd fneg fmul finv hf n V hV k, cshv.qbn_cast q (by omega) (fsub.dim n V) k]
+
+-- ====================================================================================
+-- SECTION 7: THE VACUUM IDENTITY FROM RESIDUE DATA, AND ONE LIFT FROM RESIDUE DATA
+-- ====================================================================================
+
+-- The index-i basic cosets enumerated by the i-dimensional subspaces of k_w^d (enc i t = code of the residue subspace of β_(i,t),
+-- a bijection onto the canonical codes of dimension i; Lean `basicCosetRep` indexed by `Submodule (ResField w)`), the residue kernel
+-- at p a subspace Vp p of dimension kk + rs p (Lean `residueKer`, `card_sub_rank`), and the coset criterion ω(1, β_(i,t))Φ(p) = ν^i Φ(p)
+-- if U_(i,t) ⊆ Vp p and 0 otherwise (Lean `pairWeil_name_on` + `v_mul_inv_le_one_iff`).  Then the vacuum identity of `cshv.loc`
+-- holds with q_w = #k_w: the count is `cshv.subspace_count_in`.
++ cshv.vac_of_residue (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv) (d : ℕ) (ωt : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (α → ℂ) → α → ℂ) (Φ : α → ℂ) (ν : ℂ) (kk : ℕ) (rs : α → ℕ)
+    (K : ℕ) (Mt : ℕ → ℕ) (βt : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (st : ℕ → ℂ) (hst : ∀ i < K, st i = cshv.sg (complex.of_real (q : ℝ)) complex.one i)
+    (enc uenc : ℕ → ℕ → ℕ)
+    (henc : ∀ i < K, (∀ t < Mt i, enc i t < q ^ (d * d) ∧ cshv.sc q d i (enc i t)) ∧ (∀ c < q ^ (d * d), cshv.sc q d i c → uenc i c < Mt i ∧ enc i (uenc i c) = c) ∧ (∀ t < Mt i, uenc i (enc i t) = t))
+    (Vp : α → ℕ → ℕ → ℕ) (hVp : ∀ p : α, fsub.is_canon q d (Vp p)) (hdim : ∀ p : α, fsub.dim d (Vp p) = kk + rs p)
+    (hcrit : ∀ i < K, ∀ t < Mt i, ∀ p : α, ωt (βt i t) Φ p = (if cshv.inside q fadd fmul d (Vp p) (fmat.decode q d (enc i t)) then complex.mul (cpow_nat ν i) (Φ p) else complex.zero)) :
+    ∀ i < K, ∀ p : α, complex.mul (st i) (csum (Mt i) (fun t => ωt (βt i t) Φ p)) = complex.mul (chtr.th (complex.of_real (q : ℝ)) ν (kk + rs p) i) (Φ p)
+  have hcnt : ∀ i < K, ∀ p : α, complex.of_real ((ccm_count (Mt i) (fun t => cshv.inside q fadd fmul d (Vp p) (fmat.decode q d (enc i t))) : ℕ) : ℝ) = cshv.qb (complex.of_real (q : ℝ)) (kk + rs p) i
+    intro i hi p
+    have he := henc i hi
+    have hg : ∀ t < Mt i, cshv.inside q fadd fmul d (Vp p) (fmat.decode q d (enc i t)) → enc i t < q ^ (d * d) ∧ cshv.psc q d i (cshv.inside q fadd fmul d (Vp p)) (enc i t)
+      intro t ht hin
+      have h1 := he.1 t ht
+      exact ⟨h1.1, ⟨h1.2, hin⟩⟩
+    have hh : ∀ c < q ^ (d * d), cshv.psc q d i (cshv.inside q fadd fmul d (Vp p)) c → uenc i c < Mt i ∧ cshv.inside q fadd fmul d (Vp p) (fmat.decode q d (enc i (uenc i c))) ∧ enc i (uenc i c) = c
+      intro c hc hpc
+      have h2 := he.2.1 c hc hpc.1
+      refine ⟨h2.1, ?_, h2.2⟩
+      rw [h2.2]
+      exact hpc.2
+    have hu : ∀ t < Mt i, cshv.inside q fadd fmul d (Vp p) (fmat.decode q d (enc i t)) → t = uenc i (enc i t)
+      intro t ht hin
+      exact (he.2.2 t ht).symm
+    have cb := cshv.count_bij (Mt i) (q ^ (d * d)) (fun t => cshv.inside q fadd fmul d (Vp p) (fmat.decode q d (enc i t))) (cshv.psc q d i (cshv.inside q fadd fmul d (Vp p))) (enc i) (uenc i) hg hh hu
+    rw [cshv.ccm_eq, cb, ← cshv.ccm_eq, cshv.subspace_count_in q fadd fneg fmul finv hf d (Vp p) (hVp p) i, hdim p]
+  exact cshv.vac_of_cosets ωt Φ (complex.of_real (q : ℝ)) ν kk rs K Mt βt st hst (fun i t p => cshv.inside q fadd fmul d (Vp p) (fmat.decode q d (enc i t))) hcrit hcnt
+
+-- ONE LIFT FROM RESIDUE DATA: `chtr.stage` from cmko's exact equivariance (heq), the coset form of the target Hecke operators (hA)
+-- with the Hecke normalisation st_i = (−1)^i q^(i(i−1)/2), the kernel axioms of the datum (hlin, hgrp), the residue enumeration of the
+-- basic cosets with the coset criterion (henc, Vp, hcrit), the transfer polynomial Q_e = ∏_(l<kk) (1 − q^l ν X), λ_e ν2 = q^kk ν,
+-- and (ADJ) for the source-moved datum `cshv.js` (hadj).
++ cshv.stage_of_residue (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) (K e Nt : ℕ)
+    (Mt : ℕ → ℕ) (σt : ℕ → ℕ → ℕ → ℕ) (Wt : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (βt : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (st : ℕ → ℂ)
+    (hA : ∀ i < K, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1), A (e + 1) i ψ l a = complex.mul (st i) (cmko.hk (D (e + 1)) 1 (fun _ => Mt i) (fun _ => complex.one) (fun _ => σt i) (fun _ => Wt i) ψ l a))
+    (heq : ∀ i < K, cmko.exact_eq (D e) (D (e + 1)) (C e) (C (e + 1)) Nt 1 (fun _ => Mt i) (fun _ => σt i) (fun _ => Wt i) (fun _ => βt i) (R e) (R (e + 1)) (J e))
+    (Jm : (α → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (hlin : ∀ n : ℕ, ∀ c : ℕ → ℂ, ∀ F : ℕ → α → ℂ, ∀ g h : (ℂ → ℝ) → ℕ → ℕ → ℂ, ∀ x y : ℕ,
+      Jm (fun p => csum n (fun b => complex.mul (c b) (F b p))) g h x y = csum n (fun b => complex.mul (c b) (Jm (F b) g h x y)))
+    (ωt : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (α → ℂ) → α → ℂ)
+    (hgrp : ∀ F : α → ℂ, ∀ g h β : (ℂ → ℝ) → ℕ → ℕ → ℂ, ∀ x y : ℕ, Jm F g (cmko.rmul Nt h β) x y = Jm (ωt β F) g h x y)
+    (Φ : α → ℂ) (ν ν2 : ℂ) (kk : ℕ) (rs : α → ℕ) (hJ : J e = Jm Φ) (hQ : Q e = chtr.th (complex.of_real (q : ℝ)) ν kk)
+    (hl : complex.mul (lam e) ν2 = complex.mul (cpow_nat (complex.of_real (q : ℝ)) kk) ν)
+    (hst : ∀ i < K, st i = cshv.sg (complex.of_real (q : ℝ)) complex.one i) (d : ℕ) (enc uenc : ℕ → ℕ → ℕ)
+    (henc : ∀ i < K, (∀ t < Mt i, enc i t < q ^ (d * d) ∧ cshv.sc q d i (enc i t)) ∧ (∀ c < q ^ (d * d), cshv.sc q d i c → uenc i c < Mt i ∧ enc i (uenc i c) = c) ∧ (∀ t < Mt i, uenc i (enc i t) = t))
+    (Vp : α → ℕ → ℕ → ℕ) (hVp : ∀ p : α, fsub.is_canon q d (Vp p)) (hdim : ∀ p : α, fsub.dim d (Vp p) = kk + rs p)
+    (hcrit : ∀ i < K, ∀ t < Mt i, ∀ p : α, ωt (βt i t) Φ p = (if cshv.inside q fadd fmul d (Vp p) (fmat.decode q d (enc i t)) then complex.mul (cpow_nat ν i) (Φ p) else complex.zero))
+    (hadj : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1),
+      ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (cshv.js Jm (complex.of_real (q : ℝ)) ν2 rs Φ b) F l a = ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) (A e b F) l a) :
+    chtr.stage D C aut R J A Q lam K e
+  have hvac := cshv.vac_of_residue q fadd fneg fmul finv hf d ωt Φ ν kk rs K Mt βt st hst enc uenc henc Vp hVp hdim hcrit
+  exact cshv.stage_of_vacuum D C aut R J A Q lam K e Nt Mt σt Wt βt st hA heq Jm hlin ωt hgrp Φ (complex.of_real (q : ℝ)) ν ν2 kk rs hJ hQ hl hvac hadj
+
+-- ====================================================================================
+-- SECTION 8: (ADJ) FROM A PAIRING OF SOURCE COSETS (class-list form of Lean `heckeSplit_adjoint` / `heckePolyOp_adjoint`)
+-- ====================================================================================
+
+-- Reindexing a double sum ∑_(k<C) ∑_(t<M) along a bijection (k, t) ↦ (pk k t, pt k t) of [0, C) × [0, M).
++ cshv.csum2_bij (C M : ℕ) (f : ℕ → ℕ → ℂ) (pk pt ik it : ℕ → ℕ → ℕ)
+    (hp : ∀ k < C, ∀ t < M, pk k t < C ∧ pt k t < M) (hi : ∀ k < C, ∀ t < M, ik k t < C ∧ it k t < M)
+    (hl : ∀ k < C, ∀ t < M, ik (pk k t) (pt k t) = k ∧ it (pk k t) (pt k t) = t)
+    (hr : ∀ k < C, ∀ t < M, pk (ik k t) (it k t) = k ∧ pt (ik k t) (it k t) = t) :
+    csum C (fun k => csum M (fun t => f (pk k t) (pt k t))) = csum C (fun k => csum M (fun t => f k t))
+  by_cases hM : M = 0
+  · rw [hM]
+    apply csum.congr
+    intro k hk
+    rw [csum.zero, csum.zero]
+  · have hM0 : 0 < M := by omega
+    have dm : ∀ k t : ℕ, t < M → (M * k + t) / M = k ∧ (M * k + t) % M = t
+      intro k t ht
+      have u := div_mod_unique.nat (M * k + t) M k t (by ring) ht
+      exact ⟨u.1.symm, u.2.symm⟩
+    have sm1 := csum.split_mul C M (fun a => f (a / M) (a % M))
+    have e1 : csum C (fun i => csum M (fun j => f ((M * i + j) / M) ((M * i + j) % M))) = csum C (fun k => csum M (fun t => f k t))
+      apply csum.congr
+      intro i hi2
+      apply csum.congr
+      intro j hj
+      rw [(dm i j hj).1, (dm i j hj).2]
+    have sm2 := csum.split_mul C M (fun a => f ((M * pk (a / M) (a % M) + pt (a / M) (a % M)) / M) ((M * pk (a / M) (a % M) + pt (a / M) (a % M)) % M))
+    have e2 : csum C (fun i => csum M (fun j => f ((M * pk ((M * i + j) / M) ((M * i + j) % M) + pt ((M * i + j) / M) ((M * i + j) % M)) / M) ((M * pk ((M * i + j) / M) ((M * i + j) % M) + pt ((M * i + j) / M) ((M * i + j) % M)) % M))) =
+        csum C (fun k => csum M (fun t => f (pk k t) (pt k t)))
+      apply csum.congr
+      intro i hi2
+      apply csum.congr
+      intro j hj
+      rw [(dm i j hj).1, (dm i j hj).2]
+      have hpp := hp i hi2 j hj
+      rw [(dm (pk i j) (pt i j) hpp.2).1, (dm (pk i j) (pt i j) hpp.2).2]
+    have split : ∀ a < C * M, a / M < C ∧ a % M < M ∧ M * (a / M) + a % M = a
+      intro a ha
+      refine ⟨?_, ?_, ?_⟩
+      · exact (div_lt_iff_lt_mul.nat a C M hM0).mpr (by nlinarith)
+      · exact mod_lt.nat a M hM0
+      · exact div_add_mod.nat a M
+    have bnd : ∀ k t : ℕ, k < C → t < M → M * k + t < C * M
+      intro k t hk ht
+      nlinarith
+    have bij := csum.bij (C * M) (fun a => M * pk (a / M) (a % M) + pt (a / M) (a % M)) (fun a => M * ik (a / M) (a % M) + it (a / M) (a % M)) (fun a => f (a / M) (a % M))
+        (fun a ha => bnd (pk (a / M) (a % M)) (pt (a / M) (a % M)) (hp (a / M) (split a ha).1 (a % M) (split a ha).2.1).1 (hp (a / M) (split a ha).1 (a % M) (split a ha).2.1).2)
+        (fun a ha => bnd (ik (a / M) (a % M)) (it (a / M) (a % M)) (hi (a / M) (split a ha).1 (a % M) (split a ha).2.1).1 (hi (a / M) (split a ha).1 (a % M) (split a ha).2.1).2)
+        (fun a ha => by rw [(dm (pk (a / M) (a % M)) (pt (a / M) (a % M)) (hp (a / M) (split a ha).1 (a % M) (split a ha).2.1).2).1, (dm (pk (a / M) (a % M)) (pt (a / M) (a % M)) (hp (a / M) (split a ha).1 (a % M) (split a ha).2.1).2).2, (hl (a / M) (split a ha).1 (a % M) (split a ha).2.1).1, (hl (a / M) (split a ha).1 (a % M) (split a ha).2.1).2, (split a ha).2.2])
+        (fun a ha => by rw [(dm (ik (a / M) (a % M)) (it (a / M) (a % M)) (hi (a / M) (split a ha).1 (a % M) (split a ha).2.1).2).1, (dm (ik (a / M) (a % M)) (it (a / M) (a % M)) (hi (a / M) (split a ha).1 (a % M) (split a ha).2.1).2).2, (hr (a / M) (split a ha).1 (a % M) (split a ha).2.1).1, (hr (a / M) (split a ha).1 (a % M) (split a ha).2.1).2, (split a ha).2.2])
+    rw [← e2, ← sm2, bij, sm1, e1]
+
+-- (ADJ) in class-list form.  The source-moved datum J(g, h) ↦ ∑_(t<M) J(g γ_t, h) lifts like the source coset operator
+-- T F (k) = ∑_t W(k, t) F(σ(k, t)) (`cmko.hk` with one index) when: (hseq) source exact equivariance at the class representatives,
+-- J(R_k γ_t, R_l) = J(R_(σ' k t), R_l) · W'(k, t) (row a); (hp, hi, hl, hr) (k, t) ↦ (σ' k t, τ k t) is a bijection of [0, Cs) × [0, M)
+-- (the double coset Γ R_k γ_t ↔ Γ R_(k') β_(t') pairing); (hback) σ(σ' k t, τ k t) = k; (hwt) the class weights match,
+-- wt(aut k) W'(k, t) = wt(aut k') W(k', t').  (Lean: `heckeSplit_adjoint` from the G-invariance of the pairing.)
++ cshv.adj_of_pairing (Ds Cs : ℕ) (aut : ℕ → ℕ) (Rs Rt : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Ns M : ℕ) (γ : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (σ2 τ ik it : ℕ → ℕ → ℕ) (W2 : ℕ → ℕ → ℕ → ℕ → ℂ) (σ : ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℂ) (l a : ℕ)
+    (hseq : ∀ k < Cs, ∀ t < M, ∀ z < Ds, J (cmko.rmul Ns (Rs k) (γ t)) (Rt l) a z = cmat.mul Ds (J (Rs (σ2 k t)) (Rt l)) (W2 k t) a z)
+    (hp : ∀ k < Cs, ∀ t < M, σ2 k t < Cs ∧ τ k t < M) (hi : ∀ k < Cs, ∀ t < M, ik k t < Cs ∧ it k t < M)
+    (hl : ∀ k < Cs, ∀ t < M, ik (σ2 k t) (τ k t) = k ∧ it (σ2 k t) (τ k t) = t)
+    (hr : ∀ k < Cs, ∀ t < M, σ2 (ik k t) (it k t) = k ∧ τ (ik k t) (it k t) = t)
+    (hback : ∀ k < Cs, ∀ t < M, σ (σ2 k t) (τ k t) = k)
+    (hwt : ∀ k < Cs, ∀ t < M, ∀ y < Ds, ∀ z < Ds, complex.mul (ctch.wt (aut k)) (W2 k t y z) = complex.mul (ctch.wt (aut (σ2 k t))) (W (σ2 k t) (τ k t) y z))
+    (F : ℕ → ℕ → ℂ) :
+    ctch.lift Ds Cs aut Rs Rt (fun g h x y => csum M (fun t => J (cmko.rmul Ns g (γ t)) h x y)) F l a =
+      ctch.lift Ds Cs aut Rs Rt J (fun k y => cmko.hk Ds 1 (fun _ => M) (fun _ => complex.one) (fun _ => σ) (fun _ => W) F k y) l a
+  have eL : ∀ k < Cs, ctch.step Ds (ctch.wt (aut k)) ((fun g h x y => csum M (fun t => J (cmko.rmul Ns g (γ t)) h x y)) (Rs k) (Rt l)) (F k) a =
+      csum M (fun t => complex.mul (ctch.wt (aut k)) (csum Ds (fun z => complex.mul (J (cmko.rmul Ns (Rs k) (γ t)) (Rt l) a z) (F k z))))
+    intro k hk
+    unfold ctch.step cmat.apply
+    rw [csum.scale_left]
+    have e : csum Ds (fun z => complex.mul (csum M (fun t => J (cmko.rmul Ns (Rs k) (γ t)) (Rt l) a z)) (F k z)) = csum M (fun t => csum Ds (fun z => complex.mul (J (cmko.rmul Ns (Rs k) (γ t)) (Rt l) a z) (F k z)))
+      rw [csum.swap]
+      apply csum.congr
+      intro z hz
+      rw [csum.scale_right]
+    rw [e]
+  have eR : ∀ k < Cs, ctch.step Ds (ctch.wt (aut k)) (J (Rs k) (Rt l)) (fun y => cmko.hk Ds 1 (fun _ => M) (fun _ => complex.one) (fun _ => σ) (fun _ => W) F k y) a =
+      csum M (fun t => complex.mul (ctch.wt (aut k)) (csum Ds (fun y => complex.mul (J (Rs k) (Rt l) a y) (csum Ds (fun z => complex.mul (W k t y z) (F (σ k t) z))))))
+    intro k hk
+    unfold ctch.step cmat.apply cmko.hk
+    rw [csum.scale_left]
+    have e1 : ∀ y < Ds, complex.mul (J (Rs k) (Rt l) a y) (csum 1 (fun r => complex.mul complex.one (csum M (fun i => csum Ds (fun z => complex.mul (W k i y z) (F (σ k i) z)))))) =
+        csum M (fun i => complex.mul (J (Rs k) (Rt l) a y) (csum Ds (fun z => complex.mul (W k i y z) (F (σ k i) z))))
+      intro y hy
+      rw [ctch.csum_one, complex.one_mul, csum.scale_left]
+    rw [csum.congr Ds (fun y => complex.mul (J (Rs k) (Rt l) a y) (csum 1 (fun r => complex.mul complex.one (csum M (fun i => csum Ds (fun z => complex.mul (W k i y z) (F (σ k i) z))))))) (fun y => csum M (fun i => complex.mul (J (Rs k) (Rt l) a y) (csum Ds (fun z => complex.mul (W k i y z) (F (σ k i) z))))) e1]
+    rw [csum.swap]
+  rw [ctch.lift_eq, ctch.lift_eq]
+  rw [csum.congr Cs (fun k => ctch.step Ds (ctch.wt (aut k)) ((fun g h x y => csum M (fun t => J (cmko.rmul Ns g (γ t)) h x y)) (Rs k) (Rt l)) (F k) a) (fun k => csum M (fun t => complex.mul (ctch.wt (aut k)) (csum Ds (fun z => complex.mul (J (cmko.rmul Ns (Rs k) (γ t)) (Rt l) a z) (F k z))))) eL]
+  rw [csum.congr Cs (fun k => ctch.step Ds (ctch.wt (aut k)) (J (Rs k) (Rt l)) (fun y => cmko.hk Ds 1 (fun _ => M) (fun _ => complex.one) (fun _ => σ) (fun _ => W) F k y) a) (fun k => csum M (fun t => complex.mul (ctch.wt (aut k)) (csum Ds (fun y => complex.mul (J (Rs k) (Rt l) a y) (csum Ds (fun z => complex.mul (W k t y z) (F (σ k t) z))))))) eR]
+  rw [← cshv.csum2_bij Cs M (fun k t => complex.mul (ctch.wt (aut k)) (csum Ds (fun y => complex.mul (J (Rs k) (Rt l) a y) (csum Ds (fun z => complex.mul (W k t y z) (F (σ k t) z)))))) σ2 τ ik it hp hi hl hr]
+  apply csum.congr
+  intro k hk
+  apply csum.congr
+  intro t ht
+  rw [hback k hk t ht]
+  have hT : csum Ds (fun z => complex.mul (J (cmko.rmul Ns (Rs k) (γ t)) (Rt l) a z) (F k z)) = csum Ds (fun z => csum Ds (fun y => complex.mul (J (Rs (σ2 k t)) (Rt l) a y) (complex.mul (W2 k t y z) (F k z))))
+    apply csum.congr
+    intro z hz
+    rw [hseq k hk t ht z hz]
+    unfold cmat.mul
+    rw [← csum.scale_right]
+    apply csum.congr
+    intro y hy
+    ring
+  rw [hT]
+  have hL : complex.mul (ctch.wt (aut k)) (csum Ds (fun z => csum Ds (fun y => complex.mul (J (Rs (σ2 k t)) (Rt l) a y) (complex.mul (W2 k t y z) (F k z))))) =
+      csum Ds (fun z => csum Ds (fun y => complex.mul (J (Rs (σ2 k t)) (Rt l) a y) (complex.mul (complex.mul (ctch.wt (aut (σ2 k t))) (W (σ2 k t) (τ k t) y z)) (F k z))))
+    rw [← csum.scale_left]
+    apply csum.congr
+    intro z hz
+    rw [← csum.scale_left]
+    apply csum.congr
+    intro y hy
+    have w := hwt k hk t ht y hy z hz
+    have r1 : complex.mul (ctch.wt (aut k)) (complex.mul (J (Rs (σ2 k t)) (Rt l) a y) (complex.mul (W2 k t y z) (F k z))) = complex.mul (J (Rs (σ2 k t)) (Rt l) a y) (complex.mul (complex.mul (ctch.wt (aut k)) (W2 k t y z)) (F k z)) := by ring
+    rw [r1, w]
+  have hR : complex.mul (ctch.wt (aut (σ2 k t))) (csum Ds (fun y => complex.mul (J (Rs (σ2 k t)) (Rt l) a y) (csum Ds (fun z => complex.mul (W (σ2 k t) (τ k t) y z) (F k z))))) =
+      csum Ds (fun y => csum Ds (fun z => complex.mul (J (Rs (σ2 k t)) (Rt l) a y) (complex.mul (complex.mul (ctch.wt (aut (σ2 k t))) (W (σ2 k t) (τ k t) y z)) (F k z))))
+    rw [← csum.scale_left]
+    apply csum.congr
+    intro y hy
+    rw [← csum.scale_left, ← csum.scale_left]
+    apply csum.congr
+    intro z hz
+    ring
+  rw [hL, hR, csum.swap]
+
+-- (ADJ) IN chtr's SHAPE: lifting with Js_b = `cshv.js` is lifting after A_(e,b), when Js_b is the source-moved datum (`cshv.js_moved`:
+-- hgrps, hvacs), A_(e,b) = ss_b · (source coset operator) on the class list (hAs), and the source cosets are paired (`cshv.adj_of_pairing`).
++ cshv.adj (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (e : ℕ)
+    (Jm : (α → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (hlin : ∀ n : ℕ, ∀ c : ℕ → ℂ, ∀ F : ℕ → α → ℂ, ∀ g h : ((ℂ → ℝ) → ℕ → ℕ → ℂ), ∀ x y : ℕ,
+      Jm (fun p => csum n (fun b => complex.mul (c b) (F b p))) g h x y = csum n (fun b => complex.mul (c b) (Jm (F b) g h x y)))
+    (Ns : ℕ) (ωs : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (α → ℂ) → α → ℂ) (hgrps : ∀ F : α → ℂ, ∀ g h γ : ((ℂ → ℝ) → ℕ → ℕ → ℂ), ∀ x y : ℕ, Jm F (cmko.rmul Ns g γ) h x y = Jm (ωs γ F) g h x y)
+    (Φ : α → ℂ) (q ν2 : ℂ) (rs : α → ℕ) (K : ℕ) (Ms : ℕ → ℕ) (γs : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ss : ℕ → ℂ)
+    (hvacs : ∀ b < K, ∀ p : α, complex.mul (ss b) (csum (Ms b) (fun t => ωs (γs b t) Φ p)) = complex.mul (chtr.th q ν2 (rs p) b) (Φ p))
+    (hJ : J e = Jm Φ) (σs : ℕ → ℕ → ℕ → ℕ) (Ws : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hAs : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, A e b F k y = complex.mul (ss b) (cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y))
+    (σ2 τ ik it : ℕ → ℕ → ℕ → ℕ) (W2 : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hseq : ∀ b < K, ∀ l < C (e + 1), ∀ a < D (e + 1), ∀ k < C e, ∀ t < Ms b, ∀ z < D e,
+      Jm Φ (cmko.rmul Ns (R e k) (γs b t)) (R (e + 1) l) a z = cmat.mul (D e) (Jm Φ (R e (σ2 b k t)) (R (e + 1) l)) (W2 b k t) a z)
+    (hp : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σ2 b k t < C e ∧ τ b k t < Ms b) (hi : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ik b k t < C e ∧ it b k t < Ms b)
+    (hl : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ik b (σ2 b k t) (τ b k t) = k ∧ it b (σ2 b k t) (τ b k t) = t)
+    (hr : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σ2 b (ik b k t) (it b k t) = k ∧ τ b (ik b k t) (it b k t) = t)
+    (hback : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σs b (σ2 b k t) (τ b k t) = k)
+    (hwt : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ∀ y < D e, ∀ z < D e,
+      complex.mul (ctch.wt (aut e k)) (W2 b k t y z) = complex.mul (ctch.wt (aut e (σ2 b k t))) (Ws b (σ2 b k t) (τ b k t) y z)) :
+    ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1),
+      ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (cshv.js Jm q ν2 rs Φ b) F l a = ctch.lift (D e) (C e) (aut e) (R e) (R (e + 1)) (J e) (A e b F) l a
+  intro b hb F l hl2 a ha
+  have m := cshv.js_moved Jm hlin Ns ωs hgrps Φ q ν2 rs K Ms γs ss hvacs b hb
+  have c1 : ∀ k < C e, ∀ y < D e, cshv.js Jm q ν2 rs Φ b (R e k) (R (e + 1) l) a y =
+      (fun g h x y2 => csum 1 (fun c => complex.mul ((fun _ => ss b) c) ((fun _ g2 h2 x2 y3 => csum (Ms b) (fun t => Jm Φ (cmko.rmul Ns g2 (γs b t)) h2 x2 y3)) c g h x y2))) (R e k) (R (e + 1) l) a y
+    intro k hk y hy
+    rw [ctch.csum_one]
+    exact (m (R e k) (R (e + 1) l) a y).symm
+  rw [chtr.lift_congr_datum (D e) (C e) (aut e) (R e) (R (e + 1)) (cshv.js Jm q ν2 rs Φ b) (fun g h x y2 => csum 1 (fun c => complex.mul ((fun _ => ss b) c) ((fun _ g2 h2 x2 y3 => csum (Ms b) (fun t => Jm Φ (cmko.rmul Ns g2 (γs b t)) h2 x2 y3)) c g h x y2))) F l a c1]
+  rw [chtr.lift_datum_csum (D e) (C e) (aut e) (R e) (R (e + 1)) 1 (fun _ => ss b) (fun _ g2 h2 x2 y3 => csum (Ms b) (fun t => Jm Φ (cmko.rmul Ns g2 (γs b t)) h2 x2 y3)) F l a, ctch.csum_one]
+  have c2 : ∀ k < C e, ∀ y < D e, A e b F k y = complex.mul (ss b) (cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y)
+    intro k hk y hy
+    exact hAs b hb F k hk y hy
+  rw [hJ, ctch.lift_congr (D e) (C e) (aut e) (R e) (R (e + 1)) (Jm Φ) (A e b F) (fun k y => complex.mul (ss b) (cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y)) c2 l a]
+  rw [ctch.lift_smul (D e) (C e) (aut e) (R e) (R (e + 1)) (Jm Φ) (ss b) (fun k y => cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y) l a]
+  have pa := cshv.adj_of_pairing (D e) (C e) (aut e) (R e) (R (e + 1)) (Jm Φ) Ns (Ms b) (γs b) (σ2 b) (τ b) (ik b) (it b) (W2 b) (σs b) (Ws b) l a
+      (hseq b hb l hl2 a ha) (hp b hb) (hi b hb) (hl b hb) (hr b hb) (hback b hb) (hwt b hb) F
+  rw [pa]
+
+-- HEADLINE: ONE LIFT WITH (LOC) AND (ADJ) BOTH DISCHARGED.  `chtr.stage` (P_(e+1)(X) L F = Q_e(X) L(P_e(λ_e X) F) in coefficient
+-- form) from: cmko's coset form and exact equivariance at the target (hA, heq); the kernel axioms of the datum Jm (linearity, target and
+-- source group law: hlin, hgrp, hgrps); residue data at the split place for the target cosets (enumeration by i-dim subspaces of
+-- k_w^d, residue kernel Vp of dimension kk + rs p, coset criterion hcrit) and for the source cosets (enumeration by subspaces of
+-- k_w^ds, residue kernel Vs of dimension rs p, criterion hcrits); the Hecke normalisations st_i, ss_b = (−1)^i q^(i(i−1)/2);
+-- Q_e = ∏_(l<kk) (1 − q^l ν X) and λ_e ν2 = q^kk ν; and the class-list pairing of the source cosets (hAs, hseq, …, hwt).
++ cshv.stage_full (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (lam : ℕ → ℂ) (K e Nt : ℕ)
+    (Mt : ℕ → ℕ) (σt : ℕ → ℕ → ℕ → ℕ) (Wt : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (βt : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (st : ℕ → ℂ)
+    (hA : ∀ i < K, ∀ ψ : ℕ → ℕ → ℂ, ∀ l < C (e + 1), ∀ a < D (e + 1), A (e + 1) i ψ l a = complex.mul (st i) (cmko.hk (D (e + 1)) 1 (fun _ => Mt i) (fun _ => complex.one) (fun _ => σt i) (fun _ => Wt i) ψ l a))
+    (heq : ∀ i < K, cmko.exact_eq (D e) (D (e + 1)) (C e) (C (e + 1)) Nt 1 (fun _ => Mt i) (fun _ => σt i) (fun _ => Wt i) (fun _ => βt i) (R e) (R (e + 1)) (J e))
+    (Jm : (α → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (hlin : ∀ n : ℕ, ∀ c : ℕ → ℂ, ∀ F : ℕ → α → ℂ, ∀ g h : ((ℂ → ℝ) → ℕ → ℕ → ℂ), ∀ x y : ℕ,
+      Jm (fun p => csum n (fun b => complex.mul (c b) (F b p))) g h x y = csum n (fun b => complex.mul (c b) (Jm (F b) g h x y)))
+    (ωt : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (α → ℂ) → α → ℂ) (hgrp : ∀ F : α → ℂ, ∀ g h β : ((ℂ → ℝ) → ℕ → ℕ → ℂ), ∀ x y : ℕ, Jm F g (cmko.rmul Nt h β) x y = Jm (ωt β F) g h x y)
+    (Ns : ℕ) (ωs : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (α → ℂ) → α → ℂ) (hgrps : ∀ F : α → ℂ, ∀ g h γ : ((ℂ → ℝ) → ℕ → ℕ → ℂ), ∀ x y : ℕ, Jm F (cmko.rmul Ns g γ) h x y = Jm (ωs γ F) g h x y)
+    (Φ : α → ℂ) (ν ν2 : ℂ) (kk : ℕ) (rs : α → ℕ) (hJ : J e = Jm Φ) (hQ : Q e = chtr.th (complex.of_real (q : ℝ)) ν kk)
+    (hl : complex.mul (lam e) ν2 = complex.mul (cpow_nat (complex.of_real (q : ℝ)) kk) ν)
+    (hst : ∀ i < K, st i = cshv.sg (complex.of_real (q : ℝ)) complex.one i) (d : ℕ) (enc uenc : ℕ → ℕ → ℕ)
+    (henc : ∀ i < K, (∀ t < Mt i, enc i t < q ^ (d * d) ∧ cshv.sc q d i (enc i t)) ∧ (∀ c < q ^ (d * d), cshv.sc q d i c → uenc i c < Mt i ∧ enc i (uenc i c) = c) ∧ (∀ t < Mt i, uenc i (enc i t) = t))
+    (Vp : α → ℕ → ℕ → ℕ) (hVp : ∀ p : α, fsub.is_canon q d (Vp p)) (hdim : ∀ p : α, fsub.dim d (Vp p) = kk + rs p)
+    (hcrit : ∀ i < K, ∀ t < Mt i, ∀ p : α, ωt (βt i t) Φ p = (if cshv.inside q fadd fmul d (Vp p) (fmat.decode q d (enc i t)) then complex.mul (cpow_nat ν i) (Φ p) else complex.zero))
+    (Ms : ℕ → ℕ) (γs : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ss : ℕ → ℂ) (hss : ∀ b < K, ss b = cshv.sg (complex.of_real (q : ℝ)) complex.one b)
+    (ds : ℕ) (encs uencs : ℕ → ℕ → ℕ)
+    (hencs : ∀ b < K, (∀ t < Ms b, encs b t < q ^ (ds * ds) ∧ cshv.sc q ds b (encs b t)) ∧ (∀ c < q ^ (ds * ds), cshv.sc q ds b c → uencs b c < Ms b ∧ encs b (uencs b c) = c) ∧ (∀ t < Ms b, uencs b (encs b t) = t))
+    (Vs : α → ℕ → ℕ → ℕ) (hVs : ∀ p : α, fsub.is_canon q ds (Vs p)) (hdims : ∀ p : α, fsub.dim ds (Vs p) = rs p)
+    (hcrits : ∀ b < K, ∀ t < Ms b, ∀ p : α, ωs (γs b t) Φ p = (if cshv.inside q fadd fmul ds (Vs p) (fmat.decode q ds (encs b t)) then complex.mul (cpow_nat ν2 b) (Φ p) else complex.zero))
+    (σs : ℕ → ℕ → ℕ → ℕ) (Ws : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hAs : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, A e b F k y = complex.mul (ss b) (cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y))
+    (σ2 τ ik it : ℕ → ℕ → ℕ → ℕ) (W2 : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hseq : ∀ b < K, ∀ l < C (e + 1), ∀ a < D (e + 1), ∀ k < C e, ∀ t < Ms b, ∀ z < D e,
+      Jm Φ (cmko.rmul Ns (R e k) (γs b t)) (R (e + 1) l) a z = cmat.mul (D e) (Jm Φ (R e (σ2 b k t)) (R (e + 1) l)) (W2 b k t) a z)
+    (hp : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σ2 b k t < C e ∧ τ b k t < Ms b) (hi : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ik b k t < C e ∧ it b k t < Ms b)
+    (hlr : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ik b (σ2 b k t) (τ b k t) = k ∧ it b (σ2 b k t) (τ b k t) = t)
+    (hr : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σ2 b (ik b k t) (it b k t) = k ∧ τ b (ik b k t) (it b k t) = t)
+    (hback : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σs b (σ2 b k t) (τ b k t) = k)
+    (hwt : ∀ b < K, ∀ k < C e, ∀ t < Ms b, ∀ y < D e, ∀ z < D e,
+      complex.mul (ctch.wt (aut e k)) (W2 b k t y z) = complex.mul (ctch.wt (aut e (σ2 b k t))) (Ws b (σ2 b k t) (τ b k t) y z)) :
+    chtr.stage D C aut R J A Q lam K e
+  have hdims0 : ∀ p : α, fsub.dim ds (Vs p) = 0 + rs p
+    intro p
+    rw [hdims p]
+    omega
+  have hv0 := cshv.vac_of_residue q fadd fneg fmul finv hf ds ωs Φ ν2 0 rs K Ms γs ss hss encs uencs hencs Vs hVs hdims0 hcrits
+  have hvacs : ∀ b < K, ∀ p : α, complex.mul (ss b) (csum (Ms b) (fun t => ωs (γs b t) Φ p)) = complex.mul (chtr.th (complex.of_real (q : ℝ)) ν2 (rs p) b) (Φ p)
+    intro b hb p
+    have e0 : 0 + rs p = rs p := by omega
+    have v := hv0 b hb p
+    rw [e0] at v
+    exact v
+  have hadj := cshv.adj D C aut R J A e Jm hlin Ns ωs hgrps Φ (complex.of_real (q : ℝ)) ν2 rs K Ms γs ss hvacs hJ σs Ws hAs σ2 τ ik it W2 hseq hp hi hlr hr hback hwt
+  exact cshv.stage_of_residue q fadd fneg fmul finv hf D C aut R J A Q lam K e Nt Mt σt Wt βt st hA heq Jm hlin ωt hgrp Φ ν ν2 kk rs hJ hQ hl hst d enc uenc henc Vp hVp hdim hcrit hadj
+
+#axioms cshv.th_qb
+#axioms cshv.th_split
+#axioms cshv.qb_pascal2
+#axioms cshv.vacuum_coeff
+#axioms cshv.vacuum_eval
+#axioms cshv.loc
+#axioms cshv.js_moved
+#axioms cshv.vac_of_cosets
+#axioms cshv.stage_of_vacuum
+#axioms cshv.masked_count
+#axioms cshv.count_piv_gen
+#axioms cshv.count_free_gen
+#axioms cshv.nsub_eq
+#axioms cshv.code_of_subspace
+#axioms cshv.code_unique
+#axioms cshv.subspace_count
+#axioms cshv.mem_piv
+#axioms cshv.mem_free
+#axioms cshv.rsub_eq
+#axioms cshv.subspace_count_in
+#axioms cshv.vac_of_residue
+#axioms cshv.stage_of_residue
+#axioms cshv.csum2_bij
+#axioms cshv.adj_of_pairing
+#axioms cshv.adj
+#axioms cshv.stage_full

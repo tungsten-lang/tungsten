@@ -1,0 +1,34 @@
+-- Pointwise tests by the integral lattice detect eventual integrality.
+import modular.finite_uniform_pairing
+import modular.finite_cm_duality
+
++ finlim.vector.dual (N0 d s m : ℕ) (par : cm_params N0 d)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (vec : finlim.vector d (cm_N1 N0 s) m X) :
+    (∃ J : ℕ, ∀ n : ℕ, J<n → cm_adelic.integral_at cfin_place m (X n)) ↔
+      (∀ y, csdr.rep_pt d (cm_N1 N0 s) m y → cm_adelic.integral_at cfin_place m y →
+        ∃ K : ℕ, ∀ n : ℕ, K<n → cm_adelic.pairing d (cm_N1 N0 s) m (X n) y=complex.one)
+  constructor
+  · intro h y ry iy; obtain ⟨J,f⟩ := h
+    refine ⟨J,?_⟩; intro n hn
+    exact (cm_adelic.self_dual N0 d s m par (X n) (finlim.rep _ _ _ _ vec n)).mp (f n hn) y ry iy
+  intro h
+  obtain ⟨J,stable⟩ := finlim.uniform_bichar d _ m (ctf.field_ok_of_params N0 d s par) X vec
+  refine ⟨J,?_⟩; intro n hn
+  apply (cm_adelic.self_dual N0 d s m par (X n) (finlim.rep _ _ _ _ vec n)).mpr
+  intro y ry iy
+  obtain ⟨K,p⟩ := h y ry iy
+  have e := p (n+(K+1)) (by omega)
+  unfold cm_adelic.pairing at e ⊢
+  rw [stable n hn (K+1) y iy]; exact e
+
++ frame_ring.square_reflects (E : ℂ → Prop) (n : ℕ) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (left : frame_ring.matrix E n n B)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (frame_ring.prod n A B w) cmat.id)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (small : cm_adelic.integral_at cfin_place n (clus.mv n A x)) :
+    cm_adelic.integral_at cfin_place n x
+  have u := fher.mv_int _ n n B left _ small
+  rw [fher.mv_mul] at u
+  intro w fw i hi
+  have id := cmat.right_inverse_of_left n (B w) (A w) (inv w fw)
+  rw [←fher.mv_id n (frame_ring.prod n B A) x w id i hi]
+  exact u w fw i hi

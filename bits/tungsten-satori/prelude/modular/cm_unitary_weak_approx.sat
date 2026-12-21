@@ -1,0 +1,1054 @@
+-- Weak approximation above p for the unitary group of E = cm_field d N1 (Theorem A gap map, K2;
+-- Lean `exists_mul_mem_integralAbove`, Lib/Adelic/AutomorphicForms/PAdicGauge.lean:88, and the Cayley
+-- transform route of Lib/Adelic/Unitary/WeakApproximation.lean), stated directly at the finite places.
+--
+-- Setting.  Places are absolute values w on ℂ with `cpadic_place p w`; "the same place of E" is
+-- `cnf_same E`; w̄ = `cm_conj_place w`.  A finite-adelic unitary point g is given above p by matrices over
+-- E, coherent in the place of E, with g(w̄)† g(w) = 1 (the relation of `cm_adelic.left_unitary`).
+--
+-- This module proves:
+--   * MAIN `cuwa.exists_mul_int_above`: for such g and an invertible coherent matrix family D over E
+--     above p there is γ ∈ M_n(E) with γ†γ = 1 (`cmat.is_unitary n cmat.id γ`) such that γ g(w) and
+--     D(w) γ g(w) D(w)⁻¹ are in GL_n(𝓞_w) (`cmat.is_val_gl w n`) at every place w above p;
+--     `cuwa.exists_mul_int_above_rep`: the same for represented g, D with `cm_adelic.left_unitary n g`.
+--   * Route.  A unitary scalar c ∈ E small at an auxiliary place (z/z̄ for z = 2 + √-d, `cuwa.small_unitary`)
+--     makes det(1 + c h_w) ≠ 0 for h_w = g(w̄)† = g(w)⁻¹ (`cuwa.choose_c`).  The Cayley transforms
+--     Y_w = C(c h_w) = (1 - c h_w)(1 + c h_w)⁻¹ satisfy Y_w̄† = -Y_w (`cuwa.cayley_adj`), so one matrix B over E
+--     close to Y_w at all places above p (`cuwa.approx`, from `cnf.approx_residues`) has skew-Hermitian
+--     part u = (B - B†)/2 close to every Y_w.  γ = c̄ C(u) is unitary (`cuwa.cayley_unitary`) and
+--     γ g(w) = 1 - c̄ (1 + c h_w)(Δ K) g(w) with Δ small (`cuwa.local_identity`, `cuwa.local`).
+--   * Reusable tools: `cuwa.gl_of_small` (1 + F ∈ GL_n(𝓞_w) when every entry of F has w < 1),
+--     `cuwa.places_above` (a finite list of places representing all places of E above p),
+--     `cuwa.bound_at`/`cuwa.bound_by` (uniform bounds for coherent families), Cayley-transform algebra.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.finite_unitary_sources
+import modular.determinant_frequency_gauss
+import modular.cm_compact_character
+import modular.cm_left_packet_orbit
+import modular.cm_packet_conductor
+import modular.cm_matrix_reindex
+import number_theory.padic_places_exist
+import number_theory.nf_integers
+import number_theory.cm_recip_rat
+import analysis.cm_theta_products
+
+-- ====================================================================================
+-- SECTION 1: ENTRYWISE MATRIX ALGEBRA
+-- ====================================================================================
+
+-> cuwa.madd (A B : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.add (A i j) (B i j)
+-> cuwa.msub (A B : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.sub (A i j) (B i j)
+
++ cuwa.mul_add_l (n : ℕ) (A B C : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n (cuwa.madd A B) C i j = complex.add (cmat.mul n A C i j) (cmat.mul n B C i j)
+  unfold cmat.mul cuwa.madd; rw [← csum.add]; apply csum.congr; intro k hk; ring
+
++ cuwa.mul_add_r (n : ℕ) (A B C : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n A (cuwa.madd B C) i j = complex.add (cmat.mul n A B i j) (cmat.mul n A C i j)
+  unfold cmat.mul cuwa.madd; rw [← csum.add]; apply csum.congr; intro k hk; ring
+
++ cuwa.mul_sub_l (n : ℕ) (A B C : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n (cuwa.msub A B) C i j = complex.sub (cmat.mul n A C i j) (cmat.mul n B C i j)
+  unfold cmat.mul cuwa.msub; rw [← csum.sub]; apply csum.congr; intro k hk; ring
+
++ cuwa.mul_sub_r (n : ℕ) (A B C : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n A (cuwa.msub B C) i j = complex.sub (cmat.mul n A B i j) (cmat.mul n A C i j)
+  unfold cmat.mul cuwa.msub; rw [← csum.sub]; apply csum.congr; intro k hk; ring
+
++ cuwa.mul_sc_l (n : ℕ) (a : ℂ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n (cmat.scalar_multiple a A) B i j = complex.mul a (cmat.mul n A B i j)
+  unfold cmat.mul cmat.scalar_multiple; rw [← csum.scale_left]; apply csum.congr; intro k hk; ring
+
++ cuwa.mul_sc_r (n : ℕ) (a : ℂ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n A (cmat.scalar_multiple a B) i j = complex.mul a (cmat.mul n A B i j)
+  unfold cmat.mul cmat.scalar_multiple; rw [← csum.scale_left]; apply csum.congr; intro k hk; ring
+
+-- (1 + u)(1 - u) = (1 - u)(1 + u).
++ cuwa.commute (n : ℕ) (u : ℕ → ℕ → ℂ) :
+    cmat.eq_on n (cmat.mul n (cuwa.madd cmat.id u) (cuwa.msub cmat.id u)) (cmat.mul n (cuwa.msub cmat.id u) (cuwa.madd cmat.id u))
+  intro i ii j jj
+  rw [cuwa.mul_add_l n cmat.id u (cuwa.msub cmat.id u) i j, cuwa.mul_sub_l n cmat.id u (cuwa.madd cmat.id u) i j]
+  rw [cuwa.mul_sub_r n u cmat.id u i j, cuwa.mul_add_r n u cmat.id u i j]
+  rw [cmat.mul_id_left n (cuwa.msub cmat.id u) i j ii, cmat.mul_id_left n (cuwa.madd cmat.id u) i j ii, cmat.mul_id_right n u i j jj]
+  unfold cuwa.madd cuwa.msub; ring
+
+#axioms cuwa.commute
+
+-- ====================================================================================
+-- SECTION 2: VALUATION TOOLS
+-- ====================================================================================
+
+-- A matrix congruent to 1 modulo the maximal ideal of `w` is in GL_n of the integers at `w`.
++ cuwa.gl_of_small (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (n : ℕ) (F : ℕ → ℕ → ℂ)
+    (small : ∀ i<n, ∀ j<n, w (F i j) < 1) : cmat.is_val_gl w n (cuwa.madd cmat.id F)
+  have hv := cpadic_place.ultrametric p w pw
+  have hid := cmat.is_val_int_id w hv n
+  have ints : cmat.is_val_int w n (cuwa.madd cmat.id F)
+    intro i ii j jj; unfold cuwa.madd
+    have a1 := hid i ii j jj
+    have a2 := small i ii j jj
+    exact nfres.add_le p w pw (cmat.id i j) (F i j) 1 a1 (by linarith)
+  have near : ∀ i<n, ∀ j<n, nfres.cong w (cuwa.madd cmat.id F i j) (cmat.id i j)
+    intro i ii j jj; unfold nfres.cong cuwa.madd
+    have e : complex.sub (complex.add (cmat.id i j) (F i j)) (cmat.id i j) = F i j := by ring
+    rw [e]; exact small i ii j jj
+  have det := nfres.cong.det p w pw n (cuwa.madd cmat.id F) cmat.id ints hid near
+  rw [cmat.det_id] at det
+  unfold nfres.cong at det
+  have unit := nfapx.unit_near_one p w pw (cmat.det n (cuwa.madd cmat.id F)) det
+  exact cmat.is_val_gl_of_unit_det p w pw n (cuwa.madd cmat.id F) ints unit
+
+#axioms cuwa.gl_of_small
+
+-- Finitely many reals are bounded by a common `R ≥ 1`.
++ cuwa.fin_bound1 (M : ℕ) (f : ℕ → ℝ) : ∃ R : ℝ, 1 ≤ R ∧ ∀ j<M, f j ≤ R
+  induction M with k ih
+  · exact ⟨1, by linarith, by intro j jj; omega⟩
+  · obtain ⟨R, hR, hb⟩ := ih
+    rw [succ_eq_add_one.nat]
+    by_cases le : f k ≤ R
+    · refine ⟨R, hR, ?_⟩; intro j jj
+      by_cases lt : j<k
+      · exact hb j lt
+      · have e : j = k := by omega
+        rw [e]; exact le
+    · refine ⟨f k, by linarith, ?_⟩; intro j jj
+      by_cases lt : j<k
+      · have c := hb j lt; linarith
+      · have e : j = k := by omega
+        rw [e]; linarith
+
++ cuwa.fin_bound2 (M n : ℕ) (f : ℕ → ℕ → ℝ) : ∃ R : ℝ, 1 ≤ R ∧ ∀ j<M, ∀ a<n, f j a ≤ R
+  induction M with k ih
+  · exact ⟨1, by linarith, by intro j jj; omega⟩
+  · obtain ⟨R, hR, hb⟩ := ih
+    obtain ⟨S, hS, hs⟩ := cuwa.fin_bound1 n (f k)
+    rw [succ_eq_add_one.nat]
+    refine ⟨R + S, by linarith, ?_⟩; intro j jj a aa
+    by_cases lt : j<k
+    · have c := hb j lt a aa; linarith
+    · have e : j = k := by omega
+      rw [e]; have c := hs a aa; linarith
+
++ cuwa.fin_bound3 (M n m : ℕ) (f : ℕ → ℕ → ℕ → ℝ) : ∃ R : ℝ, 1 ≤ R ∧ ∀ j<M, ∀ a<n, ∀ b<m, f j a b ≤ R
+  induction M with k ih
+  · exact ⟨1, by linarith, by intro j jj; omega⟩
+  · obtain ⟨R, hR, hb⟩ := ih
+    obtain ⟨S, hS, hs⟩ := cuwa.fin_bound2 n m (f k)
+    rw [succ_eq_add_one.nat]
+    refine ⟨R + S, by linarith, ?_⟩; intro j jj a aa b bb
+    by_cases lt : j<k
+    · have c := hb j lt a aa b bb; linarith
+    · have e : j = k := by omega
+      rw [e]; have c := hs a aa b bb; linarith
+
+-- Two absolute values that agree on a subfield of ℂ lie above the same prime.
++ cuwa.same_prime (E : ℂ → Prop) (hE : csubfield E) (p l : ℕ) (v w : ℂ → ℝ) (hv : cpadic_place p v)
+    (hw : cpadic_place l w) (same : cnf_same E v w) : l = p
+  by_contra hne
+  have hp2 : 2 ≤ p := hv.1.1
+  have hl2 : 2 ≤ l := hw.1.1
+  have hnd : ¬ (l ∣ p)
+    intro hd
+    exact hne (is_prime_nat.eq_of_dvd l p hw.1 hv.1 hd)
+  have hb := cpadic_place.nat_unit l w hw p (by omega) hnd
+  have hs := same (complex.of_real (p : ℝ)) (csubfield.of_nat_mem E hE p)
+  have ha := nfapx.val_prime p v hv
+  rw [hs, hb] at ha
+  have hc := (cast_lt.real 1 p).mpr (by omega)
+  simp at hc
+  linarith
+
+-- A finite list of places above `p` representing every place of `E` above `p`.
+prop_structure cuwa.cover (E : ℂ → Prop) (p M : ℕ) (w : ℕ → ℂ → ℝ) :=
+  places : ∀ j<M, cpadic_place p (w j)
+  covers : ∀ v : ℂ → ℝ, cpadic_place p v → ∃ j<M, cnf_same E v (w j)
+
++ cuwa.places_above (d N p : ℕ) (ok : ctp.field_ok d N) (hp : is_prime_nat p) :
+    ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), cuwa.cover (cm_field d N) p M w
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨M, l, w, places, cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) (cm_field.norm_data d N ok.prime ok.d4 ok.N1_pos ok.not_dvd) p
+  obtain ⟨v0, hv0⟩ := cpadic_place.exists p hp
+  set w' := fun j => if cpadic_place p (w j) then w j else v0 with hw'
+  have at_j : ∀ j : ℕ, cpadic_place p (w j) → w' j = w j := by intro j hj; rw [hw']; simp only [if_pos hj]
+  refine ⟨M, w', ?_, ?_⟩
+  · intro j jj
+    by_cases hj : cpadic_place p (w j)
+    · rw [at_j j hj]; exact hj
+    · have e : w' j = v0 := by rw [hw']; simp only [if_neg hj]
+      rw [e]; exact hv0
+  · intro v hv
+    obtain ⟨j, jj, same⟩ := cover p v (by omega) hv
+    have e := cuwa.same_prime (cm_field d N) nf.1 p (l j) v (w j) hv (places j jj) same
+    have hj : cpadic_place p (w j) := by rw [← e]; exact places j jj
+    refine ⟨j, jj, ?_⟩; rw [at_j j hj]; exact same
+
+#axioms cuwa.places_above
+
+-- ====================================================================================
+-- SECTION 3: UNIFORM BOUNDS FOR FAMILIES ABOVE p
+-- ====================================================================================
+
+-- A coherent `E`-valued family of matrices at the places above `p` is bounded at its own place ...
++ cuwa.bound_at (E : ℂ → Prop) (p M : ℕ) (w : ℕ → ℂ → ℝ) (cov : cuwa.cover E p M w) (n : ℕ)
+    (F : (ℂ → ℝ) → ℕ → ℕ → ℂ) (fE : ∀ v : ℂ → ℝ, cpadic_place p v → ∀ a<n, ∀ b<n, E (F v a b))
+    (fc : ∀ v v' : ℂ → ℝ, cpadic_place p v → cpadic_place p v' → cnf_same E v v' → ∀ a<n, ∀ b<n, F v a b = F v' a b) :
+    ∃ R : ℝ, 1 ≤ R ∧ ∀ v : ℂ → ℝ, cpadic_place p v → ∀ a<n, ∀ b<n, v (F v a b) ≤ R
+  obtain ⟨R, hR, hb⟩ := cuwa.fin_bound3 M n n (fun j a b => w j (F (w j) a b))
+  refine ⟨R, hR, ?_⟩; intro v hv a aa b bb
+  obtain ⟨j, jj, same⟩ := cov.covers v hv
+  have e1 := same (F v a b) (fE v hv a aa b bb)
+  have e2 := fc v (w j) hv (cov.places j jj) same a aa b bb
+  have hj := hb j jj a aa b bb
+  rw [e1, e2]; exact hj
+
+-- ... and at any fixed absolute value `nu`.
++ cuwa.bound_by (E : ℂ → Prop) (p M : ℕ) (w : ℕ → ℂ → ℝ) (cov : cuwa.cover E p M w) (n : ℕ)
+    (F : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (fc : ∀ v v' : ℂ → ℝ, cpadic_place p v → cpadic_place p v' → cnf_same E v v' → ∀ a<n, ∀ b<n, F v a b = F v' a b)
+    (nu : ℂ → ℝ) : ∃ R : ℝ, 1 ≤ R ∧ ∀ v : ℂ → ℝ, cpadic_place p v → ∀ a<n, ∀ b<n, nu (F v a b) ≤ R
+  obtain ⟨R, hR, hb⟩ := cuwa.fin_bound3 M n n (fun j a b => nu (F (w j) a b))
+  refine ⟨R, hR, ?_⟩; intro v hv a aa b bb
+  obtain ⟨j, jj, same⟩ := cov.covers v hv
+  have e2 := fc v (w j) hv (cov.places j jj) same a aa b bb
+  have hj := hb j jj a aa b bb
+  rw [e2]; exact hj
+
+#axioms cuwa.bound_at
+#axioms cuwa.bound_by
+
+-- ====================================================================================
+-- SECTION 4: A UNITARY SCALAR THAT IS SMALL AT SOME FINITE PLACE
+-- ====================================================================================
+
++ cuwa.ratio_unitary (a : ℂ) (ha : a ≠ complex.zero) :
+    complex.mul (complex.mul a (complex.inv (complex.conj a))) (complex.conj (complex.mul a (complex.inv (complex.conj a)))) = complex.one
+  have hb := complex.conj_ne_zero a ha
+  rw [complex.conj_mul, complex.conj_inv (complex.conj a) hb, complex.conj_conj]
+  have e : complex.mul (complex.mul a (complex.inv (complex.conj a))) (complex.mul (complex.conj a) (complex.inv a)) = complex.mul (complex.mul a (complex.inv a)) (complex.mul (complex.conj a) (complex.inv (complex.conj a))) := by ring
+  rw [e, complex.mul_inv_cancel a ha, complex.mul_inv_cancel (complex.conj a) hb, complex.mul_one]
+
+-- With z = 2 + √-d (z z̄ = 4 + d, z + z̄ = 4) and a place v above a prime q ∣ 4 + d, one of z/z̄, z̄/z
+-- is small at v.
++ cuwa.small_unitary (d N : ℕ) (ok : ctp.field_ok d N) :
+    ∃ (c : ℂ) (q : ℕ) (v : ℂ → ℝ), cm_field d N c ∧ complex.mul c (complex.conj c) = complex.one ∧ cpadic_place q v ∧ v c < 1
+  have hE := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  set s := quad_sqrt_neg d with hs
+  set two := cmat.nat_entry 2 with htwo
+  set z := complex.add two s with hz
+  have ctwo : complex.conj two = two := by rw [htwo]; unfold cmat.nat_entry; rw [complex.conj_of_real]
+  have hconj : complex.conj z = complex.sub two s
+    rw [hz, complex.conj_add, ctwo, hs, quad_sqrt_neg.conj]; ring
+  have hnorm : complex.mul z (complex.conj z) = complex.of_real ((4 + d : ℕ) : ℝ)
+    rw [hconj]
+    have e : complex.mul z (complex.sub two s) = complex.sub (complex.mul two two) (complex.mul s s) := by rw [hz]; ring
+    rw [e, hs, quad_sqrt_neg.sq, htwo]; unfold cmat.nat_entry; rw [cast_add.real]
+    apply complex.ext <;> simp <;> ring
+  obtain ⟨q, m, hq, hqm, hm1, hmlt⟩ := cmrr.prime_factor (4 + d) (by omega)
+  have hq2 : q ≠ 2
+    intro e; rw [e] at hqm; have d4 := ok.d4; omega
+  have qpos : 0 < q := by have h2 := hq.1; omega
+  have hqd : q ∣ 4 + d := (dvd.iff_exists q (4 + d) qpos).mpr ⟨m, hqm⟩
+  obtain ⟨v, hv⟩ := cpadic_place.exists q hq
+  have v2 : v two = 1 := by rw [htwo, cpadic_place.two_radius q v hv, if_neg hq2]
+  have sq : v s * v s ≤ 1
+    rw [← cpadic_place.mul q v hv s s, hs, quad_sqrt_neg.sq, cpadic_place.neg_val q v hv]
+    exact cpadic_place.nat_le_one q v hv d
+  have vs0 := cpadic_place.nonneg q v hv s
+  have vs : v s ≤ 1 := by nlinarith
+  have vz : v z ≤ 1 := by rw [hz]; exact nfres.add_le q v hv two s 1 (by linarith) vs
+  have vzb : v (complex.conj z) ≤ 1 := by rw [hconj]; exact nfres.sub_le q v hv two s 1 (by linarith) vs
+  have vprod : v z * v (complex.conj z) < 1
+    rw [← cpadic_place.mul q v hv z (complex.conj z), hnorm]
+    rw [hqm, cpadic_place.nat_mul q v hv q m]
+    have le := cpadic_place.nat_le_one q v hv m
+    have vq := nfapx.val_prime q v hv
+    have q2 : (2 : ℝ) ≤ (q : ℝ) := by have h2 := (cast_le.real 2 q).mpr hq.1; simp at h2; linarith
+    have vq0 := cpadic_place.nonneg q v hv (complex.of_real (q : ℝ))
+    nlinarith
+  have vsum : v (complex.add z (complex.conj z)) = 1
+    have e : complex.add z (complex.conj z) = complex.mul two two
+      rw [hconj, hz, htwo]; unfold cmat.nat_entry; apply complex.ext <;> simp <;> norm_num
+    rw [e, cpadic_place.mul q v hv, v2]; ring
+  have z0 : z ≠ complex.zero
+    intro h; rw [h, complex.zero_mul] at hnorm
+    exact complex.of_real_nat_ne_zero (4 + d) (by omega) hnorm.symm
+  have zb0 := complex.conj_ne_zero z z0
+  have hzE : cm_field d N z
+    apply cm_field.of_quad d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+    have c2 : crat two := by rw [htwo]; unfold cmat.nat_entry; exact crat.of_nat 2
+    refine ⟨two, complex.one, c2, crat.one, ?_⟩
+    rw [hz, complex.one_mul, hs]
+  have hzbE := cm_field.conj_closed d N ok.prime ok.d4 ok.N1_pos ok.not_dvd z hzE
+  by_cases hlt : v z < 1
+  · have hb : v (complex.conj z) = 1
+      by_contra hne
+      have hlt2 : v (complex.conj z) < 1 := by
+        have h3 : v (complex.conj z) ≠ 1 := hne
+        exact lt_of_le_of_ne.real (v (complex.conj z)) 1 vzb h3
+      have hm := cpadic_place.add_le_max q v hv z (complex.conj z)
+      have hm2 := max_lt.real (v z) (v (complex.conj z)) 1 hlt hlt2
+      linarith
+    refine ⟨complex.mul z (complex.inv (complex.conj z)), q, v, hE.1.2.2.2.2 _ _ hzE (hE.2 _ hzbE zb0), cuwa.ratio_unitary z z0, hv, ?_⟩
+    rw [cpadic_place.mul q v hv, cpadic_place.inv q v hv _ zb0, hb]
+    have e : v z * (1 / 1) = v z := by ring
+    rw [e]; exact hlt
+  · have hz1 : v z = 1 := by linarith
+    have hlt2 : v (complex.conj z) < 1 := by rw [hz1] at vprod; linarith
+    have hccE : cm_field d N (complex.conj (complex.conj z)) := by rw [complex.conj_conj]; exact hzE
+    have ccz0 : complex.conj (complex.conj z) ≠ complex.zero := by rw [complex.conj_conj]; exact z0
+    refine ⟨complex.mul (complex.conj z) (complex.inv (complex.conj (complex.conj z))), q, v, hE.1.2.2.2.2 _ _ hzbE (hE.2 _ hccE ccz0), cuwa.ratio_unitary (complex.conj z) zb0, hv, ?_⟩
+    rw [cpadic_place.mul q v hv, cpadic_place.inv q v hv _ ccz0, complex.conj_conj, hz1]
+    have e : v (complex.conj z) * (1 / 1) = v (complex.conj z) := by ring
+    rw [e]; exact hlt2
+
+#axioms cuwa.small_unitary
+
+-- ====================================================================================
+-- SECTION 5: THE CAYLEY TRANSFORM
+-- ====================================================================================
+
+-- `cuwa.cayley n X = (1 - X)(1 + X)⁻¹`.
+-> cuwa.cayley (n : ℕ) (X : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  cmat.mul n (cuwa.msub cmat.id X) (cmat.inv n (cuwa.madd cmat.id X)) i j
+
++ cuwa.cayley_eq (n : ℕ) (X : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cuwa.cayley n X i j = cmat.mul n (cuwa.msub cmat.id X) (cmat.inv n (cuwa.madd cmat.id X)) i j
+  rfl
+
++ cuwa.half_double (a : ℂ) : complex.mul (complex.of_real (1/2)) (complex.add a a) = a
+  apply complex.ext <;> simp <;> ring
+
+-- C(X)(1 + X) = 1 - X.
++ cuwa.cayley_right (n : ℕ) (X : ℕ → ℕ → ℂ) (hdet : cmat.det n (cuwa.madd cmat.id X) ≠ complex.zero) :
+    cmat.eq_on n (cmat.mul n (cuwa.cayley n X) (cuwa.madd cmat.id X)) (cuwa.msub cmat.id X)
+  intro i ii j jj
+  rw [cmat.mul_congr_left n (cuwa.cayley n X) (cmat.mul n (cuwa.msub cmat.id X) (cmat.inv n (cuwa.madd cmat.id X))) (cuwa.madd cmat.id X) i j (fun k kk => cuwa.cayley_eq n X i k)]
+  rw [cmat.mul_assoc, cmat.mul_congr_right n (cuwa.msub cmat.id X) (cmat.mul n (cmat.inv n (cuwa.madd cmat.id X)) (cuwa.madd cmat.id X)) cmat.id i j (fun k kk => cmat.inv_mul_eq_id n (cuwa.madd cmat.id X) hdet k kk j jj)]
+  exact cmat.mul_id_right n (cuwa.msub cmat.id X) i j jj
+
+-- (1 + X) C(X) = 1 - X.
++ cuwa.cayley_left (n : ℕ) (X : ℕ → ℕ → ℂ) (hdet : cmat.det n (cuwa.madd cmat.id X) ≠ complex.zero) :
+    cmat.eq_on n (cmat.mul n (cuwa.madd cmat.id X) (cuwa.cayley n X)) (cuwa.msub cmat.id X)
+  intro i ii j jj
+  rw [cmat.mul_congr_right n (cuwa.madd cmat.id X) (cuwa.cayley n X) (cmat.mul n (cuwa.msub cmat.id X) (cmat.inv n (cuwa.madd cmat.id X))) i j (fun k kk => cuwa.cayley_eq n X k j)]
+  rw [← cmat.mul_assoc, cmat.mul_congr_left n (cmat.mul n (cuwa.madd cmat.id X) (cuwa.msub cmat.id X)) (cmat.mul n (cuwa.msub cmat.id X) (cuwa.madd cmat.id X)) (cmat.inv n (cuwa.madd cmat.id X)) i j (fun k kk => cuwa.commute n X i ii k kk)]
+  rw [cmat.mul_assoc, cmat.mul_congr_right n (cuwa.msub cmat.id X) (cmat.mul n (cuwa.madd cmat.id X) (cmat.inv n (cuwa.madd cmat.id X))) cmat.id i j (fun k kk => cmat.mul_inv_eq_id n (cuwa.madd cmat.id X) hdet k kk j jj)]
+  exact cmat.mul_id_right n (cuwa.msub cmat.id X) i j jj
+
+-- (1 + C(X)) · ½(1 + X) = 1.
++ cuwa.cayley_half (n : ℕ) (X : ℕ → ℕ → ℂ) (hdet : cmat.det n (cuwa.madd cmat.id X) ≠ complex.zero) :
+    cmat.eq_on n (cmat.mul n (cuwa.madd cmat.id (cuwa.cayley n X)) (cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id X))) cmat.id
+  intro i ii j jj
+  rw [cuwa.mul_sc_r, cuwa.mul_add_l, cmat.mul_id_left n (cuwa.madd cmat.id X) i j ii, cuwa.cayley_right n X hdet i ii j jj]
+  unfold cuwa.madd cuwa.msub
+  have e : complex.add (complex.add (cmat.id i j) (X i j)) (complex.sub (cmat.id i j) (X i j)) = complex.add (cmat.id i j) (cmat.id i j) := by ring
+  rw [e]; exact cuwa.half_double (cmat.id i j)
+
+-- (1 - C(X)) · ½(1 + X) = X.
++ cuwa.cayley_sub_half (n : ℕ) (X : ℕ → ℕ → ℂ) (hdet : cmat.det n (cuwa.madd cmat.id X) ≠ complex.zero) :
+    cmat.eq_on n (cmat.mul n (cuwa.msub cmat.id (cuwa.cayley n X)) (cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id X))) X
+  intro i ii j jj
+  rw [cuwa.mul_sc_r, cuwa.mul_sub_l, cmat.mul_id_left n (cuwa.madd cmat.id X) i j ii, cuwa.cayley_right n X hdet i ii j jj]
+  unfold cuwa.madd cuwa.msub
+  have e : complex.sub (complex.add (cmat.id i j) (X i j)) (complex.sub (cmat.id i j) (X i j)) = complex.add (X i j) (X i j) := by ring
+  rw [e]; exact cuwa.half_double (X i j)
+
+-- If X · Xb† = 1 then C(Xb)† = -C(X).
++ cuwa.cayley_adj (n : ℕ) (X Xb : ℕ → ℕ → ℂ) (hd : cmat.det n (cuwa.madd cmat.id X) ≠ complex.zero)
+    (hdb : cmat.det n (cuwa.madd cmat.id Xb) ≠ complex.zero) (hinv : cmat.eq_on n (cmat.mul n X (cmat.adj Xb)) cmat.id) :
+    ∀ i<n, ∀ j<n, cmat.adj (cuwa.cayley n Xb) i j = complex.neg (cuwa.cayley n X i j)
+  have h1 := cuwa.cayley_right n Xb hdb
+  have h2 : ∀ i<n, ∀ j<n, cmat.mul n (cuwa.madd cmat.id (cmat.adj Xb)) (cmat.adj (cuwa.cayley n Xb)) i j = cuwa.msub cmat.id (cmat.adj Xb) i j
+    intro i ii j jj
+    have pt : ∀ k<n, cuwa.madd cmat.id (cmat.adj Xb) i k = cmat.adj (cuwa.madd cmat.id Xb) i k
+      intro k kk
+      have ai := cmat.adj_id i k
+      have e1 : cuwa.madd cmat.id (cmat.adj Xb) i k = complex.add (cmat.id i k) (complex.conj (Xb k i)) := by rfl
+      have e2 : cmat.adj (cuwa.madd cmat.id Xb) i k = complex.add (complex.conj (cmat.id k i)) (complex.conj (Xb k i))
+        have e3 : cmat.adj (cuwa.madd cmat.id Xb) i k = complex.conj (complex.add (cmat.id k i) (Xb k i)) := by rfl
+        rw [e3, complex.conj_add]
+      have e4 : complex.conj (cmat.id k i) = cmat.id i k := ai
+      rw [e1, e2, e4]
+    rw [cmat.mul_congr_left n (cuwa.madd cmat.id (cmat.adj Xb)) (cmat.adj (cuwa.madd cmat.id Xb)) (cmat.adj (cuwa.cayley n Xb)) i j pt]
+    rw [← cmat.adj_mul n (cuwa.cayley n Xb) (cuwa.madd cmat.id Xb) i j]
+    have ex : cmat.adj (cmat.mul n (cuwa.cayley n Xb) (cuwa.madd cmat.id Xb)) i j = complex.conj (cmat.mul n (cuwa.cayley n Xb) (cuwa.madd cmat.id Xb) j i) := by rfl
+    rw [ex, h1 j jj i ii]
+    have e5 : cuwa.msub cmat.id Xb j i = complex.sub (cmat.id j i) (Xb j i) := by rfl
+    have e6 : cuwa.msub cmat.id (cmat.adj Xb) i j = complex.sub (cmat.id i j) (complex.conj (Xb j i)) := by rfl
+    have e7 : complex.conj (cmat.id j i) = cmat.id i j := cmat.adj_id i j
+    rw [e5, e6, complex.conj_sub, e7]
+  have h3 : ∀ i<n, ∀ j<n, cmat.mul n (cuwa.madd cmat.id X) (cmat.adj (cuwa.cayley n Xb)) i j = cuwa.msub X cmat.id i j
+    intro i ii j jj
+    have s1 := cmat.mul_congr_right n X (cmat.mul n (cuwa.madd cmat.id (cmat.adj Xb)) (cmat.adj (cuwa.cayley n Xb))) (cuwa.msub cmat.id (cmat.adj Xb)) i j (fun k kk => h2 k kk j jj)
+    have pt : ∀ k<n, cmat.mul n X (cuwa.madd cmat.id (cmat.adj Xb)) i k = cuwa.madd cmat.id X i k
+      intro k kk
+      rw [cuwa.mul_add_r, cmat.mul_id_right n X i k kk, hinv i ii k kk]; unfold cuwa.madd; ring
+    rw [← cmat.mul_assoc, cmat.mul_congr_left n (cmat.mul n X (cuwa.madd cmat.id (cmat.adj Xb))) (cuwa.madd cmat.id X) (cmat.adj (cuwa.cayley n Xb)) i j pt] at s1
+    rw [s1, cuwa.mul_sub_r, cmat.mul_id_right n X i j jj, hinv i ii j jj]; unfold cuwa.msub; trivial
+  have h4 := cuwa.cayley_left n X hd
+  intro i ii j jj
+  have s2 : cmat.mul n (cmat.mul n (cmat.inv n (cuwa.madd cmat.id X)) (cuwa.madd cmat.id X)) (cmat.adj (cuwa.cayley n Xb)) i j = cmat.adj (cuwa.cayley n Xb) i j
+    rw [cmat.mul_congr_left n (cmat.mul n (cmat.inv n (cuwa.madd cmat.id X)) (cuwa.madd cmat.id X)) cmat.id (cmat.adj (cuwa.cayley n Xb)) i j (fun k kk => cmat.inv_mul_eq_id n (cuwa.madd cmat.id X) hd i ii k kk)]
+    exact cmat.mul_id_left n (cmat.adj (cuwa.cayley n Xb)) i j ii
+  have s3 : cmat.mul n (cmat.mul n (cmat.inv n (cuwa.madd cmat.id X)) (cuwa.madd cmat.id X)) (cuwa.cayley n X) i j = cuwa.cayley n X i j
+    rw [cmat.mul_congr_left n (cmat.mul n (cmat.inv n (cuwa.madd cmat.id X)) (cuwa.madd cmat.id X)) cmat.id (cuwa.cayley n X) i j (fun k kk => cmat.inv_mul_eq_id n (cuwa.madd cmat.id X) hd i ii k kk)]
+    exact cmat.mul_id_left n (cuwa.cayley n X) i j ii
+  rw [← s2, ← s3, cmat.mul_assoc, cmat.mul_assoc]
+  rw [cmat.mul_congr_right n (cmat.inv n (cuwa.madd cmat.id X)) (cmat.mul n (cuwa.madd cmat.id X) (cmat.adj (cuwa.cayley n Xb))) (cuwa.msub X cmat.id) i j (fun k kk => h3 k kk j jj)]
+  rw [cmat.mul_congr_right n (cmat.inv n (cuwa.madd cmat.id X)) (cmat.mul n (cuwa.madd cmat.id X) (cuwa.cayley n X)) (cuwa.msub cmat.id X) i j (fun k kk => h4 k kk j jj)]
+  rw [cuwa.mul_sub_r, cuwa.mul_sub_r]; ring
+
+#axioms cuwa.cayley_half
+#axioms cuwa.cayley_sub_half
+#axioms cuwa.cayley_adj
+
+-- ====================================================================================
+-- SECTION 6: THE CAYLEY TRANSFORM OF A SKEW-HERMITIAN MATRIX IS UNITARY
+-- ====================================================================================
+
++ cuwa.cayley_unitary (n : ℕ) (u : ℕ → ℕ → ℂ) (c : ℂ) (hc : complex.mul c (complex.conj c) = complex.one)
+    (skew : ∀ i j : ℕ, cmat.adj u i j = complex.neg (u i j))
+    (hdet : cmat.det n (cuwa.madd cmat.id u) ≠ complex.zero) :
+    cmat.is_unitary n cmat.id (cmat.scalar_multiple (complex.conj c) (cuwa.cayley n u))
+  have hPV := cmat.mul_inv_eq_id n (cuwa.madd cmat.id u) hdet
+  -- the adjoint of 1 + u is 1 - u and vice versa
+  have adjP : ∀ i k : ℕ, cmat.adj (cuwa.madd cmat.id u) i k = cuwa.msub cmat.id u i k
+    intro i k
+    have e1 : cmat.adj (cuwa.madd cmat.id u) i k = complex.add (complex.conj (cmat.id k i)) (cmat.adj u i k)
+      have e2 : cmat.adj (cuwa.madd cmat.id u) i k = complex.conj (complex.add (cmat.id k i) (u k i)) := by rfl
+      have e3 : cmat.adj u i k = complex.conj (u k i) := by rfl
+      rw [e2, complex.conj_add, e3]
+    have e4 : complex.conj (cmat.id k i) = cmat.id i k := cmat.adj_id i k
+    have e5 : cuwa.msub cmat.id u i k = complex.sub (cmat.id i k) (u i k) := by rfl
+    rw [e1, e4, skew i k, e5]; ring
+  have adjM : ∀ i k : ℕ, cmat.adj (cuwa.msub cmat.id u) i k = cuwa.madd cmat.id u i k
+    intro i k
+    have e1 : cmat.adj (cuwa.msub cmat.id u) i k = complex.sub (complex.conj (cmat.id k i)) (cmat.adj u i k)
+      have e2 : cmat.adj (cuwa.msub cmat.id u) i k = complex.conj (complex.sub (cmat.id k i) (u k i)) := by rfl
+      have e3 : cmat.adj u i k = complex.conj (u k i) := by rfl
+      rw [e2, complex.conj_sub, e3]
+    have e4 : complex.conj (cmat.id k i) = cmat.id i k := cmat.adj_id i k
+    have e5 : cuwa.madd cmat.id u i k = complex.add (cmat.id i k) (u i k) := by rfl
+    rw [e1, e4, skew i k, e5]; ring
+  -- the adjoint of C(u) is V† (1 + u) with V = (1 + u)⁻¹
+  have adjG : ∀ i k : ℕ, cmat.adj (cuwa.cayley n u) i k = cmat.mul n (cmat.adj (cmat.inv n (cuwa.madd cmat.id u))) (cuwa.madd cmat.id u) i k
+    intro i k
+    have e1 : cmat.adj (cuwa.cayley n u) i k = cmat.adj (cmat.mul n (cuwa.msub cmat.id u) (cmat.inv n (cuwa.madd cmat.id u))) i k
+      have e2 : cmat.adj (cuwa.cayley n u) i k = complex.conj (cuwa.cayley n u k i) := by rfl
+      have e3 : cmat.adj (cmat.mul n (cuwa.msub cmat.id u) (cmat.inv n (cuwa.madd cmat.id u))) i k = complex.conj (cmat.mul n (cuwa.msub cmat.id u) (cmat.inv n (cuwa.madd cmat.id u)) k i) := by rfl
+      rw [e2, e3, cuwa.cayley_eq]
+    rw [e1, cmat.adj_mul]
+    exact cmat.mul_congr_right n (cmat.adj (cmat.inv n (cuwa.madd cmat.id u))) (cmat.adj (cuwa.msub cmat.id u)) (cuwa.madd cmat.id u) i k (fun t tt => adjM t k)
+  have core : ∀ i<n, ∀ j<n, cmat.mul n (cmat.adj (cuwa.cayley n u)) (cuwa.cayley n u) i j = cmat.id i j
+    intro i ii j jj
+    rw [cmat.mul_congr_left n (cmat.adj (cuwa.cayley n u)) (cmat.mul n (cmat.adj (cmat.inv n (cuwa.madd cmat.id u))) (cuwa.madd cmat.id u)) (cuwa.cayley n u) i j (fun k kk => adjG i k)]
+    rw [cmat.mul_congr_right n (cmat.mul n (cmat.adj (cmat.inv n (cuwa.madd cmat.id u))) (cuwa.madd cmat.id u)) (cuwa.cayley n u) (cmat.mul n (cuwa.msub cmat.id u) (cmat.inv n (cuwa.madd cmat.id u))) i j (fun k kk => cuwa.cayley_eq n u k j)]
+    rw [cmat.mul_assoc]
+    have step : ∀ k<n, cmat.mul n (cuwa.madd cmat.id u) (cmat.mul n (cuwa.msub cmat.id u) (cmat.inv n (cuwa.madd cmat.id u))) k j = cmat.mul n (cmat.adj (cuwa.madd cmat.id u)) cmat.id k j
+      intro k kk
+      rw [← cmat.mul_assoc, cmat.mul_congr_left n (cmat.mul n (cuwa.madd cmat.id u) (cuwa.msub cmat.id u)) (cmat.mul n (cuwa.msub cmat.id u) (cuwa.madd cmat.id u)) (cmat.inv n (cuwa.madd cmat.id u)) k j (fun t tt => cuwa.commute n u k kk t tt)]
+      rw [cmat.mul_assoc, cmat.mul_congr_right n (cuwa.msub cmat.id u) (cmat.mul n (cuwa.madd cmat.id u) (cmat.inv n (cuwa.madd cmat.id u))) cmat.id k j (fun t tt => hPV t tt j jj)]
+      exact cmat.mul_congr_left n (cuwa.msub cmat.id u) (cmat.adj (cuwa.madd cmat.id u)) cmat.id k j (fun t tt => (adjP k t).symm)
+    rw [cmat.mul_congr_right n (cmat.adj (cmat.inv n (cuwa.madd cmat.id u))) (cmat.mul n (cuwa.madd cmat.id u) (cmat.mul n (cuwa.msub cmat.id u) (cmat.inv n (cuwa.madd cmat.id u)))) (cmat.mul n (cmat.adj (cuwa.madd cmat.id u)) cmat.id) i j step]
+    rw [cmat.mul_congr_right n (cmat.adj (cmat.inv n (cuwa.madd cmat.id u))) (cmat.mul n (cmat.adj (cuwa.madd cmat.id u)) cmat.id) (cmat.adj (cuwa.madd cmat.id u)) i j (fun k kk => cmat.mul_id_right n (cmat.adj (cuwa.madd cmat.id u)) k j jj)]
+    rw [← cmat.adj_mul n (cuwa.madd cmat.id u) (cmat.inv n (cuwa.madd cmat.id u)) i j]
+    have ex : cmat.adj (cmat.mul n (cuwa.madd cmat.id u) (cmat.inv n (cuwa.madd cmat.id u))) i j = complex.conj (cmat.mul n (cuwa.madd cmat.id u) (cmat.inv n (cuwa.madd cmat.id u)) j i) := by rfl
+    rw [ex, hPV j jj i ii]; exact cmat.adj_id i j
+  intro i ii j jj
+  have adjU : ∀ k : ℕ, cmat.mul n (cmat.adj (cmat.scalar_multiple (complex.conj c) (cuwa.cayley n u))) cmat.id i k = cmat.scalar_multiple c (cmat.adj (cuwa.cayley n u)) i k ∨ ¬ (k<n)
+    intro k
+    by_cases kk : k<n
+    · left; rw [cmat.mul_id_right n _ i k kk]
+      have e1 : cmat.adj (cmat.scalar_multiple (complex.conj c) (cuwa.cayley n u)) i k = complex.conj (complex.mul (complex.conj c) (cuwa.cayley n u k i)) := by rfl
+      have e2 : cmat.scalar_multiple c (cmat.adj (cuwa.cayley n u)) i k = complex.mul c (complex.conj (cuwa.cayley n u k i)) := by rfl
+      rw [e1, e2, complex.conj_mul, complex.conj_conj]
+    · right; exact kk
+  have adjU' : ∀ k<n, cmat.mul n (cmat.adj (cmat.scalar_multiple (complex.conj c) (cuwa.cayley n u))) cmat.id i k = cmat.scalar_multiple c (cmat.adj (cuwa.cayley n u)) i k
+    intro k kk
+    obtain h1 | h2 := adjU k
+    · exact h1
+    · exfalso; exact h2 kk
+  rw [cmat.mul_congr_left n _ (cmat.scalar_multiple c (cmat.adj (cuwa.cayley n u))) (cmat.scalar_multiple (complex.conj c) (cuwa.cayley n u)) i j adjU']
+  rw [cuwa.mul_sc_l, cuwa.mul_sc_r, core i ii j jj, ← complex.mul_assoc, hc, complex.one_mul]
+
+#axioms cuwa.cayley_unitary
+
+-- ====================================================================================
+-- SECTION 7: THE LOCAL IDENTITY
+-- ====================================================================================
+
+-- With X = c h, h g = 1, Y = C(X), W = ½(1 + X), Δ = (u - Y) W and (1 + Δ) K = 1:
+-- (1 + u)(W K) = 1, so 1 + u is invertible, and c̄ C(u) g = 1 - c̄ ((1 + X)(Δ K)) g.
++ cuwa.local_identity (n : ℕ) (c : ℂ) (g h u X Y W Dl K : ℕ → ℕ → ℂ)
+    (hc : complex.mul c (complex.conj c) = complex.one)
+    (hhg : cmat.eq_on n (cmat.mul n h g) cmat.id)
+    (hdet : cmat.det n (cuwa.madd cmat.id X) ≠ complex.zero)
+    (hX : ∀ i j : ℕ, X i j = complex.mul c (h i j))
+    (hY : ∀ i j : ℕ, Y i j = cuwa.cayley n X i j)
+    (hW : ∀ i j : ℕ, W i j = complex.mul (complex.of_real (1/2)) (cuwa.madd cmat.id X i j))
+    (hDl : ∀ i j : ℕ, Dl i j = cmat.mul n (cuwa.msub u Y) W i j)
+    (hK : cmat.eq_on n (cmat.mul n (cuwa.madd cmat.id Dl) K) cmat.id) :
+    cmat.det n (cuwa.madd cmat.id u) ≠ complex.zero ∧
+    ∀ i<n, ∀ j<n, cmat.mul n (cmat.scalar_multiple (complex.conj c) (cuwa.cayley n u)) g i j =
+      complex.sub (cmat.id i j) (complex.mul (complex.conj c) (cmat.mul n (cmat.mul n (cuwa.madd cmat.id X) (cmat.mul n Dl K)) g i j))
+  have F1 : ∀ i<n, ∀ j<n, cmat.mul n (cuwa.madd cmat.id Y) W i j = cmat.id i j
+    intro i ii j jj
+    have a1 : ∀ k<n, cuwa.madd cmat.id Y i k = cuwa.madd cmat.id (cuwa.cayley n X) i k
+      intro k kk
+      have b1 : cuwa.madd cmat.id Y i k = complex.add (cmat.id i k) (Y i k) := by rfl
+      have b2 : cuwa.madd cmat.id (cuwa.cayley n X) i k = complex.add (cmat.id i k) (cuwa.cayley n X i k) := by rfl
+      rw [b1, b2, hY i k]
+    have a2 : ∀ k<n, W k j = cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id X) k j
+      intro k kk; rw [hW k j]; rfl
+    rw [cmat.mul_congr_left n (cuwa.madd cmat.id Y) (cuwa.madd cmat.id (cuwa.cayley n X)) W i j a1]
+    rw [cmat.mul_congr_right n (cuwa.madd cmat.id (cuwa.cayley n X)) W (cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id X)) i j a2]
+    exact cuwa.cayley_half n X hdet i ii j jj
+  have F1' : ∀ i<n, ∀ j<n, cmat.mul n (cuwa.msub cmat.id Y) W i j = X i j
+    intro i ii j jj
+    have a1 : ∀ k<n, cuwa.msub cmat.id Y i k = cuwa.msub cmat.id (cuwa.cayley n X) i k
+      intro k kk
+      have b1 : cuwa.msub cmat.id Y i k = complex.sub (cmat.id i k) (Y i k) := by rfl
+      have b2 : cuwa.msub cmat.id (cuwa.cayley n X) i k = complex.sub (cmat.id i k) (cuwa.cayley n X i k) := by rfl
+      rw [b1, b2, hY i k]
+    have a2 : ∀ k<n, W k j = cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id X) k j
+      intro k kk; rw [hW k j]; rfl
+    rw [cmat.mul_congr_left n (cuwa.msub cmat.id Y) (cuwa.msub cmat.id (cuwa.cayley n X)) W i j a1]
+    rw [cmat.mul_congr_right n (cuwa.msub cmat.id (cuwa.cayley n X)) W (cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id X)) i j a2]
+    exact cuwa.cayley_sub_half n X hdet i ii j jj
+  have F2 : ∀ i<n, ∀ j<n, cmat.mul n (cuwa.madd cmat.id u) W i j = cuwa.madd cmat.id Dl i j
+    intro i ii j jj
+    have a1 : ∀ k<n, cuwa.madd cmat.id u i k = cuwa.madd (cuwa.madd cmat.id Y) (cuwa.msub u Y) i k
+      intro k kk; unfold cuwa.madd cuwa.msub; ring
+    rw [cmat.mul_congr_left n (cuwa.madd cmat.id u) (cuwa.madd (cuwa.madd cmat.id Y) (cuwa.msub u Y)) W i j a1]
+    rw [cuwa.mul_add_l, F1 i ii j jj, ← hDl i j]; rfl
+  have F3 : cmat.eq_on n (cmat.mul n (cuwa.madd cmat.id u) (cmat.mul n W K)) cmat.id
+    intro i ii j jj
+    rw [← cmat.mul_assoc, cmat.mul_congr_left n (cmat.mul n (cuwa.madd cmat.id u) W) (cuwa.madd cmat.id Dl) K i j (fun k kk => F2 i ii k kk)]
+    exact hK i ii j jj
+  have F4 : cmat.det n (cuwa.madd cmat.id u) ≠ complex.zero
+    have dm := cmat.det_mul n (cuwa.madd cmat.id u) (cmat.mul n W K)
+    rw [cmat.det_congr n (cmat.mul n (cuwa.madd cmat.id u) (cmat.mul n W K)) cmat.id F3, cmat.det_id] at dm
+    intro h0; rw [h0, complex.zero_mul] at dm; exact complex.one_ne_zero dm
+  have F5 := cmat.inv_eq_of_mul_id n (cuwa.madd cmat.id u) (cmat.mul n W K) F4 F3
+  have F6 : ∀ t<n, ∀ k<n, K t k = cuwa.msub cmat.id (cmat.mul n Dl K) t k
+    intro t tt k kk
+    have a1 := hK t tt k kk
+    rw [cuwa.mul_add_l, cmat.mul_id_left n K t k tt] at a1
+    have b1 : cuwa.msub cmat.id (cmat.mul n Dl K) t k = complex.sub (cmat.id t k) (cmat.mul n Dl K t k) := by rfl
+    rw [b1, ← a1]; ring
+  have F7 : ∀ i<n, ∀ k<n, cmat.mul n (cuwa.msub cmat.id u) W i k = cuwa.msub X Dl i k
+    intro i ii k kk
+    have a1 : ∀ t<n, cuwa.msub cmat.id u i t = cuwa.msub (cuwa.msub cmat.id Y) (cuwa.msub u Y) i t
+      intro t tt; unfold cuwa.msub; ring
+    rw [cmat.mul_congr_left n (cuwa.msub cmat.id u) (cuwa.msub (cuwa.msub cmat.id Y) (cuwa.msub u Y)) W i k a1]
+    rw [cuwa.mul_sub_l, F1' i ii k kk, ← hDl i k]; rfl
+  have F8 : ∀ i<n, ∀ k<n, cmat.mul n (cuwa.msub X Dl) K i k = cuwa.msub X (cmat.mul n (cuwa.madd cmat.id X) (cmat.mul n Dl K)) i k
+    intro i ii k kk
+    rw [cuwa.mul_sub_l, cmat.mul_congr_right n X K (cuwa.msub cmat.id (cmat.mul n Dl K)) i k (fun t tt => F6 t tt k kk)]
+    rw [cuwa.mul_sub_r, cmat.mul_id_right n X i k kk]
+    have b1 : cuwa.msub X (cmat.mul n (cuwa.madd cmat.id X) (cmat.mul n Dl K)) i k = complex.sub (X i k) (cmat.mul n (cuwa.madd cmat.id X) (cmat.mul n Dl K) i k) := by rfl
+    rw [b1, cuwa.mul_add_l, cmat.mul_id_left n (cmat.mul n Dl K) i k ii]; ring
+  have F9 : ∀ i<n, ∀ j<n, cmat.mul n X g i j = complex.mul c (cmat.id i j)
+    intro i ii j jj
+    have a1 : ∀ k<n, X i k = cmat.scalar_multiple c h i k := by intro k kk; rw [hX i k]; rfl
+    rw [cmat.mul_congr_left n X (cmat.scalar_multiple c h) g i j a1, cuwa.mul_sc_l, hhg i ii j jj]
+  refine ⟨F4, ?_⟩
+  intro i ii j jj
+  rw [cuwa.mul_sc_l]
+  have s1 : ∀ k<n, cuwa.cayley n u i k = cmat.mul n (cmat.mul n (cuwa.msub cmat.id u) W) K i k
+    intro k kk
+    rw [cuwa.cayley_eq, cmat.mul_congr_right n (cuwa.msub cmat.id u) (cmat.inv n (cuwa.madd cmat.id u)) (cmat.mul n W K) i k (fun t tt => (F5 t tt k kk).symm)]
+    rw [cmat.mul_assoc]
+  have s2 : ∀ k<n, cmat.mul n (cmat.mul n (cuwa.msub cmat.id u) W) K i k = cuwa.msub X (cmat.mul n (cuwa.madd cmat.id X) (cmat.mul n Dl K)) i k
+    intro k kk
+    rw [cmat.mul_congr_left n (cmat.mul n (cuwa.msub cmat.id u) W) (cuwa.msub X Dl) K i k (fun t tt => F7 i ii t tt)]
+    exact F8 i ii k kk
+  rw [cmat.mul_congr_left n (cuwa.cayley n u) (cmat.mul n (cmat.mul n (cuwa.msub cmat.id u) W) K) g i j s1]
+  rw [cmat.mul_congr_left n (cmat.mul n (cmat.mul n (cuwa.msub cmat.id u) W) K) (cuwa.msub X (cmat.mul n (cuwa.madd cmat.id X) (cmat.mul n Dl K))) g i j s2]
+  rw [cuwa.mul_sub_l, F9 i ii j jj]
+  have e : complex.mul (complex.conj c) (complex.sub (complex.mul c (cmat.id i j)) (cmat.mul n (cmat.mul n (cuwa.madd cmat.id X) (cmat.mul n Dl K)) g i j)) = complex.sub (complex.mul (complex.mul c (complex.conj c)) (cmat.id i j)) (complex.mul (complex.conj c) (cmat.mul n (cmat.mul n (cuwa.madd cmat.id X) (cmat.mul n Dl K)) g i j)) := by ring
+  rw [e, hc, complex.one_mul]
+
+#axioms cuwa.local_identity
+
+-- ====================================================================================
+-- SECTION 8: THE LOCAL ESTIMATE
+-- ====================================================================================
+
++ cuwa.le_mulR (R x : ℝ) (hR : 1 ≤ R) (hx : 0 ≤ x) : x ≤ R * x ∧ x ≤ x * R
+  constructor <;> nlinarith
+
++ cuwa.half_le (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) : w (complex.of_real (1/2)) ≤ 2
+  have h := (cpadic_place.half_radius p w pw complex.one 2).mpr
+  rw [complex.mul_one] at h
+  apply h
+  rw [cpadic_place.one p w pw, cpadic_place.two_radius p w pw]
+  by_cases e : p = 2
+  · rw [if_pos e]; norm_num
+  · rw [if_neg e]; norm_num
+
+-- At a place `w`, if `u` is close to `Y = C(c h)` then `γ = c̄ C(u)` has `γ g` and `D (γ g) D⁻¹`
+-- in GL_n of the integers at `w`.
++ cuwa.local (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (n : ℕ) (c : ℂ) (g h u D Dinv : ℕ → ℕ → ℂ) (R s : ℝ)
+    (hc : complex.mul c (complex.conj c) = complex.one)
+    (hhg : cmat.eq_on n (cmat.mul n h g) cmat.id)
+    (hdet : cmat.det n (cuwa.madd cmat.id (cmat.scalar_multiple c h)) ≠ complex.zero)
+    (hDD : cmat.eq_on n (cmat.mul n D Dinv) cmat.id)
+    (hR : 1 ≤ R) (hs : 0 ≤ s)
+    (bc : w (complex.conj c) ≤ R)
+    (bg : ∀ i<n, ∀ j<n, w (g i j) ≤ R)
+    (bX : ∀ i<n, ∀ j<n, w (cuwa.madd cmat.id (cmat.scalar_multiple c h) i j) ≤ R)
+    (bD : ∀ i<n, ∀ j<n, w (D i j) ≤ R) (bDi : ∀ i<n, ∀ j<n, w (Dinv i j) ≤ R)
+    (near : ∀ i<n, ∀ j<n, w (complex.sub (u i j) (cuwa.cayley n (cmat.scalar_multiple c h) i j)) ≤ s)
+    (small : R * (R * (R * (s * (2 * R) * 1) * R)) * R < 1) :
+    cmat.det n (cuwa.madd cmat.id u) ≠ complex.zero ∧
+    cmat.is_val_gl w n (cmat.mul n (cmat.scalar_multiple (complex.conj c) (cuwa.cayley n u)) g) ∧
+    cmat.is_val_gl w n (cmat.mul n (cmat.mul n D (cmat.mul n (cmat.scalar_multiple (complex.conj c) (cuwa.cayley n u)) g)) Dinv)
+  have hv := cpadic_place.ultrametric p w pw
+  have R0 : 0 ≤ R := by linarith
+  -- the chain of bounds
+  have b1n : 0 ≤ s * (2 * R) := by nlinarith
+  have m1 := cuwa.le_mulR R (s * (2 * R) * 1) hR (by linarith)
+  have m2 := cuwa.le_mulR R (R * (s * (2 * R) * 1)) hR (by nlinarith)
+  have m3n : 0 ≤ R * (s * (2 * R) * 1) * R := by nlinarith
+  have m3 := cuwa.le_mulR R (R * (s * (2 * R) * 1) * R) hR m3n
+  have m4n : 0 ≤ R * (R * (s * (2 * R) * 1) * R) := by nlinarith
+  have m4 := cuwa.le_mulR R (R * (R * (s * (2 * R) * 1) * R)) hR m4n
+  have m5n : 0 ≤ R * (R * (R * (s * (2 * R) * 1) * R)) := by nlinarith
+  have m5 := cuwa.le_mulR R (R * (R * (R * (s * (2 * R) * 1) * R))) hR m5n
+  have small5 : R * (R * (s * (2 * R) * 1) * R) < 1 := by linarith [m4.1, m5.2]
+  have small1 : s * (2 * R) < 1 := by linarith [m1.1, m2.2, m3.1, m4.1, m5.2]
+  -- W = ½(1 + X) and Δ = (u - Y) W
+  have hhalf := cuwa.half_le p w pw
+  have hhalf0 := cpadic_place.nonneg p w pw (complex.of_real (1/2))
+  have bW : ∀ k<n, ∀ j<n, w (cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id (cmat.scalar_multiple c h)) k j) ≤ 2 * R
+    intro k kk j jj
+    have e : cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id (cmat.scalar_multiple c h)) k j = complex.mul (complex.of_real (1/2)) (cuwa.madd cmat.id (cmat.scalar_multiple c h) k j) := by rfl
+    rw [e, cpadic_place.mul p w pw]
+    have b := bX k kk j jj
+    have b0 := cpadic_place.nonneg p w pw (cuwa.madd cmat.id (cmat.scalar_multiple c h) k j)
+    nlinarith
+  have bnear : ∀ i<n, ∀ k<n, w (cuwa.msub u (cuwa.cayley n (cmat.scalar_multiple c h)) i k) ≤ s
+    intro i ii k kk; exact near i ii k kk
+  have bDl := cmat.ult_mul_le w hv n n n (cuwa.msub u (cuwa.cayley n (cmat.scalar_multiple c h))) (cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id (cmat.scalar_multiple c h))) s (2 * R) hs (by linarith) bnear bW
+  have sm : ∀ i<n, ∀ j<n, w (cmat.mul n (cuwa.msub u (cuwa.cayley n (cmat.scalar_multiple c h))) (cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id (cmat.scalar_multiple c h))) i j) < 1
+    intro i ii j jj; have b := bDl i ii j jj; linarith
+  have hGL := cuwa.gl_of_small p w pw n _ sm
+  obtain ⟨_, K, Kint, hK, hK'⟩ := hGL
+  have id := cuwa.local_identity n c g h u (cmat.scalar_multiple c h) (cuwa.cayley n (cmat.scalar_multiple c h)) (cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id (cmat.scalar_multiple c h))) (cmat.mul n (cuwa.msub u (cuwa.cayley n (cmat.scalar_multiple c h))) (cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id (cmat.scalar_multiple c h)))) K hc hhg hdet (by intro i j; rfl) (by intro i j; rfl) (by intro i j; rfl) (by intro i j; rfl) hK
+  obtain ⟨hdetu, ident⟩ := id
+  -- the error term
+  set Dl := cmat.mul n (cuwa.msub u (cuwa.cayley n (cmat.scalar_multiple c h))) (cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id (cmat.scalar_multiple c h))) with hDl
+  set T := cmat.mul n (cmat.mul n (cuwa.madd cmat.id (cmat.scalar_multiple c h)) (cmat.mul n Dl K)) g with hT
+  set Err := cmat.scalar_multiple (complex.neg (complex.conj c)) T with hErr
+  have bQ := cmat.ult_mul_le w hv n n n Dl K (s * (2 * R)) 1 b1n (by linarith) bDl Kint
+  have bP := cmat.ult_mul_le w hv n n n (cuwa.madd cmat.id (cmat.scalar_multiple c h)) (cmat.mul n Dl K) R (s * (2 * R) * 1) R0 (by linarith) bX bQ
+  have bT := cmat.ult_mul_le w hv n n n (cmat.mul n (cuwa.madd cmat.id (cmat.scalar_multiple c h)) (cmat.mul n Dl K)) g (R * (s * (2 * R) * 1)) R (by nlinarith) R0 bP bg
+  have bErr : ∀ i<n, ∀ j<n, w (Err i j) ≤ R * (R * (s * (2 * R) * 1) * R)
+    intro i ii j jj
+    have e : Err i j = complex.mul (complex.neg (complex.conj c)) (T i j) := by rw [hErr]; rfl
+    rw [e, cpadic_place.mul p w pw, cpadic_place.neg_val p w pw]
+    have b := bT i ii j jj
+    rw [← hT] at b
+    have b0 := cpadic_place.nonneg p w pw (T i j)
+    have c0 := cpadic_place.nonneg p w pw (complex.conj c)
+    nlinarith
+  have eqErr : cmat.eq_on n (cmat.mul n (cmat.scalar_multiple (complex.conj c) (cuwa.cayley n u)) g) (cuwa.madd cmat.id Err)
+    intro i ii j jj
+    rw [ident i ii j jj]
+    have e : cuwa.madd cmat.id Err i j = complex.add (cmat.id i j) (complex.mul (complex.neg (complex.conj c)) (T i j)) := by rw [hErr]; rfl
+    rw [e]; ring
+  have gl1 := cuwa.gl_of_small p w pw n Err (by intro i ii j jj; have b := bErr i ii j jj; linarith)
+  have gl1' := cmat.is_val_gl_congr w n _ _ (cmat.eq_on_symm n _ _ eqErr) gl1
+  -- conjugation by D
+  have bDE := cmat.ult_mul_le w hv n n n D Err R (R * (R * (s * (2 * R) * 1) * R)) R0 m4n bD bErr
+  have bDED := cmat.ult_mul_le w hv n n n (cmat.mul n D Err) Dinv (R * (R * (R * (s * (2 * R) * 1) * R))) R m5n R0 bDE bDi
+  have gl2 := cuwa.gl_of_small p w pw n (cmat.mul n (cmat.mul n D Err) Dinv) (by intro i ii j jj; have b := bDED i ii j jj; linarith)
+  have eqD : cmat.eq_on n (cuwa.madd cmat.id (cmat.mul n (cmat.mul n D Err) Dinv)) (cmat.mul n (cmat.mul n D (cmat.mul n (cmat.scalar_multiple (complex.conj c) (cuwa.cayley n u)) g)) Dinv)
+    intro i ii j jj
+    have a1 : ∀ k<n, cmat.mul n D (cmat.mul n (cmat.scalar_multiple (complex.conj c) (cuwa.cayley n u)) g) i k = cuwa.madd D (cmat.mul n D Err) i k
+      intro k kk
+      rw [cmat.mul_congr_right n D (cmat.mul n (cmat.scalar_multiple (complex.conj c) (cuwa.cayley n u)) g) (cuwa.madd cmat.id Err) i k (fun t tt => eqErr t tt k kk), cuwa.mul_add_r, cmat.mul_id_right n D i k kk]; rfl
+    rw [cmat.mul_congr_left n (cmat.mul n D (cmat.mul n (cmat.scalar_multiple (complex.conj c) (cuwa.cayley n u)) g)) (cuwa.madd D (cmat.mul n D Err)) Dinv i j a1, cuwa.mul_add_l, hDD i ii j jj]; rfl
+  exact ⟨hdetu, gl1', cmat.is_val_gl_congr w n _ _ eqD gl2⟩
+
+#axioms cuwa.local
+
+-- ====================================================================================
+-- SECTION 9: SIMULTANEOUS APPROXIMATION OF A MATRIX FAMILY AT THE PLACES ABOVE p
+-- ====================================================================================
+
+-> cuwa.pk (p k : ℕ) : ℂ := cpow_nat (complex.of_real (p : ℝ)) k
+
+-> cuwa.apx (E : ℂ → Prop) (M : ℕ) (w : ℕ → ℂ → ℝ) (x : ℕ → ℂ) (y : ℂ) : Prop :=
+  E y ∧ ∀ j<M, w j (complex.sub (x j) y) ≤ 1
+
+-> cuwa.target (p k : ℕ) (w : ℕ → ℂ → ℝ) (T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a b j : ℕ) : ℂ :=
+  complex.mul (complex.inv (cuwa.pk p k)) (T (w j) a b)
+
+-> cuwa.approx_matrix (E : ℂ → Prop) (M : ℕ) (w : ℕ → ℂ → ℝ) (p k : ℕ) (T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a b : ℕ) : ℂ :=
+  complex.mul (cuwa.pk p k) (choice (cuwa.apx E M w (cuwa.target p k w T a b)))
+
+-- A coherent `E`-valued family of matrices at the places above `p` is approximated to within
+-- (1/p)^k at every place above `p` by a single matrix over `E`.
++ cuwa.approx (E : ℂ → Prop) (deg : ℕ) (nf : cnf E deg) (p M : ℕ) (hp : is_prime_nat p) (w : ℕ → ℂ → ℝ)
+    (cov : cuwa.cover E p M w) (n : ℕ) (T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (tE : ∀ v : ℂ → ℝ, cpadic_place p v → ∀ a<n, ∀ b<n, E (T v a b))
+    (tc : ∀ v v' : ℂ → ℝ, cpadic_place p v → cpadic_place p v' → cnf_same E v v' → ∀ a<n, ∀ b<n, T v a b = T v' a b)
+    (k : ℕ) :
+    (∀ a<n, ∀ b<n, E (cuwa.approx_matrix E M w p k T a b)) ∧
+    ∀ v : ℂ → ℝ, cpadic_place p v → ∀ a<n, ∀ b<n,
+      v (complex.sub (cuwa.approx_matrix E M w p k T a b) (T v a b)) ≤ (1 / (p : ℝ)) ^ k
+  have hE := nf.1
+  obtain ⟨v0, hv0⟩ := cpadic_place.exists p hp
+  have hp2 : 2 ≤ p := hp.1
+  have pR : (0 : ℝ) < (p : ℝ) := (cast_pos.real p).mpr (by omega)
+  have vP : ∀ v : ℂ → ℝ, cpadic_place p v → v (cuwa.pk p k) = (1 / (p : ℝ)) ^ k
+    intro v hv; unfold cuwa.pk; rw [cpadic_place.pow p v hv, cm_prime_ideal.val_p_eq p v hv]
+  have P0 : cuwa.pk p k ≠ complex.zero
+    apply nfapx.ne_zero p v0 hv0; rw [vP v0 hv0]
+    exact pow_pos.real (1 / (p : ℝ)) k (one_div_pos.real (p : ℝ) pR)
+  have PE : E (cuwa.pk p k) := by unfold cuwa.pk; exact csubring.cpow_mem E hE.1 _ (csubfield.of_nat_mem E hE p) k
+  have PiE : E (complex.inv (cuwa.pk p k)) := hE.2 _ PE P0
+  have spec : ∀ a<n, ∀ b<n, cuwa.apx E M w (cuwa.target p k w T a b) (choice (cuwa.apx E M w (cuwa.target p k w T a b)))
+    intro a aa b bb
+    apply choice.spec
+    have mem : ∀ i<M, E (cuwa.target p k w T a b i)
+      intro i ii; unfold cuwa.target
+      exact hE.1.2.2.2.2 _ _ PiE (tE (w i) (cov.places i ii) a aa b bb)
+    have coh : ∀ i<M, ∀ j<M, cnf_same E (w i) (w j) → cuwa.target p k w T a b i = cuwa.target p k w T a b j
+      intro i ii j jj same; unfold cuwa.target
+      rw [tc (w i) (w j) (cov.places i ii) (cov.places j jj) same a aa b bb]
+    exact cnf.approx_residues E deg nf M (fun _ => p) w cov.places (cuwa.target p k w T a b) mem coh
+  have BE : ∀ a<n, ∀ b<n, E (cuwa.approx_matrix E M w p k T a b)
+    intro a aa b bb; unfold cuwa.approx_matrix
+    exact hE.1.2.2.2.2 _ _ PE (spec a aa b bb).1
+  refine ⟨BE, ?_⟩
+  intro v hv a aa b bb
+  obtain ⟨j, jj, same⟩ := cov.covers v hv
+  have hj := cov.places j jj
+  have dE : E (complex.sub (cuwa.approx_matrix E M w p k T a b) (T v a b)) := csubring.sub_mem E hE.1 _ _ (BE a aa b bb) (tE v hv a aa b bb)
+  rw [same _ dE, tc v (w j) hv hj same a aa b bb]
+  set y := choice (cuwa.apx E M w (cuwa.target p k w T a b)) with hy
+  have sp := (spec a aa b bb).2 j jj
+  rw [← hy] at sp
+  have e1 : complex.mul (cuwa.pk p k) (complex.sub y (cuwa.target p k w T a b j)) = complex.sub (complex.mul (cuwa.pk p k) y) (complex.mul (complex.mul (cuwa.pk p k) (complex.inv (cuwa.pk p k))) (T (w j) a b))
+    unfold cuwa.target; ring
+  rw [complex.mul_inv_cancel (cuwa.pk p k) P0, complex.one_mul] at e1
+  have e2 : cuwa.approx_matrix E M w p k T a b = complex.mul (cuwa.pk p k) y := by rw [hy]; rfl
+  rw [e2, ← e1, cpadic_place.mul p (w j) hj, vP (w j) hj, nfapx.val_sub_comm p (w j) hj]
+  have q0 : 0 ≤ (1 / (p : ℝ)) ^ k := pow_nonneg.real (1 / (p : ℝ)) k (by have h1 := one_div_pos.real (p : ℝ) pR; linarith)
+  nlinarith
+
+#axioms cuwa.approx
+
+-- ====================================================================================
+-- SECTION 10: CHOICE OF THE UNITARY SCALAR
+-- ====================================================================================
+
++ cuwa.pow_unitary (c0 : ℂ) (hu : complex.mul c0 (complex.conj c0) = complex.one) (k : ℕ) :
+    complex.mul (cpow_nat c0 k) (complex.conj (cpow_nat c0 k)) = complex.one
+  induction k with r ih
+  · have e : cpow_nat c0 0 = complex.one := by simp [cpow_nat]
+    rw [e, complex.conj_one, complex.mul_one]
+  · rw [succ_eq_add_one.nat]
+    have e : cpow_nat c0 (r + 1) = complex.mul (cpow_nat c0 r) c0 := by simp [cpow_nat]
+    rw [e, complex.conj_mul]
+    have e2 : complex.mul (complex.mul (cpow_nat c0 r) c0) (complex.mul (complex.conj (cpow_nat c0 r)) (complex.conj c0)) = complex.mul (complex.mul (cpow_nat c0 r) (complex.conj (cpow_nat c0 r))) (complex.mul c0 (complex.conj c0)) := by ring
+    rw [e2, ih, hu, complex.mul_one]
+
+-- A unitary scalar c ∈ E with det(1 + c g(w̄)†) ≠ 0 at every place w above p.
++ cuwa.choose_c (d N n p M : ℕ) (ok : ctp.field_ok d N) (wl : ℕ → ℂ → ℝ) (cov : cuwa.cover (cm_field d N) p M wl)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gc : ∀ v v' : ℂ → ℝ, cpadic_place p v → cpadic_place p v' → cnf_same (cm_field d N) v v' → ∀ a<n, ∀ b<n, g v a b = g v' a b) :
+    ∃ c : ℂ, cm_field d N c ∧ complex.mul c (complex.conj c) = complex.one ∧
+      ∀ w : ℂ → ℝ, cpadic_place p w → cmat.det n (cuwa.madd cmat.id (cmat.scalar_multiple c (cmat.adj (g (cm_conj_place w))))) ≠ complex.zero
+  have hE := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨c0, q, nu, c0E, c0u, hnu, c0s⟩ := cuwa.small_unitary d N ok
+  obtain ⟨R1, hR1, hb⟩ := cuwa.bound_by (cm_field d N) p M wl cov n g gc (cm_conj_place nu)
+  have hnu0 := cpadic_place.nonneg q nu hnu c0
+  obtain ⟨K1, hK1⟩ := nfapx.pow_small (nu c0) (1 / R1) hnu0 c0s (one_div_pos.real R1 (by linarith))
+  have small := hK1 K1 (by omega)
+  refine ⟨cpow_nat c0 K1, csubring.cpow_mem (cm_field d N) hE.1 c0 c0E K1, cuwa.pow_unitary c0 c0u K1, ?_⟩
+  intro w hw
+  have hwb := cm_conj_place.is_place p w hw
+  have sm : ∀ i<n, ∀ j<n, nu (cmat.scalar_multiple (cpow_nat c0 K1) (cmat.adj (g (cm_conj_place w))) i j) < 1
+    intro i ii j jj
+    have e : cmat.scalar_multiple (cpow_nat c0 K1) (cmat.adj (g (cm_conj_place w))) i j = complex.mul (cpow_nat c0 K1) (complex.conj (g (cm_conj_place w) j i)) := by rfl
+    rw [e, cpadic_place.mul q nu hnu, cpadic_place.pow q nu hnu]
+    have b := hb (cm_conj_place w) hwb j jj i ii
+    have b' : nu (complex.conj (g (cm_conj_place w) j i)) ≤ R1 := b
+    have n0 := cpadic_place.nonneg q nu hnu (complex.conj (g (cm_conj_place w) j i))
+    have p0 := pow_nonneg.real (nu c0) K1 hnu0
+    have r1 : (1 / R1) * R1 = 1 := by field_simp
+    nlinarith
+  have gl := cuwa.gl_of_small q nu hnu n (cmat.scalar_multiple (cpow_nat c0 K1) (cmat.adj (g (cm_conj_place w)))) sm
+  exact cmat.is_val_gl_det_ne_zero nu (cpadic_place.ultrametric q nu hnu) n _ gl
+
+#axioms cuwa.choose_c
+
+-- Entries of a product of `E`-matrices lie in `E`.
++ cuwa.mul_mem (E : ℂ → Prop) (ring : csubring E) (n : ℕ) (A B : ℕ → ℕ → ℂ)
+    (hA : ∀ i<n, ∀ k<n, E (A i k)) (hB : ∀ k<n, ∀ j<n, E (B k j)) : ∀ i<n, ∀ j<n, E (cmat.mul n A B i j)
+  intro i ii j jj; unfold cmat.mul
+  apply csubring.csum_mem E ring n
+  intro k kk; exact ring.2.2.2.2 _ _ (hA i ii k kk) (hB k kk j jj)
+
+-- Entries of the Cayley transform of an `E`-matrix lie in `E`.
++ cuwa.cayley_mem (E : ℂ → Prop) (field : csubfield E) (n : ℕ) (X : ℕ → ℕ → ℂ) (hX : ∀ i<n, ∀ j<n, E (X i j))
+    (hdet : cmat.det n (cuwa.madd cmat.id X) ≠ complex.zero) : ∀ i<n, ∀ j<n, E (cuwa.cayley n X i j)
+  have idE := csubring.identity_entry E field.1
+  have pE : ∀ i<n, ∀ j<n, E (cuwa.madd cmat.id X i j)
+    intro i ii j jj; unfold cuwa.madd; exact field.1.2.2.1 _ _ (idE i j) (hX i ii j jj)
+  have mE : ∀ i<n, ∀ j<n, E (cuwa.msub cmat.id X i j)
+    intro i ii j jj; unfold cuwa.msub; exact csubring.sub_mem E field.1 _ _ (idE i j) (hX i ii j jj)
+  have fi := cmat.field_inverse.of_det E field n (cuwa.madd cmat.id X) pE hdet
+  intro i ii j jj; rw [cuwa.cayley_eq]
+  exact cuwa.mul_mem E field.1 n _ _ mE fi.inverse_entries i ii j jj
+
+-- The Cayley transform depends only on the entries below `n`.
++ cuwa.cayley_congr (n : ℕ) (X X' : ℕ → ℕ → ℂ) (h : cmat.eq_on n X X')
+    (hdet : cmat.det n (cuwa.madd cmat.id X) ≠ complex.zero) : cmat.eq_on n (cuwa.cayley n X) (cuwa.cayley n X')
+  have hp : cmat.eq_on n (cuwa.madd cmat.id X) (cuwa.madd cmat.id X')
+    intro i ii j jj; unfold cuwa.madd; rw [h i ii j jj]
+  have hm : cmat.eq_on n (cuwa.msub cmat.id X) (cuwa.msub cmat.id X')
+    intro i ii j jj; unfold cuwa.msub; rw [h i ii j jj]
+  have hi := cmat.inv_congr n (cuwa.madd cmat.id X) (cuwa.madd cmat.id X') hp hdet
+  have hmul := cmat.mul_eq_on n _ _ _ _ hm hi
+  intro i ii j jj; rw [cuwa.cayley_eq, cuwa.cayley_eq]; exact hmul i ii j jj
+
+#axioms cuwa.cayley_mem
+#axioms cuwa.cayley_congr
+
+-- ====================================================================================
+-- SECTION 11: WEAK APPROXIMATION ABOVE p
+-- ====================================================================================
+
+-- The target family w ↦ C(c g(w̄)†) and the skew-Hermitian part of a matrix.
+-> cuwa.tfam (n : ℕ) (c : ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (v : ℂ → ℝ) (i j : ℕ) : ℂ :=
+  cuwa.cayley n (cmat.scalar_multiple c (cmat.adj (g (cm_conj_place v)))) i j
+
+-> cuwa.skew_part (B : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.mul (complex.of_real (1/2)) (complex.sub (B i j) (complex.conj (B j i)))
+
++ cuwa.conj_place_twice (w : ℂ → ℝ) : cm_conj_place (cm_conj_place w) = w
+  funext z; unfold cm_conj_place; rw [complex.conj_conj]
+
+-- MAIN THEOREM.  E = cm_field d N1, p a prime, g a finite-adelic point of the unitary group of the
+-- standard form given above p by matrices over E (coherent in the place of E, g(w̄)† g(w) = 1), D an
+-- invertible coherent matrix family over E above p.  Then some unitary γ over E has γ g(w) and
+-- D(w) γ g(w) D(w)⁻¹ in GL_n of the integers at every place w above p.
++ cuwa.exists_mul_int_above (d N n p : ℕ) (ok : ctp.field_ok d N) (hp : is_prime_nat p)
+    (g D : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gE : ∀ w : ℂ → ℝ, cpadic_place p w → ∀ i<n, ∀ j<n, cm_field d N (g w i j))
+    (gc : ∀ v w : ℂ → ℝ, cpadic_place p v → cpadic_place p w → cnf_same (cm_field d N) v w → ∀ i<n, ∀ j<n, g v i j = g w i j)
+    (gu : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.eq_on n (cmat.mul n (cmat.adj (g (cm_conj_place w))) (g w)) cmat.id)
+    (dE : ∀ w : ℂ → ℝ, cpadic_place p w → ∀ i<n, ∀ j<n, cm_field d N (D w i j))
+    (dc : ∀ v w : ℂ → ℝ, cpadic_place p v → cpadic_place p w → cnf_same (cm_field d N) v w → ∀ i<n, ∀ j<n, D v i j = D w i j)
+    (dd : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.det n (D w) ≠ complex.zero) :
+    ∃ γ : ℕ → ℕ → ℂ, (∀ i<n, ∀ j<n, cm_field d N (γ i j)) ∧ cmat.is_unitary n cmat.id γ ∧
+      ∀ w : ℂ → ℝ, cpadic_place p w →
+        cmat.is_val_gl w n (cmat.mul n γ (g w)) ∧
+        cmat.is_val_gl w n (cmat.mul n (cmat.mul n (D w) (cmat.mul n γ (g w))) (cmat.inv n (D w)))
+  have hE := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have star := cm_field.conj_closed d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨M, wl, cov⟩ := cuwa.places_above d N p ok hp
+  have conjp : ∀ w : ℂ → ℝ, cpadic_place p w → cpadic_place p (cm_conj_place w)
+    intro w hw; exact cm_conj_place.is_place p w hw
+  have sameconj : ∀ v v' : ℂ → ℝ, cnf_same (cm_field d N) v v' → cnf_same (cm_field d N) (cm_conj_place v) (cm_conj_place v')
+    intro v v' s x hx; unfold cm_conj_place; exact s (complex.conj x) (star x hx)
+  obtain ⟨c, cE, hc, hdet⟩ := cuwa.choose_c d N n p M ok wl cov g gc
+  -- the target family is E-valued and coherent
+  have tE : ∀ v : ℂ → ℝ, cpadic_place p v → ∀ a<n, ∀ b<n, cm_field d N (cuwa.tfam n c g v a b)
+    intro v hv a aa b bb
+    have hX : ∀ i<n, ∀ j<n, cm_field d N (cmat.scalar_multiple c (cmat.adj (g (cm_conj_place v))) i j)
+      intro i ii j jj
+      have e : cmat.scalar_multiple c (cmat.adj (g (cm_conj_place v))) i j = complex.mul c (complex.conj (g (cm_conj_place v) j i)) := by rfl
+      rw [e]; exact hE.1.2.2.2.2 _ _ cE (star _ (gE (cm_conj_place v) (conjp v hv) j jj i ii))
+    exact cuwa.cayley_mem (cm_field d N) hE n (cmat.scalar_multiple c (cmat.adj (g (cm_conj_place v)))) hX (hdet v hv) a aa b bb
+  have tc : ∀ v v' : ℂ → ℝ, cpadic_place p v → cpadic_place p v' → cnf_same (cm_field d N) v v' → ∀ a<n, ∀ b<n, cuwa.tfam n c g v a b = cuwa.tfam n c g v' a b
+    intro v v' hv hv' s a aa b bb
+    have hX : cmat.eq_on n (cmat.scalar_multiple c (cmat.adj (g (cm_conj_place v)))) (cmat.scalar_multiple c (cmat.adj (g (cm_conj_place v'))))
+      intro i ii j jj
+      have e1 : cmat.scalar_multiple c (cmat.adj (g (cm_conj_place v))) i j = complex.mul c (complex.conj (g (cm_conj_place v) j i)) := by rfl
+      have e2 : cmat.scalar_multiple c (cmat.adj (g (cm_conj_place v'))) i j = complex.mul c (complex.conj (g (cm_conj_place v') j i)) := by rfl
+      rw [e1, e2, gc (cm_conj_place v) (cm_conj_place v') (conjp v hv) (conjp v' hv') (sameconj v v' s) j jj i ii]
+    exact cuwa.cayley_congr n _ _ hX (hdet v hv) a aa b bb
+  -- uniform bounds
+  obtain ⟨Rg, hRg, bg⟩ := cuwa.bound_at (cm_field d N) p M wl cov n g gE gc
+  obtain ⟨RD, hRD, bD⟩ := cuwa.bound_at (cm_field d N) p M wl cov n D dE dc
+  have diE : ∀ v : ℂ → ℝ, cpadic_place p v → ∀ a<n, ∀ b<n, cm_field d N (cmat.inv n (D v) a b)
+    intro v hv a aa b bb
+    exact (cmat.field_inverse.of_det (cm_field d N) hE n (D v) (dE v hv) (dd v hv)).inverse_entries a aa b bb
+  have dic : ∀ v v' : ℂ → ℝ, cpadic_place p v → cpadic_place p v' → cnf_same (cm_field d N) v v' → ∀ a<n, ∀ b<n, cmat.inv n (D v) a b = cmat.inv n (D v') a b
+    intro v v' hv hv' s a aa b bb
+    exact cmat.inv_congr n (D v) (D v') (dc v v' hv hv' s) (dd v hv) a aa b bb
+  obtain ⟨RDi, hRDi, bDi⟩ := cuwa.bound_at (cm_field d N) p M wl cov n (fun (v : ℂ → ℝ) => cmat.inv n (D v)) diE dic
+  have ccE : cm_field d N (complex.conj c) := star c cE
+  obtain ⟨Rc, hRc, bc⟩ := cuwa.bound_at (cm_field d N) p M wl cov 1 (fun (v : ℂ → ℝ) (a b : ℕ) => complex.conj c) (by intro v hv a aa b bb; exact ccE) (by intro v v' hv hv' s a aa b bb; rfl)
+  obtain ⟨Rc0, hRc0, bc0⟩ := cuwa.bound_at (cm_field d N) p M wl cov 1 (fun (v : ℂ → ℝ) (a b : ℕ) => c) (by intro v hv a aa b bb; exact cE) (by intro v v' hv hv' s a aa b bb; rfl)
+  set R := Rg * Rc0 + RD + RDi + Rc with hRdef
+  have hgc : 1 ≤ Rg * Rc0 := by nlinarith
+  have hR : 1 ≤ R := by rw [hRdef]; linarith
+  have Rg_le : Rg ≤ R := by rw [hRdef]; nlinarith
+  -- the precision
+  have hp2 : 2 ≤ p := hp.1
+  have pR : (2 : ℝ) ≤ (p : ℝ) := by have h2 := (cast_le.real 2 p).mpr hp2; simp at h2; linarith
+  have q1 := cuwa.le_mulR R (2 * (2 * R) * 1) hR (by linarith)
+  have q2 := cuwa.le_mulR R (R * (2 * (2 * R) * 1)) hR (by nlinarith)
+  have q3 := cuwa.le_mulR R (R * (2 * (2 * R) * 1) * R) hR (by nlinarith)
+  have q4 := cuwa.le_mulR R (R * (R * (2 * (2 * R) * 1) * R)) hR (by nlinarith)
+  have q5 := cuwa.le_mulR R (R * (R * (R * (2 * (2 * R) * 1) * R))) hR (by nlinarith)
+  have cst1' : 1 ≤ R * (R * (R * (2 * (2 * R) * 1) * R)) * R := by linarith [q1.1, q2.2, q3.1, q4.1, q5.2]
+  set cst := R * (R * (R * (2 * (2 * R) * 1) * R)) * R with hcst
+  have cst1 : 1 ≤ cst := cst1'
+  have ip0 : 0 < 1 / (p : ℝ) := one_div_pos.real (p : ℝ) (by linarith)
+  have ip1 : 1 / (p : ℝ) < 1
+    have h := one_div_lt_one_div_of_lt.real 1 (p : ℝ) (by norm_num) (by linarith)
+    have e : (1 : ℝ) / 1 = 1 := by norm_num
+    rw [e] at h; exact h
+  obtain ⟨k, hk⟩ := nfapx.pow_small (1 / (p : ℝ)) (1 / cst) (by linarith) ip1 (one_div_pos.real cst (by linarith))
+  have ht := hk k (by omega)
+  have t0 : 0 ≤ (1 / (p : ℝ)) ^ k := pow_nonneg.real (1 / (p : ℝ)) k (by linarith)
+  have tsmall : R * (R * (R * (2 * (1 / (p : ℝ)) ^ k * (2 * R) * 1) * R)) * R < 1
+    have e : R * (R * (R * (2 * (1 / (p : ℝ)) ^ k * (2 * R) * 1) * R)) * R = (1 / (p : ℝ)) ^ k * cst := by rw [hcst]; ring
+    have r1 : (1 / cst) * cst = 1 := by field_simp
+    rw [e]; nlinarith
+  -- the approximating matrix and its skew-Hermitian part
+  have apx := cuwa.approx (cm_field d N) (2 * euler_totient N) nf p M hp wl cov n (cuwa.tfam n c g) tE tc k
+  obtain ⟨BE, Bnear⟩ := apx
+  set B := cuwa.approx_matrix (cm_field d N) M wl p k (cuwa.tfam n c g) with hB
+  have skew : ∀ i j : ℕ, cmat.adj (cuwa.skew_part B) i j = complex.neg (cuwa.skew_part B i j)
+    intro i j
+    have e : cmat.adj (cuwa.skew_part B) i j = complex.conj (complex.mul (complex.of_real (1/2)) (complex.sub (B j i) (complex.conj (B i j)))) := by rfl
+    have e2 : cuwa.skew_part B i j = complex.mul (complex.of_real (1/2)) (complex.sub (B i j) (complex.conj (B j i))) := by rfl
+    rw [e, e2, complex.conj_mul, complex.conj_of_real, complex.conj_sub, complex.conj_conj]; ring
+  have halfE : cm_field d N (complex.of_real (1/2))
+    have h1 := csubfield.half_power_mem (cm_field d N) hE 1
+    have e : ((1/2 : ℝ))^1 = 1/2 := by norm_num
+    rw [e] at h1; exact h1
+  have uE : ∀ i<n, ∀ j<n, cm_field d N (cuwa.skew_part B i j)
+    intro i ii j jj; unfold cuwa.skew_part
+    exact hE.1.2.2.2.2 _ _ halfE (csubring.sub_mem _ hE.1 _ _ (BE i ii j jj) (star _ (BE j jj i ii)))
+  -- u is close to the target at every place above p
+  have unear : ∀ w : ℂ → ℝ, cpadic_place p w → ∀ a<n, ∀ b<n, w (complex.sub (cuwa.skew_part B a b) (cuwa.cayley n (cmat.scalar_multiple c (cmat.adj (g (cm_conj_place w)))) a b)) ≤ 2 * (1 / (p : ℝ)) ^ k
+    intro w hw a aa b bb
+    have hwb := conjp w hw
+    have hinv : cmat.eq_on n (cmat.mul n (cmat.scalar_multiple c (cmat.adj (g (cm_conj_place w)))) (cmat.adj (cmat.scalar_multiple c (cmat.adj (g (cm_conj_place (cm_conj_place w))))))) cmat.id
+      rw [cuwa.conj_place_twice w]
+      intro i ii j jj
+      have pt : ∀ t<n, cmat.adj (cmat.scalar_multiple c (cmat.adj (g w))) t j = cmat.scalar_multiple (complex.conj c) (g w) t j
+        intro t tt
+        have e : cmat.adj (cmat.scalar_multiple c (cmat.adj (g w))) t j = complex.conj (complex.mul c (complex.conj (g w t j))) := by rfl
+        rw [e, complex.conj_mul, complex.conj_conj]; rfl
+      rw [cmat.mul_congr_right n (cmat.scalar_multiple c (cmat.adj (g (cm_conj_place w)))) (cmat.adj (cmat.scalar_multiple c (cmat.adj (g w)))) (cmat.scalar_multiple (complex.conj c) (g w)) i j pt]
+      rw [cuwa.mul_sc_l, cuwa.mul_sc_r, gu w hw i ii j jj, ← complex.mul_assoc, hc, complex.one_mul]
+    have adjrel := cuwa.cayley_adj n (cmat.scalar_multiple c (cmat.adj (g (cm_conj_place w)))) (cmat.scalar_multiple c (cmat.adj (g (cm_conj_place (cm_conj_place w))))) (hdet w hw) (hdet (cm_conj_place w) hwb) hinv a aa b bb
+    set Ya := cuwa.cayley n (cmat.scalar_multiple c (cmat.adj (g (cm_conj_place w)))) a b with hYa
+    set Yb := cuwa.cayley n (cmat.scalar_multiple c (cmat.adj (g (cm_conj_place (cm_conj_place w))))) b a with hYb
+    have hY : complex.conj Yb = complex.neg Ya
+      have ex : cmat.adj (cuwa.cayley n (cmat.scalar_multiple c (cmat.adj (g (cm_conj_place (cm_conj_place w)))))) a b = complex.conj Yb := by rw [hYb]; rfl
+      rw [← ex]; exact adjrel
+    have n1 := Bnear w hw a aa b bb
+    have e1 : cuwa.tfam n c g w a b = Ya := by rw [hYa]; rfl
+    rw [e1] at n1
+    have n2 := Bnear (cm_conj_place w) hwb b bb a aa
+    have e2 : cuwa.tfam n c g (cm_conj_place w) b a = Yb := by rw [hYb]; rfl
+    rw [e2] at n2
+    have n2' : w (complex.conj (complex.sub (B b a) Yb)) ≤ (1 / (p : ℝ)) ^ k := n2
+    have e : complex.sub (cuwa.skew_part B a b) Ya = complex.mul (complex.of_real (1/2)) (complex.sub (complex.sub (B a b) Ya) (complex.conj (complex.sub (B b a) Yb)))
+      have hd := cuwa.half_double Ya
+      have e3 : complex.mul (complex.of_real (1/2)) (complex.sub (complex.sub (B a b) Ya) (complex.conj (complex.sub (B b a) Yb))) = complex.sub (cuwa.skew_part B a b) (complex.mul (complex.of_real (1/2)) (complex.add Ya Ya))
+        unfold cuwa.skew_part; rw [complex.conj_sub, hY]; ring
+      rw [e3, hd]
+    rw [e, cpadic_place.mul p w hw]
+    have s1 := nfres.sub_le p w hw (complex.sub (B a b) Ya) (complex.conj (complex.sub (B b a) Yb)) ((1 / (p : ℝ)) ^ k) n1 n2'
+    have h2 := cuwa.half_le p w hw
+    have h0 := cpadic_place.nonneg p w hw (complex.of_real (1/2))
+    have s0 := cpadic_place.nonneg p w hw (complex.sub (complex.sub (B a b) Ya) (complex.conj (complex.sub (B b a) Yb)))
+    nlinarith
+  -- the local estimates
+  have loc : ∀ w : ℂ → ℝ, cpadic_place p w →
+      cmat.det n (cuwa.madd cmat.id (cuwa.skew_part B)) ≠ complex.zero ∧
+      cmat.is_val_gl w n (cmat.mul n (cmat.scalar_multiple (complex.conj c) (cuwa.cayley n (cuwa.skew_part B))) (g w)) ∧
+      cmat.is_val_gl w n (cmat.mul n (cmat.mul n (D w) (cmat.mul n (cmat.scalar_multiple (complex.conj c) (cuwa.cayley n (cuwa.skew_part B))) (g w))) (cmat.inv n (D w)))
+    intro w hw
+    have hwb := conjp w hw
+    have bc' : w (complex.conj c) ≤ R
+      have b := bc w hw 0 (by omega) 0 (by omega)
+      rw [hRdef]; nlinarith
+    have bg' : ∀ i<n, ∀ j<n, w (g w i j) ≤ R
+      intro i ii j jj; have b := bg w hw i ii j jj; linarith
+    have bD' : ∀ i<n, ∀ j<n, w (D w i j) ≤ R
+      intro i ii j jj; have b := bD w hw i ii j jj; rw [hRdef]; nlinarith
+    have bDi' : ∀ i<n, ∀ j<n, w (cmat.inv n (D w) i j) ≤ R
+      intro i ii j jj; have b := bDi w hw i ii j jj; rw [hRdef]; nlinarith
+    have bX' : ∀ i<n, ∀ j<n, w (cuwa.madd cmat.id (cmat.scalar_multiple c (cmat.adj (g (cm_conj_place w)))) i j) ≤ R
+      intro i ii j jj
+      have e : cuwa.madd cmat.id (cmat.scalar_multiple c (cmat.adj (g (cm_conj_place w)))) i j = complex.add (cmat.id i j) (complex.mul c (complex.conj (g (cm_conj_place w) j i))) := by rfl
+      rw [e]
+      have b1 := cmat.is_val_int_id w (cpadic_place.ultrametric p w hw) n i ii j jj
+      have b2 := bc0 w hw 0 (by omega) 0 (by omega)
+      have b3 : w (complex.conj (g (cm_conj_place w) j i)) ≤ Rg := bg (cm_conj_place w) hwb j jj i ii
+      have b4 := cpadic_place.nonneg p w hw c
+      have b5 := cpadic_place.nonneg p w hw (complex.conj (g (cm_conj_place w) j i))
+      have b6 : w (complex.mul c (complex.conj (g (cm_conj_place w) j i))) ≤ Rg * Rc0
+        rw [cpadic_place.mul p w hw]; nlinarith
+      have b7 := nfres.add_le p w hw (cmat.id i j) (complex.mul c (complex.conj (g (cm_conj_place w) j i))) (Rg * Rc0) (by linarith) b6
+      rw [hRdef]; linarith
+    exact cuwa.local p w hw n c (g w) (cmat.adj (g (cm_conj_place w))) (cuwa.skew_part B) (D w) (cmat.inv n (D w)) R (2 * (1 / (p : ℝ)) ^ k) hc (gu w hw) (hdet w hw) (cmat.mul_inv_eq_id n (D w) (dd w hw)) hR (by linarith) bc' bg' bX' bD' bDi' (unear w hw) tsmall
+  obtain ⟨v0, hv0⟩ := cpadic_place.exists p hp
+  have hdu := (loc v0 hv0).1
+  refine ⟨cmat.scalar_multiple (complex.conj c) (cuwa.cayley n (cuwa.skew_part B)), ?_, cuwa.cayley_unitary n (cuwa.skew_part B) c hc skew hdu, ?_⟩
+  · intro i ii j jj
+    have e : cmat.scalar_multiple (complex.conj c) (cuwa.cayley n (cuwa.skew_part B)) i j = complex.mul (complex.conj c) (cuwa.cayley n (cuwa.skew_part B) i j) := by rfl
+    rw [e]; exact hE.1.2.2.2.2 _ _ ccE (cuwa.cayley_mem (cm_field d N) hE n (cuwa.skew_part B) uE hdu i ii j jj)
+  · intro w hw; exact ⟨(loc w hw).2.1, (loc w hw).2.2⟩
+
+#axioms cuwa.exists_mul_int_above
+
+-- A represented finite-adelic scalar takes values in `E` and is coherent at the finite places.
++ cuwa.rep_facts (E : ℂ → Prop) (X : (ℂ → ℝ) → ℂ) (h : cm_finite_phase.represented E X) :
+    (∀ w : ℂ → ℝ, cfin_place w → E (X w)) ∧ (∀ v w : ℂ → ℝ, cfin_place v → cfin_place w → cnf_same E v w → X v = X w)
+  obtain ⟨Y, fam, eq⟩ := h
+  constructor
+  · intro w hw; rw [eq w hw]; exact fam.mem w hw
+  · intro v w hv hw s; rw [eq v hv, eq w hw]; exact fam.coherent v w s
+
+-- The same statement for a represented left-unitary point `g` (`cm_adelic.left_unitary`, the encoding of
+-- class points used by `clus.`/`cmat.represented_finite_gl`) and a represented matrix family `D`.
++ cuwa.exists_mul_int_above_rep (d N n p : ℕ) (ok : ctp.field_ok d N) (hp : is_prime_nat p)
+    (g D : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gr : ∀ i<n, ∀ j<n, cm_finite_phase.represented (cm_field d N) (fun w => g w i j))
+    (gu : cm_adelic.left_unitary n g)
+    (dr : ∀ i<n, ∀ j<n, cm_finite_phase.represented (cm_field d N) (fun w => D w i j))
+    (dd : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.det n (D w) ≠ complex.zero) :
+    ∃ γ : ℕ → ℕ → ℂ, (∀ i<n, ∀ j<n, cm_field d N (γ i j)) ∧ cmat.is_unitary n cmat.id γ ∧
+      ∀ w : ℂ → ℝ, cpadic_place p w →
+        cmat.is_val_gl w n (cmat.mul n γ (g w)) ∧
+        cmat.is_val_gl w n (cmat.mul n (cmat.mul n (D w) (cmat.mul n γ (g w))) (cmat.inv n (D w)))
+  have gE : ∀ w : ℂ → ℝ, cpadic_place p w → ∀ i<n, ∀ j<n, cm_field d N (g w i j)
+    intro w hw i ii j jj
+    have h := (cuwa.rep_facts (cm_field d N) (fun w => g w i j) (gr i ii j jj)).1 w ⟨p, hw⟩
+    exact h
+  have gc : ∀ v w : ℂ → ℝ, cpadic_place p v → cpadic_place p w → cnf_same (cm_field d N) v w → ∀ i<n, ∀ j<n, g v i j = g w i j
+    intro v w hv hw s i ii j jj
+    have h := (cuwa.rep_facts (cm_field d N) (fun w => g w i j) (gr i ii j jj)).2 v w ⟨p, hv⟩ ⟨p, hw⟩ s
+    exact h
+  have dE : ∀ w : ℂ → ℝ, cpadic_place p w → ∀ i<n, ∀ j<n, cm_field d N (D w i j)
+    intro w hw i ii j jj
+    have h := (cuwa.rep_facts (cm_field d N) (fun w => D w i j) (dr i ii j jj)).1 w ⟨p, hw⟩
+    exact h
+  have dc : ∀ v w : ℂ → ℝ, cpadic_place p v → cpadic_place p w → cnf_same (cm_field d N) v w → ∀ i<n, ∀ j<n, D v i j = D w i j
+    intro v w hv hw s i ii j jj
+    have h := (cuwa.rep_facts (cm_field d N) (fun w => D w i j) (dr i ii j jj)).2 v w ⟨p, hv⟩ ⟨p, hw⟩ s
+    exact h
+  have gu' : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.eq_on n (cmat.mul n (cmat.adj (g (cm_conj_place w))) (g w)) cmat.id
+    intro w hw; exact gu w
+  exact cuwa.exists_mul_int_above d N n p ok hp g D gE gc gu' dE dc dd
+
+#axioms cuwa.exists_mul_int_above_rep

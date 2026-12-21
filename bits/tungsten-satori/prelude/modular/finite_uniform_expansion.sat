@@ -1,0 +1,56 @@
+-- Existence of a uniform linear term for finite expressions.
+import modular.uniform_expansion_rules
+
+-> expandable (C : α → Prop) (F : ℝ → α → ℂ) (G : α → ℂ) : Prop :=
+  ∃ D, expansion C F G D
+
++ expandable.constant (C : α → Prop) (G : α → ℂ) (B : ℝ) (p : 0<B) (g : ∀ x, C x → complex.abs (G x)≤B) :
+    expandable C (fun _ => G) G
+  exact ⟨fun _ => complex.zero,expansion.constant C G B p g⟩
+
++ expandable.const (C : α → Prop) (z : ℂ) :
+    expandable C (fun _ _ => z) (fun _ => z)
+  apply expandable.constant C _ (1+complex.abs z)
+  · linarith [complex.abs_nonneg z]
+  intro x h; linarith
+
++ expandable.add (C : α → Prop) (F G : ℝ → α → ℂ) (a b : α → ℂ)
+    (p : expandable C F a) (q : expandable C G b) :
+    expandable C (fun t x => complex.add (F t x) (G t x)) (fun x => complex.add (a x) (b x))
+  obtain ⟨d,u⟩ := p; obtain ⟨e,v⟩ := q
+  exact ⟨fun x => complex.add (d x) (e x),expansion.add C F G a b d e u v⟩
+
++ expandable.mul (C : α → Prop) (F G : ℝ → α → ℂ) (a b : α → ℂ)
+    (p : expandable C F a) (q : expandable C G b) :
+    expandable C (fun t x => complex.mul (F t x) (G t x)) (fun x => complex.mul (a x) (b x))
+  obtain ⟨d,u⟩ := p; obtain ⟨e,v⟩ := q
+  exact ⟨fun x => complex.add (complex.mul (d x) (b x)) (complex.mul (a x) (e x)),expansion.mul C F G a b d e u v⟩
+
++ expandable.inv (C : α → Prop) (F : ℝ → α → ℂ) (a : α → ℂ)
+    (p : expandable C F a) (r : ℝ) (pos : 0<r) (lo : ∀ x, C x → r≤complex.abs (a x)) :
+    expandable C (fun t x => complex.inv (F t x)) (fun x => complex.inv (a x))
+  obtain ⟨d,u⟩ := p; exact ⟨fun x => complex.neg (complex.mul (complex.mul (complex.inv (a x)) (d x)) (complex.inv (a x))),expansion.inv C F a d u r pos lo⟩
+
++ expandable.sum (C : α → Prop) (n : ℕ) (F : ℝ → α → ℕ → ℂ) (G : α → ℕ → ℂ)
+    (h : ∀ i<n, expandable C (fun t x => F t x i) (fun x => G x i)) :
+    expandable C (fun t x => csum n (F t x)) (fun x => csum n (G x))
+  induction n with h m ih h
+  · have a : (fun t x => csum 0 (F t x))=(fun _ _ => complex.zero) := by funext t; funext x; rw [csum.zero]
+    have b : (fun x => csum 0 (G x))=(fun _ => complex.zero) := by funext x; rw [csum.zero]
+    rw [a,b]; exact expandable.const C _
+  rw [succ_eq_add_one.nat] at h ⊢
+  have a : (fun t x => csum (m+1) (F t x))=(fun t x => complex.add (csum m (F t x)) (F t x m)) := by funext t; funext x; rw [csum.succ]
+  have b : (fun x => csum (m+1) (G x))=(fun x => complex.add (csum m (G x)) (G x m)) := by funext x; rw [csum.succ]
+  rw [a,b]; exact expandable.add C _ _ _ _ (ih (by intro i hi; exact h i (by omega))) (h m (by omega))
+
++ expandable.prod (C : α → Prop) (n : ℕ) (F : ℝ → α → ℕ → ℂ) (G : α → ℕ → ℂ)
+    (h : ∀ i<n, expandable C (fun t x => F t x i) (fun x => G x i)) :
+    expandable C (fun t x => cprod_c n (F t x)) (fun x => cprod_c n (G x))
+  induction n with h m ih h
+  · have a : (fun t x => cprod_c 0 (F t x))=(fun _ _ => complex.one) := by funext t; funext x; rw [cprod_c.zero_eq]
+    have b : (fun x => cprod_c 0 (G x))=(fun _ => complex.one) := by funext x; rw [cprod_c.zero_eq]
+    rw [a,b]; exact expandable.const C _
+  rw [succ_eq_add_one.nat] at h ⊢
+  have a : (fun t x => cprod_c (m+1) (F t x))=(fun t x => complex.mul (cprod_c m (F t x)) (F t x m)) := by funext t; funext x; rw [cprod_c.succ_eq]
+  have b : (fun x => cprod_c (m+1) (G x))=(fun x => complex.mul (cprod_c m (G x)) (G x m)) := by funext x; rw [cprod_c.succ_eq]
+  rw [a,b]; exact expandable.mul C _ _ _ _ (ih (by intro i hi; exact h i (by omega))) (h m (by omega))

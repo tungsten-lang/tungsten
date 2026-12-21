@@ -1,0 +1,6 @@
+import modular.compact_group_quadrature
+
+#axioms packing.mean_limit
+#axioms packing.system.limit
+#axioms packing.system.translates
+#axioms packing.system.exists

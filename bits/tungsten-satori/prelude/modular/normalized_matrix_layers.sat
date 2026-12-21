@@ -1,0 +1,110 @@
+-- Divide the Frobenius norm by sqrt n on the decay layers.
+-- Then the base ball can use radius n in the unscaled metric.
+import modular.frobenius_coordinates
+import modular.packing_chart_operations
+
+-> fcoord.layers (n : ℕ) (F : α → ℕ → ℕ → ℂ) : RuleChart α :=
+  (fcoord.chart n F).scale (1/sqrt (n : ℝ))
+
+-> fcoord.ball (n : ℕ) (F : α → ℕ → ℕ → ℂ) (x : α) : Prop :=
+  cmat.radius n (dsnear.mat_sub (F x) cmat.id)≤(n : ℝ)
+
++ fcoord.root (n : ℕ) (hn : 1≤n) :
+    1≤sqrt (n : ℝ) ∧ sqrt (n : ℝ)≤(n : ℝ)
+  have a : 1≤(n : ℝ) := by have t := (cast_le.real _ _).mpr hn; rw [cast_one.real] at t; exact t
+  have b := sqrt_le_sqrt 1 (n : ℝ) (by linarith) a
+  rw [sqrt_one] at b
+  have sq := sq_sqrt (n : ℝ) (by linarith)
+  constructor
+  · exact b
+  nlinarith
+
++ fcoord.layers.low (n : ℕ) (F : α → ℕ → ℕ → ℂ) (hn : 1≤n)
+    (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s) (x : α) (unit : cmat.is_indef_unitary n s (F x)) :
+    1≤(fcoord.layers n F).size x
+  have h := (fcoord.root n hn).1
+  have low := cmat.radius.low n s hs (F x) unit
+  have pos := div_pos.real 1 (sqrt (n : ℝ)) (by linarith) (by linarith)
+  have le := mul_le_mul_of_nonneg_left.real _ _ _ low (le_of_lt.real _ _ pos)
+  rw [mul_div_cancel.real 1 (sqrt (n : ℝ)) (by linarith)] at le
+  unfold fcoord.layers; rw [RuleChart.scale.size,fcoord.chart.size]; exact le
+
++ fcoord.normalized (n : ℕ) (hn : 1≤n) (a b : ℝ)
+    (lt : (1/sqrt (n : ℝ)*a)*(1/sqrt (n : ℝ)*b)<1) : a*b<(n : ℝ)
+  have h := (fcoord.root n hn).1
+  have cancel := mul_div_cancel.real 1 (sqrt (n : ℝ)) (by linarith)
+  have eq : (n : ℝ)*((1/sqrt (n : ℝ)*a)*(1/sqrt (n : ℝ)*b))=a*b
+    have sq := sq_sqrt (n : ℝ) (by linarith)
+    have m : (n : ℝ)=(sqrt (n : ℝ))*(sqrt (n : ℝ)) := by nlinarith
+    have e : (n : ℝ)*((1/sqrt (n : ℝ)*a)*(1/sqrt (n : ℝ)*b))=((1/sqrt (n : ℝ))*sqrt (n : ℝ))*((1/sqrt (n : ℝ))*sqrt (n : ℝ))*(a*b)
+      have r : ∀ z : ℝ, (n : ℝ)*z=(sqrt (n : ℝ))*(sqrt (n : ℝ))*z
+        intro z; rw [←m]
+      rw [r]; ring
+    rw [e,cancel]; ring
+  have u := mul_lt_mul_of_pos_left.real _ _ (n : ℝ) lt (by linarith [sqrt_nonneg (n : ℝ),(fcoord.root n hn).2])
+  linarith
+
++ fcoord.layers.translate (n : ℕ) (F : α → ℕ → ℕ → ℂ) (hn : 1≤n)
+    (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s) (x y z : α) (unit : cmat.is_indef_unitary n s (F x))
+    (shift : cmat.eq_on n (F z) (cmat.mul n (F y) (cmat.inv n (F x))))
+    (near : (fcoord.layers n F).dist x y*(fcoord.layers n F).size x<1) :
+    fcoord.ball n F z
+  unfold fcoord.layers at near
+  rw [RuleChart.scale.dist,RuleChart.scale.size,fcoord.chart.size,fcoord.chart.dist] at near
+  have hi := fcoord.normalized n hn _ _ near
+  have lo := cmat.radius.shift n s hs (F x) (F y) (F z) unit shift
+  unfold fcoord.ball; linarith
+
++ fcoord.chart.norm (n : ℕ) (F : α → ℕ → ℕ → ℂ) :
+    box_seminorm (fcoord.chart n F).d (fcoord.chart n F).p
+  exact fcoord.seminorm n
+
++ fcoord.layers.norm (n : ℕ) (F : α → ℕ → ℕ → ℂ) :
+    box_seminorm (fcoord.layers n F).d (fcoord.layers n F).p
+  exact RuleChart.scale.norm (fcoord.chart n F) (1/sqrt (n : ℝ)) (fcoord.chart.norm n F) (div_nonneg.real 1 _ (by linarith) (sqrt_nonneg (n : ℝ)))
+
+-> fcoord.together (n m : ℕ) (F G : α → ℕ → ℕ → ℂ) : RuleChart α :=
+  (fcoord.chart n F).pair (fcoord.chart m G)
+
++ fcoord.together.norm (n m : ℕ) (F G : α → ℕ → ℕ → ℂ) :
+    box_seminorm (fcoord.together n m F G).d (fcoord.together n m F G).p
+  exact RuleChart.pair.norm _ _ (fcoord.chart.norm n F) (fcoord.chart.norm m G)
+
++ fcoord.together.size (n m : ℕ) (F G : α → ℕ → ℕ → ℂ) (x : α) :
+    (fcoord.together n m F G).size x=cmat.radius n (F x)+cmat.radius m (G x)
+  have eq := RuleChart.pair.size _ _ (fcoord.chart.norm n F) (fcoord.chart.norm m G) x
+  rw [fcoord.chart.size,fcoord.chart.size] at eq; exact eq
+
++ fcoord.together.bounds (n m : ℕ) (F G : α → ℕ → ℕ → ℂ) (hn : 1≤n) (hm : 1≤m)
+    (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s) (x : α) (unit : cmat.is_indef_unitary n s (F x))
+    (compact : cmat.is_unitary m cmat.id (G x)) (β : ℝ) (dim : (n : ℝ)+(m : ℝ)≤β)
+    (base : fcoord.ball n F x) :
+    1≤(fcoord.together n m F G).size x ∧ (fcoord.together n m F G).size x≤2*β
+  rw [fcoord.together.size,cmat.radius.unitary m (G x) compact]
+  unfold fcoord.ball at base
+  have h := fcoord.root n hn; have k := fcoord.root m hm
+  constructor
+  · linarith [cmat.radius.low n s hs (F x) unit,h.1,k.1]
+  linarith [cmat.radius.from_id n (F x),h.2,k.2,k.1]
+
++ fcoord.together.translate (n m : ℕ) (F G : α → ℕ → ℕ → ℂ)
+    (s s2 : ℕ → ℝ) (hs : cmat.is_sign_vec n s) (hs2 : cmat.is_sign_vec m s2)
+    (x y z : α) (unit : cmat.is_indef_unitary n s (F x)) (unit2 : cmat.is_indef_unitary m s2 (G x))
+    (shift : cmat.eq_on n (F z) (cmat.mul n (F y) (cmat.inv n (F x))))
+    (shift2 : cmat.eq_on m (G z) (cmat.mul m (G y) (cmat.inv m (G x))))
+    (D : ℝ) (pos : 0<D)
+    (near : (fcoord.together n m F G).dist x y*(fcoord.together n m F G).size x*D<1) :
+    cmat.radius n (dsnear.mat_sub (F z) cmat.id)≤1/D ∧ cmat.radius m (dsnear.mat_sub (G z) cmat.id)≤1/D
+  rw [fcoord.together.size] at near
+  have eq : (fcoord.together n m F G).dist x y=cmat.radius n (dsnear.mat_sub (F y) (F x))+cmat.radius m (dsnear.mat_sub (G y) (G x))
+    have e := RuleChart.pair.dist _ _ (fcoord.chart.norm n F) (fcoord.chart.norm m G) x y
+    rw [fcoord.chart.dist,fcoord.chart.dist] at e; exact e
+  rw [eq] at near
+  have u := (lt_div_iff.real _ _ _ pos).mpr near
+  have a := cmat.radius.shift n s hs (F x) (F y) (F z) unit shift
+  have b := cmat.radius.shift m s2 hs2 (G x) (G y) (G z) unit2 shift2
+  have c := mul_nonneg.real _ _ (cmat.radius.nn n (dsnear.mat_sub (F y) (F x))) (cmat.radius.nn m (G x))
+  have d := mul_nonneg.real _ _ (cmat.radius.nn m (dsnear.mat_sub (G y) (G x))) (cmat.radius.nn n (F x))
+  constructor
+  · linarith [cmat.radius.nn m (dsnear.mat_sub (G z) cmat.id)]
+  linarith [cmat.radius.nn n (dsnear.mat_sub (F z) cmat.id)]

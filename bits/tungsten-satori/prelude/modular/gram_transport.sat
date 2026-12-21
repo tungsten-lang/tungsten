@@ -1,0 +1,48 @@
+-- A spanning frame determines the unitary transporting it to an
+-- isometric copy. No nondegeneracy of the column Gram matrix is needed.
+import modular.minimal_gram_factor
+import algebra.smith_hecke
+
++ cmat.two_sided_of_gram_id (d : ℕ) (U : ℕ → ℕ → ℂ)
+    (h : cmat.eq_on d (cmat.mul d (cmat.adj U) U) cmat.id) :
+    cmat.is_two_sided_unitary d U
+  have det := cmat.det_congr d (cmat.mul d (cmat.adj U) U) cmat.id h
+  rw [cmat.det_mul,cmat.det_id] at det
+  have nz : cmat.det d (cmat.adj U)≠complex.zero := by
+    intro zero; rw [zero,complex.mul_zero_l] at det; exact complex.one_ne_zero det.symm
+  have inv := cmat.inv_eq_of_mul_id d (cmat.adj U) U nz h
+  constructor
+  · intro i hi j hj
+    rw [cmat.mul_congr_left d _ (cmat.adj U) U i j (by intro k hk; exact cmat.mul_id_right d _ i k hk)]
+    exact h i hi j hj
+  · intro i hi j hj
+    have left : ∀ k<d, cmat.mul d (cmat.adj (cmat.adj U)) cmat.id i k=cmat.inv d (cmat.adj U) i k
+      intro k hk; rw [cmat.mul_id_right d _ i k hk,cmat.adj_adj]; exact inv i hi k hk
+    rw [cmat.mul_congr_left d _ _ (cmat.adj U) i j left]; exact cmat.inv_mul_eq_id d (cmat.adj U) nz i hi j hj
+
++ cmat.gram_transport (n d : ℕ) (X Y Z : ℕ → ℕ → ℂ)
+    (span : cmat.eq_on d (cmat.mul n X Y) cmat.id)
+    (same : cmat.eq_on n (cmat.gram_cols d Z) (cmat.gram_cols d X)) :
+    cmat.is_two_sided_unitary d (cmat.mul n Z Y) ∧
+    ∀ i<d, ∀ j<n, cmat.mul d (cmat.mul n Z Y) X i j=Z i j
+  set U := cmat.mul n Z Y with hu
+  have back : ∀ i<d, ∀ j<n, cmat.mul d (cmat.adj U) Z i j=X i j
+    intro i hi j hj
+    have change : cmat.mul d (cmat.adj U) Z i j=cmat.mul d (cmat.adj (cmat.mul n X Y)) X i j
+      rw [hu]
+      have a := cmat.mul_congr_left d (cmat.adj (cmat.mul n Z Y)) (cmat.mul n (cmat.adj Y) (cmat.adj Z)) Z i j (fun k hk => cmat.adj_mul n Z Y i k)
+      have b := cmat.mul_congr_left d (cmat.adj (cmat.mul n X Y)) (cmat.mul n (cmat.adj Y) (cmat.adj X)) X i j (fun k hk => cmat.adj_mul n X Y i k)
+      rw [a,b,cmat.mul_rect_assoc n d,cmat.mul_rect_assoc n d]
+      apply cmat.mul_congr_right; intro k hk; exact same k hk j hj
+    have adj : ∀ k<d, cmat.adj (cmat.mul n X Y) i k=cmat.id i k
+      intro k hk; rw [←cmat.adj_id i k]; unfold cmat.adj; rw [span k hk i hi]
+    rw [change,cmat.mul_congr_left d _ cmat.id X i j adj,cmat.mul_id_left d X i j hi]
+  have unit : cmat.is_two_sided_unitary d U
+    apply cmat.two_sided_of_gram_id
+    intro i hi j hj
+    have prod : cmat.mul d (cmat.adj U) U i j=cmat.mul n (cmat.mul d (cmat.adj U) Z) Y i j := by rw [hu,cmat.mul_rect_assoc d n]
+    rw [prod,cmat.mul_congr_left n _ X Y i j (back i hi)]; exact span i hi j hj
+  refine ⟨unit,?_⟩
+  intro i hi j hj
+  have eq := cmat.mul_congr_right d U X (cmat.mul d (cmat.adj U) Z) i j (by intro k hk; exact (back k hk j hj).symm)
+  rw [eq,←cmat.mul_rect_assoc d d,cmat.mul_congr_left d _ cmat.id Z i j (cmat.unitary_mul_adj_eq_id d U unit.2 i hi),cmat.mul_id_left d Z i j hi]

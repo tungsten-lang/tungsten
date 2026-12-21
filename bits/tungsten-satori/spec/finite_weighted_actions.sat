@@ -1,0 +1,12 @@
+import modular.finite_weighted_actions
+
+#axioms cwfc.weighted.product
+#axioms cwct.target.ok
+#axioms chwp.arrows.ok
+#axioms cwct.columns.times_rows
+#axioms chwp.arrows.start
+#axioms chwp.arrows.finish
+#axioms cwfc.weighted.arrows
+#axioms cwct.target.identity
+#axioms cwfc.weighted.identity
+#axioms cu1_finite.eval.det_id

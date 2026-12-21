@@ -1,0 +1,7 @@
+import modular.finite_unitary_descent
+
+#axioms cwct.ok.inverse
+#axioms cwct.character.erase
+#axioms cwct.clean.id
+#axioms cwct.character.list
+#axioms cwct.character.reduction

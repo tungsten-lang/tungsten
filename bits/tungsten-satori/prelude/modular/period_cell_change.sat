@@ -1,0 +1,84 @@
+-- On a cell the stabilizer action is free. Another selector
+-- therefore chooses exactly one translate in the same orbit.
+import modular.period_stabilizer
+
++ amp.cell.replace (U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (p q : (β → Prop) → β) (choose : ∀ S, (∃ y, S y) → S (q S))
+    (y : β) (c : amp.cell U one pull p y) :
+    ∃ a, U a ∧ amp.cell U one pull q (pull a y)
+  have free : ∀ a b, U a → U b → pull a y=pull b y → a=b
+    intro a b ha hb eq
+    have hit : pull (mul a (inv b)) y=y
+      rw [act _ _ ha (g.inv_in _ hb),eq,←act _ _ hb (g.inv_in _ hb),g.mul_inv _ hb,c.2.1]
+    have id := c.2.2 _ (g.mul_in _ _ ha (g.inv_in _ hb)) hit
+    have z := g.assoc _ _ _ ha (g.inv_in _ hb) hb
+    rw [id,g.inv_mul _ hb,g.one_mul _ hb,g.mul_one _ ha] at z; exact z.symm
+  obtain ⟨a,ha,cell,uniq⟩ := amp.cell.cover U one mul inv g pull act q choose y free
+  exact ⟨a,ha,cell⟩
+
++ amp.cell.unique_coset (D U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (sub : cspa.sub D U one mul inv)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (p : (β → Prop) → β) (y : β) (a b : α) (da : D a) (db : D b)
+    (c : amp.cell U one pull p (pull a y)) (d : amp.cell U one pull p (pull b y))
+    (u v : α) (hu : U u) (hv : U v) (eq : mul a u=mul b v) : a=b
+  have du := sub.le u hu
+  have dv := sub.le v hv
+  have h := sub.mul_in _ _ hu (sub.inv_in _ hv)
+  have grp := cspa.sub.group _ _ _ _ _ g sub
+  have law : ∀ x z, U x → U z → ∀ t, pull (mul x z) t=pull z (pull x t)
+    intro x z hx hz; exact act _ _ (sub.le _ hx) (sub.le _ hz)
+  have back : mul a (mul u (inv v))=b
+    rw [←g.assoc _ _ _ da du (g.inv_in _ dv),eq,cspa.mul_inv_cancel_right _ _ _ _ g b v db dv]
+  have cell : amp.cell U one pull p (pull (mul u (inv v)) (pull a y))
+    rw [←act _ _ da (sub.le _ h),back]; exact d
+  have e := amp.cell.separate U one mul inv grp pull law p _ h _ c cell
+  rw [e,g.mul_one _ da] at back; exact back
+
++ amp.period.change_cell (D U P : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (sub : cspa.sub D U one mul inv) (mem : ∀ a, P a → D a)
+    (right : ∀ a u, P a → U u → P (mul a u))
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (p q : (β → Prop) → β) (cp : ∀ S, (∃ y, S y) → S (p S)) (cq : ∀ S, (∃ y, S y) → S (q S))
+    (W : β → ℂ) (fixed : ∀ u, U u → ∀ z, W (pull u z)=W z) (y : β) (B : ℝ)
+    (h : cfam_abs (fun a => P a ∧ amp.cell U one pull q (pull a y)) (fun a => W (pull a y)) B) :
+    amp.period P pull (amp.cell U one pull p) W y=amp.period P pull (amp.cell U one pull q) W y
+  have grp := cspa.sub.group _ _ _ _ _ g sub
+  have law : ∀ x z, U x → U z → ∀ t, pull (mul x z) t=pull z (pull x t)
+    intro x z hx hz; exact act _ _ (sub.le _ hx) (sub.le _ hz)
+  set A := fun a => P a ∧ amp.cell U one pull p (pull a y) with ha
+  set C := fun a => P a ∧ amp.cell U one pull q (pull a y) with hc
+  set u := fun a => choice (fun t => U t ∧ amp.cell U one pull q (pull t (pull a y))) with hu
+  have spec : ∀ a, A a → U (u a) ∧ C (mul a (u a))
+    intro a aa; rw [ha] at aa
+    have e := amp.cell.replace U one mul inv grp pull law p q cq (pull a y) aa.2
+    have w : U (u a) ∧ amp.cell U one pull q (pull (u a) (pull a y)) := by rw [hu]; exact choice.spec _ e
+    refine ⟨w.1,?_⟩; rw [hc,act _ _ (mem _ aa.1) (sub.le _ w.1)]
+    exact ⟨right _ _ aa.1 w.1,w.2⟩
+  have inj : ∀ a b, A a → A b → mul a (u a)=mul b (u b) → a=b
+    intro a b aa ab eq
+    have t := (spec a aa).1; have r := (spec b ab).1
+    rw [ha] at aa ab
+    exact amp.cell.unique_coset D U one mul inv g sub pull act p y a b (mem _ aa.1) (mem _ ab.1) aa.2 ab.2 _ _ t r eq
+  have onto : ∀ b, C b → ∃ a, A a ∧ mul a (u a)=b
+    intro b cb; rw [hc] at cb
+    obtain ⟨t,ht,e⟩ := amp.cell.replace U one mul inv grp pull law q p cp (pull b y) cb.2
+    have db := mem _ cb.1
+    set a := mul b t with he
+    have aa : A a := by rw [ha,he,act _ _ db (sub.le _ ht)]; exact ⟨right _ _ cb.1 ht,e⟩
+    obtain ⟨r,f⟩ := spec a aa; rw [hc] at f
+    refine ⟨a,aa,?_⟩
+    apply amp.cell.unique_coset D U one mul inv g sub pull act q y _ _ (mem _ f.1) db f.2 cb.2 one (mul t (u a)) sub.one_in (sub.mul_in _ _ ht r)
+    rw [g.mul_one _ (mem _ f.1),←g.assoc _ _ _ db (sub.le _ ht) (sub.le _ r),he]
+  have eq : ∀ a, A a → W (pull (mul a (u a)) y)=W (pull a y)
+    intro a aa
+    have t := (spec _ aa).1; rw [ha] at aa; rw [act _ _ (mem _ aa.1) (sub.le _ t),fixed _ t]
+  have t := cfam_sum.reindex A C (fun a => mul a (u a)) (fun a aa => (spec _ aa).2) inj onto (fun a => W (pull a y)) _ (cfam_abs.has_total C (fun a => W (pull a y)) B h)
+  have same : ∀ a, A a ↔ A a := by intro a; constructor <;> intro v <;> exact v
+  have z := cfam_sum.congr A A _ (fun a => W (pull a y)) _ same eq t
+  have ab := cfam_abs.reindex A C (fun a => mul a (u a)) (fun a aa => (spec _ aa).2) inj onto (fun a => W (pull a y)) B h
+  have hA := cfam_abs.congr A A _ (fun a => W (pull a y)) B same eq ab
+  have w := cfam_sum.unique A (fun a => W (pull a y)) _ _ (cfam_abs.has_total A (fun a => W (pull a y)) B hA) z
+  rw [ha,hc] at w; exact w

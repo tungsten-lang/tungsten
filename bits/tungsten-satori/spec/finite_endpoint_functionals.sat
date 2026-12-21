@@ -1,0 +1,4 @@
+import modular.finite_endpoint_functionals
+
+#axioms finlim.at_target.linear
+#axioms finlim.at_target.read

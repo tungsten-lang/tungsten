@@ -1,0 +1,18 @@
+import analysis.translation_mean
+
+#axioms tmean.zero
+#axioms tmean.translate
+#axioms tmean.bound_sum
+#axioms tmean.cancel
+#axioms tmean.bound
+#axioms tmean.detect
+#axioms tmean.unique
+#axioms tmean.series
+#axioms tmean.eigen
+#axioms tmean.spec
+#axioms tmean.eq
+#axioms tmean.extract
+#axioms tmean.shift
+#axioms tmean.invariant
+#axioms tmean.add
+#axioms tmean.sum

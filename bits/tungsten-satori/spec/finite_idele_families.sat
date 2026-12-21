@@ -1,0 +1,8 @@
+import modular.finite_idele_families
+
+#axioms cm_finite_phase.idele.const
+#axioms cm_finite_phase.idele.choose
+#axioms cm_finite_phase.idele.inv
+#axioms cm_finite_phase.idele.mul
+#axioms cm_finite_phase.idele.star
+#axioms cm_finite_phase.idele.pow

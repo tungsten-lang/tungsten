@@ -1,0 +1,39 @@
+-- Transfer a limit when a block diagonal factor moves from
+-- the numerator to the argument of the denominator. This is
+-- the change of splitting required from Flensted–Jensen.
+import modular.triangular_local_masks
+
+-> dsnear.splitting (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) : Prop :=
+  ∀ A X, cmat.in_block_diag_alg n s A → cmat.is_accretive n X → cmat.is_accretive n (cmat.mul n A X) →
+    ∀ v, dsnear.mean n s l A X v → dsnear.mean n s l cmat.id (cmat.mul n A X) v
+
++ dsnear.mean.change (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (A X Y : Mat n n) (v : ℂ)
+    (eq : cmat.eq_on n X Y) (h : dsnear.mean n s l A X v) :
+    dsnear.mean n s l A Y v
+  apply dsnear.mean.transfer n s l A X A Y v h
+  intro x k
+  exact dsnear.polar.congr n s l A Y A X (by intro i hi j hj; rfl) (by intro i hi j hj; exact (eq i hi j hj).symm) x
+
++ dsnear.mean.left (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (X A : Mat n n) (v : ℂ)
+    (sign : cmat.is_sign_vec n s) (reg : ∀ i<n, ∀ j<n, l i=l j → i=j)
+    (dom : hds.is_k_dominant n s (fun i => -l i) (dsnear.lowest_k_type n s l))
+    (split : dsnear.splitting n s l) (u : dsnear.upper n s l A)
+    (a : cmat.is_accretive n X) (b : cmat.is_accretive n (cmat.mul n A X))
+    (h : dsnear.mean n s l cmat.id X v) : dsnear.mean n s l cmat.id (cmat.mul n A X) v
+  have ne : cmat.det n A≠complex.zero
+    intro e; apply cmat.is_accretive_det_ne_zero n _ b; rw [cmat.det_mul,e]; ring
+  exact split A X u.1 a b v (dsnear.upper.mean n s l A X v sign reg dom u ne h)
+
++ dsnear.mean.right (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (X B : Mat n n) (v : ℂ)
+    (sign : cmat.is_sign_vec n s) (reg : ∀ i<n, ∀ j<n, l i=l j → i=j)
+    (dom : hds.is_k_dominant n s (fun i => -l i) (dsnear.lowest_k_type n s l))
+    (split : dsnear.splitting n s l) (u : dsnear.upper n s l (cmat.adj B))
+    (a : cmat.is_accretive n X) (b : cmat.is_accretive n (cmat.mul n X B))
+    (h : dsnear.mean n s l cmat.id X v) : dsnear.mean n s l cmat.id (cmat.mul n X B) v
+  have e : cmat.adj (cmat.mul n X B)=cmat.mul n (cmat.adj B) (cmat.adj X) := by funext i; funext j; exact cmat.adj_mul n X B i j
+  have f := cmat.accretive.adjoint n _ b; rw [e] at f
+  have r := dsnear.mean.left n s l (cmat.adj X) (cmat.adj B) (complex.conj v) sign reg dom split u (cmat.accretive.adjoint n X a) f (dsnear.mean.adjoint n s l X v h)
+  rw [←e] at r
+  have t := dsnear.mean.adjoint n s l _ _ r
+  have y : cmat.adj (cmat.adj (cmat.mul n X B))=cmat.mul n X B := by funext i; funext j; exact cmat.adj_adj _ i j
+  rw [y,complex.conj_conj] at t; exact t

@@ -1,0 +1,48 @@
+-- Composition reverses the order of the vertex matrices on Hom.
+import modular.finite_endpoint_functionals
+
++ chwp.pt.product (a b : ℕ) (ap : 0<a) (g h u v x y : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (eg : ∀ w, cmat.eq_on a (cmat.mul a (u w) (g w)) (x w))
+    (eh : ∀ w, cmat.eq_on b (cmat.mul b (v w) (h w)) (y w)) (w : ℂ → ℝ) :
+    cmat.eq_on (b*a) (frame_ring.prod (b*a) (chwp.pt a g h) (chwp.pt a u v) w) (chwp.pt a x y w)
+  have e := chwp.pt_congr b a (fun w => cmat.mul a (u w) (g w)) x (fun w => cmat.mul b (v w) (h w)) y eg eh w
+  rw [←chwp.pt_mul b a ap u g v h] at e
+  exact e
+
++ chwp.arrows.product (a b c : ℕ) (ap : 0<a) (bp : 0<b)
+    (g h k u v t x y z : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (eg : ∀ w, cmat.eq_on a (cmat.mul a (u w) (g w)) (x w))
+    (eh : ∀ w, cmat.eq_on b (cmat.mul b (v w) (h w)) (y w))
+    (ek : ∀ w, cmat.eq_on c (cmat.mul c (t w) (k w)) (z w)) (w : ℂ → ℝ) :
+    cmat.eq_on (b*a+c*b) (frame_ring.prod (b*a+c*b) (chwp.arrows a b g h k) (chwp.arrows a b u v t) w) ((chwp.arrows a b x y z) w)
+  unfold chwp.arrows
+  apply cwct.blocks.product (b*a) (c*b)
+  · exact chwp.pt.product a b ap g h u v x y eg eh w
+  · exact chwp.pt.product b c bp h k v t y z eh ek w
+
+-> finlim.at_arrows (N0 d s a b c : ℕ) (u v t : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (p : ℂ) (J : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) : ℂ :=
+  complex.mul p (J (cwfc.normalized N0 d s (b*a+c*b) (chwp.arrows a b u v t) f))
+
++ finlim.at_arrows.linear (N0 d s a b c : ℕ) (par : cm_params N0 d)
+    (u v t : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) (b*a+c*b) (chwp.arrows a b u v t))
+    (p : ℂ) (J : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : finlim.linear d (cm_N1 N0 s) (b*a+c*b) J) :
+    finlim.linear d (cm_N1 N0 s) (b*a+c*b) (finlim.at_arrows N0 d s a b c u v t p J)
+  have h := finlim.linear.comp d (cm_N1 N0 s) (b*a+c*b) J l _ _ (cwfc.normalized.op N0 d s (b*a+c*b) par _ ok)
+  have e : finlim.at_arrows N0 d s a b c u v t p J=(fun f => complex.mul p (J (cwfc.normalized N0 d s (b*a+c*b) (chwp.arrows a b u v t) f))) := by funext f; rfl
+  rw [e]; exact finlim.linear.scale d _ _ _ h p
+
++ finlim.at_arrows.read (N0 d s a b c : ℕ) (par : cm_params N0 d) (ap : 0<a) (bp : 0<b)
+    (g h k u v t x y z : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (o : cwct.ok d (cm_N1 N0 s) (b*a+c*b) (chwp.arrows a b g h k)) (r : cwct.ok d (cm_N1 N0 s) (b*a+c*b) (chwp.arrows a b u v t)) (s0 : cwct.ok d (cm_N1 N0 s) (b*a+c*b) (chwp.arrows a b x y z))
+    (eg : ∀ w, cmat.eq_on a (cmat.mul a (u w) (g w)) (x w))
+    (eh : ∀ w, cmat.eq_on b (cmat.mul b (v w) (h w)) (y w))
+    (ek : ∀ w, cmat.eq_on c (cmat.mul c (t w) (k w)) (z w))
+    (p : ℂ) (J : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : finlim.linear d (cm_N1 N0 s) (b*a+c*b) J)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) (b*a+c*b) f) :
+    finlim.at_arrows N0 d s a b c u v t p J (cwfc.normalized N0 d s (b*a+c*b) (chwp.arrows a b g h k) f)=complex.mul p (J (cwfc.normalized N0 d s (b*a+c*b) (chwp.arrows a b x y z) f))
+  have lhs := (cwfc.normalized.op N0 d s (b*a+c*b) par _ r).fin _ ((cwfc.normalized.op N0 d s (b*a+c*b) par _ o).fin f hf)
+  have rhs := (cwfc.normalized.op N0 d s (b*a+c*b) par _ s0).fin f hf
+  unfold finlim.at_arrows; congr 1
+  apply l.add.congr _ _ lhs rhs
+  intro y' ry
+  exact cwfc.normalized.product N0 d s (b*a+c*b) par _ _ _ o r s0 (chwp.arrows.product a b c ap bp g h k u v t x y z eg eh ek) f hf y' ry

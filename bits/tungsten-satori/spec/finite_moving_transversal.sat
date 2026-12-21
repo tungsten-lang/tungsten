@@ -1,0 +1,5 @@
+import modular.finite_moving_transversal
+
+#axioms finlim.vector.residue
+#axioms finlim.table.residue
+#axioms finlim.table.select

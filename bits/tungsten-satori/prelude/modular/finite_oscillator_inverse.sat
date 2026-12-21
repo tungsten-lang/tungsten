@@ -1,0 +1,25 @@
+-- Remove a normalized inverse after comparing two oscillator tests.
+import modular.finite_oscillator_conjugation
+import modular.finite_oscillator_origin
+
++ cwfc.Om.undo (N0 d s k : ℕ) (par : cm_params N0 d) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (ok : cwct.ok d (cm_N1 N0 s) k g)
+    (u v : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hu : cwfc.fin d (cm_N1 N0 s) k u) (hv : cwfc.fin d (cm_N1 N0 s) k v)
+    (c : ℂ)
+    (eq : ∀ y, csdr.rep_pt d (cm_N1 N0 s) k y →
+      cwfc.Om d (cm_N1 N0 s) k (ccpa.ginv g) (cwop.act_scalar N0 d s k (ccpa.ginv g)) u y=complex.mul c (v y))
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) k x) :
+    let N := cm_N1 N0 s in
+    u x=complex.mul (complex.mul c (cwop.act_scalar N0 d s k g)) (cwfc.Om d N k g complex.one v x)
+  have field := ctf.field_ok_of_params N0 d s par
+  have inv : cwct.ok d (cm_N1 N0 s) k (ccpa.ginv g) :=
+    ⟨cwfc.ginv_unitary k g ok.1,ccpa.ginv_rep d _ k field g ok.2⟩
+  have b := cwfc.Om_op N0 d s k par g ok.1 ok.2 (cwop.act_scalar N0 d s k g)
+  have a := cwfc.Om_op N0 d s k par _ inv.1 inv.2 (cwop.act_scalar N0 d s k (ccpa.ginv g))
+  have l := finlim.linear.at d _ k x rx
+  have e := finlim.pull_product N0 d s k par _ g _ inv ok (chwp.one_ok N0 d s k par) (ccpa.ginv_left k g ok.1) _ l u hu
+  rw [finlim.pull_identity N0 d s k par _ l u hu] at e
+  unfold finlim.pull at e
+  have t := b.congr _ _ (a.fin u hu) eq x rx
+  rw [b.smul c v hv x rx,cwfc.Om_scalar d _ k g _ v x,←complex.mul_assoc] at t
+  rw [←e]; exact t

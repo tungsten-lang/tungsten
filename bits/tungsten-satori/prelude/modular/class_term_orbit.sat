@@ -1,0 +1,76 @@
+-- Two rational terms at the same position in the same right H
+-- coset differ by an element of the destination stabilizer.
+import modular.single_cell_amplitude
+import modular.quadrature_overlap
+
+-> amp.coset (D H : α → Prop) (mul : α → α → α) (a b : α) : Prop :=
+  D a ∧ ∃ u, H u ∧ mul a u=b
+
++ amp.coset.symm (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (a b : α) (rel : amp.coset D H mul a b) : amp.coset D H mul b a
+  obtain ⟨da,u,hu,eq⟩ := rel; rw [←eq]
+  exact ⟨g.mul_in _ _ da (h.le _ hu),inv u,h.inv_in _ hu,cspa.mul_inv_cancel_right D one mul inv g a u da (h.le _ hu)⟩
+
++ amp.coset.trans (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (a b c : α) (p : amp.coset D H mul a b) (q : amp.coset D H mul b c) : amp.coset D H mul a c
+  obtain ⟨da,u,hu,eq⟩ := p; obtain ⟨db,t,ht,e⟩ := q
+  refine ⟨da,mul u t,h.mul_in _ _ hu ht,?_⟩
+  rw [←g.assoc a u t da (h.le _ hu) (h.le _ ht),eq,e]
+
++ amp.coset.factor (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (i j s : ℕ) (hi : i<n) (hj : j<n) (hs : s<N) (a b : α) (x : O i s j a) (z : O i s j b)
+    (rel : amp.coset D H mul a b) :
+    ∃ u, amp.stabilizer O H e j u ∧ mul a u=b
+  obtain ⟨da,u,hu,eq⟩ := rel
+  have t := pos.compose j hj (v s) (G.inv_lt s hs) i hi s hs j hj (inv a) b (pos.inverse i hi s hs j hj a x) z
+  rw [G.inv_mul s hs,←eq,cspa.inv_cancel_left D one mul inv g a u da (h.le _ hu)] at t
+  exact ⟨u,⟨t,hu⟩,eq⟩
+
+-> amp.link (P : (ℕ × α) → Prop) (D H : α → Prop) (mul : α → α → α) (p q : ℕ × α) : Prop :=
+  P p ∧ P q ∧ fst p=fst q ∧ amp.coset D H mul (snd p) (snd q)
+
++ amp.link.symm (P : (ℕ × α) → Prop) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (p q : ℕ × α) (rel : amp.link P D H mul p q) : amp.link P D H mul q p
+  obtain ⟨a,b,eq,u⟩ := rel
+  exact ⟨b,a,eq.symm,amp.coset.symm D H one mul inv g h _ _ u⟩
+
++ amp.coset.cell (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ℕ → (β → Prop) → β) (choose : ∀ j<n, ∀ S, (∃ z, S z) → S (pick j S))
+    (y : β) (free : ∀ a b, D a → D b → pull a y=pull b y → a=b)
+    (B : Prop) (i j s : ℕ) (hi : i<n) (hj : j<n) (hs : s<N) (a : α) (x : O i s j a) (sel : H a ↔ B) :
+    let C := amp.cells O H e one pull pick j in
+    ∃ b, O i s j b ∧ (H b ↔ B) ∧ amp.coset D H mul a b ∧ C (pull b y) ∧
+      ∀ d, O i s j d → amp.coset D H mul a d → C (pull d y) → d=b
+  have da := pos.carrier i hi s hs j hj a x
+  have sub := amp.stabilizer.sub N e r v G n D H one mul inv h O pos j hj
+  have group := cspa.sub.group _ _ _ _ _ g sub
+  set U := amp.stabilizer O H e j with hU
+  have law : ∀ u t, U u → U t → ∀ z, pull (mul u t) z=pull t (pull u z)
+    intro u t hu ht; exact act u t (sub.le _ hu) (sub.le _ ht)
+  have reg : ∀ u t, U u → U t → pull u (pull a y)=pull t (pull a y) → u=t
+    intro u t hu ht eq
+    have du := sub.le u hu; have dt := sub.le t ht
+    rw [←act a u da du,←act a t da dt] at eq
+    exact cspa.cancel_left D one mul inv g a u t da du dt (free _ _ (g.mul_in _ _ da du) (g.mul_in _ _ da dt) eq)
+  obtain ⟨u,hu,c,uniq⟩ := amp.cell.cover U one mul inv group pull law (pick j) (choose j hj) (pull a y) reg
+  have du := sub.le _ hu
+  have st : amp.stabilizer O H e j u := by rw [←hU]; exact hu
+  have o := pos.compose i hi s hs j hj e G.one_lt j hj a u x st.1
+  rw [G.mul_one s hs] at o
+  refine ⟨mul a u,o,amp.right_mem D H one mul inv g h a u da st.2 B sel,⟨da,u,st.2,by rfl⟩,?_,?_⟩
+  · unfold amp.cells; rw [←hU,act a u da du]; exact c
+  intro d od rel cd
+  obtain ⟨t,ht,eq⟩ := amp.coset.factor N e r v G n D H one mul inv g h O pos i j s hi hj hs a d x od rel
+  have ut : U t := by rw [hU]; exact ht
+  unfold amp.cells at cd; rw [←hU,←eq,act a t da (sub.le _ ut)] at cd
+  rw [←eq,uniq t ut cd]

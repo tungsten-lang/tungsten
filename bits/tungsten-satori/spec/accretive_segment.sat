@@ -1,0 +1,9 @@
+import modular.accretive_segment
+
+#axioms cmat.segment.zero
+#axioms cmat.segment.one
+#axioms cmat.segment.mul
+#axioms cmat.segment.pairing
+#axioms cmat.segment.accretive
+#axioms cmat.segment.block
+#axioms cmat.segment.domain

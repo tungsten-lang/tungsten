@@ -1,0 +1,16 @@
+import number_theory.finite_place_names
+
+#axioms finlim.const
+#axioms finlim.separate
+#axioms finlim.flip
+#axioms finlim.symm
+#axioms finlim.chain
+#axioms finlim.trans
+#axioms finlim.decay
+#axioms finlim.tail
+#axioms finlim.approx
+#axioms finlim.add
+#axioms finlim.bound
+#axioms finlim.scale
+#axioms finlim.mul
+#axioms finlim.sum

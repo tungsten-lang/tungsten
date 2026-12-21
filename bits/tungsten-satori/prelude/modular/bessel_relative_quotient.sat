@@ -1,0 +1,32 @@
+-- Read the relative translate from the two points alone.
+import modular.bessel_orbit_distance
+import modular.bessel_frame_inverse
+import modular.cm_unitary_theta
+
++ bframe.metric.regular (n d k : ℕ) (N : ℝ) (size : n=d+(2*k+2)) (nz : complex.of_real N≠complex.zero)
+    (Y : Mat n n) (u : cmat.is_unitary n (bframe.metric d k N) Y) : cmat.det n Y≠complex.zero
+  have e : cmat.det n (bframe.metric d k N)≠complex.zero
+    unfold bframe.metric; rw [size,cmat.det_block_diag,cmat.det_id,complex.one_mul]
+    exact bframe.form.regular k _ nz
+  exact (unitary.det_norm_sq_eq_one_of_det_ne_zero n _ Y e u).2
+
+-> bframe.quot (n : ℕ) (Y Z : Mat n n) : Mat n n := cmat.mul n Z (cmat.inv n Y)
+
++ bframe.quot.act (n : ℕ) (Y Z : Mat n n) (v : cmat.det n Y≠complex.zero) :
+    cmat.eq_on n Z (cmat.mul n (bframe.quot n Y Z) Y)
+  intro i hi j hj
+  exact (cmat.cancel_right_entries n Z (cmat.inv n Y) Y (cmat.inv_mul_eq_id n Y v) i j hj).symm
+
++ bframe.quot.near (n d k : ℕ) (N ε : ℝ) (size : n=d+(2*k+2)) (Y Z X : Mat n n)
+    (v : cmat.det n Y≠complex.zero) (rel : cmat.eq_on n Z (cmat.mul n X Y))
+    (near : bframe.near d k N ε (bframe.quot n Y Z)) : bframe.near d k N ε X
+  have e : cmat.eq_on n (bframe.quot n Y Z) X
+    have a := cmat.mul_eq_on n _ _ _ _ rel (cmat.eq_on_refl n (cmat.inv n Y))
+    intro i hi j hj; unfold bframe.quot
+    rw [a i hi j hj]; exact cmat.cancel_right_entries n X Y (cmat.inv n Y) (cmat.mul_inv_eq_id n Y v) i j hj
+  obtain ⟨A,B,ha,hb,h⟩ := near
+  have f := cmat.mul_eq_on n _ _ _ _ (cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n A) e) (cmat.eq_on_refl n B)
+  refine ⟨A,B,ha,hb,?_⟩
+  intro i hi j hj; have t := h i hi j hj
+  rw [←size] at hi hj t ⊢
+  unfold cuwa.position at t ⊢; rw [f i hi j hj] at t; exact t

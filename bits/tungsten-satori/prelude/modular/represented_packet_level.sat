@@ -1,0 +1,19 @@
+-- A represented finite packet has a common congruence level for all target translations.
+import modular.represented_vacuum_line
+
++ FiniteVacuumPacket.represented_phase_denominator (F : FiniteVacuumPacket) (d N : ℕ) (ok : ctp.field_ok d N) :
+    (∀ b<F.terms, ∀ i<F.coordinates, cm_finite_phase.represented (cm_field d N) (fun w => F.center b w i)) →
+    ∃ q : ℕ, F.cleared_phases d N q
+  intro centers; set m := F.coordinates with hm; set k := F.terms with hk
+  set x := fun w j => F.center (j/m) w (j%m) with hx
+  have rep : ∀ j<k*m, cm_finite_phase.represented (cm_field d N) (fun w => x w j)
+    intro j jj; have mp : 0<m := by by_contra no; have e : m=0 := by omega; rw [e,mul_zero.nat] at jj; omega
+    rw [hx]; exact centers (j/m) ((div_lt_iff_lt_mul.nat j k m mp).mpr jj) (j%m) (mod_lt.nat j m mp)
+  obtain ⟨D,dp,all⟩ := cm_adelic.represented_denominator d N (k*m) ok x rep
+  apply FiniteVacuumPacket.common_phase_denominator F d N D ok.prime ok.d4 ok.N1_pos ok.not_dvd dp
+  intro b bb i ii p w pw; rw [←hm] at ii; rw [←hk] at bb
+  have idx : b*m+i<k*m := by have lim := mul_le_mul_right.nat m (b+1) k (by omega); nlinarith
+  have v := all w ⟨p,pw⟩ (b*m+i) idx
+  have e := div_mod_unique.nat (b*m+i) m b i (by ring) ii; rw [hx,←e.1,←e.2] at v; exact v
+
+#axioms FiniteVacuumPacket.represented_phase_denominator

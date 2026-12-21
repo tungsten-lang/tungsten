@@ -1,0 +1,71 @@
+-- A single sequence of equal-weight rules has all translated
+-- weight-minor moments on the maximal compact group.
+import modular.compact_unitary_samples
+import modular.bounded_complex_tests
+
+-> cmat.dist (n : ℕ) (X Y : ℕ → ℕ → ℂ) : ℝ := cmat.radius n (dsnear.mat_sub Y X)
+
++ cmat.dist.nn (n : ℕ) (s : ℕ → ℝ) :
+    ∀ X Y, cmat.in_max_compact n s X → cmat.in_max_compact n s Y → 0≤cmat.dist n X Y
+  intro X Y x y; exact cmat.radius.nn n (dsnear.mat_sub Y X)
+
++ cmat.compact.entry (n : ℕ) (s : ℕ → ℝ) (i j : ℕ) (hi : i<n) (hj : j<n) :
+    ctest (cmat.in_max_compact n s) (cmat.dist n) (fun X => X i j)
+  refine ⟨1,by linarith,?_,?_⟩
+  · intro X x; exact cmat.unitary_entry_abs_le_one n X x.2.1 i j hi hj
+  intro X Y x y
+  have b := cmat.frob_ge_entry n (dsnear.mat_sub Y X) i hi j hj
+  rw [←complex.abs_sq,←cmat.radius.square] at b
+  unfold dsnear.mat_sub at b
+  unfold cmat.dist; rw [complex.abs_sub_comm]
+  nlinarith [cmat.radius.nn n (dsnear.mat_sub Y X),complex.abs_nonneg (complex.sub (Y i j) (X i j))]
+
++ cmat.compact.norm_sq (n : ℕ) (s : ℕ → ℝ) (F : (ℕ → ℕ → ℂ) → ℂ)
+    (h : ctest (cmat.in_max_compact n s) (cmat.dist n) F) :
+    packing.continuous (cmat.in_max_compact n s) (cmat.close n) (fun X => complex.norm_sq (F X))
+  obtain ⟨B,pos,bd,lip⟩ := h
+  intro ε he
+  have p : 0<2*B*B := by nlinarith
+  obtain ⟨N,small⟩ := cmat.close.radius (ε/(2*B*B)) (div_pos.real _ _ he p)
+  refine ⟨N,?_⟩; intro t ht X Y x y e
+  have scale : cmat.dist n X Y<ε/(2*B*B) := lt_trans.real _ _ _ e (small t ht)
+  have a := (lt_div_iff.real _ _ _ p).mp scale
+  have q := complex.abs_sub_abs_le (F X) (F Y)
+  have w := lip X Y x y
+  have c := mul_le_mul_of_nonneg_right.real _ _ (complex.abs (F X)+complex.abs (F Y))
+    (le_trans.real _ _ _ q w) (by linarith [complex.abs_nonneg (F X),complex.abs_nonneg (F Y)])
+  have u := mul_le_mul_of_nonneg_left.real (complex.abs (F X)+complex.abs (F Y)) (2*B) (B*cmat.dist n X Y)
+    (by linarith [bd X x,bd Y y]) (mul_nonneg.real _ _ (by linarith) (cmat.dist.nn n s X Y x y))
+  rw [←complex.abs_sq,←complex.abs_sq]; linarith
+
++ cmat.compact.weight (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (dim : 1≤n) :
+    packing.continuous (cmat.in_max_compact n s) (cmat.close n) (dsnear.polar.mass n w)
+  set a := hmat.int_min_of n w with ha
+  set b := hmat.int_max_of n w with hb
+  set F := fun X => cprod_c (nat_of_int (b-a)) (fun k => cmat.principal_minor n (fun i => a+(k : ℤ)+1≤w i) X) with hf
+  have test : ctest (cmat.in_max_compact n s) (cmat.dist n) F
+    rw [hf]; apply ctest.prod _ _ (cmat.dist.nn n s)
+    intro k hk; apply ctest.principal _ _ (cmat.dist.nn n s) n (fun X => X)
+    intro i hi j hj; exact cmat.compact.entry n s i j hi hj
+  have eq : ∀ X, cmat.in_max_compact n s X → dsnear.polar.mass n w X=complex.norm_sq (F X)
+    intro X x; unfold dsnear.polar.mass hmat.weight_minors
+    rw [if_neg (by omega)]; unfold hmat.weight_minors_bounds
+    rw [←complex.abs_sq,complex.abs_mul,hmat.czpow.unit _ (cmat.det_unitary_norm_sq n X x.2.1),one_mul.real,complex.abs_sq,hf,ha,hb]
+  intro ε pos
+  obtain ⟨N,g⟩ := cmat.compact.norm_sq n s F test ε pos
+  refine ⟨N,?_⟩; intro t ht X Y x y near
+  rw [eq X x,eq Y y]; exact g t ht X Y x y near
+
++ dsnear.polar.moment (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (dim : 1≤n) (R : ℕ → AmpRule (ℕ → ℕ → ℂ))
+    (h : packing.system (cmat.in_max_compact n s) (cmat.mul n) (cmat.close n) R) :
+    ∃ H : ℝ, ∀ K, cmat.in_max_compact n s K →
+      tends_to (fun t => (R t).mean (fun x => dsnear.polar.mass n w (cmat.mul n K x))) H
+  obtain ⟨H,base,translate⟩ := packing.system.translates _ _ _ R h (dsnear.polar.mass n w) (cmat.compact.weight n s w dim)
+  refine ⟨H,?_⟩; intro K k; exact translate (cmat.mul n K) (fun t => h.left t K k)
+
++ dsnear.polar.quadratures (n : ℕ) (s : ℕ → ℝ) (dim : 1≤n) :
+    ∃ R : ℕ → AmpRule (ℕ → ℕ → ℂ), (∀ t, (R t).positive (cmat.in_max_compact n s)) ∧
+      (∀ t, (R t).mean (fun _ => 1)=1) ∧ ∀ w : ℕ → ℤ, ∃ H : ℝ, ∀ K, cmat.in_max_compact n s K →
+      tends_to (fun t => (R t).mean (fun x => dsnear.polar.mass n w (cmat.mul n K x))) H
+  obtain ⟨R,h⟩ := cmat.compact.samples n s
+  exact ⟨R,h.pos,h.unit,fun w => dsnear.polar.moment n s w dim R h⟩

@@ -1,0 +1,77 @@
+-- An elementary line through the identity is a shear away
+-- from the diagonal, and a single scaling on the diagonal.
+import modular.matrix_unit_decomposition
+
+-> cmat.step_unit (i j : ℕ) (t : ℝ) : ℕ → ℕ → ℂ :=
+  cmat.line cmat.id (cmat.matrix_unit i j) t
+
+-> cmat.step_factor (t : ℝ) : ℂ := complex.add complex.one (complex.of_real t)
+
++ cmat.step_factor.nonzero (t : ℝ) (h : |t|<1) : cmat.step_factor t≠complex.zero
+  intro e
+  have a : complex.re (cmat.step_factor t)=complex.re complex.zero := by rw [e]
+  unfold cmat.step_factor at a; simp at a; linarith [neg_le_abs.real t]
+
++ cmat.step_unit.entry (i j : ℕ) (t : ℝ) (r c : ℕ) :
+    cmat.step_unit i j t r c=if r=i ∧ c=j then complex.add (cmat.id r c) (complex.of_real t) else cmat.id r c
+  unfold cmat.step_unit cmat.line cmat.matrix_unit; by_cases e : r=i ∧ c=j
+  · rw [if_pos e,if_pos e]; apply complex.ext <;> simp <;> ring
+  rw [if_neg e,if_neg e]; apply complex.ext <;> simp <;> ring
+
++ cmat.step_unit.shear (n i j : ℕ) (hi : i<n) (hj : j<n) (d : i≠j) (t : ℝ) :
+    cmat.det n (cmat.step_unit i j t)=complex.one
+  have h := cmat.det_add_row_mul n cmat.id i j hi hj d (complex.of_real t)
+  rw [cmat.det_id] at h; rw [←h]
+  apply cmat.det_congr; intro r hr c hc
+  rw [cmat.step_unit.entry]; unfold set_row
+  by_cases a : r=i
+  · rw [if_pos a]; by_cases b : c=j
+    · have e : r=i ∧ c=j := ⟨a,b⟩
+      rw [if_pos e,a,b]; unfold cmat.id; ring
+    have e : ¬(r=i ∧ c=j) := by intro g; exact b g.2
+    have f : j≠c := by omega
+    rw [if_neg e,a]; unfold cmat.id; rw [if_neg f]; ring
+  have e : ¬(r=i ∧ c=j) := by intro g; exact a g.1
+  rw [if_neg e,if_neg a]
+
++ cmat.step_unit.diagonal (i : ℕ) (t : ℝ) :
+    cmat.step_unit i i t=cmat.diag (fun k => if k=i then cmat.step_factor t else complex.one)
+  funext r; funext c; rw [cmat.step_unit.entry]; unfold cmat.diag cmat.id cmat.step_factor
+  by_cases a : r=c
+  · rw [a]; by_cases b : c=i
+    · rw [b]; simp
+    have e : ¬(c=i ∧ c=i) := by intro h; exact b h.1
+    rw [if_neg e,if_neg b]
+  have e : ¬(r=i ∧ c=i) := by intro h; exact a (by rw [h.1,h.2])
+  rw [if_neg e,if_neg a,if_neg a]
+
++ cmat.step_unit.regular (n i j : ℕ) (hi : i<n) (hj : j<n) (t : ℝ) (h : |t|<1) :
+    cmat.det n (cmat.step_unit i j t)≠complex.zero
+  by_cases d : i=j
+  · rw [d,cmat.step_unit.diagonal,cmat.det_diag]
+    apply cprod_c.ne_zero; intro k hk; by_cases a : k=j
+    · rw [if_pos a]; exact cmat.step_factor.nonzero t h
+    rw [if_neg a]; exact complex.one_ne_zero
+  rw [cmat.step_unit.shear n i j hi hj d t]; exact complex.one_ne_zero
+
++ cmat.step_unit.block (n : ℕ) (s : ℕ → ℝ) (i j : ℕ) (same : s i=s j) (t : ℝ) :
+    cmat.in_block_diag_alg n s (cmat.step_unit i j t)
+  intro r hr c hc ne; rw [cmat.step_unit.entry]
+  have a : ¬(r=i ∧ c=j) := by intro g; apply ne; rw [g.1,g.2]; exact same
+  have b : r≠c := by intro e; apply ne; rw [e]
+  rw [if_neg a]; unfold cmat.id; rw [if_neg b]
+
++ cmat.step_unit.borel (n : ℕ) (o : ℕ → ℤ) (i j : ℕ) (hi : i<n) (hj : j<n) (ord : o i≤o j)
+    (t : ℝ) (h : |t|<1) :
+    hmat.is_borel_mat n o (cmat.step_unit i j t)
+  refine ⟨cmat.step_unit.regular n i j hi hj t h,?_⟩
+  intro r hr c hc lt; rw [cmat.step_unit.entry]
+  have a : ¬(r=i ∧ c=j) := by intro g; rw [g.1,g.2] at lt; omega
+  have b : r≠c := by intro e; rw [e] at lt; omega
+  rw [if_neg a]; unfold cmat.id; rw [if_neg b]
+
++ hds.diag_char.shear (n : ℕ) (w : ℕ → ℤ) (i j : ℕ) (d : i≠j) (t : ℝ) :
+    hds.diag_char n w (cmat.step_unit i j t)=complex.one
+  apply hds.diag_char.unipotent; intro k hk
+  have e : ¬(k=i ∧ k=j) := by intro u; exact d (by rw [←u.1,←u.2])
+  rw [cmat.step_unit.entry,if_neg e]; unfold cmat.id; trivial

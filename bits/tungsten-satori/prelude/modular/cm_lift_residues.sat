@@ -1,0 +1,1837 @@
+-- The residue records of the LiftLaw chain over (ℤ/N)^P: the NAMED INPUTS (b) of modular/cm_lift_law.sat (cllw.) — `cllw.res`, the
+-- `cllw.sys` fields ress / gsplit / ginv / bscal, `cllw.pres` — and the count o = `cllw.os`, constructed for concrete residue data.
+-- Lean (compact edition grh-compact/src): New/Seesaw/NamesAtSplitLevel.lean (`exists_GL_last_col_and_row`, `fourierOp`,
+-- `lastRowDatum`, `lastColDatum`, `charDatum`, `liftFn_comp_eq_sum_smul`, `inclGL_lastColDatum`, `eq_zero_of_smul_invariant`,
+-- `compUpTo_pairs_eq_smul` with `exists_GL_smul_single` and the count #{y | ∀ w, ∃ a, IsUnit (y a w)}).
+--
+-- Representation.  F is any finite field (`FinField q fadd fneg fmul finv`; for (ℤ/N) with N prime use `FinField.fp`, see
+-- `clrs.res_prime`), P = {0, …, nP − 1}, so (ℤ/N)^P-matrices are families T w i j (place w, row i, column j; entries read mod q).
+-- Stage j has size X j + 1; law j maps stage j to stage j + 1 and acts by act a b T = b̄ T ā (`clrs.act`) through the residues
+-- red a w i j of the abstract group elements α.  Vectors of length r over F^P are coded by numbers < (q^r)^nP (`clrs.venc`,
+-- `clrs.vdec`); the Fourier data run over ALL codes, padded by 0 / 1 on vectors whose last entry is not a unit (the operator
+-- π(u₀) ∑ c_y π(κ_y) is unchanged).
+--
+-- This module proves (0 custom axioms):
+--   1. κ(y) = u⁻¹ (I' + y yᵀ) (Lean's u⁻¹ C Cᵀ) is invertible with last row and last column y (`clrs.kmat_inv`, `clrs.kmat_e`,
+--      `clrs.kmat_symm`, `clrs.kmat_shift`); g(y, a) with last column y and y_a ≠ 0 is invertible (`clrs.gmat_inv`, `clrs.gmat_e`).
+--   2. HEADLINE `clrs.res`: an inhabitant of `cllw.res` for the concrete data (𝐞, 𝐛, 𝐜 = ψ_N(corner), c_y, κ_y = lift of κ(y),
+--      Rw, Cl, gN = [corner not a unit] 𝐜); `clrs.res_prime` for zmod N.
+--   3. `clrs.gsplit`, `clrs.ginv`, `clrs.bscal` (one law) and HEADLINE `clrs.sys`: `cllw.sys` for the chain of concrete data.
+--   4. HEADLINE `clrs.pres`: `cllw.pres` (good y = non-zero at every place: k = lift of g(y); bad y: 𝐛_y scalar-invariant at w).
+--   5. HEADLINE `clrs.os_count`: o_p = `cllw.os` = (q^(X(2p+1)+1) − 1)^|P| (also `clrs.os_count_real`).
+--   6. HEADLINE `clrs.pairs_eq_smul`: `cllw.pairs_eq_smul` with sys, pres and the count discharged.
+--
+-- INPUTS (hypotheses, Lean-side, not residue algebra): the stage representations and laws (`cllw.rep`, `cllw.law`), integrality of
+-- 1 and of the scalars, the residues of 1 (identity) and of the scalars (x̄ = xr x a unit scalar at every place, ≡ 1 away from w
+-- when xw w x, xr (xi x) xr x = 1), and lifts of residue matrices invertible at every place to integral elements of the stage
+-- (Lean `liftGL` from `GL_map_surjective`).  ψ_N is an arbitrary function of the corner (w ↦ T_(last, last) mod N).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_lift_law
+
+-- ====================================================================================
+-- SECTION 1: CODES OF VECTORS OVER F^P
+-- ====================================================================================
+
+-- A vector of length r over F^P (F a finite field with q elements, P = {0, …, nP − 1}) is v w j (place w, entry j); its code is
+-- the base-q^r number whose w-th digit is the base-q code of v w.
+-> clrs.venc (q r nP : ℕ) (v : ℕ → ℕ → ℕ) : ℕ := ff.base_encode (q ^ r) nP (fun w => fvec.encode q r (v w))
+
+-> clrs.vdec (q r c w j : ℕ) : ℕ := fvec.decode q r (ff.base_decode (q ^ r) c w) j
+
++ clrs.venc_eq (q r nP : ℕ) (v : ℕ → ℕ → ℕ) : clrs.venc q r nP v = ff.base_encode (q ^ r) nP (fun w => fvec.encode q r (v w)) := by rfl
+
++ clrs.vdec_eq (q r c w j : ℕ) : clrs.vdec q r c w j = fvec.decode q r (ff.base_decode (q ^ r) c w) j := by rfl
+
++ clrs.venc_lt (q r nP : ℕ) (hq : 0 < q) (v : ℕ → ℕ → ℕ) (hv : ∀ w < nP, ∀ j < r, v w j < q) : clrs.venc q r nP v < (q ^ r) ^ nP
+  rw [clrs.venc_eq]
+  apply ff.base_encode_lt (q ^ r) nP (pow_pos.nat q r hq)
+  intro w hw
+  exact fvec.encode_lt q r hq (v w) (hv w hw)
+
++ clrs.vdec_venc (q r nP : ℕ) (hq : 0 < q) (v : ℕ → ℕ → ℕ) (hv : ∀ w < nP, ∀ j < r, v w j < q) (w j : ℕ) (hw : w < nP) (hj : j < r) :
+    clrs.vdec q r (clrs.venc q r nP v) w j = v w j
+  rw [clrs.vdec_eq, clrs.venc_eq]
+  have hlt : ∀ w' < nP, fvec.encode q r (v w') < q ^ r
+    intro w' hw'
+    exact fvec.encode_lt q r hq (v w') (hv w' hw')
+  have e := ff.base_decode_encode (q ^ r) nP (pow_pos.nat q r hq) (fun w' => fvec.encode q r (v w')) hlt w
+  rw [e, if_pos hw]
+  exact fvec.decode_encode q r hq (v w) (hv w hw) j hj
+
++ clrs.vdec_lt (q r c w j : ℕ) (hq : 0 < q) : clrs.vdec q r c w j < q
+  rw [clrs.vdec_eq]
+  unfold fvec.decode
+  by_cases hj : j < r
+  · rw [if_pos hj]
+    exact ff.base_decode_lt q (ff.base_decode (q ^ r) c w) j hq
+  · rw [if_neg hj]
+    exact hq
+
++ clrs.venc_vdec (q r nP c : ℕ) (hq : 0 < q) (hc : c < (q ^ r) ^ nP) : clrs.venc q r nP (clrs.vdec q r c) = c
+  rw [clrs.venc_eq]
+  have e : ∀ w < nP, fvec.encode q r (clrs.vdec q r c w) = ff.base_decode (q ^ r) c w
+    intro w hw
+    have e1 : clrs.vdec q r c w = fvec.decode q r (ff.base_decode (q ^ r) c w)
+      funext j
+      rw [clrs.vdec_eq]
+    rw [e1]
+    exact fvec.encode_decode q r (ff.base_decode (q ^ r) c w) hq (ff.base_decode_lt (q ^ r) c w (pow_pos.nat q r hq))
+  have e2 := ff.base_encode_congr (q ^ r) nP (fun w => fvec.encode q r (clrs.vdec q r c w)) (ff.base_decode (q ^ r) c) e
+  rw [e2]
+  exact ff.base_encode_decode (q ^ r) nP (pow_pos.nat q r hq) c hc
+
++ clrs.venc_congr (q r nP : ℕ) (u v : ℕ → ℕ → ℕ) (h : ∀ w < nP, ∀ j < r, u w j = v w j) : clrs.venc q r nP u = clrs.venc q r nP v
+  rw [clrs.venc_eq, clrs.venc_eq]
+  apply ff.base_encode_congr
+  intro w hw
+  exact fvec.encode_congr q r (u w) (v w) (h w hw)
+
+-- Codes of valid vectors agree iff the vectors agree.
++ clrs.venc_iff (q r nP : ℕ) (hq : 0 < q) (u v : ℕ → ℕ → ℕ) (hu : ∀ w < nP, ∀ j < r, u w j < q) (hv : ∀ w < nP, ∀ j < r, v w j < q) :
+    clrs.venc q r nP u = clrs.venc q r nP v ↔ ∀ w < nP, ∀ j < r, u w j = v w j
+  constructor
+  · intro h w hw j hj
+    rw [← clrs.vdec_venc q r nP hq u hu w j hw hj, ← clrs.vdec_venc q r nP hq v hv w j hw hj, h]
+  · intro h
+    exact clrs.venc_congr q r nP u v h
+
+-- A valid vector has code c iff its entries are the digits of c.
++ clrs.venc_iff_code (q r nP c : ℕ) (hq : 0 < q) (hc : c < (q ^ r) ^ nP) (u : ℕ → ℕ → ℕ) (hu : ∀ w < nP, ∀ j < r, u w j < q) :
+    clrs.venc q r nP u = c ↔ ∀ w < nP, ∀ j < r, u w j = clrs.vdec q r c w j
+  have e := clrs.venc_vdec q r nP c hq hc
+  have hv : ∀ w < nP, ∀ j < r, clrs.vdec q r c w j < q
+    intro w hw j hj
+    exact clrs.vdec_lt q r c w j hq
+  have i := clrs.venc_iff q r nP hq u (clrs.vdec q r c) hu hv
+  rw [e] at i
+  exact i
+
+-- ====================================================================================
+-- SECTION 2: THE MATRIX κ(y) = u⁻¹ (I' + y yᵀ) OVER A FINITE FIELD (Lean `exists_GL_last_col_and_row`)
+-- ====================================================================================
+
+-- For y of length m + 1 with unit last entry u = y m: κ(y) = u⁻¹ C Cᵀ with C = 1 with last column y, i.e.
+-- κ(y)_ij = u⁻¹ ([i = j < m] + y_i y_j).  Its last row and last column are y.
+-> clrs.kmat (fadd fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (m : ℕ) (y : ℕ → ℕ) (i j : ℕ) : ℕ :=
+  fmul (finv (y m)) (fadd (if i = j ∧ i < m then 1 else 0) (fmul (y i) (y j)))
+
++ clrs.kmat_eq (fadd fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (m : ℕ) (y : ℕ → ℕ) (i j : ℕ) :
+    clrs.kmat fadd fmul finv m y i j = fmul (finv (y m)) (fadd (if i = j ∧ i < m then 1 else 0) (fmul (y i) (y j))) := by rfl
+
++ clrs.d01_lt (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv) (P : Prop) :
+    (if P then 1 else 0) < q
+  by_cases h : P
+  · rw [if_pos h]
+    exact FinField.one_lt q fadd fneg fmul finv hf
+  · rw [if_neg h]
+    exact FinField.zero_lt q fadd fneg fmul finv hf
+
++ clrs.kmat_lt (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m : ℕ) (y : ℕ → ℕ) (hy : ∀ j < m + 1, y j < q) (i j : ℕ) (hi : i < m + 1) (hj : j < m + 1) : clrs.kmat fadd fmul finv m y i j < q
+  rw [clrs.kmat_eq]
+  have h1 := clrs.d01_lt q fadd fneg fmul finv hf (i = j ∧ i < m)
+  have h2 := hf.mul_lt (y i) (hy i hi) (y j) (hy j hj)
+  have h3 := hf.add_lt (if i = j ∧ i < m then 1 else 0) h1 (fmul (y i) (y j)) h2
+  exact hf.mul_lt (finv (y m)) (hf.inv_lt (y m) (hy m (by omega))) (fadd (if i = j ∧ i < m then 1 else 0) (fmul (y i) (y j))) h3
+
++ clrs.kmat_valid (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m : ℕ) (y : ℕ → ℕ) (hy : ∀ j < m + 1, y j < q) : fmat.valid q (m + 1) (clrs.kmat fadd fmul finv m y)
+  intro i hi j hj
+  exact clrs.kmat_lt q fadd fneg fmul finv hf m y hy i j hi hj
+
++ clrs.kmat_symm (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m : ℕ) (y : ℕ → ℕ) (hy : ∀ j < m + 1, y j < q) (i j : ℕ) (hi : i < m + 1) (hj : j < m + 1) :
+    clrs.kmat fadd fmul finv m y i j = clrs.kmat fadd fmul finv m y j i
+  rw [clrs.kmat_eq, clrs.kmat_eq, hf.mul_comm (y i) (hy i hi) (y j) (hy j hj)]
+  by_cases hc : i = j ∧ i < m
+  · obtain ⟨a, b⟩ := hc
+    have hc2 : j = i ∧ j < m
+      constructor
+      · omega
+      · omega
+    rw [if_pos ⟨a, b⟩, if_pos hc2]
+  · have hc2 : ¬ (j = i ∧ j < m)
+      intro hh
+      obtain ⟨a, b⟩ := hh
+      apply hc
+      constructor
+      · omega
+      · omega
+    rw [if_neg hc, if_neg hc2]
+
+-- u⁻¹ (x u) = x.
++ clrs.inv_cancel_mul (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (u x : ℕ) (hu : u < q) (hu0 : u ≠ 0) (hx : x < q) : fmul (finv u) (fmul x u) = x
+  rw [hf.mul_comm x hx u hu, ← hf.mul_assoc (finv u) (hf.inv_lt u hu) u hu x hx, FinField.inv_mul q fadd fneg fmul finv hf u hu hu0, hf.one_mul x hx]
+
+-- The last column of κ(y) is y.
++ clrs.kmat_col (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m : ℕ) (y : ℕ → ℕ) (hy : ∀ j < m + 1, y j < q) (hu : y m ≠ 0) (i : ℕ) (hi : i < m + 1) : clrs.kmat fadd fmul finv m y i m = y i
+  rw [clrs.kmat_eq]
+  have hc : ¬ (i = m ∧ i < m)
+    intro hh
+    obtain ⟨a, b⟩ := hh
+    omega
+  rw [if_neg hc, hf.zero_add (fmul (y i) (y m)) (hf.mul_lt (y i) (hy i hi) (y m) (hy m (by omega)))]
+  exact clrs.inv_cancel_mul q fadd fneg fmul finv hf (y m) (y i) (hy m (by omega)) hu (hy i hi)
+
+-- κ(y) e_m = y.
++ clrs.kmat_e (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m : ℕ) (y : ℕ → ℕ) (hy : ∀ j < m + 1, y j < q) (hu : y m ≠ 0) (i : ℕ) (hi : i < m + 1) :
+    fmat.apply fadd fmul (m + 1) (clrs.kmat fadd fmul finv m y) (fun j => if j = m then 1 else 0) i = y i
+  unfold fmat.apply
+  have hK := clrs.kmat_lt q fadd fneg fmul finv hf m y hy
+  have hs := FinField.sum_single q fadd fneg fmul finv hf (m + 1) m (by omega) (fun j => fmul (clrs.kmat fadd fmul finv m y i j) (if j = m then 1 else 0))
+    (by rw [if_pos (by rfl), FinField.mul_one q fadd fneg fmul finv hf (clrs.kmat fadd fmul finv m y i m) (hK i m hi (by omega))]; exact hK i m hi (by omega))
+    (fun j hj hne => by rw [if_neg hne, FinField.mul_zero q fadd fneg fmul finv hf (clrs.kmat fadd fmul finv m y i j) (hK i j hi hj)])
+  rw [hs, if_pos (by rfl), FinField.mul_one q fadd fneg fmul finv hf (clrs.kmat fadd fmul finv m y i m) (hK i m hi (by omega))]
+  exact clrs.kmat_col q fadd fneg fmul finv hf m y hy hu i hi
+
+-- κ(y) v = u⁻¹ ([i < m] v_i + y_i (y · v)).
++ clrs.kmat_apply (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m : ℕ) (y v : ℕ → ℕ) (hy : ∀ j < m + 1, y j < q) (hv : ∀ j < m + 1, v j < q) (i : ℕ) (hi : i < m + 1) :
+    fmat.apply fadd fmul (m + 1) (clrs.kmat fadd fmul finv m y) v i =
+      fmul (finv (y m)) (fadd (if i < m then v i else 0) (fmul (y i) (fvec.dot fadd fmul (m + 1) y v)))
+  unfold fmat.apply fvec.dot
+  have ha : finv (y m) < q := hf.inv_lt (y m) (hy m (by omega))
+  have hd : ∀ j < m + 1, fmul (if i = j ∧ i < m then 1 else 0) (v j) < q
+    intro j hj
+    exact hf.mul_lt (if i = j ∧ i < m then 1 else 0) (clrs.d01_lt q fadd fneg fmul finv hf (i = j ∧ i < m)) (v j) (hv j hj)
+  have hyv : ∀ j < m + 1, fmul (y j) (v j) < q
+    intro j hj
+    exact hf.mul_lt (y j) (hy j hj) (v j) (hv j hj)
+  have hr : ∀ j < m + 1, fmul (y i) (fmul (y j) (v j)) < q
+    intro j hj
+    exact hf.mul_lt (y i) (hy i hi) (fmul (y j) (v j)) (hyv j hj)
+  have hx : ∀ j < m + 1, fadd (fmul (if i = j ∧ i < m then 1 else 0) (v j)) (fmul (y i) (fmul (y j) (v j))) < q
+    intro j hj
+    exact hf.add_lt (fmul (if i = j ∧ i < m then 1 else 0) (v j)) (hd j hj) (fmul (y i) (fmul (y j) (v j))) (hr j hj)
+  have e1 : ∀ j < m + 1, fmul (clrs.kmat fadd fmul finv m y i j) (v j) =
+      fmul (finv (y m)) (fadd (fmul (if i = j ∧ i < m then 1 else 0) (v j)) (fmul (y i) (fmul (y j) (v j))))
+    intro j hj
+    rw [clrs.kmat_eq]
+    have hdd := clrs.d01_lt q fadd fneg fmul finv hf (i = j ∧ i < m)
+    have hyy := hf.mul_lt (y i) (hy i hi) (y j) (hy j hj)
+    rw [hf.mul_assoc (finv (y m)) ha (fadd (if i = j ∧ i < m then 1 else 0) (fmul (y i) (y j))) (hf.add_lt _ hdd _ hyy) (v j) (hv j hj)]
+    rw [FinField.right_distrib q fadd fneg fmul finv hf (if i = j ∧ i < m then 1 else 0) (fmul (y i) (y j)) (v j) hdd hyy (hv j hj)]
+    rw [hf.mul_assoc (y i) (hy i hi) (y j) (hy j hj) (v j) (hv j hj)]
+  rw [FinField.sum_congr fadd (m + 1) (fun j => fmul (clrs.kmat fadd fmul finv m y i j) (v j))
+    (fun j => fmul (finv (y m)) (fadd (fmul (if i = j ∧ i < m then 1 else 0) (v j)) (fmul (y i) (fmul (y j) (v j))))) e1]
+  rw [← FinField.sum_mul_left q fadd fneg fmul finv hf (finv (y m)) ha (m + 1)
+    (fun j => fadd (fmul (if i = j ∧ i < m then 1 else 0) (v j)) (fmul (y i) (fmul (y j) (v j)))) hx]
+  rw [FinField.sum_add q fadd fneg fmul finv hf (m + 1) (fun j => fmul (if i = j ∧ i < m then 1 else 0) (v j)) (fun j => fmul (y i) (fmul (y j) (v j))) hd hr]
+  rw [← FinField.sum_mul_left q fadd fneg fmul finv hf (y i) (hy i hi) (m + 1) (fun j => fmul (y j) (v j)) hyv]
+  have e2 : ff.sum fadd (m + 1) (fun j => fmul (if i = j ∧ i < m then 1 else 0) (v j)) = (if i < m then v i else 0)
+    by_cases him : i < m
+    · rw [if_pos him]
+      have hz : ∀ j < m + 1, j ≠ i → fmul (if i = j ∧ i < m then 1 else 0) (v j) = 0
+        intro j hj hne
+        have nc : ¬ (i = j ∧ i < m)
+          intro hh
+          obtain ⟨a, b⟩ := hh
+          exact hne a.symm
+        rw [if_neg nc, FinField.zero_mul q fadd fneg fmul finv hf (v j) (hv j hj)]
+      have hs := FinField.sum_single q fadd fneg fmul finv hf (m + 1) i hi (fun j => fmul (if i = j ∧ i < m then 1 else 0) (v j)) (hd i hi) hz
+      have pc : i = i ∧ i < m
+        constructor
+        · rfl
+        · exact him
+      rw [hs, if_pos pc, hf.one_mul (v i) (hv i hi)]
+    · rw [if_neg him]
+      apply FinField.sum_zero q fadd fneg fmul finv hf
+      intro j hj
+      have nc : ¬ (i = j ∧ i < m)
+        intro hh
+        obtain ⟨a, b⟩ := hh
+        exact him b
+      rw [if_neg nc, FinField.zero_mul q fadd fneg fmul finv hf (v j) (hv j hj)]
+  rw [e2]
+
+-- A matrix with a left inverse cancels: A u = A v ⇒ u = v.
++ clrs.inv_cancel (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (n : ℕ) (A : ℕ → ℕ → ℕ) (hinv : fmat.is_inv q fadd fmul n A) (u v : ℕ → ℕ) (hu : ∀ j < n, u j < q) (hv : ∀ j < n, v j < q)
+    (h : ∀ i < n, fmat.apply fadd fmul n A u i = fmat.apply fadd fmul n A v i) : ∀ i < n, u i = v i
+  obtain ⟨hA, B, hB, hAB, hBA⟩ := hinv
+  intro i hi
+  have eu : fmat.apply fadd fmul n (fmat.mul fadd fmul n B A) u i = u i
+    have e1 : fmat.apply fadd fmul n (fmat.mul fadd fmul n B A) u i = fmat.apply fadd fmul n fmat.id u i
+      unfold fmat.apply
+      apply FinField.sum_congr
+      intro j hj
+      rw [hBA i hi j hj]
+    rw [e1]
+    exact fmat.apply_id q fadd fneg fmul finv hf n u hu i hi
+  have ev : fmat.apply fadd fmul n (fmat.mul fadd fmul n B A) v i = v i
+    have e1 : fmat.apply fadd fmul n (fmat.mul fadd fmul n B A) v i = fmat.apply fadd fmul n fmat.id v i
+      unfold fmat.apply
+      apply FinField.sum_congr
+      intro j hj
+      rw [hBA i hi j hj]
+    rw [e1]
+    exact fmat.apply_id q fadd fneg fmul finv hf n v hv i hi
+  have m1 := fmat.apply_mul q fadd fneg fmul finv hf n B A u hB hA hu i hi
+  have m2 := fmat.apply_mul q fadd fneg fmul finv hf n B A v hB hA hv i hi
+  have m3 : fmat.apply fadd fmul n B (fmat.apply fadd fmul n A u) i = fmat.apply fadd fmul n B (fmat.apply fadd fmul n A v) i :=
+    fmat.apply_congr_vec fadd fmul n B (fmat.apply fadd fmul n A u) (fmat.apply fadd fmul n A v) h i hi
+  rw [m1, m3, ← m2, ev] at eu
+  exact eu.symm
+
+-- κ(y) is invertible (via injectivity, `fmat.is_inv_iff_inj`).
++ clrs.kmat_inv (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m : ℕ) (y : ℕ → ℕ) (hy : ∀ j < m + 1, y j < q) (hu : y m ≠ 0) : fmat.is_inv q fadd fmul (m + 1) (clrs.kmat fadd fmul finv m y)
+  have hK := clrs.kmat_valid q fadd fneg fmul finv hf m y hy
+  apply (fmat.is_inv_iff_inj q fadd fneg fmul finv hf (m + 1) (clrs.kmat fadd fmul finv m y) hK).mpr
+  intro v hv hKv
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  have hym : y m < q := hy m (by omega)
+  have ha : finv (y m) < q := hf.inv_lt (y m) hym
+  have ha0 : finv (y m) ≠ 0 := FinField.inv_ne_zero q fadd fneg fmul finv hf (y m) hym hu
+  have hdl : fvec.dot fadd fmul (m + 1) y v < q
+    unfold fvec.dot
+    apply FinField.sum_lt q fadd fneg fmul finv hf
+    intro j hj
+    exact hf.mul_lt (y j) (hy j hj) (v j) (hv j hj)
+  have inner : ∀ i < m + 1, fadd (if i < m then v i else 0) (fmul (y i) (fvec.dot fadd fmul (m + 1) y v)) = 0
+    intro i hi
+    have e := hKv i hi
+    rw [clrs.kmat_apply q fadd fneg fmul finv hf m y v hy hv i hi] at e
+    have hil : (if i < m then v i else 0) < q
+      by_cases him : i < m
+      · rw [if_pos him]
+        exact hv i hi
+      · rw [if_neg him]
+        exact hq0
+    have hxl := hf.add_lt (if i < m then v i else 0) hil (fmul (y i) (fvec.dot fadd fmul (m + 1) y v)) (hf.mul_lt (y i) (hy i hi) _ hdl)
+    have z := (FinField.mul_eq_zero_iff q fadd fneg fmul finv hf (finv (y m)) _ ha hxl).mp e
+    obtain z1 | z2 := z
+    · exfalso
+      exact ha0 z1
+    · exact z2
+  have hs0 : fvec.dot fadd fmul (m + 1) y v = 0
+    have e := inner m (by omega)
+    rw [if_neg (by omega), hf.zero_add (fmul (y m) (fvec.dot fadd fmul (m + 1) y v)) (hf.mul_lt (y m) hym _ hdl)] at e
+    have z := (FinField.mul_eq_zero_iff q fadd fneg fmul finv hf (y m) _ hym hdl).mp e
+    obtain z1 | z2 := z
+    · exfalso
+      exact hu z1
+    · exact z2
+  have hlow : ∀ i < m, v i = 0
+    intro i him
+    have e := inner i (by omega)
+    rw [if_pos him, hs0, FinField.mul_zero q fadd fneg fmul finv hf (y i) (hy i (by omega)), FinField.add_zero q fadd fneg fmul finv hf (v i) (hv i (by omega))] at e
+    exact e
+  have hvm : v m = 0
+    have e : fvec.dot fadd fmul (m + 1) y v = fmul (y m) (v m)
+      unfold fvec.dot
+      apply FinField.sum_single q fadd fneg fmul finv hf (m + 1) m (by omega) (fun j => fmul (y j) (v j)) (hf.mul_lt (y m) hym (v m) (hv m (by omega)))
+      intro j hj hne
+      rw [hlow j (by omega), FinField.mul_zero q fadd fneg fmul finv hf (y j) (hy j hj)]
+    rw [hs0] at e
+    have z := (FinField.mul_eq_zero_iff q fadd fneg fmul finv hf (y m) (v m) hym (hv m (by omega))).mp e.symm
+    obtain z1 | z2 := z
+    · exfalso
+      exact hu z1
+    · exact z2
+  intro i hi
+  by_cases him : i < m
+  · exact hlow i him
+  · have e : i = m := by omega
+    rw [e]
+    exact hvm
+
+-- The shift: for valid r, κ(y) r = y iff r = e_m.
++ clrs.kmat_shift (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m : ℕ) (y : ℕ → ℕ) (hy : ∀ j < m + 1, y j < q) (hu : y m ≠ 0) (r : ℕ → ℕ) (hr : ∀ j < m + 1, r j < q) :
+    (∀ i < m + 1, fmat.apply fadd fmul (m + 1) (clrs.kmat fadd fmul finv m y) r i = y i) ↔ (∀ j < m + 1, r j = (if j = m then 1 else 0))
+  have he : ∀ j < m + 1, (if j = m then 1 else 0) < q
+    intro j hj
+    exact clrs.d01_lt q fadd fneg fmul finv hf (j = m)
+  constructor
+  · intro h
+    apply clrs.inv_cancel q fadd fneg fmul finv hf (m + 1) (clrs.kmat fadd fmul finv m y) (clrs.kmat_inv q fadd fneg fmul finv hf m y hy hu) r (fun j => if j = m then 1 else 0) hr he
+    intro i hi
+    rw [h i hi, clrs.kmat_e q fadd fneg fmul finv hf m y hy hu i hi]
+  · intro h i hi
+    have c := fmat.apply_congr_vec fadd fmul (m + 1) (clrs.kmat fadd fmul finv m y) r (fun j => if j = m then 1 else 0) h i hi
+    rw [c]
+    exact clrs.kmat_e q fadd fneg fmul finv hf m y hy hu i hi
+
+-- ====================================================================================
+-- SECTION 3: RESIDUE MATRICES OVER F^P AND THE ACTION T ↦ b̄ T ā
+-- ====================================================================================
+
+-- Residue matrices are T w i j (place w, row i < mt + 1, column j < ms + 1), entries read mod q.  The group elements a (type α)
+-- have residues red a w i j; act a b T = b̄ T ā place by place (Lean `(reductionGL b).1 * T * (reductionGL a).1`).
+-> clrs.rp (q : ℕ) (T : ℕ → ℕ → ℕ → ℕ) (w i j : ℕ) : ℕ := T w i j % q
+
+-> clrs.act (q : ℕ) (fadd fmul : ℕ → ℕ → ℕ) (ms mt : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (a b : α) (T : ℕ → ℕ → ℕ → ℕ) (w i j : ℕ) : ℕ :=
+  fmat.mul fadd fmul (mt + 1) (clrs.rp q (red b) w) (fmat.mul fadd fmul (ms + 1) (clrs.rp q T w) (clrs.rp q (red a) w)) i j
+
++ clrs.rp_eq (q : ℕ) (T : ℕ → ℕ → ℕ → ℕ) (w i j : ℕ) : clrs.rp q T w i j = T w i j % q := by rfl
+
++ clrs.act_def (q : ℕ) (fadd fmul : ℕ → ℕ → ℕ) (ms mt : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (a b : α) (T : ℕ → ℕ → ℕ → ℕ) (w i j : ℕ) :
+    clrs.act q fadd fmul ms mt red a b T w i j =
+      fmat.mul fadd fmul (mt + 1) (clrs.rp q (red b) w) (fmat.mul fadd fmul (ms + 1) (clrs.rp q T w) (clrs.rp q (red a) w)) i j := by rfl
+
++ clrs.fmul_eq (fadd fmul : ℕ → ℕ → ℕ) (n : ℕ) (A B : ℕ → ℕ → ℕ) (i j : ℕ) : fmat.mul fadd fmul n A B i j = ff.sum fadd n (fun k => fmul (A i k) (B k j))
+  unfold fmat.mul rmat.mul
+  rw [fmat.sum_eq_scr_sum]
+
++ clrs.act_eq (q : ℕ) (fadd fmul : ℕ → ℕ → ℕ) (ms mt : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (a b : α) (T : ℕ → ℕ → ℕ → ℕ) (w i j : ℕ) :
+    clrs.act q fadd fmul ms mt red a b T w i j =
+      ff.sum fadd (mt + 1) (fun k => fmul (red b w i k % q) (ff.sum fadd (ms + 1) (fun l => fmul (T w k l % q) (red a w l j % q))))
+  rw [clrs.act_def, clrs.fmul_eq]
+  apply FinField.sum_congr
+  intro k hk
+  rw [clrs.fmul_eq, clrs.rp_eq]
+  have e : ff.sum fadd (ms + 1) (fun l => fmul (clrs.rp q T w k l) (clrs.rp q (red a) w l j)) = ff.sum fadd (ms + 1) (fun l => fmul (T w k l % q) (red a w l j % q))
+    apply FinField.sum_congr
+    intro l hl
+    rw [clrs.rp_eq, clrs.rp_eq]
+  rw [e]
+
++ clrs.mod_lt (q x : ℕ) (hq : 0 < q) : x % q < q := mod_lt.nat x q hq
+
+-- Sums against a scalar matrix.
++ clrs.sum_sl (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (n i s : ℕ) (hi : i < n) (hs : s < q) (f : ℕ → ℕ) (hfl : ∀ k < n, f k < q) :
+    ff.sum fadd n (fun k => fmul (if i = k then s else 0) (f k)) = fmul s (f i)
+  have hz : ∀ k < n, k ≠ i → fmul (if i = k then s else 0) (f k) = 0
+    intro k hk hne
+    have nc : ¬ (i = k)
+      intro hh
+      exact hne hh.symm
+    rw [if_neg nc, FinField.zero_mul q fadd fneg fmul finv hf (f k) (hfl k hk)]
+  have hv : fmul (if i = i then s else 0) (f i) < q
+    rw [if_pos (by rfl)]
+    exact hf.mul_lt s hs (f i) (hfl i hi)
+  rw [FinField.sum_single q fadd fneg fmul finv hf n i hi (fun k => fmul (if i = k then s else 0) (f k)) hv hz, if_pos (by rfl)]
+
++ clrs.sum_sr (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (n j s : ℕ) (hj : j < n) (hs : s < q) (f : ℕ → ℕ) (hfl : ∀ k < n, f k < q) :
+    ff.sum fadd n (fun l => fmul (f l) (if l = j then s else 0)) = fmul (f j) s
+  have hz : ∀ l < n, l ≠ j → fmul (f l) (if l = j then s else 0) = 0
+    intro l hl hne
+    rw [if_neg hne, FinField.mul_zero q fadd fneg fmul finv hf (f l) (hfl l hl)]
+  have hv : fmul (f j) (if j = j then s else 0) < q
+    rw [if_pos (by rfl)]
+    exact hf.mul_lt (f j) (hfl j hj) s hs
+  rw [FinField.sum_single q fadd fneg fmul finv hf n j hj (fun l => fmul (f l) (if l = j then s else 0)) hv hz, if_pos (by rfl)]
+
+-- The inner product row × column of the action.
++ clrs.inner_lt (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (n : ℕ) (f g : ℕ → ℕ) (hfl : ∀ k < n, f k < q) (hgl : ∀ k < n, g k < q) : ff.sum fadd n (fun l => fmul (f l) (g l)) < q
+  apply FinField.sum_lt q fadd fneg fmul finv hf
+  intro l hl
+  exact hf.mul_lt (f l) (hfl l hl) (g l) (hgl l hl)
+
+-- b̄ scalar s at w: (b̄ T ā)_ij = s (T ā)_ij.
++ clrs.act_bscal (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (ms mt : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (a b : α) (T : ℕ → ℕ → ℕ → ℕ) (w i j s : ℕ) (hs : s < q)
+    (hb : ∀ i1 k1 : ℕ, red b w i1 k1 % q = (if i1 = k1 then s else 0)) (hi : i < mt + 1) :
+    clrs.act q fadd fmul ms mt red a b T w i j = fmul s (ff.sum fadd (ms + 1) (fun l => fmul (T w i l % q) (red a w l j % q)))
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  rw [clrs.act_eq]
+  have e : ff.sum fadd (mt + 1) (fun k => fmul (red b w i k % q) (ff.sum fadd (ms + 1) (fun l => fmul (T w k l % q) (red a w l j % q)))) =
+      ff.sum fadd (mt + 1) (fun k => fmul (if i = k then s else 0) (ff.sum fadd (ms + 1) (fun l => fmul (T w k l % q) (red a w l j % q))))
+    apply FinField.sum_congr
+    intro k hk
+    rw [hb i k]
+  rw [e]
+  have hfl : ∀ k < mt + 1, ff.sum fadd (ms + 1) (fun l => fmul (T w k l % q) (red a w l j % q)) < q
+    intro k hk
+    exact clrs.inner_lt q fadd fneg fmul finv hf (ms + 1) (fun l => T w k l % q) (fun l => red a w l j % q) (fun l hl => clrs.mod_lt q (T w k l) hq0) (fun l hl => clrs.mod_lt q (red a w l j) hq0)
+  exact clrs.sum_sl q fadd fneg fmul finv hf (mt + 1) i s hi hs (fun k => ff.sum fadd (ms + 1) (fun l => fmul (T w k l % q) (red a w l j % q))) hfl
+
+-- ā scalar s at w: (b̄ T ā)_ij = ∑_k b̄_ik (T_kj s).
++ clrs.act_ascal (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (ms mt : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (a b : α) (T : ℕ → ℕ → ℕ → ℕ) (w i j s : ℕ) (hs : s < q)
+    (ha : ∀ l1 j1 : ℕ, red a w l1 j1 % q = (if l1 = j1 then s else 0)) (hj : j < ms + 1) :
+    clrs.act q fadd fmul ms mt red a b T w i j = ff.sum fadd (mt + 1) (fun k => fmul (red b w i k % q) (fmul (T w k j % q) s))
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  rw [clrs.act_eq]
+  apply FinField.sum_congr
+  intro k hk
+  have e : ff.sum fadd (ms + 1) (fun l => fmul (T w k l % q) (red a w l j % q)) = ff.sum fadd (ms + 1) (fun l => fmul (T w k l % q) (if l = j then s else 0))
+    apply FinField.sum_congr
+    intro l hl
+    rw [ha l j]
+  rw [e, clrs.sum_sr q fadd fneg fmul finv hf (ms + 1) j s hj hs (fun l => T w k l % q) (fun l hl => clrs.mod_lt q (T w k l) hq0)]
+
+-- With b̄ = 1 and ā ≡ K (symmetric) at w: the last-row entry (T ā)_(mt, j) = (K r)_j for the last row r of T.
++ clrs.row_entry (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (ms mt : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (a one : α) (T : ℕ → ℕ → ℕ → ℕ) (w : ℕ) (K : ℕ → ℕ → ℕ)
+    (hone : ∀ i1 k1 : ℕ, red one w i1 k1 % q = (if i1 = k1 then 1 else 0)) (hK : fmat.valid q (ms + 1) K)
+    (hsym : ∀ l < ms + 1, ∀ j < ms + 1, K l j = K j l) (ha : ∀ l < ms + 1, ∀ j < ms + 1, red a w l j % q = K l j) (j : ℕ) (hj : j < ms + 1) :
+    clrs.act q fadd fmul ms mt red a one T w mt j = fmat.apply fadd fmul (ms + 1) K (fun l => T w mt l % q) j
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  rw [clrs.act_bscal q fadd fneg fmul finv hf ms mt red a one T w mt j 1 (FinField.one_lt q fadd fneg fmul finv hf) hone (by omega)]
+  have hs := clrs.inner_lt q fadd fneg fmul finv hf (ms + 1) (fun l => T w mt l % q) (fun l => red a w l j % q) (fun l hl => clrs.mod_lt q (T w mt l) hq0) (fun l hl => clrs.mod_lt q (red a w l j) hq0)
+  rw [hf.one_mul (ff.sum fadd (ms + 1) (fun l => fmul (T w mt l % q) (red a w l j % q))) hs]
+  unfold fmat.apply
+  apply FinField.sum_congr
+  intro l hl
+  rw [ha l hl j hj, hsym l hl j hj, hf.mul_comm (T w mt l % q) (clrs.mod_lt q (T w mt l) hq0) (K j l) (hK j hj l hl)]
+
+-- With ā = 1 and b̄ ≡ K at w: the last-column entry (b̄ T)_(i, ms) = (K c)_i for the last column c of T.
++ clrs.col_entry (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (ms mt : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (one b : α) (T : ℕ → ℕ → ℕ → ℕ) (w : ℕ) (K : ℕ → ℕ → ℕ)
+    (hone : ∀ i1 k1 : ℕ, red one w i1 k1 % q = (if i1 = k1 then 1 else 0))
+    (hb : ∀ i < mt + 1, ∀ k < mt + 1, red b w i k % q = K i k) (i : ℕ) (hi : i < mt + 1) :
+    clrs.act q fadd fmul ms mt red one b T w i ms = fmat.apply fadd fmul (mt + 1) K (fun k => T w k ms % q) i
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  rw [clrs.act_ascal q fadd fneg fmul finv hf ms mt red one b T w i ms 1 (FinField.one_lt q fadd fneg fmul finv hf) hone (by omega)]
+  unfold fmat.apply
+  apply FinField.sum_congr
+  intro k hk
+  rw [FinField.mul_one q fadd fneg fmul finv hf (T w k ms % q) (clrs.mod_lt q (T w k ms) hq0), hb i hi k hk]
+
+-- With ā = b̄ = 1: the action fixes the reduced entries.
++ clrs.act_one (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (ms mt : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (one : α) (T : ℕ → ℕ → ℕ → ℕ) (w : ℕ)
+    (hone : ∀ i1 k1 : ℕ, red one w i1 k1 % q = (if i1 = k1 then 1 else 0)) (i j : ℕ) (hi : i < mt + 1) (hj : j < ms + 1) :
+    clrs.act q fadd fmul ms mt red one one T w i j = T w i j % q
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  have h1 := FinField.one_lt q fadd fneg fmul finv hf
+  rw [clrs.act_bscal q fadd fneg fmul finv hf ms mt red one one T w i j 1 h1 hone hi]
+  have e : ff.sum fadd (ms + 1) (fun l => fmul (T w i l % q) (red one w l j % q)) = ff.sum fadd (ms + 1) (fun l => fmul (T w i l % q) (if l = j then 1 else 0))
+    apply FinField.sum_congr
+    intro l hl
+    rw [hone l j]
+  rw [e, clrs.sum_sr q fadd fneg fmul finv hf (ms + 1) j 1 hj h1 (fun l => T w i l % q) (fun l hl => clrs.mod_lt q (T w i l) hq0)]
+  rw [FinField.mul_one q fadd fneg fmul finv hf (T w i j % q) (clrs.mod_lt q (T w i j) hq0), hf.one_mul (T w i j % q) (clrs.mod_lt q (T w i j) hq0)]
+
+-- ====================================================================================
+-- SECTION 4: LAST ROWS, LAST COLUMNS, CORNERS AND THE SHIFTS
+-- ====================================================================================
+
+-- Codes of the last row (length ms + 1) and the last column (length mt + 1) of T; the code of e = (0, …, 0, 1) at every place;
+-- the number of codes; the corner of a code (as a function of the place, 0 off P); unit corners; the matrices κ(y) of a code.
+-> clrs.lrow (q ms mt nP : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : ℕ := clrs.venc q (ms + 1) nP (fun w j => T w mt j % q)
+
+-> clrs.lcol (q ms mt nP : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : ℕ := clrs.venc q (mt + 1) nP (fun w i => T w i ms % q)
+
+-> clrs.ecode (q m nP : ℕ) : ℕ := clrs.venc q (m + 1) nP (fun w j => if j = m then 1 else 0)
+
+-> clrs.nY (q m nP : ℕ) : ℕ := (q ^ (m + 1)) ^ nP
+
+-> clrs.crn (q m nP c w : ℕ) : ℕ := if w < nP then clrs.vdec q (m + 1) c w m else 0
+
+-> clrs.un (nP : ℕ) (t : ℕ → ℕ) : Prop := ∀ w < nP, t w ≠ 0
+
+-> clrs.cu (q m nP c : ℕ) : Prop := clrs.un nP (clrs.crn q m nP c)
+
+-> clrs.kfam (fadd fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (q m c w : ℕ) (i j : ℕ) : ℕ := clrs.kmat fadd fmul finv m (clrs.vdec q (m + 1) c w) i j
+
++ clrs.lrow_eq (q ms mt nP : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : clrs.lrow q ms mt nP T = clrs.venc q (ms + 1) nP (fun w j => T w mt j % q) := by rfl
+
++ clrs.lcol_eq (q ms mt nP : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : clrs.lcol q ms mt nP T = clrs.venc q (mt + 1) nP (fun w i => T w i ms % q) := by rfl
+
++ clrs.ecode_eq (q m nP : ℕ) : clrs.ecode q m nP = clrs.venc q (m + 1) nP (fun w j => if j = m then 1 else 0) := by rfl
+
++ clrs.nY_eq (q m nP : ℕ) : clrs.nY q m nP = (q ^ (m + 1)) ^ nP := by rfl
+
++ clrs.crn_eq (q m nP c w : ℕ) : clrs.crn q m nP c w = (if w < nP then clrs.vdec q (m + 1) c w m else 0) := by rfl
+
++ clrs.un_eq (nP : ℕ) (t : ℕ → ℕ) : clrs.un nP t = (∀ w < nP, t w ≠ 0) := by rfl
+
++ clrs.cu_eq (q m nP c : ℕ) : clrs.cu q m nP c = clrs.un nP (clrs.crn q m nP c) := by rfl
+
++ clrs.kfam_eq (fadd fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (q m c w i j : ℕ) : clrs.kfam fadd fmul finv q m c w i j = clrs.kmat fadd fmul finv m (clrs.vdec q (m + 1) c w) i j := by rfl
+
++ clrs.lrow_lt (q ms mt nP : ℕ) (hq : 0 < q) (T : ℕ → ℕ → ℕ → ℕ) : clrs.lrow q ms mt nP T < clrs.nY q ms nP
+  rw [clrs.lrow_eq, clrs.nY_eq]
+  apply clrs.venc_lt q (ms + 1) nP hq
+  intro w hw j hj
+  exact clrs.mod_lt q (T w mt j) hq
+
++ clrs.lcol_lt (q ms mt nP : ℕ) (hq : 0 < q) (T : ℕ → ℕ → ℕ → ℕ) : clrs.lcol q ms mt nP T < clrs.nY q mt nP
+  rw [clrs.lcol_eq, clrs.nY_eq]
+  apply clrs.venc_lt q (mt + 1) nP hq
+  intro w hw i hi
+  exact clrs.mod_lt q (T w i ms) hq
+
+-- The corner of the last row is the corner of the last column: T_(mt, ms) mod q at every place.
++ clrs.crn_row_col (q ms mt nP : ℕ) (hq : 0 < q) (T : ℕ → ℕ → ℕ → ℕ) :
+    clrs.crn q ms nP (clrs.lrow q ms mt nP T) = clrs.crn q mt nP (clrs.lcol q ms mt nP T)
+  funext w
+  rw [clrs.crn_eq, clrs.crn_eq]
+  by_cases hw : w < nP
+  · rw [if_pos hw, if_pos hw, clrs.lrow_eq, clrs.lcol_eq]
+    have hr : ∀ w1 < nP, ∀ j < ms + 1, T w1 mt j % q < q
+      intro w1 hw1 j hj
+      exact clrs.mod_lt q (T w1 mt j) hq
+    have hc : ∀ w1 < nP, ∀ i < mt + 1, T w1 i ms % q < q
+      intro w1 hw1 i hi
+      exact clrs.mod_lt q (T w1 i ms) hq
+    rw [clrs.vdec_venc q (ms + 1) nP hq (fun w1 j => T w1 mt j % q) hr w ms hw (by omega)]
+    rw [clrs.vdec_venc q (mt + 1) nP hq (fun w1 i => T w1 i ms % q) hc w mt hw (by omega)]
+  · rw [if_neg hw, if_neg hw]
+
+-- The last entries of a code with unit corners are non-zero.
++ clrs.cu_last (q m nP c : ℕ) (hcu : clrs.cu q m nP c) (w : ℕ) (hw : w < nP) : clrs.vdec q (m + 1) c w m ≠ 0
+  rw [clrs.cu_eq, clrs.un_eq] at hcu
+  have h := hcu w hw
+  rw [clrs.crn_eq, if_pos hw] at h
+  exact h
+
+-- κ(y) of a code with unit corners is invertible at every place.
++ clrs.kfam_inv (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m nP c : ℕ) (hcu : clrs.cu q m nP c) (w : ℕ) (hw : w < nP) : fmat.is_inv q fadd fmul (m + 1) (clrs.kfam fadd fmul finv q m c w)
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  have e : clrs.kfam fadd fmul finv q m c w = clrs.kmat fadd fmul finv m (clrs.vdec q (m + 1) c w)
+    funext i
+    funext j
+    rw [clrs.kfam_eq]
+  rw [e]
+  exact clrs.kmat_inv q fadd fneg fmul finv hf m (clrs.vdec q (m + 1) c w) (fun j hj => clrs.vdec_lt q (m + 1) c w j hq0) (clrs.cu_last q m nP c hcu w hw)
+
+-- The last row of T ā is the code c of a vector y with unit corners (ā ≡ κ(y)) iff the last row of T is e (Lean: `rshift`).
++ clrs.row_shift (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (ms mt nP : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (one a : α) (c : ℕ) (hc : c < clrs.nY q ms nP) (hcu : clrs.cu q ms nP c)
+    (hone : ∀ w i k : ℕ, red one w i k % q = (if i = k then 1 else 0))
+    (ha : ∀ w < nP, ∀ l < ms + 1, ∀ j < ms + 1, red a w l j % q = clrs.kfam fadd fmul finv q ms c w l j) (T : ℕ → ℕ → ℕ → ℕ) :
+    clrs.lrow q ms mt nP (clrs.act q fadd fmul ms mt red a one T) = c ↔ clrs.lrow q ms mt nP T = clrs.ecode q ms nP
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  have hc2 : c < (q ^ (ms + 1)) ^ nP
+    rw [← clrs.nY_eq]
+    exact hc
+  have hy : ∀ w < nP, ∀ j < ms + 1, clrs.vdec q (ms + 1) c w j < q
+    intro w hw j hj
+    exact clrs.vdec_lt q (ms + 1) c w j hq0
+  have hr : ∀ w < nP, ∀ j < ms + 1, T w mt j % q < q
+    intro w hw j hj
+    exact clrs.mod_lt q (T w mt j) hq0
+  have he : ∀ w < nP, ∀ j < ms + 1, (if j = ms then 1 else 0) < q
+    intro w hw j hj
+    exact clrs.d01_lt q fadd fneg fmul finv hf (j = ms)
+  have hap : ∀ w < nP, ∀ j < ms + 1, fmat.apply fadd fmul (ms + 1) (clrs.kmat fadd fmul finv ms (clrs.vdec q (ms + 1) c w)) (fun l => T w mt l % q) j < q
+    intro w hw j hj
+    have hK := clrs.kmat_valid q fadd fneg fmul finv hf ms (clrs.vdec q (ms + 1) c w) (hy w hw)
+    have hrw := hr w hw
+    have av := fmat.apply_valid q fadd fneg fmul finv hf (ms + 1) (clrs.kmat fadd fmul finv ms (clrs.vdec q (ms + 1) c w)) (fun l => T w mt l % q) hK hrw
+    exact av j hj
+  have ent : ∀ w < nP, ∀ j < ms + 1, clrs.act q fadd fmul ms mt red a one T w mt j % q =
+      fmat.apply fadd fmul (ms + 1) (clrs.kmat fadd fmul finv ms (clrs.vdec q (ms + 1) c w)) (fun l => T w mt l % q) j
+    intro w hw j hj
+    have ha2 : ∀ l < ms + 1, ∀ j1 < ms + 1, red a w l j1 % q = clrs.kmat fadd fmul finv ms (clrs.vdec q (ms + 1) c w) l j1
+      intro l hl j1 hj1
+      rw [ha w hw l hl j1 hj1, clrs.kfam_eq]
+    have hsym : ∀ l < ms + 1, ∀ j1 < ms + 1, clrs.kmat fadd fmul finv ms (clrs.vdec q (ms + 1) c w) l j1 = clrs.kmat fadd fmul finv ms (clrs.vdec q (ms + 1) c w) j1 l
+      intro l hl j1 hj1
+      exact clrs.kmat_symm q fadd fneg fmul finv hf ms (clrs.vdec q (ms + 1) c w) (hy w hw) l j1 hl hj1
+    have hK := clrs.kmat_valid q fadd fneg fmul finv hf ms (clrs.vdec q (ms + 1) c w) (hy w hw)
+    have e := clrs.row_entry q fadd fneg fmul finv hf ms mt red a one T w (clrs.kmat fadd fmul finv ms (clrs.vdec q (ms + 1) c w)) (hone w) hK hsym ha2 j hj
+    rw [e]
+    exact cspr.small_mod (fmat.apply fadd fmul (ms + 1) (clrs.kmat fadd fmul finv ms (clrs.vdec q (ms + 1) c w)) (fun l => T w mt l % q) j) q (hap w hw j hj)
+  have L : clrs.lrow q ms mt nP (clrs.act q fadd fmul ms mt red a one T) =
+      clrs.venc q (ms + 1) nP (fun w j => fmat.apply fadd fmul (ms + 1) (clrs.kmat fadd fmul finv ms (clrs.vdec q (ms + 1) c w)) (fun l => T w mt l % q) j)
+    rw [clrs.lrow_eq]
+    apply clrs.venc_congr
+    exact ent
+  rw [L, clrs.lrow_eq, clrs.ecode_eq]
+  constructor
+  · intro h
+    have h2 := (clrs.venc_iff_code q (ms + 1) nP c hq0 hc2 (fun w j => fmat.apply fadd fmul (ms + 1) (clrs.kmat fadd fmul finv ms (clrs.vdec q (ms + 1) c w)) (fun l => T w mt l % q) j) hap).mp h
+    apply clrs.venc_congr
+    intro w hw
+    exact (clrs.kmat_shift q fadd fneg fmul finv hf ms (clrs.vdec q (ms + 1) c w) (hy w hw) (clrs.cu_last q ms nP c hcu w hw) (fun l => T w mt l % q) (hr w hw)).mp (h2 w hw)
+  · intro h
+    have h3 := (clrs.venc_iff q (ms + 1) nP hq0 (fun w j => T w mt j % q) (fun w j => if j = ms then 1 else 0) hr he).mp h
+    apply (clrs.venc_iff_code q (ms + 1) nP c hq0 hc2 (fun w j => fmat.apply fadd fmul (ms + 1) (clrs.kmat fadd fmul finv ms (clrs.vdec q (ms + 1) c w)) (fun l => T w mt l % q) j) hap).mpr
+    intro w hw
+    exact (clrs.kmat_shift q fadd fneg fmul finv hf ms (clrs.vdec q (ms + 1) c w) (hy w hw) (clrs.cu_last q ms nP c hcu w hw) (fun l => T w mt l % q) (hr w hw)).mpr (h3 w hw)
+
+-- The last column of b̄ T is the code c of a vector y with unit corners (b̄ ≡ κ(y)) iff the last column of T is e (`cshift`).
++ clrs.col_shift (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (ms mt nP : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (one b : α) (c : ℕ) (hc : c < clrs.nY q mt nP) (hcu : clrs.cu q mt nP c)
+    (hone : ∀ w i k : ℕ, red one w i k % q = (if i = k then 1 else 0))
+    (hb : ∀ w < nP, ∀ i < mt + 1, ∀ k < mt + 1, red b w i k % q = clrs.kfam fadd fmul finv q mt c w i k) (T : ℕ → ℕ → ℕ → ℕ) :
+    clrs.lcol q ms mt nP (clrs.act q fadd fmul ms mt red one b T) = c ↔ clrs.lcol q ms mt nP T = clrs.ecode q mt nP
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  have hc2 : c < (q ^ (mt + 1)) ^ nP
+    rw [← clrs.nY_eq]
+    exact hc
+  have hy : ∀ w < nP, ∀ j < mt + 1, clrs.vdec q (mt + 1) c w j < q
+    intro w hw j hj
+    exact clrs.vdec_lt q (mt + 1) c w j hq0
+  have hr : ∀ w < nP, ∀ i < mt + 1, T w i ms % q < q
+    intro w hw i hi
+    exact clrs.mod_lt q (T w i ms) hq0
+  have he : ∀ w < nP, ∀ j < mt + 1, (if j = mt then 1 else 0) < q
+    intro w hw j hj
+    exact clrs.d01_lt q fadd fneg fmul finv hf (j = mt)
+  have hap : ∀ w < nP, ∀ i < mt + 1, fmat.apply fadd fmul (mt + 1) (clrs.kmat fadd fmul finv mt (clrs.vdec q (mt + 1) c w)) (fun k => T w k ms % q) i < q
+    intro w hw i hi
+    have hK := clrs.kmat_valid q fadd fneg fmul finv hf mt (clrs.vdec q (mt + 1) c w) (hy w hw)
+    have hrw := hr w hw
+    have av := fmat.apply_valid q fadd fneg fmul finv hf (mt + 1) (clrs.kmat fadd fmul finv mt (clrs.vdec q (mt + 1) c w)) (fun k => T w k ms % q) hK hrw
+    exact av i hi
+  have ent : ∀ w < nP, ∀ i < mt + 1, clrs.act q fadd fmul ms mt red one b T w i ms % q =
+      fmat.apply fadd fmul (mt + 1) (clrs.kmat fadd fmul finv mt (clrs.vdec q (mt + 1) c w)) (fun k => T w k ms % q) i
+    intro w hw i hi
+    have hb2 : ∀ i1 < mt + 1, ∀ k < mt + 1, red b w i1 k % q = clrs.kmat fadd fmul finv mt (clrs.vdec q (mt + 1) c w) i1 k
+      intro i1 hi1 k hk
+      rw [hb w hw i1 hi1 k hk, clrs.kfam_eq]
+    have e := clrs.col_entry q fadd fneg fmul finv hf ms mt red one b T w (clrs.kmat fadd fmul finv mt (clrs.vdec q (mt + 1) c w)) (hone w) hb2 i hi
+    rw [e]
+    exact cspr.small_mod (fmat.apply fadd fmul (mt + 1) (clrs.kmat fadd fmul finv mt (clrs.vdec q (mt + 1) c w)) (fun k => T w k ms % q) i) q (hap w hw i hi)
+  have L : clrs.lcol q ms mt nP (clrs.act q fadd fmul ms mt red one b T) =
+      clrs.venc q (mt + 1) nP (fun w i => fmat.apply fadd fmul (mt + 1) (clrs.kmat fadd fmul finv mt (clrs.vdec q (mt + 1) c w)) (fun k => T w k ms % q) i)
+    rw [clrs.lcol_eq]
+    apply clrs.venc_congr
+    exact ent
+  rw [L, clrs.lcol_eq, clrs.ecode_eq]
+  constructor
+  · intro h
+    have h2 := (clrs.venc_iff_code q (mt + 1) nP c hq0 hc2 (fun w i => fmat.apply fadd fmul (mt + 1) (clrs.kmat fadd fmul finv mt (clrs.vdec q (mt + 1) c w)) (fun k => T w k ms % q) i) hap).mp h
+    apply clrs.venc_congr
+    intro w hw
+    exact (clrs.kmat_shift q fadd fneg fmul finv hf mt (clrs.vdec q (mt + 1) c w) (hy w hw) (clrs.cu_last q mt nP c hcu w hw) (fun k => T w k ms % q) (hr w hw)).mp (h2 w hw)
+  · intro h
+    have h3 := (clrs.venc_iff q (mt + 1) nP hq0 (fun w i => T w i ms % q) (fun w j => if j = mt then 1 else 0) hr he).mp h
+    apply (clrs.venc_iff_code q (mt + 1) nP c hq0 hc2 (fun w i => fmat.apply fadd fmul (mt + 1) (clrs.kmat fadd fmul finv mt (clrs.vdec q (mt + 1) c w)) (fun k => T w k ms % q) i) hap).mpr
+    intro w hw
+    exact (clrs.kmat_shift q fadd fneg fmul finv hf mt (clrs.vdec q (mt + 1) c w) (hy w hw) (clrs.cu_last q mt nP c hcu w hw) (fun k => T w k ms % q) (hr w hw)).mpr (h3 w hw)
+
++ clrs.lrow_act_one (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (ms mt nP : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (one : α) (hone : ∀ w i k : ℕ, red one w i k % q = (if i = k then 1 else 0)) (T : ℕ → ℕ → ℕ → ℕ) :
+    clrs.lrow q ms mt nP (clrs.act q fadd fmul ms mt red one one T) = clrs.lrow q ms mt nP T
+  rw [clrs.lrow_eq, clrs.lrow_eq]
+  apply clrs.venc_congr
+  intro w hw j hj
+  rw [clrs.act_one q fadd fneg fmul finv hf ms mt red one T w (hone w) mt j (by omega) hj, zmod.mod_mod]
+
++ clrs.lcol_act_one (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (ms mt nP : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (one : α) (hone : ∀ w i k : ℕ, red one w i k % q = (if i = k then 1 else 0)) (T : ℕ → ℕ → ℕ → ℕ) :
+    clrs.lcol q ms mt nP (clrs.act q fadd fmul ms mt red one one T) = clrs.lcol q ms mt nP T
+  rw [clrs.lcol_eq, clrs.lcol_eq]
+  apply clrs.venc_congr
+  intro w hw i hi
+  rw [clrs.act_one q fadd fneg fmul finv hf ms mt red one T w (hone w) i ms hi (by omega), zmod.mod_mod]
+
+-- ====================================================================================
+-- SECTION 5: THE RESIDUE RECORD `cllw.res` OF ONE LAW
+-- ====================================================================================
+
+-- The test functions of one law (source size ms + 1, target size mt + 1): 𝐞 = [last row ≡ e] (Lean `lastRowDatum`),
+-- 𝐛 = [last column ≡ e] (`lastColDatum` e), 𝐜 = ψ_N(corner) (`charDatum` e, ψN a function of the corner w ↦ T_(mt, ms) mod N);
+-- the Fourier data over all codes c < nY, padded by zero: c_y = ψ_N(y_last) for y with unit last entry, else 0 (`fourierOp`);
+-- κ_y = lift of κ(y) for unit y, else 1; the row / column indicators Rw, Cl (padded by 𝐞 / 𝐛), and gN = [corner not a unit] 𝐜.
+-> clrs.E (q ms mt nP : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : ℂ := cllw.ind (clrs.lrow q ms mt nP T) (clrs.ecode q ms nP)
+
+-> clrs.Be (q ms mt nP : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : ℂ := cllw.ind (clrs.lcol q ms mt nP T) (clrs.ecode q mt nP)
+
+-> clrs.Ch (q ms mt nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (T : ℕ → ℕ → ℕ → ℕ) : ℂ := ψN (clrs.crn q ms nP (clrs.lrow q ms mt nP T))
+
+-> clrs.cf (q m nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (i : ℕ) : ℂ := if clrs.cu q m nP i then ψN (clrs.crn q m nP i) else complex.zero
+
+-> clrs.kap (fadd fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (q m nP : ℕ) (one : α) (lift : (ℕ → ℕ → ℕ → ℕ) → α) (i : ℕ) : α :=
+  if clrs.cu q m nP i then lift (clrs.kfam fadd fmul finv q m i) else one
+
+-> clrs.Rw (q ms mt nP : ℕ) (i : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : ℂ := if clrs.cu q ms nP i then cllw.ind (clrs.lrow q ms mt nP T) i else clrs.E q ms mt nP T
+
+-> clrs.Cl (q ms mt nP : ℕ) (i : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : ℂ := if clrs.cu q mt nP i then cllw.ind (clrs.lcol q ms mt nP T) i else clrs.Be q ms mt nP T
+
+-> clrs.gN (q ms mt nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (T : ℕ → ℕ → ℕ → ℕ) : ℂ :=
+  if clrs.cu q ms nP (clrs.lrow q ms mt nP T) then complex.zero else ψN (clrs.crn q ms nP (clrs.lrow q ms mt nP T))
+
++ clrs.E_eq (q ms mt nP : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : clrs.E q ms mt nP T = cllw.ind (clrs.lrow q ms mt nP T) (clrs.ecode q ms nP) := by rfl
+
++ clrs.Be_eq (q ms mt nP : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : clrs.Be q ms mt nP T = cllw.ind (clrs.lcol q ms mt nP T) (clrs.ecode q mt nP) := by rfl
+
++ clrs.Ch_eq (q ms mt nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (T : ℕ → ℕ → ℕ → ℕ) : clrs.Ch q ms mt nP ψN T = ψN (clrs.crn q ms nP (clrs.lrow q ms mt nP T)) := by rfl
+
++ clrs.cf_eq (q m nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (i : ℕ) : clrs.cf q m nP ψN i = (if clrs.cu q m nP i then ψN (clrs.crn q m nP i) else complex.zero) := by rfl
+
++ clrs.kap_eq (fadd fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (q m nP : ℕ) (one : α) (lift : (ℕ → ℕ → ℕ → ℕ) → α) (i : ℕ) :
+    clrs.kap fadd fmul finv q m nP one lift i = (if clrs.cu q m nP i then lift (clrs.kfam fadd fmul finv q m i) else one) := by rfl
+
++ clrs.Rw_eq (q ms mt nP : ℕ) (i : ℕ) (T : ℕ → ℕ → ℕ → ℕ) :
+    clrs.Rw q ms mt nP i T = (if clrs.cu q ms nP i then cllw.ind (clrs.lrow q ms mt nP T) i else clrs.E q ms mt nP T) := by rfl
+
++ clrs.Cl_eq (q ms mt nP : ℕ) (i : ℕ) (T : ℕ → ℕ → ℕ → ℕ) :
+    clrs.Cl q ms mt nP i T = (if clrs.cu q mt nP i then cllw.ind (clrs.lcol q ms mt nP T) i else clrs.Be q ms mt nP T) := by rfl
+
++ clrs.gN_eq (q ms mt nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (T : ℕ → ℕ → ℕ → ℕ) :
+    clrs.gN q ms mt nP ψN T = (if clrs.cu q ms nP (clrs.lrow q ms mt nP T) then complex.zero else ψN (clrs.crn q ms nP (clrs.lrow q ms mt nP T))) := by rfl
+
+-- ∑_c c_c · [x = c] (padded indicators) = c_x for a code x < nY.
++ clrs.sum_pad (n x : ℕ) (hx : x < n) (cu : ℕ → Prop) (cf : ℕ → ℂ) (hcf : ∀ i : ℕ, ¬ cu i → cf i = complex.zero) (G : ℕ → ℂ) :
+    csum n (fun i => complex.mul (cf i) (if cu i then cllw.ind x i else G i)) = cf x
+  have e : ∀ i < n, complex.mul (cf i) (if cu i then cllw.ind x i else G i) = (if i = x then cf i else complex.zero)
+    intro i hi
+    by_cases hc : cu i
+    · rw [if_pos hc, cllw.ind_eq]
+      by_cases hix : i = x
+      · have hxi : x = i
+          rw [hix]
+        rw [if_pos hxi, if_pos hix, complex.mul_one]
+      · have hxi : ¬ (x = i)
+          intro h
+          exact hix h.symm
+        rw [if_neg hxi, if_neg hix, complex.mul_zero]
+    · rw [if_neg hc, hcf i hc, complex.zero_mul]
+      by_cases hix : i = x
+      · rw [if_pos hix]
+      · rw [if_neg hix]
+  rw [csum.congr n (fun i => complex.mul (cf i) (if cu i then cllw.ind x i else G i)) (fun i => if i = x then cf i else complex.zero) e]
+  exact csum.single n x cf hx
+
++ clrs.cf_zero (q m nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (i : ℕ) (h : ¬ clrs.cu q m nP i) : clrs.cf q m nP ψN i = complex.zero
+  rw [clrs.cf_eq, if_neg h]
+
+-- HEADLINE: the residue record of one law over F^P (Lean `exists_GL_last_col_and_row`, `liftFn_comp_eq_sum_smul` for the last row /
+-- last column decompositions of `charDatum`, `inclGL_lastColDatum`).  Inputs: the residues of the abstract group elements (red),
+-- the identity (hone), and lifts of invertible residue matrices to integral elements (hS, hT: Lean `liftGL`, GL_map_surjective).
++ clrs.res (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (nP ms mt : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (one : α) (Is It : α → Prop) (liftS liftT : (ℕ → ℕ → ℕ → ℕ) → α) (ψN : (ℕ → ℕ) → ℂ)
+    (hone : ∀ w i k : ℕ, red one w i k % q = (if i = k then 1 else 0)) (hIs1 : Is one) (hIt1 : It one)
+    (hS : ∀ k : ℕ → ℕ → ℕ → ℕ, (∀ w < nP, fmat.is_inv q fadd fmul (ms + 1) (k w)) → Is (liftS k) ∧ ∀ w < nP, ∀ i < ms + 1, ∀ j < ms + 1, red (liftS k) w i j % q = k w i j)
+    (hT : ∀ k : ℕ → ℕ → ℕ → ℕ, (∀ w < nP, fmat.is_inv q fadd fmul (mt + 1) (k w)) → It (liftT k) ∧ ∀ w < nP, ∀ i < mt + 1, ∀ j < mt + 1, red (liftT k) w i j % q = k w i j) :
+    cllw.res one Is It (clrs.act q fadd fmul ms mt red) (clrs.E q ms mt nP) (clrs.Be q ms mt nP) (clrs.Ch q ms mt nP ψN)
+      (clrs.nY q ms nP) (clrs.cf q ms nP ψN) (clrs.kap fadd fmul finv q ms nP one liftS) (clrs.Rw q ms mt nP)
+      (clrs.nY q mt nP) (clrs.cf q mt nP ψN) (clrs.kap fadd fmul finv q mt nP one liftT) (clrs.Cl q ms mt nP) (clrs.gN q ms mt nP ψN)
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  refine ⟨hIs1, hIt1, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro T
+    have hx := clrs.lrow_lt q ms mt nP hq0 T
+    have hcf : ∀ i : ℕ, ¬ clrs.cu q ms nP i → clrs.cf q ms nP ψN i = complex.zero
+      intro i hi
+      exact clrs.cf_zero q ms nP ψN i hi
+    have s := clrs.sum_pad (clrs.nY q ms nP) (clrs.lrow q ms mt nP T) hx (clrs.cu q ms nP) (clrs.cf q ms nP ψN) hcf (fun i => clrs.E q ms mt nP T)
+    have e2 : csum (clrs.nY q ms nP) (fun i => complex.mul (clrs.cf q ms nP ψN i) (clrs.Rw q ms mt nP i T)) =
+        csum (clrs.nY q ms nP) (fun i => complex.mul (clrs.cf q ms nP ψN i) (if clrs.cu q ms nP i then cllw.ind (clrs.lrow q ms mt nP T) i else clrs.E q ms mt nP T))
+      apply csum.congr
+      intro i hi
+      rw [clrs.Rw_eq]
+    rw [e2, s, clrs.Ch_eq, clrs.gN_eq, clrs.cf_eq]
+    by_cases hu : clrs.cu q ms nP (clrs.lrow q ms mt nP T)
+    · rw [if_pos hu, if_pos hu, complex.add_zero]
+    · rw [if_neg hu, if_neg hu, complex.zero_add]
+  · intro T
+    have hx := clrs.lcol_lt q ms mt nP hq0 T
+    have hcf : ∀ i : ℕ, ¬ clrs.cu q mt nP i → clrs.cf q mt nP ψN i = complex.zero
+      intro i hi
+      exact clrs.cf_zero q mt nP ψN i hi
+    have s := clrs.sum_pad (clrs.nY q mt nP) (clrs.lcol q ms mt nP T) hx (clrs.cu q mt nP) (clrs.cf q mt nP ψN) hcf (fun i => clrs.Be q ms mt nP T)
+    have e2 : csum (clrs.nY q mt nP) (fun i => complex.mul (clrs.cf q mt nP ψN i) (clrs.Cl q ms mt nP i T)) =
+        csum (clrs.nY q mt nP) (fun i => complex.mul (clrs.cf q mt nP ψN i) (if clrs.cu q mt nP i then cllw.ind (clrs.lcol q ms mt nP T) i else clrs.Be q ms mt nP T))
+      apply csum.congr
+      intro i hi
+      rw [clrs.Cl_eq]
+    have ecr : clrs.crn q mt nP (clrs.lcol q ms mt nP T) = clrs.crn q ms nP (clrs.lrow q ms mt nP T) := (clrs.crn_row_col q ms mt nP hq0 T).symm
+    have ecu : clrs.cu q mt nP (clrs.lcol q ms mt nP T) = clrs.cu q ms nP (clrs.lrow q ms mt nP T)
+      rw [clrs.cu_eq, clrs.cu_eq, ecr]
+    rw [e2, s, clrs.Ch_eq, clrs.gN_eq, clrs.cf_eq, ecu, ecr]
+    by_cases hu : clrs.cu q ms nP (clrs.lrow q ms mt nP T)
+    · rw [if_pos hu, if_pos hu, complex.add_zero]
+    · rw [if_neg hu, if_neg hu, complex.zero_add]
+  · intro i hi
+    rw [clrs.kap_eq]
+    by_cases hc : clrs.cu q ms nP i
+    · rw [if_pos hc]
+      have hinv : ∀ w < nP, fmat.is_inv q fadd fmul (ms + 1) (clrs.kfam fadd fmul finv q ms i w)
+        intro w hw
+        exact clrs.kfam_inv q fadd fneg fmul finv hf ms nP i hc w hw
+      exact (hS (clrs.kfam fadd fmul finv q ms i) hinv).1
+    · rw [if_neg hc]
+      exact hIs1
+  · intro i hi T
+    rw [clrs.Rw_eq, clrs.kap_eq]
+    by_cases hc : clrs.cu q ms nP i
+    · rw [if_pos hc, if_pos hc, clrs.E_eq, cllw.ind_eq, cllw.ind_eq]
+      have hinv : ∀ w < nP, fmat.is_inv q fadd fmul (ms + 1) (clrs.kfam fadd fmul finv q ms i w)
+        intro w hw
+        exact clrs.kfam_inv q fadd fneg fmul finv hf ms nP i hc w hw
+      have hl := (hS (clrs.kfam fadd fmul finv q ms i) hinv).2
+      have sh := clrs.row_shift q fadd fneg fmul finv hf ms mt nP red one (liftS (clrs.kfam fadd fmul finv q ms i)) i hi hc hone hl T
+      by_cases h1 : clrs.lrow q ms mt nP T = clrs.ecode q ms nP
+      · rw [if_pos h1, if_pos (sh.mpr h1)]
+      · have h2 : ¬ (clrs.lrow q ms mt nP (clrs.act q fadd fmul ms mt red (liftS (clrs.kfam fadd fmul finv q ms i)) one T) = i)
+          intro h3
+          exact h1 (sh.mp h3)
+        rw [if_neg h1, if_neg h2]
+    · rw [if_neg hc, if_neg hc, clrs.E_eq, clrs.E_eq, clrs.lrow_act_one q fadd fneg fmul finv hf ms mt nP red one hone T]
+  · intro i hi
+    rw [clrs.kap_eq]
+    by_cases hc : clrs.cu q mt nP i
+    · rw [if_pos hc]
+      have hinv : ∀ w < nP, fmat.is_inv q fadd fmul (mt + 1) (clrs.kfam fadd fmul finv q mt i w)
+        intro w hw
+        exact clrs.kfam_inv q fadd fneg fmul finv hf mt nP i hc w hw
+      exact (hT (clrs.kfam fadd fmul finv q mt i) hinv).1
+    · rw [if_neg hc]
+      exact hIt1
+  · intro i hi T
+    rw [clrs.Cl_eq, clrs.kap_eq]
+    by_cases hc : clrs.cu q mt nP i
+    · rw [if_pos hc, if_pos hc, clrs.Be_eq, cllw.ind_eq, cllw.ind_eq]
+      have hinv : ∀ w < nP, fmat.is_inv q fadd fmul (mt + 1) (clrs.kfam fadd fmul finv q mt i w)
+        intro w hw
+        exact clrs.kfam_inv q fadd fneg fmul finv hf mt nP i hc w hw
+      have hl := (hT (clrs.kfam fadd fmul finv q mt i) hinv).2
+      have sh := clrs.col_shift q fadd fneg fmul finv hf ms mt nP red one (liftT (clrs.kfam fadd fmul finv q mt i)) i hi hc hone hl T
+      by_cases h1 : clrs.lcol q ms mt nP T = clrs.ecode q mt nP
+      · rw [if_pos h1, if_pos (sh.mpr h1)]
+      · have h2 : ¬ (clrs.lcol q ms mt nP (clrs.act q fadd fmul ms mt red one (liftT (clrs.kfam fadd fmul finv q mt i)) T) = i)
+          intro h3
+          exact h1 (sh.mp h3)
+        rw [if_neg h1, if_neg h2]
+    · rw [if_neg hc, if_neg hc, clrs.Be_eq, clrs.Be_eq, clrs.lcol_act_one q fadd fneg fmul finv hf ms mt nP red one hone T]
+
+-- ====================================================================================
+-- SECTION 6: THE SCALAR RESIDUE FACTS OF `cllw.sys` (gsplit, ginv, bscal) FOR ONE LAW
+-- ====================================================================================
+
+-- Both ā and b̄ scalar at w: (b̄ T ā)_ij = s₁ (T_ij s₂).
++ clrs.act_both (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (ms mt : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (a b : α) (T : ℕ → ℕ → ℕ → ℕ) (w i j s1 s2 : ℕ) (hs1 : s1 < q) (hs2 : s2 < q)
+    (hb : ∀ i1 k1 : ℕ, red b w i1 k1 % q = (if i1 = k1 then s1 else 0)) (ha : ∀ l1 j1 : ℕ, red a w l1 j1 % q = (if l1 = j1 then s2 else 0))
+    (hi : i < mt + 1) (hj : j < ms + 1) :
+    clrs.act q fadd fmul ms mt red a b T w i j = fmul s1 (fmul (T w i j % q) s2)
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  rw [clrs.act_bscal q fadd fneg fmul finv hf ms mt red a b T w i j s1 hs1 hb hi]
+  have e : ff.sum fadd (ms + 1) (fun l => fmul (T w i l % q) (red a w l j % q)) = ff.sum fadd (ms + 1) (fun l => fmul (T w i l % q) (if l = j then s2 else 0))
+    apply FinField.sum_congr
+    intro l hl
+    rw [ha l j]
+  rw [e, clrs.sum_sr q fadd fneg fmul finv hf (ms + 1) j s2 hj hs2 (fun l => T w i l % q) (fun l hl => clrs.mod_lt q (T w i l) hq0)]
+
+-- The corner function of the last row: w ↦ T_(mt, ms) mod q on P.
++ clrs.crn_lrow (q ms mt nP : ℕ) (hq : 0 < q) (T : ℕ → ℕ → ℕ → ℕ) (w : ℕ) :
+    clrs.crn q ms nP (clrs.lrow q ms mt nP T) w = (if w < nP then T w mt ms % q else 0)
+  rw [clrs.crn_eq]
+  by_cases hw : w < nP
+  · rw [if_pos hw, if_pos hw, clrs.lrow_eq]
+    have hr : ∀ w1 < nP, ∀ j < ms + 1, T w1 mt j % q < q
+      intro w1 hw1 j hj
+      exact clrs.mod_lt q (T w1 mt j) hq
+    exact clrs.vdec_venc q (ms + 1) nP hq (fun w1 j => T w1 mt j % q) hr w ms hw (by omega)
+  · rw [if_neg hw, if_neg hw]
+
+-- The first-zero split of the non-unit part: fzv ψN t w = [t w = 0 and t ≠ 0 below w] ψN(t); ∑_(w < n) fzv = [t not a unit] ψN(t).
+-> clrs.fzv (ψN : (ℕ → ℕ) → ℂ) (t : ℕ → ℕ) (w : ℕ) : ℂ := if (t w = 0 ∧ ∀ w1 < w, t w1 ≠ 0) then ψN t else complex.zero
+
++ clrs.fzv_eq (ψN : (ℕ → ℕ) → ℂ) (t : ℕ → ℕ) (w : ℕ) : clrs.fzv ψN t w = (if (t w = 0 ∧ ∀ w1 < w, t w1 ≠ 0) then ψN t else complex.zero) := by rfl
+
++ clrs.fz_sum (ψN : (ℕ → ℕ) → ℂ) (t : ℕ → ℕ) : ∀ n : ℕ, csum n (fun w => clrs.fzv ψN t w) = (if clrs.un n t then complex.zero else ψN t)
+  intro n
+  induction n with k ih
+  · have hu : clrs.un 0 t
+      rw [clrs.un_eq]
+      intro w hw
+      omega
+    rw [csum.zero, if_pos hu]
+  · rw [succ_eq_add_one.nat, csum.succ, ih, clrs.fzv_eq]
+    by_cases hA : clrs.un k t
+    · rw [if_pos hA]
+      have hA2 : ∀ w < k, t w ≠ 0
+        rw [clrs.un_eq] at hA
+        exact hA
+      by_cases hz : t k = 0
+      · have hcond : t k = 0 ∧ ∀ w1 < k, t w1 ≠ 0
+          constructor
+          · exact hz
+          · exact hA2
+        have hn : ¬ clrs.un (k + 1) t
+          intro h
+          rw [clrs.un_eq] at h
+          exact h k (by omega) hz
+        rw [if_pos hcond, if_neg hn, complex.zero_add]
+      · have hcond : ¬ (t k = 0 ∧ ∀ w1 < k, t w1 ≠ 0)
+          intro h
+          obtain ⟨h1, h2⟩ := h
+          exact hz h1
+        have hu : clrs.un (k + 1) t
+          rw [clrs.un_eq]
+          intro w hw
+          by_cases hwk : w < k
+          · exact hA2 w hwk
+          · have e : w = k := by omega
+            rw [e]
+            exact hz
+        rw [if_neg hcond, if_pos hu, complex.add_zero]
+    · rw [if_neg hA]
+      have hcond : ¬ (t k = 0 ∧ ∀ w1 < k, t w1 ≠ 0)
+        intro h
+        obtain ⟨h1, h2⟩ := h
+        apply hA
+        rw [clrs.un_eq]
+        exact h2
+      have hn : ¬ clrs.un (k + 1) t
+        intro h
+        apply hA
+        rw [clrs.un_eq] at h
+        rw [clrs.un_eq]
+        intro w hw
+        exact h w (by omega)
+      rw [if_neg hcond, if_neg hn, complex.add_zero]
+
+-- The parts gw w of gN (Lean: the non-unit corners split by the first place where the corner vanishes).
+-> clrs.gw (q ms mt nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (w : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : ℂ := clrs.fzv ψN (clrs.crn q ms nP (clrs.lrow q ms mt nP T)) w
+
++ clrs.gw_eq (q ms mt nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (w : ℕ) (T : ℕ → ℕ → ℕ → ℕ) :
+    clrs.gw q ms mt nP ψN w T = clrs.fzv ψN (clrs.crn q ms nP (clrs.lrow q ms mt nP T)) w := by rfl
+
+-- gsplit: gN = ∑_(w < nP) gw w.
++ clrs.gsplit (q ms mt nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (T : ℕ → ℕ → ℕ → ℕ) : clrs.gN q ms mt nP ψN T = csum nP (fun w => clrs.gw q ms mt nP ψN w T)
+  have e : csum nP (fun w => clrs.gw q ms mt nP ψN w T) = csum nP (fun w => clrs.fzv ψN (clrs.crn q ms nP (clrs.lrow q ms mt nP T)) w)
+    apply csum.congr
+    intro w hw
+    rw [clrs.gw_eq]
+  rw [e, clrs.fz_sum ψN (clrs.crn q ms nP (clrs.lrow q ms mt nP T)) nP, clrs.gN_eq, clrs.cu_eq]
+
+-- ginv: gw w is invariant under T ↦ T x̄ for a unit scalar x ≡ 1 away from w.
++ clrs.ginv (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (ms mt nP : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (one a : α) (ψN : (ℕ → ℕ) → ℂ) (s : ℕ → ℕ)
+    (hone : ∀ w i k : ℕ, red one w i k % q = (if i = k then 1 else 0)) (ha : ∀ w i k : ℕ, red a w i k % q = (if i = k then s w else 0))
+    (hs : ∀ w : ℕ, s w < q) (hs0 : ∀ w : ℕ, s w ≠ 0) (w : ℕ) (hw : w < nP) (h1 : ∀ w1 < nP, w1 ≠ w → s w1 = 1) (T : ℕ → ℕ → ℕ → ℕ) :
+    clrs.gw q ms mt nP ψN w (clrs.act q fadd fmul ms mt red a one T) = clrs.gw q ms mt nP ψN w T
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  have hone1 := FinField.one_lt q fadd fneg fmul finv hf
+  have ent : ∀ w1 < nP, clrs.crn q ms nP (clrs.lrow q ms mt nP (clrs.act q fadd fmul ms mt red a one T)) w1 = fmul (T w1 mt ms % q) (s w1)
+    intro w1 hw1
+    rw [clrs.crn_lrow q ms mt nP hq0 (clrs.act q fadd fmul ms mt red a one T) w1, if_pos hw1]
+    rw [clrs.act_both q fadd fneg fmul finv hf ms mt red a one T w1 mt ms 1 (s w1) hone1 (hs w1) (hone w1) (ha w1) (by omega) (by omega)]
+    have hl := hf.mul_lt (T w1 mt ms % q) (clrs.mod_lt q (T w1 mt ms) hq0) (s w1) (hs w1)
+    rw [hf.one_mul (fmul (T w1 mt ms % q) (s w1)) hl]
+    exact cspr.small_mod (fmul (T w1 mt ms % q) (s w1)) q hl
+  rw [clrs.gw_eq, clrs.gw_eq]
+  by_cases hz : T w mt ms % q = 0
+  · have ef : clrs.crn q ms nP (clrs.lrow q ms mt nP (clrs.act q fadd fmul ms mt red a one T)) = clrs.crn q ms nP (clrs.lrow q ms mt nP T)
+      funext w1
+      rw [clrs.crn_lrow q ms mt nP hq0 T w1]
+      by_cases hw1 : w1 < nP
+      · rw [ent w1 hw1, if_pos hw1]
+        by_cases hww : w1 = w
+        · rw [hww, hz]
+          exact FinField.zero_mul q fadd fneg fmul finv hf (s w) (hs w)
+        · rw [h1 w1 hw1 hww]
+          exact FinField.mul_one q fadd fneg fmul finv hf (T w1 mt ms % q) (clrs.mod_lt q (T w1 mt ms) hq0)
+      · rw [if_neg hw1, clrs.crn_lrow q ms mt nP hq0 (clrs.act q fadd fmul ms mt red a one T) w1, if_neg hw1]
+    rw [ef]
+  · have n1 : clrs.crn q ms nP (clrs.lrow q ms mt nP T) w ≠ 0
+      rw [clrs.crn_lrow q ms mt nP hq0 T w, if_pos hw]
+      exact hz
+    have n2 : clrs.crn q ms nP (clrs.lrow q ms mt nP (clrs.act q fadd fmul ms mt red a one T)) w ≠ 0
+      rw [ent w hw]
+      exact FinField.mul_ne_zero q fadd fneg fmul finv hf (T w mt ms % q) (s w) (clrs.mod_lt q (T w mt ms) hq0) (hs w) hz (hs0 w)
+    have c1 : ¬ (clrs.crn q ms nP (clrs.lrow q ms mt nP T) w = 0 ∧ ∀ w1 < w, clrs.crn q ms nP (clrs.lrow q ms mt nP T) w1 ≠ 0)
+      intro h
+      obtain ⟨h2, h3⟩ := h
+      exact n1 h2
+    have c2 : ¬ (clrs.crn q ms nP (clrs.lrow q ms mt nP (clrs.act q fadd fmul ms mt red a one T)) w = 0 ∧ ∀ w1 < w, clrs.crn q ms nP (clrs.lrow q ms mt nP (clrs.act q fadd fmul ms mt red a one T)) w1 ≠ 0)
+      intro h
+      obtain ⟨h2, h3⟩ := h
+      exact n2 h2
+    rw [clrs.fzv_eq, clrs.fzv_eq, if_neg c1, if_neg c2]
+
+-- bscal: 𝐛(x̄⁻¹ T x̄) = 𝐛(T) for scalars with s₁ s₂ = 1 at every place.
++ clrs.bscal (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (ms mt nP : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (a b : α) (s1 s2 : ℕ → ℕ)
+    (hb : ∀ w i k : ℕ, red b w i k % q = (if i = k then s1 w else 0)) (ha : ∀ w i k : ℕ, red a w i k % q = (if i = k then s2 w else 0))
+    (hs1 : ∀ w : ℕ, s1 w < q) (hs2 : ∀ w : ℕ, s2 w < q) (h12 : ∀ w : ℕ, fmul (s1 w) (s2 w) = 1) (T : ℕ → ℕ → ℕ → ℕ) :
+    clrs.Be q ms mt nP (clrs.act q fadd fmul ms mt red a b T) = clrs.Be q ms mt nP T
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  have e : clrs.lcol q ms mt nP (clrs.act q fadd fmul ms mt red a b T) = clrs.lcol q ms mt nP T
+    rw [clrs.lcol_eq, clrs.lcol_eq]
+    apply clrs.venc_congr
+    intro w hw i hi
+    rw [clrs.act_both q fadd fneg fmul finv hf ms mt red a b T w i ms (s1 w) (s2 w) (hs1 w) (hs2 w) (hb w) (ha w) hi (by omega)]
+    have ht := clrs.mod_lt q (T w i ms) hq0
+    rw [hf.mul_comm (T w i ms % q) ht (s2 w) (hs2 w), ← hf.mul_assoc (s1 w) (hs1 w) (s2 w) (hs2 w) (T w i ms % q) ht, h12 w, hf.one_mul (T w i ms % q) ht]
+    exact zmod.mod_mod (T w i ms) q
+  rw [clrs.Be_eq, clrs.Be_eq, e]
+
+-- ====================================================================================
+-- SECTION 7: THE CHAIN OF RESIDUE DATA AND `cllw.sys`
+-- ====================================================================================
+
+-- Stage j has size X j + 1 (Lean `X j ⊕ Unit`); law j maps stage j to stage j + 1 (source ms = X j, target mt = X (j + 1)).
+-> clrs.actS (q : ℕ) (fadd fmul : ℕ → ℕ → ℕ) (X : ℕ → ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (j : ℕ) : α → α → (ℕ → ℕ → ℕ → ℕ) → ℕ → ℕ → ℕ → ℕ :=
+  clrs.act q fadd fmul (X j) (X (j + 1)) red
+
+-> clrs.ES (q : ℕ) (X : ℕ → ℕ) (nP j : ℕ) : (ℕ → ℕ → ℕ → ℕ) → ℂ := clrs.E q (X j) (X (j + 1)) nP
+
+-> clrs.BeS (q : ℕ) (X : ℕ → ℕ) (nP j : ℕ) : (ℕ → ℕ → ℕ → ℕ) → ℂ := clrs.Be q (X j) (X (j + 1)) nP
+
+-> clrs.ChS (q : ℕ) (X : ℕ → ℕ) (nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (j : ℕ) : (ℕ → ℕ → ℕ → ℕ) → ℂ := clrs.Ch q (X j) (X (j + 1)) nP ψN
+
+-> clrs.gNS (q : ℕ) (X : ℕ → ℕ) (nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (j : ℕ) : (ℕ → ℕ → ℕ → ℕ) → ℂ := clrs.gN q (X j) (X (j + 1)) nP ψN
+
+-> clrs.nYS (q : ℕ) (X : ℕ → ℕ) (nP j : ℕ) : ℕ := clrs.nY q (X j) nP
+
+-> clrs.cS (q : ℕ) (X : ℕ → ℕ) (nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (j : ℕ) : ℕ → ℂ := clrs.cf q (X j) nP ψN
+
+-> clrs.kS (fadd fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (q : ℕ) (X : ℕ → ℕ) (nP : ℕ) (one : α) (lift : ℕ → (ℕ → ℕ → ℕ → ℕ) → α) (j : ℕ) : ℕ → α :=
+  clrs.kap fadd fmul finv q (X j) nP one (lift j)
+
+-> clrs.RwS (q : ℕ) (X : ℕ → ℕ) (nP j : ℕ) : ℕ → (ℕ → ℕ → ℕ → ℕ) → ℂ := clrs.Rw q (X j) (X (j + 1)) nP
+
+-> clrs.ClS (q : ℕ) (X : ℕ → ℕ) (nP j : ℕ) : ℕ → (ℕ → ℕ → ℕ → ℕ) → ℂ := clrs.Cl q (X j) (X (j + 1)) nP
+
+-> clrs.gwS (q : ℕ) (X : ℕ → ℕ) (nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (j : ℕ) : ℕ → (ℕ → ℕ → ℕ → ℕ) → ℂ := clrs.gw q (X j) (X (j + 1)) nP ψN
+
++ clrs.actS_eq (q : ℕ) (fadd fmul : ℕ → ℕ → ℕ) (X : ℕ → ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (j : ℕ) : clrs.actS q fadd fmul X red j = clrs.act q fadd fmul (X j) (X (j + 1)) red := by rfl
+
++ clrs.ES_eq (q : ℕ) (X : ℕ → ℕ) (nP j : ℕ) : clrs.ES q X nP j = clrs.E q (X j) (X (j + 1)) nP := by rfl
+
++ clrs.BeS_eq (q : ℕ) (X : ℕ → ℕ) (nP j : ℕ) : clrs.BeS q X nP j = clrs.Be q (X j) (X (j + 1)) nP := by rfl
+
++ clrs.ChS_eq (q : ℕ) (X : ℕ → ℕ) (nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (j : ℕ) : clrs.ChS q X nP ψN j = clrs.Ch q (X j) (X (j + 1)) nP ψN := by rfl
+
++ clrs.gNS_eq (q : ℕ) (X : ℕ → ℕ) (nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (j : ℕ) : clrs.gNS q X nP ψN j = clrs.gN q (X j) (X (j + 1)) nP ψN := by rfl
+
++ clrs.nYS_eq (q : ℕ) (X : ℕ → ℕ) (nP j : ℕ) : clrs.nYS q X nP j = clrs.nY q (X j) nP := by rfl
+
++ clrs.cS_eq (q : ℕ) (X : ℕ → ℕ) (nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (j : ℕ) : clrs.cS q X nP ψN j = clrs.cf q (X j) nP ψN := by rfl
+
++ clrs.kS_eq (fadd fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (q : ℕ) (X : ℕ → ℕ) (nP : ℕ) (one : α) (lift : ℕ → (ℕ → ℕ → ℕ → ℕ) → α) (j : ℕ) :
+    clrs.kS fadd fmul finv q X nP one lift j = clrs.kap fadd fmul finv q (X j) nP one (lift j) := by rfl
+
++ clrs.RwS_eq (q : ℕ) (X : ℕ → ℕ) (nP j : ℕ) : clrs.RwS q X nP j = clrs.Rw q (X j) (X (j + 1)) nP := by rfl
+
++ clrs.ClS_eq (q : ℕ) (X : ℕ → ℕ) (nP j : ℕ) : clrs.ClS q X nP j = clrs.Cl q (X j) (X (j + 1)) nP := by rfl
+
++ clrs.gwS_eq (q : ℕ) (X : ℕ → ℕ) (nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (j : ℕ) : clrs.gwS q X nP ψN j = clrs.gw q (X j) (X (j + 1)) nP ψN := by rfl
+
+-- HEADLINE: the chain record `cllw.sys` for the concrete residue data over F^P.  Inputs (Lean-side, not residue algebra): the stage
+-- representations (reps), the laws (laws), integrality of the scalars (hsc) and of 1 (hInt1), the residues of 1 and of the scalars
+-- (hone; hsr with x̄ = xr x a unit at every place, ≡ 1 away from w when xw w x, xr (xi x) = (xr x)⁻¹), and the lifts of invertible
+-- residue matrices to integral elements of each stage (hlift, Lean `liftGL`).  The residue facts ress, gsplit, ginv, bscal are proved.
++ clrs.sys (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (nP : ℕ) (X : ℕ → ℕ) (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (red : α → ℕ → ℕ → ℕ → ℕ)
+    (L : ℕ → ((ℕ → ℕ → ℕ → ℕ) → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (γ : ℕ → ℂ) (ψN : (ℕ → ℕ) → ℂ)
+    (lift : ℕ → (ℕ → ℕ → ℕ → ℕ) → α) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (xr : η → ℕ → ℕ)
+    (reps : ∀ j : ℕ, cllw.rep (π j) one (sc j) xi)
+    (laws : ∀ j : ℕ, cllw.law (π j) (π (j + 1)) (Int j) (Int (j + 1)) (clrs.actS q fadd fmul X red j) (L j) (u0 j) (u0 (j + 1)) (clrs.ES q X nP j) (clrs.BeS q X nP j) (γ j))
+    (hsc : ∀ j : ℕ, ∀ x : η, Int j (sc j x)) (hInt1 : ∀ j : ℕ, Int j one)
+    (hone : ∀ w i k : ℕ, red one w i k % q = (if i = k then 1 else 0))
+    (hlift : ∀ j : ℕ, ∀ k : ℕ → ℕ → ℕ → ℕ, (∀ w < nP, fmat.is_inv q fadd fmul (X j + 1) (k w)) → Int j (lift j k) ∧ ∀ w < nP, ∀ i < X j + 1, ∀ l < X j + 1, red (lift j k) w i l % q = k w i l)
+    (hsr : ∀ j : ℕ, ∀ x : η, ∀ w i k : ℕ, red (sc j x) w i k % q = (if i = k then xr x w else 0))
+    (hxr : ∀ x : η, ∀ w : ℕ, xr x w < q) (hxu : ∀ x : η, ∀ w : ℕ, xr x w ≠ 0)
+    (hxw : ∀ w < nP, ∀ x : η, xw w x → ∀ w1 < nP, w1 ≠ w → xr x w1 = 1) (hxi : ∀ x : η, ∀ w : ℕ, fmul (xr (xi x) w) (xr x w) = 1) :
+    cllw.sys π one Int (clrs.actS q fadd fmul X red) L u0 (clrs.ES q X nP) (clrs.BeS q X nP) (clrs.ChS q X nP ψN) (clrs.gNS q X nP ψN) γ
+      (clrs.nYS q X nP) (clrs.cS q X nP ψN) (clrs.kS fadd fmul finv q X nP one lift) (clrs.RwS q X nP) (clrs.ClS q X nP) sc xi xw nP (clrs.gwS q X nP ψN)
+  refine ⟨reps, laws, ?_, hsc, ?_, ?_, ?_⟩
+  · intro j
+    have key := clrs.res q fadd fneg fmul finv hf nP (X j) (X (j + 1)) red one (Int j) (Int (j + 1)) (lift j) (lift (j + 1)) ψN hone (hInt1 j) (hInt1 (j + 1)) (hlift j) (hlift (j + 1))
+    rw [clrs.actS_eq q fadd fmul X red j, clrs.ES_eq q X nP j, clrs.BeS_eq q X nP j, clrs.ChS_eq q X nP ψN j, clrs.nYS_eq q X nP j, clrs.nYS_eq q X nP (j + 1)]
+    rw [clrs.cS_eq q X nP ψN j, clrs.cS_eq q X nP ψN (j + 1), clrs.kS_eq fadd fmul finv q X nP one lift j, clrs.kS_eq fadd fmul finv q X nP one lift (j + 1)]
+    rw [clrs.RwS_eq q X nP j, clrs.ClS_eq q X nP j, clrs.gNS_eq q X nP ψN j]
+    exact key
+  · intro j T
+    rw [clrs.gNS_eq q X nP ψN j, clrs.gwS_eq q X nP ψN j]
+    exact clrs.gsplit q (X j) (X (j + 1)) nP ψN T
+  · intro j w hw x hx T
+    rw [clrs.gwS_eq q X nP ψN j, clrs.actS_eq q fadd fmul X red j]
+    exact clrs.ginv q fadd fneg fmul finv hf (X j) (X (j + 1)) nP red one (sc j x) ψN (xr x) hone (hsr j x) (hxr x) (hxu x) w hw (hxw w hw x hx) T
+  · intro j x T
+    rw [clrs.BeS_eq q X nP j, clrs.actS_eq q fadd fmul X red j]
+    exact clrs.bscal q fadd fneg fmul finv hf (X j) (X (j + 1)) nP red (sc j x) (sc (j + 1) (xi x)) (xr (xi x)) (xr x) (hsr (j + 1) (xi x)) (hsr j x) (hxr (xi x)) (hxr x) (hxi x) T
+
+-- ====================================================================================
+-- SECTION 8: A MATRIX WITH A GIVEN NON-ZERO LAST COLUMN (Lean `exists_GL_smul_single`)
+-- ====================================================================================
+
+-- The last index a < n with y a ≠ 0 (0 if there is none).
+-> clrs.nzi (y : ℕ → ℕ) : ℕ → ℕ
+  | 0 => 0
+  | n + 1 => if y n = 0 then clrs.nzi y n else n
+
++ clrs.nzi.zero (y : ℕ → ℕ) : clrs.nzi y 0 = 0 := by rfl
+
++ clrs.nzi.succ (y : ℕ → ℕ) (n : ℕ) : clrs.nzi y (n + 1) = (if y n = 0 then clrs.nzi y n else n) := by rfl
+
++ clrs.nzi_spec (y : ℕ → ℕ) : ∀ n : ℕ, (∃ a : ℕ, a < n ∧ y a ≠ 0) → clrs.nzi y n < n ∧ y (clrs.nzi y n) ≠ 0
+  intro n
+  induction n with h k ih h
+  · obtain ⟨a, ha, hya⟩ := h
+    omega
+  · rw [succ_eq_add_one.nat, clrs.nzi.succ]
+    by_cases hk : y k = 0
+    · rw [if_pos hk]
+      have h2 : ∃ a : ℕ, a < k ∧ y a ≠ 0
+        obtain ⟨a, ha, hya⟩ := h
+        have hak : a ≠ k
+          intro e
+          rw [e] at hya
+          exact hya hk
+        exact ⟨a, by omega, hya⟩
+      have r := ih h2
+      obtain ⟨r1, r2⟩ := r
+      constructor
+      · omega
+      · exact r2
+    · rw [if_neg hk]
+      constructor
+      · omega
+      · exact hk
+
+-- g(y, a): column m is y, column a (a < m) is e_m, the other columns are those of 1.  For y_a ≠ 0 it is invertible and g e_m = y.
+-> clrs.gmat (m : ℕ) (y : ℕ → ℕ) (a i j : ℕ) : ℕ := if j = m then y i else (if j = a then (if i = m then 1 else 0) else (if i = j then 1 else 0))
+
++ clrs.gmat_eq (m : ℕ) (y : ℕ → ℕ) (a i j : ℕ) :
+    clrs.gmat m y a i j = (if j = m then y i else (if j = a then (if i = m then 1 else 0) else (if i = j then 1 else 0))) := by rfl
+
++ clrs.gmat_lt (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m : ℕ) (y : ℕ → ℕ) (hy : ∀ j < m + 1, y j < q) (a i j : ℕ) (hi : i < m + 1) : clrs.gmat m y a i j < q
+  rw [clrs.gmat_eq]
+  by_cases h1 : j = m
+  · rw [if_pos h1]
+    exact hy i hi
+  · rw [if_neg h1]
+    by_cases h2 : j = a
+    · rw [if_pos h2]
+      exact clrs.d01_lt q fadd fneg fmul finv hf (i = m)
+    · rw [if_neg h2]
+      exact clrs.d01_lt q fadd fneg fmul finv hf (i = j)
+
++ clrs.gmat_col (m : ℕ) (y : ℕ → ℕ) (a i : ℕ) : clrs.gmat m y a i m = y i
+  rw [clrs.gmat_eq, if_pos (by rfl)]
+
++ clrs.gmat_e (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m : ℕ) (y : ℕ → ℕ) (hy : ∀ j < m + 1, y j < q) (a i : ℕ) (hi : i < m + 1) :
+    fmat.apply fadd fmul (m + 1) (clrs.gmat m y a) (fun j => if j = m then 1 else 0) i = y i
+  unfold fmat.apply
+  have hz : ∀ j < m + 1, j ≠ m → fmul (clrs.gmat m y a i j) (if j = m then 1 else 0) = 0
+    intro j hj hne
+    rw [if_neg hne]
+    exact FinField.mul_zero q fadd fneg fmul finv hf (clrs.gmat m y a i j) (clrs.gmat_lt q fadd fneg fmul finv hf m y hy a i j hi)
+  have hv : fmul (clrs.gmat m y a i m) (if m = m then 1 else 0) < q
+    rw [if_pos (by rfl), clrs.gmat_col]
+    rw [FinField.mul_one q fadd fneg fmul finv hf (y i) (hy i hi)]
+    exact hy i hi
+  rw [FinField.sum_single q fadd fneg fmul finv hf (m + 1) m (by omega) (fun j => fmul (clrs.gmat m y a i j) (if j = m then 1 else 0)) hv hz]
+  rw [if_pos (by rfl), clrs.gmat_col, FinField.mul_one q fadd fneg fmul finv hf (y i) (hy i hi)]
+
+-- (g v)_a = y_a v_m.
++ clrs.gmat_row_a (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m : ℕ) (y v : ℕ → ℕ) (hy : ∀ j < m + 1, y j < q) (hv : ∀ j < m + 1, v j < q) (a : ℕ) (ha : a < m + 1) :
+    fmat.apply fadd fmul (m + 1) (clrs.gmat m y a) v a = fmul (y a) (v m)
+  unfold fmat.apply
+  have hz : ∀ j < m + 1, j ≠ m → fmul (clrs.gmat m y a a j) (v j) = 0
+    intro j hj hne
+    have g0 : clrs.gmat m y a a j = 0
+      rw [clrs.gmat_eq, if_neg hne]
+      by_cases hja : j = a
+      · rw [if_pos hja]
+        have nam : ¬ (a = m)
+          intro e
+          apply hne
+          rw [hja, e]
+        rw [if_neg nam]
+      · rw [if_neg hja]
+        have naj : ¬ (a = j)
+          intro e
+          exact hja e.symm
+        rw [if_neg naj]
+    rw [g0]
+    exact FinField.zero_mul q fadd fneg fmul finv hf (v j) (hv j hj)
+  have hvl : fmul (clrs.gmat m y a a m) (v m) < q
+    rw [clrs.gmat_col]
+    exact hf.mul_lt (y a) (hy a ha) (v m) (hv m (by omega))
+  rw [FinField.sum_single q fadd fneg fmul finv hf (m + 1) m (by omega) (fun j => fmul (clrs.gmat m y a a j) (v j)) hvl hz, clrs.gmat_col]
+
+-- For v_m = 0 and i < m, i ≠ a: (g v)_i = v_i.
++ clrs.gmat_row_i (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m : ℕ) (y v : ℕ → ℕ) (hy : ∀ j < m + 1, y j < q) (hv : ∀ j < m + 1, v j < q) (hvm : v m = 0) (a i : ℕ) (him : i < m) (hia : i ≠ a) :
+    fmat.apply fadd fmul (m + 1) (clrs.gmat m y a) v i = v i
+  unfold fmat.apply
+  have hz : ∀ j < m + 1, j ≠ i → fmul (clrs.gmat m y a i j) (v j) = 0
+    intro j hj hne
+    by_cases hjm : j = m
+    · rw [hjm, clrs.gmat_col, hvm]
+      exact FinField.mul_zero q fadd fneg fmul finv hf (y i) (hy i (by omega))
+    · have g0 : clrs.gmat m y a i j = 0
+        rw [clrs.gmat_eq, if_neg hjm]
+        by_cases hja : j = a
+        · rw [if_pos hja]
+          have nim : ¬ (i = m)
+            intro e
+            omega
+          rw [if_neg nim]
+        · rw [if_neg hja]
+          have nij : ¬ (i = j)
+            intro e
+            exact hne e.symm
+          rw [if_neg nij]
+      rw [g0]
+      exact FinField.zero_mul q fadd fneg fmul finv hf (v j) (hv j hj)
+  have gi : clrs.gmat m y a i i = 1
+    have nim : ¬ (i = m)
+      intro e
+      omega
+    rw [clrs.gmat_eq, if_neg nim, if_neg hia, if_pos (by rfl)]
+  have hvl : fmul (clrs.gmat m y a i i) (v i) < q
+    rw [gi, hf.one_mul (v i) (hv i (by omega))]
+    exact hv i (by omega)
+  rw [FinField.sum_single q fadd fneg fmul finv hf (m + 1) i (by omega) (fun j => fmul (clrs.gmat m y a i j) (v j)) hvl hz, gi, hf.one_mul (v i) (hv i (by omega))]
+
+-- For v_m = 0 and a < m: (g v)_m = v_a.
++ clrs.gmat_row_m (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m : ℕ) (y v : ℕ → ℕ) (hy : ∀ j < m + 1, y j < q) (hv : ∀ j < m + 1, v j < q) (hvm : v m = 0) (a : ℕ) (ham : a < m) :
+    fmat.apply fadd fmul (m + 1) (clrs.gmat m y a) v m = v a
+  unfold fmat.apply
+  have hz : ∀ j < m + 1, j ≠ a → fmul (clrs.gmat m y a m j) (v j) = 0
+    intro j hj hne
+    by_cases hjm : j = m
+    · rw [hjm, clrs.gmat_col, hvm]
+      exact FinField.mul_zero q fadd fneg fmul finv hf (y m) (hy m (by omega))
+    · have g0 : clrs.gmat m y a m j = 0
+        rw [clrs.gmat_eq, if_neg hjm, if_neg hne]
+        have nmj : ¬ (m = j)
+          intro e
+          exact hjm e.symm
+        rw [if_neg nmj]
+      rw [g0]
+      exact FinField.zero_mul q fadd fneg fmul finv hf (v j) (hv j hj)
+  have ga : clrs.gmat m y a m a = 1
+    have nam : ¬ (a = m)
+      intro e
+      omega
+    rw [clrs.gmat_eq, if_neg nam, if_pos (by rfl), if_pos (by rfl)]
+  have hvl : fmul (clrs.gmat m y a m a) (v a) < q
+    rw [ga, hf.one_mul (v a) (hv a (by omega))]
+    exact hv a (by omega)
+  rw [FinField.sum_single q fadd fneg fmul finv hf (m + 1) a (by omega) (fun j => fmul (clrs.gmat m y a m j) (v j)) hvl hz, ga, hf.one_mul (v a) (hv a (by omega))]
+
++ clrs.gmat_inv (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (m : ℕ) (y : ℕ → ℕ) (hy : ∀ j < m + 1, y j < q) (a : ℕ) (ha : a < m + 1) (hya : y a ≠ 0) : fmat.is_inv q fadd fmul (m + 1) (clrs.gmat m y a)
+  have hG : fmat.valid q (m + 1) (clrs.gmat m y a)
+    intro i hi j hj
+    exact clrs.gmat_lt q fadd fneg fmul finv hf m y hy a i j hi
+  apply (fmat.is_inv_iff_inj q fadd fneg fmul finv hf (m + 1) (clrs.gmat m y a) hG).mpr
+  intro v hv hgv
+  have hvm : v m = 0
+    have e := hgv a ha
+    rw [clrs.gmat_row_a q fadd fneg fmul finv hf m y v hy hv a ha] at e
+    have z := (FinField.mul_eq_zero_iff q fadd fneg fmul finv hf (y a) (v m) (hy a ha) (hv m (by omega))).mp e
+    obtain z1 | z2 := z
+    · exfalso
+      exact hya z1
+    · exact z2
+  intro i hi
+  by_cases him : i = m
+  · rw [him]
+    exact hvm
+  · by_cases hia : i = a
+    · have ham : a < m := by omega
+      have e := hgv m (by omega)
+      rw [clrs.gmat_row_m q fadd fneg fmul finv hf m y v hy hv hvm a ham] at e
+      rw [hia]
+      exact e
+    · have e := hgv i hi
+      rw [clrs.gmat_row_i q fadd fneg fmul finv hf m y v hy hv hvm a i (by omega) hia] at e
+      exact e
+
+-- ====================================================================================
+-- SECTION 9: THE PAIR-STEP RESIDUE FACTS `cllw.pres`
+-- ====================================================================================
+
+-- The column shift for any invertible b̄ ≡ G with G e = y (y the vector of the code c).
++ clrs.col_shift_gen (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (ms mt nP : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (one b : α) (c : ℕ) (hc : c < clrs.nY q mt nP) (G : ℕ → ℕ → ℕ → ℕ)
+    (hG : ∀ w < nP, fmat.is_inv q fadd fmul (mt + 1) (G w))
+    (hGe : ∀ w < nP, ∀ i < mt + 1, fmat.apply fadd fmul (mt + 1) (G w) (fun j => if j = mt then 1 else 0) i = clrs.vdec q (mt + 1) c w i)
+    (hone : ∀ w i k : ℕ, red one w i k % q = (if i = k then 1 else 0))
+    (hb : ∀ w < nP, ∀ i < mt + 1, ∀ k < mt + 1, red b w i k % q = G w i k) (T : ℕ → ℕ → ℕ → ℕ) :
+    clrs.lcol q ms mt nP (clrs.act q fadd fmul ms mt red one b T) = c ↔ clrs.lcol q ms mt nP T = clrs.ecode q mt nP
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  have hc2 : c < (q ^ (mt + 1)) ^ nP
+    rw [← clrs.nY_eq]
+    exact hc
+  have hr : ∀ w < nP, ∀ i < mt + 1, T w i ms % q < q
+    intro w hw i hi
+    exact clrs.mod_lt q (T w i ms) hq0
+  have he : ∀ w < nP, ∀ j < mt + 1, (if j = mt then 1 else 0) < q
+    intro w hw j hj
+    exact clrs.d01_lt q fadd fneg fmul finv hf (j = mt)
+  have hap : ∀ w < nP, ∀ i < mt + 1, fmat.apply fadd fmul (mt + 1) (G w) (fun k => T w k ms % q) i < q
+    intro w hw i hi
+    have hK := (hG w hw).1
+    have hrw := hr w hw
+    have av := fmat.apply_valid q fadd fneg fmul finv hf (mt + 1) (G w) (fun k => T w k ms % q) hK hrw
+    exact av i hi
+  have ent : ∀ w < nP, ∀ i < mt + 1, clrs.act q fadd fmul ms mt red one b T w i ms % q = fmat.apply fadd fmul (mt + 1) (G w) (fun k => T w k ms % q) i
+    intro w hw i hi
+    have e := clrs.col_entry q fadd fneg fmul finv hf ms mt red one b T w (G w) (hone w) (hb w hw) i hi
+    rw [e]
+    exact cspr.small_mod (fmat.apply fadd fmul (mt + 1) (G w) (fun k => T w k ms % q) i) q (hap w hw i hi)
+  have L : clrs.lcol q ms mt nP (clrs.act q fadd fmul ms mt red one b T) = clrs.venc q (mt + 1) nP (fun w i => fmat.apply fadd fmul (mt + 1) (G w) (fun k => T w k ms % q) i)
+    rw [clrs.lcol_eq]
+    apply clrs.venc_congr
+    exact ent
+  rw [L, clrs.lcol_eq, clrs.ecode_eq]
+  constructor
+  · intro h
+    have h2 := (clrs.venc_iff_code q (mt + 1) nP c hq0 hc2 (fun w i => fmat.apply fadd fmul (mt + 1) (G w) (fun k => T w k ms % q) i) hap).mp h
+    apply clrs.venc_congr
+    intro w hw
+    apply clrs.inv_cancel q fadd fneg fmul finv hf (mt + 1) (G w) (hG w hw) (fun k => T w k ms % q) (fun j => if j = mt then 1 else 0) (hr w hw) (he w hw)
+    intro i hi
+    rw [h2 w hw i hi, hGe w hw i hi]
+  · intro h
+    have h3 := (clrs.venc_iff q (mt + 1) nP hq0 (fun w i => T w i ms % q) (fun w j => if j = mt then 1 else 0) hr he).mp h
+    apply (clrs.venc_iff_code q (mt + 1) nP c hq0 hc2 (fun w i => fmat.apply fadd fmul (mt + 1) (G w) (fun k => T w k ms % q) i) hap).mpr
+    intro w hw i hi
+    have c3 := fmat.apply_congr_vec fadd fmul (mt + 1) (G w) (fun k => T w k ms % q) (fun j => if j = mt then 1 else 0) (h3 w hw) i hi
+    rw [c3]
+    exact hGe w hw i hi
+
+-- Lean `charDatum y`: T ↦ ψ_N(T_last · y), the corner function w ↦ ∑_l T_(mt, l) y_l at each place of P.
+-> clrs.Cy (q : ℕ) (fadd fmul : ℕ → ℕ → ℕ) (ms mt nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (y : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : ℂ :=
+  ψN (fun w => if w < nP then ff.sum fadd (ms + 1) (fun l => fmul (T w mt l % q) (clrs.vdec q (ms + 1) y w l)) else 0)
+
++ clrs.Cy_eq (q : ℕ) (fadd fmul : ℕ → ℕ → ℕ) (ms mt nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (y : ℕ) (T : ℕ → ℕ → ℕ → ℕ) :
+    clrs.Cy q fadd fmul ms mt nP ψN y T = ψN (fun w => if w < nP then ff.sum fadd (ms + 1) (fun l => fmul (T w mt l % q) (clrs.vdec q (ms + 1) y w l)) else 0) := by rfl
+
+-- 𝐜(T k̄) = 𝐜_y(T) when the last column of k̄ is y.
++ clrs.ch_shift (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (ms mt nP : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (one k : α) (ψN : (ℕ → ℕ) → ℂ) (y : ℕ)
+    (hone : ∀ w i l : ℕ, red one w i l % q = (if i = l then 1 else 0))
+    (hk : ∀ w < nP, ∀ l < ms + 1, red k w l ms % q = clrs.vdec q (ms + 1) y w l) (T : ℕ → ℕ → ℕ → ℕ) :
+    clrs.Ch q ms mt nP ψN (clrs.act q fadd fmul ms mt red k one T) = clrs.Cy q fadd fmul ms mt nP ψN y T
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  have ef : clrs.crn q ms nP (clrs.lrow q ms mt nP (clrs.act q fadd fmul ms mt red k one T)) =
+      (fun w => if w < nP then ff.sum fadd (ms + 1) (fun l => fmul (T w mt l % q) (clrs.vdec q (ms + 1) y w l)) else 0)
+    funext w
+    rw [clrs.crn_lrow q ms mt nP hq0 (clrs.act q fadd fmul ms mt red k one T) w]
+    by_cases hw : w < nP
+    · rw [if_pos hw, if_pos hw]
+      rw [clrs.act_bscal q fadd fneg fmul finv hf ms mt red k one T w mt ms 1 (FinField.one_lt q fadd fneg fmul finv hf) (hone w) (by omega)]
+      have hs := clrs.inner_lt q fadd fneg fmul finv hf (ms + 1) (fun l => T w mt l % q) (fun l => red k w l ms % q) (fun l hl => clrs.mod_lt q (T w mt l) hq0) (fun l hl => clrs.mod_lt q (red k w l ms) hq0)
+      rw [hf.one_mul (ff.sum fadd (ms + 1) (fun l => fmul (T w mt l % q) (red k w l ms % q))) hs]
+      rw [cspr.small_mod (ff.sum fadd (ms + 1) (fun l => fmul (T w mt l % q) (red k w l ms % q))) q hs]
+      apply FinField.sum_congr
+      intro l hl
+      rw [hk w hw l hl]
+    · rw [if_neg hw, if_neg hw]
+  rw [clrs.Ch_eq, clrs.Cy_eq, ef]
+
+-- A bad y (zero at the place w): 𝐛_y is invariant under T ↦ T x̄ for a unit scalar x ≡ 1 away from w.
++ clrs.bad_inv (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (ms mt nP : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (one a : α) (s : ℕ → ℕ) (y : ℕ) (hy : y < clrs.nY q mt nP)
+    (hone : ∀ w i k : ℕ, red one w i k % q = (if i = k then 1 else 0)) (ha : ∀ w i k : ℕ, red a w i k % q = (if i = k then s w else 0))
+    (hs : ∀ w : ℕ, s w < q) (hs0 : ∀ w : ℕ, s w ≠ 0) (w : ℕ) (hw : w < nP) (h1 : ∀ w1 < nP, w1 ≠ w → s w1 = 1)
+    (hz : ∀ i < mt + 1, clrs.vdec q (mt + 1) y w i = 0) (T : ℕ → ℕ → ℕ → ℕ) :
+    cllw.ind (clrs.lcol q ms mt nP (clrs.act q fadd fmul ms mt red a one T)) y = cllw.ind (clrs.lcol q ms mt nP T) y
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  have hone1 := FinField.one_lt q fadd fneg fmul finv hf
+  have hy2 : y < (q ^ (mt + 1)) ^ nP
+    rw [← clrs.nY_eq]
+    exact hy
+  have ent : ∀ w1 < nP, ∀ i < mt + 1, clrs.act q fadd fmul ms mt red a one T w1 i ms % q = fmul (T w1 i ms % q) (s w1)
+    intro w1 hw1 i hi
+    rw [clrs.act_both q fadd fneg fmul finv hf ms mt red a one T w1 i ms 1 (s w1) hone1 (hs w1) (hone w1) (ha w1) hi (by omega)]
+    have hl := hf.mul_lt (T w1 i ms % q) (clrs.mod_lt q (T w1 i ms) hq0) (s w1) (hs w1)
+    rw [hf.one_mul (fmul (T w1 i ms % q) (s w1)) hl]
+    exact cspr.small_mod (fmul (T w1 i ms % q) (s w1)) q hl
+  have hval1 : ∀ w1 < nP, ∀ i < mt + 1, clrs.act q fadd fmul ms mt red a one T w1 i ms % q < q
+    intro w1 hw1 i hi
+    exact clrs.mod_lt q (clrs.act q fadd fmul ms mt red a one T w1 i ms) hq0
+  have hval2 : ∀ w1 < nP, ∀ i < mt + 1, T w1 i ms % q < q
+    intro w1 hw1 i hi
+    exact clrs.mod_lt q (T w1 i ms) hq0
+  have pe : ∀ w1 < nP, ∀ i < mt + 1, (fmul (T w1 i ms % q) (s w1) = clrs.vdec q (mt + 1) y w1 i ↔ T w1 i ms % q = clrs.vdec q (mt + 1) y w1 i)
+    intro w1 hw1 i hi
+    have ht := clrs.mod_lt q (T w1 i ms) hq0
+    by_cases hww : w1 = w
+    · rw [hww, hz i hi]
+      constructor
+      · intro e
+        have z := (FinField.mul_eq_zero_iff q fadd fneg fmul finv hf (T w i ms % q) (s w) (clrs.mod_lt q (T w i ms) hq0) (hs w)).mp e
+        obtain z1 | z2 := z
+        · exact z1
+        · exfalso
+          exact hs0 w z2
+      · intro e
+        rw [e]
+        exact FinField.zero_mul q fadd fneg fmul finv hf (s w) (hs w)
+    · rw [h1 w1 hw1 hww, FinField.mul_one q fadd fneg fmul finv hf (T w1 i ms % q) ht]
+  have iff1 : clrs.lcol q ms mt nP (clrs.act q fadd fmul ms mt red a one T) = y ↔ clrs.lcol q ms mt nP T = y
+    rw [clrs.lcol_eq, clrs.lcol_eq]
+    constructor
+    · intro h
+      have h2 := (clrs.venc_iff_code q (mt + 1) nP y hq0 hy2 (fun w1 i => clrs.act q fadd fmul ms mt red a one T w1 i ms % q) hval1).mp h
+      apply (clrs.venc_iff_code q (mt + 1) nP y hq0 hy2 (fun w1 i => T w1 i ms % q) hval2).mpr
+      intro w1 hw1 i hi
+      have h3 := h2 w1 hw1 i hi
+      rw [ent w1 hw1 i hi] at h3
+      exact (pe w1 hw1 i hi).mp h3
+    · intro h
+      have h2 := (clrs.venc_iff_code q (mt + 1) nP y hq0 hy2 (fun w1 i => T w1 i ms % q) hval2).mp h
+      apply (clrs.venc_iff_code q (mt + 1) nP y hq0 hy2 (fun w1 i => clrs.act q fadd fmul ms mt red a one T w1 i ms % q) hval1).mpr
+      intro w1 hw1 i hi
+      rw [ent w1 hw1 i hi]
+      exact (pe w1 hw1 i hi).mpr (h2 w1 hw1 i hi)
+  rw [cllw.ind_eq, cllw.ind_eq]
+  by_cases h : clrs.lcol q ms mt nP T = y
+  · rw [if_pos h, if_pos (iff1.mpr h)]
+  · have h2 : ¬ (clrs.lcol q ms mt nP (clrs.act q fadd fmul ms mt red a one T) = y)
+      intro h3
+      exact h (iff1.mp h3)
+    rw [if_neg h, if_neg h2]
+
+-- Good vectors (Lean `∀ w, ∃ a, IsUnit (y a w)`: non-zero at every place of P) and the invertible g with last column y.
+-> clrs.gd (q m nP y : ℕ) : Prop := ∀ w < nP, ∃ a : ℕ, a < m + 1 ∧ clrs.vdec q (m + 1) y w a ≠ 0
+
+-> clrs.gfam (q m y w i j : ℕ) : ℕ := clrs.gmat m (clrs.vdec q (m + 1) y w) (clrs.nzi (clrs.vdec q (m + 1) y w) (m + 1)) i j
+
++ clrs.gd_eq (q m nP y : ℕ) : clrs.gd q m nP y = (∀ w < nP, ∃ a : ℕ, a < m + 1 ∧ clrs.vdec q (m + 1) y w a ≠ 0) := by rfl
+
++ clrs.gfam_eq (q m y w i j : ℕ) : clrs.gfam q m y w i j = clrs.gmat m (clrs.vdec q (m + 1) y w) (clrs.nzi (clrs.vdec q (m + 1) y w) (m + 1)) i j := by rfl
+
++ clrs.gfam_fun (q m y w : ℕ) : clrs.gfam q m y w = clrs.gmat m (clrs.vdec q (m + 1) y w) (clrs.nzi (clrs.vdec q (m + 1) y w) (m + 1))
+  funext i
+  funext j
+  rw [clrs.gfam_eq]
+
+-- The pair steps: stage 2p + 1 carries the vectors y (codes < nPS p), 𝐛_y at law 2p, 𝐜_y at law 2p + 1.
+-> clrs.nPS (q : ℕ) (X : ℕ → ℕ) (nP p : ℕ) : ℕ := clrs.nY q (X (2 * p + 1)) nP
+
+-> clrs.goodS (q : ℕ) (X : ℕ → ℕ) (nP p y : ℕ) : Prop := clrs.gd q (X (2 * p + 1)) nP y
+
+-> clrs.ByS (q : ℕ) (X : ℕ → ℕ) (nP p y : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : ℂ := cllw.ind (clrs.lcol q (X (2 * p)) (X (2 * p + 1)) nP T) y
+
+-> clrs.CyS (q : ℕ) (fadd fmul : ℕ → ℕ → ℕ) (X : ℕ → ℕ) (nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (p y : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : ℂ :=
+  clrs.Cy q fadd fmul (X (2 * p + 1)) (X (2 * p + 1 + 1)) nP ψN y T
+
++ clrs.nPS_eq (q : ℕ) (X : ℕ → ℕ) (nP p : ℕ) : clrs.nPS q X nP p = clrs.nY q (X (2 * p + 1)) nP := by rfl
+
++ clrs.goodS_eq (q : ℕ) (X : ℕ → ℕ) (nP p y : ℕ) : clrs.goodS q X nP p y = clrs.gd q (X (2 * p + 1)) nP y := by rfl
+
++ clrs.ByS_eq (q : ℕ) (X : ℕ → ℕ) (nP p y : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : clrs.ByS q X nP p y T = cllw.ind (clrs.lcol q (X (2 * p)) (X (2 * p + 1)) nP T) y := by rfl
+
++ clrs.CyS_eq (q : ℕ) (fadd fmul : ℕ → ℕ → ℕ) (X : ℕ → ℕ) (nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (p y : ℕ) (T : ℕ → ℕ → ℕ → ℕ) :
+    clrs.CyS q fadd fmul X nP ψN p y T = clrs.Cy q fadd fmul (X (2 * p + 1)) (X (2 * p + 1 + 1)) nP ψN y T := by rfl
+
+-- HEADLINE: the pair-step residue record `cllw.pres` (Lean `exists_GL_smul_single` for good y; a bad y vanishes at some w ∈ P, so 𝐛_y
+-- is invariant under the scalars at w).  Same residue inputs as `clrs.sys`.
++ clrs.pres (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (nP : ℕ) (X : ℕ → ℕ) (one : α) (Int : ℕ → α → Prop) (red : α → ℕ → ℕ → ℕ → ℕ) (ψN : (ℕ → ℕ) → ℂ)
+    (lift : ℕ → (ℕ → ℕ → ℕ → ℕ) → α) (sc : ℕ → η → α) (xw : ℕ → η → Prop) (xr : η → ℕ → ℕ)
+    (hone : ∀ w i k : ℕ, red one w i k % q = (if i = k then 1 else 0))
+    (hlift : ∀ j : ℕ, ∀ k : ℕ → ℕ → ℕ → ℕ, (∀ w < nP, fmat.is_inv q fadd fmul (X j + 1) (k w)) → Int j (lift j k) ∧ ∀ w < nP, ∀ i < X j + 1, ∀ l < X j + 1, red (lift j k) w i l % q = k w i l)
+    (hsr : ∀ j : ℕ, ∀ x : η, ∀ w i k : ℕ, red (sc j x) w i k % q = (if i = k then xr x w else 0))
+    (hxr : ∀ x : η, ∀ w : ℕ, xr x w < q) (hxu : ∀ x : η, ∀ w : ℕ, xr x w ≠ 0)
+    (hxw : ∀ w < nP, ∀ x : η, xw w x → ∀ w1 < nP, w1 ≠ w → xr x w1 = 1) :
+    cllw.pres one Int (clrs.actS q fadd fmul X red) (clrs.BeS q X nP) (clrs.ChS q X nP ψN) sc xw nP (clrs.nPS q X nP) (clrs.goodS q X nP)
+      (clrs.CyS q fadd fmul X nP ψN) (clrs.ByS q X nP)
+  have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
+  constructor
+  · intro p y hy hg
+    have hy2 : y < clrs.nY q (X (2 * p + 1)) nP
+      rw [← clrs.nPS_eq]
+      exact hy
+    rw [clrs.goodS_eq, clrs.gd_eq] at hg
+    have hvy : ∀ w : ℕ, ∀ j < X (2 * p + 1) + 1, clrs.vdec q (X (2 * p + 1) + 1) y w j < q
+      intro w j hj
+      exact clrs.vdec_lt q (X (2 * p + 1) + 1) y w j hq0
+    have hinv : ∀ w < nP, fmat.is_inv q fadd fmul (X (2 * p + 1) + 1) (clrs.gfam q (X (2 * p + 1)) y w)
+      intro w hw
+      have sp := clrs.nzi_spec (clrs.vdec q (X (2 * p + 1) + 1) y w) (X (2 * p + 1) + 1) (hg w hw)
+      obtain ⟨s1, s2⟩ := sp
+      rw [clrs.gfam_fun]
+      exact clrs.gmat_inv q fadd fneg fmul finv hf (X (2 * p + 1)) (clrs.vdec q (X (2 * p + 1) + 1) y w) (hvy w) (clrs.nzi (clrs.vdec q (X (2 * p + 1) + 1) y w) (X (2 * p + 1) + 1)) s1 s2
+    have hl := hlift (2 * p + 1) (clrs.gfam q (X (2 * p + 1)) y) hinv
+    obtain ⟨hk1, hk2⟩ := hl
+    have hGe : ∀ w < nP, ∀ i < X (2 * p + 1) + 1, fmat.apply fadd fmul (X (2 * p + 1) + 1) (clrs.gfam q (X (2 * p + 1)) y w) (fun j => if j = X (2 * p + 1) then 1 else 0) i = clrs.vdec q (X (2 * p + 1) + 1) y w i
+      intro w hw i hi
+      rw [clrs.gfam_fun]
+      exact clrs.gmat_e q fadd fneg fmul finv hf (X (2 * p + 1)) (clrs.vdec q (X (2 * p + 1) + 1) y w) (hvy w) (clrs.nzi (clrs.vdec q (X (2 * p + 1) + 1) y w) (X (2 * p + 1) + 1)) i hi
+    have hk : ∀ w < nP, ∀ l < X (2 * p + 1) + 1, red (lift (2 * p + 1) (clrs.gfam q (X (2 * p + 1)) y)) w l (X (2 * p + 1)) % q = clrs.vdec q (X (2 * p + 1) + 1) y w l
+      intro w hw l hl
+      rw [hk2 w hw l hl (X (2 * p + 1)) (by omega), clrs.gfam_eq, clrs.gmat_col]
+    have part1 : ∀ T : ℕ → ℕ → ℕ → ℕ, clrs.ByS q X nP p y (clrs.actS q fadd fmul X red (2 * p) one (lift (2 * p + 1) (clrs.gfam q (X (2 * p + 1)) y)) T) = clrs.BeS q X nP (2 * p) T
+      intro T
+      rw [clrs.ByS_eq, clrs.actS_eq q fadd fmul X red (2 * p), clrs.BeS_eq q X nP (2 * p), clrs.Be_eq, cllw.ind_eq, cllw.ind_eq]
+      have sh := clrs.col_shift_gen q fadd fneg fmul finv hf (X (2 * p)) (X (2 * p + 1)) nP red one (lift (2 * p + 1) (clrs.gfam q (X (2 * p + 1)) y)) y hy2 (clrs.gfam q (X (2 * p + 1)) y) hinv hGe hone hk2 T
+      by_cases h1 : clrs.lcol q (X (2 * p)) (X (2 * p + 1)) nP T = clrs.ecode q (X (2 * p + 1)) nP
+      · rw [if_pos h1, if_pos (sh.mpr h1)]
+      · have h2 : ¬ (clrs.lcol q (X (2 * p)) (X (2 * p + 1)) nP (clrs.act q fadd fmul (X (2 * p)) (X (2 * p + 1)) red one (lift (2 * p + 1) (clrs.gfam q (X (2 * p + 1)) y)) T) = y)
+          intro h3
+          exact h1 (sh.mp h3)
+        rw [if_neg h1, if_neg h2]
+    have part2 : ∀ T : ℕ → ℕ → ℕ → ℕ, clrs.ChS q X nP ψN (2 * p + 1) (clrs.actS q fadd fmul X red (2 * p + 1) (lift (2 * p + 1) (clrs.gfam q (X (2 * p + 1)) y)) one T) = clrs.CyS q fadd fmul X nP ψN p y T
+      intro T
+      rw [clrs.ChS_eq q X nP ψN (2 * p + 1), clrs.actS_eq q fadd fmul X red (2 * p + 1), clrs.CyS_eq]
+      exact clrs.ch_shift q fadd fneg fmul finv hf (X (2 * p + 1)) (X (2 * p + 1 + 1)) nP red one (lift (2 * p + 1) (clrs.gfam q (X (2 * p + 1)) y)) ψN y hone hk T
+    exact ⟨lift (2 * p + 1) (clrs.gfam q (X (2 * p + 1)) y), hk1, part1, part2⟩
+  · intro p y hy hng
+    have hy2 : y < clrs.nY q (X (2 * p + 1)) nP
+      rw [← clrs.nPS_eq]
+      exact hy
+    have hex : ∃ w : ℕ, w < nP ∧ ∀ i < X (2 * p + 1) + 1, clrs.vdec q (X (2 * p + 1) + 1) y w i = 0
+      by_cases hh : ∃ w : ℕ, w < nP ∧ ∀ i < X (2 * p + 1) + 1, clrs.vdec q (X (2 * p + 1) + 1) y w i = 0
+      · exact hh
+      · exfalso
+        apply hng
+        rw [clrs.goodS_eq, clrs.gd_eq]
+        intro w hw
+        by_cases hx : ∃ a : ℕ, a < X (2 * p + 1) + 1 ∧ clrs.vdec q (X (2 * p + 1) + 1) y w a ≠ 0
+        · exact hx
+        · exfalso
+          have hall : ∀ i < X (2 * p + 1) + 1, clrs.vdec q (X (2 * p + 1) + 1) y w i = 0
+            intro i hi
+            by_cases hz : clrs.vdec q (X (2 * p + 1) + 1) y w i = 0
+            · exact hz
+            · exfalso
+              apply hx
+              exact ⟨i, hi, hz⟩
+          apply hh
+          exact ⟨w, hw, hall⟩
+    obtain ⟨w, hw, hz⟩ := hex
+    have main : ∀ x : η, xw w x → ∀ T : ℕ → ℕ → ℕ → ℕ, clrs.ByS q X nP p y (clrs.actS q fadd fmul X red (2 * p) (sc (2 * p) x) one T) = clrs.ByS q X nP p y T
+      intro x hx T
+      rw [clrs.ByS_eq, clrs.ByS_eq, clrs.actS_eq q fadd fmul X red (2 * p)]
+      exact clrs.bad_inv q fadd fneg fmul finv hf (X (2 * p)) (X (2 * p + 1)) nP red one (sc (2 * p) x) (xr x) y hy2 hone (hsr (2 * p) x) (hxr x) (hxu x) w hw (hxw w hw x hx) hz T
+    exact ⟨w, hw, main⟩
+
+-- ====================================================================================
+-- SECTION 10: THE COUNT o = #{y : y ≠ 0 at every place of P} = (q^(m+1) − 1)^|P|
+-- ====================================================================================
+
+-- A block b < q^r is non-zero iff one of its r base-q digits is non-zero.
++ clrs.block_ne_zero (q r b : ℕ) (hq : 1 < q) (hr : 1 ≤ r) (hb : b < q ^ r) : (∃ a : ℕ, a < r ∧ fvec.decode q r b a ≠ 0) ↔ b ≠ 0
+  have hq0 : 0 < q := by omega
+  constructor
+  · intro h
+    obtain ⟨a, ha, hne⟩ := h
+    intro hb0
+    apply hne
+    unfold fvec.decode
+    rw [if_pos ha, hb0]
+    unfold ff.base_decode
+    have hp := pow_pos.nat q a hq0
+    have u := div_mod_unique.nat 0 (q ^ a) 0 0 (by ring) hp
+    rw [← u.1]
+    have u2 := div_mod_unique.nat 0 q 0 0 (by ring) hq0
+    rw [← u2.2]
+  · intro hb0
+    by_cases hx : ∃ a : ℕ, a < r ∧ fvec.decode q r b a ≠ 0
+    · exact hx
+    · exfalso
+      apply hb0
+      have hall : ∀ a < r, fvec.decode q r b a = (if a = 0 then 0 else 0)
+        intro a ha
+        by_cases hz : fvec.decode q r b a = 0
+        · rw [hz]
+          by_cases ha0 : a = 0
+          · rw [if_pos ha0]
+          · rw [if_neg ha0]
+        · exfalso
+          apply hx
+          exact ⟨a, ha, hz⟩
+      have e1 := fvec.encode_decode q r b hq0 hb
+      rw [← e1]
+      unfold fvec.encode
+      rw [ff.base_encode_congr q r (fvec.decode q r b) (fun i => if i = 0 then 0 else 0) hall]
+      exact ff.base_encode_const q r 0 hr
+
+-- Digits of a base-M number: digit 0 is r mod M, digit w + 1 of r is digit w of r / M.
++ clrs.bd_zero (M r : ℕ) : ff.base_decode M r 0 = r % M
+  unfold ff.base_decode
+  rw [pow_zero.nat]
+  have u := div_mod_unique.nat r 1 r 0 (by ring) (by omega)
+  rw [← u.1]
+
++ clrs.bd_succ (M r w : ℕ) (hM : 0 < M) : ff.base_decode M r (w + 1) = ff.base_decode M (r / M) w
+  unfold ff.base_decode
+  have hp := pow_pos.nat M w hM
+  rw [div_div.nat r M (M ^ w) hM hp, pow_succ.nat]
+  have e : M ^ w * M = M * M ^ w := by ring
+  rw [e]
+
++ clrs.csum_one (f : ℕ → ℂ) : csum 1 f = f 0
+  have e := csum.succ 0 f
+  have z : 0 + 1 = 1 := by decide
+  rw [z] at e
+  rw [e, csum.zero, complex.zero_add]
+
+-- #{b < M : b ≠ 0} = M − 1.
++ clrs.count_nonzero (M : ℕ) (hM : 0 < M) : csum M (fun b => if b ≠ 0 then complex.one else complex.zero) = csum (M - 1) (fun i => complex.one)
+  have e : M = (M - 1) + 1 := by omega
+  rw [e, csum.succ_zero]
+  have e2 : (M - 1) + 1 - 1 = M - 1 := by omega
+  rw [e2]
+  have z : ¬ ((0 : ℕ) ≠ 0)
+    intro h
+    exact h (by rfl)
+  rw [if_neg z, complex.zero_add]
+  apply csum.congr
+  intro i hi
+  have nz : i + 1 ≠ 0 := by omega
+  rw [if_pos nz]
+
+-- #{r < M^n : all n base-M digits of r non-zero} = (M − 1)^n.
++ clrs.count_digits (M : ℕ) (hM : 1 < M) : ∀ n : ℕ,
+    csum (M ^ n) (fun r => if (∀ w < n, ff.base_decode M r w ≠ 0) then complex.one else complex.zero) = csum ((M - 1) ^ n) (fun i => complex.one)
+  have hM0 : 0 < M := by omega
+  intro n
+  induction n with k ih
+  · rw [pow_zero.nat, pow_zero.nat, clrs.csum_one, clrs.csum_one]
+    have hv : ∀ w < 0, ff.base_decode M 0 w ≠ 0
+      intro w hw
+      omega
+    rw [if_pos hv]
+  · rw [succ_eq_add_one.nat, pow_succ.nat, pow_succ.nat]
+    have pt : ∀ r < M ^ k * M, (if (∀ w < k + 1, ff.base_decode M r w ≠ 0) then complex.one else complex.zero) =
+        complex.mul ((fun s => if (∀ w < k, ff.base_decode M s w ≠ 0) then complex.one else complex.zero) (r / M)) ((fun b => if b ≠ 0 then complex.one else complex.zero) (r % M))
+      intro r hr
+      have iffk : (∀ w < k + 1, ff.base_decode M r w ≠ 0) ↔ ((∀ w < k, ff.base_decode M (r / M) w ≠ 0) ∧ r % M ≠ 0)
+        constructor
+        · intro h
+          constructor
+          · intro w hw
+            rw [← clrs.bd_succ M r w hM0]
+            exact h (w + 1) (by omega)
+          · rw [← clrs.bd_zero M r]
+            exact h 0 (by omega)
+        · intro h
+          obtain ⟨h1, h2⟩ := h
+          intro w hw
+          by_cases hw0 : w = 0
+          · rw [hw0, clrs.bd_zero M r]
+            exact h2
+          · have e : w = (w - 1) + 1 := by omega
+            rw [e, clrs.bd_succ M r (w - 1) hM0]
+            exact h1 (w - 1) (by omega)
+      by_cases hA : ∀ w < k, ff.base_decode M (r / M) w ≠ 0
+      · by_cases hB : r % M ≠ 0
+        · have hC : ∀ w < k + 1, ff.base_decode M r w ≠ 0 := iffk.mpr ⟨hA, hB⟩
+          rw [if_pos hC, if_pos hA, if_pos hB, complex.mul_one]
+        · have hC : ¬ (∀ w < k + 1, ff.base_decode M r w ≠ 0)
+            intro h
+            exact hB (iffk.mp h).2
+          rw [if_neg hC, if_pos hA, if_neg hB, complex.mul_zero]
+      · have hC : ¬ (∀ w < k + 1, ff.base_decode M r w ≠ 0)
+          intro h
+          exact hA (iffk.mp h).1
+        rw [if_neg hC, if_neg hA, complex.zero_mul]
+    rw [csum.congr (M ^ k * M) (fun r => if (∀ w < k + 1, ff.base_decode M r w ≠ 0) then complex.one else complex.zero)
+      (fun r => complex.mul ((fun s => if (∀ w < k, ff.base_decode M s w ≠ 0) then complex.one else complex.zero) (r / M)) ((fun b => if b ≠ 0 then complex.one else complex.zero) (r % M))) pt]
+    rw [csum.tensor_product (M ^ k) M (fun s => if (∀ w < k, ff.base_decode M s w ≠ 0) then complex.one else complex.zero) (fun b => if b ≠ 0 then complex.one else complex.zero) hM0]
+    rw [ih, clrs.count_nonzero M hM0]
+    have hM1 : 0 < M - 1 := by omega
+    have t := csum.tensor_product ((M - 1) ^ k) (M - 1) (fun i => complex.one) (fun i => complex.one) hM1
+    rw [← t]
+    apply csum.congr
+    intro i hi
+    rw [complex.mul_one]
+
+-- HEADLINE (the count o_p of `cllw.os` for the pair data of `clrs.pres`; Lean `#{y | ∀ w, ∃ a, IsUnit (y a w)}`):
+-- o_p = (q^(X(2p+1)+1) − 1)^|P|.
++ clrs.os_count (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (nP : ℕ) (X : ℕ → ℕ) (p : ℕ) :
+    cllw.os (clrs.nPS q X nP) (clrs.goodS q X nP) p = csum ((q ^ (X (2 * p + 1) + 1) - 1) ^ nP) (fun i => complex.one)
+  have hq1 := FinField.one_lt q fadd fneg fmul finv hf
+  have hq0 : 0 < q := by omega
+  have hM : 1 < q ^ (X (2 * p + 1) + 1)
+    have h1 : q ^ (X (2 * p + 1) + 1) = q ^ (X (2 * p + 1)) * q := pow_succ.nat q (X (2 * p + 1))
+    have h2 := pow_pos.nat q (X (2 * p + 1)) hq0
+    rw [h1]
+    nlinarith
+  rw [cllw.os_eq, clrs.nPS_eq, clrs.nY_eq]
+  have pt : ∀ y < (q ^ (X (2 * p + 1) + 1)) ^ nP, (if clrs.goodS q X nP p y then complex.one else complex.zero) =
+      (if (∀ w < nP, ff.base_decode (q ^ (X (2 * p + 1) + 1)) y w ≠ 0) then complex.one else complex.zero)
+    intro y hy
+    have iffg : clrs.goodS q X nP p y ↔ (∀ w < nP, ff.base_decode (q ^ (X (2 * p + 1) + 1)) y w ≠ 0)
+      rw [clrs.goodS_eq, clrs.gd_eq]
+      constructor
+      · intro h w hw
+        have hb := ff.base_decode_lt (q ^ (X (2 * p + 1) + 1)) y w (by omega)
+        have bl := clrs.block_ne_zero q (X (2 * p + 1) + 1) (ff.base_decode (q ^ (X (2 * p + 1) + 1)) y w) hq1 (by omega) hb
+        apply bl.mp
+        have h2 := h w hw
+        obtain ⟨a, ha, hne⟩ := h2
+        rw [clrs.vdec_eq] at hne
+        exact ⟨a, ha, hne⟩
+      · intro h w hw
+        have hb := ff.base_decode_lt (q ^ (X (2 * p + 1) + 1)) y w (by omega)
+        have bl := clrs.block_ne_zero q (X (2 * p + 1) + 1) (ff.base_decode (q ^ (X (2 * p + 1) + 1)) y w) hq1 (by omega) hb
+        have h3 := bl.mpr (h w hw)
+        obtain ⟨a, ha, hne⟩ := h3
+        rw [← clrs.vdec_eq] at hne
+        exact ⟨a, ha, hne⟩
+    by_cases hg : clrs.goodS q X nP p y
+    · rw [if_pos hg, if_pos (iffg.mp hg)]
+    · have hn : ¬ (∀ w < nP, ff.base_decode (q ^ (X (2 * p + 1) + 1)) y w ≠ 0)
+        intro h
+        exact hg (iffg.mpr h)
+      rw [if_neg hg, if_neg hn]
+  rw [csum.congr ((q ^ (X (2 * p + 1) + 1)) ^ nP) (fun y => if clrs.goodS q X nP p y then complex.one else complex.zero)
+    (fun y => if (∀ w < nP, ff.base_decode (q ^ (X (2 * p + 1) + 1)) y w ≠ 0) then complex.one else complex.zero) pt]
+  exact clrs.count_digits (q ^ (X (2 * p + 1) + 1)) hM nP
+
+-- The same as a real multiple of 1.
++ clrs.os_count_real (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (nP : ℕ) (X : ℕ → ℕ) (p : ℕ) :
+    cllw.os (clrs.nPS q X nP) (clrs.goodS q X nP) p = complex.smul (((q ^ (X (2 * p + 1) + 1) - 1) ^ nP : ℕ) : ℝ) complex.one
+  rw [clrs.os_count q fadd fneg fmul finv hf nP X p, csum.const]
+
+-- ====================================================================================
+-- SECTION 11: CONSEQUENCES — THE PRIME FIELD, AND `cllw.pairs_eq_smul` WITH THE RESIDUE FACTS DISCHARGED
+-- ====================================================================================
+
+-- The residue record over (ℤ/N)^P for a prime N (F = zmod N, `FinField.fp`).
++ clrs.res_prime (N : ℕ) (hN : is_prime_nat N) (nP ms mt : ℕ) (red : α → ℕ → ℕ → ℕ → ℕ) (one : α) (Is It : α → Prop) (liftS liftT : (ℕ → ℕ → ℕ → ℕ) → α) (ψN : (ℕ → ℕ) → ℂ)
+    (hone : ∀ w i k : ℕ, red one w i k % N = (if i = k then 1 else 0)) (hIs1 : Is one) (hIt1 : It one)
+    (hS : ∀ k : ℕ → ℕ → ℕ → ℕ, (∀ w < nP, fmat.is_inv N (zmod.add N) (zmod.mul N) (ms + 1) (k w)) → Is (liftS k) ∧ ∀ w < nP, ∀ i < ms + 1, ∀ j < ms + 1, red (liftS k) w i j % N = k w i j)
+    (hT : ∀ k : ℕ → ℕ → ℕ → ℕ, (∀ w < nP, fmat.is_inv N (zmod.add N) (zmod.mul N) (mt + 1) (k w)) → It (liftT k) ∧ ∀ w < nP, ∀ i < mt + 1, ∀ j < mt + 1, red (liftT k) w i j % N = k w i j) :
+    cllw.res one Is It (clrs.act N (zmod.add N) (zmod.mul N) ms mt red) (clrs.E N ms mt nP) (clrs.Be N ms mt nP) (clrs.Ch N ms mt nP ψN)
+      (clrs.nY N ms nP) (clrs.cf N ms nP ψN) (clrs.kap (zmod.add N) (zmod.mul N) (fp.finv N) N ms nP one liftS) (clrs.Rw N ms mt nP)
+      (clrs.nY N mt nP) (clrs.cf N mt nP ψN) (clrs.kap (zmod.add N) (zmod.mul N) (fp.finv N) N mt nP one liftT) (clrs.Cl N ms mt nP) (clrs.gN N ms mt nP ψN)
+  have hf := FinField.fp N hN
+  have key := clrs.res N (zmod.add N) (zmod.neg N) (zmod.mul N) (fp.finv N) hf nP ms mt red one Is It liftS liftT ψN hone hIs1 hIt1 hS hT
+  exact key
+
+-- The closed form of the pair counts as a function of p.
+-> clrs.ocnt (q : ℕ) (X : ℕ → ℕ) (nP p : ℕ) : ℂ := csum ((q ^ (X (2 * p + 1) + 1) - 1) ^ nP) (fun i => complex.one)
+
++ clrs.ocnt_eq (q : ℕ) (X : ℕ → ℕ) (nP p : ℕ) : clrs.ocnt q X nP p = csum ((q ^ (X (2 * p + 1) + 1) - 1) ^ nP) (fun i => complex.one) := by rfl
+
++ clrs.os_fun (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv) (nP : ℕ) (X : ℕ → ℕ) :
+    cllw.os (clrs.nPS q X nP) (clrs.goodS q X nP) = clrs.ocnt q X nP
+  funext p
+  rw [clrs.os_count q fadd fneg fmul finv hf nP X p, clrs.ocnt_eq]
+
+-- HEADLINE (Lean `IsSplitLevel.compUpTo_pairs_eq_smul` with every residue fact proved): for the concrete residue data over F^P, the
+-- chain of p pair steps d_i π(u₀) ∑_y L[𝐜_y] L[𝐛_y] at ramified φ is (∏_(i<p) d_i o_i ∏_(l<2i+2) γ_l) · L_(2p−1)[𝐛] ⋯ L_0[𝐛] F^p φ with
+-- o_i = (q^(X(2i+1)+1) − 1)^|P|.  Remaining inputs are Lean-side: reps, laws, integrality of 1 and the scalars, residues of 1 and the
+-- scalars, and lifts of invertible residue matrices.
++ clrs.pairs_eq_smul (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
+    (nP : ℕ) (X : ℕ → ℕ) (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (red : α → ℕ → ℕ → ℕ → ℕ)
+    (L : ℕ → ((ℕ → ℕ → ℕ → ℕ) → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (γ : ℕ → ℂ) (ψN : (ℕ → ℕ) → ℂ)
+    (lift : ℕ → (ℕ → ℕ → ℕ → ℕ) → α) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (xr : η → ℕ → ℕ)
+    (reps : ∀ j : ℕ, cllw.rep (π j) one (sc j) xi)
+    (laws : ∀ j : ℕ, cllw.law (π j) (π (j + 1)) (Int j) (Int (j + 1)) (clrs.actS q fadd fmul X red j) (L j) (u0 j) (u0 (j + 1)) (clrs.ES q X nP j) (clrs.BeS q X nP j) (γ j))
+    (hsc : ∀ j : ℕ, ∀ x : η, Int j (sc j x)) (hInt1 : ∀ j : ℕ, Int j one)
+    (hone : ∀ w i k : ℕ, red one w i k % q = (if i = k then 1 else 0))
+    (hlift : ∀ j : ℕ, ∀ k : ℕ → ℕ → ℕ → ℕ, (∀ w < nP, fmat.is_inv q fadd fmul (X j + 1) (k w)) → Int j (lift j k) ∧ ∀ w < nP, ∀ i < X j + 1, ∀ l < X j + 1, red (lift j k) w i l % q = k w i l)
+    (hsr : ∀ j : ℕ, ∀ x : η, ∀ w i k : ℕ, red (sc j x) w i k % q = (if i = k then xr x w else 0))
+    (hxr : ∀ x : η, ∀ w : ℕ, xr x w < q) (hxu : ∀ x : η, ∀ w : ℕ, xr x w ≠ 0)
+    (hxw : ∀ w < nP, ∀ x : η, xw w x → ∀ w1 < nP, w1 ≠ w → xr x w1 = 1) (hxi : ∀ x : η, ∀ w : ℕ, fmul (xr (xi x) w) (xr x w) = 1)
+    (dq : ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (hφ : cllw.rams π sc xw nP 0 φ) :
+    ∀ p : ℕ, clpt.comp (cllw.Ps π u0 L dq (clrs.nPS q X nP) (clrs.CyS q fadd fmul X nP ψN) (clrs.ByS q X nP)) φ p =
+      clpt.fsmul (clpt.pscal dq (clrs.ocnt q X nP) γ p)
+        (clpt.comp (cllw.Bs L (clrs.BeS q X nP)) (clpt.iterv (cllw.Fs π u0 (clrs.nYS q X nP) (clrs.cS q X nP ψN) (clrs.kS fadd fmul finv q X nP one lift) 0) p φ) (2 * p))
+  have hS := clrs.sys q fadd fneg fmul finv hf nP X π one Int red L u0 γ ψN lift sc xi xw xr reps laws hsc hInt1 hone hlift hsr hxr hxu hxw hxi
+  have hP := clrs.pres q fadd fneg fmul finv hf nP X one Int red ψN lift sc xw xr hone hlift hsr hxr hxu hxw
+  have key := cllw.pairs_eq_smul π one Int (clrs.actS q fadd fmul X red) L u0 (clrs.ES q X nP) (clrs.BeS q X nP) (clrs.ChS q X nP ψN) (clrs.gNS q X nP ψN) γ
+    (clrs.nYS q X nP) (clrs.cS q X nP ψN) (clrs.kS fadd fmul finv q X nP one lift) (clrs.RwS q X nP) (clrs.ClS q X nP) sc xi xw nP (clrs.gwS q X nP ψN) hS dq
+    (clrs.nPS q X nP) (clrs.goodS q X nP) (clrs.CyS q fadd fmul X nP ψN) (clrs.ByS q X nP) hP φ hφ
+  rw [clrs.os_fun q fadd fneg fmul finv hf nP X] at key
+  exact key
+
+#axioms clrs.kmat_inv
+#axioms clrs.gmat_inv
+#axioms clrs.res
+#axioms clrs.res_prime
+#axioms clrs.sys
+#axioms clrs.pres
+#axioms clrs.os_count
+#axioms clrs.pairs_eq_smul

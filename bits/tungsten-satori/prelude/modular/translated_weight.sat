@@ -1,0 +1,114 @@
+-- A single formula for the two pieces of the amplitude. The rational
+-- representative depends only on the right class. Its additive phase
+-- comes from the reduction and its matrix from the middle component.
+import modular.rational_term_transport
+import modular.kernel_row_limits
+import modular.amplitude_decomposition
+
+-> amp.block_matrix (m : ℕ) (σ : ℕ → ℕ) (χ : ℂ) (U : ℕ → ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.adj (cmat.block_perm m σ (fun j => cmat.scalar_multiple χ (cmat.map complex.conj (U j))))
+
+-> amp.changed_cutoff (n m x : ℕ) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (B : Prop)
+    (e : ℕ) (σ : ℕ → ℕ) (mul : α → α → α) (A : ℕ → α)
+    (pull : α → β → β) (W : β → ℕ → ℂ) (cut : ℕ → β → ℂ) (f t : (ℕ × α) → ℕ → ℂ) : Prop :=
+  ∃ u : (ℕ × α) → ℕ → ℂ,
+    (∀ y<n*m, cfam_sum.redistribute (amp.terms n O H B (x/m) e) (amp.terms n O H B (x/m) e)
+      (fun p => f p y) (fun p => u p y)) ∧
+    ∀ j<n, ∀ a, O (x/m) e (σ j) a → (H a ↔ B) →
+      ∃ k : ℕ → ℕ, ∃ Y : ℕ → ℕ → β, ∃ q : ℕ → ℕ → ℂ,
+        amp.kernel_samples n m x (σ j) j W cut (pull a) (pull (mul a (A j))) k Y q (u (σ j,a)) ∧
+        amp.kernel_samples n m x j j W cut (pull (mul a (A j))) (pull (mul a (A j))) k Y q (t (j,mul a (A j)))
+
++ amp.changed_cutoff.translate (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (B : Prop) (m x : ℕ) (hx : x<n*m) (s : ℕ) (hs : s<N)
+    (σ π : ℕ → ℕ) (bound : ∀ j<n, σ j<n) (back : ∀ j<n, π j<n)
+    (left : ∀ j<n, π (σ j)=j) (right : ∀ j<n, σ (π j)=j)
+    (A : ℕ → α) (lift : ∀ j<n, O (σ j) s j (A j) ∧ H (A j))
+    (pull : α → β → β) (action : ∀ a b, D a → D b → ∀ y : β, pull (mul a b) y=pull b (pull a y))
+    (W : β → ℕ → ℂ) (cut : ℕ → β → ℂ) (χ : ℂ) (U : ℕ → ℕ → ℕ → ℂ)
+    (cov : ∀ j<n, ∀ y : β, ∀ i<m, W (pull (A j) y) i=complex.mul χ (cmat.apply m (cmat.adj (U j)) (W y) i))
+    (f t : (ℕ × α) → ℕ → ℂ) (change : amp.changed_cutoff n m x O H B e σ mul A pull W cut f t) :
+    cfam_sum.reweighted (amp.terms n O H B (x/m) e) (amp.terms n O H B (x/m) s) (n*m) (amp.block_matrix m σ χ U) f t
+  have hi := (cmat.block_range n m x hx).1
+  have inj : ∀ i<n, ∀ j<n, σ i=σ j → i=j
+    intro i hi j hj eq
+    have a := left i hi; rw [eq,left j hj] at a; exact a.symm
+  obtain ⟨u,red,approx⟩ := change
+  refine ⟨u,red,?_⟩
+  apply amp.terms.transport N e r v G n D H one mul inv g h O pos B (x/m) hi s hs σ π bound back left right A lift (n*m) (amp.block_matrix m σ χ U) u t
+  intro j hj a o sel
+  obtain ⟨k,Y,q,lim,lim2⟩ := approx j hj a o sel
+  have law : ∀ y : β, ∀ i<m, W (pull (mul a (A j)) y) i=complex.mul χ (cmat.apply m (cmat.adj (U j)) (W (pull a y)) i)
+    intro y i hi'
+    rw [action a (A j) (pos.carrier _ hi e G.one_lt _ (bound j hj) a o) (h.le _ (lift j hj).2) y]
+    exact cov j hj (pull a y) i hi'
+  have pair := amp.kernel_samples.pair n m x (σ j) j W cut (pull a) (pull (mul a (A j))) χ (U j) law k Y q _ _ lim lim2
+  unfold amp.block_matrix
+  exact cmat.kernel_row.pair.apply n m σ U bound inj j hj χ _ _ pair
+
+-> amp.domain (n m : ℕ) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (B : Prop)
+    (s x : ℕ) : (ℕ × α) → Prop := amp.terms n O H B (x/m) s
+
+-> amp.delta_block (m x : ℕ) (one : α) (v : ℂ) (p : ℕ × α) (y : ℕ) : ℂ :=
+  if p=(x/m,one) then cmat.row_block m (x/m) (fun j => complex.mul v (cmat.id j (x%m))) y else complex.zero
+
++ amp.delta_block.value (m x : ℕ) (one : α) (v : ℂ) (y : ℕ) :
+    amp.delta_block m x one v (x/m,one) y=complex.mul v (cmat.id y x)
+  have h : amp.delta_block m x one v (x/m,one) y=cmat.row_block m (x/m) (fun j => complex.mul v (cmat.id j (x%m))) y
+    unfold amp.delta_block; rfl
+  rw [h,cmat.block_id m y x]; unfold cmat.row_block
+  by_cases eq : y/m=x/m
+  · rw [if_pos eq,if_pos eq]
+  · rw [if_neg eq,if_neg eq,complex.mul_zero]
+
+-- The action only needs to be known on S. The ambient matrix L may
+-- therefore be the adjoint of a representation extended by zero.
++ amp.data.of_positions (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (m : ℕ) (S : ℕ → Prop) (K : FinSubgroup N e r v S) (σ : ℕ → ℕ → ℕ) (V : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (act : galg.class_action N e r S n m σ V) (χ : ℕ → ℂ) (U : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (L : ℕ → ℕ → ℕ → ℂ) (onS : ∀ s<N, S s → L s=amp.block_matrix m (σ s) (χ s) (U s))
+    (image : ∀ i<n, ∀ s<N, ∀ j<n, ∀ a, O i s j a → H a → S s)
+    (A : ℕ → ℕ → α) (lift : ∀ s<N, S s → ∀ j<n, O (σ s j) s j (A s j) ∧ H (A s j))
+    (pull : α → β → β) (action : ∀ a b, D a → D b → ∀ y : β, pull (mul a b) y=pull b (pull a y))
+    (W : β → ℕ → ℂ) (cut : ℕ → β → ℂ)
+    (cov : ∀ s<N, S s → ∀ j<n, ∀ y : β, ∀ i<m, W (pull (A s j) y) i=complex.mul (χ s) (cmat.apply m (cmat.adj (U s j)) (W y) i))
+    (F : ℕ → ℕ → (ℕ × α) → ℕ → ℂ) (ν : ℂ)
+    (point : ∀ x<n*m, ∀ y<n*m, cfam_sum.redistribute (amp.domain n m O H True e x) (amp.domain n m O H True e x)
+      (fun p => F e x p y) (fun p => amp.delta_block m x one ν p y))
+    (change : ∀ s<N, S s → ∀ x<n*m, ∀ B : Prop, amp.changed_cutoff n m x O H B e (σ s) mul (A s) pull W cut (F e x) (F s x)) :
+    amp.data N e (n*m) S L (amp.domain n m O H True) (amp.domain n m O H False) F ν
+  have both : ∀ s<N, S s → ∀ x<n*m, ∀ B : Prop, cfam_sum.reweighted (amp.domain n m O H B e x) (amp.domain n m O H B s x) (n*m) (L s) (F e x) (F s x)
+    intro s hs mem x hx B
+    have back := G.inv_lt s hs
+    have belongs := K.inv_mem s hs mem
+    have left : ∀ j<n, σ (v s) (σ s j)=j
+      intro j hj; rw [←act.product _ back belongs s hs mem j hj,G.inv_mul s hs,act.one j hj]
+    have right : ∀ j<n, σ s (σ (v s) j)=j
+      intro j hj; rw [←act.product s hs mem _ back belongs j hj,G.mul_inv s hs,act.one j hj]
+    rw [onS s hs mem]; unfold amp.domain
+    exact amp.changed_cutoff.translate N e r v G n D H one mul inv g h O pos B m x hx s hs (σ s) (σ (v s)) (act.bound s hs mem) (act.bound _ back belongs) left right (A s) (lift s hs mem) pull action W cut (χ s) (U s) (cov s hs mem) _ _ (change s hs mem x hx B)
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · intro s hs x hx p split
+    obtain ⟨_,_,yes⟩ := split.1
+    obtain ⟨_,_,no⟩ := split.2
+    exact no.mp (yes.mpr (by trivial))
+  · intro s hs out x hx p mem
+    obtain ⟨hj,o,yes⟩ := mem
+    exact out (image _ (cmat.block_range n m x hx).1 s hs _ hj _ o (yes.mpr (by trivial)))
+  · intro x hx
+    have hi := (cmat.block_range n m x hx).1
+    have id : amp.domain n m O H True e x (x/m,one)
+      unfold amp.domain amp.terms
+      refine ⟨hi,pos.id _ hi,?_⟩
+      constructor; (intro h1; trivial); (intro h1; exact h.one_in)
+    refine ⟨(x/m,one),id,amp.delta_block m x one ν,?_⟩
+    intro y hy; refine ⟨point x hx y hy,?_,amp.delta_block.value m x one ν y⟩
+    intro b hb diff; unfold amp.delta_block; rw [if_neg diff]
+  · intro s hs mem x hx; exact both s hs mem x hx True
+  · intro s hs mem x hx; exact both s hs mem x hx False

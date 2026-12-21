@@ -1,0 +1,120 @@
+import modular.rh_scalar_9
+
+-- SECTION 8: GROUP LAW WITH CANONICAL SCALARS WHEN ONE FACTOR IS COMPACT
+-- c(h g) = c(g) = c(g h) for h compact at every finite place, hence ω(g) ω(h) = ω(h g) and ω(h) ω(g) = ω(g h) (act convention)
+-- with the canonical scalars and no cocycle.
+-- ====================================================================================
+
++ cwsc.index_compact_left (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unith : cm_adelic.left_unitary n h) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (h w)) :
+    cwsc.index d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) = cwsc.index d (cm_N1 N0 s) n g
+  have sp := cwsc.src_spec N0 d s n hP g unit hgr
+  have s1 : cwop.sources d (cm_N1 N0 s) n g (clus.act n h (cm_adelic.vacuum d (cm_N1 N0 s) n)) (cwsc.src d (cm_N1 N0 s) n g).1 (cwsc.src d (cm_N1 N0 s) n g).2
+    refine ⟨sp.rep, ?_, sp.distinct⟩
+    intro x hx v
+    apply sp.cover x hx
+    rw [clus.act_def, clus.vacuum_mv d (cm_N1 N0 s) n h unith compact] at v
+    exact v
+  have s2 := (cwop.sources_act_left d (cm_N1 N0 s) n g h unith compact (cm_adelic.vacuum d (cm_N1 N0 s) n) _ _).mp s1
+  have ex : ∃ p : ℕ × (ℕ → (ℂ → ℝ) → ℕ → ℂ), cwsc.is_src d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) p
+    refine ⟨cwsc.src d (cm_N1 N0 s) n g, ?_⟩
+    unfold cwsc.is_src
+    exact s2
+  have sp2 : cwop.sources d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) (cm_adelic.vacuum d (cm_N1 N0 s) n) (cwsc.src d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w))).1 (cwsc.src d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w))).2
+    have c := choice.spec (cwsc.is_src d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w))) ex
+    unfold cwsc.is_src at c
+    unfold cwsc.src
+    exact c
+  have ci := cwsc.count_indep d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) _ _ _ _ sp2 s2
+  have pe : cwsc.nz d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) (cwsc.src d (cm_N1 N0 s) n g).2 = cwsc.nz d (cm_N1 N0 s) n g (cwsc.src d (cm_N1 N0 s) n g).2
+    funext k
+    rw [cwsc.nz_def, cwsc.nz_def, ← cwop.mv_mul n h g ((cwsc.src d (cm_N1 N0 s) n g).2 k), clus.vacuum_mv d (cm_N1 N0 s) n h unith compact]
+  rw [cwsc.index_def d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)), cwsc.index_def d (cm_N1 N0 s) n g, ci, cwsc.count_def, cwsc.count_def, pe]
+
++ cwsc.index_compact_right (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unith : cm_adelic.left_unitary n h) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (h w))
+    (hhr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i k)) :
+    cwsc.index d (cm_N1 N0 s) n (fun w => cmat.mul n (g w) (h w)) = cwsc.index d (cm_N1 N0 s) n g
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have sp := cwsc.src_spec N0 d s n hP g unit hgr
+  have s2 := cwop.sources_act_right d (cm_N1 N0 s) n hF g h unith compact hhr (cm_adelic.vacuum d (cm_N1 N0 s) n) _ _ sp
+  have ex : ∃ p : ℕ × (ℕ → (ℂ → ℝ) → ℕ → ℂ), cwsc.is_src d (cm_N1 N0 s) n (fun w => cmat.mul n (g w) (h w)) p
+    refine ⟨((cwsc.src d (cm_N1 N0 s) n g).1, fun k => clus.mv n (ccpa.ginv h) ((cwsc.src d (cm_N1 N0 s) n g).2 k)), ?_⟩
+    unfold cwsc.is_src
+    exact s2
+  have sp2 : cwop.sources d (cm_N1 N0 s) n (fun w => cmat.mul n (g w) (h w)) (cm_adelic.vacuum d (cm_N1 N0 s) n) (cwsc.src d (cm_N1 N0 s) n (fun w => cmat.mul n (g w) (h w))).1 (cwsc.src d (cm_N1 N0 s) n (fun w => cmat.mul n (g w) (h w))).2
+    have c := choice.spec (cwsc.is_src d (cm_N1 N0 s) n (fun w => cmat.mul n (g w) (h w))) ex
+    unfold cwsc.is_src at c
+    unfold cwsc.src
+    exact c
+  have ci := cwsc.count_indep d (cm_N1 N0 s) n (fun w => cmat.mul n (g w) (h w)) _ _ _ _ sp2 s2
+  have pe : cwsc.nz d (cm_N1 N0 s) n (fun w => cmat.mul n (g w) (h w)) (fun k => clus.mv n (ccpa.ginv h) ((cwsc.src d (cm_N1 N0 s) n g).2 k)) = cwsc.nz d (cm_N1 N0 s) n g (cwsc.src d (cm_N1 N0 s) n g).2
+    funext k
+    have hh : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, clus.mv n h (clus.mv n (ccpa.ginv h) ((cwsc.src d (cm_N1 N0 s) n g).2 k)) w i = (cwsc.src d (cm_N1 N0 s) n g).2 k w i
+      intro w fw i hi
+      exact ccpa.mv_mv n h (ccpa.ginv h) ((cwsc.src d (cm_N1 N0 s) n g).2 k) w (ccpa.ginv_right n h unith compact w fw) i hi
+    have ev : cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n g (clus.mv n h (clus.mv n (ccpa.ginv h) ((cwsc.src d (cm_N1 N0 s) n g).2 k)))) = cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n g ((cwsc.src d (cm_N1 N0 s) n g).2 k))
+      have hxy : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, clus.mv n g (clus.mv n h (clus.mv n (ccpa.ginv h) ((cwsc.src d (cm_N1 N0 s) n g).2 k))) w i = clus.mv n g ((cwsc.src d (cm_N1 N0 s) n g).2 k) w i
+        intro w fw i hi
+        exact cwop.mv_congr_finite n g (clus.mv n h (clus.mv n (ccpa.ginv h) ((cwsc.src d (cm_N1 N0 s) n g).2 k))) ((cwsc.src d (cm_N1 N0 s) n g).2 k) hh w fw i
+      exact cm_adelic.vacuum_congr_finite d (cm_N1 N0 s) n _ _ hxy
+    rw [cwsc.nz_def, cwsc.nz_def, ← cwop.mv_mul n g h (clus.mv n (ccpa.ginv h) ((cwsc.src d (cm_N1 N0 s) n g).2 k)), ev]
+  rw [cwsc.index_def d (cm_N1 N0 s) n (fun w => cmat.mul n (g w) (h w)), cwsc.index_def d (cm_N1 N0 s) n g, ci, cwsc.count_def, cwsc.count_def, pe]
+
+-- ω(g) ω(h) f = ω(h g) f with canonical scalars, h compact (sources (K, u) of (h g, f), i.e. of (g, f ∘ h)).
++ cwsc.cocycle_left (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unith : cm_adelic.left_unitary n h) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (h w))
+    (hhr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i k))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwop.reproduced d (cm_N1 N0 s) n f) (Kh : ℕ) (uh : ℕ → (ℂ → ℝ) → ℕ → ℂ) (huh : cwop.sources d (cm_N1 N0 s) n h f Kh uh)
+    (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hu : cwop.sources d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) f K u)
+    (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cwop.omega d (cm_N1 N0 s) n g (cwsc.scalar d (cm_N1 N0 s) n g) K u (cwop.omega d (cm_N1 N0 s) n h (cwsc.scalar d (cm_N1 N0 s) n h) Kh uh f) z =
+      cwop.omega d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) (cwsc.scalar d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w))) K u f z
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have same : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y → cwop.omega d (cm_N1 N0 s) n h (cwsc.scalar d (cm_N1 N0 s) n h) Kh uh f y = clus.act n h f y
+    intro y hy
+    exact cwsc.omega_agree N0 d s n hP h unith compact hhr f hf Kh uh huh y hy
+  have sc : cwsc.scalar d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) = cwsc.scalar d (cm_N1 N0 s) n g
+    rw [cwsc.scalar_def, cwsc.scalar_def, cwsc.index_compact_left N0 d s n hP g unit hgr h unith compact]
+  rw [cwte.omega_congr_fun d (cm_N1 N0 s) n hF g hgr (cwsc.scalar d (cm_N1 N0 s) n g) K u hu.rep _ _ same z, cwop.omega_act_left, sc]
+
+-- ω(h) ω(g) f = ω(g h) f with canonical scalars, h compact, f seeing only finite places (sources h⁻¹ u_k of (g h, f)).
++ cwsc.cocycle_right (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unith : cm_adelic.left_unitary n h) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (h w))
+    (hhr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => h w i k))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hloc : cwop.finite_local n f) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hu : cwop.sources d (cm_N1 N0 s) n g f K u)
+    (Kh : ℕ) (uh : ℕ → (ℂ → ℝ) → ℕ → ℂ) (huh : cwop.sources d (cm_N1 N0 s) n h (cwop.omega d (cm_N1 N0 s) n g (cwsc.scalar d (cm_N1 N0 s) n g) K u f) Kh uh)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    cwop.omega d (cm_N1 N0 s) n h (cwsc.scalar d (cm_N1 N0 s) n h) Kh uh (cwop.omega d (cm_N1 N0 s) n g (cwsc.scalar d (cm_N1 N0 s) n g) K u f) z =
+      cwop.omega d (cm_N1 N0 s) n (fun w => cmat.mul n (g w) (h w)) (cwsc.scalar d (cm_N1 N0 s) n (fun w => cmat.mul n (g w) (h w))) K (fun k => clus.mv n (ccpa.ginv h) (u k)) f z
+  have rp := cwop.omega_repro N0 d s n hP g (cwsc.scalar d (cm_N1 N0 s) n g) K u hu.rep f
+  have ag := cwsc.omega_agree N0 d s n hP h unith compact hhr _ rp Kh uh huh z hz
+  have sc : cwsc.scalar d (cm_N1 N0 s) n (fun w => cmat.mul n (g w) (h w)) = cwsc.scalar d (cm_N1 N0 s) n g
+    rw [cwsc.scalar_def, cwsc.scalar_def, cwsc.index_compact_right N0 d s n hP g unit hgr h unith compact hhr]
+  rw [ag, cwop.act_omega d (cm_N1 N0 s) n g h unith compact f hloc (cwsc.scalar d (cm_N1 N0 s) n g) K u z, sc]
+
+#axioms cwsc.approx_mod
+#axioms cwsc.vec_star
+#axioms cwsc.equiv_x
+#axioms cwsc.index_fiber
+#axioms cwsc.kappa_inverse
+#axioms cwsc.index_not_dvd
+#axioms cwsc.scalar_padic_unit
+#axioms cwsc.scalar_unit_of_integral
+#axioms cwsc.cocycle_left
+#axioms cwsc.cocycle_right
+#axioms cwsc.count_indep
+#axioms cwsc.count_pos
+#axioms cwsc.index_eq
+#axioms cwsc.scalar_spec
+#axioms cwsc.scalar_compact
+#axioms cwsc.omega_agree
+#axioms cwsc.avg_omega_vac
+#axioms cwsc.kappa_avg
+#axioms cwsc.kappa_ne_zero
+#axioms cwsc.double_avg
+#axioms cwsc.kappa_product

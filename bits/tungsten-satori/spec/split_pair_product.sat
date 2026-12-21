@@ -1,0 +1,6 @@
+import modular.split_pair_product
+
+#axioms cm_finite_phase.pair_term.value
+#axioms cm_finite_phase.pair_rel
+#axioms cm_finite_phase.pair_sum
+#axioms cm_finite_phase.pair_product

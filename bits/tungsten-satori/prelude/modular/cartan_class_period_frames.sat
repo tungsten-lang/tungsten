@@ -1,0 +1,102 @@
+-- Compute the Schur matrix of an absolutely converging period on its original domain.
+import modular.cartan_correction_frame
+
++ CartanBlock.period_matrix_value (C : CartanBlock) (dom : α → Prop) (wt : α → ℂ) (test : α → Vec C.weight → ℂ) (scale : ℂ)
+    (abs : ∀ u : Vec C.weight, ∃ b : ℝ, cfam_abs dom (fun X => complex.mul (wt X) (test X u)) b)
+    (basis : ∀ X, dom X → ∀ u : Vec C.weight, test X u=csum C.weight (fun i => complex.mul (test X (fun k => cmat.id k i)) (u i)))
+    (v w : ℕ → ℂ) :
+    let term := fun X => complex.mul (wt X) (test X (fun k => complex.conj (C.vector v w k))) in
+    cfam_sum dom term (cfam_sum.total dom term) ∧
+    complex.conj (complex.mul scale (cfam_sum.total dom term))=theta_block.eval C.p C.q (C.period_matrix dom wt test scale) (theta_block.tensor v w)
+  set term := fun u X => complex.mul (wt X) (test X u) with ht
+  set value := fun u => cfam_sum.total dom (term u) with hv
+  have sums : ∀ u : Vec C.weight, cfam_sum dom (term u) (value u)
+    intro u; obtain ⟨b,bd⟩ := abs u; rw [hv]; apply cfam_abs.has_total (b := b); rw [ht]; exact bd
+  have lin : ∀ u : Vec C.weight, value u=csum C.weight (fun i => complex.mul (value (fun k => cmat.id k i)) (u i))
+    intro u; apply cfam_sum.basis_values (v := u) (P := dom) (f := fun X z => term z X) (sums := sums)
+    intro X mem y; rw [ht,basis X mem y,←csum.scale_left]; apply csum.congr; intro k kk; ring
+  have read := CartanBlock.conjugate_reading C scale value lin v w; rw [CartanBlock.row_vector] at read
+  refine ⟨?_,?_⟩
+  · have sum := sums (fun k => complex.conj (C.vector v w k)); rw [hv,ht] at sum; exact sum
+  · unfold CartanBlock.period_matrix; rw [hv,ht] at read; exact read
+
+#axioms CartanBlock.period_matrix_value
+
+-- Intersect two period conditions on the same list without choosing new Schur coordinates.
++ CartanBlock.point_frames.common_pair (C : CartanBlock) (on : α → Prop) (A B : α → Mat C.p C.q)
+    (left right : α → Vec C.p → Vec C.q → Prop) (first : C.point_frames on A left) (second : C.point_frames on B right)
+    (G : Mat C.p C.p) (pd : cmat.is_pd C.p G) (count : ℕ) (site : ℕ → α) (live : ∀ i<count, on (site i)) :
+    let matches := fun v => ∀ i<count, ∀ w : Vec C.q, left (site i) v w ∧ right (site i) v w in
+    ∃ F : MetricFrame, F.ambient=C.p ∧ F.metric=G ∧ F.regular ∧ F.dim≤C.p ∧ C.p≤F.dim+(count+count)*C.q ∧
+      (∀ v : Vec C.p, F.contains v ↔ matches v) ∧ (∀ v : Vec C.p, matches (F.project v)) ∧
+      ((count+count)*C.q<C.p → (∃ k<C.p, F.basis k 0≠complex.zero) ∧ matches (fun k => F.basis k 0))
+  set rows := fun k => if k<count then A (site k) else B (site (k-count)) with hr
+  obtain ⟨F,am,met,reg,ub,lb,mem⟩ := theta_block.common_right_kernel C.p C.q (count+count) rows G pd
+  set matches := fun v => ∀ i<count, ∀ w : Vec C.q, left (site i) v w ∧ right (site i) v w with hm
+  have eq : ∀ v : Vec C.p, F.contains v ↔ matches v
+    intro v; rw [hm,mem]; constructor
+    · intro all i ii w; have l := all i (by omega) w; have r := all (count+i) (by omega) w
+      have sub : count+i-count=i := by omega
+      rw [hr,if_pos ii] at l; rw [hr,if_neg (by omega),sub] at r
+      exact ⟨(first.equation (site i) (live i ii) v w).mpr l,(second.equation (site i) (live i ii) v w).mpr r⟩
+    · intro all i ii w; rw [hr]; by_cases early : i<count
+      · rw [if_pos early]; exact (first.equation (site i) (live i early) v w).mp (all i early w).1
+      · rw [if_neg early]; have k : i-count<count := by omega; exact (second.equation (site (i-count)) (live (i-count) k) v w).mp (all (i-count) k w).2
+  rw [hm] at eq; use F; refine ⟨am,met,reg,ub,lb,eq,?_,?_⟩
+  · intro v; exact (eq (F.project v)).mp (MetricFrame.project_mem F v)
+  · intro few; have pos : 0<F.dim := by omega; have nz := MetricFrame.basis_nonzero F reg 0 pos; rw [am] at nz
+    exact ⟨nz,(eq (fun k => F.basis k 0)).mp (MetricFrame.basis_mem F 0 pos)⟩
+
+#axioms CartanBlock.point_frames.common_pair
+
+-- Compare a supported all-field period with the normalized geometric period on its class.
+-> CartanBlock.class_period_match (C : CartanBlock) (field cell : α → Prop) (physical residue : α → ℂ) (test : α → Vec C.weight → ℂ)
+    (beta : ℂ) (v : Vec C.p) (w : Vec C.q) : Prop :=
+  let phi := fun X => test X (fun k => complex.conj (C.vector v w k)) in
+  let term := fun X => complex.mul (physical X) (phi X) in let raw := fun X => complex.mul (residue X) (phi X) in
+  let z := complex.mul beta (cfam_sum.total cell raw) in
+  ∃ b : ℝ, cfam_abs field term b ∧ cfam_sum field term z ∧ cfam_abs cell term b ∧ cfam_sum cell term z
+
++ CartanBlock.class_period_frames (C : CartanBlock) (on : σ → Prop) (field cell : α → Prop) (physical residue : σ → α → ℂ)
+    (test : α → Vec C.weight → ℂ) (beta : ℂ)
+    (basis : ∀ X : α, ∀ u : Vec C.weight, test X u=csum C.weight (fun i => complex.mul (test X (fun k => cmat.id k i)) (u i)))
+    (sums : ∀ g, on g → ∀ u : Vec C.weight,
+      (∃ b : ℝ, cfam_abs field (fun X => complex.mul (physical g X) (test X u)) b) ∧
+      (∃ b : ℝ, cfam_abs cell (fun X => complex.mul (residue g X) (test X u)) b))
+    (support : ∀ g, on g → ∀ (phi : α → ℂ) (b : ℝ) (z : ℂ), let p := fun X => complex.mul (physical g X) (phi X) in
+      (cfam_abs field p b ∧ cfam_sum field p z) → (cfam_abs cell p b ∧ cfam_sum cell p z)) :
+    let M := fun g => C.period_matrix field (physical g) test complex.one in let R := fun g => C.period_matrix cell (residue g) test beta in
+    C.point_frames on (fun g i j => complex.sub (M g i j) (R g i j)) (fun g => C.class_period_match field cell (physical g) (residue g) test beta)
+  apply CartanBlock.point_frames.of_equation; intro g dg v w
+  set u := fun k => complex.conj (C.vector v w k) with hu; set phi := fun X => test X u with hp
+  set term := fun X => complex.mul (physical g X) (test X u) with ht; set raw := fun X => complex.mul (residue g X) (test X u) with hr
+  set x := cfam_sum.total field term with hx; set z := complex.mul beta (cfam_sum.total cell raw) with hz
+  have l := CartanBlock.period_matrix_value C field (physical g) test complex.one (fun a => (sums g dg a).1) (fun X _ => basis X) v w
+  have r := CartanBlock.period_matrix_value C cell (residue g) test beta (fun a => (sums g dg a).2) (fun X _ => basis X) v w
+  simp only [←hu,←ht,←hr,←hx,←hz,complex.one_mul] at l r
+  rw [theta_block.eval_sub,←l.2,←r.2]; unfold CartanBlock.class_period_match; simp only [←hu,←ht,←hr,←hz]
+  constructor
+  · intro same; obtain ⟨b,ab,sum,rest⟩ := same; have eq := cfam_sum.unique field term x z l.1 sum
+    rw [eq,complex.sub_self]
+  · intro zero; have eq := cfs.eq_of_sub_eq_zero _ _ zero; have id : x=z := by rw [←complex.conj_conj x,eq,complex.conj_conj]
+    obtain ⟨b,ab⟩ := (sums g dg u).1; simp only [←ht] at ab
+    have sum := l.1; rw [id] at sum
+    have restrict := support g dg phi b z; rw [hp,←ht] at restrict; have both := restrict ⟨ab,sum⟩
+    exact ⟨b,ab,sum,both.1,both.2⟩
+
+#axioms CartanBlock.class_period_frames
+
++ CartanBlock.class_period_match.signed (C : CartanBlock) (field cell : α → Prop) (physical residue : α → ℂ)
+    (test : α → Vec C.weight → ℂ) (beta line product : ℂ) (v : Vec C.p) (w : Vec C.q)
+    (same : C.class_period_match field cell physical residue test beta v w) :
+    let phi := fun X => test X (fun k => complex.conj (C.vector v w k)) in
+    let p := fun X => complex.mul (physical X) (phi X) in let r := fun X => complex.mul (residue X) (phi X) in
+    product=complex.conj (complex.mul (complex.mul line beta) (cfam_sum.total cell r)) →
+    ∃ (bound : ℝ) (z : ℂ), cfam_abs field p bound ∧ cfam_sum field p z ∧ cfam_abs cell p bound ∧ cfam_sum cell p z ∧
+      product=complex.conj (complex.mul line z)
+  intro point; unfold CartanBlock.class_period_match at same
+  obtain ⟨bound,ab,su,sub,local⟩ := same
+  use bound,complex.mul beta (cfam_sum.total cell (fun X => complex.mul (residue X) (test X (fun k => complex.conj (C.vector v w k)))))
+  rw [complex.mul_assoc] at point; exact ⟨ab,su,sub,local,point⟩
+
+#axioms CartanBlock.class_period_match.signed

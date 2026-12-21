@@ -1,0 +1,190 @@
+-- Two evaluations of a class delta, averaging either its input vector or its covector.
+import modular.stabilizer_period_balance
+import modular.compact_period_space
+
+-> ClassValueFrame.mean_input (W : ClassValueFrame) (c : ℕ) (rho : ℕ → Mat W.fiber W.fiber) (u : Vec W.fiber) : Vec W.fiber :=
+  fun j => csum.mean (W.aut c) (fun t => cmat.apply W.fiber (rho t) u j)
+
++ ClassValueFrame.period_mass_rows (W : ClassValueFrame) (rho : ℕ → ℕ → Mat W.fiber W.fiber) (pd : cmat.is_pd (W.classes*W.fiber) W.space.metric)
+    (c : ℕ) (here : c<W.classes) (u : Vec W.fiber) (K : Mat W.classes W.fiber) :
+    let mass := W.period_mass rho c u K in let avg := W.mean_input c (rho c) u in
+    mass=csum W.fiber (fun j => complex.mul (K c j) (avg j)) ∧
+    mass=csum W.fiber (fun j => complex.mul (W.average_row c (K c) (rho c) j) (u j))
+  set F := W.stabilizer_frame rho with hF; set v := fun t => cmat.apply W.fiber (rho c t) u with hv
+  have span := ClassValueFrame.stabilizer_span W rho pd; rw [←hF] at span
+  have eq : F.classes=W.classes ∧ F.fiber=W.fiber ∧ F.aut=W.aut := by rw [hF]; exact ⟨rfl,rfl,rfl⟩
+  have size : F.classes*F.fiber=F.space.ambient := by rw [eq.1,eq.2.1,span.ambient]
+  have mem := ClassValueFrame.stabilizer_delta W rho c u (pd := pd) (hc := here); rw [←hF,←hv] at mem
+  have same : F.delta c v=W.delta c v := by funext i; unfold ClassValueFrame.delta; rw [hF]; rfl
+  rw [←same] at mem
+  have pairing := ClassValueFrame.delta_pair F K c v (regular := span.regular) (size := by omega) (mem := mem)
+  rw [eq.1,eq.2.1,eq.2.2,ClassValueFrame.class_sum_point W c K v here] at pairing
+  unfold ClassValueFrame.period_mass; rw [←hF,←hv,pairing]; constructor
+  · unfold ClassValueFrame.stabilizer_pair ClassValueFrame.mean_input csum.mean
+    rw [hv,csum.swap (W.aut c) W.fiber,←csum.scale_left]; apply csum.congr; intro j jj; rw [csum.scale_left]; ring
+  · rw [hv,ClassValueFrame.stabilizer_pair_eq_average]
+
+-> ClassValueFrame.cartan_mass_matrix (W : ClassValueFrame) (c : ℕ) (rho : ℕ → Mat W.fiber W.fiber) (C : CartanBlock) (K : Mat W.classes W.fiber) : Mat C.p C.q :=
+  C.row_matrix (W.average_row c (K c) rho)
+
++ ClassValueFrame.period_row_mul (W : ClassValueFrame) (c : ℕ) (line beta : ℂ) (value : Vec W.fiber → ℂ) (j : ℕ) :
+    W.period_row c (complex.mul line beta) value c j=complex.mul (complex.conj line) (W.period_row c beta value c j)
+  have a : W.period_row c (complex.mul line beta) value c j=complex.conj (complex.mul (complex.mul line beta) (value (fun k => cmat.id k j))) := by rfl
+  have b : W.period_row c beta value c j=complex.conj (complex.mul beta (value (fun k => cmat.id k j))) := by rfl
+  rw [a,b,complex.mul_assoc,complex.conj_mul]
+
++ ClassValueFrame.cartan_period_mass (W : ClassValueFrame) (rho : ℕ → ℕ → Mat W.fiber W.fiber) (pd : cmat.is_pd (W.classes*W.fiber) W.space.metric)
+    (c : ℕ) (here : c<W.classes) (C : CartanBlock) (fiber : W.fiber=C.weight) (beta : ℂ) (value : Vec W.fiber → ℂ) :
+    let K := W.period_row c beta value in let A := W.cartan_mass_matrix c (rho c) C K in
+    ∀ (line : ℂ) (v : Vec C.p) (w : Vec C.q), let u := C.vector v w in
+    W.period_mass rho c u (W.period_row c (complex.mul line beta) value)=complex.mul (complex.conj line) (theta_block.eval C.p C.q A (theta_block.tensor v w))
+  intro line v w
+  set K := W.period_row c beta value with hK; set K0 := W.period_row c (complex.mul line beta) value with hK0; set u := C.vector v w with hu
+  have scaled : ∀ j : ℕ, K0 c j=complex.mul (complex.conj line) (K c j) := by intro j; rw [hK0,hK]; exact ClassValueFrame.period_row_mul W c line beta value j
+  have base := ClassValueFrame.period_mass_rows W rho (pd := pd) c (here := here) u K
+  have other := ClassValueFrame.period_mass_rows W rho (pd := pd) c (here := here) u K0
+  have mass : W.period_mass rho c u K0=complex.mul (complex.conj line) (W.period_mass rho c u K) := by
+    rw [other.1,base.1,←csum.scale_left]; apply csum.congr; intro j jj; rw [scaled]; ring
+  rw [mass,base.2,fiber,hu]; unfold ClassValueFrame.cartan_mass_matrix; rw [CartanBlock.row_vector]
+
++ ClassValueFrame.mean_input_of_fixed (W : ClassValueFrame) (c : ℕ) (rho : ℕ → Mat W.fiber W.fiber) (u : Vec W.fiber)
+    (pos : 0<W.aut c) (fixed : ∀ t<W.aut c, ∀ j<W.fiber, cmat.apply W.fiber (rho t) u j=u j) :
+    ∀ j<W.fiber, W.mean_input c rho u j=u j
+  intro j jj; unfold ClassValueFrame.mean_input csum.mean; exact csum.average_of_const (W.aut c) _ (u j) pos (by intro t tt; exact fixed t tt j jj)
+
++ theta_block.period_pair.signed_matrix (n m : ℕ) (A B : Mat n m) (phys ref : Vec n → Vec m → ℂ → Prop) (product : ℂ → Vec n → Vec m → ℂ)
+    (h : theta_block.period_pair n m A B phys ref product) (line : ℂ) (v w : ℕ → ℂ) :
+    product line v w=complex.mul (complex.conj line) (theta_block.eval n m B (theta_block.tensor v w))
+  set z := complex.conj (theta_block.eval n m B (theta_block.tensor v w)) with hz
+  have val := h.product_value line v w z ((h.reference_sum v w z).mpr (by rw [hz,complex.conj_conj]))
+  rw [←val,complex.conj_mul,hz,complex.conj_conj]
+
+-- The nullspace of a finite collection of rectangular readings has codimension at most count*m, including m=0.
++ theta_block.common_right_kernel (n m count : ℕ) (A : ℕ → Mat n m) (G : Mat n n) (pd : cmat.is_pd n G) :
+    ∃ F : MetricFrame, F.ambient=n ∧ F.metric=G ∧ F.regular ∧ F.dim≤n ∧ n≤F.dim+count*m ∧
+      ∀ v : Vec n, F.contains v ↔ ∀ a<count, ∀ w : Vec m, theta_block.eval n m (A a) (theta_block.tensor v w)=complex.zero
+  set rows := fun i b => A (b/m) i (b%m) with hr
+  set domain := fun b => b<count*m with hd
+  set zero := fun v b => period.synthesis n rows v b=complex.zero with hz
+  obtain ⟨I,sol⟩ := FunctionSamples.common_kernel (n := n) rows domain G pd zero (by intro b bb v; rw [hz])
+  set F := I.nullspace n rows G with hF
+  have size := sol.dimension; rw [←hF] at size
+  have bound := FunctionSamples.basis.size_le_readings (n := n) (m := count*m) I rows domain sol.basis (fun j i => rows i j) (by intro j jj; rw [hd] at jj; exact ⟨j,jj,by intro i ii; rfl⟩)
+  have read : ∀ (v : Vec n) (b : ℕ), period.synthesis n rows v b=period.synthesis n (A (b/m)) v (b%m) := by intro v b; unfold period.synthesis; rw [hr]
+  use F; refine ⟨(by rw [hF]; exact sol.ambient),(by rw [hF]; exact sol.metric),(by rw [hF]; exact sol.regular),(by omega),(by omega),?_⟩
+  intro v; have mem := sol.contains v; rw [←hF,hd,hz] at mem
+  constructor
+  · intro yes a aa; apply (theta_block.vanishes_on_right n m (A a) v).mpr; intro j jj
+    have mp : 0<m := by omega; have ix := div_mod_of_lt.nat j m jj
+    have d : (j+m*a)/m=a := by rw [add_mul_div.nat j a m mp,ix.1,zero_add.nat]
+    have r : (j+m*a)%m=j := by rw [add_mul_mod.nat j a m,ix.2]
+    have upper := mul_le_mul_right.nat m (a+1) count (by omega)
+    have z := (mem.mp yes) (j+m*a) (by nlinarith); rw [read,d,r] at z; exact z
+  · intro all; apply mem.mpr; intro b bb
+    have mp : 0<m := by by_contra no; have none : m=0 := by omega; rw [none,mul_zero.nat] at bb; omega
+    have aa := (div_lt_iff_lt_mul.nat b count m mp).mpr bb
+    rw [read]; exact (theta_block.vanishes_on_right n m (A (b/m)) v).mp (all (b/m) aa) (b%m) (mod_lt.nat b m mp)
+
+prop_structure theta_block.class_period_space (n m : ℕ) (G : Mat n n) (F : MetricFrame) (point : Vec n → Vec m → Prop) (phys ref : Vec n → Vec m → ℂ → Prop) (product mass : ℂ → Vec n → Vec m → ℂ) :=
+  ambient : F.ambient=n
+  metric : F.metric=G
+  regular : F.regular
+  dimension : F.dim≤n ∧ n≤F.dim+3*m
+  contains : ∀ v : Vec n, F.contains v ↔ ∀ w : Vec m, point v w ∧ (∃ z : ℂ, phys v w z ∧ ref v w z) ∧ (∀ line : ℂ, mass line v w=product line v w)
+  project : ∀ (v : Vec n) (w : Vec m), let u := F.project v in point u w ∧ ∃ z : ℂ, phys u w z ∧ ref u w z ∧ ∀ line : ℂ, mass line u w=complex.conj (complex.mul line z)
+  first : 3*m<n → let u := fun k => F.basis k 0 in (∃ k<n, u k≠complex.zero) ∧ ∀ w : Vec m, point u w ∧ (∃ z : ℂ, phys u w z ∧ ref u w z) ∧ (∀ line : ℂ, mass line u w=product line u w)
+
++ theta_block.period_pair.class_point_space (n m : ℕ) (A B : Mat n m) (phys ref : Vec n → Vec m → ℂ → Prop) (product mass : ℂ → Vec n → Vec m → ℂ)
+    (pair : theta_block.period_pair n m A B phys ref product) (M R : Mat n m) (point : Vec n → Vec m → Prop) (G : Mat n n) (pd : cmat.is_pd n G)
+    (read : ∀ line v w, mass line v w=complex.mul (complex.conj line) (theta_block.eval n m M (theta_block.tensor v w)))
+    (site : ∀ v w, point v w ↔ theta_block.eval n m R (theta_block.tensor v w)=complex.zero) :
+    ∃ F : MetricFrame, theta_block.class_period_space n m G F point phys ref product mass
+  set gap := fun i j => complex.sub (A i j) (B i j) with hg
+  set diff := fun i j => complex.sub (M i j) (B i j) with hd
+  set tests := fun a => if a=0 then R else if a=1 then gap else diff with ht
+  obtain ⟨F,amb,metric,reg,upper,lower,ker⟩ := theta_block.common_right_kernel n m 3 tests G pd
+  have zero : tests 0=R := by rw [ht]; rfl
+  have one : tests 1=gap := by rw [ht]; rfl
+  have two : tests 2=diff := by rw [ht]; rfl
+  have periods : ∀ v w : ℕ → ℂ, theta_block.eval n m gap (theta_block.tensor v w)=complex.zero ↔ ∃ z : ℂ, phys v w z ∧ ref v w z
+    intro v w; rw [hg,theta_block.eval_sub]; constructor
+    · intro eq; set z := complex.conj (theta_block.eval n m A (theta_block.tensor v w)) with hz
+      have right : complex.conj z=theta_block.eval n m B (theta_block.tensor v w) := by rw [hz,complex.conj_conj]; exact cfs.eq_of_sub_eq_zero _ _ eq
+      use z; exact ⟨(pair.physical_sum v w z).mpr (by rw [hz,complex.conj_conj]),(pair.reference_sum v w z).mpr right⟩
+    · intro common; obtain ⟨z,p,r⟩ := common; rw [←(pair.physical_sum v w z).mp p,←(pair.reference_sum v w z).mp r,complex.sub_self]
+  have masses : ∀ v w : ℕ → ℂ, theta_block.eval n m diff (theta_block.tensor v w)=complex.zero ↔ ∀ line : ℂ, mass line v w=product line v w
+    intro v w; rw [hd,theta_block.eval_sub]
+    have signed : ∀ line : ℂ, product line v w=complex.mul (complex.conj line) (theta_block.eval n m B (theta_block.tensor v w)) := by
+      intro line; exact theta_block.period_pair.signed_matrix n m A B phys ref product (h := pair) line v w
+    constructor
+    · intro vanish line; rw [read,signed,cfs.eq_of_sub_eq_zero _ _ vanish]
+    · intro all; have e := all complex.one; rw [read,signed,complex.conj_one,complex.one_mul,complex.one_mul] at e; rw [e,complex.sub_self]
+  have mem : ∀ v : Vec n, F.contains v ↔ ∀ w : Vec m, point v w ∧ (∃ z : ℂ, phys v w z ∧ ref v w z) ∧ (∀ line : ℂ, mass line v w=product line v w)
+    intro v; constructor
+    · intro yes w; have all := (ker v).mp yes
+      have a := all 0 (by decide) w; have b := all 1 (by decide) w; have c := all 2 (by decide) w
+      rw [zero] at a; rw [one] at b; rw [two] at c; exact ⟨(site v w).mpr a,(periods v w).mp b,(masses v w).mp c⟩
+    · intro ok; apply (ker v).mpr; intro a aa w; obtain ⟨pt,z,match0⟩ := ok w
+      by_cases a0 : a=0; (rw [a0,zero]; exact (site v w).mp pt)
+      by_cases a1 : a=1; (rw [a1,one]; exact (periods v w).mpr z)
+      have a2 : a=2 := by omega; rw [a2,two]; exact (masses v w).mpr match0
+  use F; refine ⟨amb,metric,reg,⟨upper,lower⟩,mem,?_,?_⟩
+  · intro v w; obtain ⟨pt,common,eq⟩ := (mem (F.project v)).mp (MetricFrame.project_mem F v) w
+    obtain ⟨z,p,r⟩ := common; exact ⟨pt,z,p,r,fun line => by rw [eq line,←pair.product_value line (F.project v) w z r]⟩
+  · intro large; have live : 0<F.dim := by omega
+    have nz := MetricFrame.basis_nonzero F reg 0 live; rw [amb] at nz
+    exact ⟨nz,(mem (fun k => F.basis k 0)).mp (MetricFrame.basis_mem F 0 live)⟩
+
++ theta_block.class_period_space.point_congr (n m : ℕ) (G : Mat n n) (F : MetricFrame) (point region : Vec n → Vec m → Prop)
+    (phys ref : Vec n → Vec m → ℂ → Prop) (product mass : ℂ → Vec n → Vec m → ℂ)
+    (space : theta_block.class_period_space n m G F point phys ref product mass) (same : ∀ v w, point v w ↔ region v w) :
+    theta_block.class_period_space n m G F region phys ref product mass
+  refine ⟨space.ambient,space.metric,space.regular,space.dimension,?_,?_,?_⟩
+  · intro v; rw [space.contains v]; constructor
+    · intro all w; have h := all w; exact ⟨(same v w).mp h.1,h.2⟩
+    · intro all w; have h := all w; exact ⟨(same v w).mpr h.1,h.2⟩
+  · intro v w; have h := space.project v w; exact ⟨(same (F.project v) w).mp h.1,h.2⟩
+  · intro bound; obtain ⟨nz,holds⟩ := space.first bound; refine ⟨nz,?_⟩; intro w
+    have h := holds w; exact ⟨(same (fun i => F.basis i 0) w).mp h.1,h.2⟩
+
+-- Read the reference matrix on the original input. The bounded grid need not be invariant.
++ CartanBlock.integrated_reference_reading (C : CartanBlock) (dom : α → Prop) (wt : α → ℂ) (test : α → Vec C.weight → ℂ) (beta : ℂ) (B : Mat C.p C.q) :
+    let term := fun z X => complex.mul (wt X) (test X z) in let value := fun z => cfam_sum.total dom (term z) in
+    (∀ z : Vec C.weight, cfam_sum dom (term z) (value z)) →
+    (∀ X, dom X → ∀ z : Vec C.weight, test X z=csum C.weight (fun k => complex.mul (test X (fun l => cmat.id l k)) (z k))) →
+    (∀ (v w : ℕ → ℂ) (z : ℂ), cfam_sum dom (fun X => complex.mul (complex.mul beta (wt X)) (test X (fun k => complex.conj (C.vector v w k)))) z ↔ complex.conj z=theta_block.eval C.p C.q B (theta_block.tensor v w)) →
+    ∀ v w : ℕ → ℂ, csum C.weight (fun j => complex.mul (complex.conj (complex.mul beta (value (fun k => cmat.id k j)))) (C.vector v w j))=theta_block.eval C.p C.q B (theta_block.tensor v w)
+  set term := fun z X => complex.mul (wt X) (test X z) with ht; set value := fun z => cfam_sum.total dom (term z) with hv
+  intro sums basis ref v w
+  have sum : ∀ z : Vec C.weight, cfam_sum dom (term z) (value z) := by intro z; rw [hv,ht]; exact sums z
+  have linear : ∀ z : Vec C.weight, value z=csum C.weight (fun j => complex.mul (value (fun k => cmat.id k j)) (z j))
+    intro z; apply cfam_sum.basis_values (v := z) (P := dom) (f := fun X u => term u X) (sums := sum)
+    intro X inside u; rw [ht,basis X inside u,←csum.scale_left]; apply csum.congr; intro k kk; ring
+  set u := fun k => complex.conj (C.vector v w k) with hu
+  have scaled := cfam_sum.const_mul dom (term u) (value u) beta (sum u)
+  have refsum := cfam_sum.congr dom dom (fun X => complex.mul beta (term u X)) (fun X => complex.mul (complex.mul beta (wt X)) (test X u)) (complex.mul beta (value u)) (by intro X; rfl) (by intro X mem; rw [ht,complex.mul_assoc]) scaled
+  rw [hu] at refsum; have reading := (ref v w _).mp refsum
+  have raw := CartanBlock.conjugate_reading C beta value linear v w
+  rw [raw,hv,ht] at reading; exact reading
+
++ ClassValueFrame.mean_input_defect (W : ClassValueFrame) (rho : ℕ → ℕ → Mat W.fiber W.fiber) (pd : cmat.is_pd (W.classes*W.fiber) W.space.metric)
+    (c : ℕ) (here : c<W.classes) (u : Vec W.fiber) (K : Mat W.classes W.fiber) (raw : ℂ)
+    (reading : csum W.fiber (fun j => complex.mul (K c j) (u j))=raw) :
+    let avg := W.mean_input c (rho c) u in
+    complex.sub (W.period_mass rho c u K) raw=csum W.fiber (fun j => complex.mul (K c j) (complex.sub (avg j) (u j))) ∧
+    ((∀ j<W.fiber, avg j=u j) → W.period_mass rho c u K=raw)
+  have mass := ClassValueFrame.period_mass_rows W rho (pd := pd) c (here := here) u K
+  rw [mass.1,←reading]; constructor
+  · rw [←csum.sub]; apply csum.congr; intro j jj; ring
+  · intro fixed; apply csum.congr; intro j jj; rw [fixed j jj]
+
++ ClassValueFrame.signed_input_defect (W : ClassValueFrame) (rho : ℕ → ℕ → Mat W.fiber W.fiber) (pd : cmat.is_pd (W.classes*W.fiber) W.space.metric)
+    (c : ℕ) (here : c<W.classes) (u : Vec W.fiber) (value : Vec W.fiber → ℂ) (beta line raw : ℂ)
+    (reading : csum W.fiber (fun j => complex.mul (complex.conj (complex.mul beta (value (fun k => cmat.id k j)))) (u j))=raw) :
+    let K := W.period_row c (complex.mul line beta) value in let avg := W.mean_input c (rho c) u in let z := complex.mul (complex.conj line) raw in
+    complex.sub (W.period_mass rho c u K) z=csum W.fiber (fun j => complex.mul (K c j) (complex.sub (avg j) (u j))) ∧
+    ((∀ j<W.fiber, avg j=u j) → W.period_mass rho c u K=z)
+  apply ClassValueFrame.mean_input_defect (pd := pd) (here := here)
+  rw [←reading,←csum.scale_left]; apply csum.congr; intro j jj
+  have base : W.period_row c beta value c j=complex.conj (complex.mul beta (value (fun k => cmat.id k j))) := by rfl
+  rw [ClassValueFrame.period_row_mul W c line beta value j,base]; ring

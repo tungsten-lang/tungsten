@@ -1,0 +1,58 @@
+-- A class period and the contribution excluded by its local integrality tests.
+import modular.family_total_support
+import modular.fractional_grid_stabilizer
+import analysis.family_sum_multiples
+
++ cfam_sum.scaled_total (D : α → Prop) (f : α → ℂ) (c s : ℂ) (sum : cfam_sum D (fun x => complex.mul c (f x)) s) :
+    complex.mul c (cfam_sum.total D f)=s
+  by_cases zero : c=complex.zero
+  · rw [zero,complex.zero_mul]; exact (cfam_sum.zero_of_zero_terms D _ s sum (by intro x dx; rw [zero,complex.zero_mul])).symm
+  · have raw := cfam_sum.const_mul D (fun x => complex.mul c (f x)) s (complex.inv c) sum
+    have inv : complex.mul (complex.inv c) c=complex.one := by rw [complex.mul_comm]; exact complex.mul_inv_cancel c zero
+    have cancel : (fun x => complex.mul (complex.inv c) (complex.mul c (f x)))=f := by funext x; rw [←complex.mul_assoc,inv,complex.one_mul]
+    rw [cancel] at raw
+    have total : cfam_sum.total D f=complex.mul (complex.inv c) s := by unfold cfam_sum.total; exact cfam_sum.unique D f _ _ (choice.spec (fun z => cfam_sum D f z) ⟨complex.mul (complex.inv c) s,raw⟩) raw
+    rw [total,←complex.mul_assoc,complex.mul_inv_cancel c zero,complex.one_mul]
+
++ cfam_sum.signed_cut_total (D C test : α → Prop) (f : α → ℂ) (beta line z : ℂ) (b : ℝ)
+    (sub : ∀ x, C x → D x) (local : ∀ x, D x → (C x ↔ test x)) :
+    let term := fun x => complex.mul beta (f x) in let tail := fun x => D x ∧ ¬test x in
+    let cell := complex.conj (complex.mul (complex.mul line beta) (cfam_sum.total C f)) in
+    let error := complex.conj (complex.mul line (cfam_sum.total tail term)) in
+    cfam_abs D term b → cfam_sum D term z →
+    cfam_abs tail term b ∧ cfam_sum tail term (cfam_sum.total tail term) ∧
+      complex.conj (complex.mul line z)=complex.add cell error ∧ (complex.conj (complex.mul line z)=cell ↔ error=complex.zero)
+  set term := fun x => complex.mul beta (f x) with ht; set tail := fun x => D x ∧ ¬test x with htail
+  set cell := complex.conj (complex.mul (complex.mul line beta) (cfam_sum.total C f)) with hc
+  set error := complex.conj (complex.mul line (cfam_sum.total tail term)) with he
+  intro abs sum
+  have cover : ∀ x, (C x ∨ tail x) ↔ D x
+    intro x; rw [htail]; constructor
+    · intro either; obtain yes | no := either; exact sub x yes; exact no.1
+    · intro dx; by_cases hit : test x; (left; exact (local x dx).mpr hit); (right; exact ⟨dx,hit⟩)
+  have apart : ∀ x, ¬(C x ∧ tail x) := by intro x both; have no := both.2; rw [htail] at no; exact no.2 ((local x no.1).mp both.1)
+  obtain ⟨abtail,st,parts⟩ := cfam_sum.total_of_partition D C tail term b abs cover apart
+  have ab := cfam_abs.subset D C term b sub abs
+  have cs := cfam_abs.has_total C term b ab
+  have scaled := cfam_sum.scaled_total C f beta (cfam_sum.total C term) (by rw [ht] at cs ⊢; exact cs)
+  have full := cfam_sum.unique D term _ _ sum (cfam_abs.has_total D term b abs)
+  have result : complex.conj (complex.mul line z)=complex.add cell error
+    rw [full,parts,←scaled,hc,he,←complex.conj_add]; congr 1; ring
+  refine ⟨abtail,st,result,?_⟩; rw [result]; constructor
+  · intro eq; have identity : complex.sub (complex.add cell error) cell=error := by ring
+    rw [eq,complex.sub_self] at identity; exact identity.symm
+  · intro zero; rw [zero,complex.add_zero]
+
+#axioms cfam_sum.scaled_total
+#axioms cfam_sum.signed_cut_total
+
++ cfam_sum.abs_sum_support_congr (P Q : α → Prop) (f : α → ℂ) (b : ℝ) (z : ℂ) (same : ∀ x, f x≠complex.zero → (P x ↔ Q x)) :
+    (cfam_abs P f b ∧ cfam_sum P f z) ↔ (cfam_abs Q f b ∧ cfam_sum Q f z)
+  set common := fun x => P x ∧ Q x with hc
+  have left := cfam_sum.support_iff P common f b z (by intro x hit; rw [hc] at hit; exact hit.1)
+    (by intro x px off; by_contra nz; apply off; rw [hc]; exact ⟨px,(same x nz).mp px⟩)
+  have right := cfam_sum.support_iff Q common f b z (by intro x hit; rw [hc] at hit; exact hit.2)
+    (by intro x qx off; by_contra nz; apply off; rw [hc]; exact ⟨(same x nz).mpr qx,qx⟩)
+  rw [left,right]
+
+#axioms cfam_sum.abs_sum_support_congr

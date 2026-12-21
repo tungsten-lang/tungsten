@@ -1,0 +1,99 @@
+-- Continuous extension of the finite Heisenberg action in its
+-- center. One precision works for every represented argument.
+import modular.finite_cm_stability
+import modular.cm_weil_finite_cocycle
+
++ finlim.translate (d N m : ℕ) (field : ctp.field_ok d N)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.vector d N m X) (T : ((ℂ → ℝ) → ℕ → ℂ)) (rt : csdr.rep_pt d N m T) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ k : ℕ, ∀ z, csdr.rep_pt d N m z →
+      cm_adelic.heisenberg d N m (X n) (cm_adelic.vacuum_translate d N m T) z=
+      cm_adelic.heisenberg d N m (X (n+k)) (cm_adelic.vacuum_translate d N m T) z
+  obtain ⟨A,g⟩ := finlim.bilinear d N m field X h T rt
+  obtain ⟨B,l⟩ := finlim.vacuum d N m field _ (finlim.shift d N m field X h T rt)
+  refine ⟨A+B,?_⟩; intro n hn k z rz
+  have r := finlim.rep d N m X h
+  rw [cwfc.heis_vt d N m field (X n) T z (r n) rt rz,cwfc.heis_vt d N m field (X (n+k)) T z (r (n+k)) rt rz]
+  rw [g n (by omega) k,(l n (by omega) k).2]
+
++ finlim.distribute (d N m : ℕ) (field : ctp.field_ok d N)
+    (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (p : ℕ) (a : ℕ → ℂ) (T : ℕ → ((ℂ → ℝ) → ℕ → ℂ))
+    (comb : ∀ z, csdr.rep_pt d N m z → F z=cwfc.comb d N m p a T z)
+    (x z : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) (rz : csdr.rep_pt d N m z) :
+    cm_adelic.heisenberg d N m x F z=
+      csum p (fun i => complex.mul (a i) (cm_adelic.heisenberg d N m x (cm_adelic.vacuum_translate d N m (T i)) z))
+  rw [ccpa.heis_apply,comb _ (csdr.rep_pt_shift d N m field z x rz rx),cwfc.comb_def,←csum.scale_left]
+  apply csum.congr; intro i hi; rw [ccpa.heis_apply]; ring
+
++ finlim.heisenberg (d N m : ℕ) (field : ctp.field_ok d N) (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ))
+    (h : finlim.vector d N m X) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (f : cwfc.fin d N m F) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ k : ℕ, ∀ z, csdr.rep_pt d N m z →
+      ctd.fin_heis d N m (X n) F z=ctd.fin_heis d N m (X (n+k)) F z
+  obtain ⟨p,a,T,rep,comb⟩ := f
+  obtain ⟨A,g⟩ := finlim.vacuum d N m field X h
+  have each : ∀ i<p, ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ k : ℕ, ∀ z, csdr.rep_pt d N m z →
+      cm_adelic.heisenberg d N m (X n) (cm_adelic.vacuum_translate d N m (T i)) z=
+      cm_adelic.heisenberg d N m (X (n+k)) (cm_adelic.vacuum_translate d N m (T i)) z
+    intro i hi; exact finlim.translate d N m field X h (T i) (rep i hi)
+  obtain ⟨B,l⟩ := finlim.threshold p (fun i n => ∀ k : ℕ, ∀ z, csdr.rep_pt d N m z → cm_adelic.heisenberg d N m (X n) (cm_adelic.vacuum_translate d N m (T i)) z=cm_adelic.heisenberg d N m (X (n+k)) (cm_adelic.vacuum_translate d N m (T i)) z) each
+  refine ⟨A+B,?_⟩; intro n hn k z rz
+  have r := finlim.rep d N m X h
+  unfold ctd.fin_heis
+  rw [(g n (by omega) k).1,finlim.distribute d N m field F p a T comb (X n) z (r n) rz,finlim.distribute d N m field F p a T comb (X (n+k)) z (r (n+k)) rz]
+  congr 1; apply csum.congr; intro i hi
+  rw [l n (by omega) i hi k z rz]
+
+-- The stable action is independent of the choice of Cauchy sequence.
+-- Interleave two names of the same point and compare adjacent terms.
+-> finlim.weave (x y : ℕ → α) (n : ℕ) : α := if n%2=0 then x (n/2) else y (n/2)
+
++ finlim.join (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (x y : ℕ → ℂ) (a : finlim.cauchy w x)
+    (b : finlim.cauchy w y) (eq : finlim.same w x y) :
+    finlim.cauchy w (finlim.weave x y)
+  intro e pos
+  obtain ⟨A,f⟩ := a e pos; obtain ⟨B,g⟩ := b e pos; obtain ⟨C,l⟩ := eq e pos
+  refine ⟨2*(A+B+C),?_⟩; intro n m hn hm
+  unfold finlim.weave
+  by_cases i : n%2=0
+  · rw [if_pos i]; by_cases j : m%2=0
+    · rw [if_pos j]; exact f _ _ (by omega) (by omega)
+    · rw [if_neg j]; exact l _ _ (by omega) (by omega)
+  rw [if_neg i]; by_cases j : m%2=0
+  · rw [if_pos j,finlim.flip p w pw (x (m/2)) (y (n/2))]
+    exact l _ _ (by omega) (by omega)
+  · rw [if_neg j]; exact g _ _ (by omega) (by omega)
+
++ finlim.interleave (d N m : ℕ) (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.vector d N m X)
+    (y : finlim.vector d N m Y) (eq : ∀ w, cfin_place w → ∀ i<m, finlim.same w (fun n => X n w i) (fun n => Y n w i)) :
+    finlim.vector d N m (finlim.weave X Y)
+  intro i hi
+  obtain ⟨A,g⟩ := (x i hi).restricted; obtain ⟨B,l⟩ := (y i hi).restricted
+  refine ⟨?_,?_,A+B,?_⟩
+  · intro n; unfold finlim.weave; by_cases e : n%2=0
+    · rw [if_pos e]; exact (x i hi).rep (n/2)
+    · rw [if_neg e]; exact (y i hi).rep (n/2)
+  · intro p w pw
+    have h : (fun n => finlim.weave X Y n w i)=finlim.weave (fun n => X n w i) (fun n => Y n w i)
+      funext n; unfold finlim.weave; by_cases e : n%2=0
+      · simp only [if_pos e]
+      · simp only [if_neg e]
+    rw [h]
+    exact finlim.join p w pw _ _ ((x i hi).at_place p w pw) ((y i hi).at_place p w pw) (eq w ⟨p,pw⟩ i hi)
+  · intro p w pw hp n; unfold finlim.weave; by_cases e : n%2=0
+    · rw [if_pos e]; exact g p w pw (by omega) (n/2)
+    · rw [if_neg e]; exact l p w pw (by omega) (n/2)
+
++ finlim.independent (d N m : ℕ) (field : ctp.field_ok d N) (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ))
+    (x : finlim.vector d N m X) (y : finlim.vector d N m Y)
+    (eq : ∀ w, cfin_place w → ∀ i<m, finlim.same w (fun n => X n w i) (fun n => Y n w i))
+    (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (f : cwfc.fin d N m F) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ z, csdr.rep_pt d N m z →
+      ctd.fin_heis d N m (X n) F z=ctd.fin_heis d N m (Y n) F z
+  obtain ⟨K,l⟩ := finlim.heisenberg d N m field _ (finlim.interleave d N m X Y x y eq) F f
+  refine ⟨K,?_⟩; intro n hn z rz
+  have h := l (2*n) (by omega) 1 z rz
+  have a : (2*n)%2=0 := by omega
+  have b : (2*n+1)%2≠0 := by omega
+  have c : (2*n)/2=n := by omega
+  have e : (2*n+1)/2=n := by omega
+  unfold finlim.weave at h; rw [if_pos a,if_neg b,c,e] at h
+  exact h

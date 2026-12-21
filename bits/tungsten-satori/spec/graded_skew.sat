@@ -1,0 +1,11 @@
+import modular.graded_skew
+
+#axioms cuwa.strict.above
+#axioms cuwa.above.strict
+#axioms cuwa.skew.test
+#axioms cuwa.undo
+#axioms cuwa.decode.strict
+#axioms cuwa.decode.skew
+#axioms cuwa.decode.encode
+#axioms cuwa.point.rational
+#axioms cuwa.point.parameter

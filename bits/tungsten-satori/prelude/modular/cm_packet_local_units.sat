@@ -1,0 +1,117 @@
+-- Finite-place values of the vacuum, the Heisenberg action, and the normalized split Fourier packet.
+import modular.cm_fourier_inversion
+import modular.cm_vacuum_block_product
+
++ cm_finite_phase.padic_unit (d N p : ℕ) (ok : ctp.field_ok d N) (w : ℂ → ℝ) (pw : cpadic_place p w) (X : (ℂ → ℝ) → ℂ)
+    (family : cm_finite_phase.family (cm_field d N) X) : w (cm_finite_phase.char d N X)=1
+  obtain ⟨a,rep⟩ := cm_finite_phase.family.rep d N ok.prime ok.d4 ok.N1_pos ok.not_dvd X family
+  rw [cm_finite_phase.of_rep d N ok.prime ok.d4 ok.N1_pos ok.not_dvd X a rep]
+  exact cfi.v_e_crat p w pw _ (cm_trace.rational d N ok.prime ok.d4 ok.N1_pos ok.not_dvd a rep.1)
+
++ cm_adelic.vacuum_padic_value (d N n p : ℕ) (ok : ctp.field_ok d N) (w : ℂ → ℝ) (pw : cpadic_place p w) (x : (ℂ → ℝ) → ℕ → ℂ)
+    (fx : ∀ i<n, cm_finite_phase.family (cm_field d N) (fun v => x v i)) :
+    w (cm_adelic.vacuum d N n x)=(if cm_adelic.integral_at cfin_place n x then 1 else 0)
+  have k := cm_int.to_cm_field d N _ (cm_int.of_quad_int d N ok.d4 ok.N1_pos _ (quad_int.c0_mem d))
+  have family := cm_adelic.argument_family d N n ok.prime ok.d4 ok.N1_pos ok.not_dvd _ k x x fx fx
+  rw [cm_adelic.vacuum_eq]; by_cases inside : cm_adelic.integral_at cfin_place n x
+  · rw [if_pos inside,if_pos inside]; exact cm_finite_phase.padic_unit d N p ok w pw _ family
+  · rw [if_neg inside,if_neg inside,cpadic_place.zero p w pw]
+
++ FiniteVacuumPacket.act_padic_bound (F : FiniteVacuumPacket) (d N p : ℕ) (ok : ctp.field_ok d N) (w : ℂ → ℝ) (pw : cpadic_place p w) (B : ℝ)
+    (bp : 0≤B) (coeff : ∀ h<F.terms, w (F.coefficient h)≤B)
+    (center : ∀ h<F.terms, ∀ i<F.coordinates, cm_finite_phase.family (cm_field d N) (fun v => F.center h v i))
+    (x : (ℂ → ℝ) → ℕ → ℂ) (fx : ∀ i<F.coordinates, cm_finite_phase.family (cm_field d N) (fun v => x v i)) :
+    w (F.act d N (cm_adelic.vacuum d N F.coordinates) x)≤B
+  have fld := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  unfold FiniteVacuumPacket.act; apply cpadic_place.csum_le p w pw F.terms _ B bp; intro h hh
+  have linear := cm_adelic.argument_family d N F.coordinates ok.prime ok.d4 ok.N1_pos ok.not_dvd complex.one fld.1.2.1 _ _ (center h hh) fx
+  have shifted : ∀ i<F.coordinates, cm_finite_phase.family (cm_field d N) (fun v => cm_adelic.shift x (F.center h) v i)
+    intro i ii; exact cm_finite_phase.family.add _ fld _ _ (fx i ii) (center h hh i ii)
+  have vac := cm_adelic.vacuum_padic_value d N F.coordinates p ok w pw _ shifted
+  unfold cm_adelic.heisenberg cm_adelic.bicharacter; rw [cpadic_place.mul p w pw,cpadic_place.mul p w pw,cm_finite_phase.padic_unit d N p ok w pw _ linear,vac]
+  by_cases hit : cm_adelic.integral_at cfin_place F.coordinates (cm_adelic.shift x (F.center h))
+  · rw [if_pos hit]; have bound := coeff h hh; nlinarith
+  · rw [if_neg hit]; nlinarith
+
+-- Local additive characters of CM entries at a split place are units at every finite place.
++ cm_split.modulate_padic_unit (d N p l : ℕ) (ok : ctp.field_ok d N) (v w : ℂ → ℝ) (pv : cpadic_place p v) (lw : cpadic_place l w)
+    (sp : p%(N*d)=1) (r : ℕ) (x : ℂ) (ex : cm_field d N x) : w (padic_phase.modulate p v r x)=1
+  set E := cm_field d N with hE; have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at field
+  have digits : ∀ y : ℂ, E y → v y≤1 → ∃ t<p, v (complex.sub y (complex.of_real (t : ℝ)))≤v (complex.of_real (p : ℝ))
+    intro y ey iy; rw [cm_prime_ideal.val_p_eq p v pv]; rw [hE] at ey
+    exact cm_split.local_digit d N p v ok.prime ok.d4 ok.N1_pos ok.not_dvd sp pv y ey iy
+  have near := padic_phase.exists_near p v E pv field digits
+  have positive := pv.1.1
+  have member := field.1.2.2.2.2 _ _ (field.2 _ (csubfield.of_nat_mem E field p) (complex.of_real_nat_ne_zero p (by omega))) (field.1.2.2.2.2 _ _ (csubfield.of_nat_mem E field r) ex)
+  obtain ⟨a,ha⟩ := near _ member; unfold padic_phase.modulate; rw [padic_phase.char_of_near p v pv _ a ha]
+  exact cfi.v_e_crat l w lw a ha.1.1
+
++ cprod_c.normalized_padic (l n : ℕ) (w : ℂ → ℝ) (lw : cpadic_place l w) (R : ℕ → ℕ) (f : ℕ → ℂ)
+    (unit : ∀ i<n, w (complex.mul (ccm_box.den (R i)) (f i))=1) :
+    w (complex.mul (ccm_box.den (prod_below n R)) (cprod_c n f))=1
+  induction n with base k ih good
+  · rw [prod_below_zero,cprod_c.zero_eq,complex.mul_one]; exact cpadic_place.one l w lw
+  · rw [succ_eq_add_one.nat,prod_below_succ,cprod_c.succ_eq]
+    have mul : ∀ a b : ℕ, ccm_box.den (a*b)=complex.mul (ccm_box.den a) (ccm_box.den b) := by intro a b; unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]
+    rw [mul]; have align : ∀ a b c d : ℂ, complex.mul (complex.mul a b) (complex.mul c d)=complex.mul (complex.mul a c) (complex.mul b d) := by intro a b c d; ring
+    rw [align,cpadic_place.mul l w lw,ih (by intro t tt; exact good t (by omega)),good k (by omega)]; ring
+
++ SplitPrincipalPlaces.frequency_coefficient_padic (V : SplitPrincipalPlaces) (d N m l : ℕ) (piG : ℂ) (ok : ctp.field_ok d N) (split : V.at_split d N piG) (w : ℂ → ℝ) (lw : cpadic_place l w)
+    (c : ℕ → ℂ) (ec : ∀ i<m, cm_field d N (c i)) (h : ℕ) : w (complex.mul (ccm_box.den (V.frequency_count m)) (V.frequency_coefficient m c h))=1
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  unfold SplitPrincipalPlaces.frequency_count SplitPrincipalPlaces.frequency_coefficient
+  apply cprod_c.normalized_padic l _ w lw; intro t tt
+  have mp : 0<m := by by_contra no; have zero : m=0 := by omega; rw [zero,mul_zero.nat] at tt; omega
+  have kk := (div_lt_iff_lt_mul.nat t V.count m mp).mpr tt; have pv := split.valid (t/m) kk
+  have wp := pv.1.1; unfold SplitPrincipalPlaces.frequency_radix
+  rw [←complex.mul_assoc,complex.mul_inv_cancel (ccm_box.den (V.prime (t/m))) (ccm_box.den_ne_zero (V.prime (t/m)) (by omega)),complex.one_mul]
+  exact cm_split.modulate_padic_unit d N (V.prime (t/m)) l ok (V.place (t/m)) w pv lw (split.split _ kk) _ _ (field.1.2.2.2.1 _ (ec _ (mod_lt.nat t m mp)))
+
++ cpadic_place.prod_below_units (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (n : ℕ) (R : ℕ → ℕ)
+    (units : ∀ i<n, w (ccm_box.den (R i))=1) : w (ccm_box.den (prod_below n R))=1
+  induction n with base k ih good
+  · rw [prod_below_zero]; exact cpadic_place.one p w pw
+  · rw [succ_eq_add_one.nat,prod_below_succ]; have prod : ∀ a b : ℕ, ccm_box.den (a*b)=complex.mul (ccm_box.den a) (ccm_box.den b) := by intro a b; unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]
+    rw [prod,cpadic_place.mul p w pw,ih (by intro t tt; exact good t (by omega)),good k (by omega)]; ring
+
++ SplitPrincipalPlaces.frequency_count_unit_away (V : SplitPrincipalPlaces) (m D p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (away : ¬(p∣D)) (pos : ∀ k<V.count, 0<V.prime k) (den : ∀ k<V.count, (V.prime k)∣D) :
+    w (ccm_box.den (V.frequency_count m))=1
+  unfold SplitPrincipalPlaces.frequency_count; apply cpadic_place.prod_below_units p w pw; intro t tt
+  have mp : 0<m := by by_contra no; have zero : m=0 := by omega; rw [zero,mul_zero.nat] at tt; omega
+  have kk := (div_lt_iff_lt_mul.nat t V.count m mp).mpr tt; unfold SplitPrincipalPlaces.frequency_radix ccm_box.den
+  apply cpadic_place.nat_unit p w pw _ (pos _ kk); intro div
+  exact away (dvd.trans_nat p (V.prime (t/m)) D (by have h := pw.1.1; omega) (pos _ kk) div (den _ kk))
+
+-- Clearing the actual number of split Fourier modes makes the chosen packet either zero or a unit at every finite place.
++ SplitPrincipalPlaces.adelic_packet_padic (V : SplitPrincipalPlaces) (N0 d s m : ℕ) (piG : ℂ) (par : cm_params N0 d) (split : V.at_split d (cm_N1 N0 s) piG)
+    (distinct : ∀ i<V.count, ∀ j<V.count, cnf_same (cm_field d (cm_N1 N0 s)) (V.place i) (V.place j) → i=j)
+    (D : ℕ) (dp : 1≤D) (multiple : ∀ k<V.count, (V.prime k)∣D)
+    (c : ℕ → ℂ) (ec : ∀ i<m, cm_field d (cm_N1 N0 s) (c i)) (z : (ℂ → ℝ) → ℕ → ℂ) (fz : ∀ i<m, cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (fun v => z v i)) :
+    let N := cm_N1 N0 s in let F := V.adelic_packet d N m c in let a := (if V.frequency_domain d N m z then (1 : ℝ) else 0) in
+    ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → w (complex.mul (ccm_box.den F.terms) (F.value z))=a ∧ (¬(p∣D) → w (F.value z)=a)
+  intro p w pw; set N := cm_N1 N0 s with hN; set F := V.adelic_packet d N m c with hF
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have vals := SplitPrincipalPlaces.adelic_packet_values V N0 d s m piG par (by rw [←hN]; exact split) (by rw [←hN]; exact distinct) D dp multiple c z (by rw [←hN]; exact fz)
+  simp only [←hN,←hF] at vals
+  have terms : F.terms=V.frequency_count m := by rw [hF]; rfl
+  have norm : w (complex.mul (ccm_box.den F.terms) (F.value z))=(if V.frequency_domain d N m z then (1 : ℝ) else 0)
+    by_cases hit : V.frequency_domain d N m z
+    · obtain ⟨h,hh,box,un,arch,ex,value⟩ := vals.1 hit; obtain ⟨a,rep⟩ := ex
+      rw [if_pos hit,value a rep,←complex.mul_assoc,cpadic_place.mul p w pw]
+      have coef : F.coefficient h=V.frequency_coefficient m c h := by rw [hF]; rfl
+      rw [terms,coef,SplitPrincipalPlaces.frequency_coefficient_padic V d N m p piG ok split w pw c ec h,cfi.v_e_crat p w pw _ (cm_trace.rational d N ok.prime ok.d4 ok.N1_pos ok.not_dvd a rep.1)]; ring
+    · rw [if_neg hit,vals.2 hit,complex.mul_zero,cpadic_place.zero p w pw]
+  refine ⟨norm,?_⟩; intro away
+  have positive : ∀ k<V.count, 0<V.prime k := by intro k kk; have bound := (split.valid k kk).1.1; omega
+  have unit := SplitPrincipalPlaces.frequency_count_unit_away V m D p w pw away positive multiple
+  rw [cpadic_place.mul p w pw,terms,unit,one_mul.real] at norm; exact norm
+
+#axioms cm_finite_phase.padic_unit
+#axioms cm_adelic.vacuum_padic_value
+#axioms FiniteVacuumPacket.act_padic_bound
+#axioms cm_split.modulate_padic_unit
+#axioms cprod_c.normalized_padic
+#axioms SplitPrincipalPlaces.frequency_coefficient_padic
+#axioms cpadic_place.prod_below_units
+#axioms SplitPrincipalPlaces.frequency_count_unit_away
+#axioms SplitPrincipalPlaces.adelic_packet_padic

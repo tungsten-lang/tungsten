@@ -1,0 +1,61 @@
+-- A single reindexing for all coordinates of a family of vectors.
+import analysis.family_redistribution
+import modular.weyl_form_sums
+import algebra.tested_projection
+import algebra.dyad_spread
+
+-> cfam_sum.transport (P : α → Prop) (Q : β → Prop) (n : ℕ) (L : ℕ → ℕ → ℂ)
+    (f : α → ℕ → ℂ) (g : β → ℕ → ℂ) : Prop :=
+  ∃ u : α → β, (∀ a, P a → Q (u a)) ∧ (∀ a b, P a → P b → u a=u b → a=b) ∧
+    (∀ b, Q b → ∃ a, P a ∧ u a=b) ∧ ∀ a, P a → ∀ i<n, g (u a) i=cmat.apply n L (f a) i
+
++ cfam_sum.transport.apply (P : α → Prop) (Q : β → Prop) (n : ℕ) (L : ℕ → ℕ → ℂ)
+    (f : α → ℕ → ℂ) (g : β → ℕ → ℂ) (move : cfam_sum.transport P Q n L f g)
+    (v : ℕ → ℂ) (total : ∀ j<n, cfam_sum P (fun x => f x j) (v j)) :
+    ∀ i<n, cfam_sum Q (fun x => g x i) (cmat.apply n L v i)
+  obtain ⟨u,into,inj,onto,law⟩ := move
+  intro i hi
+  apply cfam_sum.reindex_rev P Q u into inj onto (fun x => g x i) (cmat.apply n L v i)
+  have h := cfam_sum.matrix_apply P n L f v total i
+  refine cfam_sum.congr P P (fun x => cmat.apply n L (f x) i) (fun a => g (u a) i) _ ?_ ?_ h
+  · intro x; constructor <;> intro hx <;> exact hx
+  · intro x hx; exact (law x hx i hi).symm
+
++ cfam_sum.transport.scaled (P : α → Prop) (Q : β → Prop) (n : ℕ) (L : ℕ → ℕ → ℂ)
+    (f : α → ℕ → ℂ) (g : β → ℕ → ℂ) (move : cfam_sum.transport P Q n L f g)
+    (c : ℂ) (v : ℕ → ℂ) (total : ∀ j<n, cfam_sum P (fun x => f x j) (complex.mul c (v j))) :
+    ∀ i<n, cfam_sum Q (fun x => g x i) (complex.mul c (cmat.apply n L v i))
+  have h := cfam_sum.transport.apply P Q n L f g move (fun j => complex.mul c (v j)) total
+  rw [cmat.apply_scaled_vector n L c v] at h; exact h
+
++ cfam_sum.transport.delta (P : α → Prop) (Q : β → Prop) (n : ℕ) (L : ℕ → ℕ → ℂ)
+    (f : α → ℕ → ℂ) (g : β → ℕ → ℂ) (move : cfam_sum.transport P Q n L f g)
+    (c : ℂ) (x : ℕ) (hx : x<n) (total : ∀ j<n, cfam_sum P (fun y => f y j) (complex.mul c (cmat.id j x))) :
+    ∀ i<n, cfam_sum Q (fun y => g y i) (complex.mul c (L i x))
+  intro i hi
+  have h := cfam_sum.transport.scaled P Q n L f g move c (cmat.col cmat.id x) total i hi
+  rw [cmat.apply_id_col n L x i hx] at h; exact h
+
+-- The transported terms can require a different cutoff at the source.
+-- Take its row and column margins before using the common bijection.
+-> cfam_sum.reweighted (P : α → Prop) (Q : β → Prop) (n : ℕ) (L : ℕ → ℕ → ℂ)
+    (f : α → ℕ → ℂ) (g : β → ℕ → ℂ) : Prop :=
+  ∃ h : α → ℕ → ℂ, (∀ i<n, cfam_sum.redistribute P P (fun a => f a i) (fun a => h a i)) ∧
+    cfam_sum.transport P Q n L h g
+
++ cfam_sum.reweighted.scaled (P : α → Prop) (Q : β → Prop) (n : ℕ) (L : ℕ → ℕ → ℂ)
+    (f : α → ℕ → ℂ) (g : β → ℕ → ℂ) (move : cfam_sum.reweighted P Q n L f g)
+    (c : ℂ) (v : ℕ → ℂ) (total : ∀ j<n, cfam_sum P (fun x => f x j) (complex.mul c (v j))) :
+    ∀ i<n, cfam_sum Q (fun x => g x i) (complex.mul c (cmat.apply n L v i))
+  obtain ⟨h,change,tr⟩ := move
+  apply cfam_sum.transport.scaled P Q n L h g tr c v
+  intro j hj
+  exact (cfam_sum.redistribute.iff P P _ _ (change j hj) _).mp (total j hj)
+
++ cfam_sum.reweighted.delta (P : α → Prop) (Q : β → Prop) (n : ℕ) (L : ℕ → ℕ → ℂ)
+    (f : α → ℕ → ℂ) (g : β → ℕ → ℂ) (move : cfam_sum.reweighted P Q n L f g)
+    (c : ℂ) (x : ℕ) (hx : x<n) (total : ∀ j<n, cfam_sum P (fun y => f y j) (complex.mul c (cmat.id j x))) :
+    ∀ i<n, cfam_sum Q (fun y => g y i) (complex.mul c (L i x))
+  intro i hi
+  have h := cfam_sum.reweighted.scaled P Q n L f g move c (cmat.col cmat.id x) total i hi
+  rw [cmat.apply_id_col n L x i hx] at h; exact h

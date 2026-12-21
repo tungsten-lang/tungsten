@@ -1,0 +1,93 @@
+-- Rectify equality of finite-place matrices. Outside the matrix
+-- and away from finite places the representative is zero.
+import modular.cm_split_pairing
+import modular.cm_matrix_reindex
+
+-> fgl.cut (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (i j : ℕ) : ℂ :=
+  if cfin_place w ∧ i<n ∧ j<n then A w i j else complex.zero
+
+-> fgl.regular (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w, cfin_place w → cmat.det n (A w)≠complex.zero
+
+-> fgl.group (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  fgl.cut n A=A ∧ fgl.regular n A
+
+-> fgl.one (n : ℕ) : (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  fgl.cut n (fun _ => cmat.id)
+
+-> fgl.mul (n : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) : (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  fgl.cut n (fun w => cmat.mul n (A w) (B w))
+
+-> fgl.inv (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) : (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  fgl.cut n (fun w => cmat.inv n (A w))
+
++ fgl.cut.eq (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (fw : cfin_place w) :
+    cmat.eq_on n (fgl.cut n A w) (A w)
+  intro i hi j hj; unfold fgl.cut; rw [if_pos ⟨fw,hi,hj⟩]
+
++ fgl.cut.ext (n : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (e : ∀ w, cfin_place w → cmat.eq_on n (A w) (B w)) : fgl.cut n A=fgl.cut n B
+  funext w; funext i; funext j; unfold fgl.cut
+  by_cases h : cfin_place w ∧ i<n ∧ j<n
+  · rw [if_pos h,if_pos h,e w h.1 i h.2.1 j h.2.2]
+  rw [if_neg h,if_neg h]
+
++ fgl.cut.in (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fgl.regular n A) :
+    fgl.group n (fgl.cut n A)
+  constructor
+  · apply fgl.cut.ext n (fgl.cut n A) A; intro w fw; exact fgl.cut.eq n A w fw
+  intro w fw; rw [cmat.det_congr n (fgl.cut n A w) (A w) (fgl.cut.eq n A w fw)]; exact a w fw
+
++ fgl.mul.eq (n : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (fw : cfin_place w) :
+    cmat.eq_on n (fgl.mul n A B w) (cmat.mul n (A w) (B w))
+  exact fgl.cut.eq n (fun v => cmat.mul n (A v) (B v)) w fw
+
++ fgl.mul.cut (n : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    fgl.mul n (fgl.cut n A) (fgl.cut n B)=fgl.mul n A B
+  unfold fgl.mul; apply fgl.cut.ext
+  intro w fw; exact cmat.mul_eq_on n _ _ _ _ (fgl.cut.eq n A w fw) (fgl.cut.eq n B w fw)
+
++ fgl.laws (n : ℕ) : cspa.grp (fgl.group n) (fgl.one n) (fgl.mul n) (fgl.inv n)
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · unfold fgl.one; apply fgl.cut.in; intro w fw; rw [cmat.det_id]; exact complex.one_ne_zero
+  · intro A B a b; unfold fgl.mul; apply fgl.cut.in; intro w fw
+    rw [cmat.det_mul]; exact complex.mul_ne_zero _ _ (a.2 w fw) (b.2 w fw)
+  · intro A a; unfold fgl.inv; apply fgl.cut.in; intro w fw
+    rw [cmat.det_inv n _ (a.2 w fw)]; exact complex.inv_ne_zero _ (a.2 w fw)
+  · intro A B C a b c
+    unfold fgl.mul; apply fgl.cut.ext
+    intro w fw i hi j hj
+    have l := fgl.mul.eq n A B w fw
+    have r := fgl.mul.eq n B C w fw
+    unfold fgl.mul at l r
+    have t : ∀ k<n, fgl.cut n (fun v => cmat.mul n (B v) (C v)) w k j=cmat.mul n (B w) (C w) k j
+      intro k hk; exact r k hk j hj
+    rw [cmat.mul_congr_left n _ _ _ i j (l i hi),cmat.mul_congr_right n _ _ _ i j t,cmat.mul_assoc]
+  · intro A a
+    have e : fgl.mul n (fgl.one n) A=fgl.cut n A
+      unfold fgl.mul; apply fgl.cut.ext
+      intro w fw i hi j hj
+      have t := fgl.cut.eq n (fun _ => cmat.id) w fw
+      unfold fgl.one; rw [cmat.mul_congr_left n _ _ _ i j (t i hi),cmat.mul_id_left n _ i j hi]
+    rw [e,a.1]
+  · intro A a
+    have e : fgl.mul n A (fgl.one n)=fgl.cut n A
+      unfold fgl.mul; apply fgl.cut.ext
+      intro w fw i hi j hj
+      have t : ∀ k<n, fgl.one n w k j=cmat.id k j
+        intro k hk; exact fgl.cut.eq n (fun _ => cmat.id) w fw k hk j hj
+      rw [cmat.mul_congr_right n _ _ _ i j t,cmat.mul_id_right n _ i j hj]
+    rw [e,a.1]
+  · intro A a
+    unfold fgl.mul fgl.one; apply fgl.cut.ext
+    intro w fw i hi j hj
+    have t := fgl.cut.eq n (fun v => cmat.inv n (A v)) w fw
+    unfold fgl.inv; rw [cmat.mul_congr_left n _ _ _ i j (t i hi)]
+    exact cmat.inv_mul_eq_id n _ (a.2 w fw) i hi j hj
+  · intro A a
+    unfold fgl.mul fgl.one; apply fgl.cut.ext
+    intro w fw i hi j hj
+    have t : ∀ k<n, fgl.inv n A w k j=cmat.inv n (A w) k j
+      intro k hk; exact fgl.cut.eq n (fun v => cmat.inv n (A v)) w fw k hk j hj
+    rw [cmat.mul_congr_right n _ _ _ i j t]
+    exact cmat.mul_inv_eq_id n _ (a.2 w fw) i hi j hj

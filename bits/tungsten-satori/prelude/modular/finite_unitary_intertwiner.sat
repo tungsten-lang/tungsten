@@ -1,0 +1,67 @@
+-- Transport on the dual frame follows from unitarity alone.
+import modular.finite_target_action
+
++ cmat.inverse_intertwine (n : ℕ) (Z L R G : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n R L) cmat.id)
+    (eq : cmat.eq_on n (cmat.mul n Z L) (cmat.mul n L G)) :
+    cmat.eq_on n (cmat.mul n R Z) (cmat.mul n G R)
+  have back := cmat.right_inverse_of_left n L R inv
+  have h : cmat.eq_on n (cmat.mul n (cmat.mul n R Z) L) G
+    intro i hi j hj
+    rw [cmat.mul_assoc,cmat.mul_congr_right n R (cmat.mul n Z L) (cmat.mul n L G) i j (by intro k hk; exact eq k hk j hj),←cmat.mul_assoc,cmat.mul_congr_left n (cmat.mul n R L) cmat.id G i j (inv i hi),cmat.mul_id_left _ _ _ _ hi]
+  intro i hi j hj
+  have e := cmat.mul_congr_left n _ _ R i j (h i hi)
+  rw [cmat.mul_assoc,cmat.mul_congr_right n (cmat.mul n R Z) (cmat.mul n L R) cmat.id i j (by intro k hk; exact back k hk j hj),cmat.mul_id_right _ _ _ _ hj] at e
+  exact e
+
++ cmat.intertwine_inverses (n : ℕ) (Z B G X Y : ℕ → ℕ → ℂ)
+    (left : cmat.eq_on n (cmat.mul n Z X) cmat.id)
+    (right : cmat.eq_on n (cmat.mul n Y G) cmat.id)
+    (eq : cmat.eq_on n (cmat.mul n X B) (cmat.mul n B Y)) :
+    cmat.eq_on n (cmat.mul n Z B) (cmat.mul n B G)
+  have h : cmat.eq_on n (cmat.mul n (cmat.mul n Z B) Y) B
+    intro i hi j hj
+    rw [cmat.mul_assoc,cmat.mul_congr_right n Z (cmat.mul n B Y) (cmat.mul n X B) i j (by intro k hk; exact (eq k hk j hj).symm),←cmat.mul_assoc,cmat.mul_congr_left n (cmat.mul n Z X) cmat.id B i j (left i hi),cmat.mul_id_left _ _ _ _ hi]
+  intro i hi j hj
+  have e := cmat.mul_congr_left n _ _ G i j (h i hi)
+  rw [cmat.mul_assoc,cmat.mul_congr_right n (cmat.mul n Z B) (cmat.mul n Y G) cmat.id i j (by intro k hk; exact right k hk j hj),cmat.mul_id_right _ _ _ _ hj] at e
+  exact e
+
++ cwct.dual_frame (n : ℕ) (Z L R G : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (z : cm_adelic.left_unitary n Z) (g : cm_adelic.left_unitary n G)
+    (inv : ∀ w, cmat.eq_on n (frame_ring.prod n R L w) cmat.id)
+    (eq : ∀ w, cfin_place w → cmat.eq_on n (frame_ring.prod n Z L w) (frame_ring.prod n L G w))
+    (w : ℂ → ℝ) (fw : cfin_place w) :
+    cmat.eq_on n (frame_ring.prod n Z (frame_ring.star_mat R) w) (frame_ring.prod n (frame_ring.star_mat R) G w)
+  have cf : cfin_place (cm_conj_place w) := by obtain ⟨p,pw⟩ := fw; exact ⟨p,cm_conj_place.is_place p w pw⟩
+  have h := cmat.inverse_intertwine n (Z (cm_conj_place w)) (L (cm_conj_place w)) (R (cm_conj_place w)) (G (cm_conj_place w)) (inv (cm_conj_place w)) (eq (cm_conj_place w) cf)
+  unfold frame_ring.prod
+  apply cmat.intertwine_inverses n (Z w) (frame_ring.star_mat R w) (G w) (ccpa.ginv Z w) (ccpa.ginv G w) (cwfc.ginv_right n Z z w) (ccpa.ginv_left n G g w)
+  intro i hi j hj
+  rw [ccpa.ginv_eq,ccpa.ginv_eq]; unfold frame_ring.star_mat
+  rw [←cmat.adj_mul,←cmat.adj_mul]; unfold cmat.adj; rw [h j hj i hi]
+
++ cwct.rows.head (n r : ℕ) (rp : 0<r) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) :
+    cwct.rows r (cwct.blocks n A (fun _ => cmat.id))=cwct.blocks (n*r) (cwct.rows r A) (fun _ => cmat.id)
+  rw [cwct.rows.blocks n r rp,cwct.rows.identity r rp]
+
++ cwct.rows.inverse (r : ℕ) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) :
+    ccpa.ginv (cwct.rows r A)=cwct.rows r (ccpa.ginv A)
+  funext w; funext i; funext j
+  rw [ccpa.ginv_eq]; unfold cmat.adj cwct.rows cmat.kron_rect
+  rw [complex.conj_mul,ccpa.ginv_eq]
+  have e := cmat.adj_id (i%r) (j%r)
+  unfold cmat.adj at e; rw [e]; rfl
+
++ cwct.blocks.inverse (n : ℕ) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) :
+    ccpa.ginv (cwct.blocks n A (fun _ => cmat.id))=cwct.blocks n (ccpa.ginv A) (fun _ => cmat.id)
+  have e : cmat.adj cmat.id=cmat.id := by funext i; funext j; exact cmat.adj_id i j
+  funext w; rw [ccpa.ginv_eq]; unfold cwct.blocks; rw [cmat.block_diag_adj,e,ccpa.ginv_eq]
+
++ cwct.blocks.fixed_tail (n r : ℕ) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ)
+    (i : ℕ) (lo : n≤i) (hi : i<n+r) :
+    clus.mv (n+r) (cwct.blocks n A (fun _ => cmat.id)) x w i=x w i
+  have eq : i=n+(i-n) := by omega
+  rw [eq,cwct.blocks.last]
+  change clus.mv r (fun _ => cmat.id) (cm_adelic.tail n x) w (i-n)=cm_adelic.tail n x w (i-n)
+  exact fher.mv_id r (fun _ => cmat.id) (cm_adelic.tail n x) w (by intro a ha b hb; rfl) (i-n) (by omega)

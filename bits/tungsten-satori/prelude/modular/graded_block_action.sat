@@ -1,0 +1,71 @@
+-- The scalar phase times the adjoint of the middle representation
+-- acts in the order of pullback.
+import modular.graded_block_isometry
+import modular.graded_block_character
+import modular.fock_compact_matrix_input
+import algebra.class_coefficients
+import algebra.spectral_det
+
++ cmat.unitary_map_on.same (E : ℂ → Prop) (field : csubfield E) (b m : ℕ)
+    (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (rep : cmat.unitary_map_on E b m τ)
+    (A B : ℕ → ℕ → ℂ) (e : cmat.entries_in E b B) (u : cmat.is_unitary b cmat.id B)
+    (eq : cmat.eq_on b A B) : cmat.eq_on m (τ A) (τ B)
+  have f : cmat.entries_in E b A := by intro i hi j hj; rw [eq i hi j hj]; exact e i hi j hj
+  have v : cmat.is_unitary b cmat.id A
+    have t := cuwa.gram.change b _ _ _ _ _ _ (cmat.eq_on_refl b cmat.id) eq eq
+    intro i hi j hj; have z := t i hi j hj; unfold cuwa.gram at z; rw [z]; exact u i hi j hj
+  have id := (cmat.gl_over.id E field b).1
+  have one := rep.one cmat.id id (unitary.id_mem b cmat.id) (cmat.eq_on_refl b cmat.id)
+  have p : cmat.eq_on b A (cmat.mul b cmat.id B)
+    intro i hi j hj; rw [cmat.mul_id_left b B i j hi]; exact eq i hi j hj
+  have r := rep.product cmat.id B A id e f (unitary.id_mem b cmat.id) u v p
+  intro i hi j hj
+  rw [r i hi j hj,cmat.mul_congr_left m _ _ _ i j (one i hi),cmat.mul_id_left m _ i j hi]
+
+-> cuwa.response (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (χ : (ℕ → ℕ → ℂ) → ℂ) (A : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.scalar_multiple (χ A) (cmat.adj (τ A))
+
++ cuwa.response.apply (m : ℕ) (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (χ : (ℕ → ℕ → ℂ) → ℂ)
+    (A B : ℕ → ℕ → ℂ) (eq : cmat.eq_on m (τ A) B) (x : ℕ → ℂ) (i : ℕ) (hi : i<m) :
+    cmat.apply m (cuwa.response τ χ A) x i=complex.mul (χ A) (cmat.apply m (cmat.adj B) x i)
+  unfold cuwa.response cmat.apply cmat.scalar_multiple cmat.adj
+  rw [←csum.scale_left]; apply csum.congr; intro j hj; rw [eq j hj i hi]; ring
+
++ cuwa.response.scalar (m : ℕ) (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (χ : (ℕ → ℕ → ℂ) → ℂ)
+    (A : ℕ → ℕ → ℂ) (eq : cmat.eq_on m (τ A) cmat.id) (x : ℕ → ℂ) (i : ℕ) (hi : i<m) :
+    cmat.apply m (cuwa.response τ χ A) x i=complex.mul (χ A) (x i)
+  have id : cmat.adj cmat.id=cmat.id := by funext l; funext j; exact cmat.adj_id l j
+  rw [cuwa.response.apply m τ χ A cmat.id eq x i hi,id,cmat.apply_id_m50 m x i hi]
+
++ cuwa.response.product (E : ℂ → Prop) (b s k m : ℕ) (H : ℕ → ℕ → ℂ)
+    (sum : fher.summand b s H) (opp : cuwa.opposite (b+s) (2*k) (cuwa.string_grade b k) H)
+    (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (rep : cmat.unitary_map_on E b m τ)
+    (χ : (ℕ → ℕ → ℂ) → ℂ) (A B : ℕ → ℕ → ℂ)
+    (a : cuwa.string_block (b+s) b k A) (r : cuwa.string_block (b+s) b k B)
+    (x : fgl.isometry E (b+s) H A) (y : fgl.isometry E (b+s) H B) (field : csubfield E)
+    (phase : χ (cmat.mul (b+s) A B)=complex.mul (χ A) (χ B)) :
+    cmat.eq_on m (cuwa.response τ χ (cmat.mul (b+s) A B)) (cmat.mul m (cuwa.response τ χ B) (cuwa.response τ χ A))
+  have h := fgl.isometry.mul E field (b+s) H A B x y
+  have c := cuwa.string_block.mul (b+s) b k A B a r
+  have e : ∀ M, fgl.isometry E (b+s) H M → cmat.entries_in E b M
+    intro M f i hi j hj; exact f.1.1 i (by omega) j (by omega)
+  have p := cuwa.string_block.project (b+s) b k (by omega) A B a r
+  have u := cuwa.string_block.unitary b s k H A sum opp a x.2
+  have v := cuwa.string_block.unitary b s k H B sum opp r y.2
+  have w := cuwa.string_block.unitary b s k H _ sum opp c h.2
+  have t := rep.product A B _ (e A x) (e B y) (e _ h) u v w p
+  intro i hi j hj
+  unfold cuwa.response
+  rw [cmat.scalar_multiple.product,←cmat.adj_mul]
+  unfold cmat.scalar_multiple cmat.adj; rw [t j hj i hi,phase]; ring
+
++ cuwa.response.unitary (E : ℂ → Prop) (b s k m : ℕ) (H : ℕ → ℕ → ℂ)
+    (sum : fher.summand b s H) (opp : cuwa.opposite (b+s) (2*k) (cuwa.string_grade b k) H)
+    (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (rep : cmat.unitary_map_on E b m τ)
+    (χ : (ℕ → ℕ → ℂ) → ℂ) (A : ℕ → ℕ → ℂ)
+    (a : cuwa.string_block (b+s) b k A) (x : fgl.isometry E (b+s) H A) (phase : complex.abs (χ A)=1) :
+    cmat.is_unitary m cmat.id (cuwa.response τ χ A)
+  have u := cuwa.string_block.unitary b s k H A sum opp a x.2
+  have e : cmat.entries_in E b A := by intro i hi j hj; exact x.1.1 i (by omega) j (by omega)
+  have q : complex.norm_sq (χ A)=1 := by rw [←complex.abs_sq,phase,one_mul.real]
+  exact cmat.scalar_multiple.unitary m _ q _ (cmat.unitary_adjoint m _ (rep.unit A e u))

@@ -1,0 +1,110 @@
+-- Orthonormal test vectors for a linear map modulo a fixed subspace.
+import algebra.subspace_preimage
+import algebra.hermitian_witt_forms
+
++ cmat.apply_of_agree (n : ℕ) (A B : ℕ → ℕ → ℂ) (x y : ℕ → ℂ) (i : ℕ)
+    (same : ∀ j<n, A i j=B i j) (eq : ∀ j<n, x j=y j) :
+    cmat.apply n A x i=cmat.apply n B y i
+  unfold cmat.apply; apply csum.congr; intro j hj; rw [same j hj,eq j hj]
+
+-- Keep both directions of the change of coordinates. In particular the
+-- new orthonormal rows span all the old columns.
++ cmat.orthogonalize (d n : ℕ) (Y : ℕ → ℕ → ℂ) (ind : cmat.inj_cols d n Y) :
+    ∃ a : ℕ → ℕ → ℂ, cdot.orthogonal n d a 1 ∧
+      (∀ j<n, ∃ v : ℕ → ℂ, a j=cmat.apply n Y v) ∧
+      ∀ v : ℕ → ℂ, ∃ c : ℕ → ℂ, ∀ i : ℕ, cmat.apply n Y v i=ctransform n a c i
+  unfold cmat.inj_cols cmat.apply at ind
+  obtain ⟨U,V,tri,inv,orth⟩ := hmat.cmat_gram_schmidt_upper d n Y ind
+  set a := fun j i => cmat.mul n Y U i j with ha
+  refine ⟨a,?_,?_,?_⟩
+  · intro j hj k hk
+    rw [complex.of_real_one,ha]
+    have h := orth j hj k hk
+    unfold cmat.mul cmat.adj cmat.id at h
+    unfold cdot cmat.mul
+    exact h
+  · intro j hj
+    use fun i => U i j
+    rw [ha]; funext i; unfold cmat.mul cmat.apply; trivial
+  · intro v
+    use cmat.apply n V v
+    intro i
+    have back : ∀ j<n, cmat.apply n U (cmat.apply n V v) j=v j := by
+      intro j hj
+      rw [←cmat.apply_mul_fun n n]
+      have eq := cmat.apply_of_agree n (cmat.mul n U V) cmat.id v v j (fun k hk => (inv j hj k hk).1) (fun k hk => by rfl)
+      rw [eq,cmat.apply_id_m50 n v j hj]
+    have same := cmat.apply_of_agree n Y Y (cmat.apply n U (cmat.apply n V v)) v i (fun k hk => by rfl) back
+    rw [←same,←cmat.apply_mul_fun n n Y U,ha]
+    unfold cmat.apply ctransform
+    apply csum.congr; intro j hj; rw [complex.mul_comm]
+
+-- The orthonormal family a need only span the image of F under J.
+-- This lets every test map use the same target coordinates.
++ MetricFrame.orthogonal_preimage (F K : MetricFrame) (d M n r : ℕ)
+    (J X A B a : ℕ → ℕ → ℂ)
+    (df : F.ambient=d) (dk : K.ambient=d) (reg : F.regular)
+    (inc : ∀ j<F.dim, K.contains (fun i => F.basis i j))
+    (mem : ∀ j<r, K.contains (fun i => A i j))
+    (ind : cmat.inj_cols n r X)
+    (map : ∀ i<M, ∀ j<r, cmat.mul n B X i j=cmat.mul d J A i j)
+    (span : ∀ v : ℕ → ℂ, ∃ c : ℕ → ℂ, ∀ i : ℕ, cmat.apply F.dim (cmat.mul d J F.basis) v i=ctransform F.dim a c i) :
+    ∃ (h : ℕ) (u : ℕ → ℕ → ℂ), cdot.orthogonal h n u 1 ∧ r+F.dim≤h+K.dim ∧
+      ∀ j<h, ∃ c : ℕ → ℂ, ∀ i<M, cmat.apply n B (u j) i=ctransform F.dim a c i
+  obtain ⟨h,U,inj,dim,inside⟩ := MetricFrame.preimage_basis F K r A (by rw [df,dk]) reg inc mem
+  have prod := cmat.inj_cols.mul n r h X U ind inj
+  obtain ⟨u,orth,inX,onto⟩ := cmat.orthogonalize n h (cmat.mul r X U) prod
+  refine ⟨h,u,orth,dim,?_⟩
+  intro j hj
+  obtain ⟨v,e⟩ := inX j hj
+  obtain ⟨y,py⟩ := inside v
+  rw [df] at py
+  obtain ⟨c,s⟩ := span y
+  use c; intro i hi
+  rw [e,cmat.apply_mul_fun r h,←cmat.apply_mul_fun n r,←s i,cmat.apply_mul_fun d F.dim]
+  have eq := cmat.apply_of_agree r (cmat.mul n B X) (cmat.mul d J A) (cmat.apply h U v) (cmat.apply h U v) i (map i hi) (fun k hk => by rfl)
+  rw [eq,cmat.apply_mul_fun d r]
+  unfold MetricFrame.synthesize at py
+  exact cmat.apply_of_agree d J J _ _ i (fun k hk => by rfl) py
+
++ MetricFrame.orthogonal_image (F : MetricFrame) (M d : ℕ) (J : ℕ → ℕ → ℂ)
+    (df : F.ambient=d) (reg : F.regular) (inj : cmat.inj_cols M d J) :
+    ∃ a : ℕ → ℕ → ℂ, cdot.orthogonal F.dim M a 1 ∧
+      ∀ v : ℕ → ℂ, ∃ c : ℕ → ℂ, ∀ i : ℕ, cmat.apply F.dim (cmat.mul d J F.basis) v i=ctransform F.dim a c i
+  have ind := cmat.inj_cols.of_frame F reg
+  rw [df] at ind
+  have prod := cmat.inj_cols.mul M d F.dim J F.basis inj ind
+  obtain ⟨a,h,inside,span⟩ := cmat.orthogonalize M F.dim (cmat.mul d J F.basis) prod
+  exact ⟨a,h,span⟩
+
+-- Z is allowed redundant or zero columns. Its image, measured in the
+-- source coordinates, is the part on which the intertwining is known.
+-> cmat.col_dim (n m : ℕ) (Z : ℕ → ℕ → ℂ) : ℕ :=
+  (MetricFrame.span_columns n m cmat.id Z).dim
+
++ MetricFrame.orthogonal_preimage_of_columns (F K : MetricFrame) (d M n m : ℕ)
+    (J Z A B a : ℕ → ℕ → ℂ)
+    (df : F.ambient=d) (dk : K.ambient=d) (reg : F.regular)
+    (inc : ∀ j<F.dim, K.contains (fun i => F.basis i j))
+    (mem : ∀ j<m, K.contains (fun i => A i j))
+    (map : ∀ i<M, ∀ j<m, cmat.mul n B Z i j=cmat.mul d J A i j)
+    (span : ∀ v : ℕ → ℂ, ∃ c : ℕ → ℂ, ∀ i : ℕ, cmat.apply F.dim (cmat.mul d J F.basis) v i=ctransform F.dim a c i) :
+    ∃ (h : ℕ) (u : ℕ → ℕ → ℂ), cdot.orthogonal h n u 1 ∧ cmat.col_dim n m Z+F.dim≤h+K.dim ∧
+      ∀ j<h, ∃ c : ℕ → ℂ, ∀ i<M, cmat.apply n B (u j) i=ctransform F.dim a c i
+  set X := MetricFrame.span_columns n m cmat.id Z with hx
+  have spec := MetricFrame.span_columns_spec n m cmat.id Z (cmat.pd_identity n)
+  rw [←hx] at spec
+  set pick := fun j => choice (fun l => l<m ∧ ∀ i : ℕ, X.basis i j=Z i l) with hp
+  have chosen : ∀ j<X.dim, pick j<m ∧ ∀ i : ℕ, X.basis i j=Z i (pick j) := by
+    intro j hj; rw [hp]; exact choice.spec _ (spec.selected j hj)
+  have ind := cmat.inj_cols.of_frame X spec.regular
+  rw [spec.ambient] at ind
+  unfold cmat.col_dim
+  rw [←hx]
+  apply MetricFrame.orthogonal_preimage F K d M n X.dim J X.basis (fun i j => A i (pick j)) B a df dk reg inc _ ind _ span
+  · intro j hj; exact mem (pick j) (chosen j hj).1
+  · intro i hi j hj
+    have e := map i hi (pick j) (chosen j hj).1
+    unfold cmat.mul at e ⊢
+    rw [←e]
+    apply csum.congr; intro k hk; rw [(chosen j hj).2 k]

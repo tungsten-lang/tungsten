@@ -1,0 +1,146 @@
+import modular.rh_scalar_3
+
+-- SECTION 4: THE VACUUM PROJECTION OF Θ_(ω(g) vac).  With P = ∑_(j<L) S_(γ_j) (γ_j representatives of 𝔞₀ⁿ / D𝔞₀ⁿ, D a
+-- denominator of g⁻¹), P Θ_(ω(g) vac) = L · c · Θ_vac: the translates T_t Θ_vac (t ∈ D⁻¹𝔞₀ⁿ) are S-eigenvectors with
+-- characters ∑_j e{γ_j, t} = L·[t ∈ 𝔞₀ⁿ] (self-duality of 𝔞₀ⁿ), and exactly one source class lies in Λ.
+-- ====================================================================================
+
+-- K(z, w) = vac(z) / vac(w) for w ∈ Λ.
++ cwsc.ker_int (N0 d s n : ℕ) (hP : cm_params N0 d) (z w : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z)
+    (hw : csdr.rep_pt d (cm_N1 N0 s) n w) (iw : cm_adelic.integral_at cfin_place n w) :
+    cwop.ker d (cm_N1 N0 s) n z w = complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n z) (complex.inv (cm_adelic.vacuum d (cm_N1 N0 s) n w))
+  have r := cwop.repro_vac N0 d s n hP z w hz hw
+  have vw : cm_adelic.vacuum d (cm_N1 N0 s) n w ≠ complex.zero := (cwsc.vac_ne_iff d (cm_N1 N0 s) n w).mpr iw
+  by_cases nz : cwop.near n z w
+  · rw [if_pos nz] at r
+    exact cwte.alg_inv _ _ _ vw r.symm
+  · rw [cwop.ker_zero d (cm_N1 N0 s) n z w nz]
+    have nzint : ¬ cm_adelic.integral_at cfin_place n z
+      intro iz
+      exact nz (cwop.near_of_int n z w iz iw)
+    rw [cm_adelic.vacuum_eq d (cm_N1 N0 s) n z, if_neg nzint, complex.zero_mul]
+
+-- T_(−ŷ) Θ_vac = vac(α⁻¹ŷ)⁻¹ Θ_vac for ŷ ∈ 𝔞₀ⁿ.
++ cwsc.shift_theta_vac (N0 d s n : ℕ) (hP : cm_params N0 d) (yh : ℕ → ℂ) (hl : ctd.lattice d (cm_N1 N0 s) n yh) (y : ℕ → ℂ) :
+    ctd.rat_shift d (cm_N1 N0 s) n (fun i => complex.neg (yh i)) (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) y =
+      complex.mul (complex.inv (cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) yh))) (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have R := ctd.std_datum d (cm_N1 N0 s) n hF
+  rw [← ctd.entire_theta_rho d (cm_N1 N0 s) n hF (fun i => complex.neg (yh i)) (R.neg yh hl.1) (cm_adelic.vacuum d (cm_N1 N0 s) n) y]
+  have iw : cm_adelic.integral_at cfin_place n (cm_adelic.diagonal d (cm_N1 N0 s) yh) := ctd.lattice_integral d (cm_N1 N0 s) n yh hl
+  have rw0 := csdr.rep_pt_diag d (cm_N1 N0 s) n hF yh hl.1
+  have same : ∀ q : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n q → ctd.rho d (cm_N1 N0 s) n (fun i => complex.neg (yh i)) (cm_adelic.vacuum d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s) q) = (fun z => complex.mul (complex.inv (cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) yh))) (cm_adelic.vacuum d (cm_N1 N0 s) n z)) (cm_adelic.diagonal d (cm_N1 N0 s) q)
+    intro q hq
+    rw [← cwte.ker_diag d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) q) yh]
+    have k := cwsc.ker_int N0 d s n hP (cm_adelic.diagonal d (cm_N1 N0 s) q) (cm_adelic.diagonal d (cm_N1 N0 s) yh) (csdr.rep_pt_diag d (cm_N1 N0 s) n hF q hq) rw0 iw
+    rw [k]
+    ring
+  rw [clus.theta_congr d (cm_N1 N0 s) n _ _ same y, cti.theta_smul]
+
++ cwsc.alg_k0 (c a b G : ℂ) (ha : a ≠ complex.zero) (hb : b ≠ complex.zero) :
+    complex.mul (complex.mul (complex.mul c a) (complex.inv (complex.mul a (complex.inv b)))) (complex.mul (complex.inv b) G) = complex.mul c G
+  have ib : complex.inv b ≠ complex.zero := complex.inv_ne_zero b hb
+  have ab : complex.mul a (complex.inv b) ≠ complex.zero := complex.mul_ne_zero a (complex.inv b) ha ib
+  have hX := complex.mul_inv_cancel (complex.mul a (complex.inv b)) ab
+  have e : complex.mul (complex.mul (complex.mul c a) (complex.inv (complex.mul a (complex.inv b)))) (complex.mul (complex.inv b) G) = complex.mul (complex.mul c G) (complex.mul (complex.mul a (complex.inv b)) (complex.inv (complex.mul a (complex.inv b)))) := by ring
+  rw [e, hX, complex.mul_one]
+
+-- The term of the source in the class of 0 contributes exactly c Θ_vac.
++ cwsc.shifted_zero (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (c : ℂ)
+    (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (k : ℕ) (hk : csdr.rep_pt d (cm_N1 N0 s) n (u k)) (e : cwop.equiv n g (fun _ _ => complex.zero) (u k)) (y : ℕ → ℂ) :
+    cwte.shifted d (cm_N1 N0 s) n (cwte.ocoef d (cm_N1 N0 s) n g c u (cm_adelic.vacuum d (cm_N1 N0 s) n)) u k y = complex.mul c (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have sp := cwte.approx_spec N0 d s n hP (u k) hk
+  unfold cwte.is_approx at sp
+  have ii := (cwop.equiv_zero n g (u k)).mp e
+  have iw := cwsc.int_of_near n (u k) _ ii.1 sp.2
+  have hl := ctd.lattice_of_integral d (cm_N1 N0 s) n _ sp.1 iw
+  have rw0 := csdr.rep_pt_diag d (cm_N1 N0 s) n hF _ sp.1
+  have v1 : cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n g (u k)) = cm_adelic.vacuum d (cm_N1 N0 s) n (u k)
+    rw [ccpa.vac_int d (cm_N1 N0 s) n _ ii.2, ccpa.vac_int d (cm_N1 N0 s) n _ ii.1, clus.semichar_mv d (cm_N1 N0 s) n g unit]
+  have ku := cwsc.ker_int N0 d s n hP (u k) _ hk rw0 iw
+  have st := cwsc.shift_theta_vac N0 d s n hP _ hl y
+  have va : cm_adelic.vacuum d (cm_N1 N0 s) n (u k) ≠ complex.zero := (cwsc.vac_ne_iff d (cm_N1 N0 s) n (u k)).mpr ii.1
+  have vb : cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (cwte.approx d (cm_N1 N0 s) n (u k))) ≠ complex.zero := (cwsc.vac_ne_iff d (cm_N1 N0 s) n _).mpr iw
+  rw [cwte.shifted_def, cwte.coef_def, cwte.ocoef_def, v1, ku, st]
+  exact cwsc.alg_k0 c _ _ _ va vb
+
+-- The approximant of a non-vanishing source lies in D⁻¹𝔞₀ⁿ (D a denominator of g⁻¹).
++ cwsc.approx_inv (N0 d s n D : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hcl : ∀ i < n, ∀ k < n, cm_adelic.clears D (fun w => ccpa.ginv g w i k)) (u : (ℂ → ℝ) → ℕ → ℂ) (hu : csdr.rep_pt d (cm_N1 N0 s) n u)
+    (ig : cm_adelic.integral_at cfin_place n (clus.mv n g u)) :
+    ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den D) (fun i => complex.neg (cwte.approx d (cm_N1 N0 s) n u i))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have field := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have sp := cwte.approx_spec N0 d s n hP u hu
+  unfold cwte.is_approx at sp
+  have hxD := cwop.int_scale d (cm_N1 N0 s) n D g unit hcl u ig
+  have eD : cm_field d (cm_N1 N0 s) (ccm_box.den D) := csubfield.of_nat_mem (cm_field d (cm_N1 N0 s)) field D
+  have rD : cthj.rat_vec d (cm_N1 N0 s) n (fun i => complex.mul (ccm_box.den D) (cwte.approx d (cm_N1 N0 s) n u i))
+    refine ⟨?_, ?_⟩
+    · intro i hi
+      exact field.1.2.2.2.2 _ _ eD (sp.1.1 i hi)
+    · intro i hi
+      rw [sp.1.2 i hi, complex.mul_zero]
+  have lat : ctd.lattice d (cm_N1 N0 s) n (fun i => complex.mul (ccm_box.den D) (cwte.approx d (cm_N1 N0 s) n u i))
+    apply ctd.lattice_of_integral d (cm_N1 N0 s) n _ rD
+    intro w fw i hi
+    obtain ⟨p, pw⟩ := fw
+    have hn := sp.2
+    rw [cwop.near_def] at hn
+    have b := hn w ⟨p, pw⟩ i hi
+    have e : cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.mul (ccm_box.den D) (cwte.approx d (cm_N1 N0 s) n u i)) w i = complex.sub (complex.mul (ccm_box.den D) (u w i)) (complex.mul (ccm_box.den D) (cm_adelic.shift u (fun w i => complex.neg (cm_adelic.diagonal d (cm_N1 N0 s) (cwte.approx d (cm_N1 N0 s) n u) w i)) w i))
+      unfold cm_adelic.diagonal cm_adelic.shift
+      ring
+    rw [e]
+    have vD : w (ccm_box.den D) ≤ 1
+      unfold ccm_box.den
+      exact cpadic_place.nat_le_one p w pw D
+    exact nfres.sub_le p w pw _ _ 1 (hxD w ⟨p, pw⟩ i hi) (nfres.mul_le_one p w pw _ _ vD b)
+  have hinv : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den D) (cwte.approx d (cm_N1 N0 s) n u) := ⟨sp.1, lat⟩
+  exact (ctd.inv_lattice_subgroup d (cm_N1 N0 s) n hF (ccm_box.den D)).neg _ hinv
+
+-- Character sums over representatives of 𝔞₀ⁿ / D𝔞₀ⁿ: ∑_j e{γ_j, t} = L·[t ∈ 𝔞₀ⁿ] for t ∈ D⁻¹𝔞₀ⁿ.
++ cwsc.char_sum (N0 d s n D : ℕ) (hP : cm_params N0 d) (hD : 1 ≤ D) (L : ℕ) (gam : ℕ → ℕ → ℂ)
+    (hgam : ctd.rep_system (ctd.lattice d (cm_N1 N0 s) n) (ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den D)) L gam)
+    (t : ℕ → ℂ) (ht : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den D) t) :
+    csum L (fun j => ctd.rat_phase d (cm_N1 N0 s) n (gam j) t) = (if ctd.lattice d (cm_N1 N0 s) n t then complex.of_real ((L : ℕ) : ℝ) else complex.zero)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have field := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have eD : cm_field d (cm_N1 N0 s) (ccm_box.den D) := csubfield.of_nat_mem (cm_field d (cm_N1 N0 s)) field D
+  have iD : cm_int d (cm_N1 N0 s) (ccm_box.den D)
+    unfold ccm_box.den
+    exact cm_int.of_nat d (cm_N1 N0 s) hF.d4 hF.N1_pos D
+  have nD := ccm_box.den_ne_zero D hD
+  by_cases hl : ctd.lattice d (cm_N1 N0 s) n t
+  · rw [if_pos hl]
+    apply ctd.rep_system.sum_character_one _ _ L gam hgam (fun z => ctd.rat_phase d (cm_N1 N0 s) n z t)
+    intro x hx
+    exact ctd.rat_phase_lattice N0 d s n hP x t hx hl
+  · rw [if_neg hl]
+    have ex : ∃ a : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n a ∧ ctd.rat_phase d (cm_N1 N0 s) n a t ≠ complex.one
+      by_contra no
+      apply hl
+      apply (cfi.mem_lattice_iff_rat_phase N0 d s n hP t ht.1).mpr
+      intro z hz
+      by_contra ne
+      apply no
+      have sw := ctd.rat_phase_swap d (cm_N1 N0 s) n hF z t hz.1
+      refine ⟨fun i => complex.neg (z i), (ctd.lattice_subgroup d (cm_N1 N0 s) n hF).neg z hz, ?_⟩
+      rw [← sw]
+      exact ne
+    obtain ⟨a, ha, hne⟩ := ex
+    have sK := ctd.lattice_subgroup d (cm_N1 N0 s) n hF
+    have sH := ctd.star_lattice_subgroup d (cm_N1 N0 s) n hF (ccm_box.den D)
+    have HK : ∀ x : ℕ → ℂ, ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den D) x → ctd.lattice d (cm_N1 N0 s) n x
+      intro x hx
+      exact ctd.star_le_lattice d (cm_N1 N0 s) n hF (ccm_box.den D) iD nD x hx
+    have hm : ∀ x x' : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n x → ctd.lattice d (cm_N1 N0 s) n x' → ctd.rat_phase d (cm_N1 N0 s) n (fun p => complex.add (x p) (x' p)) t = complex.mul (ctd.rat_phase d (cm_N1 N0 s) n x t) (ctd.rat_phase d (cm_N1 N0 s) n x' t)
+      intro x x' hx hx'
+      exact ctd.rat_phase_add_left d (cm_N1 N0 s) n hF x x' t hx.1 hx'.1
+    have htr : ∀ x : ℕ → ℂ, ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den D) x → ctd.rat_phase d (cm_N1 N0 s) n x t = complex.one
+      intro x hx
+      exact ctd.rat_phase_star_inv N0 d s n hP (ccm_box.den D) eD nD x t hx ht
+    exact ctd.rep_system.sum_character_zero _ _ L gam sK sH HK hgam (fun z => ctd.rat_phase d (cm_N1 N0 s) n z t) hm htr a ha hne
+
+-- One projected term: (term_k) · ∑_j e{γ_j, t_k} is L c Θ_vac for the source in the class of 0, and 0 otherwise.

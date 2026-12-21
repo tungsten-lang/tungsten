@@ -1,0 +1,36 @@
+-- The left mask and the adjoint of the right mask are both
+-- upper triangular in the ordering of l.
+import modular.triangular_weight_shift
+
++ dsnear.upper.of_mask (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (U : Mat n n)
+    (h : ∀ i<n, ∀ j<n, ¬(l i<l j ∧ s i=s j) → U i j=complex.zero) :
+    dsnear.upper n s l (dsnear.mat_sub cmat.id U)
+  refine ⟨?_,?_,?_⟩
+  · intro i hi j hj ne
+    have d : i≠j := by intro e; apply ne; rw [e]
+    unfold dsnear.mat_sub cmat.id
+    rw [if_neg d,h i hi j hj (by intro e; exact ne e.2)]; ring
+  · intro i hi; unfold dsnear.mat_sub cmat.id
+    rw [h i hi i hi (by intro e; have t := e.1; omega)]; ring
+  intro i hi j hj lt
+  have d : i≠j := by intro e; rw [e] at lt; omega
+  unfold dsnear.mat_sub cmat.id
+  rw [if_neg d,h i hi j hj (by intro e; have t := e.1; omega)]; ring
+
++ dsnear.upper.left (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (X : Mat n n) :
+    dsnear.upper n s l (dsnear.mat_sub cmat.id (hds.lower_mask s (fun i => -l i) X))
+  apply dsnear.upper.of_mask
+  intro i hi j hj e; unfold hds.lower_mask
+  have no : ¬(-l j< -l i ∧ s i=s j)
+    intro a; apply e; have b := a.1; exact ⟨by omega,a.2⟩
+  rw [if_neg no]
+
++ dsnear.upper.right (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (X : Mat n n) :
+    dsnear.upper n s l (cmat.adj (dsnear.mat_sub cmat.id (hds.lower_mask s l X)))
+  have e : cmat.adj (dsnear.mat_sub cmat.id (hds.lower_mask s l X))=dsnear.mat_sub cmat.id (cmat.adj (hds.lower_mask s l X))
+    funext i; funext j; have r := cmat.adj_id i j; unfold cmat.adj at r
+    unfold cmat.adj dsnear.mat_sub; rw [complex.conj_sub,r]
+  rw [e]; apply dsnear.upper.of_mask
+  intro i hi j hj no
+  have d : ¬(l i<l j ∧ s j=s i) := by intro a; exact no ⟨a.1,a.2.symm⟩
+  unfold cmat.adj hds.lower_mask; rw [if_neg d]; apply complex.ext <;> simp

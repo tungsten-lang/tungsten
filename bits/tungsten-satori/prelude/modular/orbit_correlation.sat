@@ -1,0 +1,69 @@
+-- Correlations of the translates of a common family of functions.
+-- The finite group is summed with counting measure. Each outside sample
+-- carries one nonnegative weight, shared by every translate.
+import modular.positive_orbit_table
+import modular.positive_matrix_mean
+
+-> galg.correlation (N : ℕ) (m : ℕ → ℕ → ℕ) (k : ℕ) (w : ℕ → ℝ)
+    (B : ℕ → ℕ → ℕ → ℂ) (s x y : ℕ) : ℂ :=
+  csum k (fun i => complex.mul (complex.of_real (w i))
+    (csum N (fun a => complex.mul (complex.conj (B i (m a s) y)) (B i a x))))
+
+-> galg.correlation.frame (N : ℕ) (m : ℕ → ℕ → ℕ) (n : ℕ) (w : ℕ → ℝ)
+    (B : ℕ → ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.mul (complex.of_real (sqrt (w (i/N)))) (B (i/N) (m (i%N) (j/n)) (j%n))
+
++ galg.correlation.reindex (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (B : ℕ → ℕ → ℂ) (s t : ℕ) (hs : s<N) (ht : t<N) (x y : ℕ) :
+    csum N (fun a => complex.mul (complex.conj (B (m a (m (v s) t)) y)) (B a x))=
+    csum N (fun a => complex.mul (complex.conj (B (m a t) y)) (B (m a s) x))
+  rw [←FinGroup.csum_mul_right N e m v G s hs (fun a => complex.mul (complex.conj (B (m a (m (v s) t)) y)) (B a x))]
+  apply csum.congr; intro a ha
+  rw [G.mul_assoc a ha s hs _ (G.mul_lt _ (G.inv_lt s hs) t ht)]
+  rw [←G.mul_assoc s hs _ (G.inv_lt s hs) t ht,G.mul_inv s hs,G.one_mul t ht]
+
++ galg.correlation.gram (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n k : ℕ) (w : ℕ → ℝ) (B : ℕ → ℕ → ℕ → ℂ) (pos : ∀ i<k, 0≤w i) :
+    cmat.eq_on (N*n) (galg.orbit_table m v n (galg.correlation N m k w B))
+      (cmat.gram_cols (k*N) (galg.correlation.frame N m n w B))
+  intro p hp q hq
+  have a := cmat.block_range N n p hp
+  have b := cmat.block_range N n q hq
+  unfold galg.orbit_table galg.correlation cmat.gram_cols cmat.mul cmat.adj
+  rw [ctp.csum_flat]
+  apply csum.congr; intro i hi
+  rw [galg.correlation.reindex N e m v G (B i) (q/n) (p/n) b.1 a.1,←csum.scale_left]
+  apply csum.congr; intro j hj
+  have c := galg.flat_coord N i j hj
+  have sq : complex.mul (complex.of_real (sqrt (w i))) (complex.of_real (sqrt (w i)))=complex.of_real (w i)
+    rw [←complex.of_real_mul,(sqrt_spec _ (pos i hi)).2]
+  unfold galg.correlation.frame
+  rw [c.1,c.2,complex.conj_mul,complex.conj_of_real,←sq]; ring
+
++ galg.correlation.positive (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n k : ℕ) (w : ℕ → ℝ) (B : ℕ → ℕ → ℕ → ℂ) (pos : ∀ i<k, 0≤w i) :
+    cmat.is_psd (N*n) (galg.orbit_table m v n (galg.correlation N m k w B))
+  have g := galg.correlation.gram N e m v G n k w B pos
+  apply cmat.is_psd_congr (N*n) (cmat.gram_cols (k*N) (galg.correlation.frame N m n w B))
+  · intro i hi j hj; exact (g i hi j hj).symm
+  exact cmat.gram_cols_is_psd (k*N) (N*n) (galg.correlation.frame N m n w B)
+
++ galg.correlation.bound (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (k : ℕ) (w : ℕ → ℝ) (B : ℕ → ℕ → ℕ → ℂ) (pos : ∀ i<k, 0≤w i)
+    (s x y : ℕ) (hs : s<N) (M X Y : ℝ) (nx : 0≤X) (ny : 0≤Y)
+    (mass : (∑ i<k, w i)≤M)
+    (bx : ∀ i<k, ∀ a<N, complex.abs (B i a x)≤X)
+    (byy : ∀ i<k, ∀ a<N, complex.abs (B i a y)≤Y) :
+    complex.abs (galg.correlation N m k w B s x y)≤M*((N:ℝ)*(Y*X))
+  have p := mul_nonneg.real (N:ℝ) (Y*X) (cast_nonneg.real N) (mul_nonneg.real _ _ ny nx)
+  apply le_trans.real _ _ _ _ (mul_le_mul_of_nonneg_right.real _ _ _ mass p)
+  rw [←sum_mul_const.real]; unfold galg.correlation
+  apply le_trans.real _ _ _ (cfs.csum_abs_le k (fun i => complex.mul (complex.of_real (w i)) (csum N (fun a => complex.mul (complex.conj (B i (m a s) y)) (B i a x)))))
+  apply sum_le_sum_real_m50; intro i hi
+  rw [complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real _ (pos i hi)]
+  apply mul_le_mul_of_nonneg_left.real _ _ _ _ (pos i hi)
+  rw [←sum_const.real]
+  apply le_trans.real _ _ _ (cfs.csum_abs_le N (fun a => complex.mul (complex.conj (B i (m a s) y)) (B i a x)))
+  apply sum_le_sum_real_m50; intro a ha
+  rw [complex.abs_mul,complex.abs_conj]
+  nlinarith [bx i hi a ha,byy i hi _ (G.mul_lt a ha s hs),complex.abs_nonneg (B i a x)]

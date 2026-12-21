@@ -1,0 +1,8 @@
+import modular.monomial_chart
+
+#axioms cuwa.axis.row
+#axioms cuwa.back.column
+#axioms cuwa.axis.inverse
+#axioms cuwa.axis.position
+#axioms cuwa.axis.order
+#axioms cuwa.axis.gram

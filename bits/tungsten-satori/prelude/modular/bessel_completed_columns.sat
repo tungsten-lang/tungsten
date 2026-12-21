@@ -1,0 +1,77 @@
+-- The late columns are the duals of the isotropic columns
+-- in reverse order. The middle column has norm squared -N.
+import modular.bessel_triangular_pairing
+
+-> bframe.fill (k : ℕ) (U W : ℕ → ℕ → ℂ) (r i : ℕ) : ℂ :=
+  if i<k+2 then U r i else W r (2*k+2-i)
+
+-> bframe.form (k : ℕ) (N : ℂ) (i j : ℕ) : ℂ :=
+  if i+j=0 then complex.one else
+  if i+j=2*k+2 then (if i=k+1 then complex.neg N else complex.one) else complex.zero
+
++ bframe.fill.early (k : ℕ) (U W : ℕ → ℕ → ℂ) (i : ℕ) (hi : i<k+2) :
+    ∀ r<2*k+2, bframe.fill k U W r i=U r i
+  intro r hr; unfold bframe.fill; rw [if_pos hi]
+
++ bframe.fill.late (k : ℕ) (U W : ℕ → ℕ → ℂ) (i : ℕ) (hi : ¬i<k+2) :
+    ∀ r<2*k+2, bframe.fill k U W r i=W r (2*k+2-i)
+  intro r hr; unfold bframe.fill; rw [if_neg hi]
+
++ bframe.fill.entry (k : ℕ) (U W : ℕ → ℕ → ℂ) (N : ℂ)
+    (u : cmat.eq_on (k+2) (bframe.inner k U U) (bframe.form k N)) (d : bframe.dual k U W) :
+    cmat.eq_on (2*k+2) (bframe.inner k (bframe.fill k U W) (bframe.fill k U W)) (bframe.form k N)
+  intro i hi j hj
+  by_cases a : i<k+2
+  · have p := bframe.fill.early k U W i a
+    by_cases b : j<k+2
+    · have q := bframe.fill.early k U W j b
+      unfold bframe.inner; rw [cmat.cross_gram.replace _ _ _ _ _ _ _ _ _ _ p q]
+      exact u i a j b
+    have q := bframe.fill.late k U W j b
+    have r := d.right i a (2*k+2-j) (by omega)
+    unfold bframe.inner at r ⊢; rw [cmat.cross_gram.replace _ _ _ _ _ _ _ _ _ _ p q,r]
+    have z : i+j≠0 := by omega
+    unfold bframe.form cmat.id; rw [if_neg z]
+    by_cases e : i+j=2*k+2
+    · rw [if_pos e,if_neg (by omega),if_pos (by omega)]
+    rw [if_neg e,if_neg (by omega)]
+  have p := bframe.fill.late k U W i a
+  by_cases b : j<k+2
+  · have q := bframe.fill.early k U W j b
+    have r := d.left (2*k+2-i) (by omega) j b
+    unfold bframe.inner at r ⊢; rw [cmat.cross_gram.replace _ _ _ _ _ _ _ _ _ _ p q,r]
+    have z : i+j≠0 := by omega
+    unfold bframe.form cmat.id; rw [if_neg z]
+    by_cases e : i+j=2*k+2
+    · rw [if_pos e,if_neg (by omega),if_pos (by omega)]
+    rw [if_neg e,if_neg (by omega)]
+  have q := bframe.fill.late k U W j b
+  have r := d.zero (2*k+2-i) (by omega) (2*k+2-j) (by omega) (by unfold bframe.inside; constructor <;> omega) (by unfold bframe.inside; constructor <;> omega)
+  unfold bframe.inner at r ⊢; rw [cmat.cross_gram.replace _ _ _ _ _ _ _ _ _ _ p q,r]
+  unfold bframe.form; rw [if_neg (by omega),if_neg (by omega)]
+
++ bframe.moments.early (k : ℕ) (V : ℕ → ℕ → ℂ) (z : ℕ → ℂ) (N : ℂ)
+    (g : bframe.moments k V) (head : z 0=complex.one) (mid : complex.mul (complex.conj (z (k+1))) (z (k+1))=N) :
+    cmat.eq_on (k+2) (bframe.inner k (bframe.scaled V z) (bframe.scaled V z)) (bframe.form k N)
+  intro i hi j hj
+  rw [bframe.scaled.inner,g i j (by omega) (by intro e; constructor <;> omega)]
+  unfold bframe.form; by_cases a : i+j=0
+  · have u : i=0 := by omega
+    have v : j=0 := by omega
+    simp only [if_pos a]; rw [u,v,head]; apply complex.ext <;> simp <;> ring
+  simp only [if_neg a]; by_cases b : i+j=2*k+2
+  · have u : i=k+1 := by omega
+    have v : j=k+1 := by omega
+    simp only [if_pos b,if_pos u]; rw [u,v,mid]; ring
+  simp only [if_neg b]; ring
+
++ bframe.moments.complete (k : ℕ) (V : ℕ → ℕ → ℂ) (z : ℕ → ℂ) (N : ℂ)
+    (g : bframe.moments k V) (nz : ∀ i<k+2, z i≠complex.zero) (head : z 0=complex.one)
+    (mid : complex.mul (complex.conj (z (k+1))) (z (k+1))=N) :
+    ∃ U, cmat.eq_on (2*k+2) (bframe.inner k U U) (bframe.form k N) ∧
+      ∀ r<2*k+2, ∀ i<k+2, U r i=complex.mul (z i) (V r i)
+  obtain ⟨W,d⟩ := bframe.moments.dual k V z g nz
+  have a := bframe.moments.early k V z N g head mid
+  refine ⟨bframe.fill k (bframe.scaled V z) W,bframe.fill.entry k _ W N a d,?_⟩
+  intro r hr i hi
+  rw [bframe.fill.early k _ W i hi r hr]; rfl

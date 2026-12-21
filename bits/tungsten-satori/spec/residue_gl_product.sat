@@ -1,0 +1,5 @@
+import modular.residue_gl_product
+
+#axioms cspr.gl_component.action
+#axioms cspr.gl_label.one
+#axioms cspr.gl_label.product

@@ -1,0 +1,39 @@
+-- The second factor cancels the final head coordinate.
+-- The remaining imaginary phase is additive on the string group.
+import modular.weighted_block_trace
+
+-> bframe.phase (d k : ℕ) (p : ℂ) (g : ℕ → ℕ → ℂ) : ℂ :=
+  bframe.imag (complex.mul p (fprec.adjacent (d+1) k g))
+
++ bframe.phase.re (d k : ℕ) (p : ℂ) (g : ℕ → ℕ → ℂ) :
+    complex.re (bframe.phase d k p g)=0
+  unfold bframe.phase bframe.imag; simp; ring
+
++ bframe.phase.mul (d k : ℕ) (p : ℂ) (g r : ℕ → ℕ → ℂ)
+    (v : cuwa.string_block (d+(2*k+2)) (d+1) k g) (t : cuwa.string_block (d+(2*k+2)) (d+1) k r) :
+    bframe.phase d k p (cmat.mul (d+(2*k+2)) g r)=complex.add (bframe.phase d k p g) (bframe.phase d k p r)
+  unfold bframe.phase bframe.imag
+  rw [fprec.adjacent.add _ _ _ (by omega) g r v t]
+  apply complex.ext <;> simp <;> ring
+
++ bframe.basis.phase (d k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U g r : ℕ → ℕ → ℂ)
+    (h : bframe.basis k (fun j => w (d+j)) a N p U) (nz : complex.of_real N≠complex.zero)
+    (full : cmat.det (d+(2*k+2)) (cmat.block_diag d cmat.id U)≠complex.zero) (z : ∀ i<d, w i=0)
+    (u : cmat.is_unitary (d+(2*k+2)) (cmat.block_diag d cmat.id (bframe.form k (complex.of_real N))) r)
+    (v : cuwa.string_block (d+(2*k+2)) (d+1) k g) (t : cuwa.string_block (d+(2*k+2)) (d+1) k r)
+    (e : cmat.eq_on (d+(2*k+2)) (cmat.mul (d+(2*k+2)) g r) cmat.id)
+    (f : cmat.eq_on (d+(2*k+2)) (cmat.mul (d+(2*k+2)) r g) cmat.id) :
+    btwo.phase (d+(2*k+2)) (d+1) w (bframe.head_weight d a)
+      (dsnear.mat_sub (cmat.in_basis (d+(2*k+2)) (cmat.block_diag d cmat.id U) g) cmat.id)
+      (dsnear.mat_sub g cmat.id)=bframe.phase d k p g
+  unfold btwo.phase bframe.phase
+  rw [bframe.operator.trace d k w U g h.regular full z,bframe.head_weight.trace]
+  rw [bframe.basis.trace d k _ a N p U g r h nz u v t e f]; ring
+
++ bframe.basis.plain (d k : ℕ) (U g : ℕ → ℕ → ℂ)
+    (full : cmat.det (d+(2*k+2)) (cmat.block_diag d cmat.id U)≠complex.zero)
+    (v : cuwa.string_block (d+(2*k+2)) (d+1) k g) :
+    cmat.trace (d+(2*k+2)) (dsnear.mat_sub (cmat.in_basis (d+(2*k+2)) (cmat.block_diag d cmat.id U) g) cmat.id)=
+    cmat.trace (d+1) (dsnear.mat_sub g cmat.id)
+  rw [cmat.in_basis.trace_shift _ _ _ full]
+  exact cuwa.string_block.trace (d+(2*k+2)) (d+1) k g (by omega) v

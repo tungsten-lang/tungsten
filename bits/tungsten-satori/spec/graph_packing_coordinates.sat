@@ -1,0 +1,3 @@
+import modular.graph_packing_coordinates
+
+#axioms BesselGraphSum.packing.of_coordinates

@@ -1,0 +1,14 @@
+import modular.finite_unitary_dilation
+
+#axioms cmat.dilate.one
+#axioms cmat.dilate.off
+#axioms cmat.dilate.adj
+#axioms cmat.dilate.inverse
+#axioms cmat.dilate.integral
+#axioms cmat.dilate.compact
+#axioms fpatch.scalar.unit
+#axioms fpatch.local.dilate
+#axioms fpatch.local.dilate_compact
+#axioms cwct.character.trivial
+#axioms cwct.character.units
+#axioms cwct.character.valuations

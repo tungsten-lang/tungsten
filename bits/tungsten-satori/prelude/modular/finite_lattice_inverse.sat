@@ -1,0 +1,24 @@
+-- The two inverse oscillator operators have the same lattice index.
+import modular.finite_lattice_cut
+import modular.finite_symplectic_unitary
+
++ cwfc.disk.index.inverse (N0 d s m : ℕ) (par : cm_params N0 d) (G : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (ok : cwct.ok d (cm_N1 N0 s) m G) :
+    cwfc.disk.index d (cm_N1 N0 s) m (clus.mv m (ccpa.ginv G))=cwfc.disk.index d (cm_N1 N0 s) m (clus.mv m G)
+  have i : cwct.ok d (cm_N1 N0 s) m (ccpa.ginv G) := ⟨cwfc.ginv_unitary m G ok.1,ccpa.ginv_rep d _ m (ctf.field_ok_of_params N0 d s par) G ok.2⟩
+  have l := cwfc.disk.index.unitary N0 d s m par _ G i ok (cwfc.ginv_right m G ok.1)
+  have r := cwfc.disk.index.unitary N0 d s m par G _ ok i (ccpa.ginv_left m G ok.1)
+  have same : ∀ a b x y, complex.mul b (complex.mul a x)=complex.one → complex.mul a (complex.mul b y)=complex.one → x=y
+    intro a b x y t u
+    have e : complex.mul x (complex.mul a (complex.mul b y))=complex.mul (complex.mul b (complex.mul a x)) y := by ring
+    rw [t,u,complex.one_mul,complex.mul_one] at e; exact e
+  exact same _ _ _ _ l r
+
++ cwct.keep.twice (n : ℕ) (B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ))
+    (intg : cm_adelic.integral_at cfin_place n (clus.mv n B (cwct.cut_vec (cwct.keep n B) x))) :
+    cm_adelic.integral_at cfin_place n (clus.mv n B (clus.mv n B (cwct.cut_vec (cwct.keep n B) x)))
+  intro w fw i hi; obtain ⟨p,pw⟩ := fw
+  by_cases h : cwct.bounded_at n B w
+  · exact ccpa.mv_int n p w pw B _ h (intg w ⟨p,pw⟩) i hi
+  rw [cwct.cut_vec.mv,cwct.cut_vec.mv]; unfold cwct.cut_vec cwct.keep
+  rw [if_neg h,complex.zero_mul,cpadic_place.zero p w pw]; norm_num

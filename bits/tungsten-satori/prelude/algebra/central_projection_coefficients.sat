@@ -1,0 +1,169 @@
+-- Integral and archimedean bounds on the coefficients of |G| times a
+-- central idempotent. The valuation can lie over a divisor of |G|.
+import algebra.fin_group_characters
+import algebra.trace_charpoly
+import algebra.compressed_gram
+import algebra.valuation_subring
+import algebra.dyad_spread
+
++ cmat.trace_torsion (d k : ℕ) (A : ℕ → ℕ → ℂ)
+    (finite : ∀ i<d, ∀ j<d, cmat.pow d A k i j=cmat.id i j) :
+    ∃ z : ℕ → ℂ, cmat.trace d A=csum d z ∧ ∀ i<d, cpow_nat (z i) k=complex.one
+  obtain ⟨P,T,nz,tri,sim⟩ := cmat.exists_lower_tri_similar d A
+  refine ⟨fun i => T i i,cmat.trace_eq_of_sim d A P T nz sim,?_⟩
+  have left : ∀ i<d, ∀ j<d, cmat.mul d P (cmat.pow d T k) i j=P i j
+    intro i hi j hj
+    rw [←cmat.pow_mul_sim d A P T sim k i hi j hj,cmat.mul_congr_left d _ cmat.id P i j (finite i hi),cmat.mul_id_left d P i j hi]
+  intro i hi
+  have eq : cmat.mul d (cmat.inv d P) (cmat.mul d P (cmat.pow d T k)) i i=cmat.id i i
+    have col : ∀ j<d, cmat.mul d P (cmat.pow d T k) j i=P j i := fun j hj => left j hj i hi
+    rw [cmat.mul_congr_right d _ _ P i i col,cmat.inv_mul_eq_id d P nz i hi i hi]
+  rw [←cmat.mul_assoc,cmat.mul_congr_left d _ cmat.id _ i i (cmat.inv_mul_eq_id d P nz i hi),cmat.mul_id_left d _ i i hi] at eq
+  rw [←(cmat.lower_tri_pow d T tri k).2 i hi,eq]; unfold cmat.id; rfl
+
++ galg.char_torsion (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (G : FinGroup N e mul inv)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_rep N e mul d ρ) (g : ℕ) (hg : g<N) :
+    ∃ (k : ℕ) (z : ℕ → ℂ), 1≤k ∧ galg.char d ρ g=csum d z ∧ ∀ i<d, cpow_nat (z i) k=complex.one
+  obtain ⟨k,hk,_,ord⟩ := FinGroup.exists_pos_pow_eq_one N e mul inv G g hg
+  have powers : ∀ a : ℕ, ∀ i<d, ∀ j<d, cmat.pow d (ρ g) a i j=ρ (fg.pow e mul g a) i j
+    intro a; induction a with i hi j hj r ih i hi j hj
+    · rw [cmat.pow.zero,fg.pow.zero,rep.map_one i hi j hj]
+    · rw [succ_eq_add_one.nat,cmat.pow.succ,fg.pow.succ,rep.map_mul _ (fg.pow_lt N e mul inv G g hg r) g hg i hi j hj]
+      exact cmat.mul_congr_left d _ _ _ i j (ih i hi)
+  have finite : ∀ i<d, ∀ j<d, cmat.pow d (ρ g) k i j=cmat.id i j
+    intro i hi j hj; rw [powers k i hi j hj,ord,rep.map_one i hi j hj]
+  obtain ⟨z,tr,root⟩ := cmat.trace_torsion d k (ρ g) finite
+  exact ⟨k,z,hk,tr,root⟩
+
+-> galg.integral_weight (N : ℕ) (f : ℕ → ℂ) (g : ℕ) : ℂ := complex.mul (complex.of_real (N : ℝ)) (f g)
+
++ galg.integral_weight.finite (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (G : FinGroup N e mul inv)
+    (f : ℕ → ℂ) (central : galg.is_central_proj N mul inv f) (v : ℂ → ℝ) (hv : is_ultrametric_norm v)
+    (g : ℕ) (hg : g<N) : v (galg.integral_weight N f g)≤1
+  obtain ⟨d,ρ,rep,char⟩ := galg.is_central_proj_is_char N e mul inv G f central
+  obtain ⟨k,z,hk,tr,root⟩ := galg.char_torsion N e mul inv G d ρ rep g hg
+  unfold galg.integral_weight; rw [char g hg,tr]
+  apply is_ultrametric_norm.csum_le v hv d z 1 (by linarith); intro i hi
+  have cp : ∀ m : ℕ, v (cpow_nat (z i) m)=v (z i)^m
+    intro m; induction m with j ih
+    · rw [cpow_nat.zero_def,hv.1.2.1,pow_zero.real]
+    · rw [succ_eq_add_one.nat,cpow_nat.succ_def,hv.1.2.2.2,ih,pow_succ.real]
+  apply pow_le_pow_cancel.real _ _ k (by omega) (by linarith)
+  rw [←cp k,root i hi,hv.1.2.1,one_pow.real]; linarith
+
++ galg.central_proj_abs (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (G : FinGroup N e mul inv)
+    (f : ℕ → ℂ) (central : galg.is_central_proj N mul inv f) (g : ℕ) (hg : g<N) :
+    complex.abs (f g)≤1
+  have sq := galg.mul_star_at_one_re N e mul inv G f
+  have star := galg.central_proj_star_eq N e mul inv G f central
+  have prod := galg.mul_congr N e mul inv G f f (galg.star inv f) f (fun i hi => by rfl) star e G.one_lt
+  rw [prod,central.1 e G.one_lt] at sq
+  have le : ∀ i<N, complex.norm_sq (f i)≤complex.re (f e)
+    intro i hi; rw [sq]; exact single_le_sum.real (fun j => complex.norm_sq (f j)) N i (fun j hj => complex.norm_sq_nonneg (f j)) hi
+  have self := le e G.one_lt; unfold complex.norm_sq at self
+  have one : complex.re (f e)≤1 := by nlinarith
+  nlinarith [le g hg,complex.abs_sq (f g)]
+
++ galg.integral_weight.arch (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (G : FinGroup N e mul inv)
+    (f : ℕ → ℂ) (central : galg.is_central_proj N mul inv f) (τ : ℂ → ℂ) (aut : cfield_aut τ)
+    (g : ℕ) (hg : g<N) : complex.abs (τ (galg.integral_weight N f g))≤(N : ℝ)
+  have h := galg.central_proj_map_aut N e mul inv G τ aut f central
+  have le := galg.central_proj_abs N e mul inv G _ h g hg
+  have nn := cast_nonneg.real N
+  have sq : complex.abs (complex.of_real (N : ℝ))*complex.abs (complex.of_real (N : ℝ))=(N : ℝ)*(N : ℝ)
+    rw [complex.abs_sq]; unfold complex.norm_sq complex.of_real; simp
+  have bound : complex.abs (complex.of_real (N : ℝ))≤(N : ℝ) := by nlinarith
+  unfold galg.integral_weight; rw [aut.2.2.1,cfield_aut.of_nat τ aut N,complex.abs_mul]
+  nlinarith [complex.abs_nonneg (complex.of_real (N : ℝ))]
+
++ galg.integral_weight.mass (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (G : FinGroup N e mul inv)
+    (f : ℕ → ℂ) (central : galg.is_central_proj N mul inv f) (τ : ℂ → ℂ) (aut : cfield_aut τ) :
+    (∑ g<N, complex.abs (τ (galg.integral_weight N f g)))≤(N : ℝ)*(N : ℝ)
+  exact sum_below.le_const.real _ _ N (galg.integral_weight.arch N e mul inv G f central τ aut)
+
+-- Apply a character-weighted average to arbitrary linear observations.
++ cmat.apply_weighted (d N : ℕ) (U : ℕ → ℕ → ℂ) (w : ℕ → ℂ) (x : ℕ → ℕ → ℂ) (i : ℕ) :
+    cmat.apply d U (fun j => csum N (fun s => complex.mul (w s) (x s j))) i =
+      csum N (fun s => complex.mul (w s) (cmat.apply d U (x s) i))
+  unfold cmat.apply
+  have h : ∀ j<d, complex.mul (U i j) (csum N (fun s => complex.mul (w s) (x s j)))=
+      csum N (fun s => complex.mul (U i j) (complex.mul (w s) (x s j)))
+    intro j hj; rw [csum.scale_left]
+  rw [csum.congr d _ _ h,csum.swap]; apply csum.congr; intro s hs
+  rw [←csum.scale_left]; apply csum.congr; intro j hj; ring
+
++ galg.weighted_translate (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (G : FinGroup N e mul inv)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_rep N e mul d ρ) (f : ℕ → ℂ)
+    (s : ℕ) (hs : s<N) (x : ℕ → ℂ) (i : ℕ) (hi : i<d) :
+    cmat.apply d (galg.as_alg_hom N d ρ f) (cmat.apply d (ρ s) x) i =
+      csum N (fun t => complex.mul (f t) (cmat.apply d (ρ (mul t s)) x i))
+  set y := cmat.apply d (ρ s) x with hy
+  have at_t : ∀ t<N, cmat.apply d (ρ (mul t s)) x i=cmat.apply d (ρ t) y i
+    intro t ht; rw [hy,←cmat.apply_mul_rect]
+    unfold cmat.apply; apply csum.congr; intro j hj; rw [rep.map_mul t ht s hs i hi j hj]
+  have a : ∀ j<d, complex.mul (galg.as_alg_hom N d ρ f i j) (y j) =
+      csum N (fun t => complex.mul (complex.mul (f t) (ρ t i j)) (y j))
+    intro j hj; unfold galg.as_alg_hom; rw [csum.scale_right]
+  have eq : cmat.apply d (galg.as_alg_hom N d ρ f) y i=csum N (fun t => complex.mul (f t) (cmat.apply d (ρ t) y i))
+    unfold cmat.apply; rw [csum.congr d _ _ a,csum.swap]
+    apply csum.congr; intro t ht; rw [←csum.scale_left]
+    apply csum.congr; intro j hj; ring
+  rw [eq]; apply csum.congr; intro t ht; rw [at_t t ht]
+
++ galg.integral_weight.observe (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (G : FinGroup N e mul inv)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_rep N e mul d ρ) (f : ℕ → ℂ)
+    (s : ℕ) (hs : s<N) (x : ℕ → ℂ) (U : ℕ → ℕ → ℂ) (i : ℕ) (value : ℕ → ℂ)
+    (raw : ∀ t<N, complex.mul (complex.of_real (N : ℝ)) (value t) = cmat.apply d U (cmat.apply d (ρ (mul t s)) x) i) :
+    csum N (fun t => complex.mul (galg.integral_weight N f t) (value t)) =
+      cmat.apply d U (cmat.apply d (galg.as_alg_hom N d ρ f) (cmat.apply d (ρ s) x)) i
+  have eq : cmat.apply d U (cmat.apply d (galg.as_alg_hom N d ρ f) (cmat.apply d (ρ s) x)) i =
+      cmat.apply d U (fun j => csum N (fun t => complex.mul (f t) (cmat.apply d (ρ (mul t s)) x j))) i
+    unfold cmat.apply; apply csum.congr; intro j hj
+    have v := galg.weighted_translate N e mul inv G d ρ rep f s hs x j hj
+    unfold cmat.apply at v; rw [v]
+  rw [eq,cmat.apply_weighted d N U f (fun t => cmat.apply d (ρ (mul t s)) x)]
+  apply csum.congr; intro t ht; rw [←raw t ht]; unfold galg.integral_weight; ring
+
+-- Flatten group translates of one finite packet. The support X can be empty.
+-> galg.packet (N X : ℕ) (f u : ℕ → ℂ) (k : ℕ) : ℂ :=
+  complex.mul (galg.integral_weight N f (k/X)) (u (k%X))
+
++ galg.packet.indices (N X k : ℕ) (hk : k<N*X) : k/X<N ∧ k%X<X
+  have xp : 0<X := by nlinarith
+  exact ⟨by nlinarith [div_mul_le.nat k X],mod_lt.nat k X xp⟩
+
++ galg.packet.eval (N X : ℕ) (f u : ℕ → ℂ) (A : ℕ → ℕ → ℂ) :
+    csum (N*X) (fun k => complex.mul (galg.packet N X f u k) (A (k/X) (k%X))) =
+      csum N (fun s => complex.mul (galg.integral_weight N f s) (csum X (fun x => complex.mul (u x) (A s x))))
+  have split : ∀ m : ℕ, ∀ F : ℕ → ℂ, csum (m*X) F=csum m (fun s => csum X (fun x => F (X*s+x)))
+    intro m; induction m with F a rec F
+    · rw [zero_mul.nat,csum.zero,csum.zero]
+    · rw [succ_eq_add_one.nat,csum.succ]
+      have eq : (a+1)*X=a*X+X := by ring
+      rw [eq,csum.split_add,rec,mul_comm.nat X a]
+  rw [split]; apply csum.congr; intro s hs
+  rw [←csum.scale_left]; apply csum.congr; intro x hx
+  have h := div_mod_unique.nat (X*s+x) X s x (by rfl) hx
+  unfold galg.packet; rw [←h.1,←h.2]; ring
+
++ galg.packet.mass (N X : ℕ) (f u : ℕ → ℂ) (τ : ℂ → ℂ) (aut : cfield_aut τ) :
+    (∑ k<N*X, complex.abs (τ (galg.packet N X f u k))) =
+      (∑ s<N, complex.abs (τ (galg.integral_weight N f s)))*(∑ x<X, complex.abs (τ (u x)))
+  have split : ∀ m : ℕ, ∀ F : ℕ → ℝ, (∑ k<m*X, F k)=(∑ s<m, ∑ x<X, F (X*s+x))
+    intro m; induction m with F a rec F
+    · rw [zero_mul.nat]; simp
+    · rw [succ_eq_add_one.nat,sum_below_succ]
+      have eq : (a+1)*X=a*X+X := by ring
+      rw [eq,sum_below.split.real,rec,mul_comm.nat X a]
+  rw [split,←sum_mul_const.real]; apply sum_below.congr; intro s hs
+  rw [←sum_const_mul.real]; apply sum_below.congr; intro x hx
+  have h := div_mod_unique.nat (X*s+x) X s x (by rfl) hx
+  unfold galg.packet; rw [←h.1,←h.2,aut.2.2.1,complex.abs_mul]
+
++ galg.packet.finite (N e : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ) (G : FinGroup N e mul inv)
+    (f : ℕ → ℂ) (central : galg.is_central_proj N mul inv f) (v : ℂ → ℝ) (hv : is_ultrametric_norm v)
+    (X : ℕ) (u : ℕ → ℂ) (hu : ∀ x<X, v (u x)≤1) (k : ℕ) (hk : k<N*X) :
+    v (galg.packet N X f u k)≤1
+  obtain ⟨s,x⟩ := galg.packet.indices N X k hk
+  have le := galg.integral_weight.finite N e mul inv G f central v hv _ s
+  unfold galg.packet; rw [hv.1.2.2.2]; nlinarith [hu _ x,hv.1.2.2.1 (u (k%X))]

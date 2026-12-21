@@ -1,0 +1,60 @@
+-- Local actions with scalar factors on pure tensors.
+import modular.tensor_unitary_change
+import algebra.ultrametric_fourier
+import algebra.spectral_det
+import algebra.dyad_spread
+import algebra.orthogonal_preimage
+
++ cmat.kronecker.apply (m n : ℕ) (hn : 0<n) (A B : ℕ → ℕ → ℂ) (x y : ℕ → ℂ) (i : ℕ) :
+    cmat.apply (m*n) (cmat.kronecker n A B) (galg.tensor n x y) i=
+      complex.mul (cmat.apply m A x (i/n)) (cmat.apply n B y (i%n))
+  unfold cmat.apply cmat.kronecker galg.tensor
+  rw [←csum.tensor_product _ _ _ _ hn]
+  apply csum.congr; intro j hj; ring
+
++ cmat.tensor_family.scaled (d : ℕ → ℕ) (p : ∀ i, 0<d i) (A : ℕ → ℕ → ℕ → ℂ)
+    (x y : ℕ → ℕ → ℂ) (z : ℕ → ℂ) (f : ℕ)
+    (act : ∀ i<f, ∀ j<d i, y i j=complex.mul (z i) (cmat.apply (d i) (A i) (x i) j)) :
+    ∀ a<fg.pi_card d f, galg.pi_tensor d y f a=
+      complex.mul (cprod_c f z) (cmat.apply (fg.pi_card d f) (cmat.tensor_family d A f) (galg.pi_tensor d x f) a)
+  induction f with act a ha k ih act a ha
+  · rw [cmat.tensor_family.zero,cprod_c.zero_eq,complex.one_mul,cmat.apply_id_m50 _ _ a ha]
+    rfl
+  rw [succ_eq_add_one.nat] at act ha ⊢
+  have size : fg.pi_card d (k+1)=fg.pi_card d k*d k := by rfl
+  rw [size] at ha; obtain ⟨l,r⟩ := cmat.block_range _ _ a ha
+  have step : ∀ v, galg.pi_tensor d v (k+1)=galg.tensor (d k) (galg.pi_tensor d v k) (v k)
+    intro v; rfl
+  rw [step y,step x,cprod_c.succ_eq,cmat.tensor_family.step,size,cmat.kronecker.apply _ _ (p k)]
+  unfold galg.tensor
+  have small : ∀ i<k, ∀ j<d i, y i j=complex.mul (z i) (cmat.apply (d i) (A i) (x i) j)
+    intro i hi; exact act i (by omega)
+  rw [ih small _ l,act k (by omega) _ r]; ring
+
++ cmat.intertwiner.scaled (m : ℕ) (P S R : ℕ → ℕ → ℂ) (x y : ℕ → ℂ) (z : ℂ)
+    (law : cmat.eq_on m (cmat.mul m S P) (cmat.mul m P R))
+    (act : ∀ i<m, y i=complex.mul z (cmat.apply m R x i)) (i : ℕ) (hi : i<m) :
+    cmat.apply m P y i=complex.mul z (cmat.apply m S (cmat.apply m P x) i)
+  have eq := cmat.apply_of_agree m (cmat.mul m S P) (cmat.mul m P R) x x i (law i hi) (fun j hj => by rfl)
+  rw [←cmat.apply_mul_rect,eq,cmat.apply_mul_rect]
+  unfold cmat.apply; rw [←csum.scale_left]; apply csum.congr; intro j hj
+  have e := act j hj; unfold cmat.apply at e; rw [e]; ring
+
++ cmat.tensor_family.response (d : ℕ → ℕ) (p : ∀ i, 0<d i) (H B A : ℕ → ℕ → ℕ → ℂ)
+    (f : ℕ) (C : ℕ → ℕ → ℂ)
+    (basis : ∀ i, cmat.metric_basis (d i) (H i) (B i))
+    (global : cmat.metric_basis (fg.pi_card d f) (cmat.tensor_family d H f) C)
+    (x y : ℕ → ℕ → ℂ) (z : ℕ → ℂ)
+    (act : ∀ i<f, ∀ j<d i, y i j=complex.mul (z i) (cmat.apply (d i) (cmat.adj (cmat.in_basis (d i) (B i) (A i))) (x i) j)) :
+    let m := fg.pi_card d f in let P := cmat.transition m (cmat.tensor_family d B f) C in
+    ∀ i<m, cmat.apply m P (galg.pi_tensor d y f) i=complex.mul (cprod_c f z)
+      (cmat.apply m (cmat.adj (cmat.in_basis m C (cmat.tensor_family d A f))) (cmat.apply m P (galg.pi_tensor d x f)) i)
+  have prod := cmat.metric_basis.tensor d p H B basis f
+  have unit := cmat.transition.unitary _ _ _ _ prod global
+  have local := cmat.tensor_family.intertwines d p A B (fun i => (basis i).1) f
+  have law := cmat.transition.intertwines _ _ _ _ _ prod.1 global.1 local
+  have dual := cmat.unitary_intertwines_adj _ _ _ _ unit law
+  rw [cmat.tensor_family.adj] at dual
+  have moved := cmat.tensor_family.scaled d p (fun i => cmat.adj (cmat.in_basis (d i) (B i) (A i))) x y z f act
+  intro i hi
+  exact cmat.intertwiner.scaled _ _ _ _ (galg.pi_tensor d x f) (galg.pi_tensor d y f) (cprod_c f z) dual moved i hi

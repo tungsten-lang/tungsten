@@ -1,0 +1,115 @@
+-- Lattice tests in converging invertible frames. The threshold is
+-- independent of the input, including inputs with arbitrarily large
+-- denominators. Only the target is required to be Cauchy.
+import modular.finite_moving_transversal
+import modular.finite_uniform_pairing
+import modular.cm_weil_block_sources
+
+-> finlim.cosets (m : ℕ) (A : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ l : ℕ, K<l → ∀ z u,
+    cwop.near m (A n z) (A n u) → cwop.near m (A l z) (A l u)
+
+-> finlim.centers (d N m : ℕ) (A : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  ∀ Y, finlim.vector d N m Y → ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ l : ℕ, K<l → ∀ z,
+    cwop.near m (A n z) (Y n) → cwop.near m (A l z) (Y l)
+
++ finlim.cosets.mv (d N m : ℕ) (field : ctp.field_ok d N)
+    (A B : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (a : finlim.adele (cm_field d N) m m A) (b : finlim.adele (cm_field d N) m m B)
+    (ab : ∀ n w, cfin_place w → cmat.eq_on m (frame_ring.prod m (A n) (B n) w) cmat.id)
+    (ba : ∀ n w, cfin_place w → cmat.eq_on m (frame_ring.prod m (B n) (A n) w) cmat.id) :
+    finlim.cosets m (fun n => clus.mv m (A n))
+  obtain ⟨K,t⟩ := finlim.lattice_transfer d N m field A B a b ab ba
+  refine ⟨K,?_⟩
+  intro n hn l hl z u
+  rw [cwop.near_def,cwop.near_def,cwop.mv_diff,cwop.mv_diff]
+  exact t n hn l hl _
+
++ finlim.vector.same (d N m : ℕ) (field : ctp.field_ok d N)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.vector d N m X) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ l : ℕ, K<l → cwop.near m (X n) (X l)
+  obtain ⟨K,t⟩ := finlim.table.residue d N m 1 field (fun n _ => X n) (fun _ _ => h)
+  refine ⟨K,?_⟩
+  intro n hn l hl
+  exact cwop.near_trans m _ _ _ (t n hn 0 (by omega)) (cwop.near_symm m _ _ (t l hl 0 (by omega)))
+
++ finlim.centers.mv (d N m : ℕ) (field : ctp.field_ok d N)
+    (A B : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (a : finlim.adele (cm_field d N) m m A) (b : finlim.adele (cm_field d N) m m B)
+    (ab : ∀ n w, cfin_place w → cmat.eq_on m (frame_ring.prod m (A n) (B n) w) cmat.id)
+    (ba : ∀ n w, cfin_place w → cmat.eq_on m (frame_ring.prod m (B n) (A n) w) cmat.id) :
+    finlim.centers d N m (fun n => clus.mv m (A n))
+  intro Y y
+  obtain ⟨K,t⟩ := finlim.cosets.mv d N m field A B a b ab ba
+  have x := finlim.mv d N m field m B b Y y
+  have f := finlim.fixed (cm_field d N) m m (A (K+1)) (a.rep (K+1))
+  obtain ⟨J,u⟩ := finlim.vector.same d N m field _ (finlim.mv d N m field m _ f _ x)
+  have e : ∀ n z, cwop.near m (clus.mv m (A n) z) (Y n) ↔
+      cwop.near m (clus.mv m (A n) z) (clus.mv m (A n) (clus.mv m (B n) (Y n)))
+    intro n z; rw [fher.mv_mul]
+    apply cwop.near_congr_finite
+    · intro w fw i hi; rfl
+    · intro w fw i hi; exact (fher.mv_id m _ (Y n) w (ab n w fw) i hi).symm
+  refine ⟨K+J,?_⟩; intro n hn l hl z hz
+  have v := t n (by omega) (K+1) (by omega) z _ ((e n z).mp hz)
+  have g := cwop.near_trans m _ _ _ v (u n (by omega) l (by omega))
+  exact (e l z).mpr (t (K+1) (by omega) l (by omega) z _ g)
+
+-- One input per occupied class of targets, for an arbitrary input
+-- predicate. Empty target lists and repeated centers are allowed.
+-> finlim.occupied (m M : ℕ) (A : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (P : ((ℂ → ℝ) → ℕ → ℂ) → Prop) (Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (z : ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  P z ∧ ∃ i<M, cwop.near m (A z) (Y i)
+
++ finlim.occupied.select (m M : ℕ) (A : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (P : ((ℂ → ℝ) → ℕ → ℂ) → Prop) (Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) :
+    ∃ L≤M, ∃ Z, transversal (finlim.occupied m M A P Y) (fun z u => cwop.near m (A z) (A u)) L Z
+  have common : ∀ x y z, cwop.near m (A x) (A y) → cwop.near m (A x) (A z) → cwop.near m (A y) (A z)
+    intro x y z u v; exact cwop.near_trans m _ _ _ (cwop.near_symm m _ _ u) v
+  have cover : ∀ z, finlim.occupied m M A P Y z → ∃ i<M, ∃ j<1, cwop.near m (A z) (Y i)
+    intro z hz; obtain ⟨i,hi,h⟩ := hz.2; exact ⟨i,hi,0,by omega,h⟩
+  obtain ⟨L,hl,Z,t⟩ := transversal.of_fibres (finlim.occupied m M A P Y) (fun z u => cwop.near m (A z) (A u)) common M 1 (fun i j z => cwop.near m (A z) (Y i)) cover (fun i hi j hj x y hx hy a b => cwop.near_trans m _ _ _ a (cwop.near_symm m _ _ b))
+  exact ⟨L,by omega,Z,t⟩
+
++ finlim.centers.select (d N m M : ℕ) (A : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (c : finlim.centers d N m A)
+    (P : ((ℂ → ℝ) → ℕ → ℂ) → Prop) (Y : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℂ))
+    (y : ∀ i<M, finlim.vector d N m (fun n => Y n i)) :
+    ∃ L≤M, ∃ Z, (∀ j<L, P (Z j)) ∧ ∃ K : ℕ, ∀ n : ℕ, K<n →
+      transversal (finlim.occupied m M (A n) P (Y n)) (fun z u => cwop.near m (A n z) (A n u)) L Z
+  have h : ∀ i<M, ∃ K : ℕ, ∀ p : ℕ, K<p → ∀ n : ℕ, p≤n → ∀ l : ℕ, p≤l → ∀ z,
+      cwop.near m (A n z) (Y n i) → cwop.near m (A l z) (Y l i)
+    intro i hi; obtain ⟨K,f⟩ := c _ (y i hi)
+    refine ⟨K,?_⟩; intro p hp n hn l hl z; exact f n (by omega) l (by omega) z
+  obtain ⟨K,g⟩ := finlim.threshold M (fun i p => ∀ n : ℕ, p≤n → ∀ l : ℕ, p≤l → ∀ z, cwop.near m (A n z) (Y n i) → cwop.near m (A l z) (Y l i)) h
+  have t := g (K+1) (by omega)
+  obtain ⟨L,hl,Z,b⟩ := finlim.occupied.select m M (A (K+1)) P (Y (K+1))
+  refine ⟨L,hl,Z,fun j hj => (b.1 j hj).1,K,?_⟩
+  intro n hn; refine ⟨?_,?_,?_⟩
+  · intro j hj; obtain ⟨p,i,hi,u⟩ := b.1 j hj
+    exact ⟨p,i,hi,t i hi (K+1) (by omega) n (by omega) _ u⟩
+  · intro j hj k hk near
+    obtain ⟨i,hi,u⟩ := (b.1 k hk).2
+    have v := cwop.near_trans m _ _ _ near (t i hi (K+1) (by omega) n (by omega) _ u)
+    exact b.2.1 j hj k hk (cwop.near_trans m _ _ _ (t i hi n (by omega) (K+1) (by omega) _ v) (cwop.near_symm m _ _ u))
+  · intro z hz; obtain ⟨p,i,hi,u⟩ := hz
+    have v := t i hi n (by omega) (K+1) (by omega) z u
+    obtain ⟨j,hj,e⟩ := b.2.2 z ⟨p,i,hi,v⟩
+    have a := t i hi (K+1) (by omega) n (by omega) (Z j) (cwop.near_trans m _ _ _ e v)
+    exact ⟨j,hj,cwop.near_trans m _ _ _ a (cwop.near_symm m _ _ u)⟩
+
++ finlim.centers.join (d N m k : ℕ) (A B : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ))
+    (a : finlim.centers d N m A) (b : finlim.centers d N k B) (X Z : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) :
+    finlim.centers d N (m+k) (fun n z => cm_adelic.join m (A n (X z)) (B n (Z z)))
+  intro Y y
+  have v : finlim.vector d N m Y
+    intro i hi; exact y i (by omega)
+  have u : finlim.vector d N k (fun n => cm_adelic.tail m (Y n))
+    intro i hi; exact y (m+i) (by omega)
+  obtain ⟨J,f⟩ := a Y v
+  obtain ⟨K,g⟩ := b _ u
+  have e : ∀ n z, cwop.near (m+k) (cm_adelic.join m (A n (X z)) (B n (Z z))) (Y n) ↔
+      cwop.near m (A n (X z)) (Y n) ∧ cwop.near k (B n (Z z)) (cm_adelic.tail m (Y n))
+    intro n z
+    have h := cwop.near.join_blocks m k (A n (X z)) (Y n) (B n (Z z)) (cm_adelic.tail m (Y n))
+    rw [cm_adelic.join_tail] at h; exact h
+  refine ⟨J+K,?_⟩
+  intro n hn l hl z h; have p := (e n z).mp h
+  exact (e l z).mpr ⟨f n (by omega) l (by omega) _ p.1,g n (by omega) l (by omega) _ p.2⟩

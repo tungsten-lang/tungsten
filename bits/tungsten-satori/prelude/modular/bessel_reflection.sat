@@ -1,0 +1,69 @@
+-- Two operators adjoint for the reversing form have reflected
+-- entries with reciprocal weight factors.
+import modular.bessel_extended_basis
+
+-> bframe.factor (k : ℕ) (N : ℂ) (i : ℕ) : ℂ :=
+  if i=k+1 then complex.neg N else complex.one
+
++ bframe.factor.nonzero (k : ℕ) (N : ℂ) (nz : N≠complex.zero) (i : ℕ) :
+    bframe.factor k N i≠complex.zero
+  unfold bframe.factor; by_cases h : i=k+1
+  · rw [if_pos h]; intro e; apply nz
+    have r : N=complex.neg (complex.neg N) := by ring
+    rw [r,e]; ring
+  rw [if_neg h]; exact complex.one_ne_zero
+
++ bframe.form.column (k : ℕ) (N : ℂ) (i j : ℕ) (hi : i<2*k+2) (hj : j<2*k+2) :
+    bframe.form k N i j=if i=bframe.reverse k j then bframe.factor k N j else complex.zero
+  rw [bframe.form.row k N i j hi hj]
+  obtain ⟨u,e,t⟩ := bframe.reverse.spec k i hi
+  by_cases a : j=bframe.reverse k i
+  · have b : i=bframe.reverse k j := by rw [a,e]
+    rw [if_pos a,if_pos b]; unfold bframe.factor; rw [a]
+    by_cases p : i=k+1
+    · rw [if_pos p,if_pos (t.mpr p)]
+    rw [if_neg p,if_neg (by intro z; exact p (t.mp z))]
+  have b : i≠bframe.reverse k j
+    intro d; apply a; rw [d,(bframe.reverse.spec k j hj).2.1]
+  rw [if_neg a,if_neg b]
+
++ bframe.form.right (k : ℕ) (N : ℂ) (V : ℕ → ℕ → ℂ) (i j : ℕ) (hj : j<2*k+2) :
+    cmat.mul (2*k+2) V (bframe.form k N) i j=
+    complex.mul (V i (bframe.reverse k j)) (bframe.factor k N j)
+  have h := (bframe.reverse.spec k j hj).1
+  have e := csum.single (2*k+2) (bframe.reverse k j) (fun r => complex.mul (V i r) (bframe.factor k N j)) h
+  unfold cmat.mul; rw [←e]; apply csum.congr
+  intro r hr; rw [bframe.form.column k N r j hr hj]
+  by_cases p : r=bframe.reverse k j
+  · rw [if_pos p,if_pos p]
+  rw [if_neg p,if_neg p]; ring
+
+-> bframe.adjoint (k : ℕ) (N : ℂ) (A B : ℕ → ℕ → ℂ) : Prop :=
+  cmat.eq_on (2*k+2) (cmat.mul (2*k+2) (bframe.form k N) A) (cmat.mul (2*k+2) (cmat.adj B) (bframe.form k N))
+
++ bframe.adjoint.entry (k : ℕ) (N : ℂ) (A B : ℕ → ℕ → ℂ) (h : bframe.adjoint k N A B)
+    (i j : ℕ) (hi : i<2*k+2) (hj : j<2*k+2) :
+    complex.mul (bframe.factor k N i) (A i j)=
+      complex.mul (complex.conj (B (bframe.reverse k j) (bframe.reverse k i))) (bframe.factor k N j)
+  obtain ⟨u,e,t⟩ := bframe.reverse.spec k i hi
+  have q := h (bframe.reverse k i) u j hj
+  rw [bframe.form.mul k N A _ j u,e,bframe.form.right k N (cmat.adj B) _ j hj] at q
+  have a : (if bframe.reverse k i=k+1 then complex.neg N else complex.one)=bframe.factor k N i
+    unfold bframe.factor; by_cases p : i=k+1
+    · rw [if_pos (t.mpr p),if_pos p]
+    rw [if_neg (by intro z; exact p (t.mp z)),if_neg p]
+  rw [a] at q; exact q
+
++ bframe.adjoint.product (k : ℕ) (N : ℂ) (D A B : ℕ → ℕ → ℂ) (nz : N≠complex.zero)
+    (d : bframe.adjoint k N D D) (h : bframe.adjoint k N A B)
+    (i j : ℕ) (hi : i<2*k+2) (hj : j<2*k+2) :
+    complex.mul (D j i) (A i j)=
+      complex.conj (complex.mul (D (bframe.reverse k i) (bframe.reverse k j)) (B (bframe.reverse k j) (bframe.reverse k i)))
+  have e := bframe.adjoint.entry k N _ _ d j i hj hi
+  have u := bframe.adjoint.entry k N _ _ h i j hi hj
+  have g : complex.mul (D j i) (A i j)=complex.mul (complex.inv (bframe.factor k N j))
+      (complex.mul (complex.mul (bframe.factor k N j) (D j i)) (A i j))
+    rw [←complex.mul_assoc,←complex.mul_assoc,complex.inv_mul_cancel _ (bframe.factor.nonzero k N nz j)]; ring
+  rw [g,e,complex.mul_assoc (complex.conj (D (bframe.reverse k i) (bframe.reverse k j))),u,complex.conj_mul]
+  rw [complex.mul_comm (complex.conj (B (bframe.reverse k j) (bframe.reverse k i))) (bframe.factor k N j)]
+  rw [complex.mul_comm (complex.conj (D (bframe.reverse k i) (bframe.reverse k j))),←complex.mul_assoc,←complex.mul_assoc,complex.inv_mul_cancel _ (bframe.factor.nonzero k N nz j)]; ring

@@ -1,0 +1,67 @@
+-- The Bessel shape at finite places in the original coordinates.
+-- Record it for a matrix and its inverse without a determinant formula
+-- for the unrestricted middle block.
+import modular.rational_matrix_chart
+import modular.graded_block_order
+
++ cuwa.string_block.transfer (n b k : ℕ) (A B : ℕ → ℕ → ℂ)
+    (e : cmat.eq_on n A B) (h : cuwa.string_block n b k B) : cuwa.string_block n b k A
+  intro i hi j hj no; rw [e i hi j hj]; exact h i hi j hj no
+
+-> fgl.pattern (n b k : ℕ) (J T a : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w, cfin_place w → cuwa.string_block n b k (fgl.read n J T w a)
+
+-> fgl.block (n b k : ℕ) (J T a : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  fgl.group n a ∧ fgl.pattern n b k J T a ∧ fgl.pattern n b k J T (fgl.inv n a)
+
++ fgl.pattern.mul (n b k : ℕ) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (a c : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : fgl.pattern n b k J T a) (y : fgl.pattern n b k J T c) :
+    fgl.pattern n b k J T (fgl.mul n a c)
+  intro w fw
+  exact cuwa.string_block.transfer n b k _ _ (fgl.read.mul n J T inv w fw a c) (cuwa.string_block.mul n b k _ _ (x w fw) (y w fw))
+
++ fgl.block.sub (n b k : ℕ) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id) :
+    cspa.sub (fgl.group n) (fgl.block n b k J T) (fgl.one n) (fgl.mul n) (fgl.inv n)
+  have g := fgl.laws n
+  refine ⟨by intro a x; exact x.1,?_,?_,?_⟩
+  · have e : fgl.inv n (fgl.one n)=fgl.one n
+      have h := g.inv_mul _ g.one_in
+      rw [g.mul_one _ (g.inv_in _ g.one_in)] at h; exact h
+    have pat : fgl.pattern n b k J T (fgl.one n)
+      intro w fw
+      have u : cmat.eq_on n (fgl.one n w) cmat.id := fgl.cut.eq n (fun _ => cmat.id) w fw
+      have h := cuwa.position.identity n (J w) (T w) _ (inv w fw) u
+      intro i hi j hj no; exact h i hi j hj
+    exact ⟨g.one_in,pat,by rw [e]; exact pat⟩
+  · intro a c x y
+    refine ⟨g.mul_in a c x.1 y.1,fgl.pattern.mul n b k J T inv a c x.2.1 y.2.1,?_⟩
+    rw [cspa.inv_mul_rev _ _ _ _ g a c x.1 y.1]
+    exact fgl.pattern.mul n b k J T inv _ _ y.2.2 x.2.2
+  intro a x; refine ⟨g.inv_in a x.1,x.2.2,?_⟩
+  rw [cspa.inv_inv _ _ _ _ g a x.1]; exact x.2.1
+
++ fgl.block.chart (n b k : ℕ) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (ab : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (A w) (B w)) cmat.id)
+    (a : ∀ w, cfin_place w → cuwa.string_block n b k (A w))
+    (r : ∀ w, cfin_place w → cuwa.string_block n b k (B w)) :
+    fgl.block n b k J T (fgl.chart n J T A)
+  obtain ⟨g,e⟩ := fgl.chart.inverse n J T A B inv ab
+  refine ⟨g,?_,?_⟩
+  · intro w fw; exact cuwa.string_block.transfer n b k _ _ (fgl.read.chart n J T inv w fw A) (a w fw)
+  rw [e]; intro w fw; exact cuwa.string_block.transfer n b k _ _ (fgl.read.chart n J T inv w fw B) (r w fw)
+
+-> fgl.bessel (E : ℂ → Prop) (n b k : ℕ) (H : ℕ → ℕ → ℂ) (J T a : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  fgl.rational E n H J T a ∧ fgl.block n b k J T a
+
++ fgl.bessel.sub (E : ℂ → Prop) (field : csubfield E) (n b k : ℕ) (H : ℕ → ℕ → ℂ)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id) :
+    cspa.sub (fgl.rational E n H J T) (fgl.bessel E n b k H J T) (fgl.one n) (fgl.mul n) (fgl.inv n)
+  have x := fgl.rational.sub E field n H J T inv
+  have y := fgl.block.sub n b k J T inv
+  refine ⟨by intro a h; exact h.1,⟨x.one_in,y.one_in⟩,?_,?_⟩
+  · intro a c u v; exact ⟨x.mul_in a c u.1 v.1,y.mul_in a c u.2 v.2⟩
+  intro a u; exact ⟨x.inv_in a u.1,y.inv_in a u.2⟩

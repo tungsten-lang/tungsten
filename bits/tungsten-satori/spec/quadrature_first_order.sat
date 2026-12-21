@@ -1,0 +1,5 @@
+import modular.quadrature_first_order
+
+#axioms AmpRule.sum.bound
+#axioms AmpRule.sum.residual
+#axioms AmpRule.limit.residual

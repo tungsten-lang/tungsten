@@ -1,0 +1,9 @@
+import modular.residue_gl_coordinates
+
+#axioms cspr.redm.valid
+#axioms cspr.redm.inverse
+#axioms cspr.redm.gl
+#axioms cspr.gl_digit.spec
+#axioms cspr.gl_digit.unique
+#axioms cspr.gl_label.spec
+#axioms cspr.gl_label.unique

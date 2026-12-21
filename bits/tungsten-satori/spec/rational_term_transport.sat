@@ -1,0 +1,6 @@
+import modular.rational_term_transport
+
+#axioms amp.right_mem
+#axioms amp.terms.right
+#axioms amp.terms.back
+#axioms amp.terms.transport

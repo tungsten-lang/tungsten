@@ -1,0 +1,4 @@
+import modular.finite_lattice_reflection
+
+#axioms finlim.vector.dual
+#axioms frame_ring.square_reflects

@@ -1,0 +1,19 @@
+import modular.finite_arrow_representations
+
+#axioms cwct.columns.action
+#axioms cwct.columns.ok
+#axioms cwct.columns.compact
+#axioms cwct.hom.columns
+#axioms cwct.hom.rows
+#axioms cwct.hom.trivial
+#axioms cwct.hom.blocks
+#axioms cwct.blocks.compact
+#axioms cwct.source.hom
+#axioms cwct.middle.hom
+#axioms cwct.source.compact
+#axioms cwct.middle.compact
+#axioms cwct.columns.rows
+#axioms cwct.columns.scalar
+#axioms cwct.source.middle
+#axioms cwfc.fin.eval_congr
+#axioms cwfc.fin.mv_product

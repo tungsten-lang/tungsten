@@ -1,0 +1,8 @@
+import modular.positive_orbit_table
+
+#axioms galg.orbit_index
+#axioms galg.orbit_shift.action
+#axioms galg.orbit_table.fixed
+#axioms galg.orbit_table.gram
+#axioms galg.orbit_table.entry
+#axioms galg.orbit_table.realize

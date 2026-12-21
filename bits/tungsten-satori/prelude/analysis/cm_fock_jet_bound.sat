@@ -1,0 +1,617 @@
+-- The Fock estimate for jets of series with Gaussian growth (K1 step 5; Lean
+-- New/UpperBound/Kernels/JetConjugatesAndBounds.lean:534–665, `norm_jet_translate_le` at σ = id).
+-- Proved on Satori's HOL kernel (0 custom axioms).
+--
+-- Main results (prefix `cfk.`):
+--   * `cfk.fock_pairing_gauss_le`: if |U(ȳ)·V(y)| ≤ K exp(c Σ_i |y_i|²) on ℂ^X with c < 1, then the Fock pairing
+--     |⟨U, V⟩| = |Σ_e e! U_e V_e| ≤ K (1/(1-c))^X  (Lean `norm_integral_normalizedVolume_le` with the Fock
+--     integral identity).  Proved without iterated integrals: the Gaussian integral of a polynomial in (y, ȳ) is
+--     a finite combination of products of one-variable truncated moments (`fock.box_sum`), and the bound is
+--     peeled one coordinate at a time (`cfk.moment_prod_bound`) from the one-variable annulus estimate
+--     (`cfk.annulus_bound`, ML bound on circles + `c_has_integral.abs_le_integral` + ∫ e^{-κs} ≤ 1/κ); the
+--     truncation radii then go to 0 and ∞ (`fock.product_moment_limit`).
+--   * `cfk.hom_part`, `cfk.hom_eval` (degree-k homogeneous part of a series and its value), `cfk.hom_eval_smul`
+--     (homogeneity), `cfk.jet_hom_part` (for Q homogeneous of degree l, mv_jet sees only the degree-l part).
+--   * `cfk.norm_jet_le` (headline): Q homogeneous of degree l with |Q(z)| ≤ A e^{w+LR} whenever
+--     Σ|z_i|² ≤ T(2L+2)R, and |hom_eval X l F y| ≤ B e^{a r² |y|²}/r^l for all r > 0, with a ≤ T/2, give
+--     |mv_jet X l Q F| ≤ B e^w (2L+2)^X A  — exactly Lean's constant.  `cfk.norm_jet_le_of_le`: any box D ≥ l,
+--     growth stated with `cfk.has_growth` (= `cjg.has_conjugate_growth` at σ = id).
+--   * `cfk.cauchy_of_growth`: Gaussian growth along complex lines (Σ_k λ^k hom_eval X k F y converges to a sum of
+--     modulus ≤ B e^{a|λ|²|y|²}) gives the Gaussian Cauchy bound (`hol.cauchy_estimate`);
+--     `cfk.norm_jet_le_of_line_growth` combines the two.
+import analysis.cm_jet_count
+import analysis.fock_gaussian_moments
+import analysis.holomorphic_analytic
+import analysis.improper_mellin
+import exp_calculus
+
+-- ====================================================================================
+-- SECTION 1: ONE COMPLEX VARIABLE.  A polynomial in z, z̄ bounded by M exp(c |z|²), c < 1, has
+-- truncated Gaussian moments (over the annulus a ≤ |z|² ≤ b) of size at most M / (1 - c).
+-- ====================================================================================
+
++ cfk.norm_sq_polar (s u : ℝ) (hs : 0 ≤ s) : complex.norm_sq (fock.polar s u) = s
+  unfold fock.polar
+  rw [complex.norm_sq_mul]
+  have e1 : complex.norm_sq (pfr.e (complex.mk u 0)) = 1
+    have h := complex.abs_sq (pfr.e (complex.mk u 0))
+    rw [pfr.abs_e] at h
+    have im : complex.im (complex.mk u 0) = 0 := by simp
+    rw [im, mul_zero.real, exp_zero] at h
+    linarith
+  have e2 : complex.norm_sq (complex.of_real (sqrt s)) = s
+    unfold complex.norm_sq complex.of_real
+    simp
+    have a := sq_sqrt s hs
+    nlinarith
+  rw [e1, e2]
+  ring
+
++ cfk.circle_ccurve (m : ℕ) (C : ℕ → ℂ) (p q : ℕ → ℕ) (s t : ℝ) :
+    gst.ccurve (fun u => csum m (fun j => complex.mul (C j) (fock.power_pair (p j) (q j) (fock.polar s u)))) t
+  set k := fun j => (q j : ℤ)-(p j : ℤ) with hk
+  set c := fun j => complex.mul (C j) (fock.polar_amplitude s (p j) (q j)) with hc
+  set term := fun (j : ℕ) (w : ℂ) => complex.mul (c j) (pfr.e (complex.add (complex.mul (c_of_int (k j)) w) complex.zero)) with ht
+  have converted : (fun u => csum m (fun j => complex.mul (C j) (fock.power_pair (p j) (q j) (fock.polar s u))))=(fun u => csum m (fun j => term j (complex.mk u 0)))
+    funext u; apply csum.congr; intro j jj; rw [ht,hc,hk,fock.polar_term]
+  have continuous : ∀ j : ℕ, gst.ccurve (fun v => term j (complex.mk v 0)) t
+    intro j; apply pfr.ccurve_an; rw [ht]; apply is_canalytic_at.const_mul; exact pfr.an_e_lin _ _ _
+  rw [converted]
+  exact pfr.ccurve_csum m (fun j u => term j (complex.mk u 0)) t continuous
+
++ cfk.circle_abs_le (m : ℕ) (C : ℕ → ℂ) (p q : ℕ → ℕ) (s c M : ℝ) (hs : 0 ≤ s) (hM0 : 0 ≤ M)
+    (hM : ∀ z : ℂ, complex.abs (csum m (fun j => complex.mul (C j) (fock.power_pair (p j) (q j) z))) ≤ M * exp (c * complex.norm_sq z)) :
+    complex.abs (fock.circle s (fun z => csum m (fun j => complex.mul (C j) (fock.power_pair (p j) (q j) z)))) ≤ M * exp (c * s)
+  unfold fock.circle
+  have hpos : 0 ≤ M * exp (c * s) := mul_nonneg.real M (exp (c * s)) hM0 (exp_nonneg (c * s))
+  have hcc : ∀ t, gst.btw t 0 1 → gst.ccurve (fun u => csum m (fun j => complex.mul (C j) (fock.power_pair (p j) (q j) (fock.polar s u)))) t
+    intro t _; exact cfk.circle_ccurve m C p q s t
+  have hb : ∀ t, gst.btw t 0 1 → complex.abs (csum m (fun j => complex.mul (C j) (fock.power_pair (p j) (q j) (fock.polar s t)))) ≤ M * exp (c * s)
+    intro t _
+    have h1 := hM (fock.polar s t)
+    rw [cfk.norm_sq_polar s t hs] at h1
+    exact h1
+  have h := gst.cint_abs_le (fun u => csum m (fun j => complex.mul (C j) (fock.power_pair (p j) (q j) (fock.polar s u)))) 0 1 (M * exp (c * s)) hpos hcc hb
+  have e : |(1 : ℝ) - 0| = 1 := by norm_num
+  rw [e, mul_one.real] at h
+  exact h
+
++ cfk.annulus_bound (m : ℕ) (C : ℕ → ℂ) (p q : ℕ → ℕ) (a b c M : ℝ) (ha : 0 < a) (hab : a ≤ b) (hc : c < 1)
+    (hM : ∀ z : ℂ, complex.abs (csum m (fun j => complex.mul (C j) (fock.power_pair (p j) (q j) z))) ≤ M * exp (c * complex.norm_sq z)) :
+    complex.abs (csum m (fun j => complex.mul (C j) (fock.moment a b (p j) (q j)))) ≤ M / (1 - c)
+  have hM0 : 0 ≤ M
+    have h0 := hM complex.zero
+    have hn := complex.abs_nonneg (csum m (fun j => complex.mul (C j) (fock.power_pair (p j) (q j) complex.zero)))
+    have he := exp_pos (c * complex.norm_sq complex.zero)
+    by_contra hneg
+    have hlt : M * exp (c * complex.norm_sq complex.zero) < 0 := by nlinarith
+    linarith
+  rw [← fock.annulus_sum m C p q a b ha hab]
+  unfold fock.annulus
+  set f := fun z => csum m (fun j => complex.mul (C j) (fock.power_pair (p j) (q j) z)) with hf
+  set cc := fun j => if p j=q j then C j else complex.zero with hcc
+  set psi := fun s => csum m (fun j => complex.mul (cc j) (fock.radial (p j) s)) with hpsi
+  have cont : ∀ t, a ≤ t → t ≤ b → gst.ccurve psi t
+    intro t _ _
+    have each : ∀ j : ℕ, gst.ccurve (fun u => complex.mul (cc j) (fock.radial (p j) u)) t
+      intro j; have h := fock.radial_continuous (p j) t
+      have fn : (fun u => complex.mul (cc j) (fock.radial (p j) u))=(fun u => complex.mul (fock.radial (p j) u) (cc j)) := by funext u; ring
+      rw [fn]; exact gst.ccurve.mul_const _ _ _ h
+    rw [hpsi]
+    exact pfr.ccurve_csum m (fun j u => complex.mul (cc j) (fock.radial (p j) u)) t each
+  have eqp : ∀ t, a ≤ t → t ≤ b → psi t = complex.mul (complex.of_real (exp (-t))) (fock.circle t f)
+    intro t at1 _
+    rw [hpsi, hf, fock.circle_sum m C p q t (by linarith), ← csum.scale_left]
+    apply csum.congr; intro j jj
+    rw [hcc]; unfold fock.radial; by_cases eq : p j=q j
+    · rw [if_pos eq, if_pos eq, complex.of_real_mul]; ring
+    · rw [if_neg eq, if_neg eq]; ring
+  rw [← pfr.cint_congr psi (fun s => complex.mul (complex.of_real (exp (-s))) (fock.circle s f)) a b hab cont eqp]
+  obtain ⟨I, hI⟩ := gst.c_exists psi a b hab cont
+  rw [gst.cint_eq psi a b I hI]
+  set kap := 1 - c with hkap
+  have hk : 0 < kap := by linarith
+  have hne : -kap ≠ 0 := by linarith
+  have hJ0 := darboux.exp_affine a b (-kap) 0 hab hne
+  have hJ : darboux.has_integral (fun x => M * exp (-kap * x + 0)) a b (M * ((exp (-kap * b + 0) - exp (-kap * a + 0)) / (-kap))) := darboux.scale (fun x => exp (-kap * x + 0)) a b ((exp (-kap * b + 0) - exp (-kap * a + 0)) / (-kap)) M hJ0
+  have hle : ∀ x, a ≤ x → x ≤ b → complex.abs (psi x) ≤ M * exp (-kap * x + 0)
+    intro x ax xb
+    rw [eqp x ax xb, complex.abs_mul, complex.abs_of_real_nonneg (exp (-x)) (exp_nonneg (-x))]
+    have hcirc := cfk.circle_abs_le m C p q x c M (by linarith) hM0 hM
+    rw [← hf] at hcirc
+    have hex : exp (-x) * exp (c * x) = exp (-kap * x + 0)
+      rw [← exp_add]
+      have e : -x + c * x = -kap * x + 0 := by rw [hkap]; ring
+      rw [e]
+    have hpx := exp_pos (-x)
+    have hmul := mul_le_mul_of_nonneg_left.real (complex.abs (fock.circle x f)) (M * exp (c * x)) (exp (-x)) hcirc (by linarith)
+    have e2 : exp (-x) * (M * exp (c * x)) = M * (exp (-x) * exp (c * x)) := by ring
+    rw [e2, hex] at hmul
+    exact hmul
+  have hfin := c_has_integral.abs_le_integral psi (fun x => M * exp (-kap * x + 0)) a b (M * ((exp (-kap * b + 0) - exp (-kap * a + 0)) / (-kap))) I hab hI hJ hle
+  set X := (exp (-kap * b + 0) - exp (-kap * a + 0)) / (-kap) with hX
+  have hXk : X * (-kap) = exp (-kap * b + 0) - exp (-kap * a + 0) := by rw [hX]; exact mul_div_cancel.real _ (-kap) hne
+  have hEa : exp (-kap * a + 0) ≤ 1 := (exp_le_one_iff (-kap * a + 0)).mpr (by nlinarith)
+  have hEb := exp_pos (-kap * b + 0)
+  set Y := M / kap with hY
+  have hYk : Y * kap = M := by rw [hY]; exact mul_div_cancel.real M kap (by linarith)
+  have hkX : kap * X ≤ 1 := by nlinarith
+  nlinarith
+
+-- ====================================================================================
+-- SECTION 2: X COMPLEX VARIABLES, BY PEELING ONE COORDINATE AT A TIME (no iterated integrals).
+-- ====================================================================================
+
+-- Inserting z at coordinate k of a monomial pair in k + 1 variables.
++ cfk.monomial_pair_insert (k : ℕ) (p q : ℕ → ℕ) (y : ℕ → ℂ) (z : ℂ) :
+    fock.monomial_pair (k + 1) p q (fun i => if i=k then z else y i) =
+    complex.mul (fock.monomial_pair k p q y) (fock.power_pair (p k) (q k) z)
+  unfold fock.monomial_pair
+  rw [cprod_c.succ_eq, if_pos (by rfl)]
+  have rest : cprod_c k (fun i => fock.power_pair (p i) (q i) (if i=k then z else y i))=cprod_c k (fun i => fock.power_pair (p i) (q i) (y i))
+    apply cprod_c.congr; intro i ii; rw [if_neg (by omega)]
+  rw [rest]
+
++ cfk.norm_sq_insert (k : ℕ) (y : ℕ → ℂ) (z : ℂ) :
+    (∑ i < k + 1, complex.norm_sq (if i=k then z else y i)) = (∑ i < k, complex.norm_sq (y i)) + complex.norm_sq z
+  rw [sum_below_succ, if_pos (by rfl)]
+  have rest : (∑ i < k, complex.norm_sq (if i=k then z else y i)) = ∑ i < k, complex.norm_sq (y i)
+    apply sum_below.congr; intro i ii; rw [if_neg (by omega)]
+  rw [rest]
+
++ cfk.moment_prod_bound (a b c : ℝ) (ha : 0 < a) (hab : a ≤ b) (hc : c < 1) (m : ℕ) (p q : ℕ → ℕ → ℕ) (X : ℕ) :
+    ∀ (C : ℕ → ℂ) (K : ℝ), (∀ y : ℕ → ℂ, complex.abs (csum m (fun j => complex.mul (C j) (fock.monomial_pair X (p j) (q j) y))) ≤ K * exp (c * (∑ i < X, complex.norm_sq (y i)))) →
+      complex.abs (csum m (fun j => complex.mul (C j) (cprod_c X (fun i => fock.moment a b (p j i) (q j i))))) ≤ K * (1 / (1 - c)) ^ X
+  induction X with C0 K0 hy0 k ih C1 K1 hy1
+  · have hy := hy0 (fun _ => complex.zero)
+    have e1 : csum m (fun j => complex.mul (C0 j) (fock.monomial_pair 0 (p j) (q j) (fun _ => complex.zero))) = csum m (fun j => complex.mul (C0 j) (cprod_c 0 (fun i => fock.moment a b (p j i) (q j i))))
+      apply csum.congr; intro j jj
+      unfold fock.monomial_pair
+      rw [cprod_c.zero_eq, cprod_c.zero_eq]
+    rw [e1, sum_below_zero, mul_zero.real, exp_zero] at hy
+    rw [pow_zero.real]
+    exact hy
+  · rw [succ_eq_add_one.nat] at hy1 ⊢
+    set C2 := fun j => complex.mul (C1 j) (fock.moment a b (p j k) (q j k)) with hC2
+    have hstep : ∀ y : ℕ → ℂ, complex.abs (csum m (fun j => complex.mul (C2 j) (fock.monomial_pair k (p j) (q j) y))) ≤ (K1 * (1 / (1 - c))) * exp (c * (∑ i < k, complex.norm_sq (y i)))
+      intro y
+      set Dy := fun j => complex.mul (C1 j) (fock.monomial_pair k (p j) (q j) y) with hDy
+      have e2 : csum m (fun j => complex.mul (C2 j) (fock.monomial_pair k (p j) (q j) y)) = csum m (fun j => complex.mul (Dy j) (fock.moment a b (p j k) (q j k)))
+        apply csum.congr; intro j jj; rw [hC2, hDy]; ring
+      set Ey := exp (c * (∑ i < k, complex.norm_sq (y i))) with hEy
+      have hz : ∀ z : ℂ, complex.abs (csum m (fun j => complex.mul (Dy j) (fock.power_pair (p j k) (q j k) z))) ≤ (K1 * Ey) * exp (c * complex.norm_sq z)
+        intro z
+        have hyz : complex.abs (csum m (fun j => complex.mul (C1 j) (fock.monomial_pair (k + 1) (p j) (q j) (fun i => if i=k then z else y i)))) ≤ K1 * exp (c * (∑ i < k + 1, complex.norm_sq (if i=k then z else y i))) := hy1 (fun i => if i=k then z else y i)
+        rw [cfk.norm_sq_insert k y z] at hyz
+        have e3 : csum m (fun j => complex.mul (C1 j) (fock.monomial_pair (k + 1) (p j) (q j) (fun i => if i=k then z else y i))) = csum m (fun j => complex.mul (Dy j) (fock.power_pair (p j k) (q j k) z))
+          apply csum.congr; intro j jj; rw [cfk.monomial_pair_insert k (p j) (q j) y z, hDy]; ring
+        rw [e3] at hyz
+        have e4 : K1 * exp (c * ((∑ i < k, complex.norm_sq (y i)) + complex.norm_sq z)) = (K1 * Ey) * exp (c * complex.norm_sq z)
+          rw [hEy]
+          have e5 : c * ((∑ i < k, complex.norm_sq (y i)) + complex.norm_sq z) = c * (∑ i < k, complex.norm_sq (y i)) + c * complex.norm_sq z := by ring
+          rw [e5, exp_add (c * (∑ i < k, complex.norm_sq (y i))) (c * complex.norm_sq z)]; ring
+        rw [e4] at hyz
+        exact hyz
+      have hb := cfk.annulus_bound m Dy (fun j => p j k) (fun j => q j k) a b c (K1 * Ey) ha hab hc hz
+      rw [e2]
+      have e6 : K1 * Ey / (1 - c) = (K1 * (1 / (1 - c))) * Ey
+        have hne : (1 - c) ≠ 0 := by linarith
+        rw [div_def.real (K1 * Ey) (1 - c), div_def.real 1 (1 - c)]; ring
+      rw [e6] at hb
+      exact hb
+    have hih := ih C2 (K1 * (1 / (1 - c))) hstep
+    have e7 : csum m (fun j => complex.mul (C1 j) (cprod_c (k + 1) (fun i => fock.moment a b (p j i) (q j i)))) = csum m (fun j => complex.mul (C2 j) (cprod_c k (fun i => fock.moment a b (p j i) (q j i))))
+      apply csum.congr; intro j jj; rw [cprod_c.succ_eq, hC2]; ring
+    rw [e7, pow_succ.real]
+    have e8 : K1 * ((1 / (1 - c)) ^ k * (1 / (1 - c))) = K1 * (1 / (1 - c)) * (1 / (1 - c)) ^ k := by ring
+    rw [e8]
+    exact hih
+
+-- ====================================================================================
+-- SECTION 3: THE GAUSSIAN BOUND FOR THE FOCK PAIRING.
+-- If |U(ȳ) V(y)| ≤ K exp(c |y|²) on ℂ^X with c < 1, then |⟨U, V⟩| = |∑_e e! U_e V_e| ≤ K (1/(1-c))^X.
+-- ====================================================================================
+
++ cfk.rect_table (m n : ℕ) (f : ℕ → ℂ) :
+    csum (m*n) f=csum m (fun a => csum n (fun b => f (a*n+b)))
+  induction m with k ih
+  · rw [zero_mul.nat,csum.zero,csum.zero]
+  · rw [succ_eq_add_one.nat]; have sz : (k+1)*n=k*n+n := by ring
+    rw [sz,csum.split_add,ih,csum.succ]
+
++ cfk.tensor_product (m n : ℕ) (A B : ℕ → ℂ) (hn : 0 < n) :
+    csum (m * n) (fun r => complex.mul (A (r / n)) (B (r % n))) =
+      complex.mul (csum m A) (csum n B)
+  induction m with k ih
+  · rw [zero_mul.nat, csum.zero, csum.zero, complex.mul_zero_l]
+  · rw [succ_eq_add_one.nat]
+    have hsize : (k + 1) * n = k * n + n := by ring
+    rw [hsize, csum.split_add, ih, csum.succ]
+    have hblock : csum n (fun j => complex.mul (A ((k * n + j) / n)) (B ((k * n + j) % n))) =
+        complex.mul (A k) (csum n B)
+      rw [← csum.scale_left]; apply csum.congr; intro j hj
+      have h := div_mod_unique.nat (k * n + j) n k j (by ring) hj
+      rw [← h.1, ← h.2]
+    rw [hblock]; apply complex.ext <;> simp <;> ring
+
++ cfk.diagonal_sum (X m : ℕ) (d : ℕ → ℕ → ℕ) (c : ℕ → ℕ → ℂ)
+    (inj : ∀ i<m, ∀ j<m, (∀ v<X, d i v=d j v) → i=j) :
+    csum (m*m) (fun j => complex.mul (c (j/m) (j%m))
+      (if (∀ v<X, d (j/m) v=d (j%m) v) then complex.of_real ((mvpoly.mfact X (d (j/m)) : ℕ) : ℝ) else complex.zero))=
+    csum m (fun i => complex.mul (complex.of_real ((mvpoly.mfact X (d i) : ℕ) : ℝ)) (c i i))
+  rw [cfk.rect_table]; apply csum.congr; intro i ii
+  have row : csum m (fun j => complex.mul (c ((i*m+j)/m) ((i*m+j)%m)) (if (∀ v<X, d ((i*m+j)/m) v=d ((i*m+j)%m) v) then complex.of_real ((mvpoly.mfact X (d ((i*m+j)/m)) : ℕ) : ℝ) else complex.zero))=
+      csum m (fun j => if j=i then complex.mul (complex.of_real ((mvpoly.mfact X (d i) : ℕ) : ℝ)) (c i j) else complex.zero)
+    apply csum.congr; intro j jj; have parts := div_mod_unique.nat (i*m+j) m i j (by ring) jj
+    rw [←parts.1,←parts.2]; by_cases hit : j=i
+    · rw [hit,if_pos (by intro v vv; rfl),if_pos (by rfl)]; ring
+    · have no : ¬(∀ v<X, d i v=d j v) := by intro all; exact hit ((inj i ii j jj all).symm)
+      rw [if_neg no,if_neg hit,complex.mul_zero]
+  rw [row,csum.single m i _ ii]
+
++ cfk.tends_csum (n : ℕ) (F : ℕ → ℕ → ℂ) (v : ℕ → ℂ) (hF : ∀ i < n, ctends_to (F i) (v i)) :
+    ctends_to (fun N => csum n (fun i => F i N)) (csum n v)
+  induction n with h0 k ih h1
+  · have fn : (fun N => csum 0 (fun i => F i N)) = (fun _ => complex.zero) := by funext N; rw [csum.zero]
+    rw [fn, csum.zero]; exact ctends_to.const complex.zero
+  · rw [succ_eq_add_one.nat] at h1 ⊢
+    have fn : (fun N => csum (k+1) (fun i => F i N)) = (fun N => complex.add (csum k (fun i => F i N)) (F k N)) := by funext N; rw [csum.succ]
+    have hk : ∀ i < k, ctends_to (F i) (v i) := by intro i ii; exact h1 i (by omega)
+    rw [fn, csum.succ]
+    exact ctends_to.add _ _ _ _ (ih hk) (h1 k (by omega))
+
++ cfk.abs_le_of_tends (s : ℕ → ℂ) (L : ℂ) (B : ℝ) (hs : ctends_to s L) (hb : ∀ N, complex.abs (s N) ≤ B) : complex.abs L ≤ B
+  have h1 := ctends_to.abs s L hs
+  exact tends_to.le (fun N => complex.abs (s N)) (fun _ => B) (complex.abs L) B h1 (tends_to.const B) hb
+
++ cfk.monom_eval_conj (X : ℕ) (e : ℕ → ℕ) (y : ℕ → ℂ) :
+    mvpoly.monom_eval X e (fun i => complex.conj (y i)) = complex.conj (mvpoly.monom_eval X e y)
+  unfold mvpoly.monom_eval
+  have con : ∀ n : ℕ, complex.conj (cprod_c n (fun i => cpow_nat (y i) (e i)))=cprod_c n (fun i => cpow_nat (complex.conj (y i)) (e i))
+    intro n; induction n with k ih
+    · rw [cprod_c.zero_eq,cprod_c.zero_eq,complex.conj_one]
+    · rw [succ_eq_add_one.nat,cprod_c.succ_eq,cprod_c.succ_eq,complex.conj_mul,ih,cpow_nat.conj]
+  rw [con X]
+
++ cfk.fock_pairing_gauss_le (X D : ℕ) (U V : (ℕ → ℕ) → ℂ) (c K : ℝ) (hc : c < 1)
+    (hUV : ∀ y : ℕ → ℂ, complex.abs (complex.mul (mvpoly.eval X D U (fun i => complex.conj (y i))) (mvpoly.eval X D V y)) ≤ K * exp (c * (∑ i < X, complex.norm_sq (y i)))) :
+    complex.abs (mvpoly.fock_pairing X D U V) ≤ K * (1 / (1 - c)) ^ X
+  set m := sernau.box_card X (fun _ => D) with hm; set d := sernau.box_at X (fun _ => D) with hd
+  have box := sernau.box_at_spec X (fun _ => D); rw [←hm,←hd] at box
+  have mp := box.1
+  set p := fun j => d (j/m) with hp; set q := fun j => d (j%m) with hq
+  set C := fun j => complex.mul (U (p j)) (V (q j)) with hC
+  have integrand : ∀ y : ℕ → ℂ, complex.mul (mvpoly.eval X D U (fun i => complex.conj (y i))) (mvpoly.eval X D V y)=
+      csum (m*m) (fun j => complex.mul (C j) (fock.monomial_pair X (p j) (q j) y))
+    intro y; unfold mvpoly.eval; rw [←hm,←hd,←cfk.tensor_product m m _ _ mp]
+    apply csum.congr; intro j jj; rw [hC,hp,hq,cfk.monom_eval_conj,←fock.monomial_pair_eval]; ring
+  set M := fun j N => cprod_c X (fun i => fock.moment (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ) (p j i) (q j i)) with hM
+  set W := fun j => if (∀ i<X, p j i=q j i) then complex.of_real ((mvpoly.mfact X (p j) : ℕ) : ℝ) else complex.zero with hW
+  have hb : ∀ N : ℕ, complex.abs (csum (m*m) (fun j => complex.mul (C j) (M j N))) ≤ K * (1 / (1 - c)) ^ X
+    intro N
+    have bpos : 0 < 1/((N+2 : ℕ) : ℝ) := one_div_pos.real _ ((cast_pos.real (N+2)).mpr (by omega))
+    have ge : 1≤((N+2 : ℕ) : ℝ) := by rw [cast_add.real]; have h := cast_nonneg.real N; linarith
+    have le0 := (div_le_one.real 1 ((N+2 : ℕ) : ℝ) (by linarith)).mpr ge
+    have ble : 1/((N+2 : ℕ) : ℝ) ≤ ((N+2 : ℕ) : ℝ) := by linarith
+    have hyp : ∀ y : ℕ → ℂ, complex.abs (csum (m*m) (fun j => complex.mul (C j) (fock.monomial_pair X (p j) (q j) y))) ≤ K * exp (c * (∑ i < X, complex.norm_sq (y i)))
+      intro y; rw [← integrand y]; exact hUV y
+    rw [hM]
+    exact cfk.moment_prod_bound (1/((N+2 : ℕ) : ℝ)) ((N+2 : ℕ) : ℝ) c bpos ble hc (m*m) p q X C K hyp
+  have lim := cfk.tends_csum (m*m) (fun j N => complex.mul (C j) (M j N)) (fun j => complex.mul (C j) (W j))
+    (by intro j jj; apply ctends_to.const_mul; rw [hW,hM]; exact fock.product_moment_limit X (p j) (q j))
+  have inj : ∀ i<m, ∀ j<m, (∀ v<X, d i v=d j v) → i=j
+    intro i ii j jj eq; have eqd : d i=d j := by
+      funext v; by_cases small : v<X; (exact eq v small); (rw [(box.2.1 i ii).1 v (by omega),(box.2.1 j jj).1 v (by omega)])
+    have e1 := (box.2.1 i ii).2.2; have e2 := (box.2.1 j jj).2.2
+    rw [eqd,e2] at e1; exact e1.symm
+  rw [hC,hW,hp,hq] at lim
+  rw [hC,hp,hq] at hb
+  have diag := cfk.diagonal_sum X m d (fun i j => complex.mul (U (d i)) (V (d j))) inj
+  rw [diag] at lim
+  have val : mvpoly.fock_pairing X D U V = csum m (fun i => complex.mul (complex.of_real ((mvpoly.mfact X (d i) : ℕ) : ℝ)) (complex.mul (U (d i)) (V (d i))))
+    unfold mvpoly.fock_pairing; rw [←hm,←hd]
+  rw [val]
+  exact cfk.abs_le_of_tends _ _ (K * (1 / (1 - c)) ^ X) lim hb
+
+-- ====================================================================================
+-- SECTION 4: HOMOGENEOUS PARTS, SCALING, AND THE JET ESTIMATE.
+-- ====================================================================================
+
+-- The degree-k homogeneous part of a series F : (ℕ → ℕ) → ℂ in X variables, and its value at y.
+-> cfk.hom_part (X k : ℕ) (F : (ℕ → ℕ) → ℂ) (d : ℕ → ℕ) : ℂ :=
+  if sernau.midx_deg X d = k then F d else complex.zero
+
+-> cfk.hom_eval (X k : ℕ) (F : (ℕ → ℕ) → ℂ) (y : ℕ → ℂ) : ℂ := mvpoly.eval X k (cfk.hom_part X k F) y
+
++ cfk.cprod_cpow_deg (X : ℕ) (lam : ℂ) (d : ℕ → ℕ) :
+    cprod_c X (fun i => cpow_nat lam (d i)) = cpow_nat lam (sernau.midx_deg X d)
+  unfold sernau.midx_deg
+  induction X with k ih
+  · rw [cprod_c.zero_eq, sum_below_zero]; simp [cpow_nat]
+  · rw [succ_eq_add_one.nat, cprod_c.succ_eq, sum_below_succ, cpow_nat.add, ih]
+
++ cfk.monom_eval_smul (X : ℕ) (d : ℕ → ℕ) (lam : ℂ) (y : ℕ → ℂ) :
+    mvpoly.monom_eval X d (fun i => complex.mul lam (y i)) = complex.mul (cpow_nat lam (sernau.midx_deg X d)) (mvpoly.monom_eval X d y)
+  unfold mvpoly.monom_eval
+  have e : cprod_c X (fun v => cpow_nat (complex.mul lam (y v)) (d v)) = cprod_c X (fun v => complex.mul (cpow_nat lam (d v)) (cpow_nat (y v) (d v)))
+    apply cprod_c.congr; intro v vv; rw [cpow_nat.mul_dist]
+  rw [e, cprod_c.mul, cfk.cprod_cpow_deg]
+
++ cfk.eval_smul (X D : ℕ) (P : (ℕ → ℕ) → ℂ) (lam : ℂ) (y : ℕ → ℂ) :
+    mvpoly.eval X D P (fun i => complex.mul lam (y i)) = mvpoly.eval X D (fun d => complex.mul (cpow_nat lam (sernau.midx_deg X d)) (P d)) y
+  unfold mvpoly.eval; apply csum.congr; intro idx hidx; rw [cfk.monom_eval_smul]; ring
+
+-- hom_eval is homogeneous of degree k.
++ cfk.hom_eval_smul (X k : ℕ) (F : (ℕ → ℕ) → ℂ) (lam : ℂ) (y : ℕ → ℂ) :
+    cfk.hom_eval X k F (fun i => complex.mul lam (y i)) = complex.mul (cpow_nat lam k) (cfk.hom_eval X k F y)
+  unfold cfk.hom_eval mvpoly.eval
+  rw [← csum.scale_left]; apply csum.congr; intro idx hidx
+  rw [cfk.monom_eval_smul]
+  unfold cfk.hom_part
+  by_cases hd : sernau.midx_deg X (sernau.box_at X (fun _ => k) idx) = k
+  · rw [if_pos hd, hd]; ring
+  · rw [if_neg hd]; ring
+
+-- For Q homogeneous of degree l, the jet along Q sees only the degree-l part of F (any box D).
++ cfk.jet_hom_part (X D l : ℕ) (Q F : (ℕ → ℕ) → ℂ) (hQ : mvpoly.is_homogeneous X l Q) :
+    mv_jet X D Q F = mv_jet X D Q (cfk.hom_part X l F)
+  unfold mv_jet mvpoly.fock_pairing; apply csum.congr; intro idx hidx
+  have hm : sernau.is_midx X (sernau.box_at X (fun _ => D) idx) := ((sernau.box_at_spec X (fun _ => D)).2.1 idx hidx).1
+  unfold cfk.hom_part
+  by_cases hd : sernau.midx_deg X (sernau.box_at X (fun _ => D) idx) = l
+  · rw [if_pos hd]
+  · rw [if_neg hd]
+    have hq0 : Q (sernau.box_at X (fun _ => D) idx) = complex.zero
+      by_cases hlt : sernau.midx_deg X (sernau.box_at X (fun _ => D) idx) < l
+      · exact hQ.2 (sernau.box_at X (fun _ => D) idx) hm hlt
+      · exact hQ.1 (sernau.box_at X (fun _ => D) idx) hm (by omega)
+    rw [hq0]; ring
+
+-- ====================================================================================
+-- SECTION 5: THE HEADLINE.  Lean `norm_jet_translate_le` (σ-free form): the growth hypothesis
+-- on Q (`cjg.has_conjugate_growth` with σ = id) and a Gaussian Cauchy bound on the degree-l part
+-- of F with a ≤ T/2 give |Q(∂)F(0)| ≤ B e^w (2L+2)^X A.
+-- ====================================================================================
+
++ cfk.norm_sq_scale_sum (X : ℕ) (t : ℝ) (y : ℕ → ℂ) :
+    (∑ i < X, complex.norm_sq (complex.mul (complex.of_real t) (y i))) = t * t * (∑ i < X, complex.norm_sq (y i))
+  have e : (∑ i < X, complex.norm_sq (complex.mul (complex.of_real t) (y i))) = ∑ i < X, complex.norm_sq (y i) * (t * t)
+    apply sum_below.congr; intro i ii
+    rw [complex.norm_sq_mul]
+    have e2 : complex.norm_sq (complex.of_real t) = t * t := by unfold complex.norm_sq complex.of_real; simp
+    rw [e2]; ring
+  rw [e, sum_mul_const.real]; ring
+
++ cfk.norm_jet_le (X l L : ℕ) (Q F : (ℕ → ℕ) → ℂ) (T w A B a : ℝ) (hT : 0 < T) (ha : a ≤ T / 2)
+    (hQ : mvpoly.is_homogeneous X l Q)
+    (hgrowth : ∀ (z : ℕ → ℂ) (R : ℝ), (∑ i < X, complex.norm_sq (z i)) ≤ T * (2 * (L : ℝ) + 2) * R → complex.abs (mvpoly.eval X l Q z) ≤ A * exp (w + (L : ℝ) * R))
+    (hF : ∀ (y : ℕ → ℂ) (r : ℝ), 0 < r → complex.abs (cfk.hom_eval X l F y) ≤ B * exp (a * r ^ 2 * (∑ i < X, complex.norm_sq (y i))) / r ^ l) :
+    complex.abs (mv_jet X l Q F) ≤ B * exp w * (2 * (L : ℝ) + 2) ^ X * A
+  have one_pow : (1 : ℝ) ^ l = 1
+    have hr : ∀ n : ℕ, (1 : ℝ) ^ n = 1
+      intro n; induction n with k ih
+      · rw [pow_zero.real]
+      · rw [succ_eq_add_one.nat, pow_succ.real, ih]; ring
+    exact hr l
+  have one_sq : (1 : ℝ) ^ 2 = 1 := by norm_num
+  set st := sqrt T with hst
+  have hstp : 0 < st := by rw [hst]; exact sqrt_pos T hT
+  have hst2 : st * st = T
+    have h2 := sq_sqrt T (by linarith)
+    rw [← hst] at h2; nlinarith
+  set u := 1 / st with hu
+  have hus : u * st = 1 := by rw [hu]; exact mul_div_cancel.real 1 st (by linarith)
+  have huu : u * u * T = 1 := by rw [← hst2]; linear_combination (u * st + 1) * hus
+  have div1 : ∀ x : ℝ, x / 1 = x := by intro x; norm_num
+  set lam := complex.of_real st with hlam
+  set mu := complex.of_real u with hmu
+  have hlm : complex.mul lam mu = complex.one
+    rw [hlam, hmu, ← complex.of_real_mul]
+    have e : st * u = 1 := by linarith
+    rw [e, complex.of_real_one]
+  set U := fun d => complex.mul (cpow_nat lam (sernau.midx_deg X d)) (Q d) with hU
+  set V := fun d => complex.mul (cpow_nat mu (sernau.midx_deg X d)) (cfk.hom_part X l F d) with hV
+  have hpair : mvpoly.fock_pairing X l U V = mv_jet X l Q F
+    rw [cfk.jet_hom_part X l l Q F hQ]; unfold mv_jet mvpoly.fock_pairing; apply csum.congr; intro idx hidx
+    rw [hU, hV]
+    set n := sernau.midx_deg X (sernau.box_at X (fun _ => l) idx) with hn
+    have hone : complex.mul (cpow_nat lam n) (cpow_nat mu n) = complex.one := by rw [← cpow_nat.mul_dist, hlm, cpow_nat.one]
+    have e : complex.mul (complex.mul (cpow_nat lam n) (Q (sernau.box_at X (fun _ => l) idx))) (complex.mul (cpow_nat mu n) (cfk.hom_part X l F (sernau.box_at X (fun _ => l) idx))) = complex.mul (complex.mul (cpow_nat lam n) (cpow_nat mu n)) (complex.mul (Q (sernau.box_at X (fun _ => l) idx)) (cfk.hom_part X l F (sernau.box_at X (fun _ => l) idx))) := by ring
+    rw [e, hone, complex.one_mul]
+  have hden : 0 < 2 * (L : ℝ) + 2 := by have h0 := cast_nonneg.real L; linarith
+  set s := 1 / (2 * (L : ℝ) + 2) with hs
+  have hs1 : s * (2 * (L : ℝ) + 2) = 1 := by rw [hs]; exact mul_div_cancel.real 1 (2 * (L : ℝ) + 2) (by linarith)
+  have hspos : 0 < s := by nlinarith
+  have hB0 : 0 ≤ B
+    have h0 := hF (fun _ => complex.zero) 1 (by norm_num)
+    rw [one_pow, one_sq, div1] at h0
+    have hn := complex.abs_nonneg (cfk.hom_eval X l F (fun _ => complex.zero))
+    have he := exp_pos (a * 1 * (∑ i < X, complex.norm_sq ((fun (_ : ℕ) => complex.zero) i)))
+    by_contra hneg
+    have hlt : B * exp (a * 1 * (∑ i < X, complex.norm_sq ((fun (_ : ℕ) => complex.zero) i))) < 0 := by nlinarith
+    linarith
+  have hUV : ∀ y : ℕ → ℂ, complex.abs (complex.mul (mvpoly.eval X l U (fun i => complex.conj (y i))) (mvpoly.eval X l V y)) ≤ (A * exp w * B) * exp ((1 - s) * (∑ i < X, complex.norm_sq (y i)))
+    intro y
+    set Nn := ∑ i < X, complex.norm_sq (y i) with hN
+    have hN0 : 0 ≤ Nn := by rw [hN]; exact sum_nonneg.real (fun i => complex.norm_sq (y i)) X (by intro i ii; exact complex.norm_sq_nonneg (y i))
+    have e1 : mvpoly.eval X l U (fun i => complex.conj (y i)) = mvpoly.eval X l Q (fun i => complex.mul lam (complex.conj (y i)))
+      rw [hU]; exact (cfk.eval_smul X l Q lam (fun i => complex.conj (y i))).symm
+    have e2 : mvpoly.eval X l V y = cfk.hom_eval X l F (fun i => complex.mul mu (y i))
+      rw [hV]; unfold cfk.hom_eval; exact (cfk.eval_smul X l (cfk.hom_part X l F) mu y).symm
+    have nq : (∑ i < X, complex.norm_sq (complex.mul lam (complex.conj (y i)))) = T * Nn
+      have h1 := cfk.norm_sq_scale_sum X st (fun i => complex.conj (y i))
+      have h2 : (∑ i < X, complex.norm_sq (complex.conj (y i))) = Nn
+        rw [hN]; apply sum_below.congr; intro i ii; exact complex.norm_sq_conj (y i)
+      have h3 : (∑ i < X, complex.norm_sq (complex.mul lam (complex.conj (y i)))) = st * st * (∑ i < X, complex.norm_sq (complex.conj (y i))) := by rw [hlam]; exact h1
+      rw [h3, h2, hst2]
+    have nm : (∑ i < X, complex.norm_sq (complex.mul mu (y i))) = u * u * Nn
+      have h3 : (∑ i < X, complex.norm_sq (complex.mul mu (y i))) = u * u * (∑ i < X, complex.norm_sq (y i)) := by rw [hmu]; exact cfk.norm_sq_scale_sum X u y
+      rw [h3, ← hN]
+    have hR : (∑ i < X, complex.norm_sq (complex.mul lam (complex.conj (y i)))) ≤ T * (2 * (L : ℝ) + 2) * (Nn * s)
+      rw [nq]
+      have e : T * (2 * (L : ℝ) + 2) * (Nn * s) = T * Nn * (s * (2 * (L : ℝ) + 2)) := by ring
+      rw [e, hs1]; linarith
+    have g1 : complex.abs (mvpoly.eval X l Q (fun i => complex.mul lam (complex.conj (y i)))) ≤ A * exp (w + (L : ℝ) * (Nn * s)) := hgrowth (fun i => complex.mul lam (complex.conj (y i))) (Nn * s) hR
+    have g2 : complex.abs (cfk.hom_eval X l F (fun i => complex.mul mu (y i))) ≤ B * exp (a * 1 ^ 2 * (∑ i < X, complex.norm_sq (complex.mul mu (y i)))) / 1 ^ l := hF (fun i => complex.mul mu (y i)) 1 (by norm_num)
+    rw [one_pow, one_sq, div1, nm] at g2
+    have hexp : a * 1 * (u * u * Nn) ≤ Nn / 2
+      have hk : 0 ≤ u * u * Nn := by nlinarith
+      have hk2 : a * (u * u * Nn) ≤ T / 2 * (u * u * Nn) := mul_le_mul_of_nonneg_right.real a (T / 2) (u * u * Nn) ha hk
+      have e : T / 2 * (u * u * Nn) = Nn / 2 * (u * u * T) := by ring
+      rw [e, huu] at hk2; linarith
+    have hmono : exp (a * 1 * (u * u * Nn)) ≤ exp (Nn / 2) := (exp_le_exp (a * 1 * (u * u * Nn)) (Nn / 2)).mpr hexp
+    have g3 : complex.abs (cfk.hom_eval X l F (fun i => complex.mul mu (y i))) ≤ B * exp (Nn / 2)
+      have hm2 := mul_le_mul_of_nonneg_left.real (exp (a * 1 * (u * u * Nn))) (exp (Nn / 2)) B hmono hB0
+      linarith
+    rw [e1, e2, complex.abs_mul]
+    have ha1 := complex.abs_nonneg (mvpoly.eval X l Q (fun i => complex.mul lam (complex.conj (y i))))
+    have ha2 := complex.abs_nonneg (cfk.hom_eval X l F (fun i => complex.mul mu (y i)))
+    have hprod : complex.abs (mvpoly.eval X l Q (fun i => complex.mul lam (complex.conj (y i)))) * complex.abs (cfk.hom_eval X l F (fun i => complex.mul mu (y i))) ≤ (A * exp (w + (L : ℝ) * (Nn * s))) * (B * exp (Nn / 2)) := by nlinarith
+    have hval : (A * exp (w + (L : ℝ) * (Nn * s))) * (B * exp (Nn / 2)) = (A * exp w * B) * exp ((1 - s) * Nn)
+      have ex : w + (L : ℝ) * (Nn * s) + Nn / 2 = w + (1 - s) * Nn := by linear_combination (Nn / 2) * hs1
+      have ex2 : exp (w + (L : ℝ) * (Nn * s)) * exp (Nn / 2) = exp w * exp ((1 - s) * Nn)
+        rw [← exp_add, ← exp_add, ex]
+      have e3 : (A * exp (w + (L : ℝ) * (Nn * s))) * (B * exp (Nn / 2)) = A * B * (exp (w + (L : ℝ) * (Nn * s)) * exp (Nn / 2)) := by ring
+      rw [e3, ex2]; ring
+    rw [hval] at hprod
+    exact hprod
+  have main := cfk.fock_pairing_gauss_le X l U V (1 - s) (A * exp w * B) (by linarith) hUV
+  rw [hpair] at main
+  have e4 : 1 / (1 - (1 - s)) = 2 * (L : ℝ) + 2
+    have e5 : 1 - (1 - s) = s := by ring
+    rw [e5, hs]
+    field_simp
+  rw [e4] at main
+  have e6 : A * exp w * B * (2 * (L : ℝ) + 2) ^ X = B * exp w * (2 * (L : ℝ) + 2) ^ X * A := by ring
+  rw [e6] at main
+  exact main
+
+-- ====================================================================================
+-- SECTION 6: THE GAUSSIAN CAUCHY BOUND FROM GROWTH ALONG LINES (`hol.cauchy_estimate`).
+-- ====================================================================================
+
+-- Coefficients of an entire power series bounded by B exp(a |λ|² N).
++ cfk.cauchy_of_entire (c : ℕ → ℂ) (g : ℂ → ℂ) (B a Ny : ℝ)
+    (hps : ∀ R : ℝ, 0 < R → is_cpower_series_at g complex.zero c R)
+    (hg : ∀ lam : ℂ, complex.abs (g lam) ≤ B * exp (a * complex.norm_sq lam * Ny)) (n : ℕ) (r : ℝ) (hr : 0 < r) :
+    complex.abs (c n) ≤ B * exp (a * r ^ 2 * Ny) / r ^ n
+  have h4 : 0 < 4 * r := by linarith
+  have hdd := (is_cpower_series_at.has_cderiv_and_deriv g complex.zero c (4 * r) (hps (4 * r) h4)).1
+  have hd : ∀ z : ℂ, complex.abs (complex.sub z complex.zero) < 2 * r → ∃ v : ℂ, has_cderiv_at g z v
+    intro z hz
+    have hz2 : complex.abs (complex.sub z complex.zero) < 4 * r / 2 := by linarith
+    exact ⟨cderiv_at g z, hdd z hz2⟩
+  have h2 : 0 < 2 * r := by linarith
+  have hlt : r < 2 * r := by linarith
+  have hM : ∀ w : ℂ, complex.abs (complex.sub w complex.zero) = r → complex.abs (g w) ≤ B * exp (a * r ^ 2 * Ny)
+    intro w hw
+    have e0 : complex.sub w complex.zero = w := by ring
+    rw [e0] at hw
+    have hsq := complex.abs_sq w
+    rw [hw] at hsq
+    have e1 : r ^ 2 = complex.norm_sq w := by rw [← hsq]; ring
+    rw [e1]
+    exact hg w
+  have hest := hol.cauchy_estimate g complex.zero (2 * r) h2 hd r hr hlt (B * exp (a * r ^ 2 * Ny)) hM n
+  have hcoef := is_cpower_series_at.coeff_unique g complex.zero (hol.coeff g complex.zero r) c r r (hol.power_series g complex.zero (2 * r) h2 hd r hr hlt) (hps r hr) n
+  rw [hcoef] at hest
+  exact hest
+
+-- A convergent series has bounded terms.
++ cfk.terms_bounded (t : ℕ → ℂ) (S : ℂ) (ht : ctends_to (fun N => csum N t) S) :
+    ∃ M : ℝ, 0 ≤ M ∧ ∀ k : ℕ, complex.abs (t k) ≤ M
+  obtain ⟨N, hN⟩ := ht 1 (by norm_num)
+  have hnn : ∀ i < N, 0 ≤ complex.abs (t i) := by intro i ii; exact complex.abs_nonneg (t i)
+  have hs0 : 0 ≤ ∑ i < N, complex.abs (t i) := sum_nonneg.real (fun i => complex.abs (t i)) N hnn
+  refine ⟨2 + ∑ i < N, complex.abs (t i), by linarith, ?_⟩
+  intro k
+  by_cases hk : k < N
+  · have h1 := single_le_sum.real (fun i => complex.abs (t i)) N k hnn hk
+    linarith
+  · have hk1 := hN (k + 1) (by omega)
+    have hk0 := hN k (by omega)
+    have tri := complex.abs_sub_triangle (csum (k + 1) t) S (csum k t)
+    have e : complex.sub (csum (k + 1) t) (csum k t) = t k := by rw [csum.succ]; ring
+    rw [e, complex.abs_sub_comm S (csum k t)] at tri
+    linarith
+
++ cfk.abs_cpow_nat (z : ℂ) (k : ℕ) : complex.abs (cpow_nat z k) = complex.abs z ^ k
+  induction k with j ih
+  · rw [pow_zero.real]; simp [cpow_nat]; exact complex.abs_one_eq
+  · rw [succ_eq_add_one.nat, pow_succ.real]; simp [cpow_nat]; rw [complex.abs_mul, ih]
+
+-- Raw form: the line series Σ_k c_k λ^k converges for every λ with sum bounded by B exp(a |λ|² N).
++ cfk.cauchy_of_line_sums (c : ℕ → ℂ) (B a Ny : ℝ)
+    (hsum : ∀ lam : ℂ, ∃ S : ℂ, ctends_to (fun N => csum N (fun k => complex.mul (c k) (cpow_nat lam k))) S ∧ complex.abs S ≤ B * exp (a * complex.norm_sq lam * Ny))
+    (n : ℕ) (r : ℝ) (hr : 0 < r) :
+    complex.abs (c n) ≤ B * exp (a * r ^ 2 * Ny) / r ^ n
+  set g := fun lam => clim (fun N => csum N (fun k => complex.mul (c k) (cpow_nat lam k))) with hgdef
+  have hgv : ∀ lam : ℂ, ctends_to (fun N => csum N (fun k => complex.mul (c k) (cpow_nat lam k))) (g lam) ∧ complex.abs (g lam) ≤ B * exp (a * complex.norm_sq lam * Ny)
+    intro lam
+    obtain ⟨S, hS, hSb⟩ := hsum lam
+    have e : g lam = S := by rw [hgdef]; exact clim.eq_of_tends_to _ S hS
+    rw [e]; exact ⟨hS, hSb⟩
+  have hps : ∀ R : ℝ, 0 < R → is_cpower_series_at g complex.zero c R
+    intro R hR
+    obtain ⟨S, hS, _⟩ := hsum (complex.of_real R)
+    obtain ⟨M, hM0, hMb⟩ := cfk.terms_bounded (fun k => complex.mul (c k) (cpow_nat (complex.of_real R) k)) S hS
+    unfold is_cpower_series_at
+    refine ⟨hR, ⟨M, hM0, ?_⟩, ?_⟩
+    · intro k
+      have hk := hMb k
+      rw [complex.abs_mul, cfk.abs_cpow_nat, complex.abs_of_real_nonneg R (by linarith)] at hk
+      exact hk
+    · intro z _
+      have e0 : complex.sub z complex.zero = z := by ring
+      rw [e0]
+      exact (hgv z).1
+  exact cfk.cauchy_of_entire c g B a Ny hps (by intro lam; exact (hgv lam).2) n r hr
+
+-- The interface for K1: Gaussian growth of F along every complex line through 0 gives the Gaussian
+-- Cauchy bound on each homogeneous part hom_eval X l F (the hypothesis hF of `cfk.norm_jet_le`).
++ cfk.cauchy_of_growth (X l : ℕ) (F : (ℕ → ℕ) → ℂ) (B a : ℝ)
+    (hline : ∀ (y : ℕ → ℂ) (lam : ℂ), ∃ S : ℂ, ctends_to (fun N => csum N (fun k => complex.mul (cfk.hom_eval X k F y) (cpow_nat lam k))) S ∧ complex.abs S ≤ B * exp (a * complex.norm_sq lam * (∑ i < X, complex.norm_sq (y i)))) :
+    ∀ (y : ℕ → ℂ) (r : ℝ), 0 < r → complex.abs (cfk.hom_eval X l F y) ≤ B * exp (a * r ^ 2 * (∑ i < X, complex.norm_sq (y i))) / r ^ l
+  intro y r hr
+  exact cfk.cauchy_of_line_sums (fun k => cfk.hom_eval X k F y) B a (∑ i < X, complex.norm_sq (y i)) (hline y) l r hr
+
+-- ====================================================================================
+-- SECTION 7: PACKAGED FORMS (any box D ≥ l; growth predicate; growth along lines).
+-- ====================================================================================
+
+-- Lean `HasConjugateGrowth id Q T L w A`; `cjg.has_conjugate_growth X D (fun z => z) Q T L w A` unfolds to this.
+-> cfk.has_growth (X D : ℕ) (Q : (ℕ → ℕ) → ℂ) (T : ℝ) (L : ℕ) (w A : ℝ) : Prop :=
+  ∀ (z : ℕ → ℂ) (R : ℝ), (∑ i < X, complex.norm_sq (z i)) ≤ T * (2 * (L : ℝ) + 2) * R → complex.abs (mvpoly.eval X D Q z) ≤ A * exp (w + (L : ℝ) * R)
+
++ cfk.norm_jet_le_of_le (X D l L : ℕ) (Q F : (ℕ → ℕ) → ℂ) (T w A B a : ℝ) (hT : 0 < T) (ha : a ≤ T / 2) (hlD : l ≤ D)
+    (hQ : mvpoly.is_homogeneous X l Q) (hgrowth : cfk.has_growth X D Q T L w A)
+    (hF : ∀ (y : ℕ → ℂ) (r : ℝ), 0 < r → complex.abs (cfk.hom_eval X l F y) ≤ B * exp (a * r ^ 2 * (∑ i < X, complex.norm_sq (y i))) / r ^ l) :
+    complex.abs (mv_jet X D Q F) ≤ B * exp w * (2 * (L : ℝ) + 2) ^ X * A
+  have e1 : mv_jet X D Q F = mv_jet X l Q F
+    unfold mv_jet; exact (mvpoly.fock_pairing_of_deg_le X l D Q F hlD hQ.1).symm
+  have hg : ∀ (z : ℕ → ℂ) (R : ℝ), (∑ i < X, complex.norm_sq (z i)) ≤ T * (2 * (L : ℝ) + 2) * R → complex.abs (mvpoly.eval X l Q z) ≤ A * exp (w + (L : ℝ) * R)
+    intro z R hzR
+    rw [mvpoly.eval_of_deg_le X l D Q z hlD hQ.1]
+    exact hgrowth z R hzR
+  rw [e1]
+  exact cfk.norm_jet_le X l L Q F T w A B a hT ha hQ hg hF
+
+-- Growth of Q plus Gaussian growth of F along complex lines through 0.
++ cfk.norm_jet_le_of_line_growth (X D l L : ℕ) (Q F : (ℕ → ℕ) → ℂ) (T w A B a : ℝ) (hT : 0 < T) (ha : a ≤ T / 2) (hlD : l ≤ D)
+    (hQ : mvpoly.is_homogeneous X l Q) (hgrowth : cfk.has_growth X D Q T L w A)
+    (hline : ∀ (y : ℕ → ℂ) (lam : ℂ), ∃ S : ℂ, ctends_to (fun N => csum N (fun k => complex.mul (cfk.hom_eval X k F y) (cpow_nat lam k))) S ∧ complex.abs S ≤ B * exp (a * complex.norm_sq lam * (∑ i < X, complex.norm_sq (y i)))) :
+    complex.abs (mv_jet X D Q F) ≤ B * exp w * (2 * (L : ℝ) + 2) ^ X * A
+  exact cfk.norm_jet_le_of_le X D l L Q F T w A B a hT ha hlD hQ hgrowth (cfk.cauchy_of_growth X l F B a hline)
+
+#axioms cfk.norm_sq_polar
+#axioms cfk.norm_jet_le_of_le
+#axioms cfk.norm_jet_le_of_line_growth
+#axioms cfk.cauchy_of_entire
+#axioms cfk.cauchy_of_growth
+#axioms cfk.norm_jet_le
+#axioms cfk.jet_hom_part
+#axioms cfk.hom_eval_smul
+#axioms cfk.fock_pairing_gauss_le
+#axioms cfk.moment_prod_bound
+#axioms cfk.annulus_bound
+#axioms cfk.circle_abs_le

@@ -1,0 +1,197 @@
+-- Encode a column v, the extra entries of a row z and the free
+-- positions of C in one matrix with the prescribed lower shift.
+import algebra.shift_intertwiner
+
+-> fmat.flag_pack (k : ℕ) (v z : ℕ → ℕ) (C : ℕ → ℕ → ℕ) (i j : ℕ) : ℕ :=
+  if fmat.flag_free k i j then C i j else
+    if fmat.grade k j<fmat.grade k i then fmat.advance k i j else
+      if i=k then v j else if j=k then z i else v i
+
++ fmat.flag_pack.valid (q n k : ℕ) (hq : 2≤q) (v z : ℕ → ℕ) (C : ℕ → ℕ → ℕ)
+    (hv : ∀ i<n, v i<q) (hz : ∀ i<n, z i<q) (hc : fmat.valid q n C) :
+    fmat.valid q n (fmat.flag_pack k v z C)
+  intro i hi j hj; unfold fmat.flag_pack; by_cases free : fmat.flag_free k i j
+  · rw [if_pos free]; exact hc i hi j hj
+  rw [if_neg free]; by_cases low : fmat.grade k j<fmat.grade k i
+  · rw [if_pos low]; unfold fmat.advance; by_cases h : j<2*k ∧ i=j+1
+    · rw [if_pos h]; omega
+    rw [if_neg h]; omega
+  rw [if_neg low]; by_cases a : i=k
+  · rw [if_pos a]; exact hv j hj
+  rw [if_neg a]; by_cases b : j=k
+  · rw [if_pos b]; exact hz i hi
+  rw [if_neg b]; exact hv i hi
+
++ fmat.flag_pack.flag (n k : ℕ) (v z : ℕ → ℕ) (C : ℕ → ℕ → ℕ) :
+    fmat.shift_flag n k (fmat.flag_pack k v z C)
+  intro i hi j hj low
+  have no : ¬ fmat.flag_free k i j
+    intro yes; obtain h | h := yes
+    · omega
+    rw [fmat.grade.middle k i h.1,fmat.grade.middle k j h.2] at low; omega
+  unfold fmat.flag_pack; rw [if_neg no,if_pos low]
+
++ fmat.flag_pack.chain (k : ℕ) (v z : ℕ → ℕ) (C : ℕ → ℕ → ℕ) (i : ℕ) (hi : i≤2*k) :
+    fmat.flag_pack k v z C i i=v i
+  have no : ¬ fmat.flag_free k i i := by intro h; obtain a | b := h <;> omega
+  unfold fmat.flag_pack; rw [if_neg no,if_neg (by omega)]
+  by_cases eq : i=k
+  · rw [if_pos eq]
+  rw [if_neg eq,if_neg eq]
+
++ fmat.flag_pack.extra_col (k : ℕ) (v z : ℕ → ℕ) (C : ℕ → ℕ → ℕ) (i : ℕ) (hi : 2*k<i) :
+    fmat.flag_pack k v z C k i=v i
+  have a := fmat.grade.chain k k (by omega)
+  have b := fmat.grade.middle k i hi
+  have no : ¬ fmat.flag_free k k i := by intro h; obtain l | r := h <;> omega
+  unfold fmat.flag_pack; rw [if_neg no,if_neg (by omega)]
+
++ fmat.flag_pack.extra_row (k : ℕ) (v z : ℕ → ℕ) (C : ℕ → ℕ → ℕ) (i : ℕ) (hi : 2*k<i) :
+    fmat.flag_pack k v z C i k=z i
+  have a := fmat.grade.chain k k (by omega)
+  have b := fmat.grade.middle k i hi
+  have no : ¬ fmat.flag_free k i k := by intro h; obtain l | r := h <;> omega
+  unfold fmat.flag_pack; rw [if_neg no,if_neg (by omega),if_neg (by omega)]
+
++ fmat.flag_pack.read (n k : ℕ) (large : 2*k<n) (v z w y : ℕ → ℕ) (C D : ℕ → ℕ → ℕ)
+    (eq : fmat.eq_on n (fmat.flag_pack k v z C) (fmat.flag_pack k w y D)) :
+    (∀ i<n, v i=w i) ∧ (∀ i<n, 2*k<i → z i=y i) ∧
+    (∀ i<n, ∀ j<n, fmat.flag_free k i j → C i j=D i j)
+  have mid : k<n := by omega
+  refine ⟨?_,?_,?_⟩
+  · intro i hi; by_cases in_chain : i≤2*k
+    · have h := eq i hi i hi
+      rw [fmat.flag_pack.chain k v z C i in_chain,fmat.flag_pack.chain k w y D i in_chain] at h; exact h
+    have h := eq k mid i hi
+    rw [fmat.flag_pack.extra_col k v z C i (by omega),fmat.flag_pack.extra_col k w y D i (by omega)] at h; exact h
+  · intro i hi extra; have h := eq i hi k mid
+    rw [fmat.flag_pack.extra_row k v z C i extra,fmat.flag_pack.extra_row k w y D i extra] at h; exact h
+  intro i hi j hj free; have h := eq i hi j hj
+  unfold fmat.flag_pack at h; rw [if_pos free,if_pos free] at h; exact h
+
+-- B_g is the matrix in frame g. C(g,t) changes coordinates from
+-- frame t to frame g. The two endpoints are expressed in the common
+-- original coordinates by the column v(g) and row w(g).
+prop_structure fmat.flag_family (q : ℕ) (add mul : ℕ → ℕ → ℕ) (n k : ℕ) (S : ℕ → Prop) (B : ℕ → ℕ → ℕ → ℕ) (C : ℕ → ℕ → ℕ → ℕ → ℕ) (v w : ℕ → ℕ → ℕ) :=
+  valid : ∀ g, S g → fmat.valid q n (B g)
+  shift : ∀ g, S g → fmat.shift_flag n k (B g)
+  change : ∀ g t, S g → S t → fmat.valid q n (C g t)
+  move : ∀ g t, S g → S t → fmat.eq_on n (fmat.mul add mul n (B g) (C g t)) (fmat.mul add mul n (C g t) (B t))
+  col : ∀ g, S g → ∀ i<n, v g i<q
+  extend : ∀ g h, S g → S h → (∀ i<n, v g i=v h i) → v g=v h
+  first : ∀ g t, S g → S t → v g=v t → ∀ i<n, C g t i 0=fmat.id i 0
+  last : ∀ g t, S g → S t → w g=w t → ∀ i<n, C g t (2*k) i=fmat.id (2*k) i
+  row : ∀ g h t, S g → S h → S t → (∀ i<n, C g t (2*k) i=C h t (2*k) i) → w g=w h
+  inj : ∀ g h t, S g → S h → S t → fmat.eq_on n (C g t) (C h t) → g=h
+
+-- Fix one frame for each first column, and one for each pair of endpoints.
+-> fmat.col_base (S : ℕ → Prop) (v : ℕ → ℕ → ℕ) (x : ℕ → ℕ) : ℕ :=
+  choice (fun t => S t ∧ v t=x)
+
+-> fmat.pair_base (S : ℕ → Prop) (v w : ℕ → ℕ → ℕ) (x y : ℕ → ℕ) : ℕ :=
+  choice (fun t => S t ∧ v t=x ∧ w t=y)
+
++ fmat.col_base.spec (S : ℕ → Prop) (v : ℕ → ℕ → ℕ) (g : ℕ) (hg : S g) :
+    S (fmat.col_base S v (v g)) ∧ v (fmat.col_base S v (v g))=v g
+  unfold fmat.col_base; exact choice.spec (fun t => S t ∧ v t=v g) ⟨g,hg,by rfl⟩
+
++ fmat.pair_base.spec (S : ℕ → Prop) (v w : ℕ → ℕ → ℕ) (g : ℕ) (hg : S g) :
+    S (fmat.pair_base S v w (v g) (w g)) ∧ v (fmat.pair_base S v w (v g) (w g))=v g ∧ w (fmat.pair_base S v w (v g) (w g))=w g
+  unfold fmat.pair_base; exact choice.spec (fun t => S t ∧ v t=v g ∧ w t=w g) ⟨g,hg,by rfl,by rfl⟩
+
+-> fmat.flag_table (k : ℕ) (S : ℕ → Prop) (C : ℕ → ℕ → ℕ → ℕ → ℕ) (v w : ℕ → ℕ → ℕ) (g : ℕ) : ℕ → ℕ → ℕ :=
+  fmat.flag_pack k (v g) (C g (fmat.col_base S v (v g)) (2*k)) (C g (fmat.pair_base S v w (v g) (w g)))
+
++ fmat.flag_table.valid (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n)
+    (S : ℕ → Prop) (B : ℕ → ℕ → ℕ → ℕ) (C : ℕ → ℕ → ℕ → ℕ → ℕ) (v w : ℕ → ℕ → ℕ)
+    (H : fmat.flag_family q add mul n k S B C v w) (g : ℕ) (hg : S g) :
+    fmat.valid q n (fmat.flag_table k S C v w g)
+  have a := fmat.col_base.spec S v g hg
+  have b := fmat.pair_base.spec S v w g hg
+  unfold fmat.flag_table
+  exact fmat.flag_pack.valid q n k F.two_le _ _ _ (H.col g hg) (by intro i hi; exact H.change g _ hg a.1 _ large i hi) (H.change g _ hg b.1)
+
++ fmat.flag_table.inj (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n)
+    (S : ℕ → Prop) (B : ℕ → ℕ → ℕ → ℕ) (C : ℕ → ℕ → ℕ → ℕ → ℕ) (v w : ℕ → ℕ → ℕ)
+    (H : fmat.flag_family q add mul n k S B C v w) (g h : ℕ) (hg : S g) (hh : S h)
+    (eq : fmat.eq_on n (fmat.flag_table k S C v w g) (fmat.flag_table k S C v w h)) : g=h
+  unfold fmat.flag_table at eq
+  obtain ⟨first,extra,free⟩ := fmat.flag_pack.read n k large _ _ _ _ _ _ eq
+  have col := H.extend g h hg hh first
+  rw [←col] at extra free
+  have a := fmat.col_base.spec S v g hg
+  set s := fmat.col_base S v (v g) with hs
+  have l := H.first g s hg a.1 a.2.symm
+  have r := H.first h s hh a.1 (by rw [a.2,col])
+  have same := fmat.shift_flag.last_unique q add neg mul inv F n k large (B g) (C g s) (B s) (H.valid g hg) (H.change g s hg a.1) (H.valid s a.1) (H.move g s hg a.1) (B h) (C h s) (H.valid h hh) (H.change h s hh a.1) (H.move h s hh a.1) (H.shift g hg) (H.shift h hh) (H.shift s a.1) l r extra
+  have row := H.row g h s hg hh a.1 same
+  rw [←row] at free
+  have p := fmat.pair_base.spec S v w g hg
+  set t := fmat.pair_base S v w (v g) (w g) with ht
+  apply H.inj g h t hg hh p.1
+  intro i hi j hj; by_cases ok : fmat.flag_free k i j
+  · exact free i hi j hj ok
+  have fixed : ∀ x, S x → v x=v t → w x=w t → C x t i j=fmat.id i j
+    intro x hx u z
+    exact fmat.shift_flag.forced q add neg mul inv F n k large (B x) (C x t) (B t) (H.valid x hx) (H.change x t hx p.1) (H.valid t p.1) (H.move x t hx p.1) (H.shift x hx) (H.shift t p.1) (H.first x t hx p.1 u) (H.last x t hx p.1 z) i j hi hj ok
+  rw [fixed g hg p.2.1.symm p.2.2.symm,fixed h hh (by rw [p.2.1,col]) (by rw [p.2.2,row])]
+
+-> fmat.shift_set (q n k a : ℕ) : Prop := fmat.shift_flag n k (fmat.decode q n a)
+
+-> fmat.shift_size (q n k : ℕ) : ℝ :=
+  ∑ a<q^(n*n), if fmat.shift_set q n k a then 1 else 0
+
++ fmat.shift_set.encoded (q n k : ℕ) (pos : 0<q) (A : ℕ → ℕ → ℕ)
+    (V : fmat.valid q n A) (shift : fmat.shift_flag n k A) :
+    fmat.shift_set q n k (fmat.encode q n A)
+  intro i hi j hj lt
+  rw [fmat.decode_encode q n pos A V i hi j hj,shift i hi j hj lt]
+
++ fmat.shift_size.pos (q n k : ℕ) (hq : 2≤q) : 0<fmat.shift_size q n k
+  have V : fmat.valid q n (fmat.advance k)
+    intro i hi j hj; unfold fmat.advance; by_cases ok : j<2*k ∧ i=j+1
+    · rw [if_pos ok]; omega
+    rw [if_neg ok]; omega
+  have mem := fmat.shift_set.encoded q n k (by omega) _ V (by intro i hi j hj lt; rfl)
+  have lt := fmat.encode_lt q n (by omega) _ V
+  set f := fun a => if fmat.shift_set q n k a then (1:ℝ) else 0 with hf
+  have nn : ∀ a<q^(n*n), 0≤f a
+    intro a ha; rw [hf]; by_cases s : fmat.shift_set q n k a
+    · rw [if_pos s]; linarith
+    rw [if_neg s]; linarith
+  have le := single_le_sum.real f (q^(n*n)) _ nn lt
+  have one : f (fmat.encode q n (fmat.advance k))=1 := by rw [hf,if_pos mem]
+  rw [one,hf] at le; unfold fmat.shift_size; linarith
+
++ fmat.flag_table.count (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n)
+    (S : ℕ → Prop) (B : ℕ → ℕ → ℕ → ℕ) (C : ℕ → ℕ → ℕ → ℕ → ℕ) (v w : ℕ → ℕ → ℕ)
+    (H : fmat.flag_family q add mul n k S B C v w) (N : ℕ) :
+    (∑ g<N, if S g then 1 else 0)≤fmat.shift_size q n k
+  have pos := FinField.zero_lt q add neg mul inv F
+  set pick := fun g => fmat.encode q n (fmat.flag_table k S C v w g) with hp
+  set f := fun a => if fmat.shift_set q n k a then (1:ℝ) else 0 with hf
+  have nn : ∀ a<q^(n*n), 0≤f a
+    intro a ha; rw [hf]; by_cases s : fmat.shift_set q n k a
+    · rw [if_pos s]; linarith
+    rw [if_neg s]; linarith
+  have valid := fmat.flag_table.valid q add neg mul inv F n k large S B C v w H
+  have bounded : ∀ g<N, S g → pick g<q^(n*n)
+    intro g hg live; rw [hp]; exact fmat.encode_lt q n pos _ (valid g live)
+  have inj : ∀ g<N, ∀ h<N, S g → S h → pick g=pick h → g=h
+    intro g hg h hh a b eq
+    rw [hp] at eq
+    apply fmat.flag_table.inj q add neg mul inv F n k large S B C v w H g h a b
+    intro i hi j hj
+    rw [←fmat.decode_encode q n pos _ (valid g a) i hi j hj,eq,fmat.decode_encode q n pos _ (valid h b) i hi j hj]
+  have rows : ∀ g<N, (if S g then f (pick g) else 0)=(if S g then 1 else 0)
+    intro g hg; by_cases live : S g
+    · have shift : fmat.shift_flag n k (fmat.flag_table k S C v w g)
+        unfold fmat.flag_table; apply fmat.flag_pack.flag
+      have mem := fmat.shift_set.encoded q n k pos _ (valid g live) shift
+      rw [if_pos live,if_pos live,hp,hf,if_pos mem]
+    rw [if_neg live,if_neg live]
+  have le := sum_below.restricted_injection_le.real (q^(n*n)) N S pick f nn bounded inj
+  rw [sum_below.congr _ _ N rows,hf] at le; exact le

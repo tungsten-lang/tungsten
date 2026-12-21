@@ -1,0 +1,58 @@
+-- The same order works for the two weights.
+import modular.paired_minor_sides
+import modular.compact_parameter_gap
+
+prop_structure dsnear.ordered (n : ℕ) (s : ℕ → ℝ) (l w μ : ℕ → ℤ) :=
+  order : ∀ i<n, ∀ j<n, -l i= -l j → i=j
+  top : hds.is_k_dominant n s (fun i => -l i) w
+  bottom : hds.is_k_dominant n s (fun i => -l i) μ
+
++ dsnear.ordered.of_gap (n : ℕ) (ε l : ℕ → ℤ) (h : ℕ) (gap : orb.has_gap n ε l h) :
+    dsnear.ordered n (fun i => (ε i : ℝ)) l
+      (dsnear.lowest_k_type n (fun i => (ε i : ℝ)) l) (dsnear.param_add_rho n l)
+  refine ⟨?_,dsnear.lowest.dominant n ε l h gap,?_⟩
+  · intro i hi j hj e; exact gap.1 i hi j hj (by omega)
+  intro i hi j hj a lt
+  have t := dsnear.param.gap n l i j 0 (by omega)
+  omega
+
++ dsnear.ordered.upper (n : ℕ) (s : ℕ → ℝ) (l w μ : ℕ → ℤ) (A X x : Mat n n) (i j : ℕ) (t : ℝ)
+    (p : dsnear.ordered n s l w μ) (h : cmat.is_accretive n X) (k : cmat.in_max_compact n s x)
+    (hi : i<n) (hj : j<n) (same : s i=s j) (lt : l i<l j) (ht : |t|<1) :
+    dsnear.paired.term n w μ A X x cmat.id (cmat.step_unit i j t)=dsnear.polar.term n w (fun i => -μ i) A X x
+  have d : i≠j := by intro e; rw [e] at lt; omega
+  have b := cmat.step_unit.block n s i j same t
+  have r := cmat.step_unit.borel n (fun i => -(-l i)) i j hi hj (by omega) t ht
+  have u : cmat.det n (cmat.adj x)≠complex.zero
+    intro e; have a := cmat.det_unitary_norm_sq n (cmat.adj x) k.2.2
+    rw [e] at a; unfold complex.norm_sq at a; simp at a
+  have a := cmat.is_accretive_det_ne_zero n _ (cmat.orbit_value.accretive n s X x h k)
+  have y := hds.weight_minors_opp_borel_mul n s (fun i => -l i) w p.order p.top (cmat.adj x) _ u b r
+  have z := hds.weight_minors_opp_borel_mul n s (fun i => -l i) μ p.order p.bottom _ _ a b r
+  rw [dsnear.paired.left,dsnear.paired.base,y,z,hds.diag_char.shear n w i j d t,hds.diag_char.shear n μ i j d t,complex.one_mul,complex.one_mul,hmat.weight_minors.adjoint]
+
++ dsnear.ordered.lower (n : ℕ) (s : ℕ → ℝ) (l w μ : ℕ → ℤ) (A X x : Mat n n) (i j : ℕ) (t : ℝ)
+    (p : dsnear.ordered n s l w μ) (a : cmat.det n A≠complex.zero) (h : cmat.is_accretive n X) (k : cmat.in_max_compact n s x)
+    (hi : i<n) (hj : j<n) (same : s i=s j) (le : l j≤l i) (ht : |t|<1) :
+    dsnear.paired.term n w μ A X x (cmat.step_unit i j t) cmat.id=
+      complex.mul (dsnear.polar.term n w (fun i => -μ i) A X x)
+        (hmat.czpow (cmat.step_factor t) (if i=j then w i-μ i else 0))
+  have b := cmat.step_unit.block n s i j same t
+  have r := cmat.step_unit.borel n (fun i => -l i) i j hi hj (by omega) t ht
+  have u : cmat.det n (cmat.mul n A x)≠complex.zero
+    rw [cmat.det_mul]; exact hmat.product.nonzero _ _ a (cmat.compact.regular n s x k)
+  have m := cmat.orbit_value.accretive n s X x h k
+  have v := cmat.is_accretive_det_ne_zero n _ m
+  have y := hds.weight_minors_mul_borel n s (fun i => -l i) w p.order p.top _ _ u b r
+  have z := hds.weight_minors_mul_borel n s (fun i => -l i) μ p.order p.bottom _ _ v b r
+  rw [dsnear.paired.right,dsnear.paired.base,y,z]
+  by_cases e : i=j
+  · rw [if_pos e,←e,hds.diag_char.step n w i hi t,hds.diag_char.step n μ i hi t]
+    have c := cmat.step_factor.nonzero t ht
+    have d := hmat.weight_minors.accretive n μ _ m
+    have f := hmat.czpow.regular _ (μ i) c
+    unfold complex.div
+    rw [complex.inv_mul _ _ d f,←hmat.czpow.ratio _ (w i) (μ i) c]; ring
+  rw [if_neg e,hds.diag_char.shear n w i j e t,hds.diag_char.shear n μ i j e t,complex.mul_one,complex.mul_one]
+  have c : hmat.czpow (cmat.step_factor t) 0=complex.one := by rfl
+  rw [c]; ring

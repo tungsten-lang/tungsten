@@ -1,0 +1,6 @@
+import modular.weighted_similarity_trace
+
+#axioms cmat.in_basis.shift
+#axioms cmat.in_basis.trace_shift
+#axioms cmat.in_basis.weighted_shift
+#axioms cuwa.string_block.trace

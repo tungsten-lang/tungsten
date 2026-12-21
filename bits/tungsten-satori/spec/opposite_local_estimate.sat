@@ -1,0 +1,3 @@
+import modular.opposite_local_estimate
+
+#axioms dsnear.opposite.of_average

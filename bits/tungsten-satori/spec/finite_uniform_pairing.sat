@@ -1,0 +1,9 @@
+import modular.finite_uniform_pairing
+
+#axioms finlim.uniform_bichar
+#axioms finlim.column
+#axioms finlim.mv
+#axioms finlim.same_pairing
+#axioms finlim.lattice_transfer
+#axioms finlim.lattice_pairing
+#axioms finlim.hom

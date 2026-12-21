@@ -1,0 +1,103 @@
+-- A chart for any finite test, including completed translates.
+import modular.finite_isotropic_mean
+import modular.finite_character_mean
+import modular.cm_packet_theta_jets
+import modular.cm_standard_data_products
+import modular.divided_packet_composition
+import modular.cm_theta_inversion
+
++ cwfc.fin_charted (N0 d s m : ℕ) (par : cm_params N0 d) (pos : 1≤m)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d (cm_N1 N0 s) m f) :
+    crp.charted d (cm_N1 N0 s) m f
+  obtain ⟨l,a,T,rt,eq⟩ := fin
+  set N := cm_N1 N0 s with hN
+  set F := FiniteVacuumPacket.of_translates d N m l T a with hF
+  have dim : F.coordinates=m := by rw [hF]; rfl
+  have count : F.terms=l := by rw [hF]; rfl
+  have coef : F.coefficient=a := by rw [hF]; rfl
+  have ctr : F.center=T := by rw [hF]; rfl
+  have physical : ∀ j<F.terms, ∀ x : ((ℂ → ℝ) → ℕ → ℂ), F.phase j x=cm_adelic.translate_phase d N F.coordinates (F.center j) x
+    intro j hj x; rw [hF]; rfl
+  have chart := FiniteVacuumPacket.charted N0 d s m par pos F dim
+  simp only [←hN] at chart
+  have reps : ∀ j<F.terms, csdr.rep_pt d N m (F.center j)
+    rw [ctr,count]; exact rt
+  apply csdp.charted_congr d N m F.value f (chart reps physical)
+  intro x rx
+  have field : ctp.field_ok d N := by rw [hN]; exact ctf.field_ok_of_params N0 d s par
+  have u := eq _ (csdr.rep_pt_diag d N m field x rx)
+  have v := FiniteVacuumPacket.act_vacuum F d N physical
+  rw [u,←v,cwfc.comb_def]
+  unfold FiniteVacuumPacket.act
+  rw [dim,count,coef,ctr]
+  unfold cm_adelic.vacuum_translate; trivial
+
++ finlim.theta_additive (N0 d s m : ℕ) (par : cm_params N0 d) (pos : 1≤m) (w : ℕ → ℂ) :
+    let N := cm_N1 N0 s in finlim.additive d N m (fun f => ctd.theta d N m f w)
+  have field := ctf.field_ok_of_params N0 d s par
+  set N := cm_N1 N0 s with hN
+  constructor
+  · intro f g hf hg e
+    exact clus.theta_congr d N m f g (fun x rx => e _ (csdr.rep_pt_diag d N m field x rx)) w
+  · intro l F fin
+    have chart : ∀ i<l, crp.charted d N m (F i)
+      intro i hi; rw [hN] at fin ⊢; exact cwfc.fin_charted N0 d s m par pos _ (fin i hi)
+    have h := cti.theta_csum d N m l (fun _ => complex.one) F chart w
+    simp only [complex.one_mul] at h
+    exact h
+
+-- Evaluate the scalar theta coefficient on the completed isotropic frame.
+-> finlim.theta_orbit (d N m k : ℕ) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℕ → ℂ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (z : ((ℂ → ℝ) → ℕ → ℂ)) : ℂ :=
+  ctd.theta d N m (finlim.orbit d N m k K z f) w
+
+-> finlim.zero_theta (d N m k : ℕ) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℕ → ℂ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) : ℂ :=
+  tmean.value (csdr.rep_pt d N k) cm_adelic.shift (finlim.theta_orbit d N m k K w f)
+
++ finlim.zero_theta_fourier (N0 d s m k : ℕ) (par : cm_params N0 d)
+    (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℕ → ℂ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (a : (ℕ → ℂ) → ℂ) (B : ℝ) :
+    let N := cm_N1 N0 s in
+    cfam_abs (cthj.rat_vec d N k) a B →
+    (∀ z, csdr.rep_pt d N k z → cfam_sum (cthj.rat_vec d N k)
+      (fun x => complex.mul (a x) (cm_adelic.pairing d N k (cm_adelic.diagonal d N x) z))
+      (finlim.theta_orbit d N m k K w f z)) →
+    finlim.zero_theta d N m k K w f=a (fun _ => complex.zero)
+  intro abs exp
+  have field := ctf.field_ok_of_params N0 d s par
+  unfold finlim.zero_theta
+  have a0 := cm_adelic.fourier_mean N0 d s k par (finlim.theta_orbit d (cm_N1 N0 s) m k K w f) a B abs exp
+  exact tmean.eq (csdr.rep_pt d (cm_N1 N0 s) k) cm_adelic.shift (finlim.domain d (cm_N1 N0 s) k field) (finlim.theta_orbit d (cm_N1 N0 s) m k K w f) _ a0
+
++ finlim.theta_detect (N0 d s m k : ℕ) (par : cm_params N0 d) (pos : 1≤m)
+    (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℕ → ℂ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) :
+    let N := cm_N1 N0 s in
+    finlim.null_gram d N m k K → cwfc.fin d N m f →
+    finlim.zero_theta d N m k K w f≠complex.zero →
+    ∃ x, csdr.rep_pt d N m x ∧ finlim.total d N m k K f x≠complex.zero
+  intro h fin nz
+  have field := ctf.field_ok_of_params N0 d s par
+  have lin := finlim.theta_additive N0 d s m par pos w
+  unfold finlim.zero_theta at nz
+  have mean := tmean.spec (csdr.rep_pt d (cm_N1 N0 s) k) cm_adelic.shift (finlim.theta_orbit d (cm_N1 N0 s) m k K w f) nz
+  have eq : finlim.theta_orbit d (cm_N1 N0 s) m k K w f=(fun z => ctd.theta d (cm_N1 N0 s) m (finlim.orbit d (cm_N1 N0 s) m k K z f) w)
+    funext z; rfl
+  rw [eq] at nz mean
+  exact finlim.mean_detect d (cm_N1 N0 s) m k field K h f fin (fun u => ctd.theta d (cm_N1 N0 s) m u w) lin _ nz mean
+
+-- Translation along the isotropic frame fixes the zero coefficient.
++ finlim.theta_shift (d N m k : ℕ) (field : ctp.field_ok d N) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : finlim.null_gram d N m k K)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f) (w : ℕ → ℂ)
+    (u z : ((ℂ → ℝ) → ℕ → ℂ)) (ru : csdr.rep_pt d N k u) (rz : csdr.rep_pt d N k z) :
+    finlim.theta_orbit d N m k K w (finlim.orbit d N m k K u f) z=
+      finlim.theta_orbit d N m k K w f (cm_adelic.shift z u)
+  have e := finlim.orbit_add d N m k field K h f fin z u rz ru
+  unfold finlim.theta_orbit; symm; apply clus.theta_congr
+  intro x rx; exact e _ (csdr.rep_pt_diag d N m field x rx)
+
++ finlim.zero_theta_invariant (d N m k : ℕ) (field : ctp.field_ok d N) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : finlim.null_gram d N m k K)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f) (w : ℕ → ℂ)
+    (u : ((ℂ → ℝ) → ℕ → ℂ)) (ru : csdr.rep_pt d N k u) :
+    finlim.zero_theta d N m k K w (finlim.orbit d N m k K u f)=finlim.zero_theta d N m k K w f
+  unfold finlim.zero_theta
+  apply tmean.invariant (csdr.rep_pt d N k) cm_adelic.shift (finlim.domain d N k field) (finlim.theta_orbit d N m k K w f) (finlim.theta_orbit d N m k K w (finlim.orbit d N m k K u f)) u (fun a i => complex.neg (u a i)) ru (cwop.rep_neg d N k field u ru)
+  · intro z rz; exact finlim.theta_shift d N m k field K h f fin w u z ru rz
+  · intro z rz; funext a; funext i; unfold cm_adelic.shift; ring

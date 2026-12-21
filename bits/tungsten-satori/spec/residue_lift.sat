@@ -1,0 +1,8 @@
+import modular.residue_lift
+
+#axioms cmat.reduces.id
+#axioms cmat.reduces.close
+#axioms cmat.reduces.kernel
+#axioms cmat.reduces.mul
+#axioms cslg.lift_gl.compact
+#axioms cslg.paired_lift.compact

@@ -1,0 +1,31 @@
+-- Reduce stationarity to a uniform expansion of the integrand
+-- and cancellation of the linear term under compact averaging.
+import modular.stationary_matrix_integral
+import modular.quadrature_first_order
+
+-> first_order (C : α → Prop) (F : ℝ → α → ℂ) (G D : α → ℂ) : Prop :=
+  ∀ ε : ℝ, 0<ε → ∃ δ : ℝ, 0<δ ∧ ∀ t : ℝ, |t|<δ → ∀ x, C x →
+    complex.abs (complex.sub (complex.sub (F t x) (G x)) (complex.mul (complex.of_real t) (D x)))≤ε*|t|
+
+-> dsnear.variation (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) : Prop :=
+  ∀ g A H, cmat.det n g≠complex.zero → cmat.in_block_diag_alg n s A → cmat.in_block_diag_alg n s H →
+    cmat.is_accretive n (cmat.mul n (cmat.inv n g) A) →
+    ∃ D, first_order (cmat.in_max_compact n s) (fun t => dsnear.framed.term n s l g (cmat.line A H t))
+      (dsnear.framed.term n s l g A) D ∧ ctends_to (fun j => (cmat.compact.rule n s j).sum D) complex.zero
+
++ dsnear.stationary.of_variation (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (h : dsnear.variation n s l) :
+    dsnear.stationary n s l
+  intro g A H reg a b x ε pos
+  obtain ⟨D,rate,d⟩ := h g A H reg a b x
+  obtain ⟨δ,u,k⟩ := rate ε pos
+  refine ⟨δ,u,?_⟩; intro t small near
+  have f := dsnear.framed.limit n s l g (cmat.line A H t) reg near
+  have v := dsnear.framed.limit n s l g A reg x
+  have q := cmat.compact.rule.spec n s
+  have m := AmpRule.limit.residual _ _ q.pos q.unit _ _ D _ _ complex.zero t (ε*|t|) f v d (k t small)
+  have e : ∀ z, complex.sub z (complex.mul (complex.of_real t) complex.zero)=z := by intro z; ring
+  rw [e] at m; exact m
+
++ dsnear.splitting.of_variation (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (h : dsnear.variation n s l) :
+    dsnear.splitting n s l
+  exact dsnear.splitting.of_stationary n s l (dsnear.stationary.of_variation n s l h)

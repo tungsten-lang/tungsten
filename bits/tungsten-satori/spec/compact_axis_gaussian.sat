@@ -1,0 +1,11 @@
+import modular.compact_axis_gaussian
+
+#axioms dsnear.axis.split
+#axioms dsnear.axis.envelope.bound
+#axioms dsnear.axis.exp_error
+#axioms dsnear.axis.gaussian
+#axioms dsnear.axis.gap
+#axioms dsnear.axis.half
+#axioms dsnear.axis.test.separated
+#axioms dsnear.axis.test.labels
+#axioms dsnear.opposite.of_axis

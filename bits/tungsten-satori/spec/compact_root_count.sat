@@ -1,0 +1,6 @@
+import modular.compact_root_count
+
+#axioms dsnear.count.scalar
+#axioms dsnear.count.difference
+#axioms dsnear.count.weight
+#axioms dsnear.correction.sum

@@ -1,0 +1,151 @@
+-- Redistribution is immediate if both margins vanish off the same atom.
+import modular.class_orbit_cutoff
+import modular.translated_weight
+
++ cfam_sum.redistribute.atom (P : α → Prop) (p : α) (hp : P p) (f g : α → ℂ)
+    (eq : f p=g p) (off : ∀ a, P a → a≠p → f a=complex.zero ∧ g a=complex.zero) :
+    cfam_sum.redistribute P P f g
+  set T := fun z : α × α => z=(p,p) with hT
+  set K := fun _ : α × α => f p with hK
+  have t : T (p,p) := by rw [hT]
+  have only : ∀ z, T z → z=(p,p) := by rw [hT]; intro z h; exact h
+  obtain ⟨B,ab⟩ := cfam_sum.exists_abs T K _ (cfam_sum.single_point T (p,p) t only K)
+  refine ⟨T,K,B,?_,ab,?_,?_⟩
+  · intro z hz; rw [only z hz]; exact ⟨hp,hp⟩
+  · intro a ha; by_cases h : a=p
+    · rw [h]
+      have q := cfam_sum.single_point (fun z => T z ∧ fst z=p) (p,p) ⟨t,by rfl⟩ (by intro z hz; exact only z hz.1) K
+      rw [hK] at q; rw [hK]; exact q
+    rw [(off a ha h).1]; apply cfam_sum.empty
+    intro z hz; have e := hz.2; rw [only z hz.1] at e; exact h e.symm
+  intro a ha; by_cases h : a=p
+  · rw [h,←eq]
+    have q := cfam_sum.single_point (fun z => T z ∧ snd z=p) (p,p) ⟨t,by rfl⟩ (by intro z hz; exact only z hz.1) K
+    rw [hK] at q; rw [hK]; exact q
+  rw [(off a ha h).2]; apply cfam_sum.empty
+  intro z hz; have e := hz.2; rw [only z hz.1] at e; exact h e.symm
+
+-- The samples for a single class include one cutoff. Orthogonality
+-- is stated on its coefficient space, independently of the other classes.
+-> amp.gram_sample (m x : ℕ) (W : β → ℕ → ℂ) (C : β → Prop) (y : β) (q : ℂ) : ℕ → ℂ :=
+  cmat.kernel_row (complex.mul q (complex.mul (amp.indicator C y) (W y (x%m)))) (W y)
+
+-> amp.cell_samples (n m x : ℕ) (U : α → Prop) (pull : α → β → β) (W : β → ℕ → ℂ)
+    (C : ℕ → β → Prop) (F : (ℕ × α) → ℕ → ℂ) (v : ℂ) : Prop :=
+  ∃ k : ℕ → ℕ, ∃ Y : ℕ → ℕ → β, ∃ q : ℕ → ℕ → ℂ,
+    cmat.row_limit m k (fun t l => amp.gram_sample m x W (C (x/m)) (Y t l) (q t l))
+      (fun j => complex.mul v (cmat.id j (x%m))) ∧
+    ∀ a, U a → amp.kernel_samples n m x (x/m) (x/m) W (fun i => amp.indicator (C i))
+      (pull a) (pull a) k Y q (F (x/m,a))
+
++ amp.gram_sample.block (n m x : ℕ) (W : β → ℕ → ℂ) (C : β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (v : ℂ)
+    (gram : cmat.row_limit m k (fun t l => amp.gram_sample m x W C (Y t l) (q t l))
+      (fun j => complex.mul v (cmat.id j (x%m)))) :
+    cmat.row_limit (n*m) k (fun t l => cmat.row_block m (x/m) (amp.gram_sample m x W C (Y t l) (q t l)))
+      (cmat.row_block m (x/m) (fun j => complex.mul v (cmat.id j (x%m))))
+  intro y hy; unfold cmat.row_block
+  by_cases h : y/m=x/m
+  · simp only [if_pos h]; exact gram (y%m) (cmat.block_range n m y hy).2
+  simp only [if_neg h]
+  have z : (fun t => csum (k t) (fun _ => complex.zero))=(fun _ : ℕ => complex.zero)
+    funext t; apply csum.zero_of_all_zero; intro j hj; rfl
+  rw [z]; exact ctends_to.const complex.zero
+
++ amp.cell_samples.limit (n m x : ℕ) (U : α → Prop) (one : α) (pull : α → β → β)
+    (W : β → ℕ → ℂ) (C : ℕ → β → Prop) (v : ℂ)
+    (id : ∀ y, C (x/m) y → pull one y=y)
+    (apart : ∀ a, U a → ∀ y, C (x/m) y → C (x/m) (pull a y) → a=one)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ)
+    (gram : cmat.row_limit m k (fun t l => amp.gram_sample m x W (C (x/m)) (Y t l) (q t l))
+      (fun j => complex.mul v (cmat.id j (x%m)))) (a : α) (ha : U a) :
+    amp.kernel_samples n m x (x/m) (x/m) W (fun i => amp.indicator (C i)) (pull a) (pull a) k Y q
+      (fun y => if a=one then cmat.row_block m (x/m) (fun j => complex.mul v (cmat.id j (x%m))) y else complex.zero)
+  intro y hy
+  set A := fun z : β => amp.indicator (C (x/m)) z with hA
+  set S := fun (z : β) (w : ℂ) => cmat.row_block m (x/m) (cmat.kernel_row (complex.mul w (complex.mul (A z) (complex.mul (A (pull a z)) (W z (x%m))))) (W (pull a z))) y with hS
+  have zlim : ctends_to (fun t => csum (k t) (fun l => S (Y t l) (q t l))) (if a=one then cmat.row_block m (x/m) (fun j => complex.mul v (cmat.id j (x%m))) y else complex.zero)
+    by_cases eq : a=one
+    · rw [if_pos eq]
+      have e : ∀ z w, S z w=cmat.row_block m (x/m) (amp.gram_sample m x W (C (x/m)) z w) y
+        intro z w; rw [hS,hA,eq]; unfold amp.gram_sample amp.indicator
+        by_cases hit : C (x/m) z
+        · rw [id z hit,if_pos hit,complex.one_mul]
+        unfold cmat.row_block cmat.kernel_row; simp only [if_neg hit,complex.zero_mul,complex.mul_zero]
+      have h := amp.gram_sample.block n m x W (C (x/m)) k Y q v gram y hy
+      simp only [e]; exact h
+    rw [if_neg eq]
+    have zero : ∀ z w, S z w=complex.zero
+      intro z w
+      have zz : complex.mul (A z) (complex.mul (A (pull a z)) (W z (x%m)))=complex.zero
+        rw [hA]; unfold amp.indicator
+        by_cases hit : C (x/m) z
+        · have no : ¬C (x/m) (pull a z) := by intro h; exact eq (apart a ha z hit h)
+          rw [if_neg no,complex.zero_mul,complex.mul_zero]
+        rw [if_neg hit,complex.zero_mul]
+      rw [hS,zz,complex.mul_zero]; unfold cmat.row_block cmat.kernel_row
+      by_cases hit : y/m=x/m
+      · rw [if_pos hit,complex.zero_mul]
+      rw [if_neg hit]
+    have z : (fun t => csum (k t) (fun l => S (Y t l) (q t l)))=(fun _ : ℕ => complex.zero)
+      funext t; apply csum.zero_of_all_zero; intro l hl; exact zero _ _
+    rw [z]; exact ctends_to.const complex.zero
+  rw [hS,hA] at zlim; exact zlim
+
++ amp.cell_samples.value (n m x : ℕ) (U : α → Prop) (one : α) (pull : α → β → β)
+    (W : β → ℕ → ℂ) (C : ℕ → β → Prop) (F : (ℕ × α) → ℕ → ℂ) (v : ℂ)
+    (id : ∀ y, C (x/m) y → pull one y=y)
+    (apart : ∀ a, U a → ∀ y, C (x/m) y → C (x/m) (pull a y) → a=one)
+    (s : amp.cell_samples n m x U pull W C F v)
+    (a : α) (ha : U a) (y : ℕ) (hy : y<n*m) :
+    F (x/m,a) y=if a=one then cmat.row_block m (x/m) (fun j => complex.mul v (cmat.id j (x%m))) y else complex.zero
+  obtain ⟨k,Y,q,gram,lim⟩ := s
+  have t := amp.cell_samples.limit n m x U one pull W C v id apart k Y q gram a ha y hy
+  exact ctends_to.unique _ _ _ (lim a ha y hy) t
+
+-> amp.cells (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (e : ℕ)
+    (one : α) (pull : α → β → β) (pick : ℕ → (β → Prop) → β) (i : ℕ) : β → Prop :=
+  amp.cell (amp.stabilizer O H e i) one pull (pick i)
+
++ amp.cell_samples.point (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n m : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (diag : ∀ i<n, ∀ j<n, ∀ a, H a → O i e j a → i=j)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (W : β → ℕ → ℂ) (pick : ℕ → (β → Prop) → β) (x : ℕ) (hx : x<n*m)
+    (F : (ℕ × α) → ℕ → ℂ) (ν : ℂ)
+    (s : amp.cell_samples n m x (amp.stabilizer O H e (x/m)) pull W (amp.cells O H e one pull pick) F ν)
+    (y : ℕ) (hy : y<n*m) :
+    cfam_sum.redistribute (amp.domain n m O H True e x) (amp.domain n m O H True e x)
+      (fun p => F p y) (fun p => amp.delta_block m x one ν p y)
+  have hi := (cmat.block_range n m x hx).1
+  set U := amp.stabilizer O H e (x/m) with hU
+  have sub := amp.stabilizer.sub N e r v G n D H one mul inv h O pos (x/m) hi
+  rw [←hU] at sub
+  have group := cspa.sub.group D U one mul inv g sub
+  have law : ∀ a b, U a → U b → ∀ z, pull (mul a b) z=pull b (pull a z)
+    intro a b ha hb; exact act a b (sub.le a ha) (sub.le b hb)
+  set C := amp.cells O H e one pull pick with hC
+  have c : C (x/m)=amp.cell U one pull (pick (x/m)) := by rw [hC,hU]; unfold amp.cells; trivial
+  have id : ∀ z, C (x/m) z → pull one z=z
+    rw [c]; intro z cell; exact cell.2.1
+  have apart : ∀ a, U a → ∀ z, C (x/m) z → C (x/m) (pull a z) → a=one
+    rw [c]; intro a ha z u w; exact amp.cell.separate U one mul inv group pull law (pick (x/m)) a ha z u w
+  have val := amp.cell_samples.value n m x U one pull W C F ν id apart s
+  have atom : amp.domain n m O H True e x (x/m,one)
+    exact ⟨hi,pos.id _ hi,by constructor; (intro u; trivial); (intro u; exact h.one_in)⟩
+  apply cfam_sum.redistribute.atom _ (x/m,one) atom
+  · rw [val one sub.one_in y hy]; unfold amp.delta_block; trivial
+  intro p hp diff
+  have hj := hp.1
+  have o := hp.2.1
+  have mem := hp.2.2.mpr (by trivial)
+  have j := diag _ hi _ hj _ mem o
+  have eta : (fst p,snd p)=p := by cases p with b a; rfl
+  rw [←j] at eta o
+  have ha : U (snd p) := by rw [hU]; exact ⟨o,mem⟩
+  have ne : snd p≠one := by intro eq; rw [eq] at eta; exact diff eta.symm
+  constructor
+  · have z := val _ ha y hy; rw [if_neg ne,eta] at z; exact z
+  unfold amp.delta_block; rw [if_neg diff]

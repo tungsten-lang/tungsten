@@ -1,0 +1,20 @@
+-- Uniformity on bounded paired windows for each fixed unitary Y.
+import modular.bessel_coordinate_limits
+import modular.bessel_summand_limits
+
++ BesselGraphSum.term.uniform (G : BesselGraphSum) (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (Y : ℕ → ℕ → ℂ) (v : cmat.is_unitary n (bframe.metric d k N) Y)
+    (rank : G.n=n) (kernel : G.kernel=K)
+    (κ : ℕ → ℕ) (e : ℤ) (B : ℕ → ℕ → ℂ) (z : ℂ)
+    (dim : G.m=schur.dim (d+1) κ) (act : G.response=bgraph.response (d+1) k κ e B z)
+    (i : ℕ) (hi : i<G.m) :
+    Q.uniform (bframe.member d k N) (chsp.trunc n) (bframe.move n) (fun S => G.term Y S i)
+  obtain ⟨pos,b,f,geom⟩ := bframe.model.geometry n d k a N p l K Q h
+  have action := (LaplacePair.geometry.actions Q l (dsnear.axis.test Q.m d a) (bframe.member d k N) (chsp.trunc n) (bframe.move n) f geom).1
+  apply LaplacePair.uniform.of_sequences Q (bframe.member d k N) (chsp.trunc n) (bframe.move n) (fun S => G.term Y S i) b action
+  intro A; refine ⟨G.term Y (cmat.from_basis n W A) i,?_⟩
+  intro X u t
+  have c := bframe.ambient.recover n d k N W K Q g X A u t
+  exact BesselGraphSum.term.tends G n d k a N p l K Q W Y κ e B z i X (cmat.from_basis n W A) h g size v rank kernel dim act hi c u

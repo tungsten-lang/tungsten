@@ -1,0 +1,54 @@
+-- Conjugation of integer powers and weight minors, including
+-- matrices with zero principal minors.
+import algebra.holomorphic_minor_analysis
+import algebra.field_aut
+import algebra.valuation_torsion
+
++ complex.inv_conj_all (z : ℂ) : complex.inv (complex.conj z)=complex.conj (complex.inv z)
+  by_cases h : z=complex.zero
+  · have e : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+    rw [h,e,complex.inv_zero,e]
+  apply complex.inv_unique
+  rw [←complex.conj_mul,complex.mul_inv_cancel z h,complex.conj_one]
+
++ complex.div_conj_all (x y : ℂ) :
+    complex.div (complex.conj x) (complex.conj y)=complex.conj (complex.div x y)
+  unfold complex.div; rw [complex.conj_mul,complex.inv_conj_all]
+
++ hmat.czpow.adjoint (z : ℂ) (a : ℤ) :
+    hmat.czpow (complex.conj z) a=complex.conj (hmat.czpow z a)
+  have p : ∀ k, cpow_nat (complex.conj z) k=complex.conj (cpow_nat z k)
+    intro k; induction k with m ih
+    · exact complex.conj_one.symm
+    have e : ∀ w : ℂ, cpow_nat w (succ m)=complex.mul (cpow_nat w m) w := by intro w; rfl
+    rw [e,e,complex.conj_mul,ih]
+  unfold hmat.czpow; by_cases b : 0≤a
+  · rw [if_pos b,if_pos b,p]
+  rw [if_neg b,if_neg b,p,complex.inv_conj_all]
+
++ cprod_c.adjoint (n : ℕ) (f : ℕ → ℂ) :
+    cprod_c n (fun i => complex.conj (f i))=complex.conj (cprod_c n f)
+  induction n with m ih
+  · rw [cprod_c.zero_eq,cprod_c.zero_eq,complex.conj_one]
+  rw [succ_eq_add_one.nat,cprod_c.succ_eq,cprod_c.succ_eq,ih,complex.conj_mul]
+
++ hmat.weight_minors.adjoint (n : ℕ) (w : ℕ → ℤ) (X : Mat n n) :
+    hmat.weight_minors n w (cmat.adj X)=complex.conj (hmat.weight_minors n w X)
+  unfold hmat.weight_minors; by_cases h : n=0
+  · rw [if_pos h,if_pos h,complex.conj_one]
+  rw [if_neg h,if_neg h]; unfold hmat.weight_minors_bounds
+  rw [cmat.det_adj,hmat.czpow.adjoint,complex.conj_mul,←cprod_c.adjoint]
+  congr 1; apply cprod_c.congr; intro i hi; rw [cmat.principal_minor_adj]
+
++ cmat.pairing.adjoint (n : ℕ) (A : Mat n n) (v : ℕ → ℂ) :
+    cmat.pairing n (cmat.adj A) v v=complex.conj (cmat.pairing n A v v)
+  unfold cmat.pairing cdot cmat.apply cmat.adj
+  have e : ∀ X : Mat n n, csum n (fun i => complex.mul (complex.conj (v i)) (csum n (fun j => complex.mul (X i j) (v j))))=csum n (fun i => csum n (fun j => complex.mul (complex.conj (v i)) (complex.mul (X i j) (v j))))
+    intro X; apply csum.congr; intro i hi; rw [csum.scale_left]
+  rw [e (fun i j => complex.conj (A j i)),e A,csum.swap,csum.conj]
+  apply csum.congr; intro i hi; rw [csum.conj]
+  apply csum.congr; intro j hj; rw [complex.conj_mul,complex.conj_conj,complex.conj_mul]; ring
+
++ cmat.accretive.adjoint (n : ℕ) (A : Mat n n) (a : cmat.is_accretive n A) :
+    cmat.is_accretive n (cmat.adj A)
+  intro v ne; rw [cmat.pairing.adjoint]; exact a v ne

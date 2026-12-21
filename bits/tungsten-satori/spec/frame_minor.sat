@@ -1,0 +1,11 @@
+import algebra.frame_minor
+
+#axioms fmat.rect.apply
+#axioms fmat.rect.mul
+#axioms fmat.rect.transpose
+#axioms fmat.rect.apply_mul
+#axioms fvec.dot.transpose
+#axioms fmat.kernel_count
+#axioms fmat.fourier_kernel
+#axioms fmat.frame_minor.valid
+#axioms fmat.frame_minor.dot

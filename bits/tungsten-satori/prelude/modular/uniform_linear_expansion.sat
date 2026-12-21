@@ -1,0 +1,58 @@
+-- The divided difference has its own bounded divided difference.
+-- This representation avoids division by the step at zero.
+import modular.compact_first_variation
+
+-> expansion.point (t : ℂ) (B : ℝ) (z a d : ℂ) : Prop :=
+  complex.abs z≤B ∧ complex.abs a≤B ∧ ∃ u v, complex.abs u≤B ∧ complex.abs v≤B ∧
+    z=complex.add a (complex.mul t u) ∧ u=complex.add d (complex.mul t v)
+
+-> expansion (C : α → Prop) (F : ℝ → α → ℂ) (G D : α → ℂ) : Prop :=
+  ∃ δ B : ℝ, 0<δ ∧ 0<B ∧ ∀ t : ℝ, |t|<δ → ∀ x, C x →
+    expansion.point (complex.of_real t) B (F t x) (G x) (D x)
+
++ expansion.first (C : α → Prop) (F : ℝ → α → ℂ) (G D : α → ℂ) (h : expansion C F G D) :
+    first_order C F G D
+  obtain ⟨δ,B,p,q,e⟩ := h; intro ε pos
+  refine ⟨min δ (ε/B),lt_min.real _ _ _ p (div_pos.real _ _ pos q),?_⟩
+  intro t ht x k
+  have lt := lt_of_lt_of_le.real _ _ _ ht (min_le_left.real δ (ε/B))
+  have b := lt_of_lt_of_le.real _ _ _ ht (min_le_right.real δ (ε/B))
+  obtain ⟨_,_,u,v,_,bound,r,s⟩ := e t lt x k
+  have eq : complex.sub (complex.sub (F t x) (G x)) (complex.mul (complex.of_real t) (D x))=
+      complex.mul (complex.mul (complex.of_real t) v) (complex.of_real t)
+    rw [r,s]; ring
+  rw [eq,complex.abs_mul,complex.abs_mul,complex.abs_of_real]
+  have g := mul_le_mul_of_nonneg_left.real _ _ _ bound (abs_nonneg.real t)
+  exact mul_le_mul_of_nonneg_right.real _ _ _ (by linarith [(lt_div_iff.real _ _ _ q).mp b]) (abs_nonneg.real t)
+
++ expansion.product_bound (a b : ℂ) (A B : ℝ) (p : complex.abs a≤A) (q : complex.abs b≤B) :
+    complex.abs (complex.mul a b)≤A*B
+  rw [complex.abs_mul]
+  have e := mul_le_mul_of_nonneg_right.real _ _ _ p (complex.abs_nonneg b)
+  linarith [mul_le_mul_of_nonneg_left.real _ _ A q (by linarith [complex.abs_nonneg a])]
+
++ expansion.sum_bound (a b : ℂ) (A B : ℝ) (p : complex.abs a≤A) (q : complex.abs b≤B) :
+    complex.abs (complex.add a b)≤A+B
+  linarith [complex.abs_add_le a b]
+
++ expansion.point.add (t : ℂ) (A B : ℝ) (z a d w b f : ℂ)
+    (x : expansion.point t A z a d) (y : expansion.point t B w b f) :
+    expansion.point t (A+B) (complex.add z w) (complex.add a b) (complex.add d f)
+  obtain ⟨pz,pa,u,v,pu,pv,r,s⟩ := x
+  obtain ⟨pw,pb,U,V,pU,pV,R,S⟩ := y
+  refine ⟨expansion.sum_bound _ _ _ _ pz pw,expansion.sum_bound _ _ _ _ pa pb,complex.add u U,complex.add v V,expansion.sum_bound _ _ _ _ pu pU,expansion.sum_bound _ _ _ _ pv pV,?_,?_⟩
+  · rw [r,R]; ring
+  rw [s,S]; ring
+
++ expansion.point.mul (t : ℂ) (A B : ℝ) (z a d w b f : ℂ)
+    (x : expansion.point t A z a d) (y : expansion.point t B w b f) :
+    expansion.point t (3*A*B) (complex.mul z w) (complex.mul a b) (complex.add (complex.mul d b) (complex.mul a f))
+  obtain ⟨pz,pa,u,v,pu,pv,r,s⟩ := x
+  obtain ⟨pw,pb,U,V,pU,pV,R,S⟩ := y
+  have nn : 0≤A*B := mul_nonneg.real _ _ (by linarith [complex.abs_nonneg a]) (by linarith [complex.abs_nonneg b])
+  have g := expansion.sum_bound _ _ _ _ (expansion.product_bound _ _ _ _ pu pw) (expansion.product_bound _ _ _ _ pa pU)
+  have h := expansion.sum_bound _ _ _ _ (expansion.product_bound _ _ _ _ pv pb) (expansion.product_bound _ _ _ _ pa pV)
+  have k := expansion.sum_bound _ _ _ _ h (expansion.product_bound _ _ _ _ pu pU)
+  refine ⟨by linarith [expansion.product_bound _ _ _ _ pz pw],by linarith [expansion.product_bound _ _ _ _ pa pb],complex.add (complex.mul u w) (complex.mul a U),complex.add (complex.add (complex.mul v b) (complex.mul a V)) (complex.mul u U),by linarith,by linarith,?_,?_⟩
+  · rw [r,R]; ring
+  rw [R,s,S]; ring

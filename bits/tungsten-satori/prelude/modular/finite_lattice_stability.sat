@@ -1,0 +1,42 @@
+-- One stage controls all represented parameters in a fixed
+-- denominator window, even if the parameters themselves vary.
+import modular.finite_lattice_scaling
+import modular.finite_affine_residues
+
++ finlim.grid.divide (d N p D : ℕ) (field : ctp.field_ok d N) (pos : 1≤D)
+    (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d N p z) :
+    ∃ y, csdr.rep_pt d N p y ∧ finlim.grid.times D y=z
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  have e : cm_field d N (ccm_box.den D) := csubfield.of_nat_mem _ nf.1 D
+  have g := nf.1.2 _ e (ccm_box.den_ne_zero D pos)
+  refine ⟨fun w i => complex.mul (ccm_box.fraction D) (z w i),?_,?_⟩
+  · intro i hi
+    have f := finlim.scalar _ _ nf _ g (fun _ w => z w i) ((finlim.vec_const d N p z rz) i hi)
+    exact f.rep 0
+  · funext w; funext i; exact (ccm_box.scale_cancel D pos (z w i)).1
+
++ finlim.centers.uniform (d N m D : ℕ) (field : ctp.field_ok d N) (pos : 1≤D)
+    (A : ℕ → ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (c : finlim.centers d N m A) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ l : ℕ, K<l → ∀ z,
+      finlim.grid d N m D (A n z) → cwop.near m (A n z) (A l z)
+  obtain ⟨L,Y,tab⟩ := finlim.lattice_list d N m D field pos (finlim.grid d N m D) (by intro y hy; exact hy.1) (by intro y hy; exact hy.2)
+  have h : ∀ i<L, ∃ J : ℕ, ∀ p : ℕ, J<p → ∀ n : ℕ, p≤n → ∀ l : ℕ, p≤l → ∀ z,
+      cwop.near m (A n z) (Y i) → cwop.near m (A l z) (Y i)
+    intro i hi
+    obtain ⟨J,t⟩ := c _ (finlim.vec_const d N m (Y i) (tab.1 i hi).1)
+    refine ⟨J,?_⟩; intro p hp n hn l hl z
+    exact t n (by omega) l (by omega) z
+  obtain ⟨K,u⟩ := finlim.threshold L (fun i p => ∀ n : ℕ, p≤n → ∀ l : ℕ, p≤l → ∀ z, cwop.near m (A n z) (Y i) → cwop.near m (A l z) (Y i)) h
+  refine ⟨K,?_⟩; intro n hn l hl z hz
+  obtain ⟨i,hi,near⟩ := tab.2.2 _ hz
+  have a := cwop.near_symm m _ _ near
+  have b := u (K+1) (by omega) i hi n (by omega) l (by omega) z a
+  exact cwop.near_trans m _ _ _ a (cwop.near_symm m _ _ b)
+
++ finlim.grid.pairing (d N m D : ℕ) (x y : ((ℂ → ℝ) → ℕ → ℂ)) :
+    cm_adelic.pairing d N m x (finlim.grid.times D y)=cm_adelic.pairing d N m (finlim.grid.times D x) y
+  have e : cm_adelic.phase_argument d N m complex.one (finlim.grid.times D y) x=cm_adelic.phase_argument d N m complex.one y (finlim.grid.times D x)
+    funext w; unfold cm_adelic.phase_argument; congr 1; congr 1
+    apply csum.congr; intro j hj
+    unfold finlim.grid.times ccm_box.den; rw [complex.conj_mul,complex.conj_of_real]; ring
+  unfold cm_adelic.pairing cm_adelic.bicharacter; rw [e]

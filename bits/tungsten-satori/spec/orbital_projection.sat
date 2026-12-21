@@ -1,0 +1,15 @@
+import algebra.orbital_projection
+
+#axioms galg.conjugate.lt
+#axioms galg.conjugate.comp
+#axioms galg.conjugate.mul
+#axioms galg.conjugate.sum
+#axioms galg.order_nonzero
+#axioms galg.class_mean.class_fn
+#axioms galg.class_mean.sum
+#axioms galg.class_mean.pair
+#axioms galg.class_mean.energy
+#axioms galg.orbital_correlation.translate
+#axioms galg.orbital_correlation.cancel
+#axioms galg.subgroup_phase.energy
+#axioms galg.subgroup_phase.floor_iff

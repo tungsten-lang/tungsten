@@ -1,0 +1,5 @@
+import modular.uniform_window_transport
+
+#axioms LaplacePair.geometry.bounded_image
+#axioms LaplacePair.geometry.eventual_window
+#axioms LaplacePair.transported.of_uniform

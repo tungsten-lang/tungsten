@@ -1,0 +1,46 @@
+-- An exact line identity. Only the base point A needs to
+-- be invertible, and no bound on the step is used here.
+import modular.orbit_line_transport
+import modular.framed_pair_differential
+
++ cmat.orbit_pair.shift (n : ℕ) (C A x P M : Mat n n)
+    (m : cmat.eq_on n (cmat.mul n A (cmat.mul n x P)) (cmat.mul n M x)) :
+    cmat.eq_on n (cmat.orbit_pair n (cmat.mul n C A) x P cmat.id) (cmat.mul n (cmat.mul n (cmat.adj x) (cmat.mul n C M)) x)
+  have e : cmat.eq_on n (cmat.mul n cmat.id (cmat.adj x)) (cmat.adj x)
+    intro i hi j hj; exact cmat.mul_id_left n _ i j hi
+  unfold cmat.orbit_pair; rw [cmat.mul.assoc n (cmat.mul n cmat.id (cmat.adj x)) (cmat.mul n C A)]
+  rw [cmat.mul.assoc n (cmat.adj x) (cmat.mul n C M)]
+  apply cmat.mul_eq_on n _ _ _ _ e
+  rw [cmat.mul.assoc,cmat.mul.assoc n C M]; exact cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n C) m
+
++ dsnear.paired.line (n : ℕ) (w μ : ℕ → ℤ) (C A H x : Mat n n) (t : ℝ)
+    (a : cmat.det n A≠complex.zero) (u : cmat.is_unitary n cmat.id (cmat.adj x)) :
+    dsnear.paired.term n w μ A (cmat.mul n C A) x (cmat.line cmat.id (cmat.orbit_value n (cmat.mul n (cmat.inv n A) H) x) t) cmat.id=
+    dsnear.polar.term n w (fun i => -μ i) (cmat.line A H t) (cmat.mul n C (cmat.line A H t)) x
+  have e : cmat.eq_on n (cmat.mul n cmat.id (cmat.adj x)) (cmat.adj x)
+    intro i hi j hj; exact cmat.mul_id_left n _ i j hi
+  have f : (fun i => -(-μ i))=μ := by funext i; omega
+  have m := cmat.orbit_value.line n A H x a u t
+  have b := cmat.orbit_pair.shift n C A x _ _ m
+  unfold dsnear.paired.term dsnear.polar.term
+  rw [f,hmat.weight_minors.congr n w _ _ m,hmat.weight_minors.congr n w _ _ e,hmat.weight_minors.adjoint,hmat.weight_minors.congr n μ _ _ b]
+
+-> cmat.null_matrix (i j : ℕ) : ℂ := complex.zero
+
++ expansion.matrix.identity (C : α → Prop) (n : ℕ) :
+    expansion.matrix C n (fun _ _ => cmat.id) (fun _ => cmat.id) (fun _ => cmat.null_matrix)
+  intro i hi j hj
+  have a := complex.abs_nonneg (cmat.id i j)
+  exact expansion.constant C (fun _ => cmat.id i j) (complex.abs (cmat.id i j)+1) (by linarith) (by intro x k; linarith)
+
++ expansion.matrix.line (C : α → Prop) (n : ℕ) (H : α → Mat n n)
+    (b : ∀ i<n, ∀ j<n, ∃ B, 0<B ∧ ∀ x, C x → complex.abs (H x i j)≤B) :
+    expansion.matrix C n (fun t x => cmat.line cmat.id (H x) t) (fun _ => cmat.id) H
+  intro i hi j hj
+  obtain ⟨B,p,u⟩ := b i hi j hj
+  have a := complex.abs_nonneg (cmat.id i j)
+  have e : (fun t x => cmat.line cmat.id (H x) t i j)=(fun t x => complex.add (cmat.id i j) (complex.mul (complex.of_real t) (H x i j)))
+    funext t; funext x; unfold cmat.line; apply complex.ext <;> simp <;> ring
+  rw [e]; apply expansion.affine _ _ _ (complex.abs (cmat.id i j)+B) (by linarith)
+  · intro x k; linarith
+  intro x k; linarith [u x k]

@@ -1,0 +1,45 @@
+-- Change of variables by a symmetry of the finite Weil kernel.
+import modular.finite_relative_character
+
++ cwop.sources.involution (d N n : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (T : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ))
+    (back : ∀ x, T (T x)=x)
+    (rep : ∀ x, csdr.rep_pt d N n x → csdr.rep_pt d N n (T x))
+    (near : ∀ x y, cwop.near n (T x) (T y) ↔ cwop.near n x y)
+    (pass : ∀ x, T (clus.mv n g x)=clus.mv n g (T x))
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (K : ℕ) (u : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (cover : cwop.sources d N n g f K u) :
+    cwop.sources d N n g (fun x => f (T x)) K (fun i => T (u i))
+  have equiv : ∀ x y, cwop.equiv n g (T x) (T y) ↔ cwop.equiv n g x y
+    intro x y; unfold cwop.equiv
+    rw [←pass,←pass]
+    constructor
+    · intro h; exact ⟨(near x y).mp h.1,(near _ _).mp h.2⟩
+    · intro h; exact ⟨(near x y).mpr h.1,(near _ _).mpr h.2⟩
+  refine ⟨fun i hi => rep _ (cover.rep i hi),?_,?_⟩
+  · intro x rx nz
+    rw [pass] at nz
+    obtain ⟨k,hk,e⟩ := cover.cover (T x) (rep x rx) nz
+    have eq := (equiv _ _).mpr e
+    rw [back] at eq
+    exact ⟨k,hk,eq⟩
+  intro i hi j hj e; exact cover.distinct i hi j hj ((equiv _ _).mp e)
+
++ cwfc.normalized.involution (N0 d s n : ℕ) (par : cm_params N0 d)
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) n g) (T : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ))
+    (back : ∀ x, T (T x)=x)
+    (rep : ∀ x, csdr.rep_pt d (cm_N1 N0 s) n x → csdr.rep_pt d (cm_N1 N0 s) n (T x))
+    (near : ∀ x y, cwop.near n (T x) (T y) ↔ cwop.near n x y)
+    (pass : ∀ x, T (clus.mv n g x)=clus.mv n g (T x))
+    (ker : ∀ x y, cwop.ker d (cm_N1 N0 s) n (T x) (T y)=cwop.ker d (cm_N1 N0 s) n x y)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) n f)
+    (ht : cwfc.fin d (cm_N1 N0 s) n (fun x => f (T x)))
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) n x) :
+    cwfc.normalized N0 d s n g (fun y => f (T y)) x=cwfc.normalized N0 d s n g f (T x)
+  obtain ⟨K,u,h⟩ := cwfc.exists_sources N0 d s n par g ok.1 ok.2 f hf
+  have r := cwop.sources.involution d (cm_N1 N0 s) n g T back rep near pass f K u h
+  unfold cwfc.normalized
+  rw [cwfc.Om_eq N0 d s n par g ok.1 ok.2 _ _ ht K _ r x rx,cwfc.Om_eq N0 d s n par g ok.1 ok.2 _ f hf K u h (T x) (rep x rx)]
+  unfold cwop.omega
+  congr 1; apply csum.congr; intro i hi
+  have e := ker (T x) (u i)
+  rw [back] at e
+  unfold cwop.term; rw [pass,back,e]

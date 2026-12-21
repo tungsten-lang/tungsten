@@ -1,0 +1,47 @@
+-- With g fixed, the two varying matrices are A and g⁻¹A.
+-- Both depend linearly on the same block diagonal argument A.
+import modular.inverse_accretive_orbit
+
+-> dsnear.framed.term (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (g A : Mat n n) : Mat n n → ℂ :=
+  dsnear.polar.term n (dsnear.lowest_k_type n s l) (fun i => -(dsnear.param_add_rho n l i)) A (cmat.mul n (cmat.inv n g) A)
+
+-> dsnear.framed.value (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (g A : Mat n n) : ℂ :=
+  cmat.compact.integral n s (dsnear.framed.term n s l g A)
+
++ dsnear.framed.limit (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (g A : Mat n n)
+    (reg : cmat.det n g≠complex.zero) (h : cmat.is_accretive n (cmat.mul n (cmat.inv n g) A)) :
+    ctends_to (fun t => (cmat.compact.rule n s t).sum (dsnear.framed.term n s l g A)) (dsnear.framed.value n s l g A)
+  have ne := (cmat.is_accretive_inv_mul n g A reg h).1
+  have test := dsnear.accretive.test n s (dsnear.lowest_k_type n s l) (fun i => -(dsnear.param_add_rho n l i)) A _ ne h
+  unfold dsnear.framed.value dsnear.framed.term
+  exact (cmat.compact.integral.spec n s _ test).1
+
++ dsnear.framed.minor (n : ℕ) (s : ℕ → ℝ) (μ : ℕ → ℤ) (X Y U : Mat n n)
+    (x : cmat.is_accretive n X) (e : cmat.eq_on n Y (cmat.inv n X)) (u : cmat.in_max_compact n s U) :
+    hmat.weight_minors n (fun i => -(-μ i)) (cmat.mul n (cmat.mul n (cmat.adj U) Y) U)=
+    hmat.weight_minors n (fun i => -μ i) (cmat.mul n (cmat.mul n (cmat.adj U) X) U)
+  have ne := cmat.compact.regular n s U u
+  have r := cmat.mul_eq_on n _ _ _ _ (cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (cmat.adj U)) e) (cmat.eq_on_refl n U)
+  have b := cmat.orbit.inverse n X U u.2 x ne
+  have a := cmat.is_accretive_conj_mul n X U x ne
+  rw [hmat.weight_minors.congr n (fun i => -(-μ i)) _ _ r,hmat.weight_minors.congr n (fun i => -(-μ i)) _ _ b]
+  exact hmat.weight_minors_neg n (fun i => -μ i) _ (cmat.is_accretive_det_ne_zero n _ a)
+
++ dsnear.framed.eq (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (g A X : Mat n n)
+    (reg : cmat.det n g≠complex.zero) (x : cmat.is_accretive n X)
+    (e : cmat.eq_on n (cmat.mul n (cmat.inv n g) A) (cmat.inv n X)) :
+    dsnear.framed.value n s l g A=dsnear.polar.value n s l A X
+  have a := cmat.accretive.change n _ _ (cmat.eq_on_symm n _ _ e) (cmat.accretive.inverse n X x)
+  have ne := (cmat.is_accretive_inv_mul n g A reg a).1
+  have u := dsnear.framed.limit n s l g A reg a
+  have same : ∀ U, cmat.in_max_compact n s U →
+      dsnear.framed.term n s l g A U=dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) A X U
+    intro U k; unfold dsnear.framed.term dsnear.polar.term
+    rw [dsnear.framed.minor n s (dsnear.param_add_rho n l) X _ U x e k]
+  have v : (fun t => (cmat.compact.rule n s t).sum (dsnear.framed.term n s l g A))=
+      (fun t => (cmat.compact.rule n s t).sum (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) A X))
+    funext t; exact AmpRule.sum.agree _ _ ((cmat.compact.rule.spec n s).pos t) _ _ same
+  rw [v] at u
+  have b := dsnear.accretive.limit n s l A X ne x
+  unfold dsnear.mean at b
+  exact ctends_to.unique _ _ _ u b

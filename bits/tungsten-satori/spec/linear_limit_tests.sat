@@ -1,0 +1,14 @@
+import modular.linear_limit_tests
+
+#axioms ltest.limits
+#axioms ltest.unique
+#axioms ltest.extend.le
+#axioms ltest.extend.mem
+#axioms ltest.extend.graph
+#axioms ltest.upper
+#axioms ltest.total
+#axioms ltest.detect
+#axioms ltest.same
+#axioms ltest.scale
+#axioms ltest.add
+#axioms ltest.sum

@@ -1,0 +1,69 @@
+-- A transformed vacuum can only meet a coset with an integral image.
+import modular.finite_symplectic_unitary
+
++ cwfc.average.support (d N m : ℕ) (field : ctp.field_ok d N)
+    (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d N m G)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x)
+    (live : cwfc.average d N m G (cm_adelic.vacuum d N m) x≠complex.zero) :
+    ∃ z, csdr.rep_pt d N m z ∧ cwop.near m x z ∧ cm_adelic.integral_at cfin_place m (G z)
+  by_contra no; apply live
+  have t := cwfc.disk.valid d N m field G g x rx
+  unfold cwfc.average; apply csum.zero_of_all_zero
+  intro i hi
+  obtain ⟨r,b⟩ := t.1 i hi
+  have out : ¬cm_adelic.integral_at cfin_place m (G (cwfc.disk.reps d N m G x i))
+    intro u; exact no ⟨cwfc.disk.reps d N m G x i,r,b,u⟩
+  unfold cwfc.summand; rw [cm_adelic.vacuum_eq,if_neg out,complex.zero_mul]
+
++ cwfc.average.restrict (N0 d s m : ℕ) (par : cm_params N0 d)
+    (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d (cm_N1 N0 s) m G)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f)
+    (off : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z → cm_adelic.integral_at cfin_place m z →
+       f (G z)≠complex.zero → cm_adelic.integral_at cfin_place m (G z)) :
+    cwfc.average d (cm_N1 N0 s) m G f (fun _ _ => complex.zero)=f (fun _ _ => complex.zero)
+  have field := ctf.field_ok_of_params N0 d s par
+  have r := cwop.rep_zero d _ m field
+  obtain ⟨L,Z,t⟩ := cwfc.disk.list d _ m field G g _ r
+  have z := (finlim.grid.additive G g.sub).1
+  have b : cwfc.disk d (cm_N1 N0 s) m (fun _ _ => complex.zero) (fun _ _ => complex.zero) := ⟨r,cwop.near_refl m _⟩
+  obtain ⟨j,hj,h⟩ := t.2.2 _ b
+  rw [cwfc.average.eval N0 d s m par G g f hf _ r L Z t,←csum.single L j (fun _ => f (fun _ _ => complex.zero)) hj]
+  apply csum.congr; intro i hi
+  have a := t.1 i hi
+  by_cases e : i=j
+  · rw [if_pos e,e,←cwfc.summand.period N0 d s m par G g f hf _ _ _ r b (t.1 j hj) h]
+    unfold cwfc.summand
+    rw [z,cwop.ker_zero_left d _ m field]
+    have neg : (fun (_ : ℂ → ℝ) (_ : ℕ) => complex.neg complex.zero)=(fun _ _ => complex.zero)
+      funext w; funext k; ring
+    rw [neg,cwop.vac_zero d _ m field,complex.mul_one]
+  have dead : f (G (Z i))=complex.zero
+    by_contra nz; apply e; apply t.2.1 i hi j hj
+    have u := a.2; rw [cwop.near_def,ccpa.shift_zero_left,cwop.int_neg] at u
+    have q : cm_adelic.integral_at cfin_place m (G (Z j))
+      unfold cwfc.same at h
+      rw [z] at h
+      have r := cwop.near_symm m (G (Z j)) (fun _ _ => complex.zero) h
+      rw [cwop.near_def,ccpa.shift_zero_left,cwop.int_neg] at r; exact r
+    exact cwop.near_of_int m _ _ (off _ a.1 u nz) q
+  unfold cwfc.summand; rw [if_neg e,dead,complex.zero_mul]
+
+-> cwfc.separate (d N m : ℕ) (G H : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  ∀ x, csdr.rep_pt d N m x → cm_adelic.integral_at cfin_place m x →
+    ∀ y, csdr.rep_pt d N m y → cwop.near m (G x) y → cm_adelic.integral_at cfin_place m (H y) →
+      cm_adelic.integral_at cfin_place m (G x)
+
++ cwfc.average.separate (N0 d s m : ℕ) (par : cm_params N0 d)
+    (G H : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (g : cwfc.symplectic d (cm_N1 N0 s) m G) (h : cwfc.symplectic d (cm_N1 N0 s) m H)
+    (apart : cwfc.separate d (cm_N1 N0 s) m G H) :
+    let N := cm_N1 N0 s in
+    cwfc.average d N m G (cwfc.average d N m H (cm_adelic.vacuum d N m)) (fun _ _ => complex.zero)=complex.one
+  have field := ctf.field_ok_of_params N0 d s par
+  have vac := cwfc.fin_vac d _ m field
+  have q := (cwfc.average.op N0 d s m par H h).fin _ vac
+  have off : ∀ z, csdr.rep_pt d (cm_N1 N0 s) m z → cm_adelic.integral_at cfin_place m z →
+      cwfc.average d (cm_N1 N0 s) m H (cm_adelic.vacuum d (cm_N1 N0 s) m) (G z)≠complex.zero → cm_adelic.integral_at cfin_place m (G z)
+    intro z rz iz live
+    obtain ⟨y,ry,near,hy⟩ := cwfc.average.support d _ m field H h _ (g.rep z rz) live
+    exact apart z rz iz y ry near hy
+  rw [cwfc.average.restrict N0 d s m par G g _ q off,cwfc.average.origin N0 d s m par H h]

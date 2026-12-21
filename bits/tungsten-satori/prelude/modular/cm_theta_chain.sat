@@ -1,0 +1,914 @@
+-- Forms on class lists, theta-kernel records, theta lifts as class sums, chains of lifts and of pairs of lifts, and their
+-- p-adic gauges (consumer wave 1, module M1 of the K2 consumer port plan, satori-rh/THEOREM_A_CM_MAP.md §5).  Lean (compact
+-- edition): Lib/Weil/CompactLift/BranchingPeriod.lean:47–141 (`Kernel`, `Kernel.lift`, `Kernel.integrand_mem_smoothInvariants`,
+-- `thetaKernel`), New/Seesaw/NamesAtSplitLevel.lean:269–310 (`chain`, `chain₂`, `IsJointlyInvariant.sum_chain_mem_nsmul`),
+-- New/Columns/ChainValuation.lean:275–335 (`exists_chain_eq_sum`, `IsGoodDatum.gaugeLe_chain`), Lib/Adelic/CuspForms/
+-- LevelForms.lean:48 (`LevelForm`).  Model as in modular/cm_kernel_gauge_neighbor.sat (ckgn.): E = cm_field d N1, nP = φ(N1)
+-- infinite places, points are place families g : (ℂ → ℝ) → Mat m m, p-adic place v (ℂ_p = (ℂ, v)), gauges `def_forms.weyl_gauge`
+-- read through readouts (concretely `ckgn.readout`).  Everything is parametrised by plain numbers (ranks rk j, κ, class counts).
+--
+-- This module proves:
+--   1. LIFTS AND CHAINS.  A form at a stage is a function φ : class index → Schur vector on an explicit list of C class
+--      representatives R k.  `ctch.lift` (Lean `Kernel.lift`): the class sum ∑_k (1/aut k) · J(R_s k, R_t l) φ(k)
+--      (`def_forms.class_sum`), J g h the jet matrix of the datum moved to (g, h).  `ctch.chain` (Lean `chain`, the chain of m
+--      lifts), `ctch.chain2` (Lean `chain₂`, pairs of lifts with tensor data ∑_r w q r · Φ_(2q,r) ⊗ Φ_(2q+1,r)),
+--      `ctch.chain2_pure` (pure tensors: chain₂ of q pairs = chain of 2q lifts); linearity `ctch.lift_add/_smul`,
+--      `ctch.chain_add/_smul`; the lift as a matrix in flattened coordinates `ctch.flat_lift`.
+--   2. THE CHAIN IS A PLAIN SUM.  `ctch.chain_eq_sum` (the chain of m lifts is the sum of ∏_(j<m) C j explicit path terms
+--      `ctch.path`, any class weights), `ctch.path_prop` / `ctch.sum_chain_mem` (Lean `IsJointlyInvariant.sum_chain_mem_nsmul`,
+--      explicit form), `ctch.path_le` / `ctch.exists_chain_eq_sum` (Lean `exists_chain_eq_sum`, weight 1), and the same for
+--      combinations ∑_x Ψ x · chain(Φ_x) (`ctch.sum_chain_eq_sum`).
+--   3. GAUGES.  `ctch.gauge_le_lift` (one lift, weight 1, from `ckgp.gauge_raises`), `ctch.gauge_le_chain` (Lean
+--      `IsGoodDatum.gaugeLe_chain` for one chain: gauge ≤ (∏_(j<m) max (B j) 0) · B0), `ctch.gauge_le_comb` (combinations with
+--      v(Ψ x) ≤ 1), `ctch.gauge_le_chain2` (chains of pairs, v(w q r) ≤ 1).
+--   4. THE KERNEL RECORD.  `ctch.jet` (Lean `jetMatrix (ω (g, h) Φ)` = `ckg.jet_mat` of `csd.jet_series` of the test T g h) and
+--      `ctch.kernel` (fields: (EQ) `ckgp.equivariant`, the Hecke point x · dd, and the tests at integral points);
+--      `ctch.kernel.raises` (raises at every pair of represented left-unitary points, `ckgn.raises_everywhere_of_tests`),
+--      `ctch.kernel.of_std` (from `ckgn.int_tests` and a standard datum: bound W · v(c / (conj(2δ) d))^L),
+--      `ctch.kernel.of_charges` (neighbour points, p odd and not split, charge bound).  HEADLINES `ctch.gauge_le_chain_kernels`
+--      and `ctch.gauge_le_comb_kernels`: chains (and combinations of chains) of theta kernels on represented left-unitary class
+--      representatives have gauge ≤ (∏_(j<m) max (B j) 0) · B0, read through `ckgn.readout`.
+--   5. FORMS.  `ctch.gamma_equiv` (Lean `AlgForm`: F(γ g) = ρ_e(γ) F(g) for rational unitary γ), `ctch.on_reps`;
+--      `ctch.level_form_of_equiv` (values at representatives of a Γ-equivariant F are a `def_forms.is_level_form` for the
+--      stabilisers γ R_k = R_k, trivial character); `ctch.integrand_equiv` (Lean `Kernel.integrand_mem_smoothInvariants`, up to
+--      the unit of (EQ)); `ctch.form_dim` C · D with the flattening `ctch.flat`/`ctch.unflat` (`ctch.unflat_flat`,
+--      `ctch.flat_unflat`, `ctch.flat_index`).
+--
+-- NAMED HYPOTHESES (never axioms).  θ-invariance enters only through (EQ) `ckgp.equivariant` (field `equivariant`; its θ-level
+-- input `cwee.theta_inv` / `cwte.theta_omega_rational` is not proved), and the two-sided ω group law (Lean `Kernel.ω_ω`) with
+-- `pairWeil_mem_standardData` only through the tests at integral points (field `tests`, or `ckgn.int_tests` in `of_std`/`of_charges`).
+--
+-- Deviations.  (a) Forms live on an explicit finite list of represented left-unitary class representatives; the lift is the class
+-- sum over that list, so Lean's joint invariance (`IsJointlyInvariant`, needed in Lean to make class integrals of the integrand
+-- independent of the representatives) is not needed to define chains and is not formalised; `ctch.sum_chain_mem` is the
+-- explicit content of `sum_chain_mem_nsmul`.  (b) The extension of a form from the representatives to all points by
+-- Γ-equivariance is axiomatised as a predicate (`ctch.gamma_equiv` + `ctch.on_reps`), not constructed (that needs the
+-- decomposition g = γ R_k u with uniqueness of the class).  (c) (EQ) holds up to a unit μ (v μ = 1), so the lift is not shown
+-- Γ'-equivariant (Lean `Kernel.lift_equivariant`, `chain_equivariant`, `chain₂_equivariant`); gauges are insensitive to μ.
+-- (d) Gauge bounds need weight 1 (Lean `classAut … = ⊥`, hypothesis haut) and v(Ψ x) ≤ 1, v(w q r) ≤ 1 (Lean `H.integral` with p
+-- prime to the twist primes); base points d j of Lean's gauges are absorbed in the readouts.  (e) Not ported (need the
+-- satori-rh `Data` shapes): `IsGoodDatum` itself, `translateDatum_mem_standardData`, `pairTranslates`/`translateSum`; the
+-- combination theorems take a `ctch.kernel` record per datum and stage instead.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_kernel_gauge_neighbor
+import modular.definite_level_forms
+
+-- ====================================================================================
+-- SECTION 1: FINITE-SUM AND MATRIX HELPERS
+-- ====================================================================================
+
+-- csum over an m × n rectangle (the row-major enumeration a * n + b).
++ ctch.csum_rect (m n : ℕ) (f : ℕ → ℂ) : csum (m * n) f = csum m (fun a => csum n (fun b => f (a * n + b)))
+  induction m with k ih
+  · rw [zero_mul.nat, csum.zero, csum.zero]
+  · rw [succ_eq_add_one.nat]
+    have sz : (k + 1) * n = k * n + n := by ring
+    rw [sz, csum.split_add, ih, csum.succ]
+
++ ctch.csum_one (f : ℕ → ℂ) : csum 1 f = f 0
+  have e1 : csum 1 f = complex.add (csum 0 f) (f 0) := csum.succ 0 f
+  rw [e1, csum.zero, complex.zero_add]
+
+-- The matrix action is linear in a finite sum of vectors.
++ ctch.apply_csum (n m : ℕ) (A : ℕ → ℕ → ℂ) (f : ℕ → ℕ → ℂ) (i : ℕ) :
+    cmat.apply n A (fun b => csum m (fun k => f k b)) i = csum m (fun k => cmat.apply n A (f k) i)
+  unfold cmat.apply
+  have e1 : csum n (fun b => complex.mul (A i b) (csum m (fun k => f k b))) = csum n (fun b => csum m (fun k => complex.mul (A i b) (f k b)))
+    apply csum.congr
+    intro b hb
+    rw [← csum.scale_left]
+  rw [e1, csum.swap]
+
+-- Row-major index arithmetic: (a * n + b) / n = a and (a * n + b) % n = b for b < n.
++ ctch.div_mod_rect (a n b : ℕ) (hb : b < n) : (a * n + b) / n = a ∧ (a * n + b) % n = b
+  have h := div_mod_unique.nat (a * n + b) n a b (by ring) hb
+  exact ⟨h.1.symm, h.2.symm⟩
+
+-- The weight 1/aut of a class (Lean `1 / |classAut|`).
+-> ctch.wt (a : ℕ) : ℂ := complex.of_real (1 / (a : ℝ))
+
++ ctch.wt_one : ctch.wt 1 = complex.one
+  unfold ctch.wt
+  rw [complex.of_real_one]
+
+-- One weighted step: ξ ↦ w · A ξ.
+-> ctch.step (D : ℕ) (w : ℂ) (A : ℕ → ℕ → ℂ) (ξ : ℕ → ℂ) (a : ℕ) : ℂ := complex.mul w (cmat.apply D A ξ a)
+
++ ctch.step_csum (D m : ℕ) (w : ℂ) (A : ℕ → ℕ → ℂ) (f : ℕ → ℕ → ℂ) (a : ℕ) :
+    ctch.step D w A (fun b => csum m (fun k => f k b)) a = csum m (fun k => ctch.step D w A (f k) a)
+  unfold ctch.step
+  rw [ctch.apply_csum D m A f a, ← csum.scale_left]
+
++ ctch.step_one (D : ℕ) (A : ℕ → ℕ → ℂ) (ξ : ℕ → ℂ) : ctch.step D complex.one A ξ = cmat.apply D A ξ
+  funext a
+  unfold ctch.step
+  rw [complex.mul_one_l]
+
+-- ====================================================================================
+-- SECTION 2: THE LIFT AS A CLASS SUM, CHAINS OF LIFTS, CHAINS OF PAIRS
+-- ====================================================================================
+
+-- Lean `Kernel.lift` on forms given by their values on explicit class representatives: the source stage has C classes with
+-- representatives Rs k (k < C), Schur dimension D and class weights 1/aut k; the target classes have representatives Rt l.
+-- J g h is the jet matrix of the datum moved to (g, h) (Lean `jetMatrix (ω (g, h) Φ)`).  The lift of φ at the target class l
+-- is the class sum ∑_k (1/aut k) · J(Rs k, Rt l) φ(k) (Lean `classIntegral … fun g ↦ jetMatrix (ω (g, h) Φ) (φ g)`).
+-> ctch.lift (D C : ℕ) (aut : ℕ → ℕ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (l a : ℕ) : ℂ :=
+  def_forms.class_sum C aut (fun k => cmat.apply D (J (Rs k) (Rt l)) (φ k) a)
+
++ ctch.lift_eq (D C : ℕ) (aut : ℕ → ℕ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (l a : ℕ) :
+    ctch.lift D C aut Rs Rt J φ l a = csum C (fun k => ctch.step D (ctch.wt (aut k)) (J (Rs k) (Rt l)) (φ k) a)
+  unfold ctch.lift def_forms.class_sum ctch.step ctch.wt
+  trivial
+
+-- The lift only reads φ(k) at the classes k < C and coordinates below D.
++ ctch.lift_congr (D C : ℕ) (aut : ℕ → ℕ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ ψ : ℕ → ℕ → ℂ)
+    (h : ∀ k < C, ∀ b < D, φ k b = ψ k b) (l a : ℕ) :
+    ctch.lift D C aut Rs Rt J φ l a = ctch.lift D C aut Rs Rt J ψ l a
+  rw [ctch.lift_eq, ctch.lift_eq]
+  apply csum.congr
+  intro k hk
+  unfold ctch.step
+  have r1 : ∀ j < D, J (Rs k) (Rt l) a j = J (Rs k) (Rt l) a j
+    intro j hj
+    rfl
+  rw [ckgp.apply_congr D (J (Rs k) (Rt l)) (J (Rs k) (Rt l)) (φ k) (ψ k) a r1 (h k hk)]
+
+-- Lean `chain`: the chain of j lifts.  Stage j has Schur dimension D j, C j classes with representatives R j k and weights
+-- 1/aut j k; J j is the jet family of the j-th kernel (from stage j to stage j + 1).
+-> ctch.chain (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℕ → ℂ
+  | 0 => φ
+  | j + 1 => ctch.lift (D j) (C j) (aut j) (R j) (R (j + 1)) (J j) (ctch.chain D C aut R J φ j)
+
++ ctch.chain_zero (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) :
+    ctch.chain D C aut R J φ 0 = φ := by rfl
+
++ ctch.chain_succ (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (j : ℕ) :
+    ctch.chain D C aut R J φ (j + 1) = ctch.lift (D j) (C j) (aut j) (R j) (R (j + 1)) (J j) (ctch.chain D C aut R J φ j)
+  have hs : j + 1 = succ j := (succ_eq_add_one.nat j).symm
+  rw [hs]
+  rfl
+
+-- Lean `chain₂`: the chain of q pairs of lifts.  The datum of the i-th pair is the tensor ∑_(r < Rn i) w i r · Φ_(2i,r) ⊗ Φ_(2i+1,r)
+-- of S_(2i) ⊗ S_(2i+1) (Lean `TensorChain.liftInPairs`), J j r the jet family of Φ_(j,r).
+-> ctch.pair_step (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Rn : ℕ → ℕ) (w : ℕ → ℕ → ℂ)
+    (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (q : ℕ) (ψ : ℕ → ℕ → ℂ) (l a : ℕ) : ℂ :=
+  csum (Rn q) (fun r => complex.mul (w q r) (ctch.lift (D (2 * q + 1)) (C (2 * q + 1)) (aut (2 * q + 1)) (R (2 * q + 1)) (R (2 * q + 1 + 1)) (J (2 * q + 1) r) (ctch.lift (D (2 * q)) (C (2 * q)) (aut (2 * q)) (R (2 * q)) (R (2 * q + 1)) (J (2 * q) r) ψ) l a))
+
+-> ctch.chain2 (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Rn : ℕ → ℕ) (w : ℕ → ℕ → ℂ)
+    (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℕ → ℂ
+  | 0 => φ
+  | q + 1 => ctch.pair_step D C aut R Rn w J q (ctch.chain2 D C aut R Rn w J φ q)
+
++ ctch.chain2_zero (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Rn : ℕ → ℕ) (w : ℕ → ℕ → ℂ)
+    (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) :
+    ctch.chain2 D C aut R Rn w J φ 0 = φ := by rfl
+
++ ctch.chain2_succ (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Rn : ℕ → ℕ) (w : ℕ → ℕ → ℂ)
+    (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (q : ℕ) :
+    ctch.chain2 D C aut R Rn w J φ (q + 1) = ctch.pair_step D C aut R Rn w J q (ctch.chain2 D C aut R Rn w J φ q)
+  have hs : q + 1 = succ q := (succ_eq_add_one.nat q).symm
+  rw [hs]
+  rfl
+
++ ctch.pair_step_eq (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Rn : ℕ → ℕ) (w : ℕ → ℕ → ℂ)
+    (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (q : ℕ) (ψ : ℕ → ℕ → ℂ) (l a : ℕ) :
+    ctch.pair_step D C aut R Rn w J q ψ l a = csum (Rn q) (fun r => complex.mul (w q r) (ctch.lift (D (2 * q + 1)) (C (2 * q + 1)) (aut (2 * q + 1)) (R (2 * q + 1)) (R (2 * q + 1 + 1)) (J (2 * q + 1) r) (ctch.lift (D (2 * q)) (C (2 * q)) (aut (2 * q)) (R (2 * q)) (R (2 * q + 1)) (J (2 * q) r) ψ) l a))
+  rfl
+
+-- The first tensor factor family: J' j = J j 0.
+-> ctch.first (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (j : ℕ) :
+    ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ := J j 0
+
+-- For pure tensors (one term with coefficient 1 at each pair), the chain of q pairs is the chain of 2q lifts.
++ ctch.chain2_pure (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Rn : ℕ → ℕ) (w : ℕ → ℕ → ℂ)
+    (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ)
+    (hRn : ∀ q : ℕ, Rn q = 1) (hw : ∀ q : ℕ, w q 0 = complex.one) :
+    ∀ q l a : ℕ, ctch.chain2 D C aut R Rn w J φ q l a = ctch.chain D C aut R (ctch.first J) φ (2 * q) l a
+  intro q
+  induction q with l a r ih l a
+  · rfl
+  · rw [succ_eq_add_one.nat, ctch.chain2_succ, ctch.pair_step_eq, hRn r, ctch.csum_one, hw r, complex.mul_one_l]
+    have e2 : 2 * (r + 1) = 2 * r + 1 + 1 := by ring
+    rw [e2, ctch.chain_succ, ctch.chain_succ]
+    have ef : ctch.chain2 D C aut R Rn w J φ r = ctch.chain D C aut R (ctch.first J) φ (2 * r)
+      funext l2
+      funext a2
+      exact ih l2 a2
+    rw [ef]
+    rfl
+
+-- ====================================================================================
+-- SECTION 3: THE CHAIN IS A PLAIN SUM (Lean `exists_chain_eq_sum`, `IsJointlyInvariant.sum_chain_mem_nsmul`)
+-- ====================================================================================
+
+-- The path terms: for i < ∏_(j<m) C j (row-major in the classes k_0, …, k_(m−1), the last class least significant), the
+-- vector obtained from φ(k_0) by the weighted jet matrices along the classes, ending at the class l of stage m.
+-> ctch.path (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℕ → ℕ → ℂ
+  | 0 => fun l i => φ l
+  | m + 1 => fun l i => ctch.step (D m) (ctch.wt (aut m (i % C m))) (J m (R m (i % C m)) (R (m + 1) l)) (ctch.path D C aut R J φ m (i % C m) (i / C m))
+
++ ctch.path_zero (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (l i : ℕ) :
+    ctch.path D C aut R J φ 0 l i = φ l := by rfl
+
++ ctch.path_succ (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (m l i : ℕ) :
+    ctch.path D C aut R J φ (m + 1) l i = ctch.step (D m) (ctch.wt (aut m (i % C m))) (J m (R m (i % C m)) (R (m + 1) l)) (ctch.path D C aut R J φ m (i % C m) (i / C m))
+  have hs : m + 1 = succ m := (succ_eq_add_one.nat m).symm
+  rw [hs]
+  rfl
+
+-- Lean `exists_chain_eq_sum` (equation part): the chain of m lifts at the class l is the plain sum of the ∏_(j<m) C j path terms.
++ ctch.chain_eq_sum (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) :
+    ∀ m l a : ℕ, ctch.chain D C aut R J φ m l a = csum (∏ j < m, C j) (fun i => ctch.path D C aut R J φ m l i a)
+  intro m
+  induction m with l a q ih l a
+  · rw [ctch.chain_zero, prod_below_zero, ctch.csum_one, ctch.path_zero]
+  · rw [succ_eq_add_one.nat, ctch.chain_succ, ctch.lift_eq, prod_below_succ, ctch.csum_rect]
+    have e1 : ∀ k < C q, ctch.step (D q) (ctch.wt (aut q k)) (J q (R q k) (R (q + 1) l)) (ctch.chain D C aut R J φ q k) a =
+        csum (∏ j < q, C j) (fun i => ctch.step (D q) (ctch.wt (aut q k)) (J q (R q k) (R (q + 1) l)) (ctch.path D C aut R J φ q k i) a)
+      intro k hk
+      have ef : ctch.chain D C aut R J φ q k = (fun b => csum (∏ j < q, C j) (fun i => ctch.path D C aut R J φ q k i b))
+        funext b
+        exact ih k b
+      rw [ef, ctch.step_csum]
+    rw [csum.congr (C q) _ _ e1, csum.swap]
+    apply csum.congr
+    intro i hi
+    apply csum.congr
+    intro k hk
+    have dm := ctch.div_mod_rect i (C q) k hk
+    rw [ctch.path_succ, dm.1, dm.2]
+
+-- Propagation along the paths (the hypotheses hB, hs of Lean `IsJointlyInvariant.sum_chain_mem_nsmul`): if φ(k) has the property
+-- P 0 at the representatives of stage 0, and every weighted step of the j-th kernel between representatives carries P j to
+-- P (j + 1), then every path term ending at a class l of stage m has P m.
++ ctch.path_prop (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ)
+    (P : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℕ → ℂ) → Prop) (m : ℕ) (h0 : ∀ k < C 0, P 0 (R 0 k) (φ k))
+    (hs : ∀ j < m, ∀ k < C j, ∀ l < C (j + 1), ∀ ξ : ℕ → ℂ, P j (R j k) ξ → P (j + 1) (R (j + 1) l) (ctch.step (D j) (ctch.wt (aut j k)) (J j (R j k) (R (j + 1) l)) ξ)) :
+    ∀ l < C m, ∀ i < ∏ j < m, C j, P m (R m l) (ctch.path D C aut R J φ m l i)
+  have hrec : ∀ q : ℕ, q ≤ m → ∀ l < C q, ∀ i < ∏ j < q, C j, P q (R q l) (ctch.path D C aut R J φ q l i)
+    intro q
+    induction q with hq l hl i hi r ih hq l hl i hi
+    · rw [ctch.path_zero]
+      exact h0 l hl
+    · rw [succ_eq_add_one.nat] at hq hl hi ⊢
+      rw [prod_below_succ] at hi
+      have hCpos : 0 < C r := by nlinarith
+      have hk := mod_lt.nat i (C r) hCpos
+      have hdm := div_add_mod.nat i (C r)
+      have hi2 : i / C r < ∏ j < r, C j := by nlinarith
+      rw [ctch.path_succ]
+      exact hs r (by omega) (i % C r) hk l hl (ctch.path D C aut R J φ r (i % C r) (i / C r)) (ih (by omega) (i % C r) hk (i / C r) hi2)
+  exact hrec m (by omega)
+
+-- The bound predicate of Lean `exists_chain_eq_sum`: N_j(g, ξ) ≤ (∏_(i<j) r_i) · B.
+-> ctch.bound_pred (N : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℕ → ℂ) → ℝ) (r : ℕ → ℝ) (B : ℝ) (j : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ξ : ℕ → ℂ) : Prop :=
+  N j g ξ ≤ (∏ i < j, r i) * B
+
+-- Lean `exists_chain_eq_sum` (bound part), weight 1 (Lean `classAut … = ⊥` at every stage): if every kernel multiplies the sizes
+-- N_j by at most r_j ≥ 0 between representatives and N_0(φ(k)) ≤ B, every path term has N_m ≤ (∏_(j<m) r_j) · B.
++ ctch.path_le (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ)
+    (N : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℕ → ℂ) → ℝ) (r : ℕ → ℝ) (B : ℝ) (m : ℕ) (hr : ∀ j < m, 0 ≤ r j)
+    (haut : ∀ j < m, ∀ k < C j, aut j k = 1)
+    (hs : ∀ j < m, ∀ k < C j, ∀ l < C (j + 1), ∀ ξ : ℕ → ℂ, N (j + 1) (R (j + 1) l) (cmat.apply (D j) (J j (R j k) (R (j + 1) l)) ξ) ≤ r j * N j (R j k) ξ)
+    (hB : ∀ k < C 0, N 0 (R 0 k) (φ k) ≤ B) :
+    ∀ l < C m, ∀ i < ∏ j < m, C j, N m (R m l) (ctch.path D C aut R J φ m l i) ≤ (∏ j < m, r j) * B
+  have h0 : ∀ k < C 0, ctch.bound_pred N r B 0 (R 0 k) (φ k)
+    intro k hk
+    unfold ctch.bound_pred
+    rw [prod_below_zero, one_mul.real]
+    exact hB k hk
+  have hs2 : ∀ j < m, ∀ k < C j, ∀ l < C (j + 1), ∀ ξ : ℕ → ℂ, ctch.bound_pred N r B j (R j k) ξ → ctch.bound_pred N r B (j + 1) (R (j + 1) l) (ctch.step (D j) (ctch.wt (aut j k)) (J j (R j k) (R (j + 1) l)) ξ)
+    intro j hj k hk l hl ξ hξ
+    unfold ctch.bound_pred at hξ ⊢
+    rw [haut j hj k hk, ctch.wt_one, ctch.step_one, prod_below_succ]
+    have h1 := hs j hj k hk l hl ξ
+    have h2 := mul_le_mul_of_nonneg_left.real (N j (R j k) ξ) ((∏ i < j, r i) * B) (r j) hξ (hr j hj)
+    linarith
+  have hp := ctch.path_prop D C aut R J φ (ctch.bound_pred N r B) m h0 hs2
+  intro l hl i hi
+  have hq := hp l hl i hi
+  unfold ctch.bound_pred at hq
+  exact hq
+
+-- HEADLINE (Lean `exists_chain_eq_sum`, weight 1): the chain of m lifts at the class l is a plain sum of ∏_(j<m) C j vectors β i
+-- (one per tuple of classes), each with N_m ≤ (∏_(j<m) r_j) · B.
++ ctch.exists_chain_eq_sum (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ)
+    (N : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℕ → ℂ) → ℝ) (r : ℕ → ℝ) (B : ℝ) (m : ℕ) (hr : ∀ j < m, 0 ≤ r j)
+    (haut : ∀ j < m, ∀ k < C j, aut j k = 1)
+    (hs : ∀ j < m, ∀ k < C j, ∀ l < C (j + 1), ∀ ξ : ℕ → ℂ, N (j + 1) (R (j + 1) l) (cmat.apply (D j) (J j (R j k) (R (j + 1) l)) ξ) ≤ r j * N j (R j k) ξ)
+    (hB : ∀ k < C 0, N 0 (R 0 k) (φ k) ≤ B) (l : ℕ) (hl : l < C m) :
+    ∃ β : ℕ → ℕ → ℂ, (∀ i < ∏ j < m, C j, N m (R m l) (β i) ≤ (∏ j < m, r j) * B) ∧
+      ∀ a : ℕ, ctch.chain D C aut R J φ m l a = csum (∏ j < m, C j) (fun i => β i a)
+  have hb := ctch.path_le D C aut R J φ N r B m hr haut hs hB l hl
+  have he : ∀ a : ℕ, ctch.chain D C aut R J φ m l a = csum (∏ j < m, C j) (fun i => ctch.path D C aut R J φ m l i a)
+    intro a
+    exact ctch.chain_eq_sum D C aut R J φ m l a
+  exact ⟨ctch.path D C aut R J φ m l, hb, he⟩
+
+-- Combinations ∑_(x<X) Ψ x · chain(Φ_x) (Lean `Data.chainComb`) are plain sums over the tuples of classes.
++ ctch.sum_chain_eq_sum (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : ℕ) (Ψ : ℕ → ℂ)
+    (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (m l a : ℕ) :
+    csum X (fun x => complex.mul (Ψ x) (ctch.chain D C aut R (J x) φ m l a)) =
+      csum (∏ j < m, C j) (fun i => csum X (fun x => complex.mul (Ψ x) (ctch.path D C aut R (J x) φ m l i a)))
+  have e1 : ∀ x < X, complex.mul (Ψ x) (ctch.chain D C aut R (J x) φ m l a) = csum (∏ j < m, C j) (fun i => complex.mul (Ψ x) (ctch.path D C aut R (J x) φ m l i a))
+    intro x hx
+    rw [ctch.chain_eq_sum D C aut R (J x) φ m l a, ← csum.scale_left]
+  rw [csum.congr X _ _ e1, csum.swap]
+
+-- Lean `IsJointlyInvariant.sum_chain_mem_nsmul` (explicit form, L_x = Ψ x · id): if every chain propagates P and A contains
+-- ∑_x Ψ x · v_x whenever every v_x has P m at the representative of l, then the combination of chains at l is a sum of
+-- ∏_(j<m) C j vectors of A.
++ ctch.sum_chain_mem (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : ℕ) (Ψ : ℕ → ℂ)
+    (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ)
+    (P : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℕ → ℂ) → Prop) (m : ℕ) (h0 : ∀ k < C 0, P 0 (R 0 k) (φ k))
+    (hs : ∀ x < X, ∀ j < m, ∀ k < C j, ∀ l < C (j + 1), ∀ ξ : ℕ → ℂ, P j (R j k) ξ → P (j + 1) (R (j + 1) l) (ctch.step (D j) (ctch.wt (aut j k)) (J x j (R j k) (R (j + 1) l)) ξ))
+    (A : (ℕ → ℂ) → Prop) (l : ℕ) (hl : l < C m)
+    (hL : ∀ u : ℕ → ℕ → ℂ, (∀ x < X, P m (R m l) (u x)) → A (fun a => csum X (fun x => complex.mul (Ψ x) (u x a)))) :
+    ∃ β : ℕ → ℕ → ℂ, (∀ i < ∏ j < m, C j, A (β i)) ∧
+      ∀ a : ℕ, csum X (fun x => complex.mul (Ψ x) (ctch.chain D C aut R (J x) φ m l a)) = csum (∏ j < m, C j) (fun i => β i a)
+  have hb : ∀ i < ∏ j < m, C j, A (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.path D C aut R (J x) φ m l i a)))
+    intro i hi
+    apply hL (fun x => ctch.path D C aut R (J x) φ m l i)
+    intro x hx
+    exact ctch.path_prop D C aut R (J x) φ P m h0 (hs x hx) l hl i hi
+  have he : ∀ a : ℕ, csum X (fun x => complex.mul (Ψ x) (ctch.chain D C aut R (J x) φ m l a)) =
+      csum (∏ j < m, C j) (fun i => csum X (fun x => complex.mul (Ψ x) (ctch.path D C aut R (J x) φ m l i a)))
+    intro a
+    exact ctch.sum_chain_eq_sum D C aut R X Ψ J φ m l a
+  exact ⟨fun i a => csum X (fun x => complex.mul (Ψ x) (ctch.path D C aut R (J x) φ m l i a)), hb, he⟩
+
+-- ====================================================================================
+-- SECTION 4: GAUGES OF LIFTS AND CHAINS (Lean `IsGoodDatum.gaugeLe_chain`, through `ckgp.gauge_raises`)
+-- ====================================================================================
+
+-- The ultrametric gauge of a finite sum of vectors is at most a common bound.
++ ctch.gauge_csum_le (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ) (v : ℂ → ℝ) (hv : is_ultrametric_norm v)
+    (A : ℕ → ℕ → ℕ → ℂ) (M : ℕ) (f : ℕ → ℕ → ℂ) (r : ℝ) (hr : 0 ≤ r)
+    (hf : ∀ k < M, def_forms.weyl_gauge F n_fam κ_fam e_fam v A (f k) ≤ r) :
+    def_forms.weyl_gauge F n_fam κ_fam e_fam v A (fun a => csum M (fun k => f k a)) ≤ r
+  unfold def_forms.weyl_gauge at hf ⊢
+  have e1 : cmat.apply (schur.fam_dim F n_fam κ_fam) (schur.weyl_rep_fam F n_fam κ_fam e_fam A) (fun a => csum M (fun k => f k a)) =
+      (fun a => csum M (fun k => cmat.apply (schur.fam_dim F n_fam κ_fam) (schur.weyl_rep_fam F n_fam κ_fam e_fam A) (f k) a))
+    funext a
+    exact ctch.apply_csum (schur.fam_dim F n_fam κ_fam) M (schur.weyl_rep_fam F n_fam κ_fam e_fam A) f a
+  rw [e1]
+  exact def_forms.vec_ult_norm_csum_le (schur.fam_dim F n_fam κ_fam) M v hv (fun k => cmat.apply (schur.fam_dim F n_fam κ_fam) (schur.weyl_rep_fam F n_fam κ_fam e_fam A) (f k)) r hr hf
+
+-- One lift, weight 1 (Lean `Kernel.lift` with `classAut = ⊥` and `Φ ∈ k.raises`): if the datum raises the gauges by B from every
+-- source representative to the target point Rt l (gauges read through the readouts As, At) and φ has gauge ≤ A ≥ 0 at every
+-- source representative, the lift has gauge ≤ max B 0 · A at Rt l.
++ ctch.gauge_le_lift (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP Nt ns : ℕ) (κ : ℕ → ℕ → ℕ) (es et : ℕ → ℤ) (D C : ℕ)
+    (hD : D = schur.fam_dim nP (fun _ => ns) κ) (aut : ℕ → ℕ) (haut : ∀ k < C, aut k = 1) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (As At : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (B A : ℝ) (hA : 0 ≤ A) (φ : ℕ → ℕ → ℂ) (l : ℕ)
+    (hJ : ∀ k < C, ckgp.gauge_raises nP Nt ns κ es et v (At (Rt l)) (As (Rs k)) B (J (Rs k) (Rt l)))
+    (hφ : ∀ k < C, def_forms.weyl_gauge nP (fun _ => ns) κ es v (As (Rs k)) (φ k) ≤ A) :
+    def_forms.weyl_gauge nP (fun _ => Nt) κ et v (At (Rt l)) (ctch.lift D C aut Rs Rt J φ l) ≤ max B 0 * A
+  have hu := cpadic_place.ultrametric p v hv
+  have e1 : ctch.lift D C aut Rs Rt J φ l = (fun a => csum C (fun k => ctch.step D (ctch.wt (aut k)) (J (Rs k) (Rt l)) (φ k) a))
+    funext a
+    exact ctch.lift_eq D C aut Rs Rt J φ l a
+  rw [e1]
+  have hr : 0 ≤ max B 0 * A := mul_nonneg.real (max B 0) A (le_max_right.real B 0) hA
+  have hterm : ∀ k < C, def_forms.weyl_gauge nP (fun _ => Nt) κ et v (At (Rt l)) (ctch.step D (ctch.wt (aut k)) (J (Rs k) (Rt l)) (φ k)) ≤ max B 0 * A
+    intro k hk
+    rw [haut k hk, ctch.wt_one, ctch.step_one, hD]
+    have h1 := hJ k hk (φ k)
+    have h2 := mul_le_mul_of_nonneg_left.real (def_forms.weyl_gauge nP (fun _ => ns) κ es v (As (Rs k)) (φ k)) A (max B 0) (hφ k hk) (le_max_right.real B 0)
+    linarith
+  exact ctch.gauge_csum_le nP (fun _ => Nt) κ et v hu (At (Rt l)) C (fun k => ctch.step D (ctch.wt (aut k)) (J (Rs k) (Rt l)) (φ k)) (max B 0 * A) hr hterm
+
+-- The Schur dimension of stage j (rank rk j).
+-> ctch.sdim (nP : ℕ) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (j : ℕ) : ℕ := schur.fam_dim nP (fun _ => rk j) κ
+
++ ctch.sdim_eq (nP : ℕ) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (j : ℕ) : ctch.sdim nP rk κ j = schur.fam_dim nP (fun _ => rk j) κ := by rfl
+
++ ctch.prod_max_nonneg (B : ℕ → ℝ) (m : ℕ) (B0 : ℝ) (hB0 : 0 ≤ B0) : 0 ≤ (∏ j < m, max (B j) 0) * B0
+  have h1 := ckg.prod_nonneg m (fun j => max (B j) 0) (by intro j hj; exact le_max_right.real (B j) 0)
+  exact mul_nonneg.real _ _ h1 hB0
+
+-- HEADLINE (Lean `IsGoodDatum.gaugeLe_chain`, one datum per stage, weight 1): stage j has rank rk j, weight e j, C j classes with
+-- representatives R j k, gauges read through the readouts Rd j (Lean `weylGauge … (g * d j)`, the base points d j absorbed in
+-- the readouts).  If the j-th kernel raises the gauges by B j between all pairs of representatives and φ has gauge ≤ B0 at the
+-- representatives of stage 0, the chain of m lifts has gauge ≤ (∏_(j<m) max (B j) 0) · B0 at every representative of stage m.
++ ctch.gauge_le_chain (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP : ℕ) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℕ → ℤ)
+    (C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Rd : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ)
+    (B : ℕ → ℝ) (B0 : ℝ) (hB0 : 0 ≤ B0) (φ : ℕ → ℕ → ℂ) (m : ℕ) (haut : ∀ j < m, ∀ k < C j, aut j k = 1)
+    (hJ : ∀ j < m, ∀ k < C j, ∀ l < C (j + 1), ckgp.gauge_raises nP (rk (j + 1)) (rk j) κ (e j) (e (j + 1)) v (Rd (j + 1) (R (j + 1) l)) (Rd j (R j k)) (B j) (J j (R j k) (R (j + 1) l)))
+    (hφ : ∀ k < C 0, def_forms.weyl_gauge nP (fun _ => rk 0) κ (e 0) v (Rd 0 (R 0 k)) (φ k) ≤ B0) :
+    ∀ l < C m, def_forms.weyl_gauge nP (fun _ => rk m) κ (e m) v (Rd m (R m l)) (ctch.chain (ctch.sdim nP rk κ) C aut R J φ m l) ≤ (∏ j < m, max (B j) 0) * B0
+  have hrec : ∀ q : ℕ, q ≤ m → ∀ l < C q, def_forms.weyl_gauge nP (fun _ => rk q) κ (e q) v (Rd q (R q l)) (ctch.chain (ctch.sdim nP rk κ) C aut R J φ q l) ≤ (∏ j < q, max (B j) 0) * B0
+    intro q
+    induction q with hq l hl r ih hq l hl
+    · rw [ctch.chain_zero, prod_below_zero, one_mul.real]
+      exact hφ l hl
+    · rw [succ_eq_add_one.nat] at hq hl ⊢
+      rw [ctch.chain_succ, prod_below_succ]
+      have hA := ctch.prod_max_nonneg B r B0 hB0
+      have hJr : ∀ k < C r, ckgp.gauge_raises nP (rk (r + 1)) (rk r) κ (e r) (e (r + 1)) v (Rd (r + 1) (R (r + 1) l)) (Rd r (R r k)) (B r) (J r (R r k) (R (r + 1) l))
+        intro k hk
+        exact hJ r (by omega) k hk l hl
+      have hφr : ∀ k < C r, def_forms.weyl_gauge nP (fun _ => rk r) κ (e r) v (Rd r (R r k)) (ctch.chain (ctch.sdim nP rk κ) C aut R J φ r k) ≤ (∏ j < r, max (B j) 0) * B0
+        intro k hk
+        exact ih (by omega) k hk
+      have k1 := ctch.gauge_le_lift p v hv nP (rk (r + 1)) (rk r) κ (e r) (e (r + 1)) (ctch.sdim nP rk κ r) (C r) (ctch.sdim_eq nP rk κ r) (aut r) (haut r (by omega)) (R r) (R (r + 1)) (Rd r) (Rd (r + 1)) (J r) (B r) ((∏ j < r, max (B j) 0) * B0) hA (ctch.chain (ctch.sdim nP rk κ) C aut R J φ r) l hJr hφr
+      linarith
+  exact hrec m (by omega)
+
+-- A unit-bounded multiple of a vector of gauge ≤ M has gauge ≤ M.
++ ctch.gauge_smul_le (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (A : ℕ → ℕ → ℕ → ℂ) (c : ℂ) (hc : v c ≤ 1) (ξ : ℕ → ℂ) (M : ℝ) (hξ : def_forms.weyl_gauge F n_fam κ_fam e_fam v A ξ ≤ M) :
+    def_forms.weyl_gauge F n_fam κ_fam e_fam v A (fun a => complex.mul c (ξ a)) ≤ M
+  have hu := cpadic_place.ultrametric p v hv
+  rw [def_forms.weyl_gauge_smul F n_fam κ_fam e_fam v hu A c ξ]
+  have g0 := def_forms.weyl_gauge_nonneg F n_fam κ_fam e_fam v hu A ξ
+  have c0 := cpadic_place.nonneg p v hv c
+  have h1 := mul_le_mul_of_nonneg_right.real (v c) 1 (def_forms.weyl_gauge F n_fam κ_fam e_fam v A ξ) hc g0
+  linarith
+
+-- Lean `IsGoodDatum.gaugeLe_chain` for combinations (Lean `Data.chainComb`): data x < X with coefficients Ψ x integral at v
+-- (Lean `H.integral`, coefficients integral away from the twist primes, p prime to them), each kernel of each chain raising the
+-- gauges by B j; then ∑_x Ψ x · chain(Φ_x) has gauge ≤ (∏_(j<m) max (B j) 0) · B0.
++ ctch.gauge_le_comb (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP : ℕ) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℕ → ℤ)
+    (C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : ℕ) (Ψ : ℕ → ℂ) (hΨ : ∀ x < X, v (Ψ x) ≤ 1)
+    (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Rd : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ)
+    (B : ℕ → ℝ) (B0 : ℝ) (hB0 : 0 ≤ B0) (φ : ℕ → ℕ → ℂ) (m : ℕ) (haut : ∀ j < m, ∀ k < C j, aut j k = 1)
+    (hJ : ∀ x < X, ∀ j < m, ∀ k < C j, ∀ l < C (j + 1), ckgp.gauge_raises nP (rk (j + 1)) (rk j) κ (e j) (e (j + 1)) v (Rd (j + 1) (R (j + 1) l)) (Rd j (R j k)) (B j) (J x j (R j k) (R (j + 1) l)))
+    (hφ : ∀ k < C 0, def_forms.weyl_gauge nP (fun _ => rk 0) κ (e 0) v (Rd 0 (R 0 k)) (φ k) ≤ B0) (l : ℕ) (hl : l < C m) :
+    def_forms.weyl_gauge nP (fun _ => rk m) κ (e m) v (Rd m (R m l)) (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.chain (ctch.sdim nP rk κ) C aut R (J x) φ m l a))) ≤ (∏ j < m, max (B j) 0) * B0
+  have hu := cpadic_place.ultrametric p v hv
+  have hr := ctch.prod_max_nonneg B m B0 hB0
+  have hterm : ∀ x < X, def_forms.weyl_gauge nP (fun _ => rk m) κ (e m) v (Rd m (R m l)) (fun a => complex.mul (Ψ x) (ctch.chain (ctch.sdim nP rk κ) C aut R (J x) φ m l a)) ≤ (∏ j < m, max (B j) 0) * B0
+    intro x hx
+    have g1 := ctch.gauge_le_chain p v hv nP rk κ e C aut R (J x) Rd B B0 hB0 φ m haut (hJ x hx) hφ l hl
+    exact ctch.gauge_smul_le p v hv nP (fun _ => rk m) κ (e m) (Rd m (R m l)) (Ψ x) (hΨ x hx) (ctch.chain (ctch.sdim nP rk κ) C aut R (J x) φ m l) ((∏ j < m, max (B j) 0) * B0) g1
+  exact ctch.gauge_csum_le nP (fun _ => rk m) κ (e m) v hu (Rd m (R m l)) X (fun x a => complex.mul (Ψ x) (ctch.chain (ctch.sdim nP rk κ) C aut R (J x) φ m l a)) ((∏ j < m, max (B j) 0) * B0) hr hterm
+
+-- Lean `chain₂` gauges: with pair data ∑_r w q r · Φ_(2q,r) ⊗ Φ_(2q+1,r), v(w q r) ≤ 1 and every tensor factor raising the gauges
+-- by B j at its stage, the chain of Q pairs has gauge ≤ (∏_(j<2Q) max (B j) 0) · B0.
++ ctch.gauge_le_chain2 (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP : ℕ) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℕ → ℤ)
+    (C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Rn : ℕ → ℕ) (w : ℕ → ℕ → ℂ)
+    (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Rd : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ)
+    (B : ℕ → ℝ) (B0 : ℝ) (hB0 : 0 ≤ B0) (φ : ℕ → ℕ → ℂ) (Q : ℕ) (haut : ∀ j < 2 * Q, ∀ k < C j, aut j k = 1)
+    (hw : ∀ q < Q, ∀ r < Rn q, v (w q r) ≤ 1)
+    (hJ0 : ∀ q < Q, ∀ r < Rn q, ∀ k < C (2 * q), ∀ l < C (2 * q + 1), ckgp.gauge_raises nP (rk (2 * q + 1)) (rk (2 * q)) κ (e (2 * q)) (e (2 * q + 1)) v (Rd (2 * q + 1) (R (2 * q + 1) l)) (Rd (2 * q) (R (2 * q) k)) (B (2 * q)) (J (2 * q) r (R (2 * q) k) (R (2 * q + 1) l)))
+    (hJ1 : ∀ q < Q, ∀ r < Rn q, ∀ k < C (2 * q + 1), ∀ l < C (2 * q + 1 + 1), ckgp.gauge_raises nP (rk (2 * q + 1 + 1)) (rk (2 * q + 1)) κ (e (2 * q + 1)) (e (2 * q + 1 + 1)) v (Rd (2 * q + 1 + 1) (R (2 * q + 1 + 1) l)) (Rd (2 * q + 1) (R (2 * q + 1) k)) (B (2 * q + 1)) (J (2 * q + 1) r (R (2 * q + 1) k) (R (2 * q + 1 + 1) l)))
+    (hφ : ∀ k < C 0, def_forms.weyl_gauge nP (fun _ => rk 0) κ (e 0) v (Rd 0 (R 0 k)) (φ k) ≤ B0) :
+    ∀ l < C (2 * Q), def_forms.weyl_gauge nP (fun _ => rk (2 * Q)) κ (e (2 * Q)) v (Rd (2 * Q) (R (2 * Q) l)) (ctch.chain2 (ctch.sdim nP rk κ) C aut R Rn w J φ Q l) ≤ (∏ j < 2 * Q, max (B j) 0) * B0
+  have hu := cpadic_place.ultrametric p v hv
+  have hrec : ∀ q : ℕ, q ≤ Q → ∀ l < C (2 * q), def_forms.weyl_gauge nP (fun _ => rk (2 * q)) κ (e (2 * q)) v (Rd (2 * q) (R (2 * q) l)) (ctch.chain2 (ctch.sdim nP rk κ) C aut R Rn w J φ q l) ≤ (∏ j < 2 * q, max (B j) 0) * B0
+    intro q
+    induction q with hq l hl s ih hq l hl
+    · have z : 2 * 0 = 0 := by omega
+      rw [z] at hl ⊢
+      rw [ctch.chain2_zero, prod_below_zero, one_mul.real]
+      exact hφ l hl
+    · rw [succ_eq_add_one.nat] at hq hl ⊢
+      have e2 : 2 * (s + 1) = 2 * s + 1 + 1 := by ring
+      rw [e2] at hl ⊢
+      rw [ctch.chain2_succ, prod_below_succ, prod_below_succ]
+      have hA := ctch.prod_max_nonneg B (2 * s) B0 hB0
+      have hb0 := le_max_right.real (B (2 * s)) 0
+      have hA1 : 0 ≤ max (B (2 * s)) 0 * ((∏ j < 2 * s, max (B j) 0) * B0) := mul_nonneg.real _ _ hb0 hA
+      have hb1 := le_max_right.real (B (2 * s + 1)) 0
+      have hA2 : 0 ≤ max (B (2 * s + 1)) 0 * (max (B (2 * s)) 0 * ((∏ j < 2 * s, max (B j) 0) * B0)) := mul_nonneg.real _ _ hb1 hA1
+      have hφs : ∀ k < C (2 * s), def_forms.weyl_gauge nP (fun _ => rk (2 * s)) κ (e (2 * s)) v (Rd (2 * s) (R (2 * s) k)) (ctch.chain2 (ctch.sdim nP rk κ) C aut R Rn w J φ s k) ≤ (∏ j < 2 * s, max (B j) 0) * B0
+        intro k hk
+        exact ih (by omega) k hk
+      have hterm : ∀ r < Rn s, def_forms.weyl_gauge nP (fun _ => rk (2 * s + 1 + 1)) κ (e (2 * s + 1 + 1)) v (Rd (2 * s + 1 + 1) (R (2 * s + 1 + 1) l))
+          (fun a => complex.mul (w s r) (ctch.lift (ctch.sdim nP rk κ (2 * s + 1)) (C (2 * s + 1)) (aut (2 * s + 1)) (R (2 * s + 1)) (R (2 * s + 1 + 1)) (J (2 * s + 1) r) (ctch.lift (ctch.sdim nP rk κ (2 * s)) (C (2 * s)) (aut (2 * s)) (R (2 * s)) (R (2 * s + 1)) (J (2 * s) r) (ctch.chain2 (ctch.sdim nP rk κ) C aut R Rn w J φ s)) l a)) ≤
+            max (B (2 * s + 1)) 0 * (max (B (2 * s)) 0 * ((∏ j < 2 * s, max (B j) 0) * B0))
+        intro r hr
+        have hin : ∀ k < C (2 * s + 1), def_forms.weyl_gauge nP (fun _ => rk (2 * s + 1)) κ (e (2 * s + 1)) v (Rd (2 * s + 1) (R (2 * s + 1) k)) (ctch.lift (ctch.sdim nP rk κ (2 * s)) (C (2 * s)) (aut (2 * s)) (R (2 * s)) (R (2 * s + 1)) (J (2 * s) r) (ctch.chain2 (ctch.sdim nP rk κ) C aut R Rn w J φ s) k) ≤ max (B (2 * s)) 0 * ((∏ j < 2 * s, max (B j) 0) * B0)
+          intro k hk
+          have hJk : ∀ k2 < C (2 * s), ckgp.gauge_raises nP (rk (2 * s + 1)) (rk (2 * s)) κ (e (2 * s)) (e (2 * s + 1)) v (Rd (2 * s + 1) (R (2 * s + 1) k)) (Rd (2 * s) (R (2 * s) k2)) (B (2 * s)) (J (2 * s) r (R (2 * s) k2) (R (2 * s + 1) k))
+            intro k2 hk2
+            exact hJ0 s (by omega) r hr k2 hk2 k hk
+          exact ctch.gauge_le_lift p v hv nP (rk (2 * s + 1)) (rk (2 * s)) κ (e (2 * s)) (e (2 * s + 1)) (ctch.sdim nP rk κ (2 * s)) (C (2 * s)) (ctch.sdim_eq nP rk κ (2 * s)) (aut (2 * s)) (haut (2 * s) (by omega)) (R (2 * s)) (R (2 * s + 1)) (Rd (2 * s)) (Rd (2 * s + 1)) (J (2 * s) r) (B (2 * s)) ((∏ j < 2 * s, max (B j) 0) * B0) hA (ctch.chain2 (ctch.sdim nP rk κ) C aut R Rn w J φ s) k hJk hφs
+        have hJl : ∀ k < C (2 * s + 1), ckgp.gauge_raises nP (rk (2 * s + 1 + 1)) (rk (2 * s + 1)) κ (e (2 * s + 1)) (e (2 * s + 1 + 1)) v (Rd (2 * s + 1 + 1) (R (2 * s + 1 + 1) l)) (Rd (2 * s + 1) (R (2 * s + 1) k)) (B (2 * s + 1)) (J (2 * s + 1) r (R (2 * s + 1) k) (R (2 * s + 1 + 1) l))
+          intro k hk
+          exact hJ1 s (by omega) r hr k hk l hl
+        have outer := ctch.gauge_le_lift p v hv nP (rk (2 * s + 1 + 1)) (rk (2 * s + 1)) κ (e (2 * s + 1)) (e (2 * s + 1 + 1)) (ctch.sdim nP rk κ (2 * s + 1)) (C (2 * s + 1)) (ctch.sdim_eq nP rk κ (2 * s + 1)) (aut (2 * s + 1)) (haut (2 * s + 1) (by omega)) (R (2 * s + 1)) (R (2 * s + 1 + 1)) (Rd (2 * s + 1)) (Rd (2 * s + 1 + 1)) (J (2 * s + 1) r) (B (2 * s + 1)) (max (B (2 * s)) 0 * ((∏ j < 2 * s, max (B j) 0) * B0)) hA1 (ctch.lift (ctch.sdim nP rk κ (2 * s)) (C (2 * s)) (aut (2 * s)) (R (2 * s)) (R (2 * s + 1)) (J (2 * s) r) (ctch.chain2 (ctch.sdim nP rk κ) C aut R Rn w J φ s)) l hJl hin
+        exact ctch.gauge_smul_le p v hv nP (fun _ => rk (2 * s + 1 + 1)) κ (e (2 * s + 1 + 1)) (Rd (2 * s + 1 + 1) (R (2 * s + 1 + 1) l)) (w s r) (hw s (by omega) r hr) (ctch.lift (ctch.sdim nP rk κ (2 * s + 1)) (C (2 * s + 1)) (aut (2 * s + 1)) (R (2 * s + 1)) (R (2 * s + 1 + 1)) (J (2 * s + 1) r) (ctch.lift (ctch.sdim nP rk κ (2 * s)) (C (2 * s)) (aut (2 * s)) (R (2 * s)) (R (2 * s + 1)) (J (2 * s) r) (ctch.chain2 (ctch.sdim nP rk κ) C aut R Rn w J φ s)) l) _ outer
+      have ep : ctch.pair_step (ctch.sdim nP rk κ) C aut R Rn w J s (ctch.chain2 (ctch.sdim nP rk κ) C aut R Rn w J φ s) l =
+          (fun a => csum (Rn s) (fun r => complex.mul (w s r) (ctch.lift (ctch.sdim nP rk κ (2 * s + 1)) (C (2 * s + 1)) (aut (2 * s + 1)) (R (2 * s + 1)) (R (2 * s + 1 + 1)) (J (2 * s + 1) r) (ctch.lift (ctch.sdim nP rk κ (2 * s)) (C (2 * s)) (aut (2 * s)) (R (2 * s)) (R (2 * s + 1)) (J (2 * s) r) (ctch.chain2 (ctch.sdim nP rk κ) C aut R Rn w J φ s)) l a)))
+        funext a
+        exact ctch.pair_step_eq (ctch.sdim nP rk κ) C aut R Rn w J s (ctch.chain2 (ctch.sdim nP rk κ) C aut R Rn w J φ s) l a
+      rw [ep]
+      have fin := ctch.gauge_csum_le nP (fun _ => rk (2 * s + 1 + 1)) κ (e (2 * s + 1 + 1)) v hu (Rd (2 * s + 1 + 1) (R (2 * s + 1 + 1) l)) (Rn s)
+          (fun r a => complex.mul (w s r) (ctch.lift (ctch.sdim nP rk κ (2 * s + 1)) (C (2 * s + 1)) (aut (2 * s + 1)) (R (2 * s + 1)) (R (2 * s + 1 + 1)) (J (2 * s + 1) r) (ctch.lift (ctch.sdim nP rk κ (2 * s)) (C (2 * s)) (aut (2 * s)) (R (2 * s)) (R (2 * s + 1)) (J (2 * s) r) (ctch.chain2 (ctch.sdim nP rk κ) C aut R Rn w J φ s)) l a))
+          (max (B (2 * s + 1)) 0 * (max (B (2 * s)) 0 * ((∏ j < 2 * s, max (B j) 0) * B0))) hA2 hterm
+      have eq3 : max (B (2 * s + 1)) 0 * (max (B (2 * s)) 0 * ((∏ j < 2 * s, max (B j) 0) * B0)) = (∏ j < 2 * s, max (B j) 0) * max (B (2 * s)) 0 * max (B (2 * s + 1)) 0 * B0 := by ring
+      rw [eq3] at fin
+      exact fin
+  exact hrec Q (by omega)
+
+-- ====================================================================================
+-- SECTION 5: THE THETA KERNEL RECORD (Lean `Kernel`, `thetaKernel`) AND ITS GAUGE BOUNDS AT REPRESENTED UNITARY POINTS
+-- ====================================================================================
+
+-- Lean `Kernel.jetMatrix (ω (g, h) Φ)` for the theta kernel of the hom space of rank N n: the jet matrix at scale c of the test
+-- T g h (Lean `ω (g, h) Φ`), rows and columns enumerated by `schur.fam_index` (`ckg.jet_mat` of `csd.jet_series`).
+-> ctch.jet (d N1 N n : ℕ) (κ : ℕ → ℕ → ℕ) (c : ℂ) (T : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  ckg.jet_mat (euler_totient N1) N n κ (csd.jet_series d N1 (N * n) c (T g h))
+
+-- The kernel record (Lean `Kernel` with `thetaKernel`'s jet matrix): T the test map, (EQ) `ckgp.equivariant` (Lean
+-- `Kernel.equivariant`, a NAMED HYPOTHESIS: θ-invariance is not proved in the prelude), the Hecke point x · dd (x represented
+-- left unitary and integral above p, dd represented left unitary and read at the gauge places as diag(ud τ)), and the tests at
+-- integral points (Lean `pairWeil_mem_standardData` + `mem_raises_of_standardData` + `Kernel.ω_ω`, the two-sided ω group law: a
+-- NAMED HYPOTHESIS): whenever g0 and h0 · x · dd are integral above p, T g0 h0 raises the weighted gauges by B.
+prop_structure ctch.kernel (d N1 N n p : ℕ) (κ : ℕ → ℕ → ℕ) (e ea : ℕ → ℤ) (v : ℂ → ℝ) (c : ℂ) (T : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x dd : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ud : ℕ → ℕ → ℂ) (B : ℝ) :=
+  equivariant : ckgp.equivariant d N1 N n κ e ea v c T
+  x_unit : cm_adelic.left_unitary N x
+  x_rep : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d N1) (fun w => x w i j)
+  x_int : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (x w)
+  d_unit : cm_adelic.left_unitary N dd
+  d_rep : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d N1) (fun w => dd w i j)
+  d_diag : ∀ τ < euler_totient N1, cmat.eq_on N (cmat.map (cm_gal_aut d N1 (ctp.place N1 τ)) (dd (ckgn.place d N1 v τ))) (cmat.diag (ud τ))
+  tests : ∀ g0 h0 : (ℂ → ℝ) → ℕ → ℕ → ℂ, cm_adelic.left_unitary n g0 → cm_adelic.left_unitary N h0 → (∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d N1) (fun w => g0 w i j)) → (∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d N1) (fun w => h0 w i j)) → (∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w n (g0 w)) → (∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (cmat.mul N (cmat.mul N (h0 w) (x w)) (dd w))) → ckgp.raises_w (euler_totient N1) N n κ ea v ud B (csd.jet_series d N1 (N * n) c (T g0 h0))
+
+-- Lean `Φ ∈ k.raises` at every pair of represented left-unitary points (`ckgn.raises_everywhere_of_tests`): the jet matrix at
+-- (g, h) multiplies the gauges, read through `ckgn.readout`, by at most max B 0.
++ ctch.kernel.raises (d N1 N n p : ℕ) (hF : ctp.field_ok d N1) (κ : ℕ → ℕ → ℕ) (e ea : ℕ → ℤ) (v : ℂ → ℝ) (hv : cpadic_place p v) (c : ℂ)
+    (T : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x dd : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ud : ℕ → ℕ → ℂ) (B : ℝ)
+    (K : ctch.kernel d N1 N n p κ e ea v c T x dd ud B) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (gu : cm_adelic.left_unitary n g)
+    (gr : ∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d N1) (fun w => g w i j)) (hhu : cm_adelic.left_unitary N h)
+    (hr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d N1) (fun w => h w i j)) :
+    ckgp.gauge_raises (euler_totient N1) N n κ e ea v (ckgn.readout d N1 v h) (ckgn.readout d N1 v g) B (ctch.jet d N1 N n κ c T g h)
+  unfold ctch.jet
+  exact ckgn.raises_everywhere_of_tests d N1 N n p hF v hv e ea c κ T K.equivariant x dd K.x_unit K.x_rep K.x_int K.d_unit K.d_rep ud K.d_diag B K.tests g h gu gr hhu hr
+
+-- The record from standard data (Lean `thetaKernel` on `Parameters.standardData`, any p): (EQ), the Hecke point and the tests
+-- `ckgn.int_tests` give a kernel raising by W · v(c / (conj(2δ) d))^L (`ckgn.test_two`).
++ ctch.kernel.of_std (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v)
+    (u : ℂ) (hu : v u = 1) (e ea : ℕ → ℤ) (c : ℂ) (κ : ℕ → ℕ → ℕ) (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ))
+    (T : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hEQ : ckgp.equivariant d (cm_N1 N0 s) N n κ e ea v (complex.mul c (ctf.jet_scale N0 d s u)) T)
+    (x dd : (ℂ → ℝ) → ℕ → ℕ → ℂ) (xu : cm_adelic.left_unitary N x)
+    (xr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => x w i j))
+    (hx : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (x w)) (du : cm_adelic.left_unitary N dd)
+    (dr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => dd w i j)) (ud : ℕ → ℕ → ℂ)
+    (hdiag : ∀ τ < euler_totient (cm_N1 N0 s), cmat.eq_on N (cmat.map (cm_gal_aut d (cm_N1 N0 s) (ctp.place (cm_N1 N0 s) τ)) (dd (ckgn.place d (cm_N1 N0 s) v τ))) (cmat.diag (ud τ)))
+    (W : ℝ)
+    (hW : ∀ i' : ℕ → ℕ, schur.is_weyl_index (euler_totient (cm_N1 N0 s)) N κ i' → ckg.diag_weight (euler_totient (cm_N1 N0 s)) N κ ea v ud i' ≤ W)
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, ctd.inv_lattice d (cm_N1 N0 s) (N * n) (ccm_box.den 2) (y j)) (kp : ℕ → ℂ)
+    (hD : ∀ j < M, csd.int_datum N0 d s (N * n) (ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) (kp j))
+    (δ : ℂ) (hδ : quad_int d δ) (hδ0 : δ ≠ complex.zero)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) (N * n) p v M (fun j => ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) kp δ f)
+    (hT : ckgn.int_tests d (cm_N1 N0 s) N n p v M y kp f T x dd) :
+    ctch.kernel d (cm_N1 N0 s) N n p κ e ea v (complex.mul c (ctf.jet_scale N0 d s u)) T x dd ud
+      (W * (v (complex.mul c (complex.inv (complex.mul (complex.conj (complex.mul (ccm_box.den 2) δ)) (complex.of_real (d : ℝ)))))) ^ boxes (euler_totient (cm_N1 N0 s)) N κ)
+  refine ⟨hEQ, xu, xr, hx, du, dr, hdiag, ?_⟩
+  intro g0 h0 g0u h0u g0r h0r g0p h0p
+  have ht := hT g0 h0 g0u h0u g0r h0r g0p h0p
+  obtain ⟨g1, cc, K, uu, j1, hg1u, hg1p, hg1r, hj1, hkj, hcc, hrep, hTz⟩ := ht
+  have eT : T g0 h0 = cwsd.omega d (cm_N1 N0 s) (N * n) (cm_adelic.diagonal d (cm_N1 N0 s) (y j1)) g1 cc K uu f
+    funext z
+    exact hTz z
+  rw [eT]
+  exact ckgn.test_two N0 d s N n hP hNn p v hv u hu c κ hκ ea ud W hW M y hy kp hD δ hδ hδ0 f hf g1 cc K uu j1 hg1u hg1p hg1r hj1 hkj hcc hrep
+
+-- The record at a neighbour point with the charge bound (p odd, not split, standard datum of level one, v(c) ≤ 1; Lean
+-- `IsMarked.ω_ofSplitPlaces_mem_raises` after the double-coset step, `ckgn.test_charges`).
++ ctch.kernel.of_charges (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (p : ℕ) (hp2 : p ≠ 2) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (hp : chi_k d p ≠ 1) (u : ℂ) (hu : v u = 1) (e ea : ℕ → ℤ) (c : ℂ) (hc1 : v c ≤ 1) (κ : ℕ → ℕ → ℕ)
+    (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ))
+    (T : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hEQ : ckgp.equivariant d (cm_N1 N0 s) N n κ e ea v (complex.mul c (ctf.jet_scale N0 d s u)) T)
+    (x dd : (ℂ → ℝ) → ℕ → ℕ → ℂ) (xu : cm_adelic.left_unitary N x)
+    (xr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => x w i j))
+    (hx : ∀ w : ℂ → ℝ, cpadic_place p w → cmat.is_val_gl w N (x w)) (du : cm_adelic.left_unitary N dd)
+    (dr : ∀ i < N, ∀ j < N, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => dd w i j)) (ud : ℕ → ℕ → ℂ)
+    (hdiag : ∀ τ < euler_totient (cm_N1 N0 s), cmat.eq_on N (cmat.map (cm_gal_aut d (cm_N1 N0 s) (ctp.place (cm_N1 N0 s) τ)) (dd (ckgn.place d (cm_N1 N0 s) v τ))) (cmat.diag (ud τ)))
+    (marked : ℕ → Prop) (wc : ℕ → ℕ → ℕ → ℕ)
+    (hw : ∀ e : ℕ, partner_exps d p e → is_charge_exponent (euler_totient (cm_N1 N0 s)) N (ctp.pr (cm_N1 N0 s) p e) marked wc) (B : ℝ)
+    (hB : ∀ i' : ℕ → ℕ, schur.is_weyl_index (euler_totient (cm_N1 N0 s)) N κ i' →
+      ckg.diag_weight (euler_totient (cm_N1 N0 s)) N κ ea v ud i' * rpow (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ wc (schur.weyl_filling N κ i') : ℝ) -
+        (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N +
+          gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) -
+          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ)))) ≤ B)
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, ctd.inv_lattice d (cm_N1 N0 s) (N * n) (ccm_box.den 2) (y j)) (kp : ℕ → ℂ)
+    (hD : ∀ j < M, csd.int_datum N0 d s (N * n) (ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) (kp j))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) (N * n) p v M (fun j => ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) kp complex.one f)
+    (hT : ckgn.int_tests d (cm_N1 N0 s) N n p v M y kp f T x dd) :
+    ctch.kernel d (cm_N1 N0 s) N n p κ e ea v (complex.mul c (ctf.jet_scale N0 d s u)) T x dd ud B
+  refine ⟨hEQ, xu, xr, hx, du, dr, hdiag, ?_⟩
+  intro g0 h0 g0u h0u g0r h0r g0p h0p
+  have ht := hT g0 h0 g0u h0u g0r h0r g0p h0p
+  obtain ⟨g1, cc, K, uu, j1, hg1u, hg1p, hg1r, hj1, hkj, hcc, hrep, hTz⟩ := ht
+  have eT : T g0 h0 = cwsd.omega d (cm_N1 N0 s) (N * n) (cm_adelic.diagonal d (cm_N1 N0 s) (y j1)) g1 cc K uu f
+    funext z
+    exact hTz z
+  rw [eT]
+  exact ckgn.test_charges N0 d s N n hP hNn p hp2 v hv hp u hu c hc1 κ hκ ea ud marked wc hw B hB M y hy kp hD f hf g1 cc K uu j1 hg1u hg1p hg1r hj1 hkj hcc hrep
+
+-- ====================================================================================
+-- SECTION 6: CHAINS OF THETA KERNELS (Lean `chain (liftKernel ϑ)`, `IsGoodDatum.gaugeLe_chain`)
+-- ====================================================================================
+
+-- The jet family of a chain of theta kernels: kernel j goes from rank rk j to rank rk (j + 1), scale c j, test map T j.
+-> ctch.jets (d N1 : ℕ) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (c : ℕ → ℂ)
+    (T : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (j : ℕ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  ctch.jet d N1 (rk (j + 1)) (rk j) κ (c j) (T j) g h
+
+-- The concrete readouts at every stage (`ckgn.readout`, Lean `adeleExtension (weightEmbedding ιₚ τ)` of g⁻¹).
+-> ctch.rd (d N1 : ℕ) (v : ℂ → ℝ) (j : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℕ → ℕ → ℕ → ℂ := ckgn.readout d N1 v g
+
++ ctch.rd_eq (d N1 : ℕ) (v : ℂ → ℝ) (j : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ctch.rd d N1 v j g = ckgn.readout d N1 v g := by rfl
+
+-- An explicit list of C class representatives of rank n: represented left-unitary place families (Lean `StdClasses` with
+-- representatives in Gf; represented = rational entries at almost all places, `cm_finite_phase.represented`).
+-> ctch.reps_ok (d N1 n C : ℕ) (R : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ k < C, cm_adelic.left_unitary n (R k) ∧ ∀ i < n, ∀ j < n, cm_finite_phase.represented (cm_field d N1) (fun w => R k w i j)
+
+-- HEADLINE (Lean `IsGoodDatum.gaugeLe_chain` for one chain of theta kernels, weight 1): the stage representatives are represented
+-- left unitary, kernel j is a `ctch.kernel` raising by B j ((EQ) and the tests at integral points are fields of the record), and φ
+-- has gauge ≤ B0 at the representatives of stage 0.  Then the chain of m theta lifts has gauge ≤ (∏_(j<m) max (B j) 0) · B0 at
+-- every representative of stage m, all gauges read through `ckgn.readout`.
++ ctch.gauge_le_chain_kernels (d N1 p : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) (hv : cpadic_place p v) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ)
+    (e : ℕ → ℕ → ℤ) (C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (m : ℕ)
+    (hR : ∀ j ≤ m, ctch.reps_ok d N1 (rk j) (C j) (R j)) (c : ℕ → ℂ)
+    (T : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x dd : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (ud : ℕ → ℕ → ℕ → ℂ) (B : ℕ → ℝ)
+    (hK : ∀ j < m, ctch.kernel d N1 (rk (j + 1)) (rk j) p κ (e j) (e (j + 1)) v (c j) (T j) (x j) (dd j) (ud j) (B j))
+    (haut : ∀ j < m, ∀ k < C j, aut j k = 1) (B0 : ℝ) (hB0 : 0 ≤ B0) (φ : ℕ → ℕ → ℂ)
+    (hφ : ∀ k < C 0, def_forms.weyl_gauge (euler_totient N1) (fun _ => rk 0) κ (e 0) v (ckgn.readout d N1 v (R 0 k)) (φ k) ≤ B0) :
+    ∀ l < C m, def_forms.weyl_gauge (euler_totient N1) (fun _ => rk m) κ (e m) v (ckgn.readout d N1 v (R m l))
+      (ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c T) φ m l) ≤ (∏ j < m, max (B j) 0) * B0
+  have hJ : ∀ j < m, ∀ k < C j, ∀ l < C (j + 1), ckgp.gauge_raises (euler_totient N1) (rk (j + 1)) (rk j) κ (e j) (e (j + 1)) v (ctch.rd d N1 v (j + 1) (R (j + 1) l)) (ctch.rd d N1 v j (R j k)) (B j) (ctch.jets d N1 rk κ c T j (R j k) (R (j + 1) l))
+    intro j hj k hk l hl
+    have hs := hR j (by omega) k hk
+    have ht := hR (j + 1) (by omega) l hl
+    rw [ctch.rd_eq, ctch.rd_eq]
+    unfold ctch.jets
+    exact ctch.kernel.raises d N1 (rk (j + 1)) (rk j) p hF κ (e j) (e (j + 1)) v hv (c j) (T j) (x j) (dd j) (ud j) (B j) (hK j hj) (R j k) (R (j + 1) l) hs.1 hs.2 ht.1 ht.2
+  have hφ2 : ∀ k < C 0, def_forms.weyl_gauge (euler_totient N1) (fun _ => rk 0) κ (e 0) v (ctch.rd d N1 v 0 (R 0 k)) (φ k) ≤ B0
+    intro k hk
+    rw [ctch.rd_eq]
+    exact hφ k hk
+  have res := ctch.gauge_le_chain p v hv (euler_totient N1) rk κ e C aut R (ctch.jets d N1 rk κ c T) (ctch.rd d N1 v) B B0 hB0 φ m haut hJ hφ2
+  intro l hl
+  have r1 := res l hl
+  rw [ctch.rd_eq] at r1
+  exact r1
+
+-- The same for combinations ∑_(x<X) Ψ x · chain(Φ_x) (Lean `Data.chainComb`, `IsGoodDatum.gaugeLe_chain`): every datum x has its
+-- chain of theta kernels (test maps T x j, Hecke points x0 x j · dd x j, all raising by B j) and v(Ψ x) ≤ 1.
++ ctch.gauge_le_comb_kernels (d N1 p : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) (hv : cpadic_place p v) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ)
+    (e : ℕ → ℕ → ℤ) (C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (m : ℕ)
+    (hR : ∀ j ≤ m, ctch.reps_ok d N1 (rk j) (C j) (R j)) (c : ℕ → ℂ) (X : ℕ) (Ψ : ℕ → ℂ) (hΨ : ∀ x < X, v (Ψ x) ≤ 1)
+    (T : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x0 dd : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (ud : ℕ → ℕ → ℕ → ℕ → ℂ) (B : ℕ → ℝ)
+    (hK : ∀ x < X, ∀ j < m, ctch.kernel d N1 (rk (j + 1)) (rk j) p κ (e j) (e (j + 1)) v (c j) (T x j) (x0 x j) (dd x j) (ud x j) (B j))
+    (haut : ∀ j < m, ∀ k < C j, aut j k = 1) (B0 : ℝ) (hB0 : 0 ≤ B0) (φ : ℕ → ℕ → ℂ)
+    (hφ : ∀ k < C 0, def_forms.weyl_gauge (euler_totient N1) (fun _ => rk 0) κ (e 0) v (ckgn.readout d N1 v (R 0 k)) (φ k) ≤ B0) (l : ℕ) (hl : l < C m) :
+    def_forms.weyl_gauge (euler_totient N1) (fun _ => rk m) κ (e m) v (ckgn.readout d N1 v (R m l))
+      (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) φ m l a))) ≤ (∏ j < m, max (B j) 0) * B0
+  have hu := cpadic_place.ultrametric p v hv
+  have hr := ctch.prod_max_nonneg B m B0 hB0
+  have hterm : ∀ x < X, def_forms.weyl_gauge (euler_totient N1) (fun _ => rk m) κ (e m) v (ckgn.readout d N1 v (R m l)) (fun a => complex.mul (Ψ x) (ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) φ m l a)) ≤ (∏ j < m, max (B j) 0) * B0
+    intro x hx
+    have g1 := ctch.gauge_le_chain_kernels d N1 p hF v hv rk κ e C aut R m hR c (T x) (x0 x) (dd x) (ud x) B (hK x hx) haut B0 hB0 φ hφ l hl
+    exact ctch.gauge_smul_le p v hv (euler_totient N1) (fun _ => rk m) κ (e m) (ckgn.readout d N1 v (R m l)) (Ψ x) (hΨ x hx) (ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) φ m l) ((∏ j < m, max (B j) 0) * B0) g1
+  exact ctch.gauge_csum_le (euler_totient N1) (fun _ => rk m) κ (e m) v hu (ckgn.readout d N1 v (R m l)) X (fun x a => complex.mul (Ψ x) (ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) φ m l a)) ((∏ j < m, max (B j) 0) * B0) hr hterm
+
+-- ====================================================================================
+-- SECTION 7: FORMS ON THE CLASS LIST (Lean `AlgForm`, `LevelForm`; GL/Adelic/CuspForms/LevelForms.lean:48)
+-- ====================================================================================
+
+-- Lean `AlgForm` condition φ(γ g) = weightRep κ e γ (φ g) for γ ∈ Γ = U(I_n)(E): a function F on points (place families of
+-- rank n) with values in the Schur space of weight (κ, e) is Γ-equivariant.
+-> ctch.gamma_equiv (d N1 n : ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℤ) (F : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℂ) : Prop :=
+  ∀ γ : ℕ → ℕ → ℂ, (∀ i < n, ∀ j < n, cm_field d N1 (γ i j)) → cmat.is_unitary n cmat.id γ → ∀ g : (ℂ → ℝ) → ℕ → ℕ → ℂ,
+    ∀ a < schur.fam_dim (euler_totient N1) (fun _ => n) κ, F (ckgp.lmul n γ g) a =
+      cmat.apply (schur.fam_dim (euler_totient N1) (fun _ => n) κ) (schur.weyl_rep_fam (euler_totient N1) (fun _ => n) κ e (ckgp.emb_fam d N1 γ)) (F g) a
+
+-- The form on the class list: φ k is the value of F at the representative R k (coordinates below D).
+-> ctch.on_reps (C D : ℕ) (R : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (F : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) : Prop :=
+  ∀ k < C, ∀ a < D, φ k a = F (R k) a
+
+-- Lean `LevelForm` / `levelSpace` at the representatives: the values of a Γ-equivariant F at the class representatives form a
+-- `def_forms.is_level_form` whose stabilisers are the τ-images of rational unitary elements γ k s fixing R k (Lean `classAut`,
+-- Γ ∩ R_k K R_k⁻¹), with trivial character.
++ ctch.level_form_of_equiv (d N1 n : ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℤ) (F : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℂ)
+    (hF : ctch.gamma_equiv d N1 n κ e F) (C : ℕ) (R : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ)
+    (hφ : ctch.on_reps C (schur.fam_dim (euler_totient N1) (fun _ => n) κ) R F φ) (aut : ℕ → ℕ) (γ : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hγ : ∀ k < C, ∀ s < aut k, (∀ i < n, ∀ j < n, cm_field d N1 (γ k s i j)) ∧ cmat.is_unitary n cmat.id (γ k s) ∧ ckgp.lmul n (γ k s) (R k) = R k) :
+    def_forms.is_level_form (euler_totient N1) (fun _ => n) κ e C aut (fun k s => ckgp.emb_fam d N1 (γ k s)) (fun _ _ => complex.one) φ
+  intro k hk s hs a ha
+  have hg := hγ k hk s hs
+  obtain ⟨hgf, hgu, hfix⟩ := hg
+  have r1 : ∀ j < schur.fam_dim (euler_totient N1) (fun _ => n) κ, schur.weyl_rep_fam (euler_totient N1) (fun _ => n) κ e (ckgp.emb_fam d N1 (γ k s)) a j = schur.weyl_rep_fam (euler_totient N1) (fun _ => n) κ e (ckgp.emb_fam d N1 (γ k s)) a j
+    intro j hj
+    rfl
+  have c1 := ckgp.apply_congr (schur.fam_dim (euler_totient N1) (fun _ => n) κ) _ _ (φ k) (F (R k)) a r1 (hφ k hk)
+  have e1 := hF (γ k s) hgf hgu (R k) a ha
+  rw [hfix] at e1
+  rw [c1, ← e1, complex.mul_one_l, hφ k hk a ha]
+
+-- Lean `Kernel.integrand_mem_smoothInvariants` (up to the unit of (EQ)): for a Γ-equivariant F and rational unitary γ, ε, the
+-- integrand g ↦ J(g, h) F(g) of the lift satisfies J(γ g, ε h) F(γ g) = μ · ρ_ea(ε) J(g, h) F(g) with v μ = 1.
++ ctch.integrand_equiv (d N1 N n : ℕ) (κ : ℕ → ℕ → ℕ) (e ea : ℕ → ℤ) (v : ℂ → ℝ) (c : ℂ)
+    (T : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hEQ : ckgp.equivariant d N1 N n κ e ea v c T)
+    (F : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℂ) (hF : ctch.gamma_equiv d N1 n κ e F)
+    (γ ε : ℕ → ℕ → ℂ) (hγ : ∀ i < n, ∀ j < n, cm_field d N1 (γ i j)) (hγu : cmat.is_unitary n cmat.id γ)
+    (hε : ∀ i < N, ∀ j < N, cm_field d N1 (ε i j)) (hεu : cmat.is_unitary N cmat.id ε) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    ∃ μ : ℂ, v μ = 1 ∧ ∀ a < schur.fam_dim (euler_totient N1) (fun _ => N) κ,
+      cmat.apply (schur.fam_dim (euler_totient N1) (fun _ => n) κ) (ctch.jet d N1 N n κ c T (ckgp.lmul n γ g) (ckgp.lmul N ε h)) (F (ckgp.lmul n γ g)) a =
+        complex.mul μ (cmat.apply (schur.fam_dim (euler_totient N1) (fun _ => N) κ) (schur.weyl_rep_fam (euler_totient N1) (fun _ => N) κ ea (ckgp.emb_fam d N1 ε))
+          (cmat.apply (schur.fam_dim (euler_totient N1) (fun _ => n) κ) (ctch.jet d N1 N n κ c T g h) (F g)) a)
+  have hq := hEQ γ ε hγ hγu hε hεu g h
+  obtain ⟨μ, hμ, hM⟩ := hq
+  refine ⟨μ, hμ, ?_⟩
+  intro a ha
+  unfold ctch.jet
+  have r1 : ∀ j < schur.fam_dim (euler_totient N1) (fun _ => n) κ, ckg.jet_mat (euler_totient N1) N n κ (csd.jet_series d N1 (N * n) c (T (ckgp.lmul n γ g) (ckgp.lmul N ε h))) a j = ckg.jet_mat (euler_totient N1) N n κ (csd.jet_series d N1 (N * n) c (T (ckgp.lmul n γ g) (ckgp.lmul N ε h))) a j
+    intro j hj
+    rfl
+  have r2 : ∀ j < schur.fam_dim (euler_totient N1) (fun _ => n) κ, F (ckgp.lmul n γ g) j = cmat.apply (schur.fam_dim (euler_totient N1) (fun _ => n) κ) (schur.weyl_rep_fam (euler_totient N1) (fun _ => n) κ e (ckgp.emb_fam d N1 γ)) (F g) j
+    intro j hj
+    exact hF γ hγ hγu g j hj
+  have c1 := ckgp.apply_congr (schur.fam_dim (euler_totient N1) (fun _ => n) κ) _ _ _ _ a r1 r2
+  rw [c1]
+  exact hM (F g) a ha
+
+-- The space of forms on C classes of Schur dimension D has dimension C · D (Lean `finrank` of forms on the class list); forms
+-- and vectors of length C · D correspond through the row-major flattening.
+-> ctch.form_dim (C D : ℕ) : ℕ := C * D
+
+-> ctch.flat (D : ℕ) (φ : ℕ → ℕ → ℂ) (i : ℕ) : ℂ := φ (i / D) (i % D)
+
+-> ctch.unflat (D : ℕ) (z : ℕ → ℂ) (k a : ℕ) : ℂ := z (k * D + a)
+
++ ctch.unflat_flat (D : ℕ) (φ : ℕ → ℕ → ℂ) (k a : ℕ) (ha : a < D) : ctch.unflat D (ctch.flat D φ) k a = φ k a
+  unfold ctch.unflat ctch.flat
+  have dm := ctch.div_mod_rect k D a ha
+  rw [dm.1, dm.2]
+
++ ctch.flat_unflat (D : ℕ) (z : ℕ → ℂ) (i : ℕ) : ctch.flat D (ctch.unflat D z) i = z i
+  unfold ctch.flat ctch.unflat
+  have h := div_add_mod.nat i D
+  have e : i / D * D + i % D = i := by linarith
+  rw [e]
+
++ ctch.flat_index (C D i : ℕ) (hi : i < ctch.form_dim C D) : i / D < C ∧ i % D < D
+  unfold ctch.form_dim at hi
+  have hD : 0 < D := by nlinarith
+  have hm := mod_lt.nat i D hD
+  have h := div_add_mod.nat i D
+  have hq : i / D < C := by nlinarith
+  exact ⟨hq, hm⟩
+
+-- ====================================================================================
+-- SECTION 8: LINEARITY OF LIFTS AND CHAINS (Lean `Kernel.lift : S →ₗ AlgForm →ₗ AlgForm`, `chain` a linear map)
+-- ====================================================================================
+
++ ctch.step_add (D : ℕ) (w : ℂ) (A : ℕ → ℕ → ℂ) (ξ η : ℕ → ℂ) (a : ℕ) :
+    ctch.step D w A (fun b => complex.add (ξ b) (η b)) a = complex.add (ctch.step D w A ξ a) (ctch.step D w A η a)
+  unfold ctch.step cmat.apply
+  have e1 : csum D (fun b => complex.mul (A a b) (complex.add (ξ b) (η b))) = complex.add (csum D (fun b => complex.mul (A a b) (ξ b))) (csum D (fun b => complex.mul (A a b) (η b)))
+    rw [← csum.add]
+    apply csum.congr
+    intro b hb
+    ring
+  rw [e1]
+  ring
+
++ ctch.step_smul (D : ℕ) (w z : ℂ) (A : ℕ → ℕ → ℂ) (ξ : ℕ → ℂ) (a : ℕ) :
+    ctch.step D w A (fun b => complex.mul z (ξ b)) a = complex.mul z (ctch.step D w A ξ a)
+  unfold ctch.step cmat.apply
+  have e1 : csum D (fun b => complex.mul (A a b) (complex.mul z (ξ b))) = complex.mul z (csum D (fun b => complex.mul (A a b) (ξ b)))
+    rw [← csum.scale_left]
+    apply csum.congr
+    intro b hb
+    ring
+  rw [e1]
+  ring
+
++ ctch.lift_add (D C : ℕ) (aut : ℕ → ℕ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ ψ : ℕ → ℕ → ℂ) (l a : ℕ) :
+    ctch.lift D C aut Rs Rt J (fun k b => complex.add (φ k b) (ψ k b)) l a = complex.add (ctch.lift D C aut Rs Rt J φ l a) (ctch.lift D C aut Rs Rt J ψ l a)
+  rw [ctch.lift_eq, ctch.lift_eq, ctch.lift_eq, ← csum.add]
+  apply csum.congr
+  intro k hk
+  exact ctch.step_add D (ctch.wt (aut k)) (J (Rs k) (Rt l)) (φ k) (ψ k) a
+
++ ctch.lift_smul (D C : ℕ) (aut : ℕ → ℕ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (z : ℂ) (φ : ℕ → ℕ → ℂ) (l a : ℕ) :
+    ctch.lift D C aut Rs Rt J (fun k b => complex.mul z (φ k b)) l a = complex.mul z (ctch.lift D C aut Rs Rt J φ l a)
+  rw [ctch.lift_eq, ctch.lift_eq, ← csum.scale_left]
+  apply csum.congr
+  intro k hk
+  exact ctch.step_smul D (ctch.wt (aut k)) z (J (Rs k) (Rt l)) (φ k) a
+
++ ctch.chain_add (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ ψ : ℕ → ℕ → ℂ) :
+    ∀ m l a : ℕ, ctch.chain D C aut R J (fun k b => complex.add (φ k b) (ψ k b)) m l a = complex.add (ctch.chain D C aut R J φ m l a) (ctch.chain D C aut R J ψ m l a)
+  intro m
+  induction m with l a q ih l a
+  · rfl
+  · rw [succ_eq_add_one.nat, ctch.chain_succ, ctch.chain_succ, ctch.chain_succ]
+    have ef : ctch.chain D C aut R J (fun k b => complex.add (φ k b) (ψ k b)) q = (fun k b => complex.add (ctch.chain D C aut R J φ q k b) (ctch.chain D C aut R J ψ q k b))
+      funext k
+      funext b
+      exact ih k b
+    rw [ef]
+    exact ctch.lift_add (D q) (C q) (aut q) (R q) (R (q + 1)) (J q) (ctch.chain D C aut R J φ q) (ctch.chain D C aut R J ψ q) l a
+
++ ctch.chain_smul (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (z : ℂ) (φ : ℕ → ℕ → ℂ) :
+    ∀ m l a : ℕ, ctch.chain D C aut R J (fun k b => complex.mul z (φ k b)) m l a = complex.mul z (ctch.chain D C aut R J φ m l a)
+  intro m
+  induction m with l a q ih l a
+  · rfl
+  · rw [succ_eq_add_one.nat, ctch.chain_succ, ctch.chain_succ]
+    have ef : ctch.chain D C aut R J (fun k b => complex.mul z (φ k b)) q = (fun k b => complex.mul z (ctch.chain D C aut R J φ q k b))
+      funext k
+      funext b
+      exact ih k b
+    rw [ef]
+    exact ctch.lift_smul (D q) (C q) (aut q) (R q) (R (q + 1)) (J q) z (ctch.chain D C aut R J φ q) l a
+
+-- The lift as a matrix of size form_dim Ct Dt × form_dim Cs Ds in the flattened coordinates (Lean: `Kernel.lift Φ` is a linear
+-- map between the finite-dimensional spaces of forms on the class lists).
+-> ctch.lift_mat (Ds Dt : ℕ) (aut : ℕ → ℕ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (i i2 : ℕ) : ℂ :=
+  complex.mul (ctch.wt (aut (i2 / Ds))) (J (Rs (i2 / Ds)) (Rt (i / Dt)) (i % Dt) (i2 % Ds))
+
++ ctch.flat_lift (Ds Cs Dt : ℕ) (aut : ℕ → ℕ) (Rs Rt : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (J : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (i : ℕ) :
+    ctch.flat Dt (ctch.lift Ds Cs aut Rs Rt J φ) i = cmat.apply (ctch.form_dim Cs Ds) (ctch.lift_mat Ds Dt aut Rs Rt J) (ctch.flat Ds φ) i
+  have e0 : ctch.flat Dt (ctch.lift Ds Cs aut Rs Rt J φ) i = ctch.lift Ds Cs aut Rs Rt J φ (i / Dt) (i % Dt) := by rfl
+  have e1 : cmat.apply (ctch.form_dim Cs Ds) (ctch.lift_mat Ds Dt aut Rs Rt J) (ctch.flat Ds φ) i =
+      csum (Cs * Ds) (fun i2 => complex.mul (ctch.lift_mat Ds Dt aut Rs Rt J i i2) (ctch.flat Ds φ i2))
+    unfold cmat.apply ctch.form_dim
+    trivial
+  rw [e0, e1, ctch.lift_eq, ctch.csum_rect]
+  apply csum.congr
+  intro k hk
+  have e2 : ctch.step Ds (ctch.wt (aut k)) (J (Rs k) (Rt (i / Dt))) (φ k) (i % Dt) =
+      csum Ds (fun b => complex.mul (ctch.wt (aut k)) (complex.mul (J (Rs k) (Rt (i / Dt)) (i % Dt) b) (φ k b)))
+    unfold ctch.step cmat.apply
+    rw [← csum.scale_left]
+  rw [e2]
+  apply csum.congr
+  intro b hb
+  have dm := ctch.div_mod_rect k Ds b hb
+  have e3 : ctch.lift_mat Ds Dt aut Rs Rt J i (k * Ds + b) = complex.mul (ctch.wt (aut k)) (J (Rs k) (Rt (i / Dt)) (i % Dt) b)
+    unfold ctch.lift_mat
+    rw [dm.1, dm.2]
+  have e4 : ctch.flat Ds φ (k * Ds + b) = φ k b
+    unfold ctch.flat
+    rw [dm.1, dm.2]
+  rw [e3, e4]
+  ring
+
+-- ====================================================================================
+-- ZERO-AXIOM VERIFICATION
+-- ====================================================================================
+
+#axioms ctch.chain_eq_sum
+#axioms ctch.chain2_pure
+#axioms ctch.path_prop
+#axioms ctch.path_le
+#axioms ctch.exists_chain_eq_sum
+#axioms ctch.sum_chain_eq_sum
+#axioms ctch.sum_chain_mem
+#axioms ctch.gauge_csum_le
+#axioms ctch.gauge_le_lift
+#axioms ctch.gauge_le_chain
+#axioms ctch.gauge_smul_le
+#axioms ctch.gauge_le_comb
+#axioms ctch.gauge_le_chain2
+#axioms ctch.kernel.raises
+#axioms ctch.kernel.of_std
+#axioms ctch.kernel.of_charges
+#axioms ctch.gauge_le_chain_kernels
+#axioms ctch.gauge_le_comb_kernels
+#axioms ctch.level_form_of_equiv
+#axioms ctch.integrand_equiv
+#axioms ctch.unflat_flat
+#axioms ctch.flat_unflat
+#axioms ctch.flat_index
+#axioms ctch.lift_add
+#axioms ctch.lift_smul
+#axioms ctch.chain_add
+#axioms ctch.chain_smul
+#axioms ctch.flat_lift

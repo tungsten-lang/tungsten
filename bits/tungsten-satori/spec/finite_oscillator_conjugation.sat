@@ -1,0 +1,9 @@
+import modular.finite_oscillator_conjugation
+
+#axioms finlim.pull_product
+#axioms finlim.pull_identity
+#axioms finlim.pull_cancel
+#axioms finlim.pull_conjugate
+#axioms finlim.slide
+#axioms finlim.slide_action
+#axioms finlim.pull_fixed

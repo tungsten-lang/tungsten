@@ -1,0 +1,72 @@
+-- An explicit common denominator for the true tame and chosen Fourier coefficients.
+import modular.cm_tame_packet_denominator
+import modular.block_row_norms
+import number_theory.cm_prime_notation
+
++ ResidueRepresentatives.count_dvd_place_norm (R : ResidueRepresentatives) (d N p : ℕ) (ok : ctp.field_ok d N) (v : ℂ → ℝ) (pv : cpadic_place p v)
+    (cover : R.covers (cm_field d N) v) (sep : R.separated v) : R.count∣cplace_norm (cm_field d N) v
+  set E := cm_field d N with hE; have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf
+  have lat := cm_field.ccm_lattice_basis d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at lat
+  have divides := ResidueRepresentatives.count_dvd_scalar_index R E nf.1 p (euler_totient N) v pv cover sep N (zmod.is_unit N) (cm_gal_aut d N) (cm_lattice_basis d N) lat
+  have power := cpn.eq_pow_of_dvd p R.count pv.1 cover.pos (by intro l pl hit; by_contra ne; exact prime_not_dvd_pow l p (2*euler_totient N) pl (distinct_primes_not_dvd l p pl pv.1 ne) (dvd.trans_nat l R.count _ (by have lp := pl.1; omega) cover.pos hit divides))
+  have upper : R.count≤cnf_norm E p v
+    apply nfdv.inc_le E _ nf p v pv R.count; use R.rep; refine ⟨cover.integral,?_⟩; intro i j less jj
+    have small := nfres.sub_le p v pv (R.rep j) (R.rep i) 1 ((cover.integral j jj).2 p v pv) ((cover.integral i (by omega)).2 p v pv)
+    by_contra neq; have near : nfres.cong v (R.rep j) (R.rep i) := by unfold nfres.cong; linarith
+    have eq := sep j jj i (by omega) near; omega
+  rw [cplace_norm.eq E p v pv]; unfold cnf_norm at upper ⊢
+  have le : vp p R.count≤cnf_res_deg E p v
+    by_contra no; have hp := pv.1.1; have lt := pow_lt_pow_right.nat p (cnf_res_deg E p v) (vp p R.count) (by omega) (by omega)
+    rw [←power] at lt; omega
+  have hp := pv.1.1; have law := pow_dvd_pow_of_le p (vp p R.count) (cnf_res_deg E p v) (by omega) le; rw [←power] at law; exact law
+
++ prod_below.factor_witness (n : ℕ) (f g : ℕ → ℕ) (pos : ∀ i<n, 0<f i) (divides : ∀ i<n, (f i)∣(g i)) :
+    ∃ t : ℕ, prod_below n g=(prod_below n f)*t
+  induction n with hp hd k ih hp hd
+  · use 1
+  · obtain ⟨a,eq⟩ := ih (by intro i ii; exact hp i (by omega)) (by intro i ii; exact hd i (by omega))
+    obtain ⟨b,eb⟩ := (dvd.iff_exists (f k) (g k) (hp k (by omega))).mp (hd k (by omega))
+    use a*b; rw [succ_eq_add_one.nat,prod_below_succ,prod_below_succ,eq,eb]; ring
+
++ SplitPrincipalPlaces.joint_denominator_factor (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ) (B : DividedBlock)
+    (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (ok : ctp.field_ok d N) (chart : A.valid Q d N) (places : ∀ k<Q.count, cfin_place (Q.place k)) :
+    let m := (B.large+B.small)*B.columns in let g := prod_below V.count V.prime in let L := prod_below Q.count (fun k => cplace_norm (cm_field d N) (Q.place k)) in
+    ∃ t : ℕ, (g^m)*(L^(B.columns*B.columns))=(V.joint_packet Q A d N B piG psi).terms*t
+  set m := (B.large+B.small)*B.columns with hm; set r := B.columns with hr; set R := fun k => (A.residues k).count with hR
+  set L := fun k => cplace_norm (cm_field d N) (Q.place k) with hL; set b := r*r with hb
+  have div : ∀ k<Q.count, (R k)∣(L k) := by intro k kk; obtain ⟨p,pv⟩ := places k kk; rw [hR,hL]; exact ResidueRepresentatives.count_dvd_place_norm (A.residues k) d N p ok (Q.place k) pv (chart.covers k kk) (chart.separated k kk)
+  obtain ⟨a,eq⟩ := prod_below.factor_witness Q.count R L (by intro k kk; rw [hR]; exact (chart.covers k kk).pos) div
+  have size : (A.minor_frame Q d N B.columns).dim=(prod_below Q.count R)^b
+    have f := nfmk.product_repeated_radix R Q.count b; rw [hb,hr,hR] at f ⊢; exact f
+  have freq : V.frequency_count m=(prod_below V.count V.prime)^m := by unfold SplitPrincipalPlaces.frequency_count SplitPrincipalPlaces.frequency_radix; exact nfmk.product_repeated_radix V.prime V.count m
+  use a^b; rw [SplitPrincipalPlaces.joint_terms,size,←hr,←hm,freq,eq,mul_pow.nat]; ring
+
++ cpadic_place.clear_multiple (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (q d t : ℕ) (eq : q=d*t) (x : ℂ) (b : ℝ) (bound : w (complex.mul (ccm_box.den d) x)≤b) :
+    w (complex.mul (ccm_box.den q) x)≤b
+  have mul : ccm_box.den q=complex.mul (ccm_box.den t) (ccm_box.den d) := by rw [eq]; unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]; ring
+  rw [mul,complex.mul_assoc,cpadic_place.mul p w pw]; have small := cpadic_place.nat_le_one p w pw t
+  have s : w (ccm_box.den t)≤1 := small; have non := cpadic_place.nonneg p w pw (complex.mul (ccm_box.den d) x); nlinarith
+
++ TamePlaceList.prime_product_congr (A B : TamePlaceList) (E : ℂ → Prop) (field : csubfield E)
+    (a b : ℕ → ℕ) (listA : cplace_list E A.count A.place) (listB : cplace_list E B.count B.place)
+    (pa : ∀ k<A.count, cpadic_place (a k) (A.place k)) (pb : ∀ k<B.count, cpadic_place (b k) (B.place k))
+    (ab : ∀ i<A.count, B.supported E (A.place i)) (ba : ∀ j<B.count, A.supported E (B.place j)) :
+    prod_below A.count a=prod_below B.count b
+  set f := fun w => if A.supported E w then complex.of_real ((cplace_char w : ℕ):ℝ) else complex.one with hf
+  have law : ∀ v w : ℂ → ℝ, cfin_place v → cfin_place w → cnf_same E v w → f v=f w
+    intro v w fv fw same; have iff := TamePlaceList.support_congr A E v w same; rw [hf]; by_cases hit : A.supported E v
+    · rw [if_pos hit,if_pos (iff.mp hit)]; have eq := heuler.same_prime E field _ _ v w (cplace_char.spec v fv) (cplace_char.spec w fw) same; rw [eq]
+    · rw [if_neg hit,if_neg (by intro other; exact hit (iff.mpr other))]
+  have cover : ∀ v : ℂ → ℝ, f v≠complex.one → A.supported E v := by intro v ne; by_contra off; apply ne; rw [hf,if_neg off]
+  have row := nfdv.prod_lists E f law A.count A.place listA (by intro v fv ne; obtain ⟨i,ii,same⟩ := cover v ne; exact ⟨i,ii,cnf_same.symm E _ _ same⟩)
+    B.count B.place listB (by intro v fv ne; obtain ⟨i,ii,same⟩ := cover v ne; obtain ⟨j,jj,other⟩ := ab i ii; exact ⟨j,jj,cnf_same.symm E _ _ (cnf_same.trans E _ _ _ other same)⟩)
+  have left : ∀ i<A.count, f (A.place i)=complex.of_real ((a i : ℕ):ℝ) := by intro i ii; rw [hf,if_pos (by use i; exact ⟨ii,cnf_same.refl E _⟩),cplace_char.eq (a i) (A.place i) (pa i ii)]
+  have right : ∀ i<B.count, f (B.place i)=complex.of_real ((b i : ℕ):ℝ) := by intro i ii; rw [hf,if_pos (ba i ii),cplace_char.eq (b i) (B.place i) (pb i ii)]
+  rw [cprod_c.congr A.count (fun i => f (A.place i)) _ left,cprod_c.congr B.count (fun i => f (B.place i)) _ right,nfdv.cprod_nat A.count a,nfdv.cprod_nat B.count b] at row
+  exact (cast_inj.real _ _).mp (complex.of_real_inj _ _ row)
+
+#axioms ResidueRepresentatives.count_dvd_place_norm
+#axioms prod_below.factor_witness
+#axioms SplitPrincipalPlaces.joint_denominator_factor
+#axioms cpadic_place.clear_multiple
+#axioms TamePlaceList.prime_product_congr

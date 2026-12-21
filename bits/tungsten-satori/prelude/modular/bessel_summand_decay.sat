@@ -1,0 +1,35 @@
+-- The bounded compact response preserves the scalar decay rate.
+import modular.bessel_kernel_decay
+import modular.bessel_response_bound
+
++ LaplacePair.power_bound.product (P : LaplacePair α) (C : β → Prop) (j : β → α) (u v : β → ℂ)
+    (a : P.power_bound C j u) (M : ℝ) (bound : ∀ x, C x → complex.abs (v x)≤M) :
+    P.power_bound C j (fun x => complex.mul (u x) (v x))
+  obtain ⟨K,p,e⟩ := a
+  refine ⟨1+|K*M|,by linarith [abs_nonneg.real (K*M)],?_⟩
+  intro x c
+  have h := mul_le_mul.real _ _ _ _ (e x c) (bound x c) (complex.abs_nonneg (v x)) (le_of_lt.real _ _ p)
+  rw [complex.abs_mul]; linarith [le_abs_self.real (K*M)]
+
++ BesselGraphSum.response_bound (G : BesselGraphSum) (d k : ℕ) (N : ℝ)
+    (κ : ℕ → ℕ) (e : ℤ) (B : ℕ → ℕ → ℂ) (z : ℂ)
+    (basis : cmat.metric_basis (schur.dim (d+1) κ) (schur.weyl_gram (d+1) κ) B)
+    (dim : G.m=schur.dim (d+1) κ) (act : G.response=bgraph.response (d+1) k κ e B z)
+    (i : ℕ) (hi : i<G.m) (S : ℕ → ℕ → ℂ) (s : bframe.member d k N S) :
+    complex.abs (cmat.apply G.m (G.response S) G.v i)≤∑ j<G.m, complex.abs (G.v j)
+  rw [dim] at hi ⊢; rw [act]
+  exact bgraph.response.bound (d+1) k κ e B basis z S s.head G.v i hi
++ BesselGraphSum.term.power_bound (G : BesselGraphSum) (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (Y : ℕ → ℕ → ℂ) (v : cmat.is_unitary n (bframe.metric d k N) Y)
+    (rank : G.n=n) (kernel : G.kernel=K)
+    (κ : ℕ → ℕ) (e : ℤ) (B : ℕ → ℕ → ℂ) (z : ℂ)
+    (basis : cmat.metric_basis (schur.dim (d+1) κ) (schur.weyl_gram (d+1) κ) B)
+    (dim : G.m=schur.dim (d+1) κ) (act : G.response=bgraph.response (d+1) k κ e B z)
+    (i : ℕ) (hi : i<G.m) :
+    Q.power_bound (bframe.member d k N) (chsp.trunc n) (fun S => G.term Y S i)
+  have t := bframe.ambient.power_bound n d k a N p l K Q h W g size Y v
+  have b := BesselGraphSum.response_bound G d k N κ e B z basis dim act i hi
+  unfold BesselGraphSum.term; simp only [rank,kernel]
+  exact LaplacePair.power_bound.product Q (bframe.member d k N) (chsp.trunc n) (fun S => K (cmat.mul n S Y)) (fun S => cmat.apply G.m (G.response S) G.v i) t (∑ j<G.m, complex.abs (G.v j)) b

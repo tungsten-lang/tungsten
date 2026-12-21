@@ -1,0 +1,36 @@
+-- When two complementary rectangles vanish, the part of
+-- tr(D A) on the first b rows is tr(A D) on the first a.
+import modular.bessel_reflection
+
++ csum.shorter (k n : ℕ) (f : ℕ → ℂ) (le : k≤n) (z : ∀ i<n, k≤i → f i=complex.zero) :
+    csum n f=csum k f
+  rw [←csum.truncate k n le f]; apply csum.congr
+  intro i hi; by_cases a : i<k
+  · rw [if_pos a]
+  rw [if_neg a]; exact z i hi (by omega)
+
++ cmat.trace.cut (n a b : ℕ) (D A : ℕ → ℕ → ℂ) (ha : a≤n) (hb : b≤n)
+    (left : ∀ i<n, ∀ j<b, a≤i → A i j=complex.zero)
+    (right : ∀ i<a, ∀ j<n, b≤j → D j i=complex.zero) :
+    csum b (fun j => cmat.mul n D A j j)=csum a (fun i => cmat.mul n A D i i)
+  have u : (fun j => csum a (fun i => complex.mul (D j i) (A i j)))=(fun j => cmat.mul a D A j j) := by funext j; unfold cmat.mul; trivial
+  have e : csum b (fun j => cmat.mul n D A j j)=csum b (fun j => cmat.mul a D A j j)
+    apply csum.congr; intro j hj; unfold cmat.mul; apply csum.shorter a n _ ha
+    intro i hi t; rw [left i hi j hj t]; ring
+  rw [e,←u,csum.swap b a (fun j i => complex.mul (D j i) (A i j))]
+  apply csum.congr; intro i hi
+  have y : cmat.mul n A D i i=csum b (fun j => complex.mul (A i j) (D j i))
+    unfold cmat.mul; apply csum.shorter b n _ hb
+    intro j hj t; rw [right i hi j hj t]; ring
+  rw [y]; apply csum.congr; intro j hj; ring
+
++ cmat.trace.string (k : ℕ) (D A : ℕ → ℕ → ℂ)
+    (left : ∀ i<2*k+2, ∀ j<k+2, k+1≤i → A i j=complex.zero)
+    (right : ∀ i<k+1, ∀ j<2*k+2, k+2≤j → D j i=complex.zero) :
+    cmat.trace (2*k+2) (cmat.mul (2*k+2) D A)=
+    complex.add (csum (k+1) (fun i => cmat.mul (2*k+2) A D i i))
+      (csum k (fun r => cmat.mul (2*k+2) D A (k+2+r) (k+2+r)))
+  have e := cmat.trace.cut (2*k+2) (k+1) (k+2) D A (by omega) (by omega) left right
+  have g := csum.split_add (k+2) k (fun j => cmat.mul (2*k+2) D A j j)
+  have u : k+2+k=2*k+2 := by omega
+  rw [u,e] at g; exact g

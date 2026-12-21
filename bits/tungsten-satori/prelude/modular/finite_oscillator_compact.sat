@@ -1,0 +1,109 @@
+-- A compact Weil operator transports vacuum coordinates exactly.
+import modular.finite_oscillator_translations
+import modular.cm_hom_weil_pair
+import modular.cm_weil_cocycle_trivial
+
+-> finlim.pull (N0 d s m : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) : ℂ :=
+  L (cwfc.Om d (cm_N1 N0 s) m g (cwop.act_scalar N0 d s m g) f)
+
++ finlim.pull_linear (N0 d s m : ℕ) (par : cm_params N0 d) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) m g)
+    (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : finlim.linear d (cm_N1 N0 s) m L) :
+    finlim.linear d (cm_N1 N0 s) m (finlim.pull N0 d s m g L)
+  have e : finlim.pull N0 d s m g L=(fun f => L (cwfc.Om d (cm_N1 N0 s) m g (cwop.act_scalar N0 d s m g) f))
+    funext f; rfl
+  rw [e]; exact finlim.linear.comp _ _ _ _ l _ _ (cwfc.Om_op N0 d s m par g ok.1 ok.2 (cwop.act_scalar N0 d s m g))
+
++ finlim.vac_compact (N0 d s m : ℕ) (par : cm_params N0 d) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) m g)
+    (compact : ∀ w, cfin_place w → cmat.is_val_gl w m (g w)) (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d (cm_N1 N0 s) m z) :
+    let N := cm_N1 N0 s in
+    cwfc.Om d N m g (cwop.act_scalar N0 d s m g) (cm_adelic.vacuum d N m) z=cm_adelic.vacuum d N m z
+  have v := cwfc.fin_vac d _ m (ctf.field_ok_of_params N0 d s par)
+  have t := cwop.sources_vac_compact N0 d s m par g ok.1 compact
+  rw [cwfc.act_compact N0 d s m par g ok.1 ok.2 compact,cwfc.Om_eq N0 d s m par g ok.1 ok.2 complex.one _ v _ _ t z rz]
+  rw [cwop.omega_vac_compact N0 d s m par g ok.1 compact ok.2 complex.one z rz,complex.one_mul]
+
++ finlim.pull_atom (N0 d s m : ℕ) (par : cm_params N0 d) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) m g)
+    (compact : ∀ w, cfin_place w → cmat.is_val_gl w m (g w))
+    (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : finlim.linear d (cm_N1 N0 s) m L)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) m x) :
+    let N := cm_N1 N0 s in
+    finlim.pull N0 d s m g L (finlim.atom d N m (clus.mv m g x))=L (finlim.atom d N m x)
+  have field := ctf.field_ok_of_params N0 d s par
+  have op := cwfc.Om_op N0 d s m par g ok.1 ok.2 (cwop.act_scalar N0 d s m g)
+  have pl := finlim.pull_linear N0 d s m par g ok L l
+  rw [finlim.atom_value _ _ _ _ pl _ (op.rep x rx),finlim.atom_value _ _ _ _ l x rx,clus.semichar_mv d _ m g ok.1 x]
+  have h : finlim.pull N0 d s m g L (cm_adelic.vacuum_translate d (cm_N1 N0 s) m (clus.mv m g x))=L (cm_adelic.vacuum_translate d (cm_N1 N0 s) m x)
+    unfold finlim.pull
+    apply l.add.congr _ _ (op.fin _ (cwfc.fin_translate _ _ _ _ (op.rep x rx))) (cwfc.fin_translate _ _ _ x rx)
+    intro y ry
+    have v := cwfc.fin_vac d _ m field
+    have r : ∀ a, cm_adelic.vacuum_translate d (cm_N1 N0 s) m a=cm_adelic.heisenberg d (cm_N1 N0 s) m a (cm_adelic.vacuum d (cm_N1 N0 s) m)
+      intro a; funext t; rfl
+    rw [r,r,op.heis _ v x rx y ry,ccpa.heis_apply d _ m x,finlim.vac_compact N0 d s m par g ok compact _ (csdr.rep_pt_shift d _ m field y x ry rx),ccpa.heis_apply]
+  rw [h]
+
+-- To test invariance it suffices to displace active vacuum
+-- coordinates orthogonally, after an integral adjustment.
+-> finlim.displaces (d N m k : ℕ) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : Prop :=
+  ∀ t, csdr.rep_pt d N m t → L (finlim.atom d N m t)≠complex.zero →
+    ∃ x h z, csdr.rep_pt d N m x ∧ csdr.rep_pt d N m h ∧ cm_adelic.integral_at cfin_place m h ∧
+      t=cm_adelic.shift h x ∧ csdr.rep_pt d N k z ∧
+      (∀ n, finlim.orthogonal m (clus.mv k (K n) z) x) ∧
+      (∀ n w, cfin_place w → ∀ i<m, cm_adelic.shift (clus.mv k (K n) z) x w i=clus.mv m g x w i)
+
++ finlim.pull_inverse (N0 d s m : ℕ) (par : cm_params N0 d)
+    (g b : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) m g) (bo : cwct.ok d (cm_N1 N0 s) m b)
+    (compact : ∀ w, cfin_place w → cmat.is_val_gl w m (g w))
+    (right : ∀ w, cmat.eq_on m (frame_ring.prod m g b w) cmat.id)
+    (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : finlim.linear d (cm_N1 N0 s) m L)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) m x) :
+    let N := cm_N1 N0 s in
+    finlim.pull N0 d s m g L (finlim.atom d N m x)=L (finlim.atom d N m (clus.mv m b x))
+  have field := ctf.field_ok_of_params N0 d s par
+  have rb := ccpa.rep_mv d _ m field b bo.2 x rx
+  have e := finlim.pull_atom N0 d s m par g ok compact L l _ rb
+  have eq : finlim.atom d (cm_N1 N0 s) m (clus.mv m g (clus.mv m b x))=finlim.atom d (cm_N1 N0 s) m x
+    unfold finlim.atom; apply ctd.fin_heis.center_congr_finite
+    intro w fw i hi; exact ccpa.mv_mv m g b x w (right w) i hi
+  rw [eq] at e; exact e
+
++ finlim.displaces.active (N0 d s m k : ℕ) (par : cm_params N0 d)
+    (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (iso : finlim.null_gram d (cm_N1 N0 s) m k K)
+    (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (f : finlim.fixed_form d (cm_N1 N0 s) m k K L)
+    (g b : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) m g) (bo : cwct.ok d (cm_N1 N0 s) m b)
+    (compact : ∀ w, cfin_place w → cmat.is_val_gl w m (g w))
+    (right : ∀ w, cmat.eq_on m (frame_ring.prod m g b w) cmat.id)
+    (a : finlim.displaces d (cm_N1 N0 s) m k K L b)
+    (t : ((ℂ → ℝ) → ℕ → ℂ)) (rt : csdr.rep_pt d (cm_N1 N0 s) m t)
+    (nz : L (finlim.atom d (cm_N1 N0 s) m t)≠complex.zero) :
+    let N := cm_N1 N0 s in
+    finlim.pull N0 d s m g L (finlim.atom d N m t)=L (finlim.atom d N m t)
+  obtain ⟨x,h,z,rx,rh,ih,e,rz,off,mv⟩ := a t rt nz
+  have field := ctf.field_ok_of_params N0 d s par
+  have rb := ccpa.rep_mv d _ m field b bo.2 x rx
+  rw [e]
+  apply finlim.recenter N0 d s m par x h rx rh ih _ _ (finlim.pull_linear N0 d s m par g ok L f.lin) f.lin
+  rw [finlim.pull_inverse N0 d s m par g b ok bo compact right L f.lin x rx]
+  exact finlim.atom_move d _ m k field K iso L f x _ rx rb z rz off mv
+
++ finlim.fixed_compact (N0 d s m k : ℕ) (par : cm_params N0 d)
+    (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (iso : finlim.null_gram d (cm_N1 N0 s) m k K)
+    (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (f : finlim.fixed_form d (cm_N1 N0 s) m k K L)
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) m g) (compact : ∀ w, cfin_place w → cmat.is_val_gl w m (g w))
+    (a : finlim.displaces d (cm_N1 N0 s) m k K L (ccpa.ginv g))
+    (b : finlim.displaces d (cm_N1 N0 s) m k K L g) :
+    ∀ F, cwfc.fin d (cm_N1 N0 s) m F → finlim.pull N0 d s m g L F=L F
+  have field := ctf.field_ok_of_params N0 d s par
+  have bo : cwct.ok d (cm_N1 N0 s) m (ccpa.ginv g) := ⟨cwfc.ginv_unitary m g ok.1,ccpa.ginv_rep d _ m field g ok.2⟩
+  have bc : ∀ w, cfin_place w → cmat.is_val_gl w m (ccpa.ginv g w)
+    intro w fw; exact chwp.ginv_gl m g ok.1 w (compact w fw)
+  apply finlim.linear.ext _ _ _ _ L (finlim.pull_linear N0 d s m par g ok L f.lin) f.lin
+  intro t rt
+  by_cases z : L (finlim.atom d (cm_N1 N0 s) m t)=complex.zero
+  · have rb := ccpa.rep_mv d _ m field _ bo.2 t rt
+    rw [finlim.pull_inverse N0 d s m par g _ ok bo compact (cwfc.ginv_right m g ok.1) L f.lin t rt,z]
+    by_contra ne
+    have e := finlim.displaces.active N0 d s m k par K iso L f _ g bo ok bc (ccpa.ginv_left m g ok.1) b _ rb ne
+    rw [finlim.pull_atom N0 d s m par _ bo bc L f.lin t rt,z] at e
+    exact ne e.symm
+  exact finlim.displaces.active N0 d s m k par K iso L f g _ ok bo compact (cwfc.ginv_right m g ok.1) a t rt z

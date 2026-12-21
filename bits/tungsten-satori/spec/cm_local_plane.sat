@@ -1,0 +1,15 @@
+import modular.cm_local_plane
+
+#axioms cm_plane.trace
+#axioms cm_plane.reflect
+#axioms cm_plane.inverse
+#axioms cm_plane.forward
+#axioms cm_plane.pair
+#axioms cm_plane.left
+#axioms cm_plane.right
+#axioms cm_plane.error
+#axioms cm_plane.local_pair
+#axioms cm_plane.t_integral
+#axioms cm_plane.integral
+#axioms cm_plane.tail
+#axioms cm_plane.at_precision

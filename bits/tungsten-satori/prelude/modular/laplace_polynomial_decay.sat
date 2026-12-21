@@ -1,0 +1,48 @@
+-- One extra power of decay makes the part above any
+-- positive multiple of the majorant bounded.
+import modular.uniform_window_transport
+
+-> LaplacePair.power_bound (P : LaplacePair α) (C : β → Prop) (j : β → α) (u : β → ℂ) : Prop :=
+  ∃ K : ℝ, 0<K ∧ ∀ x, C x → complex.abs (u x)*((P.both j).size x)^(8*P.N+1)≤K
+
++ LaplacePair.power_bound.localized (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (b : 2400≤P.beta) (cl : ∀ x y, C x → C y → C (move x y))
+    (norm : ∀ a, P.decay a*cmat.radius (P.d+P.r) (P.j a)=2*sqrt ((P.d+P.r : ℕ) : ℝ))
+    (u : β → ℂ) (a : P.power_bound C j u) :
+    P.localized C j u
+  obtain ⟨K,k,e⟩ := a
+  obtain ⟨R,H,avg,w⟩ := h.average
+  intro δ d; refine ⟨K/δ,div_pos.real K δ k d,?_⟩
+  intro x c hit
+  have z : 1≤P.decay (j x)*(P.both j).size x
+    have r := norm (j x)
+    have l := mul_nonneg.real _ _ (h.hg (j x)) (cmat.radius.nn P.m (P.second j x))
+    unfold LaplacePair.both; rw [fcoord.together.size]; unfold LaplacePair.first
+    linarith [(fcoord.root _ avg.dim).1]
+  have low := one_le_pow.real _ (8*P.N) z
+  rw [mul_pow.real] at low
+  have nn := LaplacePair.geometry.size_nn P j x
+  have p := mul_le_mul_of_nonneg_left.real _ _ δ low (le_of_lt.real _ _ d)
+  have q := mul_le_mul_of_nonneg_right.real _ _ _ p nn
+  unfold LaplacePair.majorant at hit
+  have r := mul_le_mul_of_nonneg_right.real _ _ _ (le_of_lt.real _ _ hit) (pow_nonneg.real _ (8*P.N+1) nn)
+  have s := e x c
+  rw [pow_succ_left.real] at r s
+  apply (le_div_iff.real _ _ _ d).mpr; linarith
++ LaplacePair.power_bound.translate (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (cl : ∀ x y, C x → C y → C (move x y)) (X : β) (cx : C X)
+    (u v : β → ℂ) (a : P.power_bound C j u) (eq : ∀ x, C x → v x=u (move X x)) :
+    P.power_bound C j v
+  obtain ⟨K,p,e⟩ := a
+  have z := pow_nonneg.real _ (8*P.N+1) (LaplacePair.geometry.size_nn P j X)
+  refine ⟨1+K*((P.both j).size X)^(8*P.N+1),?_,?_⟩
+  · linarith [mul_nonneg.real K _ (by linarith) z]
+  intro x c
+  have w := LaplacePair.geometry.size_back P l l2 C j move h g X x cx c
+  have t := pow_le_pow_left.real _ _ (8*P.N+1) (LaplacePair.geometry.size_nn P j x) w
+  rw [mul_pow.real] at t
+  have b := mul_le_mul_of_nonneg_left.real _ _ _ t (complex.abs_nonneg (u (move X x)))
+  have r := mul_le_mul_of_nonneg_right.real _ _ _ (e _ (cl X x cx c)) z
+  rw [eq x c]; linarith

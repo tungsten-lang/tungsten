@@ -1,0 +1,116 @@
+-- Column actions on rectangular matrices in row-major order.
+import modular.finite_arrow_representations
+import modular.compact_block_identity
+import modular.finite_rectangular_blocks
+import modular.finite_unitary_intertwiner
+
++ cwct.columns.entry (m r : ℕ) (rp : 0<r) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (i : ℕ) (hi : i<m*r) :
+    clus.mv (m*r) (cwct.columns r A) x w i=
+      csum r (fun k => complex.mul (complex.conj (A (cm_conj_place w) (i%r) k)) (x w (r*(i/r)+k)))
+  have row := (div_lt_iff_lt_mul.nat i m r rp).mpr hi
+  unfold clus.mv; rw [csum.split_mul]
+  rw [←csum.single m (i/r) (fun j => csum r (fun k => complex.mul (complex.conj (A (cm_conj_place w) (i%r) k)) (x w (r*j+k)))) row]
+  apply csum.congr; intro j hj
+  by_cases same : j=i/r
+  · rw [if_pos same]
+    apply csum.congr; intro k hk
+    have h := div_mod_unique.nat (r*j+k) r j k (by ring) hk
+    unfold cwct.columns cm_adelic.hom_action cmat.kronecker cmat.id
+    rw [←h.1,←h.2,if_pos same.symm,complex.one_mul]
+    unfold cmat.transpose; rw [ccpa.ginv_eq]; rfl
+  · rw [if_neg same]
+    apply csum.zero_of_all_zero; intro k hk
+    have h := div_mod_unique.nat (r*j+k) r j k (by ring) hk
+    unfold cwct.columns cm_adelic.hom_action cmat.kronecker cmat.id
+    have ne : ¬i/r=j := by omega
+    rw [←h.1,if_neg ne,complex.zero_mul,complex.zero_mul]
+
++ cwct.columns.split (p r : ℕ) (rp : 0<r) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) :
+    cwct.columns r g=cwct.blocks (p*r) (cwct.columns r g) (cwct.columns r g)
+  have h := cm_adelic.hom_action.block_diag_target p r rp (fun _ => cmat.id) (fun _ => cmat.id) (ccpa.ginv g)
+  rw [cmat.block_identity] at h
+  exact h
+
++ cwct.columns.kron (r : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) :
+    cwct.columns r g w=cmat.kron_rect r r cmat.id (cmat.transpose (ccpa.ginv g w))
+  rfl
+
++ cwct.columns.intertwine (p m b r : ℕ) (bp : 0<b) (rp : 0<r) (A B C H : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ))
+    (w : ℂ → ℝ) (eq : ∀ i<b, ∀ j<r,
+      cmat.mul b (cmat.transpose (ccpa.ginv A w)) (H w) i j=cmat.mul r (H w) (cmat.transpose (ccpa.ginv C w)) i j)
+    (i : ℕ) (hi : i<p*b) :
+    let T := (fun v => cmat.kron_rect b r (B v) (H v)) in
+    clus.mv (p*b) (cwct.columns b A) (clus.mv (m*r) T x) w i=
+      clus.mv (m*r) T (clus.mv (m*r) (cwct.columns r C) x) w i
+  rw [fher.mv_mul,fher.mv_mul]; unfold clus.mv; apply csum.congr; intro j hj
+  unfold frame_ring.prod
+  rw [cwct.columns.kron,cwct.columns.kron,cmat.kron_rect_mul p b b r bp,cmat.kron_rect_mul m b r r rp]
+  unfold cmat.kron_rect
+  rw [cmat.mul_id_left p _ _ _ ((div_lt_iff_lt_mul.nat i p b bp).mpr hi),cmat.mul_id_right m _ _ _ ((div_lt_iff_lt_mul.nat j m r rp).mpr hj),eq (i%b) (mod_lt.nat i b bp) (j%r) (mod_lt.nat j r rp)]
+
+-- The contragredient of a change of frame acts on columns.
++ cwct.columns.frame (n : ℕ) (Z L R G : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (z : cm_adelic.left_unitary n Z) (g : cm_adelic.left_unitary n G)
+    (w : ℂ → ℝ) (inv : cmat.eq_on n (frame_ring.prod n R L w) cmat.id)
+    (eq : cmat.eq_on n (frame_ring.prod n Z L w) (frame_ring.prod n L G w)) :
+    cmat.eq_on n (cmat.mul n (cmat.transpose (ccpa.ginv Z w)) (cmat.transpose (R w)))
+      (cmat.mul n (cmat.transpose (R w)) (cmat.transpose (ccpa.ginv G w)))
+  have h := cmat.inverse_intertwine n (Z w) (L w) (R w) (G w) inv eq
+  have k := cmat.intertwine_inverses n (ccpa.ginv G w) (R w) (ccpa.ginv Z w) (G w) (Z w) (ccpa.ginv_left n G g w) (cwfc.ginv_right n Z z w) (by intro i hi j hj; exact (h i hi j hj).symm)
+  intro i hi j hj
+  rw [←cmat.transpose_mul,←cmat.transpose_mul]
+  exact (k j hj i hi).symm
+
++ cmat.rect_sum.intertwine_first (p q a l : ℕ) (L M Z G : ℕ → ℕ → ℂ)
+    (eq : ∀ i<p, ∀ j<a, cmat.mul p Z L i j=cmat.mul a L G i j)
+    (i j : ℕ) (hi : i<p+q) (hj : j<a+l) :
+    cmat.mul (p+q) (cmat.block_diag p Z cmat.id) (cmat.rect_sum p a L M) i j=
+    cmat.mul (a+l) (cmat.rect_sum p a L M) (cmat.block_diag a G cmat.id) i j
+  rw [cmat.rect_sum.square,cmat.rect_sum.square,cmat.rect_sum.mul,cmat.rect_sum.mul]
+  unfold cmat.rect_sum
+  by_cases top : i<p
+  · rw [if_pos top,if_pos top]
+    by_cases first : j<a
+    · rw [if_pos first,if_pos first,eq i top j first]
+    · rw [if_neg first,if_neg first]
+  · rw [if_neg top,if_neg top]
+    by_cases first : j<a
+    · rw [if_pos first,if_pos first]
+    · rw [if_neg first,if_neg first,cmat.mul_id_left q _ (i-p) (j-a) (by omega),cmat.mul_id_right l _ (i-p) (j-a) (by omega)]
+
++ cwct.columns.block_inverse (a : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) :
+    cmat.transpose (ccpa.ginv (cwct.blocks a g (fun _ => cmat.id)) w)=
+      cmat.block_diag a (cmat.transpose (ccpa.ginv g w)) cmat.id
+  have h : cmat.transpose cmat.id=cmat.id
+    funext i; funext j; exact cmat.id_symm i j
+  rw [cwct.blocks.inverse]; unfold cwct.blocks
+  rw [cmat.block_diag_transpose,h]
+
++ cwct.columns.inverse (r : ℕ) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) :
+    ccpa.ginv (cwct.columns r A)=cwct.columns r (ccpa.ginv A)
+  funext w; funext i; funext j
+  rw [ccpa.ginv_eq]; unfold cmat.adj cwct.columns cm_adelic.hom_action cmat.kronecker cmat.transpose
+  rw [complex.conj_mul,ccpa.ginv_eq (ccpa.ginv A)]
+  have e := cmat.adj_id (i/r) (j/r)
+  unfold cmat.adj at e; rw [e]; rfl
+
++ cwct.columns.block (m r s : ℕ) (rp : 0<r+s) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ))
+    (w : ℂ → ℝ) (i : ℕ) (hi : i<m*(r+s)) :
+    clus.mv (m*(r+s)) (cwct.columns (r+s) (cwct.blocks r A (fun _ => cmat.id))) x w i=
+      if i%(r+s)<r then
+        csum r (fun j => complex.mul (cmat.transpose (ccpa.ginv A w) (i%(r+s)) j) (x w ((r+s)*(i/(r+s))+j)))
+      else x w i
+  set y := (fun v j => x v ((r+s)*(i/(r+s))+j)) with ey
+  set B := (fun v => cmat.transpose (ccpa.ginv A v)) with eb
+  have h : clus.mv (m*(r+s)) (cwct.columns (r+s) (cwct.blocks r A (fun _ => cmat.id))) x w i=
+      clus.mv (r+s) (cwct.blocks r B (fun _ => cmat.id)) y w (i%(r+s))
+    rw [cwct.columns.entry m (r+s) rp _ _ w i hi]
+    unfold clus.mv; apply csum.congr; intro j hj
+    rw [ey,eb]; unfold cwct.blocks
+    rw [←cwct.columns.block_inverse r A w]; unfold cmat.transpose; rw [ccpa.ginv_eq]; rfl
+  rw [h]
+  by_cases first : i%(r+s)<r
+  · rw [if_pos first,cwct.blocks.first r s _ _ _ w _ first,ey,eb]; unfold clus.mv; trivial
+  rw [if_neg first,cwct.blocks.fixed_tail r s _ _ w _ (by omega) (mod_lt.nat i (r+s) rp),ey]
+  have k : (r+s)*(i/(r+s))+i%(r+s)=i := by nlinarith [div_add_mod.nat i (r+s)]
+  rw [k]

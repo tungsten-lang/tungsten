@@ -1,0 +1,238 @@
+-- Evaluate a tame U(1) character on represented finite norm-one ideles.
+import modular.finite_unitary_determinant
+import number_theory.u1_residue_lift
+import number_theory.hecke_principal
+
++ cm_finite_norm_one.lift (E : ℂ → Prop) (rank p : ℕ) (nf : cnf E rank) (closed : ∀ z : ℂ, E z → E (complex.conj z))
+    (u : (ℂ → ℝ) → ℂ) (valid : cm_finite_norm_one E u) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    ∃ a : ℂ, cu1 E a ∧ cu1_local.near w a (u w)
+  have fw : cfin_place w := ⟨p,pw⟩
+  have pt := cm_finite_norm_one.local_pair E u valid w fw
+  by_cases fixed : cnf_same E w (cplace_conj w)
+  · obtain ⟨Y,fam,eq⟩ := valid.represented
+    have same : u w=u (cplace_conj w)
+      rw [eq w fw,eq (cplace_conj w) (cplace_conj.fin w fw)]; exact fam.coherent w (cplace_conj w) fixed
+    have norm := valid.norm w fw; rw [←same] at norm
+    exact ⟨u w,⟨pt.1,norm⟩,cu1_local.near.refl p w pw (u w) pt.2.1⟩
+  · exact cu1_local.lift_split E rank p nf closed w pw fixed (u w) pt.1 pt.2.1
+
+private + u1_lift_same (E : ℂ → Prop) (field : csubfield E) (u : (ℂ → ℝ) → ℂ) (valid : cm_finite_norm_one E u)
+    (v w : ℂ → ℝ) (fv : cfin_place v) (fw : cfin_place w) (same : cnf_same E v w)
+    (a : ℂ) (ea : cu1 E a) (near : cu1_local.near v a (u v)) :
+    cu1_local.near w a (u w)
+  obtain ⟨Y,fam,eq⟩ := valid.represented
+  have uw : u v=u w := by rw [eq v fv,eq w fw]; exact fam.coherent v w same
+  have mem := cm_finite_norm_one.local_pair E u valid v fv
+  have sub := csubring.sub_mem E field.1 a (u v) ea.1 mem.1
+  unfold cu1_local.near at near ⊢
+  rw [←uw,←same _ sub,←same _ mem.1]; exact near
+
++ cm_finite_norm_one.lift_rel (E : ℂ → Prop) (field : csubfield E) (u : (ℂ → ℝ) → ℂ) (valid : cm_finite_norm_one E u)
+    (v w : ℂ → ℝ) (fv : cfin_place v) (fw : cfin_place w) (same : cplace_rel E v w)
+    (a : ℂ) (ea : cu1 E a) (near : cu1_local.near v a (u v)) :
+    cu1_local.near w a (u w)
+  unfold cplace_rel at same; cases same with direct bar
+  · exact u1_lift_same E field u valid v w fv fw direct a ea near
+  · obtain ⟨p,pw⟩ := fw
+    have fw : cfin_place w := ⟨p,pw⟩
+    set z := cplace_conj w with hz
+    have fz : cfin_place z := by rw [hz]; exact cplace_conj.fin w fw
+    have move := u1_lift_same E field u valid v z fv fz bar a ea near
+    have vz := (cm_finite_norm_one.local_pair E u valid z fz).2.1
+    have wlaw := (cm_finite_norm_one.local_pair E u valid w fw).2.2
+    rw [←hz] at wlaw
+    have ir := cu1_local.near.conj_inv p w pw a (u z) (cu1.ne_zero E a ea) vz (by rw [←hz]; exact move)
+    have ar : complex.conj (complex.inv a)=a := by rw [cu1.inv_eq_conj E a ea,complex.conj_conj]
+    have uz := (cm_finite_norm_one.local_pair E u valid w fw).2.1
+    have ur : complex.conj (complex.inv (u z))=u w
+      rw [wlaw,←complex.conj_inv (complex.inv (u w)) (complex.inv_ne_zero (u w) uz),complex.conj_conj,complex.inv_inv (u w) uz]
+    rw [ar,ur] at ir; exact ir
+
++ cu1_local.eval.same (E : ℂ → Prop) (rank r : ℕ) (nf : cnf E rank) (closed : ∀ z : ℂ, E z → E (complex.conj z))
+    (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 E r J phi e C nu psi) (u : (ℂ → ℝ) → ℂ) (valid : cm_finite_norm_one E u)
+    (v w : ℂ → ℝ) (fv : cfin_place v) (fw : cfin_place w) (same : cplace_rel E v w) :
+    cu1_local.eval E nu v (u v)=cu1_local.eval E nu w (u w)
+  obtain ⟨l,pv⟩ := fv; obtain ⟨p,pw⟩ := fw
+  obtain ⟨a,ea,near⟩ := cm_finite_norm_one.lift E rank l nf closed u valid v pv
+  have other := cm_finite_norm_one.lift_rel E nf.1 u valid v w ⟨l,pv⟩ ⟨p,pw⟩ same a ea near
+  rw [cu1_local.eval.of_lift E nf.1 r l J phi e C nu psi char v pv (u v) a ea near,
+    cu1_local.eval.of_lift E nf.1 r p J phi e C nu psi char w pw (u w) a ea other]
+  exact char.nu_same v w ⟨l,pv⟩ ⟨p,pw⟩ same a ea
+
++ cu1_local.eval.unit (E : ℂ → Prop) (rank r p : ℕ) (nf : cnf E rank) (closed : ∀ z : ℂ, E z → E (complex.conj z))
+    (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 E r J phi e C nu psi) (u : (ℂ → ℝ) → ℂ) (valid : cm_finite_norm_one E u)
+    (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    let z := cu1_local.eval E nu w (u w) in complex.mul z (complex.conj z)=complex.one
+  obtain ⟨a,ea,near⟩ := cm_finite_norm_one.lift E rank p nf closed u valid w pw
+  rw [cu1_local.eval.of_lift E nf.1 r p J phi e C nu psi char w pw (u w) a ea near]
+  exact char.nu_unit w ⟨p,pw⟩ a ea
+
++ cu1_local.eval.unram_unit (E : ℂ → Prop) (rank r p : ℕ) (nf : cnf E rank) (closed : ∀ z : ℂ, E z → E (complex.conj z))
+    (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 E r J phi e C nu psi) (u : (ℂ → ℝ) → ℂ) (valid : cm_finite_norm_one E u)
+    (w : ℂ → ℝ) (pw : cpadic_place p w) (off : ¬C w) (offc : ¬C (cplace_conj w)) (unit : w (u w)=1) :
+    cu1_local.eval E nu w (u w)=complex.one
+  obtain ⟨a,ea,near⟩ := cm_finite_norm_one.lift E rank p nf closed u valid w pw
+  rw [cu1_local.eval.of_lift E nf.1 r p J phi e C nu psi char w pw (u w) a ea near]
+  have value := cu1_local.near.value p w pw a (u w) near; rw [unit] at value
+  exact checke_u1.unram_unit E r J phi e C nu psi char p w pw off offc a ea value
+
+#axioms cm_finite_norm_one.lift
+#axioms cm_finite_norm_one.lift_rel
+#axioms cu1_local.eval.same
+#axioms cu1_local.eval.unit
+#axioms cu1_local.eval.unram_unit
+
+
+-> cu1_finite.cover (E : ℂ → Prop) (C : (ℂ → ℝ) → Prop) (u : (ℂ → ℝ) → ℂ) (L : ℕ × (ℕ → ℂ → ℝ)) : Prop :=
+  cplace_family E L.1 L.2 ∧ ∀ w : ℂ → ℝ, cfin_place w → (C w ∨ w (u w)≠1) → ∃ j<L.1, cplace_rel E w (L.2 j)
+
+-> cu1_finite.eval (E : ℂ → Prop) (C : (ℂ → ℝ) → Prop) (nu : (ℂ → ℝ) → ℂ → ℂ) (u : (ℂ → ℝ) → ℂ) : ℂ :=
+  let L := choice (cu1_finite.cover E C u) in cprod_c L.1 (fun j => cu1_local.eval E nu (L.2 j) (u (L.2 j)))
+
++ cu1_finite.cover.exists (d N r : ℕ) (F : ctp.field_ok d N) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (u : (ℂ → ℝ) → ℂ) :
+    let E := cm_field d N in checke_u1 E r J phi e C nu psi → cm_finite_norm_one E u →
+    ∃ L : ℕ × (ℕ → ℂ → ℝ), cu1_finite.cover E C u L
+  set E := cm_field d N with hE; intro char valid
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd; rw [←hE] at nf
+  have closed := cm_field.conj_closed d N F.prime F.d4 F.N1_pos F.not_dvd; rw [←hE] at closed
+  have data := cm_field.norm_data d N F.prime F.d4 F.N1_pos F.not_dvd; rw [←hE] at data
+  obtain ⟨B,units⟩ := valid.units_above
+  obtain ⟨M0,pr,x,xf,covers⟩ := cnf.places_below E (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) data B
+  obtain ⟨R0,y0,cy0⟩ := char.C_fin
+  obtain ⟨R,y,ly,ry,cy⟩ := hexist.clist E R0 y0 C cy0
+  set w0 := hpr.cat M0 x y with hw0
+  have fin : ∀ j<M0+R, cfin_place (w0 j)
+    intro j jj; rw [hw0]; unfold hpr.cat
+    by_cases first : j<M0
+    · rw [if_pos first]; exact ⟨pr j,xf j first⟩
+    · rw [if_neg first]; exact ly.1 _ (by omega)
+  obtain ⟨M,w,family,back,fw⟩ := hpr.dedup E closed w0 (M0+R) fin
+  have cov : ∀ z : ℂ → ℝ, cfin_place z → (C z ∨ z (u z)≠1) → ∃ j<M, cplace_rel E z (w j)
+    intro z fz either
+    have prior : ∃ j<M0+R, cnf_same E z (w0 j)
+      cases either with ram nonunit
+      · obtain ⟨j,jj,eq⟩ := cy z fz ram
+        use M0+j; refine ⟨by omega,?_⟩; rw [hw0]; unfold hpr.cat; rw [if_neg (by omega)]
+        have t : M0+j-M0=j := by omega
+        rw [t]; exact eq
+      · obtain ⟨p,pw⟩ := fz
+        have bound : p≤B := by by_contra bad; exact nonunit (units p z pw (by omega))
+        obtain ⟨j,jj,eq⟩ := covers p z bound pw
+        use j; refine ⟨by omega,?_⟩; rw [hw0]; unfold hpr.cat; rw [if_pos jj]; exact eq
+    obtain ⟨i,ii,eq⟩ := prior; obtain ⟨j,jj,same⟩ := fw i ii
+    exact ⟨j,jj,hexist.rel.trans E closed z (w0 i) (w j) (by unfold cplace_rel; left; exact eq) same⟩
+  exact ⟨(M,w),family,cov⟩
+
+private + u1_product_lists (E : ℂ → Prop) (closed : ∀ z : ℂ, E z → E (complex.conj z)) (f : (ℂ → ℝ) → ℂ)
+    (compat : ∀ v w : ℂ → ℝ, cfin_place v → cfin_place w → cplace_rel E v w → f v=f w)
+    (M : ℕ) (w : ℕ → ℂ → ℝ) (fam : cplace_family E M w)
+    (cov : ∀ z : ℂ → ℝ, cfin_place z → f z≠complex.one → ∃ j<M, cplace_rel E z (w j))
+    (K : ℕ) (v : ℕ → ℂ → ℝ) (alt : cplace_family E K v)
+    (other : ∀ z : ℂ → ℝ, cfin_place z → f z≠complex.one → ∃ j<K, cplace_rel E z (v j)) :
+    cprod_c M (fun j => f (w j))=cprod_c K (fun j => f (v j))
+  have symm : ∀ a b : ℂ → ℝ, cfin_place a → cfin_place b → cplace_rel E a b → cplace_rel E b a
+    intro a b fa fb rel; exact hexist.rel.symm E closed a b rel
+  have trans : ∀ a b c : ℂ → ℝ, cfin_place a → cfin_place b → cfin_place c → cplace_rel E a b → cplace_rel E b c → cplace_rel E a c
+    intro a b c fa fb fc x y; exact hexist.rel.trans E closed a b c x y
+  have h := hexist.rearrange (cplace_rel E) cfin_place f symm trans compat K v alt.1 M w (fun _ => True) fam.1 fam.2
+  have r : ∀ i<K, ∀ j<K, (fun _ => True) i → (fun _ => True) j → i≠j → ¬ cplace_rel E (v i) (v j)
+    intro i ii j jj ti tj ne; exact alt.2 i ii j jj ne
+  have l : ∀ i<M, f (w i)≠complex.one → ∃ j<K, (fun _ => True) j ∧ cplace_rel E (w i) (v j)
+    intro i ii nz; obtain ⟨j,jj,eq⟩ := other (w i) (fam.1 i ii) nz; exact ⟨j,jj,by trivial,eq⟩
+  have r' : ∀ i<K, (fun _ => True) i → f (v i)≠complex.one → ∃ j<M, cplace_rel E (v i) (w j)
+    intro i ii yes nz; exact cov (v i) (alt.1 i ii) nz
+  rw [h r l r']; apply cprod_c.congr; intro j jj; rw [if_pos (by trivial)]
+
++ cu1_finite.eval.on_cover (d N r : ℕ) (F : ctp.field_ok d N) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (u : (ℂ → ℝ) → ℂ) (L : ℕ × (ℕ → ℂ → ℝ)) :
+    let E := cm_field d N in checke_u1 E r J phi e C nu psi → cm_finite_norm_one E u → cu1_finite.cover E C u L →
+    cu1_finite.eval E C nu u=cprod_c L.1 (fun j => cu1_local.eval E nu (L.2 j) (u (L.2 j)))
+  set E := cm_field d N with hE; intro char valid cover
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd; rw [←hE] at nf
+  have closed := cm_field.conj_closed d N F.prime F.d4 F.N1_pos F.not_dvd; rw [←hE] at closed
+  set eval := fun w => cu1_local.eval E nu w (u w) with he
+  have ok := cu1_finite.cover.exists d N r F J phi e C nu psi u; rw [←hE] at ok
+  have chosen := choice.spec (cu1_finite.cover E C u) (ok char valid)
+  set H := choice (cu1_finite.cover E C u) with hH
+  have relevant : ∀ w : ℂ → ℝ, cfin_place w → eval w≠complex.one →
+      (C w ∨ w (u w)≠1) ∨ C (cplace_conj w)
+    intro w fw nz; obtain ⟨p,pw⟩ := fw
+    by_contra quiet
+    have off : ¬C w := by intro hit; apply quiet; left; left; exact hit
+    have offc : ¬C (cplace_conj w) := by intro hit; apply quiet; right; exact hit
+    have unit : w (u w)=1 := by by_contra hit; apply quiet; left; right; exact hit
+    apply nz; rw [he]; exact cu1_local.eval.unram_unit E (2*euler_totient N) r p nf closed J phi e C nu psi char u valid w pw off offc unit
+  have hits : ∀ G : ℕ × (ℕ → ℂ → ℝ), cu1_finite.cover E C u G →
+      ∀ w : ℂ → ℝ, cfin_place w → eval w≠complex.one → ∃ j<G.1, cplace_rel E w (G.2 j)
+    intro G law w fw nz
+    have x := relevant w fw nz; cases x with direct bar
+    · exact law.2 w fw direct
+    · obtain ⟨j,jj,same⟩ := law.2 (cplace_conj w) (cplace_conj.fin w fw) (by left; exact bar)
+      exact ⟨j,jj,hexist.rel.trans E closed w (cplace_conj w) (G.2 j) (hpr.rel_conj E w) same⟩
+  have same : ∀ v w : ℂ → ℝ, cfin_place v → cfin_place w → cplace_rel E v w → eval v=eval w
+    intro v w fv fw rel; rw [he]; exact cu1_local.eval.same E (2*euler_totient N) r nf closed J phi e C nu psi char u valid v w fv fw rel
+  have eq := u1_product_lists E closed eval same H.1 H.2 chosen.1 (hits H chosen) L.1 L.2 cover.1 (hits L cover)
+  unfold cu1_finite.eval; rw [←hH]; rw [he] at eq; exact eq
+
+#axioms cu1_finite.cover.exists
+#axioms cu1_finite.eval.on_cover
+
+
++ cu1_finite.eval.unit (d N r : ℕ) (F : ctp.field_ok d N) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (u : (ℂ → ℝ) → ℂ) :
+    let E := cm_field d N in checke_u1 E r J phi e C nu psi → cm_finite_norm_one E u →
+    let z := cu1_finite.eval E C nu u in complex.mul z (complex.conj z)=complex.one
+  set E := cm_field d N with hE; intro char valid
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd; rw [←hE] at nf
+  have closed := cm_field.conj_closed d N F.prime F.d4 F.N1_pos F.not_dvd; rw [←hE] at closed
+  have exists := cu1_finite.cover.exists d N r F J phi e C nu psi u; rw [←hE] at exists
+  obtain ⟨L,cover⟩ := exists char valid
+  have value := cu1_finite.eval.on_cover d N r F J phi e C nu psi u L; rw [←hE] at value
+  rw [value char valid cover]
+  set a := fun j => cu1_local.eval E nu (L.2 j) (u (L.2 j)) with ha
+  have each : ∀ j<L.1, complex.mul (a j) (complex.conj (a j))=complex.one
+    intro j jj; obtain ⟨p,pw⟩ := cover.1.1 j jj
+    rw [ha]; exact cu1_local.eval.unit E (2*euler_totient N) r p nf closed J phi e C nu psi char u valid (L.2 j) pw
+  have prod : ∀ M : ℕ, (∀ j<M, complex.mul (a j) (complex.conj (a j))=complex.one) →
+      complex.mul (cprod_c M a) (complex.conj (cprod_c M a))=complex.one
+    intro M; induction M with empty k ih local
+    · rw [cprod_c.zero_eq,complex.conj_one,complex.mul_one]
+    · rw [succ_eq_add_one.nat] at local ⊢
+      have prior := ih (by intro j jj; exact local j (by omega))
+      have last := local k (by omega)
+      rw [cprod_c.succ_eq,complex.conj_mul]
+      have eq : complex.mul (complex.mul (cprod_c k a) (a k)) (complex.mul (complex.conj (cprod_c k a)) (complex.conj (a k)))=
+        complex.mul (complex.mul (cprod_c k a) (complex.conj (cprod_c k a))) (complex.mul (a k) (complex.conj (a k))) := by ring
+      rw [eq,prior,last,complex.one_mul]
+  exact prod L.1 each
+
++ cm_finite_norm_one.diagonal (E : ℂ → Prop) (rank : ℕ) (nf : cnf E rank) (a : ℂ) (ea : cu1 E a) :
+    cm_finite_norm_one E (fun _ => a)
+  have nz := cu1.ne_zero E a ea
+  refine ⟨⟨fun _ => a,cm_finite_phase.family.constant E rank nf a ea.1,by intro w fw; rfl⟩,?_,cnf.unit_almost_all E rank nf a ea.1 nz⟩
+  intro w fw; exact ea.2
+
++ cu1_finite.eval.principal (d N r : ℕ) (F : ctp.field_ok d N) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ) (a : ℂ) :
+    let E := cm_field d N in checke_u1 E r J phi e C nu psi → cu1 E a →
+    complex.mul (cu1_finite.eval E C nu (fun _ => a)) (cweight_prod r J phi e a)=complex.one
+  set E := cm_field d N with hE; intro char ea
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd; rw [←hE] at nf
+  have valid := cm_finite_norm_one.diagonal E (2*euler_totient N) nf a ea
+  have exists := cu1_finite.cover.exists d N r F J phi e C nu psi (fun _ => a); rw [←hE] at exists
+  obtain ⟨L,cover⟩ := exists char valid
+  have value := cu1_finite.eval.on_cover d N r F J phi e C nu psi (fun _ => a) L; rw [←hE] at value
+  rw [value char valid cover]
+  have eq : cprod_c L.1 (fun j => cu1_local.eval E nu (L.2 j) a)=cprod_c L.1 (fun j => nu (L.2 j) a)
+    apply cprod_c.congr; intro j jj
+    obtain ⟨p,pw⟩ := cover.1.1 j jj
+    exact cu1_local.eval.of_lift E nf.1 r p J phi e C nu psi char (L.2 j) pw a a ea (cu1_local.near.refl p (L.2 j) pw a (cu1.ne_zero E a ea))
+  rw [eq]; exact char.recip a ea L.1 L.2 cover.1 cover.2
+
+#axioms cu1_finite.eval.unit
+#axioms cm_finite_norm_one.diagonal
+#axioms cu1_finite.eval.principal

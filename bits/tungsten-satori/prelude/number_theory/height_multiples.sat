@@ -1,0 +1,18 @@
+-- A single divisibility condition gives a height witness for a variable family of integers.
+import number_theory.height_numerator
+import number_theory.nf_integers
+
++ cpadic_place.nat_le_of_multiple (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (k n : ℕ) (kp : 0<k) (divides : k∣n) :
+    w (complex.of_real (n:ℝ))≤w (complex.of_real (k:ℝ))
+  obtain ⟨a,eq⟩ := (dvd.iff_exists k n kp).mp divides
+  rw [eq,cpadic_place.nat_mul p w pw]
+  have bound := mul_le_mul_of_nonneg_left.real _ _ _ (cpadic_place.nat_le_one p w pw a) (cpadic_place.nonneg p w pw (complex.of_real (k:ℝ)))
+  rw [mul_one.real] at bound; exact bound
+
++ height_le.of_nat_multiples (p : α → ℕ) (w : α → ℂ → ℝ) (places : place_family p w) (k : ℕ) (kp : 0<k) (n : α → ℕ) (multiple : ∀ i, k∣(n i)) :
+    height_le p w (-(log (k:ℝ))) (fun i => complex.of_real ((n i:ℕ):ℝ))
+  apply height_le.mono p w places _ _ _ _ (height_le.nat_numerator p w places k kp) (by linarith)
+  intro i; exact cpadic_place.nat_le_of_multiple (p i) (w i) (places i) k (n i) kp (multiple i)
+
+#axioms cpadic_place.nat_le_of_multiple
+#axioms height_le.of_nat_multiples

@@ -1,0 +1,70 @@
+-- When the labels decrease, root counts on an initial
+-- segment are the lengths of two intervals.
+import modular.compact_parameter_gap
+
++ dsnear.count.interval (m i : ℕ) (P R : ℕ → Prop)
+    (p : ∀ j<m, P j ↔ i<j) (r : ∀ j<m, R j ↔ j<i) :
+    dsnear.count_below m P=m-(i+1) ∧ dsnear.count_below m R=m-(m-i)
+  induction m with p r n ih p r
+  · unfold dsnear.count_below; constructor <;> omega
+  rw [succ_eq_add_one.nat] at p r ⊢
+  have a : ∀ j<n, P j ↔ i<j := by intro j hj; exact p j (by omega)
+  have b : ∀ j<n, R j ↔ j<i := by intro j hj; exact r j (by omega)
+  obtain ⟨u,v⟩ := ih a b
+  have e : ∀ S : ℕ → Prop, dsnear.count_below (n+1) S=dsnear.count_below n S+(if S n then 1 else 0)
+    intro S; rfl
+  rw [e P,e R,u,v]; constructor
+  · by_cases h : P n
+    · have t := (p n (by omega)).mp h; rw [if_pos h]; omega
+    have t : ¬i<n := by intro f; exact h ((p n (by omega)).mpr f)
+    rw [if_neg h]; omega
+  by_cases h : R n
+  · have t := (r n (by omega)).mp h; rw [if_pos h]; omega
+  have t : ¬n<i := by intro f; exact h ((r n (by omega)).mpr f)
+  rw [if_neg h]; omega
+
++ dsnear.rho.ordered (m i : ℕ) (l : ℕ → ℤ) (R : ℕ → ℕ → Prop) (hi : i<m)
+    (all : ∀ j<m, R i j) (lt : ∀ a<m, ∀ b<m, l b<l a ↔ a<b) :
+    dsnear.two_rho m R l i=(m : ℤ)-1-2*(i : ℤ)
+  have p : ∀ j<m, (R i j ∧ l j<l i) ↔ i<j
+    intro j hj; exact ⟨fun h => (lt i hi j hj).mp h.2,fun h => ⟨all j hj,(lt i hi j hj).mpr h⟩⟩
+  have r : ∀ j<m, (R i j ∧ l i<l j) ↔ j<i
+    intro j hj; exact ⟨fun h => (lt j hj i hi).mp h.2,fun h => ⟨all j hj,(lt j hj i hi).mpr h⟩⟩
+  obtain ⟨x,y⟩ := dsnear.count.interval m i (fun j => R i j ∧ l j<l i) (fun j => R i j ∧ l i<l j) p r
+  have t : m-(m-i)=i := by omega
+  unfold dsnear.two_rho; rw [x,y,t,cast_sub.int m (i+1) (by omega),cast_add.int,cast_one.int]; ring
++ dsnear.count.pairs (d m : ℕ) (P : ℕ → Prop)
+    (pair : ∀ t<m, P (d+2*t) ∧ ¬P (d+2*t+1)) :
+    dsnear.count_below (d+2*m) P=dsnear.count_below d P+m
+  induction m with pair n ih pair
+  · rw [mul_zero.nat,add_zero.nat,add_zero.nat]
+  rw [succ_eq_add_one.nat] at pair ⊢
+  have u := ih (by intro t ht; exact pair t (by omega))
+  obtain ⟨a,b⟩ := pair n (by omega)
+  have step : ∀ j, dsnear.count_below (j+1) P=dsnear.count_below j P+(if P j then 1 else 0) := by intro j; rfl
+  have e : d+2*(n+1)=d+2*n+1+1 := by omega
+  rw [e,step (d+2*n+1),step (d+2*n),if_neg b,if_pos a,u]; omega
++ dsnear.rho.pairs (d m i : ℕ) (l : ℕ → ℤ) (R : ℕ → ℕ → Prop) (hi : i<d)
+    (all : ∀ j<d, R i j) (pair : ∀ t<m, R i (d+2*t) ∧ ¬R i (d+2*t+1))
+    (lt : ∀ a<d+2*m, ∀ b<d+2*m, l b<l a ↔ a<b) :
+    dsnear.two_rho (d+2*m) R l i=(d : ℤ)-1-2*(i : ℤ)+(m : ℤ)
+  set P := fun j => R i j ∧ l j<l i with hP
+  set T := fun j => R i j ∧ l i<l j with hT
+  have p : ∀ j<d, P j ↔ i<j
+    intro j hj; rw [hP]; have e := lt i (by omega) j (by omega)
+    exact ⟨fun h => e.mp h.2,fun h => ⟨all j hj,e.mpr h⟩⟩
+  have r : ∀ j<d+2*m, T j ↔ j<i
+    intro j hj; rw [hT]; have e := lt j hj i (by omega)
+    constructor
+    · intro h; exact e.mp h.2
+    intro h; exact ⟨all j (by omega),e.mpr h⟩
+  have q : ∀ t<m, P (d+2*t) ∧ ¬P (d+2*t+1)
+    intro t ht; rw [hP]; obtain ⟨a,b⟩ := pair t ht
+    constructor
+    · exact ⟨a,(lt i (by omega) (d+2*t) (by omega)).mpr (by omega)⟩
+    intro h; exact b h.1
+  have f := (dsnear.count.interval d i P (fun j => j<i) p (by intro j hj; trivial)).1
+  have g := (dsnear.count.interval (d+2*m) i (fun j => i<j) T (by intro j hj; trivial) r).2
+  have e : d+2*m-(d+2*m-i)=i := by omega
+  rw [e] at g; unfold dsnear.two_rho
+  rw [←hP,←hT,dsnear.count.pairs d m P q,f,g,cast_add.int,cast_sub.int d (i+1) (by omega),cast_add.int,cast_one.int]; ring

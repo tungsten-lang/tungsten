@@ -1,0 +1,64 @@
+-- A rank-independent lower bound for the fraction of invertible
+-- matrices. Retain the geometric tail as a power to avoid summing it.
+import algebra.finite_field_lin_alg
+import algebra.orbital_fourier
+
++ fmat.gl_partial_product (q n : ℕ) (hq : 1≤q) :
+    ∀ t : ℕ, t≤n →
+      ((q:ℝ)^n*((q:ℝ)-1)-(q:ℝ)^t)*(((q:ℝ)^n)^t)≤
+      (q:ℝ)^n*((q:ℝ)-1)*(ff.nat_prod t (fun i => q^n-q^i):ℝ)
+  intro t; induction t with h r ih h
+  · rw [pow_zero.real,pow_zero.real,ff.nat_prod.zero,cast_one.real]; linarith
+  · rw [succ_eq_add_one.nat] at h ⊢
+    have prev := ih (by omega)
+    have le := pow_le_pow_right.nat q r n hq (by omega)
+    have diff : 0≤(q:ℝ)^n-(q:ℝ)^r
+      rw [←cast_pow.real,←cast_pow.real,←cast_sub.real _ _ le]; exact cast_nonneg.real _
+    have step := mul_le_mul_of_nonneg_right.real _ _ _ prev diff
+    have remain := mul_nonneg.real _ _ (sq_nonneg.real ((q:ℝ)^r)) (pow_nonneg.real ((q:ℝ)^n) r (pow_nonneg.real _ _ (cast_nonneg.real q)))
+    rw [ff.nat_prod.succ,cast_mul.real,cast_sub.real _ _ le,cast_pow.real,cast_pow.real,pow_succ.real,pow_succ.real]
+    linarith
+
++ fmat.gl_density (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) :
+    ((q:ℝ)-2)*((q^(n*n):ℕ):ℝ)≤((q:ℝ)-1)*(fmat.gl_card q add neg mul n:ℝ)
+  have hq := FinField.zero_lt q add neg mul inv F
+  rw [fmat.gl_card_eq_prod q add neg mul inv F n,cast_pow.real,pow_mul.real]
+  have h := fmat.gl_partial_product q n (by omega) n (by omega)
+  have pos := pow_pos.real (q:ℝ) n ((cast_pos.real q).mpr hq)
+  by_contra no
+  have gt : ((q:ℝ)-1)*(ff.nat_prod n (fun i => q^n-q^i):ℝ)<((q:ℝ)-2)*(((q:ℝ)^n)^n) := by linarith
+  linarith [mul_lt_mul_of_pos_left.real _ _ _ gt pos]
+
++ fmat.gl_density.excess (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (n : ℕ) (large : 2<(q:ℝ)) :
+    ((q^(n*n):ℕ):ℝ)≤(fmat.gl_card q add neg mul n:ℝ)*(1+1/((q:ℝ)-2))
+  have low := fmat.gl_density q add neg mul inv F n
+  have clear : (1/((q:ℝ)-2))*((q:ℝ)-2)=1 := mul_div_cancel.real _ _ (by linarith)
+  by_contra no
+  have gt : (fmat.gl_card q add neg mul n:ℝ)*(1+1/((q:ℝ)-2))<((q^(n*n):ℕ):ℝ) := by linarith
+  have worse := mul_lt_mul_of_pos_right.real _ _ ((q:ℝ)-2) gt (by linarith)
+  have eq : (fmat.gl_card q add neg mul n:ℝ)*(1+1/((q:ℝ)-2))*((q:ℝ)-2)=(fmat.gl_card q add neg mul n:ℝ)*(((q:ℝ)-2)+1)
+    have s : (1+1/((q:ℝ)-2))*((q:ℝ)-2)=((q:ℝ)-2)+1 := by linarith
+    rw [mul_assoc.real,s]
+  rw [eq] at worse; linarith
+
++ fmat.gl_density.total (q k : ℕ) (large : 2<(q:ℝ)) (many : 2*(k:ℝ)≤(q:ℝ)-2) :
+    2*(∑ i<k, 1/((q:ℝ)-2))≤1
+  rw [sum_const.real,←mul_assoc.real,←mul_div_assoc.real,mul_one.real]
+  exact (div_le_one.real _ _ (by linarith)).mpr many
+
+-> fmat.gl_code (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (n : ℕ) : ℕ → ℕ :=
+  fin_filter.nth (fmat.gl_pred q add neg mul n) (q^(n*n))
+
++ fmat.gl_code.lt (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (n i : ℕ)
+    (hi : i<fmat.gl_card q add neg mul n) : fmat.gl_code q add neg mul n i<q^(n*n)
+  unfold fmat.gl_card at hi; exact (fin_filter.nth_spec (fmat.gl_pred q add neg mul n) (q^(n*n)) i hi).1
+
++ fmat.gl_code.inj (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (n i : ℕ)
+    (hi : i<fmat.gl_card q add neg mul n) (j : ℕ) (hj : j<fmat.gl_card q add neg mul n)
+    (same : fmat.gl_code q add neg mul n i=fmat.gl_code q add neg mul n j) : i=j
+  unfold fmat.gl_card at hi hj; unfold fmat.gl_code at same
+  have a := (fin_filter.nth_spec (fmat.gl_pred q add neg mul n) (q^(n*n)) i hi).2.2
+  have b := (fin_filter.nth_spec (fmat.gl_pred q add neg mul n) (q^(n*n)) j hj).2.2
+  rw [same,b] at a; exact a.symm

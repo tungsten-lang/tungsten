@@ -1,0 +1,12 @@
+import modular.finite_isotropic_box
+
+#axioms finlim.box_classes
+#axioms finlim.packet_exists
+#axioms finlim.bounded_table
+#axioms finlim.bounded_zero
+#axioms finlim.inside
+#axioms finlim.outside
+#axioms transversal.csum_restrict
+#axioms finlim.box_total
+#axioms finlim.nonzero_sum
+#axioms finlim.detect

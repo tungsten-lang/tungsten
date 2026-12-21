@@ -1,0 +1,41 @@
+-- A test with a well-defined sequential limit in the first
+-- coordinates is uniformly continuous on bounded windows.
+import modular.matrix_patch_limits
+
++ select.pairs (R : ℕ → β → β → Prop)
+    (h : ∀ N : ℕ, ∃ t, N≤t ∧ ∃ x y, R t x y) :
+    ∃ f : ℕ → ℕ, ∃ X Y : ℕ → β, ∀ t, t≤f t ∧ R (f t) (X t) (Y t)
+  set f := fun N : ℕ => choice (fun t => N≤t ∧ ∃ x y, R t x y) with hf
+  have p : ∀ t, t≤f t ∧ ∃ x y, R (f t) x y
+    intro t; rw [hf]; exact choice.spec _ (h t)
+  set X := fun t => choice (fun x => ∃ y, R (f t) x y) with hx
+  have q : ∀ t, ∃ y, R (f t) (X t) y
+    intro t; rw [hx]; exact choice.spec _ (p t).2
+  refine ⟨f,X,fun t => choice (fun y => R (f t) (X t) y),?_⟩
+  intro t; exact ⟨(p t).1,choice.spec _ (q t)⟩
+
++ LaplacePair.uniform.of_sequences (P : LaplacePair α) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (v : β → ℂ) (b : 2400≤P.beta) (act : fcoord.action (P.d+P.r) (P.first j) C move)
+    (seq : ∀ A : ℕ → ℕ → ℂ, ∃ z : ℂ, ∀ X : ℕ → β, (∀ t, C (X t)) →
+      cmat.tends (P.d+P.r) (fun t => P.first j (X t)) A → ctends_to (fun t => v (X t)) z) :
+    P.uniform C j move v
+  intro B ε pos p; by_contra fail
+  set R := fun (t : ℕ) (x y : β) => C x ∧ C y ∧ (P.both j).size x≤B ∧ P.patch j (200*(P.extent t)^5) (move x y) ∧ ε<complex.abs (complex.sub (v x) (v y)) with r
+  have bad : ∀ N : ℕ, ∃ t, N≤t ∧ ∃ x y, R t x y
+    intro N; by_contra no; apply fail; refine ⟨N,?_⟩
+    intro t ht x y c d m h; by_contra big
+    apply no; refine ⟨t,ht,x,y,?_⟩; rw [r]; exact ⟨c,d,m,h,not_le.real _ _ big⟩
+  obtain ⟨f,X,Y,u⟩ := select.pairs R bad
+  rw [r] at u
+  obtain ⟨A,g,h,a⟩ := LaplacePair.first.select P j X B (fun t => (u t).2.2.2.1)
+  have x : ∀ t, C (X (g t)) := by intro t; exact (u (g t)).2.1
+  have y : ∀ t, C (Y (g t)) := by intro t; exact (u (g t)).2.2.1
+  have idx : ∀ t, t≤f (g t) := by intro t; have v1 := h t; have v2 := (u (g t)).1; omega
+  have c := LaplacePair.patch.transport P C j move b act (fun t => f (g t)) (fun t => X (g t)) (fun t => Y (g t)) A idx x y (fun t => (u (g t)).2.2.2.2.1) a
+  obtain ⟨z,w⟩ := seq A
+  have m := ctends_to.sub _ _ z z (w (fun t => X (g t)) x a) (w (fun t => Y (g t)) y c)
+  rw [complex.sub_self] at m
+  obtain ⟨N,s⟩ := m ε p
+  have t := s N (by omega)
+  have zero : ∀ u, complex.sub u complex.zero=u := by intro u; ring
+  rw [zero] at t; linarith [(u (g N)).2.2.2.2.2]

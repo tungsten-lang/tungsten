@@ -1,0 +1,68 @@
+-- Expand a chain of paired lifts into ordinary chains, using
+-- one digit per pair. The list lengths may be zero.
+import modular.cm_theta_chain
+import modular.cm_principal_residues
+import number_theory.finite_admissible_coefficients
+
++ ctch.lift.weighted (D C : ℕ) (aut : ℕ → ℕ) (Rs Rt : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (J : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)) (K : ℕ) (w : ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℂ) (l a : ℕ) :
+    ctch.lift D C aut Rs Rt J (fun u b => csum K (fun k => complex.mul (w k) (F k u b))) l a=
+      csum K (fun k => complex.mul (w k) (ctch.lift D C aut Rs Rt J (F k) l a))
+  rw [ctch.lift_eq]
+  have e : ∀ k, complex.mul (w k) (ctch.lift D C aut Rs Rt J (F k) l a)=csum C (fun u => ctch.step D (ctch.wt (aut u)) (J (Rs u) (Rt l)) (fun b => complex.mul (w k) (F k u b)) a)
+    intro k; rw [←ctch.lift_smul,ctch.lift_eq]
+  simp only [e]; rw [csum.swap K]
+  apply csum.congr; intro u hu
+  exact ctch.step_csum D K (ctch.wt (aut u)) (J (Rs u) (Rt l)) (fun k b => complex.mul (w k) (F k u b)) a
+
++ ctch.chain.prefix (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (J H : ℕ → (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)) (φ : ℕ → ℕ → ℂ) :
+    ∀ m : ℕ, (∀ j<m, J j=H j) → ctch.chain D C aut R J φ m=ctch.chain D C aut R H φ m
+  intro m; induction m with h q ih h
+  · rfl
+  rw [succ_eq_add_one.nat] at h ⊢
+  rw [ctch.chain_succ,ctch.chain_succ,ih (by intro j hj; exact h j (by omega)),h q (by omega)]
+
+-> ctch.pair_lift (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (q : ℕ)
+    (A B : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)) (φ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  ctch.lift (D (2*q+1)) (C (2*q+1)) (aut (2*q+1)) (R (2*q+1)) (R (2*q+1+1)) B (ctch.lift (D (2*q)) (C (2*q)) (aut (2*q)) (R (2*q)) (R (2*q+1)) A φ)
+
++ ctch.pair_lift.weighted (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (q : ℕ)
+    (A B : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)) (K : ℕ) (w : ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℂ) (l a : ℕ) :
+    ctch.pair_lift D C aut R q A B (fun u b => csum K (fun k => complex.mul (w k) (F k u b))) l a=
+      csum K (fun k => complex.mul (w k) (ctch.pair_lift D C aut R q A B (F k) l a))
+  have left : ctch.lift (D (2*q)) (C (2*q)) (aut (2*q)) (R (2*q)) (R (2*q+1)) A (fun u b => csum K (fun k => complex.mul (w k) (F k u b)))=
+      (fun u b => csum K (fun k => complex.mul (w k) (ctch.lift (D (2*q)) (C (2*q)) (aut (2*q)) (R (2*q)) (R (2*q+1)) A (F k) u b)))
+    funext u; funext b; exact ctch.lift.weighted _ _ _ _ _ A K w F u b
+  unfold ctch.pair_lift; rw [left]
+  exact ctch.lift.weighted _ _ _ _ _ B K w (fun k => ctch.lift (D (2*q)) (C (2*q)) (aut (2*q)) (R (2*q)) (R (2*q+1)) A (F k)) l a
+
++ ctch.chain.last_pair (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (N : ℕ → ℕ) (J : ℕ → ℕ → (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ))
+    (φ : ℕ → ℕ → ℂ) (q k l a : ℕ) :
+    ctch.chain D C aut R (fun j => J j (nfmk.digit N (q+1) k (j/2))) φ (2*(q+1)) l a=
+      ctch.pair_lift D C aut R q (J (2*q) (k%N q)) (J (2*q+1) (k%N q)) (ctch.chain D C aut R (fun j => J j (nfmk.digit N q (k/N q) (j/2))) φ (2*q)) l a
+  have prefix : ctch.chain D C aut R (fun j => J j (nfmk.digit N (q+1) k (j/2))) φ (2*q)=ctch.chain D C aut R (fun j => J j (nfmk.digit N q (k/N q) (j/2))) φ (2*q)
+    apply ctch.chain.prefix; intro j hj
+    rw [nfmk.digit_succ,if_neg (by omega)]
+  have even : nfmk.digit N (q+1) k (2*q/2)=k%N q := by rw [nfmk.digit_succ,if_pos (by omega)]
+  have odd : nfmk.digit N (q+1) k ((2*q+1)/2)=k%N q := by rw [nfmk.digit_succ,if_pos (by omega)]
+  have e : 2*(q+1)=2*q+1+1 := by ring
+  rw [e,ctch.chain_succ,ctch.chain_succ,prefix,even,odd]; rfl
+
++ ctch.chain2.expand (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (N : ℕ → ℕ) (w : ℕ → ℕ → ℂ) (J : ℕ → ℕ → (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)) (φ : ℕ → ℕ → ℂ) :
+    ∀ q l a : ℕ, ctch.chain2 D C aut R N w J φ q l a=
+      csum (prod_below q N) (fun k => complex.mul ((admissible.product N w q) k) (ctch.chain D C aut R (fun j => J j (nfmk.digit N q k (j/2))) φ (2*q) l a))
+  intro q; induction q with l a q ih l a
+  · rw [prod_below_zero,ctch.csum_one,ctch.chain2_zero]
+    have e : 2*0=0 := by omega
+    have zero : admissible.product N w 0 0=complex.one := by rfl
+    rw [e,ctch.chain_zero,zero,complex.one_mul]
+  rw [succ_eq_add_one.nat,ctch.chain2_succ,ctch.pair_step_eq,prod_below_succ,admissible.product.succ]
+  have prev : ctch.chain2 D C aut R N w J φ q=(fun u b => csum (prod_below q N) (fun k => complex.mul ((admissible.product N w q) k) (ctch.chain D C aut R (fun j => J j (nfmk.digit N q k (j/2))) φ (2*q) u b)))
+    funext u; funext b; exact ih u b
+  have split := admissible.join.eval (prod_below q N) (N q) (admissible.product N w q) (fun _ => w q) (fun k t => ctch.pair_lift D C aut R q (J (2*q) t) (J (2*q+1) t) (ctch.chain D C aut R (fun j => J j (nfmk.digit N q k (j/2))) φ (2*q)) l a)
+  simp only [ctch.chain.last_pair]; rw [split]
+  simp only [←csum.scale_left]; rw [csum.swap (prod_below q N)]
+  apply csum.congr; intro t ht; rw [prev]
+  have e := ctch.pair_lift.weighted D C aut R q (J (2*q) t) (J (2*q+1) t) (prod_below q N) (admissible.product N w q) (fun k => ctch.chain D C aut R (fun j => J j (nfmk.digit N q k (j/2))) φ (2*q)) l a
+  unfold ctch.pair_lift at e; rw [e,←csum.scale_left]; unfold ctch.pair_lift
+  apply csum.congr; intro k hk; ring

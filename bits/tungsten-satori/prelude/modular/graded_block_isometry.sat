@@ -1,0 +1,52 @@
+-- Recover the unitary middle block by compressing the Gram identity.
+import modular.bessel_generators
+
++ cuwa.string_block.below (n b k : ℕ) (A : ℕ → ℕ → ℂ) (a : cuwa.string_block n b k A)
+    (i j : ℕ) (hi : i<n) (hj : j<b) (len : b≤n) (tail : ¬i<b) (nz : A i j≠complex.zero) :
+    cuwa.string_grade b k i<k
+  by_contra p; apply nz
+  have no : ¬cuwa.string_order b k i j
+    intro h; obtain x | y := h
+    · have e : cuwa.string_grade b k j=k := by unfold cuwa.string_grade; rw [if_pos hj]
+      rw [e] at x; exact p x
+    exact tail y.1
+  rw [a i hi j (by omega) no]; unfold cmat.id; rw [if_neg (by omega)]
+
++ cuwa.string_block.orthogonal (n b k : ℕ) (len : b≤n) (H A : ℕ → ℕ → ℂ)
+    (opp : cuwa.opposite n (2*k) (cuwa.string_grade b k) H) (a : cuwa.string_block n b k A)
+    (i t : ℕ) (hi : i<b) (ht : t<n) (lt : cuwa.string_grade b k t<k) :
+    cmat.mul n (cmat.adj A) H i t=complex.zero
+  unfold cmat.mul; apply csum.zero_of_all_zero; intro l hl
+  by_cases z : A l i=complex.zero
+  · have zero : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+    unfold cmat.adj; rw [z,zero,complex.zero_mul]
+  have le : cuwa.string_grade b k l≤k
+    by_cases x : l<b
+    · unfold cuwa.string_grade; rw [if_pos x]; omega
+    have r := cuwa.string_block.below n b k A a l i hl hi len x z; omega
+  rw [opp l hl t ht (by omega),complex.mul_zero]
+
++ cuwa.string_block.unitary (b s k : ℕ) (H A : ℕ → ℕ → ℂ)
+    (sum : fher.summand b s H) (opp : cuwa.opposite (b+s) (2*k) (cuwa.string_grade b k) H)
+    (a : cuwa.string_block (b+s) b k A) (u : cmat.is_unitary (b+s) H A) :
+    cmat.is_unitary b cmat.id A
+  intro i hi j hj
+  have v := u i (by omega) j (by omega)
+  rw [sum i (by omega) j (by omega) (by left; exact hi)] at v
+  rw [←v]
+  have e : ∀ t<b, cmat.mul (b+s) (cmat.adj A) H i t=cmat.mul b (cmat.adj A) cmat.id i t
+    intro t ht; rw [cmat.mul_id_right b _ i t ht]
+    have p : cmat.mul (b+s) (cmat.adj A) H i t=cmat.mul (b+s) (cmat.adj A) cmat.id i t
+      unfold cmat.mul; apply csum.congr; intro l hl
+      rw [sum l hl t (by omega) (by right; exact ht)]
+    rw [p,cmat.mul_id_right (b+s) _ i t (by omega)]
+  unfold cmat.mul
+  rw [←csum.truncate b (b+s) (by omega)]; apply csum.congr; intro t ht
+  by_cases h : t<b
+  · rw [if_pos h]; have g := e t h; unfold cmat.mul at g; rw [g]
+  rw [if_neg h]
+  by_cases z : A t j=complex.zero
+  · rw [z,complex.mul_zero]
+  have lt := cuwa.string_block.below (b+s) b k A a t j ht hj (by omega) h z
+  have g := cuwa.string_block.orthogonal (b+s) b k (by omega) H A opp a i t hi ht lt
+  unfold cmat.mul at g; rw [g,complex.zero_mul]

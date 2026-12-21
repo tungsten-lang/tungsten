@@ -1,0 +1,87 @@
+-- Contraction back to an integral matrix in the original frame.
+-- A factor clearing the two frame changes and the middle matrix
+-- suffices, even when the exponent varies from entry to entry.
+import modular.finite_frame_vectors
+import modular.cm_weil_unitarity
+import number_theory.nf_residue
+
+-> fher.cleared (n D : ℕ) (G : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : Prop :=
+  ∀ i<n, ∀ j<n, cm_adelic.clears D (fun w => G w i j)
+
++ fher.clear (d N n : ℕ) (field : ctp.field_ok d N) (G : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (rep : fher.rep (cm_field d N) n n G) :
+    ∃ D, 1≤D ∧ fher.cleared n D G
+  have r := ccpa.ginv_rep d N n field G rep
+  obtain ⟨D,pos,h⟩ := cwop.ginv_clear d N n field _ r
+  rw [cwun.ginv_ginv] at h
+  exact ⟨D,pos,h⟩
+
++ fher.clear_triple (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (X Y Z l : ℕ) (pos : 1≤l) (a b c : ℂ)
+    (ha : w (complex.mul (ccm_box.den X) a)≤1)
+    (hb : w (complex.mul (ccm_box.den Y) b)≤1)
+    (hc : w (complex.mul (ccm_box.den Z) c)≤1) :
+    w (complex.mul a (complex.mul (complex.mul (cpow_nat (ccm_box.den (X*Y*Z)) l) b) c))≤1
+  have r := nfres.pow_le_one p w pw (ccm_box.den (X*Y*Z)) (cpadic_place.nat_le_one p w pw (X*Y*Z)) (l-1)
+  have h := nfres.mul_le_one p w pw _ _ r (nfres.mul_le_one p w pw _ _ ha (nfres.mul_le_one p w pw _ _ hb hc))
+  have t : cpow_nat (ccm_box.den (X*Y*Z)) l=complex.mul (cpow_nat (ccm_box.den (X*Y*Z)) (l-1)) (ccm_box.den (X*Y*Z))
+    have e : l=l-1+1 := by omega
+    have u : ∀ z k, cpow_nat z (k+1)=complex.mul (cpow_nat z k) z := by intro z k; rfl
+    rw [←u,←e]
+  have y : complex.mul a (complex.mul (complex.mul (cpow_nat (ccm_box.den (X*Y*Z)) l) b) c)=
+      complex.mul (cpow_nat (ccm_box.den (X*Y*Z)) (l-1)) (complex.mul (complex.mul (ccm_box.den X) a) (complex.mul (complex.mul (ccm_box.den Y) b) (complex.mul (ccm_box.den Z) c)))
+    rw [t,cwop.den_mul,cwop.den_mul]; ring
+  rw [y]; exact h
+
++ fher.contraction (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (n X Y Z : ℕ) (L A R : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (l : fher.cleared n X L) (a : fher.cleared n Y A) (r : fher.cleared n Z R)
+    (B : ℕ → ℕ → ℂ)
+    (step : ∀ i<n, ∀ j<n, B i j≠cmat.id i j →
+      i≠j ∧ ∃ k, 1≤k ∧ B i j=complex.mul (cpow_nat (ccm_box.den (X*Y*Z)) k) (A w i j)) :
+    cmat.is_val_int w n (cmat.mul n (L w) (cmat.mul n (fun i j => complex.sub (B i j) (cmat.id i j)) (R w)))
+  intro i hi j hj
+  unfold cmat.mul; apply cpadic_place.csum_le p w pw _ _ 1 (by norm_num)
+  intro u hu; rw [←csum.scale_left]; apply cpadic_place.csum_le p w pw _ _ 1 (by norm_num)
+  intro v hv; by_cases h : B u v=cmat.id u v
+  · rw [h,complex.sub_self,complex.zero_mul,complex.mul_zero,cpadic_place.zero p w pw]; norm_num
+  obtain ⟨ne,k,pos,e⟩ := step u hu v hv h
+  have eq : complex.sub (B u v) (cmat.id u v)=B u v
+    unfold cmat.id; rw [if_neg ne]; ring
+  rw [eq,e]
+  exact fher.clear_triple p w pw X Y Z k pos _ _ _ (l i hi u hu p w pw) (a u hu v hv p w pw) (r v hv j hj p w pw)
+
++ fher.recombine (n : ℕ) (L R V : Mat n n) (inv : cmat.eq_on n (L * R) cmat.id)
+    (i j : ℕ) (hi : i<n) (hj : j<n) :
+    cmat.mul n L (cmat.mul n (cmat.mul n R (cmat.mul n V L)) R) i j=V i j
+  have row : ∀ k<n, cmat.mul n L (cmat.mul n R (cmat.mul n V L)) i k=cmat.mul n V L i k
+    intro k hk; rw [←cmat.mul_assoc,cmat.mul_congr_left n _ _ _ i k (inv i hi),cmat.mul_id_left n _ i k hi]
+  rw [←cmat.mul_assoc,cmat.mul_congr_left n _ _ _ i j row,cmat.mul_assoc,cmat.mul_congr_right n V _ cmat.id i j (by intro k hk; exact inv k hk j hj),cmat.mul_id_right n V i j hj]
+
++ fher.increment (n : ℕ) (L B R : Mat n n) (inv : cmat.eq_on n (L * R) cmat.id)
+    (i j : ℕ) (hi : i<n) (hj : j<n) :
+    cmat.mul n L (cmat.mul n (fun u v => complex.sub (B u v) (cmat.id u v)) R) i j=
+      complex.sub (cmat.mul n L (cmat.mul n B R) i j) (cmat.id i j)
+  rw [←inv i hi j hj]
+  unfold cmat.mul; rw [←csum.sub]; apply csum.congr; intro u hu
+  have e : csum n (fun v => complex.mul (complex.sub (B u v) (cmat.id u v)) (R v j))=
+      complex.sub (csum n (fun v => complex.mul (B u v) (R v j))) (R u j)
+    have id := cmat.mul_id_left n R u j hu
+    have eq : csum n (fun v => complex.mul (complex.sub (B u v) (cmat.id u v)) (R v j))=
+        complex.sub (csum n (fun v => complex.mul (B u v) (R v j))) (cmat.mul n cmat.id R u j)
+      unfold cmat.mul; rw [←csum.sub]; apply csum.congr; intro v hv; ring
+    rw [eq,id]
+  rw [e]; ring
+
++ fher.contraction.integral (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (n X Y Z : ℕ) (L A R : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (l : fher.cleared n X L) (a : fher.cleared n Y A) (r : fher.cleared n Z R)
+    (inv : cmat.eq_on n (cmat.mul n (L w) (R w)) cmat.id)
+    (V : Mat n n) (B : Mat n n) (e : B=cmat.mul n (R w) (cmat.mul n V (L w)))
+    (step : ∀ i<n, ∀ j<n, B i j≠cmat.id i j →
+      i≠j ∧ ∃ k, 1≤k ∧ B i j=complex.mul (cpow_nat (ccm_box.den (X*Y*Z)) k) (A w i j)) :
+    cmat.is_val_int w n V
+  intro i hi j hj
+  have t := fher.contraction p w pw n X Y Z L A R l a r B step i hi j hj
+  rw [fher.increment n _ B _ inv i j hi hj,e,fher.recombine n _ _ _ inv i j hi hj] at t
+  have u := (cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) n).1 i hi j hj
+  have h := le_trans.real _ _ _ (cpadic_place.add_le_max p w pw (complex.sub (V i j) (cmat.id i j)) (cmat.id i j)) (max_le.real _ _ _ t u)
+  have v : complex.add (complex.sub (V i j) (cmat.id i j)) (cmat.id i j)=V i j := by ring
+  rw [v] at h; exact h

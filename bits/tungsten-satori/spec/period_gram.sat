@@ -1,0 +1,3 @@
+import modular.period_gram
+#axioms MetricFrame.regular_of_period_separation
+#axioms MetricFrame.regular_of_period_transport

@@ -1,0 +1,6 @@
+import modular.orbit_correlation
+
+#axioms galg.correlation.reindex
+#axioms galg.correlation.gram
+#axioms galg.correlation.positive
+#axioms galg.correlation.bound

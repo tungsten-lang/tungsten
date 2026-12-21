@@ -1,0 +1,4 @@
+import modular.filtered_real_sums
+
+#axioms fin_filter.sum_real
+#axioms fin_filter.sum_part

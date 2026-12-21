@@ -1,0 +1,7 @@
+import modular.packing_coordinates
+
+#axioms RuleChart.layer
+#axioms RuleChart.layer.decay
+#axioms RuleChart.test
+#axioms RuleChart.base
+#axioms RuleChart.shell

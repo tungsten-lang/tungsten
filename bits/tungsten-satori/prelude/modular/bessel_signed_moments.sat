@@ -1,0 +1,58 @@
+-- The power columns use signs +,-,+,-,... . The row set
+-- has size 2k+2. Column zero has positive norm.
+import modular.signed_column_pairing
+
+-> bframe.sign (i : ℕ) : ℝ := (-1 : ℝ)^i
+
+-> bframe.power (t : ℕ → ℤ) (c : ℕ → ℝ) (i a : ℕ) : ℝ :=
+  (if a=0 then c 0 else 1)*((t i : ℝ)^a)/c (i+1)
+
+-> bframe.columns (t : ℕ → ℤ) (c : ℕ → ℝ) (i a : ℕ) : ℂ :=
+  complex.of_real (bframe.power t c i a)
+
+-> bframe.inner (k : ℕ) (U V : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.cross_gram (2*k+2) (cmat.diag_real bframe.sign) U V
+
+-> bframe.moments (k : ℕ) (V : ℕ → ℕ → ℂ) : Prop :=
+  ∀ a b, a+b≤2*k+2 → (a+b=2*k+2 → 1≤a ∧ 1≤b) →
+    bframe.inner k V V a b=
+      if a+b=0 then complex.one else if a+b=2*k+2 then complex.neg complex.one else complex.zero
+
++ bframe.columns.exists (ϱ : ℕ) (t : ℕ → ℤ)
+    (anti : ∀ i<2*ϱ+2, ∀ j<2*ϱ+2, i<j → t j<t i) (neg : t 0<0) :
+    ∃ c : ℕ → ℝ, (∀ i<2*ϱ+3, 1≤c i) ∧ bframe.moments ϱ (bframe.columns t c)
+  obtain ⟨c,r,e⟩ := btwo.bessel_lagrange_gram_orthogonality ϱ t anti neg
+  refine ⟨c,r,?_⟩; intro a b lo hi
+  have y := cmat.cross_gram.real (2*ϱ+2) bframe.sign (bframe.power t c) a b
+  have z : bframe.columns t c=(fun r j => complex.of_real (bframe.power t c r j))
+    funext r; funext j; unfold bframe.columns; trivial
+  unfold bframe.inner; rw [z,y]
+  have m : sum_below (2*ϱ+2) (fun i => bframe.sign i*(bframe.power t c i a*bframe.power t c i b))=
+      (if a+b=0 then (1 : ℝ) else if a+b=2*ϱ+2 then -1 else 0)
+    unfold bframe.sign bframe.power; exact e a b lo hi
+  rw [m]
+  by_cases h : a+b=0
+  · simp only [if_pos h]; exact complex.of_real_one
+  simp only [if_neg h]; by_cases p : a+b=2*ϱ+2
+  · simp only [if_pos p]; apply complex.ext <;> simp
+  simp only [if_neg p]; exact complex.of_real_zero
+
+-> bframe.scaled (V : ℕ → ℕ → ℂ) (z : ℕ → ℂ) (r i : ℕ) : ℂ := complex.mul (z i) (V r i)
+
+-> bframe.opposite (k : ℕ) (V : ℕ → ℕ → ℂ) (r i : ℕ) : ℂ :=
+  V r (if i=0 then 0 else 2*k+2-i)
+
++ bframe.scaled.inner (k : ℕ) (V : ℕ → ℕ → ℂ) (z : ℕ → ℂ) (i j : ℕ) :
+    bframe.inner k (bframe.scaled V z) (bframe.scaled V z) i j=
+      complex.mul (complex.mul (complex.conj (z i)) (z j)) (bframe.inner k V V i j)
+  unfold bframe.inner; apply cmat.cross_gram.columns
+  · intro a ha; rfl
+  intro a ha; rfl
+
++ bframe.opposite.inner (k : ℕ) (V : ℕ → ℕ → ℂ) (z : ℕ → ℂ) (i j : ℕ) :
+    bframe.inner k (bframe.scaled V z) (bframe.opposite k V) i j=
+      complex.mul (complex.conj (z i)) (bframe.inner k V V i (if j=0 then 0 else 2*k+2-j))
+  have u : complex.conj (z i)=complex.mul (complex.conj (z i)) complex.one := by ring
+  unfold bframe.inner; rw [u]; apply cmat.cross_gram.columns
+  · intro a ha; rfl
+  intro a ha; unfold bframe.opposite; ring

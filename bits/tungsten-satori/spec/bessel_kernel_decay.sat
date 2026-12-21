@@ -1,0 +1,6 @@
+import modular.bessel_kernel_decay
+
+#axioms bframe.model.gap
+#axioms bframe.ambient.chart_size
+#axioms bframe.ambient.decay
+#axioms bframe.ambient.power_bound

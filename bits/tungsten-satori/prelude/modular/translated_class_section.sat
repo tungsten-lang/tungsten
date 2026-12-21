@@ -1,0 +1,72 @@
+-- The right-class map is a permutation. Pull the destination
+-- selector back through the rational lift in each class.
+import modular.class_term_orbit
+
+-> amp.old_cut (C : ℕ → β → Prop) (pull : α → β → β) (y : β) (p : ℕ × α) : Prop :=
+  C (fst p) (pull (snd p) y)
+
+-> amp.new_cut (C : ℕ → β → Prop) (pull : α → β → β) (mul : α → α → α)
+    (π : ℕ → ℕ) (A : ℕ → α) (y : β) (p : ℕ × α) : Prop :=
+  C (π (fst p)) (pull (mul (snd p) (A (π (fst p)))) y)
+
++ amp.old_cut.section (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ℕ → (β → Prop) → β) (choose : ∀ j<n, ∀ S, (∃ z, S z) → S (pick j S))
+    (y : β) (free : ∀ a b, D a → D b → pull a y=pull b y → a=b)
+    (B : Prop) (i : ℕ) (hi : i<n) :
+    let P := amp.terms n O H B i e in
+    cfam_sum.section P (amp.link P D H mul) (amp.old_cut (amp.cells O H e one pull pick) pull y)
+  intro p hp
+  obtain ⟨b,o,t,cos,c,only⟩ := amp.coset.cell N e r v G n D H one mul inv g h O pos pull act pick choose y free B i (fst p) e hi hp.1 G.one_lt (snd p) hp.2.1 hp.2.2
+  refine ⟨(fst p,b),⟨hp,⟨hp.1,o,t⟩,by rfl,cos⟩,c,?_⟩
+  intro q link cell
+  obtain ⟨_,hq,eq,rel⟩ := link
+  have u := hq.2.1; unfold amp.old_cut at cell; rw [←eq] at u cell
+  have r : q=(fst q,snd q) := by cases q with j a; rfl
+  rw [r]; congr 1
+  · exact eq.symm
+  exact only _ u rel cell
+
++ amp.new_cut.section (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ℕ → (β → Prop) → β) (choose : ∀ j<n, ∀ S, (∃ z, S z) → S (pick j S))
+    (y : β) (free : ∀ a b, D a → D b → pull a y=pull b y → a=b)
+    (B : Prop) (i : ℕ) (hi : i<n) (s : ℕ) (hs : s<N)
+    (π : ℕ → ℕ) (back : ∀ k<n, π k<n) (A : ℕ → α)
+    (lift : ∀ k<n, O k s (π k) (A (π k)) ∧ H (A (π k))) :
+    let P := amp.terms n O H B i e in
+    cfam_sum.section P (amp.link P D H mul) (amp.new_cut (amp.cells O H e one pull pick) pull mul π A y)
+  intro p hp
+  have hk := hp.1
+  have hj := back (fst p) hk
+  obtain ⟨o,ha⟩ := lift (fst p) hk
+  have da := pos.carrier i hi e G.one_lt (fst p) hk (snd p) hp.2.1
+  have start : amp.coset D H mul (snd p) (mul (snd p) (A (π (fst p)))) := ⟨da,(A (π (fst p))),ha,by rfl⟩
+  have t := amp.terms.right N e r v G n D H one mul inv g h O pos B i hi s hs _ _ hk hj (snd p) _ hp.2.1 hp.2.2 o ha
+  obtain ⟨b,ob,sb,cos,c,only⟩ := amp.coset.cell N e r v G n D H one mul inv g h O pos pull act pick choose y free B i _ s hi hj hs _ t.2.1 t.2.2
+  obtain ⟨mem,ret⟩ := amp.terms.back N e r v G n D H one mul inv g h O pos B i hi s hs _ _ hk hj b _ ob sb o ha
+  have db := pos.carrier i hi s hs _ hj b ob
+  have last : amp.coset D H mul b (mul b (inv (A (π (fst p))))) := ⟨db,inv (A (π (fst p))),h.inv_in _ ha,by rfl⟩
+  have tr := amp.coset.trans D H one mul inv g h
+  have hit := tr _ _ _ (tr _ _ _ start cos) last
+  refine ⟨(fst p,mul b (inv (A (π (fst p))))),⟨hp,mem,by rfl,hit⟩,?_,?_⟩
+  · change amp.cells O H e one pull pick (π (fst p)) (pull (mul (mul b (inv (A (π (fst p))))) (A (π (fst p)))) y)
+    rw [ret]; exact c
+  intro q link cell
+  obtain ⟨_,hq,eq,rel⟩ := link
+  have u := hq.2.1; unfold amp.new_cut at cell; rw [←eq] at u cell
+  have dq := pos.carrier i hi e G.one_lt _ hk _ u
+  have z := amp.terms.right N e r v G n D H one mul inv g h O pos B i hi s hs _ _ hk hj (snd q) _ u hq.2.2 o ha
+  have next : amp.coset D H mul (snd q) (mul (snd q) (A (π (fst p)))) := ⟨dq,(A (π (fst p))),ha,by rfl⟩
+  have m := tr _ _ _ (amp.coset.symm D H one mul inv g h _ _ start) (tr _ _ _ rel next)
+  have v0 := only (mul (snd q) (A (π (fst p)))) z.2.1 m cell
+  have r0 : q=(fst q,snd q) := by cases q with j a; rfl
+  rw [r0]; congr 1
+  · exact eq.symm
+  exact cspa.right_solve D one mul inv g _ _ _ (h.le _ ha) dq v0

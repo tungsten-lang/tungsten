@@ -1,0 +1,4 @@
+import modular.finite_oscillator_nonzero
+
+#axioms cwfc.Om.nonzero
+#axioms finlim.linear.nonzero

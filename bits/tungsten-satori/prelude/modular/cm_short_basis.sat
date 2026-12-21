@@ -1,0 +1,930 @@
+-- Short bases and the class-count bound for the standard hermitian genus (brief CC).
+--
+-- E = cm_field d (cm_N1 N0 s), points g : (ℂ → ℝ) → ℕ → ℕ → ℂ with cwct.ok, classes csrp.same_class (g' = γ g k).
+-- Lattice gΛ: cscb.in_lat n g Y  ⇔  G g w · Y integral at every finite w  (G g w = g(w)⁻¹).
+--
+-- PROVED (0 custom axioms; #axioms shows only oracle:arith, oracle:ring):
+--   cscb.same_class_of_data  two points with E-bases Y, Y' of their lattices having the SAME Gram matrix Y†Y and the same
+--                            rational approximation X of Y⁻¹·g (mod integral matrices) lie in the same class
+--                            (γ = Y'·Y⁻¹, k(w) = g(w)⁻¹ · Y Y'⁻¹ · g'(w)).
+--   cscb.reduce              every a ∈ E is b + t, b ∈ O_E, t small on all CM-type embeddings (constant cscb.Bd).
+--   cscb.approx_good         such an approximation X exists with small entries.
+--   cscb.code_spec/code_inj  bounded integral data (Gram, Gram·X) are coded injectively into [0, B).
+--   cscb.B_eq                B = (2·S(R) + 1)^(4·φ(N1)·n·n), R = n c² + n (n c²) Bd, S(R) = ⌊CE·φ(N1)·R²⌋ + 1.
+--   cscb.class_count         IF every cwct.ok point has a c-short E-basis of its lattice (cscb.short_basis), THEN
+--                            there are representatives R k, k < B, all cwct.ok, covering every class.
+-- Field constants named by choice (existence proved in the prelude): cscb.Bd (ccm_lattice.comb_bound) and
+-- cscb.CE (cm_field.embedding_energy).  Size is measured on the CM-type embeddings cm_gal_aut d N1 j, j < N1 a unit.
+--
+-- NOT PROVED: goal 1 (cscb.short_basis itself, Lean exists_short_basis).  Elementary route: [Λ : I·L_g] ≤ I^(2φn)
+-- via the product formula (the clic index symmetry [Λ:Λ∩k⁻¹Λ] = [Λ:Λ∩kΛ] is missing), then iterated Siegel pigeonhole
+-- producing successive short vectors orthogonal to the earlier ones.  Goal 3 (inputs of csrp.reduction_bound) needs an
+-- effective Hasse/Landherr representation of the bounded Gram matrix by a bounded-denominator matrix over E.
+
+import modular.cm_small_reps
+
+-- ====================================================================================
+-- SECTION 1: MATRIX ALGEBRA ON n × n BLOCKS
+-- ====================================================================================
+
++ cscb.mul_congr (n : ℕ) (A A' B B' : ℕ → ℕ → ℂ) (hA : cmat.eq_on n A A') (hB : cmat.eq_on n B B') :
+    cmat.eq_on n (cmat.mul n A B) (cmat.mul n A' B')
+  intro i hi j hj
+  have h1 : ∀ k < n, A i k = A' i k
+    intro k hk
+    exact hA i hi k hk
+  have h2 : ∀ k < n, B k j = B' k j
+    intro k hk
+    exact hB k hk j hj
+  rw [cmat.mul_congr_left n A A' B i j h1]
+  exact cmat.mul_congr_right n A' B B' i j h2
+
++ cscb.congr_l (n : ℕ) (A B B' : ℕ → ℕ → ℂ) (hB : cmat.eq_on n B B') : cmat.eq_on n (cmat.mul n A B) (cmat.mul n A B')
+  exact cscb.mul_congr n A A B B' (cmat.eq_on_refl n A) hB
+
++ cscb.congr_r (n : ℕ) (A A' B : ℕ → ℕ → ℂ) (hA : cmat.eq_on n A A') : cmat.eq_on n (cmat.mul n A B) (cmat.mul n A' B)
+  exact cscb.mul_congr n A A' B B hA (cmat.eq_on_refl n B)
+
+-- A (B C) = C when A B = 1.
++ cscb.cancel (n : ℕ) (A B C : ℕ → ℕ → ℂ) (h : cmat.eq_on n (cmat.mul n A B) cmat.id) :
+    cmat.eq_on n (cmat.mul n A (cmat.mul n B C)) C
+  have e1 := cmat.eq_on_symm n _ _ (ckgn.assoc n A B C)
+  have e2 := cwct.mul_left_id n (cmat.mul n A B) C h
+  exact cmat.eq_on_trans n _ _ _ e1 e2
+
++ cscb.adj_mul (n : ℕ) (A B : ℕ → ℕ → ℂ) : cmat.eq_on n (cmat.adj (cmat.mul n A B)) (cmat.mul n (cmat.adj B) (cmat.adj A))
+  intro i hi j hj
+  exact cmat.adj_mul n A B i j
+
++ cscb.trans3 (n : ℕ) (A B C D : ℕ → ℕ → ℂ) (h1 : cmat.eq_on n A B) (h2 : cmat.eq_on n B C) (h3 : cmat.eq_on n C D) : cmat.eq_on n A D
+  exact cmat.eq_on_trans n A C D (cmat.eq_on_trans n A B C h1 h2) h3
+
+-- Entries of a product of E-matrices lie in E.
++ cscb.mul_mem (E : ℂ → Prop) (field : csubfield E) (n : ℕ) (A B : ℕ → ℕ → ℂ) (hA : ∀ i < n, ∀ j < n, E (A i j))
+    (hB : ∀ i < n, ∀ j < n, E (B i j)) : ∀ i < n, ∀ j < n, E (cmat.mul n A B i j)
+  intro i hi j hj
+  unfold cmat.mul
+  apply csubring.csum_mem E field.1 n
+  intro k hk
+  exact field.1.2.2.2.2 _ _ (hA i hi k hk) (hB k hk j hj)
+
+-- ====================================================================================
+-- SECTION 2: THE LATTICE L_g = gΛ AND THE GRAM MATRIX OF A BASIS IN IT
+-- ====================================================================================
+
++ cscb.conj_conj_place (w : ℂ → ℝ) : cm_conj_place (cm_conj_place w) = w
+  funext x
+  unfold cm_conj_place
+  rw [complex.conj_conj]
+
++ cscb.G_left (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (w : ℂ → ℝ) :
+    cmat.eq_on n (cmat.mul n (cwct.G g w) (g w)) cmat.id
+  rw [cwct.G_at]
+  exact unit w
+
++ cscb.G_right (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (w : ℂ → ℝ) :
+    cmat.eq_on n (cmat.mul n (g w) (cwct.G g w)) cmat.id
+  exact cmat.right_inverse_of_left n (g w) (cwct.G g w) (cscb.G_left n g unit w)
+
++ cscb.G_conj (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) :
+    cmat.eq_on n (cmat.adj (cwct.G g (cm_conj_place w))) (g w)
+  intro i hi j hj
+  rw [cwct.G_at, cscb.conj_conj_place w, cmat.adj_adj]
+
+-- g⁻¹ = cwct.G g is again left-unitary.
++ cscb.G_unitary (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) : cm_adelic.left_unitary n (cwct.G g)
+  intro w
+  have e := cscb.congr_r n (cmat.adj (cwct.G g (cm_conj_place w))) (g w) (cwct.G g w) (cscb.G_conj n g w)
+  exact cmat.eq_on_trans n _ _ _ e (cscb.G_right n g unit w)
+
+-- The columns of Y lie in L_g = gΛ: g⁻¹ Y is integral at every finite place.
+-> cscb.in_lat (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (Y : ℕ → ℕ → ℂ) : Prop :=
+  ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.mul n (cwct.G g w) Y)
+
+-- The Gram matrix Y†Y of the columns of Y for the standard hermitian form.
+-> cscb.gram (n : ℕ) (Y : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ := cmat.mul n (cmat.adj Y) Y
+
+-- Y†Y = (g(w̄)⁻¹Y)† (g(w)⁻¹Y) at every place w.
++ cscb.gram_local (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (Y : ℕ → ℕ → ℂ) (w : ℂ → ℝ) :
+    cmat.eq_on n (cscb.gram n Y) (cmat.mul n (cmat.adj (cmat.mul n (cwct.G g (cm_conj_place w)) Y)) (cmat.mul n (cwct.G g w) Y))
+  have a1 := cscb.adj_mul n (cwct.G g (cm_conj_place w)) Y
+  have a2 := cscb.congr_l n (cmat.adj Y) (cmat.adj (cwct.G g (cm_conj_place w))) (g w) (cscb.G_conj n g w)
+  have a3 := cmat.eq_on_trans n _ _ _ a1 a2
+  have b1 := cscb.congr_r n (cmat.adj (cmat.mul n (cwct.G g (cm_conj_place w)) Y)) (cmat.mul n (cmat.adj Y) (g w)) (cmat.mul n (cwct.G g w) Y) a3
+  have b2 := ckgn.assoc n (cmat.adj Y) (g w) (cmat.mul n (cwct.G g w) Y)
+  have b3 := cscb.congr_l n (cmat.adj Y) (cmat.mul n (g w) (cmat.mul n (cwct.G g w) Y)) Y (cscb.cancel n (g w) (cwct.G g w) Y (cscb.G_right n g unit w))
+  have b4 := cscb.trans3 n _ _ _ _ b1 b2 b3
+  unfold cscb.gram
+  exact cmat.eq_on_symm n _ _ b4
+
+-- The Gram matrix of vectors of L_g is integral at every finite place.
++ cscb.gram_int (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (Y : ℕ → ℕ → ℂ) (lat : cscb.in_lat n g Y)
+    (w : ℂ → ℝ) (fw : cfin_place w) : cmat.is_val_int w n (cscb.gram n Y)
+  obtain ⟨p, pw⟩ := fw
+  have lw := lat w ⟨p, pw⟩
+  have lc := lat (cm_conj_place w) ⟨p, cm_conj_place.is_place p w pw⟩
+  have hb : ∀ i < n, ∀ j < n, w (cmat.mul n (cmat.adj (cmat.mul n (cwct.G g (cm_conj_place w)) Y)) (cmat.mul n (cwct.G g w) Y) i j) ≤ 1
+    intro i hi j hj
+    have hA : ∀ t < n, w (cmat.adj (cmat.mul n (cwct.G g (cm_conj_place w)) Y) i t) ≤ 1
+      intro t ht
+      have c := lc t ht i hi
+      unfold cmat.adj
+      unfold cm_conj_place at c
+      exact c
+    have hB : ∀ t < n, w (cmat.mul n (cwct.G g w) Y t j) ≤ 1
+      intro t ht
+      exact lw t ht j hj
+    have le := is_ultrametric_norm.matrix_product_le w (cpadic_place.ultrametric p w pw) n _ _ i j 1 1 (by norm_num) (by norm_num) hA hB
+    linarith
+  exact cwct.int_of_eq_on w n _ _ (cscb.gram_local n g unit Y w) hb
+
+#axioms cscb.gram_int
+
+-- ====================================================================================
+-- SECTION 3: EQUAL BOUNDED DATA GIVE THE SAME CLASS
+-- ====================================================================================
+
+-- B ≡ X modulo w-integral matrices.
+-> cscb.near (n : ℕ) (w : ℂ → ℝ) (B X : ℕ → ℕ → ℂ) : Prop := ∀ i < n, ∀ j < n, w (complex.sub (B i j) (X i j)) ≤ 1
+
+-- Equal Gram matrices: Y' Yi is unitary when Y Yi = 1 and Y†Y = Y'†Y'.
++ cscb.unitary_of_gram (n : ℕ) (Y Yi Y' : ℕ → ℕ → ℂ) (gr : cmat.eq_on n (cscb.gram n Y) (cscb.gram n Y'))
+    (inv : cmat.eq_on n (cmat.mul n Y Yi) cmat.id) : cmat.is_unitary n cmat.id (cmat.mul n Y' Yi)
+  unfold cscb.gram at gr
+  have c1 := cscb.adj_mul n Y' Yi
+  have c2 := cscb.congr_r n (cmat.adj (cmat.mul n Y' Yi)) (cmat.mul n (cmat.adj Yi) (cmat.adj Y')) (cmat.mul n Y' Yi) c1
+  have c3 := ckgn.assoc n (cmat.adj Yi) (cmat.adj Y') (cmat.mul n Y' Yi)
+  have d1 := cmat.eq_on_symm n _ _ (ckgn.assoc n (cmat.adj Y') Y' Yi)
+  have d2 := cscb.congr_r n (cmat.mul n (cmat.adj Y') Y') (cmat.mul n (cmat.adj Y) Y) Yi (cmat.eq_on_symm n _ _ gr)
+  have d3 := ckgn.assoc n (cmat.adj Y) Y Yi
+  have d4 := cwct.mul_right_id n (cmat.adj Y) (cmat.mul n Y Yi) inv
+  have d5 := cmat.eq_on_trans n _ _ _ (cscb.trans3 n _ _ _ _ d1 d2 d3) d4
+  have c4 := cscb.congr_l n (cmat.adj Yi) (cmat.mul n (cmat.adj Y') (cmat.mul n Y' Yi)) (cmat.adj Y) d5
+  have c5 := cmat.eq_on_symm n _ _ (cscb.adj_mul n Y Yi)
+  have c6 := cwct.adj_id_on n (cmat.mul n Y Yi) inv
+  have all := cmat.eq_on_trans n _ _ _ (cscb.trans3 n _ _ _ _ c2 c3 c4) (cmat.eq_on_trans n _ _ _ c5 c6)
+  have m1 := cscb.congr_r n (cmat.mul n (cmat.adj (cmat.mul n Y' Yi)) cmat.id) (cmat.adj (cmat.mul n Y' Yi)) (cmat.mul n Y' Yi) (ckgn.mul_one n (cmat.adj (cmat.mul n Y' Yi)))
+  have fin := cmat.eq_on_trans n _ _ _ m1 all
+  intro i hi j hj
+  exact fin i hi j hj
+
+-- The local integrality step: A integral, A B = 1, B ≡ X ≡ B' ⇒ A B' integral.
++ cscb.int_core (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (n : ℕ) (A B B' X : ℕ → ℕ → ℂ) (hA : cmat.is_val_int w n A)
+    (hAB : cmat.eq_on n (cmat.mul n A B) cmat.id) (hB : cscb.near n w B X) (hB' : cscb.near n w B' X) :
+    cmat.is_val_int w n (cmat.mul n A B')
+  intro i hi j hj
+  have e1 := cmat.mul_difference n A B X i j
+  have e2 := cmat.mul_difference n A B' X i j
+  have key : cmat.mul n A B' i j = complex.add (complex.sub (cmat.mul n A B i j) (cmat.mul n A (fun k t => complex.sub (B k t) (X k t)) i j)) (cmat.mul n A (fun k t => complex.sub (B' k t) (X k t)) i j)
+    rw [e1, e2]
+    ring
+  have t1 : w (cmat.mul n A B i j) ≤ 1
+    rw [hAB i hi j hj]
+    exact (cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) n).1 i hi j hj
+  have rowA : ∀ t < n, w (A i t) ≤ 1
+    intro t ht
+    exact hA i hi t ht
+  have colB : ∀ t < n, w ((fun k l => complex.sub (B k l) (X k l)) t j) ≤ 1
+    intro t ht
+    exact hB t ht j hj
+  have colB' : ∀ t < n, w ((fun k l => complex.sub (B' k l) (X k l)) t j) ≤ 1
+    intro t ht
+    exact hB' t ht j hj
+  have t2 := is_ultrametric_norm.matrix_product_le w (cpadic_place.ultrametric p w pw) n A (fun k l => complex.sub (B k l) (X k l)) i j 1 1 (by norm_num) (by norm_num) rowA colB
+  have t3 := is_ultrametric_norm.matrix_product_le w (cpadic_place.ultrametric p w pw) n A (fun k l => complex.sub (B' k l) (X k l)) i j 1 1 (by norm_num) (by norm_num) rowA colB'
+  have t2' : w (cmat.mul n A (fun k l => complex.sub (B k l) (X k l)) i j) ≤ 1 := by linarith
+  have t3' : w (cmat.mul n A (fun k l => complex.sub (B' k l) (X k l)) i j) ≤ 1 := by linarith
+  rw [key]
+  exact nfres.add_le p w pw _ _ 1 (nfres.sub_le p w pw _ _ 1 t1 t2') t3'
+
+-- k(w) = g(w)⁻¹ Y Yi' g'(w) is w-integral.
++ cscb.k_int (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (n : ℕ) (g g' : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (Y Yi Yi' X : ℕ → ℕ → ℂ) (inv : cmat.eq_on n (cmat.mul n Y Yi) cmat.id) (lw : cmat.is_val_int w n (cmat.mul n (cwct.G g w) Y))
+    (nr : cscb.near n w (cmat.mul n Yi (g w)) X) (nr' : cscb.near n w (cmat.mul n Yi' (g' w)) X) :
+    cmat.is_val_int w n (cmat.mul n (cwct.G g w) (ckgp.lmul n (cmat.mul n Y Yi') g' w))
+  have a1 := ckgn.assoc n (cwct.G g w) Y (cmat.mul n Yi (g w))
+  have a2 := cscb.congr_l n (cwct.G g w) (cmat.mul n Y (cmat.mul n Yi (g w))) (g w) (cscb.cancel n Y Yi (g w) inv)
+  have hAB := cscb.trans3 n _ _ _ _ a1 a2 (cscb.G_left n g unit w)
+  have core := cscb.int_core p w pw n (cmat.mul n (cwct.G g w) Y) (cmat.mul n Yi (g w)) (cmat.mul n Yi' (g' w)) X lw hAB nr nr'
+  have b1 := cscb.congr_l n (cwct.G g w) (cmat.mul n (cmat.mul n Y Yi') (g' w)) (cmat.mul n Y (cmat.mul n Yi' (g' w))) (ckgn.assoc n Y Yi' (g' w))
+  have b2 := cmat.eq_on_symm n _ _ (ckgn.assoc n (cwct.G g w) Y (cmat.mul n Yi' (g' w)))
+  have b3 := cmat.eq_on_trans n _ _ _ b1 b2
+  unfold ckgp.lmul
+  exact cwct.int_of_eq_on w n _ _ b3 core
+
+-- (P (Y Yi') q) (Q (Y' Yi) p) = 1.
++ cscb.alg_kk (n : ℕ) (P p Q q Y Yi Y' Yi' : ℕ → ℕ → ℂ) (hPp : cmat.eq_on n (cmat.mul n P p) cmat.id)
+    (hqQ : cmat.eq_on n (cmat.mul n q Q) cmat.id) (hYYi : cmat.eq_on n (cmat.mul n Y Yi) cmat.id)
+    (hYY : cmat.eq_on n (cmat.mul n Yi' Y') cmat.id) :
+    cmat.eq_on n (cmat.mul n (cmat.mul n P (cmat.mul n (cmat.mul n Y Yi') q)) (cmat.mul n Q (cmat.mul n (cmat.mul n Y' Yi) p))) cmat.id
+  have s1 := ckgn.assoc n P (cmat.mul n (cmat.mul n Y Yi') q) (cmat.mul n Q (cmat.mul n (cmat.mul n Y' Yi) p))
+  have s2 := ckgn.assoc n (cmat.mul n Y Yi') q (cmat.mul n Q (cmat.mul n (cmat.mul n Y' Yi) p))
+  have s3 := cscb.congr_l n (cmat.mul n Y Yi') (cmat.mul n q (cmat.mul n Q (cmat.mul n (cmat.mul n Y' Yi) p))) (cmat.mul n (cmat.mul n Y' Yi) p) (cscb.cancel n q Q (cmat.mul n (cmat.mul n Y' Yi) p) hqQ)
+  have s4 := ckgn.assoc n Y Yi' (cmat.mul n (cmat.mul n Y' Yi) p)
+  have r1 := cscb.congr_l n Yi' (cmat.mul n (cmat.mul n Y' Yi) p) (cmat.mul n Y' (cmat.mul n Yi p)) (ckgn.assoc n Y' Yi p)
+  have r2 := cscb.cancel n Yi' Y' (cmat.mul n Yi p) hYY
+  have s5 := cmat.eq_on_trans n _ _ _ r1 r2
+  have s6 := cscb.congr_l n Y (cmat.mul n Yi' (cmat.mul n (cmat.mul n Y' Yi) p)) (cmat.mul n Yi p) s5
+  have s7 := cscb.cancel n Y Yi p hYYi
+  have inner := cscb.trans3 n _ _ _ _ s2 s3 (cscb.trans3 n _ _ _ _ s4 s6 s7)
+  have s8 := cscb.congr_l n P (cmat.mul n (cmat.mul n (cmat.mul n Y Yi') q) (cmat.mul n Q (cmat.mul n (cmat.mul n Y' Yi) p))) p inner
+  exact cscb.trans3 n _ _ _ _ s1 s8 hPp
+
+-- ((Y' Yi) p) (P ((Y Yi') q)) = q.
++ cscb.alg_gk (n : ℕ) (P p q Y Yi Y' Yi' : ℕ → ℕ → ℂ) (hpP : cmat.eq_on n (cmat.mul n p P) cmat.id)
+    (hYiY : cmat.eq_on n (cmat.mul n Yi Y) cmat.id) (hYY : cmat.eq_on n (cmat.mul n Y' Yi') cmat.id) :
+    cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.mul n Y' Yi) p) (cmat.mul n P (cmat.mul n (cmat.mul n Y Yi') q))) q
+  have t1 := ckgn.assoc n (cmat.mul n Y' Yi) p (cmat.mul n P (cmat.mul n (cmat.mul n Y Yi') q))
+  have t2 := cscb.congr_l n (cmat.mul n Y' Yi) (cmat.mul n p (cmat.mul n P (cmat.mul n (cmat.mul n Y Yi') q))) (cmat.mul n (cmat.mul n Y Yi') q) (cscb.cancel n p P (cmat.mul n (cmat.mul n Y Yi') q) hpP)
+  have t3 := ckgn.assoc n Y' Yi (cmat.mul n (cmat.mul n Y Yi') q)
+  have u1 := cscb.congr_l n Yi (cmat.mul n (cmat.mul n Y Yi') q) (cmat.mul n Y (cmat.mul n Yi' q)) (ckgn.assoc n Y Yi' q)
+  have u2 := cscb.cancel n Yi Y (cmat.mul n Yi' q) hYiY
+  have t4 := cscb.congr_l n Y' (cmat.mul n Yi (cmat.mul n (cmat.mul n Y Yi') q)) (cmat.mul n Yi' q) (cmat.eq_on_trans n _ _ _ u1 u2)
+  have t5 := cscb.cancel n Y' Yi' q hYY
+  exact cmat.eq_on_trans n _ _ _ (cscb.trans3 n _ _ _ _ t1 t2 t3) (cmat.eq_on_trans n _ _ _ t4 t5)
+
+-- HEADLINE (algebra of classes; Lean ClassCountBound's last step): if Y, Y' ∈ GL_n(E) have columns in L_g, L_g', the same Gram
+-- matrix Y†Y = Y'†Y', and one rational X approximates both g⁻¹-coordinates Yi g(w) and Yi' g'(w) modulo integral matrices at
+-- every finite place, then g' = γ g k with γ = Y' Yi ∈ U_n(E) and k(w) = g(w)⁻¹ Y Yi' g'(w) ∈ GL_n(𝒪_w).
++ cscb.same_class_of_data (N0 d s n : ℕ) (hP : cm_params N0 d) (g g' : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (go : cwct.ok d (cm_N1 N0 s) n g) (go' : cwct.ok d (cm_N1 N0 s) n g') (Y Yi Y' Yi' X : ℕ → ℕ → ℂ)
+    (hY' : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (Y' i j)) (hYi : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (Yi i j))
+    (inv : cmat.eq_on n (cmat.mul n Y Yi) cmat.id) (inv' : cmat.eq_on n (cmat.mul n Y' Yi') cmat.id)
+    (lat : cscb.in_lat n g Y) (lat' : cscb.in_lat n g' Y') (gr : cmat.eq_on n (cscb.gram n Y) (cscb.gram n Y'))
+    (nr : ∀ w : ℂ → ℝ, cfin_place w → cscb.near n w (cmat.mul n Yi (g w)) X)
+    (nr' : ∀ w : ℂ → ℝ, cfin_place w → cscb.near n w (cmat.mul n Yi' (g' w)) X) :
+    csrp.same_class (cm_field d (cm_N1 N0 s)) n g g'
+  have F := ctf.field_ok_of_params N0 d s hP
+  have field := cm_field.subfield d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have iY := cmat.right_inverse_of_left n Yi Y inv
+  have iY' := cmat.right_inverse_of_left n Yi' Y' inv'
+  have u1 := cscb.unitary_of_gram n Y Yi Y' gr inv
+  have u2 := cscb.unitary_of_gram n Y' Yi' Y (cmat.eq_on_symm n _ _ gr) inv'
+  have kunit := ckgn.prod_unitary n (cwct.G g) (ckgp.lmul n (cmat.mul n Y Yi') g') (cscb.G_unitary n g go.1) (ckgn.lmul_unitary n (cmat.mul n Y Yi') u2 g' go'.1)
+  refine ⟨cmat.mul n Y' Yi, fun w => cmat.mul n (cwct.G g w) (ckgp.lmul n (cmat.mul n Y Yi') g' w), cscb.mul_mem (cm_field d (cm_N1 N0 s)) field n Y' Yi hY' hYi, u1, kunit, ?_, ?_⟩
+  · intro w fw
+    obtain ⟨p, pw⟩ := fw
+    have k1 := cscb.k_int p w pw n g g' go.1 Y Yi Yi' X inv (lat w ⟨p, pw⟩) (nr w ⟨p, pw⟩) (nr' w ⟨p, pw⟩)
+    have k2 := cscb.k_int p w pw n g' g go'.1 Y' Yi' Yi X inv' (lat' w ⟨p, pw⟩) (nr' w ⟨p, pw⟩) (nr w ⟨p, pw⟩)
+    have m1 := cscb.alg_kk n (cwct.G g w) (g w) (cwct.G g' w) (g' w) Y Yi Y' Yi' (cscb.G_left n g go.1 w) (cscb.G_right n g' go'.1 w) inv iY'
+    have m2 := cscb.alg_kk n (cwct.G g' w) (g' w) (cwct.G g w) (g w) Y' Yi' Y Yi (cscb.G_left n g' go'.1 w) (cscb.G_right n g go.1 w) inv' iY
+    unfold ckgp.lmul at k1 k2
+    refine ⟨?_, cmat.mul n (cwct.G g' w) (cmat.mul n (cmat.mul n Y' Yi) (g w)), k2, m1, m2⟩
+    unfold ckgp.lmul
+    exact k1
+  · intro w fw
+    have e := cscb.alg_gk n (cwct.G g w) (g w) (g' w) Y Yi Y' Yi' (cscb.G_right n g go.1 w) iY inv'
+    unfold ckgp.lmul
+    exact cmat.eq_on_symm n _ _ e
+
+#axioms cscb.same_class_of_data
+
+-- ====================================================================================
+-- SECTION 4: ARCHIMEDEAN SIZE, REDUCTION MODULO 𝓞_E, RATIONAL APPROXIMATION OF g⁻¹-COORDINATES
+-- ====================================================================================
+
+-- z has absolute value ≤ c at every embedding of the CM type (hence at every complex embedding of E).
+-> cscb.small (d N1 : ℕ) (c : ℝ) (z : ℂ) : Prop := ∀ j < N1, zmod.is_unit N1 j → complex.abs (cm_gal_aut d N1 j z) ≤ c
+
+-- The field constant Bd of `ccm_lattice.comb_bound` for the integral basis of E (named by choice).
+-> cscb.comb_ok (d N1 : ℕ) (Bd : ℝ) : Prop :=
+  1 ≤ Bd ∧ ∀ (m : ℕ → ℤ) (K : ℕ), (∀ i < 2 * euler_totient N1, -(K : ℤ) ≤ m i ∧ m i ≤ (K : ℤ)) →
+    ∀ j < N1, zmod.is_unit N1 j → complex.abs (cm_gal_aut d N1 j (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) m)) ≤ Bd * (K : ℝ)
+
+-> cscb.Bd (d N1 : ℕ) : ℝ := choice (cscb.comb_ok d N1)
+
++ cscb.Bd_spec (d N1 : ℕ) (F : ctp.field_ok d N1) : cscb.comb_ok d N1 (cscb.Bd d N1)
+  have L := cm_field.ccm_lattice_basis d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have cb := ccm_lattice.comb_bound (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) (euler_totient N1) (cm_lattice_basis d N1) L
+  obtain ⟨B0, h1, h2⟩ := cb
+  have ex : ∃ B : ℝ, cscb.comb_ok d N1 B
+    refine ⟨B0, ?_⟩
+    exact ⟨h1, h2⟩
+  unfold cscb.Bd
+  exact choice.spec (cscb.comb_ok d N1) ex
+
+-- Division with remainder by a positive natural: 0 ≤ m − D q ≤ D.
++ cscb.floor_div (D : ℕ) (hD : 1 ≤ D) (m : ℤ) : ∃ q : ℤ, 0 ≤ m - (D : ℤ) * q ∧ m - (D : ℤ) * q ≤ (D : ℤ)
+  have Dpos : (0 : ℝ) < ((D : ℕ) : ℝ) := (cast_pos.real D).mpr (by omega)
+  have sp := int_floor.spec ((m : ℝ) / ((D : ℕ) : ℝ))
+  have hx : ((D : ℕ) : ℝ) * ((m : ℝ) / ((D : ℕ) : ℝ)) = (m : ℝ) := by field_simp
+  refine ⟨int_floor ((m : ℝ) / ((D : ℕ) : ℝ)), ?_, ?_⟩
+  · have r1 : ((D : ℕ) : ℝ) * ((int_floor ((m : ℝ) / ((D : ℕ) : ℝ)) : ℤ) : ℝ) ≤ (m : ℝ) := by nlinarith [sp.1]
+    have c : (((m - (D : ℤ) * int_floor ((m : ℝ) / ((D : ℕ) : ℝ)) : ℤ)) : ℝ) = (m : ℝ) - ((D : ℕ) : ℝ) * ((int_floor ((m : ℝ) / ((D : ℕ) : ℝ)) : ℤ) : ℝ)
+      rw [int_cast_sub.real, int_cast_mul.real]
+    have c0 : (0 : ℝ) ≤ (((m - (D : ℤ) * int_floor ((m : ℝ) / ((D : ℕ) : ℝ)) : ℤ)) : ℝ) := by rw [c]; linarith
+    rw [← int_cast_zero.real] at c0
+    exact (int_cast_le.real _ _).mp c0
+  · have r2 : (m : ℝ) < ((D : ℕ) : ℝ) * ((int_floor ((m : ℝ) / ((D : ℕ) : ℝ)) : ℤ) : ℝ) + ((D : ℕ) : ℝ) := by nlinarith [sp.2]
+    have c : (((m - (D : ℤ) * int_floor ((m : ℝ) / ((D : ℕ) : ℝ)) : ℤ)) : ℝ) = (m : ℝ) - ((D : ℕ) : ℝ) * ((int_floor ((m : ℝ) / ((D : ℕ) : ℝ)) : ℤ) : ℝ)
+      rw [int_cast_sub.real, int_cast_mul.real]
+    have c1 : (((m - (D : ℤ) * int_floor ((m : ℝ) / ((D : ℕ) : ℝ)) : ℤ)) : ℝ) ≤ (((D : ℕ) : ℤ) : ℝ) := by rw [c]; linarith
+    exact (int_cast_le.real _ _).mp c1
+
+-> cscb.fl (D : ℕ) (m : ℤ) : ℤ := choice (fun t : ℤ => 0 ≤ m - (D : ℤ) * t ∧ m - (D : ℤ) * t ≤ (D : ℤ))
+
++ cscb.fl_spec (D : ℕ) (hD : 1 ≤ D) (m : ℤ) : 0 ≤ m - (D : ℤ) * cscb.fl D m ∧ m - (D : ℤ) * cscb.fl D m ≤ (D : ℤ)
+  unfold cscb.fl
+  exact choice.spec (fun t : ℤ => 0 ≤ m - (D : ℤ) * t ∧ m - (D : ℤ) * t ≤ (D : ℤ)) (cscb.floor_div D hD m)
+
++ cscb.comb_scale (n : ℕ) (b : ℕ → ℂ) (D : ℕ) (q : ℕ → ℤ) :
+    complex.mul (complex.of_real (D : ℝ)) (cint_comb n b q) = cint_comb n b (fun h => (D : ℤ) * q h)
+  unfold cint_comb
+  rw [← csum.scale_left]
+  apply csum.congr
+  intro h hh
+  rw [c_of_int.mul, c_of_int.of_nat]
+  ring
+
+-- REDUCTION MODULO 𝓞_E: every a ∈ E is b + t with b ∈ 𝓞_E and t small (|Φ_j t| ≤ Bd).
++ cscb.reduce (d N1 : ℕ) (F : ctp.field_ok d N1) (a : ℂ) (ha : cm_field d N1 a) :
+    ∃ b : ℂ, cnf_int (cm_field d N1) b ∧ cscb.small d N1 (cscb.Bd d N1) (complex.sub a b)
+  have nf := cm_field.cnf d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have L := cm_field.ccm_lattice_basis d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have row : ∀ q < 1, cm_field d N1 ((fun _ => a) q)
+    intro q hq
+    exact ha
+  have cd := cnf.common_denominator (cm_field d N1) (2 * euler_totient N1) nf 1 (fun _ => a) row
+  obtain ⟨D, hD, hint⟩ := cd
+  have ia : cnf_int (cm_field d N1) (complex.mul (complex.of_real (D : ℝ)) a) := hint 0 (by omega)
+  have sp := L.basis_span (complex.mul (complex.of_real (D : ℝ)) a) ia
+  obtain ⟨m, hm⟩ := sp
+  refine ⟨cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) (fun h => cscb.fl D (m h)), cint_comb.int (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) (euler_totient N1) (cm_lattice_basis d N1) L (fun h => cscb.fl D (m h)), ?_⟩
+  have e1 : complex.mul (complex.of_real (D : ℝ)) (complex.sub a (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) (fun h => cscb.fl D (m h)))) = complex.sub (complex.mul (complex.of_real (D : ℝ)) a) (complex.mul (complex.of_real (D : ℝ)) (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) (fun h => cscb.fl D (m h)))) := by ring
+  have key : complex.mul (complex.of_real (D : ℝ)) (complex.sub a (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) (fun h => cscb.fl D (m h)))) = cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) (fun h => m h - (D : ℤ) * cscb.fl D (m h))
+    rw [e1, hm, cscb.comb_scale, cint_comb.sub]
+  have bounds : ∀ i < 2 * euler_totient N1, -(D : ℤ) ≤ m i - (D : ℤ) * cscb.fl D (m i) ∧ m i - (D : ℤ) * cscb.fl D (m i) ≤ (D : ℤ)
+    intro i hi
+    have f := cscb.fl_spec D hD (m i)
+    constructor
+    · omega
+    · exact f.2
+  have Bs := cscb.Bd_spec d N1 F
+  intro j hj hu
+  have bnd := Bs.2 (fun h => m h - (D : ℤ) * cscb.fl D (m h)) D bounds j hj hu
+  rw [← key] at bnd
+  have aut := (cm_gal_aut.spec d N1 j F.prime F.d4 F.N1_pos F.not_dvd hu).1
+  rw [aut.2.2.1, cfield_aut.of_nat (cm_gal_aut d N1 j) aut D, complex.abs_mul, complex.abs_of_real_nonneg (D : ℝ) (cast_nonneg.real D)] at bnd
+  have Dpos : (0 : ℝ) < ((D : ℕ) : ℝ) := (cast_pos.real D).mpr (by omega)
+  by_contra big
+  have lt : cscb.Bd d N1 < complex.abs (cm_gal_aut d N1 j (complex.sub a (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) (fun h => cscb.fl D (m h))))) := by linarith
+  nlinarith
+
+-- One entry of the approximation: x ∈ E small with (Yi g(w))_ij − x integral at every finite place.
+-> cscb.good_entry (d N1 n : ℕ) (Yi : ℕ → ℕ → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (i j : ℕ) (x : ℂ) : Prop :=
+  cm_field d N1 x ∧ cscb.small d N1 (cscb.Bd d N1) x ∧ ∀ w : ℂ → ℝ, cfin_place w → w (complex.sub (cmat.mul n Yi (g w) i j) x) ≤ 1
+
++ cscb.entry_exists (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g)
+    (Yi : ℕ → ℕ → ℂ) (hYi : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (Yi i j)) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    ∃ x : ℂ, cscb.good_entry d (cm_N1 N0 s) n Yi g i j x
+  have F := ctf.field_ok_of_params N0 d s hP
+  have field := cm_field.subfield d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have rep := ckgn.lmul_rep d (cm_N1 N0 s) n F Yi hYi g go.2 i hi j hj
+  obtain ⟨Yf, fam, eq⟩ := rep
+  have r := cm_finite_phase.family.rep d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd Yf fam
+  obtain ⟨a, ra⟩ := r
+  have rd := cscb.reduce d (cm_N1 N0 s) F a ra.1
+  obtain ⟨b, hb, sm⟩ := rd
+  refine ⟨complex.sub a b, ?_, sm, ?_⟩
+  · rw [complex.sub_eq_add_neg]
+    exact field.1.2.2.1 _ _ ra.1 (field.1.2.2.2.1 _ hb.1)
+  · intro w fw
+    obtain ⟨p, pw⟩ := fw
+    have e1 : cmat.mul n Yi (g w) i j = Yf w := eq w ⟨p, pw⟩
+    have e2 : complex.sub (cmat.mul n Yi (g w) i j) (complex.sub a b) = complex.add (complex.sub (Yf w) a) b
+      rw [e1]
+      ring
+    rw [e2]
+    exact nfres.add_le p w pw _ _ 1 (ra.2 p w pw) (hb.2 p w pw)
+
+-- The approximation X of g⁻¹-coordinates Yi g(w) (Lean `exists_rat_near_of_mem_differentIdeal` with the bound Bd).
+-> cscb.good (d N1 n : ℕ) (Yi : ℕ → ℕ → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℂ) : Prop :=
+  (∀ i < n, ∀ j < n, cm_field d N1 (X i j) ∧ cscb.small d N1 (cscb.Bd d N1) (X i j)) ∧
+    ∀ w : ℂ → ℝ, cfin_place w → cscb.near n w (cmat.mul n Yi (g w)) X
+
+-> cscb.approx (d N1 n : ℕ) (Yi : ℕ → ℕ → ℂ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := choice (cscb.good_entry d N1 n Yi g i j)
+
++ cscb.approx_good (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g)
+    (Yi : ℕ → ℕ → ℂ) (hYi : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (Yi i j)) :
+    cscb.good d (cm_N1 N0 s) n Yi g (cscb.approx d (cm_N1 N0 s) n Yi g)
+  have spec : ∀ i < n, ∀ j < n, cscb.good_entry d (cm_N1 N0 s) n Yi g i j (cscb.approx d (cm_N1 N0 s) n Yi g i j)
+    intro i hi j hj
+    unfold cscb.approx
+    exact choice.spec (cscb.good_entry d (cm_N1 N0 s) n Yi g i j) (cscb.entry_exists N0 d s n hP g go Yi hYi i j hi hj)
+  refine ⟨?_, ?_⟩
+  · intro i hi j hj
+    exact ⟨(spec i hi j hj).1, (spec i hi j hj).2.1⟩
+  · intro w fw i hi j hj
+    exact (spec i hi j hj).2.2 w fw
+
+#axioms cscb.reduce
+#axioms cscb.approx_good
+
+-- ====================================================================================
+-- SECTION 5: SIZE AND INTEGRALITY OF THE DATA (Y†Y, Y†Y X)
+-- ====================================================================================
+
++ cscb.small_mono (d N1 : ℕ) (a b : ℝ) (z : ℂ) (h : cscb.small d N1 a z) (ab : a ≤ b) : cscb.small d N1 b z
+  intro j hj hu
+  have t := h j hj hu
+  linarith
+
++ cscb.small_conj (d N1 : ℕ) (F : ctp.field_ok d N1) (c : ℝ) (z : ℂ) (hz : cm_field d N1 z) (h : cscb.small d N1 c z) :
+    cscb.small d N1 c (complex.conj z)
+  have L := cm_field.ccm_lattice_basis d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  intro j hj hu
+  rw [L.cm.conj_comm j hj hu z hz, complex.abs_conj]
+  exact h j hj hu
+
++ cscb.small_mul (d N1 n : ℕ) (F : ctp.field_ok d N1) (A B : ℕ → ℕ → ℂ) (a b : ℝ) (ha : 0 ≤ a)
+    (hA : ∀ i < n, ∀ k < n, cscb.small d N1 a (A i k)) (hB : ∀ k < n, ∀ j < n, cscb.small d N1 b (B k j)) :
+    ∀ i < n, ∀ j < n, cscb.small d N1 ((n : ℝ) * (a * b)) (cmat.mul n A B i j)
+  intro i hi j hj u hu hunit
+  have aut := (cm_gal_aut.spec d N1 u F.prime F.d4 F.N1_pos F.not_dvd hunit).1
+  unfold cmat.mul
+  rw [cfield_aut.csum (cm_gal_aut d N1 u) aut n (fun k => complex.mul (A i k) (B k j))]
+  have t := csum.abs_le n (fun k => cm_gal_aut d N1 u (complex.mul (A i k) (B k j)))
+  have each : ∀ k < n, complex.abs (cm_gal_aut d N1 u (complex.mul (A i k) (B k j))) ≤ a * b
+    intro k hk
+    rw [aut.2.2.1, complex.abs_mul]
+    have x := hA i hi k hk u hu hunit
+    have y := hB k hk j hj u hu hunit
+    have nx := complex.abs_nonneg (cm_gal_aut d N1 u (A i k))
+    have ny := complex.abs_nonneg (cm_gal_aut d N1 u (B k j))
+    nlinarith
+  have sum := sum_below.le_const.real (fun k => complex.abs (cm_gal_aut d N1 u (complex.mul (A i k) (B k j)))) (a * b) n each
+  linarith
+
+-- |Φ(Y†Y)_ij| ≤ n c² when |Φ(Y_ij)| ≤ c.
++ cscb.gram_small (d N1 n : ℕ) (F : ctp.field_ok d N1) (c : ℝ) (hc : 0 ≤ c) (Y : ℕ → ℕ → ℂ)
+    (hY : ∀ i < n, ∀ j < n, cm_field d N1 (Y i j) ∧ cscb.small d N1 c (Y i j)) :
+    ∀ i < n, ∀ j < n, cscb.small d N1 ((n : ℝ) * (c * c)) (cscb.gram n Y i j)
+  have hA : ∀ i < n, ∀ k < n, cscb.small d N1 c (cmat.adj Y i k)
+    intro i hi k hk
+    unfold cmat.adj
+    exact cscb.small_conj d N1 F c (Y k i) (hY k hk i hi).1 (hY k hk i hi).2
+  have hB : ∀ k < n, ∀ j < n, cscb.small d N1 c (Y k j)
+    intro k hk j hj
+    exact (hY k hk j hj).2
+  unfold cscb.gram
+  exact cscb.small_mul d N1 n F (cmat.adj Y) Y c c hc hA hB
+
+-- Y†Y X is integral at every finite place: (Y†Y)(Yi g(w)) = (g(w̄)⁻¹Y)† and Yi g(w) − X is integral.
++ cscb.H_int (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g) (Y Yi X : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n Y Yi) cmat.id) (lat : cscb.in_lat n g Y) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (nr : cscb.near n w (cmat.mul n Yi (g w)) X) : cmat.is_val_int w n (cmat.mul n (cscb.gram n Y) X)
+  have Gi := cscb.gram_int n g unit Y lat w ⟨p, pw⟩
+  have lc := lat (cm_conj_place w) ⟨p, cm_conj_place.is_place p w pw⟩
+  have a1 := cscb.adj_mul n (cwct.G g (cm_conj_place w)) Y
+  have a2 := cscb.congr_l n (cmat.adj Y) (cmat.adj (cwct.G g (cm_conj_place w))) (g w) (cscb.G_conj n g w)
+  have a3 := cmat.eq_on_trans n _ _ _ a1 a2
+  have b1 := ckgn.assoc n (cmat.adj Y) Y (cmat.mul n Yi (g w))
+  have b2 := cscb.congr_l n (cmat.adj Y) (cmat.mul n Y (cmat.mul n Yi (g w))) (g w) (cscb.cancel n Y Yi (g w) inv)
+  have b3 := cmat.eq_on_trans n _ _ _ (cmat.eq_on_trans n _ _ _ b1 b2) (cmat.eq_on_symm n _ _ a3)
+  intro i hi j hj
+  have e1 := cmat.mul_difference n (cscb.gram n Y) (cmat.mul n Yi (g w)) X i j
+  have key : cmat.mul n (cscb.gram n Y) X i j = complex.sub (cmat.mul n (cscb.gram n Y) (cmat.mul n Yi (g w)) i j) (cmat.mul n (cscb.gram n Y) (fun k l => complex.sub (cmat.mul n Yi (g w) k l) (X k l)) i j)
+    rw [e1]
+    ring
+  have t1 : w (cmat.mul n (cscb.gram n Y) (cmat.mul n Yi (g w)) i j) ≤ 1
+    unfold cscb.gram
+    rw [b3 i hi j hj]
+    unfold cmat.adj
+    have c := lc j hj i hi
+    unfold cm_conj_place at c
+    exact c
+  have rowG : ∀ t < n, w (cscb.gram n Y i t) ≤ 1
+    intro t ht
+    exact Gi i hi t ht
+  have colE : ∀ t < n, w ((fun k l => complex.sub (cmat.mul n Yi (g w) k l) (X k l)) t j) ≤ 1
+    intro t ht
+    exact nr t ht j hj
+  have t2 := is_ultrametric_norm.matrix_product_le w (cpadic_place.ultrametric p w pw) n (cscb.gram n Y) (fun k l => complex.sub (cmat.mul n Yi (g w) k l) (X k l)) i j 1 1 (by norm_num) (by norm_num) rowG colE
+  have t2' : w (cmat.mul n (cscb.gram n Y) (fun k l => complex.sub (cmat.mul n Yi (g w) k l) (X k l)) i j) ≤ 1 := by linarith
+  rw [key]
+  exact nfres.sub_le p w pw _ _ 1 t1 t2'
+
+-- The Gram matrix determines X from Y†Y X: (Yi Yi†)(Y†Y) = 1.
++ cscb.X_unique (n : ℕ) (Y Yi Y' X X' : ℕ → ℕ → ℂ) (inv : cmat.eq_on n (cmat.mul n Y Yi) cmat.id)
+    (gr : cmat.eq_on n (cscb.gram n Y) (cscb.gram n Y'))
+    (hh : cmat.eq_on n (cmat.mul n (cscb.gram n Y) X) (cmat.mul n (cscb.gram n Y') X')) : cmat.eq_on n X X'
+  have iY := cmat.right_inverse_of_left n Yi Y inv
+  unfold cscb.gram at gr hh
+  have l1 := ckgn.assoc n Yi (cmat.adj Yi) (cmat.mul n (cmat.adj Y) Y)
+  have l2 := cmat.eq_on_symm n _ _ (ckgn.assoc n (cmat.adj Yi) (cmat.adj Y) Y)
+  have l3 := cscb.congr_r n (cmat.mul n (cmat.adj Yi) (cmat.adj Y)) (cmat.adj (cmat.mul n Y Yi)) Y (cmat.eq_on_symm n _ _ (cscb.adj_mul n Y Yi))
+  have l4 := cwct.mul_left_id n (cmat.adj (cmat.mul n Y Yi)) Y (cwct.adj_id_on n (cmat.mul n Y Yi) inv)
+  have l5 := cscb.congr_l n Yi (cmat.mul n (cmat.adj Yi) (cmat.mul n (cmat.adj Y) Y)) Y (cscb.trans3 n _ _ _ _ l2 l3 l4)
+  have L1 := cscb.trans3 n _ _ _ _ l1 l5 iY
+  have m1 := cmat.eq_on_symm n _ _ (cwct.mul_left_id n (cmat.mul n (cmat.mul n Yi (cmat.adj Yi)) (cmat.mul n (cmat.adj Y) Y)) X L1)
+  have m2 := ckgn.assoc n (cmat.mul n Yi (cmat.adj Yi)) (cmat.mul n (cmat.adj Y) Y) X
+  have m3 := cscb.congr_l n (cmat.mul n Yi (cmat.adj Yi)) (cmat.mul n (cmat.mul n (cmat.adj Y) Y) X) (cmat.mul n (cmat.mul n (cmat.adj Y') Y') X') hh
+  have m4 := cscb.congr_l n (cmat.mul n Yi (cmat.adj Yi)) (cmat.mul n (cmat.mul n (cmat.adj Y') Y') X') (cmat.mul n (cmat.mul n (cmat.adj Y) Y) X') (cscb.congr_r n _ _ X' (cmat.eq_on_symm n _ _ gr))
+  have m5 := cmat.eq_on_symm n _ _ (ckgn.assoc n (cmat.mul n Yi (cmat.adj Yi)) (cmat.mul n (cmat.adj Y) Y) X')
+  have m6 := cwct.mul_left_id n (cmat.mul n (cmat.mul n Yi (cmat.adj Yi)) (cmat.mul n (cmat.adj Y) Y)) X' L1
+  exact cscb.trans3 n _ _ _ _ (cscb.trans3 n _ _ _ _ m1 m2 m3) (cscb.trans3 n _ _ _ _ m4 m5 m6) (cmat.eq_on_refl n X')
+
+#axioms cscb.H_int
+#axioms cscb.X_unique
+
+-- ====================================================================================
+-- SECTION 6: CODING BOUNDED INTEGRAL DATA BY A BOX OF INTEGRAL-BASIS COORDINATES
+-- ====================================================================================
+
+-- The field constant C of `cm_field.embedding_energy` (coordinates in the integral basis from the CM-type embeddings).
+-> cscb.coeff_ok (d N1 : ℕ) (C : ℝ) : Prop :=
+  1 ≤ C ∧ ∀ z : ℕ → ℤ, ∀ h < 2 * euler_totient N1, ((z h : ℤ) : ℝ) * ((z h : ℤ) : ℝ) ≤
+    C * (∑ t < euler_totient N1, complex.norm_sq (cm_gal d N1 (ctp.place N1 t) (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) z)))
+
+-> cscb.CE (d N1 : ℕ) : ℝ := choice (cscb.coeff_ok d N1)
+
++ cscb.CE_spec (d N1 : ℕ) (F : ctp.field_ok d N1) : cscb.coeff_ok d N1 (cscb.CE d N1)
+  have range : ∀ t < euler_totient N1, ctp.place N1 t < N1
+    intro t ht
+    exact (ctp.place_spec N1 t ht).1
+  have inj : ∀ t < euler_totient N1, ∀ u < euler_totient N1, ctp.place N1 t = ctp.place N1 u → t = u
+    intro t ht u hu e
+    have a := (ctp.place_spec N1 t ht).2.2
+    have b := (ctp.place_spec N1 u hu).2.2
+    rw [e] at a
+    omega
+  have ee := cm_field.embedding_energy d N1 F.prime F.d4 F.N1_pos F.not_dvd (ctp.place N1) range inj
+  obtain ⟨C, h1, h2⟩ := ee
+  have ex : ∃ C0 : ℝ, cscb.coeff_ok d N1 C0
+    refine ⟨C, h1, ?_⟩
+    intro z h hh
+    exact h2 z h hh
+  unfold cscb.CE
+  exact choice.spec (cscb.coeff_ok d N1) ex
+
+-- The coordinate bound S(R): an integer of 𝓞_E with all |Φ_j| ≤ R has integral-basis coordinates in [−S, S].
+-> cscb.S (d N1 : ℕ) (R : ℝ) : ℕ := nat_floor (cscb.CE d N1 * ((euler_totient N1 : ℕ) : ℝ) * (R * R)) + 1
+
++ cscb.coeff_bound (d N1 : ℕ) (F : ctp.field_ok d N1) (R : ℝ) (hR : 0 ≤ R) (z : ℕ → ℤ)
+    (sx : cscb.small d N1 R (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) z)) :
+    ∀ h < 2 * euler_totient N1, -((cscb.S d N1 R : ℕ) : ℤ) ≤ z h ∧ z h ≤ ((cscb.S d N1 R : ℕ) : ℤ)
+  intro h hh
+  have L := cm_field.ccm_lattice_basis d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have xint := cint_comb.int (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) (euler_totient N1) (cm_lattice_basis d N1) L z
+  have CS := cscb.CE_spec d N1 F
+  have e := CS.2 z h hh
+  have each : ∀ t < euler_totient N1, complex.norm_sq (cm_gal d N1 (ctp.place N1 t) (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) z)) ≤ R * R
+    intro t ht
+    have ps := ctp.place_spec N1 t ht
+    have sp := (cm_gal_aut.spec d N1 (ctp.place N1 t) F.prime F.d4 F.N1_pos F.not_dvd ps.2.1).2 _ xint.1
+    rw [← sp, ← complex.abs_sq]
+    have a := sx (ctp.place N1 t) ps.1 ps.2.1
+    have a0 := complex.abs_nonneg (cm_gal_aut d N1 (ctp.place N1 t) (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) z))
+    nlinarith
+  have sum := sum_below.le_const.real (fun t => complex.norm_sq (cm_gal d N1 (ctp.place N1 t) (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) z))) (R * R) (euler_totient N1) each
+  have C1 := CS.1
+  have m := mul_le_mul_of_nonneg_left.real _ _ (cscb.CE d N1) sum (by linarith)
+  have phin := cast_nonneg.real (euler_totient N1)
+  have RR : 0 ≤ R * R := by nlinarith
+  have xn : 0 ≤ cscb.CE d N1 * ((euler_totient N1 : ℕ) : ℝ) * (R * R)
+    have p1 : 0 ≤ cscb.CE d N1 * ((euler_totient N1 : ℕ) : ℝ) := by nlinarith
+    nlinarith
+  have fl := nat_floor.spec (cscb.CE d N1 * ((euler_totient N1 : ℕ) : ℝ) * (R * R)) xn
+  have zz : ((z h : ℤ) : ℝ) * ((z h : ℤ) : ℝ) ≤ ((cscb.S d N1 R : ℕ) : ℝ)
+    unfold cscb.S
+    have r : cscb.CE d N1 * (((euler_totient N1 : ℕ) : ℝ) * (R * R)) = cscb.CE d N1 * ((euler_totient N1 : ℕ) : ℝ) * (R * R) := by ring
+    linarith
+  have zi : z h * z h ≤ ((cscb.S d N1 R : ℕ) : ℤ)
+    have c : ((z h * z h : ℤ) : ℝ) ≤ ((((cscb.S d N1 R : ℕ) : ℤ)) : ℝ)
+      rw [int_cast_mul.real]
+      exact zz
+    exact (int_cast_le.real _ _).mp c
+  have bd : z h ≤ z h * z h ∧ -(z h) ≤ z h * z h
+    by_cases p : 1 ≤ z h
+    · constructor
+      · nlinarith
+      · nlinarith
+    · by_cases q : z h ≤ -1
+      · constructor
+        · nlinarith
+        · nlinarith
+      · have z0 : z h = 0 := by omega
+        rw [z0]
+        constructor
+        · norm_num
+        · norm_num
+  constructor
+  · linarith
+  · linarith
+
+-> cscb.coef (d N1 : ℕ) (x : ℂ) : ℕ → ℤ := choice (fun m : ℕ → ℤ => x = cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) m)
+
++ cscb.coef_spec (d N1 : ℕ) (F : ctp.field_ok d N1) (x : ℂ) (hx : cnf_int (cm_field d N1) x) :
+    x = cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) (cscb.coef d N1 x)
+  have L := cm_field.ccm_lattice_basis d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  unfold cscb.coef
+  exact choice.spec (fun m : ℕ → ℤ => x = cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) m) (L.basis_span x hx)
+
+-- Data: a 2n × n matrix of integers of E; its coordinates are flattened to t = (i n + j)·2φ(N1) + h.
+-> cscb.dim (N1 n : ℕ) : ℕ := 2 * n * n * (2 * euler_totient N1)
+
+-> cscb.vec (d N1 n : ℕ) (M : ℕ → ℕ → ℂ) (t : ℕ) : ℤ :=
+  cscb.coef d N1 (M (t / (2 * euler_totient N1) / n) (t / (2 * euler_totient N1) % n)) (t % (2 * euler_totient N1))
+
+-> cscb.adm (d N1 n : ℕ) (R : ℝ) (M : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i < 2 * n, ∀ j < n, cnf_int (cm_field d N1) (M i j) ∧ cscb.small d N1 R (M i j)
+
+-> cscb.code_pred (d N1 n S : ℕ) (M : ℕ → ℕ → ℂ) (k : ℕ) : Prop :=
+  k < gaussian.box_cut (cscb.dim N1 n) S ∧ ∀ t < cscb.dim N1 n, integer_box.point (cscb.dim N1 n) k t = cscb.vec d N1 n M t
+
+-> cscb.code (d N1 n S : ℕ) (M : ℕ → ℕ → ℂ) : ℕ := choice (cscb.code_pred d N1 n S M)
+
++ cscb.index_split (N1 n t : ℕ) (ht : t < cscb.dim N1 n) :
+    t / (2 * euler_totient N1) / n < 2 * n ∧ t / (2 * euler_totient N1) % n < n ∧ t % (2 * euler_totient N1) < 2 * euler_totient N1
+  unfold cscb.dim at ht
+  have fpos : 0 < 2 * euler_totient N1
+    by_contra no
+    have z : 2 * euler_totient N1 = 0 := by omega
+    rw [z, mul_zero.nat] at ht
+    omega
+  have npos : 0 < n
+    by_contra no
+    have z : n = 0 := by omega
+    rw [z] at ht
+    omega
+  have a := (div_lt_iff_lt_mul.nat t (2 * n * n) (2 * euler_totient N1) fpos).mpr ht
+  have b := (div_lt_iff_lt_mul.nat (t / (2 * euler_totient N1)) (2 * n) n npos).mpr a
+  exact ⟨b, mod_lt.nat _ n npos, mod_lt.nat t _ fpos⟩
+
++ cscb.code_spec (d N1 n : ℕ) (F : ctp.field_ok d N1) (R : ℝ) (hR : 0 ≤ R) (M : ℕ → ℕ → ℂ) (adm : cscb.adm d N1 n R M) :
+    cscb.code_pred d N1 n (cscb.S d N1 R) M (cscb.code d N1 n (cscb.S d N1 R) M)
+  have bound : ∀ t < cscb.dim N1 n, -((cscb.S d N1 R : ℕ) : ℤ) ≤ cscb.vec d N1 n M t ∧ cscb.vec d N1 n M t ≤ ((cscb.S d N1 R : ℕ) : ℤ)
+    intro t ht
+    have ix := cscb.index_split N1 n t ht
+    have a := adm (t / (2 * euler_totient N1) / n) ix.1 (t / (2 * euler_totient N1) % n) ix.2.1
+    have e := cscb.coef_spec d N1 F _ a.1
+    have sx : cscb.small d N1 R (cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) (cscb.coef d N1 (M (t / (2 * euler_totient N1) / n) (t / (2 * euler_totient N1) % n))))
+      rw [← e]
+      exact a.2
+    unfold cscb.vec
+    exact cscb.coeff_bound d N1 F R hR _ sx _ ix.2.2
+  have cube := (integer_box.cube (cscb.dim N1 n) (cscb.S d N1 R)).2.2 (cscb.vec d N1 n M) bound
+  obtain ⟨k, hk, hp⟩ := cube
+  have ex : ∃ k0 : ℕ, cscb.code_pred d N1 n (cscb.S d N1 R) M k0 := ⟨k, hk, hp⟩
+  unfold cscb.code
+  exact choice.spec (cscb.code_pred d N1 n (cscb.S d N1 R) M) ex
+
++ cscb.code_inj (d N1 n : ℕ) (F : ctp.field_ok d N1) (R : ℝ) (hR : 0 ≤ R) (M M' : ℕ → ℕ → ℂ) (adm : cscb.adm d N1 n R M)
+    (adm' : cscb.adm d N1 n R M') (e : cscb.code d N1 n (cscb.S d N1 R) M = cscb.code d N1 n (cscb.S d N1 R) M') :
+    ∀ i < 2 * n, ∀ j < n, M i j = M' i j
+  have c1 := cscb.code_spec d N1 n F R hR M adm
+  have c2 := cscb.code_spec d N1 n F R hR M' adm'
+  rw [e] at c1
+  have same : ∀ t < cscb.dim N1 n, cscb.vec d N1 n M t = cscb.vec d N1 n M' t
+    intro t ht
+    rw [← c1.2 t ht, c2.2 t ht]
+  intro i hi j hj
+  have hc : ∀ h < 2 * euler_totient N1, cscb.coef d N1 (M i j) h = cscb.coef d N1 (M' i j) h
+    intro h hh
+    have u1 := div_mod_unique.nat ((i * n + j) * (2 * euler_totient N1) + h) (2 * euler_totient N1) (i * n + j) h (by ring) hh
+    have u2 := div_mod_unique.nat (i * n + j) n i j (by ring) hj
+    have tlt : (i * n + j) * (2 * euler_totient N1) + h < cscb.dim N1 n
+      unfold cscb.dim
+      have a : i * n + j + 1 ≤ 2 * n * n := by nlinarith
+      nlinarith
+    have sv := same _ tlt
+    unfold cscb.vec at sv
+    rw [← u1.1, ← u1.2, ← u2.1, ← u2.2] at sv
+    exact sv
+  rw [cscb.coef_spec d N1 F (M i j) (adm i hi j hj).1, cscb.coef_spec d N1 F (M' i j) (adm' i hi j hj).1]
+  unfold cint_comb
+  apply csum.congr
+  intro h hh
+  rw [hc h hh]
+
+#axioms cscb.code_spec
+#axioms cscb.code_inj
+
+-- ====================================================================================
+-- SECTION 7: THE CLASS COUNT FROM SHORT BASES
+-- ====================================================================================
+
+-- A short basis of L_g: Y ∈ GL_n(E) (inverse Yi) with columns in L_g and |Φ_j(Y_ab)| ≤ c at every embedding of the CM type.
+-> cscb.basis_ok (d N1 n : ℕ) (c : ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (Y Yi : ℕ → ℕ → ℂ) : Prop :=
+  (∀ i < n, ∀ j < n, cm_field d N1 (Y i j) ∧ cm_field d N1 (Yi i j) ∧ cscb.small d N1 c (Y i j)) ∧
+    cmat.eq_on n (cmat.mul n Y Yi) cmat.id ∧ cscb.in_lat n g Y
+
+-- THE SHORT-BASIS INPUT (goal 1; Lean `exists_short_basis_stdSpace` with c = 6N(fn)²): every point has a short basis.
+-> cscb.short_basis (N0 d s n : ℕ) (c : ℝ) : Prop :=
+  ∀ g : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) n g → ∃ Y Yi : ℕ → ℕ → ℂ, cscb.basis_ok d (cm_N1 N0 s) n c g Y Yi
+
+-> cscb.basis (d N1 n : ℕ) (c : ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : (ℕ → ℕ → ℂ) × (ℕ → ℕ → ℂ) :=
+  choice (fun P : (ℕ → ℕ → ℂ) × (ℕ → ℕ → ℂ) => cscb.basis_ok d N1 n c g P.1 P.2)
+
++ cscb.basis_spec (N0 d s n : ℕ) (c : ℝ) (sb : cscb.short_basis N0 d s n c) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) :
+    cscb.basis_ok d (cm_N1 N0 s) n c g (cscb.basis d (cm_N1 N0 s) n c g).1 (cscb.basis d (cm_N1 N0 s) n c g).2
+  have h := sb g go
+  obtain ⟨Y, Yi, hb⟩ := h
+  have ex : ∃ P : (ℕ → ℕ → ℂ) × (ℕ → ℕ → ℂ), cscb.basis_ok d (cm_N1 N0 s) n c g P.1 P.2 := ⟨(Y, Yi), hb⟩
+  unfold cscb.basis
+  exact choice.spec (fun P : (ℕ → ℕ → ℂ) × (ℕ → ℕ → ℂ) => cscb.basis_ok d (cm_N1 N0 s) n c g P.1 P.2) ex
+
+-- The data of a point: the 2n × n matrix (Y†Y over Y†Y X).
+-> cscb.data (n : ℕ) (G H : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := if i < n then G i j else H (i - n) j
+
+-> cscb.pdata (d N1 n : ℕ) (c : ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cscb.data n (cscb.gram n (cscb.basis d N1 n c g).1) (cmat.mul n (cscb.gram n (cscb.basis d N1 n c g).1) (cscb.approx d N1 n (cscb.basis d N1 n c g).2 g))
+
+-- The size bound R = n c² + n² c² Bd of the data, and the class bound B = (2 S(R) + 1)^(4 φ(N1) n²).
+-> cscb.R (d N1 n : ℕ) (c : ℝ) : ℝ := (n : ℝ) * (c * c) + (n : ℝ) * (((n : ℝ) * (c * c)) * cscb.Bd d N1)
+
+-> cscb.B (d N1 n : ℕ) (c : ℝ) : ℕ := gaussian.box_cut (cscb.dim N1 n) (cscb.S d N1 (cscb.R d N1 n c))
+
+-> cscb.pcode (d N1 n : ℕ) (c : ℝ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℕ := cscb.code d N1 n (cscb.S d N1 (cscb.R d N1 n c)) (cscb.pdata d N1 n c g)
+
++ cscb.B_eq (d N1 n : ℕ) (c : ℝ) :
+    cscb.B d N1 n c = (2 * cscb.S d N1 (cscb.R d N1 n c) + 1) ^ (4 * euler_totient N1 * n * n)
+  unfold cscb.B gaussian.box_cut cscb.dim
+  have e : 2 * n * n * (2 * euler_totient N1) = 4 * euler_totient N1 * n * n := by ring
+  rw [e]
+
++ cscb.R_nonneg (d N1 n : ℕ) (F : ctp.field_ok d N1) (c : ℝ) : 0 ≤ cscb.R d N1 n c
+  have B1 := (cscb.Bd_spec d N1 F).1
+  have nn := cast_nonneg.real n
+  have cc : 0 ≤ c * c := by nlinarith
+  have a : 0 ≤ (n : ℝ) * (c * c) := by nlinarith
+  have b : 0 ≤ (n : ℝ) * (c * c) * cscb.Bd d N1 := by nlinarith
+  have b2 : 0 ≤ (n : ℝ) * ((n : ℝ) * (c * c) * cscb.Bd d N1) := by nlinarith
+  unfold cscb.R
+  linarith
+
++ cscb.data_adm (N0 d s n : ℕ) (hP : cm_params N0 d) (c : ℝ) (hc : 0 ≤ c) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g)
+    (Y Yi X : ℕ → ℕ → ℂ) (bo : cscb.basis_ok d (cm_N1 N0 s) n c g Y Yi) (ag : cscb.good d (cm_N1 N0 s) n Yi g X) :
+    cscb.adm d (cm_N1 N0 s) n (cscb.R d (cm_N1 N0 s) n c) (cscb.data n (cscb.gram n Y) (cmat.mul n (cscb.gram n Y) X))
+  have F := ctf.field_ok_of_params N0 d s hP
+  have field := cm_field.subfield d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have B1 := (cscb.Bd_spec d (cm_N1 N0 s) F).1
+  have hY : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (Y i j) ∧ cscb.small d (cm_N1 N0 s) c (Y i j)
+    intro i hi j hj
+    exact ⟨(bo.1 i hi j hj).1, (bo.1 i hi j hj).2.2⟩
+  have gs := cscb.gram_small d (cm_N1 N0 s) n F c hc Y hY
+  have adjm : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (cmat.adj Y i j)
+    intro i hi j hj
+    unfold cmat.adj
+    exact cwct.conj_closed N0 d s hP (Y j i) (bo.1 j hj i hi).1
+  have Ym : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (Y i j)
+    intro i hi j hj
+    exact (bo.1 i hi j hj).1
+  have gmem := cscb.mul_mem (cm_field d (cm_N1 N0 s)) field n (cmat.adj Y) Y adjm Ym
+  have Xm : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (X i j)
+    intro i hi j hj
+    exact (ag.1 i hi j hj).1
+  have Xs : ∀ i < n, ∀ j < n, cscb.small d (cm_N1 N0 s) (cscb.Bd d (cm_N1 N0 s)) (X i j)
+    intro i hi j hj
+    exact (ag.1 i hi j hj).2
+  have nn := cast_nonneg.real n
+  have cc : 0 ≤ c * c := by nlinarith
+  have a0 : 0 ≤ (n : ℝ) * (c * c) := by nlinarith
+  have Hs := cscb.small_mul d (cm_N1 N0 s) n F (cscb.gram n Y) X ((n : ℝ) * (c * c)) (cscb.Bd d (cm_N1 N0 s)) a0 gs Xs
+  have Hm := cscb.mul_mem (cm_field d (cm_N1 N0 s)) field n (cscb.gram n Y) X gmem Xm
+  have b1 : 0 ≤ (n : ℝ) * (c * c) * cscb.Bd d (cm_N1 N0 s) := mul_nonneg.real _ _ a0 (by linarith)
+  have b0 : 0 ≤ (n : ℝ) * ((n : ℝ) * (c * c) * cscb.Bd d (cm_N1 N0 s)) := mul_nonneg.real _ _ nn b1
+  intro i hi j hj
+  unfold cscb.data
+  by_cases lt : i < n
+  · rw [if_pos lt]
+    refine ⟨⟨gmem i lt j hj, ?_⟩, ?_⟩
+    · intro l v hv
+      exact cscb.gram_int n g go.1 Y bo.2.2 v ⟨l, hv⟩ i lt j hj
+    · apply cscb.small_mono d (cm_N1 N0 s) ((n : ℝ) * (c * c)) (cscb.R d (cm_N1 N0 s) n c) (cscb.gram n Y i j) (gs i lt j hj)
+      unfold cscb.R
+      linarith
+  · rw [if_neg lt]
+    have i2 : i - n < n := by omega
+    refine ⟨⟨Hm (i - n) i2 j hj, ?_⟩, ?_⟩
+    · intro l v hv
+      exact cscb.H_int n g go.1 Y Yi X bo.2.1 bo.2.2 l v hv (ag.2 v ⟨l, hv⟩) (i - n) i2 j hj
+    · apply cscb.small_mono d (cm_N1 N0 s) ((n : ℝ) * ((n : ℝ) * (c * c) * cscb.Bd d (cm_N1 N0 s))) (cscb.R d (cm_N1 N0 s) n c) (cmat.mul n (cscb.gram n Y) X (i - n) j) (Hs (i - n) i2 j hj)
+      unfold cscb.R
+      linarith
+
+-- Equal data ⇒ same class.
++ cscb.same_class_of_eq_data (N0 d s n : ℕ) (hP : cm_params N0 d) (c : ℝ) (g g' : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (go : cwct.ok d (cm_N1 N0 s) n g) (go' : cwct.ok d (cm_N1 N0 s) n g') (Y Yi X Y' Yi' X' : ℕ → ℕ → ℂ)
+    (bo : cscb.basis_ok d (cm_N1 N0 s) n c g Y Yi) (ag : cscb.good d (cm_N1 N0 s) n Yi g X)
+    (bo' : cscb.basis_ok d (cm_N1 N0 s) n c g' Y' Yi') (ag' : cscb.good d (cm_N1 N0 s) n Yi' g' X')
+    (e : ∀ i < 2 * n, ∀ j < n, cscb.data n (cscb.gram n Y) (cmat.mul n (cscb.gram n Y) X) i j = cscb.data n (cscb.gram n Y') (cmat.mul n (cscb.gram n Y') X') i j) :
+    csrp.same_class (cm_field d (cm_N1 N0 s)) n g g'
+  have gr : cmat.eq_on n (cscb.gram n Y) (cscb.gram n Y')
+    intro i hi j hj
+    have t := e i (by omega) j hj
+    unfold cscb.data at t
+    rw [if_pos hi, if_pos hi] at t
+    exact t
+  have hh : cmat.eq_on n (cmat.mul n (cscb.gram n Y) X) (cmat.mul n (cscb.gram n Y') X')
+    intro i hi j hj
+    have t := e (n + i) (by omega) j hj
+    unfold cscb.data at t
+    have nl : ¬ (n + i < n) := by omega
+    rw [if_neg nl, if_neg nl] at t
+    have ii : n + i - n = i := by omega
+    rw [ii] at t
+    exact t
+  have XX := cscb.X_unique n Y Yi Y' X X' bo.2.1 gr hh
+  have nr' : ∀ w : ℂ → ℝ, cfin_place w → cscb.near n w (cmat.mul n Yi' (g' w)) X
+    intro w fw i hi j hj
+    rw [XX i hi j hj]
+    exact ag'.2 w fw i hi j hj
+  have hY' : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (Y' i j)
+    intro i hi j hj
+    exact (bo'.1 i hi j hj).1
+  have hYi : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (Yi i j)
+    intro i hi j hj
+    exact (bo.1 i hi j hj).2.1
+  exact cscb.same_class_of_data N0 d s n hP g g' go go' Y Yi Y' Yi' X hY' hYi bo.2.1 bo'.2.1 bo.2.2 bo'.2.2 gr ag.2 nr'
+
++ cscb.pdata_adm (N0 d s n : ℕ) (hP : cm_params N0 d) (c : ℝ) (hc : 0 ≤ c) (sb : cscb.short_basis N0 d s n c)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) :
+    cscb.adm d (cm_N1 N0 s) n (cscb.R d (cm_N1 N0 s) n c) (cscb.pdata d (cm_N1 N0 s) n c g)
+  have bo := cscb.basis_spec N0 d s n c sb g go
+  have hYi : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) ((cscb.basis d (cm_N1 N0 s) n c g).2 i j)
+    intro i hi j hj
+    exact (bo.1 i hi j hj).2.1
+  have ag := cscb.approx_good N0 d s n hP g go (cscb.basis d (cm_N1 N0 s) n c g).2 hYi
+  unfold cscb.pdata
+  exact cscb.data_adm N0 d s n hP c hc g go (cscb.basis d (cm_N1 N0 s) n c g).1 (cscb.basis d (cm_N1 N0 s) n c g).2 (cscb.approx d (cm_N1 N0 s) n (cscb.basis d (cm_N1 N0 s) n c g).2 g) bo ag
+
+-- Equal codes ⇒ same class.
++ cscb.same_class_of_code (N0 d s n : ℕ) (hP : cm_params N0 d) (c : ℝ) (hc : 0 ≤ c) (sb : cscb.short_basis N0 d s n c)
+    (g g' : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) (go' : cwct.ok d (cm_N1 N0 s) n g')
+    (e : cscb.pcode d (cm_N1 N0 s) n c g = cscb.pcode d (cm_N1 N0 s) n c g') : csrp.same_class (cm_field d (cm_N1 N0 s)) n g g'
+  have F := ctf.field_ok_of_params N0 d s hP
+  have hR := cscb.R_nonneg d (cm_N1 N0 s) n F c
+  unfold cscb.pcode at e
+  have inj := cscb.code_inj d (cm_N1 N0 s) n F (cscb.R d (cm_N1 N0 s) n c) hR (cscb.pdata d (cm_N1 N0 s) n c g) (cscb.pdata d (cm_N1 N0 s) n c g') (cscb.pdata_adm N0 d s n hP c hc sb g go) (cscb.pdata_adm N0 d s n hP c hc sb g' go') e
+  unfold cscb.pdata at inj
+  have bo := cscb.basis_spec N0 d s n c sb g go
+  have bo' := cscb.basis_spec N0 d s n c sb g' go'
+  have hYi : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) ((cscb.basis d (cm_N1 N0 s) n c g).2 i j)
+    intro i hi j hj
+    exact (bo.1 i hi j hj).2.1
+  have hYi' : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) ((cscb.basis d (cm_N1 N0 s) n c g').2 i j)
+    intro i hi j hj
+    exact (bo'.1 i hi j hj).2.1
+  have ag := cscb.approx_good N0 d s n hP g go (cscb.basis d (cm_N1 N0 s) n c g).2 hYi
+  have ag' := cscb.approx_good N0 d s n hP g' go' (cscb.basis d (cm_N1 N0 s) n c g').2 hYi'
+  exact cscb.same_class_of_eq_data N0 d s n hP c g g' go go' (cscb.basis d (cm_N1 N0 s) n c g).1 (cscb.basis d (cm_N1 N0 s) n c g).2 (cscb.approx d (cm_N1 N0 s) n (cscb.basis d (cm_N1 N0 s) n c g).2 g) (cscb.basis d (cm_N1 N0 s) n c g').1 (cscb.basis d (cm_N1 N0 s) n c g').2 (cscb.approx d (cm_N1 N0 s) n (cscb.basis d (cm_N1 N0 s) n c g').2 g') bo ag bo' ag' inj
+
+-- The identity family is a represented left-unitary point.
++ cscb.id_ok (N0 d s n : ℕ) (hP : cm_params N0 d) : cwct.ok d (cm_N1 N0 s) n (fun _ => cmat.id)
+  have F := ctf.field_ok_of_params N0 d s hP
+  have field := cm_field.subfield d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have nf := cm_field.cnf d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  refine ⟨cm_adelic.identity_unitary n, ?_⟩
+  intro i hi k hk
+  have mem : cm_field d (cm_N1 N0 s) (cmat.id i k)
+    unfold cmat.id
+    by_cases e : i = k
+    · rw [if_pos e]
+      exact field.1.2.1
+    · rw [if_neg e]
+      exact field.1.1
+  exact clic.rep_const (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) nf (cmat.id i k) mem
+
+-- The representative of code k (any point with that code, else the identity).
+-> cscb.rep_pred (N0 d s n : ℕ) (c : ℝ) (k : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  cwct.ok d (cm_N1 N0 s) n g ∧ cscb.pcode d (cm_N1 N0 s) n c g = k
+
+-> cscb.rep (N0 d s n : ℕ) (c : ℝ) (k : ℕ) : (ℂ → ℝ) → ℕ → ℕ → ℂ := if (∃ g : (ℂ → ℝ) → ℕ → ℕ → ℂ, cscb.rep_pred N0 d s n c k g) then choice (cscb.rep_pred N0 d s n c k) else (fun _ => cmat.id)
+
++ cscb.rep_ok (N0 d s n : ℕ) (hP : cm_params N0 d) (c : ℝ) (k : ℕ) : cwct.ok d (cm_N1 N0 s) n (cscb.rep N0 d s n c k)
+  unfold cscb.rep
+  by_cases ex : ∃ g : (ℂ → ℝ) → ℕ → ℕ → ℂ, cscb.rep_pred N0 d s n c k g
+  · rw [if_pos ex]
+    exact (choice.spec (cscb.rep_pred N0 d s n c k) ex).1
+  · rw [if_neg ex]
+    exact cscb.id_ok N0 d s n hP
+
+-- HEADLINE (Lean `Space.card_classes_le`, conditional on the short-basis input): if every point has a short basis with
+-- constant c, the B = (2 S + 1)^(4 φ(N1) n²) points R k (k < B) are cwct.ok and every cwct.ok point is in the class of one of
+-- them (S = ⌊C_E φ(N1) R²⌋ + 1, R = n c² + n² c² Bd).
++ cscb.class_count (N0 d s n : ℕ) (c : ℝ) (hP : cm_params N0 d) (hc : 0 ≤ c) (sb : cscb.short_basis N0 d s n c) :
+    ∃ Rp : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ, (∀ k < cscb.B d (cm_N1 N0 s) n c, cwct.ok d (cm_N1 N0 s) n (Rp k)) ∧
+      ∀ g : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) n g → ∃ k < cscb.B d (cm_N1 N0 s) n c, csrp.same_class (cm_field d (cm_N1 N0 s)) n g (Rp k)
+  refine ⟨cscb.rep N0 d s n c, ?_, ?_⟩
+  · intro k hk
+    exact cscb.rep_ok N0 d s n hP c k
+  · intro g go
+    have F := ctf.field_ok_of_params N0 d s hP
+    have hR := cscb.R_nonneg d (cm_N1 N0 s) n F c
+    have cs := cscb.code_spec d (cm_N1 N0 s) n F (cscb.R d (cm_N1 N0 s) n c) hR (cscb.pdata d (cm_N1 N0 s) n c g) (cscb.pdata_adm N0 d s n hP c hc sb g go)
+    refine ⟨cscb.pcode d (cm_N1 N0 s) n c g, ?_, ?_⟩
+    · unfold cscb.pcode cscb.B
+      exact cs.1
+    · have ex : ∃ g' : (ℂ → ℝ) → ℕ → ℕ → ℂ, cscb.rep_pred N0 d s n c (cscb.pcode d (cm_N1 N0 s) n c g) g'
+        refine ⟨g, ?_⟩
+        exact ⟨go, rfl⟩
+      have sp := choice.spec (cscb.rep_pred N0 d s n c (cscb.pcode d (cm_N1 N0 s) n c g)) ex
+      have rk : cscb.rep N0 d s n c (cscb.pcode d (cm_N1 N0 s) n c g) = choice (cscb.rep_pred N0 d s n c (cscb.pcode d (cm_N1 N0 s) n c g))
+        unfold cscb.rep
+        rw [if_pos ex]
+      rw [rk]
+      exact cscb.same_class_of_code N0 d s n hP c hc sb g (choice (cscb.rep_pred N0 d s n c (cscb.pcode d (cm_N1 N0 s) n c g))) go sp.1 sp.2.symm
+
+#axioms cscb.B_eq
+#axioms cscb.class_count

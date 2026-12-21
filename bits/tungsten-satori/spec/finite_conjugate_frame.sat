@@ -1,0 +1,8 @@
+import modular.finite_conjugate_frame
+
+#axioms fher.conj.twice
+#axioms fher.conj.rep
+#axioms fher.bar.rep
+#axioms fher.frame.conjugate
+#axioms fher.bar.act
+#axioms fher.frame.permute

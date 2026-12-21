@@ -1,0 +1,42 @@
+-- The coefficient representation may be defined only on a subgroup
+-- specified by conditions on the matrix entries.
+import algebra.class_twist
+import algebra.unitary_basis
+
+-> cmat.entries_in (E : ℂ → Prop) (n : ℕ) (A : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, E (A i j)
+
+prop_structure cmat.unitary_map_on (E : ℂ → Prop) (n m : ℕ) (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) :=
+  unit : ∀ A : ℕ → ℕ → ℂ, cmat.entries_in E n A → cmat.is_unitary n cmat.id A → cmat.is_unitary m cmat.id (τ A)
+  one : ∀ A : ℕ → ℕ → ℂ, cmat.entries_in E n A → cmat.is_unitary n cmat.id A → cmat.eq_on n A cmat.id → cmat.eq_on m (τ A) cmat.id
+  product : ∀ A B C : ℕ → ℕ → ℂ, cmat.entries_in E n A → cmat.entries_in E n B → cmat.entries_in E n C →
+    cmat.is_unitary n cmat.id A → cmat.is_unitary n cmat.id B → cmat.is_unitary n cmat.id C →
+    cmat.eq_on n C (cmat.mul n A B) → cmat.eq_on m (τ C) (cmat.mul m (τ A) (τ B))
+
++ cmat.unitary_map.restrict (E : ℂ → Prop) (n m : ℕ) (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (h : cmat.unitary_map n m τ) :
+    cmat.unitary_map_on E n m τ
+  exact ⟨fun A _ => h.unit A,fun A _ => h.one A,fun A B C _ _ _ => h.product A B C⟩
+
++ galg.class_action.twist_on (N e : ℕ) (L : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e L v)
+    (S : ℕ → Prop) (H : FinSubgroup N e L v S) (C n m : ℕ)
+    (σ : ℕ → ℕ → ℕ) (A : ℕ → ℕ → ℕ → ℕ → ℂ) (act : galg.class_action N e L S C n σ A)
+    (E : ℂ → Prop) (entries : ∀ a<N, S a → ∀ i<C, cmat.entries_in E n (A a i))
+    (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (rep : cmat.unitary_map_on E n m τ)
+    (χ : ℕ → ℂ) (phase : galg.subgroup_phase N e L χ) (live : ∀ a<N, S a → χ a≠complex.zero) :
+    galg.class_action N e L S C m σ (galg.class_twist τ χ A) ∧
+      ∀ a<N, S a → ∀ i<C, cmat.eq_on n (A a i) cmat.id →
+        ∀ x<m, ∀ y<m, galg.class_twist τ χ A a i x y=complex.mul (χ a) (cmat.id x y)
+  have action : galg.class_action N e L S C m σ (fun a i => τ (A a i))
+    refine ⟨act.bound,act.one,act.product,?_,?_,?_⟩
+    · intro i hi
+      exact rep.one _ (entries e G.one_lt H.one_mem i hi) (act.unit e G.one_lt H.one_mem i hi) (act.id i hi)
+    · intro a ha ma i hi; exact rep.unit _ (entries a ha ma i hi) (act.unit a ha ma i hi)
+    intro t ht mt a ha ma i hi
+    have z := act.bound a ha ma i hi
+    have lt := G.mul_lt t ht a ha
+    have mem := H.mul_mem t ht a ha mt ma
+    exact rep.product _ _ _ (entries t ht mt _ z) (entries a ha ma i hi) (entries _ lt mem i hi) (act.unit t ht mt _ z) (act.unit a ha ma i hi) (act.unit _ lt mem i hi) (act.cocycle t ht mt a ha ma i hi)
+  obtain ⟨twist,scalar⟩ := galg.class_action.twist N e L v G S H C m m σ (fun a i => τ (A a i)) action (fun X => X) (cmat.unitary_map.standard m) χ phase live
+  refine ⟨twist,?_⟩
+  intro a ha ma i hi id
+  exact scalar a ha ma i hi (rep.one _ (entries a ha ma i hi) (act.unit a ha ma i hi) id)

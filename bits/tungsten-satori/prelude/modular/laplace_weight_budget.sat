@@ -1,0 +1,43 @@
+-- Admit the actual compact weight and the doubled row bounds
+-- at the same scale as the cubic gap inequality.
+import modular.laplace_gap_scale
+
++ bframe.budget.sizes (n m a W : ℕ) (B : ℝ)
+    (large : 1000000000000≤B) (le : m≤n) (small : n≤W) (w : (W : ℝ)≤2*exp B) (z : (a : ℝ)≤exp (2*B)) :
+    (10 : ℝ)^12≤exp (3*B) ∧ ∃ L : ℕ, n+m≤L ∧ (L : ℝ)≤exp (3*B) ∧ 4*W≤L ∧ 2*(a+m)≤L
+  have h := exp_ge_one_add (3*B)
+  constructor
+  · linarith
+  refine ⟨4*W+2*a,by omega,?_,by omega,by omega⟩
+  have e : exp (3*B)=exp (2*B)*exp B
+    have t : 3*B=2*B+B := by ring
+    rw [t,exp_add]
+  have k := (exp_le_exp B (2*B)).mpr (by linarith)
+  have x : 10≤exp B := by have r := exp_ge_one_add B; linarith
+  have u := mul_le_mul_of_nonneg_left.real 10 (exp B) (exp (2*B)) x (by have p := exp_pos (2*B); linarith)
+  rw [cast_add.real,cast_mul.real,cast_mul.real,e]; linarith
+
++ cm_data.laplace_budget (N0 d : ℕ) (c X B Y : ℝ) (s m r g0 g1 : ℕ) (π : ℂ) (D : ℕ → Prop)
+    (h : cm_data N0 d c X B Y s m r g0 g1 π D) (v a b : ℕ) (head : cm_data.k r m=b+1)
+    (z : (a : ℝ)≤exp (2*B)) :
+    bframe.budget r (b+1) a (cm_data.w N0 s X B Y r D 0 v) (r^8) (exp (3*B))
+  obtain ⟨lo,rk,scale,eq⟩ := cm_data.rank_ineqs N0 d c X B Y s m r g0 g1 π D h
+  have le : b+1≤r := by omega
+  have large := (cm_data.scales_basic N0 d c X B Y s m r g0 g1 π D h).2.2.2.2.2.2.1
+  have w := ((cm_data.weights_spec N0 d c X B Y s m r g0 g1 π D h 0 v).2.2.2.2.2.2 (by omega)).2.1
+  have rows := cm_data.doubled.rows N0 d c X B Y s m r g0 g1 π D h v b head
+  have width := rows.width; have low := rows.scale
+  obtain ⟨u,t⟩ := bframe.budget.sizes r (b+1) a (cm_data.w N0 s X B Y r D 0 v) B (by linarith) le (by omega) w z
+  have x := cm_data.laplace_rank N0 d c X B Y s m r g0 g1 π D h
+  exact ⟨u,LaplacePair.time.rank_bound r (b+1) B le (by linarith) x,t⟩
++ cm_data.laplace_labels (N0 d : ℕ) (c X B Y : ℝ) (s m r g0 g1 : ℕ) (π : ℂ) (D : ℕ → Prop)
+    (h : cm_data N0 d c X B Y s m r g0 g1 π D) (v a b k : ℕ) (head : cm_data.k r m=b+1)
+    (dim : r=b+(2*k+2)) (z : (a : ℝ)≤exp (2*B)) :
+    bframe.labels b k a (bframe.signs b) (cm_data.doubled N0 s X B Y r m D v)
+      (cm_data.w N0 s X B Y r D 0 v : ℝ) (exp (3*B)) (r^8)
+  have row := cm_data.doubled.rows N0 d c X B Y s m r g0 g1 π D h v b head
+  have odd := (cm_data.m_even_and_r_odd N0 d c X B Y s m r g0 g1 π D h).2
+  have par := cm_data.doubled.parity N0 s X B Y r m D v odd
+  have bud := cm_data.laplace_budget N0 d c X B Y s m r g0 g1 π D h v a b head z
+  rw [dim] at row par bud ⊢
+  exact bframe.rows.local b k _ _ a _ (exp (3*B)) row par bud

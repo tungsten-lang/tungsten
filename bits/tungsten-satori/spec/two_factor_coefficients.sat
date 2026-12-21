@@ -1,0 +1,9 @@
+import modular.two_factor_coefficients
+
+#axioms dsnear.block.nonneg
+#axioms LaplacePair.factors.abs
+#axioms LaplacePair.factors.off
+#axioms LaplacePair.factors.bounds
+#axioms LaplacePair.factors.core
+#axioms AmpRule.mass.mono
+#axioms BesselGraphSum.mass.of_small

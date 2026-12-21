@@ -1,0 +1,7 @@
+import modular.normalized_polar_coefficient
+
+#axioms dsnear.compact.positive
+#axioms dsnear.psi.scale
+#axioms dsnear.psi.limit
+#axioms dsnear.psi.coefficient
+#axioms dsnear.psi.identities

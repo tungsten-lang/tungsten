@@ -1,0 +1,6 @@
+import algebra.level_character
+
+#axioms galg.tensor.live
+#axioms galg.pi_tensor.live
+#axioms fmat.unipotent_phase.live
+#axioms cm_data.flag_set.live

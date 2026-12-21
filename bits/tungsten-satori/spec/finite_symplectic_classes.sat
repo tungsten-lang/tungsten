@@ -1,0 +1,4 @@
+import modular.finite_symplectic_classes
+
+#axioms cwfc.average.witness
+#axioms cwfc.average.on_class

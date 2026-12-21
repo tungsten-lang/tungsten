@@ -1,0 +1,80 @@
+-- A field automorphism need not commute with conjugation. Its image
+-- of a Gram determinant is a mixed minor of a larger Gram matrix.
+import algebra.hilbert_comparison
+import algebra.field_aut
+import modular.definite_level_forms
+
++ cmat.map_gram_cols_abs_le (N k : ℕ) (Y : (ℕ → ℕ → ℂ)) (E : ℝ) (hE : 0≤E)
+    (bd : ∀ τ : ℂ → ℂ, cfield_aut τ → complex.abs (cmat.det k (cmat.gram_cols N (cmat.map τ Y)))≤E)
+    (σ : ℂ → ℂ) (aut : cfield_aut σ) :
+    complex.abs (σ (cmat.det k (cmat.gram_cols N Y)))≤E
+  set A := cmat.map (def_forms.conj_aut σ) Y with ha
+  set B := cmat.map σ Y with hb
+  set M := cmat.gram_cols N (cmat.from_cols k A B) with hm
+  have left : cmat.det k M=cmat.det k (cmat.gram_cols N A)
+    apply cmat.det_congr; intro i hi j hj
+    rw [hm]; unfold cmat.gram_cols cmat.mul cmat.adj
+    apply csum.congr; intro r hr; unfold cmat.from_cols; rw [if_pos hi,if_pos hj]
+  have right : cmat.det k (fun i j => M (k+i) (k+j))=cmat.det k (cmat.gram_cols N B)
+    apply cmat.det_congr; intro i hi j hj
+    rw [hm]; unfold cmat.gram_cols cmat.mul cmat.adj
+    apply csum.congr; intro r hr; unfold cmat.from_cols
+    have a : k+i-k=i := by omega
+    have b : k+j-k=j := by omega
+    rw [if_neg (by omega),if_neg (by omega),a,b]
+  have cross : cmat.det k (fun i j => M i (k+j))=σ (cmat.det k (cmat.gram_cols N Y))
+    rw [cfield_aut.det σ aut]
+    apply cmat.det_congr; intro i hi j hj
+    rw [hm,ha,hb]; unfold cmat.gram_cols cmat.map
+    rw [cfield_aut.mul_entry σ aut]; unfold cmat.mul cmat.adj
+    apply csum.congr; intro r hr; unfold cmat.from_cols cmat.map def_forms.conj_aut
+    have b : k+j-k=j := by omega
+    rw [if_pos hi,if_neg (by omega),b,complex.conj_conj]; rfl
+  rw [←cross]
+  apply cmat.block_psd_det_offdiag_abs_le k M (by rw [hm]; exact cmat.gram_cols_is_psd N (k+k) (cmat.from_cols k A B)) E hE
+  · rw [left,ha]; exact bd _ (def_forms.conj_aut_is_aut σ aut)
+  rw [right,hb]; exact bd σ aut
+
++ cmat.map_gram_cols_blocks_le (N0 n k : ℕ) (Y0 Z0 : ℕ → ℕ → ℂ)
+    (A_short A_crude : ℝ)
+    (hshort : ∀ f : ℂ → ℂ, cfield_aut f → ∀ j < n,
+        complex.re (cdot N0 (fun r => f (Y0 r j)) (fun r => f (Y0 r j))) ≤ exp A_short)
+    (hcrude : ∀ f : ℂ → ℂ, cfield_aut f → ∀ j < k,
+        complex.re (cdot N0 (fun r => f (Z0 r j)) (fun r => f (Z0 r j))) ≤ exp A_crude) :
+    ∀ f : ℂ → ℂ, cfield_aut f →
+      complex.abs (f (cmat.det (n + k) (cmat.gram_cols N0 (cmat.from_cols n Y0 Z0)))) ≤
+        exp ((n : ℝ) * A_short + (k : ℝ) * A_crude)
+  intro σ hσ
+  have bd : ∀ f : ℂ → ℂ, cfield_aut f → complex.abs (cmat.det (n+k) (cmat.gram_cols N0 (cmat.map f (cmat.from_cols n Y0 Z0)))) ≤ exp ((n : ℝ) * A_short + (k : ℝ) * A_crude)
+    intro f hf
+    have hmap_from : cmat.map f (cmat.from_cols n Y0 Z0) =
+        cmat.from_cols n (cmat.map f Y0) (cmat.map f Z0)
+      funext r; funext c; unfold cmat.map cmat.from_cols
+      by_cases hc : c < n
+      · rw [if_pos hc, if_pos hc]
+      · rw [if_neg hc, if_neg hc]
+    rw [hmap_from]
+    have hpsd := cmat.gram_cols_is_psd N0 (n + k) (cmat.from_cols n (cmat.map f Y0) (cmat.map f Z0))
+    have hreal := cmat.psd_det_real_nonneg (n + k) _ hpsd
+    set zdet := cmat.det (n + k) (cmat.gram_cols N0 (cmat.from_cols n (cmat.map f Y0) (cmat.map f Z0))) with hz_def
+    have habs_eq : complex.abs zdet = complex.re zdet
+      unfold complex.abs complex.norm_sq
+      rw [hreal.1]
+      have hmul0 : (0 : ℝ) * 0 = 0 := by ring
+      rw [hmul0, add_zero.real]
+      have hs := sq_sqrt (complex.re zdet * complex.re zdet) (by nlinarith)
+      have hnn : 0 ≤ sqrt (complex.re zdet * complex.re zdet) :=
+        by rw [← sqrt_zero]; exact sqrt_le_sqrt 0 _ (by linarith) (by nlinarith)
+      nlinarith [hreal.2]
+    rw [habs_eq]
+    have hY_bd := cmat.det_gram_cols_le_exp_mul N0 n (cmat.map f Y0) A_short
+        (by intro j hj; exact hshort f hf j hj)
+    have hcov := cmat.covolume_block_cols_le N0 n k (cmat.map f Y0) (cmat.map f Z0)
+        (fun _ => exp A_crude) (fun _ _ => exp_nonneg A_crude)
+        (by intro j hj; exact hcrude f hf j hj)
+    rw [prod_below.const_exp A_crude k] at hcov
+    have hm := mul_le_mul_of_nonneg_right.real _ (exp ((n : ℝ) * A_short)) (exp ((k : ℝ) * A_crude))
+        hY_bd.2.2 (exp_nonneg _)
+    rw [← exp_add] at hm
+    rw [hz_def]; linarith
+  exact cmat.map_gram_cols_abs_le N0 (n+k) (cmat.from_cols n Y0 Z0) (exp ((n : ℝ) * A_short + (k : ℝ) * A_crude)) (exp_nonneg _) bd σ hσ

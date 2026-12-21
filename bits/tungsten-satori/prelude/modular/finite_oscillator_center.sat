@@ -1,0 +1,90 @@
+-- Finite oscillator action on a translated functional. All
+-- identities of test functions only need represented arguments.
+import modular.finite_oscillator_conjugation
+import modular.finite_orthogonal_translations
+
+-> finlim.centered (d N m : ℕ) (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (Z : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) : ℂ :=
+  Z (finlim.action d N m X f)
+
++ finlim.centered.congr (d N m : ℕ) (field : ctp.field_ok d N)
+    (Z : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d N m Z)
+    (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.vector d N m X) (y : finlim.vector d N m Y)
+    (eq : ∀ w, cfin_place w → ∀ i<m, finlim.same w (fun n => X n w i) (fun n => Y n w i))
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d N m f) :
+    finlim.centered d N m X Z f=finlim.centered d N m Y Z f
+  exact lin.add.congr _ _ (finlim.action_fin d N m field X x f hf) (finlim.action_fin d N m field Y y f hf) (finlim.same_action d N m field X Y x y eq f hf)
+
++ finlim.centered.shift (d N m k : ℕ) (field : ctp.field_ok d N) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (iso : finlim.null_gram d N m k K)
+    (Z : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (form : finlim.fixed_form d N m k K Z)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.vector d N m X)
+    (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d N k z)
+    (orth : ∀ n, finlim.orthogonal m (clus.mv k (K n) z) (X n))
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d N m f) :
+    finlim.centered d N m (fun n => cm_adelic.shift (clus.mv k (K n) z) (X n)) Z f=finlim.centered d N m X Z f
+  have y := finlim.mv d N k field m K iso.1 _ (finlim.vec_const d N k z rz)
+  have h := finlim.action_fin d N m field X x f hf
+  have b := finlim.orbit_fin d N m k field K iso _ h z rz
+  have a := finlim.action_fin d N m field _ (finlim.shift_vector d N m field _ _ y x) f hf
+  have id := form.inv _ h z rz
+  unfold finlim.orbit at b id
+  have t := form.lin.add.congr _ _ a b (finlim.action_orthogonal d N m field _ _ y x orth f hf)
+  unfold finlim.centered; rw [t,id]
+
++ finlim.centered.fixed (N0 d s m : ℕ) (par : cm_params N0 d)
+    (G : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) m G)
+    (Z : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d (cm_N1 N0 s) m Z)
+    (fix : ∀ f, cwfc.fin d (cm_N1 N0 s) m f → finlim.pull N0 d s m G Z f=Z f)
+    (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.vector d (cm_N1 N0 s) m X) (y : finlim.vector d (cm_N1 N0 s) m Y)
+    (mv : ∀ n w, cfin_place w → ∀ i<m, Y n w i=clus.mv m G (X n) w i)
+    (eq : ∀ f, cwfc.fin d (cm_N1 N0 s) m f → finlim.centered d (cm_N1 N0 s) m Y Z f=finlim.centered d (cm_N1 N0 s) m X Z f)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f) :
+    let L := finlim.centered d (cm_N1 N0 s) m X Z in finlim.pull N0 d s m G L f=L f
+  have field := ctf.field_ok_of_params N0 d s par
+  have q := cwfc.Om_op N0 d s m par G ok.1 ok.2 (cwop.act_scalar N0 d s m G)
+  have g := finlim.action_fin d _ m field Y y f hf
+  have slide := finlim.slide_action N0 d s m par G ok (cwop.act_scalar N0 d s m G) f hf Y X y x mv
+  have h := lin.add.congr _ _ (q.fin _ g) (finlim.action_fin d _ m field X x _ (q.fin _ hf)) slide
+  have r := fix _ g; unfold finlim.pull at r
+  unfold finlim.pull finlim.centered; rw [←h,r]; exact eq f hf
+
++ finlim.centered.test (d N m : ℕ) (field : ctp.field_ok d N)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.vector d N m X) (Z : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d N m Z)
+    (f g : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d N m f) (eq : ∀ z, csdr.rep_pt d N m z → f z=g z) :
+    finlim.centered d N m X Z f=finlim.centered d N m X Z g
+  have hg := cwfc.fin_congr d N m f g hf eq
+  exact lin.add.congr _ _ (finlim.action_fin d N m field X x f hf) (finlim.action_fin d N m field X x g hg) (finlim.action_congr d N m field X x f g hf hg eq)
+
+-- Invariance for the target factor passes through the pair
+-- action, including an arbitrary common character scalar.
++ finlim.centered.target (N0 d s p r : ℕ) (par : cm_params N0 d) (rp : 0<r)
+    (g h U : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (go : cwct.ok d (cm_N1 N0 s) r g)
+    (ho : cwct.ok d (cm_N1 N0 s) p h) (uo : cwct.ok d (cm_N1 N0 s) p U)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.vector d (cm_N1 N0 s) (p*r) X)
+    (Z : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d (cm_N1 N0 s) (p*r) Z)
+    (a : ℂ) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) (p*r) f) :
+    let L := finlim.centered d (cm_N1 N0 s) (p*r) X Z in
+    let G := chwp.pt r (fun _ => cmat.id) U in
+    (∀ t, cwfc.fin d (cm_N1 N0 s) (p*r) t → finlim.pull N0 d s (p*r) G L t=L t) →
+    L (fun z => complex.mul a (chwp.om N0 d s p r g (frame_ring.prod p U h) f z))=
+      L (fun z => complex.mul a (chwp.om N0 d s p r g h f z))
+  intro fix
+  have field := ctf.field_ok_of_params N0 d s par
+  have io := chwp.one_ok N0 d s r par
+  have vg := cwct.ok_mul N0 d s r par _ _ io go
+  have vh := cwct.ok_mul N0 d s p par _ _ uo ho
+  have pair := chwp.pt_ok N0 d s p r par g h go ho
+  have move := chwp.pt_ok N0 d s p r par (fun _ => cmat.id) U io uo
+  have ff : cwfc.fin d (cm_N1 N0 s) (p*r) (chwp.om N0 d s p r g h f)
+    rw [chwp.om_fun]; exact (cwfc.Om_op N0 d s _ par _ pair.1 pair.2 _).fin f hf
+  have q := cwfc.Om_op N0 d s (p*r) par _ move.1 move.2 (cwop.act_scalar N0 d s (p*r) (chwp.pt r (fun _ => cmat.id) U))
+  have test := finlim.fin_scale d _ _ a _ ff
+  have t := fix _ test; unfold finlim.pull at t
+  rw [←t]
+  symm
+  apply finlim.centered.test d _ _ field X x Z lin _ _ (q.fin _ test)
+  intro z rz
+  rw [q.smul a _ ff z rz,←chwp.om_fun,chwp.om_mul N0 d s p r par rp _ _ _ _ io go uo ho f hf z rz]
+  have id : ∀ w, cmat.eq_on r (cmat.mul r cmat.id (g w)) (g w)
+    intro w i hi j hj; exact cmat.mul_id_left r _ i j hi
+  have e := chwp.om_agree N0 d s p r par _ g _ (frame_ring.prod p U h) vg go vh vh id (by intro w; exact cmat.eq_on_refl p _) f hf z rz
+  rw [e]

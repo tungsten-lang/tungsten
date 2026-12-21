@@ -1,0 +1,835 @@
+-- Type/index statements of mark operators (completes consumer M4 of the K2 consumer port plan, satori-rh/THEOREM_A_CM_MAP.md §5;
+-- module M4b).  Lean (compact edition, GC = grh-compact/src/New): GC/Core/ModuleIndex.lean:20,46,55,59 (`IndexDvd`, `IndexDvd.sup`,
+-- `HasType`, `HasType.prod`), GC/Columns/TwistedHeckeType.lean:146 (`Columns.hasType_markOperator`), GC/Columns/MarkedPrimeType.lean:15
+-- (`IsMarked.hasType_markOperator`), GC/Columns/LocalStatement.lean:255 (`IsMarked.hasType_prod_markOperator_pow`) and :289
+-- (`exists_indexDvd_Bmu_divisible`, the marked branch that consumes it).  Satori inputs: algebra/twisted_hecke_volume.sat
+-- (`val_mod.index_dvd`, `val_mod.has_type`, `val_mod.has_type_comp` = IndexDvd.trans/.map/.comp with det multiplicativity) and
+-- algebra/twisted_hecke_divisors.sat (`tw.has_type_twisted_hecke_val_mod` = Lean `TwistingData.hasType_twisted_hecke`); the mark
+-- operator `cmko.mark_op`, products `cmko.prod_ops`/`cmko.ymark` and powers `cmko.iter` of modular/cm_mark_operator.sat.
+--
+-- This module proves (0 custom axioms):
+--   1. PRODUCTS AND POWERS.  `cmot.has_type_id`, `cmot.has_type_prod_ops` (Lean `HasType.prod`: exponents add along
+--      Y_(n−1) ∘ ⋯ ∘ Y_0), `cmot.has_type_iter` (Y^m has type m · t), with linearity `cmot.prod_ops_clinear`, `cmot.iter_clinear`.
+--   2. FORMS AS A MODULE.  Forms φ k a on C class representatives × D coordinates with pointwise operations (`cmot.fcmod`); the
+--      boxed Hecke operator `cmot.hb` and boxed mark operator `cmot.bmark` = p^A · T (values outside the C × D box discarded, as on
+--      Lean's finite-dimensional column space; `cmot.bmark_in`: equal to `cmko.mark_op` inside the box), linear
+--      (`cmot.bmark_clinear`); integral forms `cmot.int_forms` = image of O_v^(C·D) (Lean `integralColumns`), an O_v-submodule.
+--   3. HEADLINE `cmot.has_type_mark_pow` (Lean `hasType_prod_markOperator_pow` in its `HasType.prod` form): if every boxed mark
+--      operator p^(A n) T_n has type t n, then Y^m (Y = cmko.ymark of the boxed marks) keeps the integral forms and
+--      [M : Y^m M + p^s M] ∣ p^l, l ≤ m · ∑_(n<nL) t n.
+--   4. HEADLINE `cmot.has_type_mark_op` (Lean `Columns.hasType_markOperator`): one boxed mark operator has type
+--      (z + κ s + y) · dim, from `tw.has_type_twisted_hecke_val_mod`, when its Γ-parts are the twisted letter representation
+--      (hypothesis hWc; the coset-identification itself is `cmot.bmark_twisted`).
+--   5. CONSUMER `cmot.index_dvd_mark_pow` (the marked branch of Lean `exists_indexDvd_Bmu_divisible`): ∃ l ≤ m ∑ t n with
+--      [M : S] ∣ p^l, S = Y^m M + p^s M, and every element of S is Y^m u + p^s w with u, w integral.
+--   6. `cmot.index_dvd_sup` (Lean `IndexDvd.sup`): [f_0 M + ⋯ + f_(q−1) M + N' : N'] ∣ z^q from [M : f_i⁻¹ N'] ∣ z.
+--   7. BRIDGE `cmot.iter_ymark_box_agree`: on the box, Y^m φ for the boxed marks equals Y^m φ for cmko's unboxed marks (the
+--      operator in cmko.gauge_le_mark_pow_moved), when every class map stays in the box.
+--
+-- Deviations.  (a) Mark operators are boxed (`cmot.bmark`); `cmot.iter_ymark_box_agree` relates them to cmko's operators.
+-- (b) The type exponent of one mark operator is the `HeckeSizes` form (z + κ s + y) · dim; Lean's numerical bound
+-- (128 A_l log b/(m p) + s/x^14 + x^40) · dim and the product bound 3 · loss(p) · dim are Data-level parameter inequalities
+-- (satori-rh `Data`), so the product headline keeps the exponent m · ∑ t n.  (c) The identification of cmko's coset data with the
+-- twisted letter representation (Lean: `heckeFun_eq_sum_pullback`, `schur_apply_eq_prod`, `eq_of_eq_on_class_reps`, the parahoric
+-- coset representatives of `exists_eq_map_mul_rep_mul`) is the hypothesis hWc together with the twisting/coset hypotheses of
+-- `tw.has_type_twisted_hecke_val_mod`, passed through unchanged; Satori has no Schur-functor ρ_e(γ) for cmko's W.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+import modular.cm_mark_operator
+import algebra.twisted_hecke_divisors
+
+-- ====================================================================================
+-- SECTION 1: HasType ALONG PRODUCTS AND POWERS (Lean `HasType.prod`, ModuleIndex.lean:59)
+-- ====================================================================================
+
++ cmot.clinear_comp (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) (f g : α → α)
+    (hf : CLinear vzero vadd vsmul vzero vadd vsmul f) (hg : CLinear vzero vadd vsmul vzero vadd vsmul g) :
+    CLinear vzero vadd vsmul vzero vadd vsmul (fun x => f (g x))
+  refine ⟨?_, ?_, ?_⟩
+  · rw [hg.map_zero, hf.map_zero]
+  · intro x y
+    rw [hg.map_add x y, hf.map_add (g x) (g y)]
+  · intro c x
+    rw [hg.map_smul c x, hf.map_smul c (g x)]
+
++ cmot.clinear_id (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α) : CLinear vzero vadd vsmul vzero vadd vsmul (fun x => x)
+  refine ⟨?_, ?_, ?_⟩
+  · rfl
+  · intro x y
+    rfl
+  · intro c x
+    rfl
+
+-- The identity has type 0 (Lean: the empty product in `HasType.prod`).
++ cmot.has_type_id (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (vzero : α) (vadd : α → α → α) (vsmul : ℂ → α → α)
+    (hV : CMod vzero vadd vsmul) (p : ℂ) (M : α → Prop) (hM : val_mod.is_submod v vzero vadd vsmul M) (s : ℕ) :
+    val_mod.has_type v vzero vadd vsmul p M s (fun x => x) 0
+  refine ⟨fun x hx => hx, 0, ?_, ?_⟩
+  · rw [cast_zero.real]
+    linarith
+  · have h1 : cpow_nat p 0 = complex.one := by rfl
+    have hz : v (cpow_nat p 0) ≤ 1
+      rw [h1, hv.1.2.1]
+      linarith
+    apply val_mod.index_dvd_of_le v hv vzero vadd vsmul hV M _ (cpow_nat p 0) hz
+    intro x hx
+    exact ⟨x, vzero, ⟨x, hx, by rfl⟩, ⟨vzero, hM.zero_mem, (CMod.smul_vzero vzero vadd vsmul hV (cpow_nat p s)).symm⟩, (CMod.add_zero vzero vadd vsmul hV x).symm⟩
+
+-- Products Y_(n−1) ∘ ⋯ ∘ Y_0 of linear operators are linear.
++ cmot.prod_ops_clinear (vzero : ℕ → ℕ → ℂ) (vadd : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (vsmul : ℂ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (Y : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (n : ℕ) (hY : ∀ j < n, CLinear vzero vadd vsmul vzero vadd vsmul (Y j)) :
+    CLinear vzero vadd vsmul vzero vadd vsmul (fun φ => cmko.prod_ops Y φ n)
+  have hrec : ∀ q : ℕ, (∀ j < q, CLinear vzero vadd vsmul vzero vadd vsmul (Y j)) → CLinear vzero vadd vsmul vzero vadd vsmul (fun φ => cmko.prod_ops Y φ q)
+    intro q
+    induction q with h0 q ih hq
+    · have e : (fun φ => cmko.prod_ops Y φ 0) = (fun φ => φ)
+        funext φ
+        exact cmko.prod_ops_zero Y φ
+      rw [e]
+      exact cmot.clinear_id vzero vadd vsmul
+    · rw [succ_eq_add_one.nat]
+      rw [succ_eq_add_one.nat] at hq
+      have e : (fun φ => cmko.prod_ops Y φ (q + 1)) = (fun φ => Y q (cmko.prod_ops Y φ q))
+        funext φ
+        exact cmko.prod_ops_succ Y φ q
+      rw [e]
+      have i1 := ih (fun j hj => hq j (by omega))
+      exact cmot.clinear_comp vzero vadd vsmul (Y q) (fun φ => cmko.prod_ops Y φ q) (hq q (by omega)) i1
+  exact hrec n hY
+
+-- HEADLINE (Lean `HasType.prod`): exponents add along products.
++ cmot.has_type_prod_ops (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (vzero : ℕ → ℕ → ℂ) (vadd : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (vsmul : ℂ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hV : CMod vzero vadd vsmul) (p : ℂ) (M : (ℕ → ℕ → ℂ) → Prop)
+    (hM : val_mod.is_submod v vzero vadd vsmul M) (s : ℕ) (Y : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (t : ℕ → ℝ) (n : ℕ)
+    (hlin : ∀ j < n, CLinear vzero vadd vsmul vzero vadd vsmul (Y j)) (hY : ∀ j < n, val_mod.has_type v vzero vadd vsmul p M s (Y j) (t j)) :
+    val_mod.has_type v vzero vadd vsmul p M s (fun φ => cmko.prod_ops Y φ n) (∑ j < n, t j)
+  have hrec : ∀ q : ℕ, q ≤ n → val_mod.has_type v vzero vadd vsmul p M s (fun φ => cmko.prod_ops Y φ q) (∑ j < q, t j)
+    intro q
+    induction q with h0 q ih hq
+    · have e : (fun φ => cmko.prod_ops Y φ 0) = (fun φ => φ)
+        funext φ
+        exact cmko.prod_ops_zero Y φ
+      rw [e, sum_below_zero]
+      exact cmot.has_type_id v hv vzero vadd vsmul hV p M hM s
+    · rw [succ_eq_add_one.nat]
+      rw [succ_eq_add_one.nat] at hq
+      have e : (fun φ => cmko.prod_ops Y φ (q + 1)) = (fun φ => Y q (cmko.prod_ops Y φ q))
+        funext φ
+        exact cmko.prod_ops_succ Y φ q
+      have es : (∑ j < q + 1, t j) = t q + ∑ j < q, t j
+        rw [sum_below_succ]
+        ring
+      rw [e, es]
+      have i1 := ih (by omega)
+      have l1 := cmot.prod_ops_clinear vzero vadd vsmul Y q (fun j hj => hlin j (by omega))
+      exact val_mod.has_type_comp v hv vzero vadd vsmul hV p M hM s (Y q) (fun φ => cmko.prod_ops Y φ q) (hlin q (by omega)) l1 (t q) (∑ j < q, t j) (hY q (by omega)) i1
+  exact hrec n (by omega)
+
+-- Powers Y^m of a linear operator are linear.
++ cmot.iter_clinear (vzero : ℕ → ℕ → ℂ) (vadd : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (vsmul : ℂ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (Y : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hY : CLinear vzero vadd vsmul vzero vadd vsmul Y) (m : ℕ) :
+    CLinear vzero vadd vsmul vzero vadd vsmul (fun φ => cmko.iter Y φ m)
+  induction m with m ih
+  · have e : (fun φ => cmko.iter Y φ 0) = (fun φ => φ)
+      funext φ
+      exact cmko.iter_zero Y φ
+    rw [e]
+    exact cmot.clinear_id vzero vadd vsmul
+  · rw [succ_eq_add_one.nat]
+    have e : (fun φ => cmko.iter Y φ (m + 1)) = (fun φ => Y (cmko.iter Y φ m))
+      funext φ
+      exact cmko.iter_succ Y φ m
+    rw [e]
+    exact cmot.clinear_comp vzero vadd vsmul Y (fun φ => cmko.iter Y φ m) hY ih
+
+-- Powers: Y^m has type m · t (Lean `HasType.prod` over `List.replicate m`).
++ cmot.has_type_iter (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (vzero : ℕ → ℕ → ℂ) (vadd : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (vsmul : ℂ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hV : CMod vzero vadd vsmul) (p : ℂ) (M : (ℕ → ℕ → ℂ) → Prop)
+    (hM : val_mod.is_submod v vzero vadd vsmul M) (s : ℕ) (Y : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (t : ℝ)
+    (hlin : CLinear vzero vadd vsmul vzero vadd vsmul Y) (hY : val_mod.has_type v vzero vadd vsmul p M s Y t) (m : ℕ) :
+    val_mod.has_type v vzero vadd vsmul p M s (fun φ => cmko.iter Y φ m) ((m : ℝ) * t)
+  induction m with m ih
+  · have e : (fun φ => cmko.iter Y φ 0) = (fun φ => φ)
+      funext φ
+      exact cmko.iter_zero Y φ
+    have e2 : ((0 : ℕ) : ℝ) * t = 0
+      rw [cast_zero.real]
+      ring
+    rw [e, e2]
+    exact cmot.has_type_id v hv vzero vadd vsmul hV p M hM s
+  · rw [succ_eq_add_one.nat]
+    have e : (fun φ => cmko.iter Y φ (m + 1)) = (fun φ => Y (cmko.iter Y φ m))
+      funext φ
+      exact cmko.iter_succ Y φ m
+    have e2 : ((m + 1 : ℕ) : ℝ) * t = t + (m : ℝ) * t
+      rw [cast_succ.real]
+      ring
+    rw [e, e2]
+    have l1 := cmot.iter_clinear vzero vadd vsmul Y hlin m
+    exact val_mod.has_type_comp v hv vzero vadd vsmul hV p M hM s Y (fun φ => cmko.iter Y φ m) hlin l1 t ((m : ℝ) * t) hY ih
+
+-- ====================================================================================
+-- SECTION 2: FORMS ON A CLASS LIST AS A MODULE; BOXED MARK OPERATORS; INTEGRAL FORMS
+-- ====================================================================================
+
+-- Pointwise module structure on forms φ : ℕ → ℕ → ℂ (φ k a = coordinate a of the value at class representative k).
+-> cmot.f0 : ℕ → ℕ → ℂ := fun _ _ => complex.zero
+-> cmot.fadd (φ ψ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ := fun k a => complex.add (φ k a) (ψ k a)
+-> cmot.fsmul (c : ℂ) (φ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ := fun k a => complex.mul c (φ k a)
+
++ cmot.fcmod : CMod cmot.f0 cmot.fadd cmot.fsmul
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro x y z; funext k; funext a; unfold cmot.fadd; ring
+  · intro x y; funext k; funext a; unfold cmot.fadd; ring
+  · intro x; funext k; funext a; unfold cmot.fadd cmot.f0; ring
+  · intro x; funext k; funext a; unfold cmot.fsmul cmot.f0; ring
+  · intro x; funext k; funext a; unfold cmot.fsmul; ring
+  · intro c x y; funext k; funext a; unfold cmot.fsmul cmot.fadd; ring
+  · intro a b x; funext k; funext i; unfold cmot.fsmul cmot.fadd; ring
+  · intro a b x; funext k; funext i; unfold cmot.fsmul; ring
+
+-- Forms of a finite-dimensional column space: C classes, D coordinates; everything outside the box is 0.
+-> cmot.box (C D : ℕ) (φ : ℕ → ℕ → ℂ) (k a : ℕ) : ℂ := if k < C then (if a < D then φ k a else complex.zero) else complex.zero
+
++ cmot.box_in (C D : ℕ) (φ : ℕ → ℕ → ℂ) (k a : ℕ) (hk : k < C) (ha : a < D) : cmot.box C D φ k a = φ k a
+  unfold cmot.box
+  rw [if_pos hk, if_pos ha]
+
++ cmot.box_out (C D : ℕ) (φ : ℕ → ℕ → ℂ) (k a : ℕ) (h : ¬ (k < C ∧ a < D)) : cmot.box C D φ k a = complex.zero
+  unfold cmot.box
+  by_cases hk : k < C
+  · rw [if_pos hk]
+    have ha : ¬ a < D
+      intro ha
+      exact h ⟨hk, ha⟩
+    rw [if_neg ha]
+  · rw [if_neg hk]
+
++ cmot.box_clinear (C D : ℕ) : CLinear cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul (fun φ => cmot.box C D φ)
+  refine ⟨?_, ?_, ?_⟩
+  · funext k; funext a
+    unfold cmot.box cmot.f0
+    by_cases hk : k < C
+    · rw [if_pos hk]
+      by_cases ha : a < D
+      · rw [if_pos ha]
+      · rw [if_neg ha]
+    · rw [if_neg hk]
+  · intro x y; funext k; funext a
+    unfold cmot.box cmot.fadd
+    by_cases hk : k < C
+    · rw [if_pos hk, if_pos hk, if_pos hk]
+      by_cases ha : a < D
+      · rw [if_pos ha, if_pos ha, if_pos ha]
+      · rw [if_neg ha, if_neg ha, if_neg ha]
+        ring
+    · rw [if_neg hk, if_neg hk, if_neg hk]
+      ring
+  · intro c x; funext k; funext a
+    unfold cmot.box cmot.fsmul
+    by_cases hk : k < C
+    · rw [if_pos hk, if_pos hk]
+      by_cases ha : a < D
+      · rw [if_pos ha, if_pos ha]
+      · rw [if_neg ha, if_neg ha]
+        ring
+    · rw [if_neg hk, if_neg hk]
+      ring
+
+-- The mark operator p^A · T (cmko.mark_op) is linear.
++ cmot.apply_vadd (D : ℕ) (A : ℕ → ℕ → ℂ) (x y : ℕ → ℂ) (a : ℕ) :
+    cmat.apply D A (fun b => complex.add (x b) (y b)) a = complex.add (cmat.apply D A x a) (cmat.apply D A y a)
+  unfold cmat.apply
+  rw [← csum.add]
+  apply csum.congr
+  intro b hb
+  ring
+
++ cmot.mark_op_clinear (p A D M : ℕ) (σ : ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℂ) :
+    CLinear cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul (fun φ => cmko.mark_op p A D M σ W φ)
+  refine ⟨?_, ?_, ?_⟩
+  · funext k; funext a
+    rw [cmko.mark_op_eq]
+    have e1 : csum M (fun i => cmat.apply D (W k i) (cmot.f0 (σ k i)) a) = csum M (fun _ => complex.zero)
+      apply csum.congr
+      intro i hi
+      unfold cmat.apply cmot.f0
+      have e2 : csum D (fun b => complex.mul (W k i a b) complex.zero) = csum D (fun _ => complex.zero)
+        apply csum.congr
+        intro b hb
+        ring
+      rw [e2, csum.const]
+      apply complex.ext <;> simp
+    rw [e1, csum.const]
+    unfold cmot.f0
+    apply complex.ext <;> simp
+  · intro x y; funext k; funext a
+    have r : cmot.fadd (cmko.mark_op p A D M σ W x) (cmko.mark_op p A D M σ W y) k a = complex.add (cmko.mark_op p A D M σ W x k a) (cmko.mark_op p A D M σ W y k a) := by rfl
+    rw [r, cmko.mark_op_eq, cmko.mark_op_eq, cmko.mark_op_eq]
+    have e1 : csum M (fun i => cmat.apply D (W k i) (cmot.fadd x y (σ k i)) a) = csum M (fun i => complex.add (cmat.apply D (W k i) (x (σ k i)) a) (cmat.apply D (W k i) (y (σ k i)) a))
+      apply csum.congr
+      intro i hi
+      unfold cmot.fadd
+      exact cmot.apply_vadd D (W k i) (x (σ k i)) (y (σ k i)) a
+    rw [e1, csum.add]
+    ring
+  · intro c x; funext k; funext a
+    have r : cmot.fsmul c (cmko.mark_op p A D M σ W x) k a = complex.mul c (cmko.mark_op p A D M σ W x k a) := by rfl
+    rw [r, cmko.mark_op_eq, cmko.mark_op_eq]
+    have e1 : csum M (fun i => cmat.apply D (W k i) (cmot.fsmul c x (σ k i)) a) = csum M (fun i => complex.mul c (cmat.apply D (W k i) (x (σ k i)) a))
+      apply csum.congr
+      intro i hi
+      unfold cmot.fsmul
+      exact cmko.apply_smul_vec D c (W k i) (x (σ k i)) a
+    rw [e1, csum.scale_left]
+    ring
+
+-- The boxed single Hecke operator T (C classes, D coordinates) and the boxed mark operator p^A · T (Lean `markOperator` on the
+-- finite-dimensional column space: values outside the C × D box are discarded).
+-> cmot.hb (C D M : ℕ) (σ : ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (k a : ℕ) : ℂ :=
+  cmot.box C D (cmko.hk D 1 (fun _ => M) (fun _ => complex.one) (fun _ => σ) (fun _ => W) φ) k a
+
+-> cmot.bmark (p A C D M : ℕ) (σ : ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (k a : ℕ) : ℂ :=
+  cmko.mark (cmko.pw p A) (cmot.hb C D M σ W) φ k a
+
++ cmot.bmark_eq (p A C D M : ℕ) (σ : ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (k a : ℕ) :
+    cmot.bmark p A C D M σ W φ k a = cmot.box C D (cmko.mark_op p A D M σ W φ) k a
+  unfold cmot.bmark cmko.mark cmot.hb
+  by_cases h : k < C ∧ a < D
+  · rw [cmot.box_in C D _ k a h.1 h.2, cmot.box_in C D _ k a h.1 h.2]
+    unfold cmko.mark_op cmko.mark
+    trivial
+  · rw [cmot.box_out C D _ k a h, cmot.box_out C D _ k a h]
+    ring
+
+-- Inside the box the boxed mark operator is the mark operator.
++ cmot.bmark_in (p A C D M : ℕ) (σ : ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (k a : ℕ) (hk : k < C) (ha : a < D) :
+    cmot.bmark p A C D M σ W φ k a = cmko.mark_op p A D M σ W φ k a
+  rw [cmot.bmark_eq, cmot.box_in C D _ k a hk ha]
+
++ cmot.bmark_fun (p A C D M : ℕ) (σ : ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℂ) :
+    cmot.bmark p A C D M σ W = (fun φ => cmot.box C D (cmko.mark_op p A D M σ W φ))
+  funext φ; funext k; funext a
+  exact cmot.bmark_eq p A C D M σ W φ k a
+
++ cmot.bmark_clinear (p A C D M : ℕ) (σ : ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℂ) :
+    CLinear cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul (cmot.bmark p A C D M σ W)
+  rw [cmot.bmark_fun]
+  exact cmot.clinear_comp cmot.f0 cmot.fadd cmot.fsmul (fun φ => cmot.box C D φ) (fun φ => cmko.mark_op p A D M σ W φ) (cmot.box_clinear C D) (cmot.mark_op_clinear p A D M σ W)
+
+-- The n-th mark of cmko.ymark with zA n = p^(A n), H n = boxed T_n is the boxed mark operator.
++ cmot.marks_eq (p : ℕ) (A : ℕ → ℕ) (C D : ℕ) (M : ℕ → ℕ) (σ : ℕ → ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (n : ℕ) :
+    cmko.marks (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j)) n = cmot.bmark p (A n) C D (M n) (σ n) (W n)
+  funext φ; funext k; funext a
+  unfold cmko.marks cmot.bmark
+  trivial
+
+-- Integral forms (Lean `integralColumns`): images of O_v^(C·D) under k·D + a ↦ (k, a), zero outside the box.
+-> cmot.unflat (C D : ℕ) (F : ℕ → ℂ) (k a : ℕ) : ℂ := cmot.box C D (fun j b => F (j * D + b)) k a
+
+-> cmot.int_forms (v : ℂ → ℝ) (C D : ℕ) : (ℕ → ℕ → ℂ) → Prop :=
+  val_mod.map_set (cmot.unflat C D) (val_mod_ring.free_vec (fun c => v c ≤ 1) complex.zero (C * D))
+
++ cmot.unflat_in (C D : ℕ) (F : ℕ → ℂ) (k a : ℕ) (hk : k < C) (ha : a < D) : cmot.unflat C D F k a = F (k * D + a)
+  unfold cmot.unflat
+  rw [cmot.box_in C D _ k a hk ha]
+
++ cmot.unflat_out (C D : ℕ) (F : ℕ → ℂ) (k a : ℕ) (h : ¬ (k < C ∧ a < D)) : cmot.unflat C D F k a = complex.zero
+  unfold cmot.unflat
+  rw [cmot.box_out C D _ k a h]
+
++ cmot.unflat_clinear (C D : ℕ) : CLinear val_mod.fn_zero val_mod.fn_add val_mod.fn_smul cmot.f0 cmot.fadd cmot.fsmul (cmot.unflat C D)
+  refine ⟨?_, ?_, ?_⟩
+  · funext k; funext a
+    have r : cmot.f0 k a = complex.zero := by rfl
+    rw [r]
+    by_cases h : k < C ∧ a < D
+    · rw [cmot.unflat_in C D _ k a h.1 h.2]
+      rfl
+    · rw [cmot.unflat_out C D _ k a h]
+  · intro x y; funext k; funext a
+    have r : cmot.fadd (cmot.unflat C D x) (cmot.unflat C D y) k a = complex.add (cmot.unflat C D x k a) (cmot.unflat C D y k a) := by rfl
+    rw [r]
+    by_cases h : k < C ∧ a < D
+    · rw [cmot.unflat_in C D _ k a h.1 h.2, cmot.unflat_in C D _ k a h.1 h.2, cmot.unflat_in C D _ k a h.1 h.2]
+      rfl
+    · rw [cmot.unflat_out C D _ k a h, cmot.unflat_out C D _ k a h, cmot.unflat_out C D _ k a h]
+      ring
+  · intro c x; funext k; funext a
+    have r : cmot.fsmul c (cmot.unflat C D x) k a = complex.mul c (cmot.unflat C D x k a) := by rfl
+    rw [r]
+    by_cases h : k < C ∧ a < D
+    · rw [cmot.unflat_in C D _ k a h.1 h.2, cmot.unflat_in C D _ k a h.1 h.2]
+      rfl
+    · rw [cmot.unflat_out C D _ k a h, cmot.unflat_out C D _ k a h]
+      ring
+
++ cmot.free_vec_submod (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (d : ℕ) :
+    val_mod.is_submod v val_mod.fn_zero val_mod.fn_add val_mod.fn_smul (val_mod_ring.free_vec (fun c => v c ≤ 1) complex.zero d)
+  refine ⟨?_, ?_, ?_⟩
+  · intro i
+    have r : val_mod.fn_zero i = complex.zero := by rfl
+    rw [r]
+    constructor
+    · intro hi
+      rw [hv.1.1]
+      linarith
+    · intro hi
+      rfl
+  · intro x y hx hy i
+    have r : val_mod.fn_add x y i = complex.add (x i) (y i) := by rfl
+    rw [r]
+    have hxi := hx i
+    have hyi := hy i
+    constructor
+    · intro hi
+      have t1 := hv.2.2 (x i) (y i)
+      have t2 := hxi.1 hi
+      have t3 := hyi.1 hi
+      have t4 : max (v (x i)) (v (y i)) ≤ 1 := max_le.real (v (x i)) (v (y i)) 1 t2 t3
+      linarith
+    · intro hi
+      rw [hxi.2 hi, hyi.2 hi]
+      ring
+  · intro c hc x hx i
+    have r : val_mod.fn_smul c x i = complex.mul c (x i) := by rfl
+    rw [r]
+    have hxi := hx i
+    constructor
+    · intro hi
+      rw [hv.1.2.2.2]
+      have t2 := hxi.1 hi
+      have n1 := hv.1.2.2.1 c
+      have n2 := hv.1.2.2.1 (x i)
+      nlinarith
+    · intro hi
+      rw [hxi.2 hi]
+      ring
+
++ cmot.int_forms_submod (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (C D : ℕ) :
+    val_mod.is_submod v cmot.f0 cmot.fadd cmot.fsmul (cmot.int_forms v C D)
+  unfold cmot.int_forms
+  exact val_mod.is_submod_map v val_mod.fn_zero val_mod.fn_add val_mod.fn_smul cmot.f0 cmot.fadd cmot.fsmul (cmot.unflat C D) (cmot.unflat_clinear C D) _ (cmot.free_vec_submod v hv (C * D))
+
+-- HEADLINE (Lean `IsMarked.hasType_prod_markOperator_pow`, LocalStatement.lean:255, in its `HasType.prod` form): if every boxed
+-- mark operator p^(A n) T_n, n < nL, keeps the integral forms and has type t n (exponent s), then for
+-- Y = p^(A (nL−1)) T_(nL−1) ∘ ⋯ ∘ p^(A 0) T_0 (cmko.ymark), Y^m keeps the integral forms and
+-- [M : Y^m M + p^s M] ∣ p^l for some natural l ≤ m · ∑_(n<nL) t n.
++ cmot.has_type_mark_pow (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (p : ℕ) (A : ℕ → ℕ) (C D : ℕ) (M : ℕ → ℕ)
+    (σ : ℕ → ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (nL s : ℕ) (t : ℕ → ℝ)
+    (hY : ∀ n < nL, val_mod.has_type v cmot.f0 cmot.fadd cmot.fsmul (complex.of_real (p : ℝ)) (cmot.int_forms v C D) s (cmot.bmark p (A n) C D (M n) (σ n) (W n)) (t n))
+    (m : ℕ) :
+    val_mod.has_type v cmot.f0 cmot.fadd cmot.fsmul (complex.of_real (p : ℝ)) (cmot.int_forms v C D) s
+      (fun φ => cmko.iter (cmko.ymark (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j)) nL) φ m) ((m : ℝ) * ∑ n < nL, t n)
+  have hM := cmot.int_forms_submod v hv C D
+  have ey : cmko.ymark (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j)) nL = (fun φ => cmko.prod_ops (cmko.marks (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j))) φ nL)
+    funext φ
+    exact cmko.ymark_eq (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j)) nL φ
+  have hlin : ∀ j < nL, CLinear cmot.f0 cmot.fadd cmot.fsmul cmot.f0 cmot.fadd cmot.fsmul (cmko.marks (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j)) j)
+    intro j hj
+    rw [cmot.marks_eq p A C D M σ W j]
+    exact cmot.bmark_clinear p (A j) C D (M j) (σ j) (W j)
+  have hty : ∀ j < nL, val_mod.has_type v cmot.f0 cmot.fadd cmot.fsmul (complex.of_real (p : ℝ)) (cmot.int_forms v C D) s (cmko.marks (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j)) j) (t j)
+    intro j hj
+    rw [cmot.marks_eq p A C D M σ W j]
+    exact hY j hj
+  have hP := cmot.has_type_prod_ops v hv cmot.f0 cmot.fadd cmot.fsmul cmot.fcmod (complex.of_real (p : ℝ)) (cmot.int_forms v C D) hM s (cmko.marks (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j))) t nL hlin hty
+  have lP := cmot.prod_ops_clinear cmot.f0 cmot.fadd cmot.fsmul (cmko.marks (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j))) nL hlin
+  rw [ey]
+  exact cmot.has_type_iter v hv cmot.f0 cmot.fadd cmot.fsmul cmot.fcmod (complex.of_real (p : ℝ)) (cmot.int_forms v C D) hM s (fun φ => cmko.prod_ops (cmko.marks (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j))) φ nL) (∑ n < nL, t n) lP hP m
+
+-- ====================================================================================
+-- SECTION 3: ONE MARK OPERATOR HAS TYPE (Lean `Columns.hasType_markOperator`, TwistedHeckeType.lean:146)
+-- ====================================================================================
+
++ cmot.scr_sum_eq (n : ℕ) (f : ℕ → ℂ) : scr.sum complex.zero complex.add n f = csum n f
+  induction n with n ih
+  · rw [scr.sum.zero, csum.zero]
+  · rw [succ_eq_add_one.nat, scr.sum.succ, csum.succ, ih]
+
++ cmot.csum_mul_split (H Md : ℕ) (g : ℕ → ℂ) : csum (H * Md) g = csum H (fun h => csum Md (fun b => g (h * Md + b)))
+  induction H with H ih
+  · have e : 0 * Md = 0 := by ring
+    rw [e, csum.zero, csum.zero]
+  · rw [succ_eq_add_one.nat]
+    have e : (H + 1) * Md = H * Md + Md := by ring
+    rw [e, csum.split_add, ih, csum.succ]
+
++ cmot.mad_div (Md q r : ℕ) (hr : r < Md) : (q * Md + r) / Md = q
+  have u := div_mod_unique.nat (q * Md + r) Md q r (by ring) hr
+  exact u.1.symm
+
++ cmot.mad_mod (Md q r : ℕ) (hr : r < Md) : (q * Md + r) % Md = r
+  have u := div_mod_unique.nat (q * Md + r) Md q r (by ring) hr
+  exact u.2.symm
+
++ cmot.bmark_twisted (p A X H Md Bc D : ℕ) (hD : D = H * Md) (src : ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (u : ℕ → ℕ → ℕ → ℕ → ℂ) (L : ℕ → ℕ → ℕ → ℕ → ℂ) (dep : ℕ → ℕ) (R : ℕ → ℕ → ℕ → ℂ) (q : ℂ)
+    (hsrc : ∀ c0 < X, ∀ b0 < Bc, src c0 b0 < X)
+    (hW : ∀ c0 < X, ∀ b0 < Bc, ∀ a < D, ∀ h' < H, ∀ β0 < Md, complex.mul (cmko.pw p A) (W c0 b0 a (h' * Md + β0)) = complex.mul (u c0 b0 (a / Md) h') (scr.sum complex.zero complex.add Md (fun γ => complex.mul (L c0 b0 β0 γ) (complex.mul (cpow_nat q (dep γ)) (R b0 γ (a % Md))))))
+    (F : ℕ → ℂ) :
+    cmot.bmark p A X D Bc src W (cmot.unflat X D F) = cmot.unflat X D (fun idx =>
+        if idx < X * H * Md then
+          let xh := idx / Md in
+          let c0 := xh / H in
+          let h0 := xh % H in
+          let α0 := idx % Md in
+          scr.sum complex.zero complex.add Bc (fun b0 =>
+            scr.sum complex.zero complex.add H (fun h' =>
+              scr.sum complex.zero complex.add Md (fun β0 =>
+                complex.mul (u c0 b0 h0 h')
+                  (complex.mul (scr.sum complex.zero complex.add Md (fun γ =>
+                    complex.mul (L c0 b0 β0 γ) (complex.mul (cpow_nat q (dep γ)) (R b0 γ α0))))
+                    (F ((src c0 b0 * H + h') * Md + β0))))))
+        else complex.zero)
+  funext kk; funext aa
+  by_cases h : kk < X ∧ aa < D
+  · rw [cmot.bmark_in p A X D Bc src W _ kk aa h.1 h.2, cmko.mark_op_eq, cmot.unflat_in X D _ kk aa h.1 h.2]
+    have hk := h.1
+    have ha := h.2
+    subst hD
+    have hMd : 0 < Md
+      by_contra c
+      have e0 : Md = 0 := by omega
+      rw [e0] at ha
+      have e1 : H * 0 = 0 := by ring
+      rw [e1] at ha
+      omega
+    have hlt : aa / Md < H := (div_lt_iff_lt_mul.nat aa H Md hMd).mpr ha
+    have hmod : aa % Md < Md := mod_lt.nat aa Md hMd
+    have hidx : kk * (H * Md) + aa < X * H * Md
+      have t1 := mul_le_mul_right.nat (H * Md) (kk + 1) X (by omega)
+      have t2 : (kk + 1) * (H * Md) = kk * (H * Md) + H * Md := by ring
+      have t3 : X * (H * Md) = X * H * Md := by ring
+      omega
+    have d := div_add_mod.nat aa Md
+    have e : kk * (H * Md) + aa = (kk * H + aa / Md) * Md + aa % Md
+      have t4 : (kk * H + aa / Md) * Md = kk * (H * Md) + Md * (aa / Md) := by ring
+      omega
+    have hq : (kk * (H * Md) + aa) / Md = kk * H + aa / Md
+      rw [e]
+      exact cmot.mad_div Md (kk * H + aa / Md) (aa % Md) hmod
+    have hα : (kk * (H * Md) + aa) % Md = aa % Md
+      rw [e]
+      exact cmot.mad_mod Md (kk * H + aa / Md) (aa % Md) hmod
+    have hc0 : (kk * H + aa / Md) / H = kk := cmot.mad_div H kk (aa / Md) hlt
+    have hh0 : (kk * H + aa / Md) % H = aa / Md := cmot.mad_mod H kk (aa / Md) hlt
+    rw [if_pos hidx, hq, hα, hc0, hh0, cmot.scr_sum_eq, ← csum.scale_left]
+    apply csum.congr
+    intro i hi
+    unfold cmat.apply
+    rw [← csum.scale_left, cmot.csum_mul_split, cmot.scr_sum_eq]
+    apply csum.congr
+    intro h' hh'
+    rw [cmot.scr_sum_eq]
+    apply csum.congr
+    intro β0 hβ0
+    have hb : h' * Md + β0 < H * Md
+      have t5 := mul_le_mul_right.nat Md (h' + 1) H (by omega)
+      have t6 : (h' + 1) * Md = h' * Md + Md := by ring
+      omega
+    rw [cmot.unflat_in X (H * Md) F (src kk i) (h' * Md + β0) (hsrc kk hk i hi) hb]
+    have ei : src kk i * (H * Md) + (h' * Md + β0) = (src kk i * H + h') * Md + β0 := by ring
+    rw [ei]
+    have w := hW kk hk i hi aa ha h' hh' β0 hβ0
+    rw [← complex.mul_assoc, w, complex.mul_assoc]
+  · rw [cmot.bmark_eq, cmot.box_out X D _ kk aa h, cmot.unflat_out X D _ kk aa h]
+
+-- HEADLINE (Lean `Columns.hasType_markOperator`, TwistedHeckeType.lean:146, via `tw.has_type_twisted_hecke_val_mod` =
+-- Lean `TwistingData.hasType_twisted_hecke`).  X_card classes, columns of dimension D = H_card · mdeg; the mark operator
+-- p^A · T has M = fparabolic_index coset representatives with class map src and Γ-parts Wc.  If p^A · Wc is the twisted
+-- letter representation (hypothesis hWc: the H_card-block of Wc at the coset b0 of class c0 is u c0 b0 ⊗ (ρ(g c0 b0) ·
+-- diag(p^depth) · ρ(rep b0)), the identification Lean makes with `heckeFun_eq_sum_pullback` and `schur_apply_eq_prod`), then
+-- the boxed mark operator keeps the integral forms and [M : Y M + p^m M] ∣ p^l with l ≤ (z + κ m + y) · dim.
++ cmot.has_type_mark_op
+    (N : ℕ) (W : ω → Prop) (w0 w1 : ω) (wadd : ω → ω → ω) (wneg : ω → ω) (wmul : ω → ω → ω)
+    (hW_svd : SubValDomain W w0 w1 wadd wneg wmul)
+    (qW : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (res : ω → ℕ)
+    (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (hnondeg : ∀ c : ℂ, c ≠ complex.zero → 0 < v c)
+    (p o0_exp : ℕ) (ι : ℕ → ω → ℂ) (isEven : ℕ → Prop) (w : ℂ)
+    (hT : TwistingData N W w0 w1 wadd wneg wmul qW fadd fneg fmul finv res
+      (fun c => v c ≤ 1) complex.zero complex.one complex.add complex.neg complex.mul p o0_exp ι isEven w)
+    (hp_lt1 : v (complex.of_real (p : ℝ)) < 1)
+    (k n r ell : ℕ) (κ y z : ℝ)
+    (hbig : HeckeSizes (p ^ o0_exp) o0_exp N k n r ell κ y z)
+    (X_card H_card : ℕ)
+    (rep repi : ℕ → ℕ → ℕ → ω)
+    (hB_pos : 0 < tw.fparabolic_index qW fadd fneg fmul finv k (tw.two_block r))
+    (hrep_gl : ∀ b < tw.fparabolic_index qW fadd fneg fmul finv k (tw.two_block r),
+      tw.is_gl W w0 w1 wadd wmul k (rep b) (repi b))
+    (hrep_dist : ∀ b1 < tw.fparabolic_index qW fadd fneg fmul finv k (tw.two_block r),
+      ∀ b2 < tw.fparabolic_index qW fadd fneg fmul finv k (tw.two_block r),
+      tw.in_parahoric W w0 w1 wadd wmul res k (tw.two_block r)
+        (rmat.mul w0 wadd wmul k (rep b1) (repi b2)) (rmat.mul w0 wadd wmul k (rep b2) (repi b1)) → b1 = b2)
+    (hrep_cov : ∀ γ γinv, tw.is_gl W w0 w1 wadd wmul k γ γinv →
+      ∃ b < tw.fparabolic_index qW fadd fneg fmul finv k (tw.two_block r),
+        tw.in_parahoric W w0 w1 wadd wmul res k (tw.two_block r)
+          (rmat.mul w0 wadd wmul k (rep b) γinv) (rmat.mul w0 wadd wmul k γ (repi b)))
+    (src : ℕ → ℕ → ℕ)
+    (hsrc : ∀ c0 < X_card, ∀ b0 < tw.fparabolic_index qW fadd fneg fmul finv k (tw.two_block r), src c0 b0 < X_card)
+    (g ginv : ℕ → ℕ → ℕ → ℕ → ω)
+    (hg : ∀ c0 < X_card, ∀ b0 < tw.fparabolic_index qW fadd fneg fmul finv k (tw.two_block r),
+      tw.is_gl W w0 w1 wadd wmul k (g c0 b0) (ginv c0 b0))
+    (u uinv : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hu : ∀ c0 < X_card, ∀ b0 < tw.fparabolic_index qW fadd fneg fmul finv k (tw.two_block r),
+      tw.is_gl (fun c => v c ≤ 1) complex.zero complex.one complex.add complex.mul H_card (u c0 b0) (uinv c0 b0))
+    (hs : ∀ c1 < X_card, ∀ b1 < tw.fparabolic_index qW fadd fneg fmul finv k (tw.two_block r),
+      ∀ c2 < X_card, ∀ b2 < tw.fparabolic_index qW fadd fneg fmul finv k (tw.two_block r),
+      src c1 b1 = src c2 b2 →
+      tw.in_parahoric W w0 w1 wadd wmul res k (tw.two_block r)
+        (rmat.mul w0 wadd wmul k (rmat.transpose (g c1 b1)) (rmat.transpose (ginv c2 b2)))
+        (rmat.mul w0 wadd wmul k (rmat.transpose (g c2 b2)) (rmat.transpose (ginv c1 b1))) →
+      c1 = c2 ∧ b1 = b2)
+    (A D : ℕ) (hD : D = H_card * tw.mdeg_card N k n) (Wc : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hWc : ∀ c0 < X_card, ∀ b0 < tw.fparabolic_index qW fadd fneg fmul finv k (tw.two_block r), ∀ a < D, ∀ h' < H_card, ∀ β0 < tw.mdeg_card N k n,
+      complex.mul (cmko.pw p A) (Wc c0 b0 a (h' * tw.mdeg_card N k n + β0)) = complex.mul (u c0 b0 (a / tw.mdeg_card N k n) h') (scr.sum complex.zero complex.add (tw.mdeg_card N k n) (fun γ => complex.mul (tw.letter_rep complex.zero complex.one complex.add complex.mul N k n ι isEven (g c0 b0) (ginv c0 b0) β0 γ) (complex.mul (cpow_nat (complex.of_real (p : ℝ)) (tw.depth N k isEven r (tw.mdeg_at N k n γ))) (tw.letter_rep complex.zero complex.one complex.add complex.mul N k n ι isEven (rep b0) (repi b0) γ (a % tw.mdeg_card N k n))))))
+    (m : ℕ) :
+    val_mod.has_type v cmot.f0 cmot.fadd cmot.fsmul (complex.of_real (p : ℝ)) (cmot.int_forms v X_card D) m
+      (cmot.bmark p A X_card D (tw.fparabolic_index qW fadd fneg fmul finv k (tw.two_block r)) src Wc) ((z + κ * (m : ℝ) + y) * ((X_card * D : ℕ) : ℝ))
+  have hl := cmot.unflat_clinear X_card D
+  have hf : OLinear (fun c => v c ≤ 1) (val_mod_ring.all_mem (fun c => v c ≤ 1)) (val_mod_ring.fn_zero complex.zero) (val_mod_ring.fn_add complex.add) (val_mod_ring.fn_smul complex.mul) (fun _ => 0 = 0) cmot.f0 cmot.fadd cmot.fsmul (cmot.unflat X_card D)
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro x hx
+      rfl
+    · exact hl.map_zero
+    · intro x y hx hy
+      exact hl.map_add x y
+    · intro c x hc hx
+      exact hl.map_smul c x
+  have hb := cmot.bmark_clinear p A X_card D (tw.fparabolic_index qW fadd fneg fmul finv k (tw.two_block r)) src Wc
+  have hY_lin : OLinear (fun c => v c ≤ 1) (fun _ => 0 = 0) cmot.f0 cmot.fadd cmot.fsmul (fun _ => 0 = 0) cmot.f0 cmot.fadd cmot.fsmul (cmot.bmark p A X_card D (tw.fparabolic_index qW fadd fneg fmul finv k (tw.two_block r)) src Wc)
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro x hx
+      rfl
+    · exact hb.map_zero
+    · intro x y hx hy
+      exact hb.map_add x y
+    · intro c x hc hx
+      exact hb.map_smul c x
+  have bt := cmot.bmark_twisted p A X_card H_card (tw.mdeg_card N k n) (tw.fparabolic_index qW fadd fneg fmul finv k (tw.two_block r)) D hD src Wc u (fun c0 b0 β0 γ => tw.letter_rep complex.zero complex.one complex.add complex.mul N k n ι isEven (g c0 b0) (ginv c0 b0) β0 γ) (fun γ => tw.depth N k isEven r (tw.mdeg_at N k n γ)) (fun b0 γ α0 => tw.letter_rep complex.zero complex.one complex.add complex.mul N k n ι isEven (rep b0) (repi b0) γ α0) (complex.of_real (p : ℝ)) hsrc hWc
+  have hY : ∀ F : ℕ → ℂ, val_mod_ring.free_vec (fun c => v c ≤ 1) complex.zero (X_card * H_card * tw.mdeg_card N k n) F →
+      cmot.bmark p A X_card D (tw.fparabolic_index qW fadd fneg fmul finv k (tw.two_block r)) src Wc (cmot.unflat X_card D F) = cmot.unflat X_card D (fun idx =>
+        if idx < X_card * H_card * tw.mdeg_card N k n then
+          let xh := idx / tw.mdeg_card N k n in
+          let c0 := xh / H_card in
+          let h0 := xh % H_card in
+          let α0 := idx % tw.mdeg_card N k n in
+          scr.sum complex.zero complex.add (tw.fparabolic_index qW fadd fneg fmul finv k (tw.two_block r)) (fun b0 =>
+            scr.sum complex.zero complex.add H_card (fun h' =>
+              scr.sum complex.zero complex.add (tw.mdeg_card N k n) (fun β0 =>
+                complex.mul (u c0 b0 h0 h')
+                  (complex.mul (scr.sum complex.zero complex.add (tw.mdeg_card N k n) (fun γ =>
+                    complex.mul (tw.letter_rep complex.zero complex.one complex.add complex.mul N k n ι isEven (g c0 b0) (ginv c0 b0) β0 γ)
+                      (complex.mul (cpow_nat (complex.of_real (p : ℝ)) (tw.depth N k isEven r (tw.mdeg_at N k n γ)))
+                        (tw.letter_rep complex.zero complex.one complex.add complex.mul N k n ι isEven (rep b0) (repi b0) γ α0))))
+                    (F ((src c0 b0 * H_card + h') * tw.mdeg_card N k n + β0))))))
+        else complex.zero)
+    intro F hF
+    exact bt F
+  have key := tw.has_type_twisted_hecke_val_mod N W w0 w1 wadd wneg wmul hW_svd qW fadd fneg fmul finv res v hv hnondeg p o0_exp ι isEven w hT hp_lt1 k n r ell κ y z hbig cmot.f0 cmot.fadd cmot.fsmul cmot.fcmod X_card H_card (cmot.unflat X_card D) hf (cmot.bmark p A X_card D (tw.fparabolic_index qW fadd fneg fmul finv k (tw.two_block r)) src Wc) hY_lin rep repi hB_pos hrep_gl hrep_dist hrep_cov src hsrc g ginv hg u uinv hu hs hY m
+  have eXD : X_card * H_card * tw.mdeg_card N k n = X_card * D
+    rw [hD]
+    ring
+  rw [eXD] at key
+  unfold cmot.int_forms
+  exact key
+
+-- ====================================================================================
+-- SECTION 4: WHAT THE DIVISIBILITY BRANCH CONSUMES (Lean `exists_indexDvd_Bmu_divisible`, LocalStatement.lean:289)
+-- ====================================================================================
+
+-- HEADLINE (consumer form).  With S = Y^m M + p^s M (M = integral forms, Y the full mark operator): [M : S] ∣ p^l for a natural
+-- l ≤ m · ∑ t n, and every element of S is Y^m u + p^s w with u, w integral (Lean: `peel hΛ.hasType_prod_markOperator_pow.2`
+-- and `mem_sup.1`, after which the two summands are bounded by `gaugeLe_Bmu_of_isMarked` and `gaugeLe_pow_jetCeil_smul`).
++ cmot.index_dvd_mark_pow (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (p : ℕ) (A : ℕ → ℕ) (C D : ℕ) (M : ℕ → ℕ)
+    (σ : ℕ → ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (nL s : ℕ) (t : ℕ → ℝ)
+    (hY : ∀ n < nL, val_mod.has_type v cmot.f0 cmot.fadd cmot.fsmul (complex.of_real (p : ℝ)) (cmot.int_forms v C D) s (cmot.bmark p (A n) C D (M n) (σ n) (W n)) (t n))
+    (m : ℕ) :
+    ∃ l : ℕ, (l : ℝ) ≤ (m : ℝ) * (∑ n < nL, t n) ∧
+      val_mod.index_dvd v cmot.f0 cmot.fadd cmot.fsmul (cmot.int_forms v C D)
+        (val_mod.sup cmot.fadd (val_mod.map_set (fun φ => cmko.iter (cmko.ymark (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j)) nL) φ m) (cmot.int_forms v C D)) (val_mod.smul_set cmot.fsmul (cpow_nat (complex.of_real (p : ℝ)) s) (cmot.int_forms v C D)))
+        (cpow_nat (complex.of_real (p : ℝ)) l) ∧
+      (∀ φ : ℕ → ℕ → ℂ, val_mod.sup cmot.fadd (val_mod.map_set (fun φ => cmko.iter (cmko.ymark (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j)) nL) φ m) (cmot.int_forms v C D)) (val_mod.smul_set cmot.fsmul (cpow_nat (complex.of_real (p : ℝ)) s) (cmot.int_forms v C D)) φ →
+        ∃ u w : ℕ → ℕ → ℂ, cmot.int_forms v C D u ∧ cmot.int_forms v C D w ∧
+          φ = cmot.fadd (cmko.iter (cmko.ymark (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j)) nL) u m) (cmot.fsmul (cpow_nat (complex.of_real (p : ℝ)) s) w))
+  have ht := cmot.has_type_mark_pow v hv p A C D M σ W nL s t hY m
+  obtain ⟨hpres, l, hl, hidx⟩ := ht
+  refine ⟨l, hl, hidx, ?_⟩
+  intro φ hφ
+  obtain ⟨x, y, hx, hy, he⟩ := hφ
+  obtain ⟨u, hu, eu⟩ := hx
+  obtain ⟨w, hw, ew⟩ := hy
+  refine ⟨u, w, hu, hw, ?_⟩
+  rw [he, eu, ew]
+
+-- The S of the consumer contains p^s M (so the p^s-part is integral after division, Lean `gaugeLe_pow_jetCeil_smul`).
++ cmot.smul_mem_target (Y : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Mi : (ℕ → ℕ → ℂ) → Prop) (hY0 : Y cmot.f0 = cmot.f0)
+    (hM0 : Mi cmot.f0) (c : ℂ) (w : ℕ → ℕ → ℂ) (hw : Mi w) :
+    val_mod.sup cmot.fadd (val_mod.map_set Y Mi) (val_mod.smul_set cmot.fsmul c Mi) (cmot.fsmul c w)
+  refine ⟨cmot.f0, cmot.fsmul c w, ⟨cmot.f0, hM0, hY0.symm⟩, ⟨w, hw, by rfl⟩, ?_⟩
+  rw [cmot.fcmod.zero_add]
+
+-- ====================================================================================
+-- SECTION 5: SUMS OF IMAGES (Lean `IndexDvd.sup`, ModuleIndex.lean:46)
+-- ====================================================================================
+
+-- Q_q = f_(q−1)(M) + ⋯ + f_0(M) + N' (Lean `span O (image2 f s M ∪ N')` for s = {0, …, q−1}).
+-> cmot.span_maps (a2 : β → β → β) (f : ℕ → α → β) (M : α → Prop) (N' : β → Prop) : ℕ → β → Prop
+  | 0 => N'
+  | i + 1 => val_mod.sup a2 (val_mod.map_set (f i) M) (cmot.span_maps a2 f M N' i)
+
++ cmot.span_maps_zero (a2 : β → β → β) (f : ℕ → α → β) (M : α → Prop) (N' : β → Prop) : cmot.span_maps a2 f M N' 0 = N' := by rfl
+
++ cmot.span_maps_succ (a2 : β → β → β) (f : ℕ → α → β) (M : α → Prop) (N' : β → Prop) (i : ℕ) :
+    cmot.span_maps a2 f M N' (i + 1) = val_mod.sup a2 (val_mod.map_set (f i) M) (cmot.span_maps a2 f M N' i)
+  have hs : i + 1 = succ i := (succ_eq_add_one.nat i).symm
+  rw [hs]
+  rfl
+
++ cmot.span_maps_submod (v : ℂ → ℝ) (z1 : α) (a1 : α → α → α) (s1 : ℂ → α → α) (z2 : β) (a2 : β → β → β) (s2 : ℂ → β → β)
+    (hV2 : CMod z2 a2 s2) (f : ℕ → α → β) (hf : ∀ i : ℕ, CLinear z1 a1 s1 z2 a2 s2 (f i)) (M : α → Prop)
+    (hM : val_mod.is_submod v z1 a1 s1 M) (N' : β → Prop) (hN' : val_mod.is_submod v z2 a2 s2 N') (q : ℕ) :
+    val_mod.is_submod v z2 a2 s2 (cmot.span_maps a2 f M N' q)
+  induction q with q ih
+  · rw [cmot.span_maps_zero]
+    exact hN'
+  · rw [succ_eq_add_one.nat, cmot.span_maps_succ]
+    exact val_mod.is_submod_sup v z2 a2 s2 hV2 _ _ (val_mod.is_submod_map v z1 a1 s1 z2 a2 s2 (f q) (hf q) M hM) ih
+
++ cmot.span_maps_base (z1 : α) (a1 : α → α → α) (s1 : ℂ → α → α) (z2 : β) (a2 : β → β → β) (s2 : ℂ → β → β)
+    (hV2 : CMod z2 a2 s2) (f : ℕ → α → β) (hf : ∀ i : ℕ, CLinear z1 a1 s1 z2 a2 s2 (f i)) (M : α → Prop) (hM0 : M z1)
+    (N' : β → Prop) (q : ℕ) : ∀ y : β, N' y → cmot.span_maps a2 f M N' q y
+  induction q with y hy q ih y hy
+  · rw [cmot.span_maps_zero]
+    exact hy
+  · rw [succ_eq_add_one.nat, cmot.span_maps_succ]
+    have hfq := hf q
+    exact ⟨z2, y, ⟨z1, hM0, hfq.map_zero.symm⟩, ih y hy, (hV2.zero_add y).symm⟩
+
+-- HEADLINE (Lean `IndexDvd.sup`): if [M : f_i⁻¹(N')] ∣ z for every i < q, then [f_0(M) + ⋯ + f_(q−1)(M) + N' : N'] ∣ z^q.
++ cmot.index_dvd_sup (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (z1 : α) (a1 : α → α → α) (s1 : ℂ → α → α) (hV1 : CMod z1 a1 s1)
+    (z2 : β) (a2 : β → β → β) (s2 : ℂ → β → β) (hV2 : CMod z2 a2 s2) (f : ℕ → α → β) (hf : ∀ i : ℕ, CLinear z1 a1 s1 z2 a2 s2 (f i))
+    (M : α → Prop) (hM : val_mod.is_submod v z1 a1 s1 M) (N' : β → Prop) (hN' : val_mod.is_submod v z2 a2 s2 N') (z : ℂ) (q : ℕ)
+    (h : ∀ i < q, val_mod.index_dvd v z1 a1 s1 M (val_mod.comap_set (f i) N') z) :
+    val_mod.index_dvd v z2 a2 s2 (cmot.span_maps a2 f M N' q) N' (cpow_nat z q)
+  have hrec : ∀ j : ℕ, j ≤ q → val_mod.index_dvd v z2 a2 s2 (cmot.span_maps a2 f M N' j) N' (cpow_nat z j)
+    intro j
+    induction j with h0 j ih hj
+    · rw [cmot.span_maps_zero]
+      have e : cpow_nat z 0 = complex.one := by rfl
+      have hz : v (cpow_nat z 0) ≤ 1
+        rw [e, hv.1.2.1]
+        linarith
+      exact val_mod.index_dvd_of_le v hv z2 a2 s2 hV2 N' N' (cpow_nat z 0) hz (fun x hx => hx)
+    · rw [succ_eq_add_one.nat] at hj
+      rw [succ_eq_add_one.nat]
+      have i1 := ih (by omega)
+      have hQ := cmot.span_maps_submod v z1 a1 s1 z2 a2 s2 hV2 f hf M hM N' hN' j
+      have st : val_mod.index_dvd v z2 a2 s2 (cmot.span_maps a2 f M N' (j + 1)) (cmot.span_maps a2 f M N' j) z
+        apply val_mod.index_dvd_map v z1 a1 s1 hV1 z2 a2 s2 hV2 (f j) (hf j) M (val_mod.comap_set (f j) N') (cmot.span_maps a2 f M N' (j + 1)) (cmot.span_maps a2 f M N' j) z hQ (h j (by omega))
+        · intro y hy
+          rw [cmot.span_maps_succ] at hy
+          exact hy
+        · intro x hx
+          exact cmot.span_maps_base z1 a1 s1 z2 a2 s2 hV2 f hf M hM.zero_mem N' j (f j x) hx
+      have tr := val_mod.index_dvd_trans v hv z2 a2 s2 hV2 (cmot.span_maps a2 f M N' (j + 1)) (cmot.span_maps a2 f M N' j) N' z (cpow_nat z j) st i1
+      have e : cpow_nat z (j + 1) = complex.mul z (cpow_nat z j)
+        have e2 : cpow_nat z (j + 1) = complex.mul (cpow_nat z j) z := by rfl
+        rw [e2, complex.mul_comm]
+      rw [e]
+      exact tr
+  exact hrec q (by omega)
+
+-- ====================================================================================
+-- SECTION 6: BOXED AND UNBOXED MARK OPERATORS AGREE ON THE BOX (bridge to cmko.gauge_le_mark_pow_moved)
+-- ====================================================================================
+
+-> cmot.agree (C D : ℕ) (φ ψ : ℕ → ℕ → ℂ) : Prop := ∀ k < C, ∀ a < D, φ k a = ψ k a
+
+-> cmot.box_local (C D : ℕ) (Y : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) : Prop := ∀ φ ψ : ℕ → ℕ → ℂ, cmot.agree C D φ ψ → cmot.agree C D (Y φ) (Y ψ)
+
++ cmot.agree_trans (C D : ℕ) (φ ψ χ : ℕ → ℕ → ℂ) (h1 : cmot.agree C D φ ψ) (h2 : cmot.agree C D ψ χ) : cmot.agree C D φ χ
+  intro k hk a ha
+  rw [h1 k hk a ha, h2 k hk a ha]
+
+-- The mark operator only reads the box when its class map stays in the box.
++ cmot.mark_op_local (p A C D M : ℕ) (σ : ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℂ) (hσ : ∀ k < C, ∀ i < M, σ k i < C) :
+    cmot.box_local C D (cmko.mark_op p A D M σ W)
+  intro φ ψ h k hk a ha
+  rw [cmko.mark_op_eq, cmko.mark_op_eq]
+  have e : csum M (fun i => cmat.apply D (W k i) (φ (σ k i)) a) = csum M (fun i => cmat.apply D (W k i) (ψ (σ k i)) a)
+    apply csum.congr
+    intro i hi
+    unfold cmat.apply
+    apply csum.congr
+    intro b hb
+    rw [h (σ k i) (hσ k hk i hi) b hb]
+  rw [e]
+
++ cmot.iter_agree (C D : ℕ) (Y' Y : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (h1 : ∀ φ : ℕ → ℕ → ℂ, cmot.agree C D (Y' φ) (Y φ))
+    (h2 : cmot.box_local C D Y) (φ : ℕ → ℕ → ℂ) (m : ℕ) : cmot.agree C D (cmko.iter Y' φ m) (cmko.iter Y φ m)
+  induction m with m ih
+  · rw [cmko.iter_zero, cmko.iter_zero]
+    intro k hk a ha
+    rfl
+  · rw [succ_eq_add_one.nat, cmko.iter_succ, cmko.iter_succ]
+    exact cmot.agree_trans C D _ _ _ (h1 (cmko.iter Y' φ m)) (h2 (cmko.iter Y' φ m) (cmko.iter Y φ m) ih)
+
++ cmot.prod_ops_agree (C D : ℕ) (Y' Y : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (h1 : ∀ n : ℕ, ∀ φ : ℕ → ℕ → ℂ, cmot.agree C D (Y' n φ) (Y n φ))
+    (h2 : ∀ n : ℕ, cmot.box_local C D (Y n)) (φ : ℕ → ℕ → ℂ) (n : ℕ) : cmot.agree C D (cmko.prod_ops Y' φ n) (cmko.prod_ops Y φ n)
+  induction n with n ih
+  · rw [cmko.prod_ops_zero, cmko.prod_ops_zero]
+    intro k hk a ha
+    rfl
+  · rw [succ_eq_add_one.nat, cmko.prod_ops_succ, cmko.prod_ops_succ]
+    exact cmot.agree_trans C D _ _ _ (h1 n (cmko.prod_ops Y' φ n)) (h2 n (cmko.prod_ops Y' φ n) (cmko.prod_ops Y φ n) ih)
+
++ cmot.prod_ops_local (C D : ℕ) (Y : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (h2 : ∀ n : ℕ, cmot.box_local C D (Y n)) (n : ℕ) :
+    cmot.box_local C D (fun φ => cmko.prod_ops Y φ n)
+  induction n with n ih
+  · intro φ ψ h
+    rw [cmko.prod_ops_zero, cmko.prod_ops_zero]
+    exact h
+  · intro φ ψ h
+    rw [succ_eq_add_one.nat, cmko.prod_ops_succ, cmko.prod_ops_succ]
+    exact h2 n (cmko.prod_ops Y φ n) (cmko.prod_ops Y ψ n) (ih φ ψ h)
+
+-- HEADLINE (bridge).  On the C × D box, Y^m φ for the boxed marks equals Y^m φ for cmko's unboxed marks
+-- H n = cmko.hk D 1 … (the operator of cmko.gauge_le_mark_pow_moved), when every class map stays in the box.
++ cmot.iter_ymark_box_agree (p : ℕ) (A : ℕ → ℕ) (C D : ℕ) (M : ℕ → ℕ) (σ : ℕ → ℕ → ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (nL : ℕ)
+    (hσ : ∀ n : ℕ, ∀ k < C, ∀ i < M n, σ n k i < C) (φ : ℕ → ℕ → ℂ) (m : ℕ) :
+    ∀ k < C, ∀ a < D, cmko.iter (cmko.ymark (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j)) nL) φ m k a =
+      cmko.iter (cmko.ymark (fun j => cmko.pw p (A j)) (fun j => cmko.hk D 1 (fun _ => M j) (fun _ => complex.one) (fun _ => σ j) (fun _ => W j)) nL) φ m k a
+  have hu : ∀ n : ℕ, cmko.marks (fun j => cmko.pw p (A j)) (fun j => cmko.hk D 1 (fun _ => M j) (fun _ => complex.one) (fun _ => σ j) (fun _ => W j)) n = cmko.mark_op p (A n) D (M n) (σ n) (W n)
+    intro n
+    funext ψ; funext k; funext a
+    unfold cmko.marks cmko.mark_op
+    trivial
+  have h2 : ∀ n : ℕ, cmot.box_local C D (cmko.marks (fun j => cmko.pw p (A j)) (fun j => cmko.hk D 1 (fun _ => M j) (fun _ => complex.one) (fun _ => σ j) (fun _ => W j)) n)
+    intro n
+    rw [hu n]
+    exact cmot.mark_op_local p (A n) C D (M n) (σ n) (W n) (hσ n)
+  have h1 : ∀ n : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cmot.agree C D (cmko.marks (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j)) n ψ) (cmko.marks (fun j => cmko.pw p (A j)) (fun j => cmko.hk D 1 (fun _ => M j) (fun _ => complex.one) (fun _ => σ j) (fun _ => W j)) n ψ)
+    intro n ψ k hk a ha
+    rw [cmot.marks_eq p A C D M σ W n, hu n, cmot.bmark_in p (A n) C D (M n) (σ n) (W n) ψ k a hk ha]
+  have ey1 : cmko.ymark (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j)) nL = (fun ψ => cmko.prod_ops (cmko.marks (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j))) ψ nL)
+    funext ψ
+    exact cmko.ymark_eq (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j)) nL ψ
+  have ey2 : cmko.ymark (fun j => cmko.pw p (A j)) (fun j => cmko.hk D 1 (fun _ => M j) (fun _ => complex.one) (fun _ => σ j) (fun _ => W j)) nL = (fun ψ => cmko.prod_ops (cmko.marks (fun j => cmko.pw p (A j)) (fun j => cmko.hk D 1 (fun _ => M j) (fun _ => complex.one) (fun _ => σ j) (fun _ => W j))) ψ nL)
+    funext ψ
+    exact cmko.ymark_eq (fun j => cmko.pw p (A j)) (fun j => cmko.hk D 1 (fun _ => M j) (fun _ => complex.one) (fun _ => σ j) (fun _ => W j)) nL ψ
+  rw [ey1, ey2]
+  have hP1 : ∀ ψ : ℕ → ℕ → ℂ, cmot.agree C D (cmko.prod_ops (cmko.marks (fun j => cmko.pw p (A j)) (fun j => cmot.hb C D (M j) (σ j) (W j))) ψ nL) (cmko.prod_ops (cmko.marks (fun j => cmko.pw p (A j)) (fun j => cmko.hk D 1 (fun _ => M j) (fun _ => complex.one) (fun _ => σ j) (fun _ => W j))) ψ nL)
+    intro ψ
+    exact cmot.prod_ops_agree C D _ _ h1 h2 ψ nL
+  have hP2 := cmot.prod_ops_local C D (cmko.marks (fun j => cmko.pw p (A j)) (fun j => cmko.hk D 1 (fun _ => M j) (fun _ => complex.one) (fun _ => σ j) (fun _ => W j))) h2 nL
+  exact cmot.iter_agree C D _ _ hP1 hP2 φ m
+
+#axioms cmot.has_type_prod_ops
+#axioms cmot.has_type_iter
+#axioms cmot.has_type_mark_pow
+#axioms cmot.bmark_twisted
+#axioms cmot.has_type_mark_op
+#axioms cmot.index_dvd_mark_pow
+#axioms cmot.index_dvd_sup
+#axioms cmot.iter_ymark_box_agree

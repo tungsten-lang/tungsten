@@ -1,0 +1,49 @@
+-- The determinant twist is continuous even at negative weights
+-- because the limiting head is unitary.
+import modular.schur_matrix_limits
+import modular.bessel_graph_action
+
++ ctends_to.cpow_int (a : ℕ → ℂ) (A : ℂ) (h : ctends_to a A) (ne : A≠complex.zero) (e : ℤ) :
+    ctends_to (fun t => cpow_int (a t) e) (cpow_int A e)
+  unfold cpow_int
+  have v := ctends_to.cpow_nat a A h (nat_of_int (-e))
+  exact ctends_to.mul _ _ _ _ (ctends_to.cpow_nat a A h (nat_of_int e)) (ctends_to.inv _ _ v (hmat.cpow_nat_ne_zero A ne _))
+
++ schur.weyl_rep.tends (b : ℕ) (κ : ℕ → ℕ) (e : ℤ)
+    (F : ℕ → Mat b b) (A : Mat b b) (h : cmat.tends b F A)
+    (u : ∀ t, cmat.is_unitary b cmat.id (F t)) :
+    cmat.tends (schur.dim b κ) (fun t => schur.weyl_rep b κ e (F t)) (schur.weyl_rep b κ e A)
+  have ne : cmat.det b A≠complex.zero
+    intro z; have v := cmat.det_unitary_norm_sq b A (cmat.tends.unitary b F A cmat.id h u)
+    rw [(complex.norm_sq_eq_zero _).mpr z] at v; linarith
+  intro i hi j hj
+  unfold schur.weyl_rep
+  exact ctends_to.mul _ _ _ _ (ctends_to.cpow_int (fun t => cmat.det b (F t)) (cmat.det b A) (cmat.tends.det b F A h) ne e) (cmat.tends.schur b κ F A h i hi j hj)
+
++ fprec.trace_wave.tends (a : ℕ → ℂ) (A : ℂ) (h : ctends_to a A) :
+    ctends_to (fun t => fprec.trace_wave (a t)) (fprec.trace_wave A)
+  have v := ctends_to.add _ _ _ _ h (ctends_to.adjoint _ _ h)
+  exact ctends_to.cexp _ _ (ctends_to.mul _ _ _ _ (ctends_to.const (complex.mk 0 (2*pi))) v)
+
++ fprec.arch_phase.tends (n b k : ℕ) (z : ℂ) (F : ℕ → Mat n n) (A : Mat n n) (size : b+k<n)
+    (h : cmat.tends n F A) :
+    ctends_to (fun t => fprec.arch_phase b k z (F t)) (fprec.arch_phase b k z A)
+  apply fprec.trace_wave.tends (fun t => complex.mul z (fprec.adjacent b k (F t)))
+  apply ctends_to.mul _ _ _ _ (ctends_to.const z)
+  unfold fprec.adjacent
+  apply cfk.tends_csum k (fun i t => F t (b+i) (b+i+1))
+  intro i hi; exact h (b+i) (by omega) (b+i+1) (by omega)
+
++ bgraph.response.tends (n b k : ℕ) (κ : ℕ → ℕ) (e : ℤ) (B : ℕ → ℕ → ℂ) (z : ℂ)
+    (F : ℕ → Mat n n) (A : Mat n n) (size : b+k<n) (h : cmat.tends n F A)
+    (u : ∀ t, cmat.is_unitary b cmat.id (F t)) :
+    cmat.tends (schur.dim b κ) (fun t => bgraph.response b k κ e B z (F t)) (bgraph.response b k κ e B z A)
+  have v : cmat.tends b F A := by intro i hi j hj; exact h i (by omega) j (by omega)
+  have w := schur.weyl_rep.tends b κ e F A v u
+  have c := cmat.tends.in_basis (schur.dim b κ) B _ _ w
+  have a := cmat.tends.adj (schur.dim b κ) _ _ c
+  intro i hi j hj
+  have p := fprec.arch_phase.tends n b k z F A size h
+  have v1 := a i hi j hj
+  unfold bgraph.response cuwa.response cmat.scalar_multiple schur.based
+  exact ctends_to.mul _ _ _ _ p v1

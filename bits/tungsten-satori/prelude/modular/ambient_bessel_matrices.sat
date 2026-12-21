@@ -1,0 +1,40 @@
+-- Use the same change of basis for arbitrary unitary arguments
+-- and for samples in the Bessel subgroup.
+import modular.unitary_graph_tests
+import modular.translated_coefficient_decay
+
+-> bframe.matrix (n : ℕ) (W S : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ := cmat.in_basis n W (chsp.trunc n S)
+
++ bframe.matrix.isometry (n : ℕ) (W H : ℕ → ℕ → ℂ) (s : ℕ → ℝ)
+    (reg : cmat.det n W≠complex.zero) (gram : cmat.eq_on n (cmat.cross_gram n (cmat.diag_real s) W W) H)
+    (Y : ℕ → ℕ → ℂ) (u : cmat.is_unitary n H Y) :
+    cmat.is_indef_unitary n s (bframe.matrix n W Y)
+  have t := unitary.representative n H (chsp.trunc n Y) Y (chsp.trunc.eq n Y) u
+  exact cmat.in_basis.isometry n _ H W (chsp.trunc n Y) reg gram t
+
++ bframe.matrix.product (n : ℕ) (W S Y : ℕ → ℕ → ℂ) (reg : cmat.det n W≠complex.zero) :
+    cmat.eq_on n (bframe.matrix n W (cmat.mul n S Y)) (cmat.mul n (bframe.matrix n W S) (bframe.matrix n W Y))
+  unfold bframe.matrix; rw [←chsp.trunc.product]
+  exact cmat.in_basis.product n W (chsp.trunc n S) (chsp.trunc n Y) _ reg (cmat.eq_on_refl n (cmat.mul n (chsp.trunc n S) (chsp.trunc n Y)))
+
+prop_structure bframe.ambient (n d k : ℕ) (N : ℝ) (W : ℕ → ℕ → ℂ) (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) :=
+  rank : Q.d+Q.r=n
+  regular : cmat.det n W≠complex.zero
+  gram : cmat.eq_on n (cmat.cross_gram n (cmat.diag_real Q.sign) W W) (bframe.metric d k N)
+  action : ∀ S, bframe.member d k N S → Q.j (chsp.trunc n S)=bframe.matrix n W S
+  value : ∀ Y, cmat.is_unitary n (bframe.metric d k N) Y → K Y=Q.psi (bframe.matrix n W Y)
++ bframe.ambient.of_basis (d k : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (a : ℕ) (N : ℝ) (p : ℂ)
+    (U : ℕ → ℕ → ℂ) (B β : ℝ) (gap : ℕ)
+    (steep : btwo.is_steep d (2*k+2) s (dsnear.lowest_k_type (d+(2*k+2)) s l) B)
+    (basis : bframe.basis k (fun i => dsnear.lowest_k_type (d+(2*k+2)) s l (d+i)) (a : ℤ) N p U) :
+    bframe.ambient (d+(2*k+2)) d k N (cmat.block_diag d cmat.id U)
+      (unitary.extend (d+(2*k+2)) (bframe.metric d k N) (bframe.coefficient (d+(2*k+2)) s l (cmat.block_diag d cmat.id U)))
+      (bframe.pair d k s l a N p U B β gap)
+  obtain ⟨reg,gram⟩ := bframe.basis.extend d k s (dsnear.lowest_k_type (d+(2*k+2)) s l) B (a : ℤ) N p U steep basis
+  refine ⟨by rfl,reg,gram,?_,?_⟩
+  · intro S h
+    have j : (bframe.pair d k s l a N p U B β gap).j=bframe.first d k N U := by rfl
+    rw [j]; unfold bframe.first bframe.matrix; rw [bframe.read.trunc d k N S h]
+  intro Y v
+  have r : (bframe.pair d k s l a N p U B β gap).psi=dsnear.psi (d+(2*k+2)) s l := by rfl
+  unfold unitary.extend bframe.matrix; rw [if_pos v,r]; unfold bframe.coefficient; trivial

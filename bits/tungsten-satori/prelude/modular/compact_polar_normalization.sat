@@ -1,0 +1,114 @@
+-- Lower bound for the normalization in the polar integral from
+-- translated moments and a packing of the maximal compact group.
+import modular.compact_minor_lower
+import modular.polar_coefficient
+import modular.packed_moment
+import modular.frobenius_coordinates
+import modular.packing_by_radius
+
++ cmat.in_max_compact.adj (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s)
+    (X : ℕ → ℕ → ℂ) (x : cmat.in_max_compact n s X) :
+    cmat.in_max_compact n s (cmat.adj X)
+  have block := (cmat.mem_max_compact_iff n s hs X x.1).mp x
+  have comm := (cmat.in_block_diag_alg_iff_commute n s X).mp block
+  have e : cmat.adj (cmat.adj X)=X := by funext i; funext j; exact cmat.adj_adj X i j
+  refine ⟨?_,x.2.2,cmat.unitary_adjoint n _ x.2.2⟩
+  intro i hi j hj
+  have step : ∀ k<n, cmat.mul n X (cmat.diag_real s) i k=cmat.mul n (cmat.diag_real s) X i k
+    intro k hk; exact (comm i hi k hk).symm
+  have m := cmat.unitary_mul_adj_eq_id n X x.2.2
+  rw [e,cmat.mul_congr_left n _ _ (cmat.adj X) i j step,cmat.mul_assoc]
+  rw [cmat.mul_congr_right n (cmat.diag_real s) (cmat.mul n X (cmat.adj X)) cmat.id i j (fun k hk => m k hk j hj),cmat.mul_id_right n _ i j hj]
+
++ cmat.radius.unitary_shift (n : ℕ) (X Y : ℕ → ℕ → ℂ) (x : cmat.is_two_sided_unitary n X) :
+    cmat.radius n (dsnear.mat_sub (cmat.mul n (cmat.adj X) Y) cmat.id)=cmat.radius n (dsnear.mat_sub Y X)
+  have eq : cmat.eq_on n (dsnear.mat_sub (cmat.mul n (cmat.adj X) Y) cmat.id) (cmat.mul n (cmat.adj X) (dsnear.mat_sub Y X))
+    intro i hi j hj; rw [dsnear.mul_sub,cmat.unitary_adj_mul_eq_id n X x.1 i hi j hj]; rfl
+  rw [cmat.radius.congr n _ _ eq]; unfold cmat.radius; rw [cmat.frob_left_unitary n _ _ x.2]
+
++ dsnear.polar.pack (n N : ℕ) (s : ℕ → ℝ) (β : ℝ)
+    (count : n*n≤N) (size : (n : ℝ)≤β) (big : 2400≤β) :
+    rule_packing (cmat.in_max_compact n s) (cmat.in_max_compact n s)
+      (fun X Y => cmat.radius n (dsnear.mat_sub (cmat.mul n (cmat.adj X) Y) cmat.id)≤1/(200*β^5)) (β^(16*N))
+  apply rule_packing.base _ _ _ (2*(n*n)) N β _ (fcoord.seminorm n) (fcoord.write n) (by omega) big
+  · intro X x d
+    rw [cmat.radius.congr n _ _ (fcoord.recover n X),cmat.radius.unitary n X x.2.1]
+    nlinarith [sq_sqrt _ (cast_nonneg.real n)]
+  intro X Y x d y e le
+  have dist : cmat.radius n (dsnear.mat_sub Y X)<1/(200*β^5*(2*β))
+    rw [←fcoord.chart.dist n (fun Z => Z) X Y]; exact le
+  rw [cmat.radius.unitary_shift n X Y x.2]
+  have b : 1≤200*β^5 := by linarith [one_le_pow.real β 5 (by linarith)]
+  have p : 0<200*β^5*(2*β) := by nlinarith
+  have h := (le_div_iff.real _ _ _ p).mp (le_of_lt.real _ _ dist)
+  apply (le_div_iff.real _ _ (200*β^5) (by linarith)).mpr
+  have nn := mul_nonneg.real _ (200*β^5) (cmat.radius.nn n (dsnear.mat_sub Y X)) (by linarith)
+  nlinarith
+
++ dsnear.polar.scale (N : ℕ) (β T H : ℝ) (big : 2400≤β) (time : 1≤T)
+    (scale : T=(N : ℝ)*log β) (low : 1/2≤β^(16*N)*H) :
+    exp (-(5000*T))≤H
+  have pos : 0<β := by linarith
+  have e : β^(16*N)=exp (16*T)
+    have eq : 16*T=((16*N : ℕ) : ℝ)*log β := by rw [scale,cast_mul.real]; ring
+    rw [eq,exp_nat_mul,exp_log β pos]
+  rw [e] at low
+  have h := mul_le_mul_of_nonneg_left.real _ _ _ low (le_of_lt.real _ _ (exp_pos (-(16*T))))
+  rw [←mul_assoc.real,←exp_add] at h
+  have z : -(16*T)+16*T=0 := by ring
+  rw [z,exp_zero] at h
+  have u := mul_le_mul_of_nonneg_left.real _ _ _ (exp_ge_one_add (4984*T)) (le_of_lt.real _ _ (exp_pos (-(5000*T))))
+  rw [←exp_add] at u
+  have v : -(5000*T)+4984*T= -(16*T) := by ring
+  rw [v] at u
+  nlinarith [exp_pos (-(5000*T))]
+
++ dsnear.polar.lower (n N L : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ)
+    (β T H : ℝ) (R : ℕ → AmpRule (ℕ → ℕ → ℂ))
+    (hs : cmat.is_sign_vec n s) (dim : 1≤n) (rank : n≤L)
+    (lab : ∀ i<n, -((2*L : ℕ) : ℤ)≤w i ∧ w i≤((2*L : ℕ) : ℤ))
+    (count : n*n≤N) (size : (L : ℝ)≤β) (big : 2400≤β) (time : 1≤T) (scale : T=(N : ℝ)*log β)
+    (pos : ∀ t, (R t).positive (cmat.in_max_compact n s))
+    (unit : ∀ t, (R t).mean (fun _ => 1)=1)
+    (shifted : ∀ K, cmat.in_max_compact n s K → tends_to (fun t => (R t).mean (fun x => dsnear.polar.mass n w (cmat.mul n K x))) H) :
+    exp (-(5000*T))≤H
+  have pack := dsnear.polar.pack n N s β count (le_trans.real _ _ _ ((cast_le.real _ _).mpr rank) size) big
+  apply dsnear.polar.scale N β T H big time scale
+  apply rule_packing.moment _ _ _ H pack R pos unit (fun X Y => dsnear.polar.mass n w (cmat.mul n (cmat.adj X) Y))
+  · intro X x Y y; unfold dsnear.polar.mass; apply complex.norm_sq_nonneg
+  · intro X Y x y near
+    have g := cmat.in_max_compact.mul n s _ Y (cmat.in_max_compact.adj n s hs X x) y
+    exact dsnear.minor.mass n L w dim rank lab β big size _ g.2.1 near
+  intro X x; exact shifted _ (cmat.in_max_compact.adj n s hs X x)
+
++ hmat.weight_minors.congr (n : ℕ) (w : ℕ → ℤ) (A B : ℕ → ℕ → ℂ) (h : cmat.eq_on n A B) :
+    hmat.weight_minors n w A=hmat.weight_minors n w B
+  unfold hmat.weight_minors; by_cases z : n=0
+  · rw [if_pos z,if_pos z]
+  rw [if_neg z,if_neg z]; unfold hmat.weight_minors_bounds
+  unfold cmat.eq_on at h; rw [cmat.det_congr n A B h]; congr 1
+  apply cprod_c.congr; intro i hi; apply cmat.principal_minor_congr
+  · intro j hj; exact ⟨fun e => e,fun e => e⟩
+  intro j hj k hk a b; exact h j hj k hk
+
++ dsnear.polar.unshift (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ)
+    (H : ℝ) (R : ℕ → AmpRule (ℕ → ℕ → ℂ))
+    (shifted : ∀ K, cmat.in_max_compact n s K → tends_to (fun t => (R t).mean (fun x => dsnear.polar.mass n w (cmat.mul n K x))) H) :
+    tends_to (fun t => (R t).mean (dsnear.polar.mass n w)) H
+  have adj : cmat.adj cmat.id=cmat.id := by funext i; funext j; exact cmat.adj_id i j
+  have compact : cmat.in_max_compact n s cmat.id
+    refine ⟨unitary.id_mem n (cmat.diag_real s),unitary.id_mem n cmat.id,?_⟩
+    rw [adj]; exact unitary.id_mem n cmat.id
+  have eq : (fun x => dsnear.polar.mass n w (cmat.mul n cmat.id x))=dsnear.polar.mass n w
+    funext x; unfold dsnear.polar.mass
+    have e : cmat.eq_on n (cmat.mul n cmat.id x) x := by intro i hi j hj; exact cmat.mul_id_left n x i j hi
+    rw [hmat.weight_minors.congr n w _ _ e]
+  have h := shifted cmat.id compact; rw [eq] at h; exact h
+
++ dsnear.labels.range (n L : ℕ) (s : ℕ → ℝ) (l w : ℕ → ℤ)
+    (lab : dsnear.labels n L l) (weight : ∀ i<n, dsnear.lowest_k_type n s l i=w i) :
+    ∀ i<n, -((2*L : ℕ) : ℤ)≤w i ∧ w i≤((2*L : ℕ) : ℤ)
+  intro i hi; rw [←weight i hi]; unfold dsnear.lowest_k_type
+  obtain ⟨r,t⟩ := dsnear.abs_two_rho_le n (fun x y => s x=s y) l i
+  obtain ⟨a,b⟩ := dsnear.labels.half n L l lab i hi
+  have e := lab.1; constructor <;> omega

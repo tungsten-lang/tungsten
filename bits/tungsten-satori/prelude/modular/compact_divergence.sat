@@ -1,0 +1,40 @@
+-- Finite sums preserve the zero mean in the limit.
+import modular.compact_integration_by_parts
+
++ AmpRule.zero.null (R : ℕ → AmpRule α) :
+    ctends_to (fun j => (R j).sum (fun _ => complex.zero)) complex.zero
+  have e : (fun j => (R j).sum (fun _ => complex.zero))=(fun _ => complex.zero)
+    funext j; unfold AmpRule.sum; apply csum.zero_of_all_zero; intro k hk; ring
+  rw [e]; exact ctends_to.const complex.zero
+
++ AmpRule.zero.sum (R : ℕ → AmpRule α) (n : ℕ) (F : α → ℕ → ℂ)
+    (p : ∀ i<n, ctends_to (fun j => (R j).sum (fun x => F x i)) complex.zero) :
+    ctends_to (fun j => (R j).sum (fun x => csum n (F x))) complex.zero
+  induction n with p m ih p
+  · have e : (fun x => csum 0 (F x))=(fun _ => complex.zero) := by funext x; rw [csum.zero]
+    rw [e]; exact AmpRule.zero.null R
+  rw [succ_eq_add_one.nat] at p ⊢
+  have e : (fun x => csum (m+1) (F x))=(fun x => complex.add (complex.mul complex.one (csum m (F x))) (complex.mul complex.one (F x m)))
+    funext x; rw [csum.succ]; ring
+  rw [e]; exact AmpRule.zero.combination R _ _ _ _ (ih (by intro i hi; exact p i (by omega))) (p m (by omega))
+
+-> cmat.divergence (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (D : Mat n n → Mat n n → Mat n n → ℂ)
+    (f : Mat n n → ℂ) (B : Mat n n) (x : Mat n n) : ℂ :=
+  csum n (fun i => csum n (fun j =>
+    if s i=s j ∧ l i<l j then cmat.parts_term n D f B i j x else complex.zero))
+
++ pair_diff.has.divergence (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (F D : Mat n n → Mat n n → Mat n n → ℂ) (f : Mat n n → ℂ)
+    (p : pair_diff.has (cmat.in_max_compact n s) n F f D) (test : ctest (cmat.in_max_compact n s) (cmat.dist n) f)
+    (e : ∀ x U, cmat.in_max_compact n s x → cmat.in_max_compact n s U → F x U (cmat.adj U)=f (cmat.mul n x U))
+    (B : Mat n n) :
+    ctends_to (fun t => (cmat.compact.rule n s t).sum (cmat.divergence n s l D f B)) complex.zero
+  have v : cmat.divergence n s l D f B=(fun x => csum n (fun i => csum n (fun j => if s i=s j ∧ l i<l j then cmat.parts_term n D f B i j x else complex.zero)))
+    funext x; unfold cmat.divergence; trivial
+  rw [v]; apply AmpRule.zero.sum _ n (fun x i => csum n (fun j => if s i=s j ∧ l i<l j then cmat.parts_term n D f B i j x else complex.zero))
+  intro i hi; apply AmpRule.zero.sum _ n (fun x j => if s i=s j ∧ l i<l j then cmat.parts_term n D f B i j x else complex.zero)
+  intro j hj; by_cases a : s i=s j ∧ l i<l j
+  · rw [if_pos a]
+    have g : s i=s j := a.1
+    have z := pair_diff.has.parts
+    exact z n s F D f B i j p test e hi hj g
+  rw [if_neg a]; exact AmpRule.zero.null _

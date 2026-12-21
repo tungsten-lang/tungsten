@@ -1,0 +1,4 @@
+import modular.finite_uniform_middle
+
+#axioms cwct.uniform.adjacent
+#axioms cwct.uniform.middle

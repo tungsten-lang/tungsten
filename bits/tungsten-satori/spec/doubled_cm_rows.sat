@@ -1,0 +1,8 @@
+import modular.doubled_cm_rows
+
+#axioms cm_data.doubled.parity
+#axioms cm_data.doubled.prefix
+#axioms cm_data.w.advance
+#axioms cm_data.doubled.space
+#axioms cm_data.doubled.range
+#axioms cm_data.doubled.rows

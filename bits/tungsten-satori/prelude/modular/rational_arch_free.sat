@@ -1,0 +1,46 @@
+-- One invertible component of an archimedean tuple suffices for freeness.
+import modular.rational_arch_action
+import algebra.embedded_adjoints
+
++ fgl.arch.free (d N n : ℕ) (field : ctp.field_ok d N) (A B : ℕ → ℕ → ℂ)
+    (a : cmat.entries_in (cm_field d N) n A) (b : cmat.entries_in (cm_field d N) n B)
+    (y : ℕ → ℕ → ℕ → ℂ) (t : ℕ) (ht : t<euler_totient N) (reg : cmat.det n (y t)≠complex.zero)
+    (eq : fgl.arch d N n A y=fgl.arch d N n B y) : cmat.eq_on n A B
+  have h : cmat.eq_on n (cmat.mul n (ckgp.emb_fam d N A t) (y t)) (cmat.mul n (ckgp.emb_fam d N B t) (y t))
+    intro i hi j hj
+    have z : fgl.arch d N n A y t i j=fgl.arch d N n B y t i j := by rw [eq]
+    unfold fgl.arch at z; rw [if_pos ⟨ht,hi,hj⟩,if_pos ⟨ht,hi,hj⟩] at z; exact z
+  intro i hi j hj
+  have e := cmat.mul_cancel_regular n (ckgp.emb_fam d N A t) (ckgp.emb_fam d N B t) (y t) reg h i hi j hj
+  unfold ckgp.emb_fam at e
+  rw [ctp.emb_eq_aut d N t field ht _ (a i hi j hj),ctp.emb_eq_aut d N t field ht _ (b i hi j hj)] at e
+  exact cfield_aut.injective _ (ctp.emb_aut d N t field ht) _ _ e
+
++ fgl.rational.eq_of_read (E : ℂ → Prop) (n : ℕ) (H : ℕ → ℕ → ℂ)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (w : ℂ → ℝ) (fw : cfin_place w) (a b : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (x : fgl.rational E n H J T a) (z : fgl.rational E n H J T b)
+    (eq : cmat.eq_on n (fgl.read n J T w a) (fgl.read n J T w b)) : a=b
+  obtain ⟨A,ha,ea⟩ := x; obtain ⟨B,hb,eb⟩ := z
+  rw [ea,eb] at eq; rw [ea,eb]; unfold fgl.diagonal at eq; unfold fgl.diagonal
+  apply fgl.chart.ext; intro v fv
+  have u := fgl.read.chart n J T inv w fw (fun _ => A)
+  have p := fgl.read.chart n J T inv w fw (fun _ => B)
+  exact cmat.eq_on_trans n A _ B (cmat.eq_on_symm n _ _ u) (cmat.eq_on_trans n _ _ _ eq p)
+
++ fgl.pull.free (d N n : ℕ) (field : ctp.field_ok d N) (H : ℕ → ℕ → ℂ)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (w : ℂ → ℝ) (fw : cfin_place w) (y : ℕ → ℕ → ℕ → ℂ)
+    (t : ℕ) (ht : t<euler_totient N) (reg : cmat.det n (y t)≠complex.zero)
+    (a b : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (x : fgl.rational (cm_field d N) n H J T a) (z : fgl.rational (cm_field d N) n H J T b)
+    (eq : fgl.pull d N n J T w a y=fgl.pull d N n J T w b y) : a=b
+  have f := cm_field.subfield d N field.prime field.d4 field.N1_pos field.not_dvd
+  have s := fgl.rational.sub _ f n H J T inv
+  have u := fgl.read.entries _ n H J T inv w fw _ (s.inv_in a x)
+  have v := fgl.read.entries _ n H J T inv w fw _ (s.inv_in b z)
+  have e := fgl.arch.free d N n field _ _ u v y t ht reg eq
+  have same := fgl.rational.eq_of_read _ n H J T inv w fw _ _ (s.inv_in a x) (s.inv_in b z) e
+  have q := cspa.inv_inv _ _ _ _ (fgl.laws n) a (s.le a x)
+  rw [same,cspa.inv_inv _ _ _ _ (fgl.laws n) b (s.le b z)] at q
+  exact q.symm

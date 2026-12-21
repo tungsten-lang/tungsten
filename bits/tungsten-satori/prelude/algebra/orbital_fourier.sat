@@ -1,0 +1,162 @@
+-- Restrict a finite Fourier transform to a group embedded in the
+-- ambient additive space. A bound on the number of conjugations
+-- carrying a frequency into the slice controls the orbital energy.
+import algebra.orbital_products
+
++ sum_below.restricted_injection_le.real (n r : ℕ) (S : ℕ → Prop) (pick : ℕ → ℕ) (f : ℕ → ℝ)
+    (nn : ∀ i<n, 0≤f i) (bounded : ∀ t<r, S t → pick t<n)
+    (inj : ∀ t<r, ∀ u<r, S t → S u → pick t=pick u → t=u) :
+    (∑ t<r, if S t then f (pick t) else 0)≤∑ i<n, f i
+  set g := fun t i => if S t then f i*(if i=pick t then 1 else 0) else 0 with hg
+  have rows : ∀ t<r, (∑ i<n, g t i)=(if S t then f (pick t) else 0)
+    intro t tt; rw [hg]; by_cases st : S t
+    · simp only [if_pos st]; exact sum_below.single.real f n (pick t) (bounded t tt st)
+    simp only [if_neg st]; rw [sum_const.real]; ring
+  have cols : ∀ i<n, (∑ t<r, g t i)≤f i
+    intro i ii; by_cases hit : ∃ a<r, S a ∧ i=pick a
+    · obtain ⟨a,aa,sa,at_a⟩ := hit
+      have eq : ∀ t<r, g t i=f i*(if t=a then 1 else 0)
+        intro t tt; rw [hg]; by_cases h : t=a
+        · rw [h,if_pos sa,if_pos at_a,if_pos (by rfl)]
+        rw [if_neg h]; by_cases st : S t
+        · have off : i≠pick t := by intro same; exact h (inj t tt a aa st sa (by rw [←same,←at_a]))
+          rw [if_pos st,if_neg off]
+        rw [if_neg st]; ring
+      rw [sum_below.congr _ _ r eq,sum_below.single.real (fun _ => f i) r a aa]; linarith
+    have zero : (∑ t<r, g t i)=0
+      apply sum_below.eq_zero.real; intro t tt; rw [hg]; by_cases st : S t
+      · rw [if_pos st,if_neg (by intro at_t; exact hit ⟨t,tt,st,at_t⟩),mul_zero.real]
+      rw [if_neg st]
+    rw [zero]; exact nn i ii
+  rw [←sum_below.congr _ _ r rows,sum_below.swap.real]; apply sum_le.real; exact cols
+
++ sum_below.injection_le.real (n r : ℕ) (pick : ℕ → ℕ) (f : ℕ → ℝ) (nn : ∀ i<n, 0≤f i)
+    (bounded : ∀ t<r, pick t<n) (inj : ∀ t<r, ∀ u<r, pick t=pick u → t=u) :
+    (∑ t<r, f (pick t))≤∑ i<n, f i
+  have h := sum_below.restricted_injection_le.real n r (fun _ => True) pick f nn (fun t tt _ => bounded t tt) (fun t tt u uu _ _ => inj t tt u uu)
+  simp at h; exact h
+
+-- The column weights of a nonnegative array of row mass one are
+-- a subprobability at each frequency when every column has mass ≤ 1.
++ cdot.subprobability_bound (M : ℕ) (K : ℕ → ℕ → ℂ) (orth : cdot.orthogonal M M K (M:ℝ))
+    (d : ℕ → ℝ) (nn : ∀ a<M, 0≤d a) (small : ∀ a<M, d a≤1) :
+    (∑ x<M, complex.norm_sq (ctransform M K (fun a => complex.of_real (d a)) x))≤(M:ℝ)*(∑ a<M, d a)
+  set f := fun a => complex.of_real (d a) with hf
+  have each : ∀ a<M, complex.norm_sq (f a)≤d a
+    intro a ha; rw [hf]; unfold complex.norm_sq; simp
+    nlinarith [nn a ha,small a ha]
+  have h := mul_le_mul_of_nonneg_left.real _ _ _ (sum_le.real _ _ M each) (cast_nonneg.real M)
+  rw [←cdot.self_re M (ctransform M K f),cdot.parseval M M K (M:ℝ) f f orth]
+  rw [←cdot.self_re M f] at h; simp; linarith
+
++ csum.real_weights (N : ℕ) (w : ℕ → ℝ) :
+    csum N (fun g => complex.of_real (w g))=complex.of_real (∑ g<N, w g)
+  apply complex.ext
+  · rw [csum.re_eq]; simp
+  rw [csum.im_eq]; simp; rw [sum_const.real]; ring
+
++ ctransform.sum_weights (N M : ℕ) (K : ℕ → ℕ → ℂ) (D : ℕ → ℕ → ℝ) (x : ℕ) :
+    csum N (fun g => ctransform M K (fun a => complex.of_real (D g a)) x)=
+    ctransform M K (fun a => complex.of_real (∑ g<N, D g a)) x
+  unfold ctransform; rw [csum.swap]; apply csum.congr; intro a ha
+  rw [csum.scale_right,csum.real_weights]
+
++ galg.class_mean.fourier_bound (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (p : ℕ → ℂ) (M : ℕ) (K : ℕ → ℕ → ℂ) (orth : cdot.orthogonal M M K (M:ℝ))
+    (u : ℕ → ℕ) (bounded : ∀ x<N, u x<M) (inj : ∀ x<N, ∀ y<N, u x=u y → x=y)
+    (D : ℕ → ℕ → ℝ) (nn : ∀ g<N, ∀ a<M, 0≤D g a)
+    (rows : ∀ g<N, (∑ a<M, D g a)=1) (cols : ∀ a<M, (∑ g<N, D g a)≤1)
+    (fourier : ∀ g<N, ∀ x<N, p (galg.conjugate m v g x)=ctransform M K (fun a => complex.of_real (D g a)) (u x)) :
+    (N:ℝ)*(∑ x<N, complex.norm_sq (galg.class_mean N m v p x))≤(M:ℝ)
+  set d := fun a => ∑ g<N, D g a with hd
+  have dn : ∀ a<M, 0≤d a
+    intro a ha; rw [hd]; apply sum_nonneg.real; intro g hg; exact nn g hg a ha
+  have dm : (∑ a<M, d a)=(N:ℝ)
+    rw [hd,sum_below.swap.real]; exact sum_below.eq_one.real _ N rows
+  have dl : ∀ a<M, d a≤1 := by intro a ha; rw [hd]; exact cols a ha
+  have parseval := cdot.subprobability_bound M K orth d dn dl
+  rw [dm] at parseval
+  set F := ctransform M K (fun a => complex.of_real (d a)) with hF
+  have embed := sum_below.injection_le.real M N u (fun i => complex.norm_sq (F i)) (by intro i hi; exact complex.norm_sq_nonneg _) bounded inj
+  have le := le_trans.real _ _ _ embed parseval
+  have point : ∀ x<N, complex.norm_sq (F (u x))=((N:ℝ)*(N:ℝ))*complex.norm_sq (galg.class_mean N m v p x)
+    intro x hx
+    have eq : F (u x)=complex.mul (complex.of_real (N:ℝ)) (galg.class_mean N m v p x)
+      rw [hF,hd,←ctransform.sum_weights,←galg.class_mean.sum N e m v G p x]
+      apply csum.congr; intro g hg; exact (fourier g hg x hx).symm
+    have norm : complex.norm_sq (complex.of_real (N:ℝ))=(N:ℝ)*(N:ℝ)
+      unfold complex.norm_sq; simp; ring
+    rw [eq,complex.norm_sq_mul,norm]
+  rw [sum_below.congr _ _ N point,sum_const_mul.real] at le
+  have pos := (cast_pos.real N).mpr (FinGroup.pos N e m v G)
+  by_contra no
+  have gt : (M:ℝ)<(N:ℝ)*(∑ x<N, complex.norm_sq (galg.class_mean N m v p x)) := by linarith
+  linarith [mul_lt_mul_of_pos_left.real _ _ _ gt pos]
+
+-> galg.slice_weight (S : ℕ → Prop) (L : ℝ) (a : ℕ) : ℝ :=
+  (if S a then 1 else 0)/L
+
++ galg.slice_weight.sum (M : ℕ) (S : ℕ → Prop) (L : ℝ) :
+    (∑ a<M, galg.slice_weight S L a)=(∑ a<M, if S a then 1 else 0)/L
+  have eq : ∀ a<M, galg.slice_weight S L a=(if S a then 1 else 0)*(1/L)
+    intro a ha; unfold galg.slice_weight; rw [←mul_div_assoc.real,mul_one.real]
+  rw [sum_below.congr _ _ M eq,sum_mul_const.real,←mul_div_assoc.real,mul_one.real]
+
+-- The ambient frequencies carry a permutation action. Only the
+-- covariance on the embedded group is needed for the restriction.
+prop_structure galg.dual_action (N : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (M : ℕ) (K : ℕ → ℕ → ℂ) (u : ℕ → ℕ) (act : ℕ → ℕ → ℕ) :=
+  bound : ∀ g<N, ∀ a<M, act g a<M
+  left : ∀ g<N, ∀ a<M, act (v g) (act g a)=a
+  right : ∀ g<N, ∀ a<M, act g (act (v g) a)=a
+  invariant : ∀ g<N, ∀ a<M, ∀ x<N, K (act g a) (u (galg.conjugate m v g x))=K a (u x)
+
++ galg.dual_action.transport (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (M : ℕ) (K : ℕ → ℕ → ℂ) (u : ℕ → ℕ) (act : ℕ → ℕ → ℕ) (T : galg.dual_action N m v M K u act)
+    (g : ℕ) (hg : g<N) (f : ℕ → ℂ) (x : ℕ) (hx : x<N) :
+    ctransform M K f (u (galg.conjugate m v g x))=ctransform M K (fun a => f (act g a)) (u x)
+  unfold ctransform
+  have h := csum.bij M (act g) (act (v g)) (fun a => complex.mul (f a) (K a (u (galg.conjugate m v g x)))) (T.bound g hg) (T.bound _ (G.inv_lt g hg)) (T.left g hg) (T.right g hg)
+  rw [←h]; apply csum.congr; intro a ha; rw [T.invariant g hg a ha x hx]
+
++ galg.dual_action.sum (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (M : ℕ) (K : ℕ → ℕ → ℂ) (u : ℕ → ℕ) (act : ℕ → ℕ → ℕ) (T : galg.dual_action N m v M K u act)
+    (g : ℕ) (hg : g<N) (f : ℕ → ℝ) :
+    (∑ a<M, f (act g a))=∑ a<M, f a
+  have h := csum.bij M (act g) (act (v g)) (fun a => complex.of_real (f a)) (T.bound g hg) (T.bound _ (G.inv_lt g hg)) (T.left g hg) (T.right g hg)
+  have r : complex.re (csum M (fun a => complex.of_real (f (act g a))))=complex.re (csum M (fun a => complex.of_real (f a))) := by rw [h]
+  rw [csum.re_eq,csum.re_eq] at r; simp at r; exact r
+
++ galg.phase_budget.of_slice (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (p : ℕ → ℂ) (one : p e=complex.one)
+    (M : ℕ) (K : ℕ → ℕ → ℂ) (orth : cdot.orthogonal M M K (M:ℝ))
+    (u : ℕ → ℕ) (bounded : ∀ x<N, u x<M) (inj : ∀ x<N, ∀ y<N, u x=u y → x=y)
+    (act : ℕ → ℕ → ℕ) (T : galg.dual_action N m v M K u act)
+    (S : ℕ → Prop) (L : ℝ) (pos : 0<L) (size : (∑ a<M, if S a then 1 else 0)=L)
+    (fourier : ∀ x<N, p x=ctransform M K (fun a => complex.of_real (galg.slice_weight S L a)) (u x))
+    (count : ∀ a<M, (∑ g<N, if S (act g a) then 1 else 0)≤L)
+    (B : ℝ) (density : (M:ℝ)≤(N:ℝ)*B) :
+    galg.phase_budget N e m v p B
+  set D := fun g a => galg.slice_weight S L (act g a) with hd
+  have nn : ∀ g<N, ∀ a<M, 0≤D g a
+    intro g hg a ha; rw [hd]; unfold galg.slice_weight
+    apply div_nonneg.real _ _ _ (by linarith)
+    by_cases h : S (act g a)
+    · rw [if_pos h]; linarith
+    rw [if_neg h]; linarith
+  have rows : ∀ g<N, (∑ a<M, D g a)=1
+    intro g hg; rw [hd,galg.dual_action.sum N e m v G M K u act T g hg (galg.slice_weight S L)]
+    rw [galg.slice_weight.sum,size,div_self.real L (by linarith)]
+  have cols : ∀ a<M, (∑ g<N, D g a)≤1
+    intro a ha
+    have eq : ∀ g<N, D g a=galg.slice_weight (fun t => S (act t a)) L g
+      intro g hg; rw [hd]; rfl
+    rw [sum_below.congr _ _ N eq,galg.slice_weight.sum]
+    exact (div_le_one.real _ L pos).mpr (count a ha)
+  have tr : ∀ g<N, ∀ x<N, p (galg.conjugate m v g x)=ctransform M K (fun a => complex.of_real (D g a)) (u x)
+    intro g hg x hx
+    rw [fourier _ (galg.conjugate.lt N e m v G g x hg hx),hd]
+    exact galg.dual_action.transport N e m v G M K u act T g hg (fun a => complex.of_real (galg.slice_weight S L a)) x hx
+  have le := galg.class_mean.fourier_bound N e m v G p M K orth u bounded inj D nn rows cols tr
+  refine ⟨one,?_⟩; by_contra no
+  have gt : B<(∑ x<N, complex.norm_sq (galg.class_mean N m v p x)) := by linarith
+  linarith [mul_lt_mul_of_pos_left.real _ _ _ gt ((cast_pos.real N).mpr (FinGroup.pos N e m v G))]

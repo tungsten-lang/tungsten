@@ -1,0 +1,28 @@
+-- Discrete limits. Only the eventual values on the stated domain matter.
+import choice
+import arith
+
+-> eventual.value (X : ℕ → α) : α :=
+  choice (fun a : α => ∃ K : ℕ, ∀ n : ℕ, K<n → X n=a)
+
++ eventual.unique (X : ℕ → α) (a : α) (K : ℕ) (h : ∀ n : ℕ, K<n → X n=a) :
+    eventual.value X=a
+  have spec : ∃ B : ℕ, ∀ n : ℕ, B<n → X n=eventual.value X
+    unfold eventual.value; apply choice.spec (fun b : α => ∃ L : ℕ, ∀ n : ℕ, L<n → X n=b); exact ⟨a,K,h⟩
+  obtain ⟨B,g⟩ := spec
+  rw [←g (B+K+1) (by omega),h _ (by omega)]
+
++ eventual.tail (X : ℕ → α) (n : ℕ) (h : ∀ k : ℕ, X n=X (n+k)) :
+    eventual.value X=X n
+  apply eventual.unique X (X n) n; intro m hm
+  have e := h (m-n); have w : n+(m-n)=m := by omega; rw [w] at e; exact e.symm
+
++ eventual.congr (X Y : ℕ → α) (B : ℕ) (h : ∀ n : ℕ, B<n → X n=Y n)
+    (K : ℕ) (s : ∀ n : ℕ, K<n → ∀ k : ℕ, X n=X (n+k)) :
+    eventual.value X=eventual.value Y
+  rw [eventual.tail X (B+K+1) (s _ (by omega))]
+  symm; apply eventual.unique Y _ (B+K+1); intro m hm
+  rw [←h m (by omega)]
+  have e := s (B+K+1) (by omega) (m-(B+K+1))
+  have w : B+K+1+(m-(B+K+1))=m := by omega; rw [w] at e
+  exact e.symm

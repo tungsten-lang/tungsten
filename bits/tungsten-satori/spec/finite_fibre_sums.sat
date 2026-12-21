@@ -1,0 +1,7 @@
+import algebra.finite_fibre_sums
+
+#axioms csum.keep.congr
+#axioms csum.keep.all
+#axioms csum.keep.step
+#axioms csum.keep.fibres
+#axioms csum.keep.chain

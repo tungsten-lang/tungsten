@@ -1,0 +1,45 @@
+-- Initial unitriangular columns are preserved by inversion in the
+-- completion. No triangularity is required of the remaining columns.
+import algebra.finite_place_matrices
+
+-> finlim.columns (w : ℂ → ℝ) (r b h : ℕ) (X : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ j<h, ∀ i<r, (¬(b≤i ∧ i<b+j)) → finlim.same w (fun n => X n i (b+j)) (fun n => cmat.id i (b+j))
+
++ finlim.columns.step (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (r b j : ℕ) (hj : b+j<r) (X Y : ℕ → ℕ → ℕ → ℂ)
+    (x : finlim.mat w r r X) (y : finlim.mat w r r Y)
+    (col : ∀ k<r, (¬(b≤k ∧ k<b+j)) → finlim.same w (fun n => X n k (b+j)) (fun n => cmat.id k (b+j)))
+    (prev : finlim.columns w r b j Y) (i : ℕ) (hi : i<r) (off : ¬(b≤i ∧ i<b+j)) :
+    finlim.same w (fun n => cmat.mul r (Y n) (X n) i (b+j)) (fun n => Y n i (b+j))
+  have e : (fun n => Y n i (b+j))=(fun n => cmat.mul r (Y n) cmat.id i (b+j))
+    funext n; rw [cmat.mul_id_right r _ i _ hj]
+  rw [e]; unfold cmat.mul
+  apply finlim.sum p w pw r (fun n k => complex.mul (Y n i k) (X n k (b+j))) (fun n k => complex.mul (Y n i k) (cmat.id k (b+j)))
+  intro k hk
+  by_cases low : b≤k ∧ k<b+j
+  · have a := low.1; have c := low.2
+    have z := prev (k-b) (by omega) i hi (by intro h; exact off ⟨h.1,by have t := h.2; omega⟩)
+    have u : b+(k-b)=k := by omega
+    rw [u] at z
+    have ne : i≠k := by intro eq; apply off; rw [eq]; exact low
+    unfold cmat.id at z; rw [if_neg ne] at z
+    have g := finlim.mul p w pw _ _ _ _ z (x k hk (b+j) hj)
+    simp only [complex.zero_mul] at g
+    have zero : cmat.id k (b+j)=complex.zero := by unfold cmat.id; rw [if_neg (by omega)]
+    simp only [zero,complex.mul_zero]; exact g
+  exact finlim.mul p w pw _ _ _ _ (y i hi k hk) (col k hk low)
+
++ finlim.columns.inverse (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (r b h : ℕ) (X Y : ℕ → ℕ → ℕ → ℂ)
+    (x : finlim.mat w r r X) (y : finlim.mat w r r Y)
+    (inv : finlim.matrix w r r (fun n => cmat.mul r (Y n) (X n)) (fun n => cmat.id))
+    (le : b+h≤r) (tri : finlim.columns w r b h X) : finlim.columns w r b h Y
+  induction h with e t j ih len tr
+  · intro k hk; omega
+  · have prev := ih (by omega) (by intro k hk; exact tr k (by omega))
+    intro k hk i hi off
+    by_cases eq : k=j
+    · rw [eq] at off ⊢
+      have a := finlim.columns.step p w pw r b j (by omega) X Y x y (tr j (by omega)) prev i hi off
+      exact finlim.trans p w pw _ _ _ (finlim.symm p w pw _ _ a) (inv i hi (b+j) (by omega))
+    exact prev k (by omega) i hi off

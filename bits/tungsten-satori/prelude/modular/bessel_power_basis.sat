@@ -1,0 +1,34 @@
+-- An adapted basis for the last 2k+2 coordinates.
+-- No size estimate or choice of a Witt extension is required.
+import modular.bessel_column_recurrence
+
+prop_structure bframe.basis (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ) :=
+  regular : cmat.det (2*k+2) U≠complex.zero
+  gram : cmat.eq_on (2*k+2) (bframe.inner k U U) (bframe.form k (complex.of_real N))
+  chain : bframe.chain k w a p U
+
++ bframe.basis.exists (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ)
+    (anti : ∀ i<2*k+2, ∀ j<2*k+2, i<j → w j<w i) (neg : w 0<a)
+    (pos : 0<N) (nz : p≠complex.zero) :
+    ∃ U, bframe.basis k w a N p U
+  have d : ∀ i<2*k+2, ∀ j<2*k+2, i<j → w j-a<w i-a
+    intro i hi j hj e; have t := anti i hi j hj e; omega
+  obtain ⟨c,lo,g⟩ := bframe.columns.exists k (fun i => w i-a) d (by omega)
+  have z := bframe.scale.nonzero k N p pos nz
+  have l := bframe.scale.head k N p
+  have m := bframe.scale.middle k N p pos
+  obtain ⟨U,r,e⟩ := bframe.moments.complete k _ (bframe.scale k N p) (complex.of_real N) g z l m
+  exact ⟨U,bframe.regular k _ _ (bframe.positive N pos) r,r,bframe.chain.of_columns k w a N p U c pos nz e⟩
+
++ btwo.steep.bessel_basis (d k : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (B : ℝ) (a : ℕ) (N : ℝ) (p : ℂ)
+    (h : btwo.is_steep d (2*k+2) s w B) (large : 1≤B) (pos : 0<N) (nz : p≠complex.zero) :
+    ∃ U, bframe.basis k (fun i => w (d+i)) (a : ℤ) N p U
+  have u := (h.2.2.2.2 0 (by omega)).2
+  have v : w (d+0)<0
+    by_contra bad; have f := int_cast_nonneg.real (w (d+0)) (by omega)
+    linarith
+  apply bframe.basis.exists k _ _ N p
+  · exact h.2.2.2.1
+  · omega
+  · exact pos
+  exact nz

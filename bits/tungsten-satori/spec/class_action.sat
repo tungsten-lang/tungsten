@@ -1,0 +1,6 @@
+import algebra.class_action
+
+#axioms galg.class_action.inj
+#axioms galg.class_action.supported
+#axioms galg.class_action.intertwine
+#axioms galg.class_phase.diagonal

@@ -1,0 +1,7 @@
+import modular.compact_skew_span
+
+#axioms cmat.block.skew_span
+#axioms cmat.combination.minus
+#axioms cmat.cayley_path.adjoint
+#axioms expansion.congr
+#axioms pair_diff.has.skew

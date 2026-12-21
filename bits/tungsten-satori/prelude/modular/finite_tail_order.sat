@@ -1,0 +1,66 @@
+-- Compare two finite sums by counting strict upper level sets.
+import analysis.modular_reduction
+
+-> tail_order.count (n : ℕ) (f : ℕ → ℝ) (t : ℝ) : ℝ :=
+  ∑ i<n, (if t<f i then 1 else 0)
+
++ tail_order.full (n : ℕ) (f : ℕ → ℝ) (t : ℝ) (all : ∀ i<n, t<f i) :
+    tail_order.count n f t=(n : ℝ)
+  have e : tail_order.count n f t=∑ i<n, (1 : ℝ)
+    unfold tail_order.count; apply sum_congr.real; intro i hi; rw [if_pos (all i hi)]
+  rw [e,sum_const.real]; ring
+
++ tail_order.upper (n : ℕ) (f : ℕ → ℝ) (t : ℝ) : tail_order.count n f t≤(n : ℝ)
+  have e : tail_order.count n f t≤∑ i<n, (1 : ℝ)
+    unfold tail_order.count; apply sum_le_sum_real_m50; intro i hi; by_cases q : t<f i
+    · rw [if_pos q]; linarith
+    rw [if_neg q]; linarith
+  rw [sum_const.real] at e; linarith
+
+-> tail_order.pop (n j : ℕ) (f : ℕ → ℝ) (i : ℕ) : ℝ := if i=j then f n else f i
+
++ tail_order.pop.sum (n j : ℕ) (hj : j<n+1) (f : ℕ → ℝ) (g : ℝ → ℝ) :
+    (∑ i<n+1, g (f i))=(∑ i<n, g (tail_order.pop n j f i))+g (f j)
+  rw [sum_below_succ]
+  by_cases h : j=n
+  · rw [h]; congr 1; apply sum_congr.real; intro i hi
+    unfold tail_order.pop; rw [if_neg (by omega)]
+  have e : (∑ i<n, g (tail_order.pop n j f i))=∑ i<n, (g (f i)+(g (f n)-g (f j))*(if i=j then 1 else 0))
+    apply sum_congr.real; intro i hi; unfold tail_order.pop
+    by_cases q : i=j
+    · rw [if_pos q,if_pos q,q]; ring
+    rw [if_neg q,if_neg q]; ring
+  rw [e,sum_add.real,sum_below.single.real (fun _ => g (f n)-g (f j)) n j (by omega)]; ring
+
++ tail_order.pop.count (n j : ℕ) (hj : j<n+1) (f : ℕ → ℝ) (t : ℝ) :
+    tail_order.count (n+1) f t=tail_order.count n (tail_order.pop n j f) t+(if t<f j then 1 else 0)
+  exact tail_order.pop.sum n j hj f (fun x => if t<x then 1 else 0)
+
++ tail_order.sum (n : ℕ) : ∀ f g : ℕ → ℝ,
+    (∀ t : ℝ, tail_order.count n f t≤tail_order.count n g t) →
+    (∑ i<n, f i)≤∑ i<n, g i
+  apply nat.induct (fun k => ∀ f g : ℕ → ℝ, (∀ t : ℝ, tail_order.count k f t≤tail_order.count k g t) → (∑ i<k, f i)≤∑ i<k, g i)
+  · intro f g tails; rw [sum_below_zero,sum_below_zero]; linarith
+  intro m ih f g tails
+  obtain ⟨i,hi,low⟩ := mdr.fin_argmin (m+1) (by omega) f
+  obtain ⟨j,hj,high⟩ := mdr.fin_argmin (m+1) (by omega) g
+  have le : f i≤g j
+    by_contra no
+    have a := tails (g j)
+    have full : ∀ k<m+1, g j<f k := by intro k hk; linarith [low k hk]
+    rw [tail_order.full (m+1) f _ full,tail_order.pop.count m j hj,if_neg (by linarith),cast_add.real] at a
+    linarith [tail_order.upper m (tail_order.pop m j g) (g j)]
+  have rest : ∀ t, tail_order.count m (tail_order.pop m i f) t≤tail_order.count m (tail_order.pop m j g) t
+    intro t; by_cases h : t<g j
+    · have full : ∀ k<m, t<tail_order.pop m j g k
+        intro k hk; unfold tail_order.pop; by_cases e : k=j
+        · rw [if_pos e]; linarith [high m (by omega)]
+        rw [if_neg e]; linarith [high k (by omega)]
+      rw [tail_order.full m _ _ full]; apply tail_order.upper
+    have a := tails t
+    have b : ¬t<f i := by linarith
+    rw [tail_order.pop.count m i hi,tail_order.pop.count m j hj,if_neg h,if_neg b] at a
+    linarith
+  have e := ih (tail_order.pop m i f) (tail_order.pop m j g) rest
+  rw [tail_order.pop.sum m i hi f (fun x => x),tail_order.pop.sum m j hj g (fun x => x)]
+  linarith

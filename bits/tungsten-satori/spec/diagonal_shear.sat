@@ -1,0 +1,5 @@
+import algebra.diagonal_shear
+
+#axioms cmat.diag_lower.mul
+#axioms cmat.lower_inverse.support
+#axioms cmat.diag_lower.inverse

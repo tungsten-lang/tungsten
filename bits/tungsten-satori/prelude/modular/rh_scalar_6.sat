@@ -1,0 +1,98 @@
+import modular.rh_scalar_5
+
++ cwsc.avg_omega_vac (N0 d s n D : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (hD : 1 ≤ D) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (unit : cm_adelic.left_unitary n g) (hcl : ∀ i < n, ∀ k < n, cm_adelic.clears D (fun w => ccpa.ginv g w i k)) (L : ℕ) (gam : ℕ → ℕ → ℂ)
+    (hgam : ctd.rep_system (ctd.lattice d (cm_N1 N0 s) n) (ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den D)) L gam)
+    (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hus : cwop.sources d (cm_N1 N0 s) n g (cm_adelic.vacuum d (cm_N1 N0 s) n) K u) (y : ℕ → ℂ) :
+    csum L (fun j => ctd.signed_shift d (cm_N1 N0 s) n (gam j) (ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n g c K u (cm_adelic.vacuum d (cm_N1 N0 s) n))) y) =
+      complex.mul (complex.of_real ((L : ℕ) : ℝ)) (complex.mul c (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have eT : ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n g c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) = (fun z => csum K (fun k => complex.mul (cwte.coef d (cm_N1 N0 s) n (cwte.ocoef d (cm_N1 N0 s) n g c u (cm_adelic.vacuum d (cm_N1 N0 s) n)) u k) (ctd.rat_shift d (cm_N1 N0 s) n (fun i => complex.neg (cwte.approx d (cm_N1 N0 s) n (u k) i)) (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) z)))
+    funext z
+    rw [cwte.theta_omega_expand N0 d s n hP hn g c K u hus.rep (cm_adelic.vacuum d (cm_N1 N0 s) n) z]
+    apply csum.congr
+    intro k hk
+    rw [cwte.shifted_def]
+  rw [eT]
+  have e1 : csum L (fun j => ctd.signed_shift d (cm_N1 N0 s) n (gam j) (fun z => csum K (fun k => complex.mul (cwte.coef d (cm_N1 N0 s) n (cwte.ocoef d (cm_N1 N0 s) n g c u (cm_adelic.vacuum d (cm_N1 N0 s) n)) u k) (ctd.rat_shift d (cm_N1 N0 s) n (fun i => complex.neg (cwte.approx d (cm_N1 N0 s) n (u k) i)) (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) z))) y) =
+      csum L (fun j => csum K (fun k => complex.mul (cwte.coef d (cm_N1 N0 s) n (cwte.ocoef d (cm_N1 N0 s) n g c u (cm_adelic.vacuum d (cm_N1 N0 s) n)) u k) (complex.mul (ctd.rat_phase d (cm_N1 N0 s) n (gam j) (fun i => complex.neg (cwte.approx d (cm_N1 N0 s) n (u k) i))) (ctd.rat_shift d (cm_N1 N0 s) n (fun i => complex.neg (cwte.approx d (cm_N1 N0 s) n (u k) i)) (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) y))))
+    apply csum.congr
+    intro j hj
+    rw [cdo.signed_shift_csum]
+    apply csum.congr
+    intro k hk
+    have hψ : ∀ y' : ℕ → ℂ, ctd.signed_shift d (cm_N1 N0 s) n (gam j) (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) y' = ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y'
+      intro y'
+      exact ctd.signed_shift_theta_vac N0 d s n hP (gam j) (hgam.mem j hj) y'
+    rw [cdo.eigen_rat_shift d (cm_N1 N0 s) n (gam j) (fun i => complex.neg (cwte.approx d (cm_N1 N0 s) n (u k) i)) (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) hψ y]
+  rw [e1, csum.swap L K]
+  have e2 : csum K (fun k => csum L (fun j => complex.mul (cwte.coef d (cm_N1 N0 s) n (cwte.ocoef d (cm_N1 N0 s) n g c u (cm_adelic.vacuum d (cm_N1 N0 s) n)) u k) (complex.mul (ctd.rat_phase d (cm_N1 N0 s) n (gam j) (fun i => complex.neg (cwte.approx d (cm_N1 N0 s) n (u k) i))) (ctd.rat_shift d (cm_N1 N0 s) n (fun i => complex.neg (cwte.approx d (cm_N1 N0 s) n (u k) i)) (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) y)))) =
+      csum K (fun k => if cwop.equiv n g (fun _ _ => complex.zero) (u k) then complex.mul (complex.of_real ((L : ℕ) : ℝ)) (complex.mul c (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y)) else complex.zero)
+    apply csum.congr
+    intro k hk
+    rw [cwsc.csum_pull, ← cwte.shifted_def]
+    exact cwsc.term_proj N0 d s n D hP hD g unit hcl L gam hgam c u k (hus.rep k hk) y
+  rw [e2]
+  have v0 : cm_adelic.vacuum d (cm_N1 N0 s) n (clus.mv n g (fun _ _ => complex.zero)) ≠ complex.zero
+    rw [ccpa.mv_zero, cwop.vac_zero d (cm_N1 N0 s) n hF]
+    exact complex.one_ne_zero
+  have cv := hus.cover (fun _ _ => complex.zero) (cwop.rep_zero d (cm_N1 N0 s) n hF) v0
+  obtain ⟨k0, hk0, e0⟩ := cv
+  have only : ∀ k < K, cwop.equiv n g (fun _ _ => complex.zero) (u k) → k = k0
+    intro k hk ek
+    exact hus.distinct k hk k0 hk0 (cwop.equiv_trans n g (u k) (fun _ _ => complex.zero) (u k0) (cwop.equiv_symm n g (fun _ _ => complex.zero) (u k) ek) e0)
+  exact cwop.unique_ind K (fun k => cwop.equiv n g (fun _ _ => complex.zero) (u k)) k0 (fun k => complex.mul (complex.of_real ((L : ℕ) : ℝ)) (complex.mul c (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y))) hk0 e0 only
+
+-- κ-form: if Θ_(ω(g) vac) = κ Θ_(vac ∘ g) then κ · ∑_j S_(γ_j) Θ_(vac ∘ g) = L c Θ_vac.
++ cwsc.kappa_avg (N0 d s n D : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (hD : 1 ≤ D) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (unit : cm_adelic.left_unitary n g) (hcl : ∀ i < n, ∀ k < n, cm_adelic.clears D (fun w => ccpa.ginv g w i k)) (L : ℕ) (gam : ℕ → ℕ → ℂ)
+    (hgam : ctd.rep_system (ctd.lattice d (cm_N1 N0 s) n) (ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den D)) L gam)
+    (c : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hus : cwop.sources d (cm_N1 N0 s) n g (cm_adelic.vacuum d (cm_N1 N0 s) n) K u) (κ : ℂ)
+    (hκ : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n g c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul κ (ctd.theta d (cm_N1 N0 s) n (clus.act n g (cm_adelic.vacuum d (cm_N1 N0 s) n)) y))
+    (y : ℕ → ℂ) :
+    complex.mul κ (csum L (fun j => ctd.signed_shift d (cm_N1 N0 s) n (gam j) (ctd.theta d (cm_N1 N0 s) n (clus.act n g (cm_adelic.vacuum d (cm_N1 N0 s) n))) y)) =
+      complex.mul (complex.of_real ((L : ℕ) : ℝ)) (complex.mul c (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y))
+  have av := cwsc.avg_omega_vac N0 d s n D hP hn hD g unit hcl L gam hgam c K u hus y
+  have ef : ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n g c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) = (fun z => complex.mul κ (ctd.theta d (cm_N1 N0 s) n (clus.act n g (cm_adelic.vacuum d (cm_N1 N0 s) n)) z))
+    funext z
+    exact hκ z
+  rw [ef] at av
+  rw [← av, ← csum.scale_left]
+  apply csum.congr
+  intro j hj
+  rw [cdo.signed_shift_smul]
+
+-- κ ≠ 0: for c ≠ 0 and Θ_vac ≢ 0, every κ with Θ_(ω(g) vac) = κ Θ_(vac ∘ g) is non-zero (any left-unitary represented g).
++ cwsc.kappa_ne_zero (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (c : ℂ) (hc : c ≠ complex.zero) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hus : cwop.sources d (cm_N1 N0 s) n g (cm_adelic.vacuum d (cm_N1 N0 s) n) K u) (κ : ℂ)
+    (hκ : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cwop.omega d (cm_N1 N0 s) n g c K u (cm_adelic.vacuum d (cm_N1 N0 s) n)) y = complex.mul κ (ctd.theta d (cm_N1 N0 s) n (clus.act n g (cm_adelic.vacuum d (cm_N1 N0 s) n)) y))
+    (y0 : ℕ → ℂ) (h0 : ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y0 ≠ complex.zero) : κ ≠ complex.zero
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have gc := cwop.ginv_clear d (cm_N1 N0 s) n hF g hgr
+  obtain ⟨D, hD, hcl⟩ := gc
+  have reps := cfi.scalar_representatives_sized N0 d s n D hP hD
+  obtain ⟨yy, gam, ry, rg⟩ := reps
+  have ka := cwsc.kappa_avg N0 d s n D hP hn hD g unit hcl _ gam rg c K u hus κ hκ y0
+  have Lg := ctd.lattice_subgroup d (cm_N1 N0 s) n hF
+  have Sg := ctd.star_lattice_subgroup d (cm_N1 N0 s) n hF (ccm_box.den D)
+  have ex := ctd.rep_system.exists_mem_iff_eq _ _ _ gam Lg Sg rg
+  obtain ⟨i0, hi0, hiff⟩ := ex
+  have Lne : complex.of_real ((D ^ (2 * euler_totient (cm_N1 N0 s) * n) : ℕ) : ℝ) ≠ complex.zero
+    intro z
+    have z2 : complex.of_real ((D ^ (2 * euler_totient (cm_N1 N0 s) * n) : ℕ) : ℝ) = complex.of_real 0
+      rw [z]
+      apply complex.ext <;> simp
+    have z3 := complex.of_real_inj _ _ z2
+    have z4 : (D ^ (2 * euler_totient (cm_N1 N0 s) * n) : ℕ) = 0
+      have c0 : ((D ^ (2 * euler_totient (cm_N1 N0 s) * n) : ℕ) : ℝ) = ((0 : ℕ) : ℝ)
+        rw [z3]
+        norm_num
+      exact (cast_inj.real _ _).mp c0
+    omega
+  intro hk
+  rw [hk, complex.zero_mul] at ka
+  have nz := complex.mul_ne_zero _ _ Lne (complex.mul_ne_zero c _ hc h0)
+  exact nz ka.symm
+
+-- ====================================================================================

@@ -1,0 +1,38 @@
+-- Select centres greedily. A packing bound on every finite sequence
+-- forces the selection to stop, even when C is infinite.
+import modular.positive_rule_cover
+
+-> rule_packing (C D : α → Prop) (E : α → α → Prop) (K : ℝ) : Prop :=
+  ∀ n : ℕ, ∀ F : ℕ → α, (∀ i<n, C (F i) ∧ D (F i)) →
+    (∀ i<n, ∀ j<i, ¬E (F j) (F i)) → (n : ℝ)≤K
+
++ AmpRule.covered.of_packing (R : AmpRule α) (C D : α → Prop) (E : α → α → Prop) (K b : ℝ)
+    (pack : rule_packing C D E K) (weight : ∀ x, C x → D x → R.mass (E x)≤b) :
+    R.covered C D K b
+  by_contra no
+  have build : ∀ n : ℕ, ∃ F : ℕ → α, (∀ i<n, C (F i) ∧ D (F i)) ∧ (∀ i<n, ∀ j<i, ¬E (F j) (F i))
+    intro n; induction n with k ih
+    · refine ⟨fun _ => R.point 0,?_,?_⟩
+      · intro i hi; omega
+      intro i hi; omega
+    obtain ⟨F,inside,apart⟩ := ih
+    have miss : ∃ x, C x ∧ D x ∧ ∀ i<k, ¬E (F i) x
+      by_contra full
+      have all : ∀ x, C x → D x → ∃ i<k, E (F i) x
+        intro x c d; by_contra empty
+        apply full; refine ⟨x,c,d,?_⟩; intro i hi e; exact empty ⟨i,hi,e⟩
+      apply no; refine ⟨k,fun i => E (F i),pack k F inside apart,all,?_⟩
+      intro i hi; exact weight (F i) (inside i hi).1 (inside i hi).2
+    obtain ⟨x,c,d,away⟩ := miss
+    refine ⟨fun i => if i=k then x else F i,?_,?_⟩
+    · intro i hi; by_cases a : i=k
+      · rw [if_pos a]; exact ⟨c,d⟩
+      rw [if_neg a]; exact inside i (by omega)
+    intro i hi j hj
+    have ne : j≠k := by omega
+    rw [if_neg ne]; by_cases a : i=k
+    · rw [if_pos a]; exact away j (by omega)
+    rw [if_neg a]; exact apart i (by omega) j hj
+  obtain ⟨n,large⟩ := exists_nat_gt.real K
+  obtain ⟨F,inside,apart⟩ := build n
+  linarith [pack n F inside apart]

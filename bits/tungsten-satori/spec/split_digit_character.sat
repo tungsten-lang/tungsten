@@ -1,0 +1,6 @@
+import modular.split_digit_character
+
+#axioms padic_phase.primary_sum
+#axioms padic_phase.primary_char
+#axioms padic_phase.digit_e
+#axioms padic_phase.digit_sum

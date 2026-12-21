@@ -1,0 +1,6 @@
+import modular.quadrature_schur
+
+#axioms amp.power.trace
+#axioms amp.moment.rotate
+#axioms amp.orthogonal.of_irreducible
+#axioms amp.orthogonal.of_schur

@@ -1,0 +1,146 @@
+-- Carry a character extension through the finite products at a level.
+import algebra.bessel_subgroup
+import algebra.level_coordinate
+
++ galg.subgroup_phase.support (N e : ℕ) (L : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e L v)
+    (χ : ℕ → ℂ) (phase : galg.subgroup_phase N e L χ) (S : ℕ → Prop) (live : ∀ x<N, χ x≠complex.zero ↔ S x) :
+    FinSubgroup N e L v S
+  apply FinSubgroup.of_closed N e L v G S
+  · apply (live e G.one_lt).mp; rw [phase.one]; exact complex.one_ne_zero
+  intro x hx y hy a b
+  have u := (live x hx).mpr a
+  apply (live _ (G.mul_lt x hx y hy)).mp
+  rw [phase.translate x hx u y hy]
+  intro z; apply (live y hy).mpr b
+  have h : complex.mul (complex.inv (χ x)) (complex.mul (χ x) (χ y))=complex.zero
+    rw [z,complex.mul_zero]
+  rw [←complex.mul_assoc,complex.inv_mul_cancel _ u,complex.one_mul] at h; exact h
+
++ galg.tensor.extend (M : ℕ) (p q a b : ℕ → ℂ)
+    (left : ∀ x, p x≠complex.zero → a x=p x) (right : ∀ x, q x≠complex.zero → b x=q x)
+    (x : ℕ) (nz : galg.tensor M p q x≠complex.zero) : galg.tensor M a b x=galg.tensor M p q x
+  have h := (galg.tensor.live M p q x).mp nz
+  unfold galg.tensor; rw [left _ h.1,right _ h.2]
+
++ galg.pi_tensor.extend (Ns : ℕ → ℕ) (p a : ℕ → ℕ → ℂ)
+    (extend : ∀ i x, p i x≠complex.zero → a i x=p i x) :
+    ∀ k x, galg.pi_tensor Ns p k x≠complex.zero → galg.pi_tensor Ns a k x=galg.pi_tensor Ns p k x
+  intro k; induction k with x nz r ih x nz
+  · rfl
+  rw [succ_eq_add_one.nat] at nz ⊢
+  exact galg.tensor.extend (Ns r) (galg.pi_tensor Ns p r) (p r) (galg.pi_tensor Ns a r) (a r) ih (extend r) x nz
+
+-> cm_data.bessel_set (N0 s n p k x : ℕ) : Prop :=
+  ∀ j<cm_data.f N0 s, fmat.bessel n k
+    (fmat.gl_mat p (zmod.add p) (zmod.neg p) (zmod.mul p) n
+      (green.pi_coord (fun _ => cm_data.gl_card p n) (cm_data.f N0 s) x j))
+
++ cm_data.bessel_set.live (N0 s n p k : ℕ) (prime : is_prime_nat p)
+    (x : ℕ) (hx : x<cm_data.G_factor_card N0 s n p) :
+    galg.pi_tensor (fun _ => cm_data.gl_card p n)
+      (fun _ => fmat.bessel_phase p (zmod.add p) (zmod.neg p) (zmod.mul p) n k (ff.canonical_phase p))
+      (cm_data.f N0 s) x≠complex.zero ↔ cm_data.bessel_set N0 s n p k x
+  have F := green.fp_is_field p prime
+  have G : FinGroup (cm_data.gl_card p n) (cm_data.gl_one p n) (cm_data.gl_mul p n) (cm_data.gl_inv p n) :=
+    fmat.gl_is_group p (zmod.add p) (zmod.neg p) (zmod.mul p) (green.fp_inv p) F n
+  have pos := FinGroup.pos _ _ _ _ G
+  have h := ff.canonical_phase.faithful p (by have a := prime.1; omega)
+  unfold cm_data.G_factor_card at hx
+  have bound : ∀ j<cm_data.f N0 s, green.pi_coord (fun _ => cm_data.gl_card p n) (cm_data.f N0 s) x j<cm_data.gl_card p n
+    intro j hj; exact green.pi_coord_lt (fun _ => cm_data.gl_card p n) _ (by intro i hi; exact pos) x hx j hj
+  unfold cm_data.gl_card at bound
+  rw [galg.pi_tensor.live]; unfold cm_data.bessel_set; constructor
+  · intro a j hj
+    exact (fmat.bessel_phase.live p (zmod.add p) (zmod.neg p) (zmod.mul p) (green.fp_inv p) F n k (ff.canonical_phase p) h _ (bound j hj)).mp (a j hj)
+  intro a j hj
+  exact (fmat.bessel_phase.live p (zmod.add p) (zmod.neg p) (zmod.mul p) (green.fp_inv p) F n k (ff.canonical_phase p) h _ (bound j hj)).mpr (a j hj)
+
+-> cm_data.level_matrix (N0 s n p j x : ℕ) : ℕ → ℕ → ℕ :=
+  fmat.gl_mat p (zmod.add p) (zmod.neg p) (zmod.mul p) n
+    (green.pi_coord (fun _ => cm_data.gl_card p n) (cm_data.f N0 s) x j)
+
++ cm_data.level_matrix.action (N0 s n p j : ℕ) (hp : is_prime_nat p) (hj : j<cm_data.f N0 s) :
+    fmat.action p (zmod.add p) (zmod.mul p) (cm_data.G_factor_card N0 s n p) (cm_data.G_factor_one N0 s n p) (cm_data.G_factor_mul N0 s n p) n (cm_data.level_matrix N0 s n p j)
+  have G := green.fp_is_field p hp
+  have U : FinGroup (cm_data.gl_card p n) (cm_data.gl_one p n) (cm_data.gl_mul p n) (cm_data.gl_inv p n)
+    exact fmat.gl_is_group p (zmod.add p) (zmod.neg p) (zmod.mul p) (green.fp_inv p) G n
+  have pr : FinGroupHom (cm_data.G_factor_card N0 s n p) (cm_data.G_factor_one N0 s n p) (cm_data.G_factor_mul N0 s n p) (cm_data.G_factor_inv N0 s n p)
+      (cm_data.gl_card p n) (cm_data.gl_one p n) (cm_data.gl_mul p n) (cm_data.gl_inv p n) (fun z => green.pi_coord (fun _ => cm_data.gl_card p n) (cm_data.f N0 s) z j)
+    unfold cm_data.G_factor_card cm_data.G_factor_one cm_data.G_factor_mul cm_data.G_factor_inv
+    exact green.pi_coord.hom (fun _ => cm_data.gl_card p n) (fun _ => cm_data.gl_one p n) (fun _ => cm_data.gl_mul p n) (fun _ => cm_data.gl_inv p n) (cm_data.f N0 s) (fun i hi => U) j hj
+  unfold cm_data.gl_card cm_data.gl_one cm_data.gl_mul cm_data.gl_inv at pr
+  unfold cm_data.level_matrix
+  exact fmat.action.of_gl p (zmod.add p) (zmod.neg p) (zmod.mul p) (green.fp_inv p) G n _ _ _ _ _ pr
+
+-> cm_data.middle_block (N0 s n p k j x : ℕ) : ℕ → ℕ → ℕ :=
+  fmat.middle k (cm_data.level_matrix N0 s n p j x)
+
++ cm_data.bessel_set.kernel (N0 s n p k x : ℕ) (h : cm_data.bessel_set N0 s n p k x) :
+    cm_data.flag_set N0 s n p k x ↔
+      ∀ j<cm_data.f N0 s, fmat.eq_on (n-(2*k+1)) (cm_data.middle_block N0 s n p k j x) fmat.id
+  constructor
+  · intro a j hj; exact (fmat.bessel.kernel n k _ (h j hj)).mp (a j hj)
+  intro a j hj; exact (fmat.bessel.kernel n k _ (h j hj)).mpr (a j hj)
+
++ cm_data.middle_block.laws (N0 s n p k j : ℕ) (prime : is_prime_nat p) (hj : j<cm_data.f N0 s) :
+    let B := cm_data.middle_block N0 s n p k j in
+    let d := n-(2*k+1) in
+    (∀ x<cm_data.G_factor_card N0 s n p, fmat.valid p d (B x)) ∧
+      fmat.eq_on d (B (cm_data.G_factor_one N0 s n p)) fmat.id ∧
+      ∀ x<cm_data.G_factor_card N0 s n p, cm_data.bessel_set N0 s n p k x →
+      ∀ y<cm_data.G_factor_card N0 s n p, cm_data.bessel_set N0 s n p k y →
+        fmat.eq_on d (B (cm_data.G_factor_mul N0 s n p x y)) (fmat.mul (zmod.add p) (zmod.mul p) d (B x) (B y))
+  have h := cm_data.level_matrix.action N0 s n p j prime hj
+  refine ⟨?_,?_,?_⟩
+  · intro x hx u hu v hv; exact h.valid x hx (2*k+1+u) (by omega) (2*k+1+v) (by omega)
+  · intro u hu v hv; rw [←fmat.middle.id k u v]
+    exact h.one (2*k+1+u) (by omega) (2*k+1+v) (by omega)
+  intro x hx a y hy b u hu v hv
+  have e := fmat.bessel.middle_mul p (zmod.add p) (zmod.neg p) (zmod.mul p) (green.fp_inv p) (green.fp_is_field p prime) n k _ _ (h.valid x hx) (h.valid y hy) (a j hj) (b j hj) u hu v hv
+  have z := h.product x hx y hy (2*k+1+u) (by omega) (2*k+1+v) (by omega)
+  unfold fmat.middle at e
+  rw [←z] at e
+  exact e
+
+-- Right translations use the inverse matrix, so composition reverses order.
+-> cm_data.middle_inverse (N0 s n p k x j : ℕ) : ℕ → ℕ → ℕ :=
+  cm_data.middle_block N0 s n p k j ((cm_data.G_factor_inv N0 s n p) x)
+
++ cm_data.middle_inverse.laws (N0 s n p k : ℕ) (prime : is_prime_nat p)
+    (H : FinSubgroup (cm_data.G_factor_card N0 s n p) (cm_data.G_factor_one N0 s n p) (cm_data.G_factor_mul N0 s n p) (cm_data.G_factor_inv N0 s n p) (cm_data.bessel_set N0 s n p k))
+    (m : ℕ) (rank : m=n-(2*k+1)) :
+    let T := (cm_data.middle_inverse N0 s n p k) in
+    (∀ x<(cm_data.G_factor_card N0 s n p), (cm_data.bessel_set N0 s n p k) x → ∀ j<(cm_data.f N0 s), fmat.is_inv p (zmod.add p) (zmod.mul p) m (T x j)) ∧
+    (∀ j<(cm_data.f N0 s), fmat.eq_on m (T (cm_data.G_factor_one N0 s n p) j) fmat.id) ∧
+    ∀ x<(cm_data.G_factor_card N0 s n p), (cm_data.bessel_set N0 s n p k) x → ∀ y<(cm_data.G_factor_card N0 s n p), (cm_data.bessel_set N0 s n p k) y → ∀ j<(cm_data.f N0 s),
+      fmat.eq_on m (T ((cm_data.G_factor_mul N0 s n p) x y) j) (fmat.mul (zmod.add p) (zmod.mul p) m (T y j) (T x j))
+  have G := cm_data.G_factor_is_group N0 s n p prime
+  rw [rank]; unfold cm_data.middle_inverse
+  refine ⟨?_,?_,?_⟩
+  · intro x hx a j hj
+    obtain ⟨valid,id,prod⟩ := cm_data.middle_block.laws N0 s n p k j prime hj
+    have lt := G.inv_lt x hx
+    have mem := H.inv_mem x hx a
+    refine ⟨valid _ lt,cm_data.middle_block N0 s n p k j x,valid x hx,?_,?_⟩
+    · intro u hu v hv
+      rw [←prod _ lt mem x hx a u hu v hv,G.inv_mul x hx,id u hu v hv]
+    intro u hu v hv
+    rw [←prod x hx a _ lt mem u hu v hv,G.mul_inv x hx,id u hu v hv]
+  · intro j hj; rw [FinGroup.inv_one _ _ _ _ G]
+    exact (cm_data.middle_block.laws N0 s n p k j prime hj).2.1
+  intro x hx a y hy b j hj
+  rw [FinGroup.inv_mul_rev _ _ _ _ G x y hx hy]
+  exact (cm_data.middle_block.laws N0 s n p k j prime hj).2.2 _ (G.inv_lt y hy) (H.inv_mem y hy b) _ (G.inv_lt x hx) (H.inv_mem x hx a)
+
++ cm_data.middle_inverse.kernel (N0 s n p k : ℕ) (prime : is_prime_nat p)
+    (H : FinSubgroup (cm_data.G_factor_card N0 s n p) (cm_data.G_factor_one N0 s n p) (cm_data.G_factor_mul N0 s n p) (cm_data.G_factor_inv N0 s n p) (cm_data.bessel_set N0 s n p k))
+    (U : FinSubgroup (cm_data.G_factor_card N0 s n p) (cm_data.G_factor_one N0 s n p) (cm_data.G_factor_mul N0 s n p) (cm_data.G_factor_inv N0 s n p) (cm_data.flag_set N0 s n p k))
+    (m : ℕ) (rank : m=n-(2*k+1)) (x : ℕ) (hx : x<(cm_data.G_factor_card N0 s n p)) (mem : (cm_data.bessel_set N0 s n p k) x) :
+    (cm_data.flag_set N0 s n p k) x ↔ ∀ j<(cm_data.f N0 s), fmat.eq_on m ((cm_data.middle_inverse N0 s n p k) x j) fmat.id
+  have G := cm_data.G_factor_is_group N0 s n p prime
+  have ker := cm_data.bessel_set.kernel N0 s n p k _ (H.inv_mem x hx mem)
+  rw [rank]; unfold cm_data.middle_inverse
+  constructor
+  · intro a; exact ker.mp (U.inv_mem x hx a)
+  intro a; have b := U.inv_mem _ (G.inv_lt x hx) (ker.mpr a)
+  rw [FinGroup.inv_inv _ _ _ _ G x hx] at b; exact b

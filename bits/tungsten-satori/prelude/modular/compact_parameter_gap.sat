@@ -1,0 +1,59 @@
+-- Translate the discrete series labels from the integer Weyl
+-- character conventions to the signed unitary matrix conventions.
+import algebra.gl_casimir_highest
+import algebra.discrete_series_near_one
+
++ dsnear.count.cast (n : ℕ) (P : ℕ → Prop) :
+    (dsnear.count_below n P : ℤ)=(∑ i < n, if P i then (1 : ℤ) else 0)
+  induction n with m ih
+  · rw [sum_below_zero]; unfold dsnear.count_below; omega
+  rw [succ_eq_add_one.nat,sum_below_succ]
+  have e : dsnear.count_below (m+1) P=dsnear.count_below m P+(if P m then 1 else 0) := by rfl
+  rw [e]; by_cases h : P m
+  · simp only [if_pos h]; omega
+  simp only [if_neg h]; omega
+
++ dsnear.rho.orb (n : ℕ) (l : ℕ → ℤ) (r : ℕ → ℕ → Prop) (i : ℕ) :
+    dsnear.two_rho n r l i=orb.two_rho n l r i
+  unfold dsnear.two_rho orb.two_rho; rw [dsnear.count.cast,dsnear.count.cast]
+
++ dsnear.param.orb (n : ℕ) (l : ℕ → ℤ) (i : ℕ) :
+    dsnear.param_add_rho n l i=orb.param_add_rho n l i
+  unfold dsnear.param_add_rho orb.param_add_rho; rw [dsnear.rho.orb]
+
++ dsnear.lowest.orb (n : ℕ) (ε l : ℕ → ℤ) (i : ℕ) :
+    dsnear.lowest_k_type n (fun j => (ε j : ℝ)) l i=orb.lowest_k_type n ε l i
+  unfold dsnear.lowest_k_type orb.lowest_k_type
+  rw [dsnear.param.orb,dsnear.rho.orb]; simp only [int_cast_inj.real]
+
++ dsnear.lowest.dominant (n : ℕ) (ε l : ℕ → ℤ) (h : ℕ) (gap : orb.has_gap n ε l h) :
+    hds.is_k_dominant n (fun j => (ε j : ℝ)) (fun i => -l i) (dsnear.lowest_k_type n (fun j => (ε j : ℝ)) l)
+  intro i hi j hj e lt
+  rw [dsnear.lowest.orb,dsnear.lowest.orb]
+  exact orb.is_k_dominant_lowest_k_type n ε l h gap i hi j hj ((int_cast_inj.real _ _).mp e) lt
+
++ dsnear.count.mono (n : ℕ) (P Q : ℕ → Prop) (h : ∀ i, P i → Q i) :
+    dsnear.count_below n P≤dsnear.count_below n Q
+  induction n with m ih
+  · unfold dsnear.count_below; omega
+  have e : ∀ R : ℕ → Prop, dsnear.count_below (succ m) R=dsnear.count_below m R+(if R m then 1 else 0)
+    intro R; rfl
+  rw [e,e]; by_cases a : P m
+  · rw [if_pos a,if_pos (h m a)]; omega
+  rw [if_neg a]; omega
+
++ dsnear.param.gap (n : ℕ) (l : ℕ → ℤ) (i j h : ℕ) (e : 2*(h : ℤ)≤l i-l j) :
+    (h : ℤ)≤dsnear.param_add_rho n l i-dsnear.param_add_rho n l j
+  have f := dsnear.count.mono n (fun t => True ∧ l t<l j) (fun t => True ∧ l t<l i) (by intro t u; have a := u.2; exact ⟨trivial,by omega⟩)
+  have g := dsnear.count.mono n (fun t => True ∧ l i<l t) (fun t => True ∧ l j<l t) (by intro t u; have a := u.2; exact ⟨trivial,by omega⟩)
+  unfold dsnear.param_add_rho dsnear.two_rho; omega
+
++ dsnear.param.separated (n : ℕ) (ε l : ℕ → ℤ) (h : ℕ) (gap : orb.has_gap n ε l h) :
+    ∀ i<n, ∀ j<n, (ε i : ℝ)≠(ε j : ℝ) →
+      (h : ℤ)≤dsnear.param_add_rho n l i-dsnear.param_add_rho n l j ∨ (h : ℤ)≤dsnear.param_add_rho n l j-dsnear.param_add_rho n l i
+  intro i hi j hj ne
+  have a := gap.2.2 i hi j hj (by intro k; apply ne; rw [k])
+  by_cases e : 0≤l i-l j
+  · rw [abs_of_nonneg.int _ e] at a; left; exact (dsnear.param.gap n l i j h a)
+  rw [abs_of_nonpos.int _ (by omega)] at a
+  right; exact (dsnear.param.gap n l j i h (by omega))

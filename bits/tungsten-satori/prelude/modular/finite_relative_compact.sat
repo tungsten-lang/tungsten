@@ -1,0 +1,50 @@
+-- Normalized Weil transport along an integral change of coordinates.
+import modular.finite_relative_character
+import modular.finite_oscillator_compact
+import modular.finite_target_action
+
++ cwfc.normalized.compact (N0 d s n : ℕ) (par : cm_params N0 d)
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) n g)
+    (compact : ∀ w, cfin_place w → cmat.is_val_gl w n (g w))
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) n f)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) n x) :
+    cwfc.normalized N0 d s n g f x=f (clus.mv n g x)
+  have sp := cwfc.src_spec N0 d s n par g ok.1 ok.2 f hf
+  unfold cwfc.normalized
+  rw [cwfc.act_compact N0 d s n par g ok.1 ok.2 compact,cwfc.Om_def]
+  have e := cwop.omega_agree N0 d s n par g ok.1 compact ok.2 f (cwfc.fin_repro N0 d s n par f hf) _ _ sp x rx
+  rw [e,clus.act_def]
+
++ cwfc.relative.compact (N0 d s m k : ℕ) (par : cm_params N0 d)
+    (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (r : cwfc.response d (cm_N1 N0 s) m k F)
+    (G g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.ok d (cm_N1 N0 s) m G) (b : cwct.ok d (cm_N1 N0 s) k g)
+    (u : ∀ w, cfin_place w → cmat.is_val_gl w m (G w))
+    (v : ∀ w, cfin_place w → cmat.is_val_gl w k (g w))
+    (c : ℂ) (h : cwfc.relative N0 d s m k F G g c) : c=complex.one
+  have field := ctf.field_ok_of_params N0 d s par
+  have z := cwop.rep_zero d _ k field
+  have vac := cwfc.fin_vac d _ m field
+  have op := cwfc.normalized.op N0 d s m par G a
+  have iv : ∀ x, csdr.rep_pt d (cm_N1 N0 s) m x → cwfc.normalized N0 d s m G (cm_adelic.vacuum d (cm_N1 N0 s) m) x=cm_adelic.vacuum d (cm_N1 N0 s) m x
+    intro x rx; unfold cwfc.normalized; exact finlim.vac_compact N0 d s m par G a u x rx
+  have e := r.congr _ _ (op.fin _ vac) vac iv _ z
+  have eq := h _ vac _ z
+  rw [cwfc.normalized.compact N0 d s k par g b v _ (r.fin _ vac) _ z,ccpa.mv_zero,e,r.origin,complex.mul_one] at eq
+  exact eq.symm
+
++ cwct.rows.compact (n r : ℕ) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (fw : cfin_place w)
+    (a : cmat.is_val_gl w n (A w)) : cmat.is_val_gl w (n*r) (cwct.rows r A w)
+  obtain ⟨p,pw⟩ := fw
+  have v := cpadic_place.ultrametric p w pw
+  have e : cwct.rows r A w=cmat.kronecker r (A w) cmat.id
+    funext i; funext j; rfl
+  rw [e]; exact cmat.kronecker_val_gl w v n r (A w) cmat.id a (cmat.is_val_gl_id w v r)
+
++ cwct.rows.tail_compact (m n r : ℕ) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (fw : cfin_place w)
+    (a : cmat.is_val_gl w n (A w)) :
+    cmat.is_val_gl w (m+n*r) (cwct.blocks m (fun _ => cmat.id) (cwct.rows r A) w)
+  have row := cwct.rows.compact n r A w fw a
+  obtain ⟨p,pw⟩ := fw
+  have v := cpadic_place.ultrametric p w pw
+  unfold cwct.blocks
+  exact cmat.is_val_gl_block_diag w v m (n*r) cmat.id (cwct.rows r A w) (cmat.is_val_gl_id w v m) row

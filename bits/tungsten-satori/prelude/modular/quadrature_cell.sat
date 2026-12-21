@@ -1,0 +1,33 @@
+-- Common unit phases cancel in the product with the conjugate.
+-- The scalar volume multiplies the weights just once.
+import modular.quadrature_basis
+import modular.sampled_amplitude
+import algebra.finite_fourier
+
++ amp.gram_sample.phase (m x y : ℕ) (Z : β → ℕ → ℂ) (C : β → Prop) (z : β)
+    (ν q : ℂ) (W : ℕ → ℂ) (inside : C z) (u : ℂ) (unit : complex.norm_sq u=1)
+    (hx : x%m<m) (hy : y<m) (same : ∀ i<m, Z z i=complex.mul u (W i)) :
+    amp.gram_sample m x Z C z (complex.mul ν q) y=complex.mul ν (complex.mul (complex.mul q (W (x%m))) (complex.conj (W y)))
+  unfold amp.gram_sample amp.indicator cmat.kernel_row
+  rw [if_pos inside,complex.one_mul,same _ hx,same _ hy,complex.conj_mul]
+  have h : ∀ a b : ℂ, complex.mul (complex.mul (complex.mul ν q) (complex.mul u a)) (complex.mul (complex.conj u) b)=
+      complex.mul (complex.mul (complex.conj u) u) (complex.mul ν (complex.mul (complex.mul q a) b))
+    intro a b; ring
+  rw [h,complex.conj_mul_self_of_unit u unit,complex.one_mul]
+
+-> amp.realizes (m : ℕ) (Z : β → ℕ → ℂ) (C : β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (W : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ t, ∀ l<k t, C (Y t l) ∧ ∃ u, complex.norm_sq u=1 ∧ ∀ i<m, Z (Y t l) i=complex.mul u (W t l i)
+
++ amp.realizes.gram (m x : ℕ) (hx : x%m<m) (Z : β → ℕ → ℂ) (C : β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (W : ℕ → ℕ → ℕ → ℂ)
+    (orth : amp.orthogonal m k q W) (realized : amp.realizes m Z C k Y W) (ν : ℂ) :
+    cmat.row_limit m k (fun t l => amp.gram_sample m x Z C (Y t l) (complex.mul ν (q t l)))
+      (fun j => complex.mul ν (cmat.id j (x%m)))
+  intro y hy
+  have eq : ∀ t, csum (k t) (fun l => amp.gram_sample m x Z C (Y t l) (complex.mul ν (q t l)) y)=
+      complex.mul ν (amp.moment (k t) (q t) (W t) (x%m) y)
+    intro t; unfold amp.moment; rw [←csum.scale_left]
+    apply csum.congr; intro l hl; obtain ⟨inside,u,unit,same⟩ := realized t l hl
+    exact amp.gram_sample.phase m x y Z C (Y t l) ν (q t l) (W t l) inside u unit hx hy same
+  simp only [eq]; exact ctends_to.const_mul ν _ _ (orth (x%m) hx y hy)

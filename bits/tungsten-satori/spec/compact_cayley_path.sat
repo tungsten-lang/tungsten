@@ -1,0 +1,7 @@
+import modular.compact_cayley_path
+
+#axioms cmat.cayley_shift.skew
+#axioms cmat.cayley_path.compact
+#axioms cmat.cayley_path.equation
+#axioms cmat.cayley_path.slope
+#axioms cmat.cayley_path.remainder

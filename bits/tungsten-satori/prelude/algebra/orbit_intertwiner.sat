@@ -1,0 +1,134 @@
+-- Finite matrix coefficients of a frame. With cdot conjugate-linear
+-- on the left, the operator moving the second column is the adjoint.
+import algebra.unitary_orbit_moments
+import algebra.frame_transport
+import algebra.brauer_induction
+
++ galg.orbit_coeff.inv (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e m d ρ)
+    (Q : ℕ → ℕ → ℂ) (s x y : ℕ) (hs : s<N) :
+    galg.orbit_coeff d ρ Q (v s) x y=complex.conj (galg.orbit_coeff d ρ Q s y x)
+  unfold galg.orbit_coeff
+  rw [cdot.apply_adj,cdot.conj_symm]
+  apply cdot.congr_right; intro i hi
+  unfold cmat.apply; apply csum.congr; intro j hj
+  have eq := galg.unitary_rep_inv_eq_adj N e m v d G ρ rep s hs j hj i hi
+  unfold cmat.adj at *
+  rw [eq,complex.conj_conj]
+
++ galg.orbit_coeff.mul (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (s x y : ℕ) :
+    galg.orbit_coeff d ρ Q s x y=cmat.mul d (cmat.adj (cmat.mul d (ρ s) Q)) Q y x
+  unfold galg.orbit_coeff cdot cmat.adj cmat.apply cmat.mul; trivial
+
++ galg.orbit_coeff.move (N e : ℕ) (m : ℕ → ℕ → ℕ) (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ)
+    (rep : galg.is_rep N e m d ρ) (n : ℕ) (Q W : ℕ → ℕ → ℂ)
+    (s : ℕ) (hs : s<N)
+    (inter : ∀ i<d, ∀ y<n, cmat.mul d (ρ s) Q i y=cmat.mul n Q W i y)
+    (t x y : ℕ) (ht : t<N) (hy : y<n) :
+    galg.orbit_coeff d ρ Q (m t s) x y=cmat.apply n (cmat.adj W) (galg.orbit_coeff d ρ Q t x) y
+  have eq : ∀ i<d, cmat.mul d (ρ (m t s)) Q i y=cmat.mul n (cmat.mul d (ρ t) Q) W i y
+    intro i hi
+    have a := cmat.mul_congr_left d (ρ (m t s)) (cmat.mul d (ρ t) (ρ s)) Q i y (rep.map_mul t ht s hs i hi)
+    rw [a,cmat.mul_assoc,cmat.mul_rect_assoc d n]
+    apply cmat.mul_congr_right; intro j hj; exact inter j hj y hy
+  have h : cmat.mul d (cmat.adj (cmat.mul d (ρ (m t s)) Q)) Q y x=
+      cmat.mul d (cmat.mul n (cmat.adj W) (cmat.adj (cmat.mul d (ρ t) Q))) Q y x
+    apply cmat.mul_congr_left; intro i hi
+    rw [←cmat.adj_mul]; unfold cmat.adj; rw [eq i hi]
+  rw [galg.orbit_coeff.mul,h,cmat.mul_rect_assoc n d]
+  unfold cmat.apply cmat.mul
+  apply csum.congr; intro i hi; rw [galg.orbit_coeff.mul]; unfold cmat.mul; trivial
+
+-- W is the extension by zero of a unitary action on S. Its right
+-- multiplication law need only be checked for the second factor in S.
+prop_structure galg.supported_action (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (n : ℕ) (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) :=
+  mem : S e
+  inv_mem : ∀ s<N, S s → S (v s)
+  one : ∀ i<n, ∀ j<n, W e i j=cmat.id i j
+  inv : ∀ s<N, ∀ i<n, ∀ j<n, W (v s) i j=cmat.adj (W s) i j
+  translate : ∀ s<N, S s → ∀ t<N, ∀ i<n, ∀ j<n, W (m t s) i j=cmat.mul n (W t) (W s) i j
+
++ galg.supported_action.unitary (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) (h : galg.supported_action N e m v n S W)
+    (s : ℕ) (hs : s<N) (mem : S s) :
+    cmat.is_unitary n cmat.id (cmat.adj (W s))
+  intro i hi j hj
+  have a : cmat.mul n (cmat.mul n (cmat.adj (cmat.adj (W s))) cmat.id) (cmat.adj (W s)) i j=
+      cmat.mul n (W s) (cmat.adj (W s)) i j
+    apply cmat.mul_congr_left; intro k hk
+    rw [cmat.mul_id_right n _ i k hk,cmat.adj_adj]
+  have b : cmat.mul n (W s) (cmat.adj (W s)) i j=cmat.mul n (W s) (W (v s)) i j
+    apply cmat.mul_congr_right; intro k hk; rw [h.inv s hs k hk j hj]
+  rw [a,b,←h.translate (v s) (G.inv_lt s hs) (h.inv_mem s hs mem) s hs i hi j hj,G.mul_inv s hs,h.one i hi j hj]
+
+-> galg.orbit_residual (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ)
+    (W : ℕ → ℕ → ℕ → ℂ) (t x y : ℕ) : ℂ :=
+  complex.sub (galg.orbit_coeff d ρ Q t x y) (cmat.adj (W t) y x)
+
++ galg.orbit_residual.inv (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) (h : galg.supported_action N e m v n S W)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e m d ρ)
+    (Q : ℕ → ℕ → ℂ) (s x y : ℕ) (hs : s<N) (hx : x<n) (hy : y<n) :
+    galg.orbit_residual d ρ Q W (v s) x y=complex.conj (galg.orbit_residual d ρ Q W s y x)
+  unfold galg.orbit_residual
+  rw [galg.orbit_coeff.inv N e m v G d ρ rep Q s x y hs,complex.conj_sub]
+  unfold cmat.adj; rw [h.inv s hs x hx y hy]; unfold cmat.adj; trivial
+
++ galg.orbit_residual.move (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ)
+    (n : ℕ) (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) (h : galg.supported_action N e m v n S W)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_rep N e m d ρ)
+    (Q : ℕ → ℕ → ℂ) (s : ℕ) (hs : s<N) (mem : S s)
+    (inter : ∀ i<d, ∀ y<n, cmat.mul d (ρ s) Q i y=cmat.mul n Q (W s) i y)
+    (t x y : ℕ) (ht : t<N) (hx : x<n) (hy : y<n) :
+    galg.orbit_residual d ρ Q W (m t s) x y=
+      cmat.apply n (cmat.adj (W s)) (galg.orbit_residual d ρ Q W t x) y
+  have a : cmat.adj (W (m t s)) y x=cmat.apply n (cmat.adj (W s)) (fun z => cmat.adj (W t) z x) y
+    have b := cmat.adj_mul n (W t) (W s) y x
+    unfold cmat.adj at *
+    rw [h.translate s hs mem t ht x hx y hy,b]; unfold cmat.apply cmat.mul cmat.adj; trivial
+  have b := cmat.apply_sub n (cmat.adj (W s)) (galg.orbit_coeff d ρ Q t x) (fun z => cmat.adj (W t) z x) y
+  unfold galg.orbit_residual
+  rw [galg.orbit_coeff.move N e m d ρ rep n Q (W s) s hs inter t x y ht hy,a]
+  exact b.symm
+
+-- Obtain the action from a representation given only on the subgroup.
+-> galg.extend_action (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) (s : ℕ) : ℕ → ℕ → ℂ :=
+  if S s then W s else (fun _ _ => complex.zero)
+
++ galg.supported_action.of_subgroup (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (S : ℕ → Prop) (H : FinSubgroup N e m v S) (W : ℕ → ℕ → ℕ → ℂ)
+    (one : ∀ i<n, ∀ j<n, W e i j=cmat.id i j)
+    (unit : ∀ s<N, S s → cmat.is_unitary n cmat.id (W s))
+    (mul : ∀ t<N, S t → ∀ s<N, S s → ∀ i<n, ∀ j<n, W (m t s) i j=cmat.mul n (W t) (W s) i j) :
+    galg.supported_action N e m v n S (galg.extend_action S W)
+  refine ⟨H.one_mem,H.inv_mem,?_,?_,?_⟩
+  · intro i hi j hj; unfold galg.extend_action; rw [if_pos H.one_mem]; exact one i hi j hj
+  · intro s hs i hi j hj; unfold galg.extend_action
+    by_cases ok : S s
+    · have mem := H.inv_mem s hs ok
+      have hv := G.inv_lt s hs
+      rw [if_pos ok,if_pos mem]
+      have a : cmat.mul n (cmat.adj (W s)) (cmat.mul n (W s) (W (v s))) i j=
+          cmat.mul n (cmat.adj (W s)) cmat.id i j
+        apply cmat.mul_congr_right; intro k hk
+        rw [←mul s hs ok _ hv mem k hk j hj,G.mul_inv s hs,one k hk j hj]
+      have b : cmat.mul n (cmat.mul n (cmat.adj (W s)) (W s)) (W (v s)) i j=
+          cmat.mul n cmat.id (W (v s)) i j
+        apply cmat.mul_congr_left; intro k hk
+        exact cmat.unitary_adj_mul_eq_id n _ (unit s hs ok) i hi k hk
+      rw [←cmat.mul_assoc,b,cmat.mul_id_left n _ i j hi,cmat.mul_id_right n _ i j hj] at a
+      exact a
+    · have no : ¬ S (v s)
+        intro yes; have h := H.inv_mem _ (G.inv_lt s hs) yes
+        rw [FinGroup.inv_inv N e m v G s hs] at h; exact ok h
+      rw [if_neg ok,if_neg no]; unfold cmat.adj; ring
+  · intro s hs mem t ht i hi j hj; unfold galg.extend_action
+    by_cases ok : S t
+    · rw [if_pos mem,if_pos ok,if_pos (H.mul_mem t ht s hs ok mem)]; exact mul t ht ok s hs mem i hi j hj
+    · have no : ¬ S (m t s)
+        intro yes
+        have h := H.mul_mem _ (G.mul_lt t ht s hs) _ (G.inv_lt s hs) yes (H.inv_mem s hs mem)
+        rw [G.mul_assoc t ht s hs _ (G.inv_lt s hs),G.mul_inv s hs,G.mul_one t ht] at h
+        exact ok h
+      rw [if_pos mem,if_neg ok,if_neg no]; unfold cmat.mul
+      symm; apply csum.zero_of_all_zero; intro k hk; ring

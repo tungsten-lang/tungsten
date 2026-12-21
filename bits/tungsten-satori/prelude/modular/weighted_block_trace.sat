@@ -1,0 +1,70 @@
+-- The zero weights on the prefix remove its trace and
+-- do not constrain the off-diagonal blocks of the argument.
+import modular.weighted_similarity_trace
+
++ dsnear.int_diag.split (d : ℕ) (w : ℕ → ℤ) :
+    dsnear.int_diag w=cmat.block_diag d (dsnear.int_diag w) (dsnear.int_diag (fun i => w (d+i)))
+  funext i; funext j; unfold cmat.block_diag dsnear.int_diag
+  by_cases a : i<d
+  · by_cases b : j<d
+    · rw [if_pos a,if_pos b]
+    rw [if_pos a,if_neg b,if_neg (by omega)]
+  rw [if_neg a]
+  by_cases b : j<d
+  · rw [if_pos b,if_neg (by omega)]
+  rw [if_neg b]
+  have g : d+(i-d)=i := by omega
+  by_cases e : i=j
+  · rw [if_pos e,if_pos (by omega),g]
+  rw [if_neg e,if_neg (by omega)]
+
++ cmat.block_diag.int_action (d n : ℕ) (w : ℕ → ℤ) (M D : ℕ → ℕ → ℂ)
+    (h : cmat.eq_on n (cmat.mul n M D) (cmat.mul n (dsnear.int_diag (fun i => w (d+i))) M)) :
+    cmat.eq_on (d+n)
+      (cmat.mul (d+n) (cmat.block_diag d cmat.id M) (cmat.block_diag d (dsnear.int_diag w) D))
+      (cmat.mul (d+n) (dsnear.int_diag w) (cmat.block_diag d cmat.id M))
+  have a : cmat.eq_on d (cmat.mul d cmat.id (dsnear.int_diag w)) (cmat.mul d (dsnear.int_diag w) cmat.id)
+    intro i hi j hj; rw [cmat.mul_id_left d _ i j hi,cmat.mul_id_right d _ i j hj]
+  have t := cmat.block_diag_eq_on d n _ _ _ _ a h
+  intro i hi j hj
+  rw [cmat.block_diag_mul d n _ _ _ _ i hi j hj,t i hi j hj]
+  have e := cmat.block_diag_mul d n (dsnear.int_diag w) cmat.id (dsnear.int_diag (fun u => w (d+u))) M i hi j hj
+  rw [←dsnear.int_diag.split] at e; exact e.symm
+
++ cmat.block_diag.int_trace (d n : ℕ) (w : ℕ → ℤ) (D X : ℕ → ℕ → ℂ) (h : ∀ i<d, w i=0) :
+    cmat.trace (d+n) (cmat.mul (d+n) (cmat.block_diag d (dsnear.int_diag w) D) X)=
+    cmat.trace n (cmat.mul n D (cmat.trailing d X))
+  have z : csum d (fun i => cmat.mul (d+n) (cmat.block_diag d (dsnear.int_diag w) D) X i i)=complex.zero
+    apply csum.zero_of_all_zero; intro i hi; unfold cmat.mul
+    apply csum.zero_of_all_zero; intro j hj; unfold cmat.block_diag; rw [if_pos hi]
+    by_cases b : j<d
+    · rw [if_pos b]; unfold dsnear.int_diag
+      rw [h i hi,int_cast_zero.real,complex.of_real_zero]
+      by_cases e : i=j
+      · rw [if_pos e]; ring
+      rw [if_neg e]; ring
+    rw [if_neg b]; ring
+  unfold cmat.trace; rw [csum.split_add,z,complex.zero_add]; apply csum.congr
+  intro i hi; rw [cmat.trailing.left]
++ bframe.operator.trace (d k : ℕ) (w : ℕ → ℤ) (U g : ℕ → ℕ → ℂ)
+    (reg : cmat.det (2*k+2) U≠complex.zero) (full : cmat.det (d+(2*k+2)) (cmat.block_diag d cmat.id U)≠complex.zero)
+    (z : ∀ i<d, w i=0) :
+    cmat.trace (d+(2*k+2)) (cmat.mul (d+(2*k+2)) (dsnear.int_diag w)
+      (dsnear.mat_sub (cmat.in_basis (d+(2*k+2)) (cmat.block_diag d cmat.id U) g) cmat.id))=
+    cmat.trace (2*k+2) (cmat.mul (2*k+2) (bframe.operator k (fun j => w (d+j)) U) (bframe.shift d g))
+  have h := bframe.operator.action k (fun j => w (d+j)) U reg
+  have e := cmat.block_diag.int_action d (2*k+2) w U _ h
+  rw [cmat.in_basis.weighted_shift (d+(2*k+2)) _ g _ _ full e,cmat.block_diag.int_trace d (2*k+2) w _ _ z]
+  unfold bframe.shift; trivial
+
+-> bframe.head_weight (d : ℕ) (a : ℤ) (i : ℕ) : ℤ := if i=d then a else 0
+
++ bframe.head_weight.trace (d : ℕ) (a : ℤ) (X : ℕ → ℕ → ℂ) :
+    cmat.trace (d+1) (cmat.mul (d+1) (dsnear.int_diag (bframe.head_weight d a)) X)=
+    complex.mul (complex.of_real (a : ℝ)) (X d d)
+  have eq := csum.single (d+1) d (fun i => complex.mul (complex.of_real (a : ℝ)) (X i i)) (by omega)
+  rw [dsnear.int_diag.real,←eq]; unfold cmat.trace
+  apply csum.congr; intro i hi; rw [cmat.diag_real.apply (d+1) _ _ i i hi]; unfold bframe.head_weight
+  by_cases e : i=d
+  · rw [if_pos e,if_pos e]
+  rw [if_neg e,if_neg e,int_cast_zero.real,complex.of_real_zero]; ring

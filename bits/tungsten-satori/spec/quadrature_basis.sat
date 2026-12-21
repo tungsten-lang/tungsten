@@ -1,0 +1,5 @@
+import modular.quadrature_basis
+
+#axioms amp.cross.first
+#axioms amp.cross.second
+#axioms amp.orthogonal.change

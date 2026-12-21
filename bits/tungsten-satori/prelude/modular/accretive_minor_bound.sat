@@ -1,0 +1,64 @@
+-- Uniformly nonzero weight minors on a compact conjugacy orbit.
+import modular.compact_test_minimum
+
++ cmat.compact.regular (n : ℕ) (s : ℕ → ℝ) (U : Mat n n) (k : cmat.in_max_compact n s U) :
+    cmat.det n U≠complex.zero
+  intro e; have a := cmat.det_unitary_norm_sq n U k.2.1
+  rw [e] at a; unfold complex.norm_sq at a; simp at a
+
++ hmat.product.nonzero (x y : ℂ) (a : x≠complex.zero) (b : y≠complex.zero) :
+    complex.mul x y≠complex.zero
+  intro e
+  have v : complex.mul (complex.inv x) (complex.mul x y)=y
+    rw [←complex.mul_assoc,complex.inv_mul_cancel x a]; ring
+  rw [e,complex.mul_zero] at v; exact b v.symm
+
++ hmat.weight_minors.accretive (n : ℕ) (w : ℕ → ℤ) (X : Mat n n) (a : cmat.is_accretive n X) :
+    hmat.weight_minors n w X≠complex.zero
+  have d := cmat.is_accretive_det_ne_zero n X a
+  have ne : ∀ k, hmat.czpow (cmat.det n X) k≠complex.zero
+    intro k; unfold hmat.czpow; by_cases u : 0≤k
+    · rw [if_pos u]; exact hmat.cpow_nat_ne_zero _ d _
+    rw [if_neg u]; exact complex.inv_ne_zero _ (hmat.cpow_nat_ne_zero (cmat.det n X) d (nat_of_int (-k)))
+  unfold hmat.weight_minors; by_cases h : n=0
+  · rw [if_pos h]; exact complex.one_ne_zero
+  rw [if_neg h]; unfold hmat.weight_minors_bounds
+  apply hmat.product.nonzero _ _ (ne (hmat.int_min_of n w))
+  apply cprod_c.ne_zero; intro i hi; exact cmat.is_accretive_principal_minor_ne_zero n X a _
+
++ cmat.compact.accretive (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (X : Mat n n) (a : cmat.is_accretive n X) :
+    ∃ r : ℝ, 0<r ∧ ∀ x, cmat.in_max_compact n s x →
+      r≤complex.abs (hmat.weight_minors n w (cmat.mul n (cmat.mul n (cmat.adj x) X) x))
+  apply cmat.compact.minimum n s _ (cmat.compact.conjugate n s w X)
+  intro x k
+  exact hmat.weight_minors.accretive n w _ (cmat.is_accretive_conj_mul n X x a (cmat.compact.regular n s x k))
+
++ cmat.compact.left_weight (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (A : Mat n n) (a : cmat.det n A≠complex.zero) :
+    ctest (cmat.in_max_compact n s) (cmat.dist n) (fun x => hmat.weight_minors n w (cmat.mul n A x))
+  have nn := cmat.dist.nn n s
+  have u : ctest.matrix (cmat.in_max_compact n s) (cmat.dist n) n (fun x => x)
+    intro i hi j hj; exact cmat.compact.entry n s i j hi hj
+  have v : ctest.matrix (cmat.in_max_compact n s) (cmat.dist n) n (fun _ => A)
+    intro i hi j hj; exact ctest.const _ _ nn _
+  have m := ctest.matrix.mul _ _ nn n _ _ v u
+  have det : ctest (cmat.in_max_compact n s) (cmat.dist n) (fun x => cmat.det n (cmat.mul n A x))
+    apply ctest.det _ _ nn n (fun x => cmat.mul n A x); exact m
+  have ne : ∀ x, cmat.in_max_compact n s x → cmat.det n (cmat.mul n A x)≠complex.zero
+    intro x hx; rw [cmat.det_mul]; exact hmat.product.nonzero _ _ a (cmat.compact.regular n s x hx)
+  obtain ⟨r,p,b⟩ := cmat.compact.minimum n s _ det ne
+  exact ctest.matrix.weight _ _ nn n _ m w (ctest.power _ _ nn _ det r p b (hmat.int_min_of n w))
+
++ dsnear.accretive.test (n : ℕ) (s : ℕ → ℝ) (w μ : ℕ → ℤ) (A X : Mat n n)
+    (a : cmat.det n A≠complex.zero) (h : cmat.is_accretive n X) :
+    ctest (cmat.in_max_compact n s) (cmat.dist n) (dsnear.polar.term n w μ A X)
+  have nn := cmat.dist.nn n s
+  have u : ctest.matrix (cmat.in_max_compact n s) (cmat.dist n) n (fun x => x)
+    intro i hi j hj; exact cmat.compact.entry n s i j hi hj
+  have L := cmat.compact.left_weight n s w A a
+  have R := cmat.compact.unit_weight n s w _ u (fun x hx => hx.2.1)
+  have d := cmat.compact.conjugate n s (fun i => -μ i) X
+  obtain ⟨r,p,b⟩ := cmat.compact.accretive n s (fun i => -μ i) X h
+  have t := ctest.inv _ _ nn _ d r p b
+  have c := ctest.mul _ _ _ _ (ctest.mul _ _ _ _ L (ctest.conj _ _ _ R)) t
+  apply ctest.congr _ _ _ _ c
+  intro x hx; unfold dsnear.polar.term complex.div; trivial

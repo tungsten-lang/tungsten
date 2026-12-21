@@ -1,0 +1,58 @@
+-- Inversion of an intertwining law on finite oscillator tests.
+import modular.finite_column_actions
+
++ cwct.source.inverse (a b : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) :
+    ccpa.ginv (cwct.source a b g)=cwct.source a b (ccpa.ginv g)
+  unfold cwct.source; rw [cwct.blocks.inverse,cwct.columns.inverse]
+
++ cwct.middle.inverse (a b : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) :
+    ccpa.ginv (cwct.middle a b g)=cwct.middle a b (ccpa.ginv g)
+  unfold cwct.middle; rw [←cwct.rows.inverse,←cwct.columns.inverse]
+  funext w; rw [ccpa.ginv_eq]; unfold cwct.blocks
+  rw [cmat.block_diag_adj,ccpa.ginv_eq,ccpa.ginv_eq]
+
++ cwfc.normalized.undo (N0 d s n : ℕ) (par : cm_params N0 d) (G : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (ok : cwct.ok d (cm_N1 N0 s) n G) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) n f)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) n x) :
+    cwfc.normalized N0 d s n G (cwfc.normalized N0 d s n (ccpa.ginv G) f) x=f x
+  have inv := cwct.ok.inverse d _ n (ctf.field_ok_of_params N0 d s par) _ ok
+  rw [cwfc.normalized.product N0 d s n par _ G (fun _ => cmat.id) inv ok (chwp.one_ok N0 d s n par) (ccpa.ginv_left n G ok.1) f hf x rx,cwfc.normalized.id N0 d s n par f hf x rx]
+
++ cwfc.relative.inverse (N0 d s m k : ℕ) (par : cm_params N0 d) (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (resp : cwfc.response d (cm_N1 N0 s) m k F)
+    (G g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (big : cwct.ok d (cm_N1 N0 s) m G) (small : cwct.ok d (cm_N1 N0 s) k g)
+    (a : ℂ) (h : cwfc.relative N0 d s m k F G g a) :
+    cwfc.relative N0 d s m k F (ccpa.ginv G) (ccpa.ginv g) (complex.inv a)
+  intro f hf y ry
+  have field := ctf.field_ok_of_params N0 d s par
+  have inv := cwct.ok.inverse d _ m field G big
+  have iv := cwct.ok.inverse d _ k field g small
+  have nz := cwfc.relative.ne N0 d s m k par F resp G g big a h
+  have q := (cwfc.normalized.op N0 d s m par _ inv).fin _ hf
+  have p := (cwfc.normalized.op N0 d s m par _ big).fin _ q
+  have t := (cwfc.normalized.op N0 d s k par _ small).fin _ (resp.fin _ q)
+  have op := cwfc.normalized.op N0 d s k par _ iv
+  have eq : ∀ z, csdr.rep_pt d (cm_N1 N0 s) k z → F f z=complex.mul a (cwfc.normalized N0 d s k g (F (cwfc.normalized N0 d s m (ccpa.ginv G) f)) z)
+    intro z rz
+    have step := resp.congr _ _ p hf (cwfc.normalized.undo N0 d s m par G big f hf) z rz
+    have a1 := h _ q z rz
+    rw [step] at a1; exact a1
+  have r := op.congr _ _ (resp.fin f hf) eq y ry
+  have u := cwfc.normalized.undo N0 d s k par _ iv _ (resp.fin _ q) y ry
+  rw [cwun.ginv_ginv] at u
+  rw [r,op.smul a _ t y ry,u,←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul]
+
++ cwfc.relative.weighted_inverse (N0 d s m k : ℕ) (par : cm_params N0 d) (F : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (resp : cwfc.response d (cm_N1 N0 s) m k F)
+    (G g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (big : cwct.ok d (cm_N1 N0 s) m G) (small : cwct.ok d (cm_N1 N0 s) k g)
+    (a : ℂ) (h : cwfc.relative N0 d s m k F G g a)
+    (u v : ℂ) (eq : complex.mul u a=v)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d (cm_N1 N0 s) m f) (y : ((ℂ → ℝ) → ℕ → ℂ)) (ry : csdr.rep_pt d (cm_N1 N0 s) k y) :
+    complex.mul (complex.inv u) (F (cwfc.normalized N0 d s m (ccpa.ginv G) f) y)=
+    complex.mul (complex.inv v) (cwfc.normalized N0 d s k (ccpa.ginv g) (F f) y)
+  have t := cwfc.relative.inverse N0 d s m k par F resp G g big small a h f hf y ry
+  have nz := cwfc.relative.ne N0 d s m k par F resp G g big a h
+  rw [←eq,t,←complex.mul_assoc]
+  by_cases z : u=complex.zero
+  · rw [z,complex.zero_mul,complex.inv_zero,complex.zero_mul]
+  rw [complex.inv_mul u a z nz]

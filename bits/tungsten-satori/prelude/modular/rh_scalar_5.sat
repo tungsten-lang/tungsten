@@ -1,0 +1,49 @@
+import modular.rh_scalar_4
+
++ cwsc.term_proj (N0 d s n D : ℕ) (hP : cm_params N0 d) (hD : 1 ≤ D) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hcl : ∀ i < n, ∀ k < n, cm_adelic.clears D (fun w => ccpa.ginv g w i k)) (L : ℕ) (gam : ℕ → ℕ → ℂ)
+    (hgam : ctd.rep_system (ctd.lattice d (cm_N1 N0 s) n) (ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den D)) L gam)
+    (c : ℂ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (k : ℕ) (hk : csdr.rep_pt d (cm_N1 N0 s) n (u k)) (y : ℕ → ℂ) :
+    complex.mul (cwte.shifted d (cm_N1 N0 s) n (cwte.ocoef d (cm_N1 N0 s) n g c u (cm_adelic.vacuum d (cm_N1 N0 s) n)) u k y) (csum L (fun j => ctd.rat_phase d (cm_N1 N0 s) n (gam j) (fun i => complex.neg (cwte.approx d (cm_N1 N0 s) n (u k) i)))) =
+      (if cwop.equiv n g (fun _ _ => complex.zero) (u k) then complex.mul (complex.of_real ((L : ℕ) : ℝ)) (complex.mul c (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y)) else complex.zero)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have sp := cwte.approx_spec N0 d s n hP (u k) hk
+  unfold cwte.is_approx at sp
+  have Lg := ctd.lattice_subgroup d (cm_N1 N0 s) n hF
+  have nn : (fun i => complex.neg ((fun i => complex.neg (cwte.approx d (cm_N1 N0 s) n (u k) i)) i)) = cwte.approx d (cm_N1 N0 s) n (u k)
+    funext i
+    ring
+  by_cases ig : cm_adelic.integral_at cfin_place n (clus.mv n g (u k))
+  · have ht := cwsc.approx_inv N0 d s n D hP g unit hcl (u k) hk ig
+    rw [cwsc.char_sum N0 d s n D hP hD L gam hgam _ ht]
+    by_cases hl : ctd.lattice d (cm_N1 N0 s) n (fun i => complex.neg (cwte.approx d (cm_N1 N0 s) n (u k) i))
+    · have hl2 := Lg.neg _ hl
+      rw [nn] at hl2
+      have iw : cm_adelic.integral_at cfin_place n (cm_adelic.diagonal d (cm_N1 N0 s) (cwte.approx d (cm_N1 N0 s) n (u k))) := ctd.lattice_integral d (cm_N1 N0 s) n _ hl2
+      have iu := cwsc.int_of_near n _ (u k) iw (cwop.near_symm n (u k) _ sp.2)
+      have e : cwop.equiv n g (fun _ _ => complex.zero) (u k) := (cwop.equiv_zero n g (u k)).mpr ⟨iu, ig⟩
+      rw [if_pos hl, if_pos e, cwsc.shifted_zero N0 d s n hP g unit c u k hk e y]
+      ring
+    · have ne : ¬ cwop.equiv n g (fun _ _ => complex.zero) (u k)
+        intro e
+        apply hl
+        have ii := (cwop.equiv_zero n g (u k)).mp e
+        have iw := cwsc.int_of_near n (u k) _ ii.1 sp.2
+        have hl3 := ctd.lattice_of_integral d (cm_N1 N0 s) n _ sp.1 iw
+        exact Lg.neg _ hl3
+      rw [if_neg hl, if_neg ne, complex.mul_zero]
+  · have ne : ¬ cwop.equiv n g (fun _ _ => complex.zero) (u k)
+      intro e
+      exact ig ((cwop.equiv_zero n g (u k)).mp e).2
+    rw [if_neg ne, cwte.shifted_def, cwte.coef_def, cwte.ocoef_def, cm_adelic.vacuum_eq d (cm_N1 N0 s) n (clus.mv n g (u k)), if_neg ig]
+    ring
+
++ cwsc.csum_pull (L : ℕ) (A B : ℂ) (P : ℕ → ℂ) :
+    csum L (fun j => complex.mul A (complex.mul (P j) B)) = complex.mul (complex.mul A B) (csum L P)
+  rw [← csum.scale_left]
+  apply csum.congr
+  intro j hj
+  ring
+
+-- THE VACUUM PROJECTION: ∑_(j<L) S_(γ_j) Θ_(ω(g) vac) = L · c · Θ_vac, for every left-unitary represented g, every normalising
+-- scalar c, every source system of (g, vac), D a denominator of g⁻¹ and γ_j representatives of 𝔞₀ⁿ / D𝔞₀ⁿ.

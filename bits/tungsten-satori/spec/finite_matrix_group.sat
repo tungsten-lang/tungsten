@@ -1,0 +1,8 @@
+import modular.finite_matrix_group
+
+#axioms fgl.cut.eq
+#axioms fgl.cut.ext
+#axioms fgl.cut.in
+#axioms fgl.mul.eq
+#axioms fgl.mul.cut
+#axioms fgl.laws

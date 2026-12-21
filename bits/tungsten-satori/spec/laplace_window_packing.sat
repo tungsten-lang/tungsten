@@ -1,0 +1,7 @@
+import modular.laplace_window_packing
+
+#axioms RuleChart.mutual
+#axioms LaplacePair.geometry.dim
+#axioms LaplacePair.geometry.translate
+#axioms LaplacePair.geometry.inner_pack
+#axioms LaplacePair.geometry.window_pack

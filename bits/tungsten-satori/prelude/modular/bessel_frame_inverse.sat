@@ -1,0 +1,65 @@
+-- The form fixes column zero and reverses the string.
+-- Its inverse replaces the middle weight by its reciprocal.
+import modular.bessel_completed_columns
+
+-> bframe.reverse (k i : ℕ) : ℕ := if i=0 then 0 else 2*k+2-i
+
++ bframe.reverse.spec (k i : ℕ) (hi : i<2*k+2) :
+    bframe.reverse k i<2*k+2 ∧ bframe.reverse k (bframe.reverse k i)=i ∧
+      (bframe.reverse k i=k+1 ↔ i=k+1)
+  unfold bframe.reverse; by_cases a : i=0
+  · simp only [if_pos a]; refine ⟨by omega,by omega,?_⟩; constructor <;> intro u <;> omega
+  have b : 2*k+2-i≠0 := by omega
+  simp only [if_neg a,if_neg b]
+  refine ⟨by omega,by omega,?_⟩; constructor <;> intro u <;> omega
+
++ bframe.form.row (k : ℕ) (N : ℂ) (i j : ℕ) (hi : i<2*k+2) (hj : j<2*k+2) :
+    bframe.form k N i j=if j=bframe.reverse k i then (if i=k+1 then complex.neg N else complex.one) else complex.zero
+  unfold bframe.form bframe.reverse
+  by_cases a : i=0
+  · rw [if_pos a]; by_cases e : j=0
+    · rw [if_pos e,if_pos (by omega),if_neg (by omega)]
+    rw [if_neg e,if_neg (by omega),if_neg (by omega)]
+  rw [if_neg a,if_neg (by omega)]
+  by_cases b : i+j=2*k+2
+  · rw [if_pos b,if_pos (by omega)]
+  rw [if_neg b,if_neg (by omega)]
+
++ bframe.form.mul (k : ℕ) (N : ℂ) (V : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i<2*k+2) :
+    cmat.mul (2*k+2) (bframe.form k N) V i j=
+      complex.mul (if i=k+1 then complex.neg N else complex.one) (V (bframe.reverse k i) j)
+  have a := (bframe.reverse.spec k i hi).1
+  have e := csum.single (2*k+2) (bframe.reverse k i) (fun r => complex.mul (if i=k+1 then complex.neg N else complex.one) (V r j)) a
+  unfold cmat.mul; rw [←e]; apply csum.congr
+  intro r hr; rw [bframe.form.row k N i r hi hr]
+  by_cases p : r=bframe.reverse k i
+  · rw [if_pos p,if_pos p]
+  rw [if_neg p,if_neg p]; ring
+
++ bframe.form.inverse (k : ℕ) (N : ℂ) (nz : N≠complex.zero) :
+    cmat.eq_on (2*k+2) (cmat.mul (2*k+2) (bframe.form k N) (bframe.form k (complex.inv N))) cmat.id
+  intro i hi j hj
+  obtain ⟨b,e,d⟩ := bframe.reverse.spec k i hi
+  rw [bframe.form.mul k N _ i j hi,bframe.form.row k _ _ j b hj,e]
+  unfold cmat.id; by_cases a : j=i
+  · rw [if_pos a,if_pos a.symm]
+    by_cases p : i=k+1
+    · rw [if_pos p,if_pos (d.mpr p)]
+      have u : complex.mul (complex.neg N) (complex.neg (complex.inv N))=complex.mul N (complex.inv N) := by ring
+      rw [u,complex.mul_inv_cancel N nz]
+    have q : bframe.reverse k i≠k+1 := by intro h; exact p (d.mp h)
+    rw [if_neg p,if_neg q]; ring
+  rw [if_neg a,if_neg (by omega)]; ring
+
++ bframe.form.regular (k : ℕ) (N : ℂ) (nz : N≠complex.zero) :
+    cmat.det (2*k+2) (bframe.form k N)≠complex.zero
+  have a := bframe.form.inverse k N nz
+  have e := cmat.det_congr (2*k+2) (cmat.mul (2*k+2) (bframe.form k N) (bframe.form k (complex.inv N))) cmat.id a
+  intro g; rw [cmat.det_mul,g,complex.zero_mul,cmat.det_id] at e; exact complex.one_ne_zero e.symm
+
++ bframe.regular (k : ℕ) (N : ℂ) (U : ℕ → ℕ → ℂ) (nz : N≠complex.zero)
+    (g : cmat.eq_on (2*k+2) (bframe.inner k U U) (bframe.form k N)) :
+    cmat.det (2*k+2) U≠complex.zero
+  have e := cmat.det_congr (2*k+2) (bframe.inner k U U) (bframe.form k N) g
+  intro h; apply bframe.form.regular k N nz; rw [←e]
+  unfold bframe.inner cmat.cross_gram; rw [cmat.det_mul,h,complex.mul_zero]

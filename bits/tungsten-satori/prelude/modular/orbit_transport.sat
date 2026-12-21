@@ -1,0 +1,81 @@
+-- Orbit representatives for actions on normalized inputs. Unused
+-- matrix entries need not have been cleared in the original tuple.
+import modular.class_orbit_cutoff
+import analysis.landau_gauss_hecke
+
+prop_structure amp.reversible (U : α → Prop) (one : α) (mul : α → α → α) (pull : α → β → β) :=
+  id : U one
+  closed : ∀ a b, U a → U b → U (mul a b)
+  act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y)
+  before : ∀ a, U a → ∀ y, pull a (pull one y)=pull a y
+  after : ∀ a, U a → ∀ y, pull one (pull a y)=pull a y
+  reverse : ∀ a, U a → ∃ b, U b ∧ ∀ y, pull b (pull a y)=pull one y
+
+-> amp.origin (U : α → Prop) (pull : α → β → β) (y : β) : β :=
+  choice (amp.orbit U pull y)
+
++ amp.origin.same (U : α → Prop) (one : α) (mul : α → α → α) (pull : α → β → β)
+    (h : amp.reversible U one mul pull) (a : α) (ha : U a) (y : β) :
+    amp.origin U pull (pull a y)=amp.origin U pull y
+  have e : amp.orbit U pull (pull a y)=amp.orbit U pull y
+    funext z; constructor
+    · intro p; obtain ⟨b,hb,q⟩ := p
+      exact ⟨mul a b,h.closed a b ha hb,by rw [h.act a b ha hb,q]⟩
+    intro p; obtain ⟨b,hb,q⟩ := p; obtain ⟨c,hc,r⟩ := h.reverse a ha
+    exact ⟨mul c b,h.closed c b hc hb,by rw [h.act c b hc hb,r,h.before b hb,q]⟩
+  unfold amp.origin; rw [e]
+
+-> amp.route (U : α → Prop) (one : α) (pull : α → β → β) (y : β) : α :=
+  choice (fun a => U a ∧ pull a (amp.origin U pull y)=pull one y)
+
++ amp.route.spec (U : α → Prop) (one : α) (mul : α → α → α) (pull : α → β → β)
+    (h : amp.reversible U one mul pull) (y : β) :
+    U (amp.route U one pull y) ∧ pull (amp.route U one pull y) (amp.origin U pull y)=pull one y
+  have hit : amp.orbit U pull y (amp.origin U pull y)
+    have q : ∃ z, amp.orbit U pull y z := ⟨pull one y,one,h.id,by rfl⟩
+    unfold amp.origin; exact choice.spec (amp.orbit U pull y) q
+  obtain ⟨a,ha,eq⟩ := hit
+  obtain ⟨b,hb,rev⟩ := h.reverse a ha
+  unfold amp.route
+  have q : ∃ u, U u ∧ pull u (amp.origin U pull y)=pull one y := ⟨b,hb,by rw [←eq,rev]⟩
+  exact choice.spec _ q
+
+-- Keep a vector exactly when its translates agree for every pair of
+-- paths to the same point. This handles stabilizers on singular orbits.
+-> amp.consistent (U : α → Prop) (pull : α → β → β) (m : ℕ) (R : α → ℕ → ℕ → ℂ) (Z : β → ℕ → ℂ) (z : β) : Prop :=
+  ∀ a b, U a → U b → pull a z=pull b z → ∀ i<m, cmat.apply m (R a) (Z z) i=cmat.apply m (R b) (Z z) i
+
+-> amp.extend (U : α → Prop) (one : α) (pull : α → β → β) (m : ℕ) (R : α → ℕ → ℕ → ℂ)
+    (Z : β → ℕ → ℂ) (y : β) : ℕ → ℂ :=
+  if amp.consistent U pull m R Z (amp.origin U pull y)
+  then cmat.apply m (R (amp.route U one pull y)) (Z (amp.origin U pull y)) else (fun _ => complex.zero)
+
++ amp.extend.recover (U : α → Prop) (one : α) (mul : α → α → α) (pull : α → β → β)
+    (h : amp.reversible U one mul pull) (m : ℕ) (R : α → ℕ → ℕ → ℂ) (Z : β → ℕ → ℂ)
+    (cov : ∀ a, U a → ∀ y, ∀ i<m, Z (pull a y) i=cmat.apply m (R a) (Z y) i)
+    (y : β) (i : ℕ) (hi : i<m) : amp.extend U one pull m R Z y i=Z (pull one y) i
+  have ok : ∀ z, amp.consistent U pull m R Z z
+    intro z a b ha hb eq j hj; rw [←cov a ha z j hj,←cov b hb z j hj,eq]
+  obtain ⟨ha,e⟩ := amp.route.spec U one mul pull h y
+  unfold amp.extend; rw [if_pos (ok (amp.origin U pull y)),←cov _ ha _ i hi,e]
+
++ amp.extend.law (U : α → Prop) (one : α) (mul : α → α → α) (pull : α → β → β)
+    (h : amp.reversible U one mul pull) (m : ℕ) (R : α → ℕ → ℕ → ℂ)
+    (anti : ∀ a b, U a → U b → cmat.eq_on m (R (mul a b)) (cmat.mul m (R b) (R a)))
+    (Z : β → ℕ → ℂ) (a : α) (ha : U a) (y : β) (i : ℕ) (hi : i<m) :
+    amp.extend U one pull m R Z (pull a y) i=cmat.apply m (R a) (amp.extend U one pull m R Z y) i
+  have eq := amp.origin.same U one mul pull h a ha y
+  obtain ⟨hb,eb⟩ := amp.route.spec U one mul pull h y
+  obtain ⟨hc,ec⟩ := amp.route.spec U one mul pull h (pull a y)
+  rw [eq,h.after a ha y] at ec
+  set b := amp.route U one pull y with hb0
+  set c := amp.route U one pull (pull a y) with hc0
+  set z := amp.origin U pull y with hz
+  have t : pull c z=pull (mul b a) z
+    rw [ec,h.act b a hb ha,eb,h.before a ha]
+  unfold amp.extend; rw [←hb0,←hc0,eq,←hz]
+  by_cases ok : amp.consistent U pull m R Z z
+  · rw [if_pos ok,if_pos ok,ok c (mul b a) hc (h.closed b a hb ha) t i hi,←cmat.apply_mul]
+    unfold cmat.apply; apply csum.congr; intro j hj; rw [anti b a hb ha i hi j hj]
+  rw [if_neg ok,if_neg ok]; symm
+  unfold cmat.apply; apply csum.zero_of_all_zero; intro j hj; rw [complex.mul_zero]

@@ -1,0 +1,84 @@
+-- Integral isometries for a metric close to the identity can be
+-- approximated by ordinary unitary matrices to the same precision.
+import modular.finite_unitary_patch
+import modular.finite_gram_error
+
++ frame_ring.integral_inverse (E : ℂ → Prop) (F : frame_ring.base E) (n : ℕ) (X : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (x : frame_ring.matrix E n n X) (gl : frame_ring.compact n X) :
+    ∃ L : ((ℂ → ℝ) → ℕ → ℕ → ℂ), frame_ring.matrix E n n L ∧ ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (L w) (X w)) cmat.id
+  have a := fpatch.block_data E F n X (by intro i hi j hj; exact frame_ring.entry.rep E _ (x i hi j hj))
+  have b : frame_ring.compact n (fpatch.block n X)
+    intro w fw
+    apply cmat.is_val_gl_congr w n (X w) _ _ (gl w fw)
+    intro i hi j hj; exact (fpatch.block_eq n X w i hi j hj).symm
+  refine ⟨fun w => cmat.inv n (fpatch.block n X w),?_,?_⟩
+  · intro i hi j hj; refine ⟨?_,?_,?_⟩
+    · intro w fw; exact csubfield.matrix_inv E F.field n (fpatch.block n X w) (a.mem w fw) i j
+    · intro v w fv fw same; rw [a.coherent v w fv fw same]
+    · intro w fw; obtain ⟨p,pw⟩ := fw
+      exact (cmat.is_val_gl_inv w (cpadic_place.ultrametric p w pw) n _ (b w ⟨p,pw⟩)).1 i hi j hj
+  · intro w fw i hi j hj
+    have c : ∀ k<n, X w k j=fpatch.block n X w k j
+      intro k hk; exact (fpatch.block_eq n X w k hk j hj).symm
+    rw [cmat.mul_congr_right n _ _ _ i j c]
+    obtain ⟨p,pw⟩ := fw
+    exact cmat.inv_mul_eq_id n _ (cmat.is_val_gl_det_ne_zero w (cpadic_place.ultrametric p w pw) n _ (b w ⟨p,pw⟩)) i hi j hj
+
++ frame_ring.primitive_gram (E : ℂ → Prop) (F : frame_ring.base E) (n : ℕ) (Y : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (y : frame_ring.matrix E n n Y)
+    (gram : frame_ring.compact n (frame_ring.prod n (frame_ring.star_mat Y) Y)) :
+    frame_ring.primitive E n n Y
+  have s := frame_ring.matrix.star E F n n Y y
+  obtain ⟨L,l,h⟩ := frame_ring.integral_inverse E F n (frame_ring.prod n (frame_ring.star_mat Y) Y) (frame_ring.matrix.mul E F n n n (frame_ring.star_mat Y) Y s y) gram
+  refine ⟨y,frame_ring.prod n L (frame_ring.star_mat Y),frame_ring.matrix.mul E F n n n _ _ l s,?_⟩
+  intro w fw i hi j hj; unfold frame_ring.prod; rw [cmat.mul_assoc]; exact h w fw i hi j hj
+
+-> frame_cong.near_identity (n : ℕ) (ε : ℝ) (M : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) : Prop :=
+  ∀ w, cfin_place w → ∀ i<n, ∀ j<n, w (complex.sub (cmat.id i j) (M w i j))≤ε
+
++ frame_cong.near_gl (n : ℕ) (ε : ℝ) (le : ε≤1/2) (M : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : frame_cong.near_identity n ε M) :
+    frame_ring.compact n M
+  intro w fw; obtain ⟨p,pw⟩ := fw
+  apply finlim.half.gl p w pw
+  intro i hi j hj; rw [nfapx.val_sub_comm p w pw]
+  exact le_trans.real _ _ _ (h w ⟨p,pw⟩ i hi j hj) le
+
++ frame_cong.metric_error (n : ℕ) (M Y : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ε : ℝ) (ep : 0≤ε)
+    (h : frame_cong.near_identity n ε M)
+    (a : ∀ w, cfin_place w → cmat.is_val_int w n (Y w))
+    (preserve : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (frame_ring.star_mat Y w) (cmat.mul n (M w) (Y w))) (M w)) :
+    frame_cong.near_identity n ε (frame_ring.prod n (frame_ring.star_mat Y) Y)
+  intro w fw i hi j hj
+  have b : cmat.is_val_int w n (frame_ring.star_mat Y w)
+    intro k hk l hl; exact a (cm_conj_place w) (frame_ring.at_conj w fw) l hl k hk
+  have e := frame_cong.pull n n w fw (frame_ring.star_mat Y w) (M w) (Y w) 1 ε (by norm_num) ep b (a w fw) (h w fw) i j hi hj
+  rw [preserve w fw i hi j hj,mul_one.real,one_mul.real] at e
+  have t := h w fw i hi j hj
+  obtain ⟨p,pw⟩ := fw
+  have m := nfres.sub_le p w pw _ _ ε t e
+  have sub : ∀ x y z, complex.sub (complex.sub x y) (complex.sub z y)=complex.sub x z := by intro x y z; ring
+  rw [sub] at m; exact m
+
++ frame_cong.metric_transport (N0 d s : ℕ) (par : cm_params N0 d) (n : ℕ) (M Y : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ε : ℝ) (ep : 0≤ε)
+    (h : frame_cong.near_identity n ε M)
+    (a : ∀ w, cfin_place w → cmat.is_val_int w n (Y w))
+    (preserve : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (frame_ring.star_mat Y w) (cmat.mul n (M w) (Y w))) (M w))
+    (le : ε≤1/2) (rep : fher.rep (cm_field d (cm_N1 N0 s)) n n Y) :
+    ∃ U : ((ℂ → ℝ) → ℕ → ℕ → ℂ), frame_ring.isometry (cm_field d (cm_N1 N0 s)) n U ∧ frame_cong.agree n n ε U Y
+  have F := frame_ring.cm N0 d s par
+  have close := frame_cong.metric_error n M Y ε ep h a preserve
+  have gl := frame_cong.near_gl n ε le _ close
+  have y : frame_ring.matrix (cm_field d (cm_N1 N0 s)) n n Y
+    intro i hi j hj; exact frame_ring.entry.of_rep _ _ (rep i hi j hj) (by intro w fw; exact a w fw i hi j hj)
+  have py := frame_ring.primitive_gram _ F n Y y gl
+  have id := (frame_ring.isometry.id _ F n).mat
+  have px : frame_ring.primitive (cm_field d (cm_N1 N0 s)) n n (fun w => cmat.id)
+    refine ⟨id,fun w => cmat.id,id,?_⟩; intro w fw i hi j hj; exact cmat.mul_id_left n _ i j hi
+  have gram : frame_cong.gram n n ε (fun w => cmat.id) Y
+    intro w fw i hi j hj
+    have eq : frame_reflect.inner n (fun w => cmat.id) (fun w => cmat.id) i j w=cmat.id i j := cwct.id_unitary n i hi j hj
+    rw [eq]; exact close w fw i hi j hj
+  obtain ⟨U,u,e⟩ := frame_cong.witt N0 d s par n n _ Y px py ε ep (by linarith) gram
+  refine ⟨U,u,?_⟩; intro w fw i hi j hj
+  have val := e w fw i hi j hj
+  unfold frame_ring.prod at val; rw [cmat.mul_id_right n _ i j hj] at val; exact val

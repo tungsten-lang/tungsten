@@ -1,0 +1,85 @@
+-- Integrate translated scalar coefficients against a vector-valued
+-- response. Only the tested right translations need to be invariant.
+import modular.bessel_graph_action
+import modular.rotated_quadrature
+import modular.tensor_vector_action
+
+structure BesselGraphSum :=
+  (n : ℕ)
+  (m : ℕ)
+  (sample : ℕ → AmpRule (ℕ → ℕ → ℂ))
+  (response : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+  (v : ℕ → ℂ)
+  (kernel : (ℕ → ℕ → ℂ) → ℂ)
+
+-> BesselGraphSum.term (G : BesselGraphSum) (Y S : ℕ → ℕ → ℂ) (i : ℕ) : ℂ :=
+  complex.mul (G.kernel (cmat.mul G.n S Y)) (cmat.apply G.m (G.response S) G.v i)
+
+-> BesselGraphSum.integral (G : BesselGraphSum) (F : (ℕ → ℕ → ℂ) → ℕ → ℂ) (i t : ℕ) : ℂ :=
+  csum (G.sample t).size (fun l => complex.mul ((G.sample t).weight l) (F ((G.sample t).point l) i))
+
+-> BesselGraphSum.stable (G : BesselGraphSum) (A : ℕ → ℕ → ℂ) : Prop :=
+  ∀ Y, ∀ i<G.m, ctends_to (fun t => complex.sub
+    (G.integral (G.term Y) i t)
+    (G.integral (fun S => G.term Y (cmat.mul G.n S A)) i t)) complex.zero
+
+-> BesselGraphSum.field (G : BesselGraphSum) (L : (ℕ → ℂ) → ℂ) (Y : ℕ → ℕ → ℂ) (i : ℕ) : ℂ :=
+  L (G.integral (G.term Y) i)
+
++ BesselGraphSum.field.limit (G : BesselGraphSum) (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L)
+    (Y : ℕ → ℕ → ℂ) (i : ℕ) (z : ℂ) (lim : ctends_to (G.integral (G.term Y) i) z) :
+    G.field L Y i=z
+  exact h.1 _ _ lim
+
++ BesselGraphSum.term.shift (G : BesselGraphSum) (ext : ∀ A B, cmat.eq_on G.n A B → G.kernel A=G.kernel B)
+    (A S Y W : ℕ → ℕ → ℂ) (back : cmat.eq_on G.n (cmat.mul G.n A W) Y)
+    (prod : cmat.eq_on G.m (G.response (cmat.mul G.n S A)) (cmat.mul G.m (G.response A) (G.response S)))
+    (i : ℕ) (hi : i<G.m) :
+    G.term W (cmat.mul G.n S A) i=cmat.apply G.m (G.response A) (G.term Y S) i
+  have eq : cmat.eq_on G.n (cmat.mul G.n (cmat.mul G.n S A) W) (cmat.mul G.n S Y)
+    intro a ha b hb; rw [cmat.mul_assoc]
+    apply cmat.mul_congr_right; intro j hj; exact back j hj b hb
+  have value := cmat.apply_of_agree G.m _ _ G.v G.v i (prod i hi) (fun j hj => by rfl)
+  have term : G.term Y S=(fun j => complex.mul (G.kernel (cmat.mul G.n S Y)) (cmat.apply G.m (G.response S) G.v j))
+    funext j; unfold BesselGraphSum.term; trivial
+  rw [term,cmat.apply_scaled_vector]
+  unfold BesselGraphSum.term; rw [ext _ _ eq,value,cmat.apply_mul_rect]
+
++ BesselGraphSum.integral.action (G : BesselGraphSum) (F H : (ℕ → ℕ → ℂ) → ℕ → ℂ)
+    (A : ℕ → ℕ → ℂ) (t : ℕ)
+    (law : ∀ l<(G.sample t).size, ∀ i<G.m, H ((G.sample t).point l) i=cmat.apply G.m A (F ((G.sample t).point l)) i)
+    (i : ℕ) (hi : i<G.m) :
+    G.integral H i t=csum G.m (fun j => complex.mul (A i j) (G.integral F j t))
+  unfold BesselGraphSum.integral
+  have move : ∀ j, complex.mul (A i j) (csum (G.sample t).size (fun l => complex.mul ((G.sample t).weight l) (F ((G.sample t).point l) j)))=
+      csum (G.sample t).size (fun l => complex.mul (A i j) (complex.mul ((G.sample t).weight l) (F ((G.sample t).point l) j)))
+    intro j; rw [csum.scale_left]
+  simp only [move]; rw [csum.swap]
+  apply csum.congr; intro l hl; rw [law l hl i hi]; unfold cmat.apply
+  rw [←csum.scale_left]; apply csum.congr; intro j hj; ring
+
++ BesselGraphSum.field.transform (G : BesselGraphSum) (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L)
+    (ext : ∀ A B, cmat.eq_on G.n A B → G.kernel A=G.kernel B)
+    (A : ℕ → ℕ → ℂ) (stable : G.stable A)
+    (prod : ∀ t, ∀ l<(G.sample t).size, let S := (G.sample t).point l in
+      cmat.eq_on G.m (G.response (cmat.mul G.n S A)) (cmat.mul G.m (G.response A) (G.response S)))
+    (Y W : ℕ → ℕ → ℂ) (back : cmat.eq_on G.n (cmat.mul G.n A W) Y) (i : ℕ) (hi : i<G.m) :
+    G.field L W i=cmat.apply G.m (G.response A) (G.field L Y) i
+  set H := fun S => G.term W (cmat.mul G.n S A) with hH
+  have e : G.field L W i=L (G.integral H i)
+    rw [hH]; exact ltest.same L h _ _ (stable W i hi)
+  have eq : G.integral H i=(fun t => csum G.m (fun j => complex.mul (G.response A i j) (G.integral (G.term Y) j t)))
+    funext t
+    have law : ∀ l<(G.sample t).size, ∀ j<G.m, H ((G.sample t).point l) j=cmat.apply G.m (G.response A) (G.term Y ((G.sample t).point l)) j
+      intro l hl j hj; rw [hH]; exact BesselGraphSum.term.shift G ext A _ Y W back (prod t l hl) j hj
+    exact BesselGraphSum.integral.action G (G.term Y) H (G.response A) t law i hi
+  rw [e,eq,ltest.sum L h G.m (fun t j => complex.mul (G.response A i j) (G.integral (G.term Y) j t))]
+  unfold cmat.apply; apply csum.congr; intro j hj
+  have point : (fun t => G.integral (G.term Y) j t)=G.integral (G.term Y) j := by funext t; rfl
+  rw [ltest.scale L h (fun t => G.integral (G.term Y) j t) (G.response A i j),point]; rfl
+
++ BesselGraphSum.field.nonzero (G : BesselGraphSum) (Y : ℕ → ℕ → ℂ) (j : ℕ)
+    (hit : ¬ctends_to (G.integral (G.term Y) j) complex.zero) :
+    ∃ L, ltest.linear L ∧ G.field L Y j≠complex.zero
+  by_contra no; apply hit; apply ltest.detect
+  intro L h; by_contra nz; exact no ⟨L,h,nz⟩

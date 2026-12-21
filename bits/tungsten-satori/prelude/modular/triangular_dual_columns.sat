@@ -1,0 +1,31 @@
+-- A triangular cross Gram matrix supplies dual columns for
+-- a family which may itself have degenerate Gram matrix.
+import algebra.compressed_arch
+import algebra.frame_transport
+import algebra.weyl_cartan_branching
+import modular.cm_unitary_weak_approx
+
++ cmat.cross_gram.flip (N : ℕ) (H U V : ℕ → ℕ → ℂ) (h : cmat.is_hermitian N H) (i j : ℕ) :
+    cmat.cross_gram N H U V i j=complex.conj (cmat.cross_gram N H V U j i)
+  have a := cmat.adj_cross_gram N H V U h i j
+  unfold cmat.adj at a; rw [a]
+  unfold cmat.cross_gram cmat.frame_dual; rw [cmat.mul_assoc]
+
++ cmat.cross_gram.post (N m : ℕ) (H U V L : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.cross_gram N H U (cmat.mul m V L) i j=cmat.mul m (cmat.cross_gram N H U V) L i j
+  unfold cmat.cross_gram; rw [cmat.mul_rect_assoc]
+
++ cmat.cross_gram.dual (N m : ℕ) (H U V : ℕ → ℕ → ℂ)
+    (tri : cmat.is_lower_tri m (cmat.cross_gram N H U V))
+    (diag : ∀ i<m, cmat.cross_gram N H U V i i≠complex.zero) :
+    ∃ W, cmat.eq_on m (cmat.cross_gram N H U W) cmat.id
+  have d : cmat.det m (cmat.cross_gram N H U V)≠complex.zero
+    rw [cmat.det_lower_tri m _ tri]; exact cprod_c.ne_zero _ _ diag
+  refine ⟨cmat.mul m V (cmat.inv m (cmat.cross_gram N H U V)),?_⟩
+  intro i hi j hj; rw [cmat.cross_gram.post]
+  exact cmat.mul_inv_eq_id _ _ d i hi j hj
+
++ cmat.cross_gram.modify (N m : ℕ) (H U V W L : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.cross_gram N H U (cuwa.msub V (cmat.mul m W L)) i j=
+      complex.sub (cmat.cross_gram N H U V i j) (cmat.mul m (cmat.cross_gram N H U W) L i j)
+  rw [←cmat.cross_gram.post]; unfold cmat.cross_gram; rw [cuwa.mul_sub_r]

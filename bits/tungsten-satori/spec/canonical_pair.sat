@@ -1,0 +1,3 @@
+import modular.canonical_pair
+
+#axioms LaplacePair.canonical.fixed

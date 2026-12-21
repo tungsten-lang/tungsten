@@ -1,0 +1,8 @@
+import modular.poincare_row_sum
+
+#axioms cfam_sum.block
+#axioms cfam_sum.cut_kernel
+#axioms amp.cut_product.sum
+#axioms amp.fixed.eval
+#axioms amp.fixed.unfold
+#axioms amp.all_terms.split

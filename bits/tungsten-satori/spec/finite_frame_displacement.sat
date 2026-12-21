@@ -1,0 +1,7 @@
+import modular.finite_frame_displacement
+
+#axioms fher.displacement.rep
+#axioms fher.displacement.zero
+#axioms fher.displacement.recover
+#axioms fher.displacement.selected
+#axioms fher.displacement.off

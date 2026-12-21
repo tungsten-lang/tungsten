@@ -1,0 +1,305 @@
+-- The inverse-transpose action on tame Fourier coefficients, including singular frequencies.
+import modular.determinant_frequency_gauss
+import modular.determinant_plancherel
+
++ ResidueRepresentatives.det_fourier_left_character (R : ResidueRepresentatives) (d N p r : ℕ) (w : ℂ → ℝ) (c : ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N)) (pw : cpadic_place p w)
+    (cover : R.covers (cm_field d N) w) (sep : R.separated w) (scale : cm_finite_phase.is_residue_scale d N w c)
+    (psi : ℂ → ℂ) (char : cres_char (cm_field d N) w psi) (M : Mat r r)
+    (matrix : ∀ i<r, ∀ j<r, cm_field d N (M i j) ∧ w (M i j)≤1) (unit : w (cmat.det r M)=1)
+    (f g : ℕ → ℕ) (fb : ∀ t<r*r, f t<R.count) (gb : ∀ t<r*r, g t<R.count) :
+    let F := fun i j => R.rep (f (i*r+j)) in let G := fun i j => R.rep (g (i*r+j)) in
+    (∀ i<r, ∀ j<r, nfres.cong w (cmat.mul r (cmat.transpose M) G i j) (F i j)) →
+    R.det_fourier_coefficient d N r w c psi g=
+      complex.mul (psi (cmat.det r M)) (R.det_fourier_coefficient d N r w c psi f)
+  intro dual
+  set E := cm_field d N with hE; set F := fun i j => R.rep (f (i*r+j)) with hF; set G := fun i j => R.rep (g (i*r+j)) with hG
+  set B := cmat.transpose M with hB; set D := cmat.mul r B G with hD
+  set X := R.square_matrix r with hX; set Y := fun t => cmat.mul r M (X t) with hY
+  set norm := cprod_c (r*r) (fun _ => complex.inv (complex.of_real ((R.count):ℝ))) with hnorm
+  set a := cmat.det r M with ha
+  have field := cm_field.subfield d N dp d4 hn nd; rw [←hE] at field
+  have hv := cpadic_place.ultrametric p w pw
+  have mi : cmat.is_val_int w r M := by intro i ii j jj; exact (matrix i ii j jj).2
+  have ai : E a := by rw [ha]; apply csubring.det_bounded E field.1; intro i ii j jj; exact (matrix i ii j jj).1
+  have gm : ∀ i<r, ∀ j<r, E (G i j) ∧ w (G i j)≤1
+    intro i ii j jj; have b := mul_le_mul_right.nat r (i+1) r (by omega)
+    have digit := cover.integral _ (gb (i*r+j) (by nlinarith)); rw [hG]; exact ⟨digit.1,digit.2 p w pw⟩
+  have fm : ∀ i<r, ∀ j<r, E (F i j)
+    intro i ii j jj; have b := mul_le_mul_right.nat r (i+1) r (by omega)
+    rw [hF]; exact (cover.integral _ (fb (i*r+j) (by nlinarith))).1
+  have xm : ∀ t i j : ℕ, i<r → j<r → E (X t i j) ∧ w (X t i j)≤1
+    intro t i j ii jj; rw [hX]; unfold ResidueRepresentatives.square_matrix
+    have digit := cover.integral _ (frect.decode_valid R.count r r t cover.pos i ii j jj); exact ⟨digit.1,digit.2 p w pw⟩
+  have ym : ∀ t i j : ℕ, i<r → j<r → E (Y t i j) ∧ w (Y t i j)≤1
+    intro t i j ii jj; rw [hY]; constructor
+    · unfold cmat.mul; apply csubring.csum_mem E field.1; intro k kk
+      exact field.1.2.2.2.2 _ _ (matrix i ii k kk).1 (xm t k j kk jj).1
+    · exact cmat.is_val_int_mul w hv r M (X t) mi (by intro k kk l ll; exact (xm t k l kk ll).2) i ii j jj
+  have inv := ResidueRepresentatives.square_left_action R E p r w M (field := field) (pw := pw) (cover := cover) (sep := sep) (gm := matrix) (unit := by rw [←ha]; exact unit)
+  simp only [←hX,←hY] at inv
+  obtain ⟨q,move,inj⟩ := inv
+  have moved : ∀ t : ℕ, ∀ i<r, ∀ j<r, nfres.cong w (Y t i j) (X (q t) i j)
+    intro t i ii j jj; rw [hY]; exact (move t).2 i ii j jj
+  set val := fun t => cres_char.residue_value w psi (cmat.det r (X t)) with hval
+  have values : ∀ t : ℕ, val (q t)=complex.mul (psi a) (val t)
+    intro t
+    have eq := cres_char.det_residue E field.1 r p w pw psi char (Y t) (X (q t))
+      (by intro i ii j jj; exact (ym t i j ii jj).1) (by intro i ii j jj; exact (xm _ i j ii jj).1)
+      (by intro i ii j jj; exact (ym t i j ii jj).2) (by intro i ii j jj; exact (xm _ i j ii jj).2) (moved t)
+    set b := cmat.det r (X t) with hb
+    have eb : E b := by rw [hb]; apply csubring.det_bounded E field.1; intro i ii j jj; exact (xm t i j ii jj).1
+    rw [hval,←eq,hY,cmat.det_mul,←ha,←hb]
+    unfold cres_char.residue_value
+    have au : w a=1 := unit
+    rw [cpadic_place.mul p w pw,au,one_mul.real]
+    by_cases hit : w b=1
+    · rw [if_pos hit,if_pos hit]
+      exact char.2.1 a b ai eb au hit
+    · rw [if_neg hit,if_neg hit,complex.mul_zero]
+  have dual_pair : ∀ t : ℕ, cmat.frequency_pair r G (Y t)=cmat.frequency_pair r D (X t)
+    intro t; rw [cmat.frequency_pair_trace,cmat.frequency_pair_trace,hD,hY]
+    unfold cmat.trace; congr 1; apply csum.congr; intro j jj
+    rw [←cmat.mul_assoc r (cmat.transpose G) M (X t)]
+    apply cmat.mul_congr_left; intro i ii
+    rw [cmat.transpose_mul,hB]; apply cmat.mul_congr_right; intro k kk
+    exact (cmat.transpose_transpose M k i).symm
+  have phases : ∀ t : ℕ, R.square_inverse_weight d N r w c g (q t)=R.square_inverse_weight d N r w c f t
+    intro t
+    have old := ResidueRepresentatives.square_inverse_pair R d N p r w c dp d4 hn nd pw (by rw [←hE]; exact cover) scale f fb t
+    have new := ResidueRepresentatives.square_inverse_pair R d N p r w c dp d4 hn nd pw (by rw [←hE]; exact cover) scale g gb (q t)
+    simp only [←hnorm,←hF,←hG,←hX] at old new
+    rw [new,old]; congr 1
+    have near1 := cmat.frequency_pair_congr p r w pw G (Y t) (X (q t)) (by intro i ii j jj; exact (gm i ii j jj).2) (moved t)
+    have near2 := cmat.frequency_pair_congr p r w pw (X t) D F (by intro i ii j jj; exact (xm t i j ii jj).2) (by intro i ii j jj; rw [hF]; exact dual i ii j jj)
+    have swap_pair : ∀ U W : Mat r r, cmat.frequency_pair r U W=cmat.frequency_pair r W U
+      intro U W; unfold cmat.frequency_pair; apply csum.congr; intro j jj; apply csum.congr; intro i ii; ring
+    rw [←swap_pair D (X t),←swap_pair F (X t)] at near2
+    have near3 : nfres.cong w (cmat.frequency_pair r G (Y t)) (cmat.frequency_pair r F (X t)) := by rw [dual_pair]; exact near2
+    apply cm_finite_phase.residue_congr d N w dp d4 hn nd c scale
+    · rw [←hE]; exact cmat.frequency_pair_mem E field.1 r G (X (q t)) (by intro i ii j jj; exact (gm i ii j jj).1) (by intro i ii j jj; exact (xm _ i j ii jj).1)
+    · rw [←hE]; exact cmat.frequency_pair_mem E field.1 r F (X t) fm (by intro i ii j jj; exact (xm _ i j ii jj).1)
+    exact nfres.cong.trans p w pw _ _ _ (nfres.cong.symm p w pw _ _ near1) near3
+  set term := fun t => complex.mul (val t) (R.square_inverse_weight d N r w c g t) with ht
+  have sum := csum.of_bounded_injection (R.square_radix r) q term (by intro t tt; exact (move t).1) inj
+  have new_sum : R.det_fourier_coefficient d N r w c psi g=csum (R.square_radix r) term := by rw [ht,hval,hX]; rfl
+  have old_sum : R.det_fourier_coefficient d N r w c psi f=csum (R.square_radix r) (fun t => complex.mul (val t) (R.square_inverse_weight d N r w c f t)) := by rw [hval,hX]; rfl
+  rw [new_sum,old_sum,←sum,←csum.scale_left]
+  apply csum.congr; intro t tt; rw [ht,values,phases]; ring
+
+#axioms ResidueRepresentatives.det_fourier_left_character
+
+-- Matrix entries of a tame frequency, in the order used to build its center.
+-> TameFourierChart.frequency_matrix (A : TameFourierChart) (Q : TamePlaceList) (r h k : ℕ) : Mat r r :=
+  fun i j => (A.residues k).rep (A.frequency_digit Q r h k (i*r+j))
+
++ TameFourierChart.det_frequency_left_character (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ)
+    (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ) (M : (ℂ → ℝ) → Mat B.columns B.columns)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N)
+    (chars : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k))) :
+    let E := cm_field d N in let r := B.columns in let F := A.determinant_packet Q d N B psi in
+    (∀ k<Q.count, ∀ i<r, ∀ j<r, E (M (Q.place k) i j) ∧ Q.place k (M (Q.place k) i j)≤1) →
+    (∀ k<Q.count, Q.place k (cmat.det r (M (Q.place k)))=1) →
+    ∀ h l : ℕ, (∀ k<Q.count, ∀ i<r, ∀ j<r,
+      nfres.cong (Q.place k) (cmat.mul r (cmat.transpose (M (Q.place k))) (A.frequency_matrix Q r l k) i j) (A.frequency_matrix Q r h k i j)) →
+    F.coefficient l=complex.mul (Q.det_character E r psi M) (F.coefficient h)
+  intro matrix unit h l dual
+  set E := cm_field d N with hE; set r := B.columns with hr
+  set F := A.determinant_packet Q d N B psi with hF
+  have pos : ∀ k<Q.count, 0<(A.residues k).count := by intro k kk; exact (chart.covers k kk).pos
+  have old := TameFourierChart.determinant_fourier_product A Q d N B psi h pos
+  have new := TameFourierChart.determinant_fourier_product A Q d N B psi l pos
+  simp only [←hF,←hr] at old new
+  rw [new,old]; unfold TamePlaceList.det_character; rw [←cprod_c.mul]
+  apply cprod_c.congr; intro k kk
+  set w := Q.place k with hw; set R := A.residues k with hR; set a := cmat.det r (M w) with ha
+  obtain ⟨p,pw⟩ := places k kk; rw [←hw] at pw
+  have nf := cm_field.cnf d N dp d4 hn nd; rw [←hE] at nf
+  have data := matrix k kk; rw [←hw] at data
+  have ea : E a := by rw [ha]; apply csubring.det_bounded E nf.1.1; intro i ii j jj; exact (data i ii j jj).1
+  have au := unit k kk; rw [←hw,←ha] at au
+  have atw := chars k kk; rw [←hw] at atw
+  have residue := cres_char.reduced_of_unit E p w pw (psi w) atw a ea au
+  rw [residue]
+  have cover := chart.covers k kk; have sep := chart.separated k kk; have scale := chart.conductor k kk
+  simp only [←hw,←hR] at cover sep scale
+  have bound : ∀ b t : ℕ, t<r*r → A.frequency_digit Q r b k t<R.count
+    intro b t tt; rw [hr] at tt; rw [hR,hr]; exact TameFourierChart.frequency_digit_lt A Q B.columns b k pos kk t tt
+  have rel := dual k kk; simp only [←hw,TameFourierChart.frequency_matrix,←hR] at rel
+  have law := ResidueRepresentatives.det_fourier_left_character R d N p r w (A.scale k) dp d4 hn nd pw
+    cover sep scale (psi w) (by rw [←hE]; exact atw) (M w)
+    (by rw [←hE]; exact data) (by rw [←ha]; exact au)
+    (A.frequency_digit Q r h k) (A.frequency_digit Q r l k) (bound h) (bound l)
+  rw [←ha] at law
+  have gv : A.frequency_matrix Q r l k=(fun i j => R.rep (A.frequency_digit Q r l k (i*r+j))) := by rw [hR]; rfl
+  rw [gv] at rel
+  exact law (by intro i ii j jj; exact rel i ii j jj)
+
+#axioms TameFourierChart.det_frequency_left_character
+
++ TameFourierChart.det_frequency_left_permutation (A : TameFourierChart) (Q : TamePlaceList) (d N : ℕ)
+    (B : DividedBlock) (psi : (ℂ → ℝ) → ℂ → ℂ) (M : (ℂ → ℝ) → Mat B.columns B.columns)
+    (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
+    (places : ∀ k<Q.count, cfin_place (Q.place k)) (chart : A.valid Q d N)
+    (chars : ∀ k<Q.count, cres_char (cm_field d N) (Q.place k) (psi (Q.place k))) :
+    let E := cm_field d N in let r := B.columns in let F := A.determinant_packet Q d N B psi in
+    (∀ k<Q.count, ∀ i<r, ∀ j<r, E (M (Q.place k) i j) ∧ Q.place k (M (Q.place k) i j)≤1) →
+    (∀ k<Q.count, Q.place k (cmat.det r (M (Q.place k)))=1) →
+    ∃ q : ℕ → ℕ,
+      (∀ h<F.terms, q h<F.terms ∧ F.coefficient (q h)=complex.mul (Q.det_character E r psi M) (F.coefficient h) ∧
+        ∀ k<Q.count, ∀ i<r, ∀ j<r,
+          nfres.cong (Q.place k) (cmat.mul r (cmat.transpose (M (Q.place k))) (A.frequency_matrix Q r (q h) k) i j) (A.frequency_matrix Q r h k i j)) ∧
+      (∀ h<F.terms, ∀ l<F.terms, q h=q l → h=l)
+  intro matrix unit
+  set E := cm_field d N with hE; set r := B.columns with hr
+  set F := A.determinant_packet Q d N B psi with hF
+  set S := fun k => (A.residues k).square_radix r with hS
+  set n := Q.cell_count A.residues r with hcount
+  set idx := Q.cell_index A.residues r with hi
+  set X := Q.cell_matrix A.residues r with hX
+  set code := A.cell_code Q r with hc
+  set J := fun w => cmat.transpose (M w) with hJ
+  have field := cm_field.subfield d N dp d4 hn nd; rw [←hE] at field
+  have pos : ∀ k<Q.count, 0<(A.residues k).count := by intro k kk; exact (chart.covers k kk).pos
+  have positive : ∀ k<Q.count, 0<S k
+    intro k kk; rw [hS]; unfold ResidueRepresentatives.square_radix; exact pow_pos.nat _ _ (pos k kk)
+  have size : n=prod_below Q.count S := by rw [hcount,hS]; unfold TamePlaceList.cell_count; trivial
+  have ib : ∀ t k : ℕ, k<Q.count → idx t k<S k
+    intro t k kk; rw [hi]; unfold TamePlaceList.cell_index; rw [←hS]; exact nfmk.digit_bound S Q.count positive t k kk
+  have local : ∀ k<Q.count, ∃ p : ℕ → ℕ,
+    (∀ t : ℕ, p t<S k ∧ ∀ i<r, ∀ j<r,
+      nfres.cong (Q.place k) (cmat.mul r (J (Q.place k)) ((A.residues k).square_matrix r t) i j) ((A.residues k).square_matrix r (p t) i j)) ∧
+    (∀ t<S k, ∀ v<S k, p t=p v → t=v)
+    intro k kk; obtain ⟨p,pw⟩ := places k kk
+    have gm : ∀ i<r, ∀ j<r, E (J (Q.place k) i j) ∧ Q.place k (J (Q.place k) i j)≤1
+      intro i ii j jj; rw [hJ]; unfold cmat.transpose; exact matrix k kk j jj i ii
+    have un : Q.place k (cmat.det r (J (Q.place k)))=1 := by rw [hJ,cmat.det_transpose]; exact unit k kk
+    rw [hS]
+    have here := ResidueRepresentatives.square_left_action (A.residues k) E p r (Q.place k) (J (Q.place k)) (field := field) (pw := pw) (cover := by rw [hE]; exact chart.covers k kk) (sep := chart.separated k kk) (gm := gm) (unit := un)
+    exact here
+  set pred := fun k (p : ℕ → ℕ) => (∀ t : ℕ, p t<S k ∧ ∀ i<r, ∀ j<r,
+    nfres.cong (Q.place k) (cmat.mul r (J (Q.place k)) ((A.residues k).square_matrix r t) i j) ((A.residues k).square_matrix r (p t) i j)) ∧
+    (∀ t<S k, ∀ v<S k, p t=p v → t=v) with hpred
+  set act := fun k => choice (pred k) with hact
+  have spec : ∀ k<Q.count, pred k (act k) := by intro k kk; rw [hact]; apply choice.spec; rw [hpred]; exact local k kk
+  rw [hpred] at spec
+  set push := fun t => nfmk.enc S (fun k => act k (idx t k)) Q.count with hpush
+  have digit : ∀ t k : ℕ, k<Q.count → idx (push t) k=act k (idx t k)
+    intro t k kk
+    have raw := nfmk.digit_enc S (fun j => act j (idx t j)) Q.count (by intro j jj; exact ((spec j jj).1 (idx t j)).1) k kk
+    have at_t : push t=nfmk.enc S (fun j => act j (idx t j)) Q.count := by simp only [hpush]
+    rw [←at_t,hS] at raw
+    change Q.cell_index A.residues r (push t) k=act k (idx t k) at raw
+    rw [←hi] at raw; exact raw
+  have into : ∀ t<n, push t<n
+    intro t tt; rw [hpush,size]; exact nfmk.enc_lt S _ Q.count (by intro k kk; exact ((spec k kk).1 (idx t k)).1)
+  have inj : ∀ t<n, ∀ v<n, push t=push v → t=v
+    intro t tt v vv eq; rw [size] at tt vv
+    apply nfmk.digit_ext Q.count S positive t v tt vv
+    intro k kk
+    have same : act k (idx t k)=act k (idx v k) := by rw [←digit t k kk,←digit v k kk,eq]
+    rw [hS]; change Q.cell_index A.residues r t k=Q.cell_index A.residues r v k; rw [←hi]
+    exact (spec k kk).2 _ (ib t k kk) _ (ib v k kk) same
+  have onto := nat.surjective_of_injective n push into inj
+  have numbered := TameFourierChart.cell_numbering A Q d N r pos
+  simp only [←hcount,←hc] at numbered
+  have count : F.terms=n
+    have rad : (fun u => (A.cell_factors Q d N B 0 u).terms)=A.entry_radix r := by funext u; rw [hr]; rfl
+    have raw : F.terms=prod_below (Q.count*(B.columns*B.columns)) (fun u => (A.cell_factors Q d N B 0 u).terms) := by rw [hF]; simp [TameFourierChart.determinant_packet,TameFourierChart.cell_tensor,FiniteVacuumPacket.tensor]
+    rw [raw,rad,←hr]; exact numbered.2.1
+  have code_bound : ∀ t<n, code t<F.terms
+    intro t tt
+    have dim := numbered.2.1
+    change prod_below (Q.count*(r*r)) (A.entry_radix r)=n at dim
+    rw [count,←dim,hc]; exact (TameFourierChart.cell_code_spec A Q r pos).1 t
+  have code_onto : ∀ h<F.terms, ∃ t<n, code t=h
+    intro h hh; apply numbered.2.2 h; rw [numbered.1,←count]; exact hh
+  have inject := (TameFourierChart.cell_code_spec A Q r pos).2.2; rw [←hc,←hcount] at inject
+  have codes : ∀ t k : ℕ, k<Q.count → ∀ i<r, ∀ j<r, A.frequency_matrix Q r (code t) k i j=X t k i j
+    intro t k kk i ii j jj; rw [hc,hX]; unfold TameFourierChart.frequency_matrix
+    exact TameFourierChart.cell_frequency_matrix A Q r t k pos kk i ii j jj
+  set read := fun h => choice (fun t => t<n ∧ code t=h) with hread
+  have valid : ∀ h<F.terms, read h<n ∧ code (read h)=h := by intro h hh; rw [hread]; exact choice.spec _ (code_onto h hh)
+  set back := fun t => choice (fun v => v<n ∧ push v=t) with hback
+  have undo : ∀ t<n, back t<n ∧ push (back t)=t := by intro t tt; rw [hback]; exact choice.spec _ (onto t tt)
+  set q := fun h => code (back (read h)) with hq
+  have follows : ∀ h<F.terms, ∀ k<Q.count, ∀ i<r, ∀ j<r,
+    nfres.cong (Q.place k) (cmat.mul r (J (Q.place k)) (A.frequency_matrix Q r (q h) k) i j) (A.frequency_matrix Q r h k i j)
+    intro h hh k kk i ii j jj; set v := back (read h) with hv
+    have right : X (push v) k i j=A.frequency_matrix Q r h k i j
+      rw [hv,(undo (read h) (valid h hh).1).2,←codes (read h) k kk i ii j jj,(valid h hh).2]
+    have left : cmat.mul r (J (Q.place k)) (A.frequency_matrix Q r (q h) k) i j=cmat.mul r (J (Q.place k)) (X v k) i j
+      rw [hq,←hv]; apply cmat.mul_congr_right; intro t tt; exact codes v k kk t tt j jj
+    have read_matrix : ∀ t : ℕ, X t k=(A.residues k).square_matrix r (idx t k)
+      intro t; funext a; funext b; rw [hX,hi]; rfl
+    rw [left,←right,read_matrix v,read_matrix (push v),digit v k kk]
+    exact ((spec k kk).1 (idx v k)).2 i ii j jj
+  have law := TameFourierChart.det_frequency_left_character A Q d N B psi M dp d4 hn nd places chart (by rw [←hE]; exact chars)
+  simp only [←hE,←hr,←hF,←hJ] at law
+  use q; constructor
+  · intro h hh
+    refine ⟨?_,?_,?_⟩
+    · rw [hq]; exact code_bound _ (undo (read h) (valid h hh).1).1
+    · apply law matrix unit h (q h)
+      intro k kk i ii j jj
+      have j_at : J (Q.place k)=cmat.transpose (M (Q.place k)) := by simp only [hJ]
+      rw [←j_at]; exact follows h hh k kk i ii j jj
+    · intro k kk i ii j jj
+      have j_at : J (Q.place k)=cmat.transpose (M (Q.place k)) := by simp only [hJ]
+      rw [←j_at]; exact follows h hh k kk i ii j jj
+  · intro h hh l ll eq; rw [hq] at eq
+    have hit := inject _ (undo _ (valid h hh).1).1 _ (undo _ (valid l ll).1).1 eq
+    have same : read h=read l := by rw [←(undo _ (valid h hh).1).2,←(undo _ (valid l ll).1).2,hit]
+    rw [←(valid h hh).2,←(valid l ll).2,same]
+
+#axioms TameFourierChart.det_frequency_left_permutation
+
+-- The transpose of a residue-parabolic matrix preserves the marked coordinate subspace.
++ cmat.residue_parabolic.transpose_inclusion (n r p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (e : ℕ → ℕ) (C : Mat n n) (M F G : Mat r r)
+    (bound : ∀ t<r, e t<n) (inj : ∀ t<r, ∀ u<r, e t=e u → t=u)
+    (par : cmat.residue_parabolic n r w e C) (block : cmat.eq_on r (cmat.selected_block e C) M)
+    (gi : cmat.is_val_int w r G)
+    (dual : ∀ i<r, ∀ j<r, nfres.cong w (cmat.mul r (cmat.transpose M) G i j) (F i j)) :
+    let I := cmat.inclusion e in ∀ i<n, ∀ j<r,
+      nfres.cong w (cmat.mul n (cmat.transpose C) (cmat.mul r I G) i j) (cmat.mul r I F i j)
+  set I := cmat.inclusion e with hI
+  intro i ii j jj
+  rw [←cmat.mul_rect_assoc n r (cmat.transpose C) I G]
+  have project : ∀ H : Mat r r, ∀ b<r, cmat.mul r I H (e b) j=H b j
+    intro H b bb
+    unfold cmat.mul; rw [←csum.single r b (fun _ => H b j) bb]; apply csum.congr; intro a aa
+    rw [hI,cmat.inclusion_marked r e b a bb aa inj]; unfold cmat.id
+    by_cases eq : b=a
+    · rw [eq,if_pos (by rfl),complex.one_mul,if_pos (by rfl)]
+    · have ne : a≠b := by intro h; exact eq h.symm
+      rw [if_neg eq,complex.zero_mul,if_neg ne]
+  by_cases hit : ∃ t<r, e t=i
+  · obtain ⟨b,bb,eq⟩ := hit
+    rw [←eq,project F b bb]
+    have row : ∀ a<r, cmat.mul n (cmat.transpose C) I (e b) a=cmat.transpose M b a
+      intro a aa
+      rw [hI,cmat.mul_inclusion n _ e (e b) a (bound a aa)]
+      exact block a aa b bb
+    have read : cmat.mul r (cmat.mul n (cmat.transpose C) I) G (e b) j=cmat.mul r (cmat.transpose M) G b j
+      unfold cmat.mul; apply csum.congr; intro a aa
+      have same := row a aa; unfold cmat.mul at same; rw [same]
+    rw [read]; exact dual b bb j jj
+  · have zero : ∀ a<r, I i a=complex.zero
+      intro a aa; rw [hI]; unfold cmat.inclusion cmat.id
+      rw [if_neg (by intro eq; exact hit ⟨a,aa,eq.symm⟩)]
+    have right : cmat.mul r I F i j=complex.zero
+      unfold cmat.mul; apply csum.zero_of_all_zero; intro a aa; rw [zero a aa,complex.zero_mul]
+    have total : csum r (fun _ => complex.zero)=complex.zero := by apply csum.zero_of_all_zero; intro a aa; rfl
+    rw [right,←total]
+    unfold cmat.mul
+    apply nfres.cong.csum p w pw
+    intro a aa
+    have v := par a aa i ii (by intro t tt eq; exact hit ⟨t,tt,eq⟩)
+    have row : csum n (fun b => complex.mul (cmat.transpose C i b) (I b a))=C (e a) i
+      rw [hI]; exact cmat.mul_inclusion n (cmat.transpose C) e i a (bound a aa)
+    rw [row,←complex.zero_mul (G a j)]
+    exact nfres.cong.mul p w pw (C (e a) i) complex.zero (G a j) (G a j) v (nfres.cong.refl p w pw (G a j)) (gi a aa j jj) (by rw [cpadic_place.zero p w pw]; decide)
+
+#axioms cmat.residue_parabolic.transpose_inclusion

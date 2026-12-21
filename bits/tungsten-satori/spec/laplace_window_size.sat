@@ -1,0 +1,7 @@
+import modular.laplace_window_size
+
+#axioms fcoord.together.product
+#axioms LaplacePair.geometry.size_nn
+#axioms LaplacePair.geometry.size_move
+#axioms LaplacePair.majorant.low
+#axioms LaplacePair.geometry.size_back

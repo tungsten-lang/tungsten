@@ -1,0 +1,25 @@
+-- The remaining analytic condition concerns the compact
+-- average of a specific directional derivative.
+import modular.unique_first_variation
+import modular.local_integral_factors
+
+-> dsnear.zero_mean (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) : Prop :=
+  ∀ g A H, cmat.det n g≠complex.zero → cmat.in_block_diag_alg n s A → cmat.in_block_diag_alg n s H →
+    cmat.is_accretive n (cmat.mul n (cmat.inv n g) A) →
+    ctends_to (fun j => (cmat.compact.rule n s j).sum (dsnear.framed.derivative n s l g A H)) complex.zero
+
++ dsnear.variation.iff (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) :
+    dsnear.variation n s l ↔ dsnear.zero_mean n s l
+  constructor
+  · intro h g A H reg a b x
+    obtain ⟨D,u,v⟩ := h g A H reg a b x
+    have e : (fun j => (cmat.compact.rule n s j).sum (dsnear.framed.derivative n s l g A H))=(fun j => (cmat.compact.rule n s j).sum D)
+      funext j; apply AmpRule.sum.agree _ _ ((cmat.compact.rule.spec n s).pos j)
+      intro k hk; exact dsnear.framed.derivative.unique n s l g A H k (D k) reg x hk (first_order.pointwise _ _ _ _ u k hk)
+    rw [e]; exact v
+  intro h g A H reg a b x
+  exact ⟨dsnear.framed.derivative n s l g A H,dsnear.framed.derivative.spec n s l g A H reg x,h g A H reg a b x⟩
+
++ dsnear.splitting.of_zero_mean (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (h : dsnear.zero_mean n s l) :
+    dsnear.splitting n s l
+  exact dsnear.splitting.of_variation n s l ((dsnear.variation.iff n s l).mpr h)

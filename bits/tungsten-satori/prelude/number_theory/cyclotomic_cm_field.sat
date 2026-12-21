@@ -354,7 +354,12 @@ prop_structure cm_params (N0 d : ℕ) :=
       have h2p := (is_prime_nat.to_prime_ci p hp).2 2 (by omega) (by omega)
       exact h2p hd2
     have hnorm := cm_params.dvd_norm_c0 N0 d s p hP hp hpd
-    have h4eq : 4 * ((d + 1) / 4) = d + 1 := by have hdm := div_add_mod.nat d 8; omega
+    have h4eq : 4 * ((d + 1) / 4) = d + 1
+      have hdm := div_add_mod.nat d 4
+      rw [hd4] at hdm
+      have rep : d + 1 = 4 * (d / 4 + 1) + 0 := by omega
+      have div := (div_mod_unique.nat (d+1) 4 (d/4+1) 0 rep (by decide)).1
+      rw [←div]; omega
     have hp_dvd_d1 : p ∣ (d + 1)
       obtain ⟨k, hk⟩ := (dvd.iff_exists p ((d + 1) / 4) (by have h := hp.1; omega)).mp hnorm
       apply (dvd.iff_exists p (d + 1) (by have h := hp.1; omega)).mpr

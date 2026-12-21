@@ -1,0 +1,8 @@
+import modular.determinant_expansion
+
+#axioms expandable.pow
+#axioms expandable.integer
+#axioms expandable.matrix.mul
+#axioms expandable.det
+#axioms expandable.principal
+#axioms expandable.weight

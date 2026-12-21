@@ -1,0 +1,5 @@
+import modular.translated_matrix_shells
+
+#axioms fcoord.envelope.norm
+#axioms fcoord.orbit.shells
+#axioms LaplacePair.separated.translated

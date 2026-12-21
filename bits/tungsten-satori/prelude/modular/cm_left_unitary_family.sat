@@ -1,0 +1,901 @@
+-- Compact unitary matrices preserve standard data on the family {f*_(y_j)} (K2 module B, part 2, of the Theorem A gap
+-- map, satori-rh/THEOREM_A_CM_MAP.md).  Conventions as in modular/cm_standard_data_rep.sat (csdr.) and
+-- modular/cm_left_unitary_std.sat (clus.): N1 = cm_N1 N0 s, y_j (j < M) a representative system of ½𝔞₀ⁿ/𝔞₀ⁿ, base tests
+-- F_j = f*_(y_j) = `ctn.star_test d N1 n (y j)`, A0 a rational compact unitary matrix (`clus.std_matrix`), act A0 f = f ∘ A0.
+--
+-- This module proves:
+--   1. Represented points.  A0·g is represented when g is (`cluf.rep_mv`); the vacuum's addition law at represented
+--      integral points (`cluf.vac_add`), hence vac(z) B(α⁻¹λ, z)² = vac(z) for λ ∈ 𝔞₀ⁿ (`cluf.vac_twist`), hence
+--      `clus.star_translate` at every represented point: B(α⁻¹δ, α⁻¹λ) f*_(δ+λ) = ϱ(α⁻¹λ) f*_δ (`cluf.star_translate_rep`),
+--      and the generator calculus H(α⁻¹x)(κ f*_(δ+λ)) = ph · H(α⁻¹(x+λ))(κ f*_δ) with v(ph) = 1 at every p-adic place
+--      (`cluf.gen_translate`, `cluf.v_phase`).  act A0 H(α⁻¹x)(κ f*_y) = H(α⁻¹A0†x)(κ f*_(A0†y)) (`cluf.act_gen`).
+--   2. int_after under A0: int_after p δ x ⇔ int_after p δ (A0†x) for rational x (`cluf.int_after_iff`), and lattice
+--      vectors satisfy int_after p δ for δ a quadratic integer (`cluf.int_after_lattice`).
+--   3. STABILITY (all p, p = 2 included): `cluf.std_data_act_kp` — standard data on (F_j, κ_j) with scales constant along
+--      A0 (κ_j' = κ_j when A0†y_j ≡ y_j' mod 𝔞₀ⁿ) are mapped by act A0 to standard data on the same (F_j, κ_j) with the
+--      same δ (δ a quadratic integer), compared at represented points; `cluf.std_data_act` for one common κ.
+--   4. FAMILY DATUM.  Charts of every F_j (`cluf.star_charts`); every Θ_(F_j) is r_j Θ_fs for the integral datum (fs, c)
+--      of `csd.exists_int_datum` (`cluf.family_ratios`); each F_j has Θ ≡ 0 or its own integral scale
+--      (`cluf.star_scale`, `cluf.family_scales`).  Orbit scales: good scales are transported along A0 (`cluf.theta_step`,
+--      `cluf.theta_val_step`, `cluf.good_step`), so a scale κ_j chosen per orbit of the compact unitary matrices on
+--      ½𝔞₀ⁿ/𝔞₀ⁿ (`cluf.orbit`, `cluf.kp`) gives the unconditional `cluf.exists_family_scales` and the headline
+--      `cluf.exists_stable_family` (a family datum `cluf.family_datum_kp` whose scales make standard data stable under
+--      every A0 at every p).  ONE common κ (`cluf.family_datum`) is obtained only under the hypothesis that the ratios r_j
+--      are integral at every p-adic place (`cluf.family_datum_of_ratios`).
+--   5. Jet bounds for act A0 f: `cluf.norm_jet_act_le_one_kp`, `cluf.norm_jet_act_le_one` (csdr.norm_jet_jet_series_le_one_mixed),
+--      `cluf.norm_jet_act_le_pow`, `cluf.norm_jet_minor_prod_act_le`.
+--
+-- Deviation from the brief: the brief asks for one common scalar κ for all F_j.  The per-j scales of the Fourier
+-- inversion (dimension one) are ratios of theta functions with no integrality information in Satori's prelude, so a
+-- common κ is not available; scales constant on A0-orbits are, and they are exactly what stability needs.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_left_unitary_std
+import modular.cm_standard_data_rep
+import modular.divided_vacuum_fixed
+import modular.finite_vacuum_reproduction
+import modular.split_vacuum_complement
+import modular.finite_place_representatives
+
+-- ====================================================================================
+-- SECTION 1: REPRESENTED POINTS
+-- ====================================================================================
+
+-- A0 · g is represented when g is (A0 with entries in the integers of E).
++ cluf.rep_mv (d N n : ℕ) (hF : ctp.field_ok d N) (A0 : ℕ → ℕ → ℂ) (hA : ∀ i < n, ∀ j < n, cm_int d N (A0 i j))
+    (g : (ℂ → ℝ) → ℕ → ℂ) (hg : csdr.rep_pt d N n g) : csdr.rep_pt d N n (clus.mv n (fun _ => A0) g)
+  have nf := cm_field.cnf d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  intro i hi
+  have row : ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => (fun (_ : ℂ → ℝ) => A0) w i k)
+    intro k hk
+    exact ⟨fun _ => A0 i k, cm_finite_phase.family.constant (cm_field d N) (2 * euler_totient N) nf (A0 i k) (cm_int.to_cm_field d N (A0 i k) (hA i hi k hk)), by intro w fw; rfl⟩
+  have col : ∀ k < n, cm_finite_phase.represented (cm_field d N) (fun w => cm_adelic.unflatten 1 g w k 0)
+    intro k hk
+    have e : (fun w => cm_adelic.unflatten 1 g w k 0) = (fun w => g w k)
+      funext w
+      have e1 : k * 1 + 0 = k := by omega
+      unfold cm_adelic.unflatten
+      rw [e1]
+    rw [e]
+    exact hg k hk
+  have pr := cmat.place_product_represented (cm_field d N) (2 * euler_totient N) nf n (fun _ => A0) (cm_adelic.unflatten 1 g) i 0 row col
+  have e : (fun w => clus.mv n (fun _ => A0) g w i) = (fun w => cmat.place_product n (fun _ => A0) (cm_adelic.unflatten 1 g) w i 0)
+    funext w
+    unfold clus.mv cmat.place_product cmat.mul cm_adelic.unflatten
+    apply csum.congr
+    intro k hk
+    have e1 : k * 1 + 0 = k := by omega
+    rw [e1]
+  rw [e]
+  exact pr
+
+-- The vacuum's addition law at represented integral points (`cm_adelic.vacuum_integral_add` through representatives).
++ cluf.vac_add (N0 d s n : ℕ) (hP : cm_params N0 d) (x y : (ℂ → ℝ) → ℕ → ℂ) (hx : csdr.rep_pt d (cm_N1 N0 s) n x) (hy : csdr.rep_pt d (cm_N1 N0 s) n y)
+    (ix : cm_adelic.integral_at cfin_place n x) (iy : cm_adelic.integral_at cfin_place n y) :
+    cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.shift x y) = complex.mul (complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n x) (cm_adelic.vacuum d (cm_N1 N0 s) n y)) (cm_adelic.bicharacter d (cm_N1 N0 s) n y x)
+  set R := fun (z : (ℂ → ℝ) → ℕ → ℂ) (w : ℂ → ℝ) (i : ℕ) => cm_finite_phase.representative (cm_field d (cm_N1 N0 s)) (fun v => z v i) w with hR
+  have data : ∀ z, csdr.rep_pt d (cm_N1 N0 s) n z → (∀ i < n, cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (fun w => R z w i)) ∧ ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, z w i = R z w i
+    intro z fz
+    rw [hR]
+    exact ⟨by intro i ii; exact (cm_finite_phase.representative_spec (cm_field d (cm_N1 N0 s)) _ (fz i ii)).1, by intro w fw i ii; exact (cm_finite_phase.representative_spec (cm_field d (cm_N1 N0 s)) _ (fz i ii)).2 w fw⟩
+  have X := data x hx
+  have Y := data y hy
+  have iX : cm_adelic.integral_at cfin_place n (R x)
+    intro w fw i ii
+    rw [← X.2 w fw i ii]
+    exact ix w fw i ii
+  have iY : cm_adelic.integral_at cfin_place n (R y)
+    intro w fw i ii
+    rw [← Y.2 w fw i ii]
+    exact iy w fw i ii
+  have law := cm_adelic.vacuum_integral_add N0 d s n hP (R x) (R y) X.1 Y.1 iX iY
+  have v1 := cm_adelic.vacuum_congr_finite d (cm_N1 N0 s) n (cm_adelic.shift x y) (cm_adelic.shift (R x) (R y)) (by intro w fw i ii; unfold cm_adelic.shift; rw [X.2 w fw i ii, Y.2 w fw i ii])
+  have v2 := cm_adelic.vacuum_congr_finite d (cm_N1 N0 s) n x (R x) X.2
+  have v3 := cm_adelic.vacuum_congr_finite d (cm_N1 N0 s) n y (R y) Y.2
+  have b := cm_adelic.phase_congr_finite d (cm_N1 N0 s) n complex.one y (R y) x (R x) Y.2 X.2
+  unfold cm_adelic.bicharacter
+  rw [v1, v2, v3, b]
+  unfold cm_adelic.bicharacter at law
+  exact law
+
+-- At a represented point z and λ ∈ 𝔞₀ⁿ: vac(z) · B(α⁻¹λ, z)² = vac(z).
++ cluf.alg_v (c b V : ℂ) (h : complex.mul c (complex.mul b (complex.mul (complex.mul V c) b)) = V) (sq : complex.mul c c = complex.one) :
+    complex.mul V (complex.mul b b) = V
+  have e : complex.mul V (complex.mul b b) = complex.mul (complex.mul c c) (complex.mul V (complex.mul b b))
+    rw [sq, complex.one_mul]
+  have e2 : complex.mul (complex.mul c c) (complex.mul V (complex.mul b b)) = complex.mul c (complex.mul b (complex.mul (complex.mul V c) b)) := by ring
+  rw [e, e2, h]
+
++ cluf.integral_diag (d N n : ℕ) (lam : ℕ → ℂ) (hl : ctd.lattice d N n lam) : cm_adelic.integral_at cfin_place n (cm_adelic.diagonal d N lam)
+  intro w fw i ii
+  rw [ctf.fin_image_eq]
+  exact ctd.in_lattice_at d N (lam i) (hl.2 i ii) w fw
+
++ cluf.vac_twist (N0 d s n : ℕ) (hP : cm_params N0 d) (lam : ℕ → ℂ) (hl : ctd.lattice d (cm_N1 N0 s) n lam) (z : (ℂ → ℝ) → ℕ → ℂ) (hz : csdr.rep_pt d (cm_N1 N0 s) n z) :
+    complex.mul (cm_adelic.vacuum d (cm_N1 N0 s) n z) (complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) lam) z) (cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) lam) z)) = cm_adelic.vacuum d (cm_N1 N0 s) n z
+  have hF := ctf.field_ok_of_params N0 d s hP
+  by_cases iz : cm_adelic.integral_at cfin_place n z
+  · have il := cluf.integral_diag d (cm_N1 N0 s) n lam hl
+    have rl := csdr.rep_pt_diag d (cm_N1 N0 s) n hF lam hl.1
+    have fh := ctd.fin_heis_integral_vacuum N0 d s n hP (cm_adelic.diagonal d (cm_N1 N0 s) lam) z rl hz il
+    unfold ctd.fin_heis cm_adelic.heisenberg at fh
+    have va := cluf.vac_add N0 d s n hP z (cm_adelic.diagonal d (cm_N1 N0 s) lam) hz rl iz il
+    have vl : cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) lam) = ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) lam)
+      rw [cm_adelic.vacuum_eq, if_pos il]
+      unfold ctd.semichar
+      trivial
+    rw [va, vl] at fh
+    have sq := ctd.semichar_sq N0 d s n hP lam hl
+    exact cluf.alg_v (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) lam)) (cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) lam) z) (cm_adelic.vacuum d (cm_N1 N0 s) n z) fh sq
+  · rw [cm_adelic.vacuum_eq, if_neg iz, complex.zero_mul]
+
+-- ====================================================================================
+-- SECTION 2: f*_(δ+λ) AT REPRESENTED POINTS
+-- ====================================================================================
+
++ cluf.rho_apply (d N n : ℕ) (g : ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    ctd.rho d N n g f z = complex.mul (cm_adelic.bicharacter d N n (cm_adelic.diagonal d N g) z) (f (cm_adelic.shift z (cm_adelic.diagonal d N g)))
+  unfold ctd.rho cm_adelic.heisenberg
+  trivial
+
++ cluf.alg_t (bdl bdh blh V bdu blu : ℂ) (hV : complex.mul V (complex.mul blu blu) = V) :
+    complex.mul bdl (complex.mul (complex.mul bdh blh) (complex.mul V (complex.mul (complex.mul bdu blu) (complex.mul bdu blu)))) =
+      complex.mul blh (complex.mul (complex.mul bdh bdl) (complex.mul V (complex.mul bdu bdu)))
+  have e : complex.mul bdl (complex.mul (complex.mul bdh blh) (complex.mul V (complex.mul (complex.mul bdu blu) (complex.mul bdu blu)))) = complex.mul (complex.mul (complex.mul bdl bdh) (complex.mul blh (complex.mul bdu bdu))) (complex.mul V (complex.mul blu blu)) := by ring
+  rw [e, hV]
+  ring
+
+-- `clus.star_translate` at every represented point h: B(α⁻¹δ, α⁻¹λ) f*_(δ+λ)(h) = (ϱ(α⁻¹λ) f*_δ)(h), λ ∈ 𝔞₀ⁿ.
++ cluf.star_translate_rep (N0 d s n : ℕ) (hP : cm_params N0 d) (δ lam : ℕ → ℂ) (hδ : cthj.rat_vec d (cm_N1 N0 s) n δ) (hl : ctd.lattice d (cm_N1 N0 s) n lam)
+    (h : (ℂ → ℝ) → ℕ → ℂ) (hh : csdr.rep_pt d (cm_N1 N0 s) n h) :
+    complex.mul (cm_adelic.bicharacter d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) δ) (cm_adelic.diagonal d (cm_N1 N0 s) lam)) (ctn.star_test d (cm_N1 N0 s) n (fun i => complex.add (δ i) (lam i)) h) =
+      ctd.rho d (cm_N1 N0 s) n lam (ctn.star_test d (cm_N1 N0 s) n δ) h
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have R := ctd.std_datum d (cm_N1 N0 s) n hF
+  have hδl := R.add δ lam hδ hl.1
+  have rd := csdr.rep_pt_diag d (cm_N1 N0 s) n hF δ hδ
+  have rl := csdr.rep_pt_diag d (cm_N1 N0 s) n hF lam hl.1
+  have rdl := csdr.rep_pt_diag d (cm_N1 N0 s) n hF (fun i => complex.add (δ i) (lam i)) hδl
+  have hu := csdr.rep_pt_shift d (cm_N1 N0 s) n hF h (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (δ i) (lam i))) hh rdl
+  have eu : cm_adelic.shift (cm_adelic.shift h (cm_adelic.diagonal d (cm_N1 N0 s) lam)) (cm_adelic.diagonal d (cm_N1 N0 s) δ) = cm_adelic.shift h (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (δ i) (lam i)))
+    funext w
+    funext i
+    unfold cm_adelic.shift cm_adelic.diagonal
+    ring
+  have b1 := (cm_adelic.bicharacter_add_represented d (cm_N1 N0 s) n hF (cm_adelic.diagonal d (cm_N1 N0 s) δ) (cm_adelic.diagonal d (cm_N1 N0 s) lam) h rd rl hh).1
+  rw [cfi.diag_add] at b1
+  have b2 := (cm_adelic.bicharacter_add_represented d (cm_N1 N0 s) n hF (cm_adelic.diagonal d (cm_N1 N0 s) δ) (cm_adelic.diagonal d (cm_N1 N0 s) lam) (cm_adelic.shift h (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (δ i) (lam i)))) rd rl hu).1
+  rw [cfi.diag_add] at b2
+  have b3 := (cm_adelic.bicharacter_add_represented d (cm_N1 N0 s) n hF h (cm_adelic.diagonal d (cm_N1 N0 s) lam) (cm_adelic.diagonal d (cm_N1 N0 s) δ) hh rl rd).2
+  have V := cluf.vac_twist N0 d s n hP lam hl (cm_adelic.shift h (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (δ i) (lam i)))) hu
+  rw [ctn.star_test_def, ctn.star_test_def, cluf.rho_apply, cluf.rho_apply, cluf.rho_apply, ctn.tw_def, ctn.tw_def, eu, b1, b2, b3]
+  exact cluf.alg_t _ _ _ _ _ _ V
+
+-- The unit phase relating the generators of f*_(δ'+λ) at x' and of f*_(δ') at x' + λ.
+-> cluf.phase (d N n : ℕ) (y lam x : ℕ → ℂ) : ℂ :=
+  complex.mul (complex.mul (complex.mul (ctd.semichar d N n (cm_adelic.diagonal d N x)) (cm_adelic.bicharacter d N n (cm_adelic.diagonal d N lam) (cm_adelic.diagonal d N x))) (complex.inv (cm_adelic.bicharacter d N n (cm_adelic.diagonal d N y) (cm_adelic.diagonal d N lam)))) (complex.inv (ctd.semichar d N n (cm_adelic.diagonal d N (fun i => complex.add (x i) (lam i)))))
+
++ cluf.bichar_ne_zero (d N n : ℕ) (hF : ctp.field_ok d N) (x y : ℕ → ℂ) (hx : cthj.rat_vec d N n x) (hy : cthj.rat_vec d N n y) :
+    cm_adelic.bicharacter d N n (cm_adelic.diagonal d N x) (cm_adelic.diagonal d N y) ≠ complex.zero
+  intro z
+  have a := ctn.abs_bichar d N n hF x y hx hy
+  rw [z, complex.abs_zero] at a
+  norm_num at a
+
++ cluf.v_phase (d N n l : ℕ) (hF : ctp.field_ok d N) (v : ℂ → ℝ) (hv : cpadic_place l v) (y lam x : ℕ → ℂ) (hy : cthj.rat_vec d N n y) (hl : cthj.rat_vec d N n lam) (hx : cthj.rat_vec d N n x) :
+    v (cluf.phase d N n y lam x) = 1
+  have R := ctd.std_datum d N n hF
+  have hxl := R.add x lam hx hl
+  unfold cluf.phase
+  rw [cpadic_place.mul l v hv, cpadic_place.mul l v hv, cpadic_place.mul l v hv]
+  rw [cpadic_place.inv l v hv _ (cluf.bichar_ne_zero d N n hF y lam hy hl), cpadic_place.inv l v hv _ (csd.semichar_ne_zero d N n hF (fun i => complex.add (x i) (lam i)) hxl)]
+  rw [cfi.v_semichar d N n l hF v hv x hx, cfi.v_bichar d N n l hF v hv lam x hl hx, cfi.v_bichar d N n l hF v hv y lam hy hl, cfi.v_semichar d N n l hF v hv (fun i => complex.add (x i) (lam i)) hxl]
+  norm_num
+
++ cluf.alg_g (cx bxg k Q P bd blg blx cs : ℂ) (hbd : bd ≠ complex.zero) (hcs : cs ≠ complex.zero) (h : complex.mul bd Q = complex.mul (complex.mul blg blx) P) :
+    complex.mul cx (complex.mul bxg (complex.mul k Q)) = complex.mul (complex.mul (complex.mul (complex.mul cx blx) (complex.inv bd)) (complex.inv cs)) (complex.mul cs (complex.mul (complex.mul bxg blg) (complex.mul k P)))
+  have e : complex.mul (complex.mul (complex.mul (complex.mul cx blx) (complex.inv bd)) (complex.inv cs)) (complex.mul cs (complex.mul (complex.mul bxg blg) (complex.mul k P))) = complex.mul (complex.mul (complex.inv cs) cs) (complex.mul (complex.inv bd) (complex.mul (complex.mul cx (complex.mul bxg k)) (complex.mul (complex.mul blg blx) P))) := by ring
+  rw [e, complex.inv_mul_cancel cs hcs, complex.one_mul, ← h]
+  have e2 : complex.mul (complex.inv bd) (complex.mul (complex.mul cx (complex.mul bxg k)) (complex.mul bd Q)) = complex.mul (complex.mul (complex.inv bd) bd) (complex.mul cx (complex.mul bxg (complex.mul k Q))) := by ring
+  rw [e2, complex.inv_mul_cancel bd hbd, complex.one_mul]
+
+-- The generator of κ f*_(δ'+λ) at x' is a unit multiple of the generator of κ f*_(δ') at x' + λ, at represented points.
++ cluf.gen_translate (N0 d s n : ℕ) (hP : cm_params N0 d) (y lam x : ℕ → ℂ) (hy : cthj.rat_vec d (cm_N1 N0 s) n y) (hl : ctd.lattice d (cm_N1 N0 s) n lam) (hx : cthj.rat_vec d (cm_N1 N0 s) n x)
+    (κ : ℂ) (g : (ℂ → ℝ) → ℕ → ℂ) (hg : csdr.rep_pt d (cm_N1 N0 s) n g) :
+    csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (fun i => complex.add (y i) (lam i))) κ x g =
+      complex.mul (cluf.phase d (cm_N1 N0 s) n y lam x) (csd.gen d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n y) κ (fun i => complex.add (x i) (lam i)) g)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have R := ctd.std_datum d (cm_N1 N0 s) n hF
+  have hxl := R.add x lam hx hl.1
+  have rx := csdr.rep_pt_diag d (cm_N1 N0 s) n hF x hx
+  have rl := csdr.rep_pt_diag d (cm_N1 N0 s) n hF lam hl.1
+  have hgx := csdr.rep_pt_shift d (cm_N1 N0 s) n hF g (cm_adelic.diagonal d (cm_N1 N0 s) x) hg rx
+  have T := cluf.star_translate_rep N0 d s n hP y lam hy hl (cm_adelic.shift g (cm_adelic.diagonal d (cm_N1 N0 s) x)) hgx
+  rw [cluf.rho_apply, csdr.shift_assoc, cfi.diag_add] at T
+  have b1 := (cm_adelic.bicharacter_add_represented d (cm_N1 N0 s) n hF g (cm_adelic.diagonal d (cm_N1 N0 s) x) (cm_adelic.diagonal d (cm_N1 N0 s) lam) hg rx rl).2
+  rw [b1] at T
+  have b2 := (cm_adelic.bicharacter_add_represented d (cm_N1 N0 s) n hF (cm_adelic.diagonal d (cm_N1 N0 s) x) (cm_adelic.diagonal d (cm_N1 N0 s) lam) g rx rl hg).1
+  rw [cfi.diag_add] at b2
+  rw [csdr.gen_apply, csdr.gen_apply, b2]
+  unfold cluf.phase
+  exact cluf.alg_g _ _ _ _ _ _ _ _ _ (cluf.bichar_ne_zero d (cm_N1 N0 s) n hF y lam hy hl.1) (csd.semichar_ne_zero d (cm_N1 N0 s) n hF (fun i => complex.add (x i) (lam i)) hxl) T
+
+-- ====================================================================================
+-- SECTION 3: A0 ON THE GENERATORS
+-- ====================================================================================
+
++ cluf.gen_eq (d N n : ℕ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (κ : ℂ) (x : ℕ → ℂ) :
+    csd.gen d N n fs κ x = ctd.fin_heis d N n (cm_adelic.diagonal d N x) (fun z' => complex.mul κ (fs z'))
+  funext z
+  rfl
+
+-- act A0 (H(α⁻¹x)(κ f*_y)) = H(α⁻¹A0†x)(κ f*_(A0†y)), pointwise.
++ cluf.act_gen (d N n : ℕ) (hF : ctp.field_ok d N) (A0 : ℕ → ℕ → ℂ) (hA : clus.std_matrix d N n A0) (y x : ℕ → ℂ) (κ : ℂ) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    clus.act n (fun _ => A0) (csd.gen d N n (ctn.star_test d N n y) κ x) z = csd.gen d N n (ctn.star_test d N n (clus.vec n (cmat.adj A0) y)) κ (clus.vec n (cmat.adj A0) x) z
+  have loc : clus.local n (fun z' => complex.mul κ (ctn.star_test d N n y z'))
+    intro X Z same
+    show complex.mul κ (ctn.star_test d N n y X) = complex.mul κ (ctn.star_test d N n y Z)
+    rw [clus.local_star d N n y X Z same]
+  have ea : clus.act n (fun _ => A0) (fun z' => complex.mul κ (ctn.star_test d N n y z')) = (fun z' => complex.mul κ (ctn.star_test d N n (clus.vec n (cmat.adj A0) y) z'))
+    funext z'
+    rw [clus.act_def]
+    show complex.mul κ (ctn.star_test d N n y (clus.mv n (fun _ => A0) z')) = complex.mul κ (ctn.star_test d N n (clus.vec n (cmat.adj A0) y) z')
+    rw [← clus.act_def n (fun _ => A0) (ctn.star_test d N n y) z', clus.star_left d N n hF A0 hA y z']
+  rw [cluf.gen_eq, cluf.gen_eq, clus.act_fin_heis_diag d N n A0 hA x (fun z' => complex.mul κ (ctn.star_test d N n y z')) loc z, ea]
+
+-- ====================================================================================
+-- SECTION 4: THE INTEGRALITY CONDITION int_after UNDER A0
+-- ====================================================================================
+
+-- A matrix B with entries in the integers of E preserves "δ α⁻¹x integral above p".
++ cluf.int_after_vec (d N n p : ℕ) (hF : ctp.field_ok d N) (B : ℕ → ℕ → ℂ) (hB : ∀ i < n, ∀ j < n, cm_int d N (B i j)) (δ : ℂ) (x : ℕ → ℂ)
+    (hx : csd.int_after d N n p δ x) : csd.int_after d N n p δ (clus.vec n B x)
+  intro i hi w hw
+  have e : complex.mul δ (cm_adelic.diagonal d N (clus.vec n B x) w i) = csum n (fun k => complex.mul (B i k) (complex.mul δ (cm_adelic.diagonal d N x w k)))
+    unfold cm_adelic.diagonal clus.vec
+    rw [if_pos hi, ← csum.scale_left, ← csum.scale_left]
+    apply csum.congr
+    intro k hk
+    ring
+  rw [e]
+  have z1 : (0 : ℝ) ≤ 1 := by norm_num
+  apply cpadic_place.csum_le p w hw n _ 1 z1
+  intro k hk
+  rw [cpadic_place.mul p w hw]
+  have a := hx k hk w hw
+  have b := cm_int.padic_le_one d N p w hF.d4 hF.N1_pos hw (B i k) (hB i hi k hk)
+  have n1 := cpadic_place.nonneg p w hw (B i k)
+  have n2 := cpadic_place.nonneg p w hw (complex.mul δ (cm_adelic.diagonal d N x w k))
+  nlinarith
+
+-- For A0 with entries in the integers of E and A0⁻¹ = A0†: int_after p δ x ⇔ int_after p δ (A0†x), x rational.
++ cluf.int_after_iff (d N n p : ℕ) (hF : ctp.field_ok d N) (A0 : ℕ → ℕ → ℂ) (hA : clus.std_matrix d N n A0) (δ : ℂ) (x : ℕ → ℂ) (hx : cthj.rat_vec d N n x) :
+    csd.int_after d N n p δ x ↔ csd.int_after d N n p δ (clus.vec n (cmat.adj A0) x)
+  have hB := (clus.std_matrix.adj d N n hF A0 hA).entries
+  constructor
+  · intro h
+    exact cluf.int_after_vec d N n p hF (cmat.adj A0) hB δ x h
+  · intro h
+    have b := cluf.int_after_vec d N n p hF A0 hA.entries δ (clus.vec n (cmat.adj A0) x) h
+    rw [clus.vec_vec_rat d N n A0 hA x hx] at b
+    exact b
+
+-- Lattice vectors satisfy int_after p δ when δ is a quadratic integer.
++ cluf.int_after_lattice (d N n p : ℕ) (hF : ctp.field_ok d N) (δ : ℂ) (hδ : quad_int d δ) (lam : ℕ → ℂ) (hl : ctd.lattice d N n lam) :
+    csd.int_after d N n p δ lam
+  intro i hi w hw
+  rw [cpadic_place.mul p w hw, ctf.fin_image_eq]
+  have a := ctd.in_lattice_at d N (lam i) (hl.2 i hi) w ⟨p, hw⟩
+  have b := cm_int.padic_le_one d N p w hF.d4 hF.N1_pos hw δ (cm_int.of_quad_int d N hF.d4 hF.N1_pos δ hδ)
+  have n1 := cpadic_place.nonneg p w hw δ
+  have n2 := cpadic_place.nonneg p w hw (complex.mul (complex.inv (cm_weil_alpha_at d N w)) (lam i))
+  nlinarith
+
+-- ====================================================================================
+-- SECTION 5: STABILITY OF STANDARD DATA ON THE FAMILY {f*_(y_j)}
+-- ====================================================================================
+
+-- λ_j = A0† y_j − y_(π j) ∈ 𝔞₀ⁿ.
+-> cluf.lam (n : ℕ) (A0 : ℕ → ℕ → ℂ) (y : ℕ → ℕ → ℂ) (pm : ℕ → ℕ) (j q : ℕ) : ℂ :=
+  complex.add (clus.vec n (cmat.adj A0) (y j) q) (complex.neg (y (pm j) q))
+
++ cluf.lam_eq (n : ℕ) (A0 : ℕ → ℕ → ℂ) (y : ℕ → ℕ → ℂ) (pm : ℕ → ℕ) (j : ℕ) :
+    cluf.lam n A0 y pm j = (fun q => complex.add (clus.vec n (cmat.adj A0) (y j) q) (complex.neg (y (pm j) q)))
+  funext q
+  rfl
+
++ cluf.lam_add (n : ℕ) (A0 : ℕ → ℕ → ℂ) (y : ℕ → ℕ → ℂ) (pm : ℕ → ℕ) (j : ℕ) :
+    (fun i => complex.add (y (pm j) i) (cluf.lam n A0 y pm j i)) = clus.vec n (cmat.adj A0) (y j)
+  funext i
+  unfold cluf.lam
+  ring
+
+-- MAIN (all p, including p = 2): for a rational compact unitary A0 (`clus.std_matrix`), a representative system y_j of
+-- ½𝔞₀ⁿ/𝔞₀ⁿ and scalars κ_j for the family F_j = f*_(y_j) that are constant along A0 (κ_j' = κ_j whenever
+-- A0† y_j ≡ y_j' mod 𝔞₀ⁿ), standard data f (compared at represented points) give standard data act A0 f = f ∘ A0 with the
+-- same family, the same scalars and the same δ (δ a quadratic integer).
++ cluf.std_data_act_kp (N0 d s n p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place p v) (A0 : ℕ → ℕ → ℂ) (hA : clus.std_matrix d (cm_N1 N0 s) n A0)
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y)
+    (kp : ℕ → ℂ) (hkp : ∀ j < M, ∀ j' < M, ctd.lattice d (cm_N1 N0 s) n (fun q => complex.add (clus.vec n (cmat.adj A0) (y j) q) (complex.neg (y j' q))) → kp j' = kp j)
+    (δ : ℂ) (hδ : quad_int d δ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ f) :
+    csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ (clus.act n (fun _ => A0) f)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have R := ctd.std_datum d (cm_N1 N0 s) n hF
+  have hB := (clus.std_matrix.adj d (cm_N1 N0 s) n hF A0 hA).entries
+  have pmx := clus.permutes d (cm_N1 N0 s) n hF A0 hA M y hy
+  obtain ⟨pm, hin, hinj, hlat⟩ := pmx
+  have hL : ∀ j < M, ctd.lattice d (cm_N1 N0 s) n (cluf.lam n A0 y pm j)
+    intro j hj
+    rw [cluf.lam_eq]
+    exact hlat j hj
+  obtain ⟨K, a, x, jj, hk, hval⟩ := hf
+  refine ⟨K, fun k => complex.mul (a k) (cluf.phase d (cm_N1 N0 s) n (y (pm (jj k))) (cluf.lam n A0 y pm (jj k)) (clus.vec n (cmat.adj A0) (x k))), fun k => fun i => complex.add (clus.vec n (cmat.adj A0) (x k) i) (cluf.lam n A0 y pm (jj k) i), fun k => pm (jj k), ?_, ?_⟩
+  · intro k hk2
+    have h := hk k hk2
+    have hj := h.2.2.2
+    have hyp := (hy.mem (pm (jj k)) (hin (jj k) hj)).1
+    have hlk := hL (jj k) hj
+    have hxr := clus.vec_rat d (cm_N1 N0 s) n hF (cmat.adj A0) hB (x k) h.2.1
+    have ph := cluf.v_phase d (cm_N1 N0 s) n p hF v hv (y (pm (jj k))) (cluf.lam n A0 y pm (jj k)) (clus.vec n (cmat.adj A0) (x k)) hyp hlk.1 hxr
+    have i1 := (cluf.int_after_iff d (cm_N1 N0 s) n p hF A0 hA δ (x k) h.2.1).mp h.2.2.1
+    have i2 := cluf.int_after_lattice d (cm_N1 N0 s) n p hF δ hδ (cluf.lam n A0 y pm (jj k)) hlk
+    refine ⟨?_, R.add (clus.vec n (cmat.adj A0) (x k)) (cluf.lam n A0 y pm (jj k)) hxr hlk.1, csd.int_after_add d (cm_N1 N0 s) n p δ (clus.vec n (cmat.adj A0) (x k)) (cluf.lam n A0 y pm (jj k)) i1 i2, hin (jj k) hj⟩
+    rw [cpadic_place.mul p v hv, ph]
+    linarith [h.1]
+  · intro g hg
+    have hmg := cluf.rep_mv d (cm_N1 N0 s) n hF A0 hA.entries g hg
+    rw [clus.act_def, hval (clus.mv n (fun _ => A0) g) hmg]
+    apply csum.congr
+    intro k hk2
+    have h := hk k hk2
+    have hj := h.2.2.2
+    have hyp := (hy.mem (pm (jj k)) (hin (jj k) hj)).1
+    have hlk := hL (jj k) hj
+    have hxr := clus.vec_rat d (cm_N1 N0 s) n hF (cmat.adj A0) hB (x k) h.2.1
+    have hkk : kp (pm (jj k)) = kp (jj k) := hkp (jj k) hj (pm (jj k)) (hin (jj k) hj) (hlat (jj k) hj)
+    have e1 := cluf.act_gen d (cm_N1 N0 s) n hF A0 hA (y (jj k)) (x k) (kp (jj k)) g
+    rw [clus.act_def] at e1
+    have e2 := cluf.gen_translate N0 d s n hP (y (pm (jj k))) (cluf.lam n A0 y pm (jj k)) (clus.vec n (cmat.adj A0) (x k)) hyp hlk hxr (kp (jj k)) g hg
+    rw [cluf.lam_add n A0 y pm (jj k)] at e2
+    rw [hkk, e1, e2]
+    ring
+
+-- The same with ONE scalar κ for the whole family.
++ cluf.std_data_act (N0 d s n p : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place p v) (A0 : ℕ → ℕ → ℂ) (hA : clus.std_matrix d (cm_N1 N0 s) n A0)
+    (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y)
+    (κ δ : ℂ) (hδ : quad_int d δ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) (fun _ => κ) δ f) :
+    csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) (fun _ => κ) δ (clus.act n (fun _ => A0) f)
+  have hkp : ∀ j < M, ∀ j' < M, ctd.lattice d (cm_N1 N0 s) n (fun q => complex.add (clus.vec n (cmat.adj A0) (y j) q) (complex.neg (y j' q))) → (fun (_ : ℕ) => κ) j' = (fun (_ : ℕ) => κ) j
+    intro j hj j' hj' hl
+    rfl
+  exact cluf.std_data_act_kp N0 d s n p hP v hv A0 hA M y hy (fun _ => κ) hkp δ hδ f hf
+
+-- ====================================================================================
+-- SECTION 6: THE FAMILY DATUM
+-- ====================================================================================
+
+-- One scalar κ for the whole family F_j = f*_(y_j): each F_j is an integral datum with κ, or has common charts and Θ ≡ 0
+-- at all its rational translates (exactly the hypothesis of `csdr.norm_jet_jet_series_le_one_mixed`).
+-> cluf.family_datum (N0 d s n M : ℕ) (y : ℕ → ℕ → ℂ) (κ : ℂ) : Prop :=
+  κ ≠ complex.zero ∧ ∀ j < M, csd.int_datum N0 d s n (ctn.star_test d (cm_N1 N0 s) n (y j)) κ ∨ (cti.common_charts d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y j)) ∧ ∀ x : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n x → ∀ w : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n x (ctn.star_test d (cm_N1 N0 s) n (y j))) w = complex.zero)
+
+-- Charts: every f*_(y_j) has common charts (`ccl.common_charts_twisted`).
++ cluf.star_charts (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (δ : ℕ → ℂ) (hδ : cthj.rat_vec d (cm_N1 N0 s) n δ) :
+    cti.common_charts d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n δ)
+  unfold cti.common_charts
+  rw [ctn.star_test_def]
+  exact ccl.common_charts_twisted N0 d s n hP hn δ hδ (ctn.tw d (cm_N1 N0 s) n δ) (ctn.tw_def d (cm_N1 N0 s) n δ)
+
+-- Θ_F ≡ 0 implies Θ ≡ 0 at every rational translate of F.
++ cluf.theta_zero_rho (d N n : ℕ) (hF : ctp.field_ok d N) (F : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hz : ∀ w : ℕ → ℂ, ctd.theta d N n F w = complex.zero)
+    (x : ℕ → ℂ) (hx : cthj.rat_vec d N n x) (w : ℕ → ℂ) : ctd.theta d N n (ctd.rho d N n x F) w = complex.zero
+  rw [ctd.entire_theta_rho d N n hF x hx F w, ctd.rat_shift_fun]
+  have e : ctd.theta d N n F = (fun z => complex.mul complex.zero (ctd.theta d N n F z))
+    funext z
+    rw [hz z, complex.zero_mul]
+  rw [e, ctd.shift_smul, complex.zero_mul]
+
+-- Θ_F = r Θ_G implies θ(ϱ(α⁻¹x) F) = r θ(ϱ(α⁻¹x) G) at rational x.
++ cluf.theta_val_ratio (d N n : ℕ) (hF : ctp.field_ok d N) (F G : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (r : ℂ) (hr : ∀ w : ℕ → ℂ, ctd.theta d N n F w = complex.mul r (ctd.theta d N n G w))
+    (x : ℕ → ℂ) (hx : cthj.rat_vec d N n x) :
+    cthj.theta (cthj.rat_vec d N n) (ctd.real_image d N n) (cm_adelic.diagonal d N) (fock.vacuum (euler_totient N * n)) (ctd.rho d N n x F) =
+      complex.mul r (cthj.theta (cthj.rat_vec d N n) (ctd.real_image d N n) (cm_adelic.diagonal d N) (fock.vacuum (euler_totient N * n)) (ctd.rho d N n x G))
+  rw [← ctd.rat_shift_theta_zero d N n hF x hx F, ← ctd.rat_shift_theta_zero d N n hF x hx G]
+  have e : ctd.theta d N n F = (fun z => complex.mul r (ctd.theta d N n G z))
+    funext z
+    exact hr z
+  rw [e, ctd.rat_shift_fun, ctd.rat_shift_fun, ctd.shift_smul]
+
++ cluf.inv_ne_zero (r : ℂ) (hr : r ≠ complex.zero) : complex.inv r ≠ complex.zero
+  intro z
+  have e := complex.mul_inv_cancel r hr
+  rw [z, complex.mul_zero] at e
+  exact complex.one_ne_zero e.symm
+
+-- Every Θ_(f*_(y_j)) is a multiple of the theta function of the integral datum of `csd.exists_int_datum`
+-- (dimension one, `cdo.dim_one_multiple`; every Θ_(f*_δ), δ ∈ ½𝔞₀ⁿ, is a strong theta function, `ctn.star_strong`).
++ cluf.family_ratios (N0 d s n M : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (y : ℕ → ℕ → ℂ)
+    (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y) :
+    ∃ (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (c : ℂ), csd.int_datum N0 d s n fs c ∧
+      ∀ j < M, ∃ r : ℂ, ∀ w : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y j)) w = complex.mul r (ctd.theta d (cm_N1 N0 s) n fs w)
+  obtain ⟨fs, c, hD⟩ := csd.exists_int_datum N0 d s n hP hn
+  refine ⟨fs, c, hD, ?_⟩
+  intro j hj
+  have hD2 := hD
+  unfold csd.int_datum at hD2
+  have hs := ctn.star_strong N0 d s n hP (ccl.charted_vacuum N0 d s n hP hn) (y j) (hy.mem j hj)
+  exact cdo.dim_one_multiple N0 d s n hP (ctd.theta d (cm_N1 N0 s) n fs) (ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y j))) hD2.1.1 hs hD2.1.2.1
+
+-- A nonzero multiple r Θ of the theta function of an integral datum (fs, c) gives an integral datum (f*_δ, c r⁻¹) for
+-- f*_δ, and (f*_δ, c) when r is integral at every p-adic place.
++ cluf.int_datum_of_ratio (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (δ : ℕ → ℂ) (hδ : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) δ)
+    (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (c : ℂ) (hD : csd.int_datum N0 d s n fs c) (r : ℂ) (r0 : r ≠ complex.zero)
+    (hr : ∀ w : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n δ) w = complex.mul r (ctd.theta d (cm_N1 N0 s) n fs w))
+    (k : ℂ) (k0 : k ≠ complex.zero) (hk : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v (complex.mul k r) ≤ v c) :
+    csd.int_datum N0 d s n (ctn.star_test d (cm_N1 N0 s) n δ) k
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hD2 := hD
+  unfold csd.int_datum at hD2
+  obtain ⟨y0, hy0⟩ := hD2.1.2.1
+  unfold csd.int_datum
+  refine ⟨⟨ctn.star_strong N0 d s n hP (ccl.charted_vacuum N0 d s n hP hn) δ hδ, ⟨y0, ?_⟩, cluf.star_charts N0 d s n hP hn δ hδ.1⟩, k0, ?_⟩
+  · rw [hr y0]
+    exact complex.mul_ne_zero r (ctd.theta d (cm_N1 N0 s) n fs y0) r0 hy0
+  · intro l v hv x hx
+    rw [cluf.theta_val_ratio d (cm_N1 N0 s) n hF (ctn.star_test d (cm_N1 N0 s) n δ) fs r hr x hx]
+    set T := cthj.theta (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * n)) (ctd.rho d (cm_N1 N0 s) n x fs) with hT
+    have b := hD2.2.2 l v hv x hx
+    rw [← hT] at b
+    have e : complex.mul k (complex.mul r T) = complex.mul (complex.mul k r) T := by ring
+    rw [e, cpadic_place.mul l v hv]
+    rw [cpadic_place.mul l v hv] at b
+    have m := hk l v hv
+    have n1 := cpadic_place.nonneg l v hv T
+    have n2 := cpadic_place.nonneg l v hv (complex.mul k r)
+    have n3 := cpadic_place.nonneg l v hv c
+    nlinarith
+
+-- Per base test, unconditionally: Θ_(f*_(y_j)) ≡ 0, or f*_(y_j) is an integral datum with its own scale.
++ cluf.family_scales (N0 d s n M : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (y : ℕ → ℕ → ℂ)
+    (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y) :
+    ∀ j < M, (∀ w : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y j)) w = complex.zero) ∨ ∃ cj : ℂ, csd.int_datum N0 d s n (ctn.star_test d (cm_N1 N0 s) n (y j)) cj
+  obtain ⟨fs, c, hD, hrat⟩ := cluf.family_ratios N0 d s n M hP hn y hy
+  have hD2 := hD
+  unfold csd.int_datum at hD2
+  intro j hj
+  obtain ⟨r, hr⟩ := hrat j hj
+  by_cases r0 : r = complex.zero
+  · left
+    intro w
+    rw [hr w, r0, complex.zero_mul]
+  · right
+    have ir := cluf.inv_ne_zero r r0
+    refine ⟨complex.mul c (complex.inv r), ?_⟩
+    apply cluf.int_datum_of_ratio N0 d s n hP hn (y j) (hy.mem j hj) fs c hD r r0 hr _ (complex.mul_ne_zero c (complex.inv r) hD2.2.1 ir)
+    intro l v hv
+    have e : complex.mul (complex.mul c (complex.inv r)) r = complex.mul c (complex.mul (complex.inv r) r) := by ring
+    rw [e, complex.inv_mul_cancel r r0, complex.mul_one]
+    linarith
+
+-- The common scale: if every ratio r_j (Θ_(f*_(y_j)) = r_j Θ_fs) is integral at every p-adic place, the scale c of the
+-- integral datum (fs, c) is a family datum.
++ cluf.family_datum_of_ratios (N0 d s n M : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (y : ℕ → ℕ → ℂ)
+    (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y)
+    (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (c : ℂ) (hD : csd.int_datum N0 d s n fs c)
+    (hrat : ∀ j < M, ∃ r : ℂ, (∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v r ≤ 1) ∧ ∀ w : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y j)) w = complex.mul r (ctd.theta d (cm_N1 N0 s) n fs w)) :
+    cluf.family_datum N0 d s n M y c
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hD2 := hD
+  unfold csd.int_datum at hD2
+  unfold cluf.family_datum
+  refine ⟨hD2.2.1, ?_⟩
+  intro j hj
+  obtain ⟨r, hrv, hr⟩ := hrat j hj
+  by_cases r0 : r = complex.zero
+  · right
+    refine ⟨cluf.star_charts N0 d s n hP hn (y j) (hy.mem j hj).1, ?_⟩
+    have hz : ∀ w : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y j)) w = complex.zero
+      intro w
+      rw [hr w, r0, complex.zero_mul]
+    intro x hx w
+    exact cluf.theta_zero_rho d (cm_N1 N0 s) n hF (ctn.star_test d (cm_N1 N0 s) n (y j)) hz x hx w
+  · left
+    apply cluf.int_datum_of_ratio N0 d s n hP hn (y j) (hy.mem j hj) fs c hD r r0 hr c hD2.2.1
+    intro l v hv
+    rw [cpadic_place.mul l v hv]
+    have a := hrv l v hv
+    have n1 := cpadic_place.nonneg l v hv c
+    have n2 := cpadic_place.nonneg l v hv r
+    nlinarith
+
+-- ====================================================================================
+-- SECTION 6b: TRANSFER ALONG A0 AND SCALES CONSTANT ON A0-ORBITS
+-- ====================================================================================
+
+-> cluf.dv (n : ℕ) (A0 : ℕ → ℕ → ℂ) (y y' : ℕ → ℂ) (q : ℕ) : ℂ :=
+  complex.add (clus.vec n (cmat.adj A0) y q) (complex.neg (y' q))
+
++ cluf.dv_eq (n : ℕ) (A0 : ℕ → ℕ → ℂ) (y y' : ℕ → ℂ) :
+    cluf.dv n A0 y y' = (fun q => complex.add (clus.vec n (cmat.adj A0) y q) (complex.neg (y' q)))
+  funext q
+  rfl
+
+-> cluf.ph0 (d N n : ℕ) (y lam : ℕ → ℂ) : ℂ :=
+  complex.mul (ctd.semichar d N n (cm_adelic.diagonal d N lam)) (cm_adelic.bicharacter d N n (cm_adelic.diagonal d N y) (cm_adelic.diagonal d N lam))
+
++ cluf.v_ph0 (d N n l : ℕ) (hF : ctp.field_ok d N) (v : ℂ → ℝ) (hv : cpadic_place l v) (y lam : ℕ → ℂ) (hy : cthj.rat_vec d N n y) (hl : cthj.rat_vec d N n lam) :
+    v (cluf.ph0 d N n y lam) = 1
+  unfold cluf.ph0
+  rw [cpadic_place.mul l v hv, cfi.v_semichar d N n l hF v hv lam hl, cfi.v_bichar d N n l hF v hv y lam hy hl]
+  norm_num
+
+-- U_(A0) preserves the hermitian form.
++ cluf.cdot_arch_self (d N n : ℕ) (hF : ctp.field_ok d N) (A0 : ℕ → ℕ → ℂ) (hA : clus.std_matrix d N n A0) (a : ℕ → ℂ) :
+    cdot (euler_totient N * n) (clus.arch d N n A0 a) (clus.arch d N n A0 a) = cdot (euler_totient N * n) a a
+  have hB : ∀ i < n, ∀ j < n, cm_field d N (A0 i j)
+    intro i hi j hj
+    exact cm_int.to_cm_field d N (A0 i j) (hA.entries i hi j hj)
+  have hAd := clus.std_matrix.adj d N n hF A0 hA
+  have hB' : ∀ i < n, ∀ j < n, cm_field d N (cmat.adj A0 i j)
+    intro i hi j hj
+    exact cm_int.to_cm_field d N (cmat.adj A0 i j) (hAd.entries i hi j hj)
+  rw [clus.cdot_arch d N n hF A0 hB a (clus.arch d N n A0 a), clus.arch_arch d N n hF (cmat.adj A0) A0 hB' hB a]
+  unfold cdot
+  apply csum.congr
+  intro p hp
+  have ix := clus.idx d N n p hp
+  have e : clus.arch d N n (cmat.mul n (cmat.adj A0) A0) a p = clus.arch d N n cmat.id a p
+    rw [clus.arch_eval d N n (cmat.mul n (cmat.adj A0) A0) a p hp, clus.arch_eval d N n cmat.id a p hp]
+    apply csum.congr
+    intro k hk
+    rw [cmat.unitary_adj_mul_eq_id n A0 hA.unitary (p % n) ix.2.2.1 k hk]
+  rw [e, clus.arch_id d N n hF a p hp]
+
++ cluf.shift_zero (X : ℕ) (a : ℕ → ℂ) (F : (ℕ → ℂ) → ℂ) :
+    ctd.shift X a F (fun _ => complex.zero) = complex.mul (complex.exp (complex.neg (complex.mul (complex.of_real (1/2)) (cdot X a a)))) (F a)
+  rw [ctd.shift_def]
+  show complex.mul (complex.exp (complex.neg (complex.add (cdot X a (fun _ => complex.zero)) (complex.mul (complex.of_real (1/2)) (cdot X a a))))) (F (fun p => complex.add complex.zero (a p))) = complex.mul (complex.exp (complex.neg (complex.mul (complex.of_real (1/2)) (cdot X a a)))) (F a)
+  have c0 : cdot X a (fun _ => complex.zero) = complex.zero
+    unfold cdot
+    apply csum.zero_of_all_zero
+    intro i hi
+    show complex.mul (complex.conj (a i)) complex.zero = complex.zero
+    rw [complex.mul_zero]
+  have pa : (fun p => complex.add complex.zero (a p)) = a
+    funext p
+    rw [complex.zero_add]
+  rw [c0, pa, complex.zero_add]
+
+-- If A0† y ≡ y' mod 𝔞₀ⁿ (y' ∈ ½𝔞₀ⁿ): Θ_(f*_y') (w) = ph0 · Θ_(f*_y)(U_(A0) w), ph0 = χ(α⁻¹λ) B(α⁻¹y', α⁻¹λ).
++ cluf.theta_step (N0 d s n : ℕ) (hP : cm_params N0 d) (A0 : ℕ → ℕ → ℂ) (hA : clus.std_matrix d (cm_N1 N0 s) n A0) (y y' : ℕ → ℂ)
+    (hy' : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) y') (hl : ctd.lattice d (cm_N1 N0 s) n (cluf.dv n A0 y y')) (w : ℕ → ℂ) :
+    ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n y') w = complex.mul (cluf.ph0 d (cm_N1 N0 s) n y' (cluf.dv n A0 y y')) (ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n y) (clus.arch d (cm_N1 N0 s) n A0 w))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have t := clus.theta_star_translate N0 d s n hP y' (cluf.dv n A0 y y') hy' hl w
+  have ev : (fun i => complex.add (y' i) (cluf.dv n A0 y y' i)) = clus.vec n (cmat.adj A0) y
+    funext i
+    unfold cluf.dv
+    ring
+  rw [ev, clus.theta_star_left d (cm_N1 N0 s) n hF A0 hA y w] at t
+  unfold cluf.ph0
+  exact t.symm
+
+-- The values: θ(ϱ(α⁻¹x) f*_y') = ph0 · θ(ϱ(α⁻¹A0x) f*_y) at rational x.
++ cluf.theta_val_step (N0 d s n : ℕ) (hP : cm_params N0 d) (A0 : ℕ → ℕ → ℂ) (hA : clus.std_matrix d (cm_N1 N0 s) n A0) (y y' : ℕ → ℂ)
+    (hy' : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) y') (hl : ctd.lattice d (cm_N1 N0 s) n (cluf.dv n A0 y y')) (x : ℕ → ℂ) (hx : cthj.rat_vec d (cm_N1 N0 s) n x) :
+    cthj.theta (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * n)) (ctd.rho d (cm_N1 N0 s) n x (ctn.star_test d (cm_N1 N0 s) n y')) =
+      complex.mul (cluf.ph0 d (cm_N1 N0 s) n y' (cluf.dv n A0 y y')) (cthj.theta (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * n)) (ctd.rho d (cm_N1 N0 s) n (clus.vec n A0 x) (ctn.star_test d (cm_N1 N0 s) n y)))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hvx := clus.vec_rat d (cm_N1 N0 s) n hF A0 hA.entries x hx
+  have hB : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (A0 i j)
+    intro i hi j hj
+    exact cm_int.to_cm_field d (cm_N1 N0 s) (A0 i j) (hA.entries i hi j hj)
+  rw [← ctd.rat_shift_theta_zero d (cm_N1 N0 s) n hF x hx (ctn.star_test d (cm_N1 N0 s) n y'), ← ctd.rat_shift_theta_zero d (cm_N1 N0 s) n hF (clus.vec n A0 x) hvx (ctn.star_test d (cm_N1 N0 s) n y)]
+  rw [ctd.rat_shift_fun d (cm_N1 N0 s) n x, ctd.rat_shift_fun d (cm_N1 N0 s) n (clus.vec n A0 x), cluf.shift_zero, cluf.shift_zero]
+  rw [cluf.theta_step N0 d s n hP A0 hA y y' hy' hl (ctd.real_image d (cm_N1 N0 s) n x)]
+  rw [clus.real_image_vec d (cm_N1 N0 s) n hF A0 hB x hx, cluf.cdot_arch_self d (cm_N1 N0 s) n hF A0 hA (ctd.real_image d (cm_N1 N0 s) n x)]
+  ring
+
+-- One step of the action of the compact unitary matrices on ½𝔞₀ⁿ/𝔞₀ⁿ: A0† y_k ≡ y_k' mod 𝔞₀ⁿ.
+-> cluf.step (d N n : ℕ) (y : ℕ → ℕ → ℂ) (k k' : ℕ) : Prop :=
+  ctd.inv_lattice d N n (ccm_box.den 2) (y k) ∧ ctd.inv_lattice d N n (ccm_box.den 2) (y k') ∧ ∃ A0 : ℕ → ℕ → ℂ, clus.std_matrix d N n A0 ∧ ctd.lattice d N n (cluf.dv n A0 (y k) (y k'))
+
+-- The orbit relation: j' lies in every step-closed set containing j.
+-> cluf.orbit (d N n : ℕ) (y : ℕ → ℕ → ℂ) (j j' : ℕ) : Prop :=
+  ∀ S : ℕ → Prop, S j → (∀ k k' : ℕ, S k → cluf.step d N n y k k' → S k') → S j'
+
++ cluf.step_symm (d N n : ℕ) (hF : ctp.field_ok d N) (y : ℕ → ℕ → ℂ) (k k' : ℕ) (h : cluf.step d N n y k k') : cluf.step d N n y k' k
+  obtain ⟨hk, hk', A0, hA, hl⟩ := h
+  have sg := ctd.lattice_subgroup d N n hF
+  have hAd := clus.std_matrix.adj d N n hF A0 hA
+  rw [cluf.dv_eq] at hl
+  have l1 := clus.vec_lattice d N n hF A0 hA.entries (fun q => complex.add (clus.vec n (cmat.adj A0) (y k) q) (complex.neg (y k' q))) hl
+  rw [clus.vec_sub n A0 (clus.vec n (cmat.adj A0) (y k)) (y k'), clus.vec_vec_rat d N n A0 hA (y k) hk.1] at l1
+  have l2 := sg.neg _ l1
+  refine ⟨hk', hk, cmat.adj A0, hAd, ?_⟩
+  rw [cluf.dv_eq, clus.adj_adj A0]
+  have e : (fun q => complex.add (clus.vec n A0 (y k') q) (complex.neg (y k q))) = (fun q => complex.neg (complex.add (y k q) (complex.neg (clus.vec n A0 (y k') q))))
+    funext q
+    ring
+  rw [e]
+  exact l2
+
++ cluf.orbit_refl (d N n : ℕ) (y : ℕ → ℕ → ℂ) (j : ℕ) : cluf.orbit d N n y j j
+  intro S h0 hc
+  exact h0
+
++ cluf.orbit_of_step (d N n : ℕ) (y : ℕ → ℕ → ℂ) (j j' : ℕ) (h : cluf.step d N n y j j') : cluf.orbit d N n y j j'
+  intro S h0 hc
+  exact hc j j' h0 h
+
++ cluf.orbit_trans (d N n : ℕ) (y : ℕ → ℕ → ℂ) (j j' j'' : ℕ) (h1 : cluf.orbit d N n y j j') (h2 : cluf.orbit d N n y j' j'') : cluf.orbit d N n y j j''
+  intro S h0 hc
+  exact h2 S (h1 S h0 hc) hc
+
++ cluf.orbit_symm (d N n : ℕ) (hF : ctp.field_ok d N) (y : ℕ → ℕ → ℂ) (j j' : ℕ) (h : cluf.orbit d N n y j j') : cluf.orbit d N n y j' j
+  have cl : ∀ k k' : ℕ, cluf.orbit d N n y k j → cluf.step d N n y k k' → cluf.orbit d N n y k' j
+    intro k k' hk hs S h0 hc
+    exact hk S (hc k' k h0 (cluf.step_symm d N n hF y k k' hs)) hc
+  exact h (fun k => cluf.orbit d N n y k j) (cluf.orbit_refl d N n y j) cl
+
+-- A good scale κ for the base test f*_(y_k): an integral datum, or Θ_(f*_(y_k)) ≡ 0.
+-> cluf.good (N0 d s n : ℕ) (y : ℕ → ℕ → ℂ) (κ : ℂ) (k : ℕ) : Prop :=
+  csd.int_datum N0 d s n (ctn.star_test d (cm_N1 N0 s) n (y k)) κ ∨ ∀ w : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y k)) w = complex.zero
+
+-- Good scales are transported along one step.
++ cluf.good_step (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (y : ℕ → ℕ → ℂ) (κ : ℂ) (k k' : ℕ) (hs : cluf.step d (cm_N1 N0 s) n y k k') (hg : cluf.good N0 d s n y κ k) :
+    cluf.good N0 d s n y κ k'
+  have hF := ctf.field_ok_of_params N0 d s hP
+  obtain ⟨hk, hk', A0, hA, hl⟩ := hs
+  unfold cluf.good at hg ⊢
+  obtain hd | hz := hg
+  · by_cases hz' : ∀ w : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y k')) w = complex.zero
+    · right
+      exact hz'
+    · left
+      have ne : ∃ w : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y k')) w ≠ complex.zero
+        by_contra no
+        apply hz'
+        intro w
+        by_contra hw
+        exact no ⟨w, hw⟩
+      have hd2 := hd
+      unfold csd.int_datum at hd2
+      unfold csd.int_datum
+      refine ⟨⟨ctn.star_strong N0 d s n hP (ccl.charted_vacuum N0 d s n hP hn) (y k') hk', ne, cluf.star_charts N0 d s n hP hn (y k') hk'.1⟩, hd2.2.1, ?_⟩
+      intro l v hv x hx
+      have hvx := clus.vec_rat d (cm_N1 N0 s) n hF A0 hA.entries x hx
+      rw [cluf.theta_val_step N0 d s n hP A0 hA (y k) (y k') hk' hl x hx]
+      set T := cthj.theta (cthj.rat_vec d (cm_N1 N0 s) n) (ctd.real_image d (cm_N1 N0 s) n) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * n)) (ctd.rho d (cm_N1 N0 s) n (clus.vec n A0 x) (ctn.star_test d (cm_N1 N0 s) n (y k))) with hT
+      have b := hd2.2.2 l v hv (clus.vec n A0 x) hvx
+      rw [← hT] at b
+      have e : complex.mul κ (complex.mul (cluf.ph0 d (cm_N1 N0 s) n (y k') (cluf.dv n A0 (y k) (y k'))) T) = complex.mul (cluf.ph0 d (cm_N1 N0 s) n (y k') (cluf.dv n A0 (y k) (y k'))) (complex.mul κ T) := by ring
+      rw [e, cpadic_place.mul l v hv, cluf.v_ph0 d (cm_N1 N0 s) n l hF v hv (y k') (cluf.dv n A0 (y k) (y k')) hk'.1 hl.1]
+      linarith
+  · right
+    intro w
+    rw [cluf.theta_step N0 d s n hP A0 hA (y k) (y k') hk' hl w, hz (clus.arch d (cm_N1 N0 s) n A0 w), complex.mul_zero]
+
+-- The scales good for the whole orbit of j.
+-> cluf.class_pred (N0 d s n : ℕ) (y : ℕ → ℕ → ℂ) (j : ℕ) (κ : ℂ) : Prop :=
+  κ ≠ complex.zero ∧ ∀ k : ℕ, cluf.orbit d (cm_N1 N0 s) n y j k → cluf.good N0 d s n y κ k
+
+-- The orbit scale κ_j (a chosen scale good for the whole orbit of j); equal on orbits by construction.
+-> cluf.kp (N0 d s n : ℕ) (y : ℕ → ℕ → ℂ) (j : ℕ) : ℂ := choice (cluf.class_pred N0 d s n y j)
+
++ cluf.class_pred_eq (N0 d s n : ℕ) (hP : cm_params N0 d) (y : ℕ → ℕ → ℂ) (j j' : ℕ) (h : cluf.orbit d (cm_N1 N0 s) n y j j') :
+    cluf.class_pred N0 d s n y j = cluf.class_pred N0 d s n y j'
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hs := cluf.orbit_symm d (cm_N1 N0 s) n hF y j j' h
+  funext κ
+  unfold cluf.class_pred
+  constructor
+  · intro hc
+    refine ⟨hc.1, ?_⟩
+    intro k hk
+    exact hc.2 k (cluf.orbit_trans d (cm_N1 N0 s) n y j j' k h hk)
+  · intro hc
+    refine ⟨hc.1, ?_⟩
+    intro k hk
+    exact hc.2 k (cluf.orbit_trans d (cm_N1 N0 s) n y j' j k hs hk)
+
++ cluf.kp_eq (N0 d s n : ℕ) (hP : cm_params N0 d) (y : ℕ → ℕ → ℂ) (j j' : ℕ) (h : cluf.orbit d (cm_N1 N0 s) n y j j') :
+    cluf.kp N0 d s n y j = cluf.kp N0 d s n y j'
+  unfold cluf.kp
+  rw [cluf.class_pred_eq N0 d s n hP y j j' h]
+
+-- One base test f*_δ, δ ∈ ½𝔞₀ⁿ: Θ ≡ 0 or an integral datum with its own scale.
++ cluf.star_scale (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (δ : ℕ → ℂ) (hδ : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) δ) :
+    (∀ w : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n δ) w = complex.zero) ∨ ∃ c : ℂ, csd.int_datum N0 d s n (ctn.star_test d (cm_N1 N0 s) n δ) c
+  obtain ⟨fs, c, hD⟩ := csd.exists_int_datum N0 d s n hP hn
+  have hD2 := hD
+  unfold csd.int_datum at hD2
+  have hs := ctn.star_strong N0 d s n hP (ccl.charted_vacuum N0 d s n hP hn) δ hδ
+  have m := cdo.dim_one_multiple N0 d s n hP (ctd.theta d (cm_N1 N0 s) n fs) (ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n δ)) hD2.1.1 hs hD2.1.2.1
+  obtain ⟨r, hr⟩ := m
+  by_cases r0 : r = complex.zero
+  · left
+    intro w
+    rw [hr w, r0, complex.zero_mul]
+  · right
+    have ir := cluf.inv_ne_zero r r0
+    refine ⟨complex.mul c (complex.inv r), ?_⟩
+    apply cluf.int_datum_of_ratio N0 d s n hP hn δ hδ fs c hD r r0 hr _ (complex.mul_ne_zero c (complex.inv r) hD2.2.1 ir)
+    intro l v hv
+    have e : complex.mul (complex.mul c (complex.inv r)) r = complex.mul c (complex.mul (complex.inv r) r) := by ring
+    rw [e, complex.inv_mul_cancel r r0, complex.mul_one]
+    linarith
+
++ cluf.class_exists (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (y : ℕ → ℕ → ℂ) (j : ℕ) (hj : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) (y j)) :
+    ∃ κ : ℂ, cluf.class_pred N0 d s n y j κ
+  have spread : ∀ κ : ℂ, κ ≠ complex.zero → cluf.good N0 d s n y κ j → cluf.class_pred N0 d s n y j κ
+    intro κ k0 g0
+    unfold cluf.class_pred
+    refine ⟨k0, ?_⟩
+    intro k hk
+    have cl : ∀ a b : ℕ, cluf.good N0 d s n y κ a → cluf.step d (cm_N1 N0 s) n y a b → cluf.good N0 d s n y κ b
+      intro a b ga hab
+      exact cluf.good_step N0 d s n hP hn y κ a b hab ga
+    exact hk (cluf.good N0 d s n y κ) g0 cl
+  obtain hz | hc := cluf.star_scale N0 d s n hP hn (y j) hj
+  · have g0 : cluf.good N0 d s n y complex.one j
+      unfold cluf.good
+      right
+      exact hz
+    exact ⟨complex.one, spread complex.one complex.one_ne_zero g0⟩
+  · obtain ⟨c, hc2⟩ := hc
+    have hc3 := hc2
+    unfold csd.int_datum at hc3
+    have g0 : cluf.good N0 d s n y c j
+      unfold cluf.good
+      left
+      exact hc2
+    exact ⟨c, spread c hc3.2.1 g0⟩
+
+-- The orbit scales: each κ_j is nonzero and good for f*_(y_j).
++ cluf.kp_spec (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (y : ℕ → ℕ → ℂ) (j : ℕ) (hj : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) (y j)) :
+    cluf.kp N0 d s n y j ≠ complex.zero ∧ cluf.good N0 d s n y (cluf.kp N0 d s n y j) j
+  have ex := cluf.class_exists N0 d s n hP hn y j hj
+  have sp := choice.spec (cluf.class_pred N0 d s n y j) ex
+  have e : cluf.kp N0 d s n y j = choice (cluf.class_pred N0 d s n y j) := by rfl
+  rw [← e] at sp
+  unfold cluf.class_pred at sp
+  exact ⟨sp.1, sp.2 j (cluf.orbit_refl d (cm_N1 N0 s) n y j)⟩
+
+-- Family datum with scales κ_j (one per base test).
+-> cluf.family_datum_kp (N0 d s n M : ℕ) (y : ℕ → ℕ → ℂ) (kp : ℕ → ℂ) : Prop :=
+  ∀ j < M, kp j ≠ complex.zero ∧ (csd.int_datum N0 d s n (ctn.star_test d (cm_N1 N0 s) n (y j)) (kp j) ∨ (cti.common_charts d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y j)) ∧ ∀ x : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n x → ∀ w : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n x (ctn.star_test d (cm_N1 N0 s) n (y j))) w = complex.zero))
+
+-- HEADLINE (family datum, unconditional): scales κ_j, nonzero, making every f*_(y_j) an integral datum or Θ ≡ 0, and
+-- constant along every rational compact unitary A0 (κ_j' = κ_j when A0† y_j ≡ y_j' mod 𝔞₀ⁿ), as `cluf.std_data_act_kp`
+-- requires.
++ cluf.exists_family_scales (N0 d s n M : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (y : ℕ → ℕ → ℂ)
+    (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y) :
+    ∃ kp : ℕ → ℂ, cluf.family_datum_kp N0 d s n M y kp ∧
+      ∀ A0 : ℕ → ℕ → ℂ, clus.std_matrix d (cm_N1 N0 s) n A0 → ∀ j < M, ∀ j' < M, ctd.lattice d (cm_N1 N0 s) n (fun q => complex.add (clus.vec n (cmat.adj A0) (y j) q) (complex.neg (y j' q))) → kp j' = kp j
+  have hF := ctf.field_ok_of_params N0 d s hP
+  refine ⟨cluf.kp N0 d s n y, ?_, ?_⟩
+  · unfold cluf.family_datum_kp
+    intro j hj
+    have sp := cluf.kp_spec N0 d s n hP hn y j (hy.mem j hj)
+    refine ⟨sp.1, ?_⟩
+    have g := sp.2
+    unfold cluf.good at g
+    obtain hd | hz := g
+    · left
+      exact hd
+    · right
+      refine ⟨cluf.star_charts N0 d s n hP hn (y j) (hy.mem j hj).1, ?_⟩
+      intro x hx w
+      exact cluf.theta_zero_rho d (cm_N1 N0 s) n hF (ctn.star_test d (cm_N1 N0 s) n (y j)) hz x hx w
+  · intro A0 hA j hj j' hj' hl
+    have st : cluf.step d (cm_N1 N0 s) n y j j'
+      refine ⟨hy.mem j hj, hy.mem j' hj', A0, hA, ?_⟩
+      rw [cluf.dv_eq]
+      exact hl
+    have e := cluf.kp_eq N0 d s n hP y j j' (cluf.orbit_of_step d (cm_N1 N0 s) n y j j' st)
+    rw [e]
+
+-- ====================================================================================
+-- SECTION 7: JET BOUNDS FOR act A0 f
+-- ====================================================================================
+
+-- `csdr.norm_jet_jet_series_le_one_mixed` for act A0 f (any p, including p = 2).
++ cluf.norm_jet_act_le_one (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (u : ℂ) (hu : v u = 1)
+    (A0 : ℕ → ℕ → ℂ) (hA : clus.std_matrix d (cm_N1 N0 s) n A0) (M : ℕ) (y : ℕ → ℕ → ℂ)
+    (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y) (κ : ℂ) (hκ : cluf.family_datum N0 d s n M y κ)
+    (δ : ℂ) (hδ : quad_int d δ) (hδ0 : δ ≠ complex.zero) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) (fun _ => κ) δ f)
+    (Q : (ℕ → ℕ) → ℂ) (hQ : ∀ e : ℕ → ℕ, v (Q e) ≤ 1) (D : ℕ) :
+    v (mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n (complex.mul (complex.mul (complex.conj δ) (complex.of_real (d : ℝ))) (ctf.jet_scale N0 d s u)) (clus.act n (fun _ => A0) f))) ≤ 1
+  have hκ2 := hκ
+  unfold cluf.family_datum at hκ2
+  have st := cluf.std_data_act N0 d s n p hP v hv A0 hA M y hy κ δ hδ f hf
+  exact csdr.norm_jet_jet_series_le_one_mixed N0 d s n hP hn p v hv u hu M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) (fun _ => κ) hκ2.2 δ hδ hδ0 (clus.act n (fun _ => A0) f) st Q hQ D
+
+-- `csdr.norm_jet_jet_series_le_pow` for act A0 f (every f*_(y_j) an integral datum with κ).
++ cluf.norm_jet_act_le_pow (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (u : ℂ) (hu : v u = 1)
+    (A0 : ℕ → ℕ → ℂ) (hA : clus.std_matrix d (cm_N1 N0 s) n A0) (M : ℕ) (y : ℕ → ℕ → ℂ)
+    (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y) (κ : ℂ)
+    (hD : ∀ j < M, csd.int_datum N0 d s n (ctn.star_test d (cm_N1 N0 s) n (y j)) κ)
+    (δ : ℂ) (hδ : quad_int d δ) (hδ0 : δ ≠ complex.zero) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) (fun _ => κ) δ f)
+    (c : ℂ) (Q : (ℕ → ℕ) → ℂ) (l : ℕ) (hQh : mvpoly.is_homogeneous (euler_totient (cm_N1 N0 s) * n) l Q) (hQ : ∀ e : ℕ → ℕ, v (Q e) ≤ 1) (D : ℕ) :
+    v (mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n (complex.mul c (ctf.jet_scale N0 d s u)) (clus.act n (fun _ => A0) f))) ≤
+      (v (complex.mul c (complex.inv (complex.mul (complex.conj δ) (complex.of_real (d : ℝ)))))) ^ l
+  have st := cluf.std_data_act N0 d s n p hP v hv A0 hA M y hy κ δ hδ f hf
+  exact csdr.norm_jet_jet_series_le_pow N0 d s n hP hn p v hv u hu M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) (fun _ => κ) hD δ hδ hδ0 (clus.act n (fun _ => A0) f) st c Q l hQh hQ D
+
+-- `csdr.norm_jet_minor_prod_jet_series_le` for act A0 f (level one, p not split).
++ cluf.norm_jet_minor_prod_act_le (N0 d s N n : ℕ) (hP : cm_params N0 d) (hNn : 1 ≤ N * n) (p : ℕ) (v : ℂ → ℝ)
+    (hv : cpadic_place p v) (hp : chi_k d p ≠ 1) (u : ℂ) (hu : v u = 1) (A0 : ℕ → ℕ → ℂ) (hA : clus.std_matrix d (cm_N1 N0 s) (N * n) A0) (M : ℕ) (y : ℕ → ℕ → ℂ)
+    (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) (N * n) (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) (N * n)) M y) (κp : ℂ)
+    (hD : ∀ j < M, csd.int_datum N0 d s (N * n) (ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) κp) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : csdr.std_data d (cm_N1 N0 s) (N * n) p v M (fun j => ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) (fun _ => κp) complex.one f)
+    (c : ℂ) (hc : v c ≤ 1) (κ : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℕ → ℕ) (hT : is_row_filling (euler_totient (cm_N1 N0 s)) N κ T)
+    (yv : ℕ → ℕ → ℕ → ℂ) (hyv : ∀ τ < euler_totient (cm_N1 N0 s), ∀ a < n, ∀ k : ℕ, v (yv τ a k) ≤ 1) :
+    v (mv_jet (euler_totient (cm_N1 N0 s) * (N * n)) (boxes (euler_totient (cm_N1 N0 s)) N κ)
+        (minor_prod (euler_totient (cm_N1 N0 s)) N n κ T yv) (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) (clus.act (N * n) (fun _ => A0) f))) ≤
+      rpow (p : ℝ) (-(predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) κ N -
+        (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have h1 : quad_int d complex.one := (quad_int.subring d hF.d4).2.1
+  have st := cluf.std_data_act N0 d s (N * n) p hP v hv A0 hA M y hy κp complex.one h1 f hf
+  exact csdr.norm_jet_minor_prod_jet_series_le N0 d s N n hP hNn p v hv hp u hu M (fun j => ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) (fun _ => κp) hD (clus.act (N * n) (fun _ => A0) f) st c hc κ T hT yv hyv
+
+-- HEADLINE (stability with the orbit scales): there are scales κ_j for the family {f*_(y_j)} forming a family datum such
+-- that, at every p-adic place (p = 2 included), standard data on (f*_(y_j), κ_j) are carried by every rational compact
+-- unitary A0 to standard data on the same family, with the same δ.
++ cluf.exists_stable_family (N0 d s n M : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (y : ℕ → ℕ → ℂ)
+    (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y) :
+    ∃ kp : ℕ → ℂ, cluf.family_datum_kp N0 d s n M y kp ∧
+      ∀ (p : ℕ) (v : ℂ → ℝ), cpadic_place p v → ∀ A0 : ℕ → ℕ → ℂ, clus.std_matrix d (cm_N1 N0 s) n A0 → ∀ δ : ℂ, quad_int d δ →
+        ∀ f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ f →
+          csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ (clus.act n (fun _ => A0) f)
+  obtain ⟨kp, hD, hinv⟩ := cluf.exists_family_scales N0 d s n M hP hn y hy
+  refine ⟨kp, hD, ?_⟩
+  intro p v hv A0 hA δ hδ f hf
+  exact cluf.std_data_act_kp N0 d s n p hP v hv A0 hA M y hy kp (hinv A0 hA) δ hδ f hf
+
+-- `csdr.norm_jet_jet_series_le_one_mixed` for act A0 f with A0-constant scales κ_j forming a family datum.
++ cluf.norm_jet_act_le_one_kp (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (u : ℂ) (hu : v u = 1)
+    (A0 : ℕ → ℕ → ℂ) (hA : clus.std_matrix d (cm_N1 N0 s) n A0) (M : ℕ) (y : ℕ → ℕ → ℂ)
+    (hy : ctd.rep_system (ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2)) (ctd.lattice d (cm_N1 N0 s) n) M y) (kp : ℕ → ℂ) (hkp : cluf.family_datum_kp N0 d s n M y kp)
+    (hinv : ∀ j < M, ∀ j' < M, ctd.lattice d (cm_N1 N0 s) n (fun q => complex.add (clus.vec n (cmat.adj A0) (y j) q) (complex.neg (y j' q))) → kp j' = kp j)
+    (δ : ℂ) (hδ : quad_int d δ) (hδ0 : δ ≠ complex.zero) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hf : csdr.std_data d (cm_N1 N0 s) n p v M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp δ f)
+    (Q : (ℕ → ℕ) → ℂ) (hQ : ∀ e : ℕ → ℕ, v (Q e) ≤ 1) (D : ℕ) :
+    v (mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n (complex.mul (complex.mul (complex.conj δ) (complex.of_real (d : ℝ))) (ctf.jet_scale N0 d s u)) (clus.act n (fun _ => A0) f))) ≤ 1
+  have hD : ∀ j < M, csd.int_datum N0 d s n (ctn.star_test d (cm_N1 N0 s) n (y j)) (kp j) ∨ (cti.common_charts d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n (y j)) ∧ ∀ x : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n x → ∀ w : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctd.rho d (cm_N1 N0 s) n x (ctn.star_test d (cm_N1 N0 s) n (y j))) w = complex.zero)
+    intro j hj
+    exact (hkp j hj).2
+  have st := cluf.std_data_act_kp N0 d s n p hP v hv A0 hA M y hy kp hinv δ hδ f hf
+  exact csdr.norm_jet_jet_series_le_one_mixed N0 d s n hP hn p v hv u hu M (fun j => ctn.star_test d (cm_N1 N0 s) n (y j)) kp hD δ hδ hδ0 (clus.act n (fun _ => A0) f) st Q hQ D
+
+#axioms cluf.rep_mv
+#axioms cluf.vac_add
+#axioms cluf.vac_twist
+#axioms cluf.star_translate_rep
+#axioms cluf.v_phase
+#axioms cluf.gen_translate
+#axioms cluf.act_gen
+#axioms cluf.int_after_iff
+#axioms cluf.std_data_act_kp
+#axioms cluf.std_data_act
+#axioms cluf.family_ratios
+#axioms cluf.family_scales
+#axioms cluf.family_datum_of_ratios
+#axioms cluf.norm_jet_act_le_one
+#axioms cluf.norm_jet_act_le_pow
+#axioms cluf.norm_jet_minor_prod_act_le
+#axioms cluf.theta_step
+#axioms cluf.theta_val_step
+#axioms cluf.orbit_symm
+#axioms cluf.good_step
+#axioms cluf.kp_spec
+#axioms cluf.exists_family_scales
+#axioms cluf.exists_stable_family
+#axioms cluf.norm_jet_act_le_one_kp

@@ -1,0 +1,10 @@
+import modular.elementary_matrix_line
+
+#axioms cmat.step_factor.nonzero
+#axioms cmat.step_unit.entry
+#axioms cmat.step_unit.shear
+#axioms cmat.step_unit.diagonal
+#axioms cmat.step_unit.regular
+#axioms cmat.step_unit.block
+#axioms cmat.step_unit.borel
+#axioms hds.diag_char.shear

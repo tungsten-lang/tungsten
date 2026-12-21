@@ -1,0 +1,6 @@
+import modular.finite_relative_compact
+
+#axioms cwfc.normalized.compact
+#axioms cwfc.relative.compact
+#axioms cwct.rows.compact
+#axioms cwct.rows.tail_compact

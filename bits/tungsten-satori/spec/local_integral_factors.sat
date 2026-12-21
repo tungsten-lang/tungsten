@@ -1,0 +1,3 @@
+import modular.local_integral_factors
+
+#axioms LaplacePair.local_factors.split

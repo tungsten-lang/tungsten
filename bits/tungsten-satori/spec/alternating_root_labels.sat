@@ -1,0 +1,6 @@
+import modular.alternating_root_labels
+
+#axioms bframe.signs.head
+#axioms bframe.signs.tail
+#axioms bframe.signs.pair
+#axioms dsnear.lowest.prefix

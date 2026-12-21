@@ -1,0 +1,47 @@
+-- The two root sums change a doubled label by at most
+-- three times the rank and a rounding unit.
+import modular.separated_row_parameters
+import modular.discrete_weight_bounds
+
++ dsnear.lowest.error (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (i : ℕ) :
+    l i-3*(n : ℤ)-1≤2*dsnear.lowest_k_type n s l i ∧ 2*dsnear.lowest_k_type n s l i≤l i+3*(n : ℤ)
+  obtain ⟨a,b⟩ := dsnear.abs_two_rho_le n (fun _ _ => True) l i
+  obtain ⟨u,v⟩ := dsnear.abs_two_rho_le n (fun x y => s x=s y) l i
+  have x := div_mul_le.int (l i+dsnear.two_rho n (fun _ _ => True) l i) 2 (by omega)
+  have y := lt_mul_div_succ.int (l i+dsnear.two_rho n (fun _ _ => True) l i) 2 (by omega)
+  unfold dsnear.lowest_k_type dsnear.param_add_rho; constructor <;> omega
+
++ bframe.rows.anti (n d W g : ℕ) (l : ℕ → ℤ) (h : bframe.rows n d W g l) (s : ℕ → ℝ)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (le : d≤i) (lt : i<j) :
+    dsnear.lowest_k_type n s l j<dsnear.lowest_k_type n s l i
+  obtain ⟨x,y,u,z⟩ := bframe.rows.control n d W g l h
+  have a := (dsnear.lowest.error n s l i).1
+  have b := (dsnear.lowest.error n s l j).2
+  have v := h.space i hi j hj le lt; linarith
+
++ bframe.rows.weight (n d W g : ℕ) (l : ℕ → ℤ) (h : bframe.rows n d W g l) (s : ℕ → ℝ)
+    (i : ℕ) (hi : i<n) (le : d≤i) :
+    -(3*(W : ℝ))≤(dsnear.lowest_k_type n s l i : ℝ) ∧ (dsnear.lowest_k_type n s l i : ℝ)≤ -(W : ℝ)
+  obtain ⟨x,y,u,z⟩ := bframe.rows.control n d W g l h
+  obtain ⟨a,b⟩ := dsnear.lowest.error n s l i
+  obtain ⟨t,v⟩ := h.range i hi le
+  set w := dsnear.lowest_k_type n s l i with hw
+  have lo := (int_cast_le.real (0-3*(W : ℤ)) w).mpr (by linarith)
+  have up := (int_cast_le.real w (0-(W : ℤ))).mpr (by linarith)
+  have e : ((3 : ℤ) : ℝ)=3 := by norm_num
+  rw [int_cast_sub.real,int_cast_zero.real,int_cast_mul.real,e] at lo
+  rw [int_cast_sub.real,int_cast_zero.real] at up; constructor <;> linarith
+
++ bframe.rows.labels (n d W g L : ℕ) (l : ℕ → ℤ) (h : bframe.rows n d W g l) (size : 4*W≤L) :
+    dsnear.labels n L l
+  obtain ⟨x,y,u,z⟩ := bframe.rows.control n d W g l h
+  have v := (cast_le.int (4*W) L).mpr size
+  have four : ((4 : ℕ) : ℤ)=4 := by norm_num
+  rw [cast_mul.int,four] at v
+  constructor
+  · have a := h.scale; have b := h.width; omega
+  intro i hi; by_cases a : i<d
+  · rw [h.prefix i a]; have b := (cast_lt.int i d).mpr a; have c := int_of_nat_nonneg i
+    constructor <;> linarith
+  obtain ⟨q,t⟩ := h.range i hi (by omega)
+  constructor <;> linarith

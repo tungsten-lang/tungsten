@@ -1,0 +1,104 @@
+-- Rational primes in the tame Fourier denominator and the finite joint oscillator.
+import modular.cm_integral_lattice_index
+import modular.cm_joint_packet_integrality
+import number_theory.hecke_euler
+
++ ResidueRepresentatives.count_dvd_scalar_index (R : ResidueRepresentatives) (E : ℂ → Prop) (field : csubfield E) (p g : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v)
+    (cover : R.covers E v) (sep : R.separated v) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (b : ℕ → ℂ) (L : ccm_lattice E r J phi g b) :
+    R.count∣p^(2*g)
+  set K := ctd.integer_rows E 1 with hK; set H := fun x : ℕ → ℂ => K x ∧ v (x 0)<1 with hH
+  set z := complex.of_real (p : ℝ) with hz; set U := ctd.scaled_group z K with hU
+  have group := ctd.integer_rows.subgroup E field 1; rw [←hK] at group
+  have sub : ctd.subgroup H
+    refine ⟨?_,?_,?_⟩
+    · rw [hH]; exact ⟨group.zero,by rw [cpadic_place.zero p v pv]; decide⟩
+    · intro x y hx hy; rw [hH] at hx hy ⊢; exact ⟨group.add x y hx.1 hy.1,nfres.add_lt p v pv (x 0) (y 0) 1 hx.2 hy.2⟩
+    · intro x hx; rw [hH] at hx ⊢; exact ⟨group.neg x hx.1,by rw [cpadic_place.neg p v pv]; exact hx.2⟩
+  have pp := pv.1.1; have nz : z≠complex.zero := by rw [hz]; exact complex.of_real_nat_ne_zero p (by omega)
+  have iz : cnf_int E z := by rw [hz]; exact cnf_int.of_nat E field p
+  have inner : ∀ x, U x → H x
+    intro x hx; rw [hU,hK] at hx; unfold ctd.scaled_group at hx
+    have prod : ∀ i : ℕ, x i=complex.mul z (complex.mul (complex.inv z) (x i)) := by intro i; rw [←complex.mul_assoc,complex.mul_inv_cancel z nz,complex.one_mul]
+    have k : K x
+      rw [hK]; refine ⟨?_,?_⟩
+      · intro i ii; rw [prod i]; exact (cnf_int.subring E field).2.2.2.2 _ _ iz (hx.1 i ii)
+      · intro i ii; have zero := hx.2 i ii; rw [prod i,zero,complex.mul_zero]
+    rw [hH]; refine ⟨k,?_⟩; rw [prod 0,cpadic_place.mul p v pv]; apply nfres.mul_lt_one
+    · exact cpadic_place.nonneg p v pv z
+    · rw [hz]; exact nfres.val_l_lt_one p v pv
+    · exact cpadic_place.nonneg p v pv _
+    · exact (hx.1 0 (by decide)).2 p v pv
+  set y := fun i j => if j=0 then R.rep i else complex.zero with hy
+  have mem : ∀ i<R.count, K (y i)
+    intro i ii; rw [hK]; refine ⟨?_,?_⟩
+    · intro j jj; rw [hy,if_pos (by omega)]; exact cover.integral i ii
+    · intro j jj; rw [hy,if_neg (by omega)]
+  have test : ∀ x, K x → ∀ i<R.count, ctd.same_coset H x (y i) ↔ nfres.cong v (x 0) (R.rep i)
+    intro x kx i ii; have diff := group.add x _ kx (group.neg (y i) (mem i ii))
+    have at0 : y i 0=R.rep i := by rw [hy,if_pos (by rfl)]
+    unfold ctd.same_coset; rw [hH]; unfold nfres.cong; have law : complex.add (x 0) (complex.neg (y i 0))=complex.sub (x 0) (R.rep i) := by rw [at0]; ring
+    rw [law]; constructor; (intro h; exact h.2); (intro h; exact ⟨diff,h⟩)
+  have top : ctd.rep_system K H R.count y
+    refine ⟨mem,?_⟩; intro x kx; have bits := kx; rw [hK] at bits
+    obtain ⟨i,ii,hit⟩ := cover.residue (x 0) (bits.1 0 (by decide)).1 ((bits.1 0 (by decide)).2 p v pv)
+    use i; refine ⟨ii,(test x kx i ii).mpr hit,?_⟩; intro j jj near
+    exact sep j jj i ii (nfres.cong.trans p v pv _ _ _ (nfres.cong.symm p v pv _ _ ((test x kx j jj).mp near)) hit)
+  obtain ⟨t,ints,covers,unique⟩ := ccm_lattice.scalar_residue_table E r J phi g b L p (by omega)
+  obtain ⟨a,whole⟩ := ctd.integer_rows.representatives E field 1 (p^(2*g)) z nz t ints (by rw [hz]; exact covers) (by rw [hz]; exact unique)
+  rw [pow_one.nat,←hK,←hU] at whole
+  obtain ⟨m,n,s,t0,first,last,size⟩ := ctd.rep_system.intermediate K H U group sub (by rw [hU]; exact ctd.scaled_group.subgroup z K group) (by intro x hx; rw [hH] at hx; exact hx.1) inner _ a whole
+  have equal := ctd.rep_system.size_eq K H sub m R.count s y first top
+  rw [equal] at size; exact (dvd.iff_exists R.count (p^(2*g)) (by have good := cover.pos; omega)).mpr ⟨n,size⟩
+
++ prod_below.dvd_of_factor (p n : ℕ) (pp : 0<p) (f : ℕ → ℕ) : (∃ i<n, p∣f i) → p∣prod_below n f
+  induction n with base k ih found
+  · obtain ⟨i,ii,_⟩ := base; omega
+  · obtain ⟨i,ii,hit⟩ := found; rw [succ_eq_add_one.nat,prod_below_succ]; apply (dvd.iff_exists p _ pp).mpr
+    by_cases before : i<k
+    · obtain ⟨a,eq⟩ := (dvd.iff_exists p _ pp).mp (ih ⟨i,before,hit⟩); use a*(f k); rw [eq]; ring
+    · have last : i=k := by omega; rw [last] at hit; obtain ⟨a,eq⟩ := (dvd.iff_exists p _ pp).mp hit
+      use (prod_below k f)*a; rw [eq]; ring
+
++ checke_level_norm.prime_divisor (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (Q : (ℂ → ℝ) → Prop) (L : ℕ) (level : checke_level_norm E Q L)
+    (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v) (on : Q v) : p∣L
+  obtain ⟨m,z,list,inside,cover,size⟩ := level
+  obtain ⟨i,ii,same⟩ := cover v ⟨p,pv⟩ on
+  obtain ⟨l,lz⟩ := list.1 i ii
+  have eq := heuler.same_prime E nf.1 p l v (z i) pv lz same; rw [←eq] at lz
+  have deg := (cnf_res_deg.spec E n nf p (z i) lz).1.1
+  have pos := pv.1.1
+  rw [size]; apply prod_below.dvd_of_factor p m (by omega); use i; refine ⟨ii,?_⟩
+  rw [cplace_norm.eq E p (z i) lz]; unfold cnf_norm
+  set e := cnf_res_deg E p (z i) with he; have pred : e=e-1+1 := by omega
+  apply (dvd.iff_exists p _ (by omega)).mpr; use p^(e-1)
+  have power := pow_succ.nat p (e-1); rw [←pred] at power; rw [power]; ring
+
++ TameFourierChart.minor_dim_unit_away (A : TameFourierChart) (Q : TamePlaceList) (d N r p : ℕ) (ok : ctp.field_ok d N) (chart : A.valid Q d N)
+    (places : ∀ k<Q.count, cfin_place (Q.place k)) (away : ∀ k<Q.count, ¬cpadic_place p (Q.place k)) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    w (ccm_box.den (A.minor_frame Q d N r).dim)=1
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have lattice := cm_field.ccm_lattice_basis d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  change w (ccm_box.den (prod_below (Q.count*(r*r)) (A.entry_radix r)))=1
+  apply cpadic_place.prod_below_units p w pw; intro u uu
+  have pp : 0<r*r := by by_contra no; have z : r*r=0 := by omega; rw [z,mul_zero.nat] at uu; omega
+  have kk := (div_lt_iff_lt_mul.nat u Q.count (r*r) pp).mpr uu
+  set k := u/(r*r) with hk; obtain ⟨l,lv⟩ := places k kk
+  have neq : p≠l := by intro eq; rw [←eq] at lv; exact away k kk lv
+  have divides := ResidueRepresentatives.count_dvd_scalar_index (A.residues k) (cm_field d N) field l (euler_totient N) (Q.place k) lv (chart.covers k kk) (chart.separated k kk) N (zmod.is_unit N) (cm_gal_aut d N) (cm_lattice_basis d N) lattice
+  unfold ccm_box.den TameFourierChart.entry_radix; rw [←hk]; apply cpadic_place.nat_unit p w pw _ (chart.covers k kk).pos
+  intro hit; have hp := pw.1.1
+  exact prime_not_dvd_pow p l (2*euler_totient N) pw.1 (distinct_primes_not_dvd p l pw.1 lv.1 neq) (dvd.trans_nat p (A.residues k).count _ (by omega) (chart.covers k kk).pos hit divides)
+
++ SplitPrincipalPlaces.joint_terms_unit (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (d N p D : ℕ)
+    (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (ok : ctp.field_ok d N) (chart : A.valid Q d N)
+    (pos : ∀ k<V.count, 0<V.prime k) (mult : ∀ k<V.count, (V.prime k)∣D) (places : ∀ k<Q.count, cfin_place (Q.place k))
+    (outside : ¬(p∣D)) (away : ∀ k<Q.count, ¬cpadic_place p (Q.place k)) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    w (ccm_box.den (V.joint_packet Q A d N B piG psi).terms)=1
+  rw [SplitPrincipalPlaces.joint_terms]; have prod : ∀ a b : ℕ, ccm_box.den (a*b)=complex.mul (ccm_box.den a) (ccm_box.den b) := by intro a b; unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]
+  rw [prod,cpadic_place.mul p w pw,SplitPrincipalPlaces.frequency_count_unit_away V _ D p w pw outside pos mult,TameFourierChart.minor_dim_unit_away A Q d N B.columns p ok chart places away w pw]; ring
+
+#axioms ResidueRepresentatives.count_dvd_scalar_index
+#axioms prod_below.dvd_of_factor
+#axioms checke_level_norm.prime_divisor
+#axioms TameFourierChart.minor_dim_unit_away
+#axioms SplitPrincipalPlaces.joint_terms_unit

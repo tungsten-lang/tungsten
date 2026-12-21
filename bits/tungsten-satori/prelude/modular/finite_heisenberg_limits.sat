@@ -1,0 +1,38 @@
+-- Ordinary translations without the extra semicharacter. The precision
+-- depends on the test but is uniform over the represented domain.
+import modular.finite_oscillator_functional
+
++ finlim.heis_limit (d N m : ℕ) (field : ctp.field_ok d N)
+    (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (h : finlim.vector d N m X) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (fin : cwfc.fin d N m f) :
+    ∃ g, cwfc.fin d N m g ∧ ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ y, csdr.rep_pt d N m y →
+      cm_adelic.heisenberg d N m (X n) f y=g y
+  obtain ⟨J,v⟩ := finlim.vacuum d N m field X h
+  obtain ⟨K,a⟩ := finlim.heisenberg d N m field X h f fin
+  set b := J+K+1 with hb
+  have rb := finlim.rep _ _ _ X h b
+  refine ⟨cm_adelic.heisenberg d N m (X b) f,cwfc.fin_heis d N m field f fin _ rb,b,?_⟩
+  intro n hn y ry
+  have e : b+(n-b)=n := by omega
+  have u := (v b (by omega) (n-b)).1
+  have w := a b (by omega) (n-b) y ry
+  rw [e] at u w; unfold ctd.fin_heis at w; rw [←u] at w
+  have z := cof.semichar_unit d N m (X b)
+  have cancel : ∀ c, complex.mul (complex.conj (ctd.semichar d N m (X b))) (complex.mul (ctd.semichar d N m (X b)) c)=c
+    intro c; rw [←complex.mul_assoc,z,complex.one_mul]
+  rw [←cancel (cm_adelic.heisenberg d N m (X n) f y),←w,cancel]
+
++ finlim.bilinear_same (d N m : ℕ) (field : ctp.field_ok d N)
+    (X Y : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.vector d N m X) (y : finlim.vector d N m Y)
+    (eq : ∀ w, cfin_place w → ∀ i<m, finlim.same w (fun n => X n w i) (fun n => Y n w i))
+    (u : ((ℂ → ℝ) → ℕ → ℂ)) (ru : csdr.rep_pt d N m u) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n →
+      cm_adelic.bicharacter d N m u (X n)=cm_adelic.bicharacter d N m u (Y n)
+  obtain ⟨K,l⟩ := finlim.bilinear d N m field _ (finlim.interleave d N m X Y x y eq) u ru
+  refine ⟨K,?_⟩; intro n hn
+  have h := l (2*n) (by omega) 1
+  have a : (2*n)%2=0 := by omega
+  have b : (2*n+1)%2≠0 := by omega
+  have c : (2*n)/2=n := by omega
+  have e : (2*n+1)/2=n := by omega
+  unfold finlim.weave at h; rw [if_pos a,if_neg b,c,e] at h
+  exact h

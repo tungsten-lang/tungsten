@@ -1,0 +1,7 @@
+import modular.finite_oscillator_origin
+
+#axioms finlim.linear.proportional
+#axioms finlim.linear.reduce_translate
+#axioms finlim.linear.through
+#axioms finlim.linear.at
+#axioms cwfc.op.translate

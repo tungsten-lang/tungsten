@@ -1,0 +1,9 @@
+import algebra.flag_character
+
+#axioms fmat.flag_unipotent.entry
+#axioms fmat.flag_unipotent.closed
+#axioms fmat.simple_roots.lt
+#axioms fmat.simple_roots.product
+#axioms FinSubgroup.of_closed
+#axioms galg.subgroup_phase.of_closed
+#axioms fmat.unipotent_phase.character

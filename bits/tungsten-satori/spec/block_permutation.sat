@@ -1,0 +1,7 @@
+import algebra.block_permutation
+
+#axioms cmat.block_range
+#axioms cmat.block_id
+#axioms cmat.block_perm.right
+#axioms cmat.block_perm.mul
+#axioms cmat.block_perm.unitary

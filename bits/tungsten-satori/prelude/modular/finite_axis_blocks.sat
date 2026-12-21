@@ -1,0 +1,25 @@
+import modular.finite_axis_action
+
++ cwct.axis.extend (n : ℕ) (pos : 0<n) (u : ((ℂ → ℝ) → ℂ)) :
+    cwct.blocks n (cwct.axis u) (fun _ => cmat.id)=cwct.axis u
+  funext w; funext i; funext j; unfold cwct.blocks cwct.axis cmat.block_diag
+  by_cases hi : i<n
+  · rw [if_pos hi]; by_cases hj : j<n
+    · rw [if_pos hj]
+    have off : ¬(i=0 ∧ j=0) := by intro e; have h := e.2; omega
+    rw [if_neg hj,cmat.dilate.off _ _ _ _ off]; unfold cmat.id; rw [if_neg (by omega)]
+  have off : ¬(i=0 ∧ j=0) := by intro e; have h := e.1; omega
+  rw [if_neg hi,cmat.dilate.off _ _ _ _ off]
+  by_cases hj : j<n
+  · rw [if_pos hj]; unfold cmat.id; rw [if_neg (by omega)]
+  rw [if_neg hj]; unfold cmat.id
+  by_cases h : i=j
+  · rw [h]; simp
+  rw [if_neg h,if_neg (by omega)]
+
++ cwct.uniform.extend (p : ℕ) (pos : 0<p) (u : ((ℂ → ℝ) → ℂ)) :
+    cwct.blocks p (cwct.uniform p u) (fun _ => cmat.id)=cwct.uniform p u
+  have h := cwct.rows.head 1 p pos (cwct.axis u)
+  have e : 1*p=p := by ring
+  rw [cwct.axis.extend 1 (by omega),e] at h
+  exact h.symm

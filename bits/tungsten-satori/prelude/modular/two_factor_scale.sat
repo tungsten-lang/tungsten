@@ -1,0 +1,76 @@
+-- At the standard scale T = N log beta the exponential and
+-- reciprocal-power error terms agree exactly.
+import modular.block_determinant_decay
+
++ dsnear.scale.log (β : ℝ) (big : (10 : ℝ)^12≤β) :
+    1≤log β ∧ log β≤β
+  have pos : 0<β := by linarith
+  have a : exp (1/2)≤2
+    have h := exp_le_inv_one_sub (1/2) (by linarith)
+    have e : (1 : ℝ)/(1-1/2)=2 := by ring
+    rw [e] at h; exact h
+  have b : exp 1≤4
+    have e : exp 1=exp (1/2)*exp (1/2)
+      rw [←exp_add]; congr 1; ring
+    rw [e]; nlinarith [exp_pos (1/2)]
+  constructor
+  · apply (exp_le_exp _ _).mp
+    rw [exp_log β pos]; linarith
+  linarith [log_le_sub_one β pos]
+
++ dsnear.scale.error (β : ℝ) (pos : 0<β) (N : ℕ) :
+    exp (-(100*((N : ℝ)*log β)))=(1/β)^(100*N)
+  have e : -(100*((N : ℝ)*log β))=((100*N : ℕ) : ℝ)*(-(log β))
+    rw [cast_mul.real]; ring
+  rw [e,exp_nat_mul,exp_neg',exp_log β pos]
+
++ dsnear.scale.bounds (β T : ℝ) (N gap : ℕ) (big : (10 : ℝ)^12≤β)
+    (n : 1≤N) (upper : (N : ℝ)≤β^2) (time : T=(N : ℝ)*log β)
+    (hh : (10 : ℝ)^30*(T*T*T)≤(gap : ℝ)) :
+    1≤T ∧ T≤β^3 ∧ 36*N≤gap
+  obtain ⟨lo,hi⟩ := dsnear.scale.log β big
+  have p := (cast_le.real _ _).mpr n; rw [cast_one.real] at p
+  have low : (N : ℝ)≤T
+    rw [time]; linarith [mul_le_mul_of_nonneg_left.real _ _ (N : ℝ) lo (by linarith)]
+  have hi1 := mul_le_mul_of_nonneg_left.real _ _ (N : ℝ) hi (by linarith)
+  have hi2 := mul_le_mul_of_nonneg_right.real _ _ β upper (by linarith)
+  refine ⟨?_,?_,?_⟩
+  · linarith
+  · linarith
+  have compare := pow_le_pow_right.real T 1 3 (by linarith) (by omega)
+  apply (cast_le.real _ _).mp; rw [cast_mul.real]; linarith
+
+prop_structure LaplacePair.standard (P : LaplacePair α) (l l2 : ℕ → ℤ) :=
+  H : btwo.is_two_factor P.one P.mul P.d P.r P.m P.sign P.sign2 P.w P.w2 P.j P.j2 P.tau P.B P.phase
+  hB : 1≤P.B
+  hh : (10 : ℝ)^30*(P.T*P.T*P.T)≤(P.gap : ℝ)
+  left : dsnear.coefficient (P.d+P.r) P.sign P.w P.gap P.psi
+  right : dsnear.coefficient P.m P.sign2 P.w2 P.gap P.psi2
+  average : ∃ R H0, dsnear.average (P.d+P.r) P.sign l P.T P.psi R H0 ∧ ∀ i<P.d+P.r, dsnear.lowest_k_type (P.d+P.r) P.sign l i=P.w i
+  opposite : dsnear.opposite P.m P.sign2 P.w2 l2 P.T P.psi2
+  count : P.N=(P.d+P.r+P.m)^2
+  big : (10 : ℝ)^12≤P.beta
+  time : P.T=(P.N : ℝ)*log P.beta
+  norm : ∀ a, P.decay a*cmat.radius (P.d+P.r) (P.j a)=2*sqrt ((P.d+P.r : ℕ) : ℝ)
+
++ LaplacePair.standard.bound (P : LaplacePair α) (l l2 : ℕ → ℤ) (h : P.standard l l2)
+    (dim : ((P.d+P.r+P.m : ℕ) : ℝ)≤P.beta) :
+    P.factors l l2 ∧ P.T≤P.beta^3 ∧ (P.d+P.r)*(P.d+P.r)+P.m*P.m≤P.N
+  obtain ⟨R,A,avg,w⟩ := h.average
+  have n : 1≤P.N
+    rw [h.count]; exact one_le_pow.nat _ _ (by have a := avg.dim; omega)
+  have sz : (P.N : ℝ)≤P.beta^2
+    rw [h.count,cast_pow.real]; exact pow_le_pow_left.real ((P.d+P.r+P.m : ℕ) : ℝ) P.beta 2 (by positivity) dim
+  obtain ⟨time,up,gap⟩ := dsnear.scale.bounds P.beta P.T P.N P.gap h.big n sz h.time h.hh
+  have decay : ∀ a, 0≤P.decay a ∧ complex.abs (P.psi (P.j a))≤P.decay a^(18*P.N)
+    intro a
+    exact dsnear.coefficient.decay (P.d+P.r) P.sign P.w P.gap P.psi h.left avg.dim avg.sign (P.j a) (h.H.2.1 a) (P.decay a) (h.norm a) P.N gap
+  have bounded : ∀ a, complex.abs (P.psi2 (P.j2 a))≤1
+    intro a; exact dsnear.coefficient.bounded P.m P.sign2 P.w2 P.gap P.psi2 h.right h.opposite.sign (P.j2 a) (h.H.2.2.1 a)
+  have e : exp (-(100*P.T))≤(1/P.beta)^(100*P.N)
+    rw [h.time,dsnear.scale.error P.beta (by linarith [h.big]) P.N]; linarith
+  have count : (P.d+P.r)*(P.d+P.r)+P.m*P.m≤P.N
+    rw [h.count]; nlinarith
+  have beta : 1≤P.beta := by linarith [h.big]
+  refine ⟨?_,up,count⟩
+  exact ⟨h.H,h.hB,beta,time,fun a => (decay a).1,e,h.hh,h.left,h.right,fun a => (decay a).2,bounded,h.average,h.opposite⟩

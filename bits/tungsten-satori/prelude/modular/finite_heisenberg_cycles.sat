@@ -1,0 +1,85 @@
+-- Finite sums along one signed Heisenberg orbit. An eigenvector
+-- of finite order survives all positive lengths only at eigenvalue one.
+import modular.finite_cm_duality
+import modular.global_vacuum_fiber
+import modular.cm_weil_inert_sign
+
+-> hcycle.power (d N m : ℕ) (t : ((ℂ → ℝ) → ℕ → ℂ)) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+  | 0 => f
+  | i+1 => ctd.fin_heis d N m t (hcycle.power d N m t f i)
+
+-> hcycle.live (d N m : ℕ) (t : ((ℂ → ℝ) → ℕ → ℂ)) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) : Prop :=
+  ∀ h : ℕ, 1≤h → ∃ x, csdr.rep_pt d N m x ∧ csum h (fun i => hcycle.power d N m t f i x)≠complex.zero
+
++ hcycle.succ (d N m : ℕ) (t : ((ℂ → ℝ) → ℕ → ℂ)) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (i : ℕ) :
+    hcycle.power d N m t f (i+1)=ctd.fin_heis d N m t (hcycle.power d N m t f i)
+  rfl
+
++ hcycle.value (d N m : ℕ) (field : ctp.field_ok d N)
+    (t : ((ℂ → ℝ) → ℕ → ℂ)) (rt : csdr.rep_pt d N m t) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (c : ℂ) (eigen : ∀ u, csdr.rep_pt d N m u → ctd.fin_heis d N m t f u=complex.mul c (f u))
+    (i : ℕ) : ∀ x, csdr.rep_pt d N m x → hcycle.power d N m t f i x=complex.mul (cpow_nat c i) (f x)
+  induction i with x rx i ih x rx
+  · have h : hcycle.power d N m t f 0=f := by rfl
+    rw [h,cpow_nat.zero_eq,complex.one_mul]
+  · rw [succ_eq_add_one.nat,hcycle.succ,cpow_nat.succ_eq,complex.mul_assoc,←eigen x rx]
+    unfold ctd.fin_heis cm_adelic.heisenberg
+    rw [ih _ (csdr.rep_pt_shift d N m field x t rx rt)]; ring
+
++ hcycle.root (d N m : ℕ) (field : ctp.field_ok d N) (t y : ((ℂ → ℝ) → ℕ → ℂ))
+    (rt : csdr.rep_pt d N m t) (ry : csdr.rep_pt d N m y) :
+    ∃ h : ℕ, 1≤h ∧ cpow_nat (cm_adelic.pairing d N m t y) h=complex.one
+  have one := (cm_field.subfield d N field.prime field.d4 field.N1_pos field.not_dvd).1.2.1
+  have rep := cm_adelic.argument_represented d N m field.prime field.d4 field.N1_pos field.not_dvd complex.one one y t ry rt
+  obtain ⟨h,hp,e⟩ := cwis.char_root d N field _ rep
+  refine ⟨h,hp,?_⟩
+  unfold cm_adelic.pairing cm_adelic.bicharacter; rw [cpow_nat.mul_dist,e,complex.one_mul]
+
++ hcycle.detect (d N m : ℕ) (field : ctp.field_ok d N)
+    (t : ((ℂ → ℝ) → ℕ → ℂ)) (rt : csdr.rep_pt d N m t) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (c : ℂ) (eigen : ∀ u, csdr.rep_pt d N m u → ctd.fin_heis d N m t f u=complex.mul c (f u))
+    (root : ∃ h : ℕ, 1≤h ∧ cpow_nat c h=complex.one) (live : hcycle.live d N m t f) :
+    c=complex.one
+  obtain ⟨h,hp,e⟩ := root
+  obtain ⟨x,rx,nz⟩ := live h hp
+  have eq : csum h (fun i => hcycle.power d N m t f i x)=complex.mul (csum h (fun i => cpow_nat c i)) (f x)
+    rw [←csum.scale_right]; apply csum.congr; intro i hi
+    exact hcycle.value d N m field t rt f c eigen i x rx
+  have non : csum h (fun i => cpow_nat c i)≠complex.zero
+    intro zero; apply nz; rw [eq,zero,complex.zero_mul]
+  have z := csum.geom_series h c
+  rw [e,complex.sub_self] at z
+  by_contra ne
+  have diff : complex.sub c complex.one≠complex.zero := by intro t; exact ne (cfs.eq_of_sub_eq_zero _ _ t)
+  exact complex.mul_ne_zero _ _ diff non z
+
++ hcycle.fixed (d N m : ℕ) (field : ctp.field_ok d N)
+    (t : ((ℂ → ℝ) → ℕ → ℂ)) (rt : csdr.rep_pt d N m t) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (fix : ∀ x, csdr.rep_pt d N m x → ctd.fin_heis d N m t f x=f x)
+    (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) (nz : f x≠complex.zero) : hcycle.live d N m t f
+  intro h pos; refine ⟨x,rx,?_⟩
+  have e : ∀ u, csdr.rep_pt d N m u → ctd.fin_heis d N m t f u=complex.mul complex.one (f u)
+    intro u ru; rw [fix u ru,complex.one_mul]
+  have eq : csum h (fun i => hcycle.power d N m t f i x)=complex.mul (complex.of_real (h:ℝ)) (f x)
+    have val : ∀ i<h, hcycle.power d N m t f i x=f x
+      intro i hi; rw [hcycle.value d N m field t rt f complex.one e i x rx,cpow_nat.one,complex.one_mul]
+    rw [csum.congr h _ (fun _ => f x) val,csum.const]; apply complex.ext <;> simp <;> ring
+  rw [eq]
+  exact complex.mul_ne_zero _ _ (ccm_box.den_ne_zero h pos) nz
+
++ hcycle.congr (d N m : ℕ) (field : ctp.field_ok d N)
+    (t : ((ℂ → ℝ) → ℕ → ℂ)) (rt : csdr.rep_pt d N m t) (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (g : (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (eq : ∀ x, csdr.rep_pt d N m x → f x=g x)
+    (live : hcycle.live d N m t f) : hcycle.live d N m t g
+  have e : ∀ i : ℕ, ∀ x, csdr.rep_pt d N m x → hcycle.power d N m t f i x=hcycle.power d N m t g i x
+    intro i; induction i with x rx i ih x rx
+    · exact eq x rx
+    · rw [succ_eq_add_one.nat,hcycle.succ,hcycle.succ]
+      unfold ctd.fin_heis cm_adelic.heisenberg
+      rw [ih _ (csdr.rep_pt_shift d N m field x t rx rt)]
+  intro h pos
+  obtain ⟨x,rx,nz⟩ := live h pos
+  refine ⟨x,rx,?_⟩
+  have same : csum h (fun i => hcycle.power d N m t f i x)=csum h (fun i => hcycle.power d N m t g i x)
+    apply csum.congr; intro i hi; exact e i x rx
+  rw [←same]; exact nz

@@ -1,0 +1,64 @@
+-- Archimedean pullback by a diagonal rational point. Read the
+-- inverse in the original coordinates before applying the embeddings.
+import modular.rational_matrix_chart
+import modular.weyl_unitary
+
+-> fgl.arch (d N n : ℕ) (A : ℕ → ℕ → ℂ) (y : ℕ → ℕ → ℕ → ℂ) (t i j : ℕ) : ℂ :=
+  if t<euler_totient N ∧ i<n ∧ j<n then cmat.mul n (ckgp.emb_fam d N A t) (y t) i j else complex.zero
+
++ fgl.arch.eq (d N n : ℕ) (A B : ℕ → ℕ → ℂ) (e : cmat.eq_on n A B) (y : ℕ → ℕ → ℕ → ℂ) :
+    fgl.arch d N n A y=fgl.arch d N n B y
+  funext t; funext i; funext j; unfold fgl.arch
+  by_cases q : t<euler_totient N ∧ i<n ∧ j<n
+  · rw [if_pos q,if_pos q]; apply cmat.mul_congr_left
+    intro k hk; unfold ckgp.emb_fam; rw [e i q.2.1 k hk]
+  rw [if_neg q,if_neg q]
+
++ fgl.arch.mul (d N n : ℕ) (field : ctp.field_ok d N) (A B : ℕ → ℕ → ℂ)
+    (a : cmat.entries_in (cm_field d N) n A) (b : cmat.entries_in (cm_field d N) n B)
+    (y : ℕ → ℕ → ℕ → ℂ) :
+    fgl.arch d N n (cmat.mul n A B) y=fgl.arch d N n A (fgl.arch d N n B y)
+  funext t; funext i; funext j
+  by_cases q : t<euler_totient N ∧ i<n ∧ j<n
+  · have e := ckgp.emb_fam.mul d N n field A B a b t q.1
+    have x : cmat.mul n (ckgp.emb_fam d N (cmat.mul n A B) t) (y t) i j=
+        cmat.mul n (ckgp.emb_fam d N A t) (cmat.mul n (ckgp.emb_fam d N B t) (y t)) i j
+      rw [cmat.mul_congr_left n _ _ (y t) i j (e i q.2.1),cmat.mul_assoc]
+    unfold fgl.arch; rw [if_pos q,if_pos q,x]
+    unfold cmat.mul; apply csum.congr; intro k hk
+    unfold fgl.arch; rw [if_pos ⟨q.1,hk,q.2.2⟩]; unfold cmat.mul; trivial
+  unfold fgl.arch; rw [if_neg q,if_neg q]
+
+-> fgl.pull (d N n : ℕ) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (a : (ℂ → ℝ) → ℕ → ℕ → ℂ) : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ :=
+  fgl.arch d N n (fgl.read n J T w (fgl.inv n a))
+
++ fgl.pull.diagonal (d N n : ℕ) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (w : ℂ → ℝ) (fw : cfin_place w) (A : ℕ → ℕ → ℂ) (nz : cmat.det n A≠complex.zero)
+    (y : ℕ → ℕ → ℕ → ℂ) :
+    fgl.pull d N n J T w (fgl.diagonal n J T A) y=fgl.arch d N n (cmat.inv n A) y
+  unfold fgl.pull; rw [(fgl.diagonal.inv n J T inv A nz).2]
+  exact fgl.arch.eq d N n _ _ (fgl.read.chart n J T inv w fw (fun _ => cmat.inv n A)) y
+
++ fgl.read.entries (E : ℂ → Prop) (n : ℕ) (H : ℕ → ℕ → ℂ)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (w : ℂ → ℝ) (fw : cfin_place w) (a : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : fgl.rational E n H J T a) :
+    cmat.entries_in E n (fgl.read n J T w a)
+  obtain ⟨A,h,e⟩ := x; rw [e]; unfold fgl.diagonal
+  intro i hi j hj; rw [fgl.read.chart n J T inv w fw (fun _ => A) i hi j hj]; exact h.1.1 i hi j hj
+
++ fgl.pull.action (d N n : ℕ) (field : ctp.field_ok d N) (H : ℕ → ℕ → ℂ)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (w : ℂ → ℝ) (fw : cfin_place w) (a b : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (x : fgl.rational (cm_field d N) n H J T a) (z : fgl.rational (cm_field d N) n H J T b)
+    (y : ℕ → ℕ → ℕ → ℂ) :
+    fgl.pull d N n J T w (fgl.mul n a b) y=fgl.pull d N n J T w b (fgl.pull d N n J T w a y)
+  have f := cm_field.subfield d N field.prime field.d4 field.N1_pos field.not_dvd
+  have s := fgl.rational.sub _ f n H J T inv
+  have u := fgl.read.entries _ n H J T inv w fw _ (s.inv_in a x)
+  have v := fgl.read.entries _ n H J T inv w fw _ (s.inv_in b z)
+  unfold fgl.pull
+  rw [cspa.inv_mul_rev _ _ _ _ (fgl.laws n) a b (s.le a x) (s.le b z)]
+  rw [fgl.arch.eq d N n _ _ (fgl.read.mul n J T inv w fw (fgl.inv n b) (fgl.inv n a)) y]
+  exact fgl.arch.mul d N n field _ _ v u y

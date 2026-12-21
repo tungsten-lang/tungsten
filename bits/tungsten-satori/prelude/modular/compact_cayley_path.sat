@@ -1,0 +1,82 @@
+-- A real path in the maximal compact with a prescribed tangent H.
+import modular.compact_block_algebra
+import algebra.weyl_cartan_branching
+
+-> cmat.half (H : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := complex.smul (1/2) (H i j)
+
+-> cmat.cayley_shift (H : ℕ → ℕ → ℂ) (t : ℝ) (i j : ℕ) : ℂ :=
+  complex.neg (complex.mul (complex.of_real t) (cmat.half H i j))
+
+-> cmat.cayley_path (n : ℕ) (H : Mat n n) (t : ℝ) : Mat n n :=
+  cmat.mul n (fun i j => complex.sub (cmat.id i j) (cmat.cayley_shift H t i j))
+    (cmat.inv n (fun i j => complex.add (cmat.id i j) (cmat.cayley_shift H t i j)))
+
++ cmat.cayley_shift.skew (n : ℕ) (H : Mat n n) (h : cmat.is_skew_herm n H) (t : ℝ) :
+    cmat.is_skew_herm n (cmat.cayley_shift H t)
+  intro i hi j hj; unfold cmat.cayley_shift; unfold cmat.half; rw [h i hi j hj]
+  apply complex.ext <;> simp <;> ring
+
++ cmat.cayley_path.compact (n : ℕ) (s : ℕ → ℝ) (H : Mat n n) (h : cmat.is_skew_herm n H)
+    (b : cmat.in_block_diag_alg n s H) (t : ℝ) :
+    cmat.in_max_compact n s (cmat.cayley_path n H t)
+  obtain ⟨ne,u⟩ := cmat.cayley_unitary_of_skew_herm n _ (cmat.cayley_shift.skew n H h t)
+  apply cmat.block.compact n s (cmat.cayley_path n H t)
+  · unfold cmat.cayley_path; apply cmat.block.mul
+    · intro i hi j hj d
+      have f : i≠j := by intro e; apply d; rw [e]
+      unfold cmat.id; unfold cmat.cayley_shift; unfold cmat.half; rw [if_neg f,b i hi j hj d]
+      apply complex.ext <;> simp <;> ring
+    apply cmat.block.inv
+    intro i hi j hj d
+    have f : i≠j := by intro e; apply d; rw [e]
+    unfold cmat.id; unfold cmat.cayley_shift; unfold cmat.half; rw [if_neg f,b i hi j hj d]
+    apply complex.ext <;> simp <;> ring
+    exact ne
+  exact u
+
+-> cmat.cayley_slope (n : ℕ) (H U : Mat n n) (i j : ℕ) : ℂ :=
+  complex.add (cmat.half H i j) (cmat.mul n U (cmat.half H) i j)
+
++ cmat.cayley_path.equation (n : ℕ) (H : Mat n n) (h : cmat.is_skew_herm n H) (t : ℝ) :
+    cmat.eq_on n (cmat.mul n (cmat.cayley_path n H t) (fun i j => complex.add (cmat.id i j) (cmat.cayley_shift H t i j)))
+      (fun i j => complex.sub (cmat.id i j) (cmat.cayley_shift H t i j))
+  obtain ⟨ne,u⟩ := cmat.cayley_unitary_of_skew_herm n _ (cmat.cayley_shift.skew n H h t)
+  intro i hi j hj; unfold cmat.cayley_path
+  set P := (fun i j => complex.add (cmat.id i j) (cmat.cayley_shift H t i j)) with hp
+  set M := (fun i j => complex.sub (cmat.id i j) (cmat.cayley_shift H t i j)) with hm
+  have e := cmat.inv_mul_eq_id n P ne
+  rw [cmat.mul_assoc,cmat.mul_congr_right n M (cmat.mul n (cmat.inv n P) P) cmat.id i j (fun k hk => e k hk j hj),cmat.mul_id_right n M i j hj,hm]
+
++ cmat.cayley_path.slope (n : ℕ) (H : Mat n n) (h : cmat.is_skew_herm n H)
+    (t : ℝ) (i j : ℕ) (hi : i<n) (hj : j<n) :
+    cmat.cayley_path n H t i j = complex.add (cmat.id i j)
+      (complex.mul (complex.of_real t) (cmat.cayley_slope n H (cmat.cayley_path n H t) i j))
+  have e := cmat.cayley_path.equation n H h t i hi j hj
+  set U := cmat.cayley_path n H t with hu
+  have f : cmat.mul n U (fun i j => complex.add (cmat.id i j) (cmat.cayley_shift H t i j)) i j =
+      complex.add (U i j) (complex.mul (complex.neg (complex.of_real t)) (cmat.mul n U (cmat.half H) i j))
+    rw [←cmat.mul_id_right n U i j hj]
+    unfold cmat.mul; rw [←csum.scale_left,←csum.add]; apply csum.congr
+    intro k hk; unfold cmat.cayley_shift; ring
+  rw [f] at e
+  have d : U i j = complex.add (complex.add (U i j) (complex.mul (complex.neg (complex.of_real t)) (cmat.mul n U (cmat.half H) i j)))
+      (complex.mul (complex.of_real t) (cmat.mul n U (cmat.half H) i j)) := by ring
+  rw [d,e]; unfold cmat.cayley_shift; unfold cmat.cayley_slope; ring
+
++ cmat.cayley_path.remainder (n : ℕ) (H : Mat n n) (h : cmat.is_skew_herm n H)
+    (t : ℝ) (i j : ℕ) (hi : i<n) (hj : j<n) :
+    cmat.cayley_slope n H (cmat.cayley_path n H t) i j = complex.add (H i j)
+      (complex.mul (complex.of_real t) (cmat.mul n (cmat.cayley_slope n H (cmat.cayley_path n H t)) (cmat.half H) i j))
+  have e := cmat.cayley_path.slope n H h t
+  set U := cmat.cayley_path n H t with hu
+  set L := cmat.cayley_slope n H U with hl
+  have f : cmat.mul n U (cmat.half H) i j =
+      complex.add (cmat.half H i j) (complex.mul (complex.of_real t) (cmat.mul n L (cmat.half H) i j))
+    rw [←cmat.mul_id_left n (cmat.half H) i j hi]
+    unfold cmat.mul; rw [←csum.scale_left,←csum.add]; apply csum.congr
+    intro k hk; rw [e i k hi hk]; ring
+  have d : L i j=complex.add (cmat.half H i j) (cmat.mul n U (cmat.half H) i j)
+    rw [hl]; unfold cmat.cayley_slope; trivial
+  have g : complex.add (cmat.half H i j) (cmat.half H i j)=H i j
+    unfold cmat.half; apply complex.ext <;> simp <;> ring
+  rw [d,f]; rw [←complex.add_assoc,g]

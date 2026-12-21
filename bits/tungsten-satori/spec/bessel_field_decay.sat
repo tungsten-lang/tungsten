@@ -1,0 +1,4 @@
+import modular.bessel_field_decay
+
+#axioms BesselGraphSum.field.controlled
+#axioms BesselGraphSum.field.decay

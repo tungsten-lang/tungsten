@@ -1,0 +1,6 @@
+import modular.positive_unitary_samples
+
+#axioms AmpRule.normalized.single
+#axioms AmpRule.normalized.half
+#axioms AmpRule.averages
+#axioms AmpRule.of_nonzero

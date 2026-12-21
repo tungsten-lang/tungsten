@@ -1,0 +1,34 @@
+-- Integral matrices form an open set at every finite place.
+-- A fixed unitary change may have denominators of its own.
+import modular.finite_place_limits
+
++ finlim.integral_tail (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (r : ℕ) (X : ℕ → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ)
+    (lim : finlim.matrix w r r X (fun n => A)) (a : cmat.is_val_int w r A) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n → cmat.is_val_int w r (X n)
+  have each : ∀ i<r, ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ j<r, w (X n i j)≤1
+    intro i hi
+    apply finlim.threshold r (fun j n => w (X n i j)≤1)
+    intro j hj
+    obtain ⟨k,h⟩ := lim i hi j hj 1 (by norm_num)
+    refine ⟨k,?_⟩; intro n hn
+    have e := nfres.add_le p w pw _ _ 1 (h n k (by omega) (by omega)) (a i hi j hj)
+    have sum : complex.add (complex.sub (X n i j) (A i j)) (A i j)=X n i j := by ring
+    rw [sum] at e; exact e
+  exact finlim.threshold r (fun i n => ∀ j<r, w (X n i j)≤1) each
+
++ finlim.unitary_tail (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (r : ℕ) (G : ℕ → ℕ → ℕ → ℂ) (Y : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
+    (lim : finlim.matrix w r r G (fun n => cmat.id)) (unit : cm_adelic.left_unitary r Y) :
+    ∃ K : ℕ, ∀ n : ℕ, K<n →
+      cmat.is_val_int w r (cmat.mul r (cmat.adj (Y (cm_conj_place w))) (cmat.mul r (G n) (Y w)))
+  have a := finlim.constant p w pw r r (cmat.adj (Y (cm_conj_place w)))
+  have b := finlim.constant p w pw r r (Y w)
+  have t := finlim.product p w pw r r r _ _ _ _ lim b
+  have h := finlim.product p w pw r r r _ _ _ _ a t
+  apply finlim.integral_tail p w pw r _ _ h
+  intro i hi j hj
+  have eq : cmat.mul r (cmat.adj (Y (cm_conj_place w))) (cmat.mul r cmat.id (Y w)) i j=cmat.id i j
+    rw [←unit w i hi j hj]; apply cmat.mul_congr_right; intro k hk; exact cmat.mul_id_left r _ k j hk
+  change w (cmat.mul r (cmat.adj (Y (cm_conj_place w))) (cmat.mul r cmat.id (Y w)) i j)≤1
+  rw [eq]; exact cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) r i hi j hj

@@ -1,0 +1,10 @@
+import modular.mixed_radix_pair
+
+#axioms nfmk.pair.size
+#axioms nfmk.pair.bound
+#axioms nfmk.pair.lt
+#axioms nfmk.pair.read
+#axioms nfmk.pair.inj
+#axioms nfmk.radix_pos
+#axioms nfmk.pair.sum_pos
+#axioms nfmk.pair.sum

@@ -1,0 +1,15 @@
+import algebra.shift_packing
+
+#axioms fmat.flag_pack.valid
+#axioms fmat.flag_pack.flag
+#axioms fmat.flag_pack.chain
+#axioms fmat.flag_pack.extra_col
+#axioms fmat.flag_pack.extra_row
+#axioms fmat.flag_pack.read
+#axioms fmat.col_base.spec
+#axioms fmat.pair_base.spec
+#axioms fmat.flag_table.valid
+#axioms fmat.flag_table.inj
+#axioms fmat.shift_set.encoded
+#axioms fmat.shift_size.pos
+#axioms fmat.flag_table.count

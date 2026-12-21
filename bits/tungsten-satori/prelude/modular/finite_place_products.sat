@@ -1,0 +1,24 @@
+-- Closure under pointwise products and conjugate place involution.
+-- The values outside finite places need not agree with a global family.
+import modular.finite_place_representatives
+
++ cm_finite_phase.represented.mul (E : ℂ → Prop) (field : csubfield E)
+    (X Y : (ℂ → ℝ) → ℂ) (hx : cm_finite_phase.represented E X) (hy : cm_finite_phase.represented E Y) :
+    cm_finite_phase.represented E (fun w => complex.mul (X w) (Y w))
+  obtain ⟨x,a,ax⟩ := hx
+  obtain ⟨y,b,by_eq⟩ := hy
+  refine ⟨(fun w => complex.mul (x w) (y w)),cm_finite_phase.family.mul E field x y a b,?_⟩
+  intro w fw
+  rw [ax w fw,by_eq w fw]
+
++ cm_finite_phase.represented.star (E : ℂ → Prop) (closed : ∀ z : ℂ, E z → E (complex.conj z))
+    (X : (ℂ → ℝ) → ℂ) (hx : cm_finite_phase.represented E X) :
+    cm_finite_phase.represented E (fun w => complex.conj (X (cm_conj_place w)))
+  obtain ⟨x,a,ax⟩ := hx
+  refine ⟨(fun w => complex.conj (x (cm_conj_place w))),cm_finite_phase.family.star E closed x a,?_⟩
+  intro w fw
+  obtain ⟨p,pw⟩ := fw
+  rw [ax (cm_conj_place w) ⟨p,cm_conj_place.is_place p w pw⟩]
+
+#axioms cm_finite_phase.represented.mul
+#axioms cm_finite_phase.represented.star

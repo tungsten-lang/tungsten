@@ -1,0 +1,105 @@
+-- A metric frame for the nullspace of one complex linear reading.
+import algebra.column_span_frame
+import algebra.smith_hecke
+
+-> MetricFrame.row_kernel_at (n p : ℕ) (G : Mat (n+1) (n+1)) (r : Vec (n+1)) : MetricFrame :=
+  let swap := swap_idx p n in MetricFrame.mk (n+1) n G (fun i j => if swap i=n then complex.mul (complex.neg (complex.inv (r p))) (r (swap j)) else cmat.id (swap i) j)
+
++ MetricFrame.row_kernel_at_coordinates (n p : ℕ) (G : Mat (n+1) (n+1)) (r : Vec (n+1)) (z : Vec n) :
+    let F := MetricFrame.row_kernel_at n p G r in let swap := swap_idx p n in
+    (∀ j<n, F.synthesize z (swap j)=z j) ∧ F.synthesize z p=complex.mul (complex.neg (complex.inv (r p))) (csum n (fun j => complex.mul (r (swap j)) (z j)))
+  set swap := swap_idx p n with hs; set F := MetricFrame.row_kernel_at n p G r with hF
+  have basis : F.basis=(fun i j => if swap i=n then complex.mul (complex.neg (complex.inv (r p))) (r (swap j)) else cmat.id (swap i) j) := by rw [hF,hs]; rfl
+  have dim : F.dim=n := by rw [hF]; rfl
+  have inv : ∀ j : ℕ, swap (swap j)=j := by intro j; rw [hs]; exact swap_idx.involution p n j
+  have pivot : swap p=n := by rw [hs]; simp [swap_idx]
+  constructor
+  · intro j jj; unfold MetricFrame.synthesize cmat.apply; rw [dim,basis,inv j,if_neg (by omega)]
+    exact cmat.mul_id_left n (fun k (_ : ℕ) => z k) j 0 jj
+  · unfold MetricFrame.synthesize cmat.apply; rw [dim,basis,pivot,if_pos (by rfl),←csum.scale_left]; apply csum.congr; intro j jj; ring
+
++ MetricFrame.row_kernel_at_spec (n p : ℕ) (G : Mat (n+1) (n+1)) (r : Vec (n+1))
+    (inside : p<n+1) (nz : r p≠complex.zero) (pd : cmat.is_pd (n+1) G) :
+    let F := MetricFrame.row_kernel_at n p G r in F.regular ∧ ∀ x : Vec (n+1), F.contains x ↔ csum (n+1) (fun k => complex.mul (r k) (x k))=complex.zero
+  set F := MetricFrame.row_kernel_at n p G r with hF; set swap := swap_idx p n with hs
+  have dims : F.ambient=n+1 ∧ F.dim=n ∧ F.metric=G := by rw [hF]; exact ⟨rfl,rfl,rfl⟩
+  have bounds : ∀ k<n+1, swap k<n+1 := by intro k kk; rw [hs]; exact swap_idx.lt (n+1) p n k inside (by omega) kk
+  have inv : ∀ k : ℕ, swap (swap k)=k := by intro k; rw [hs]; exact swap_idx.involution p n k
+  have at_n : swap n=p := by rw [hs]; by_cases same : n=p; (simp [swap_idx,same]); (simp [swap_idx,same])
+  have coord := MetricFrame.row_kernel_at_coordinates n p G r; rw [←hF,←hs] at coord
+  have pivot : ∀ x : Vec (n+1), csum (n+1) (fun k => complex.mul (r k) (x k))=complex.zero ↔
+      x p=complex.mul (complex.neg (complex.inv (r p))) (csum n (fun j => complex.mul (r (swap j)) (x (swap j))))
+    intro x; have reindex := csum.bij (n+1) swap swap (fun k => complex.mul (r k) (x k)) bounds bounds (by intro k kk; exact inv k) (by intro k kk; exact inv k)
+    rw [←reindex,csum.succ,at_n]; set a := csum n (fun j => complex.mul (r (swap j)) (x (swap j))) with ha
+    have unit := complex.inv_mul_cancel (r p) nz
+    constructor
+    · intro zero
+      have neg : complex.mul (r p) (x p)=complex.neg a := by
+        have fact : complex.mul (r p) (x p)=complex.sub (complex.add a (complex.mul (r p) (x p))) a := by ring
+        rw [zero] at fact; rw [fact]; ring
+      have restore : x p=complex.mul (complex.inv (r p)) (complex.mul (r p) (x p)) := by rw [←complex.mul_assoc,unit,complex.one_mul]
+      rw [neg] at restore; rw [restore]; ring
+    · intro eq; rw [eq]; have pair : complex.add a (complex.mul (r p) (complex.mul (complex.neg (complex.inv (r p))) a))=complex.sub a (complex.mul (complex.mul (complex.inv (r p)) (r p)) a) := by ring
+      rw [pair,unit,complex.one_mul,complex.sub_self]
+  constructor
+  · apply MetricFrame.regular_of_independent
+    · rw [dims.1,dims.2.2]; exact pd
+    · intro z vanishes j jj; rw [dims.1] at vanishes; rw [dims.2.1] at jj
+      rw [←(coord z).1 j jj]; exact vanishes (swap j) (bounds j (by omega))
+  · intro x; rw [pivot x]; constructor
+    · intro mem; obtain ⟨z,agree⟩ := mem; rw [dims.1] at agree
+      have sum : csum n (fun j => complex.mul (r (swap j)) (x (swap j)))=csum n (fun j => complex.mul (r (swap j)) (z j))
+        apply csum.congr; intro j jj; rw [agree (swap j) (bounds j (by omega)),(coord z).1 j jj]
+      rw [agree p inside,(coord z).2,sum]
+    · intro eq; set z := fun j => x (swap j) with hz; use z; intro k kk; rw [dims.1] at kk
+      by_cases key : swap k=n
+      · have at_p : k=p := by rw [←inv k,key,at_n]; rw [at_p,(coord z).2,hz]; exact eq
+      · have before : swap k<n := by have less := bounds k kk; omega
+        have val := (coord z).1 (swap k) before; rw [inv k,hz,inv k] at val; rw [hz]; exact val.symm
+
+#axioms MetricFrame.row_kernel_at_coordinates
+#axioms MetricFrame.row_kernel_at_spec
+
+-> MetricFrame.row_kernel (n : ℕ) (G : Mat n n) (r : Vec n) : MetricFrame :=
+  let live := fun k => k<n ∧ r k≠complex.zero in
+  if ∃ k : ℕ, live k then MetricFrame.row_kernel_at (n-1) (choice live) G r else MetricFrame.mk n n G cmat.id
+
++ MetricFrame.row_kernel_spec (n : ℕ) (G : Mat n n) (r : Vec n) (pd : cmat.is_pd n G) :
+    let F := MetricFrame.row_kernel n G r in F.ambient=n ∧ F.metric=G ∧ F.dim=(if ∃ k<n, r k≠complex.zero then n-1 else n) ∧ F.regular ∧
+      ∀ x : Vec n, F.contains x ↔ csum n (fun k => complex.mul (r k) (x k))=complex.zero
+  set live := fun k => k<n ∧ r k≠complex.zero with hl
+  by_cases hit : ∃ k : ℕ, live k
+  · set p := choice live with hp; have chosen : p<n ∧ r p≠complex.zero := by rw [hp]; have got := choice.spec live hit; rw [hl] at got ⊢; exact got
+    have size : n-1+1=n := by have inside := chosen.1; omega
+    have kern : MetricFrame.row_kernel n G r=MetricFrame.row_kernel_at (n-1) p G r := by unfold MetricFrame.row_kernel; rw [←hl,if_pos hit,hp]
+    rw [kern,if_pos hit]; have law := MetricFrame.row_kernel_at_spec (n-1) p G r (by rw [size]; exact chosen.1) chosen.2 (by rw [size]; exact pd)
+    rw [size] at law
+    refine ⟨?_,?_,?_,law.1,law.2⟩
+    · unfold MetricFrame.row_kernel_at; exact size
+    · rfl
+    · rfl
+  · have no : ¬∃ k<n, r k≠complex.zero := by intro exists; apply hit; rw [hl]; exact exists
+    have kern : MetricFrame.row_kernel n G r=MetricFrame.mk n n G cmat.id := by unfold MetricFrame.row_kernel; rw [←hl,if_neg hit]
+    rw [kern,if_neg hit]; set F := MetricFrame.mk n n G cmat.id with hF
+    have dims : F.ambient=n ∧ F.dim=n ∧ F.metric=G := by rw [hF]; exact ⟨rfl,rfl,rfl⟩
+    have synth : ∀ z : Vec n, ∀ i<n, F.synthesize z i=z i := by intro z i ii; rw [hF]; unfold MetricFrame.synthesize; exact cmat.mul_id_left n (fun j (_ : ℕ) => z j) i 0 ii
+    have regular : F.regular := by apply MetricFrame.regular_of_independent (pd := by rw [dims.1,dims.2.2]; exact pd); intro z van i ii; rw [dims.1] at van; rw [dims.2.1] at ii; rw [←synth z i ii]; exact van i ii
+    refine ⟨dims.1,dims.2.2,dims.2.1,regular,?_⟩; intro x; constructor
+    · intro mem; apply csum.zero_of_all_zero; intro i ii; have z : r i=complex.zero := by by_contra nz; exact no ⟨i,ii,nz⟩
+      rw [z,complex.zero_mul]
+    · intro zero; use x; intro i ii; rw [dims.1] at ii; exact (synth x i ii).symm
+
+#axioms MetricFrame.row_kernel_spec
+
++ MetricFrame.basis_nonzero (F : MetricFrame) (regular : F.regular) (j : ℕ) (jj : j<F.dim) :
+    ∃ i<F.ambient, F.basis i j≠complex.zero
+  by_contra no
+  have zero : ∀ i<F.ambient, F.basis i j=complex.zero := by intro i ii; by_contra nz; exact no ⟨i,ii,nz⟩
+  have diag := MetricFrame.coordinate_matrix_basis F regular j j jj jj
+  have z : cmat.mul F.ambient F.coordinate_matrix F.basis j j=complex.zero := by
+    unfold cmat.mul; apply csum.zero_of_all_zero; intro i ii; rw [zero i ii,complex.mul_zero]
+  rw [z] at diag; unfold cmat.id at diag
+  have e : complex.re complex.zero=complex.re (complex.mk 1 0) := by rw [diag]
+  simp at e; linarith
+
+#axioms MetricFrame.basis_nonzero

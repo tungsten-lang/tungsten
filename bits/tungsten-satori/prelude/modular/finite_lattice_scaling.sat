@@ -1,0 +1,60 @@
+-- Integer scaling commutes with additive changes of coordinates,
+-- including semilinear changes on just one block.
+import modular.finite_lattice_completion
+
+-> finlim.grid.times (D : ℕ) (x : ((ℂ → ℝ) → ℕ → ℂ)) : ((ℂ → ℝ) → ℕ → ℂ) :=
+  fun w i => complex.mul (ccm_box.den D) (x w i)
+
++ finlim.grid.cleared (m D : ℕ) (x : ((ℂ → ℝ) → ℕ → ℂ)) :
+    finlim.cleared m D x ↔ cm_adelic.integral_at cfin_place m (finlim.grid.times D x)
+  constructor
+  · intro h w fw i hi; obtain ⟨p,pw⟩ := fw; exact h i hi p w pw
+  · intro h i hi p w pw; exact h w ⟨p,pw⟩ i hi
+
++ finlim.grid.int (m D : ℕ) (x : ((ℂ → ℝ) → ℕ → ℂ)) (h : cm_adelic.integral_at cfin_place m x) :
+    finlim.cleared m D x
+  intro i hi p w pw
+  exact nfres.mul_le_one p w pw _ _ (cpadic_place.nat_le_one p w pw D) (h w ⟨p,pw⟩ i hi)
+
++ finlim.grid.times_zero (x : ((ℂ → ℝ) → ℕ → ℂ)) :
+    finlim.grid.times 0 x=(fun _ _ => complex.zero)
+  funext w; funext i; unfold finlim.grid.times ccm_box.den
+  rw [complex.of_real_zero,complex.zero_mul]
+
++ finlim.grid.times_succ (n : ℕ) (x : ((ℂ → ℝ) → ℕ → ℂ)) :
+    finlim.grid.times (succ n) x=cm_adelic.shift (finlim.grid.times n x) x
+  funext w; funext i; unfold finlim.grid.times ccm_box.den cm_adelic.shift
+  rw [succ_eq_add_one.nat,cast_add.real,cast_one.real,complex.of_real_add,complex.of_real_one]; ring
+
++ finlim.grid.times_rep (d N m D : ℕ) (field : ctp.field_ok d N) (x : ((ℂ → ℝ) → ℕ → ℂ))
+    (hx : csdr.rep_pt d N m x) : csdr.rep_pt d N m (finlim.grid.times D x)
+  induction D with n ih
+  · rw [finlim.grid.times_zero]; exact cwop.rep_zero _ _ _ field
+  · rw [finlim.grid.times_succ]; exact csdr.rep_pt_shift d N m field _ _ ih hx
+
++ finlim.grid.additive (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (sub : ∀ x y, G (cm_adelic.difference x y)=cm_adelic.difference (G x) (G y)) :
+    G (fun _ _ => complex.zero)=(fun _ _ => complex.zero) ∧ ∀ x y, G (cm_adelic.shift x y)=cm_adelic.shift (G x) (G y)
+  have z : ∀ x : ((ℂ → ℝ) → ℕ → ℂ), cm_adelic.difference x x=(fun _ _ => complex.zero)
+    intro x; funext w; funext i; unfold cm_adelic.difference; ring
+  have e := sub (fun _ _ => complex.zero) (fun _ _ => complex.zero)
+  rw [z,z] at e; refine ⟨e,?_⟩
+  have b : ∀ x y : ((ℂ → ℝ) → ℕ → ℂ), cm_adelic.shift x y=cm_adelic.difference (cm_adelic.difference x (fun _ _ => complex.zero)) y
+    intro x y; funext w; funext i; unfold cm_adelic.shift cm_adelic.difference; ring
+  intro x y; rw [b,b,sub,sub,e]
+
++ finlim.grid.commutes (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (sub : ∀ x y, G (cm_adelic.difference x y)=cm_adelic.difference (G x) (G y))
+    (D : ℕ) (x : ((ℂ → ℝ) → ℕ → ℂ)) : G (finlim.grid.times D x)=finlim.grid.times D (G x)
+  have h := finlim.grid.additive G sub
+  induction D with n ih
+  · rw [finlim.grid.times_zero,finlim.grid.times_zero,h.1]
+  · rw [finlim.grid.times_succ,finlim.grid.times_succ,h.2,ih]
+
++ finlim.grid.preserve (d N m k D : ℕ) (G : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ))
+    (rep : ∀ x, csdr.rep_pt d N k x → csdr.rep_pt d N m (G x))
+    (sub : ∀ x y, G (cm_adelic.difference x y)=cm_adelic.difference (G x) (G y))
+    (intg : ∀ x, cm_adelic.integral_at cfin_place k x → cm_adelic.integral_at cfin_place m (G x)) :
+    finlim.grid.map d N m k D G
+  refine ⟨?_,sub,intg⟩
+  intro x hx; refine ⟨rep x hx.1,?_⟩
+  rw [finlim.grid.cleared,←finlim.grid.commutes G sub]
+  exact intg _ ((finlim.grid.cleared k D x).mp hx.2)

@@ -1,0 +1,55 @@
+-- How compact scalar multipliers on the Schur inputs enter a prescribed Cartan covector.
+import modular.weyl_shell_row
+import algebra.metric_row_kernel
+
++ CartanBlock.star_scaled_vector (C : CartanBlock) (p q : ℂ) (v w : ℕ → ℂ) :
+    C.vector (fun i => complex.conj (complex.mul p (complex.conj (v i)))) (fun i => complex.conj (complex.mul q (complex.conj (w i))))=
+      fun k => complex.mul (complex.conj (complex.mul p q)) (C.vector v w k)
+  funext k; unfold CartanBlock.vector cmat.apply; rw [←csum.scale_left]; apply csum.congr; intro i hi
+  simp only [complex.conj_mul,complex.conj_conj]; ring
+
++ CartanBlock.conjugate_reading (C : CartanBlock) (line : ℂ) (value : Vec (C.weight) → ℂ)
+    (linear : ∀ u : Vec (C.weight), value u=csum C.weight (fun i => complex.mul (value (fun k => cmat.id k i)) (u i))) (v w : ℕ → ℂ) :
+    complex.conj (complex.mul line (value (fun k => complex.conj (C.vector v w k))))=
+      csum C.weight (fun i => complex.mul (complex.conj (complex.mul line (value (fun k => cmat.id k i)))) (C.vector v w i))
+  rw [linear (fun k => complex.conj (C.vector v w k)),←csum.scale_left,csum.conj]; apply csum.congr; intro i ii
+  rw [complex.conj_mul,complex.conj_mul,complex.conj_mul,complex.conj_conj]; ring
+
++ CartanBlock.phase_row_difference (C : CartanBlock) (p q : ℂ) (v w : ℕ → ℂ) (r s : Vec (C.weight)) :
+    let rotated := C.vector (fun i => complex.conj (complex.mul p (complex.conj (v i)))) (fun i => complex.conj (complex.mul q (complex.conj (w i)))) in
+    complex.sub (csum C.weight (fun k => complex.mul (r k) (rotated k))) (csum C.weight (fun k => complex.mul (s k) (C.vector v w k)))=
+      csum C.weight (fun k => complex.mul (complex.sub (complex.mul (complex.conj (complex.mul p q)) (r k)) (s k)) (C.vector v w k))
+  rw [CartanBlock.star_scaled_vector,←csum.sub]; apply csum.congr; intro i ii; ring
+
+#axioms CartanBlock.star_scaled_vector
+#axioms CartanBlock.conjugate_reading
+#axioms CartanBlock.phase_row_difference
+
++ CartanBlock.row_obstruction (C : CartanBlock) (r s : Vec (C.weight)) (v w : ℕ → ℂ) :
+    (csum C.weight (fun k => complex.mul (complex.sub (r k) (s k)) (C.vector v w k))≠complex.zero) →
+    ∃ k<C.weight, C.vector v w k≠complex.zero ∧ r k≠s k
+  intro nz; by_contra none; apply nz; apply csum.zero_of_all_zero; intro k kk
+  by_cases zero : C.vector v w k=complex.zero
+  · rw [zero,complex.mul_zero]
+  · have eq : r k=s k := by by_contra different; apply none; exact ⟨k,kk,zero,different⟩
+    rw [eq,complex.sub_self,complex.zero_mul]
+
+#axioms CartanBlock.row_obstruction
+
+-> CartanBlock.positive_kernel (C : CartanBlock) (G : Mat (C.p) (C.p)) (r s : Vec C.weight) (w : Vec C.q) : MetricFrame :=
+  MetricFrame.row_kernel C.p G (cmat.apply C.q (C.row_matrix (fun k => complex.sub (r k) (s k))) w)
+
++ CartanBlock.positive_kernel_spec (C : CartanBlock) (G : Mat (C.p) (C.p)) (r s : Vec C.weight) (w : Vec C.q) (pd : cmat.is_pd C.p G) :
+    let F := C.positive_kernel G r s w in let d := cmat.apply C.q (C.row_matrix (fun k => complex.sub (r k) (s k))) w in
+    F.ambient=C.p ∧ F.metric=G ∧ F.dim=(if ∃ i<C.p, d i≠complex.zero then C.p-1 else C.p) ∧ F.regular ∧
+      ∀ v : Vec C.p, F.contains v ↔ csum C.weight (fun k => complex.mul (complex.sub (r k) (s k)) (C.vector v w k))=complex.zero
+  set gap := fun k => complex.sub (r k) (s k) with hgap; set d := cmat.apply C.q (C.row_matrix gap) w with hd
+  have spec := MetricFrame.row_kernel_spec C.p G d pd
+  unfold CartanBlock.positive_kernel; rw [←hgap,←hd]
+  refine ⟨spec.1,spec.2.1,spec.2.2.1,spec.2.2.2.1,?_⟩; intro v
+  have sum : csum C.p (fun i => complex.mul (d i) (v i))=csum C.weight (fun k => complex.mul (gap k) (C.vector v w k))
+    rw [CartanBlock.row_vector]; unfold theta_block.eval theta_block.tensor; apply csum.congr; intro i ii
+    rw [hd]; unfold cmat.apply; rw [←csum.scale_right]; apply csum.congr; intro j jj; ring
+  have eq := spec.2.2.2.2 v; rw [sum,hgap] at eq; exact eq
+
+#axioms CartanBlock.positive_kernel_spec

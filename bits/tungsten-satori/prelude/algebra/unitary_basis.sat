@@ -1,0 +1,85 @@
+-- Put a positive definite Gram matrix in orthonormal coordinates.
+import algebra.smith_hecke
+import algebra.cholesky_hadamard
+import algebra.auerbach_ostrowski
+
+-> cmat.pull_metric (n : ℕ) (A H : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul n (cmat.mul n (cmat.adj A) H) A
+
++ cmat.pull_metric.congr (n : ℕ) (A B H K : ℕ → ℕ → ℂ)
+    (a : cmat.eq_on n A B) (h : cmat.eq_on n H K) :
+    cmat.eq_on n (cmat.pull_metric n A H) (cmat.pull_metric n B K)
+  have adj : cmat.eq_on n (cmat.adj A) (cmat.adj B)
+    intro i hi j hj; unfold cmat.adj; rw [a j hj i hi]
+  exact cmat.mul_eq_on n _ _ _ _ (cmat.mul_eq_on n _ _ _ _ adj h) a
+
++ cmat.pull_metric.product (n : ℕ) (A B H : ℕ → ℕ → ℂ) :
+    cmat.eq_on n (cmat.pull_metric n (cmat.mul n A B) H) (cmat.pull_metric n B (cmat.pull_metric n A H))
+  have adj : cmat.eq_on n (cmat.adj (cmat.mul n A B)) (cmat.mul n (cmat.adj B) (cmat.adj A))
+    intro i hi j hj; exact cmat.adj_mul n A B i j
+  intro i hi j hj; unfold cmat.pull_metric
+  have p := cmat.mul_eq_on n _ _ _ _ adj (cmat.eq_on_refl n H)
+  rw [cmat.mul_congr_left n _ _ (cmat.mul n A B) i j (p i hi)]
+  rw [cmat.mul_assoc,cmat.mul_assoc,cmat.mul_assoc]
+  apply cmat.mul_congr_right; intro l hl; rw [cmat.mul_assoc,cmat.mul_assoc]
+
+-> cmat.metric_basis (n : ℕ) (H W : ℕ → ℕ → ℂ) : Prop :=
+  cmat.det n W≠complex.zero ∧ cmat.eq_on n (cmat.pull_metric n W cmat.id) H
+
++ cmat.metric_basis.exists (n : ℕ) (H : ℕ → ℕ → ℂ) (pd : cmat.is_pd n H) :
+    ∃ W : ℕ → ℕ → ℂ, cmat.metric_basis n H W
+  obtain ⟨V,gram⟩ := cmat.psd_cholesky_decomp n H (cmat.pd_implies_psd n H pd)
+  set W := fun (i j : ℕ) => V j i with hW
+  have eq : cmat.eq_on n H (cmat.mul n (cmat.adj W) W)
+    intro i hi j hj; rw [hW]; exact gram i hi j hj
+  refine ⟨W,?_,?_⟩
+  · intro z; have positive := (cmat.pd_det_pos n H pd).2
+    rw [cmat.det_congr n H (cmat.mul n (cmat.adj W) W) eq,cmat.det_mul,z,complex.mul_zero] at positive
+    simp at positive
+  intro i hi j hj; unfold cmat.pull_metric
+  rw [eq i hi j hj,cmat.mul_congr_left n (cmat.mul n (cmat.adj W) cmat.id) (cmat.adj W) W i j (fun k hk => cmat.mul_id_right n (cmat.adj W) i k hk)]
+
+-> cmat.in_basis (n : ℕ) (W A : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul n (cmat.mul n W A) (cmat.inv n W)
+
++ cmat.in_basis.unitary (n : ℕ) (H W A : ℕ → ℕ → ℂ) (basis : cmat.metric_basis n H W)
+    (unit : cmat.is_unitary n H A) : cmat.is_unitary n cmat.id (cmat.in_basis n W A)
+  have eq : cmat.eq_on n (cmat.pull_metric n (cmat.mul n W A) cmat.id) (cmat.pull_metric n W cmat.id)
+    have first := cmat.pull_metric.product n W A cmat.id
+    have second := cmat.pull_metric.congr n A A _ H (cmat.eq_on_refl n A) basis.2
+    intro i hi j hj
+    rw [first i hi j hj,second i hi j hj,basis.2 i hi j hj]
+    exact unit i hi j hj
+  have inv : cmat.eq_on n (cmat.mul n W (cmat.inv n W)) cmat.id := cmat.mul_inv_eq_id n W basis.1
+  have change := cmat.pull_metric.congr n _ _ _ _ (cmat.eq_on_refl n (cmat.inv n W)) eq
+  have cancel := cmat.pull_metric.congr n _ _ _ _ inv (cmat.eq_on_refl n cmat.id)
+  have one : cmat.eq_on n (cmat.pull_metric n cmat.id cmat.id) cmat.id := unitary.id_mem n cmat.id
+  have goal : cmat.eq_on n (cmat.pull_metric n (cmat.in_basis n W A) cmat.id) cmat.id
+    intro i hi j hj; unfold cmat.in_basis
+    have lhs := cmat.pull_metric.product n (cmat.mul n W A) (cmat.inv n W) cmat.id
+    have rhs := cmat.pull_metric.product n W (cmat.inv n W) cmat.id
+    rw [lhs i hi j hj,change i hi j hj,←rhs i hi j hj,cancel i hi j hj,one i hi j hj]
+  exact goal
+
++ cmat.in_basis.one (n : ℕ) (W A : ℕ → ℕ → ℂ) (nz : cmat.det n W≠complex.zero)
+    (id : cmat.eq_on n A cmat.id) : cmat.eq_on n (cmat.in_basis n W A) cmat.id
+  have h : cmat.eq_on n (cmat.mul n W A) W
+    intro i hi j hj
+    rw [cmat.mul_congr_right n W A cmat.id i j (fun k hk => id k hk j hj),cmat.mul_id_right n W i j hj]
+  intro i hi j hj; unfold cmat.in_basis
+  rw [cmat.mul_congr_left n _ _ (cmat.inv n W) i j (h i hi),cmat.mul_inv_eq_id n W nz i hi j hj]
+
++ cmat.in_basis.product (n : ℕ) (W A B C : ℕ → ℕ → ℂ) (nz : cmat.det n W≠complex.zero)
+    (eq : cmat.eq_on n C (cmat.mul n A B)) :
+    cmat.eq_on n (cmat.in_basis n W C) (cmat.mul n (cmat.in_basis n W A) (cmat.in_basis n W B))
+  have mid : cmat.eq_on n (cmat.mul n (cmat.in_basis n W A) W) (cmat.mul n W A)
+    intro i hi j hj; unfold cmat.in_basis
+    rw [cmat.mul_assoc,cmat.mul_congr_right n (cmat.mul n W A) (cmat.mul n (cmat.inv n W) W) cmat.id i j (fun k hk => cmat.inv_mul_eq_id n W nz k hk j hj),cmat.mul_id_right n _ i j hj]
+  have target : cmat.eq_on n (cmat.mul n W C) (cmat.mul n (cmat.in_basis n W A) (cmat.mul n W B))
+    intro i hi j hj
+    rw [cmat.mul_congr_right n W C (cmat.mul n A B) i j (fun k hk => eq k hk j hj)]
+    rw [←cmat.mul_assoc,←cmat.mul_assoc,cmat.mul_congr_left n _ _ B i j (mid i hi)]
+  have h := cmat.mul_eq_on n _ _ _ _ target (cmat.eq_on_refl n (cmat.inv n W))
+  intro i hi j hj; have v := h i hi j hj
+  rw [cmat.mul_assoc n (cmat.in_basis n W A) (cmat.mul n W B) (cmat.inv n W) i j] at v
+  exact v

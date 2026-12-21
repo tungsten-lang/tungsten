@@ -1,0 +1,5 @@
+import modular.translated_coefficient_decay
+
+#axioms dsnear.coefficient.weighted
+#axioms cmat.radius.unshift
+#axioms dsnear.coefficient.translated

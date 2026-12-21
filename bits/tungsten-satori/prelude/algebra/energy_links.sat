@@ -1,0 +1,93 @@
+-- Control an infinite sum from finite approximants. The first budget
+-- pays for selected diagonal terms and the second for all other pairs.
+import algebra.energy_layers
+
+-> l2.total (m : ℕ) (X : ℕ → ℕ → ℂ) (i : ℕ) : ℂ := csum m (fun j => X j i)
+
++ l2.total.pair (n m : ℕ) (X : ℕ → ℕ → ℂ) (A : ℕ → ℂ) :
+    cdot n A (l2.total m X)=csum m (fun j => cdot n A (X j))
+  unfold cdot l2.total; simp only [←csum.scale_left]; rw [csum.swap]
+
++ l2.total.energy (n m : ℕ) (X : ℕ → ℕ → ℂ) :
+    l2.energy n (l2.total m X)=∑ j<m, ∑ k<m, complex.re (cdot n (X j) (X k))
+  unfold l2.energy
+  rw [←cdot.self_re,l2.total.pair,csum.re_eq]
+  apply sum_below.congr; intro j hj
+  rw [←cdot.conj_symm,l2.total.pair,←csum.re_eq]; simp
+
++ l2.total.bound (n m : ℕ) (X : ℕ → ℕ → ℂ) (D : ℕ → ℝ) (W : ℕ → ℕ → ℝ)
+    (w C : ℝ) (diag : (∑ j<m, D j)≤w) (pairs : 2*(∑ j<m, ∑ k<m, W j k)≤C)
+    (major : ∀ j<m, ∀ k<m, complex.re (cdot n (X j) (X k))≤
+      D j*(if k=j then 1 else 0)+(W j k+W k j)) : l2.energy n (l2.total m X)≤w+C
+  have h : (∑ j<m, ∑ k<m, complex.re (cdot n (X j) (X k)))≤
+      ∑ j<m, D j+((∑ k<m, W j k)+(∑ k<m, W k j))
+    apply sum_le.real; intro j hj
+    have one := sum_below.single.real (fun _ => D j) m j hj
+    have a := sum_le.real (fun k => complex.re (cdot n (X j) (X k))) (fun k => D j*(if k=j then 1 else 0)+(W j k+W k j)) m (major j hj)
+    rw [sum_add.real,sum_add.real,one] at a; exact a
+  have e : (∑ j<m, ∑ k<m, W k j)=(∑ j<m, ∑ k<m, W j k) := by rw [sum_below.swap.real]
+  rw [sum_add.real,sum_add.real,e] at h
+  rw [l2.total.energy]; linarith
+
++ l2.energy.closure (n : ℕ) (A : ℕ → ℂ) (U : ℝ)
+    (approx : ∀ δ : ℝ, 0<δ → ∃ X : ℕ → ℂ, l2.energy n X≤U ∧ l2.energy n (l2.diff A X)≤δ) :
+    l2.energy n A≤U
+  by_contra no
+  obtain ⟨Z,hz,_⟩ := approx 1 (by linarith)
+  have nn : 0≤U := by linarith [l2.energy.nonneg n Z]
+  set ε := (l2.energy n A-U)/(2*(U+1)) with he
+  have p : 0<ε := by rw [he]; exact div_pos.real _ _ (by linarith) (by linarith)
+  have eq : ε*(2*(U+1))=l2.energy n A-U
+    rw [he,mul_div_cancel.real _ _ (by linarith)]
+  have pp : 0<1+1/ε := by linarith [one_div_pos.real ε p]
+  obtain ⟨X,b,r⟩ := approx (ε/(1+1/ε)) (div_pos.real _ _ p pp)
+  have left := mul_le_mul_of_nonneg_left.real _ _ (1+ε) b (by linarith)
+  have right := mul_le_mul_of_nonneg_right.real _ _ (1+1/ε) r (by linarith)
+  rw [mul_div_cancel.real _ _ (by linarith)] at right
+  linarith [l2.energy.split n A X ε p]
+
+-> l2.links (n : ℕ) (A : ℕ → ℂ) (w C : ℝ) : Prop :=
+  ∀ δ : ℝ, 0<δ → ∃ (m : ℕ) (X : ℕ → ℕ → ℂ) (D : ℕ → ℝ) (W : ℕ → ℕ → ℝ),
+    l2.energy n (l2.diff A (l2.total m X))≤δ ∧
+    (∑ j<m, D j)≤w ∧ 2*(∑ j<m, ∑ k<m, W j k)≤C ∧
+    ∀ j<m, ∀ k<m, complex.re (cdot n (X j) (X k))≤D j*(if k=j then 1 else 0)+(W j k+W k j)
+
++ l2.links.energy (n : ℕ) (A : ℕ → ℂ) (w C : ℝ) (links : l2.links n A w C) : l2.energy n A≤w+C
+  apply l2.energy.closure; intro δ pos
+  obtain ⟨m,X,D,W,r,diag,pairs,major⟩ := links δ pos
+  exact ⟨l2.total m X,l2.total.bound n m X D W w C diag pairs major,r⟩
+
+-- The last level may retain a diagonal term. Earlier levels are
+-- charged solely to pair weights, with geometric decay.
+-> l2.levels (n d : ℕ) (K : ℕ → ℂ) (B C w : ℝ) : Prop :=
+  ∃ (M : ℕ → ℂ) (A : ℕ → ℕ → ℂ), l2.links n M w ((1/(B^30))*C) ∧
+    (∀ i<n, A 0 i=complex.zero) ∧
+    (∀ j<d, l2.links n (l2.diff (A (j+1)) (A j)) 0 (((1/(B^30))*C)/(4^(d-j)))) ∧
+    l2.energy n (l2.diff (l2.diff K M) (A d))≤(1/(B^30))*C
+
++ l2.levels.energy (n d : ℕ) (K : ℕ → ℂ) (B C w : ℝ)
+    (big : 2≤B) (nn : 0≤C) (levels : l2.levels n d K B C w) :
+    l2.energy n K≤(1+1/(B^4))*w+(1/(B^12))*C
+  obtain ⟨M,A,links,zero,steps,tail⟩ := levels
+  refine l2.energy.crude n d K M A B C w big nn (l2.links.energy n M _ _ links) zero ?_ tail
+  intro j hj
+  have a := l2.links.energy n _ _ _ (steps j hj)
+  rw [zero_add.real] at a
+  have p := pow_pos.real 4 (d-j) (by linarith)
+  have b := mul_le_mul_of_nonneg_right.real _ _ (4^(d-j)) a (by linarith)
+  rw [mul_div_cancel.real _ _ (by linarith)] at b; linarith
+
++ l2.levels.fixing (n d : ℕ) (K : ℕ → ℂ) (B C : ℝ)
+    (big : 2≤B) (nn : 0≤C) (levels : l2.levels n d K B C ((1+1/(B^4))*C)) :
+    l2.energy n K≤(1-1/(B^4))*((1+9/(B^4))*C)
+  have h := l2.levels.energy n d K B C _ big nn levels
+  have low := pow_le_pow_left.real 2 B 4 (by linarith) big
+  have p : 0<B^4 := by linarith
+  have e := mul_div_cancel.real 1 (B^4) (by linarith)
+  have ep := one_div_pos.real _ p
+  have u : 16*(1/(B^4))≤1 := by nlinarith
+  have r := one_div_le_one_div_of_le.real _ _ p (pow_le_pow_right.real B 4 12 (by linarith) (by omega))
+  have frac : (1+1/(B^4))^2+1/(B^12)≤(1-1/(B^4))*(1+9/(B^4))
+    have eq : 9/(B^4)=9*(1/(B^4)) := by field_simp
+    rw [eq]; nlinarith
+  linarith [mul_le_mul_of_nonneg_right.real _ _ C frac nn]

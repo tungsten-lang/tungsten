@@ -1,0 +1,36 @@
+-- A positive kernel invariant under a finite action is realized by
+-- a spanning family of vectors transforming under a unitary action.
+import modular.gram_transport
+import algebra.brauer_induction
+
++ FinAction.gram_rep (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (a : ℕ → ℕ → ℕ) (act : FinAction N e m n a)
+    (H : ℕ → ℕ → ℂ) (pos : cmat.is_psd n H)
+    (fixed : ∀ s<N, ∀ i<n, ∀ j<n, H (a s i) (a s j)=H i j) :
+    ∃ (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (X Y : ℕ → ℕ → ℂ), d≤n ∧
+      galg.is_unitary_rep N e m d ρ ∧ cmat.eq_on n H (cmat.gram_cols d X) ∧
+      cmat.eq_on d (cmat.mul n X Y) cmat.id ∧
+      ∀ s<N, ∀ i<d, ∀ j<n, cmat.mul d (ρ s) X i j=X i (a s j)
+  obtain ⟨d,X,Y,bound,gram,span⟩ := cmat.minimal_gram_factor n H pos
+  set Z := fun s i j => X i (a s j) with hz
+  set ρ := fun s => cmat.mul n (Z s) Y with hr
+  have unit : ∀ s<N, cmat.is_two_sided_unitary d (ρ s) ∧
+      ∀ i<d, ∀ j<n, cmat.mul d (ρ s) X i j=Z s i j
+    intro s hs; rw [hr]
+    apply cmat.gram_transport n d X Y (Z s) span
+    intro i hi j hj
+    rw [←gram i hi j hj,←fixed s hs i hi j hj,gram _ (act.act_lt s hs i hi) _ (act.act_lt s hs j hj),hz]
+    unfold cmat.gram_cols cmat.mul cmat.adj; trivial
+  refine ⟨d,ρ,X,Y,bound,⟨?_,fun s hs => (unit s hs).1⟩,gram,span,?_⟩
+  · constructor
+    · intro i hi j hj; rw [hr,←span i hi j hj]
+      apply cmat.mul_congr_left; intro k hk; rw [hz,act.act_one k hk]
+    · intro s hs t ht i hi j hj
+      have equiv : ∀ k<n, Z (m s t) i k=cmat.mul d (ρ s) (Z t) i k
+        intro k hk
+        have b := (unit s hs).2 i hi (a t k) (act.act_lt t ht k hk)
+        rw [hz] at b; rw [hz,act.act_mul s hs t ht k hk]
+        exact b.symm
+      have prod := cmat.mul_congr_left n (Z (m s t)) (cmat.mul d (ρ s) (Z t)) Y i j equiv
+      rw [cmat.mul_rect_assoc d n] at prod; rw [hr] at prod ⊢; exact prod
+  · intro s hs i hi j hj; have b := (unit s hs).2 i hi j hj; rw [hz] at b; exact b

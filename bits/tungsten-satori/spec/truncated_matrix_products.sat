@@ -1,0 +1,8 @@
+import modular.truncated_matrix_products
+
+#axioms chsp.trunc.eq
+#axioms chsp.trunc.ext
+#axioms chsp.trunc.product
+#axioms chsp.trunc.cancel
+#axioms bframe.read.trunc
+#axioms bframe.product.cancel

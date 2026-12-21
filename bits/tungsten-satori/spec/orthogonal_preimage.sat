@@ -1,0 +1,6 @@
+import algebra.orthogonal_preimage
+#axioms cmat.apply_of_agree
+#axioms cmat.orthogonalize
+#axioms MetricFrame.orthogonal_preimage
+#axioms MetricFrame.orthogonal_image
+#axioms MetricFrame.orthogonal_preimage_of_columns

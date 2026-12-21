@@ -1,0 +1,59 @@
+-- Reindex an absolutely convergent family supported on integer multiples.
+import analysis.family_sum_support
+
++ cfam_sum.zero_of_zero_terms (P : α → Prop) (f : α → ℂ) (s : ℂ) (total : cfam_sum P f s) (off : ∀ a, P a → f a=complex.zero) : s=complex.zero
+  set none := fun _ : α => False with hn
+  have cut := cfam_sum.restrict_zero_terms P none f s (by intro a ha miss; exact off a ha)
+  have z := cfam_sum.empty (fun a => P a ∧ none a) f (by intro a hit; have h := hit.2; rw [hn] at h; exact h)
+  exact cfam_sum.unique _ f s complex.zero (cut.mp total) z
+
++ cfam_sum.on_multiples (q : ℕ) (P : ℕ → Prop) (f : ℕ → ℂ) (pos : 0<q) (support : ∀ k, f k≠complex.zero → ∃ i, P i ∧ q*i=k) :
+    (∀ s, cfam_sum (fun _ : ℕ => True) f s ↔ cfam_sum P (fun i => f (q*i)) s) ∧
+    (∀ b, cfam_abs (fun _ : ℕ => True) f b → cfam_abs P (fun i => f (q*i)) b)
+  set all := fun _ : ℕ => True with hall; set Q := fun k => ∃ i, P i ∧ q*i=k with hQ; set u := fun i => q*i with hu
+  have cover : ∀ k, Q k → ∃ i, P i ∧ u i=k := by intro k hit; rw [hQ] at hit; rw [hu]; exact hit
+  have into : ∀ i, P i → Q (u i) := by intro i hit; rw [hQ,hu]; exact ⟨i,hit,by rfl⟩
+  have inj : ∀ i j, P i → P j → u i=u j → i=j
+    intro i j hi hj eq; rw [hu] at eq; by_contra no; by_cases lt : i<j
+    · have le := mul_lt_mul_of_pos_left.nat i j q lt pos; omega
+    · have le := mul_lt_mul_of_pos_left.nat j i q (by omega) pos; omega
+  have same : (fun k => all k ∧ Q k)=Q := by funext k; constructor; (intro h; exact h.2); intro h; exact ⟨(by rw [hall]; trivial),h⟩
+  constructor
+  · intro s; have cut := cfam_sum.restrict_zero_terms all Q f s (by intro k _ miss; by_contra nz; apply miss; rw [hQ]; exact support k nz)
+    rw [same] at cut; constructor
+    · intro h; have re := cfam_sum.reindex P Q u into inj cover f s (cut.mp h); rw [hu] at re; exact re
+    · intro h; have rev := cfam_sum.reindex_rev P Q u into inj cover f s; rw [hu] at rev; exact cut.mpr (rev h)
+  · intro b h; have sub := cfam_abs.subset all Q f b (by intro k hit; rw [hall]; trivial) h; have re := cfam_abs.reindex P Q u into inj cover f b sub; rw [hu] at re; exact re
+
+#axioms cfam_sum.zero_of_zero_terms
+#axioms cfam_sum.on_multiples
+
++ cfam_sum.factored_grade (P : α → Prop) (f : α → ℂ) (grade : α → ℕ) (Q : β → Prop) (reduced : β → ℕ) (pack : α → β) (unpack : β → α)
+    (q h : ℕ) (s : ℂ) (qp : 0<q) (back : ∀ a, unpack (pack a)=a) (forth : ∀ b, pack (unpack b)=b)
+    (on : ∀ a, P a → f a≠complex.zero → Q (pack a) ∧ grade a=q*reduced (pack a)) :
+    cfam_sum (fun a => P a ∧ grade a=q*h) f s ↔ cfam_sum (fun b => P (unpack b) ∧ Q b ∧ reduced b=h) (fun b => f (unpack b)) s
+  set A := fun a => P a ∧ grade a=q*h with hA
+  set B := fun b => P (unpack b) ∧ Q b ∧ reduced b=h with hB
+  set g := fun b => f (unpack b) with hg
+  set E := fun a => A a ∧ f a≠complex.zero with hE; set F := fun b => B b ∧ g b≠complex.zero with hF
+  have into : ∀ b, F b → E (unpack b)
+    intro b fb; rw [hF,hB,hg] at fb; have law := (on (unpack b) fb.1.1 fb.2).2
+    rw [forth,fb.1.2.2] at law; rw [hE,hA]; exact ⟨⟨fb.1.1,law⟩,fb.2⟩
+  have inj : ∀ i j, F i → F j → unpack i=unpack j → i=j
+    intro i j _ _ eq; rw [←forth i,eq,forth j]
+  have surj : ∀ a, E a → ∃ b, F b ∧ unpack b=a
+    intro a ea; rw [hE,hA] at ea; have law := on a ea.1.1 ea.2
+    have ev := law.2; rw [ea.1.2] at ev
+    have eq : reduced (pack a)=h
+      by_contra no; by_cases lt : reduced (pack a)<h
+      · have small := mul_lt_mul_of_pos_left.nat _ _ q lt qp; omega
+      · have big := mul_lt_mul_of_pos_left.nat h (reduced (pack a)) q (by omega) qp; omega
+    use pack a; rw [hF,hB,hg,back]; exact ⟨⟨⟨ea.1.1,law.1,eq⟩,ea.2⟩,by rfl⟩
+  have left := cfam_sum.restrict_zero_terms A (fun a => f a≠complex.zero) f s (by intro a _ off; by_contra nz; exact off nz)
+  have right := cfam_sum.restrict_zero_terms B (fun b => g b≠complex.zero) g s (by intro b _ off; by_contra nz; exact off nz)
+  rw [←hE] at left; rw [←hF] at right; rw [left,right]
+  constructor
+  · intro z; rw [hg]; exact cfam_sum.reindex F E unpack into inj surj f s z
+  · intro z; rw [hg] at z; exact cfam_sum.reindex_rev F E unpack into inj surj f s z
+
+#axioms cfam_sum.factored_grade

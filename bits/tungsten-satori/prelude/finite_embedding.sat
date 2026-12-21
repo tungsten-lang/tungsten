@@ -1,0 +1,89 @@
+-- Injections of finite intervals, with a choice of inverse coordinates
+-- on the whole target. The unused indices need no prior enumeration.
+import finite_range
+import arith
+
+prop_structure range_embedding (n m : ℕ) (f : ℕ → ℕ) :=
+  bound : ∀ i<n, f i<m
+  inj : ∀ i<n, ∀ j<n, f i=f j → i=j
+
+-> range_embedding.exchange (a b i : ℕ) : ℕ := if i=a then b else if i=b then a else i
+
++ range_embedding.exchange.spec (m a b : ℕ) (ha : a<m) (hb : b<m) :
+    ∀ i<m, range_embedding.exchange a b i<m ∧ range_embedding.exchange a b (range_embedding.exchange a b i)=i
+  intro i hi; unfold range_embedding.exchange
+  by_cases e : i=a
+  · rw [if_pos e]; by_cases h : b=a
+    · rw [if_pos h]; exact ⟨by omega,by omega⟩
+    · rw [if_neg h,if_pos (by rfl)]; exact ⟨hb,e.symm⟩
+  · rw [if_neg e]; by_cases h : i=b
+    · rw [if_pos h,if_pos (by rfl)]; exact ⟨ha,h.symm⟩
+    · rw [if_neg h,if_neg e,if_neg h]; exact ⟨hi,by rfl⟩
+
++ range_embedding.extend (m : ℕ) (f : ℕ → ℕ) :
+    ∀ n : ℕ, range_embedding n m f →
+      ∃ p q : ℕ → ℕ, (∀ i<m, p i<m ∧ q (p i)=i) ∧
+        (∀ j<m, q j<m ∧ p (q j)=j) ∧ ∀ j<n, q j=f j
+  intro n; induction n with base k ih h
+  · exact ⟨fun i => i,fun j => j,fun i hi => ⟨hi,by rfl⟩,fun j hj => ⟨hj,by rfl⟩,by intro j hj; omega⟩
+  · rw [succ_eq_add_one.nat] at h ⊢
+    obtain ⟨p,q,hp,hq,eq⟩ := ih ⟨fun i hi => h.bound i (by omega),fun i hi j hj => h.inj i (by omega) j (by omega)⟩
+    have le := nat.inj_bound (k+1) m f h.bound h.inj
+    have lt : k<m := by omega
+    have ex := range_embedding.exchange.spec m (q k) (f k) (hq k lt).1 (h.bound k (by omega))
+    refine ⟨fun i => p (range_embedding.exchange (q k) (f k) i),fun j => range_embedding.exchange (q k) (f k) (q j),?_,?_,?_⟩
+    · intro i hi; have a := hp _ (ex i hi).1
+      refine ⟨a.1,?_⟩; rw [a.2,(ex i hi).2]
+    · intro j hj; have a := ex _ (hq j hj).1
+      refine ⟨a.1,?_⟩; rw [a.2,(hq j hj).2]
+    · intro j hj; unfold range_embedding.exchange
+      by_cases last : j=k
+      · rw [last,if_pos (by rfl)]
+      · have ne : q j≠q k
+          intro e; have z := (hq j (by omega)).2
+          rw [e,(hq k lt).2] at z; omega
+        have diff : f j≠f k := by intro e; exact last (h.inj j hj k (by omega) e)
+        rw [if_neg ne,eq j (by omega),if_neg diff]
+
+-> range_embedding.block (n m : ℕ) (f g : ℕ → ℕ) (i : ℕ) : ℕ :=
+  if i<n then f i else m+g (i-n)
+
++ range_embedding.blocks (n m r s : ℕ) (f g : ℕ → ℕ) (a : range_embedding n m f) (b : range_embedding r s g) :
+    range_embedding (n+r) (m+s) (range_embedding.block n m f g)
+  constructor
+  · intro i hi; unfold range_embedding.block
+    by_cases e : i<n
+    · rw [if_pos e]; have h := a.bound i e; omega
+    · rw [if_neg e]; have h := b.bound (i-n) (by omega); omega
+  · intro i hi j hj h; unfold range_embedding.block at h
+    by_cases e : i<n
+    · rw [if_pos e] at h; by_cases d : j<n
+      · rw [if_pos d] at h; exact a.inj i e j d h
+      · rw [if_neg d] at h; have u := a.bound i e; omega
+    · rw [if_neg e] at h; by_cases d : j<n
+      · rw [if_pos d] at h; have u := a.bound j d; omega
+      · rw [if_neg d] at h
+        have u := b.inj (i-n) (by omega) (j-n) (by omega) (by omega); omega
+
+-> range_embedding.grid (n b : ℕ) (f g : ℕ → ℕ) (i : ℕ) : ℕ :=
+  f (i/n)*b+g (i%n)
+
++ range_embedding.grids (r n a b : ℕ) (f g : ℕ → ℕ) (row : range_embedding r a f) (col : range_embedding n b g) :
+    range_embedding (r*n) (a*b) (range_embedding.grid n b f g)
+  have parts : ∀ i<r*n, i/n<r ∧ i%n<n ∧ i/n*n+i%n=i
+    intro i hi
+    have pos : 0<n := by nlinarith
+    exact ⟨(div_lt_iff_lt_mul.nat i r n pos).mpr hi,mod_lt.nat i n pos,by nlinarith [div_add_mod.nat i n]⟩
+  constructor
+  · intro i hi; obtain ⟨u,v,_⟩ := parts i hi
+    have x := row.bound _ u; have y := col.bound _ v
+    unfold range_embedding.grid; nlinarith
+  · intro i hi j hj h
+    obtain ⟨u,v,ci⟩ := parts i hi; obtain ⟨x,y,cj⟩ := parts j hj
+    unfold range_embedding.grid at h
+    have p := div_mod_unique.nat (f (i/n)*b+g (i%n)) b (f (i/n)) (g (i%n)) (by ring) (col.bound _ v)
+    have q := div_mod_unique.nat (f (j/n)*b+g (j%n)) b (f (j/n)) (g (j%n)) (by ring) (col.bound _ y)
+    rw [h] at p
+    have er := row.inj _ u _ x (by rw [p.1,←q.1])
+    have ec := col.inj _ v _ y (by rw [p.2,←q.2])
+    rw [er,ec,cj] at ci; exact ci.symm

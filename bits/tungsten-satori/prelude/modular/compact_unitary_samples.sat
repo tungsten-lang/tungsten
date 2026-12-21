@@ -1,0 +1,66 @@
+-- The maximal compact group with its bi-invariant Frobenius distance.
+import modular.compact_group_quadrature
+import modular.compact_polar_normalization
+
++ cmat.radius.sym (n : ℕ) (X Y : ℕ → ℕ → ℂ) :
+    cmat.radius n (dsnear.mat_sub X Y)=cmat.radius n (dsnear.mat_sub Y X)
+  unfold cmat.radius; congr 1; unfold cmat.frob_norm_sq
+  apply sum_congr.real; intro i hi; apply sum_congr.real; intro j hj
+  unfold dsnear.mat_sub; rw [←complex.abs_sq,←complex.abs_sq,complex.abs_sub_comm]
+
++ cmat.radius.left (n : ℕ) (U X Y : ℕ → ℕ → ℂ) (u : cmat.is_unitary n cmat.id U) :
+    cmat.radius n (dsnear.mat_sub (cmat.mul n U X) (cmat.mul n U Y))=cmat.radius n (dsnear.mat_sub X Y)
+  have eq : dsnear.mat_sub (cmat.mul n U X) (cmat.mul n U Y)=cmat.mul n U (dsnear.mat_sub X Y)
+    funext i; funext j; rw [dsnear.mul_sub]; rfl
+  rw [eq]; unfold cmat.radius; rw [cmat.frob_left_unitary n _ U u]
+
++ cmat.radius.right (n : ℕ) (U X Y : ℕ → ℕ → ℂ) (u : cmat.is_unitary n cmat.id (cmat.adj U)) :
+    cmat.radius n (dsnear.mat_sub (cmat.mul n X U) (cmat.mul n Y U))=cmat.radius n (dsnear.mat_sub X Y)
+  have eq : dsnear.mat_sub (cmat.mul n X U) (cmat.mul n Y U)=cmat.mul n (dsnear.mat_sub X Y) U
+    funext i; funext j; rw [dsnear.sub_mul]; rfl
+  have adj : cmat.adj (cmat.mul n (dsnear.mat_sub X Y) U)=cmat.mul n (cmat.adj U) (cmat.adj (dsnear.mat_sub X Y))
+    funext i; funext j; exact cmat.adj_mul n _ U i j
+  rw [eq,←cmat.radius.adj n (cmat.mul n (dsnear.mat_sub X Y) U),adj]
+  unfold cmat.radius; rw [cmat.frob_left_unitary n _ _ u,cmat.frob_adjoint]
+
+-> cmat.close (n t : ℕ) (X Y : ℕ → ℕ → ℂ) : Prop :=
+  cmat.radius n (dsnear.mat_sub Y X)<1/((t : ℝ)+1)
+
++ cmat.close.pack (n : ℕ) (s : ℕ → ℝ) (t : ℕ) :
+    ∃ K, rule_packing (cmat.in_max_compact n s) (cmat.in_max_compact n s) (cmat.close n t) K
+  set B := 2+2*sqrt (n : ℝ)*((t : ℝ)+1) with hb
+  have pos : 0<(t : ℝ)+1 := by linarith [cast_nonneg.real t]
+  have inv := one_div_pos.real _ pos
+  have b : 2≤B := by rw [hb]; nlinarith [sqrt_nonneg (n : ℝ)]
+  have ratio : 2*sqrt (n : ℝ)≤(B-1)*(1/((t : ℝ)+1))
+    rw [←mul_div_assoc.real]; apply (le_div_iff.real _ _ _ pos).mpr
+    rw [hb]; linarith
+  refine ⟨B^(2*(n*n)),?_⟩
+  apply rule_packing.of_radius _ _ _ _ _ (fcoord.seminorm n) (fcoord.write n) _ _ B inv b ratio
+  · intro X x y; rw [cmat.radius.congr n _ _ (fcoord.recover n X),cmat.radius.unitary n X x.2.1]; linarith
+  intro X Y x a y b le
+  unfold cmat.close; rw [←fcoord.chart.dist n (fun Z => Z) X Y]; exact le
+
++ cmat.compact.samples (n : ℕ) (s : ℕ → ℝ) :
+    ∃ R, packing.system (cmat.in_max_compact n s) (cmat.mul n) (cmat.close n) R
+  have one : cmat.in_max_compact n s cmat.id
+    have adj : cmat.adj cmat.id=cmat.id := by funext i; funext j; exact cmat.adj_id i j
+    refine ⟨unitary.id_mem n (cmat.diag_real s),unitary.id_mem n cmat.id,?_⟩
+    rw [adj]; exact unitary.id_mem n cmat.id
+  apply packing.system.exists _ _ _ cmat.id one (cmat.close.pack n s)
+  · intro t X Y x y e; unfold cmat.close at e ⊢; rw [cmat.radius.sym]; exact e
+  · intro t X x; constructor
+    · intro Y y; exact cmat.in_max_compact.mul n s X Y x y
+    intro Y Z y z e; unfold cmat.close at e ⊢; rw [cmat.radius.left n X _ _ x.2.1] at e; exact e
+  intro t Y y; constructor
+  · intro X x; exact cmat.in_max_compact.mul n s X Y x y
+  intro X Z x z e; unfold cmat.close at e ⊢; rw [cmat.radius.right n Y _ _ y.2.2] at e; exact e
+
++ cmat.close.radius (δ : ℝ) (pos : 0<δ) :
+    ∃ N : ℕ, ∀ t : ℕ, N≤t → 1/((t : ℝ)+1)<δ
+  obtain ⟨N,h⟩ := exists_nat_gt.real (1/δ)
+  have b := (div_lt_iff.real _ _ _ pos).mp h
+  refine ⟨N,?_⟩; intro t ht
+  have a := (cast_le.real _ _).mpr ht
+  apply (div_lt_iff.real _ _ ((t : ℝ)+1) (by linarith [cast_nonneg.real t])).mpr
+  nlinarith

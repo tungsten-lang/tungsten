@@ -1,0 +1,37 @@
+-- The (i,j) entry of [Y,Eij] is Yii - Yjj.
+import modular.paired_orbit_derivative
+
+-> cmat.matrix_unit (i j r c : ℕ) : ℂ := if r=i ∧ c=j then complex.one else complex.zero
+
++ cmat.matrix_unit.block (n : ℕ) (s : ℕ → ℝ) (i j : ℕ) (same : s i=s j) :
+    cmat.in_block_diag_alg n s (cmat.matrix_unit i j)
+  intro r hr c hc diff; unfold cmat.matrix_unit
+  have f : ¬(r=i ∧ c=j)
+    intro e; apply diff; rw [e.1,e.2]; exact same
+  rw [if_neg f]
+
++ cmat.matrix_unit.left (n : ℕ) (Y : Mat n n) (i j c : ℕ) (hj : j<n) :
+    cmat.mul n (cmat.matrix_unit i j) Y i c=Y j c
+  have u := csum.single n j (fun k => Y k c) hj
+  unfold cmat.mul; rw [←u]; apply csum.congr
+  intro k hk; unfold cmat.matrix_unit; by_cases h : k=j
+  · rw [if_pos h,if_pos h]; ring
+  rw [if_neg h,if_neg h]; ring
+
++ cmat.matrix_unit.right (n : ℕ) (Y : Mat n n) (i j r : ℕ) (hi : i<n) :
+    cmat.mul n Y (cmat.matrix_unit i j) r j=Y r i
+  have u := csum.single n i (fun k => Y r k) hi
+  unfold cmat.mul; rw [←u]; apply csum.congr
+  intro k hk; unfold cmat.matrix_unit; by_cases h : k=i
+  · rw [if_pos h,if_pos h]; ring
+  rw [if_neg h,if_neg h]; ring
+
++ cmat.minus.left (n : ℕ) (A Y : Mat n n) (i j : ℕ) :
+    cmat.mul n (cmat.minus A) Y i j=complex.neg (cmat.mul n A Y i j)
+  unfold cmat.mul; rw [←csum.neg]; apply csum.congr
+  intro k hk; unfold cmat.minus; ring
+
++ cmat.matrix_unit.bracket (n : ℕ) (Y : Mat n n) (i j : ℕ) (hi : i<n) (hj : j<n) :
+    complex.add (cmat.mul n (cmat.minus (cmat.matrix_unit i j)) Y i j) (cmat.mul n Y (cmat.matrix_unit i j) i j)=
+    complex.sub (Y i i) (Y j j)
+  rw [cmat.minus.left,cmat.matrix_unit.left n Y i j j hj,cmat.matrix_unit.right n Y i j i hi]; ring

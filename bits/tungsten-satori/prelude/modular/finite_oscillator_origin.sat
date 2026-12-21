@@ -1,0 +1,78 @@
+-- An invariant functional is determined by the vacuum on every
+-- translated vacuum whose center can be moved into the unit lattice.
+import modular.finite_oscillator_scalars
+
++ finlim.linear.proportional (d N m : ℕ) (L M : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ)
+    (l : finlim.linear d N m L) (u : finlim.linear d N m M) (c : ℂ)
+    (same : ∀ x, csdr.rep_pt d N m x →
+      L (cm_adelic.vacuum_translate d N m x)=complex.mul c (M (cm_adelic.vacuum_translate d N m x))) :
+    ∀ f, cwfc.fin d N m f → L f=complex.mul c (M f)
+  intro f h
+  have q := h; obtain ⟨p,a,t,rt,e⟩ := q
+  have g := cwfc.fin_comb d N m p a t rt
+  have r : ∀ i<p, cwfc.fin d N m (cm_adelic.vacuum_translate d N m (t i))
+    intro i hi; exact cwfc.fin_translate d N m (t i) (rt i hi)
+  rw [l.add.congr _ _ h g e,u.add.congr _ _ h g e]
+  have j : cwfc.comb d N m p a t=(fun y => csum p (fun i => complex.mul (a i) (cm_adelic.vacuum_translate d N m (t i) y)))
+    funext y; rfl
+  rw [j,finlim.linear.sum_scaled d N m L l p a (fun i => cm_adelic.vacuum_translate d N m (t i)) r,finlim.linear.sum_scaled d N m M u p a (fun i => cm_adelic.vacuum_translate d N m (t i)) r,←csum.scale_left]
+  apply csum.congr; intro i hi; rw [same _ (rt i hi)]; ring
+
++ finlim.linear.reduce_translate (N0 d s m : ℕ) (par : cm_params N0 d)
+    (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : finlim.linear d (cm_N1 N0 s) m L)
+    (x t : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) m x) (rt : csdr.rep_pt d (cm_N1 N0 s) m t)
+    (intg : cm_adelic.integral_at cfin_place m (cm_adelic.shift x t))
+    (fixed : L (cm_adelic.heisenberg d (cm_N1 N0 s) m t (cm_adelic.vacuum_translate d (cm_N1 N0 s) m x))=
+      L (cm_adelic.vacuum_translate d (cm_N1 N0 s) m x)) :
+    let N := cm_N1 N0 s in
+    L (cm_adelic.vacuum_translate d N m x)=complex.mul (cm_adelic.bicharacter d N m x t)
+      (complex.mul (cm_adelic.vacuum d N m (cm_adelic.shift x t)) (L (cm_adelic.vacuum d N m)))
+  have field := ctf.field_ok_of_params N0 d s par
+  have a := cwfc.fin_translate d _ m x rx
+  have b := csdr.rep_pt_shift d _ m field x t rx rt
+  have v := cwfc.fin_translate d _ m _ b
+  have h := finlim.linear.scale_eq d _ m L l _ _ (cwfc.fin_heis d _ m field _ a t rt) v (cm_adelic.bicharacter d (cm_N1 N0 s) m x t) (by intro y ry; exact cwfc.heis_vt d _ m field t x y rt rx ry)
+  have q := finlim.linear.scale_eq d _ m L l _ _ v (cwfc.fin_vac d _ m field) (cm_adelic.vacuum d (cm_N1 N0 s) m (cm_adelic.shift x t)) (by intro y ry; exact cwfc.heis_int_vac N0 d s m par _ y b intg ry)
+  rw [←fixed,h,q]
+
+-- Compose an evaluation with a finite operator between different ranks.
++ finlim.linear.through (d N m k : ℕ) (E : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ))
+    (fin : ∀ f, cwfc.fin d N m f → cwfc.fin d N k (E f))
+    (point : ∀ x, csdr.rep_pt d N k x → finlim.linear d N m (fun f => E f x))
+    (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d N k L) :
+    finlim.linear d N m (fun f => L (E f))
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro f g hf hg eq
+    apply lin.add.congr _ _ (fin _ hf) (fin _ hg)
+    intro x hx; have v := (point x hx).add
+    exact v.congr f g hf hg eq
+  · intro n F h
+    have sum : ∀ a, ∀ G : ℕ → (((ℂ → ℝ) → ℕ → ℂ) → ℂ), (∀ i<n, cwfc.fin d N a (G i)) →
+        cwfc.fin d N a (fun y => csum n (fun i => G i y))
+      intro a G g
+      have t := cwfc.fin_csum d N a n (fun _ => complex.one) G g
+      simp only [complex.one_mul] at t; exact t
+    have g : ∀ i<n, cwfc.fin d N k (E (F i)) := by intro i hi; exact fin _ (h i hi)
+    have eq : ∀ y, csdr.rep_pt d N k y → E (fun x => csum n (fun i => F i x)) y=csum n (fun i => E (F i) y)
+      intro y ry; have v := (point y ry).add; exact v.sum n F h
+    rw [lin.add.congr _ _ (fin _ (sum m F h)) (sum k _ g) eq]
+    exact lin.add.sum n (fun i => E (F i)) g
+  · intro a f hf
+    apply finlim.linear.scale_eq d N k L lin _ _ (fin _ (finlim.fin_scale d N m a f hf)) (fin _ hf)
+    intro y hy; exact (point y hy).mul a f hf
+
++ finlim.linear.at (d N m : ℕ) (x : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) :
+    finlim.linear d N m (fun f => f x)
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro f g hf hg eq; exact eq x rx
+  · intro n F fin; rfl
+  · intro c f hf; rfl
+
++ cwfc.op.translate (d N m : ℕ) (field : ctp.field_ok d N)
+    (Q : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (φ : ((ℂ → ℝ) → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ)) (op : cwfc.op d N m Q φ)
+    (f : (((ℂ → ℝ) → ℕ → ℂ) → ℂ)) (hf : cwfc.fin d N m f) (x y : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) (ry : csdr.rep_pt d N m y)
+    (eq : ∀ w, cfin_place w → ∀ i<m, x w i=φ y w i) :
+    ∀ z, csdr.rep_pt d N m z → Q (cm_adelic.heisenberg d N m x f) z=cm_adelic.heisenberg d N m y (Q f) z
+  intro z rz
+  have h := op.congr _ (cm_adelic.heisenberg d N m (φ y) f) (cwfc.fin_heis d N m field f hf x rx) (by intro u ru; exact cwfc.heis_congr d N m field f hf x (φ y) u rx (op.rep y ry) ru eq) z rz
+  rw [h]; exact op.heis f hf y ry z rz

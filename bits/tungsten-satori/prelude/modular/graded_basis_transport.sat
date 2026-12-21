@@ -1,0 +1,71 @@
+-- Change basis for an upper unipotent subgroup. Only the supports
+-- of the two basis matrices matter for the transported grade order.
+import modular.finite_unipotent_transport
+
+-> cuwa.compatible (n : ℕ) (d : ℕ → ℕ) (r : ℕ → ℕ → Prop) (T J : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, ∀ a<n, ∀ b<n, T i a≠complex.zero → J b j≠complex.zero → r a b → d i<d j
+
++ cuwa.compatible.image (n : ℕ) (d : ℕ → ℕ) (r : ℕ → ℕ → Prop) (T J K : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id) (c : cuwa.compatible n d r T J)
+    (k : cmat.supports_order n r K) : cuwa.unipotent n d (cuwa.position n T J K)
+  have e := cmat.right_inverse_of_left n T J inv
+  intro i hi j hj low; unfold cuwa.position
+  rw [←e i hi j hj]; unfold cmat.mul
+  apply csum.congr; intro b hb
+  by_cases z : J b j=complex.zero
+  · rw [z,complex.mul_zero,complex.mul_zero]
+  have h : cmat.mul n T K i b=cmat.mul n T cmat.id i b
+    unfold cmat.mul; apply csum.congr; intro a ha
+    by_cases q : T i a=complex.zero
+    · rw [q,complex.zero_mul,complex.zero_mul]
+    have no : ¬r a b := by intro v; exact low (c i hi j hj a ha b hb q z v)
+    rw [k a ha b hb no]
+  rw [cmat.mul_id_right n T i b hb] at h; unfold cmat.mul at h; rw [h]
+
++ cuwa.position.undo (n : ℕ) (J T K : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id) :
+    cmat.eq_on n (cuwa.position n J T (cuwa.position n T J K)) K
+  have p := cuwa.undo n J T K inv
+  have a : cmat.eq_on n (cmat.mul n J (cuwa.position n T J K)) (cmat.mul n K J)
+    intro i hi j hj; unfold cuwa.position; rw [←cmat.mul_assoc]
+    apply cmat.mul_congr_left; intro b hb; exact p i hi b hb
+  have eq := cmat.mul_eq_on n _ _ _ _ a (cmat.eq_on_refl n T)
+  intro i hi j hj; unfold cuwa.position at eq ⊢
+  rw [eq i hi j hj,cmat.cancel_right_entries n K J T inv i j hj]
+
++ cuwa.position.identity (n : ℕ) (J T K : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id) (k : cmat.eq_on n K cmat.id) :
+    cmat.eq_on n (cuwa.position n T J K) cmat.id
+  have p := cmat.right_inverse_of_left n T J inv
+  have t : cmat.eq_on n (cmat.mul n T K) T
+    have a := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n T) k
+    intro i hi j hj; rw [a i hi j hj,cmat.mul_id_right n T i j hj]
+  exact cmat.eq_on_trans n _ _ _ (cmat.mul_eq_on n _ _ _ _ t (cmat.eq_on_refl n J)) p
+
++ cuwa.gram.identity (n : ℕ) (H U V : ℕ → ℕ → ℂ) (u : cmat.eq_on n U cmat.id) (v : cmat.eq_on n V cmat.id) :
+    cmat.eq_on n (cuwa.gram n H U V) H
+  have h := cuwa.gram.change n H H U V cmat.id cmat.id (cmat.eq_on_refl n H) u v
+  have a : cmat.adj cmat.id=cmat.id := by funext i; funext j; exact cmat.adj_id i j
+  intro i hi j hj; rw [h i hi j hj]; unfold cuwa.gram
+  rw [a,cmat.mul_id_right n _ i j hj,cmat.mul_id_left n H i j hi]
+
++ cuwa.gram.orthogonal (n : ℕ) (K V : ℕ → ℕ → ℂ)
+    (u : cmat.eq_on n (cmat.mul n (cmat.adj V) K) cmat.id) :
+    cmat.eq_on n (cuwa.gram n cmat.id K V) cmat.id
+  have a : cmat.eq_on n (cmat.mul n (cmat.adj V) cmat.id) (cmat.adj V)
+    intro i hi j hj; exact cmat.mul_id_right n _ i j hj
+  exact cmat.eq_on_trans n _ _ _ (cmat.mul_eq_on n _ _ _ _ a (cmat.eq_on_refl n K)) u
+
++ cuwa.position.gram (n : ℕ) (H J T K Jb Tb Kb : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id) (back : cmat.eq_on n (cmat.mul n Jb Tb) cmat.id)
+    (isom : cmat.eq_on n (cuwa.gram n H T Tb) cmat.id)
+    (unit : cmat.eq_on n (cmat.mul n (cmat.adj Kb) K) cmat.id) :
+    cmat.eq_on n (cuwa.gram n H (cuwa.position n T J K) (cuwa.position n Tb Jb Kb)) H
+  have h := cuwa.gram.change n _ _ K Kb K Kb isom (cmat.eq_on_refl n K) (cmat.eq_on_refl n Kb)
+  rw [cuwa.gram.compose] at h
+  have eq := cmat.eq_on_trans n _ _ _ h (cuwa.gram.orthogonal n K Kb unit)
+  have same := cmat.eq_on_trans n _ _ _ eq (cmat.eq_on_symm n _ _ isom)
+  have g := cuwa.gram.change n _ _ J Jb J Jb same (cmat.eq_on_refl n J) (cmat.eq_on_refl n Jb)
+  rw [cuwa.gram.compose,cuwa.gram.compose] at g
+  have a := cuwa.gram.identity n H _ _ (cmat.right_inverse_of_left n _ _ inv) (cmat.right_inverse_of_left n _ _ back)
+  exact cmat.eq_on_trans n _ _ _ g a

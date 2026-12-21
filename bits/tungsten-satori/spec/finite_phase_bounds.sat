@@ -1,0 +1,13 @@
+import modular.finite_phase_bounds
+
+#axioms finlim.box_bound.clear
+#axioms finlim.box_bound.weaken
+#axioms finlim.phase_bound.weaken
+#axioms finlim.box_bound.two
+#axioms finlim.box_mul
+#axioms finlim.box_near.phase
+#axioms finlim.box_near.precision
+#axioms finlim.box_near.mv
+#axioms finlim.box_bound.mv
+#axioms finlim.box_near.descend
+#axioms finlim.box_near.integral

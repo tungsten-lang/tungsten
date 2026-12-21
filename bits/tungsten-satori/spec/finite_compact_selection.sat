@@ -1,0 +1,11 @@
+import modular.finite_compact_selection
+
+#axioms finlim.radius
+#axioms finlim.shrink
+#axioms finlim.coloring
+#axioms finlim.select_vector
+#axioms finlim.select_matrix
+#axioms finlim.sample
+#axioms finlim.copy
+#axioms finlim.transport
+#axioms finlim.ginv_adele

@@ -1,0 +1,173 @@
+-- The congruence tests on the conjugate frequency hold for arbitrary local inputs.
+import modular.projected_column_rows
+
++ SplitPrincipalPlaces.indexed_frequency_support (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (marked : ∀ i<B.columns, B.marked i<B.small)
+    (indexed : V.indexed_spectrum B E e piG s) (prime : V.prime_spectrum B E piG) (matched : V.matched_block_spectrum B e piG s) :
+    let J := V.sample_frame B in let m := (B.large+B.small)*B.columns in ∀ h<J.dim,
+      nfmk.divisible_frequency (V.count*m) (V.frequency_radix m) (V.gamma_frequency B e piG s h) ↔
+      V.paired_annihilator B h ∧ V.column_annihilator B e s (V.refined_digit B h)
+  set J := V.sample_frame B with hJ; set m := (B.large+B.small)*B.columns with hm; intro h hh
+  set D := V.gamma_frequency B e piG s h with hD; set k := V.residue_index B (V.gamma_digits B e piG s) with hk
+  set H := nfmk.divisible_frequency (V.count*m) (V.frequency_radix m) D with hH
+  set P := V.paired_annihilator B h with hP; set Q := V.column_annihilator B e s (V.refined_digit B h) with hQ
+  set a := V.frequency_coefficient m B.flat_inclusion (nfmk.deflate_frequency (V.count*m) (V.frequency_radix m) D) with ha
+  have pos : ∀ l<V.count, 0<V.prime l := by intro l ll; have p := (valid l ll).1.1; omega
+  have bound : D<J.dim := by rw [hD,hJ]; unfold SplitPrincipalPlaces.gamma_frequency; exact (SplitPrincipalPlaces.refined_left_spec V B (fun k i l => V.gamma_digits B e piG s k l i) h pos).1
+  have lhs := prime D (by rw [←hJ]; exact bound); simp only [←hm,←hH,←ha] at lhs
+  have eq := indexed h (by rw [←hJ]; exact hh); rw [←hD,←hk,lhs,matched h (by rw [←hJ]; exact hh)] at eq
+  have nz : a≠complex.zero := by intro zero; have law := SplitPrincipalPlaces.frequency_coefficient_norm V m B.flat_inclusion (nfmk.deflate_frequency (V.count*m) (V.frequency_radix m) D) pos; rw [←ha,zero,complex.abs_zero,mul_zero.real] at law; linarith
+  have dn : cmat.nat_entry J.dim≠complex.zero := by apply complex.of_real_nat_ne_zero; rw [hJ]; exact SplitPrincipalPlaces.sample_frame_dim_pos V B valid
+  have iv : complex.inv (cmat.nat_entry J.dim)≠complex.zero := by intro zero; have law := complex.mul_inv_cancel _ dn; rw [zero,complex.mul_zero] at law; exact complex.one_ne_zero law.symm
+  have kk : cmat.nat_entry k≠complex.zero := by apply complex.of_real_nat_ne_zero; rw [hk]; exact SplitPrincipalPlaces.residue_index_pos V B _ valid
+  set u := J.basis (V.inclusion_sample B) h with hu
+  have bu : complex.abs u=1 := by rw [hu,hJ]; unfold SplitPrincipalPlaces.sample_frame; exact nfmk.fourier_basis_abs _ _ _ _
+  have cn : complex.conj u≠complex.zero := by intro z; have v := complex.abs_conj u; rw [z,complex.abs_zero,bu] at v; linarith
+  have basis := SplitPrincipalPlaces.inclusion_basis V B valid marked h; rw [←hJ,←hu] at basis
+  unfold SplitPrincipalPlaces.block_spectral_weight SplitPrincipalPlaces.inclusion_weight at eq; simp only [←hJ,←hP,←hQ,←basis] at eq
+  constructor
+  · intro hit; rw [if_pos hit] at eq
+    have p : P := by by_contra no; rw [if_neg no,complex.mul_zero] at eq; exact nz eq
+    have q : Q := by by_contra no; rw [if_pos p,if_neg no,complex.mul_zero,complex.mul_zero] at eq; exact nz eq
+    exact ⟨p,q⟩
+  · intro both; by_contra no; rw [if_neg no,if_pos both.1,if_pos both.2] at eq
+    exact complex.mul_ne_zero _ _ kk (complex.mul_ne_zero _ _ (complex.mul_ne_zero _ _ (SplitPrincipalPlaces.gluing_mass_ne V B e s valid) iv) cn) eq.symm
+
+#axioms SplitPrincipalPlaces.indexed_frequency_support
+
++ SplitPrincipalPlaces.integral_source_domain (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (marked : ∀ i<B.columns, B.marked i<B.small)
+    (indexed : V.indexed_spectrum B (cm_field d N) e piG s) (prime : V.prime_spectrum B (cm_field d N) piG) (matched : V.matched_block_spectrum B e piG s)
+    (integ : V.chosen_matrix_integral (B.large+B.small) B.columns Z) :
+    V.source_prime_domain B d N e piG s Z ↔ V.block_character_domain B d N e s Z ∧ V.source_columns B e piG s Z
+  set h := V.pair_frequency B d N Z with hh
+  have pos : ∀ l<V.count, 0<V.prime l := by intro l ll; have p := (valid l ll).1.1; omega
+  have bound := SplitPrincipalPlaces.pair_frequency_bound V B d N Z pos; rw [←hh] at bound
+  have law := SplitPrincipalPlaces.indexed_frequency_support V B (cm_field d N) e piG s valid marked indexed prime matched h bound
+  unfold SplitPrincipalPlaces.source_prime_domain SplitPrincipalPlaces.block_character_domain; rw [←hh,law,SplitPrincipalPlaces.pair_domain_parts]
+  constructor
+  · intro p; exact ⟨⟨⟨integ,p.2.1⟩,p.2.2⟩,p.1⟩
+  · intro p; exact ⟨p.2,p.1.1.2,p.1.2⟩
+
+#axioms SplitPrincipalPlaces.integral_source_domain
+
+-- Change the chosen half-input residue while retaining the conjugate and all other finite components.
+-> SplitPrincipalPlaces.column_sample_at (V : SplitPrincipalPlaces) (B : DividedBlock) (d N v : ℕ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  if V.supported d N w then cmat.scalar_multiple (cmat.nat_entry 2) (V.refined_matrix B v (V.index d N w)) else Z w
+
++ SplitPrincipalPlaces.column_sample_at_spec (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (piG : ℂ) (v : ℕ) (Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (ec : cm_int d N (complex.conj piG))
+    (distinct : ∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) :
+    let n := B.large+B.small in let r := B.columns in let Y := V.column_sample_at B d N v Z in v<(V.sample_frame B).ambient →
+    V.chosen_matrix_integral n r Y ∧ (∀ l<V.count, ∀ i<n, ∀ j<r, cm_field d N (Y (V.place l) i j)) ∧
+    V.half_column_sample B Y=v ∧ V.pair_frequency B d N Y=V.pair_frequency B d N Z ∧
+    (V.conjugate_integral B d N Y ↔ V.conjugate_integral B d N Z) ∧
+    cm_adelic.outside (V.split_pairs d N) (cm_adelic.flatten r Y)=cm_adelic.outside (V.split_pairs d N) (cm_adelic.flatten r Z)
+  intro vv; set n := B.large+B.small with hn; set r := B.columns with hr; set Y := V.column_sample_at B d N v Z with hY
+  have on : ∀ l<V.count, V.supported d N (V.place l) := by intro l ll; exact ⟨l,ll,cm_same_place.refl d N (V.place l)⟩
+  have chosen : ∀ l<V.count, Y (V.place l)=cmat.scalar_multiple (cmat.nat_entry 2) (V.refined_matrix B v l)
+    intro l ll; rw [hY]; unfold SplitPrincipalPlaces.column_sample_at; rw [if_pos (on l ll),SplitPrincipalPlaces.index_at V d N distinct l ll]
+  have two : ((2 : ℕ) : ℝ)=2 := by decide
+  have val : ∀ l<V.count, ∀ i j : ℕ, Y (V.place l) i j=cmat.nat_entry (2*V.square_digit n r v l i j)
+    intro l ll i j; rw [chosen l ll]; unfold cmat.scalar_multiple; have digit : V.refined_matrix B v l i j=cmat.nat_entry (V.square_digit n r v l i j) := by rw [hn,hr]; rfl
+    rw [digit]; unfold cmat.nat_entry; rw [cast_mul.real,complex.of_real_mul,two]
+  have field := cm_field.subfield d N dp d4 np nd
+  have sp : V.half_column_sample B Y=v
+    unfold SplitPrincipalPlaces.half_column_sample; rw [←hn,←hr]
+    apply SplitPrincipalPlaces.square_point_of_digits V d N n r v piG dp d4 np nd split _ (by rw [hn,hr]; exact vv)
+    intro l ll i ii j jj; unfold cm_adelic.half_matrix cmat.scalar_multiple; rw [val l ll i j]; unfold cmat.nat_entry; rw [←complex.of_real_mul,cast_mul.real,two]; congr 1; ring
+  have star : ∀ l<V.count, Y (cm_conj_place (V.place l))=Z (cm_conj_place (V.place l))
+    intro l ll; rw [hY]; unfold SplitPrincipalPlaces.column_sample_at; rw [if_neg (SplitPrincipalPlaces.supported_star_disjoint V d N piG split d4 np ec (V.place l) (on l ll))]
+  have eq : ∀ l<V.count, ∀ i j : ℕ, V.conjugate_matrix d N Y l i j=V.conjugate_matrix d N Z l i j := by intro l ll i j; unfold SplitPrincipalPlaces.conjugate_matrix; rw [star l ll]
+  have freq : V.pair_frequency B d N Y=V.pair_frequency B d N Z := by unfold SplitPrincipalPlaces.pair_frequency; apply SplitPrincipalPlaces.square_point_congr; intro l ll i ii j jj; exact eq l ll i j
+  refine ⟨?_,?_,sp,freq,?_,?_⟩
+  · intro l ll i ii j jj; rw [val l ll]; exact cpadic_place.nat_le_one _ _ (split.valid l ll) _
+  · intro l ll i ii j jj; rw [val l ll]; exact csubfield.of_nat_mem _ field _
+  · constructor
+    · intro src l ll i ii j jj; rw [←eq l ll i j]; exact src l ll i ii j jj
+    · intro src l ll i ii j jj; rw [eq l ll i j]; exact src l ll i ii j jj
+  · funext w; funext i; unfold cm_adelic.outside cm_adelic.flatten; by_cases pair : V.split_pairs d N w
+    · rw [if_pos pair,if_pos pair]
+    · have off : ¬V.supported d N w := by intro h; apply pair; left; exact h
+      rw [if_neg pair,if_neg pair,hY]; unfold SplitPrincipalPlaces.column_sample_at; rw [if_neg off]
+
+#axioms SplitPrincipalPlaces.column_sample_at_spec
+
+-- Normalized samples of the original finite packet over the chosen integral ball.
+-> SplitPrincipalPlaces.source_column_samples (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N e : ℕ) (piG : ℂ)
+    (s Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : ℂ) (v : ℕ) : ℂ :=
+  let n := B.large+B.small in let r := B.columns in let C := cmat.nat_entry (V.frequency_count (n*r)) in
+  if V.chosen_matrix_integral n r Z then complex.mul (complex.inv C) (complex.mul (V.source_packet_weight T B d N e piG s (V.column_sample_at B d N v Z)) phi) else complex.zero
+
++ SplitPrincipalPlaces.source_column_samples_eq (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d t e : ℕ) (piG : ℂ)
+    (s Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : ℂ) (par : cm_params N0 d) (emb : B.row_embeddings) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let J := V.sample_frame B in let h := V.pair_frequency B d N Z in
+    V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    (∀ k<V.count, ∀ i<e, ∀ j<B.large, E (s (V.place k) i j)) →
+    (∀ v : ℂ → ℝ, cm_split.divided_support piG v → ∀ i<e, ∀ l<B.large, v (s v i l)≤1) →
+    V.indexed_spectrum B E e piG s → V.prime_spectrum B E piG → V.matched_block_spectrum B e piG s →
+    ∀ v<J.ambient, V.source_column_samples T B d N e piG s Z phi v=V.cut_coefficient_row B e piG s h (V.column_coefficient B d N e s T Z phi) v
+  intro split ec distinct entries integer indexed prime matched v vv
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set J := V.sample_frame B with hJ; set h := V.pair_frequency B d N Z with hh
+  set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm; set k := V.residue_index B (V.gamma_digits B e piG s) with hk
+  set C := cmat.nat_entry (V.frequency_count m) with hC; set Y := V.column_sample_at B d N v Z with hY
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have rep := SplitPrincipalPlaces.column_sample_at_spec V B d N piG v Z par.d_prime d4 np nd split ec distinct; simp only [←hJ,←hY,←hn,←hr,←hh,←hE] at rep
+  obtain ⟨iy,mem,sample,freq,star,outside⟩ := rep vv
+  have pg := SplitPrincipalPlaces.project_column_coefficient V B N0 d t e piG s par T Y phi
+  simp only [←hN,←hE,←hn,←hr,←hk,sample,freq] at pg
+  have raw := (pg split (by rw [hE]; exact cm_int.to_cm_field d N _ ec) entries integer mem).2.1
+  unfold SplitPrincipalPlaces.source_column_samples; simp only [←hn,←hr,←hm,←hC,←hY]
+  by_cases grid : V.chosen_matrix_integral n r Z
+  · rw [if_pos grid]
+    have pi : V.pair_domain B d N Y ↔ V.pair_domain B d N Z
+      rw [SplitPrincipalPlaces.pair_domain_parts,SplitPrincipalPlaces.pair_domain_parts]; simp only [←hn,←hr,star]
+      constructor; (intro pair; exact ⟨grid,pair.2⟩); (intro pair; exact ⟨iy,pair.2⟩)
+    have domain : V.block_character_domain B d N e s Y ↔ V.block_character_domain B d N e s Z
+      unfold SplitPrincipalPlaces.block_character_domain; rw [freq,←hh,pi]
+    have comp : V.complement_value T d N m (cm_adelic.flatten r Y)=V.complement_value T d N m (cm_adelic.flatten r Z) := by unfold SplitPrincipalPlaces.complement_value; rw [outside]
+    have amp : V.column_coefficient B d N e s T Y phi=V.column_coefficient B d N e s T Z phi
+      unfold SplitPrincipalPlaces.column_coefficient; simp only [←hn,←hr,←hm,←hh,freq,domain,comp]
+    rw [amp] at raw; rw [raw]
+    have support := SplitPrincipalPlaces.integral_source_domain V B d N e piG s Y split.valid emb.marked_bound (by rw [←hE]; exact indexed) (by rw [←hE]; exact prime) matched (by rw [←hn,←hr]; exact iy)
+    have count := SplitPrincipalPlaces.index_times_gluing_count V B E e piG s split.valid emb.marked_bound indexed prime matched
+    have val := SplitPrincipalPlaces.source_weight_from_block V T B d N e k piG s Y par.d_prime d4 np nd split emb
+    simp only [←hn,←hr,←hm,←hC] at val
+    have packet := val (by rw [hk,hm,hn,hr]; exact count) support
+    have pos : ∀ l<V.count, 0<V.prime l := by intro l ll; have p := (split.valid l ll).1.1; omega
+    have size : 0<V.frequency_count m := nfmk.prod_positive (V.count*m) (V.frequency_radix m) (SplitPrincipalPlaces.radix_positive V m pos)
+    have nz : C≠complex.zero := by rw [hC]; exact complex.of_real_nat_ne_zero (V.frequency_count m) size
+    rw [packet]; unfold SplitPrincipalPlaces.block_test_value; simp only [←hn,←hr,←hm]
+    by_cases hit : V.source_columns B e piG s Y
+    · rw [if_pos hit,if_pos hit]; have undo : ∀ x y z u v : ℂ, complex.mul (complex.inv x) (complex.mul (complex.mul x (complex.mul y (complex.mul z u))) v)=complex.mul (complex.mul (complex.inv x) x) (complex.mul y (complex.mul z (complex.mul u v))) := by intro x y z u v; ring
+      rw [undo,complex.inv_mul_cancel _ nz,complex.one_mul]
+    · rw [if_neg hit,if_neg hit]; ring
+  · rw [if_neg grid]
+    have miss : ¬V.block_character_domain B d N e s Z := by intro dom; apply grid; have parts := (SplitPrincipalPlaces.pair_domain_parts V B d N Z).mp dom.1; rw [←hn,←hr] at parts; exact parts.1
+    have zero : V.column_coefficient B d N e s T Z phi=complex.zero := by unfold SplitPrincipalPlaces.column_coefficient; rw [if_neg miss]
+    rw [zero]; unfold SplitPrincipalPlaces.cut_coefficient_row; by_cases hit : V.column_cut B e piG s v; (rw [if_pos hit]; ring); (rw [if_neg hit])
+
+#axioms SplitPrincipalPlaces.source_column_samples_eq
+
+-- Read the conjugate Fourier frequency at the actual half-input sample.
+-> SplitPrincipalPlaces.source_column_average (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N e : ℕ) (piG : ℂ)
+    (s Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : ℂ) : ℂ :=
+  let J := V.sample_frame B in let h := V.pair_frequency B d N Z in let b := V.half_column_sample B Z in
+  complex.mul (J.basis b h) (J.coordinates (V.source_column_samples T B d N e piG s Z phi) h)
+
++ SplitPrincipalPlaces.source_column_average_project (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N e : ℕ) (piG : ℂ)
+    (s Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (phi : ℂ) (valid : ∀ l<V.count, cpadic_place (V.prime l) (V.place l)) :
+    let h := V.pair_frequency B d N Z in let b := V.half_column_sample B Z in let row := V.cut_coefficient_row B e piG s h (V.column_coefficient B d N e s T Z phi) in
+    (∀ v<(V.sample_frame B).ambient, V.source_column_samples T B d N e piG s Z phi v=row v) →
+    V.source_column_average T B d N e piG s Z phi=(V.coefficient_line B h).project row b
+  intro terms; set J := V.sample_frame B with hJ; set h := V.pair_frequency B d N Z with hh; set b := V.half_column_sample B Z with hb
+  set row := V.cut_coefficient_row B e piG s h (V.column_coefficient B d N e s T Z phi) with hr
+  have pos : ∀ l<V.count, 0<V.prime l := by intro l ll; have p := (valid l ll).1.1; omega
+  have hbound := SplitPrincipalPlaces.pair_frequency_bound V B d N Z pos; rw [←hh,←hJ] at hbound
+  have dim : J.ambient=(V.square_frame (B.large+B.small) B.columns).ambient := by rw [hJ]; rfl
+  have bb : b<J.ambient := by rw [hb,dim]; unfold SplitPrincipalPlaces.half_column_sample SplitPrincipalPlaces.square_point; exact SplitPrincipalPlaces.square_encode_lt V _ _ _ pos
+  have eq := MetricFrame.coordinates_congr J (V.source_column_samples T B d N e piG s Z phi) row terms
+  have proj := SplitPrincipalPlaces.coefficient_line_fourier V B valid; rw [←hJ] at proj
+  unfold SplitPrincipalPlaces.source_column_average; simp only [←hJ,←hh,←hb,eq,proj h hbound row b bb]
+
+#axioms SplitPrincipalPlaces.source_column_average_project

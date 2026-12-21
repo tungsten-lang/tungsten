@@ -1,0 +1,100 @@
+import modular.rh_scalar_1
+
+-- SECTION 2: THE CANONICAL INDEX AND SCALAR
+-- ====================================================================================
+
+-> cwsc.is_src (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (p : ℕ × (ℕ → (ℂ → ℝ) → ℕ → ℂ)) : Prop :=
+  cwop.sources d N n g (cm_adelic.vacuum d N n) p.1 p.2
+
+-- A chosen source system of (g, vac).
+-> cwsc.src (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℕ × (ℕ → (ℂ → ℝ) → ℕ → ℂ) := choice (cwsc.is_src d N n g)
+
+-- THE INDEX [Λ : Λ ∩ gΛ] = number of classes of g⁻¹Λ modulo Λ ∩ g⁻¹Λ = number of non-vanishing sources.
+-> cwsc.index (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℕ := cwsc.count d N n g (cwsc.src d N n g).1 (cwsc.src d N n g).2
+
+-- THE CANONICAL SCALAR c(g) = [Λ : Λ ∩ gΛ]^(−1/2) (Lean's Δ_f/|Δ_f|² = (finMultiplier g⁻¹)⁻¹ up to the unit phase
+-- υ(det u), which needs the splitting character and is not available in Satori's prelude).
+-> cwsc.scalar (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ := complex.of_real (1 / sqrt ((cwsc.index d N n g : ℕ) : ℝ))
+
++ cwsc.index_def (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cwsc.index d N n g = cwsc.count d N n g (cwsc.src d N n g).1 (cwsc.src d N n g).2 := by rfl
+
++ cwsc.scalar_def (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cwsc.scalar d N n g = complex.of_real (1 / sqrt ((cwsc.index d N n g : ℕ) : ℝ)) := by rfl
+
++ cwsc.src_spec (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k)) :
+    cwop.sources d (cm_N1 N0 s) n g (cm_adelic.vacuum d (cm_N1 N0 s) n) (cwsc.src d (cm_N1 N0 s) n g).1 (cwsc.src d (cm_N1 N0 s) n g).2
+  have ex := cwop.exists_sources_vac N0 d s n hP g unit hgr
+  obtain ⟨K, u, hu⟩ := ex
+  have ex2 : ∃ p : ℕ × (ℕ → (ℂ → ℝ) → ℕ → ℂ), cwsc.is_src d (cm_N1 N0 s) n g p
+    refine ⟨(K, u), ?_⟩
+    unfold cwsc.is_src
+    exact hu
+  have sp := choice.spec (cwsc.is_src d (cm_N1 N0 s) n g) ex2
+  unfold cwsc.is_src at sp
+  unfold cwsc.src
+  exact sp
+
+-- The index computed from ANY source system of (g, vac).
++ cwsc.index_eq (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k))
+    (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hu : cwop.sources d (cm_N1 N0 s) n g (cm_adelic.vacuum d (cm_N1 N0 s) n) K u) :
+    cwsc.index d (cm_N1 N0 s) n g = cwsc.count d (cm_N1 N0 s) n g K u
+  have sp := cwsc.src_spec N0 d s n hP g unit hgr
+  rw [cwsc.index_def]
+  exact cwsc.count_indep d (cm_N1 N0 s) n g _ K _ u sp hu
+
++ cwsc.index_pos (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k)) :
+    1 ≤ cwsc.index d (cm_N1 N0 s) n g
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have sp := cwsc.src_spec N0 d s n hP g unit hgr
+  rw [cwsc.index_def]
+  exact cwsc.count_pos d (cm_N1 N0 s) n hF g _ _ sp
+
+-- c(g) is a positive real with c(g)² · [Λ : Λ ∩ gΛ] = 1.
++ cwsc.alg_scalar (m : ℝ) (hm : 1 ≤ m) : 0 < 1 / sqrt m ∧ (1 / sqrt m) * (1 / sqrt m) * m = 1
+  have m0 : 0 ≤ m := by linarith
+  have sp := sqrt_spec m m0
+  have spos : 0 < sqrt m := sqrt_pos m (by linarith)
+  have sne : sqrt m ≠ 0 := by linarith
+  constructor
+  · exact one_div_pos.real (sqrt m) spos
+  · have e : (1 / sqrt m) * (1 / sqrt m) * m = m / (sqrt m * sqrt m)
+      field_simp
+    rw [e, sp.2]
+    field_simp
+
++ cwsc.scalar_spec (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k)) :
+    ∃ r : ℝ, 0 < r ∧ cwsc.scalar d (cm_N1 N0 s) n g = complex.of_real r ∧ r * r * ((cwsc.index d (cm_N1 N0 s) n g : ℕ) : ℝ) = 1
+  have ip := cwsc.index_pos N0 d s n hP g unit hgr
+  have ipr : (1 : ℝ) ≤ ((cwsc.index d (cm_N1 N0 s) n g : ℕ) : ℝ)
+    have c := (cast_le.real 1 (cwsc.index d (cm_N1 N0 s) n g)).mpr ip
+    rw [cast_one.real] at c
+    exact c
+  have a := cwsc.alg_scalar ((cwsc.index d (cm_N1 N0 s) n g : ℕ) : ℝ) ipr
+  refine ⟨1 / sqrt ((cwsc.index d (cm_N1 N0 s) n g : ℕ) : ℝ), a.1, ?_, a.2⟩
+  rw [cwsc.scalar_def]
+
++ cwsc.scalar_ne_zero (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (hgr : ∀ i < n, ∀ k < n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => g w i k)) :
+    cwsc.scalar d (cm_N1 N0 s) n g ≠ complex.zero
+  have sp := cwsc.scalar_spec N0 d s n hP g unit hgr
+  obtain ⟨r, hr, he, hsq⟩ := sp
+  rw [he]
+  intro z
+  have z2 : complex.of_real r = complex.of_real 0
+    rw [z]
+    apply complex.ext <;> simp
+  have z3 := complex.of_real_inj r 0 z2
+  linarith
+
+-- The vacuum coefficient of ω(g) vac with the canonical scalar is c(g) (any source system).
++ cwsc.omega_vac_zero (N0 d s n : ℕ) (hP : cm_params N0 d) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary n g)
+    (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (hu : cwop.sources d (cm_N1 N0 s) n g (cm_adelic.vacuum d (cm_N1 N0 s) n) K u) :
+    cwop.omega d (cm_N1 N0 s) n g (cwsc.scalar d (cm_N1 N0 s) n g) K u (cm_adelic.vacuum d (cm_N1 N0 s) n) (fun _ _ => complex.zero) = cwsc.scalar d (cm_N1 N0 s) n g
+  exact cwop.omega_vac_zero N0 d s n hP g unit (cwsc.scalar d (cm_N1 N0 s) n g) K u hu
+
+-- ====================================================================================

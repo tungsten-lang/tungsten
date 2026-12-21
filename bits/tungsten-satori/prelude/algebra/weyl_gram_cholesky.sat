@@ -1,0 +1,1754 @@
+-- Rational Four-Square Cholesky Isometry for `schur.weyl_gram_fam`, Multi-Class Forms,
+-- Unconditional CM-Field `cfield_aut.compatible_entry`, & Two-Sided Rayleigh Eigenvalue Bounds
+-- (`algebra.weyl_gram_cholesky`, prefix `wgc.`).
+--
+-- Resolves:
+--   1. Unconditional `cfield_aut.compatible_entry` (`∀ f, cfield_aut f → f (conj z) = conj (f z)`)
+--      on all rational numbers (`wgc.crat_compatible`), imaginary quadratic fields (`wgc.quad_field_compatible`),
+--      and cyclotomic CM fields `cm_field d N1` (`wgc.cm_field_compatible_entry`), plus subfield closure
+--      (`wgc.compatible_subfield`).
+--   2. Lagrange's Four-Square Theorem on `ℕ` (`wgc.four_squares_nat`, via Euler's 4-square product
+--      identity + pigeonhole mod `p` + Fermat parity/balanced-residue descent) and on non-negative
+--      rationals (`wgc.four_squares_crat_nonneg`).
+--   3. Rational `LDL^T` / Schur-complement 4-square factorization (`wgc.rat_psd_isometry`):
+--      every `n × n` Hermitian PSD matrix `G` with rational entries (`crat`) factors as
+--      `G = R† R` on `n × n` for an explicit `(4 * n) × n` rational matrix `R`, yielding exact
+--      `Aut(ℂ)`-equivariant inner-product & quadratic-form preservation (`wgc.rat_isometry_aut_pairing`)
+--      and exact `cmat.gram_cols` / `compatible_entry` column-basis transfer (`wgc.rat_isometry_gram_cols`).
+--   4. Direct specialization to `schur.weyl_gram_fam` (`wgc.weyl_R`, `wgc.weyl_gram_fam_isometry`),
+--      weighted multi-class level-form inner products (`wgc.form_vec`, `wgc.class_form_isometry`),
+--      and explicit two-sided Rayleigh / eigenvalue bounds between `schur.weyl_norm_sq` and
+--      Euclidean coordinate norms (`wgc.pd_int_rayleigh_bounds`, `wgc.weyl_norm_sq_coord_bounds`),
+--      closing Mismatch (i) of `satori-rh/cm_short_forms_assembly.sat` and the `Y0, Z0` Euclidean
+--      `gram_cols` interface of `fit.faithful_endgame_u1h`.
+--
+-- Proved unconditionally on Satori's HOL kernel (0 custom axioms, 0 sorry, 0 auto).
+
+import algebra.weyl_cartan_products
+import algebra.class_sum_bounds
+import number_theory.cyclotomic_cm_field
+
+-- ====================================================================================
+-- SECTION 1: RATIONAL FIXING, `compatible_entry` SUBFIELD, & CM-FIELD COMPATIBILITY
+-- ====================================================================================
+
+private theorem wgc_complex_mul_eq_zero (a b : ℂ) (h : complex.mul a b = complex.zero) :
+    a = complex.zero ∨ b = complex.zero := by
+  by_cases ha : a = complex.zero
+  · left; exact ha
+  · right; by_contra hb; exact complex.mul_ne_zero a b ha hb h
+
+private theorem wgc_aut_inv (f : ℂ → ℂ) (hf : cfield_aut f) (z : ℂ) (hz : z ≠ complex.zero) :
+    f (complex.inv z) = complex.inv (f z) := by
+  have hfz : f z ≠ complex.zero := cfield_aut.ne_zero f hf z hz
+  have hm := complex.mul_inv_cancel z hz
+  have hfm : complex.mul (f z) (f (complex.inv z)) = complex.one := by
+    rw [← hf.2.2.1, hm, hf.1]
+  exact (complex.inv_unique (f z) (f (complex.inv z)) hfm).symm
+
+theorem wgc.aut_crat (z : ℂ) (hz : crat z) (f : ℂ → ℂ) (hf : cfield_aut f) : f z = z := by
+  obtain ⟨a, b, hb, hcase⟩ := hz
+  have hbnz : complex.of_real (b : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero b hb
+  have hbr : (b : ℝ) ≠ 0 := by have hp := (cast_pos.real b).mpr hb; linarith
+  have hmul : complex.mul (complex.of_real (b : ℝ)) (complex.of_real ((a : ℝ) / (b : ℝ))) = complex.of_real (a : ℝ) := by
+    rw [complex.mul_of_real]
+    have hr : (b : ℝ) * ((a : ℝ) / (b : ℝ)) = (a : ℝ) := by field_simp
+    rw [hr]
+  have hdiv : f (complex.of_real ((a : ℝ) / (b : ℝ))) = complex.of_real ((a : ℝ) / (b : ℝ)) := by
+    have hf_mul : complex.mul (complex.of_real (b : ℝ)) (f (complex.of_real ((a : ℝ) / (b : ℝ)))) = complex.of_real (a : ℝ) := by
+      rw [← cfield_aut.of_nat f hf b, ← hf.2.2.1, hmul, cfield_aut.of_nat f hf a]
+    have hinv_b := complex.mul_inv_cancel (complex.of_real (b : ℝ)) hbnz
+    have hc_inv : complex.mul (complex.inv (complex.of_real (b : ℝ))) (complex.of_real (b : ℝ)) = complex.one := by
+      rw [complex.mul_comm]; exact hinv_b
+    calc f (complex.of_real ((a : ℝ) / (b : ℝ)))
+      = complex.mul (complex.mul (complex.inv (complex.of_real (b : ℝ))) (complex.of_real (b : ℝ))) (f (complex.of_real ((a : ℝ) / (b : ℝ)))) := by rw [hc_inv, complex.one_mul]
+      _ = complex.mul (complex.inv (complex.of_real (b : ℝ))) (complex.mul (complex.of_real (b : ℝ)) (f (complex.of_real ((a : ℝ) / (b : ℝ))))) := by ring
+      _ = complex.mul (complex.inv (complex.of_real (b : ℝ))) (complex.mul (complex.of_real (b : ℝ)) (complex.of_real ((a : ℝ) / (b : ℝ)))) := by rw [hf_mul, ← hmul]
+      _ = complex.mul (complex.mul (complex.inv (complex.of_real (b : ℝ))) (complex.of_real (b : ℝ))) (complex.of_real ((a : ℝ) / (b : ℝ))) := by ring
+      _ = complex.of_real ((a : ℝ) / (b : ℝ)) := by rw [hc_inv, complex.one_mul]
+  obtain hl | hr := hcase
+  · rw [hl]; exact hdiv
+  · rw [hr, cfield_aut.neg f hf, hdiv]
+
+theorem wgc.crat_conj (z : ℂ) (hz : crat z) : complex.im z = 0 ∧ complex.conj z = z := by
+  obtain ⟨a, b, _, hcase⟩ := hz
+  obtain hl | hr := hcase
+  · rw [hl]
+    constructor
+    · simp
+    · exact complex.conj_of_real ((a : ℝ) / (b : ℝ))
+  · rw [hr]
+    constructor
+    · unfold complex.neg complex.of_real; simp
+    · unfold complex.neg complex.of_real complex.conj; apply complex.ext <;> simp
+
+theorem wgc.compatible_subfield : csubfield cfield_aut.compatible_entry := by
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_⟩
+  · intro f hf
+    have hc0 : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
+    rw [hc0, cfield_aut.zero f hf, hc0]
+  · intro f hf
+    rw [complex.conj_one, hf.1, complex.conj_one]
+  · intro x y hx hy f hf
+    have hca : ∀ u v : ℂ, complex.conj (complex.add u v) = complex.add (complex.conj u) (complex.conj v) := by
+      intro u v; apply complex.ext <;> simp <;> ring
+    rw [hca x y, hf.2.1, hx f hf, hy f hf, ← hca (f x) (f y), ← hf.2.1]
+  · intro x hx f hf
+    have hcn : ∀ w : ℂ, complex.conj (complex.neg w) = complex.neg (complex.conj w) := by
+      intro w; apply complex.ext <;> simp <;> ring
+    rw [hcn x, cfield_aut.neg f hf, hx f hf, ← hcn (f x), ← cfield_aut.neg f hf]
+  · intro x y hx hy f hf
+    rw [complex.conj_mul, hf.2.2.1, hx f hf, hy f hf, ← complex.conj_mul, ← hf.2.2.1]
+  · intro x hx hne f hf
+    have hmul : complex.mul (complex.conj x) (complex.conj (complex.inv x)) = complex.one := by
+      rw [← complex.conj_mul, complex.mul_inv_cancel x hne, complex.conj_one]
+    have hLHS : complex.mul (complex.conj (f x)) (f (complex.conj (complex.inv x))) = complex.one := by
+      rw [← hx f hf, ← hf.2.2.1, hmul, hf.1]
+    have hRHS : complex.mul (complex.conj (f x)) (complex.conj (complex.inv (f x))) = complex.one := by
+      rw [← complex.conj_mul, complex.mul_inv_cancel (f x) (cfield_aut.ne_zero f hf x hne), complex.conj_one]
+    have u1 := complex.inv_unique (complex.conj (f x)) (f (complex.conj (complex.inv x))) hLHS
+    have u2 := complex.inv_unique (complex.conj (f x)) (complex.conj (complex.inv (f x))) hRHS
+    rw [← u1, u2, wgc_aut_inv f hf x hne]
+
+theorem wgc.crat_compatible (z : ℂ) (hz : crat z) : cfield_aut.compatible_entry z :=
+  csubfield.contains_crat cfield_aut.compatible_entry wgc.compatible_subfield z hz
+
+private theorem wgc_quad_sqrt_neg_compatible (d : ℕ) :
+    cfield_aut.compatible_entry (quad_sqrt_neg d) := by
+  by_cases hd0 : d = 0
+  · rw [hd0]
+    have hz : quad_sqrt_neg 0 = complex.zero := by
+      unfold quad_sqrt_neg
+      have hs0 : sqrt (0 : ℝ) = 0 := sqrt_eq_of_mul_self 0 0 (by norm_num) (by norm_num)
+      rw [hs0]
+      apply complex.ext <;> simp
+    rw [hz]; exact wgc.compatible_subfield.1.1
+  · intro f hf
+    have hsq := quad_sqrt_neg.sq d
+    have hfsq : complex.mul (f (quad_sqrt_neg d)) (f (quad_sqrt_neg d)) = complex.neg (complex.of_real (d : ℝ)) := by
+      rw [← hf.2.2.1, hsq, cfield_aut.neg f hf, cfield_aut.of_nat f hf d]
+    -- Any `w = u + i v` with `w² = -d < 0` has `u² - v² = -d < 0` and `2 u v = 0`, hence `u = 0`!
+    let w := f (quad_sqrt_neg d)
+    have hw_re : complex.re (complex.mul w w) = -(d : ℝ) := by
+      rw [w_def, hfsq]; unfold complex.neg complex.of_real; simp; ring
+    have hw_im : complex.im (complex.mul w w) = 0 := by
+      rw [w_def, hfsq]; unfold complex.neg complex.of_real; simp
+    have hexp_re : complex.re (complex.mul w w) = complex.re w * complex.re w - complex.im w * complex.im w := by
+      simp [complex.mul_re]
+    have hexp_im : complex.im (complex.mul w w) = 2 * complex.re w * complex.im w := by
+      simp [complex.mul_im]; ring
+    have hd_pos : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by omega)
+    have hre0 : complex.re w = 0 := by
+      by_contra hne
+      have him0 : complex.im w = 0 := by nlinarith
+      have hsq_nn : 0 ≤ complex.re w * complex.re w := by nlinarith
+      rw [him0] at hexp_re
+      linarith
+    have hcw : complex.conj w = complex.neg w := by
+      apply complex.ext
+      · simp [hre0]
+      · simp
+    have hcq : complex.conj (quad_sqrt_neg d) = complex.neg (quad_sqrt_neg d) := by
+      unfold quad_sqrt_neg; apply complex.ext <;> simp
+    rw [hcq, cfield_aut.neg f hf, ← w_def, hcw]
+
+theorem wgc.quad_field_compatible (d : ℕ) (z : ℂ) (hz : quad_field d z) :
+    cfield_aut.compatible_entry z := by
+  obtain ⟨a, b, ha, hb, rfl⟩ := hz
+  apply wgc.compatible_subfield.1.2.2.1
+  · exact wgc.crat_compatible a ha
+  · apply wgc.compatible_subfield.1.2.2.2.2
+    · exact wgc.crat_compatible b hb
+    · exact wgc_quad_sqrt_neg_compatible d
+
+private theorem wgc_cpow_compatible (z : ℂ) (hz : cfield_aut.compatible_entry z) (k : ℕ) :
+    cfield_aut.compatible_entry (cpow_nat z k) := by
+  induction k with r ihr
+  · rw [cpow_nat.zero_def]; exact wgc.compatible_subfield.1.2.1
+  · rw [succ_eq_add_one.nat, cpow_nat.succ_eq]
+    exact wgc.compatible_subfield.1.2.2.2.2 _ _ ihr hz
+
+private theorem wgc_real_pow_eq_one (x : ℝ) (hx : 0 ≤ x) (n : ℕ) (hn : 1 ≤ n) (hp : x ^ n = 1) : x = 1 := by
+  by_contra hne
+  by_cases hlt : x < 1
+  · have hlt_pow : ∀ k : ℕ, 1 ≤ k → x ^ k < 1 := by
+      intro k; induction k with _ r ihr hr1
+      · omega
+      · rw [succ_eq_add_one.nat] at hr1 ⊢
+        rw [pow_succ.real]
+        by_cases hr0 : r = 0
+        · rw [hr0, pow_zero.real]; linarith
+        · have hip := ihr (by omega)
+          have h1 := mul_le_mul_of_nonneg_right.real (x ^ r) 1 x (by linarith) hx
+          linarith
+    have hc := hlt_pow n hn; linarith
+  · have hgt : 1 < x := by linarith
+    have hgt_pow : ∀ k : ℕ, 1 ≤ k → 1 < x ^ k := by
+      intro k; induction k with _ r ihr hr1
+      · omega
+      · rw [succ_eq_add_one.nat] at hr1 ⊢
+        rw [pow_succ.real]
+        by_cases hr0 : r = 0
+        · rw [hr0, pow_zero.real]; linarith
+        · have hip := ihr (by omega)
+          have h1 := mul_lt_mul_of_pos_right.real 1 (x ^ r) x hip (by linarith)
+          linarith
+    have hc := hgt_pow n hn; linarith
+
+private theorem wgc_zeta_compatible (N1 : ℕ) (hN1 : 1 ≤ N1) :
+    cfield_aut.compatible_entry (zeta_q N1) := by
+  intro f hf
+  have hconj := zeta_q.conj_eq_pow_sub_one N1 hN1
+  have hpow1 : cpow_nat (zeta_q N1) N1 = complex.one := zeta_q.pow_eq_one N1 hN1
+  have hf_pow : ∀ k : ℕ, f (cpow_nat (zeta_q N1) k) = cpow_nat (f (zeta_q N1)) k := by
+    intro k; induction k with r ihr
+    · rw [cpow_nat.zero_def, cpow_nat.zero_def, hf.1]
+    · rw [succ_eq_add_one.nat, cpow_nat.succ_eq, cpow_nat.succ_eq, hf.2.2.1, ihr]
+  have hfN1 : cpow_nat (f (zeta_q N1)) N1 = complex.one := by
+    rw [← hf_pow N1, hpow1, hf.1]
+  have habs1 : complex.abs (f (zeta_q N1)) = 1 := by
+    have ha := cpow_nat.abs_eq (f (zeta_q N1)) N1
+    have h1a : complex.abs complex.one = 1 := by
+      have hs := complex.abs_sq complex.one
+      rw [complex.norm_sq_one] at hs
+      have hnn := complex.abs_nonneg complex.one
+      nlinarith
+    rw [hfN1, h1a] at ha
+    exact wgc_real_pow_eq_one (complex.abs (f (zeta_q N1))) (complex.abs_nonneg _) N1 hN1 ha.symm
+  have hns1 : complex.norm_sq (f (zeta_q N1)) = 1 := by
+    have hs := complex.abs_sq (f (zeta_q N1))
+    rw [habs1] at hs; linarith
+  have hRHS : complex.mul (f (zeta_q N1)) (complex.conj (f (zeta_q N1))) = complex.one := by
+    rw [complex.mul_conj, hns1, complex.of_real_one]
+  have hLHS : complex.mul (f (zeta_q N1)) (f (complex.conj (zeta_q N1))) = complex.one := by
+    rw [hconj, hf_pow (N1 - 1)]
+    have heq : (N1 - 1) + 1 = N1 := by omega
+    have hstep := cpow_nat.succ_eq (f (zeta_q N1)) (N1 - 1)
+    rw [heq] at hstep
+    have hcomm : complex.mul (f (zeta_q N1)) (cpow_nat (f (zeta_q N1)) (N1 - 1)) =
+        complex.mul (cpow_nat (f (zeta_q N1)) (N1 - 1)) (f (zeta_q N1)) := by ring
+    rw [hcomm, ← hstep, hfN1]
+  have u1 := complex.inv_unique (f (zeta_q N1)) (f (complex.conj (zeta_q N1))) hLHS
+  have u2 := complex.inv_unique (f (zeta_q N1)) (complex.conj (f (zeta_q N1))) hRHS
+  rw [← u1, u2]
+
+theorem wgc.cm_field_compatible_entry (d N1 : ℕ) (hN1 : 1 ≤ N1) (z : ℂ) (hz : cm_field d N1 z) :
+    cfield_aut.compatible_entry z := by
+  obtain ⟨c, hc, rfl⟩ := hz
+  apply csubring.csum_mem cfield_aut.compatible_entry wgc.compatible_subfield.1 (euler_totient N1)
+  intro i hi
+  apply wgc.compatible_subfield.1.2.2.2.2
+  · exact wgc.quad_field_compatible d (c i) (hc i hi)
+  · exact wgc_cpow_compatible (zeta_q N1) (wgc_zeta_compatible N1 hN1) i
+
+-- ====================================================================================
+-- SECTION 2: LAGRANGE'S FOUR-SQUARE THEOREM ON ℕ AND NON-NEGATIVE RATIONALS
+-- ====================================================================================
+
+theorem wgc.euler_four_squares_int (x0 x1 x2 x3 y0 y1 y2 y3 : ℤ) :
+    (x0 * x0 + x1 * x1 + x2 * x2 + x3 * x3) * (y0 * y0 + y1 * y1 + y2 * y2 + y3 * y3) =
+      (x0 * y0 + x1 * y1 + x2 * y2 + x3 * y3) * (x0 * y0 + x1 * y1 + x2 * y2 + x3 * y3) +
+      (x0 * y1 - x1 * y0 + x2 * y3 - x3 * y2) * (x0 * y1 - x1 * y0 + x2 * y3 - x3 * y2) +
+      (x0 * y2 - x2 * y0 + x3 * y1 - x1 * y3) * (x0 * y2 - x2 * y0 + x3 * y1 - x1 * y3) +
+      (x0 * y3 - x3 * y0 + x1 * y2 - x2 * y1) * (x0 * y3 - x3 * y0 + x1 * y2 - x2 * y1) := by
+  ring
+
+private def wgc_nat_abs (z : ℤ) : ℕ :=
+  if 0 ≤ z then nat_of_int z else nat_of_int (-z)
+
+private theorem wgc_int_sq_eq_nat_abs_sq (z : ℤ) :
+    z * z = ((wgc_nat_abs z * wgc_nat_abs z : ℕ) : ℤ) := by
+  rw [cast_mul.int]
+  unfold wgc_nat_abs
+  by_cases hz : 0 ≤ z
+  · rw [if_pos hz, int_of_nat_of_int z hz]
+  · rw [if_neg hz, int_of_nat_of_int (-z) (by omega)]; ring
+
+theorem wgc.four_squares_mul (m k : ℕ)
+    (hm : ∃ a b c d : ℕ, a * a + b * b + c * c + d * d = m)
+    (hk : ∃ a b c d : ℕ, a * a + b * b + c * c + d * d = k) :
+    ∃ a b c d : ℕ, a * a + b * b + c * c + d * d = m * k := by
+  obtain ⟨a0, b0, c0, d0, hm_eq⟩ := hm
+  obtain ⟨a1, b1, c1, d1, hk_eq⟩ := hk
+  let z0 : ℤ := (a0 : ℤ) * (a1 : ℤ) + (b0 : ℤ) * (b1 : ℤ) + (c0 : ℤ) * (c1 : ℤ) + (d0 : ℤ) * (d1 : ℤ)
+  let z1 : ℤ := (a0 : ℤ) * (b1 : ℤ) - (b0 : ℤ) * (a1 : ℤ) + (c0 : ℤ) * (d1 : ℤ) - (d0 : ℤ) * (c1 : ℤ)
+  let z2 : ℤ := (a0 : ℤ) * (c1 : ℤ) - (c0 : ℤ) * (a1 : ℤ) + (d0 : ℤ) * (b1 : ℤ) - (b0 : ℤ) * (d1 : ℤ)
+  let z3 : ℤ := (a0 : ℤ) * (d1 : ℤ) - (d0 : ℤ) * (a1 : ℤ) + (b0 : ℤ) * (c1 : ℤ) - (c0 : ℤ) * (b1 : ℤ)
+  refine ⟨wgc_nat_abs z0, wgc_nat_abs z1, wgc_nat_abs z2, wgc_nat_abs z3, ?_⟩
+  have heu := wgc.euler_four_squares_int (a0 : ℤ) (b0 : ℤ) (c0 : ℤ) (d0 : ℤ) (a1 : ℤ) (b1 : ℤ) (c1 : ℤ) (d1 : ℤ)
+  rw [← z0_def, ← z1_def, ← z2_def, ← z3_def] at heu
+  rw [wgc_int_sq_eq_nat_abs_sq z0, wgc_int_sq_eq_nat_abs_sq z1,
+      wgc_int_sq_eq_nat_abs_sq z2, wgc_int_sq_eq_nat_abs_sq z3] at heu
+  have hL1 : ((a0 * a0 + b0 * b0 + c0 * c0 + d0 * d0 : ℕ) : ℤ) = (m : ℤ) := by rw [hm_eq]
+  have hL2 : ((a1 * a1 + b1 * b1 + c1 * c1 + d1 * d1 : ℕ) : ℤ) = (k : ℤ) := by rw [hk_eq]
+  rw [cast_add.int, cast_add.int, cast_add.int, cast_mul.int, cast_mul.int, cast_mul.int, cast_mul.int] at hL1
+  rw [cast_add.int, cast_add.int, cast_add.int, cast_mul.int, cast_mul.int, cast_mul.int, cast_mul.int] at hL2
+  rw [hL1, hL2, ← cast_mul.int] at heu
+  have hR : ((wgc_nat_abs z0 * wgc_nat_abs z0 + wgc_nat_abs z1 * wgc_nat_abs z1 +
+      wgc_nat_abs z2 * wgc_nat_abs z2 + wgc_nat_abs z3 * wgc_nat_abs z3 : ℕ) : ℤ) = (m * k : ℤ) := by
+    rw [cast_add.int, cast_add.int, cast_add.int]
+    linarith
+  omega
+
+private theorem wgc_pair_same_parity (u v : ℕ) (h : u % 2 = v % 2) :
+    ∃ w0 w1 : ℕ, 2 * (w0 * w0 + w1 * w1) = u * u + v * v := by
+  by_cases huv : v ≤ u
+  · have hev_sum : (u + v) % 2 = 0 := by
+      have hm := add_mod.nat u v 2; rw [h] at hm
+      have hlt := mod_lt.nat v 2 (by decide); omega
+    have hev_dif : (u - v) % 2 = 0 := by
+      have hu_eq : u = (u - v) + v := by omega
+      have hm : u % 2 = ((u - v) + v) % 2 := by rw [← hu_eq]
+      rw [add_mod.nat] at hm
+      have hlt1 := mod_lt.nat (u - v) 2 (by decide)
+      have hlt2 := mod_lt.nat v 2 (by decide)
+      omega
+    let w0 := (u + v) / 2
+    let w1 := (u - v) / 2
+    have hd0 := div_add_mod.nat (u + v) 2; rw [← w0_def, hev_sum] at hd0
+    have hd1 := div_add_mod.nat (u - v) 2; rw [← w1_def, hev_dif] at hd1
+    have h2w0 : 2 * w0 = u + v := by omega
+    have h2w1 : 2 * w1 + v = u := by omega
+    refine ⟨w0, w1, ?_⟩
+    have hid : 2 * ((2 * w0) * (2 * w0) + (2 * w1) * (2 * w1)) = 4 * (2 * (w0 * w0 + w1 * w1)) := by ring
+    have hrhs : (2 * w0) * (2 * w0) + (2 * w1) * (2 * w1) = 2 * (u * u + v * v) := by
+      have hu2 : u = 2 * w1 + v := h2w1.symm
+      have hv2 : 2 * w0 = (2 * w1 + v) + v := by rw [← hu2]; exact h2w0
+      have hw0v : w0 = w1 + v := by omega
+      rw [hu2, hw0v]; ring
+    omega
+  · have hvu : u ≤ v := by omega
+    have hev_sum : (v + u) % 2 = 0 := by
+      have hm := add_mod.nat v u 2; rw [h] at hm
+      have hlt := mod_lt.nat v 2 (by decide); omega
+    have hev_dif : (v - u) % 2 = 0 := by
+      have hv_eq : v = (v - u) + u := by omega
+      have hm : v % 2 = ((v - u) + u) % 2 := by rw [← hv_eq]
+      rw [add_mod.nat] at hm
+      have hlt1 := mod_lt.nat (v - u) 2 (by decide)
+      have hlt2 := mod_lt.nat u 2 (by decide)
+      omega
+    let w0 := (v + u) / 2
+    let w1 := (v - u) / 2
+    have hd0 := div_add_mod.nat (v + u) 2; rw [← w0_def, hev_sum] at hd0
+    have hd1 := div_add_mod.nat (v - u) 2; rw [← w1_def, hev_dif] at hd1
+    have h2w0 : 2 * w0 = v + u := by omega
+    have h2w1 : 2 * w1 + u = v := by omega
+    refine ⟨w0, w1, ?_⟩
+    have hv2 : v = 2 * w1 + u := h2w1.symm
+    have hw0u : w0 = w1 + u := by omega
+    rw [hv2, hw0u]; ring
+
+private theorem wgc_even_sum_four_squares_halve (x0 x1 x2 x3 : ℕ)
+    (hev : (x0 * x0 + x1 * x1 + x2 * x2 + x3 * x3) % 2 = 0) :
+    ∃ w0 w1 w2 w3 : ℕ, 2 * (w0 * w0 + w1 * w1 + w2 * w2 + w3 * w3) = x0 * x0 + x1 * x1 + x2 * x2 + x3 * x3 := by
+  have hsq_mod2 : ∀ x : ℕ, (x * x) % 2 = x % 2 := by
+    intro x
+    have hlt := mod_lt.nat x 2 (by decide)
+    rw [mul_mod.nat]
+    by_cases hx0 : x % 2 = 0
+    · rw [hx0]; decide
+    · have hx1 : x % 2 = 1 := by omega
+      rw [hx1]; decide
+  have hpar : (x0 % 2 + x1 % 2 + x2 % 2 + x3 % 2) % 2 = 0 := by
+    have ha1 : x0 * x0 + x1 * x1 + x2 * x2 + x3 * x3 = (x0 * x0 + x1 * x1) + (x2 * x2 + x3 * x3) := by omega
+    have h1 := hev
+    rw [ha1, add_mod.nat, add_mod.nat (x0 * x0), add_mod.nat (x2 * x2),
+        hsq_mod2 x0, hsq_mod2 x1, hsq_mod2 x2, hsq_mod2 x3,
+        ← add_mod.nat (x0 % 2 + x1 % 2) (x2 % 2 + x3 % 2) 2] at h1
+    have ha2 : (x0 % 2 + x1 % 2) + (x2 % 2 + x3 % 2) = x0 % 2 + x1 % 2 + x2 % 2 + x3 % 2 := by omega
+    rw [ha2] at h1
+    exact h1
+  have hdm_par := div_add_mod.nat (x0 % 2 + x1 % 2 + x2 % 2 + x3 % 2) 2
+  rw [hpar] at hdm_par
+  have hr_01 : ∀ u : ℕ, u % 2 = 0 ∨ u % 2 = 1 := by
+    intro u; have hb := mod_lt.nat u 2 (by decide)
+    by_cases h0 : u % 2 = 0
+    · left; exact h0
+    · right; omega
+  let q := (x0 % 2 + x1 % 2 + x2 % 2 + x3 % 2) / 2
+  rw [← q_def] at hdm_par
+  have b0 := mod_lt.nat x0 2 (by decide)
+  have b1 := mod_lt.nat x1 2 (by decide)
+  have b2 := mod_lt.nat x2 2 (by decide)
+  have b3 := mod_lt.nat x3 2 (by decide)
+  have hq012 : q = 0 ∨ q = 1 ∨ q = 2 := by
+    by_cases q0 : q = 0
+    · left; exact q0
+    · right; by_cases q1 : q = 1
+      · left; exact q1
+      · right; omega
+  by_cases h01 : x0 % 2 = x1 % 2
+  · have h23 : x2 % 2 = x3 % 2 := by
+      obtain eq | eq | eq := hq012 <;> obtain r0 | r0 := hr_01 x0 <;> omega
+    obtain ⟨w0, w1, hw01⟩ := wgc_pair_same_parity x0 x1 h01
+    obtain ⟨w2, w3, hw23⟩ := wgc_pair_same_parity x2 x3 h23
+    exact ⟨w0, w1, w2, w3, by omega⟩
+  · by_cases h02 : x0 % 2 = x2 % 2
+    · have h13 : x1 % 2 = x3 % 2 := by
+        obtain eq | eq | eq := hq012 <;> obtain r0 | r0 := hr_01 x0 <;> omega
+      obtain ⟨w0, w1, hw02⟩ := wgc_pair_same_parity x0 x2 h02
+      obtain ⟨w2, w3, hw13⟩ := wgc_pair_same_parity x1 x3 h13
+      exact ⟨w0, w1, w2, w3, by omega⟩
+    · have h12 : x1 % 2 = x2 % 2 := by
+        obtain r0 | r0 := hr_01 x0 <;> obtain r1 | r1 := hr_01 x1 <;> obtain r2 | r2 := hr_01 x2 <;> omega
+      have h03 : x0 % 2 = x3 % 2 := by
+        obtain eq | eq | eq := hq012 <;> obtain r1 | r1 := hr_01 x1 <;> omega
+      obtain ⟨w0, w1, hw03⟩ := wgc_pair_same_parity x0 x3 h03
+      obtain ⟨w2, w3, hw12⟩ := wgc_pair_same_parity x1 x2 h12
+      exact ⟨w0, w1, w2, w3, by omega⟩
+
+private theorem wgc_balanced_mod_odd (m x : ℕ) (hm3 : 3 ≤ m) (hmodd : m % 2 = 1) :
+    ∃ q y : ℤ, (x : ℤ) = (m : ℤ) * q + y ∧ 4 * (y * y) < (m : ℤ) * (m : ℤ) := by
+  have hm_pos : 0 < m := by omega
+  let r := x % m
+  let q0 := x / m
+  have hdm := div_add_mod.nat x m; rw [← q0_def, ← r_def] at hdm
+  have hr_lt := mod_lt.nat x m hm_pos; rw [← r_def] at hr_lt
+  have h2r_ne : 2 * r ≠ m := by
+    intro heq
+    have hm2 : (2 * r) % 2 = m % 2 := by rw [heq]
+    have h2r0 : (2 * r) % 2 = 0 := by
+      have hc : 2 * r = 0 + 2 * r := by omega
+      rw [hc, add_mul_mod.nat]; decide
+    omega
+  by_cases hle : 2 * r < m
+  · refine ⟨(q0 : ℤ), (r : ℤ), ?_, ?_⟩
+    · have hc : (x : ℤ) = ((m * q0 + r : ℕ) : ℤ) := by rw [hdm]
+      rw [cast_add.int, cast_mul.int] at hc; exact hc
+    · have hlt_z : (2 * (r : ℤ)) < (m : ℤ) := by omega
+      have hnn_z : (0 : ℤ) ≤ 2 * (r : ℤ) := by omega
+      nlinarith
+  · have hgt : m < 2 * r := by omega
+    refine ⟨(q0 : ℤ) + 1, (r : ℤ) - (m : ℤ), ?_, ?_⟩
+    · have hc : (x : ℤ) = ((m * q0 + r : ℕ) : ℤ) := by rw [hdm]
+      rw [cast_add.int, cast_mul.int] at hc; linarith
+    · have hd_pos : 0 < 2 * ((m : ℤ) - (r : ℤ)) := by omega
+      have hd_lt : 2 * ((m : ℤ) - (r : ℤ)) < (m : ℤ) := by omega
+      nlinarith
+
+private theorem wgc_int_dvd_of_mod_sum (m : ℤ) (hm : 0 < m) (z q : ℤ)
+    (heq : z = m * q) : ∃ w : ℤ, z = m * w := ⟨q, heq⟩
+
+private theorem wgc_pigeon_collision (p : ℕ) (hp : is_prime_nat p) (hp_ne2 : p ≠ 2) :
+    ∃ a b m : ℕ, 1 ≤ m ∧ m < p ∧ a * a + b * b + 1 = m * p := by
+  have hp2 : 2 ≤ p := hp.1
+  have hp3 : 3 ≤ p := by omega
+  have hp_pos : 0 < p := by omega
+  have hp_od : p % 2 = 1 := odd_of_prime_ne_two p hp hp_ne2
+  have hp_pr : prime p := (prime_iff_is_prime_nat p).mpr hp
+  have hadd_mod_cancel : ∀ r1 r2 : ℕ, r1 < p → r2 < p → (r1 + r2) % p = r2 → r1 = 0 := by
+    intro r1 r2 hr1 hr2 heq
+    by_cases hlt : r1 + r2 < p
+    · rw [(div_mod_of_lt.nat (r1 + r2) p hlt).2] at heq; omega
+    · have hsub : r1 + r2 = (r1 + r2 - p) + p * 1 := by omega
+      rw [hsub, add_mul_mod.nat, (div_mod_of_lt.nat (r1 + r2 - p) p (by omega)).2] at heq; omega
+  have hpigeon : ∀ (n : ℕ) (h : ℕ → ℕ), (∀ i < n + 1, h i < n) → (∀ i1 < n + 1, ∀ i2 < n + 1, h i1 = h i2 → i1 = i2) → False := by
+    intro n; induction n with h hh _ r ihr h hh hinj
+    · have h0 := hh 0 (by decide); omega
+    · rw [succ_eq_add_one.nat] at hh hinj
+      let h' : ℕ → ℕ := fun i => if h i = r then h (r + 1) else h i
+      have hh' : ∀ i < r + 1, h' i < r := by
+        intro i hi; rw [h'_def]; by_cases heq : h i = r
+        · rw [if_pos heq]; have hlast := hh (r + 1) (by omega)
+          have hne : h (r + 1) ≠ r := by intro hr1; have hi_eq := hinj i (by omega) (r + 1) (by omega) (by rw [heq, hr1]); omega
+          omega
+        · rw [if_neg heq]; have hi_bd := hh i (by omega); omega
+      have hinj' : ∀ i1 < r + 1, ∀ i2 < r + 1, h' i1 = h' i2 → i1 = i2 := by
+        intro i1 hi1 i2 hi2 he12; rw [h'_def] at he12
+        by_cases c1 : h i1 = r
+        · rw [if_pos c1] at he12; by_cases c2 : h i2 = r
+          · exact hinj i1 (by omega) i2 (by omega) (by rw [c1, c2])
+          · rw [if_neg c2] at he12; have hi_eq := hinj (r + 1) (by omega) i2 (by omega) he12; omega
+        · rw [if_neg c1] at he12; by_cases c2 : h i2 = r
+          · rw [if_pos c2] at he12; have hi_eq := hinj i1 (by omega) (r + 1) (by omega) he12; omega
+          · rw [if_neg c2] at he12; exact hinj i1 (by omega) i2 (by omega) he12
+      exact ihr h' hh' hinj'
+  let K := (p + 1) / 2
+  have hmod_p1 : (p + 1) % 2 = 0 := by rw [add_mod.nat, hp_od]; decide
+  have hdm_K := div_add_mod.nat (p + 1) 2; rw [← K_def, hmod_p1] at hdm_K
+  have h2K : 2 * K = p + 1 := by omega
+  have hsq_inj : ∀ a b : ℕ, a < K → b < K → (a * a) % p = (b * b) % p → a = b := by
+    have hsq_lt : ∀ u v : ℕ, u < v → v < K → (u * u) % p ≠ (v * v) % p := by
+      intro u v huv hvK heq
+      let d1 := v - u; let d2 := v + u
+      have hv_u : v = u + d1 := by omega
+      have hd_bds : 0 < d1 ∧ d1 < p ∧ 0 < d2 ∧ d2 < p := ⟨by omega, by omega, by omega, by omega⟩
+      have hid : d1 * d2 + u * u = v * v := by rw [d2_def, hv_u]; ring
+      have hm_eq : (d1 * d2 + u * u) % p = (u * u) % p := by rw [hid, heq]
+      rw [add_mod.nat] at hm_eq
+      have hr0 := hadd_mod_cancel ((d1 * d2) % p) ((u * u) % p) (mod_lt.nat (d1 * d2) p hp_pos) (mod_lt.nat (u * u) p hp_pos) hm_eq
+      have hdvd_prod : p ∣ (d1 * d2) := by unfold dvd; exact hr0
+      obtain hd1_d | hd2_d := prime.dvd_mul_or p d1 d2 hp_pr hdvd_prod
+      · have hle := le_of_dvd.nat d1 p hd_bds.1 hd1_d; omega
+      · have hle := le_of_dvd.nat d2 p hd_bds.2.2.1 hd2_d; omega
+    intro a b ha hb heq; by_contra hne
+    by_cases hab : a < b
+    · exact hsq_lt a b hab hb heq
+    · exact hsq_lt b a (by omega) ha heq.symm
+  let g : ℕ → ℕ := fun i => if i < K then (i * i) % p else (p - 1 - ((i - K) * (i - K)) % p)
+  have hg_lt : ∀ i < p + 1, g i < p := by
+    intro i hi; rw [g_def]; by_cases hiK : i < K
+    · rw [if_pos hiK]; exact mod_lt.nat (i * i) p hp_pos
+    · rw [if_neg hiK]
+      have hrb := mod_lt.nat ((i - K) * (i - K)) p hp_pos
+      omega
+  have hcol : ∃ i1 i2 : ℕ, i1 < p + 1 ∧ i2 < p + 1 ∧ i1 < i2 ∧ g i1 = g i2 := by
+    by_contra hno
+    apply hpigeon p g hg_lt
+    intro i1 hi1 i2 hi2 heq
+    by_contra hne
+    by_cases hlt : i1 < i2
+    · exact hno ⟨i1, i2, hi1, hi2, hlt, heq⟩
+    · exact hno ⟨i2, i1, hi2, hi1, by omega, heq.symm⟩
+  obtain ⟨i1, i2, hi1, hi2, hlt12, heq12⟩ := hcol
+  have hi1K : i1 < K := by
+    by_contra hge1
+    have hge2 : ¬ (i2 < K) := by omega
+    rw [g_def, if_neg hge1, if_neg hge2] at heq12
+    have r1_lt := mod_lt.nat ((i1 - K) * (i1 - K)) p hp_pos
+    have r2_lt := mod_lt.nat ((i2 - K) * (i2 - K)) p hp_pos
+    have hrm_eq : ((i1 - K) * (i1 - K)) % p = ((i2 - K) * (i2 - K)) % p := by omega
+    have heq_sub := hsq_inj (i1 - K) (i2 - K) (by omega) (by omega) hrm_eq
+    omega
+  have hi2_geK : ¬ (i2 < K) := by
+    intro hi2K
+    rw [g_def, if_pos hi1K, if_pos hi2K] at heq12
+    have heq_ij := hsq_inj i1 i2 hi1K hi2K heq12
+    omega
+  rw [g_def, if_pos hi1K, if_neg hi2_geK] at heq12
+  let a := i1
+  let b := i2 - K
+  have haK : a < K := by omega
+  have hbK : b < K := by omega
+  have hr_sum_p : (a * a) % p + (b * b) % p + 1 = p := by
+    have rb_lt := mod_lt.nat (b * b) p hp_pos
+    rw [← a_def, ← b_def] at heq12
+    omega
+  have hmod0 : (a * a + b * b + 1) % p = 0 := by
+    rw [add_mod.nat, add_mod.nat (a * a) (b * b) p]
+    have h1p : 1 % p = 1 := (div_mod_of_lt.nat 1 p (by omega)).2
+    have h2 : ((a * a) % p + (b * b) % p) < p := by omega
+    rw [(div_mod_of_lt.nat _ p h2).2, h1p, hr_sum_p]
+    exact ((div_mod_unique.nat p p 1 0 (by ring) hp_pos).2).symm
+  let m := (a * a + b * b + 1) / p
+  have hdm := div_add_mod.nat (a * a + b * b + 1) p
+  rw [← m_def, hmod0] at hdm
+  have hpm : a * a + b * b + 1 = m * p := by
+    have hc : p * m = m * p := by ring
+    omega
+  have hm_pos : 1 ≤ m := by
+    by_contra hm0
+    have hm_z : m = 0 := by omega
+    rw [hm_z] at hpm; omega
+  have hm_lt : m < p := by
+    have ha_le : a ≤ K - 1 := by omega
+    have hb_le : b ≤ K - 1 := by omega
+    have ha2 : a * a ≤ (K - 1) * (K - 1) := mul_le_mul.nat a (K - 1) a (K - 1) ha_le ha_le (by omega) (by omega)
+    have hb2 : b * b ≤ (K - 1) * (K - 1) := mul_le_mul.nat b (K - 1) b (K - 1) hb_le hb_le (by omega) (by omega)
+    -- `2 * K = p + 1`, so `2 * (K - 1) = p - 1`, hence `4 * (a² + b² + 1) ≤ 2 * (p - 1)² + 4 < 4 * p²` for `3 ≤ p`!
+    have h2Km1 : 2 * (K - 1) + 1 = p := by omega
+    have hlt_p2 : a * a + b * b + 1 < p * p := by
+      have hp_eq : p = 2 * (K - 1) + 1 := h2Km1.symm
+      rw [hp_eq]
+      have hK2 : 1 ≤ K - 1 := by omega
+      nlinarith
+    by_contra hge_p
+    have hmp : p * p ≤ m * p := mul_le_mul_of_nonneg_right.nat p m p (by omega) (by omega)
+    omega
+  exact ⟨a, b, m, hm_pos, hm_lt, hpm⟩
+
+theorem wgc.four_squares_prime (p : ℕ) (hp : is_prime_nat p) :
+    ∃ a b c d : ℕ, a * a + b * b + c * c + d * d = p := by
+  by_cases hp2 : p = 2
+  · rw [hp2]; exact ⟨1, 1, 0, 0, by decide⟩
+  · obtain ⟨a0, b0, m0, hm0_pos, hm0_lt, hm0_eq⟩ := wgc_pigeon_collision p hp hp2
+    have hp_pr : prime p := (prime_iff_is_prime_nat p).mpr hp
+    -- Strong descent on `M`: for all `m ≤ M`, if `1 ≤ m < p` and `m * p` is a sum of 4 squares, so is `p`!
+    have hdesc : ∀ M : ℕ, ∀ m : ℕ, m ≤ M → 1 ≤ m → m < p →
+        (∃ x0 x1 x2 x3 : ℕ, x0 * x0 + x1 * x1 + x2 * x2 + x3 * x3 = m * p) →
+        ∃ a b c d : ℕ, a * a + b * b + c * c + d * d = p := by
+      intro M; induction M with m0_b hm0_b hm0_1 _ _ r ihr m hm hm1 hmp hex
+      · omega
+      · rw [succ_eq_add_one.nat] at hm
+        obtain ⟨x0, x1, x2, x3, hx_eq⟩ := hex
+        by_cases hm_eq1 : m = 1
+        · rw [hm_eq1] at hx_eq
+          have h1p : 1 * p = p := by ring
+          rw [h1p] at hx_eq
+          exact ⟨x0, x1, x2, x3, hx_eq⟩
+        · by_cases hmev : m % 2 = 0
+          · -- Even `m`: halve directly!
+            let k := m / 2
+            have hdm := div_add_mod.nat m 2; rw [← k_def, hmev] at hdm
+            have h2k : m = 2 * k := by omega
+            have hev_sum : (x0 * x0 + x1 * x1 + x2 * x2 + x3 * x3) % 2 = 0 := by
+              rw [hx_eq, h2k]
+              have hc : (2 * k) * p = 0 + 2 * (k * p) := by ring
+              rw [hc, add_mul_mod.nat]; decide
+            obtain ⟨w0, w1, w2, w3, hw⟩ := wgc_even_sum_four_squares_halve x0 x1 x2 x3 hev_sum
+            rw [hx_eq, h2k] at hw
+            have hkp : w0 * w0 + w1 * w1 + w2 * w2 + w3 * w3 = k * p := by
+              have hc : (2 * k) * p = 2 * (k * p) := by ring
+              omega
+            exact ihr k (by omega) (by omega) (by omega) ⟨w0, w1, w2, w3, hkp⟩
+          · -- Odd `m ≥ 3`: balanced residues mod `m`!
+            have hm_ne2 : m ≠ 2 := by intro hm2; rw [hm2] at hmev; exact hmev (by decide)
+            have hm3 : 3 ≤ m := by omega
+            have hmodd : m % 2 = 1 := by
+              have hlt := mod_lt.nat m 2 (by decide); omega
+            obtain ⟨q0, y0, hy0, hb0⟩ := wgc_balanced_mod_odd m x0 hm3 hmodd
+            obtain ⟨q1, y1, hy1, hb1⟩ := wgc_balanced_mod_odd m x1 hm3 hmodd
+            obtain ⟨q2, y2, hy2, hb2⟩ := wgc_balanced_mod_odd m x2 hm3 hmodd
+            obtain ⟨q3, y3, hy3, hb3⟩ := wgc_balanced_mod_odd m x3 hm3 hmodd
+            let Y : ℤ := y0 * y0 + y1 * y1 + y2 * y2 + y3 * y3
+            have hY_nn : 0 ≤ Y := by rw [Y_def]; nlinarith
+            have hY_lt : Y < (m : ℤ) * (m : ℤ) := by rw [Y_def]; linarith
+            -- Show `Y = (m : ℤ) * qY` for some `qY : ℤ`:
+            have hx_z : (x0 : ℤ) * (x0 : ℤ) + (x1 : ℤ) * (x1 : ℤ) + (x2 : ℤ) * (x2 : ℤ) + (x3 : ℤ) * (x3 : ℤ) = (m : ℤ) * (p : ℤ) := by
+              have hc : ((x0 * x0 + x1 * x1 + x2 * x2 + x3 * x3 : ℕ) : ℤ) = ((m * p : ℕ) : ℤ) := by rw [hx_eq]
+              rw [cast_add.int, cast_add.int, cast_add.int,
+                  cast_mul.int, cast_mul.int, cast_mul.int, cast_mul.int, cast_mul.int] at hc
+              exact hc
+            let Q_rem : ℤ := (p : ℤ) - ((m : ℤ) * (q0 * q0 + q1 * q1 + q2 * q2 + q3 * q3) + 2 * (q0 * y0 + q1 * y1 + q2 * y2 + q3 * y3))
+            have hY_mul : Y = (m : ℤ) * Q_rem := by
+              have hx_sub := hx_z
+              rw [hy0, hy1, hy2, hy3] at hx_sub
+              rw [Y_def, Q_rem_def]
+              linear_combination hx_sub
+            -- Show `Y ≠ 0` (otherwise `m ∣ x_t` for all `t`, so `m² ∣ m * p`, `m ∣ p`, contradiction!):
+            have hY_pos : 0 < Y := by
+              by_contra hle0
+              have hY0 : Y = 0 := by linarith
+              rw [Y_def] at hY0
+              have hy0_0 : y0 = 0 := by nlinarith
+              have hy1_0 : y1 = 0 := by nlinarith
+              have hy2_0 : y2 = 0 := by nlinarith
+              have hy3_0 : y3 = 0 := by nlinarith
+              rw [hy0_0] at hy0; rw [hy1_0] at hy1; rw [hy2_0] at hy2; rw [hy3_0] at hy3
+              have hdiv_p : (m : ℤ) * ((q0 * q0 + q1 * q1 + q2 * q2 + q3 * q3) * (m : ℤ)) = (m : ℤ) * (p : ℤ) := by
+                rw [← hx_z, hy0, hy1, hy2, hy3]; ring
+              have hm_z_pos : (0 : ℤ) < (m : ℤ) := by omega
+              have hp_mul : (q0 * q0 + q1 * q1 + q2 * q2 + q3 * q3) * (m : ℤ) = (p : ℤ) := by nlinarith
+              let sN := nat_of_int (q0 * q0 + q1 * q1 + q2 * q2 + q3 * q3)
+              have hq_nn : 0 ≤ q0 * q0 + q1 * q1 + q2 * q2 + q3 * q3 := by nlinarith
+              have hsN : ((sN : ℕ) : ℤ) = q0 * q0 + q1 * q1 + q2 * q2 + q3 * q3 := by
+                rw [sN_def]; exact int_of_nat_of_int (q0 * q0 + q1 * q1 + q2 * q2 + q3 * q3) hq_nn
+              rw [← hsN, ← cast_mul.int] at hp_mul
+              have hp_nat : sN * m = p := by omega
+              have hdvd_mp : m ∣ p := by
+                unfold dvd
+                have hc : p = 0 + m * sN := by rw [← hp_nat]; ring
+                rw [hc, add_mul_mod.nat]; exact (div_mod_of_lt.nat 0 m (by omega)).2
+              exact hp_pr.2 m hmp (by omega) hdvd_mp
+            have hm_z_pos : (0 : ℤ) < (m : ℤ) := by omega
+            have hQ_gt0 : 0 < Q_rem := by
+              by_contra hle
+              have hle_z : Q_rem ≤ 0 := by omega
+              have hprod_le : (m : ℤ) * Q_rem ≤ 0 := by nlinarith
+              linarith
+            have hQ_pos : 1 ≤ Q_rem := by omega
+            have hQ_lt : Q_rem < (m : ℤ) := by
+              by_contra hge
+              have hge_z : (m : ℤ) ≤ Q_rem := by omega
+              have hprod_ge : (m : ℤ) * (m : ℤ) ≤ (m : ℤ) * Q_rem := by nlinarith
+              linarith
+            let k := nat_of_int Q_rem
+            have hk_z : ((k : ℕ) : ℤ) = Q_rem := by
+              rw [k_def]; exact int_of_nat_of_int Q_rem (by omega)
+            have hk1 : 1 ≤ k := by omega
+            have hkm : k < m := by omega
+            let c0 : ℤ := q0 * y0 + q1 * y1 + q2 * y2 + q3 * y3 + Q_rem
+            let c1 : ℤ := q0 * y1 - q1 * y0 + q2 * y3 - q3 * y2
+            let c2 : ℤ := q0 * y2 - q2 * y0 + q3 * y1 - q1 * y3
+            let c3 : ℤ := q0 * y3 - q3 * y0 + q1 * y2 - q2 * y1
+            have hz0 : (x0 : ℤ) * y0 + (x1 : ℤ) * y1 + (x2 : ℤ) * y2 + (x3 : ℤ) * y3 = (m : ℤ) * c0 := by
+              have hY_eq : y0 * y0 + y1 * y1 + y2 * y2 + y3 * y3 = (m : ℤ) * Q_rem := by rw [← Y_def]; exact hY_mul
+              rw [c0_def, hy0, hy1, hy2, hy3]; linear_combination hY_eq
+            have hz1 : (x0 : ℤ) * y1 - (x1 : ℤ) * y0 + (x2 : ℤ) * y3 - (x3 : ℤ) * y2 = (m : ℤ) * c1 := by
+              rw [c1_def, hy0, hy1, hy2, hy3]; ring
+            have hz2 : (x0 : ℤ) * y2 - (x2 : ℤ) * y0 + (x3 : ℤ) * y1 - (x1 : ℤ) * y3 = (m : ℤ) * c2 := by
+              rw [c2_def, hy0, hy1, hy2, hy3]; ring
+            have hz3 : (x0 : ℤ) * y3 - (x3 : ℤ) * y0 + (x1 : ℤ) * y2 - (x2 : ℤ) * y1 = (m : ℤ) * c3 := by
+              rw [c3_def, hy0, hy1, hy2, hy3]; ring
+            have heu := wgc.euler_four_squares_int (x0 : ℤ) (x1 : ℤ) (x2 : ℤ) (x3 : ℤ) y0 y1 y2 y3
+            rw [hz0, hz1, hz2, hz3, hx_z, ← Y_def, hY_mul, ← hk_z] at heu
+            have hm2_pos : 0 < (m : ℤ) * (m : ℤ) := by nlinarith
+            have hc_sum : c0 * c0 + c1 * c1 + c2 * c2 + c3 * c3 = (k : ℤ) * (p : ℤ) := by
+              have hfactor : ((m : ℤ) * (m : ℤ)) * (c0 * c0 + c1 * c1 + c2 * c2 + c3 * c3) =
+                  ((m : ℤ) * (m : ℤ)) * ((k : ℤ) * (p : ℤ)) := by linear_combination -heu
+              nlinarith
+            rw [wgc_int_sq_eq_nat_abs_sq c0, wgc_int_sq_eq_nat_abs_sq c1,
+                wgc_int_sq_eq_nat_abs_sq c2, wgc_int_sq_eq_nat_abs_sq c3, ← cast_mul.int] at hc_sum
+            have hc_nat : wgc_nat_abs c0 * wgc_nat_abs c0 + wgc_nat_abs c1 * wgc_nat_abs c1 +
+                wgc_nat_abs c2 * wgc_nat_abs c2 + wgc_nat_abs c3 * wgc_nat_abs c3 = k * p := by
+              have hL : ((wgc_nat_abs c0 * wgc_nat_abs c0 + wgc_nat_abs c1 * wgc_nat_abs c1 +
+                  wgc_nat_abs c2 * wgc_nat_abs c2 + wgc_nat_abs c3 * wgc_nat_abs c3 : ℕ) : ℤ) = ((k * p : ℕ) : ℤ) := by
+                rw [cast_add.int, cast_add.int, cast_add.int]
+                linarith
+              omega
+            exact ihr k (by omega) hk1 (by omega) ⟨wgc_nat_abs c0, wgc_nat_abs c1, wgc_nat_abs c2, wgc_nat_abs c3, hc_nat⟩
+    exact hdesc m0 m0 (by omega) hm0_pos hm0_lt ⟨a0, b0, 1, 0, by omega⟩
+
+theorem wgc.four_squares_nat (n : ℕ) :
+    ∃ a b c d : ℕ, a * a + b * b + c * c + d * d = n := by
+  have hstrong : ∀ N : ℕ, ∀ m : ℕ, m ≤ N → ∃ a b c d : ℕ, a * a + b * b + c * c + d * d = m := by
+    intro N; induction N with m hm r ihr m hm
+    · have hm0 : m = 0 := by omega
+      rw [hm0]; exact ⟨0, 0, 0, 0, by decide⟩
+    · rw [succ_eq_add_one.nat] at hm
+      by_cases hm0 : m = 0
+      · rw [hm0]; exact ⟨0, 0, 0, 0, by decide⟩
+      · by_cases hm1 : m = 1
+        · rw [hm1]; exact ⟨1, 0, 0, 0, by decide⟩
+        · have hm2 : 2 ≤ m := by omega
+          let p := min_fac m
+          have hsp := min_fac.spec m hm2
+          have hp : is_prime_nat p := by rw [p_def]; exact (prime_iff_is_prime_nat (min_fac m)).mp (min_fac.prime m hm2)
+          have hp2 : 2 ≤ p := hp.1
+          have hdvd : p ∣ m := by rw [p_def]; exact hsp.2.2.1
+          let q := m / p
+          have hdm := div_add_mod.nat m p
+          unfold dvd at hdvd
+          rw [← q_def, hdvd] at hdm
+          have hmq : m = p * q := by omega
+          have hq_lt : q < m := by
+            have hge := mul_le_mul_of_nonneg_right.nat 2 p q hp2 (by omega)
+            by_cases hq0 : q = 0 <;> omega
+          have hp4 := wgc.four_squares_prime p hp
+          have hq4 := ihr q (by omega)
+          rw [hmq]
+          exact wgc.four_squares_mul p q hp4 hq4
+  exact hstrong n n (by omega)
+
+theorem wgc.four_squares_crat_nonneg (q : ℂ) (hq : crat q) (hnn : 0 ≤ complex.re q) :
+    ∃ s0 s1 s2 s3 : ℂ, crat s0 ∧ crat s1 ∧ crat s2 ∧ crat s3 ∧
+      q = complex.add (complex.add (complex.mul s0 s0) (complex.mul s1 s1))
+            (complex.add (complex.mul s2 s2) (complex.mul s3 s3)) := by
+  by_cases hq0 : q = complex.zero
+  · refine ⟨complex.zero, complex.zero, complex.zero, complex.zero,
+      crat.zero, crat.zero, crat.zero, crat.zero, ?_⟩
+    rw [hq0]; ring
+  · obtain ⟨a, b, ha, hb, hcase⟩ := crat.exists_pos_ratio q hq hq0
+    have har : (0 : ℝ) < (a : ℝ) := (cast_pos.real a).mpr ha
+    have hbr : (0 : ℝ) < (b : ℝ) := (cast_pos.real b).mpr hb
+    have hpos_div : 0 < (a : ℝ) / (b : ℝ) := div_pos.real (a : ℝ) (b : ℝ) har hbr
+    have hq_eq : q = complex.of_real ((a : ℝ) / (b : ℝ)) := by
+      obtain hl | hr := hcase
+      · exact hl
+      · exfalso
+        rw [hr] at hnn
+        unfold complex.neg complex.of_real at hnn; simp at hnn
+        linarith
+    obtain ⟨n0, n1, n2, n3, hnsq⟩ := wgc.four_squares_nat (a * b)
+    let s0 := complex.of_real ((n0 : ℝ) / (b : ℝ))
+    let s1 := complex.of_real ((n1 : ℝ) / (b : ℝ))
+    let s2 := complex.of_real ((n2 : ℝ) / (b : ℝ))
+    let s3 := complex.of_real ((n3 : ℝ) / (b : ℝ))
+    have hs0 : crat s0 := by refine ⟨n0, b, hb, ?_⟩; left; exact s0_def
+    have hs1 : crat s1 := by refine ⟨n1, b, hb, ?_⟩; left; exact s1_def
+    have hs2 : crat s2 := by refine ⟨n2, b, hb, ?_⟩; left; exact s2_def
+    have hs3 : crat s3 := by refine ⟨n3, b, hb, ?_⟩; left; exact s3_def
+    refine ⟨s0, s1, s2, s3, hs0, hs1, hs2, hs3, ?_⟩
+    rw [hq_eq, s0_def, s1_def, s2_def, s3_def]
+    rw [complex.mul_of_real, complex.mul_of_real, complex.mul_of_real, complex.mul_of_real]
+    rw [← complex.of_real_add, ← complex.of_real_add, ← complex.of_real_add]
+    have hcast : ((n0 * n0 + n1 * n1 + n2 * n2 + n3 * n3 : ℕ) : ℝ) = ((a * b : ℕ) : ℝ) := by rw [hnsq]
+    rw [cast_add.real, cast_add.real, cast_add.real,
+        cast_mul.real, cast_mul.real, cast_mul.real, cast_mul.real, cast_mul.real] at hcast
+    have hreal : ((n0 : ℝ) / (b : ℝ)) * ((n0 : ℝ) / (b : ℝ)) + ((n1 : ℝ) / (b : ℝ)) * ((n1 : ℝ) / (b : ℝ)) +
+        (((n2 : ℝ) / (b : ℝ)) * ((n2 : ℝ) / (b : ℝ)) + ((n3 : ℝ) / (b : ℝ)) * ((n3 : ℝ) / (b : ℝ))) =
+        (a : ℝ) / (b : ℝ) := by
+      have hbnz : (b : ℝ) ≠ 0 := by linarith
+      field_simp
+      linear_combination (b : ℝ) * hcast
+    rw [hreal]
+
+-- ====================================================================================
+-- SECTION 3: RATIONAL `LDL^T` FOUR-SQUARE ISOMETRY (`4n × n`) FOR RATIONAL PSD MATRICES
+-- ====================================================================================
+
+private theorem wgc_csum_split_add (a b : ℕ) (f : ℕ → ℂ) :
+    csum (a + b) f = complex.add (csum a f) (csum b (fun k => f (a + k))) := by
+  induction b with r ihr
+  · have h0 : a + 0 = a := by omega
+    rw [h0, csum.zero, complex.add_zero]
+  · rw [succ_eq_add_one.nat]
+    have hs : a + (r + 1) = (a + r) + 1 := by omega
+    rw [hs, csum.succ, csum.succ, ihr]; ring
+
+theorem wgc.rat_psd_isometry (n : ℕ) :
+    ∀ G : ℕ → ℕ → ℂ, cmat.is_psd n G → (∀ i < n, ∀ j < n, crat (G i j)) →
+      ∃ R : ℕ → ℕ → ℂ,
+        (∀ a < 4 * n, ∀ j < n, crat (R a j)) ∧
+        (∀ i < n, ∀ j < n, cmat.mul (4 * n) (cmat.adj R) R i j = G i j) := by
+  induction n with G _ _ m ihm G hG hrat
+  · refine ⟨fun _ _ => complex.zero, ?_, ?_⟩
+    · intro a ha; omega
+    · intro i hi; omega
+  · rw [succ_eq_add_one.nat] at hG hrat ⊢
+    have hdiag := cmat.psd_diag_nonneg (m + 1) G hG m (by omega)
+    let d := complex.re (G m m)
+    have hd_rat : crat (G m m) := hrat m (by omega) m (by omega)
+    have hGmm_eq : G m m = complex.of_real d := by
+      rw [d_def]; exact complex.eq_of_real_of_im_zero (G m m) hdiag.1
+    by_cases hd0 : d = 0
+    · -- Case 1: `Re(G m m) = 0` — row `m` and col `m` of `G` vanish!
+      have hG_tl : cmat.is_psd m G := by
+        constructor
+        · unfold cmat.is_hermitian; intro i hi j hj
+          exact cmat.hermitian_entry (m + 1) G hG.1 i j (by omega) (by omega)
+        · intro v
+          let vt : ℕ → ℂ := fun k => if k < m then v k else complex.zero
+          have hnn := hG.2 vt
+          have heq : cmat.pairing (m + 1) G vt vt = cmat.pairing m G v v := by
+            rw [cmat.pairing_double_sum (m + 1) G vt vt, cmat.pairing_double_sum m G v v, csum.succ]
+            have hbot : csum (m + 1) (fun j => complex.mul (complex.conj (vt m)) (complex.mul (G m j) (vt j))) = complex.zero := by
+              apply csum.zero_of_all_zero; intro j _
+              rw [vt_def, if_neg (by omega)]; apply complex.ext <;> simp
+            have htop : csum m (fun i => csum (m + 1) (fun j => complex.mul (complex.conj (vt i)) (complex.mul (G i j) (vt j)))) =
+                csum m (fun i => csum m (fun j => complex.mul (complex.conj (v i)) (complex.mul (G i j) (v j)))) := by
+              apply csum.congr; intro i hi
+              rw [csum.succ, vt_def, if_pos hi, if_neg (by omega)]
+              have hz : complex.mul (complex.conj (v i)) (complex.mul (G i m) complex.zero) = complex.zero := by ring
+              rw [hz, complex.add_zero]
+              apply csum.congr; intro j hj; rw [if_pos hj]
+            rw [htop, hbot, complex.add_zero]
+          rw [← heq]; exact hnn
+      obtain ⟨R', hR'_rat, hR'_mul⟩ := ihm G hG_tl (fun i hi j hj => hrat i (by omega) j (by omega))
+      let R : ℕ → ℕ → ℂ := fun a j => if a < 4 * m ∧ j < m then R' a j else complex.zero
+      refine ⟨R, ?_, ?_⟩
+      · intro a ha j hj; rw [R_def]
+        by_cases hc : a < 4 * m ∧ j < m
+        · rw [if_pos hc]; exact hR'_rat a hc.1 j hc.2
+        · rw [if_neg hc]; exact crat.zero
+      · intro i hi j hj
+        have hzero_rc := cmat.psd_zero_row_of_diag_zero (m + 1) G hG m (by omega) (by rw [← d_def]; exact hd0)
+        unfold cmat.mul
+        have h4s : 4 * (m + 1) = 4 * m + 4 := by ring
+        rw [h4s, wgc_csum_split_add (4 * m) 4]
+        have htail0 : csum 4 (fun k => complex.mul (cmat.adj R i (4 * m + k)) (R (4 * m + k) j)) = complex.zero := by
+          apply csum.zero_of_all_zero; intro k _
+          unfold cmat.adj; rw [R_def, if_neg (by omega)]; ring
+        rw [htail0, complex.add_zero]
+        by_cases hij_lt : i < m ∧ j < m
+        · have hhead : csum (4 * m) (fun k => complex.mul (cmat.adj R i k) (R k j)) =
+              cmat.mul (4 * m) (cmat.adj R') R' i j := by
+            unfold cmat.mul; apply csum.congr; intro k hk
+            unfold cmat.adj; rw [R_def, if_pos ⟨hk, hij_lt.1⟩, if_pos ⟨hk, hij_lt.2⟩]
+          rw [hhead, hR'_mul i hij_lt.1 j hij_lt.2]
+        · have hhead0 : csum (4 * m) (fun k => complex.mul (cmat.adj R i k) (R k j)) = complex.zero := by
+            apply csum.zero_of_all_zero; intro k hk
+            unfold cmat.adj; rw [R_def]
+            by_cases hi_m : i < m
+            · have hj_m : ¬ (j < m) := by intro hjm; exact hij_lt ⟨hi_m, hjm⟩
+              rw [if_neg (by intro hc; exact hj_m hc.2)]; ring
+            · rw [if_neg (by intro hc; exact hi_m hc.2)]; apply complex.ext <;> simp
+          rw [hhead0]
+          by_cases hi_eq : i = m
+          · rw [hi_eq, (hzero_rc j hj).1]
+          · have hi_lt : i < m := by omega
+            have hj_nlt : ¬ (j < m) := by intro hjm; exact hij_lt ⟨hi_lt, hjm⟩
+            have hj_eq : j = m := by omega
+            rw [hj_eq, (hzero_rc i hi).2]
+    · -- Case 2: `0 < d = Re(G m m)` — Schur complement `schur_comp m G` + 4 squares of `G m m`!
+      have hd_pos : 0 < d := by linarith [hdiag.2]
+      have hd_ne : G m m ≠ complex.zero := by
+        intro hz; rw [hz, complex.zero_re] at d_def; linarith
+      have hinv_eq : complex.of_real (1 / d) = complex.inv (G m m) := by
+        have hm1 : d * (1 / d) = 1 := mul_inv_cancel.real d (by linarith)
+        have hprod : complex.mul (G m m) (complex.of_real (1 / d)) = complex.one := by
+          rw [hGmm_eq, complex.mul_of_real, hm1, complex.of_real_one]
+        exact (complex.inv_unique (G m m) (complex.of_real (1 / d)) hprod).symm
+      have hS_psd : cmat.is_psd m (schur_comp m G) := schur_comp.is_psd m G hG (by rw [← d_def]; exact hd_pos)
+      have hS_rat : ∀ i < m, ∀ j < m, crat (schur_comp m G i j) := by
+        intro i hi j hj
+        unfold schur_comp; rw [← d_def, hinv_eq, complex.sub_eq_add_neg]
+        apply crat.subfield.1.2.2.1
+        · exact hrat i (by omega) j (by omega)
+        · apply crat.subfield.1.2.2.2.1
+          apply crat.subfield.1.2.2.2.2
+          · exact crat.subfield.2 (G m m) hd_rat hd_ne
+          · exact crat.subfield.1.2.2.2.2 (G i m) (G m j) (hrat i (by omega) m (by omega)) (hrat m (by omega) j (by omega))
+      obtain ⟨R', hR'_rat, hR'_mul⟩ := ihm (schur_comp m G) hS_psd hS_rat
+      obtain ⟨s0, s1, s2, s3, hs0, hs1, hs2, hs3, hs_sum⟩ :=
+        wgc.four_squares_crat_nonneg (G m m) hd_rat (by rw [← d_def]; linarith)
+      let s_fn : ℕ → ℂ := fun k => if k = 0 then s0 else if k = 1 then s1 else if k = 2 then s2 else s3
+      have hs_rat : ∀ k < 4, crat (s_fn k) := by
+        intro k hk; rw [s_fn_def]
+        by_cases k0 : k = 0; (rw [if_pos k0]; exact hs0)
+        rw [if_neg k0]; by_cases k1 : k = 1; (rw [if_pos k1]; exact hs1)
+        rw [if_neg k1]; by_cases k2 : k = 2; (rw [if_pos k2]; exact hs2)
+        rw [if_neg k2]; exact hs3
+      let Lm : ℕ → ℂ := fun j => if j < m then complex.mul (complex.inv (G m m)) (G m j) else if j = m then complex.one else complex.zero
+      have hLm_rat : ∀ j < m + 1, crat (Lm j) := by
+        intro j hj; rw [Lm_def]
+        by_cases hj_lt : j < m
+        · rw [if_pos hj_lt]
+          apply crat.subfield.1.2.2.2.2
+          · exact crat.subfield.2 (G m m) hd_rat hd_ne
+          · exact hrat m (by omega) j (by omega)
+        · have hjm : j = m := by omega
+          rw [if_neg hj_lt, if_pos hjm]; exact crat.one
+      let R : ℕ → ℕ → ℂ := fun a j =>
+        if a < 4 * m then (if j < m then R' a j else complex.zero)
+        else if a < 4 * m + 4 then complex.mul (s_fn (a - 4 * m)) (Lm j)
+        else complex.zero
+      refine ⟨R, ?_, ?_⟩
+      · intro a ha j hj; rw [R_def]
+        by_cases ha_lt : a < 4 * m
+        · rw [if_pos ha_lt]
+          by_cases hj_lt : j < m
+          · rw [if_pos hj_lt]; exact hR'_rat a ha_lt j hj_lt
+          · rw [if_neg hj_lt]; exact crat.zero
+        · have ha4 : a < 4 * m + 4 := by omega
+          rw [if_neg ha_lt, if_pos ha4]
+          apply crat.subfield.1.2.2.2.2
+          · exact hs_rat (a - 4 * m) (by omega)
+          · exact hLm_rat j hj
+      · intro i hi j hj
+        unfold cmat.mul
+        have h4s : 4 * (m + 1) = 4 * m + 4 := by ring
+        rw [h4s, wgc_csum_split_add (4 * m) 4]
+        -- Evaluate the 4-term tail sum `∑_{k < 4} conj(R (4m+k) i) * R (4m+k) j`:
+        have htail : csum 4 (fun k => complex.mul (cmat.adj R i (4 * m + k)) (R (4 * m + k) j)) =
+            complex.mul (G m m) (complex.mul (Lm i) (Lm j)) := by
+          have hcon : csum 4 (fun k => complex.mul (cmat.adj R i (4 * m + k)) (R (4 * m + k) j)) =
+              csum 4 (fun k => complex.mul (complex.mul (s_fn k) (s_fn k)) (complex.mul (Lm i) (Lm j))) := by
+            apply csum.congr; intro k hk
+            unfold cmat.adj
+            have hnl : ¬ (4 * m + k < 4 * m) := by omega
+            have hlt4 : 4 * m + k < 4 * m + 4 := by omega
+            have hsub : 4 * m + k - 4 * m = k := by omega
+            rw [R_def, if_neg hnl, if_pos hlt4, if_neg hnl, if_pos hlt4, hsub]
+            have hcs : complex.conj (s_fn k) = s_fn k := (wgc.crat_conj (s_fn k) (hs_rat k hk)).2
+            have hcLi : complex.conj (Lm i) = Lm i := (wgc.crat_conj (Lm i) (hLm_rat i hi)).2
+            rw [complex.conj_mul, hcs, hcLi]; ring
+          rw [hcon, csum.scale_right]
+          have h4_eq : (4 : ℕ) = 3 + 1 := by decide
+          have h3_eq : (3 : ℕ) = 2 + 1 := by decide
+          have h2_eq : (2 : ℕ) = 1 + 1 := by decide
+          have h1_eq : (1 : ℕ) = 0 + 1 := by decide
+          rw [h4_eq, csum.succ, h3_eq, csum.succ, h2_eq, csum.succ, h1_eq, csum.succ, csum.zero]
+          rw [s_fn_def]
+          simp
+          rw [hs_sum]; ring
+        rw [htail]
+        have hinv_cancel := complex.mul_inv_cancel (G m m) hd_ne
+        by_cases hi_lt : i < m
+        · by_cases hj_lt : j < m
+          · have hhead : csum (4 * m) (fun k => complex.mul (cmat.adj R i k) (R k j)) =
+                schur_comp m G i j := by
+              have hc : csum (4 * m) (fun k => complex.mul (cmat.adj R i k) (R k j)) =
+                  cmat.mul (4 * m) (cmat.adj R') R' i j := by
+                unfold cmat.mul; apply csum.congr; intro k hk
+                unfold cmat.adj; rw [R_def, if_pos hk, if_pos hi_lt, if_pos hk, if_pos hj_lt]
+              rw [hc, hR'_mul i hi_lt j hj_lt]
+            rw [hhead]
+            unfold schur_comp
+            rw [← d_def, hinv_eq, Lm_def, if_pos hi_lt, if_pos hj_lt]
+            have hsym : G i m = G m i := by
+              rw [cmat.hermitian_entry (m + 1) G hG.1 i m (by omega) (by omega)]
+              exact (wgc.crat_conj (G m i) (hrat m (by omega) i (by omega))).2
+            rw [hsym]
+            have ha : complex.mul (G m m) (complex.mul (complex.mul (complex.inv (G m m)) (G m i)) (complex.mul (complex.inv (G m m)) (G m j))) =
+                complex.mul (complex.mul (G m m) (complex.inv (G m m))) (complex.mul (complex.inv (G m m)) (complex.mul (G m i) (G m j))) := by ring
+            rw [ha, hinv_cancel, complex.one_mul]; ring
+          · have hjm : j = m := by omega
+            have hhead0 : csum (4 * m) (fun k => complex.mul (cmat.adj R i k) (R k j)) = complex.zero := by
+              apply csum.zero_of_all_zero; intro k hk
+              unfold cmat.adj; rw [R_def, if_pos hk, if_pos hi_lt, if_pos hk, if_neg hj_lt]; ring
+            rw [hhead0, complex.zero_add, Lm_def, if_pos hi_lt, if_neg hj_lt, if_pos hjm]
+            have hsym : G i m = G m i := by
+              rw [cmat.hermitian_entry (m + 1) G hG.1 i m (by omega) (by omega)]
+              exact (wgc.crat_conj (G m i) (hrat m (by omega) i (by omega))).2
+            rw [hjm, hsym]
+            have ha : complex.mul (G m m) (complex.mul (complex.mul (complex.inv (G m m)) (G m i)) complex.one) =
+                complex.mul (complex.mul (G m m) (complex.inv (G m m))) (G m i) := by ring
+            rw [ha, hinv_cancel, complex.one_mul]
+        · have him : i = m := by omega
+          have hhead0 : csum (4 * m) (fun k => complex.mul (cmat.adj R i k) (R k j)) = complex.zero := by
+            apply csum.zero_of_all_zero; intro k hk
+            unfold cmat.adj; rw [R_def, if_pos hk, if_neg hi_lt]
+            have hc0 : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
+            rw [hc0]; ring
+          rw [hhead0, complex.zero_add]
+          by_cases hj_lt : j < m
+          · rw [Lm_def, if_neg hi_lt, if_pos him, if_pos hj_lt, him]
+            have ha : complex.mul (G m m) (complex.mul complex.one (complex.mul (complex.inv (G m m)) (G m j))) =
+                complex.mul (complex.mul (G m m) (complex.inv (G m m))) (G m j) := by ring
+            rw [ha, hinv_cancel, complex.one_mul]
+          · have hjm : j = m := by omega
+            rw [Lm_def, if_neg hi_lt, if_pos him, if_neg hj_lt, if_pos hjm, him, hjm]; ring
+
+theorem wgc.rat_isometry_aut_pairing (M n : ℕ) (R G : ℕ → ℕ → ℂ)
+    (hR_rat : ∀ a < M, ∀ j < n, crat (R a j))
+    (hRG : ∀ i < n, ∀ j < n, cmat.mul M (cmat.adj R) R i j = G i j)
+    (σ : ℂ → ℂ) (hσ : cfield_aut σ) (v w : ℕ → ℂ) :
+    cdot M (fun a => σ (cmat.apply n R v a)) (fun a => σ (cmat.apply n R w a)) =
+      cmat.pairing n G (fun i => σ (v i)) (fun j => σ (w j)) := by
+  have hσR : ∀ a < M, ∀ y : ℕ → ℂ,
+      σ (cmat.apply n R y a) = cmat.apply n R (fun j => σ (y j)) a := by
+    intro a ha y
+    unfold cmat.apply
+    rw [cfield_aut.csum σ hσ]
+    apply csum.congr; intro j hj
+    rw [hσ.2.2.1, wgc.aut_crat (R a j) (hR_rat a ha j hj) σ hσ]
+  have hL : cdot M (fun a => σ (cmat.apply n R v a)) (fun a => σ (cmat.apply n R w a)) =
+      cdot M (cmat.apply n R (fun i => σ (v i))) (cmat.apply n R (fun j => σ (w j))) := by
+    unfold cdot; apply csum.congr; intro a ha
+    rw [hσR a ha v, hσR a ha w]
+  rw [hL]
+  -- Expand both sides as double sums over `i, j < n` and `a < M`:
+  rw [cmat.pairing_double_sum]
+  unfold cdot cmat.apply
+  have hexp : csum M (fun a => complex.mul (complex.conj (csum n (fun i => complex.mul (R a i) (σ (v i)))))
+        (csum n (fun j => complex.mul (R a j) (σ (w j))))) =
+      csum M (fun a => csum n (fun i => csum n (fun j =>
+        complex.mul (complex.conj (σ (v i))) (complex.mul (complex.mul (cmat.adj R i a) (R a j)) (σ (w j)))))) := by
+    apply csum.congr; intro a ha
+    rw [csum.conj, ← csum.scale_right]
+    apply csum.congr; intro i hi
+    rw [← csum.scale_left]
+    apply csum.congr; intro j hj
+    unfold cmat.adj; rw [complex.conj_mul]; ring
+  rw [hexp, csum.swap M n]
+  apply csum.congr; intro i hi
+  rw [csum.swap M n]
+  apply csum.congr; intro j hj
+  rw [csum.scale_left, csum.scale_right]
+  have hmul : csum M (fun a => complex.mul (cmat.adj R i a) (R a j)) = G i j := hRG i hi j hj
+  rw [hmul]
+
+theorem wgc.rat_isometry_gram_cols (M n K : ℕ) (R G V : ℕ → ℕ → ℂ)
+    (hR_rat : ∀ a < M, ∀ j < n, crat (R a j))
+    (hRG : ∀ i < n, ∀ j < n, cmat.mul M (cmat.adj R) R i j = G i j) :
+    let Y : ℕ → ℕ → ℂ := fun a k => if a < M then cmat.apply n R (fun j => V j k) a else complex.zero in
+    (∀ k1 < K, ∀ k2 < K,
+      cmat.gram_cols M Y k1 k2 = cmat.pairing n G (fun i => V i k1) (fun j => V j k2)) ∧
+    cmat.det K (cmat.gram_cols M Y) = cmat.det K (fun k1 k2 => cmat.pairing n G (fun i => V i k1) (fun j => V j k2)) ∧
+    ((∀ j < n, ∀ k : ℕ, cfield_aut.compatible_entry (V j k)) →
+      ∀ a k : ℕ, cfield_aut.compatible_entry (Y a k)) ∧
+    (∀ σ : ℂ → ℂ, cfield_aut σ → ∀ k : ℕ,
+      complex.re (cdot M (fun a => σ (Y a k)) (fun a => σ (Y a k))) =
+        complex.re (cmat.pairing n G (fun i => σ (V i k)) (fun j => σ (V j k)))) := by
+  let Y : ℕ → ℕ → ℂ := fun a k => if a < M then cmat.apply n R (fun j => V j k) a else complex.zero
+  rw [← Y_def]
+  have hgram : ∀ k1 < K, ∀ k2 < K,
+      cmat.gram_cols M Y k1 k2 = cmat.pairing n G (fun i => V i k1) (fun j => V j k2) := by
+    intro k1 _ k2 _
+    have hid_aut : cfield_aut (fun z : ℂ => z) :=
+      ⟨rfl, (fun _ _ => rfl), (fun _ _ => rfl), ⟨(fun z => z), (fun _ => ⟨rfl, rfl⟩)⟩⟩
+    have hp := wgc.rat_isometry_aut_pairing M n R G hR_rat hRG (fun z => z) hid_aut (fun i => V i k1) (fun j => V j k2)
+    have hL : cmat.gram_cols M Y k1 k2 = cdot M (fun a => cmat.apply n R (fun i => V i k1) a) (fun a => cmat.apply n R (fun j => V j k2) a) := by
+      unfold cmat.gram_cols cmat.mul cmat.adj cdot
+      apply csum.congr; intro a ha; rw [Y_def, if_pos ha, if_pos ha]
+    rw [hL]; exact hp
+  refine ⟨hgram, cmat.det_congr K (cmat.gram_cols M Y) (fun k1 k2 => cmat.pairing n G (fun i => V i k1) (fun j => V j k2)) hgram, ?_, ?_⟩
+  · intro hV a k
+    by_cases ha : a < M
+    · rw [if_pos ha]; unfold cmat.apply
+      apply csubring.csum_mem cfield_aut.compatible_entry wgc.compatible_subfield.1 n
+      intro j hj
+      apply wgc.compatible_subfield.1.2.2.2.2
+      · exact wgc.crat_compatible (R a j) (hR_rat a ha j hj)
+      · exact hV j hj k
+    · rw [if_neg ha]; exact wgc.compatible_subfield.1.1
+  · intro σ hσ k
+    have hp := wgc.rat_isometry_aut_pairing M n R G hR_rat hRG σ hσ (fun i => V i k) (fun j => V j k)
+    have hL : cdot M (fun a => σ (if a < M then cmat.apply n R (fun j => V j k) a else complex.zero))
+                     (fun a => σ (if a < M then cmat.apply n R (fun j => V j k) a else complex.zero)) =
+        cdot M (fun a => σ (cmat.apply n R (fun i => V i k) a)) (fun a => σ (cmat.apply n R (fun j => V j k) a)) := by
+      unfold cdot; apply csum.congr; intro a ha; rw [if_pos ha]
+    rw [hL, hp]
+
+-- ====================================================================================
+-- SECTION 4: `schur.weyl_gram_fam` & MULTI-CLASS ISOMETRIES + RAYLEIGH EIGENVALUE BOUNDS
+-- ====================================================================================
+
+def wgc.is_weyl_R (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (R : ℕ → ℕ → ℂ) : Prop :=
+  (∀ a < 4 * schur.fam_dim F n_fam κ_fam, ∀ j < schur.fam_dim F n_fam κ_fam, crat (R a j)) ∧
+  (∀ i < schur.fam_dim F n_fam κ_fam, ∀ j < schur.fam_dim F n_fam κ_fam,
+    cmat.mul (4 * schur.fam_dim F n_fam κ_fam) (cmat.adj R) R i j = schur.weyl_gram_fam F n_fam κ_fam i j)
+
+def wgc.weyl_R (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) : ℕ → ℕ → ℂ :=
+  choice (wgc.is_weyl_R F n_fam κ_fam)
+
+theorem wgc.weyl_gram_fam_isometry (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) :
+    let D := schur.fam_dim F n_fam κ_fam in
+    let R := wgc.weyl_R F n_fam κ_fam in
+    (∀ a < 4 * D, ∀ j < D, crat (R a j)) ∧
+    (∀ i < D, ∀ j < D, cmat.mul (4 * D) (cmat.adj R) R i j = schur.weyl_gram_fam F n_fam κ_fam i j) ∧
+    (∀ σ : ℂ → ℂ, cfield_aut σ → ∀ u w : ℕ → ℂ,
+      cdot (4 * D) (fun a => σ (cmat.apply D R u a)) (fun a => σ (cmat.apply D R w a)) =
+        schur.gram_form F n_fam κ_fam (fun i => σ (u i)) (fun j => σ (w j))) ∧
+    (∀ σ : ℂ → ℂ, cfield_aut σ → ∀ ξ : ℕ → ℂ,
+      complex.re (cdot (4 * D) (fun a => σ (cmat.apply D R ξ a)) (fun a => σ (cmat.apply D R ξ a))) =
+        schur.weyl_norm_sq F n_fam κ_fam (fun i => σ (ξ i))) := by
+  let D := schur.fam_dim F n_fam κ_fam
+  rw [← D_def]
+  have hpsd := cmat.pd_implies_psd D (schur.weyl_gram_fam F n_fam κ_fam) (by rw [D_def]; exact schur.weyl_gram_fam_pos_def F n_fam κ_fam)
+  have hrat : ∀ i < D, ∀ j < D, crat (schur.weyl_gram_fam F n_fam κ_fam i j) := by
+    intro i hi j hj
+    obtain ⟨k, hk⟩ := schur.weyl_gram_fam_czint F n_fam κ_fam i (by rw [← D_def]; exact hi) j (by rw [← D_def]; exact hj)
+    rw [hk]; exact crat.of_int k
+  obtain ⟨R0, h1, h2⟩ := wgc.rat_psd_isometry D (schur.weyl_gram_fam F n_fam κ_fam) hpsd hrat
+  have hex : ∃ R1, wgc.is_weyl_R F n_fam κ_fam R1 := by
+    refine ⟨R0, ?_⟩
+    unfold wgc.is_weyl_R; rw [← D_def]; exact ⟨h1, h2⟩
+  have hsp : wgc.is_weyl_R F n_fam κ_fam (wgc.weyl_R F n_fam κ_fam) := by
+    unfold wgc.weyl_R
+    exact choice.spec (wgc.is_weyl_R F n_fam κ_fam) hex
+  unfold wgc.is_weyl_R at hsp
+  rw [← D_def] at hsp
+  refine ⟨hsp.1, hsp.2, ?_, ?_⟩
+  · intro σ hσ u w
+    unfold schur.gram_form; rw [← D_def]
+    exact wgc.rat_isometry_aut_pairing (4 * D) D (wgc.weyl_R F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) hsp.1 hsp.2 σ hσ u w
+  · intro σ hσ ξ
+    unfold schur.weyl_norm_sq schur.gram_form; rw [← D_def]
+    rw [wgc.rat_isometry_aut_pairing (4 * D) D (wgc.weyl_R F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) hsp.1 hsp.2 σ hσ ξ ξ]
+
+-- Multi-class weighted form-to-Euclidean-vector rational isometry:
+-- Given `C` classes with positive stabilizer orders `aut l ≥ 1`, represents `(1 / aut l)` as a sum of 4 rational squares
+-- (`wgc.four_squares_crat_nonneg`) and combines with `wgc.weyl_R` into a `(16 * C * D)`-dimensional rational linear map!
+def wgc.aut_inv_sq4 (m : ℕ) : ℕ → ℂ :=
+  choice (fun s =>
+    (∀ t < 4, crat (s t)) ∧
+    complex.of_real (1 / (m : ℝ)) =
+      complex.add (complex.add (complex.mul (s 0) (s 0)) (complex.mul (s 1) (s 1)))
+        (complex.add (complex.mul (s 2) (s 2)) (complex.mul (s 3) (s 3))))
+
+private theorem wgc_aut_inv_sq4_spec (m : ℕ) (hm : 1 ≤ m) :
+    (∀ t < 4, crat (wgc.aut_inv_sq4 m t)) ∧
+    csum 4 (fun t => complex.mul (wgc.aut_inv_sq4 m t) (wgc.aut_inv_sq4 m t)) = complex.of_real (1 / (m : ℝ)) := by
+  have hrat : crat (complex.of_real (1 / (m : ℝ))) := by
+    refine ⟨1, m, (by omega), ?_⟩; left; simp
+  have hnn : 0 ≤ complex.re (complex.of_real (1 / (m : ℝ))) := by
+    rw [complex.of_real_re]
+    have hmp : (0 : ℝ) < (m : ℝ) := (cast_pos.real m).mpr (by omega)
+    have hdp : 0 < 1 / (m : ℝ) := div_pos.real 1 (m : ℝ) (by linarith) hmp
+    linarith
+  obtain ⟨s0, s1, s2, s3, hs0, hs1, hs2, hs3, heq⟩ :=
+    wgc.four_squares_crat_nonneg (complex.of_real (1 / (m : ℝ))) hrat hnn
+  let s_fn : ℕ → ℂ := fun t => if t = 0 then s0 else if t = 1 then s1 else if t = 2 then s2 else s3
+  let P : (ℕ → ℂ) → Prop := fun s =>
+    (∀ t < 4, crat (s t)) ∧
+    complex.of_real (1 / (m : ℝ)) =
+      complex.add (complex.add (complex.mul (s 0) (s 0)) (complex.mul (s 1) (s 1)))
+        (complex.add (complex.mul (s 2) (s 2)) (complex.mul (s 3) (s 3)))
+  have hex : ∃ s, P s := by
+    refine ⟨s_fn, ?_⟩
+    rw [P_def]; constructor
+    · intro t _; rw [s_fn_def]
+      by_cases t0 : t = 0; (rw [if_pos t0]; exact hs0)
+      rw [if_neg t0]; by_cases t1 : t = 1; (rw [if_pos t1]; exact hs1)
+      rw [if_neg t1]; by_cases t2 : t = 2; (rw [if_pos t2]; exact hs2)
+      rw [if_neg t2]; exact hs3
+    · rw [s_fn_def]; simp
+  have hsp := choice.spec P hex
+  have hdef : wgc.aut_inv_sq4 m = choice P := by rw [P_def]; rfl
+  rw [← hdef] at hsp
+  rw [P_def] at hsp
+  refine ⟨hsp.1, ?_⟩
+  have h4_eq : (4 : ℕ) = 3 + 1 := by decide
+  have h3_eq : (3 : ℕ) = 2 + 1 := by decide
+  have h2_eq : (2 : ℕ) = 1 + 1 := by decide
+  have h1_eq : (1 : ℕ) = 0 + 1 := by decide
+  rw [h4_eq, csum.succ, h3_eq, csum.succ, h2_eq, csum.succ, h1_eq, csum.succ, csum.zero, hsp.2]
+  ring
+
+def wgc.form_vec (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (φ : ℕ → ℕ → ℂ) (idx : ℕ) : ℂ :=
+  let D := schur.fam_dim F n_fam κ_fam in
+  let B := 16 * D in
+  if idx < C * B then
+    let l := idx / B in
+    let rem := idx % B in
+    let t := rem / (4 * D) in
+    let a := rem % (4 * D) in
+    complex.mul (wgc.aut_inv_sq4 (aut l) t)
+      (cmat.apply D (wgc.weyl_R F n_fam κ_fam) (φ l) a)
+  else complex.zero
+
+theorem wgc.class_form_isometry (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
+    (C : ℕ) (aut : ℕ → ℕ) (haut : ∀ l < C, 1 ≤ aut l) :
+    let D := schur.fam_dim F n_fam κ_fam in
+    let N_vec := C * (16 * D) in
+    (∀ φ : ℕ → ℕ → ℂ,
+      (∀ l < C, ∀ j < D, cfield_aut.compatible_entry (φ l j)) →
+      ∀ idx : ℕ, cfield_aut.compatible_entry (wgc.form_vec F n_fam κ_fam C aut φ idx)) ∧
+    (∀ σ : ℂ → ℂ, cfield_aut σ → ∀ φ ψ : ℕ → ℕ → ℂ,
+      cdot N_vec (fun idx => σ (wgc.form_vec F n_fam κ_fam C aut φ idx))
+                 (fun idx => σ (wgc.form_vec F n_fam κ_fam C aut ψ idx)) =
+        csum C (fun l => complex.mul (complex.of_real (1 / (aut l : ℝ)))
+          (schur.gram_form F n_fam κ_fam (fun i => σ (φ l i)) (fun j => σ (ψ l j))))) ∧
+    (∀ σ : ℂ → ℂ, cfield_aut σ → ∀ φ : ℕ → ℕ → ℂ,
+      complex.re (cdot N_vec (fun idx => σ (wgc.form_vec F n_fam κ_fam C aut φ idx))
+                             (fun idx => σ (wgc.form_vec F n_fam κ_fam C aut φ idx))) =
+        ∑ l < C, (1 / (aut l : ℝ)) * schur.weyl_norm_sq F n_fam κ_fam (fun i => σ (φ l i))) := by
+  let D := schur.fam_dim F n_fam κ_fam
+  have hD_pos : 0 < D := by rw [D_def]; exact schur.fam_dim_pos F n_fam κ_fam
+  let B := 16 * D
+  have hB_pos : 0 < B := by rw [B_def]; omega
+  have h4D_pos : 0 < 4 * D := by omega
+  have hw := wgc.weyl_gram_fam_isometry F n_fam κ_fam
+  rw [← D_def] at hw
+  refine ⟨?_, ?_, ?_⟩
+  · intro φ hφ idx
+    unfold wgc.form_vec; rw [← D_def, ← B_def]
+    by_cases hlt : idx < C * B
+    · rw [if_pos hlt]
+      let l := idx / B
+      let rem := idx % B
+      let t := rem / (4 * D)
+      let a := rem % (4 * D)
+      have hl_lt : l < C := by
+        rw [l_def]; have hdm := div_add_mod.nat idx B
+        by_contra hge; have hm := mul_le_mul_of_nonneg_left.nat C (idx / B) B (by omega) (by omega)
+        have hc : B * C = C * B := by ring; omega
+      have hrem_lt : rem < B := by rw [rem_def]; exact mod_lt.nat idx B hB_pos
+      have ht_lt : t < 4 := by
+        rw [t_def]; have hdm := div_add_mod.nat rem (4 * D)
+        by_contra hge; have hm := mul_le_mul_of_nonneg_left.nat 4 (rem / (4 * D)) (4 * D) (by omega) (by omega)
+        have hc : (4 * D) * 4 = 16 * D := by ring; omega
+      have ha_lt : a < 4 * D := by rw [a_def]; exact mod_lt.nat rem (4 * D) h4D_pos
+      have hs_rat := (wgc_aut_inv_sq4_spec (aut l) (haut l hl_lt)).1 t ht_lt
+      rw [← D_def] at hφ
+      rw [← l_def, ← rem_def, ← t_def, ← a_def]
+      apply wgc.compatible_subfield.1.2.2.2.2
+      · exact wgc.crat_compatible (wgc.aut_inv_sq4 (aut l) t) hs_rat
+      · unfold cmat.apply
+        apply csubring.csum_mem cfield_aut.compatible_entry wgc.compatible_subfield.1 D
+        intro j hj
+        apply wgc.compatible_subfield.1.2.2.2.2
+        · exact wgc.crat_compatible (wgc.weyl_R F n_fam κ_fam a j) (hw.1 a ha_lt j hj)
+        · exact hφ l hl_lt j hj
+    · rw [if_neg hlt]; exact wgc.compatible_subfield.1.1
+  · intro σ hσ φ ψ
+    -- Prove by induction on `k ≤ C` that `cdot (k * B) ... = csum k ...`!
+    have hblock_div_mod : ∀ l t a : ℕ, t < 4 → a < 4 * D →
+        let idx := l * B + (t * (4 * D) + a) in
+        idx / B = l ∧ (idx % B) / (4 * D) = t ∧ (idx % B) % (4 * D) = a := by
+      intro l t a ht ha
+      have hrem_lt : t * (4 * D) + a < B := by
+        rw [B_def]
+        have hm := mul_le_mul_of_nonneg_right.nat (t + 1) 4 (4 * D) (by omega) (by omega)
+        have hc : (t + 1) * (4 * D) = t * (4 * D) + 4 * D := by ring
+        omega
+      have h1 := div_mod_unique.nat (l * B + (t * (4 * D) + a)) B l (t * (4 * D) + a)
+        (by ring) hrem_lt
+      have h2 := div_mod_unique.nat (t * (4 * D) + a) (4 * D) t a
+        (by ring) ha
+      rw [← h1.2]
+      exact ⟨h1.1.symm, h2.1.symm, h2.2.symm⟩
+    have hrec : ∀ k : ℕ, k ≤ C →
+        cdot (k * B) (fun idx => σ (wgc.form_vec F n_fam κ_fam C aut φ idx))
+                     (fun idx => σ (wgc.form_vec F n_fam κ_fam C aut ψ idx)) =
+          csum k (fun l => complex.mul (complex.of_real (1 / (aut l : ℝ)))
+            (schur.gram_form F n_fam κ_fam (fun i => σ (φ l i)) (fun j => σ (ψ l j)))) := by
+      intro k; induction k with hk0 r ihr hkr
+      · unfold cdot; rw [zero_mul.nat, csum.zero, csum.zero]
+      · rw [succ_eq_add_one.nat] at hkr ⊢
+        have hr1B : (r + 1) * B = r * B + B := by ring
+        unfold cdot
+        rw [hr1B, wgc_csum_split_add (r * B) B, csum.succ]
+        have hprev := ihr (by omega)
+        unfold cdot at hprev
+        rw [hprev]
+        -- Evaluate the single-class block sum of length `B = 4 * (4 * D)` at `l = r`:
+        have hB4 : B = 4 * (4 * D) := by rw [B_def]; ring
+        have hsub4 : ∀ m : ℕ, m ≤ 4 →
+            csum (m * (4 * D)) (fun u =>
+              complex.mul (complex.conj (σ (wgc.form_vec F n_fam κ_fam C aut φ (r * B + u))))
+                          (σ (wgc.form_vec F n_fam κ_fam C aut ψ (r * B + u)))) =
+            complex.mul (csum m (fun t => complex.mul (wgc.aut_inv_sq4 (aut r) t) (wgc.aut_inv_sq4 (aut r) t)))
+              (schur.gram_form F n_fam κ_fam (fun i => σ (φ r i)) (fun j => σ (ψ r j))) := by
+          intro m; induction m with _ q ihq hq4
+          · rw [zero_mul.nat, csum.zero, csum.zero]; ring
+          · rw [succ_eq_add_one.nat] at hq4 ⊢
+            have hq1 : (q + 1) * (4 * D) = q * (4 * D) + 4 * D := by ring
+            rw [hq1, wgc_csum_split_add (q * (4 * D)) (4 * D), ihq (by omega), csum.succ]
+            have hslice : csum (4 * D) (fun a =>
+                complex.mul (complex.conj (σ (wgc.form_vec F n_fam κ_fam C aut φ (r * B + (q * (4 * D) + a)))))
+                            (σ (wgc.form_vec F n_fam κ_fam C aut ψ (r * B + (q * (4 * D) + a))))) =
+                complex.mul (complex.mul (wgc.aut_inv_sq4 (aut r) q) (wgc.aut_inv_sq4 (aut r) q))
+                  (schur.gram_form F n_fam κ_fam (fun i => σ (φ r i)) (fun j => σ (ψ r j))) := by
+              have hs_rat := (wgc_aut_inv_sq4_spec (aut r) (haut r (by omega))).1 q (by omega)
+              have hσs : σ (wgc.aut_inv_sq4 (aut r) q) = wgc.aut_inv_sq4 (aut r) q :=
+                wgc.aut_crat (wgc.aut_inv_sq4 (aut r) q) hs_rat σ hσ
+              have hcs : complex.conj (wgc.aut_inv_sq4 (aut r) q) = wgc.aut_inv_sq4 (aut r) q :=
+                (wgc.crat_conj (wgc.aut_inv_sq4 (aut r) q) hs_rat).2
+              have hcon : csum (4 * D) (fun a =>
+                  complex.mul (complex.conj (σ (wgc.form_vec F n_fam κ_fam C aut φ (r * B + (q * (4 * D) + a)))))
+                              (σ (wgc.form_vec F n_fam κ_fam C aut ψ (r * B + (q * (4 * D) + a))))) =
+                  csum (4 * D) (fun a =>
+                    complex.mul (complex.mul (wgc.aut_inv_sq4 (aut r) q) (wgc.aut_inv_sq4 (aut r) q))
+                      (complex.mul (complex.conj (σ (cmat.apply D (wgc.weyl_R F n_fam κ_fam) (φ r) a)))
+                                   (σ (cmat.apply D (wgc.weyl_R F n_fam κ_fam) (ψ r) a)))) := by
+                apply csum.congr; intro a ha
+                have hdm := hblock_div_mod r q a (by omega) ha
+                have hidx_lt : r * B + (q * (4 * D) + a) < C * B := by
+                  have hrem_lt : q * (4 * D) + a < B := by
+                    rw [B_def]
+                    have hm := mul_le_mul_of_nonneg_right.nat (q + 1) 4 (4 * D) (by omega) (by omega)
+                    have hc : (q + 1) * (4 * D) = q * (4 * D) + 4 * D := by ring
+                    omega
+                  have hm := mul_le_mul_of_nonneg_right.nat (r + 1) C B hkr (by omega)
+                  have hc : (r + 1) * B = r * B + B := by ring
+                  omega
+                unfold wgc.form_vec; rw [← D_def, ← B_def, if_pos hidx_lt, if_pos hidx_lt, hdm.1, hdm.2.1, hdm.2.2]
+                rw [hσ.2.2.1, hσ.2.2.1, hσs, complex.conj_mul, hcs]; ring
+              rw [hcon, csum.scale_left]
+              have hw_ip := hw.2.2.1 σ hσ (φ r) (ψ r)
+              unfold cdot at hw_ip
+              rw [hw_ip]
+            rw [hslice]; ring
+        have hB_val := hsub4 4 (by omega)
+        rw [← hB4] at hB_val
+        rw [hB_val, (wgc_aut_inv_sq4_spec (aut r) (haut r (by omega))).2]
+    rw [← D_def, ← B_def]; exact hrec C (by omega)
+  · intro σ hσ φ
+    -- Apply the second conjunct directly with `ψ = φ`:
+    have hrec_eq : ∀ k : ℕ,
+        complex.re (csum k (fun l => complex.mul (complex.of_real (1 / (aut l : ℝ)))
+          (schur.gram_form F n_fam κ_fam (fun i => σ (φ l i)) (fun j => σ (φ l j))))) =
+        ∑ l < k, (1 / (aut l : ℝ)) * schur.weyl_norm_sq F n_fam κ_fam (fun i => σ (φ l i)) := by
+      intro k; induction k with r ihr
+      · rw [csum.zero, complex.zero_re, sum_below_zero]
+      · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, complex.add_re, ihr]
+        unfold schur.weyl_norm_sq
+        have hre : complex.re (complex.mul (complex.of_real (1 / (aut r : ℝ)))
+            (schur.gram_form F n_fam κ_fam (fun i => σ (φ r i)) (fun j => σ (φ r j)))) =
+            (1 / (aut r : ℝ)) * complex.re (schur.gram_form F n_fam κ_fam (fun i => σ (φ r i)) (fun j => σ (φ r j))) := by
+          unfold complex.of_real; simp [complex.mul_re]; ring
+        rw [hre]
+    -- Now invoke the block identity we proved above:
+    have hmain : cdot (C * B) (fun idx => σ (wgc.form_vec F n_fam κ_fam C aut φ idx))
+                              (fun idx => σ (wgc.form_vec F n_fam κ_fam C aut φ idx)) =
+        csum C (fun l => complex.mul (complex.of_real (1 / (aut l : ℝ)))
+          (schur.gram_form F n_fam κ_fam (fun i => σ (φ l i)) (fun j => σ (φ l j)))) := by
+      -- Same induction specialized to `ψ = φ`:
+      have hblock_div_mod : ∀ l t a : ℕ, t < 4 → a < 4 * D →
+          let idx := l * B + (t * (4 * D) + a) in
+          idx / B = l ∧ (idx % B) / (4 * D) = t ∧ (idx % B) % (4 * D) = a := by
+        intro l t a ht ha
+        have hrem_lt : t * (4 * D) + a < B := by
+          rw [B_def]
+          have hm := mul_le_mul_of_nonneg_right.nat (t + 1) 4 (4 * D) (by omega) (by omega)
+          have hc : (t + 1) * (4 * D) = t * (4 * D) + 4 * D := by ring
+          omega
+        have h1 := div_mod_unique.nat (l * B + (t * (4 * D) + a)) B l (t * (4 * D) + a) (by ring) hrem_lt
+        have h2 := div_mod_unique.nat (t * (4 * D) + a) (4 * D) t a (by ring) ha
+        rw [← h1.2]
+        exact ⟨h1.1.symm, h2.1.symm, h2.2.symm⟩
+      have hrec : ∀ k : ℕ, k ≤ C →
+          cdot (k * B) (fun idx => σ (wgc.form_vec F n_fam κ_fam C aut φ idx))
+                       (fun idx => σ (wgc.form_vec F n_fam κ_fam C aut φ idx)) =
+            csum k (fun l => complex.mul (complex.of_real (1 / (aut l : ℝ)))
+              (schur.gram_form F n_fam κ_fam (fun i => σ (φ l i)) (fun j => σ (φ l j)))) := by
+        intro k; induction k with _ r ihr hkr
+        · unfold cdot; rw [zero_mul.nat, csum.zero, csum.zero]
+        · rw [succ_eq_add_one.nat] at hkr ⊢
+          have hr1B : (r + 1) * B = r * B + B := by ring
+          unfold cdot; rw [hr1B, wgc_csum_split_add (r * B) B, csum.succ]
+          have hprev := ihr (by omega); unfold cdot at hprev; rw [hprev]
+          have hB4 : B = 4 * (4 * D) := by rw [B_def]; ring
+          have hsub4 : ∀ m : ℕ, m ≤ 4 →
+              csum (m * (4 * D)) (fun u =>
+                complex.mul (complex.conj (σ (wgc.form_vec F n_fam κ_fam C aut φ (r * B + u))))
+                            (σ (wgc.form_vec F n_fam κ_fam C aut φ (r * B + u)))) =
+              complex.mul (csum m (fun t => complex.mul (wgc.aut_inv_sq4 (aut r) t) (wgc.aut_inv_sq4 (aut r) t)))
+                (schur.gram_form F n_fam κ_fam (fun i => σ (φ r i)) (fun j => σ (φ r j))) := by
+            intro m; induction m with _ q ihq hq4
+            · rw [zero_mul.nat, csum.zero, csum.zero]; ring
+            · rw [succ_eq_add_one.nat] at hq4 ⊢
+              have hq1 : (q + 1) * (4 * D) = q * (4 * D) + 4 * D := by ring
+              rw [hq1, wgc_csum_split_add (q * (4 * D)) (4 * D), ihq (by omega), csum.succ]
+              have hs_rat := (wgc_aut_inv_sq4_spec (aut r) (haut r (by omega))).1 q (by omega)
+              have hσs : σ (wgc.aut_inv_sq4 (aut r) q) = wgc.aut_inv_sq4 (aut r) q := wgc.aut_crat (wgc.aut_inv_sq4 (aut r) q) hs_rat σ hσ
+              have hcs : complex.conj (wgc.aut_inv_sq4 (aut r) q) = wgc.aut_inv_sq4 (aut r) q := (wgc.crat_conj (wgc.aut_inv_sq4 (aut r) q) hs_rat).2
+              have hcon : csum (4 * D) (fun a =>
+                  complex.mul (complex.conj (σ (wgc.form_vec F n_fam κ_fam C aut φ (r * B + (q * (4 * D) + a)))))
+                              (σ (wgc.form_vec F n_fam κ_fam C aut φ (r * B + (q * (4 * D) + a))))) =
+                  csum (4 * D) (fun a =>
+                    complex.mul (complex.mul (wgc.aut_inv_sq4 (aut r) q) (wgc.aut_inv_sq4 (aut r) q))
+                      (complex.mul (complex.conj (σ (cmat.apply D (wgc.weyl_R F n_fam κ_fam) (φ r) a)))
+                                   (σ (cmat.apply D (wgc.weyl_R F n_fam κ_fam) (φ r) a)))) := by
+                apply csum.congr; intro a ha
+                have hdm := hblock_div_mod r q a (by omega) ha
+                have hidx_lt : r * B + (q * (4 * D) + a) < C * B := by
+                  have hrem_lt : q * (4 * D) + a < B := by
+                    rw [B_def]
+                    have hm := mul_le_mul_of_nonneg_right.nat (q + 1) 4 (4 * D) (by omega) (by omega)
+                    have hc : (q + 1) * (4 * D) = q * (4 * D) + 4 * D := by ring
+                    omega
+                  have hm := mul_le_mul_of_nonneg_right.nat (r + 1) C B hkr (by omega)
+                  have hc : (r + 1) * B = r * B + B := by ring
+                  omega
+                unfold wgc.form_vec; rw [← D_def, ← B_def, if_pos hidx_lt, hdm.1, hdm.2.1, hdm.2.2]
+                rw [hσ.2.2.1, hσs, complex.conj_mul, hcs]; ring
+              rw [hcon, csum.scale_left]
+              have hw_ip := hw.2.2.1 σ hσ (φ r) (φ r)
+              unfold cdot at hw_ip; rw [hw_ip]; ring
+          have hB_val := hsub4 4 (by omega)
+          rw [← hB4] at hB_val
+          rw [hB_val, (wgc_aut_inv_sq4_spec (aut r) (haut r (by omega))).2]
+      exact hrec C (by omega)
+    rw [← D_def, ← B_def, hmain, hrec_eq C]
+
+-- Subring closure of `cmat.det` and `cmat.adjugate`:
+private theorem wgc_czint_det (n : ℕ) :
+    ∀ M : ℕ → ℕ → ℂ, (∀ i < n, ∀ j < n, czint (M i j)) → czint (cmat.det n M) := by
+  induction n with M _ q ihq M hM
+  · rw [cmat.det_zero_eq]; exact czint.one
+  · rw [succ_eq_add_one.nat] at hM ⊢
+    rw [cmat.det_succ_eq]
+    apply csubring.csum_mem czint czint.subring (q + 1)
+    intro j hj
+    apply czint.subring.2.2.2.2
+    · unfold csign
+      by_cases hev : (q + j) % 2 = 0
+      · rw [if_pos hev]; exact czint.one
+      · rw [if_neg hev]; exact czint.neg _ czint.one
+    · apply czint.subring.2.2.2.2
+      · exact hM q (by omega) j hj
+      · apply ihq
+        intro r hr c hc
+        unfold minor_mat
+        rw [if_pos hr]
+        by_cases hcj : c < j
+        · rw [if_pos hcj]; exact hM r (by omega) c (by omega)
+        · rw [if_neg hcj]; exact hM r (by omega) (c + 1) (by omega)
+
+private theorem wgc_czint_adjugate (D : ℕ) (G : ℕ → ℕ → ℂ)
+    (hint : ∀ i < D, ∀ j < D, czint (G i j)) :
+    ∀ i < D, ∀ j < D, czint (cmat.adjugate D G i j) := by
+  intro i hi j hj
+  unfold cmat.adjugate cmat.cofactor
+  by_cases hD0 : D = 0
+  · omega
+  · apply czint.subring.2.2.2.2
+    · unfold csign
+      by_cases hev : (j + i) % 2 = 0
+      · rw [if_pos hev]; exact czint.one
+      · rw [if_neg hev]; exact czint.neg _ czint.one
+    · apply wgc_czint_det (D - 1) (minor_mat G j i)
+      intro r hr c hc
+      unfold minor_mat
+      have hr_idx : (if r < j then r else r + 1) < D := by
+        by_cases hrj : r < j; (rw [if_pos hrj]; omega); (rw [if_neg hrj]; omega)
+      have hc_idx : (if c < i then c else c + 1) < D := by
+        by_cases hci : c < i; (rw [if_pos hci]; omega); (rw [if_neg hci]; omega)
+      exact hint _ hr_idx _ hc_idx
+
+private theorem wgc_sum_swap (f : ℕ → ℕ → ℝ) (A B : ℕ) :
+    (∑ a < A, ∑ b < B, f a b) = ∑ b < B, ∑ a < A, f a b := by
+  induction A with r ihr
+  · rw [sum_below_zero]
+    have hz : (∑ b < B, ∑ a < 0, f a b) = ∑ b < B, (0 : ℝ) := by
+      apply sum_congr.real; intro b _; rw [sum_below_zero]
+    have hz0 : ∀ K : ℕ, (∑ b < K, (0 : ℝ)) = 0 := by
+      intro K; induction K with q ihq
+      · rw [sum_below_zero]
+      · rw [succ_eq_add_one.nat, sum_below_succ, ihq]; ring
+    rw [hz, hz0 B]
+  · rw [succ_eq_add_one.nat, sum_below_succ, ihr]
+    have hstep : (∑ b < B, ∑ a < r + 1, f a b) = ∑ b < B, ((∑ a < r, f a b) + f r b) := by
+      apply sum_congr.real; intro b _; rw [sum_below_succ]
+    rw [hstep, sum_add.real]
+
+private theorem wgc_term_le_sum (f : ℕ → ℝ) (N : ℕ) (hnn : ∀ k < N, 0 ≤ f k) (j : ℕ) (hj : j < N) :
+    f j ≤ ∑ k < N, f k := by
+  induction N with _ _ r ihr hnn hj
+  · omega
+  · rw [succ_eq_add_one.nat] at hnn hj ⊢
+    rw [sum_below_succ]
+    by_cases hjeq : j = r
+    · rw [hjeq]
+      have hs := sum_nonneg.real f r (fun k hk => hnn k (by omega))
+      linarith
+    · have hr := hnn r (by omega)
+      have hip := ihr (fun k hk => hnn k (by omega)) (by omega)
+      linarith
+
+theorem wgc.pd_int_rayleigh_bounds (D : ℕ) (G : ℕ → ℕ → ℂ)
+    (hG : cmat.is_pd D G) (hint : ∀ i < D, ∀ j < D, czint (G i j)) :
+    1 ≤ complex.re (cmat.det D G) ∧
+    (∀ ξ : ℕ → ℂ,
+      complex.re (cmat.pairing D G ξ ξ) ≤ (∑ i < D, complex.re (G i i)) * complex.re (cdot D ξ ξ)) ∧
+    (1 ≤ D → 1 ≤ ∑ i < D, complex.re (cmat.adjugate D G i i)) ∧
+    (∀ ξ : ℕ → ℂ,
+      complex.re (cdot D ξ ξ) ≤ (∑ i < D, complex.re (cmat.adjugate D G i i)) * complex.re (cmat.pairing D G ξ ξ)) := by
+  have hpsd := cmat.pd_implies_psd D G hG
+  have hdet_pd := cmat.pd_det_pos D G hG
+  have hdet_int : czint (cmat.det D G) := wgc_czint_det D G hint
+  obtain ⟨m_det, hm_det⟩ := hdet_int
+  have hdet_re_int : complex.re (cmat.det D G) = (m_det : ℝ) := by
+    rw [hm_det]; unfold c_of_int; rw [complex.of_real_re]
+  have hm_det_pos : 1 ≤ m_det := by
+    have hpos : (0 : ℝ) < (m_det : ℝ) := by linarith [hdet_pd.2]
+    by_contra hle0
+    have h0 : (m_det : ℝ) ≤ 0 := by
+      have hc := (int_cast_le.real m_det 0).mpr (by omega)
+      simp at hc; exact hc
+    linarith
+  have hdet_ge1 : 1 ≤ complex.re (cmat.det D G) := by
+    rw [hdet_re_int]
+    have hc := (int_cast_le.real 1 m_det).mpr hm_det_pos
+    simp at hc; exact hc
+  -- Cholesky factorization `G i j = cdot D (W i) (W j)`, so `A k j := W j k` satisfies `A† A = G`:
+  obtain ⟨W, hW⟩ := cmat.psd_cholesky_decomp D G hpsd
+  let A : ℕ → ℕ → ℂ := fun k j => W j k
+  have hAtA : ∀ i < D, ∀ j < D, cmat.mul D (cmat.adj A) A i j = G i j := by
+    intro i hi j hj
+    unfold cmat.mul cmat.adj; rw [hW i hi j hj]; unfold cdot
+    apply csum.congr; intro k _; rw [A_def]
+  have hpair_eq : ∀ ξ : ℕ → ℂ, cmat.pairing D G ξ ξ = cdot D (cmat.apply D A ξ) (cmat.apply D A ξ) := by
+    intro ξ
+    have hQ : ∀ i < D, ∀ j < D, G i j = cmat.mul D (cmat.adj A) A i j :=
+      fun i hi j hj => (hAtA i hi j hj).symm
+    exact (cmat.cdot_factor D G A ξ hQ).symm
+  have hhs_A : cmat.hs_norm_sq D D A = ∑ i < D, complex.re (G i i) := by
+    unfold cmat.hs_norm_sq
+    have hsw : (∑ k < D, ∑ i < D, complex.norm_sq (A k i)) = ∑ i < D, ∑ k < D, complex.norm_sq (W i k) := by
+      rw [wgc_sum_swap (fun k i => complex.norm_sq (A k i)) D D]
+      apply sum_congr.real; intro i _; apply sum_congr.real; intro k _; rw [A_def]
+    rw [hsw]
+    apply sum_congr.real; intro i hi
+    rw [hW i hi i hi, cdot.self_re]
+  have hupper : ∀ ξ : ℕ → ℂ,
+      complex.re (cmat.pairing D G ξ ξ) ≤ (∑ i < D, complex.re (G i i)) * complex.re (cdot D ξ ξ) := by
+    intro ξ
+    rw [hpair_eq ξ, ← hhs_A]
+    exact cmat.energy_le_hilbert_schmidt D D A ξ
+  -- Now prove the adjugate trace lower bound via `B = cmat.inv D A`!
+  have hdetG_ne : cmat.det D G ≠ complex.zero := by
+    intro hz; rw [hz, complex.zero_re] at hdet_ge1; linarith
+  have hdetG_eq_prod : cmat.det D G = complex.mul (cmat.det D (cmat.adj A)) (cmat.det D A) := by
+    rw [← cmat.det_mul D (cmat.adj A) A]
+    exact cmat.det_congr D G (cmat.mul D (cmat.adj A) A) (fun i hi j hj => (hAtA i hi j hj).symm)
+  have hdetA_ne : cmat.det D A ≠ complex.zero := by
+    intro hz; rw [hz, complex.mul_zero] at hdetG_eq_prod; exact hdetG_ne hdetG_eq_prod
+  let B := cmat.inv D A
+  have hBA : ∀ i < D, ∀ j < D, cmat.mul D B A i j = cmat.id i j :=
+    fun i hi j hj => by rw [B_def]; exact cmat.inv_mul_eq_id D A hdetA_ne i hi j hj
+  have hAB : ∀ i < D, ∀ j < D, cmat.mul D A B i j = cmat.id i j :=
+    fun i hi j hj => by rw [B_def]; exact cmat.mul_inv_eq_id D A hdetA_ne i hi j hj
+  -- Show `G * (B * adj B) = id`, hence `(det G) * (B * adj B) i i = adjugate D G i i`!
+  let Ginv := cmat.mul D B (cmat.adj B)
+  have hG_Ginv : ∀ i < D, ∀ j < D, cmat.mul D G Ginv i j = cmat.id i j := by
+    intro i hi j hj
+    rw [Ginv_def]
+    have h1 := cmat.mul_congr_left D G (cmat.mul D (cmat.adj A) A) (cmat.mul D B (cmat.adj B)) i j
+      (fun k hk => (hAtA i hi k hk).symm)
+    rw [h1, cmat.mul_assoc D (cmat.adj A) A (cmat.mul D B (cmat.adj B)) i j]
+    have h2 : ∀ k < D, cmat.mul D A (cmat.mul D B (cmat.adj B)) k j = cmat.adj B k j := by
+      intro k hk
+      rw [← cmat.mul_assoc D A B (cmat.adj B) k j,
+          cmat.mul_congr_left D (cmat.mul D A B) cmat.id (cmat.adj B) k j (fun l hl => hAB k hk l hl),
+          cmat.mul_id_left D (cmat.adj B) k j hk]
+    rw [cmat.mul_congr_right D (cmat.adj A) _ (cmat.adj B) i j h2]
+    rw [← cmat.adj_mul D B A i j]
+    unfold cmat.adj
+    rw [hBA j hj i hi]
+    unfold cmat.id
+    by_cases hij : i = j
+    · rw [if_pos hij.symm, if_pos hij, complex.conj_one]
+    · have hji : j ≠ i := by omega
+      rw [if_neg hji, if_neg hij]; apply complex.ext <;> simp
+  have hadj_diag : ∀ i < D, cmat.adjugate D G i i = complex.mul (cmat.det D G) (Ginv i i) := by
+    intro i hi
+    -- Multiply `adjugate D G * G = det G * id` on the right by `Ginv`:
+    have hL : cmat.mul D (cmat.mul D (cmat.adjugate D G) G) Ginv i i = complex.mul (cmat.det D G) (Ginv i i) := by
+      have hc : ∀ k < D, cmat.mul D (cmat.adjugate D G) G i k =
+          if i = k then cmat.det D G else complex.zero := by
+        intro k hk
+        rw [cmat.adjugate_mul_eq_det_id D G i hi k hk]
+        unfold cmat.id
+        by_cases hik : i = k
+        · rw [if_pos hik, if_pos hik, complex.mul_one]
+        · rw [if_neg hik, if_neg hik, complex.mul_zero]
+      rw [cmat.mul_congr_left D (cmat.mul D (cmat.adjugate D G) G)
+            (fun a b => if a = b then cmat.det D G else complex.zero) Ginv i i (fun k hk => hc k hk)]
+      unfold cmat.mul
+      have hcon : csum D (fun k => complex.mul (if i = k then cmat.det D G else complex.zero) (Ginv k i)) =
+          csum D (fun k => if k = i then complex.mul (cmat.det D G) (Ginv i i) else complex.zero) := by
+        apply csum.congr; intro k _
+        by_cases hki : k = i
+        · rw [if_pos hki.symm, if_pos hki, hki]
+        · have hik : i ≠ k := by omega
+          rw [if_neg hik, if_neg hki, complex.zero_mul]
+      rw [hcon]
+      -- Collapse Kronecker delta sum `∑_{k < D} (if k = i then X else 0) = X`:
+      have hdelta : ∀ K : ℕ, i < K →
+          csum K (fun k => if k = i then complex.mul (cmat.det D G) (Ginv i i) else complex.zero) =
+            complex.mul (cmat.det D G) (Ginv i i) := by
+        intro K; induction K with _ r ihr hir
+        · omega
+        · rw [succ_eq_add_one.nat] at hir ⊢
+          rw [csum.succ]
+          by_cases hri : r = i
+          · rw [if_pos hri]
+            have hz0 : csum r (fun k => if k = i then complex.mul (cmat.det D G) (Ginv i i) else complex.zero) = complex.zero := by
+              apply csum.zero_of_all_zero; intro k hk; rw [if_neg (by omega)]
+            rw [hz0, complex.zero_add]
+          · rw [if_neg hri, complex.add_zero]; exact ihr (by omega)
+      exact hdelta D hi
+    have hR : cmat.mul D (cmat.mul D (cmat.adjugate D G) G) Ginv i i = cmat.adjugate D G i i := by
+      rw [cmat.mul_assoc D (cmat.adjugate D G) G Ginv i i,
+          cmat.mul_congr_right D (cmat.adjugate D G) (cmat.mul D G Ginv) cmat.id i i (fun k hk => hG_Ginv k hk i hi),
+          cmat.mul_id_right D (cmat.adjugate D G) i i hi]
+    rw [← hR, hL]
+  have hGinv_re : ∀ i < D, complex.re (Ginv i i) = ∑ k < D, complex.norm_sq (B i k) := by
+    intro i _
+    rw [Ginv_def]; unfold cmat.mul cmat.adj
+    have hcon : csum D (fun k => complex.mul (B i k) (complex.conj (B i k))) =
+        csum D (fun k => complex.of_real (complex.norm_sq (B i k))) := by
+      apply csum.congr; intro k _; exact complex.mul_conj (B i k)
+    rw [hcon]
+    have hsum_re : ∀ K : ℕ, complex.re (csum K (fun k => complex.of_real (complex.norm_sq (B i k)))) =
+        ∑ k < K, complex.norm_sq (B i k) := by
+      intro K; induction K with r ihr
+      · rw [csum.zero, complex.zero_re, sum_below_zero]
+      · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, complex.add_re, ihr, complex.of_real_re]
+    exact hsum_re D
+  have hdetG_of_real : cmat.det D G = complex.of_real (complex.re (cmat.det D G)) :=
+    complex.eq_of_real_of_im_zero (cmat.det D G) hdet_pd.1
+  have htrAdj_eq : (∑ i < D, complex.re (cmat.adjugate D G i i)) =
+      complex.re (cmat.det D G) * cmat.hs_norm_sq D D B := by
+    unfold cmat.hs_norm_sq
+    rw [← sum_const_mul.real]
+    apply sum_congr.real; intro i hi
+    have hmul_re : complex.re (complex.mul (complex.of_real (complex.re (cmat.det D G))) (Ginv i i)) =
+        complex.re (cmat.det D G) * complex.re (Ginv i i) := by
+      unfold complex.of_real; simp [complex.mul_re]; ring
+    rw [hadj_diag i hi, hdetG_of_real, hmul_re, hGinv_re i hi, complex.of_real_re]
+  refine ⟨hdet_ge1, hupper, ?_, ?_⟩
+  · intro hD1
+    have hD0 : 0 < D := by omega
+    -- Since `1 ≤ D`, `(B * A) 0 0 = 1`, so some `B 0 k ≠ 0`, hence `0 < hs_norm_sq D D B`!
+    have hB_nz : ∃ k < D, B 0 k ≠ complex.zero := by
+      by_contra hno
+      have hz0 : cmat.mul D B A 0 0 = complex.zero := by
+        unfold cmat.mul; apply csum.zero_of_all_zero; intro k hk
+        have hBk : B 0 k = complex.zero := by by_contra hne; exact hno ⟨k, hk, hne⟩
+        rw [hBk, complex.zero_mul]
+      rw [hBA 0 hD0 0 hD0] at hz0
+      have hid00 : cmat.id 0 0 = complex.one := by unfold cmat.id; apply complex.ext <;> simp
+      rw [hid00] at hz0
+      exact complex.one_ne_zero hz0
+    obtain ⟨k0, hk0, hB0k0⟩ := hB_nz
+    have hns_pos := complex.norm_sq_pos (B 0 k0) hB0k0
+    have hrow0_pos : 0 < ∑ k < D, complex.norm_sq (B 0 k) := by
+      have h1 := wgc_term_le_sum (fun k => complex.norm_sq (B 0 k)) D (fun k _ => complex.norm_sq_nonneg (B 0 k)) k0 hk0
+      linarith
+    have hhs_pos : 0 < cmat.hs_norm_sq D D B := by
+      unfold cmat.hs_norm_sq
+      have h1 := wgc_term_le_sum (fun i => ∑ k < D, complex.norm_sq (B i k)) D
+        (fun i _ => sum_nonneg.real (fun k => complex.norm_sq (B i k)) D (fun k _ => complex.norm_sq_nonneg (B i k))) 0 hD0
+      linarith
+    have htr_pos : 0 < ∑ i < D, complex.re (cmat.adjugate D G i i) := by
+      rw [htrAdj_eq]
+      exact mul_pos.real (complex.re (cmat.det D G)) (cmat.hs_norm_sq D D B) (by linarith) hhs_pos
+    -- Since `∑_{i < D} adjugate D G i i` is `czint`, its real part is an integer `> 0`, hence `≥ 1`!
+    have hadj_sum_int : czint (csum D (fun i => cmat.adjugate D G i i)) := by
+      apply csubring.csum_mem czint czint.subring D
+      intro i hi
+      exact wgc_czint_adjugate D G hint i hi i hi
+    obtain ⟨m_tr, hm_tr⟩ := hadj_sum_int
+    have hcsum_re : complex.re (csum D (fun i => cmat.adjugate D G i i)) =
+        ∑ i < D, complex.re (cmat.adjugate D G i i) := by
+      have hr : ∀ K : ℕ, complex.re (csum K (fun i => cmat.adjugate D G i i)) =
+          ∑ i < K, complex.re (cmat.adjugate D G i i) := by
+        intro K; induction K with r ihr
+        · rw [csum.zero, complex.zero_re, sum_below_zero]
+        · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, complex.add_re, ihr]
+      exact hr D
+    have hm_tr_eq : (m_tr : ℝ) = ∑ i < D, complex.re (cmat.adjugate D G i i) := by
+      rw [← hcsum_re, hm_tr]; unfold c_of_int; rw [complex.of_real_re]
+    have hm_tr_ge1 : 1 ≤ m_tr := by
+      by_contra hle0
+      have h0 : (m_tr : ℝ) ≤ 0 := by
+        have hc := (int_cast_le.real m_tr 0).mpr (by omega)
+        simp at hc; exact hc
+      linarith
+    rw [← hm_tr_eq]
+    have hc := (int_cast_le.real 1 m_tr).mpr hm_tr_ge1
+    simp at hc; exact hc
+  · intro ξ
+    let u := cmat.apply D A ξ
+    have hBu : ∀ i < D, cmat.apply D B u i = ξ i := by
+      intro i hi
+      rw [u_def, ← cmat.apply_mul D B A ξ i]
+      unfold cmat.apply
+      have hcon : csum D (fun k => complex.mul (cmat.mul D B A i k) (ξ k)) =
+          csum D (fun k => if k = i then ξ i else complex.zero) := by
+        apply csum.congr; intro k hk
+        rw [hBA i hi k hk]; unfold cmat.id
+        by_cases hki : k = i
+        · rw [if_pos hki.symm, if_pos hki, complex.one_mul, hki]
+        · have hik : i ≠ k := by omega
+          rw [if_neg hik, if_neg hki, complex.zero_mul]
+      rw [hcon]
+      have hdelta : ∀ K : ℕ, i < K → csum K (fun k => if k = i then ξ i else complex.zero) = ξ i := by
+        intro K; induction K with _ r ihr hir
+        · omega
+        · rw [succ_eq_add_one.nat] at hir ⊢; rw [csum.succ]
+          by_cases hri : r = i
+          · rw [if_pos hri]
+            have hz0 : csum r (fun k => if k = i then ξ i else complex.zero) = complex.zero := by
+              apply csum.zero_of_all_zero; intro k hk; rw [if_neg (by omega)]
+            rw [hz0, complex.zero_add]
+          · rw [if_neg hri, complex.add_zero]; exact ihr (by omega)
+      exact hdelta D hi
+    have hξ_eq : cdot D ξ ξ = cdot D (cmat.apply D B u) (cmat.apply D B u) := by
+      unfold cdot; apply csum.congr; intro i hi; rw [hBu i hi]
+    have hle1 := cmat.energy_le_hilbert_schmidt D D B u
+    rw [← hξ_eq, u_def, ← hpair_eq ξ] at hle1
+    have hhs_nn : 0 ≤ cmat.hs_norm_sq D D B :=
+      sum_nonneg.real (fun i => ∑ k < D, complex.norm_sq (B i k)) D
+        (fun i _ => sum_nonneg.real (fun k => complex.norm_sq (B i k)) D (fun k _ => complex.norm_sq_nonneg (B i k)))
+    have hhs_le : cmat.hs_norm_sq D D B ≤ ∑ i < D, complex.re (cmat.adjugate D G i i) := by
+      rw [htrAdj_eq]
+      have hm := mul_le_mul_of_nonneg_right.real 1 (complex.re (cmat.det D G)) (cmat.hs_norm_sq D D B) hdet_ge1 hhs_nn
+      linarith
+    have hp_nn : 0 ≤ complex.re (cmat.pairing D G ξ ξ) := hpsd.2 ξ
+    have hm2 := mul_le_mul_of_nonneg_right.real (cmat.hs_norm_sq D D B) (∑ i < D, complex.re (cmat.adjugate D G i i))
+      (complex.re (cmat.pairing D G ξ ξ)) hhs_le hp_nn
+    linarith
+
+theorem wgc.weyl_norm_sq_coord_bounds (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) :
+    let D := schur.fam_dim F n_fam κ_fam in
+    let G := schur.weyl_gram_fam F n_fam κ_fam in
+    1 ≤ complex.re (cmat.det D G) ∧
+    1 ≤ (∑ i < D, complex.re (cmat.adjugate D G i i)) ∧
+    (∀ ξ : ℕ → ℂ,
+      schur.weyl_norm_sq F n_fam κ_fam ξ ≤ (∑ i < D, complex.re (G i i)) * complex.re (cdot D ξ ξ)) ∧
+    (∀ ξ : ℕ → ℂ,
+      complex.re (cdot D ξ ξ) ≤ (∑ i < D, complex.re (cmat.adjugate D G i i)) * schur.weyl_norm_sq F n_fam κ_fam ξ) := by
+  have hD1 : 1 ≤ schur.fam_dim F n_fam κ_fam := by
+    have hp := schur.fam_dim_pos F n_fam κ_fam; omega
+  have hb := wgc.pd_int_rayleigh_bounds
+    (schur.fam_dim F n_fam κ_fam)
+    (schur.weyl_gram_fam F n_fam κ_fam)
+    (schur.weyl_gram_fam_pos_def F n_fam κ_fam)
+    (schur.weyl_gram_fam_czint F n_fam κ_fam)
+  refine ⟨hb.1, hb.2.2.1 hD1, ?_, ?_⟩
+  · intro ξ; unfold schur.weyl_norm_sq schur.gram_form; exact hb.2.1 ξ
+  · intro ξ; unfold schur.weyl_norm_sq schur.gram_form; exact hb.2.2.2 ξ
+
+-- ====================================================================================
+-- #axioms AUDIT (must report 0 custom axioms — oracle:arith, oracle:ring only)
+-- ====================================================================================
+#axioms wgc.compatible_subfield
+#axioms wgc.cm_field_compatible_entry
+#axioms wgc.four_squares_nat
+#axioms wgc.four_squares_crat_nonneg
+#axioms wgc.rat_psd_isometry
+#axioms wgc.rat_isometry_aut_pairing
+#axioms wgc.rat_isometry_gram_cols
+#axioms wgc.weyl_gram_fam_isometry
+#axioms wgc.class_form_isometry
+#axioms wgc.pd_int_rayleigh_bounds
+#axioms wgc.weyl_norm_sq_coord_bounds

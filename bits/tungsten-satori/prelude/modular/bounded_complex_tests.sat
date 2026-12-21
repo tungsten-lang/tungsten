@@ -1,0 +1,88 @@
+-- Bounded Lipschitz tests on a set with a nonnegative distance.
+import algebra.dyad_spread
+import algebra.minors_polar_and_exp
+
+-> ctest (C : α → Prop) (d : α → α → ℝ) (f : α → ℂ) : Prop :=
+  ∃ B : ℝ, 0<B ∧ (∀ x, C x → complex.abs (f x)≤B) ∧
+    ∀ x y, C x → C y → complex.abs (complex.sub (f x) (f y))≤B*d x y
+
++ ctest.const (C : α → Prop) (d : α → α → ℝ) (nn : ∀ x y, C x → C y → 0≤d x y) (z : ℂ) :
+    ctest C d (fun _ => z)
+  have p := complex.abs_nonneg z
+  refine ⟨1+complex.abs z,by linarith,fun x cx => by linarith,?_⟩
+  intro x y a b; rw [complex.sub_self]
+  have zero : complex.abs complex.zero=0 := by unfold complex.abs complex.norm_sq; simp; rw [sqrt_zero]
+  rw [zero]; exact mul_nonneg.real _ _ (by linarith) (nn x y a b)
+
++ ctest.add (C : α → Prop) (d : α → α → ℝ) (f g : α → ℂ) (hf : ctest C d f) (hg : ctest C d g) :
+    ctest C d (fun x => complex.add (f x) (g x))
+  obtain ⟨a,p,f1,f2⟩ := hf; obtain ⟨b,q,g1,g2⟩ := hg
+  refine ⟨a+b,by linarith,?_,?_⟩
+  · intro x h; linarith [f1 x h,g1 x h,complex.abs_add_le (f x) (g x)]
+  intro x y h k
+  have e : complex.sub (complex.add (f x) (g x)) (complex.add (f y) (g y))=complex.add (complex.sub (f x) (f y)) (complex.sub (g x) (g y)) := by ring
+  rw [e]; linarith [complex.abs_add_le (complex.sub (f x) (f y)) (complex.sub (g x) (g y)),f2 x y h k,g2 x y h k]
+
++ ctest.mul (C : α → Prop) (d : α → α → ℝ) (f g : α → ℂ) (hf : ctest C d f) (hg : ctest C d g) :
+    ctest C d (fun x => complex.mul (f x) (g x))
+  obtain ⟨a,p,f1,f2⟩ := hf; obtain ⟨b,q,g1,g2⟩ := hg
+  have pos := mul_pos.real _ _ p q
+  refine ⟨2*a*b,by linarith,?_,?_⟩
+  · intro x h; rw [complex.abs_mul]
+    have u := mul_le_mul_of_nonneg_right.real _ _ _ (f1 x h) (complex.abs_nonneg (g x))
+    linarith [mul_le_mul_of_nonneg_left.real _ _ a (g1 x h) (by linarith)]
+  intro x y h k
+  have eq : complex.sub (complex.mul (f x) (g x)) (complex.mul (f y) (g y))=
+      complex.add (complex.mul (f x) (complex.sub (g x) (g y))) (complex.mul (complex.sub (f x) (f y)) (g y)) := by ring
+  rw [eq]; apply le_trans.real _ _ _ (complex.abs_add_le (complex.mul (f x) (complex.sub (g x) (g y))) (complex.mul (complex.sub (f x) (f y)) (g y)))
+  rw [complex.abs_mul,complex.abs_mul]
+  have u := mul_le_mul_of_nonneg_right.real _ _ _ (f1 x h) (complex.abs_nonneg (complex.sub (g x) (g y)))
+  have v := mul_le_mul_of_nonneg_left.real _ _ _ (g1 y k) (complex.abs_nonneg (complex.sub (f x) (f y)))
+  have r := mul_le_mul_of_nonneg_left.real _ _ a (g2 x y h k) (by linarith)
+  linarith [mul_le_mul_of_nonneg_right.real _ _ b (f2 x y h k) (by linarith)]
+
++ ctest.sum (C : α → Prop) (d : α → α → ℝ) (nn : ∀ x y, C x → C y → 0≤d x y)
+    (n : ℕ) (F : α → ℕ → ℂ) (h : ∀ i<n, ctest C d (fun x => F x i)) :
+    ctest C d (fun x => csum n (F x))
+  induction n with h m ih h
+  · have e : (fun x => csum 0 (F x))=(fun _ => complex.zero) := by funext x; rw [csum.zero]
+    rw [e]; exact ctest.const C d nn _
+  rw [succ_eq_add_one.nat] at h ⊢
+  have e : (fun x => csum (m+1) (F x))=(fun x => complex.add (csum m (F x)) (F x m)) := by funext x; rw [csum.succ]
+  rw [e]; exact ctest.add C d _ _ (ih (by intro i hi; exact h i (by omega))) (h m (by omega))
+
++ ctest.prod (C : α → Prop) (d : α → α → ℝ) (nn : ∀ x y, C x → C y → 0≤d x y)
+    (n : ℕ) (F : α → ℕ → ℂ) (h : ∀ i<n, ctest C d (fun x => F x i)) :
+    ctest C d (fun x => cprod_c n (F x))
+  induction n with h m ih h
+  · have e : (fun x => cprod_c 0 (F x))=(fun _ => complex.one) := by funext x; rw [cprod_c.zero_eq]
+    rw [e]; exact ctest.const C d nn _
+  rw [succ_eq_add_one.nat] at h ⊢
+  have e : (fun x => cprod_c (m+1) (F x))=(fun x => complex.mul (cprod_c m (F x)) (F x m)) := by funext x; rw [cprod_c.succ_eq]
+  rw [e]; exact ctest.mul C d _ _ (ih (by intro i hi; exact h i (by omega))) (h m (by omega))
+
++ ctest.det (C : α → Prop) (d : α → α → ℝ) (nn : ∀ x y, C x → C y → 0≤d x y)
+    (n : ℕ) : ∀ A : α → ℕ → ℕ → ℂ, (∀ i<n, ∀ j<n, ctest C d (fun x => A x i j)) →
+    ctest C d (fun x => cmat.det n (A x))
+  induction n with A h m ih A h
+  · have e : (fun x => cmat.det 0 (A x))=(fun _ => complex.one) := by funext x; rw [cmat.det_zero_eq]
+    rw [e]; exact ctest.const C d nn _
+  rw [succ_eq_add_one.nat] at h ⊢
+  have e : (fun x => cmat.det (m+1) (A x))=(fun x => csum (m+1) (fun j => complex.mul (csign (m+j)) (complex.mul (A x m j) (cmat.det m (minor_mat (A x) m j)))))
+    funext x; rw [cmat.det_succ_eq]
+  rw [e]; apply ctest.sum C d nn
+  intro j hj; apply ctest.mul C d _ _ (ctest.const C d nn (csign (m+j)))
+  apply ctest.mul C d _ _ (h m (by omega) j hj)
+  apply ih (fun x => minor_mat (A x) m j)
+  intro i hi k hk
+  have u : (if i<m then i else i+1)<m+1 := by rw [if_pos hi]; omega
+  have v : (if k<j then k else k+1)<m+1 := by by_cases a : k<j; (rw [if_pos a]; omega); (rw [if_neg a]; omega)
+  exact h _ u _ v
+
++ ctest.principal (C : α → Prop) (d : α → α → ℝ) (nn : ∀ x y, C x → C y → 0≤d x y)
+    (n : ℕ) (A : α → ℕ → ℕ → ℂ) (h : ∀ i<n, ∀ j<n, ctest C d (fun x => A x i j)) (p : ℕ → Prop) :
+    ctest C d (fun x => cmat.principal_minor n p (A x))
+  unfold cmat.principal_minor; apply ctest.det C d nn n (fun x => cmat.principal_minor_mat p (A x))
+  intro i hi j hj; unfold cmat.principal_minor_mat; by_cases a : p i
+  · rw [if_pos a]; exact h i hi j hj
+  rw [if_neg a]; exact ctest.const C d nn _

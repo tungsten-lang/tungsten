@@ -1,0 +1,7 @@
+import modular.based_highest_coefficient
+
+#axioms cmat.metric_basis.coeff
+#axioms schur.based.coeff
+#axioms schur.prod_weight_minors.row
+#axioms schur.based.row
+#axioms schur.based.diagonal

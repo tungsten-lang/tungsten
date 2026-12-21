@@ -1,0 +1,485 @@
+-- Correct a pair of nearby primitive frames by a unitary matrix.
+-- A prime on a variable denotes evaluation at the conjugate place.
+-- All products use the indicated inner dimension. X and Y are n by k.
+import algebra.frame_transport
+import modular.cm_compact_lift
+import modular.primitive_frame_ring
+import modular.cm_unitary_weak_approx
+
+-> frame_correction.mid (t : ℂ) (X Y : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cuwa.madd X (cmat.scalar_multiple t (cuwa.msub Y X))
+
++ frame_correction.adj_diff (X Y : ℕ → ℕ → ℂ) :
+    cmat.adj (cuwa.msub Y X)=cuwa.msub (cmat.adj Y) (cmat.adj X)
+  funext i; funext j; unfold cmat.adj cuwa.msub; rw [complex.conj_sub]
+
++ frame_correction.adj_mid (t : ℂ) (X Y : ℕ → ℕ → ℂ) :
+    cmat.adj (frame_correction.mid t X Y)=frame_correction.mid (complex.conj t) (cmat.adj X) (cmat.adj Y)
+  funext i; funext j; unfold cmat.adj frame_correction.mid cuwa.madd cmat.scalar_multiple cuwa.msub
+  rw [complex.conj_add,complex.conj_mul,complex.conj_sub]
+
+-- For D = Y-X and B = X+tD the matrix D*B is skew if t+bar t=1.
+-- This trace condition allows primes above 2.
++ frame_correction.tangent (n k : ℕ) (t : ℂ) (trace : complex.conj t=complex.sub complex.one t)
+    (X X' Y Y' : ℕ → ℕ → ℂ)
+    (gram : cmat.eq_on k (cmat.mul n (cmat.adj X') X) (cmat.mul n (cmat.adj Y') Y)) :
+    ∀ i<k, ∀ j<k,
+      complex.add (cmat.mul n (cmat.adj (cuwa.msub Y' X')) (frame_correction.mid t X Y) i j)
+        (cmat.adj (cmat.mul n (cmat.adj (cuwa.msub Y X)) (frame_correction.mid t X' Y')) i j)=complex.zero
+  intro i hi j hj
+  have twice : cmat.adj (cmat.adj (cuwa.msub Y X))=cuwa.msub Y X
+    funext a; funext b; exact cmat.adj_adj _ a b
+  rw [cmat.adj_mul,twice,frame_correction.adj_mid,frame_correction.adj_diff,trace]
+  unfold frame_correction.mid
+  rw [cuwa.mul_add_r,cuwa.mul_add_l,cuwa.mul_sc_r,cuwa.mul_sc_l]
+  rw [cuwa.mul_sub_l n (cmat.adj Y') (cmat.adj X') X,cuwa.mul_sub_r n (cmat.adj X') Y X]
+  rw [cuwa.mul_sub_l n (cmat.adj Y') (cmat.adj X') (cuwa.msub Y X)]
+  rw [cuwa.mul_sub_r n (cmat.adj Y') Y X,cuwa.mul_sub_r n (cmat.adj X') Y X,gram i hi j hj]
+  ring
+
+-> frame_correction.corner (n k : ℕ) (B D' L L' : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul k (cmat.adj L') (cmat.mul k (cmat.mul n (cmat.adj D') B) L)
+
+-> frame_correction.skew (n k : ℕ) (B D D' L L' : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cuwa.madd (cuwa.msub (cmat.mul k D L) (cmat.adj (cmat.mul k D' L'))) (frame_correction.corner n k B D' L L')
+
++ frame_correction.corner_map (n k : ℕ) (B D' L L' : ℕ → ℕ → ℂ)
+    (left : cmat.eq_on k (cmat.mul n L B) cmat.id) (i j : ℕ) (hj : j<k) :
+    cmat.mul n (frame_correction.corner n k B D' L L') B i j =
+      cmat.mul n (cmat.adj (cmat.mul k D' L')) B i j
+  have adj : cmat.adj (cmat.mul k D' L')=cmat.mul k (cmat.adj L') (cmat.adj D')
+    funext a; funext b; exact cmat.adj_mul k D' L' a b
+  unfold frame_correction.corner
+  rw [adj,cmat.mul_rect_assoc k n,cmat.mul_rect_assoc k n]
+  apply cmat.mul_congr_right; intro a ha
+  rw [cmat.mul_rect_assoc k n]
+  have col : ∀ b<k, cmat.mul n L B b j=cmat.id b j := by intro b hb; exact left b hb j hj
+  rw [cmat.mul_congr_right k _ _ _ a j col,cmat.mul_id_right k _ a j hj]
+
++ frame_correction.skew_map (n k : ℕ) (B D D' L L' : ℕ → ℕ → ℂ)
+    (left : cmat.eq_on k (cmat.mul n L B) cmat.id) (i j : ℕ) (hj : j<k) :
+    cmat.mul n (frame_correction.skew n k B D D' L L') B i j = D i j
+  unfold frame_correction.skew
+  rw [cuwa.mul_add_l,cuwa.mul_sub_l,frame_correction.corner_map n k B D' L L' left i j hj,cmat.mul_rect_assoc k n]
+  have col : ∀ b<k, cmat.mul n L B b j=cmat.id b j := by intro b hb; exact left b hb j hj
+  rw [cmat.mul_congr_right k D _ _ i j col,cmat.mul_id_right k D i j hj]
+  ring
+
++ frame_correction.corner_adj (n k : ℕ) (B B' D D' L L' : ℕ → ℕ → ℂ)
+    (tangent : ∀ i<k, ∀ j<k, complex.add (cmat.mul n (cmat.adj D') B i j)
+      (cmat.adj (cmat.mul n (cmat.adj D) B') i j)=complex.zero) (i j : ℕ) :
+    cmat.adj (frame_correction.corner n k B' D L' L) i j =
+      complex.neg (frame_correction.corner n k B D' L L' i j)
+  set T := cmat.mul n (cmat.adj D') B with ht
+  set U := cmat.mul n (cmat.adj D) B' with hu
+  have e : cmat.adj (cmat.mul k U L')=cmat.mul k (cmat.adj L') (cmat.adj U)
+    funext a; funext b; exact cmat.adj_mul k U L' a b
+  have twice : cmat.adj (cmat.adj L)=L
+    funext a; funext b; exact cmat.adj_adj L a b
+  have row : ∀ a<k, cmat.mul k (cmat.adj U) L a j=
+      cmat.scalar_multiple (complex.neg complex.one) (cmat.mul k T L) a j
+    intro a ha
+    have t : ∀ b<k, cmat.adj U a b=cmat.scalar_multiple (complex.neg complex.one) T a b
+      intro b hb
+      have h := tangent a ha b hb
+      unfold cmat.scalar_multiple
+      have e : cmat.adj U a b=complex.sub (complex.add (T a b) (cmat.adj U a b)) (T a b) := by ring
+      rw [e,h]
+      ring
+    rw [cmat.mul_congr_left k _ _ L a j t,cuwa.mul_sc_l]; rfl
+  unfold frame_correction.corner; rw [←hu,←ht,cmat.adj_mul,e,twice,cmat.mul_rect_assoc k k]
+  rw [cmat.mul_congr_right k _ _ _ i j row,cuwa.mul_sc_r]; ring
+
++ frame_correction.skew_adj (n k : ℕ) (B B' D D' L L' : ℕ → ℕ → ℂ)
+    (tangent : ∀ i<k, ∀ j<k, complex.add (cmat.mul n (cmat.adj D') B i j)
+      (cmat.adj (cmat.mul n (cmat.adj D) B') i j)=complex.zero) (i j : ℕ) :
+    cmat.adj (frame_correction.skew n k B' D' D L' L) i j =
+      complex.neg (frame_correction.skew n k B D D' L L' i j)
+  have e := frame_correction.corner_adj n k B B' D D' L L' tangent i j
+  unfold cmat.adj at e
+  unfold frame_correction.skew cuwa.madd cuwa.msub cmat.adj
+  rw [complex.conj_add,complex.conj_sub,complex.conj_conj,e]; ring
+
+-- The quotient (1-tK)^{-1}(1+bar(t)K) maps X to Y when
+-- K(X+t(Y-X))=Y-X. The two factors commute.
+-> frame_correction.pencil (a : ℂ) (K : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cuwa.madd cmat.id (cmat.scalar_multiple a K)
+
+-> frame_correction.quotient (n : ℕ) (M N : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul n (cmat.inv n M) N
+
++ frame_correction.pencil_mul (n : ℕ) (a : ℂ) (K X : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i<n) :
+    cmat.mul n (frame_correction.pencil a K) X i j =
+      complex.add (X i j) (complex.mul a (cmat.mul n K X i j))
+  unfold frame_correction.pencil
+  rw [cuwa.mul_add_l,cuwa.mul_sc_l,cmat.mul_id_left n X i j hi]
+
++ frame_correction.commute (n : ℕ) (a b : ℂ) (K : ℕ → ℕ → ℂ) :
+    cmat.eq_on n (cmat.mul n (frame_correction.pencil a K) (frame_correction.pencil b K))
+      (cmat.mul n (frame_correction.pencil b K) (frame_correction.pencil a K))
+  intro i hi j hj
+  rw [frame_correction.pencil_mul n a _ _ i j hi,frame_correction.pencil_mul n b _ _ i j hi]
+  unfold frame_correction.pencil
+  rw [cuwa.mul_add_r,cuwa.mul_add_r,cuwa.mul_sc_r,cuwa.mul_sc_r,cmat.mul_id_right n K i j hj]
+  unfold cuwa.madd cmat.scalar_multiple; ring
+
++ frame_correction.solve (n : ℕ) (M N : ℕ → ℕ → ℂ) (det : cmat.det n M≠complex.zero)
+    (comm : cmat.eq_on n (cmat.mul n M N) (cmat.mul n N M)) :
+    cmat.eq_on n (cmat.mul n M (frame_correction.quotient n M N)) N ∧
+    cmat.eq_on n (cmat.mul n (frame_correction.quotient n M N) M) N
+  have a := cmat.mul_inv_eq_id n M det
+  have b := cmat.inv_mul_eq_id n M det
+  constructor
+  · intro i hi j hj; unfold frame_correction.quotient
+    rw [←cmat.mul_assoc,cmat.mul_congr_left n _ _ N i j (a i hi),cmat.mul_id_left n N i j hi]
+  · intro i hi j hj; unfold frame_correction.quotient
+    have col : ∀ k<n, cmat.mul n N M k j=cmat.mul n M N k j := by intro k hk; exact (comm k hk j hj).symm
+    rw [cmat.mul_assoc,cmat.mul_congr_right n _ _ _ i j col,←cmat.mul_assoc,cmat.mul_congr_left n _ _ N i j (b i hi),cmat.mul_id_left n N i j hi]
+
++ frame_correction.unitary (n : ℕ) (M N R S : ℕ → ℕ → ℂ)
+    (det : cmat.det n M≠complex.zero) (det' : cmat.det n R≠complex.zero)
+    (comm : cmat.eq_on n (cmat.mul n M N) (cmat.mul n N M))
+    (comm' : cmat.eq_on n (cmat.mul n R S) (cmat.mul n S R))
+    (a : cmat.adj R=N) (b : cmat.adj S=M) :
+    cmat.eq_on n (cmat.mul n (cmat.adj (frame_correction.quotient n R S)) (frame_correction.quotient n M N)) cmat.id
+  set U := frame_correction.quotient n M N with hU
+  set V := frame_correction.quotient n R S with hV
+  have right := (frame_correction.solve n M N det comm).2
+  have left := (frame_correction.solve n R S det' comm').1
+  rw [←hU] at right; rw [←hV] at left
+  have star : cmat.eq_on n (cmat.mul n (cmat.adj V) N) M
+    intro i hi j hj; rw [←a,←b,←cmat.adj_mul]
+    unfold cmat.adj; rw [left j hj i hi]
+  set W := cmat.mul n (cmat.adj V) U with hW
+  have test : cmat.eq_on n (cmat.mul n W M) M
+    intro i hi j hj
+    have col : ∀ k<n, cmat.mul n U M k j=N k j := by intro k hk; exact right k hk j hj
+    rw [hW,cmat.mul_assoc,cmat.mul_congr_right n _ _ _ i j col,star i hi j hj]
+  intro i hi j hj
+  have inv := cmat.mul_inv_eq_id n M det
+  have col : ∀ l<n, cmat.mul n M (cmat.inv n M) l j=cmat.id l j := by intro l hl; exact inv l hl j hj
+  rw [←cmat.mul_id_right n W i j hj,←cmat.mul_congr_right n W _ _ i j col,←cmat.mul_assoc,cmat.mul_congr_left n _ _ _ i j (test i hi),inv i hi j hj]
+
++ frame_correction.transports (n k : ℕ) (t : ℂ) (trace : complex.conj t=complex.sub complex.one t)
+    (X Y K : ℕ → ℕ → ℂ)
+    (move : ∀ i<n, ∀ j<k, cmat.mul n K (frame_correction.mid t X Y) i j=cuwa.msub Y X i j)
+    (det : cmat.det n (frame_correction.pencil (complex.neg t) K)≠complex.zero) :
+    let U := frame_correction.quotient n (frame_correction.pencil (complex.neg t) K) (frame_correction.pencil (complex.conj t) K) in
+    ∀ i<n, ∀ j<k, cmat.mul n U X i j=Y i j
+  set M := frame_correction.pencil (complex.neg t) K with hM
+  set N := frame_correction.pencil (complex.conj t) K with hN
+  have eq : ∀ i<n, ∀ j<k, cmat.mul n N X i j=cmat.mul n M Y i j
+    intro i hi j hj
+    have h := move i hi j hj
+    unfold frame_correction.mid at h
+    rw [cuwa.mul_add_r,cuwa.mul_sc_r,cuwa.mul_sub_r] at h
+    unfold cuwa.msub at h
+    rw [hM,hN,frame_correction.pencil_mul n _ _ _ i j hi,frame_correction.pencil_mul n _ _ _ i j hi,trace]
+    have e : Y i j=complex.add (X i j) (complex.sub (Y i j) (X i j)) := by ring
+    rw [e,←h]; ring
+  intro i hi j hj
+  have inv := cmat.inv_mul_eq_id n M det
+  have col : ∀ a<n, cmat.mul n N X a j=cmat.mul n M Y a j := by intro a ha; exact eq a ha j hj
+  unfold frame_correction.quotient
+  rw [cmat.mul_assoc,cmat.mul_congr_right n _ _ _ i j col,←cmat.mul_assoc,cmat.mul_congr_left n _ _ _ i j (inv i hi),cmat.mul_id_left n Y i j hi]
+
+-- Rectangular integrality estimates. The strict inequalities are
+-- preserved under multiplication by an integral matrix on either side.
+-> frame_correction.integral (v : ℂ → ℝ) (n k : ℕ) (A : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<k, v (A i j)≤1
+
+-> frame_correction.small (v : ℂ → ℝ) (n k : ℕ) (A : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<k, v (A i j)<1
+
++ frame_correction.small_scalar (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v)
+    (a x : ℂ) (ia : v a≤1) (sx : v x<1) : v (complex.mul a x)<1
+  rw [cpadic_place.mul p v pv,mul_comm.real]
+  exact nfres.mul_lt_one _ _ (cpadic_place.nonneg p v pv x) sx (cpadic_place.nonneg p v pv a) ia
+
++ frame_correction.small_right (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v)
+    (n k m : ℕ) (A B : ℕ → ℕ → ℂ) (a : frame_correction.integral v n k A)
+    (b : frame_correction.small v k m B) : frame_correction.small v n m (cmat.mul k A B)
+  intro i hi j hj; unfold cmat.mul; apply cpadic_place.csum_lt p v pv k _ 1 (by decide)
+  intro l hl; exact frame_correction.small_scalar p v pv _ _ (a i hi l hl) (b l hl j hj)
+
++ frame_correction.small_left (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v)
+    (n k m : ℕ) (A B : ℕ → ℕ → ℂ) (a : frame_correction.small v n k A)
+    (b : frame_correction.integral v k m B) : frame_correction.small v n m (cmat.mul k A B)
+  intro i hi j hj; unfold cmat.mul; apply cpadic_place.csum_lt p v pv k _ 1 (by decide)
+  intro l hl; rw [complex.mul_comm]; exact frame_correction.small_scalar p v pv _ _ (b l hl j hj) (a i hi l hl)
+
++ frame_correction.skew_small (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v)
+    (n k : ℕ) (B D D' L L' : ℕ → ℕ → ℂ)
+    (ib : frame_correction.integral v n k B)
+    (sd : frame_correction.small v n k D) (sd' : frame_correction.small (cm_conj_place v) n k D')
+    (il : frame_correction.integral v k n L) (il' : frame_correction.integral (cm_conj_place v) k n L') :
+    frame_correction.small v n n (frame_correction.skew n k B D D' L L')
+  have a := frame_correction.small_left p v pv n k n D L sd il
+  have b := frame_correction.small_left p _ (cm_conj_place.is_place p v pv) n k n D' L' sd' il'
+  have d : frame_correction.small v k n (cmat.adj D')
+    intro i hi j hj; exact sd' j hj i hi
+  have l : frame_correction.integral v n k (cmat.adj L')
+    intro i hi j hj; exact il' j hj i hi
+  have e := frame_correction.small_left p v pv k n k _ _ d ib
+  have f := frame_correction.small_left p v pv k k n _ _ e il
+  have h := frame_correction.small_right p v pv n k n _ _ l f
+  intro i hi j hj
+  have z : v (cmat.adj (cmat.mul k D' L') i j)<1 := b j hj i hi
+  exact nfres.add_lt p v pv _ _ 1 (nfres.sub_lt p v pv _ _ 1 (a i hi j hj) z) (h i hi j hj)
+
+-- L0 is an integral left inverse of X. Correct it by (L0 B)^{-1}
+-- to obtain an integral left inverse of B.
+-> frame_correction.section (n k : ℕ) (B L0 : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul k (cmat.inv k (cmat.mul n L0 B)) L0
+
++ frame_correction.section_spec (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v)
+    (n k : ℕ) (t : ℂ) (it : v t≤1) (X Y L0 : ℕ → ℕ → ℂ)
+    (ix : frame_correction.integral v n k X) (il : frame_correction.integral v k n L0)
+    (left : cmat.eq_on k (cmat.mul n L0 X) cmat.id) (sd : frame_correction.small v n k (cuwa.msub Y X)) :
+    let B := frame_correction.mid t X Y in let L := frame_correction.section n k B L0 in
+    frame_correction.integral v n k B ∧ frame_correction.integral v k n L ∧ cmat.eq_on k (cmat.mul n L B) cmat.id
+  set B := frame_correction.mid t X Y with hB
+  set E := cmat.scalar_multiple t (cuwa.msub Y X) with hE
+  have se : frame_correction.small v n k E
+    intro i hi j hj; rw [hE]; exact frame_correction.small_scalar p v pv _ _ it (sd i hi j hj)
+  have add : B=cuwa.madd X E := by rw [hE,hB]; rfl
+  have small := frame_correction.small_right p v pv k n k L0 E il se
+  have ultra := cpadic_place.ultrametric p v pv
+  have gl : cmat.is_val_gl v k (cmat.mul n L0 B)
+    unfold frame_correction.small at small
+    apply cmat.is_val_gl_congr v k _ _ _ (cuwa.gl_of_small p v pv k (cmat.mul n L0 E) small)
+    intro i hi j hj; rw [add,cuwa.mul_add_r,left i hi j hj]; rfl
+  have inv := cmat.is_val_gl_inv v ultra k _ gl
+  have ident := cmat.inv_mul_eq_id k _ (cmat.is_val_gl_det_ne_zero v ultra k _ gl)
+  refine ⟨?_,?_,?_⟩
+  · intro i hi j hj; rw [add]
+    exact nfres.add_le p v pv (X i j) (E i j) 1 (ix i hi j hj) (by linarith [se i hi j hj])
+  · intro i hi j hj; unfold frame_correction.section cmat.mul
+    apply is_ultrametric_norm.csum_le v ultra k _ 1 (by decide)
+    intro l hl; exact nfres.mul_le_one p v pv _ _ (inv.1 i hi l hl) (il l hl j hj)
+  · intro i hi j hj; unfold frame_correction.section
+    rw [cmat.mul_rect_assoc k n,ident i hi j hj]
+
++ frame_correction.pencil_gl (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v)
+    (n : ℕ) (a : ℂ) (ia : v a≤1) (K : ℕ → ℕ → ℂ) (small : frame_correction.small v n n K) :
+    cmat.is_val_gl v n (frame_correction.pencil a K)
+  apply cuwa.gl_of_small p v pv n (cmat.scalar_multiple a K)
+  intro i hi j hj; exact frame_correction.small_scalar p v pv a _ ia (small i hi j hj)
+
++ frame_correction.pencil_adj (a b : ℂ) (eq : b=complex.neg (complex.conj a))
+    (K K' : ℕ → ℕ → ℂ) (skew : ∀ i j, cmat.adj K' i j=complex.neg (K i j)) :
+    cmat.adj (frame_correction.pencil a K')=frame_correction.pencil b K
+  funext i; funext j
+  have star := skew i j
+  have id := cmat.adj_id i j
+  unfold cmat.adj at star id
+  unfold cmat.adj frame_correction.pencil cuwa.madd cmat.scalar_multiple
+  rw [complex.conj_add,complex.conj_mul,id,star,eq]; ring
+
+-> frame_correction.cayley (n : ℕ) (t : ℂ) (K : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  frame_correction.quotient n (frame_correction.pencil (complex.neg t) K) (frame_correction.pencil (complex.conj t) K)
+
++ frame_correction.cayley_spec (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v)
+    (n k : ℕ) (t : ℂ) (trace : complex.conj t=complex.sub complex.one t) (it : v t≤1) (it' : cm_conj_place v t≤1)
+    (X Y K K' : ℕ → ℕ → ℂ) (small : frame_correction.small v n n K) (small' : frame_correction.small (cm_conj_place v) n n K')
+    (skew : ∀ i j, cmat.adj K' i j=complex.neg (K i j))
+    (move : ∀ i<n, ∀ j<k, cmat.mul n K (frame_correction.mid t X Y) i j=cuwa.msub Y X i j) :
+    let U := frame_correction.cayley n t K in
+    cmat.is_val_gl v n U ∧ cmat.eq_on n (cmat.mul n (cmat.adj (frame_correction.cayley n t K')) U) cmat.id ∧
+      ∀ i<n, ∀ j<k, cmat.mul n U X i j=Y i j
+  have pw := cm_conj_place.is_place p v pv
+  have uv := cpadic_place.ultrametric p v pv
+  have uw := cpadic_place.ultrametric p _ pw
+  have ia : v (complex.neg t)≤1 := by rw [cpadic_place.neg_val p v pv]; exact it
+  have ja : cm_conj_place v (complex.neg t)≤1 := by rw [cpadic_place.neg_val p _ pw]; exact it'
+  have m := frame_correction.pencil_gl p v pv n (complex.neg t) ia K small
+  have b := frame_correction.pencil_gl p v pv n (complex.conj t) it' K small
+  have r := frame_correction.pencil_gl p _ pw n (complex.neg t) ja K' small'
+  have dm := cmat.is_val_gl_det_ne_zero v uv n _ m
+  have dr := cmat.is_val_gl_det_ne_zero _ uw n _ r
+  have e : complex.conj t=complex.neg (complex.conj (complex.neg t))
+    have h : complex.conj (complex.neg t)=complex.neg (complex.conj t) := by apply complex.ext <;> simp <;> ring
+    rw [h]; ring
+  have f : complex.neg t=complex.neg (complex.conj (complex.conj t)) := by rw [complex.conj_conj]
+  have ma := frame_correction.pencil_adj _ _ e K K' skew
+  have mb := frame_correction.pencil_adj _ _ f K K' skew
+  have left := frame_correction.unitary n _ _ _ _ dm dr (frame_correction.commute n (complex.neg t) (complex.conj t) K) (frame_correction.commute n (complex.neg t) (complex.conj t) K') ma mb
+  exact ⟨cmat.is_val_gl_mul v uv n _ _ (cmat.is_val_gl_inv v uv n _ m) b,left,frame_correction.transports n k t trace X Y K move dm⟩
+
+-- This formula is deterministic in the two local frames and their
+-- initial left inverses. Swapping the arguments gives the correction
+-- at the conjugate place, also when the place is fixed.
+-> frame_correction.adjust (n k : ℕ) (t : ℂ) (X X' Y Y' L0 L0' : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  let B := frame_correction.mid t X Y in
+  let B' := frame_correction.mid t X' Y' in
+  let L := frame_correction.section n k B L0 in
+  let L' := frame_correction.section n k B' L0' in
+  frame_correction.cayley n t (frame_correction.skew n k B (cuwa.msub Y X) (cuwa.msub Y' X') L L')
+
+prop_structure frame_correction.close (v : ℂ → ℝ) (n k : ℕ) (X Y L0 : ℕ → ℕ → ℂ) :=
+  integral : frame_correction.integral v n k X
+  section : frame_correction.integral v k n L0
+  left : cmat.eq_on k (cmat.mul n L0 X) cmat.id
+  near : frame_correction.small v n k (cuwa.msub Y X)
+
++ frame_correction.witt_near (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v)
+    (n k : ℕ) (t : ℂ) (trace : complex.conj t=complex.sub complex.one t) (it : v t≤1) (it' : cm_conj_place v t≤1)
+    (X X' Y Y' L0 L0' : ℕ → ℕ → ℂ) (h : frame_correction.close v n k X Y L0)
+    (h' : frame_correction.close (cm_conj_place v) n k X' Y' L0')
+    (gram : cmat.eq_on k (cmat.mul n (cmat.adj X') X) (cmat.mul n (cmat.adj Y') Y)) :
+    let U := frame_correction.adjust n k t X X' Y Y' L0 L0' in
+    let U' := frame_correction.adjust n k t X' X Y' Y L0' L0 in
+    cmat.is_val_gl v n U ∧ cmat.eq_on n (cmat.mul n (cmat.adj U') U) cmat.id ∧
+      ∀ i<n, ∀ j<k, cmat.mul n U X i j=Y i j
+  unfold frame_correction.adjust
+  have pw := cm_conj_place.is_place p v pv
+  obtain ⟨ib,il,left⟩ := frame_correction.section_spec p v pv n k t it X Y L0 h.integral h.section h.left h.near
+  obtain ⟨ib',il',left'⟩ := frame_correction.section_spec p _ pw n k t it' X' Y' L0' h'.integral h'.section h'.left h'.near
+  set B := frame_correction.mid t X Y with hB
+  set B' := frame_correction.mid t X' Y' with hB'
+  set L := frame_correction.section n k B L0 with hL
+  set L' := frame_correction.section n k B' L0' with hL'
+  have near := h.near; have near' := h'.near
+  have a := frame_correction.skew_small p v pv n k B _ _ L L' ib near near' il il'
+  have dn : frame_correction.small (cm_conj_place (cm_conj_place v)) n k (cuwa.msub Y X)
+    rw [cwfc.conj_twice]; exact near
+  have ln : frame_correction.integral (cm_conj_place (cm_conj_place v)) k n L
+    rw [cwfc.conj_twice]; exact il
+  have b := frame_correction.skew_small p _ pw n k B' _ _ L' L ib' near' dn il' ln
+  have tangent := frame_correction.tangent n k t trace X X' Y Y' gram
+  rw [←hB,←hB'] at tangent
+  have skew := frame_correction.skew_adj n k B B' _ _ L L' tangent
+  have map := frame_correction.skew_map n k B (cuwa.msub Y X) (cuwa.msub Y' X') L L' left
+  have move : ∀ i<n, ∀ j<k, cmat.mul n (frame_correction.skew n k B (cuwa.msub Y X) (cuwa.msub Y' X') L L') (frame_correction.mid t X Y) i j=cuwa.msub Y X i j
+    intro i hi j hj; rw [←hB]; exact map i j hj
+  have result := frame_correction.cayley_spec p v pv n k t trace it it' X Y _ _ a b skew move
+  exact result
+
+-- All operations are defined over a subfield stable under conjugation.
+-> frame_correction.entries (E : ℂ → Prop) (X : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i j, E (X i j)
+
++ frame_correction.adjust_mem (E : ℂ → Prop) (field : csubfield E)
+    (closed : ∀ z, E z → E (complex.conj z)) (n k : ℕ) (t : ℂ) (et : E t)
+    (X X' Y Y' L0 L0' : ℕ → ℕ → ℂ) (x : frame_correction.entries E X) (x' : frame_correction.entries E X')
+    (y : frame_correction.entries E Y) (y' : frame_correction.entries E Y')
+    (l : frame_correction.entries E L0) (l' : frame_correction.entries E L0') :
+    frame_correction.entries E (frame_correction.adjust n k t X X' Y Y' L0 L0')
+  have mul : ∀ m A B, frame_correction.entries E A → frame_correction.entries E B → frame_correction.entries E (cmat.mul m A B)
+    intro m A B a b i j; unfold cmat.mul
+    apply csubring.csum_mem E field.1 m
+    intro h hh; exact field.1.2.2.2.2 _ _ (a i h) (b h j)
+  have inv : ∀ m A, frame_correction.entries E A → frame_correction.entries E (cmat.inv m A)
+    intro m A a; exact csubfield.matrix_inv E field m A a
+  have adj : ∀ A, frame_correction.entries E A → frame_correction.entries E (cmat.adj A)
+    intro A a i j; exact closed _ (a j i)
+  have sub : ∀ A B, frame_correction.entries E A → frame_correction.entries E B → frame_correction.entries E (cuwa.msub A B)
+    intro A B a b i j; exact csubring.sub_mem E field.1 _ _ (a i j) (b i j)
+  have add : ∀ A B, frame_correction.entries E A → frame_correction.entries E B → frame_correction.entries E (cuwa.madd A B)
+    intro A B a b i j; exact field.1.2.2.1 _ _ (a i j) (b i j)
+  have scale : ∀ c A, E c → frame_correction.entries E A → frame_correction.entries E (cmat.scalar_multiple c A)
+    intro c A a b i j; exact field.1.2.2.2.2 _ _ a (b i j)
+  have d := sub Y X y x
+  have d' := sub Y' X' y' x'
+  have b : frame_correction.entries E (frame_correction.mid t X Y) := add _ _ x (scale _ _ et d)
+  have b' : frame_correction.entries E (frame_correction.mid t X' Y') := add _ _ x' (scale _ _ et d')
+  set B := frame_correction.mid t X Y with hB
+  set B' := frame_correction.mid t X' Y' with hB'
+  have left : frame_correction.entries E (frame_correction.section n k B L0) := mul k _ _ (inv k _ (mul n _ _ l b)) l
+  have right : frame_correction.entries E (frame_correction.section n k B' L0') := mul k _ _ (inv k _ (mul n _ _ l' b')) l'
+  set L := frame_correction.section n k B L0 with hL
+  set L' := frame_correction.section n k B' L0' with hL'
+  have e := sub _ _ (mul k _ _ d left) (adj _ (mul k _ _ d' right))
+  have f := mul k _ _ (adj _ right) (mul k _ _ (mul n _ _ (adj _ d') b) left)
+  have u : frame_correction.entries E (frame_correction.skew n k B (cuwa.msub Y X) (cuwa.msub Y' X') L L') := add _ _ e f
+  have id : frame_correction.entries E cmat.id := csubring.identity_entry E field.1
+  have m := add _ _ id (scale _ _ (field.1.2.2.2.1 t et) u)
+  have r := add _ _ id (scale _ _ (closed t et) u)
+  unfold frame_correction.adjust
+  rw [←hB,←hB',←hL,←hL']
+  exact mul n _ _ (inv n _ m) r
+
+-- Over the finite adeles, take t to be the integral generator of the
+-- imaginary quadratic field. The identity outside finite places makes
+-- the unitarity equation valid on the whole function domain.
+-> frame_correction.finite (d n k : ℕ) (X Y L : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  if cfin_place w then
+    frame_correction.adjust n k (quad_c0 d) (X w) (X (cm_conj_place w)) (Y w) (Y (cm_conj_place w)) (L w) (L (cm_conj_place w))
+  else cmat.id
+
++ frame_correction.finite_spec (d N n k : ℕ) (field : ctp.field_ok d N)
+    (X Y L : (ℂ → ℝ) → ℕ → ℕ → ℂ) (h : ∀ w, cfin_place w → frame_correction.close w n k (X w) (Y w) (L w))
+    (gram : frame_ring.equal_gram n k X Y) (w : ℂ → ℝ) (fw : cfin_place w) :
+    let U := frame_correction.finite d n k X Y L in
+    cmat.is_val_gl w n (U w) ∧ cmat.eq_on n (cmat.mul n (cmat.adj (U (cm_conj_place w))) (U w)) cmat.id ∧
+      ∀ i<n, ∀ j<k, cmat.mul n (U w) (X w) i j=Y w i j
+  have fc := frame_ring.at_conj w fw
+  have t := cm_int.of_quad_int d N field.d4 field.N1_pos _ (quad_int.c0_mem d)
+  have a := h w fw
+  have b := h _ fc
+  have g := gram w fw
+  unfold frame_correction.finite; rw [if_pos fw,if_pos fc,cwfc.conj_twice]
+  obtain ⟨p,pw⟩ := fw
+  have it := cm_int.padic_le_one d N p w field.d4 field.N1_pos pw _ t
+  have it' := cm_int.padic_le_one d N p _ field.d4 field.N1_pos (cm_conj_place.is_place p w pw) _ t
+  exact frame_correction.witt_near p w pw n k (quad_c0 d) (quad_c0.conj d) it it' _ _ _ _ _ _ a b g
+
+prop_structure frame_correction.local_data (E : ℂ → Prop) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) :=
+  mem : ∀ w, cfin_place w → frame_correction.entries E (A w)
+  coherent : ∀ v w, cfin_place v → cfin_place w → cnf_same E v w → A v=A w
+
++ frame_correction.local_data.of_rep (E : ℂ → Prop) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (rep : ∀ i j : ℕ, cm_finite_phase.represented E (fun w => A w i j)) :
+    frame_correction.local_data E A
+  constructor
+  · intro w fw i j; exact cwct.rep_mem E _ (rep i j) w fw
+  · intro v w fv fw same; funext i; funext j
+    obtain ⟨f,fam,eq⟩ := rep i j
+    rw [eq v fv,eq w fw,fam.coherent v w same]
+
++ frame_correction.finite_data (N0 d s n k : ℕ) (par : cm_params N0 d)
+    (X Y L : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (x : frame_correction.local_data (cm_field d (cm_N1 N0 s)) X)
+    (y : frame_correction.local_data (cm_field d (cm_N1 N0 s)) Y)
+    (l : frame_correction.local_data (cm_field d (cm_N1 N0 s)) L) :
+    frame_correction.local_data (cm_field d (cm_N1 N0 s)) (frame_correction.finite d n k X Y L)
+  have closed := cwct.conj_closed N0 d s par
+  constructor
+  · intro w fw
+    have fc := frame_ring.at_conj w fw
+    have F := ctf.field_ok_of_params N0 d s par
+    have field := cm_field.subfield d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+    have et := cm_int.to_cm_field d (cm_N1 N0 s) _ (cm_int.of_quad_int d (cm_N1 N0 s) F.d4 F.N1_pos _ (quad_int.c0_mem d))
+    unfold frame_correction.finite; rw [if_pos fw]
+    exact frame_correction.adjust_mem _ field closed n k _ et _ _ _ _ _ _ (x.mem w fw) (x.mem _ fc) (y.mem w fw) (y.mem _ fc) (l.mem w fw) (l.mem _ fc)
+  · intro v w fv fw same
+    have a := frame_ring.at_conj v fv
+    have b := frame_ring.at_conj w fw
+    have c := cnf_same.conjugate _ closed v w same
+    unfold frame_correction.finite; rw [if_pos fv,if_pos fw]
+    rw [x.coherent v w fv fw same,y.coherent v w fv fw same,l.coherent v w fv fw same]
+    rw [x.coherent _ _ a b c,y.coherent _ _ a b c,l.coherent _ _ a b c]
+
++ frame_correction.finite_witt (N0 d s n k : ℕ) (par : cm_params N0 d)
+    (X Y L : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (x : frame_correction.local_data (cm_field d (cm_N1 N0 s)) X)
+    (y : frame_correction.local_data (cm_field d (cm_N1 N0 s)) Y)
+    (l : frame_correction.local_data (cm_field d (cm_N1 N0 s)) L)
+    (h : ∀ w, cfin_place w → frame_correction.close w n k (X w) (Y w) (L w))
+    (gram : frame_ring.equal_gram n k X Y) :
+    let U := frame_correction.finite d n k X Y L in
+    cwct.ok d (cm_N1 N0 s) n U ∧ frame_ring.compact n U ∧ frame_ring.maps n k U X Y
+  have spec := frame_correction.finite_spec d (cm_N1 N0 s) n k (ctf.field_ok_of_params N0 d s par) X Y L h gram
+  have data := frame_correction.finite_data N0 d s n k par X Y L x y l
+  refine ⟨⟨?_,?_⟩,?_,?_⟩
+  · intro w; by_cases fw : cfin_place w
+    · exact (spec w fw).2.1
+    · have fc : ¬cfin_place (cm_conj_place w) := by intro a; exact fw (cwct.fin_unconj w a)
+      unfold frame_correction.finite; rw [if_neg fw,if_neg fc]; exact cwct.id_unitary n
+  · intro i hi j hj
+    apply cm_finite_phase.represented_of_finite
+    · intro w fw; exact data.mem w fw i j
+    · intro v w fv fw same; rw [data.coherent v w fv fw same]
+    · refine ⟨0,?_⟩; intro p w pw hp; exact (spec w ⟨p,pw⟩).1.1 i hi j hj
+  · intro w fw; exact (spec w fw).1
+  · intro w fw; exact (spec w fw).2.2

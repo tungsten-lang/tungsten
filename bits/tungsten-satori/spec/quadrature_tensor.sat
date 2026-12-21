@@ -1,0 +1,5 @@
+import modular.quadrature_tensor
+
+#axioms amp.tensor_values.step
+#axioms amp.moment.tensor
+#axioms amp.orthogonal.tensor

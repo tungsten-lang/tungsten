@@ -1,0 +1,31 @@
+-- The head contributes a A₀₀. All other surviving terms come
+-- from adjacent positions and their reflected partners.
+import modular.weighted_string_columns
+
++ bframe.band.early (k : ℕ) (a p : ℂ) (D A : ℕ → ℕ → ℂ) (h : bframe.band k a p D)
+    (v : A 0 1=complex.zero) (z : ∀ i<k, A (1+i) (1+i)=complex.zero) :
+    csum (k+1) (fun i => cmat.mul (2*k+2) A D i i)=
+    complex.add (complex.mul a (A 0 0)) (complex.mul p (bframe.adjacent k A))
+  rw [csum.succ_zero,bframe.band.head k a p D A h v,←bframe.band.steps k a p D A h z]
+  have e : (fun i => cmat.mul (2*k+2) A D (i+1) (i+1))=(fun i => cmat.mul (2*k+2) A D (1+i) (1+i))
+    funext i; have r : i+1=1+i := by omega
+    rw [r]
+  rw [e]
+
+-> bframe.imag (z : ℂ) : ℂ := complex.sub z (complex.conj z)
+
++ bframe.imag.sum (x y : ℂ) :
+    complex.add (complex.add x y) (complex.conj (complex.neg y))=complex.add x (bframe.imag y)
+  unfold bframe.imag
+  apply complex.ext <;> simp <;> ring
+
++ bframe.band.trace (k : ℕ) (N a p : ℂ) (D A B : ℕ → ℕ → ℂ) (nz : N≠complex.zero)
+    (d : bframe.adjoint k N D D) (h : bframe.adjoint k N A B) (u : bframe.band k a p D)
+    (v : A 0 1=complex.zero) (z : ∀ i<k, A (1+i) (1+i)=complex.zero) (t : ∀ i<k, B (1+i) (1+i)=complex.zero)
+    (left : ∀ i<2*k+2, ∀ j<k+2, k+1≤i → A i j=complex.zero)
+    (neg : bframe.adjacent k B=complex.neg (bframe.adjacent k A)) :
+    cmat.trace (2*k+2) (cmat.mul (2*k+2) D A)=
+    complex.add (complex.mul a (A 0 0)) (bframe.imag (complex.mul p (bframe.adjacent k A)))
+  rw [cmat.trace.string k D A left (bframe.band.vanish k a p D u),bframe.adjoint.tail k N D A B nz d h]
+  rw [bframe.band.early k a p D A u v z,bframe.band.steps k a p D B u t,neg,complex.mul_neg_r]
+  exact bframe.imag.sum _ _

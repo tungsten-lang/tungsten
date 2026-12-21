@@ -1,0 +1,62 @@
+-- Vacuum coordinates of a linear functional. An integral adjustment
+-- of the centre multiplies every functional by the same scalar.
+import modular.finite_oscillator_functional
+import modular.finite_theta_offset
+import modular.cm_rational_heisenberg
+
++ finlim.cancel (a b c : ℂ) (n : a≠complex.zero) (e : complex.mul a b=complex.mul a c) : b=c
+  have q : complex.mul (complex.inv a) (complex.mul a b)=complex.mul (complex.inv a) (complex.mul a c) := by rw [e]
+  rw [←complex.mul_assoc,←complex.mul_assoc,complex.inv_mul_cancel _ n,complex.one_mul,complex.one_mul] at q; exact q
+
++ finlim.vacuum_shift (N0 d s m : ℕ) (par : cm_params N0 d)
+    (x h : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) m x) (rh : csdr.rep_pt d (cm_N1 N0 s) m h)
+    (ih : cm_adelic.integral_at cfin_place m h) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (lin : finlim.linear d (cm_N1 N0 s) m L) :
+    let N := cm_N1 N0 s in
+    complex.mul (cm_adelic.bicharacter d N m h x) (L (cm_adelic.vacuum_translate d N m (cm_adelic.shift h x)))=
+    complex.mul (cm_adelic.vacuum d N m h) (L (cm_adelic.vacuum_translate d N m x))
+  have field := ctf.field_ok_of_params N0 d s par
+  have f := cwfc.fin_translate d _ m _ (csdr.rep_pt_shift d _ m field h x rh rx)
+  have g := cwfc.fin_translate d _ m x rx
+  rw [←lin.mul _ _ f,←lin.mul _ _ g]
+  apply lin.add.congr _ _ (finlim.fin_scale _ _ _ (cm_adelic.bicharacter d (cm_N1 N0 s) m h x) _ f) (finlim.fin_scale _ _ _ (cm_adelic.vacuum d (cm_N1 N0 s) m h) _ g)
+  intro y ry
+  rw [←cwfc.heis_vt d _ m field x h y rx rh ry]
+  rw [ccpa.heis_apply]
+  unfold cm_adelic.vacuum_translate
+  rw [cwfc.heis_int_vac N0 d s m par h _ rh ih (csdr.rep_pt_shift d _ m field y x ry rx),ccpa.heis_apply]; ring
+
++ finlim.recenter (N0 d s m : ℕ) (par : cm_params N0 d)
+    (x h : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d (cm_N1 N0 s) m x) (rh : csdr.rep_pt d (cm_N1 N0 s) m h)
+    (ih : cm_adelic.integral_at cfin_place m h) (L M : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (l : finlim.linear d (cm_N1 N0 s) m L) (u : finlim.linear d (cm_N1 N0 s) m M)
+    (e : L (finlim.atom d (cm_N1 N0 s) m x)=M (finlim.atom d (cm_N1 N0 s) m x)) :
+    let N := cm_N1 N0 s in L (finlim.atom d N m (cm_adelic.shift h x))=M (finlim.atom d N m (cm_adelic.shift h x))
+  have field := ctf.field_ok_of_params N0 d s par
+  have r := csdr.rep_pt_shift d _ m field h x rh rx
+  rw [finlim.atom_value d _ m L l x rx,finlim.atom_value d _ m M u x rx] at e
+  have same := finlim.cancel _ _ _ (ccpa.semichar_ne_zero d (cm_N1 N0 s) m x) e
+  have a := finlim.vacuum_shift N0 d s m par x h rx rh ih L l
+  have b := finlim.vacuum_shift N0 d s m par x h rx rh ih M u
+  rw [same,←b] at a
+  rw [finlim.atom_value d _ m L l _ r,finlim.atom_value d _ m M u _ r,finlim.cancel _ _ _ (ccpa.bichar_ne_zero d (cm_N1 N0 s) m h x) a]
+
+prop_structure finlim.fixed_form (d N m k : ℕ) (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) :=
+  lin : finlim.linear d N m L
+  inv : ∀ f, cwfc.fin d N m f → ∀ z, csdr.rep_pt d N k z → L (finlim.orbit d N m k K z f)=L f
+
++ finlim.atom_move (d N m k : ℕ) (field : ctp.field_ok d N)
+    (K : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (h : finlim.null_gram d N m k K) (L : (((ℂ → ℝ) → ℕ → ℂ) → ℂ) → ℂ) (a : finlim.fixed_form d N m k K L)
+    (x y : ((ℂ → ℝ) → ℕ → ℂ)) (rx : csdr.rep_pt d N m x) (ry : csdr.rep_pt d N m y)
+    (z : ((ℂ → ℝ) → ℕ → ℂ)) (rz : csdr.rep_pt d N k z)
+    (off : ∀ n, finlim.orthogonal m (clus.mv k (K n) z) x)
+    (e : ∀ n w, cfin_place w → ∀ i<m, cm_adelic.shift (clus.mv k (K n) z) x w i=y w i) :
+    L (finlim.atom d N m y)=L (finlim.atom d N m x)
+  have f := finlim.atom_fin d N m x rx
+  have g := finlim.orbit_fin d N m k field K h _ f z rz
+  obtain ⟨J,t⟩ := finlim.orbit_spec d N m k field K h _ f z rz
+  have r := fher.mv_rep d N m k field _ (h.1.rep (J+1)) z rz
+  rw [←a.inv _ f z rz]
+  apply a.lin.add.congr _ _ (finlim.atom_fin d N m y ry) g
+  intro v rv
+  rw [←t (J+1) (by omega) v rv]
+  unfold finlim.atom
+  rw [←finlim.orthogonal.compose d N m field _ x r rx (off (J+1)) _ v rv,ctd.fin_heis.center_congr_finite d N m _ _ (e (J+1))]

@@ -1,0 +1,139 @@
+-- Single-coordinate actions on a pair of split places.
+import modular.finite_unitary_descent
+
++ cmat.dilate.one (k : ℕ) : cmat.dilate k complex.one=cmat.id
+  funext i; funext j; unfold cmat.dilate cmat.diag cmat.id; simp
+
++ cmat.dilate.off (k : ℕ) (x : ℂ) (i j : ℕ) (off : ¬(i=k ∧ j=k)) :
+    cmat.dilate k x i j=cmat.id i j
+  unfold cmat.dilate cmat.diag cmat.id; by_cases eq : i=j
+  · have ne : i≠k := by intro e; exact off ⟨e,by omega⟩
+    rw [if_pos eq,if_pos eq,if_neg ne]
+  rw [if_neg eq,if_neg eq]
+
++ cmat.dilate.adj (k : ℕ) (x : ℂ) :
+    cmat.adj (cmat.dilate k x)=cmat.dilate k (complex.conj x)
+  funext i; funext j; unfold cmat.adj
+  by_cases e : i=k ∧ j=k
+  · rw [e.1,e.2]; unfold cmat.dilate cmat.diag; rfl
+  have t : ¬(j=k ∧ i=k) := by intro h; exact e ⟨h.2,h.1⟩
+  rw [cmat.dilate.off _ _ _ _ t,cmat.dilate.off _ _ _ _ e]
+  exact cmat.adj_id i j
+
++ cmat.dilate.inverse (n k : ℕ) (x : ℂ) (nz : x≠complex.zero) :
+    cmat.eq_on n (cmat.mul n (cmat.dilate k x) (cmat.dilate k (complex.inv x))) cmat.id
+  have eq := cmat.dilate.mul n k x (complex.inv x)
+  rw [complex.mul_inv_cancel _ nz,cmat.dilate.one] at eq; exact eq
+
++ cmat.dilate.integral (n k : ℕ) (x : ℂ) (w : ℂ → ℝ) (fw : cfin_place w) (u : w x=1) :
+    cmat.is_val_int w n (cmat.dilate k x)
+  obtain ⟨p,pw⟩ := fw
+  intro i hi j hj
+  by_cases e : i=k ∧ j=k
+  · rw [e.1,e.2]
+    have t : cmat.dilate k x k k=x := by unfold cmat.dilate cmat.diag; simp
+    rw [t,u]; linarith
+  rw [cmat.dilate.off _ _ _ _ e]; exact cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) n i hi j hj
+
++ cmat.dilate.compact (n k : ℕ) (x : ℂ) (w : ℂ → ℝ) (fw : cfin_place w) (u : w x=1) :
+    cmat.is_val_gl w n (cmat.dilate k x)
+  obtain ⟨p,pw⟩ := fw
+  have nz : x≠complex.zero := by intro z; rw [z,cpadic_place.zero p w pw] at u; linarith
+  have t : w (complex.inv x)=1 := by rw [cpadic_place.inv p w pw x nz,u]; norm_num
+  refine ⟨cmat.dilate.integral n k x w ⟨p,pw⟩ u,cmat.dilate k (complex.inv x),cmat.dilate.integral n k _ w ⟨p,pw⟩ t,cmat.dilate.inverse n k x nz,?_⟩
+  have e := cmat.dilate.mul n k (complex.inv x) x
+  rw [complex.inv_mul_cancel _ nz,cmat.dilate.one] at e; exact e
+
+-> fpatch.scalar (E : ℂ → Prop) (v : ℂ → ℝ) (x : ℂ) (w : ℂ → ℝ) : ℂ :=
+  if fpatch.place E v w then x else if fpatch.place E v (cm_conj_place w) then complex.conj (complex.inv x) else complex.one
+
++ fpatch.scalar.unit (E : ℂ → Prop) (v : ℂ → ℝ) (x : ℂ) (hx : E x) (nz : x≠complex.zero) (u : v x=1)
+    (w : ℂ → ℝ) (fw : cfin_place w) : w (fpatch.scalar E v x w)=1
+  obtain ⟨p,pw⟩ := fw; unfold fpatch.scalar
+  by_cases t : fpatch.place E v w
+  · rw [if_pos t,←t.2 x hx,u]
+  rw [if_neg t]
+  by_cases r : fpatch.place E v (cm_conj_place w)
+  · rw [if_pos r]
+    have a : cm_conj_place w (complex.inv x)=1
+      rw [cpadic_place.inv p _ (cm_conj_place.is_place p w pw) x nz,←r.2 x hx,u]; norm_num
+    exact a
+  rw [if_neg r,cpadic_place.one p w pw]
+
++ fpatch.local.dilate (E : ℂ → Prop) (v : ℂ → ℝ) (n k : ℕ) (x : ℂ) (nz : x≠complex.zero)
+    (w : ℂ → ℝ) :
+    cmat.eq_on n (fpatch.local E n v (cmat.dilate k x) w) (cmat.dilate k (fpatch.scalar E v x w))
+  unfold fpatch.scalar
+  by_cases t : fpatch.place E v w
+  · rw [if_pos t]; exact fpatch.local.at E n v _ w t
+  rw [if_neg t]
+  by_cases r : fpatch.place E v (cm_conj_place w)
+  · rw [if_pos r]; unfold fpatch.local fpatch.pair; rw [if_neg t,if_pos r,←cmat.dilate.adj]
+    set A := fpatch.block n (fun _ => cmat.dilate k x) (cm_conj_place w) with ha
+    have e : cmat.eq_on n A (cmat.dilate k x)
+      rw [ha]; exact fpatch.block_eq n (fun _ => cmat.dilate k x) _
+    have d : cmat.det n A≠complex.zero
+      rw [cmat.det_congr n A (cmat.dilate k x) e,cmat.dilate.det]
+      by_cases p : k<n
+      · rw [if_pos p]; exact nz
+      rw [if_neg p]; exact complex.one_ne_zero
+    have a := cmat.inv_congr n _ _ e d
+    have y : cmat.det n (cmat.dilate k x)≠complex.zero := by rw [←cmat.det_congr n A (cmat.dilate k x) e]; exact d
+    have b := cmat.inv_eq_of_mul_id n _ _ y (cmat.dilate.inverse n k x nz)
+    intro i hi j hj; unfold cmat.adj; rw [a j hj i hi,b j hj i hi]
+  rw [if_neg r,fpatch.local.off E n v _ w t r,cmat.dilate.one]; exact cmat.eq_on_refl _ _
+
++ fpatch.local.dilate_compact (E : ℂ → Prop) (v : ℂ → ℝ) (n k : ℕ) (x : ℂ)
+    (hx : E x) (nz : x≠complex.zero) (u : v x=1)
+    (w : ℂ → ℝ) (fw : cfin_place w) : cmat.is_val_gl w n (fpatch.local E n v (cmat.dilate k x) w)
+  apply cmat.is_val_gl_congr w n (cmat.dilate k (fpatch.scalar E v x w)) _ (cmat.eq_on_symm n _ _ (fpatch.local.dilate E v n k x nz w))
+  exact cmat.dilate.compact n k _ w fw (fpatch.scalar.unit E v x hx nz u w fw)
+
++ cwct.character.trivial (d N n : ℕ) : cwct.character d N n (fun _ => complex.one)
+  refine ⟨?_,?_,?_⟩
+  · intro g a; exact complex.one_ne_zero
+  · intro g h a b e; rfl
+  intro g h a b; rw [complex.one_mul]
+
++ cwct.character.units (N0 d s n B : ℕ) (par : cm_params N0 d)
+    (χ : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ)) (a : cwct.character d (cm_N1 N0 s) n χ)
+    (base : ∀ u, cwct.ok d (cm_N1 N0 s) n u →
+      (∀ w, cfin_place w → ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) →
+        cwct.clean B n w (u w)) → χ u=complex.one)
+    (diag : ∀ v, cfin_place v → ¬cnf_same (cm_field d (cm_N1 N0 s)) v (cm_conj_place v) →
+      ∀ x, cm_field d (cm_N1 N0 s) x → x≠complex.zero → v x=1 →
+        χ (fpatch.local (cm_field d (cm_N1 N0 s)) n v (cmat.dilate 0 x))=complex.one)
+    (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (ok : cwct.ok d (cm_N1 N0 s) n g)
+    (units : ∀ w, cfin_place w → ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) → w (cmat.det n (g w))=1) :
+    χ g=complex.one
+  have one : ∀ w : ℂ → ℝ, cfin_place w → w complex.one=1
+    intro w fw; obtain ⟨p,pw⟩ := fw; exact cpadic_place.one p w pw
+  have local : ∀ v, cfin_place v → ¬cnf_same (cm_field d (cm_N1 N0 s)) v (cm_conj_place v) →
+      ∀ x, cm_field d (cm_N1 N0 s) x → x≠complex.zero → (cfin_place v → v x=1) →
+        χ (fpatch.local (cm_field d (cm_N1 N0 s)) n v (cmat.dilate 0 x))=complex.one
+    intro v fv sp x hx nz val; exact diag v fv sp x hx nz (val fv)
+  exact cwct.character.reduction N0 d s n B par χ (fun _ => complex.one) a (cwct.character.trivial d _ n) (fun w x => cfin_place w → w x=1) one base local g ok (by intro w fw sp t; exact units w fw sp)
+
++ cwct.character.valuations (N0 d s n : ℕ) (par : cm_params N0 d)
+    (χ : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ)) (a : cwct.character d (cm_N1 N0 s) n χ)
+    (unram : ∀ g, cwct.ok d (cm_N1 N0 s) n g → (∀ w, cfin_place w →
+      ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) → w (cmat.det n (g w))=1) → χ g=complex.one)
+    (g h : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : cwct.ok d (cm_N1 N0 s) n g) (y : cwct.ok d (cm_N1 N0 s) n h)
+    (eq : ∀ w, cfin_place w → ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) →
+      w (cmat.det n (g w))=w (cmat.det n (h w))) : χ g=χ h
+  have b := cwct.ok.inverse d _ n (ctf.field_ok_of_params N0 d s par) h y
+  have u : cwct.ok d (cm_N1 N0 s) n (frame_ring.prod n g (ccpa.ginv h))
+    unfold frame_ring.prod; exact cwct.ok_mul N0 d s n par g _ x b
+  have valone : ∀ w, cfin_place w → ¬cnf_same (cm_field d (cm_N1 N0 s)) w (cm_conj_place w) →
+      w (cmat.det n (frame_ring.prod n g (ccpa.ginv h) w))=1
+    intro w fw sp
+    have val := eq w fw sp
+    obtain ⟨p,pw⟩ := fw
+    unfold frame_ring.prod
+    rw [cmat.det_mul,cpadic_place.mul p w pw,val,←cpadic_place.mul p w pw,←cmat.det_mul]
+    rw [cmat.det_congr n (cmat.mul n (h w) (ccpa.ginv h w)) cmat.id (cwfc.ginv_right n h y.1 w),cmat.det_id,cpadic_place.one p w pw]
+  have t := unram _ u valone
+  rw [a.mul _ _ x b,cwct.character.inverse N0 d s n par χ a h y] at t
+  have e : complex.mul (complex.mul (χ g) (complex.inv (χ h))) (χ h)=χ g
+    rw [complex.mul_assoc,complex.inv_mul_cancel _ (a.nz h y),complex.mul_one]
+  rw [t,complex.one_mul] at e; exact e.symm

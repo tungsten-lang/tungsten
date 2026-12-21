@@ -1,0 +1,57 @@
+-- Recover the power decay directly from the fourth-power bound.
+import modular.indefinite_frobenius
+import modular.two_factor_coefficients
+import modular.normalized_matrix_layers
+
++ dsnear.decay.power (x g D : ℝ) (N h : ℕ) (nn : 0≤x) (ng : 0≤g) (d : 1≤D)
+    (large : 36*N≤h) (off : x^4*D^h≤1) (norm : 1≤g^2*D) : x≤g^(18*N)
+  have u := pow_le_pow_right.real D (36*N) h d large
+  have low := mul_le_mul_of_nonneg_left.real _ _ _ u (pow_nonneg.real x 4 nn)
+  have high := one_le_pow.real (g^2*D) (36*N) norm
+  rw [mul_pow.real,←pow_mul.real] at high
+  have p := pow_pos.real D (36*N) (by linarith)
+  apply pow_le_pow_cancel.real x (g^(18*N)) 4 (by omega) (pow_nonneg.real _ _ ng)
+  have e : 18*N*4=2*(36*N) := by ring
+  rw [←pow_mul.real,e]
+  by_contra no
+  have mul := mul_lt_mul_of_pos_left.real _ _ _ (not_le.real _ _ no) p
+  linarith
+
++ dsnear.decay.normalized (n : ℕ) (hn : 1≤n) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s)
+    (X : ℕ → ℕ → ℂ) (unit : cmat.is_indef_unitary n s X) (g : ℝ)
+    (norm : g*cmat.radius n X=2*sqrt (n : ℝ)) :
+    0≤g ∧ 1≤g^2*cmat.block_det n s X
+  have a := (fcoord.root n hn).1
+  have b := cmat.radius.low n s hs X unit
+  have h := cmat.block_det.bound n hn s hs X unit
+  have c : 0<(n : ℝ) := by linarith [(fcoord.root n hn).2]
+  have ng : 0≤g
+    by_contra no; nlinarith
+  refine ⟨ng,?_⟩
+  have sq : g^2*cmat.frob_norm_sq n X=4*(n : ℝ)
+    rw [←cmat.radius.square]
+    have e : g^2*(cmat.radius n X*cmat.radius n X)=(g*cmat.radius n X)^2 := by ring
+    rw [e,norm,mul_pow.real,sq_sqrt (n : ℝ) (by linarith)]; ring
+  have u := mul_le_mul_of_nonneg_left.real _ _ _ h (pow_nonneg.real g 2 (by linarith))
+  by_contra no
+  have bad := mul_lt_mul_of_pos_left.real _ _ _ (not_le.real _ _ no) c
+  linarith
+
++ dsnear.coefficient.bounded (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (gap : ℕ) (ψ : (ℕ → ℕ → ℂ) → ℂ)
+    (h : dsnear.coefficient n s w gap ψ) (hs : cmat.is_sign_vec n s)
+    (X : ℕ → ℕ → ℂ) (unit : cmat.is_indef_unitary n s X) : complex.abs (ψ X)≤1
+  have d := cmat.block_det.low n s hs X unit
+  have high := one_le_pow.real _ gap d
+  have u := mul_le_mul_of_nonneg_left.real _ _ _ high (pow_nonneg.real _ 4 (complex.abs_nonneg (ψ X)))
+  have bound : complex.abs (ψ X)^4*cmat.block_det n s X^gap≤1 := h.off X unit
+  apply pow_le_pow_cancel.real _ 1 4 (by omega) (by linarith)
+  linarith
+
++ dsnear.coefficient.decay (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (gap : ℕ) (ψ : (ℕ → ℕ → ℂ) → ℂ)
+    (h : dsnear.coefficient n s w gap ψ) (hn : 1≤n) (hs : cmat.is_sign_vec n s)
+    (X : ℕ → ℕ → ℂ) (unit : cmat.is_indef_unitary n s X) (g : ℝ)
+    (norm : g*cmat.radius n X=2*sqrt (n : ℝ)) (N : ℕ) (large : 36*N≤gap) :
+    0≤g ∧ complex.abs (ψ X)≤g^(18*N)
+  obtain ⟨nn,v⟩ := dsnear.decay.normalized n hn s hs X unit g norm
+  have d := cmat.block_det.low n s hs X unit
+  exact ⟨nn,dsnear.decay.power (complex.abs (ψ X)) g (cmat.block_det n s X) N gap (complex.abs_nonneg _) nn d large (h.off X unit) v⟩

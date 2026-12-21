@@ -1,0 +1,7 @@
+import modular.two_factor_frobenius
+
+#axioms fcoord.quotient
+#axioms LaplacePair.geometry.shift
+#axioms fcoord.scale_decay
+#axioms BesselGraphSum.coordinates.frobenius
+#axioms LaplacePair.geometry.standard

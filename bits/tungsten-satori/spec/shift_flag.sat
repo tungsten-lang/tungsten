@@ -1,0 +1,10 @@
+import algebra.shift_flag
+
+#axioms fmat.grade.chain
+#axioms fmat.grade.middle
+#axioms fmat.shift_flag.column
+#axioms fmat.shift_flag.row
+#axioms FinField.sum_detect
+#axioms fmat.intertwine_pow
+#axioms fmat.shift_flag.resolve_row
+#axioms fmat.shift_flag.resolve_col

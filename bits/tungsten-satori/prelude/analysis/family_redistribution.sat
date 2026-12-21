@@ -1,0 +1,49 @@
+-- Move a summable family between two index sets by taking the two margins
+-- of an absolutely summable table. The entries can be complex.
+import analysis.family_sum_support
+import analysis.unordered_absolute
+
+-> cfam_sum.redistribute (P : α → Prop) (Q : β → Prop) (f : α → ℂ) (g : β → ℂ) : Prop :=
+  ∃ T : (α × β) → Prop, ∃ H : (α × β) → ℂ, ∃ B : ℝ,
+    (∀ z, T z → P (fst z) ∧ Q (snd z)) ∧ cfam_abs T H B ∧
+    (∀ a, P a → cfam_sum (fun z => T z ∧ fst z=a) H (f a)) ∧
+    (∀ b, Q b → cfam_sum (fun z => T z ∧ snd z=b) H (g b))
+
++ cfam_sum.redistribute.common (P : α → Prop) (Q : β → Prop) (f : α → ℂ) (g : β → ℂ)
+    (r : cfam_sum.redistribute P Q f g) : ∃ s : ℂ, cfam_sum P f s ∧ cfam_sum Q g s
+  obtain ⟨T,H,B,sub,bound,row,col⟩ := r
+  obtain ⟨s,hs⟩ := cfam_abs.exists_sum T H B bound
+  refine ⟨s,?_,?_⟩
+  · exact cfam_sum.fiber (fun z : α × β => fst z) T P (by intro z hz; exact (sub z hz).1) H B bound f row s hs
+  · exact cfam_sum.fiber (fun z : α × β => snd z) T Q (by intro z hz; exact (sub z hz).2) H B bound g col s hs
+
++ cfam_sum.redistribute.iff (P : α → Prop) (Q : β → Prop) (f : α → ℂ) (g : β → ℂ)
+    (r : cfam_sum.redistribute P Q f g) (s : ℂ) : cfam_sum P f s ↔ cfam_sum Q g s
+  obtain ⟨t,ht,hu⟩ := cfam_sum.redistribute.common P Q f g r
+  constructor
+  · intro h; rw [cfam_sum.unique P f s t h ht]; exact hu
+  · intro h; rw [cfam_sum.unique Q g s t h hu]; exact ht
+
++ cfam_sum.single_point (P : α → Prop) (a : α) (ha : P a) (only : ∀ b, P b → b=a)
+    (f : α → ℂ) : cfam_sum P f (f a)
+  have ls : cfam_list P 1 (fun _ => a)
+    constructor
+    · intro i hi; exact ha
+    · intro i hi j hj eq; omega
+  have cover : ∀ b, P b → ∃ i<1, (fun _ : ℕ => a) i=b
+    intro b hb; exact ⟨0,by decide,(only b hb).symm⟩
+  have h := cfam_sum.finite P f 1 (fun _ => a) ls cover
+  have one : (1 : ℕ)=0+1 := by decide
+  rw [one,csum.succ,csum.zero,complex.zero_add] at h; exact h
+
++ cfam_sum.of_single_support (P : α → Prop) (f : α → ℂ) (a : α) (ha : P a)
+    (off : ∀ b, P b → b≠a → f b=complex.zero) : cfam_sum P f (f a)
+  have h := cfam_sum.single_point (fun b => b=a) a (by rfl) (by intro b hb; exact hb) f
+  obtain ⟨B,ab⟩ := cfam_sum.exists_abs (fun b => b=a) f _ h
+  have sub : ∀ b, b=a → P b := by intro b eq; rw [eq]; exact ha
+  exact (cfam_sum.extend_by_zero P (fun b => b=a) f B _ sub off ab h).2
+
++ cfam_sum.redistribute.at_point (P : α → Prop) (f g : α → ℂ)
+    (r : cfam_sum.redistribute P P f g) (a : α) (ha : P a) (off : ∀ b, P b → b≠a → g b=complex.zero) :
+    cfam_sum P f (g a)
+  exact (cfam_sum.redistribute.iff P P f g r _).mpr (cfam_sum.of_single_support P g a ha off)

@@ -1,0 +1,42 @@
+-- The coefficient in the uniform expansion is the unique
+-- pointwise derivative along the real line at zero.
+import modular.integrand_variation
+
+-> first_order.at (F : ℝ → ℂ) (a d : ℂ) : Prop :=
+  ∀ ε : ℝ, 0<ε → ∃ δ : ℝ, 0<δ ∧ ∀ t : ℝ, |t|<δ →
+    complex.abs (complex.sub (complex.sub (F t) a) (complex.mul (complex.of_real t) d))≤ε*|t|
+
++ first_order.pointwise (C : α → Prop) (F : ℝ → α → ℂ) (G D : α → ℂ) (h : first_order C F G D)
+    (x : α) (k : C x) : first_order.at (fun t => F t x) (G x) (D x)
+  intro ε p; obtain ⟨δ,b,e⟩ := h ε p
+  exact ⟨δ,b,fun t ht => e t ht x k⟩
+
++ first_order.at.unique (F : ℝ → ℂ) (a d e : ℂ) (u : first_order.at F a d) (v : first_order.at F a e) : d=e
+  have z : complex.abs (complex.sub d e)=0
+    by_contra ne
+    set B := complex.abs (complex.sub d e) with hb
+    have p : 0<B
+      have nn : 0≤B := by rw [hb]; exact complex.abs_nonneg _
+      linarith
+    obtain ⟨δ,b,h⟩ := u (B/4) (by linarith)
+    obtain ⟨ρ,c,k⟩ := v (B/4) (by linarith)
+    set t := (min δ ρ)/2 with ht
+    have pos : 0<t := by rw [ht]; linarith [lt_min.real δ ρ 0 b c]
+    have low : |t|<δ := by rw [abs_of_nonneg.real t (by linarith)]; linarith [min_le_left.real δ ρ]
+    have hi : |t|<ρ := by rw [abs_of_nonneg.real t (by linarith)]; linarith [min_le_right.real δ ρ]
+    have e1 : complex.sub (complex.mul (complex.of_real t) d) (complex.mul (complex.of_real t) e)=complex.mul (complex.of_real t) (complex.sub d e) := by ring
+    have a1 := complex.abs_sub_triangle (complex.mul (complex.of_real t) d) (complex.sub (F t) a) (complex.mul (complex.of_real t) e)
+    rw [e1,complex.abs_mul,complex.abs_of_real,←hb,complex.abs_sub_comm (complex.mul (complex.of_real t) d)] at a1
+    have m := h t low; have r := k t hi
+    have pt : 0<|t| := by rw [abs_of_nonneg.real t (by linarith)]; exact pos
+    linarith [mul_pos.real _ _ pt p]
+  have f := (complex.abs_eq_zero _).mp z
+  have q : d=complex.add (complex.sub d e) e := by ring
+  rw [f] at q; rw [q]; ring
+
++ dsnear.framed.derivative.unique (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (g A H x : Mat n n) (v : ℂ)
+    (reg : cmat.det n g≠complex.zero) (h : cmat.is_accretive n (cmat.mul n (cmat.inv n g) A)) (k : cmat.in_max_compact n s x)
+    (d : first_order.at (fun t => dsnear.framed.term n s l g (cmat.line A H t) x) (dsnear.framed.term n s l g A x) v) :
+    dsnear.framed.derivative n s l g A H x=v
+  have p := dsnear.framed.derivative.spec n s l g A H reg h
+  exact first_order.at.unique _ _ _ v (first_order.pointwise _ _ _ _ p x k) d

@@ -1,0 +1,12 @@
+import modular.finite_gram_phase
+
+#axioms finlim.close_scaled
+#axioms finlim.cleared.pairing
+#axioms finlim.gram_phase
+#axioms finlim.vectors.clear
+#axioms finlim.adele.clear
+#axioms finlim.cleared.mv
+#axioms finlim.cleared.near
+#axioms finlim.cleared.pull
+#axioms finlim.gram_output
+#axioms finlim.cleared.sub

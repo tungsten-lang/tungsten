@@ -1,0 +1,13 @@
+import modular.bessel_matrix_actions
+
+#axioms bframe.read.eq
+#axioms bframe.read.member
+#axioms bframe.read.product
+#axioms bframe.read.one
+#axioms bframe.read.unitary
+#axioms bframe.read.mul
+#axioms bframe.character.mul
+#axioms bframe.first.mul
+#axioms bframe.first.one
+#axioms bframe.first.unitary
+#axioms bframe.first.embedding

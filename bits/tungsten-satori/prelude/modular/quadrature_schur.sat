@@ -1,0 +1,76 @@
+-- The Schur argument of RealPlace/BesselOrthonormal, directly on
+-- quadratures. Only the differences under a fixed rotation and the
+-- total squared norm need to have limits.
+import modular.quadrature_basis
+import modular.matrix_limit_tests
+import modular.schur_commutant
+import algebra.dyad_spread
+
+-> amp.power (m k : ℕ) (q : ℕ → ℂ) (W : ℕ → ℕ → ℂ) : ℂ :=
+  csum k (fun l => complex.mul (q l) (complex.of_real (∑ i < m, complex.norm_sq (W l i))))
+
++ amp.power.trace (m k : ℕ) (q : ℕ → ℂ) (W : ℕ → ℕ → ℂ) :
+    amp.power m k q W=cmat.trace m (amp.moment k q W)
+  unfold cmat.trace amp.moment amp.power
+  rw [csum.swap m k]; apply csum.congr; intro l hl
+  rw [←csum.of_real_eq m (fun i => complex.norm_sq (W l i)),←csum.scale_left]
+  apply csum.congr; intro i hi; rw [complex.mul_assoc,complex.mul_conj]
+
++ amp.moment.rotate (m k : ℕ) (q : ℕ → ℂ) (W A : ℕ → ℕ → ℂ) (x y : ℕ) :
+    amp.moment k q (fun l => cmat.apply m A (W l)) x y=
+      cmat.mul m A (cmat.mul m (amp.moment k q W) (cmat.adj A)) x y
+  have first : amp.moment k q (fun l => cmat.apply m A (W l)) x y=
+      csum m (fun i => complex.mul (A x i) (amp.cross k q (fun l => W l i) (fun l => cmat.apply m A (W l) y)))
+    exact amp.cross.first k m q A W (fun l => cmat.apply m A (W l) y) x
+  rw [first]; unfold cmat.mul cmat.adj
+  apply csum.congr; intro i hi
+  rw [amp.cross.second]
+  have e : csum m (fun j => complex.mul (complex.conj (A y j)) (amp.cross k q (fun l => W l i) (fun l => W l j)))=
+      csum m (fun j => complex.mul (amp.moment k q W i j) (complex.conj (A y j)))
+    apply csum.congr; intro j hj; rw [complex.mul_comm]; unfold amp.cross amp.moment; trivial
+  rw [e]
+
+-> amp.invariant (m : ℕ) (k : ℕ → ℕ) (q : ℕ → ℕ → ℂ) (W : ℕ → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<m, ∀ j<m, ctends_to (fun t => complex.sub
+    (amp.moment (k t) (q t) (fun l => cmat.apply m A (W t l)) i j)
+    (amp.moment (k t) (q t) (W t) i j)) complex.zero
+
++ amp.orthogonal.of_irreducible (n m : ℕ) (k : ℕ → ℕ) (q : ℕ → ℕ → ℂ) (W : ℕ → ℕ → ℕ → ℂ)
+    (R : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (pos : 0<m)
+    (unit : ∀ U, cmat.is_unitary n cmat.id U → cmat.is_unitary m cmat.id (R U))
+    (irred : ∀ T, (∀ U, cmat.is_unitary n cmat.id U →
+      cmat.eq_on m (cmat.mul m T (R U)) (cmat.mul m (R U) T)) → ∃ a : ℂ, cmat.eq_on m T (cmat.scalar_multiple a cmat.id))
+    (inv : ∀ U, cmat.is_unitary n cmat.id U → amp.invariant m k q W (R U))
+    (norm : ctends_to (fun t => amp.power m (k t) (q t) (W t)) (complex.of_real (m : ℝ))) :
+    amp.orthogonal m k q W
+  intro i hi j hj; apply ltest.detect; intro L h
+  set X := fun t => amp.moment (k t) (q t) (W t) with hX
+  have tr : cmat.trace m (ltest.matrix L X)=complex.of_real (m : ℝ)
+    rw [←ltest.trace L h m X,hX]
+    simp only [amp.power.trace] at norm; exact h.1 _ _ norm
+  have comm : ∀ U, cmat.is_unitary n cmat.id U →
+      cmat.eq_on m (cmat.mul m (ltest.matrix L X) (R U)) (cmat.mul m (R U) (ltest.matrix L X))
+    intro U hu; apply ltest.commute L h m (R U) X (unit U hu)
+    intro a ha b hb; rw [hX]
+    have diff := inv U hu a ha b hb
+    simp only [amp.moment.rotate] at diff; exact diff
+  obtain ⟨a,sc⟩ := irred (ltest.matrix L X) comm
+  have out := cmat.scalar_trace m _ a pos sc tr i hi j hj
+  have sym : cmat.id i j=cmat.id j i
+    unfold cmat.id; by_cases z : i=j
+    · rw [z]
+    rw [if_neg z,if_neg (by omega)]
+  rw [hX] at out; rw [←sym]; exact out
+
++ amp.orthogonal.of_schur (n : ℕ) (κ : ℕ → ℕ) (e : ℤ) (B : ℕ → ℕ → ℂ)
+    (basis : cmat.metric_basis (schur.dim n κ) (schur.weyl_gram n κ) B)
+    (k : ℕ → ℕ) (q : ℕ → ℕ → ℂ) (W : ℕ → ℕ → ℕ → ℂ)
+    (inv : ∀ U, cmat.is_unitary n cmat.id U →
+      amp.invariant (schur.dim n κ) k q W (cmat.in_basis (schur.dim n κ) B (schur.weyl_rep n κ e U)))
+    (norm : ctends_to (fun t => amp.power (schur.dim n κ) (k t) (q t) (W t)) (complex.of_real (schur.dim n κ : ℝ))) :
+    amp.orthogonal (schur.dim n κ) k q W
+  have unit : ∀ U, cmat.is_unitary n cmat.id U →
+      cmat.is_unitary (schur.dim n κ) cmat.id (cmat.in_basis (schur.dim n κ) B (schur.weyl_rep n κ e U))
+    intro U hu
+    exact cmat.in_basis.unitary (schur.dim n κ) (schur.weyl_gram n κ) B (schur.weyl_rep n κ e U) basis (schur.weyl_rep_is_unitary n κ e U hu)
+  exact amp.orthogonal.of_irreducible n (schur.dim n κ) k q W (fun U => cmat.in_basis (schur.dim n κ) B (schur.weyl_rep n κ e U)) (schur.dim_pos n κ) unit (fun T h => schur.scalar_in_basis n κ e B T basis.1 h) inv norm

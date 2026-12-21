@@ -1,0 +1,5 @@
+import modular.finite_oscillator_blocks
+
+#axioms cwfc.Om.box_product
+#axioms cwfc.normalized.box
+#axioms cwfc.normalized.translate_box

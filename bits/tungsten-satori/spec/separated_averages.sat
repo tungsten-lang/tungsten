@@ -1,0 +1,8 @@
+import modular.separated_averages
+
+#axioms packing.rule.mean
+#axioms packing.rule.probability
+#axioms packing.rule.le
+#axioms packing.realizes.translate
+#axioms AmpRule.mean.bound
+#axioms AmpRule.mean.swap

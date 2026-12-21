@@ -203,15 +203,34 @@ root with a release build.
 ```sh
 bin/tungsten -o /tmp/satori-reconstruct --release --no-lto bits/tungsten-satori/benchmarks/reconstruct.w
 /usr/bin/time -l /tmp/satori-reconstruct  # macOS, including peak resident memory
+/tmp/satori-reconstruct --suite analysis  # isolate one group
 ```
 
-The benchmark tries `auto` before loading the original proof of each of
-18 prelude theorems and six Lean-derived cases. It then checks the original
-declaration to preserve the context for later proofs. Four invalid controls
-must stay open. Each timed attempt includes proof search and kernel checking.
-The source-size metric counts tactic tokens saved by replacing a script
-with `auto`. Compare the same open goals across builds as well as the
-overall failure percentile, since solving a slow case changes the sample.
+The default run tries bare `auto` on 100 declarations and 20 invalid controls.
+
+| `--suite` | Targets | Coverage |
+|---|---:|---|
+| `original` | 24 | Counted paths, descent, limit order and six Lean-derived cases |
+| `structure` | 32 | Composition, iteration, list predicates, folds and sums |
+| `algebra` | 18 | Groups, rings and real absolute values |
+| `combinatorics` | 16 | Factorials and binomial coefficients |
+| `analysis` | 10 | Finite sums, sequence limits and series |
+
+Each file starts in a fresh audited session with caches disabled. For a
+default prelude module, the session loads only the preceding imports. The
+benchmark tries each target before loading its proof, then checks the original
+declaration to preserve the context for later targets. A missing or already
+loaded target, an untrusted reconstruction or a proof of any of the four
+invalid controls per suite fails the run.
+
+The per-declaration time includes search and kernel checking. Import and
+original proof replay time count only toward the process wall time. The
+source-size metric estimates tactic tokens saved by replacing scripts with
+`auto`. Compare the same open goals across builds as well as the unsuccessful
+p95, since solving a slow case changes the sample. The unsuccessful sample
+includes rejected controls, whose total time is also reported separately.
+The report names attempts that overlapped a garbage collection. Their full
+elapsed time stays in the results.
 
 ## Declarations
 
@@ -1510,8 +1529,10 @@ and `calc` retain their existing proof blocks.
   comparison still requires the appropriate domain and sign conditions.
   With `arith` loaded, absolute-value signs, interval bounds, triangle
   inequalities and squared bounds work across integers, rationals and reals.
-  Local absolute-value bounds supply their endpoints to later arithmetic;
-  see [compact absolute-value proofs](examples/compact_abs.sat).
+  Local absolute-value bounds supply their endpoints to later arithmetic.
+  With `abs_cases.real` available, `auto` can split up to three distinct
+  absolute values by sign and check each branch by linear arithmetic.
+  See [compact absolute-value proofs](examples/compact_abs.sat).
   For widening casts along ℕ → ℤ → ℚ → ℝ, `simp` distributes casts over
   sums and products, and `auto` carries nonnegativity into arithmetic.
   From `h : m ≤ n` over naturals, `by auto` proves `(m : ℝ) ≤ (n : ℝ)`.
@@ -2080,6 +2101,11 @@ strong and bounded reverse induction, least witnesses, infinite descent,
 proved fixed-point, composition, preservation and commutation lemmas for repeated application) ·
 `fold` (list folds) · `order` (comparisons and casts) · `divmod` (integer quotients and remainders).
 `function.iterate_invariant` propagates any property preserved by one step.
+For compositions, `auto` can cancel injective maps and construct successive
+preimages from surjectivity hypotheses. For recursive equations it tries
+induction on up to two natural or list arguments selected from the defining
+patterns. A quantified accumulator stays general through the induction step.
+See the [reconstruction examples](spec/auto_reconstruction.sat).
 
 For ℕ and ℤ, `auto` uses the exact bounds for division by a positive `k`.
 The lower endpoint is included and the upper endpoint is excluded. For example,
@@ -2615,6 +2641,9 @@ Optional:
   from the least-upper-bound axiom `sup_exists`.
 * `import limits` adds proofs for real sequence limits. Bare `auto` proves
   constant limits and translates a known limit from `a n → A` to `a n - c → A - c`.
+  With `tends_to.of_tail_map`, it can also transfer a limit to `a (2*n+1)`
+  or to a sequence `b` satisfying `∀ n, k ≤ n → b n = a (f n)` when it can
+  prove `n ≤ f n` on that tail. Either orientation of the equality works.
   Use `tends_to.of_error_le` when the new absolute error is bounded by a known
   one, or `tends_to.of_eventual_error_le` when the bound begins at index `k`.
   [Examples](spec/limits.sat) include a sequence with an arbitrary first term.

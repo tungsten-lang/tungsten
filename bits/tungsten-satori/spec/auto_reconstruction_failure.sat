@@ -1,0 +1,19 @@
+import auto_reconstruction
+
++ missing_step (f : α → α) (i : ℕ) (x : α) :
+    walk_steps f (i+1) x = walk_steps f i x := by auto
++ reversed_order (f : α → β → β) (xs ys : list α) :
+    ∀ z, visit f (xs ++ ys) z = visit f xs (visit f ys z) := by auto
++ missing_preimage (f g : α → α) (hg : function.surjective g) :
+    function.surjective (fun x => g (f x)) := by auto
++ weak_interval (x c : ℝ) : (0-c ≤ x ∧ x ≤ c) ↔ |x| < c := by auto
++ frozen_index (a : ℕ → ℝ) (L : ℝ) (k : ℕ) (ha : tends_to a L) :
+    tends_to (fun i => a k) L := by auto
++ bounded_index (a b : ℕ → ℝ) (n : ℕ) (L : ℝ)
+    (ha : tends_to a L) (h : ∀ i, n ≤ i → b i = a (n-i)) : tends_to b L := by auto
++ prefix_only (a : ℕ → ℝ) (k : ℕ) (L : ℝ)
+    (h : ∀ i, i ≤ k → a i = L) : tends_to a L := by auto
++ missing_endpoint (f : ℕ → ℝ) (k : ℕ) (off : ∀ j, k < j → f j = 0) :
+    sum_below k f = sum_below (k+1) f := by auto
++ wrong_start (f : ℕ → ℝ) (k : ℕ) (off : ∀ j, k ≤ j → f j = 0) :
+    tends_to (partial_sum f) (∑ i < k, f (i+1)) := by auto

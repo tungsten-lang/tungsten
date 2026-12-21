@@ -37,3 +37,17 @@ import real
   have e : b = a := by funext n; exact same n
   rw [e]
   exact ha
+
+-- A change of index may skip or repeat terms, as long as it eventually
+-- stays ahead of the original index and the two tails agree there.
++ tends_to.of_tail_map (a b : ℕ → ℝ) (A : ℝ) (f : ℕ → ℕ) (k : ℕ)
+    (ha : tends_to a A) (later : ∀ n, k ≤ n → n ≤ f n)
+    (same : ∀ n, k ≤ n → b n = a (f n)) : tends_to b A
+  unfold tends_to at ha ⊢
+  intro e pos
+  obtain ⟨i, near⟩ := ha e pos
+  use i+k
+  intro n hn
+  have hk : k ≤ n := by omega
+  rw [same n hk]
+  exact near (f n) (by omega [later n hk])

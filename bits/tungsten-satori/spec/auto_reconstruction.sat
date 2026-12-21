@@ -1,0 +1,40 @@
+import limits
+import arith
+
+-- Fresh recursive definitions have no auxiliary lemmas or simp rules.
+-> walk_steps (f : α → α) : ℕ → α → α
+  | 0 => fun x => x
+  | n + 1 => fun x => f (walk_steps f n x)
+
++ run_twice (f : α → α) (i j : ℕ) (x : α) :
+    walk_steps f (i+j) x = walk_steps f i (walk_steps f j x) := by auto
+
+-> visit (f : α → β → β) : list α → β → β
+  | [], z => z
+  | x :: xs, z => visit f xs (f x z)
+
++ visit_parts (f : α → β → β) (xs ys : list α) :
+    ∀ z, visit f (xs ++ ys) z = visit f ys (visit f xs z) := by auto
+
++ three_maps (f : α → β) (g : β → γ) (h : γ → δ)
+    (one : function.surjective f) (two : function.surjective g) (three : function.surjective h) :
+    function.surjective (fun x => h (g (f x))) := by auto
+
++ same_domain (f g : α → α) (hf : function.bijective f) (hg : function.bijective g) :
+    function.bijective (fun x => f (g x)) := by auto
+
++ open_interval (x c : ℝ) : (0-c < x ∧ x < c) ↔ |x| < c := by auto
++ distance (x y : ℝ) : |x-y| ≤ |x| + |y| := by auto
+
++ stride (a : ℕ → ℝ) (L : ℝ) (ha : tends_to a L) :
+    tends_to (fun i => a (2*i+1)) L := by auto
++ increasing_index (a : ℕ → ℝ) (L : ℝ) (f : ℕ → ℕ) (ha : tends_to a L)
+    (later : ∀ j, j ≤ f j) : tends_to (fun i => a (f i)) L := by auto
++ change_tail (a b : ℕ → ℝ) (n : ℕ) (L : ℝ)
+    (ha : tends_to a L) (h : ∀ i, n ≤ i → a (n+i) = b i) : tends_to b L := by auto
++ constant_tail (a : ℕ → ℝ) (k : ℕ) (L : ℝ)
+    (h : ∀ i, k ≤ i → a i = L) : tends_to a L := by auto
++ drop_tail (f : ℕ → ℝ) (n k : ℕ) (off : ∀ j, k ≤ j → f j = 0) :
+    sum_below k f = ∑ i < k+n, f i := by auto
++ stable_sum (f : ℕ → ℝ) (k : ℕ) (off : ∀ j, k ≤ j → f j = 0) :
+    tends_to (partial_sum f) (∑ i < k, f i) := by auto

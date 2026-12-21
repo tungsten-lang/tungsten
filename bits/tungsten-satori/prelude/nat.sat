@@ -1,5 +1,7 @@
 -- Natural numbers: induction principle in n + 1 form and basic facts.
 
++ add_one_add.nat (m n : ℕ) : m + 1 + n = m + n + 1 := by ring
+
 theorem nat.induct (P : ℕ → Prop) : P 0 → (∀ n, P n → P (n + 1)) → ∀ n, P n
   intro h0 hs
   have h : ∀ n, P n → P (succ n)

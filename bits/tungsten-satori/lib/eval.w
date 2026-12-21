@@ -59,6 +59,7 @@
     false
 
 EVAL_MEMO_LIMIT = 32768
+EVAL_REC_DEPTH = 256
 NAT_RESULT_LIMIT = 8192
 LITERAL_BOUND = 4294967296
 
@@ -72,6 +73,7 @@ LITERAL_BOUND = 4294967296
     @symbolic = symbolic
     @fresh = 0
     @next_memo_id = 0
+    @rec_depth = 0
     @memo = {}
     @rec_calls = {}
     @literal_calls = {}
@@ -118,6 +120,15 @@ LITERAL_BOUND = 4294967296
   -> reify(v)
     if !v.clo?
       return v
+    if v.memo_id == 0
+      return reify_closure(v)
+    enter_recursion()
+    begin
+      reify_closure(v)
+    ensure
+      @rec_depth -= 1
+
+  -> reify_closure(v)
     lam = v.lam
     if @deep
       @fresh += 1
@@ -331,6 +342,14 @@ LITERAL_BOUND = 4294967296
     @next_memo_id += 1
     KClo.new(lam, env, @next_memo_id)
 
+  # Fuel bounds total work, but forcing a chain of lazy predecessors
+  # can exhaust the host stack first. Charge only simultaneous demands,
+  # including reification of a partially applied recursive function.
+  -> enter_recursion()
+    if @rec_depth >= EVAL_REC_DEPTH
+      raise "compute: recursion depth exhausted"
+    @rec_depth += 1
+
   # Only the slot is hashed. A hit requires the exact captured closure and an
   # equal argument. Replacing a collision lets long enumerations keep sharing
   # recent recursive calls after their first window of states is exhausted.
@@ -342,7 +361,12 @@ LITERAL_BOUND = 4294967296
       old = entry[1]
       if old == x || (!old.clo? && !x.clo? && tm_eq(old, x))
         return entry[2]
-    result = ev(f.lam.b, KEnv.new(x, f.env))
+    enter_recursion()
+    result = nil
+    begin
+      result = ev(f.lam.b, KEnv.new(x, f.env))
+    ensure
+      @rec_depth -= 1
     if result.clo? && result.memo_id == 0
       result = rec_closure(result.lam, result.env)
     @rec_calls[slot] = [f.memo_id, x, result]

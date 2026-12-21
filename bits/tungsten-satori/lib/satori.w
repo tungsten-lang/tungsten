@@ -43,8 +43,10 @@ use polynomial_sign
 use semidefinite
 use square_certificate
 use residue_search
+use auto_composition
 use tactics
 use pattern
+use incremental
 use session
 use find
 
@@ -65,7 +67,8 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 7"
   << "                                  (fresh memory per theorem; same verdict and trust tags)"
   << ""
   << "OPTIONS"
-  << "    --no-cache                    bypass .satc verified module cache"
+  << "    --incremental                 reuse verified declarations in edited files (serial)"
+  << "    --no-cache                    bypass module and declaration caches"
   << "    --audit                       include foundational dependencies in #axioms (serial, uncached)"
   << ""
   << "ENVIRONMENT"
@@ -125,12 +128,15 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 7"
   jobs = 0
   no_cache = false
   audit = false
+  incremental = false
   files = []
   i = 0
   while i < args.size
     a = args[i]
     if a == "check" || a == "stats"
       stats = a == "stats"
+    elsif a == "--incremental"
+      incremental = true
     elsif a == "--no-cache"
       no_cache = true
     elsif a == "--audit"
@@ -181,7 +187,7 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 7"
         split_lines(path).each -> (tag) s.split_premises[tag] = true
     s.load_prelude
     t0 = ccall("__w_clock")
-    s.run_file(f)
+    s.run_file(f, incremental)
     if only != nil && only > 0 && s.premise_retry.size > 0
       << "⋯ select " + s.premise_retry.keys.join(" ")
     dt = ccall("__w_clock") - t0

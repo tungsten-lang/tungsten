@@ -1,0 +1,53 @@
+-- Finite support and changes of index for real sums and limits.
+import limit_order
+
+@[auto] + sum_below.support.real (f : ℕ → ℝ) (m n : ℕ) (le : m ≤ n)
+    (off : ∀ i, m ≤ i → f i = 0) : sum_below n f = sum_below m f
+  have split : n = m+(n-m) := by omega
+  rw [split, sum_below.split.real]
+  have tail : sum_below (n-m) (fun j => f (m+j)) = 0
+    apply sum_below.eq_zero.real
+    intro j hj
+    exact off (m+j) (by omega)
+  rw [tail, add_zero.real]
+
+@[auto] + tends_to.eventually_equal (a b : ℕ → ℝ) (A : ℝ) (k : ℕ)
+    (ha : tends_to a A) (same : ∀ n, k ≤ n → b n = a n) : tends_to b A
+  unfold tends_to at ha ⊢
+  intro e pos
+  obtain ⟨i, near⟩ := ha e pos
+  use i+k
+  intro n hn
+  rw [same n (by omega)]
+  exact near n (by omega)
+
+@[auto] + tends_to.shift (a : ℕ → ℝ) (A : ℝ) (k : ℕ) (ha : tends_to a A) :
+    tends_to (fun n => a (n+k)) A
+  unfold tends_to at ha ⊢
+  intro e pos
+  obtain ⟨i,near⟩ := ha e pos
+  use i
+  intro n hn
+  exact near (n+k) (by omega)
+
+@[auto] + tends_to.partial_sum_support (f : ℕ → ℝ) (m : ℕ)
+    (off : ∀ i, m ≤ i → f i = 0) : tends_to (partial_sum f) (sum_below m f)
+  apply tends_to.eventually_equal (fun _ => sum_below m f) (partial_sum f) (sum_below m f) m
+  · exact tends_to.const _
+  · intro n le
+    unfold partial_sum
+    exact sum_below.support.real f m n le off
+
+-- Reverse a finite interval. Natural subtraction is exact on its support.
+@[auto] + sum_below.reverse.real (f : ℕ → ℝ) (n : ℕ) :
+    (∑ i < n, f (n-1-i)) = sum_below n f
+  induction n with k ih
+  · simp only [sum_below_zero]
+  · rw [succ_eq_add_one.nat, sum_range_succ'.real, sum_below_succ k f]
+    have tail : (∑ i < k, f (k+1-1-(i+1))) = ∑ i < k, f (k-1-i)
+      apply sum_below.congr
+      intro i hi
+      have idx : k+1-1-(i+1)=k-1-i := by omega
+      rw [idx]
+    have last : k+1-1-0=k := by omega
+    rw [tail, ih, last]

@@ -69,4 +69,17 @@ target = mk_app_raw(s.k.mk_const("beacon", ty_fun(ty_rat, ty_bool)), y)
 choices = s.selected_premises(Goal.new([["y", y]], [], target))
 if s.failures != before || choices.size != 1 || choices[0] != s.theorems["generic"]
   raise "the type index lost a generic lemma or selected the wrong domain"
+
+# The last argument alone cannot distinguish these rules. Index the
+# penultimate operand, retaining a wildcard for a bound first argument.
+s.run_source("opaque signal : ℕ → ℕ → Prop\n")
+i = 0
+while i < 66
+  s.run_source("+ signal_at_" + i.to_s + " (n : ℕ) (h : False) : signal " + i.to_s + " n := by contradiction\n")
+  i += 1
+s.run_source("+ signal_any (m n : ℕ) (h : False) : signal m n := by contradiction\n")
+target = mk_apps(s.k.mk_const("signal", ty_funs([ty_nat, ty_nat], ty_bool)), [mk_nat(41), x])
+choices = s.selected_premises(Goal.new([["x", x]], [], target))
+if s.failures != before || choices.size != 2 || !choices.include?(s.theorems["signal_any"]) || !choices.include?(s.theorems["signal_at_41"])
+  raise "binary predicate lookup dropped a match or retained incompatible first arguments"
 << "Premise selection passed"

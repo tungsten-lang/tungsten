@@ -59,14 +59,15 @@
         if !tm_closed_bound?(r) || !tm_closed_bound?(p)
           next
         rule = @search.rule("relation.unit_rank", [r, p])
-        if rule != nil && binop_opcode(rule.concl) == OP_IMP && tm_eq(rule.concl.a.b, th.concl)
+        check = rule == nil ? @search.rule("relation.steps_cost", [r, p, mk_nat(0)]) : rule
+        if check != nil && binop_opcode(check.concl) == OP_IMP && tm_eq(check.concl.a.b, th.concl)
           @units.push([r, p, th, rule])
     @units
 
   -> global_proof(r, goal)
     if goal.a.op == OP_EX
       units().each -> (entry)
-        if tm_eq(entry[0], r) && tm_eq(entry[3].concl.b, goal)
+        if entry[3] != nil && tm_eq(entry[0], r) && tm_eq(entry[3].concl.b, goal)
           return @k.mp(entry[3], entry[2])
     d = square(r)
     if d == nil
@@ -148,10 +149,33 @@
     units().each -> (entry)
       if tm_eq(entry[0], r)
         full = [r, entry[1], a[1], b[1], a[2], a[3]]
-        return @normal.use_rule("relation.steps_exact_length", full, [entry[2], a[4], b[4]])
+        same = @normal.use_rule("relation.steps_exact_length", full, [entry[2], a[4], b[4]])
+        if same != nil
+          return same
+        # Cancel the shared endpoints in the two checked cost identities.
+        costs = []
+        [a, b].each -> (path)
+          law = @normal.use_rule("relation.steps_cost", [r, entry[1], path[1]], [entry[2]])
+          cost = @search.apply_step(specialize(law, [path[2], path[3]]), path[4])
+          if cost == nil
+            return nil
+          costs.push(cost)
+        return @prover.auto_arithmetic_proof(@goal.with_concl(@k.eq_tm(a[1], b[1])), costs, [1])
     if d == nil
       return nil
-    @normal.use_rule("relation.diamond_paths_equal", args, [d, weak(r), a[4], b[4]])
+    evidence = weak(r)
+    same = @normal.use_rule("relation.diamond_paths_equal", args, [d, evidence, a[4], b[4]])
+    if same != nil || evidence == nil
+      return same
+    # The rank need not be named. Keep the chosen function local to the
+    # proof of equal length and discharge it with existential elimination.
+    rank = @normal.use_rule("relation.diamond_exact_rank", [r], [d, evidence])
+    if rank == nil || dest_unop_op(rank.concl, OP_EX) == nil || rank.concl.b.tag != :lam
+      return nil
+    pair = dest_lam_fresh(rank.concl.b, @goal.all_terms + rank.hyps + a[4].hyps + b[4].hyps)
+    full = [r, pair[0], a[1], b[1], a[2], a[3]]
+    proof = @normal.use_rule("relation.steps_exact_length", full, [@k.assume(pair[1]), a[4], b[4]])
+    proof == nil ? nil : @k.choose(pair[0], rank, proof)
 
   -> prefix(a, b, bound)
     d = square(a[0])

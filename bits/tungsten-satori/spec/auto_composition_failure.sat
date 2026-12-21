@@ -1,0 +1,10 @@
+import counted_paths
++ wrong_length (R : α → α → Prop) (x y z : α) (m n k l : ℕ)
+    (a : relation.steps R m x y) (b : relation.steps R n y z)
+    (e : k=l) (f : n+m+1=l) : relation.steps R k x z := by auto
+opaque seed : ℕ → Prop
+opaque grown : ℕ → Prop
++ cycle (n : ℕ) (a : ∀ i, seed i → grown i) (b : ∀ i, grown i → seed i) : grown n := by auto
++ missing (n : ℕ) (a : ∀ i, seed i → grown i) (b : ∀ i, 0 < i → seed i) : grown n := by auto
++ conditional_rewrite (f g : ℕ → ℕ) (n : ℕ) (q : ∀ i, 0 < i → f i = g i)
+    (h : seed (g n)) : seed (f n) := by auto

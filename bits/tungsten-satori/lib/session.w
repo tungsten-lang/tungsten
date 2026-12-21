@@ -11,8 +11,8 @@ SATC_LIB_FILES = [
   "proposition_table.w", "proposition_parity.w", "proposition_clauses.w", "proposition_implications.w",
   "predicate_logic.w", "relation_paths.w", "counted_paths.w", "ranking_run.w",
   "normalization_search.w", "descent_search.w", "ranking_search.w", "satbridge.w",
-  "transfer.w", "polynomial.w", "polynomial_sign.w", "semidefinite.w", "square_certificate.w", "residue_search.w", "tactics.w", "pattern.w",
-  "session.w", "satori.w", "find.w"
+  "transfer.w", "polynomial.w", "polynomial_sign.w", "semidefinite.w", "square_certificate.w", "residue_search.w", "auto_composition.w", "tactics.w", "pattern.w",
+  "incremental.w", "session.w", "satori.w", "find.w"
 ]
 
 -> satori_cache_dir
@@ -637,25 +637,28 @@ SATC_LIB_FILES = [
     head = head.a
   if head.tag != :const
     return ["*"]
-  arg = "*"
-  if term.tag == :app
-    t = term.b
-    while t.tag == :app
-      t = t.a
-    if t.tag == :const
-      arg = "c" + t.name
-    elsif t.tag == :lit
-      arg = "l" + t.h.to_s
-  prefix = head.name + "/"
+  # Index both trailing operands, e.g. the count and function in a
+  # finite sum. Polymorphic domains and pattern variables use wildcards.
   ty = head.ty.has_var ? "*" : head.ty.id.to_s
-  keys = [prefix + ty + "/" + arg]
+  keys = [head.name + "/" + ty]
+  if lookup && ty != "*"
+    keys.push(head.name + "/*")
+  i = 0
+  while i < 2
+    arg = "*"
+    if term.tag == :app
+      t = spine_head(term.b)
+      if t.tag == :const
+        arg = "c" + t.name
+      elsif t.tag == :lit
+        arg = "l" + t.h.to_s
+      term = term.a
+    concrete = keys.map -> (key) key + "/" + arg
+    if lookup && arg != "*"
+      concrete = concrete + keys.map(-> (key) key + "/*")
+    keys = concrete
+    i += 1
   if lookup
-    if arg != "*"
-      keys.push(prefix + ty + "/*")
-    if ty != "*"
-      keys.push(prefix + "*/" + arg)
-      if arg != "*"
-        keys.push(prefix + "*/*")
     keys.push("*")
   keys
 
@@ -834,12 +837,8 @@ SATC_LIB_FILES = [
             @premise_index[key] = []
           bucket = @premise_index[key]
           bucket.push(entry)
-          if key != th.concl.h && bucket.size > 64
-            if bucket.size == 65
-              @premise_patterns[key] = {}
-              bucket.each -> (item) index_premise_pattern(@premise_patterns[key], item)
-            else
-              index_premise_pattern(@premise_patterns[key], entry)
+          if @premise_patterns[key] != nil
+            index_premise_pattern(@premise_patterns[key], entry)
     @pending_premises = []
 
   -> index_premise_pattern(index, entry)
@@ -868,7 +867,7 @@ SATC_LIB_FILES = [
       @unknown_symbols[term.h].each -> (id, _) @premise_retry[id] = true
     nil
 
-  -> selected_premises(goal)
+  -> selected_premises(goal, directed = false)
     keys = []
     premise_symbols(goal.concl, keys, [96])
     if keys.size == 0
@@ -888,7 +887,13 @@ SATC_LIB_FILES = [
         weight = 1024 / bucket.size
         if weight < 1
           weight = 1
+        # Building argument and guard keys for every popular symbol on
+        # the first miss costs more than querying the few relevant ones.
         index = @premise_patterns[key]
+        if index == nil && bucket.size > 64
+          index = {}
+          bucket.each -> (entry) index_premise_pattern(index, entry)
+          @premise_patterns[key] = index
         if index != nil
           if patterns == nil
             patterns = premise_patterns(goal.concl, true)
@@ -900,6 +905,18 @@ SATC_LIB_FILES = [
           name = entry[0]
           if @theorems[name] == entry[1]
             if !scores.has_key?(name)
+              # Small buckets also benefit from guard ranking. Build the
+              # signatures lazily, only for declarations we actually visit.
+              if entry[3] == nil && bucket.size > 8
+                guards = []
+                premise_conclusion(entry[1].concl, guards)
+                entry[3] = guards.map -> (guard) premise_patterns(guard, false)[0]
+              if directed && index == nil
+                if patterns == nil
+                  patterns = premise_patterns(goal.concl, true)
+                pattern = premise_patterns(premise_conclusion(entry[1].concl), false)[0]
+                if !patterns.include?(pattern)
+                  next
               scores[name] = 0
               if entry[3] != nil && entry[3].size > 0 && goal.hyps.size > 0
                 if local_guards == nil
@@ -1048,12 +1065,21 @@ SATC_LIB_FILES = [
           return false
     true
 
-  -> run_file(path)
+  -> run_file(path, incremental = false)
     src = File.read(path)
     old_dir = @current_dir
     @current_dir = path_dirname(path)
-    run_source(src)
-    @current_dir = old_dir
+    cache = nil
+    if incremental && !@no_cache && !@k.audit && @only == nil && @failures == 0 && @mod_sigs["prelude"] != nil
+      cache = DeclarationCache.new(satc_mod_dir, path, src, satc_toolchain_sig(@root), @mod_sigs["prelude"])
+    begin
+      run_source(src, cache)
+      if cache != nil
+        if @failures == 0
+          cache.save
+        say("⋯ incremental " + cache.hits.to_s + " reused, " + cache.checked.to_s + " checked")
+    ensure
+      @current_dir = old_dir
 
   -> run_import(name)
     if @loaded.has_key?(name)
@@ -1422,21 +1448,23 @@ SATC_LIB_FILES = [
     @mod_sigs[mod_name] = mod_sig
     true
 
-  -> run_source(src)
+  -> run_source(src, cache = nil)
     cmds = parse_program(src)
     @stats["lines"] = @stats["lines"] + count_lines_fast(src)
     saved_scope = @elab.get_scope
     @elab.reset_file_scope
     begin
-      run_cmds(cmds)
+      run_cmds(cmds, cache)
     ensure
       @elab.set_scope(saved_scope)
 
-  -> run_cmds(cmds)
+  -> run_cmds(cmds, cache = nil)
     nc = cmds.size
     ci = 0
     while ci < nc
       c = cmds[ci]
+      if cache != nil && !cache.prepare(cmds, ci)
+        cache = nil
       cmds[ci] = nil
       @elab.reset_counter
       target = false
@@ -1448,8 +1476,15 @@ SATC_LIB_FILES = [
       if target
         << "⟦" + @only.to_s + "⟧"
       begin
-        exec(c)
+        exec(c, cache)
+        if cache != nil && c.kind != :theorem
+          sig = c.kind == :import ? @mod_sigs[c.name] : ""
+          if sig == nil || @failures > 0
+            cache = nil
+          else
+            cache.command(sig)
       rescue e
+        cache = nil
         @failures += 1
         if @rec != nil
           @rec.abort!
@@ -1470,7 +1505,7 @@ SATC_LIB_FILES = [
     if @rec != nil
       @rec.add_tactic(name, params, body)
 
-  -> exec(c)
+  -> exec(c, cache = nil)
     if c.text == "auto" && c.kind != :theorem
       raise "auto registration requires a proved theorem declaration"
     case c.kind
@@ -1553,7 +1588,7 @@ SATC_LIB_FILES = [
       previous = @certificates
       @certificates = ArithmeticCache.new
       begin
-        exec_theorem(c)
+        exec_theorem(c, cache)
       ensure
         @certificates = previous
     when :hash
@@ -2238,7 +2273,7 @@ SATC_LIB_FILES = [
     if !@prelude_mode && (!@quiet || @keep_messages)
       say("⚠ axiom " + c.name + " : " + tm_show(r[0]))
 
-  -> exec_theorem(c)
+  -> exec_theorem(c, cache = nil)
     @elab.begin_decl_shapes
     r = @elab.elab_prop(c.ty, c.binders, true)
     shape_register_thm(c, r[1])
@@ -2257,6 +2292,34 @@ SATC_LIB_FILES = [
         @stats["theorems"] = @stats["theorems"] + 1
         say("⋯ split " + @thm_index.to_s + " " + c.name + (c.text == "auto" ? " auto" : ""))
         return
+    if cache != nil
+      th = cache.lookup(@k, c, stmt, names)
+    if th == nil
+      th = check_proof(c, stmt, names)
+    if th.hyps.size > 0
+      raise "proof leaves assumptions: " + tm_show(th.hyps[0])
+    if !tm_eq(th.concl, stmt)
+      raise "proved statement differs from the claim"
+    if cache != nil
+      cache.record(th)
+    if c.text == "auto"
+      check_auto_rule(th)
+    add_theorem(c.name, th)
+    if c.text == "simp"
+      add_simp_thm(c.name, th)
+    if c.text == "auto"
+      register_auto_rule(c.name, th)
+    @stats["theorems"] = @stats["theorems"] + 1
+    if @rec != nil
+      @rec.thm_count = @rec.thm_count + 1
+    if !@quiet || @keep_messages
+      trust = ""
+      if th.tags.size > 0
+        trust = "   \[" + th.tags.join(", ") + "\]"
+      say("✓ " + c.name + " : " + tm_show(stmt) + trust)
+
+  -> check_proof(c, stmt, names)
+    th = nil
     if c.tactics != nil
       th = prove_with_tactics(stmt, names, c.tactics)
     elsif c.body != nil
@@ -2286,25 +2349,7 @@ SATC_LIB_FILES = [
           raise e2
     else
       raise "theorem without proof"
-    if th.hyps.size > 0
-      raise "proof leaves assumptions: " + tm_show(th.hyps[0])
-    if !tm_eq(th.concl, stmt)
-      raise "proved statement differs from the claim"
-    if c.text == "auto"
-      check_auto_rule(th)
-    add_theorem(c.name, th)
-    if c.text == "simp"
-      add_simp_thm(c.name, th)
-    if c.text == "auto"
-      register_auto_rule(c.name, th)
-    @stats["theorems"] = @stats["theorems"] + 1
-    if @rec != nil
-      @rec.thm_count = @rec.thm_count + 1
-    if !@quiet || @keep_messages
-      trust = ""
-      if th.tags.size > 0
-        trust = "   \[" + th.tags.join(", ") + "\]"
-      say("✓ " + c.name + " : " + tm_show(stmt) + trust)
+    th
 
   -> prove_with_tactics(stmt, names, tactics)
     p = Prover.new(self)

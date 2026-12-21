@@ -1,0 +1,12 @@
+import limit_support
++ crop (f : ℕ → ℝ) (m n : ℕ) (off : ∀ i, m ≤ i → f i = 0) :
+    sum_below (m+n) f = sum_below m f := by auto
++ eventually_fixed (a b : ℕ → ℝ) (k : ℕ) (A : ℝ)
+    (ha : tends_to a A) (e : ∀ n, k ≤ n → b n = a n) : tends_to b A := by auto
++ shifted (a : ℕ → ℝ) (k : ℕ) (A : ℝ) (ha : tends_to a A) :
+    tends_to (fun i => a (i+k)) A := by auto
++ short_series (f : ℕ → ℝ) (m : ℕ) (off : ∀ i, m ≤ i → f i = 0) :
+    tends_to (partial_sum f) (∑ j < m, f j) := by auto
++ shifted_series (f : ℕ → ℝ) (m k : ℕ) (off : ∀ i, m ≤ i → f i = 0) :
+    tends_to (fun i => partial_sum f (i+k)) (∑ j < m, f j) := by auto
++ reversed_sum (n : ℕ) (f : ℕ → ℝ) : (∑ i < n, f (n-1-i)) = ∑ j < n, f j := by auto

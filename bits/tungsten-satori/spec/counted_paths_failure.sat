@@ -37,3 +37,17 @@ import counted_paths
     relation.steps R m x z := by auto
 + exhausted (R : α → α → Prop) (x y z : α) (a : R x y) (b : R y x) :
     relation.steps R 1000000 x z := by auto
++ negative_small (R : α → α → Prop) (x y : α)
+    (a : R x y) (b : R y x) : relation.steps R 63 x x := by auto
+
++ negative_large (R : α → α → Prop) (x y : α)
+    (a : R x y) (b : R y x) : relation.steps R 65 x x := by auto
+
++ marker_dependency (R : ℕ → ℕ → Prop) (x y : ℕ) (a : relation.steps R 3 x y) :
+    ∃ u v, relation.steps R 1 x u ∧ relation.steps R u u v ∧ relation.steps R 1 v y := by auto
++ swapped_markers (R : α → α → Prop) (x y : α) (a : relation.steps R 3 x y) :
+    ∃ u v, relation.steps R 1 x u ∧ relation.steps R 1 v u ∧ relation.steps R 1 v y := by auto
++ wrong_period (R : α → α → Prop) (x y z w : α) (k : ℕ)
+    (a : R x y) (b : R y z) (c : R z y) (d : R y w) : relation.steps R (2*k+3) x w := by auto
++ wrong_exit (R : α → α → Prop) (x y : α) (a : R x y) (b : R y x) :
+    relation.steps R 1000001 x x := by auto

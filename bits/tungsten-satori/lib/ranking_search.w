@@ -107,7 +107,8 @@
     @normal = nil
     request = counted_request(@target)
     if request != nil
-      if @prover.auto_loaded_rule("relation.steps_concat") == nil || goal.hyps.size + hints.size > 128
+      if goal.hyps.size + hints.size > 128 || (@prover.auto_loaded_rule("relation.steps_concat") == nil &&
+          @prover.auto_loaded_rule("relation.steps_add") == nil)
         return nil
       proof = CountedPaths.new(self, @prover).prove(goal, hints, request, diagnose)
       return proof != nil && tm_eq(proof.concl, @target) ? proof : nil

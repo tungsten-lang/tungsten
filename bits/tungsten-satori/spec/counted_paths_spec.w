@@ -14,10 +14,12 @@ if s.failures != 0
 # Concatenation and splitting use steps_add. A rearrangement of the
 # length or the induction for an arbitrary repetition also uses ring.
 arith = ["relation.steps_concat", "relation.steps_split", "relation.path_take", "split_path",
-         "prefix_exists", "counted_right", "counted_alias"]
+         "prefix_exists", "counted_right", "counted_alias", "relation.path_prepend", "length_parameter",
+         "has_prefix", "cutoff", "prefix_then_anonymous", "insert_marker", "three_markers"]
 both = ["relation.steps_repeat", "two_edges", "combine", "revisit", "counted_million",
         "counted_iterate", "counted_distribute", "counted_cut", "counted_inside",
-        "counted_prefix", "counted_big"]
+        "counted_prefix", "counted_big", "symbolic_round_trip", "through_loop", "cycle_then_exit",
+        "two_markers", "long_odd", "interior_cycle", "very_long_exit"]
 ["prelude/counted_paths", "spec/counted_paths"].each -> (source)
   proof_source_blocks(root + source + ".sat").each -> (block)
     if !block[1][0].starts_with?("+ ")
@@ -43,7 +45,8 @@ if proof == nil || proof.tags.size != 1 || !proof.tags.include?("axiom:direct")
   raise "unused hints entered the proof"
 
 bad = parse_program(File.read(root + "spec/counted_paths_failure.sat"))
-models = ["too_short", "too_long", "odd_cycle", "reversed", "unequal_zero", "no_prefix", "wrong_endpoint"]
+models = ["too_short", "too_long", "odd_cycle", "reversed", "unequal_zero", "no_prefix", "wrong_endpoint",
+          "no_extension", "zero_only", "exhausted", "negative_small", "negative_large", "wrong_exit"]
 count = 0
 bad.each -> (cmd)
   if cmd.kind == :import
@@ -58,6 +61,8 @@ bad.each -> (cmd)
       msg.include?("counterexample:") != models.include?(cmd.name)
     raise "wrong result for " + cmd.name + " " + msg
   count += 1
-if count != 18
+  if cmd.name == "wrong_exit" && !msg.include?("steps(x, 1000001) = {y}")
+    raise "periodic frontier skipped the residual step"
+if count != 24
   raise "missing negative controls"
 << "Counted paths, witnesses, proof dependencies and negative controls passed"

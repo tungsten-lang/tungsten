@@ -76,3 +76,10 @@ import ranking
     have count : m * (k + 1) = m * k + m := by ring
     rw [count]
     exact relation.steps_concat R (m * k) m x x x ih loop
+
+-- The end of the suffix need not be a named state.
++ relation.path_prepend (R : α → α → Prop) (m n : ℕ) (x y : α)
+    (prefix : relation.steps R m x y) (tail : relation.has_path R n y) :
+    relation.has_path R (m+n) x
+  obtain ⟨z, last⟩ := relation.path_endpoint R n y tail
+  exact relation.steps_path R (m+n) x z (relation.steps_concat R m n x y z prefix last)

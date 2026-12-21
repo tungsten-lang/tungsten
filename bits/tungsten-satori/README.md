@@ -93,7 +93,20 @@ Run it from the Tungsten root (it needs the prelude and the SAT solver):
 bin/tungsten bits/tungsten-satori/bin/satori.w -- file.sat
 bits/tungsten-satori/bin/satori file.sat            # prebuilt release binary
 bits/tungsten-satori/bin/satori check -j 4 file.sat # split mode
+bits/tungsten-satori/bin/satori check --incremental file.sat
 ```
+
+For repeated edits, `--incremental` re-elaborates each top-level statement
+and reuses a checked proof when its source and preceding environment match.
+Changing a proof while preserving its statement and trust tags lets later
+proofs stay cached. Changing an import, definition, statement, or trust tag
+invalidates the following entries. Nested command groups end reuse for
+that file. The report counts the declarations processed by the cache.
+
+Like verified modules, these records live in the local trusted Satori cache.
+Use a private directory for `SATORI_CACHE_DIR`. Proofs with admissions or
+named axiom dependencies are always rechecked. Split mode, `--audit`, and
+`--no-cache` bypass declaration reuse.
 
 Search the library before choosing an import. For example, this finds the
 rational finite-sum interchange theorem in `arith`:
@@ -181,6 +194,24 @@ bypassing the module cache. For example, a proof using `exp_add` reports
 `foundation:exp_add`. Natural-number commutativity, associativity and both
 distributivity laws now use `oracle:ring`. The ordinary trust tags used for
 automation stay the same in audit mode.
+
+### Measuring proof reconstruction
+
+Run the [reconstruction benchmark](benchmarks/reconstruct.w) from the checkout
+root with a release build.
+
+```sh
+bin/tungsten -o /tmp/satori-reconstruct --release --no-lto bits/tungsten-satori/benchmarks/reconstruct.w
+/usr/bin/time -l /tmp/satori-reconstruct  # macOS, including peak resident memory
+```
+
+The benchmark tries `auto` before loading the original proof of each of
+18 prelude theorems and six Lean-derived cases. It then checks the original
+declaration to preserve the context for later proofs. Four invalid controls
+must stay open. Each timed attempt includes proof search and kernel checking.
+The source-size metric counts tactic tokens saved by replacing a script
+with `auto`. Compare the same open goals across builds as well as the
+overall failure percentile, since solving a slow case changes the sample.
 
 ## Declarations
 
@@ -1023,12 +1054,22 @@ Each search state records the endpoint and the accumulated length.
 The search compares sums and products of natural lengths in polynomial
 normal form. It replays the chosen route using the prelude lemmas and
 checks any change of length with `ring`. A loop can be repeated using
-`relation.steps_repeat` without enumerating the repetitions.
+`relation.steps_repeat` without enumerating the repetitions. A second
+search tries a prefix, a fixed-length cycle, and an exit on graphs with
+at most 64 edge facts. For example, edges from `x` to `y` and back prove
+`relation.steps R (2*k+1) x y`. The solver checks that the remaining length
+is a natural multiple of the cycle length. It can also construct up to
+eight consecutive split points and prepend a counted segment to a path
+whose endpoint is unknown.
 
 `reachable R x y` gives `∃ n, relation.steps R n x y`. A specific length
 requires more evidence. For a graph of plain edge assumptions on free
 states, a failed search can print the states reachable in exactly the
-requested number of steps. See the [examples](spec/counted_paths.sat)
+requested number of steps. Repeated sets of reachable states let the
+diagnostic skip whole periods. It gives up after 256 distinct sets.
+With symbolic lengths it can also try a one-state graph with no edges,
+checking every length constraint before reporting a counterexample.
+See the [examples](spec/counted_paths.sat)
 and [negative controls](spec/counted_paths_failure.sat).
 
 ### Random descent and exact path lengths
@@ -1571,12 +1612,21 @@ and `calc` retain their existing proof blocks.
   distinctive constant with the goal. Rare constants rank higher, and symbols
   from local hypotheses help choose between candidates. For constants shared by
   more than 64 lemmas, Satori also indexes the conclusion by type and argument
-  shape. It includes generic patterns and gives priority to guards that match
+  shape, checking both trailing operands. It builds these additional
+  indexes on demand. It includes generic patterns and favors guards that match
   local hypotheses. Satori instantiates each lemma and proves its premises.
   For example, after `import arith`,
   `+ parity (n : ℤ) : even n ∨ odd n := by auto` finds the library's parity
   theorem. The [premise selection example](examples/premise_selection.sat)
   also uses an ordinary user lemma proved by induction.
+
+  A bounded follow-up search combines local equalities in either direction,
+  quantified rewrites, arithmetic, path search and further lemma applications.
+  For example, `k = m+n` lets the solver combine paths of lengths `m` and `n`
+  to prove a path of length `k`. The search has four levels and 48 units of
+  work. It remembers repeated goals only within a fixed context and replays
+  successful steps through kernel rules. See the [composition examples](spec/auto_composition.sat).
+
   When the goal leaves theorem arguments open, `apply` and `auto` can infer
   them from matching local hypotheses, including separate relational premises that
   each determine a different witness. For example, a pointwise inequality
@@ -2675,6 +2725,11 @@ Optional:
   same limit. Both rules also accept bounds on a tail via
   `tends_to.le_of_eventual_le` and `tends_to.squeeze_eventually`.
   [Examples](spec/limit_order.sat) include weighted bounds and partial sums.
+* `import limit_support` adds rules for reversing a finite sum, dropping
+  a zero tail, shifting a convergent sequence and transferring a limit
+  across eventual equality. Given `off : ∀ i, m ≤ i → f i = 0`, `auto`
+  proves `tends_to (partial_sum f) (∑ j < m, f j)`.
+  [Examples](spec/limit_support.sat) include a shifted partial sum.
 * `import finite_bounds` gives a uniform strict lower margin on finite intervals.
   An eventual bound above the same floor extends the margin to the whole sequence
   from the starting index. [Examples](spec/finite_bounds.sat)

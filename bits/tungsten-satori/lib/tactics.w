@@ -9163,6 +9163,11 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
   # Expose both directions of a quantified/conditional iff, retaining every
   # binder and guard. These are derived implications, not a rewrite oracle.
   -> auto_hint_rules(goal, hint)
+    # A scalar comparison cannot turn into an iff by beta reduction.
+    # Avoid opening and rebuilding its entire telescope during indexing.
+    raw = auto_rule_comparison(hint.concl)
+    if raw != nil && numeric_type?(type_of(raw.a.b))
+      return [hint]
     th = @d.beta_norm_thm(hint)
     steps = []
     while true
@@ -11974,7 +11979,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
 
   # Candidate premises are solved in detached
   # proof states; a failed candidate cannot refine or solve the caller's goal.
-  -> auto_hint_proof(goal, candidates, hints, budget, seen)
+  -> auto_hint_proof(goal, candidates, hints, budget, seen, pending = nil)
     if budget[0] <= 0
       return nil
     seen.each -> (previous)
@@ -11993,6 +11998,10 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
         while i >= first
           pointwise = mk_lam(goal.fixes[i][1], pointwise)
           i -= 1
+    # Sibling rules share this exact context, hints, ancestor goals and a
+    # decreasing budget. Avoid repeating a failed guard search. A fresh
+    # binder can change the rule path, so leave those searches independent.
+    misses = nil
     candidates.each -> (hint)
       repeated = false
       if pointwise != nil
@@ -12001,18 +12010,33 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       if !repeated && budget[0] > 0
         budget[0] -= 1
         begin
+          if pending != nil
+            pending.push([hint, nil])
           applied = instantiate_to(goal, hint, [], goal.concl, true, hints, true)
+          if pending != nil
+            pending.last[1] = applied
           result = applied[0]
           applied[1].each -> (premise)
             normalized = @d.beta_norm_term(premise)
             if tm_eq(normalized, goal.concl) || seen.any?(-> (previous) tm_eq(previous, normalized))
               fail("auto: cyclic rule premise")
+            if misses != nil && misses[normalized.h] != nil && misses[normalized.h].any?(-> (old) tm_eq(old, normalized))
+              fail("auto: repeated open premise")
             sub = Prover.new(@session, application_conversions)
             sub.registered_search = @registered_search
             sub.auto_rule_path = @auto_rule_path + [[hint.concl, pointwise, goal.fixes.size]]
             ref = GoalRef.new(goal.with_concl(normalized), nil, 0)
             sub.goals = [ref]
-            sub.tac_auto(ref, 3, hints, budget, seen + [goal.concl])
+            begin
+              sub.tac_auto(ref, 3, hints, budget, seen + [goal.concl])
+            rescue open_guard
+              if pointwise == nil && (normalized.search_ops & TERM_LAMBDA) == 0 && candidates.size > 1
+                if misses == nil
+                  misses = {}
+                if misses[normalized.h] == nil
+                  misses[normalized.h] = []
+                misses[normalized.h].push(normalized)
+              raise open_guard
             if ref.thm == nil || sub.goals.size != 0
               fail("auto: a lemma premise remains open")
             proof = sub.fit(ref, ref.thm)
@@ -13181,6 +13205,11 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       th = RelationPaths.new(self).prove(g.goal, hints)
       if th != nil
         return close(g, fit(g, th))
+    if seen.empty?() && target.tag == :app && target.b.tag == :lit && spine_head(target).op == OP_NONE &&
+        !@session.auto_rules.empty?() && !g.goal.hyps.empty?()
+      th = AutoComposition.new(self, g.goal, hints).numeric_result
+      if th != nil
+        return close(g, fit(g, th))
     if seen.empty?() && predicate_goal?(g.goal, hints)
       predicates = PredicateLogic.new(self)
       th = predicates.prove(g.goal, hints, root)
@@ -13530,10 +13559,14 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       proof = @session.exact_premise(g.goal.concl)
       if proof != nil
         return close(g, proof)
-      proof = auto_hint_proof(g.goal, @session.selected_premises(g.goal), hints, [16, 2], [])
+      pending = []
+      proof = auto_hint_proof(g.goal, @session.selected_premises(g.goal), hints, [16, 2], [], pending)
       if proof != nil
         return close(g, fit(g, proof))
       proof = auto_predicate_transfer(g.goal, hints)
+      if proof != nil
+        return close(g, fit(g, proof))
+      proof = AutoComposition.new(self, g.goal, hints).prove(pending)
       if proof != nil
         return close(g, fit(g, proof))
     fail("auto failed")

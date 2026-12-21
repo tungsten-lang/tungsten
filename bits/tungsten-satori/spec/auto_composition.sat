@@ -1,0 +1,30 @@
+import counted_paths
+
+-- The length is hidden behind two equalities, in opposite orientations.
++ path_alias (R : α → α → Prop) (x y z : α) (m n k l : ℕ)
+    (a : relation.steps R m x y) (b : relation.steps R n y z)
+    (e : k=l) (f : n+m=l) : relation.steps R k x z := by auto
+
+-- A checked path can itself supply a premise of another rule.
+opaque arrives : ℕ → Prop
++ bridge (R : α → α → Prop) (x y z : α) (m n k : ℕ)
+    (a : relation.steps R m x y) (b : relation.steps R n y z) (e : k=m+n)
+    (f : ∀ j, relation.steps R j x z → j ≤ k+1 → arrives j) : arrives k := by auto
+
+-- The final predicate requires two independently proved induction lemmas.
+opaque seed : ℕ → Prop
+opaque grown : ℕ → Prop
+
++ seed_all (n : ℕ) (h : seed 0) (s : ∀ i, seed i → seed (succ i)) : seed n
+  induction n with i ih
+  · exact h
+  · exact s i ih
+
++ grown_all (n : ℕ) (h : seed n) (s : ∀ i, seed i → grown i) : grown n := s n h
+
++ harvest (a b : ℕ) (base : seed 0) (step : ∀ i, seed i → seed (succ i))
+    (f : ∀ i, seed i → grown i) : grown (a+b) := by auto
+
++ nested_rewrite (R : α → α → Prop) (x y z : α) (f g : ℕ → ℕ) (m n k : ℕ)
+    (a : relation.steps R m x y) (b : relation.steps R n y z)
+    (e : ∀ i, f i = g i) (q : g k = m+n) : relation.steps R (f k) x z := by auto

@@ -1,0 +1,8 @@
+import limit_support
++ lost_term (f : ℕ → ℝ) (m n : ℕ) (off : ∀ i, m < i → f i = 0) :
+    sum_below (m+n) f = sum_below m f := by auto
++ early_agreement (a b : ℕ → ℝ) (k : ℕ) (A : ℝ)
+    (ha : tends_to a A) (e : ∀ n, n ≤ k → b n = a n) : tends_to b A := by auto
++ wrong_limit (f : ℕ → ℝ) (m : ℕ) (off : ∀ i, m ≤ i → f i = 0) :
+    tends_to (partial_sum f) (∑ j < m+1, f (j+1)) := by auto
++ reverse_off_by_one (n : ℕ) (f : ℕ → ℝ) : (∑ i < n, f (n-i)) = ∑ j < n, f j := by auto

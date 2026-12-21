@@ -18,13 +18,38 @@
       return [path[0], path[1], t.b, nil]
     return counted_steps(t)
   body = t.b.b
-  if binop_opcode(body) == OP_AND
-    a = counted_steps(body.a.b)
-    b = counted_steps(body.b)
-    if a != nil && b != nil && counted_slot?(a[3]) && counted_slot?(b[2]) &&
-        tm_eq(a[0], b[0]) && tm_closed_bound?(body.a.b.a) && tm_closed_bound?(body.b.a.a) && tm_closed_bound?(b[3])
-      return [a[0], a[1], a[2], b[3], b[1]]
-    return nil
+  # In a chain of cuts the first binder is the outermost one. Neither
+  # the relation nor any segment length may depend on a chosen vertex.
+  if binop_opcode(body) == OP_AND || dest_unop_op(body, OP_EX) != nil
+    cuts = 1
+    while dest_unop_op(body, OP_EX) != nil && body.b.tag == :lam && cuts < 8
+      cuts += 1
+      body = body.b.b
+    request = nil
+    while cuts > 0
+      if binop_opcode(body) != OP_AND
+        return nil
+      segment = counted_steps(body.a.b)
+      if segment == nil || !tm_closed_bound?(body.a.b.a.a) ||
+          segment[3].tag != :bnd || segment[3].idx != cuts - 1
+        return nil
+      if request == nil
+        if !tm_closed_bound?(segment[2])
+          return nil
+        request = [segment[0], segment[1], segment[2], nil]
+      else
+        if segment[2].tag != :bnd || segment[2].idx != cuts || !tm_eq(segment[0], request[0])
+          return nil
+        request.push(segment[1])
+      body = body.b
+      cuts -= 1
+    last = counted_steps(body)
+    if last == nil || !counted_slot?(last[2]) || !tm_eq(request[0], last[0]) ||
+        !tm_closed_bound?(body.a.a) || !tm_closed_bound?(last[3])
+      return nil
+    request[3] = last[3]
+    request.push(last[1])
+    return request
   path = counted_steps(body)
   if path != nil && counted_slot?(path[3]) && tm_closed_bound?(body.a)
     return [path[0], path[1], path[2], nil]
@@ -163,12 +188,12 @@
       i += 1
     nil
 
-  -> replay(steps)
+  -> replay(steps, start, finish)
     path = nil
-    x = @start
+    x = start
     steps.each_with_index -> (th, i)
       p = th.concl
-      y = i + 1 == steps.size && @finish != nil ? @finish : p.b
+      y = i + 1 == steps.size && finish != nil ? finish : p.b
       step = @graph.transport(th, x, y, p.a.a)
       if step == nil
         return nil
@@ -179,9 +204,18 @@
       if path == nil
         path = step
       else
-        args = [@rel, path.concl.a.a.b, step.concl.a.a.b, @start, x, y]
+        args = [@rel, path.concl.a.a.b, step.concl.a.a.b, start, x, y]
         join = @search.rule("relation.steps_concat", args)
-        path = @search.apply_step(@search.apply_step(join, path), step)
+        if join == nil
+          # The equivalence is available even while checking the module
+          # that derives the convenience lemmas for joins and cuts.
+          law = @search.rule("relation.steps_add", [@rel, args[1], args[2], start, y])
+          if law == nil || binop_opcode(law.concl) != OP_EQ
+            return nil
+          via = @k.exists_intro(law.concl.b, x, @k.conj(path, step))
+          path = @k.eq_mp(@k.sym(law), via)
+        else
+          path = @search.apply_step(@search.apply_step(join, path), step)
         if path == nil || counted_steps(path.concl) == nil
           return nil
       x = y
@@ -189,8 +223,101 @@
       path = @search.rule("relation.steps_empty", [@rel, x])
       if path == nil || counted_steps(path.concl) == nil
         return nil
-      if @finish != nil
-        path = @graph.transport(path, x, @finish, path.concl.a.a)
+      if finish != nil
+        path = @graph.transport(path, x, finish, path.concl.a.a)
+    path
+
+  -> reify(poly)
+    atoms = {}
+    @ctx.atoms.each -> (key, bucket)
+      bucket.each -> (entry) atoms[entry[1]] = entry[0]
+    begin
+      polynomial_coefficients(@k, ty_nat, @ctx, poly, atoms, nil, nil, 0)[1][0]
+    rescue large
+      nil
+
+  -> route_cost(steps)
+    total = {}
+    steps.each -> (th)
+      p = th.concl
+      weight = tm_eq(p.a.a, @rel) ? poly_const(Q_ONE) : cost(p.a.a.b)
+      if weight == nil
+        return nil
+      total = poly_add(total, weight)
+    total
+
+  # Try a prefix, a nonempty cycle, and an exit. Solve the remaining
+  # cost coefficient by coefficient. Recheck divisibility by reifying a
+  # natural repetition count and replaying steps_repeat and ring_eq.
+  -> periodic_path()
+    if @edges.size > 64 || @finish == nil
+      return nil
+    @graph.index_edges(@edges)
+    src = @graph.vertex(@start)
+    dst = @graph.vertex(@finish)
+    seen = {}
+    @edges.each -> (th)
+      pivot = th.concl.a.b
+      v = @graph.vertex(pivot)
+      if seen.has_key?(v)
+        next
+      seen[v] = true
+      cycle = @graph.path(v, v)
+      if cycle == nil
+        next
+      period = route_cost(cycle)
+      if period == nil || period.size != 1 || period[0] == nil || period[0][0] <= 0
+        next
+      before = src == v ? [] : @graph.path(src, v)
+      after = dst == v ? [] : @graph.path(v, dst)
+      if before == nil || after == nil
+        next
+      fixed = route_cost(before + after)
+      if fixed == nil || !within(fixed, @want)
+        next
+      remaining = poly_add(@want, poly_scale(fixed, Q_NEG_ONE))
+      times = reify(poly_scale(remaining, [1, period[0][0]]))
+      if times == nil
+        next
+      # RelationPaths returns the predecessor chain in reverse order.
+      lap = replay(cycle.reverse, pivot, pivot)
+      if lap == nil
+        next
+      rule = @search.rule("relation.steps_repeat", [@rel, lap.concl.a.a.b, times, pivot])
+      repeated = @search.apply_step(rule, lap)
+      if repeated != nil && counted_steps(repeated.concl) != nil
+        return replay(before.reverse + [repeated] + after.reverse, @start, @finish)
+    nil
+
+  # Split off successive prefixes. Introduce all the chosen vertices in
+  # the requested order before eliminating any of the split hypotheses.
+  -> split_path(path, goal, lengths, totals)
+    ex = goal.concl
+    avoid = goal.all_terms + path.hyps
+    opened = []
+    i = 0
+    while i + 1 < lengths.size
+      args = [@rel, lengths[i], totals[i + 1], path.concl.a.b, @finish]
+      split = @search.apply_step(@search.rule("relation.steps_split", args), path)
+      if split == nil
+        law = @search.rule("relation.steps_add", args)
+        if law != nil && binop_opcode(law.concl) == OP_EQ && tm_eq(law.concl.a.b, path.concl)
+          split = @k.eq_mp(law, path)
+      if split == nil || dest_unop_op(split.concl, OP_EX) == nil || split.concl.b.tag != :lam
+        return nil
+      pair = dest_lam_fresh(split.concl.b, avoid)
+      if binop_opcode(pair[1]) != OP_AND
+        return nil
+      v = pair[0]
+      avoid.push(v)
+      fact = @k.assume(pair[1])
+      opened.push([split, v, ex, @k.conj1(fact)])
+      path = @k.conj2(fact)
+      ex = tm_instantiate(ex.b.b, v, 0)
+      i += 1
+    opened.reverse.each -> (entry) path = @k.conj(entry[3], path)
+    opened.reverse.each -> (entry) path = @k.exists_intro(entry[2], entry[1], path)
+    opened.reverse.each -> (entry) path = @k.choose(entry[1], entry[0], path)
     path
 
   # A longer path supplies a prefix even if its internal vertices
@@ -208,12 +335,8 @@
     take = nil
     needed = @length
     if !rest.empty?()
-      atoms = {}
-      @ctx.atoms.each -> (key, bucket)
-        bucket.each -> (entry) atoms[entry[1]] = entry[0]
-      begin
-        unused = polynomial_coefficients(@k, ty_nat, @ctx, rest, atoms, nil, nil, 0)[1][0]
-      rescue large
+      unused = reify(rest)
+      if unused == nil
         return nil
       take = @search.rule("relation.path_take", [@rel, @length, unused, @start])
       if take == nil
@@ -224,11 +347,63 @@
       proof = @k.eq_mp(@k.mk_comb(eq, @k.refl(@start)), proof)
     take == nil ? proof : @search.apply_step(take, proof)
 
+  # An empty graph on one state satisfies every zero-length path.
+  # Try that interpretation before spending the general search budget
+  # on a missing edge. Require an exact value for every assumption.
+  -> model_count(t, values)
+    if t.tag == :lit
+      return t.val
+    if t.tag == :var
+      if !values.has_key?(t.name)
+        values[t.name] = 1
+      return values[t.name]
+    op = binop_opcode(t)
+    if op != OP_ADD && op != OP_MUL
+      return nil
+    a = model_count(t.a.b, values)
+    b = model_count(t.b, values)
+    if a == nil || b == nil
+      return nil
+    op == OP_ADD ? zadd(a, b) : zmul(a, b)
+
+  -> empty_model(goal)
+    values = {}
+    tests = []
+    paths = 0
+    goal.hyps.each -> (h)
+      t = h[1]
+      path = counted_steps(t)
+      if path != nil && tm_eq(path[0], @rel)
+        if path[1].tag == :var
+          values[path[1].name] = 0
+        elsif !tm_eq(path[1], mk_nat(0))
+          return
+        paths += 1
+      elsif binop_opcode(t) == OP_EQ && ty_eq(type_of(t.b), ty_nat) && @prover.auto_small_term?(t, [64])
+        tests.push(t)
+      else
+        return
+    if paths == 0
+      return
+    n = model_count(@length, values)
+    if n == nil || n == 0
+      return
+    tests.each -> (test)
+      a = model_count(test.a.b, values)
+      b = model_count(test.b, values)
+      if a == nil || b == nil || a != b
+        return
+    assignments = values.keys.sort.map -> (name) name + "=" + values[name].to_s
+    @prover.fail("auto failed\n  counterexample: " + @rel.name + " = {}, one state, " +
+      (assignments + ["requested length " + n.to_s]).join(", "))
+
   # For free states and positive edge assumptions the literal graph
   # itself is a model. Check the exact frontier independently of search.
   -> counterexample(goal)
-    if @rel.tag != :var || @start.tag != :var || @start.ty.tag != :v || @length.tag != :lit ||
-        @length.val > 64 || (@finish != nil && @finish.tag != :var)
+    if @rel.tag != :var || @start.tag != :var || @start.ty.tag != :v || (@finish != nil && @finish.tag != :var)
+      return
+    empty_model(goal)
+    if @length.tag != :lit
       return
     edges = []
     goal.hyps.each -> (h)
@@ -238,7 +413,20 @@
       edges.push([p.a.b.name, p.b.name])
     front = {@start.name => true}
     i = 0
+    seen = {}
     while i < @length.val
+      # Equal frontiers have identical successors. Skip only whole periods,
+      # and decline diagnosis if the finite model has too many distinct sets.
+      key = front.keys.sort.join(",")
+      if seen.has_key?(key)
+        remaining = (@length.val - i) % (i - seen[key])
+        i = @length.val - remaining
+        if remaining == 0
+          break
+      elsif seen.size >= 256
+        return
+      else
+        seen[key] = i
       later = {}
       edges.each -> (e)
         if front.has_key?(e[0])
@@ -268,12 +456,16 @@
       sub = Goal.new(goal.fixes, goal.hyps, reach)
       proof = @graph.prove(sub, hints)
       return proof == nil ? nil : @search.apply_step(intro, proof)
-    split = nil
-    if request.size == 5
-      split = @search.rule("relation.steps_split", [@rel, @length, request[4], @start, @finish])
-      if split == nil
-        return nil
-      @length = @search.binary("+", @length, request[4])
+    lengths = [@length]
+    totals = nil
+    if request.size > 4
+      lengths = lengths + arr_sub(request, 4, request.size - 4)
+      totals = lengths + []
+      i = totals.size - 2
+      while i >= 0
+        totals[i] = @search.binary("+", lengths[i], totals[i + 1])
+        i -= 1
+      @length = totals[0]
     @want = cost(@length)
     if @want == nil
       return nil
@@ -284,14 +476,17 @@
     hints.each -> (th) collect(th)
     @graph.register(@start, @finish == nil ? @start : @finish, @edges, @eqs)
     steps = route()
-    if steps == nil
-      if diagnose && hints.empty?()
+    path = steps == nil ? periodic_path() : replay(steps, @start, @finish)
+    if path == nil
+      if diagnose && hints.empty?() && totals == nil
         counterexample(goal)
       return nil
-    path = replay(steps)
-    if path == nil
-      return nil
     if @finish == nil
+      if tm_eq(path.concl.a.a.b, @length) && goal.concl.a.op != OP_EX
+        unfolded = @prover.proof_head_conv(goal.concl, ["∃"], 1)
+        if unfolded != nil
+          endpoint = @k.exists_intro(unfolded.concl.b, path.concl.b, path)
+          return @k.eq_mp(@k.sym(unfolded), endpoint)
       proof = prefix(path)
       if proof != nil && goal.concl.a.op == OP_EX
         return @search.apply_step(@search.rule("relation.path_endpoint", [@rel, @length, @start]), proof)
@@ -306,4 +501,4 @@
       same = @k.mk_comb(@k.refl(p.a.a.a), @k.ring_eq(p.a.a.b, @length))
       eq = @k.mk_comb(@k.mk_comb(same, @k.refl(@start)), @k.refl(@finish))
       path = @k.eq_mp(eq, path)
-    split == nil ? path : @search.apply_step(split, path)
+    totals == nil ? path : split_path(path, goal, lengths, totals)

@@ -80,8 +80,11 @@
 
   -> index(start, finish)
     register(start, finish, @edges, @equalities)
+    index_edges(@edges)
+
+  -> index_edges(edges)
     @adj = {}
-    @edges.each -> (th)
+    edges.each -> (th)
       key = vertex(th.concl.a.b)
       if @adj[key] == nil
         @adj[key] = []

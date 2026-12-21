@@ -43,3 +43,46 @@ import counted_paths
 + counted_start (R : α → α → Prop) (x : α) : ∃ y, relation.steps R 0 x y := by auto
 + counted_unknown (R : α → α → Prop) (x y z : α) (n : ℕ)
     (a : relation.steps R n x y) (b : R y z) : ∃ m, relation.steps R m x z := by auto
+
++ symbolic_round_trip (R : α → α → Prop) (x y : α) (k : ℕ)
+    (a : R x y) (b : R y x) : relation.steps R (2*k) x x := by auto
+
++ through_loop (R : α → α → Prop) (x y z : α) (k : ℕ)
+    (a : R x y) (b : R y y) (c : R y z) : relation.steps R (k+2) x z := by auto
+
++ cycle_then_exit (R : α → α → Prop) (x y : α) (k : ℕ)
+    (a : R x y) (b : R y x) : relation.steps R (2*k+1) x y := by auto
+
++ length_parameter (R : α → α → Prop) (x y z : α) (m n k : ℕ)
+    (a : relation.steps R m x y) (b : relation.steps R n y z) (e : k=m+n) :
+    relation.steps R k x z := by auto
+
++ has_prefix (R : α → α → Prop) (x : α) (m n : ℕ)
+    (a : relation.has_path R n x) (e : m ≤ n) : relation.has_path R m x := by auto
+
++ cutoff (R : α → α → Prop) (x y : α) (m n : ℕ)
+    (a : relation.steps R n x y) (e : m ≤ n) : ∃ z, relation.steps R m x z := by auto
+
++ prefix_then_anonymous (R : α → α → Prop) (x y : α) (m n : ℕ)
+    (a : relation.steps R m x y) (b : relation.has_path R n y) :
+    relation.has_path R (m+n) x := by auto
+
++ insert_marker (R : α → α → Prop) (x y : α) (m n : ℕ)
+    (a : relation.steps R (m+n) x y) : ∃ z, relation.steps R m x z ∧ relation.steps R n z y := by auto
+
++ two_markers (R : α → α → Prop) (x y : α) (m n k : ℕ)
+    (a : relation.steps R (m+n+k) x y) :
+    ∃ z w, relation.steps R m x z ∧ relation.steps R n z w ∧ relation.steps R k w y := by auto
+
++ long_odd (R : α → α → Prop) (x y : α)
+    (a : R x y) (b : R y x) : relation.steps R 129 x y := by auto
+
++ three_markers (R : α → α → Prop) (x y : α) (i j k l : ℕ)
+    (a : relation.steps R (i+(j+(k+l))) x y) :
+    ∃ u v w, relation.steps R i x u ∧ relation.steps R j u v ∧
+      relation.steps R k v w ∧ relation.steps R l w y := by auto
++ interior_cycle (R : α → α → Prop) (x y z w : α) (k : ℕ)
+    (a : R x y) (b : R y z) (c : R z y) (d : R y w) :
+    relation.steps R (2*k+2) x w := by auto
++ very_long_exit (R : α → α → Prop) (x y z : α)
+    (a : R x y) (b : R y x) (c : R x z) : relation.steps R 1000001 x z := by auto

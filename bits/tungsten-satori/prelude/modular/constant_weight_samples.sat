@@ -1,0 +1,40 @@
+-- Start from any normalized rule. Symmetrizing a rule preserves the
+-- total weight, even if the number of sample points tends to infinity.
+import modular.positive_unitary_samples
+
+-> AmpRule.total (S : AmpRule α) : ℂ := csum S.size S.weight
+
++ AmpRule.half.total (S : AmpRule α) (F : α → α) :
+    (S.half F).total=S.total
+  have h : complex.add (complex.of_real (1/2)) (complex.of_real (1/2))=complex.one
+    rw [←complex.of_real_add]; norm_num
+  unfold AmpRule.total; rw [AmpRule.half.size,AmpRule.half.weight,csum.split_add]
+  have e : ∀ i<S.size, S.size+i-S.size=i := by intro i hi; omega
+  have a : csum S.size (fun i => complex.mul (complex.of_real (1/2)) (S.weight (if i<S.size then i else i-S.size)))=
+      complex.mul (complex.of_real (1/2)) (csum S.size S.weight)
+    rw [←csum.scale_left]; apply csum.congr; intro i hi; rw [if_pos hi]
+  rw [a]
+  have b : csum S.size (fun i => complex.mul (complex.of_real (1/2)) (S.weight (if S.size+i<S.size then S.size+i else S.size+i-S.size)))=
+      complex.mul (complex.of_real (1/2)) (csum S.size S.weight)
+    rw [←csum.scale_left]; apply csum.congr; intro i hi
+    have neg : ¬S.size+i<S.size := by omega
+    rw [if_neg neg,e i hi]
+  rw [b,←complex.right_distrib,h,complex.one_mul]
+
++ AmpRule.averages.fixed_total (n m : ℕ) (X : α → ℕ → ℂ) (D : α → Prop) (R : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (unit : ∀ U, cmat.is_unitary n cmat.id U → cmat.is_unitary m cmat.id (R U))
+    (A : AmpRule α) (ok : A.normalized m X D)
+    (turn : ∀ U, cmat.is_unitary n cmat.id U → ∃ F : α → α,
+      (∀ y, D y → D (F y)) ∧ (∀ y, D y → ∀ i<m, X (F y) i=cmat.apply m (R U) (X y) i)) :
+    ∃ S : ℕ → AmpRule α,
+      (∀ t, (S t).positive D) ∧
+      (∀ U, cmat.is_unitary n cmat.id U → amp.invariant m (fun t => (S t).size) (fun t => (S t).weight) (fun t l => X ((S t).point l)) (R U)) ∧
+      ctends_to (fun t => amp.power m (S t).size (S t).weight (fun l => X ((S t).point l))) (complex.of_real (m : ℝ)) ∧
+      ∀ t, (S t).total=A.total
+  have stable : ∀ U, cmat.is_unitary n cmat.id U → ∃ F : α → α,
+      (∀ y, D y → D (F y)) ∧ (∀ y, D y → ∀ i<m, X (F y) i=cmat.apply m (R U) (X y) i) ∧
+      (∀ t : ℕ, ∀ T, AmpRule.normalized T m X D → T.total=A.total → (T.half F).total=A.total)
+    intro U hu; obtain ⟨F,p,q⟩ := turn U hu
+    refine ⟨F,p,q,?_⟩; intro t T h v; rw [AmpRule.half.total,v]
+  obtain ⟨L,g,rot,pow⟩ := AmpRule.averages n m X D R unit (fun _ S => S.total=A.total) (fun t => ⟨A,ok,by rfl⟩) stable
+  exact ⟨L,fun t => (g t).1,rot,pow,fun t => (g t).2⟩

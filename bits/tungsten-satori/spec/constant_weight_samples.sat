@@ -1,0 +1,4 @@
+import modular.constant_weight_samples
+
+#axioms AmpRule.half.total
+#axioms AmpRule.averages.fixed_total

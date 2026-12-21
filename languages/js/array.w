@@ -214,8 +214,12 @@ ARRAY_GAP = 16777216
   sparse = (flags & JS_AF_SPARSE) != 0
   cur_len = sparse ? js_array_ext(a, false).get_own(JS_AK_LEN) : n
   if !is_define && JS_PROTO_INDEX[0] && (i >= n || a[i] == JS_HOLE)
-    r = js_array_hole_set(a, i, v)
-    return r if r != nil
+    # A prototype anywhere in the agent can trip JS_PROTO_INDEX.
+    # For plain arrays the realm's epoch guard can still prove there
+    # are no indexed properties on either intrinsic prototype.
+    if (flags & JS_AF_EXT) != 0 || JS_MULTI_REALM[0] || !js_array_protos_clean?()
+      r = js_array_hole_set(a, i, v)
+      return r if r != nil
   if (flags & JS_AF_EXT) != 0
     # frozen: no element is writable; not extensible (sealed too): no element is added
     return false if !is_define && js_array_frozen?(a)

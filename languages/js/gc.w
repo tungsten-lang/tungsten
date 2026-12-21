@@ -753,7 +753,10 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
     ccall("w_value_free_w", dead_keep)
   # Partition heap: single-probe native transition (1->2 keep; 0/4->3 dead)!
   has_weak = live_wms.size > 0 || JS_GC_WEAK_REFS.size > 0 || JS_GC_FIN_REGS.size > 0 || JS_AEXT_KEEP.size > 0 || JS_ROOT_KEEP.size > 0
-  live = []
+  # Compact the registry in place. Only an already visited slot can
+  # be overwritten. Keep deferred objects alive until weak processing
+  # has finished, and leave the mark table's duplicate handling intact.
+  live_n = 0
   dead = has_weak ? [] : nil
   freed = 0
   hn = JS_GC_HEAP.size
@@ -765,7 +768,8 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
     vk = js_gc_key(wvalue_bits(v) ## i64)
     rc = js_gc_mt_sweep_one(meta_p, vk)
     if rc == 1
-      live.push(v)
+      JS_GC_HEAP[live_n] = v if live_n != hi - 1
+      live_n += 1
     elsif rc == 3 || rc == 4
       js_gc_mt_grow() if rc == 4
       if has_weak
@@ -775,6 +779,9 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
       else
         js_gc_free(v)
       freed += 1
+  # The private registry is an owned, unshifted WValue array. Shrink
+  # its logical length only. No live entries move during weak callbacks.
+  jsr_arr_set_size_raw(wvalue_bits(JS_GC_HEAP) ## i64, live_n ## i64)
   # Prune JS_RX_REALM and JS_ARR_REALM_PROTO once over their tiny tables (not 150K per-object deletes!).
   if JS_RX_REALM.size > 0
     dead_rx = []
@@ -902,14 +909,7 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
         js_gc_free(dead[di])
       di += 1
     ccall("w_value_free_w", dead)
-  # ---- 5. Compact heap & free scratch tables ----
-  live_n = live.size
-  JS_GC_HEAP.clear
-  li = 0
-  while li < live_n
-    JS_GC_HEAP.push(live[li])
-    li += 1
-  ccall("w_value_free_w", live)
+  # ---- 5. Free scratch tables ----
   ccall("w_value_free_w", live_wms)
   ccall("w_value_free_w", stack)
   if JS_GC_VP[0] != nil

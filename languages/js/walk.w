@@ -2878,18 +2878,18 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
 
 
 # Record up to 4 (shape, fn) pairs on a method call node for JIT polymorphic inlining.
-WK_POLY_COUNTS = {}
-WK_POLY_JIT_CNTS = {}
 
 -> wk_record_poly_site(e, sh, fn)
   p = e.x
   if p == nil
     e.x = [sh, fn]
-    WK_POLY_COUNTS[e] = [1]
+    r = js_realm()
+    r.poly_counts[e] = [1] if r != nil
     jit_keep(fn)
     return nil
   return nil if !p.is_a?(Array)
-  cnts = WK_POLY_COUNTS[e]
+  r = js_realm()
+  cnts = r == nil ? nil : r.poly_counts[e]
   i = 0
   while i < p.size
     if p[i] == sh
@@ -2908,8 +2908,9 @@ WK_POLY_JIT_CNTS = {}
 
 -> wk_sort_poly_prof(e, prof)
   return prof if prof == nil || prof.size < 4
-  cnts = WK_POLY_COUNTS[e]
-  jrec = WK_POLY_JIT_CNTS[e]
+  r = js_realm()
+  cnts = r == nil ? nil : r.poly_counts[e]
+  jrec = r == nil ? nil : r.poly_jit_counts[e]
   return prof if cnts == nil && jrec == nil
   np = prof.size / 2
   eff = []

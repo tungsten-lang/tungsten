@@ -1,0 +1,33 @@
+-- The unrestricted product mass factors. Restriction to a cell can only
+-- decrease its contribution, uniformly for arbitrary choices of cells.
+import modular.class_grid_restriction
+import modular.constant_weight_samples
+
++ galg.pi_tensor.total (N : ℕ → ℕ) (w : ℕ → ℕ → ℂ) (f : ℕ) :
+    csum (fg.pi_card N f) (galg.pi_tensor N w f)=cprod_c f (fun i => csum (N i) (w i))
+  induction f with k ih
+  · have size : fg.pi_card N 0=0+1 := by rfl
+    rw [size,csum.succ,csum.zero,complex.zero_add,cprod_c.zero_eq]; rfl
+  rw [succ_eq_add_one.nat,cprod_c.succ_eq,←ih]
+  have size : fg.pi_card N (k+1)=fg.pi_card N k*N k := by rfl
+  rw [size,ctp.csum_flat,←csum.scale_right]
+  apply csum.congr; intro j hj; rw [←csum.scale_left]
+  apply csum.congr; intro l hl
+  have step : ∀ x, galg.pi_tensor N w (k+1) x=complex.mul (galg.pi_tensor N w k (x/N k)) (w k (x%N k)) := by intro x; rfl
+  have a := galg.flat_coord (N k) j l hl
+  rw [step,a.1,a.2]
+
++ amp.selected_weight.mass (n k : ℕ) (q : ℕ → ℂ) (Y : ℕ → ℕ → β) (C : ℕ → β → Prop)
+    (pos : ∀ i<k, ∃ r : ℝ, 0<r ∧ q i=complex.of_real r) :
+    (∑ p<n*k, amp.selected_weight k q Y C p)≤(n:ℝ)*complex.re (csum k q)
+  have eq : (∑ p<n*k, complex.re (q (p%k)))=(n:ℝ)*complex.re (csum k q)
+    have e : csum (n*k) (fun p => q (p%k))=csum n (fun _ => csum k q)
+      rw [ctp.csum_flat]; apply csum.congr; intro j hj
+      apply csum.congr; intro l hl; rw [(galg.flat_coord k j l hl).2]
+    have a : complex.re (csum (n*k) (fun p => q (p%k)))=complex.re (csum n (fun _ => csum k q)) := by rw [e]
+    rw [csum.re_eq,csum.re_eq n,sum_const.real] at a; exact a
+  rw [←eq]; apply sum_le.real; intro p hp
+  unfold amp.selected_weight; by_cases h : C (p/k) (Y (p/k) (p%k))
+  · rw [if_pos h]; linarith
+  obtain ⟨r,hr,e⟩ := pos _ (cmat.block_range n k p hp).2
+  rw [if_neg h,e,complex.of_real_re]; linarith

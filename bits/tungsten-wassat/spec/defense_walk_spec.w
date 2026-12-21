@@ -83,6 +83,29 @@ describe "Complete labeling proposals" ->
     expect(wassat_defense_gain(1,outputs,inputs,both,live,broken,idle)).to eq(-2)
     expect(wassat_defense_gain(0,outputs,inputs,both,live,broken,idle)).to eq(0)
 
+  it "counts removal contributions across word boundaries via bitmasks" ->
+    outputs = i64[10]
+    inputs = i64[10]
+    both = i64[10]
+    live_rem = i64[5]
+    sole_att = i64[5]
+    sole_tgt0 = i64[5]
+    sole_tgt1 = i64[5]
+    # Node 1 spans words 0..4 (exercises both 4-word unrolled and tail loops)
+    outputs[5] = 3
+    outputs[9] = 1 << 62
+    inputs[6] = 4
+    both[7] = 8
+    sole_att[0] = 1
+    sole_att[4] = 1 << 62
+    live_rem[0] = 2
+    sole_tgt0[1] = 4
+    sole_tgt1[2] = 8
+    # rises: 2 bits (word 0 bit 0, word 4 bit 62); drops: 3 bits -> net -1
+    expect(wassat_defense_rem_gain(1,outputs,inputs,both,live_rem,sole_att,sole_tgt0,sole_tgt1)).to eq(-1)
+    sole_tgt1[2] = 0
+    expect(wassat_defense_rem_gain(1,outputs,inputs,both,live_rem,sole_att,sole_tgt0,sole_tgt1)).to eq(0)
+
   it "declines self attacks, a zero step limit and an expired deadline" ->
     expect(wassat_defense_model(defense_fixture("",true),clock_ms()+10000,i64[1],50)).to eq(nil)
     expect(wassat_defense_model(defense_fixture,clock_ms()+10000,i64[1],0)).to eq(nil)

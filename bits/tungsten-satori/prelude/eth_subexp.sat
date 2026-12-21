@@ -1,0 +1,1894 @@
+-- Zero-custom-axiom algebraic library for Family 378
+-- ("The Exponential Time Hypothesis is False", OpenAI Math preprint, Oct 2026).
+--
+-- Imports realx only (transitively brings in core, nat, list, arith, order,
+-- factorial, finite_sum, power, divmod). Does NOT import the removed `digits`
+-- module. Contains 0 custom axioms and 0 opaque declarations.
+--
+-- Sections:
+--   §0. Bit/radix helpers (replacing removed `digits`) & ℤ finite-sum helpers
+--   §1. General alternating-binomial `(E, U)`-reversal & general parity interpolant
+--       (ALL k, m, q, R : ℕ — removes baseline's bounded `∀ rr ≤ 12`)
+--   §2. General 1-position exchange eigenbasis, support uniqueness/group-touch,
+--       doubled eigen-counts, and tensor support size (ALL r, Q : ℕ)
+--   §3. Connected incidence-graph degree bound & Walsh centered-Parseval algebra
+--   §4. General Appendix D series & valuation foundations:
+--       A(m), B(m) recursive & sum forms, exact closed forms & B(m) < 6*2^m,
+--       taper multiplicity sum T(k+1) = k*2^(k+1)+1, subtraction-free Hermite
+--       degree sufficiency, denominator-cleared Newton forward-difference identity
+--       for ALL j : ℕ and A, c : ℤ, sharp Newton popcount bound 8*popcount(b)+7 <= b
+--       for ALL b >= 32, and mode-budget 2-adic divisibility over ℤ
+--   §5. Concrete Appendix D (a=1, L=2, M=1, u=1) kernel & parametric `ring`
+--       Hermite recovery certificate `128*a = sum_{t=±1} (64*J_0 - 10*t*J_1 + J_2)`
+--   §6. Repaired baseline concrete certificates (clause indicator, showcase #F = 118,
+--       Boolean differences q=1/q=2, full (r,Q,R)=(2,3,2) D=64 spectral/locality
+--       suite, Remark 4.4)
+--   §7. Zero-axiom conditional ETH transfer & integer-power runtime predicates
+--       with non-vacuity and countermodel witnesses
+--   §8. Sharp negative controls (eth_nc_*)
+--   §9. Round 2 structural theorems: high-cutoff popcount (10-step lifting, b >= 16384),
+--       Breakthrough C universal signed-bit Cauchy slopes & parametric attainment,
+--       OWMP exact identities & packet-rounding sum, oriented multigraph wire
+--       conservation (sum = 2*M) & 2-coloring bipartiteness, Breakthrough D H(r)
+--       exact families, lower bound, elimination-tree 2/3 optimality, & universal
+--       upper bound (with 2^k+1 sharpness), half-cube F_3/F_5/F_7 & d=4 parity
+--       obstruction, Hermite eq. (4) & L_i >= 1, Item 10 modular vanishing,
+--       universal floor-sawtooth, Cauchy core, and weighted Beck-Fiala (28)
+
+import realx
+
+-- ============================================================================
+-- §0. Bit/Radix Helpers & ℤ Finite-Sum Infrastructure
+-- ============================================================================
+
+-> eth_bit (m i : ℕ) : ℕ := (m / (2 ^ i)) % 2
+-> eth_dg  (u s : ℕ) : ℕ := (u / (4 ^ s)) % 4
+
++ eth_sum_range_succ_int (f : ℕ → ℤ) (n : ℕ) :
+    ∑ i < n + 1, f i = (∑ i < n, f (i + 1)) + f 0
+  induction n with n ih
+  · rw [sum_below_succ, sum_below_zero, sum_below_zero]
+  · rw [succ_eq_add_one.nat, sum_below_succ, ih, sum_below_succ]
+    ring
+
++ eth_sum_add_int (f g : ℕ → ℤ) (n : ℕ) :
+    ∑ i < n, (f i + g i) = (∑ i < n, f i) + (∑ i < n, g i)
+  induction n with n ih
+  · rw [sum_below_zero, sum_below_zero, sum_below_zero]
+    ring
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, ih]
+    ring
+
++ eth_sum_mul_left_int (c : ℤ) (f : ℕ → ℤ) (n : ℕ) :
+    ∑ i < n, c * f i = c * (∑ i < n, f i)
+  induction n with n ih
+  · rw [sum_below_zero, sum_below_zero]
+    ring
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ih]
+    ring
+
++ eth_sum_zero_tail_int (f : ℕ → ℤ) (a : ℕ) :
+    ∀ b, a ≤ b → (∀ i, a ≤ i → i < b → f i = 0) → ∑ i < b, f i = ∑ i < a, f i
+  intro b
+  induction b with hab hz b ih hab hz
+  · have ha0 : a = 0 := by omega
+    rw [ha0]
+  · rw [succ_eq_add_one.nat] at hab hz ⊢
+    by_cases hlt : a ≤ b
+    · rw [sum_below_succ]
+      have hlast : f b = 0 := hz b hlt (by omega)
+      have hprev : ∀ i, a ≤ i → i < b → f i = 0
+        intro i hi1 hi2
+        exact hz i hi1 (by omega)
+      rw [hlast, ih hlt hprev]
+      ring
+    · have hab_eq : a = b + 1 := by omega
+      rw [hab_eq]
+
+-- ============================================================================
+-- §1. General Alternating Binomial (E, U)-Reversal & Parity Interpolant
+-- ============================================================================
+
++ eth_alt_choose_zero (m : ℕ) :
+    (∑ j < m + 1, (-1 : ℤ) ^ j * (choose 0 j : ℤ)) = 1
+  induction m with m ih
+  · decide
+  · rw [succ_eq_add_one.nat, sum_below_succ, ih, choose_zero_succ]
+    have c0 : ((0 : ℕ) : ℤ) = 0 := by decide
+    rw [c0]
+    ring
+
++ eth_alt_choose_succ (k m : ℕ) :
+    (∑ j < m + 1, (-1 : ℤ) ^ j * (choose (k + 1) j : ℤ))
+      = (-1 : ℤ) ^ m * (choose k m : ℤ)
+  induction m with m ih
+  · rw [sum_below_succ, sum_below_zero, pow_zero.int, choose_succ_zero, choose_zero_right]
+    ring
+  · rw [succ_eq_add_one.nat, sum_below_succ, ih, choose_succ_succ, cast_add.int, pow_succ.int]
+    ring
+
++ eth_alt_choose_full_zero (k : ℕ) :
+    (∑ j < k + 2, (-1 : ℤ) ^ j * (choose (k + 1) j : ℤ)) = 0
+  have hk : k + 2 = k + 1 + 1 := by omega
+  have h := eth_alt_choose_succ k (k + 1)
+  rw [choose_eq_zero_of_lt k (k + 1) (by omega)] at h
+  have c0 : ((0 : ℕ) : ℤ) = 0 := by decide
+  rw [c0] at h
+  rw [hk, h]
+  ring
+
++ eth_parity_binomial (q : ℕ) :
+    (∑ j < q + 1, (-2 : ℤ) ^ j * (choose q j : ℤ)) = (-1 : ℤ) ^ q
+  induction q with q ih
+  · decide
+  · rw [succ_eq_add_one.nat]
+    rw [eth_sum_range_succ_int (fun j => (-2 : ℤ) ^ j * (choose (q + 1) j : ℤ)) (q + 1)]
+    have hcongr : ∑ i < q + 1, (-2 : ℤ) ^ (i + 1) * (choose (q + 1) (i + 1) : ℤ)
+        = ∑ i < q + 1, ((-2 : ℤ) * ((-2 : ℤ) ^ i * (choose q i : ℤ)) + (-2 : ℤ) ^ (i + 1) * (choose q (i + 1) : ℤ))
+      apply sum_below.congr
+      intro i hi
+      rw [choose_succ_succ, cast_add.int, pow_succ.int]
+      ring
+    rw [hcongr, eth_sum_add_int, eth_sum_mul_left_int, ih]
+    have hsplit : ∑ i < q + 1, (-2 : ℤ) ^ (i + 1) * (choose q (i + 1) : ℤ) = (∑ i < q, (-2 : ℤ) ^ (i + 1) * (choose q (i + 1) : ℤ)) + (-2 : ℤ) ^ (q + 1) * (choose q (q + 1) : ℤ) := sum_below_succ q (fun i => (-2 : ℤ) ^ (i + 1) * (choose q (i + 1) : ℤ))
+    rw [hsplit, choose_eq_zero_of_lt q (q + 1) (by omega)]
+    have hshift := eth_sum_range_succ_int (fun j => (-2 : ℤ) ^ j * (choose q j : ℤ)) q
+    rw [ih] at hshift
+    rw [pow_zero.int, choose_zero_right] at hshift
+    rw [pow_zero.int, choose_succ_zero, pow_succ.int]
+    have c0 : ((0 : ℕ) : ℤ) = 0 := by decide
+    have c1 : ((1 : ℕ) : ℤ) = 1 := by decide
+    rw [c1] at hshift
+    rw [c0, c1, pow_succ.int (-1 : ℤ) q]
+    linarith
+
++ eth_parity_interpolant (q R : ℕ) (hq : q < R) :
+    (∑ j < R, (-2 : ℤ) ^ j * (choose q j : ℤ)) = (-1 : ℤ) ^ q
+  have hzero : ∀ i, q + 1 ≤ i → i < R → (-2 : ℤ) ^ i * (choose q i : ℤ) = 0
+    intro i hi1 hi2
+    rw [choose_eq_zero_of_lt q i (by omega)]
+    have c0 : ((0 : ℕ) : ℤ) = 0 := by decide
+    rw [c0]
+    ring
+  have htail := eth_sum_zero_tail_int (fun j => (-2 : ℤ) ^ j * (choose q j : ℤ)) (q + 1) R (by omega) hzero
+  rw [htail]
+  exact eth_parity_binomial q
+
+-- ============================================================================
+-- §2. General One-Position Eigenbasis, Support & Tensor Support (ALL r, Q : ℕ)
+-- ============================================================================
+
+-> eth_esym (al de a d : ℕ) : ℤ :=
+  (if a = al ∧ d = de then 1 else 0) + (if a = de ∧ d = al then 1 else 0)
+
+-> eth_eanti (al de a d : ℕ) : ℤ :=
+  (if a = al ∧ d = de then 1 else 0) - (if a = de ∧ d = al then 1 else 0)
+
+-> eth_insupp (al de a d : ℕ) : Prop :=
+  (a = al ∧ d = de) ∨ (a = de ∧ d = al)
+
++ eth_exchange_sym_all (al de a d : ℕ) :
+    eth_esym al de d a = eth_esym al de a d
+  unfold eth_esym
+  by_cases h1 : d = al ∧ a = de
+  · by_cases h2 : d = de ∧ a = al
+    · have h3 : a = al ∧ d = de := ⟨h2.2, h2.1⟩
+      have h4 : a = de ∧ d = al := ⟨h1.2, h1.1⟩
+      simp [h1, h2, h3, h4]
+    · have h3 : ¬ (a = al ∧ d = de) := by intro h; exact h2 ⟨h.2, h.1⟩
+      have h4 : a = de ∧ d = al := ⟨h1.2, h1.1⟩
+      simp [h1, h2, h3, h4]
+  · by_cases h2 : d = de ∧ a = al
+    · have h3 : a = al ∧ d = de := ⟨h2.2, h2.1⟩
+      have h4 : ¬ (a = de ∧ d = al) := by intro h; exact h1 ⟨h.2, h.1⟩
+      simp [h1, h2, h3, h4]
+    · have h3 : ¬ (a = al ∧ d = de) := by intro h; exact h2 ⟨h.2, h.1⟩
+      have h4 : ¬ (a = de ∧ d = al) := by intro h; exact h1 ⟨h.2, h.1⟩
+      simp [h1, h2, h3, h4]
+
++ eth_exchange_anti_all (al de a d : ℕ) :
+    eth_eanti al de d a = - eth_eanti al de a d
+  unfold eth_eanti
+  by_cases h1 : d = al ∧ a = de
+  · by_cases h2 : d = de ∧ a = al
+    · have h3 : a = al ∧ d = de := ⟨h2.2, h2.1⟩
+      have h4 : a = de ∧ d = al := ⟨h1.2, h1.1⟩
+      simp [h1, h2, h3, h4]
+    · have h3 : ¬ (a = al ∧ d = de) := by intro h; exact h2 ⟨h.2, h.1⟩
+      have h4 : a = de ∧ d = al := ⟨h1.2, h1.1⟩
+      simp [h1, h2, h3, h4]
+  · by_cases h2 : d = de ∧ a = al
+    · have h3 : a = al ∧ d = de := ⟨h2.2, h2.1⟩
+      have h4 : ¬ (a = de ∧ d = al) := by intro h; exact h1 ⟨h.2, h.1⟩
+      simp [h1, h2, h3, h4]
+    · have h3 : ¬ (a = al ∧ d = de) := by intro h; exact h2 ⟨h.2, h.1⟩
+      have h4 : ¬ (a = de ∧ d = al) := by intro h; exact h1 ⟨h.2, h.1⟩
+      simp [h1, h2, h3, h4]
+
++ eth_support_column_unique (al de g d1 d2 : ℕ)
+    (h1 : eth_insupp al de g d1) (h2 : eth_insupp al de g d2) : d1 = d2
+  unfold eth_insupp at h1 h2
+  obtain ⟨ha1, hd1⟩ | ⟨ha1, hd1⟩ := h1
+  · obtain ⟨ha2, hd2⟩ | ⟨ha2, hd2⟩ := h2
+    · omega
+    · omega
+  · obtain ⟨ha2, hd2⟩ | ⟨ha2, hd2⟩ := h2
+    · omega
+    · omega
+
++ eth_support_group_member (al de g d : ℕ) (h : eth_insupp al de g d) :
+    g = al ∨ g = de
+  unfold eth_insupp at h
+  obtain ⟨hg, _⟩ | ⟨hg, _⟩ := h
+  · left; exact hg
+  · right; exact hg
+
+-- Doubled natural eigen-counts (avoids natural-division truncation)
+-> eth_n_minus : ℕ → ℕ
+  | 0 => 0
+  | r + 1 => eth_n_minus r + r
+
+-> eth_n_plus (r : ℕ) : ℕ := r + eth_n_minus r
+
++ eth_two_n_minus_succ (r : ℕ) : 2 * eth_n_minus (r + 1) = (r + 1) * r
+  induction r with r ih
+  · decide
+  · rw [succ_eq_add_one.nat]
+    have hstep : eth_n_minus (r + 1 + 1) = eth_n_minus (r + 1) + (r + 1) := rfl
+    rw [hstep]
+    linarith
+
++ eth_two_n_minus (r : ℕ) : 2 * eth_n_minus r = r * (r - 1)
+  induction r with r ih
+  · decide
+  · rw [succ_eq_add_one.nat]
+    have hsub : r + 1 - 1 = r := by omega
+    rw [hsub]
+    exact eth_two_n_minus_succ r
+
++ eth_two_n_plus (r : ℕ) : 2 * eth_n_plus r = r * (r + 1)
+  unfold eth_n_plus
+  induction r with r ih
+  · decide
+  · rw [succ_eq_add_one.nat]
+    have hstep : eth_n_minus (r + 1) = eth_n_minus r + r := rfl
+    rw [hstep]
+    linarith
+
++ eth_eigen_total (r : ℕ) : eth_n_plus r + eth_n_minus r = r * r
+  have hp := eth_two_n_plus r
+  have hm := eth_two_n_minus r
+  induction r with r ih
+  · decide
+  · rw [succ_eq_add_one.nat]
+    have hp' := eth_two_n_plus (r + 1)
+    have hm' := eth_two_n_minus_succ r
+    linarith
+
+-- Tensor support size over position tags (0 = diag, nonzero = sym/anti)
+-> eth_support_size : list ℕ → ℕ
+  | [] => 1
+  | t :: xs => if t = 0 then eth_support_size xs else 2 * eth_support_size xs
+
+-> eth_off_count : list ℕ → ℕ
+  | [] => 0
+  | t :: xs => (if t = 0 then 0 else 1) + eth_off_count xs
+
++ eth_ite_true (P : Prop) (a b : ℕ) (h : P) : (if P then a else b) = a := by simp [h]
++ eth_ite_false (P : Prop) (a b : ℕ) (h : ¬ P) : (if P then a else b) = b := by simp [h]
+
++ eth_support_size_cons (t : ℕ) (xs : list ℕ) :
+    eth_support_size (t :: xs) = if t = 0 then eth_support_size xs else 2 * eth_support_size xs := by rfl
+
++ eth_off_count_cons (t : ℕ) (xs : list ℕ) :
+    eth_off_count (t :: xs) = (if t = 0 then 0 else 1) + eth_off_count xs := by rfl
+
++ eth_tensor_support_size (xs : list ℕ) :
+    eth_support_size xs = 2 ^ eth_off_count xs
+  induction xs with t xs ih
+  · rfl
+  · rw [eth_support_size_cons, eth_off_count_cons]
+    by_cases ht : t = 0
+    · rw [eth_ite_true (t = 0) (eth_support_size xs) (2 * eth_support_size xs) ht]
+      rw [eth_ite_true (t = 0) 0 1 ht, zero_add.nat, ih]
+    · rw [eth_ite_false (t = 0) (eth_support_size xs) (2 * eth_support_size xs) ht]
+      rw [eth_ite_false (t = 0) 0 1 ht, ih]
+      have e : 1 + eth_off_count xs = eth_off_count xs + 1 := by omega
+      rw [e, pow_succ.nat]
+      ring
+
++ eth_off_count_le_length (xs : list ℕ) : eth_off_count xs ≤ length xs
+  induction xs with t xs ih
+  · simp [eth_off_count, length]
+  · simp [eth_off_count, length]
+    by_cases ht : t = 0
+    · simp [ht]; omega
+    · simp [ht]; omega
+
++ eth_pow2_mono (a b : ℕ) (h : a ≤ b) : 2 ^ a ≤ 2 ^ b
+  have hk : ∀ d, 2 ^ a ≤ 2 ^ (a + d)
+    intro d
+    induction d with d ih
+    · rw [add_zero.nat]; omega
+    · rw [succ_eq_add_one.nat, ← add_assoc.nat, pow_succ.nat]
+      omega
+  have e : b = a + (b - a) := by omega
+  rw [e]
+  exact hk (b - a)
+
+-- [SATORI-FIX-1]: Explicit restricted support on nonempty list t :: xs:
+--   t = 0 (diag)     -> eth_support_size (t :: xs) = 2 ^ eth_off_count (t :: xs)
+--   t != 0 (off-diag) -> eth_support_size (t :: xs) / 2 = 2 ^ (eth_off_count (t :: xs) - 1)
+--   In BOTH branches, restricted support <= 2 ^ length xs = 2 ^ (Q - 1)!
+-> eth_restricted_support (t : ℕ) (xs : list ℕ) : ℕ :=
+  if t = 0 then eth_support_size (t :: xs) else eth_support_size (t :: xs) / 2
+
++ eth_restricted_support_diag (xs : list ℕ) :
+    eth_restricted_support 0 xs = 2 ^ eth_off_count (0 :: xs)
+  have hdef : eth_restricted_support 0 xs = eth_support_size (0 :: xs) := rfl
+  rw [hdef]
+  exact eth_tensor_support_size (0 :: xs)
+
++ eth_restricted_support_off (t : ℕ) (xs : list ℕ) (ht : t ≠ 0) :
+    eth_restricted_support t xs = 2 ^ (eth_off_count (t :: xs) - 1)
+  unfold eth_restricted_support
+  rw [eth_ite_false (t = 0) (eth_support_size (t :: xs)) (eth_support_size (t :: xs) / 2) ht]
+  rw [eth_support_size_cons, eth_off_count_cons]
+  rw [eth_ite_false (t = 0) (eth_support_size xs) (2 * eth_support_size xs) ht]
+  rw [eth_ite_false (t = 0) 0 1 ht]
+  have hdiv : (2 * eth_support_size xs) / 2 = eth_support_size xs
+    have u := div_mod_unique.nat (2 * eth_support_size xs) 2 (eth_support_size xs) 0 (by ring) (by decide)
+    exact u.1.symm
+  have hsub : 1 + eth_off_count xs - 1 = eth_off_count xs := by omega
+  rw [hdiv, hsub]
+  exact eth_tensor_support_size xs
+
++ eth_restricted_support_le_half (t : ℕ) (xs : list ℕ) :
+    eth_restricted_support t xs ≤ 2 ^ length xs
+  by_cases ht : t = 0
+  · subst ht
+    rw [eth_restricted_support_diag xs, eth_off_count_cons]
+    rw [eth_ite_true ((0 : ℕ) = 0) 0 1 rfl, zero_add.nat]
+    exact eth_pow2_mono (eth_off_count xs) (length xs) (eth_off_count_le_length xs)
+  · rw [eth_restricted_support_off t xs ht, eth_off_count_cons]
+    rw [eth_ite_false (t = 0) 0 1 ht]
+    have hsub : 1 + eth_off_count xs - 1 = eth_off_count xs := by omega
+    rw [hsub]
+    exact eth_pow2_mono (eth_off_count xs) (length xs) (eth_off_count_le_length xs)
+
+-- ============================================================================
+-- §3. Connected Incidence-Graph Degree & Walsh Centered-Parseval Algebra
+-- ============================================================================
+
+-- Connected-piece external clause degree M_ext <= (1 + 8/B)n strictly beats baseline 3n for B >= 5
++ eth_connected_piece_beats_3n (B Mext n : ℕ) (hB : 5 ≤ B) (hn : 1 ≤ n)
+    (hbound : B * Mext ≤ (B + 8) * n) : Mext < 3 * n
+  have h1 : (B + 8) * n < 3 * B * n
+    have hdiff : 3 * B * n = (B + 8) * n + (2 * B - 8) * n := by
+      have e : (B + 8) + (2 * B - 8) = 3 * B := by omega
+      have e2 : ((B + 8) + (2 * B - 8)) * n = (B + 8) * n + (2 * B - 8) * n := right_distrib.nat (B + 8) (2 * B - 8) n
+      rw [e] at e2
+      exact e2
+    have hpos : 0 < (2 * B - 8) * n := mul_pos.nat (2 * B - 8) n (by omega) (by omega)
+    omega
+  have hlt : B * Mext < B * (3 * n) := by linarith
+  by_contra hge
+  have hle : 3 * n ≤ Mext := by omega
+  have hmul := mul_le_mul_left.nat B (3 * n) Mext hle
+  omega
+
+-- Fable 2A tightened §5.6 merged-remainder bound: M_ext <= (1 + 2/B)n beats 3n for ALL B >= 2!
++ eth_connected_piece_merged_beats_3n (B Mext n : ℕ) (hB : 2 ≤ B) (hn : 1 ≤ n)
+    (hbound : B * Mext ≤ (B + 2) * n) : Mext < 3 * n
+  have h1 : (B + 2) * n < 3 * B * n
+    have hdiff : 3 * B * n = (B + 2) * n + (2 * B - 2) * n := by
+      have e : (B + 2) + (2 * B - 2) = 3 * B := by omega
+      have e2 : ((B + 2) + (2 * B - 2)) * n = (B + 2) * n + (2 * B - 2) * n := right_distrib.nat (B + 2) (2 * B - 2) n
+      rw [e] at e2
+      exact e2
+    have hpos : 0 < (2 * B - 2) * n := mul_pos.nat (2 * B - 2) n (by omega) (by omega)
+    omega
+  have hlt : B * Mext < B * (3 * n) := by linarith
+  by_contra hge
+  have hle : 3 * n ≤ Mext := by omega
+  have hmul := mul_le_mul_left.nat B (3 * n) Mext hle
+  omega
+
+-- Centered Walsh Parseval bridge: Y = N - 2*s
++ eth_walsh_centered_sq (N s : ℤ) :
+    (N - 2 * s) * (N - 2 * s) = N * N - 4 * N * s + 4 * s * s := by ring
+
+-- Discrepancy algebra: Fable 36*B^2, Neon leaf-rooted (40*B^2 + 78*B + 2)/3 < 13.4*B^2 (B >= 391),
+-- and Greedy Max-Cut bipartitization wire bound 2*M'' <= 3*M_ext
++ eth_fable_discrepancy_id (B : ℤ) :
+    2 * (3 * B + 1) * (6 * B - 2) + 4 = 36 * B * B := by ring
+
++ eth_neon_leaf_discrepancy_id (B : ℤ) :
+    3 * (10 * B - 2) + (2 * B + 2) * (20 * B + 4) = 40 * B * B + 78 * B + 2 := by ring
+
++ eth_neon_leaf_discrepancy_bound (B : ℕ) (hB : 391 ≤ B) :
+    5 * (40 * B * B + 78 * B + 2) < 201 * B * B
+  have h1 : 391 * B ≤ B * B := mul_le_mul_right.nat B 391 B hB
+  omega
+
++ eth_maxcut_bipartitize_bound (M_ext M_cut M_mono M2 : ℕ)
+    (hsum : M_ext = M_cut + M_mono) (hcut : M_mono ≤ M_cut) (hM2 : M2 = M_cut + 2 * M_mono) :
+    2 * M2 ≤ 3 * M_ext := by omega
+
+-- General Walsh 2^k factor core: prod_{i < k} (1 - (1 - 2 * v i)) = 2^k * prod_{i < k} (v i)
++ eth_walsh_pow2_prod (k : ℕ) (v : ℕ → ℤ) :
+    (∏ i < k, (1 - (1 - 2 * v i))) = (2 : ℤ) ^ k * (∏ i < k, v i)
+  induction k with k ih
+  · rw [prod_below_zero, prod_below_zero, pow_zero.int]
+    ring
+  · rw [succ_eq_add_one.nat, prod_below_succ, prod_below_succ, ih, pow_succ.int]
+    ring
+
+-- ============================================================================
+-- §4. General Appendix D Series, Taper, Newton Identity, Popcount & Divisibility
+-- ============================================================================
+
+-> eth_A : ℕ → ℕ
+  | 0 => 0
+  | m + 1 => 2 * eth_A m + (m + 1)
+
+-> eth_B : ℕ → ℕ
+  | 0 => 0
+  | m + 1 => 2 * eth_B m + (m + 1) * (m + 1)
+
++ eth_A_eq_sum (m : ℕ) :
+    eth_A m = ∑ j < m, (j + 1) * 2 ^ (m - 1 - j)
+  induction m with m ih
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    have hdef : eth_A (m + 1) = 2 * eth_A m + (m + 1) := rfl
+    rw [hdef, ih, sum_below_succ]
+    have hlast : (m + 1) * 2 ^ (m + 1 - 1 - m) = m + 1
+      have hz : m + 1 - 1 - m = 0 := by omega
+      rw [hz, pow_zero.nat]
+      ring
+    rw [hlast]
+    have hcongr : ∑ j < m, (j + 1) * 2 ^ (m + 1 - 1 - j)
+        = ∑ j < m, 2 * ((j + 1) * 2 ^ (m - 1 - j))
+      apply sum_below.congr
+      intro j hj
+      have he : m + 1 - 1 - j = (m - 1 - j) + 1 := by omega
+      rw [he, pow_succ.nat]
+      ring
+    rw [hcongr, sum_const_mul.nat]
+
++ eth_B_eq_sum (m : ℕ) :
+    eth_B m = ∑ j < m, (j + 1) * (j + 1) * 2 ^ (m - 1 - j)
+  induction m with m ih
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    have hdef : eth_B (m + 1) = 2 * eth_B m + (m + 1) * (m + 1) := rfl
+    rw [hdef, ih, sum_below_succ]
+    have hlast : (m + 1) * (m + 1) * 2 ^ (m + 1 - 1 - m) = (m + 1) * (m + 1)
+      have hz : m + 1 - 1 - m = 0 := by omega
+      rw [hz, pow_zero.nat]
+      ring
+    rw [hlast]
+    have hcongr : ∑ j < m, (j + 1) * (j + 1) * 2 ^ (m + 1 - 1 - j)
+        = ∑ j < m, 2 * ((j + 1) * (j + 1) * 2 ^ (m - 1 - j))
+      apply sum_below.congr
+      intro j hj
+      have he : m + 1 - 1 - j = (m - 1 - j) + 1 := by omega
+      rw [he, pow_succ.nat]
+      ring
+    rw [hcongr, sum_const_mul.nat]
+
++ eth_weighted_one_exact (m : ℕ) : eth_A m + (m + 2) = 2 * 2 ^ m
+  induction m with m ih
+  · decide
+  · rw [succ_eq_add_one.nat]
+    have hdef : eth_A (m + 1) = 2 * eth_A m + (m + 1) := rfl
+    rw [hdef, pow_succ.nat]
+    linarith
+
++ eth_weighted_square_exact (m : ℕ) : eth_B m + (m * m + 4 * m + 6) = 6 * 2 ^ m
+  induction m with m ih
+  · decide
+  · rw [succ_eq_add_one.nat]
+    have hdef : eth_B (m + 1) = 2 * eth_B m + (m + 1) * (m + 1) := rfl
+    rw [hdef, pow_succ.nat]
+    linarith
+
++ eth_weighted_square_lt (m : ℕ) : eth_B m < 6 * 2 ^ m
+  have h := eth_weighted_square_exact m
+  omega
+
+-- Exact Hermite taper multiplicity sum: T(u) = sum_{j < u} (j + 1) * 2^j
+-> eth_taper_sum (u : ℕ) : ℕ := ∑ j < u, (j + 1) * 2 ^ j
+
++ eth_taper_sum_exact (k : ℕ) : eth_taper_sum (k + 1) = k * 2 ^ (k + 1) + 1
+  unfold eth_taper_sum
+  induction k with k ih
+  · decide
+  · rw [succ_eq_add_one.nat, sum_below_succ, ih, pow_succ.nat (2 : ℕ) (k + 1)]
+    ring
+
+-- Subtraction-free Hermite degree sufficiency: 2*M*L < L*h*u + M (i.e. M*(2*L - 1) < L*h*u)
++ eth_hermite_degree_sufficient (M L h u : ℕ) (hM : 0 < M) (hL : 0 < L)
+    (hh : 3 * M ≤ h * u) : 2 * M * L < L * h * u + M
+  have h1 : 3 * M * L ≤ h * u * L
+    have hm := mul_le_mul_left.nat L (3 * M) (h * u) hh
+    linarith
+  have h2 : 0 < M * L := mul_pos.nat M L hM hL
+  linarith
+
+-- Denominator-cleared Newton forward-difference identity for ALL j : ℕ and ALL A, c : ℤ:
+--   prod_{k < j} (A - c*k) = sum_{b <= j} C(j, b) * c^b * b! * prod_{k = b+1}^{j} (A - c*k)
+-> eth_ffact (A c : ℤ) (lo len : ℕ) : ℤ :=
+  ∏ t < len, (A - c * ((lo + t : ℕ) : ℤ))
+
++ eth_ffact_zero (A c : ℤ) (lo : ℕ) : eth_ffact A c lo 0 = 1 := by rfl
+
++ eth_ffact_succ_left (A c : ℤ) (lo len : ℕ) :
+    eth_ffact A c lo (len + 1) = (A - c * (lo : ℤ)) * eth_ffact A c (lo + 1) len
+  unfold eth_ffact
+  induction len with len ih
+  · rw [prod_below_succ, prod_below_zero, prod_below_zero, add_zero.nat]
+    ring
+  · rw [succ_eq_add_one.nat]
+    have h1 := prod_below_succ (len + 1) (fun t => A - c * ((lo + t : ℕ) : ℤ))
+    have h2 := prod_below_succ len (fun t => A - c * ((lo + 1 + t : ℕ) : ℤ))
+    rw [h1, ih, h2]
+    have he : lo + (len + 1) = lo + 1 + len := by omega
+    rw [he]
+    ring
+
++ eth_ffact_shift_A (A c : ℤ) (lo len : ℕ) :
+    eth_ffact (A - c) c lo len = eth_ffact A c (lo + 1) len
+  unfold eth_ffact
+  induction len with len ih
+  · rfl
+  · rw [succ_eq_add_one.nat, prod_below_succ, prod_below_succ, ih]
+    have he : ((lo + 1 + len : ℕ) : ℤ) = ((lo + len : ℕ) : ℤ) + 1
+      have hnat : lo + 1 + len = lo + len + 1 := by omega
+      rw [hnat, cast_add.int]
+      have c1 : ((1 : ℕ) : ℤ) = 1 := by decide
+      rw [c1]
+    rw [he]
+    ring
+
+-> eth_newton_rhs (A c : ℤ) (j : ℕ) : ℤ :=
+  ∑ b < j + 1, (choose j b : ℤ) * c ^ b * (fact b : ℤ) * eth_ffact A c (b + 1) (j - b)
+
++ eth_newton_cleared (j : ℕ) : ∀ A c : ℤ, eth_ffact A c 0 j = eth_newton_rhs A c j
+  induction j with A c j ih A c
+  · unfold eth_newton_rhs
+    rw [eth_ffact_zero]
+    have h1 : (1 : ℕ) = 0 + 1 := rfl
+    have hz0 : 0 - 0 = 0 := rfl
+    rw [h1, sum_below_succ, sum_below_zero, choose_zero_zero, pow_zero.int, fact_zero, hz0, eth_ffact_zero]
+    have c1 : ((1 : ℕ) : ℤ) = 1 := by decide
+    rw [c1]
+    ring
+  · rw [succ_eq_add_one.nat]
+    rw [eth_ffact_succ_left A c 0 j]
+    have h0 : A - c * ((0 : ℕ) : ℤ) = A
+      have c0 : ((0 : ℕ) : ℤ) = 0 := by decide
+      rw [c0]; ring
+    rw [h0, ← eth_ffact_shift_A A c 0 j, ih (A - c) c]
+    unfold eth_newton_rhs
+    rw [← eth_sum_mul_left_int]
+    -- Split A = (A - c*(b+1)) + c*(b+1) inside each summand b < j + 1
+    have hsplit : ∑ b < j + 1, A * ((choose j b : ℤ) * c ^ b * (fact b : ℤ) * eth_ffact (A - c) c (b + 1) (j - b)) = (∑ b < j + 1, (choose j b : ℤ) * c ^ b * (fact b : ℤ) * eth_ffact A c (b + 1) (j + 1 - b)) + (∑ b < j + 1, (choose j b : ℤ) * c ^ (b + 1) * (fact (b + 1) : ℤ) * eth_ffact A c (b + 2) (j - b))
+      rw [← eth_sum_add_int]
+      apply sum_below.congr
+      intro b hb
+      have hlen : j + 1 - b = (j - b) + 1 := by omega
+      have hb2 : b + 1 + 1 = b + 2 := by omega
+      rw [hlen, eth_ffact_succ_left A c (b + 1) (j - b), eth_ffact_shift_A A c (b + 1) (j - b), hb2]
+      rw [pow_succ.int, fact_succ, cast_mul.int]
+      ring
+    rw [hsplit]
+    -- Re-index RHS(j+1) by peeling off b = 0 and b = j + 1 and applying Pascal's rule
+    rw [eth_sum_range_succ_int (fun b => (choose (j + 1) b : ℤ) * c ^ b * (fact b : ℤ) * eth_ffact A c (b + 1) (j + 1 - b)) (j + 1)]
+    have hrhs_mid : ∑ i < j + 1, (choose (j + 1) (i + 1) : ℤ) * c ^ (i + 1) * (fact (i + 1) : ℤ) * eth_ffact A c (i + 1 + 1) (j + 1 - (i + 1)) = (∑ i < j + 1, (choose j i : ℤ) * c ^ (i + 1) * (fact (i + 1) : ℤ) * eth_ffact A c (i + 2) (j - i)) + (∑ i < j + 1, (choose j (i + 1) : ℤ) * c ^ (i + 1) * (fact (i + 1) : ℤ) * eth_ffact A c (i + 2) (j - i))
+      rw [← eth_sum_add_int]
+      apply sum_below.congr
+      intro i hi
+      have hs : j + 1 - (i + 1) = j - i := by omega
+      have h2 : i + 1 + 1 = i + 2 := by omega
+      rw [hs, h2, choose_succ_succ, cast_add.int]
+      ring
+    rw [hrhs_mid]
+    have hshift1 := eth_sum_range_succ_int (fun b => (choose j b : ℤ) * c ^ b * (fact b : ℤ) * eth_ffact A c (b + 1) (j + 1 - b)) j
+    rw [hshift1]
+    have hlast_zero : ∑ i < j + 1, (choose j (i + 1) : ℤ) * c ^ (i + 1) * (fact (i + 1) : ℤ) * eth_ffact A c (i + 2) (j - i) = ∑ i < j, (choose j (i + 1) : ℤ) * c ^ (i + 1) * (fact (i + 1) : ℤ) * eth_ffact A c (i + 2) (j - i)
+      rw [sum_below_succ, choose_eq_zero_of_lt j (j + 1) (by omega)]
+      have c0 : ((0 : ℕ) : ℤ) = 0 := by decide
+      rw [c0]; ring
+    rw [hlast_zero]
+    have hmatch : ∑ i < j, (choose j (i + 1) : ℤ) * c ^ (i + 1) * (fact (i + 1) : ℤ) * eth_ffact A c (i + 1 + 1) (j + 1 - (i + 1)) = ∑ i < j, (choose j (i + 1) : ℤ) * c ^ (i + 1) * (fact (i + 1) : ℤ) * eth_ffact A c (i + 2) (j - i)
+      apply sum_below.congr
+      intro i hi
+      have hs : j + 1 - (i + 1) = j - i := by omega
+      have h2 : i + 1 + 1 = i + 2 := by omega
+      rw [hs, h2]
+    rw [hmatch, choose_succ_zero, choose_zero_right]
+    ring
+
+-- Sharp Newton popcount bound: 8 * popcount(b) + 7 <= b for ALL b >= 32 (Fable 2B sharp repair!)
+-> eth_popcount_aux : ℕ → ℕ → ℕ
+  | 0, _ => 0
+  | fuel + 1, n => if n = 0 then 0 else (n % 2) + eth_popcount_aux fuel (n / 2)
+
+-> eth_popcount (n : ℕ) : ℕ := eth_popcount_aux n n
+
++ eth_popcount_aux_succ (f n : ℕ) :
+    eth_popcount_aux (f + 1) n = if n = 0 then 0 else (n % 2) + eth_popcount_aux f (n / 2) := by rfl
+
++ eth_popcount_aux_zero_val (f : ℕ) : eth_popcount_aux f 0 = 0
+  induction f with f ih
+  · rfl
+  · rw [succ_eq_add_one.nat, eth_popcount_aux_succ]
+    simp
+
++ eth_popcount_aux_ge (n : ℕ) : ∀ f1 f2, n ≤ f1 → n ≤ f2 → eth_popcount_aux f1 n = eth_popcount_aux f2 n
+  apply nat.strong_induct (fun n => ∀ f1 f2, n ≤ f1 → n ≤ f2 → eth_popcount_aux f1 n = eth_popcount_aux f2 n)
+  intro n ih f1 f2 hf1 hf2
+  by_cases hn : n = 0
+  · subst hn
+    rw [eth_popcount_aux_zero_val f1, eth_popcount_aux_zero_val f2]
+  · have hf1p : f1 = (f1 - 1) + 1 := by omega
+    have hf2p : f2 = (f2 - 1) + 1 := by omega
+    rw [hf1p, hf2p, eth_popcount_aux_succ, eth_popcount_aux_succ]
+    rw [eth_ite_false (n = 0) 0 ((n % 2) + eth_popcount_aux (f1 - 1) (n / 2)) hn]
+    rw [eth_ite_false (n = 0) 0 ((n % 2) + eth_popcount_aux (f2 - 1) (n / 2)) hn]
+    have hdiv_lt : n / 2 < n
+      have hdm := div_add_mod.nat n 2
+      have hml := mod_lt.nat n 2 (by decide)
+      omega
+    have hdiv_le1 : n / 2 ≤ f1 - 1 := by omega
+    have hdiv_le2 : n / 2 ≤ f2 - 1 := by omega
+    rw [ih (n / 2) hdiv_lt (f1 - 1) (f2 - 1) hdiv_le1 hdiv_le2]
+
++ eth_popcount_step (n : ℕ) (hn : 0 < n) :
+    eth_popcount n = (n % 2) + eth_popcount (n / 2)
+  unfold eth_popcount
+  have hnp : n = (n - 1) + 1 := by omega
+  have hne : ¬ (n = 0) := by omega
+  have h1 : eth_popcount_aux ((n - 1) + 1) n = (n % 2) + eth_popcount_aux (n - 1) (n / 2)
+    rw [eth_popcount_aux_succ]
+    rw [eth_ite_false (n = 0) 0 ((n % 2) + eth_popcount_aux (n - 1) (n / 2)) hne]
+  have hdiv_le : n / 2 ≤ n - 1
+    have hdm := div_add_mod.nat n 2
+    have hml := mod_lt.nat n 2 (by decide)
+    omega
+  have h2 := eth_popcount_aux_ge (n / 2) (n - 1) (n / 2) hdiv_le (by omega)
+  have h3 : eth_popcount_aux n n = eth_popcount_aux ((n - 1) + 1) n := by rw [← hnp]
+  rw [h3, h1, h2]
+
++ eth_popcount_32_63 : ∀ b < 64, 32 ≤ b → 8 * eth_popcount b + 7 ≤ b := by decide
+
+-- Unconditional proof for ALL b >= 32 (implies w_b = 2b + 1 - popcount(b) >= (15/8)(b + 1))!
++ eth_newton_popcount_bound (b : ℕ) (hb : 32 ≤ b) : 8 * eth_popcount b + 7 ≤ b
+  have hall : ∀ n, 32 ≤ n → 8 * eth_popcount n + 7 ≤ n
+    apply nat.strong_induct (fun n => 32 ≤ n → 8 * eth_popcount n + 7 ≤ n)
+    intro n ih hn
+    by_cases hlt : n < 64
+    · exact eth_popcount_32_63 n hlt hn
+    · have hdm := div_add_mod.nat n 2
+      have hml := mod_lt.nat n 2 (by decide)
+      have hq32 : 32 ≤ n / 2 := by omega
+      have hqlt : n / 2 < n := by omega
+      have hih := ih (n / 2) hqlt hq32
+      have hstep := eth_popcount_step n (by omega)
+      omega
+  exact hall b hb
+
+-- Mode-budget 2-adic divisibility over ℤ: if 2^(w_j) | a_j for all j, then 2^(sum w_j b_j) | prod a_j^(b_j)
+-> eth_div_pow2_int (w : ℕ) (a : ℤ) : Prop := ∃ q : ℤ, a = (2 : ℤ) ^ w * q
+
++ eth_div_pow2_pow (w b : ℕ) (a : ℤ) (h : eth_div_pow2_int w a) :
+    eth_div_pow2_int (w * b) (a ^ b)
+  unfold eth_div_pow2_int at h ⊢
+  obtain ⟨q, hq⟩ := h
+  use q ^ b
+  rw [hq, mul_pow.int, ← pow_mul.int]
+
++ eth_div_pow2_mul (w1 w2 : ℕ) (a1 a2 : ℤ)
+    (h1 : eth_div_pow2_int w1 a1) (h2 : eth_div_pow2_int w2 a2) :
+    eth_div_pow2_int (w1 + w2) (a1 * a2)
+  unfold eth_div_pow2_int at h1 h2 ⊢
+  obtain ⟨q1, hq1⟩ := h1
+  obtain ⟨q2, hq2⟩ := h2
+  use q1 * q2
+  rw [hq1, hq2, pow_add.int]
+  ring
+
++ eth_mode_budget_divisibility (n : ℕ) (w b : ℕ → ℕ) (a : ℕ → ℤ)
+    (h : ∀ j < n, eth_div_pow2_int (w j) (a j)) :
+    eth_div_pow2_int (∑ j < n, w j * b j) (∏ j < n, (a j) ^ (b j))
+  induction n with h n ih h
+  · unfold eth_div_pow2_int
+    use 1
+  · rw [succ_eq_add_one.nat] at h ⊢
+    rw [sum_below_succ, prod_below_succ]
+    have hprev := ih (by intro j hj; exact h j (by omega))
+    have hlast := eth_div_pow2_pow (w n) (b n) (a n) (h n (by omega))
+    exact eth_div_pow2_mul (∑ j < n, w j * b j) (w n * b n) (∏ j < n, (a j) ^ (b j)) ((a n) ^ (b n)) hprev hlast
+
+-- ============================================================================
+-- §5. Concrete Appendix D Certificate (a = 1, L = 2, M = 1, u = 1)
+-- ============================================================================
+
+-> eth_W0 (T : ℚ) : ℚ := - ((T + 2) * (T + 1) * (T - 1)) / 2
+-> eth_W1 (T : ℚ) : ℚ := - ((T + 2) * (T + 1) * T) / 2
+-> eth_Wneg1 (T : ℚ) : ℚ := - ((T + 2) * T * (T - 1)) / 2
+
++ eth_W_restore_L2 :
+    eth_W0 0 = 1 ∧ eth_W1 0 = 0 ∧ eth_Wneg1 0 = 0 := by decide
+
+-- Includes exact non-unit on-node values W1(1) = -3, W_{-1}(-1) = -1 (verified by Fable 2B!)
++ eth_W_local_L2 :
+    eth_W0 1 = 0 ∧ eth_Wneg1 1 = 0 ∧ eth_W1 1 = -3 ∧
+    eth_W0 (-1) = 0 ∧ eth_W1 (-1) = 0 ∧ eth_Wneg1 (-1) = -1 := by decide
+
+-- Exact scaled off-node 2-divisibility at t = 1, T = 1 + 4z (W0 div by 4, W_{-1} div by 2!)
++ eth_W_integral_scaled_L2 (z : ℚ) :
+    eth_W0 (1 + 4 * z) = 4 * (-3 * z - 10 * z * z - 8 * z * z * z) ∧
+    eth_Wneg1 (1 + 4 * z) = 2 * (-3 * z - 16 * z * z - 16 * z * z * z)
+  unfold eth_W0 eth_Wneg1
+  constructor <;> ring
+
+-- [SATORI-FIX-3]: Unified Hermite recovery evaluator for a=1, L=2, M=1, u=1 (nodes t = ±1, alpha = 4, q_{±1} = 3)
+-> eth_hermite_eval_L2 (t J0 J1 J2 : ℤ) : ℤ :=
+  64 * J0 - 10 * t * J1 + J2
+
+-- Parametric denominator-cleared Hermite recovery for ALL degree-<=5 polynomials
+-- F(T) = a + bT + cT^2 + dT^3 + eT^4 + fT^5 (total multiplicity q_{-1} + q_1 = 6!)
+-> eth_hermite_term_L2_deg5 (t a b c d e f : ℤ) : ℤ :=
+  eth_hermite_eval_L2 t
+    (a + b * t + c + d * t + e + f * t)
+    (4 * b + 8 * c * t + 12 * d + 16 * e * t + 20 * f)
+    (16 * c + 48 * d * t + 96 * e + 160 * f * t)
+
+-> eth_hermite_term_L2 (t a b c d : ℤ) : ℤ :=
+  eth_hermite_term_L2_deg5 t a b c d 0 0
+
++ eth_hermite_L2_M1_deg5 (a b c d e f : ℤ) :
+    128 * a = eth_hermite_term_L2_deg5 1 a b c d e f + eth_hermite_term_L2_deg5 (-1) a b c d e f
+  unfold eth_hermite_term_L2_deg5 eth_hermite_eval_L2
+  ring
+
++ eth_hermite_L2_M1 (a b c d : ℤ) :
+    128 * a = eth_hermite_term_L2 1 a b c d + eth_hermite_term_L2 (-1) a b c d
+  exact eth_hermite_L2_M1_deg5 a b c d 0 0
+
+-- ============================================================================
+-- §6. Repaired Baseline Concrete Certificates (NO `import digits`)
+-- ============================================================================
+
+-> eth_lit (x b : ℕ) : ℤ := if b = 1 then (x : ℤ) else 1 - (x : ℤ)
+-> eth_phi3 (x1 x2 x3 b1 b2 b3 : ℕ) : ℤ :=
+  1 - (1 - eth_lit x1 b1) * (1 - eth_lit x2 b2) * (1 - eth_lit x3 b3)
+-> eth_phi2 (x1 x2 b1 b2 : ℕ) : ℤ :=
+  1 - (1 - eth_lit x1 b1) * (1 - eth_lit x2 b2)
+-> eth_sat3 (x1 x2 x3 b1 b2 b3 : ℕ) : ℤ :=
+  if x1 = b1 ∨ x2 = b2 ∨ x3 = b3 then 1 else 0
+
++ eth_clause_indicator : ∀ x1 < 2, ∀ x2 < 2, ∀ x3 < 2, ∀ b1 < 2, ∀ b2 < 2, ∀ b3 < 2,
+    eth_phi3 x1 x2 x3 b1 b2 b3 = eth_sat3 x1 x2 x3 b1 b2 b3 := by decide
+
+-- Showcase 8-variable bounded-occurrence formula (#F = 118)
+-> eth_prodF (m : ℕ) : ℤ :=
+  eth_phi3 (eth_bit m 0) (eth_bit m 5) (eth_bit m 3) 0 1 1 *
+  eth_phi2 (eth_bit m 1) (eth_bit m 3) 1 1 *
+  eth_phi3 (eth_bit m 6) (eth_bit m 4) (eth_bit m 0) 0 1 1 *
+  eth_phi3 (eth_bit m 5) (eth_bit m 4) (eth_bit m 6) 1 1 0 *
+  eth_phi3 (eth_bit m 1) (eth_bit m 0) (eth_bit m 4) 1 0 1 *
+  eth_phi3 (eth_bit m 6) (eth_bit m 2) (eth_bit m 1) 0 0 1 *
+  eth_phi3 (eth_bit m 3) (eth_bit m 5) (eth_bit m 2) 1 1 1
+
+-> eth_satF (m : ℕ) : Prop :=
+  (eth_bit m 0 = 0 ∨ eth_bit m 5 = 1 ∨ eth_bit m 3 = 1) ∧
+  (eth_bit m 1 = 1 ∨ eth_bit m 3 = 1) ∧
+  (eth_bit m 6 = 0 ∨ eth_bit m 4 = 1 ∨ eth_bit m 0 = 1) ∧
+  (eth_bit m 5 = 1 ∨ eth_bit m 4 = 1 ∨ eth_bit m 6 = 0) ∧
+  (eth_bit m 1 = 1 ∨ eth_bit m 0 = 0 ∨ eth_bit m 4 = 1) ∧
+  (eth_bit m 6 = 0 ∨ eth_bit m 2 = 0 ∨ eth_bit m 1 = 1) ∧
+  (eth_bit m 3 = 1 ∨ eth_bit m 5 = 1 ∨ eth_bit m 2 = 1)
+
++ eth_count_polynomial : (∑ m < 256, eth_prodF m) = 118 := by decide
++ eth_count_direct : (∑ m < 256, if eth_satF m then (1 : ℤ) else 0) = 118 := by decide
+
+-- Lemma 3.3 Boolean differences (q = 1 & q = 2)
+-> eth_pl (a b c : ℕ → ℚ) (m : ℕ) (y1 y2 : ℚ) : ℚ := a m + b m * y1 + c m * y2
+-> eth_lhs1 (a b c : ℕ → ℚ) : ℚ := eth_pl a b c 0 0 0 + eth_pl a b c 1 1 0 + eth_pl a b c 2 0 1 + eth_pl a b c 3 1 1
+-> eth_rhs1 (a b c : ℕ → ℚ) : ℚ :=
+  (eth_pl a b c 0 0 0 + eth_pl a b c 1 0 0 + eth_pl a b c 2 0 0 + eth_pl a b c 3 0 0)
+  - (eth_pl a b c 1 0 0 + eth_pl a b c 3 0 0) + (eth_pl a b c 1 1 0 + eth_pl a b c 3 1 0)
+  - (eth_pl a b c 2 0 0 + eth_pl a b c 3 0 0) + (eth_pl a b c 2 0 1 + eth_pl a b c 3 0 1)
+
++ eth_boolean_differences_q1 (a b c : ℕ → ℚ) : eth_lhs1 a b c = eth_rhs1 a b c
+  unfold eth_lhs1 eth_rhs1 eth_pl
+  ring
+
+-> eth_pf (a b c d : ℕ → ℚ) (m : ℕ) (y1 y2 : ℚ) : ℚ := a m + b m * y1 + c m * y2 + d m * y1 * y2
+-> eth_lhs2 (a b c d : ℕ → ℚ) : ℚ := eth_pf a b c d 0 0 0 + eth_pf a b c d 1 1 0 + eth_pf a b c d 2 0 1 + eth_pf a b c d 3 1 1
+-> eth_rhs2 (a b c d : ℕ → ℚ) : ℚ :=
+  (eth_pf a b c d 0 0 0 + eth_pf a b c d 1 0 0 + eth_pf a b c d 2 0 0 + eth_pf a b c d 3 0 0)
+  - eth_pf a b c d 1 0 0 - eth_pf a b c d 3 0 0 + eth_pf a b c d 1 1 0 + eth_pf a b c d 3 1 0
+  - eth_pf a b c d 2 0 0 - eth_pf a b c d 3 0 0 + eth_pf a b c d 2 0 1 + eth_pf a b c d 3 0 1
+  + eth_pf a b c d 3 0 0 - eth_pf a b c d 3 1 0 - eth_pf a b c d 3 0 1 + eth_pf a b c d 3 1 1
+
++ eth_boolean_differences_q2 (a b c d : ℕ → ℚ) : eth_lhs2 a b c d = eth_rhs2 a b c d
+  unfold eth_lhs2 eth_rhs2 eth_pf
+  ring
+
+-- Full (r, Q, R) = (2, 3, 2) D = 64 spectral & locality suite (using eth_dg)
+-> eth_swp (p : ℕ) : ℕ := (p % 2) * 2 + p / 2
+-> eth_th (u s : ℕ) : ℕ := u + eth_swp (eth_dg u s) * 4 ^ s - eth_dg u s * 4 ^ s
+-> eth_thall (u : ℕ) : ℕ := eth_th (eth_th (eth_th u 0) 1) 2
+-> eth_tw (z : ℕ → ℤ) (u : ℕ) : ℤ := 3 * z u - z (eth_th u 0) - z (eth_th u 1) - z (eth_th u 2)
+-> eth_fw (z : ℕ → ℤ) (u : ℕ) : ℤ := z u - eth_tw z u
+-> eth_m0 (z : ℕ → ℤ) (u : ℕ) : ℤ := eth_fw z (eth_thall u)
+-> eth_ov (k p : ℕ) : ℤ :=
+  if k = 0 then (if p = 0 then 1 else 0) else if k = 1 then (if p = 3 then 1 else 0)
+  else if k = 2 then (if p = 1 ∨ p = 2 then 1 else 0) else (if p = 1 then 1 else if p = 2 then -1 else 0)
+-> eth_psi (k u : ℕ) : ℤ :=
+  eth_ov (eth_dg k 0) (eth_dg u 0) * eth_ov (eth_dg k 1) (eth_dg u 1) * eth_ov (eth_dg k 2) (eth_dg u 2)
+-> eth_jn (k : ℕ) : ℕ :=
+  (if eth_dg k 0 = 3 then 1 else 0) + (if eth_dg k 1 = 3 then 1 else 0) + (if eth_dg k 2 = 3 then 1 else 0)
+-> eth_offn (k : ℕ) : ℕ :=
+  (if 2 ≤ eth_dg k 0 then 1 else 0) + (if 2 ≤ eth_dg k 1 then 1 else 0) + (if 2 ≤ eth_dg k 2 then 1 else 0)
+-> eth_ev (j : ℕ) : ℤ := (-1) ^ j * (1 - 2 * (j : ℤ))
+-> eth_ee (y x : ℕ) : ℤ := if x = y then 1 else 0
+-> eth_mism (u y : ℕ) : ℕ :=
+  (if eth_dg y 0 / 2 = eth_dg u 0 % 2 then 0 else 1) +
+  (if eth_dg y 1 / 2 = eth_dg u 1 % 2 then 0 else 1) +
+  (if eth_dg y 2 / 2 = eth_dg u 2 % 2 then 0 else 1)
+-> eth_phi (u y : ℕ) (t : ℚ) : ℚ :=
+  (if eth_dg y 0 / 2 = eth_dg u 0 % 2 then 1 else 1 - t / 1) *
+  (if eth_dg y 1 / 2 = eth_dg u 1 % 2 then 1 else 1 - t / 2) *
+  (if eth_dg y 2 / 2 = eth_dg u 2 % 2 then 1 else 1 - t / 3)
+-> eth_prow (u y : ℕ) (t : ℚ) : ℚ :=
+  (eth_ee y u : ℚ) + (eth_m0 (fun x => eth_ee y x) u : ℚ) * (eth_phi u y t - 1)
+
++ eth_lemma_4_1_eigen : ∀ k < 64, ∀ u < 64,
+    eth_m0 (fun y => eth_psi k y) u = eth_ev (eth_jn k) * eth_psi k u := by decide
++ eth_lemma_4_1_fixed : ∀ j < 4, (eth_ev j = 1 ↔ j ≤ 1) := by decide
++ eth_lemma_4_1_rows : (∑ k < 64, if 2 ≤ eth_jn k then (1 : ℕ) else 0) = 10 := by decide
++ eth_lemma_4_2 : ∀ u < 64, ∀ y < 64, eth_m0 (fun x => eth_ee y x) u ≠ 0 → eth_mism u y ≤ 1 := by decide
++ eth_measurement_certificate : ∀ u < 64, ∀ y < 64,
+    8 * (eth_ee y u - eth_m0 (fun x => eth_ee y x) u) =
+      ∑ k < 64, (if 2 ≤ eth_jn k then (1 - eth_ev (eth_jn k)) * eth_psi k u * eth_psi k y * 2 ^ (3 - eth_offn k) else 0) := by decide
++ eth_lemma_4_3_restore : ∀ u < 64, ∀ y < 64, eth_prow u y 0 = (eth_ee y u : ℚ) := by decide
++ eth_lemma_4_3_outside : ∀ u < 64, ∀ y < 64, ∀ s < 3, eth_dg y s / 2 ≠ eth_dg u s % 2 →
+    eth_prow u y ((s : ℚ) + 1) = (eth_ee y u : ℚ) - (eth_m0 (fun x => eth_ee y x) u : ℚ) := by decide
+
+-- Remark 4.4 (Q = R = 2, r = 2)
+-> eth_cmeas (z0 z1 z2 z12 : ℚ) : ℚ := z0 - z1 - z2 + z12
+-> eth_row44 (t z0 z1 z2 z12 : ℚ) : ℚ := eth_cmeas z0 z1 z2 z12 + (1 - t / 2) * z1 + (1 - t) * z2 - z12
+
++ eth_remark_4_4_kernel (z0 z1 z2 z12 : ℚ) :
+    z0 - (z1 + z2 - z12) = eth_cmeas z0 z1 z2 z12 ∧
+    z1 - (z0 + z12 - z2) = - eth_cmeas z0 z1 z2 z12 ∧
+    z2 - (z12 + z0 - z1) = - eth_cmeas z0 z1 z2 z12 ∧
+    z12 - (z2 + z1 - z0) = eth_cmeas z0 z1 z2 z12
+  unfold eth_cmeas
+  constructor
+  · ring
+  constructor
+  · ring
+  constructor <;> ring
+
++ eth_remark_4_4_row (t z0 z1 z2 z12 : ℚ) :
+    eth_row44 t z0 z1 z2 z12 = z0 - t / 2 * z1 - t * z2
+  unfold eth_row44 eth_cmeas
+  ring
+
++ eth_remark_4_4_points (z0 z1 z2 z12 : ℚ) :
+    eth_row44 1 z0 z1 z2 z12 = eth_cmeas z0 z1 z2 z12 + z1 / 2 - z12 ∧
+    eth_row44 2 z0 z1 z2 z12 = eth_cmeas z0 z1 z2 z12 - z2 - z12
+  unfold eth_row44 eth_cmeas
+  constructor <;> ring
+
+-- ============================================================================
+-- §7. Zero-Axiom Conditional ETH Transfer Theorem & Non-Vacuity Witnesses
+-- ============================================================================
+-- Replaces all 3 baseline custom axioms and 3 opaque declarations with explicit
+-- hypotheses over a rational-exponent complexity family (a / b with a, b > 0).
+-- NOTE: This is a CONDITIONAL logical transfer theorem, NOT an unconditional
+-- formal disproof of ETH; inhabiting the three algorithm hypotheses for an
+-- actual Turing-machine model remains an open formalization project.
+
+-> eth_ETH_rel (sat3_dec : ℕ → ℕ → Prop) : Prop :=
+  ∃ a b : ℕ, 0 < a ∧ 0 < b ∧ ¬ sat3_dec a b
+
++ eth_ksat_subexp_transfer
+    (bocc_count : ℕ → ℕ → Prop)
+    (ksat_count : ℕ → ℕ → ℕ → Prop)
+    (h_routine : ∀ a b : ℕ, 0 < a → 0 < b → bocc_count a b)
+    (h_reduction : ∀ k : ℕ, 2 ≤ k →
+        (∀ a b : ℕ, 0 < a → 0 < b → bocc_count a b) →
+        ∀ a b : ℕ, 0 < a → 0 < b → ksat_count k a b)
+    (k : ℕ) (hk : 2 ≤ k) (a b : ℕ) (ha : 0 < a) (hb : 0 < b) :
+    ksat_count k a b
+  exact h_reduction k hk h_routine a b ha hb
+
++ eth_false_conditional_transfer
+    (bocc_count : ℕ → ℕ → Prop)
+    (ksat_count : ℕ → ℕ → ℕ → Prop)
+    (sat3_dec : ℕ → ℕ → Prop)
+    (h_routine : ∀ a b : ℕ, 0 < a → 0 < b → bocc_count a b)
+    (h_reduction : ∀ k : ℕ, 2 ≤ k →
+        (∀ a b : ℕ, 0 < a → 0 < b → bocc_count a b) →
+        ∀ a b : ℕ, 0 < a → 0 < b → ksat_count k a b)
+    (h_reader : ∀ a b : ℕ, 0 < a → 0 < b → ksat_count 3 a b → sat3_dec a b) :
+    ¬ eth_ETH_rel sat3_dec
+  intro h
+  obtain ⟨a, b, ha, hb, hnot⟩ := h
+  exact hnot (h_reader a b ha hb (eth_ksat_subexp_transfer bocc_count ksat_count h_routine h_reduction 3 (by decide) a b ha hb))
+
+-- Non-vacuity witness: all three hypotheses are jointly satisfiable
++ eth_transfer_nonvacuous :
+    ∃ (bocc : ℕ → ℕ → Prop) (ksat : ℕ → ℕ → ℕ → Prop) (dec : ℕ → ℕ → Prop),
+      (∀ a b, 0 < a → 0 < b → bocc a b) ∧
+      (∀ k, 2 ≤ k → (∀ a b, 0 < a → 0 < b → bocc a b) → ∀ a b, 0 < a → 0 < b → ksat k a b) ∧
+      (∀ a b, 0 < a → 0 < b → ksat 3 a b → dec a b) ∧
+      ¬ eth_ETH_rel dec
+  refine ⟨fun _ _ => True, fun _ _ _ => True, fun _ _ => True, ?_, ?_, ?_, ?_⟩
+  · intro a b _ _; trivial
+  · intro k _ _ a b _ _; trivial
+  · intro a b _ _ _; trivial
+  · exact eth_false_conditional_transfer (fun _ _ => True) (fun _ _ _ => True) (fun _ _ => True)
+      (by intro a b _ _; trivial) (by intro k _ _ a b _ _; trivial) (by intro a b _ _ _; trivial)
+
+-- ============================================================================
+-- §8. Sharp Negative Controls
+-- ============================================================================
+
+-- NC-S1: Degree-2 term breaks q = 1 Boolean-difference truncation
+-> eth_pq (m : ℕ) (y1 y2 : ℚ) : ℚ := y1 * y2
+-> eth_lhsq : ℚ := eth_pq 0 0 0 + eth_pq 1 1 0 + eth_pq 2 0 1 + eth_pq 3 1 1
+-> eth_rhsq : ℚ :=
+  (eth_pq 0 0 0 + eth_pq 1 0 0 + eth_pq 2 0 0 + eth_pq 3 0 0)
+  - (eth_pq 1 0 0 + eth_pq 3 0 0) + (eth_pq 1 1 0 + eth_pq 3 1 0)
+  - (eth_pq 2 0 0 + eth_pq 3 0 0) + (eth_pq 2 0 1 + eth_pq 3 0 1)
+
++ eth_nc_truncation_needs_degree : eth_lhsq = 1 ∧ eth_rhsq = 0 ∧ eth_lhsq ≠ eth_rhsq := by decide
+
+-- NC-S2: Parity interpolant fails immediately at q = R (e.g. R = 2, q = 2: 1 - 4 = -3 != 1)
++ eth_nc_interpolant_past_R :
+    (∑ j < 2, (-2 : ℤ) ^ j * (choose 2 j : ℤ)) = -3 ∧
+    (∑ j < 2, (-2 : ℤ) ^ j * (choose 2 j : ℤ)) ≠ (-1 : ℤ) ^ 2 := by decide
+
+-- Integer-power runtime bound predicate (Astra Sec. 10, avoids real 2^x):
+--   T^b <= C^b * (1 + n + m)^(d * b) * 2^(a * n)  representing T <= C*(1+n+m)^d * 2^{(a/b)*n}
+-> eth_poly_exp_bound (C d a b n m T : ℕ) : Prop :=
+  T ^ b ≤ C ^ b * (1 + n + m) ^ (d * b) * 2 ^ (a * n)
+
+-- Non-vacuity of integer-power runtime predicate: constant-time witness T = 1 satisfies ALL exponents (a/b > 0)
++ eth_poly_exp_trivial_witness (a b n m : ℕ) : eth_poly_exp_bound 1 0 a b n m 1
+  unfold eth_poly_exp_bound
+  have h1 : ∀ k : ℕ, (1 : ℕ) ^ k = 1
+    intro k
+    induction k with k ih
+    · rfl
+    · rw [succ_eq_add_one.nat, pow_succ.nat, ih]; rfl
+  have h2pos : ∀ k : ℕ, 1 ≤ 2 ^ k
+    intro k
+    induction k with k ih
+    · decide
+    · rw [succ_eq_add_one.nat, pow_succ.nat]; omega
+  rw [h1 b, zero_mul.nat, pow_zero.nat, mul_one.nat, one_mul.nat]
+  exact h2pos (a * n)
+
+-- Sharp failure witness: T = 2^n fails exponent a/b = 1/2 at C = 1, d = 0, n = 1 (4 > 2)
++ eth_nc_poly_exp_2n_fails_half : ¬ eth_poly_exp_bound 1 0 1 2 1 0 2 := by decide
+
+-- NC-S3 ([SATORI-FIX-3]): Same eth_hermite_eval_L2 operator that recovers all deg <= 5
+--   fails sharply at degree 6 (F(T) = T^6: J_{t,0} = 1, J_{t,1} = 24*t, J_{t,2} = 240 -> sum = 128 != 0)!
++ eth_nc_hermite_L2_deg6_fails :
+    eth_hermite_eval_L2 1 1 24 240 + eth_hermite_eval_L2 (-1) 1 (-24) 240 = 128 ∧
+    (128 : ℤ) ≠ 0 := by decide
+
+-- NC-S4: Sharp failure of Newton popcount bound at b = 31 (8 * popcount(31) + 7 = 47 > 31),
+--   and sharp attainment of equality at b = 39 and b = 47!
++ eth_nc_popcount_sharp_31 :
+    eth_popcount 31 = 5 ∧ 8 * eth_popcount 31 + 7 = 47 ∧ ¬ (8 * eth_popcount 31 + 7 ≤ 31) ∧
+    8 * eth_popcount 39 + 7 = 39 ∧ 8 * eth_popcount 47 + 7 = 47 := by decide
+
+-- NC-S5: R02 sharp control — all-diagonal position list has support size 1 = 2^0, NOT 0
++ eth_nc_diag_support_nonzero :
+    eth_support_size [0, 0, 0] = 1 ∧ eth_off_count [0, 0, 0] = 0 := by decide
+
+-- NC-S6: Exact gap in B_m < 6 * 2^m at m = 5 (B_5 = 141, 6*2^5 = 192, gap = 51 = 5^2 + 4*5 + 6)
++ eth_nc_B5_exact_gap : eth_B 5 = 141 ∧ eth_B 5 + 51 = 6 * 2 ^ 5 := by decide
+
+-- NC-S7: Countermodel proving ETH is consistent when subexponentiality fails (exponent >= 1/2 only)
++ eth_nc_eth_consistent_without_subexp :
+    eth_ETH_rel (fun a b => b ≤ 2 * a)
+  unfold eth_ETH_rel
+  refine ⟨1, 3, by decide, by decide, by omega⟩
+
+-- ============================================================================
+-- §9. Round 2 Structural Theorems (Breakthroughs C & D, OWMP, Half-Cube, BF)
+-- ============================================================================
+
+-- 9.1 Fast popcount shifting & high-cutoff 10-step lifting (b >= 16384)
++ eth_popcount_mul2_add (q r : ℕ) (hq : 0 < q) (hr : r < 2) :
+    eth_popcount (2 * q + r) = r + eth_popcount q
+  have hpos : 0 < 2 * q + r := by omega
+  have hstep := eth_popcount_step (2 * q + r) hpos
+  have hdm := div_add_mod.nat (2 * q + r) 2
+  have hml := mod_lt.nat (2 * q + r) 2 (by decide)
+  have hdiv : (2 * q + r) / 2 = q := by omega
+  have hmod : (2 * q + r) % 2 = r := by omega
+  rw [hstep, hdiv, hmod]
+
++ eth_r2_pow2_pos (k : ℕ) : 1 ≤ (2 : ℕ) ^ k
+  induction k with k ih
+  · decide
+  · rw [succ_eq_add_one.nat, pow_succ.nat]; omega
+
++ eth_r2_sum_zero_nat (r : ℕ) : (∑ g < r, (0 : ℕ)) = 0
+  induction r with r ih
+  · rw [sum_below_zero]
+  · rw [succ_eq_add_one.nat, sum_below_succ, ih]; rfl
+
++ eth_popcount_shift_ones (q k : ℕ) (hq : 0 < q) :
+    eth_popcount (q * 2 ^ k + (2 ^ k - 1)) = k + eth_popcount q
+  induction k with k ih
+  · have h1 : (2 : ℕ) ^ 0 = 1 := rfl
+    rw [h1]
+    have h0 : 1 - 1 = 0 := rfl
+    rw [h0, mul_one.nat, add_zero.nat, zero_add.nat]
+  · rw [succ_eq_add_one.nat]
+    have h2p := eth_r2_pow2_pos k
+    have hpow : (2 : ℕ) ^ (k + 1) = 2 * 2 ^ k
+      rw [pow_succ.nat]
+      ring
+    have heq : q * 2 ^ (k + 1) + (2 ^ (k + 1) - 1) = 2 * (q * 2 ^ k + (2 ^ k - 1)) + 1
+      rw [hpow]
+      omega
+    have hq2 : 0 < q * 2 ^ k + (2 ^ k - 1) := by nlinarith
+    rw [heq, eth_popcount_mul2_add (q * 2 ^ k + (2 ^ k - 1)) 1 hq2 (by decide), ih]
+    omega
+
++ eth_popcount_pow2_sub1 (k : ℕ) : eth_popcount (2 ^ k - 1) = k
+  induction k with k ih
+  · decide
+  · rw [succ_eq_add_one.nat]
+    have h2p := eth_r2_pow2_pos k
+    have hpow : (2 : ℕ) ^ (k + 1) = 2 * 2 ^ k
+      rw [pow_succ.nat]; ring
+    have heq : 2 ^ (k + 1) - 1 = 1 * 2 ^ k + (2 ^ k - 1)
+      rw [hpow]; omega
+    have h1 : eth_popcount 1 = 1 := by decide
+    rw [heq, eth_popcount_shift_ones 1 k (by decide), h1]
+
++ eth_popcount_16_31 : ∀ n < 32, 16 ≤ n → eth_popcount n + 15 ≤ n := by decide
+
++ eth_popcount_base16 (b : ℕ) (hb : 16 ≤ b) :
+    eth_popcount b + 15 ≤ b
+  have hall : ∀ n, 16 ≤ n → eth_popcount n + 15 ≤ n
+    apply nat.strong_induct (fun n => 16 ≤ n → eth_popcount n + 15 ≤ n)
+    intro n ih hn
+    by_cases hlt : n < 32
+    · exact eth_popcount_16_31 n hlt hn
+    · have hdm := div_add_mod.nat n 2
+      have hml := mod_lt.nat n 2 (by decide)
+      have hq : 16 ≤ n / 2 := by omega
+      have hltq : n / 2 < n := by omega
+      have hi := ih (n / 2) hltq hq
+      have hs := eth_popcount_step n (by omega)
+      omega
+  exact hall b hb
+
++ eth_popcount_double_bound (b c k k1 : ℕ) (hb : 0 < b) (hc : 0 < c)
+    (hk : k1 + 2 * c = 2 * k + 1) (h : ∀ n, b ≤ n → c * eth_popcount n + k ≤ n) :
+    ∀ n, 2 * b ≤ n → (2 * c) * eth_popcount n + k1 ≤ n
+  intro n hn
+  have hdm := div_add_mod.nat n 2
+  have hml := mod_lt.nat n 2 (by decide)
+  have hq : b ≤ n / 2 := by omega
+  have hi := h (n / 2) hq
+  have hs := eth_popcount_step n (by omega)
+  by_cases hz : n % 2 = 0
+  · rw [hz, zero_add.nat] at hs
+    rw [hs]
+    linarith
+  · have ho : n % 2 = 1 := by omega
+    rw [ho] at hs
+    rw [hs]
+    linarith
+
++ eth_newton_popcount_high (b : ℕ) (hb : 16384 ≤ b) :
+    1024 * (eth_popcount b + 1) + 5120 ≤ b + 1
+  have h0 : ∀ n, 16 ≤ n → 1 * eth_popcount n + 15 ≤ n
+    intro n hn
+    rw [one_mul.nat]
+    exact eth_popcount_base16 n hn
+  have h1 := eth_popcount_double_bound 16 1 15 29 (by decide) (by decide) (by decide) h0
+  have h2 := eth_popcount_double_bound 32 2 29 55 (by decide) (by decide) (by decide) h1
+  have h3 := eth_popcount_double_bound 64 4 55 103 (by decide) (by decide) (by decide) h2
+  have h4 := eth_popcount_double_bound 128 8 103 191 (by decide) (by decide) (by decide) h3
+  have h5 := eth_popcount_double_bound 256 16 191 351 (by decide) (by decide) (by decide) h4
+  have h6 := eth_popcount_double_bound 512 32 351 639 (by decide) (by decide) (by decide) h5
+  have h7 := eth_popcount_double_bound 1024 64 639 1151 (by decide) (by decide) (by decide) h6
+  have h8 := eth_popcount_double_bound 2048 128 1151 2047 (by decide) (by decide) (by decide) h7
+  have h9 := eth_popcount_double_bound 4096 256 2047 3583 (by decide) (by decide) (by decide) h8
+  have h10 := eth_popcount_double_bound 8192 512 3583 6143 (by decide) (by decide) (by decide) h9
+  have hf := h10 b hb
+  omega
+
+-- Fast kernel proof of sharp attainment/failure at b = 17407, 18431, 13311, 11263 (zero unary blowup!)
++ eth_nc_popcount_high_exact :
+    1024 * (eth_popcount 17407 + 1) + 5120 = 17408 ∧
+    1024 * (eth_popcount 18431 + 1) + 5120 = 18432 ∧
+    1024 * (eth_popcount 13311 + 1) = 13312 ∧
+    1024 * (eth_popcount 11263 + 1) = 13312 ∧
+    ¬ (1024 * (eth_popcount 11263 + 1) ≤ 11264)
+  have h17407 : eth_popcount 17407 = 11
+    have heq : (17407 : ℕ) = 16 * 2 ^ 10 + (2 ^ 10 - 1) := by decide
+    have hq : eth_popcount 16 = 1 := by decide
+    rw [heq, eth_popcount_shift_ones 16 10 (by decide), hq]
+    rfl
+  have h18431 : eth_popcount 18431 = 12
+    have heq : (18431 : ℕ) = 17 * 2 ^ 10 + (2 ^ 10 - 1) := by decide
+    have hq : eth_popcount 17 = 2 := by decide
+    rw [heq, eth_popcount_shift_ones 17 10 (by decide), hq]
+    rfl
+  have h13311 : eth_popcount 13311 = 12
+    have heq : (13311 : ℕ) = 12 * 2 ^ 10 + (2 ^ 10 - 1) := by decide
+    have hq : eth_popcount 12 = 2 := by decide
+    rw [heq, eth_popcount_shift_ones 12 10 (by decide), hq]
+    rfl
+  have h11263 : eth_popcount 11263 = 12
+    have heq : (11263 : ℕ) = 10 * 2 ^ 10 + (2 ^ 10 - 1) := by decide
+    have hq : eth_popcount 10 = 2 := by decide
+    rw [heq, eth_popcount_shift_ones 10 10 (by decide), hq]
+    rfl
+  rw [h17407, h18431, h13311, h11263]
+  omega
+
+-- 9.2 Universal exponential-tangent popcount inequality & ALL Breakthrough C signed-bit slope bounds (12)!
++ eth_pow2_popcount_le (b : ℕ) : 2 ^ eth_popcount b ≤ b + 1
+  apply nat.strong_induct (fun n => 2 ^ eth_popcount n ≤ n + 1)
+  intro n ih
+  by_cases hn : n = 0
+  · subst hn; decide
+  · have hdm := div_add_mod.nat n 2
+    have hml := mod_lt.nat n 2 (by decide)
+    have hlt : n / 2 < n := by omega
+    have hi := ih (n / 2) hlt
+    have hs := eth_popcount_step n (by omega)
+    rw [hs]
+    by_cases hz : n % 2 = 0
+    · rw [hz, zero_add.nat]; omega
+    · have ho : n % 2 = 1 := by omega
+      rw [ho]
+      have hp1 : 2 ^ (1 + eth_popcount (n / 2)) = 2 * 2 ^ eth_popcount (n / 2)
+        rw [add_comm.nat, pow_succ.nat]
+        ring
+      rw [hp1]
+      omega
+
++ eth_pow2_tangent_nat (k p : ℕ) : 2 ^ k * (p + 1) ≤ 2 ^ p + 2 ^ k * k
+  by_cases hpk : p ≤ k
+  · by_cases heq : p = k
+    · subst heq
+      have ht : 2 ^ k * (k + 1) = 2 ^ k + 2 ^ k * k := by ring
+      omega
+    · have hlt : p + 1 ≤ k := by omega
+      have h2 : 2 ^ k * (p + 1) ≤ 2 ^ k * k := by nlinarith
+      omega
+  · have haux : ∀ d : ℕ, 2 ^ k * (k + d + 1) ≤ 2 ^ (k + d) + 2 ^ k * k
+      intro d
+      induction d with d ihd
+      · rw [add_zero.nat]
+        have ht : 2 ^ k * (k + 1) = 2 ^ k + 2 ^ k * k := by ring
+        omega
+      · rw [succ_eq_add_one.nat]
+        have hstep : 2 ^ (k + (d + 1)) = 2 * 2 ^ (k + d)
+          have he : k + (d + 1) = (k + d) + 1 := by omega
+          rw [he, pow_succ.nat]
+          ring
+        have hge : 2 ^ k ≤ 2 ^ (k + d)
+          rw [pow_add.nat]
+          have h2d := eth_r2_pow2_pos d
+          nlinarith
+        rw [hstep]
+        nlinarith
+    have hrep : p = k + (p - k) := by omega
+    rw [hrep]
+    exact haux (p - k)
+
+-- Universal signed-bit popcount bound: 2^(m+1) * popc(b) <= b + 1 + 2^(m+1) * m for ALL m, b : ℕ!
++ eth_r2_pow2_popcount_tangent (m b : ℕ) :
+    2 ^ (m + 1) * eth_popcount b ≤ b + 1 + 2 ^ (m + 1) * m
+  have ht := eth_pow2_tangent_nat (m + 1) (eth_popcount b)
+  have hp := eth_pow2_popcount_le b
+  have hk1 : 2 ^ (m + 1) * (m + 1) = 2 ^ (m + 1) * m + 2 ^ (m + 1) := by ring
+  nlinarith
+
+-- Universal ODD-m Breakthrough C signed-bit slope theorem (ALL m : ℕ, level 2m+3, ALL b : ℕ):
+--   2^m * (2m + 4 + 4b - 2*popc(b)) >= (4*2^m - 1) * (b + 1)
+--   Covers m=0->level 3 (s=3), m=1->level 5 (s=7/2), m=2->level 7 (s=15/4), m=3->level 9 (s=31/8), m=4->level 11 (s=63/16), m=5->level 13 (s=127/32)!
++ eth_r2_cauchy_slope_odd (m b : ℕ) :
+    (4 * 2 ^ m - 1) * (b + 1) + 2 ^ (m + 1) * eth_popcount b ≤
+      2 ^ m * (2 * m + 4 + 4 * b)
+  have ht := eth_r2_pow2_popcount_tangent m b
+  have hp1 : 2 ^ (m + 1) = 2 * 2 ^ m
+    rw [pow_succ.nat]; ring
+  have h2pos := eth_r2_pow2_pos m
+  have hsub : 4 * 2 ^ m - 1 + 1 = 4 * 2 ^ m := by omega
+  have hmul : (4 * 2 ^ m - 1) * (b + 1) + (b + 1) = 4 * 2 ^ m * (b + 1)
+    have h1 : (4 * 2 ^ m - 1) * (b + 1) + (b + 1) = (4 * 2 ^ m - 1 + 1) * (b + 1) := by ring
+    rw [h1, hsub]
+  have hrhs : 4 * 2 ^ m * (b + 1) + 2 ^ (m + 1) * m = 2 ^ m * (2 * m + 4 + 4 * b)
+    rw [hp1]; ring
+  omega
+
++ eth_r2_cauchy_slope_even (m b : ℕ) :
+    (4 * 2 ^ (m + 2) - 3) * (b + 1) + 2 ^ (m + 3) * eth_popcount b ≤
+      2 ^ (m + 2) * (2 * m + 5 + 4 * b)
+  have ht1 := eth_r2_pow2_popcount_tangent (m + 1) b
+  have ht2 := eth_r2_pow2_popcount_tangent m b
+  have he2 : m + 2 = (m + 1) + 1 := by omega
+  have he3 : m + 3 = (m + 2) + 1 := by omega
+  have hp1 : 2 ^ (m + 1) = 2 * 2 ^ m
+    rw [pow_succ.nat]; ring
+  have hp2 : 2 ^ (m + 2) = 2 * 2 ^ (m + 1)
+    rw [he2, pow_succ.nat]; ring
+  have hp3 : 2 ^ (m + 3) = 2 * 2 ^ (m + 2)
+    rw [he3, pow_succ.nat]; ring
+  have h2pos := eth_r2_pow2_pos m
+  have hsub : 4 * 2 ^ (m + 2) - 3 + 3 = 4 * 2 ^ (m + 2) := by omega
+  have hmul : (4 * 2 ^ (m + 2) - 3) * (b + 1) + 3 * (b + 1) = 4 * 2 ^ (m + 2) * (b + 1)
+    have h1 : (4 * 2 ^ (m + 2) - 3) * (b + 1) + 3 * (b + 1) = (4 * 2 ^ (m + 2) - 3 + 3) * (b + 1) := by ring
+    rw [h1, hsub]
+  rw [← he2] at ht1
+  have hcomb : 2 ^ (m + 3) * eth_popcount b ≤ 3 * (b + 1) + 2 ^ (m + 2) * (m + 1) + 2 * (2 ^ (m + 1) * m)
+    have hsum : 2 ^ (m + 3) * eth_popcount b = 2 ^ (m + 2) * eth_popcount b + 2 * (2 ^ (m + 1) * eth_popcount b)
+      rw [hp3, hp2]; ring
+    omega
+  have hrhs : 4 * 2 ^ (m + 2) * (b + 1) + 2 ^ (m + 2) * (m + 1) + 2 * (2 ^ (m + 1) * m) = 2 ^ (m + 2) * (2 * m + 5 + 4 * b)
+    rw [hp2]; ring
+  omega
+
+-- Level-2 Cauchy slope (w_{2,b} = 3 + 4b - 2*popc(b) >= (5/2)*(b + 1)) & sharp attainment at b = 1
++ eth_r2_cauchy_slope_m2 (b : ℕ) :
+    5 * (b + 1) + 4 * eth_popcount b ≤ 2 * (3 + 4 * b)
+  by_cases hb : b = 0
+  · subst hb; decide
+  · have ht := eth_r2_pow2_popcount_tangent 0 b
+    have hp1 : (2 : ℕ) ^ (0 + 1) = 2 := by decide
+    rw [hp1] at ht
+    omega
+
++ eth_r2_cauchy_slope_m2_sharp :
+    5 * (1 + 1) + 4 * eth_popcount 1 = 2 * (3 + 4 * 1) := by decide
+
+-- Exact parametric attainment witnesses for Breakthrough C odd & even Cauchy slopes (ALL m : ℕ)
++ eth_r2_cauchy_slope_odd_sharp (m : ℕ) :
+    (4 * 2 ^ m - 1) * ((2 ^ (m + 1) - 1) + 1) + 2 ^ (m + 1) * eth_popcount (2 ^ (m + 1) - 1) =
+      2 ^ m * (2 * m + 4 + 4 * (2 ^ (m + 1) - 1))
+  rw [eth_popcount_pow2_sub1 (m + 1)]
+  have h2m := eth_r2_pow2_pos m
+  have h2m1 := eth_r2_pow2_pos (m + 1)
+  have hp1 : (2 : ℕ) ^ (m + 1) = 2 * 2 ^ m
+    rw [pow_succ.nat]; ring
+  have hsub1 : (2 ^ (m + 1) - 1) + 1 = 2 ^ (m + 1) := by omega
+  have hsub2 : 4 * (2 ^ (m + 1) - 1) + 4 = 4 * 2 ^ (m + 1) := by omega
+  have hsub3 : 4 * 2 ^ m - 1 + 1 = 4 * 2 ^ m := by omega
+  have hmul : (4 * 2 ^ m - 1) * 2 ^ (m + 1) + 2 ^ (m + 1) = 4 * 2 ^ m * 2 ^ (m + 1)
+    have h1 : (4 * 2 ^ m - 1) * 2 ^ (m + 1) + 2 ^ (m + 1) = (4 * 2 ^ m - 1 + 1) * 2 ^ (m + 1) := by ring
+    rw [h1, hsub3]
+  rw [hsub1]
+  have hrhs : 2 * m + 4 + 4 * (2 ^ (m + 1) - 1) = 2 * m + 4 * 2 ^ (m + 1) := by omega
+  rw [hrhs, hp1]
+  rw [hp1] at hmul
+  nlinarith
+
++ eth_r2_cauchy_slope_even_sharp (m : ℕ) :
+    (4 * 2 ^ (m + 2) - 3) * ((2 ^ (m + 2) - 1) + 1) + 2 ^ (m + 3) * eth_popcount (2 ^ (m + 2) - 1) =
+      2 ^ (m + 2) * (2 * m + 5 + 4 * (2 ^ (m + 2) - 1))
+  rw [eth_popcount_pow2_sub1 (m + 2)]
+  have h2m2 := eth_r2_pow2_pos (m + 2)
+  have he3 : m + 3 = (m + 2) + 1 := by omega
+  have hp3 : (2 : ℕ) ^ (m + 3) = 2 * 2 ^ (m + 2)
+    rw [he3, pow_succ.nat]; ring
+  have hsub1 : (2 ^ (m + 2) - 1) + 1 = 2 ^ (m + 2) := by omega
+  have hsub3 : 4 * 2 ^ (m + 2) - 3 + 3 = 4 * 2 ^ (m + 2) := by omega
+  have hmul : (4 * 2 ^ (m + 2) - 3) * 2 ^ (m + 2) + 3 * 2 ^ (m + 2) = 4 * 2 ^ (m + 2) * 2 ^ (m + 2)
+    have h1 : (4 * 2 ^ (m + 2) - 3) * 2 ^ (m + 2) + 3 * 2 ^ (m + 2) = (4 * 2 ^ (m + 2) - 3 + 3) * 2 ^ (m + 2) := by ring
+    rw [h1, hsub3]
+  rw [hsub1]
+  have hrhs : 2 * m + 5 + 4 * (2 ^ (m + 2) - 1) = 2 * m + 1 + 4 * 2 ^ (m + 2) := by omega
+  rw [hrhs, hp3]
+  nlinarith
+
+-- 9.3 Orbit-wise minimal padding exact identities
+-> eth_owmp_slots (r : ℕ) : ℕ → ℕ
+  | 0 => 1
+  | a + 1 => r * eth_owmp_slots r a + 2 * eth_n_minus r * eth_owmp_slots r a
+
+-> eth_owmp_orbits (r : ℕ) : ℕ → ℕ
+  | 0 => 1
+  | a + 1 => r * eth_owmp_orbits r a + eth_n_minus r * eth_owmp_orbits r a
+
++ eth_owmp_one_slot (r : ℕ) : r + 2 * eth_n_minus r = r * r
+  have h := eth_eigen_total r
+  unfold eth_n_plus at h
+  omega
+
++ eth_owmp_slots_exact (r a : ℕ) : eth_owmp_slots r a = r ^ (2 * a)
+  induction a with a ih
+  · have hz : eth_owmp_slots r 0 = 1 := rfl
+    rw [hz, mul_zero.nat, pow_zero.nat]
+  · rw [succ_eq_add_one.nat]
+    have he : eth_owmp_slots r (a + 1) = r * eth_owmp_slots r a + 2 * eth_n_minus r * eth_owmp_slots r a := rfl
+    have hp : 2 * (a + 1) = 2 * a + 2 := by omega
+    rw [he, ih, hp, pow_add.nat]
+    have h := eth_owmp_one_slot r
+    have hstep : r * r ^ (2 * a) + 2 * eth_n_minus r * r ^ (2 * a) = (r + 2 * eth_n_minus r) * r ^ (2 * a) := by ring
+    rw [hstep, h]
+    ring
+
++ eth_owmp_orbits_exact (r a : ℕ) : eth_owmp_orbits r a = eth_n_plus r ^ a
+  induction a with a ih
+  · have hz : eth_owmp_orbits r 0 = 1 := rfl
+    rw [hz, pow_zero.nat]
+  · rw [succ_eq_add_one.nat]
+    have he : eth_owmp_orbits r (a + 1) = r * eth_owmp_orbits r a + eth_n_minus r * eth_owmp_orbits r a := rfl
+    rw [he, ih, pow_succ.nat]
+    unfold eth_n_plus
+    ring
+
++ eth_owmp_padding_exact (r a : ℕ) : 2 ^ a * eth_owmp_orbits r a = (r * (r + 1)) ^ a
+  rw [eth_owmp_orbits_exact]
+  rw [← mul_pow.nat, eth_two_n_plus r]
+
+-- Denominator-cleared OWMP packet-rounding inequality (1) & symmetric-pair restriction
++ eth_r2_owmp_round_one (s cap : ℕ) (hcap : 1 ≤ cap) :
+    s ≤ cap * ((s + cap - 1) / cap) ∧ cap * ((s + cap - 1) / cap) ≤ s + cap - 1
+  have hdm := div_add_mod.nat (s + cap - 1) cap
+  have hml := mod_lt.nat (s + cap - 1) cap (by omega)
+  omega
+
++ eth_r2_owmp_round_sum (K cap : ℕ) (s : ℕ → ℕ) (hcap : 1 ≤ cap) :
+    (∑ i < K, s i) ≤ cap * (∑ i < K, (s i + cap - 1) / cap) ∧
+    cap * (∑ i < K, (s i + cap - 1) / cap) ≤ (∑ i < K, s i) + K * (cap - 1)
+  induction K with K ih
+  · rw [sum_below_zero, sum_below_zero]
+    omega
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ]
+    obtain ⟨ih1, ih2⟩ := ih
+    obtain ⟨ho1, ho2⟩ := eth_r2_owmp_round_one (s K) cap hcap
+    have hmul : cap * ((∑ i < K, (s i + cap - 1) / cap) + (s K + cap - 1) / cap) =
+        cap * (∑ i < K, (s i + cap - 1) / cap) + cap * ((s K + cap - 1) / cap) := by ring
+    have hK1 : (K + 1) * (cap - 1) = K * (cap - 1) + (cap - 1) := by ring
+    rw [hmul, hK1]
+    constructor <;> omega
+
++ eth_r2_owmp_sym_pair_bound (R r : ℕ) : R * (r * r) ≤ R * (r * (r + 1))
+  have h : r * r ≤ r * (r + 1) := by nlinarith
+  nlinarith
+
+-- 9.4 Oriented multigraph wire conservation & strict depth-1 2-coloring bipartiteness
+-> eth_r2_hit (a g : ℕ) : ℕ := if a = g then 1 else 0
+
+-> eth_r2_edge_wires (src dst lab : ℕ → ℕ) (e g : ℕ) : ℕ :=
+  eth_r2_hit (lab (src e)) g + eth_r2_hit (lab (dst e)) g
+
+-> eth_r2_child_M (src dst lab : ℕ → ℕ) (M g : ℕ) : ℕ :=
+  ∑ e < M, eth_r2_edge_wires src dst lab e g
+
+-> eth_r2_piece_tag (v : ℕ) : ℕ := 2 * v
+-> eth_r2_packet_tag (j : ℕ) : ℕ := 2 * j + 1
+-> eth_r2_side (tag : ℕ) : ℕ := tag % 2
+
+-> eth_r2_wire_left (src dst : ℕ → ℕ) (e side : ℕ) : ℕ :=
+  if side = 0 then eth_r2_piece_tag (src e) else eth_r2_piece_tag (dst e)
+
+-> eth_r2_wire_right (packet : ℕ → ℕ) (e : ℕ) : ℕ := eth_r2_packet_tag (packet e)
+
++ eth_r2_wire_two_coloring (src dst packet : ℕ → ℕ) (e side : ℕ) :
+    eth_r2_side (eth_r2_wire_left src dst e side) = 0 ∧
+    eth_r2_side (eth_r2_wire_right packet e) = 1
+  unfold eth_r2_side eth_r2_wire_left eth_r2_wire_right eth_r2_piece_tag eth_r2_packet_tag
+  constructor
+  · by_cases h : side = 0
+    · simp [h]; omega
+    · simp [h]; omega
+  · omega
+
++ eth_r2_wire_bipartite (src dst packet : ℕ → ℕ) (e side : ℕ) :
+    eth_r2_wire_left src dst e side ≠ eth_r2_wire_right packet e
+  have hc := eth_r2_wire_two_coloring src dst packet e side
+  intro heq
+  rw [heq] at hc
+  omega
+
++ eth_r2_edge_internal (src dst lab : ℕ → ℕ) (e g : ℕ)
+    (hs : lab (src e) = g) (hd : lab (dst e) = g) :
+    eth_r2_edge_wires src dst lab e g = 2
+  unfold eth_r2_edge_wires eth_r2_hit
+  simp [hs, hd]
+
++ eth_r2_edge_crossing (src dst lab : ℕ → ℕ) (e g h : ℕ)
+    (hs : lab (src e) = g) (hd : lab (dst e) = h) (hne : g ≠ h) :
+    eth_r2_edge_wires src dst lab e g = 1 ∧ eth_r2_edge_wires src dst lab e h = 1
+  have hne2 : h ≠ g := by omega
+  unfold eth_r2_edge_wires eth_r2_hit
+  simp [hs, hd, hne, hne2]
+
++ eth_r2_sum_add_nat (f g : ℕ → ℕ) (n : ℕ) :
+    (∑ i < n, (f i + g i)) = (∑ i < n, f i) + (∑ i < n, g i)
+  induction n with n ih
+  · rw [sum_below_zero, sum_below_zero, sum_below_zero]; rfl
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, ih]
+    ring
+
++ eth_r2_sum_hit (a r : ℕ) : (∑ g < r, eth_r2_hit a g) = if a < r then 1 else 0
+  induction r with r ih
+  · rw [sum_below_zero]
+    have h : ¬ (a < 0) := by omega
+    simp [h]
+  · rw [succ_eq_add_one.nat, sum_below_succ, ih]
+    unfold eth_r2_hit
+    by_cases he : a = r
+    · have h1 : ¬ (a < r) := by omega
+      have h2 : a < r + 1 := by omega
+      rw [eth_ite_false (a < r) 1 0 h1, eth_ite_true (a < r + 1) 1 0 h2, eth_ite_true (a = r) 1 0 he]
+      rfl
+    · by_cases h1 : a < r
+      · have h2 : a < r + 1 := by omega
+        rw [eth_ite_true (a < r) 1 0 h1, eth_ite_true (a < r + 1) 1 0 h2, eth_ite_false (a = r) 1 0 he]
+        rfl
+      · have h2 : ¬ (a < r + 1) := by omega
+        rw [eth_ite_false (a < r) 1 0 h1, eth_ite_false (a < r + 1) 1 0 h2, eth_ite_false (a = r) 1 0 he]
+        rfl
+
++ eth_r2_one_edge_total (src dst lab : ℕ → ℕ) (e r : ℕ)
+    (hs : lab (src e) < r) (hd : lab (dst e) < r) :
+    (∑ g < r, eth_r2_edge_wires src dst lab e g) = 2
+  unfold eth_r2_edge_wires
+  rw [eth_r2_sum_add_nat, eth_r2_sum_hit, eth_r2_sum_hit]
+  simp [hs, hd]
+
++ eth_r2_child_wire_total (src dst lab : ℕ → ℕ) (M r : ℕ)
+    (hs : ∀ e < M, lab (src e) < r) (hd : ∀ e < M, lab (dst e) < r) :
+    (∑ g < r, eth_r2_child_M src dst lab M g) = 2 * M
+  induction M with hs hd M ih hs hd
+  · unfold eth_r2_child_M
+    have h0 : (∑ g < r, ∑ e < 0, eth_r2_edge_wires src dst lab e g) = ∑ g < r, (0 : ℕ)
+      apply sum_below.congr
+      intro g hg
+      rw [sum_below_zero]
+    rw [h0, eth_r2_sum_zero_nat r]
+  · rw [succ_eq_add_one.nat] at hs hd ⊢
+    have hprev := ih (by intro e he; exact hs e (by omega)) (by intro e he; exact hd e (by omega))
+    have hlast := eth_r2_one_edge_total src dst lab M r (hs M (by omega)) (hd M (by omega))
+    have he : (∑ g < r, eth_r2_child_M src dst lab (M + 1) g) = ∑ g < r, (eth_r2_child_M src dst lab M g + eth_r2_edge_wires src dst lab M g)
+      apply sum_below.congr
+      intro g hg
+      unfold eth_r2_child_M
+      rw [sum_below_succ]
+    rw [he, eth_r2_sum_add_nat, hprev, hlast]
+    ring
+
+-- 9.5 Breakthrough D Balanced Group-Separation Recurrence H(r)
+-> eth_r2_H_aux : ℕ → ℕ → ℕ
+  | 0, _ => 0
+  | fuel + 1, r => if r ≤ 1 then 0 else 2 * (r / 2) * (r - r / 2) + eth_r2_H_aux fuel (r - r / 2)
+
+-> eth_r2_H (r : ℕ) : ℕ := eth_r2_H_aux r r
+
++ eth_r2_H_aux_succ (f r : ℕ) :
+    eth_r2_H_aux (f + 1) r = if r ≤ 1 then 0 else 2 * (r / 2) * (r - r / 2) + eth_r2_H_aux f (r - r / 2) := by rfl
+
++ eth_r2_H_aux_le1 (f r : ℕ) (hr : r ≤ 1) : eth_r2_H_aux f r = 0
+  induction f with f ih
+  · rfl
+  · rw [succ_eq_add_one.nat, eth_r2_H_aux_succ]
+    simp [hr]
+
++ eth_r2_H_aux_ge (r : ℕ) : ∀ f1 f2, r ≤ f1 → r ≤ f2 → eth_r2_H_aux f1 r = eth_r2_H_aux f2 r
+  apply nat.strong_induct (fun r => ∀ f1 f2, r ≤ f1 → r ≤ f2 → eth_r2_H_aux f1 r = eth_r2_H_aux f2 r)
+  intro r ih f1 f2 hf1 hf2
+  by_cases hr : r ≤ 1
+  · rw [eth_r2_H_aux_le1 f1 r hr, eth_r2_H_aux_le1 f2 r hr]
+  · have hf1p : f1 = (f1 - 1) + 1 := by omega
+    have hf2p : f2 = (f2 - 1) + 1 := by omega
+    rw [hf1p, hf2p, eth_r2_H_aux_succ, eth_r2_H_aux_succ]
+    rw [eth_ite_false (r ≤ 1) 0 (2 * (r / 2) * (r - r / 2) + eth_r2_H_aux (f1 - 1) (r - r / 2)) hr]
+    rw [eth_ite_false (r ≤ 1) 0 (2 * (r / 2) * (r - r / 2) + eth_r2_H_aux (f2 - 1) (r - r / 2)) hr]
+    have hdm := div_add_mod.nat r 2
+    have hml := mod_lt.nat r 2 (by decide)
+    have hlt : r - r / 2 < r := by omega
+    have hle1 : r - r / 2 ≤ f1 - 1 := by omega
+    have hle2 : r - r / 2 ≤ f2 - 1 := by omega
+    rw [ih (r - r / 2) hlt (f1 - 1) (f2 - 1) hle1 hle2]
+
++ eth_r2_H_step (r : ℕ) (hr : 2 ≤ r) :
+    eth_r2_H r = 2 * (r / 2) * (r - r / 2) + eth_r2_H (r - r / 2)
+  unfold eth_r2_H
+  have hrp : r = (r - 1) + 1 := by omega
+  have hne : ¬ (r ≤ 1) := by omega
+  have hdm := div_add_mod.nat r 2
+  have hml := mod_lt.nat r 2 (by decide)
+  have hle : r - r / 2 ≤ r - 1 := by omega
+  have h1 : eth_r2_H_aux ((r - 1) + 1) r = 2 * (r / 2) * (r - r / 2) + eth_r2_H_aux (r - 1) (r - r / 2)
+    rw [eth_r2_H_aux_succ]
+    rw [eth_ite_false (r ≤ 1) 0 (2 * (r / 2) * (r - r / 2) + eth_r2_H_aux (r - 1) (r - r / 2)) hne]
+  have h2 := eth_r2_H_aux_ge (r - r / 2) (r - 1) (r - r / 2) hle (by omega)
+  have h0 : eth_r2_H_aux r r = eth_r2_H_aux ((r - 1) + 1) r := by rw [← hrp]
+  rw [h0, h1, h2]
+
++ eth_r2_H_even (q : ℕ) (hq : 1 ≤ q) : eth_r2_H (2 * q) = 2 * q * q + eth_r2_H q
+  have hs := eth_r2_H_step (2 * q) (by omega)
+  have hdm := div_add_mod.nat (2 * q) 2
+  have hml := mod_lt.nat (2 * q) 2 (by decide)
+  have hd : (2 * q) / 2 = q := by omega
+  have hsub : 2 * q - q = q := by omega
+  rw [hs, hd, hsub]
+
++ eth_r2_H_odd (q : ℕ) (hq : 1 ≤ q) : eth_r2_H (2 * q + 1) = 2 * q * (q + 1) + eth_r2_H (q + 1)
+  have hs := eth_r2_H_step (2 * q + 1) (by omega)
+  have hdm := div_add_mod.nat (2 * q + 1) 2
+  have hml := mod_lt.nat (2 * q + 1) 2 (by decide)
+  have hd : (2 * q + 1) / 2 = q := by omega
+  have hsub : 2 * q + 1 - q = q + 1 := by omega
+  rw [hs, hd, hsub]
+
++ eth_r2_H_pow2 (k : ℕ) : 3 * eth_r2_H (2 ^ k) + 2 = 2 * 4 ^ k
+  induction k with k ih
+  · decide
+  · rw [succ_eq_add_one.nat]
+    have h2pos := eth_r2_pow2_pos k
+    have hp2 : (2 : ℕ) ^ (k + 1) = 2 * 2 ^ k
+      rw [pow_succ.nat]; ring
+    have hp4 : (4 : ℕ) ^ (k + 1) = 4 * 4 ^ k
+      rw [pow_succ.nat]; ring
+    have hsq : 2 ^ k * 2 ^ k = 4 ^ k
+      have h22 : 2 * 2 = 4 := by decide
+      rw [← mul_pow.nat, h22]
+    rw [hp2, hp4, eth_r2_H_even (2 ^ k) h2pos]
+    nlinarith
+
++ eth_r2_H_3pow2 (k : ℕ) : 3 * eth_r2_H (3 * 2 ^ k) = 2 * (3 * 2 ^ k) * (3 * 2 ^ k)
+  induction k with k ih
+  · decide
+  · rw [succ_eq_add_one.nat]
+    have h2p := eth_r2_pow2_pos k
+    have h2pos : 1 ≤ 3 * (2 : ℕ) ^ k := by omega
+    have hp2 : 3 * (2 : ℕ) ^ (k + 1) = 2 * (3 * 2 ^ k)
+      rw [pow_succ.nat]; ring
+    rw [hp2, eth_r2_H_even (3 * 2 ^ k) h2pos]
+    nlinarith
+
+-- Fable Item 12 universal repaired upper bound: 3 * H(r) + 6 <= 2 * r * (r + 1) for ALL r >= 2!
++ eth_r2_H_upper (r : ℕ) (hr : 2 ≤ r) : 3 * eth_r2_H r + 6 ≤ 2 * r * (r + 1)
+  have hall : ∀ n, 2 ≤ n → 3 * eth_r2_H n + 6 ≤ 2 * n * (n + 1)
+    apply nat.strong_induct (fun n => 2 ≤ n → 3 * eth_r2_H n + 6 ≤ 2 * n * (n + 1))
+    intro n ih hn
+    by_cases h2 : n = 2
+    · subst h2; decide
+    · have hdm := div_add_mod.nat n 2
+      have hml := mod_lt.nat n 2 (by decide)
+      by_cases hev : n % 2 = 0
+      · have hq : 2 ≤ n / 2 := by omega
+        have hlt : n / 2 < n := by omega
+        have hi := ih (n / 2) hlt hq
+        have heq : n = 2 * (n / 2) := by omega
+        rw [heq, eth_r2_H_even (n / 2) (by omega)]
+        nlinarith
+      · have hq : 1 ≤ n / 2 := by omega
+        have hlt : n / 2 + 1 < n := by omega
+        have hi := ih (n / 2 + 1) hlt (by omega)
+        have heq : n = 2 * (n / 2) + 1 := by omega
+        rw [heq, eth_r2_H_odd (n / 2) hq]
+        nlinarith
+  exact hall r hr
+
+-- Fable Item 12 sharp counterexamples to implicit H(r)/r^2 <= 2/3 & r=1 upper-bound failure
++ eth_r2_nc_H_exceeds_two_thirds :
+    eth_r2_H 5 = 18 ∧ 2 * 5 * 5 < 3 * eth_r2_H 5 ∧
+    eth_r2_H 10 = 68 ∧ 2 * 10 * 10 < 3 * eth_r2_H 10 ∧
+    eth_r2_H 14 = 132 ∧ 2 * 14 * 14 < 3 * eth_r2_H 14 ∧
+    eth_r2_H 18 = 220 ∧ 2 * 18 * 18 < 3 * eth_r2_H 18 ∧
+    eth_r2_H 20 = 268 ∧ 2 * 20 * 20 < 3 * eth_r2_H 20 := by decide
+
++ eth_r2_nc_H_upper_r1 : ¬ (3 * eth_r2_H 1 + 6 ≤ 2 * 1 * (1 + 1)) := by decide
+
+-- Doubling defect invariance, universal 2/3 lower bound, Item 14 elimination-tree optimality,
+-- & infinite sharpness family 3*H(2^k + 1) + 6 = 2*(2^k + 1)*(2^k + 2)!
++ eth_r2_H_double_defect (q : ℕ) (hq : 1 ≤ q) :
+    3 * eth_r2_H (2 * q) + 2 * q * q = 3 * eth_r2_H q + 2 * (2 * q) * (2 * q)
+  rw [eth_r2_H_even q hq]
+  ring
+
++ eth_r2_H_lower (r : ℕ) (hr : 1 ≤ r) : 2 * r * r ≤ 3 * eth_r2_H r + 2
+  have hall : ∀ n, 1 ≤ n → 2 * n * n ≤ 3 * eth_r2_H n + 2
+    apply nat.strong_induct (fun n => 1 ≤ n → 2 * n * n ≤ 3 * eth_r2_H n + 2)
+    intro n ih hn
+    by_cases h1 : n = 1
+    · subst h1; decide
+    · have hdm := div_add_mod.nat n 2
+      have hml := mod_lt.nat n 2 (by decide)
+      by_cases hev : n % 2 = 0
+      · have hq : 1 ≤ n / 2 := by omega
+        have hlt : n / 2 < n := by omega
+        have hi := ih (n / 2) hlt hq
+        have heq : n = 2 * (n / 2) := by omega
+        rw [heq, eth_r2_H_even (n / 2) hq]
+        nlinarith
+      · have hq : 1 ≤ n / 2 := by omega
+        have hlt : n / 2 + 1 < n := by omega
+        have hi := ih (n / 2 + 1) hlt (by omega)
+        have heq : n = 2 * (n / 2) + 1 := by omega
+        rw [heq, eth_r2_H_odd (n / 2) hq]
+        nlinarith
+  exact hall r hr
+
++ eth_r2_elim_tree_case1 (r M : ℕ) (h1 : M ≤ r) (h2 : r ≤ 2 * M) :
+    2 * r * r ≤ 6 * M * (r - M) + 2 * M * M
+  have haux : ∀ d : ℕ, d ≤ M → 2 * (M + d) * (M + d) ≤ 6 * M * d + 2 * M * M
+    intro d hd
+    have hmul : d * d ≤ M * d := mul_le_mul_right.nat d d M hd
+    nlinarith
+  have h1m := haux (r - M) (by omega)
+  have hsub : M + (r - M) = r := by omega
+  rw [hsub] at h1m
+  exact h1m
+
++ eth_r2_elim_tree_case2 (r M : ℕ) (h1 : 2 * M < r) :
+    2 * r * r < 3 * (r * r - M * r) + 2 * M * M
+  have hmr : M * r ≤ r * r := by nlinarith
+  have hsub : M * r + (r * r - M * r) = r * r := by omega
+  nlinarith
+
++ eth_r2_H_pow2_plus1_exact (k : ℕ) :
+    3 * eth_r2_H (2 ^ k + 1) + 6 = 2 * (2 ^ k + 1) * (2 ^ k + 2)
+  induction k with k ih
+  · decide
+  · rw [succ_eq_add_one.nat]
+    have h2p := eth_r2_pow2_pos k
+    have hp : (2 : ℕ) ^ (k + 1) = 2 * 2 ^ k
+      rw [pow_succ.nat]; ring
+    rw [hp, eth_r2_H_odd (2 ^ k) h2p]
+    nlinarith
+
+-- 9.6 Restricted half-cube counterexamples, universal floor-sawtooth, Cauchy core, Hermite cancellation, & Weighted BF (28)
+-> eth_r2_f3 (j : ℤ) : ℤ := -2 * j
+-> eth_r2_F5 (j : ℤ) : ℤ := -4 * j * (j - 1) * (j - 2) + 18 * j * (j - 1) - 18 * j
+
++ eth_r2_f3_difference (j : ℤ) : eth_r2_f3 j - eth_r2_f3 (j + 1) = 2
+  unfold eth_r2_f3
+  ring
+
++ eth_r2_F5_difference (j : ℤ) : eth_r2_F5 j - eth_r2_F5 (j + 1) = 12 * (j - 2) * (j - 2) - 30
+  unfold eth_r2_F5
+  ring
+
+-> eth_r2_omit3 (k : ℕ) : Prop := eth_r2_f3 (k : ℤ) - eth_r2_f3 ((k : ℤ) + 1) = 2 * (-1 : ℤ) ^ k
+-> eth_r2_omit5 (k : ℕ) : Prop := eth_r2_F5 (k : ℤ) - eth_r2_F5 ((k : ℤ) + 1) = 18 * (-1 : ℤ) ^ k
+
++ eth_r2_restricted_halfcube_nc3 :
+    eth_r2_omit3 0 ∧ ¬ eth_r2_omit3 1 ∧ eth_r2_omit3 2 ∧
+    (∑ k < 3, if eth_r2_omit3 k then (1 : ℕ) else 0) = 2 ∧
+    1 < (∑ k < 3, if eth_r2_omit3 k then (1 : ℕ) else 0) := by decide
+
++ eth_r2_restricted_halfcube_nc5 :
+    eth_r2_omit5 0 ∧ eth_r2_omit5 1 ∧ ¬ eth_r2_omit5 2 ∧ eth_r2_omit5 3 ∧ eth_r2_omit5 4 ∧
+    (∑ k < 5, if eth_r2_omit5 k then (1 : ℕ) else 0) = 4 ∧
+    3 < (∑ k < 5, if eth_r2_omit5 k then (1 : ℕ) else 0) := by decide
+
+-- Fable 2B-cont NEW odd-d sharpness witness at m=7, d=5 (C=3, 2C=6 < 7): |G'_7| = 6 > 5!
+-> eth_r2_F7 (j : ℤ) : ℤ :=
+  -2 * j * (j - 1) * (j - 2) * (j - 3) * (j - 4) +
+  15 * j * (j - 1) * (j - 2) * (j - 3) -
+  50 * j * (j - 1) * (j - 2) +
+  75 * j * (j - 1) - 75 * j
+
++ eth_r2_F7_difference (j : ℤ) :
+    eth_r2_F7 j - eth_r2_F7 (j + 1) =
+      10 * (j - 3) * (j - 3) * (j - 3) * (j - 3) - 100 * (j - 3) * (j - 3) + 165
+  unfold eth_r2_F7
+  ring
+
+-> eth_r2_omit7 (k : ℕ) : Prop :=
+  eth_r2_F7 (k : ℤ) - eth_r2_F7 ((k : ℤ) + 1) = 75 * (-1 : ℤ) ^ k
+
++ eth_r2_restricted_halfcube_nc7 :
+    eth_r2_omit7 0 ∧ eth_r2_omit7 1 ∧ eth_r2_omit7 2 ∧ ¬ eth_r2_omit7 3 ∧
+    eth_r2_omit7 4 ∧ eth_r2_omit7 5 ∧ eth_r2_omit7 6 ∧
+    (∑ k < 7, if eth_r2_omit7 k then (1 : ℕ) else 0) = 6 ∧
+    5 < (∑ k < 7, if eth_r2_omit7 k then (1 : ℕ) else 0) := by decide
+
+-- Fable 2B-cont d=4 half-cube parity obstruction over ℤ (proves C*(4) = 2 < 3)
++ eth_r2_d4_parity_obstruction (a b c u v : ℤ)
+    (hab : a % 2 = b % 2) (hbc : b % 2 = c % 2) (huv : u % 2 = v % 2)
+    (hopp : a % 2 ≠ u % 2) :
+    u * u + u * v + v * v - (a + b + c) * (u + v) + (a * b + b * c + c * a) ≠ 0
+  have hcase_eo : ∀ qa qb qc qu qv : ℤ,
+      (2 * qu + 1) * (2 * qu + 1) + (2 * qu + 1) * (2 * qv + 1) + (2 * qv + 1) * (2 * qv + 1) -
+      (2 * qa + 2 * qb + 2 * qc) * ((2 * qu + 1) + (2 * qv + 1)) +
+      (2 * qa * (2 * qb) + 2 * qb * (2 * qc) + 2 * qc * (2 * qa)) ≠ 0
+    intro qa qb qc qu qv h0
+    have hodd : (2 * qu + 1) * (2 * qu + 1) + (2 * qu + 1) * (2 * qv + 1) + (2 * qv + 1) * (2 * qv + 1) -
+        (2 * qa + 2 * qb + 2 * qc) * ((2 * qu + 1) + (2 * qv + 1)) +
+        (2 * qa * (2 * qb) + 2 * qb * (2 * qc) + 2 * qc * (2 * qa)) =
+        2 * (2 * qu * qu + 2 * qu * qv + 2 * qv * qv + 3 * qu + 3 * qv + 1 -
+             (qa + qb + qc) * (2 * qu + 2 * qv + 2) +
+             2 * (qa * qb + qb * qc + qc * qa)) + 1 := by ring
+    omega
+  have hcase_oe : ∀ qa qb qc qu qv : ℤ,
+      (2 * qu) * (2 * qu) + (2 * qu) * (2 * qv) + (2 * qv) * (2 * qv) -
+      ((2 * qa + 1) + (2 * qb + 1) + (2 * qc + 1)) * (2 * qu + 2 * qv) +
+      ((2 * qa + 1) * (2 * qb + 1) + (2 * qb + 1) * (2 * qc + 1) + (2 * qc + 1) * (2 * qa + 1)) ≠ 0
+    intro qa qb qc qu qv h0
+    have hodd : (2 * qu) * (2 * qu) + (2 * qu) * (2 * qv) + (2 * qv) * (2 * qv) -
+        ((2 * qa + 1) + (2 * qb + 1) + (2 * qc + 1)) * (2 * qu + 2 * qv) +
+        ((2 * qa + 1) * (2 * qb + 1) + (2 * qb + 1) * (2 * qc + 1) + (2 * qc + 1) * (2 * qa + 1)) =
+        2 * (2 * qu * qu + 2 * qu * qv + 2 * qv * qv -
+             (2 * qa + 2 * qb + 2 * qc + 3) * (qu + qv) +
+             2 * (qa * qb + qb * qc + qc * qa) + 2 * qa + 2 * qb + 2 * qc + 1) + 1 := by ring
+    omega
+  have ha := div_add_mod.int a 2
+  have hb := div_add_mod.int b 2
+  have hc := div_add_mod.int c 2
+  have hu := div_add_mod.int u 2
+  have hv := div_add_mod.int v 2
+  have hma : a % 2 = 0 ∨ a % 2 = 1 := by omega
+  have hmu : u % 2 = 0 ∨ u % 2 = 1 := by omega
+  by_cases ha0 : a % 2 = 0
+  · have hu1 : u % 2 = 1 := by omega
+    have hae : 2 * (a / 2) = a := by omega
+    have hbe : 2 * (b / 2) = b := by omega
+    have hce : 2 * (c / 2) = c := by omega
+    have hue : 2 * (u / 2) + 1 = u := by omega
+    have hve : 2 * (v / 2) + 1 = v := by omega
+    have hr := hcase_eo (a / 2) (b / 2) (c / 2) (u / 2) (v / 2)
+    rw [hae, hbe, hce, hue, hve] at hr
+    exact hr
+  · have hu0 : u % 2 = 0 := by omega
+    have hae : 2 * (a / 2) + 1 = a := by omega
+    have hbe : 2 * (b / 2) + 1 = b := by omega
+    have hce : 2 * (c / 2) + 1 = c := by omega
+    have hue : 2 * (u / 2) = u := by omega
+    have hve : 2 * (v / 2) = v := by omega
+    have hr := hcase_oe (a / 2) (b / 2) (c / 2) (u / 2) (v / 2)
+    rw [hae, hbe, hce, hue, hve] at hr
+    exact hr
+
++ eth_r2_floor_sawtooth (a b lam umin : ℕ) (hb : 0 < b)
+    (hq : umin ≤ (a * lam) / b) :
+    a * lam * umin ≤ (b * umin + (b - 1)) * ((a * lam) / b)
+  have hdm := div_add_mod.nat (a * lam) b
+  have hlt := mod_lt.nat (a * lam) b hb
+  have hr : (a * lam) % b ≤ b - 1 := by omega
+  have h1 : (a * lam % b) * umin ≤ (b - 1) * umin := by nlinarith
+  have h2 : (b - 1) * umin ≤ (b - 1) * (a * lam / b) := by nlinarith
+  have he : a * lam * umin = (b * (a * lam / b) + a * lam % b) * umin
+    rw [hdm]
+  rw [he]
+  nlinarith
+
+-- Item 10 modular vanishing core (corollary of eth_mode_budget_divisibility)
++ eth_r2_div_pow2_mono (w1 w2 : ℕ) (a : ℤ) (hle : w1 ≤ w2) (h : eth_div_pow2_int w2 a) :
+    eth_div_pow2_int w1 a
+  unfold eth_div_pow2_int at h ⊢
+  obtain ⟨q, hq⟩ := h
+  use (2 : ℤ) ^ (w2 - w1) * q
+  have he : w1 + (w2 - w1) = w2 := by omega
+  have hp : (2 : ℤ) ^ w2 = (2 : ℤ) ^ w1 * (2 : ℤ) ^ (w2 - w1)
+    rw [← pow_add.int, he]
+  rw [hq, hp]
+  ring
+
++ eth_r2_item10_mod_vanish (n pt : ℕ) (w b : ℕ → ℕ) (a : ℕ → ℤ)
+    (h : ∀ j < n, eth_div_pow2_int (w j) (a j))
+    (hpt : pt ≤ ∑ j < n, w j * b j) :
+    eth_div_pow2_int pt (∏ j < n, (a j) ^ (b j)) :=
+  eth_r2_div_pow2_mono pt (∑ j < n, w j * b j) (∏ j < n, (a j) ^ (b j)) hpt
+    (eth_mode_budget_divisibility n w b a h)
+
++ eth_r2_cauchy_elimination_core (T x y z : ℤ) :
+    (T + x - z) * (T + z - y) - T * (T + x - y) = (x - z) * (z - y)
+  ring
+
++ eth_r2_hermite_loss_cancellation (h D k m R : ℤ) :
+    h * (6 * D - (2 * k + 6) * R - k * (m + 2)) + (h * k - 1) * (m + 1) =
+    6 * h * D - h * (2 * k + 6) * R - h * k - (m + 1)
+  ring
+
+-- Hermite eq. (4) sum connected to eth_A / eth_B & universal strict loss positivity L_i >= 1
++ eth_r2_A_split (k R : ℕ) :
+    eth_A (k + R) = 2 ^ R * eth_A k + ∑ j < R, (k + 1 + j) * 2 ^ (R - 1 - j)
+  induction R with R ih
+  · rw [add_zero.nat, pow_zero.nat, one_mul.nat, sum_below_zero, add_zero.nat]
+  · rw [succ_eq_add_one.nat]
+    have hka : k + (R + 1) = (k + R) + 1 := by omega
+    have hdef : eth_A ((k + R) + 1) = 2 * eth_A (k + R) + (k + R + 1) := rfl
+    rw [hka, hdef, ih, sum_below_succ]
+    have hlast : (k + 1 + R) * 2 ^ (R + 1 - 1 - R) = k + R + 1
+      have hz : R + 1 - 1 - R = 0 := by omega
+      rw [hz, pow_zero.nat]; ring
+    rw [hlast]
+    have hcongr : ∑ j < R, (k + 1 + j) * 2 ^ (R + 1 - 1 - j) =
+        ∑ j < R, 2 * ((k + 1 + j) * 2 ^ (R - 1 - j))
+      apply sum_below.congr
+      intro j hj
+      have he : R + 1 - 1 - j = (R - 1 - j) + 1 := by omega
+      rw [he, pow_succ.nat]; ring
+    rw [hcongr, sum_const_mul.nat, pow_succ.nat]
+    ring
+
+-> eth_r2_hermite_eq4_sum (k R : ℕ) : ℕ :=
+  2 ^ R * eth_B k + k * (∑ j < R, (k + 1 + j) * 2 ^ (R - 1 - j))
+
++ eth_r2_hermite_eq4_exact (k R : ℕ) :
+    eth_r2_hermite_eq4_sum k R + (2 * k + 6) * 2 ^ R + k * (k + R + 2) = 6 * 2 ^ (k + R)
+  unfold eth_r2_hermite_eq4_sum
+  have hBk := eth_weighted_square_exact k
+  have hAk := eth_weighted_one_exact k
+  have hAm := eth_weighted_one_exact (k + R)
+  have hsp := eth_r2_A_split k R
+  have hp : (2 : ℕ) ^ (k + R) = 2 ^ k * 2 ^ R := pow_add.nat 2 k R
+  rw [hp] at hAm ⊢
+  have h1 : 2 ^ R * (eth_B k + (k * k + 4 * k + 6)) = 2 ^ R * (6 * 2 ^ k) := by rw [hBk]
+  have h2 : k * 2 ^ R * (eth_A k + (k + 2)) = k * 2 ^ R * (2 * 2 ^ k) := by rw [hAk]
+  have h3 : k * (eth_A (k + R) + (k + R + 2)) = k * (2 * (2 ^ k * 2 ^ R)) := by rw [hAm]
+  rw [hsp] at h3
+  have e1 : 2 ^ R * (eth_B k + (k * k + 4 * k + 6)) = 2 ^ R * eth_B k + k * k * 2 ^ R + 4 * k * 2 ^ R + 6 * 2 ^ R := by ring
+  have e2 : k * 2 ^ R * (eth_A k + (k + 2)) = k * (2 ^ R * eth_A k) + k * k * 2 ^ R + 2 * k * 2 ^ R := by ring
+  have e3 : k * (2 ^ R * eth_A k + (∑ j < R, (k + 1 + j) * 2 ^ (R - 1 - j)) + (k + R + 2)) = k * (2 ^ R * eth_A k) + k * (∑ j < R, (k + 1 + j) * 2 ^ (R - 1 - j)) + k * (k + R + 2) := by ring
+  have e4 : 2 ^ R * (6 * 2 ^ k) = 6 * (2 ^ k * 2 ^ R) := by ring
+  have e5 : k * 2 ^ R * (2 * 2 ^ k) = k * (2 * (2 ^ k * 2 ^ R)) := by ring
+  have e6 : (2 * k + 6) * 2 ^ R = 2 * k * 2 ^ R + 6 * 2 ^ R := by ring
+  rw [e1, e4] at h1
+  rw [e2, e5] at h2
+  rw [e3] at h3
+  rw [e6]
+  omega
+
++ eth_r2_pow2_ge_add1 (n : ℕ) : n + 1 ≤ 2 ^ n
+  induction n with n ih
+  · decide
+  · rw [succ_eq_add_one.nat, pow_succ.nat]; omega
+
++ eth_r2_pow2_ge_add2 (k : ℕ) (hk : 2 ≤ k) : k + 2 ≤ 2 ^ k
+  have hall : ∀ d : ℕ, (d + 2) + 2 ≤ 2 ^ (d + 2)
+    intro d
+    induction d with d ih
+    · decide
+    · rw [succ_eq_add_one.nat]
+      have he : d + 1 + 2 = (d + 2) + 1 := by omega
+      rw [he, pow_succ.nat]; omega
+  have hrep : k = (k - 2) + 2 := by omega
+  rw [hrep]
+  exact hall (k - 2)
+
++ eth_r2_hermite_loss_pos (h k R : ℕ) (hh : 1 ≤ h) (hk : 1 ≤ k) :
+    1 + h * (2 * k + 6) * 2 ^ R + h * k + (k + R + 1) ≤ 6 * h * 2 ^ (k + R)
+  have h2R := eth_r2_pow2_ge_add1 R
+  have hp : (2 : ℕ) ^ (k + R) = 2 ^ k * 2 ^ R := pow_add.nat 2 k R
+  rw [hp]
+  by_cases hk1 : k = 1
+  · subst hk1
+    have h21 : (2 : ℕ) ^ 1 = 2 := by decide
+    rw [h21]
+    nlinarith
+  · have hk2 : 2 ≤ k := by omega
+    have h2k := eth_r2_pow2_ge_add2 k hk2
+    have h1 : 1 ≤ h * 2 ^ R := by nlinarith
+    have h2 : k * 2 ^ R ≥ k * (R + 1) := by nlinarith
+    nlinarith
+
+-- Weighted Beck-Fiala algebraic identity (28): edge + eps*weight recovers Round 1 (40B^2 + 78B + 2)/3 at eps=1!
++ eth_r2_weighted_bf_id (B : ℤ) :
+    6 * B + (2 * B + 2) * (4 * B + 2) = 8 * B ^ 2 + 18 * B + 4 ∧
+    6 * (2 * B - 1) + (2 * B + 2) * (8 * B - 2) = 16 * B ^ 2 + 24 * B - 10 ∧
+    3 * (8 * B ^ 2 + 18 * B + 4) + (16 * B ^ 2 + 24 * B - 10) = 40 * B ^ 2 + 78 * B + 2
+  constructor
+  · ring
+  constructor <;> ring

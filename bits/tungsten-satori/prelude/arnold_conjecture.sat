@@ -1,0 +1,1826 @@
+-- Zero-custom-axiom algebraic library for Arnold's Conjecture Counterexamples
+-- (OpenAI Math Family 347, Round 1).
+--
+-- Imports realx only (transitively brings in core, nat, list, arith, order, etc.).
+-- Contains 0 custom axioms and 0 opaque declarations.
+--
+-- Sections:
+--   §0. Elementary ℕ max/min/mul helpers & real non-negativity / cancellation
+--   §1. Block A: Zero-padded list algebra & discrete convolution (list ℕ)
+--   §2. Block B: Multi-prime pointwise maxima, even/odd parity, profile aggregates
+--       (Smax, Pmax, Cadj, Dsurf, Fix, Cyc, SM), structural bounds & single-prime no-gap
+--   §3. Block C: Discrepancy identity, slack identity, strict ceilings,
+--       Theorem 13.1'' (unconditional 5L <= S ceiling), peaked pinching (K_theta / K_infty),
+--       and original surface rank-bound link (Prop 2.4.3 / 9*Gap <= SM)
+--   §4. Block D: Morse / group-rank thresholds (dim 8: 24<28, k=20: 128<132) &
+--       division-free Hall Eulerian identity phi_d(A_5) = hallPos(d) - hallNeg(d)
+--   §5. Block E: Paper 1 three-point uniqueness (Lagrange algebraic elimination over ℝ,
+--       doubled Z[sqrt(3)] witnesses, unconditional irrationality of sqrt(3) by descent,
+--       exact Hessian definiteness at q_±, exact kernel at q_0, quadric (Q^3)^r & G_{a,b})
+--   §6. Parametric families (fam19, Cor 14.2, fam10, Thm 2.4.5 universal finite-B
+--       exceedance of 1/19) & 28 sharp negative controls (NA, NP, NH, NM, NQ)
+
+import realx
+
+-- ============================================================================
+-- §0. Elementary Helpers
+-- ============================================================================
+
++ ac_sq_nonneg (x : ℝ) : 0 ≤ x * x
+  by_cases h : 0 ≤ x
+  · exact mul_nonneg.real x x h h
+  · have hn : 0 ≤ -x := by linarith
+    have hp : 0 ≤ (-x) * (-x) := mul_nonneg.real (-x) (-x) hn hn
+    have e : (-x) * (-x) = x * x := by ring
+    linarith
+
++ ac_cancel_ne (a b : ℝ) (ha : a ≠ 0) (hab : a * b = 0) : b = 0
+  by_contra hb
+  by_cases ha_pos : 0 < a
+  · by_cases hb_pos : 0 < b
+    · have hp : 0 < a * b := mul_pos.real a b ha_pos hb_pos
+      linarith
+    · have hb_neg : 0 < -b := by linarith
+      have hp : 0 < a * (-b) := mul_pos.real a (-b) ha_pos hb_neg
+      have e : a * (-b) = -(a * b) := by ring
+      linarith
+  · have ha_neg : 0 < -a := by linarith
+    by_cases hb_pos : 0 < b
+    · have hp : 0 < (-a) * b := mul_pos.real (-a) b ha_neg hb_pos
+      have e : (-a) * b = -(a * b) := by ring
+      linarith
+    · have hb_neg : 0 < -b := by linarith
+      have hp : 0 < (-a) * (-b) := mul_pos.real (-a) (-b) ha_neg hb_neg
+      have e : (-a) * (-b) = a * b := by ring
+      linarith
+
++ ac_nat_mul_le (k a b : ℕ) (h : a ≤ b) : k * a ≤ k * b
+  induction k with m ih
+  · simp
+  · rw [succ_eq_add_one.nat, right_distrib.nat, right_distrib.nat]
+    omega
+
++ ac_nat_mul_lt (k a b : ℕ) (hk : 0 < k) (h : a < b) : k * a < k * b
+  induction k with m ih
+  · omega
+  · rw [succ_eq_add_one.nat, right_distrib.nat, right_distrib.nat]
+    have hle := ac_nat_mul_le m a b (by omega)
+    omega
+
+-> ac_nmax (a b : ℕ) : ℕ := if a < b then b else a
+-> ac_nmin (a b : ℕ) : ℕ := if a ≤ b then a else b
+
++ ac_nmax_le_left (a b : ℕ) : a ≤ ac_nmax a b
+  unfold ac_nmax
+  by_cases h : a < b
+  · simp [h]; omega
+  · simp [h]
+
++ ac_nmax_le_right (a b : ℕ) : b ≤ ac_nmax a b
+  unfold ac_nmax
+  by_cases h : a < b
+  · simp [h]
+  · simp [h]; omega
+
++ ac_nmax_lub (a b c : ℕ) (ha : a ≤ c) (hb : b ≤ c) : ac_nmax a b ≤ c
+  unfold ac_nmax
+  by_cases h : a < b
+  · simp [h]
+  · simp [h]
+
++ ac_nmax_add_subadd (a b c d : ℕ) : ac_nmax (a + c) (b + d) ≤ ac_nmax a b + ac_nmax c d
+  apply ac_nmax_lub
+  · have h1 := ac_nmax_le_left a b
+    have h2 := ac_nmax_le_left c d
+    omega
+  · have h1 := ac_nmax_le_right a b
+    have h2 := ac_nmax_le_right c d
+    omega
+
++ ac_nmax_scale (k a b : ℕ) : ac_nmax (k * a) (k * b) = k * ac_nmax a b
+  unfold ac_nmax
+  by_cases hk : k = 0
+  · subst hk
+    simp
+  · by_cases h : a < b
+    · have hlt : k * a < k * b := ac_nat_mul_lt k a b (by omega) h
+      simp [h, hlt]
+    · have hge : ¬ (k * a < k * b)
+        intro hc
+        have hba : b ≤ a := by omega
+        have hle := ac_nat_mul_le k b a hba
+        omega
+      simp [h, hge]
+
++ ac_nmax_zero_left (b : ℕ) : ac_nmax 0 b = b
+  unfold ac_nmax
+  by_cases h : 0 < b
+  · simp [h]
+  · simp [h]; omega
+
++ ac_nmax_zero_right (a : ℕ) : ac_nmax a 0 = a
+  unfold ac_nmax
+  have h : ¬ (a < 0) := by omega
+  simp [h]
+
+-- ============================================================================
+-- §1. Block A: Zero-Padded List & Convolution Kernel (list ℕ)
+-- ============================================================================
+
+-> ac_get0 : list ℕ → ℕ → ℕ
+  | [], _ => 0
+  | x :: _, 0 => x
+  | _ :: xs, n + 1 => ac_get0 xs n
+
+-> ac_llen : list ℕ → ℕ
+  | [] => 0
+  | _ :: xs => ac_llen xs + 1
+
+-> ac_ladd : list ℕ → list ℕ → list ℕ
+  | [], b => b
+  | a, [] => a
+  | x :: xs, y :: ys => (x + y) :: ac_ladd xs ys
+
+-> ac_lmax : list ℕ → list ℕ → list ℕ
+  | [], b => b
+  | a, [] => a
+  | x :: xs, y :: ys => ac_nmax x y :: ac_lmax xs ys
+
+-> ac_lscale (c : ℕ) : list ℕ → list ℕ
+  | [] => []
+  | x :: xs => (c * x) :: ac_lscale c xs
+
+-> ac_zeros : ℕ → list ℕ
+  | 0 => []
+  | n + 1 => 0 :: ac_zeros n
+
+-> ac_lshift (n : ℕ) (v : list ℕ) : list ℕ := ac_zeros n ++ v
+
+-> ac_conv : list ℕ → list ℕ → list ℕ
+  | [], _ => []
+  | x :: xs, v => ac_ladd (ac_lscale x v) (0 :: ac_conv xs v)
+
+-> ac_lsum : list ℕ → ℕ
+  | [] => 0
+  | x :: xs => x + ac_lsum xs
+
+-> ac_psum : list ℕ → ℕ → ℕ
+  | [], _ => 0
+  | x :: xs, p => if p = 0 then x + ac_psum xs 1 else ac_psum xs 0
+
+-> ac_esum (v : list ℕ) : ℕ := ac_psum v 0
+-> ac_osum (v : list ℕ) : ℕ := ac_psum v 1
+
++ ac_get0_nil (i : ℕ) : ac_get0 [] i = 0
+  rfl
+
++ ac_get0_zero_singleton (i : ℕ) : ac_get0 [0] i = 0
+  induction i with k _
+  · rfl
+  · rw [succ_eq_add_one.nat]; rfl
+
++ ac_get0_cons_succ (x : ℕ) (xs : list ℕ) (i : ℕ) : ac_get0 (x :: xs) (i + 1) = ac_get0 xs i
+  rfl
+
++ ac_ladd_nil_right (v : list ℕ) : ac_ladd v [] = v
+  induction v with x xs _
+  · rfl
+  · rfl
+
++ ac_lmax_nil_right (v : list ℕ) : ac_lmax v [] = v
+  induction v with x xs _
+  · rfl
+  · rfl
+
++ ac_get0_cons_one (x : ℕ) (xs : list ℕ) : ac_get0 (x :: xs) 1 = ac_get0 xs 0 := by rfl
++ ac_lshift_1 (v : list ℕ) : ac_lshift 1 v = 0 :: v := by rfl
++ ac_lshift_2 (v : list ℕ) : ac_lshift 2 v = 0 :: 0 :: v := by rfl
+
++ ac_psum_nil (p : ℕ) : ac_psum [] p = 0 := by rfl
++ ac_psum_cons_0 (x : ℕ) (xs : list ℕ) : ac_psum (x :: xs) 0 = x + ac_psum xs 1 := by rfl
++ ac_psum_cons_1 (x : ℕ) (xs : list ℕ) : ac_psum (x :: xs) 1 = ac_psum xs 0 := by rfl
+
++ ac_get0_ladd (a : list ℕ) : ∀ (b : list ℕ) (i : ℕ), ac_get0 (ac_ladd a b) i = ac_get0 a i + ac_get0 b i
+  induction a with b0 i0 x xs ih b i
+  · simp [ac_ladd, ac_get0]
+  · induction b with y ys _
+    · rw [ac_ladd_nil_right]
+      simp [ac_get0]
+    · induction i with k _
+      · simp [ac_ladd, ac_get0]
+      · rw [succ_eq_add_one.nat]
+        simp [ac_ladd, ac_get0, ih ys k]
+
++ ac_get0_lmax (a : list ℕ) : ∀ (b : list ℕ) (i : ℕ), ac_get0 (ac_lmax a b) i = ac_nmax (ac_get0 a i) (ac_get0 b i)
+  induction a with b0 i0 x xs ih b i
+  · simp [ac_lmax, ac_get0, ac_nmax_zero_left]
+  · induction b with y ys _
+    · rw [ac_lmax_nil_right]
+      simp [ac_get0, ac_nmax_zero_right]
+    · induction i with k _
+      · simp [ac_lmax, ac_get0]
+      · rw [succ_eq_add_one.nat]
+        simp [ac_lmax, ac_get0, ih ys k]
+
++ ac_get0_lscale (c : ℕ) (a : list ℕ) : ∀ (i : ℕ), ac_get0 (ac_lscale c a) i = c * ac_get0 a i
+  induction a with i0 x xs ih i
+  · simp [ac_lscale, ac_get0]
+  · induction i with k _
+    · simp [ac_lscale, ac_get0]
+    · rw [succ_eq_add_one.nat]
+      simp [ac_lscale, ac_get0, ih k]
+
++ ac_get0_lshift_lt (n : ℕ) : ∀ (i : ℕ) (v : list ℕ), i < n → ac_get0 (ac_lshift n v) i = 0
+  induction n with i0 v0 h0 m ih i v h
+  · omega
+  · rw [succ_eq_add_one.nat] at h ⊢
+    induction i with k _
+    · simp [ac_lshift, ac_zeros, ac_get0]
+    · rw [succ_eq_add_one.nat] at h ⊢
+      have hk : k < m := by omega
+      simp [ac_lshift, ac_zeros, ac_get0]
+      exact ih k v hk
+
++ ac_get0_lshift_add (n : ℕ) : ∀ (i : ℕ) (v : list ℕ), ac_get0 (ac_lshift n v) (n + i) = ac_get0 v i
+  induction n with i0 v0 m ih i v
+  · simp [ac_lshift, ac_zeros]
+  · rw [succ_eq_add_one.nat]
+    have e : (m + 1) + i = (m + i) + 1 := by omega
+    rw [e]
+    simp [ac_lshift, ac_zeros, ac_get0]
+    exact ih i v
+
++ ac_sum_ladd (a : list ℕ) : ∀ (b : list ℕ), ac_lsum (ac_ladd a b) = ac_lsum a + ac_lsum b
+  induction a with b0 x xs ih b
+  · simp [ac_ladd, ac_lsum]
+  · induction b with y ys _
+    · rw [ac_ladd_nil_right]
+      simp [ac_lsum]
+    · simp [ac_ladd, ac_lsum, ih ys]
+      omega
+
++ ac_sum_lscale (c : ℕ) (a : list ℕ) : ac_lsum (ac_lscale c a) = c * ac_lsum a
+  induction a with x xs ih
+  · simp [ac_lscale, ac_lsum]
+  · simp [ac_lscale, ac_lsum, ih]
+    ring
+
++ ac_sum_lshift (n : ℕ) (v : list ℕ) : ac_lsum (ac_lshift n v) = ac_lsum v
+  induction n with m ih
+  · simp [ac_lshift, ac_zeros]
+  · rw [succ_eq_add_one.nat]
+    simp [ac_lshift, ac_zeros, ac_lsum]
+    exact ih
+
++ ac_sum_conv (e : list ℕ) (v : list ℕ) : ac_lsum (ac_conv e v) = ac_lsum e * ac_lsum v
+  induction e with x xs ih
+  · simp [ac_conv, ac_lsum]
+  · simp [ac_conv, ac_sum_ladd, ac_sum_lscale, ac_lsum, ih]
+    ring
+
++ ac_get0_adj_zero (v : list ℕ) : ac_get0 (ac_conv [1, 1] v) 0 = ac_get0 v 0
+  simp [ac_conv, ac_get0_ladd, ac_get0_lscale, ac_get0]
+
++ ac_get0_adj_succ (v : list ℕ) (j : ℕ) : ac_get0 (ac_conv [1, 1] v) (j + 1) = ac_get0 v (j + 1) + ac_get0 v j
+  simp [ac_conv, ac_get0_ladd, ac_get0_lscale, ac_get0, ac_get0_zero_singleton]
+
++ ac_get0_surf_zero (b : ℕ) (v : list ℕ) : ac_get0 (ac_conv [1, b, 1] v) 0 = ac_get0 v 0
+  simp [ac_conv, ac_get0_ladd, ac_get0_lscale, ac_get0]
+
++ ac_get0_surf_one (b : ℕ) (v : list ℕ) : ac_get0 (ac_conv [1, b, 1] v) 1 = ac_get0 v 1 + b * ac_get0 v 0
+  simp [ac_conv, ac_get0_ladd, ac_get0_lscale, ac_get0]
+
++ ac_get0_surf_add_two (b : ℕ) (v : list ℕ) (j : ℕ) :
+    ac_get0 (ac_conv [1, b, 1] v) (j + 2) = ac_get0 v (j + 2) + b * ac_get0 v (j + 1) + ac_get0 v j
+  have e2 : j + 2 = (j + 1) + 1 := by omega
+  unfold ac_conv
+  rw [ac_get0_ladd, ac_get0_lscale, e2, ac_get0_cons_succ, ac_get0_ladd, ac_get0_lscale, ac_get0_cons_succ,
+      ac_get0_ladd, ac_get0_lscale, ac_get0_zero_singleton, ← e2]
+  omega
+
++ ac_conv_add_right (e : list ℕ) : ∀ (a b : list ℕ) (i : ℕ),
+    ac_get0 (ac_conv e (ac_ladd a b)) i = ac_get0 (ac_conv e a) i + ac_get0 (ac_conv e b) i
+  induction e with a0 b0 i0 x xs ih a b i
+  · simp [ac_conv, ac_get0]
+  · induction i with k _
+    · simp [ac_conv, ac_get0_ladd, ac_get0_lscale, ac_get0]
+      ring
+    · rw [succ_eq_add_one.nat]
+      simp [ac_conv, ac_get0_ladd, ac_get0_lscale, ac_get0, ih a b k]
+      ring
+
++ ac_conv_scale (e : list ℕ) (c : ℕ) : ∀ (v : list ℕ) (i : ℕ),
+    ac_get0 (ac_conv e (ac_lscale c v)) i = c * ac_get0 (ac_conv e v) i
+  induction e with v0 i0 x xs ih v i
+  · simp [ac_conv, ac_get0]
+  · induction i with k _
+    · simp [ac_conv, ac_get0_ladd, ac_get0_lscale, ac_get0]
+      ring
+    · rw [succ_eq_add_one.nat]
+      simp [ac_conv, ac_get0_ladd, ac_get0_lscale, ac_get0, ih v k]
+      ring
+
++ ac_conv_mono (e : list ℕ) : ∀ (u v : list ℕ), (∀ j, ac_get0 u j ≤ ac_get0 v j) → ∀ i,
+    ac_get0 (ac_conv e u) i ≤ ac_get0 (ac_conv e v) i
+  induction e with u0 v0 h0 i0 x xs ih u v h i
+  · simp [ac_conv, ac_get0]
+  · induction i with k _
+    · simp [ac_conv, ac_get0_ladd, ac_get0_lscale, ac_get0]
+      exact ac_nat_mul_le x (ac_get0 u 0) (ac_get0 v 0) (h 0)
+    · rw [succ_eq_add_one.nat]
+      simp [ac_conv, ac_get0_ladd, ac_get0_lscale, ac_get0]
+      have hs := ac_nat_mul_le x (ac_get0 u (k + 1)) (ac_get0 v (k + 1)) (h (k + 1))
+      have hr := ih u v h k
+      omega
+
++ ac_kernel_split (c : ℕ) (v : list ℕ) (i : ℕ) :
+    ac_get0 (ac_conv [1, c + 2, 1] v) i
+      = ac_get0 (ac_conv [1, 1] v) i + ac_get0 (ac_lshift 1 (ac_conv [1, 1] v)) i + c * ac_get0 (ac_lshift 1 v) i
+  induction i with k _
+  · rw [ac_get0_surf_zero, ac_get0_adj_zero]
+    unfold ac_lshift ac_zeros
+    simp [append, ac_get0]
+  · rw [succ_eq_add_one.nat]
+    induction k with m _
+    · have e1 : (0 : ℕ) + 1 = 1 := by decide
+      rw [ac_get0_adj_succ v 0, e1, ac_get0_surf_one, ac_lshift_1, ac_lshift_1, ac_get0_cons_one, ac_get0_cons_one, ac_get0_adj_zero]
+      ring
+    · rw [succ_eq_add_one.nat]
+      have e2 : (m + 1) + 1 = m + 2 := by omega
+      rw [e2, ac_get0_surf_add_two, ← e2, ac_get0_adj_succ, ac_lshift_1, ac_lshift_1,
+          ac_get0_cons_succ, ac_get0_cons_succ, ac_get0_adj_succ]
+      ring
+
+-- ============================================================================
+-- §2. Block B: Multi-Prime Maxima, Parity & Profile Aggregates
+-- ============================================================================
+
+-> ac_lmem (p : list ℕ) : list (list ℕ) → Prop
+  | [] => False
+  | q :: qs => p = q ∨ ac_lmem p qs
+
+-> ac_lmaxAll : list (list ℕ) → list ℕ
+  | [] => []
+  | p :: ps => ac_lmax p (ac_lmaxAll ps)
+
+-> ac_mapConv (e : list ℕ) : list (list ℕ) → list (list ℕ)
+  | [] => []
+  | p :: ps => ac_conv e p :: ac_mapConv e ps
+
+-> ac_Smax (ps : list (list ℕ)) : ℕ := ac_lsum (ac_lmaxAll ps)
+
+-> ac_Pmax : list (list ℕ) → ℕ
+  | [] => 0
+  | p :: ps => ac_nmax (ac_lsum p) (ac_Pmax ps)
+
+-> ac_Cadj (ps : list (list ℕ)) : ℕ := ac_Smax (ac_mapConv [1, 1] ps)
+-> ac_Dsurf (b : ℕ) (ps : list (list ℕ)) : ℕ := ac_Smax (ac_mapConv [1, b, 1] ps)
+-> ac_Fix (B b k l : ℕ) (ps : list (list ℕ)) : ℕ := (b + 2) * B + 4 * (k * ac_Cadj ps + l * ac_Smax ps)
+-> ac_Cyc (B b : ℕ) (ps : list (list ℕ)) : ℕ := (b + 2) * B + 4 * (b + 2) * ac_Pmax ps
+-> ac_SM (B b : ℕ) (ps : list (list ℕ)) : ℕ := (b + 2) * B + 4 * ac_Dsurf b ps
+
++ ac_mapConv_cons (e p : list ℕ) (ps : list (list ℕ)) : ac_mapConv e (p :: ps) = ac_conv e p :: ac_mapConv e ps := by rfl
++ ac_lmaxAll_cons (p : list ℕ) (ps : list (list ℕ)) : ac_lmaxAll (p :: ps) = ac_lmax p (ac_lmaxAll ps) := by rfl
++ ac_Pmax_cons (p : list ℕ) (ps : list (list ℕ)) : ac_Pmax (p :: ps) = ac_nmax (ac_lsum p) (ac_Pmax ps) := by rfl
+
++ ac_multi_max_member (ps : list (list ℕ)) (p : list ℕ) :
+    ac_lmem p ps → ∀ i, ac_get0 p i ≤ ac_get0 (ac_lmaxAll ps) i
+  induction ps with h0 i0 q qs ih h i
+  · unfold ac_lmem at h0
+    exfalso
+    exact h0
+  · rw [ac_lmaxAll_cons, ac_get0_lmax]
+    unfold ac_lmem at h
+    obtain heq | htail := h
+    · subst heq
+      exact ac_nmax_le_left (ac_get0 q i) (ac_get0 (ac_lmaxAll qs) i)
+    · have h1 := ih htail i
+      have h2 := ac_nmax_le_right (ac_get0 q i) (ac_get0 (ac_lmaxAll qs) i)
+      omega
+
++ ac_lsum_lmax_le_left (a : list ℕ) : ∀ (b : list ℕ), ac_lsum a ≤ ac_lsum (ac_lmax a b)
+  induction a with b0 x xs ih b
+  · simp [ac_lsum]
+  · induction b with y ys _
+    · rw [ac_lmax_nil_right]
+      exact le_refl.nat _
+    · simp [ac_lmax, ac_lsum]
+      have h1 := ac_nmax_le_left x y
+      have h2 := ih ys
+      omega
+
++ ac_lsum_lmax_le_right (a : list ℕ) : ∀ (b : list ℕ), ac_lsum b ≤ ac_lsum (ac_lmax a b)
+  induction a with b0 x xs ih b
+  · simp [ac_lmax, ac_lsum]
+  · induction b with y ys _
+    · simp [ac_lmax, ac_lsum]
+    · simp [ac_lmax, ac_lsum]
+      have h1 := ac_nmax_le_right x y
+      have h2 := ih ys
+      omega
+
++ ac_lsum_lmax_subadd (a : list ℕ) : ∀ (b : list ℕ), ac_lsum (ac_lmax a b) ≤ ac_lsum a + ac_lsum b
+  induction a with b0 x xs ih b
+  · simp [ac_lmax, ac_lsum]
+  · induction b with y ys _
+    · rw [ac_lmax_nil_right]
+      simp [ac_lsum]
+    · simp [ac_lmax, ac_lsum]
+      have h1 : ac_nmax x y ≤ x + y := ac_nmax_lub x y (x + y) (by omega) (by omega)
+      have h2 := ih ys
+      omega
+
++ ac_lsum_mono_pointwise (a : list ℕ) : ∀ (b : list ℕ), (∀ i, ac_get0 a i ≤ ac_get0 b i) → ac_lsum a ≤ ac_lsum b
+  induction a with b0 h0 x xs ih b h
+  · simp [ac_lsum]
+  · induction b with y ys _
+    · have hzero := h 0
+      simp [ac_get0] at hzero
+      have ht : ∀ i, ac_get0 xs i ≤ ac_get0 [] i
+        intro i
+        have hi := h (i + 1)
+        simp [ac_get0] at hi
+        simp [ac_get0]
+      have hxs := ih [] ht
+      simp [ac_lsum] at hxs
+      simp [ac_lsum]
+      omega
+    · have hzero := h 0
+      simp [ac_get0] at hzero
+      have ht : ∀ i, ac_get0 xs i ≤ ac_get0 ys i
+        intro i
+        have hi := h (i + 1)
+        simp [ac_get0] at hi
+        exact hi
+      have hxs := ih ys ht
+      simp [ac_lsum]
+      omega
+
++ ac_even_odd_partition (v : list ℕ) : ac_esum v + ac_osum v = ac_lsum v
+  induction v with x xs ih
+  · rfl
+  · unfold ac_esum ac_osum at ih
+    unfold ac_esum ac_osum
+    rw [ac_psum_cons_0, ac_psum_cons_1]
+    simp [ac_lsum]
+    omega
+
++ ac_odd_shift_one (v : list ℕ) : ac_esum (ac_lshift 1 v) = ac_osum v ∧ ac_osum (ac_lshift 1 v) = ac_esum v
+  unfold ac_esum ac_osum
+  rw [ac_lshift_1, ac_psum_cons_0, ac_psum_cons_1]
+  constructor
+  · omega
+  · rfl
+
++ ac_even_shift_two (v : list ℕ) : ac_esum (ac_lshift 2 v) = ac_esum v ∧ ac_osum (ac_lshift 2 v) = ac_osum v
+  unfold ac_esum ac_osum
+  rw [ac_lshift_2, ac_psum_cons_0, ac_psum_cons_1, ac_psum_cons_1, ac_psum_cons_0]
+  constructor
+  · omega
+  · omega
+
++ ac_prime_le_slot (ps : list (list ℕ)) : ac_Pmax ps ≤ ac_Smax ps
+  induction ps with p qs ih
+  · simp [ac_Pmax, ac_Smax, ac_lmaxAll, ac_lsum]
+  · unfold ac_Smax
+    rw [ac_Pmax_cons, ac_lmaxAll_cons]
+    apply ac_nmax_lub
+    · exact ac_lsum_lmax_le_left p (ac_lmaxAll qs)
+    · have h2 := ac_lsum_lmax_le_right p (ac_lmaxAll qs)
+      unfold ac_Smax at ih
+      omega
+
++ ac_adj_lower (ps : list (list ℕ)) : ac_Smax ps ≤ ac_Cadj ps
+  unfold ac_Smax ac_Cadj
+  apply ac_lsum_mono_pointwise
+  intro i
+  induction ps with p qs ih
+  · simp [ac_mapConv, ac_lmaxAll, ac_get0]
+  · rw [ac_mapConv_cons, ac_lmaxAll_cons, ac_lmaxAll_cons, ac_get0_lmax, ac_get0_lmax]
+    apply ac_nmax_lub
+    · have hp : ac_get0 p i ≤ ac_get0 (ac_conv [1, 1] p) i
+        induction i with k _
+        · rw [ac_get0_adj_zero]
+          exact le_refl.nat _
+        · rw [succ_eq_add_one.nat, ac_get0_adj_succ]
+          omega
+      have hr := ac_nmax_le_left (ac_get0 (ac_conv [1, 1] p) i) (ac_get0 (ac_lmaxAll (ac_mapConv [1, 1] qs)) i)
+      omega
+    · have hr := ac_nmax_le_right (ac_get0 (ac_conv [1, 1] p) i) (ac_get0 (ac_lmaxAll (ac_mapConv [1, 1] qs)) i)
+      omega
+
++ ac_adj_upper (ps : list (list ℕ)) : ac_Cadj ps ≤ 2 * ac_Smax ps
+  unfold ac_Cadj ac_Smax
+  have hle : ac_lsum (ac_lmaxAll (ac_mapConv [1, 1] ps)) ≤ ac_lsum (ac_conv [1, 1] (ac_lmaxAll ps))
+    apply ac_lsum_mono_pointwise
+    intro i
+    induction ps with p qs ih
+    · simp [ac_mapConv, ac_lmaxAll, ac_conv, ac_get0]
+    · rw [ac_mapConv_cons, ac_lmaxAll_cons, ac_lmaxAll_cons, ac_get0_lmax]
+      apply ac_nmax_lub
+      · apply ac_conv_mono [1, 1] p (ac_lmax p (ac_lmaxAll qs))
+        intro j
+        rw [ac_get0_lmax]
+        exact ac_nmax_le_left (ac_get0 p j) (ac_get0 (ac_lmaxAll qs) j)
+      · have h2 : ac_get0 (ac_conv [1, 1] (ac_lmaxAll qs)) i ≤ ac_get0 (ac_conv [1, 1] (ac_lmax p (ac_lmaxAll qs))) i
+          apply ac_conv_mono [1, 1] (ac_lmaxAll qs) (ac_lmax p (ac_lmaxAll qs))
+          intro j
+          rw [ac_get0_lmax]
+          exact ac_nmax_le_right (ac_get0 p j) (ac_get0 (ac_lmaxAll qs) j)
+        omega
+  have hsum : ac_lsum (ac_conv [1, 1] (ac_lmaxAll ps)) = 2 * ac_lsum (ac_lmaxAll ps)
+    rw [ac_sum_conv [1, 1] (ac_lmaxAll ps)]
+    simp [ac_lsum]
+  omega
+
++ ac_cyclic_lower (ps : list (list ℕ)) : 2 * ac_Pmax ps ≤ ac_Cadj ps
+  induction ps with p qs ih
+  · simp [ac_Pmax, ac_Cadj, ac_Smax, ac_mapConv, ac_lmaxAll, ac_lsum]
+  · unfold ac_Cadj ac_Smax
+    rw [ac_Pmax_cons, ac_mapConv_cons, ac_lmaxAll_cons]
+    rw [← ac_nmax_scale 2 (ac_lsum p) (ac_Pmax qs)]
+    apply ac_nmax_lub
+    · have h1 := ac_lsum_lmax_le_left (ac_conv [1, 1] p) (ac_lmaxAll (ac_mapConv [1, 1] qs))
+      have hs : ac_lsum (ac_conv [1, 1] p) = 2 * ac_lsum p
+        rw [ac_sum_conv [1, 1] p]
+        simp [ac_lsum]
+      omega
+    · have h2 := ac_lsum_lmax_le_right (ac_conv [1, 1] p) (ac_lmaxAll (ac_mapConv [1, 1] qs))
+      unfold ac_Cadj ac_Smax at ih
+      omega
+
++ ac_get0_lshift1_mono (u v : list ℕ) (h : ∀ j, ac_get0 u j ≤ ac_get0 v j) (i : ℕ) :
+    ac_get0 (ac_lshift 1 u) i ≤ ac_get0 (ac_lshift 1 v) i
+  unfold ac_lshift ac_zeros
+  simp [append]
+  induction i with k _
+  · simp [ac_get0]
+  · rw [succ_eq_add_one.nat, ac_get0_cons_succ, ac_get0_cons_succ]
+    exact h k
+
++ ac_surface_mix_bound_pt (c : ℕ) (ps : list (list ℕ)) (i : ℕ) :
+    ac_get0 (ac_lmaxAll (ac_mapConv [1, c + 2, 1] ps)) i ≤
+      ac_get0 (ac_lmaxAll (ac_mapConv [1, 1] ps)) i +
+      ac_get0 (ac_lshift 1 (ac_lmaxAll (ac_mapConv [1, 1] ps))) i +
+      c * ac_get0 (ac_lshift 1 (ac_lmaxAll ps)) i
+  induction ps with p qs ih
+  · simp [ac_mapConv, ac_lmaxAll, ac_lshift, ac_zeros, ac_get0]
+  · rw [ac_mapConv_cons, ac_lmaxAll_cons, ac_get0_lmax,
+        ac_mapConv_cons, ac_lmaxAll_cons, ac_lmaxAll_cons]
+    apply ac_nmax_lub
+    · rw [ac_kernel_split c p i]
+      have h1 : ac_get0 (ac_conv [1, 1] p) i ≤ ac_get0 (ac_lmax (ac_conv [1, 1] p) (ac_lmaxAll (ac_mapConv [1, 1] qs))) i
+        rw [ac_get0_lmax]; exact ac_nmax_le_left _ _
+      have h2 : ac_get0 (ac_lshift 1 (ac_conv [1, 1] p)) i ≤ ac_get0 (ac_lshift 1 (ac_lmax (ac_conv [1, 1] p) (ac_lmaxAll (ac_mapConv [1, 1] qs)))) i
+        apply ac_get0_lshift1_mono
+        intro j; rw [ac_get0_lmax]; exact ac_nmax_le_left _ _
+      have h3 : ac_get0 (ac_lshift 1 p) i ≤ ac_get0 (ac_lshift 1 (ac_lmax p (ac_lmaxAll qs))) i
+        apply ac_get0_lshift1_mono
+        intro j; rw [ac_get0_lmax]; exact ac_nmax_le_left _ _
+      have h3c := ac_nat_mul_le c _ _ h3
+      omega
+    · have h1 : ac_get0 (ac_lmaxAll (ac_mapConv [1, 1] qs)) i ≤ ac_get0 (ac_lmax (ac_conv [1, 1] p) (ac_lmaxAll (ac_mapConv [1, 1] qs))) i
+        rw [ac_get0_lmax]; exact ac_nmax_le_right _ _
+      have h2 : ac_get0 (ac_lshift 1 (ac_lmaxAll (ac_mapConv [1, 1] qs))) i ≤ ac_get0 (ac_lshift 1 (ac_lmax (ac_conv [1, 1] p) (ac_lmaxAll (ac_mapConv [1, 1] qs)))) i
+        apply ac_get0_lshift1_mono
+        intro j; rw [ac_get0_lmax]; exact ac_nmax_le_right _ _
+      have h3 : ac_get0 (ac_lshift 1 (ac_lmaxAll qs)) i ≤ ac_get0 (ac_lshift 1 (ac_lmax p (ac_lmaxAll qs))) i
+        apply ac_get0_lshift1_mono
+        intro j; rw [ac_get0_lmax]; exact ac_nmax_le_right _ _
+      have h3c := ac_nat_mul_le c _ _ h3
+      omega
+
++ ac_surface_mix_bound (c : ℕ) (ps : list (list ℕ)) : ac_Dsurf (c + 2) ps ≤ 2 * ac_Cadj ps + c * ac_Smax ps
+  unfold ac_Dsurf ac_Cadj ac_Smax
+  have hle : ac_lsum (ac_lmaxAll (ac_mapConv [1, c + 2, 1] ps)) ≤
+      ac_lsum (ac_ladd (ac_ladd (ac_lmaxAll (ac_mapConv [1, 1] ps)) (ac_lshift 1 (ac_lmaxAll (ac_mapConv [1, 1] ps)))) (ac_lscale c (ac_lshift 1 (ac_lmaxAll ps))))
+    apply ac_lsum_mono_pointwise
+    intro i
+    rw [ac_get0_ladd, ac_get0_ladd, ac_get0_lscale]
+    exact ac_surface_mix_bound_pt c ps i
+  have hsum : ac_lsum (ac_ladd (ac_ladd (ac_lmaxAll (ac_mapConv [1, 1] ps)) (ac_lshift 1 (ac_lmaxAll (ac_mapConv [1, 1] ps)))) (ac_lscale c (ac_lshift 1 (ac_lmaxAll ps)))) =
+      2 * ac_lsum (ac_lmaxAll (ac_mapConv [1, 1] ps)) + c * ac_lsum (ac_lmaxAll ps)
+    rw [ac_sum_ladd, ac_sum_ladd, ac_sum_lscale, ac_sum_lshift, ac_sum_lshift]
+    ring
+  omega
+
++ ac_surface_upper (b : ℕ) (ps : list (list ℕ)) : ac_Dsurf b ps ≤ (b + 2) * ac_Smax ps
+  unfold ac_Dsurf ac_Smax
+  have hle : ac_lsum (ac_lmaxAll (ac_mapConv [1, b, 1] ps)) ≤ ac_lsum (ac_conv [1, b, 1] (ac_lmaxAll ps))
+    apply ac_lsum_mono_pointwise
+    intro i
+    induction ps with p qs ih
+    · simp [ac_mapConv, ac_lmaxAll, ac_conv, ac_get0]
+    · rw [ac_mapConv_cons, ac_lmaxAll_cons, ac_lmaxAll_cons, ac_get0_lmax]
+      apply ac_nmax_lub
+      · apply ac_conv_mono [1, b, 1] p (ac_lmax p (ac_lmaxAll qs))
+        intro j; rw [ac_get0_lmax]; exact ac_nmax_le_left _ _
+      · have h2 : ac_get0 (ac_conv [1, b, 1] (ac_lmaxAll qs)) i ≤ ac_get0 (ac_conv [1, b, 1] (ac_lmax p (ac_lmaxAll qs))) i
+          apply ac_conv_mono [1, b, 1] (ac_lmaxAll qs) (ac_lmax p (ac_lmaxAll qs))
+          intro j; rw [ac_get0_lmax]; exact ac_nmax_le_right _ _
+        omega
+  have hsum : ac_lsum (ac_conv [1, b, 1] (ac_lmaxAll ps)) = (b + 2) * ac_lsum (ac_lmaxAll ps)
+    rw [ac_sum_conv [1, b, 1] (ac_lmaxAll ps)]
+    simp [ac_lsum]
+    ring
+  omega
+
++ ac_single_prime_no_gap (B b k l : ℕ) (p : list ℕ) (hsurf : 2 * k + l = b + 2) :
+    ac_Fix B b k l [p] = ac_SM B b [p] ∧ ac_Fix B b k l [p] = ac_Cyc B b [p]
+  unfold ac_Fix ac_SM ac_Cyc ac_Cadj ac_Dsurf ac_Smax ac_Pmax ac_mapConv ac_lmaxAll
+  rw [ac_lmax_nil_right, ac_lmax_nil_right, ac_lmax_nil_right, ac_nmax_zero_right]
+  rw [ac_sum_conv [1, 1] p, ac_sum_conv [1, b, 1] p]
+  have s2 : ac_lsum [1, 1] = 2 := by decide
+  have sb : ac_lsum [1, b, 1] = b + 2
+    simp [ac_lsum]
+    omega
+  rw [s2, sb]
+  have e1 : k * (2 * ac_lsum p) + l * ac_lsum p = (2 * k + l) * ac_lsum p := by ring
+  rw [e1, hsurf]
+  constructor
+  · rfl
+  · ring
+
+-- ============================================================================
+-- §3. Block C: Discrepancy, Slack Identity, Strict Ceilings, Thm 13.1'' & Peaked Pinching
+-- ============================================================================
+
++ ac_balance (B S C D k l b : ℝ) (h : 2 * k + l = b + 2) :
+    ((b + 2) * B + 4 * D) - ((b + 2) * B + 4 * (k * C + l * S)) = 4 * (k * (2 * S - C) - ((b + 2) * S - D))
+  have hl : l = b + 2 - 2 * k := by linarith
+  rw [hl]
+  ring
+
++ ac_gap_ceiling (B S C D k l b : ℝ) (h : 2 * k + l = b + 2) (hD : D ≤ 2 * C + (b - 2) * S) :
+    ((b + 2) * B + 4 * D) - ((b + 2) * B + 4 * (k * C + l * S)) ≤ 4 * (k - 2) * (2 * S - C)
+  have hl : l = b + 2 - 2 * k := by linarith
+  rw [hl]
+  have e : 4 * (k - 2) * (2 * S - C) - (((b + 2) * B + 4 * D) - ((b + 2) * B + 4 * (k * C + (b + 2 - 2 * k) * S)))
+      = 4 * (2 * C + (b - 2) * S - D) := by ring
+  linarith
+
++ ac_slack_identity (B S C D k l b : ℝ) (h : 2 * k + l = b + 2) :
+    (k - 2) * ((b + 2) * B + 4 * D) - b * (((b + 2) * B + 4 * D) - ((b + 2) * B + 4 * (k * C + l * S)))
+      = (k - 2) * (b + 2) * B + 4 * (k - 2) * (b + 2) * (C - S) + 4 * (k + l) * (2 * C + (b - 2) * S - D)
+  have hl : l = b + 2 - 2 * k := by linarith
+  rw [hl]
+  ring
+
++ ac_relative_ceiling (B S C D k l b : ℝ) (h : 2 * k + l = b + 2) (hk : 2 ≤ k) (hl : 0 ≤ l)
+    (hB : 0 ≤ B) (hSC : S ≤ C) (hD : D ≤ 2 * C + (b - 2) * S) :
+    b * (((b + 2) * B + 4 * D) - ((b + 2) * B + 4 * (k * C + l * S))) ≤ (k - 2) * ((b + 2) * B + 4 * D)
+  have hslack := ac_slack_identity B S C D k l b h
+  have hb2 : 0 ≤ b + 2 := by linarith
+  have hk2 : 0 ≤ k - 2 := by linarith
+  have hkl : 0 ≤ k + l := by linarith
+  have hp1 : 0 ≤ (k - 2) * (b + 2) := mul_nonneg.real (k - 2) (b + 2) hk2 hb2
+  have ht1 : 0 ≤ (k - 2) * (b + 2) * B := mul_nonneg.real ((k - 2) * (b + 2)) B hp1 hB
+  have ht2 : 0 ≤ 4 * (k - 2) * (b + 2) * (C - S)
+    have h4 := mul_nonneg.real ((k - 2) * (b + 2)) (C - S) hp1 (by linarith)
+    have e : 4 * (k - 2) * (b + 2) * (C - S) = 4 * (((k - 2) * (b + 2)) * (C - S)) := by ring
+    linarith
+  have ht3 : 0 ≤ 4 * (k + l) * (2 * C + (b - 2) * S - D)
+    have h4 := mul_nonneg.real (k + l) (2 * C + (b - 2) * S - D) hkl (by linarith)
+    have e : 4 * (k + l) * (2 * C + (b - 2) * S - D) = 4 * ((k + l) * (2 * C + (b - 2) * S - D)) := by ring
+    linarith
+  linarith
+
++ ac_relative_ceiling_strict (B S C D k l b : ℝ) (h : 2 * k + l = b + 2) (hk : 3 ≤ k) (hl : 0 ≤ l)
+    (hB : 0 ≤ B) (hSC : S < C) (hD : D ≤ 2 * C + (b - 2) * S) :
+    b * (((b + 2) * B + 4 * D) - ((b + 2) * B + 4 * (k * C + l * S))) < (k - 2) * ((b + 2) * B + 4 * D)
+  have hslack := ac_slack_identity B S C D k l b h
+  have hb2 : 0 < b + 2 := by linarith
+  have hk2 : 0 < k - 2 := by linarith
+  have hkl : 0 ≤ k + l := by linarith
+  have hp1 : 0 < (k - 2) * (b + 2) := mul_pos.real (k - 2) (b + 2) hk2 hb2
+  have ht1 : 0 ≤ (k - 2) * (b + 2) * B := mul_nonneg.real ((k - 2) * (b + 2)) B (by linarith) hB
+  have ht2 : 0 < 4 * (k - 2) * (b + 2) * (C - S)
+    have h4 := mul_pos.real ((k - 2) * (b + 2)) (C - S) hp1 (by linarith)
+    have e : 4 * (k - 2) * (b + 2) * (C - S) = 4 * (((k - 2) * (b + 2)) * (C - S)) := by ring
+    linarith
+  have ht3 : 0 ≤ 4 * (k + l) * (2 * C + (b - 2) * S - D)
+    have h4 := mul_nonneg.real (k + l) (2 * C + (b - 2) * S - D) hkl (by linarith)
+    have e : 4 * (k + l) * (2 * C + (b - 2) * S - D) = 4 * ((k + l) * (2 * C + (b - 2) * S - D)) := by ring
+    linarith
+  linarith
+
+-- Theorem 13.1'' (unconditional, no cyclic-sharpness, no symmetry!)
++ ac_thm13_1_pp_loss (m1 m2 m3 c2 c3 : ℝ) (hmid : 3 * m2 ≤ c2 + c3) (hend : 2 * (m1 + m3) ≤ c2 + c3) :
+    5 * ((m1 + m3) + 2 * m2 - (c2 + c3)) ≤ m1 + m2 + m3
+  linarith
+
++ ac_thm13_1_pp_ceiling (B S L E b k l : ℝ) (h : 2 * k + l = b + 2)
+    (hk : 3 ≤ k) (hl : 0 ≤ l) (hB : 0 ≤ B) (hE : 0 ≤ E) (hL : 5 * L ≤ S) :
+    (5 * b + 8) * (4 * ((k - 2) * L - E)) ≤ (k - 2) * ((b + 2) * B + 4 * ((b + 2) * S - 2 * L - E))
+  have e : (k - 2) * ((b + 2) * B + 4 * ((b + 2) * S - 2 * L - E)) - (5 * b + 8) * (4 * ((k - 2) * L - E))
+      = (k - 2) * (b + 2) * B + 4 * (k - 2) * (b + 2) * (S - 5 * L) + 4 * (5 * b + 10 - k) * E := by ring
+  have hb2 : 0 < b + 2 := by linarith
+  have hp1 : 0 < (k - 2) * (b + 2) := mul_pos.real (k - 2) (b + 2) (by linarith) hb2
+  have ht1 : 0 ≤ (k - 2) * (b + 2) * B := mul_nonneg.real ((k - 2) * (b + 2)) B (by linarith) hB
+  have ht2 : 0 ≤ 4 * (k - 2) * (b + 2) * (S - 5 * L)
+    have h4 := mul_nonneg.real ((k - 2) * (b + 2)) (S - 5 * L) (by linarith) (by linarith)
+    have e2 : 4 * (k - 2) * (b + 2) * (S - 5 * L) = 4 * (((k - 2) * (b + 2)) * (S - 5 * L)) := by ring
+    linarith
+  have ht3 : 0 ≤ 4 * (5 * b + 10 - k) * E
+    have he := mul_nonneg.real (5 * b + 10 - k) E (by linarith) hE
+    have e3 : 4 * (5 * b + 10 - k) * E = 4 * ((5 * b + 10 - k) * E) := by ring
+    linarith
+  linarith
+
++ ac_thm13_1_pp_y_strict (B S L E : ℝ) (hB : 0 < B) (hE : 0 ≤ E) (hL : 5 * L ≤ S) :
+    19 * (4 * (2 * L - E)) < 8 * B + 4 * (8 * S - 2 * L - E)
+  linarith
+
+-- Peaked pinching (K_theta -> (th-1)/(2*th+1) & K_infty -> 1/7 for Y, (k-2)/(4k-2) for Y_k)
++ ac_peaked_pinching (th m1 m2 m3 c2 c3 : ℝ) (hth : 1 ≤ th)
+    (h1 : 2 * m1 ≤ c2) (h3 : 2 * m3 ≤ c3)
+    (h2a : (th + 1) * m2 ≤ th * c2) (h2b : (th + 1) * m2 ≤ th * c3) :
+    (2 * th + 1) * ((m1 + m3) + 2 * m2 - (c2 + c3)) ≤ (th - 1) * (m1 + m2 + m3)
+  have e2 : 2 * ((th - 1) * (m1 + m2 + m3) - (2 * th + 1) * ((m1 + m3) + 2 * m2 - (c2 + c3)))
+      = (th + 2) * (c2 - 2 * m1) + (th + 2) * (c3 - 2 * m3) + 3 * (th * c2 - (th + 1) * m2) + 3 * (th * c3 - (th + 1) * m2)
+    ring
+  have p1 : 0 ≤ (th + 2) * (c2 - 2 * m1) := mul_nonneg.real (th + 2) (c2 - 2 * m1) (by linarith) (by linarith)
+  have p2 : 0 ≤ (th + 2) * (c3 - 2 * m3) := mul_nonneg.real (th + 2) (c3 - 2 * m3) (by linarith) (by linarith)
+  linarith
+
++ ac_peaked_ceiling_infty (B S L E b k l : ℝ) (h : 2 * k + l = b + 2)
+    (hk : 3 ≤ k) (hl : 0 ≤ l) (hB : 0 ≤ B) (hE : 0 ≤ E) (hL : 2 * L ≤ S) :
+    (2 * b + 2) * (4 * ((k - 2) * L - E)) ≤ (k - 2) * ((b + 2) * B + 4 * ((b + 2) * S - 2 * L - E))
+  have e : (k - 2) * ((b + 2) * B + 4 * ((b + 2) * S - 2 * L - E)) - (2 * b + 2) * (4 * ((k - 2) * L - E))
+      = (k - 2) * (b + 2) * B + 4 * (k - 2) * (b + 2) * (S - 2 * L) + 4 * (2 * b + 4 - k) * E
+    ring
+  have hb2 : 0 < b + 2 := by linarith
+  have hp1 : 0 < (k - 2) * (b + 2) := mul_pos.real (k - 2) (b + 2) (by linarith) hb2
+  have ht1 : 0 ≤ (k - 2) * (b + 2) * B := mul_nonneg.real ((k - 2) * (b + 2)) B (by linarith) hB
+  have ht2 : 0 ≤ 4 * (k - 2) * (b + 2) * (S - 2 * L)
+    have h4 := mul_nonneg.real ((k - 2) * (b + 2)) (S - 2 * L) (by linarith) (by linarith)
+    have e2 : 4 * (k - 2) * (b + 2) * (S - 2 * L) = 4 * (((k - 2) * (b + 2)) * (S - 2 * L)) := by ring
+    linarith
+  have ht3 : 0 ≤ 4 * (2 * b + 4 - k) * E
+    have he := mul_nonneg.real (2 * b + 4 - k) E (by linarith) hE
+    have e3 : 4 * (2 * b + 4 - k) * E = 4 * ((2 * b + 4 - k) * E) := by ring
+    linarith
+  linarith
+
++ ac_rank_bound_link (A Q S L B : ℤ) (hlink : 4 * S + 2 * L ≤ 4 * A + 8 * Q) (hB : 4 * A + 8 * Q ≤ B) :
+    4 * S + 2 * L ≤ B
+  omega
+
++ ac_original_surface_ceiling (B S L H : ℤ) (h1 : L ≤ S) (h2 : 4 * S + 2 * L ≤ B) (h3 : 2 * L ≤ H) :
+    9 * (16 * L - 4 * H) ≤ 8 * B + 32 * S - 4 * H
+  omega
+
++ ac_yk_balance (k : ℕ) (hk : 1 ≤ k) : 2 * k + 0 = (2 * k - 2) + 2
+  omega
+
+-- ============================================================================
+-- §4. Block D: Morse / Group Thresholds & Division-Free Hall phi_d(A5)
+-- ============================================================================
+
++ ac_morse_graph_rank (d m0 m1 : ℕ) (h : d + m0 ≤ m1 + 1) (h0 : 1 ≤ m0) : d ≤ m1
+  omega
+
++ ac_morse_euler_odd (E O : ℤ) : E + O = (E - O) + 2 * O
+  ring
+
++ ac_morse_extreme_lower (E O m1 mlast d : ℤ) (h1 : d ≤ m1) (h2 : d ≤ mlast) (hO : m1 + mlast ≤ O) :
+    (E - O) + 4 * d ≤ E + O
+  linarith
+
++ ac_morse_mixed_lower (E O m1 mlast Oint d a s' : ℤ)
+    (h1 : d ≤ m1) (h2 : d ≤ mlast) (h3 : 2 * a * s' ≤ Oint) (hO : m1 + mlast + Oint ≤ O) :
+    (E - O) + 4 * d + 4 * a * s' ≤ E + O
+  linarith
+
++ ac_augmentation_balance (d b s : ℤ) : 4 * d + 4 * b * (s - 1) - 4 * b * s = 4 * (d - b)
+  ring
+
++ ac_paper2_threshold (d : ℕ) : 128 < 4 * d ↔ 33 ≤ d
+  constructor <;> intro h <;> omega
+
++ ac_cp2_threshold (d : ℕ) : 24 < 4 * d ↔ 7 ≤ d
+  constructor <;> intro h <;> omega
+
++ ac_mixed_group_threshold (d s' : ℕ) : 8 * (s' + 1) < 4 * d + 8 * s' ↔ 3 ≤ d
+  constructor <;> intro h <;> omega
+
++ ac_thm29_2_dim8 (chi : ℤ) : chi + 8 * 3 < chi + (4 * 3 + 8 * 2)
+  linarith
+
++ ac_thm29_3_k20 (chi : ℤ) : chi + 8 * 16 < chi + (4 * 3 + 8 * 15)
+  linarith
+
++ ac_thm29_control_d2 (chi s' : ℤ) : chi + 8 * (s' + 1) = chi + (4 * 2 + 8 * s')
+  ring
+
+-> ac_hallPos (d : ℕ) : ℕ := 60 ^ d + 20 * 3 ^ d + 60 * 2 ^ d
+-> ac_hallNeg (d : ℕ) : ℕ := 5 * 12 ^ d + 6 * 10 ^ d + 10 * 6 ^ d + 60
+
++ ac_hall_1 : ac_hallPos 1 = ac_hallNeg 1 := by decide
++ ac_hall_2 : ac_hallPos 2 = ac_hallNeg 2 + 120 * 19 := by decide
++ ac_hall_3 : ac_hallPos 3 = ac_hallNeg 3 + 120 * 1668 := by decide
++ ac_hall_6 : ac_hallPos 6 = ac_hallNeg 6 + 120 * 388621849 := by decide
++ ac_hall_32 : ac_hallPos 32 + 120 = ac_hallNeg 32 + 120 * 6632217591622000736991850742116538159403172937023337750 := by decide
+
++ ac_hall_k20_window : 120 * 19 + ac_hallNeg 2 = ac_hallPos 2 ∧ ac_hallPos 2 < 120 * 20 + ac_hallNeg 2 ∧ 120 * 20 + ac_hallNeg 3 ≤ ac_hallPos 3 := by decide
+
++ ac_hall_step (d : ℕ) : ((60 : ℤ) ^ (d + 1) + 20 * (3 : ℤ) ^ (d + 1) + 60 * (2 : ℤ) ^ (d + 1) - (5 * (12 : ℤ) ^ (d + 1) + 6 * (10 : ℤ) ^ (d + 1) + 10 * (6 : ℤ) ^ (d + 1) + 60)) - 60 * ((60 : ℤ) ^ d + 20 * (3 : ℤ) ^ d + 60 * (2 : ℤ) ^ d - (5 * (12 : ℤ) ^ d + 6 * (10 : ℤ) ^ d + 10 * (6 : ℤ) ^ d + 60)) = 240 * (12 : ℤ) ^ d + 300 * (10 : ℤ) ^ d + 540 * (6 : ℤ) ^ d - 1140 * (3 : ℤ) ^ d - 3480 * (2 : ℤ) ^ d + 3540
+  rw [pow_succ.int 60 d, pow_succ.int 12 d, pow_succ.int 10 d, pow_succ.int 6 d, pow_succ.int 3 d, pow_succ.int 2 d]
+  ring
+
+-- ============================================================================
+-- §5. Block E: Paper 1 Three-Point Uniqueness, Exact Hessians & Quadrics
+-- ============================================================================
+
+structure ac_Z3 := (re : ℤ) (im : ℤ)
+-> ac_z3_add (x y : ac_Z3) : ac_Z3 := ac_Z3.mk (ac_Z3.re x + ac_Z3.re y) (ac_Z3.im x + ac_Z3.im y)
+-> ac_z3_sub (x y : ac_Z3) : ac_Z3 := ac_Z3.mk (ac_Z3.re x - ac_Z3.re y) (ac_Z3.im x - ac_Z3.im y)
+-> ac_z3_mul (x y : ac_Z3) : ac_Z3 :=
+    ac_Z3.mk (ac_Z3.re x * ac_Z3.re y + 3 * ac_Z3.im x * ac_Z3.im y)
+             (ac_Z3.re x * ac_Z3.im y + ac_Z3.im x * ac_Z3.re y)
+
+structure ac_Z2 := (re : ℤ) (im : ℤ)
+-> ac_z2_add (x y : ac_Z2) : ac_Z2 := ac_Z2.mk (ac_Z2.re x + ac_Z2.re y) (ac_Z2.im x + ac_Z2.im y)
+-> ac_z2_mul (x y : ac_Z2) : ac_Z2 :=
+    ac_Z2.mk (ac_Z2.re x * ac_Z2.re y + 2 * ac_Z2.im x * ac_Z2.im y)
+             (ac_Z2.re x * ac_Z2.im y + ac_Z2.im x * ac_Z2.re y)
+
+structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
+-> ac_vdot (u v : ac_Vec3) : ℝ := ac_Vec3.x u * ac_Vec3.x v + ac_Vec3.y u * ac_Vec3.y v + ac_Vec3.z u * ac_Vec3.z v
+
+-- Non-vacuity witnesses in ℝ (via realx.sqrt) and Z[sqrt(3)]
++ ac_exists_real_sqrt3 : ∃ w : ℝ, 0 < w ∧ w * w = 3
+  have hsp := sqrt_spec 3 (by linarith)
+  use sqrt 3
+  constructor
+  · by_contra hle
+    have h0 : sqrt 3 = 0 := by linarith
+    have he := hsp.2
+    rw [h0] at he
+    linarith
+  · exact hsp.2
+
++ ac_z3_w_sq : ac_z3_mul (ac_Z3.mk 0 1) (ac_Z3.mk 0 1) = ac_Z3.mk 3 0 := by decide
+
+-- Unconditional irrationality of sqrt(3) by elementary descent (documents NA8 / D5!)
++ ac_div3_of_sq_div3 (a : ℕ) (h : ∃ k : ℕ, a * a = 3 * k) : ∃ q : ℕ, a = 3 * q
+  obtain ⟨k, hk⟩ := h
+  have hdm := div_add_mod.nat a 3
+  have hlt := mod_lt.nat a 3 (by decide)
+  have hr : a % 3 = 0 ∨ a % 3 = 1 ∨ a % 3 = 2 := by omega
+  obtain h0 | h1 | h2 := hr
+  · use a / 3
+    omega
+  · have e : a = 3 * (a / 3) + 1 := by omega
+    rw [e] at hk
+    have ex : (3 * (a / 3) + 1) * (3 * (a / 3) + 1) = 3 * (3 * (a / 3) * (a / 3) + 2 * (a / 3)) + 1 := by ring
+    omega
+  · have e : a = 3 * (a / 3) + 2 := by omega
+    rw [e] at hk
+    have ex : (3 * (a / 3) + 2) * (3 * (a / 3) + 2) = 3 * (3 * (a / 3) * (a / 3) + 4 * (a / 3) + 1) + 1 := by ring
+    omega
+
++ ac_no_nat_sqrt3 (bound : ℕ) : ∀ (a b : ℕ), b ≤ bound → 0 < b → a * a ≠ 3 * (b * b)
+  induction bound with a0 b0 hb0 hpos0 heq0 m ih a b hb hpos heq
+  · omega
+  · rw [succ_eq_add_one.nat] at hb
+    have hd : ∃ q : ℕ, a = 3 * q := ac_div3_of_sq_div3 a ⟨b * b, heq⟩
+    obtain ⟨q, hq⟩ := hd
+    rw [hq] at heq
+    have e9 : (3 * q) * (3 * q) = 9 * (q * q) := by ring
+    have hbb : b * b = 3 * (q * q) := by omega
+    have hqpos : 0 < q
+      by_contra hq0
+      have hz : q = 0 := by omega
+      rw [hz] at hbb
+      have h1 : 1 * 1 ≤ b * b
+        have t1 := ac_nat_mul_le b 1 b (by omega)
+        have t2 := ac_nat_mul_le 1 1 b (by omega)
+        omega
+      omega
+    have hqlt : q < b
+      by_contra hbq
+      have hle : b ≤ q := by omega
+      have h1 := ac_nat_mul_le b b q hle
+      have h2 : b * q ≤ q * q
+        rw [mul_comm.nat b q]
+        exact ac_nat_mul_le q b q hle
+      have h1q : 1 ≤ q * q
+        have t1 := ac_nat_mul_le q 1 q (by omega)
+        have t2 := ac_nat_mul_le 1 1 q (by omega)
+        omega
+      omega
+    exact ih b q (by omega) hqpos hbb
+
++ ac_no_int_sqrt3 (a b : ℤ) (hb : b ≠ 0) : a * a ≠ 3 * (b * b)
+  intro heq
+  have ha : ∃ na : ℕ, (na : ℤ) * (na : ℤ) = a * a
+    by_cases h : 0 ≤ a
+    · use nat_of_int a
+      rw [int_of_nat_of_int a h]
+    · use nat_of_int (-a)
+      rw [int_of_nat_of_int (-a) (by linarith)]
+      ring
+  have hbn : ∃ nb : ℕ, 0 < nb ∧ (nb : ℤ) * (nb : ℤ) = b * b
+    by_cases h : 0 < b
+    · use nat_of_int b
+      have hbi : (nat_of_int b : ℤ) = b := int_of_nat_of_int b (by linarith)
+      constructor
+      · by_contra h0
+        have hz : nat_of_int b = 0 := by omega
+        rw [hz, cast_zero.int] at hbi
+        linarith
+      · rw [hbi]
+    · use nat_of_int (-b)
+      have hbi : (nat_of_int (-b) : ℤ) = -b := int_of_nat_of_int (-b) (by linarith)
+      constructor
+      · by_contra h0
+        have hz : nat_of_int (-b) = 0 := by omega
+        rw [hz, cast_zero.int] at hbi
+        linarith
+      · rw [hbi]; ring
+  obtain ⟨na, hna⟩ := ha
+  obtain ⟨nb, hnbpos, hnb⟩ := hbn
+  have hcast : ((na * na : ℕ) : ℤ) = ((3 * (nb * nb) : ℕ) : ℤ)
+    rw [cast_mul.int, cast_mul.int, cast_mul.int, hna, hnb]
+    have h3 : ((3 : ℕ) : ℤ) = 3 := by decide
+    rw [h3]
+    exact heq
+  have hle1 : na * na ≤ 3 * (nb * nb) := (cast_le.int (na * na) (3 * (nb * nb))).mp (by linarith)
+  have hle2 : 3 * (nb * nb) ≤ na * na := (cast_le.int (3 * (nb * nb)) (na * na)).mp (by linarith)
+  have hnat : na * na = 3 * (nb * nb) := by omega
+  exact ac_no_nat_sqrt3 nb na nb (by omega) hnbpos hnat
+
+-- Division-free polynomial & Lagrange uniqueness over ℝ
++ ac_critical_factorization_real (u : ℝ) : (2 - u) * (2 - u) * (1 + u) - 4 = u * u * (u - 3) := by ring
+
++ ac_positive_root_unique_real (u : ℝ) (hu : u ≠ 0) (h : u * u * (u - 3) = 0) : u = 3
+  have hu2 : u * u ≠ 0
+    intro hz
+    exact hu (ac_cancel_ne u u hu hz)
+  have h3 : u - 3 = 0 := ac_cancel_ne (u * u) (u - 3) hu2 h
+  linarith
+
++ ac_exceptional_norm_real (l : ℝ) (h : 1 + l * l = 1) : l = 0
+  have h0 : l * l = 0 := by linarith
+  by_contra hne
+  exact hne (ac_cancel_ne l l hne h0)
+
++ ac_lagrange_scalar_unique (lam mu : ℝ) (hmu : mu ≠ 0)
+    (h1 : 1 + mu * mu = (1 - lam * mu) * (1 - lam * mu))
+    (h3 : -2 * mu = lam * (1 - lam * mu)) (h4 : -2 * lam = mu * (1 - lam * mu)) :
+    lam = mu ∧ mu * mu = 3
+  have hd : (lam - mu) * (lam + mu) = 0
+    have z1 : -2 * mu - lam * (1 - lam * mu) = 0 := by linarith
+    have z2 : -2 * lam - mu * (1 - lam * mu) = 0 := by linarith
+    have e : -2 * (mu * mu - lam * lam) = mu * (-2 * mu - lam * (1 - lam * mu)) - lam * (-2 * lam - mu * (1 - lam * mu)) := by ring
+    rw [z1, z2] at e
+    have e2 : (lam - mu) * (lam + mu) = -(mu * mu - lam * lam) := by ring
+    linarith
+  by_cases hlm : lam = mu
+  · rw [hlm] at h3
+    have e3 : mu * (mu * mu - 3) = (-2 * mu) - mu * (1 - mu * mu) := by ring
+    have z3 : (-2 * mu) - mu * (1 - mu * mu) = 0 := by linarith
+    rw [z3] at e3
+    have hq : mu * (mu * mu - 3) = 0 := by linarith
+    have h3m : mu * mu - 3 = 0 := ac_cancel_ne mu (mu * mu - 3) hmu hq
+    exact ⟨hlm, by linarith⟩
+  · have hne : lam - mu ≠ 0 := by intro he; exact hlm (by linarith)
+    have hsum : lam + mu = 0 := ac_cancel_ne (lam - mu) (lam + mu) hne hd
+    have hneg : lam = -mu := by linarith
+    rw [hneg] at h3 h1
+    have e3 : mu * (mu * mu - 1) = (-2 * mu) - (-mu) * (1 - (-mu) * mu) := by ring
+    have z3 : (-2 * mu) - (-mu) * (1 - (-mu) * mu) = 0 := by linarith
+    rw [z3] at e3
+    have hq : mu * (mu * mu - 1) = 0 := by linarith
+    have hm1 : mu * mu - 1 = 0 := ac_cancel_ne mu (mu * mu - 1) hmu hq
+    have hm1eq : mu * mu = 1 := by linarith
+    have e1 : (1 - (-mu) * mu) * (1 - (-mu) * mu) = (1 + mu * mu) * (1 + mu * mu) := by ring
+    rw [e1, hm1eq] at h1
+    linarith
+
++ ac_lagrange_vec3_unique (e p x y : ac_Vec3) (lam mu : ℝ)
+    (he : ac_vdot e e = 1) (hp : ac_vdot p p = 1) (hep : ac_vdot e p = 0)
+    (hx : ac_vdot x x = 1) (hy : ac_vdot y y = 1)
+    (L1x : ac_Vec3.x e + ac_Vec3.x y = lam * ac_Vec3.x x)
+    (L1y : ac_Vec3.y e + ac_Vec3.y y = lam * ac_Vec3.y x)
+    (L1z : ac_Vec3.z e + ac_Vec3.z y = lam * ac_Vec3.z x)
+    (L2x : ac_Vec3.x x - ac_Vec3.x p = mu * ac_Vec3.x y)
+    (L2y : ac_Vec3.y x - ac_Vec3.y p = mu * ac_Vec3.y y)
+    (L2z : ac_Vec3.z x - ac_Vec3.z p = mu * ac_Vec3.z y) :
+    (mu = 0 ∧ lam = 0 ∧ ac_Vec3.x x = ac_Vec3.x p ∧ ac_Vec3.y x = ac_Vec3.y p ∧ ac_Vec3.z x = ac_Vec3.z p
+      ∧ ac_Vec3.x y = -ac_Vec3.x e ∧ ac_Vec3.y y = -ac_Vec3.y e ∧ ac_Vec3.z y = -ac_Vec3.z e)
+    ∨ (mu ≠ 0 ∧ lam = mu ∧ mu * mu = 3
+      ∧ -2 * ac_Vec3.x x = ac_Vec3.x p - mu * ac_Vec3.x e
+      ∧ -2 * ac_Vec3.y x = ac_Vec3.y p - mu * ac_Vec3.y e
+      ∧ -2 * ac_Vec3.z x = ac_Vec3.z p - mu * ac_Vec3.z e
+      ∧ -2 * ac_Vec3.x y = mu * ac_Vec3.x p - ac_Vec3.x e
+      ∧ -2 * ac_Vec3.y y = mu * ac_Vec3.y p - ac_Vec3.y e
+      ∧ -2 * ac_Vec3.z y = mu * ac_Vec3.z p - ac_Vec3.z e)
+  unfold ac_vdot at he hp hep hx hy
+  -- Eliminate y and x directly by pure algebra: (1 - lam*mu)*x = p - mu*e, (1 - lam*mu)*y = lam*p - e
+  have Ex : (1 - lam * mu) * ac_Vec3.x x = ac_Vec3.x p - mu * ac_Vec3.x e
+    have z1 : ac_Vec3.x x - ac_Vec3.x p - mu * ac_Vec3.x y = 0 := by linarith
+    have z2 : ac_Vec3.x e + ac_Vec3.x y - lam * ac_Vec3.x x = 0 := by linarith
+    have e1 : (1 - lam * mu) * ac_Vec3.x x - (ac_Vec3.x p - mu * ac_Vec3.x e)
+        = (ac_Vec3.x x - ac_Vec3.x p - mu * ac_Vec3.x y) + mu * (ac_Vec3.x e + ac_Vec3.x y - lam * ac_Vec3.x x) := by ring
+    rw [z1, z2] at e1
+    linarith
+  have Ey : (1 - lam * mu) * ac_Vec3.y x = ac_Vec3.y p - mu * ac_Vec3.y e
+    have z1 : ac_Vec3.y x - ac_Vec3.y p - mu * ac_Vec3.y y = 0 := by linarith
+    have z2 : ac_Vec3.y e + ac_Vec3.y y - lam * ac_Vec3.y x = 0 := by linarith
+    have e1 : (1 - lam * mu) * ac_Vec3.y x - (ac_Vec3.y p - mu * ac_Vec3.y e)
+        = (ac_Vec3.y x - ac_Vec3.y p - mu * ac_Vec3.y y) + mu * (ac_Vec3.y e + ac_Vec3.y y - lam * ac_Vec3.y x) := by ring
+    rw [z1, z2] at e1
+    linarith
+  have Ez : (1 - lam * mu) * ac_Vec3.z x = ac_Vec3.z p - mu * ac_Vec3.z e
+    have z1 : ac_Vec3.z x - ac_Vec3.z p - mu * ac_Vec3.z y = 0 := by linarith
+    have z2 : ac_Vec3.z e + ac_Vec3.z y - lam * ac_Vec3.z x = 0 := by linarith
+    have e1 : (1 - lam * mu) * ac_Vec3.z x - (ac_Vec3.z p - mu * ac_Vec3.z e)
+        = (ac_Vec3.z x - ac_Vec3.z p - mu * ac_Vec3.z y) + mu * (ac_Vec3.z e + ac_Vec3.z y - lam * ac_Vec3.z x) := by ring
+    rw [z1, z2] at e1
+    linarith
+  have Fx : (1 - lam * mu) * ac_Vec3.x y = lam * ac_Vec3.x p - ac_Vec3.x e
+    have z1 : ac_Vec3.x e + ac_Vec3.x y - lam * ac_Vec3.x x = 0 := by linarith
+    have z2 : ac_Vec3.x x - ac_Vec3.x p - mu * ac_Vec3.x y = 0 := by linarith
+    have e1 : (1 - lam * mu) * ac_Vec3.x y - (lam * ac_Vec3.x p - ac_Vec3.x e)
+        = (ac_Vec3.x e + ac_Vec3.x y - lam * ac_Vec3.x x) + lam * (ac_Vec3.x x - ac_Vec3.x p - mu * ac_Vec3.x y) := by ring
+    rw [z1, z2] at e1
+    linarith
+  have Fy : (1 - lam * mu) * ac_Vec3.y y = lam * ac_Vec3.y p - ac_Vec3.y e
+    have z1 : ac_Vec3.y e + ac_Vec3.y y - lam * ac_Vec3.y x = 0 := by linarith
+    have z2 : ac_Vec3.y x - ac_Vec3.y p - mu * ac_Vec3.y y = 0 := by linarith
+    have e1 : (1 - lam * mu) * ac_Vec3.y y - (lam * ac_Vec3.y p - ac_Vec3.y e)
+        = (ac_Vec3.y e + ac_Vec3.y y - lam * ac_Vec3.y x) + lam * (ac_Vec3.y x - ac_Vec3.y p - mu * ac_Vec3.y y) := by ring
+    rw [z1, z2] at e1
+    linarith
+  have Fz : (1 - lam * mu) * ac_Vec3.z y = lam * ac_Vec3.z p - ac_Vec3.z e
+    have z1 : ac_Vec3.z e + ac_Vec3.z y - lam * ac_Vec3.z x = 0 := by linarith
+    have z2 : ac_Vec3.z x - ac_Vec3.z p - mu * ac_Vec3.z y = 0 := by linarith
+    have e1 : (1 - lam * mu) * ac_Vec3.z y - (lam * ac_Vec3.z p - ac_Vec3.z e)
+        = (ac_Vec3.z e + ac_Vec3.z y - lam * ac_Vec3.z x) + lam * (ac_Vec3.z x - ac_Vec3.z p - mu * ac_Vec3.z y) := by ring
+    rw [z1, z2] at e1
+    linarith
+  -- Norm identity: (1 - lam*mu)^2 = 1 + mu^2
+  have h1 : 1 + mu * mu = (1 - lam * mu) * (1 - lam * mu)
+    have hsq : ((1 - lam * mu) * ac_Vec3.x x) * ((1 - lam * mu) * ac_Vec3.x x) + ((1 - lam * mu) * ac_Vec3.y x) * ((1 - lam * mu) * ac_Vec3.y x) + ((1 - lam * mu) * ac_Vec3.z x) * ((1 - lam * mu) * ac_Vec3.z x) = (ac_Vec3.x p - mu * ac_Vec3.x e) * (ac_Vec3.x p - mu * ac_Vec3.x e) + (ac_Vec3.y p - mu * ac_Vec3.y e) * (ac_Vec3.y p - mu * ac_Vec3.y e) + (ac_Vec3.z p - mu * ac_Vec3.z e) * (ac_Vec3.z p - mu * ac_Vec3.z e)
+      rw [Ex, Ey, Ez]
+    have eL : ((1 - lam * mu) * ac_Vec3.x x) * ((1 - lam * mu) * ac_Vec3.x x) + ((1 - lam * mu) * ac_Vec3.y x) * ((1 - lam * mu) * ac_Vec3.y x) + ((1 - lam * mu) * ac_Vec3.z x) * ((1 - lam * mu) * ac_Vec3.z x) = (1 - lam * mu) * (1 - lam * mu) * (ac_Vec3.x x * ac_Vec3.x x + ac_Vec3.y x * ac_Vec3.y x + ac_Vec3.z x * ac_Vec3.z x)
+      ring
+    have eR : (ac_Vec3.x p - mu * ac_Vec3.x e) * (ac_Vec3.x p - mu * ac_Vec3.x e) + (ac_Vec3.y p - mu * ac_Vec3.y e) * (ac_Vec3.y p - mu * ac_Vec3.y e) + (ac_Vec3.z p - mu * ac_Vec3.z e) * (ac_Vec3.z p - mu * ac_Vec3.z e) = (ac_Vec3.x p * ac_Vec3.x p + ac_Vec3.y p * ac_Vec3.y p + ac_Vec3.z p * ac_Vec3.z p) + mu * mu * (ac_Vec3.x e * ac_Vec3.x e + ac_Vec3.y e * ac_Vec3.y e + ac_Vec3.z e * ac_Vec3.z e) - 2 * mu * (ac_Vec3.x e * ac_Vec3.x p + ac_Vec3.y e * ac_Vec3.y p + ac_Vec3.z e * ac_Vec3.z p)
+      ring
+    rw [eL, eR, hx, hp, he, hep] at hsq
+    linarith
+  -- Dot product relations: mu * (mu + 2*(p.y)) = 0 and lam * (lam - 2*(e.x)) = 0
+  have hpy : mu * (mu + 2 * (ac_Vec3.x p * ac_Vec3.x y + ac_Vec3.y p * ac_Vec3.y y + ac_Vec3.z p * ac_Vec3.z y)) = 0
+    have hsq : (ac_Vec3.x p + mu * ac_Vec3.x y) * (ac_Vec3.x p + mu * ac_Vec3.x y) + (ac_Vec3.y p + mu * ac_Vec3.y y) * (ac_Vec3.y p + mu * ac_Vec3.y y) + (ac_Vec3.z p + mu * ac_Vec3.z y) * (ac_Vec3.z p + mu * ac_Vec3.z y) = ac_Vec3.x x * ac_Vec3.x x + ac_Vec3.y x * ac_Vec3.y x + ac_Vec3.z x * ac_Vec3.z x
+      have hx1 : ac_Vec3.x p + mu * ac_Vec3.x y = ac_Vec3.x x := by linarith
+      have hy1 : ac_Vec3.y p + mu * ac_Vec3.y y = ac_Vec3.y x := by linarith
+      have hz1 : ac_Vec3.z p + mu * ac_Vec3.z y = ac_Vec3.z x := by linarith
+      rw [hx1, hy1, hz1]
+    have eL : (ac_Vec3.x p + mu * ac_Vec3.x y) * (ac_Vec3.x p + mu * ac_Vec3.x y) + (ac_Vec3.y p + mu * ac_Vec3.y y) * (ac_Vec3.y p + mu * ac_Vec3.y y) + (ac_Vec3.z p + mu * ac_Vec3.z y) * (ac_Vec3.z p + mu * ac_Vec3.z y) = (ac_Vec3.x p * ac_Vec3.x p + ac_Vec3.y p * ac_Vec3.y p + ac_Vec3.z p * ac_Vec3.z p) + mu * mu * (ac_Vec3.x y * ac_Vec3.x y + ac_Vec3.y y * ac_Vec3.y y + ac_Vec3.z y * ac_Vec3.z y) + 2 * mu * (ac_Vec3.x p * ac_Vec3.x y + ac_Vec3.y p * ac_Vec3.y y + ac_Vec3.z p * ac_Vec3.z y)
+      ring
+    rw [eL, hp, hy, hx] at hsq
+    have e2 : mu * (mu + 2 * (ac_Vec3.x p * ac_Vec3.x y + ac_Vec3.y p * ac_Vec3.y y + ac_Vec3.z p * ac_Vec3.z y)) = mu * mu * 1 + 2 * mu * (ac_Vec3.x p * ac_Vec3.x y + ac_Vec3.y p * ac_Vec3.y y + ac_Vec3.z p * ac_Vec3.z y)
+      ring
+    linarith
+  have hex : lam * (lam - 2 * (ac_Vec3.x e * ac_Vec3.x x + ac_Vec3.y e * ac_Vec3.y x + ac_Vec3.z e * ac_Vec3.z x)) = 0
+    have hsq : (lam * ac_Vec3.x x - ac_Vec3.x e) * (lam * ac_Vec3.x x - ac_Vec3.x e) + (lam * ac_Vec3.y x - ac_Vec3.y e) * (lam * ac_Vec3.y x - ac_Vec3.y e) + (lam * ac_Vec3.z x - ac_Vec3.z e) * (lam * ac_Vec3.z x - ac_Vec3.z e) = ac_Vec3.x y * ac_Vec3.x y + ac_Vec3.y y * ac_Vec3.y y + ac_Vec3.z y * ac_Vec3.z y
+      have hy1 : lam * ac_Vec3.x x - ac_Vec3.x e = ac_Vec3.x y := by linarith
+      have hy2 : lam * ac_Vec3.y x - ac_Vec3.y e = ac_Vec3.y y := by linarith
+      have hy3 : lam * ac_Vec3.z x - ac_Vec3.z e = ac_Vec3.z y := by linarith
+      rw [hy1, hy2, hy3]
+    have eL : (lam * ac_Vec3.x x - ac_Vec3.x e) * (lam * ac_Vec3.x x - ac_Vec3.x e) + (lam * ac_Vec3.y x - ac_Vec3.y e) * (lam * ac_Vec3.y x - ac_Vec3.y e) + (lam * ac_Vec3.z x - ac_Vec3.z e) * (lam * ac_Vec3.z x - ac_Vec3.z e) = lam * lam * (ac_Vec3.x x * ac_Vec3.x x + ac_Vec3.y x * ac_Vec3.y x + ac_Vec3.z x * ac_Vec3.z x) + (ac_Vec3.x e * ac_Vec3.x e + ac_Vec3.y e * ac_Vec3.y e + ac_Vec3.z e * ac_Vec3.z e) - 2 * lam * (ac_Vec3.x e * ac_Vec3.x x + ac_Vec3.y e * ac_Vec3.y x + ac_Vec3.z e * ac_Vec3.z x)
+      ring
+    rw [eL, hx, he, hy] at hsq
+    have e2 : lam * (lam - 2 * (ac_Vec3.x e * ac_Vec3.x x + ac_Vec3.y e * ac_Vec3.y x + ac_Vec3.z e * ac_Vec3.z x)) = lam * lam * 1 - 2 * lam * (ac_Vec3.x e * ac_Vec3.x x + ac_Vec3.y e * ac_Vec3.y x + ac_Vec3.z e * ac_Vec3.z x)
+      ring
+    linarith
+  by_cases hmu0 : mu = 0
+  · left
+    have hxp : ac_Vec3.x x = ac_Vec3.x p := by rw [hmu0] at L2x; linarith
+    have hyp : ac_Vec3.y x = ac_Vec3.y p := by rw [hmu0] at L2y; linarith
+    have hzp : ac_Vec3.z x = ac_Vec3.z p := by rw [hmu0] at L2z; linarith
+    rw [hxp, hyp, hzp] at hex
+    have hlam2 : lam * lam = 0
+      have e : lam * (lam - 2 * (ac_Vec3.x e * ac_Vec3.x p + ac_Vec3.y e * ac_Vec3.y p + ac_Vec3.z e * ac_Vec3.z p)) = lam * lam - 2 * lam * (ac_Vec3.x e * ac_Vec3.x p + ac_Vec3.y e * ac_Vec3.y p + ac_Vec3.z e * ac_Vec3.z p)
+        ring
+      rw [e, hep] at hex
+      linarith
+    have hlam0 : lam = 0
+      by_contra hne
+      exact hne (ac_cancel_ne lam lam hne hlam2)
+    rw [hlam0] at L1x L1y L1z
+    exact ⟨hmu0, hlam0, hxp, hyp, hzp, by linarith, by linarith, by linarith⟩
+  · right
+    have hpy0 : mu + 2 * (ac_Vec3.x p * ac_Vec3.x y + ac_Vec3.y p * ac_Vec3.y y + ac_Vec3.z p * ac_Vec3.z y) = 0 :=
+      ac_cancel_ne mu _ hmu0 hpy
+    have hlam0 : lam ≠ 0
+      intro hl0
+      rw [hl0] at L1x L1y L1z
+      have hyx : ac_Vec3.x y = -ac_Vec3.x e := by linarith
+      have hyy : ac_Vec3.y y = -ac_Vec3.y e := by linarith
+      have hyz : ac_Vec3.z y = -ac_Vec3.z e := by linarith
+      rw [hyx, hyy, hyz] at hpy0
+      have e0 : ac_Vec3.x p * -ac_Vec3.x e + ac_Vec3.y p * -ac_Vec3.y e + ac_Vec3.z p * -ac_Vec3.z e = -(ac_Vec3.x e * ac_Vec3.x p + ac_Vec3.y e * ac_Vec3.y p + ac_Vec3.z e * ac_Vec3.z p)
+        ring
+      rw [e0, hep] at hpy0
+      exact hmu0 (by linarith)
+    have hex0 : lam - 2 * (ac_Vec3.x e * ac_Vec3.x x + ac_Vec3.y e * ac_Vec3.y x + ac_Vec3.z e * ac_Vec3.z x) = 0 :=
+      ac_cancel_ne lam _ hlam0 hex
+    have h3 : -2 * mu = lam * (1 - lam * mu)
+      have dotE : (1 - lam * mu) * (ac_Vec3.x e * ac_Vec3.x x + ac_Vec3.y e * ac_Vec3.y x + ac_Vec3.z e * ac_Vec3.z x) = ac_Vec3.x e * (ac_Vec3.x p - mu * ac_Vec3.x e) + ac_Vec3.y e * (ac_Vec3.y p - mu * ac_Vec3.y e) + ac_Vec3.z e * (ac_Vec3.z p - mu * ac_Vec3.z e)
+        have e1 : (1 - lam * mu) * (ac_Vec3.x e * ac_Vec3.x x + ac_Vec3.y e * ac_Vec3.y x + ac_Vec3.z e * ac_Vec3.z x) = ac_Vec3.x e * ((1 - lam * mu) * ac_Vec3.x x) + ac_Vec3.y e * ((1 - lam * mu) * ac_Vec3.y x) + ac_Vec3.z e * ((1 - lam * mu) * ac_Vec3.z x)
+          ring
+        rw [e1, Ex, Ey, Ez]
+      have eR : ac_Vec3.x e * (ac_Vec3.x p - mu * ac_Vec3.x e) + ac_Vec3.y e * (ac_Vec3.y p - mu * ac_Vec3.y e) + ac_Vec3.z e * (ac_Vec3.z p - mu * ac_Vec3.z e) = (ac_Vec3.x e * ac_Vec3.x p + ac_Vec3.y e * ac_Vec3.y p + ac_Vec3.z e * ac_Vec3.z p) - mu * (ac_Vec3.x e * ac_Vec3.x e + ac_Vec3.y e * ac_Vec3.y e + ac_Vec3.z e * ac_Vec3.z e)
+        ring
+      rw [eR, hep, he] at dotE
+      have e2 : 2 * ((1 - lam * mu) * (ac_Vec3.x e * ac_Vec3.x x + ac_Vec3.y e * ac_Vec3.y x + ac_Vec3.z e * ac_Vec3.z x)) = lam * (1 - lam * mu) - (1 - lam * mu) * (lam - 2 * (ac_Vec3.x e * ac_Vec3.x x + ac_Vec3.y e * ac_Vec3.y x + ac_Vec3.z e * ac_Vec3.z x))
+        ring
+      rw [hex0, dotE] at e2
+      linarith
+    have h4 : -2 * lam = mu * (1 - lam * mu)
+      have dotF : (1 - lam * mu) * (ac_Vec3.x p * ac_Vec3.x y + ac_Vec3.y p * ac_Vec3.y y + ac_Vec3.z p * ac_Vec3.z y) = ac_Vec3.x p * (lam * ac_Vec3.x p - ac_Vec3.x e) + ac_Vec3.y p * (lam * ac_Vec3.y p - ac_Vec3.y e) + ac_Vec3.z p * (lam * ac_Vec3.z p - ac_Vec3.z e)
+        have e1 : (1 - lam * mu) * (ac_Vec3.x p * ac_Vec3.x y + ac_Vec3.y p * ac_Vec3.y y + ac_Vec3.z p * ac_Vec3.z y) = ac_Vec3.x p * ((1 - lam * mu) * ac_Vec3.x y) + ac_Vec3.y p * ((1 - lam * mu) * ac_Vec3.y y) + ac_Vec3.z p * ((1 - lam * mu) * ac_Vec3.z y)
+          ring
+        rw [e1, Fx, Fy, Fz]
+      have eR : ac_Vec3.x p * (lam * ac_Vec3.x p - ac_Vec3.x e) + ac_Vec3.y p * (lam * ac_Vec3.y p - ac_Vec3.y e) + ac_Vec3.z p * (lam * ac_Vec3.z p - ac_Vec3.z e) = lam * (ac_Vec3.x p * ac_Vec3.x p + ac_Vec3.y p * ac_Vec3.y p + ac_Vec3.z p * ac_Vec3.z p) - (ac_Vec3.x e * ac_Vec3.x p + ac_Vec3.y e * ac_Vec3.y p + ac_Vec3.z e * ac_Vec3.z p)
+        ring
+      rw [eR, hp, hep] at dotF
+      have e2 : 2 * ((1 - lam * mu) * (ac_Vec3.x p * ac_Vec3.x y + ac_Vec3.y p * ac_Vec3.y y + ac_Vec3.z p * ac_Vec3.z y)) = -mu * (1 - lam * mu) + (1 - lam * mu) * (mu + 2 * (ac_Vec3.x p * ac_Vec3.x y + ac_Vec3.y p * ac_Vec3.y y + ac_Vec3.z p * ac_Vec3.z y))
+        ring
+      rw [hpy0, dotF] at e2
+      linarith
+    obtain ⟨hlm, hm3⟩ := ac_lagrange_scalar_unique lam mu hmu0 h1 h3 h4
+    have hc2 : 1 - lam * mu = -2 := by rw [hlm]; linarith
+    rw [hc2] at Ex Ey Ez Fx Fy Fz
+    rw [hlm] at Fx Fy Fz
+    exact ⟨hmu0, hlm, hm3, Ex, Ey, Ez, Fx, Fy, Fz⟩
+
+-- Doubled-coordinate exact witnesses in Z[sqrt(3)] for both signs s^2 = 1 & q0 witness over ℝ
++ ac_lagrange_doubled_z3 (s : ℤ) (hs : s * s = 1) :
+    ac_z3_add (ac_Z3.mk 2 0) (ac_Z3.mk 1 0) = ac_z3_mul (ac_Z3.mk 0 s) (ac_Z3.mk 0 s) ∧
+    ac_z3_add (ac_Z3.mk 0 0) (ac_Z3.mk 0 (-s)) = ac_z3_mul (ac_Z3.mk 0 s) (ac_Z3.mk (-1) 0) ∧
+    ac_z3_sub (ac_Z3.mk 0 s) (ac_Z3.mk 0 0) = ac_z3_mul (ac_Z3.mk 0 s) (ac_Z3.mk 1 0) ∧
+    ac_z3_sub (ac_Z3.mk (-1) 0) (ac_Z3.mk 2 0) = ac_z3_mul (ac_Z3.mk 0 s) (ac_Z3.mk 0 (-s)) ∧
+    ac_z3_add (ac_z3_mul (ac_Z3.mk 0 s) (ac_Z3.mk 0 s)) (ac_Z3.mk 1 0) = ac_Z3.mk 4 0
+  have hs_cases : s = 1 ∨ s = -1
+    by_cases h1 : s = 1
+    · left; exact h1
+    · right
+      by_cases h2 : s = -1
+      · exact h2
+      · have he : (s - 1) * (s + 1) = s * s - 1 := by ring
+        by_cases hgt : 1 < s
+        · have p := mul_pos.int (s - 1) (s + 1) (by omega) (by omega)
+          omega
+        · by_cases hlt : s < -1
+          · have p := mul_pos.int (1 - s) (-1 - s) (by omega) (by omega)
+            have e : (1 - s) * (-1 - s) = (s - 1) * (s + 1) := by ring
+            omega
+          · have h0 : s = 0 := by omega
+            rw [h0] at hs
+            omega
+  obtain h1 | h2 := hs_cases
+  · rw [h1]; decide
+  · rw [h2]; decide
+
++ ac_q0_witness_real : (1 : ℝ) + (-1) = 0 * 0 ∧ (0 : ℝ) + 0 = 0 * 0 ∧ (0 : ℝ) + 0 = 0 * 1
+    ∧ (0 : ℝ) - 0 = 0 * (-1) ∧ (0 : ℝ) - 0 = 0 * 0 ∧ (1 : ℝ) - 1 = 0 * 0 := by norm_num
+
+-- Exact Hessian definiteness at q_± & exact rank-2 / nullity-2 kernel at q_0 over ℝ
++ ac_sqrt3_gt_one (w : ℝ) (hw : w * w = 3) (hpos : 0 < w) : 1 < w
+  by_contra hle
+  have h1 : (1 - w) * (1 + w) ≥ 0 := mul_nonneg.real (1 - w) (1 + w) (by linarith) (by linarith)
+  have e : (1 - w) * (1 + w) = 1 - w * w := by ring
+  linarith
+
++ ac_hess_neg_definite (w a b c : ℝ) (hw : 1 < w) (hc : 2 * c ≤ a + b) (hab : 0 < a + b) :
+    2 * c - w * (a + b) < 0
+  have hp : 0 < (w - 1) * (a + b) := mul_pos.real (w - 1) (a + b) (by linarith) hab
+  have e : (w - 1) * (a + b) = w * (a + b) - (a + b) := by ring
+  linarith
+
++ ac_hess_pos_definite (w a b c : ℝ) (hw : 1 < w) (hc : -(a + b) ≤ 2 * c) (hab : 0 < a + b) :
+    0 < 2 * c + w * (a + b)
+  have hp : 0 < (w - 1) * (a + b) := mul_pos.real (w - 1) (a + b) (by linarith) hab
+  have e : (w - 1) * (a + b) = w * (a + b) - (a + b) := by ring
+  linarith
+
++ ac_hess_q0_kernel_d2 (u1 u2 v1 v2 : ℝ) :
+    (∀ u1' u2' v1' v2' : ℝ, u2 * v1' + u2' * v1 = 0) ↔ (u2 = 0 ∧ v1 = 0)
+  constructor
+  · intro h
+    have h1 := h 0 0 1 0
+    have h2 := h 0 1 0 0
+    exact ⟨by linarith, by linarith⟩
+  · intro h u1' u2' v1' v2'
+    obtain ⟨hu, hv⟩ := h
+    rw [hu, hv]
+    ring
+
+-> ac_rdot : list ℝ → list ℝ → ℝ
+  | [], _ => 0
+  | _, [] => 0
+  | a :: as, b :: bs => a * b + ac_rdot as bs
+
+-> ac_all_zero_r : list ℝ → Prop
+  | [] => True
+  | a :: as => a = 0 ∧ ac_all_zero_r as
+
++ ac_rdot_nil_right (u : list ℝ) : ac_rdot u [] = 0
+  induction u with a as _
+  · rfl
+  · rfl
+
++ ac_rdot_symm (x : list ℝ) : ∀ (y : list ℝ), ac_rdot x y = ac_rdot y x
+  induction x with y0 a as ih y
+  · rw [ac_rdot_nil_right]
+    rfl
+  · induction y with b bs _
+    · rfl
+    · simp [ac_rdot, ih bs]
+      ring
+
++ ac_rdot_all_zero_left (u : list ℝ) : ac_all_zero_r u → ∀ v : list ℝ, ac_rdot u v = 0
+  induction u with h0 v0 a as ih h v
+  · rfl
+  · unfold ac_all_zero_r at h
+    obtain ⟨ha, has⟩ := h
+    induction v with b bs _
+    · rfl
+    · simp [ac_rdot, ha, ih has bs]
+
++ ac_rdot_all_zero_right (v : list ℝ) : ac_all_zero_r v → ∀ u : list ℝ, ac_rdot u v = 0
+  intro h u
+  rw [ac_rdot_symm u v]
+  exact ac_rdot_all_zero_left v h u
+
++ ac_rdot_zero_imp (u : list ℝ) : (∀ w : list ℝ, ac_rdot u w = 0) → ac_all_zero_r u
+  induction u with h0 a as ih h
+  · simp [ac_all_zero_r]
+  · have h0 := h [1]
+    simp [ac_rdot, ac_rdot_nil_right] at h0
+    have htl : ∀ w : list ℝ, ac_rdot as w = 0
+      intro w
+      have hw := h (0 :: w)
+      simp [ac_rdot] at hw
+      exact hw
+    unfold ac_all_zero_r
+    exact ⟨by linarith, ih htl⟩
+
++ ac_hess_q0_kernel_gen (u v : list ℝ) :
+    (∀ u' v' : list ℝ, ac_rdot u v' + ac_rdot u' v = 0) ↔ (ac_all_zero_r u ∧ ac_all_zero_r v)
+  constructor
+  · intro h
+    constructor
+    · apply ac_rdot_zero_imp u
+      intro w
+      have hw := h [] w
+      simp [ac_rdot] at hw
+      exact hw
+    · apply ac_rdot_zero_imp v
+      intro w
+      have hw := h w []
+      rw [ac_rdot_nil_right u] at hw
+      rw [ac_rdot_symm v w]
+      linarith
+  · intro h u' v'
+    obtain ⟨hu, hv⟩ := h
+    rw [ac_rdot_all_zero_left u hu v', ac_rdot_all_zero_right v hv u']
+    ring
+
+-- Quadric product family (Q^3)^r & G_{a,b} self-indexed moment maps
+-> ac_choose : ℕ → ℕ → ℕ
+  | 0, 0 => 1
+  | 0, _ + 1 => 0
+  | _ + 1, 0 => 1
+  | n + 1, k + 1 => ac_choose n k + ac_choose n (k + 1)
+
+-> ac_sum_row (n : ℕ) : ℕ → ℕ
+  | 0 => ac_choose n 0
+  | k + 1 => ac_sum_row n k + ac_choose n (k + 1)
+
+-> ac_iter_conv (e : list ℕ) : ℕ → list ℕ
+  | 0 => [1]
+  | r + 1 => ac_conv (ac_iter_conv e r) e
+
+-> ac_g_ab_morse (a b : ℤ) : Prop := a ≠ 0 ∧ b ≠ 0 ∧ a ≠ b ∧ a + b ≠ 0
+-> ac_g_ab_self_indexed (a b : ℤ) : Prop := 0 < a ∧ a < b ∧ (-a) - (-b) = a - (-a) ∧ a - (-a) = b - a
+
++ ac_quadric_gap (r : ℕ) (hr : 1 ≤ r) : 2 * r + 1 < 3 * r + 1 := by omega
++ ac_quadric_ratio (r : ℕ) : 3 * (2 * r + 1) = 2 * (3 * r + 1) + 1 := by omega
+
++ ac_naive_product_fails (r : ℕ) (hr : 2 ≤ r) : 3 * r + 1 < 3 ^ r
+  induction r with m ih
+  · omega
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    by_cases hm : m < 2
+    · have hm1 : m = 1 := by omega
+      subst hm1
+      decide
+    · have hih := ih (by omega)
+      rw [pow_succ.nat 3 m]
+      omega
+
++ ac_g_ab_self_indexed_iff (a b : ℤ) : ac_g_ab_self_indexed a b ↔ (0 < a ∧ b = 3 * a)
+  unfold ac_g_ab_self_indexed
+  constructor
+  · intro h; omega
+  · intro h; omega
+
++ ac_g13_self_indexed : ac_g_ab_morse 1 3 ∧ ac_g_ab_self_indexed 1 3
+  unfold ac_g_ab_morse ac_g_ab_self_indexed
+  omega
+
++ ac_g26_self_indexed : ac_g_ab_morse 2 6 ∧ ac_g_ab_self_indexed 2 6
+  unfold ac_g_ab_morse ac_g_ab_self_indexed
+  omega
+
++ ac_choose_zero (n : ℕ) : ac_choose n 0 = 1
+  induction n with m _
+  · rfl
+  · rw [succ_eq_add_one.nat]; rfl
+
++ ac_choose_gt_zero (n : ℕ) : ∀ (k : ℕ), n < k → ac_choose n k = 0
+  induction n with k0 hk0 m ih k hk
+  · induction k0 with j _
+    · omega
+    · rw [succ_eq_add_one.nat]; rfl
+  · rw [succ_eq_add_one.nat] at hk ⊢
+    induction k with j _
+    · omega
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      simp [ac_choose]
+      rw [ih j (by omega), ih (j + 1) (by omega)]
+      rfl
+
++ ac_sum_row_step (n : ℕ) : ∀ (k : ℕ), ac_sum_row (n + 1) (k + 1) = ac_sum_row n (k + 1) + ac_sum_row n k
+  intro k
+  induction k with m ih
+  · simp [ac_sum_row, ac_choose, ac_choose_zero]
+    omega
+  · rw [succ_eq_add_one.nat]
+    simp [ac_sum_row, ac_choose]
+    simp [ac_sum_row] at ih
+    omega
+
++ ac_sum_row_pow2 (n : ℕ) : ac_sum_row n n = 2 ^ n
+  induction n with m ih
+  · rfl
+  · rw [succ_eq_add_one.nat, ac_sum_row_step m m]
+    have hgt : ac_sum_row m (m + 1) = ac_sum_row m m
+      simp [ac_sum_row, ac_choose_gt_zero m (m + 1) (by omega)]
+    rw [hgt, ih, pow_succ.nat 2 m]
+    omega
+
++ ac_lefschetz_levels (r : ℕ) : ac_sum_row (2 * r) (2 * r) = 4 ^ r
+  rw [ac_sum_row_pow2 (2 * r)]
+  induction r with m ih
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    have t : 2 * (m + 1) = (2 * m + 1) + 1 := by omega
+    rw [t, pow_succ.nat 2 (2 * m + 1), pow_succ.nat 2 (2 * m), pow_succ.nat 4 m, ih]
+    ring
+
++ ac_quadric_iter_sum (r : ℕ) : ac_lsum (ac_iter_conv [1, 1, 1, 1] r) = 4 ^ r
+  induction r with m ih
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    simp [ac_iter_conv, ac_sum_conv, ih, ac_lsum]
+    rw [pow_succ.nat 4 m]
+
+-- ============================================================================
+-- §6. Parametric Families (fam19, Cor 14.2, fam10, Thm 2.4.5) & Negative Controls
+-- ============================================================================
+
++ ac_fam19_strict (n : ℕ) : 19 * (16 * n) < 928 + 304 * n := by omega
++ ac_fam19_sharp (N n : ℕ) (h : 58 * N ≤ n) : N * (928 + 304 * n) ≤ (19 * N + 1) * (16 * n) := by nlinarith
++ ac_cor14_2_strict (t : ℕ) : 19 * (16 * t) < 544 + 304 * t := by omega
++ ac_cor14_2_sharp (N t : ℕ) (h : 34 * N ≤ t) : N * (544 + 304 * t) ≤ (19 * N + 1) * (16 * t) := by nlinarith
++ ac_fam10_strict (j t : ℕ) : 10 * (8 * t * j) < 136 * (j + 2) + 16 * t * (5 * j + 9) := by nlinarith
++ ac_fam10_sharp (N : ℕ) :
+    N * (136 * (36 * N + 4) + 16 * (34 * N) * (5 * (36 * N + 2) + 9))
+      = (10 * N + 1) * (8 * (34 * N) * (36 * N + 2)) := by ring
+
+-- Universal finite-B exceedance of 1/19 (Prop 2.4.4' / Thm 2.4.5 at n=2, K=5, r=bU+2)
++ ac_thm2_4_5_universal_exceeds_19 (bU : ℕ) :
+    let r := bU + 2 in
+    let B := 70 * bU + 141 in
+    let F := 8 * B + 48 * 2 * r * 6 in
+    let SM := 8 * B + 8 * 2 * r * 40 in
+    SM < 19 * (SM - F)
+  omega
+
+-- Sharp Negative Controls (NA1-NA10, NP4-NP11, NH1-NH7, NM1-NM3, NQ1-NQ5)
++ ac_nc_na1 : ¬ (∀ u : ℤ, (2 - u) * (2 - u) * (1 + u) - 4 = u * u * (u - 2))
+  intro h
+  have h1 := h 1
+  omega
+
++ ac_nc_na2 : ac_z3_add (ac_Z3.mk 0 0) (ac_Z3.mk 0 1) ≠ ac_z3_mul (ac_Z3.mk 0 1) (ac_Z3.mk (-1) 0) := by decide
++ ac_nc_na3 : ac_z3_add (ac_Z3.mk 2 0) (ac_Z3.mk 1 0) ≠ ac_z3_mul (ac_Z3.mk 0 (-1)) (ac_Z3.mk 0 1) := by decide
++ ac_nc_na4 : ac_z2_add (ac_z2_mul (ac_Z2.mk 0 1) (ac_Z2.mk 0 1)) (ac_Z2.mk 1 0) ≠ ac_Z2.mk 4 0 := by decide
++ ac_nc_na5 : (4 : ℤ) * 4 * (4 - 3) ≠ 0 := by decide
++ ac_nc_na6 : ¬ (∃ lam : ℝ, (1 : ℝ) + 1 = lam * 0)
+  intro h
+  obtain ⟨lam, hl⟩ := h
+  linarith
+
++ ac_nc_na7 : ¬ (∃ mu : ℝ, mu ≠ 0 ∧ 1 + mu * mu = (1 + mu * mu) * (1 + mu * mu) ∧ -2 * mu = (-mu) * (1 + mu * mu))
+  intro h
+  obtain ⟨mu, hmu, h1, h3⟩ := h
+  have hq : mu * (mu * mu - 1) = 0 := by linarith
+  have hm1 : mu * mu - 1 = 0 := ac_cancel_ne mu (mu * mu - 1) hmu hq
+  have hm1eq : mu * mu = 1 := by linarith
+  rw [hm1eq] at h1
+  linarith
+
++ ac_nc_na8 : ¬ (∃ a b : ℤ, b ≠ 0 ∧ a * a = 3 * (b * b))
+  intro h
+  obtain ⟨a, b, hb, heq⟩ := h
+  exact ac_no_int_sqrt3 a b hb heq
+
++ ac_nc_na10 : ¬ (∃ w a b c : ℝ, 0 < w ∧ w * w = 3 ∧ 2 * c ≤ a + b ∧ 0 < a + b ∧ 0 ≤ 2 * c - w * (a + b))
+  intro h
+  obtain ⟨w, a, b, c, hpos, hw, hc, hab, hge⟩ := h
+  have h1 := ac_sqrt3_gt_one w hw hpos
+  have hlt := ac_hess_neg_definite w a b c h1 hc hab
+  linarith
+
++ ac_nc_np4 : 2 * 4 + 0 ≠ 4 + 2 := by decide
++ ac_nc_np5 : ac_lmax [1] [0, 5] ≠ [1] := by decide
++ ac_nc_np6 : ac_conv [1, 1] [1] ≠ [2, 1] := by decide
++ ac_nc_np8 : ¬ (4 * 40 ≤ 152) := by decide
++ ac_nc_np9 : ¬ (6 * 24 ≤ (4 - 3) * 104) := by decide
++ ac_nc_np10 (n : ℕ) : ¬ (928 + 304 * n ≤ 19 * (16 * n)) := by omega
++ ac_nc_np11 : ac_Cadj [] = 2 * ac_Pmax [] ∧ ¬ (∃ p, ac_lmem p [])
+  constructor
+  · decide
+  · intro h
+    obtain ⟨p, hp⟩ := h
+    unfold ac_lmem at hp
+    exact hp
+
++ ac_nc_nh1 : (60 : ℤ) + 10 * 3 + 60 * 2 - (5 * 12 + 6 * 10 + 10 * 6 + 60) = -30 := by decide
++ ac_nc_nh2 : ¬ (120 * 20 + ac_hallNeg 2 ≤ ac_hallPos 2) := by decide
++ ac_nc_nh3 : ¬ (120 * 6632217591622000736991850742116538159403172937023337750 + ac_hallNeg 32 ≤ ac_hallPos 32) := by decide
++ ac_nc_nh6 : (60 - 60 - 60 - 60 + 60 + 120 - 60 : ℕ) = 120 := by decide
++ ac_nc_nh7 : ac_hallPos 2 ≠ ac_hallNeg 2 + 2281 := by decide
+
++ ac_nc_nm1 (s' : ℕ) : ¬ (8 * (s' + 1) < 4 * 2 + 8 * s') := by omega
++ ac_nc_nm2 : ¬ (128 < 4 * 32) := by decide
++ ac_nc_nm3 : (1 : ℕ) ≤ (0 - 5) + 1 ∧ ¬ ((1 : ℕ) ≤ 0) := by decide
+
++ ac_nc_nq1 : ¬ (2 * 0 + 1 < 3 * 0 + 1) := by decide
++ ac_nc_nq2 : ¬ ac_g_ab_self_indexed 1 2
+  unfold ac_g_ab_self_indexed
+  omega
++ ac_nc_nq3 : ¬ ac_g_ab_morse 1 1
+  unfold ac_g_ab_morse
+  omega
++ ac_nc_nq4 : ¬ (3 ^ 2 < 3 * 2 + 1) := by decide
++ ac_nc_nq5 (r : ℕ) (hr : 1 ≤ r) : 3 * r + 1 ≠ 2 * r + 1 := by omega
+
+-- ============================================================================
+-- §7. Round 2 Theorems: Alternating Barrier, Lemmas A/B'/C, Two-Slot No-Sharp,
+--     Chern/Node Engine, Concrete Dim-12 / Dim-14 / Dim-16 (U_2 & U_4) Tuples
+-- ============================================================================
+
+-- §7.1 Structural profile & valley-barrier theorems
+
++ ac_fix_ge_cyc_decomp (B C P S k l : ℤ) :
+    (k * (2 * B + 4 * C) + l * (B + 4 * S)) - (2 * k + l) * (B + 4 * P)
+      = 4 * k * (C - 2 * P) + 4 * l * (S - P) := by ring
+
++ ac_two_slot_no_sharp (x1 y1 x2 y2 b : ℕ)
+    (h : ac_nmax x1 x2 + ac_nmax (x1 + y1) (x2 + y2) + ac_nmax y1 y2 = 2 * ac_nmax (x1 + y1) (x2 + y2)) :
+    ac_nmax x1 x2 + ac_nmax (b * x1 + y1) (b * x2 + y2)
+      + ac_nmax (x1 + b * y1) (x2 + b * y2) + ac_nmax y1 y2
+      = (b + 2) * ac_nmax (x1 + y1) (x2 + y2)
+  unfold ac_nmax at h ⊢
+  by_cases hx : x1 < x2
+  · by_cases hy : y1 < y2
+    · have hsum : x1 + y1 < x2 + y2 := by omega
+      have hbx : b * x1 ≤ b * x2 := ac_nat_mul_le b x1 x2 (by omega)
+      have hby : b * y1 ≤ b * y2 := ac_nat_mul_le b y1 y2 (by omega)
+      have h1 : b * x1 + y1 < b * x2 + y2 := by omega
+      have h2 : x1 + b * y1 < x2 + b * y2 := by omega
+      simp [hx, hy, hsum, h1, h2]
+      ring
+    · have hy_le : y2 ≤ y1 := by omega
+      have hyeq : y1 = y2
+        by_cases hsum : x1 + y1 < x2 + y2
+        · simp [hx, hy, hsum] at h; omega
+        · simp [hx, hy, hsum] at h; omega
+      subst hyeq
+      have hsum : x1 + y2 < x2 + y2 := by omega
+      have hbx : b * x1 ≤ b * x2 := ac_nat_mul_le b x1 x2 (by omega)
+      have h2 : x1 + b * y2 < x2 + b * y2 := by omega
+      by_cases h1 : b * x1 + y2 < b * x2 + y2
+      · simp [hx, hy, hsum, h1, h2]
+        ring
+      · have hbx_eq : b * x1 = b * x2 := by omega
+        simp [hx, hy, hsum, h1, h2]
+        have eq1 : x2 + (b * x1 + y2) + (x2 + b * y2) + y2 = x2 + (b * x2 + y2) + (x2 + b * y2) + y2 := by rw [hbx_eq]
+        rw [eq1]
+        ring
+  · by_cases hy : y1 < y2
+    · have hx_le : x2 ≤ x1 := by omega
+      have hxeq : x1 = x2
+        by_cases hsum : x1 + y1 < x2 + y2
+        · simp [hx, hy, hsum] at h; omega
+        · simp [hx, hy, hsum] at h; omega
+      subst hxeq
+      have hsum : x2 + y1 < x2 + y2 := by omega
+      have hby : b * y1 ≤ b * y2 := ac_nat_mul_le b y1 y2 (by omega)
+      have h1 : b * x2 + y1 < b * x2 + y2 := by omega
+      by_cases h2 : x2 + b * y1 < x2 + b * y2
+      · simp [hx, hy, hsum, h1, h2]
+        ring
+      · have hby_eq : b * y1 = b * y2 := by omega
+        simp [hx, hy, hsum, h1, h2]
+        have eq2 : x2 + (b * x2 + y2) + (x2 + b * y1) + y2 = x2 + (b * x2 + y2) + (x2 + b * y2) + y2 := by rw [hby_eq]
+        rw [eq2]
+        ring
+    · have hsum : ¬ (x1 + y1 < x2 + y2) := by omega
+      have hbx : b * x2 ≤ b * x1 := ac_nat_mul_le b x2 x1 (by omega)
+      have hby : b * y2 ≤ b * y1 := ac_nat_mul_le b y2 y1 (by omega)
+      have h1 : ¬ (b * x1 + y1 < b * x2 + y2) := by omega
+      have h2 : ¬ (x1 + b * y1 < x2 + b * y2) := by omega
+      simp [hx, hy, hsum, h1, h2]
+      ring
+
+-- Fable Lemma A: absolute 3-slot ceiling rho < (k - 2) / (3k - 2) (1/5 on Y)
++ ac_lemma_a_3slot_ceiling (B k b m1 m2 m3 e12 e23 beta12 beta23 D : ℝ)
+    (hb : b = 2 * k - 2) (hk : 3 ≤ k) (hB : 0 < B)
+    (hb1 : m1 + m2 - e12 ≤ beta12) (hb2 : m2 + m3 - e23 ≤ beta23)
+    (hD_hi : D ≤ b * (m1 + m3) + 2 * (e12 + e23) + (b - 2) * m2)
+    (hD_lo : (3 * b + 2) * (beta12 + beta23) ≤ 2 * D) :
+    (3 * k - 2) * (4 * (D - k * (m1 + e12 + e23 + m3))) < (k - 2) * (2 * k * B + 4 * D)
+  have hgap : D - k * (m1 + e12 + e23 + m3) ≤ (k - 2) * (beta12 + beta23)
+    have hdiff : (b * (m1 + m3) + 2 * (e12 + e23) + (b - 2) * m2) - k * (m1 + e12 + e23 + m3)
+        = (k - 2) * ((m1 + m2 - e12) + (m2 + m3 - e23))
+      rw [hb]; ring
+    have hmul : 0 ≤ (k - 2) * ((beta12 + beta23) - ((m1 + m2 - e12) + (m2 + m3 - e23))) :=
+      mul_nonneg.real (k - 2) ((beta12 + beta23) - ((m1 + m2 - e12) + (m2 + m3 - e23))) (by linarith) (by linarith)
+    linarith
+  have hp1 : 0 ≤ (3 * k - 2) * (4 * (k - 2) * (beta12 + beta23) - 4 * (D - k * (m1 + e12 + e23 + m3))) :=
+    mul_nonneg.real (3 * k - 2) (4 * (k - 2) * (beta12 + beta23) - 4 * (D - k * (m1 + e12 + e23 + m3))) (by linarith) (by linarith)
+  have hp2 : 0 ≤ (k - 2) * (2 * D - (3 * b + 2) * (beta12 + beta23)) :=
+    mul_nonneg.real (k - 2) (2 * D - (3 * b + 2) * (beta12 + beta23)) (by linarith) (by linarith)
+  have hp3 : 0 < (k - 2) * (2 * k * B) :=
+    mul_pos.real (k - 2) (2 * k * B) (by linarith) (mul_pos.real (2 * k) B (by linarith) hB)
+  have hid : (k - 2) * (2 * k * B + 4 * D) - (3 * k - 2) * (4 * (k - 2) * (beta12 + beta23))
+      = (k - 2) * (2 * k * B) + 2 * ((k - 2) * (2 * D - (3 * b + 2) * (beta12 + beta23)))
+    rw [hb]; ring
+  linarith
+
+-- Fable Lemma B' (unimodal case): weakly unimodal 3-slot profiles stay strictly below (k - 2) / (4k - 2) (1/7 on Y)
++ ac_lemma_b_prime_unimodal (B k b m1 m2 m3 e12 e23 betap D : ℝ)
+    (hb : b = 2 * k - 2) (hk : 3 ≤ k) (hB : 0 < B)
+    (hbp_x : betap ≤ m1 + m3) (hbp_m2 : betap ≤ m2)
+    (hbp_hi : (m1 + m3) + 2 * m2 - (e12 + e23) ≤ betap)
+    (hD_hi : D ≤ b * (m1 + m3) + 2 * (e12 + e23) + (b - 2) * m2)
+    (hD_lo : (b + 2) * (m1 + m3) + b * m2 ≤ D) :
+    (4 * k - 2) * (4 * (D - k * (m1 + e12 + e23 + m3))) < (k - 2) * (2 * k * B + 4 * D)
+  have hgap : D - k * (m1 + e12 + e23 + m3) ≤ (k - 2) * betap
+    have hdiff : (b * (m1 + m3) + 2 * (e12 + e23) + (b - 2) * m2) - k * (m1 + e12 + e23 + m3)
+        = (k - 2) * ((m1 + m3) + 2 * m2 - (e12 + e23))
+      rw [hb]; ring
+    have hmul : 0 ≤ (k - 2) * (betap - ((m1 + m3) + 2 * m2 - (e12 + e23))) :=
+      mul_nonneg.real (k - 2) (betap - ((m1 + m3) + 2 * m2 - (e12 + e23))) (by linarith) (by linarith)
+    linarith
+  have hD_beta : (2 * b + 2) * betap ≤ D
+    have h1 : 0 ≤ (b + 2) * ((m1 + m3) - betap) := mul_nonneg.real (b + 2) ((m1 + m3) - betap) (by linarith) (by linarith)
+    have h2 : 0 ≤ b * (m2 - betap) := mul_nonneg.real b (m2 - betap) (by linarith) (by linarith)
+    linarith
+  have hp1 : 0 ≤ (4 * k - 2) * (4 * (k - 2) * betap - 4 * (D - k * (m1 + e12 + e23 + m3))) :=
+    mul_nonneg.real (4 * k - 2) (4 * (k - 2) * betap - 4 * (D - k * (m1 + e12 + e23 + m3))) (by linarith) (by linarith)
+  have hp2 : 0 ≤ (k - 2) * (D - (2 * b + 2) * betap) :=
+    mul_nonneg.real (k - 2) (D - (2 * b + 2) * betap) (by linarith) (by linarith)
+  have hp3 : 0 < (k - 2) * (2 * k * B) :=
+    mul_pos.real (k - 2) (2 * k * B) (by linarith) (mul_pos.real (2 * k) B (by linarith) hB)
+  have hid : (k - 2) * (2 * k * B + 4 * D) - (4 * k - 2) * (4 * (k - 2) * betap)
+      = (k - 2) * (2 * k * B) + 4 * ((k - 2) * (D - (2 * b + 2) * betap))
+    rw [hb]; ring
+  linarith
+
+-- Fable Lemma B' (one-sided case m1 = 0): also strictly below (k - 2) / (4k - 2)
++ ac_lemma_b_prime_onesided (B k b m2 m3 e12 e23 beta D : ℝ)
+    (hb : b = 2 * k - 2) (hk : 3 ≤ k) (hB : 0 < B)
+    (he12 : m2 ≤ e12) (hbeta_hi : m2 + m3 - e23 ≤ beta) (hbeta2 : 2 * beta ≤ m2 + m3)
+    (hD_hi : D ≤ b * m3 + 2 * (e12 + e23) + (b - 2) * m2)
+    (hD_lo : (b + 1) * (m2 + m3) ≤ D) :
+    (4 * k - 2) * (4 * (D - k * (e12 + e23 + m3))) < (k - 2) * (2 * k * B + 4 * D)
+  have hgap : D - k * (e12 + e23 + m3) ≤ (k - 2) * beta
+    have hdiff : (b * m3 + 2 * (e12 + e23) + (b - 2) * m2) - k * (e12 + e23 + m3)
+        = (k - 2) * ((m2 - e12) + (m2 + m3 - e23))
+      rw [hb]; ring
+    have hmul : 0 ≤ (k - 2) * (beta - ((m2 - e12) + (m2 + m3 - e23))) :=
+      mul_nonneg.real (k - 2) (beta - ((m2 - e12) + (m2 + m3 - e23))) (by linarith) (by linarith)
+    linarith
+  have hD_beta : (2 * b + 2) * beta ≤ D
+    have h1 : 0 ≤ (b + 1) * ((m2 + m3) - 2 * beta) := mul_nonneg.real (b + 1) ((m2 + m3) - 2 * beta) (by linarith) (by linarith)
+    linarith
+  have hp1 : 0 ≤ (4 * k - 2) * (4 * (k - 2) * beta - 4 * (D - k * (e12 + e23 + m3))) :=
+    mul_nonneg.real (4 * k - 2) (4 * (k - 2) * beta - 4 * (D - k * (e12 + e23 + m3))) (by linarith) (by linarith)
+  have hp2 : 0 ≤ (k - 2) * (D - (2 * b + 2) * beta) :=
+    mul_nonneg.real (k - 2) (D - (2 * b + 2) * beta) (by linarith) (by linarith)
+  have hp3 : 0 < (k - 2) * (2 * k * B) :=
+    mul_pos.real (k - 2) (2 * k * B) (by linarith) (mul_pos.real (2 * k) B (by linarith) hB)
+  have hid : (k - 2) * (2 * k * B + 4 * D) - (4 * k - 2) * (4 * (k - 2) * beta)
+      = (k - 2) * (2 * k * B) + 4 * ((k - 2) * (D - (2 * b + 2) * beta))
+    rw [hb]; ring
+  linarith
+
+-- Fable Lemma C: product-quotient fourfold valley no-go b(Z) + 4t >= 4u + 8
++ ac_lemma_c_valley_nogo (bZ b1S b2S b1Stilde u t : ℤ)
+    (hbZ : bZ = 8 + 4 * b1Stilde + 4 * b2S)
+    (hgen : b1S + u ≤ b1Stilde + t + 1)
+    (hb1 : 0 ≤ b1S) (hb2 : 1 ≤ b2S) :
+    4 * u + 8 ≤ bZ + 4 * t
+  linarith
+
+-- Exact alternating criterion on Y_k (k >= 3): beats (k-2)/(4k-2) iff B + 4t < 4u
++ ac_alt_yk_factor (B u t k : ℤ) :
+    (4 * k - 2) * (8 * (k - 2) * u) - (k - 2) * (2 * k * B + (24 * k - 16) * u + 8 * k * t)
+      = 2 * k * (k - 2) * (4 * u - B - 4 * t) := by ring
+
++ ac_alt_yk_threshold (B u t k : ℤ) (hk : 3 ≤ k) :
+    (k - 2) * (2 * k * B + (24 * k - 16) * u + 8 * k * t) < (4 * k - 2) * (8 * (k - 2) * u)
+      ↔ B + 4 * t < 4 * u
+  have hfac := ac_alt_yk_factor B u t k
+  have hkpos : 0 < 2 * k * (k - 2) := by nlinarith
+  constructor
+  · intro h
+    nlinarith
+  · intro h
+    nlinarith
+
+-- Flat-profile trap (0,2u,0)+(u,u,u) stays strictly below (k-2)/(4k-2) for every positive B
++ ac_flat_trap_lt_barrier (B u k : ℤ) (hk : 3 ≤ k) (hB : 0 < B) :
+    (4 * k - 2) * (8 * (k - 2) * u) < (k - 2) * (2 * k * B + (32 * k - 16) * u)
+  have hdiff : (k - 2) * (2 * k * B + (32 * k - 16) * u) - (4 * k - 2) * (8 * (k - 2) * u)
+      = 2 * k * (k - 2) * B := by ring
+  nlinarith
+
+-- §7.2 Chern & node-count polynomial identities and concrete fixtures
+
+-> ac_chern_ci (a d : ℤ) : ℤ :=
+  a * d * (20 - 15 * (a + d) + 6 * (a * a + a * d + d * d) - (a * a * a + a * a * d + a * d * d + d * d * d))
+
+-> ac_node_a (a d m t kap e : ℤ) : ℤ :=
+  ((15 - 6 * a + a * a) * m + (6 - a) * t + kap - e) - d * ((6 - a) * m + t) + d * d * m
+
+-> ac_node_b (a d m t kap e : ℤ) : ℤ :=
+  (a * a + a * d + d * d - 6 * a - 6 * d + 15) * m + (6 - a - d) * t + kap - e
+
++ ac_chern_ci_symm (a d : ℤ) : ac_chern_ci a d = ac_chern_ci d a
+  unfold ac_chern_ci
+  ring
+
++ ac_node_count_eq (a d m t kap e : ℤ) : ac_node_a a d m t kap e = ac_node_b a d m t kap e
+  unfold ac_node_a ac_node_b
+  ring
+
++ ac_node_count_symm (a d m t kap e : ℤ) : ac_node_b a d m t kap e = ac_node_b d a m t kap e
+  unfold ac_node_b
+  ring
+
++ ac_blowup_chern_excess (A n z x : ℤ) :
+    -(-A * n + n * n - 2 * z + 2 * x * n - 2 * x * x) - n * (A - n) = 2 * (z - x * n + x * x) := by ring
+
++ ac_r2_chern_fixtures :
+    (ac_node_b 1 2 1 (-3) 9 3 = 1 ∧ 12 - (ac_chern_ci 1 2 + 2 * ac_node_b 1 2 1 (-3) 9 3) = 6) ∧
+    (ac_node_b 1 5 1 (-3) 9 3 = 16 ∧ 12 - (ac_chern_ci 1 5 + 2 * ac_node_b 1 5 1 (-3) 9 3) = 180) ∧
+    (ac_node_b 2 4 10 0 0 12 = 58 ∧ 12 - (ac_chern_ci 2 4 + 2 * ac_node_b 2 4 10 0 0 12) = 72) ∧
+    (ac_node_b 4 4 10 0 0 12 = 138 ∧ 12 - (ac_chern_ci 4 4 + 2 * ac_node_b 4 4 10 0 0 12) = 824) ∧
+    (ac_node_b 19 19 18 0 0 0 = 15660 ∧ 12 - (ac_chern_ci 19 19 + 2 * ac_node_b 19 19 18 0 0 0) = 7725860) := by decide
+
+-- §7.3 Round 2 derived Betti definitions & concrete dim-12, dim-14, dim-16 (U_2 & U_4) fixtures
+
+-> ac_r2_B12_astra : ℕ := 48 + 3 + 4 + 3 + 4 * (9 * 4 + 3) + (8 + 3 + 12)
+-> ac_r2_B12_opt   : ℕ := 48 + 4 + 4 * (9 * 4 + 3) + (8 + 12)
+-> ac_r2_B14_astra : ℕ := 144 + 2 * (4 + 4 + 6 + 40 + 32)
+-> ac_r2_B14_opt   : ℕ := 144 + 2 * (4 + 4 + 40 + 24)
+-> ac_r2_B16_u2    : ℕ := 40 * 2 * 10 + 5 + 24 + 13 * 80
+-> ac_r2_B16_u4    : ℕ := 56 * 2 * 8 + 5 + 24 + 8 * 64
+-> ac_r2_B16_u4b   : ℕ := 56 * 2 * 7 + 5 + 24 + 10 * 56
+
+-> ac_r2_p12     : list (list ℕ) := [[1, 1], [2, 0]]
+-> ac_r2_p14     : list (list ℕ) := [[0, 2, 0], [1, 1, 1]]
+-> ac_r2_p16_u2  : list (list ℕ) := [[26, 208, 26, 0], [117, 117, 117, 0]]
+-> ac_r2_p16_u4  : list (list ℕ) := [[32, 192, 32, 0], [112, 112, 112, 0]]
+-> ac_r2_p16_u4b : list (list ℕ) := [[40, 200, 40, 0], [120, 120, 120, 0]]
+
++ ac_r2_y_consistent : 2 * 4 + 0 = 6 + 2 := by decide
+
++ ac_r2_betti_ledger :
+    ac_r2_B12_astra = 237 ∧ ac_r2_B12_opt = 228 ∧
+    ac_r2_B14_astra = 316 ∧ ac_r2_B14_opt = 288 ∧
+    ac_r2_B16_u2 = 1869 ∧ ac_r2_B16_u4 = 1437 ∧ ac_r2_B16_u4b = 1373 := by decide
+
++ ac_r2_dim12_closures :
+    (ac_Cyc ac_r2_B12_astra 6 ac_r2_p12 = 1960 ∧
+     ac_Fix ac_r2_B12_astra 6 4 0 ac_r2_p12 = 1976 ∧
+     ac_SM ac_r2_B12_astra 6 ac_r2_p12 = 1984) ∧
+    (ac_Cyc ac_r2_B12_opt 6 ac_r2_p12 = 1888 ∧
+     ac_Fix ac_r2_B12_opt 6 4 0 ac_r2_p12 = 1904 ∧
+     ac_SM ac_r2_B12_opt 6 ac_r2_p12 = 1912) := by decide
+
++ ac_r2_dim14_closures :
+    (ac_Fix ac_r2_B14_astra 6 4 0 ac_r2_p14 = 2624 ∧
+     ac_Cyc ac_r2_B14_astra 6 ac_r2_p14 = 2624 ∧
+     ac_SM ac_r2_B14_astra 6 ac_r2_p14 = 2640) ∧
+    (ac_Fix ac_r2_B14_opt 6 4 0 ac_r2_p14 = 2400 ∧
+     ac_Cyc ac_r2_B14_opt 6 ac_r2_p14 = 2400 ∧
+     ac_SM ac_r2_B14_opt 6 ac_r2_p14 = 2416) := by decide
+
++ ac_r2_dim14_one_center_flat :
+    ac_SM 0 6 [[0, 1, 0], [1, 1, 1]] = ac_Cyc 0 6 [[0, 1, 0], [1, 1, 1]] := by decide
+
+-- Concrete dim-16 U_2 (1869: 26184 < 27640, slack +24) and tightened U_4 (1437: 22248 < 23528, slack +792; 1373: 22504 < 23784, slack +536)
+-- Stated with subtraction-free ℕ equalities to eliminate any nat-truncation hazard!
++ ac_r2_dim16_u2_closure :
+    ac_Fix ac_r2_B16_u2 6 4 0 ac_r2_p16_u2 = 26184 ∧
+    ac_Cyc ac_r2_B16_u2 6 ac_r2_p16_u2 = 26184 ∧
+    ac_SM ac_r2_B16_u2 6 ac_r2_p16_u2 = 27640 ∧
+    19 * 27640 = 19 * 26184 + 27640 + 24 := by decide
+
++ ac_r2_dim16_u4_closures :
+    (ac_Fix ac_r2_B16_u4 6 4 0 ac_r2_p16_u4 = 22248 ∧
+     ac_Cyc ac_r2_B16_u4 6 ac_r2_p16_u4 = 22248 ∧
+     ac_SM ac_r2_B16_u4 6 ac_r2_p16_u4 = 23528 ∧
+     19 * 23528 = 19 * 22248 + 23528 + 792) ∧
+    (ac_Fix ac_r2_B16_u4b 6 4 0 ac_r2_p16_u4b = 22504 ∧
+     ac_Cyc ac_r2_B16_u4b 6 ac_r2_p16_u4b = 22504 ∧
+     ac_SM ac_r2_B16_u4b 6 ac_r2_p16_u4b = 23784 ∧
+     19 * 23784 = 19 * 22504 + 23784 + 536) := by decide
+
++ ac_r2_dim16_u2_boundary (r : ℤ) :
+    19 * (112 * r) - (6632 + 1616 * r) = 8 * (64 * r - 829) := by ring
+
++ ac_r2_dim16_r12_r13_flip : 64 * 12 < 829 ∧ 829 < 64 * 13 := by decide
+
++ ac_r2_am_and_z5_identities :
+    ((24 : ℤ) - 10 = 14) ∧ ((2 : ℤ) * 4 - 14 = -6) ∧ ((-6 : ℤ) + 10 * 3 = 24) ∧
+    (5 : ℕ) ^ 10 = 5 ^ 2 * 5 ^ 8 := by decide
+
+-- §7.4 Round 2 sharp negative controls (subtraction-free or explicitly ℤ-typed)
+
++ ac_r2_nc_r12 : (8 : ℤ) * (64 * 12 - 829) = -488 ∧ (8 : ℤ) * (64 * 12 - 829) < 0 := by decide
++ ac_r2_nc_dim12_not_sharp : ac_Fix ac_r2_B12_opt 6 4 0 ac_r2_p12 ≠ ac_Cyc ac_r2_B12_opt 6 ac_r2_p12 := by decide
++ ac_r2_nc_enriques_not_824 : 12 - (ac_chern_ci 2 4 + 2 * ac_node_b 2 4 10 0 0 12) ≠ 824 := by decide
++ ac_r2_nc_alt_boundary_not_strict :
+    ¬ (7 * (ac_SM 4 6 [[0, 1, 0], [1, 0, 1]] - ac_Fix 4 6 4 0 [[0, 1, 0], [1, 0, 1]]) > ac_SM 4 6 [[0, 1, 0], [1, 0, 1]]) := by decide
++ ac_r2_nc_flat_not_gt_7 (u : ℕ) : 7 * (112 * u - 96 * u) = 112 * u := by omega
++ ac_r2_nc_ragged_safe : ac_Smax [[1], [0, 5]] = 6 ∧ ac_Pmax [[1], [0, 5]] = 5 ∧ ac_Cadj [[1], [0, 5]] = 11 := by decide
+
+-- §7.5 Neon Rung 3 additions: D12'' record (B=192: 1600 < 1616 < 1624), U_n AM-GM optimality,
+--      Generalized Lemma C' odd-p core, Enriques general ceiling, Reye (2,3) & U_4 r=7->8 boundary
+
+-> ac_r2_B12_r3 : ℕ := 48 + 4 + 4 * (7 * 4 + 3) + (8 + 4 * 2)
+
++ ac_r2_dim12_r3_record :
+    ac_r2_B12_r3 = 192 ∧
+    ac_Cyc ac_r2_B12_r3 6 ac_r2_p12 = 1600 ∧
+    ac_Fix ac_r2_B12_r3 6 4 0 ac_r2_p12 = 1616 ∧
+    ac_SM ac_r2_B12_r3 6 ac_r2_p12 = 1624 := by decide
+
+-- AM-GM core for global optimality of R2_D16_U4 on the U_n x P^1 x T_K template:
+-- (x + 5 + 4/x) >= 9 for x = K - 2 >= 1  <=>  9*608*x <= 608*(x^2 + 5*x + 4)
++ ac_r2_un_amgm_bound (x : ℕ) (hx : 1 ≤ x) :
+    9 * 608 * x ≤ 608 * (x * x + 5 * x + 4)
+  by_cases h1 : x = 1
+  · subst h1; decide
+  · have h2 : 2 ≤ x := by omega
+    have hsplit : x = (x - 2) + 2 := by omega
+    rw [hsplit]
+    have hexp : 608 * (((x - 2) + 2) * ((x - 2) + 2) + 5 * ((x - 2) + 2) + 4)
+        = 9 * 608 * ((x - 2) + 2) + 608 * ((x - 2) * (x - 2)) := by ring
+    omega
+
+-- Subtraction-free ℕ algebraic core of Generalized Lemma C' (odd p >= 3, so 2*(p-1) >= 4)
++ ac_lemma_Cp_odd_core (bZ bS dB1 u t tt : ℕ)
+    (hbZ : 3 * bS + 4 * dB1 ≤ bZ)
+    (hS : 3 ≤ bS)
+    (hgen : u ≤ dB1 + tt + 1)
+    (ht : tt ≤ t) :
+    4 * u + 5 ≤ bZ + 4 * t
+  omega
+
+-- General Enriques peaked-center obstruction (K = k + 1 >= 1, subtraction-free, B >= 12*r*(K+2))
++ ac_r2_nc_enriques_peaked (B k r : ℕ) (hB : 12 * r * (k + 3) ≤ B) :
+    ¬ (8 * B + 4 * (14 * (k + 1) + 10) * r < 19 * (8 * k * r))
+  have hexp : 8 * (12 * r * (k + 3)) + 4 * (14 * (k + 1) + 10) * r = 19 * (8 * k * r) + 384 * r := by ring
+  omega
+
+-- Sharp Reye (2,3) non-ample guard (gives chi = 20, so 6 - chi = -14 < 0) & U_4 r=7->8 boundary
++ ac_r2_nc_reye_23_nonample :
+    ac_chern_ci 2 3 + 2 * ac_node_b 2 3 10 0 0 12 = 20 := by decide
+
++ ac_r2_nc_u4_r7_r8_nat :
+    1024 * 7 < 7400 ∧ 7400 < 1024 * 8 ∧
+    ((1024 : ℤ) * 7 - 7400 = -232) ∧ ((1024 : ℤ) * 8 - 7400 = 792) := by decide

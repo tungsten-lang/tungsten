@@ -1,0 +1,1140 @@
+-- Zero-custom-axiom algebraic, arithmetic, and logical library for Family 001
+-- ("Milne's rationality conjecture for abelian varieties", OpenAI Oct 7 2026; unrefereed).
+--
+-- Imports arith and power only. Contains 0 custom axioms, 0 opaque declarations, and
+-- 0 unavailable local imports (eliminating baseline milne.sat's missing small_determinants,
+-- 5 custom axioms, and 6 opaque declarations).
+--
+-- Sections:
+--   §1. Self-contained 2x2..6x6 determinants, Pfaffian wedge & det = Pf^2, + NC
+--   §2. Gaussian powers, ring-valid polynomial extraction (s=1..4, Fable T2 5-node 768
+--       & dual cert), general inductive milne_extraction_certificate, + NCs
+--   §3. Block projection algebra, Fable Theorem 4 balanced s=2 perfect-matching core
+--       (for all abelian groups via Z) + unbalanced C^4_(3,1) NC
+--   §4. General (d,p) quaternion norm multiplicativity, full 4x4 Frobenius Gram (a^2-4p),
+--       full 6x6 quadratic-order Gram (-Delta^2 p^2), B01 p=5 check, + NCs
+--   §5. Division-free radix step & full equal-length list injectivity, sharp Hilbert-count
+--       binomial identity H(r,b) = C(r+b,b), + base-b collision NC
+--   §6. Division-free weak-admissibility algebra & unqualified-quotient NC
+--   §7. Axiom-free polymorphic transfer theorem, list-structured transfer theorem,
+--       non-vacuous arithmetic-carrying witness, & all 5 necessity countermodels
+
+import arith
+import power
+
+-- ============================================================================
+-- §1. Self-Contained Determinant & Pfaffian Core (F4, F5)
+-- ============================================================================
+
+-> milne_det2 (a b c d : ℤ) : ℤ :=
+  a * d - b * c
+
+-> milne_det3 (a b c d e f g h i : ℤ) : ℤ :=
+  a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+
+-> milne_det4 (m11 m12 m13 m14 m21 m22 m23 m24 m31 m32 m33 m34 m41 m42 m43 m44 : ℤ) : ℤ :=
+  m11 * milne_det3 m22 m23 m24 m32 m33 m34 m42 m43 m44
+  - m12 * milne_det3 m21 m23 m24 m31 m33 m34 m41 m43 m44
+  + m13 * milne_det3 m21 m22 m24 m31 m32 m34 m41 m42 m44
+  - m14 * milne_det3 m21 m22 m23 m31 m32 m33 m41 m42 m43
+
+-> milne_det5 (m11 m12 m13 m14 m15 m21 m22 m23 m24 m25 m31 m32 m33 m34 m35 m41 m42 m43 m44 m45 m51 m52 m53 m54 m55 : ℤ) : ℤ :=
+  m11 * milne_det4 m22 m23 m24 m25 m32 m33 m34 m35 m42 m43 m44 m45 m52 m53 m54 m55
+  - m12 * milne_det4 m21 m23 m24 m25 m31 m33 m34 m35 m41 m43 m44 m45 m51 m53 m54 m55
+  + m13 * milne_det4 m21 m22 m24 m25 m31 m32 m34 m35 m41 m42 m44 m45 m51 m52 m54 m55
+  - m14 * milne_det4 m21 m22 m23 m25 m31 m32 m33 m35 m41 m42 m43 m45 m51 m52 m53 m55
+  + m15 * milne_det4 m21 m22 m23 m24 m31 m32 m33 m34 m41 m42 m43 m44 m51 m52 m53 m54
+
+-> milne_det6 (m11 m12 m13 m14 m15 m16 m21 m22 m23 m24 m25 m26 m31 m32 m33 m34 m35 m36 m41 m42 m43 m44 m45 m46 m51 m52 m53 m54 m55 m56 m61 m62 m63 m64 m65 m66 : ℤ) : ℤ :=
+  m11 * milne_det5 m22 m23 m24 m25 m26 m32 m33 m34 m35 m36 m42 m43 m44 m45 m46 m52 m53 m54 m55 m56 m62 m63 m64 m65 m66
+  - m12 * milne_det5 m21 m23 m24 m25 m26 m31 m33 m34 m35 m36 m41 m43 m44 m45 m46 m51 m53 m54 m55 m56 m61 m63 m64 m65 m66
+  + m13 * milne_det5 m21 m22 m24 m25 m26 m31 m32 m34 m35 m36 m41 m42 m44 m45 m46 m51 m52 m54 m55 m56 m61 m62 m64 m65 m66
+  - m14 * milne_det5 m21 m22 m23 m25 m26 m31 m32 m33 m35 m36 m41 m42 m43 m45 m46 m51 m52 m53 m55 m56 m61 m62 m63 m65 m66
+  + m15 * milne_det5 m21 m22 m23 m24 m26 m31 m32 m33 m34 m36 m41 m42 m43 m44 m46 m51 m52 m53 m54 m56 m61 m62 m63 m64 m66
+  - m16 * milne_det5 m21 m22 m23 m24 m25 m31 m32 m33 m34 m35 m41 m42 m43 m44 m45 m51 m52 m53 m54 m55 m61 m62 m63 m64 m65
+
+-> milne_det3_q (a b c d e f g h i : ℚ) : ℚ :=
+  a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+
+-> milne_det4_q (m11 m12 m13 m14 m21 m22 m23 m24 m31 m32 m33 m34 m41 m42 m43 m44 : ℚ) : ℚ :=
+  m11 * milne_det3_q m22 m23 m24 m32 m33 m34 m42 m43 m44
+  - m12 * milne_det3_q m21 m23 m24 m31 m33 m34 m41 m43 m44
+  + m13 * milne_det3_q m21 m22 m24 m31 m32 m34 m41 m42 m44
+  - m14 * milne_det3_q m21 m22 m23 m31 m32 m33 m41 m42 m43
+
+-> milne_pf4 (a b c d e f : ℚ) : ℚ :=
+  a * f - b * e + c * d
+
++ milne_pf4_wedge (a b c d e f : ℚ) :
+    a * f + f * a - b * e - e * b + c * d + d * c = 2 * milne_pf4 a b c d e f
+  unfold milne_pf4
+  ring
+
++ milne_pf4_det (a b c d e f : ℚ) :
+    milne_det4_q 0 a b c (-a) 0 d e (-b) (-d) 0 f (-c) (-e) (-f) 0 = (milne_pf4 a b c d e f) ^ 2
+  unfold milne_det4_q
+  unfold milne_det3_q
+  unfold milne_pf4
+  ring
+
++ milne_pf4_wedge_int (a b c d e f : ℤ) :
+    a * f + f * a - b * e - e * b + c * d + d * c = 2 * (a * f - b * e + c * d)
+  ring
+
++ milne_pf4_det_int (a b c d e f : ℤ) :
+    milne_det4 0 a b c (-a) 0 d e (-b) (-d) 0 f (-c) (-e) (-f) 0 = (a * f - b * e + c * d) ^ 2
+  unfold milne_det4
+  unfold milne_det3
+  ring
+
++ milne_pf4_nc_no_two :
+    ¬ (∀ a b c d e f : ℚ, a * f + f * a - b * e - e * b + c * d + d * c = milne_pf4 a b c d e f)
+  intro h
+  have h1 := h 1 0 0 0 0 1
+  unfold milne_pf4 at h1
+  exact h1
+
+-- ============================================================================
+-- §2. Gaussian Powers, Ring-Valid Polynomial Extraction (s=1..4 & T2 5-node),
+--     and General Inductive Parametric Extraction Certificate (F2, F3, F7)
+-- ============================================================================
+
+-> milne_gm (x y : ℤ × ℤ) : ℤ × ℤ :=
+  (fst x * fst y - snd x * snd y, fst x * snd y + snd x * fst y)
+
++ milne_gauss_powers :
+    milne_gm (1, 1) (1, 1) = (0, 2) ∧
+    milne_gm (2, 1) (2, 1) = (3, 4) ∧
+    milne_gm (1, 2) (1, 2) = (-3, 4) ∧
+    milne_gm (3, 1) (3, 1) = (8, 6) ∧
+    milne_gm (1, 3) (1, 3) = (-8, 6) ∧
+    milne_gm (milne_gm (1, 1) (1, 1)) (milne_gm (1, 1) (1, 1)) = (-4, 0) ∧
+    milne_gm (milne_gm (2, 1) (2, 1)) (milne_gm (2, 1) (2, 1)) = (-7, 24) ∧
+    milne_gm (milne_gm (1, 1) (1, 1)) (milne_gm (milne_gm (1, 1) (1, 1)) (milne_gm (1, 1) (1, 1))) = (0, -8) ∧
+    milne_gm (milne_gm (2, 1) (2, 1)) (milne_gm (milne_gm (2, 1) (2, 1)) (milne_gm (2, 1) (2, 1))) = (-117, 44) ∧
+    milne_gm (milne_gm (1, 2) (1, 2)) (milne_gm (milne_gm (1, 2) (1, 2)) (milne_gm (1, 2) (1, 2))) = (117, 44)
+  decide
+
++ milne_gm_nc_wrong_sign :
+    milne_gm (1, 1) (1, 1) ≠ (2, 2)
+  decide
+
+-- Ring-valid polynomial evaluations P_b(A, B) = (A*X + B*Y)^s in formal coordinates x_k = X^{s-k} Y^k (over Z!)
+-> milne_eval1 (A B x0 x1 : ℤ) : ℤ :=
+  A * x0 + B * x1
+
+-> milne_eval2 (A B x0 x1 x2 : ℤ) : ℤ :=
+  A ^ 2 * x0 + 2 * A * B * x1 + B ^ 2 * x2
+
+-> milne_eval3 (A B x0 x1 x2 x3 : ℤ) : ℤ :=
+  A ^ 3 * x0 + 3 * A ^ 2 * B * x1 + 3 * A * B ^ 2 * x2 + B ^ 3 * x3
+
+-> milne_eval4 (A B x0 x1 x2 x3 x4 : ℤ) : ℤ :=
+  A ^ 4 * x0 + 4 * A ^ 3 * B * x1 + 6 * A ^ 2 * B ^ 2 * x2 + 4 * A * B ^ 3 * x3 + B ^ 4 * x4
+
+-- s = 1: 2 a1 = x0, 2 a2 = -x1 (nodes (1,0), (0,2); denom = 4)
++ milne_extract_s1_real (x0 x1 : ℤ) :
+    x0 = milne_eval1 1 0 x0 x1
+  unfold milne_eval1
+  ring
+
++ milne_extract_s1_imag (x0 x1 : ℤ) :
+    2 * (-x1) = -milne_eval1 0 2 x0 x1
+  unfold milne_eval1
+  ring
+
+-- s = 2: 4 a1 = x0 - x2, 4 a2 = -2 x1 (nodes (1,0), (0,2), (3,4); denom = 48 = D_2)
++ milne_extract_s2_real (x0 x1 x2 : ℤ) :
+    4 * (x0 - x2) = 4 * milne_eval2 1 0 x0 x1 x2 - milne_eval2 0 2 x0 x1 x2
+  unfold milne_eval2
+  ring
+
++ milne_extract_s2_imag (x0 x1 x2 : ℤ) :
+    12 * (-2 * x1) = 9 * milne_eval2 1 0 x0 x1 x2 + 4 * milne_eval2 0 2 x0 x1 x2 - milne_eval2 3 4 x0 x1 x2
+  unfold milne_eval2
+  ring
+
++ milne_extract_s2_nc_denom24 :
+    ¬ (∀ x0 x1 x2 : ℤ, 6 * (-2 * x1) = 9 * milne_eval2 1 0 x0 x1 x2 + 4 * milne_eval2 0 2 x0 x1 x2 - milne_eval2 3 4 x0 x1 x2)
+  intro h
+  have h1 := h 0 1 0
+  unfold milne_eval2 at h1
+  exact h1
+
+-- s = 3: 8 a1 = x0 - 3 x2, 8 a2 = -3 x1 + x3 (4 optimal-height nodes; denom 768 real, 576 imag, lcm 2304)
++ milne_extract_s3_real (x0 x1 x2 x3 : ℤ) :
+    96 * (x0 - 3 * x2) =
+      150 * milne_eval3 1 0 x0 x1 x2 x3 - milne_eval3 3 4 x0 x1 x2 x3 + milne_eval3 (-3) 4 x0 x1 x2 x3
+  unfold milne_eval3
+  ring
+
++ milne_extract_s3_imag (x0 x1 x2 x3 : ℤ) :
+    72 * (-3 * x1 + x3) =
+      25 * milne_eval3 0 2 x0 x1 x2 x3 - milne_eval3 3 4 x0 x1 x2 x3 - milne_eval3 (-3) 4 x0 x1 x2 x3
+  unfold milne_eval3
+  ring
+
+-- Fable 2B2 Theorem T2: 5-node identity achieving unrestricted D_3 = 768 (Im denom 192 | 768, adding b4 = 3 + i -> (8, 6))!
++ milne_extract_s3_5node_768_imag (x0 x1 x2 x3 : ℤ) :
+    24 * (-3 * x1 + x3) =
+      350 * milne_eval3 1 0 x0 x1 x2 x3
+      - 50 * milne_eval3 0 2 x0 x1 x2 x3
+      + 8 * milne_eval3 3 4 x0 x1 x2 x3
+      + 2 * milne_eval3 (-3) 4 x0 x1 x2 x3
+      - milne_eval3 8 6 x0 x1 x2 x3
+  unfold milne_eval3
+  ring
+
+-- SATORI-FIX-1: True divisibility 96 | A*B*(B - 4*A) for ALL a, c : Z (Bézout 11*v - u from 3 | X and 32 | X!)
++ milne_dual_t2_poly (a c : ℤ) :
+    (a ^ 2 - c ^ 2) * (2 * a * c) * (2 * a * c - 4 * (a ^ 2 - c ^ 2)) =
+      4 * a * c * (a - c) * (a + c) * (a * c - 2 * a ^ 2 + 2 * c ^ 2)
+  ring
+
++ milne_mod3_cases (x : ℤ) : ∃ q : ℤ, x = 3 * q ∨ x = 3 * q + 1 ∨ x = 3 * q + 2
+  use x / 3
+  omega
+
++ milne_mod2_cases (x : ℤ) : ∃ q : ℤ, x = 2 * q ∨ x = 2 * q + 1
+  use x / 2
+  omega
+
++ milne_dual_t2_div3 (a c : ℤ) :
+    ∃ u : ℤ, (a ^ 2 - c ^ 2) * (2 * a * c) * (2 * a * c - 4 * (a ^ 2 - c ^ 2)) = 3 * u
+  obtain ⟨qa, ha⟩ := milne_mod3_cases a
+  obtain ⟨qc, hc⟩ := milne_mod3_cases c
+  by_cases ha0 : a = 3 * qa
+  · rw [ha0]
+    use 4 * qa * c * (3 * qa - c) * (3 * qa + c) * (3 * qa * c - 18 * qa ^ 2 + 2 * c ^ 2)
+    ring
+  · by_cases hc0 : c = 3 * qc
+    · rw [hc0]
+      use 4 * a * qc * (a - 3 * qc) * (a + 3 * qc) * (3 * a * qc - 2 * a ^ 2 + 18 * qc ^ 2)
+      ring
+    · by_cases ha1 : a = 3 * qa + 1
+      · by_cases hc1 : c = 3 * qc + 1
+        · rw [ha1, hc1]
+          use 4 * (3 * qa + 1) * (3 * qc + 1) * (qa - qc) * (3 * qa + 3 * qc + 2) * ((3 * qa + 1) * (3 * qc + 1) - 2 * (3 * qa + 1) ^ 2 + 2 * (3 * qc + 1) ^ 2)
+          ring
+        · have hc2 : c = 3 * qc + 2 := by omega
+          rw [ha1, hc2]
+          use 4 * (3 * qa + 1) * (3 * qc + 2) * (3 * qa - 3 * qc - 1) * (qa + qc + 1) * ((3 * qa + 1) * (3 * qc + 2) - 2 * (3 * qa + 1) ^ 2 + 2 * (3 * qc + 2) ^ 2)
+          ring
+      · have ha2 : a = 3 * qa + 2 := by omega
+        by_cases hc1 : c = 3 * qc + 1
+        · rw [ha2, hc1]
+          use 4 * (3 * qa + 2) * (3 * qc + 1) * (3 * qa - 3 * qc + 1) * (qa + qc + 1) * ((3 * qa + 2) * (3 * qc + 1) - 2 * (3 * qa + 2) ^ 2 + 2 * (3 * qc + 1) ^ 2)
+          ring
+        · have hc2 : c = 3 * qc + 2 := by omega
+          rw [ha2, hc2]
+          use 4 * (3 * qa + 2) * (3 * qc + 2) * (qa - qc) * (3 * qa + 3 * qc + 4) * ((3 * qa + 2) * (3 * qc + 2) - 2 * (3 * qa + 2) ^ 2 + 2 * (3 * qc + 2) ^ 2)
+          ring
+
++ milne_dual_t2_div32 (a c : ℤ) :
+    ∃ v : ℤ, (a ^ 2 - c ^ 2) * (2 * a * c) * (2 * a * c - 4 * (a ^ 2 - c ^ 2)) = 32 * v
+  obtain ⟨qa, ha⟩ := milne_mod2_cases a
+  obtain ⟨qc, hc⟩ := milne_mod2_cases c
+  by_cases ha0 : a = 2 * qa
+  · by_cases hc0 : c = 2 * qc
+    · rw [ha0, hc0]
+      use 8 * qa * qc * (qa - qc) * (qa + qc) * (qa * qc - 2 * qa ^ 2 + 2 * qc ^ 2)
+      ring
+    · have hc1 : c = 2 * qc + 1 := by omega
+      obtain ⟨ka, hka⟩ := milne_mod2_cases qa
+      by_cases hka0 : qa = 2 * ka
+      · rw [ha0, hka0, hc1]
+        use ka * (2 * qc + 1) * (4 * ka - (2 * qc + 1)) * (4 * ka + (2 * qc + 1)) * (2 * ka * (2 * qc + 1) - 16 * ka ^ 2 + (2 * qc + 1) ^ 2)
+        ring
+      · have hka1 : qa = 2 * ka + 1 := by omega
+        rw [ha0, hka1, hc1]
+        use (2 * ka + 1) * (2 * qc + 1) * (4 * ka + 2 - (2 * qc + 1)) * (4 * ka + 2 + (2 * qc + 1)) * (2 * ka * qc + ka + 2 * qc ^ 2 + 3 * qc + 1 - 2 * (2 * ka + 1) ^ 2)
+        ring
+  · have ha1 : a = 2 * qa + 1 := by omega
+    by_cases hc0 : c = 2 * qc
+    · obtain ⟨kc, hkc⟩ := milne_mod2_cases qc
+      by_cases hkc0 : qc = 2 * kc
+      · rw [ha1, hc0, hkc0]
+        use (2 * qa + 1) * kc * ((2 * qa + 1) - 4 * kc) * ((2 * qa + 1) + 4 * kc) * (2 * (2 * qa + 1) * kc - (2 * qa + 1) ^ 2 + 16 * kc ^ 2)
+        ring
+      · have hkc1 : qc = 2 * kc + 1 := by omega
+        rw [ha1, hc0, hkc1]
+        use (2 * qa + 1) * (2 * kc + 1) * ((2 * qa + 1) - (4 * kc + 2)) * ((2 * qa + 1) + (4 * kc + 2)) * ((2 * qa + 1) * (kc - qa) + 2 * (2 * kc + 1) ^ 2)
+        ring
+    · have hc1 : c = 2 * qc + 1 := by omega
+      obtain ⟨k, hk⟩ := milne_mod2_cases (qa + qc)
+      by_cases hk0 : qa + qc = 2 * k
+      · have hqc : qc = 2 * k - qa := by omega
+        rw [ha1, hc1, hqc]
+        use (2 * qa + 1) * (4 * k - 2 * qa + 1) * (qa - k) * (2 * k + 1) * ((2 * qa + 1) * (4 * k - 2 * qa + 1) - 2 * (2 * qa + 1) ^ 2 + 2 * (4 * k - 2 * qa + 1) ^ 2)
+        ring
+      · have hqc : qc = 2 * k + 1 - qa := by omega
+        rw [ha1, hc1, hqc]
+        use (2 * qa + 1) * (4 * k + 3 - 2 * qa) * (2 * qa - 2 * k - 1) * (k + 1) * ((2 * qa + 1) * (4 * k + 3 - 2 * qa) - 2 * (2 * qa + 1) ^ 2 + 2 * (4 * k + 3 - 2 * qa) ^ 2)
+        ring
+
++ milne_dual_t2_div96 (a c : ℤ) :
+    ∃ k : ℤ, (a ^ 2 - c ^ 2) * (2 * a * c) * (2 * a * c - 4 * (a ^ 2 - c ^ 2)) = 96 * k
+  obtain ⟨u, hu⟩ := milne_dual_t2_div3 a c
+  obtain ⟨v, hv⟩ := milne_dual_t2_div32 a c
+  use 11 * v - u
+  linarith
+
+-- SATORI-FIX-7: Fable 2B2 T4 ring-valid 4-node s=3 identities (5376 & 19200) over Z!
++ milne_extract_s3_t4_5376_real (x0 x1 x2 x3 : ℤ) :
+    672 * (x0 - 3 * x2) =
+      175 * milne_eval3 0 2 x0 x1 x2 x3 - 32 * milne_eval3 3 4 x0 x1 x2 x3 + 3 * milne_eval3 8 6 x0 x1 x2 x3
+  unfold milne_eval3
+  ring
+
++ milne_extract_s3_t4_5376_imag (x0 x1 x2 x3 : ℤ) :
+    168 * (-3 * x1 + x3) =
+      350 * milne_eval3 1 0 x0 x1 x2 x3 + 6 * milne_eval3 3 4 x0 x1 x2 x3 - milne_eval3 8 6 x0 x1 x2 x3
+  unfold milne_eval3
+  ring
+
++ milne_extract_s3_t4_19200_real (x0 x1 x2 x3 : ℤ) :
+    2400 * (x0 - 3 * x2) =
+      4800 * milne_eval3 1 0 x0 x1 x2 x3 + 175 * milne_eval3 0 2 x0 x1 x2 x3
+      - 32 * milne_eval3 3 4 x0 x1 x2 x3 + 3 * milne_eval3 (-8) 6 x0 x1 x2 x3
+  unfold milne_eval3
+  ring
+
++ milne_extract_s3_t4_19200_imag (x0 x1 x2 x3 : ℤ) :
+    600 * (-3 * x1 + x3) =
+      -350 * milne_eval3 1 0 x0 x1 x2 x3 + 150 * milne_eval3 0 2 x0 x1 x2 x3
+      - 6 * milne_eval3 3 4 x0 x1 x2 x3 - milne_eval3 (-8) 6 x0 x1 x2 x3
+  unfold milne_eval3
+  ring
+
+-- SATORI-FIX-2: Fable 2B1 R1 & R2 exact quartic pencil & elliptic-curve identities over Z!
++ milne_quartic_Rq_sq (q Aq Bq Cq : ℤ) (hq : q ^ 4 = Aq * q ^ 2 + Bq * q + Cq) :
+    (Aq - 2 * q ^ 2) ^ 2 = Aq ^ 2 + 4 * Cq + 4 * Bq * q
+  have h1 : (Aq - 2 * q ^ 2) ^ 2 = Aq ^ 2 - 4 * Aq * q ^ 2 + 4 * q ^ 4 := by ring
+  rw [h1, hq]
+  ring
+
++ milne_quartic_R1_square (t0 A eps : ℤ) :
+    (1 + 2 * eps * t0) ^ 2 = (1 + 2 * A * eps ^ 2) + 2 * eps * (2 * t0 + eps * (2 * t0 ^ 2 - A))
+  ring
+
++ milne_quartic_R1_W_sq (t0 A C : ℤ) (ht0 : t0 ^ 4 = A * t0 ^ 2 + C) :
+    (2 * t0 ^ 2 - A) ^ 2 = A ^ 2 + 4 * C
+  have h1 : (2 * t0 ^ 2 - A) ^ 2 = 4 * t0 ^ 4 - 4 * A * t0 ^ 2 + A ^ 2 := by ring
+  rw [h1, ht0]
+  ring
+
++ milne_quartic_R2_cubic (X A C eps : ℤ) :
+    (X + (A ^ 2 + 4 * C) * eps ^ 2) * (X ^ 2 + 2 * A * X + (A ^ 2 + 4 * C)) =
+      X ^ 3 + (2 * A + (A ^ 2 + 4 * C) * eps ^ 2) * X ^ 2
+      + (A ^ 2 + 4 * C) * (1 + 2 * A * eps ^ 2) * X + ((A ^ 2 + 4 * C) * eps) ^ 2
+  ring
+
++ milne_quartic_R2_dup (A C eps : ℤ) :
+    ((A ^ 2 + 4 * C) * (1 + 2 * A * eps ^ 2)) ^ 2
+      - 4 * (2 * A + (A ^ 2 + 4 * C) * eps ^ 2) * ((A ^ 2 + 4 * C) * eps) ^ 2 =
+      (A ^ 2 + 4 * C) ^ 2 * (1 - 4 * A * eps ^ 2 - 16 * C * eps ^ 4)
+  ring
+
++ milne_extract_s3_nc_coeff24 :
+    ¬ (∀ x0 x1 x2 x3 : ℤ, 72 * (-3 * x1 + x3) =
+      24 * milne_eval3 0 2 x0 x1 x2 x3 - milne_eval3 3 4 x0 x1 x2 x3 - milne_eval3 (-3) 4 x0 x1 x2 x3)
+  intro h
+  have h1 := h 0 0 0 1
+  unfold milne_eval3 at h1
+  exact h1
+
+-- s = 4: 16 a1 = x0 - 6 x2 + x4, 16 a2 = -4 x1 + 4 x3 (5 optimal-height nodes; denom 64512 = D_4!)
++ milne_extract_s4_real (x0 x1 x2 x3 x4 : ℤ) :
+    4032 * (x0 - 6 * x2 + x4) =
+      6300 * milne_eval4 1 0 x0 x1 x2 x3 x4
+      + 700 * milne_eval4 0 2 x0 x1 x2 x3 x4
+      - 14 * milne_eval4 3 4 x0 x1 x2 x3 x4
+      - 14 * milne_eval4 (-3) 4 x0 x1 x2 x3 x4
+  unfold milne_eval4
+  ring
+
++ milne_extract_s4_imag (x0 x1 x2 x3 x4 : ℤ) :
+    4032 * (-4 * x1 + 4 * x3) =
+      8400 * milne_eval4 1 0 x0 x1 x2 x3 x4
+      - 525 * milne_eval4 0 2 x0 x1 x2 x3 x4
+      + 48 * milne_eval4 3 4 x0 x1 x2 x3 x4
+      - 3 * milne_eval4 8 6 x0 x1 x2 x3 x4
+  unfold milne_eval4
+  ring
+
+-- General inductive parametric extraction certificate over Z (works for ALL s, ALL CM degrees, ALL finite node sets!)
+-> milne_sumN : ℕ → (ℕ → ℤ) → ℤ
+  | 0, _ => 0
+  | n + 1, f => milne_sumN n f + f n
+
++ milne_sumN_congr (n : ℕ) (f g : ℕ → ℤ) (h : ∀ i, i < n → f i = g i) :
+    milne_sumN n f = milne_sumN n g
+  induction n with m ih
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    have hs1 : milne_sumN (m + 1) f = milne_sumN m f + f m := rfl
+    have hs2 : milne_sumN (m + 1) g = milne_sumN m g + g m := rfl
+    rw [hs1, hs2]
+    have hprev : milne_sumN m f = milne_sumN m g
+      apply ih
+      intro i hi
+      exact h i (by omega)
+    have hlast : f m = g m := h m (by omega)
+    rw [hprev, hlast]
+
++ milne_sumN_add (n : ℕ) (f g : ℕ → ℤ) :
+    milne_sumN n (fun i => f i + g i) = milne_sumN n f + milne_sumN n g
+  induction n with m ih
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    have hs1 : milne_sumN (m + 1) (fun i => f i + g i) = milne_sumN m (fun i => f i + g i) + (f m + g m) := rfl
+    have hs2 : milne_sumN (m + 1) f = milne_sumN m f + f m := rfl
+    have hs3 : milne_sumN (m + 1) g = milne_sumN m g + g m := rfl
+    rw [hs1, hs2, hs3, ih]
+    ring
+
++ milne_sumN_scale_left (n : ℕ) (c : ℤ) (f : ℕ → ℤ) :
+    milne_sumN n (fun i => c * f i) = c * milne_sumN n f
+  induction n with m ih
+  · unfold milne_sumN
+    ring
+  · rw [succ_eq_add_one.nat]
+    have hs1 : milne_sumN (m + 1) (fun i => c * f i) = milne_sumN m (fun i => c * f i) + c * f m := rfl
+    have hs2 : milne_sumN (m + 1) f = milne_sumN m f + f m := rfl
+    rw [hs1, hs2, ih]
+    ring
+
++ milne_sumN_scale_right (n : ℕ) (c : ℤ) (f : ℕ → ℤ) :
+    milne_sumN n (fun i => f i * c) = milne_sumN n f * c
+  induction n with m ih
+  · unfold milne_sumN
+    ring
+  · rw [succ_eq_add_one.nat]
+    have hs1 : milne_sumN (m + 1) (fun i => f i * c) = milne_sumN m (fun i => f i * c) + f m * c := rfl
+    have hs2 : milne_sumN (m + 1) f = milne_sumN m f + f m := rfl
+    rw [hs1, hs2, ih]
+    ring
+
++ milne_sumN_exchange (m n : ℕ) (F : ℕ → ℕ → ℤ) :
+    milne_sumN m (fun i => milne_sumN n (fun j => F i j)) =
+      milne_sumN n (fun j => milne_sumN m (fun i => F i j))
+  induction m with r ih
+  · unfold milne_sumN
+    induction n with s ihs
+    · rfl
+    · rw [succ_eq_add_one.nat]
+      have hs : milne_sumN (s + 1) (fun _ => (0 : ℤ)) = milne_sumN s (fun _ => (0 : ℤ)) + 0 := rfl
+      rw [hs, ← ihs]
+      ring
+  · rw [succ_eq_add_one.nat]
+    have hs1 : milne_sumN (r + 1) (fun i => milne_sumN n (fun j => F i j)) =
+        milne_sumN r (fun i => milne_sumN n (fun j => F i j)) + milne_sumN n (fun j => F r j) := rfl
+    rw [hs1, ih]
+    have hadd := milne_sumN_add n (fun j => milne_sumN r (fun i => F i j)) (fun j => F r j)
+    rw [← hadd]
+    apply milne_sumN_congr
+    intro j _
+    rfl
+
++ milne_sumN_zero (n : ℕ) (f : ℕ → ℤ) (h : ∀ i, i < n → f i = 0) :
+    milne_sumN n f = 0
+  induction n with m ih
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    have hs : milne_sumN (m + 1) f = milne_sumN m f + f m := rfl
+    rw [hs]
+    have h1 : milne_sumN m f = 0
+      apply ih
+      intro i hi
+      exact h i (by omega)
+    have h2 : f m = 0 := h m (by omega)
+    rw [h1, h2]
+    ring
+
++ milne_sumN_delta (n k : ℕ) (hk : k < n) (v : ℤ) (f : ℕ → ℤ)
+    (h : ∀ j, j < n → f j = if j = k then v else 0) :
+    milne_sumN n f = v
+  induction n with m ih
+  · exfalso
+    omega
+  · rw [succ_eq_add_one.nat]
+    have hs : milne_sumN (m + 1) f = milne_sumN m f + f m := rfl
+    rw [hs]
+    by_cases hkm : k = m
+    · have hm : f m = v
+        have hfm := h m (by omega)
+        rw [hkm] at hfm
+        simp at hfm
+        exact hfm
+      have hrest : milne_sumN m f = 0
+        apply milne_sumN_zero
+        intro j hj
+        have hfj := h j (by omega)
+        have hne : j ≠ k := by omega
+        simp [hne] at hfj
+        exact hfj
+      rw [hrest, hm]
+      ring
+    · have hm : f m = 0
+        have hfm := h m (by omega)
+        have hne : m ≠ k := by omega
+        simp [hne] at hfm
+        exact hfm
+      have hrest : milne_sumN m f = v
+        apply ih (by omega)
+        intro j hj
+        exact h j (by omega)
+      rw [hrest, hm]
+      ring
+
++ milne_extraction_certificate (m n : ℕ) (A C : ℕ → ℕ → ℤ) (P X : ℕ → ℤ) (M : ℤ)
+    (heval : ∀ i, i < m → P i = milne_sumN n (fun j => A i j * X j))
+    (hcert : ∀ k, k < n → ∀ j, j < n → milne_sumN m (fun i => C k i * A i j) = if j = k then M else 0)
+    (k : ℕ) (hk : k < n) :
+    M * X k = milne_sumN m (fun i => C k i * P i)
+  have step1 : milne_sumN m (fun i => C k i * P i) =
+      milne_sumN m (fun i => milne_sumN n (fun j => C k i * (A i j * X j)))
+    apply milne_sumN_congr
+    intro i hi
+    rw [heval i hi, ← milne_sumN_scale_left n (C k i) (fun j => A i j * X j)]
+  rw [step1, milne_sumN_exchange m n (fun i j => C k i * (A i j * X j))]
+  symm
+  apply milne_sumN_delta n k hk (M * X k)
+  intro j hj
+  have hassoc : milne_sumN m (fun i => C k i * (A i j * X j)) =
+      milne_sumN m (fun i => (C k i * A i j) * X j)
+    apply milne_sumN_congr
+    intro i _
+    ring
+  rw [hassoc, milne_sumN_scale_right m (X j) (fun i => C k i * A i j), hcert k hk j hj]
+  by_cases hjk : j = k
+  · simp [hjk]
+  · simp [hjk]
+
+-- SATORI-FIX-3: Target-vector parametric extraction certificate for ARBITRARY m, n (including m < n like 7 < 10!)
++ milne_extraction_target_cert (m n : ℕ) (A : ℕ → ℕ → ℤ) (c w P X : ℕ → ℤ) (M : ℤ)
+    (heval : ∀ i, i < m → P i = milne_sumN n (fun j => A i j * X j))
+    (hcert : ∀ j, j < n → milne_sumN m (fun i => c i * A i j) = M * w j) :
+    M * milne_sumN n (fun j => w j * X j) = milne_sumN m (fun i => c i * P i)
+  have step1 : milne_sumN m (fun i => c i * P i) =
+      milne_sumN m (fun i => milne_sumN n (fun j => c i * (A i j * X j)))
+    apply milne_sumN_congr
+    intro i hi
+    rw [heval i hi, ← milne_sumN_scale_left n (c i) (fun j => A i j * X j)]
+  rw [step1, milne_sumN_exchange m n (fun i j => c i * (A i j * X j))]
+  rw [← milne_sumN_scale_left n M (fun j => w j * X j)]
+  apply milne_sumN_congr
+  intro j hj
+  have hassoc : milne_sumN m (fun i => c i * (A i j * X j)) =
+      milne_sumN m (fun i => (c i * A i j) * X j)
+    apply milne_sumN_congr
+    intro i _
+    ring
+  rw [hassoc, milne_sumN_scale_right m (X j) (fun i => c i * A i j), hcert j hj]
+  ring
+
+-- ============================================================================
+-- §3. Block Projection Algebra & Fable Theorem 4 (Balanced s = 2 Pairing Core)
+-- ============================================================================
+
++ milne_proj_idemp_1 (a d : ℤ) : (a - d) - (d - a) = 2 * (a - d)
+  ring
+
++ milne_proj_idemp_2 (b c : ℤ) : (b + c) + (b + c) = 2 * (b + c)
+  ring
+
++ milne_proj_idemp_3 (a d : ℤ) : (d - a) - (a - d) = 2 * (d - a)
+  ring
+
++ milne_proj_anticomm_1 (a d : ℤ) : (a - d) + (d - a) = 0
+  ring
+
++ milne_proj_anticomm_2 (b c : ℤ) : (b + c) - (b + c) = 0
+  ring
+
++ milne_proj_nc_no_factor2 : ¬ ((1 - 0 : ℤ) - (0 - 1) = (1 - 0))
+  omega
+
+-- SATORI-FIX-4: Fable 2C Theorem 4 combinatorial core for an ARBITRARY abelian group (zero torsion-freeness needed!)
++ milne_thm4_balanced_pm_ab (add : α → α → α) (zero : α)
+    (hcomm : ∀ u v, add u v = add v u)
+    (hassoc : ∀ u v w, add (add u v) w = add u (add v w))
+    (hzero : ∀ u, add zero u = u)
+    (x1 x2 x3 x4 : α)
+    (hbal : add (add x1 x2) (add x3 x4) = zero)
+    (hedge : add x1 x2 = zero ∨ add x1 x3 = zero ∨ add x1 x4 = zero ∨
+             add x2 x3 = zero ∨ add x2 x4 = zero ∨ add x3 x4 = zero) :
+    (add x1 x2 = zero ∧ add x3 x4 = zero) ∨
+    (add x1 x3 = zero ∧ add x2 x4 = zero) ∨
+    (add x1 x4 = zero ∧ add x2 x3 = zero)
+  have h13_24 : add (add x1 x3) (add x2 x4) = zero
+    have e1 : add (add x1 x3) (add x2 x4) = add (add x1 x2) (add x3 x4)
+      rw [hassoc x1 x3 (add x2 x4), ← hassoc x3 x2 x4, hcomm x3 x2, hassoc x2 x3 x4, ← hassoc x1 x2 (add x3 x4)]
+    rw [e1, hbal]
+  have h14_23 : add (add x1 x4) (add x2 x3) = zero
+    have e2 : add (add x1 x4) (add x2 x3) = add (add x1 x2) (add x3 x4)
+      rw [hassoc x1 x4 (add x2 x3), hcomm x4 (add x2 x3), hassoc x2 x3 x4, ← hassoc x1 x2 (add x3 x4)]
+    rw [e2, hbal]
+  have hpair : ∀ u v : α, add u v = zero → (u = zero → v = zero) ∧ (v = zero → u = zero)
+    intro u v huv
+    constructor
+    · intro hu; rw [hu, hzero] at huv; exact huv
+    · intro hv; rw [hcomm, hv, hzero] at huv; exact huv
+  by_cases h12 : add x1 x2 = zero
+  · left; exact ⟨h12, (hpair (add x1 x2) (add x3 x4) hbal).1 h12⟩
+  · by_cases h13 : add x1 x3 = zero
+    · right; left; exact ⟨h13, (hpair (add x1 x3) (add x2 x4) h13_24).1 h13⟩
+    · by_cases h14 : add x1 x4 = zero
+      · right; right; exact ⟨h14, (hpair (add x1 x4) (add x2 x3) h14_23).1 h14⟩
+      · by_cases h23 : add x2 x3 = zero
+        · right; right; exact ⟨(hpair (add x1 x4) (add x2 x3) h14_23).2 h23, h23⟩
+        · by_cases h24 : add x2 x4 = zero
+          · right; left; exact ⟨(hpair (add x1 x3) (add x2 x4) h13_24).2 h24, h24⟩
+          · by_cases h34 : add x3 x4 = zero
+            · left; exact ⟨(hpair (add x1 x2) (add x3 x4) hbal).2 h34, h34⟩
+            · exfalso; simp [h12, h13, h14, h23, h24, h34] at hedge
+
+-- Specialization to Z (1-line corollary of milne_thm4_balanced_pm_ab!)
++ milne_thm4_balanced_pm (x1 x2 x3 x4 : ℤ) (hbal : x1 + x2 + x3 + x4 = 0)
+    (hedge : x1 + x2 = 0 ∨ x1 + x3 = 0 ∨ x1 + x4 = 0 ∨ x2 + x3 = 0 ∨ x2 + x4 = 0 ∨ x3 + x4 = 0) :
+    (x1 + x2 = 0 ∧ x3 + x4 = 0) ∨ (x1 + x3 = 0 ∧ x2 + x4 = 0) ∨ (x1 + x4 = 0 ∧ x2 + x3 = 0)
+  apply milne_thm4_balanced_pm_ab (fun (u v : ℤ) => u + v) (0 : ℤ) (fun u v => by ring) (fun u v w => by ring) (fun u => by ring) x1 x2 x3 x4
+  · linarith
+  · exact hedge
+
+-- Sharp NC for Theorem 4: without the balanced-lift sum-zero hypothesis (e.g. C^4_(3,1) with (1,1,1,-1)),
+-- an edge exists (1 + (-1) = 0) yet NO perfect matching exists!
++ milne_thm4_nc_unbalanced :
+    ((1 : ℤ) + (-1) = 0) ∧
+    ¬ (((1 : ℤ) + 1 = 0 ∧ 1 + (-1) = 0) ∨ ((1 : ℤ) + 1 = 0 ∧ 1 + (-1) = 0) ∨ ((1 : ℤ) + (-1) = 0 ∧ 1 + 1 = 0))
+  omega
+
+-- ============================================================================
+-- §4. Quaternionic Norm & Full 4x4 / 6x6 Gram Determinants (F5, G01-G03, B01)
+-- ============================================================================
+
+-> milne_qnorm (d p a b c e : ℤ) : ℤ :=
+  a ^ 2 + d * b ^ 2 + p * c ^ 2 + d * p * e ^ 2
+
+-> milne_q0 (d p a b c e A B C E : ℤ) : ℤ :=
+  a * A - d * b * B - p * c * C - d * p * e * E
+
+-> milne_q1 (d p a b c e A B C E : ℤ) : ℤ :=
+  a * B + b * A + p * c * E - p * e * C
+
+-> milne_q2 (d p a b c e A B C E : ℤ) : ℤ :=
+  a * C + c * A - d * b * E + d * e * B
+
+-> milne_q3 (d p a b c e A B C E : ℤ) : ℤ :=
+  a * E + e * A + b * C - c * B
+
++ milne_qnorm_multiplicative (d p a b c e A B C E : ℤ) :
+    milne_qnorm d p
+      (milne_q0 d p a b c e A B C E)
+      (milne_q1 d p a b c e A B C E)
+      (milne_q2 d p a b c e A B C E)
+      (milne_q3 d p a b c e A B C E) =
+    milne_qnorm d p a b c e * milne_qnorm d p A B C E
+  unfold milne_qnorm
+  unfold milne_q0
+  unfold milne_q1
+  unfold milne_q2
+  unfold milne_q3
+  ring
+
++ milne_qnorm_nc_wrong_sign :
+    ¬ (∀ d p a b c e A B C E : ℤ,
+      milne_qnorm d p (milne_q0 d p a b c e A B C E) (a * B + b * A - p * c * E + p * e * C)
+        (milne_q2 d p a b c e A B C E) (milne_q3 d p a b c e A B C E) =
+      milne_qnorm d p a b c e * milne_qnorm d p A B C E)
+  intro h
+  have h1 := h 1 3 1 0 1 0 0 1 0 1
+  unfold milne_qnorm at h1
+  unfold milne_q0 at h1
+  unfold milne_q2 at h1
+  unfold milne_q3 at h1
+  exact h1
+
+-- Full 4x4 Frobenius Gram determinant = a^2 - 4p (self-contained, no missing import!)
++ milne_frobenius_gram4 (p a : ℤ) :
+    milne_det4 0 1 1 p  1 0 1 1  1 1 0 (p + 1 - a)  p 1 (p + 1 - a) 0 = a ^ 2 - 4 * p
+  unfold milne_det4
+  unfold milne_det3
+  ring
+
++ milne_lefschetz_k2 (al be p : ℚ) (h : al * be = p) :
+    p ^ 2 + 1 - (al ^ 2 + be ^ 2) = p ^ 2 + 1 - ((al + be) ^ 2 - 2 * p)
+  have e : al ^ 2 + be ^ 2 = (al + be) ^ 2 - 2 * (al * be) := by ring
+  rw [e, h]
+
+-- Full 6x6 quadratic-order Gram determinant (Fable F5(a) fix!): det6(e1, e2, G_1, G_w, G_F, G_wF) = -Delta^2 p^2!
++ milne_order_gram6 (T N p : ℤ) :
+    milne_det6
+      0 1 1 N p (p * N)
+      1 0 1 1 1 1
+      1 1 0 (1 + N - T) (1 + p) (1 + p * N)
+      N 1 (1 + N - T) 0 (N + p) (N + p * N)
+      p 1 (1 + p) (N + p) 0 (p + p * N - p * T)
+      (p * N) 1 (1 + p * N) (N + p * N) (p + p * N - p * T) 0
+    = -((T ^ 2 - 4 * N) ^ 2 * p ^ 2)
+  unfold milne_det6
+  unfold milne_det5
+  unfold milne_det4
+  unfold milne_det3
+  ring
+
++ milne_sqrt_minus_d_gram6 (d p : ℤ) :
+    milne_det6
+      0 1 1 d p (p * d)
+      1 0 1 1 1 1
+      1 1 0 (1 + d) (1 + p) (1 + p * d)
+      d 1 (1 + d) 0 (d + p) (d + p * d)
+      p 1 (1 + p) (d + p) 0 (p + p * d)
+      (p * d) 1 (1 + p * d) (d + p * d) (p + p * d) 0
+    = -16 * d ^ 2 * p ^ 2
+  have h := milne_order_gram6 0 d p
+  have hrhs : -((0 ^ 2 - 4 * d) ^ 2 * p ^ 2) = -16 * d ^ 2 * p ^ 2 := by ring
+  have h1 : 1 + d - 0 = 1 + d := by ring
+  have h2 : p + p * d - p * 0 = p + p * d := by ring
+  rw [h1, h2, hrhs] at h
+  exact h
+
++ milne_supersingular_gram6 (p : ℤ) :
+    milne_det6
+      0 1 1 1 p p
+      1 0 1 1 1 1
+      1 1 0 2 (1 + p) (1 + p)
+      1 1 2 0 (1 + p) (1 + p)
+      p 1 (1 + p) (1 + p) 0 (2 * p)
+      p 1 (1 + p) (1 + p) (2 * p) 0
+    = -16 * p ^ 2
+  have h := milne_sqrt_minus_d_gram6 1 p
+  have h1 : p * 1 = p := by ring
+  have h2 : 1 + 1 = (2 : ℤ) := by ring
+  have h3 : p + p = 2 * p := by ring
+  have h4 : -16 * (1 : ℤ) ^ 2 * p ^ 2 = -16 * p ^ 2 := by ring
+  rw [h1, h2, h3, h4] at h
+  exact h
+
++ milne_order_gram_conductor (D f p : ℤ) :
+    -((f ^ 2 * D) ^ 2 * p ^ 2) = -(f ^ 4 * D ^ 2 * p ^ 2)
+  ring
+
++ milne_graph_correction (qv qw cross : ℤ) :
+    (qv + qw - cross) - qv - qw = -cross
+  ring
+
+-- Fable B01 p=5 arithmetic + SATORI-FIX-7 differential-inseparability check:
+-- F = -1 - 2*iota has Tr = -2, N = 5, a^2 - 4p = -16 != 0, and (-1 + 2*(-2)) % 5 = 0 (inseparable!) while (-1 + 2*2) % 5 != 0!
++ milne_b01_p5_check :
+    ((-2 : ℤ) ^ 2 - 4 * 5 = -16) ∧ ((-1 : ℤ) ^ 2 + (-2 : ℤ) ^ 2 = 5) ∧ (2 * (-1 : ℤ) = -2) ∧
+    ((-1 + 2 * (-2) : ℤ) % 5 = 0) ∧ ((-1 + 2 * 2 : ℤ) % 5 ≠ 0)
+  decide
+
++ milne_gram_nc_minus_4p2 : ¬ (-16 * (3 : ℤ) ^ 2 = -4 * 3 ^ 2)
+  omega
+
++ milne_gram_nc_unsquared_delta :
+    ¬ (∀ T N p : ℤ, -((T ^ 2 - 4 * N) ^ 2 * p ^ 2) = -((T ^ 2 - 4 * N) * p ^ 2))
+  intro h
+  have h1 := h 0 1 3
+  omega
+
+-- ============================================================================
+-- §5. Division-Free Radix Injectivity & Sharp Hilbert-Count Binomial Identity
+-- ============================================================================
+
++ milne_radix_step (N a b x y : ℕ) (ha : a < N) (hb : b < N) (heq : a + N * x = b + N * y) :
+    a = b ∧ x = y
+  by_cases hxy : x = y
+  · rw [hxy] at heq
+    omega
+  · exfalso
+    by_cases hlt : x < y
+    · have h1 : x + 1 ≤ y := by omega
+      have h2 : N * (x + 1) ≤ N * y := by nlinarith
+      have h3 : N * x + N ≤ N * y := by nlinarith
+      omega
+    · have h1 : y + 1 ≤ x := by omega
+      have h2 : N * (y + 1) ≤ N * x := by nlinarith
+      have h3 : N * y + N ≤ N * x := by nlinarith
+      omega
+
+-> milne_radix_encode (N : ℕ) : list ℕ → ℕ
+  | [] => 0
+  | a :: xs => a + N * milne_radix_encode N xs
+
+-> milne_radix_bound (N : ℕ) : list ℕ → Prop
+  | [] => True
+  | a :: xs => a < N ∧ milne_radix_bound N xs
+
+-> milne_list_len : list ℕ → ℕ
+  | [] => 0
+  | _ :: xs => milne_list_len xs + 1
+
++ milne_radix_encode_inj (N : ℕ) (xs : list ℕ) :
+    ∀ ys : list ℕ,
+      milne_list_len xs = milne_list_len ys →
+      milne_radix_bound N xs →
+      milne_radix_bound N ys →
+      milne_radix_encode N xs = milne_radix_encode N ys →
+      xs = ys
+  induction xs with ys0 hlen0 _ _ _ a xs ih ys hlen hbx hby henc
+  · induction ys0 with b ys' _
+    · rfl
+    · unfold milne_list_len at hlen0
+      omega
+  · induction ys with b ys' _
+    · unfold milne_list_len at hlen
+      omega
+    · unfold milne_list_len at hlen
+      unfold milne_radix_bound at hbx
+      unfold milne_radix_bound at hby
+      unfold milne_radix_encode at henc
+      have hstep := milne_radix_step N a b (milne_radix_encode N xs) (milne_radix_encode N ys') hbx.1 hby.1 henc
+      have htail := ih ys' (by omega) hbx.2 hby.2 hstep.2
+      rw [hstep.1, htail]
+
++ milne_radix_nc_base_b :
+    milne_radix_encode 3 [3, 0] = milne_radix_encode 3 [0, 1] ∧ ([3, 0] : list ℕ) ≠ [0, 1]
+  decide
+
+-- Sharp Hilbert-count recurrence H(r, b) = C(r + b, b) via pure 1-argument structural recursion
+-> milne_hilbert_step (f : ℕ → ℕ) : ℕ → ℕ
+  | 0 => 1
+  | b + 1 => f (b + 1) + milne_hilbert_step f b
+
+-> milne_hilbert : ℕ → ℕ → ℕ
+  | 0 => fun _ => 1
+  | r + 1 => milne_hilbert_step (milne_hilbert r)
+
+-> milne_binom : ℕ → ℕ → ℕ
+  | 0, 0 => 1
+  | 0, _ + 1 => 0
+  | n + 1, 0 => 1
+  | n + 1, k + 1 => milne_binom n k + milne_binom n (k + 1)
+
++ milne_hilbert_zero_left (b : ℕ) : milne_hilbert 0 b = 1
+  rfl
+
++ milne_hilbert_zero_right (r : ℕ) : milne_hilbert r 0 = 1
+  induction r with _ _
+  · rfl
+  · rfl
+
++ milne_binom_zero_right (n : ℕ) : milne_binom n 0 = 1
+  induction n with _ _
+  · rfl
+  · rfl
+
++ milne_binom_diag (b : ℕ) : milne_binom b b = 1
+  induction b with k ih
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    have hstep : milne_binom (k + 1) (k + 1) = milne_binom k k + milne_binom k (k + 1) := rfl
+    have hgt : ∀ m d : ℕ, milne_binom m (m + d + 1) = 0
+      intro m
+      induction m with d0 t iht d
+      · rfl
+      · rw [succ_eq_add_one.nat]
+        have hs : milne_binom (t + 1) (t + 1 + d + 1) = milne_binom t (t + d + 1) + milne_binom t (t + (d + 1) + 1)
+          have e1 : t + 1 + d + 1 = (t + d + 1) + 1 := by omega
+          have e2 : t + (d + 1) + 1 = t + d + 1 + 1 := by omega
+          rw [e1]
+          have hs0 : milne_binom (t + 1) ((t + d + 1) + 1) = milne_binom t (t + d + 1) + milne_binom t ((t + d + 1) + 1) := rfl
+          rw [hs0, ← e2]
+        rw [hs, iht d, iht (d + 1)]
+        ring
+    have hz := hgt k 0
+    have ek : k + 0 + 1 = k + 1 := by omega
+    rw [ek] at hz
+    rw [hstep, ih, hz]
+    ring
+
++ milne_hilbert_eq_binom (r : ℕ) : ∀ b : ℕ, milne_hilbert r b = milne_binom (r + b) b
+  induction r with b0 m ihr b
+  · have h0 : 0 + b0 = b0 := by omega
+    rw [h0, milne_hilbert_zero_left, milne_binom_diag]
+  · rw [succ_eq_add_one.nat]
+    induction b with k ihb
+    · have h0 : m + 1 + 0 = m + 1 := by omega
+      rw [h0, milne_hilbert_zero_right, milne_binom_zero_right]
+    · rw [succ_eq_add_one.nat]
+      have hH : milne_hilbert (m + 1) (k + 1) = milne_hilbert m (k + 1) + milne_hilbert (m + 1) k := rfl
+      have h1 := ihr (k + 1)
+      have e1 : m + 1 + (k + 1) = (m + (k + 1)) + 1 := by omega
+      have e2 : m + 1 + k = m + (k + 1) := by omega
+      rw [hH, h1, ihb, e1, e2]
+      have hB : milne_binom ((m + (k + 1)) + 1) (k + 1) = milne_binom (m + (k + 1)) k + milne_binom (m + (k + 1)) (k + 1) := rfl
+      rw [hB]
+      omega
+
+-- ============================================================================
+-- §6. Weak-Admissibility Algebra (Division-Free, F8)
+-- ============================================================================
+
++ milne_wa_sum (h1 h2 n1 n2 : ℚ) (a : h1 ≤ n1) (b : h2 ≤ n2) : h1 + h2 ≤ n1 + n2
+  linarith
+
++ milne_wa_quotient_bound (m a q n : ℚ) (h1 : n + q = m) (h2 : q ≤ 2 * m - a) : a - m ≤ n
+  linarith
+
++ milne_maximal_defect (x y z w a : ℚ) (hx : x = a) (hy : y = a) (hs : x + y ≤ z + w)
+    (hz : z ≤ a) (hw : w ≤ a) : z = a ∧ w = a
+  constructor <;> linarith
+
++ milne_wa_graph_ring (h x y a b : ℚ) :
+    a * (x - h) + (b - a) * (y - h) = a * x + (b - a) * y - b * h
+  ring
+
++ milne_wa_graph (h x y a b : ℚ) (h0 : 0 ≤ a * (x - h)) (h1 : 0 ≤ (b - a) * (y - h)) :
+    b * h ≤ a * x + (b - a) * y
+  have hr := milne_wa_graph_ring h x y a b
+  linarith
+
+-- SATORI-FIX-6: Primitive-hypothesis opposite-slope graph inequality (0 <= a <= b, h <= x, y)
++ milne_wa_graph_prim (h x y a b : ℚ) (ha : 0 ≤ a) (hab : a ≤ b) (hx : h ≤ x) (hy : h ≤ y) :
+    b * h ≤ a * x + (b - a) * y
+  have h0 : 0 ≤ a * (x - h) := by nlinarith
+  have h1 : 0 ≤ (b - a) * (y - h) := by nlinarith
+  exact milne_wa_graph h x y a b h0 h1
+
++ milne_wa_quotient_equal_subobject (hD nD hP nP hQ nQ : ℚ)
+    (hd : hD ≤ nD) (hp : hP = nP) (hadd : hD = hP + hQ) (nadd : nD = nP + nQ) :
+    hQ ≤ nQ
+  linarith
+
++ milne_wa_nc_unqualified_quotient :
+    ¬ (∀ hD nD hP nP : ℚ, hD ≤ nD → hP ≤ nP → hD - hP ≤ nD - nP)
+  intro h
+  have h1 := h 1 1 0 1 (by linarith) (by linarith)
+  linarith
+
+-- ============================================================================
+-- §7. Axiom-Free Polymorphic Transfer Theorem, List-Structured Variant,
+--     Non-Vacuous Arithmetic-Carrying Witness, & All 5 Necessity Countermodels
+-- ============================================================================
+
++ milne_rationality_transfer
+    (lp hodge weil_balanced span_of_weil_pullbacks : α → Prop)
+    (pullback_of : α → α → Prop)
+    (cm_class_of : α → α)
+    (weil_dichotomy : ∀ w, weil_balanced w → lp w)
+    (combination_preserves : ∀ c, span_of_weil_pullbacks c → (∀ w, weil_balanced w → lp w) → lp c)
+    (pullback_preserves : ∀ c k, pullback_of c k → lp k → lp c)
+    (cm_transport : ∀ g, hodge g → pullback_of g (cm_class_of g))
+    (cm_reduction : ∀ g, hodge g → span_of_weil_pullbacks (cm_class_of g))
+    (g : α) (hg : hodge g) : lp g
+  have k := combination_preserves (cm_class_of g) (cm_reduction g hg) weil_dichotomy
+  exact pullback_preserves g (cm_class_of g) (cm_transport g hg) k
+
+-- SATORI-FIX-5: Cleaner list-structured transfer faithfully mirroring Lemma 2.4 & Lemma 5.1 (gamma = sum f_i^* eta_i)!
+-- Each pair (k, w) in ps satisfies pullback_of k w ∧ weil_balanced w, so BOTH weil_dichotomy AND pullback_preserves fire!
+-> milne_all_pull_weil (pullback_of : α → α → Prop) (weil_balanced : α → Prop) : list (α × α) → Prop
+  | [] => True
+  | p :: ps => pullback_of (fst p) (snd p) ∧ weil_balanced (snd p) ∧ milne_all_pull_weil pullback_of weil_balanced ps
+
+-> milne_all_lp_fst (lp : α → Prop) : list (α × α) → Prop
+  | [] => True
+  | p :: ps => lp (fst p) ∧ milne_all_lp_fst lp ps
+
++ milne_list_pull_weil_to_lp (pullback_of : α → α → Prop) (weil_balanced lp : α → Prop)
+    (hwd : ∀ w, weil_balanced w → lp w)
+    (hpp : ∀ c k, pullback_of c k → lp k → lp c)
+    (ps : list (α × α)) :
+    milne_all_pull_weil pullback_of weil_balanced ps → milne_all_lp_fst lp ps
+  induction ps with _ p rest ih hw
+  · unfold milne_all_lp_fst
+    trivial
+  · unfold milne_all_pull_weil at hw
+    unfold milne_all_lp_fst
+    exact ⟨hpp (fst p) (snd p) hw.1 (hwd (snd p) hw.2.1), ih hw.2.2⟩
+
++ milne_rationality_transfer_list
+    (lp hodge weil_balanced : α → Prop)
+    (pullback_of : α → α → Prop)
+    (is_sum_of : α → list (α × α) → Prop)
+    (cm_class_of : α → α)
+    (weil_dichotomy : ∀ w, weil_balanced w → lp w)
+    (sum_preserves : ∀ c ps, is_sum_of c ps → milne_all_lp_fst lp ps → lp c)
+    (pullback_preserves : ∀ c k, pullback_of c k → lp k → lp c)
+    (cm_transport : ∀ g, hodge g → pullback_of g (cm_class_of g))
+    (cm_reduction : ∀ g, hodge g → ∃ ps, is_sum_of (cm_class_of g) ps ∧ milne_all_pull_weil pullback_of weil_balanced ps)
+    (g : α) (hg : hodge g) : lp g
+  obtain ⟨ps, hsum, hpw⟩ := cm_reduction g hg
+  have hlp_ps := milne_list_pull_weil_to_lp pullback_of weil_balanced lp weil_dichotomy pullback_preserves ps hpw
+  have hk := sum_preserves (cm_class_of g) ps hsum hlp_ps
+  exact pullback_preserves g (cm_class_of g) (cm_transport g hg) hk
+
+-- SATORI-FIX-5: Parametric witness genuinely transporting ANY proposition Q through all 5 hypotheses (no elaborator stripping)!
+-> milne_wit_lp_q (Q : Prop) (c : ℕ) : Prop := (c = 0 ∨ c = 1 ∨ c = 2) ∧ Q
+
++ milne_transfer_witness_param (Q : Prop) (hq : Q) : milne_wit_lp_q Q 0
+  have h_wd : ∀ w : ℕ, w = 2 → milne_wit_lp_q Q w
+    intro w hw
+    unfold milne_wit_lp_q
+    constructor
+    · right; right; exact hw
+    · exact hq
+  have h_cp : ∀ c : ℕ, c = 1 → (∀ w : ℕ, w = 2 → milne_wit_lp_q Q w) → milne_wit_lp_q Q c
+    intro c hc hwall
+    have h2 := hwall 2 rfl
+    unfold milne_wit_lp_q at h2
+    unfold milne_wit_lp_q
+    constructor
+    · right; left; exact hc
+    · exact h2
+  have h_pp : ∀ c k : ℕ, (c = 0 ∧ k = 1) → milne_wit_lp_q Q k → milne_wit_lp_q Q c
+    intro c _ hck hk
+    unfold milne_wit_lp_q at hk
+    unfold milne_wit_lp_q
+    constructor
+    · left; exact hck.1
+    · exact hk.2
+  have h_tr : ∀ g : ℕ, g = 0 → (g = 0 ∧ (1 : ℕ) = 1)
+    intro g hg
+    exact ⟨hg, rfl⟩
+  have h_rd : ∀ g : ℕ, g = 0 → (1 : ℕ) = 1
+    intro _ _
+    rfl
+  exact milne_rationality_transfer (milne_wit_lp_q Q) (fun g => g = 0) (fun w => w = 2) (fun c => c = 1) (fun c k => c = 0 ∧ k = 1) (fun _ => 1) h_wd h_cp h_pp h_tr h_rd 0 rfl
+
++ milne_transfer_witness_nonvacuous : milne_wit_lp_q ((-4 : ℤ) ^ 2 = 16) 0
+  exact milne_transfer_witness_param ((-4 : ℤ) ^ 2 = 16) (by decide)
+
+-- All 5 individual necessity countermodels for milne_rationality_transfer_list (SATORI-FIX-5)!
+-- Universe: 0 = Hodge, 1 = CM, 2 = inner pullback of Weil, 3 = Weil.
++ milne_list_nc_omit_weil_dichotomy :
+    (∀ c : ℕ, ∀ ps : list (ℕ × ℕ), (c = 1 ∧ ps = [(2, 3)]) → milne_all_lp_fst (fun _ => False) ps → False) ∧
+    (∀ c k : ℕ, ((c = 0 ∧ k = 1) ∨ (c = 2 ∧ k = 3)) → False → False) ∧
+    (∀ g : ℕ, g = 0 → ((g = 0 ∧ (1 : ℕ) = 1) ∨ (g = 2 ∧ (1 : ℕ) = 3))) ∧
+    (∀ g : ℕ, g = 0 → ∃ ps : list (ℕ × ℕ), ((1 : ℕ) = 1 ∧ ps = [(2, 3)]) ∧ milne_all_pull_weil (fun c k => (c = 0 ∧ k = 1) ∨ (c = 2 ∧ k = 3)) (fun w => w = 3) ps) ∧
+    ¬ False
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro _ _ hcp hlp
+    rw [hcp.2] at hlp
+    unfold milne_all_lp_fst at hlp
+    exact hlp
+  · intro _ _ _ hk; exact hk
+  · intro g hg; left; exact ⟨hg, rfl⟩
+  · intro _ _
+    use [(2, 3)]
+  · intro h; exact h
+
++ milne_list_nc_omit_sum_preserves :
+    (∀ w : ℕ, w = 3 → (w = 2 ∨ w = 3)) ∧
+    (∀ c k : ℕ, ((c = 0 ∧ k = 1) ∨ (c = 2 ∧ k = 3)) → (k = 2 ∨ k = 3) → (c = 2 ∨ c = 3)) ∧
+    (∀ g : ℕ, g = 0 → ((g = 0 ∧ (1 : ℕ) = 1) ∨ (g = 2 ∧ (1 : ℕ) = 3))) ∧
+    (∀ g : ℕ, g = 0 → ∃ ps : list (ℕ × ℕ), ((1 : ℕ) = 1 ∧ ps = [(2, 3)]) ∧ milne_all_pull_weil (fun c k => (c = 0 ∧ k = 1) ∨ (c = 2 ∧ k = 3)) (fun w => w = 3) ps) ∧
+    ¬ ((0 : ℕ) = 2 ∨ (0 : ℕ) = 3)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro _ hw; right; exact hw
+  · intro _ _ hck hk; omega
+  · intro g hg; left; exact ⟨hg, rfl⟩
+  · intro _ _; use [(2, 3)]
+  · omega
+
++ milne_list_nc_omit_pullback :
+    (∀ w : ℕ, w = 3 → (w = 1 ∨ w = 2 ∨ w = 3)) ∧
+    (∀ c : ℕ, ∀ ps : list (ℕ × ℕ), (c = 1 ∧ ps = [(2, 3)]) → milne_all_lp_fst (fun x => x = 1 ∨ x = 2 ∨ x = 3) ps → (c = 1 ∨ c = 2 ∨ c = 3)) ∧
+    (∀ g : ℕ, g = 0 → ((g = 0 ∧ (1 : ℕ) = 1) ∨ (g = 2 ∧ (1 : ℕ) = 3))) ∧
+    (∀ g : ℕ, g = 0 → ∃ ps : list (ℕ × ℕ), ((1 : ℕ) = 1 ∧ ps = [(2, 3)]) ∧ milne_all_pull_weil (fun c k => (c = 0 ∧ k = 1) ∨ (c = 2 ∧ k = 3)) (fun w => w = 3) ps) ∧
+    ¬ ((0 : ℕ) = 1 ∨ (0 : ℕ) = 2 ∨ (0 : ℕ) = 3)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro _ hw; right; right; exact hw
+  · intro _ _ hcp _; left; exact hcp.1
+  · intro g hg; left; exact ⟨hg, rfl⟩
+  · intro _ _; use [(2, 3)]
+  · omega
+
++ milne_list_nc_omit_cm_transport :
+    (∀ w : ℕ, w = 3 → (w = 1 ∨ w = 2 ∨ w = 3)) ∧
+    (∀ c : ℕ, ∀ ps : list (ℕ × ℕ), (c = 1 ∧ ps = [(2, 3)]) → milne_all_lp_fst (fun x => x = 1 ∨ x = 2 ∨ x = 3) ps → (c = 1 ∨ c = 2 ∨ c = 3)) ∧
+    (∀ c k : ℕ, (c = 2 ∧ k = 3) → (k = 1 ∨ k = 2 ∨ k = 3) → (c = 1 ∨ c = 2 ∨ c = 3)) ∧
+    (∀ g : ℕ, g = 0 → ∃ ps : list (ℕ × ℕ), ((1 : ℕ) = 1 ∧ ps = [(2, 3)]) ∧ milne_all_pull_weil (fun c k => c = 2 ∧ k = 3) (fun w => w = 3) ps) ∧
+    ¬ ((0 : ℕ) = 1 ∨ (0 : ℕ) = 2 ∨ (0 : ℕ) = 3)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro _ hw; right; right; exact hw
+  · intro _ _ hcp _; left; exact hcp.1
+  · intro _ _ hck _; right; left; exact hck.1
+  · intro _ _; use [(2, 3)]
+  · omega
+
++ milne_list_nc_omit_cm_reduction :
+    (∀ w : ℕ, w = 3 → (w = 2 ∨ w = 3)) ∧
+    (∀ c : ℕ, ∀ ps : list (ℕ × ℕ), False → milne_all_lp_fst (fun x => x = 2 ∨ x = 3) ps → (c = 2 ∨ c = 3)) ∧
+    (∀ c k : ℕ, ((c = 0 ∧ k = 1) ∨ (c = 2 ∧ k = 3)) → (k = 2 ∨ k = 3) → (c = 2 ∨ c = 3)) ∧
+    (∀ g : ℕ, g = 0 → ((g = 0 ∧ (1 : ℕ) = 1) ∨ (g = 2 ∧ (1 : ℕ) = 3))) ∧
+    ¬ ((0 : ℕ) = 2 ∨ (0 : ℕ) = 3)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro _ hw; right; exact hw
+  · intro _ _ hf _; exfalso; exact hf
+  · intro _ _ hck hk; omega
+  · intro g hg; left; exact ⟨hg, rfl⟩
+  · omega
+
+-- All 5 individual necessity countermodels (each proves 4 retained hypotheses hold while lp 0 is False!):
++ milne_transfer_nc_omit_weil_dichotomy :
+    (∀ c : ℕ, c = 1 → (∀ w : ℕ, w = 2 → False) → False) ∧
+    (∀ c k : ℕ, (c = 0 ∧ k = 1) → False → False) ∧
+    (∀ g : ℕ, g = 0 → (g = 0 ∧ (1 : ℕ) = 1)) ∧
+    (∀ g : ℕ, g = 0 → (1 : ℕ) = 1) ∧
+    ¬ False
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro _ _ hw; exact hw 2 rfl
+  · intro _ _ _ hk; exact hk
+  · intro g hg; exact ⟨hg, rfl⟩
+  · intro _ _; rfl
+  · intro h; exact h
+
++ milne_transfer_nc_omit_combination :
+    (∀ w : ℕ, w = 2 → w = 2) ∧
+    (∀ c k : ℕ, (c = 0 ∧ k = 1) → k = 2 → c = 2) ∧
+    (∀ g : ℕ, g = 0 → (g = 0 ∧ (1 : ℕ) = 1)) ∧
+    (∀ g : ℕ, g = 0 → (1 : ℕ) = 1) ∧
+    ¬ ((0 : ℕ) = 2)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro _ hw; exact hw
+  · intro _ _ hck hk; omega
+  · intro g hg; exact ⟨hg, rfl⟩
+  · intro _ _; rfl
+  · omega
+
++ milne_transfer_nc_omit_pullback :
+    (∀ w : ℕ, w = 2 → (w = 1 ∨ w = 2)) ∧
+    (∀ c : ℕ, c = 1 → (∀ w : ℕ, w = 2 → (w = 1 ∨ w = 2)) → (c = 1 ∨ c = 2)) ∧
+    (∀ g : ℕ, g = 0 → (g = 0 ∧ (1 : ℕ) = 1)) ∧
+    (∀ g : ℕ, g = 0 → (1 : ℕ) = 1) ∧
+    ¬ ((0 : ℕ) = 1 ∨ (0 : ℕ) = 2)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro _ hw; right; exact hw
+  · intro _ hc _; left; exact hc
+  · intro g hg; exact ⟨hg, rfl⟩
+  · intro _ _; rfl
+  · omega
+
++ milne_transfer_nc_omit_cm_transport :
+    (∀ w : ℕ, w = 2 → (w = 1 ∨ w = 2)) ∧
+    (∀ c : ℕ, c = 1 → (∀ w : ℕ, w = 2 → (w = 1 ∨ w = 2)) → (c = 1 ∨ c = 2)) ∧
+    (∀ c k : ℕ, False → (k = 1 ∨ k = 2) → (c = 1 ∨ c = 2)) ∧
+    (∀ g : ℕ, g = 0 → (1 : ℕ) = 1) ∧
+    ¬ ((0 : ℕ) = 1 ∨ (0 : ℕ) = 2)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro _ hw; right; exact hw
+  · intro _ hc _; left; exact hc
+  · intro _ _ hf _; exfalso; exact hf
+  · intro _ _; rfl
+  · omega
+
++ milne_transfer_nc_omit_cm_reduction :
+    (∀ w : ℕ, w = 2 → w = 2) ∧
+    (∀ c : ℕ, False → (∀ w : ℕ, w = 2 → w = 2) → c = 2) ∧
+    (∀ c k : ℕ, (c = 0 ∧ k = 1) → k = 2 → c = 2) ∧
+    (∀ g : ℕ, g = 0 → (g = 0 ∧ (1 : ℕ) = 1)) ∧
+    ¬ ((0 : ℕ) = 2)
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro _ hw; exact hw
+  · intro _ hf _; exfalso; exact hf
+  · intro _ _ hck hk; omega
+  · intro g hg; exact ⟨hg, rfl⟩
+  · omega

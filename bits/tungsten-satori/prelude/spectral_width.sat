@@ -1,0 +1,642 @@
+-- Spectral scalar curvature (-gamma * Delta + Scal) and codimension-two Urysohn width algebra:
+-- weighted ground states, torus stabilization, dim-3 & dim-n square completions, conformal index,
+-- seam convexity, Mobius dimension descent, Riccati & Euler pole-reserve identities, Pythagorean
+-- mu-bubble coupling, closed-form 1D HJI Bellman reduction, sharp Case-2 collar combinations, and
+-- sharp negative controls.
+-- Staged for `bits/tungsten-satori/prelude/spectral_width.sat` (Family 336 Round 1, 2026-12-16).
+-- Zero imports, zero opaque predicates, zero custom axioms, 100% division-free proofs over Q.
+-- All 47 theorems are prefixed `spectral_width.`.
+
+-- ---------------------------------------------------------------- 1. Ground state & stabilization (3) ----
+
+-- 1. Divided-log identity after substituting W = -(g/2) log v (a = Delta v / v, b = |grad v|^2 / v^2).
++ spectral_width.weighted_log_cancel (R g a b : ℚ) :
+    R - g * (a - b) - g * b = R - g * a := by ring
+
+-- 2. Finite-torus stabilization identity for general gamma under 2 * N * p = g.
++ spectral_width.stabilization_general_gamma (R g a b nn p : ℚ) (h : 2 * nn * p = g) :
+    4 * (R - 2 * nn * (p * a + p * (p - 1) * b) - nn * (nn - 1) * (p * p) * b)
+      = 4 * R - 4 * g * a + (4 * g - g * g - 2 * g * p) * b
+  have e1 : 4 * (R - 2 * nn * (p * a + p * (p - 1) * b) - nn * (nn - 1) * (p * p) * b)
+      = 4 * R - 4 * (2 * nn * p) * a + (4 * (2 * nn * p) - (2 * nn * p) * (2 * nn * p) - 2 * (2 * nn * p) * p) * b := by ring
+  rw [h] at e1
+  exact e1
+
+-- 3. Supercritical finite-torus stabilization sign loss for g > 4, p >= 0.
++ spectral_width.stabilization_supercritical_loss (g p : ℚ) (hg : 4 < g) (hp : 0 ≤ p) :
+    4 * g - g * g - 2 * g * p < 0
+  have h1 : 0 < g * (g - 4) := mul_pos.rat g (g - 4) (by linarith) (by linarith)
+  have h2 : 0 ≤ 2 * g * p := mul_nonneg.rat (2 * g) p (by linarith) hp
+  have e : 4 * g - g * g - 2 * g * p = 0 - g * (g - 4) - 2 * g * p := by ring
+  linarith
+
+-- ---------------------------------------------------------------- 2. Tangential & normal square completions (6) ----
+
+-- 4. Tangential gradient square completion (sharp at g = 8).
++ spectral_width.tangent_square (g x y : ℚ) :
+    16 * (x + y) * (x + y) - 8 * g * x * y
+      = (4 * y + (4 - g) * x) * (4 * y + (4 - g) * x) + g * (8 - g) * x * x := by ring
+
+-- 5. Dimension-3 normal pressure-weight square completion (sharp at g = 6).
++ spectral_width.normal_square_dim3 (g mu z : ℚ) :
+    (8 - g) * (3 * g * mu * mu + 2 * g * mu * z + (8 - g) * z * z)
+      = ((8 - g) * z + g * mu) * ((8 - g) * z + g * mu) + 4 * g * (6 - g) * mu * mu := by ring
+
+-- 6. Dimension-n normal pressure-weight square completion (m = n - 1, N = 4n - mg, B = 4m - (m - 1)g).
++ spectral_width.normal_square_dimn (n m g nn bb mu z : ℚ)
+    (hm : m = n - 1) (hN : nn = 4 * n - m * g) (hB : bb = 4 * m - (m - 1) * g) :
+    bb * (n * g * mu * mu + 2 * g * mu * z + bb * z * z)
+      = (bb * z + g * mu) * (bb * z + g * mu) + m * g * nn * mu * mu
+  rw [hN, hB, hm]
+  ring
+
+-- 7. Core determinant identity n * B - g = m * N.
++ spectral_width.normal_det_dimn (n m g nn bb : ℚ)
+    (hm : m = n - 1) (hN : nn = 4 * n - m * g) (hB : bb = 4 * m - (m - 1) * g) :
+    n * bb - g = m * nn
+  rw [hN, hB, hm]
+  ring
+
+-- 8. Positivity of normal denominator B in the subcritical range (n >= 3, g >= 0, N > 0).
++ spectral_width.subcritical_den_positive (n m g nn bb : ℚ)
+    (hn : 3 ≤ n) (hg : 0 ≤ g) (hNp : 0 < nn)
+    (hm : m = n - 1) (hN : nn = 4 * n - m * g) (hB : bb = 4 * m - (m - 1) * g) :
+    0 < bb
+  have hdet : n * bb - g = m * nn := spectral_width.normal_det_dimn n m g nn bb hm hN hB
+  have hmn : 0 < m * nn := mul_pos.rat m nn (by linarith) hNp
+  have hnb : 0 < n * bb := by linarith
+  by_contra hle
+  have hnb0 : 0 ≤ n * (0 - bb) := mul_nonneg.rat n (0 - bb) (by linarith) (by linarith)
+  have e : n * (0 - bb) = 0 - n * bb := by ring
+  linarith
+
+-- 9. Critical null direction (N = 0, B*z + g*mu = 0 kills B * Q_norm).
++ spectral_width.normal_null_direction (n m g nn bb mu z : ℚ)
+    (hm : m = n - 1) (hN : nn = 4 * n - m * g) (hB : bb = 4 * m - (m - 1) * g)
+    (hN0 : nn = 0) (hnull : bb * z + g * mu = 0) :
+    bb * (n * g * mu * mu + 2 * g * mu * z + bb * z * z) = 0
+  have hsq := spectral_width.normal_square_dimn n m g nn bb mu z hm hN hB
+  rw [hN0, hnull] at hsq
+  linarith
+
+-- ---------------------------------------------------------------- 3. Conformal index algebra (3) ----
+
+-- 10. Conformal index square completion (d = 6 - g, X = psi', Y = U' * psi).
++ spectral_width.index_square (g d x y : ℚ) (hd : d = 6 - g) :
+    8 * d * x * x - 8 * d * x * y - d * d * y * y
+      = 8 * (8 - g) * x * x - (d * y + 4 * x) * (d * y + 4 * x)
+  rw [hd]
+  ring
+
+-- 11. Conformal index extremizer jet cancellation (4*d*U'' - d^2*(U')^2 = 16*q^2).
++ spectral_width.index_extremizer_cancel (d u1 u2 q t : ℚ)
+    (h1 : d * u1 = 0 - 4 * q * t) (h2 : d * u2 = 4 * q * q * (1 + t * t)) :
+    4 * d * u2 - d * d * u1 * u1 = 16 * q * q
+  have e : 4 * d * u2 - d * d * u1 * u1 = 4 * (d * u2) - (d * u1) * (d * u1) := by ring
+  rw [h1, h2] at e
+  have e2 : 4 * (4 * q * q * (1 + t * t)) - (0 - 4 * q * t) * (0 - 4 * q * t) = 16 * q * q := by ring
+  linarith
+
+-- 12. Normalized band length scale (6 - g) * D^2 = 2 * (8 - g) * P^2.
++ spectral_width.length_band_scale (g k dd pp : ℚ)
+    (h1 : k * dd * dd = 4 * pp * pp) (h2 : (8 - g) * k = 2 * (6 - g)) :
+    (6 - g) * dd * dd = 2 * (8 - g) * pp * pp
+  have e : 2 * ((6 - g) * dd * dd - 2 * (8 - g) * pp * pp)
+      = ((2 * (6 - g) - (8 - g) * k) * dd * dd) + (8 - g) * (k * dd * dd - 4 * pp * pp) := by ring
+  rw [h1, h2] at e
+  linarith
+
+-- ---------------------------------------------------------------- 4. Seam convexity (3) ----
+
+-- 13. Seam normal expansion (Z = |A_0|^2, H = mean curvature, s = m').
++ spectral_width.seam_normal_expand (g hh zz s : ℚ) :
+    (0 - 2) * g * zz - g * hh * hh - 2 * g * hh * hh + 4 * g * hh * (hh - s) - 8 * (hh - s) * (hh - s)
+      = (0 - 2) * g * zz - (8 - g) * hh * hh + 4 * (4 - g) * hh * s - 8 * s * s := by ring
+
+-- 14. Exact quadratic convexity defect for midpoint/convex combinations.
++ spectral_width.seam_convex_defect (t x y : ℚ) :
+    (1 - t) * x * x + t * y * y - ((1 - t) * x + t * y) * ((1 - t) * x + t * y)
+      = t * (1 - t) * (x - y) * (x - y) := by ring
+
+-- 15. Evenness of the seam quadratic form.
++ spectral_width.seam_even (g x y : ℚ) :
+    2 * g * (0 - x) * (0 - x) + (8 - g) * (0 - y) * (0 - y)
+      = 2 * g * x * x + (8 - g) * y * y := by ring
+
+-- ---------------------------------------------------------------- 5. Mobius dimension descent (5) ----
+
+-- 16. Unique tangent fixed point at g = 4 for Phi(g) = 16 / (8 - g).
++ spectral_width.descent_tangent_fixed_point (g g' : ℚ) (h : g' * (8 - g) = 16) :
+    (g' - g) * (8 - g) = (g - 4) * (g - 4)
+  have e : (g' - g) * (8 - g) - (g - 4) * (g - 4) = g' * (8 - g) - 16 := by ring
+  rw [h] at e
+  linarith
+
+-- 17. Exact Mobius shift u -> u - 1 where u = 4 / (g - 4) (8 - g != 0 derived from h2).
++ spectral_width.descent_shift (u g g' : ℚ) (h1 : u * (g - 4) = 4) (h2 : g' * (8 - g) = 16) :
+    (u - 1) * (g' - 4) = 4
+  have e : (8 - g) * ((u - 1) * (g' - 4) - 4)
+      = 4 * (u * (g - 4) - 4) + (u - 1) * (g' * (8 - g) - 16) := by ring
+  rw [h1, h2] at e
+  have hne : ¬ (8 - g = 0)
+    intro hz
+    rw [hz] at h2
+    linarith
+  have hmul : (8 - g) * ((u - 1) * (g' - 4) - 4) = 0 := by linarith
+  by_contra hc
+  by_cases h1p : 0 < 8 - g
+  · by_cases h2p : 0 < (u - 1) * (g' - 4) - 4
+    · have hp := mul_pos.rat (8 - g) ((u - 1) * (g' - 4) - 4) h1p h2p
+      linarith
+    · have hp := mul_pos.rat (8 - g) (0 - ((u - 1) * (g' - 4) - 4)) h1p (by linarith)
+      have eqp : (8 - g) * (0 - ((u - 1) * (g' - 4) - 4)) = 0 - (8 - g) * ((u - 1) * (g' - 4) - 4) := by ring
+      linarith
+  · by_cases h2p : 0 < (u - 1) * (g' - 4) - 4
+    · have hp := mul_pos.rat (0 - (8 - g)) ((u - 1) * (g' - 4) - 4) (by linarith) h2p
+      have eqp : (0 - (8 - g)) * ((u - 1) * (g' - 4) - 4) = 0 - (8 - g) * ((u - 1) * (g' - 4) - 4) := by ring
+      linarith
+    · have hp := mul_pos.rat (0 - (8 - g)) (0 - ((u - 1) * (g' - 4) - 4)) (by linarith) (by linarith)
+      have eqp : (0 - (8 - g)) * (0 - ((u - 1) * (g' - 4) - 4)) = (8 - g) * ((u - 1) * (g' - 4) - 4) := by ring
+      linarith
+
+-- 18. Critical wall descent: gamma_*(n) = 4n/(n-1) descends exactly to gamma_*(n-1).
++ spectral_width.critical_wall_descent (n g g' : ℚ) (h1 : (n - 1) * g = 4 * n) (h2 : (8 - g) * g' = 16) :
+    (n - 2) * g' = 4 * (n - 1)
+  have e : 4 * ((n - 2) * g' - 4 * (n - 1))
+      = g' * ((n - 1) * g - 4 * n) + (n - 1) * ((8 - g) * g' - 16) := by ring
+  rw [h1, h2] at e
+  linarith
+
+-- 19. Pointwise iterate step: 4j/(j+1) ascends to 4(j+1)/(j+2) under Phi (no unused j >= 0).
++ spectral_width.pointwise_iterate_step (j g g' : ℚ) (h1 : (j + 1) * g = 4 * j) (h2 : (8 - g) * g' = 16) :
+    (j + 2) * g' = 4 * (j + 1)
+  have e : 4 * ((j + 2) * g' - 4 * (j + 1))
+      = g' * ((j + 1) * g - 4 * j) + (j + 1) * ((8 - g) * g' - 16) := by ring
+  rw [h1, h2] at e
+  linarith
+
+-- 20. Strict subcritical gap propagation across dimension descent.
++ spectral_width.strict_subcritical_preserved (n g g' nn : ℚ)
+    (h1 : nn = 4 * n - (n - 1) * g) (h2 : g' * (8 - g) = 16) :
+    (8 - g) * (4 * (n - 1) - (n - 2) * g') = 4 * nn
+  have e : (8 - g) * (4 * (n - 1) - (n - 2) * g') - 4 * (4 * n - (n - 1) * g)
+      = (0 - (n - 2)) * (g' * (8 - g) - 16) := by ring
+  rw [h1]
+  rw [h2] at e
+  linarith
+
+-- ---------------------------------------------------------------- 6. Riccati & variable-reserve algebra (4) ----
+
+-- 21. Exact cotangent Riccati cancellation.
++ spectral_width.cot_riccati_cancel (b k hh r w x : ℚ) (h1 : k * hh * hh = b) (h2 : 2 * r * w * hh = b) :
+    b + k * (hh * x) * (hh * x) - 2 * r * w * hh * (1 + x * x) = 0
+  have e : b + k * (hh * x) * (hh * x) - 2 * r * w * hh * (1 + x * x)
+      = b + (k * hh * hh) * (x * x) - (2 * r * w * hh) * (1 + x * x) := by ring
+  rw [e, h1, h2]
+  ring
+
+-- 22. Riccati width constraint 4 * r^2 * w^2 = k * b (with explicit H != 0).
++ spectral_width.riccati_width_constraint (b k hh r w : ℚ)
+    (hH : ¬ hh = 0) (h1 : k * hh * hh = b) (h2 : 2 * r * w * hh = b) :
+    4 * r * r * w * w = k * b
+  have e : (hh * hh) * (4 * r * r * w * w - k * b)
+      = (2 * r * w * hh + b) * (2 * r * w * hh - b) + b * (b - k * hh * hh) := by ring
+  rw [h1, h2] at e
+  have hhh : 0 < hh * hh
+    by_cases hhp : 0 < hh
+    · exact mul_pos.rat hh hh hhp hhp
+    · have hp := mul_pos.rat (0 - hh) (0 - hh) (by linarith) (by linarith)
+      have eqp : (0 - hh) * (0 - hh) = hh * hh := by ring
+      linarith
+  by_contra hne
+  by_cases hdp : 0 < 4 * r * r * w * w - k * b
+  · have hp := mul_pos.rat (hh * hh) (4 * r * r * w * w - k * b) hhh hdp
+    linarith
+  · have hp := mul_pos.rat (hh * hh) (0 - (4 * r * r * w * w - k * b)) hhh (by linarith)
+    have eqp : (hh * hh) * (0 - (4 * r * r * w * w - k * b)) = 0 - (hh * hh) * (4 * r * r * w * w - k * b) := by ring
+    linarith
+
+-- 23. Factor-two oscillator phase comparison algebraic core.
++ spectral_width.reserve_phase_half_speed (cc ss : ℚ) (hsum : cc + ss = 1) (hc : 0 ≤ cc) :
+    1 ≤ 2 * cc + ss := by linarith
+
+-- 24. Derivative root transition at 4 * S = 3 for Astra's variable-reserve step profile.
++ spectral_width.reserve_phase_derivative_root (ss : ℚ) :
+    3 * (2 * (3 - 2 * ss) - 3) = 3 * (3 - 4 * ss) := by ring
+
+-- ---------------------------------------------------------------- 7. Endpoint & warped-band cancellations (4) ----
+
+-- 25. Exact Gaussian critical counterexample cancellation (-gamma_* Delta + Scal) v / v = 4a.
++ spectral_width.gaussian_counterexample_cancel (n m g a r : ℚ)
+    (hm : m = n - 1) (hcrit : m * g = 4 * n) :
+    (0 - 4) * m * a - 4 * n * m * a * a * r * r - g * ((0 - m) * a - m * m * a * a * r * r) = 4 * a
+  have e : (0 - 4) * m * a - 4 * n * m * a * a * r * r - g * ((0 - m) * a - m * m * a * a * r * r)
+      = (m * g - 4 * m) * a + m * (m * g - 4 * n) * a * a * r * r := by ring
+  rw [e, hcrit, hm]
+  ring
+
+-- 26. General-gamma Gaussian warped metric operator evaluation.
++ spectral_width.gaussian_general_gamma (n m g a r : ℚ) :
+    (0 - 4) * m * a - 4 * n * m * a * a * r * r - g * ((0 - m) * a - m * m * a * a * r * r)
+      = m * (g - 4) * a + m * (m * g - 4 * n) * a * a * r * r := by ring
+
+-- 27. Warped cosine-band tan^2 cancellation identity.
++ spectral_width.band_cosine_tan_cancel (n m g nn b : ℚ)
+    (hN : nn = 4 * n - m * g) (hb : nn * b = 2 * (g - 4)) :
+    2 * m * (g - 4) * b - m * nn * b * b = 0
+  have e : 2 * m * (g - 4) * b - m * nn * b * b = m * b * (2 * (g - 4) - nn * b) := by ring
+  rw [hb] at e
+  linarith
+
+-- 28. Optimal cosine-band scale identity g * N + m * (g - 4)^2 = 4 * B.
++ spectral_width.band_optimal_scale (n m g nn bb : ℚ)
+    (hm : m = n - 1) (hN : nn = 4 * n - m * g) (hB : bb = 4 * m - (m - 1) * g) :
+    g * nn + m * (g - 4) * (g - 4) = 4 * bb
+  rw [hN, hB, hm]
+  ring
+
+-- ---------------------------------------------------------------- 8. Critical interpolation (2) ----
+
+-- 29. Convex interpolation decomposition for critical-threshold scalar-lower-bound repair.
++ spectral_width.critical_interpolation_form (ee ss d : ℚ) :
+    6 * ((6 - d) * ee + ss) = (6 - d) * (6 * ee + ss) + d * ss := by ring
+
+-- 30. Critical-threshold lower bound under 0 <= d <= 6 (no unused N_0 >= 0 hypothesis).
++ spectral_width.critical_lower_bound (ee ss d lam kk n0 : ℚ)
+    (hd0 : 0 ≤ d) (hd6 : d ≤ 6)
+    (h1 : lam * n0 ≤ 6 * ee + ss) (h2 : (0 - kk) * n0 ≤ ss) :
+    (6 * lam - d * (lam + kk)) * n0 ≤ 6 * ((6 - d) * ee + ss)
+  have p1 : 0 ≤ (6 - d) * (6 * ee + ss - lam * n0) := mul_nonneg.rat (6 - d) (6 * ee + ss - lam * n0) (by linarith) (by linarith)
+  have p2 : 0 ≤ d * (ss + kk * n0) := mul_nonneg.rat d (ss + kk * n0) hd0 (by linarith)
+  have e : 6 * ((6 - d) * ee + ss) - (6 * lam - d * (lam + kk)) * n0
+      = (6 - d) * (6 * ee + ss - lam * n0) + d * (ss + kk * n0) := by ring
+  linarith
+
+-- ---------------------------------------------------------------- 9. Sharp negative controls (7) ----
+
+-- 31. Tangential coefficient tightness at g = 4, x = 1, y = 0: exact residual is 16*1^2 = 16 (normalized 1).
++ spectral_width.ctrl_tangent_tight :
+    16 * ((1 : ℚ) + 0) * (1 + 0) - 8 * 4 * 1 * 0 = 16 ∧
+    (4 * (0 : ℚ) + (4 - 4) * 1) * (4 * 0 + (4 - 4) * 1) + 4 * (8 - 4) * 1 * 1 = 16 := by norm_num
+
+-- 32. Normal pressure coercivity vanishes at critical dim-3 endpoint (g = 6, mu = 1, z = -3).
++ spectral_width.ctrl_normal_endpoint_zero :
+    3 * (6 : ℚ) * 1 * 1 + 2 * 6 * 1 * (0 - 3) + (8 - 6) * (0 - 3) * (0 - 3) = 0 := by norm_num
+
+-- 33. Normal quadratic form turns strictly negative above critical endpoint (g = 7, mu = 1, z = -7).
++ spectral_width.ctrl_normal_supercritical_neg :
+    3 * (7 : ℚ) * 1 * 1 + 2 * 7 * 1 * (0 - 7) + (8 - 7) * (0 - 7) * (0 - 7) = 0 - 28 ∧
+    (0 - 28 : ℚ) < 0 := by norm_num
+
+-- 34. Seam trace form fails positive-definiteness beyond g = 8 (at g = 9, 8 - g = -1 < 0).
++ spectral_width.ctrl_seam_beyond_eight :
+    (8 : ℚ) - 9 = 0 - 1 ∧ (8 : ℚ) - 9 < 0 := by norm_num
+
+-- 35. Mobius descent does not fix noncritical g = 5 (g' = 16/3 != 5).
++ spectral_width.ctrl_descent_nonfixed :
+    (16 / 3 : ℚ) * (8 - 5) = 16 ∧ ¬ ((16 / 3 : ℚ) = 5) := by norm_num
+
+-- 36. Gaussian ansatz fails constant spectral floor below critical wall (n = 3, g = 5, a = 1: 2 - 4r^2).
++ spectral_width.ctrl_gaussian_subcritical_nonconst (r : ℚ) :
+    (0 - 4) * (2 : ℚ) * 1 - 4 * 3 * 2 * 1 * 1 * r * r - 5 * ((0 - 2) * 1 - 2 * 2 * 1 * 1 * r * r)
+      = 2 - 4 * r * r := by ring
+
+-- 37. Squared-constant axiom sign regression: (-500)^2 * 1 = 500^2 yet -500 < 0.
++ spectral_width.ctrl_axiom_sign_regression :
+    (0 - (500 : ℚ)) * (0 - 500) * 1 = 500 * 500 ∧ (0 - (500 : ℚ)) < 0 := by norm_num
+
+-- ---------------------------------------------------------------- 10. Fable Lever 1 identities (2) ----
+
+-- 38. Pole-reserve identity for u = a / t (P stands for pi).
++ spectral_width.pole_reserve (pp t cc a : ℚ) (h : pp * t * t * cc = pp * t * t + pp * a * a - a) :
+    pp * t * t * (cc - 1) = a * (pp * a - 1)
+  have e : pp * t * t * (cc - 1) - a * (pp * a - 1) = pp * t * t * cc - (pp * t * t + pp * a * a - a) := by ring
+  rw [h] at e
+  linarith
+
+-- 39. Euler indicial square completion 4*(r*(r-1) + P^2*b) = (2r-1)^2 + 4*v^2 when 4*P^2*b = 1 + 4*v^2.
++ spectral_width.euler_indicial (pp b v r : ℚ) (hb : 4 * pp * pp * b = 1 + 4 * v * v) :
+    4 * (r * (r - 1) + pp * pp * b) = (2 * r - 1) * (2 * r - 1) + 4 * v * v
+  have e : 4 * (r * (r - 1) + pp * pp * b) - ((2 * r - 1) * (2 * r - 1) + 4 * v * v)
+      = 4 * pp * pp * b - (1 + 4 * v * v) := by ring
+  rw [hb] at e
+  linarith
+
+-- ---------------------------------------------------------------- 11. Neon Pythagorean, HJI, Case-2 & rate lemmas (8) ----
+
+-- 40. Zero-isocline barrier at h0 = 0: P > 0, a > 0, P*b*a^2 + a = P => b*a^2 < 1 (no unused b > 0).
++ spectral_width.euler_alpha_below_isocline (pp b a : ℚ)
+    (hP : 0 < pp) (ha : 0 < a) (h : pp * b * a * a + a = pp) :
+    b * a * a < 1
+  have e : pp * (1 - b * a * a) = a
+    have d : pp * (1 - b * a * a) = pp - pp * b * a * a := by ring
+    linarith
+  by_contra hge
+  have hle : 0 ≤ pp * (b * a * a - 1) := mul_nonneg.rat pp (b * a * a - 1) (by linarith) (by linarith)
+  have e2 : pp * (b * a * a - 1) = 0 - pp * (1 - b * a * a) := by ring
+  linarith
+
+-- 41. Initial excess drop for Lemma 2.3 (c3 < a^3 / 6; no unused quadratic hypothesis).
++ spectral_width.euler_excess_initial_drop (pp b a c3 : ℚ)
+    (h : 3 * (3 + 2 * pp * b * a) * c3 = pp * b * a * a * a * a) :
+    (3 + 2 * pp * b * a) * (6 * c3 - a * a * a) = 0 - 3 * a * a * a
+  have e : (3 + 2 * pp * b * a) * (6 * c3 - a * a * a) + 3 * a * a * a
+      = 2 * (3 * (3 + 2 * pp * b * a) * c3 - pp * b * a * a * a * a) := by ring
+  rw [h] at e
+  linarith
+
+-- 42. Concavity tangent inequality for sqrt(1 - v^2): (1 - v*v0)^2 - (1 - v^2)*(1 - v0^2) = (v - v0)^2.
++ spectral_width.pythagorean_concave_tangent (v v0 : ℚ) :
+    (1 - v * v0) * (1 - v * v0) - (1 - v * v) * (1 - v0 * v0) = (v - v0) * (v - v0) := by ring
+
+-- 43. Pythagorean effective reserve decomposition and bounds (C <= C_eff <= 1 + u^2).
++ spectral_width.pythagorean_effective_reserve (cc u r s : ℚ)
+    (hC : cc = 1 + u * u - r) (hr : 0 ≤ r) (hs0 : 0 ≤ s) (hs1 : s ≤ 1) :
+    (1 + u * u - r * s = cc + (1 + u * u - cc) * (1 - s)) ∧
+    (cc ≤ 1 + u * u - r * s ∧ 1 + u * u - r * s ≤ 1 + u * u)
+  have eq1 : 1 + u * u - r * s = cc + (1 + u * u - cc) * (1 - s)
+    rw [hC]
+    ring
+  have p1 : 0 ≤ r * (1 - s) := mul_nonneg.rat r (1 - s) hr (by linarith)
+  have p2 : 0 ≤ r * s := mul_nonneg.rat r s hr hs0
+  have e1 : r * (1 - s) = (1 + u * u - r * s) - (1 + u * u - r) := by ring
+  have b1 : cc ≤ 1 + u * u - r * s
+    rw [hC]
+    linarith
+  have b2 : 1 + u * u - r * s ≤ 1 + u * u := by linarith
+  exact ⟨eq1, ⟨b1, b2⟩⟩
+
+-- 44. Exact closed-form HJI Bellman optimal value identity (Bezout witness).
++ spectral_width.hji_optimal_value_identity (mm bb eta aa ee v s : ℚ)
+    (hM : mm = bb + eta * (aa + ee)) (hc : ee * (v + eta) = mm * s) (hp : v * v + s * s = 1) :
+    s * (aa + ee - bb * v - ee * s) = (1 + eta * v) * ((aa + ee) * s - ee)
+  have e : s * (aa + ee - bb * v - ee * s) - (1 + eta * v) * ((aa + ee) * s - ee)
+      = v * s * (mm - (bb + eta * (aa + ee))) + v * (ee * (v + eta) - mm * s) - ee * (v * v + s * s - 1) := by ring
+  rw [hc, hM, hp] at e
+  have e0 : v * s * (bb + eta * (aa + ee) - (bb + eta * (aa + ee))) +
+      v * ((bb + eta * (aa + ee)) * s - (bb + eta * (aa + ee)) * s) - ee * (1 - 1) = 0 := by ring
+  linarith
+
+-- 45. HJI Bellman denominator rationalization identity.
++ spectral_width.hji_rationalize_denom (dd mm ee eta : ℚ)
+    (hD : dd * dd = mm * mm + ee * ee * (1 - eta * eta)) :
+    (dd + mm * eta) * (dd - mm * eta) = (mm * mm + ee * ee) * (1 - eta * eta)
+  have e : (dd + mm * eta) * (dd - mm * eta) - (mm * mm + ee * ee) * (1 - eta * eta)
+      = dd * dd - (mm * mm + ee * ee * (1 - eta * eta)) := by ring
+  rw [hD] at e
+  linarith
+
+-- 46. Sharp Case-2 all-combinations fiber diameter check (cleared by factor 2).
++ spectral_width.case2_all_combinations (w e t1 t2 h1 h2 : ℚ)
+    (h1a : h1 ≤ e + t1) (h2a : h2 ≤ e + t2)
+    (h1b : 2 * h1 ≤ 2 * e + 4 * w - 1 - 2 * t1) (h2b : 2 * h2 ≤ 2 * e + 4 * w - 1 - 2 * t2) :
+    ((2 * w + 1 - 2 * t1 + 2 * h1) + (2 * w + 1 - 2 * t2 + 2 * h2) ≤ 4 * (w + e) + 2) ∧
+    ((2 * w + 1 - 2 * t1 + 2 * h1) + (2 - 2 * w + 2 * t2 + 2 * h2) ≤ 4 * (w + e) + 2) ∧
+    ((2 - 2 * w + 2 * t1 + 2 * h1) + (2 - 2 * w + 2 * t2 + 2 * h2) ≤ 4 * (w + e) + 2)
+  exact ⟨by linarith, ⟨by linarith, by linarith⟩⟩
+
+-- 47. Rate sharpness ratio for Gaussian critical-endpoint scaling.
++ spectral_width.rate_sharpness_ratio (a ll : ℚ) (ha : 0 < a) :
+    3 * (4 * a * ll) * (4 * a * ll) = 8 * (6 * a * a * ll * ll) ∧
+    (6 * a * ll) * (6 * a * ll) < 6 * (8 * a + 6 * a * a * ll * ll)
+  have e1 : 3 * (4 * a * ll) * (4 * a * ll) = 8 * (6 * a * a * ll * ll) := by ring
+  have e2 : 6 * (8 * a + 6 * a * a * ll * ll) - (6 * a * ll) * (6 * a * ll) = 48 * a := by ring
+  exact ⟨e1, by linarith⟩
+
+
+-- ---------------------------------------------------------------- 12. Graph threshold & negative controls (5) ----
+
+-- 48. Truncated graph normal quadratic square completion (sharp at alpha = 1, i.e. gamma = 4).
++ spectral_width.graph_truncated_square (hh ee aa : ℚ) :
+    hh * hh - 2 * hh * ee + aa * ee * ee
+      = (hh - ee) * (hh - ee) + (aa - 1) * ee * ee := by ring
+
+-- 49. Truncated graph normal form is PSD for 1 <= alpha.
++ spectral_width.graph_truncated_psd (hh ee aa : ℚ) (ha : 1 ≤ aa) :
+    0 ≤ hh * hh - 2 * hh * ee + aa * ee * ee
+  have h1 : 0 ≤ (hh - ee) * (hh - ee)
+    by_cases hx : 0 ≤ hh - ee
+    · exact mul_nonneg.rat (hh - ee) (hh - ee) hx hx
+    · have hp := mul_nonneg.rat (0 - (hh - ee)) (0 - (hh - ee)) (by linarith) (by linarith)
+      have eqp : (0 - (hh - ee)) * (0 - (hh - ee)) = (hh - ee) * (hh - ee) := by ring
+      linarith
+  have h2 : 0 ≤ ee * ee
+    by_cases he : 0 ≤ ee
+    · exact mul_nonneg.rat ee ee he he
+    · have hp := mul_nonneg.rat (0 - ee) (0 - ee) (by linarith) (by linarith)
+      have eqp : (0 - ee) * (0 - ee) = ee * ee := by ring
+      linarith
+  have h3 : 0 ≤ (aa - 1) * (ee * ee) := mul_nonneg.rat (aa - 1) (ee * ee) (by linarith) h2
+  have e : hh * hh - 2 * hh * ee + aa * ee * ee = (hh - ee) * (hh - ee) + (aa - 1) * (ee * ee) := by ring
+  linarith
+
+-- 50. Negative control: truncated graph form turns strictly negative at H = E = 1 whenever alpha < 1.
++ spectral_width.ctrl_graph_truncated_indefinite (aa : ℚ) (ha : aa < 1) :
+    1 - 2 + aa < 0 := by linarith
+
+-- 51. Full trace-retaining graph normal square completion (sharp at alpha = m/(m+1) = (n-1)/n).
++ spectral_width.graph_trace_retained_square (mm hh ee aa : ℚ) :
+    (mm + 1) * (hh * hh + mm * (hh * hh - 2 * hh * ee + aa * ee * ee))
+      = ((mm + 1) * hh - mm * ee) * ((mm + 1) * hh - mm * ee)
+        + mm * ((mm + 1) * aa - mm) * ee * ee := by ring
+
+-- 52. Dim-4 (m = 3) trace-retained controls (Fable repair of Astra #5):
+--     truncated form negative at H=E=1, a=3/4; full cleared form = 1 > 0 there;
+--     null direction H=3, E=4 at a=3/4; supercritical negative control a=7/10 (-48/5 < 0).
++ spectral_width.ctrl_graph_trace_dim4 :
+    ((1 : ℚ) - 2 + 3 / 4 < 0) ∧
+    ((4 : ℚ) * (1 * 1 + 3 * (1 * 1 - 2 * 1 * 1 + (3 / 4) * 1 * 1)) = 1) ∧
+    ((4 : ℚ) * (3 * 3 + 3 * (3 * 3 - 2 * 3 * 4 + (3 / 4) * 4 * 4)) = 0) ∧
+    ((4 : ℚ) * (3 * 3 + 3 * (3 * 3 - 2 * 3 * 4 + (7 / 10) * 4 * 4)) < 0) := by norm_num
+
+-- ---------------------------------------------------------------- 13. Preprocessing & stretching squares (6) ----
+
+-- 53. Preprocessing H-square completion (cleared by m = n - 1, X = k_1 * H).
++ spectral_width.pre_reserve_H_square (mm cc xx : ℚ) :
+    xx * xx - 2 * mm * cc * xx + mm * mm * cc * cc
+      = (xx - mm * cc) * (xx - mm * cc) := by ring
+
+-- 54. Preprocessing K-square completion (X = k_1 * K / l, L = l, Q = theta).
++ spectral_width.pre_reserve_K_square (cc ll qq xx : ℚ) :
+    xx * xx + 2 * (cc * ll - qq) * xx + (cc * ll - qq) * (cc * ll - qq)
+      = (xx + cc * ll - qq) * (xx + cc * ll - qq) := by ring
+
+-- 55. Preprocessing pressure-square completion.
++ spectral_width.pre_reserve_pressure_square (pp cc ll : ℚ) :
+    2 * (pp * pp + 2 * (cc - ll) * pp) - pp * pp + 4 * (cc - ll) * (cc - ll)
+      = (pp + 2 * (cc - ll)) * (pp + 2 * (cc - ll)) := by ring
+
+-- 56. Preprocessing drift Cauchy square.
++ spectral_width.pre_drift_square (pp cc bb : ℚ) :
+    2 * pp * pp + 2 * cc * cc * bb * bb - (pp + cc * bb) * (pp + cc * bb)
+      = (pp - cc * bb) * (pp - cc * bb) := by ring
+
+-- 57. Exact discarded-square identity behind stretching.tex eq:stretch:square-estimate
+--     (mm = n-1, jj = |J|^2, uu = chi, ff = F, xx = K/l, ll = l, aa = 1+m_1, zz = F_t, hh = H).
++ spectral_width.stretch_discarded_square (mm jj uu ff xx ll aa zz hh : ℚ) :
+    mm * (jj + uu * uu * ff * ff + xx * xx - 2 * ll * xx * uu * aa * ff
+            + 2 * uu * zz * (hh - uu * ff - ll * xx))
+      - mm * uu * uu * ((1 - ll * ll * aa * aa) * ff * ff
+            - 2 * (1 + ll * ll * aa) * ff * zz - (mm + 1) * zz * zz)
+      = (mm * jj - hh * hh) + (hh + mm * uu * zz) * (hh + mm * uu * zz)
+        + mm * (xx - ll * uu * (aa * ff + zz)) * (xx - ll * uu * (aa * ff + zz))
+        + mm * (1 - ll * ll) * uu * uu * zz * zz := by ring
+
+-- 58. Stretching trace-payment square (4b - c <= 4b^2 / c for c > 0).
++ spectral_width.stretch_trace_payment (bb cc : ℚ) :
+    4 * bb * bb - cc * (4 * bb - cc) = (2 * bb - cc) * (2 * bb - cc) := by ring
+
+-- ---------------------------------------------------------------- 14. Conformal-graph correction & (50') (8) ----
+
+-- 59. Normal change of D_alpha under graph update (qq = theta, 1 - qq = l^2, xx = e(beta)).
++ spectral_width.graph_alpha_normal_change (qq xx kk ee hh mm : ℚ)
+    (h1 : (1 - qq) * xx = qq * kk) (h2 : ee = hh - mm - kk) :
+    (1 - qq) * ((1 - qq) * (ee - xx) * (ee - xx) - ee * ee)
+      = qq * (kk * kk - (1 - qq) * (hh - mm) * (hh - mm))
+  rw [h2]
+  have e : (1 - qq) * ((1 - qq) * (hh - mm - kk - xx) * (hh - mm - kk - xx) - (hh - mm - kk) * (hh - mm - kk)) - qq * (kk * kk - (1 - qq) * (hh - mm) * (hh - mm)) = (0 - ((1 - qq) * xx - qq * kk)) * ((1 - qq) * (2 * (hh - mm) - 2 * kk - xx) - qq * kk) := by ring
+  rw [h1] at e
+  have e0 : (0 - (qq * kk - qq * kk)) * ((1 - qq) * (2 * (hh - mm) - 2 * kk - xx) - qq * kk) = 0 := by ring
+  linarith
+
+-- 60. Exact tangential cross-term cancellation under conformal correction psi = -a*beta (48).
++ spectral_width.conformal_graph_cancel (mm dd cc aa xx yy : ℚ)
+    (hc : cc = 1 - mm * dd) (ha : cc * aa = dd) :
+    dd * (xx - yy) * (xx - yy) + 2 * cc * aa * (xx - yy) * yy - mm * cc * aa * aa * yy * yy
+      = dd * xx * xx - aa * yy * yy
+  have h1 : dd * (xx - yy) * (xx - yy) + 2 * cc * aa * (xx - yy) * yy - mm * cc * aa * aa * yy * yy
+      = dd * (xx - yy) * (xx - yy) + 2 * (cc * aa) * (xx - yy) * yy - mm * (cc * aa) * aa * yy * yy := by ring
+  have h2 : dd * (xx - yy) * (xx - yy) + 2 * dd * (xx - yy) * yy - mm * dd * aa * yy * yy
+      = dd * xx * xx - (dd + mm * dd * aa) * yy * yy := by ring
+  have h3 : dd + mm * dd * aa = aa
+    have h4 : (1 - mm * dd) * aa = dd
+      rw [hc] at ha
+      exact ha
+    have h5 : (1 - mm * dd) * aa = aa - mm * dd * aa := by ring
+    linarith
+  rw [h1]
+  rw [ha]
+  rw [h2]
+  rw [h3]
+
+-- 61. Hypothesis-free cleared trace square behind conformal normal bound (50).
++ spectral_width.conformal_graph_trace_square (mm dd hh zz : ℚ) :
+    (1 - mm * dd) * (hh * hh - mm * dd * (hh - zz) * (hh - zz)) + mm * dd * zz * zz
+      = ((1 - mm * dd) * hh + mm * dd * zz) * ((1 - mm * dd) * hh + mm * dd * zz) := by ring
+
+-- 62. Conformal drift transformation coefficients (46), with c_b = m*b - (m - 1).
++ spectral_width.conformal_drift_coeffs (mm bb : ℚ) :
+    ((0 - (mm - 1) * mm) + 2 * (mm - 1) * mm - bb * mm * mm = 0 - mm * (mm * bb - (mm - 1))) ∧
+    (2 * (mm - 1) - 2 * bb * mm = 0 - 2 * (mm * bb - (mm - 1)))
+  have e1 : (0 - (mm - 1) * mm) + 2 * (mm - 1) * mm - bb * mm * mm = 0 - mm * (mm * bb - (mm - 1)) := by ring
+  have e2 : 2 * (mm - 1) - 2 * bb * mm = 0 - 2 * (mm * bb - (mm - 1)) := by ring
+  exact ⟨e1, e2⟩
+
+-- 63. Joint trace completion behind Fable (50') (completes Fable line 389; ll = lambda).
++ spectral_width.conformal_joint_trace_square (mm dd hh zz ll : ℚ) :
+    (1 - mm * dd) * (hh * hh - mm * dd * (hh - zz) * (hh - zz) + 2 * mm * ll * hh)
+      + mm * dd * zz * zz + 2 * mm * mm * dd * ll * zz + mm * mm * ll * ll
+      = ((1 - mm * dd) * hh + mm * dd * zz + mm * ll)
+        * ((1 - mm * dd) * hh + mm * dd * zz + mm * ll) := by ring
+
+-- 64. Cleared X-square completion of Fable (50') into C_a
+--     (aa = a, nn = m, mm = M_1, xx = X, ll = l, rr = rho = 1+a+m_1, dd = lambda).
++ spectral_width.conformal_normal_50_prime (aa nn mm xx ll rr dd : ℚ) :
+    (1 - aa) * ((1 - aa) * (mm * mm + xx * xx) - 2 * rr * ll * mm * xx
+      - 2 * (1 + nn * aa) * dd * (mm + ll * xx) - nn * (1 + nn * aa) * dd * dd)
+      = ((1 - aa) * xx - ll * (rr * mm + (1 + nn * aa) * dd))
+        * ((1 - aa) * xx - ll * (rr * mm + (1 + nn * aa) * dd))
+        + ((1 - aa) * (1 - aa) - ll * ll * rr * rr) * mm * mm
+        - 2 * (1 + nn * aa) * ((1 - aa) + ll * ll * rr) * mm * dd
+        - (1 + nn * aa) * (nn * (1 - aa) + ll * ll * (1 + nn * aa)) * dd * dd := by ring
+
+-- 65. Zero-slope normal quadratic form completion (sharp wall at a = 1/2, i.e. gamma = 4(n+1)/n).
++ spectral_width.zero_slope_form_square (aa uu vv : ℚ) :
+    (1 - aa) * ((1 - aa) * (uu * uu + vv * vv) + 2 * aa * uu * vv)
+      = ((1 - aa) * uu + aa * vv) * ((1 - aa) * uu + aa * vv)
+        + (1 - 2 * aa) * vv * vv := by ring
+
+-- 66. Zero-slope criticality control: null at a = 1/2, strictly negative at a = 3/5,
+--     and dim-4 wall check (m = 3, gamma = 5 => d = 1/5 => (1 - 3d)*a = d at a = 1/2).
++ spectral_width.ctrl_zero_slope_half :
+    ((1 - (1 / 2 : ℚ)) * (1 * 1 + (0 - 1) * (0 - 1)) + 2 * (1 / 2) * 1 * (0 - 1) = 0) ∧
+    ((1 - (3 / 5 : ℚ)) * (1 * 1 + (0 - 1) * (0 - 1)) + 2 * (3 / 5) * 1 * (0 - 1) < 0) ∧
+    ((1 - (3 : ℚ) * (1 / 5)) * (1 / 2) = 1 / 5) := by norm_num
+
+-- ---------------------------------------------------------------- 15. Direct signed pressure law: Thm 4 & 4' (7) ----
+
+-- 67. Exact identity 3G - (G + q*G_q) = 2*(N - B*t*h^2) (W = T*q^2).
++ spectral_width.press_three_G (nn bb ww tt hh : ℚ) :
+    3 * (nn + 2 * bb * ww - bb * tt * hh)
+      - ((nn + 2 * bb * ww - bb * tt * hh) + (4 * bb * ww - 2 * bb * tt * hh * (1 - hh)))
+      = 2 * (nn - bb * tt * hh * hh) := by ring
+
+-- 68. Quarter-z bound 4*h^2 <= z from h*(1 + z) = z (gives G + q*G_q <= 3.5*G - 2.5*N).
++ spectral_width.press_h_sq_quarter (zz hh : ℚ) (h : hh * (1 + zz) = zz) :
+    (1 + zz) * (1 + zz) * zz - 4 * (hh * (1 + zz)) * (hh * (1 + zz))
+      = zz * (1 - zz) * (1 - zz)
+  rw [h]
+  ring
+
+-- 69. High-pressure G_t floor identity 1 - s*(1 - h) - h = (1 - s)*(1 - h) (s = t^2 / N^2).
++ spectral_width.press_Gt_floor (ss hh : ℚ) :
+    1 - ss * (1 - hh) - hh = (1 - ss) * (1 - hh) := by ring
+
+-- 70. Low-pressure bound factor 1 - h*(3 - 2h) = (1 - h)*(1 - 2h) >= 0 on 0 <= h <= 1/2.
++ spectral_width.press_low_factor (hh : ℚ) :
+    1 - hh * (3 - 2 * hh) = (1 - hh) * (1 - 2 * hh) := by ring
+
+-- 71. Theorem 4 (Astra) exact rational parameter gates.
++ spectral_width.press_gates_astra :
+    ((2 : ℚ) * 20 * (1 + 9 * 4096) * 33 ≤ (34 / 100) * 160000000) ∧
+    ((249 : ℚ) * 8 * 1024 < 20 * 1023 * 100) ∧
+    ((1 : ℚ) < (25 / 16) * (65 / 100)) ∧
+    ((1 : ℚ) + (3 / 4) * (3 / 4) = (5 / 4) * (5 / 4)) := by norm_num
+
+-- 72. Theorem 4' (Fable re-tuned, repaired high-pressure gate) exact rational parameter gates:
+--     low-pressure, -FF_t/F_x > 2 (3584 < 3595), (2 - n/T)*(-FF_t/F_x) > 4, reserve payment, W*R_0 < 4.526e8*n.
++ spectral_width.press_gates_tuned :
+    ((2 : ℚ) * 5 * (1 + 7 * 2880) * 33 ≤ (34 / 100) * 20000000) ∧
+    ((2 : ℚ) * 256 * 7 < 5 * 719) ∧
+    ((4 : ℚ) * 20000000 * 256 * 7 < (40000000 - 1) * 5 * 719) ∧
+    ((348 / 100 : ℚ) + (6 / 10) < 5) ∧
+    ((16 : ℚ) * (14143 / 10000) * 20000000 < 452600000) := by norm_num
+
+-- 73. Curvature margin (39) exact positive decomposition on 1 <= chi <= 29/20.
++ spectral_width.stretch_margin_chi (xx : ℚ) :
+    (0 - 81 / 1000) * xx * xx + (42 / 100) * xx - 3 / 10
+      = (81 / 1000) * (xx - 1) * (29 / 20 - xx) + (22155 / 100000) * (xx - 1) + 39 / 1000 := by ring
+
+-- ---------------------------------------------------------------- 16. HJI residual & Theorem 3' algebra (4) ----
+
+-- 74. Division-free HJI Bellman remaining-residual factorization (Proposition 2, eq. (4)).
++ spectral_width.hji_remaining_residual (gg aa bb pp dd : ℚ) :
+    (gg * (aa + bb) - 1) * (gg * (aa + bb) - 1) - gg * gg * bb * bb - (pp + gg * dd) * (pp + gg * dd)
+      = (gg * aa - 1) * (gg * aa - 1 + 2 * gg * bb) - (pp + gg * dd) * (pp + gg * dd) := by ring
+
+-- 75. Theorem 3' exact excess balance (Q + d_p*(2 - 2*I_C) = (1 - 2*d_p)*Q + d_p*(2 - A/2) under 4*I_C = A + 4*Q).
++ spectral_width.thm3_prime_excess_balance (qq dp aa ic : ℚ) (h : 4 * ic = aa + 4 * qq) :
+    2 * (qq + dp * (2 - 2 * ic)) = 2 * (1 - 2 * dp) * qq + dp * (4 - aa)
+  have e : 2 * (qq + dp * (2 - 2 * ic)) - (2 * (1 - 2 * dp) * qq + dp * (4 - aa))
+      = dp * (aa + 4 * qq - 4 * ic) := by ring
+  rw [h] at e
+  linarith
+
+-- 76. Theorem 3' closed-form L_2(p) pointwise algebraic lower-bound witnesses (valid for all x >= 0).
++ spectral_width.thm3_prime_L2_pointwise (xx : ℚ) :
+    ((1 + xx) * (1 + xx) * (1 - (2 * xx - 3 * xx * xx)) - 1 = xx * xx * xx * (4 + 3 * xx)) ∧
+    (1 - (1 - 2 * xx) * (1 + xx) * (1 + xx) = xx * xx * (3 + 2 * xx)) ∧
+    ((2 * xx - 3 * xx * xx) * (1 - 2 * xx) = 2 * xx - 7 * xx * xx + 6 * xx * xx * xx)
+  have e1 : (1 + xx) * (1 + xx) * (1 - (2 * xx - 3 * xx * xx)) - 1 = xx * xx * xx * (4 + 3 * xx) := by ring
+  have e2 : 1 - (1 - 2 * xx) * (1 + xx) * (1 + xx) = xx * xx * (3 + 2 * xx) := by ring
+  have e3 : (2 * xx - 3 * xx * xx) * (1 - 2 * xx) = 2 * xx - 7 * xx * xx + 6 * xx * xx * xx := by ring
+  exact ⟨e1, ⟨e2, e3⟩⟩
+
+-- 77. Round 2 certified dim-3 upper (< 28.10 at g=4, < 22.95 at g=0) and universal lower (> 25.143, > 20.529) rational gates.
++ spectral_width.r2_certified_constants_gate :
+    ((44715 / 10000 : ℚ) * 2 * (31416 / 10000) < 2810 / 100) ∧
+    (((44715 / 10000 : ℚ) * (31416 / 10000)) * ((44715 / 10000) * (31416 / 10000)) * (8 / 3)
+      < (2295 / 100) * (2295 / 100)) ∧
+    ((25143 / 1000 : ℚ) < (2 * (150085 / 100000) + 1) * 2 * (314159 / 100000)) ∧
+    ((20529 / 1000 : ℚ) * (20529 / 1000)
+      < ((2 * (150085 / 100000) + 1) * (314159 / 100000)) * ((2 * (150085 / 100000) + 1) * (314159 / 100000)) * (8 / 3)) := by norm_num

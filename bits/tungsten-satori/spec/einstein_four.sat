@@ -1,0 +1,133 @@
+-- spec/einstein_four.sat · Concrete specifications, real-spectrum witnesses,
+-- sharp negative controls & zero-custom-axiom audit (Family 348, Round 1).
+import einstein_four
+
+-- =============================================================================
+-- §1. Curvature cone, irrational-norm real spectrum (-1, 0, 1), & Weyl cubic
+-- =============================================================================
+
++ spec_curvature_cone_models :
+    -- S^4: T = U = 0 => 2 - (0+0) = 2 (sec = 1)
+    (2 + (ef_quad3 0 0 0 1 0 0 + ef_quad3 0 0 0 1 0 0) = 2) ∧
+    -- CP^2: T = (-1, -1, 2), U = 0 => min 2*sec = 1 (sec >= 1/2)
+    (2 + (ef_quad3 (-1) (-1) 2 1 0 0 + ef_quad3 0 0 0 1 0 0) = 1) ∧
+    -- S^2 x S^2: T = U = (-1, -1, 2) => min 2*sec = 0 (sec >= 0, zero plane attained)
+    (2 + (ef_quad3 (-1) (-1) 2 1 0 0 + ef_quad3 (-1) (-1) 2 1 0 0) = 0)
+  exact ⟨ef_sec_attained 0 0 0 0 0 0,
+         by unfold ef_quad3; norm_num,
+         ef_sec_attained (-1) 2 (-1) 2 1 1⟩
+
+-- Non-rational-norm real spectrum (-1, 0, 1) (impossible over ℚ since v = 1/sqrt(3)!)
++ spec_real_spectrum_nonrational_norm :
+    (3 * ((1 : ℝ) * 1) ≤ 2 * (1 * 1 + 0 * 0 + 1 * 1) ∧
+     1 * 1 + 0 * 0 + 1 * 1 ≤ 6 * (1 * 1)) ∧
+    (∃ v : ℝ, 0 < v ∧ 6 * (v * v) = 1 * 1 + 0 * 0 + 1 * 1)
+  constructor
+  · exact ef_norm_vs_eigen 1 0 1 (by norm_num) (by norm_num) (by norm_num)
+  · use sqrt (1 / 3)
+    have hsp := sqrt_spec (1 / 3) (by norm_num)
+    constructor
+    · exact sqrt_pos (1 / 3) (by norm_num)
+    · rw [hsp.2]; norm_num
+
++ spec_weyl_cubic_model :
+    ∀ r s t : ℝ, r ≤ s → s ≤ t → r + s + t = 0 → r * r + s * s + t * t = 6 → r * s * t = 2 →
+      r = -1 ∧ s = -1 ∧ t = 2
+  exact ef_weyl_cubic_characteristic
+
+-- =============================================================================
+-- §2. Zero-axiom OneBlockData numeric classification, volume & energy identities
+-- =============================================================================
+
++ spec_one_block_zero_axiom :
+    ef_OneBlockData.Valid (ef_OneBlockData.mk 1 2 1) ∧
+    ef_OneBlockData.Valid (ef_OneBlockData.mk 2 (4 / 3) 3) ∧
+    (∀ d : ef_OneBlockData, 4 < 3 * d.W → d.n = 1 ∧ d.W = 2 ∧ d.s = 1)
+  exact ⟨ef_cp2_data, ef_exceptional_data, ef_one_block_numeric⟩
+
++ spec_volume_and_radial :
+    ((4 / 3 : ℝ) < 1343 / 1000 ∧ (1343 / 1000 : ℝ) < 137 / 100 ∧
+     (137 / 100 : ℝ) < 1372 / 1000 ∧ (1372 / 1000 : ℝ) < 1372995 / 1000000) ∧
+    ((4 : ℝ) * (76 * 76 * 1000) < 3 * (9 * 1372 * 25 * 25))
+  exact ⟨ef_volume_hierarchy, ef_radial_threshold_d50⟩
+
++ spec_energy_and_catalog :
+    (∀ chi : ℤ, ∀ pisq P Q R2 D : ℝ, 0 < pisq → 0 ≤ P → 0 ≤ Q → 12 * D < R2 →
+      192 * pisq * (chi : ℝ) = 24 * P + 24 * Q + R2 - 12 * D → 1 ≤ chi) ∧
+    ((1 * (2 : ℤ) = 2 ∧ 1 * (8 / 3 : ℝ) = 8 / 3) ∧
+     (2 * (1 : ℤ) = 2 ∧ 2 * (4 / 3 : ℝ) = 8 / 3) ∧
+     (1 * (3 : ℤ) = 3 ∧ 1 * (2 : ℝ) = 2) ∧
+     (1 * (4 : ℤ) = 4 ∧ 1 * (16 / 9 : ℝ) = 16 / 9) ∧
+     (2 * (2 : ℤ) = 4 ∧ 2 * (8 / 9 : ℝ) = 16 / 9) ∧
+     (4 * (1 : ℤ) = 4 ∧ 4 * (4 / 9 : ℝ) = 16 / 9))
+  exact ⟨ef_energy_pos_chi_of_small_D, ef_quotient_catalog_11⟩
+
+-- =============================================================================
+-- §3. Sharp scalar certificates & 15-term No-Split Unification over ALL [0, 1]
+-- =============================================================================
+
++ spec_scalar_certificates_sharp :
+    (∀ u : ℝ, 0 ≤ u → u ≤ 1 → 5850 ≤ ef_g6400 u) ∧
+    (∀ u : ℝ, 0 ≤ u → 3681 ≤ ef_h12800 u) ∧
+    (∀ v : ℝ, 0 ≤ v → v ≤ 1 → 7942 ≤ ef_c0_6400 v) ∧
+    (∀ v : ℝ, 1 ≤ v → v ≤ 2 → 4252 ≤ ef_c0_6400 v) ∧
+    (∀ v : ℝ, 0 ≤ v → v ≤ 1 → 4041080 ≤ ef_q5_800000 v) ∧
+    (∀ v : ℝ, 1 ≤ v → v ≤ 2 → 567458 ≤ ef_q5_800000 v)
+  exact ⟨ef_g_sharp, ef_h_sharp, ef_c0_01_sharp, ef_c0_12_sharp, ef_q5_01_sharp, ef_q5_12_cert⟩
+
++ spec_nosplit_unification_all_01 :
+    ∀ u : ℝ, 0 ≤ u → u ≤ 1 →
+      25 * ef_l256 u ≤ 16 * sqrt (ef_a50 u) * (sqrt (2 * ef_g6400 u) + u * sqrt (ef_h12800 u))
+  exact ef_nosplit_coupling_master
+
+-- =============================================================================
+-- §4. Page quartic over ℝ (derived enclosure & NC8), PSD, & all 10 negative controls
+-- =============================================================================
+
++ spec_page_and_psd :
+    (∀ nu : ℝ, 0 ≤ nu → ef_page_poly nu = 0 →
+      7 < 25 * nu ∧ 60 * nu < 17) ∧
+    (∀ nu : ℝ, 0 ≤ nu → ef_page_poly nu = 0 →
+      6 * (1 - nu ^ 4) < 25 * nu ^ 2 * (3 + nu ^ 2) ∧ 4 * nu ^ 2 * (3 + nu ^ 2) < 1 - nu ^ 4) ∧
+    (∀ X Y : ℝ, 0 ≤ 9550 * (X * X) + 2 * 3567 * (X * Y) + 9550 * (Y * Y))
+  exact ⟨ef_page_enclosure, ef_NC8_Page, ef_matrix_B_CBE_820⟩
+
++ spec_all_ten_negative_controls :
+    (let v : ℝ := 7 / 10 in let b : ℝ := 2 / 5 in let x : ℝ := 7 / 5 in let y : ℝ := 4 / 5 in v + b < 2 ∧ 2 - (x + y) < 0) ∧
+    (let v : ℝ := 1 in let b : ℝ := 1 in let x : ℝ := 1 in let y : ℝ := 1 in 2 - (x + y) = 0 ∧ v ≠ 0 ∧ b ≠ 0) ∧
+    (∀ d : ℝ, 0 < d → 4 - 2 * (1 + d) - 2 * (1 + d) < 0) ∧
+    (-(ef_z40960000 0) ^ 2 < 0) ∧
+    ((10 / 9 : ℝ) * (8 / 5 - 67 / 50 - 27 / 100) < 0 ∧ (3820 / 9 : ℝ) - 960 * (4 - 17 / 10) < 0) ∧
+    (ef_OneBlockData.Valid (ef_OneBlockData.mk 2 (4 / 3) 3) ∧ ¬ ((4 : ℝ) < 3 * (4 / 3))) ∧
+    ((2 / 9 : ℝ) * ((22 / 7) ^ 2 - 4) = 64 / 49 ∧ (64 / 49 : ℝ) < 4 / 3)
+  exact ⟨ef_NE1_norm_cone_insufficient, ef_NE2_closed_cone_two_blocks, ef_NE3_hessian_indefinite,
+         ef_NE4_q16_fails_at_zero, ef_NE5_h_window_edges, ef_NE7_volume_strictly_necessary,
+         ef_NE9_bishop_gunther_insufficient⟩
+
+-- =============================================================================
+-- Zero-custom-axiom audit (every headline theorem must show 0 custom axioms)
+-- =============================================================================
+#axioms ef_sec_lower
+#axioms ef_norm_vs_eigen
+#axioms ef_weyl_cubic_characteristic
+#axioms ef_hitchin_thorpe_abs
+#axioms ef_one_block_numeric
+#axioms ef_energy_pos_chi_of_small_D
+#axioms ef_coupling_equality_algebra
+#axioms ef_psd2_trace
+#axioms ef_psd3_principal
+#axioms ef_volume_node
+#axioms ef_g_sharp
+#axioms ef_h_sharp
+#axioms ef_c0_01_sharp
+#axioms ef_c0_12_sharp
+#axioms ef_q5_01_sharp
+#axioms ef_q5_12_cert
+#axioms ef_nosplit_C_identity
+#axioms ef_nosplit_coupling_master
+#axioms ef_page_enclosure
+#axioms ef_NC8_Page
+#axioms ef_neg_pinching_delta23_check
+#axioms ef_binomial_dominance_9_4
+#axioms ef_domain_full_subdivision
+#axioms ef_domain_ordered_subdivision

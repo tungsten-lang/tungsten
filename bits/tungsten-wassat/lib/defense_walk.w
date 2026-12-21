@@ -6,17 +6,58 @@ use solver
 use xorshift
 use block_csp
 
-# Most candidates are insertions. Popcount the neighbors whose penalty
-# changes. The two sets in each union are disjoint by construction.
+# Popcount the neighbors whose penalty changes on insertion. The two sets in
+# each union are disjoint by construction.
 -> wassat_defense_gain(i, outputs, inputs, both, live, broken, idle) (i64 i64[] i64[] i64[] i64[] i64[] i64[]) i64
   total = 0 ## i64
-  start = i*live.size ## i64
+  words = live.size ## i64
+  start = i * words ## i64
   k = 0 ## i64
-  while k < live.size
-    out = outputs[start+k] ## i64
-    rises = (out & live[k]) | (inputs[start+k] & idle[k]) ## i64
-    drops = (out & broken[k]) | (both[start+k] & idle[k]) ## i64
-    total += wassat_block_pop64(rises)-wassat_block_pop64(drops)
+  while k + 4 <= words
+    o0 = outputs[start + k] ## i64
+    o1 = outputs[start + k + 1] ## i64
+    o2 = outputs[start + k + 2] ## i64
+    o3 = outputs[start + k + 3] ## i64
+    id0 = idle[k] ## i64
+    id1 = idle[k + 1] ## i64
+    id2 = idle[k + 2] ## i64
+    id3 = idle[k + 3] ## i64
+    total += wassat_block_pop64((o0 & live[k]) | (inputs[start + k] & id0)) - wassat_block_pop64((o0 & broken[k]) | (both[start + k] & id0))
+    total += wassat_block_pop64((o1 & live[k + 1]) | (inputs[start + k + 1] & id1)) - wassat_block_pop64((o1 & broken[k + 1]) | (both[start + k + 1] & id1))
+    total += wassat_block_pop64((o2 & live[k + 2]) | (inputs[start + k + 2] & id2)) - wassat_block_pop64((o2 & broken[k + 2]) | (both[start + k + 2] & id2))
+    total += wassat_block_pop64((o3 & live[k + 3]) | (inputs[start + k + 3] & id3)) - wassat_block_pop64((o3 & broken[k + 3]) | (both[start + k + 3] & id3))
+    k += 4
+  while k < words
+    out = outputs[start + k] ## i64
+    id = idle[k] ## i64
+    rises = (out & live[k]) | (inputs[start + k] & id) ## i64
+    drops = (out & broken[k]) | (both[start + k] & id) ## i64
+    total += wassat_block_pop64(rises) - wassat_block_pop64(drops)
+    k += 1
+  total
+
+# Popcount the neighbors whose penalty changes on removal. Bit-for-bit
+# equivalent to scanning outgoing and incoming adjacency lists.
+-> wassat_defense_rem_gain(i, outputs, inputs, both, live_rem, sole_att, sole_tgt0, sole_tgt1) (i64 i64[] i64[] i64[] i64[] i64[] i64[] i64[]) i64
+  total = 0 ## i64
+  words = live_rem.size ## i64
+  start = i * words ## i64
+  k = 0 ## i64
+  while k + 4 <= words
+    o0 = outputs[start + k] ## i64
+    o1 = outputs[start + k + 1] ## i64
+    o2 = outputs[start + k + 2] ## i64
+    o3 = outputs[start + k + 3] ## i64
+    total += wassat_block_pop64(o0 & sole_att[k]) - wassat_block_pop64((o0 & live_rem[k]) | (inputs[start + k] & sole_tgt0[k]) | (both[start + k] & sole_tgt1[k]))
+    total += wassat_block_pop64(o1 & sole_att[k + 1]) - wassat_block_pop64((o1 & live_rem[k + 1]) | (inputs[start + k + 1] & sole_tgt0[k + 1]) | (both[start + k + 1] & sole_tgt1[k + 1]))
+    total += wassat_block_pop64(o2 & sole_att[k + 2]) - wassat_block_pop64((o2 & live_rem[k + 2]) | (inputs[start + k + 2] & sole_tgt0[k + 2]) | (both[start + k + 2] & sole_tgt1[k + 2]))
+    total += wassat_block_pop64(o3 & sole_att[k + 3]) - wassat_block_pop64((o3 & live_rem[k + 3]) | (inputs[start + k + 3] & sole_tgt0[k + 3]) | (both[start + k + 3] & sole_tgt1[k + 3]))
+    k += 4
+  while k < words
+    out = outputs[start + k] ## i64
+    rises = out & sole_att[k] ## i64
+    drops = (out & live_rem[k]) | (inputs[start + k] & sole_tgt0[k]) | (both[start + k] & sole_tgt1[k]) ## i64
+    total += wassat_block_pop64(rises) - wassat_block_pop64(drops)
     k += 1
   total
 
@@ -46,6 +87,10 @@ use block_csp
     @live = i64[@words]
     @idle = i64[@words]
     @broken = i64[@words]
+    @live_rem = i64[@words]
+    @sole_att = i64[@words]
+    @sole_tgt0 = i64[@words]
+    @sole_tgt1 = i64[@words]
 
   # Three adjacent banks of in, out and undecided indicators. Each
   # (-out[v] in[u] ...) row lists the potential attackers of v.
@@ -187,12 +232,20 @@ use block_csp
     incoming == 0 && outgoing > 0 ? 1 : 0
 
   -> update(i) (i64) i64
-    c = cost(@selected[i],@attackers[i],@targets[i])
+    sel = @selected[i] ## i64
+    att = @attackers[i] ## i64
+    tgt = @targets[i] ## i64
+    c = cost(sel, att, tgt)
     word = i / 64
     bit = 1 << (i & 63)
-    @live[word] = (@live[word] & (-1 ^ bit)) | (@selected[i] != 0 && c < 4 ? bit : 0)
-    @idle[word] = (@idle[word] & (-1 ^ bit)) | (@selected[i] == 0 && @attackers[i] == 0 && @targets[i] == 0 ? bit : 0)
-    @broken[word] = (@broken[word] & (-1 ^ bit)) | (@selected[i] == 0 && c != 0 ? bit : 0)
+    nb = -1 ^ bit
+    @live[word] = (@live[word] & nb) | (sel != 0 && c < 4 ? bit : 0)
+    @live_rem[word] = (@live_rem[word] & nb) | (sel != 0 && att >= 1 && att <= 4 ? bit : 0)
+    @idle[word] = (@idle[word] & nb) | (sel == 0 && att == 0 && tgt == 0 ? bit : 0)
+    @broken[word] = (@broken[word] & nb) | (sel == 0 && c != 0 ? bit : 0)
+    @sole_att[word] = (@sole_att[word] & nb) | (sel == 0 && att == 1 && tgt > 0 ? bit : 0)
+    @sole_tgt0[word] = (@sole_tgt0[word] & nb) | (sel == 0 && tgt == 1 && att == 0 ? bit : 0)
+    @sole_tgt1[word] = (@sole_tgt1[word] & nb) | (sel == 0 && tgt == 1 && att == 1 ? bit : 0)
     @cost[i] = c
     pos = @index[i]
     if c != 0 && pos == 0
@@ -239,21 +292,7 @@ use block_csp
       gain = add+penalty ## f64
       return gain-bias
     e = cost(0,@attackers[i],@targets[i])-@cost[i]
-    j = @after[i]
-    while j < @after[i+1]
-      u = @outs[j]
-      if @attackers[u] == 1 || @selected[u] != 0
-        e += cost(@selected[u],@attackers[u]-1,@targets[u])-@cost[u]
-      j += 1
-    j = @before[i]
-    while j < @before[i+1]
-      u = @ins[j]
-      if @selected[u] == 0 && @targets[u] == 1
-        if @edge[i*@n+u] != 0
-          e -= 1 if @attackers[u] == 1
-        elsif @attackers[u] == 0
-          e -= 1
-      j += 1
+    e += wassat_defense_rem_gain(i,@outputs,@inputs,@both,@live_rem,@sole_att,@sole_tgt0,@sole_tgt1)
     delta = e+penalty ## f64
     delta+bias
 

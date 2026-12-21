@@ -1,0 +1,318 @@
+-- spec/tamed_compatible.sat · Concrete checks, sharp negative controls & zero-axiom audit (Rounds 1 + 2)
+import tamed_compatible
+
+-- =============================================================================
+-- Concrete instantiations (Round 1)
+-- =============================================================================
+
++ spec_tc_null_pairing :
+    tc_wedge 1 1 0 0 (-1) 1 1 (-1) 0 0 1 1 = 0 ∧
+    tc_wedge 1 1 0 0 (-1) 1 1 1 0 0 (-1) 1 = 4 ∧
+    tc_wedge 1 (-1) 0 0 1 1 1 (-1) 0 0 1 1 = 4
+  exact tc_null_pairing
+
++ spec_tc_rj_hopf_concrete :
+    ((-2 : ℝ) - (1 / 4) * 3 - (1 / 2) * 4) ^ 2 + (1 - (1 / 2) * 3 + (1 / 4) * 4) ^ 2 +
+    ((1 / 4) * 1 + (1 / 2) * 2 - 4) ^ 2 + ((1 / 2) * 1 - (1 / 4) * 2 + 3) ^ 2 =
+    (1 + (1 / 4) ^ 2 + (1 / 2) ^ 2) * (1 ^ 2 + 2 ^ 2 + 3 ^ 2 + 4 ^ 2)
+  exact (tc_rj_orth_norm (1 / 4) (1 / 2) 1 2 3 4).2
+
++ spec_tc_lorentz_cone_concrete :
+    0 < (5 : ℝ) * 5 - (1 * (-2) + 2 * 1 + 1 * 2) ∧
+    (1 + (-2 : ℝ)) ^ 2 + (2 + 1) ^ 2 + (1 + 2) ^ 2 < (5 + 5) ^ 2
+  exact tc_lorentz_reverse_cs3 5 1 2 1 5 (-2) 1 2 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_tc_sig_p2_counterexample_concrete :
+    (1 : ℝ) * 1 + 2 * 2 - 0 * 0 = 5 ∧
+    (1 : ℝ) * 1 + 2 * (-2) - 0 * 0 = -3 ∧
+    0 < ((1 : ℝ) + 1) ^ 2 + (2 * 1 - 2 * 1) ^ 2
+  exact tc_sig_p2_counterexample 1 1 (by norm_num) (by norm_num) (by norm_num)
+
++ spec_tc_prop12_concrete :
+    (48 : ℝ) < 49 ∧ (32 : ℝ) / 59 < (37 / 50) ^ 2 ∧ (8 : ℝ) / 35 < (12 / 25) ^ 2 ∧
+    (4 : ℝ) / 31 < (9 / 25) ^ 2 ∧
+    (1 : ℝ) / 6 + (1 / 6) * (37 / 50) + (1 / 6) * (12 / 25) + (1 / 2) * (9 / 25) = 11 / 20 ∧
+    (1001 : ℝ) / 1000 * ((49 * (11 / 20) ^ 2 + 144 - 31) / 128) < 1
+  exact tc_prop12_step_and_wall
+
++ spec_tc_thm21_branch2_A1 :
+    (1 + (2 / 3 : ℝ) ^ 2) * (41 / 50) ^ 2 < 1 ∧
+    (1 : ℝ) ^ 2 + 1 - (983 / 450) * 1 < 0 ∧
+    0 < (1 : ℝ) ^ 2 + 1 - (41 / 50) * 1
+  exact tc_thm21_branch2 1 (by norm_num) (by norm_num)
+
++ spec_tc_thm21_branch3c_mid :
+    0 < (549733 : ℝ) / 14049280 + (28267 / 43904) * (2 / 15) - (3942297 / 1756160) * (2 / 15) ^ 2 -
+        (135 / 224) * (2 / 15) ^ 3 - (1129707 / 3512320) * (2 / 15) ^ 4
+  exact tc_thm21_branch3_concavity (549733 / 14049280) (28267 / 43904) (-3942297 / 1756160) (-135 / 224) (-1129707 / 3512320)
+      0 (4 / 15) (2 / 15) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_tc_compat_1mode_A14 :
+    let eps := 1 / (3 * ((1 / 4 : ℝ) ^ 2 + 1)) in
+    0 < 1 + eps * (2 * (3 / 5) + (1 / 4) ^ 2 * (3 / 5) * (3 - 2 * (1 / 2) ^ 2 + 2 * (1 / 2) * (4 / 5))) +
+        eps ^ 2 * (1 / 4) ^ 2 * (2 * (3 / 5) ^ 2 - (1 / 2) ^ 2 - 1 / 4 + (1 / 2) * (4 / 5) * (2 * (3 / 5) ^ 2 - 1))
+  exact tc_compat_1mode_allA_det (1 / 4) (3 / 5) (4 / 5) (1 / 2) (by norm_num) (by norm_num)
+
++ spec_tc_spike_gain_concrete :
+    7 / 8 < 1 - (1 / 16) * (2 * (31416 / 10000 : ℝ) * (3103 / 8000) - 7123 / 16000) ∧
+    87 / 100 < 1 - (1 / 16) * (2 * (31416 / 10000 : ℝ) * (399 / 1000) - 451 / 1000)
+  exact tc_spike_gain_astra_and_r3 (31416 / 10000) (by norm_num) (by norm_num)
+
++ spec_tc_halfangle_345 :
+    let X := (4 / 5 : ℝ) / (1 + 3 / 5) in
+    -1 ≤ X ∧ X ≤ 1 ∧ (3 / 5) * (1 + X ^ 2) = 1 - X ^ 2 ∧ (4 / 5) * (1 + X ^ 2) = 2 * X
+  exact tc_halfangle_cover (3 / 5) (4 / 5) (by norm_num) (by norm_num)
+
+-- =============================================================================
+-- Concrete instantiations (Round 2)
+-- =============================================================================
+
++ spec_tc_diag_gain_concrete :
+    (-(1 : ℝ)) * (-(1 / 2)) + (-(1 : ℝ)) * (-(1 / 2)) = 1 * 1 * 1 + 0 * 0 * 0
+  exact tc_diag_gain 0 1 1 0 1 (-1) (-1 / 2) (-1 / 2) 1 0
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_tc_richardson_concrete :
+    (2 : ℝ) * (2 : ℝ) ^ (4 : ℕ) ≤ (1 + (2 : ℝ)) ^ (4 : ℕ)
+  exact tc_richardson_residual_rate 2 4 (by norm_num) (by norm_num)
+
++ spec_tc_smallA_251_concrete :
+    tc_phi (100 / 251) (1 / 2) < 0
+  exact tc_smallA_target_251 (1 / 2) (by norm_num)
+
++ spec_tc_band_tail_251_concrete :
+    (251 : ℝ) * (243 * (31416 / 10000) ^ 2 + 2450 * (620 / 100 + 1)) < 1701000 * (31416 / 10000)
+  exact tc_band_tail_251 (31416 / 10000) (620 / 100) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_tc_global_gap_1_7_concrete :
+    (97 : ℝ) / 14 ≤ 8 + 4 * (1 / 2) - (4 / 7) * (1 / 2) - 2 * (1 / 2) * (1 / 5) ∧
+    (45 : ℝ) / 7 ≤ 8 - (4 / 7) * (1 / 2) - 4 * (1 / 2) * (1 / 5)
+  exact tc_global_gap_1_7_neg_mono (1 / 2) (1 / 2) (1 / 5) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_tc_r2_global_bracket_concrete :
+    (5 : ℝ) / 2 < 251 / 100 ∧ (100 : ℝ) / 363 < 441039 / 1600000 ∧ (361 : ℝ) / 100 < 363 / 100
+  exact tc_r2_global_bracket (442000 / 1600000) (361 / 100) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_tc_r2_a14_bracket_concrete :
+    (234477 : ℝ) / 2000000 < 100 / 841 ∧ (2804843 : ℝ) / 1682000000 < 1 / 599
+  have h := tc_r2_a14_bracket
+  constructor
+  · exact h.2.2.2.1
+  · exact h.2.2.2.2.2.2.2.2.2.1
+
+-- =============================================================================
+-- Sharp negative controls (Round 1: NC1..NC6)
+-- =============================================================================
+
+-- (NC1) Lemma 2.2 Erratum E-R4-1 regression check: true prefactor is -r^4/(64 m^6), NOT -r^2/(64 m^6)!
++ nc_lemma22_r4_not_r2 :
+    ¬ ((0 : ℝ) - (19 / 10 * (1 + (1 / 2) * (-1) - ((7 / 4) ^ 2 / 8) * (-1) ^ 2)) ^ 2 =
+       -((7 / 4) ^ 2 / (64 * (19 / 10) ^ 6)) * (0 - (19 / 10) ^ 2) ^ 2 *
+       (0 - (19 / 10) ^ 2 * ((2 - 7 / 4) / (7 / 4)) ^ 2) * (0 - (19 / 10) ^ 2 * ((2 + 7 / 4) / (7 / 4)) ^ 2))
+  norm_num
+
+-- (NC2) Theorem 2.2(2) Erratum E-R4-2 regression check: (1-s)(2+s)(3-s) != 6 - s(7 - s^2) at s = 1/2!
++ nc_thm22_cubic_sign_fix :
+    ¬ ((6 : ℝ) - (1 / 2) * (7 - (1 / 2) ^ 2) = (1 - 1 / 2) * (2 + 1 / 2) * (3 - 1 / 2))
+  norm_num
+
+-- (NC3) Signature-(2, 1) non-bipolarity: Q(x, y) = -3 < 0 violates Lorentz reverse CS!
++ nc_sig_p2_fails_reverse_cs :
+    ¬ (0 < (1 : ℝ) * 1 + 2 * (-2) - 0 * 0)
+  norm_num
+
+-- (NC4) Branch II quadratic is strictly positive outside its root window (e.g. A = 2):
++ nc_branch2_fails_at_A2 :
+    ¬ ((2 : ℝ) ^ 2 + 1 - (983 / 450) * 2 < 0)
+  norm_num
+
+-- (NC5) Rounding-error regression check caught by Fable Part B: 1/5.458318 > 0.1832!
++ nc_beta1_rounding_catch :
+    ¬ ((5458318 : ℝ) / 1000000 * (1832 / 10000) ≥ 1)
+  norm_num
+
+-- (NC6) Spike-gain cusp condition (H2) fails at large A (e.g. A = 1, p = 2/5, tau = 1/2, c = 314/100):
++ nc_spike_gain_fails_large_A :
+    ¬ (0 < 1 - (1 : ℝ) ^ 2 * (2 * (314 / 100) * (2 / 5) - 1 / 2))
+  norm_num
+
+-- =============================================================================
+-- Sharp negative controls (Round 2: NC-S1..NC-S6)
+-- =============================================================================
+
+-- (NC-S1) tc_first_integral_compat fails without rho >= 0: k=2, m=1, rho=-1, d=-3, q=0 gives -3 < -2 true but -3 < -4 false!
++ nc_s1_first_integral_neg_rho :
+    (-3 : ℝ) * (1 + 0) < 2 * 1 * (-1) ∧ ¬ ((-3 : ℝ) * (1 + 0) < 2 * (-1) * 2)
+  norm_num
+
+-- (NC-S2) tc_rankone_contraction fails without D1^2 + D2^2 <= 2: D = (2, 0), q = (1, 0) gives 9 > 1!
++ nc_s2_rankone_blowup :
+    ¬ (((1 : ℝ) - 2 * (2 * 1 + 0 * 0)) ^ 2 + (0 - 0 * (2 * 1 + 0 * 0)) ^ 2 ≤ 1 ^ 2 + 0 ^ 2)
+  norm_num
+
+-- (NC-S3) tc_diag_gain fails under flipped W sign (2*W1 = fX + fY, 2*W2 = fX - fY) at (a,b,z,w)=(0,1,1,0), (fX,fY)=(1,0): -1 != +1!
++ nc_s3_diag_gain_flipped_W :
+    ¬ ((-1 : ℝ) * (1 / 2) + (-(1 : ℝ)) * (1 / 2) = 1 * 1 * 1 + 0 * 0 * 0)
+  norm_num
+
+-- (NC-S4) tc_smallA_cubic_monotone fails above 2*t^2 = 1: at t = 1, phi_1(1) = -2 < -13/8 = phi_1(1/2)!
++ nc_s4_smallA_cubic_nonmonotone :
+    ¬ (tc_phi 1 (1 / 2) ≤ tc_phi 1 1)
+  unfold tc_phi
+  norm_num
+
+-- (NC-S5) tc_weight_ratio_cubic fails at n = 2: 148 * 1 * 17 = 2516 > 1950 = 195 * 2 * 5!
++ nc_s5_weight_ratio_n2_fails :
+    ¬ ((148 : ℝ) * (2 - 1) * (4 * 2 ^ 2 + 1) ≤ 195 * 2 * (4 * 2 ^ 2 - 8 * 2 + 5))
+  norm_num
+
+-- (NC-S6) tc_spike_2d_neg_gain_outer: non-positive cusp gain forces outer determinant <= -1!
++ nc_s6_spike_neg_gain_fails :
+    ¬ (0 < 2 * (1 : ℝ) * (-(1 / 10)) - 1 - (1 / 4) ^ 2 * 0)
+  norm_num
+
+-- =============================================================================
+-- Zero-custom-axiom audit on ALL 136 theorems of tamed_compatible.sat
+-- =============================================================================
+
+-- Round 1 (53 theorems)
+#axioms tc_wedge_split
+#axioms tc_null_pairing
+#axioms tc_rj_orth_norm
+#axioms tc_sd_parallel
+#axioms tc_hopf_scaled
+#axioms tc_lagrange3
+#axioms tc_cs3_sq
+#axioms tc_tame_pointwise_scaled
+#axioms tc_compatible_wedge_tamer
+#axioms tc_lorentz_reverse_cs3
+#axioms tc_cs5_sq
+#axioms tc_sig_p2_counterexample
+#axioms tc_beurling_unitary_scaled
+#axioms tc_beurling_isometry_scaled
+#axioms tc_beurling_parity
+#axioms tc_beurling_closure_cleared
+#axioms tc_parity_sign_alg
+#axioms tc_pairing_on_axis
+#axioms tc_compatible_det_scaled
+#axioms tc_det_pos_nonzero
+#axioms tc_density_floor
+#axioms tc_titu_pair
+#axioms tc_wall_square
+#axioms tc_lorentz_wall_step
+#axioms tc_prop12_amgm_split
+#axioms tc_prop12_det_decomp
+#axioms tc_prop12_step_and_wall
+#axioms tc_prop12_pointwise_margin
+#axioms tc_young_completion_const_vt
+#axioms tc_amgm_sq
+#axioms tc_young_to_lorentz
+#axioms tc_quad_sqrt_lb_factor
+#axioms tc_quad_sqrt_lb_nonneg
+#axioms tc_amgm_zero_loss_s1
+#axioms tc_thm21_branch2
+#axioms tc_thm21_branch3_concavity
+#axioms tc_recip_transfer_3_2
+#axioms tc_compat_1mode_linear
+#axioms tc_compat_1mode_quad_sos
+#axioms tc_compat_1mode_allA_det
+#axioms tc_oned_det_subst
+#axioms tc_quad_endpoint_id
+#axioms tc_quad_vertex_id
+#axioms tc_quad_pos_interval
+#axioms tc_quad_pos_slemma
+#axioms tc_oned_tame_root_id
+#axioms tc_oned_tame_cs
+#axioms tc_oned_witness_tight
+#axioms tc_slope_concavity_id
+#axioms tc_spike_gain_min
+#axioms tc_spike_gain_astra_and_r3
+#axioms tc_halfangle_cover
+#axioms tc_bernstein_deg4_pos
+
+-- Round 2 (83 theorems)
+#axioms tc_diag_hamiltonian
+#axioms tc_diag_first_integral
+#axioms tc_diag_circle_preserved
+#axioms tc_diag_transport_endpoint
+#axioms tc_diag_field_norm
+#axioms tc_diag_pairing_polar
+#axioms tc_diag_gain
+#axioms tc_edge_correction
+#axioms tc_profile_abs_free
+#axioms tc_first_integral_compat
+#axioms tc_first_integral_compat_pos
+#axioms tc_band_gradient
+#axioms tc_band_young_exact
+#axioms tc_band_young_positive
+#axioms tc_slice_pairing_exact
+#axioms tc_slice_uniform_bound
+#axioms tc_richardson_centered
+#axioms tc_rankone_contraction_id
+#axioms tc_rankone_contraction
+#axioms tc_pow_le_pow_real
+#axioms tc_bernoulli_cleared
+#axioms tc_residual_bernoulli
+#axioms tc_richardson_residual_rate
+#axioms tc_matrix_inverse_residual
+#axioms tc_corrector_gap_quarter
+#axioms tc_strictification_wall
+#axioms tc_smallA_cubic_reduction
+#axioms tc_smallA_cubic_sqrt_cleared
+#axioms tc_smallA_root_gt
+#axioms tc_smallA_cubic_as_quadratic
+#axioms tc_smallA_cubic_diff
+#axioms tc_smallA_cubic_monotone
+#axioms tc_smallA_endpoint_2
+#axioms tc_smallA_endpoint_5_2
+#axioms tc_smallA_target_2
+#axioms tc_smallA_target_5_2
+#axioms tc_t_100_251
+#axioms tc_smallA_endpoint_251
+#axioms tc_smallA_target_251
+#axioms tc_amp_norm_cross
+#axioms tc_amp_norm_interpolate
+#axioms tc_amp_norm_convex
+#axioms tc_tamer_endpoint_continue
+#axioms tc_band_tail_2
+#axioms tc_band_tail_251
+#axioms tc_exp_log_bounds
+#axioms tc_global_gap_1_7_ode
+#axioms tc_global_gap_1_7_neg_mono
+#axioms tc_beurling_shift
+#axioms tc_beurling_regularized_det
+#axioms tc_spike_2d_trace_jump
+#axioms tc_spike_2d_theta_common
+#axioms tc_spike_2d_theta_segment
+#axioms tc_spike_2d_affine_split
+#axioms tc_spike_2d_outer_implies_gain
+#axioms tc_spike_2d_positive
+#axioms tc_spike_2d_cusp_derivative
+#axioms tc_spike_2d_trace_gain
+#axioms tc_spike_2d_gain_segment
+#axioms tc_affine_segment_min
+#axioms tc_spike_2d_segment_concavity
+#axioms tc_segment_concave_min
+#axioms tc_spike_2d_neg_gain_outer
+#axioms tc_spike_2d_neg_gain_blowup
+#axioms tc_spike_2d_obstacle
+#axioms tc_spike_2d_smallA_expand
+#axioms tc_even_profile_modes
+#axioms tc_weight_core
+#axioms tc_weight_ratio_cubic
+#axioms tc_weight_ratio_coth
+#axioms tc_cf_backward_step
+#axioms tc_cf_refined_step
+#axioms tc_cf_ratio_quarter
+#axioms tc_profile_p1_fifth
+#axioms tc_profile_geometric_tail
+#axioms tc_geom_sq_tail
+#axioms tc_profile_min_linear
+#axioms tc_profile_lower_tenth
+#axioms tc_profile_Cconst
+#axioms tc_tamer_rescale_margin
+#axioms tc_soc_rational_cut
+#axioms tc_halfangle_circle
+#axioms tc_r2_global_bracket
+#axioms tc_r2_a14_bracket
+#axioms tc_r2_slice_1091

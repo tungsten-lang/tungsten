@@ -4126,7 +4126,7 @@ WASSAT_AXIS_SLOTS = 10
     s = nil
     if proto == nil
       s = Wassat.from_flat(nv, art, 0)
-      proto = s unless art["arena_consumed"] == true
+      proto = s
     else
       s = Wassat.from_flat_clone(nv, art, proto, false)
     solvers.push(s)

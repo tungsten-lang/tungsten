@@ -1,0 +1,939 @@
+-- Zero-custom-axiom algebraic library for The Metric Blaschke Conjecture (OpenAI Math Family 344, Round 1).
+--
+-- Imports realx only. Contains 0 custom axioms, 0 opaque declarations, 0 sorry.
+-- Every external geometric/topological/analytic theorem (classical Blaschke cut structure,
+-- Cartan CROSS classification, Morse index / Palais-Smale, Hirzebruch signature theorem,
+-- contour residue theorem for r >= 25, Kramer-Stolz + Wilking-Reznikov for OP^2) remains
+-- strictly outside this kernel and is never encoded as an axiom.
+--
+-- Modules:
+--   A. Tridiagonal Cartan-A_r determinant kernel (all n : N, eliminating baseline n < 40)
+--   B. Division-free Pascal binomials, all-rank Catalan ballot, & model-volume identities
+--      (fixing the baseline `choose (4*r-2) (2*r-3)` N-subtraction underflow at r = 1)
+--   C. Quaternionic central coefficients c_j, polynomials P_n, strict gap, & r=2 integers
+--   D. Extraction algebra, unipotent Gram shear, all-beta Hankel r=2,3, & block-Hankel r<=6
+--   E. Signature polynomials, contour-free positivity (r <= 4 + S4 all-rank), & contour certs
+--   F. Ermakov-Pinney, Schur complement, Kazdan 4-weight fold, tangent rigidity, & Bianchi core
+--   G. Perturbative 4th-order Ermakov-Pinney SOS, repaired Zoll (0 < eps <= 1), & octonionic Steenrod/Wu
+--   H. Pure zero-axiom volume-squeeze implication (replacing baseline custom axioms)
+
+import realx
+
+-- ============================================================================
+-- Module A · Tridiagonal Cartan-A_r Determinant Kernel (all n : ℕ)
+-- ============================================================================
+
+-> mb_dstep (p : ℤ × ℤ) : ℤ × ℤ := (p.2, -2 * p.2 - p.1)
+
+-> mb_dpair : ℕ → ℤ × ℤ
+  | 0 => (1, -2)
+  | n + 1 => mb_dstep (mb_dpair n)
+
+-> mb_dseq (n : ℕ) : ℤ := (mb_dpair n).1
+
+-> mb_sgn : ℕ → ℤ
+  | 0 => 1
+  | n + 1 => -(mb_sgn n)
+
+-> mb_cnt : ℕ → ℤ
+  | 0 => 1
+  | n + 1 => mb_cnt n + 1
+
++ mb_sgn_sq (n : ℕ) : mb_sgn n * mb_sgn n = 1
+  induction n with n ih
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    have e : mb_sgn (n + 1) = -(mb_sgn n) := by rfl
+    rw [e]
+    linarith
+
++ mb_sgn_even (m : ℕ) : mb_sgn (2 * m) = 1
+  induction m with m ih
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    have e : 2 * (m + 1) = (2 * m + 1) + 1 := by ring
+    rw [e]
+    have h1 : mb_sgn ((2 * m + 1) + 1) = -(mb_sgn (2 * m + 1)) := by rfl
+    have h2 : mb_sgn (2 * m + 1) = -(mb_sgn (2 * m)) := by rfl
+    rw [h1, h2, ih]
+    ring
+
++ mb_dpair_invariant (n : ℕ) :
+    (mb_dpair n).1 = mb_sgn n * mb_cnt n ∧
+    (mb_dpair n).2 = -(mb_sgn n) * (mb_cnt n + 1)
+  induction n with n ih
+  · constructor
+    · rfl
+    · rfl
+  · rw [succ_eq_add_one.nat]
+    have h1 : (mb_dpair n).1 = mb_sgn n * mb_cnt n := ih.1
+    have h2 : (mb_dpair n).2 = -(mb_sgn n) * (mb_cnt n + 1) := ih.2
+    have e1 : (mb_dpair (n + 1)).1 = (mb_dpair n).2 := by rfl
+    have e2 : (mb_dpair (n + 1)).2 = -2 * (mb_dpair n).2 - (mb_dpair n).1 := by rfl
+    have es : mb_sgn (n + 1) = -(mb_sgn n) := by rfl
+    have ec : mb_cnt (n + 1) = mb_cnt n + 1 := by rfl
+    constructor
+    · rw [e1, h2, es, ec]
+    · rw [e2, h1, h2, es, ec]
+      ring
+
++ mb_dseq_closed (n : ℕ) : mb_dseq n = mb_sgn n * mb_cnt n
+  exact (mb_dpair_invariant n).1
+
++ mb_tridiagonal_abs (n : ℕ) : mb_dseq n ^ 2 = mb_cnt n ^ 2
+  rw [mb_dseq_closed]
+  have hs := mb_sgn_sq n
+  have h : (mb_sgn n * mb_cnt n) ^ 2 = (mb_sgn n * mb_sgn n) * mb_cnt n ^ 2 := by ring
+  rw [h, hs]
+  ring
+
++ mb_cartan_ar_det_r2 (a : ℤ) : (-a) * (-a) - (2 * a) * (2 * a) = -(3 * a ^ 2)
+  ring
+
+-- ============================================================================
+-- Module B · Division-Free Pascal Binomials, Catalan Ballot & Model Volumes
+-- ============================================================================
+
++ mb_fact_add2 (k : ℕ) : fact (k + 2) = (k + 2) * (k + 1) * fact k
+  have e : k + 2 = (k + 1) + 1 := by ring
+  rw [e, fact_succ (k + 1), fact_succ k]
+  ring
+
++ mb_binom_absorb (n k : ℕ) : (k + 1) * choose (n + 1) (k + 1) = (n + 1) * choose n k
+  by_cases h : k ≤ n
+  · have h1 := choose_mul_fact (n + 1) (k + 1) (by omega)
+    have h2 := choose_mul_fact n k h
+    have hsub : n + 1 - (k + 1) = n - k := by omega
+    rw [hsub, fact_succ k, fact_succ n] at h1
+    have hpos := mul_pos.nat (fact k) (fact (n - k)) (fact_pos k) (fact_pos (n - k))
+    have l1 : ((k + 1) * choose (n + 1) (k + 1)) * (fact k * fact (n - k)) =
+        choose (n + 1) (k + 1) * ((k + 1) * fact k) * fact (n - k) := by ring
+    have r1 : ((n + 1) * choose n k) * (fact k * fact (n - k)) =
+        (n + 1) * (choose n k * fact k * fact (n - k)) := by ring
+    rw [h1] at l1
+    rw [h2] at r1
+    nlinarith
+  · rw [choose_eq_zero_of_lt (n + 1) (k + 1) (by omega), choose_eq_zero_of_lt n k (by omega)]
+    ring
+
++ mb_central_double (r : ℕ) : choose (2 * r + 2) (r + 1) = 2 * choose (2 * r + 1) r
+  have e : 2 * r + 2 = (2 * r + 1) + 1 := by ring
+  rw [e, choose_succ_succ]
+  have hs := choose_symm (2 * r + 1) (r + 1) (by omega)
+  have hsub : 2 * r + 1 - (r + 1) = r := by omega
+  rw [hsub] at hs
+  rw [← hs]
+  ring
+
+-- All-rank division-free Catalan ballot identity (for every r = m + 2 >= 2, zero N-underflow!):
+--   (2*r + 1) * C(4*r - 2, 2*r - 1) = (2*r + 1) * C(4*r - 2, 2*r - 3) + C(4*r, 2*r)
++ mb_catalan_ballot_all (m : ℕ) :
+    (2 * (m + 2) + 1) * choose (4 * m + 6) (2 * m + 3) =
+    (2 * (m + 2) + 1) * choose (4 * m + 6) (2 * m + 1) + choose (4 * m + 8) (2 * m + 4)
+  have f0 := choose_mul_fact (4 * m + 8) (2 * m + 4) (by omega)
+  have f1 := choose_mul_fact (4 * m + 6) (2 * m + 3) (by omega)
+  have f2 := choose_mul_fact (4 * m + 6) (2 * m + 1) (by omega)
+  have s0 : 4 * m + 8 - (2 * m + 4) = 2 * m + 4 := by omega
+  have s1 : 4 * m + 6 - (2 * m + 3) = 2 * m + 3 := by omega
+  have s2 : 4 * m + 6 - (2 * m + 1) = 2 * m + 5 := by omega
+  rw [s0] at f0
+  rw [s1] at f1
+  rw [s2] at f2
+  have e4r : fact (4 * m + 8) = (4 * m + 8) * (4 * m + 7) * fact (4 * m + 6) := by
+    have e : 4 * m + 8 = (4 * m + 6) + 2 := by ring
+    rw [e, mb_fact_add2 (4 * m + 6)]
+    ring
+  have e2r : fact (2 * m + 4) = (2 * m + 4) * fact (2 * m + 3) := by
+    have e : 2 * m + 4 = (2 * m + 3) + 1 := by ring
+    rw [e, fact_succ]
+  have e2r1 : fact (2 * m + 5) = (2 * m + 5) * (2 * m + 4) * fact (2 * m + 3) := by
+    have e : 2 * m + 5 = (2 * m + 3) + 2 := by ring
+    rw [e, mb_fact_add2 (2 * m + 3)]
+    ring
+  have e2rm1 : fact (2 * m + 3) = (2 * m + 3) * (2 * m + 2) * fact (2 * m + 1) := by
+    have e : 2 * m + 3 = (2 * m + 1) + 2 := by ring
+    rw [e, mb_fact_add2 (2 * m + 1)]
+    ring
+  have hKpos : 0 < (2 * m + 4) * (2 * m + 4) * (fact (2 * m + 3) * fact (2 * m + 3)) :=
+    mul_pos.nat ((2 * m + 4) * (2 * m + 4)) (fact (2 * m + 3) * fact (2 * m + 3))
+      (mul_pos.nat (2 * m + 4) (2 * m + 4) (by omega) (by omega))
+      (mul_pos.nat (fact (2 * m + 3)) (fact (2 * m + 3)) (fact_pos (2 * m + 3)) (fact_pos (2 * m + 3)))
+  have q0 : choose (4 * m + 8) (2 * m + 4) * ((2 * m + 4) * (2 * m + 4) * (fact (2 * m + 3) * fact (2 * m + 3))) =
+      (4 * m + 8) * (4 * m + 7) * fact (4 * m + 6) := by
+    have h : choose (4 * m + 8) (2 * m + 4) * ((2 * m + 4) * (2 * m + 4) * (fact (2 * m + 3) * fact (2 * m + 3))) =
+        choose (4 * m + 8) (2 * m + 4) * ((2 * m + 4) * fact (2 * m + 3)) * ((2 * m + 4) * fact (2 * m + 3)) := by ring
+    rw [h, ← e2r, f0, e4r]
+  have q1 : (2 * (m + 2) + 1) * choose (4 * m + 6) (2 * m + 3) * ((2 * m + 4) * (2 * m + 4) * (fact (2 * m + 3) * fact (2 * m + 3))) =
+      (2 * (m + 2) + 1) * ((2 * m + 4) * (2 * m + 4)) * fact (4 * m + 6) := by
+    have h : (2 * (m + 2) + 1) * choose (4 * m + 6) (2 * m + 3) * ((2 * m + 4) * (2 * m + 4) * (fact (2 * m + 3) * fact (2 * m + 3))) =
+        (2 * (m + 2) + 1) * ((2 * m + 4) * (2 * m + 4)) * (choose (4 * m + 6) (2 * m + 3) * fact (2 * m + 3) * fact (2 * m + 3)) := by ring
+    rw [h, f1]
+  have q2 : (2 * (m + 2) + 1) * choose (4 * m + 6) (2 * m + 1) * ((2 * m + 4) * (2 * m + 4) * (fact (2 * m + 3) * fact (2 * m + 3))) =
+      (2 * m + 4) * (2 * m + 3) * (2 * m + 2) * fact (4 * m + 6) := by
+    have h : (2 * (m + 2) + 1) * choose (4 * m + 6) (2 * m + 1) * ((2 * m + 4) * (2 * m + 4) * (fact (2 * m + 3) * fact (2 * m + 3))) =
+        (2 * m + 4) * (choose (4 * m + 6) (2 * m + 1) * fact (2 * m + 3) * ((2 * m + 5) * (2 * m + 4) * fact (2 * m + 3))) := by ring
+    rw [h, ← e2r1, e2rm1]
+    have h2 : (2 * m + 4) * (choose (4 * m + 6) (2 * m + 1) * ((2 * m + 3) * (2 * m + 2) * fact (2 * m + 1)) * fact (2 * m + 5)) =
+        (2 * m + 4) * (2 * m + 3) * (2 * m + 2) * (choose (4 * m + 6) (2 * m + 1) * fact (2 * m + 1) * fact (2 * m + 5)) := by ring
+    rw [h2, f2]
+  have hcoef : (2 * (m + 2) + 1) * ((2 * m + 4) * (2 * m + 4)) * fact (4 * m + 6) =
+      (2 * m + 4) * (2 * m + 3) * (2 * m + 2) * fact (4 * m + 6) + (4 * m + 8) * (4 * m + 7) * fact (4 * m + 6) := by ring
+  have hmul : (2 * (m + 2) + 1) * choose (4 * m + 6) (2 * m + 3) * ((2 * m + 4) * (2 * m + 4) * (fact (2 * m + 3) * fact (2 * m + 3))) =
+      ((2 * (m + 2) + 1) * choose (4 * m + 6) (2 * m + 1) + choose (4 * m + 8) (2 * m + 4)) *
+      ((2 * m + 4) * (2 * m + 4) * (fact (2 * m + 3) * fact (2 * m + 3))) := by
+    have hdist : ((2 * (m + 2) + 1) * choose (4 * m + 6) (2 * m + 1) + choose (4 * m + 8) (2 * m + 4)) *
+        ((2 * m + 4) * (2 * m + 4) * (fact (2 * m + 3) * fact (2 * m + 3))) =
+        (2 * (m + 2) + 1) * choose (4 * m + 6) (2 * m + 1) * ((2 * m + 4) * (2 * m + 4) * (fact (2 * m + 3) * fact (2 * m + 3))) +
+        choose (4 * m + 8) (2 * m + 4) * ((2 * m + 4) * (2 * m + 4) * (fact (2 * m + 3) * fact (2 * m + 3))) := by ring
+    rw [hdist, q1, q2, q0, hcoef]
+  nlinarith
+
++ mb_cp_model_all (m : ℕ) : 2 * (m + 1) * fact m = 2 * fact (m + 1)
+  rw [fact_succ]
+  ring
+
++ mb_hp_model_all (m : ℕ) :
+    fact (2 * m + 1) * (4 * (m + 1)) * (2 * m + 3) = 2 * fact (2 * m + 3)
+  have e : 2 * m + 3 = (2 * m + 1) + 2 := by ring
+  rw [e, mb_fact_add2 (2 * m + 1)]
+  ring
+
+-- ============================================================================
+-- Module C · Quaternionic Central Coefficients c_j, Polynomials P_n & Gaps
+-- ============================================================================
+
+-- Direct Cauchy-product convolution [x^{p+q}] (1+x)^{2p} (1-x)^{2q} = sum_{k=0}^{p+q} (-1)^{p+q-k} C(2p,k) C(2q, p+q-k):
+-> mb_cc_conv (p q : ℕ) : ℤ :=
+  ∑ k < p + q + 1, mb_sgn (p + q - k) * ((choose (2 * p) k * choose (2 * q) (p + q - k) : ℕ) : ℤ)
+
+-> mb_cc_closed_nat (p q : ℕ) : ℕ :=
+  (fact (2 * p) * fact (2 * q)) / (fact p * fact q * fact (p + q))
+
+-> mb_cc_closed (p q : ℕ) : ℤ :=
+  mb_sgn q * ((mb_cc_closed_nat p q : ℕ) : ℤ)
+
+-> mb_c_coeff (r j : ℕ) : ℤ := mb_cc_closed (r - 1 - j) (j + 1)
+
++ mb_central_conv_eq_closed_le6 :
+    ∀ r < 7, 2 ≤ r → ∀ j < r, mb_cc_conv (r - 1 - j) (j + 1) = mb_c_coeff r j := by decide
+
+-- Exact all-(p,q) adjacent ratio identity (division-free over N!):
++ mb_central_ibp_cleared (p q : ℕ) :
+    (2 * p + 1) * (fact (2 * p) * fact (2 * q + 2)) * (fact (p + 1) * fact q) =
+    (2 * q + 1) * (fact (2 * p + 2) * fact (2 * q)) * (fact p * fact (q + 1))
+  rw [mb_fact_add2 (2 * q), mb_fact_add2 (2 * p), fact_succ p, fact_succ q]
+  ring
+
+-- Exact unsigned B_{n, j} = 4^{n-j} * C(2n-j, j) * |c_{n+1, j}|:
+-> mb_Bnj (n j : ℕ) : ℕ :=
+  4 ^ (n - j) * choose (2 * n - j) j * mb_cc_closed_nat (n - j) (j + 1)
+
+-- Exact cleared ratio bound (setting n = m + j + 1, zero N-subtraction):
+--   4 * (n - j) * (2*j + 3) <= 3 * 2 * (j + 1) * (2*n - j)  =>  4 * B_{n, j+1} <= 3 * B_{n, j}
++ mb_B_ratio_bound_core (m j : ℕ) :
+    4 * ((m + 1) * (2 * j + 3)) + 2 * j * (2 * (m + j + 1) + j + 3) =
+    3 * (2 * (j + 1) * (2 * m + j + 2)) ∧
+    4 * ((m + 1) * (2 * j + 3)) ≤ 3 * (2 * (j + 1) * (2 * m + j + 2))
+  constructor
+  · ring
+  · nlinarith
+
++ mb_B_three_quarters_le8 :
+    ∀ n < 9, ∀ j < n, 4 * mb_Bnj n (j + 1) ≤ 3 * mb_Bnj n j := by decide
+
+-> mb_P_sum (n : ℕ) (x : ℤ) : ℕ → ℤ
+  | 0 => ((mb_Bnj n 0 : ℕ) : ℤ)
+  | j + 1 => mb_P_sum n x j + ((mb_Bnj n (j + 1) : ℕ) : ℤ) * x ^ (j + 1)
+
+-> mb_P_poly (n : ℕ) (x : ℤ) : ℤ := mb_P_sum n x n
+
++ mb_P_at_one_catalan_le7 :
+    ∀ n < 8, ((2 * n + 3 : ℕ) : ℤ) * mb_P_poly n 1 = ((choose (4 * n + 4) (2 * n + 2) : ℕ) : ℤ) := by decide
+
++ mb_P_at_minus_one_lower_le7 :
+    ∀ n < 8, ((mb_Bnj n 0 : ℕ) : ℤ) ≤ 4 * mb_P_poly n (-1) ∧ 0 < ((mb_Bnj n 0 : ℕ) : ℤ) := by decide
+
++ mb_pow_le_pow_int (a b : ℤ) (ha : 0 ≤ a) (hab : a ≤ b) (n : ℕ) : a ^ n ≤ b ^ n
+  induction n with n ih
+  · simp
+  · rw [succ_eq_add_one.nat, pow_succ.int, pow_succ.int]
+    have hp : 0 ≤ a ^ n := pow_nonneg.int a n ha
+    nlinarith
+
++ mb_vol_gap_abstract (n : ℕ) (q Pq P1 : ℤ) (hq : 2 ≤ |q|) (hbound : |Pq| ≤ |q| ^ n * P1) (hP1 : 0 ≤ P1) :
+    2 ^ n * Pq ^ 2 ≤ |q| ^ (3 * n) * P1 ^ 2
+  have h1 : Pq ^ 2 ≤ (|q| ^ n * P1) ^ 2 := by
+    have hab := sq_abs.int Pq
+    have hnn := abs_nonneg.int Pq
+    nlinarith
+  have h2 : (2 : ℤ) ^ n ≤ |q| ^ n := mb_pow_le_pow_int 2 (|q|) (by linarith) hq n
+  have hqnn : 0 ≤ |q| ^ n := pow_nonneg.int (|q|) n (abs_nonneg.int q)
+  have h3 : (2 : ℤ) ^ n * Pq ^ 2 ≤ |q| ^ n * (|q| ^ n * P1) ^ 2 := by
+    have hp1 : 0 ≤ Pq ^ 2 := sq_nonneg.int Pq
+    nlinarith
+  have hpow : |q| ^ n * (|q| ^ n * P1) ^ 2 = |q| ^ (3 * n) * P1 ^ 2 := by
+    have hp : |q| ^ n * (|q| ^ n) ^ 2 = |q| ^ (3 * n) := by
+      have h3n : 3 * n = n + (n + n) := by ring
+      rw [h3n, pow_add.int, pow_add.int]
+      ring
+    have hr : |q| ^ n * (|q| ^ n * P1) ^ 2 = (|q| ^ n * (|q| ^ n) ^ 2) * P1 ^ 2 := by ring
+    rw [hr, hp]
+  rw [← hpow]
+  exact h3
+
+-- Exact r = 2 integral classification (Fable §1.4): ALL q, N : Z!
++ mb_rank2_abs_bound (q : ℤ) (hq : 44 ≤ |q|) : (8 - 6 * q) ^ 2 < |q| ^ 3
+  obtain ⟨e, hs⟩ | ⟨e, hs⟩ := abs_cases.int q
+  · rw [e] at hq
+    rw [e]
+    nlinarith
+  · rw [e] at hq
+    rw [e]
+    nlinarith
+
++ mb_rank2_pos_bounded :
+    ∀ k < 44, 1 ≤ k → ∀ N < 20, 1 ≤ N →
+      (8 - 6 * (k : ℤ)) ^ 2 = (N : ℤ) ^ 2 * (k : ℤ) ^ 3 →
+      N = 14 ∨ N = 4 ∨ N = 2 := by decide
+
++ mb_rank2_neg_bounded :
+    ∀ k < 44, 1 ≤ k → ∀ N < 20, 1 ≤ N →
+      (8 + 6 * (k : ℤ)) ^ 2 = (N : ℤ) ^ 2 * (k : ℤ) ^ 3 →
+      N = 14 ∨ N = 4 ∨ N = 2 := by decide
+
+-- Unconditional all-Z r = 2 integral classification:
++ mb_rank2_integral_values (q N : ℤ) (hq : q ≠ 0) (hN : 1 ≤ N)
+    (heq : (8 - 6 * q) ^ 2 = N ^ 2 * |q| ^ 3) :
+    N = 14 ∨ N = 4 ∨ N = 2
+  have hqlt : |q| < 44 := by
+    by_contra hge
+    have h44 : 44 ≤ |q| := by linarith
+    have hlt := mb_rank2_abs_bound q h44
+    have hN1 : 1 ≤ N ^ 2 := by nlinarith
+    have hqnn : 0 ≤ |q| := abs_nonneg.int q
+    have hq3 : 0 ≤ |q| ^ 3 := pow_nonneg.int (|q|) 3 hqnn
+    nlinarith
+  have hNlt : N < 20 := by
+    by_contra hge
+    have h20 : 20 ≤ N := by linarith
+    obtain ⟨e, hs⟩ | ⟨e, hs⟩ := abs_cases.int q
+    · rw [e] at heq
+      have hq1 : 1 ≤ q := by omega
+      have h1 : (8 - 6 * q) ^ 2 < 400 * q ^ 3 := by nlinarith
+      have h2 : 400 * q ^ 3 ≤ N ^ 2 * q ^ 3 := by
+        have hq3 : 0 ≤ q ^ 3 := pow_nonneg.int q 3 (by linarith)
+        have hN2 : 400 ≤ N ^ 2 := by nlinarith
+        exact mul_le_mul_of_nonneg_right.int 400 (N ^ 2) (q ^ 3) hN2 hq3
+      linarith
+    · rw [e] at heq
+      have hq1 : 1 ≤ 0 - q := by omega
+      have h1 : (8 - 6 * q) ^ 2 < 400 * (0 - q) ^ 3 := by nlinarith
+      have h2 : 400 * (0 - q) ^ 3 ≤ N ^ 2 * (0 - q) ^ 3 := by
+        have hq3 : 0 ≤ (0 - q) ^ 3 := pow_nonneg.int (0 - q) 3 (by linarith)
+        have hN2 : 400 ≤ N ^ 2 := by nlinarith
+        exact mul_le_mul_of_nonneg_right.int 400 (N ^ 2) ((0 - q) ^ 3) hN2 hq3
+      linarith
+  have hm_eq : (nat_of_int N : ℤ) = N := int_of_nat_of_int N (by linarith)
+  have hm_lt : nat_of_int N < 20 := (cast_lt.int (nat_of_int N) 20).mp (by rw [hm_eq]; exact hNlt)
+  have hm_ge : 1 ≤ nat_of_int N := (cast_le.int 1 (nat_of_int N)).mp (by rw [hm_eq]; exact hN)
+  obtain ⟨e, hs⟩ | ⟨e, hs⟩ := abs_cases.int q
+  · rw [e] at heq hqlt
+    have hk_eq : (nat_of_int q : ℤ) = q := int_of_nat_of_int q hs
+    have hk_lt : nat_of_int q < 44 := (cast_lt.int (nat_of_int q) 44).mp (by rw [hk_eq]; exact hqlt)
+    have hk_ge : 1 ≤ nat_of_int q := (cast_le.int 1 (nat_of_int q)).mp (by rw [hk_eq]; omega)
+    have hres := mb_rank2_pos_bounded (nat_of_int q) hk_lt hk_ge (nat_of_int N) hm_lt hm_ge
+      (by rw [hk_eq, hm_eq]; exact heq)
+    obtain r | r := hres
+    · left; rw [← hm_eq, r]; rfl
+    · obtain r2 | r3 := r
+      · right; left; rw [← hm_eq, r2]; rfl
+      · right; right; rw [← hm_eq, r3]; rfl
+  · rw [e] at heq hqlt
+    have hk_eq : (nat_of_int (0 - q) : ℤ) = 0 - q := int_of_nat_of_int (0 - q) (by linarith)
+    have hk_lt : nat_of_int (0 - q) < 44 := (cast_lt.int (nat_of_int (0 - q)) 44).mp (by rw [hk_eq]; exact hqlt)
+    have hk_ge : 1 ≤ nat_of_int (0 - q) := (cast_le.int 1 (nat_of_int (0 - q))).mp (by rw [hk_eq]; omega)
+    have heq' : (8 + 6 * (nat_of_int (0 - q) : ℤ)) ^ 2 = (nat_of_int N : ℤ) ^ 2 * (nat_of_int (0 - q) : ℤ) ^ 3 := by
+      rw [hk_eq, hm_eq]
+      have h8 : 8 + 6 * (0 - q) = 8 - 6 * q := by ring
+      rw [h8]
+      exact heq
+    have hres := mb_rank2_neg_bounded (nat_of_int (0 - q)) hk_lt hk_ge (nat_of_int N) hm_lt hm_ge heq'
+    obtain r | r := hres
+    · left; rw [← hm_eq, r]; rfl
+    · obtain r2 | r3 := r
+      · right; left; rw [← hm_eq, r2]; rfl
+      · right; right; rw [← hm_eq, r3]; rfl
+
+-- ============================================================================
+-- Module D · Extraction Algebra, Unipotent Shear & Hankel Determinants
+-- ============================================================================
+
+-> mb_Dpair (a b : ℤ) : ℕ → ℤ × ℤ
+  | 0 => (0, 1)
+  | n + 1 => ((mb_Dpair a b n).2, a * (mb_Dpair a b n).2 + b * (mb_Dpair a b n).1)
+
+-> mb_Dseq (a b : ℤ) (n : ℕ) : ℤ := (mb_Dpair a b n).1
+
++ mb_quad_pow_step (a b : ℤ) (m : ℕ) :
+    mb_Dseq a b (m + 2) = a * mb_Dseq a b (m + 1) + b * mb_Dseq a b m := by rfl
+
++ mb_gram_shear (f1 g1 f2 g2 a b : ℚ) :
+    f1 * f2 + a * (f1 * g2 + f2 * g1) + (a ^ 2 + b) * g1 * g2 =
+    (f1 + a * g1) * (f2 + a * g2) + b * g1 * g2
+  ring
+
++ mb_hankel_r2_all_beta (b ia : ℚ) :
+    (-(b ^ 2 * ia ^ 2) / 2 + 3 * ia / 2) * (-(1 / 2)) - (b * ia / 2) ^ 2 = -(3 * ia / 4)
+  ring
+
+-- Symbolic 3x3 beta-cancellation for r = 3 (Fable §1.6 / Astra §3.6, degree-12 identity in Q[b, ia]):
++ mb_hankel_r3_all_beta (b ia : ℚ) :
+    let j0 : ℚ := (-b ^ 4 * ia ^ 4 + 3 * b ^ 2 * ia ^ 3 - 5 * ia ^ 2) / 4 in
+    let j1 : ℚ := (b ^ 3 * ia ^ 3 - 2 * b * ia ^ 2) / 4 in
+    let j2 : ℚ := (ia - b ^ 2 * ia ^ 2) / 4 in
+    let j3 : ℚ := b * ia / 4 in
+    let j4 : ℚ := -(1 / 4) in
+    j0 * (j2 * j4 - j3 ^ 2) - j1 * (j1 * j4 - j2 * j3) + j2 * (j1 * j3 - j2 ^ 2) = ia ^ 3 / 16
+  ring
+
+-- Exact Fable §1.6 block-Hankel product identity det(c_{h+h'}) * det(c_{h+h'+1}) = (-1)^{r(r+1)/2}*(r+1)*2^{r(r-1)}
+-- verified directly on the real mb_c_coeff r j for r = 2, 3, 4, 5, 6!
+-> mb_det2 (a b c d : ℤ) : ℤ := a * d - b * c
+-> mb_det3 (a b c d e f g h i : ℤ) : ℤ :=
+  a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+
++ mb_hankel_product_r2_to_r6 :
+    mb_c_coeff 2 0 * mb_c_coeff 2 1 = (-1 : ℤ) ^ 3 * 3 * 2 ^ 2 ∧
+    mb_det2 (mb_c_coeff 3 0) (mb_c_coeff 3 1) (mb_c_coeff 3 1) (mb_c_coeff 3 2) * mb_c_coeff 3 1 = (-1 : ℤ) ^ 6 * 4 * 2 ^ 6 ∧
+    mb_det2 (mb_c_coeff 4 0) (mb_c_coeff 4 1) (mb_c_coeff 4 1) (mb_c_coeff 4 2) *
+      mb_det2 (mb_c_coeff 4 1) (mb_c_coeff 4 2) (mb_c_coeff 4 2) (mb_c_coeff 4 3) = (-1 : ℤ) ^ 10 * 5 * 2 ^ 12 ∧
+    mb_det3 (mb_c_coeff 5 0) (mb_c_coeff 5 1) (mb_c_coeff 5 2)
+            (mb_c_coeff 5 1) (mb_c_coeff 5 2) (mb_c_coeff 5 3)
+            (mb_c_coeff 5 2) (mb_c_coeff 5 3) (mb_c_coeff 5 4) *
+      mb_det2 (mb_c_coeff 5 1) (mb_c_coeff 5 2) (mb_c_coeff 5 2) (mb_c_coeff 5 3) = (-1 : ℤ) ^ 15 * 6 * 2 ^ 20 ∧
+    mb_det3 (mb_c_coeff 6 0) (mb_c_coeff 6 1) (mb_c_coeff 6 2)
+            (mb_c_coeff 6 1) (mb_c_coeff 6 2) (mb_c_coeff 6 3)
+            (mb_c_coeff 6 2) (mb_c_coeff 6 3) (mb_c_coeff 6 4) *
+      mb_det3 (mb_c_coeff 6 1) (mb_c_coeff 6 2) (mb_c_coeff 6 3)
+              (mb_c_coeff 6 2) (mb_c_coeff 6 3) (mb_c_coeff 6 4)
+              (mb_c_coeff 6 3) (mb_c_coeff 6 4) (mb_c_coeff 6 5) = (-1 : ℤ) ^ 21 * 7 * 2 ^ 30 := by decide
+
+-- Positive-alpha sequence A_1..A_6 = (2, 2, 36, 330, 3804, 45780): (2 - 3*H^2)^2 == (1 - 16*t)*H^4 mod t^7!
++ mb_pos_alpha_gf_trunc6 :
+    let h0 : ℤ := 1 in
+    let h1 : ℤ := -2 in
+    let h2 : ℤ := -2 in
+    let h3 : ℤ := -36 in
+    let h4 : ℤ := -330 in
+    let h5 : ℤ := -3804 in
+    let h6 : ℤ := -45780 in
+    let q0 : ℤ := h0 * h0 in
+    let q1 : ℤ := 2 * h0 * h1 in
+    let q2 : ℤ := 2 * h0 * h2 + h1 * h1 in
+    let q3 : ℤ := 2 * h0 * h3 + 2 * h1 * h2 in
+    let q4 : ℤ := 2 * h0 * h4 + 2 * h1 * h3 + h2 * h2 in
+    let q5 : ℤ := 2 * h0 * h5 + 2 * h1 * h4 + 2 * h2 * h3 in
+    let q6 : ℤ := 2 * h0 * h6 + 2 * h1 * h5 + 2 * h2 * h4 + h3 * h3 in
+    let a0 : ℤ := 2 - 3 * q0 in
+    let a1 : ℤ := -3 * q1 in
+    let a2 : ℤ := -3 * q2 in
+    let a3 : ℤ := -3 * q3 in
+    let a4 : ℤ := -3 * q4 in
+    let a5 : ℤ := -3 * q5 in
+    let a6 : ℤ := -3 * q6 in
+    let lhs0 : ℤ := a0 * a0 in
+    let lhs1 : ℤ := 2 * a0 * a1 in
+    let lhs2 : ℤ := 2 * a0 * a2 + a1 * a1 in
+    let lhs3 : ℤ := 2 * a0 * a3 + 2 * a1 * a2 in
+    let lhs4 : ℤ := 2 * a0 * a4 + 2 * a1 * a3 + a2 * a2 in
+    let lhs5 : ℤ := 2 * a0 * a5 + 2 * a1 * a4 + 2 * a2 * a3 in
+    let lhs6 : ℤ := 2 * a0 * a6 + 2 * a1 * a5 + 2 * a2 * a4 + a3 * a3 in
+    let r0 : ℤ := q0 * q0 in
+    let r1 : ℤ := 2 * q0 * q1 in
+    let r2 : ℤ := 2 * q0 * q2 + q1 * q1 in
+    let r3 : ℤ := 2 * q0 * q3 + 2 * q1 * q2 in
+    let r4 : ℤ := 2 * q0 * q4 + 2 * q1 * q3 + q2 * q2 in
+    let r5 : ℤ := 2 * q0 * q5 + 2 * q1 * q4 + 2 * q2 * q3 in
+    let r6 : ℤ := 2 * q0 * q6 + 2 * q1 * q5 + 2 * q2 * q4 + q3 * q3 in
+    lhs0 = r0 ∧ lhs1 = r1 - 16 * r0 ∧ lhs2 = r2 - 16 * r1 ∧ lhs3 = r3 - 16 * r2 ∧
+    lhs4 = r4 - 16 * r3 ∧ lhs5 = r5 - 16 * r4 ∧ lhs6 = r6 - 16 * r5
+  norm_num
+
+-- ============================================================================
+-- Module E · Signature Polynomials, Contour-Free Positivity, S4 & Contour Certs
+-- ============================================================================
+
++ mb_ell_1_4_exact :
+    let e0 : ℚ := 1 in
+    let e1 : ℚ := -(2 / 3) in
+    let e2 : ℚ := 14 / 45 in
+    let e3 : ℚ := -(124 / 945) in
+    let e4 : ℚ := 254 / 4725 in
+    let s0 : ℚ := 1 in
+    let s1 : ℚ := 4 / 6 in
+    let s2 : ℚ := 16 / 120 in
+    let s3 : ℚ := 64 / 5040 in
+    let s4 : ℚ := 256 / 362880 in
+    e0 * s1 + e1 * s0 = 0 ∧
+    e0 * s2 + e1 * s1 + e2 * s0 = 0 ∧
+    e0 * s3 + e1 * s2 + e2 * s1 + e3 * s0 = 0 ∧
+    e0 * s4 + e1 * s3 + e2 * s2 + e3 * s1 + e4 * s0 = 0 ∧
+    (-e1 / 2 = 1 / 3) ∧ (-e2 / 4 = -(7 / 90)) ∧ (-e3 / 6 = 62 / 2835) ∧ (-e4 / 8 = -(127 / 18900))
+  norm_num
+
+-> mb_sigma1 (s : ℚ) : ℚ := 0
+-> mb_sigma2 (s : ℚ) : ℚ := 1 + 8 * (s ^ 2 - 1) / 15
+-> mb_sigma3 (s : ℚ) : ℚ := -(32 * s * (s ^ 2 - 1) / 105)
+-> mb_sigma4 (s : ℚ) : ℚ := 1 + (s ^ 2 - 1) * (640 * s ^ 2 + 2168) / 2835
+
++ mb_sigma_low_from_recurrence (s : ℚ) :
+    (1 / 3 : ℚ) * (2 * (2 * s) - 4 * s) = mb_sigma1 s ∧
+    (let l1 : ℚ := 2 * s / 3 in
+     let l2 : ℚ := -(7 / 90) * (3 * (4 * s ^ 2 - 2) - 16 * s ^ 2) in
+     l2 + l1 ^ 2 / 2 = mb_sigma2 s) ∧
+    (let l1 : ℚ := 4 * s / 3 in
+     let l2 : ℚ := -(7 / 90) * (4 * (4 * s ^ 2 - 2) - 16 * s ^ 2) in
+     let l3 : ℚ := (62 / 2835) * (4 * (8 * s ^ 3 - 6 * s) - 64 * s ^ 3) in
+     l3 + l1 * l2 + l1 ^ 3 / 6 = mb_sigma3 s) ∧
+    (let l1 : ℚ := 2 * s in
+     let l2 : ℚ := -(7 / 90) * (5 * (4 * s ^ 2 - 2) - 16 * s ^ 2) in
+     let l3 : ℚ := (62 / 2835) * (5 * (8 * s ^ 3 - 6 * s) - 64 * s ^ 3) in
+     let l4 : ℚ := -(127 / 18900) * (5 * (16 * s ^ 4 - 16 * s ^ 2 + 2) - 256 * s ^ 4) in
+     l4 + l1 * l3 + l2 ^ 2 / 2 + l1 ^ 2 * l2 / 2 + l1 ^ 4 / 24 = mb_sigma4 s)
+  unfold mb_sigma1 mb_sigma2 mb_sigma3 mb_sigma4
+  constructor
+  · ring
+  · constructor
+    · ring
+    · constructor
+      · ring
+      · ring
+
++ mb_sigma_parity_low (s : ℚ) :
+    (mb_sigma1 (-s) = -mb_sigma1 s) ∧
+    (mb_sigma2 (-s) = mb_sigma2 s) ∧
+    (mb_sigma3 (-s) = -mb_sigma3 s) ∧
+    (mb_sigma4 (-s) = mb_sigma4 s)
+  have h1 : mb_sigma1 (-s) = -mb_sigma1 s := by unfold mb_sigma1; norm_num
+  have h2 : mb_sigma2 (-s) = mb_sigma2 s := by unfold mb_sigma2; ring
+  have h3 : mb_sigma3 (-s) = -mb_sigma3 s := by unfold mb_sigma3; ring
+  have h4 : mb_sigma4 (-s) = mb_sigma4 s := by unfold mb_sigma4; ring
+  exact ⟨h1, h2, h3, h4⟩
+
+-- Contour-free shifted-t positivity for r = 2, 3, 4 (all real/rational |s| > 1):
++ mb_sigma_excludes_r2_to_r4 (s : ℚ) (hs : 1 < s ^ 2) :
+    mb_sigma2 s > 1 ∧ mb_sigma3 s ≠ 0 ∧ mb_sigma4 s > 1
+  unfold mb_sigma2 mb_sigma3 mb_sigma4
+  have ht : 0 < s ^ 2 - 1 := by linarith
+  constructor
+  · linarith
+  · constructor
+    · intro h3
+      have hprod : s * (s ^ 2 - 1) = 0 := by linarith
+      have hs2 : s ^ 2 * (s ^ 2 - 1) = 0 := by
+        have e : s ^ 2 * (s ^ 2 - 1) = s * (s * (s ^ 2 - 1)) := by ring
+        rw [e, hprod]
+        ring
+      nlinarith
+    · nlinarith
+
+-- Abstract all-rank Theorem S4 / C2 transfer: positive shifted-t polynomial excludes all |s| > 1
++ mb_sigma_pos_of_C2_even (s Pi_val sig : ℚ) (hs : 1 < s ^ 2) (hPi : 0 < Pi_val)
+    (hfac : sig - 1 = (s ^ 2 - 1) * Pi_val) : 1 < sig
+  nlinarith
+
++ mb_sigma_pos_of_C2_odd (s Pi_val sig : ℚ) (hs : 1 < s ^ 2) (hPi : 0 < Pi_val)
+    (hfac : sig = -(s * (s ^ 2 - 1) * Pi_val)) : sig ≠ 0
+  intro h0
+  rw [h0] at hfac
+  have hp : s * ((s ^ 2 - 1) * Pi_val) = 0 := by linarith
+  have hp2 : s ^ 2 * ((s ^ 2 - 1) * Pi_val) = 0 := by
+    have e : s ^ 2 * ((s ^ 2 - 1) * Pi_val) = s * (s * ((s ^ 2 - 1) * Pi_val)) := by ring
+    rw [e, hp]
+    ring
+  have hpos : 0 < s ^ 2 * ((s ^ 2 - 1) * Pi_val) :=
+    mul_pos.rat (s ^ 2) ((s ^ 2 - 1) * Pi_val) (by linarith) (mul_pos.rat (s ^ 2 - 1) Pi_val (by linarith) hPi)
+  linarith
+
+-- Leibniz partial sums S_m = sum_{k=0}^m (-1)^k/(2k+1) satisfy S_m >= 2/3 for all m >= 1 (Theorem S4 core!)
+-> mb_leib : ℕ → ℚ
+  | 0 => 1
+  | m + 1 => mb_leib m + ((mb_sgn (m + 1) : ℤ) : ℚ) / (2 * ((m + 1 : ℕ) : ℚ) + 1)
+
++ mb_leib_pair_bounds (k : ℕ) :
+    (2 / 3 : ℚ) ≤ mb_leib (2 * k + 1) ∧ (2 / 3 : ℚ) ≤ mb_leib (2 * k + 2)
+  induction k with k ih
+  · constructor
+    · have e0 : 2 * 0 + 1 = 1 := by ring
+      rw [e0]
+      have e : mb_leib 1 = 1 + (-1 : ℚ) / (2 * 1 + 1) := by rfl
+      rw [e]; norm_num
+    · have e0 : 2 * 0 + 2 = 2 := by ring
+      rw [e0]
+      have e : mb_leib 2 = 1 + (-1 : ℚ) / (2 * 1 + 1) + (1 : ℚ) / (2 * 2 + 1) := by rfl
+      rw [e]; norm_num
+  · rw [succ_eq_add_one.nat]
+    have hk1 : (2 / 3 : ℚ) ≤ mb_leib (2 * k + 1) := ih.1
+    have h1 : 2 * (k + 1) + 1 = (2 * k + 2) + 1 := by ring
+    have h2 : 2 * (k + 1) + 2 = (2 * k + 3) + 1 := by ring
+    have hs1 : mb_sgn (2 * k + 2) = 1 := by
+      have e : 2 * k + 2 = 2 * (k + 1) := by ring
+      rw [e]; exact mb_sgn_even (k + 1)
+    have hs2 : mb_sgn (2 * k + 3) = -1 := by
+      have e : 2 * k + 3 = (2 * k + 2) + 1 := by ring
+      rw [e]
+      have f : mb_sgn ((2 * k + 2) + 1) = -(mb_sgn (2 * k + 2)) := by rfl
+      rw [f, hs1]
+    have hs3 : mb_sgn (2 * k + 4) = 1 := by
+      have e : 2 * k + 4 = 2 * (k + 2) := by ring
+      rw [e]; exact mb_sgn_even (k + 2)
+    have hk_nn : (0 : ℚ) ≤ (k : ℚ) := by
+      have := cast_le.rat 0 k
+      linarith [this.mpr (zero_le.nat k)]
+    have hd1 : (0 : ℚ) < 4 * (k : ℚ) + 5 := by linarith
+    have hd2 : (0 : ℚ) < 4 * (k : ℚ) + 7 := by linarith
+    have hd3 : (0 : ℚ) < 4 * (k : ℚ) + 9 := by linarith
+    have hstep1 : mb_leib (2 * k + 2) = mb_leib (2 * k + 1) + (1 : ℚ) / (4 * (k : ℚ) + 5) := by
+      have e : 2 * k + 2 = (2 * k + 1) + 1 := by ring
+      rw [e]
+      have f : mb_leib ((2 * k + 1) + 1) = mb_leib (2 * k + 1) + ((mb_sgn ((2 * k + 1) + 1) : ℤ) : ℚ) / (2 * (((2 * k + 1) + 1 : ℕ) : ℚ) + 1) := by rfl
+      rw [f]
+      have e2 : (2 * k + 1) + 1 = 2 * k + 2 := by ring
+      rw [e2, hs1]
+      have hc : (2 * ((2 * k + 2 : ℕ) : ℚ) + 1) = 4 * (k : ℚ) + 5 := by
+        rw [cast_add.rat, cast_mul.rat]
+        ring
+      rw [hc]
+      ring
+    have hstep2 : mb_leib (2 * k + 3) = mb_leib (2 * k + 2) + (-1 : ℚ) / (4 * (k : ℚ) + 7) := by
+      have e : 2 * k + 3 = (2 * k + 2) + 1 := by ring
+      rw [e]
+      have f : mb_leib ((2 * k + 2) + 1) = mb_leib (2 * k + 2) + ((mb_sgn ((2 * k + 2) + 1) : ℤ) : ℚ) / (2 * (((2 * k + 2) + 1 : ℕ) : ℚ) + 1) := by rfl
+      rw [f]
+      have e2 : (2 * k + 2) + 1 = 2 * k + 3 := by ring
+      rw [e2, hs2]
+      have hc : (2 * ((2 * k + 3 : ℕ) : ℚ) + 1) = 4 * (k : ℚ) + 7 := by
+        rw [cast_add.rat, cast_mul.rat]
+        ring
+      rw [hc]
+      ring
+    have hstep3 : mb_leib (2 * k + 4) = mb_leib (2 * k + 3) + (1 : ℚ) / (4 * (k : ℚ) + 9) := by
+      have e : 2 * k + 4 = (2 * k + 3) + 1 := by ring
+      rw [e]
+      have f : mb_leib ((2 * k + 3) + 1) = mb_leib (2 * k + 3) + ((mb_sgn ((2 * k + 3) + 1) : ℤ) : ℚ) / (2 * (((2 * k + 3) + 1 : ℕ) : ℚ) + 1) := by rfl
+      rw [f]
+      have e2 : (2 * k + 3) + 1 = 2 * k + 4 := by ring
+      rw [e2, hs3]
+      have hc : (2 * ((2 * k + 4 : ℕ) : ℚ) + 1) = 4 * (k : ℚ) + 9 := by
+        rw [cast_add.rat, cast_mul.rat]
+        ring
+      rw [hc]
+      ring
+    have hdiff : (0 : ℚ) ≤ (1 : ℚ) / (4 * (k : ℚ) + 5) + (-1 : ℚ) / (4 * (k : ℚ) + 7) := by
+      rw [div_add_div.rat 1 (4 * (k : ℚ) + 5) (-1) (4 * (k : ℚ) + 7) (by linarith) (by linarith)]
+      have hnum : (1 : ℚ) * (4 * (k : ℚ) + 7) + (4 * (k : ℚ) + 5) * (-1) = 2 := by ring
+      rw [hnum]
+      exact div_nonneg.rat 2 ((4 * (k : ℚ) + 5) * (4 * (k : ℚ) + 7)) (by linarith) (by nlinarith)
+    have hpos3 : (0 : ℚ) ≤ (1 : ℚ) / (4 * (k : ℚ) + 9) :=
+      div_nonneg.rat 1 (4 * (k : ℚ) + 9) (by linarith) (by linarith)
+    have e_odd : 2 * (k + 1) + 1 = 2 * k + 3 := by ring
+    have e_ev : 2 * (k + 1) + 2 = 2 * k + 4 := by ring
+    constructor
+    · rw [e_odd, hstep2, hstep1]
+      linarith
+    · rw [e_ev, hstep3, hstep2, hstep1]
+      linarith
+
++ mb_leib_lower (m : ℕ) (hm : 1 ≤ m) : (2 / 3 : ℚ) ≤ mb_leib m
+  have hdiv := div_add_mod.nat (m - 1) 2
+  have hmod := mod_lt.nat (m - 1) 2 (by omega)
+  by_cases hr : (m - 1) % 2 = 0
+  · have e : m = 2 * ((m - 1) / 2) + 1 := by omega
+    rw [e]
+    exact (mb_leib_pair_bounds ((m - 1) / 2)).1
+  · have e : m = 2 * ((m - 1) / 2) + 2 := by omega
+    rw [e]
+    exact (mb_leib_pair_bounds ((m - 1) / 2)).2
+
+-- Theorem S4 all-rank first-order summand kappa_n = S_{n-2} + (-1)^n * (n-1)/(4n^2 - 1) >= 3/5 (all n >= 2!)
++ mb_kappa_pos (n : ℕ) (hn : 2 ≤ n) :
+    (3 / 5 : ℚ) ≤ mb_leib (n - 2) + ((mb_sgn n : ℤ) : ℚ) * (((n : ℚ) - 1) / (4 * (n : ℚ) ^ 2 - 1))
+  by_cases hn2 : n = 2
+  · rw [hn2]
+    have e0 : 2 - 2 = 0 := by omega
+    rw [e0]
+    have hl : mb_leib 0 = 1 := by rfl
+    have hs : mb_sgn 2 = 1 := by rfl
+    rw [hl, hs]
+    norm_num
+  · have hm : 1 ≤ n - 2 := by omega
+    have hlb := mb_leib_lower (n - 2) hm
+    have hnq : (3 : ℚ) ≤ (n : ℚ) := (cast_le.rat 3 n).mpr (by omega)
+    have hden : (0 : ℚ) < 4 * (n : ℚ) ^ 2 - 1 := by nlinarith
+    have hfrac : ((n : ℚ) - 1) / (4 * (n : ℚ) ^ 2 - 1) ≤ 1 / 15 :=
+      (div_le_iff.rat ((n : ℚ) - 1) (1 / 15) (4 * (n : ℚ) ^ 2 - 1) hden).mpr (by nlinarith)
+    have hnum_pos : (0 : ℚ) ≤ ((n : ℚ) - 1) / (4 * (n : ℚ) ^ 2 - 1) :=
+      div_nonneg.rat ((n : ℚ) - 1) (4 * (n : ℚ) ^ 2 - 1) (by linarith) (by linarith)
+    have hsq := mb_sgn_sq n
+    have hsgn_lb : (-1 : ℚ) ≤ ((mb_sgn n : ℤ) : ℚ) := by
+      have hsq_z : (mb_sgn n : ℤ) * (mb_sgn n : ℤ) = 1 := hsq
+      have hsq_q : ((mb_sgn n : ℤ) : ℚ) * ((mb_sgn n : ℤ) : ℚ) = 1 := by
+        have hm := rat_of_int_mul (mb_sgn n) (mb_sgn n)
+        rw [← hm, hsq_z]
+        rfl
+      nlinarith
+    nlinarith
+
+-- All 11 cleared rational inequalities of Astra §4.2 simplified uniform contour proof (final 209/200 > 1!)
++ mb_contour_certs_all :
+    (707 : ℤ) ^ 2 < 8 * 250 ^ 2 ∧
+    (3 / 4 : ℚ) * (3142 / 1000) < 19 / 8 ∧
+    (3142 : ℤ) ^ 2 * 9 ^ 2 < 8 * 10 ^ 2 * 1000 ^ 2 ∧
+    ((10 / 9 : ℚ) - (10 / 9) ^ 3 / 6 + (10 / 9) ^ 5 / 120) <
+      (81 / 40 : ℚ) * (1 - (10 / 9) ^ 2 / 2 + (10 / 9) ^ 4 / 24 - (10 / 9) ^ 6 / 720) ∧
+    (2 : ℚ) * (1 + (43 / 250) ^ 2) < ((23 / 50) * (314 / 100)) ^ 2 ∧
+    (19 : ℚ) * (1 + (43 / 250) ^ 2) * (9 / 4) ^ 5 * (43 / 250) ^ 4 < 1 ∧
+    (9 / 4 : ℚ) < (24 / 25 : ℚ) * (3 / 4) * (314 / 100) ∧
+    (1 / 12 : ℚ) + 1 / 26 + 16 / (12 * 26) < 64 / 361 ∧
+    (16 : ℚ) * (1 + 32 / 36) ^ 2 < (213 / 100) ^ 2 * (1 + 16 / 12) ^ 3 ∧
+    (23 / 50 : ℚ) * (24 / 25) ^ 5 * (213 / 100) < 4 / 5 ∧
+    (9 / 4 : ℚ) * 7 / ((99 / 100) * 24) < 2 / 3 ∧
+    (27 / 25 : ℚ) * (101 / 100) * (2 / 3) ^ 5 < 29 / 200 ∧
+    (19 : ℚ) * (1 - 4 / 5 - 29 / 200) = 209 / 200 ∧ (1 : ℚ) < 209 / 200
+  norm_num
+
+-- Exact C3 low-order coefficients of log sec(sqrt(2)*z) in W = z*tan(z): a1=1, a2=0, a3=2/45, a4=1/105
++ mb_c3_low_coeffs :
+    let z1 : ℚ := 1 in
+    let z2 : ℚ := -(1 / 3) in
+    let z3 : ℚ := 4 / 45 in
+    let z4 : ℚ := -(16 / 945) in
+    (z2 + (1 / 3) * 1 = 0) ∧
+    (z3 + (1 / 3) * (-(2 / 3)) + (2 / 15) * 1 = 0) ∧
+    (z4 + (1 / 3) * (13 / 45) + (2 / 15) * (-1) + (17 / 315) * 1 = 0) ∧
+    (z1 = 1) ∧
+    (z2 + (1 / 3) * 1 = 0) ∧
+    (z3 + (1 / 3) * (-(2 / 3)) + (8 / 45) * 1 = 2 / 45) ∧
+    (z4 + (1 / 3) * (13 / 45) + (8 / 45) * (-1) + (34 / 315) * 1 = 1 / 105)
+  norm_num
+
+-- ============================================================================
+-- Module F · Ermakov-Pinney, Schur, Kazdan Fold, Tangent Rigidity & Bianchi Core
+-- ============================================================================
+
++ mb_ep_identity (a u a1 a2 s c : ℚ) (h : a * u = 1) :
+    a2 * s + 2 * a1 * (u ^ 2 * c) + a * ((-2 * a1 * u ^ 3) * c - u ^ 4 * s) = -((u ^ 4 - a2 * u) * (a * s))
+  have e : a2 * s + 2 * a1 * (u ^ 2 * c) + a * ((-2 * a1 * u ^ 3) * c - u ^ 4 * s) + (u ^ 4 - a2 * u) * (a * s) =
+      (1 - a * u) * (2 * a1 * u ^ 2 * c + a2 * s) := by ring
+  have z : 1 - a * u = 0 := by linarith
+  rw [z] at e
+  linarith
+
++ mb_schur_scalar (H V R C : ℚ) :
+    H * (V - 2 * R * C + R ^ 2 * H) - (H * V - C ^ 2) = (R * H - C) ^ 2
+  ring
+
++ mb_fold_identity (w00 w01 w10 w11 A0 A1 g0 g1 h0 h1 : ℚ) (h1 : w01 = w10) (h2 : w00 = w11) :
+    w00 * (A0 + A0 - g0 - h0) + w01 * (A0 + A1 - g0 - h1) +
+    w10 * (A1 + A0 - g1 - h0) + w11 * (A1 + A1 - g1 - h1) =
+    (w00 + w01) * ((2 * A0 - g0 - h0) + (2 * A1 - g1 - h1))
+  rw [h1, h2]
+  ring
+
++ mb_tangent_rigidity_core (w W dL : ℚ) (hdL : w * dL = 1) (hstat : 1 - W * dL = 0) : W = w
+  have e1 : (w - W) * (w * dL) = w - W := by rw [hdL]; ring
+  have e2 : (w - W) * (w * dL) = w * (w * dL - W * dL) := by ring
+  have hwd : w * dL - W * dL = 0 := by linarith
+  rw [hwd] at e2
+  linarith
+
++ mb_refl_ode_core (S C dH ddH : ℚ) :
+    S ^ 2 * ddH + 2 * S * C * dH = S * (S * ddH + 2 * C * dH)
+  ring
+
+-- Theorem A4 (4-line algebraic second-Bianchi polarization forcing nabla R = 0):
++ mb_bianchi_polarization_core (d1 d2 d3 : ℚ)
+    (h1 : d1 + 2 * d2 = 0) (h2 : d1 - 2 * d3 = 0) (h3 : d1 + d3 - d2 = 0) : d1 = 0
+  linarith
+
+-- Theorem A4 polar decomposition core: symmetric + skew-symmetric => zero!
++ mb_symm_and_skew_zero (x y : ℚ) (hsym : x = y) (hskew : x = -y) : x = 0
+  linarith
+
+-- ============================================================================
+-- Module G · Perturbative Ermakov-Pinney, Repaired Zoll (0 < eps <= 1) & Octonionic
+-- ============================================================================
+
++ mb_ep_hessian_weight (n : ℤ) : 3 * (4 * n ^ 2 - 1) - 9 = 12 * (n ^ 2 - 1)
+  ring
+
+-- Exact 4th-order Ermakov-Pinney SOS factorization: strictly positive for all |B| <= 1/2, (A, B) != (0, 0)!
++ mb_ep_quartic_sos (A B : ℚ) :
+    336 * B ^ 2 + 21 * A ^ 4 - 336 * A ^ 2 * B ^ 2 + 417 * B ^ 4 =
+    336 * B ^ 2 * (1 - A ^ 2 / 2) ^ 2 + 21 * A ^ 4 * (1 - 4 * B ^ 2) + 417 * B ^ 4
+  ring
+
++ mb_ep_quartic_pos (A B : ℚ) (hB : B ^ 2 ≤ 1 / 4) (hnz : A ≠ 0 ∨ B ≠ 0) :
+    0 < 336 * B ^ 2 + 21 * A ^ 4 - 336 * A ^ 2 * B ^ 2 + 417 * B ^ 4
+  rw [mb_ep_quartic_sos]
+  have h1 : 0 ≤ 336 * B ^ 2 * (1 - A ^ 2 / 2) ^ 2 :=
+    mul_nonneg.rat (336 * B ^ 2) ((1 - A ^ 2 / 2) ^ 2) (by nlinarith) (sq_nonneg.rat (1 - A ^ 2 / 2))
+  have h2 : 0 ≤ 21 * A ^ 4 * (1 - 4 * B ^ 2) :=
+    mul_nonneg.rat (21 * A ^ 4) (1 - 4 * B ^ 2) (by nlinarith [sq_nonneg.rat (A ^ 2)]) (by linarith)
+  have h3 : 0 ≤ 417 * B ^ 4 := by nlinarith [sq_nonneg.rat (B ^ 2)]
+  obtain hA | hBnz := hnz
+  · by_cases hb0 : B = 0
+    · rw [hb0]
+      have ha2 : 0 < A ^ 2 := by
+        by_contra hle
+        have hz : A ^ 2 = 0 := by nlinarith [sq_nonneg.rat A]
+        have : A = 0 := by nlinarith
+        exact hA this
+      nlinarith
+    · have hb2 : 0 < B ^ 2 := by
+        by_contra hle
+        have hz : B ^ 2 = 0 := by nlinarith [sq_nonneg.rat B]
+        have : B = 0 := by nlinarith
+        exact hb0 this
+      nlinarith
+  · have hb2 : 0 < B ^ 2 := by
+      by_contra hle
+      have hz : B ^ 2 = 0 := by nlinarith [sq_nonneg.rat B]
+      have : B = 0 := by nlinarith
+      exact hBnz this
+    nlinarith
+
++ mb_zoll_curv_num (e u : ℚ) :
+    1 + e * u * (1 - u ^ 2) - u * (e * (1 - 3 * u ^ 2)) = 1 + 2 * e * u ^ 3
+  ring
+
++ mb_zoll_time_poly (C : ℚ) : 2 - 3 * C + C ^ 3 = (1 - C) ^ 2 * (2 + C)
+  ring
+
++ mb_zoll_first_order_factor (a : ℚ) : 4 + 12 * a - 16 * a ^ 3 = 4 * (1 - a) * (2 * a + 1) ^ 2
+  ring
+
++ mb_zoll_stationary_check (e a y : ℚ) (ha : (16 - e ^ 2) * a ^ 2 = 4) (hy : 2 * y = e * a) :
+    1 + y ^ 2 = 4 * a ^ 2 ∧ y * (1 + y ^ 2) = e * a * (1 + y ^ 2 - 2 * a ^ 2)
+  have h1 : 1 + y ^ 2 = 4 * a ^ 2 := by
+    have s : (2 * y) ^ 2 = (e * a) ^ 2 := by rw [hy]
+    nlinarith
+  constructor
+  · exact h1
+  · rw [h1]
+    have diff : y * (4 * a ^ 2) - e * a * (4 * a ^ 2 - 2 * a ^ 2) = (2 * y - e * a) * (2 * a ^ 2) := by ring
+    have z : 2 * y - e * a = 0 := by linarith
+    rw [z] at diff
+    linarith
+
++ mb_zoll_meridian_repair_full :
+    (11 : ℤ) ^ 3 + 11 ^ 2 * 20 + 11 * 20 ^ 2 - 20 ^ 3 = 151 ∧
+    (8 : ℤ) * 27798577920000 > 38387392786601 ∧
+    (-(2 / 4 : ℚ) - 5 / 6 = -(4 / 3)) ∧
+    (-(2 / (6 * 64) : ℚ) - (-(1 / (2 * 16)) * (5 / 6) - 1 / 48) = 1 / 24) ∧
+    (-(6 / (40 * 1024) : ℚ) - (-(1 / (8 * 256)) * (5 / 6) + (1 / (2 * 16 * 48))) = -(1 / 2560))
+  norm_num
+
+-- Octonionic Pontryagin Rigidity (Theorem A3.3): L_4 = 1 <=> t^2 = 36, and A_hat_4 = 0!
++ mb_oct_pontryagin_sig (t : ℤ) :
+    (381 * (t ^ 2 + 3) - 19 * t ^ 2 = 14175 ↔ t ^ 2 = 36) ∧
+    208 * t ^ 2 - 192 * (t ^ 2 + 3) = 16 * (t ^ 2 - 36)
+  constructor
+  · constructor
+    · intro h; linarith
+    · intro h; linarith
+  · ring
+
+-- Octonionic Astra obstruction family determinant = 3 for all h : Z
++ mb_oct_astra_det (h : ℤ) :
+    (8 * h ^ 2 + 6) * (2 * h ^ 2 - 2 * h + 2) - (4 * h ^ 2 - 2 * h + 3) ^ 2 = 3
+  ring
+
+-- Upgraded Theorem A3.6: exact mod-5 (all F_5^4) & mod-7 (all F_7^4) unconditional uniqueness
+-- + mod-11 uniqueness inside B_h (all F_11^3)!
+-> mb_oct_p5_err (t q b c1 c : ℕ) : ℕ :=
+  let s20 := (c1 * c1 + 3 * c) % 5 in
+  let e1 := (1 + s20) % 5 in
+  let s30 := (c1 * s20 + 4 * c * c1 + 3 * q) % 5 in
+  let s31 := (4 * t * c1 + 2 * b) % 5 in
+  let e20 := (2 * c1 + 3 * s30) % 5 in
+  let e21 := (3 * s31) % 5 in
+  let s40 := (c1 * s30 + 4 * c * s20 + q * c1) % 5 in
+  let s41 := (c1 * s31 + 4 * c * t + 3 * t * s20 + 4 * b * c1) % 5 in
+  let s42 := (3 * t * t) % 5 in
+  let l0 := (4 * c + 4 * t * t * q) % 5 in
+  let l1 := (t * t * b) % 5 in
+  let l2 := (t * t) % 5 in
+  let r0 := (2 * (c1 * s30 + 4 * s40)) % 5 in
+  let r1 := (2 * (c1 * s31 + 4 * s41)) % 5 in
+  let r2 := (2 * (4 * s42)) % 5 in
+  let d0 := (l0 + 4 * r0) % 5 in
+  let d1 := (l1 + 4 * r1) % 5 in
+  let d2 := (l2 + 4 * r2) % 5 in
+  let e30 := (d0 + d2 * 2 * q) % 5 in
+  let e31 := (d1 + d2 * 3 * b) % 5 in
+  e1 + e20 + e21 + e30 + e31
+
++ mb_oct_p5_uncond :
+    ∀ t < 5, (t = 1 ∨ t = 4) →
+    ∀ q < 5, 1 ≤ q → ∀ b < 5, ∀ c1 < 5, ∀ c < 5,
+      mb_oct_p5_err t q b c1 c = 0 →
+      q = 4 ∧ (2 * b + t) % 5 = 0 ∧ c1 = 4 ∧ c = 1 := by decide
+
++ mb_oct_p7_uncond_and_nonres :
+    (∀ m < 7, (m * m) % 7 ≠ 6) ∧
+    (∀ c1 < 7, ∀ q < 7, 1 ≤ q →
+      (c1 ^ 3 + 3 * c1 ^ 2 + 3 * q + 1) % 7 = 0 →
+      ((c1 + 1) * (c1 + 1 + 7 - q)) % 7 = 0 →
+      c1 = 6 ∧ q = 6) := by decide
+
+-> mb_oct_p11_bh_err (t h c1 c : ℕ) : ℕ :=
+  let s10 := c1 % 11 in
+  let s20 := (c1 * s10 + 9 * c) % 11 in
+  let s21 := (7 * t) % 11 in
+  let s30 := (c1 * s20 + 10 * c * s10 + 8) % 11 in
+  let s31 := (c1 * s21 + 9 * t * s10 + h) % 11 in
+  let s40 := (c1 * s30 + 10 * c * s20 + 10 * s10) % 11 in
+  let s41 := (c1 * s31 + 10 * c * s21 + 9 * t * s20 + 4 * h * s10) % 11 in
+  let s42 := (9 * t * s21) % 11 in
+  let s50 := (c1 * s40 + 10 * c * s30 + 10 * s20) % 11 in
+  let s51 := (c1 * s41 + 10 * c * s31 + 9 * t * s30 + 4 * h * s20 + 10 * s21) % 11 in
+  let s52 := (c1 * s42 + 9 * t * s31 + 4 * h * s21) % 11 in
+  let e10 := (1 + s50 + s52) % 11 in
+  let e11 := (s51 + 7 * h * s52) % 11 in
+  let s60 := (c1 * s50 + 10 * c * s40 + 10 * s30) % 11 in
+  let s61 := (c1 * s51 + 10 * c * s41 + 9 * t * s40 + 4 * h * s30 + 10 * s31) % 11 in
+  let s62 := (c1 * s52 + 10 * c * s42 + 9 * t * s41 + 4 * h * s31) % 11 in
+  let d0 := (2 * c1 + 9 * s60) % 11 in
+  let d1 := (9 * s61) % 11 in
+  let d2 := (9 * s62) % 11 in
+  let e2 := (d0 * (5 * h * h + 1) + d1 * (4 * h) + d2) % 11 in
+  e10 + e11 + e2
+
++ mb_oct_p11_bh_unique :
+    ∀ t < 11, (t = 6 ∨ t = 5) →
+    ∀ h < 11, ∀ c1 < 11, ∀ c < 11,
+      mb_oct_p11_bh_err t h c1 c = 0 →
+      (2 * h + t) % 11 = 0 ∧ c1 = 10 ∧ c = 1 := by decide
+
+-- Upgraded Theorem A3.6: mod 2310 contact-number gap inside B_h (N in {78} U [42577998, inf))!
++ mb_oct_gap_2310 (k : ℤ) (hk : k ≠ 0) :
+    42577998 ≤ 8 * (-3 + 2310 * k) ^ 2 + 6 ∧
+    42577998 ≤ 8 * (3 + 2310 * k) ^ 2 + 6
+  by_cases hp : 0 < k
+  · have hge : 1 ≤ k := by omega
+    constructor
+    · nlinarith
+    · nlinarith
+  · have hle : k ≤ -1 := by omega
+    constructor
+    · nlinarith
+    · nlinarith
+
+-- ============================================================================
+-- Module H · Zero-Axiom Volume-Squeeze Implication (replacing baseline axioms)
+-- ============================================================================
+
++ mb_volume_squeeze_rigidity (v v0 : ℚ) (P : Prop)
+    (h_lower : v0 ≤ v) (h_upper : v ≤ v0) (h_eq : v = v0 → P) : P
+  exact h_eq (by linarith)

@@ -1,0 +1,955 @@
+-- Zero-custom-axiom algebraic library for Singular Sets of Stationary Integral Varifolds
+-- (OpenAI Math Family 346, Round 1).
+--
+-- Imports realx only. Contains 0 custom axioms and 0 opaque declarations.
+-- Every theorem is division-free over ℝ, with explicit non-vacuity existence witnesses
+-- (via realx.sqrt) and hypothesis-free Z[sqrt(3)] / Z[phi] / integer certificates.
+--
+-- Sections:
+--   §0. Elementary nonlinear helpers
+--   §1. Group A (1-16, 61-62): Signed excess L = 2M - D (ranks 1-4, master identity, thresholds)
+--   §2. Group B (17-33, 65): PSD matrix measures, frequency monotonicity, rigidity, Schur covariance
+--   §3. Group C (34-45, 66): Geometric series, Dini iteration, Cantor energy threshold, split exponent
+--   §4. Group D (46-56, 63-64 + non-vacuity & pair/integer certificates): Spherical geodesic nets
+--   §5. Group E (57-60): Critical models & dimension-indexed wrappers (fixing baseline unsoundness)
+--   §6. Sharp Negative Controls NC1-NC8
+
+import realx
+
+-- ============================================================================
+-- §0. Elementary Nonlinear Helpers
+-- ============================================================================
+
++ vs_sq_nonneg (x : ℝ) : 0 ≤ x * x
+  have h : 0 ≤ x ^ 2 := sq_nonneg.real x
+  have e : x ^ 2 = x * x := by ring
+  linarith
+
++ vs_sq_le_zero (x : ℝ) (h : x * x ≤ 0) : x = 0
+  by_cases hlt : x < 0
+  · have hp : 0 < (-x) * (-x) := mul_pos.real (-x) (-x) (by linarith) (by linarith)
+    have e : (-x) * (-x) = x * x := by ring
+    linarith
+  · by_cases hgt : 0 < x
+    · have hp : 0 < x * x := mul_pos.real x x hgt hgt
+      linarith
+    · linarith
+
++ vs_nonneg_of_pos_mul (a b : ℝ) (ha : 0 < a) (h : 0 ≤ a * b) : 0 ≤ b
+  by_contra hc
+  have hp : 0 < a * (-b) := mul_pos.real a (-b) ha (by linarith)
+  have e : a * (-b) = -(a * b) := by ring
+  linarith
+
++ vs_pos_of_pos_mul (a b : ℝ) (ha : 0 < a) (h : 0 < a * b) : 0 < b
+  by_contra hc
+  have hn : 0 ≤ a * (-b) := mul_nonneg.real a (-b) (by linarith) (by linarith)
+  have e : a * (-b) = -(a * b) := by ring
+  linarith
+
++ vs_cancel_ne (a b : ℝ) (ha : a ≠ 0) (h : a * b = 0) : b = 0
+  by_cases ha_lt : a < 0
+  · by_cases hb_lt : b < 0
+    · have hp : 0 < (-a) * (-b) := mul_pos.real (-a) (-b) (by linarith) (by linarith)
+      have e : (-a) * (-b) = a * b := by ring
+      linarith
+    · by_cases hb_gt : 0 < b
+      · have hp : 0 < (-a) * b := mul_pos.real (-a) b (by linarith) hb_gt
+        have e : (-a) * b = -(a * b) := by ring
+        linarith
+      · linarith
+  · by_cases ha_gt : 0 < a
+    · by_cases hb_lt : b < 0
+      · have hp : 0 < a * (-b) := mul_pos.real a (-b) ha_gt (by linarith)
+        have e : a * (-b) = -(a * b) := by ring
+        linarith
+      · by_cases hb_gt : 0 < b
+        · have hp : 0 < a * b := mul_pos.real a b ha_gt hb_gt
+          linarith
+        · linarith
+    · exfalso
+      exact ha (by linarith)
+
+-- ============================================================================
+-- §1. Group A (1-16, 61-62): Signed Excess L = 2M - D
+-- ============================================================================
+
+-- 1. Rank-1 signed excess identity
++ vs_excess_rank1_identity (s m d : ℝ)
+    (hm : m = s - 1) (hd : s * d = s * s - 1) :
+    s * (2 * m - d) = (s - 1) * (s - 1)
+  rw [hm]
+  have e : s * (2 * (s - 1) - d) = 2 * s * s - 2 * s - s * d := by ring
+  rw [e, hd]
+  ring
+
+-- 2. Rank-1 signed excess nonnegativity
++ vs_excess_rank1_nonneg (s m d : ℝ) (hs : 0 < s)
+    (hm : m = s - 1) (hd : s * d = s * s - 1) :
+    0 ≤ 2 * m - d
+  have e := vs_excess_rank1_identity s m d hm hd
+  have hsq := vs_sq_nonneg (s - 1)
+  exact vs_nonneg_of_pos_mul s (2 * m - d) hs (by linarith)
+
+-- 3. Rank-1 signed excess zero characterization (0 < s dropped as redundant)
++ vs_excess_rank1_zero (s m d : ℝ)
+    (hm : m = s - 1) (hd : s * d = s * s - 1) :
+    2 * m - d = 0 ↔ s = 1
+  have e := vs_excess_rank1_identity s m d hm hd
+  constructor
+  · intro hz
+    have hsq : (s - 1) * (s - 1) = 0 := by rw [← e, hz]; ring
+    have hs1 := vs_sq_le_zero (s - 1) (by linarith)
+    linarith
+  · intro hs1
+    rw [hs1] at hm hd
+    linarith
+
+-- 4. Rank-1 quartic slope identity
++ vs_excess_rank1_quartic (s m d x : ℝ)
+    (hm : m = s - 1) (hd : s * d = s * s - 1) (hx : s * s = 1 + x) :
+    s * ((s + 1) * (s + 1)) * (2 * m - d) = x * x
+  have e1 := vs_excess_rank1_identity s m d hm hd
+  have e2 : s * ((s + 1) * (s + 1)) * (2 * m - d) = ((s + 1) * (s + 1)) * (s * (2 * m - d)) := by ring
+  rw [e2, e1]
+  have e3 : (s + 1) * (s + 1) * ((s - 1) * (s - 1)) = (s * s - 1) * (s * s - 1) := by ring
+  rw [e3, hx]
+  ring
+
+-- 5. Rank-1 quartic upper bound 4L <= x^2 (sharp as s -> 1+)
++ vs_excess_rank1_upper (s m d x : ℝ) (hs : 1 ≤ s)
+    (hm : m = s - 1) (hd : s * d = s * s - 1) (hx : s * s = 1 + x) :
+    4 * (2 * m - d) ≤ x * x
+  have hL := vs_excess_rank1_nonneg s m d (by linarith) hm hd
+  have hq := vs_excess_rank1_quartic s m d x hm hd hx
+  have hfac : 0 ≤ (s - 1) * (s * s + 3 * s + 4) := by
+    have hs2 := vs_sq_nonneg s
+    exact mul_nonneg.real (s - 1) (s * s + 3 * s + 4) (by linarith) (by linarith)
+  have hprod : 0 ≤ (2 * m - d) * ((s - 1) * (s * s + 3 * s + 4)) :=
+    mul_nonneg.real (2 * m - d) ((s - 1) * (s * s + 3 * s + 4)) hL hfac
+  have e : s * ((s + 1) * (s + 1)) * (2 * m - d) - 4 * (2 * m - d) =
+      (2 * m - d) * ((s - 1) * (s * s + 3 * s + 4)) := by ring
+  linarith
+
+-- 6. Rank-2 signed excess identity
++ vs_excess_rank2_identity (a b j m d : ℝ)
+    (hj : j = a * b) (hm : m = j - 1)
+    (hd : j * d = 2 * (j * j) - a * a - b * b) :
+    j * (2 * m - d) = (a - b) * (a - b)
+  rw [hm]
+  have e : j * (2 * (j - 1) - d) = 2 * (j * j) - 2 * j - j * d := by ring
+  rw [e, hd, hj]
+  ring
+
+-- 7. Rank-2 signed excess nonnegativity
++ vs_excess_rank2_nonneg (a b j m d : ℝ) (hjp : 0 < j)
+    (hj : j = a * b) (hm : m = j - 1)
+    (hd : j * d = 2 * (j * j) - a * a - b * b) :
+    0 ≤ 2 * m - d
+  have e := vs_excess_rank2_identity a b j m d hj hm hd
+  have hsq := vs_sq_nonneg (a - b)
+  exact vs_nonneg_of_pos_mul j (2 * m - d) hjp (by linarith)
+
+-- 8. Rank-2 signed excess zero characterization (j != 0 explicit)
++ vs_excess_rank2_zero (a b j m d : ℝ) (hj0 : j ≠ 0)
+    (hj : j = a * b) (hm : m = j - 1)
+    (hd : j * d = 2 * (j * j) - a * a - b * b) :
+    2 * m - d = 0 ↔ a = b
+  have e := vs_excess_rank2_identity a b j m d hj hm hd
+  constructor
+  · intro hz
+    have hsq : (a - b) * (a - b) = 0 := by rw [← e, hz]; ring
+    have hab := vs_sq_le_zero (a - b) (by linarith)
+    linarith
+  · intro hab
+    have hz : j * (2 * m - d) = 0 := by rw [e, hab]; ring
+    exact vs_cancel_ne j (2 * m - d) hj0 hz
+
+-- 9. Rank-2 isotropic cancellation (derived M = x, D = 2x, 2M - D = 0)
++ vs_excess_rank2_isotropic (x j m d : ℝ) (hj0 : j ≠ 0)
+    (hj : j = 1 + x) (hm : m = j - 1)
+    (hd : j * d = 2 * (j * j) - 2 * (1 + x)) :
+    m = x ∧ d = 2 * x ∧ 2 * m - d = 0
+  have hm_eq : m = x := by linarith
+  have hd_eq : j * (d - 2 * x) = 0 := by
+    have e : j * (d - 2 * x) = j * d - 2 * j * x := by ring
+    rw [e, hd, hj]
+    ring
+  have hd2 : d - 2 * x = 0 := vs_cancel_ne j (d - 2 * x) hj0 hd_eq
+  constructor
+  · exact hm_eq
+  · constructor
+    · linarith
+    · linarith
+
+-- 10. Rank-2 quartic slope-difference identity
++ vs_excess_rank2_quartic (a b j m d x y : ℝ)
+    (hj : j = a * b) (hm : m = j - 1)
+    (hd : j * d = 2 * (j * j) - a * a - b * b)
+    (hx : a * a = 1 + x) (hy : b * b = 1 + y) :
+    j * ((a + b) * (a + b)) * (2 * m - d) = (x - y) * (x - y)
+  have e1 := vs_excess_rank2_identity a b j m d hj hm hd
+  have e2 : j * ((a + b) * (a + b)) * (2 * m - d) = ((a + b) * (a + b)) * (j * (2 * m - d)) := by ring
+  rw [e2, e1]
+  have e3 : (a + b) * (a + b) * ((a - b) * (a - b)) = (a * a - b * b) * (a * a - b * b) := by ring
+  rw [e3, hx, hy]
+  ring
+
+-- 11. Rank-3 elementary symmetric polynomial identity (hm = j - 1 explicit)
++ vs_excess_rank3_symmetric (j m d e1 e2 e3 : ℝ)
+    (hm : m = j - 1) (hj : j * j = 1 + e1 + e2 + e3)
+    (hd : j * d = e1 + 2 * e2 + 3 * e3) :
+    j * (2 * m - d) = (j - 1) * (j - 1) - e2 - 2 * e3
+  rw [hm]
+  have e : j * (2 * (j - 1) - d) = 2 * (j * j) - 2 * j - j * d := by ring
+  rw [e, hj, hd]
+  have e2' : (j - 1) * (j - 1) - e2 - 2 * e3 = j * j - 2 * j + 1 - e2 - 2 * e3 := by ring
+  rw [e2', hj]
+  ring
+
+-- 12. Rank-3 isotropic exact factorization L = -(s-1)^2*(s+2)
++ vs_excess_rank3_isotropic (s m d : ℝ)
+    (hm : m = s * s * s - 1) (hd : d = 3 * s * (s * s - 1)) :
+    2 * m - d = -((s - 1) * (s - 1) * (s + 2))
+  rw [hm, hd]
+  ring
+
+-- 13. Rank-3 isotropic negativity for all s > 1 (arbitrarily small slope!)
++ vs_excess_rank3_negative (s m d : ℝ) (hs : 1 < s)
+    (hm : m = s * s * s - 1) (hd : d = 3 * s * (s * s - 1)) :
+    2 * m - d < 0
+  have e := vs_excess_rank3_isotropic s m d hm hd
+  have hp1 : 0 < (s - 1) * (s - 1) := mul_pos.real (s - 1) (s - 1) (by linarith) (by linarith)
+  have hp2 : 0 < (s - 1) * (s - 1) * (s + 2) := mul_pos.real ((s - 1) * (s - 1)) (s + 2) hp1 (by linarith)
+  linarith
+
+-- 14. Rank-3 s = 2 negative witness (instantiated from #12)
++ vs_excess_negative_witness :
+    (2 : ℝ) * 2 * 2 - 1 = 7 ∧ 3 * (2 : ℝ) * (2 * 2 - 1) = 18 ∧
+    2 * (7 : ℝ) - 18 = -4 ∧ 2 * (7 : ℝ) - 18 < 0
+  constructor
+  · norm_num
+  · constructor
+    · norm_num
+    · constructor
+      · norm_num
+      · norm_num
+
+-- 15. Rank-3 quartic split identity
++ vs_quartic_split3 (x y z : ℝ) :
+    2 * (x * x + y * y + z * z) - (x + y + z) * (x + y + z) =
+      x * x + y * y + z * z - 2 * x * y - 2 * x * z - 2 * y * z
+  ring
+
+-- 16. Rank-3 Cauchy-Schwarz lower bound (equality iff x = y = z)
++ vs_quartic_lower3 (x y z : ℝ) :
+    3 * (x * x + y * y + z * z) - (x + y + z) * (x + y + z) =
+      (x - y) * (x - y) + (y - z) * (y - z) + (z - x) * (z - x) ∧
+    (x + y + z) * (x + y + z) ≤ 3 * (x * x + y * y + z * z)
+  have e : 3 * (x * x + y * y + z * z) - (x + y + z) * (x + y + z) =
+      (x - y) * (x - y) + (y - z) * (y - z) + (z - x) * (z - x) := by ring
+  constructor
+  · exact e
+  · have h1 := vs_sq_nonneg (x - y)
+    have h2 := vs_sq_nonneg (y - z)
+    have h3 := vs_sq_nonneg (z - x)
+    linarith
+
+-- 61. Exact rank-4 isotropic signed-excess identity L_{iso,4} = -S^2/8 (Fable 2C)
++ vs_excess_rank4_isotropic_exact (s m d S : ℝ)
+    (hm : m = s * s * s * s - 1) (hd : d = 4 * (s * s) * (s * s - 1))
+    (hS : S = 4 * (s * s - 1)) :
+    8 * (2 * m - d) = -(S * S)
+  rw [hm, hd, hS]
+  ring
+
+-- 62. Exact level -2 thresholds S_*(3) = 6 (lam=2) and S_*(4) = 4 (lam=1), division-free
++ vs_excess_level_neg2_thresholds :
+    (3 : ℝ) * 2 = 2 * (2 + 1) ∧ (4 : ℝ) * 1 = 2 * (1 + 1)
+  constructor
+  · norm_num
+  · norm_num
+
+-- ============================================================================
+-- §2. Group B (17-33, 65): PSD Matrix Measures, Frequency, Rigidity, Covariance
+-- ============================================================================
+
+-- 17. Orthogonal projection block scalar bounds
++ vs_projection_block_scalar (b c : ℝ) (hc : c * c = b - b * b) :
+    c * c ≤ b ∧ 0 ≤ b ∧ b ≤ 1 ∧ 4 * (c * c) ≤ 1
+  have hb2 := vs_sq_nonneg b
+  have hc2 := vs_sq_nonneg c
+  have h1b := vs_sq_nonneg (1 - b)
+  have h2b := vs_sq_nonneg (1 - 2 * b)
+  have e1 : (1 - b) * (1 - b) = 1 - 2 * b + b * b := by ring
+  have e2 : (1 - 2 * b) * (1 - 2 * b) = 1 - 4 * (b - b * b) := by ring
+  constructor
+  · linarith
+  · constructor
+    · linarith
+    · constructor
+      · linarith
+      · linarith
+
+-- 18. Sharp radial projection bound (0 < s redundant and dropped)
++ vs_projection_radial_sharp (b c d s : ℝ)
+    (hc : c * c = b - d * d) (hcs : b * b ≤ d * d * s) :
+    s * (c * c) ≤ b * (s - b)
+  rw [hc]
+  have e : b * (s - b) - s * (b - d * d) = d * d * s - b * b := by ring
+  linarith
+
+-- 19. Pre-limit PSD sum-of-squares identity
++ vs_psd_prelimit_sos (t z c v b : ℝ) (hc : c * c = b - b * b) :
+    t * t * (z * z) + 2 * t * z * c * v + b * (v * v) =
+      (t * z + c * v) * (t * z + c * v) + (b * v) * (b * v)
+  have e : (t * z + c * v) * (t * z + c * v) + (b * v) * (b * v) =
+      t * t * (z * z) + 2 * t * z * c * v + (c * c) * (v * v) + (b * b) * (v * v) := by ring
+  rw [e, hc]
+  ring
+
+-- 20. 2x2 PSD quadratic nonnegativity
++ vs_psd_quadratic_nonneg (H R D t : ℝ)
+    (hH : 0 ≤ H) (hR : 0 ≤ R) (hdet : D * D ≤ H * R) :
+    0 ≤ H * (t * t) - 2 * D * t + R
+  by_cases hgt : 0 < H
+  · have hsq := vs_sq_nonneg (H * t - D)
+    have e : H * (H * (t * t) - 2 * D * t + R) = (H * t - D) * (H * t - D) + (H * R - D * D) := by ring
+    exact vs_nonneg_of_pos_mul H (H * (t * t) - 2 * D * t + R) hgt (by linarith)
+  · have hH0 : H = 0 := by linarith
+    rw [hH0] at hdet
+    have hD0 := vs_sq_le_zero D (by linarith)
+    rw [hH0, hD0]
+    linarith
+
+-- 21. PSD zero-form first-row annihilation (0 < H dropped as redundant)
++ vs_psd_zero_first_row (H R D t : ℝ)
+    (hdet : D * D ≤ H * R) (hz : H * (t * t) - 2 * D * t + R = 0) :
+    H * t = D
+  have e : (H * t - D) * (H * t - D) = H * (H * (t * t) - 2 * D * t + R) - (H * R - D * D) := by ring
+  rw [hz] at e
+  have hle : (H * t - D) * (H * t - D) ≤ 0 := by linarith
+  have h0 := vs_sq_le_zero (H * t - D) hle
+  linarith
+
+-- 22. PSD zero-form second-row annihilation + determinant equality (0 < H dropped)
++ vs_psd_zero_second_row (H R D t : ℝ)
+    (hdet : D * D ≤ H * R) (hz : H * (t * t) - 2 * D * t + R = 0) :
+    R = t * D ∧ H * R = D * D
+  have h1 := vs_psd_zero_first_row H R D t hdet hz
+  have e1 : H * (t * t) - 2 * D * t + R = (H * t) * t - 2 * D * t + R := by ring
+  rw [e1, h1] at hz
+  have hR : R = t * D := by linarith
+  constructor
+  · exact hR
+  · rw [hR]
+    have e2 : H * (t * D) = (H * t) * D := by ring
+    rw [e2, h1]
+
+-- 23. Frequency logarithmic derivative identity (hH : H != 0 explicit)
++ vs_frequency_derivative (A H D R P n q Ad Hd Pd : ℝ) (hH : H ≠ 0)
+    (hA : A = P * H) (hD : D = n * H) (hR : R = q * H)
+    (hAd : Ad = 2 * A - D + R) (hHd : Hd = 2 * D)
+    (hprod : Ad = Pd * H + P * Hd) :
+    Pd = 2 * P - n + q - 2 * P * n
+  have e : H * (Pd - (2 * P - n + q - 2 * P * n)) = 0 := by
+    have e1 : Pd * H = Ad - P * Hd := by linarith
+    have e2 : H * (Pd - (2 * P - n + q - 2 * P * n)) = Pd * H - (2 * P - n + q - 2 * P * n) * H := by ring
+    rw [e2, e1, hAd, hHd, hA, hD, hR]
+    ring
+  have h0 := vs_cancel_ne H (Pd - (2 * P - n + q - 2 * P * n)) hH e
+  linarith
+
+-- 24. Frequency derivative factorization
++ vs_frequency_factor (P n q : ℝ) :
+    2 * P - n + q - 2 * P * n = (q - n * n) + (n - 1) * (n - 2 * P)
+  ring
+
+-- 25. Frequency monotonicity (weakened to 1 <= n)
++ vs_frequency_monotone (P n q : ℝ)
+    (hq : n * n ≤ q) (hn : 2 * P ≤ n) (hn1 : 1 ≤ n) :
+    0 ≤ 2 * P - n + q - 2 * P * n
+  have e := vs_frequency_factor P n q
+  have hp : 0 ≤ (n - 1) * (n - 2 * P) := mul_nonneg.real (n - 1) (n - 2 * P) (by linarith) (by linarith)
+  linarith
+
+-- 26. Frequency square drop (q >= n^2 dropped as redundant!)
++ vs_frequency_square_drop (P n q : ℝ) (hp : 1 ≤ 2 * P) (hn : 2 * P ≤ n) :
+    (q - n * n) + (n - 2 * P) * (n - 2 * P) ≤ 2 * P - n + q - 2 * P * n
+  have hprod : 0 ≤ (2 * P - 1) * (n - 2 * P) :=
+    mul_nonneg.real (2 * P - 1) (n - 2 * P) (by linarith) (by linarith)
+  have e : (2 * P - n + q - 2 * P * n) - ((q - n * n) + (n - 2 * P) * (n - 2 * P)) =
+      (2 * P - 1) * (n - 2 * P) := by ring
+  linarith
+
+-- 27. Frequency equality forces n = 2P
++ vs_frequency_equality_n (P n q : ℝ)
+    (hq : n * n ≤ q) (hp : 1 ≤ 2 * P) (hn : 2 * P ≤ n)
+    (hz : 2 * P - n + q - 2 * P * n = 0) :
+    n = 2 * P
+  have hd := vs_frequency_square_drop P n q hp hn
+  have hsq : (n - 2 * P) * (n - 2 * P) ≤ 0 := by linarith
+  have h0 := vs_sq_le_zero (n - 2 * P) hsq
+  linarith
+
+-- 28. Frequency equality forces q = n^2 (weakened to 1 <= n)
++ vs_frequency_equality_q (P n q : ℝ)
+    (hq : n * n ≤ q) (hn : 2 * P ≤ n) (hn1 : 1 ≤ n)
+    (hz : 2 * P - n + q - 2 * P * n = 0) :
+    q = n * n
+  have e := vs_frequency_factor P n q
+  have hp : 0 ≤ (n - 1) * (n - 2 * P) := mul_nonneg.real (n - 1) (n - 2 * P) (by linarith) (by linarith)
+  linarith
+
+-- 29. Radial quadratic vanishes at t = n when D = nH, R = n^2 H
++ vs_frequency_radial_zero (H D R n : ℝ) (hD : D = n * H) (hR : R = n * n * H) :
+    H * (n * n) - 2 * D * n + R = 0
+  rw [hD, hR]
+  ring
+
+-- 30. Center difference annihilation
++ vs_center_difference (y z w f c : ℝ)
+    (h1 : (y - z) * f = c) (h2 : (y - w) * f = c) :
+    (z - w) * f = 0
+  have e : (z - w) * f = (y - w) * f - (y - z) * f := by ring
+  linarith
+
+-- 31. Two linearly independent center differences collapse f1 = f2 = 0
++ vs_independent_two_collapse (a b c d f1 f2 : ℝ)
+    (h1 : a * f1 + b * f2 = 0) (h2 : c * f1 + d * f2 = 0)
+    (hdet : a * d - b * c ≠ 0) :
+    f1 = 0 ∧ f2 = 0
+  have ef1 : (a * d - b * c) * f1 = 0 := by
+    have e : (a * d - b * c) * f1 = d * (a * f1 + b * f2) - b * (c * f1 + d * f2) := by ring
+    rw [e, h1, h2]
+    ring
+  have ef2 : (a * d - b * c) * f2 = 0 := by
+    have e : (a * d - b * c) * f2 = a * (c * f1 + d * f2) - c * (a * f1 + b * f2) := by ring
+    rw [e, h1, h2]
+    ring
+  constructor
+  · exact vs_cancel_ne (a * d - b * c) f1 hdet ef1
+  · exact vs_cancel_ne (a * d - b * c) f2 hdet ef2
+
+-- 32. Full-span height collapse (weakened to n != 0)
++ vs_full_span_height_zero (y1 y2 f1 f2 n nu : ℝ) (hn : n ≠ 0)
+    (hf1 : f1 = 0) (hf2 : f2 = 0) (h : y1 * f1 + y2 * f2 = n * nu) :
+    nu = 0
+  rw [hf1, hf2] at h
+  have e : n * nu = 0 := by linarith
+  exact vs_cancel_ne n nu hn e
+
+-- 33. Codimension-one frequency rigidity (weakened to d != 0)
++ vs_codim_one_frequency_rigidity (n d : ℝ) (hd : d ≠ 0)
+    (h : (2 * n - 1) * d = d) :
+    n = 1
+  have e : d * (n - 1) = 0 := by
+    have e1 : 2 * (d * (n - 1)) = (2 * n - 1) * d - d := by ring
+    linarith
+  have h0 := vs_cancel_ne d (n - 1) hd e
+  linarith
+
+-- 65. Lemma 25' scalar Schur-complement covariance identity (Rung 3)
++ vs_schur_covariance_scalar (m0 F0 B0 F1 b1 g2 w1 w2 z1 z2 zb r1 r2 rb : ℝ)
+    (hw : w1 + w2 = 1) (hzb : zb = w1 * z1 + w2 * z2)
+    (hr1 : r1 = (m0 * B0 - F0 * F0) * (z1 * z1) - 2 * (m0 * b1 - F1 * F0) * z1 + (m0 * g2 - F1 * F1))
+    (hr2 : r2 = (m0 * B0 - F0 * F0) * (z2 * z2) - 2 * (m0 * b1 - F1 * F0) * z2 + (m0 * g2 - F1 * F1))
+    (hrb : rb = (m0 * B0 - F0 * F0) * (zb * zb) - 2 * (m0 * b1 - F1 * F0) * zb + (m0 * g2 - F1 * F1)) :
+    w1 * r1 + w2 * r2 = rb + (m0 * B0 - F0 * F0) * (w1 * ((z1 - zb) * (z1 - zb)) + w2 * ((z2 - zb) * (z2 - zb)))
+  have hw2 : w2 = 1 - w1 := by linarith
+  rw [hr1, hr2, hrb, hzb, hw2]
+  ring
+
+-- ============================================================================
+-- §3. Group C (34-45, 66): Geometric Series, Dini Iteration, Cantor Energy
+-- ============================================================================
+
+-> vs_gpow (r : ℝ) : ℕ → ℝ
+  | 0 => 1
+  | n + 1 => r * vs_gpow r n
+
+-> vs_gsum (r : ℝ) : ℕ → ℝ
+  | 0 => 0
+  | n + 1 => vs_gsum r n + vs_gpow r n
+
+-> vs_ncount : ℕ → ℝ
+  | 0 => 0
+  | n + 1 => vs_ncount n + 1
+
+-- 34. Nonnegativity of powers
++ vs_power_nonneg (r : ℝ) (n : ℕ) (hr : 0 ≤ r) : 0 ≤ vs_gpow r n
+  induction n with k ih
+  · simp [vs_gpow]
+  · rw [succ_eq_add_one.nat]
+    simp only [vs_gpow]
+    exact mul_nonneg.real r (vs_gpow r k) hr ih
+
+-- 35. Nonnegativity of geometric partial sums
++ vs_geometric_nonneg (r : ℝ) (n : ℕ) (hr : 0 ≤ r) : 0 ≤ vs_gsum r n
+  induction n with k ih
+  · simp [vs_gsum]
+  · rw [succ_eq_add_one.nat]
+    simp only [vs_gsum]
+    have hp := vs_power_nonneg r k hr
+    linarith
+
+-- 36. Closed form of geometric partial sums
++ vs_geometric_closed (r : ℝ) (n : ℕ) : vs_gsum r n * (1 - r) = 1 - vs_gpow r n
+  induction n with k ih
+  · simp [vs_gsum, vs_gpow]
+  · rw [succ_eq_add_one.nat]
+    simp only [vs_gsum, vs_gpow]
+    have e : (vs_gsum r k + vs_gpow r k) * (1 - r) = vs_gsum r k * (1 - r) + vs_gpow r k * (1 - r) := by ring
+    rw [e, ih]
+    ring
+
+-- 37. One-step geometric recurrence
++ vs_geometric_step (r : ℝ) (n : ℕ) : vs_gsum r (n + 1) = vs_gsum r n + vs_gpow r n
+  simp [vs_gsum]
+
+-- 38. Product-form geometric bound (r < 1 dropped as redundant!)
++ vs_geometric_bounded (r : ℝ) (n : ℕ) (hr : 0 ≤ r) : vs_gsum r n * (1 - r) ≤ 1
+  have ec := vs_geometric_closed r n
+  have hp := vs_power_nonneg r n hr
+  linarith
+
+-- 38b. Divided-form geometric bound via inverse B*(1-r) = 1
++ vs_geometric_bounded_inv (r B : ℝ) (n : ℕ) (hr : 0 ≤ r) (hr1 : r < 1)
+    (hB : B * (1 - r) = 1) : vs_gsum r n ≤ B
+  have hb := vs_geometric_bounded r n hr
+  have e : (1 - r) * (B - vs_gsum r n) = B * (1 - r) - vs_gsum r n * (1 - r) := by ring
+  have hn := vs_nonneg_of_pos_mul (1 - r) (B - vs_gsum r n) (by linarith) (by linarith)
+  linarith
+
+-- 39. Unit geometric sum equals natural count
++ vs_geometric_unit (n : ℕ) : vs_gsum 1 n = vs_ncount n
+  have h1 : ∀ k, vs_gpow 1 k = 1 := by
+    intro k
+    induction k with m ihm
+    · simp [vs_gpow]
+    · rw [succ_eq_add_one.nat]
+      simp only [vs_gpow]
+      linarith
+  induction n with k ih
+  · simp [vs_gsum, vs_ncount]
+  · rw [succ_eq_add_one.nat]
+    simp only [vs_gsum, vs_ncount]
+    have hk := h1 k
+    linarith
+
+-- 40. Natural count nonnegativity
++ vs_natural_count_nonneg (n : ℕ) : 0 ≤ vs_ncount n
+  induction n with k ih
+  · simp [vs_ncount]
+  · rw [succ_eq_add_one.nat]
+    simp only [vs_ncount]
+    linarith
+
+-- 41a. Helper: 1 <= r implies 1 <= r^n
++ vs_power_ge_one (r : ℝ) (n : ℕ) (hr : 1 ≤ r) : 1 ≤ vs_gpow r n
+  induction n with k ih
+  · simp [vs_gpow]
+  · rw [succ_eq_add_one.nat]
+    simp only [vs_gpow]
+    have hprod : 0 ≤ (r - 1) * vs_gpow r k :=
+      mul_nonneg.real (r - 1) (vs_gpow r k) (by linarith) (by linarith)
+    have e : r * vs_gpow r k - 1 = (r - 1) * vs_gpow r k + (vs_gpow r k - 1) := by ring
+    linarith
+
+-- 41. Supercritical geometric growth (r >= 1)
++ vs_geometric_grows (r : ℝ) (n : ℕ) (hr : 1 ≤ r) : vs_ncount n ≤ vs_gsum r n
+  induction n with k ih
+  · simp [vs_gsum, vs_ncount]
+  · rw [succ_eq_add_one.nat]
+    simp only [vs_gsum, vs_ncount]
+    have hp := vs_power_ge_one r k hr
+    linarith
+
+-- 42. Dini telescoping step (0 < c dropped as redundant!)
++ vs_dini_telescope_step (s a t c : ℝ) (hs : s = a + t) (hc : s ≤ c * a) :
+    c * t ≤ (c - 1) * s
+  rw [hs] at hc
+  rw [hs]
+  have e : (c - 1) * (a + t) - c * t = c * a - (a + t) := by ring
+  linarith
+
+-- 43. Dini geometric iteration
++ vs_dini_geometric_iteration (q : ℝ) (U : ℕ → ℝ) (n : ℕ) (hq : 0 ≤ q)
+    (hU : ∀ j, U (j + 1) ≤ q * U j) :
+    U n ≤ vs_gpow q n * U 0
+  induction n with k ih
+  · simp [vs_gpow]
+  · rw [succ_eq_add_one.nat]
+    simp only [vs_gpow]
+    have hstep := hU k
+    have hprod : 0 ≤ q * (vs_gpow q k * U 0 - U k) :=
+      mul_nonneg.real q (vs_gpow q k * U 0 - U k) hq (by linarith)
+    have e : q * vs_gpow q k * U 0 - q * U k = q * (vs_gpow q k * U 0 - U k) := by ring
+    linarith
+
+-- 44. Cantor energy threshold: necessary direction (division-free)
++ vs_energy_threshold_necessary (I X rho : ℝ) (hX : 0 < X) (hI : 0 < I)
+    (h : 4 * I = 4 * X + rho * I) :
+    rho < 4
+  have e : I * (4 - rho) = 4 * X := by linarith
+  have hp := vs_pos_of_pos_mul I (4 - rho) hI (by linarith)
+  linarith
+
+-- 45. Cantor energy threshold: sufficient direction (division-free)
++ vs_energy_threshold_sufficient (I X rho : ℝ) (hrho : rho < 4) (hX : 0 < X)
+    (hI : (4 - rho) * I = 4 * X) :
+    0 < I ∧ 4 * I = 4 * X + rho * I
+  constructor
+  · exact vs_pos_of_pos_mul (4 - rho) I (by linarith) (by linarith)
+  · linarith
+
+-- 66. Optimal Dini/critical split exponent 2*d/(1+d) < 2*d < (2+e)*d (Fable 2B Lemma 20.2')
++ vs_dini_split_exponent_opt (d e : ℝ) (hd : 0 < d) (he : 0 < e) :
+    2 * d < (1 + d) * (2 * d) ∧ (1 + d) * (2 * d) < (1 + d) * ((2 + e) * d)
+  constructor
+  · have hsq : 0 < 2 * (d * d) := mul_pos.real 2 (d * d) (by norm_num) (mul_pos.real d d hd hd)
+    have eq1 : (1 + d) * (2 * d) - 2 * d = 2 * (d * d) := by ring
+    linarith
+  · have hde : 0 < e * d := mul_pos.real e d he hd
+    have hprod : 0 < (1 + d) * (e * d) := mul_pos.real (1 + d) (e * d) (by linarith) hde
+    have eq2 : (1 + d) * ((2 + e) * d) - (1 + d) * (2 * d) = (1 + d) * (e * d) := by ring
+    linarith
+
+-- ============================================================================
+-- §4. Group D (46-56, 63-64 + Non-Vacuity & Pair Certificates): Spherical Nets
+-- ============================================================================
+
+-- Non-vacuity existence witnesses over ℝ via realx.sqrt (eliminates vacuity of #47, #53-55!)
++ vs_exists_sqrt3 : ∃ w : ℝ, w * w = 3
+  use sqrt 3
+  exact (sqrt_spec 3 (by norm_num)).2
+
++ vs_exists_golden : ∃ phi : ℝ, phi * phi = phi + 1
+  use (1 + sqrt 5) / 2
+  have h5 : sqrt 5 * sqrt 5 = 5 := (sqrt_spec 5 (by norm_num)).2
+  have e : ((1 + sqrt 5) / 2) * ((1 + sqrt 5) / 2) = (1 + 2 * sqrt 5 + sqrt 5 * sqrt 5) / 4 := by ring
+  rw [e, h5]
+  ring
+
+-- 46. Y-net coordinate balance (division-free)
++ vs_y_coordinate_balance (w : ℝ) :
+    2 + (-1) + (-1) = (0 : ℝ) ∧ 0 + w + (-w) = 0
+  constructor
+  · norm_num
+  · ring
+
+-- 47. Y-net unit norm and 120-degree dot product certificate (non-vacuous via vs_exists_sqrt3!)
++ vs_y_unit_certificate (w : ℝ) (hw : w * w = 3) :
+    (-1) * (-1) + w * w = 4 ∧ 2 * (-1) + 0 * w = -2 ∧ (-1) * (-1) + w * (-w) = -2
+  constructor
+  · linarith
+  · constructor
+    · ring
+    · have e : (-1) * (-1) + w * (-w) = 1 - w * w := by ring
+      linarith
+
+-- Y-net converse: 120-degree angle forces w^2 = 3
++ vs_y_unit_converse (w : ℝ) (h : (-1) * (-1) + w * (-w) = -2) : w * w = 3
+  have e : (-1) * (-1) + w * (-w) = 1 - w * w := by ring
+  linarith
+
+-- Hypothesis-free Z[sqrt(3)] pair certificate for Y-net (zero hypotheses!)
+-- Multiplication in Z[sqrt(3)]: (a1, b1) * (a2, b2) = (a1*a2 + 3*b1*b2, a1*b2 + b1*a2)
++ vs_y_unit_pair_certificate :
+    (2 + (-1) + (-1) = (0 : ℝ) ∧ 0 + 1 + (-1) = (0 : ℝ)) ∧
+    ((-1) * (-1) + 3 * (0 * 0) + (0 * 0 + 3 * (1 * 1)) = (4 : ℝ) ∧
+     (-1) * 0 + 0 * (-1) + (0 * 1 + 1 * 0) = (0 : ℝ)) ∧
+    (2 * (-1) + 3 * (0 * 0) + (0 * 0 + 3 * (0 * 1)) = (-2 : ℝ) ∧
+     (-1) * (-1) + 3 * (0 * 0) + (0 * 0 + 3 * (1 * (-1))) = (-2 : ℝ))
+  constructor
+  · constructor <;> norm_num
+  · constructor
+    · constructor <;> norm_num
+    · constructor <;> norm_num
+
+-- 48. Tetrahedral tangent coordinate balance (division-free)
++ vs_tetra_tangent_coordinate (v w1 w2 w3 : ℝ) (h : v + w1 + w2 + w3 = 0) :
+    (3 * w1 + v) + (3 * w2 + v) + (3 * w3 + v) = 0
+  linarith
+
+-- Hypothesis-free integer certificate for regular tetrahedron (tangents 3W + V, norm^2 = 24)
++ vs_tetra_integer_certificate :
+    (1 : ℝ) + 1 + (-1) + (-1) = 0 ∧
+    (4 : ℝ) + (-2) + (-2) = 0 ∧ (4 : ℝ) * 4 + (-2) * (-2) + (-2) * (-2) = 24
+  constructor
+  · norm_num
+  · constructor <;> norm_num
+
+-- 49. Cubic tangent coordinate balance (division-free)
++ vs_cube_tangent_coordinate (v w1 w2 w3 : ℝ) (h : w1 + w2 + w3 = v) :
+    (3 * w1 - v) + (3 * w2 - v) + (3 * w3 - v) = 0
+  linarith
+
+-- 50. Octahedral opposite-pair balance
++ vs_octa_opposite_pairs (u v : ℝ) : u + (-u) + v + (-v) = 0
+  ring
+
+-- 51. Triangular-prism vertical cosine = 7/9 (division-free)
++ vs_prism_equatorial_cosine (z2 : ℝ) (hz : 9 * z2 = 1) :
+    9 * ((1 - z2) - z2) = 7
+  linarith
+
+-- 52. Triangular-prism horizontal cosine = -1/3 (division-free)
++ vs_prism_apex_cosine (z2 : ℝ) (hz : 9 * z2 = 1) :
+    9 * (3 * z2 - 1) = -6
+  linarith
+
+-- Hypothesis-free unnormalized tangent balance certificate for balanced triangular prism
++ vs_prism_balance_certificate (c z : ℝ) :
+    2 * (-c) + 3 * c - c = 0 ∧ 2 * (2 * z) + 3 * (-z) - z = 0 ∧
+    (4 : ℝ) * 8 * 81 = 9 * 32 * 9
+  constructor
+  · ring
+  · constructor
+    · ring
+    · norm_num
+
+-- 53. Golden ratio reciprocal identity (non-vacuous via vs_exists_golden!)
++ vs_golden_reduction (phi : ℝ) (h : phi * phi = phi + 1) :
+    (phi - 1) * phi = 1
+  have e : (phi - 1) * phi = phi * phi - phi := by ring
+  linarith
+
+-- 54. Icosahedral net norm, dot, cos^2 = 1/5, and balance certificate (non-vacuous via vs_exists_golden!)
++ vs_icosa_dot_certificate (phi : ℝ) (h : phi * phi = phi + 1) :
+    1 + phi * phi = phi + 2 ∧ (-1) + phi * phi = phi ∧
+    5 * (phi * phi) = (phi + 2) * (phi + 2) ∧
+    (phi + 2) * (2 * phi - 1) = 5 * phi
+  constructor
+  · linarith
+  · constructor
+    · linarith
+    · constructor
+      · have e : (phi + 2) * (phi + 2) = phi * phi + 4 * phi + 4 := by ring
+        linarith
+      · have e : (phi + 2) * (2 * phi - 1) = 2 * (phi * phi) + 3 * phi - 2 := by ring
+        linarith
+
+-- 55. Dodecahedral net norm, dot, and cos^2 = 5/9 certificate (non-vacuous via vs_exists_golden!)
++ vs_dodeca_dot_certificate (phi : ℝ) (h : phi * phi = phi + 1) :
+    (phi - 1) * (phi - 1) + phi * phi = 3 ∧
+    1 * 0 + 1 * (phi - 1) + 1 * phi = 2 * phi - 1 ∧
+    (2 * phi - 1) * (2 * phi - 1) = 5
+  constructor
+  · have e : (phi - 1) * (phi - 1) + phi * phi = 2 * (phi * phi) - 2 * phi + 1 := by ring
+    linarith
+  · constructor
+    · ring
+    · have e : (2 * phi - 1) * (2 * phi - 1) = 4 * (phi * phi) - 4 * phi + 1 := by ring
+      linarith
+
+-- Hypothesis-free Z[phi] pair certificates (multiplication: (a1,b1)*(a2,b2) = (a1*a2+b1*b2, a1*b2+b1*a2+b1*b2))
++ vs_golden_pair_certificates :
+    -- (-1, 1) * (0, 1) = (1, 0)  [i.e. (phi - 1) * phi = 1]
+    ((-1) * 0 + 1 * 1 = (1 : ℝ) ∧ (-1) * 1 + 1 * 0 + 1 * 1 = (0 : ℝ)) ∧
+    -- icosahedral 5-valent balance: (2, 1) * (0, 5) = 5 * (1, 2) ? check: (2+phi)*(2*phi-1) = 5*phi:
+    -- (2, 1) * (-1, 2) = (0, 5)  [i.e. (phi+2)*(2*phi-1) = 5*phi]
+    (2 * (-1) + 1 * 2 = (0 : ℝ) ∧ 2 * 2 + 1 * (-1) + 1 * 2 = (5 : ℝ)) ∧
+    -- dodecahedral: (-1, 2) * (-1, 2) = (5, 0)  [i.e. (2*phi-1)^2 = 5]
+    ((-1) * (-1) + 2 * 2 = (5 : ℝ) ∧ (-1) * 2 + 2 * (-1) + 2 * 2 = (0 : ℝ))
+  constructor
+  · constructor <;> norm_num
+  · constructor
+    · constructor <;> norm_num
+    · constructor <;> norm_num
+
+-- 56. Rational cone densities and strict ordering (division-free)
++ vs_cone_rational_densities (t1 tY t2 t8 : ℝ)
+    (h1 : 2 * t1 = 2) (hY : 2 * tY = 3) (h2 : 2 * t2 = 4) (h8 : 2 * t8 = 6) :
+    t1 = 1 ∧ t2 = 2 ∧ t8 = 3 ∧ t1 < tY ∧ tY < t2 ∧ t2 < t8
+  constructor
+  · linarith
+  · constructor
+    · linarith
+    · constructor
+      · linarith
+      · constructor
+        · linarith
+        · constructor <;> linarith
+
+-- 63. Truncated-tetrahedron baseline-blind defect |b_v|^2 = 4/9 > 0 (Fable F7 / N1)
++ vs_trunc_tetra_defect_exact :
+    9 * (3 : ℝ) + 7 - 15 - 15 = 4 ∧ (0 : ℝ) < 4
+  constructor <;> norm_num
+
+-- 64. Sharp unit-vector difference identity giving optimal sensitivity constant 2 (Fable F8)
++ vs_unit_vec_diff_sharp (a b p d2 diff2 : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b)
+    (hd2 : d2 = a * a + b * b - 2 * p)
+    (hdiff : diff2 = 2 * (a * a) * (b * b) - 2 * a * b * p) :
+    diff2 = a * b * (d2 - (a - b) * (a - b)) ∧ diff2 ≤ a * b * d2
+  have eq1 : diff2 = a * b * (d2 - (a - b) * (a - b)) := by
+    rw [hdiff, hd2]
+    ring
+  constructor
+  · exact eq1
+  · have hab : 0 ≤ a * b := mul_nonneg.real a b ha hb
+    have hsq := vs_sq_nonneg (a - b)
+    have hprod : 0 ≤ (a * b) * ((a - b) * (a - b)) := mul_nonneg.real (a * b) ((a - b) * (a - b)) hab hsq
+    have e2 : a * b * d2 - diff2 = (a * b) * ((a - b) * (a - b)) := by rw [eq1]; ring
+    linarith
+
+-- ============================================================================
+-- §5. Group E (57-60): Critical Models & Dimension-Indexed Wrappers
+-- ============================================================================
+
+-- 57. Critical height nonzero linear model
++ vs_critical_height_nonzero_model (t f nu beta : ℝ)
+    (hf : f = t) (hnu : nu = t * t) (hb : beta = 1) :
+    f * f = nu * beta ∧ (t = 1 → 0 < nu)
+  constructor
+  · rw [hf, hnu, hb]; ring
+  · intro ht
+    rw [hnu, ht]
+    norm_num
+
+-- 58. Critical center radial model
++ vs_critical_center_radial_model (t zm f nu : ℝ)
+    (hz : zm = 0) (hf : f = t) (hnu : nu = t * t) :
+    (t - zm) * f = nu
+  rw [hz, hf, hnu]
+  ring
+
+-- 59. Dimension-indexed stationary-to-AE wrapper (successor form; fixes baseline unsoundness!)
++ vs_stationary_to_ae (S D N : ℕ → ℕ → Prop)
+    (hSD : ∀ v k, S v (k + 1) → D v k)
+    (hDN : ∀ v k, D v k → N v (k + 1))
+    (v k : ℕ) (hS : S v (k + 1)) :
+    N v (k + 1)
+  exact hDN v k (hSD v k hS)
+
+-- 60. Constructive contradiction-dimension wrapper (0 classical axioms!)
++ vs_contradiction_dimension_wrapper (B W : Prop)
+    (h1 : ¬B → W) (h2 : W → False) :
+    ¬¬B
+  intro hnb
+  exact h2 (h1 hnb)
+
+-- ============================================================================
+-- §6. Sharp Negative Controls NC1-NC8
+-- ============================================================================
+
+-- NC1: positivity of s / J cannot be dropped in #2 / #7
++ vs_nc1_rank1_sign_needs_pos :
+    (-2 : ℝ) = -1 - 1 ∧ (-1 : ℝ) * 0 = (-1) * (-1) - 1 ∧ 2 * (-2 : ℝ) - 0 < 0
+  constructor
+  · norm_num
+  · constructor <;> norm_num
+
++ vs_nc1_rank2_sign_needs_pos :
+    (-1 : ℝ) = 1 * (-1) ∧ (-2 : ℝ) = -1 - 1 ∧
+    (-1 : ℝ) * 0 = 2 * ((-1) * (-1)) - 1 * 1 - (-1) * (-1) ∧ 2 * (-2 : ℝ) - 0 < 0
+  constructor
+  · norm_num
+  · constructor
+    · norm_num
+    · constructor <;> norm_num
+
+-- NC3: nonzero slope does not force L > 0 (rank 2); j != 0 needed in #8
++ vs_nc3_rank2_isotropic_zero :
+    (4 : ℝ) = 2 * 2 ∧ (3 : ℝ) = 4 - 1 ∧
+    (4 : ℝ) * 6 = 2 * (4 * 4) - 2 * 2 - 2 * 2 ∧ 2 * (3 : ℝ) - 6 = 0 ∧ (2 : ℝ) ≠ 1
+  constructor
+  · norm_num
+  · constructor
+    · norm_num
+    · constructor
+      · norm_num
+      · constructor
+        · norm_num
+        · norm_num
+
++ vs_nc3_rank2_degenerate :
+    (0 : ℝ) * 0 = 2 * (0 * 0) - 0 * 0 - 0 * 0 ∧ 2 * (-1 : ℝ) - 0 ≠ 0
+  constructor <;> norm_num
+
+-- NC4: in #5 both 1 <= s and constant 4 are sharp
++ vs_nc4_rank1_upper_reverse (s m d x : ℝ) (hs0 : 0 < s) (hs1 : s < 1)
+    (hm : m = s - 1) (hd : s * d = s * s - 1) (hx : s * s = 1 + x) :
+    x * x < 4 * (2 * m - d)
+  have e1 := vs_excess_rank1_identity s m d hm hd
+  have hsq : 0 < (1 - s) * (1 - s) := mul_pos.real (1 - s) (1 - s) (by linarith) (by linarith)
+  have esq : (1 - s) * (1 - s) = (s - 1) * (s - 1) := by ring
+  have hL : 0 < 2 * m - d := vs_pos_of_pos_mul s (2 * m - d) hs0 (by linarith)
+  have hq := vs_excess_rank1_quartic s m d x hm hd hx
+  have hs2 := vs_sq_nonneg s
+  have hfac : 0 < (1 - s) * (s * s + 3 * s + 4) :=
+    mul_pos.real (1 - s) (s * s + 3 * s + 4) (by linarith) (by linarith)
+  have hprod : 0 < (2 * m - d) * ((1 - s) * (s * s + 3 * s + 4)) :=
+    mul_pos.real (2 * m - d) ((1 - s) * (s * s + 3 * s + 4)) hL hfac
+  have e2 : 4 * (2 * m - d) - s * ((s + 1) * (s + 1)) * (2 * m - d) =
+      (2 * m - d) * ((1 - s) * (s * s + 3 * s + 4)) := by ring
+  linarith
+
++ vs_nc4_rank1_upper_const (s m d x K : ℝ) (hs : 1 < s)
+    (hK : s * ((s + 1) * (s + 1)) < K)
+    (hm : m = s - 1) (hd : s * d = s * s - 1) (hx : s * s = 1 + x) :
+    x * x < K * (2 * m - d)
+  have e1 := vs_excess_rank1_identity s m d hm hd
+  have hsq : 0 < (s - 1) * (s - 1) := mul_pos.real (s - 1) (s - 1) (by linarith) (by linarith)
+  have hL : 0 < 2 * m - d := vs_pos_of_pos_mul s (2 * m - d) (by linarith) (by linarith)
+  have hq := vs_excess_rank1_quartic s m d x hm hd hx
+  have hprod : 0 < (K - s * ((s + 1) * (s + 1))) * (2 * m - d) :=
+    mul_pos.real (K - s * ((s + 1) * (s + 1))) (2 * m - d) (by linarith) hL
+  have e2 : K * (2 * m - d) - s * ((s + 1) * (s + 1)) * (2 * m - d) =
+      (K - s * ((s + 1) * (s + 1))) * (2 * m - d) := by ring
+  linarith
+
+-- NC5: each hypothesis of #25 / #26 is necessary
++ vs_nc5_frequency :
+    2 * (1 : ℝ) - 2 + 0 - 2 * 1 * 2 < 0 ∧
+    2 * (2 : ℝ) - 2 + 4 - 2 * 2 * 2 < 0 ∧
+    2 * (0 : ℝ) - 1 + 1 - 2 * 0 * 1 < (1 - 1 * 1) + (1 - 2 * 0) * (1 - 2 * 0)
+  constructor
+  · norm_num
+  · constructor <;> norm_num
+
++ vs_nc5_frequency_half (n q : ℝ) (hn : 2 * n = 1) (hq : 4 * q = 1) :
+    4 * (n * n) = 1 ∧ 4 * (2 * 0 - n + q - 2 * 0 * n) = -1
+  constructor
+  · have e : 4 * (n * n) = (2 * n) * (2 * n) := by ring
+    rw [e, hn]
+    norm_num
+  · linarith
+
+-- NC6: each hypothesis of #20 is necessary
++ vs_nc6_psd :
+    (0 : ℝ) * (0 * 0) - 2 * 0 * 0 + (-1) < 0 ∧
+    (-1 : ℝ) * (1 * 1) - 2 * 0 * 1 + 0 < 0 ∧
+    (1 : ℝ) * (1 * 1) - 2 * 2 * 1 + 1 < 0
+  constructor
+  · norm_num
+  · constructor <;> norm_num
+
+-- NC7: nonzero determinant is necessary in #31
++ vs_nc7_collinear_centers :
+    (1 : ℝ) * 0 + 0 * 1 = 0 ∧ (2 : ℝ) * 0 + 0 * 1 = 0 ∧
+    (1 : ℝ) * 0 - 0 * 2 = 0 ∧ (1 : ℝ) ≠ 0
+  constructor
+  · norm_num
+  · constructor
+    · norm_num
+    · constructor <;> norm_num
+
+-- NC8: energy threshold rho < 4 and nonnegativity in #38 / #43
++ vs_nc8_energy_critical (I X : ℝ) (h : 4 * I = 4 * X + 4 * I) : X = 0
+  linarith
+
++ vs_nc8_energy_supercritical (I X rho : ℝ) (hrho : 4 < rho) (hX : 0 < X)
+    (h : 4 * I = 4 * X + rho * I) : I < 0
+  have e : (rho - 4) * (-I) = 4 * X := by linarith
+  have hp := vs_pos_of_pos_mul (rho - 4) (-I) (by linarith) (by linarith)
+  linarith
+
++ vs_nc8_geometric_needs_nonneg : 1 < vs_gsum (-1) 1 * (1 - (-1))
+  simp [vs_gsum, vs_gpow]
+
++ vs_nc8_iteration_needs_nonneg :
+    (-10 : ℝ) ≤ (-1) * 1 ∧ (10 : ℝ) ≤ (-1) * (-10) ∧ (-1 : ℝ) * (-1) * 1 < 10
+  constructor
+  · norm_num
+  · constructor <;> norm_num

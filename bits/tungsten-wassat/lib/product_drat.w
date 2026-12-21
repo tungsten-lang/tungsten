@@ -6,8 +6,30 @@ use adder_drat
 
 WASSAT_PRODUCT_SAMPLES = 16
 
++ WassatProductNullOut
+  -> clause(a = 0, b = 0, c = 0, d = 0)
+    0
+  -> row(xs, extra = 0)
+    0
+  -> exclude_all(split, idx, row)
+    0
+  -> start_case(id)
+    0
+  -> segment
+    nil
+  -> flush
+    0
+  -> path
+    nil
+  -> lift(ids, n)
+    0
+  -> closed
+    true
+
 + WassatProductDRAT
   -> new(@out,@deadline)
+    @fast = @out == nil
+    @out = WassatProductNullOut.new if @fast
 
   -> sample(x,k) (i64 i64) i64
     p = x.abs*WASSAT_PRODUCT_SAMPLES+k
@@ -483,9 +505,9 @@ WASSAT_PRODUCT_SAMPLES = 16
       a = pair[0]; b = pair[1]
       if live[a.abs] > 0 || live[b.abs] > 0
         rows.push([a,0-b]); rows.push([0-a,b])
-    solver = Wassat.new(@solver_vars,rows,WASSAT_PROOF_DRAT)
+    solver = Wassat.new(@solver_vars,rows,@fast ? WASSAT_PROOF_NONE : WASSAT_PROOF_DRAT)
     solver.disable_walk; solver.disable_inprocess
-    solver.stream_proofs(nil,@out.segment)
+    solver.stream_proofs(nil,@out.segment) unless @fast
     begin
       if goal != nil
         r = solver.solve_assuming_budget([x,0-y],2500)
@@ -496,8 +518,9 @@ WASSAT_PRODUCT_SAMPLES = 16
       wassat_prof_note("product cut=[depth] clauses=[rows.size] result=[r["status"]] conflicts=[r["conflicts"]]")
       return r["status"] == -1
     ensure
-      solver.flush_proof_sinks
-      solver.close_proof_sinks
+      unless @fast
+        solver.flush_proof_sinks
+        solver.close_proof_sinks
       z = solver.release_arenas
 
   # A missed or spurious simulation match only changes search order.
@@ -505,10 +528,11 @@ WASSAT_PRODUCT_SAMPLES = 16
   # logs its own blocking clause, and a final unguarded refutation is
   # mandatory before we can publish a proof.
   -> close
-    solver = Wassat.new(@solver_vars,@rows,WASSAT_PROOF_DRAT)
+    solver = Wassat.new(@solver_vars,@rows,@fast ? WASSAT_PROOF_NONE : WASSAT_PROOF_DRAT)
     solver.disable_walk; solver.disable_inprocess
-    @out.start_case(0)
-    solver.stream_proofs(nil,@out.segment)
+    unless @fast
+      @out.start_case(0)
+      solver.stream_proofs(nil,@out.segment)
     closed = false; pairs = []; missed = []; seen = i8[@solver_vars+1]
     begin
       hits = 0; tried = 0
@@ -524,7 +548,7 @@ WASSAT_PRODUCT_SAMPLES = 16
               hits += 1; pairs.push(pair)
           missed.push(pair) if r["status"] != -1
       wassat_prof_note("product matches=[hits]/[tried]")
-      solver.flush_proof_sinks
+      solver.flush_proof_sinks unless @fast
       # Prove missing carries on just the logic between earlier
       # matches. Expand the cone if the initial cut was too strong.
       missed.each -> (goal)
@@ -543,10 +567,12 @@ WASSAT_PRODUCT_SAMPLES = 16
         r = solver.solve_assuming_budget([],120000)
         closed = r["status"] == -1
     ensure
-      solver.flush_proof_sinks
-      solver.close_proof_sinks
+      unless @fast
+        solver.flush_proof_sinks
+        solver.close_proof_sinks
       z = solver.release_arenas
     return false unless closed && conservation
+    return true if @fast
     ids = i32[@solver_vars+1]; i = 1
     while i < ids.size
       ids[i] = i; i += 1
@@ -569,3 +595,7 @@ WASSAT_PRODUCT_SAMPLES = 16
       if x != y
         @rows.push([0-x,y]); @rows.push([x,0-y])
     close
+
+-> wassat_product_miter_unsat?(f, deadline)
+  return false if f == nil || !f.has_key?("flat_ncl") || f["flat_lits_bits"] == 32
+  WassatProductDRAT.new(nil, deadline).prove(f)

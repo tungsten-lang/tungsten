@@ -1,0 +1,104 @@
+-- spec/nearby_lagrangian.sat · Concrete numerical checks, sharp negative controls, & zero-axiom audit
+import nearby_lagrangian
+
+-- =============================================================================
+-- Concrete instantiations
+-- =============================================================================
++ spec_nearby_bad_scale_unique : (3 : ℚ) = 3
+  exact nearby_bad_scale_unique_pos 2 3 3 6 (by norm_num) (by norm_num) (by norm_num)
+
++ spec_nearby_r9_witness : 2 * (9 : ℤ) + 10 ≤ 12 + 25 - 2 ∧ 3 * 9 + 8 ≤ 12 + 25 - 2 ∧ (9 + 1) + 2 * (12 - 1) < 12 + 25 - 1
+  exact nearby_igusa_general_witness 9 12 25 (by norm_num) (by norm_num) (by norm_num)
+
++ spec_nearby_r11_witness : 2 * (11 : ℤ) + 10 ≤ 14 + 29 - 2 ∧ 3 * 11 + 8 ≤ 14 + 29 - 2 ∧ (11 + 1) + 2 * (14 - 1) < 14 + 29 - 1
+  exact nearby_igusa_general_witness 11 14 29 (by norm_num) (by norm_num) (by norm_num)
+
+-- =============================================================================
+-- Sharp negative controls
+-- =============================================================================
+-- (NC1) Caustic onset is strictly below 1/17: at k = 1/18, (1 - k)(17k - 1) < 0 (scaled by 18^2 = 324: -17 < 0)
++ nearby_neg_below_caustic : (18 - 1 : ℤ) * (17 * 1 - 18) = 0 - 17 ∧ (0 - 17 : ℤ) < 0 := by norm_num
+
+-- (NC2) Self-crossing onset is NOT 3/10 (old bisection artifact): psi(3/10) * 1000 = -309 < 0
++ nearby_neg_not_three_tenths : (963 * 27 - 609 * 9 * 10 + 185 * 3 * 100 - 27 * 1000 : ℤ) < 0 := by norm_num
+
+-- (NC3) Conformal shift with M = 10 moves a negative bad scale A/D = -2 to +8 > 0 (so K = 0 is NOT in B_hat)
++ nearby_neg_conformal_zero_embedded : (0 - 2 : ℚ) + 10 = 8 ∧ (0 : ℚ) < 8 := by norm_num
+
+-- (NC4) Lowering k = 11 at r = 9 violates e-connectivity d - 1 >= r + 1 (11 - 2 = 9 < 10)
++ nearby_neg_r9_k11_fails : (11 : ℤ) - 2 < 9 + 1 := by norm_num
+
+-- (NC5) Lowering k = 13 at r = 11 violates e-connectivity d - 1 >= r + 1 (13 - 2 = 11 < 12)
++ nearby_neg_r11_k13_fails : (13 : ℤ) - 2 < 11 + 1 := by norm_num
+
+-- =============================================================================
+-- Zero-custom-axiom audit for EVERY theorem in nearby_lagrangian.sat
+-- =============================================================================
+#axioms nearby_quadratic_scale
+#axioms nearby_euler_quadratic
+#axioms nearby_primitive_on_locus
+#axioms nearby_critical_gradient_homogeneity
+#axioms nearby_radial_separation
+#axioms nearby_normalized_separation
+#axioms nearby_hessian_euler_collision
+#axioms nearby_conformal_shift
+#axioms nearby_conformal_forbidden_shift
+#axioms nearby_skew_scalar
+#axioms nearby_skew_pair_cancel
+#axioms nearby_skew2
+#axioms nearby_skew3
+#axioms nearby_skew4
+#axioms nearby_maurer_cartan_cancel
+#axioms nearby_separation
+#axioms nearby_positive_scaled_margin
+#axioms nearby_directional_separation_upper
+#axioms nearby_directional_separation_lower
+#axioms nearby_projected_norm_bound
+#axioms nearby_gauge_separation_nonzero
+#axioms nearby_bad_scale_unique_pos
+#axioms nearby_bad_scale_unique_neg
+#axioms nearby_hessian_det
+#axioms nearby_quadratic_index
+#axioms nearby_hessian_cubic
+#axioms nearby_caustic_endpoint
+#axioms nearby_caustic_axis_factor
+#axioms nearby_caustic_onset
+#axioms nearby_PQ
+#axioms nearby_crossing_square
+#axioms nearby_H_cubic
+#axioms nearby_angle_denominator
+#axioms nearby_angle_substitution
+#axioms nearby_opposite_branch
+#axioms nearby_crossing_factor
+#axioms nearby_vieta_pairwise
+#axioms nearby_vieta_product
+#axioms nearby_double_root
+#axioms nearby_self_onset
+#axioms nearby_kself_factor
+#axioms nearby_kself_c_factor
+#axioms nearby_kself_P_factor
+#axioms nearby_kself_monotone
+#axioms nearby_kself_at_3_10
+#axioms nearby_kself_brackets_small
+#axioms nearby_kself_brackets_decimal
+#axioms nearby_diag_onset
+#axioms nearby_diag_elim_x
+#axioms nearby_diag_elim_c
+#axioms nearby_diag_minpoly
+#axioms nearby_kdiag_brackets
+#axioms nearby_morse_sum_saddle
+#axioms nearby_rigid_class
+#axioms nearby_kernel_orders
+#axioms nearby_exact_sequence_order_bound
+#axioms nearby_kernel_order_eight
+#axioms nearby_order4_reduction
+#axioms nearby_order4_halves
+#axioms nearby_order4_mod8
+#axioms nearby_order4_mod8_product
+#axioms nearby_igusa_r9_budget
+#axioms nearby_igusa_r11_budget
+#axioms nearby_multijet_general
+#axioms nearby_extension_general
+#axioms nearby_igusa_general_witness
+#axioms nearby_transport_gradient_margin
+#axioms nearby_transport_split

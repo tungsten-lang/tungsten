@@ -1,0 +1,246 @@
+-- spec/metric_blaschke.sat · Concrete checks, 18 sharp negative controls & 59-theorem zero-axiom audit
+import metric_blaschke
+
+-- =============================================================================
+-- Concrete instantiations across Modules A–H
+-- =============================================================================
+
++ spec_mb_dseq_concrete : mb_dseq 5 = -6 ∧ mb_dseq 40 = 41
+  rw [mb_dseq_closed, mb_dseq_closed]
+  decide
+
++ spec_mb_catalan_concrete :
+    choose 8 4 / 5 = 14 ∧ choose 12 6 / 7 = 132 ∧ choose 16 8 / 9 = 1430 := by decide
+
++ spec_mb_catalan_r10 :
+    21 * choose 38 19 = 21 * choose 38 17 + choose 40 20
+  exact mb_catalan_ballot_all 8
+
++ spec_mb_rank2_concrete :
+    ∀ q N : ℤ, q ≠ 0 → 1 ≤ N → (8 - 6 * q) ^ 2 = N ^ 2 * |q| ^ 3 → N = 14 ∨ N = 4 ∨ N = 2
+  exact mb_rank2_integral_values
+
++ spec_mb_hankel_r3_concrete :
+    let j0 : ℚ := (-(2 : ℚ) ^ 4 * 3 ^ 4 + 3 * 2 ^ 2 * 3 ^ 3 - 5 * 3 ^ 2) / 4 in
+    let j1 : ℚ := (2 ^ 3 * 3 ^ 3 - 2 * 2 * 3 ^ 2) / 4 in
+    let j2 : ℚ := (3 - 2 ^ 2 * 3 ^ 2) / 4 in
+    let j3 : ℚ := 2 * 3 / 4 in
+    let j4 : ℚ := -(1 / 4) in
+    j0 * (j2 * j4 - j3 ^ 2) - j1 * (j1 * j4 - j2 * j3) + j2 * (j1 * j3 - j2 ^ 2) = 3 ^ 3 / 16
+  exact mb_hankel_r3_all_beta 2 3
+
++ spec_mb_sigma_s2 : mb_sigma2 2 > 1 ∧ mb_sigma3 2 ≠ 0 ∧ mb_sigma4 2 > 1
+  exact mb_sigma_excludes_r2_to_r4 2 (by norm_num)
+
++ spec_mb_kappa_concrete :
+    (3 / 5 : ℚ) ≤ mb_leib 3 + ((mb_sgn 5 : ℤ) : ℚ) * (((5 : ℚ) - 1) / (4 * (5 : ℚ) ^ 2 - 1))
+  exact mb_kappa_pos 5 (by omega)
+
++ spec_mb_ep_quartic_concrete :
+    (0 : ℚ) < 336 * (1 / 2) ^ 2 + 21 * 3 ^ 4 - 336 * 3 ^ 2 * (1 / 2) ^ 2 + 417 * (1 / 2) ^ 4
+  have hnz : (3 : ℚ) ≠ 0 ∨ (1 / 2 : ℚ) ≠ 0 := by left; norm_num
+  exact mb_ep_quartic_pos 3 (1 / 2) (by norm_num) hnz
+
++ spec_mb_oct_gap_concrete :
+    42577998 ≤ 8 * (-3 + 2310 * (1 : ℤ)) ^ 2 + 6 ∧ 42577998 ≤ 8 * (3 + 2310 * (-1 : ℤ)) ^ 2 + 6
+  constructor
+  · exact (mb_oct_gap_2310 1 (by omega)).1
+  · exact (mb_oct_gap_2310 (-1) (by omega)).2
+
++ spec_mb_volume_squeeze_concrete (v : ℚ) (h1 : 14 ≤ v) (h2 : v ≤ 14) : v = 14
+  exact mb_volume_squeeze_rigidity v 14 (v = 14) h1 h2 (fun e => e)
+
+-- =============================================================================
+-- 18 Sharp Negative Controls (Carbon Rung 4 §2.2 Audit)
+-- =============================================================================
+
+-- (NC1) Module A: dseq alternates sign (dseq 1 * dseq 2 < 0)
++ nc_dseq_alternates : mb_dseq 1 * mb_dseq 2 < 0 := by decide
+
+-- (NC2) Module B: Pascal choose vanishes past n (choose 2 3 = 0)
++ nc_binom_zero_ext : choose 2 3 = 0 := by decide
+
+-- (NC3) Module B: Baseline `choose (4*r-2) (2*r-3)` underflows in N at r = 1!
+-> mb_old_choose (n k : ℕ) : ℕ := fact n / (fact k * fact (n - k))
++ nc_choose_nat_underflow_r1 :
+    mb_old_choose (4 * 1 - 2) (2 * 1 - 3) = 1 ∧
+    mb_old_choose (4 * 1 - 2) (2 * 1 - 1) - mb_old_choose (4 * 1 - 2) (2 * 1 - 3) = 1 ∧
+    mb_old_choose 4 2 / 3 = 2 := by decide
+
+-- (NC4) Module C: At r = 2, q = -2 gives N = 5*sqrt(2) irrational (8*N^2 != 400)!
++ nc_rank2_q_minus2_irrational :
+    mb_P_poly 1 2 ^ 2 = 400 ∧ ∀ N < 20, 8 * (N : ℤ) ^ 2 ≠ 400 := by decide
+
+-- (NC5) Module C: At r = 2, q = -4 gives N = 4 > 2 = A_2 (vol_second fails at r = 2!)
++ nc_vol_second_fails_r2 : mb_P_poly 1 4 ^ 2 > 4 ^ 3 * mb_P_poly 1 (-1) ^ 2 := by decide
+
+-- (NC6) Module C: P_n(-1) < P_n(1) strictly for n = 1..7 (e.g. n = 1: 2 < 14)
++ nc_P_minus_one_strict_lt : ∀ n < 8, 1 ≤ n → mb_P_poly n (-1) < mb_P_poly n 1 := by decide
+
+-- (NC7) Module D: Individual entry J_0 depends on beta while det(J) is beta-invariant!
++ nc_J0_depends_on_beta :
+    (-(1 : ℚ) ^ 2 * 4 ^ 2 / 2 + 3 * 4 / 2) = -2 ∧
+    (-(0 : ℚ) ^ 2 * 4 ^ 2 / 2 + 3 * 4 / 2) = 6 ∧
+    ((-2 : ℚ) ≠ 6)
+  norm_num
+
+-- (NC8) Module D: At alpha = 0, Q and R share a common factor y!
++ nc_alpha_zero_common_factor (b y : ℚ) :
+    3 * y ^ 2 + b * y = y * (3 * y + b) ∧ y ^ 3 + 3 * b * y ^ 2 = y ^ 2 * (y + 3 * b)
+  constructor
+  · ring
+  · ring
+
+-- (NC9) Module E: Rank r = 1 is invisible to Hirzebruch signature (sigma_1(s) = 0 identically)
++ nc_rank1_invisible (s : ℚ) : mb_sigma1 s = 0 := by rfl
+
+-- (NC10) Module E: Positivity fails inside |s| < 1 (at s = 0, sigma_2(0) - 1 = -8/15 < 0)
++ nc_positivity_fails_inside : mb_sigma2 0 - 1 = -(8 / 15) ∧ mb_sigma2 0 - 1 < 0
+  unfold mb_sigma2
+  norm_num
+
+-- (NC11) Module E: Odd-rank sign flips for negative s (-sigma_3(-2) = -64/35 < 0)
++ nc_odd_rank_neg_s : -mb_sigma3 (-2) = -(64 / 35) ∧ -mb_sigma3 (-2) < 0
+  unfold mb_sigma3
+  norm_num
+
+-- (NC12) Module E: Simplified contour bound tau < 43/250 fails at s = 2 (2 - sqrt(3) > 43/250)!
++ nc_contour_not_s2 : (500 - 43 : ℤ) ^ 2 > 3 * 250 ^ 2 := by decide
+
+-- (NC13) Module F: Kazdan fold identity fails when w01 != w10!
++ nc_fold_unequal_weights :
+    let w00 : ℚ := 1 in
+    let w01 : ℚ := 2 in
+    let w10 : ℚ := 0 in
+    let w11 : ℚ := 1 in
+    let A0 : ℚ := 1 in
+    let A1 : ℚ := 0 in
+    let g0 : ℚ := 0 in
+    let g1 : ℚ := 0 in
+    let h0 : ℚ := 0 in
+    let h1 : ℚ := 1 in
+    w00 * (A0 + A0 - g0 - h0) + w01 * (A0 + A1 - g0 - h1) +
+    w10 * (A1 + A0 - g1 - h0) + w11 * (A1 + A1 - g1 - h1) ≠
+    (w00 + w01) * ((2 * A0 - g0 - h0) + (2 * A1 - g1 - h1))
+  norm_num
+
+-- (NC14) Module G: Pure cosine mode (B = 0) has ZERO quadratic Ermakov-Pinney defect, > 0 at A^4!
++ nc_ep_cos_quadratic_zero (A : ℚ) (hA : A ≠ 0) :
+    336 * (0 : ℚ) ^ 2 + 21 * A ^ 4 - 336 * A ^ 2 * 0 ^ 2 + 417 * 0 ^ 4 = 21 * A ^ 4 ∧
+    (0 : ℚ) < 21 * A ^ 4
+  constructor
+  · ring
+  · have ha2 : 0 < A ^ 2 := by
+      by_contra hle
+      have hz : A ^ 2 = 0 := by nlinarith [sq_nonneg.rat A]
+      have : A = 0 := by nlinarith
+      exact hA this
+    nlinarith
+
+-- (NC15) Module G: Zoll 1st-order conjugate time ties at a = 1 (meridian) and a = -1/2 (60 deg)!
++ nc_zoll_first_order_tie :
+    4 * (1 - (1 : ℚ)) * (2 * 1 + 1) ^ 2 = 0 ∧
+    4 * (1 - (-(1 / 2 : ℚ))) * (2 * (-(1 / 2)) + 1) ^ 2 = 0
+  norm_num
+
+-- (NC16) Module G: Baseline README "60 degrees in every case" is FALSE for every eps != 0!
++ nc_zoll_not_sixty_degrees (e a : ℚ) (he : e ≠ 0) (ha : a ^ 2 = 1 / 4) :
+    (16 - e ^ 2) * a ^ 2 ≠ 4
+  intro h
+  rw [ha] at h
+  have he2 : e ^ 2 = 0 := by linarith
+  have : e = 0 := by nlinarith
+  exact he this
+
+-- (NC17) Module G: Mod-13 Steenrod system is NOT unique inside B_h!
++ nc_oct_p13_nonunique :
+    ((1 + 5) * 12 + 6) % 13 = 0 ∧
+    (6 * 12 + 6) % 13 = 0 ∧
+    (0 : ℕ) ≠ 10 := by decide
+
+-- (NC18) Module G: CRT mod 35 has FOUR square roots of 1 (+-1, +-6), e.g. m = 41 gives q = -1681 == -1 (mod 280)!
++ nc_crt_mod35_four_roots :
+    (41 * 41 - 1) % 280 = 0 ∧ 41 % 35 = 6 ∧ 41 % 35 ≠ 1 ∧ 41 % 35 ≠ 34 := by decide
+
+-- =============================================================================
+-- Zero-custom-axiom audit on ALL 59 theorems of prelude/metric_blaschke.sat
+-- =============================================================================
+
+-- Module A (6)
+#axioms mb_sgn_sq
+#axioms mb_sgn_even
+#axioms mb_dpair_invariant
+#axioms mb_dseq_closed
+#axioms mb_tridiagonal_abs
+#axioms mb_cartan_ar_det_r2
+
+-- Module B (6)
+#axioms mb_fact_add2
+#axioms mb_binom_absorb
+#axioms mb_central_double
+#axioms mb_catalan_ballot_all
+#axioms mb_cp_model_all
+#axioms mb_hp_model_all
+
+-- Module C (12)
+#axioms mb_central_conv_eq_closed_le6
+#axioms mb_central_ibp_cleared
+#axioms mb_B_ratio_bound_core
+#axioms mb_B_three_quarters_le8
+#axioms mb_P_at_one_catalan_le7
+#axioms mb_P_at_minus_one_lower_le7
+#axioms mb_pow_le_pow_int
+#axioms mb_vol_gap_abstract
+#axioms mb_rank2_abs_bound
+#axioms mb_rank2_pos_bounded
+#axioms mb_rank2_neg_bounded
+#axioms mb_rank2_integral_values
+
+-- Module D (6)
+#axioms mb_quad_pow_step
+#axioms mb_gram_shear
+#axioms mb_hankel_r2_all_beta
+#axioms mb_hankel_r3_all_beta
+#axioms mb_hankel_product_r2_to_r6
+#axioms mb_pos_alpha_gf_trunc6
+
+-- Module E (11)
+#axioms mb_ell_1_4_exact
+#axioms mb_sigma_low_from_recurrence
+#axioms mb_sigma_parity_low
+#axioms mb_sigma_excludes_r2_to_r4
+#axioms mb_sigma_pos_of_C2_even
+#axioms mb_sigma_pos_of_C2_odd
+#axioms mb_leib_pair_bounds
+#axioms mb_leib_lower
+#axioms mb_kappa_pos
+#axioms mb_contour_certs_all
+#axioms mb_c3_low_coeffs
+
+-- Module F (7)
+#axioms mb_ep_identity
+#axioms mb_schur_scalar
+#axioms mb_fold_identity
+#axioms mb_tangent_rigidity_core
+#axioms mb_refl_ode_core
+#axioms mb_bianchi_polarization_core
+#axioms mb_symm_and_skew_zero
+
+-- Module G (14)
+#axioms mb_ep_hessian_weight
+#axioms mb_ep_quartic_sos
+#axioms mb_ep_quartic_pos
+#axioms mb_zoll_curv_num
+#axioms mb_zoll_time_poly
+#axioms mb_zoll_first_order_factor
+#axioms mb_zoll_stationary_check
+#axioms mb_zoll_meridian_repair_full
+#axioms mb_oct_pontryagin_sig
+#axioms mb_oct_astra_det
+#axioms mb_oct_p5_uncond
+#axioms mb_oct_p7_uncond_and_nonres
+#axioms mb_oct_p11_bh_unique
+#axioms mb_oct_gap_2310
+
+-- Module H (1)
+#axioms mb_volume_squeeze_rigidity

@@ -1,0 +1,149 @@
+-- spec/varifold_singular.sat · Concrete instantiations, negative controls & zero-axiom audit (Family 346, Round 1)
+import varifold_singular
+
+-- Concrete instantiations verifying non-vacuity and live arithmetic
++ spec_vs_rank1_concrete :
+    (2 : ℝ) * (2 * 1 - (3 / 2)) = (2 - 1) * (2 - 1)
+  exact vs_excess_rank1_identity 2 1 (3 / 2) (by norm_num) (by norm_num)
+
++ spec_vs_rank2_concrete :
+    (6 : ℝ) * (2 * 5 - (59 / 6)) = (2 - 3) * (2 - 3)
+  exact vs_excess_rank2_identity 2 3 6 5 (59 / 6) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_vs_rank3_negative_concrete :
+    2 * (7 : ℝ) - 18 < 0
+  exact vs_excess_rank3_negative 2 7 18 (by norm_num) (by norm_num) (by norm_num)
+
++ spec_vs_rank4_isotropic_concrete :
+    8 * (2 * (15 : ℝ) - 48) = -((12 : ℝ) * 12)
+  exact vs_excess_rank4_isotropic_exact 2 15 48 12 (by norm_num) (by norm_num) (by norm_num)
+
++ spec_vs_schur_covariance_concrete :
+    (1 / 2 : ℝ) * 7 + (1 / 2) * 47 = 21 + (2 * 5 - 2 * 2) * ((1 / 2) * ((1 - 2) * (1 - 2)) + (1 / 2) * ((3 - 2) * (3 - 2)))
+  exact vs_schur_covariance_scalar 2 2 5 1 2 3 (1 / 2) (1 / 2) 1 3 2 7 47 21
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_vs_y_nonvacuous :
+    ∃ w : ℝ, (-1) * (-1) + w * w = 4 ∧ 2 * (-1) + 0 * w = -2 ∧ (-1) * (-1) + w * (-w) = -2
+  obtain ⟨w, hw⟩ := vs_exists_sqrt3
+  use w
+  exact vs_y_unit_certificate w hw
+
++ spec_vs_icosa_dodeca_nonvacuous :
+    ∃ phi : ℝ, (phi - 1) * phi = 1 ∧ (2 * phi - 1) * (2 * phi - 1) = 5
+  obtain ⟨phi, hphi⟩ := vs_exists_golden
+  use phi
+  exact ⟨vs_golden_reduction phi hphi, (vs_dodeca_dot_certificate phi hphi).2.2⟩
+
++ spec_vs_gsum_concrete :
+    vs_gsum (1 / 2) 3 * (1 - (1 / 2)) ≤ 1
+  exact vs_geometric_bounded (1 / 2) 3 (by norm_num)
+
++ spec_vs_energy_concrete :
+    0 < (4 : ℝ) ∧ 4 * (4 : ℝ) = 4 * 1 + 3 * 4
+  exact vs_energy_threshold_sufficient 4 1 3 (by norm_num) (by norm_num) (by norm_num)
+
++ spec_vs_unit_vec_diff_concrete :
+    (2 * (3 * 3) * (4 * 4) - 2 * 3 * 4 * (10 : ℝ)) ≤ 3 * 4 * (3 * 3 + 4 * 4 - 2 * 10)
+  exact (vs_unit_vec_diff_sharp 3 4 10 5 48 (by norm_num) (by norm_num) (by norm_num) (by norm_num)).2
+
++ spec_vs_dini_split_concrete :
+    (2 : ℝ) * (1 / 2) < (1 + (1 / 2 : ℝ)) * (2 * (1 / 2)) ∧
+    (1 + (1 / 2 : ℝ)) * (2 * (1 / 2)) < (1 + (1 / 2 : ℝ)) * ((2 + (1 / 4 : ℝ)) * (1 / 2))
+  exact vs_dini_split_exponent_opt (1 / 2) (1 / 4) (by norm_num) (by norm_num)
+
+-- Exhaustive zero-custom-axiom audit across every exported theorem
+#axioms vs_sq_nonneg
+#axioms vs_sq_le_zero
+#axioms vs_nonneg_of_pos_mul
+#axioms vs_pos_of_pos_mul
+#axioms vs_cancel_ne
+#axioms vs_excess_rank1_identity
+#axioms vs_excess_rank1_nonneg
+#axioms vs_excess_rank1_zero
+#axioms vs_excess_rank1_quartic
+#axioms vs_excess_rank1_upper
+#axioms vs_excess_rank2_identity
+#axioms vs_excess_rank2_nonneg
+#axioms vs_excess_rank2_zero
+#axioms vs_excess_rank2_isotropic
+#axioms vs_excess_rank2_quartic
+#axioms vs_excess_rank3_symmetric
+#axioms vs_excess_rank3_isotropic
+#axioms vs_excess_rank3_negative
+#axioms vs_excess_negative_witness
+#axioms vs_quartic_split3
+#axioms vs_quartic_lower3
+#axioms vs_excess_rank4_isotropic_exact
+#axioms vs_excess_level_neg2_thresholds
+#axioms vs_projection_block_scalar
+#axioms vs_projection_radial_sharp
+#axioms vs_psd_prelimit_sos
+#axioms vs_psd_quadratic_nonneg
+#axioms vs_psd_zero_first_row
+#axioms vs_psd_zero_second_row
+#axioms vs_frequency_derivative
+#axioms vs_frequency_factor
+#axioms vs_frequency_monotone
+#axioms vs_frequency_square_drop
+#axioms vs_frequency_equality_n
+#axioms vs_frequency_equality_q
+#axioms vs_frequency_radial_zero
+#axioms vs_center_difference
+#axioms vs_independent_two_collapse
+#axioms vs_full_span_height_zero
+#axioms vs_codim_one_frequency_rigidity
+#axioms vs_schur_covariance_scalar
+#axioms vs_power_nonneg
+#axioms vs_geometric_nonneg
+#axioms vs_geometric_closed
+#axioms vs_geometric_step
+#axioms vs_geometric_bounded
+#axioms vs_geometric_bounded_inv
+#axioms vs_geometric_unit
+#axioms vs_natural_count_nonneg
+#axioms vs_power_ge_one
+#axioms vs_geometric_grows
+#axioms vs_dini_telescope_step
+#axioms vs_dini_geometric_iteration
+#axioms vs_energy_threshold_necessary
+#axioms vs_energy_threshold_sufficient
+#axioms vs_dini_split_exponent_opt
+#axioms vs_exists_sqrt3
+#axioms vs_exists_golden
+#axioms vs_y_coordinate_balance
+#axioms vs_y_unit_certificate
+#axioms vs_y_unit_converse
+#axioms vs_y_unit_pair_certificate
+#axioms vs_tetra_tangent_coordinate
+#axioms vs_tetra_integer_certificate
+#axioms vs_cube_tangent_coordinate
+#axioms vs_octa_opposite_pairs
+#axioms vs_prism_equatorial_cosine
+#axioms vs_prism_apex_cosine
+#axioms vs_prism_balance_certificate
+#axioms vs_golden_reduction
+#axioms vs_icosa_dot_certificate
+#axioms vs_dodeca_dot_certificate
+#axioms vs_golden_pair_certificates
+#axioms vs_cone_rational_densities
+#axioms vs_trunc_tetra_defect_exact
+#axioms vs_unit_vec_diff_sharp
+#axioms vs_critical_height_nonzero_model
+#axioms vs_critical_center_radial_model
+#axioms vs_stationary_to_ae
+#axioms vs_contradiction_dimension_wrapper
+#axioms vs_nc1_rank1_sign_needs_pos
+#axioms vs_nc1_rank2_sign_needs_pos
+#axioms vs_nc3_rank2_isotropic_zero
+#axioms vs_nc3_rank2_degenerate
+#axioms vs_nc4_rank1_upper_reverse
+#axioms vs_nc4_rank1_upper_const
+#axioms vs_nc5_frequency
+#axioms vs_nc5_frequency_half
+#axioms vs_nc6_psd
+#axioms vs_nc7_collinear_centers
+#axioms vs_nc8_energy_critical
+#axioms vs_nc8_energy_supercritical
+#axioms vs_nc8_geometric_needs_nonneg
+#axioms vs_nc8_iteration_needs_nonneg

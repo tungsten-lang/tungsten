@@ -1,0 +1,126 @@
+-- spec/hypersymplectic_deformation.sat · Concrete checks, sharp negative controls & zero-axiom audit
+import hypersymplectic_deformation
+
+-- =============================================================================
+-- Concrete instantiations
+-- =============================================================================
++ spec_hs_chamber_b1_0_threshold : 0 ≤ (1 : ℤ) * (1 * 2 * 1 - 2 * 1 * 1)
+  exact hs_chamber_universal_b1_0 1 1 1 2 1 0 (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_hs_chamber_b1_4_large_delta : 1 ≤ (1 : ℤ) * (1 * 1 * 1 - 2 * 100 * (0 - 1))
+  exact hs_chamber_universal_b1_4 1 (0 - 1) 100 1 1 0 (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_hs_t4_counterexample_5_2 : (4 : ℤ) * 2 * 2 - 5 * 5 < 0
+  exact hs_t4_unperturbed_midpoint 5 2 (by norm_num) (by norm_num)
+
++ spec_hs_e8_root_eval : hs_e8_quad 1 0 0 0 0 0 0 0 = 2
+  unfold hs_e8_quad
+  norm_num
+
+-- =============================================================================
+-- Sharp negative controls
+-- =============================================================================
+-- (NC1) Universal chamber bound fails strictly when delta > 1/sqrt(2) (e.g. m=3, N=4 => 2m=6 > 4; a=1, n=1, h=1, z=0)
++ hs_neg_chamber_above_sqrt2 : (1 : ℤ) * (1 * 4 * 1 - 2 * 3 * 1) < 0
+  norm_num
+
+-- (NC2) Unperturbed T^4 linear midpoint stays strictly positive when lambda < 2 (e.g. m=3, n=2 => 4*4 - 9 = 7 > 0)
++ hs_neg_t4_below_lambda2 : 0 < (4 : ℤ) * 2 * 2 - 3 * 3
+  norm_num
+
+-- (NC3) 3U axis root (1,-1,0,0,0,0) has square -2 and is orthogonal to standard positive plane P = span(e_i + f_i)
++ hs_neg_3u_orthogonal_root : hs_pair3u 1 (0 - 1) 0 0 0 0 1 (0 - 1) 0 0 0 0 = 0 - 2 ∧ hs_pair3u 1 (0 - 1) 0 0 0 0 1 1 0 0 0 0 = 0
+  unfold hs_pair3u
+  norm_num
+
+-- (NC4) Perturbed T^4 linear midpoint is positive at lambda = 2.1, eps = 0.3 (quartic = -6219 < 0)
++ hs_neg_t4_eps03_below_crit : (21 * 21 * 21 * 21 : ℤ) - 400 * 21 * 21 - 400 * 21 * 3 + 900 < 0
+  norm_num
+
+-- (NC5) Contraction ball invariance fails strictly when 2*P^2*Q*delta = 2 > 1 (p=1, q=2, d=1 => 1 + 2 = 3 > 2)
++ hs_neg_contraction_fails_above_one : (2 : ℤ) * 1 * 1 < 1 * 1 + 2 * 1 * 1 * 1 * 2 * 1 * 1
+  norm_num
+
+-- =============================================================================
+-- Zero-custom-axiom audit for EVERY theorem in hypersymplectic_deformation.sat
+-- =============================================================================
+#axioms hs_wedge_symm
+#axioms hs_wedge_square_pf
+#axioms hs_plucker_decomposable
+#axioms hs_sd_asd_orth
+#axioms hs_sd_basis_gram
+#axioms hs_hodge_diff_wedge
+#axioms hs_hodge_sum_norm
+#axioms hs_exact_form_identity
+#axioms hs_closed_norm_identity
+#axioms hs_gram_det_cofactor
+#axioms hs_schur_complement
+#axioms hs_pair_normalized_orth
+#axioms hs_complex_vol_decomp
+#axioms hs_pair_triangular_det
+#axioms hs_adjugate_row1
+#axioms hs_adjugate_row2
+#axioms hs_adjugate_row3
+#axioms hs_adjugate_dot
+#axioms hs_regular_mixed_cone
+#axioms hs_quat_relations
+#axioms hs_quat_sphere_square
+#axioms hs_quat_sphere_orth
+#axioms hs_gh_parallel_kernel
+#axioms hs_conformal_metric_std
+#axioms hs_angular_identity
+#axioms hs_radial_hessian_bounds
+#axioms hs_lorentz_cone_pairing
+#axioms hs_topology_betti_sigma
+#axioms hs_topology_rokhlin
+#axioms hs_spinc_pushforward_deg
+#axioms hs_taubes_energy_step0
+#axioms hs_taubes_line_cancel
+#axioms hs_picard_u2_signs
+#axioms hs_picard_u4_coeff
+#axioms hs_picard_pfaffian
+#axioms hs_picard_ch1_square
+#axioms hs_picard_segre2
+#axioms hs_hyperbolic_plane
+#axioms hs_e8_even
+#axioms hs_e8_ldl_complete
+#axioms hs_e8_det_one
+#axioms hs_lattice_ranks_sigs
+#axioms hs_chamber_affine_family
+#axioms hs_chamber_eichler_ineq
+#axioms hs_nonsplitting_unit
+#axioms hs_null_frame_completion
+#axioms hs_aux_class_norm_exact
+#axioms hs_chamber_universal_id
+#axioms hs_chamber_universal_int_id
+#axioms hs_chamber_universal_b1_0
+#axioms hs_chamber_universal_b1_4
+#axioms hs_paper_completed_square
+#axioms hs_adjunction_dichotomy
+#axioms hs_root_proj_identity
+#axioms hs_root_switch_eq
+#axioms hs_root_norm_sum
+#axioms hs_root_box_cutoff_06
+#axioms hs_root_incumbent_box_066
+#axioms hs_root_odd_mod8_exclusion
+#axioms hs_root_h2_monotonicity
+#axioms hs_root_h2_margin_cert
+#axioms hs_root_axis_csv_exact
+#axioms hs_t4_linear_gram_11
+#axioms hs_t4_linear_gram_rest
+#axioms hs_t4_nonlinear_gram
+#axioms hs_t4_linear_quad_completion
+#axioms hs_t4_eps_branch_inv
+#axioms hs_t4_probe_certs
+#axioms hs_t4_unperturbed_midpoint
+#axioms hs_t4_anisotropy_sq
+#axioms hs_gh_triple_all
+#axioms hs_gh_complex_form
+#axioms hs_hopf_pole_inverse
+#axioms hs_ov_series_inversion
+#axioms hs_ov_r6_coeff_algebra
+#axioms hs_regular_tamer_completion
+#axioms hs_semiflat_exact_sq
+#axioms hs_moment_projection_sq
+#axioms hs_contraction_ball_inv
+#axioms hs_contraction_optimal_root

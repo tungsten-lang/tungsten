@@ -1,6 +1,6 @@
 -- Concrete non-vacuous witness specs & #axioms audit for `prelude/sl2_shears.sat`.
--- Staged for `bits/tungsten-satori/spec/sl2_shears.sat` (Family 376 Round 1, 2026-12-11).
--- Every single one of the 28 theorems in `sl2_shears` is exercised and audited with `#axioms`.
+-- Staged for `bits/tungsten-satori/spec/sl2_shears.sat` (Family 376 Rounds 1-2, 2026-12-16).
+-- Every single one of the 47 theorems in `sl2_shears` is exercised and audited with `#axioms`.
 
 import sl2_shears
 
@@ -203,3 +203,141 @@ import sl2_shears
 #axioms sl2_shears.compact_gap_two_letter_diff_first
 #axioms sl2_shears.diagonal_cocycle_mul
 #axioms sl2_shears.pulse_cross_term_zero
+
+-- 8. Round 2 concrete witness specs (19 theorems, 20 specs covering both c >= 0 and c < 0)
+
++ spec_diag3_exact :
+    (((2 / 3 : ℝ) + (1 - 2 / 3) * 1) + (3 / 2 - 1) * (((2 / 3) + (1 - 2 / 3) * 1) - 1) = (3 / 2) * (2 / 3)) ∧
+    ((1 : ℝ) + (3 / 2 - 1) * (((2 / 3) + (1 - 2 / 3) * 1) - 1) = (3 / 2 - 1) * (2 / 3) + (2 / 3) * 1) ∧
+    (((1 : ℝ) + (3 / 2 - 1) * (((2 / 3) + (1 - 2 / 3) * 1) - 1)) - (1 - 2 / 3) * (((2 / 3) + (1 - 2 / 3) * 1) + (3 / 2 - 1) * (((2 / 3) + (1 - 2 / 3) * 1) - 1)) = (2 / 3) * 1)
+  exact sl2_shears.diag3_exact (3 / 2) (2 / 3) (2 / 3) 1 (by ring)
+
+-- Exercises diag3_box at l = 3/2 in (1, 2), where axis-aligned bal_k4 fails box safety!
++ spec_diag3_box :
+    (0 - (1 : ℝ) ≤ (2 / 3) + (1 - 2 / 3) * 1 ∧ (2 / 3 : ℝ) + (1 - 2 / 3) * 1 ≤ 1) ∧
+    (0 - (1 : ℝ) ≤ (3 / 2 - 1) * (2 / 3) + (2 / 3) * 1 ∧ (3 / 2 - 1 : ℝ) * (2 / 3) + (2 / 3) * 1 ≤ 1) ∧
+    (0 - 2 * (2 / 3 : ℝ) * 1 ≤ (2 / 3) - (2 / 3) * 1 ∧ (2 / 3 : ℝ) - (2 / 3) * 1 ≤ 2 * (2 / 3) * 1)
+  exact sl2_shears.diag3_box (3 / 2) (2 / 3) (2 / 3) 1 1 (by norm_num) (by ring) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_diag_transverse_invariant :
+    (((5 : ℝ) + 7) - (3 + 7) = 5 - 3) ∧ ((4 : ℝ) * 9 + 9 * (0 - 4) = 0)
+  exact sl2_shears.diag_transverse_invariant 5 3 7 4 9
+
++ spec_six_pal_sos_identity :
+    (((5 : ℝ) + 1) * (3 / 5) - (1 - 1 / 5)) * ((5 + 1) * (3 / 5) - (1 - 1 / 5)) - 4 * (0 - 1) * (0 - 1) =
+    ((5 - 1) * (3 / 5) - (1 + 1 / 5)) * ((5 - 1) * (3 / 5) - (1 + 1 / 5)) + 4 * (1 - 2 * (1 / 5)) +
+      4 * (5 * (1 / 5) - 1) * (3 / 5) + 4 * (5 * (3 / 5) * (3 / 5) - 1 + 1 / 5 - (0 - 1) * (0 - 1))
+  exact sl2_shears.six_pal_sos_identity 5 (1 / 5) (3 / 5) (0 - 1)
+
+-- Exercises Astra's negative-c witness: l = 5, x = 3/5, c = -1, b0 = 2, d = 1/2!
++ spec_six_pal_den_pos : (0 : ℝ) < (0 - 1) + 5 * (3 / 5)
+  exact sl2_shears.six_pal_den_pos 5 (1 / 5) (3 / 5) (0 - 1) (by norm_num) (by ring) (by norm_num) (by ring)
+
++ spec_six_pal_negc_stage23 : (0 : ℝ) - 2 * (0 - 1) ≤ (5 + 1) * (3 / 5) - (1 - 1 / 5)
+  exact sl2_shears.six_pal_negc_stage23 5 (1 / 5) (3 / 5) (0 - 1) (by norm_num) (by ring) (by norm_num) (by norm_num) (by ring)
+
+-- Exercises ALL 6 stages on BOTH positive-c (c = 1, b0 = 1, d = 1/4) AND negative-c (c = -1, b0 = 2, d = 1/2)!
++ spec_palindromic_k6_all_stages_box_posc :
+    (0 - (1 : ℝ) ≤ (1 / 5) - (3 / 5) * 1 ∧ (1 / 5 : ℝ) - (3 / 5) * 1 ≤ 1) ∧
+    (0 - (1 : ℝ) ≤ 1 + 1 * ((1 / 5) - (3 / 5) * 1) ∧ (1 : ℝ) + 1 * ((1 / 5) - (3 / 5) * 1) ≤ 1) ∧
+    (0 - (1 : ℝ) ≤ ((1 / 5) - (3 / 5) * 1) + 1 * (1 + 1 * ((1 / 5) - (3 / 5) * 1)) ∧ ((1 / 5 : ℝ) - (3 / 5) * 1) + 1 * (1 + 1 * ((1 / 5) - (3 / 5) * 1)) ≤ 1) ∧
+    (0 - (1 : ℝ) ≤ (1 + 1 * ((1 / 5) - (3 / 5) * 1)) + 1 * (((1 / 5) - (3 / 5) * 1) + 1 * (1 + 1 * ((1 / 5) - (3 / 5) * 1))) ∧
+      (1 + 1 * ((1 / 5 : ℝ) - (3 / 5) * 1)) + 1 * (((1 / 5) - (3 / 5) * 1) + 1 * (1 + 1 * ((1 / 5) - (3 / 5) * 1))) ≤ 1) ∧
+    (0 - (1 : ℝ) ≤ 5 * (1 / 5) ∧ (5 : ℝ) * (1 / 5) ≤ 1) ∧
+    (0 - (1 : ℝ) ≤ (1 / 5) * 1 ∧ (1 / 5 : ℝ) * 1 ≤ 1)
+  exact sl2_shears.palindromic_k6_all_stages_box 5 (1 / 5) (3 / 5) 1 1 (1 / 4) (1 / 5) 1 1 (by norm_num) (by ring) (by norm_num) (by norm_num) (by ring) (by ring) (by ring) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_palindromic_k6_all_stages_box_negc :
+    (0 - (1 : ℝ) ≤ (1 / 5) - (3 / 5) * 1 ∧ (1 / 5 : ℝ) - (3 / 5) * 1 ≤ 1) ∧
+    (0 - (1 : ℝ) ≤ 1 + 2 * ((1 / 5) - (3 / 5) * 1) ∧ (1 : ℝ) + 2 * ((1 / 5) - (3 / 5) * 1) ≤ 1) ∧
+    (0 - (1 : ℝ) ≤ ((1 / 5) - (3 / 5) * 1) + (0 - 1) * (1 + 2 * ((1 / 5) - (3 / 5) * 1)) ∧ ((1 / 5 : ℝ) - (3 / 5) * 1) + (0 - 1) * (1 + 2 * ((1 / 5) - (3 / 5) * 1)) ≤ 1) ∧
+    (0 - (1 : ℝ) ≤ (1 + 2 * ((1 / 5) - (3 / 5) * 1)) + (0 - 1) * (((1 / 5) - (3 / 5) * 1) + (0 - 1) * (1 + 2 * ((1 / 5) - (3 / 5) * 1))) ∧
+      (1 + 2 * ((1 / 5 : ℝ) - (3 / 5) * 1)) + (0 - 1) * (((1 / 5) - (3 / 5) * 1) + (0 - 1) * (1 + 2 * ((1 / 5) - (3 / 5) * 1))) ≤ 1) ∧
+    (0 - (1 : ℝ) ≤ 5 * (1 / 5) ∧ (5 : ℝ) * (1 / 5) ≤ 1) ∧
+    (0 - (1 : ℝ) ≤ (1 / 5) * 1 ∧ (1 / 5 : ℝ) * 1 ≤ 1)
+  exact sl2_shears.palindromic_k6_all_stages_box 5 (1 / 5) (3 / 5) 2 (0 - 1) (1 / 2) (1 / 5) 1 1 (by norm_num) (by ring) (by norm_num) (by norm_num) (by ring) (by ring) (by ring) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_palindromic_2m_chebyshev_convex_step :
+    ((5 : ℝ) - 2 * 2 + 1 = 1 * 1 * 2) ∧ ((0 : ℝ) ≤ 5 - 2 * 2 + 1)
+  exact sl2_shears.palindromic_2m_chebyshev_convex_step 1 1 2 5 (by ring) (by norm_num)
+
++ spec_pal_box_identity :
+    ((5 : ℝ) - 1 - 2) * (5 + 1 + 2) - 2 * (2 * 5 - 2) = 5 * ((5 - 1) - 2 * 2) + (5 * 1 - 2 * 2 - 1)
+  exact sl2_shears.pal_box_identity 5 1 2 2
+
++ spec_pal_box_iff : ((2 : ℝ) ≤ 5 - 1 → 2 ≤ 2 * 5) ∧ ((2 : ℝ) ≤ 2 * 5 → 2 ≤ 5 - 1)
+  exact sl2_shears.pal_box_iff 5 1 2 2 (by norm_num) (by norm_num) (by ring) (by ring)
+
++ spec_apow_step :
+    (((1 + (1 : ℝ) * 1) * 2 + 1 * 1) - (1 * 1 + 1) = 1 * (1 * 2 + 1)) ∧
+    ((1 * (2 : ℝ) + 1) - 1 * (1 * 1 + 1) = 1) ∧
+    (((1 + (1 : ℝ) * 1) * 2 + 1 * 1) * (1 * 1 + 1) - (1 * 2 + 1) * (1 * 2 + 1) = 2 * 1 - 1 * 1)
+  exact sl2_shears.apow_step 1 2 1 1 (by ring)
+
++ spec_disc_Q11_and_bounds (b : ℝ) (hb2 : b * b = 2) (hb1 : 1 ≤ b) (hb4 : b ≤ 4) :
+    (2 + 2 * b * 1 + 2 * 1 = 3 * 1 + (1 + 2 * b) * 1) ∧
+    (3 * (1 + b * 1) ≤ b * (3 * 1 + (1 + 2 * b) * 1)) ∧
+    ((3 * 1 + (1 + 2 * b) * 1) - (b + 1) * (1 + b * 1) = 1 + b * (1 - 1 * 1)) ∧
+    (3 * (b + 1) * (1 + b * 1 - 1) - (2 - b) * (3 * 1 + (1 + 2 * b) * 1) =
+      (4 - b + (1 + b) * 1) * 1 + 3 * (b + b * 1) * 1 - 3 * (b + 1)) ∧
+    (0 ≤ (4 - b + (1 + b) * 1) * 1 + 3 * (b + b * 1) * 1 - 3 * (b + 1))
+  exact sl2_shears.disc_Q11_and_bounds b 1 2 1 1 hb2 hb1 hb4 (by norm_num) (by norm_num) (by norm_num) (by ring)
+
++ spec_disc_max_principle : (1 : ℝ) * 1 * 0 ≤ 0
+  exact sl2_shears.disc_max_principle 1 0 0 0 (by ring) (by norm_num) (by norm_num)
+
++ spec_five_piece_core (b l m a : ℝ) (hb2 : b * b = 2)
+    (hl : l = 3 * (5 / 4) + 2 * b * (3 / 4)) (ha : a * l = (3 / 4) + b * (5 / 4)) (hlm : l * m = 1) :
+    ((3 * (5 / 4) + 2 * b * (3 / 4)) * (5 / 4) - ((3 / 4) + b * (5 / 4)) * ((3 / 4) + b * (5 / 4)) = 1) ∧
+    (((3 / 4) + b * (5 / 4)) - a * (3 * (5 / 4) + 2 * b * (3 / 4)) = 0) ∧
+    ((5 / 4) - a * ((3 / 4) + b * (5 / 4)) = m)
+  exact sl2_shears.five_piece_core (5 / 4) (3 / 4) b l m a (by ring) hb2 hl ha hlm
+
++ spec_sing_jump_identity (b : ℝ) (hb2 : b * b = 2) :
+    ((1 + 1 * b * 2) = 1 + 1 * b * 2) ∧
+    (2 + (0 - 1 * b) * (1 + 1 * b * 2) = (0 - 1 * b) * 1 - 2) ∧
+    (1 * (0 - 1) - (1 * b) * (0 - 1 * b) = 1)
+  exact sl2_shears.sing_jump_identity b 1 1 2 hb2 (by ring)
+
++ spec_zi_asym_el_sos :
+    ((2 : ℝ) * 2 * (2 * 2 - 3 * 1) + 3 * 1 * 4 * 4) * (2 * 2) -
+      3 * (2 + 4) * (2 + 4) * 1 * (2 * 2 - 3 * 1) =
+    ((2 * 2 - 3 * 1) * 2 - 3 * 1 * 4) * ((2 * 2 - 3 * 1) * 2 - 3 * 1 * 4)
+  exact sl2_shears.zi_asym_el_sos 2 1 4
+
++ spec_zi_sym_minus_asym_gap :
+    (16 * ((2 : ℝ) * 2 + 6 * 1 * 2 + 12 * 1 * 1) - 12 * (2 + 2 * 1) * (2 + 2 * 1) =
+      4 * (2 + 6 * 1) * (2 + 6 * 1)) ∧
+    ((0 : ℝ) ≤ 4 * (2 + 6 * 1) * (2 + 6 * 1))
+  exact sl2_shears.zi_sym_minus_asym_gap 2 1
+
++ spec_shrunken_cantor_hull_invariance :
+    ((0 : ℝ) ≤ (1 + (1 / 2)) * (3 - 1)) ∧ ((1 + (1 / 2 : ℝ)) * (3 - 1) ≤ 3 * (3 - 2))
+  exact sl2_shears.shrunken_cantor_hull_invariance 3 1 (1 / 2) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_box_containment_first_shear :
+    ((0 - (1 : ℝ) ≤ (1 / 5) - (3 / 5) * 1 ∧ (1 / 5 : ℝ) - (3 / 5) * 1 ≤ 1) ∧
+      ((1 / 5 : ℝ) * 1 - (3 / 5) * (0 - 1) = (1 / 5 + 3 / 5) * 1))
+  exact sl2_shears.box_containment_first_shear 5 (1 / 5) (3 / 5) (1 / 5) 1 1 (by norm_num) (by ring) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
+-- 9. Zero-axiom audit on all 19 new Round 2 theorems
+
+#axioms sl2_shears.diag3_exact
+#axioms sl2_shears.diag3_box
+#axioms sl2_shears.diag_transverse_invariant
+#axioms sl2_shears.six_pal_sos_identity
+#axioms sl2_shears.six_pal_den_pos
+#axioms sl2_shears.six_pal_negc_stage23
+#axioms sl2_shears.palindromic_k6_all_stages_box
+#axioms sl2_shears.palindromic_2m_chebyshev_convex_step
+#axioms sl2_shears.pal_box_identity
+#axioms sl2_shears.pal_box_iff
+#axioms sl2_shears.apow_step
+#axioms sl2_shears.disc_Q11_and_bounds
+#axioms sl2_shears.disc_max_principle
+#axioms sl2_shears.five_piece_core
+#axioms sl2_shears.sing_jump_identity
+#axioms sl2_shears.zi_asym_el_sos
+#axioms sl2_shears.zi_sym_minus_asym_gap
+#axioms sl2_shears.shrunken_cantor_hull_invariance
+#axioms sl2_shears.box_containment_first_shear

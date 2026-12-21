@@ -19372,7 +19372,8 @@ OSR_RETURN = 2
     # Feeds exact steady-state arm frequencies into `wk_sort_poly_prof` when callers inline this function into a hot loop!
     pgo_arr_p = 0
     if @in_loop_depth == 0 && !@in_cold_stub && known_this_arm == nil && arms_to_emit.size >= 2 && arms_to_emit.size <= 4
-      old_pgo = WK_POLY_JIT_CNTS[call_e]
+      pgo_realm = js_realm()
+      old_pgo = pgo_realm == nil ? nil : pgo_realm.poly_jit_counts[call_e]
       pgo_shs = []
       pgo_cnts = i64[4]
       pgo_cnts[0] = 0; pgo_cnts[1] = 0; pgo_cnts[2] = 0; pgo_cnts[3] = 0
@@ -19392,7 +19393,7 @@ OSR_RETURN = 2
         pi_pg += 1
       jit_keep(pgo_cnts)
       jit_keep(call_e)
-      WK_POLY_JIT_CNTS[call_e] = [pgo_shs, pgo_cnts]
+      pgo_realm.poly_jit_counts[call_e] = [pgo_shs, pgo_cnts] if pgo_realm != nil
       pgo_arr_p = jit_i64_ptr(pgo_cnts)
     caller_ep_pre = @hoisted_epoch || @epoch_verified_now
     # When passing a proven non-null arg0, stably sort 0-param arms (which ignore the payload!) AFTER param-taking arms!

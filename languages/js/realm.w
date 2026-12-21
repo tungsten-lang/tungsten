@@ -9,7 +9,7 @@ in JS
 
 + Realm
   rw :global, :intrinsics, :jobs, :host, :symbol_registry, :template_cache, :modules, :object_proto, :function_proto, :array_proto, :string_proto, :number_proto, :boolean_proto, :error_proto, :symbol_proto, :fn_shape, :native_shape, :errors, :kind_shapes, :promise_shape, :promise_proto, :promise_ctor, :promise_then_fn, :promise_resolve_fn, :promise_species_acc, :regexp_shape, :regexp_proto, :regexp_exec_fn, :rx_match_shape, :rx_ctor, :rx_last_input, :rx_last_match, :rx_last_paren, :rx_left_ctx, :rx_right_ctx, :rx_parens, :rx_leg_s, :rx_leg_ng, :rx_leg_caps, :lexical, :global_vars, :unhandled, :analyses, :jit_keep
-  ro :static_proto_keys
+  ro :static_proto_keys, :poly_counts, :poly_jit_counts
   rw :eval_result
   # Optional host timing sink for parsing and scope analysis in this realm.
   rw :script_timing_hook, :lazy_body_hook
@@ -51,6 +51,10 @@ in JS
     @analyses = []
     @jit_keep = []
     @static_proto_keys = []
+    # Method profiles reference call nodes, receiver shapes and closures.
+    # Keep them with the realm whose code uses them.
+    @poly_counts = {}
+    @poly_jit_counts = {}
     @eval_result = nil
     @array_iter_epoch = -1
     @array_species_epoch = -1

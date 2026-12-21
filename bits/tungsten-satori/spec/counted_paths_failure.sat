@@ -1,0 +1,39 @@
+import counted_paths
++ too_short (R : α → α → Prop) (x y z : α) (a : R x y) (b : R y z) :
+    relation.steps R 1 x z := by auto
++ too_long (R : α → α → Prop) (x y : α) (a : R x y) :
+    relation.steps R 2 x y := by auto
++ odd_cycle (R : α → α → Prop) (x y : α) (a : R x y) (b : R y x) :
+    relation.steps R 5 x x := by auto
++ reversed (R : α → α → Prop) (x y : α) (a : R y x) :
+    relation.steps R 1 x y := by auto
++ unequal_zero (R : α → α → Prop) (x y : α) : relation.steps R 0 x y := by auto
++ no_prefix (R : α → α → Prop) (x y : α) (a : R x y) :
+    relation.has_path R 2 x := by auto
++ wrong_endpoint (R : α → α → Prop) (x y z : α) (a : R x y) (b : R z y) :
+    ∃ t, relation.steps R 2 x t := by auto
++ mixed (R S : α → α → Prop) (x y z : α) (a : R x y) (b : S y z) :
+    relation.steps R 2 x z := by auto
++ uncounted (R : α → α → Prop) (x y : α) (a : reachable R x y) :
+    relation.steps R 1 x y := by auto
++ cost_mismatch (R : α → α → Prop) (x y z : α) (m n : ℕ)
+    (a : relation.steps R m x y) (b : relation.steps R n y z) :
+    relation.steps R (m + m) x z := by auto
++ cut_reversed (R : α → α → Prop) (x z : α) (m n : ℕ)
+    (a : relation.steps R (m + n) x z) :
+    ∃ y, relation.steps R m x y ∧ relation.steps R n z y := by auto
++ cut_dependent (R : ℕ → ℕ → Prop) (x z : ℕ) (a : relation.steps R 2 x z) :
+    ∃ y, relation.steps R y x y ∧ relation.steps R 1 y z := by auto
++ start_dependent (R : ℕ → ℕ → Prop) (x : ℕ) (a : R x x) :
+    ∃ n, relation.steps R n n x := by auto
++ no_loop (R : α → α → Prop) (x y : α) (n : ℕ) (a : R x y) :
+    relation.steps R n x x := by auto
++ no_extension (R : α → α → Prop) (x y : α) (n : ℕ)
+    (a : relation.steps R n x y) : relation.has_path R (n + 1) x := by auto
++ zero_only (R : α → α → Prop) (x y : α) (a : relation.steps R 0 x y) :
+    relation.steps R 1 x y := by auto
++ truncated (R : α → α → Prop) (x y z : α) (m n : ℕ)
+    (a : relation.steps R (m - n) x y) (b : relation.steps R n y z) :
+    relation.steps R m x z := by auto
++ exhausted (R : α → α → Prop) (x y z : α) (a : R x y) (b : R y x) :
+    relation.steps R 1000000 x z := by auto

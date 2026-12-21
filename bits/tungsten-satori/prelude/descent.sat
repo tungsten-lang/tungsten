@@ -2,36 +2,7 @@
 -- on each side. A single path to a terminal state fixes the length
 -- of every complete reduction from that start.
 import normalization
-
-+ relation.steps_extend (R : α → α → Prop) (n : ℕ) :
-    ∀ x y z, relation.steps R n x y → R y z → relation.steps R (n + 1) x z
-  induction n with x y z path edge n ih x y z path edge
-  · rw [relation.steps_zero] at path
-    rw [path, relation.steps_succ]
-    exact ⟨z, edge, by rw [relation.steps_zero]⟩
-  · rw [succ_eq_add_one.nat, relation.steps_succ] at path
-    obtain ⟨a, first, tail⟩ := path
-    rw [succ_eq_add_one.nat, relation.steps_succ]
-    exact ⟨a, first, ih a y z tail edge⟩
-
-+ reachable.length (R : α → α → Prop) (x y : α) (path : reachable R x y) :
-    ∃ n, relation.steps R n x y
-  unfold reachable at path
-  apply path (fun z => ∃ n, relation.steps R n x z)
-  · exact ⟨0, by rw [relation.steps_zero]⟩
-  · intro a b ih ab
-    obtain ⟨n, steps⟩ := ih
-    exact ⟨n + 1, relation.steps_extend R n x a b steps ab⟩
-
-+ relation.steps_reachable (R : α → α → Prop) (n : ℕ) :
-    ∀ x y, relation.steps R n x y → reachable R x y
-  induction n with x y path n ih x y path
-  · rw [relation.steps_zero] at path
-    rw [path]
-    exact reachable.refl R y
-  · rw [succ_eq_add_one.nat, relation.steps_succ] at path
-    obtain ⟨a, first, tail⟩ := path
-    exact reachable.trans R x a y (reachable.of_edge R x a first) (ih a y tail)
+import counted_paths
 
 -- Peel off an arbitrary first step, even when the exhibited path
 -- starts with a different edge. The remaining distance drops by one.

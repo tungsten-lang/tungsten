@@ -136,9 +136,13 @@ scaling, addition and subtraction identities through a sum, including rearranged
 [Compact inequality examples](examples/compact_inequalities.sat) replace manual
 product bounds and case splits with `nlinarith`, including a chord comparison.
 
-**Split mode** (`-j N`). Tungsten has no garbage collector, so a single process
-that checks many heavy theorems (large `decide`, `sat`) keeps all of their memory.
-With `-j N` every theorem is checked in its own process (`satori --only K`), N at a
+**Large imports.** Set `SATORI_GC=1` to enable Tungsten's garbage collector
+with a 128 MiB young-generation threshold. This lets a single checker reclaim
+temporary proof terms while loading a large prelude. The threshold triggers
+collection and places no hard limit on resident memory. Collection is off
+by default.
+
+**Split mode** (`-j N`). Every theorem is checked in its own process (`satori --only K`), N at a
 time, each under a memory and time watchdog (`SATORI_JOB_MEM_MB`, default 6144;
 `SATORI_JOB_SECONDS`, default 3600). A process admits the other theorems with a
 `split:INDEX` tag identifying its declaration. The driver replaces each such tag by
@@ -998,6 +1002,34 @@ the equations already in scope. It can use a disequality under another
 function to prove separation. The [examples](spec/normalization.sat)
 and [controls](spec/normalization_failure.sat) illustrate where each
 hypothesis is needed.
+
+### Paths of a specified length
+
+`import counted_paths` gives `auto` rules for chaining edges and counted
+paths, taking a prefix and finding the state at a chosen split. For example,
+the first proof cuts a path one edge past the known intermediate state.
+
+```satori
+import counted_paths
++ cut_after_one (R : α → α → Prop) (x y z : α) (m n : ℕ)
+    (a : relation.steps R m x y) (b : relation.steps R (n + 1) y z) :
+    ∃ p, relation.steps R (1 + m) x p ∧ relation.steps R n p z := by auto
+
++ round_trips (R : α → α → Prop) (x y : α) (k : ℕ)
+    (a : R x y) (b : R y x) : relation.steps R (2 * k) x x := by auto
+```
+
+Each search state records the endpoint and the accumulated length.
+The search compares sums and products of natural lengths in polynomial
+normal form. It replays the chosen route using the prelude lemmas and
+checks any change of length with `ring`. A loop can be repeated using
+`relation.steps_repeat` without enumerating the repetitions.
+
+`reachable R x y` gives `∃ n, relation.steps R n x y`. A specific length
+requires more evidence. For a graph of plain edge assumptions on free
+states, a failed search can print the states reachable in exactly the
+requested number of steps. See the [examples](spec/counted_paths.sat)
+and [negative controls](spec/counted_paths_failure.sat).
 
 ### Random descent and exact path lengths
 

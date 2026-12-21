@@ -1,0 +1,45 @@
+import counted_paths
++ empty_path (R : α → α → Prop) (x : α) : relation.steps R 0 x x := by auto
++ two_edges (R : α → α → Prop) (x y z : α) (a : R x y) (b : R y z) : relation.steps R 2 x z := by auto
++ combine (R : α → α → Prop) (x y z : α) (m n : ℕ) (a : relation.steps R m x y) (b : relation.steps R n y z) : relation.steps R (n + m) x z := by auto
++ split_path (R : α → α → Prop) (x z : α) (m n : ℕ) (a : relation.steps R (m + n) x z) : ∃ y, relation.steps R m x y ∧ relation.steps R n y z := by auto
++ length_exists (R : α → α → Prop) (x y z : α) (a : R x y) (b : reachable R y z) : ∃ n, relation.steps R n x z := by auto
++ prefix_exists (R : α → α → Prop) (x z : α) (n : ℕ) (a : relation.steps R (n + 1) x z) : relation.has_path R n x := by auto
++ revisit (R : α → α → Prop) (x y : α) (a : R x y) (b : R y x) : relation.steps R 5 x y := by auto
+
+-- All intermediate vertices must be justified, including cycles.
++ counted_right (R : α → α → Prop) (x y z : α) (m n : ℕ)
+    (h : relation.steps R m x y ∧ relation.steps R n y z) :
+    relation.steps R (m + n) x z := by auto
++ counted_edge (R : α → α → Prop) (x y : α) (e : R x y) :
+    relation.steps R 1 x y := by auto
++ counted_zero (R : α → α → Prop) (x y : α) (e : x = y) :
+    relation.steps R 0 x y := by auto
++ counted_alias (R : α → α → Prop) (f : α → α) (x y z w : α) (n : ℕ)
+    (a : R x (f y)) (b : relation.steps R n (f z) w) (e : y = z) :
+    relation.steps R (1 + n) x w := by auto
++ counted_collapse (R : α → α → Prop) (x y z : α) (n : ℕ)
+    (a : relation.steps R 0 y x) (b : relation.steps R n y z) :
+    relation.steps R n x z := by auto
++ counted_million (R : α → α → Prop) (x y : α) (e : R x y) (f : R y x) :
+    relation.steps R 1000000 x x := by auto
++ counted_iterate (R : α → α → Prop) (x y : α) (k m n : ℕ)
+    (a : relation.steps R m x y) (b : relation.steps R n y x) :
+    relation.steps R (k * (n + m)) x x := by auto
++ counted_distribute (R : α → α → Prop) (x y z : α) (k m n : ℕ)
+    (a : relation.steps R (k * m) x y) (b : relation.steps R (k * n) y z) :
+    relation.steps R (k * (m + n)) x z := by auto
++ counted_cut (R : α → α → Prop) (x y z : α) (m n : ℕ)
+    (a : relation.steps R m x y) (b : relation.steps R (n + 1) y z) :
+    ∃ p, relation.steps R (1 + m) x p ∧ relation.steps R n p z := by auto
++ counted_inside (R : α → α → Prop) (x y : α) (m n : ℕ)
+    (a : relation.steps R (m + n) x y) :
+    ∃ z, relation.steps R n x z := by auto
++ counted_prefix (R : α → α → Prop) (x y z : α) (m n k : ℕ)
+    (a : relation.steps R (k + m) x y) (b : relation.steps R n y z) :
+    relation.has_path R (m + n) x := by auto
++ counted_big (R : α → α → Prop) (x y z : α) (a : relation.steps R 1000000 x y) (b : R y z) :
+    relation.steps R 1000001 x z := by auto
++ counted_start (R : α → α → Prop) (x : α) : ∃ y, relation.steps R 0 x y := by auto
++ counted_unknown (R : α → α → Prop) (x y z : α) (n : ℕ)
+    (a : relation.steps R n x y) (b : R y z) : ∃ m, relation.steps R m x z := by auto

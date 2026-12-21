@@ -67,16 +67,19 @@
 
   # Name each vertex by its congruence class. Register all endpoints
   # before indexing edges, because a later equality can merge classes.
-  -> index(start, finish)
+  -> register(start, finish, edges, equalities)
     @cc = CongruenceClosure.new(@k)
     @cc.node(start)
     @cc.node(finish)
-    @edges.each -> (th)
+    edges.each -> (th)
       @cc.node(th.concl.a.b)
       @cc.node(th.concl.b)
-    @equalities.each -> (th) @cc.add(th.concl.a.b, th.concl.b, th)
-    if !@equalities.empty?()
+    equalities.each -> (th) @cc.add(th.concl.a.b, th.concl.b, th)
+    if !equalities.empty?()
       @cc.prepare(16)
+
+  -> index(start, finish)
+    register(start, finish, @edges, @equalities)
     @adj = {}
     @edges.each -> (th)
       key = vertex(th.concl.a.b)

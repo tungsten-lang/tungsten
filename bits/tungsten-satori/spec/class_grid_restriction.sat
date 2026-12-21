@@ -1,0 +1,9 @@
+import modular.class_grid_restriction
+
+#axioms amp.selected_weight.nonnegative
+#axioms amp.selected_weight.integral
+#axioms amp.prefer.spec
+#axioms amp.prefer.cell
+#axioms amp.prefer.subset
+#axioms amp.select.fixed
+#axioms amp.chart_balance.total

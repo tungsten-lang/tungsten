@@ -1,0 +1,44 @@
+-- A common grid moved into class cells can be split by its global
+-- orbit representative before comparing the two directions of transport.
+import modular.class_cell_partition
+import analysis.cm_fock_jet_bound
+import algebra.block_permutation
+
++ galg.pi_tensor.positive (N : ℕ → ℕ) (w : ℕ → ℕ → ℂ) (f : ℕ)
+    (pos : ∀ i<f, ∀ l<N i, ∃ r : ℝ, 0<r ∧ w i l=complex.of_real r) :
+    ∀ l<fg.pi_card N f, ∃ r : ℝ, 0<r ∧ galg.pi_tensor N w f l=complex.of_real r
+  induction f with pos l hl k ih pos l hl
+  · refine ⟨1,by norm_num,?_⟩; rw [complex.of_real_one]; rfl
+  rw [succ_eq_add_one.nat] at pos hl ⊢
+  have b : fg.pi_card N (k+1)=fg.pi_card N k*N k := by rfl
+  rw [b] at hl
+  have a := cmat.block_range _ _ l hl
+  obtain ⟨r,hr,e⟩ := ih (by intro i hi; exact pos i (by omega)) _ a.1
+  obtain ⟨s,hs,d⟩ := pos k (by omega) _ a.2
+  have t : galg.pi_tensor N w (k+1) l=complex.mul (galg.pi_tensor N w k (l/N k)) (w k (l%N k)) := by rfl
+  refine ⟨r*s,mul_pos.real _ _ hr hs,?_⟩
+  rw [t,e,d,complex.of_real_mul]
+
+-> amp.chart_slice (P : ℕ → ℕ → α → Prop) (pull : α → β → β) (C : ℕ → β → Prop) (i j k : ℕ)
+    (Y : ℕ → β) (q : ℕ → ℂ) (F : β → ℂ) : ℂ :=
+  csum k (fun l => complex.mul (complex.mul (q l) (F (Y l))) (amp.cell_count P pull C i j (Y l)))
+
++ amp.class_cell.split (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ((ℕ × β) → Prop) → ℕ × β) (choose : ∀ S, (∃ y, S y) → S (pick S))
+    (i k : ℕ) (hi : i<n) (X Y : ℕ → β) (q : ℕ → ℂ) (F : β → ℂ)
+    (free : ∀ l<k, ∀ a b, D a → D b → pull a (Y l)=pull b (Y l) → a=b)
+    (move : ∀ l<k, F (Y l)=F (X l)) :
+    csum k (fun l => complex.mul (q l) (F (X l)))=
+      csum n (fun j => amp.chart_slice P pull (amp.class_cell n D P pull pick) i j k Y q F)
+  unfold amp.chart_slice; rw [csum.swap]
+  apply csum.congr; intro l hl
+  rw [csum.scale_left,amp.class_cell.partition n D one mul inv g P h pull act pick choose i hi _ (free l hl),move l hl,complex.mul_one]
+
++ ctends_to.csum_difference (n : ℕ) (A B : ℕ → ℕ → ℂ)
+    (diff : ∀ i<n, ctends_to (fun t => complex.sub (A t i) (B t i)) complex.zero) :
+    ctends_to (fun t => complex.sub (csum n (A t)) (csum n (B t))) complex.zero
+  have h := cfk.tends_csum n (fun i t => complex.sub (A t i) (B t i)) (fun _ => complex.zero) diff
+  have e : (fun t => csum n (fun i => complex.sub (A t i) (B t i)))=(fun t => complex.sub (csum n (A t)) (csum n (B t))) := by funext t; rw [csum.sub]
+  rw [e,csum.zero_of_all_zero n (fun _ => complex.zero) (by intro i hi; rfl)] at h; exact h

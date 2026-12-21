@@ -1,0 +1,33 @@
+-- Summing the selected full fibers over all target classes counts
+-- each free source point once.
+import modular.rational_class_orbits
+import modular.class_orbit_cutoff
+
++ cfam_sum.eq_total (P : α → Prop) (F : α → ℂ) (z : ℂ) (h : cfam_sum P F z) :
+    cfam_sum.total P F=z
+  exact cfam_sum.unique P F _ z (choice.spec (fun s => cfam_sum P F s) ⟨z,h⟩) h
+
+-> amp.cell_count (P : ℕ → ℕ → α → Prop) (pull : α → β → β) (C : ℕ → β → Prop) (i j : ℕ) (y : β) : ℂ :=
+  amp.period (P i j) pull (C j) (fun _ => complex.one) y
+
++ amp.class_cell.partition (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ((ℕ × β) → Prop) → ℕ × β) (choose : ∀ S, (∃ y, S y) → S (pick S))
+    (i : ℕ) (hi : i<n) (y : β) (free : ∀ a b, D a → D b → pull a y=pull b y → a=b) :
+    csum n (fun j => amp.cell_count P pull (amp.class_cell n D P pull pick) i j y)=complex.one
+  obtain ⟨j,hj,a,ha,hit,only⟩ := amp.class_cell.cover n D one mul inv g P h pull act pick choose i hi y free
+  set A := fun l u => P i l u ∧ amp.class_cell n D P pull pick l (pull u y) with hA
+  have eq : ∀ l<n, cfam_sum.total (A l) (fun _ => complex.one)=(if l=j then complex.one else complex.zero)
+    intro l hl; apply cfam_sum.eq_total
+    by_cases e : l=j
+    · rw [if_pos e,e]
+      have mem : A j a := by rw [hA]; exact ⟨ha,hit⟩
+      have uniq : ∀ b, A j b → b=a
+        intro b hb; rw [hA] at hb; exact (only j hj b hb.1 hb.2).2
+      exact cfam_sum.single_point (A j) a mem uniq (fun _ => complex.one)
+    rw [if_neg e]; apply cfam_sum.empty; intro b hb
+    rw [hA] at hb; exact e (only l hl b hb.1 hb.2).1
+  have c := csum.congr n (fun l => cfam_sum.total (A l) (fun _ => complex.one)) (fun l => if l=j then complex.one else complex.zero) eq
+  rw [csum.single n j (fun _ => complex.one) hj,hA] at c
+  unfold amp.cell_count amp.period; exact c

@@ -173,4 +173,35 @@ if ! grep -E 'core cache: hit .+\(.*disk\)' "$TMP/startup/warm.log" >/dev/null; 
 fi
 cmp "$TMP/startup/cold.ll" "$TMP/startup/warm.ll"
 
+# Ruby's coverage recorder has an ordinary method named define_method.
+# Only the unqualified call below should disqualify closed-world lowering.
+cat > "$TMP/qualified.w" <<'EOF'
++ Recorder
+  -> define_method(key)
+    key.size()
+
+recorder = Recorder.new()
+<< recorder.define_method("abc")
+EOF
+cat > "$TMP/implicit.w" <<'EOF'
++ Recorder
+  -> define_method(key)
+    key.size()
+  -> test(key)
+    define_method(key)
+
+<< Recorder.new().test("abc")
+EOF
+for kind in qualified implicit; do
+  TUNGSTEN_LL_PATH="$TMP/$kind.ll" TUNGSTEN_EXPLAIN_CLOSED_WORLD=1 \
+    "$TUNGSTEN" compile "$TMP/$kind.w" --out "$TMP/$kind" "${flags[@]}" >"$TMP/$kind.log" 2>&1
+done
+if grep -q 'closed-world lowering off' "$TMP/qualified.log" ||
+   ! grep -q 'call i64 @w_fast_size(' "$TMP/qualified.ll" ||
+   ! grep -q 'closed-world lowering off: .*call define_method' "$TMP/implicit.log"; then
+  cat "$TMP/qualified.log" "$TMP/implicit.log" >&2
+  echo "FAIL: closed-world detection for define_method" >&2
+  exit 1
+fi
+
 echo "incremental Core cache contract: ok"

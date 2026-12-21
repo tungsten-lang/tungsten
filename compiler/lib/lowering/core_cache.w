@@ -205,13 +205,14 @@ incremental_core_cache_state = {
     return auto_closed_world_node_safe?(ast_get(node, :body), false, self_eval, why)
   if kind == :call
     cname = ast_get(node, :name)
-    if cname in ("define_method" "class_eval" "module_eval" "instance_eval")
+    if cname in ("class_eval" "module_eval" "instance_eval")
       why.push(node) if why != nil
       return false
-    # Core's dynamic `eval` is a global function: a call with an explicit
-    # receiver, or an implicit-self call in a class that defines its own
-    # `eval`, is an ordinary method call.
-    if cname == "eval" && !auto_closed_world_user_eval_call?(node, self_eval)
+    # A send to another object (e.g. Ruby's coverage.define_method) is an
+    # ordinary host method. Its body is checked separately, including any
+    # ccall that mutates the host method tables. Keep unqualified definitions
+    # conservative. A class can also define its own implicit-self eval.
+    if (cname == "eval" || cname == "define_method") && !auto_closed_world_user_call?(node, cname == "eval" && self_eval)
       why.push(node) if why != nil
       return false
     if ast_get(node, :receiver) == nil && cname in ("ccall" "ccall_nobox" "ccall_rawargs")
@@ -239,10 +240,10 @@ incremental_core_cache_state = {
     i += 1
   false
 
--> auto_closed_world_user_eval_call?(node, self_eval)
+-> auto_closed_world_user_call?(node, self_defined)
   recv = ast_get(node, :receiver)
   if recv == nil || (is_ast_node?(recv) && ast_kind(recv) == :self_ref)
-    return self_eval
+    return self_defined
   true
 
 # TUNGSTEN_EXPLAIN_CLOSED_WORLD=1: say on stderr why a program is not lowered

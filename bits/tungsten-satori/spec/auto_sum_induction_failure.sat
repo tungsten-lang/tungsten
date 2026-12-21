@@ -1,0 +1,17 @@
+import finite_sum
+
++ no_base (P : ℕ → Prop) (f : ℕ → ℕ) (n : ℕ)
+    (add : ∀ x y, P x → P y → P (x+y))
+    (terms : ∀ i < n, P (f i)) : P (∑ i < n, f i) := by auto
+
++ no_step (P : ℕ → Prop) (f : ℕ → ℕ) (n : ℕ)
+    (base : P 0) (terms : ∀ i < n, P (f i)) : P (∑ i < n, f i) := by auto
+
++ wrong_summand (P : ℕ → Prop) (f : ℕ → ℕ) (n : ℕ)
+    (base : P 0) (add : ∀ x y, P x → P y → P (x+y))
+    (terms : ∀ i < n, P (f i)) : P (∑ i < n, f (i+1)) := by auto
+
++ only_prefix (P : ℕ → Prop) (T : Prop) (prefix : ∀ i, i ≤ 10 → P i)
+    (finish : ∀ k : ℕ, (∀ i, k ≤ i → P i) → T) : T := by auto
+
++ only_tail (P : ℕ → Prop) (i : ℕ) (tail : ∀ j, i ≤ j → P j) : ∀ j, P j := by auto

@@ -129,6 +129,17 @@ if th == nil || !tm_eq(th.concl, r) || th.hyps.size != 2
 cycle_goal = Goal.new([], [["h", k.bin("⇒", p, q)], ["k", k.bin("⇒", q, p)]], q)
 if prover.auto_forward(cycle_goal) != nil
   raise "auto proved a cyclic implication without a premise"
+pq = k.quant("∀", n, k.bin("⇒", mk_app(pred, n), mk_app(second, n)))
+qp = k.quant("∀", n, k.bin("⇒", mk_app(second, n), mk_app(pred, n)))
+rules = Goal.new([["x", x]], [["pq", pq], ["qp", qp]], mk_app(second, x))
+if prover.auto_forward(rules) != nil
+  raise "auto started a quantified cycle without an input"
+th = prover.auto_forward(rules, [k.assume(mk_app(pred, x))])
+if th == nil || !tm_eq(th.concl, rules.concl) || th.hyps.size != 2 || !hyps_has?(th.hyps, pq) || !hyps_has?(th.hyps, mk_app(pred, x))
+  raise "a supplied predicate fact did not enable the forward rule"
+flexible = k.quant("∀", pred, k.bin("⇒", mk_app(pred, x), mk_app(second, x)))
+if prover.auto_needs_seed?(flexible)
+  raise "a quantified predicate was mistaken for a fixed one"
 identity = k.quant("∀", n, k.bin("⇒", mk_app(pred, n), mk_app(pred, n)))
 intro_goal = Goal.new([], [["h", k.bin("⇒", identity, r)]], r)
 th = prover.auto_forward(intro_goal)

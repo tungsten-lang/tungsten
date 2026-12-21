@@ -1054,8 +1054,11 @@ Each search state records the endpoint and the accumulated length.
 The search compares sums and products of natural lengths in polynomial
 normal form. It replays the chosen route using the prelude lemmas and
 checks any change of length with `ring`. A loop can be repeated using
-`relation.steps_repeat` without enumerating the repetitions. A second
-search tries a prefix, a fixed-length cycle, and an exit on graphs with
+`relation.steps_repeat` without enumerating the repetitions. With only
+`import ranking`, `auto` can also [derive the repetition](spec/counted_paths_induction.sat)
+by induction. The empty path supplies the base case and concatenating
+one more lap proves the step. A second search tries a prefix, a
+fixed-length cycle, and an exit on graphs with
 at most 64 edge facts. For example, edges from `x` to `y` and back prove
 `relation.steps R (2*k+1) x y`. The solver checks that the remaining length
 is a natural multiple of the cycle length. It can also construct up to
@@ -1651,9 +1654,10 @@ and `calc` retain their existing proof blocks.
   Registration requires a closed theorem and permits the checked arithmetic,
   ring and SAT dependencies. It rejects `sorry` and named-axiom dependencies;
   use an explicit hint when such a dependency is intentional. Replacing a
-  theorem does not transfer its registration. Registered search runs after
-  existing automation, with its own shared limit of 24 rule attempts and cycle
-  checks. Registration makes a lemma available; bounded search may still need
+  theorem does not transfer its registration. Recognized sum and limit goals
+  can try relevant rules early. General registered search runs later, with
+  its own shared limit of 24 rule attempts and cycle checks.
+  Registration makes a lemma available. Bounded search may still need
   an explicit hint. See [quadratic-form rules](prelude/quadratic.sat) and
   [compact registered proofs](examples/compact_registered_rules.sat).
   Registered comparisons also contribute intermediate arithmetic facts. For
@@ -2356,6 +2360,11 @@ Optional:
   the same range or list and checks the polynomial identity at one index.
   Coefficients may occur on either side. A range of length `n` contributes
   `n*c` for a constant summand `c`. [Examples](spec/auto_sum_ring.sat)
+  With `import finite_sum`, a hypothesis `∀ i < n, P (f i)` can guide
+  induction on `n`. For example, `auto` proves `P (∑ i < n, f i)` given
+  `P 0` and `∀ x y, P x → P y → P (x+y)`. It checks the empty sum and
+  the successor case separately, using local or registered closure rules.
+  [Examples](spec/auto_sum_induction.sat) include a shifted summand.
   `auto` recognizes a cumulative sum from its zero base and additive recurrence
   (`sum_below.eq_of_recurrence`). It also telescopes successive differences over
   ℤ, ℚ and ℝ, and combines the result with endpoint bounds. Definitionally
@@ -2722,8 +2731,10 @@ Optional:
   Bare `auto` scales a known limit by any real constant and proves monotonicity
   of partial sums of nonnegative terms. Use `tends_to.le` to pass an inequality
   to the limit and `tends_to.squeeze` when the two bounding sequences have the
-  same limit. Both rules also accept bounds on a tail via
-  `tends_to.le_of_eventual_le` and `tends_to.squeeze_eventually`.
+  same limit. Bare `auto` can use a bound that holds for all `n ≥ k`
+  through `tends_to.le_of_eventual_le` and `tends_to.squeeze_eventually`.
+  An everywhere bound supplies cutoff zero. From `monotone_seq a` and
+  `tends_to a L`, it specializes monotonicity at `i` to prove `a i ≤ L`.
   [Examples](spec/limit_order.sat) include weighted bounds and partial sums.
 * `import limit_support` adds rules for reversing a finite sum, dropping
   a zero tail, shifting a convergent sequence and transferring a limit

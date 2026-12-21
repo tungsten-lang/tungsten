@@ -12,7 +12,10 @@ if session.failures != 0
   raise "automatic sum congruence failed"
 ["natural", "integer", "rational", "real", "generic", "nested_type", "function_type", "everywhere", "larger_range", "guarded", "symmetric", "shifted", "nested", "alias", "beta", "term_arithmetic", "application", "same_instantiation"].each -> (name)
   th = session.theorems[name]
-  if th == nil || th.hyps.size != 0 || th.tags != ["oracle:arith"]
+  # Commuting the summands is a ring identity under a binder. The
+  # remaining cases use the pointwise congruence lemma with a range guard.
+  expected = name == "term_arithmetic" ? ["oracle:ring"] : ["oracle:arith"]
+  if th == nil || th.hyps.size != 0 || th.tags != expected
     raise "automatic sum congruence missing, open or has unexpected trust: " + name
 ["missing", "outside", "unequal_ranges", "wrong_function", "weak", "wrong_shift", "missing_nested_guard", "cycle", "fixed_types", "concrete_types", "wrong_list_type", "missing_premise", "wrong_instantiation"].each -> (name)
   previous = session.failures

@@ -198,7 +198,11 @@
       if step == nil
         return nil
       if tm_eq(p.a.a, @rel)
-        step = @search.apply_step(@search.rule("relation.steps_edge", [@rel, x, y]), step)
+        edge = @search.rule("relation.steps_edge", [@rel, x, y])
+        if edge == nil
+          step = from_equivalence("relation.steps_one", x, y, step)
+        else
+          step = @search.apply_step(edge, step)
       if step == nil || counted_steps(step.concl) == nil
         return nil
       if path == nil
@@ -221,11 +225,57 @@
       x = y
     if path == nil
       path = @search.rule("relation.steps_empty", [@rel, x])
+      if path == nil
+        path = from_equivalence("relation.steps_zero", x, x, @k.refl(x))
       if path == nil || counted_steps(path.concl) == nil
         return nil
       if finish != nil
         path = @graph.transport(path, x, finish, path.concl.a.a)
     path
+
+  -> from_equivalence(name, x, y, proof)
+    eq = @search.rule(name, [@rel, x, y])
+    if eq == nil || binop_opcode(eq.concl) != OP_EQ || !tm_eq(eq.concl.b, proof.concl)
+      return nil
+    @k.eq_mp(@k.sym(eq), proof)
+
+  # Transport a checked path across a polynomial identity on its length.
+  -> with_length(path, n)
+    p = path.concl
+    if tm_eq(p.a.a.b, n)
+      return path
+    same = @k.mk_comb(@k.refl(p.a.a.a), @k.ring_eq(p.a.a.b, n))
+    eq = @k.mk_comb(@k.mk_comb(same, @k.refl(p.a.b)), @k.refl(p.b))
+    @k.eq_mp(eq, path)
+
+  # A closed walk supplies its own induction step. Prefer the library
+  # theorem, but allow a module defining that theorem to use auto too.
+  -> repeat_walk(lap, times)
+    p = lap.concl
+    x = p.b
+    m = p.a.a.b
+    rule = @search.rule("relation.steps_repeat", [@rel, m, times, x])
+    if rule != nil
+      return @search.apply_step(rule, lap)
+    if !tm_eq(x, p.a.b)
+      return nil
+    empty = replay([], x, x)
+    if empty == nil
+      return nil
+    i = mk_var(fresh_name("i", lap.hyps + [p, times]), ty_nat)
+    length = @search.binary("*", m, i)
+    claim = mk_apps(p.a.a.a, [length, x, x])
+    joined = replay([@k.assume(claim), lap], x, x)
+    if joined == nil
+      return nil
+    base = with_length(empty, @search.binary("*", m, mk_nat(0)))
+    succ = mk_app(@k.mk_const("succ", ty_fun(ty_nat, ty_nat)), i)
+    step = with_length(joined, @search.binary("*", m, succ))
+    advance = @k.gen(i, @k.disch(claim, step))
+    induction = @k.spec(mk_lam(i, claim), @prover.session.induction_thm(ty_nat))
+    induction = @prover.d.beta_norm_thm(induction)
+    all = @search.apply_step(@search.apply_step(induction, base), advance)
+    all == nil ? nil : @k.spec(times, all)
 
   -> reify(poly)
     atoms = {}
@@ -283,8 +333,7 @@
       lap = replay(cycle.reverse, pivot, pivot)
       if lap == nil
         next
-      rule = @search.rule("relation.steps_repeat", [@rel, lap.concl.a.a.b, times, pivot])
-      repeated = @search.apply_step(rule, lap)
+      repeated = repeat_walk(lap, times)
       if repeated != nil && counted_steps(repeated.concl) != nil
         return replay(before.reverse + [repeated] + after.reverse, @start, @finish)
     nil
@@ -492,13 +541,8 @@
         return @search.apply_step(@search.rule("relation.path_endpoint", [@rel, @length, @start]), proof)
       return proof
     if @repeat != nil
-      args = [@rel, path.concl.a.a.b, @repeat, @start]
-      path = @search.apply_step(@search.rule("relation.steps_repeat", args), path)
+      path = repeat_walk(path, @repeat)
       if path == nil || counted_steps(path.concl) == nil
         return nil
-    p = path.concl
-    if !tm_eq(p.a.a.b, @length)
-      same = @k.mk_comb(@k.refl(p.a.a.a), @k.ring_eq(p.a.a.b, @length))
-      eq = @k.mk_comb(@k.mk_comb(same, @k.refl(@start)), @k.refl(@finish))
-      path = @k.eq_mp(eq, path)
+    path = with_length(path, @length)
     totals == nil ? path : split_path(path, goal, lengths, totals)

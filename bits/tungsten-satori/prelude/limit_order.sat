@@ -28,7 +28,7 @@ import arith
 @[auto] + tends_to.mul_const_zero (a : ℕ → ℝ) (c : ℝ) (h : tends_to a 0) : tends_to (fun n => a n * c) 0
   simpa only [zero_mul.real] using tends_to.mul_const a 0 c h
 
-+ tends_to.le_of_eventual_le (a b : ℕ → ℝ) (A B : ℝ) (ha : tends_to a A) (hb : tends_to b B)
+@[auto] + tends_to.le_of_eventual_le (a b : ℕ → ℝ) (A B : ℝ) (ha : tends_to a A) (hb : tends_to b B)
     (k : ℕ) (bound : ∀ n, k ≤ n → a n ≤ b n) : A ≤ B
   by_contra c
   have eps : 0 < (A-B)/2 := by linarith [not_le.real A B c]
@@ -44,7 +44,7 @@ import arith
   intro n hn
   exact bound n
 
-+ tends_to.squeeze_eventually (lo hi : ℕ → ℝ) (L : ℝ) (a : ℕ → ℝ) (hl : tends_to lo L) (hh : tends_to hi L)
+@[auto] + tends_to.squeeze_eventually (lo hi : ℕ → ℝ) (L : ℝ) (a : ℕ → ℝ) (hl : tends_to lo L) (hh : tends_to hi L)
     (k : ℕ) (bounds : ∀ n, k ≤ n → lo n ≤ a n ∧ a n ≤ hi n) : tends_to a L
   unfold tends_to at hl hh
   unfold tends_to

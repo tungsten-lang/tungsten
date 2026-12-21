@@ -5,3 +5,7 @@ import limit_order
 + prefix_order (a b : ℕ → ℝ) (A B : ℝ) (ha : tends_to a A) (hb : tends_to b B) (h : ∀ n, n ≤ 10 → a n ≤ b n) : A ≤ B := by auto [tends_to.le_of_eventual_le a b A B ha hb 10]
 + upper_only (a b : ℕ → ℝ) (h : tends_to b 0) (upper : ∀ n, a n ≤ b n) : tends_to a 0 := by auto [tends_to.squeeze (fun n => 0) b 0 a (tends_to.const 0) h]
 + overshoot (a : ℕ → ℝ) (ha : tends_to a 0) : a 0 ≤ 0 := by auto [monotone_seq.le_limit a 0 ha]
++ reversed_tail (a b : ℕ → ℝ) (A B : ℝ) (ha : tends_to a A) (hb : tends_to b B)
+    (k : ℕ) (h : ∀ n, k ≤ n → b n ≤ a n) : A ≤ B := by auto
++ unrelated_mono (a b : ℕ → ℝ) (A : ℝ) (ha : tends_to a A) (mono : monotone_seq b)
+    (i : ℕ) : a (i+1) ≤ A := by auto

@@ -1,0 +1,9 @@
+-- Prove these before importing any of the counted_paths shortcuts.
+import ranking
+
++ symbolic_laps (R : α → α → Prop) (x : α) (m k : ℕ)
+    (loop : relation.steps R m x x) : relation.steps R (k*m) x x := by auto
+
++ cycle_with_exit (R : α → α → Prop) (x y z : α) (i : ℕ)
+    (out : R x y) (back : R y x) (exit : R x z) :
+    relation.steps R (2*i+1) x z := by auto

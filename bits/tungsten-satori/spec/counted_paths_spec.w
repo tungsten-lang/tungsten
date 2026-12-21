@@ -7,6 +7,14 @@ s.quiet = true
 s.no_cache = true
 s.k.audit = true
 ["core", "logic", "set", "nat", "function", "list"].each -> (name) s.run_import(name)
+s.run_import("ranking")
+if s.theorems["relation.steps_repeat"] != nil
+  raise "repetition test needs only the primitive path laws"
+s.run_file(root + "spec/counted_paths_induction.sat")
+["symbolic_laps", "cycle_with_exit"].each -> (name)
+  th = s.theorems[name]
+  if th == nil || !th.hyps.empty?() || !th.concl.cl || th.tags != ["oracle:arith", "oracle:ring"]
+    raise "could not derive a repeated walk from the primitive path laws: " + name
 s.run_file(root + "spec/counted_paths.sat")
 if s.failures != 0
   raise "counted path proofs failed"

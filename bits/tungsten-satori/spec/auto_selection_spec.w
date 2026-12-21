@@ -73,12 +73,15 @@ if s.failures != before || choices.size != 1 || choices[0] != s.theorems["generi
 # The last argument alone cannot distinguish these rules. Index the
 # penultimate operand, retaining a wildcard for a bound first argument.
 s.run_source("opaque signal : ℕ → ℕ → Prop\n")
+signal = s.k.mk_const("signal", ty_funs([ty_nat, ty_nat], ty_bool))
+target = mk_apps(signal, [mk_nat(41), x])
+if !s.selected_premises(Goal.new([["x", x]], [], target)).empty?() || s.exact_premise(mk_apps(signal, [mk_nat(1), mk_nat(2)])) != nil
+  raise "a fresh predicate was found in earlier declarations"
 i = 0
 while i < 66
   s.run_source("+ signal_at_" + i.to_s + " (n : ℕ) (h : False) : signal " + i.to_s + " n := by contradiction\n")
   i += 1
 s.run_source("+ signal_any (m n : ℕ) (h : False) : signal m n := by contradiction\n")
-target = mk_apps(s.k.mk_const("signal", ty_funs([ty_nat, ty_nat], ty_bool)), [mk_nat(41), x])
 choices = s.selected_premises(Goal.new([["x", x]], [], target))
 if s.failures != before || choices.size != 2 || !choices.include?(s.theorems["signal_any"]) || !choices.include?(s.theorems["signal_at_41"])
   raise "binary predicate lookup dropped a match or retained incompatible first arguments"

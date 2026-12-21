@@ -692,6 +692,7 @@ SATC_LIB_FILES = [
     @premise_index = {}
     @premise_patterns = {}
     @pending_premises = []
+    @fresh_symbols = nil
     @unknown_symbols = {}
     @split_premises = {}
     @premise_retry = {}
@@ -802,11 +803,20 @@ SATC_LIB_FILES = [
       @rec.add_export(pref)
     pref
 
+  # No earlier theorem can mention a newly declared opaque constant.
+  # Avoid indexing an entire import tree for the first goal about it.
+  -> declare_opaque(name, ty)
+    @k.declare_const(name, ty)
+    if @fresh_symbols == nil
+      @fresh_symbols = {}
+    @fresh_symbols[name] = true
+
   -> bind_theorem(name, th, proved = false)
     @theorems[name] = th
     @order.push(name)
     if proved && th.hyps.size == 0 && th.concl.cl && tm_closed_bound?(th.concl) && !name.ends_with?(".def")
       if auto_registration_error(th.tags, @only != nil) == nil
+        @fresh_symbols = nil
         @pending_premises.push([name, th, nil, nil])
     if @auto_default_index != nil && @auto_default_names.has_key?(name)
       @auto_default_index = nil
@@ -856,6 +866,8 @@ SATC_LIB_FILES = [
   -> exact_premise(term)
     if !term.cl
       return nil
+    if @fresh_symbols != nil && @fresh_symbols.has_key?(rule_head_const_name(term))
+      return nil
     if @pending_premises.size > 0
       index_pending_premises
     bucket = @premise_index[term.h]
@@ -870,7 +882,7 @@ SATC_LIB_FILES = [
   -> selected_premises(goal, directed = false)
     keys = []
     premise_symbols(goal.concl, keys, [96])
-    if keys.size == 0
+    if keys.size == 0 || (@fresh_symbols != nil && keys.all?(-> (key) @fresh_symbols.has_key?(key)))
       return []
     index_pending_premises
     context = []
@@ -1305,7 +1317,7 @@ SATC_LIB_FILES = [
             th = @k.restore_thm(concl, tgs)
             add_simp_rule(make_rule(@d, th, nm))
           elsif tag == "O_OPAQUE"
-            @k.declare_const(flds[1], tys[flds[2].to_i])
+            declare_opaque(flds[1], tys[flds[2].to_i])
           elsif tag == "O_IND"
             nm = flds[1]
             np = flds[2].to_i
@@ -1578,7 +1590,7 @@ SATC_LIB_FILES = [
       c.name = resolve_decl_name(c.name, c.is_private)
       @elab.reset
       ty = @elab.elab_type(c.ty)
-      @k.declare_const(c.name, ty)
+      declare_opaque(c.name, ty)
       if @rec != nil
         @rec.add_opaque(c.name, ty)
       if !@quiet || @keep_messages

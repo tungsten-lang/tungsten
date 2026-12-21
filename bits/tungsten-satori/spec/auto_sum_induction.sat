@@ -1,0 +1,17 @@
+import finite_sum
+
+-- The only closure rule is local. The first index is deliberately named i.
++ sum_closed (P : ℕ → Prop) (f : ℕ → ℕ) (i : ℕ)
+    (base : P 0) (add : ∀ x y, P x → P y → P (x+y))
+    (terms : ∀ j < i, P (f j)) : P (∑ j < i, f j) := by auto
+
++ shifted_closed (P : ℕ → Prop) (f : ℕ → ℕ) (n : ℕ)
+    (base : P 0) (add : ∀ x y, P x → P y → P (x+y))
+    (terms : ∀ j < n, P (f (j+1))) : P (∑ i < n, f (i+1)) := by auto
+
++ from_everywhere (P : ℕ → Prop) (T : Prop) (all : ∀ i, P i)
+    (finish : ∀ k : ℕ, (∀ i, k ≤ i → P i) → T) : T := by auto
+
++ preserve_cutoff (P : ℕ → Prop) (T : Prop) (all : ∀ i, P i)
+    (tail : ∀ i, 3 ≤ i → P i)
+    (finish : ∀ k : ℕ, (∀ i, k ≤ i → P i) → 0 < k → T) : T := by auto

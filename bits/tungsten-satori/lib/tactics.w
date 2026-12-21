@@ -1319,7 +1319,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
 
   # A complete match takes precedence. If the witnesses are spread across
   # relational premises, combine unique partial matches without backtracking.
-  -> infer_from_premises(goal, steps, mt, hints)
+  -> infer_from_premises(goal, steps, mt, hints, auto = false)
     missing = []
     steps.each -> (step)
       missing.push(step[1]) if step[0] == :all && !mt.tm.has_key?(step[1].vkey)
@@ -1356,6 +1356,26 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
         check = premise_bindings(agreed, prem, facts, missing, false)
         if check[0] == nil || check[1] || !agreed.same_bindings?(check[0])
           return mt
+    # Prefer an actual tail bound. If only an everywhere bound is
+    # available, try the same witness search with the cutoff at zero.
+    if agreed == nil && auto
+      premises.each -> (prem)
+        q = dest_unop_op(prem, OP_ALL)
+        if q == nil || q.tag != :lam || q.ty != TY_NAT_SINGLETON || binop_opcode(q.b) != OP_IMP
+          next
+        bound = q.b.a.b
+        if binop_opcode(bound) != OP_LE || bound.b.tag != :bnd || bound.b.idx != 0 ||
+            bound.a.b.tag != :var || !missing.any?(-> (v) tm_eq(v, bound.a.b))
+          next
+        trial = mt.clone
+        if !trial.m(bound.a.b, mk_nat(0), 0)
+          next
+        body = mk_app(prem.a, mk_lam_raw(q.name, q.ty, q.b.b))
+        matches = premise_bindings(trial, body, facts, missing, false)
+        if matches[1] || (matches[0] != nil && agreed != nil && !agreed.same_bindings?(matches[0]))
+          return mt
+        if matches[0] != nil
+          agreed = matches[0]
     if agreed != nil || missing.size < 2
       return agreed == nil ? mt : agreed
     current = mt
@@ -1372,7 +1392,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
         # Rigid premises may have fixed the structure and its maps. With one
         # witness left, an equation can now determine it without guessing.
         if missing.size == 1 && current.tm.size > mt.tm.size
-          return infer_from_premises(goal, steps, current, hints)
+          return infer_from_premises(goal, steps, current, hints, auto)
         return mt
     current
 
@@ -1793,7 +1813,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
         fail("cannot match " + tm_show(cur) + " with goal " + tm_show(target))
       steps = arr_sub(steps, 0, found)
       if (allow_open || has_hole || deferred_by.size > 0) && mt.tm.size < pvars.size && (goal.hyps.size > 0 || hints.size > 0)
-        mt = infer_from_premises(goal, steps, mt, hints)
+        mt = infer_from_premises(goal, steps, mt, hints, match_result)
     elsif (has_hole || deferred_by.size > 0) && mt.tm.size < pvars.size && (goal.hyps.size > 0 || hints.size > 0)
       mt = infer_from_premises(goal, steps, mt, hints)
     if pending_terms != nil
@@ -7646,7 +7666,25 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
             auto_add_fact(queue, @k.mp(@k.spec(p.b, rule), th))
     nil
 
+  # Forward chaining cannot start when every fact needs a predicate
+  # application first. A bound predicate could be instantiated with True,
+  # so only accept fixed, uninterpreted heads. This skips just the local
+  # forward pass. A later hint or library theorem can still supply a seed.
+  -> auto_predicate_atom?(t)
+    if t.tag != :app
+      return false
+    head = spine_head(t)
+    head.tag == :var || (head.tag == :const && head.op == OP_NONE && @k.defs[head.name] == nil)
+
+  -> auto_needs_seed?(t)
+    while dest_unop_op(t, OP_ALL) != nil && t.b.tag == :lam
+      t = t.b.b
+    binop_opcode(t) == OP_IMP && auto_predicate_atom?(t.a.b)
+
   -> auto_forward(goal, hints = [])
+    if !goal.hyps.empty?() && auto_predicate_atom?(goal.concl) &&
+        goal.hyps.all?(-> (h) auto_needs_seed?(h[1])) && hints.all?(-> (th) auto_needs_seed?(th.concl))
+      return nil
     facts = []
     terms = []
     goal.fixes.each -> (f)
@@ -10806,6 +10844,86 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
           0
     nil
 
+  -> sum_uses_bound?(t, n)
+    if (t.search_ops & TERM_FINITE_SUM) == 0
+      return false
+    if t.tag == :lam
+      return sum_uses_bound?(t.b, n)
+    if t.tag != :app
+      return false
+    if t.a.tag == :app && is_const?(t.a.a, "sum_below") && tm_eq(t.a.b, n)
+      return true
+    sum_uses_bound?(t.a, n) || sum_uses_bound?(t.b, n)
+
+  # A bounded pointwise hypothesis identifies the induction variable.
+  # Revert dependent hypotheses, unfold the outer sum recurrence once
+  # per branch, and let registered closure rules consume the IH.
+  -> auto_sum_induction(goal, hints)
+    if goal.hyps.size > 12 || hints.size > 8 || !auto_small_term?(goal.concl, [256])
+      return nil
+    goal.hyps.each -> (h)
+      q = dest_unop_op(h[1], OP_ALL)
+      if q == nil || q.tag != :lam || q.ty != TY_NAT_SINGLETON || binop_opcode(q.b) != OP_IMP
+        next
+      lt = q.b.a.b
+      if binop_opcode(lt) != OP_LT || lt.a.b.tag != :bnd || lt.a.b.idx != 0 ||
+          lt.b.tag != :var || !sum_uses_bound?(goal.concl, lt.b)
+        next
+      fix = goal.fixes.find(-> (v) tm_eq(v[1], lt.b))
+      if fix == nil
+        next
+      begin
+        worker = Prover.new(@session, application_conversions)
+        worker.registered_search = true
+        # Prefer a registered rule for the exact sum constructor when
+        # the imported library has already proved the closure theorem.
+        key = auto_relation_operand_key(goal.concl)
+        if key != nil && !@session.auto_rules.empty?()
+          candidates = []
+          add_registered_bucket(registered_index, key, candidates, 4)
+          direct = worker.auto_hint_proof(goal, candidates, hints, [8, 1], [])
+          if direct != nil
+            return direct
+        rules = []
+        ["succ_eq_add_one.nat", "sum_below_zero", "sum_below_succ"].each -> (name)
+          th = auto_loaded_rule(name)
+          if th == nil
+            return nil
+          rules.push(make_rule(@d, th, name))
+        root = GoalRef.new(goal, nil, 0)
+        worker.goals = [root]
+        # Reusing n for its predecessor would make the induction hypothesis
+        # look like a cycle in the parent goal. Keep hint variables fresh too.
+        avoid = goal.all_terms + [lt.b]
+        hints.each -> (th) avoid = avoid + th.hyps + [th.concl]
+        pred = fresh_name("i", avoid)
+        worker.tac_induction_impl(root, [Tok.new(:id, fix[0], 0, 0)], [pred], true)
+        branches = worker.goals + []
+        if branches.size != 2
+          return nil
+        budget = [24, 4]
+        branches.each -> (branch)
+          simp = Simp.new(@d, rules)
+          simp.step_limit = 512
+          refs = worker.simp_at_goal(branch, simp)
+          if branch.thm == nil && refs.size == 1
+            target = refs[0].goal
+            # A local closure law can play the same role as a registered
+            # one. Pass only rules for this predicate into the branch.
+            head = spine_head(target.concl)
+            local = hints + []
+            if head.op == OP_NONE
+              target.hyps.each -> (hyp)
+                if dest_unop_op(hyp[1], OP_ALL) != nil && tm_eq(spine_head(auto_rule_conclusion(hyp[1])), head)
+                  auto_add_fact(local, @k.assume(hyp[1]))
+            worker.tac_auto(refs[0], 3, local, budget, [goal.concl])
+        if root.thm != nil && worker.goals.empty?()
+          return worker.fit(root, root.thm)
+      rescue open_branch
+        return nil
+      return nil
+    nil
+
   -> auto_small_term?(term, nodes)
     nodes[0] -= 1
     if nodes[0] < 0
@@ -11029,7 +11147,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
   # parameter. Local facts supply the rule, registered lemmas prove its guards.
   -> auto_predicate_transfer(goal, hints)
     head = strip_app(goal.concl)[0]
-    if goal.concl.tag != :app || head.op != OP_NONE || (head.tag != :const && head.tag != :var) || goal.hyps.size + hints.size > 16
+    if head.op != OP_NONE || (head.tag != :const && head.tag != :var) || goal.hyps.size + hints.size > 16
       return nil
     direct = []
     wrapped = []
@@ -11976,6 +12094,51 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       0
     rules = hints + auto_local_hints(goal)
     auto_hint_proof(goal, rules, hints, [4, 1], [])
+
+  # A fact at every index proves a guarded fact at the same index.
+  # The guard is introduced by discharge, never assumed in the result.
+  -> auto_weaken_pointwise(fact, target)
+    q = dest_unop_op(target, OP_ALL)
+    f = dest_unop_op(fact.concl, OP_ALL)
+    if q == nil || q.tag != :lam || binop_opcode(q.b) != OP_IMP ||
+        f == nil || f.tag != :lam || !ty_eq(q.ty, f.ty) || !tm_eq(q.b.b, f.b)
+      return nil
+    v = mk_var(fresh_name("i", fact.hyps + [target]), q.ty)
+    @k.gen(v, @k.disch(tm_instantiate(q.b.a.b, v, 0), @k.spec(v, fact)))
+
+  # In a comparison involving a particular term a n, specialize
+  # monotonicity there. This gives a tail bound with a fixed endpoint,
+  # so a registered order rule can match the other sequence and cutoff.
+  -> auto_limit_order(goal, hints)
+    order = binop_opcode(goal.concl) == OP_LE
+    if (!order && dest_binop(goal.concl, "tends_to") == nil) || goal.hyps.size + hints.size > 24
+      return nil
+    name = order ? "tends_to.le_of_eventual_le" : "tends_to.squeeze_eventually"
+    rule = @session.auto_rules[name]
+    if rule == nil || @session.theorems[name] != rule
+      return nil
+    if !goal.hyps.any?(-> (h) dest_binop(h[1], "tends_to") != nil)
+      return nil
+    term = goal.concl.a.b
+    facts = hints
+    bound = false
+    goal.hyps.each -> (hyp)
+      p = hyp[1]
+      if dest_unop_op(p, OP_ALL) != nil
+        bound = true
+      elsif order && term.tag == :app && type_of(term.b) == TY_NAT_SINGLETON &&
+          dest_unop(p, "monotone_seq") != nil && tm_eq(p.b, term.a)
+        conv = proof_head_conv(p, ["∀"], 1)
+        if conv != nil
+          th = @k.eq_mp(conv, @k.assume(p))
+          if th.concl.b.tag == :lam && th.concl.b.ty == TY_NAT_SINGLETON
+            facts = facts + [@k.spec(term.b, th)]
+            bound = true
+    if !bound
+      return nil
+    worker = Prover.new(@session, application_conversions)
+    worker.registered_search = true
+    worker.auto_hint_proof(goal, [rule], facts, [12, 2], [])
 
   # Candidate premises are solved in detached
   # proof states; a failed candidate cannot refine or solve the caller's goal.
@@ -13197,6 +13360,14 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     if th != nil
       return close(g, th)
     target = g.goal.concl
+    if seen.empty?() && (target.search_ops & TERM_FINITE_SUM) != 0 && spine_head(target).op == OP_NONE
+      th = auto_sum_induction(g.goal, hints)
+      if th != nil
+        return close(g, fit(g, th))
+    if seen.empty?() && !@session.auto_rules.empty?() && target.tag == :app && !g.goal.hyps.empty?()
+      th = auto_limit_order(g.goal, hints)
+      if th != nil
+        return close(g, fit(g, th))
     if seen.empty?() && ranking_goal?(target) && @session.theorems["relation.terminating_of_rank"] != nil
       th = RankingSearch.new(self).prove(g.goal, hints)
       if th != nil
@@ -13247,6 +13418,9 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
           facts.push(@k.assume(h[1]))
       if !facts.empty?()
         facts.each -> (fact)
+          weakened = auto_weaken_pointwise(fact, g.goal.concl)
+          if weakened != nil
+            return close(g, weakened)
           path = pointwise_conjunct_path(fact.concl, g.goal.concl, [32])
           if path != nil
             return close(g, prove_pointwise_conjunct(fact, path, 0))

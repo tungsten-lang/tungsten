@@ -1027,13 +1027,20 @@ use ./par
           succ = @fn_ir.blocks[term.v0]
           return @blk_labels[succ_bid] if succ.phis.size() != 0
           depth += 1
-        # A short backward hop can rejoin a nearby latch. Keep the
-        # original edge for distant or unbound targets. Threading long
-        # branches through large inlined bodies can hurt prediction.
+        # Skip an empty hop to nearby code. For distant targets keep
+        # the original layout, except when rejoining a loop latch.
+        # Inlined calls can put the latch far from the caller's exit.
         if depth > 0 && succ.id < pred_bid
           target = @blk_labels[succ.id]
           start = @a.labels[target]
           return target if start >= 0 && @a.buf.len - start <= 32 * 4
+          if start >= 0 && succ.insts.size() > 0
+            last = succ.insts.last()
+            if last.op == :cond_br
+              if last.v1 < succ.id && @fn_ir.blocks[last.v1].phis.size() > 0
+                return target
+              if last.v2 < succ.id && @fn_ir.blocks[last.v2].phis.size() > 0
+                return target
       return @blk_labels[succ_bid]
     if @do_peephole && identity_edge?(pred_bid, succ.phis)
       return @blk_labels[succ_bid]

@@ -3908,6 +3908,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
 # parallel copies, several producers can be local to that edge. Keep
 # each live through the jump, including the other producers' writes.
 -> ll_local_phi_inputs(blocks, uses, pinned, last_use, scan_limit)
+  direct = []
   blocks.each ->(block)
     block.phis.each ->(ph)
       next if ph.ty != LLTY_I64 && ph.ty != LLTY_F32 && ph.ty != LLTY_F64
@@ -3924,10 +3925,17 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
           if producer.dst == edge[2] && producer.ty == ph.ty
             pinned[producer.dst] = false
             last_use[producer.dst] = jump
+            # A final scalar instruction reads its operands before it
+            # writes the result. A sole PHI has no parallel copies that
+            # could still need the old contents of its destination.
+            if ph.ty == LLTY_I64 && block.phis.size() == 1 && at == jump - 1 && insts[jump].v0 == block.id
+              op = producer.op
+              if op == :call || op == :add || op == :sub || op == :and || op == :or || op == :xor
+                direct.push([producer.dst, ph.dst])
             break
           break if block.phis.size() == 1 || jump - at >= scan_limit || producer.clobbers_scratch_regs?()
           at -= 1
-  nil
+  direct
 
 # Compact linear-scan stack & virtual-slot allocator:
 #   - Allocates static `alloca` buffers at `[0 .. alloca_bytes)`.
@@ -4198,10 +4206,11 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       ii += 1
     bi += 1
 
+  direct_inputs = nil
   if coalesce_latches && !fn_ir.has_returns_twice && max_phis_in_blk > 0
     # A fixed register takes one callee-save away from the loop. Look
     # further back for scratch candidates only under that pressure.
-    ll_local_phi_inputs(blocks, uses, pinned, last_use, fixed_values == nil ? 1 : 32)
+    direct_inputs = ll_local_phi_inputs(blocks, uses, pinned, last_use, fixed_values == nil ? 1 : 32)
   fn_ir.uses_ic = (ic_sid >= 0 && ic_live)
   fn_ir.val_uses = uses
   slots = Array.new(nv, -1)
@@ -4355,6 +4364,16 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
           slot_uses[cur_off] = (uses[vi] > 0 ? (blk_w[db >= 0 ? db : 0] + w_uses[vi]) : 0)
           cur_off += 8
     vi += 1
+
+  # The PHI now has a stable slot. Write straight to it instead of
+  # allocating a scratch slot and charging a copy to the edge.
+  if direct_inputs != nil
+    direct_inputs.each ->(pair)
+      src = pair[0]
+      dest = slots[pair[1]]
+      if !pinned[src] && dest >= 0
+        slots[src] = dest
+        pinned[src] = true
 
   # 2. Intra-block linear-scan reuse:
   #    - Call-free 8-byte GPR temps get x13..x15 and x8, then unused argument registers.

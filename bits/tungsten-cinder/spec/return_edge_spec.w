@@ -116,6 +116,20 @@ use ../lib/cinder
     i += 1
   if cc.branch_target_label(3, 1) != 1
     raise "threaded a distant backedge"
+  latch = LLInst.new(:cond_br)
+  latch.v1 = 0
+  latch.v2 = 2
+  last.insts = [LLInst.new(:store), latch]
+  if cc.branch_target_label(3, 1) != 1
+    raise "mistook a distant conditional for a loop latch"
+  func.blocks[0].phis = [LLInst.new(:phi, 2, LLTY_I64)]
+  if cc.branch_target_label(3, 1) != 2
+    raise "missed a distant loop latch"
+  latch.v1 = 2
+  latch.v2 = 0
+  if cc.branch_target_label(3, 1) != 2
+    raise "missed an inverted loop latch"
+  func.blocks[0].phis = []
   last.insts = [jump]
   if cc.branch_target_label(0, 1) != 1
     raise "redirected a cycle to the epilogue"
@@ -243,6 +257,48 @@ LLVM
     raise "wrong direct PHI edge"
   if direct && cc.branch_target_label(branch.v2, target) == cc.blk_labels[target]
     raise "skipped an input swap"
+
+# A single-use result immediately before an unconditional jump
+# can use its sole PHI's home. A second input to a parallel copy
+# can still need the old PHI value.
+SINGLE_RESULT_IR = <<~LLVM
+define i64 @combine(i64 %a, i64 %b) {
+entry:
+  %cmp = icmp ult i64 %a, %b
+  br i1 %cmp, label %left, label %right
+left:
+  %x = or i64 %a, %b
+  br label %join
+right:
+  %y = sub i64 %a, %b
+  br label %join
+join:
+  %v = phi i64 [ %x, %left ], [ %y, %right ]
+  ret i64 %v
+}
+LLVM
+
+-> check_result_slot(ir, share)
+  info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+  src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+  func = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+  ll_assign_stack_slots(func, true)
+  join = func.blocks[3]
+  ph = join.phis[0]
+  ph.extra.each ->(edge)
+    if (func.val_slot[edge[2]] == func.val_slot[ph.dst]) != share
+      raise "wrong result slot on join"
+  if cinder_host_arch() == "arm64"
+    object = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(3))
+    entry = cinder_jit_emit_buf(object.text)
+    if entry == 0
+      raise "failed to load result join"
+    if cinder_raw_call2(entry, 3, 10) != (share ? 11 : 14) || cinder_raw_call2(entry, 10, 3) != (share ? 7 : 10)
+      raise "wrong result on join"
+
+check_result_slot(SINGLE_RESULT_IR, true)
+parallel_copy = SINGLE_RESULT_IR.gsub("ret i64 %v", "%z = phi i64 \[ %a, %left ], \[ %b, %right ]\n  %sum = add i64 %v, %z\n  ret i64 %sum")
+check_result_slot(parallel_copy, false)
 
 check_join_slots(SWAP_IR, true)
 overlap = SWAP_IR.gsub("ret i64 %delta", "%sum = add i64 %delta, %b\n  ret i64 %sum")

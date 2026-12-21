@@ -38,6 +38,8 @@ check_eval("reject a jump outside a block or loop", 'begin; eval("def hi; redo; 
 check_eval("break exits the literal call", 'def a; [1].each { yield }; 0; end; def b(&blk); a(&blk); 1; end; b { break 42 }', 42)
 check_eval("repeated assignment targets", 'a, _, _ = [1,2,3]; [a,_]', [1,3])
 check_eval("begin loop tests after first pass", 'i = 0; begin; i += 1; end until true; i', 1)
+check_eval("recursive argument windows", 'def f(n,s); return s if n<=0; f(n-1,s+n); end; [f(4,3),f(0,7),f(2,-1)]', [13,7,2])
+check_eval("fresh registers after conditional assignment", 'def g(n); x=n if n>=0; x||8; end; [g(3),g(-1),g(0)]', [3,8,0])
 check_eval("pre-test and post-test", 'def f(n); i=0; while i<n; i+=1; end; j=0; begin; j+=1; end while j<n; [i,j]; end; [f(0),f(3)]', [[0,1],[3,3]])
 check_eval("until and next", 'def f(n); i=n; s=0; until i<=0; i-=1; next if i==2; s+=i; end; s; end; [f(0),f(5)]', [0,8])
 check_eval("break result and loop exit", 'def f(n); i=0; x=while i<=n; i+=1; break i if i==3; end; [x,i]; end; [f(1),f(4)]', [[nil,2],[3,3]])
@@ -243,6 +245,8 @@ check_eval("register arguments preserve order", 'class A; def f(a,b,c); [a,b,c];
 check_eval("cached send follows singleton and class", 'class A; def f(x); x+1; end; end; class B < A; def f(x); x*2; end; end; def test(x); x.f(3); end; a=A.new; b=B.new; first=[test(a),test(a),test(b)]; def b.f(x); x+7; end; [first,test(b),test(a)]', [[4,4,6],10,4])
 check_eval("cached send follows private visibility", 'class A; def f; 1; end; end; def test(x); x.f; end; a=A.new; first=test(a); class A; def f; 2; end; end; second=test(a); class A; private :f; end; begin; test(a); rescue NoMethodError => e; [first,second,e.name.to_s]; end', [1,2,"f"])
 check_eval("class and instance dispatch stay separate", 'class C; def self.f; 1; end; def f; 2; end; end; class D < C; end; def test(o); o.f; end; [test(D.new),test(D),test(D.new)]', [2,1,2])
+check_eval("different selectors sharing a lookup slot", 'class A; def abcx; 1; end; def abcy; 2; end; end; a=A.new; [a.abcx,a.abcy,a.respond_to?(:abcz),a.abcx]', [1,2,false,1])
+check_eval("nested mixin membership and lookup", 'module A; def value; 3; end; end; module B; prepend A; end; class C; end; class D < C; end; d=D.new; first=d.respond_to?(:value); class C; include B; end; [first,d.value,d.is_a?(A),d.is_a?(B),d.is_a?(C),d.is_a?(D),D.ancestors.take(4)==[D,C,A,B]]', [false,3,true,true,true,true,true])
 check_eval("deferred caller scopes", 'class C; def f; caller_locations(1,2).map(&:label); end; def g; f; end; def h; g; end; end; C.new.h', ["C#g","C#h"])
 check_eval("frozen write keeps the faulting frame", 'class C; def change(x); @x=x; end; def run(o); o.change(1); end; end; c=C.new; c.run(c); c.freeze; begin; c.run(c); rescue FrozenError=>e; [e.receiver==c,e.backtrace_locations.first(2).map(&:base_label)]; end', [true,["change","run"]])
 check_eval("trace enabled after cache hit", 'class C; def f(n); n+1; end; def run(t); i=0; while i<3; t.enable if i==1; f(i); t.disable if i==1; i+=1; end; end; end; log=[]; t=TracePoint.new(:call){|e| log<<e.method_id.to_s if e.method_id==:f}; C.new.run(t); log', ["f"])
@@ -252,6 +256,294 @@ check_eval("recursive array union", 'a = [1]; 12.times { a << a }; (a | a).size'
 check_eval("recursive collection hash", 'a = []; h = {x: a}; a << h; {a => 9}.fetch([{x: a}])', 9)
 check_eval("shared hash members", 'o = Object.new; def o.hash; $hits += 1; end; $hits = 0; a = [o]; [a, a].hash; $hits', 2)
 check_eval("recursive Hash equality", 'a = {}; b = {}; a[:k] = a; b[:k] = b; a.eql?(b)', true)
+# Only the instruction which raised chooses a handler. Handler, else and
+# subsequent calls must see the outer exception and their own registers.
+table_vm = Ruby.vm
+check_eval("disjoint exception ranges catch direct and host raises", '
+  def leaf(n)
+    raise ArgumentError, "bad" if n == 0
+    leaf(n - 1)
+  end
+  def ranges(x)
+    s = 0
+    begin
+      leaf(4)
+    rescue ArgumentError
+      s += 3
+    end
+    begin
+      s += x.fetch(0)
+    rescue IndexError => e
+      s += 5 if $! == e
+    else
+      s += 10
+    end
+    [s, $!]
+  end
+  [ranges([]), ranges([1])]
+', [[8,nil],[14,nil]], table_vm)
+ranges = table_vm.method_bytecode(table_vm.c_object.methods["ranges"])
+indexed = ranges != nil && ranges.rescue_table != nil && ranges.rescues.size == 2
+if indexed
+  ranges.rescues.each ->(region)
+    indexed = false if ranges.rescue_table[region.first] != region || ranges.rescue_table[region.stop] != nil
+  pc = 0
+  while pc < ranges.nops
+    indexed = false if ranges.instructions[pc * 4] == RB_OP_PROTECT
+    pc += 1
+check("normal dispatch has no protected range entry opcode", indexed)
+check_eval("retry and handler jumps resume at the right PC", '
+  def again
+    i = s = 0
+    while i < 7
+      begin
+        i += 1
+        1 / (i - 1)
+        raise ArgumentError, "next" if i < 5
+      rescue ZeroDivisionError
+        retry
+      rescue ArgumentError
+        next
+      end
+      s += i
+    end
+    s
+  end
+  again
+', 18, table_vm)
+check_eval("a user operator can observe the rescued exception", '
+  class Box
+    def -(n)
+      $!.message
+    end
+  end
+  def subtract(x)
+    begin
+      leaf(2)
+    rescue ArgumentError
+      x -= 1
+    end
+    x
+  end
+  [subtract(2), subtract(Box.new)]
+', [1,"bad"], table_vm)
+check_eval("an exception in else or the handler reaches the outer caller", '
+  def narrow(fail_body)
+    begin
+      leaf(1) if fail_body
+    rescue ArgumentError
+      raise TypeError, "handler"
+    else
+      raise ArgumentError, "else"
+    end
+  end
+  def catch_outer(flag)
+    narrow(flag)
+  rescue => e
+    [e.message, e.cause && e.cause.message, e.backtrace_locations.first.base_label]
+  end
+  [catch_outer(false), catch_outer(true), $!]
+', [["else",nil,"narrow"],["handler","bad","narrow"],nil], table_vm)
+check_eval("plain exception keeps message identity through copying and field writes", '
+  def capture_message(s)
+    raise ArgumentError, s
+  rescue => e
+    e
+  end
+  text = +"bad"
+  e = capture_message(text)
+  copy = e.dup
+  e.instance_variable_set(:@extra, 5)
+  [e.message.equal?(text), copy.message.equal?(text), copy.instance_variables, e.instance_variable_get(:@extra)]
+', [true,true,[],5], table_vm)
+
+# Observe the lazy state without asking the guest to render it first.
+rescue_vm = Ruby.vm
+captured = Ruby.eval_raw('
+  def negative
+    raise ArgumentError, "negative"
+  end
+  def save_error
+    negative
+  rescue ArgumentError => e
+    e
+  ensure
+    1
+  end
+  save_error
+', rescue_vm)
+rescue_bc = rescue_vm.method_bytecode(rescue_vm.c_object.methods["save_error"])
+check("method has a protected range and a cleanup", rescue_bc != nil && rescue_bc.rescues != nil &&
+      rescue_bc.rescues.size == 1 && rescue_bc.rescues[0].cleanup != nil)
+snapshot = captured.trace_data
+check("a capture starts with one immutable snapshot", snapshot.is_a?(RbTraceSnapshot))
+Ruby.eval('save_error', rescue_vm)
+locations = captured.locations
+check("location access leaves strings lazy after frame reuse", captured.trace_data.lines == snapshot &&
+      locations[0].metadata.base_label == "negative" && locations[1].metadata.base_label == "save_error")
+check("location text agrees with its snapshot", rescue_vm.trace.render(locations[0]).data == captured.backtrace[0].data)
+captured = Ruby.eval_raw('save_error', rescue_vm)
+check("string access leaves locations lazy", captured.backtrace.size >= 2 &&
+      captured.trace_data.locations.is_a?(RbTraceSnapshot))
+saved = Ruby.eval_raw('
+  def collect_errors
+    errors = []
+    i = 0
+    while i < 3
+      begin
+        negative
+      rescue ArgumentError => e
+        errors << e
+      end
+      i += 1
+    end
+    errors
+  end
+  list = collect_errors
+  GC.start
+  list
+', rescue_vm)
+check("a repeated raise shares its snapshot through collection", saved[0] != saved[1] &&
+      saved[0].trace_data.is_a?(RbTraceSnapshot) && saved[0].trace_data == saved[1].trace_data &&
+      saved[1].trace_data == saved[2].trace_data)
+a_lines = saved[0].backtrace
+b_lines = saved[1].backtrace
+a_locs = saved[0].locations
+b_locs = saved[1].locations
+check("independent raises have separate mutable trace views", !rb_identical?(a_lines[0], b_lines[0]) &&
+      !rb_identical?(a_locs[0], b_locs[0]) && rb_identical?(a_locs[0].metadata, b_locs[0].metadata) &&
+      saved[2].trace_data.is_a?(RbTraceSnapshot))
+check_eval("mutating a line or location does not alter cached metadata", '
+  a,b,c = list
+  a.backtrace.first << "edited"
+  a.backtrace_locations.first.instance_variable_set(:@mark, 1)
+  b.backtrace.pop
+  [b.backtrace.first == c.backtrace.first, a.backtrace.first == c.backtrace.first,
+   b.backtrace_locations.first.instance_variables, b.backtrace.size + 1 == c.backtrace.size]
+', [true,false,[],true], rescue_vm)
+check_eval("copies made before either view share the same arrays after replacement", '
+  original = save_error
+  copy = original.dup
+  changed = original.exception("changed")
+  copy.set_backtrace(["copy"])
+  GC.start
+  locs = copy.backtrace_locations
+  [original.backtrace.equal?(changed.backtrace), locs.equal?(original.backtrace_locations),
+   locs.equal?(changed.backtrace_locations), copy.backtrace, changed.message]
+', [true,true,true,["copy"],"changed"], rescue_vm)
+check_eval("replacing and reraising a copy preserves the first captured location", '
+  original = save_error
+  copy = original.dup
+  copy.set_backtrace(nil)
+  old_locations = copy.backtrace_locations
+  begin
+    raise copy
+  rescue => other
+    [other.equal?(copy), old_locations.equal?(original.backtrace_locations),
+     other.backtrace_locations.equal?(old_locations), original.backtrace_locations.first.base_label]
+  end
+', [true,true,false,"negative"], rescue_vm)
+check_eval("the same depth can represent distinct callers", '
+  def first_reader
+    negative
+  rescue => e
+    e
+  end
+  def next_reader
+    negative
+  rescue => e
+    e
+  end
+  a = first_reader
+  b = next_reader
+  [a.backtrace_locations[1].base_label, b.backtrace_locations[1].base_label,
+   a.backtrace[1] == b.backtrace[1]]
+', ["first_reader","next_reader",false], rescue_vm)
+check_eval("guarded reads honor singleton and class overrides after warmup", '
+  def summary(e)
+    [e.backtrace.first, e.backtrace_locations.first.base_label]
+  end
+  e = save_error
+  summary(e)
+  def e.backtrace
+    ["new"]
+  end
+  loc = e.backtrace_locations.first
+  def loc.base_label
+    "changed"
+  end
+  a = summary(e)
+  def e.backtrace_locations
+    [self]
+  end
+  def e.base_label
+    "error"
+  end
+  [a,summary(e)]
+', [["new","changed"],["new","error"]], rescue_vm)
+check_eval("an array iterator adds one lexical level and eval adds none", '
+  def inner_label(x)
+    caller_locations(1,1).first.label
+  end
+  def outer_label
+    a = [1].map { |x| inner_label(x) }
+    b = eval("caller_locations(0).first.label", binding)
+    [a.first,b]
+  end
+  outer_label
+', ["block in Object#outer_label","Object#outer_label"], rescue_vm)
+check_eval("repeated backtrace frames have independent objects", '
+  def recur(n, text)
+    return text ? caller(1,5) : caller_locations(1,5) if n == 0
+    recur(n-1, text)
+  end
+  lines = recur(6,true)
+  frames = recur(6,false)
+  lines[0] << "changed"
+  [lines[0] == lines[1], lines[1] == frames[1].to_s, frames[0].equal?(frames[1])]
+', [false,true,false])
+check_eval("explicit strings preserve shared locations", 'a=save_error; b=a.dup; a.set_backtrace(["mine"]); [a.backtrace,b.backtrace_locations.equal?(a.backtrace_locations),a.backtrace_locations.first.base_label]', [["mine"],true,"negative"], rescue_vm)
+check_eval("rescue retry restores state before ensure", '
+  def retrying
+    count = 0
+    begin
+      count += 1
+      negative if count < 3
+    rescue ArgumentError => previous
+      retry
+    ensure
+      count += 10
+    end
+    [count, previous.message, $!]
+  end
+  retrying
+', [13,"negative",nil], rescue_vm)
+check_eval("nested rescue and bare reraise preserve cause", '
+  def nested_errors
+    begin
+      negative
+    rescue ArgumentError => first
+      begin
+        fail TypeError, "second"
+      rescue TypeError => second
+        linked = second.cause == first
+      end
+      raise
+    end
+  rescue ArgumentError => caught
+    [linked, caught == first, caught == $!]
+  end
+  [nested_errors, $!]
+', [[true,true,true],nil], rescue_vm)
+check_eval("ensure supersedes return or exception", '
+  def replace_exit(n)
+    return 8 / n
+  ensure
+    return 42 if $!
+  end
+  [replace_exit(0), replace_exit(2), $!]
+', [42,4,nil])
+check_eval("exception factory ignores singleton new", 'class E < StandardError; def self.new(x); TypeError.new(x); end; end; [E.exception("m").class == E,E.new("m").class == TypeError]', [true,true])
 check_eval("exception unwinds frames", 'begin; [1].each { raise "stop" }; rescue; 42; end', 42, vm)
 check_eval("recursive exit restores caller", 'class A; def inner; raise "boom"; end; def middle; inner; end; def outer; middle; end; end; def probe; caller_locations(1,1).first.base_label; end; def after; probe; end; begin; A.new.outer; rescue => e; [e.backtrace_locations.first(3).map(&:label),after]; end', [["A#inner","A#middle","A#outer"],"after"], vm)
 check_eval("nested register reuse", 'def local(n, set); x=n+3 if set; [n,x]; end; def scan(n); [local(n,true),local(n,false),local(n,true),n]; end; scan(4)', [[4,7],[4,nil],[4,7],4])
@@ -419,6 +711,28 @@ check_eval("weak identity and equality", 'a=+"x"; b=+"x"; w=ObjectSpace::WeakMap
 check_eval("weak collection", 'm=ObjectSpace::WeakMap.new; k=Object.new; v=Object.new; m[k]=v; GC.start; found=m[k].equal?(v); v=nil; GC.start; [found,m.key?(k)]', [true,false])
 check_eval("each object in closure", 'c=Class.new; f=->(o){proc{o}}.call(c.new); ObjectSpace.each_object(c).to_a.include?(f.call)', true)
 check_eval("collection counters", 'n=GC.stat(:major_gc_count); GC.start; GC.stat[:major_gc_count] > n', true)
+check_eval("guest heap counts after reuse, stress and compaction", 'GC.auto_compact = true
+GC.start
+GC.auto_compact = false
+start = GC.stat(:heap_live_slots)
+n = GC.stat(:total_allocated_objects)
+f = GC.stat(:total_freed_objects)
+GC.disable
+a = Object.new
+b = Object.new
+GC.enable
+b = nil
+GC.start
+GC.start
+s = GC.stat
+c = Object.new
+first = [s[:heap_live_slots] - start, s[:heap_free_slots], s[:total_freed_objects] - f, GC.stat(:total_allocated_objects) - n, GC.stat(:heap_free_slots), a.equal?(c)]
+GC.stress = true
+3.times { Object.new }
+GC.stress = false
+GC.auto_compact = true
+GC.start
+[first, GC.stat(:heap_live_slots) - start, GC.stat(:heap_free_slots), GC.stat(:heap_available_slots) - start]', [[1,1,1,3,0,false],2,0,2])
 check_eval("coverage snapshots", 'require "coverage"; Coverage.start(lines:true,eval:true); eval("1+2\n2+3",binding,"guest.rb"); a=Coverage.result(clear:true); [a["guest.rb"][:lines],Coverage.result["guest.rb"][:lines]]', [[1,1],[0,0]])
 check_eval("inspect retry", 'defined?(retry)', "expression")
 check_eval("output separator interpolation", '$\=":"; "a#{$\}b"', "a:b")

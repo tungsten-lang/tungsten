@@ -188,7 +188,9 @@
     @vm.deprecated_constant(found, name, env) if found.deprecated_constants.has_key?(name)
     found.constants[name]
 
-  -> lexical(name, env)
+  # A speculative rescue must not fire autoload, const_missing or a
+  # deprecation warning. A quiet miss repeats ordinary lookup in Ruby.
+  -> lexical(name, env, quiet = false)
     origin = @root
     if env.cref != nil && env.cref.size > 0
       origin = env.cref[env.cref.size - 1]
@@ -197,20 +199,28 @@
         mod = env.cref[i]
         if i != 0 || mod != @root || origin == @root
           if registered?(mod, name)
+            return nil if quiet
             load(mod, name)
             return lexical(name, env)
           if mod.constants.has_key?(name)
+            return nil if quiet && mod.deprecated_constants.has_key?(name)
             @vm.deprecated_constant(mod, name, env) if mod.deprecated_constants.has_key?(name)
             return mod.constants[name]
         i -= 1
       if origin != @root
         found = owner(origin, name)
         if found != nil && registered?(found, name)
+          return nil if quiet
           load(found, name)
           return lexical(name, env)
+        return nil if quiet && found != nil && found.deprecated_constants.has_key?(name)
         return get(found, name, env) if found != nil
+        return nil if quiet && origin.is_a?(RbClass)
         return missing(origin, name, env) if origin.is_a?(RbClass)
     found = owner(@root, name)
+    if quiet
+      return nil if found == nil || registered?(found, name) || found.deprecated_constants.has_key?(name)
+      return found.constants[name]
     return get(@root, name, env) if found != nil
     missing(origin, name, env)
 

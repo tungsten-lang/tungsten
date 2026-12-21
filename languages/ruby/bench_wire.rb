@@ -2,7 +2,7 @@
 # One process per loop and engine. Keep the first two VM calls, the call
 # that compiles, and every subsequent native timing in the raw results.
 # The optional previous=path argument runs the preceding WIRE release
-# with branching field helpers. The --calls driver accepts fixed=path
+# with inline fields. The --calls driver accepts fixed=path
 # to force the current release through the third-call compilation policy.
 require_relative "bench_suite"
 
@@ -28,17 +28,13 @@ loops = numeric + (indexed | inlined) + fields + %w[forward] + hashed
 inlined += %w[receiver calls forward]
 text = %w[append append_value decimal]
 jobs = loops + text + %w[sizes]
-spans = {"points"=>0, "pairs"=>0, "tables"=>1024, "strings"=>0,
-         "frequent"=>4096, "sparse"=>128, "alternating"=>4096, "dynamic"=>4096,
-         "readers"=>4096, "mutating"=>4096, "delegating"=>4096, "conditional"=>4096,
-         "joined_branch"=>4096, "early"=>4096, "flip"=>4096, "indirect"=>4096,
-         "relay"=>4096, "nested_branch"=>4096, "policy"=>4096, "nested_write"=>4096, "opaque"=>4096, "checkpoints"=>0,
-         "joined"=>0, "escaping"=>0, "linked"=>0, "changing"=>0, "observed"=>0}
 dynamic = %w[dynamic readers mutating delegating]
 branches = {"conditional"=>2, "joined_branch"=>2, "early"=>4, "flip"=>2}
-nested = {"indirect"=>2, "relay"=>4, "nested_branch"=>2, "policy"=>2, "nested_write"=>2}
-direct = spans.slice("frequent", "sparse", "alternating", "opaque", *dynamic, *branches.keys, *nested.keys)
-jobs = spans.keys if callbacks
+nested = {"indirect"=>2, "relay"=>4, "nested_branch"=>2, "policy"=>2, "nested_write"=>2, "opaque"=>2}
+if callbacks
+  jobs = %w[points pairs tables strings frequent sparse alternating] + dynamic + branches.keys + nested.keys +
+         %w[checkpoints joined escaping linked changing observed growing]
+end
 FileUtils.mkdir_p(dir)
 program = File.join(dir, "bench_runtime.rb")
 FileUtils.cp(File.join(__dir__, "bench_runtime.rb"), program)
@@ -75,36 +71,39 @@ runs.times do |pass|
       File.write("#{file}.log", log) unless log.empty?
       if mode == "stats"
         previous = key == "previous"
-        nested_leaf = !previous && nested.key?(job)
+        nested_leaf = nested.key?(job)
         field_leaf = dynamic.include?(job) || branches.key?(job) || nested_leaf
         leaf = field_leaf || %w[frequent sparse alternating].include?(job)
-        # Both receivers have the same class on these two jobs. Before
-        # nested inlining the hot cached send kept the loop in bytecode.
-        avoided = (key != "fixed" && job == "tables") || (previous && %w[relay nested_write].include?(job))
-        compiled = avoided || job == "sizes" ? 0 : 1
-        returns = compiled * (samples + 1)
-        expected = "ruby-wire compiled=#{compiled} calls=#{returns} misses=0 "
+        expected = "ruby-wire compiled=1 calls=#{samples + 1} misses=0 "
         abort "#{job} unexpected execution path: #{log}" unless log.include?(expected)
-        counts = {}
+        counts = {integer_methods: job == "opaque" ? 1 : 0, size_vectors: job == "sizes" ? 1 : 0,
+                  literal_buffers: %w[pairs tables checkpoints].include?(job) ? 1 : 0}
         if callbacks || text.include?(job)
           arrays = %w[pairs checkpoints].include?(job)
           objects = %w[points escaping linked].include?(job)
           texts = {"strings"=>3, "joined"=>4, "append"=>1, "append_value"=>1, "decimal"=>1,
-                   "changing"=>1, "observed"=>2}
+                   "changing"=>1, "observed"=>2, "growing"=>3}
           sites = texts.fetch(job, 0)
-          per_call = leaf ? 0 : spans.fetch(job, 0)
-          counts = {call_loops: per_call.positive? ? compiled : 0, callbacks: per_call * returns,
+          inline_fields = !previous || log.include?("compact_new=")
+          batched = %w[append append_value observed].include?(job) || (inline_fields && job == "growing")
+          counts[:bounded] = 1 if !previous && job == "sparse"
+          if inline_fields
+            counts[:compact_new] = objects ? 1 : 0
+            counts[:receiver_choices] = field_leaf || job == "alternating" ? 1 : 0
+            counts[:observed] = %w[observed growing].include?(job) ? 1 : 0
+          end
+          counts.update(call_loops: 0, callbacks: 0,
                     allocations: arrays ? 1 : 0, array_reads: job == "pairs" ? 2 : 0,
-                    direct_sends: leaf ? 0 : direct.fetch(job, 0) * returns, constructors: 0,
+                    direct_sends: 0, constructors: 0,
                     native_new: objects ? 1 : 0, native_readers: job == "points" ? 2 : 0,
-                    native_text: sites, avoided: avoided ? 1 : 0}
+                    native_text: sites, avoided: 0)
           targets = field_leaf || job == "alternating" ? 2 : 1
-          branching = nested_leaf && %w[indirect nested_branch].include?(job)
+          branching = nested_leaf && %w[indirect nested_branch opaque].include?(job)
           counts[:leaf_branches] = branching ? 2 : branches.fetch(job, 0)
-          counts[:leaf_nested] = nested.fetch(job, 0) unless previous
+          counts[:leaf_nested] = nested_leaf ? nested.fetch(job) : 0
           counts.update(scalar: %w[points escaping].include?(job) ? 1 : 0,
                         leaf_sends: leaf ? 1 : 0, leaf_targets: leaf ? targets : 0, fields: field_leaf ? 2 : 0,
-                        batched: %w[append append_value].include?(job) ? 1 : 0,
+                        batched: batched ? 1 : 0,
                         keyed: job == "changing" ? 1 : 0,
                         memoized: {"strings"=>2, "joined"=>4, "decimal"=>1}.fetch(job, 0))
         end
@@ -113,7 +112,7 @@ runs.times do |pass|
         end
       end
       if key == "wire"
-        features = {indexed: indexed, inlined: inlined, fields: fields + dynamic + branches.keys + nested.keys,
+        features = {indexed: indexed + %w[sizes], inlined: inlined, fields: fields + dynamic + branches.keys + nested.keys,
                     hashed: hashed,
                     indexes: %w[hash_read], reused: %w[histogram]}
         features.each do |counter, jobs_with_feature|

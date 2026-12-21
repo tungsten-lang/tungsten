@@ -231,6 +231,10 @@ use solver
           raise "bad end of projection clause" unless text.byte_at(i) == 10
           i += 1
           emit(n)
+          # A failed assumption can already refute the whole
+          # formula. In an unguarded stream that ends the proof,
+          # even if the private solver ran further queries.
+          return 0 if n == 0
           break
         raise "missing projection wire" if reverse[x] == 0 || n >= @clause.size || text.byte_at(i) != 32
         @clause[n] = neg ? 0-reverse[x] : reverse[x]

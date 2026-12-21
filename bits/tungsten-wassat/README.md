@@ -780,6 +780,15 @@ Wassat proofs for the 216 UNSAT inputs separately. The ledger identifies
 the release, command, generation time and independent checker for each
 verified proof. Run `python3 benchmarks/sc2025_drat.py` to audit it.
 
+For an unsigned multiplier comparison, use
+`wassat certify input.cnf --product-drat proof.drat` and replay with
+`check_extensions input.cnf proof.drat`. This mode looks for ordered
+gate definitions after two equal-width input words. It can compare a
+single output bit or an entire word, including circuits using radix-four
+Booth recoding. Simulation suggests wire matches. Wassat must prove
+each match it uses and refute the original comparison. A failed search
+returns `UNKNOWN`.
+
 For dense clause products, `wassat certify input.cnf --bva-drat proof.drat`
 records the fresh variables introduced by bounded variable addition and
 appends the reduced search's proof. The resulting DRAT refers to the

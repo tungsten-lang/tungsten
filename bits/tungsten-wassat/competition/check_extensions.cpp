@@ -451,6 +451,7 @@ struct Checker {
     void read(const char* path, bool proof) {
         ifstream in(path);
         require(bool(in), "cannot open input");
+        bool separated = false;
         bool progress = proof && getenv("WASSAT_CHECK_PROGRESS");
         string line;
         const int maximum = guards ? gate_limit : limit;
@@ -475,6 +476,17 @@ struct Checker {
                 branch = make_unique<Database>();
                 projected.assign(original+1, 0);
                 variables = 0;
+            }
+            // The arithmetic proof can finish before the gate proof.
+            // Drop mixed watches once, keeping every RAT occurrence.
+            // An inaccurate boundary can only cost us a RUP witness.
+            if (proof && !guards && !prefix && !separated && line.compare(0, 18, "c wassat separate ") == 0) {
+                int bound = 0;
+                auto r = from_chars(p+18, end, bound);
+                if (r.ec == errc() && r.ptr == end && bound >= original && bound < largest) {
+                    db.separate(bound);
+                    separated = true;
+                }
             }
             // An optional DRAT comment lets a producer switch to the
             // restricted check after the initial extension definitions.

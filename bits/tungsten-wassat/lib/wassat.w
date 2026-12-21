@@ -145,6 +145,7 @@ use signed_hall
 use matching_parity
 use adder_conservation
 use adder_drat
+use product_drat
 use sum_drat
 use knight_tour
 use path_cover
@@ -220,6 +221,7 @@ use cover_split
 # Single-invocation DRAT recipes shared by help and argument validation.
 -> wassat_drat_modes
   [
+    ["--product-drat", "prove reconstructed multiplier schedules in DRAT"],
     ["--adder-drat", "prove weighted adder conservation in DRAT"],
     ["--aig", "prove AND gate rewrites in DRAT"],
     ["--assertions", "lift disjunctive cases into DRAT"],
@@ -612,6 +614,7 @@ use cover_split
   return WassatReachDRAT.new(formula,writer,deadline).prove if mode == "--reach-drat"
   return wassat_transition_drat(formula, writer, deadline) if mode == "--transition-drat"
   return wassat_aig_miter_unsat?(formula, writer) if mode == "--aig"
+  return WassatProductDRAT.new(writer,deadline).prove(formula) if mode == "--product-drat"
   if mode == "--adder-drat"
     proof = WassatAdderDRAT.new(writer,formula["nvars"],deadline)
     return WassatAdderConservation.new(i64[2],deadline).run(formula,proof) == -1
@@ -715,6 +718,7 @@ use cover_split
       elsif formula["nvars"] <= limit
         part = wassat_reserve_output(dest, input, kind) unless args[2] == "--aig" || args[2] == "--roster-drat"
         width = formula["nvars"]
+        width += 32768 if args[2] == "--product-drat"
         width = 32 if args[2] == "--sum-drat" && width < 32
         # Even a small word circuit can introduce the full start table.
         width = WASSAT_REACH_PROOF_EXTRA if args[2] == "--reach-drat" && width < WASSAT_REACH_PROOF_EXTRA

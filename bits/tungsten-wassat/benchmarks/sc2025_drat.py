@@ -22,7 +22,7 @@ CHECKERS = {"drat-trim", "dsr-trim", "check_extensions", "check_extensions --blo
 MODES = {"drat", "comparisons", "aig", "assertions"} | {
     name + "-drat" for name in (
         "adder", "bdd", "block", "branch", "bva", "cases", "circuit", "closure", "cover", "hall", "independent", "latin", "matching", "mixed", "mux",
-        "mycielski", "naked", "obligation", "order", "overlap", "path", "teacher", "twins",
+        "mycielski", "naked", "obligation", "order", "overlap", "path", "product", "teacher", "twins",
         "quota", "quotient", "ramsey", "rank", "residue", "resolution", "resource", "rotation", "slot", "sum", "tables", "threshold", "trace", "window"
     )
 }

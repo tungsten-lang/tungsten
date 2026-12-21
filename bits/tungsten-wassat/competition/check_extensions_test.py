@@ -84,6 +84,15 @@ class ForwardCheckerTest(unittest.TestCase):
                                         text=True, capture_output=True, timeout=10)
                 self.assertEqual(result.returncode == 0, pos == 3, result)
 
+    def test_separation_only_removes_propagation(self):
+        # Define 5 as 3. Its implication is RUP until the mixed
+        # watches are dropped. A fresh 6 makes 5 ineligible for RAT.
+        gates = ["5 -3", "-5 3", "6 4"]
+        self.replay([], gates + ["-5 3"], True, blocked=False)
+        self.replay([], gates + ["c wassat separate 4\n-5 3"], False, blocked=False)
+        self.replay([], gates + ["c wassat separate 5\n-5 3"], True, blocked=False)
+        self.replay([], gates + ["c wassat separate 4\n-6"], False, blocked=False)
+
     def test_prefix_uses_only_previously_proved_subsets(self):
         cnf = self.directory / "input.cnf"
         proof = self.directory / "proof.drat"

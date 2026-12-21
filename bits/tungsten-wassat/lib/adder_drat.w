@@ -9,6 +9,8 @@ use projected_drat
   -> new(@out,nv,@deadline)
     @one = nv+1; @zero = 0-@one; @last = @one
 
+  ro :last
+
   -> fresh
     @last += 1
     @last
@@ -118,8 +120,8 @@ use projected_drat
       k += 2
     [carries,halves,bit]
 
-  -> reduce(state,ops)
-    bits = state[0]; rows = state[1]; pos = 0
+  -> reduce(state,ops,pos = 0)
+    bits = state[0]; rows = state[1]
     remaining = ops.size
     while remaining > 0
       before = remaining

@@ -1,80 +1,86 @@
 # SC2025 direct DRAT generation
 
-Wassat generated **192 independently verified proofs out of 216**
+Wassat generated **204 independently verified proofs out of 216**
 under 5,000 seconds per input. The longest successful generation was
-`2018D_VexRiscv-regch0-20-p1_step` at 1,429.98 seconds. The proofs total 42.02 GB before compression.
+`2018D_VexRiscv-regch0-20-p1_step` at 1,429.98 seconds. The proofs total 45.21 GB before compression.
 The successful set includes all 59 inputs previously recorded as Wassat
-DRAT and 133 whose earlier evidence took another form. The longest combined
+DRAT and 145 whose earlier evidence took another form. The longest combined
 generation and replay time was 3,948.22 seconds for
 `oski15a01b39s_opt`.
 
 The [ledger](sc2025-direct-drat.csv) covers each of the 216 UNSAT inputs
 from the [standalone run](sc2025-standalone.md) exactly once. The earlier
 399 decisions came from one fixed configuration. The proof ledger combines
-441 attempts with proof modes selected per input. The verified proofs came
-from 41 release builds.
+459 attempts with proof modes selected per input. The verified proofs came
+from 46 release builds.
 
-## Progress since `b7dd69b6e`
+## Progress since `70de53502`
 
-The fifth pass preserved all 189 earlier proofs and added **3 of the
-remaining 27**. It recorded 8 further attempts across 4 inputs.
-The longest combined time for a new proof was 3,705.88 seconds
-for `g2-hwmcc15deep-oski15a10b10s-k20`, including independent replay.
+The sixth pass preserved all 192 earlier proofs and added **12 of the
+remaining 24**. It recorded 18 further attempts across 13 inputs.
+The longest combined time for a new proof was 564.79 seconds
+for `16_16_booth_wallace_origin_and_and_dadda_mapped_bit28`, including independent replay.
 
 | New proof | Mode | Generation (s) | Replay (s) |
 | --- | --- | ---: | ---: |
-| `spg_300_300` | `--sum-drat` | 0.325 | 3.476 |
-| `baseballcover12with25_and5positions` | `--quota-drat` | 0.353 | 6.493 |
-| `g2-hwmcc15deep-oski15a10b10s-k20` | `--trace-drat` | 689.088 | 3,016.794 |
+| `16_16_default_mapped_ultra_and_and_dadda_mapped_bit28` | `--product-drat` | 1.817 | 5.065 |
+| `16_16_booth_wallace_origin_and_default_mapped_bit29` | `--product-drat` | 1.967 | 63.544 |
+| `16_16_booth_dadda_origin_and_and_dadda_origin_bit29` | `--product-drat` | 2.198 | 64.890 |
+| `16_16_booth_dadda_mapped_and_and_wallace_mapped_bit28` | `--product-drat` | 2.604 | 64.108 |
+| `16_16_and_wallace_origin_and_default_mapped_ultra_bit27` | `--product-drat` | 2.636 | 31.257 |
+| `16_16_booth_dadda_mapped_and_and_wallace_origin_bit28` | `--product-drat` | 2.879 | 73.488 |
+| `16_16_booth_dadda_origin_and_and_dadda_origin_bit28` | `--product-drat` | 2.988 | 238.172 |
+| `16_16_booth_wallace_mapped_and_and_wallace_origin_bit28` | `--product-drat` | 3.073 | 132.993 |
+| `16_16_booth_dadda_origin_and_and_dadda_mapped_bit28` | `--product-drat` | 3.233 | 253.778 |
+| `16_16_booth_wallace_origin_and_and_dadda_mapped_bit28` | `--product-drat` | 3.269 | 561.520 |
+| `16_16_booth_wallace_mapped_and_default_origin_bit28` | `--product-drat` | 6.198 | 254.361 |
+| `16_16_booth_dadda_mapped_and_booth_wallace_mapped` | `--product-drat` | 8.159 | 35.971 |
 
-Each row shows one verified run. All times are wall seconds.
+All 12 new proofs compare 16-by-16 multipliers. Eleven inputs compare
+a single output bit. The last compares all 32 bits. The circuits differ
+in how they encode partial products, the order of addition, or both.
+Generation took 1.817 to 8.159 seconds. The table reports elapsed time
+from the host's monotonic clock, which pauses during system sleep.
+Sleep extended the time between log entries for some replays. Each new
+generation also finished within 5,000 seconds by the calendar timestamps.
 
-* `spg_300_300` needs two counts of at least 210. A local exclusion
-  forbids three events from occurring together. By counting one state
-  twice and the other once, Wassat derives an upper bound strictly
-  below the required 630. The checker accepted 1,591,281 additions.
-* `baseballcover12with25_and5positions` needs 321 weighted hits. The
-  25 highest player scores sum to 320. The proof derives both sides
-  from the input counters in 4,380,321 additions. The first timed
-  trial hit a type error in weight scaling. Both trials are recorded.
+The final release generated all 12 with the same command,
+`wassat certify input.cnf --product-drat proof.drat`, in 1.872 to 8.159
+seconds each. Its SHA-256 is
+`1bf51ee4bc1d73ff312161573b3778d90b34583fce3cec0e1ec5571c195595c8`.
+Four of these runs appear in the table. For the other eight, a separate
+reproduction check replayed seven proofs and matched the eighth by
+SHA-256 to the independently verified proof. The ledger keeps the first
+verified run per input and excludes these reproduction checks.
 
-The resource monitor stopped the first two `SAT_dat.k100-24_1_rule_2`
-trials. The second reached the disk reserve after 1,726 seconds.
-The third used learned-clause shrinking and stopped at a higher disk
-reserve after 390 seconds to leave room for the other hardware proof.
-None produced a complete direct proof.
+The first timed run on `16_16_booth_dadda_origin_and_and_dadda_origin_bit28`
+returned `UNKNOWN`. Wassat solved it after using proved wire equalities
+to isolate the final carry logic. The resource monitor stopped four early
+replays. The ledger counts those trials as generated and credits a later,
+fully checked proof for each input. The monitor also stopped generation on
+`SAT_dat.k100-24_1_rule_2` after 846.84 seconds when available memory
+fell below the reserve.
 
-For `g2-hwmcc15deep-oski15a10b10s-k20`, we stopped the first proof
-attempt as its intermediate file grew past 1 GB in 83 seconds.
-The revised writer translates one segment at a time. A diagnostic
-with a 425 MiB per-file limit completed ten of the 18 checks before
-the writer reached its limit. We then enabled chronological backtracking
-and clause shrinking for the projected search. Wassat finished all 18
-checks in one invocation. The independent checker verified 12,083,039
-additions, including 4,750,176 RAT steps.
-
-This pass tried 4 of the 27 previously unresolved inputs. The
-other 23 retained their previous records. Small diagnostic runs
+This pass tried 13 of the 24 previously unresolved inputs. The
+other 11 retained their previous records. Small diagnostic runs
 and fixture tests are outside the timing ledger. The following totals
-cover all five passes.
+cover all six passes.
 
 | Result | Inputs |
 | --- | ---: |
-| Verified against original DIMACS | 192 |
+| Verified against original DIMACS | 204 |
 | Generated without successful replay | 0 |
-| Tried without an eligible proof | 22 |
+| Tried without an eligible proof | 10 |
 | No completed trial | 2 |
 
 The 44.9-million-variable `pj2002_k500` was deferred for resource
-reasons. The Bivium input was excluded. The 22 unsuccessful inputs include
+reasons. The Bivium input was excluded. The 10 unsuccessful inputs include
 short exploratory trials, declines and resource limits. Some inputs
 have yet to run for a full 5,000 seconds.
 
 | Proof path | Added this pass | Verified overall |
 | --- | ---: | ---: |
-| `--quota-drat` | 1 | 1 |
-| `--sum-drat` | 1 | 1 |
-| `--trace-drat` | 1 | 1 |
+| `--product-drat` | 12 | 12 |
 | `--drat` | 0 | 51 |
 | `--resource-drat` | 0 | 19 |
 | `--comparisons` | 0 | 12 |
@@ -106,12 +112,15 @@ have yet to run for a full 5,000 seconds.
 | `--obligation-drat` | 0 | 1 |
 | `--overlap-drat` | 0 | 1 |
 | `--path-drat` | 0 | 1 |
+| `--quota-drat` | 0 | 1 |
 | `--rank-drat` | 0 | 1 |
 | `--resolution-drat` | 0 | 1 |
 | `--rotation-drat` | 0 | 1 |
+| `--sum-drat` | 0 | 1 |
 | `--tables-drat` | 0 | 1 |
+| `--trace-drat` | 0 | 1 |
 | `--twins-drat` | 0 | 1 |
-| **Total** | **3** | **192** |
+| **Total** | **12** | **204** |
 
 ## What counts
 
@@ -145,7 +154,7 @@ have yet to run for a full 5,000 seconds.
   its assigned blocks through the terminating unit or empty clause. Only
   earlier units can transfer between blocks. Acceptance requires all
   three checks to succeed. Allow memory for three copies of the database.
-  The forward checker verified 120 proofs (2 with `--blocked`,
+  The forward checker verified 132 proofs (2 with `--blocked`,
   3 with `--guards` and 1 with `--guards=3`),
   `drat-trim` verified 56 and `dsr-trim` verified 16.
 * A row counts at most once. Times describe one successful generation
@@ -220,6 +229,20 @@ esac
 ```
 
 ## Proof construction
+
+* `--product-drat` reads ordered gates and simulates the two output
+  cones to propose half and full adders. It introduces new gates for
+  two addition schedules. When a circuit uses radix-four Booth
+  recoding, local truth tables justify each digit and its signed
+  carry corrections. Unary counters prove equality of the two
+  schedules one column at a time.
+  Wassat then proves candidate wire matches in both directions under
+  assumptions. It uses only proved matches to restrict the remaining
+  search to the gates above them. A final unguarded refutation closes
+  the original comparison. A `c wassat separate N` comment lets the
+  forward checker stop propagating across the boundary between gate
+  variables and auxiliary counters. This drops premises from unit
+  propagation and leaves all RAT occurrences intact.
 
 * `--sum-drat` proves each local adder identity by enumerating its
   inputs and resolving the remaining bits. It introduces thresholds

@@ -367,6 +367,97 @@ def adder(open_case):
     return rows + [[first], [second if open_case else -second]]
 
 
+def product_miter(opened, booth, width=4, bit=None, word=False):
+    # Compare two independently built products. The second accumulates
+    # in reverse order, optionally using signed radix-four digits.
+    rows = []
+    n = width*2
+    x = list(range(1, width+1))
+    y = list(range(width+1, n+1))
+    stop = bit if bit is not None else n-1
+
+    def both(a, b):
+        nonlocal n
+        n += 1
+        rows.extend([[-n, a], [-n, b], [n, -a, -b]])
+        return n
+
+    def xor(a, b):
+        nonlocal n
+        n += 1
+        rows.extend([[-n, -a, -b], [-n, a, b], [n, -a, b], [n, a, -b]])
+        return n
+
+    def accumulate(columns, reverse):
+        for k in range(stop+1):
+            xs = columns[k]
+            if reverse:
+                xs.reverse()
+            while len(xs) > 1:
+                a, b = xs.pop(), xs.pop()
+                c, s = both(a, b), xor(a, b)
+                if xs and reverse:
+                    d = xs.pop()
+                    c, s = -both(-c, -both(s, d)), xor(s, d)
+                columns[k+1].append(c)
+                xs.insert(0, s)
+        return [xs[0] for xs in columns[:stop+1]] if word else [columns[stop][0]]
+
+    def ordinary():
+        columns = [[] for _ in range(2*width+1)]
+        for i, a in enumerate(x):
+            for j, b in enumerate(y):
+                columns[i+j].append(both(a, b))
+        return columns
+
+    first = accumulate(ordinary(), False)
+    if booth:
+        zero = both(x[0], -x[0])
+        columns = [[] for _ in range(2*width+1)]
+        yy = [zero] + y + [zero, zero]
+        xx = [zero] + x + [zero]*width
+        for j in range(0, width+1, 2):
+            r, p, q = yy[j:j+3]
+            one = xor(p, r)
+            two = both(-one, xor(q, p))
+            columns[j].append(q)
+            for k in range(j, stop+1):
+                mag = xor(both(one, xx[k-j+1]), both(two, xx[k-j]))
+                columns[k].append(xor(q, mag))
+    else:
+        columns = ordinary()
+    second = accumulate(columns, True)
+    if opened:
+        second[-1] = -second[-1]
+    equal = []
+    for a, b in zip(first, second):
+        n += 1
+        rows.extend([[n, -a, -b], [n, a, b]])
+        equal.append(n)
+    while len(equal) > 1:
+        n += 1
+        rows.append([n, -equal.pop(), -equal.pop()])
+        equal.append(n)
+    return rows + [[-n]]
+
+
+def ordinary_product(opened):
+    return product_miter(opened, False)
+
+
+def recoded_product(opened):
+    return product_miter(opened, True)
+
+
+def small_product(opened):
+    # A failed assumption can close the proof before the final query.
+    return product_miter(opened, True, width=2, bit=1)
+
+
+def word_product(opened):
+    return product_miter(opened, True, word=True)
+
+
 def circuit(open_case):
     # Two opposite orders compute the same parity across two batches.
     rows = []
@@ -520,7 +611,8 @@ def exercise(binary, checker, folder, fixture, arm=None):
     else:
         modes = {balance: "matching", shared_slots: "slot", tight_slots: "slot", projected_cases: "cases",
                  full_resolution: "resolution", full_tables: "tables", sum_counts: "sum",
-                 factored_trace: "trace",
+                 factored_trace: "trace", recoded_product: "product", ordinary_product: "product",
+                 word_product: "product", small_product: "product",
                  mux_closure: "closure", xor_closure: "closure"}
         name = modes.get(fixture, fixture.__name__)
         cmd = [binary, "certify", cnf, f"--{name}-drat", proof]
@@ -535,6 +627,9 @@ def exercise(binary, checker, folder, fixture, arm=None):
             assert r.returncode == (10 if arm else 0) and not proof.exists(), (cmd, r)
         else:
             assert r.returncode == 20 and "s UNSATISFIABLE" in r.stdout.splitlines(), (cmd, r)
+            if fixture is small_product:
+                lines = proof.read_text().splitlines()
+                assert lines[-1] == "0" and lines.count("0") == 1
             replay = subprocess.run([checker, cnf, proof], text=True, capture_output=True, timeout=20)
             assert replay.returncode == 0 and "s VERIFIED" in replay.stdout.splitlines(), (cmd, replay)
 
@@ -547,7 +642,8 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="wassat-drat-") as tmp:
         fixtures = (matching, hall, slot, shared_slots, tight_slots, window, mux, threshold, residue, resource, balance,
                     tables, full_tables, resolution, full_resolution, trace, factored_trace, cases, projected_cases,
-                    twins, block, mixed, bdd, adder, sum_counts, quota, circuit, closure, mux_closure, xor_closure,
+                    twins, block, mixed, bdd, adder, ordinary_product, recoded_product, word_product, small_product,
+                    sum_counts, quota, circuit, closure, mux_closure, xor_closure,
                     overlap, ramsey, path, independent, mycielski, obligation, teacher)
         for fixture in fixtures:
             exercise(args.wassat.resolve(), args.drat_trim.resolve(), Path(tmp), fixture)

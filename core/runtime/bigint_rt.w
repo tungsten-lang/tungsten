@@ -14,6 +14,7 @@
 #      +48..+63:     previous key and inverse for ARM64 exact division
 #      +64..+127:    eight spare one-limb pointers
 #    The optional 1936-byte pool holds wider buckets and scratch storage.
+#      +0:           optional ARM64 eight-limb inverse table pointer
 #      +16..+31:     count[16] (bucket zero lives in the inline cache)
 #      +32:          optional division and transform workspace pointer
 #      +64..+1023:   eight pointers each for buckets 1..15
@@ -511,6 +512,10 @@ fn w_rt_bigint_release_thread_tls() i64
   workspace = raw_load_u64(pool, 32)
   if workspace != 0
     raw_free(workspace)
+  on arm64
+    inverses = raw_load_u64(pool, 0)
+    if inverses != 0
+      raw_free(inverses)
   raw_store_u64(slot, 0, 0)
   raw_free(pool)
   0

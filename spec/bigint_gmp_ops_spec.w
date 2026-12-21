@@ -211,7 +211,7 @@ while shift < 64
       d = top + (second << 64) + (1 << shift)
       check("normalized inverse [limbs] [shift] [second]", (q * d).divexact(d), q)
 
-# Share two normalized keys across the four- and eight-word kernels.
+# Reuse two normalized keys across the four- and eight-word kernels.
 # The even divisors draw 63 bits from the next word. Vary the upper
 # words and keep both results alive while revisiting the previous key.
 [8, 4, 8].each ->(limbs)
@@ -227,8 +227,8 @@ while shift < 64
     check("shared odd key [limbs] [turn]", first, q)
     check("shared even key [limbs] [turn]", second, q + 2)
 
-# Rotate odd keys with identical low 32 bits. A four-word miss must
-# preserve the old inverse for an eight-word hit, and vice versa.
+# Rotate odd keys with identical low 32 bits. A matching low half
+# must never select the inverse of a different normalized word.
 q4 = (3 << 254) - (1 << 127) - 17
 q8 = (3 << 510) - (1 << 255) - 29
 i = 0
@@ -245,6 +245,19 @@ while i < 16
   check("eight-word replacement [i]", (c8 * q8).divexact(c8), q8)
   check("four-word previous key [i]", (b4 * q4).divexact(b4), q4)
   i += 1
+
+# Probe the first and last two-way sets. Three full keys collide in
+# each set, including when bit 63 of the inverse key is supplied by
+# the second input word. Change the quotient on every visit.
+turn = 0
+[0, 1, 63].each ->(shift)
+  [0, 2016, 0, 2016].each ->(offset)
+    [1, 2, 1, 3, 2, 3, 1].each ->(high)
+      low = (high << 62) + offset + 1
+      d = (1 << 511) + (low << shift)
+      q = q8 - turn
+      check("eight-word inverse collision [turn]", (d * q).divexact(d), q)
+      turn += 1
 
 # At a recursive split, choose both signs of each half difference.
 # The quotient and divisor have dense upper halves so every product

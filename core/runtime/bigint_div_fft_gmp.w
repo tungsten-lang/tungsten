@@ -3849,6 +3849,11 @@ on arm64
   # word seven. For even divisors only the dividend needs a ninth word.
   # Odd divisors fall through to the cache probe. Even divisors
   # rejoin the same probe after normalizing both operands.
+  # x3 starts at the inline pair of entries or the table. The CMP
+  # on x5 survives TBZ and the flag-preserving shifts in the even
+  # path. Only the table is indexed, always by the normalized word.
+  # Each of the 64 sets contains two (key, inverse) pairs, 32 bytes
+  # in total. Compare all 64 bits of the key on both probes.
   # Load both key/inverse pairs before branching. A first-slot hit
   # already has the inverse in x21. On a miss, x22 is free for the
   # new seed while x1 and x21 still hold the pair to demote.
@@ -3861,14 +3866,13 @@ on arm64
   # stored and the high divisor word is dead. Reuse x12 for the
   # next high product while the previous borrow chain finishes, and
   # x20 for the low product with x13. UMULH preserves the carry flag.
-  # Keep the caller's four saved registers independent. On Apple
-  # silicon a paired spill can delay both reloads for one late input.
-  fn __bdiv_exact_eight(q, a, b, tls, low) (i64 i64 i64 i64 i64) i64
+  fn __bdiv_exact_eight(q, a, b, tls, low, table) (i64 i64 i64 i64 i64 i64) i64
     asm <<~ASM
-      str x19, [sp, #-32]!
-      str x20, [sp, #8]
-      str x21, [sp, #16]
-      str x22, [sp, #24]
+      stp x19, x20, [sp, #-32]!
+      stp x21, x22, [sp, #16]
+      add x3, x3, #32
+      cmp x5, #0
+      csel x3, x3, x5, eq
       ldp x12, x5, [x1, #16]
       ldr x13, [x2, #24]
       ldp x6, x7, [x1, #32]
@@ -3879,8 +3883,12 @@ on arm64
       ldp x19, x20, [x2, #64]
       tbz x4, #0, 2f
     1:
-      ldp x1, x21, [x3, #32]
-      ldp x2, x22, [x3, #48]
+      b.eq 3f
+      and x1, x4, #2016
+      add x3, x3, x1
+    3:
+      ldp x1, x21, [x3]
+      ldp x2, x22, [x3, #16]
       cmp x1, x4
       b.eq 4f
       cmp x2, x4
@@ -4012,15 +4020,13 @@ on arm64
       mul x11, x11, x21
       stp x10, x11, [x0, #64]
       mov x0, x11
-      ldr x22, [sp, #24]
-      ldr x21, [sp, #16]
-      ldr x20, [sp, #8]
-      ldr x19, [sp], #32
+      ldp x21, x22, [sp, #16]
+      ldp x19, x20, [sp], #32
       ret
     7:
       add x22, x4, x4, lsl #1
       eor x22, x22, #2
-      stp x1, x21, [x3, #48]
+      stp x1, x21, [x3, #16]
       mov x21, #1
       msub x2, x4, x22, x21
       madd x1, x22, x2, x22
@@ -4030,7 +4036,7 @@ on arm64
       madd x1, x1, x2, x1
       mul x2, x2, x2
       madd x21, x1, x2, x1
-      stp x4, x21, [x3, #32]
+      stp x4, x21, [x3]
       b 4b
     2:
       rbit x2, x4
@@ -9585,11 +9591,28 @@ fn __bdiv_exact_solve3(aa, bb, low) (i64 i64 i64) i64
   return __bdiv_exact_finish(q, 3, qh)
 
 on arm64
+  # Keep the two inline entries until a second distinct key has
+  # displaced the first. A thread dividing repeatedly by one value
+  # needs neither the wider pool nor a separate table. Zero is an
+  # empty key because normalization always produces an odd word.
+  fn __bdiv_inverse_table(tls) (i64) i64
+    Tungsten.alwaysinline!
+    pool = raw_load_u64(tls, 0)
+    if pool != 0
+      table = raw_load_u64(pool, 0)
+      if table != 0
+        return table
+    if raw_load_u64(tls, 48) == 0
+      return 0
+    # 64 sets of 32 bytes, indexed with the mask 2016 in __bdiv_exact_eight.
+    __bi_init_storage(__bi_pool_from_cache(tls), 2048)
+
   fn __bdiv_exact_solve8(a, b, low) (i64 i64 i64) i64
     Tungsten.alwaysinline!
     tls = __bi_tls_slot(0)
     out = __bi_alloc_exact_from_tls(tls, 8)
-    top = __bdiv_exact_eight(out ## i64, a, b, tls ## i64, low)
+    table = __bdiv_inverse_table(tls)
+    top = __bdiv_exact_eight(out ## i64, a, b, tls ## i64, low, table ## i64)
     return __bdiv_exact_finish(out, 8, top)
 
 on !arm64

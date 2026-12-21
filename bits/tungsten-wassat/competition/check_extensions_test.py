@@ -44,6 +44,11 @@ class ForwardCheckerTest(unittest.TestCase):
         self.assertEqual(r.returncode == 0, valid, r)
         self.assertEqual("s VERIFIED UNSAT" in r.stdout, valid, r)
 
+    def test_large_keeps_the_same_rup_and_rat_checks(self):
+        self.guarded("9 -3 0\n-9 3 0\n", True, "--large")
+        self.guarded("9 -3 0\n-9 4 0\n", False, "--large")
+        self.guarded("3 0\n", False, "--large")
+
     def test_guard_changes_restore_the_root(self):
         self.guarded("3 4 0\n-3 -4 0\n", True)
         self.guarded("3 4 0\n4 0\n", False)
@@ -106,6 +111,30 @@ class ForwardCheckerTest(unittest.TestCase):
             r = subprocess.run([self.binary, cnf, proof], capture_output=True, text=True, timeout=10)
             self.assertEqual(r.returncode == 0, bool(second), r)
             self.assertEqual("s VERIFIED UNSAT" in r.stdout, bool(second), r)
+
+    def test_subtree_ends_at_a_proved_unit_and_allows_only_fresh_pivots(self):
+        cnf = self.directory / "input.cnf"
+        proof = self.directory / "proof.drat"
+        cnf.write_text("p cnf 2 4\n1 2 0\n-1 2 0\n1 -2 0\n-1 -2 0\n")
+        for unit, valid in (("3 0\n", True), ("", False)):
+            proof.write_text("-3 1 0\n3 -1 0\nc wassat subtree\n" + unit + "4 0\n0\n")
+            r = subprocess.run([self.binary, cnf, proof], capture_output=True, text=True, timeout=10)
+            self.assertEqual(r.returncode == 0, valid, r)
+        # A discarded opposite occurrence must prevent a later RAT
+        # introduction on the same variable.
+        cnf.write_text("p cnf 2 1\n1 0\n")
+        proof.write_text("3 1 0\nc wassat subtree\n-3 1 0\n1 0\n3 0\n0\n")
+        r = subprocess.run([self.binary, cnf, proof], capture_output=True, text=True, timeout=10)
+        self.assertIn("unproved clause 3", r.stderr, r)
+
+    def test_projection_comment_cannot_introduce_a_premise(self):
+        cnf = self.directory / "input.cnf"
+        proof = self.directory / "proof.drat"
+        for second in ("1 -2 0\n", ""):
+            cnf.write_text(f"p cnf 2 {3 + bool(second)}\n1 2 0\n-1 2 0\n-1 -2 0\n" + second)
+            proof.write_text("c wassat projection\n1 0\n0\n")
+            r = subprocess.run([self.binary, cnf, proof], capture_output=True, text=True, timeout=10)
+            self.assertEqual(r.returncode == 0, bool(second), r)
 
     def test_tree_keeps_mixed_definitions_but_checks_each_branch(self):
         cnf = self.directory / "input.cnf"

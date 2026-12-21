@@ -84,6 +84,7 @@ use gate_cases
 use mixed_trace
 use sum_trace
 use trace_cone
+use fold_drat
 use trace_prefix
 use trace_drat
 use float_words
@@ -146,6 +147,8 @@ use matching_parity
 use adder_conservation
 use adder_drat
 use product_drat
+use chart_drat
+use synthesis_drat
 use sum_drat
 use knight_tour
 use path_cover
@@ -163,6 +166,7 @@ use naked_sudoku/drat
 use selector_latin_drat
 use ramsey_regular_drat
 use ramsey_sort_drat
+use ramsey_sparse_drat
 use resource_drat
 use signed_hall_drat
 use slot_drat
@@ -221,6 +225,8 @@ use cover_split
 # Single-invocation DRAT recipes shared by help and argument validation.
 -> wassat_drat_modes
   [
+    ["--synthesis-drat", "prove two-output circuit size bounds in DRAT"],
+    ["--chart-drat", "prove incompatible key charts in DRAT"],
     ["--product-drat", "prove reconstructed multiplier schedules in DRAT"],
     ["--adder-drat", "prove weighted adder conservation in DRAT"],
     ["--aig", "prove AND gate rewrites in DRAT"],
@@ -231,14 +237,15 @@ use cover_split
     ["--branch-drat", "write a propagation tree in DRAT"],
     ["--bva-drat", "prove a bounded variable addition reduction in DRAT"],
     ["--byte-drat", "reprove byte equivalences in DRAT"],
+    ["--fold-drat", "prove ordered circuit folding in DRAT"],
     ["--trace-drat", "prove ordered checks with shared word comparisons in DRAT"],
     ["--cases-drat", "prove a cover of ordered gate cases in DRAT"],
     ["--circuit-drat", "prove exhaustive rejection of small circuit inputs in DRAT"],
-    ["--closure-drat", "prove gate congruence and search its quotient in DRAT"],
+    ["--closure-drat", "prove gate congruence and search its quotient (.gz for gzip)"],
     ["--chain-drat", "prove a monotone formula chain in DRAT"],
     ["--comparisons", "prove guarded comparisons in DRAT"],
     ["--path-drat", "prove unique placement of complete path values in DRAT"],
-    ["--obligation-drat", "prove a cover with conditional requirements in DRAT"],
+    ["--obligation-drat", "prove a cover with conditional requirements (.gz for gzip)"],
     ["--overlap-drat", "prove a saturated cover with overlapping choices in DRAT"],
     ["--cover-drat", "prove a vertex cover bound in DRAT"],
     ["--crossing-drat", "prove an alternating grid crossing in DRAT"],
@@ -259,7 +266,7 @@ use cover_split
     ["--rank-drat", "prove binary matrix rank in DRAT"],
     ["--reach-drat", "prove word reachability bounds in DRAT"],
     ["--rectangle-drat", "prove a rectangle coloring bound in DRAT"],
-    ["--ramsey-drat", "prove a clique obstruction by sorting a neighborhood in DRAT"],
+    ["--ramsey-drat", "prove a clique obstruction by sorting neighborhoods (.gz for gzip)"],
     ["--regular-drat", "prove a regular Ramsey obstruction in DRAT"],
     ["--resolution-drat", "prove a resolution cover over shared chains in DRAT"],
     ["--residue-drat", "prove a modular contradiction in DRAT"],
@@ -614,6 +621,8 @@ use cover_split
   return WassatReachDRAT.new(formula,writer,deadline).prove if mode == "--reach-drat"
   return wassat_transition_drat(formula, writer, deadline) if mode == "--transition-drat"
   return wassat_aig_miter_unsat?(formula, writer) if mode == "--aig"
+  return WassatSynthesisDRAT.new(writer,deadline).prove(formula) if mode == "--synthesis-drat"
+  return WassatChartDRAT.new(writer,deadline).prove(formula) if mode == "--chart-drat"
   return WassatProductDRAT.new(writer,deadline).prove(formula) if mode == "--product-drat"
   if mode == "--adder-drat"
     proof = WassatAdderDRAT.new(writer,formula["nvars"],deadline)
@@ -633,7 +642,6 @@ use cover_split
   return WassatChainDRAT.new(formula, writer, deadline).prove if mode == "--chain-drat"
   return wassat_comparison_split(formula, deadline, i64[6], 2, writer) if mode == "--comparisons"
   return WassatOverlapDRAT.new(formula,writer,deadline).path if mode == "--path-drat"
-  return wassat_obligation_refute(formula,deadline,i64[1],0,writer) if mode == "--obligation-drat"
   return WassatOverlapDRAT.new(formula,writer,deadline).prove if mode == "--overlap-drat"
   return WassatCoverDRAT.new(formula, writer, deadline).prove if mode == "--cover-drat"
   return WassatCrossingDRAT.new(formula, writer, deadline).prove if mode == "--crossing-drat"
@@ -657,7 +665,10 @@ use cover_split
   return WassatResidueDRAT.new(formula, writer, deadline).prove(true) if mode == "--paired-drat"
   return WassatQuotientDRAT.new(formula, writer, deadline).prove if mode == "--quotient-drat"
   return WassatOccupancyDRAT.new(formula, writer, deadline).rectangle if mode == "--rectangle-drat"
-  return WassatRamseySortDRAT.new(formula,writer,deadline).prove if mode == "--ramsey-drat"
+  if mode == "--ramsey-drat"
+    sparse = WassatSparseRamsey.new(formula,writer,deadline)
+    return sparse.prove if sparse.applies
+    return WassatRamseySortDRAT.new(formula,writer,deadline).prove
   return WassatRegularDRAT.new(formula, writer, deadline).prove if mode == "--regular-drat"
   return WassatResidueDRAT.new(formula, writer, deadline).prove(false) if mode == "--residue-drat"
   return WassatResourceDRAT.new(formula, writer, deadline).prove if mode == "--resource-drat"
@@ -684,9 +695,9 @@ use cover_split
   mapping = File.mmap(input)
   begin
     wassat_clear_output(dest, input, kind)
-    # Structural certificates read i64 literals, offsets and explicit
-    # lengths. The compact search layout omits the length array.
-    formula = wassat_parse_cnf_mapped(mapping, false)
+    # Folding also accepts the compact layout with sentinel offsets.
+    # Other certificate readers need i64 literals and explicit lengths.
+    formula = wassat_parse_cnf_mapped(mapping, args[2] == "--fold-drat")
   ensure
     mapping.close
   if kind == "projected DRAT" || kind == "demand tree"
@@ -701,8 +712,16 @@ use cover_split
       limit = 5000000 if args[2] == "--quota-drat"
       limit = 4000000 if args[2] == "--tables-drat"
       limit = 2000000 if args[2] == "--resolution-drat"
+      if args[2] == "--closure-drat" && wassat_long_elimination?(formula["nvars"],formula["flat_ncl"],formula["flat_nlits"])
+        limit = WASSAT_GATE_CLOSURE_MAX_VARS
       if kind == "demand tree"
         closed = wassat_demand_refute(formula, clock_ms()+4900000, i64[16], tmp) == -1
+      elsif args[2] == "--obligation-drat"
+        closed = wassat_obligation_refute(formula,clock_ms()+4900000,i64[3],0,tmp,dest.ends_with?(".gz"))
+      elsif args[2] == "--fold-drat"
+        work = i64[6]
+        wassat_trace_model(formula,clock_ms()+4900000,work,WassatFoldDRAT.new(tmp))
+        closed = work[5] == -1
       elsif args[2] == "--bva-drat"
         closed = wassat_bva_drat(formula, tmp, clock_ms()+4900000)
       elsif args[2] == "--byte-drat"
@@ -722,7 +741,7 @@ use cover_split
         width = 32 if args[2] == "--sum-drat" && width < 32
         # Even a small word circuit can introduce the full start table.
         width = WASSAT_REACH_PROOF_EXTRA if args[2] == "--reach-drat" && width < WASSAT_REACH_PROOF_EXTRA
-        writer = WassatProjectedDRAT.new(tmp, part, width)
+        writer = WassatProjectedDRAT.new(tmp, part, width, (args[2] == "--ramsey-drat" || args[2] == "--closure-drat") && dest.ends_with?(".gz"))
         closed = wassat_projected_proof(args[2], formula, writer, clock_ms()+4900000)
         writer.flush if closed
       unless closed

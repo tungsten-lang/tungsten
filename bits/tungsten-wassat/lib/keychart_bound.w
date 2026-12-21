@@ -107,9 +107,11 @@
     while i < used && grants[i] != grants[key]
       i += 1
     if i == used
+      st[8+used] = key if st.size >= 8+keys
       grants[used] = grants[key]
       used += 1
     key += 1
+  st[7] = primary if st.size >= 8+keys
   st[0] = used
   st[1] = locks
   st[2] = stride
@@ -195,14 +197,7 @@
     i += 1
   true
 
-# Return -1 only after every branch fails. A time cutoff or a feasible
-# relaxation gives no verdict on the original CNF.
--> wassat_chart_search(st, words, grants, inside, supersets, open, denied, domains, left, level, first) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64 i64 i64) i64
-  return 0 if left == 0
-  if (st[4] & 4095) == 0 && clock_ms() >= st[5]
-    st[6] = 1
-    return 0
-  st[4] += 1
+-> wassat_chart_pick(st, grants, domains, left, level, hall) (i64[] i64[] i64[] i64 i64 bool) i64
   base = level*st[0] ## i64
   best = 10000 ## i64
   key = 0 ## i64
@@ -217,7 +212,20 @@
     if score < best
       key = i
       best = score
-  return -1 if popcount(union_bits) < popcount(left)
+  return -1 if hall && popcount(union_bits) < popcount(left)
+  key
+
+# Return -1 only after every branch fails. A time cutoff or a feasible
+# relaxation gives no verdict on the original CNF.
+-> wassat_chart_search(st, words, grants, inside, supersets, open, denied, domains, left, level, first) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64 i64 i64) i64
+  return 0 if left == 0
+  if (st[4] & 4095) == 0 && clock_ms() >= st[5]
+    st[6] = 1
+    return 0
+  st[4] += 1
+  key = wassat_chart_pick(st,grants,domains,left,level,true)
+  return -1 if key < 0
+  base = level*st[0] ## i64
   choices = domains[base+key] ## i64
   choices &= first if level == 0
   left ^= 1 << key
@@ -227,6 +235,20 @@
     if wassat_chart_extend(st,words,grants,inside,supersets,open,denied,domains,left,level,key,index)
       return 0 if wassat_chart_search(st,words,grants,inside,supersets,open,denied,domains,left,level+1,first) == 0
   -1
+
+-> wassat_chart_subsets(st, words, inside, supersets)
+  count = st[3]
+  width = inside.size
+  mask = 0
+  while mask < width
+    i = 0
+    while i < count
+      code = words[i]
+      inside[mask] |= 1 << i if (code & mask) == code
+      supersets[mask] |= 1 << i if (code & mask) == mask
+      i += 1
+    mask += 1
+  0
 
 -> wassat_chart_refute(formula, deadline, st)
   return 0 if formula["flat_lits_bits"] == 32 || clock_ms() >= deadline || st.size < 7
@@ -242,15 +264,7 @@
   width = 1 << st[2]
   inside = i64[width]
   supersets = i64[width]
-  mask = 0
-  while mask < width
-    i = 0
-    while i < count
-      code = words[i]
-      inside[mask] |= 1 << i if (code & mask) == code
-      supersets[mask] |= 1 << i if (code & mask) == mask
-      i += 1
-    mask += 1
+  wassat_chart_subsets(st,words,inside,supersets)
   domains = i64[n*(n+1)]
   i = 0
   while i < n

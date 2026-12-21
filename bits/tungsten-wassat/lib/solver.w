@@ -4441,7 +4441,8 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
   # clauses. Running the usual RUP check on each candidate is essential:
   # even identical interior frames may have different boundary conditions.
   -> enable_shifted_clauses(names,stride)
-    return 0 if stride <= 0 || @shift_queue != nil || @fixed_caps || @query_owner != nil || @proof_mode != WASSAT_PROOF_NONE
+    return 0 if stride <= 0 || @shift_queue != nil || @fixed_caps || @query_owner != nil
+    return 0 unless @proof_mode == WASSAT_PROOF_NONE || @proof_mode == WASSAT_PROOF_DRAT
     self.prepare_drat_rup_import
     @shift_step = wassat_shift_map(names,@nvars,stride)
     @shift_queue = i32[8192]
@@ -5231,6 +5232,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
           rt = @nassump if @nassump > 0 && rt < @nassump
           self.backjump(rt)
           if rt == 0 && @shift_used > 0 && self.check_shifted_clauses < 0
+            self.log_clause([]) if @proof_mode == WASSAT_PROOF_DRAT && !@refuted
             @formula_unsat = true
             return -1
           if rt == 0 && @nassump == 0 && @proof_mode == WASSAT_PROOF_DRAT && @ring != nil && (ccall("__w_arr_load_acq", @ring, 0) > @read_ticket || (@unit_ring != nil && ccall("__w_arr_load_acq", @unit_ring, 0) > @unit_read))

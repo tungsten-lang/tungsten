@@ -120,6 +120,23 @@
 # must be shared by every row. Only clauses used by this relaxation
 # need checking. Extra clauses cannot create a smaller circuit.
 + WassatSynthesis
+  ro :n, :gates, :start, :names, :table
+
+  # The compact proof routes exactly one source per port. The lower
+  # bound itself can just pick any active source.
+  -> exclusive
+    group = 0
+    while group < 2*@gates
+      i = @start[group]
+      while i < @start[group]+@len[group]
+        j = @start[group]
+        while j < i
+          return false if @binary[i*@stride+j] != -1 && @binary[j*@stride+i] != -1
+          j += 1
+        i += 1
+      group += 1
+    true
+
   -> new(nv)
     @stride = nv+1
     @unit = i8[@stride]

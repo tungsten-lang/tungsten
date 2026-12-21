@@ -56,7 +56,11 @@ use preprocess
       @out.clause(rep[v] == @one ? v : 0-v)
 
   -> prove(f)
-    return false if f["flat_ncl"] > 6000000
+    # Large sparse gate networks benefit from the same bounded
+    # elimination as the staged decision run. Prove the gate merges
+    # first so that elimination can start from the smaller quotient.
+    staged = wassat_long_elimination?(@nv,f["flat_ncl"],f["flat_nlits"])
+    return false if !staged && f["flat_ncl"] > 6000000
     reduced = wassat_gate_closure_reduce(f,@deadline,false,false,false,self)
     return false if reduced == nil || reduced["rewritten"] != true || reduced["refuted"]
     core = reduced["formula"]
@@ -73,40 +77,59 @@ use preprocess
       @out.row(row)
     @out.flush
     work = reduced["work"]
-    # Keep a single search arena for the largest quotients. Smaller
+    # Outside staged elimination, keep one arena for large quotients. Smaller
     # parity and multiplexer circuits benefit from elimination first.
     large = core["flat_ncl"] > 2000000
     heavy = !large && work[9]+work[10] > 0
-    if heavy
+    names = nil; size = @nv
+    if staged || heavy
       pre = WassatPreprocess.new(@nv,[],WASSAT_PROOF_DRAT,core)
       pre.enable_flat_proof_output
       pre.force_full_pipeline
-      pre.set_budget(wassat_pre_light_ticks)
-      pre.set_heavy_budget(wassat_pre_heavy_ticks,0)
+      if staged
+        pre.forbid_elimination_growth
+      else
+        pre.set_budget(wassat_pre_light_ticks)
+        pre.set_heavy_budget(wassat_pre_heavy_ticks,0)
       art = pre.run_light_flat(core)
       art = pre.run_heavy if art["status"] == 0
       if art["drat_bpos"] > 0
-        raise "proof write failed" unless wassat_append_bytes_n(@out.path,art["drat_bytes"],art["drat_bpos"])
+        @out.append(art["drat_bytes"],art["drat_bpos"])
       if art["status"] != 0
         pre.release_arenas
         return art["status"] == -1 && art["drat_bpos"] > 0
-      solver = Wassat.new(@nv,[],WASSAT_PROOF_DRAT,0,true)
-      solver.want_kissat_search if (art["config"].kissat_search_pre_mask & 2) != 0
+      if staged && art["fla_bits"] == 32 && art["fsynth"] != true && art["fncl"] > 0
+        names = i32[@nv+1]
+        size = wassat_pack_search(art,@nv,names)
+      solver = Wassat.new(size,[],WASSAT_PROOF_DRAT,0,true)
+      solver.want_kissat_search if staged || (art["config"].kissat_search_pre_mask & 2) != 0
       solver.load_flat(art)
-      solver.enable_shrink; solver.enable_target_stable_only
+      if names != nil
+        stride = wassat_shift_stride(f["flat_lits"],f["flat_offs"],f["flat_lens"],f["flat_ncl"],@nv)
+        solver.enable_shifted_clauses(names,stride)
+      unless staged
+        solver.enable_shrink; solver.enable_target_stable_only
       pre.release_arenas
     else
       solver = Wassat.from_flat(@nv,wassat_raw_artifact(core,@nv),0,WASSAT_PROOF_DRAT)
-    solver.enable_fixed_caps unless large
-    solver.stream_proofs(nil,@out.path)
+    solver.enable_fixed_caps unless large || staged
+    translate = names != nil || @out.compressed
+    solver.stream_proofs(nil,translate ? @out.segment : @out.path)
     begin
       # Use the initial conflict budget of the raw scout before
       # switching to chronological backtracking on large inputs.
-      probe = large
+      probe = large && !staged
       while clock_ms() < @deadline
         solver.enable_chrono unless probe
-        r = solver.solve_budget(probe ? 512 : 100000)
+        r = solver.solve_budget(probe ? 512 : (translate ? 20000 : 100000))
         probe = false
+        if translate
+          solver.flush_proof_sinks
+          solver.close_proof_sinks
+          @out.translate_segment(names,size,0,true)
+          return @out.closed if r["status"] == -1
+          return false if @out.closed
+          raise "cannot reset search segment" unless write_file(@out.segment,"")
         if r["status"] == -1
           solver.flush_proof_sinks
           return true

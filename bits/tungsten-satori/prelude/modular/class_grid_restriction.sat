@@ -1,0 +1,98 @@
+-- Restrict a repeated product grid to one cell per global orbit.
+import modular.class_quadrature_split
+import modular.quadrature_transport
+
+-> amp.selected_weight (k : ℕ) (q : ℕ → ℂ) (Y : ℕ → ℕ → β) (C : ℕ → β → Prop) (p : ℕ) : ℝ :=
+  if C (p/k) (Y (p/k) (p%k)) then complex.re (q (p%k)) else 0
+
++ amp.selected_weight.nonnegative (n k : ℕ) (q : ℕ → ℂ) (Y : ℕ → ℕ → β) (C : ℕ → β → Prop)
+    (pos : ∀ l<k, ∃ r : ℝ, 0<r ∧ q l=complex.of_real r) (p : ℕ) (hp : p<n*k) :
+    0≤amp.selected_weight k q Y C p
+  obtain ⟨r,hr,e⟩ := pos _ (cmat.block_range n k p hp).2
+  unfold amp.selected_weight
+  by_cases hit : C (p/k) (Y (p/k) (p%k))
+  · rw [if_pos hit,e]; simp; linarith
+  rw [if_neg hit]; linarith
+
+-> amp.cell_integral (k : ℕ) (q : ℕ → ℂ) (Y : ℕ → β) (C : β → Prop) (F : β → ℂ) : ℂ :=
+  csum k (fun l => if C (Y l) then complex.mul (q l) (F (Y l)) else complex.zero)
+
++ amp.selected_weight.integral (n k : ℕ) (q : ℕ → ℂ) (Y : ℕ → ℕ → β) (C : ℕ → β → Prop)
+    (pos : ∀ l<k, ∃ r : ℝ, 0<r ∧ q l=complex.of_real r) (F : ℕ → β → ℂ) :
+    csum (n*k) (fun p => complex.mul (complex.of_real (amp.selected_weight k q Y C p)) (F (p/k) (Y (p/k) (p%k))))=
+    csum n (fun i => amp.cell_integral k q (Y i) (C i) (F i))
+  rw [ctp.csum_flat]; apply csum.congr; intro i hi
+  unfold amp.cell_integral; apply csum.congr; intro l hl
+  have a := galg.flat_coord k i l hl
+  unfold amp.selected_weight; rw [a.1,a.2]
+  by_cases hit : C i (Y i l)
+  · obtain ⟨r,hr,e⟩ := pos l hl
+    rw [if_pos hit,if_pos hit,e]; simp
+  rw [if_neg hit,if_neg hit,complex.of_real_zero,complex.mul_zero_l]
+
+-- Prefer a representative already inside the prescribed local cell.
+-> amp.prefer (C : ℕ → β → Prop) (S : (ℕ × β) → Prop) : ℕ × β :=
+  if ∃ z, S z ∧ C (fst z) (snd z) then choice (fun z => S z ∧ C (fst z) (snd z)) else choice S
+
++ amp.prefer.spec (C : ℕ → β → Prop) (S : (ℕ × β) → Prop) (h : ∃ z, S z) : S (amp.prefer C S)
+  unfold amp.prefer; by_cases p : ∃ z, S z ∧ C (fst z) (snd z)
+  · rw [if_pos p]; exact (choice.spec _ p).1
+  rw [if_neg p]; exact choice.spec _ h
+
++ amp.prefer.cell (C : ℕ → β → Prop) (S : (ℕ × β) → Prop) (h : ∃ z, S z ∧ C (fst z) (snd z)) :
+    C (fst (amp.prefer C S)) (snd (amp.prefer C S))
+  unfold amp.prefer; rw [if_pos h]; exact (choice.spec _ h).2
+
++ amp.prefer.subset (n : ℕ) (D U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (sub : cspa.sub D U one mul inv)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (P : ℕ → ℕ → α → Prop) (C : ℕ → β → Prop) (i : ℕ) (hi : i<n)
+    (inc : ∀ u, U u → P i i u)
+    (p : (β → Prop) → β) (choose : ∀ S, (∃ y, S y) → S (p S))
+    (eq : C i=amp.cell U one pull p) (y : β)
+    (hit : amp.class_cell n D P pull (amp.prefer C) i y) : C i y
+  have law : ∀ a b, U a → U b → ∀ z, pull (mul a b) z=pull b (pull a z)
+    intro a b ha hb; exact act _ _ (sub.le _ ha) (sub.le _ hb)
+  have free : ∀ a b, U a → U b → pull a y=pull b y → a=b
+    intro a b ha hb; exact hit.2 _ _ (sub.le _ ha) (sub.le _ hb)
+  obtain ⟨a,ha,hc,uniq⟩ := amp.cell.cover U one mul inv (cspa.sub.group _ _ _ _ _ g sub) pull law p choose y free
+  have h : ∃ z, amp.class_orbit n P pull i y z ∧ C (fst z) (snd z)
+    refine ⟨(i,pull a y),⟨hi,a,inc _ ha,by rfl⟩,?_⟩
+    rw [←eq] at hc; exact hc
+  have e := amp.prefer.cell C _ h; rw [hit.1] at e; exact e
+
++ amp.select.fixed (U : α → Prop) (pull : α → β → β) (C : β → Prop) (F : β → ℂ)
+    (fixed : ∀ u, U u → ∀ y, F (pull u y)=F y)
+    (x : β) (sum : cfam_sum U (fun a => amp.indicator C (pull a x)) complex.one) :
+    F (amp.select U pull C x)=F x
+  have h := choice.spec (fun a => U a ∧ C (pull a x)) (amp.indicator.hits U pull C x sum)
+  unfold amp.select; exact fixed _ h.1 x
+
+-- Summing differences of the two restricted quadratures recovers the
+-- full comparison, even if no individual integral has a known limit.
+-> amp.chart_balance (n : ℕ) (P : ℕ → ℕ → α → Prop) (pull : α → β → β) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (q : ℕ → ℕ → ℂ) (Y : ℕ → ℕ → ℕ → β)
+    (i : ℕ) (F : β → ℂ) (L : ℕ → β → ℂ) : Prop :=
+  ∀ j<n, ctends_to (fun t => complex.sub
+    (amp.chart_slice P pull C i j (k t) (Y i t) (q t) F)
+    (amp.cell_integral (k t) (q t) (Y j t) (C j) (L j))) complex.zero
+
++ amp.chart_balance.total (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ((ℕ × β) → Prop) → ℕ × β) (choose : ∀ S, (∃ y, S y) → S (pick S))
+    (k : ℕ → ℕ) (q : ℕ → ℕ → ℂ) (X : ℕ → ℕ → β) (Y : ℕ → ℕ → ℕ → β)
+    (i : ℕ) (hi : i<n) (F : β → ℂ) (L : ℕ → β → ℂ)
+    (free : ∀ t, ∀ l<k t, ∀ a b, D a → D b → pull a (Y i t l)=pull b (Y i t l) → a=b)
+    (move : ∀ t, ∀ l<k t, F (Y i t l)=F (X t l))
+    (cmp : amp.chart_balance n P pull (amp.class_cell n D P pull pick) k q Y i F L) :
+    ctends_to (fun t => complex.sub (csum (k t) (fun l => complex.mul (q t l) (F (X t l))))
+      (csum n (fun j => amp.cell_integral (k t) (q t) (Y j t) (amp.class_cell n D P pull pick j) (L j)))) complex.zero
+  have lim := ctends_to.csum_difference n
+    (fun t j => amp.chart_slice P pull (amp.class_cell n D P pull pick) i j (k t) (Y i t) (q t) F)
+    (fun t j => amp.cell_integral (k t) (q t) (Y j t) (amp.class_cell n D P pull pick j) (L j)) cmp
+  intro ε ep
+  obtain ⟨N,tail⟩ := lim ε ep
+  use N; intro t ht
+  rw [amp.class_cell.split n D one mul inv g P h pull act pick choose i (k t) hi (X t) (Y i t) (q t) F (free t) (move t)]
+  exact tail t ht

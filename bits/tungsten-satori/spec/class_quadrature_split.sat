@@ -1,0 +1,5 @@
+import modular.class_quadrature_split
+
+#axioms galg.pi_tensor.positive
+#axioms amp.class_cell.split
+#axioms ctends_to.csum_difference

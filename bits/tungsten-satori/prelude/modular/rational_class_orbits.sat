@@ -1,0 +1,81 @@
+-- The full lattice relation, forgetting residue labels. A single
+-- orbit can meet several classes, even at the same real point.
+import modular.unfold_period_product
+
+prop_structure amp.atlas (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (P : ℕ → ℕ → α → Prop) :=
+  carrier : ∀ i<n, ∀ j<n, ∀ a, P i j a → D a
+  id : ∀ i<n, P i i one
+  inverse : ∀ i<n, ∀ j<n, ∀ a, P i j a → P j i (inv a)
+  compose : ∀ i<n, ∀ j<n, ∀ k<n, ∀ a b, P i j a → P j k b → P i k (mul a b)
+
++ amp.full_fiber.atlas (D Γ K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (q : cspa.sub D Γ one mul inv) (k : cspa.sub D K one mul inv)
+    (n : ℕ) (Y : ℕ → α) (reps : ∀ i<n, D (Y i)) :
+    amp.atlas n Γ one mul inv (fun i j => amp.full_fiber Γ K mul inv (Y i) (Y j))
+  refine ⟨?_,?_,?_,?_⟩
+  · intro i hi j hj a ha; exact ha.1
+  · intro i hi; unfold amp.full_fiber; have d := reps i hi
+    rw [g.mul_one _ (g.inv_in _ d),g.inv_mul _ d]; exact ⟨q.one_in,k.one_in⟩
+  · intro i hi j hj a ha
+    refine ⟨q.inv_in _ ha.1,?_⟩
+    have e := amp.relative.inverse D one mul inv g Y i j (reps _ hi) (reps _ hj) a (q.le _ ha.1)
+    unfold amp.relative at e; rw [e]; exact k.inv_in _ ha.2
+  intro i hi j hj l hl a b ha hb
+  refine ⟨q.mul_in _ _ ha.1 hb.1,?_⟩
+  have e := amp.relative.product D one mul inv g Y i j l (reps _ hi) (reps _ hj) (reps _ hl) a b (q.le _ ha.1) (q.le _ hb.1)
+  unfold amp.relative at e; rw [e]; exact k.mul_in _ _ ha.2 hb.2
+
+-> amp.class_orbit (n : ℕ) (P : ℕ → ℕ → α → Prop) (pull : α → β → β) (i : ℕ) (y : β) (z : ℕ × β) : Prop :=
+  fst z<n ∧ ∃ a, P i (fst z) a ∧ pull a y=snd z
+
++ amp.class_orbit.translate (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (i j : ℕ) (hi : i<n) (hj : j<n) (a : α) (ha : P i j a) (y : β) :
+    amp.class_orbit n P pull j (pull a y)=amp.class_orbit n P pull i y
+  have da := h.carrier _ hi _ hj _ ha
+  funext z; unfold amp.class_orbit; constructor
+  · intro p; obtain ⟨hz,b,hb,e⟩ := p
+    have db := h.carrier _ hj _ hz _ hb
+    exact ⟨hz,mul a b,h.compose _ hi _ hj _ hz _ _ ha hb,by rw [act _ _ da db,e]⟩
+  intro p; obtain ⟨hz,b,hb,e⟩ := p
+  have db := h.carrier _ hi _ hz _ hb
+  have d := h.compose _ hj _ hi _ hz _ _ (h.inverse _ hi _ hj _ ha) hb
+  refine ⟨hz,mul (inv a) b,d,?_⟩
+  rw [←act _ _ da (h.carrier _ hj _ hz _ d),←g.assoc _ _ _ da (g.inv_in _ da) db,g.mul_inv _ da,g.one_mul _ db,e]
+
+-> amp.class_cell (n : ℕ) (D : α → Prop) (P : ℕ → ℕ → α → Prop)
+    (pull : α → β → β) (pick : ((ℕ × β) → Prop) → ℕ × β) (j : ℕ) (y : β) : Prop :=
+  pick (amp.class_orbit n P pull j y)=(j,y) ∧ ∀ a b, D a → D b → pull a y=pull b y → a=b
+
++ amp.free.translate (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (a : α) (da : D a) (y : β) (free : ∀ b c, D b → D c → pull b y=pull c y → b=c) :
+    ∀ b c, D b → D c → pull b (pull a y)=pull c (pull a y) → b=c
+  intro b c db dc eq
+  rw [←act a b da db,←act a c da dc] at eq
+  exact cspa.cancel_left _ _ _ _ g a b c da db dc (free _ _ (g.mul_in _ _ da db) (g.mul_in _ _ da dc) eq)
+
++ amp.class_cell.cover (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ((ℕ × β) → Prop) → ℕ × β) (choose : ∀ S, (∃ y, S y) → S (pick S))
+    (i : ℕ) (hi : i<n) (y : β) (free : ∀ a b, D a → D b → pull a y=pull b y → a=b) :
+    ∃ j<n, ∃ a, P i j a ∧ amp.class_cell n D P pull pick j (pull a y) ∧
+      ∀ l<n, ∀ b, P i l b → amp.class_cell n D P pull pick l (pull b y) → l=j ∧ b=a
+  set z := pick (amp.class_orbit n P pull i y) with hz
+  have hit : amp.class_orbit n P pull i y z
+    rw [hz]; apply choose; exact ⟨(i,pull one y),hi,one,h.id i hi,by rfl⟩
+  obtain ⟨hj,a,ha,eq⟩ := hit
+  have da := h.carrier _ hi _ hj _ ha
+  refine ⟨fst z,hj,a,ha,?_,?_⟩
+  · refine ⟨?_,amp.free.translate D one mul inv g pull act a da y free⟩
+    rw [amp.class_orbit.translate n D one mul inv g P h pull act i _ hi hj a ha y,←hz,eq]
+    cases z with j u; rfl
+  intro l hl b hb cell
+  have e := cell.1
+  rw [amp.class_orbit.translate n D one mul inv g P h pull act i l hi hl b hb y,←hz] at e
+  have first : l=fst z := by rw [e]; rfl
+  have second : pull b y=snd z := by rw [e]; rfl
+  exact ⟨first,free b a (h.carrier _ hi _ hl b hb) da (by rw [second,eq])⟩

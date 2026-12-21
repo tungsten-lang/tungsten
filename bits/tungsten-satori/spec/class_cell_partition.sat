@@ -1,0 +1,4 @@
+import modular.class_cell_partition
+
+#axioms cfam_sum.eq_total
+#axioms amp.class_cell.partition

@@ -1163,6 +1163,28 @@ use ./par
     commit_dst64(consumer.dst, rd)
     true
 
+  # Variable shifts use just the low five or six bits of their
+  # count. In those bits, (width - 1) - n is ~n and width - n is -n.
+  # Only fold when every use is a shift count in this block.
+  -> try_reverse_shift_count?(ins, insts, ii)
+    width = ins.ty == LLTY_I32 ? 32 : 64
+    if (ins.v0 != width - 1 && ins.v0 != width) || ins.k1 != LLOP_VAL || @fn_ir.val_uses == nil
+      return false
+    left = @fn_ir.val_uses[ins.dst]
+    i = ii
+    while i < insts.size() && i < ii + 32
+      user = insts[i]
+      if user.k1 == LLOP_VAL && user.v1 == ins.dst && user.ty == ins.ty && (user.op == :shl || user.op == :lshr || user.op == :ashr)
+        left -= 1
+        if left == 0
+          rn = reg_op_raw(R_X9, ins.k1, ins.v1)
+          rd = dst_reg64(ins.dst)
+          ins.v0 == width ? @a.neg_w(rd, rn) : @a.mvn_w(rd, rn)
+          commit_dst64(ins.dst, rd)
+          return true
+      i += 1
+    false
+
   # ADD/SUB and CMP can use a 12-bit immediate optionally shifted by
   # twelve. CMN computes the same flags as subtraction of a small
   # negative literal, including carry (the zero case always uses CMP).
@@ -1817,6 +1839,14 @@ use ./par
       @a.cmp_r(r0, reg_op64(R_X10, cmp.k1, cmp.v1))
     emit_conditional_edge(hdr, br, lla64_icmp_cc(cmp.pred))
     true
+
+  # A single-use comparison against zero can branch directly on its
+  # input register, including X0 immediately after a scalar call.
+  -> zero_branch?(cmp, br)
+    return false if cmp.op != :icmp || (cmp.ty != LLTY_I64 && cmp.ty != LLTY_PTR)
+    return false if cmp.k1 != LLOP_IMM || cmp.v1 != 0 || (cmp.pred != :eq && cmp.pred != :ne)
+    return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst
+    @fn_ir.val_uses != nil && @fn_ir.val_uses[cmp.dst] == 1
 
   # Keep copies for the fallthrough edge directly after the conditional
   # branch. The branch must skip them, and other predecessors must land
@@ -3482,6 +3512,8 @@ use ./par
           store_val128(ins.dst, R_X13, R_X14)
         elsif @do_peephole && ty == LLTY_I64 && op == :add && ins.k1 == LLOP_IMM && ins.v1 == 1 && try_inc_select?(ins, insts, ii, flag_idx == ii)
           ii += 2
+        elsif @do_peephole && op == :sub && ins.k0 == LLOP_IMM && (ty == LLTY_I64 || ty == LLTY_I32) && try_reverse_shift_count?(ins, insts, ii)
+          next
         elsif @do_peephole && (ty == LLTY_I32 || ty == LLTY_I64 || ty == LLTY_PTR) && (op == :add || op == :sub) && (ins.k1 == LLOP_IMM || ins.k0 == LLOP_IMM) && try_arithmetic_imm?(ins)
           next
         elsif @do_peephole && (ty == LLTY_I32 || ty == LLTY_I64) && ins.k1 == LLOP_IMM && (op == :sdiv || op == :srem || op == :udiv || op == :urem) && try_pow2_div?(ins)
@@ -3707,8 +3739,7 @@ use ./par
             a.cmp_i(R_X9, 0); a.cset(R_X9, CC_NE)
           store_val64(ins.dst, R_X9)
         else
-          # Fast 1-instruction `cbz`/`cbnz` fusion for `icmp eq/ne i64/ptr %x, 0` + `cond_br`!
-          if @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && ins.v1 == 0 && (ins.pred == :eq || ins.pred == :ne) && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1 && insts[ii].op == :cond_br && insts[ii].k0 == LLOP_VAL && insts[ii].v0 == ins.dst
+          if @do_peephole && ii < n && zero_branch?(ins, insts[ii])
             r0 = reg_op64(R_X9, ins.k0, ins.v0, ty)
             cbr = insts[ii]
             ii += 1
@@ -4527,6 +4558,11 @@ use ./par
           if ins.dst >= 0 && ins.ty != LLTY_VOID
             forwarded = @do_peephole && ii < n && forward_scalar?(ins, insts[ii])
             next if forwarded
+            if @do_peephole && ii + 2 == n && zero_branch?(insts[ii], insts[ii + 1])
+              cmp = insts[ii]
+              if cmp.ty == ins.ty && cmp.k0 == LLOP_VAL && cmp.v0 == ins.dst && @fn_ir.val_uses[ins.dst] == 1
+                emit_conditional_edge(bid, insts[ii + 1], lla64_icmp_cc(cmp.pred), R_X0)
+                return nil
             if ins.ty == LLTY_I128
               store_val128(ins.dst, R_X0, R_X1)
             elsif ins.ty == LLTY_HFA2D

@@ -1305,9 +1305,9 @@ WASSAT_AIG_NO_NODE = 400001
     ci += 1
 
   n = m_cnt[nv] - 1
-  # The eight-word bound belongs to weak-order enumeration below.
-  # DRAT projection needs only the decoded plan and the final OR.
-  return 0 if n < 3 || n > 15 || (plan.size == 0 && n > 8)
+  # Weak-order enumeration covers n <= 8; larger widths (9..15) use the exact
+  # 0-1 threshold projection b(w) = [word w > T] (same theorem as order_drat.w).
+  return 0 if n < 3 || n > 15
   or_start = nv - n
   k = m_cnt[or_start] - 1
   return 0 if k < 3 || k > 16 || (1 << k) < n
@@ -1740,6 +1740,17 @@ WASSAT_AIG_NO_NODE = 400001
       p += 5; i += 1
     return 1
 
+  # For n > 8 (9..15), project every word w to the single Boolean bit [w > T]
+  # for a threshold T equal to the smaller word at a differing output pair.
+  # Copies, muxes, unsigned comparators, and original scalar clauses are exact
+  # or sound relaxations under every threshold T, so UNSAT proves equivalence
+  # of the full k-bit miter without enumerating F(n) weak orderings.
+  if n > 8
+    return wassat_word_sort_threshold_unsat(
+      fla, fcs, fcl, nv, n, n_words, n_ops,
+      op_type, op_dst, op_a, op_b, op_c, out_wa, out_wb, m_cls, m_off, m_cnt
+    )
+
   # Generate all canonical weak orderings (Ordered Bell Number F(n) <= 545,835)
   max_batches = 8600
   batches_w0 = i64[max_batches * n]
@@ -1775,6 +1786,89 @@ WASSAT_AIG_NO_NODE = 400001
     z = handles[wi].join
     wi += 1
   any_sat[0] == 0 ? 1 : 0
+
+-> wassat_word_sort_threshold_unsat(fla, fcs, fcl, nv, n, n_words, n_ops,
+                                    op_type, op_dst, op_a, op_b, op_c,
+                                    out_wa, out_wb, m_cls, m_off, m_cnt) (i64[] i64[] i64[] i64 i64 i64 i64 i8[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[]) i64
+  smap = i32[nv + 1]
+  next_v = n_words
+  oi = 0
+  while oi < n_ops
+    tp = op_type[oi]
+    if tp >= 3
+      next_v += 1
+      smap[op_dst[oi]] = next_v
+    oi += 1
+  diff_base = next_v + 1
+  total_vars = next_v + n
+  rows = []
+  oi = 0
+  while oi < n_ops
+    tp = op_type[oi]
+    dst = op_dst[oi]
+    a = op_a[oi]
+    if tp == 1
+      x = dst + 1
+      y = a + 1
+      rows.push([0 - x, y])
+      rows.push([x, 0 - y])
+    elsif tp == 2
+      g = smap[a]
+      return 0 if g == 0
+      x = dst + 1
+      yb = op_b[oi] + 1
+      yc = op_c[oi] + 1
+      rows.push([g, 0 - x, yb])
+      rows.push([g, x, 0 - yb])
+      rows.push([0 - g, 0 - x, yc])
+      rows.push([0 - g, x, 0 - yc])
+    elsif tp == 3
+      sv = smap[dst]
+      return 0 if sv == 0
+      xa = a + 1
+      xb = op_b[oi] + 1
+      rows.push([0 - xa, xb, sv])
+      rows.push([xa, 0 - xb, 0 - sv])
+    else
+      c_st = m_off[dst]
+      c_cnt = m_cnt[dst]
+      p = 0
+      while p < c_cnt
+        ci = m_cls[c_st + p]
+        st = fcs[ci]
+        len = fcl[ci]
+        row = []
+        j = 0
+        while j < len
+          lit = fla[st + j]
+          av = lit < 0 ? 0 - lit : lit
+          mv = smap[av]
+          return 0 if mv == 0
+          row.push(lit < 0 ? 0 - mv : mv)
+          j += 1
+        rows.push(row)
+        p += 1
+    oi += 1
+  groups = []
+  i = 0
+  while i < n
+    d = diff_base + i
+    xa = out_wa[i] + 1
+    xb = out_wb[i] + 1
+    rows.push([0 - d, xa, xb])
+    rows.push([0 - d, 0 - xa, 0 - xb])
+    groups.push(d)
+    i += 1
+  rows.push(groups)
+  solver = Wassat.new(total_vars, rows, WASSAT_PROOF_NONE)
+  closed = false
+  begin
+    solver.disable_walk
+    r = solver.solve_assuming_budget([], 500000)
+    closed = r["status"] == -1
+  ensure
+    z = solver.release_arenas
+  closed ? 1 : 0
 
 -> wassat_word_sort_miter_unsat?(formula)
   nv = formula["nvars"]

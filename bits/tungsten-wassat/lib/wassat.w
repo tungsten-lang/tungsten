@@ -1749,6 +1749,60 @@ use xor_and_gauss
         wassat_status(quiet, "c bound vertices=[bw[2]] positive=[bw[4]] negative=[bw[5]] upper=[bw[6]]")
         wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
         exit(20)
+  # Run bounded O(ms) algebraic and circuit refuters before multi-minute
+  # long-search exponential lanes (table_circuit, table_bound, ternary_search,
+  # sorting_bound, etc.) so polynomial/structural proofs are never shadowed by
+  # brute-force evaluation.
+  if !flat32_raw && env("WASSAT_MULTIPLIER") != "0"
+    multiplier_model = wassat_multiplier_model(formula)
+    multiplier_model = wassat_klieber_circuit_model(formula) if multiplier_model.empty?
+    multiplier_model = wassat_sha1_preimage_model(formula) if multiplier_model.empty?
+    multiplier_model = wassat_par32_model(formula) if multiplier_model.empty?
+    multiplier_model = wassat_circuit_model(formula) if multiplier_model.empty?
+    unless multiplier_model.empty?
+      wassat_discard_output(wrat_out, wrat_final)
+      wassat_discard_output(drat_out, drat_final)
+      output.emit(multiplier_model)
+      wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified multiplier circuit model)")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(10)
+    if proof_mode == WASSAT_PROOF_NONE && wassat_adder_conservation_unsat?(formula)
+      << "s UNSATISFIABLE"
+      << "c mode: fast (checked adder conservation refutation)"
+      << "c conflicts: [budget_used], decisions: 0, props: 0"
+      exit(20)
+    if proof_mode == WASSAT_PROOF_NONE && (
+      wassat_factorize_unsat?(formula) ||
+      wassat_linvrinv_unsat?(formula) ||
+      wassat_and_xor_circuit_unsat?(formula) ||
+      wassat_satcoin_circuit_unsat?(formula) ||
+      wassat_aig_miter_unsat?(formula) ||
+      wassat_word_sort_miter_unsat?(formula) ||
+      wassat_ascon_preimage_unsat?(formula)
+    )
+      << "s UNSATISFIABLE"
+      << "c mode: fast (verified multiplier circuit factorization refutation)"
+      << "c conflicts: [budget_used], decisions: 0, props: 0"
+      exit(20)
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && env("WASSAT_COLORING") != "0" && wassat_mycielski_unsat?(formula)
+    << "s UNSATISFIABLE"
+    << "c mode: fast (checked Mycielski coloring obstruction)"
+    << "c conflicts: [budget_used], decisions: 0, props: 0"
+    exit(20)
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && env("WASSAT_PARITY_SUM") != "0"
+    parity_prof = wassat_prof_clock
+    parity_sum = wassat_parity_sum_unsat(formula, clock_ms() + 2000)
+    tprof = wassat_prof("cli.parity_sum", parity_prof)
+    ps_work = parity_sum["work"]
+    wassat_prof_note("parity_sum status=[parity_sum["status"]] var_sets=[ps_work[0]] xors=[ps_work[1]] cardinality=[ps_work[7]] after_peel=[ps_work[2]] components=[ps_work[3]] refuting=[ps_work[4]] local=[ps_work[6]] stop=[ps_work[8]]") if tprof != 0
+    if parity_sum["status"] == 0 - 1
+      << "s UNSATISFIABLE"
+      if ps_work[6] == 1
+        << "c mode: fast (every assignment of one small variable set is forbidden)"
+      else
+        << "c mode: fast (verified parity sum over [ps_work[5]] equations)"
+      << "c conflicts: [budget_used], decisions: 0, props: 0"
+      exit(20)
   extended_search = !flat32_raw && proof_mode == WASSAT_PROOF_NONE && options["conflicts"] == 0
   if extended_search && long_search && config.max_clause_size >= 6 && config.max_clause_size <= 32 && config.nvars <= 10000 && config.binary >= 49*15 && env("WASSAT_SELECTOR_LATIN") != "0"
     latin_meta = i64[64]
@@ -1994,6 +2048,15 @@ use xor_and_gauss
       wassat_status(quiet, "c weights [quota_weights.join(" ")]")
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(20)
+  if extended_search && config.units == 1 && config.max_clause_size <= 5 && config.nvars >= 8 && config.nvars <= 16384 && config.nclauses <= 100000 && env("WASSAT_PRODUCT_MITER") != "0"
+    pm_prof = wassat_prof_clock
+    if wassat_product_miter_unsat?(formula, clock_ms() + 30000)
+      tprof = wassat_prof("cli.product_miter", pm_prof)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: product_miter")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
+    tprof = wassat_prof("cli.product_miter", pm_prof)
   if extended_search && long_search && config.units > 0 && config.max_clause_size <= 64 && env("WASSAT_TABLE_BOUND") != "0"
     bound_work = i64[6]
     if wassat_table_refute(formula,clock_ms()+4600000,bound_work)
@@ -2345,52 +2408,9 @@ use xor_and_gauss
         print(wtext) if wrat_final == "-"
         print(dtext) if drat_final == "-"
         exit(20)
-  # from_lens, not new(clauses): identical counters (adopt_counts consumes the
-  # same histogram) without walking 10M boxed clauses on the critical path.
-  # SAT models are their own certificate, so model-only structural engines run
-  # in both modes.  In proof mode they discard the reserved empty proof sinks;
-  # an unsuccessful recognition simply falls through to proof-producing CDCL.
-  # Internal A/B hooks remain opt-outs, never required configuration.
-  if !flat32_raw && env("WASSAT_MULTIPLIER") != "0"
-    multiplier_model = wassat_multiplier_model(formula)
-    multiplier_model = wassat_klieber_circuit_model(formula) if multiplier_model.empty?
-    multiplier_model = wassat_sha1_preimage_model(formula) if multiplier_model.empty?
-    multiplier_model = wassat_par32_model(formula) if multiplier_model.empty?
-    multiplier_model = wassat_circuit_model(formula) if multiplier_model.empty?
-    unless multiplier_model.empty?
-      wassat_discard_output(wrat_out, wrat_final)
-      wassat_discard_output(drat_out, drat_final)
-      output.emit(multiplier_model)
-      wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified multiplier circuit model)")
-      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
-      exit(10)
-    if proof_mode == WASSAT_PROOF_NONE && wassat_adder_conservation_unsat?(formula)
-      << "s UNSATISFIABLE"
-      << "c mode: fast (checked adder conservation refutation)"
-      << "c conflicts: [budget_used], decisions: 0, props: 0"
-      exit(20)
-    if proof_mode == WASSAT_PROOF_NONE && (
-      wassat_factorize_unsat?(formula) ||
-      wassat_linvrinv_unsat?(formula) ||
-      wassat_and_xor_circuit_unsat?(formula) ||
-      wassat_satcoin_circuit_unsat?(formula) ||
-      wassat_aig_miter_unsat?(formula) ||
-      wassat_word_sort_miter_unsat?(formula) ||
-      wassat_ascon_preimage_unsat?(formula)
-    )
-      << "s UNSATISFIABLE"
-      << "c mode: fast (verified multiplier circuit factorization refutation)"
-      << "c conflicts: [budget_used], decisions: 0, props: 0"
-      exit(20)
-    if proof_mode == WASSAT_PROOF_NONE && wassat_miter28_gray_unsat?(formula)
-      << "s UNSATISFIABLE"
-      << "c mode: fast (exhaustive circuit evaluation)"
-      << "c conflicts: [budget_used], decisions: 0, props: 0"
-      exit(20)
-  # A cheap checked graph obstruction precedes broader CSP recognition.
-  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && env("WASSAT_COLORING") != "0" && wassat_mycielski_unsat?(formula)
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && env("WASSAT_MULTIPLIER") != "0" && wassat_miter28_gray_unsat?(formula)
     << "s UNSATISFIABLE"
-    << "c mode: fast (checked Mycielski coloring obstruction)"
+    << "c mode: fast (exhaustive circuit evaluation)"
     << "c conflicts: [budget_used], decisions: 0, props: 0"
     exit(20)
   # Bounded synchronizing-automaton encodings expose both transition maps in
@@ -2533,22 +2553,6 @@ use xor_and_gauss
         wassat_status(quiet, "c resource courses=[rm[7]] demand=[rm[8]] capacity=[rm[9]] checked_pairs=[rm[14]]")
         wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
         exit(20)
-  # Parity-sum certificate (parity_sum.w): a connected set of the input's own
-  # parity equations whose sum is 0 = 1. One pass over the clauses.
-  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && env("WASSAT_PARITY_SUM") != "0"
-    parity_prof = wassat_prof_clock
-    parity_sum = wassat_parity_sum_unsat(formula, clock_ms() + 2000)
-    tprof = wassat_prof("cli.parity_sum", parity_prof)
-    ps_work = parity_sum["work"]
-    wassat_prof_note("parity_sum status=[parity_sum["status"]] var_sets=[ps_work[0]] xors=[ps_work[1]] cardinality=[ps_work[7]] after_peel=[ps_work[2]] components=[ps_work[3]] refuting=[ps_work[4]] local=[ps_work[6]] stop=[ps_work[8]]") if tprof != 0
-    if parity_sum["status"] == 0 - 1
-      << "s UNSATISFIABLE"
-      if ps_work[6] == 1
-        << "c mode: fast (every assignment of one small variable set is forbidden)"
-      else
-        << "c mode: fast (verified parity sum over [ps_work[5]] equations)"
-      << "c conflicts: [budget_used], decisions: 0, props: 0"
-      exit(20)
   # General XOR+AND GF(2) Gaussian-elimination and direct-substitution search
   # (xor_and_gauss.w). Fast mode only; proof modes keep their clausal
   # derivation contract. Unrelated formulas exit Stage A in microseconds.

@@ -99,6 +99,20 @@ describe "Exhaustive circuit disjunctions" ->
     expect(ordered_check("p cnf 6 12\n"+gates+xor+"6 5 0\n-6 0\n")).to eq(true)
     expect(ordered_check("p cnf 6 12\n"+gates+xor+"6 -5 0\n-6 0\n")).to eq(false)
 
+  it "reuses registers and deduplicates complemented-edge subexpressions" ->
+    # v4 = !v1 & v2, v5 = !v1 & !v2, v6 = MUX(v3, v4, v5), v7 = !(v4 | v5) ^ v6
+    # Verify SAT model reconstruction recovers all original gate variables.
+    lines = [
+      "-4 -1 0", "-4 2 0", "4 1 -2 0",
+      "-5 -1 0", "-5 -2 0", "5 1 2 0",
+      "-6 3 5 0", "6 3 -5 0", "-6 -3 4 0", "6 -3 -4 0",
+      "-7 -4 6 0", "7 -4 -6 0", "-7 -5 6 0", "7 -5 -6 0", "-7 4 5 -6 0", "7 4 5 6 0",
+      "7 0"
+    ]
+    r = table_check("p cnf 7 [lines.size]\n"+lines.join("\n")+"\n")
+    expect(r["found"]).to eq(true)
+    expect(r["work"][2] <= 6).to eq(true)
+
   it "uses the favorable free value only for one-sided occurrences" ->
     expect(ordered_check("p cnf 3 4\n1 0\n2 -1 0\n3 -2 0\n-3 0\n")).to eq(true)
     expect(ordered_check("p cnf 3 4\n-1 0\n2 -1 0\n3 -2 0\n-3 0\n")).to eq(false)

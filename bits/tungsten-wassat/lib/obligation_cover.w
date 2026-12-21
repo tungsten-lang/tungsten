@@ -186,6 +186,109 @@ use block_csp
     k += 1
   0
 
+# Specialized DFS when every row is already required at the root (required == n).
+# Eliminates `need` array copies/reads and propagates forced unit rows (d == 1)
+# in-place without stack frames or child copies, while visiting the exact same
+# search tree and emitting the exact same proof trace as wassat_obligation_dfs.
+-> wassat_obligation_dfs_all(rows, covers, excludes, avail, done, root_need, words, base, deadline, work, trace) (i64[] i64[] i64[] i64[] i64[] i64[] i64 i64 i64 i64[] i32[]) i64
+  while true
+    work[0] += 1
+    if (work[0] & 8191) == 0
+      return -1 if clock_ms() >= deadline
+      if (work[0] & 67108863) == 0 && env("WASSAT_PROFILE") == "1"
+        wassat_prof_note("obligation_cover nodes=[work[0]]")
+    best = 1025 ## i64
+    pick = -1 ## i64
+    k = 0 ## i64
+    while k < words
+      open_rows = root_need[k] & (-1 ^ done[base + k]) ## i64
+      while open_rows != 0
+        bit = wassat_block_ctz64(open_rows) ## i64
+        open_rows ^= 1 << bit
+        start = (64 * k + bit) * words ## i64
+        j = 0 ## i64
+        d = 0 ## i64
+        while j + 4 <= words
+          d += wassat_block_pop64(rows[start + j] & avail[base + j])
+          d += wassat_block_pop64(rows[start + j + 1] & avail[base + j + 1])
+          d += wassat_block_pop64(rows[start + j + 2] & avail[base + j + 2])
+          d += wassat_block_pop64(rows[start + j + 3] & avail[base + j + 3])
+          j += 4
+        while j < words
+          d += wassat_block_pop64(rows[start + j] & avail[base + j])
+          j += 1
+        return 0 if d == 0
+        if d < best
+          best = d
+          pick = start
+          break if d == 1
+      break if best == 1
+      k += 1
+    return 1 if pick < 0
+    if best == 1
+      # Forced singleton witness: propagate in-place on `base` without recursing.
+      k = 0
+      while k < words
+        m = rows[pick + k] & avail[base + k] ## i64
+        if m != 0
+          bit = wassat_block_ctz64(m)
+          avail[base + k] ^= 1 << bit
+          start = (64 * k + bit) * words
+          j = 0
+          while j + 4 <= words
+            avail[base + j] &= -1 ^ excludes[start + j]
+            avail[base + j + 1] &= -1 ^ excludes[start + j + 1]
+            avail[base + j + 2] &= -1 ^ excludes[start + j + 2]
+            avail[base + j + 3] &= -1 ^ excludes[start + j + 3]
+            done[base + j] |= covers[start + j]
+            done[base + j + 1] |= covers[start + j + 1]
+            done[base + j + 2] |= covers[start + j + 2]
+            done[base + j + 3] |= covers[start + j + 3]
+            j += 4
+          while j < words
+            avail[base + j] &= -1 ^ excludes[start + j]
+            done[base + j] |= covers[start + j]
+            j += 1
+          break
+        k += 1
+      next
+    child = base + words ## i64
+    k = 0
+    while k < words
+      choices = rows[pick + k] & avail[base + k] ## i64
+      while choices != 0
+        bit = wassat_block_ctz64(choices)
+        choices ^= 1 << bit
+        avail[base + k] ^= 1 << bit
+        start = (64 * k + bit) * words
+        j = 0
+        while j + 4 <= words
+          avail[child + j] = avail[base + j] & (-1 ^ excludes[start + j])
+          avail[child + j + 1] = avail[base + j + 1] & (-1 ^ excludes[start + j + 1])
+          avail[child + j + 2] = avail[base + j + 2] & (-1 ^ excludes[start + j + 2])
+          avail[child + j + 3] = avail[base + j + 3] & (-1 ^ excludes[start + j + 3])
+          done[child + j] = done[base + j] | covers[start + j]
+          done[child + j + 1] = done[base + j + 1] | covers[start + j + 1]
+          done[child + j + 2] = done[base + j + 2] | covers[start + j + 2]
+          done[child + j + 3] = done[base + j + 3] | covers[start + j + 3]
+          j += 4
+        while j < words
+          avail[child + j] = avail[base + j] & (-1 ^ excludes[start + j])
+          done[child + j] = done[base + j] | covers[start + j]
+          j += 1
+        best -= 1
+        if trace.size != 0 && best > 0
+          return -1 if trace[0] + 1 >= trace.size
+          trace[0] += 1; trace[trace[0]] = 64 * k + bit + 1
+        r = wassat_obligation_dfs_all(rows, covers, excludes, avail, done, root_need, words, child, deadline, work, trace) ## i64
+        return r if r != 0
+        if trace.size != 0 && best > 0
+          return -1 if trace[0] + 1 >= trace.size
+          trace[0] += 1; trace[trace[0]] = 0
+      k += 1
+    return 0
+  0
+
 # A required row may come from (x or guard) and (not guard or row).
 # Resolve these first so the last available witness propagates even
 # when the guard itself is still unset.
@@ -273,7 +376,7 @@ use block_csp
     wassat_obligation_permute(avail,sorted_avail,order,words,1)
     wassat_obligation_permute(done,sorted_done,order,words,1)
     stop = full_deadline > 0 ? full_deadline : deadline
-    result = wassat_obligation_dfs(sorted_rows,sorted_covers,requires,sorted_excludes,sorted_avail,need,sorted_done,words,0,stop,work,trace)
+    result = wassat_obligation_dfs_all(sorted_rows,sorted_covers,sorted_excludes,sorted_avail,sorted_done,need,words,0,stop,work,trace)
   else
     result = wassat_obligation_dfs(rows,covers,requires,excludes,avail,need,done,words,0,stop,work,trace)
   return false unless result == 0

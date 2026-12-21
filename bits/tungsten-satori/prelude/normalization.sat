@@ -100,6 +100,13 @@ import confluence
   intro x
   exact reachable.terminal R x wf
 
++ relation.weak_of_terminal_map (R : α → α → Prop) (f : α → α)
+    (land : ∀ x, reachable R x (f x)) (done : ∀ x z, ¬R (f x) z) :
+    relation.weakly_normalizing R
+  unfold relation.weakly_normalizing
+  intro x
+  exact ⟨f x, land x, done x⟩
+
 + relation.weak_of_normalizer (R : α → α → Prop) (f : α → α) (norm : relation.normalizer R f) :
     relation.weakly_normalizing R
   unfold relation.weakly_normalizing

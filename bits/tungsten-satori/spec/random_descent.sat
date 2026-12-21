@@ -1,0 +1,100 @@
+import descent
++ diamond_terminates (R : α → α → Prop) (d : relation.diamond R)
+    (weak : relation.weakly_normalizing R) : relation.terminating R := by auto
++ diamond_exact (R : α → α → Prop) (d : relation.diamond R)
+    (weak : relation.weakly_normalizing R) :
+    ∃ p : α → ℕ, ∀ x y, R x y → p x = p y + 1 := by auto
++ diamond_rank (R : α → α → Prop) (d : relation.diamond R)
+    (weak : relation.weakly_normalizing R) :
+    ∃ p : α → ℕ, ∀ x y, R x y → p y < p x := by auto
++ diamond_length (R : α → α → Prop) (x y z : α) (m n : ℕ) (d : relation.diamond R)
+    (a : relation.steps R m x y) (b : relation.steps R n x z)
+    (ty : ∀ u, ¬R y u) (tz : ∀ u, ¬R z u) : m = n := by auto
++ diamond_bound (R : α → α → Prop) (x y z : α) (m n : ℕ) (d : relation.diamond R)
+    (a : relation.steps R m x y) (b : relation.steps R n x z)
+    (tz : ∀ u, ¬R z u) : m ≤ n := by auto
++ diamond_remaining (R : α → α → Prop) (x y z : α) (m n : ℕ) (d : relation.diamond R)
+    (p : relation.steps R n x z) (tz : ∀ u, ¬R z u) (prefix : relation.steps R m x y) :
+    ∃ k, n = m + k ∧ relation.steps R k y z := by auto
++ diamond_stop (R : α → α → Prop) (x y : α) (d : relation.diamond R)
+    (path : reachable R x y) (ty : ∀ u, ¬R y u) :
+    ¬∃ f : ℕ → α, f 0 = x ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ count_steps (R : α → α → Prop) (p : α → ℕ) (x y : α) (n : ℕ)
+    (drop : ∀ a b, R a b → p a = p b + 1) (h : relation.steps R n x y) :
+    p x = p y + n := by auto
+
+-- No finite-branching premise is needed. A normalizer or a local
+-- witness can provide the termination evidence for the relevant scope.
++ descent_normalizer (R : α → α → Prop) (f : α → α)
+    (square : relation.diamond R) (norm : relation.normalizer R f) :
+    relation.terminating R := by auto
++ descent_map (R : α → α → Prop) (f : α → α) (square : relation.diamond R)
+    (land : ∀ x, reachable R x (f x)) (done : ∀ x y, ¬R (f x) y) :
+    ∃ p : α → ℕ, ∀ x y, R x y → p x = p y + 1 := by auto
++ descent_unique (R : α → α → Prop) (square : relation.diamond R)
+    (unique : ∀ x, ∃! y, reachable R x y ∧ ∀ z, ¬R y z) :
+    relation.terminating R := by auto
++ descent_deterministic (R : α → α → Prop)
+    (det : ∀ x y z, R x y → R x z → y = z)
+    (weak : ∀ x, ∃ y, reachable R x y ∧ ∀ z, ¬R y z) :
+    ∃ p : α → ℕ, ∀ x y, R x y → p x = p y + 1 := by auto
++ descent_strong (R : α → α → Prop) (d : relation.diamond R)
+    (wf : relation.terminating R) :
+    ∃ p : α → ℕ, ∀ x y, R x y → p x = p y + 1 := by auto
++ descent_raw (R : α → α → Prop)
+    (d : ∀ x y z, R x y → R x z → y = z ∨ (∃ u, R y u ∧ R z u))
+    (weak : ∀ x, ∃ y, reachable R x y ∧ ∀ z, ¬R y z) :
+    relation.terminating R := by auto
++ descent_local (R : α → α → Prop) (x : α) (d : relation.diamond R)
+    (some : ∃ y, reachable R x y ∧ ∀ u, ¬R y u) :
+    ¬∃ f : ℕ → α, f 0 = x ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ descent_chain (R : α → α → Prop) (x a b y : α) (d : relation.diamond R)
+    (m : ℕ) (first : R x a) (steps : relation.steps R m a b) (last : R b y)
+    (ty : ∀ u, ¬R y u) :
+    ¬∃ f : ℕ → α, f 0 = x ∧ ∀ n, R (f n) (f (n + 1)) := by auto
+
+-- Counted paths can be used directly as reachability facts.
++ counted_meeting (R : α → α → Prop) (x y z a : α) (m n : ℕ)
+    (first : relation.steps R m x a) (next : R a z) (last : relation.steps R n y z) :
+    relation.joinable R x y := by auto
++ counted_path (R : α → α → Prop) (x a b y : α) (m n : ℕ)
+    (left : relation.steps R m x a) (same : a = b) (right : relation.steps R n b y) :
+    reachable R x y := by auto
++ counted_endpoint (R : α → α → Prop) (x y z : α) (m n : ℕ) (d : relation.diamond R)
+    (first : relation.steps R m x y) (second : relation.steps R n x z)
+    (ty : ∀ u, ¬R y u) (tz : ∀ u, ¬R z u) : y = z := by auto
++ descent_blocked (R : α → α → Prop) (x y : α) (n : ℕ)
+    (d : relation.diamond R) (path : relation.steps R n x y) (done : ∀ u, ¬R y u) :
+    ¬relation.has_path R (n + 1) x := by auto
++ descent_same_endpoint (R : α → α → Prop) (x y : α) (m n : ℕ)
+    (d : relation.diamond R) (weak : relation.weakly_normalizing R)
+    (first : relation.steps R m x y) (second : relation.steps R n x y) : n = m := by auto
++ descent_reverse_bound (R : α → α → Prop) (x y z : α) (m n : ℕ)
+    (d : relation.diamond R) (path : relation.steps R n x y) (done : ∀ u, ¬R y u)
+    (prefix : relation.steps R m x z) : m ≤ n := by auto
++ counted_length (R : α → α → Prop) (p : α → ℕ) (x y : α) (m n : ℕ)
+    (drop : ∀ a b, R a b → p a = p b + 1)
+    (a : relation.steps R m x y) (b : relation.steps R n x y) : m = n := by auto
++ counted_choose (R S : α → α → Prop) (p q : α → ℕ) (x y z : α) (m n : ℕ)
+    (noise : ∀ a b, S a b → q a = q b + 1) (drop : ∀ a b, R a b → p a = p b + 1)
+    (first : relation.steps R m x y) (h : relation.steps R n x z) : p x = p z + n := by auto
++ descent_no_run (R : α → α → Prop) (x : α) (d : relation.diamond R)
+    (weak : relation.weakly_normalizing R) :
+    ¬∃ f : ℕ → α, f 0 = x ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ descent_local_zero (R : α → α → Prop) (x : α) (d : relation.diamond R)
+    (done : ∀ y, ¬R x y) : ¬∃ f : ℕ → α, f 0 = x ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ descent_equal_bound (R : α → α → Prop) (x y : α) (m n : ℕ)
+    (d : relation.diamond R) (wf : relation.terminating R)
+    (a : relation.steps R m x y) (b : relation.steps R n x y) : n ≤ m := by auto
++ descent_cost_reverse (R : α → α → Prop) (p : α → ℕ) (x y : α) (n : ℕ)
+    (drop : ∀ a b, R a b → p a = p b + 1) (h : relation.steps R n x y) :
+    p y + n = p x := by auto
++ count_unit_bound (R : α → α → Prop) (p : α → ℕ) (x y : α) (m n : ℕ)
+    (drop : ∀ a b, R a b → p a = p b + 1)
+    (a : relation.steps R m x y) (b : relation.steps R n x y) : n ≤ m := by auto
++ count_steps_noise (R : α → α → Prop) (p : α → ℕ) (x y z : α) (m n : ℕ)
+    (extra : relation.steps R n x z) (drop : ∀ a b, R a b → p a = p b + 1)
+    (h : relation.steps R n x y) : p x = p y + n := by auto
++ weak_map (R : α → α → Prop) (f : α → α)
+    (land : ∀ x, reachable R x (f x)) (done : ∀ x y, ¬R (f x) y) :
+    relation.weakly_normalizing R := by auto

@@ -33,6 +33,7 @@ use predicate_logic
 use relation_paths
 use ranking_run
 use normalization_search
+use descent_search
 use ranking_search
 use satbridge
 use transfer

@@ -30,7 +30,7 @@
     return true
   if is_const?(t.a, "relation.confluent") || ranking_reach(t) != nil
     return true
-  if binop_opcode(t) == OP_EQ || normalization_separation(t) != nil || normalization_relation(t) != nil
+  if binop_opcode(t) == OP_EQ || descent_goal?(t) || normalization_separation(t) != nil || normalization_relation(t) != nil
     return true
   neg = t.a.op == OP_NOT
   ex = dest_unop_op(neg ? t.b : t, OP_EX)
@@ -106,10 +106,18 @@
     @target = goal.concl
     @normal = nil
     separation = normalization_separation(@target)
-    if binop_opcode(@target) == OP_EQ || separation != nil
+    length_goal = descent_goal?(@target)
+    if binop_opcode(@target) == OP_EQ || separation != nil || length_goal
       if @prover.auto_loaded_rule("relation.terminal_of_join") == nil || goal.hyps.size + hints.size > 32
         return nil
       context = (goal.hyps.map -> (h) @k.assume(h[1])) + hints
+      if (length_goal || (binop_opcode(@target) == OP_EQ && ty_eq(type_of(@target.b), ty_nat))) &&
+          @prover.auto_loaded_rule("relation.diamond_length") != nil
+        proof = DescentSearch.new(self, @prover, goal, hints, context, diagnose).lengths(@target)
+        if proof != nil
+          return proof
+      if length_goal
+        return nil
       normal = NormalizationSearch.new(self, @prover, goal, hints, context, diagnose)
       proof = @target.a.op == OP_NOT ? normal.separate(@target, separation) : normal.equality(@target.a.b, @target.b)
       return proof != nil && tm_eq(proof.concl, @target) ? proof : nil
@@ -165,12 +173,24 @@
       return infinite_path(context)
     if is_const?(@target.a, "relation.finitely_branching")
       return branching(@rel, context)
+    descent = nil
+    if @prover.auto_loaded_rule("relation.diamond_terminating") != nil
+      descent = DescentSearch.new(self, @prover, goal, hints, context, diagnose)
+      if @witness == nil
+        proof = @start == nil ? descent.global_proof(@rel, @target) : descent.stop(@rel, @start)
+        if proof != nil && tm_eq(proof.concl, @target)
+          return proof
     if @witness != nil
       r = @prover.auto_fresh(goal, hints, [@x, @y], @witness.ty)
       p = open_pair(tm_instantiate(@witness.b, r, 0))
       if p == nil || binop_opcode(p) != OP_IMP || tm_free_in?(r, p.a.b)
         return nil
       @edge = p.a.b
+      if descent != nil && @witness.ty.cod == TY_NAT_SINGLETON && @edge.tag == :app && @edge.a.tag == :app &&
+          tm_eq(@edge.a.b, @x) && tm_eq(@edge.b, @y) && !tm_free_in?(@x, @edge.a.a) && !tm_free_in?(@y, @edge.a.a)
+        proof = descent.global_proof(@edge.a.a, @target)
+        if proof != nil && tm_eq(proof.concl, @target)
+          return proof
       if @witness.ty.cod != TY_NAT_SINGLETON || !tm_eq(p.b, @prover.mk_cmp_tm("<", ty_nat, mk_app(r, @y), mk_app(r, @x)))
         @orders = tuple_order(p.b, r)
         if @orders == nil
@@ -603,8 +623,8 @@
     nil
 
   # Apply a one-premise introduction rule to an exact hypothesis.
-  -> fork_rule(name, context)
-    step = rule(name, [@rel])
+  -> fork_rule(name, context, rel)
+    step = rule(name, [rel])
     if step == nil || binop_opcode(step.concl) != OP_IMP
       return nil
     premise = context.find(-> (th) tm_eq(th.concl, step.concl.a.b))
@@ -612,7 +632,7 @@
 
   -> local_peaks(context)
     peaks = cover_fact("relation.locally_confluent", @rel)
-    peaks == nil ? fork_rule("relation.local_intro", context) : peaks
+    peaks == nil ? fork_rule("relation.local_intro", context, @rel) : peaks
 
   # One-step diamonds need no termination proof. General local
   # confluence needs termination, but only at the source of the fork.
@@ -639,16 +659,23 @@
       return @global_conf
     apply_step(point, @global_conf)
 
+  -> diamond(rel, context)
+    known = context.find -> (th)
+      r = dest_unop(th.concl, "relation.diamond")
+      r != nil && tm_eq(r, rel)
+    if known != nil
+      return known
+    ["relation.diamond_of_deterministic", "relation.diamond_intro", "relation.diamond_of_steps"].each -> (name)
+      proof = fork_rule(name, context, rel)
+      if proof != nil
+        return proof
+    nil
+
   -> global_confluence(context)
     conf = cover_fact("relation.confluent", @rel)
     if conf != nil
       return conf
-    square = cover_fact("relation.diamond", @rel)
-    if square == nil
-      ["relation.diamond_of_deterministic", "relation.diamond_intro", "relation.diamond_of_steps"].each -> (name)
-        square = fork_rule(name, context)
-        if square != nil
-          break
+    square = diamond(@rel, context)
     if square != nil
       return apply_step(rule("relation.confluent_of_diamond", [@rel]), square)
     if @normal != nil

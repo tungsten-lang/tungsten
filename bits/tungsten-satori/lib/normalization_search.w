@@ -128,7 +128,9 @@
         return proof
     maps().each -> (pair)
       if tm_eq(pair[0], r)
-        proof = use_rule("relation.weak_of_normalizer", pair, [normalizer(r, pair[1])])
+        proof = use_rule("relation.weak_of_terminal_map", pair, [nil, nil])
+        if proof == nil
+          proof = use_rule("relation.weak_of_normalizer", pair, [normalizer(r, pair[1])])
         if proof != nil
           return proof
     nil

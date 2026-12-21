@@ -1,0 +1,198 @@
+-- Random descent. A diamond joins distinct successors in one step
+-- on each side. A single path to a terminal state fixes the length
+-- of every complete reduction from that start.
+import normalization
+
++ relation.steps_extend (R : α → α → Prop) (n : ℕ) :
+    ∀ x y z, relation.steps R n x y → R y z → relation.steps R (n + 1) x z
+  induction n with x y z path edge n ih x y z path edge
+  · rw [relation.steps_zero] at path
+    rw [path, relation.steps_succ]
+    exact ⟨z, edge, by rw [relation.steps_zero]⟩
+  · rw [succ_eq_add_one.nat, relation.steps_succ] at path
+    obtain ⟨a, first, tail⟩ := path
+    rw [succ_eq_add_one.nat, relation.steps_succ]
+    exact ⟨a, first, ih a y z tail edge⟩
+
++ reachable.length (R : α → α → Prop) (x y : α) (path : reachable R x y) :
+    ∃ n, relation.steps R n x y
+  unfold reachable at path
+  apply path (fun z => ∃ n, relation.steps R n x z)
+  · exact ⟨0, by rw [relation.steps_zero]⟩
+  · intro a b ih ab
+    obtain ⟨n, steps⟩ := ih
+    exact ⟨n + 1, relation.steps_extend R n x a b steps ab⟩
+
++ relation.steps_reachable (R : α → α → Prop) (n : ℕ) :
+    ∀ x y, relation.steps R n x y → reachable R x y
+  induction n with x y path n ih x y path
+  · rw [relation.steps_zero] at path
+    rw [path]
+    exact reachable.refl R y
+  · rw [succ_eq_add_one.nat, relation.steps_succ] at path
+    obtain ⟨a, first, tail⟩ := path
+    exact reachable.trans R x a y (reachable.of_edge R x a first) (ih a y tail)
+
+-- Peel off an arbitrary first step, even when the exhibited path
+-- starts with a different edge. The remaining distance drops by one.
++ relation.diamond_tail (R : α → α → Prop) (d : relation.diamond R) (n : ℕ) :
+    ∀ x y z, relation.steps R n x y → (∀ u, ¬R y u) → R x z →
+      ∃ k, n = k + 1 ∧ relation.steps R k z y
+  unfold relation.diamond at d
+  induction n with x y z path done edge n ih x y z path done edge
+  · rw [relation.steps_zero] at path
+    rw [path] at edge
+    exact False.elim (done z edge)
+  · rw [succ_eq_add_one.nat, relation.steps_succ] at path
+    obtain ⟨a, first, tail⟩ := path
+    refine ⟨n, succ_eq_add_one.nat n, ?_⟩
+    obtain same | square := d x a z first edge
+    · rw [← same]
+      exact tail
+    obtain ⟨b, ab, zb⟩ := square
+    obtain ⟨k, len, rest⟩ := ih a y b tail done ab
+    rw [len, relation.steps_succ]
+    exact ⟨b, zb, rest⟩
+
++ relation.diamond_bound (R : α → α → Prop) (d : relation.diamond R) (m : ℕ) :
+    ∀ n x y z, relation.steps R n x y → (∀ u, ¬R y u) → relation.steps R m x z → m ≤ n
+  induction m with n x y z path done prefix m ih n x y z path done prefix
+  · exact zero_le.nat n
+  · rw [succ_eq_add_one.nat, relation.steps_succ] at prefix
+    obtain ⟨a, edge, rest⟩ := prefix
+    obtain ⟨k, len, tail⟩ := relation.diamond_tail R d n x y a path done edge
+    have le := ih k a y z tail done rest
+    have lt := (lt_iff_add_one_le.nat k (k + 1)).mpr (le_refl.nat _)
+    rw [succ_eq_add_one.nat, len]
+    exact (lt_iff_add_one_le.nat m (k + 1)).mp (lt_of_le_of_lt.nat m k (k + 1) le lt)
+
++ relation.diamond_length (R : α → α → Prop) (m n : ℕ) (x y z : α) (d : relation.diamond R)
+    (first : relation.steps R m x y) (second : relation.steps R n x z)
+    (ty : ∀ u, ¬R y u) (tz : ∀ u, ¬R z u) : m = n
+  exact le_antisymm.nat m n (relation.diamond_bound R d m n x z y second tz first) (relation.diamond_bound R d n m x y z first ty second)
+
++ relation.diamond_remaining (R : α → α → Prop) (d : relation.diamond R) (m : ℕ) :
+    ∀ n x y z, relation.steps R n x y → (∀ u, ¬R y u) → relation.steps R m x z →
+      ∃ k, n = m + k ∧ relation.steps R k z y
+  induction m with n x y z path done prefix m ih n x y z path done prefix
+  · rw [relation.steps_zero] at prefix
+    rw [← prefix]
+    exact ⟨n, by rw [zero_add.nat], path⟩
+  · rw [succ_eq_add_one.nat, relation.steps_succ] at prefix
+    obtain ⟨a, edge, rest⟩ := prefix
+    obtain ⟨j, len, tail⟩ := relation.diamond_tail R d n x y a path done edge
+    obtain ⟨k, gap, last⟩ := ih j a y z tail done rest
+    refine ⟨k, ?_, last⟩
+    rw [succ_eq_add_one.nat, len, gap, add_assoc.nat, add_assoc.nat, add_comm.nat k 1]
+
++ relation.diamond_blocked (R : α → α → Prop) (n : ℕ) (x y : α) (d : relation.diamond R)
+    (path : relation.steps R n x y) (done : ∀ u, ¬R y u) : ¬relation.has_path R (n + 1) x
+  intro h
+  unfold relation.has_path at h
+  obtain ⟨z, prefix⟩ := h
+  have le := relation.diamond_bound R d (n + 1) n x y z path done prefix
+  exact lt_irrefl.nat n ((lt_iff_add_one_le.nat n n).mpr le)
+
++ relation.diamond_stop (R : α → α → Prop) (x y : α) (d : relation.diamond R)
+    (path : reachable R x y) (done : ∀ u, ¬R y u) :
+    ¬∃ f : ℕ → α, f 0 = x ∧ ∀ n, R (f n) (f (n + 1))
+  obtain ⟨n, length⟩ := reachable.length R x y path
+  intro h
+  obtain ⟨f, start, run⟩ := h
+  have paths : ∀ m, relation.steps R m x (f m)
+    intro m
+    induction m with m ih
+    · rw [relation.steps_zero, start]
+    · rw [succ_eq_add_one.nat]
+      exact relation.steps_extend R m x (f m) (f (m + 1)) ih (run m)
+  apply relation.diamond_blocked R n x y d length done
+  unfold relation.has_path
+  exact ⟨f (n + 1), paths (n + 1)⟩
+
+-- Choose a length at each point, then compare it with the path
+-- obtained by prepending an arbitrary edge to its successor's path.
++ relation.diamond_exact_rank (R : α → α → Prop) (d : relation.diamond R)
+    (weak : relation.weakly_normalizing R) :
+    ∃ p : α → ℕ, ∀ x y, R x y → p x = p y + 1
+  have paths : ∀ x, ∃ n, ∃ y, relation.steps R n x y ∧ ∀ u, ¬R y u
+    intro x
+    obtain ⟨y, path, done⟩ := relation.terminal_of_weak R x weak
+    obtain ⟨n, length⟩ := reachable.length R x y path
+    exact ⟨n, y, length, done⟩
+  choose p spec using paths
+  use p
+  intro x y edge
+  obtain ⟨a, xa, ta⟩ := spec x
+  obtain ⟨b, yb, tb⟩ := spec y
+  have xb : relation.steps R (p y + 1) x b
+    rw [relation.steps_succ]
+    exact ⟨y, edge, yb⟩
+  exact relation.diamond_length R (p x) (p y + 1) x a b d xa xb ta tb
+
++ relation.diamond_rank (R : α → α → Prop) (d : relation.diamond R)
+    (weak : relation.weakly_normalizing R) :
+    ∃ p : α → ℕ, ∀ x y, R x y → p y < p x
+  obtain ⟨p, drop⟩ := relation.diamond_exact_rank R d weak
+  use p
+  intro x y edge
+  rw [drop x y edge]
+  exact (lt_iff_add_one_le.nat (p y) (p y + 1)).mpr (le_refl.nat _)
+
++ relation.diamond_terminating (R : α → α → Prop) (d : relation.diamond R)
+    (weak : relation.weakly_normalizing R) : relation.terminating R
+  unfold relation.terminating
+  intro x
+  obtain ⟨y, path, done⟩ := relation.terminal_of_weak R x weak
+  exact relation.diamond_stop R x y d path done
+
++ relation.diamond_terminating_iff (R : α → α → Prop) (d : relation.diamond R) :
+    relation.terminating R ↔ relation.weakly_normalizing R
+  constructor
+  · exact relation.weak_of_terminating R
+  · exact relation.diamond_terminating R d
+
+-- A unit decrease accounts for every edge, even without a diamond.
++ relation.steps_cost (R : α → α → Prop) (p : α → ℕ) (n : ℕ)
+    (drop : ∀ a b, R a b → p a = p b + 1) :
+    ∀ x y, relation.steps R n x y → p x = p y + n
+  induction n with x y path n ih x y path
+  · rw [relation.steps_zero] at path
+    rw [path, add_zero.nat]
+  · rw [succ_eq_add_one.nat, relation.steps_succ] at path
+    obtain ⟨z, edge, rest⟩ := path
+    rw [succ_eq_add_one.nat, drop x z edge, ih z y rest, add_assoc.nat]
+
++ relation.steps_exact_length (R : α → α → Prop) (p : α → ℕ) (m n : ℕ) (x y : α)
+    (drop : ∀ a b, R a b → p a = p b + 1)
+    (first : relation.steps R m x y) (second : relation.steps R n x y) : m = n
+  have a := relation.steps_cost R p m drop x y first
+  have b := relation.steps_cost R p n drop x y second
+  rw [a] at b
+  by_contra ne
+  obtain lt | gt := lt_or_gt_of_ne.nat m n ne
+  · have bad := add_lt_add_left.nat m n (p y) lt
+    rw [b] at bad
+    exact lt_irrefl.nat _ bad
+  · have bad := add_lt_add_left.nat n m (p y) gt
+    rw [b] at bad
+    exact lt_irrefl.nat _ bad
+
++ relation.diamond_stop_of_terminal (R : α → α → Prop) (x : α) (d : relation.diamond R)
+    (some : ∃ y, reachable R x y ∧ ∀ u, ¬R y u) :
+    ¬∃ f : ℕ → α, f 0 = x ∧ ∀ n, R (f n) (f (n + 1))
+  obtain ⟨y, path, done⟩ := some
+  exact relation.diamond_stop R x y d path done
+
++ relation.diamond_paths_equal (R : α → α → Prop) (m n : ℕ) (x y : α)
+    (d : relation.diamond R) (weak : relation.weakly_normalizing R)
+    (first : relation.steps R m x y) (second : relation.steps R n x y) : m = n
+  obtain ⟨p, drop⟩ := relation.diamond_exact_rank R d weak
+  exact relation.steps_exact_length R p m n x y drop first second
+
++ relation.unit_rank (R : α → α → Prop) (p : α → ℕ)
+    (drop : ∀ x y, R x y → p x = p y + 1) :
+    ∃ f : α → ℕ, ∀ x y, R x y → f x = f y + 1 := ⟨p, drop⟩
+
++ relation.length_le (m n : ℕ) (same : m = n) : m ≤ n
+  rw [same]
+  exact le_refl.nat n

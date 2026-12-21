@@ -297,6 +297,7 @@ and proves the negation of the instantiated goal before reporting the model.
 | [`ranking`](prelude/ranking.sat) | Ranking functions, termination, finite reachable sets, terminal states and König’s lemma. |
 | [`confluence`](prelude/confluence.sat) | Common descendants, diamonds, Newman’s lemma and unique normal forms. |
 | [`normalization`](prelude/normalization.sat) | Invariants, canonical representatives, weak normalization and separation of states. |
+| [`descent`](prelude/descent.sat) | Random descent, termination under a diamond and exact path lengths. |
 
 For example, the two injections below determine a bijection. The proof
 uses a least fixed point to split the domain and chooses one partner for
@@ -997,6 +998,42 @@ the equations already in scope. It can use a disequality under another
 function to prove separation. The [examples](spec/normalization.sat)
 and [controls](spec/normalization_failure.sat) illustrate where each
 hypothesis is needed.
+
+### Random descent and exact path lengths
+
+Suppose `x` reaches a terminal state `y` in exactly `n` steps.
+With the diamond property, **every** path starting at `x` takes at
+most `n` steps. After any `m` steps it can still reach `y` in exactly
+`n - m` more. In particular, every complete path from `x` has the
+same length and endpoint. This is called random descent.
+
+```satori
+import descent
++ countdown (R : α → α → Prop) (d : relation.diamond R)
+    (weak : relation.weakly_normalizing R) :
+    ∃ p : α → ℕ, ∀ x y, R x y → p x = p y + 1 := by auto
+
++ remaining (R : α → α → Prop) (x y z : α) (m n : ℕ)
+    (d : relation.diamond R) (path : relation.steps R n x y)
+    (done : ∀ u, ¬R y u) (prefix : relation.steps R m x z) :
+    ∃ k, n = m + k ∧ relation.steps R k z y := by auto
+```
+
+For the first proof, every state needs some path to a terminal
+state. The resulting function drops by exactly one per edge, which
+also proves termination. No bound on branching is needed. The
+second proof needs a terminating path only from the chosen start.
+`relation.steps R n x y` also supplies a single fact for ordinary
+reachability search, even when `n` is symbolic.
+
+The diamond hypothesis matters. The graph with edges `0 → 1`,
+`1 → 2` and `0 → 2` terminates and is confluent. Its two paths from
+`0` to `2` have different lengths. Given a separate unit-decrease
+law for a measure `p`, `auto` can prove `p x = p y + n` along a
+counted path without assuming a diamond.
+
+See the [random descent proofs](spec/random_descent.sat) and
+[negative controls](spec/random_descent_failure.sat).
 
 ### Dimension-carrying types
 

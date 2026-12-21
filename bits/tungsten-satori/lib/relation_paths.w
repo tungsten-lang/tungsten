@@ -43,6 +43,27 @@
       @edges.push(th)
     elsif binop_opcode(p) == OP_EQ
       @equalities.push(th)
+    elsif @edge != nil
+      pair = dest_binop(p.a.a, "relation.steps")
+      if pair != nil && tm_eq(pair[0], @edge)
+        path = counted_edge(th, pair[1])
+        if path != nil
+          @edges.push(path)
+
+  # A counted path supplies one directed arc, regardless of its length.
+  -> counted_edge(th, n)
+    step = loaded("relation.steps_reachable", @edge)
+    p = th.concl
+    [@edge, n, p.a.b, p.b].each -> (arg)
+      if step == nil
+        return nil
+      q = dest_unop_op(step.concl, OP_ALL)
+      if q == nil || q.tag != :lam || !ty_eq(q.ty, type_of(arg))
+        return nil
+      step = @k.spec(arg, step)
+    if binop_opcode(step.concl) != OP_IMP || !tm_eq(step.concl.a.b, p) || !tm_eq(step.concl.b, arc(p.a.b, p.b))
+      return nil
+    @k.mp(step, th)
 
   # Name each vertex by its congruence class. Register all endpoints
   # before indexing edges, because a later equality can merge classes.

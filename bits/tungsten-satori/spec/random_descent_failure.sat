@@ -1,0 +1,68 @@
+import descent
+-- Confluence or local confluence allows paths of different lengths.
++ weak_local_descent (R : α → α → Prop) (local : relation.locally_confluent R)
+    (weak : relation.weakly_normalizing R) : relation.terminating R := by auto
++ weak_confluent_descent (R : α → α → Prop) (conf : relation.confluent R)
+    (weak : relation.weakly_normalizing R) : relation.terminating R := by auto
++ diamond_alone (R : α → α → Prop) (d : relation.diamond R) : relation.terminating R := by auto
++ diamond_other (R S : α → α → Prop) (d : relation.diamond R)
+    (weak : relation.weakly_normalizing S) : relation.terminating R := by auto
++ diamond_local_only (R : α → α → Prop) (d : relation.diamond R)
+    (x y : α) (path : reachable R x y) (done : ∀ z, ¬R y z) : relation.terminating R := by auto
++ diamond_wrong_start (R : α → α → Prop) (x y z : α) (d : relation.diamond R)
+    (path : reachable R x y) (done : ∀ u, ¬R y u) :
+    ¬∃ f : ℕ → α, f 0 = z ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ diamond_wrong_terminal (R : α → α → Prop) (x y z : α) (d : relation.diamond R)
+    (path : reachable R x y) (done : ∀ u, ¬R z u) :
+    ¬∃ f : ℕ → α, f 0 = x ∧ ∀ n, R (f n) (f (n + 1)) := by auto
++ diamond_not_weak (R : α → α → Prop) (f : α → α) (d : relation.diamond R)
+    (canon : relation.canonical R f) : relation.terminating R := by auto
++ rank_not_exact (R : α → α → Prop) (wf : relation.terminating R)
+    (conf : relation.confluent R) : ∃ p : α → ℕ, ∀ x y, R x y → p x = p y + 1 := by auto
++ wrong_offset (R : α → α → Prop) (d : relation.diamond R)
+    (weak : relation.weakly_normalizing R) :
+    ∃ p : α → ℕ, ∀ x y, R x y → p x = p y + 2 := by auto
+
+-- A prefix need not be a complete reduction.
++ unequal_ends (R : α → α → Prop) (x y z : α) (m n : ℕ) (d : relation.diamond R)
+    (a : relation.steps R m x y) (b : relation.steps R n x z) (tz : ∀ u, ¬R z u) : m = n := by auto
++ backwards_bound (R : α → α → Prop) (x y z : α) (m n : ℕ) (d : relation.diamond R)
+    (a : relation.steps R m x y) (b : relation.steps R n x z) (tz : ∀ u, ¬R z u) : n ≤ m := by auto
++ missing_diamond (R : α → α → Prop) (x y z : α) (m n : ℕ) (conf : relation.confluent R)
+    (a : relation.steps R m x y) (b : relation.steps R n x z)
+    (ty : ∀ u, ¬R y u) (tz : ∀ u, ¬R z u) : m = n := by auto
++ disjoint_starts (R : α → α → Prop) (x w y z : α) (m n : ℕ) (d : relation.diamond R)
+    (a : relation.steps R m x y) (b : relation.steps R n w z)
+    (ty : ∀ u, ¬R y u) (tz : ∀ u, ¬R z u) : m = n := by auto
++ mixed_paths (R S : α → α → Prop) (x y : α) (m n : ℕ) (d : relation.diamond R)
+    (a : relation.steps R m x y) (b : relation.steps S n x y)
+    (ty : ∀ u, ¬R y u) : m = n := by auto
++ repeat_loop (R : α → α → Prop) (x y : α) (m n : ℕ) (d : relation.diamond R)
+    (a : relation.steps R m x y) (b : relation.steps R n x y) : m = n := by auto
++ wrong_residual (R : α → α → Prop) (x y z : α) (m n : ℕ) (d : relation.diamond R)
+    (a : relation.steps R m x y) (b : relation.steps R n x z) (tz : ∀ u, ¬R z u) :
+    ∃ k, n = m + k ∧ relation.steps R k z y := by auto
++ backwards_cost (R : α → α → Prop) (p : α → ℕ) (x y : α) (n : ℕ)
+    (drop : ∀ a b, R a b → p a = p b + 1) (h : relation.steps R n x y) :
+    p y = p x + n := by auto
++ wrong_measure (R : α → α → Prop) (p q : α → ℕ) (x y : α) (n : ℕ)
+    (drop : ∀ a b, R a b → q a = q b + 1) (h : relation.steps R n x y) :
+    p x = p y + n := by auto
++ non_unit (R : α → α → Prop) (p : α → ℕ) (x y : α) (n : ℕ)
+    (drop : ∀ a b, R a b → p b < p a) (h : relation.steps R n x y) :
+    p x = p y + n := by auto
++ backwards_path (R : α → α → Prop) (x y : α) (n : ℕ)
+    (path : relation.steps R n x y) : reachable R y x := by auto
++ extra_condition (R : α → α → Prop) (x y z : α) (m n : ℕ) (P : α → Prop) (h : P y)
+    (a : relation.steps R m x y) (b : relation.steps R n x z) : m = n := by auto
++ non_variable_start (R : α → α → Prop) (f : α → α) (x y z : α) (m n : ℕ)
+    (a : relation.steps R m (f x) y) (b : relation.steps R n (f x) z) : m = n := by auto
++ length_expr (R : α → α → Prop) (x y : α) (m n : ℕ)
+    (a : relation.steps R (m + 1) x y) (b : relation.steps R n x y) : m + 1 = n := by auto
++ extra_path (R : α → α → Prop) (x y z : α) (m n : ℕ)
+    (a : relation.steps R m x y) (b : relation.steps R n x z) (c : R y z) : m = n := by auto
++ concrete_type (R : ℕ → ℕ → Prop) (x y z : ℕ) (m n : ℕ)
+    (a : relation.steps R m x y) (b : relation.steps R n x z) : m = n := by auto
++ bounded_wrong_endpoint (R : α → α → Prop) (x y z : α) (n : ℕ)
+    (d : relation.diamond R) (a : relation.steps R n x y) (done : ∀ u, ¬R z u) :
+    ¬relation.has_path R (n + 1) x := by auto

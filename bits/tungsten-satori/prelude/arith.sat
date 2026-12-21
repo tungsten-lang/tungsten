@@ -29,17 +29,19 @@ import finite_sum
 
 -- induction from m (Mathlib's Nat.le_induction)
 + le_induction.nat (P : ℕ → Prop) (m : ℕ) (h0 : P m) (hs : ∀ n, m ≤ n → P n → P (n + 1)) : ∀ n, m ≤ n → P n
-  have k : ∀ d, P (m + d)
-    intro d
-    induction d with d ih
-    · rw [add_zero.nat]
+  intro n
+  induction n with h n ih h
+  · have same := le_antisymm.nat m 0 h (zero_le.nat m)
+    rw [← same]
+    exact h0
+  · rw [succ_eq_add_one.nat] at h
+    rw [succ_eq_add_one.nat]
+    by_cases le : m ≤ n
+    · exact hs n le (ih le)
+    · have lt := not_le.nat m n le
+      have same := le_antisymm.nat m (n + 1) h ((lt_iff_add_one_le.nat n m).mp lt)
+      rw [← same]
       exact h0
-    · rw [succ_eq_add_one.nat, ← add_assoc.nat]
-      exact hs (m + d) (by linarith) ih
-  intro n hn
-  have e : n = m + (n - m) := by linarith [sub_add_cancel.nat n m hn]
-  rw [e]
-  exact k (n - m)
 
 -- ---- absolute value (ℝ ℚ ℤ) -------------------------------------------------------------------------------------
 -- abs_cases.T is the workhorse: obtain ⟨e, h⟩ | ⟨e, h⟩ := abs_cases.T x <;> linarith

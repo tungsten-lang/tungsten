@@ -1,0 +1,29 @@
+TUREAL    /    GLASS STRAIT
+
+Watch Crossing.mp4. The second shot repeats the same move past
+the lighthouse. Compare the work at the last lighting update.
+
+  0:00    Full rebuild      Capture the whole grid on each move
+  0:06    Moving grid       Keep the overlap and draw the new strip
+  0:12    Harbor lights     Two bounces and longer rays at dusk
+
+The gold strip at the lower right marks the new terrain. The map
+at the upper left shows how many rays needed a fresh trace in each
+column. Bright orange means every ray. Counts stay on screen until
+the next move. All films play back at a fixed 30 frames per second.
+
+Open Crossing.html to zoom in on the original images, compare the
+timings and see the effect of each change. The Reference folder
+contains raw measurements and checks from this Mac.
+
+Crossing.command
+  Run the scene live. Tab changes how the next grid move is handled.
+  Space pauses and resumes. H hides the panels. Press F3 to see the
+  frame intervals, or Esc to leave. The tour resets the comparison
+  at each cut. It runs on a private copy of Glass Strait.
+
+Scale.mp4 and Edits.mp4
+  Compare spatial scaling, temporal upscaling and native resolution
+  in Eclipse and Rift. Follow an island edit through six changes and
+  back to its original state. Play Festival.command for a five-day
+  expedition or open Level editor.command to build your own chart.

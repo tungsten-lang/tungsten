@@ -1,0 +1,60 @@
+#!/bin/sh
+# Link and smoke-test one prepared Linux directory in a disposable
+# container. Only the build inputs are copied across the VM boundary.
+set -eu
+dir=$1
+arch=$(cat "$dir/arch")
+case "$arch" in
+  x86_64) platform=linux/amd64; image=ubuntu:22.04 ;;
+  aarch64) platform=linux/arm64; image=ubuntu:24.04 ;;
+  *) exit 2 ;;
+esac
+engine=${CONTAINER_ENGINE:-podman}
+archive="Tidelight-$(cat "$dir/version")-linux-$arch.tar.gz"
+container=
+renderer=
+cleanup_linux_build() {
+  if test -n "$container"; then "$engine" rm -f "$container" >/dev/null; fi
+  if test -n "$renderer"; then "$engine" rm -fv "$renderer" >/dev/null; fi
+}
+trap cleanup_linux_build EXIT
+set --
+case "$(uname -m)/$arch" in
+  arm64/x86_64|aarch64/x86_64)
+    # Emulating Mesa's LLVM JIT can fail CPU detection under QEMU.
+    # Keep rendering native to the VM, with only a private vtest socket
+    # shared between containers. No host display or GPU access required.
+    renderer=$("$engine" run -d --platform linux/arm64 -v /tmp docker.io/library/ubuntu:24.04 sh -ec '
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update
+      apt-get install -y --no-install-recommends virgl-server libegl1 libegl-mesa0 libgl1 libgl1-mesa-dri
+      export LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2
+      exec virgl_test_server --use-egl-surfaceless
+    ')
+    set -- --volumes-from "$renderer" -e GALLIUM_DRIVER=virpipe
+    ;;
+esac
+container=$("$engine" create --platform "$platform" "$@" "docker.io/library/$image" sh -ec '
+  cd /work
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update
+  apt-get install -y --no-install-recommends g++ make cmake pkg-config libgl1-mesa-dev \
+    libx11-dev libxrandr-dev libxinerama-dev libxi-dev libxcursor-dev libasound2-dev \
+    libglx-mesa0 libgl1-mesa-dri fonts-dejavu-core xvfb xauth
+  if test "${GALLIUM_DRIVER:-}" = virpipe; then
+    for tick in $(seq 1 120); do
+      test ! -S /tmp/.virgl_test || break
+      sleep 1
+    done
+    test -S /tmp/.virgl_test || { echo "Mesa vtest server did not start" >&2; exit 1; }
+  fi
+  exec ./linux-build
+')
+"$engine" cp "$dir" "$container:/work"
+"$engine" start -a "$container"
+test "$("$engine" inspect --format '{{.State.ExitCode}}' "$container")" = 0
+"$engine" cp "$container:/work/$archive" "$dir/"
+"$engine" cp "$container:/work/$archive.sha256" "$dir/"
+(cd "$dir" && shasum -a 256 -c "$archive.sha256")
+tools/save-release "$dir/$archive"
+echo "Verified $dir/$archive"

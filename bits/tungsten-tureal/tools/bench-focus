@@ -1,0 +1,28 @@
+#!/bin/sh
+# A visible Mac display is required for timed presentation runs.
+set -eu
+cd "$(dirname "$0")/.."
+unset TUREAL_WINDOWED_CAPTURE TUREAL_SHADER
+test "$(uname)" = Darwin
+mkdir -p build
+dir=$(mktemp -d "$PWD/build/focus.XXXXXXXX")
+echo "Logs in $dir"
+for t in lamp_filter solid_camera focus reprojection; do
+  ./compile --release -o "build/$t" "tests/$t.w"
+done
+build/solid_camera >"$dir/camera.log"
+build/focus >"$dir/tour.log"
+build/reprojection --verify >"$dir/reference.log"
+for round in 1 2 3 4; do
+  set --
+  if test $((round % 2)) = 0; then set -- --reverse; fi
+  build/lamp_filter --coverage --bench "$@" >"$dir/path-$round.log"
+done
+build/lamp_filter --coverage --stages >"$dir/path-stages.log"
+build/lamp_filter --coverage --bench --present >"$dir/path-present-1.log"
+build/lamp_filter --coverage --bench --present --reverse >"$dir/path-present-2.log"
+build/lamp_filter --coverage --bench --present --blocks >"$dir/path-blocks-1.log"
+build/lamp_filter --coverage --bench --present --blocks --reverse >"$dir/path-blocks-2.log"
+build/lamp_filter --coverage >"$dir/path-pixels.log"
+ruby tools/focus-report.rb "$dir/path" "$dir/reference.log"
+cat "$dir/camera.log" "$dir/tour.log" "$dir/path-pixels.log"

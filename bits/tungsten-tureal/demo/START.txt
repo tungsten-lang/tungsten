@@ -1,0 +1,126 @@
+TUREAL    /    MERIDIAN + TIDELIGHT
+
+Start with Watch.mp4. At 0:00 compare individual and grouped
+mesh draws along the same orbit. At 0:04 compare the coarse braid, the colored
+clusters and the streamed mesh. At 0:11 watch daylight fade. A shutter
+closes at 0:14 and opens again at 0:17. At 0:20 look for movement in
+color, followed by a gold mask over the bright arcs. The last two
+shots repeat the same camera move with the previous and new filters.
+
+Jump to 0:30 for Rift, 1:00 for Silver, 1:15 for the observatory,
+1:45 for the game, 2:25 for the gallery and 2:37 for the editor.
+
+Open Compare.html to explore 40 comparisons across 14 scenes offline.
+Alpenglow opens on the high crossing. Follow the shafts of light down
+the valley and switch to Mist off. At 3× look under the stone ledges.
+Choose an effect or edit and switch between A, B and the split view.
+Try 3× detail in Eclipse and Motion. Both sides are native Tureal
+captures. No Unreal render is included.
+
+Open Frame times.html for the three paired midday flights and the
+Alpenglow measurements. Expand the earlier trials to see the stalls.
+
+PLAY ON MAC
+
+These are locally signed Apple Silicon development builds for macOS 27
+or later. They have no Apple notarization or Steam integration.
+
+Eclipse.command
+  Press 0 to enter the close orbit from any room. Daylight cycles
+  automatically. Press X to see motion vectors, then X again for the
+  transparency mask. Press twice more to return to object tracking.
+  U toggles the filter for translucent arcs. Press P to compare cached
+  light paths with live ray tracing. H shows streaming and frame times.
+  F9 switches between individual and grouped mesh draws. F10 enables
+  temporal AA and cycles through raster sizes and Auto. With H on,
+  look at the lower right for the actual scale and dimensions.
+  F6 compares temporal filters. F7 pauses on a 25-sample reference.
+  Press F7 again to leave the reference, or Space to resume.
+
+Orrery.command
+  Press H for frame times and page counts. Pause with Space. Press C
+  to see the root mesh and V to color individual clusters. Use Z
+  to switch between short and extended light paths.
+  Resume with Space. Press X to cycle from per-object temporal AA to
+  motion vectors, then camera-only AA and back. J toggles temporal AA.
+  Open or close the roof with O. The map shows the most recent light
+  path update. F2 toggles local and full updates for the next change.
+  With long rays active, F5 compares probe visibility checks.
+  In Orrery and Eclipse, H shows the four pass counts. F9 switches
+  between individual calls and multi-draw for streamed mesh pages.
+  Press 9 to return to this scene.
+
+Rift.command
+  Opens Alpenglow on the mountain flight. Press Space to pause, then
+  P to clear the mist. I toggles contact shading. U switches between
+  Alpenglow and midday and restores each preset's effects. V colors
+  the terrain by detail level, C switches to a single coarse page and
+  J toggles temporal AA. H shows page counts and frame times.
+  Z toggles between multi-draw and one call per visible terrain page.
+  Press 8 to return to Rift from another scene.
+
+Silver.command
+  Opens the reflection study. Press Space to pause. Press P to
+  toggle reflections of the room, U to change the finish and O to
+  hide the orange rings behind the camera. Turn around with the mouse
+  to see where the bright arcs come from. R toggles the floor mirror.
+
+Meridian.app
+  Press 7 for Silver. In the observatory press 3, Space, then P to
+  compare the brass rings with and without the courtyard reflection.
+  Press H for controls. Press 6 to enter the gallery, Space to pause
+  and I to toggle indirect light. Press Y to cycle through one to
+  four bounces. Watch the red and blue patches on the white sculpture.
+  The panels themselves stay illuminated.
+
+Tidelight.app
+  Click white dots to move. Find prisms, light the towers and return
+  to the harbor before the storm. Choose Watch tour in the menu for
+  a guided route. Press Space during that tour, then V to compare
+  the two rendering modes from the same camera position.
+  In Graphics, choose Enhanced to adjust Light bounces and Skylight
+  with Indirect light on. Render scale affects the scene. Enable
+  Temporal AA for temporal upscaling. Back saves these choices.
+
+Level editor.command
+  Opens the playable chart editor. Use Playtest to try your changes.
+  F3 shows how many terrain triangles the last edit built and copied.
+  Photo or F10 saves a PNG without the interface in ~/.tidelight/photos.
+  Enhanced rendering uses 25 samples per pixel for the photo.
+
+Lighting tour.command
+  Runs an 18-second demonstration on a private chart. Press Tab to
+  switch subsequent edits between local updates and full rebuilds.
+  Press Space to pause, H to hide controls or Esc to exit. The gold
+  squares count shadow faces and the teal strip marks updated layers.
+  The map shows how many light paths changed in each probe column.
+
+REFERENCE FILES
+
+The GLB contains a static observatory and its camera at 3.8 seconds.
+Compare the framing against baseline.png at 16:9. Materials, light,
+water motion and post-processing are omitted. The scene contains
+138,335 unique triangles and 912,156 triangles across 719 placements.
+
+The Orrery log records three 1920 x 1080 runs on one M3 Max Mac.
+Each run starts with the coarse mesh, then adds mesh streaming, longer
+light paths, motion vectors, cached ray paths and background reads.
+The final row follows a different camera through Eclipse, including
+changing daylight and translucent rings. Frame times vary between runs.
+The Rift log pairs three 1920 x 1080 flights per release on the same
+machine. Both releases fly over the same terrain and tree locations.
+Alpenglow adds the detailed tree geometry, contact shading
+and mist. Each run ends with the same three gallery lighting tests.
+The first-pass log preserves an earlier set of trials.
+The profile log times each render pass with extra GPU waits,
+which distort total frame time. The pixels log compares the original
+five views to the previous release and checks that toggling mist and contact shading
+restores alpenglow.png exactly.
+The Silver log records one 1920 x 1080 run through the room with the rear
+light hidden. This makes the cached and live modes comparable.
+The two game logs each record one 1440 x 900 run on the same Mac.
+Harbor tests full shadow rebuilds and warmed orbits with 0, 40 or 256
+stationary lights. Four moving lights remain on. Edits alternates one
+cell's height and compares local lighting updates with full rebuilds.
+All tests wait for the GPU and exclude presentation, sound and UI.
+The movie uses fixed time steps. Its frame rate measures playback only.

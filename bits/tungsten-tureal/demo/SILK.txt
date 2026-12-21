@@ -1,0 +1,25 @@
+TUREAL    /    SILK AND FESTIVAL
+
+Open Silk.mp4 for an 18-second flight over the causeway. At 0:07 the
+camera stops. At 0:09 the cloth lights up in the motion view. Compare
+the two flags in Silk.html and inspect the frame measurements below.
+Edits.mp4 follows six changes in Tidelight's level editor.
+
+Silk.command
+  Press F8 from anywhere in Meridian to start the flight. O toggles
+  the wind. X cycles through motion vectors, camera-only tracking and
+  per-vertex tracking. T cycles the material and normal views. Use H
+  for the controls and Space to pause. Press 8 for the original Rift.
+
+Festival.command
+  Launches Festival.isle as a separate five-day expedition. Rescue
+  one crew, light both beacons and return to port. The market south
+  of port trades one timber for a prism. The western sandbar floods
+  at dawn on even days. A bridge can keep the way home open.
+
+  Choose Chart editor, then Objects. The arrows beside the model name
+  cycle through the built-in props. Pennant comes after Cutter.
+  Place a flag, rotate it, test the chart and undo your edits. Press
+  F10 to save a photo without the controls.
+
+

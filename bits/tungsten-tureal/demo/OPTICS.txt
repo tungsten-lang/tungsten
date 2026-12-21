@@ -1,0 +1,52 @@
+OPTICS    /    TUREAL AND TIDELIGHT
+
+Start with Optics.mp4 for an 18-second flight over Windward. At six
+seconds the view isolates one lamp. Look just below the pennant.
+The left half uses a fixed shadow filter. On the right the lamp grows
+from a pinpoint to a wide disk. The post stays in contact with the
+ground as light wraps around the flag.
+
+Open Optics.command for the live comparison.
+
+  Space   Pause or resume the wind and the camera.
+  1 - 5   Choose Pinpoint, Small, Normal, Large or Wide.
+  Tab     Switch between split and full views.
+  U       Isolate the lamp above the path or restore all lights.
+  0       Return to the script.
+  H       Hide the captions and divider.
+  Esc     Leave the tour.
+
+Open Optics.html offline. Try 2.5x detail and switch between Pinpoint,
+Normal and Wide. Each photograph uses the same pose and shadow maps.
+The tables cover editor actions and frame times on existing charts.
+Reference includes every timing sample, checks and a sample GLB.
+
+EDIT THE CAUSEWAY
+
+Edit the causeway.command opens the scene from the film with the
+lamp selected. Use the Size arrows in Lights. Press O to see all
+lamps and I to leave the comparison. With both previews closed,
+select another lamp by its diamond. L cycles the time of day.
+Try Playtest to sail your edited chart. Return to the editor to
+keep working. Save your changes in a chart slot or use Export.
+
+For the split view, enable Enhanced rendering and set lamp shadows
+above zero in Graphics. The split leaves preferences alone. Turn on
+Soft lamp shadows to use the different widths during normal play.
+Wide sources cost more to render. Pinpoint keeps the fixed filter.
+
+Sail the causeway.command plays the same chart from the harbor.
+Reach both beacons, bring the stranded crew aboard and get home.
+This chart uses the Windward route with the planted meadow and
+lighting from the study. Causeway.isle uses chart version 9.
+
+MORE TO EXPLORE
+
+Lanterns.command shows the shadow cache, Breeze.command shows
+motion vectors and Strata.command shows indirect illumination.
+Open Tidelight.app for nine expeditions and Meridian.app for
+the perspective renderer. Edits.mp4 and Scale.mp4 offer shorter
+previews of the editor and engine.
+
+This is a local Apple Silicon test build with ad hoc signatures.
+It has not been notarized or submitted to Steam.

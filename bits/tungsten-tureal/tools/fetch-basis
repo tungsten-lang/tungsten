@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+revision=9bebe16726b3a61c8c213eeee3b7cffb462ef34e
+exec tools/fetch-files native/basis.sha256 "https://raw.githubusercontent.com/BinomialLLC/basis_universal/$revision" .deps/basis-src

@@ -1,0 +1,68 @@
+TIDELIGHT 7 5 11
+...............
+.....fgBgf.....
+.....g^ggg.....
+..gg...~...gg..
+.f^g.ggggg.gfg.
+.RggsgfHfg~gBg.
+.gg..ggMgg..fg.
+.....fgggf.....
+......ggg......
+...............
+...............
+000000000000000
+000001111100000
+000001210000000
+001100000001100
+013101000001210
+010000000000110
+000000000000110
+000001000100000
+000000000000000
+000000000000000
+000000000000000
+P 21 pennant 2 91 -24 15 0
+P 24 mill 3 89 -8 8 0
+P 34 buoy 0 90 12 0 0
+P 35 jetty 3 94 0 0 0
+P 38 pennant 20 92 0 9 0
+P 48 camp 4 86 0 0 0
+P 57 mill 21 80 0 0 0
+P 64 cutter 4 136 0 0 -8
+P 65 jetty 22 89 -12 0 0
+P 66 pennant 2 106 -23 0 0
+P 68 pennant 22 106 0 0 0
+P 69 jetty 3 84 0 0 0
+P 71 pennant 21 87 0 -36 0
+P 78 pennant 2 107 -24 -32 0
+P 80 pennant 22 115 -15 30 0
+P 84 pennant 1 114 -9 31 0
+P 91 camp 2 82 0 0 0
+P 93 buoy 0 90 0 0 0
+P 95 mill 22 83 6 0 0
+P 96 pennant 2 119 -21 24 0
+P 98 pennant 21 119 0 24 0
+P 99 camp 19 84 0 0 0
+P 101 cutter 19 145 0 0 -9
+P 111 jetty 2 86 0 0 0
+P 113 jetty 20 86 0 0 0
+P 126 pennant 0 103 0 -10 0
+P 128 pennant 0 103 0 -10 0
+P 141 buoy 0 89 0 0 0
+P 143 cutter 16 142 4 10 -7
+S 22 wind 30 6 always
+S 64 gulls 26 6 low
+S 93 bell 35 5 high
+S 97 chimes 30 5 night
+S 143 breakers 51 7 always
+L 21 0 3 4 4 0 night 2
+L 48 0 3 4 4 0 night 2
+L 65 1 4 3 4 0 night 3
+L 67 0 2 3 3 0 night 4
+L 69 5 4 3 4 0 night 2
+L 71 0 4 4 5 0 night 1
+L 80 5 2 3 4 0 high 2
+L 84 0 2 3 4 0 night 3
+L 97 0 3 3 4 0 night 2
+L 111 5 3 4 3 0 night 2
+L 113 1 3 4 3 0 night 3

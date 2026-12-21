@@ -1,0 +1,55 @@
+#!/usr/bin/env ruby
+# Run the same deterministic coastal flight with and without the disk
+# bounds test, then observe complete crossings without intermediate waits.
+require "fileutils"
+require "tmpdir"
+Dir.chdir(File.expand_path("..", __dir__))
+%w[TUREAL_WINDOWED_CAPTURE TUREAL_SHADER TUREAL_ASSETS].each { |k| ENV.delete(k) }
+FileUtils.mkdir_p("build")
+stage = ARGV.delete("--stage")
+dir = stage ? ARGV.fetch(0) : Dir.mktmpdir("pulse.", "build")
+puts "Logs in #{dir}"
+# The full-disk experiment was slower in whole frames, so generate it
+# here. The game ships the original per-footprint bounds checks.
+reference = File.read("assets/shaders/sun.glsl")
+source = reference.sub("int size,float bias)", "int size,float bias,bool interior)")
+source = source.sub("if(all(greaterThanEqual(cell,ivec2(0))) && all(lessThan(cell,ivec2(size-1))))", "if(interior)")
+source = source.sub("    float center=sunGap", <<~GLSL.chomp)
+  vec2 margin=min(receiver.xy,vec2(size)-receiver.xy);
+  bool interior=min(margin.x,margin.y)>limit+1.;
+  float center=sunGap
+GLSL
+source = source.sub("float gap=sunGap(cell,receiver,slope,size);", "float gap=interior ? sunDepthGap(cell,receiver,slope) : sunGap(cell,receiver,slope,size);")
+source = source.sub("radius,receiver,slope,size,bias);","radius,receiver,slope,size,bias,interior);")
+abort "Missing experimental switches" unless source.include?("if(interior)") && source.include?("interior ?")
+{"ref"=>reference,"disk"=>source}.each do |tag,shader|
+  path = File.join(dir,tag)
+  FileUtils.mkdir_p(path)
+  %w[levels materials models].each { |part| File.symlink(File.expand_path("assets/#{part}"), File.join(path,part)) }
+  FileUtils.cp_r("assets/shaders",path)
+  File.write("#{path}/shaders/sun.glsl",shader)
+end
+exit if stage
+%w[backdrop tides pressure pulse].each do |name|
+  system("./compile","--release","-o","#{dir}/#{name}","tests/#{name}.w",exception: true)
+end
+run = lambda do |name, log, *args|
+  path = "#{dir}/#{log}.log"
+  system("#{dir}/#{name}",*args,out:path,err:[:child,:out],exception: true)
+  puts File.readlines(path).last
+end
+ENV["TUREAL_LEFT_ASSETS"] = "#{dir}/ref"
+ENV["TUREAL_RIGHT_ASSETS"] = "#{dir}/disk"
+%w[stages bench].each do |mode|
+  run.call("backdrop",mode+"1","--disk","--#{mode}")
+  run.call("backdrop",mode+"2","--disk","--#{mode}","--reverse")
+end
+run.call("backdrop","pixels","--disk","--diagnose")
+%w[native1 legacy1 adaptive1 fast1 fast2 adaptive2 legacy2 native2 fast3 native3 adaptive3 legacy3].each do |tag|
+  mode = tag.chop
+  run.call("tides",tag,"--present","--trace","--queues",*(mode == "native" ? [] : ["--#{mode}"]))
+end
+run.call("pressure","pressure")
+run.call("pulse","window","--window")
+run.call("pulse","tour")
+system("ruby","tools/pulse-report.rb",dir,exception: true)

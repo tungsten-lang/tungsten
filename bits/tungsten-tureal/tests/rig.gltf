@@ -1,0 +1,22 @@
+{
+  "asset": {"version":"2.0"},
+  "nodes": [
+    {"translation":[2,0,0],"skin":0,"mesh":0},
+    {"translation":[0,2,0],"children":[2]},
+    {"translation":[0,1,0]}
+  ],
+  "skins": [{"joints":[2,1]}],
+  "buffers": [{"byteLength":40,"uri":"data:application/octet-stream;base64,AAAAAAAAAEAAAAAAAACAPwAAAAAAAAAAAACAwAAAgD8AAAAAAAAAAA=="}],
+  "bufferViews": [
+    {"buffer":0,"byteLength":8},
+    {"buffer":0,"byteOffset":8,"byteStride":16,"byteLength":32}
+  ],
+  "accessors": [
+    {"bufferView":0,"componentType":5126,"count":2,"type":"SCALAR","min":[0],"max":[2]},
+    {"bufferView":1,"componentType":5126,"count":2,"type":"VEC3"}
+  ],
+  "animations": [{
+    "samplers":[{"input":0,"output":1}],
+    "channels":[{"sampler":0,"target":{"node":2,"path":"translation"}}]
+  }]
+}

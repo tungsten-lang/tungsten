@@ -1,0 +1,38 @@
+TIDELIGHT    /    TUREAL 0.52.0
+Apple Silicon macOS • Local QA build, ad hoc signed
+
+Open Tidelight.app to play the campaign or edit a chart.
+Night Market.command loads the market chart for a standalone voyage.
+
+LANTERNS
+
+Watch Lanterns.mp4 or open Lanterns.command for the live tour.
+At West light, watch the triangle count when geometry optimization
+turns on. The draw count drops again when static shadows are cached.
+
+  G       Toggle geometry optimization on the next live frame
+  Tab     Switch static shadow caching on the next live frame
+  P       Show or hide the nearest lamp's depth panorama
+  U       Isolate a lamp or return to the whole scene
+  V       Cycle through automatic, fixed, split and soft shadows
+  Space   Pause or resume
+  H       Hide or show the overlay
+  0       Restore automatic settings
+  Esc     Leave the tour
+
+LAMP EDITOR
+
+Open Lamp editor.command and press P. The inspector looks out from
+the selected light. Read the horizon from north through east, south
+and west. Gold marks close objects, teal marks midrange objects and
+blue marks distant objects. Empty rays are dark. Adjust Height or
+Range and watch the view change. O isolates a light, I compares
+shadow filters and Enter starts a playtest.
+
+PERFORMANCE
+
+Benchmarks.txt and Reference contain measurements from the release
+build on an M3 Max at 1440 × 900. The shadow pass measurements wait
+for the GPU at each boundary. Full frames include the game HUD and
+wait only at the end. These are offscreen timings. Window performance
+also depends on the display, system load and graphics settings.

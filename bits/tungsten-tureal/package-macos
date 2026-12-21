@@ -1,0 +1,80 @@
+#!/bin/sh
+# Produce a relocatable app for local QA. This is an ad hoc signature.
+set -eu
+cd "$(dirname "$0")"
+test "$(uname)" = Darwin || { echo "Run on macOS" >&2; exit 1; }
+mkdir -p build
+version=$(awk -F '"' '/^version / {print $2}' Bitfile)
+printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Invalid Bitfile version" >&2; exit 1; }
+case "${1:-}" in
+  "") name=Tidelight; program=tidelight; category=strategy-games ;;
+  --meridian) name=Meridian; program=meridian; category=games ;;
+  *) echo "Usage: ./package-macos [--meridian]" >&2; exit 1 ;;
+esac
+./compile --release -o "build/$program" "$program.w"
+stage=$(mktemp -d "$PWD/build/package.XXXXXXXX")
+# Only the verified release archive escapes the staging directory.
+trap 'rm -rf "$stage"' EXIT
+app="$stage/$name.app"
+contents="$app/Contents"
+exe="$contents/MacOS/$program"
+mkdir -p "$contents/MacOS" "$contents/Resources" "$contents/Frameworks"
+cp "build/$program" "$exe"
+if test "$program" = meridian; then
+  dest="$contents/Resources"
+  mkdir -p "$dest/assets/materials" "$dest/demo"
+  cp -R assets/shaders "$dest/assets/"
+  cp -R assets/materials/rocky_terrain_02 "$dest/assets/materials/"
+  cp -R demo/shaders "$dest/demo/"
+  cp build/basin.tvg build/orrery.tmg "$dest/assets/"
+  icon="$stage/meridian.png"
+  ./build/meridian --poster "$stage/cover"
+  sips -c 1080 1080 "$stage/cover.png" --out "$icon" >/dev/null
+else
+  tools/stage-assets "$contents/Resources/assets"
+  icon=tools/lighthouse.png
+fi
+icons="$stage/$name.iconset"
+mkdir -p "$icons"
+for side in 16 32 128 256 512; do
+  sips -z "$side" "$side" "$icon" --out "$icons/icon_${side}x${side}.png" >/dev/null
+  retina=$((side*2))
+  sips -z "$retina" "$retina" "$icon" --out "$icons/icon_${side}x${side}@2x.png" >/dev/null
+done
+iconutil -c icns "$icons" -o "$contents/Resources/$name.icns"
+lib=$(otool -L "$exe" | awk '/libraylib.*dylib/ {print $1; exit}')
+test -f "$lib"
+cp "$lib" "$contents/Frameworks/libraylib.dylib"
+chmod u+w "$contents/Frameworks/libraylib.dylib"
+install_name_tool -id @executable_path/../Frameworks/libraylib.dylib "$contents/Frameworks/libraylib.dylib"
+install_name_tool -change "$lib" @executable_path/../Frameworks/libraylib.dylib "$exe"
+cp "$(pkg-config --variable=prefix raylib)/LICENSE" "$contents/Resources/raylib-LICENSE.txt"
+mkdir "$contents/Resources/BasisUniversal"
+cp -R .deps/basis-src/LICENSE .deps/basis-src/LICENSES .deps/basis-src/NOTICE "$contents/Resources/BasisUniversal/"
+cp .deps/basis-src/zstd/LICENSE "$contents/Resources/BasisUniversal/Zstandard-LICENSE.txt"
+cp ../../LICENSE-MIT ../../LICENSE-APACHE ../../COPYRIGHT "$contents/Resources/"
+cat > "$contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>$program</string>
+<key>CFBundleIdentifier</key><string>org.tungsten.tureal.$program</string>
+<key>CFBundleName</key><string>$name</string>
+<key>CFBundleIconFile</key><string>$name.icns</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>$version</string>
+<key>CFBundleVersion</key><string>${version#0.}</string>
+<key>LSApplicationCategoryType</key><string>public.app-category.$category</string>
+</dict></plist>
+PLIST
+min_os=$(xcrun vtool -show-build "$exe" | awk '$1=="minos" {print $2; exit}')
+test -n "$min_os"
+plutil -insert LSMinimumSystemVersion -string "$min_os" "$contents/Info.plist"
+plutil -lint "$contents/Info.plist"
+codesign --force --sign - "$contents/Frameworks/libraylib.dylib"
+codesign --force --sign - "$app"
+codesign --verify --deep --strict "$app"
+otool -L "$exe"
+ditto -c -k --keepParent "$app" "$stage/$name-macOS.zip"
+tools/save-release "$stage/$name-macOS.zip" "$name-$version-macOS.zip"
+printf 'Packaged %s\n' "$PWD/releases/$version/$name-$version-macOS.zip"

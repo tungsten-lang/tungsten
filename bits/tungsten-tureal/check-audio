@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+mkdir -p build
+clang -O2 -std=c11 -Wall -Wextra -pthread tests/pcm_queue.c -o build/pcm_queue
+./build/pcm_queue
+./compile --release -o build/score tests/score.w
+./build/score
+cmp build/score-video.wav build/score-device.wav
+echo "PASS irregular callback sizes match fixed-step recording"
+./compile --release -o build/audio tests/audio.w
+./build/audio
+if test "${1:-}" = "--device"; then
+  ./compile --release -o build/audio_device tests/audio_device.w
+  ./build/audio_device
+fi

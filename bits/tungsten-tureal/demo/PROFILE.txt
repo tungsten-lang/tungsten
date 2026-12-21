@@ -1,0 +1,24 @@
+TUREAL    /    TERRAIN AND EDITING
+
+Open Rift.command and press H. Press Space above the bridge, then
+Z to alternate between individual terrain draws and multi-draw.
+The camera and sun counters each show triangles followed by calls.
+The selected pages, tree positions and shading stay fixed.
+
+Open Lighting tour.command to see edits on the Night Market chart.
+Press Tab before a change to compare local updates with rebuilding
+dirty chunks and refreshing all lighting. Look under the title for
+the numbers of newly built and copied triangles. In the editor,
+press F3 for the last build's counts.
+
+Rift.mp4 and Edits.mp4 show the two tours with sound at fixed time
+steps. Open Frame times.html for measured performance. Each set
+includes three paired 1080p flights with temporal AA. The first set
+starts with the older build and the second starts with the newer one.
+
+Reference contains the original logs. The Rift profile waits for
+each GPU stage separately. Only the flight benchmark preserves the
+usual overlap. The terrain benchmark times geometry generation and
+submission. The edits benchmark also includes lighting and drawing.
+The GLB is the static observatory at 3.8 seconds. Compare its framing
+to baseline.png at 16:9. Shaders and lighting stay in the player.

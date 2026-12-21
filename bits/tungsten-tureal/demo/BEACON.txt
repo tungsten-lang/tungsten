@@ -1,0 +1,108 @@
+BEACON
+Tureal   /   Meridian
+
+Open Beacon.command for the close flight with reference shading
+and stereo music. Open Valley.command for a wider flight over
+the same scene. U switches routes. M mutes the music.
+
+On a supported Mac the first view traces
+the valley, trees and planetarium together. Press comma to hold
+a close-up. Press minus to turn texture sampling off and on.
+Follow the valley reflected around the two banks of windows.
+Press comma again to fly.
+
+Press period to hold the fluted lens. O switches from a solid to a
+thin sheet. Y changes the drifting fog to uniform mist. V switches
+between the original mesh and the shaped glass. R toggles
+refraction. With refraction on, press C to see what the two
+projectors add to the dial. P toggles mist. Press period again to fly.
+
+Play Beacon.mp4 for the 24-second flight with music. Compare
+uniform fog at 3.5 seconds with the low banks at 5.5 seconds.
+Watch them drift beneath the arch at 7.5 seconds. At ten seconds
+the camera turns to a thin sheet of glass. At 12.33 seconds
+the same front surface becomes part of a solid lens.
+
+The first shot follows the reflections from a lower angle.
+Compare Reference/crosslight.png with the one-second mark.
+The benchmark route still passes through Reference/glint.png.
+At 14.67 seconds the camera moves past the fluted lens. Both shots
+use reference shading at 1920 by 1080 with one sample per pixel.
+The held comparisons use four samples. The film runs at 30 fps.
+
+To time 1,800 frames in the player, open Profile Beacon.command
+or Profile Valley.command on a Mac with hardware ray tracing and
+an audio output device. Both use a hidden window and play the score.
+Profile Close-Up.command times the ten seconds around the
+closest approach. Profile Sustained.command times three laps.
+All four profiles play the score. To silence just the monitor
+while measuring, run this in Terminal from the kit folder.
+
+TUREAL_QUIET_PROFILE=1 "./Profile Close-Up.command"
+
+Press Z during the reference flight to compare batched and inline
+shadow rays. H shows how many rays the GPU batched on that frame.
+Both paths trace the reflected scene and the glass interfaces.
+
+H shows the traced dimensions, GPU time and time waiting on Metal.
+Host measures the whole frame. Swap measures presentation and input.
+After the title fades, an unobstructed native flight goes straight
+to a Metal drawable. H restores the OpenGL overlay. To measure
+the entire flight with OpenGL presentation, set TUREAL_GL_PRESENT=1.
+Set TUREAL_FRAME_LOG=1 for individual measurements after a run.
+Set TUREAL_SERIAL_TRANSPORT=1 to time the general lighting shaders
+with fog and caustics computed in sequence. Camera shading stays
+the same. See Measurements.md for the three-lap comparison.
+
+The Metal flight starts at native resolution. I switches between
+live and reference shading. Both use one sample per pixel in motion.
+Space holds a native four-sample reference. Try I while paused to
+see the same pose with live shading. F10 cycles automatic, 60%, 80%
+and native. Press Space again to resume.
+
+Slash switches between Metal and the portable renderer. Other
+Macs start in the portable renderer. There, comma and minus let
+you compare sky and traced reflections in the silver planet.
+
+Period holds a close-up of the left lens. Press minus to compare
+screen refraction with the room capture. A green jewel beyond
+the right edge bends into view. Period returns to the wide shot.
+
+Space holds the motion. In the wide shot, minus cycles through
+clear and colored glass, screen and room refraction, one lamp,
+twelve interwoven bands, the bare receiver, two lamps, sky only,
+traced reflections and the full planetarium. F5 shows transmission.
+
+Press = to switch to fabric and cycle between damask at 85% and 35%
+opacity scale, solid silk and lace. F5 now shows how much light the
+weave blocks. Press minus to return to the glass.
+
+Press ] to hide the silk and see the overhead light field at 15.3
+metres. The gold square follows the camera, marked in white.
+Press F9 to pin the volume to the bridge or resume tracking.
+
+F3 hides the silk, pauses the camera and lights a jade lamp beyond
+the right edge. Press [ to switch between six and 26 directions.
+Watch the glow on the map spread beyond the axes.
+Press F4 to slide a 12 mm shutter across its path. Watch the moving
+gold bar beside the green diamond on the map and the changing light
+beneath the right arch. Press F4 to reverse the shutter or F3 to
+switch off the lamp. Press ] to restore the banners and Space to fly.
+
+Tab cycles through split view, camera volume, indirect light alone,
+sun alone, single scattering and world volume. Only the isolated
+indirect view uses six times the usual exposure.
+
+Y changes the scattering order from two through six. O switches fog
+density, P removes mist and L toggles local shadows. H shows settings
+and frame times. F2 forces the sun map to redraw. F10 changes render
+scale. Press H again to return to the scene.
+
+Fly with WASD, Q and E. Drag to look around. Enter returns to the
+camera path. M mutes the score. Esc closes Meridian.
+
+Open Play Crown Inlet.command for the strategy game. Level editor.command
+opens the chart editor. Edit Loom.command opens its material preview.
+
+This local Mac build uses ad hoc signatures. Measurements.md covers
+one development machine.

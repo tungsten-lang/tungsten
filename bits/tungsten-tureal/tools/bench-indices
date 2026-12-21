@@ -1,0 +1,67 @@
+#!/usr/bin/env ruby
+# Alternate complete 18-second flights with and without the separate
+# 16 MiB cache. Readbacks and pass fences have their own runs.
+require "tmpdir"
+Dir.chdir(File.expand_path("..", __dir__))
+%w[TUREAL_WINDOWED_CAPTURE TUREAL_SHADER].each { |key| ENV.delete(key) }
+Dir.mkdir("build") unless Dir.exist?("build")
+dir = Dir.mktmpdir("indices.", "build")
+$stdout.sync = true
+puts "Logs in #{dir}"
+%w[geometry_cost index_flight].each do |test|
+  system("./compile", "--release", "-o", "#{dir}/#{test}", "tests/#{test}.w", exception: true)
+end
+flight = "#{dir}/index_flight"
+system(flight, out: "#{dir}/verify.log", exception: true)
+puts File.read("#{dir}/verify.log")
+[[], ["16"]].each_with_index do |args, i|
+  system("#{dir}/geometry_cost", *args, out: "#{dir}/cost-#{i}.log", exception: true)
+end
+measurements = [[], []]
+keys = nil
+counters = []
+4.times do |trial|
+  log = "#{dir}/trial-#{trial + 1}.log"
+  args = trial.odd? ? ["--reverse"] : []
+  system(flight, "16", *args, out: log, exception: true)
+  rows = [[], []]
+  mode = nil
+  File.foreach(log) do |line|
+    if line.start_with?("Flight ")
+      mode = Integer(line.split[1])
+      counters << line.strip if mode == 1
+      next
+    end
+    row = line.split.map { |x| Float(x) }
+    raise "Incomplete frame" unless row.length == 15 && row.first == rows.fetch(mode).size
+    rows.fetch(mode) << row
+  end
+  rows.each_with_index do |samples, i|
+    raise "Short flight" unless samples.size == 540
+    work = samples.map { |row| row.drop(8) }
+    keys ||= work
+    raise "Geometry, motion or demand changed" unless keys == work
+    measurements[i].concat(samples)
+  end
+  puts "Verified pair #{trial + 1}"
+end
+raise "Inconsistent packing" unless counters.size == 4 && counters.uniq.size == 1
+File.open("#{dir}/summary.txt", "w") do |file|
+  file.puts "Constellation 1920 x 1080, four paired full flights. 2160 frames per mode."
+  file.puts "Milliseconds, lower median and nearest-rank p95. The last column counts frames over 16.67 ms."
+  file.puts "mode p50 p95 thread_p50 thread_p95 sun mirror camera post final_wait over"
+  measurements.each_with_index do |rows, i|
+    cols = rows.transpose
+    times = (1..7).flat_map do |j|
+      a = cols[j].sort
+      j <= 2 ? [a[1079], a[2051]] : [a[1079]]
+    end
+    file.puts ([%w[Original Packed][i]] + times.map { |x| format("%.3f", x) } +
+      [cols[1].count { |ms| ms > 1000.0 / 60 }]).join(" ")
+  end
+  file.puts "Per packed flight, bytes reserved followed by source ranges, submitted ranges,"
+  file.puts "hits, entries written, bytes written, wraps, fallbacks, final host bytes."
+  file.puts counters.first
+  file.puts "PASS identical per-frame triangles, moving submissions and page demand over 4320 frames."
+end
+puts File.read("#{dir}/summary.txt")

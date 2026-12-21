@@ -1,0 +1,32 @@
+#!/bin/sh
+# Pass a release build of tests/views_bench.w. Run in isolation.
+set -eu
+cd "$(dirname "$0")/.."
+version=$(awk -F '"' '/^version / {print $2}' Bitfile)
+test -z "${TUREAL_WINDOWED_CAPTURE:-}" || { echo "Expected offscreen capture" >&2; exit 1; }
+test -x "$1"
+for mode in shading soft; do
+  out="build/Sunlight-$version-$mode.txt"
+  {
+    for trial in 1 2 3; do
+      echo "Trial $trial"
+      "$1" "--$mode"
+    done
+  } >"$out"
+  echo "Wrote $out"
+done
+
+for mode in water fenced; do
+  out="build/Sunlight-$version-$mode.txt"
+  {
+    for trial in 1 2 3; do
+      echo "Trial $trial"
+      if test "$mode" = fenced; then
+        "$1" --overview --water --fence
+      else
+        "$1" --overview --water
+      fi
+    done
+  } >"$out"
+  echo "Wrote $out"
+done

@@ -1,0 +1,48 @@
+#!/usr/bin/env ruby
+# Exercise both reference pipelines on the same eight moving poses.
+require "tmpdir"
+require "fileutils"
+
+Dir.chdir(File.expand_path("..", __dir__))
+Dir.mkdir("build") unless Dir.exist?("build")
+
+def pixels(path)
+  bytes = IO.popen(["ffmpeg", "-v", "error", "-i", path, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], "rb", &:read)
+  abort "Cannot decode #{path}" unless $?.success? && bytes.size == 1920 * 1080 * 3
+  bytes
+end
+
+Dir.mktmpdir("metal-reference-", File.expand_path("build")) do |tmp|
+  player = File.join(tmp, "flight")
+  system("./compile", "--release", "-o", player, "tests/metal_flight.w", exception: true)
+  env = {"TUREAL_ASSETS" => nil, "TUREAL_SHADER" => nil, "TUREAL_MATERIAL" => nil, "TUREAL_WINDOWED_CAPTURE" => nil}
+  # Build each pose once. Two independent BVHs may resolve an exact
+  # distance tie differently, even with the same shader in both runs.
+  %w[general specialized].each { |mode| FileUtils.mkdir_p("#{tmp}/build/#{mode}") }
+  %w[assets demo build/basin.tvg build/orrery.tmg].each do |name|
+    File.symlink(File.expand_path(name), "#{tmp}/#{name}")
+  end
+  system(env, player, "--paired", chdir: tmp, exception: true)
+
+  8.times do |i|
+    a, b = %w[general specialized].map { |mode| "#{tmp}/build/#{mode}/reference-#{i}.png" }
+    count = 0
+    unless FileUtils.compare_file(a, b)
+      left, right = pixels(a), pixels(b)
+      left.each_byte.with_index do |value, j|
+        delta = (value - right.getbyte(j)).abs
+        next if delta.zero?
+        if delta > 1
+          pixel = j / 3
+          rgb = [left, right].map { |image| image.byteslice(pixel * 3, 3).bytes }
+          abort "Pose #{i} pixel (#{pixel % 1920}, #{pixel / 1920}) #{'RGB'[j % 3]} " \
+            "differs by #{delta}/255, general #{rgb.first}, specialized #{rgb.last}"
+        end
+        count += 1
+      end
+      # A rounding difference must also be sparse, below 0.001% of RGB values.
+      abort "Pose #{i} differs in #{count} channels" if count * 100_000 >= left.size
+    end
+    puts "PASS pose #{i}, #{count} RGB values differ by one level"
+  end
+end

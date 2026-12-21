@@ -1,0 +1,44 @@
+TIDES    /    TUREAL 0.47.0
+
+Sail Saltglass.command opens the tenth expedition in Tidelight.
+Tides.command plays a 30-second crossing. Tides.mp4 is a recording
+with stereo sound. Open Tides.html for six views, a magnifier and
+timings from two different expeditions. It works offline.
+
+THE CROSSING
+
+Two crews are stranded on opposite shores. The flats open on days
+two and three, then again on days six and seven. Bring one crew home
+on each ebb. Light both towers. You have a single prism to start.
+Keep some timber for the route north while the water is high.
+
+Click a white dot to move. Use Survey to find a hidden camp. Press
+P and select a destination to plan a route. Confirm one order at
+a time with Enter. Space ends the day.
+
+In the tour, Tab changes between the chart and the traveling crew.
+Space pauses, H hides the overlay and Esc exits. Watch the seven
+bars at the foot of the screen. Tall blue bars mean high water.
+The counter at the top right shows how many terrain triangles
+returned to the scene without a fresh upload.
+
+MAKE YOUR OWN TIDES
+
+Open Edit the tides.command. The top row repeats until the storm.
+Click a day to change high to low or low to high. Use + and - to
+change the length. Every pattern needs at least one of each tide.
+Click the lower forecast to preview a day without changing the chart.
+
+T opens or closes the table. Shift+T previews the opposite tide.
+Z undoes an edit. Y redoes it. Choose an unused slot before saving
+your own chart. Playtest always starts on day one.
+
+THE MEASUREMENTS
+
+The transfer comparison uses the larger Glass Strait expedition.
+It alternates two players along the same 122 orders. Only one keeps
+the previous tide's terrain. The separate windowed stress run draws
+every frame of Saltglass. The footage plays at a fixed 30 fps.
+
+These are local macOS test builds with ad hoc signatures. The
+Reference folder includes the raw measurements and test results.

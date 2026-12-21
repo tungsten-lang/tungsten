@@ -1,0 +1,30 @@
+#!/bin/sh
+# Use the same five clips for water, shadow filters and window timing.
+set -eu
+cd "$(dirname "$0")/.."
+unset TUREAL_WINDOWED_CAPTURE TUREAL_SHADER
+test "$(uname)" = Darwin
+mkdir -p build
+dir=$(mktemp -d "$PWD/build/breakers.XXXXXXXX")
+echo "Logs in $dir"
+for t in backdrop backdrop_order waves breakers; do
+  ./compile --release -o "build/$t" "tests/$t.w"
+done
+for mode in stages bench present; do
+  for run in 1 2; do
+    set -- --bench
+    if test "$mode" = stages; then set -- --stages; fi
+    if test "$mode" = present; then set -- --bench --present; fi
+    if test "$run" = 2; then set -- "$@" --reverse; fi
+    build/backdrop "$@" >"$dir/path-$mode-$run.log"
+  done
+done
+build/backdrop >"$dir/path-pixels.log"
+for option in lamps sun swell; do
+  build/backdrop --stages "--$option" >"$dir/path-$option.log"
+done
+build/backdrop_order >"$dir/order.log"
+build/waves >"$dir/waves.log"
+build/breakers >"$dir/tour.log"
+ruby tools/breakers-report.rb "$dir/path" "$dir/tour.log"
+cat "$dir/order.log" "$dir/waves.log" "$dir/path-pixels.log" "$dir/tour.log"

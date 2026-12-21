@@ -1,0 +1,41 @@
+STILLWATER    /    TUREAL 0.51.0
+
+Open Stillwater.command to fly through the lagoon in the engine.
+Stillwater.mp4 shows the same 24 seconds with a stereo soundtrack.
+Open Stillwater.html offline to compare the same shot at three
+reflection sizes and examine the measurements.
+
+LOOK UNDER THE PIER
+
+Pause with Space near the end of the opening shot. Look under the
+cyan pier lamp, beside the red buoy. Press R to change reflection
+resolution. The width and height refer to the reflected view.
+The main camera stays at full resolution.
+
+Press V to see the camera below the waterline. Its image appears
+upright on the left. The ocean flips it and spreads the highlights
+with each wave. Tab compares Classic on the left with the selected
+finish on the right. Try 2 for Glass, 3 for Satin and 4 for Choppy.
+1 selects Classic. The split is easiest to see at the harbor.
+
+0 restores the scripted settings. H hides the controls. F12 opens
+the frame timeline. Space resumes the flight. Esc exits.
+
+RETURN BY THE SEVENTH DAY
+
+Sail the lagoon.command opens the thirteenth expedition. Reach the
+western tower and bring the crew home before the day-three flood.
+Trade at the harbor, gather timber and cross the north shoal. The
+east flats reopen on day five. Light all three towers and get home.
+
+Shape the water.command opens the chart's Waves panel. Choose
+Finish, toggle the daylight with L and try Playtest. Saving writes
+a local chart. The original expedition remains available in Lagoon.
+
+Under Menu and Graphics, turn on Enhanced rendering and Sea
+reflections. Half is the default reflection scale. Quarter reduces
+the number of pixels but can lose narrow details. Full costs more.
+Auto and Fast can reuse up to 64 MiB of idle render surfaces.
+
+These are local Apple Silicon builds with ad hoc signatures.
+Distribution signing, notarization and Steam testing remain open.

@@ -1,0 +1,18 @@
+{
+  "asset": {"version": "2.0", "generator": "Tureal coverage checks"},
+  "scene": 0,
+  "scenes": [{"nodes": [0]}],
+  "nodes": [{"mesh": 0}],
+  "meshes": [{"primitives": [
+    {"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2}, "indices": 3, "material": 0}
+  ]}],
+  "materials": [{"doubleSided": true, "alphaMode": "BLEND", "pbrMetallicRoughness": {"baseColorFactor": [1,0,0,0.5]}}],
+  "accessors": [
+    {"bufferView": 0, "byteOffset": 0, "componentType": 5126, "type": "VEC3", "count": 4, "min": [-1,-1,0], "max": [1,1,0]},
+    {"bufferView": 0, "byteOffset": 48, "componentType": 5126, "type": "VEC3", "count": 4},
+    {"bufferView": 0, "byteOffset": 96, "componentType": 5126, "type": "VEC2", "count": 4},
+    {"bufferView": 1, "componentType": 5123, "type": "SCALAR", "count": 6}
+  ],
+  "bufferViews": [{"buffer": 0, "byteLength": 128, "target": 34962}, {"buffer": 0, "byteOffset": 128, "byteLength": 12, "target": 34963}],
+  "buffers": [{"byteLength": 140, "uri": "data:application/octet-stream;base64,AACAvwAAgL8AAAAAAACAPwAAgL8AAAAAAACAPwAAgD8AAAAAAACAvwAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAgD8AAIA/AACAPwAAgD8AAAAAAAAAAAAAAAAAAAEAAgACAAMAAAA="}]
+}

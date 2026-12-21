@@ -1,0 +1,46 @@
+#!/usr/bin/env ruby
+# Alternate the same camera path with embedded and animated albedo.
+require "tmpdir"
+
+abort "Usage: tools/bench-loom [path/to/assets]" if ARGV.size > 1
+assets = File.expand_path(ARGV.fetch(0, "assets"))
+Dir.chdir(File.expand_path("..", __dir__))
+%w[TUREAL_WINDOWED_CAPTURE TUREAL_SHADER TUREAL_MATERIAL].each { |key| ENV.delete(key) }
+Dir.mkdir("build") unless Dir.exist?("build")
+folder = Dir.mktmpdir("loom.", "build")
+$stdout.sync = true
+puts "Logs in #{folder}"
+player = File.join(folder, "profile")
+system("./compile", "--release", "-o", player, "tests/loom_profile.w", exception: true)
+samples = Hash.new { |h, k| h[k] = [] }
+order = %w[original live]
+4.times do |trial|
+  order.each do |mode|
+    path = File.join(folder, "#{mode}-#{trial}.log")
+    system(player, assets, mode, out: path, err: [:child, :out], exception: true)
+    rows = File.readlines(path).grep(/^Frame \d/).map(&:split)
+    abort "Incomplete flight" unless rows.size == 540
+    rows.each_with_index do |row, i|
+      abort "Unexpected frame" unless row[1, 2] == [i.to_s, mode == "live" ? i.to_s : "0"]
+      samples[[mode, "frame"]] << Float(row.fetch(7))
+      samples[[mode, "thread"]] << Float(row.fetch(6))
+      samples[[mode, "steady"]] << Float(row.fetch(7)) if i >= 30
+    end
+    puts "Verified #{mode} flight #{trial+1}"
+  end
+  order.reverse!
+end
+summary = File.join(folder, "summary.txt")
+File.open(summary, "w") do |out|
+  out.puts "Four 540-frame release flights per mode. 1440 x 900, GPU completion included."
+  out.puts "No HUD, readback, encoding or audio output. Both modes allocate the pattern before timing."
+  out.puts "Frame includes first draw. Thread measures render-thread CPU. Steady omits the first 30 frames."
+  out.puts "mode phase n median_ms p95_ms max_ms over_16.67 over_33.33"
+  samples.each do |(mode, phase), values|
+    a = values.sort
+    n = a.size
+    stats = [(a[(n-1)/2]+a[n/2])/2, a[(n*0.95).ceil-1], a.last].map { |x| format("%.3f", x) }
+    out.puts [mode, phase, n, *stats, a.count { |v| v > 1000.0/60 }, a.count { |v| v > 1000.0/30 }].join(" ")
+  end
+end
+puts File.read(summary)

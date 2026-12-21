@@ -1,0 +1,27 @@
+FOCUS ON WINDWARD    /    TUREAL 0.53.0
+
+Open Focus.command for an 18-second tour or watch Focus.mp4 with
+stereo sound. Focus.html lets you switch between images from the
+three filters and a 25-sample reference at the same instant. Use
+2.5× detail to compare the roof edges and the flowers by the landing.
+
+Press Space to pause the tour. Drag over an edge to move both insets.
+V changes magnification. R toggles the history view at any time.
+The flag shot opens it automatically. Coral means the new frame
+supplied the color, blue means little reuse and mint means high reuse.
+The insets stay on the original camera sample and the resolved image.
+
+1   Depth cutoff             2   Surface recovery     3   Weighted
+0   Restore defaults         H   Hide overlays        Esc   Leave
+Tab switches the opaque camera optimization. Filter and camera
+changes take effect when playback resumes.
+
+Sail Windward.command opens the playable chart. Plant a meadow.command
+opens its editor. Press F3 then Shift+U for the history view or
+Shift+K for the magnifiers. Enable Enhanced and Temporal AA under
+Graphics. Tidelight.app opens the campaign. Lanterns.command shows the
+light and shadow tools. Press P for a panoramic view of lamp depth.
+
+This is a locally signed Apple silicon development build. The report
+contains offscreen measurements on one machine. The Reference folder
+holds raw timings, reference errors and test logs.

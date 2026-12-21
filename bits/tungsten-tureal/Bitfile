@@ -1,0 +1,8 @@
+name "tureal"
+version "0.81.0"
+summary "A 3D scene engine, terrain editor and the Tidelight expedition game"
+license "MIT OR Apache-2.0"
+
+asset "assets"
+asset "native"
+asset "demo/shaders"

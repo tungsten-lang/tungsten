@@ -1,0 +1,141 @@
+#!/usr/bin/env ruby
+# Exercise the release player from a checkout or an extracted .app.
+require "json"
+require "fileutils"
+require "tmpdir"
+Dir.chdir(__dir__)
+Dir.mkdir("build") unless Dir.exist?("build")
+player = ARGV.fetch(0, "./build/meridian")
+output = ARGV[1]
+abort "Capture destination already exists" if output && File.exist?(output)
+Dir.mktmpdir("meridian-check-", "build") do |dir|
+  system(player, "--capture", dir, exception: true)
+  shots = Dir[File.join(dir, "shot-*.png")]
+  raise "missing camera" unless shots.size == 15
+  baseline = File.binread(File.join(dir, "baseline.png"))
+  raise "resolution" unless baseline[16, 8].unpack("NN") == [1920, 1080]
+  raise "state leaked" unless baseline == File.binread(File.join(dir, "restored.png"))
+  local = File.binread(File.join(dir, "local.png"))
+  raise "local shadows missing" if local == File.binread(File.join(dir, "without-local.png"))
+  raise "local cache changed the image" unless local == File.binread(File.join(dir, "local-restored.png"))
+  raise "no night bounce" if local == File.binread(File.join(dir, "direct-night.png"))
+  raise "no daylight bounce" if baseline == File.binread(File.join(dir, "direct.png"))
+  gallery = File.binread(File.join(dir, "gallery.png"))
+  raise "no gallery bounce" if gallery == File.binread(File.join(dir, "gallery-direct.png"))
+  unless gallery == File.binread(File.join(dir, "gallery-restored.png"))
+    # Keep the exact triplet after the capture directory is reclaimed.
+    diagnostic = Dir.mktmpdir("gallery-mismatch-", "build")
+    FileUtils.cp(Dir[File.join(dir, "gallery*.png")], diagnostic)
+    raise "Gallery restoration changed pixels. See #{diagnostic}"
+  end
+  raise "room state" unless baseline == File.binread(File.join(dir, "return.png"))
+  silver = File.binread(File.join(dir, "silver.png"))
+  %w[restored reused].each do |name|
+    raise "silver #{name}" unless silver == File.binread(File.join(dir, "silver-#{name}.png"))
+  end
+  %w[sky dark satin floor].each do |name|
+    raise "missing silver #{name}" if silver == File.binread(File.join(dir, "silver-#{name}.png"))
+  end
+  raise "rear lights in view" unless FileUtils.compare_file("#{dir}/silver-sky.png", "#{dir}/silver-control.png")
+  raise "observatory reflection" if FileUtils.compare_file("#{dir}/rings.png", "#{dir}/rings-sky.png")
+  puts "PASS off-camera source, restored and cached cube, material roughness, stone mirror and observatory metals"
+  raise "Terrain multi-draw changed pixels" unless FileUtils.compare_file("#{dir}/rift.png", "#{dir}/rift-individual.png")
+  raise "Probe visibility" if FileUtils.compare_file("#{dir}/orrery.png", "#{dir}/orrery-sampled.png")
+  raise "Missing path overlay" unless File.file?("#{dir}/roof-update.png")
+  comparison = %w[eclipse eclipse-previous eclipse-reference].map { |name| File.binread("#{dir}/#{name}.png") }
+  raise "Missing temporal views" unless comparison.uniq.size == 3 && comparison.all? { |image| image[16,8].unpack("NN") == [1920,1080] }
+  %w[alpenglow eclipse orrery detail objects rift temporal four].each do |name|
+    first = "#{dir}/#{name}.png"
+    restored = "#{dir}/#{name}-restored.png"
+    next if FileUtils.compare_file(first, restored)
+    diagnostic = Dir.mktmpdir("#{name}-mismatch-", "build")
+    FileUtils.cp([first, restored], diagnostic)
+    raise "restore #{name} changed pixels. See #{diagnostic}"
+  end
+  [%w[one gallery], %w[none gallery-direct]].each do |a,b|
+    raise "single-bounce compatibility" unless FileUtils.compare_file("#{dir}/#{a}.png", "#{dir}/#{b}.png")
+  end
+  [%w[one two], %w[two four], %w[rift rift-root], %w[rift rift-pages], %w[temporal spatial]].each do |a,b|
+    raise "missing #{a} vs #{b}" if FileUtils.compare_file("#{dir}/#{a}.png", "#{dir}/#{b}.png")
+  end
+  puts "PASS lighting iterations, streaming, page visualization, temporal AA and exact restoration"
+  raise "Scale restoration" unless FileUtils.compare_file("#{dir}/eclipse.png", "#{dir}/scale-restored.png")
+  modes = %w[eclipse scale-spatial scale-temporal scale-controls].map { |name| File.binread("#{dir}/#{name}.png") }
+  raise "Missing scale views" unless modes.uniq.size == 4 && modes.all? { |image| image[16,8].unpack("NN") == [1920,1080] }
+  puts "PASS scaled surfaces, full output dimensions, temporal reconstruction and native restoration"
+  raise "Page submission changed the image" unless FileUtils.compare_file("#{dir}/eclipse.png", "#{dir}/eclipse-individual.png")
+  raise "Missing F9 panel" if FileUtils.compare_file("#{dir}/eclipse-controls.png", "#{dir}/individual-controls.png")
+  puts "PASS moving mesh multi-draw, identical Eclipse pixels and live call counters"
+  raise "Reused paths changed the image" unless FileUtils.compare_file("#{dir}/eclipse.png", "#{dir}/retrace.png")
+  [%w[eclipse reactive bare unmasked sunrise], %w[orrery closed short], %w[detail root clusters], %w[objects vectors camera-only]].each do |set|
+    set.combination(2) do |a,b|
+      raise "Missing #{a} vs #{b}" if FileUtils.compare_file("#{dir}/#{a}.png", "#{dir}/#{b}.png")
+    end
+  end
+  puts "PASS skylight, shutter, mesh cluster cuts, motion modes and room restoration"
+  puts "PASS Eclipse motion, reactive mask, additive arcs, sunrise and identical cached light paths"
+  ENV["TUNGSTEN_BUILD_STORE"] ||= File.expand_path("build/store")
+  compiler = File.join(ENV.fetch("TUREAL_TOOLCHAIN", "../.."), "bin/tungsten")
+  system(compiler, "tests/gallery_pixels.w", dir, exception: true)
+  system(compiler, "tests/eclipse_pixels.w", dir, exception: true)
+  system(compiler, "tests/rift_pixels.w", dir, exception: true)
+  system(compiler, "tests/silk_pixels.w", dir, exception: true)
+  %w[matte unbloomed clear unshadowed plain normals].each do |name|
+    raise "no change for #{name}" if baseline == File.binread(File.join(dir, "#{name}.png"))
+  end
+  puts "PASS camera shots, reflection, bloom, shafts, shadows, maps, normals and exact restoration"
+
+  file = File.join(dir, "study.glb")
+  system(player, "--geometry", file, exception: true)
+  blob = File.binread(file)
+  magic, version, size, length, type = blob.unpack("a4VVVa4")
+  raise "header" unless [magic, version, size, type] == ["glTF", 2, blob.size, "JSON"]
+  doc = JSON.parse(blob[20, length])
+  bin = blob[28 + length..]
+  raise "alignment" unless (length % 4).zero? && (bin.size % 4).zero?
+  raise "data" unless blob[20 + length, 8].unpack("VV") == [bin.size, 0x004e4942]
+  raise "length" unless bin.size == doc.fetch("buffers").first.fetch("byteLength")
+  raise "root nodes" unless doc["scenes"][0]["nodes"] == (0...doc["nodes"].size).to_a
+  counts = doc["meshes"].map do |mesh|
+    attrs = mesh["primitives"].first.fetch("attributes")
+    pos, normal, color = %w[POSITION NORMAL COLOR_0].map { |k| doc["accessors"].fetch(attrs.fetch(k)) }
+    view = doc["bufferViews"].fetch(pos["bufferView"])
+    [pos, normal, color].each_with_index do |item, index|
+      raise "format" unless item["type"] == "VEC3" && item["componentType"] == 5126
+      raise "attribute" unless item["bufferView"] == pos["bufferView"] && item["byteOffset"] == 12 * index
+      raise "attribute count" unless item["count"] == pos["count"]
+    end
+    raise "dimensions" unless view["byteStride"] == 36 && view["byteLength"] == 36 * pos["count"]
+    raw = bin[view["byteOffset"], view["byteLength"]]
+    raise "truncated" unless raw&.size == view["byteLength"]
+    min = [Float::INFINITY] * 3
+    max = [-Float::INFINITY] * 3
+    raw.unpack("e*").each_slice(9) do |v|
+      raise "non-finite vertex" unless v.all?(&:finite?)
+      3.times do |i|
+        min[i] = v[i] if v[i] < min[i]
+        max[i] = v[i] if v[i] > max[i]
+        raise "color" unless v[6 + i].between?(0, 1)
+      end
+      raise "normal" unless (v[3]**2 + v[4]**2 + v[5]**2 - 1).abs < 1e-5
+    end
+    raise "bounds" unless min == pos["min"] && max == pos["max"]
+    raise "triangle list" unless (pos["count"] % 3).zero?
+    pos["count"] / 3
+  end
+  camera = doc["nodes"].find { |n| n["camera"] == 0 }
+  raise "camera pose" unless (camera["matrix"][14] - 16.76).abs < 1e-4
+  raise "camera field" unless (doc["cameras"][0]["perspective"]["yfov"] - 42.9 * Math::PI / 180).abs < 1e-5
+  placements = doc["nodes"].select { |n| n.key?("mesh") }
+  total = placements.sum do |node|
+    m = node.fetch("matrix")
+    raise "matrix" unless m.size == 16 && m.all? { |v| v.to_f.finite? } && m[15] == 1
+    counts.fetch(node.fetch("mesh"))
+  end
+  raise "geometry missing" unless counts.size == 18 && placements.size == 719 && total == 912_156
+  puts "PASS GLB camera, surface data, bounds, #{counts.sum} unique triangles, #{total} placed"
+  if output
+    Dir.mkdir(output)
+    FileUtils.cp(Dir[File.join(dir, "*.png")] + [file], output)
+  end
+end

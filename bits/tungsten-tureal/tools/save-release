@@ -1,0 +1,23 @@
+#!/bin/sh
+# Keep only completed local deliverables. No archive points back into build/.
+set -eu
+test "$#" -ge 1 && test "$#" -le 2
+src=$1
+name=${2:-$(basename "$src")}
+test -s "$src" && test -f "$src"
+case "$name" in ""|*/*|.*|*[!A-Za-z0-9._-]*) exit 2 ;; esac
+here=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
+version=$(awk -F '"' '/^version / {print $2}' "$here/Bitfile")
+printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+case "$name" in *-"$version"-*|*-"$version".*) ;; *) echo "Release name must include $version" >&2; exit 2 ;; esac
+dir="$here/releases/$version"
+mkdir -p "$dir"
+temp=$(mktemp "$dir/.copy.XXXXXXXX")
+trap 'rm -f "$temp" "$temp.sha256"' EXIT
+cp "$src" "$temp"
+cmp "$src" "$temp"
+digest=$(shasum -a 256 "$temp" | cut -d ' ' -f1)
+printf '%s  %s\n' "$digest" "$name" >"$temp.sha256"
+mv "$temp" "$dir/$name"
+mv "$temp.sha256" "$dir/$name.sha256"
+printf 'Saved %s\n' "$dir/$name"

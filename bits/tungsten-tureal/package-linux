@@ -1,0 +1,24 @@
+#!/bin/sh
+# Make a relocatable Linux QA archive from the current Tungsten checkout.
+# The host compiler emits release objects. Only the target Linux container
+# compiles the C/C++ adapters, links the ELF binaries and runs Mesa.
+set -eu
+cd "$(dirname "$0")"
+case "${1:-x86_64}" in
+  x86_64) arch=x86_64 ;;
+  aarch64) arch=aarch64 ;;
+  *) echo "Usage: ./package-linux [x86_64|aarch64] [--prepare]" >&2; exit 2 ;;
+esac
+case "${2:-}" in ""|--prepare) ;; *) exit 2 ;; esac
+test "$#" -le 2 || exit 2
+mkdir -p build
+export TUNGSTEN_BUILD_STORE="${TUNGSTEN_BUILD_STORE:-$PWD/build/store}"
+dir=$(mktemp -d "$PWD/build/linux-$arch.XXXXXXXX")
+echo "Staging $dir"
+tools/stage-linux "$arch" "$dir"
+tools/linux-objects "$arch" "$dir"
+if test "${2:-}" = --prepare; then
+  echo "Linux build inputs ready in $dir"
+  exit 0
+fi
+exec tools/linux-container "$dir"

@@ -1,0 +1,47 @@
+#!/usr/bin/env ruby
+# Interleave the two scenery paths on identical playthroughs. Compare
+# geometry order, picks and pixels outside the measured interval.
+require "tmpdir"
+
+Dir.chdir(File.expand_path("..", __dir__))
+%w[TUREAL_WINDOWED_CAPTURE TUREAL_SHADER TUREAL_MATERIAL].each { |name| ENV.delete(name) }
+Dir.mkdir("build") unless Dir.exist?("build")
+dir = Dir.mktmpdir("discovery.", "build")
+$stdout.sync = true
+puts "Logs in #{dir}"
+program = "#{dir}/discovery"
+system("./compile", "--release", "-o", program, "tests/discovery.w", exception: true)
+orders = File.read("tests/strait.route").split.size
+samples = []
+placements = []
+3.times do |trial|
+  path = "#{dir}/trial-#{trial}.log"
+  system(program, dir, out: path, exception: true)
+  lines = File.readlines(path)
+  abort "No verification" unless lines.last.start_with?("PASS")
+  placements.concat(lines.grep(/^Placements /).map { |line| Integer(line.split.last) })
+  rows = lines.grep(/^Discovery /).map { |line| line.split.drop(1).map { |v| Float(v) } }
+  abort "Incomplete route" unless rows.size == orders * 2
+  rows.each_slice(2).with_index do |pair, i|
+    full, local = pair.sort_by { |row| row[1] }
+    abort "Different orders" unless full[0, 2] == [i, 0] && local[0, 2] == [i, 1] && local[2, 2] == full[2, 2]
+    abort "Scenery fallback" unless full[6] == 0 && local[6] == 1
+    abort "Extra placement writes" if local[2].positive? && local[4] != local[2]
+  end
+  samples.concat(rows)
+  puts lines.last
+end
+summary = "#{dir}/summary.txt"
+abort "Mismatched placement counts" unless placements.size == 6 && placements.uniq.one?
+File.open(summary, "w") do |file|
+  file.puts "Glass Strait, #{placements.first} props, three paired #{orders}-order routes at 1280 x 800."
+  file.puts "Drawing thread CPU time inside Scenery.sync. Order and write counts are per route."
+  file.puts "orders type path new_props placement_writes median_ms p95_ms"
+  samples.group_by { |r| [r[2].positive?, r[1]] }.each do |(reveal, mode), group|
+    times = group.map { |r| r[5] }.sort
+    ms = [0.5, 0.95].map { |q| format("%.4f", times[(q * times.size).ceil - 1]) }
+    counts = [2, 4].map { |j| group.sum { |r| r[j] }.to_i / 3 }
+    file.puts [times.size / 3, reveal ? "reveal" : "other", mode.zero? ? "rebuild" : "incremental", *counts, *ms].join(" ")
+  end
+end
+puts File.read(summary)

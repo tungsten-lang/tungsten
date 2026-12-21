@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
+mkdir -p "$here/build"
+export TUNGSTEN_BUILD_STORE="${TUNGSTEN_BUILD_STORE:-$here/build/store}"
+exec "${TUREAL_TOOLCHAIN:-$here/../..}/bin/tungsten" --release "$here/tools/cook_material.w" "$@"

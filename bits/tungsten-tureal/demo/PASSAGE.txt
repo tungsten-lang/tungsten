@@ -1,0 +1,28 @@
+PASSAGE    /    TUREAL AND TIDELIGHT
+
+Watch Passage.mp4 for a forty-second voyage across Bell Shoal.
+Reach both towers, find a second prism and bring the stranded sailor
+home before the storm. The last move uses the last action of day seven.
+
+Run Passage.command to watch the native tour. Press Tab for the whole
+chart and again to follow the crew. Space pauses, H hides the captions
+and Esc exits. The tour uses a private expedition.
+
+Open Bell Shoal.command to play. Press P and click the western beacon.
+Gold marks today's route. Dashed teal marks later days. A pin in fog
+scouts toward your destination. Press Enter to approve a single move
+or wait. Each new discovery can change the forecast. Click Harbor
+to plot a return. Esc closes the planner. Trade and build by hand.
+
+For the route shown in the film, pin the western beacon, harbor,
+the stranded sailor in the east, the eastern beacon and harbor again.
+The sailor is at column 19, row 9. The western ruins hold a prism.
+Use M to open the atlas and try another expedition.
+
+Passage.html includes six views and measurements from a separate
+Glass Strait run. Reference holds the full timing log and checks.
+The timings cover the first frame after each order on one Mac.
+
+Level editor.command opens the chart tools. Chartwork.command shows
+how to shape an island. Edits.mp4 follows a lighting change, and
+Scale.mp4 shows the renderer streaming meshes in Meridian.

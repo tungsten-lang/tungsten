@@ -1,0 +1,186 @@
+#!/usr/bin/env ruby
+# Stream the native player's RGBA frames directly to FFmpeg. Mux the
+# sample-accurate stereo score only after both processes have succeeded.
+require "tmpdir"
+require "io/nonblock"
+Dir.chdir(File.expand_path("..", __dir__))
+flag = "--record"
+player, title, resolution, seconds = if ARGV.first == "--beacon"
+  ARGV.shift
+  flag = "--record-beacon"
+  ["meridian", "Beacon", "1920x1080", 24]
+elsif ARGV.first == "--constellation"
+  ARGV.shift
+  flag = "--record-constellation"
+  ["meridian", "Constellation", "1920x1080", 18]
+elsif ARGV.first == "--scale"
+  ARGV.shift
+  flag = "--record-scale"
+  ["meridian", "Scale", "1920x1080", 18]
+elsif ARGV.first == "--silk"
+  ARGV.shift
+  flag = "--record-silk"
+  ["meridian", "Silk", "1920x1080", 18]
+elsif ARGV.first == "--orrery"
+  ARGV.shift
+  flag = "--record-orrery"
+  ["meridian", "Orrery", "1920x1080", 30]
+elsif ARGV.first == "--rift"
+  ARGV.shift
+  flag = "--record-rift"
+  ["meridian", "Rift", "1920x1080", 30]
+elsif ARGV.first == "--silver"
+  ARGV.shift
+  flag = "--record-silver"
+  ["meridian", "Silver", "1920x1080", 15]
+elsif ARGV.first == "--gallery"
+  ARGV.shift
+  flag = "--record-gallery"
+  ["meridian", "Gallery", "1920x1080", 12]
+elsif ARGV.first == "--stillwater"
+  ARGV.shift
+  flag = "--record-stillwater"
+  ["tidelight", "Stillwater", "1440x900", 24]
+elsif ARGV.first == "--pulse"
+  ARGV.shift
+  flag = "--record-pulse"
+  ["tidelight", "Pulse", "1440x900", 24]
+elsif ARGV.first == "--sunbreak"
+  ARGV.shift
+  flag = "--record-sunbreak"
+  ["tidelight", "Sunbreak", "1440x900", 24]
+elsif ARGV.first == "--breakers"
+  ARGV.shift
+  flag = "--record-breakers"
+  ["tidelight", "Breakers", "1440x900", 24]
+elsif ARGV.first == "--tides"
+  ARGV.shift
+  flag = "--record-tides"
+  ["tidelight", "Tides", "1440x900", 30]
+elsif ARGV.first == "--focus"
+  ARGV.shift
+  flag = "--record-focus"
+  ["tidelight", "Focus", "1440x900", 18]
+elsif ARGV.first == "--optics"
+  ARGV.shift
+  flag = "--record-optics"
+  ["tidelight", "Optics", "1440x900", 18]
+elsif ARGV.first == "--lanterns"
+  ARGV.shift
+  flag = "--record-lanterns"
+  ["tidelight", "Lanterns", "1440x900", 18]
+elsif ARGV.first == "--breeze"
+  ARGV.shift
+  flag = "--record-breeze"
+  ["tidelight", "Breeze", "1440x900", 18]
+elsif ARGV.first == "--windward"
+  ARGV.shift
+  flag = "--record-windward"
+  ["tidelight", "Windward", "1440x900", 24]
+elsif ARGV.first == "--passage"
+  ARGV.shift
+  flag = "--record-passage"
+  ["tidelight", "Passage", "1440x900", 40]
+elsif ARGV.first == "--helm"
+  ARGV.shift
+  flag = "--record-helm"
+  ["tidelight", "Helm", "1280x800", 18]
+elsif ARGV.first == "--loom"
+  ARGV.shift
+  flag = "--record-loom"
+  ["tidelight", "Loom", "1440x900", 18]
+elsif ARGV.first == "--skylark"
+  ARGV.shift
+  flag = "--record-skylark"
+  ["tidelight", "Skylark", "1440x900", 18]
+elsif ARGV.first == "--shipwright"
+  ARGV.shift
+  flag = "--record-shipwright"
+  ["tidelight", "Shipwright", "1440x900", 18]
+elsif ARGV.first == "--flotilla"
+  ARGV.shift
+  flag = "--record-flotilla"
+  ["tidelight", "Flotilla", "1440x900", 18]
+elsif ARGV.first == "--regatta"
+  ARGV.shift
+  flag = "--record-regatta"
+  ["tidelight", "Regatta", "1440x900", 18]
+elsif ARGV.first == "--chartwork"
+  ARGV.shift
+  flag = "--record-chartwork"
+  ["tidelight", "Chartwork", "1440x900", 18]
+elsif ARGV.first == "--sunlight"
+  ARGV.shift
+  flag = "--record-sunlight"
+  ["tidelight", "Sunlight", "1440x900", 18]
+elsif ARGV.first == "--headlands"
+  ARGV.shift
+  flag = "--record-headlands"
+  ["tidelight", "Headlands", "1440x900", 18]
+elsif ARGV.first == "--wayfinder"
+  ARGV.shift
+  flag = "--record-wayfinder"
+  ["tidelight", "Wayfinder", "1440x900", 18]
+elsif ARGV.first == "--strata"
+  ARGV.shift
+  flag = "--record-strata"
+  ["tidelight", "Strata", "1440x900", 18]
+elsif ARGV.first == "--landfall"
+  ARGV.shift
+  flag = "--record-landfall"
+  ["tidelight", "Landfall", "1440x900", 18]
+elsif ARGV.first == "--crossing"
+  ARGV.shift
+  flag = "--record-crossing"
+  ["tidelight", "Crossing", "1440x900", 18]
+elsif ARGV.first == "--edits"
+  ARGV.shift
+  flag = "--record-edits"
+  ["tidelight", "Edits", "1440x900", 18]
+elsif ARGV.first == "--tidelight"
+  ARGV.shift
+  ["tidelight", "Tidelight", "1440x900", 40]
+else
+  ["meridian", "Meridian", "1920x1080", 30]
+end
+destination = File.expand_path(ARGV.fetch(0, "build/#{title}.mp4"))
+binary = File.expand_path(ARGV.fetch(1, "build/#{player}"))
+abort "Missing player at #{binary}" unless File.executable?(binary)
+Dir.mkdir("build") unless Dir.exist?("build")
+Dir.mktmpdir("recording-", "build") do |dir|
+  video = File.join(dir, "tour.mp4")
+  sound = File.join(dir, "score.wav")
+  read, write = IO.pipe
+  # Native stdio needs backpressure across an entire 8 MB frame.
+  read.nonblock = false
+  write.nonblock = false
+  encoder = Process.spawn("ffmpeg", "-v", "error", "-xerror", "-f", "rawvideo",
+    "-pixel_format", "rgba", "-video_size", resolution, "-framerate", "30",
+    "-i", "-", "-c:v", "libx264", "-crf", "16", "-preset", "veryfast",
+    "-pix_fmt", "yuv420p", "-threads", "6", video, in: read)
+  read.close
+  begin
+    success = system(binary, flag, "/dev/fd/3", sound, 3 => write)
+  ensure
+    write.close
+    _, result = Process.wait2(encoder)
+  end
+  abort "Frame export failed" unless success && result.success?
+  abort "Score truncated" unless File.size(sound) == 44 + seconds * 48_000 * 4
+  frames = IO.popen(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+    "stream=nb_frames", "-of", "csv=p=0", video], &:read).to_i
+  abort "Video truncated at #{frames} frames" unless frames == seconds * 30
+  system("ffmpeg", "-v", "error", "-xerror", "-i", video, "-i", sound,
+    "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart",
+    "-metadata", "title=#{title} / Tureal", "-y", destination, exception: true)
+  system("ffmpeg", "-v", "error", "-xerror", "-i", destination, "-f", "null", "-", exception: true)
+  system("ffprobe", "-v", "error", "-show_entries",
+    "stream=codec_name,width,height,nb_frames,duration,sample_rate,channels", destination, exception: true)
+end
+
+# A versioned recording is a release artifact. Leave ad hoc recordings
+# at the caller's chosen destination.
+version = File.read("Bitfile")[/^version "([\d.]+)"/, 1]
+if destination == File.expand_path("build/#{title}-#{version}.mp4")
+  system("tools/save-release", destination, exception: true)
+end

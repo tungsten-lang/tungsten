@@ -1,0 +1,27 @@
+#!/usr/bin/env ruby
+# Four release trials. Keep other graphics workloads idle. The separate
+# Eclipse trial includes full frames and checks exact color over jitter.
+require "tmpdir"
+Dir.chdir(File.expand_path("..", __dir__))
+%w[TUREAL_WINDOWED_CAPTURE TUREAL_SHADER].each { |key| ENV.delete(key) }
+Dir.mkdir("build") unless Dir.exist?("build")
+dir = Dir.mktmpdir("geometry.", "build")
+puts "Logs in #{dir}"
+$stdout.sync = true
+%w[mesh_flight shared_mesh clusters constellation eclipse_bench].each do |name|
+  system("./compile", "--release", "-o", "#{dir}/#{name}", "tests/#{name}.w", exception: true)
+end
+%w[clusters shared_mesh constellation].each do |name|
+  system("#{dir}/#{name}", out: "#{dir}/#{name}.log", exception: true)
+  puts File.readlines("#{dir}/#{name}.log").last
+end
+modes = {"separate" => ["--separate"], "reread" => ["--reread"], "pooled" => []}
+1.upto(4) do |n|
+  (n.even? ? modes.keys.reverse : modes.keys).each do |name|
+    system("#{dir}/mesh_flight", *modes.fetch(name), out: "#{dir}/#{name}-#{n}.log", exception: true)
+  end
+end
+system("ruby", "tools/mesh-report.rb", dir, out: "#{dir}/summary.txt", exception: true)
+puts File.read("#{dir}/summary.txt")
+system("#{dir}/eclipse_bench", "--pages", out: "#{dir}/eclipse.log", exception: true)
+puts File.read("#{dir}/eclipse.log")

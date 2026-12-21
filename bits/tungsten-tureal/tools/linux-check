@@ -1,0 +1,51 @@
+#!/bin/sh
+# Run inside Xvfb or a local Linux X session. Never use the player's saves.
+set -eu
+work=$PWD
+archive=$1
+shift
+qa=$(mktemp -d "$PWD/qa.XXXXXXXX")
+echo "Checking extracted game in $qa"
+tar -xzf "$archive" -C "$qa"
+app="$qa/Tidelight"
+test -x "$app/tidelight"
+for font in DejaVuSans DejaVuSans-Bold DejaVuSerif DejaVuSansMono; do
+  test -s "$app/assets/fonts/$font.ttf"
+done
+test -s "$app/assets/materials/rocky_terrain_02/map_NormalGL.dds"
+ldd "$app/tidelight" >"$qa/libraries.txt"
+if grep -E 'not found|libraylib|/usr/local|/work/' "$qa/libraries.txt"; then exit 1; fi
+cd "$qa"
+mkdir home
+export HOME="$qa/home" TIDELIGHT_HOME="$qa/home/saves"
+unset TUREAL_ASSETS
+# Start from a directory with no assets. Only the executable-relative
+# resources in the archive should be visible.
+"$app/tidelight" --lagoon --capture "$qa/lagoon.png"
+"$app/tidelight" --water-editor --capture "$qa/editor.png"
+"$app/tidelight" --regatta-editor --capture "$qa/objects.png"
+"$app/tidelight" --crown-inlet --capture "$qa/crown.png"
+"$app/tidelight" --skylark-editor --capture "$qa/skylark.png"
+"$app/tidelight" --loom-editor --capture "$qa/loom.png"
+"$app/tidelight" --bake-shader "$app/assets/shaders/Loom.glsl" 256 2.25 "$qa/bake.png"
+test -s loom.png && test -s bake.png && ! cmp -s loom.png skylark.png || exit 1
+test -s crown.png && test -s skylark.png && ! cmp -s crown.png skylark.png || exit 1
+test -s objects.png && ! cmp -s editor.png objects.png || exit 1
+test -s lagoon.png && test -s editor.png && ! cmp -s lagoon.png editor.png || exit 1
+mkdir build
+ln -s "$app/assets" assets
+ln -s "$work/tests" tests
+"$work/shader_stages"
+"$work/pattern"
+"$work/loom"
+"$work/solid_camera"
+primary=$(awk '/^Q / {print $2; exit}' assets/levels/crown.isle)
+far=$(awk '/^Q / {id=$4} END {print id}' assets/levels/crown.isle)
+"$work/resident_maps" "assets/levels/library/$primary/model.glb" "assets/levels/library/$far/model.glb"
+"$work/skylark" --portable
+"$work/gamepad"
+test -s build/pad-aim.png && test -s build/pad-controls.png
+"$work/gamepad" --panels
+"$work/stillwater" --portable "$@"
+test -s build/stillwater-win.png
+echo "PASS extracted game, editor and standalone launch"

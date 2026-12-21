@@ -1,0 +1,18 @@
+TUREAL    /    INDIRECT LIGHTING
+
+Open Lighting.html to compare three-point sampling with checking
+every crossed cell. The difference view amplifies small pixel changes.
+The tables use the raw measurements in Reference.
+
+Open Orrery.command and press H, then Space. Watch the top-right
+map as you close and open the roof with O. Use F2 before changing
+the roof to compare updating all paths with updating affected ones.
+F5 switches visibility checks. Use Z to restore long rays if needed.
+
+In Lighting tour.command, watch the upper-left map as the square
+changes. Each point is a column through twelve probe planes. Dark
+points are unchanged. Gold and orange show the busiest columns.
+Press Tab to change the update policy for subsequent edits.
+
+Orrery.mp4 shows the roof change at 0:14.5. Edits.mp4 shows the
+editor study. Both have stereo sound and fixed playback rates.

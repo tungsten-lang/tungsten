@@ -1,0 +1,26 @@
+#!/bin/sh
+# Run from the bit directory. Compile only the reference transcoder and
+# its standalone Zstandard decompressor. Nothing is installed system-wide.
+set -eu
+src=.deps/basis-src
+mkdir -p build
+key=$({
+  cat native/basis.sha256 native/texture_codec.cpp native/build-textures
+  uname -sm
+  clang --version
+  clang++ --version
+  echo "${MACOSX_DEPLOYMENT_TARGET:-} ${SDKROOT:-}"
+} | shasum -a 256 | cut -d ' ' -f1)
+archive="$PWD/build/textures-$key.a"
+if ! test -s "$archive" || ! test -f "$src/LICENSE"; then
+  tools/fetch-basis
+  dir=$(mktemp -d "$PWD/build/transcoder.XXXXXXXX")
+  trap 'rm -f "$dir/zstd.o" "$dir/basisu_transcoder.cpp.o" "$dir/texture_codec.cpp.o" "$dir/lib.a"; rmdir "$dir"' EXIT
+  clang -O3 -DNDEBUG -fPIC -fvisibility=hidden -c "$src/zstd/zstddeclib.c" -o "$dir/zstd.o"
+  for file in "$src/transcoder/basisu_transcoder.cpp" native/texture_codec.cpp; do
+    clang++ -std=c++17 -fno-strict-aliasing -O3 -DNDEBUG -fPIC -fvisibility=hidden -I"$src" -c "$file" -o "$dir/$(basename "$file").o"
+  done
+  ar rcs "$dir/lib.a" "$dir"/*.o
+  mv "$dir/lib.a" "$archive"
+fi
+printf '%s\n' "$archive"

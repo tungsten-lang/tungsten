@@ -1,0 +1,43 @@
+#!/bin/sh
+# Emit Linux objects with the host compiler. No foreign C headers, linker
+# or target libraries are needed until the native build in Linux.
+set -eu
+case "$1" in aarch64|x86_64) ;; *) exit 2 ;; esac
+triple="$1-unknown-linux-gnu"
+out=$(cd "$2" && pwd)
+root=$(cd "${TUREAL_TOOLCHAIN:-../..}" && pwd)
+cc=$("$root/bin/commands/toolchain.sh" cc)
+mkdir -p build
+tmp=$(mktemp -d "$PWD/build/ir.XXXXXXXX")
+# Emit the batch in a fixed order with a fresh snapshot cache. Previously
+# compiled tests must not influence the release program's module layout.
+export TUNGSTEN_CACHE_DIR="$tmp/cache"
+trap 'rm -rf "$tmp"' EXIT
+# Mirror the compiler driver's standalone pure-Tungsten runtime slice.
+(
+  cd "$root"
+  unset TUNGSTEN_ROOT
+  TUNGSTEN_UNIT_NAMES="$root/data/unit_names.txt" TUNGSTEN_RUNTIME_SLICE=1 \
+    TUNGSTEN_INCREMENTAL=0 TUNGSTEN_LL_PATH="$tmp/runtime.ll" \
+    bin/tungsten-compiler compile --emit-ll --release --no-debug --target "$triple" \
+    core/runtime/program_slice.w --out "$tmp/runtime.stub"
+)
+compile_ir() {
+  grep -q "^target triple = \"$triple\"" "$1" || exit 1
+  "$cc" --target="$triple" -fPIC -ffunction-sections -fdata-sections -O3 -c -x ir "$1" -o "$out/$2.o"
+}
+compile_ir "$tmp/runtime.ll" runtime
+for source in tidelight.w tests/stillwater.w tests/solid_camera.w tests/gamepad.w tests/skylark.w tests/resident_maps.w tests/shader_stages.w tests/pattern.w tests/loom.w; do
+  name=$(basename "$source" .w)
+  echo "Compiling $name for $triple"
+  # Keep the compiler's side map in the private directory as well.
+  TUNGSTEN_LL_PATH=- "$root/bin/tungsten" --emit-ll --release --no-debug --target "$triple" \
+    "$source" --out "$tmp/program.stub" >"$tmp/program.ll"
+  # Earlier compilers could collect live caches on Linux. Reject that
+  # pairing even if a particular frame happens to render successfully.
+  if ! grep -q '^@g_gc_program_slots = ' "$tmp/program.ll"; then
+    echo "Rebuild Tungsten with Linux GC root support before packaging." >&2
+    exit 1
+  fi
+  compile_ir "$tmp/program.ll" "$name"
+done

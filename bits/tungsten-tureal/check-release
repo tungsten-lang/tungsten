@@ -1,0 +1,65 @@
+#!/usr/bin/env ruby
+# Verify retained output independently of the compiler, build tree and
+# checkout assets. Exercise each Mac kit in an empty player profile.
+require "tmpdir"
+require "fileutils"
+
+Dir.chdir(__dir__)
+version = File.read("Bitfile")[/^version "([\d.]+)"/, 1] or abort "Missing version"
+root = File.expand_path("releases/#{version}")
+Dir.chdir(root) do
+  archives = Dir["*.zip", "*.mp4", "*.tar.gz"].sort
+  abort "No saved releases" if archives.empty?
+  abort "Missing or orphaned checksum" unless archives.map { |name| "#{name}.sha256" } == Dir["*.sha256"].sort
+  archives.each { |name| system("shasum", "-a", "256", "-c", "#{name}.sha256", exception: true) }
+end
+exit unless RUBY_PLATFORM.include?("darwin")
+
+def check_kit(kit, version, dir, edition)
+  Dir.chdir(dir) do
+    system("ditto", "-x", "-k", kit, dir, exception: true)
+    base = "Tureal-#{version}-macOS"
+    %w[Tidelight Meridian].each do |app|
+      system("codesign", "--verify", "--deep", "--strict", "#{base}/#{app}.app", exception: true)
+    end
+    env = {"TIDELIGHT_HOME" => "#{dir}/profile", "TUREAL_ASSETS" => nil, "TUREAL_SHADER" => nil,
+      "TUREAL_MATERIAL" => nil, "TUREAL_WINDOWED_CAPTURE" => nil}
+    game = "#{base}/Tidelight.app/Contents/MacOS/tidelight"
+    system(env, game, "--loom-editor", "--capture", "studio.png", exception: true)
+    if edition == "Beacon"
+      player = "#{base}/Meridian.app/Contents/MacOS/meridian"
+      ["Beacon.command", "Profile Beacon.command", "Valley.command", "Profile Valley.command",
+        "Profile Close-Up.command", "Profile Sustained.command"].each do |name|
+        abort "Missing launcher #{name}" unless File.executable?("#{base}/#{name}")
+      end
+      system(env, player, "--capture-beacon", "frames", exception: true)
+      %w[beacon camera single split indirect sun controls signal shutter partial map fixed
+        six six-map fine-map silk fold silk-map lace lace-map lace-fold damask damask-map sheer sheer-map clear filtered prism prism-map crossing
+        screen outside focus receiver orbit weave rays twins facets trace trace-off].tap do |views|
+        views.concat(%w[metal albedo bronze arcade canyon flutes unbent unfocused rigid drift medium clear-air sheet uniform gust live live-motion reference reference-motion valley approach return glint crosslight]) if File.exist?("#{base}/Reference/metal.png")
+        puts "Checking #{views.length} Beacon views"
+      end.each do |name|
+        abort "Beacon #{name} mismatch" unless FileUtils.compare_file("frames/#{name}.png", "#{base}/Reference/#{name}.png")
+        if %w[live live-motion reference reference-motion valley approach return glint crosslight].include?(name)
+          size = File.binread("frames/#{name}.png", 8, 16).unpack("NN")
+          abort "Beacon #{name} resolution #{size.inspect}" unless size == [1920, 1080]
+        end
+      end
+      abort "Editor mismatch" unless FileUtils.compare_file("studio.png", "#{base}/Reference/editor.png")
+      puts "PASS standalone Beacon, views including traced reflections, weighted glass, offscreen refraction, multi-light caustics, GPU coverage, angular transport, restoration and editor"
+      return
+    end
+    abort "Editor mismatch" unless FileUtils.compare_file("studio.png", "#{base}/Editor.png")
+    system(env, game, "--bake-shader", "#{base}/Reference/Loom.glsl", "1024", "2.25", "bake.png", exception: true)
+    abort "Bake mismatch" unless FileUtils.compare_file("bake.png", "#{base}/Reference/Baked.png")
+    system(env, game, "--play", "#{base}/Loom/chart.isle", "--capture", "chart.png", exception: true)
+    abort "Chart missing" unless File.size?("chart.png") && !FileUtils.compare_file("chart.png", "studio.png")
+    puts "PASS standalone editor, print and portable chart"
+  end
+end
+
+%w[Loom Beacon].each do |edition|
+  kit = File.join(root, "Tureal-#{version}-#{edition}-macOS.zip")
+  next unless File.file?(kit)
+  Dir.mktmpdir("tureal-check-") { |dir| check_kit(kit, version, dir, edition) }
+end

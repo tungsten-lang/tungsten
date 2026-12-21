@@ -1,0 +1,17 @@
+#!/bin/sh
+# Create a fresh asset tree. Each terrain material has a source folder in
+# the checkout and a directory of ready-to-upload maps in a release.
+set -eu
+test "$#" = 1 && test ! -e "$1" && test ! -L "$1" || {
+  echo "Usage: tools/stage-assets NEW_DIRECTORY" >&2
+  exit 1
+}
+mkdir "$1" "$1/materials"
+for src in assets/*; do
+  if test "$src" != assets/materials; then
+    cp -R "$src" "$1/"
+  fi
+done
+for src in assets/materials/*; do
+  ./cook-material "$src" "$1/materials/$(basename "$src")"
+done

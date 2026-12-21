@@ -1,0 +1,41 @@
+TUREAL    /    STRATA
+
+Start with Strata.mp4 for an 18-second orbit around the western beacon.
+Open Strata.html for independent views of the lighting grid, the chart
+editor and the measurements. The video plays at a fixed 30 fps.
+
+Strata.command
+  1    Final scene
+  2    Surface colors captured in each occupied cell
+  3    Surface normals encoded as RGB
+  4    Outgoing light on the last diffuse bounce
+  5    Indirect light reaching each surface
+  0    Resume the automatic views
+
+  Space pauses the flight. Select a channel before turning the camera
+  with comma and period or changing the height with [ and ]. An amber
+  edge marks a cut through solid cells. H hides the interface.
+  Tab switches between specialized and general materials and refreshes
+  the lighting grid. Static / total counts lighting draws since the
+  last switch. Esc ends the tour.
+
+Level editor.command
+  In Enhanced graphics, turn on indirect light. Press F2 to open the
+  grid. Repeat to change channels and close it.
+  Use the same rotation and height keys as in Strata. F3 shows frame
+  timings. Raise a patch of land or plant a grove and watch the grid
+  update. Undo the change with Z.
+
+Landfall.command
+  Fly the same route twice to compare the terrain and lighting caches.
+
+Crossing.command
+  Follow a lighting grid past a lighthouse and into port. Tab changes
+  how the engine handles the next grid movement.
+
+Scale.mp4 and Edits.mp4
+  Compare three rendering resolutions in Meridian or watch six edits
+  and an undo in the Tidelight market.
+
+Festival.command
+  Play a five-day expedition. Bring the crew home on the low tide.

@@ -1,0 +1,51 @@
+FLOTILLA   /   TUREAL 0.59.0
+
+Watch Flotilla.mp4 or run Flotilla.command for the live tour. Follow
+the red sails to Windward. As the camera pulls back, smaller boats use
+the lighter mesh first. Watch the counters at the bottom of the screen.
+At 8 seconds the camera holds still and the whole fleet switches back
+to the detailed model. At 10 seconds automatic selection resumes.
+
+Tab overrides the switch for the rest of the flight. Space pauses,
+H hides the counters and Esc exits.
+
+EDIT THE FLEET
+
+Open Edit Flotilla.command. The right panel lists the model used below
+112 pixels and how many boats are using it. Zoom with the wheel. Press
+F4 to compare all meshes at full detail, then press it again to resume.
+Use the plus and minus buttons to adjust the threshold. Apply updates
+every placement of this model. Undo and redo work across the chart.
+
+To try another mesh, drop a static OBJ, glTF or GLB into the open LOD
+panel. Keep the same coordinates and units as the primary mesh. Choose
+Add level for another cutoff. When the panel is closed, dropping a model
+opens the asset inspector. Export creates a new chart with its library.
+
+PLAY
+
+Play Flotilla.command opens the included chart and its library. Keep
+them together. Light the beacons, rescue the crew and get home before
+the storm. White dots mark reachable tiles. To see a winning route,
+drop Flotilla/chart.isle into the editor, choose Check chart and
+select Watch solution. Tidelight.app includes
+thirteen campaign expeditions. Helm.command shows controller input.
+
+For the engine scene with streamed geometry, run Constellation.command.
+Meridian.app opens the other rendering studies.
+
+MEASUREMENTS
+
+Reference/Flagship compares the 10,084-triangle boat with the 516-triangle
+cutter. Reference/Subdivision compares the same cutter to a subdivided
+copy. Both tests use a saved chart and a 48-pixel cutoff. Each summary
+includes frame times with GPU completion and full-frame image similarity.
+Inspect the PNG pairs for details that disappear at a distance.
+
+Reference/Discovery compares scenery updates over three paired voyages
+on a 2,880-object chart. Its timings cover only the drawing thread's
+scenery update. All measurements used offscreen release builds on one
+Apple M3 Max. Display and input latency require separate measurements.
+
+These are local Apple silicon test builds for macOS 27. Their signatures
+are ad hoc and the apps have not been notarized.

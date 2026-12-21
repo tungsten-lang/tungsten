@@ -1,0 +1,71 @@
+#!/usr/bin/env ruby
+# Retain raw samples and release binaries for comparison with another run.
+require "tmpdir"
+
+Dir.chdir(File.expand_path("..", __dir__))
+abort "Usage: tools/bench-history [prior-run-directory]" if ARGV.size > 1
+%w[TUREAL_WINDOWED_CAPTURE TUREAL_SHADER TUREAL_MATERIAL].each { |name| ENV.delete(name) }
+Dir.mkdir("build") unless Dir.exist?("build")
+dir = Dir.mktmpdir("history.", "build")
+$stdout.sync = true
+puts "Logs in #{dir}"
+builds = {}
+builds["prior"] = ARGV.first if ARGV.first
+builds["current"] = dir
+tests = %w[history_bench nudge_bench]
+tests.each do |test|
+  abort "Missing prior #{test}" if ARGV.first && !File.executable?(File.join(ARGV.first, test))
+  system("./compile", "--release", "-o", "#{dir}/#{test}", "tests/#{test}.w", exception: true)
+end
+columns = Hash.new { |hash, key| hash[key] = [] }
+4.times do |pass|
+  order = builds.keys
+  order.reverse! if pass.odd?
+  order.each do |label|
+    tests.each do |test|
+      path = "#{dir}/#{label}-#{test}-#{pass}.log"
+      system(File.join(builds[label], test), out: path, exception: true)
+      if test == "history_bench"
+        rows = File.readlines(path).grep(/^History /).map(&:split).group_by { |row| Integer(row[1]) }
+        raise "Unexpected density" unless rows.keys.sort == [24, 2880]
+        rows.each do |count, group|
+          raise "Missing transform" unless group.map { |row| Integer(row[2]) } == (10...110).to_a
+          %w[undo recovery atomic_write total].each_with_index do |name, i|
+            columns[[count, name, label]].concat(group.map { |row| Float(row[i + 3]) })
+          end
+        end
+      else
+        frames = File.readlines(path).grep(/^Nudge /).map(&:split)
+        raise "Incomplete frame trial" unless frames.size == 30 && frames.all? { |row| row[6] == "1" }
+        columns[[2880, "edit", label]].concat(frames.map { |row| Float(row[3]) })
+        columns[[2880, "frame", label]].concat(frames.map { |row| Float(row[4]) })
+      end
+    end
+  end
+  puts "Passed trial #{pass + 1}"
+end
+trace = "#{dir}/trace.log"
+system("#{dir}/nudge_bench", "--trace", out: trace, exception: true)
+samples = File.readlines(trace).grep(/^Trace /).map(&:split)
+raise "Incomplete trace" unless samples.size == 200
+summary = "#{dir}/summary.txt"
+File.open(summary, "w") do |out|
+  out.puts "Four release trials. Edit includes recovery. Frame includes edit and GPU completion at 1440 x 900."
+  out.puts "objects stage build n median_ms p95_ms over_16.67"
+  columns.sort.each do |key, values|
+    sorted = values.sort
+    timings = [0.5, 0.95].map { |q| format("%.3f", sorted[(values.size * q).ceil - 1]) }
+    out.puts (key + [values.size] + timings + [values.count { |t| t > 16.67 }]).join(" ")
+  end
+  out.puts "Current build, 200 consecutive transforms. One verification read per 10 frames."
+  out.puts "frames median_ms p95_ms slowest_ms edit_cpu_p50 frame_cpu_p50 wait_p50 wait_p95 over_16.67"
+  groups = samples.group_by { |row| Integer(row[8]).positive? ? "gc" : "no_gc" }
+  groups.merge("all" => samples).each do |name, rows|
+    frame, edit_cpu, cpu, wait = [4, 5, 6, 7].map { |i| rows.map { |row| Float(row[i]) }.sort }
+    lo = (rows.size - 1) / 2
+    hi = (rows.size * 0.95).ceil - 1
+    times = [frame[lo], frame[hi], frame.last, edit_cpu[lo], cpu[lo], wait[lo], wait[hi]]
+    out.puts [name, rows.size, *times.map { |v| format("%.3f", v) }, frame.count { |v| v > 16.67 }].join(" ")
+  end
+end
+puts File.read(summary)

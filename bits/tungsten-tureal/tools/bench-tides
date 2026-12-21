@@ -1,0 +1,28 @@
+#!/bin/sh
+# Keep pixel comparisons separate from timed presentation.
+set -eu
+cd "$(dirname "$0")/.."
+unset TUREAL_WINDOWED_CAPTURE TUREAL_SHADER
+test "$(uname)" = Darwin
+mkdir -p build
+dir=$(mktemp -d "$PWD/build/tides.XXXXXXXX")
+echo "Logs in $dir"
+for t in transfers patches tide_versions tides; do
+  ./compile --release -o "build/$t" "tests/$t.w"
+done
+build/patches >"$dir/patches.log"
+build/tide_versions >"$dir/versions.log"
+build/tides >"$dir/tour.log"
+build/transfers --tides >"$dir/path-pixels.log"
+for round in 1 2 3 4; do
+  set --
+  if test $((round % 2)) = 0; then set -- --reverse; fi
+  build/transfers --tides --bench "$@" >"$dir/path-$round.log"
+done
+build/transfers --tides --bench --present >"$dir/path-present-1.log"
+build/transfers --tides --bench --present --reverse >"$dir/path-present-2.log"
+build/tides --present >"$dir/path-sail.log"
+build/tides --present --trace >"$dir/path-window.log"
+build/tides --stages >"$dir/path-stages.log"
+ruby tools/tides-report.rb "$dir/path" "$dir/tour.log"
+cat "$dir/patches.log" "$dir/versions.log" "$dir/path-pixels.log" "$dir/tour.log"

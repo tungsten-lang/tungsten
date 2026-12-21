@@ -1,0 +1,17 @@
+TUREAL    /    TEMPORAL ANTI-ALIASING
+
+Open Temporal.html to compare the previous filter, reconstructed edges,
+spatial filtering and a still rendered at 25 samples per pixel. Inspect
+the arcs in Eclipse, awnings in Night Market and railings in Rift.
+
+Orrery.mp4 follows the clock mechanism. At 0:20.5 the colors show
+movement. At 0:23 gold marks the transparent arcs. From 0:25 the camera
+repeats a short pass twice. The new filter starts at 0:27.5.
+
+In Eclipse.command press H for the controls. Try F6 during the orbit.
+Press F7 to pause and render the still reference. It is deliberately
+slow. Space returns to the tour.
+
+Open Level editor.command and use Photo or F10 to save your own view.
+Reference/Night Market.png is an example from the packaged game.
+Edits.mp4 shows the chart editor and its incremental lighting updates.

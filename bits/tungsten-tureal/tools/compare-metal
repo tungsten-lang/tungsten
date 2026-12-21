@@ -1,0 +1,48 @@
+#!/usr/bin/env ruby
+# Compare the same 600 moving poses twice in each order. Keep the signed
+# player's own warm-up, pacing, audio checks and presentation path.
+abort "Usage: tools/compare-metal PLAYER [BASELINE_PLAYER]" unless (1..2).cover?(ARGV.size)
+candidate, baseline = ARGV.map { |file| File.realpath(file) }
+control = baseline ? "previous" : "serial"
+env = %w[TUREAL_ASSETS TUREAL_MATERIAL TUREAL_SHADER TUREAL_WINDOWED_CAPTURE
+  TUREAL_GL_PRESENT TUREAL_INLINE_SHADOWS TUREAL_DISABLE_METAL TUREAL_GENERAL_TRACE].to_h { |key| [key, nil] }
+env["TUREAL_FRAME_LOG"] = "1"
+$stdout.sync = true
+
+def median(values)
+  sorted = values.sort
+  (sorted[sorted.size/2] + sorted[(sorted.size-1)/2]) / 2.0
+end
+
+def flight(env, player)
+  data = IO.popen(env, [player, "--benchmark-beacon", "--close-up"], &:read)
+  status = $?
+  puts ENV["TUREAL_FRAME_LOG"] == "1" ? data : data.lines.first(10)
+  abort "Incomplete close-up" unless status.success? &&
+    data.match?(/^Beacon 1920 x 1080, reference, one primary sample, 30 warm-up frames, 600 specialized$/) &&
+    data.match?(/^Audio 48000 Hz stereo, [1-9]\d* frames consumed, 0 underrun frames$/) &&
+    data.match?(/^Score [1-9]\d* nonzero stereo frames,/) &&
+    data.match?(/^Batched shadows 600 frames, .* 0 inline spills$/) &&
+    data.match?(/^Metal drawable 401 frames$/)
+  rows = data.scan(/^Frame (\d+) (\S+) (\S+) /).map { |number, host, gpu| [Integer(number), Float(host), Float(gpu)] }
+  abort "Invalid frame timings" unless rows.size == 600 && rows.each_with_index.all? { |(id, h, g), i| id == i && h > 0 && g > 0 }
+  rows
+end
+
+runs = [control, "default", "default", control].each_with_index.map do |name, i|
+  puts "Trial #{i+1} #{name}"
+  env["TUREAL_SERIAL_TRANSPORT"] = name == "serial" ? "1" : nil
+  flight(env, name == "previous" ? baseline : candidate)
+end
+
+puts "Close-up comparison, two runs per path"
+[[control, runs.values_at(0,3)], ["default", runs.values_at(1,2)]].each do |name, pair|
+  rows = pair.flatten(1)
+  gpu = rows.map(&:last).sort
+  printf "%s  %.2f fps, GPU median %.3f ms, p95 %.3f ms, %d/1200 over 16.67 ms\n",
+    name, 1200000.0/rows.sum { |row| row[1] }, median(gpu), gpu[1139], gpu.count { |g| g > 1000.0/60 }
+end
+# A positive value means the default took less GPU time at this pose.
+diff = runs.transpose.map { |a,b,c,d| ((a.last-b.last) + (d.last-c.last)) / 2.0 }
+printf "Paired GPU saving, median %.3f ms, %d/600 faster, %d/600 saved at least 5 ms\n",
+  median(diff), diff.count(&:positive?), diff.count { |ms| ms >= 5 }

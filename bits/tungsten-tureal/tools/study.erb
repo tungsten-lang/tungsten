@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title><%= title %> · Tureal <%= version %></title>
+<style>
+*{box-sizing:border-box}body{background:#091519;color:#f6efe2;margin:auto;width:min(94%,1180px);font:16px/1.5 system-ui,sans-serif}
+header,nav,section{display:flex;align-items:center;gap:1em}header{border-bottom:1px solid #304649;justify-content:space-between;padding:1.35rem 0}
+header b,small{font:bold 12px ui-monospace,monospace;letter-spacing:.16em;color:#f4bf6d}
+h1,h2{font:normal clamp(26px,4vw,49px)/1.1 Georgia,serif;margin:.48em 0}h2{font-size:clamp(24px,3vw,37px)}
+p,figcaption{color:#b9d0d1}input{position:absolute;clip-path:inset(100%);width:1px;height:1px}
+nav{gap:4px;flex-wrap:wrap;margin:16px 0}label{background:#14282d;padding:.5em 1.2em;color:#cbe1e1;font-weight:550;cursor:pointer;border-radius:5px}
+label:hover{background:#264249}figure{display:none;margin:0}img{display:block;width:100%;max-height:68vh;object-fit:contain;background:#061113}
+figcaption{margin:.8em 0 1.85em}section{border-top:1px solid #304649;padding:2em 0;gap:4%;align-items:start}
+article{flex:1}table{border-collapse:collapse;width:56%;font-variant-numeric:tabular-nums;font-size:14px}
+td,th{white-space:nowrap;text-align:right;padding:10px 5px;border-bottom:1px solid #284046}td:first-child,th:first-child{text-align:left}
+th{font-weight:500;color:#f4bf6d}tr:nth-child(even) td{color:#89dbc5}
+footer{color:#90abb1;font-size:14px;padding-bottom:3rem}
+@media(max-width:840px){section{display:block}table{width:100%;font-size:clamp(11px,3vw,14px)}label{padding:.48em .7em;font-size:14px}td,th{padding:8px 2px}header b,small{font-size:10px}}
+@media(max-width:520px){nav{display:grid;grid-template-columns:repeat(3,1fr);text-align:center}}
+<% if panels.size == 8 && zoom %>
+@media(max-width:420px){section{overflow-x:auto}table{font-size:10px}td,th{padding:8px 1px}}
+<% end %>
+<% panels.each_index do |i| %>
+#p<%= i %>:checked~nav label[for=p<%= i %>]{color:#07141a;background:#f8c775}
+#p<%= i %>:focus-visible~nav label[for=p<%= i %>]{outline:2px solid white;outline-offset:2px}
+#p<%= i %>:checked~#photo<%= i %>{display:block}
+<% end %>
+<% if zoom %>
+header label{padding:.45em 1em;font-size:14px}
+#zoom:checked~header label{background:#8bdac5;color:#08171b}
+#zoom:focus-visible~header label{outline:2px solid white;outline-offset:2px}
+#zoom:checked~main figure img{transform:scale(2.5)}
+figure div{overflow:hidden}
+nav{display:grid;grid-template-columns:repeat(4,1fr);text-align:center}
+nav label{padding:.5em}
+<% if panels.size == 6 %>
+nav{grid-template-columns:repeat(3,1fr)}
+@media(min-width:900px){nav{grid-template-columns:repeat(6,1fr)}}
+<% end %>
+@media(max-width:650px){nav{grid-template-columns:repeat(2,1fr)}header small{display:none}}
+<% end %>
+</style>
+<% if zoom %><input id="zoom" type="checkbox"><% end %>
+<header><b>✦ &nbsp; TUREAL &nbsp; / &nbsp; <%= version %></b><small>RENDER STUDIES</small><% if zoom %><label for="zoom">2.5× detail</label><% end %></header>
+<main>
+<h1><%= title %></h1>
+<% panels.each_with_index do |(name, _, _), i| %>
+<input name="view" type="radio" id="p<%= i %>" <%= "checked" if i.zero? %>>
+<% end %>
+<nav aria-label="Render views"><% panels.each_with_index do |(name, _, _), i| %>
+<label for="p<%= i %>"><%= name %></label>
+<% end %></nav>
+<% panels.each_with_index do |(name, file, caption), i| %>
+<figure id="photo<%= i %>"><div><img src="<%= image(file) %>" alt="<%= caption %>"></div><figcaption><%= caption %></figcaption></figure>
+<% end %>
+<%= measurements %>
+</main></html>

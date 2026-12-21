@@ -1,0 +1,52 @@
+LANTERNS    /    TUREAL AND TIDELIGHT
+
+Watch Lanterns.mp4 for an 18-second night flight. Open Lanterns.command
+to try the comparison live. At West light, watch the lamp draw count
+when the cache turns on. Turquoise squares are shadow faces updated
+this frame. Each lamp uses six squares. Watch the geometry switch
+at 1.4 seconds, then the cached base at about 2.9 seconds.
+
+At the causeway, one lamp lights the pennant. Look at the shadow of
+the cloth below the pole. The wipe shows a fixed filter on the left
+and soft shadows on the right. The shadow stays sharp at the base
+of the pole. The final shot restores the rest of the harbor lights.
+
+  Space   Pause or resume.
+  V       Cycle through automatic, fixed, split and soft views.
+  U       Isolate the nearest stationary lamp or restore the scene.
+  P       Show the depth panorama for the nearest stationary lamp.
+  G       Toggle range culling and shared geometry on the next live frame.
+  Tab     Switch between redrawing and reusing static shadows.
+  0       Return to automatic lighting, filters and caching.
+  H       Hide the captions and counters.
+  Esc     Leave the tour.
+
+The panorama looks out from the light in all directions. Read it
+clockwise from north through east, south and west. The middle line
+is the horizon. Gold means close, teal means midrange, and blue is
+farther away. Empty rays are dark. The index count can reach zero
+when only moving casters need new shadows.
+
+In the editor choose Lights, select an active lamp and press P.
+The panorama follows your selection as you pan and edit. It closes
+when the lamp switches off or you leave the lighting tools.
+
+Open Lanterns.html offline. The Fixed, Split and Soft tabs show one
+instant in the wind. Choose 2.5x detail to inspect the shadow edge.
+The timing tables use the original Windward chart. The tour moves
+and raises a lamp, so its counter totals differ. Reference contains
+the timing samples, automated checks and a sample GLB.
+
+Plant a meadow.command opens Windward in the editor. Press L twice
+for night. With Enhanced rendering and lamp shadows enabled, turn on
+Soft lamp shadows in Graphics. Press F3 and U to isolate the nearest
+stationary lamp. Move the camera to inspect another. U returns to the
+full scene. F3 closes the profiler. The filter costs extra GPU time.
+
+Sail Windward.command starts the eight-day rescue. Collect a prism,
+light both towers and bring the sailor home. Mind the crossing at high
+tide. Bell Shoal.command starts another expedition.
+
+Breeze.command shows moving objects and temporal AA. Windward.command
+paints the meadow. Edits.mp4 shows changes to indirect lighting.
+Scale.mp4 shows Meridian streaming terrain and mesh detail.

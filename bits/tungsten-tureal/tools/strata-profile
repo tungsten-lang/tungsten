@@ -1,0 +1,17 @@
+#!/bin/sh
+# Offline, one player at a time. Only shader selection differs in each pair.
+set -eu
+cd "$(dirname "$0")/.."
+test "$#" -eq 2 || { echo "Usage: tools/strata-profile jumps_bench cuts_bench" >&2; exit 1; }
+version=$(awk -F '"' '/^version / {print $2}' Bitfile)
+out="build/Strata-$version"
+sh tools/arrival-profile --shaders "$1" >"$out-arrivals.txt"
+ruby tools/arrival-profile.rb "$out-arrivals.txt"
+for pair in 1 2 3; do
+  if [ "$pair" = 2 ]; then order="static general"; else order="general static"; fi
+  for mode in $order; do
+    echo "Trial $mode $pair"
+    "$2" --off "--$mode"
+  done
+done >"$out-cuts.txt"
+ruby tools/cut-profile.rb --shaders "$out-cuts.txt"

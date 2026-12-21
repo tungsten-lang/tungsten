@@ -1,0 +1,27 @@
+CHARTWORK    /    TUREAL AND TIDELIGHT
+
+Start with Chartwork.mp4. In eighteen seconds a new island takes shape
+in Glass Strait. Watch the yellow footprint change as the cursor moves.
+The map and shore counters change when the brush is released. Undo and
+redo restore complete charts and scan every map row.
+
+Run Chartwork.command for the live version. Space pauses. H hides the
+overlay. Tab switches subsequent strokes between local updates and a
+full chart scan. Esc exits. The tour uses a private copy with its two
+buoys and a bell moved out of the way.
+
+Open Level editor.command to try the tools. Choose a terrain type and
+press B to switch between Free, Line, Box and Oval. Drag on the chart
+to preview a shape. Release to apply it or release over the sidebar
+to cancel. R in the palette adjusts the radius for Free and Line.
+Z and Y undo and redo. The harbor is always a single tile.
+
+Chartwork.html includes close and wide frame times and editor captures.
+The Reference folder contains the raw samples and verification results.
+The release tests were offscreen on one Mac. Try a full session on your
+own hardware before drawing conclusions about interactive performance.
+
+Sunlight.command compares shadow filters. Headlands.command shows how
+the renderer selects terrain for the camera, reflections and sunlight.
+Edits.mp4 focuses on light transport. Scale.mp4 demonstrates mesh
+streaming in the companion Meridian scene.

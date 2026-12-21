@@ -1,0 +1,47 @@
+TUREAL    /    WAYFINDER
+
+Start with Wayfinder.mp4 for an 18-second flight across Glass Strait.
+Watch the counters at the first jump on each lap, around 1 and 10
+seconds. Open Wayfinder.html to see the same camera angle with each
+mode, inspect the new chart controls and compare frame times.
+
+Wayfinder.command
+  Lap 1 builds the destination when you click.
+  Lap 2 uses the pointer's destination to prepare for the cut.
+  The bars show completed layers out of 24. The arrival counters
+  show work done on that frame. Both laps use two diffuse bounces
+  and 64 rays per probe. The film runs at a fixed 30 fps.
+
+  Space pauses. H hides the controls. Tab switches the preparation
+  mode. Esc ends the flight.
+
+Glass Strait.command
+  Start the 30-day expedition on the same chart as the flight.
+  Hover over a distant island on the small chart in the upper right.
+  A gold marker indicates preparation. Teal means the stored grid
+  is ready. Click whenever you want to move. Drag to pan, F to fit
+  and N to hide the chart.
+
+Level editor.command
+  The same controls work in the editor on large charts.
+  F2 cycles the light inspector. F3 shows performance and terrain
+  storage. The preview uses Enhanced graphics with indirect light.
+
+Strata.command
+  Inspect the live lighting grid above the western beacon. Select
+  views with 1 through 5, rotate with comma and period and change
+  the cut height with the bracket keys. Press 0 to resume the tour.
+
+Landfall.command
+  Compare material setup and storage on return visits.
+
+Crossing.command
+  Follow a moving light grid past the harbor.
+
+Festival.command
+  Play a five-day expedition. Bring the crew home on the low tide.
+
+Scale.mp4 and Edits.mp4
+  Watch three rendering resolutions in Meridian and six edits in
+  the Tidelight market. The Reference folder includes both sets
+  of Wayfinder timing samples, checks and an exported 3D scene.

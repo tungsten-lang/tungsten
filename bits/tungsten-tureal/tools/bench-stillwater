@@ -1,0 +1,28 @@
+#!/usr/bin/env ruby
+require "tmpdir"
+
+Dir.chdir(File.expand_path("..", __dir__))
+Dir.mkdir("build") unless Dir.exist?("build")
+%w[TUREAL_WINDOWED_CAPTURE TUREAL_SHADER].each { |key| ENV.delete(key) }
+dir = Dir.mktmpdir("stillwater.", "build")
+puts "Logs in #{dir}"
+%w[backdrop mirror stillwater].each do |name|
+  system("./compile", "--release", "-o", "#{dir}/bin-#{name}", "tests/#{name}.w", exception: true)
+end
+def run(executable, path, *args)
+  system(executable, *args, out: path, err: [:child, :out], exception: true)
+  puts File.readlines(path).grep(/^(Reserve |Error |PASS )/)
+end
+%w[reuse mirror].each do |mode|
+  dest = "#{dir}/#{mode}"
+  Dir.mkdir(dest)
+  %w[pixels stages1 bench1 bench2 stages2].each do |name|
+    next if mode == "mirror" && name == "pixels"
+    flags = [name == "pixels" ? "--diagnose" : "--#{name.chop}"]
+    flags << "--reverse" if name.end_with?("2")
+    run("#{dir}/bin-backdrop", "#{dest}/#{name}.log", "--#{mode}", *flags)
+  end
+end
+run("#{dir}/bin-mirror", "#{dir}/quality.log")
+run("#{dir}/bin-stillwater", "#{dir}/tour.log")
+system("ruby", "tools/stillwater-report.rb", dir, exception: true)

@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+for test in graphics resident_maps skylark shipwright coastal renderer patches brush chartwork views sun sky_light solid_camera sunlight headlands headlands_pixels instances detail streaming residency cuts approach chart_hover wayfinder strait passage course passage_tour tide_versions tides waves backdrop_order backdrop breakers sunbreak pulse stillwater mirror transfers foliage windward breeze lanterns optics focus lamp_controls lamp_depth lamp_panorama lamp_play lamp_edits meadow shadow_layers market festival surfaces layers lights local_shadows soft_lamps irradiance gallery_restore orrery_restore surface_draw visibility reflection temporal history_view velocity_batches photos upscale deformation silk_uploads pages rift_batches air_grid world_air air_occluders glass optical_transport ray_index hardware metal_transport metal_solids beam beacon clusters shared_mesh index_flight constellation scroll crossing landfall strata grid_view edit_lighting shader_stages pattern loom shaders skin crew sound ambience cooking terrain_bench market_bench edits_bench path_bench; do
+  ./compile --release -o "build/$test" "tests/$test.w"
+  if test "$test" = meadow || test "$test" = silk_uploads; then
+    "./build/$test"
+    "./build/$test" --velocity
+  elif test "$test" = lamp_edits; then
+    build/lamp_edits --images
+  elif test "$test" = transfers; then
+    build/transfers
+    build/transfers --tides
+  elif test "$test" = constellation; then
+    build/constellation --quick
+  elif test "$test" = upscale; then
+    build/upscale --quick
+    build/upscale --market --quick
+    build/upscale --half --market --quick
+  else
+    "./build/$test"
+  fi
+done

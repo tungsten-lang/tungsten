@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p build
+out=build/orrery.tmg
+if test -s "$out" && test "$out" -nt tools/orrery.w && test "$out" -nt lib/cluster_cook.w && test "$out" -nt lib/edge_reducer.w; then
+  exit 0
+fi
+tmp=$(mktemp -d "$PWD/build/armillary.XXXXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+"${TUREAL_TOOLCHAIN:-../..}/bin/tungsten" --release -o "$tmp/cook" tools/orrery.w
+"$tmp/cook" "$tmp/orrery.tmg"
+mv "$tmp/orrery.tmg" "$out"

@@ -1,0 +1,23 @@
+#!/bin/sh
+# Fetch the exact source or test subset listed in a SHA-256 manifest.
+set -eu
+manifest=$1
+url=$2
+dest=$3
+mkdir -p "$dest"
+while read -r hash file; do
+  path="$dest/$file"
+  if test -f "$path" && test "$(shasum -a 256 "$path" | cut -d ' ' -f1)" = "$hash"; then
+    continue
+  fi
+  mkdir -p "$(dirname "$path")"
+  tmp=$(mktemp "$path.XXXXXXXX")
+  trap 'rm -f "$tmp"' EXIT
+  curl -fsSL --retry 2 "$url/$file" -o "$tmp"
+  test "$(shasum -a 256 "$tmp" | cut -d ' ' -f1)" = "$hash" || {
+    echo "Unexpected contents for $file" >&2
+    exit 1
+  }
+  mv "$tmp" "$path"
+  trap - EXIT
+done <"$manifest"

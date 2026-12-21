@@ -1,0 +1,51 @@
+#!/usr/bin/env ruby
+# Run on an idle GPU. Readbacks precede the timed blocks.
+require "tmpdir"
+
+Dir.chdir(File.expand_path("..", __dir__))
+%w[TUREAL_WINDOWED_CAPTURE TUREAL_SHADER].each { |key| ENV.delete(key) }
+Dir.mkdir("build") unless Dir.exist?("build")
+dir = Dir.mktmpdir("placements.", "build")
+$stdout.sync = true
+puts "Logs in #{dir}"
+bench = "#{dir}/placement_bench"
+system("./compile", "--release", "-o", bench, "tests/placement_bench.w", exception: true)
+system(bench, "--chimes", "--quality", out: "#{dir}/quality.log", exception: true)
+puts File.read("#{dir}/quality.log")
+rows = Hash.new { |hash, key| hash[key] = [] }
+3.times do |trial|
+  groups = trial.odd? ? [64, 4] : [4, 64]
+  groups.each do |copies|
+    log = "#{dir}/#{copies}-#{trial + 1}.log"
+    args = ["--table"]
+    args << "--reverse" if trial.odd?
+    args << "--chimes" if copies == 64
+    system(bench, *args, out: log, exception: true)
+    lines = File.readlines(log)
+    raise "Wrong scene" unless lines.shift.start_with?("#{copies} placements, 10174068 bytes, margin 4")
+    raise "Incomplete trial" unless lines.size == 6
+    lines.each do |line|
+      leg, mode, *values = line.split
+      raise "Incomplete sample" unless values.size == 9
+      rows[[copies, Integer(leg), mode]] << values.map { |value| Float(value) }
+    end
+    puts "Passed trial #{trial + 1} for #{copies} placements"
+  end
+end
+raise "Missing results" unless rows.size == 12
+summary = "#{dir}/summary.txt"
+File.open(summary, "w") do |file|
+  file.puts "Constellation at 1920 x 1080. Median of three interleaved release trials."
+  file.puts "Each mode and leg has 96 timed frames per trial after warmup."
+  file.puts "Legs 0, 1 and 2 cover the wide shot, approach and close-up."
+  file.puts "Times in ms. Mean triangle counts per frame, placed before pass culling."
+  file.puts "copies leg mode p50 p95 update_p50 wait_p50 placed primary camera sun mirror"
+  rows.each do |key, trials|
+    raise "Incomplete group" unless trials.size == 3
+    columns = trials.transpose
+    raise "Triangle counts changed" unless columns.drop(4).all? { |column| column.uniq.size == 1 }
+    timing = columns.take(4).map { |column| format("%.3f", column.sort[1]) }
+    file.puts (key + timing + trials.first.drop(4).map(&:to_i)).join(" ")
+  end
+end
+puts File.read(summary)

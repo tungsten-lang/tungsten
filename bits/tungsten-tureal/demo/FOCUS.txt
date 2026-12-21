@@ -1,0 +1,44 @@
+FOCUS    /    TUREAL 0.53.0
+
+Open Focus.command for an 18-second flight over Windward. Focus.mp4
+contains the same tour with stereo sound. Focus.html works offline
+and includes eight stills, timings and image comparisons.
+
+Space freezes the current frame. Drag over the scene to move both
+magnifiers. V cycles 4x, 2x and no magnification. H hides the overlay.
+Press 0 to follow the tour again or Esc to leave.
+
+On the left is one jittered camera sample. On the right is the same
+area after temporal anti-aliasing. Both show scene color before bloom
+and display filtering. Try pausing as a sail passes over the roof or
+as the pennant ripples against the meadow.
+
+Press R for a split view of history weight. This opens automatically
+during the flag shot. Coral means fresh color, blue means low reuse
+and mint means high reuse. The right side shows the final picture.
+The magnifiers still show a single sample and the filtered result.
+
+1 uses depth cutoff. 2 recovers individual samples near depth edges.
+3 restores the default, which tests every contributing depth before
+mixing colors. On a stationary camera, still surfaces need just one
+history sample. Moving objects use their own velocity.
+A change starts fresh history. Let the camera move for a few frames.
+Open Focus.html to compare all three filters at the same instant.
+
+Tab switches the opaque camera optimization. The count shows how
+many submitted triangles qualify for the simpler shader. The image
+should stay the same. Filter and camera switches made while paused
+take effect on resume.
+
+Play Tidelight.app for the campaign. Sail Windward.command opens the
+bonus chart. Plant a meadow.command starts its editor. Try Edit the
+causeway.command to adjust local light size, aim and color. Meridian.app
+opens the perspective renderer. Scale.mp4 and Edits.mp4 show more of
+the engine. The Reference folder includes the benchmark and checks.
+
+Inspect your own chart at 4x with F3, then Shift+K. Move the pointer
+to change the sample. Use Enhanced, Temporal AA and 100% render scale.
+Press Shift+K again to return to the frame profiler. Shift+U opens
+the history view. Both inspections also work at reduced render scales.
+
+This is a local Apple silicon development build.

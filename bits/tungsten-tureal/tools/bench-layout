@@ -1,0 +1,89 @@
+#!/usr/bin/env ruby
+# Compare a static model with an authored or generated alternate using the game's
+# actual grid placement, materials, camera, renderer and HUD.
+require "tmpdir"
+require "fileutils"
+
+generate = ARGV.first == "--reduce"
+if generate
+  ARGV.shift
+  percent = Integer(ARGV.shift, exception: false)
+end
+abort "Usage: tools/bench-layout [full.obj alternate.obj | --reduce PERCENT full.obj]" unless
+  (generate ? (1..99).cover?(percent) && ARGV.size == 1 : [0, 2].include?(ARGV.size))
+models = ARGV.map { |path| File.expand_path(path) }
+models.each do |path|
+  abort "Expected a static OBJ, glTF or GLB file" unless File.file?(path) && %w[.obj .gltf .glb].include?(File.extname(path).downcase)
+end
+Dir.chdir(File.expand_path("..", __dir__))
+%w[TUREAL_WINDOWED_CAPTURE TUREAL_SHADER TUREAL_MATERIAL].each { |name| ENV.delete(name) }
+ENV["TUNGSTEN_BUILD_STORE"] ||= File.expand_path("build/store")
+Dir.mkdir("build") unless Dir.exist?("build")
+dir = Dir.mktmpdir("layout.", "build")
+$stdout.sync = true
+puts "Images and logs in #{dir}"
+if percent
+  system("./compile", "--release", "-o", "#{dir}/tidelight", "tidelight.w", exception: true)
+  elapsed = []
+  generated = []
+  3.times do |i|
+    start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    output = IO.popen(["#{dir}/tidelight", "--reduce-model", models.first, percent.to_s, "#{dir}/library-#{i}"], &:read)
+    elapsed << (Process.clock_gettime(Process::CLOCK_MONOTONIC)-start)*1000
+    abort "Generation failed" unless $?.success?
+    counts, path = output.lines.map(&:strip)
+    abort "Missing model" unless counts.match?(/\A\d+ to \d+ triangles\z/) && File.file?(path)
+    generated << [counts, File.basename(File.dirname(path))]
+    models << path if i.zero?
+  end
+  abort "Inconsistent reduction" unless generated.uniq.size == 1
+  File.open("#{dir}/generation.txt", "w") do |out|
+    out.puts "#{File.basename(models.first)}, target #{percent}%, #{generated.first.first}"
+    out.puts "Model ID #{generated.first.last}"
+    out.puts "Process through verified publication in three new libraries (ms)"
+    out.puts elapsed.map { |ms| format("%.3f", ms) }.join(" ")
+  end
+  puts File.read("#{dir}/generation.txt")
+end
+fixture = models.empty?
+if fixture
+  FileUtils.mkdir_p("#{dir}/build")
+  %w[cutter.mtl cutter.png].each { |file| FileUtils.cp("assets/models/#{file}", dir) }
+  system("../../bin/tungsten", "--release", "-o", "#{dir}/generate", "tools/cutter.w", exception: true)
+  system("./generate", chdir: dir, exception: true)
+  abort "Cutter changed" unless FileUtils.compare_file("#{dir}/build/cutter.obj", "assets/models/cutter.obj")
+  system("#{dir}/generate", "--dense", "#{dir}/dense.obj", exception: true)
+  models = ["#{dir}/dense.obj", "assets/models/cutter.obj"]
+end
+system("./compile", "--release", "-o", "#{dir}/preview", "tests/layout_profile.w", exception: true)
+log = "#{dir}/profile.log"
+system("#{dir}/preview", dir, *models, out: log, exception: true)
+rows = File.readlines(log).grep(/^Layout /).map(&:split)
+raise "Incomplete preview" unless rows.size == 72
+summary = "#{dir}/summary.txt"
+File.open(summary, "w") do |out|
+  out.puts "1440 x 900, 12 samples per layout after four warm-ups, GPU completion included."
+  out.puts "count mode camera_triangles preview_median_ms frame_median_ms wait_median_ms frame_max_ms"
+  [4, 8, 16].each do |side|
+    submitted = []
+    %w[full lod].each do |mode|
+      group = rows.select { |row| row[1] == mode && Integer(row[2]) == side }
+      raise "Missing samples" unless group.map { |row| Integer(row[3]) } == (0...12).to_a
+      counts = group.map { |row| Integer(row[7]) }.uniq
+      raise "Inconsistent submissions" unless counts.size == 1
+      submitted << counts.first
+      medians = [4, 5, 6].map { |i| format("%.3f", group.map { |row| Float(row[i]) }.sort[5]) }
+      slowest = group.map { |row| Float(row[5]) }.max
+      out.puts [side**2, mode, counts.first, *medians, format("%.3f", slowest)].join(" ")
+    end
+    if fixture
+      raise "Wrong alternate" unless submitted[0] - submitted[1] == side**2 * (33_024 - 516)
+    end
+    args = ["ffmpeg", "-v", "error", "-i", "#{dir}/full-#{side}.png", "-i", "#{dir}/lod-#{side}.png",
+            "-lavfi", "ssim=stats_file=-", "-f", "null", "-"]
+    score = Float(IO.popen(args, &:read)[/All:(\S+)/, 1])
+    out.puts "SSIM #{score}"
+    raise "Cutter preview mismatch" if fixture && score < 0.999
+  end
+end
+puts File.read(summary)

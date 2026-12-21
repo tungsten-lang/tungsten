@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+mkdir -p build
+export TUNGSTEN_BUILD_STORE="${TUNGSTEN_BUILD_STORE:-$PWD/build/store}"
+for file in spec/*_spec.w; do
+  echo "$file"
+  ../../bin/tungsten "$file"
+  ../../bin/tungsten run --interpret "$file"
+  ../../bin/tungsten --ruby "$file"
+done

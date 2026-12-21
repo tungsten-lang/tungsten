@@ -1,0 +1,4 @@
+Rocky Terrain 02 by Amal Kumar, Poly Haven
+https://polyhaven.com/a/rocky_terrain_02
+CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+Original 1K JPEG diffuse, ARM and OpenGL normal maps.

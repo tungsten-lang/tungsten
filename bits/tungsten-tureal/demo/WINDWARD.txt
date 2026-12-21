@@ -1,0 +1,35 @@
+WINDWARD    /    TUREAL AND TIDELIGHT
+
+Watch Windward.mp4 for a 24-second visit to a coastal garden.
+Three strokes fill the terraces with poppies, lupines and sea oats.
+Stay for sunset to see both beacons sweep across the island.
+
+Windward.command runs the tour in the game. Press Space to pause,
+H to hide the overlay, Tab to switch between reused transforms and
+fresh uploads, and Esc to exit. Reused counts a full list of matching
+placements. Sent counts writes to the shared buffer on this frame.
+The tour leaves your charts alone.
+
+Plant a meadow.command opens a copy of Windward in the chart editor.
+Choose a species and density and drag across a meadow. Press B to
+cycle through Free, Line, Box and Oval. Use J to get back to terrain.
+Z undoes one stroke, Y restores it, L changes the lighting preview
+and Enter starts a playtest. Pick a free chart slot before saving.
+
+Sail Windward.command opens the playable island. Recover a prism,
+light both towers, rescue the stranded sailor and return to harbor
+within eight days. The narrow sandbar floods at high tide.
+
+For a route home on day six, press P to plan and click the western
+beacon. Press Enter once per move or wait. Next pin the ruins, then
+the west end of the sandbar, the sailor, the eastern beacon, the
+east end of the sandbar and finally Harbor. The two ends of the
+crossing are in columns 16 and 18 of row 10, counting from one.
+
+Open Windward.html offline to inspect six views and compare timings
+for three clips and a separate test on the larger Glass Strait chart.
+Reference contains timings for every sample and the rendering checks.
+
+Bell Shoal.command opens the ninth campaign expedition. Passage.command
+follows a complete voyage there. Edits.mp4 shows a lighting change in
+the editor and Scale.mp4 shows Meridian streaming a detailed scene.

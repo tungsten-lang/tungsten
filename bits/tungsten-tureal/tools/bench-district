@@ -1,0 +1,60 @@
+#!/usr/bin/env ruby
+# Measure real editor frames, including the final GPU wait. Do all render
+# comparisons before starting the timed blocks. Run on an idle GPU.
+require "tmpdir"
+
+Dir.chdir(File.expand_path("..", __dir__))
+%w[TUREAL_WINDOWED_CAPTURE TUREAL_SHADER TUREAL_MATERIAL].each { |key| ENV.delete(key) }
+Dir.mkdir("build") unless Dir.exist?("build")
+dir = Dir.mktmpdir("district.", "build")
+$stdout.sync = true
+puts "Logs in #{dir}"
+%w[district_check district_bench nudge_bench].each do |test|
+  system("./compile", "--release", "-o", "#{dir}/#{test}", "tests/#{test}.w", exception: true)
+end
+system("#{dir}/district_check", out: "#{dir}/verify.log", exception: true)
+puts File.read("#{dir}/verify.log")
+frames = Hash.new { |hash, key| hash[key] = [] }
+3.times do |pass|
+  log = "#{dir}/edits-#{pass}.log"
+  system("#{dir}/district_bench", out: log, exception: true)
+  rows = File.readlines(log).grep(/^Edit /).map(&:split)
+  raise "Incomplete edits" unless rows.size == 384
+  rows.group_by { |row| row[1..4] }.each_value do |pair|
+    raise "Unpaired" unless pair.map { |row| row[5] }.sort == %w[0 1]
+    raise "Draws changed" unless pair.first[9..10] == pair.last[9..10]
+    pair.each do |row|
+      mode = row[5] == "1" ? "local" : "scan"
+      frames[["paint", Integer(row[1]), mode]] << [Float(row[6]), Float(row[8]), Integer(row[11])]
+    end
+  end
+  modes = pass.odd? ? %w[local scan] : %w[scan local]
+  modes.each do |mode|
+    log = "#{dir}/nudge-#{mode}-#{pass}.log"
+    args = mode == "scan" ? ["--full"] : []
+    system("#{dir}/nudge_bench", *args, out: log, exception: true)
+    rows = File.readlines(log).grep(/^Nudge /).map(&:split)
+    raise "Incomplete transforms" unless rows.size == 30
+    rows.each do |row|
+      frames[["transform", 2880, mode]] << [Float(row[3]), Float(row[4]), Integer(row[6])]
+    end
+  end
+  puts "Passed trial #{pass + 1}"
+end
+raise "Missing modes" unless frames.size == 6
+summary = "#{dir}/summary.txt"
+File.open(summary, "w") do |file|
+  file.puts "District at 1440 x 900. Three release runs, offscreen with GPU completion."
+  file.puts "Paint includes a single sample within a stroke. Transform includes undo history and recovery."
+  file.puts "Times in ms. Writes count logical placements across all timed frames."
+  file.puts "action objects method n edit_p50 edit_p95 frame_p50 frame_p95 over_16.67 writes"
+  frames.sort.each do |key, rows|
+    edit, wall, writes = rows.transpose
+    timing = [edit, wall].flat_map do |column|
+      sorted = column.sort
+      [0.5, 0.95].map { |p| format("%.3f", sorted[(sorted.size * p).ceil - 1]) }
+    end
+    file.puts (key + [rows.size] + timing + [wall.count { |t| t > 16.67 }, writes.sum]).join(" ")
+  end
+end
+puts File.read(summary)

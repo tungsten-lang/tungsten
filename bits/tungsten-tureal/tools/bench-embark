@@ -1,0 +1,74 @@
+#!/usr/bin/env ruby
+# Compare player-visible chart loads on the same set of staged assets.
+require "tmpdir"
+
+usage = "Usage: tools/bench-embark [path/to/assets] [--compare earlier_profile earlier_assets]"
+compare = ARGV.size == 4 && ARGV[1] == "--compare"
+abort usage unless compare || ARGV.size <= 1
+if compare
+  previous = File.expand_path(ARGV[2])
+  old_assets = File.expand_path(ARGV[3])
+  abort usage unless File.executable?(previous) && File.file?("#{old_assets}/levels/crown.isle")
+end
+assets = File.expand_path(ARGV.fetch(0, "assets"))
+abort "Missing Crown Inlet" unless File.file?("#{assets}/levels/crown.isle")
+Dir.chdir(File.expand_path("..", __dir__))
+%w[TUREAL_WINDOWED_CAPTURE TUREAL_SHADER TUREAL_MATERIAL].each { |key| ENV.delete(key) }
+Dir.mkdir("build") unless Dir.exist?("build")
+folder = Dir.mktmpdir("embark.", "build")
+$stdout.sync = true
+puts "Logs in #{folder}"
+player = "#{folder}/profile"
+system("./compile", "--release", "-o", player, "tests/embark_profile.w", exception: true)
+samples = Hash.new { |h, k| h[k] = [] }
+cases = if compare
+  { "current" => [player, assets, "shared"], "prior" => [previous, old_assets, "shared"] }
+else
+  { "shared" => [player, assets, "shared"], "private" => [player, assets, "private"] }
+end
+order = %w[shortcut atlas].product(cases.keys)
+counters = {}
+8.times do |trial|
+  order.each do |route, mode|
+    log = "#{folder}/#{route}-#{mode}-#{trial}.log"
+    binary, root, policy = cases.fetch(mode)
+    system(binary, root, route, policy, out: log, err: [:child, :out], exception: true)
+    lines = File.readlines(log)
+    if (stages = lines.grep(/^Stages /).first)
+      key = [route, mode]
+      values = stages.split.drop(1).map { |v| Integer(v) }
+      counters[key] ||= values
+      abort "Unstable stage counts" if counters[key] != values
+    end
+    visits = lines.grep(/^Visit /).map(&:split)
+    abort "Missing visit" unless visits.map { |row| row[1] } == [route, "return"]
+    setup = Float(lines.grep(/^Setup /).fetch(0).split.last)
+    visits.each do |row|
+      values = row.drop(2).map { |v| Float(v) }
+      abort "Missing phase" unless values.size == 4
+      samples[[row[1], mode]] << values
+      samples[["startup", mode]] << [setup, values.fetch(2), setup+values.fetch(2), values.last] if row[1] == "shortcut"
+    end
+  end
+  order.reverse!
+  puts "Verified trial #{trial+1}"
+end
+summary = File.join(folder, "summary.txt")
+File.open(summary, "w") do |out|
+  out.puts "Release 1440 x 900, GPU completion included. Fresh profile per process, then return via the atlas."
+  out.puts "All columns are medians. Startup excludes window creation. The atlas is already drawn for atlas and return."
+  out.puts "route mode n map_ms first_draw_ms through_first_draw_ms next_draw_ms"
+  samples.sort.each do |(route, mode), rows|
+    if route == "startup" && mode == cases.keys.min
+      out.puts "route mode n app_setup_ms shortcut_visit_ms through_first_draw_ms next_draw_ms"
+    end
+    medians = rows.transpose.map do |column|
+      a = column.sort
+      format("%.3f", (a[(a.size-1)/2]+a[a.size/2])/2)
+    end
+    out.puts [route, mode, rows.size, *medians].join(" ")
+  end
+  out.puts "route mode compiled hits links evictions resident source_bytes (after both visits)" unless counters.empty?
+  counters.sort.each { |key, stats| out.puts [*key, *stats].join(" ") }
+end
+puts File.read(summary)

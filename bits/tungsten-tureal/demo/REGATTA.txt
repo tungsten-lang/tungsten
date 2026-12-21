@@ -1,0 +1,47 @@
+REGATTA   /   TUREAL 0.57.0
+
+Watch Regatta.mp4 or open Regatta.command to see the editor at work.
+Three drags place 15 objects on Windward. A fourth raises the ridge
+under five windmills. The camera then sails past the fleet at dusk.
+
+In the live tour
+
+Space    Pause or resume
+H        Hide or show the overlay
+Tab      Switch between local updates and full rebuilds
+Esc      Exit
+
+Press Tab before the fourth shot to compare the ridge edit. Each pass
+moves five objects. The local path rewrites five placements. A full
+scan rewrites all 45 at each of nine steps, for 405 writes. These
+counters describe the brush edits. The camera, shadows and water
+continue to render the scene.
+
+Build a fleet
+
+Open Edit Windward.command to start with the original chart. Under
+Objects, choose a model with the arrows. Pick Row, Grid or Ring. Step
+cycles through one to four tiles between samples. Drag to preview,
+then release to place. Gold dots mark additions. Red diamonds mark
+occupied tiles. Release off the chart to cancel. Z undoes a whole
+gesture, Y restores it and Place returns to single placement.
+
+Select an object to rotate it with R or nudge it with the arrow keys.
+Drag an OBJ, glTF or GLB onto the editor to inspect and import it.
+Use Playtest to try an edit without replacing your campaign.
+
+Play the finished chart
+
+Open Play Regatta.command. Survey the coast, light both beacons and
+escort the stranded crew home. The sandbars flood at high tide.
+To watch the verified route, open the chart editor and drop
+Regatta/chart.isle into it. Keep solution.sav alongside the chart.
+Choose Check chart and Watch solution.
+
+Tidelight.app opens the campaign. Constellation.command runs the
+streamed geometry study in Meridian. See Measurements.txt for paired
+editor timings and Reference for the raw trials and captured frames.
+
+This is an ad hoc signed Apple silicon Mac development build. It has
+been tested locally with offscreen OpenGL. Live display timing and
+other GPUs can differ. Game data is kept in ~/.tidelight by default.

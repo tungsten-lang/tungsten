@@ -1,0 +1,27 @@
+TUREAL    /    INSIDE THE ORRERY
+
+Open Orrery.mp4 to watch the same two seconds of orbital motion twice.
+At 0:02, the renderer groups the mesh draws. The scene count includes
+sun, mirror and camera passes. The second counter tracks motion.
+At 0:04, watch the braid refine from its root into separate patches.
+The shutter changes the light at 0:14.5. Motion appears at 0:20.5.
+
+Open Clusters.html for six views from the renderer and three timing
+trials. The Individual and Multi-draw tabs show the same camera angle.
+Reference contains the raw measurements and verification output.
+
+Eclipse.command
+  Press H for controls and F9 to change submission mode. The upper
+  right panel shows the actual API calls for each pass. Use Space to
+  hold the view still while the mesh finishes loading. Resume to see
+  object motion. X cycles through the motion views.
+
+Orrery.command
+  Press V for page colors and C to force the root mesh. With colors
+  enabled each page needs a separate material value. Turn colors off
+  before comparing the normal submission modes. O closes the roof.
+
+Silk.command and Festival.command
+  Visit the two windblown standards on the Rift causeway or use the
+  included Festival.isle to play a five-day expedition in Tidelight.
+  Edits.mp4 shows the chart editor.

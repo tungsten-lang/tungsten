@@ -1,0 +1,48 @@
+BREAKERS    /    TUREAL 0.48.0
+
+Start with Breakers.command to fly over the outer reef. Breakers.mp4
+is a 24-second recording with stereo sound. Breakers.html lets you
+magnify six views and inspect the measurements offline.
+
+ON THE REEF
+
+Sail the reef.command opens the eleventh expedition in Tidelight.
+Light two towers and rescue one crew before the end of day six.
+Cross the northern flats on day one. The next three days bring high
+water. Cut timber in the grove to bridge the shoal. The southern
+channel opens on day five.
+
+Click white dots to move. Use Survey to reveal more of the coast.
+P plans a course. Enter confirms each order. Space ends the day.
+
+FOUR SEAS
+
+In Breakers.command, press Space to pause and 1 through 4 to try
+Lagoon, Trade winds, Squall and Glacier. Tab compares the original
+water with the current waves. H hides the controls. Esc exits.
+
+D switches between drawing water first and last among opaque objects.
+Look at the top right to see how much water the islands hide from the
+camera. The counter measures samples that fail the depth test. It
+updates twice a second during the film. Press 0 for automatic settings.
+
+SHAPE THE WAVES
+
+Shape the waves.command opens the chart editor over the harbor.
+Choose a preset, then adjust travel direction, swell, speed, foam
+and color. Original restores the earlier water. T opens or closes
+the tide table. The Waves button switches back to the sea controls.
+Wave settings change how the water looks. The tide table determines
+when your crew can cross a sandbar.
+
+Z undoes an edit. Y redoes it. Choose an unused save slot to keep
+your chart. Playtest starts on day one.
+
+MEASUREMENTS
+
+The timing comparisons use Saltglass so you can compare the same
+journey through high and low water. See the Reference folder for raw
+measurements, test results and an editor screenshot. The movies run
+at a fixed 30 frames per second. Live performance varies by hardware.
+
+These are local macOS test builds with ad hoc signatures.

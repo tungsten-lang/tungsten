@@ -1,0 +1,50 @@
+PULSE    /    TUREAL 0.50.0
+
+Open Pulse.command for a 24-second flight through Sunbreak. Pause with
+Space and inspect a moving sail or lantern. The flight runs in a private
+session and leaves your campaigns and graphics preferences alone.
+
+Pulse.mp4 records the four shots with fixed scales and stereo sound.
+Pulse.html opens offline with a magnifier, measurements from Saltglass
+and a breakdown of the long frames. Open Reference for individual samples.
+
+CHANGE THE VIEW
+
+1 through 4 set the scene to 100%, 83%, 75% or 67% on each axis.
+A selects Auto. F selects Fast for more aggressive reductions under
+load. Try each while moving. Both keep the output and controls sharp
+at the size of your window. Fast can lose fine detail at 50% scale.
+0 restores the scripted scale, view and camera targets.
+
+Tab shows two 4x views of one detail. Drag over the world to choose
+a spot. The upper view shows the raster before temporal filtering.
+The lower one shows the reconstructed pixels. Both precede bloom
+and the final display adjustment. V reveals object motion at left.
+H hides the flight overlay. Space resumes. Esc leaves the flight.
+
+MEASURE A HITCH
+
+Press F12 in the flight, Tidelight or the chart editor. Shift F12 holds
+or releases the last 120 frame intervals. Move the pointer over a column
+to inspect it. Move away to see the slowest frame. F12 closes the panel.
+
+The lines mark 16.7, 33.3 and 50 ms. White tips mark taller columns.
+Mint includes simulation and draw submission. Gold covers the graphics
+flush and marker check, blue the deliberate sleep, and violet swap and
+events. Orange dashes under the graph mark prior frames that had yet to
+finish rendering. Time spent inside a driver call can include waiting.
+The display shows the render scale at the selected frame.
+
+PLAY OR EDIT
+
+Sail the pass.command starts the expedition. Rescue both crews and
+light three beacons in seven days. Bring the western crew home before
+the day-three flood. The market trades timber for a prism.
+
+Shape the sky.command opens this island in the editor. Adjust the
+clouds, save a local copy or choose Playtest. Edit the tides.command
+opens the tide calendar for Saltglass. Use Menu and Graphics to select
+Auto or Fast under Render scale. Turn on Temporal AA for finer edges.
+
+These local Mac builds use ad hoc signatures. They have not been
+notarized or tested through Steam.

@@ -1,0 +1,135 @@
+#!/bin/sh
+# Compare an archive from ./package-macos with the release binary it used.
+# Run from the bit directory. Optionally exercise a trusted chart and preview.
+set -eu
+test "$#" -ge 1 && test "$#" -le 3 || {
+  echo "Usage: ./check-package path/to/Tidelight-macOS.zip [path/to/chart.isle [path/to/preview.gltf]]" >&2
+  exit 1
+}
+test -f "$1"
+unset TUREAL_MATERIAL TUREAL_SHADER TUREAL_ASSETS
+if ! test -x build/tidelight; then ./compile --release -o build/tidelight tidelight.w; fi
+archive=Tidelight-macOS.zip
+version=$(awk -F '"' '/^version / {print $2}' Bitfile)
+target=$(mktemp -d "$PWD/build/macos-$version.XXXXXXXX")
+if test "${TUREAL_KEEP_CHECK:-0}" = 1; then
+  echo "Keeping check files in $target"
+else
+  trap 'rm -rf "$target"' EXIT
+fi
+echo "Testing $target"
+cp "$1" "$target/$archive"
+(
+  cd "$target"
+  shasum -a 256 "$archive" >SHA256SUMS
+  ditto -x -k "$archive" .
+  shasum -a 256 -c SHA256SUMS
+)
+app="$target/Tidelight.app"
+game="$app/Contents/MacOS/tidelight"
+codesign --verify --deep --strict --verbose=2 "$app"
+plist="$app/Contents/Info.plist"
+test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$version"
+test "$(plutil -extract CFBundleVersion raw "$plist")" = "${version#0.}"
+plutil -extract LSMinimumSystemVersion raw "$plist"
+otool -L "$game" | grep -F '@executable_path/../Frameworks/libraylib.dylib'
+tools/stage-assets "$target/staged"
+diff -rq "$target/staged" "$app/Contents/Resources/assets"
+for notice in LICENSE NOTICE LICENSES/Apache-2.0.txt LICENSES/BSD-3-clause.txt LICENSES/MIT.txt; do
+  cmp ".deps/basis-src/$notice" "$app/Contents/Resources/BasisUniversal/$notice"
+done
+cmp .deps/basis-src/zstd/LICENSE "$app/Contents/Resources/BasisUniversal/Zstandard-LICENSE.txt"
+binary="$PWD/build/tidelight"
+chart=
+preview=
+if test "$#" -ge 2; then
+  chart=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
+fi
+if test "$#" = 3; then
+  preview=$(cd "$(dirname "$3")" && pwd)/$(basename "$3")
+fi
+# No checkout-relative assets or existing player library in this directory.
+cd "$target"
+export TIDELIGHT_HOME="$target/player"
+/usr/bin/time -p "$game" --capture frames
+"$game" --tides-editor --capture frames/calendar.png
+"$game" --saltglass --capture frames/saltglass.png
+"$game" --outer-reef --capture frames/breakers.png
+"$game" --lagoon --capture frames/stillwater.png
+"$game" --water-editor --capture frames/water.png
+"$game" --high-pass --capture frames/sunbreak.png
+"$game" --sky-editor --capture frames/clouds.png
+"$game" --breakers-editor --capture frames/waves.png
+"$game" --flotilla-editor --capture frames/flotilla.png
+"$game" --shipwright-editor --capture frames/shipwright.png
+"$game" --skylark-editor --capture frames/skylark.png
+"$game" --loom-editor --capture frames/loom.png
+"$game" --bake-shader "$app/Contents/Resources/assets/shaders/Loom.glsl" 1024 2.25 frames/bake.png
+"$game" --crown-inlet --capture frames/crown.png
+"$game" --reduce-model "$app/Contents/Resources/assets/models/flagship.obj" 25 generated >generation.log
+grep -x '10084 to 2522 triangles' generation.log
+"$game" --regatta-editor --capture frames/regatta.png
+"$game" --garden --capture frames/garden.png
+"$game" --optics-editor --capture frames/optics.png
+"$game" --play "$app/Contents/Resources/assets/levels/causeway.isle" --capture frames/causeway.png
+"$game" --play "$app/Contents/Resources/assets/levels/windward.isle" --capture frames/windward.png
+"$game" --inspect "$app/Contents/Resources/assets/models/cutter.obj" --capture frames/cutter.png
+if test -n "$chart"; then
+  "$game" --play "$chart" --capture frames/custom.png
+fi
+if test -n "$preview"; then
+  "$game" --inspect "$preview" --capture frames/preview.png
+fi
+export TIDELIGHT_HOME="$target/reference-player"
+export TUREAL_ASSETS="$target/staged"
+"$binary" --capture reference
+"$binary" --tides-editor --capture reference/calendar.png
+"$binary" --saltglass --capture reference/saltglass.png
+"$binary" --outer-reef --capture reference/breakers.png
+"$binary" --lagoon --capture reference/stillwater.png
+"$binary" --water-editor --capture reference/water.png
+"$binary" --high-pass --capture reference/sunbreak.png
+"$binary" --sky-editor --capture reference/clouds.png
+"$binary" --breakers-editor --capture reference/waves.png
+"$binary" --flotilla-editor --capture reference/flotilla.png
+"$binary" --shipwright-editor --capture reference/shipwright.png
+"$binary" --skylark-editor --capture reference/skylark.png
+"$binary" --loom-editor --capture reference/loom.png
+"$binary" --bake-shader "$target/staged/shaders/Loom.glsl" 1024 2.25 reference/bake.png
+"$binary" --crown-inlet --capture reference/crown.png
+"$binary" --reduce-model "$target/staged/models/flagship.obj" 25 generated-reference >generation-reference.log
+diff -rq generated generated-reference
+"$binary" --regatta-editor --capture reference/regatta.png
+"$binary" --garden --capture reference/garden.png
+"$binary" --optics-editor --capture reference/optics.png
+"$binary" --play "$target/staged/levels/causeway.isle" --capture reference/causeway.png
+"$binary" --play "$target/staged/levels/windward.isle" --capture reference/windward.png
+"$binary" --inspect "$target/staged/models/cutter.obj" --capture reference/cutter.png
+if test -n "$preview"; then
+  "$binary" --inspect "$preview" --capture reference/preview.png
+  test -s frames/preview.png
+fi
+if test -n "$chart"; then
+  "$binary" --play "$chart" --capture reference/custom.png
+  test -s frames/custom.png
+  if test -d reference-player/library; then
+    diff -rq player/library reference-player/library
+  fi
+fi
+for name in voyage editor dusk night objects material surface report playtest guide audio atlas rescue tide strait long-voyage strait-editor sound-layer cutter market trade lights lamp-settings lamp-off lamp-on indirect-off indirect-on temporal upscaled skylight soft-sun soft-lamps mirror-quarter mirror-full postcard bell-atlas bell course garden regatta flotilla shipwright skylark loom bake crown windward causeway optics saltglass calendar breakers waves sunbreak clouds stillwater water; do
+  test -s "frames/$name.png"
+done
+test "$(wc -c <frames/mix.wav)" -eq "$((44 + 14 * 800 * 4))"
+test "$(wc -c <frames/sound-layer.wav)" -eq "$((44 + 120 * 800 * 4))"
+cmp frames/lamp-settings.png frames/lamp-on.png
+if cmp -s frames/indirect-on.png frames/indirect-off.png; then
+  echo "Indirect lighting toggle did not change the image" >&2
+  exit 1
+fi
+if cmp -s frames/lamp-settings.png frames/lamp-off.png; then
+  echo "Lamp shadow toggle did not change the image" >&2
+  exit 1
+fi
+diff -rq reference frames
+echo "PASS packaged captures match standalone game"
+printf 'Compared %d PNGs and %d WAVs\n' "$(find frames -name '*.png' | wc -l)" "$(find frames -name '*.wav' | wc -l)"

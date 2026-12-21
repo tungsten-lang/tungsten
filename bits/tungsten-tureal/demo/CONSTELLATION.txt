@@ -1,0 +1,46 @@
+CONSTELLATION   /   TUREAL 0.56.0
+
+Start with Constellation.command or watch Constellation.mp4. The camera
+follows a moon from the clock face into the brass cage surrounding it.
+One braid appears on 60 hanging lights, three moons and the clock.
+All 64 copies share a 9.7 MiB geometry buffer. A separate 16 MiB
+index cache combines groups of pages that keep appearing together.
+
+At 2.5 seconds the film switches from shared detail to per-copy
+selection. The counters show how many triangles each method selects
+before culling. Colors near the red moon mark cluster boundaries.
+
+At 9.4 seconds the counters switch to index ranges across the camera,
+sun, mirror and motion passes. Packing starts at 11.9 seconds. Watch
+the mint bar shrink as the renderer combines ranges while keeping the
+same triangles. A single draw call can contain many ranges.
+
+Try it live in Meridian.app
+
+F11             Start Constellation
+F9              Cycle packed, multi-draw and individual page submission
+F3              Compare shared and per-copy detail
+F4              Switch between four and 64 copies
+H               Open controls, frame counters and page statistics
+[ and ]         Cycle through working limits of 63, 191 and 383 pages
+V               Toggle cluster colors
+C               Compare with the coarse root mesh
+X               Cycle velocity and temporal filtering diagnostics
+O               Close the roof and watch the indirect light change
+Space           Pause or resume the animation
+WASD, Q and E   Fly through the room
+Drag            Look around
+Enter           Return to the camera path
+Esc             Quit
+
+Play the campaign in Tidelight.app. Sail Windward.command opens a
+playable chart and Plant a meadow.command opens its editor. Press F3
+then Shift+U to inspect temporal history. Enable Enhanced and Temporal AA
+in Graphics. Focus.command opens the interactive camera comparison.
+
+Measurements.txt summarizes four alternating pairs of 1080p flights.
+The Reference folder holds raw data, GPU checks and sample images.
+These offscreen timings include frame completion. The live demo also
+includes music, an overlay and asynchronous page reads.
+
+This Apple silicon development kit is locally signed for testing.

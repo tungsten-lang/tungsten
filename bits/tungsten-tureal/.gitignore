@@ -1,0 +1,8 @@
+# Rebuildable third-party sources, local release packages and validation data.
+/.deps/
+/releases/
+
+# These are renderer inputs. The repo-wide *.metal rule covers generated shaders.
+!/assets/shaders/*.metal
+!/demo/shaders/*.metal
+!/tests/warp.metal

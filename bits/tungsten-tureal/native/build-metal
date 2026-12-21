@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+mkdir -p build
+key=$({
+  cat native/metal_rt.m native/metal_rt.h native/metal_field.h native/metal_display.h native/build-metal
+  uname -sm
+  clang --version
+  echo "${MACOSX_DEPLOYMENT_TARGET:-} ${SDKROOT:-}"
+} | shasum -a 256 | cut -d ' ' -f1)
+archive="$PWD/build/metal-$key.a"
+if ! test -s "$archive"; then
+  dir=$(mktemp -d "$PWD/build/metal.XXXXXXXX")
+  trap 'rm -f "$dir/rt.o" "$dir/lib.a"; rmdir "$dir"' EXIT
+  clang -O3 -fobjc-arc -Wall -c native/metal_rt.m -o "$dir/rt.o"
+  ar rcs "$dir/lib.a" "$dir/rt.o"
+  mv "$dir/lib.a" "$archive"
+fi
+printf '%s\n' "$archive"

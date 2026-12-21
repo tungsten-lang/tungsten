@@ -1,0 +1,14 @@
+#!/bin/sh
+# Generate the directory and pages once per source revision.
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p build
+out=build/basin.tvg
+if test -f "$out" && test "$out" -nt tools/canyon.w && test "$out" -nt lib/page_cook.w && test "$(wc -c < "$out")" -eq 13412224; then
+  exit 0
+fi
+tmp=$(mktemp -d "$PWD/build/cook.XXXXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+"${TUREAL_TOOLCHAIN:-../..}/bin/tungsten" --release -o "$tmp/cook" tools/canyon.w
+"$tmp/cook" "$tmp/basin.tvg"
+mv "$tmp/basin.tvg" "$out"

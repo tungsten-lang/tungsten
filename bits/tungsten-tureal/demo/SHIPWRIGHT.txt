@@ -1,0 +1,57 @@
+SHIPWRIGHT   /   TUREAL 0.60.0
+
+Follow 21 boats into the southern harbour of Windward. Watch
+Shipwright.mp4 or open Shipwright.command for the live flight.
+The fleet uses three versions of one original design.
+
+  Original     10,084 triangles    At close range
+  Generated     2,522 triangles    Below 208 pixels
+  Distant         516 triangles    Below 72 pixels
+
+At eight seconds all the full meshes return. At ten seconds the
+automatic selection resumes. The camera stays still through the
+comparison. The bottom line counts boats by model and shows the
+triangles submitted for the entire camera view.
+
+Tab takes control of the automatic switch. Space pauses, H hides
+the counts and Esc exits.
+
+MAKE YOUR OWN LEVEL OF DETAIL
+
+Open Edit Shipwright.command. The panel on the right shows how
+many placements use each model. Zoom with the wheel. Press F4
+twice to compare full and automatic detail.
+
+Select the 208 px row. Click Keep 25% once to choose 50%, then
+Generate mesh. You can move the camera as it works. The result
+shows the actual triangle count. Apply changes the whole fleet.
+Undo restores the original settings. The source file stays intact.
+
+You can also drop a static OBJ, glTF or GLB onto the panel to use
+an alternate you made yourself. Keep its scale and origin. For a
+new primary model, close the panel before you drop the file.
+Generate mesh supports static triangle geometry. Seams and open
+boundaries can keep a mesh above the target. To edit the chart
+again later, save to a free slot or use Export.
+
+PLAY THE EXPEDITION
+
+Play Shipwright.command opens the included chart. Light the beacons,
+rescue the crew and get back before the storm. White dots mark the
+tiles in reach. To see the winning route, drop Shipwright/chart.isle
+in the editor, choose Check chart and select Watch solution.
+Keep the chart, assets and solution together.
+
+Open Tidelight.app for the thirteen campaign expeditions. Helm.command
+shows gamepad controls. Constellation.command takes you to the
+streamed geometry demonstration in Meridian.
+
+MEASUREMENTS
+
+Reference/Generated and Reference/Authored compare each alternate
+with the full model on the same 48 px layout test. The PNG pairs
+show the visual cost. The logs include the GPU wait. Reference/
+generation.txt records three conversions into fresh libraries.
+These offscreen measurements on one Apple M3 Max exclude display
+latency. The local Apple silicon builds target macOS 27 and carry
+ad hoc signatures. They have not been notarized.

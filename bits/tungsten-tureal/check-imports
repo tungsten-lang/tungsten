@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+./compile --release -o build/imports-test tests/imports.w
+./build/imports-test
+./compile --release -o build/air_occluders tests/air_occluders.w
+./build/air_occluders --imports

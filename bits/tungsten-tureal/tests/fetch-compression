@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+tools/fetch-files tests/compression.sha256 "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea" .deps/compression
+while read -r expected file; do
+  mkdir -p "build/compression/$(dirname "$file")"
+  cp ".deps/compression/$file" "build/compression/$file"
+done < tests/compression.sha256

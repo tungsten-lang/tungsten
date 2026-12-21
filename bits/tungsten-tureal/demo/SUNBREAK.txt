@@ -1,0 +1,51 @@
+SUNBREAK    /    TUREAL 0.49.0
+
+Sunbreak.command flies over three islands as the weather changes.
+Sunbreak.mp4 is a 24-second recording with stereo sound. Open
+Sunbreak.html offline for six views, a magnifier and frame timings.
+
+THE HIGH PASS
+
+Sail the pass.command starts the twelfth expedition in Tidelight.
+Three beacons need light. Two crews need a ride home. You have seven
+days and room for only one crew at a time.
+
+Head west first. Bring that crew home before high tide on day three.
+Trade a timber for a prism at the striped stall beside the harbor.
+The grove to the east will give you enough wood to bridge both shoals.
+Find the second crew and climb the pass to the ruins above the mill.
+
+Click a white dot to move. Survey reveals more of the chart. P plans
+a course. Enter confirms each order. Space ends the day.
+
+WATCH THE SHADOWS
+
+Start Sunbreak.command and press Space to pause. Try 1 for High haze,
+2 for Cumulus, 3 for Front and 4 for Overcast. C clears the sky.
+V isolates cloud transmission. Dark areas get less direct light.
+Tab compares fixed shadows with the softer edges of distant shadows.
+0 restores the automatic tour. H hides the overlay. Esc exits.
+
+SHAPE THE SKY
+
+Shape the sky.command opens the cloud editor. Choose a preset, then
+adjust direction of travel, speed, size, cover and opacity. Set speed
+to zero to keep the pattern in place. Clear removes the layer.
+The sunlight changes on land and sea, in the mirror and in light
+bouncing off nearby surfaces. Weather leaves crossing rules alone.
+
+T toggles the tide table. Choose Clouds to reopen the sky controls.
+Z undoes an edit and Y redoes it. Use a free save slot for your own
+chart. Playtest starts on day one.
+
+THE MEASUREMENTS
+
+The comparisons follow five sections of the same Saltglass crossing.
+The reference performs a bounds check for each of four neighboring
+depth samples. The new filter tests the entire footprint first.
+Along the border, it still checks each sample.
+
+See Reference for the raw measurements and test results. The film
+runs at a fixed 30 frames per second. Live performance depends on
+hardware and display load. These local macOS builds use ad hoc
+signatures.

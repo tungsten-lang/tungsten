@@ -1,0 +1,39 @@
+#!/bin/sh
+# Run on macOS with a live display. Two presentation trials open a window.
+set -eu
+test "$#" = 1 && test -f "$1/shaders/local.glsl" || {
+  echo 'Usage: tools/bench-optics /path/to/0.44.0/assets' >&2
+  exit 1
+}
+old=$(cd "$1" && pwd)
+cd "$(dirname "$0")/.."
+unset TUREAL_WINDOWED_CAPTURE TUREAL_SHADER
+test "$(uname)" = Darwin
+mkdir -p build
+dir=$(mktemp -d "$PWD/build/optics.XXXXXXXX")
+export TUREAL_REFERENCE="$dir/reference"
+mkdir "$TUREAL_REFERENCE"
+for name in levels models materials; do
+  ln -s "$PWD/assets/$name" "$TUREAL_REFERENCE/$name"
+done
+cp -R "$old/shaders" "$TUREAL_REFERENCE/shaders"
+echo "Logs in $dir"
+for t in lamp_filter lamp_edits optics soft_lamps; do
+  ./compile --release -o "build/$t" "tests/$t.w"
+done
+build/soft_lamps >"$dir/probe.log"
+build/lamp_edits --images >"$dir/images.log"
+build/optics >"$dir/optics.log"
+for round in 1 2 3 4; do
+  build/lamp_edits >"$dir/edit-$round.log"
+done
+for round in 1 2 3 4; do
+  set --
+  if test $((round % 2)) = 0; then set -- --reverse; fi
+  build/lamp_filter --bench "$@" >"$dir/filter-$round.log"
+done
+build/lamp_filter --stages >"$dir/filter-stages.log"
+build/lamp_filter --bench --present >"$dir/filter-present-1.log"
+build/lamp_filter --bench --present --reverse >"$dir/filter-present-2.log"
+build/lamp_filter >"$dir/filter-pixels.log"
+ruby tools/optics-report.rb "$dir/filter" "$dir/edit"

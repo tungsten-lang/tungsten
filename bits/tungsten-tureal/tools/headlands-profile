@@ -1,0 +1,15 @@
+#!/bin/sh
+# Run after the captures so no other rendering is scheduled during timing.
+set -eu
+cd "$(dirname "$0")/.."
+version=$(awk -F '"' '/^version / {print $2}' Bitfile)
+test -z "${TUREAL_WINDOWED_CAPTURE:-}" || { echo "Expected offscreen capture" >&2; exit 1; }
+test -x "$1"
+out="build/Headlands-$version-frames.txt"
+{
+  for trial in 1 2 3; do
+    echo "Trial $trial"
+    "$1"
+  done
+} >"$out"
+echo "Wrote $out"

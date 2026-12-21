@@ -1,0 +1,66 @@
+#!/usr/bin/env ruby
+# Compare separate and shared uploads. Reversing run order gives both
+# paths the same opportunities to use warm filesystem caches.
+require "tmpdir"
+
+def median(samples)
+  n = samples.size
+  (samples.sort[(n-1)/2] + samples.sort[n/2])/2.0
+end
+
+paths = ARGV.map { |p| File.expand_path(p) }
+Dir.chdir(File.expand_path("..", __dir__))
+if paths.empty?
+  levels = File.readlines("assets/levels/crown.isle").grep(/^Q /).map(&:split)
+  keys = [levels.first[1], *levels.map(&:last)]
+  paths = keys.map { |key| "assets/levels/library/#{key}/model.glb" }
+end
+abort "Usage: tools/bench-maps [source.glb middle.glb far.glb]" unless paths.size == 3 && paths.all? { |p| File.file?(p) }
+%w[TUREAL_WINDOWED_CAPTURE TUREAL_SHADER TUREAL_MATERIAL].each { |name| ENV.delete(name) }
+Dir.mkdir("build") unless Dir.exist?("build")
+dir = Dir.mktmpdir("maps.", "build")
+$stdout.sync = true
+puts "Logs in #{dir}"
+exe = "#{dir}/profile"
+system("./compile", "--release", "-o", exe, "tests/map_profile.w", exception: true)
+scores = {"private" => [], "shared" => []}
+counts = {}
+sizes = {}
+triangles = {}
+%w[private shared shared private].each_with_index do |mode,trial|
+  log = "#{dir}/#{mode}-#{trial}.log"
+  env = {"TUREAL_PRIVATE_MAPS" => mode == "private" ? "1" : nil}
+  system(env, exe, *paths, out: log, err: [:child, :out], exception: true)
+  rows = File.readlines(log)
+  hits = Integer(rows.grep(/^Hits /).fetch(0).split.last)
+  abort "Expected three meshes with the same texture set" unless hits == (mode == "shared" ? 12 : 0)
+  loads = rows.grep(/^Load /).map(&:split)
+  abort "Incomplete run" unless loads.size == 18
+  loads.each_slice(3).with_index do |group,i|
+    group.each_with_index do |row,j|
+      abort "Sample ordering" unless row[1,2] == [i.to_s, j.to_s]
+      triangles[j] ||= Integer(row[5])
+      abort "Changed geometry" unless triangles[j] == Integer(row[5])
+    end
+    channels = group.last
+    counts[mode] ||= Integer(channels[7])
+    sizes[mode] ||= Integer(channels[9])
+    abort "Unstable storage" unless sizes[mode] == Integer(channels[9]) && counts[mode] == Integer(channels[7])
+    abort "Missing storage" unless sizes[mode].positive? && counts[mode].positive?
+    abort "Unexpected map residency" unless sizes.fetch("private") == Integer(channels[8])
+    next if i.zero?
+    ms = group.map { |row| Float(row[4]) }
+    scores.fetch(mode) << [*ms, ms.sum]
+  end
+end
+abort "Duplicate maps" unless sizes["shared"]*3 == sizes["private"] && counts["shared"]*3 == counts["private"]
+File.open("#{dir}/summary.txt", "w") do |f|
+  f.puts "Release builds, 10 measured sets per mode, GPU completion included."
+  f.puts "Triangles per model #{triangles.values.join(" / ")}"
+  f.puts "mode textures texture_bytes median_full_ms median_middle_ms median_far_ms median_set_ms max_set_ms"
+  scores.each do |mode,values|
+    measures = values.transpose.map { |column| median(column) } + [values.map(&:last).max]
+    f.puts [mode, counts[mode], sizes[mode], *measures.map { |n| format("%.3f", n) }].join(" ")
+  end
+end
+puts File.read("#{dir}/summary.txt")

@@ -1,0 +1,80 @@
+#!/usr/bin/env ruby
+# Reproduce Beacon's paired flight. Only stdout needs to be retained.
+require "fileutils"
+require "tmpdir"
+Dir.chdir(File.expand_path("..", __dir__))
+window = ARGV.delete("--window")
+mode = ARGV.shift
+abort "Usage: tools/bench-beacon [--window] [--fast | --angular | --cloth | --coverage | --transmission | --glass | --optics | --rays | --pace]" unless
+  ARGV.empty? && [nil, "--fast", "--angular", "--cloth", "--coverage", "--transmission", "--glass", "--optics", "--rays", "--pace"].include?(mode)
+window = true if mode == "--pace"
+ENV["TUREAL_WINDOWED_CAPTURE"] = window ? "1" : nil
+%w[TUREAL_ASSETS TUREAL_MATERIAL TUREAL_SHADER].each { |name| ENV.delete(name) }
+$stdout.sync = true
+
+def sample(player, args)
+  output = IO.popen([player, *args], &:read)
+  puts output
+  abort "Flight failed" unless $?.success?
+  m = output.match(/^All 480 frames (\d+) late$/) or abort "Incomplete flight"
+  values = {"late" => m[1].to_i}
+  values["peel pixels"] = Integer(output[/^Peel pixels (\d+)/,1])
+  values["copy pixels"] = Integer(output[/^Peel pixels \d+, copies (\d+)/,1])
+  values["lamp faces"] = Integer(output[/^Local shadow faces (\d+) /,1])
+  values["sun pixels"] = Integer(output[/^Sun pixels (\d+)/,1])
+  output.scan(/^All (\w+) median (\S+) p95 (\S+) max (\S+)$/) do |name, median, high, worst|
+    values["#{name} median"] = Float(median)
+    values["#{name} p95"] = Float(high)
+    values["#{name} max"] = Float(worst)
+  end
+  values
+end
+
+# Compare like camera motion in both arms. At six times speed, isolate
+# the upload deadline with terrain and static coverage reuse enabled.
+variants = case mode
+when "--pace"
+  {"legacy" => %w[--glass --rays], "split" => %w[--glass --rays]}
+when "--rays"
+  {"rebuild" => %w[--glass --rays --rebuild-rays], "refit" => %w[--glass --rays]}
+when "--optics"
+  {"four peels" => %w[--glass --optics --peel], "weighted" => %w[--glass --optics]}
+when "--glass"
+  {"full glass" => %w[--glass --full-glass], "cropped glass" => %w[--glass]}
+when "--transmission"
+  {"cutout" => %w[--cloth --cutout], "damask full" => %w[--cloth --damask --full-sun], "damask partial" => %w[--cloth --damask]}
+when "--angular"
+  {"six" => %w[--six], "26 narrow" => %w[--pencil], "26 wide" => []}
+when "--cloth"
+  {"all faces" => %w[--cloth --all-faces], "selective" => %w[--cloth]}
+when "--coverage"
+  {"CPU opaque" => %w[--cloth --cpu-skins], "GPU opaque" => %w[--cloth], "GPU cutout" => %w[--cloth --cutout]}
+when "--fast"
+  {"count only" => %w[--fast --unpaced], "deadline" => %w[--fast]}
+else
+  {"rebuild" => %w[--rebuild --unpaced], "reuse" => []}
+end
+rows = variants.transform_values { [] }
+FileUtils.mkdir_p("build")
+Dir.mktmpdir("beacon-pacing-", "build") do |tmp|
+  player = File.join(tmp, "flight")
+  system("./compile", "--release", "-o", player, "tests/air_pacing.w", exception: true)
+  4.times do |i|
+    order = variants.keys
+    order.reverse! if i.odd?
+    order.each do |name|
+      puts "Trial #{i+1} #{name}"
+      ENV["TUREAL_LEGACY_PACING"] = name == "legacy" ? "1" : nil
+      rows.fetch(name) << sample(player, variants.fetch(name))
+    end
+  end
+end
+puts "#{window ? "Window" : "Offscreen"} at #{mode == "--fast" ? 6 : 1}x speed, median of four trials"
+puts ["Metric", *rows.keys].join("\t")
+rows.values.first.first.keys.each do |label|
+  pair = rows.values.map do |runs|
+    sorted = runs.map { |run| run.fetch(label) }.sort
+    ((sorted[1]+sorted[2])/2.0).round(4)
+  end
+  puts [label, *pair].join("\t")
+end

@@ -1,0 +1,14 @@
+#!/bin/sh
+# Remove this bit's disposable files only. Releases and pinned downloads
+# are siblings of build/. Run when builds and players are no longer using it.
+set -eu
+test "$#" -eq 0 || { echo "Usage: ./clean" >&2; exit 2; }
+cd "$(dirname "$0")"
+test -f Bitfile && grep -qx 'name "tureal"' Bitfile || exit 1
+if test -L build || { test -e build && ! test -d build; }; then
+  echo "Expected an ordinary build directory" >&2
+  exit 1
+fi
+if test -d build; then
+  rm -rf ./build
+fi

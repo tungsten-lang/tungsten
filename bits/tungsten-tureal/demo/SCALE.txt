@@ -1,0 +1,25 @@
+TUREAL    /    THE COST OF A FRAME
+
+Open Scale.mp4. Each shot repeats the same three-second move.
+Watch the fine brass rings on Eclipse, then the ridges on Rift.
+
+  0:00   0:09    67%   Spatial scaling
+  0:03   0:12    67%   Temporal upscaling
+  0:06   0:15   100%   Native temporal AA
+
+Open Scale.html for the original pixels and measurements. Switch
+between the four Eclipse views with the arrow keys, then try the
+same comparison in Night Market. Use the zoom control to inspect
+the center of the image. Reference contains the raw timings and
+test output, including a separate 60 Hz hidden-window trial.
+The recordings play at a fixed 30 frames per second.
+
+Eclipse.command
+  Press H and then F10. Watch the raster size in the lower right.
+  After 50% the next setting is Auto. Press F10 again for native.
+
+Tidelight.app
+  Select Enhanced rendering in Graphics. Enable Temporal AA and
+  choose Render scale. With Auto, watch the current percent in F3.
+  Back saves the setting. Open Edits.mp4 to see live chart editing
+  or Festival.command to play an expedition.

@@ -1,0 +1,20 @@
+#!/bin/sh
+# A narrow context for the target container, no checkout or host binaries.
+set -eu
+arch=$1
+dir=$2
+case "$arch" in aarch64|x86_64) ;; *) exit 2 ;; esac
+root=$(cd "${TUREAL_TOOLCHAIN:-../..}" && pwd)
+mkdir -p "$dir/native" "$dir/runtime" "$dir/tests"
+printf '%s\n' "$arch" >"$dir/arch"
+awk -F '"' '/^version / {print $2}' Bitfile >"$dir/version"
+cp ../../COPYRIGHT ../../LICENSE-MIT ../../LICENSE-APACHE "$dir/"
+cp "$root"/runtime/*.h "$dir/runtime/"
+cp native/*.h native/*.sha256 native/device.c native/texture_codec.cpp "$dir/native/"
+cp tests/temporal.fs tests/*.route tests/pane.gltf tests/factors.gltf "$dir/tests/"
+cp tools/linux.mk tools/linux-build tools/linux-check "$dir/"
+tools/fetch-files native/raylib.sha256 "https://github.com/raysan5/raylib/archive/refs/tags" .deps/downloads
+cp .deps/downloads/6.2.tar.gz "$dir/"
+tools/fetch-basis
+cp -R .deps/basis-src "$dir/"
+tools/stage-assets "$dir/cooked"

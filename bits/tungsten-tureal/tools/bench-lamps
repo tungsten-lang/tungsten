@@ -1,0 +1,42 @@
+#!/usr/bin/env ruby
+# Offscreen release timings. Keep readbacks outside measured frames.
+require "tmpdir"
+Dir.chdir(File.expand_path("..", __dir__))
+%w[TUREAL_WINDOWED_CAPTURE TUREAL_SHADER].each { |key| ENV.delete(key) }
+Dir.mkdir("build") unless Dir.exist?("build")
+dir = Dir.mktmpdir("lamps.", "build")
+puts "Logs in #{dir}"
+$stdout.sync = true
+%w[lamp_depth lamp_play].each do |name|
+  system("./compile", "--release", "-o", "#{dir}/#{name}", "tests/#{name}.w", exception: true)
+end
+
+def run(binary, log, *args)
+  system(binary, *args, out: log, err: [:child, :out], exception: true)
+  lines = File.readlines(log)
+  puts lines.grep(/^PASS /)
+  lines
+end
+
+run("#{dir}/lamp_play", "#{dir}/pixels.log")
+rows = Hash.new { |hash, key| hash[key] = [] }
+3.times do |trial|
+  %w[lamp_depth lamp_play].each do |name|
+    lines = run("#{dir}/#{name}", "#{dir}/#{name}-#{trial}.log", "--bench")
+    lines.grep(/^(lantern|market|map7|map12) \d+ [a-z]+ /).each do |line|
+      scene, _, mode, ms, submit, *counts = line.split
+      calls, triangles = name == "lamp_play" ? counts.values_at(1, 2) : counts.first(2)
+      rows[[scene, mode]] << [Float(ms), Float(submit), Integer(calls), Integer(triangles)]
+    end
+  end
+end
+abort "Incomplete modes" unless rows.size == 14
+puts "Lantern and market measure preparation plus local lights. Map 7 and 12 measure complete frames."
+puts "scene mode samples median_ms p95_ms submit_ms calls triangles"
+rows.each do |(scene, mode), samples|
+  n = samples.size
+  abort "Missing #{scene} samples" unless n == {"lantern"=>90, "market"=>36, "map7"=>288, "map12"=>288}.fetch(scene)
+  stats = samples.transpose.map(&:sort)
+  ms, submit, calls, triangles = stats.map { |values| values[(n-1)/2] }
+  puts [scene, mode, n, ms.round(3), stats[0][(n*0.95).ceil-1].round(3), submit.round(3), calls, triangles].join(" ")
+end

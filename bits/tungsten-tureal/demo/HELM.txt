@@ -1,0 +1,59 @@
+HELM   /   TUREAL 0.58.1
+
+Start with Helm.mp4. The 18-second preview follows two continuous
+sequences in Tidelight. Watch the prompts at the upper right.
+
+In Lantern Bay, move ashore, pin a destination and survey the coast.
+On Windward, drag a row across the ridge. Four windmills appear.
+The fifth site is occupied, so the existing mill keeps its heading.
+Undo, redo and playtest all use the editor's ordinary controls.
+
+Helm.command runs the same scripted inputs in the engine. Press Esc
+to exit. It uses a separate workspace and needs no controller.
+
+PLAY OR EDIT
+
+Open Tidelight.app to play. Choose a reachable tile to move there.
+Light every beacon and bring any rescued crews back to the flag
+before the storm. The atlas holds thirteen expeditions.
+
+Release the sticks and buttons before starting to use a controller.
+Menu opens the guide. The labels follow the Xbox layout.
+
+D-pad            Step one tile or move between buttons
+A / B            Select or drag / Back or cancel a drag
+X / Y            Survey / End day
+View             Plan a course, then A pins and X confirms one leg
+Left stick       Point freely. Press for the atlas or editor toolbox
+Right stick      Pan. Press to return to the crew
+LB / RB          Rotate
+LT / RT          Zoom out / Zoom in
+
+Open Edit Windward.command for the same brush as the second scene.
+Hold A, move with the D-pad and release to place the row. X undoes,
+Y redoes and View playtests. B returns from the test to the editor.
+Moving the mouse or pressing a key hands control back to the desktop.
+
+ENGINE TOUR
+
+Watch Constellation.mp4 or open Constellation.command for Meridian's
+streamed geometry study. H shows statistics, F9 cycles draw modes,
+V colors mesh clusters and Space pauses. The other Meridian launchers
+explore the mountain basin, orrery, reflections and motion vectors.
+
+MEASUREMENTS
+
+Reference/History contains the editor timing samples. The current
+build reuses unchanged terrain and placement rows. When present,
+the prior measurements cover a build that encoded every row.
+Both approaches write complete recovery files.
+
+Reference/Layouts compares a 33,024-triangle cutter with an authored
+516-triangle alternate. Compare full-16.png and lod-16.png to see all
+256 placements. The tool supplies the pair explicitly. The editor
+does not generate alternate models from arbitrary imports.
+
+These are local test builds for Apple silicon on macOS 27 with ad hoc
+signatures. They have not been notarized. Scripted input tests run
+without physical gamepads. The frame timings use offscreen rendering
+on one Mac with a GPU completion wait at the end of each frame.

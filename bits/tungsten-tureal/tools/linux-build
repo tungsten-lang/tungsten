@@ -1,0 +1,33 @@
+#!/bin/sh
+# Run in the prepared Linux build directory, with no checkout mounted.
+set -eu
+arch=$(cat arch)
+version=$(cat version)
+test "$(uname -m)" = "$arch"
+case "$arch" in aarch64|x86_64) ;; *) exit 2 ;; esac
+printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+(cd basis-src && sha256sum -c ../native/basis.sha256 --quiet)
+make -j2 -f linux.mk all
+stage=$(mktemp -d "$PWD/release.XXXXXXXX")
+app="$stage/Tidelight"
+mkdir "$app"
+strip --strip-unneeded -o "$app/tidelight" tidelight
+cp -R cooked "$app/assets"
+mkdir "$app/assets/fonts"
+for font in DejaVuSans DejaVuSans-Bold DejaVuSerif DejaVuSansMono; do
+  cp "/usr/share/fonts/truetype/dejavu/$font.ttf" "$app/assets/fonts/"
+done
+cp /usr/share/doc/fonts-dejavu-core/copyright "$app/assets/fonts/copyright"
+cp LICENSE-MIT LICENSE-APACHE COPYRIGHT "$app/"
+cp raylib-6.2/LICENSE "$app/raylib-LICENSE.txt"
+cp raylib-6.2/src/external/glfw/LICENSE.md "$app/GLFW-LICENSE.md"
+mkdir "$app/BasisUniversal"
+cp -R basis-src/LICENSE basis-src/LICENSES basis-src/NOTICE "$app/BasisUniversal/"
+cp basis-src/zstd/LICENSE "$app/BasisUniversal/Zstandard-LICENSE.txt"
+archive="Tidelight-$version-linux-$arch.tar.gz"
+tar -C "$stage" -czf "$archive" Tidelight
+# Keep checks out of the end-user archive. Test the actual extracted bytes.
+LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=3 MESA_SHADER_CACHE_DIR="${MESA_SHADER_CACHE_DIR:-$PWD/mesa-cache}" \
+  xvfb-run -a -s "-screen 0 1600x1000x24" \
+  ./linux-check "$archive" "$@"
+sha256sum "$archive" >"$archive.sha256"

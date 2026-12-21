@@ -1,0 +1,38 @@
+BREEZE    /    TUREAL AND TIDELIGHT
+
+Open Breeze.mp4 for an 18-second flight over Windward. Watch the
+mill blades cut through the flowers. The arrows follow motion across
+the screen. Teal indicates motion to the right and orange to the
+left. The shaded blue background shows the camera image underneath.
+
+Run Breeze.command to explore the same scene live. The camera holds
+while the first wipe compares individual draws with groups of up
+to 128 instances. Look for the change in motion draw count at the
+bottom. The meadow and the wind continue through the switch.
+
+  Space   Pause or resume. The last motion field stays on screen.
+  V       Cycle through automatic, color, split and motion views.
+  Tab     Switch grouping on the next rendered frame.
+  0       Restore automatic view and grouping.
+  H       Hide captions and counters.
+  Esc     Exit the flight.
+
+Open Breeze.html offline for six views and paired release timings.
+Reference includes the measurements and checks. The recording uses
+30 frames per second. Live speed depends on your machine.
+
+Plant a meadow.command opens Windward in the editor. Choose flowers,
+a density and a meadow tile. Press B to switch brush shape, Z to
+undo and Enter to playtest. Pick a free chart slot before saving.
+Windward.command shows all three planting strokes.
+
+To inspect motion in a game or the editor, enable Enhanced rendering
+and Temporal AA in graphics settings. Press F3 and then K. Press K
+again to hide the motion view. F3 closes the profiler.
+
+Sail Windward.command starts the island. Collect a prism, light both
+towers, rescue the sailor and return within eight days. Watch for
+the tide on the crossing. Bell Shoal.command opens another expedition.
+
+Edits.mp4 shows lighting updates in the editor. Scale.mp4 shows the
+Meridian engine demo streaming geometry. The launchers work offline.

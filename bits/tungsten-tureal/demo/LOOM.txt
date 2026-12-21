@@ -1,0 +1,55 @@
+LOOM   /   TUREAL 0.62.0
+
+Watch Loom.mp4 for an 18-second flight over Crown Inlet.
+Loom.command runs the live scene. Watch the compass turn on
+the balloon beside the harbor. The same animated fabric covers
+all sixteen balloons, even as they switch between three meshes.
+
+  Space   Pause on a close view
+  Tab     Swap original and animated fabric
+  H       Hide or show the overlay
+  Esc     Leave the tour
+
+MAKE A PRINT
+
+Open Edit Loom.command. A balloon is already selected. Drag the
+time ruler to pause the fabric. The arrow keys step a quarter
+second. Drag the design to turn the compass. Space switches
+between the flat atlas and a lit cube.
+
+Choose 1024 and click Bake for selected object. Look for the
+new fabric above the harbor. Try Undo and Redo. You can playtest
+the island or export the chart and share it with another player.
+The chart carries a PNG of the frame you chose.
+
+Save PNG also writes an independent copy in ~/.tidelight/cooked.
+Each save uses a fresh folder. Reference/Loom.glsl is a copy of
+the shader. Drop your own trusted mainImage .glsl file onto the
+preview. R reloads the file and its four optional PNG inputs.
+
+PLAY THE ISLAND
+
+Play portable chart.command opens the island with a print from
+2.25 seconds on the harbor balloon. To watch the winning route,
+open Level editor.command, drop Loom/chart.isle onto the map,
+choose Check chart and play the solution.
+
+Play Crown Inlet.command starts the campaign version. Light
+both towers and rescue the crew by the end of day seven. Reach
+the west tower while the flats are open on days one and two.
+Keep timber for the bridge north and the trade at the harbor.
+
+Tidelight.app starts the full fourteen-expedition game.
+Helm.command demonstrates the controller. Skylark.command
+shows texture sharing. Constellation.command opens Meridian's
+streamed geometry study.
+
+MEASUREMENTS
+
+Reference/Flight compares the same camera path with original
+and live silk. Reference/Campaign loads shows fresh starts and
+return visits. Both include GPU completion. Neither measures
+display presentation. Baked.png matches the portable chart.
+
+These local Apple silicon builds target macOS 27. Both apps
+are ad hoc signed. They have not been notarized.

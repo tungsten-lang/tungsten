@@ -1,0 +1,50 @@
+#!/usr/bin/env ruby
+# Each player gets its own stock shader programs. Preserve the specialized
+# camera and capture variants when changing the shadow comparison.
+require "fileutils"
+require "tmpdir"
+
+Dir.chdir(File.expand_path("..", __dir__))
+Dir.mkdir("build") unless Dir.exist?("build")
+%w[TUREAL_WINDOWED_CAPTURE TUREAL_SHADER].each { |key| ENV.delete(key) }
+stage = ARGV.delete("--stage")
+dir = stage ? ARGV.fetch(0) : Dir.mktmpdir("sunbreak.", "build")
+puts "Logs in #{dir}"
+source = File.read("assets/shaders/sun.glsl")
+abort "Missing reference switch" unless source.include?("#ifndef TUREAL_CHECK_EACH_TEXEL")
+reference = "#define TUREAL_CHECK_EACH_TEXEL 1\n"+source
+# Keep the search sum and the blocker count live in the search-only
+# material. These diagnostic shaders are never used for image checks.
+search = reference.sub(/    float total=0\.;.*\z/m, "    return (1.-blockers/17.)*(.9+.1*radius/limit);\n}\n")
+single = reference.sub(/    float blockers=.*\z/m, "    return step(center,bias);\n}\n")
+abort "Missing filter controls" if [source,reference,search,single].uniq.size != 4
+{"ref"=>reference, "prod"=>source, "search"=>search, "single"=>single}.each do |name, shader|
+  tree = File.join(dir,name)
+  FileUtils.mkdir_p(tree)
+  %w[levels materials models].each { |part| File.symlink(File.expand_path("assets/#{part}"), File.join(tree,part)) }
+  FileUtils.cp_r("assets/shaders",tree)
+  File.write("#{tree}/shaders/sun.glsl",shader)
+end
+exit if stage
+bin = File.join(dir,"disk")
+system("./compile","--release","-o",bin,"tests/backdrop.w",exception: true)
+run = lambda do |a, b, key, *args|
+  env = {"TUREAL_LEFT_ASSETS"=>"#{dir}/#{a}", "TUREAL_RIGHT_ASSETS"=>"#{dir}/#{b}"}
+  system(env,bin,"--disk",*args,out:"#{dir}/#{key}.log",err:[:child,:out],exception: true)
+  puts File.readlines("#{dir}/#{key}.log").last
+end
+run.call("ref","prod","pixels","--diagnose")
+{"stages"=>["--stages"],"bench"=>["--bench"],"present"=>["--bench","--present"]}.each do |mode, args|
+  run.call("ref","prod",mode+"1",*args)
+  run.call("ref","prod",mode+"2",*args,"--reverse")
+end
+[["single","search"],["search","ref"]].each do |a,b|
+  run.call(a,b,a+"1","--stages")
+  run.call(a,b,a+"2","--stages","--reverse")
+end
+run.call("prod","prod","clouds1","--stages","--clouds")
+run.call("prod","prod","clouds2","--stages","--clouds","--reverse")
+system("./compile","--release","-o","#{dir}/tour","tests/sunbreak.w",exception: true)
+system("#{dir}/tour",out:"#{dir}/tour.log",exception: true)
+system("ruby","tools/sunbreak-report.rb",dir,exception: true)
+puts File.read("#{dir}/tour.log")

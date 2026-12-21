@@ -1,0 +1,32 @@
+#!/bin/sh
+# Each side of a pair starts with a fresh editor. Reverse the order on
+# alternate pairs. Measure synchronized pass times in independent runs.
+set -eu
+first=separate
+second=grouped
+if [ "${1:-}" = --shaders ]; then
+  first=general
+  second=static
+  shift
+fi
+test "$#" -eq 1 || { echo "Usage: tools/arrival-profile [--shaders] jumps_bench" >&2; exit 1; }
+for pair in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  case "$pair" in
+    3|6|9|12) extra=--fences ;;
+    *) extra= ;;
+  esac
+  if [ "$((pair % 2))" = 1 ]; then
+    order="$first $second"
+  else
+    order="$second $first"
+  fi
+  for mode in $order; do
+    echo "Pair $pair $mode $extra" >&2
+    echo "Pair $pair $mode"
+    if [ "$mode" = "$first" ]; then
+      "$1" --arrivals "--$first" $extra
+    else
+      "$1" --arrivals $extra
+    fi
+  done
+done

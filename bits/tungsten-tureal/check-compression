@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+./compile --release -o build/compression-test tests/compression.w
+./build/compression-test

@@ -1,0 +1,47 @@
+TUREAL    /    LANDFALL
+
+Play Landfall.mp4 to fly the same route twice on Glass Strait.
+At 0:06 and 0:15 look at the trees and beaches around the beacon
+as it comes back into view. Pause on the first frame of each cut
+or open Landfall.html to compare the arrivals at full resolution.
+
+  0:00    First lap     Bind terrain materials on each layer
+  0:03    East channel  Visit the offshore rocks
+  0:06    Return west   Rebuild up to two chunks per frame
+  0:09    Second lap    Group draws on a fresh grid
+  0:12    East channel  Watch the west coast turn gold on the map
+  0:15    Return west   Restore terrain and light paths
+
+The map shows active chunks in teal, stored chunks in gold and
+requests in pink. First ready gives the first frame of the shot
+with no requests left. The queue graph covers the first 40 frames.
+Compare Material binds at 0:00 and 0:09. Draws count the calls
+to draw geometry into the lighting grid on the arrival frame.
+Grouped draws reuse the same mesh and material on many layers.
+
+Rays traced counts new rays on the first frame. The second lap
+reuses the surface grid and ray hits. Sunlight and lamps still
+update every frame. The films play at a fixed 30 fps. Find
+the offscreen editor timings and test logs in Reference.
+
+Landfall.html
+  Switch between Grouped and Per layer for the same first visit.
+  Sections 08 and 09 show how often grouping saved time over
+  eight pairs of editor runs and where each frame spent its time.
+
+Landfall.command
+  Run the tour on a private chart. Tab toggles grouping
+  and storage for terrain and indirect lighting together.
+  The second lap clears storage and turns it back on. H hides
+  the panels, Space pauses the camera and Esc ends the tour.
+
+Crossing.command
+  Follow a lighting grid past a lighthouse and into port. Tab
+  changes how the engine handles the next grid movement.
+
+Scale.mp4 and Edits.mp4
+  Compare three rendering resolutions during two Meridian camera
+  moves, or watch six edits and an undo in the Tidelight market.
+
+Festival.command
+  Play a five-day expedition. Bring the crew home on the low tide.

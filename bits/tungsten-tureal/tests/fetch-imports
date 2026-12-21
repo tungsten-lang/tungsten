@@ -1,0 +1,23 @@
+#!/bin/sh
+# Optional external reference assets. Only verified bytes reach the tests.
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p .deps/imports build/imports
+cd .deps/imports
+while read -r expected file; do
+  if test -f "$file" && test "$(shasum -a 256 "$file" | cut -d ' ' -f1)" = "$expected"; then
+    continue
+  fi
+  case "$file" in
+    *.glb) url="https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/${file%.glb}/glTF-Binary/$file" ;;
+    grayscale.fs) url="https://raw.githubusercontent.com/raysan5/raylib/master/examples/shaders/resources/shaders/glsl330/$file" ;;
+  esac
+  tmp=$(mktemp "$PWD/import.XXXXXXXX")
+  curl -fsSL --retry 2 "$url" -o "$tmp"
+  test "$(shasum -a 256 "$tmp" | cut -d ' ' -f1)" = "$expected" || { echo "Unexpected contents for $file" >&2; exit 1; }
+  mv "$tmp" "$file"
+done < ../../tests/imports.sha256
+shasum -a 256 -c ../../tests/imports.sha256
+while read -r expected file; do
+  cp "$file" "../../build/imports/$file"
+done < ../../tests/imports.sha256

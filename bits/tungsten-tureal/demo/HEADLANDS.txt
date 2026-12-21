@@ -1,0 +1,34 @@
+TUREAL    /    HEADLANDS
+
+Watch Headlands.mp4 for an 18-second flight over Glass Strait.
+At 9 seconds the camera repeats the same path using packed terrain
+and finer visibility tests. Look for fewer draw calls over the full
+chart and fewer triangles when the lighthouse fills the screen.
+
+Open Headlands.html for side-by-side measurements from the game
+and the editor. The film uses a fixed time step. Playback speed
+does not measure rendering performance.
+
+Headlands.command
+  Space pauses the camera. Tab changes rendering mode, including
+  while paused. H hides the display and Esc ends the flight.
+  The map shows cells submitted by each view. The white outline
+  marks the camera footprint at sea level. Occluded cells may still
+  draw. Gray means no submission in the selected view.
+
+  1   Camera in green
+  2   Water reflection in blue
+  3   Sun shadows in gold
+  0   All views, with camera first and sun last
+
+  The numbers include all geometry in each pass. Bars compare the
+  current count with the first lap at that camera position.
+
+Glass Strait.command opens the expedition as a custom chart.
+Use F3 for frame times and terrain counters. F4 switches detail.
+Zoom out to see the packed overview or jump to a beacon on the map.
+Wayfinder.command shows how hovering can prepare a distant island.
+
+Edits.mp4 shows changes to indirect light in the editor.
+Scale.mp4 shows Meridian's geometry streaming and temporal rendering.
+The Reference folder includes per-frame samples, checks and captures.

@@ -1,0 +1,41 @@
+#!/bin/sh
+# Rotate the release executables through identical routes. Run one at a
+# time and keep the extra synchronization out of the frame samples.
+set -eu
+cd "$(dirname "$0")/.."
+test "$#" -eq 2 || { echo "Usage: tools/landfall-profile jumps_bench cuts_bench" >&2; exit 1; }
+version=$(awk -F '"' '/^version / {print $2}' Bitfile)
+prefix="build/Landfall-$version"
+for trial in 1 2 3; do
+  case "$trial" in
+    1) order="separate cached cold terrain" ;;
+    2) order="cached separate terrain cold" ;;
+    3) order="terrain cold separate cached" ;;
+  esac
+  for mode in $order; do
+    echo "Trial $mode $trial" >&2
+    echo "Trial $mode $trial"
+    case "$mode" in
+      separate) "$1" --separate ;;
+      cold) "$1" --cold ;;
+      terrain) "$1" --terrain ;;
+      cached) "$1" ;;
+    esac
+  done
+done >"$prefix-benchmark.txt"
+for trial in 1 2 3; do
+  case "$trial" in
+    1) order="separate terrain cached" ;;
+    2) order="terrain separate cached" ;;
+    3) order="cached separate terrain" ;;
+  esac
+  for mode in $order; do
+    echo "Cuts $mode $trial" >&2
+    echo "Trial $mode $trial"
+    case "$mode" in
+      separate) "$2" --off --separate ;;
+      terrain) "$2" --off ;;
+      cached) "$2" ;;
+    esac
+  done
+done >"$prefix-cuts.txt"

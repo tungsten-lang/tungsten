@@ -1,0 +1,69 @@
+SKYLARK   /   TUREAL 0.61.0
+
+Sixteen balloons have gathered over Crown Inlet. Light the two
+towers and bring the stranded crew home before the seventh
+day ends.
+
+PLAY CROWN INLET
+
+Open Play Crown Inlet.command for the campaign expedition.
+White dots mark tiles in reach. Try the west tower first.
+The flats are open on days one and two, then flood until
+day six. Save timber for a bridge to the northern camp and
+for a trade at the market beside the harbor.
+
+Tidelight.app opens the full game with fourteen expeditions.
+Choose Crown in the atlas to revisit this one or replay your
+best crossing. Helm.command demonstrates controller input.
+
+WATCH SKYLARK
+
+Open Skylark.mp4 for the 18-second flight or Skylark.command
+for the live version. As the camera pulls back, the balloons
+switch between three meshes.
+
+  Close      18,108 triangles
+  Middle      9,054 triangles    Below 198 pixels
+  Distant     4,112 triangles    Below 98 pixels
+
+At the overview, each mesh briefly gets a private copy of its
+textures. Watch the memory counter at the bottom. At ten seconds
+all three meshes share the same textures again. Tab takes control
+of the switch. Space pauses, H hides the panel and Esc exits.
+
+EDIT THE CHART
+
+Open Edit Skylark.command. Zoom with the wheel and watch how many
+balloons use each mesh. F4 toggles automatic detail. Select a row
+to adjust its cutoff or generate another mesh. Apply changes the
+whole group. Try removing one row and undoing it to see how much
+texture memory the remaining meshes share.
+
+Save to a free slot or export a copy to share. The Skylark folder
+contains a portable copy with a winning route. To see the route,
+drop Skylark/chart.isle in the editor, select Check chart and then
+Watch solution. Keep the chart, library and solution together.
+Play portable chart.command opens that copy as a custom game.
+
+MEASUREMENTS
+
+Reference/Texture loads contains four release runs on an Apple
+M3 Max. The summary leaves out the first load of each run. Times
+include GPU completion. The memory counter measures texture data
+for these models only. Each GLB still carries its own images on disk.
+
+Reference/Flight includes four full flights per build. The current
+version keeps the original mesh in memory and changes one alternate
+per frame. The prior version reloaded all three in a single frame.
+Each timing covers game updates, drawing and the GPU completion
+wait. Display, video capture and encoding are excluded.
+
+Reference/Campaign loads compares opening Crown Inlet with and
+without texture sharing. Each test starts with an empty player
+library and then returns after playing another island. Startup
+includes app setup. The atlas measurements begin when you choose
+the expedition. All times end when the GPU finishes the frame.
+
+Constellation.command opens Meridian's streamed geometry demo.
+Both local Apple silicon apps target macOS 27 and have ad hoc
+signatures. They have not been notarized.

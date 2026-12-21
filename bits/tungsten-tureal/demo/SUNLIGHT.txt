@@ -1,0 +1,26 @@
+SUNLIGHT    /    TUREAL AND TIDELIGHT
+
+Watch Sunlight.mp4 for three views of Glass Strait. The moving line
+separates fixed filtering on the left and contact hardening on the
+right. Watch the shadow of a roof or a branch project onto grass.
+A wider gap between caster and ground gives a softer edge.
+
+Run Sunlight.command for the live flight. Space pauses. Tab cycles
+between split, soft and fixed filtering. The number keys 0, 1 and 2
+select those views directly. V isolates sunlight on stock surfaces.
+H hides the overlay. Esc closes the player. The demo uses a temporary
+session and leaves your saved game and editor levels alone.
+
+The live counter counts repeated triangle corners that use a shared
+vertex index in the sun pass. It does not measure GPU invocations.
+Headlands.command repeats the original flight with terrain selection,
+shadow indexing and the packed shoreline lookup.
+
+Open Sunlight.html for full-resolution stills and paired frame times.
+The Reference folder includes the raw measurements and the same two
+shadow casters tested at different heights above a white receiver.
+Soft sunlight is optional under Graphics. The default is fixed.
+
+This local Apple Silicon build uses ad hoc signatures. Measurements
+were made offscreen. Display pacing and other hardware are untested.
+The kit is a development preview.

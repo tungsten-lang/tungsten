@@ -1,0 +1,51 @@
+#!/bin/sh
+set -eu
+here=$(CDPATH='' cd -- "$(dirname "$0")" && pwd)
+cd "$here"
+mkdir -p build
+export TUNGSTEN_BUILD_STORE="${TUNGSTEN_BUILD_STORE:-$here/build/store}"
+# The checkout launcher sweeps on compiler builds. This bit can build
+# for days without rebuilding the compiler, so run the same daily sweep
+# for its private store. Respect overrides and leave shared stores alone.
+if test "$TUNGSTEN_BUILD_STORE" = "$here/build/store" && ! test -L build && ! test -L build/store; then
+  TUNGSTEN_CACHE_MAX_SIZE_MB="${TUNGSTEN_CACHE_MAX_SIZE_MB:-1024}" \
+    bash ../../bin/commands/cache_gc.sh "$TUNGSTEN_BUILD_STORE"
+fi
+for source in "$@"; do
+  case "$source" in
+    tests/imports.w|*/tests/imports.w|tests/air_coverage_profile.w|*/tests/air_coverage_profile.w) ./tests/fetch-imports ;;
+    tests/compression.w|*/tests/compression.w) ./tests/fetch-compression ;;
+    meridian.w|*/meridian.w) sh tools/cook-basin; sh tools/cook-orrery ;;
+    tests/metal_flight.w|*/tests/metal_flight.w|tests/beam.w|*/tests/beam.w|tests/air_pacing.w|*/tests/air_pacing.w|tests/air_profile.w|*/tests/air_profile.w|tests/beacon.w|*/tests/beacon.w|tests/basin_flight.w|*/tests/basin_flight.w|tests/pages.w|*/tests/pages.w|tests/rift_batches.w|*/tests/rift_batches.w|tests/silk_uploads.w|*/tests/silk_uploads.w|tests/rift_profile.w|*/tests/rift_profile.w|tests/rift_temporal.w|*/tests/rift_temporal.w) sh tools/cook-basin ;;
+    tests/orrery_restore.w|*/tests/orrery_restore.w|tests/index_flight.w|*/tests/index_flight.w|tests/geometry_cost.w|*/tests/geometry_cost.w|tests/placement_bench.w|*/tests/placement_bench.w|tests/mesh_flight.w|*/tests/mesh_flight.w|tests/shared_mesh.w|*/tests/shared_mesh.w|tests/constellation.w|*/tests/constellation.w|tests/pacing.w|*/tests/pacing.w|tests/upscale.w|*/tests/upscale.w|tests/clusters.w|*/tests/clusters.w|tests/path_bench.w|*/tests/path_bench.w|tests/shutter_bench.w|*/tests/shutter_bench.w|tests/eclipse_bench.w|*/tests/eclipse_bench.w) sh tools/cook-orrery ;;
+  esac
+done
+pkg-config --atleast-version=6.2 raylib || { echo "raylib 6.2 or newer required" >&2; exit 1; }
+libdir=$(pkg-config --variable=libdir raylib)
+export CPATH="$(pkg-config --variable=includedir raylib)${CPATH:+:$CPATH}"
+case "$(uname)" in
+  Darwin)
+    ext=dylib
+    framework=":$(xcrun --show-sdk-path)/System/Library/Frameworks/OpenGL.framework/OpenGL.tbd"
+    cxx="$(xcrun --show-sdk-path)/usr/lib/libc++.tbd"
+    # Use the library's deployment target for both clang and the Tungsten
+    # runtime. Their defaults differ on patch releases of macOS.
+    if [ -z "${MACOSX_DEPLOYMENT_TARGET:-}" ]; then
+      target=$(xcrun vtool -arch "$(uname -m)" -show-build "$libdir/libraylib.$ext" | awk '$1=="minos" {print $2; exit}')
+      test -n "$target" || { echo "Cannot determine raylib deployment target" >&2; exit 1; }
+      export MACOSX_DEPLOYMENT_TARGET="$target"
+    fi
+    sdk=$(xcrun --show-sdk-path)
+    libs="$sdk/System/Library/Frameworks"
+    framework="$framework:$(native/build-metal):$libs/IOSurface.framework/IOSurface.tbd:$libs/Metal.framework/Metal.tbd:$libs/AppKit.framework/AppKit.tbd:$libs/QuartzCore.framework/QuartzCore.tbd:$libs/Foundation.framework/Foundation.tbd:$sdk/usr/lib/libobjc.tbd"
+    ;;
+  Linux)
+    ext=so
+    cxx=$(clang++ -print-file-name=libstdc++.so)
+    framework=":$(pkg-config --variable=libdir gl)/libGL.so"
+    ;;
+  *) echo "Unsupported host" >&2; exit 1 ;;
+esac
+codec=$(native/build-textures)
+export TUNGSTEN_C_INCLUDES="$here/native/device.c:$codec:$cxx:$libdir/libraylib.$ext$framework"
+exec "${TUREAL_TOOLCHAIN:-../..}/bin/tungsten" "$@"

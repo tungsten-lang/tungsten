@@ -38,7 +38,7 @@ struct Rules {
         string p, cnf;
         int vars, count;
         if (!(input >> p >> cnf >> vars >> count) || p != "p" || cnf != "cnf" ||
-            vars != 2*n || count <= 0) throw runtime_error("invalid header");
+            (vars != n && vars != 2*n) || count <= 0) throw runtime_error("invalid header");
         set<Row> clauses;
         for (int i=0; i<count; ++i) {
             Row row;
@@ -56,10 +56,15 @@ struct Rules {
             sort(row.begin(), row.end());
             if (!clauses.count(row)) throw runtime_error("missing premise");
         };
-        for (int i=0; i<n; ++i) need({2*i+1, 2*i+2});
+        if (vars == 2*n) {
+            for (int i=0; i<n; ++i) need({2*i+1, 2*i+2});
+        }
         for (int i=0; i<n; ++i) for (int d=1; i+(width-1)*d<n; ++d) {
             Row row;
-            for (int j=0; j<width; ++j) row.push_back(-1-2*(i+d*j));
+            for (int j=0; j<width; ++j) {
+                int site=i+d*j;
+                row.push_back(vars == n ? site+1 : -1-2*site);
+            }
             need(row);
             for (int j=0; j<width; ++j) {
                 // With width three, point(3) is the red site just marked.
@@ -76,7 +81,7 @@ struct Rules {
                 Row row, sites;
                 for (int j=k-1; j>=0; --j) {
                     sites.push_back(start+d*j);
-                    row.push_back(-2-2*sites.back());
+                    row.push_back(vars == n ? -1-sites.back() : -2-2*sites.back());
                 }
                 need(row);
                 splits.push_back(sites);

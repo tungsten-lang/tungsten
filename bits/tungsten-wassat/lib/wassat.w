@@ -224,6 +224,13 @@ use xor_and_gauss
   remaining = total - used
   remaining < ceiling ? remaining : ceiling
 
+# The proof and decision paths use the same search defaults on
+# sparse networks. Explicit environment settings take precedence.
+-> wassat_search_defaults(config)
+  config.adaptive_search.each -> (key, value)
+    name = "WASSAT_" + key
+    Env.set(name,value) if env(name) == nil
+
 # Single-invocation DRAT recipes shared by help and argument validation.
 -> wassat_drat_modes
   [
@@ -636,6 +643,7 @@ use xor_and_gauss
   return wassat_gate_cases(formula,deadline,i64[3],writer) if mode == "--cases-drat"
   if mode == "--circuit-drat"
     plan = wassat_small_circuit_plan(formula)
+    plan = wassat_small_miter_plan(formula) if plan == nil
     return false unless wassat_small_circuit_run(formula,plan,i64[4],deadline) == 1
     writer.start_prefix
     return writer.exclude_inputs(plan["inputs"],plan["meta"][1],deadline)
@@ -716,6 +724,7 @@ use xor_and_gauss
       limit = 2000000 if args[2] == "--resolution-drat"
       if args[2] == "--closure-drat" && wassat_long_elimination?(formula["nvars"],formula["flat_ncl"],formula["flat_nlits"])
         limit = WASSAT_GATE_CLOSURE_MAX_VARS
+        wassat_search_defaults(WassatConfig.from_formula(formula))
       if kind == "demand tree"
         closed = wassat_demand_refute(formula, clock_ms()+4900000, i64[16], tmp) == -1
       elsif args[2] == "--obligation-drat"
@@ -976,10 +985,7 @@ use xor_and_gauss
   config = WassatConfig.from_formula(formula)
   formula["config"] = config
   if long_search && wassat_sequential? && env("WASSAT_ADAPTIVE_SEARCH") == "1"
-    plan = config.adaptive_search
-    plan.each -> (key, value)
-      name = "WASSAT_" + key
-      Env.set(name, value) if env(name) == nil
+    wassat_search_defaults(config)
     walk = config.adaptive_walk
     if walk != nil && !flat32_raw && pair_quotient == nil && env("WASSAT_SLS_FLIPS") != "0"
       attempt = wassat_sls_solve(formula, walk[0], walk[1])
@@ -1012,6 +1018,16 @@ use xor_and_gauss
   # Validate the DRAT preprocessing limit before any early certificate
   # writer can publish a proof. The fallback uses the same parsed value.
   drat_pre_limit = proof_mode == WASSAT_PROOF_DRAT ? wassat_pre_max_clauses : 0
+  if long_search && !flat32_raw && pair_quotient == nil && config.units == 0 && config.max_clause_size >= 4 && env("WASSAT_SMALL_CIRCUIT") != "0"
+    miter = wassat_small_miter_plan(formula)
+    if miter != nil
+      refuted = wassat_small_circuit_run(formula,miter,i64[4],clock_ms()+30000)
+      tprof = wassat_prof("cli.small_miter",tprof)
+      if refuted == 1
+        wassat_status(quiet, "s UNSATISFIABLE")
+        wassat_status(quiet, "c lane: small_miter")
+        wassat_status(quiet, "c miter inputs=[miter["meta"][1]] gates=[miter["meta"][2]] batches=[miter["meta"][6]]")
+        exit(20)
   if long_search && !flat32_raw && pair_quotient == nil && config.units == 2 && config.max_clause_size == 5 && env("WASSAT_FLOAT_BOUND") != "0"
     float_proved = wassat_float_refute(formula,clock_ms()+4700000)
     tprof = wassat_prof("cli.float_bound",tprof)

@@ -3941,7 +3941,11 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
   # both polarities. A signed (nvars + 1) denotes a constant. A deadline
   # only shortens the sweep, never interrupts the comparison of two trails.
   -> probe_root_links(links, deadline, nested = false)
-    raise "root probes require an unshared fast solver" if @proof_mode != WASSAT_PROOF_NONE || @query_owner != nil || @fixed_caps || @dlevel != 0 || @nassump != 0
+    # Ordinary probing records failed literals, lifted units and both
+    # directions of each link. Nested probing has no proof emitter.
+    logging = @proof_mode == WASSAT_PROOF_DRAT && !nested
+    raise "unsupported root probe proof" unless @proof_mode == WASSAT_PROOF_NONE || logging
+    raise "root probes require an unshared solver" if @query_owner != nil || @fixed_caps || @dlevel != 0 || @nassump != 0
     @inp_phase = i8[@nvars + 1] if @inp_phase == nil
     @inp_mark = i64[@nvars + 1] if @inp_mark == nil
     @inp_lits = i64[@nvars + 2] if @inp_lits == nil
@@ -4075,7 +4079,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
       # the signed timestamp range and leave proof and query IDs alone.
       map_start = 0
       index_map = @gid
-      if @recycle_suffix && @recycle_growing && !@fixed_caps && @kreduce && @conflicts < 2147483647 && @proof_mode == WASSAT_PROOF_NONE && @query_owner == nil
+      if @recycle_suffix && @recycle_growing && !@fixed_caps && @kreduce && @conflicts < 2147483647 && @query_owner == nil
         if start_ci > 0 && suffix >= 65536 && selected * 2 <= suffix && @pending_conflict < 0
           # Some flat loaders intentionally suppress the full-size ID map.
           # Only the suffix moves. Grow its scratch geometrically.

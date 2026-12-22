@@ -212,6 +212,30 @@ WASSAT_SMALL_CIRCUIT_MAX_WORK = 134217728
   return 0 if plan == nil
   wassat_small_circuit_eval(formula["flat_lits"], formula["flat_offs"], formula["flat_lens"], plan["program"], plan["inputs"], plan["assertions"], plan["meta"], plan["values"], stop, deadline)
 
+# A word comparison asserts that at least one output pair differs.
+# Allow more batches than the short portfolio arm for this shape. The
+# same decoder still checks every defining clause and the 24-input cap.
+-> wassat_small_miter_plan(formula)
+  plan = wassat_small_circuit_plan(formula, 1 << 31)
+  return nil if plan == nil || plan["meta"][3] != 1
+  ci = plan["assertions"][0]
+  n = formula["flat_lens"][ci]
+  return nil if n < 4
+  prog = plan["program"]
+  mismatch = i8[formula["nvars"]+1]
+  i = 0
+  while i < 4*plan["meta"][2]
+    tt = prog[i+3]
+    mismatch[prog[i]] = tt == 6 ? 1 : -1 if tt == 6 || tt == 9
+    i += 4
+  i = formula["flat_offs"][ci]
+  stop = i+n
+  while i < stop
+    x = formula["flat_lits"][i]
+    return nil if mismatch[x.abs] != (x > 0 ? 1 : -1)
+    i += 1
+  plan
+
 # Native-only worker: safe while the coordinator scores other race arms.
 -> wassat_small_circuit_arm(lits, offs, lens, program, inputs, assertions, meta, values, stop, res, base, nv) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64 i64) i64
   res[base + nv + 6] = clock_ms()

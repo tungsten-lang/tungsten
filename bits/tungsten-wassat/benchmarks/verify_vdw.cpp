@@ -1,4 +1,4 @@
-// Independent exhaustive check for a pair-encoded interval coloring.
+// Independent exhaustive check for a single- or paired-variable interval coloring.
 // c++ -O3 -std=c++17 -pthread verify_vdw.cpp -o verify_vdw
 // ./verify_vdw input.cnf n blue_width threads [new_trace_directory [red_width]]
 //
@@ -60,7 +60,7 @@ Node read_problem(Problem& p, std::istream& input, int n, int k, int r) {
     std::string header, format;
     int nv, nc;
     if (!(input >> header >> format >> nv >> nc) || header!="p" || format!="cnf" ||
-        nv != 2*n || nc < 1) throw std::runtime_error("bad header");
+        (nv != n && nv != 2*n) || nc < 1) throw std::runtime_error("bad header");
     std::set<Row> clauses;
     for (int i=0; i<nc; ++i) {
         Row clause;
@@ -79,15 +79,21 @@ Node read_problem(Problem& p, std::istream& input, int n, int k, int r) {
         if (!clauses.count(clause)) throw std::runtime_error("missing required clause");
     };
     Node root;
+    // With one variable per site, false means red and true means blue.
+    // With two variables, each positive pair requires at least one color.
+    const bool paired = nv == 2*n;
     for (int i=0; i<n; ++i) {
-        require({2*i+1,2*i+2});
+        if (paired) require({2*i+1,2*i+2});
         root.free.add(i);
     }
     // Index what remains of a red progression by its latest choice.
     // For triples, pad with the newly selected (hence red) point.
     for (int a=0; a<n; ++a) for (int d=1; a+(r-1)*d<n; ++d) {
         Row row;
-        for (int j=0; j<r; ++j) row.push_back(-2*(a+j*d)-1);
+        for (int j=0; j<r; ++j) {
+            int x=a+j*d;
+            row.push_back(paired ? -2*x-1 : x+1);
+        }
         require(row);
         for (int j=0; j<r; ++j) {
             Triple t;
@@ -111,7 +117,7 @@ Node read_problem(Problem& p, std::istream& input, int n, int k, int r) {
             Set mask;
             for (int x=a; x<a+k*d; x+=d) {
                 mask.add(x);
-                row.push_back(-2*x-2);
+                row.push_back(paired ? -2*x-2 : -x-1);
                 p.contains[x][index/64] |= bit;
             }
             require(row);

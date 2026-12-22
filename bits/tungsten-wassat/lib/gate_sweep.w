@@ -93,9 +93,16 @@ WASSAT_SWEEP_NODES = 48
 
 # Return true only for an actual conflict or two refuted children.
 # state[0] is the trail size, state[1] the remaining node budget.
+# In proof mode record both tiny trees in preorder. A zero is a
+# propagation leaf. Each visited node uses one slot, including leaves.
 -> wassat_sweep_conflict(buf, cone, n, val, trail, state) (i32[] i32[] i64 i8[] i32[] i64[]) bool
   return false if state[1] <= 0
   state[1] -= 1
+  slot = 0
+  if state.size > 2
+    slot = state[2]
+    state[slot] = 0
+    state[2] += 1
   again = true
   choice = 0
   while again
@@ -152,6 +159,7 @@ WASSAT_SWEEP_NODES = 48
       i += 1
     again = state[0] != before
   return false if choice == 0
+  state[slot] = choice if slot > 0
   mark = state[0]
   z = wassat_sweep_put(choice,val,trail,state)
   return false unless wassat_sweep_conflict(buf,cone,n,val,trail,state)
@@ -178,12 +186,16 @@ WASSAT_SWEEP_NODES = 48
       n = wassat_sweep_add(buf[p+2+j],driver,stamps,epoch,cone,n)
       j += 1
     i += 1
+  state[2] = 3 if state.size > 2
   sign = 0
   while sign <= 1
     state[1] = WASSAT_SWEEP_NODES
     failed = true
     if wassat_sweep_put(x ^ sign,val,trail,state) && wassat_sweep_put(y ^ sign ^ 1,val,trail,state)
       failed = wassat_sweep_conflict(buf,cone,n,val,trail,state)
+    elsif state.size > 2
+      state[state[2]] = 0
+      state[2] += 1
     z = wassat_sweep_back(0,val,trail,state)
     return false unless failed
     sign += 1
@@ -207,7 +219,7 @@ WASSAT_SWEEP_NODES = 48
     j += 1
   word ^ (0-(buf[p] & 1))
 
--> wassat_gc_sweep(nv, rep, st, ga, gmeta, deadline) (i64 i64[] i64[] Array i64[] i64)
+-> wassat_gc_sweep(nv, rep, st, ga, gmeta, deadline, proof)
   ng = gmeta[0]
   tt = (nv+1) << 1
   driver = i32[nv+2]
@@ -235,7 +247,7 @@ WASSAT_SWEEP_NODES = 48
   stamps = i32[nv+2]
   val = i8[tt+2]
   trail = i32[nv+2]
-  state = i64[2]
+  state = i64[proof == nil ? 2 : 3+2*WASSAT_SWEEP_NODES]
   val[tt] = 1
   val[tt+1] = -1
   start = st[0]
@@ -254,6 +266,7 @@ WASSAT_SWEEP_NODES = 48
       y = table[slot] ^ sign
       table[slot] = (v << 1) | sign
     if y > 1 && wassat_sweep_prove(2*v,y,driver,buf,stamps,i+1,cone,val,trail,state)
+      proof.swept(2*v,y,state) if proof != nil
       subst[v] = y
       z = wassat_gc_merge(rep,ga[9],st,nv+1,2*v,y)
       table[slot] = y ^ sign if key != 0

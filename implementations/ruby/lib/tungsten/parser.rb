@@ -437,7 +437,7 @@ module Tungsten
             when :unless
               If.new(suffix, nil, exp)
             when :while
-              While.new(suffix, exp)
+              While.new(suffix, exp, true)
             when :until
               While.new(Not.new(suffix), exp)
             when :rescue

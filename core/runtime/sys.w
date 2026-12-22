@@ -2153,7 +2153,7 @@ fn __rt_call_void1(fn_ptr, a0) (i64 i64) i64
     u64 loc_files_count
     u64 loc_files_cap
     u64 fn_meta_sorted
-    u64 fn_sym_sorted
+    u64 trace_tables # what w_trace_tables was given; 0 without tables
     u64 fn_sym_count
     u64 cs_sorted
     u64 meta_inited
@@ -2206,6 +2206,7 @@ fn __rt_call_void1(fn_ptr, a0) (i64 i64) i64
     i64 freeze_visited_cap
     u64 wire_temp_arr
     u64 pic_table_ptr
+    u64 loc_error # the caught error current_* belongs to; 0 when it was set since
 
 + WAllocProfState
   - data (raw)

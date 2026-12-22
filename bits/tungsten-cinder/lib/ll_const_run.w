@@ -88,6 +88,8 @@
     if name == "w_preflight" && @phase == :entry && args.size() == 0 && ins.ty == LLTY_VOID
       @phase = :setup
       return 0
+    if name == "w_trace_tables" && @phase == :setup && ins.ty == LLTY_VOID
+      return 0
     if name == "w_memo_init" && @phase == :setup && args.size() == 1 && ins.ty == LLTY_PTR
       return nil if args[0][0] != LLTY_PTR || args[0][1] != LLOP_IMM || args[0][2] != 0
       return nil if @tables.size() >= 16

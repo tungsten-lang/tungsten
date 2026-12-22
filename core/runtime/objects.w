@@ -1841,6 +1841,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
   w_strbuf_append(err_sb, sym & -2)
   w_strbuf_append(err_sb, w_rt_string_n_cstr_6(0x20726F662027))
   w_strbuf_append(err_sb, w_type_name(recv))
+  __trace_loc_from_miss()
   w_raise(w_strbuf_to_s(err_sb))
 
 fn w_rt_fallback_to_s(v) (i64) i64

@@ -577,10 +577,10 @@ LTO_SC = i64[4]
   while i < lines.size()
     ln = lines[i].strip()
     if ln != "" && !ln.ends_with?(":") && !ln.starts_with?(";") && ln != "}" && !ln.starts_with?("ret ")
-      if ln.index("@w_preflight(") == nil && ln.index("@w_slab_init_static(") == nil &&
+      if ln.index("@w_preflight(") == nil && ln.index("@w_trace_tables(") == nil && ln.index("@w_slab_init_static(") == nil &&
          ln.index("@w_slab_freeze_safe(") == nil && ln.index("@w_scheduler_run(") == nil &&
          !ln.starts_with?("%t") || ln.index("call ") != nil
-        if ln.index("@w_preflight(") == nil && ln.index("@w_slab_init_static(") == nil &&
+        if ln.index("@w_preflight(") == nil && ln.index("@w_trace_tables(") == nil && ln.index("@w_slab_init_static(") == nil &&
            ln.index("@w_slab_freeze_safe(") == nil && ln.index("@w_scheduler_run(") == nil
           return true
     i += 1

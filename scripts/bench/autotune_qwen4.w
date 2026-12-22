@@ -149,6 +149,7 @@ shapes = [
   ["mx", "attn_hyper_connection.block_inject_weight", 8192, 4, linear],
   ["mx", "mlp.shared_expert.gate_proj", 2048, 512, linear],
   ["mx", "mlp.shared_expert.down_proj", 512, 2048, linear],
+  ["mx", "ple.value_proj", 2048, 2048, [1]],
   ["mx", "lm_head", 2048, 248320, [-1]],
   ["nv", "mlp.experts.gate_up_proj", 2048, 1024, linear],
   ["nv", "mlp.experts.down_proj", 512, 2048, linear],

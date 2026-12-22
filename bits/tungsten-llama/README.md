@@ -46,8 +46,14 @@ for the memory budget, tuning options and measured timings.
 
 This implementation supports text, greedy decoding and a **2,048-token
 combined limit** for the chat template, prompt and requested output.
-It omits vision, tool calls, speculative decoding and long-context sparse
-attention. The [Flash Next HTTP server](docs/serve.md) is a separate runner.
+Single-token decode uses fused Metal kernels by default. To try the
+checkpoint’s [speculative decoder](lib/models/qwen4/README.md#decode-and-speculative-generation),
+set `QWEN4_MTP=auto` for adaptive drafting or `QWEN4_MTP=1`, `2` or `3`
+for a fixed maximum depth. `QWEN4_DRAFT_HEAD=short` reduces the number
+of candidates scored by the draft. The target still checks the full
+vocabulary. Drafting uses additional memory. Speed
+depends on the prompt. Vision, tool calls and long-context sparse attention
+are unsupported. The [Flash Next HTTP server](docs/serve.md) is a separate runner.
 
 ## Checks
 

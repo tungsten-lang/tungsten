@@ -159,6 +159,10 @@ kernel void q4_ple_conv(device const float *weight [[buffer(0)]],
                         device float *h [[buffer(4)]],
                         device float *next [[buffer(5)]],
                         constant int &count [[buffer(6)]],
+                        device float *first [[buffer(7)]],
+                        constant int &verify [[buffer(8)]],
+                        device float *second [[buffer(9)]],
+                        device float *third [[buffer(10)]],
                         uint i [[thread_position_in_grid]]) {
   uint c = i % 8192;
   int t = int(i / 8192);
@@ -170,18 +174,28 @@ kernel void q4_ple_conv(device const float *weight [[buffer(0)]],
   float v = w[0] * s0 + w[1] * s3 + w[2] * s6 + w[3] * cur;
   float sig = 1.0f / (1.0f + exp(-v));
   h[i] += gate[i] + v * sig;
+  // Neighboring timesteps read overlapping histories. Keep every
+  // possible accepted prefix separate until the target chooses one.
+  if (verify && t + 1 < count) {
+    device float *dst = t == 0 ? first : (t == 1 ? second : third);
+    for (int j = 0; j < 9; j++)
+      dst[j * 8192 + c] = at_time(history, x, j + t - 8, 9, c);
+  }
   for (int j = t; j < 9; j += count)
     next[j * 8192 + c] = at_time(history, x, count - 9 + j, 9, c);
 }
 
 kernel void q4_gdn_conv(device const float *weight [[buffer(0)]],
-                        device const float *history [[buffer(1)]],
+                        device float *history [[buffer(1)]],
                         device const float *x [[buffer(2)]],
                         device float *q [[buffer(3)]],
                         device float *k [[buffer(4)]],
                         device float *v [[buffer(5)]],
                         device float *next [[buffer(6)]],
                         constant int &count [[buffer(7)]],
+                        constant int &verify [[buffer(8)]],
+                        device float *second [[buffer(9)]],
+                        device float *third [[buffer(10)]],
                         uint c [[thread_position_in_grid]]) {
   device const float *w = weight + 4 * c;
   float a = history[c], b = history[8192 + c], d = history[16384 + c];
@@ -195,6 +209,13 @@ kernel void q4_gdn_conv(device const float *weight [[buffer(0)]],
     a = b;
     b = d;
     d = cur;
+    // Each thread owns one channel and has read its entire input.
+    if (verify && t + 1 < count) {
+      device float *dst = t == 0 ? history : (t == 1 ? second : third);
+      dst[c] = a;
+      dst[8192 + c] = b;
+      dst[16384 + c] = d;
+    }
   }
   next[c] = a;
   next[8192 + c] = b;
@@ -222,10 +243,13 @@ kernel void q4_delta(device const float *q [[buffer(0)]],
                      device const float *v [[buffer(2)]],
                      device const float *g [[buffer(3)]],
                      device const float *beta [[buffer(4)]],
-                     device const float *prev [[buffer(5)]],
+                     device float *prev [[buffer(5)]],
                      device float *out [[buffer(6)]],
                      device float *next [[buffer(7)]],
                      constant uint &count [[buffer(8)]],
+                     constant int &verify [[buffer(9)]],
+                     device float *second [[buffer(10)]],
+                     device float *third [[buffer(11)]],
                      uint tid [[thread_position_in_grid]]) {
   uint channel = tid / 32;
   uint head = channel / 128;
@@ -249,6 +273,11 @@ kernel void q4_delta(device const float *q [[buffer(0)]],
     }
     float result = simd_sum(y);
     if (lane == 0) out[value] = result;
+    // Disjoint slices. A rejected draft selects this slot directly.
+    if (verify && t + 1 < count) {
+      device float *dst = t == 0 ? prev : (t == 1 ? second : third);
+      for (uint i = 0; i < 4; i++) dst[4 * tid + i] = s[i];
+    }
   }
   for (uint i = 0; i < 4; i++) next[4 * tid + i] = s[i];
 }

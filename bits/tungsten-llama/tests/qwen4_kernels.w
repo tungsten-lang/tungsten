@@ -171,4 +171,156 @@ mma = buf(33 * 512)
   check("BF16 tile [count]", gold, tile, count * 512)
   check_close("BF16 MMA [count]", gold, mma, count * 512)
 
-<< "Qwen 4 fused, tiled and hardware matrix checks passed"
+# Real two-row verifier layout, including independent token offsets.
+matvec = library("qwen4_mv")
+mx_two = metal_pipeline_with_int_constants(matvec, "mx_two", [8192, 2, 256])
+bf_two = metal_pipeline(mm, "q4_bf_two")
+metal_batch_begin(queue)
+metal_dispatch_groups(queue, mx_rows, [down[0], down[1], input, gold, 8192, 256, 2], 128, 64)
+metal_dispatch_groups(queue, mx_two, [down[0], down[1], input, tile], 128, 32)
+metal_batch_commit(queue)
+check("paired MXFP8", gold, tile, 512)
+metal_batch_begin(queue)
+metal_dispatch_groups(queue, bf_rows, [a, input, gold, 512, 2], 512, 32)
+metal_dispatch_groups(queue, bf_two, [a, input, tile, 512, 2], 128, 32)
+metal_batch_commit(queue)
+check("paired BF16", gold, tile, 1024)
+
+pair_two = metal_pipeline(fused, "q4_bf_pair_two")
+hc_two = metal_pipeline(fused, "q4_hc_down_two")
+metal_batch_begin(queue)
+metal_dispatch_groups(queue, mx_rows, [down[0], down[1], input, gold, 8192, 256, 2], 256, 32)
+metal_dispatch_groups(queue, mx_rows, [inj[0], inj[1], input, expected_second, 8192, 4, 2], 4, 32)
+metal_dispatch_n(queue, silu, [gold, gold, ~4.0, 512], 512)
+metal_dispatch_groups(queue, hc_two, [down[0], down[1], inj[0], inj[1], input, tile, second], 260, 32)
+metal_batch_commit(queue)
+check("paired bottleneck", gold, tile, 512)
+check("paired injection", expected_second, second, 8)
+metal_batch_begin(queue)
+metal_dispatch_groups(queue, bf_rows, [a, input, gold, 256, 2], 256, 32)
+metal_dispatch_groups(queue, bf_rows, [b, input, expected_second, 1, 2], 1, 32)
+metal_dispatch_groups(queue, pair_two, [a, b, input, tile, second, 256, 1], 257, 32)
+metal_batch_commit(queue)
+check("paired router", gold, tile, 512)
+check("paired shared gate", expected_second, second, 2)
+
+short_mx = metal_pipeline(mm, "q4_mx_short")
+short_bf = metal_pipeline(mm, "q4_bf_short")
+[3, 4].each ->(count)
+  metal_batch_begin(queue)
+  metal_dispatch_groups(queue, mx_rows, [down[0], down[1], input, gold, 8192, 256, count], 256, 32)
+  metal_dispatch_groups(queue, short_mx, [down[0], down[1], input, tile, 8192, 256, count], 64, 32)
+  metal_batch_commit(queue)
+  check("short MXFP8 [count]", gold, tile, 256 * count)
+  metal_batch_begin(queue)
+  metal_dispatch_groups(queue, bf_rows, [a, input, gold, 512, count], 512, 32)
+  metal_dispatch_groups(queue, short_bf, [a, input, tile, 512, count], 128, 32)
+  metal_batch_commit(queue)
+  check("short BF16 [count]", gold, tile, 512 * count)
+
+# Check all four residual streams in a verifier pair against separate
+# update and normalization passes, including the stored unscaled state.
+residual = buf(16384)
+reference = buf(16384)
+norm_ref = buf(16384)
+norm_out = buf(16384)
+coeff = buf(8)
+i = 0
+while i < 16384
+  a0 = Math.cos(~0.05 * i)
+  metal_buffer_write_f32(residual, i, a0)
+  metal_buffer_write_f32(reference, i, a0)
+  if i < 8 then metal_buffer_write_f32(coeff, i, ~1.1 * i - ~3.5)
+  i += 1
+prefill_lib = library("qwen4_prefill")
+apply = metal_pipeline(prefill_lib, "q4_inject")
+normalize = metal_pipeline(prefill_lib, "q4_norm")
+inject_norm = metal_pipeline(fused, "q4_inject_norm")
+metal_batch_begin(queue)
+metal_dispatch_n(queue, apply, [reference, x, coeff], 16384)
+metal_dispatch_groups(queue, normalize, [reference, x, norm_ref, ~0.000001], 8, 256)
+metal_dispatch_groups(queue, inject_norm, [residual, x, coeff, x, norm_out, ~0.000001], 8, 256)
+metal_batch_commit(queue)
+check("updated residuals", reference, residual, 16384)
+check("normalized residuals", norm_ref, norm_out, 16384)
+
+# Compare partial RoPE, normalized queries and direct KV writes. The draft
+# can have different rotary and cache positions, including a keys-only pass.
+prepare = metal_pipeline(fused, "q4_prepare_attention")
+norm_head = metal_pipeline(library("shared/per_head_norm"), "per_head_norm")
+split_query = metal_pipeline(library("qwen3_6/split_q_gate"), "split_q_gate")
+rotate = metal_pipeline(library("qwen4_prefill"), "q4_rope")
+packed_q = buf(8192 * 3)
+keys = buf(512 * 3)
+values = buf(512 * 3)
+saved_k = buf(512 * 3)
+weights = buf(256)
+cosine = buf(32 * 3)
+sine = buf(32 * 3)
+query = buf(4096 * 3)
+gate = buf(4096 * 3)
+query_ref = buf(4096 * 3)
+gate_ref = buf(4096 * 3)
+i = 0
+while i < 8192 * 3
+  metal_buffer_write_f32(packed_q, i, Math.sin(i * ~0.73))
+  if i < 512 * 3
+    metal_buffer_write_f32(keys, i, Math.cos(i * ~0.13))
+    metal_buffer_write_f32(saved_k, i, Math.cos(i * ~0.13))
+    metal_buffer_write_f32(values, i, Math.sin(i * ~0.87))
+  if i < 256 then metal_buffer_write_f32(weights, i, ~1.0 + Math.sin(~0.24 * i))
+  if i < 96
+    metal_buffer_write_f32(cosine, i, Math.cos(i * ~0.07))
+    metal_buffer_write_f32(sine, i, Math.sin(i * ~0.07))
+  i += 1
+metal_batch_begin(queue)
+metal_dispatch_n(queue, split_query, [packed_q, query_ref, gate_ref, 48, 256], 12288)
+metal_dispatch_groups(queue, norm_head, [query_ref, weights, 256, ~1.0 / 256, ~0.000001], 48, 32)
+metal_dispatch_groups(queue, norm_head, [saved_k, weights, 256, ~1.0 / 256, ~0.000001], 6, 32)
+metal_dispatch_n(queue, rotate, [query_ref, cosine, sine, 16, 1536], 1536)
+metal_dispatch_n(queue, rotate, [saved_k, cosine, sine, 2, 192], 192)
+metal_dispatch_groups(queue, prepare, [packed_q, keys, values, weights, weights, cosine, sine,
+  query, gate, k, v, 0, 0, ~0.000001, 18], 54, 32)
+metal_batch_commit(queue)
+check("query rotary", query_ref, query, 12288)
+check("query gate", gate_ref, gate, 12288)
+check("key rotary", saved_k, k, 1536)
+check("value cache", values, v, 1536)
+metal_batch_begin(queue)
+metal_dispatch_groups(queue, prepare, [packed_q, keys, values, weights, weights, cosine, sine,
+  query, gate, k, v, 9, 0, ~0.000001, 2], 6, 32)
+metal_batch_commit(queue)
+i = 0
+while i < 1536
+  if metal_buffer_read_i32(k, 4608 + i) != metal_buffer_read_i32(saved_k, i) ||
+      metal_buffer_read_i32(v, 4608 + i) != metal_buffer_read_i32(values, i)
+    raise "Bad primed KV at [i]"
+  i += 1
+
+# Check candidate compression directly. Include tied tail winners, the
+# end of the contiguous prefix and both special rows after the blocks.
+draft_lib = library("qwen4_decode")
+tail = metal_pipeline(draft_lib, "q4_draft_tail")
+remap = metal_pipeline(draft_lib, "q4_draft_id")
+prior = buf(74)
+tail_ids = buf(4)
+choice = buf(1)
+mapped = buf(1)
+i = 0
+while i < 74
+  metal_buffer_write_f32(prior, i, i == 14 || i == 17 || i == 71 ? ~1.0 : ~0.0)
+  i += 1
+metal_batch_begin(queue)
+metal_dispatch_groups(queue, tail, [down[0], down[1], x, prior, tile, tail_ids, 8, 2], 4, 32)
+metal_batch_commit(queue)
+candidates = [7, 14, 71, 72, 73]
+i = 0
+while i < 5
+  metal_buffer_write_i32(choice, 0, 7 + i)
+  metal_batch_begin(queue)
+  metal_dispatch_n(queue, remap, [choice, tail_ids, mapped, 8], 1)
+  metal_batch_commit(queue)
+  if metal_buffer_read_i32(mapped, 0) != candidates[i] then raise "Bad draft ID mapping"
+  i += 1
+
+<< "Qwen 4 fused, tiled, paired and hardware matrix checks passed"

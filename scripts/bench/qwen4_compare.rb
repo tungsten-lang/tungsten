@@ -2,6 +2,7 @@
 
 # Run from the Tungsten checkout with scripts/bench/perf_lock.sh.
 # Only --ollama contacts the local Ollama service. Run one model at a time.
+require "digest"
 require "json"
 require "net/http"
 require "open3"
@@ -20,11 +21,11 @@ def now
   Process.clock_gettime(Process::CLOCK_MONOTONIC)
 end
 
-def ollama(trial, last_request)
+def ollama(trial, last_request, port: 11434)
   prompt = "<|im_start|>system\nReasoning effort is set to off.<|im_end|>\n" \
            "<|im_start|>user\n#{trial.fetch(:prompt)}<|im_end|>\n" \
            "<|im_start|>assistant\n<think></think>"
-  http = Net::HTTP.new("127.0.0.1", 11434, nil)
+  http = Net::HTTP.new("127.0.0.1", port, nil)
   http.read_timeout = 240
   req = Net::HTTP::Post.new("/api/generate", "Content-Type" => "application/json")
   req.body = JSON.generate(model: MODEL, raw: true, prompt: prompt, stream: true, think: false,
@@ -87,12 +88,12 @@ def report(name, rows, trials = TRIALS, measured: (1..), latency: false)
   puts "Ollama reported %.2f eval tok/s" % median(reported)
 end
 
-def native(driver, trials, scalar: false, cache: false, gemm: "tile")
+def native(driver, trials, scalar: false, cache: false, gemm: "tile", decode: "fused", mtp: "0")
   Tempfile.create(["qwen4-trials", ".json"]) do |file|
     file.write(JSON.generate(trials))
     file.flush
     env = { "QWEN4_SCALAR" => scalar ? "1" : "0", "QWEN4_CACHE" => cache ? "1" : "0",
-            "QWEN4_GEMM" => gemm }
+            "QWEN4_GEMM" => gemm, "QWEN4_DECODE" => decode, "QWEN4_MTP" => mtp }
     output, status = Open3.capture2(env, driver, file.path)
     abort "Native benchmark failed" unless status.success?
     rows = output.lines.map { |line| JSON.parse(line) }
@@ -117,12 +118,21 @@ FOLLOWUPS = [
 DOCUMENT = FOLLOWUPS.map { |question| { prompt: PASSAGE + question, limit: 128 } }
 SCENARIOS = [WARMUP] + PROMPTS.map { |p| { prompt: p, limit: 128 } } + DOCUMENT + [DOCUMENT.last]
 
-def prefix_comparison(driver, with_ollama, reverse, latency)
+def prefix_comparison(driver, with_ollama, reverse, latency, decode)
   chunk = ENV.fetch("QWEN4_PREFILL", "64").to_i
   abort "Prefix comparison requires batched prefill" if chunk <= 1
   trials = latency ? SCENARIOS.map { |trial| trial.merge(limit: 16) } : SCENARIOS
   groups = { "fresh" => 1..3, "shared" => 5..7, "repeat" => 8..8 }
-  configs = { "rows" => { gemm: "rows" }, "tile" => {}, "cached" => { cache: true } }
+  configs = if decode
+              { "split" => { cache: true, decode: "split" }, "fused" => { cache: true }, "mtp" => { cache: true, mtp: "1" },
+                "mtp2" => { cache: true, mtp: "2" }, "mtp3" => { cache: true, mtp: "3" }, "auto" => { cache: true, mtp: "auto" } }
+            else
+              { "rows" => { gemm: "rows" }, "tile" => {}, "cached" => { cache: true } }
+            end
+  if decode
+    configs.delete("mtp3") if chunk < 4
+    configs.delete("mtp2") if chunk < 3
+  end
   configs = configs.slice("cached") if latency
   configs = configs.to_a.reverse.to_h if reverse
   puts "Three fresh questions, three follow-ups after a document prime, one exact repeat."
@@ -139,6 +149,22 @@ def prefix_comparison(driver, with_ollama, reverse, latency)
     groups.each do |kind, range|
       report("#{label}/#{kind}", rows, trials, measured: range, latency: latency)
     end
+    if options[:mtp]
+      accepted = rows.sum { |r| r.fetch("accepted") }
+      proposed = rows.sum { |r| r.fetch("proposed") }
+      rows.each do |r|
+        count = r.fetch("proposed")
+        hits = r.fetch("accepted")
+        depths = r.fetch("depths")
+        abort "Missing depth counts" unless depths.size == 4 && depths.all? { |n| n.is_a?(Integer) && n >= 0 }
+        budget = options[:mtp] == "auto" ? [3, chunk - 1].min : options[:mtp].to_i
+        abort "Draft too deep" unless depths.drop(budget + 1).sum.zero?
+        abort "Unexpected MTP counters" unless count == depths.each_index.sum { |d| d * depths[d] } &&
+                                               hits.between?(0, count) && depths.sum + hits == r.fetch("ids").size - 1
+      end
+      histogram = rows.map { |r| r.fetch("depths") }.transpose.map(&:sum)
+      puts "#{label} accepted #{accepted}/#{proposed} drafts across all requests, rounds at depths 0–3 #{histogram.inspect}"
+    end
     next unless options[:cache]
 
     reused = rows.map { |r| r.fetch("reused") }
@@ -149,7 +175,11 @@ def prefix_comparison(driver, with_ollama, reverse, latency)
     abort "Missing passage checkpoint" unless reused[5..7].all? { |count| count >= minimum }
     abort "Missing full replay" unless reused.last == rows.last.fetch("prompt_tokens")
   end
-  puts "All native output IDs match, including warm-up and prime." unless latency
+  unless latency
+    ids = reference.flat_map { |row| row.fetch("ids") }
+    puts "All native output IDs match, including warm-up and prime."
+    puts "SHA-256 of #{ids.size} native token IDs (uint32 LE) #{Digest::SHA256.hexdigest(ids.pack('V*'))}"
+  end
   return unless with_ollama
 
   rows = trials.each_with_index.map { |trial, i| ollama(trial, i == trials.size - 1) }
@@ -161,18 +191,21 @@ def prefix_comparison(driver, with_ollama, reverse, latency)
   warn "Ollama prompt counts differ from Tungsten" unless counts == reference.map { |r| r.fetch("prompt_tokens") }
 end
 
+return unless $PROGRAM_NAME == __FILE__
+
 STDOUT.sync = true
 with_ollama = ARGV.delete("--ollama")
 reverse = ARGV.delete("--reverse")
 prefill = ARGV.delete("--prefill")
 prefix = ARGV.delete("--prefix")
 latency = ARGV.delete("--latency")
-if ARGV.size != 1 || [prefill, prefix, latency].compact.size > 1 || (latency && reverse)
-  abort "usage: ruby qwen4_compare.rb DRIVER [--prefill | --prefix | --latency] [--ollama] [--reverse]"
+decode = ARGV.delete("--decode")
+if ARGV.size != 1 || [prefill, prefix, latency, decode].compact.size > 1 || (latency && reverse)
+  abort "usage: ruby qwen4_compare.rb DRIVER [--prefill | --prefix | --latency | --decode] [--ollama] [--reverse]"
 end
 driver = File.expand_path(ARGV.first)
-if prefix || latency
-  prefix_comparison(driver, with_ollama, reverse, latency)
+if prefix || latency || decode
+  prefix_comparison(driver, with_ollama, reverse, latency, decode)
   exit
 end
 control = prefill ? "serial" : "scalar"

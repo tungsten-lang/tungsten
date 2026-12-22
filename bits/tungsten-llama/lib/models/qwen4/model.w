@@ -2,6 +2,7 @@
 # The short-context attention kernel covers the entire QSA selection
 # budget. Reject longer requests before touching the recurrent state.
 use core/metal
+use core/blas
 use core/json
 use tungsten-llama/sharded_safetensors
 use tungsten-llama/tokenizer
@@ -10,10 +11,74 @@ in Tungsten:Llama
 
 Q4_CONTEXT = 2048
 Q4_VOCAB = 248320
+# Every ID after the last middle block is always included by the draft.
+Q4_PREFIX = 65536
+Q4_SPECIAL = 512
 Q4_EPS = ~0.000001
+
+# Keep costs across requests and update each acceptance probability
+# only when the preceding draft tokens were actually accepted.
++ Qwen4Depth
+  -> new(maximum)
+    @maximum = maximum
+    @cost = [~0.0, ~0.0, ~0.0, ~0.0]
+    @hits = [~1.0, ~0.8, ~0.7, ~0.6]
+    @samples = [0, 0, 0, 0]
+    @window = [[], [], [], []]
+    @round = 0
+    @probe = 0
+
+  -> choose(available)
+    cap = available < @maximum ? available : @maximum
+    if cap == 0 then return 0
+    # The first use of a shape can include page faults and compilation.
+    # Seed five timings so two slow starts cannot dominate the median.
+    if @samples[1] < 5 then return 1
+    if @samples[0] < 5 then return 0
+    if cap >= 2 && @samples[2] < 5 then return 2
+    if cap >= 3 && @samples[3] < 5 then return 3
+    if @round % 32 == 0
+      @probe = (@probe + 1) % (cap + 1)
+      return @probe
+    best = 0
+    fastest = ~1.0 / @cost[0]
+    expected = ~1.0
+    probability = ~1.0
+    i = 1
+    while i <= cap
+      probability *= @hits[i]
+      expected += probability
+      speed = expected / @cost[i]
+      if speed > fastest
+        best = i
+        fastest = speed
+      i += 1
+    # Plain decoding supplies no acceptance observations. Try a
+    # single draft regularly so a more predictable suffix can benefit.
+    if best == 0 && @round % 8 == 0 then return 1
+    best
+
+  -> observe(depth, accepted, elapsed)
+    if elapsed < 1 then return
+    recent = @window[depth]
+    if recent.size < 5
+      recent.push(elapsed)
+    else
+      recent[@samples[depth] % 5] = elapsed
+    if recent.size == 5 then @cost[depth] = recent.sort()[2] * ~1.0
+    @samples[depth] += 1
+    @round += 1
+    i = 1
+    while i <= depth && i <= accepted + 1
+      outcome = i <= accepted ? ~1.0 : ~0.0
+      @hits[i] += ~0.08 * (outcome - @hits[i])
+      i += 1
 
 + Qwen4
   ro :cached_tokens
+  ro :accepted
+  ro :proposed
+  ro :depth_counts
 
   -> new(dir)
     index = dir + "/model.safetensors.index.json"
@@ -35,6 +100,10 @@ Q4_EPS = ~0.000001
     @queue = metal_queue(@device)
     @pipes = {}
     @optimized = ccall("__w_env", "QWEN4_SCALAR") != "1"
+    decode = ccall("__w_env", "QWEN4_DECODE")
+    if decode != nil && decode != "" && decode != "split" && decode != "fused"
+      raise "QWEN4_DECODE must be split or fused"
+    @fused = @optimized && decode != "split"
     @capacity = @optimized ? 64 : 1
     override = ccall("__w_env", "QWEN4_PREFILL")
     if @optimized && override != nil && override != ""
@@ -44,6 +113,29 @@ Q4_EPS = ~0.000001
     if @matrix == nil || @matrix == "" then @matrix = "tile"
     if @matrix != "tile" && @matrix != "rows" && @matrix != "mma"
       raise "QWEN4_GEMM must be tile, rows or mma"
+    mode = ccall("__w_env", "QWEN4_MTP")
+    if mode == nil || mode == "" then mode = "0"
+    if mode != "0" && mode != "1" && mode != "2" && mode != "3" && mode != "auto"
+      raise "QWEN4_MTP must be 0, 1, 2, 3 or auto"
+    @mtp = mode != "0"
+    @depth = mode == "auto" ? 3 : mode.to_i
+    if mode == "auto" && @depth >= @capacity then @depth = @capacity - 1
+    if mode != "auto" && @depth >= @capacity then raise "QWEN4_PREFILL must exceed the requested draft depth"
+    @controller = mode == "auto" ? Qwen4Depth.new(@depth) : nil
+    @depth_counts = [0, 0, 0, 0]
+    @draft_fence = nil
+    @prepare_next = false
+    @ahead = @fused && mode == "1" && ccall("__w_env", "QWEN4_AHEAD") != "0"
+    head = ccall("__w_env", "QWEN4_DRAFT_HEAD")
+    if head != nil && head != "" && head != "full" && head != "short"
+      raise "QWEN4_DRAFT_HEAD must be full or short"
+    @short_head = head == "short"
+    @pair_sum = ccall("__w_env", "QWEN4_PAIR_SUM") != "0"
+    if @mtp && (@capacity < 2 || @matrix == "mma")
+      raise "QWEN4_MTP requires batched prefill and bit-exact kernels"
+    @verify = 0
+    @proposed = 0
+    @accepted = 0
     @prefixes = []
     @clock = 0
     @cached_tokens = 0
@@ -62,6 +154,7 @@ Q4_EPS = ~0.000001
     while i < 40
       @layers.push(layer(base + "layers." + i.to_s + ".", i % 4 == 3))
       i += 1
+    if @mtp then load_draft()
     metal_batch_commit(@queue)
 
   -> library(file, functions)
@@ -72,9 +165,17 @@ Q4_EPS = ~0.000001
 
   -> kernels
     if @optimized
-      library("qwen4_fused", ["q4_hc_down", "q4_bf_pair", "q4_attention", "q4_route"])
+      library("qwen4_decode", ["q4_gate_up", "q4_down", "q4_hc_up", "q4_hc_up_two", "q4_controls", "q4_append_id",
+        "q4_select_ahead", "q4_draft_tail", "q4_draft_id", "q4_down_pair"])
+      library("qwen4_fused", ["q4_hc_down", "q4_hc_down_two", "q4_bf_pair", "q4_bf_pair_two",
+        "q4_attention", "q4_route", "q4_prepare_attention", "q4_inject_norm"])
+    if @mtp
+      library("qwen3_6/decode_multi", ["bf16_embedding_lookup_multi"])
+      library("qwen4_fn/mtp_ops", ["mtp_fuse_add", "bf16_moe_gather_multi"])
+      library("qwen4_fn/fn_multi", ["bf16_matvec_multi_p"])
+      library("shared/rms_norm_batch", ["rms_norm_batch"])
     if @capacity > 1
-      library("qwen4_mm", ["q4_mx_mm", "q4_bf_mm", "q4_mx_mma", "q4_bf_mma"])
+      library("qwen4_mm", ["q4_bf_two", "q4_mx_short", "q4_bf_short", "q4_mx_mm", "q4_bf_mm", "q4_mx_mma", "q4_bf_mma"])
       library("qwen4_prefill", ["q4_embed", "q4_mx_prompt", "q4_bf_prompt", "q4_norm", "q4_mix", "q4_inject",
         "q4_ple_gate", "q4_ple_conv", "q4_gdn_conv", "q4_gates", "q4_delta", "q4_order", "q4_rope", "q4_combine"])
     library("qwen4", ["mx_mv", "nv_expert", "nv_swiglu", "nv_ngram", "expand_bf16"])
@@ -101,7 +202,7 @@ Q4_EPS = ~0.000001
       ["mx", 4096, 2048, 2, 64], ["mx", 8192, 256, 2, 32],
       ["mx", 256, 8192, 4, 64], ["mx", 8192, 4, 2, 32],
       ["mx", 2048, 512, 2, 64], ["mx", 512, 2048, 4, 64],
-      ["mx", 2048, 248320, 4, 64],
+      ["mx", 2048, 2048, 2, 64], ["mx", 2048, 248320, 4, 64],
       ["nv", 2048, 1024, 2, 64], ["nv", 512, 2048, 4, 128]
     ]
     choices.each ->(c)
@@ -113,6 +214,8 @@ Q4_EPS = ~0.000001
       work = c[0] == "nv" ? 8 * n : n
       pipe = metal_pipeline_with_int_constants(lib, c[0] + "_rows", factors)
       plan = [pipe, work * 32 / (tg * r), tg]
+      if c[0] == "mx" && @capacity >= 2
+        plan.push(metal_pipeline_with_int_constants(lib, "mx_two", [k, r, n]))
       if c[0] == "nv" && @capacity >= 32
         plan.push(metal_pipeline_with_int_constants(lib, "nv_ordered", factors))
       @plans[c[0] + k.to_s + "/" + n.to_s] = plan
@@ -128,6 +231,14 @@ Q4_EPS = ~0.000001
 
   -> pair(n)
     [buf(n), buf(n)]
+
+  # Slot 0 or 1 holds the ordinary state, the other holds the final
+  # row. Intermediate states need storage only for wider verification.
+  -> recurrent_slots(n)
+    slots = pair(n)
+    slots.push(@depth >= 2 ? buf(n) : @unused)
+    slots.push(@depth >= 3 ? buf(n) : @unused)
+    slots
 
   -> view(name, dtype, bytes)
     d = @st.tensor(name)
@@ -202,8 +313,8 @@ Q4_EPS = ~0.000001
       l[:alog] = vector(a + "A_log", 32, ~0.0)
       l[:dt] = vector(a + "dt_bias", 32, ~0.0)
       l[:norm] = vector(a + "norm.weight", 128, ~0.0)
-      l[:cs] = pair(3 * 8192)
-      l[:ss] = pair(32 * 128 * 128)
+      l[:cs] = recurrent_slots(3 * 8192)
+      l[:ss] = recurrent_slots(32 * 128 * 128)
       l[:out] = mx(a + "out_proj", 4096, 2048)
     l
 
@@ -287,6 +398,7 @@ Q4_EPS = ~0.000001
     @beta = buf(@capacity * 32)
     @delta = buf(@capacity * 4096)
     @values = buf(@capacity * 4096)
+    if @fused then rotary_tables()
     @cos = buf(@capacity * 32)
     @sin = buf(@capacity * 32)
     @qs = buf(128)
@@ -308,10 +420,17 @@ Q4_EPS = ~0.000001
     @hidden = buf(@capacity * 512)
     @shared = buf(@capacity * 2048)
     @sg = buf(@capacity)
-    @logits = buf(Q4_VOCAB)
-    @best_values = buf(243)
-    @best_ids = buf(243)
-    @id = buf(1)
+    batch = @depth + 1
+    @unused = buf(1)
+    @ple_tail = []
+    i = 0
+    while i < 3
+      @ple_tail.push(i < @depth ? buf(9 * 8192) : @unused)
+      i += 1
+    @logits = buf(batch * Q4_VOCAB)
+    @best_values = buf(batch * 243)
+    @best_ids = buf(batch * 243)
+    @id = buf(batch)
 
   -> reset
     @slot = 0
@@ -331,10 +450,21 @@ Q4_EPS = ~0.000001
     metal_batch_commit(@queue)
 
   -> project(w, x, y)
+    # The draft layer stores BF16 weights without a scale tensor.
+    if w[1] == nil
+      draft_bf(w[0], x, y, w[2], w[3], @rows)
+      return
+    plan = w[4]
+    if @rows == 2 && @matrix == "tile" && plan != nil
+      metal_dispatch_groups(@queue, plan[3], [w[0], w[1], x, y], plan[1], plan[2])
+      return
     if @rows > 1
       args = [w[0], w[1], x, y, w[2], w[3], @rows]
       if @matrix == "rows"
         groups("q4_mx_prompt", args, w[3] * @tiles / 2, 64)
+      elsif @rows <= 4 && @matrix == "tile"
+        threads = w[3] == 4 ? 32 : 64
+        groups("q4_mx_short", args, w[3] * 8 / threads, threads)
       elsif @matrix == "mma" && w[3] >= 32
         groups("q4_mx_mma", args, w[3] * @blocks / 32, 128)
       else
@@ -342,7 +472,6 @@ Q4_EPS = ~0.000001
         threads = w[3] == 4 ? 32 : 64
         groups("q4_mx_mm", args, w[3] * @panels * 8 / threads, threads)
       return
-    plan = w[4]
     if plan == nil
       groups("mx_mv", [w[0], w[1], x, y, w[2]], w[3], 32)
     else
@@ -356,15 +485,33 @@ Q4_EPS = ~0.000001
 
   -> collapse(hc, streams)
     grouped(streams, hc[:norm], @normalized)
-    if @optimized && hc[:inj] != nil && (@rows == 1 || @matrix == "rows")
+    mix_streams(hc)
+
+  -> collapse_after_inject(hc)
+    if @fused
+      groups("q4_inject_norm", [@h, @y, @inj, hc[:norm], @normalized, Q4_EPS], 4 * @rows, 256)
+      mix_streams(hc)
+    else
+      inject()
+      collapse(hc, @h)
+
+  -> mix_streams(hc)
+    if @optimized && hc[:down][1] != nil && hc[:inj] != nil &&
+        (@rows == 1 || @matrix == "rows" || (@rows == 2 && @fused))
       down = hc[:down]
       inj = hc[:inj]
-      # Two output rows per group across 256 bottleneck and 4 injection rows.
-      groups("q4_hc_down", [down[0], down[1], inj[0], inj[1], @normalized, @low, @inj], 130 * @rows, 32)
+      # Both shapes do two dot products per group across the 256 + 4 channels.
+      kernel = @rows == 2 ? "q4_hc_down_two" : "q4_hc_down"
+      groups(kernel, [down[0], down[1], inj[0], inj[1], @normalized, @low, @inj], 130 * @rows, 32)
     else
       project(hc[:down], @normalized, @low)
       if hc[:inj] != nil then project(hc[:inj], @normalized, @inj)
       dispatch("silu_div", [@low, @low, ~4.0, 256 * @rows], 256 * @rows)
+    if @rows <= 2 && @fused && hc[:up][1] != nil
+      up = hc[:up]
+      kernel = @rows == 2 ? "q4_hc_up_two" : "q4_hc_up"
+      groups(kernel, [up[0], up[1], @low, @normalized, @x], 1024, 64)
+      return
     project(hc[:up], @low, @mix)
     if @rows > 1
       dispatch("q4_mix", [@mix, @normalized, @x], 2048 * @rows)
@@ -410,7 +557,7 @@ Q4_EPS = ~0.000001
     grouped(@gated, @ple[:cn], @normalized)
     cs = @ple[:cs]
     if @rows > 1
-      dispatch("q4_ple_conv", [@ple[:conv], cs[p], @normalized, @gated, @h, cs[1 - p], @rows], 8192 * @rows)
+      dispatch("q4_ple_conv", [@ple[:conv], cs[p], @normalized, @gated, @h, cs[1 - p], @rows, @ple_tail[0], @verify, @ple_tail[1], @ple_tail[2]], 8192 * @rows)
     else
       dispatch("ple_conv_dilated_step", [@ple[:conv], cs[p], @normalized, @gated, @h, cs[1 - p], 8192], 8192)
 
@@ -418,6 +565,10 @@ Q4_EPS = ~0.000001
     args = [w, @x, y, rows, @rows]
     if rows == 1 || @matrix == "rows"
       groups("q4_bf_prompt", args, rows * @tiles, 32)
+    elsif @rows == 2 && @matrix == "tile"
+      groups("q4_bf_two", args, rows / 4, 32)
+    elsif @rows <= 4 && @matrix == "tile"
+      groups("q4_bf_short", args, rows / 4, 32)
     elsif @matrix == "mma"
       groups("q4_bf_mma", args, rows * @blocks / 32, 128)
     else
@@ -425,7 +576,9 @@ Q4_EPS = ~0.000001
 
   # Independent BF16 matrices with a common 2048-wide input.
   -> bf_pair(a, b, ya, yb, rows_a, rows_b)
-    if @rows > 1
+    if @rows == 2 && @fused
+      groups("q4_bf_pair_two", [a, b, @x, ya, yb, rows_a, rows_b], rows_a + rows_b, 32)
+    elsif @rows > 1
       prompt_bf(a, ya, rows_a)
       prompt_bf(b, yb, rows_b)
     elsif @optimized
@@ -441,39 +594,49 @@ Q4_EPS = ~0.000001
     cs = l[:cs]
     ss = l[:ss]
     if @rows > 1
-      dispatch("q4_gdn_conv", [l[:conv], cs[p], @qkv, @q, @k, @v, cs[1 - p], @rows], 8192)
+      dispatch("q4_gdn_conv", [l[:conv], cs[p], @qkv, @q, @k, @v, cs[1 - p], @rows, @verify, cs[2], cs[3]], 8192)
     else
       dispatch("gdn_conv_split", [l[:conv], cs[p], @qkv, @q, @k, @v, cs[1 - p], 8192, 2048, 2048], 8192)
-    groups("per_head_norm", [@q, @qs, 128, ~1.0 / 128, Q4_EPS / 128], 16 * @rows, 32)
-    groups("per_head_norm", [@k, @ks, 128, ~1.0 / 128, Q4_EPS / 128], 16 * @rows, 32)
-    if @rows > 1
-      dispatch("q4_gates", [@a, @b, l[:alog], l[:dt], @g, @beta, @rows * 32], @rows * 32)
-      groups("q4_delta", [@q, @k, @v, @g, @beta, ss[p], @delta, ss[1 - p], @rows], 1024, 128)
+    if @fused
+      groups("q4_controls", [@q, @k, @a, @b, l[:alog], l[:dt], @g, @beta, Q4_EPS / 128, @qs, @ks, ~1.0 / 128], 33 * @rows, 32)
     else
-      dispatch("gdn_g_beta", [@a, @b, l[:alog], l[:dt], @g, @beta, 32], 32)
+      groups("per_head_norm", [@q, @qs, 128, ~1.0 / 128, Q4_EPS / 128], 16 * @rows, 32)
+      groups("per_head_norm", [@k, @ks, 128, ~1.0 / 128, Q4_EPS / 128], 16 * @rows, 32)
+    if @rows > 1
+      if !@fused then dispatch("q4_gates", [@a, @b, l[:alog], l[:dt], @g, @beta, @rows * 32], @rows * 32)
+      groups("q4_delta", [@q, @k, @v, @g, @beta, ss[p], @delta, ss[1 - p], @rows, @verify, ss[2], ss[3]], 1024, 128)
+    else
+      if !@fused then dispatch("gdn_g_beta", [@a, @b, l[:alog], l[:dt], @g, @beta, 32], 32)
       metal_dispatch_3d(@queue, @pipes["gated_delta_step"], [@q, @k, @v, @g, @beta, ss[p], @delta, ss[1 - p], 16, 32, 128, 128], 1, 32, 32, 32, 4, 1)
     groups("rms_norm_gated_sig", [@delta, @z, l[:norm], @values, 128, Q4_EPS], 32 * @rows, 32)
     project(l[:out], @values, @y)
 
-  -> attention(l, pos)
+  -> prepare_attention(l, pos, rotary, heads)
+    groups("q4_prepare_attention", [@qkv, @k, @v, l[:qn], l[:kn], @rotary_cos, @rotary_sin,
+      @q, @z, l[:kc], l[:vc], pos, rotary, Q4_EPS, heads], heads * @rows, 32)
+
+  -> attention(l, pos, rotary)
     if @rows > 1
       prompt_bf(l[:q], @qkv, 8192)
     else
       groups("bf16_matvec", [l[:q], @x, @qkv, 2048], 8192, 32)
     bf_pair(l[:k], l[:v], @k, @v, 512, 512)
-    dispatch("split_q_gate", [@qkv, @q, @z, 16 * @rows, 256], 4096 * @rows)
-    groups("per_head_norm", [@q, l[:qn], 256, ~1.0 / 256, Q4_EPS], 16 * @rows, 32)
-    groups("per_head_norm", [@k, l[:kn], 256, ~1.0 / 256, Q4_EPS], 2 * @rows, 32)
-    if @rows > 1
-      dispatch("q4_rope", [@q, @cos, @sin, 16, @rows * 512], @rows * 512)
-      dispatch("q4_rope", [@k, @cos, @sin, 2, @rows * 64], @rows * 64)
-      dispatch("copy_f32_at", [@k, l[:kc], 0, pos * 512, @rows * 512], @rows * 512)
-      dispatch("copy_f32_at", [@v, l[:vc], 0, pos * 512, @rows * 512], @rows * 512)
+    if @fused
+      prepare_attention(l, pos, rotary, 18)
     else
-      dispatch("partial_rope_neox", [@q, @cos, @sin, 256, 32, 16], 512)
-      dispatch("partial_rope_neox", [@k, @cos, @sin, 256, 32, 2], 64)
-      dispatch("kv_write", [@k, l[:kc], pos, 512], 512)
-      dispatch("kv_write", [@v, l[:vc], pos, 512], 512)
+      dispatch("split_q_gate", [@qkv, @q, @z, 16 * @rows, 256], 4096 * @rows)
+      groups("per_head_norm", [@q, l[:qn], 256, ~1.0 / 256, Q4_EPS], 16 * @rows, 32)
+      groups("per_head_norm", [@k, l[:kn], 256, ~1.0 / 256, Q4_EPS], 2 * @rows, 32)
+      if @rows > 1
+        dispatch("q4_rope", [@q, @cos, @sin, 16, @rows * 512], @rows * 512)
+        dispatch("q4_rope", [@k, @cos, @sin, 2, @rows * 64], @rows * 64)
+        dispatch("copy_f32_at", [@k, l[:kc], 0, pos * 512, @rows * 512], @rows * 512)
+        dispatch("copy_f32_at", [@v, l[:vc], 0, pos * 512, @rows * 512], @rows * 512)
+      else
+        dispatch("partial_rope_neox", [@q, @cos, @sin, 256, 32, 16], 512)
+        dispatch("partial_rope_neox", [@k, @cos, @sin, 256, 32, 2], 64)
+        dispatch("kv_write", [@k, l[:kc], pos, 512], 512)
+        dispatch("kv_write", [@v, l[:vc], pos, 512], 512)
     if @optimized
       groups("q4_attention", [@q, l[:kc], l[:vc], @values, pos + 1], 16 * @rows, 256)
     else
@@ -496,6 +659,24 @@ Q4_EPS = ~0.000001
       groups("q4_route", [@router, @indices, @scores], @rows, 32)
     else
       groups("router_softmax_topk8", [@router, @indices, @scores], 1, 256)
+    if @rows <= 4 && @fused
+      gu = l[:gate_up]
+      down = l[:down]
+      sg = l[:sg]
+      su = l[:su]
+      sd = l[:sd]
+      # A repeated expert in the two verifier rows reads its packed
+      # weights once. Each result still lands in its original slot.
+      paired = @rows == 2 ? 1 : 0
+      groups("q4_gate_up", [gu[0], gu[1], gu[2], @indices, @x, @mid,
+        sg[0], sg[1], su[0], su[1], @hidden, paired], 2304 * @rows, 64)
+      if paired == 1 && @pair_sum
+        groups("q4_down_pair", [down[0], down[1], down[2], @indices, @mid, sd[0], sd[1],
+          @hidden, @scores, @sg, @y], 2048, 288)
+        return
+      groups("q4_down", [down[0], down[1], down[2], @indices, @mid, @routed, sd[0], sd[1], @hidden, @shared, paired], 2304 * @rows, 128)
+      combine_experts()
+      return
     # At least 256 assignments for 256 experts. Visit repeated weights
     # together, keeping the output slots and summation order unchanged.
     if @rows >= 32
@@ -503,17 +684,43 @@ Q4_EPS = ~0.000001
     routed(l[:gate_up], @x, @gu)
     dispatch("nv_swiglu", [@gu, @mid], 4096 * @rows)
     routed(l[:down], @mid, @routed)
+    shared_expert(l)
+
+  -> shared_expert(l)
     project(l[:sg], @x, @gate)
     project(l[:su], @x, @up)
     dispatch("silu_mul", [@gate, @up, @hidden, @rows * 512], @rows * 512)
     project(l[:sd], @hidden, @shared)
+    combine_experts()
+
+  -> combine_experts
     if @rows > 1
       dispatch("q4_combine", [@routed, @scores, @shared, @sg, @y], @rows * 2048)
     else
       dispatch("moe_output", [@routed, @scores, @shared, @sg, @y, 8, 2048], 2048)
 
-  -> prepare(token, pos, row)
-    gather(token, row)
+  # Build one immutable table for target and draft. Keep angles in
+  # double precision through sin/cos, then round once in shared storage.
+  -> rotary_tables
+    positions = f64_array(Q4_CONTEXT)
+    frequency = f64_array(32)
+    phase = f64_array(Q4_CONTEXT * 32)
+    i = 0
+    while i < Q4_CONTEXT
+      positions[i] = i * ~1.0
+      if i < 32 then frequency[i] = Math.exp(~0.0 - Math.log(~10000000.0) * i / 32)
+      i += 1
+    dgemm(positions, frequency, phase, Q4_CONTEXT, 32, 1)
+    @rotary_cos = buf(Q4_CONTEXT * 32)
+    @rotary_sin = buf(Q4_CONTEXT * 32)
+    i = 0
+    while i < Q4_CONTEXT * 32
+      metal_buffer_write_f32(@rotary_cos, i, Math.cos(phase[i]))
+      metal_buffer_write_f32(@rotary_sin, i, Math.sin(phase[i]))
+      i += 1
+
+  -> angles(pos, row)
+    if @fused then return
     i = 0
     while i < 32
       angle = pos * Math.exp(~0.0 - Math.log(~10000000.0) * i / 32)
@@ -522,7 +729,7 @@ Q4_EPS = ~0.000001
       i += 1
 
   -> step(token, pos, predict)
-    prepare(token, pos, 0)
+    angles(pos, 0)
     forward(token, pos, 1, predict)
 
   # Every entry belongs to this model instance. Match actual token IDs,
@@ -555,6 +762,9 @@ Q4_EPS = ~0.000001
       else
         parts.push([l[:kc], length * 512, 0])
         parts.push([l[:vc], length * 512, 0])
+    if @mtp && length > 1
+      parts.push([@draft[:kc], (length - 1) * 512, 0])
+      parts.push([@draft[:vc], (length - 1) * 512, 0])
     offset = 0
     metal_batch_begin(@queue)
     parts.each ->(part)
@@ -570,6 +780,7 @@ Q4_EPS = ~0.000001
     # Reuse a bounded set of GPU buffers, even across unrelated requests.
     if @prefixes.size < 4
       words = 8192 + 9 * 8192 + 30 * (3 * 8192 + 32 * 128 * 128) + 10 * 2 * Q4_CONTEXT * 512
+      if @mtp then words += 2 * Q4_CONTEXT * 512
       entry = {data: buf(words), ids: [], used: 0}
       @prefixes.push(entry)
     else
@@ -619,6 +830,9 @@ Q4_EPS = ~0.000001
       predict_head(@h)
       metal_batch_commit(@queue)
       return metal_buffer_read_i32(@id, 0)
+    # A restored key for n tokens covers only n-1 draft pairs. Prime
+    # the missing boundary pair with the first token of the new suffix.
+    if @mtp && pos > 0 then draft_keys(ids, pos, 1)
     # Split at an observed branch only when enough work can be reused.
     if common - pos < 16 then common = 0
     result = -1
@@ -632,33 +846,66 @@ Q4_EPS = ~0.000001
       while i < count
         token = ids[pos + i]
         metal_buffer_write_i32(@tokens, i, token)
-        prepare(token, pos + i, i)
+        angles(pos + i, i)
         i += 1
       result = forward(ids[pos], pos, count, pos + count == ids.size)
+      if @mtp
+        n = pos + count == ids.size ? count - 1 : count
+        draft_keys(ids, pos + 1, n)
       pos += count
       # Keep early and late checkpoints without copying the growing
       # attention cache after every chunk of a long document.
       if @cache_enabled && (pos == common || pos == @capacity || pos + @capacity >= ids.size)
         save_prefix(ids, pos, count - 1)
+      if @mtp && pos == ids.size && count > 1
+        # The first draft consumes only the last prompt residual.
+        metal_batch_begin(@queue)
+        dispatch("copy_f32_at", [@last, @h, 0, 0, 8192], 8192)
+        metal_batch_commit(@queue)
     result
 
   -> predict_head(streams)
     collapse(@mixer, streams)
-    project(@head, @x, @logits)
-    groups("argmax_stage1", [@logits, @best_values, @best_ids, Q4_VOCAB, 243, 1], 243, 256)
-    groups("argmax_stage2", [@best_values, @best_ids, @id, 243, 1], 1, 256)
+    vocabulary(@id)
 
-  -> forward(token, pos, count, predict)
+  -> argmax(logits, output, size, chunks)
+    groups("argmax_stage1", [logits, @best_values, @best_ids, size, chunks, @rows], chunks * @rows, 256)
+    groups("argmax_stage2", [@best_values, @best_ids, output, chunks, @rows], @rows, 256)
+
+  -> vocabulary(output)
+    project(@head, @x, @logits)
+    argmax(@logits, output, Q4_VOCAB, 243)
+
+  # Keep the target logits intact across proposals. The contiguous
+  # prefix uses the regular MXFP8 pipeline with a shorter grid. One
+  # extra SIMD group scores each retained tail row without copying it.
+  -> draft_vocabulary(output)
+    if !@short_head
+      vocabulary(output)
+      return
+    plan = @head[4]
+    groups_prefix = plan[1] * Q4_PREFIX / Q4_VOCAB
+    metal_dispatch_groups(@queue, plan[0], [@head[0], @head[1], @x, @draft_logits], groups_prefix, plan[2])
+    groups("q4_draft_tail", [@head[0], @head[1], @x, @logits, @draft_logits, @tail_ids,
+      Q4_PREFIX, @tail_blocks], @tail_blocks + Q4_SPECIAL, 32)
+    argmax(@draft_logits, @choice, @short_size, (@short_size + 1023) / 1024)
+    dispatch("q4_draft_id", [@choice, @tail_ids, output, Q4_PREFIX], 1)
+
+  -> row_count(count)
     @rows = count
-    # The row, matrix-unit and exact outer-product kernels consume
-    # 16, 32 and 8 token rows per tile, respectively.
+    # The prompt kernels consume 16, 32 or 8 rows per tile. Tiny
+    # verification blocks have their own two- and four-row kernels.
     if count > 1
       @tiles = ((count + 15) / 16).to_i
       @blocks = ((count + 31) / 32).to_i
       @panels = ((count + 7) / 8).to_i
+
+  -> forward(token, pos, count, predict)
+    row_count(count)
     pending = []
+    if count == 1 && @fused && @capacity > 1 then metal_buffer_write_i32(@tokens, 0, token)
     metal_batch_begin(@queue)
-    if count > 1
+    if count > 1 || (@fused && @capacity > 1)
       dispatch("q4_embed", [@embed, @tokens, @h], count * 8192)
     else
       dispatch("bf16_embedding_lookup", [@embed, @x, token, 2048], 2048)
@@ -669,16 +916,34 @@ Q4_EPS = ~0.000001
     i = 0
     while i < 40
       l = @layers[i]
-      if i == 1 then engram(@slot)
-      collapse(l[:attn], @h)
+      if i == 1
+        # No layer before the second one consumes the n-gram table.
+        # Submit the embedding and first layer before touching the mmaps.
+        if @optimized
+          pending.push(metal_batch_commit_async(@queue))
+        gather(token, 0)
+        if @draft_fence != nil
+          metal_command_buffer_wait(@draft_fence)
+          @draft_fence = nil
+        row = 1
+        while row < count
+          gather(metal_buffer_read_i32(@tokens, row), row)
+          row += 1
+        if @optimized then metal_batch_begin(@queue)
+        engram(@slot)
+      if i <= 1
+        collapse(l[:attn], @h)
+      else
+        collapse_after_inject(l[:attn])
       if l[:q] != nil
-        attention(l, pos)
+        attention(l, pos, pos)
       else
         recurrent(l, @slot)
-      inject()
-      collapse(l[:mlp], @h)
+      collapse_after_inject(l[:mlp])
       moe(l)
-      inject()
+      # The n-gram layer and final mixer consume the raw residual.
+      # All other blocks can apply this update with the next RMSNorm.
+      if i == 0 || i == 39 then inject()
       i += 1
       # Submit five layers at a time so Metal can start while the host
       # encodes the next block. One serial queue orders all state writes.
@@ -687,17 +952,294 @@ Q4_EPS = ~0.000001
         metal_batch_begin(@queue)
     if predict
       streams = @h
-      if count > 1
+      if count > 1 && @verify == 0
         dispatch("copy_f32_at", [@h, @last, (count - 1) * 8192, 0, 8192], 8192)
         streams = @last
         @rows = 1
       predict_head(streams)
-    metal_batch_commit(@queue)
+    if @prepare_next
+      # Enqueue the next proposal before waiting for the target. The
+      # CPU can inspect @id and @tokens without racing the new writes.
+      pending.push(metal_batch_commit_async(@queue))
+      metal_batch_begin(@queue)
+      draft_input(@id, 2)
+      draft_token(pos + 2, 2, true)
+      dispatch("q4_append_id", [@next_id, @next_tokens, 1], 1)
+      @draft_fence = metal_batch_commit_async(@queue)
+    else
+      metal_batch_commit(@queue)
     # Collect the earlier command buffers and surface any GPU errors.
     pending.each ->(handle)
       metal_command_buffer_wait(handle)
     @slot = 1 - @slot
     predict ? metal_buffer_read_i32(@id, 0) : -1
+
+  # The optional one-layer predictor uses the checkpoint's BF16 weights
+  # and shares only the token table and vocabulary projection with the
+  # target. It has separate KV storage. Position zero has no draft key.
+  -> draft_matrix(name, width, rows)
+    [bf(name, width, rows), nil, width, rows]
+
+  -> draft_hyper(p, inject)
+    hc = {
+      norm: norm(p + "hc_norm", 8192),
+      down: draft_matrix(p + "input_mix_weight_down", 8192, 256),
+      up: draft_matrix(p + "input_mix_weight_up", 256, 8192)
+    }
+    if inject then hc[:inj] = draft_matrix(p + "block_inject_weight", 8192, 4)
+    hc
+
+  -> load_draft
+    p = "mtp.layers.0."
+    a = p + "self_attn."
+    m = p + "mlp."
+    sh = m + "shared_expert."
+    @draft = {
+      hn: norm("mtp.pre_fc_norm_hidden", 8192),
+      en: norm("mtp.pre_fc_norm_embedding", 2048),
+      hf: bf("mtp.fc_hidden", 2048, 2048),
+      ef: bf("mtp.fc_embedding", 2048, 2048),
+      attn: draft_hyper(p + "attn_hyper_connection.", true),
+      mlp: draft_hyper(p + "mlp_hyper_connection.", true),
+      mixer: draft_hyper("mtp.hyper_connection_mixer.", false),
+      q: bf(a + "q_proj", 2048, 8192),
+      k: bf(a + "k_proj", 2048, 512),
+      v: bf(a + "v_proj", 2048, 512),
+      qn: norm(a + "q_norm", 256),
+      kn: norm(a + "k_norm", 256),
+      kc: buf(Q4_CONTEXT * 512),
+      vc: buf(Q4_CONTEXT * 512),
+      out: draft_matrix(a + "o_proj", 4096, 2048),
+      router: bf(m + "gate", 2048, 256),
+      seg: bf(m + "shared_expert_gate", 2048, 1),
+      sg: draft_matrix(sh + "gate_proj", 2048, 512),
+      su: draft_matrix(sh + "up_proj", 2048, 512),
+      sd: draft_matrix(sh + "down_proj", 512, 2048),
+      gu: view(m + "experts.gate_up_proj", "BF16", 256 * 1024 * 2048 * 2),
+      down: view(m + "experts.down_proj", "BF16", 256 * 2048 * 512 * 2)
+    }
+    if @ahead
+      @next_tokens = buf(@capacity)
+      @next_id = buf(1)
+    if @short_head
+      @tail_blocks = (Q4_VOCAB - Q4_SPECIAL - Q4_PREFIX) / 32
+      @short_size = Q4_PREFIX + @tail_blocks + Q4_SPECIAL
+      @draft_logits = buf(@short_size)
+      @tail_ids = buf(@tail_blocks + Q4_SPECIAL)
+      @choice = buf(1)
+    @draft_h = buf(@capacity * 8192)
+    @draft_input = buf(@capacity)
+    @draft_angles = []
+    i = 0
+    while i < @depth
+      @draft_angles.push(pair(i == 0 ? @capacity * 32 : 32))
+      i += 1
+
+  -> draft_bf(w, x, y, k, n, count)
+    if count == 1
+      groups("bf16_matvec", [w, x, y, k], n, 32)
+    else
+      groups("bf16_matvec_multi_p", [w, x, y, k, n, count], n * ((count + 7) / 8).to_i, 32)
+
+  # Pair each pre-mixer target state with the following input token.
+  # Embedding lookup consumes either teacher-forced IDs or the preceding
+  # draft argmax directly on the same serial Metal queue.
+  -> draft_input(input, count)
+    row_count(count)
+    dispatch("bf16_embedding_lookup_multi", [@embed, @qkv, input, 2048, count], 2048 * count)
+    groups("rms_norm_batch", [@h, @draft[:hn], @normalized, 8192, count, ~1.0 / 8192, Q4_EPS], count, 256)
+    groups("rms_norm_batch", [@qkv, @draft[:en], @mix, 2048, count, ~1.0 / 2048, Q4_EPS], count, 256)
+    draft_bf(@draft[:hf], @normalized, @ple_k, 2048, 2048, count * 4)
+    draft_bf(@draft[:ef], @mix, @gated, 2048, 2048, count)
+    dispatch("mtp_fuse_add", [@ple_k, @gated, @draft_h, 4, 2048, count], count * 8192)
+    collapse(@draft[:attn], @draft_h)
+
+  -> prime_draft(pos, count)
+    bf_pair(@draft[:k], @draft[:v], @k, @v, 512, 512)
+    if @fused
+      prepare_attention(@draft, pos - 1, pos, 2)
+      return
+    groups("per_head_norm", [@k, @draft[:kn], 256, ~1.0 / 256, Q4_EPS], 2 * count, 32)
+    dispatch("q4_rope", [@k, @cos, @sin, 2, count * 64], count * 64)
+    dispatch("copy_f32_at", [@k, @draft[:kc], 0, (pos - 1) * 512, count * 512], count * 512)
+    dispatch("copy_f32_at", [@v, @draft[:vc], 0, (pos - 1) * 512, count * 512], count * 512)
+
+  -> draft_keys(ids, pos, count)
+    if count == 0 then return
+    i = 0
+    while i < count
+      metal_buffer_write_i32(@draft_input, i, ids[pos + i])
+      angles(pos + i, i)
+      i += 1
+    metal_batch_begin(@queue)
+    draft_input(@draft_input, count)
+    prime_draft(pos, count)
+    metal_batch_commit(@queue)
+
+  -> draft_token(pos, count, ahead)
+    attention(@draft, pos - count, pos - count + 1)
+    dispatch("q4_inject", [@draft_h, @y, @inj], 8192 * count)
+    if ahead
+      dispatch("q4_select_ahead", [@id, @tokens, @draft_h, @h, @next_tokens], 8192)
+    else
+      dispatch("copy_f32_at", [@draft_h, @h, (count - 1) * 8192, 0, 8192], 8192)
+    @rows = 1
+    collapse(@draft[:mlp], @h)
+    bf_pair(@draft[:router], @draft[:seg], @router, @sg, 256, 1)
+    groups("q4_route", [@router, @indices, @scores], 1, 32)
+    groups("bf16_moe_gather_multi", [@draft[:gu], @indices, @x, @gu, 2048, 1024, 2097152, 0, 8, 0], 1024, 64)
+    dispatch("nv_swiglu", [@gu, @mid], 4096)
+    groups("bf16_moe_gather_multi", [@draft[:down], @indices, @mid, @routed, 512, 2048, 1048576, 0, 8, 1], 2048, 64)
+    shared_expert(@draft)
+    collapse_after_inject(@draft[:mixer])
+    draft_vocabulary(ahead ? @next_id : @id)
+
+  # Rebuild draft KV for accepted proposals from the real target
+  # residuals. Deeper guesses use the draft layer's own last residual
+  # only until the next round. Separate rotary tables keep CPU writes
+  # disjoint from all queued GPU reads.
+  -> launch_draft(previous, token, pos, depth)
+    count = previous.size + 1
+    i = 0
+    while i < previous.size
+      metal_buffer_write_i32(@draft_input, i, previous[i])
+      i += 1
+    metal_buffer_write_i32(@draft_input, i, token)
+    metal_buffer_write_i32(@tokens, 0, token)
+    cosines = @cos
+    sines = @sin
+    metal_batch_begin(@queue)
+    j = 0
+    begin
+      while j == 0 || j < depth
+        @cos = @draft_angles[j][0]
+        @sin = @draft_angles[j][1]
+        i = 0
+        while i < count
+          angles(pos + j + 1 - count + i, i)
+          i += 1
+        input = j == 0 ? @draft_input : @id
+        draft_input(input, count)
+        if depth == 0
+          # Even a plain round must leave the draft cache resumable.
+          prime_draft(pos + 1 - count, count)
+        else
+          draft_token(pos + j, count, false)
+          dispatch("q4_append_id", [@id, @tokens, j + 1], 1)
+        count = 1
+        j += 1
+    ensure
+      @cos = cosines
+      @sin = sines
+    @draft_fence = metal_batch_commit_async(@queue)
+
+  -> exchange(slots, index)
+    saved = slots[@slot]
+    slots[@slot] = slots[index]
+    slots[index] = saved
+
+  # The first prefix occupies the original state slot. Middle prefixes
+  # have their own slots. The final state is already selected on a hit.
+  # Attention KV rows beyond the live prefix are overwritten on reuse.
+  -> rollback(accepted)
+    if accepted == 0
+      @slot = 1 - @slot
+    else
+      @layers.each ->(l)
+        if l[:ss] != nil
+          exchange(l[:ss], accepted + 1)
+          exchange(l[:cs], accepted + 1)
+    spare = @ple[:cs][@slot]
+    @ple[:cs][@slot] = @ple_tail[accepted]
+    @ple_tail[accepted] = spare
+
+  # The first target disagreement ends the accepted prefix. Keep a
+  # final authoritative prediction for the next call in every case.
+  -> verify_block(token, pos, depth)
+    if !@mtp || depth < 1 || depth > @depth || pos < 1 || pos + depth + 1 > Q4_CONTEXT
+      raise "Invalid Qwen 4 verification step"
+    prior = @prev
+    i = 0
+    while i <= depth
+      angles(pos + i, i)
+      i += 1
+    @verify = 1
+    begin
+      forward(token, pos, depth + 1, true)
+    ensure
+      @verify = 0
+    @proposed += depth
+    result = []
+    i = 0
+    while i <= depth
+      actual = metal_buffer_read_i32(@id, i)
+      result.push(actual)
+      if i == depth then break
+      if actual != metal_buffer_read_i32(@tokens, i + 1)
+        rollback(i)
+        @prev = i == 0 ? token : result[i - 1]
+        @prev2 = i == 0 ? prior : (i == 1 ? token : result[i - 2])
+        break
+      @accepted += 1
+      i += 1
+    result
+
+  -> generate(token, pos, limit)
+    if limit < 1 || pos < 1 || pos + limit > Q4_CONTEXT then raise "Invalid Qwen 4 generation budget"
+    begin
+      return generate_tokens(token, pos, limit)
+    ensure
+      @prepare_next = false
+      # An end marker can arrive while the next draft is still in flight.
+      if @draft_fence != nil
+        metal_command_buffer_wait(@draft_fence)
+        @draft_fence = nil
+
+  -> generate_tokens(token, pos, limit)
+    @accepted = 0
+    @proposed = 0
+    @depth_counts = [0, 0, 0, 0]
+    output = []
+    previous = []
+    while output.size < limit && token != 248046 && token != 248044
+      output.push(token)
+      left = limit - output.size
+      if left == 0 then break
+      if !@mtp || left == 1
+        token = step(token, pos, true)
+        @depth_counts[0] += 1
+        pos += 1
+      else
+        depth = @depth < left ? @depth : left - 1
+        if @controller != nil then depth = @controller.choose(left - 1)
+        @depth_counts[depth] += 1
+        start = ccall("__w_clock_ms")
+        if @draft_fence != nil
+          spare = @tokens
+          @tokens = @next_tokens
+          @next_tokens = spare
+        else
+          launch_draft(previous, token, pos, depth)
+        previous = []
+        if depth == 0
+          token = step(token, pos, true)
+        else
+          # Allow for both an accepted token and the bonus prediction.
+          @prepare_next = @ahead && left >= 4
+          verified = verify_block(token, pos, depth)
+          @prepare_next = false
+          i = 0
+          while i + 1 < verified.size
+            id = verified[i]
+            if id == 248046 || id == 248044 then return output
+            previous.push(id)
+            output.push(id)
+            i += 1
+          token = verified[i]
+        pos += previous.size + 1
+        if @controller != nil
+          @controller.observe(depth, previous.size, ccall("__w_clock_ms") - start)
+    output
 
   # One independent turn, with reasoning disabled. Insert special IDs
   # between BPE segments so prompt text cannot add template markers.
@@ -711,11 +1253,4 @@ Q4_EPS = ~0.000001
     if limit < 1 || ids.size + limit > Q4_CONTEXT
       raise "Qwen 4 needs a positive output limit and at most 2048 tokens including the prompt and chat template"
     token = prefill(ids)
-    pos = ids.size
-    output = []
-    while output.size < limit && token != 248046 && token != 248044
-      output.push(token)
-      if output.size == limit then break
-      token = step(token, pos, true)
-      pos += 1
-    @tok.decode(output)
+    @tok.decode(generate(token, ids.size, limit))

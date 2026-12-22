@@ -25,12 +25,7 @@ trials.each ->(trial)
     token = model.prefill(ids)
     pos = ids.size
   t1 = ccall("__w_clock_ms")
-  emitted = []
-  while emitted.size < limit && token != 248046 && token != 248044
-    emitted.push(token)
-    if emitted.size == limit then break
-    token = model.step(token, pos, true)
-    pos += 1
+  emitted = model.generate(token, pos, limit)
   t2 = ccall("__w_clock_ms")
-  << JSON.encode({"prompt_tokens": ids.size, "reused": model.cached_tokens, "first_ms": t1 - t0, "decode_ms": t2 - t1, "ids": emitted})
+  << JSON.encode({"prompt_tokens": ids.size, "reused": model.cached_tokens, "first_ms": t1 - t0, "decode_ms": t2 - t1, "proposed": model.proposed, "accepted": model.accepted, "depths": model.depth_counts, "ids": emitted})
   flush

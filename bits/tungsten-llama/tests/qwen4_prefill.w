@@ -22,8 +22,26 @@ in Tungsten:Llama
     parts.push(["logits", @logits, 248320])
     parts
 
+  -> check_tables
+    if !@fused then return
+    @fused = false
+    pos = 0
+    while pos < Q4_CONTEXT
+      angles(pos, 0)
+      i = 0
+      while i < 32
+        if metal_buffer_read_i32(@cos, i) != metal_buffer_read_i32(@rotary_cos, pos * 32 + i) ||
+            metal_buffer_read_i32(@sin, i) != metal_buffer_read_i32(@rotary_sin, pos * 32 + i)
+          raise "Rotary table mismatch at position [pos], pair [i]"
+        i += 1
+      pos += 1
+    @fused = true
+    << "All rotary table entries match scalar angles"
+
   -> compare(count)
     @cache_enabled = false
+    fused = @fused
+    @fused = false
     if @capacity <= 1 then raise "Enable batch prefill to run this check"
     ids = []
     i = 0
@@ -36,6 +54,7 @@ in Tungsten:Llama
       step(ids[i], i, i + 1 == count)
       i += 1
     parts = snapshot(count)
+    @fused = fused
     t0 = ccall("__w_clock_ms")
     prefill(ids)
     elapsed = ccall("__w_clock_ms") - t0
@@ -114,11 +133,149 @@ in Tungsten:Llama
     if prefill(a) != a_first || @cached_tokens != 0 then raise "Bad replay after eviction"
     << "Prefix, branch, truncation, continuation and eviction checks passed"
 
+  # Equal rows force complete expert overlap. Different rows also
+  # exercise distinct routing orders and token-relative offsets.
+  -> check_experts
+    fused = @fused
+    row_count(2)
+    saved = buf(4096)
+    [0, 17].each ->(shift)
+      i = 0
+      while i < 2048
+        metal_buffer_write_f32(@x, i, Math.sin(~0.41 * i))
+        metal_buffer_write_f32(@x, i + 2048, Math.sin(~0.41 * (i + shift)))
+        i += 1
+      metal_batch_begin(@queue)
+      @fused = false
+      moe(@layers[0])
+      dispatch("copy_f32_at", [@y, saved, 0, 0, 4096], 4096)
+      @fused = true
+      moe(@layers[0])
+      metal_batch_commit(@queue)
+      i = 0
+      while i < 4096
+        if metal_buffer_read_i32(@y, i) != metal_buffer_read_i32(saved, i)
+          raise "Expert output mismatch at [i], shift [shift]"
+        i += 1
+    @fused = fused
+    << "Fused expert outputs match for identical and distinct inputs"
+
+  # Force every rejection point and full acceptance at each width.
+  # The target must retain exactly the corresponding serial state.
+  -> check_drafts
+    if !@mtp then return
+    ids = chat_ids("Write a proof by induction that the sum of consecutive odd numbers is a square.")
+    @cache_enabled = true
+    pos = ids.size
+    token = prefill(ids)
+    fused = @fused
+    @fused = false
+    tokens = [token]
+    states = []
+    i = 0
+    while i <= @depth
+      tokens.push(step(tokens[i], pos + i, true))
+      states.push(snapshot(pos + i + 1))
+      i += 1
+    tokens.push(step(tokens[i], pos + i, true))
+    @fused = fused
+    depth = 1
+    while depth <= @depth
+      hits = 0
+      while hits <= depth
+        if prefill(ids) != token || @cached_tokens != pos then raise "Missing prompt replay"
+        i = 0
+        while i <= depth
+          candidate = tokens[i]
+          if i == hits + 1 then candidate = (candidate + 1) % Q4_VOCAB
+          metal_buffer_write_i32(@tokens, i, candidate)
+          i += 1
+        @accepted = 0
+        @proposed = 0
+        result = verify_block(token, pos, depth)
+        if result.size != hits + 1 || @accepted != hits || @proposed != depth
+          raise "Wrong accepted prefix for [hits] of [depth]"
+        i = 0
+        while i <= hits
+          if result[i] != tokens[i + 1] then raise "Incorrect prediction at [i]"
+          i += 1
+        if hits > 0
+          metal_batch_begin(@queue)
+          dispatch("copy_f32_at", [@logits, @logits, hits * Q4_VOCAB, 0, Q4_VOCAB], Q4_VOCAB)
+          metal_batch_commit(@queue)
+        verify(states[hits], pos + hits + 1)
+        if step(tokens[hits + 1], pos + hits + 1, true) != tokens[hits + 2]
+          raise "Wrong continuation after [hits] of [depth]"
+        hits += 1
+      depth += 1
+    limit = 1
+    while limit <= tokens.size
+      first = prefill(ids)
+      output = generate(first, pos, limit)
+      if output.size != limit then raise "Wrong output length"
+      i = 0
+      while i < limit
+        if output[i] != tokens[i] then raise "Wrong token [i] of [limit]"
+        i += 1
+      if limit <= 2 && @proposed != 0 then raise "Unnecessary draft"
+      limit += 1
+    if generate(248046, pos, 3).size != 0 || generate(248044, pos, 3).size != 0
+      raise "End marker reached the draft head"
+    if @ahead
+      # Exercise repeated buffer swaps and both target decisions. The
+      # same single-draft policy must produce exactly the same proposals.
+      @ahead = false
+      ref = generate(prefill(ids), pos, 48)
+      hits = @accepted
+      tries = @proposed
+      @ahead = true
+      live = generate(prefill(ids), pos, 48)
+      if @draft_fence != nil || @accepted != hits || @proposed != tries || live.size != ref.size
+        raise "Different pipeline outcome"
+      i = 0
+      while i < live.size
+        if live[i] != ref[i] then raise "Pipeline mismatch at token [i]"
+        i += 1
+      << "Pipelined and serial proposals both accepted [hits] of [tries]"
+    << "All verification prefixes through depth [@depth] match serial state, logits and continuation"
+
+# Control timing is synthetic. Test exploration, a change in the best
+# depth, and the cap imposed by the remaining generation budget.
+chooser = Tungsten:Llama:Qwen4Depth.new(3)
+if chooser.choose(0) != 0 then raise "Draft beyond budget"
+round = 0
+while round < 26
+  d = chooser.choose(3)
+  chooser.observe(d, d, 20 + 2 * d)
+  round += 1
+if chooser.choose(3) != 3 || chooser.choose(1) != 1 then raise "Wrong learned or capped depth"
+round = 0
+while round < 115
+  d = chooser.choose(3)
+  chooser.observe(d, 0, 20 + 15 * d)
+  round += 1
+if chooser.choose(3) != 0 then raise "Drafting should stop when acceptance falls"
+
+# A cold start on the first two requests cannot make a useful depth
+# look permanently slower than ordinary decoding.
+cold = Tungsten:Llama:Qwen4Depth.new(1)
+round = 0
+while round < 13
+  d = cold.choose(1)
+  elapsed = d == 0 ? 18 : 30
+  if round < 2 then elapsed = 1800
+  cold.observe(d, d, elapsed)
+  round += 1
+if cold.choose(1) != 1 then raise "Cold start dominated the controller"
+
 dir = ccall("__w_env", "QWEN4_DIR")
 if dir == nil || dir == ""
   dir = ccall("__w_env", "HOME") + "/.cache/tungsten/qwen4-35b-a3b-nvfp4"
 runner = Tungsten:Llama:PromptCheck.new(dir)
+runner.check_tables()
 # Include a one-row tail, a partial tile and multiple chunk transitions.
-[3, 65, 79, 137].each ->(n)
+[2, 3, 65, 79, 137].each ->(n)
   runner.compare(n)
+runner.check_experts()
 runner.check_cache()
+runner.check_drafts()

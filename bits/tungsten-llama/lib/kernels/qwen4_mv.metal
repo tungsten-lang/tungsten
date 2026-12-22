@@ -41,6 +41,43 @@ kernel void mx_rows(device const uchar *__restrict__ w [[buffer(0)]],
   }
 }
 
+// Verify two adjacent tokens with the same packed weight reads. Each
+// lane accumulates its 32-stride subsequence in order for both tokens.
+// Place each result in its own N-wide row for the shared argmax pass.
+kernel void mx_two(device const uchar *w [[buffer(0)]],
+                   device const uchar *scales [[buffer(1)]],
+                   device const float *x [[buffer(2)]],
+                   device float *out [[buffer(3)]],
+                   uint tid [[thread_position_in_grid]]) {
+  uint lane = tid & 31;
+  uint row = (tid >> 5) * R;
+  float a[4] = {}, b[4] = {};
+  #pragma clang loop unroll(disable)
+  for (uint i = lane; i < K; i += 128) {
+    #pragma unroll
+    for (uint z = 0; z < 4; z++) {
+      uint col = i + 32 * z;
+      float x0 = x[col], x1 = x[K + col];
+      #pragma unroll
+      for (uint j = 0; j < R; j++) {
+        uint p = (row + j) * K + col;
+        float scale = as_type<float>(uint(scales[p >> 5]) << 23);
+        float v = from_e4m3(w[p]);
+        a[j] += x0 * v * scale;
+        b[j] += x1 * v * scale;
+      }
+    }
+  }
+  #pragma unroll
+  for (uint j = 0; j < R; j++) {
+    float sa = simd_sum(a[j]), sb = simd_sum(b[j]);
+    if (lane == 0) {
+      out[row + j] = sa;
+      out[N + row + j] = sb;
+    }
+  }
+}
+
 kernel void bf_rows(device const ushort *__restrict__ w [[buffer(0)]],
                     device const float *__restrict__ x [[buffer(1)]],
                     device float *__restrict__ out [[buffer(2)]],

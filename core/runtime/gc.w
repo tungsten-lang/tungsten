@@ -1014,6 +1014,40 @@ fn __gc_trace_children(mb, p, kind) (i64, i64, i64) i64
     return 0
   0
 
+# Keep and remembered Old vectors stay fixed from the mutator stop until
+# parallel mark has drained. Entries already name live containers. Scan
+# their children without trying to mark the containers themselves.
+fn __gc_trace_roots(mb, items, n) (i64, i64, i64) i64
+  i = 0
+  while i < n
+    entry = WGcEntryView.at(items + (i << 4))
+    __gc_trace_children(mb, entry$ptr ## i64, entry$kind ## i64)
+    i += 1
+  0
+
+fn __gc_seed_roots(st_addr, mb, items, n) (i64, i64, i64, i64) i64
+  st = WGcStateView.at(st_addr)
+  # Leave the tail for this thread. Avoid queue traffic on small heaps.
+  if st$worker_count != 0 && n >= 8192
+    while n > 2048
+      pthread_mutex_lock(st_addr + 256)
+      c = __gc_alloc_gray_chunk_locked(st_addr)
+      if c != 0
+        cv = WGcGrayChunkView.at(c)
+        # A regular gray buffer never publishes an empty chunk. Count
+        # zero denotes a borrowed range of WGcEntryView records.
+        cv$count = 0
+        ptr_store_u64(c, 16, items ## u64)
+        ptr_store_u64(c, 24, 2048 ## u64)
+        cv$next_ptr = st$gray_head
+        st$gray_head = c ## u64
+        pthread_cond_signal(st_addr + 320)
+      pthread_mutex_unlock(st_addr + 256)
+      break if c == 0
+      items += 2048 << 4
+      n -= 2048
+  __gc_trace_roots(mb, items, n)
+
 fn __gc_drain_gray_work(st_addr) (i64) i64
   mb = stack_alloc(1040)
   mv = WGcMarkBufView.at(mb)
@@ -1032,11 +1066,14 @@ fn __gc_drain_gray_work(st_addr) (i64) i64
       break
 
     n = WGcGrayChunkView.at(chunk)$count ## i64
-    i = 0
-    while i < n
-      off = 16 + (i << 4)
-      __gc_trace_children(mb, ptr_load_u64(chunk, off) ## i64, ptr_load_u64(chunk, off + 8) ## i64)
-      i += 1
+    if n == 0
+      __gc_trace_roots(mb, ptr_load_u64(chunk, 16) ## i64, ptr_load_u64(chunk, 24) ## i64)
+    else
+      i = 0
+      while i < n
+        off = 16 + (i << 4)
+        __gc_trace_children(mb, ptr_load_u64(chunk, off) ## i64, ptr_load_u64(chunk, off + 8) ## i64)
+        i += 1
     __gc_mark_buf_flush(mb)
 
     pthread_mutex_lock(st_addr + 256)
@@ -1859,25 +1896,13 @@ fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr, promote_keep) (
   ccall_nobox("w_rt_gc_scan_os_thread_roots", v_root, root_mb)
 
   # 2d. Mutable Keep roots.
-  kr_items = st$keep_root_items ## i64
-  kr_cnt = st$keep_root_count ## i64
-  i = 0
-  while i < kr_cnt
-    kev = WGcEntryView.at(kr_items + (i << 4))
-    __gc_trace_children(root_mb, kev$ptr ## i64, kev$kind ## i64)
-    i += 1
+  __gc_seed_roots(st_addr, root_mb, st$keep_root_items ## i64, st$keep_root_count ## i64)
 
   # 2e. Minor GC: remembered Old->Young containers + dirty Old Hashes.
   d_hashes = st$dirty_hashes ## i64
   d_cnt = st$dirty_count ## i64
   if st$mark_minor != 0
-    om_items = st$old_mut_items ## i64
-    om_cnt = st$old_mut_count ## i64
-    i = 0
-    while i < om_cnt
-      oev = WGcEntryView.at(om_items + (i << 4))
-      __gc_trace_children(root_mb, oev$ptr ## i64, oev$kind ## i64)
-      i += 1
+    __gc_seed_roots(st_addr, root_mb, st$old_mut_items ## i64, st$old_mut_count ## i64)
     i = 0
     while i < d_cnt
       dh = ptr_load_u64(d_hashes, i << 3) ## i64

@@ -99,6 +99,12 @@ import core
   rw [e] at q
   linarith [zero_le.nat (k * (b - a))]
 
++ mul_right_cancel_pos.nat (x y z : ℕ) (pos : 0 < z) (eq : x*z = y*z) : x = y
+  by_contra h
+  obtain lt | gt := lt_or_gt_of_ne.nat x y h
+  · linarith [mul_le_mul_left.nat z (x+1) y (by omega)]
+  · linarith [mul_le_mul_left.nat z (y+1) x (by omega)]
+
 -- The additive witness supplies the lower bound for truncated subtraction.
 + eq_sub_of_add_eq.nat (a b c : ℕ) (h : a+c = b) : a = b-c
   linarith [sub_add_cancel.nat b c (by linarith)]

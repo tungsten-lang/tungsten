@@ -1,0 +1,37 @@
+import nat
+import order
+
+-- Keep the recurrence independent of the factorial library.
+-> paths : ℕ → ℕ → ℕ
+  | 0, 0 => 1
+  | 0, k + 1 => 0
+  | n + 1, 0 => 1
+  | n + 1, k + 1 => paths n k + paths n (k + 1)
+
++ first_column (n : ℕ) : paths n 0 = 1 := by auto
++ outside (n : ℕ) : ∀ k, n < k → paths n k = 0 := by auto
++ diagonal (n : ℕ) : paths n n = 1 := by auto
++ second_column (n : ℕ) : paths n 1 = n := by auto
++ pairs (n : ℕ) : 2 * paths (n+1) 2 = (n+1) * n := by auto
+
+-> weight : ℕ → ℕ
+  | 0 => 2
+  | n + 1 => weight n * (n+2)
+
++ nonzero (n : ℕ) : 0 < weight n := by auto
++ growing (m n : ℕ) (h : m ≤ n) : weight m ≤ weight n := by auto
+
+-- Operation and law names are arbitrary. There is no commutativity law.
+class Transforms α :=
+  (unit : α)
+  (join : α → α → α)
+  (undo : α → α)
+  (chain : ∀ x y z : α, join (join x y) z = join x (join y z))
+  (start : ∀ x : α, join unit x = x)
+  (back : ∀ x : α, join (undo x) x = unit)
+
++ cancel [T : Transforms α] (a b c : α) (h : T.join a b = T.join a c) : b = c := by auto
++ cancel_right [T : Transforms α] (a b c : α) (h : T.join b a = T.join c a) : b = c := by auto
++ right_inverse [T : Transforms α] (a : α) : T.join a (T.undo a) = T.unit := by auto
++ twice [T : Transforms α] (a : α) : T.undo (T.undo a) = a := by auto
++ right_unit [T : Transforms α] (a : α) : T.join a T.unit = a := by auto

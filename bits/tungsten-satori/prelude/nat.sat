@@ -2,6 +2,25 @@
 
 + add_one_add.nat (m n : ℕ) : m + 1 + n = m + n + 1 := by ring
 
++ add_sub_cancel.nat (m n : ℕ) : m + n - n = m := by omega
++ add_sub_cancel_left.nat (m n : ℕ) : m + n - m = n := by omega
++ sub_sub_cancel.nat (m n : ℕ) (le : n ≤ m) : m - (m - n) = n := by omega
+
+-- A local step suffices to compare any two terms of a natural sequence.
++ nat.monotone_of_step (f : ℕ → ℕ) (step : ∀ i, f i ≤ f (i+1)) (m n : ℕ)
+    (le : m ≤ n) : f m ≤ f n
+  induction n with n ih
+  · have e : m = 0 := by omega
+    rw [e]
+    omega
+  · rw [succ_eq_add_one.nat] at le
+    rw [succ_eq_add_one.nat]
+    by_cases h : m ≤ n
+    · exact le_trans.nat (f m) (f n) (f (n+1)) (ih h) (step n)
+    · have e : m = n+1 := by omega
+      rw [e]
+      omega
+
 theorem nat.induct (P : ℕ → Prop) : P 0 → (∀ n, P n → P (n + 1)) → ∀ n, P n
   intro h0 hs
   have h : ∀ n, P n → P (succ n)

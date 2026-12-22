@@ -44,6 +44,8 @@ use semidefinite
 use square_certificate
 use residue_search
 use auto_composition
+use sequence_models
+use algebra_laws
 use structural_induction
 use tail_search
 use tactics

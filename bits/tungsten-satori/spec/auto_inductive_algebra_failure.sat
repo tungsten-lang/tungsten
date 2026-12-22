@@ -1,0 +1,14 @@
+import auto_inductive_algebra
+
++ on_edge (n : ℕ) : ∀ k, n ≤ k → paths n k = 0 := by auto
++ wrong_count (n : ℕ) : paths n 2 = n * (n-1) := by auto
++ no_bound (n k : ℕ) : 0 < paths n k := by auto
+-- Both sides agree after scaling by n-n. That factor cannot be cancelled.
++ masked (n k : ℕ) (le : k ≤ n) : paths n k * (n-n) = n-n
+  have z : n-n = 0 := by omega
+  rw [z]
+  ring
++ cancel_zero (n k : ℕ) (le : k ≤ n) : paths n (n-k) = paths n 0 := by auto
++ decreasing (m n : ℕ) (h : m ≤ n) : weight n ≤ weight m := by auto
++ commute [T : Transforms α] (a b : α) : T.join a b = T.join b a := by auto
++ other [T : Transforms α] (U : Transforms α) (a : α) : U.join a T.unit = a := by auto

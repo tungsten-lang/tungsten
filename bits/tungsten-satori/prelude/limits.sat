@@ -51,3 +51,12 @@ import real
   have hk : k ≤ n := by omega
   rw [same n hk]
   exact near (f n) (by omega [later n hk])
+
+-- A single positive separation on the whole tail rules out a limit.
++ tends_to.not_of_separated (a : ℕ → ℝ) (A e : ℝ) (k : ℕ)
+    (pos : 0 < e) (far : ∀ n, k ≤ n → e ≤ |a n - A|) : ¬ tends_to a A
+  intro ha
+  unfold tends_to at ha
+  obtain ⟨i, near⟩ := ha e pos
+  have close := near (i+k) (by omega)
+  linarith [far (i+k) (by omega)]

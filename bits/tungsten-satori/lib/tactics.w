@@ -13432,6 +13432,11 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     absurd = @k.not_elim(denial, @k.assume(body))
     @k.not_intro(target, @k.choose(w, @k.assume(target), absurd))
 
+  -> fail_with_model(goal, assignment)
+    if assignment != nil
+      values = goal.fixes.map -> (e) e[0] + " = " + tm_show(assignment[e[1].vkey])
+      fail("auto failed\n  checked counterexample: " + values.join(", "))
+
   -> tac_auto(g, depth, hints, budget, seen, diagnostic = false, root = false)
     if depth <= 0
       fail("auto: depth exhausted")
@@ -13439,12 +13444,24 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     if th != nil
       return close(g, th)
     target = g.goal.concl
+    if seen.empty?() && binop_opcode(target) == OP_EQ && !numeric_type?(type_of(target.b)) &&
+        g.goal.hyps.size + hints.size <= 12 && auto_small_term?(target, [128])
+      g.goal.hyps.each -> (h)
+        valid = h[1]
+        if valid.tag == :app && valid.a.tag == :const && valid.a.name.ends_with?(".Valid")
+          th = AlgebraLaws.new(self).solve(g.goal, valid, hints)
+          if th != nil
+            return close(g, fit(g, th))
     if seen.empty?() && (target.search_ops & TERM_FINITE_SUM) == 0 && (dest_unop_op(target, OP_ALL) != nil ||
-        (binop_opcode(target) == OP_EQ && !numeric_type?(type_of(target.b))))
+        (binop_opcode(target) == OP_EQ && !numeric_type?(type_of(target.b))) ||
+        (cmp_rel?(target) && type_of(target.b) == TY_NAT_SINGLETON))
       # Preserve a quantified accumulator in the induction hypothesis.
-      th = StructuralInduction.new(self).prove(g.goal, hints)
+      induction = StructuralInduction.new(self)
+      th = induction.prove(g.goal, hints)
       if th != nil
-        return close(g, th)
+        return close(g, fit(g, th))
+      if root && hints.empty?()
+        fail_with_model(g.goal, induction.counterexample(g.goal))
     if seen.empty?() && (target.search_ops & TERM_FINITE_SUM) != 0 && spine_head(target).op == OP_NONE
       th = auto_sum_induction(g.goal, hints)
       if th != nil
@@ -13453,6 +13470,13 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       th = TailSearch.new(self).limit(g.goal, hints)
       if th != nil
         return close(g, fit(g, th))
+    if root && hints.empty?()
+      limit = dest_binop(target, "tends_to") != nil && (target.a.b.tag == :var ||
+        (dest_unop(target.a.b, "partial_sum") != nil && target.a.b.b.tag == :var))
+      sums = binop_opcode(target) == OP_EQ && dest_binop(target.a.b, "sum_below") != nil &&
+        dest_binop(target.b, "sum_below") != nil && numeric_type?(type_of(target.b))
+      if limit || sums
+        fail_with_model(g.goal, SequenceModels.new(self).counterexample(g.goal, limit))
     if seen.empty?() && !@session.auto_rules.empty?() && target.tag == :app && !g.goal.hyps.empty?()
       th = auto_limit_order(g.goal, hints)
       if th != nil
@@ -13823,7 +13847,8 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       if proof != nil
         return close(g, fit(g, proof))
       # Keep finite sum congruence and its established dependencies first.
-      if sides != nil && (numeric_type?(type_of(target.b)) || (target.search_ops & TERM_FINITE_SUM) != 0)
+      if sides != nil && ((numeric_type?(type_of(target.b)) && type_of(target.b) != TY_NAT_SINGLETON) ||
+          (target.search_ops & TERM_FINITE_SUM) != 0)
         proof = StructuralInduction.new(self).prove(g.goal, hints)
         if proof != nil
           return close(g, proof)

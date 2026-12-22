@@ -12,7 +12,7 @@ SATC_LIB_FILES = [
   "predicate_logic.w", "relation_paths.w", "counted_paths.w", "ranking_run.w",
   "normalization_search.w", "descent_search.w", "ranking_search.w", "satbridge.w",
   "transfer.w", "polynomial.w", "polynomial_sign.w", "semidefinite.w", "square_certificate.w", "residue_search.w", "auto_composition.w", "tactics.w", "pattern.w",
-  "structural_induction.w", "tail_search.w", "incremental.w", "session.w", "satori.w", "find.w"
+  "sequence_models.w", "algebra_laws.w", "structural_induction.w", "tail_search.w", "incremental.w", "session.w", "satori.w", "find.w"
 ]
 
 -> satori_cache_dir
@@ -879,7 +879,7 @@ SATC_LIB_FILES = [
       @unknown_symbols[term.h].each -> (id, _) @premise_retry[id] = true
     nil
 
-  -> selected_premises(goal, directed = false)
+  -> selected_premises(goal, directed = false, limit = 8)
     keys = []
     premise_symbols(goal.concl, keys, [96])
     if keys.size == 0 || (@fresh_symbols != nil && keys.all?(-> (key) @fresh_symbols.has_key?(key)))
@@ -949,7 +949,7 @@ SATC_LIB_FILES = [
             scores[name] = scores[name] + weight
     # Prefer shared rare symbols. Use the name only to break equal scores deterministically.
     candidates = []
-    while candidates.size < 8 && scores.size > 0
+    while candidates.size < limit && scores.size > 0
       best = nil
       high = 0
       scores.each -> (name, score)

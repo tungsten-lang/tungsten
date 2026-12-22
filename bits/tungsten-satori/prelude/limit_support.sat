@@ -38,6 +38,16 @@ import limit_order
     unfold partial_sum
     exact sum_below.support.real f m n le off
 
+-- Once the sum has stabilized, its distance from a proposed limit is fixed.
++ partial_sum.not_of_separated (f : ℕ → ℝ) (A e : ℝ) (m : ℕ) (pos : 0 < e)
+    (off : ∀ i, m ≤ i → f i = 0) (gap : e ≤ |sum_below m f - A|) :
+    ¬ tends_to (partial_sum f) A
+  apply tends_to.not_of_separated (partial_sum f) A e m pos
+  intro n le
+  unfold partial_sum
+  rw [sum_below.support.real f m n le off]
+  exact gap
+
 -- Reverse a finite interval. Natural subtraction is exact on its support.
 @[auto] + sum_below.reverse.real (f : ℕ → ℝ) (n : ℕ) :
     (∑ i < n, f (n-1-i)) = sum_below n f

@@ -2016,6 +2016,16 @@ and `calc` retain their existing proof blocks.
   assignment must establish the entire premise symbolically. When testing
   a proposed quotient condition, `auto` also tries nonzero denominators
   and can verify the resulting universal comparisons by sums of squares.
+* For small unconditional recurrence claims, `auto` tries zero and the unit
+  vectors after induction fails. For equalities of finite sums it can try
+  the sequence `1, 0, 0, …`. For sequence limits it can try `0, 1, 1, …`.
+  It reports a checked counterexample only after refuting the goal
+  and proving every premise under the same
+  assignment. A tail condition must hold at an arbitrary index. A failed
+  limit uses `tends_to.not_of_separated` to prove a positive gap on the
+  whole tail. For a finitely supported series, `partial_sum.not_of_separated`
+  checks the gap once the partial sums have stabilized.
+  See the [sum and limit examples](spec/limit_support_failure.sat).
 * `auto [formula]` can rewrite small arithmetic goals and their hypotheses
   with the supplied formula before checking the result. Conditional formulas
   require their guards; local formulas and their dependencies are preserved.
@@ -2106,6 +2116,19 @@ preimages from surjectivity hypotheses. For recursive equations it tries
 induction on up to two natural or list arguments selected from the defining
 patterns. A quantified accumulator stays general through the induction step.
 See the [reconstruction examples](spec/auto_reconstruction.sat).
+
+For recurrences such as Pascal's rule, `auto` can split a second natural
+index into zero and successor, use previously proved boundary values, and
+discharge index bounds with `omega`. It can also use a guarded product
+identity, proving positivity before cancelling any common factor.
+`nat.monotone_of_step` reduces monotonicity to a single successor step.
+
+For a bundled structure with a validity hypothesis, `auto` projects its
+equational laws and instantiates them at operands in the goal and local
+equalities. Congruence closure combines the resulting equations. For
+example, associativity, a left unit and a left inverse suffice for both
+cancellation directions. The [recurrence and algebra examples](spec/auto_inductive_algebra.sat)
+use a custom structure with operations named `join` and `undo`.
 
 For ℕ and ℤ, `auto` uses the exact bounds for division by a positive `k`.
 The lower endpoint is included and the upper endpoint is excluded. For example,

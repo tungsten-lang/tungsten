@@ -271,7 +271,10 @@ sso5_sym_text_cache = {}
       part_fresh = false
     else
       part_type = infer_type(part[1], ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
+      outer_interp = ctx[:interpolation]
+      ctx[:interpolation] = node
       expr_tv = lower_expression(ctx, part[1])
+      ctx[:interpolation] = outer_interp
       if part_type == :string
         part_reg = ensure_i64_value(wfn, expr_tv)
         part_fresh = false

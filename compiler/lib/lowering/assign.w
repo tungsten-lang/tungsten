@@ -425,6 +425,11 @@
   if ctx[:class_name] != nil
     return lower_implicit_self_bare_method(ctx, name)
 
+  # A complete interpolation such as \[10-to-3] can still contain an
+  # unresolved name. Diagnose it after normal variable and method lookup.
+  if ctx[:interpolation] != nil
+    raise compile_error_for_node(:E_LOWER_INTERPOLATION_NAME, "Undefined variable or method '[name]' in string interpolation", ctx[:source_path], ctx[:interpolation])
+
   # Undefined variable — treat as nil
   typed_value(:i64, w_nil.to_s())
 

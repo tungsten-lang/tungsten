@@ -1361,7 +1361,7 @@
     Tungsten:AST:HashLiteral.new(entries)
 
   -> parse_string_interp
-    raw_parts = advance_value()
+    raw_parts = current_value()
     parts = []
     i = 0
     while i < raw_parts.size()
@@ -1376,8 +1376,14 @@
         expr_parser.inherit_names(@bound_names)
         expr_parser.skip_newlines()
         expr_ast = expr_parser.parse_expression()
+        # Keep the outer string current so the error points into the source file.
+        expr_parser.skip_spaces()
+        expr_parser.skip_newlines()
+        if !expr_parser.at_type?(TOK_EOF)
+          raise compile_error_at(:E_PARSE_UNEXPECTED_TOKEN, "Expected one expression in string interpolation, got trailing [expr_parser.current_desc()] in \[[expr_source]]")
         parts.push([:expr, expr_ast])
       i += 1
+    advance()
     Tungsten:AST:StringInterp.new(parts)
 
   -> parse_int_value(str)

@@ -33,20 +33,20 @@ module Tungsten
       new(str).parse.set_parents!
     end
 
-    # A string-interpolation fragment parses as ONE expression; trailing
-    # text is ignored. Mirrors the compiled parser's parse_string_interp,
-    # which reads a single parse_expression from the fragment source, so
-    # literal-bracket text like "[generator, exponent]" degrades the same
-    # way in both engines instead of erroring at statement level.
+    # An interpolation contains exactly one expression, just like the self-hosted parser.
     def self.parse_expression_fragment(str, scopes = [])
       new(str).parse_fragment_expression(scopes)
     end
 
     def parse_fragment_expression(scopes = [])
+      @expression_fragment = true
       @scopes = scopes + @scopes
       skip_indent
       next_token
-      parse_expression.set_parents!
+      expression = parse_expression
+      skip_whitespace
+      error("Expected one expression in string interpolation, got trailing #{@token}") unless @token.type == :EOF
+      expression.set_parents!
     end
 
     def initialize(str)
@@ -3726,6 +3726,12 @@ module Tungsten
 
     def parse_quantity_token
       num_str, unit_str, num_type = @token.value
+      # The Ruby lexers also accept arbitrary count names. In interpolation
+      # an unregistered word after a number is trailing text, as in native code.
+      if @expression_fragment && unit_str.match?(/\A[[:alpha:]]+\z/) &&
+          !Units.resolve_unit(unit_str) && !Units.known?(unit_str)
+        error("Expected one expression in string interpolation, got trailing #{unit_str}")
+      end
       number = case num_type
                when :FLOAT   then Float.new(num_str)
                when :DECIMAL then Decimal.new(num_str)

@@ -621,7 +621,9 @@ ASCII-only double-quoted string receives the same optimized representation.
 
 ### 2.8.4 String interpolation
 
-Double-quoted string interpolation uses square brackets: **`[]`**.
+In a double-quoted string, a nonempty interpolation in square brackets must contain
+one complete expression. Extra tokens after the expression are a syntax error.
+Escape the opening bracket with `\[` for literal text such as `"\[2-to-1 file]"`.
 
     name = "Tungsten"
     puts "Hello [name]"

@@ -547,6 +547,14 @@ their declared parameter types.
 **Fix:** Rename one definition, or give the overloads distinct typed
 signatures (`-> f(a) (i64) i64` and `-> f(a) (f64) f64`).
 
+## E_LOWER_INTERPOLATION_NAME
+
+A name in a string interpolation could not be resolved. For example,
+`"[10-to-3]"` subtracts the value of `to` and then subtracts three.
+
+Define the missing variable or method. For literal bracketed text, escape
+the opening bracket as in `"\[10-to-3]"`.
+
 ## E_LOWER_RESERVED_INTRINSIC
 
 User code called a compiler-internal intrinsic (`__compiler_overload_is_a`,

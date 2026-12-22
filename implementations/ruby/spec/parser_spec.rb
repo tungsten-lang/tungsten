@@ -30,6 +30,15 @@ module Tungsten::AST
       end
     end
 
+    it "requires a complete expression in each string interpolation" do
+      ["2 foo", "2-to-1 file", "2, 3", "2; 3"].each do |fragment|
+        expect { described_class.parse(%Q{"before [#{fragment}] after"}) }
+          .to raise_error(Tungsten::Error, /one expression in string interpolation/)
+      end
+      expect { described_class.parse('"[2 + 3 ][[4,5][1]][2 km][10-to-3]"') }.not_to raise_error
+      expect { described_class.parse('"\[2-to-1 file\]"') }.not_to raise_error
+    end
+
     it_parses "nil",   Nil.new
 
     it_parses "true",  true.boolean

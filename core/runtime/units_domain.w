@@ -2485,25 +2485,11 @@ fn __dom_gettimeofday_ms(tv_buf) (i64) i64
       ret i64 %tot
   IR
 
-fn __dom_call_ptr2(fp, a0, a1) (i64 i64 i64) i64
-  ll <<~IR
-    ; tungsten:alwaysinline
-    entry:
-      %f = inttoptr i64 %fp to ptr
-      %p0 = inttoptr i64 %a0 to ptr
-      %p1 = inttoptr i64 %a1 to ptr
-      %r = call ptr %f(ptr %p0, ptr %p1)
-      %ri = ptrtoint ptr %r to i64
-      ret i64 %ri
-  IR
-
 fn __dom_localtime_ymd(tm_buf, time_slot) (i64 i64) i64
   tv = stack_alloc(32)
   ms = __dom_gettimeofday_ms(tv)
   raw_store_u64(time_slot, 0, raw_load_i64(tv, 0))
-  fn_ptr = dlsym(-2, __units_as_str(wvalue_bits("localtime_r")))
-  if fn_ptr != 0
-    __dom_call_ptr2(fn_ptr, time_slot, tm_buf)
+  ccall_nobox("localtime_r", time_slot, tm_buf)
   0
 
 # ---- 3. Tag Predicates & BigInt Mark-Shared Helper ----

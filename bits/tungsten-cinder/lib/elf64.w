@@ -41,6 +41,8 @@ ELF_R_AARCH64_ADD_ABS_LO12_NC     = 277
 ELF_R_AARCH64_CALL26              = 283
 ELF_R_AARCH64_ADR_GOT_PAGE        = 311
 ELF_R_AARCH64_LD64_GOT_LO12_NC    = 312
+ELF_R_AARCH64_TLSLE_HI12          = 549
+ELF_R_AARCH64_TLSLE_LO12          = 551
 
 -> elf_align_up(val, pow2)
   (val + (pow2 - 1)) & (0 - pow2)
@@ -122,8 +124,8 @@ ELF_R_AARCH64_LD64_GOT_LO12_NC    = 312
 
   -> add_text_reloc(off, sym, kind, addend = 0)
     ensure_sym(sym)
-    # Any symbol referenced by R_X86_64_TPOFF32 must have STT_TLS type if undefined/external!
-    if kind == CREL_X64_TPOFF32
+    # Undefined TLS symbols also require STT_TLS on the referencing side.
+    if (@machine == ELF_EM_X86_64 && kind == CREL_X64_TPOFF32) || (@machine == ELF_EM_AARCH64 && (kind == CREL_A64_TLSLE_HI12 || kind == CREL_A64_TLSLE_LO12))
       idx = @sym_map[sym]
       @sym_type[idx] = ESTT_TLS if @sym_type[idx] == ESTT_NOTYPE
     @text_rel_off.push(off)
@@ -154,6 +156,8 @@ ELF_R_AARCH64_LD64_GOT_LO12_NC    = 312
     return ELF_R_AARCH64_ADD_ABS_LO12_NC  if kind == CREL_A64_PAGEOFF12
     return ELF_R_AARCH64_ADR_GOT_PAGE     if kind == CREL_A64_GOT_PAGE21
     return ELF_R_AARCH64_LD64_GOT_LO12_NC if kind == CREL_A64_GOT_PAGEOFF12
+    return ELF_R_AARCH64_TLSLE_HI12       if kind == CREL_A64_TLSLE_HI12
+    return ELF_R_AARCH64_TLSLE_LO12       if kind == CREL_A64_TLSLE_LO12
     ELF_R_AARCH64_ABS64
 
   -> emit_shdr(out, sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info, sh_addralign, sh_entsize)
@@ -450,8 +454,6 @@ ELF_R_AARCH64_LDST16_LO12  = 284
 ELF_R_AARCH64_LDST32_LO12  = 285
 ELF_R_AARCH64_LDST64_LO12  = 286
 ELF_R_AARCH64_LDST128_LO12 = 299
-ELF_R_AARCH64_TLSLE_HI12   = 549
-ELF_R_AARCH64_TLSLE_LO12   = 551
 ELF_R_AARCH64_GLOB_DAT     = 1025
 ELF_R_AARCH64_JUMP_SLOT    = 1026
 ELF_R_AARCH64_RELATIVE     = 1027

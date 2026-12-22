@@ -764,6 +764,7 @@ use ./par
     sn = @mod_info.sym_list[sym_id]
     sk = @mod_info.sym_kind[sym_id]
     if sk == LLSYM_TLS
+      return @a.addr_tls_elf(rd, sn, addend) if !@is_macho
       # Apple ARM64 TLV ABI (`_tlv_get_addr` / `_tlv_bootstrap`) preserves x1..x15 and q0..q31;
       # only x0, x16, x17, lr, nzcv are clobbered — preserve x0 in R_X12 (zero stack ops!).
       if rd == R_X0
@@ -2175,8 +2176,11 @@ use ./par
 
     if @fn_ir.uses_ic
       ic_nm = @fn_ir.ic_sym_id >= 0 ? @mod_info.sym_list[@fn_ir.ic_sym_id] : ".ic"
-      a.addr_tls_macos(ic_nm, 0)
-      a.mov_r(R_X28, R_X0)
+      if @is_macho
+        a.addr_tls_macos(ic_nm, 0)
+        a.mov_r(R_X28, R_X0)
+      else
+        a.addr_tls_elf(R_X28, ic_nm)
     nil
 
   # A pair has a signed scaled offset. The save area is always near

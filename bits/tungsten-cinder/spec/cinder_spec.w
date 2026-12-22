@@ -2219,7 +2219,11 @@ describe "Cinder self-hosted Mach-O 64 & ELF64 direct executable linker" ->
     expect(a64_ar_bb.write_file(a64_ar_p)).to eq(true)
 
     a64_lnk = Elf64ExecLinker.new(ELF_EM_AARCH64)
-    expect(a64_lnk.add_obj_buf("main_a64.o", cinder_compile_ll_a64(elf_main_ll, false).build_bytes())).to eq(true)
+    a64_obj = cinder_compile_ll_a64(elf_main_ll, false)
+    expect(cinder_spec_has_insn?(a64_obj.text, 0xD53BD040, 0xFFFFFFE0)).to eq(true)
+    expect(a64_obj.text_rel_kind.include?(CREL_A64_TLSLE_HI12)).to eq(true)
+    expect(a64_obj.text_rel_kind.include?(CREL_A64_TLSLE_LO12)).to eq(true)
+    expect(a64_lnk.add_obj_buf("main_a64.o", a64_obj.build_bytes())).to eq(true)
     expect(a64_lnk.apply_link_options(nil, "-lz " + cinder_shq(a64_ar_p))).to eq(true)
     a64_pie = a64_lnk.link_to_buf()
     cinder_spec_verify_elf64_pie(a64_pie, 183, "/lib/ld-linux-aarch64.so.1", 1026, 1027, 1025)

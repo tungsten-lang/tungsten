@@ -55,6 +55,8 @@ CREL_A64_GOT_PAGE21     = 4
 CREL_A64_GOT_PAGEOFF12  = 5
 CREL_A64_TLVP_PAGE21    = 6
 CREL_A64_TLVP_PAGEOFF12 = 7
+CREL_A64_TLSLE_HI12     = 8
+CREL_A64_TLSLE_LO12     = 9
 
 # A logical immediate repeats a rotated run of ones. Halve the element
 # while the two halves agree, then find the unique zero-to-one edge in
@@ -205,6 +207,16 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
     add_reloc(sym, CREL_A64_GOT_PAGEOFF12, 0)
     emit(0xF9400000 | (rd << 5) | rd)
     add_sp_imm(rd, rd, addend) if addend != 0
+    nil
+
+  # ELF local-exec TLS for code linked into the main executable. The
+  # linker supplies the offset from the thread pointer, including the TCB.
+  -> addr_tls_elf(rd, sym, addend = 0)
+    emit(0xD53BD040 | rd)  # mrs Xd, TPIDR_EL0
+    add_reloc(sym, CREL_A64_TLSLE_HI12, addend)
+    emit(0x91400000 | (rd << 5) | rd)  # add Xd, Xd, :tprel_hi12:sym
+    add_reloc(sym, CREL_A64_TLSLE_LO12, addend)
+    emit(0x91000000 | (rd << 5) | rd)  # add Xd, Xd, :tprel_lo12_nc:sym
     nil
 
   # Materialize macOS TLV descriptor address (`sym@TLVPPAGE` + `sym@TLVPPAGEOFF`) into `x0`,

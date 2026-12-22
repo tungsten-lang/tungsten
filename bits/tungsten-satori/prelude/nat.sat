@@ -5,6 +5,10 @@
 + add_sub_cancel.nat (m n : ℕ) : m + n - n = m := by omega
 + add_sub_cancel_left.nat (m n : ℕ) : m + n - m = n := by omega
 + sub_sub_cancel.nat (m n : ℕ) (le : n ≤ m) : m - (m - n) = n := by omega
++ sub_zero.nat (n : ℕ) : n - 0 = n := by omega
++ sub_succ_right.nat (n j : ℕ) : n - (j+1) = n-1-j := by omega
++ add_sub_add_right.nat (m n k : ℕ) : m + k - (n + k) = m - n := by omega
++ sub_step.nat (n j : ℕ) (h : j+1 ≤ n) : n-j = n-(j+1)+1 := by omega
 
 -- A local step suffices to compare any two terms of a natural sequence.
 + nat.monotone_of_step (f : ℕ → ℕ) (step : ∀ i, f i ≤ f (i+1)) (m n : ℕ)

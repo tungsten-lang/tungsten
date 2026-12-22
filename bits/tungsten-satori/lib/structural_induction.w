@@ -68,7 +68,7 @@
           @products.push(th)
         known = symbols.all?(-> (name) @heads.has_key?(name))
         if !guards.empty?() && cmp_rel?(guards[0])
-          if known || (product && (goal.concl.search_ops & TERM_NAT_SUB) != 0)
+          if known || (product && ((goal.concl.search_ops & TERM_NAT_SUB) != 0 || paired_products?(goal.concl)))
             @guarded.push(th)
         elsif known && guards.empty?() && (product || complementary?(c.a.b, c.b))
           @formulas.push(make_rule(@d, th, "recurrence formula"))
@@ -78,6 +78,9 @@
       rule = make_rule(@d, th, "boundary")
       if rule.conds.size <= 1 && (rule.rhs.tag == :lit || (rule.rhs.tag == :var && tm_free_in?(rule.rhs, rule.lhs)))
         @rules.push(rule)
+
+  -> paired_products?(t)
+    binop_opcode(t) == OP_EQ && binop_opcode(t.a.b) == OP_MUL && binop_opcode(t.b) == OP_MUL
 
   # A shift can leave complementary indices F(a+b, a) and F(a+b, b).
   # Orient this identity only from the first summand to the second.
@@ -128,7 +131,10 @@
         mul = fact.concl.a.b.a.a
         factor = extra.size == 1 ? extra[0] : mk_apps(mul, extra)
         step = @k.spec(factor, @k.spec(goal.concl.b, @k.spec(goal.concl.a.b, law)))
-        scaled = @prover.auto_arithmetic_proof(goal.with_concl(step.concl.b.a.b), facts, attempts)
+        target = goal.with_concl(step.concl.b.a.b)
+        scaled = @prover.auto_arithmetic_proof(target, facts, attempts)
+        if scaled == nil && paired_products?(goal.concl)
+          scaled = @prover.auto_polynomial_equation(target, @k.dest_eq(target.concl), facts)
         if scaled == nil
           next
         sub = goal.with_concl(step.concl.a.b)
@@ -142,17 +148,56 @@
         0
     nil
 
+  -> recursive_terms(t)
+    terms = []
+    @prover.auto_collect_terms(t, terms)
+    # Products and partially applied functions are poor triggers. They
+    # can consume the match budget before reaching both adjacent calls.
+    terms.select -> (term)
+      head = spine_head(term)
+      term.tag == :app && type_of(term) == TY_NAT_SINGLETON && head.tag == :const && @heads.has_key?(head.name)
+
   # Match a subterm of a guarded identity and discharge the actual
   # index condition before simplifying offsets in its conclusion.
   -> guarded_identity(goal, hints)
     if @guarded.empty?() || binop_opcode(goal.concl) != OP_EQ
       return nil
-    terms = []
-    @prover.auto_collect_terms(goal.concl, terms)
+    terms = recursive_terms(goal.concl)
+    instances = @prover.auto_hint_instances(goal, @guarded, terms)
+    direct = guarded_product(goal, hints, terms, instances)
+    if direct != nil || !paired_products?(goal.concl)
+      return direct
+    # A common offset preserves the order of two indices. One case split
+    # can unlock both product formulas; on the other side both values may
+    # reduce to a known boundary. Each resulting guard is checked afresh.
+    instances.each -> (th)
+      if binop_opcode(th.concl) != OP_IMP
+        next
+      guard = th.concl.a.b
+      if binop_opcode(guard) != OP_LE || guard.a.b.tag != :var || guard.b.tag != :var ||
+          guard.b.ty != TY_NAT_SINGLETON || index_bound(guard, @prover.hyp_thms(goal) + hints) != nil
+        next
+      begin
+        outside = @k.assume(@k.neg_tm(guard))
+        simp = Simp.new(@d, @rules)
+        simp.step_limit = 256
+        simp.discharger = -> (c) index_bound(c, [outside])
+        conv = simp.simp_conv(goal.concl)
+        if tm_eq(goal.concl, conv.concl.b)
+          return nil
+        no = @k.eq_mp(@k.sym(conv), @prover.auto_relation_result(conv.concl.b, [2]))
+        yes = guarded_product(goal, hints + [@k.assume(guard)], terms, instances)
+        if yes == nil
+          return nil
+        return @k.disj_cases(@k.excluded_middle(guard), yes, no)
+      rescue unsupported
+        return nil
+    nil
+
+  -> guarded_product(goal, hints, terms, instances)
     simp = Simp.new(@d, @elementary)
     simp.step_limit = 256
     simp.discharger = -> (c) @prover.try_arith_discharge(goal, c)
-    instances = @prover.auto_hint_instances(goal, @guarded, terms)
     facts = []
     instances.each -> (th)
       begin
@@ -175,7 +220,8 @@
     if direct != nil
       return direct
     related = @prover.auto_hint_instances(goal, @products, terms).select -> (th)
-      binop_opcode(th.concl) == OP_EQ && @prover.auto_small_term?(th.concl, [128])
+      binop_opcode(th.concl) == OP_EQ && binop_opcode(th.concl.a.b) == OP_MUL &&
+        @prover.auto_small_term?(th.concl, [128]) && tm_contains?(goal.concl, th.concl.a.b.a.b)
     cancel_product(goal, facts + related)
 
   -> positive(t, facts, depth)
@@ -224,6 +270,95 @@
     rescue mismatch
       nil
 
+  -> index_bound(t, facts)
+    known = facts.find(-> (th) tm_eq(th.concl, t))
+    if known != nil
+      return known
+    begin
+      @prover.omega_proof(Goal.new([], [], t), facts)
+    rescue unavailable
+      nil
+
+  # A successor can expose two calls F n j and F n (j+1). Normalize
+  # both instances and the goal in the same context. Polynomial reduction
+  # finds the multipliers and replays their linear combination in the kernel.
+  -> weighted_branch(goal, instances, bounds, split, inside = nil)
+    rules = @rules + []
+    equations = []
+    if split != nil
+      j = split.a.b.a.b
+      n = split.b
+      step = @prover.auto_loaded_rule("sub_step.nat")
+      if inside != nil && step != nil
+        offset = @k.mp(@k.spec(j, @k.spec(n, step)), inside)
+        rules.push(make_rule(@d, offset, "successor gap"))
+        cancel = @prover.auto_loaded_rule("sub_add_cancel.nat")
+        if cancel != nil
+          equations.push(@k.mp(@k.spec(split.a.b, @k.spec(n, cancel)), inside))
+      else
+        edge = index_bound(@k.eq_tm(j, n), bounds)
+        if edge != nil
+          equations.push(edge)
+    simp = Simp.new(@d, rules)
+    simp.step_limit = 1024
+    simp.discharger = -> (c) index_bound(c, bounds)
+    instances.each -> (inst)
+      if binop_opcode(inst.concl) == OP_IMP
+        proof = index_bound(inst.concl.a.b, bounds)
+        if proof == nil
+          next
+        inst = @k.mp(inst, proof)
+      if binop_opcode(inst.concl) == OP_EQ
+        eq = @k.eq_mp(simp.simp_conv(inst.concl), inst)
+        if binop_opcode(eq.concl) == OP_EQ
+          @prover.auto_add_fact(equations, eq)
+    conv = simp.simp_conv(goal.concl)
+    t = conv.concl.b
+    if t.op == OP_TRUE
+      return @d.eqt_elim(conv)
+    if binop_opcode(t) != OP_EQ || !@prover.auto_small_term?(t, [256])
+      return nil
+    proof = @prover.auto_polynomial_equation(goal.with_concl(t), @k.dest_eq(t), equations)
+    if proof == nil
+      return nil
+    @k.eq_mp(@k.sym(conv), proof)
+
+  -> weighted(goal, facts)
+    t = goal.concl
+    if binop_opcode(t.a.b) != OP_MUL && binop_opcode(t.b) != OP_MUL
+      return nil
+    quantified = facts.select -> (th)
+      q = dest_unop_op(th.concl, OP_ALL)
+      q != nil && q.tag == :lam && q.ty == TY_NAT_SINGLETON && @prover.auto_small_term?(th.concl, [128]) &&
+        binop_opcode(premise_conclusion(th.concl)) == OP_EQ
+    if quantified.empty?()
+      return nil
+    terms = recursive_terms(t)
+    instances = @prover.auto_hint_instances(goal, quantified, terms).select -> (th)
+      @prover.auto_small_term?(th.concl, [160])
+    if instances.empty?()
+      return nil
+    bounds = facts.select(-> (th) cmp_rel?(th.concl) && type_of(th.concl.b) == TY_NAT_SINGLETON)
+    instances.each -> (inst)
+      if binop_opcode(inst.concl) != OP_IMP
+        next
+      guard = inst.concl.a.b
+      if binop_opcode(guard) != OP_LE || binop_opcode(guard.a.b) != OP_ADD || !tm_eq(guard.a.b.b, mk_nat(1)) ||
+          type_of(guard.b) != TY_NAT_SINGLETON
+        next
+      inside = index_bound(guard, bounds)
+      if inside != nil
+        return weighted_branch(goal, instances, bounds + [inside], guard, inside)
+      inside = @k.assume(guard)
+      yes = weighted_branch(goal, instances, bounds + [inside], guard, inside)
+      if yes == nil
+        return nil
+      no = weighted_branch(goal, instances, bounds + [@k.assume(@k.neg_tm(guard))], guard)
+      if no == nil
+        return nil
+      return @k.disj_cases(@k.excluded_middle(guard), yes, no)
+    weighted_branch(goal, instances, bounds, nil)
+
   -> arithmetic_result(t, facts)
     bot = facts.find(-> (th) th.concl.op == OP_FALSE)
     if bot != nil
@@ -238,6 +373,8 @@
     proof = @prover.auto_arithmetic_proof(goal, facts, [1])
     if proof == nil && binop_opcode(t) == OP_EQ
       proof = @prover.auto_polynomial_equation(goal, @k.dest_eq(t), facts)
+      if proof == nil
+        proof = weighted(goal, facts)
     proof
 
   -> branch(goal, hints)
@@ -354,7 +491,7 @@
     if @arithmetic || @indices.any?(-> (v) v.ty == TY_NAT_SINGLETON)
       # Put (m + 1) + n in successor form to expose a recursive call.
       ["succ_eq_add_one.nat", "zero_add.nat", "add_zero.nat", "add_one_add.nat", "add_sub_cancel.nat",
-          "add_sub_cancel_left.nat", "sub_sub_cancel.nat"].each -> (name)
+          "add_sub_cancel_left.nat", "sub_sub_cancel.nat", "sub_zero.nat", "add_sub_add_right.nat"].each -> (name)
         th = @prover.auto_loaded_rule(name)
         if th != nil
           @elementary.push(make_rule(@d, th, name))

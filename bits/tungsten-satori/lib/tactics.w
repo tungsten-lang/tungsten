@@ -13463,6 +13463,10 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       if root && hints.empty?()
         fail_with_model(g.goal, induction.counterexample(g.goal))
     if seen.empty?() && (target.search_ops & TERM_FINITE_SUM) != 0 && spine_head(target).op == OP_NONE
+      if target.tag == :app && target.a.tag == :var && dest_binop(target.b, "sum_list") != nil
+        closed = FiniteReindex.new(self).list_closure(g.goal, hints)
+        if closed != nil
+          return close(g, fit(g, closed))
       th = auto_sum_induction(g.goal, hints)
       if th != nil
         return close(g, fit(g, th))
@@ -13520,6 +13524,9 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
         summed = auto_sum_ring(sides[0], sides[1])
         if summed != nil
           return close(g, summed)
+        summed = FiniteReindex.new(self).prove(g.goal, hints)
+        if summed != nil
+          return close(g, fit(g, summed))
       if auto_literal_sum?(sides[0]) || auto_literal_sum?(sides[1])
         identity = auto_sum_identity(g.goal)
         if identity != nil

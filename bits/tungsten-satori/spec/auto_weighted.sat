@@ -1,0 +1,25 @@
+import nat
+import order
+
+-- Pascal's recurrence with two choices at the origin.
+-> ways : ℕ → ℕ → ℕ
+  | 0, 0 => 2
+  | 0, j+1 => 0
+  | i+1, 0 => 2
+  | i+1, j+1 => ways i j + ways i (j+1)
+
+-> scale : ℕ → ℕ
+  | 0 => 1
+  | n+1 => (n+1) * scale n
+
+-> run (a : ℕ) : ℕ → ℕ
+  | 0 => 1
+  | k+1 => run a k * (a+k)
+
++ positive_scale (n : ℕ) : 0 < scale n := by auto
++ origin (n : ℕ) : ways n 0 = 2 := by auto
++ outside (n : ℕ) : ∀ k, n < k → ways n k = 0 := by auto
++ weighted_row (n : ℕ) : ∀ j, j ≤ n → ways n j * scale j * scale (n-j) = 2 * scale n := by auto
++ scale_run (a k : ℕ) : run (a+1) k * scale a = scale (a+k) := by auto
++ shift_row (n j k : ℕ) :
+    ways (n+k) (j+k) * run (j+1) k = ways n j * run (n+1) k := by auto

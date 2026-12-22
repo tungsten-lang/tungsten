@@ -343,7 +343,10 @@
   return nil if owner_root == nil || owner_root == ""
   cinder_bin = cinder_executable_path()
   exe = runtime_identity() == "compiled-runtime" ? ccall("w_executable_path") : nil
-  if cinder_bin != nil && cross_target == ""
+  # An explicit Clang build must use the same backend for the runtime.
+  # A cached Cinder archive can contain target-specific code the caller
+  # deliberately opted out of, even when the final link goes through clang.
+  if cinder_bin != nil && cross_target == "" && !clang_mode && env("TUNGSTEN_BACKEND") != "clang"
     tc_env = (exe != nil && exe != "") ? ("TUNGSTEN_COMPILER=" + dev_runtime_shell_quote(exe) + " ") : ""
     out = capture("TUNGSTEN_ROOT=" + dev_runtime_shell_quote(owner_root) + " " + tc_env + dev_runtime_shell_quote(cinder_bin) + " build-runtime" + cinder_cpu_args()).strip()
     if out != "" && file?(out)

@@ -4057,11 +4057,14 @@ fn w_range_make(from_v, to_v, exclusive) (i64 i64 i64) i64
   if imm != 0
     return imm
   arr = ccall_nobox("w_array_new_empty") ## i64
-  hi = exclusive != 0 ? (to_v - 1) : to_v
   cur = from_v
-  while cur <= hi
-    ccall_nobox("w_array_push", arr, __rt_box_int(cur))
+  # Large bounds require heap integers. Handle the inclusive endpoint
+  # separately so a range ending at INT64_MAX cannot wrap and restart.
+  while cur < to_v
+    ccall_nobox("w_array_push", arr, w_int(cur))
     cur += 1
+  if exclusive == 0 && cur == to_v
+    ccall_nobox("w_array_push", arr, w_int(cur))
   arr
 
 fn w_range_bound_i64(v) (i64) i64

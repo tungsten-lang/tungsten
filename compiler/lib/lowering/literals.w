@@ -571,25 +571,12 @@ sso5_sym_text_cache = {}
   to_tv = lower_expression(ctx, node.to)
   to_reg = ensure_i64_value(wfn, to_tv)
 
-  # Same guard as the range.each fast path: nanunbox_int is raw bit
-  # extraction, correct only for genuinely inline-boxed ints. A bound
-  # that is statically known non-int (e.g. a Decimal literal like 1e10)
-  # routes through w_range_bound_i64 (type check + coercion, catchable
-  # TypeError) instead of silently reinterpreting its bits.
-  from_static_type = infer_type(node.from, ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
-  to_static_type = infer_type(node.to, ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
-  if from_static_type != nil && !is_integer_like_type(from_static_type)
-    from_raw = next_temp(wfn)
-    emit_wire_call_direct_i64(wfn, nil, [from_reg], nil, nil, "w_range_bound_i64", nil, nil, from_raw)
-  else
-    from_raw = next_temp(wfn)
-    emit_wire_nanunbox_int(wfn, from_reg, from_raw, from_raw + ".shl")
-  if to_static_type != nil && !is_integer_like_type(to_static_type)
-    to_raw = next_temp(wfn)
-    emit_wire_call_direct_i64(wfn, nil, [to_reg], nil, nil, "w_range_bound_i64", nil, nil, to_raw)
-  else
-    to_raw = next_temp(wfn)
-    emit_wire_nanunbox_int(wfn, to_reg, to_raw, to_raw + ".shl")
+  # An integer bound may be boxed outside the immediate 48-bit range.
+  # Decode it just as for a fused loop, including untyped parameters.
+  from_raw = next_temp(wfn)
+  emit_wire_call_direct_i64(wfn, nil, [from_reg], nil, nil, "w_range_bound_i64", nil, nil, from_raw)
+  to_raw = next_temp(wfn)
+  emit_wire_call_direct_i64(wfn, nil, [to_reg], nil, nil, "w_range_bound_i64", nil, nil, to_raw)
 
   excl = "0"
   if node.exclusive == true

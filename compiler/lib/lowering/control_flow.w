@@ -766,6 +766,7 @@
     if recv == nil
       if !(nm in ("ast_kind" "ast_get" "is_ast_node?" "type" "typeof" "ccall_nobox" "raw_load_u8" "raw_load_i8" "raw_load_u16" "raw_load_i16" "raw_load_u32" "raw_load_i32" "raw_load_u64" "raw_load_f32" "raw_load_f64" "ptr_load_u16" "ptr_load_u32" "ptr_load_u64" "raw_f64_to_bits" "raw_bits_to_f64" "raw_f32_to_bits" "raw_bits_to_f32" "bswap16" "bswap32" "bswap64" "popcount" "cttz" "clz" "clz32" "ctz" "ctz32" "popcount32" "array_load_u64" "wvalue_bits" "wvalue_from_bits" "min" "max" "abs" "sqrt"))
         st[:self_mutated] = true
+        st[:may_resize] = true
       pure_arg_call = nm in ("ast_kind" "is_ast_node?" "type" "typeof" "wvalue_bits" "min" "max" "abs" "sqrt")
       licm_scan_expr_list(args, st, var_types, !pure_arg_call)
       return nil
@@ -774,28 +775,27 @@
       return nil
     rk = ast_kind(recv)
     if rk in (:var :ivar :class_ref)
-      rname = recv.name
       if nm in ("[]" "\[]" "size" "length" "empty?" "first" "last" "include?" "index" "slice" "get_byte" "codepoint_at" "byte_slice" "keys" "values" "has_key?" "key?" "bytes" "chars" "to_s" "to_i" "to_f" "ord" "chr" "starts_with?" "ends_with?")
         licm_scan_expr_list(args, st, var_types, false)
         return nil
       if nm in ("[]=" "\[]=") && args != nil && args.size() == 2
-        st[:unsafe_elem][rname] = true
-        rvt = var_types[rname]
+        st[:may_write_element] = true
+        rvt = var_types[recv.name]
         if !(rvt == :array || is_typed_array_type?(rvt))
-          st[:unsafe_size][rname] = true
+          st[:may_resize] = true
         licm_scan_expr(args[0], st, var_types)
         prev_esc = st[:in_escape]
         st[:in_escape] = true
         licm_scan_expr(args[1], st, var_types)
         st[:in_escape] = prev_esc
         return nil
-      st[:unsafe_size][rname] = true
-      st[:unsafe_elem][rname] = true
+      st[:may_resize] = true
       if !(nm in ("push" "<<" "pop" "shift" "unshift" "delete" "delete_at" "clear" "concat" "append"))
         st[:self_mutated] = true
       licm_scan_expr_list(args, st, var_types, true)
       return nil
     st[:self_mutated] = true
+    st[:may_resize] = true
     prev_esc = st[:in_escape]
     st[:in_escape] = true
     licm_scan_expr(recv, st, var_types)
@@ -903,12 +903,17 @@
     rk = ast_kind(recv)
     rname = recv.name
     nm = node.name
+    # A different name can denote the same mutable collection. An opaque
+    # call can even reach it through an environment captured before the loop.
+    # Indexed writes to a known array preserve its size but change elements.
+    if st[:may_resize] == true
+      return nil
     if n_args == 0 && nm in ("size" "length")
       if rk == :var && st[:assigned][rname] == nil && st[:unsafe_size][rname] == nil
         licm_add_candidate(candidates, :size, node, licm_recv_type(ctx, recv))
       elsif rk == :ivar && st[:self_mutated] != true && st[:assigned][rname] == nil && st[:unsafe_size][rname] == nil && licm_indexed_ivar?(ctx, rname)
         licm_add_candidate(candidates, :size, node, licm_recv_type(ctx, recv))
-    elsif n_args == 1 && nm in ("[]" "\[]")
+    elsif n_args == 1 && nm in ("[]" "\[]") && st[:may_write_element] != true
       idx = args[0]
       if idx != nil && is_ast_node?(idx)
         ik = ast_kind(idx)

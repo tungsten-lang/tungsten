@@ -1,0 +1,23 @@
+import list_sum
+
++ other_list (xs ys : list α) (f : α → β) (P : β → Prop)
+    (initial : P 0) (combine : ∀ a b, P a → P b → P (a+b))
+    (inside : ∀ x ∈ ys, P (f x)) : P (sum_list xs f) := by auto
++ no_initial (xs : list α) (f : α → β) (P : β → Prop)
+    (combine : ∀ a b, P a → P b → P (a+b)) (inside : ∀ x ∈ xs, P (f x)) :
+    P (sum_list xs f) := by auto
+
++ late (n : ℕ) (f : ℕ → ℝ) : (∑ i < n, f (n-i)) = sum_below n f := by auto
++ dropped (n : ℕ) (f : ℕ → ℤ) : (∑ i < n, f (n-2-i)) = sum_below n f := by auto
++ wrong_offset (m n : ℕ) (f : ℕ → ℚ) :
+    (∑ i < n, f (m+n-1-i)) = ∑ j < n, f (m+j+1) := by auto
++ missing_bound (m n : ℕ) (f : ℕ → ℝ) :
+    sum_below n f = sum_below m f + (∑ j < n-m, f (n-1-j)) := by auto
++ overlap (m n : ℕ) (f : ℕ → ℝ) :
+    sum_below (m+n) f = sum_below m f + (∑ i < n, f (m+i+1)) := by auto
++ arbitrary_add (n : ℕ) (f : ℕ → α) : (∑ i < n, f (n-1-i)) = sum_below n f := by auto
++ not_onto (n m : ℕ) (p q : ℕ → ℕ) (f : ℕ → ℝ)
+    (into : ∀ i < n, p i < m) (back : ∀ j < m, q j < n) (left : ∀ i < n, q (p i) = i) :
+    (∑ i < n, f (p i)) = sum_below m f := by auto
++ escapes (n : ℕ) (p : ℕ → ℕ) (f : ℕ → ℝ)
+    (twice : ∀ i < n, p (p i) = i) : (∑ i < n, f (p i)) = sum_below n f := by auto

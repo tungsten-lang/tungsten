@@ -1,0 +1,28 @@
+import list_sum
+
++ remap (xs : list α) (p : α → β) (f : β → γ) :
+    sum_list (map p xs) f = sum_list xs (fun x => f (p x)) := by auto
++ invariant (xs : list α) (f : α → β) (P : β → Prop)
+    (initial : P 0) (combine : ∀ a b, P a → P b → P (a+b))
+    (inside : ∀ x ∈ xs, P (f x)) : P (sum_list xs f) := by auto
+
++ reflected (n : ℕ) (f : ℕ → ℝ) : (∑ i < n, f (n-1-i)) = sum_below n f := by auto
++ backwards (n : ℕ) (f : ℕ → ℤ) : sum_below n f = ∑ i < n, f (n-(i+1)) := by auto
++ translated (n m : ℕ) (f : ℕ → ℚ) :
+    (∑ i < n, f (m+n-1-i)) = ∑ j < n, f (m+j) := by auto
++ dependent (n : ℕ) (f : ℕ → ℕ → ℕ) :
+    (∑ i < n, f n (n-1-i)) = ∑ j < n, f n j := by auto
++ both_ends (n : ℕ) (f g : ℕ → ℝ) :
+    (∑ i < n, f (n-1-i) * g i) = ∑ j < n, f j * g (n-1-j) := by auto
++ shifted_cut (m n : ℕ) (f : ℕ → ℝ) :
+    sum_below (n+m) f = sum_below m f + (∑ i < n, f (i+m)) := by auto
++ reversed_cut (m n : ℕ) (f : ℕ → ℝ) (le : m ≤ n) :
+    (∑ j < n-m, f (n-1-j)) + sum_below m f = sum_below n f := by auto
+
++ transported (n m : ℕ) (p q : ℕ → ℕ) (f g : ℕ → ℝ)
+    (into : ∀ i < n, p i < m) (back : ∀ j < m, q j < n)
+    (left : ∀ i < n, q (p i) = i) (right : ∀ j < m, p (q j) = j) :
+    (∑ j < m, f j * g j) = ∑ i < n, f (p i) * g (p i) := by auto
++ involution (n : ℕ) (p : ℕ → ℕ) (f : ℕ → ℝ)
+    (inside : ∀ i < n, p i < n) (twice : ∀ i < n, p (p i) = i) :
+    (∑ i < n, f (p i)) = sum_below n f := by auto

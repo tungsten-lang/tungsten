@@ -1,0 +1,6 @@
+import auto_weighted
+
++ unguarded_row (n j : ℕ) : ways n j * scale j * scale (n-j) = 2 * scale n := by auto
++ wrong_weight (n : ℕ) : ∀ j, j ≤ n → ways n j * scale j * scale (n-j+1) = 2 * scale n := by auto
++ wrong_shift (n j k : ℕ) :
+    ways (n+k) (j+k) * run (j+1) k = ways n j * run n k := by auto

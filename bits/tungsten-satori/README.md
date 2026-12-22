@@ -2123,6 +2123,33 @@ discharge index bounds with `omega`. It can also use a guarded product
 identity, proving positivity before cancelling any common factor.
 `nat.monotone_of_step` reduces monotonicity to a single successor step.
 
+When a recurrence exposes two neighboring calls, `auto` can specialize a
+quantified induction hypothesis at both indices. It checks each bound,
+splits off the endpoint if needed, and uses polynomial reduction to find
+the weights for a checked linear combination. For example, the proof of
+`choose_mul_fact` combines the two entries in the preceding row with
+weights `j+1` and `n-j`. See [weighted induction](spec/auto_weighted.sat).
+
+With `import arith`, `auto` can reverse and split finite sums over ℕ, ℤ,
+ℚ and ℝ. It compares summands under the actual index bound, so a cut
+at `m` with a remainder of length `n-m` must account for `m ≤ n`.
+
+```text
++ reversed_cut (m n : ℕ) (f : ℕ → ℝ) (le : m ≤ n) :
+    (∑ j < n-m, f (n-1-j)) + sum_below m f = sum_below n f := by auto
+```
+
+For a user-supplied reindexing `p` with inverse `q`, give range bounds
+for both maps and prove `q (p i) = i` and `p (q j) = j` on the respective
+ranges. For an involution, one bound and one inverse law suffice.
+`sum_below.reindex_of_inverse` proves the change of index using a double
+sum. See [reindexing examples](spec/auto_reindex.sat) and
+[rejected claims](spec/auto_reindex_failure.sat).
+
+For list sums, `auto` can move a map into the summand while retaining
+repeated entries. To prove a property of the result, supply its zero
+case, closure under addition, and a proof for each member's contribution.
+
 For a bundled structure with a validity hypothesis, `auto` projects its
 equational laws and instantiates them at operands in the goal and local
 equalities. Congruence closure combines the resulting equations. For

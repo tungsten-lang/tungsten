@@ -11,3 +11,32 @@ import list
   · simp only [succ_eq_add_one.nat] at h
     rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ]
     rw [ih (by intro i hi; exact h i (by omega)), h n (by omega)]
+
+-- The two directions may have different upper bounds. Both range checks
+-- are needed before the inverse identities can be used at mapped indices.
++ sum_below.reindex_of_inverse (f : ℕ → α) (p q : ℕ → ℕ) (n m : ℕ)
+    (single : ∀ (g : ℕ → α) (l j : ℕ), j < l → (∑ i < l, g i * (if i = j then (1 : α) else 0)) = g j)
+    (swap : ∀ (g : ℕ → ℕ → α) (l r : ℕ), (∑ i < l, (∑ j < r, g i j)) = ∑ j < r, (∑ i < l, g i j))
+    (into : ∀ i < n, p i < m) (back : ∀ j < m, q j < n)
+    (left : ∀ i < n, q (p i) = i) (right : ∀ j < m, p (q j) = j) :
+    (∑ i < n, f (p i)) = sum_below m f
+  have rows : (∑ i < n, f (p i)) = ∑ i < n, (∑ j < m, f j * (if j = p i then (1 : α) else 0))
+    apply sum_below.congr
+    intro i hi
+    exact (single f m (p i) (into i hi)).symm
+  rw [rows, swap]
+  apply sum_below.congr
+  intro j hj
+  have column : (∑ i < n, f j * (if j = p i then (1 : α) else 0)) =
+      ∑ i < n, f j * (if i = q j then (1 : α) else 0)
+    apply sum_below.congr
+    intro i hi
+    have eq : (j = p i) ↔ (i = q j)
+      constructor
+      · intro e
+        rw [e, left i hi]
+      · intro e
+        rw [e, right j hj]
+    rw [eq]
+  rw [column]
+  exact single (fun _ => f j) n (q j) (back j hj)

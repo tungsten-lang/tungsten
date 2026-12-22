@@ -55,6 +55,13 @@ g2[0] = Math.sqrt(-1.0) ## f64
 g2[1] = 6.25
 g2[2] = 2.25
 pipe_check("f64 NaN matches runtime .max", g2.max == 6.25)
+pipe_check("f64 NaN matches runtime .min", g2.min == 2.25)
+g2[0] = 2.25
+g2[2] = Math.sqrt(-1.0) ## f64
+pipe_check("f64 trailing NaN", g2.min == 2.25 && g2.max == 6.25)
+g2[0] = g2[2]
+g2[1] = g2[2]
+pipe_check("f64 all NaN", g2.min != g2.min && g2.max != g2.max)
 
 # --- i64[n] source (w_array_get fallback; was nil before the fix) ---
 b = i64[3]

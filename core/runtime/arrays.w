@@ -2655,6 +2655,8 @@ fn w_array_max_unsigned(arr) (i64) i64
     i += 1
   w_u64(best)
 
+# Match the fused minimumNumber/maximumNumber reductions. An ordered
+# value replaces a NaN seed. All-NaN inputs still produce NaN.
 fn w_array_min_float(arr) (i64) i64
   Tungsten.export!("w_array_min_float")
   am = WArrayMetaView.at(__as_array_checked(arr))
@@ -2668,9 +2670,7 @@ fn w_array_min_float(arr) (i64) i64
   i = 1 ## i64
   while i < n
     v = __slots_load_f64(sl, st_i + i, eb)
-    if v != v
-      return 0x7FF9_0000_0000_0000
-    if v < best
+    if best != best || v < best
       best = v
     i += 1
   w_float(best)
@@ -2688,9 +2688,7 @@ fn w_array_max_float(arr) (i64) i64
   i = 1 ## i64
   while i < n
     v = __slots_load_f64(sl, st_i + i, eb)
-    if v != v
-      return 0x7FF9_0000_0000_0000
-    if v > best
+    if best != best || v > best
       best = v
     i += 1
   w_float(best)

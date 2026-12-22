@@ -2076,7 +2076,9 @@ fn w_gc_try_pop_nursery_array(ap) (i64) i64
         nb = (tv$nursery_bytes ## i64) - (ev$init_bytes ## i64)
         tv$nursery_bytes = (nb > 0 ? nb : 0) ## u64
         raw_store_u8(ap, 3, 0)
-        if tv$parked_arr_ptr == 0
+        # w_gc_alloc_fresh_wval_array rewrites a parked block as `cap` 8-byte
+        # slots, so only a block allocated for 8-byte slots may be parked.
+        if tv$parked_arr_ptr == 0 && raw_load_u8(ap, 1) == 65
           tv$parked_arr_ptr = ap ## u64
           tv$parked_arr_cap = raw_load_u32(ap, 12)
         else

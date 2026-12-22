@@ -196,5 +196,42 @@ GC.wait_sweep
 ff_msg = ff_done.receive
 gc_check("threads.detached_blocking_roots", ff_msg == "detached-job-" + ("d" * 96) + ":5:9")
 
+# 8. The memory of a released typed array is never handed to a literal that needs
+#    more room: four i32 elements take 16 bytes, four values take 32. Reusing the
+#    block wrote the literal's last element over the neighbouring hash.
+-> gc_typed_sum(n)
+  t = i32[n]
+  i = 0
+  while i < n
+    t[i] = i
+    i += 1
+  s = 0
+  i = 0
+  while i < n
+    s += t[i]
+    i += 1
+  s
+
+-> gc_typed_release_damage(rounds)
+  kept = []
+  r = 0
+  while r < rounds
+    gc_typed_sum(4)
+    names = ["nat", "int", "rat", "real"]
+    h = {}
+    h["k"] = r
+    kept.push(names)
+    kept.push(h)
+    r += 1
+  bad = 0
+  r = 0
+  while r < rounds
+    bad += 1 if kept[r * 2].size != 4 || kept[r * 2][3] != "real"
+    bad += 1 if kept[r * 2 + 1].size != 1
+    r += 1
+  bad
+
+gc_check("typed_release.no_overflow", gc_typed_release_damage(500) == 0)
+
 GC.disable
 gc_check("final.disabled", !GC.enabled?)

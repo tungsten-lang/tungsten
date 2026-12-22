@@ -73,4 +73,27 @@ describe "Conflict covering with conditional obligations" ->
     sat = wassat_parse_cnf_native("p cnf 10 [sat_rows.size]\n" + sat_rows.join(" 0\n") + " 0\n")
     expect(wassat_obligation_refute(sat, clock_ms() + 10000, i64[1])).to eq(false)
 
+  it "keeps searching when propagation covers the branching row" ->
+    # Both are satisfiable. Excluding one choice for a row forces another
+    # that already covers it, which used to look like a row with no choices.
+    first = ["-4", "-1 -4", "-5 3", "-2 -5", "-6 1", "-3 -6", "-1 -2", "-1 6", "-2 -3", "2 5", "-3 5", "3 6"]
+    second = ["-4 2", "-1 -4", "-5", "-2 -5", "-6 2", "-3 -6", "-1 6", "1 4", "-2 4"]
+    [first, second].each -> (rows)
+      sat = wassat_parse_cnf_native("p cnf 6 [rows.size]\n" + rows.join(" 0\n") + " 0\n")
+      expect(wassat_obligation_refute(sat, clock_ms() + 10000, i64[1])).to eq(false)
+    # Witness 3 is the only model of the first formula, so forbidding it refutes.
+    rows = first + ["-3"]
+    unsat = wassat_parse_cnf_native("p cnf 6 [rows.size]\n" + rows.join(" 0\n") + " 0\n")
+    expect(wassat_obligation_refute(unsat, clock_ms() + 10000, i64[1])).to eq(true)
+
+  it "writes the empty clause when unit clauses already conflict" ->
+    rows = ["-3", "-4", "-1 -3", "-2 -4", "1", "-1"]
+    unsat = wassat_parse_cnf_native("p cnf 4 [rows.size]\n" + rows.join(" 0\n") + " 0\n")
+    file = "/tmp/wassat-obligation-[clock_ms()].drat"
+    begin
+      expect(wassat_obligation_refute(unsat, clock_ms() + 10000, i64[3], 0, file, false)).to eq(true)
+      expect(File.read(file)).to eq("0\n")
+    ensure
+      File.delete(file) if File.exist?(file)
+
 spec_summary

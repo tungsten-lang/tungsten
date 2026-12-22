@@ -486,6 +486,9 @@ use drat_output
     break if best <= 2
     k += 1
   return 1 if pick < 0
+  row = pick / words ## i64
+  pick_word = row / 64 ## i64
+  pick_bit = 1 << (row % 64) ## i64
   child = base + words ## i64
   k = 0
   while k < words
@@ -527,6 +530,10 @@ use drat_output
         dirty[base + j] = covers[xstart + j]
         j += 1
       return 0 if wassat_obligation_prop(rows, covers, requires, req_by, excludes, avail, need, done, dead, dirty, killed, words, base, work) == 0
+      # Propagation can choose a witness that covers this row. The remaining
+      # choices are then not all the alternatives, so branch on another row.
+      if (done[base + pick_word] & pick_bit) != 0
+        return wassat_obligation_dfs_prop(rows, covers, requires, req_by, excludes, avail, need, done, dead, dirty, killed, words, base, deadline, work)
       choices &= avail[base + k]
     k += 1
   0
@@ -571,8 +578,12 @@ use drat_output
   i = 0
   while i < n
     if fixed[i] != 0
-      return true if (avail[i / 64] & (1 << (i%64))) == 0 && file == ""
-      return false if (avail[i / 64] & (1 << (i%64))) == 0
+      if (avail[i / 64] & (1 << (i%64))) == 0
+        # Unit clauses already conflict, so the empty clause is a full proof.
+        return true if file == ""
+        buf = u8[64]
+        used = wassat_drat_put(buf,0,buf.size,i64[1],0,0,0)
+        return used > 0 && wassat_drat_chunk(file,buf,used,compressed)
       avail[i / 64] ^= 1 << (i%64)
       j = 0
       while j < words

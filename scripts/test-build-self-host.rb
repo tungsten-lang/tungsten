@@ -223,19 +223,35 @@ Dir.mktmpdir("tungsten-stage-identity-") do |directory|
              portable.all? { |dir| images_for.call(records, dir, File.basename(File.dirname(dir)), File.basename(dir)) },
              out + "\n" + records.inspect)
 
-  # --install builds a verified release compiler, ticks VERSION, syncs to TUNGSTEN_HOME, and links bin/tungsten.
+  # --install builds a verified release compiler, numbers the install in VERSION.local (VERSION, the managed release,
+  # is left alone), syncs to TUNGSTEN_HOME, and links bin/tungsten.
   FileUtils.rm_rf(home)
   FileUtils.mkdir_p(home)
   File.write(File.join(root, "VERSION"), "2026.01.01\n")
+  # a bit with build output of its own: its sources are installed, its build/ is not
+  sample_bit = File.join(root, "bits/tungsten-sample")
+  FileUtils.mkdir_p([File.join(sample_bit, "lib/build"), File.join(sample_bit, "build/store")])
+  File.write(File.join(sample_bit, "lib/sample.w"), "# source\n")
+  File.write(File.join(sample_bit, "lib/build/kept.w"), "# a source directory named build\n")
+  File.write(File.join(sample_bit, "build/store/blob"), "build output\n")
   out, status, = run.call(["--install"])
   installed_home = File.join(home, ".tungsten")
-  check.call("--install builds, verifies, ticks VERSION, and installs to TUNGSTEN_HOME",
+  local_version = File.join(root, "VERSION.local")
+  check.call("--install builds, verifies, ticks VERSION.local, and installs to TUNGSTEN_HOME",
              status.success? && out.include?("VERIFIED") && out.include?("==> Install: system toolchain") &&
              File.executable?(File.join(installed_home, "bin/tungsten-compiler")) &&
              File.read(profile).include?("installable=1") &&
-             File.read(File.join(root, "VERSION")).strip != "2026.01.01" &&
+             File.read(File.join(root, "VERSION")).strip == "2026.01.01" &&
+             File.file?(local_version) && !File.read(local_version).strip.empty? &&
+             File.read(File.join(installed_home, "VERSION.local")) == File.read(local_version) &&
              File.symlink?(File.join(home, "bin/tungsten")),
              out)
+  installed_bit = File.join(installed_home, "bits/tungsten-sample")
+  check.call("--install copies a bit's sources and leaves its build/ behind",
+             File.file?(File.join(installed_bit, "lib/sample.w")) &&
+             File.file?(File.join(installed_bit, "lib/build/kept.w")) &&
+             !File.exist?(File.join(installed_bit, "build")),
+             Dir.glob(File.join(installed_bit, "**/*")).join("\n"))
 
   # bin/tungsten install routes to build --install when a compiler exists, and bootstrap.sh --install when it does not.
   wrapper_root = File.join(directory, "wrapper-root")

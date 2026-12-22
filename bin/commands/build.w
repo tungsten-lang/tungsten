@@ -1126,6 +1126,10 @@ BUILD_PROFILE_PATH = CHECKOUT_STATE_DIR + "/compiler-build.profile"
     eputs(RED + "tungsten install: last compiler build failed stage 1 == stage 2 verification and cannot be installed" + RESET)
     exit(1)
   if installable != "1"
+    failed_bits = profile_field(profile_text, "bits_failed")
+    if failed_bits != ""
+      eputs(RED + "tungsten install: last build at " + COMPILER_BIN + " cannot be installed: " + failed_bits.split(",").join(", ") + " failed to build — fix that, then run `bin/tungsten build --release --install`" + RESET)
+      exit(1)
     eputs(RED + "tungsten install: last build at " + COMPILER_BIN + " is a dev build (not --release with bits) — run `bin/tungsten build --release` first, or `bin/tungsten install`" + RESET)
     exit(1)
   true
@@ -1194,7 +1198,8 @@ BUILD_PROFILE_PATH = CHECKOUT_STATE_DIR + "/compiler-build.profile"
       if bp != ""
         bname = basename_of(bp)
         make_dirs(tungsten_home + "/bits/" + bname)
-        sh_ok("rsync -a --delete --exclude 'build/cache' --exclude '.DS_Store' --exclude '*.dSYM' " + shq(bp + "/") + " " + shq(tungsten_home + "/bits/" + bname + "/"))
+        # a bit's own build/ is its build output (gitignored, and it can be many gigabytes): never installed
+        sh_ok("rsync -a --delete --exclude '/build/' --exclude '.DS_Store' --exclude '*.dSYM' " + shq(bp + "/") + " " + shq(tungsten_home + "/bits/" + bname + "/"))
     if IS_DARWIN
       sh_ok("codesign --force -s - " + shq(tungsten_home + "/bin/tungsten-compiler") + " >/dev/null 2>&1")
 
@@ -3720,6 +3725,7 @@ t5 = clock_ms()
 bits_built = 0
 bits_skipped = 0
 bits_failed = 0
+failed_bit_names = []
 
 if skip_bits
   << BOLD + "==> Bits: skipped" + RESET
@@ -3776,6 +3782,7 @@ else
           # build. A declared executable whose source is missing still fails.
           if rec[:implied] != true
             bits_failed = bits_failed + 1
+            failed_bit_names.push(basename_of(bit_path)) if !array_contains?(failed_bit_names, basename_of(bit_path))
             << "    " + RED + "missing" + RESET + " " + project_relative_path(entry)
         else
           plist_text = bit_app_info_plist(bit_path, rec[:name])
@@ -3804,6 +3811,7 @@ else
             if plist_path == nil
               bits_skipped = bits_skipped + 1
               bits_failed = bits_failed + 1
+              failed_bit_names.push(basename_of(bit_path)) if !array_contains?(failed_bit_names, basename_of(bit_path))
             else
               pending_bits.push({bit_path: bit_path, entry: entry, out_bin: out_bin, entry_clang_opt: entry_clang_opt, entry_flags: entry_flags, dir: dir, depfile: depfile, log_path: log_path, info_plist: plist_path, backend: entry_backend})
 
@@ -3835,6 +3843,7 @@ else
         sh_ok("rm -f " + shq(rb[:depfile]))
         bits_skipped = bits_skipped + 1
         bits_failed = bits_failed + 1
+        failed_bit_names.push(basename_of(rb[:bit_path])) if !array_contains?(failed_bit_names, basename_of(rb[:bit_path]))
       else
         stored = bit_store_publish(rb[:dir], rb[:bit_path], rb[:entry], rb[:out_bin], rb[:depfile])
         sh_ok("rm -f " + shq(rb[:depfile]))
@@ -3858,6 +3867,9 @@ if !bit_only && !stage0_only && !stage1_only && executable?(COMPILER_BIN)
   source_fp = compiler_source_fingerprint()
   if source_fp != ""
     profile_text = profile_text + "source=" + source_fp + "\n"
+  # the bits that failed: `install` names them instead of calling this a dev build
+  if failed_bit_names.size > 0
+    profile_text = profile_text + "bits_failed=" + failed_bit_names.join(",") + "\n"
   atomic_write(profile_text, BUILD_PROFILE_PATH)
 
   # Tell other checkouts which compiler these sources build: the worktree

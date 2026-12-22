@@ -100,7 +100,7 @@ one_inst = wire_instruction({
   src_col: nil
 })
 one_ir = render_instruction(one_inst, nil, {}, nil, "")
-check("nonzero call keeps generic ABI", one_ir.include?("@w_method_call_cached("), true)
+check("unproven one-argument call uses the dynamic helper", one_ir.include?("@w_method_call_cached_1_any("), true)
 check("nonzero call omits zero helper", one_ir.include?("@w_method_call_cached_0("), false)
 
 << "PASS zero-argument cached dispatch"

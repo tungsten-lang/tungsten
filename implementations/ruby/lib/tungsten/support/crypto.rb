@@ -43,6 +43,7 @@ module Tungsten
     def self.bytes_for(data)
       case data
       when Tungsten::ByteArray then data.bytes.pack("C*")
+      when Tungsten::U8Array then data.pack("C*")
       else data.to_s.b
       end
     end

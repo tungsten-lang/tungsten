@@ -71,6 +71,26 @@ File.write(path, "w") -> (h)
   h.write("over")
 check("File.write block", File.read(path), "over")
 
+# Streamed binary pages must retain NUL and high bytes. A validation
+# failure in the block must propagate after closing the handle.
+payload = u8[3]
+payload[0] = 66
+payload[1] = 0
+payload[2] = 155
+File.open(path, "wb") -> (h)
+  check("typed byte write", h.write(payload), 3)
+rejected = false
+begin
+  File.open(path, "rb") -> (h)
+    kept = h
+    bytes = h.read(3)
+    check("raw payload", [bytes.byte_at(0), bytes.byte_at(1), bytes.byte_at(2)], [66, 0, 155])
+    raise "invalid page"
+rescue e
+  rejected = e == "invalid page"
+check("read error propagates", rejected, true)
+check("error closes the handle", kept.closed?(), true)
+
 missing = false
 begin
   File.open(path + ".missing/none")

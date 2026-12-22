@@ -13,6 +13,34 @@ RSpec.describe "core filesystem APIs" do
     ENV["TUNGSTEN_ROOT"] = old_root
   end
 
+  it "lists children normally and hides them in the sandbox" do
+    Dir.mktmpdir("tungsten-file-children") do |dir|
+      File.write(File.join(dir, "island"), "")
+      code = "File.children(#{dir.inspect})"
+      expect(run(code)).to eq(["island"])
+      expect(Tungsten::Interpreter.new(sandbox: true).run(code)).to be_nil
+    end
+  end
+
+  it "round-trips binary file bytes and typed u8 buffers without string conversion" do
+    Dir.mktmpdir("tungsten-file-bytes") do |dir|
+      path = File.join(dir, "mesh.bin")
+      result = run(<<~W)
+        data = u8[3]
+        data[1] = 128
+        data[2] = 255
+        n = File.write_bytes("#{path}", data)
+        bytes = File.read_bytes("#{path}")
+        m = File.write_bytes("#{path}", bytes)
+        raw = File.open("#{path}", "rb") ->(file) file.read(3)
+        view = ccall("w_string_bytes_view", raw) ## u8[]
+        [n, m, bytes[0], bytes.slice(1,2)[0], bytes[2], bytes == base64_decode("AID/"), base64_encode(view)]
+      W
+      expect(result).to eq([3, 3, 0, 128, 255, true, "AID/"])
+      expect(File.binread(path).bytes).to eq([0, 128, 255])
+    end
+  end
+
   it "writes through File.write block syntax and closes the handle" do
     Dir.mktmpdir("tungsten-file-write") do |dir|
       path = File.join(dir, "notes.txt")

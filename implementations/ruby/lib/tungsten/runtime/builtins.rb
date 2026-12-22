@@ -470,7 +470,7 @@ module Tungsten
         end
 
         interpreter.define_builtin("read_file_bytes") do |_recv, args, _block|
-          File.binread(path_string(args[0]))
+          Tungsten::ByteArray.new(File.binread(path_string(args[0])).bytes)
         rescue SystemCallError
           nil
         end
@@ -625,7 +625,10 @@ module Tungsten
         end
 
         interpreter.define_builtin("write_file_bytes") do |_recv, args, _block|
-          File.binwrite(path_string(args[0]), args[1])
+          data = args[1]
+          data = data.bytes if data.is_a?(Tungsten::ByteArray)
+          data = data.pack("C*") if data.is_a?(Array)
+          File.binwrite(path_string(args[0]), data)
         end
 
         interpreter.define_builtin("file_open") do |_recv, args, block|
@@ -796,19 +799,19 @@ module Tungsten
         require "base64"
 
         interpreter.define_builtin("base64_encode") do |_recv, args, _block|
-          ::Base64.strict_encode64(args[0].to_s)
+          ::Base64.strict_encode64(Tungsten::Crypto.bytes_for(args[0]))
         end
 
         interpreter.define_builtin("base64_decode") do |_recv, args, _block|
-          ::Base64.strict_decode64(args[0].to_s)
+          Tungsten::ByteArray.new(::Base64.strict_decode64(args[0].to_s).bytes)
         end
 
         interpreter.define_builtin("base64url_encode") do |_recv, args, _block|
-          ::Base64.urlsafe_encode64(args[0].to_s, padding: false)
+          ::Base64.urlsafe_encode64(Tungsten::Crypto.bytes_for(args[0]), padding: false)
         end
 
         interpreter.define_builtin("base64url_decode") do |_recv, args, _block|
-          ::Base64.urlsafe_decode64(args[0].to_s)
+          Tungsten::ByteArray.new(::Base64.urlsafe_decode64(args[0].to_s).bytes)
         end
 
         interpreter.define_builtin("file_mtime_ns") do |_recv, args, _block|

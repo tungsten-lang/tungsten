@@ -12,6 +12,11 @@ module Tungsten
   RETURN_SIGNAL = :w_return
   RECASE_SIGNAL = :w_recase
 
+  # Preserve the u8 element type at binary I/O boundaries. Unlike byte
+  # literals, typed arrays still have ordinary Array methods and display.
+  class U8Array < Array
+  end
+
   # Ruby-host adapter for the structured Core RegexMatch contract. Keep this
   # separate from ::MatchData so embedding Tungsten does not monkeypatch Ruby's
   # global regular-expression classes.
@@ -1141,6 +1146,8 @@ module Tungsten
     def visit_typed_array(node)
       size = node.size.eval_in(self).to_i
       case node.element_type.to_s
+      when "u8"
+        U8Array.new(size, 0)
       when "bool"
         Array.new(size, false)
       when "f32", "f64", "f8_e4m3", "f8_e5m2"
@@ -2430,6 +2437,10 @@ module Tungsten
             begin
               call_w_method_from_nodes(recv, class_method, node.args, block, call_node: node)
             rescue Tungsten::Error
+              # A block may already have run and raised. Retrying without
+              # it swallows the error and repeats side effects like File.open.
+              raise if block
+
               ruby_class = ruby_constant_for_w_class(recv.name)
               if !hidden_ruby_object_method?(node.name) && ruby_class&.respond_to?(node.name)
                 args = evaluate_args(node.args)
@@ -2509,6 +2520,8 @@ module Tungsten
                 call_w_method_from_nodes(recv, method, node.args, block, call_node: node)
               rescue Tungsten::Error => e
                 # ccall methods fail in interpreter — try Ruby class fallback
+                raise if block
+
                 ruby_class = ruby_constant_for_w_class(recv.name)
                 if !hidden_ruby_object_method?(node.name) && ruby_class&.respond_to?(node.name)
                   args = evaluate_args(node.args)
@@ -6358,6 +6371,8 @@ module Tungsten
       # UDPSocket (core/udp_socket.w): the handle is a Ruby UDPSocket here.
       when *UDP_CCALLS
         dispatch_udp_ccall(cname, args, node)
+      when "__w_file_read_dir"
+        invoke_builtin(@builtins.fetch("read_dir"), nil, [args[1]], nil)
       # FileHandle (core/file.w): the handle is a Ruby IO here.
       when "__w_file_handle_open"
         begin
@@ -6368,6 +6383,7 @@ module Tungsten
       when "__w_file_handle_write"
         case args[2]
         when String then args[1].write(args[2])
+        when U8Array then args[1].write(args[2].pack("C*"))
         when Tungsten::ByteArray then args[1].write(args[2].bytes.pack("C*"))
         end
       when "__w_file_handle_read"
@@ -6392,7 +6408,7 @@ module Tungsten
       when "w_string_from_codes"
         args[1].slice(args[2], args[3]).map { |word| (word >> 25) & 0x1F_FFFF }.pack("U*")
       when "w_string_bytes_view"
-        args[1].to_s.bytes
+        U8Array.new(args[1].to_s.bytes)
       when "w_string_from_byte_array"
         b = args[1]
         bytes = b.is_a?(Tungsten::ByteArray) ? b.bytes : b.to_a

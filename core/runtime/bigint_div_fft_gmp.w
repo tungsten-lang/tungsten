@@ -3737,7 +3737,8 @@ on arm64
   # Keep both key/inverse pairs at +32 and +48 stable on alternating
   # hits. On a miss, demote the first pair and refine (3*d) XOR 2
   # from five correct bits to 64 with four Newton steps. Separate
-  # stores let the four-limb key issue before its inverse is ready.
+  # loads and stores let the next probe read the four-limb key
+  # independently of the inverse being computed.
   #
   # Once the second SUBS has canceled a column, start multiplying
   # the next quotient word. MUL preserves the borrow flag for SBCS
@@ -3753,7 +3754,8 @@ on arm64
     asm <<~ASM
       ldr x9, [x1, #24]
       ldp x10, x11, [x1, #32]
-      ldp x12, x1, [x3, #32]
+      ldr x12, [x3, #32]
+      ldr x1, [x3, #40]
       ldp x8, x5, [x2, #16]
       ldp x6, x7, [x2, #32]
       tbz x4, #0, 2f
@@ -3830,6 +3832,7 @@ on arm64
       mov x14, #1
       msub x13, x4, x2, x14
       stp x12, x1, [x3, #48]
+      str x4, [x3, #32]
       madd x1, x2, x13, x2
       mul x13, x13, x13
       madd x1, x1, x13, x1
@@ -3837,7 +3840,6 @@ on arm64
       madd x1, x1, x13, x1
       mul x13, x13, x13
       madd x1, x1, x13, x1
-      str x4, [x3, #32]
       str x1, [x3, #40]
       b 4b
     ASM
@@ -3854,9 +3856,9 @@ on arm64
   # path. Only the table is indexed, always by the normalized word.
   # Each of the 64 sets contains two (key, inverse) pairs, 32 bytes
   # in total. Compare all 64 bits of the key on both probes.
-  # Load both key/inverse pairs before branching. A first-slot hit
-  # already has the inverse in x21. On a miss, x22 is free for the
-  # new seed while x1 and x21 still hold the pair to demote.
+  # A primary hit has the inverse in x21. Only load the second
+  # pair on a miss. If neither matches, reuse x22 for the new
+  # seed while x1 and x21 still hold the pair to demote.
   # Store the first quotient word independently so a caller can
   # read it without waiting for the second multiply chain.
   # In the two longest rows, issue the low product with x13 alongside
@@ -3870,8 +3872,8 @@ on arm64
     asm <<~ASM
       stp x19, x20, [sp, #-32]!
       stp x21, x22, [sp, #16]
-      add x3, x3, #32
       cmp x5, #0
+      add x3, x3, #32
       csel x3, x3, x5, eq
       ldp x12, x5, [x1, #16]
       ldr x13, [x2, #24]
@@ -3888,9 +3890,9 @@ on arm64
       add x3, x3, x1
     3:
       ldp x1, x21, [x3]
-      ldp x2, x22, [x3, #16]
       cmp x1, x4
       b.eq 4f
+      ldp x2, x22, [x3, #16]
       cmp x2, x4
       b.ne 7f
       mov x21, x22
@@ -9501,10 +9503,10 @@ on !arm64
 # violates the exact divisibility precondition.
 fn __bdiv_exact_finish(q, n, top) (i64 i64 i64) i64
   Tungsten.alwaysinline!
-  if top == 0
-    return __bdiv_exact_trim(q, n)
-  raw_store_u32(q, 4, n)
-  __bi_box(q)
+  if top != 0
+    raw_store_u32(q, 4, n)
+    return __bi_box(q)
+  __bdiv_exact_trim(q, n)
 
 # Keep normalization and small integer conversion out of each inlined solve.
 fn __bdiv_exact_trim(q, n) (i64 i64) i64

@@ -338,7 +338,7 @@ fn __bi_alloc_exact_from_tls(tls, exact_cap) (i64 i64) i64
     return __bi_take_spare_word(tls)
   if exact_cap > 1 && exact_cap <= 32768
     hw = raw_load_u64(tls, 16)
-    if raw_load_u32(tls, 28) == exact_cap && hw != 0
+    if hw != 0 && raw_load_u32(tls, 28) == exact_cap
       raw_store_u64(tls, 16, 0)
       return hw
   w_rt_bigint_alloc_raw(exact_cap)

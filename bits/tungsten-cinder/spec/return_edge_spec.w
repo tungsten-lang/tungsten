@@ -355,4 +355,46 @@ LLVM
 check_dispatch_order(DISPATCH_IR, "check")
 check_dispatch_order(DISPATCH_IR.gsub("%key, 2", "%other, 2"), "first")
 
+# A checked load can feed a single PHI through the branch. Another
+# use past the branch must keep the value live in the successor.
+CHECKED_LOAD_IR = <<~LLVM
+define i64 @checked(ptr %p, i64 %fallback) {
+entry:
+  %word = load i64, ptr %p
+  %ok = icmp ne i64 %word, 0
+  br i1 %ok, label %join, label %miss
+miss:
+  %other = add i64 %fallback, 1
+  br label %join
+join:
+  %v = phi i64 [ %word, %entry ], [ %other, %miss ]
+  %result = add i64 %v, 2
+  ret i64 %result
+}
+LLVM
+
+-> check_load_edge(ir, local, expected)
+  info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+  src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+  func = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+  ll_assign_stack_slots(func, true)
+  id = func.blocks[0].insts[0].dst
+  if (func.fast_slots[func.val_slot[id]] != nil) != local
+    raise "wrong lifetime for a checked load"
+  if cinder_host_arch() == "arm64"
+    obj = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(3))
+    entry = cinder_jit_emit_buf(obj.text)
+    buf = ByteBuf.new()
+    buf.put_u64_le(0)
+    buf.put_u64_le(19)
+    if entry == 0 || cinder_raw_call2(entry, buf.raw_ptr(), 7) != 10 || cinder_raw_call2(entry, buf.raw_ptr() + 8, 7) != expected
+      raise "wrong checked load on a conditional edge"
+
+check_load_edge(CHECKED_LOAD_IR, true, 21)
+check_load_edge(CHECKED_LOAD_IR.gsub("icmp ne", "icmp eq").gsub("label %join, label %miss", "label %miss, label %join"), true, 21)
+live_word = CHECKED_LOAD_IR.gsub("ret i64 %result", "%sum = add i64 %result, %word\n  ret i64 %sum")
+check_load_edge(live_word, false, 40)
+parallel_load = CHECKED_LOAD_IR.gsub("%result = add i64 %v, 2", "%z = phi i64 \[ 3, %entry ], \[ 2, %miss ]\n  %result = add i64 %v, %z")
+check_load_edge(parallel_load, false, 22)
+
 << "Cinder ARM64 return edge checks passed"

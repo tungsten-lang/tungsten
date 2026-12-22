@@ -3904,6 +3904,19 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     slots[id] = slots[old]
   nil
 
+# A load tested for zero can stay in a temporary through the branch
+# when its only other use is the copy on one outgoing edge. The
+# comparison and branch must consume it here, before any clobber.
+-> ll_checked_phi_load?(insts, jump, id, uses)
+  return false if jump < 2
+  br = insts[jump]
+  cmp = insts[jump - 1]
+  load = insts[jump - 2]
+  return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst
+  return false if cmp.op != :icmp || cmp.k0 != LLOP_VAL || cmp.v0 != id || uses[cmp.dst] != 1
+  return false if cmp.k1 != LLOP_IMM || cmp.v1 != 0 || (cmp.pred != :eq && cmp.pred != :ne)
+  load.op == :load && load.dst == id && load.ty == LLTY_I64
+
 # A PHI reads its input at the predecessor's jump. In a group of
 # parallel copies, several producers can be local to that edge. Keep
 # each live through the jump, including the other producers' writes.
@@ -3913,9 +3926,16 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     block.phis.each ->(ph)
       next if ph.ty != LLTY_I64 && ph.ty != LLTY_F32 && ph.ty != LLTY_F64
       ph.extra.each ->(edge)
-        next if edge[1] != LLOP_VAL || uses[edge[2]] != 1
+        next if edge[1] != LLOP_VAL
+        id = edge[2]
+        next if uses[id] != 1 && (uses[id] != 2 || ph.ty != LLTY_I64 || block.phis.size() != 1)
         insts = blocks[edge[0]].insts
         jump = insts.size() - 1
+        if uses[id] == 2
+          if ll_checked_phi_load?(insts, jump, id, uses)
+            pinned[id] = false
+            last_use[id] = jump
+          next
         next if jump < 1 || insts[jump].op != :br
         # Bound the search per input and leave values spanning a
         # clobber in their original, pinned slots.

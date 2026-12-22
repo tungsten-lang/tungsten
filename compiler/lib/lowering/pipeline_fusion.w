@@ -109,8 +109,6 @@
   if op == "count"
     inc = Tungsten:AST:BinaryOp.new(Tungsten:AST:Var.new(acc_name), :PLUS, Tungsten:AST:Int.new(1))
     return Tungsten:AST:If.new(Tungsten:AST:Var.new(cur_name), [inc], [], [Tungsten:AST:Var.new(acc_name)])
-  if op == "__size"
-    return Tungsten:AST:BinaryOp.new(Tungsten:AST:Var.new(acc_name), :PLUS, Tungsten:AST:Int.new(1))
   Tungsten:AST:Call.new(Tungsten:AST:Var.new(acc_name), op, [Tungsten:AST:Var.new(cur_name)], nil)
 
 -> bind_slot_value(ctx, wfn, name, value_reg)
@@ -247,7 +245,7 @@
   wfn = ctx[:func]
 
   uid = next_label(wfn, "pipe")
-  is_detect = terminal == "detect"
+  is_detect = terminal in ("detect" "__any" "__none")
   is_reduce = terminal != nil && !is_detect
   is_range = is_ast_node?(base) && ast_kind(base) == :range
   # `.take(n)` always materializes to an array — it can't combine with a
@@ -266,8 +264,9 @@
   # the transform up to that point preserves parity (x even ⟺ P(x) even).
   # Exact (BigInt-promoting, like the loop's w_add), and faster than even
   # clang's scalar-evolution because we recognize it at the source level.
-  if is_reduce && terminal == "sum" && is_range && !has_take
-    cf_poly = poly_var()
+  range_size = terminal == "__size" && stages.size() == 0
+  if (terminal == "sum" || range_size) && is_range && !has_take
+    cf_poly = range_size ? [1] : poly_var()
     cf_parity = 0
     cf_ok = true
     cf_empty = false
@@ -279,10 +278,12 @@
         skn = ast_get(st, :kind)
         if skn == :map
           fp = poly_of_expr(ctx, ast_get(st, :func), nil, 0)
-          if fp == nil
+          if fp == nil || (fp.size() - 1) * (cf_poly.size() - 1) > 64
             cf_ok = false
           else
             cf_poly = poly_compose(fp, cf_poly)
+            if cf_poly.size() > 0 && !poly_emittable(cf_poly)
+              cf_ok = false
         elsif skn == :select || skn == :reject
           st_fn = ast_get(st, :func)
           pname = (st_fn != nil && is_ast_node?(st_fn) && ast_kind(st_fn) == :call) ? ast_get(st_fn, :name) : nil
@@ -454,9 +455,11 @@
   raw_f64_base = nil
   if is_range
     lo_tv = lower_expression(ctx, ast_get(base, :from))
-    lo_raw = nanunbox_int_emit(wfn, ensure_i64_value(wfn, lo_tv))
+    lo_raw = next_temp(wfn)
+    emit_wire_call_direct_i64(wfn, nil, [ensure_i64_value(wfn, lo_tv)], nil, nil, "w_range_bound_i64", nil, nil, lo_raw)
     hi_tv = lower_expression(ctx, ast_get(base, :to))
-    hi_raw = nanunbox_int_emit(wfn, ensure_i64_value(wfn, hi_tv))
+    hi_raw = next_temp(wfn)
+    emit_wire_call_direct_i64(wfn, nil, [ensure_i64_value(wfn, hi_tv)], nil, nil, "w_range_bound_i64", nil, nil, hi_raw)
     span = next_temp(wfn)
     emit_wire_sub_i64(wfn, hi_raw, lo_raw, span)
     count_raw = next_temp(wfn)
@@ -469,7 +472,12 @@
     receiver_reg = ensure_i64_value(wfn, receiver_val)
     base_static_type = receiver_static_type(ctx, base)
     size_box = next_temp(wfn)
-    emit_wire_call_direct_i64(wfn, nil, [receiver_reg], nil, nil, "w_array_size", nil, nil, size_box)
+    if base_static_type == :array || is_typed_array_type?(base_static_type)
+      emit_wire_call_direct_i64(wfn, nil, [receiver_reg], nil, nil, "w_array_size", nil, nil, size_box)
+    else
+      # A captured range can be a packed Range or an Array. Mirror the
+      # generic index fallback in w_array_get for its size as well.
+      emit_wire_call_direct_i64(wfn, ["i64", "ptr"], [receiver_reg, "null"], nil, nil, "w_fast_size", nil, nil, size_box)
     count_raw = nanunbox_int_emit(wfn, size_box)
     if base_static_type == :typed_array_f64
       # Hoist the elems base pointer: the fused loop never pushes/clears the
@@ -494,13 +502,19 @@
   acc_name = "__pipe_acc." + uid
   seen_name = "__pipe_seen." + uid
   out_arr = nil
-  if is_reduce || is_detect
+  if terminal == "__size"
+    # The number of survivors is bounded by the input length. Count raw
+    # iterations, including false and nil values, and box only on exit.
+    emit_wire_store_i64(wfn, ensure_var_slot(wfn, acc_name), "0")
+  elsif is_reduce || is_detect
     acc_ptr = ensure_var_slot(wfn, acc_name)
     seen_ptr = ensure_var_slot(wfn, seen_name)
     emit_wire_store_i64(wfn, seen_ptr, w_false.to_s())
     init_acc = w_nil.to_s()
-    if terminal in ("sum" "count" "__size")
+    if terminal in ("sum" "count")
       init_acc = ensure_i64_value(wfn, lower_expression(ctx, Tungsten:AST:Int.new(0)))
+    elsif terminal in ("__any" "__none")
+      init_acc = terminal == "__none" ? w_true.to_s() : w_false.to_s()
     elsif terminal == "product"
       init_acc = ensure_i64_value(wfn, lower_expression(ctx, Tungsten:AST:Int.new(1)))
     emit_wire_store_i64(wfn, acc_ptr, init_acc)
@@ -558,9 +572,7 @@
   if is_range
     val_raw = next_temp(wfn)
     emit_wire_add_i64(wfn, lo_raw, idx_raw, val_raw)
-    boxed = nanbox_int_emit(wfn, val_raw)
-    emit_wire_store_i64(wfn, ensure_var_slot(wfn, "__pipe_box." + uid), boxed[:value])
-    elem = boxed[:value]
+    emit_wire_call_direct_i64(wfn, nil, [val_raw], nil, nil, "w_int", nil, nil, elem)
   elsif raw_f64_source
     # Raw double read — no boxing. idx_raw indexes from the hoisted elems
     # base (which already folds in the array's start offset).
@@ -634,9 +646,16 @@
       acc_raw = false
   if is_detect
     acc_ptr2 = ensure_var_slot(wfn, acc_name)
-    emit_wire_store_i64(wfn, acc_ptr2, pipeline_boxed_cur(ctx, wfn, cur_name, cur_reg))
-    emit_wire_store_i64(wfn, ensure_var_slot(wfn, seen_name), w_true.to_s())
+    hit = terminal == "detect" ? pipeline_boxed_cur(ctx, wfn, cur_name, cur_reg) : (terminal == "__any" ? w_true.to_s() : w_false.to_s())
+    emit_wire_store_i64(wfn, acc_ptr2, hit)
     emit_wire_br(wfn, exit_l, nil, nil)
+  elsif terminal == "__size"
+    count_ptr = ensure_var_slot(wfn, acc_name)
+    current_count = next_temp(wfn)
+    emit_wire_load_i64(wfn, count_ptr, current_count)
+    next_count = next_temp(wfn)
+    emit_wire_add_i64(wfn, current_count, "1", next_count)
+    emit_wire_store_i64(wfn, count_ptr, next_count)
   elsif is_reduce
     acc_ptr3 = ensure_var_slot(wfn, acc_name)
     seen_ptr3 = ensure_var_slot(wfn, seen_name)
@@ -655,9 +674,6 @@
       # element here.
       seed_val = lower_expression(ctx, Tungsten:AST:If.new(Tungsten:AST:Var.new(cur_name), [Tungsten:AST:Int.new(1)], [], [Tungsten:AST:Int.new(0)]))
       emit_wire_store_i64(wfn, acc_ptr3, ensure_i64_value(wfn, seed_val))
-    elsif terminal == "__size"
-      seed_one = lower_expression(ctx, Tungsten:AST:Int.new(1))
-      emit_wire_store_i64(wfn, acc_ptr3, ensure_i64_value(wfn, seed_one))
     elsif acc_raw
       emit_wire_store_double(wfn, acc_ptr3, cur_reg)
     else
@@ -707,6 +723,12 @@
 
   start_block(wfn, exit_l)
   ctx[:bindings] = outer_pipe_bindings
+  if terminal == "__size"
+    final_count = next_temp(wfn)
+    emit_wire_load_i64(wfn, ensure_var_slot(wfn, acc_name), final_count)
+    count_result = next_temp(wfn)
+    emit_wire_call_direct_i64(wfn, nil, [final_count], nil, nil, "w_int", nil, nil, count_result)
+    return typed_value(:i64, count_result)
   if is_reduce || is_detect
     result = next_temp(wfn)
     if acc_raw
@@ -731,132 +753,272 @@
     return typed_value(:i64, result)
   typed_value(:i64, out_arr)
 
--> pipeline_block_has_control_transfer?(node)
-  if node == nil
-    return false
-  if type(node) == "Array"
-    n_node = node.size()
-    i = 0
-    while i < n_node
-      if pipeline_block_has_control_transfer?(node[i])
-        return true
-      i += 1
-    return false
-  if !is_ast_node?(node)
-    return false
-  k = ast_kind(node)
-  if k in (:method_def :fn_def :class_def :module_def :trait_def :block)
-    return false
-  if k in (:return :break :next :redo :yield)
+# Eager methods run the entire first callback before the second starts.
+# Only interleave single expressions on known scalars. An unknown send,
+# captured variable, mutation or possible exception keeps the eager path.
+-> chain_core_untouched?(mod)
+  cached = mod[:chain_core_untouched]
+  if cached != nil
+    return cached
+  asts = mod[:class_method_asts]
+  if asts == nil
     return true
-  if k == :while
-    return has_nonlocal_block_return([node])
-  kids = ast_children(node)
-  n_kids = kids.size()
+  keys = asts.keys()
   i = 0
-  while i < n_kids
-    if pipeline_block_has_control_transfer?(kids[i])
-      return true
+  while i < keys.size()
+    key = keys[i]
     i += 1
-  false
-
--> pipeline_fusable_block?(blk)
-  if blk == nil || !is_ast_node?(blk) || ast_kind(blk) != :block
-    return false
-  bparams = ast_get(blk, :params)
-  if bparams == nil || bparams.size() != 1
-    return false
-  p0 = bparams[0]
-  if is_ast_node?(p0)
-    if p0.default != nil || p0.splat == true || p0.keyword == true || p0.block_param == true || p0.ivar_assign == true
+    dot = key.index(".")
+    next if dot == nil
+    cls = key.slice(0, dot)
+    next if !(cls in ("Array" "Range" "Enumerable" "Int" "BigInt" "Float" "Integer" "Real" "Number" "Numeric" "Comparable"))
+    method = asts[key]
+    next if definition_from_core?(method) || ast_get(method, :overload_dispatcher) == true
+    sel = key.slice(dot + 1, key.size() - dot - 1)
+    slash = sel.index("/")
+    sel = sel.slice(0, slash) if slash != nil
+    if sel in ("each" "map" "select" "reject" "sum" "count" "size" "length" "min" "max" "first" "empty?" "find" "detect" "any?" "all?" "none?" "+" "-" "*" "%" "==" "!=" "<" "<=" ">" ">=" "<=>" "sq" "cube" "negate" "even?" "odd?" "positive?" "negative?" "zero?")
+      mod[:chain_core_untouched] = false
       return false
-  bbody = ast_get(blk, :body)
-  if bbody == nil || bbody.size() == 0
-    return false
-  if block_spawns_escaping_closure?(blk)
-    return false
-  if pipeline_block_has_control_transfer?(bbody)
-    return false
+  mod[:chain_core_untouched] = true
   true
 
--> pipeline_extract_call_stage(node)
-  if node == nil || !is_ast_node?(node) || ast_kind(node) != :call
+-> chain_scalar_kind(expr, param, input, budget)
+  budget[0] -= 1
+  if budget[0] < 0 || !is_ast_node?(expr)
     return nil
-  if node.receiver == nil
+  k = ast_kind(expr)
+  if k == :var
+    return expr.name == param ? input : nil
+  if k == :int && (expr.format in (:dec_big :hex_big) || int_literal_exceeds_i64?(expr))
     return nil
-  mname = node.name
-  if !(mname in ("map" "select" "reject"))
+  if k == :float
+    budget[1] = false
+  if k in (:int :bool :float)
+    return k
+  if k != :binary_op
     return nil
-  cargs = node.args
-  nargs = cargs != nil ? cargs.size() : 0
-  blk = node.block
-  sfunc = nil
-  if blk != nil && nargs == 0
-    if pipeline_fusable_block?(blk)
-      sfunc = blk
-  elsif blk == nil && nargs == 1
-    arg0 = cargs[0]
-    if arg0 != nil && is_ast_node?(arg0)
-      ak = ast_kind(arg0)
-      if ak == :block
-        if pipeline_fusable_block?(arg0)
-          sfunc = arg0
-      elsif ak == :symbol
-        sfunc = Tungsten:AST:Call.new(nil, "" + ast_get(arg0, :value), [], nil)
-  if sfunc == nil
+  a = chain_scalar_kind(expr.left, param, input, budget)
+  b = chain_scalar_kind(expr.right, param, input, budget)
+  if !(a in (:int :float)) || !(b in (:int :float))
     return nil
-  {kind: mname.to_sym(), func: sfunc, source: node.receiver}
+  if expr.op in (:EQ :NEQ :LT :LTE :GT :GTE)
+    return :bool
+  if expr.op in (:PLUS :MINUS :STAR)
+    return a == :int && b == :int ? :int : :float
+  if expr.op == :PERCENT && a == :int && ast_kind(expr.right) == :int && expr.right.value > 0
+    return :int
+  nil
+
+-> chain_stage_kind(func, input, budget)
+  if ast_kind(func) == :call
+    budget[0] -= 1
+    return nil if budget[0] < 0
+    if func.receiver != nil || func.block != nil || (func.args != nil && func.args.size() != 0) || input != :int
+      return nil
+    if func.name in ("sq" "cube" "negate")
+      return :int
+    if func.name in ("even?" "odd?" "positive?" "negative?" "zero?")
+      return :bool
+    return nil
+  if ast_kind(func) != :block || func.body.size() != 1 || func.params.size() != 1
+    return nil
+  param = func.params[0]
+  if is_ast_node?(param)
+    if param.default != nil || param.splat == true || param.keyword == true || param.block_param == true || param.ivar_assign == true
+      return nil
+    param = param.name
+  chain_scalar_kind(func.body[0], param, input, budget)
+
+-> chain_callback(ctx, node)
+  nargs = node.args == nil ? 0 : node.args.size()
+  cb = node.block
+  if cb == nil && nargs == 1
+    cb = node.args[0]
+    if !is_ast_node?(cb)
+      return nil
+    if ast_kind(cb) == :symbol && node.name in ("map" "select" "reject" "count")
+      return Tungsten:AST:Call.new(nil, "" + cb.value, [], nil)
+    if ast_kind(cb) == :var && ctx[:closure_bindings] != nil
+      cb = ctx[:closure_bindings][cb.name]
+  elsif nargs != 0
+    return nil
+  if cb == nil || !is_ast_node?(cb) || ast_kind(cb) != :block
+    return nil
+  if cb.params == nil || cb.params.size() == 0
+    return Tungsten:AST:Block.new(["item"], cb.body)
+  cb
+
+# Small literal integer inputs can disappear entirely. Use the existing
+# fold evaluator only after checking every expression above. Bound both
+# the work and the size of values carried between stages.
+-> chain_literal_result(ctx, base, stages, terminal)
+  if terminal == nil
+    return nil
+  if ast_kind(base) == :array
+    n = base.elements.size()
+    if n > 32
+      return nil
+  elsif ast_kind(base) == :range && ast_kind(base.from) == :int && ast_kind(base.to) == :int
+    if base.from.format in (:dec_big :hex_big) || base.to.format in (:dec_big :hex_big)
+      return nil
+    n = base.to.value - base.from.value + (base.exclusive ? 0 : 1)
+    if n > 32
+      return nil
+  else
+    return nil
+  result = nil
+  if terminal in ("sum" "__size")
+    result = 0
+  elsif terminal in ("__any" "__none")
+    result = terminal == "__none"
+  state = {steps: 0}
+  vars = {}
+  i = 0
+  while i < n
+    v = ast_kind(base) == :array ? base.elements[i].value : base.from.value + i
+    keep = true
+    j = 0
+    while j < stages.size() && keep
+      stage = stages[j]
+      cb = stage[:func]
+      if state[:steps] >= 512
+        return nil
+      if ast_kind(cb) == :call
+        vars["item"] = v
+        y = fold_eval(ctx, pipeline_transform_node(cb.name, [], "item"), vars, state)
+      else
+        param = cb.params[0]
+        vars[is_ast_node?(param) ? param.name : param] = v
+        y = fold_eval(ctx, cb.body[0], vars, state)
+      if type(y) != "Boolean" && (y > 140737488355327 || y < -140737488355328)
+        return nil
+      if stage[:kind] == :map
+        v = y
+      else
+        keep = fold_truthy?(y) == (stage[:kind] == :select)
+      j += 1
+    if keep
+      if terminal == "detect"
+        return fold_value_to_ast(v, base)
+      if terminal in ("__any" "__none")
+        return Tungsten:AST:Bool.new(terminal == "__any")
+      if terminal == "__size"
+        result += 1
+      elsif terminal == "sum"
+        result += v
+      elsif result == nil || (terminal == "min" && v < result) || (terminal == "max" && v > result)
+        result = v
+    i += 1
+  if terminal == "sum" && (result > 140737488355327 || result < -140737488355328)
+    return nil
+  fold_value_to_ast(result, base)
 
 -> try_lower_method_chain_pipeline(ctx, node)
-  if env("TUNGSTEN_PIPELINE_FUSION") == "0"
+  if node.receiver == nil || !(node.name in ("map" "select" "reject" "sum" "count" "size" "length" "min" "max" "first" "empty?" "find" "detect" "any?" "all?" "none?"))
     return nil
-  if node == nil || !is_ast_node?(node) || ast_kind(node) != :call || node.receiver == nil
+  if !(ast_kind(node.receiver) in (:call :map)) || ctx[:overflow_mode] != nil || env("TUNGSTEN_PIPELINE_FUSION") == "0"
     return nil
   terminal = nil
+  predicate = nil
   cur = node
-  mname = node.name
-  cargs = node.args
-  nargs = cargs != nil ? cargs.size() : 0
-  if node.block == nil && nargs == 0 && mname in ("sum" "count" "size" "min" "max")
-    terminal = mname
-    if mname in ("count" "size")
+  name = node.name
+  nargs = node.args == nil ? 0 : node.args.size()
+  if node.block == nil && nargs == 0 && name in ("sum" "count" "size" "length" "min" "max" "first" "empty?")
+    terminal = name
+    if name in ("count" "size" "length")
       terminal = "__size"
+    elsif name == "first"
+      terminal = "detect"
+    elsif name == "empty?"
+      terminal = "__none"
+    cur = node.receiver
+  elsif name in ("find" "detect" "count" "any?" "all?" "none?")
+    predicate = chain_callback(ctx, node)
+    if predicate == nil
+      return nil
+    terminal = name == "count" ? "__size" : "detect"
+    if name in ("any?" "all?" "none?")
+      terminal = name == "any?" ? "__any" : "__none"
     cur = node.receiver
   outer = []
   while cur != nil && is_ast_node?(cur)
-    ck = ast_kind(cur)
-    if ck == :map
+    if ast_kind(cur) == :map
       outer.push({kind: ast_get(cur, :kind), func: ast_get(cur, :func)})
       cur = ast_get(cur, :source)
-    else
-      st = pipeline_extract_call_stage(cur)
-      if st == nil
-        break
-      outer.push({kind: st[:kind], func: st[:func]})
-      cur = st[:source]
-  if outer.size() == 0
-    return nil
-  if terminal == nil && outer.size() < 2
-    return nil
-  if cur != nil && is_ast_node?(cur) && ast_kind(cur) == :call && ast_get(cur, :name) == "lazy" && cur.receiver != nil
-    la = ast_get(cur, :args)
-    if la == nil || la.size() == 0
+    elsif ast_kind(cur) == :call && cur.receiver != nil && cur.name in ("map" "select" "reject")
+      cb = chain_callback(ctx, cur)
+      if cb == nil
+        return nil
+      outer.push({kind: cur.name.to_sym(), func: cb})
       cur = cur.receiver
-  if cur == nil || !is_ast_node?(cur)
+    else
+      break
+  if outer.size() == 0 || (terminal == nil && outer.size() < 2) || cur == nil || !is_ast_node?(cur)
     return nil
+  if ast_kind(cur) == :call && cur.name == "lazy" && cur.receiver != nil && cur.block == nil && (cur.args == nil || cur.args.size() == 0)
+    cur = cur.receiver
   base_k = ast_kind(cur)
-  is_range_base = base_k == :range || (base_k == :var && ctx[:range_bindings] != nil && ctx[:range_bindings][cur.name] != nil)
   base_t = receiver_static_type(ctx, cur)
-  is_array_base = base_k == :array || base_t == :array || is_typed_array_type?(base_t)
-  if !is_range_base && !is_array_base
+  input = nil
+  range_input = base_k == :range || (base_k == :var && ctx[:range_bindings] != nil && ctx[:range_bindings][cur.name] != nil)
+  if range_input
+    input = :int
+  elsif base_k == :array
+    input = :int
+    i = 0
+    while i < cur.elements.size()
+      if ast_kind(cur.elements[i]) != :int || cur.elements[i].format in (:dec_big :hex_big) || int_literal_exceeds_i64?(cur.elements[i])
+        return nil
+      i += 1
+  elsif int_element_typed_array?(base_t)
+    input = :int
+  elsif base_t in (:typed_array_f32 :typed_array_f64)
+    input = :float
+  elsif base_t == :array || is_typed_array_type?(base_t)
+    input = :unknown
+  else
     return nil
+  if !chain_core_untouched?(ctx[:mod])
+    return nil
+  stages = outer.reverse()
+  if predicate != nil
+    stages.push({kind: name == "all?" ? :reject : :select, func: predicate})
+  # [remaining expression nodes, eligible for integer literal folding]
+  budget = [128, input == :int]
   pipe_node = cur
-  i = outer.size() - 1
-  while i >= 0
-    st_info = outer[i]
-    pipe_node = Tungsten:AST:Map.new(pipe_node, st_info[:func], st_info[:kind])
-    i -= 1
+  maps_only = true
+  i = 0
+  while i < stages.size()
+    stage = stages[i]
+    kind = chain_stage_kind(stage[:func], input, budget)
+    if kind == nil || (i == stages.size() - 1 && name in ("any?" "all?" "none?") && kind != :bool)
+      return nil
+    if stage[:kind] == :map
+      input = kind
+    elsif stage[:kind] in (:select :reject)
+      maps_only = false
+    else
+      return nil
+    pipe_node = Tungsten:AST:Map.new(pipe_node, stage[:func], stage[:kind])
+    i += 1
+  if terminal in ("sum" "min" "max") && !(input in (:int :float))
+    return nil
+  # Eager map produces a boxed array, whose ordering of NaNs can differ
+  # from the minimumNumber/maximumNumber used for raw f64 pipelines.
+  if input == :float && terminal in ("min" "max")
+    return nil
+  if budget[1]
+    value = chain_literal_result(ctx, cur, stages, terminal)
+    if value != nil
+      return lower_expression(ctx, value)
+  if terminal == "__size" && maps_only
+    # A total, pure map preserves length. Evaluate the receiver once.
+    if base_k == :array
+      return lower_expression(ctx, Tungsten:AST:Int.new(cur.elements.size()))
+    if range_input
+      return lower_pipeline(ctx, Tungsten:AST:Calc.new("__size", cur, :auto))
+    return lower_expression(ctx, Tungsten:AST:Call.new(cur, "size", [], nil))
   if terminal != nil
     pipe_node = Tungsten:AST:Calc.new(terminal, pipe_node, :auto)
   lower_pipeline(ctx, pipe_node)
-

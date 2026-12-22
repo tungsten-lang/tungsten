@@ -638,9 +638,6 @@
   machine_type = recv_type == :typed_array_u64 ? :u64 : :i64
   ensure_raw_machine_int(wfn, typed_value(:i64, ensure_i64_value(wfn, tv)), machine_type, nil)
 
--> int_element_typed_array?(t)
-  t in (:typed_array_u4 :typed_array_i4 :typed_array_u8 :typed_array_i8 :typed_array_u16 :typed_array_i16 :typed_array_u32 :typed_array_i32 :typed_array_u64 :typed_array_i64)
-
 # Non-release builds check every inline typed-array element access against
 # the array's live size and raise IndexError with the index and size; release
 # builds keep the unchecked load/store. Indices the compiler proves in range
@@ -1016,6 +1013,12 @@
       emit_wire_icmp_i64(wfn, pr_res, "ne", "0", pr_bit)
       return typed_value(:i1, pr_bit)
 
+  # Examine the whole chain before a symbol callback is lowered as
+  # an isolated pipeline or a local closure is rewritten as a block.
+  fused_chain_tv = try_lower_method_chain_pipeline(ctx, node)
+  if fused_chain_tv != nil
+    return fused_chain_tv
+
   # Symbol-to-proc for Enumerable methods on a collection receiver:
   # `coll.count(:prime?)` / `.map(:sym)` / `.select(:sym)` / `.reject(:sym)`
   # lower like the `/sym` pipeline (send `sym` to each element, then map/filter/
@@ -1079,13 +1082,6 @@
         else
           emit_wire_load_i64(wfn, sroa_info[:slot], temp)
         return typed_value(sroa_info[:type], temp)
-
-  # Multi-stage method-chain pipeline fusion: `.map` / `.select` / `.reject`
-  # chains (or single-stage feeding `.sum` / `.count` / `.size` / `.min` /
-  # `.max` / `.product`) fuse into a single zero-intermediate-array loop.
-  fused_chain_tv = try_lower_method_chain_pipeline(ctx, node)
-  if fused_chain_tv != nil
-    return fused_chain_tv
 
   # Thread.new -> ... creates an OS thread around the block closure. Thread is a
   # runtime primitive, so bypass class lookup here just like Atomic.new.

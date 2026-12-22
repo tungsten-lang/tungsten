@@ -1130,6 +1130,9 @@ known_impure_ccall_targets = init_known_impure_ccall_targets()
 -> is_char_type(t)
   t == :char
 
+-> int_element_typed_array?(t)
+  t in (:typed_array_u4 :typed_array_i4 :typed_array_u8 :typed_array_i8 :typed_array_u16 :typed_array_i16 :typed_array_u32 :typed_array_i32 :typed_array_u64 :typed_array_i64)
+
 -> is_typed_array_type?(t)
   t in (:typed_array :typed_array_bool :typed_array_u4 :typed_array_i4 :typed_array_u8 :typed_array_i8 :typed_array_u16 :typed_array_i16 :typed_array_u32 :typed_array_i32 :typed_array_u64 :typed_array_i64 :typed_array_f32 :typed_array_f64 :typed_array_f16 :typed_array_bf16 :typed_array_f8_e4m3 :typed_array_f8_e5m2 :typed_array_f4_e2m1 :typed_array_w64)
 

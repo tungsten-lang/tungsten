@@ -9,7 +9,7 @@ use flipfleet_matroid_circuit5
 
 args = argv()
 if args.size() < 6
-  << "usage: flipfleet_matroid_circuit5_bench seed n policy nonce pool triple_cap [output]"
+  << "usage: flipfleet_matroid_circuit5_bench seed n policy nonce pool triple_cap \[output]"
   exit(2)
 path = args[0]
 n = args[1].to_i() ## i64

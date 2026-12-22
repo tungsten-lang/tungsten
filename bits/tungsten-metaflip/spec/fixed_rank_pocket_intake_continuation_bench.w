@@ -4,7 +4,7 @@ use ../lib/metaflip/scheme
 # artifacts.  Density alone is not enough to promote a restart root: the
 # endpoint must also remain competitive after ordinary Metaflip walking.
 if ARGV.size() < 2
-  << "usage: fixed_rank_pocket_intake_continuation_bench LEFT RIGHT [TRIALS] [STEPS]"
+  << "usage: fixed_rank_pocket_intake_continuation_bench LEFT RIGHT \[TRIALS] \[STEPS]"
   exit(2)
 
 left_path = ARGV[0]

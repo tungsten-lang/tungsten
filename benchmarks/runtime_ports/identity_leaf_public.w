@@ -193,7 +193,7 @@ if mode == "check-bigint-block"
   check_bigint_block()
   exit(0)
 if mode != "bench" || args.size() < 3
-  << "usage: identity-leaf-public bench KIND ITERS [WARMUP]"
+  << "usage: identity-leaf-public bench KIND ITERS \[WARMUP]"
   exit(2)
 
 kind = args[1]

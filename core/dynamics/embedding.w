@@ -95,7 +95,7 @@
       k = k + 1
     n = lx.size()
     if n < 2
-      raise "Dynamics.correlation_dimension: no scaling region — widen [eps_lo, eps_hi]"
+      raise "Dynamics.correlation_dimension: no scaling region — widen \[eps_lo, eps_hi]"
     sx = ~0.0
     sy = ~0.0
     sxx = ~0.0

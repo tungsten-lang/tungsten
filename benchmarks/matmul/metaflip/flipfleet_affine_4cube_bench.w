@@ -4,7 +4,7 @@ use flipfleet_affine_4cube
 
 args = argv()
 if args.size() < 4
-  << "usage: flipfleet_affine_4cube_bench seed n basis_cap nonce [output]"
+  << "usage: flipfleet_affine_4cube_bench seed n basis_cap nonce \[output]"
   exit(2)
 path = args[0]
 n = args[1].to_i() ## i64

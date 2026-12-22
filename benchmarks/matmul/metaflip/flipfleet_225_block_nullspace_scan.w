@@ -105,7 +105,7 @@ use flipfleet_rect_archive_nullspace
 
 arguments = argv()
 if arguments.size() < 1 || arguments.size() > 2
-  << "usage: flipfleet_225_block_nullspace_scan COUNT [PROVISIONAL_OUTPUT]"
+  << "usage: flipfleet_225_block_nullspace_scan COUNT \[PROVISIONAL_OUTPUT]"
   exit(2)
 count = arguments[0].to_i() ## i64
 output_path = "/tmp/flipfleet_225_block_nullspace_best.txt"

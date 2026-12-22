@@ -76,7 +76,7 @@ gb_per_s_eager_calc = (total_bytes * ~1.0) / (t_eager * ~1.0)
 gb_per_s_batched_calc = (total_bytes * ~1.0) / (t_batched * ~1.0)
 
 << "q8_matvec_gate_up_expert benchmark (qwen3 dims, " + N_ITERS.to_s + " iters)"
-<< "  shape: gate+up [" + EXPERT_FFN.to_s + ", " + HIDDEN.to_s + "] Q8_0"
+<< "  shape: gate+up \[" + EXPERT_FFN.to_s + ", " + HIDDEN.to_s + "] Q8_0"
 << "  weight bytes per iter: " + weight_bytes.to_s + " (" + (weight_bytes / 1024 / 1024).to_s + " MB)"
 << "  eager:   " + t_eager.to_s + " ms total, " + (t_eager * ~1.0 / N_ITERS).to_s + " ms/iter, " + (gb_per_s_eager_calc / ~1000.0).to_s + " GB/s effective"
 << "  batched: " + t_batched.to_s + " ms total, " + (t_batched * ~1.0 / N_ITERS).to_s + " ms/iter, " + (gb_per_s_batched_calc / ~1000.0).to_s + " GB/s effective"

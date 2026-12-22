@@ -759,7 +759,7 @@ use tensor/gpu_kernels
     if other.shape[0] != k
       raise "Tensor.matmul_into: inner dimensions disagree"
     if result.shape[0] != m || result.shape[1] != n
-      raise "Tensor.matmul_into: output shape must be [" + m.to_s + ", " + n.to_s + "]"
+      raise "Tensor.matmul_into: output shape must be \[" + m.to_s + ", " + n.to_s + "]"
     if result.blas_layout != 0
       raise "Tensor.matmul_into: output must be packed row-major"
     if result.buffer == buffer || result.buffer == other.buffer
@@ -1418,7 +1418,7 @@ use tensor/gpu_kernels
     m = shape[0]
     k = shape[1]
     if weight.shape[1] != k
-      raise "Tensor.linear: weight must be [N, K] with matching K"
+      raise "Tensor.linear: weight must be \[N, K] with matching K"
     n = weight.shape[0]
     if device == :cpu && weight.device == :cpu
       if dtype != 45

@@ -7,7 +7,7 @@ use flipfleet_affine_cube_polarization
 
 args = argv()
 if args.size() < 6
-  << "usage: flipfleet_affine_cube_polarization_bench seed n frame_cap origin_samples cube_cap nonce [output]"
+  << "usage: flipfleet_affine_cube_polarization_bench seed n frame_cap origin_samples cube_cap nonce \[output]"
   exit(2)
 path = args[0]
 n = args[1].to_i() ## i64

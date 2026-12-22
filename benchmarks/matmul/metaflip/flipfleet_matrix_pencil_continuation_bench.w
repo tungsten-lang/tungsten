@@ -95,7 +95,7 @@ if args.size() > 0
 if args.size() > 1
   moves = args[1].to_i()
 if trials < 1 || trials > 64 || moves < 1 || moves > 2000000000
-  << "usage: flipfleet_matrix_pencil_continuation_bench [trials:1..64] [moves_per_arm]"
+  << "usage: flipfleet_matrix_pencil_continuation_bench \[trials:1..64] \[moves_per_arm]"
   exit(2)
 
 source_path = "benchmarks/matmul/metaflip/matmul_5x5_rank93_d1155_gf2.txt" ## String

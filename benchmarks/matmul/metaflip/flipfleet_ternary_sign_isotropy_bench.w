@@ -111,7 +111,7 @@ if ARGV.size() > 0
 if ARGV.size() > 1
   trials = ARGV[1].to_i()
 if steps < 1 || trials < 1
-  << "usage: flipfleet_ternary_sign_isotropy_bench [steps-per-arm] [trials]"
+  << "usage: flipfleet_ternary_sign_isotropy_bench \[steps-per-arm] \[trials]"
   exit(2)
 
 asset_root = "benchmarks/matmul/metaflip/"

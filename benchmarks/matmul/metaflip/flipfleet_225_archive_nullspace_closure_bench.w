@@ -17,7 +17,7 @@ use flipfleet_rect_archive_nullspace
 
 arguments = argv()
 if arguments.size() > 6
-  << "usage: flipfleet_225_archive_nullspace_closure_bench [passes] [max_archive] [max_pairs] [max_nullity] [relations_per_pair] [provisional_output]"
+  << "usage: flipfleet_225_archive_nullspace_closure_bench \[passes] \[max_archive] \[max_pairs] \[max_nullity] \[relations_per_pair] \[provisional_output]"
   exit(2)
 
 passes = 8 ## i64

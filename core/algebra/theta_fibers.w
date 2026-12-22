@@ -322,7 +322,7 @@
       if !field.equal?(line[i], expected_line[i])
         raise "focused finite theta fiber needs distinguished line Z = 0"
       if !field.equal?(point[i], expected_point[i])
-        raise "focused finite theta fiber needs hyperflex point [1:0:0]"
+        raise "focused finite theta fiber needs hyperflex point \[1:0:0]"
       i += 1
     [:distinguished]
 

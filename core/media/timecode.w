@@ -37,7 +37,7 @@
     den = 1
     if r.is_a?(Array)
       if r.size != 2
-        raise ArgumentError, "rate must be [num, den], got [r]"
+        raise ArgumentError, "rate must be \[num, den], got [r]"
       num = r[0].to_i
       den = r[1].to_i
     elsif r.is_a?(Integer)
@@ -52,7 +52,7 @@
       else
         raise ArgumentError, "rate string must be \"num/den\", got \"[r]\""
     else
-      raise ArgumentError, "rate must be [num, den], an Integer or \"num/den\", got [r]"
+      raise ArgumentError, "rate must be \[num, den], an Integer or \"num/den\", got [r]"
     if num <= 0 || den <= 0
       raise ArgumentError, "rate must be positive, got [num]/[den]"
     g = Timecode.gcd(num, den)

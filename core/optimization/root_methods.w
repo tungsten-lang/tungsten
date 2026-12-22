@@ -14,7 +14,7 @@
   -> .root_bracket(value)
     return nil if value == nil
     if value.class_name != "Array" || value.size != 2
-      raise "root safeguard bracket must be [lower, upper]"
+      raise "root safeguard bracket must be \[lower, upper]"
     Optimization.finite_bounds(value[0], value[1])
 
   # Brent-Dekker interpolation with bisection safeguards. The bracket is

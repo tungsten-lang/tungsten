@@ -269,7 +269,7 @@ if mode == "block" && args.size() == 2
   run_block(args[1])
   exit(0)
 if mode != "bench" || args.size() < 3
-  << "usage: packed-network-format (check | block METHOD | bench STRATUM ITERS [WARMUP])"
+  << "usage: packed-network-format (check | block METHOD | bench STRATUM ITERS \[WARMUP])"
   exit(2)
 
 kind = args[1]

@@ -100,7 +100,7 @@ while r <= 255
 check("8-bit round trip within 2 codes", max8 <= 2)
 check("8-bit round trip within the quantization bound", max8f <= ~0.5 / ~219.0 + ~1.8556 * ~0.5 / ~224.0)
 check("10-bit round trip of 8-bit RGB is exact", max10 == 0)
-check("decode clamps to [0, 1]", q8.decode(235, 16, 16)[0] >= ~0.0 && q8.decode(235, 240, 240)[0] <= ~1.0)
+check("decode clamps to \[0, 1]", q8.decode(235, 16, 16)[0] >= ~0.0 && q8.decode(235, 240, 240)[0] <= ~1.0)
 
 # ---- frames: sizes ----
 check("I420 1080p size", YuvFrame.byte_size("yuv420p", 1920, 1080) == 3110400)

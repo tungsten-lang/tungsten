@@ -55,7 +55,7 @@ use flipfleet_outer_isotropy
 
 av = argv()
 if av.size() > 1 || (av.size() == 1 && av[0] != "publish")
-  << "usage: outer-isotropy-pareto [publish]"
+  << "usage: outer-isotropy-pareto \[publish]"
   exit(1)
 root = "benchmarks/matmul/metaflip/"
 output_root = "/tmp/"

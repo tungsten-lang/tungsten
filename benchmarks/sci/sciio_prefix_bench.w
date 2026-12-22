@@ -6,7 +6,7 @@
 use core/io
 
 path = ARGV[0]
-raise "usage: sciio_prefix_bench PATH [REPS] [BYTES]" if path == nil
+raise "usage: sciio_prefix_bench PATH \[REPS] \[BYTES]" if path == nil
 reps = ARGV[1] == nil ? 100 : ARGV[1].to_i
 bytes = ARGV[2] == nil ? 16 : ARGV[2].to_i
 

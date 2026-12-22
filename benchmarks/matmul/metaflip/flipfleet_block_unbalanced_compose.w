@@ -26,7 +26,7 @@ use flipfleet_block_leaf_pool
 
 av = argv()
 if av.size() != 1 && av.size() != 2
-  << "usage: flipfleet-block-unbalanced-compose NxMxP [OUTPUT]"
+  << "usage: flipfleet-block-unbalanced-compose NxMxP \[OUTPUT]"
   exit(1)
 
 dims = i64[3]

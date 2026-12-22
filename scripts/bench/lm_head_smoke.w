@@ -109,7 +109,7 @@ while i < 3
   metal_dispatch_groups(queue, pipeline, bufs, n_rows, 32)
   i = i + 1
 
-<< "dispatching lm_head matvec ([2048, 151936] @ [2048])..."
+<< "dispatching lm_head matvec (\[2048, 151936] @ \[2048])..."
 t0 = clock
 metal_dispatch_groups(queue, pipeline, bufs, n_rows, 32)
 dispatch_ms = (clock - t0) * ~1000.0

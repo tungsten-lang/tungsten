@@ -458,7 +458,7 @@ use flipfleet_block_leaf_pool
 
 av = argv()
 if av.size() < 1 || av.size() > 3
-  << "usage: outer7-scan <bands|multiples|records|target|neighbor|selftest> [NxMxP] [exact|passes]"
+  << "usage: outer7-scan <bands|multiples|records|target|neighbor|selftest> \[NxMxP] \[exact|passes]"
   exit(1)
 mode = av[0]
 if mode != "bands" && mode != "multiples" && mode != "records" && mode != "target" && mode != "neighbor" && mode != "selftest"

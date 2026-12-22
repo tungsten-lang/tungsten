@@ -5,7 +5,7 @@ use core/io
 mode = ARGV[0]
 path = ARGV[1]
 reps = ARGV[2] == nil ? 10 : ARGV[2].to_i
-raise "usage: sciio_metadata_bench sniff|parquet|mat PATH [REPS]" if mode == nil || path == nil
+raise "usage: sciio_metadata_bench sniff|parquet|mat PATH \[REPS]" if mode == nil || path == nil
 
 checksum = 0
 t0 = clock()

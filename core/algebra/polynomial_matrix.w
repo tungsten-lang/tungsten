@@ -503,8 +503,8 @@ use algebra/polynomial
       parts = []
       row.each -> (value)
         parts.push(value.to_s)
-      lines.push("[" + parts.join(", ") + "]")
-    "[" + lines.join(", ") + "]"
+      lines.push("\[" + parts.join(", ") + "]")
+    "\[" + lines.join(", ") + "]"
 
   -> inspect
     to_s

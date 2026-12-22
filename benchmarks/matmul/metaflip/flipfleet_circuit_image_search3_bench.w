@@ -49,7 +49,7 @@ use flipfleet_circuit_image_search3
 
 args = argv()
 if args.size() < 5
-  << "usage: flipfleet_circuit_image_search3_bench seed n fit_cap nonce gauge_only [output]"
+  << "usage: flipfleet_circuit_image_search3_bench seed n fit_cap nonce gauge_only \[output]"
   exit(2)
 path = args[0]
 n = args[1].to_i() ## i64

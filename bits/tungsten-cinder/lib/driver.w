@@ -381,8 +381,8 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
 # directly in-process by Cinder (ZERO `cc` subprocesses!).
 -> cinder_min_slab_rt_obj(root)
   comp_dir = cinder_comp_cache_dir(root)
-  min_ir = "@.pf_env = private unnamed_addr constant [19 x i8] c\"TUNGSTEN_PREFLIGHT\\00\", align 1\n" +
-           "@g_string_slab = global [128 x i8] zeroinitializer, align 8\n" +
+  min_ir = "@.pf_env = private unnamed_addr constant \[19 x i8] c\"TUNGSTEN_PREFLIGHT\\00\", align 1\n" +
+           "@g_string_slab = global \[128 x i8] zeroinitializer, align 8\n" +
            "declare ptr @getenv(ptr)\n" +
            "declare void @_exit(i32)\n" +
            "define void @w_preflight() {\n" +

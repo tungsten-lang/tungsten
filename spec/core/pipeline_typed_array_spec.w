@@ -38,9 +38,9 @@ f[0] = 4.0
 f[1] = -1.5
 f[2] = 9.5
 f[3] = 2.0
-pipe_check("f64[n] max", f /sq :max == 90.25)
-pipe_check("f64[n] sum", f /sq :sum == 112.5)
-pipe_check("f64[n] min", f /sq :min == 2.25)
+pipe_check("f64 buffer max", f /sq :max == 90.25)
+pipe_check("f64 buffer sum", f /sq :sum == 112.5)
+pipe_check("f64 buffer min", f /sq :min == 2.25)
 
 # --- NaN treated as missing data (IEEE-754-2019 minimumNumber/maximumNumber,
 # --- consistent with the runtime NEON kernels behind bare .max/.min) ---

@@ -406,7 +406,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
       c = sa_consts[sci]
       total = 2 + c[:size]
       globals_out << c[:name]
-      globals_out << " = private constant ["
+      globals_out << " = private constant \["
       globals_out << total.to_s()
       globals_out << " x i8] c\""
       append_llvm_hex_byte(globals_out, c[:ebits])     # ebits (e.g. 8)

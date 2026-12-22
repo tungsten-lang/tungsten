@@ -584,7 +584,7 @@ if mode == "fatal-thread-nil-block"
   fatal_thread_nil_block()
   exit(9)
 if mode != "bench" || args.size() < 3
-  << "usage: sync-wrapper-revisit bench KIND POSITIVE_ITERS [WARMUP]"
+  << "usage: sync-wrapper-revisit bench KIND POSITIVE_ITERS \[WARMUP]"
   exit(2)
 
 kind = args[1]

@@ -18,7 +18,7 @@
     @certified
 
   -> to_s
-    (@operation + " [" + @arithmetic + "; " + @algorithm +
+    (@operation + " \[" + @arithmetic + "; " + @algorithm +
      "; certified=" + @certified.to_s + "]")
 
 

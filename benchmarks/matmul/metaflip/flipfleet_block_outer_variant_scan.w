@@ -28,7 +28,7 @@ use flipfleet_block_leaf_pool
 
 av = argv()
 if av.size() < 2 || av.size() > 4
-  << "usage: outer-variant-scan <d450|d677> <balanced|upper|target> [NxMxP] [exact]"
+  << "usage: outer-variant-scan <d450|d677> <balanced|upper|target> \[NxMxP] \[exact]"
   exit(1)
 outer_name = av[0]
 scan = av[1]

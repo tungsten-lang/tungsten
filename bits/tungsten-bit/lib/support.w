@@ -618,7 +618,7 @@ DEFAULT_REGISTRY = "https://bits.tungsten-lang.org"
 -> confirm_line(message, assume_yes = false)
   if assume_yes
     return true
-  << message + " [Y/n]"
+  << message + " \[Y/n]"
   line = ccall("w_read_line_stdin")
   if line == nil
     return true

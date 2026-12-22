@@ -8,7 +8,7 @@ use core/system
 
 args = argv()
 if args.size() < 7
-  << "usage: metaflip_span_refactor_pool seed output n k want subsets offset [metal] [metallib]"
+  << "usage: metaflip_span_refactor_pool seed output n k want subsets offset \[metal] \[metallib]"
   exit(2)
 metal_path = System.executable_path() + ".metal"
 if args.size() > 7

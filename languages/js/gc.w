@@ -654,12 +654,12 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
   js_gc_push_root(stack, JS_REALM[0], "ROOT:JS_REALM") if JS_REALM[0] != nil
   i = 0
   while i < JS_GC_REALMS.size
-    js_gc_push_root(stack, JS_GC_REALMS[i], "ROOT:REALM[" + i.to_s + "]")
+    js_gc_push_root(stack, JS_GC_REALMS[i], "ROOT:REALM\[" + i.to_s + "]")
     i += 1
   i = 0
   while i < JS_GC_ROOTS.size
     rt_v = JS_GC_ROOTS[i]
-    js_gc_push_root(stack, rt_v, JS_GC_VERIFY[0] ? ("ROOT:GC_ROOT[" + i.to_s + ":" + ccall("w_class_name", rt_v).to_s + "]") : "ROOT:GC_ROOT")
+    js_gc_push_root(stack, rt_v, JS_GC_VERIFY[0] ? ("ROOT:GC_ROOT\[" + i.to_s + ":" + ccall("w_class_name", rt_v).to_s + "]") : "ROOT:GC_ROOT")
     i += 1
   js_gc_push_root(stack, JS_UNHANDLED, "ROOT:JS_UNHANDLED")
   js_gc_push_root(stack, JS_LEXICAL, "ROOT:JS_LEXICAL")

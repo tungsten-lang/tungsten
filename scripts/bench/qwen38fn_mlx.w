@@ -174,7 +174,7 @@ mtp_streak = [0]
 naive_mv = multi_n > 0
 concurrent = mode == "concurrent" || serve_mode
 if mode != "concurrent" && mode != "baseline" && !serve_mode
-  raise "usage: qwen38fn_mlx.w [baseline|concurrent|serve] [tokens|port] [prompt_tokens] [prompt_ids.json] [golden_prefix]"
+  raise "usage: qwen38fn_mlx.w \[baseline|concurrent|serve] \[tokens|port] \[prompt_tokens] \[prompt_ids.json] \[golden_prefix]"
 if prompt_tokens + n_generate > MAX_POS
   raise "prompt " + prompt_tokens.to_s + " + generate " + n_generate.to_s + " exceeds MAX_POS " + MAX_POS.to_s + "; the K/V cache would wrap and the run would report plausible numbers for garbage output"
 

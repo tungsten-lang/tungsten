@@ -28,7 +28,7 @@ scale_bits = output.u16_at(0)
 
 i = 0
 out_str = StringBuffer(128)
-out_str << "  block 0 quants: ["
+out_str << "  block 0 quants: \["
 while i < 32
   if i > 0
     out_str << ", "

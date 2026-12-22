@@ -146,4 +146,4 @@
   -> to_s
     lo_s = @lo.to_s()
     hi_s = @hi.to_s()
-    "[" + lo_s + ", " + hi_s + "]"
+    "\[" + lo_s + ", " + hi_s + "]"

@@ -7782,7 +7782,7 @@ fn __media_enc_open(cname, w, h, num, den, quality, bitrate, gop, in_s, site_s, 
     raw_store_u64(err_out, 0, __qm_cstr(wvalue_bits("width and height must be positive and even")) ## u64)
     return 0
   if num <= 0 || den <= 0
-    raw_store_u64(err_out, 0, __qm_cstr(wvalue_bits("rate must be a positive [num, den]")) ## u64)
+    raw_store_u64(err_out, 0, __qm_cstr(wvalue_bits("rate must be a positive \[num, den]")) ## u64)
     return 0
   if quality > ~1.0 || (quality < ~0.0 && quality != -~1.0)
     raw_store_u64(err_out, 0, __qm_cstr(wvalue_bits("quality must be in 0..1")) ## u64)
@@ -9529,7 +9529,7 @@ fn __chapters_from_wv(v, n_out, what_wv) (i64, i64, i64) i64
   if v == 0
     return 0
   if !__wv_is_array?(v)
-    w_raise(w_str_concat(what_wv, wvalue_bits(": chapters must be an array of [title, frame]")))
+    w_raise(w_str_concat(what_wv, wvalue_bits(": chapters must be an array of \[title, frame]")))
   am = WArrayMetaView.at(__wv_arr_ptr(v))
   n = am$size ## i64
   if n > 65535
@@ -9545,7 +9545,7 @@ fn __chapters_from_wv(v, n_out, what_wv) (i64, i64, i64) i64
         free(raw_load_i64(ch + j * 16, 0))
         j += 1
       free(ch)
-      w_raise(w_str_concat(what_wv, wvalue_bits(": chapter must be [title, frame]")))
+      w_raise(w_str_concat(what_wv, wvalue_bits(": chapter must be \[title, frame]")))
     __qm_str_copy(__qm_arr_at(e, 0), tb, 2048)
     f = __qm_int(__qm_arr_at(e, 1), -1, wvalue_bits("chapter frame"))
     if f < 0 || (i > 0 && f <= raw_load_i64(ch + (i - 1) * 16, 8))
@@ -9583,7 +9583,7 @@ fn w_media_chapterize(srcv, dstv, chv, ratev) (i64, i64, i64, i64) i64
   num = __qm_int(__qm_arr_at(ratev, 0), 0, wvalue_bits("rate"))
   den = __qm_int(__qm_arr_at(ratev, 1), 0, wvalue_bits("rate"))
   if num <= 0 || den <= 0
-    w_raise(wvalue_bits("Mux.chapterize: rate must be [num, den]"))
+    w_raise(wvalue_bits("Mux.chapterize: rate must be \[num, den]"))
   fd = __qm_open(src, 0, 0)
   if fd < 0
     w_raise(wvalue_bits("Mux.chapterize: cannot open source file"))
@@ -9758,7 +9758,7 @@ fn __mux_open(path_s, fmt_s, num, den, apath_s, ac_s, akbps, astart_f, has_tc, t
       mov = 1
   if num <= 0 || den <= 0
     __mux_free(m)
-    raw_store_u64(err_out, 0, __qm_cstr(wvalue_bits("rate must be a positive [num, den]")) ## u64)
+    raw_store_u64(err_out, 0, __qm_cstr(wvalue_bits("rate must be a positive \[num, den]")) ## u64)
     return 0
   raw_store_u32(m, 8304, mov ## u32)
   raw_store_u32(m, 8308, num ## u32)
@@ -11660,7 +11660,7 @@ fn w_media_transcode_new(spec) (i64) i64
     __chapters_free(ch, nch)
     __trans_free(t)
     __qm_pool_pop(pool)
-    w_raise(wvalue_bits("Transcode: rate must be [num, den]"))
+    w_raise(wvalue_bits("Transcode: rate must be \[num, den]"))
   start_f = __qm_int(__trans_spec_get(spec, wvalue_bits("start")), 0, wvalue_bits("start"))
   total_f = __qm_int(__trans_spec_get(spec, wvalue_bits("frames")), 0, wvalue_bits("frames"))
   if total_f <= 0
@@ -17179,7 +17179,7 @@ fn w_media_live_zone(hv, kv, lv, rv) (i64, i64, i64, i64) i64
   if !__wv_is_array?(kv) || !__wv_is_array?(lv) || !__wv_is_array?(rv)
     w_raise(wvalue_bits("live_zone: the keys and the two channels are arrays"))
   if (WArrayMetaView.at(__wv_arr_ptr(kv))$size ## i64) < 10
-    w_raise(wvalue_bits("live_zone: [lo, hi, vlo, vhi, root, frames, rate, loop start, loop end, gain]"))
+    w_raise(wvalue_bits("live_zone: \[lo, hi, vlo, vhi, root, frames, rate, loop start, loop end, gain]"))
   nl_b = stack_alloc(8)
   nr_b = stack_alloc(8)
   __mlv_f64_at(lv, 0, nl_b)
@@ -17516,7 +17516,7 @@ fn w_media_live_play(hv, av, whenv, originv) (i64, i64, i64, i64) i64
   Tungsten.export!("w_media_live_play")
   lvs = __media_handle_get(hv, 10, wvalue_bits("live_play"))
   if !__wv_is_array?(av) || (WArrayMetaView.at(__wv_arr_ptr(av))$size ## i64) < 6
-    w_raise(wvalue_bits("live_play: [zone, key, ratio, gain, start frame, release s]"))
+    w_raise(wvalue_bits("live_play: \[zone, key, ratio, gain, start frame, release s]"))
   ev = stack_alloc(72)
   raw_memset(ev, 0, 72)
   raw_store_u32(ev, 0, 1)

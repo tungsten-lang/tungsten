@@ -5,7 +5,7 @@ use flipfleet_global_isotropy
 
 args = argv()
 if args.size() < 5
-  << "usage: flipfleet_projective_circuit6_bench seed n triple_cap circuit_cap nonce [output]"
+  << "usage: flipfleet_projective_circuit6_bench seed n triple_cap circuit_cap nonce \[output]"
   exit(2)
 path = args[0]
 n = args[1].to_i() ## i64

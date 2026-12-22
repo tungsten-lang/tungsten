@@ -212,7 +212,7 @@ if mode == "fatal-sq-block"
   fatal_sq_block()
   exit(9)
 if mode != "bench" || args.size() < 3
-  << "usage: float-remaining-public bench (floor|ceil|round|sqrt|sq) ITERS [WARMUP]"
+  << "usage: float-remaining-public bench (floor|ceil|round|sqrt|sq) ITERS \[WARMUP]"
   exit(2)
 
 kind = args[1]

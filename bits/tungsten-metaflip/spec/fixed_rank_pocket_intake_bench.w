@@ -5,7 +5,7 @@ use ../lib/metaflip/strategies/fixed_rank_pocket
 # useful question immediately: does the newly discovered basin contain a
 # deterministic strict-density fixed-rank pocket closure?
 if ARGV.size() < 1
-  << "usage: fixed_rank_pocket_intake_bench SCHEME [ENDPOINT]"
+  << "usage: fixed_rank_pocket_intake_bench SCHEME \[ENDPOINT]"
   exit(2)
 
 source_path = ARGV[0]

@@ -22,7 +22,7 @@ use flipfleet_block_leaf_pool
 
 av = argv()
 if av.size() != 1 && av.size() != 2
-  << "usage: flipfleet-block-small-cross-compose NxMxP [OUTPUT]"
+  << "usage: flipfleet-block-small-cross-compose NxMxP \[OUTPUT]"
   exit(1)
 dims = i64[3]
 if ffbsc_parse_target(av[0], dims) != 1

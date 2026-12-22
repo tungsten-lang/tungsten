@@ -6,7 +6,7 @@ use core/system
 
 args = argv()
 if args.size() < 5
-  << "usage: metaflip_low_rank_shear_pool seed output n pair_limit nonce [metal] [metallib]"
+  << "usage: metaflip_low_rank_shear_pool seed output n pair_limit nonce \[metal] \[metallib]"
   exit(2)
 metal_path = System.executable_path() + ".metal"
 if args.size() > 5

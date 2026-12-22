@@ -6,7 +6,7 @@ in Tungsten:Carbide:Blueprints
     "Generate a database migration"
 
   -> usage
-    "bit generate migration NAME [column:type column:type ...] [options]"
+    "bit generate migration NAME \[column:type column:type ...] \[options]"
 
   -> arguments
     [

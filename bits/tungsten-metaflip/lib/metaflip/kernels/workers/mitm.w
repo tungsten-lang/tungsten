@@ -24,7 +24,7 @@ use core/system
 
 args = argv()
 if args.size() < 3
-  << "usage: metaflip_mitm_lane seed out n [subsets=4] [pool=180] [nearby=2] [offset=0] [i0,i1,i2,i3,i4]"
+  << "usage: metaflip_mitm_lane seed out n \[subsets=4] \[pool=180] \[nearby=2] \[offset=0] \[i0,i1,i2,i3,i4]"
   exit(2)
 
 seed_path = args[0]

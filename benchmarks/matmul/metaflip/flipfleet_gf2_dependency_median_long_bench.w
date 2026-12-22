@@ -4,7 +4,7 @@ use flipfleet_gf2_dependency_median
 
 args = argv()
 if args.size() < 6
-  << "usage: flipfleet_gf2_dependency_median_long_bench seed n d_cap debt_cap nonce minimum_buckets [output]"
+  << "usage: flipfleet_gf2_dependency_median_long_bench seed n d_cap debt_cap nonce minimum_buckets \[output]"
   exit(2)
 path = args[0]
 n = args[1].to_i() ## i64

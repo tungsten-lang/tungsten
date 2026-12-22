@@ -7,7 +7,7 @@ use flipfleet_span_refactor_pool_lib
 
 args = argv()
 if args.size() < 7
-  << "usage: flipfleet_span_refactor_pool seed output n k want subsets offset [metal] [metallib]"
+  << "usage: flipfleet_span_refactor_pool seed output n k want subsets offset \[metal] \[metallib]"
   exit(2)
 metal_path = "benchmarks/matmul/metaflip/flipfleet_span_refactor_pool.metal"
 if args.size() > 7

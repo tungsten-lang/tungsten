@@ -20,7 +20,7 @@ use flipfleet_rect_mitm_lane_lib
 
 args = argv()
 if args.size() < 3
-  << "usage: flipfleet_rect_mitm_lane seed out tensor [subsets=4] [pool=180] [nearby=2] [offset=0] [i0,i1,i2,i3,i4] [metallib]"
+  << "usage: flipfleet_rect_mitm_lane seed out tensor \[subsets=4] \[pool=180] \[nearby=2] \[offset=0] \[i0,i1,i2,i3,i4] \[metallib]"
   exit(2)
 
 seed_path = args[0]

@@ -17,7 +17,7 @@ use core/system
 
 args = argv()
 if args.size() < 8
-  << "usage: metaflip_rect_kxor seed output tensor selected subsets pool nearby offset [metallib] [exclude] [replacement]"
+  << "usage: metaflip_rect_kxor seed output tensor selected subsets pool nearby offset \[metallib] \[exclude] \[replacement]"
   exit(2)
 
 seed_path = args[0]

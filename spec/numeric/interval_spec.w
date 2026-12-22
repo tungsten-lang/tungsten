@@ -8,7 +8,7 @@
   if got.lo == want_lo && got.hi == want_hi
     << "PASS " + name
   else
-    << "FAIL " + name + " got " + got.to_s() + " want [" + want_lo.to_s() + ", " + want_hi.to_s() + "]"
+    << "FAIL " + name + " got " + got.to_s() + " want \[" + want_lo.to_s() + ", " + want_hi.to_s() + "]"
 
 pp = Interval.new(~2.0, ~5.0)
 nn = Interval.new(~-5.0, ~-2.0)

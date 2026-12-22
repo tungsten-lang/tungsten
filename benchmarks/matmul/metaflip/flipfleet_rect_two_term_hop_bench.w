@@ -150,7 +150,7 @@ av = argv()
 input_manifest = "/tmp/flipfleet_225_floor_manifest.tsv"
 limit = 0 ## i64
 if av.size() > 2
-  << "usage: two-term-hop-bench [FLOOR_MANIFEST] [MAX_STATES]"
+  << "usage: two-term-hop-bench \[FLOOR_MANIFEST] \[MAX_STATES]"
   exit(2)
 if av.size() >= 1
   input_manifest = av[0]

@@ -23,7 +23,7 @@ use flipfleet_mitm_lane_lib
 
 args = argv()
 if args.size() < 3
-  << "usage: flipfleet_mitm_lane seed out n [subsets=4] [pool=180] [nearby=2] [offset=0] [i0,i1,i2,i3,i4]"
+  << "usage: flipfleet_mitm_lane seed out n \[subsets=4] \[pool=180] \[nearby=2] \[offset=0] \[i0,i1,i2,i3,i4]"
   exit(2)
 
 seed_path = args[0]

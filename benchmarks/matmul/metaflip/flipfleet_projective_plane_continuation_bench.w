@@ -91,7 +91,7 @@ tensor_n = 5 ## i64
 if args.size() > 2
   tensor_n = args[2].to_i()
 if trials < 1 || trials > 64 || moves < 1 || moves > 2000000000 || (tensor_n != 5 && tensor_n != 7)
-  << "usage: flipfleet_projective_plane_continuation_bench [trials:1..64] [moves_per_arm] [5|7]"
+  << "usage: flipfleet_projective_plane_continuation_bench \[trials:1..64] \[moves_per_arm] \[5|7]"
   exit(2)
 
 source_path = "benchmarks/matmul/metaflip/matmul_5x5_rank93_d1155_gf2.txt" ## String

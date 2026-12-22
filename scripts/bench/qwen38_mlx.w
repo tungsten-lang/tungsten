@@ -202,7 +202,7 @@ if mtp_enabled
   optimized = true
   concurrent = true
 if !optimized && mode != "baseline"
-  raise "usage: qwen38_mlx.w [baseline|optimized|concurrent|mtp|mtp2|mtp-auto] [tokens] [4r|8r|16r|r2|auto] [mmap|copy]"
+  raise "usage: qwen38_mlx.w \[baseline|optimized|concurrent|mtp|mtp2|mtp-auto] \[tokens] \[4r|8r|16r|r2|auto] \[mmap|copy]"
 if row_schedule != "4r" && row_schedule != "8r" && row_schedule != "16r" && row_schedule != "r2" && row_schedule != "auto"
   raise "row schedule must be 4r, 8r, 16r, r2, or auto"
 if weight_binding != "copy" && weight_binding != "mmap"

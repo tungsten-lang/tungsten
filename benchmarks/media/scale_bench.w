@@ -16,7 +16,7 @@
 
 args = argv()
 if args.size < 3
-  << "usage: scale_bench MASTER START COUNT [DUMP_DIR]"
+  << "usage: scale_bench MASTER START COUNT \[DUMP_DIR]"
   exit(2)
 src = args[0]
 start = args[1].to_i

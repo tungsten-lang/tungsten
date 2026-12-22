@@ -4,7 +4,7 @@ use flipfleet_projective_circuit5
 
 args = argv()
 if args.size() < 4
-  << "usage: flipfleet_projective_circuit5_bench seed n circuit_cap nonce [output]"
+  << "usage: flipfleet_projective_circuit5_bench seed n circuit_cap nonce \[output]"
   exit(2)
 path = args[0]
 n = args[1].to_i() ## i64

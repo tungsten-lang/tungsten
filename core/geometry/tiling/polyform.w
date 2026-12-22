@@ -20,7 +20,7 @@
     i = 0
     while i < cells.size
       c = cells[i]
-      raise "cell [i] is not an [x, y] pair" if c.class_name != "Array" || c.size != 2
+      raise "cell [i] is not an \[x, y] pair" if c.class_name != "Array" || c.size != 2
       raise "cell [TilingGrid.cell_key(c)] is not on the [grid.name] grid" if !grid.cell_valid?(c)
       k = TilingGrid.cell_key(c)
       raise "duplicate cell [k]" if seen.key?(k)

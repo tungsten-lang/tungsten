@@ -211,7 +211,7 @@ VALUED = ["--target", "--cpu-budget", "--proposal", "--guard", "--history", "--s
     true
 
 -> usage()
-  << "usage: wide-rect-walk NxMxP SEED.mfw OUTPUT.mfw STEPS [NONCE] [options]"
+  << "usage: wide-rect-walk NxMxP SEED.mfw OUTPUT.mfw STEPS \[NONCE] \[options]"
   << "options: --target R --trace --json --cpu-budget SECONDS --proposal directed|uniform|legal-pair"
   << "  --guard nonbacktracking|none|tabu --history N --split-period P --split-stall R"
   << "  --split-no-pair on|off --slack K --restart X"

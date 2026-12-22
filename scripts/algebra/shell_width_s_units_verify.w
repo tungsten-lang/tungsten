@@ -143,7 +143,7 @@ use core/file
 
 arguments = argv()
 if arguments.size < 3
-  << "usage: shell_width_s_units_verify D6 D9 D12 [AUX_PRIME_LIMIT]"
+  << "usage: shell_width_s_units_verify D6 D9 D12 \[AUX_PRIME_LIMIT]"
   exit(2)
 auxiliary_prime_limit = arguments.size > 3 ? arguments[3].to_i : 100
 only_degree = nil

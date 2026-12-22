@@ -115,7 +115,7 @@
     infinity_model = y**4 * infinity_coefficient
     infinity_restriction = equation.substitute(2, 0)
     if ring.field.zero?(infinity_coefficient) || !infinity_restriction.eql?(infinity_model)
-      raise "normalized hyperflex strategy needs C intersect Z=0 only at [1:0:0]"
+      raise "normalized hyperflex strategy needs C intersect Z=0 only at \[1:0:0]"
 
     point = @curve.space.point(1, 0, 0)
     fx_at_point = equation.derivative(0).evaluate(point.coordinates)
@@ -125,7 +125,7 @@
     wrong_tangent = wrong_tangent || !ring.field.zero?(fy_at_point)
     wrong_tangent = wrong_tangent || ring.field.zero?(fz_at_point)
     if wrong_tangent
-      raise "normalized hyperflex strategy needs tangent line Z=0 at [1:0:0]"
+      raise "normalized hyperflex strategy needs tangent line Z=0 at \[1:0:0]"
 
     hyperflex_ring = PolynomialRing.new([:u, :v, :r], ring.field, :grevlex)
     binary_ring = PolynomialRing.new(

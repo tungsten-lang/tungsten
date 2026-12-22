@@ -35,7 +35,7 @@ use core/probability/primitives
     true
 
   -> to_s
-    left = @lower_closed ? "[" : "("
+    left = @lower_closed ? "\[" : "("
     right = @upper_closed ? "]" : ")"
     lower_text = @lower == nil ? "-infinity" : @lower.to_s
     upper_text = @upper == nil ? "infinity" : @upper.to_s

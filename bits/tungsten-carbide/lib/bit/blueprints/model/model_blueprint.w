@@ -6,7 +6,7 @@ in Tungsten:Carbide:Blueprints
     "Generate a data model with attributes, migration, and spec"
 
   -> usage
-    "bit generate model NAME [attribute:type attribute:type ...] [options]"
+    "bit generate model NAME \[attribute:type attribute:type ...] \[options]"
 
   -> arguments
     [

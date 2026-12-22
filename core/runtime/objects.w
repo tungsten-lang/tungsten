@@ -1449,7 +1449,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
               rc += 1
             i += 1
           return __wv_box_int(rc)
-      w_raise_cstr_msg("replace_byte!: only valid on u8 arrays with byte arguments [0,255]")
+      w_raise_cstr_msg("replace_byte!: only valid on u8 arrays with byte arguments \[0,255]")
 
   # BigArray (key 0x92) & SmallArray (key 0x09) builtin IC methods
   if key == 0x92

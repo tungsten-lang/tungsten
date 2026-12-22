@@ -3772,7 +3772,7 @@ else
         if !regular_file?(entry)
           bits_skipped = bits_skipped + 1
           # A Bitfile without `executable` lines implies lib/<name>.w; a bit
-          # that has neither is a library (tungsten-robolab), not a failed
+          # that has neither is a library, not a failed
           # build. A declared executable whose source is missing still fails.
           if rec[:implied] != true
             bits_failed = bits_failed + 1

@@ -3651,6 +3651,9 @@ bit_file_sha_memo = {}
   atomic_write("APPL????", contents + "/PkgInfo")
   if !sign_app_bundle(bit_root, app, bundle)
     return false
+  # everything above is replaced inside Contents/, which leaves the bundle directory's own mtime where it was, and that
+  # is the date Finder and `ls bin` show for the app: give it this build's (the signature does not cover it)
+  sh_ok("touch " + shq(bundle))
   # an app with document types tells Launch Services at once (its Info.plist's types, not the copy it cached at the last
   # launch), so Finder's double-click routes the files to it; harmless when it fails (it registers at its next launch)
   if app[:documents] != ""

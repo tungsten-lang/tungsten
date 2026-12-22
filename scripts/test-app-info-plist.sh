@@ -5,8 +5,9 @@
 #   - the compiler's --info-plist embeds the file, a changed plist relinks
 #     through the link-artifact cache, and a missing file is an error;
 #   - `tungsten build` of a bit embeds CFBundleName for its app's executable,
-#     skips an unchanged rebuild, relinks when the app's name changes, and
-#     embeds nothing for an executable no app line names.
+#     skips an unchanged rebuild (and still gives bin/<Name>.app that build's
+#     date), relinks when the app's name changes, and embeds nothing for an
+#     executable no app line names.
 # Hermetic: the build store and compile cache live under a temp directory.
 set -euo pipefail
 
@@ -113,8 +114,13 @@ has_section "$PKG/bin/tool" && fail "an executable no app line names has a plist
 [ "$(embedded_name "$PKG/bin/Demo One.app/Contents/MacOS/demo")" = "Demo One" ] || fail "the bundle's executable lost the plist"
 [ -f "$PKG/bin/Demo One.app/Contents/Info.plist" ] || fail "the bundle has no Info.plist"
 
+# a rebuild replaces files inside Contents/ only, so the bundle directory's own date (the one Finder shows) is the build's to renew
+touch -t 200001010000 "$PKG/bin/Demo One.app"
+touch -t 200101010000 "$TMP/after"
 out="$(build)"
 printf '%s\n' "$out" | grep 'skip' | grep -q '/bin/demo$' || fail "an unchanged rebuild was not skipped: $out"
+[ "$PKG/bin/Demo One.app" -nt "$TMP/after" ] || fail "a rebuild left the bundle directory's date alone"
+codesign --verify "$PKG/bin/Demo One.app" 2>/dev/null || fail "the rebuilt bundle's signature does not verify"
 
 bitfile "Demo Two"
 out="$(build)"

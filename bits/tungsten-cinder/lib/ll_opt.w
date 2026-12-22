@@ -1737,6 +1737,21 @@ LL_IPA_SC = i64[4]
 -> ll_f64_to_bits(fv)
   (wvalue_bits(fv) ## i64) - 281474976710656
 
+# LLVM signed division truncates toward zero and the remainder follows
+# the dividend. Work on positive magnitudes even for the signed minimum.
+-> ll_fold_divrem(op, ty, lhs, rhs)
+  signed = op == :sdiv || op == :srem
+  a = signed ? ll_sext_ty(lhs, ty) : ll_zext_ty(lhs, ty)
+  b = signed ? ll_sext_ty(rhs, ty) : ll_zext_ty(rhs, ty)
+  return nil if b == 0 || (signed && b == -1 && a == -(1 << (ty - 1)))
+  rem = op == :srem || op == :urem
+  x = a < 0 ? 0 - a : a
+  y = b < 0 ? 0 - b : b
+  magnitude = rem ? x % y : x / y
+  negate = rem ? a < 0 : (a < 0) != (b < 0)
+  value = negate ? 0 - magnitude : magnitude
+  ty == LLTY_I64 ? ll_wrap_i64(value) : ll_zext_ty(value, ty)
+
 # LLVM integer literals may be signed or wider than a boxed fixnum.
 # Interpret the low bits at the declared width before folding.
 -> ll_fold_integer_intrinsic(ins)
@@ -2182,6 +2197,11 @@ LL_IPA_SC = i64[4]
                 folded = true
             elsif op == :shl && src.op == :or && ll_wrap_i64(src.v1 << shift) == 0
               ins.v0 = src.v0
+      elsif (op == :sdiv || op == :udiv || op == :srem || op == :urem) && ins.k0 == LLOP_IMM && ins.k1 == LLOP_IMM && ty <= LLTY_I64
+        result = ll_fold_divrem(op, ty, ins.v0, ins.v1)
+        if result != nil
+          subst[ins.dst] = [LLOP_IMM, result]
+          folded = true
       elsif op == :extractvalue && ins.k0 == LLOP_VAL
         pair = defs[ins.v0]
         if pair != nil && pair.op == :intrinsic && pair.pred == "smul.with.overflow.i64" && pair.extra.size() == 2
@@ -4309,17 +4329,31 @@ LL_IPA_SC = i64[4]
   return nil if k != LLOP_IMM && (k != LLOP_VAL || local.include?(v))
   [k, v]
 
--> ll_try_affine_loop(fn_ir, head)
+-> ll_constant_trips(cmp)
+  n = ll_wrap_i64(cmp.v1)
+  cmp.pred == :ult ? ll_zext_ty(n, LLTY_I64) : (n < 0 ? 0 : n)
+
+-> ll_replace_counted_loop(head, body, out)
+  jump = LLInst.new(:br, -1, LLTY_VOID)
+  jump.v0 = head.insts[1].v2
+  out.push(jump)
+  head.phis = []
+  head.insts = out
+  # Drop the obsolete backedge before compaction counts predecessors.
+  body.insts = [LLInst.new(:unreachable, -1, LLTY_VOID)]
+  true
+
+-> ll_try_affine_loop(fn_ir, head, fold = false)
   cmp = head.insts[0]; br = head.insts[1]
   return false if cmp.op != :icmp || cmp.ty != LLTY_I64 || (cmp.pred != :ult && cmp.pred != :slt)
   return false if cmp.k0 != LLOP_VAL || (cmp.k1 != LLOP_IMM && cmp.k1 != LLOP_VAL)
-  return false if cmp.k1 == LLOP_IMM && cmp.v1 < 32
+  return false if head.id == 0
   return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst || br.v1 == br.v2 || br.v2 == head.id
   body = fn_ir.blocks[br.v1]
-  return false if body.phis.size() != 0 || body.insts.size() != 4
+  return false if body.id == 0 || body.phis.size() != 0 || body.insts.size() != 4
   mul = body.insts[0]; add = body.insts[1]; step = body.insts[2]; tail = body.insts[3]
   return false if tail.op != :br || tail.v0 != head.id
-  return false if mul.op != :mul || mul.ty != LLTY_I64 || add.op != :add || add.ty != LLTY_I64
+  return false if (mul.op != :mul && mul.op != :shl) || mul.ty != LLTY_I64 || add.op != :add || add.ty != LLTY_I64
   i = head.phis[0].dst == cmp.v0 ? 0 : 1
   iv = head.phis[i]; acc = head.phis[1 - i]
   return false if iv.dst != cmp.v0 || iv.ty != LLTY_I64 || acc.ty != LLTY_I64 || !ll_increments?(step, iv.dst)
@@ -4334,12 +4368,38 @@ LL_IPA_SC = i64[4]
   local = [iv.dst, acc.dst, cmp.dst, mul.dst, add.dst, step.dst]
   return false if cmp.k1 == LLOP_VAL && local.include?(cmp.v1)
   m = ll_affine_operand(mul, acc.dst, local)
+  if mul.op == :shl
+    return false if mul.k0 != LLOP_VAL || mul.v0 != acc.dst || mul.k1 != LLOP_IMM || mul.v1 < 0 || mul.v1 >= 64
+    m = [LLOP_IMM, ll_wrap_i64(1 << mul.v1)]
   b = ll_affine_operand(add, mul.dst, local)
   return false if m == nil || b == nil
+  fixed = fold && cmp.k1 == LLOP_IMM && m[0] == LLOP_IMM && b[0] == LLOP_IMM
+  return false if !fixed && ((cmp.k1 == LLOP_IMM && cmp.v1 < 32) || mul.op == :shl)
   incoming = ll_incoming_counts(fn_ir.blocks)
   return false if incoming[body.id] != 1 || incoming[head.id] != 2
   uses = ll_count_uses(fn_ir)
   return false if uses[cmp.dst] != 1 || uses[step.dst] != 1 || uses[mul.dst] != 1 || uses[add.dst] != 1
+
+  # Compose the constant transform at compile time in at most 64 steps.
+  # A dynamic seed leaves just a multiply-add. A literal one folds too.
+  if fixed
+    seed = acc.extra[1-k]
+    n = ll_constant_trips(cmp)
+    left = n
+    factor = 1; offset = 0
+    a = m[1]; c = b[1]
+    while left > 0
+      if (left & 1) != 0
+        factor = ll_wrap_i64(factor * a)
+        offset = ll_wrap_i64(offset * a + c)
+      left = left >> 1
+      c = ll_wrap_i64(c * a + c)
+      a = ll_wrap_i64(a * a)
+    mul.op = :mul
+    mul.k0 = seed[1]; mul.v0 = seed[2]; mul.k1 = LLOP_IMM; mul.v1 = factor
+    add.dst = acc.dst
+    add.k0 = LLOP_VAL; add.v0 = mul.dst; add.k1 = LLOP_IMM; add.v1 = offset
+    return ll_replace_counted_loop(head, body, [ll_make_copy_inst(iv.dst, LLTY_I64, LLOP_IMM, ll_wrap_i64(n)), mul, add])
 
   # Keep both original exit values. The IV remains zero on a skipped
   # loop and is the original bound on every taken backedge.
@@ -4447,12 +4507,179 @@ LL_IPA_SC = i64[4]
   start[2] = test.v1 - 1
   true
 
+# Sum a short polynomial over [0,n) in Z/(2^64). Each table entry
+# represents the sum of one SSA value over all trips. Build expressions
+# first, so a failed match leaves the function and its value IDs intact.
++ LLSeries
+  -> new(@ir, @index)
+    @linear = [:linear, nil]
+    @squares = [:squares, nil]
+    @cubes = [:cubes, nil]
+    @terms = {}
+    @terms[@index] = @linear
+    @out = []
+
+  -> term(k, v)
+    return @terms[v] if k == LLOP_VAL && @terms.has_key?(v)
+    [:constant, k, v]
+
+  -> record(ins)
+    a = term(ins.k0, ins.v0)
+    b = term(ins.k1, ins.v1)
+    if ins.op == :add || ins.op == :sub
+      @terms[ins.dst] = [ins.op, a, b]
+    elsif ins.op == :mul && a[0] == :linear && b[0] == :linear
+      @terms[ins.dst] = @squares
+    elsif ins.op == :mul && ((a[0] == :linear && b[0] == :squares) || (a[0] == :squares && b[0] == :linear))
+      @terms[ins.dst] = @cubes
+    elsif ins.op == :mul && a[0] == :constant
+      @terms[ins.dst] = [:scale, b, :mul, ins.k0, ins.v0]
+    elsif ins.op == :mul && b[0] == :constant
+      @terms[ins.dst] = [:scale, a, :mul, ins.k1, ins.v1]
+    elsif ins.op == :shl && ins.k1 == LLOP_IMM && ins.v1 >= 0 && ins.v1 < 64
+      @terms[ins.dst] = [:scale, a, :shl, LLOP_IMM, ins.v1]
+    else
+      return false
+    true
+
+  -> binary(op, lhs, k, v)
+    ins = ll_i64_binary(@ir, op, lhs, k, v)
+    @out.push(ins)
+    ins.dst
+
+  -> emit(t)
+    # Shared subexpressions (including i*i) need only one expansion.
+    return t[1] if t[0] == :done
+    if t[0] == :linear
+      # Halve the even factor BEFORE multiplying. A wrapped product
+      # divided by two would lose bit 63. This also works for n = 0.
+      half = binary(:lshr, @index, LLOP_IMM, 1)
+      prev = binary(:sub, @index, LLOP_IMM, 1)
+      odd = binary(:or, prev, LLOP_IMM, 1)
+      id = binary(:mul, half, LLOP_VAL, odd)
+    elsif t[0] == :squares
+      # sum(i*i) = sum(i) * (2*n-1) / 3. Three is a unit mod 2^64.
+      twice = binary(:shl, @index, LLOP_IMM, 1)
+      factor = binary(:sub, twice, LLOP_IMM, 1)
+      third = binary(:mul, factor, LLOP_IMM, -6148914691236517205)
+      id = binary(:mul, emit(@linear), LLOP_VAL, third)
+    elsif t[0] == :cubes
+      # The sum of the cubes is the square of the sum.
+      total = emit(@linear)
+      id = binary(:mul, total, LLOP_VAL, total)
+    elsif t[0] == :constant
+      id = binary(:mul, @index, t[1], t[2])
+    elsif t[0] == :scale
+      id = binary(t[2], emit(t[1]), t[3], t[4])
+    else
+      id = binary(t[0], emit(t[1]), LLOP_VAL, emit(t[2]))
+    t[0] = :done
+    t[1] = id
+    id
+
+  -> replace(head, body, acc, seed, cmp, update, delta)
+    # Keep the original PHI IDs for all exit users, including exit PHIs.
+    if cmp.pred == :slt && cmp.k1 == LLOP_VAL
+      count = LLInst.new(:select, @index, LLTY_I64)
+      count.k0 = LLOP_VAL; count.v0 = cmp.dst
+      count.k1 = cmp.k1; count.v1 = cmp.v1
+      count.k2 = LLOP_IMM; count.v2 = 0
+      cmp.pred = :sgt; cmp.v0 = cmp.v1
+      cmp.k1 = LLOP_IMM; cmp.v1 = 0
+      @out.push(cmp)
+      @out.push(count)
+    elsif cmp.k1 == LLOP_IMM
+      @out.push(ll_make_copy_inst(@index, LLTY_I64, LLOP_IMM, ll_wrap_i64(ll_constant_trips(cmp))))
+    else
+      @out.push(ll_make_copy_inst(@index, LLTY_I64, cmp.k1, cmp.v1))
+    result = LLInst.new(update.op, acc.dst, LLTY_I64)
+    result.k0 = seed[1]; result.v0 = seed[2]
+    result.k1 = LLOP_VAL; result.v1 = emit(delta)
+    @out.push(result)
+    ll_replace_counted_loop(head, body, @out)
+
+-> ll_try_series_loop(fn_ir, head, fold = false)
+  return false if head.phis.size() != 2 || head.insts.size() != 2
+  cmp = head.insts[0]; br = head.insts[1]
+  return false if head.id == 0 || cmp.op != :icmp || cmp.ty != LLTY_I64 || (cmp.pred != :slt && cmp.pred != :ult)
+  return false if cmp.k0 != LLOP_VAL || (cmp.k1 != LLOP_VAL && (cmp.k1 != LLOP_IMM || (!fold && cmp.v1 < 16)))
+  return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst || br.v1 == br.v2 || br.v2 == head.id
+  body = fn_ir.blocks[br.v1]
+  n = body.insts.size()
+  return false if body.id == 0 || body.phis.size() != 0 || n < 3 || n > 10
+  tail = body.insts[n-1]
+  return false if tail.op != :br || tail.v0 != head.id
+  i = head.phis[0].dst == cmp.v0 ? 0 : 1
+  iv = head.phis[i]; acc = head.phis[1-i]
+  return false if iv.dst != cmp.v0 || iv.ty != LLTY_I64 || acc.ty != LLTY_I64
+  return false if iv.extra.size() != 2 || acc.extra.size() != 2
+  j = iv.extra[0][0] == body.id ? 0 : 1
+  k = acc.extra[0][0] == body.id ? 0 : 1
+  start = iv.extra[1-j]; seed = acc.extra[1-k]
+  return false if start[0] == body.id || start[1] != LLOP_IMM || start[2] != 0 || seed[0] != start[0]
+  return false if seed[1] != LLOP_IMM && seed[1] != LLOP_VAL
+  back = iv.extra[j]; carried = acc.extra[k]
+  return false if back[0] != body.id || back[1] != LLOP_VAL || carried[0] != body.id || carried[1] != LLOP_VAL
+  return false if cmp.k1 == LLOP_VAL && (cmp.v1 == iv.dst || cmp.v1 == acc.dst)
+  step = nil
+  update = nil
+  i = 0
+  while i < n-1
+    ins = body.insts[i]
+    return false if ins.ty != LLTY_I64 || (ins.op != :add && ins.op != :sub && ins.op != :mul && ins.op != :shl)
+    return false if (ins.k0 != LLOP_IMM && ins.k0 != LLOP_VAL) || (ins.k1 != LLOP_IMM && ins.k1 != LLOP_VAL)
+    step = ins if ins.dst == back[2]
+    update = ins if ins.dst == carried[2]
+    i += 1
+  return false if step == nil || !ll_increments?(step, iv.dst) || update == nil
+  return false if update.op != :add && update.op != :sub
+  if update.k0 == LLOP_VAL && update.v0 == acc.dst
+    dk = update.k1; dv = update.v1
+  elsif update.op == :add && update.k1 == LLOP_VAL && update.v1 == acc.dst
+    dk = update.k0; dv = update.v0
+  else
+    return false
+
+  # The update is the sole use of the carried sum in the body.
+  # No other instruction may observe a partial result outside the loop.
+  incoming = ll_incoming_counts(fn_ir.blocks)
+  return false if incoming[body.id] != 1 || incoming[head.id] != 2
+  uses = ll_count_uses(fn_ir)
+  inside = Array.new(fn_ir.n_vals, 0)
+  body.add_uses(inside)
+  return false if uses[cmp.dst] != 1 || inside[acc.dst] != 1 || uses[update.dst] != 1
+  head.add_uses(inside)
+  series = LLSeries.new(fn_ir, iv.dst)
+  i = 0
+  while i < n-1
+    ins = body.insts[i]
+    return false if inside[ins.dst] != uses[ins.dst]
+    return false if ins.dst != update.dst && !series.record(ins)
+    i += 1
+  series.replace(head, body, acc, seed, cmp, update, series.term(dk, dv))
+
+-> ll_reduce_pair(fn_ir, head, cfg)
+  thread = cfg.pass_enabled?("jump-threading")
+  fold = thread && cfg.pass_enabled?("const-fold")
+  (thread && ll_try_series_loop(fn_ir, head, fold)) || ll_try_affine_loop(fn_ir, head, fold)
+
 -> ll_reduce_counted_loops(fn_ir, cfg, mod_info)
+  folded = false
   skip_repeats = !cfg.strict_math && cfg.pass_enabled?("licm")
   fn_ir.blocks.each ->(head)
     next if head.phis.size() == 0 || head.insts.size() != 2
-    next if head.phis.size() == 2 && ll_try_affine_loop(fn_ir, head)
+    if head.phis.size() == 2 && ll_reduce_pair(fn_ir, head, cfg)
+      folded = true if head.phis.empty?()
+      next
     ll_skip_identical_trips?(fn_ir, head, mod_info) if skip_repeats
+  ll_finish_series(fn_ir, cfg, mod_info) if folded
+  nil
+
+# Compact once after the traversal, since compaction renumbers blocks.
+-> ll_finish_series(fn_ir, cfg, mod_info)
+  ll_pass_jump_threading(fn_ir, true)
+  ll_pass_const_fold(fn_ir, cfg, mod_info) if cfg.pass_enabled?("const-fold")
+  ll_pass_dce(fn_ir) if cfg.pass_enabled?("dce")
   nil
 
 # A register-carried update may also be published to a global on every
@@ -4610,12 +4837,14 @@ LL_IPA_SC = i64[4]
 
 -> ll_late_array_loops(fn_ir, cfg, info)
   incoming = nil
+  folded = false
   fn_ir.blocks.each ->(head)
     if head.phis.size() > 0 && head.phis.size() <= 2 && head.insts.size() <= 2
       incoming = ll_incoming_counts(fn_ir.blocks) if incoming == nil
       if ll_prepare_array_loop(fn_ir, head, incoming, cfg.strict_math ? nil : info)
-        # Removing the only store can expose a pure affine recurrence.
-        ll_try_affine_loop(fn_ir, head) if head.phis.size() == 2 && cfg.pass_enabled?("strength-reduce")
+        # Removing the only store can expose a pure sum or recurrence.
+        if head.phis.size() == 2 && cfg.pass_enabled?("strength-reduce") && ll_reduce_pair(fn_ir, head, cfg)
+          folded = true if head.phis.empty?()
   # Hoisting can expose the array base and offset in the setup
   # block. Check nested fills only after the inner pass has finished.
   if incoming != nil && cfg.pass_enabled?("strength-reduce")
@@ -4625,6 +4854,7 @@ LL_IPA_SC = i64[4]
       if head.insts.size() == 2 && head.phis.size() > 0 && head.phis.size() <= 2
         incoming = ll_incoming_counts(fn_ir.blocks) if ll_shorten_fills?(fn_ir, head, incoming, info)
       i += 1
+  ll_finish_series(fn_ir, cfg, info) if folded
   nil
 
 # Interleave two independent integer recurrences. A lane which has

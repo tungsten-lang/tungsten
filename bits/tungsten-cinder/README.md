@@ -372,6 +372,23 @@ recurrence that Cinder evaluates by repeated squaring. For floating-point
 state, Cinder requires at least three arithmetic operations including a
 multiply. Strict math and `-fno-licm` disable store motion.
 
+At `-O3`, Cinder also recognizes sums in LLVM IR after stack variables
+have become SSA values. A loop starting at zero with `i < n` and unit
+stride can accumulate constants, `i`, `i*i`, `i*i*i` and sums or
+differences of these terms scaled by invariant integers. For example,
+`total += a * (i*i) - (i + 7)` takes constant time for any trip count.
+The formulas preserve wrapping 64-bit arithmetic, the seed and the
+final index. Signed negative bounds execute zero trips. The loop body
+must have no remaining side effects, memory accesses or externally
+observed partial results. Both native backends share the transformation.
+`-fno-strength-reduce` or `-fno-jump-threading` disables it.
+
+Constant folding handles signed and unsigned integer division and
+remainder at the operand width. It leaves zero divisors and signed
+minimum divided by −1 alone. Fixed bounds also let Cinder fold short
+sums and compose a constant `x = a*x + b` update in at most 64 steps.
+A variable seed then needs at most one multiply and one add at runtime.
+
 ### Conditional branches and integer dispatch
 
 Cinder can bypass a comparison at a join when the incoming edge

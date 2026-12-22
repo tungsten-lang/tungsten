@@ -800,6 +800,18 @@ fn __eq_slow(a, b) (i64, i64) i64
     return 1
   if __wv_is_double?(b)
     return 1
+  # Instances have their own tag, disjoint from every domain value.
+  # Keep left-hand == dispatch (even against nil), but avoid running
+  # numeric conversions and container checks on identity misses.
+  if __wv_is_instance?(a)
+    cid = ptr_load_u16(a & -16) ## i64
+    ct = ccall_nobox("__rt_class_table_addr")
+    kp = ptr_load_u64(ct, cid << 3) ## i64
+    if kp != 0 && raw_load_u8(kp, 18) != 0
+      return w_method_call_1(a, __wv_sso_sym2(61, 61), b) # :==
+    return 1
+  if __wv_is_instance?(b)
+    return 1
   if __wv_is_bigint?(a)
     if __wv_is_bigint?(b)
       return w_bigint_cmp_extern(a, b) == 0 ? 2 : 1
@@ -844,12 +856,6 @@ fn __eq_slow(a, b) (i64, i64) i64
           return 1
       i += 1
     return 2
-  if __wv_is_instance?(a)
-    cid = ptr_load_u16(a & -16) ## i64
-    ct = ccall_nobox("__rt_class_table_addr")
-    kp = ptr_load_u64(ct, cid << 3) ## i64
-    if kp != 0 && raw_load_u8(kp, 18) != 0
-      return w_method_call_1(a, __wv_sso_sym2(61, 61), b) # :==
   1
 
 fn w_eq(a, b) (i64, i64) i64

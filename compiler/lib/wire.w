@@ -72,9 +72,17 @@ use wire_constructors
     return instruction
   # Compatibility callers still receive the same canonical ordinal contract
   # as generated constructors, independent of Hash insertion order.
-  keys = instruction.keys().sort()
+  # Constant slot loads can be inlined without a bounds check. Reserve
+  # even absent fields, then append :op and any non-schema keys.
+  keys = wire_instruction_keys(op)
+  supplied = instruction.keys().sort()
+  j = 0
+  while j < supplied.size()
+    if !keys.include?(supplied[j])
+      keys.push(supplied[j])
+    j += 1
   kind_id = ccall_nobox("w_numeric_to_i64", wire_kind_id(op))
-  field_count = ccall_nobox("w_numeric_to_i64", keys.size())
+  field_count = keys.size() ## i64
   handle = ccall_rawargs("w_wire_alloc", kind_id, field_count)
   i = 0
   while i < keys.size()

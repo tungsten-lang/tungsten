@@ -278,6 +278,17 @@ def generate(schema)
   out << "WIRE_SLOT_WIRE_TYPED_VALUE_TYPE = 0 ## i64"
   out << "WIRE_SLOT_WIRE_TYPED_VALUE_VALUE = 1 ## i64"
   out << ""
+  # Hash inputs can omit optional fields. A fresh list per conversion lets
+  # wire_instruction append metadata without shifting the fixed slots.
+  out << "-> wire_instruction_keys(op)"
+  schema.keys.group_by { |op| schema.fetch(op) }.each do |fields, ops|
+    next if fields.empty?
+    test = ops.one? ? "op == :#{ops.first}" : "op in (#{ops.map { |op| ":#{op}" }.join(' ')})"
+    out << "  if #{test}"
+    out << "    return [#{fields.map { |field| ":#{field}" }.join(', ')}]"
+  end
+  out << "  []"
+  out << ""
   schema.each do |op, fields|
     suffix = constructor_name(op)
     params = fields.join(", ")

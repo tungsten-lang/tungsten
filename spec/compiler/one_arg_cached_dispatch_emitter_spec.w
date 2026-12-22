@@ -72,6 +72,16 @@ generic_two_inst = wire_instruction({
   src_col: nil
 })
 
+# Fixed offsets must agree with named reads even for a sparse Hash.
+check("late slot", ccall_rawargs("w_wire_slot_load", one_inst, WIRE_SLOT_CALL_METHOD_I64_TEMP) == "%one")
+check("omitted slot", ccall_rawargs("w_wire_slot_load", one_inst, WIRE_SLOT_CALL_METHOD_I64_DEVIRT_FN) == nil)
+extra = wire_instruction({op: :add_i64, temp: "%sum", audit: 17, rhs: "%r"})
+check("extra metadata", wire_get(extra, :audit) == 17 && wire_kind(extra) == :add_i64)
+check("leading hole", ccall_rawargs("w_wire_slot_load", extra, WIRE_SLOT_ADD_I64_LHS) == nil)
+check("metadata cannot shift slots", ccall_rawargs("w_wire_slot_load", extra, WIRE_SLOT_ADD_I64_RHS) == "%r")
+wire_set(extra, :lhs, "%l")
+check("late store", ccall_rawargs("w_wire_slot_load", extra, WIRE_SLOT_ADD_I64_LHS) == "%l")
+
 decls = declare_runtime()
 check("runtime declaration",
       decls.include?("declare i64 @w_method_call_cached_1(i64, i64, i64, ptr)"))

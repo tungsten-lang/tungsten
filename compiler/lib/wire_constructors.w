@@ -581,6 +581,223 @@ WIRE_SLOT_XOR_I64_TEMP = 2 ## i64
 WIRE_SLOT_WIRE_TYPED_VALUE_TYPE = 0 ## i64
 WIRE_SLOT_WIRE_TYPED_VALUE_VALUE = 1 ## i64
 
+-> wire_instruction_keys(op)
+  if op in (:add_i128 :add_i64 :addcarry_u64 :and_i1 :and_i128 :and_i64 :ashr_i128 :ashr_i64 :asm_add_test :icmp_eq_i32 :icmp_ne_i64 :lshr_i64 :mul_i128 :mul_i64 :mulhi_u64 :or_i1 :or_i128 :or_i64 :sadd_with_overflow :sdiv_i128 :sdiv_i64 :shl_i128 :shl_i64 :srem_i128 :srem_i64 :sub_i128 :sub_i64 :subborrow_u64 :udiv_i128 :udiv_i64 :urem_i128 :urem_i64 :xor_i128 :xor_i64)
+    return [:lhs, :rhs, :temp]
+  if op in (:add_i48_guarded :mul_i48_guarded :sub_i48_guarded)
+    return [:block_id, :lhs, :rhs, :rt_fallback, :temp, :trap]
+  if op == :alloca_array
+    return [:count, :ptr]
+  if op == :alloca_i64
+    return [:ptr]
+  if op == :arr_data_ptr
+    return [:arr, :temp]
+  if op == :array_get_inline
+    return [:arr, :idx, :s, :temp]
+  if op in (:array_size_raw :bitcast_f16_i16 :bitcast_f32_i32 :bitcast_f64_i64 :bitcast_i16_f16 :bitcast_i32_f32 :bitcast_i64_f64 :call_num_to_f64 :ctpop_i64 :cttz_i64 :fneg_f64 :fpext_f16_f32 :fpext_f32_f64 :fptosi_f64_i128 :fptosi_f64_i64 :fptoui_f64_i128 :fptoui_f64_i64 :fptrunc_f32_f16 :fptrunc_f64_f32 :i64_to_ptr :icmp_ne_zero :inttoptr_i64 :nanbox_bool :not_i1 :poly_array_guard :print_i64 :ptr_to_i64 :puts_i64 :sext_i64_i128 :sitofp_i128_f64 :sitofp_i64_f64 :ta_cap_raw :ta_data_addr :ta_f64_elems_ptr :ta_size_raw :trunc_i128_i64 :trunc_i64_i16 :trunc_i64_i32 :truthy_inline :uitofp_i128_f64 :uitofp_i64_f64 :view_base_ptr :zext_i16_i64 :zext_i32_i64 :zext_i64_i128)
+    return [:temp, :value]
+  if op in (:asm_add_n :asm_neon_gadd2 :asm_neon_madd4 :asm_neon_msub4 :asm_neon_redc :asm_neon_redc4 :asm_neon_umull)
+    return [:ap, :bp, :n, :outp, :temp]
+  if op in (:asm_add_no :asm_sub_no)
+    return [:aoff, :ap, :boff, :bp, :n, :ooff, :outp, :temp]
+  if op in (:asm_add_uneq :asm_sub_uneq)
+    return [:ap, :bp, :entry_label, :na, :nb, :outp, :temp]
+  if op == :asm_addmul1
+    return [:aoff, :ap, :bsc, :n, :ooff, :outp, :temp]
+  if op in (:asm_gold_stage :asm_neon_ntt_stage)
+    return [:hq, :nb, :temp, :twp, :vp]
+  if op == :asm_gold_stage_inv
+    return [:hq, :ivp, :nb, :temp, :twp, :vp]
+  if op == :asm_mulbase
+    return [:aoff, :ap, :boff, :bp, :na, :nb, :ooff, :outp, :temp]
+  if op in (:big_array_get_inline :typed_array_get_inline)
+    return [:arr, :bits, :idx, :idx_raw, :s, :signed, :temp]
+  if op == :bigint_literal_i64
+    return [:byte_len, :slot_id, :string_id, :temp, :temp_ptr]
+  if op == :bool_array_get_inline
+    return [:arr, :as_i1, :idx, :temp]
+  if op == :bool_array_set_inline
+    return [:arr, :idx, :temp, :val]
+  if op == :br
+    return [:label, :novec, :unroll_count]
+  if op == :builtin_class_init
+    return [:class_name, :name_byte_len, :name_str_id]
+  if op == :call_direct_i128
+    return [:arg_types, :args, :call_conv, :name, :temp]
+  if op == :call_direct_i64
+    return [:arg_types, :args, :call_conv, :loc_site_id, :name, :src_col, :src_line, :temp]
+  if op == :call_direct_i64_ptr1
+    return [:arg, :name, :temp]
+  if op == :call_direct_ptr
+    return [:args, :name, :temp]
+  if op == :call_direct_void
+    return [:args, :name]
+  if op == :call_direct_void_ptr1
+    return [:arg, :name]
+  if op in (:call_fused_out_reuse :call_reuse_or_new_typed)
+    return [:bits, :cap, :slot, :temp]
+  if op == :call_libm_f64
+    return [:lhs, :name, :rhs, :temp, :value]
+  if op == :call_loc_set_col
+    return [:col, :file_byte_len, :file_str_id, :line, :temp_ptr]
+  if op == :call_method_i64
+    return [:args, :construct_class, :construct_fn, :devirt_class, :devirt_fn, :ic_id, :method_name_val, :receiver, :scalar_source_argc1, :scalar_source_argc2, :src_col, :src_line, :temp, :temp_args_val]
+  if op in (:call_recycle_array :call_recycle_hash :call_recycle_strbuf :call_recycle_typed :cleanup_push_array :cleanup_push_hash :cleanup_push_strbuf :cleanup_push_typed :free_value :recycle_object :ret_i32)
+    return [:value]
+  if op in (:call_recycle_or_new_array :call_recycle_or_new_hash :memo_init :null_ptr)
+    return [:temp]
+  if op == :call_recycle_or_new_strbuf
+    return [:cap, :temp]
+  if op == :call_recycle_or_new_typed
+    return [:bits, :cap, :temp]
+  if op in (:call_reuse_and_drain_or_new_hash :call_reuse_or_new_array :call_reuse_or_new_hash)
+    return [:slot, :temp]
+  if op == :call_reuse_or_new_strbuf
+    return [:cap, :slot, :temp]
+  if op == :class_add_ivar
+    return [:class_temp, :ivar_byte_len, :ivar_str_id]
+  if op in (:class_add_method :class_add_static_method)
+    return [:arity, :class_temp, :fn_name, :method_byte_len, :method_str_id, :min_arity, :splat_index]
+  if op == :class_new
+    return [:name_byte_len, :name_str_id, :super_reg, :temp]
+  if op == :class_store
+    return [:class_name, :value]
+  if op == :closure_new
+    return [:block_arity, :capture_count, :captures_ptr, :fn_name, :temp]
+  if op == :cond_br
+    return [:cond, :else_label, :prof, :then_label]
+  if op == :const_char
+    return [:codepoint, :temp]
+  if op == :const_color
+    return [:a, :b, :g, :r, :temp]
+  if op == :const_currency
+    return [:scale, :sig, :symbol_id, :temp]
+  if op == :const_date
+    return [:day, :hour, :min, :month, :sec, :temp, :tz, :year]
+  if op == :const_decimal
+    return [:scale, :sig, :temp]
+  if op == :const_duration_months_ms
+    return [:months, :ms, :temp]
+  if op == :const_duration_ns
+    return [:ns, :temp]
+  if op == :const_ipv4
+    return [:a, :b, :c, :cidr, :d, :temp]
+  if op == :const_ipv6
+    return [:byte_len, :cidr, :string_id, :temp, :temp_ptr]
+  if op == :const_quantity
+    return [:scale, :sig, :temp, :unit_id]
+  if op == :const_rational
+    return [:den, :num, :temp]
+  if op in (:const_uuid :string_i64 :symbol_i64)
+    return [:byte_len, :string_id, :temp, :temp_ptr]
+  if op in (:fadd_f64 :fdiv_f64 :fmul_f64 :frem_f64 :fsub_f64)
+    return [:fp_flags, :lhs, :rhs, :temp]
+  if op in (:fcmp_f64 :icmp_i128 :icmp_i64)
+    return [:lhs, :pred, :rhs, :temp]
+  if op in (:fma_f64 :fmuladd_f64)
+    return [:lhs, :rhs, :temp, :value]
+  if op == :fn_addr_i64
+    return [:name, :temp]
+  if op == :gep_array
+    return [:base, :count, :index, :temp]
+  if op == :ivar_get
+    return [:byte_len, :self_reg, :str_id, :temp, :temp_ptr]
+  if op == :ivar_get_idx
+    return [:offset, :self_reg, :temp]
+  if op == :ivar_set
+    return [:byte_len, :self_reg, :str_id, :temp, :temp_ptr, :value]
+  if op == :ivar_set_idx
+    return [:offset, :self_reg, :temp, :value]
+  if op == :load_class
+    return [:class_name, :temp]
+  if op == :load_cvar
+    return [:cvar_key, :temp]
+  if op in (:load_double :load_float :load_i128 :load_i64 :load_ptr)
+    return [:ptr, :temp]
+  if op in (:load_f64_at :load_i64_at :load_u32_ptr :load_u64_ptr :load_u8_ptr :view_load_bit :view_load_byte)
+    return [:index, :ptr, :temp]
+  if op == :load_global
+    return [:name, :temp, :type]
+  if op == :load_memo_ptr
+    return [:global, :temp]
+  if op == :lshr_i128
+    return [:shift, :temp, :value]
+  if op == :memo_call0_i64
+    return [:fn_name, :table, :temp]
+  if op in (:memo_call1_i64 :memo_call2_i64)
+    return [:args, :fn_name, :table, :temp]
+  if op == :nanbox_float
+    return [:raw, :temp, :temp_bits]
+  if op == :nanbox_int
+    return [:raw, :temp, :temp_masked]
+  if op == :nanunbox_float
+    return [:boxed, :temp, :temp_bits]
+  if op == :nanunbox_int
+    return [:boxed, :temp, :temp_shl]
+  if op == :node_kind_class_register
+    return [:class_temp, :kind_id]
+  if op == :phi_i64
+    return [:a_label, :a_value, :b_label, :b_value, :temp]
+  if op == :phi_ssa
+    return [:incoming, :temp]
+  if op == :ptr_slot_get
+    return [:index, :ptr, :slot_type, :temp]
+  if op == :register_unit
+    return [:byte_len, :str_id, :unit_id]
+  if op == :ret_i64
+    return [:function_recycle_count, :value]
+  if op in (:scope_pop :scope_push)
+    return [:id]
+  if op == :select_i64
+    return [:cond, :else_val, :temp, :then_val]
+  if op == :setjmp
+    return [:buf, :temp]
+  if op == :slab_alloc_init
+    return [:fields, :kind, :sc, :temp]
+  if op == :small_array_alloca
+    return [:temp_ptr, :total_bytes]
+  if op == :small_array_const_load
+    return [:const_name, :temp]
+  if op == :small_array_get_inline
+    return [:arr, :bits, :headerless, :idx, :idx_raw, :s, :signed, :temp]
+  if op == :small_array_set_inline
+    return [:arr, :bits, :headerless, :idx, :idx_raw, :s, :signed, :temp, :value]
+  if op == :store_cvar
+    return [:cvar_key, :value]
+  if op in (:store_double :store_float :store_i128 :store_i64)
+    return [:ptr, :value]
+  if op == :store_global
+    return [:name, :type, :value]
+  if op == :store_memo_ptr
+    return [:global, :value]
+  if op == :store_ptr
+    return [:dest, :value]
+  if op == :store_u8_ptr
+    return [:index, :ptr, :temp, :value]
+  if op == :switch_i64
+    return [:cases, :default_label, :is_symbol, :value]
+  if op == :type_class_register
+    return [:class_temp, :dispatch_key]
+  if op == :typed_array_compound_op_inline
+    return [:arr, :bits, :compound_op, :idx, :idx_raw, :s, :signed, :temp, :value]
+  if op in (:typed_array_load_u64 :typed_array_prefetch)
+    return [:arr, :index, :temp]
+  if op == :typed_array_set_inline
+    return [:arr, :bits, :idx, :idx_raw, :s, :signed, :temp, :value]
+  if op == :typed_array_store_u64
+    return [:arr, :index, :temp, :value]
+  if op == :view_load_field
+    return [:field_type, :offset, :ptr, :size, :temp]
+  if op == :view_load_inline_byte
+    return [:index, :offset, :ptr, :temp]
+  if op == :view_load_inline_elem
+    return [:elem, :index, :offset, :ptr, :size, :temp]
+  if op == :view_store_field
+    return [:field_type, :offset, :ptr, :size, :temp, :value]
+  if op == :view_store_inline_elem
+    return [:elem, :index, :offset, :ptr, :size, :temp, :value]
+  []
+
 -> wire_make_add_i128(lhs, rhs, temp)
   ccall_rawargs("w_wire_packed_3", 191, lhs, rhs, temp)
 

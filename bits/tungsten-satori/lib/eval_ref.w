@@ -272,6 +272,8 @@
 
   -> decide_eq(a, b)
     if a.tag == :lit && b.tag == :lit
+      if !(a.ty.tag == :c && ["nat", "int", "rat", "real"].include?(a.ty.name))
+        return tm_eq(a, b) ? tt : nil
       return bool_val(lit_key(a.val) == lit_key(b.val))
     if (true?(a) || false?(a)) && (true?(b) || false?(b))
       return bool_val(a.name == b.name)

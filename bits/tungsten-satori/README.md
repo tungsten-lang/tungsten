@@ -251,6 +251,14 @@ elapsed time stays in the results.
 | `import name` | load `prelude/name.sat` or `./name.sat` |
 | `#check e`, `#eval e`, `#print n`, `#axioms n` | queries |
 
+Types and constants cannot be redeclared. An `inductive` type is rejected if its
+name, its recursor `NAME_rec`, or one of its constructors is already a type or
+constant, including built-in ones such as `pair`. A later theorem or axiom may reuse
+the name of an earlier one, and the name then refers to the later one.
+
+A numeral at a type variable, such as `(1 : α)`, stands for some element of `α`.
+Different numerals may be equal there, so `decide` settles `1 ≠ 2` only at ℕ, ℤ, ℚ and ℝ.
+
 **Auto-bound variables.** Free lowercase names in a theorem statement are universally
 quantified, so `+ comm : a + b = b + a` is fine. Binders before the colon may be
 variables `(x : ℝ)` or hypotheses `(h : x > 0)`. The proof starts with all of them

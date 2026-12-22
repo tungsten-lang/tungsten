@@ -964,6 +964,8 @@ INSTANCE_SLOTS = Array.new(4096)
     nt = ty_subst(t.ty, m)
     if nt.tag == :c && (nt.name == "rat" || nt.name == "real") && type(t.val) != "Array"
       return mk_lit([t.val, 1], nt)
+    if nt.tag == :c && (nt.name == "nat" || nt.name == "int") && type(t.val) == "Array"
+      raise "fractional literal used at an integer type"
     if nt == t.ty
       return t
     mk_lit(t.val, nt)

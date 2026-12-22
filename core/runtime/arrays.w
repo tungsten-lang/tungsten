@@ -2348,10 +2348,10 @@ fn w_fused_out_reuse_or_new(slot_ptr, element_bits, n) (i64, i64, i64) i64
   w_gc_register_reuse_slot(slot_ptr)
   nv
 
-fn w_fused_out_reuse_value_or_new(old_v, element_bits, n, alias1, alias2) (i64, i64, i64, i64, i64) i64
+fn w_fused_out_reuse_value_or_new(old_v, element_bits, n) (i64, i64, i64) i64
   Tungsten.export!("w_fused_out_reuse_value_or_new")
   sz = n < 0 ? 0 : n
-  if old_v != 0 && old_v != alias1 && old_v != alias2 && __wv_is_array?(old_v)
+  if old_v != 0 && __wv_is_array?(old_v)
     am = WArrayMetaView.at(__wv_arr_ptr(old_v))
     if (am$ebits ## i64) == element_bits && (am$flags & 100) == 0 && w_rt_array_has_views(old_v) == 0
       if (am$cap ## i64) < sz

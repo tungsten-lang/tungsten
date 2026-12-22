@@ -63,7 +63,8 @@ fn __units_currency(sym, sig, scale) (i64 i64 i64) i64
   __rt_raise(__rt_w_string(msg_ptr))
 
 -> __units_die_as(cls_ptr, msg_ptr) (i64 i64) i64
-  (ccall_nobox("w_rt_die_as", cls_ptr ## i64, msg_ptr ## i64) ## i64) + 0
+  ccall_nobox("w_rt_die_as", cls_ptr ## i64, msg_ptr ## i64)
+  0
 
 -> __units_as_str(wv) (i64) i64
   (ccall_nobox("w_rt_as_str", wv ## i64) ## i64) + 0

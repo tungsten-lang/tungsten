@@ -1226,7 +1226,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       ptr_store_u64(sc, 0, 0)
       ptr_store_u64(sc, 8, 0)
       sl = __str_ptr_len_fast(recv, ((recv ## u64) >> 1) & 7, sc, sc + 8)
-      return ccall_nobox("w_rt_bytes_valid_utf8_p", ptr_load_u64(sc, 8) ## i64, sl) != 0 ? 2 : 1
+      return __rt_sext32(ccall_nobox("w_rt_bytes_valid_utf8_p", ptr_load_u64(sc, 8) ## i64, sl) ## i64) != 0 ? 2 : 1
     if sym == __wv_sso_sym4(108, 99, 104, 115) # :lchs
       sc = stack_alloc(16)
       ptr_store_u64(sc, 0, 0)

@@ -524,7 +524,7 @@ fn w_num_to_float(v) (i64) i64
   __wv_box_f64(w_num_to_f64(v))
 
 fn w_bool(cond) (i64) i64
-  Tungsten.export!("w_bool", "i64(i32)")
+  Tungsten.export!("w_bool")
   Tungsten.alwaysinline!
   cond != 0 ? 2 : 1
 

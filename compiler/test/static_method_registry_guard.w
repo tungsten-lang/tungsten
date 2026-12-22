@@ -1,7 +1,7 @@
 # A registry value must prove it belongs to the requested source key before
 # lowering turns it into an ABI-sensitive direct call.
 
-use ../lib/lowering/signatures
+use ../lib/lowering
 
 guarded = {
   known_static_methods: {

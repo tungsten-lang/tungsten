@@ -117,7 +117,7 @@ namespace :test do
   desc "Run all default non-hardware test suites"
   task all: %i[ruby tungsten remaining]
 
-  multitask remaining: %i[wvalue parity unit_registry_superset regex_lexer_parity c_vm ccall_contracts cli_contracts typed_raw_wire compiler_images spec_classify compile_profiles fmt generic_constraints http_tls lint repl_contracts bit_install cache_gc cache_location build_store app_info_plist runtime_sources compiler_image_env host_cc_rule performance_ci frontend_fuzz fast_parse_parity linear_wire_postprocess build_self_host] + RELEASE_PACKAGE_TASKS
+  multitask remaining: %i[parity unit_registry_superset regex_lexer_parity c_vm ccall_contracts cli_contracts typed_raw_wire compiler_images spec_classify compile_profiles fmt generic_constraints http_tls lint repl_contracts bit_install cache_gc cache_location build_store app_info_plist runtime_sources compiler_image_env host_cc_rule performance_ci frontend_fuzz fast_parse_parity linear_wire_postprocess build_self_host] + RELEASE_PACKAGE_TASKS
 
   desc "Verify generated C-call ABI contracts and the WIRE consistency guard"
   task :ccall_contracts do
@@ -289,12 +289,6 @@ namespace :test do
         chdir: File.join(ROOT, "implementations/ruby")
       )
     end
-  end
-
-  desc "Run WValue C runtime tests"
-  task :wvalue do
-    run_command "make", "test_nanbox", chdir: File.join(ROOT, "runtime")
-    run_command "./test_nanbox", chdir: File.join(ROOT, "runtime")
   end
 
   desc "Run WIRE pipeline parity tests"

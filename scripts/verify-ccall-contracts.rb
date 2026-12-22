@@ -6,7 +6,9 @@
 #
 #   * compiler/lib/emitter/primitives.w (`wv` means boxed WValue; literal LLVM types raw)
 #   * declare_runtime()'s actual output
-#   * runtime/runtime.h plus exported definitions in runtime/runtime.c
+#   * the `Tungsten.export!` definitions in core/runtime/*.w, which are the
+#     runtime: they decide each symbol's arity and physical LLVM types
+#   * runtime/runtime.h, which says which of those i64 words are boxed WValues
 #
 # `--json` prints the resulting machine-readable registry. The default mode
 # checks symbol presence, arity, boxed-value/raw ABI, and physical LLVM types.
@@ -17,7 +19,7 @@ require "open3"
 ROOT = File.expand_path("..", __dir__)
 EMITTER = File.join(ROOT, "compiler/lib/emitter/primitives.w")
 RUNTIME_H = File.join(ROOT, "runtime/runtime.h")
-RUNTIME_C = File.join(ROOT, "runtime/runtime.c")
+RUNTIME_W = "core/runtime/*.w"
 DUMP_SOURCE = File.join(ROOT, "compiler/test/dump_runtime_declarations.w")
 COMPILER = ENV.fetch("TUNGSTEN_COMPILER", File.join(ROOT, "bin/tungsten-compiler"))
 REGISTRY_PATH = File.join(ROOT, "data/ccall_contracts.json")
@@ -40,7 +42,7 @@ Contract = Struct.new(:symbol, :return_type, :args, :source, keyword_init: true)
   end
 end
 
-CallSite = Struct.new(:mode, :symbol, :arity, :source, keyword_init: true) do
+CallSite = Struct.new(:mode, :symbol, :arity, :source, :statement, :sign_extended, keyword_init: true) do
   def to_h
     { "mode" => mode, "symbol" => symbol, "arity" => arity, "source" => source }
   end
@@ -235,14 +237,14 @@ def strip_c_comments(source)
   source.gsub(%r{/\*.*?\*/}m, " ").gsub(%r{//.*$}, " ")
 end
 
-def c_type(type, return_position: false)
+def c_type(type, return_position: false, value_names: ["WValue"])
   type = type.gsub(/__attribute__\s*\(\(.*?\)\)/m, " ")
              .gsub(/\b(?:extern|static|inline|const|volatile|restrict|_Noreturn)\b/, " ")
              .gsub(/\s+/, " ").strip
   return Type.new(llvm: "void", abi: "void") if return_position && type == "void"
   return Type.new(llvm: "ptr", abi: "raw") if type.include?("(*") || type.include?("*") || type.end_with?("]")
   return Type.new(llvm: "ptr", abi: "raw") if type.match?(/\b[A-Za-z_][A-Za-z0-9_]*(?:Fn|Callback)\b/)
-  return Type.new(llvm: "i64", abi: "value") if type.match?(/\bWValue\b/)
+  return Type.new(llvm: "i64", abi: "value") if type.match?(/\b(?:#{value_names.join('|')})\b/)
   return Type.new(llvm: "double", abi: "raw") if type.match?(/\bdouble\b/)
   return Type.new(llvm: "float", abi: "raw") if type.match?(/\bfloat\b/)
   return Type.new(llvm: "i128", abi: "raw") if type.include?("__int128")
@@ -258,7 +260,12 @@ def remove_parameter_name(parameter)
   parameter.sub(/\s+[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\s*\z/, "")
 end
 
-def parse_c_contracts(path)
+# Names a bit gives WValue (`typedef WValue V;`), wherever its sources declare them.
+def value_type_names(paths)
+  ["WValue"] + paths.flat_map { |path| File.read(path).scan(/^\s*typedef\s+WValue\s+([A-Za-z_]\w*)\s*;/).flatten }.uniq
+end
+
+def parse_c_contracts(path, value_names: ["WValue"])
   source = strip_c_comments(File.read(path))
   source.gsub!(/^\s*#.*$/, " ")
   # One level of nested parentheses covers callback parameters such as
@@ -273,16 +280,77 @@ def parse_c_contracts(path)
     next if return_text.match?(/\b(?:return|if|else|while|for|switch|case)\b/)
     args = split_top_level(args_text)
     args = [] if args == ["void"] || args.empty?
-    arg_types = args.map { |arg| c_type(remove_parameter_name(arg)) }
+    arg_types = args.map { |arg| c_type(remove_parameter_name(arg), value_names: value_names) }
     contract = Contract.new(
       symbol: symbol,
-      return_type: c_type(return_text, return_position: true),
+      return_type: c_type(return_text, return_position: true, value_names: value_names),
       args: arg_types,
       source: path.delete_prefix(ROOT + "/")
     )
     contracts[symbol] = contract
   end
   contracts
+end
+
+# Contracts of the symbols a Tungsten file exports. The types mirror
+# emit_export_seam_wrapper_ir in compiler/lib/emitter/primitives.w: the export's
+# own signature wins, and a parameter it leaves out is an i64. Tungsten source
+# does not say whether an i64 is boxed, so its ABI is "word" until a header does.
+def parse_export_contracts(path)
+  contracts = {}
+  arity = nil
+  File.foreach(path, encoding: "utf-8", chomp: true).with_index(1) do |line, number|
+    if (definition = line.match(/\A\s*(?:fn|->) [A-Za-z0-9_?!]+(?:\((.*?)\))?(?=\s|\z)/))
+      arity = split_top_level(definition[1].to_s).map(&:strip).reject(&:empty?).size
+      next
+    end
+    export = line.match(/\A\s+Tungsten\.export!\("([^"]+)"(?:,\s*"([^"]+)")?/)
+    next unless export && arity
+
+    spec = (export[2] || "i64").delete_prefix("preserve_mostcc ")
+    return_llvm, listed = spec.match(/\A(\w+)(?:\((.*)\))?\z/)&.captures
+    raise "#{path}:#{number}: cannot read export signature #{export[2].inspect}" unless return_llvm
+
+    listed = listed.to_s.split(",").map(&:strip)
+    # An i128 travels as two i64 parameters behind a one-argument symbol.
+    wide = arity == 2 && listed.size == 1 && (listed == ["i128"] || return_llvm == "i128")
+    args = wide ? listed : Array.new(arity) { |index| listed[index] || "i64" }
+    contract = Contract.new(
+      symbol: export[1],
+      return_type: export_type(return_llvm),
+      args: args.map { |llvm| export_type(llvm) },
+      source: path.delete_prefix(ROOT + "/")
+    )
+    # One definition per architecture is fine; two shapes for a symbol are not.
+    previous = contracts[export[1]]
+    if previous && signature(previous) != signature(contract)
+      raise "#{path}:#{number}: #{export[1]} is exported with two different signatures"
+    end
+    contracts[export[1]] = contract
+  end
+  contracts
+end
+
+def export_type(llvm)
+  abi = { "i64" => "word", "void" => "void" }.fetch(llvm, "raw")
+  Type.new(llvm: llvm, abi: abi)
+end
+
+# The definition's physical types with the header's boxed/raw reading of them.
+def with_header_abi(definition, header)
+  return definition unless header && header.args.size == definition.args.size
+
+  merge = ->(type, declared) { type.llvm == declared.llvm ? declared : type }
+  Contract.new(
+    symbol: definition.symbol,
+    return_type: merge.call(definition.return_type, header.return_type),
+    args: definition.args.zip(header.args).map { |type, declared| merge.call(type, declared) },
+    source: definition.source
+  )
+end
+
+def abi_conflict?(left, right)
+  left.abi != right.abi && ![left.abi, right.abi].include?("word")
 end
 
 def tracked_files(*pathspecs)
@@ -441,7 +509,9 @@ def scan_ccalls(path)
       mode: mode,
       symbol: shape[0],
       arity: shape[1],
-      source: "#{relative}:#{line}"
+      source: "#{relative}:#{line}",
+      statement: source.byteslice(0, start).match?(/(?:\A|\n)[ \t]*\z/n),
+      sign_extended: source.byteslice([start - 16, 0].max...start).end_with?("sext32(")
     )
   end
   calls
@@ -454,13 +524,10 @@ end
 
 emitter = EmitterContracts.new(EMITTER).contracts
 actual = parse_actual_emitter
-# runtime.h is the public ABI authority. runtime*.c files are used only to fill
-# internal helpers that intentionally are not exported in that header.
-runtime = {}
-Dir.glob(File.join(ROOT, "runtime/runtime*.c")).sort.each do |path|
-  runtime.merge!(parse_c_contracts(path))
-end
-runtime.merge!(parse_c_contracts(RUNTIME_H))
+header = parse_c_contracts(RUNTIME_H)
+exports = tracked_files(RUNTIME_W).sort.map { |path| parse_export_contracts(path) }.reduce({}, :merge)
+abort "ccall-contracts: no exported runtime definitions in #{RUNTIME_W}" if exports.empty?
+runtime = exports.to_h { |symbol, definition| [symbol, with_header_abi(definition, header[symbol])] }
 errors = []
 
 emitter.each do |symbol, declared|
@@ -474,25 +541,25 @@ emitter.each do |symbol, declared|
   end
 
   # libc/libm functions are intentionally supplied by the platform rather than
-  # runtime.c. Every Tungsten runtime spelling must have a C contract.
+  # the runtime. Every Tungsten runtime spelling must have an exported definition.
   next unless symbol.start_with?("w_", "__w_", "bigint_")
   implementation = runtime[symbol]
   unless implementation
-    errors << "#{symbol}: emitted runtime symbol has no declaration/definition in runtime/runtime.h or runtime/runtime.c"
+    errors << "#{symbol}: emitted runtime symbol has no exported definition in #{RUNTIME_W}"
     next
   end
   if declared.args.size != implementation.args.size
     errors << "#{symbol}: emitter arity #{declared.args.size} != runtime arity #{implementation.args.size}"
     next
   end
-  if declared.return_type.abi != implementation.return_type.abi
+  if abi_conflict?(declared.return_type, implementation.return_type)
     errors << "#{symbol}: emitter return ABI #{declared.return_type.abi} != runtime #{implementation.return_type.abi}"
   end
   if declared.return_type.llvm != implementation.return_type.llvm
     errors << "#{symbol}: emitter return type #{declared.return_type.llvm} != runtime #{implementation.return_type.llvm}"
   end
   declared.args.zip(implementation.args).each_with_index do |(wire_arg, runtime_arg), index|
-    if wire_arg.abi != runtime_arg.abi
+    if abi_conflict?(wire_arg, runtime_arg)
       errors << "#{symbol}: arg #{index + 1} emitter ABI #{wire_arg.abi} != runtime #{runtime_arg.abi}"
     end
     if wire_arg.llvm != runtime_arg.llvm
@@ -501,26 +568,26 @@ emitter.each do |symbol, declared|
   end
 end
 
-# Source-level foreign calls include optional bridges implemented outside
-# runtime.c. Derive contracts from production runtime translation units; test
-# doubles and benchmark reference implementations deliberately reuse runtime
-# names with smaller signatures and are not part of the shipped ABI.
+exports.each do |symbol, definition|
+  declared = header[symbol]
+  next if declared.nil? || declared.args.size == definition.args.size
+  errors << "#{symbol}: runtime/runtime.h arity #{declared.args.size} != #{definition.source} arity #{definition.args.size}"
+end
+
+# Source-level foreign calls also reach native bridges that bits ship.
 native_contracts = {}
-native_files = (tracked_files(
-  "runtime/*.h", "runtime/*.c", "runtime/*.m", "runtime/*.mm",
+native_files = tracked_files(
+  "runtime/*.h",
   "bits/*/lib/*.h", "bits/*/lib/*.c", "bits/*/lib/*.m", "bits/*/lib/*.mm",
   "bits/*/native/*.h", "bits/*/native/*.c", "bits/*/native/*.m", "bits/*/native/*.mm",
   "bits/*/runtime/*.h", "bits/*/runtime/*.c", "bits/*/runtime/*.m", "bits/*/runtime/*.mm"
-) + Dir.glob(File.join(ROOT, "runtime/runtime*.c"))).uniq.reject do |path|
-  relative = path.delete_prefix(ROOT + "/")
-  relative.start_with?("runtime/test", "runtime/bench_")
+)
+native_files.group_by { |path| path.delete_prefix(ROOT + "/").split("/").first(2) }.each_value do |paths|
+  value_names = value_type_names(paths)
+  paths.each { |path| native_contracts.merge!(parse_c_contracts(path, value_names: value_names)) }
 end
-native_files.each do |path|
-  parse_c_contracts(path).each { |symbol, contract| native_contracts[symbol] = contract }
-end
-# The public header is authoritative when a platform implementation and its
-# declaration both occur in the scan.
-native_contracts.merge!(parse_c_contracts(RUNTIME_H))
+# The runtime's own definitions are authoritative over any declaration of them.
+native_contracts.merge!(runtime)
 
 # Helpers materialized as private LLVM bodies have no C symbol by design but
 # still participate in the same physical call contract.
@@ -557,7 +624,15 @@ call_sites.each do |call|
   # All three current WIRE instructions are physically `call i64`. Whether
   # those bits are treated as a boxed WValue or a raw integer is the explicit
   # distinction between ccall and ccall_nobox; both are ABI-compatible i64.
-  if contract.return_type.llvm != "i64"
+  # A pointer fills the same register, a call that is a whole statement may
+  # discard a void one, and a caller may sign-extend an i32 itself.
+  usable = case contract.return_type.llvm
+           when "i64", "ptr" then true
+           when "void" then call.statement
+           when "i32" then call.sign_extended
+           else false
+           end
+  unless usable
     errors << "#{call.source}: #{call.mode} emits an i64 result but #{call.symbol} returns #{contract.return_type.llvm} (#{contract.source})"
   end
 end

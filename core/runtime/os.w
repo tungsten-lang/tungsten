@@ -1686,7 +1686,7 @@ on macos
             n_sect = raw_load_u8(ns, 5) ## i64
             target = 0 ## i64
             if n_type == 0
-              target = dlsym(-2, nm + 1) ## i64
+              target = __rt_dlsym_default(nm + 1) ## i64
               if target == 0
                 ok = 0
                 break

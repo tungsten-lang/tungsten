@@ -126,7 +126,7 @@ fn __bc_dlsym_accel(sym_wv) (i64) i64
     fp = dlsym(h2, sp)
     if fp != 0
       return fp
-  dlsym(-2, sp)
+  __rt_dlsym_default(sp)
 
 fn __bc_cached_sym(slot_idx, sym_wv) (i64, i64) i64
   st = __bc_state()

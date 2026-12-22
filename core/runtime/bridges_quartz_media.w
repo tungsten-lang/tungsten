@@ -1156,7 +1156,7 @@ fn __cg_parse_cstr_num(s, idx_box, is_pct_box) (i64, i64, i64) f64
     return ~0.0
   # Parse via strtod
   end_p = stack_alloc(8)
-  fp_strtod = dlsym(-2, __qm_cstr(wvalue_bits("strtod")))
+  fp_strtod = __rt_dlsym_default(__qm_cstr(wvalue_bits("strtod")))
   val = raw_bits_to_f64(ffi_call_2i_ret_f64_bits(fp_strtod, s + start, end_p) ## u64)
   ep = (raw_load_u64(end_p, 0) ## i64) - s
   if ep > i
@@ -2199,7 +2199,7 @@ fn __cg_svg_at_num(s, n, pos_box) (i64, i64, i64) i64
   ((ch >= 48 && ch <= 57) || ch == 43 || ch == 45 || ch == 46) ? 1 : 0
 
 fn __cg_svg_read_nums(s, n, pos_box, count, out_f64, cmd_ch) (i64, i64, i64, i64, i64, i64) i64
-  fp_strtod = dlsym(-2, __qm_cstr(wvalue_bits("strtod")))
+  fp_strtod = __rt_dlsym_default(__qm_cstr(wvalue_bits("strtod")))
   end_p = stack_alloc(8)
   k = 0
   while k < count
@@ -2553,7 +2553,7 @@ fn w_cg_set_line(hv, wv, capv, joinv, miterv, dashv, doffv) (i64, i64, i64, i64,
     if dlen > 0 && __qm_cstr_eq_wv_ci(db, wvalue_bits("none")) == 0
       pbox = stack_alloc(8)
       raw_store_u64(pbox, 0, 0)
-      fp_strtod = dlsym(-2, __qm_cstr(wvalue_bits("strtod")))
+      fp_strtod = __rt_dlsym_default(__qm_cstr(wvalue_bits("strtod")))
       end_p = stack_alloc(8)
       while __cg_svg_at_num(db, dlen, pbox) != 0 && nd < 128
         i = raw_load_i64(pbox, 0)
@@ -3728,7 +3728,7 @@ fn w_cg_image_load(pathv) (i64) i64
   if __qm_str_copy(pathv, pb, 4096) <= 0
     w_raise(wvalue_bits("Canvas.load_image: path must be a non-empty String"))
   st_buf = stack_alloc(256)
-  fp_stat = dlsym(-2, __qm_cstr(wvalue_bits("stat")))
+  fp_stat = __rt_dlsym_default(__qm_cstr(wvalue_bits("stat")))
   if ffi_call_i32_2(fp_stat, pb, st_buf) != 0
     w_raise(w_str_concat(wvalue_bits("Canvas.load_image: cannot read "), w_string(pb)))
   # On arm64 macOS struct stat: st_mtimespec at offset 48 (tv_sec i64, tv_nsec i64), st_size at offset 96

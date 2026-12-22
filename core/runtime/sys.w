@@ -784,6 +784,13 @@ fn dlsym(h, sym) (i64 i64) i64
       ret i64 %ri
   IR
 
+# Look a symbol up in everything the process has loaded. RTLD_DEFAULT is NULL
+# on Linux and -2 on macOS and the BSDs; glibc dereferences any other handle.
+fn __rt_dlsym_default(sym) (i64) i64
+  on linux
+    return dlsym(0, sym)
+  dlsym(-2, sym)
+
 fn dlclose(h) (i64) i64
   ll <<~IR
     ; tungsten:alwaysinline

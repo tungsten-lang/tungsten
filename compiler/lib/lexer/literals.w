@@ -255,6 +255,17 @@
         emit(:QUANTITY, [num, unit])
         return nil
 
+    unit = scan_spaced_unit()
+    if unit != nil
+      emit(:QUANTITY, [num, unit])
+      return nil
+
+    if is_float
+      emit(:DECIMAL, num)
+      return nil
+    emit(:INT, num)
+
+  -> scan_spaced_unit
     # Space-separated unit (`10 ft`, `299_792_458 m/s`): exactly one space,
     # then an identifier naming a KNOWN unit. Anything else backtracks —
     # unknown words after a number stay ordinary tokens, so `10 frogs` and
@@ -265,21 +276,15 @@
       @pos += 1
       unit = scan_known_unit_phrase()
       if unit != nil
-        emit(:QUANTITY, [num, unit])
-        return nil
+        return unit
       # `in` is inches UNLESS a parenthesized tuple follows — membership
       # (`3 in (1 2 3)`) always parenthesizes its right-hand side.
       if @pos + 1 < @char_count && @chars[@pos] == "i" && @chars[@pos + 1] == "n"
         unit = scan_unit_suffix()
         if unit == "in" && !next_nonspace_is_lparen?()
-          emit(:QUANTITY, [num, unit])
-          return nil
+          return unit
       @pos = spaced_save
-
-    if is_float
-      emit(:DECIMAL, num)
-      return nil
-    emit(:INT, num)
+    nil
 
   -> scan_hex
     start_pos = @pos

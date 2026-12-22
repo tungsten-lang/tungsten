@@ -317,6 +317,19 @@
     # stray EXPONENT for the same superscript char.
     @sup_skip_to = @pos
 
+  # Approximate literals bypass scan_number. Consume the same registered
+  # spaced units here, including inside an interpolation such as [~0.5 m * 2].
+  -> materialize_float(value, off, len)
+    if off + len + 1 < @char_count && @chars[off + len] == " "
+      reset_scan_position(off)
+      @pos += len
+      unit = scan_spaced_unit()
+      if unit != nil
+        emit(:QUANTITY, [value, unit, :float])
+        @sup_skip_to = @pos
+        return nil
+    emit_id(31, :FLOAT, value)
+
   -> materialize_decimal_at(off, len)
     if off < @char_count
       ch0 = @chars[off]
@@ -325,7 +338,7 @@
           value = slice_chars(off + 2, len - 2)
         else
           value = slice_chars(off + 1, len - 1)
-        emit_id(31, :FLOAT, value)
+        materialize_float(value, off, len)
         return nil
       if ch0 == "$"
         if @regex_capture_scope
@@ -343,7 +356,7 @@
       value = raw.slice(1, raw.size() - 1)
       if value.size() > 0 && value[0] == "+"
         value = value.slice(1, value.size() - 1)
-      emit_id(31, :FLOAT, value)
+      materialize_float(value, off, raw.size())
       return nil
     if raw.size() > 0 && raw[0] == "$"
       if @regex_capture_scope

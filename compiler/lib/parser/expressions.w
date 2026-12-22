@@ -711,7 +711,13 @@
     if t == TOK_QUANTITY
       lit_loc = make_loc_here()
       val = advance_value()
-      expr = Tungsten:AST:Quantity.new(val[0], val[1])
+      if val.size() > 2 && val[2] == :float
+        # Use existing scalar multiplication so the coefficient stays a Float.
+        unit_value = Tungsten:AST:Quantity.new("1", val[1])
+        unit_value.loc = lit_loc
+        expr = Tungsten:AST:BinaryOp.new(unit_value, :STAR, Tungsten:AST:Float.new(val[0]))
+      else
+        expr = Tungsten:AST:Quantity.new(val[0], val[1])
       expr.loc = lit_loc
       expr.loc_end = make_end_loc()
       return expr

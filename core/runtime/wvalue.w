@@ -822,6 +822,31 @@ fn __eq_slow(a, b) (i64, i64) i64
   dom_eq = ccall_nobox("w_rt_domain_eq", a, b) ## i64
   if dom_eq != 4
     return dom_eq
+  if (__wv_is_array?(a) && __wv_is_array?(b)) || (__wv_is_hash?(a) && __wv_is_hash?(b))
+    return __eq_containers(a, b, 0)
+  1
+
+fn __eq_nested(a, b, path) (i64, i64, i64) i64
+  if (__wv_is_array?(a) && __wv_is_array?(b)) || (__wv_is_hash?(a) && __wv_is_hash?(b))
+    return __eq_containers(a, b, path)
+  w_eq(a, b)
+
+# Track ordered pairs on this comparison's stack only. Revisiting a
+# pair closes a cycle, but the caller still checks its remaining keys
+# or elements. There is no global state to unwind on a user == error.
+fn __eq_containers(a, b, path) (i64, i64, i64) i64
+  Tungsten.noinline!
+  if a == b
+    return 2
+  cursor = path
+  while cursor != 0
+    if raw_load_i64(cursor, 0) == a && raw_load_i64(cursor, 8) == b
+      return 2
+    cursor = raw_load_i64(cursor, 16)
+  pair = stack_alloc(24)
+  ptr_store_u64(pair, 0, a ## u64)
+  ptr_store_u64(pair, 8, b ## u64)
+  ptr_store_u64(pair, 16, path ## u64)
   if __wv_is_array?(a) && __wv_is_array?(b)
     ap = __wv_arr_ptr(a)
     bp = __wv_arr_ptr(b)
@@ -834,7 +859,7 @@ fn __eq_slow(a, b) (i64, i64) i64
     while i < n
       va = aa$ebits == 65 ? (ptr_load_u64(aa$slots ## i64, ((aa$start ## i64) + i) << 3) ## i64) : w_rt_array_slot_load_decoded(ap, i)
       vb = ab$ebits == 65 ? (ptr_load_u64(ab$slots ## i64, ((ab$start ## i64) + i) << 3) ## i64) : w_rt_array_slot_load_decoded(bp, i)
-      if w_eq(va, vb) != 2
+      if __eq_nested(va, vb, pair) != 2
         return 1
       i += 1
     return 2
@@ -852,7 +877,7 @@ fn __eq_slow(a, b) (i64, i64) i64
       if k != 4
         if w_hash_has_key(b, k) != 2
           return 1
-        if w_eq(ptr_load_u64(vals, i << 3) ## i64, w_hash_get(b, k)) != 2
+        if __eq_nested(ptr_load_u64(vals, i << 3) ## i64, w_hash_get(b, k), pair) != 2
           return 1
       i += 1
     return 2

@@ -1419,8 +1419,29 @@ on macos
     0
 
 on linux
-  fn __gc_scan_binary_data_sections(mb) (i64) i64
+  # The ELF main module supplies a null-terminated table of addresses.
+  # Reload each value at collection time so reassigned globals are traced.
+  fn __gc_program_slots(dummy) (i64) i64
+    ll <<~IR
+      ; tungsten:alwaysinline
+      entry:
+        %p = load ptr, ptr @g_gc_program_slots, align 8
+        %addr = ptrtoint ptr %p to i64
+        ret i64 %addr
+    IR
+
+  fn __gc_visit_program_slots(cb, ctx) (i64, i64) i64
+    table = __gc_program_slots(0)
+    while table != 0
+      slot = ptr_load_u64(table) ## i64
+      if slot == 0
+        break
+      __gc_call_root_cb(cb, ptr_load_u64(slot) ## i64, ctx)
+      table += 8
     0
+
+  fn __gc_scan_binary_data_sections(mb) (i64) i64
+    __gc_visit_program_slots(__gc_visit_root_fn_addr(0), mb)
 
 fn w_gc_is_live_marked(v) (i64) i64
   Tungsten.export!("w_gc_is_live_marked", "i32(i64)")
@@ -1659,7 +1680,7 @@ on macos
 
 on linux
   fn __gc_adopt_binary_sections_locked(st_addr) (i64) i64
-    0
+    __gc_visit_program_slots(__gc_adopt_root_fn_addr(0), st_addr)
 
 fn __w_gc_adopt_root(val, ctx) (i64, i64) i64
   Tungsten.export!("__w_gc_adopt_root", "void(i64,ptr)")

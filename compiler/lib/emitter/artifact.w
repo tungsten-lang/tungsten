@@ -327,6 +327,11 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   # assignment is emitted as `internal constant i64 N`. The store at
   # module-init time was skipped in lowering, and every `load i64, ptr
   # @global.NAME` folds to the literal during LLVM optimization.
+  # Linux cannot validate arbitrary data-section words as heap allocations
+  # when GC is enabled late. Give the runtime only boxed program slots.
+  linux_roots = nil
+  if !is_runtime_slice && known_fns["main"] == true && triple != nil && triple.index("linux") != nil
+    linux_roots = []
   tlv = mod[:top_level_vars]
   if tlv != nil
     const_values = mod[:top_level_const_values]
@@ -356,6 +361,8 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
         # mismatch (store i64 %iN where %iN is i128).
         gty = "i64"
         vt = var_types[nm]
+        if linux_roots != nil && vt == nil
+          linux_roots.push("ptr @global." + llvm_safe_name(nm))
         if vt == :i128 || vt == :u128
           gty = "i128"
         globals_out << " = internal global "
@@ -377,12 +384,23 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     cvg_keys = cvg.keys().sort()
     ci = 0
     while ci < cvg_keys.size()
+      cvar_name = llvm_safe_name(cvg_keys[ci].gsub(":", "__"))
       globals_out << "@cvar."
-      globals_out << llvm_safe_name(cvg_keys[ci].gsub(":", "__"))
+      globals_out << cvar_name
       globals_out << " = internal global i64 0\n"
+      linux_roots.push("ptr @cvar." + cvar_name) if linux_roots != nil
       ci += 1
     if cvg_keys.size() > 0
       globals_out << "\n"
+
+  if linux_roots != nil && linux_roots.size() > 0
+    linux_roots.push("ptr null")
+    globals_out << "@__w_program_slots = internal constant \["
+    globals_out << linux_roots.size().to_s()
+    globals_out << " x ptr\] \["
+    globals_out << linux_roots.join(", ")
+    globals_out << "\], align 8\n"
+    globals_out << "@g_gc_program_slots = hidden global ptr @__w_program_slots, align 8\n"
 
   # Inline cache: one 24-byte slot per method call site, thread-local so
   # multi-threaded polymorphic dispatch never suffers ABA or cache-line
@@ -1022,6 +1040,8 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
         decls_out = "@w_exception_stack = weak thread_local global ptr null, align 8\n" + decls_out
       else
         decls_out = "@w_exception_stack = external thread_local global ptr, align 8\n" + decls_out
+    if embedded_ir_str.index("@g_gc_program_slots") != nil && (linux_roots == nil || linux_roots.size() == 0)
+      decls_out = "@g_gc_program_slots = weak global ptr null, align 8\n" + decls_out
     if embedded_ir_str.index("@g_gc_track") != nil
       if exported_runtime_syms["w_gc_alloc_slow"] == true || exported_runtime_syms["w_gc_register_slow"] == true || exported_runtime_syms["w_gc_enable"] == true
         decls_out = "@g_gc_track = weak global i32 0, align 4\n@g_gc_auto = weak global i32 0, align 4\n@g_gc_safepoint_req = weak global i32 0, align 4\n" + decls_out

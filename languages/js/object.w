@@ -59,6 +59,9 @@ JS_FN_OWN_CALL = [false]
 JS_POLY_IC = i64[2048]
 JS_POLY_EP = i64[512]
 JS_POLY_KEEP = Array.new(512, nil)
+# The shape of each entry: the table holds only its address, and a shape made after this one was
+# freed can get the same address with other slots.
+JS_POLY_SHAPES = Array.new(512, nil)
 
 # JS_IC, the program's inline-cache table (an i64[] of 4 words per property site), is
 # declared by the compiled program *before* it uses this runtime: typed arrays read on
@@ -472,30 +475,40 @@ fn jsr_watched(b) (i64) i64
     a = slot_get(i)
     a.is_a?(JS:Accessor) ? a.setter : nil
 
-  # [[Get]]
+  # [[Get]]. Property reads that no inline cache answers end here, so the walk up the chain
+  # compares identities as words and reads shapes without a method call.
   -> get(key, receiver = JS_HOLE)
-    r = receiver == JS_HOLE ? self : receiver
+    hole = wvalue_bits(JS_HOLE) ## i64
+    r = (wvalue_bits(receiver) ## i64) == hole ? self : receiver
+    me = wvalue_bits(self) ## i64
+    ob = me
     o = self
     while o != nil
-      if o != self
-        return o.get(key, r) if js_exotic_bits?(wvalue_bits(o) ## i64)
+      kind = jsr_kind(ob) & 15
+      if ob != me
+        return o.get(key, r) if kind == KIND_EXOTIC
         return js_array_get(o, key, r) if js_array?(o)
-      s = o.shape
+      s = wvalue_from_bits(jsr_shape(ob)) ## JS:Shape
+      i = -1
+      accessor = false
       if s.dict
         i = s.dict_slot(key)
-        if i >= 0
-          v = o.slot_get(i)
-          return js_accessor_get(v, r) if (s.attrs_of(key) & ATTR_ACCESSOR) != 0
-          return v
+        accessor = (s.attrs_of(key) & ATTR_ACCESSOR) != 0 if i >= 0
       else
         d = s.definition(key)
         if d != nil
-          v = o.slot_get(d.count - 1)
-          return js_accessor_get(v, r) if (d.kattrs & ATTR_ACCESSOR) != 0
-          return v
-      v = o.get_virtual(key)
-      return v if v != JS_HOLE
+          i = d.count - 1
+          accessor = (d.kattrs & ATTR_ACCESSOR) != 0
+      if i >= 0
+        v = o.slot_get(i)
+        return js_accessor_get(v, r) if accessor
+        return v
+      # only functions have properties that aren't in slots yet
+      if kind != KIND_OBJECT
+        v = o.get_virtual(key)
+        return v if (wvalue_bits(v) ## i64) != hole
       o = s.proto
+      ob = wvalue_bits(o) ## i64
     nil
 
   -> exotic?
@@ -1086,11 +1099,24 @@ fn jsr_poly_ic_get(pic, pep, ob, kb, epoch) (i64[] i64[] i64 i64 i64) i64
   idx = (((sb >> 4) ^ (kb >> 4) ^ (sb >> 13)) & 511)
   off = idx << 2
   JS_POLY_KEEP[idx] = key
+  JS_POLY_SHAPES[idx] = wvalue_from_bits(sb)
   JS_POLY_IC[off] = sb
   JS_POLY_IC[off + 1] = kb
   JS_POLY_IC[off + 2] = slot_enc
   JS_POLY_IC[off + 3] = holder
   JS_POLY_EP[idx] = epoch
+  nil
+
+# Forget every entry. A shape reaches its prototype, and from there a whole closed realm, so a
+# collection and the end of a realm drop what the table holds.
+-> js_poly_ic_clear
+  i = 0
+  while i < 512
+    if JS_POLY_IC[i << 2] != 0
+      JS_POLY_IC[i << 2] = 0
+      JS_POLY_KEEP[i] = nil
+      JS_POLY_SHAPES[i] = nil
+    i += 1
   nil
 
 # Fast cached prototype lookup for non-object values (Array.prototype / String.prototype methods).

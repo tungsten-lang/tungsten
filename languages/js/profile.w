@@ -264,6 +264,37 @@ JS_PROF_ERRS = {}      # msg_prefix => count
 -> js_prof_json_str(s)
   s.to_s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ").replace("\r", " ")
 
+# The reason a hot function was never compiled.
+-> js_prof_reject(r)
+  return nil if r[5] > 0 || !r[0].node.is_a?(JaFunc)
+  why = jit_reject_reason(r[0].node)
+  why != nil ? why : (r[4] <= 32 ? "cold" : "compile failed")
+
+-> js_prof_tier_note(r)
+  why = js_prof_reject(r)
+  why == nil ? "" : "  (" + why + ")"
+
+# Self time spent in tier 0, by the reason for it.
+-> js_prof_reject_lines(fn_list)
+  by = {}
+  fn_list.each ->(r)
+    why = js_prof_reject(r)
+    if why != nil
+      e = by[why]
+      if e == nil
+        e = [why, 0, 0, ~0.0]
+        by[why] = e
+      e[1] = e[1] + 1
+      e[2] = e[2] + r[4]
+      e[3] = e[3] + r[6]
+  rows = by.values.sort_by(->(e) 0 - (e[3] * ~1000000.0).to_i)
+  out = ["-- Tier 0 Self Time by Reason --"]
+  i = 0
+  while i < rows.size && i < 25
+    out.push("  self=" + js_prof_fmt1(rows[i][3] * ~1000.0) + "ms  fns=" + rows[i][1].to_s + "  calls=" + rows[i][2].to_s + "  " + rows[i][0])
+    i += 1
+  out
+
 -> js_prof_report(top_n = 15)
   lines = []
   st = GC.stats
@@ -322,8 +353,9 @@ JS_PROF_ERRS = {}      # msg_prefix => count
   i = 0
   while i < fn_by_self.size && i < top_n
     r = fn_by_self[i]
-    lines.push("  self=" + js_prof_fmt1(r[6] * ~1000.0) + "ms  incl=" + js_prof_fmt1(r[7] * ~1000.0) + "ms  calls=" + (r[4] + r[5]).to_s + " (t0=" + r[4].to_s + ",jit=" + r[5].to_s + ")  js_alloc=" + r[8].to_s + "/" + r[9].to_s + "  " + r[1] + "@" + r[2] + ":" + r[3].to_s)
+    lines.push("  self=" + js_prof_fmt1(r[6] * ~1000.0) + "ms  incl=" + js_prof_fmt1(r[7] * ~1000.0) + "ms  calls=" + (r[4] + r[5]).to_s + " (t0=" + r[4].to_s + ",jit=" + r[5].to_s + ")  js_alloc=" + r[8].to_s + "/" + r[9].to_s + "  " + r[1] + "@" + r[2] + ":" + r[3].to_s + js_prof_tier_note(r))
     i += 1
+  js_prof_reject_lines(fn_list).each ->(l) lines.push(l)
 
   # Top functions by JS allocations
   fn_by_alloc = fn_list.sort_by(->(r) 0 - r[8])

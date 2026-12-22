@@ -54,10 +54,13 @@ OSR_DONE   = 0
 OSR_DEOPT  = 1
 OSR_RETURN = 2
 
+# What break and continue leave: a loop (label nil), a switch (:switch) or a labelled statement
+# (its name). flag: the temp that says a loop inside the labelled statement was left by a break
+# to it; -1 when none is.
 + JitLoopCtx
-  rw :l_break, :l_cont, :label
+  rw :l_break, :l_cont, :label, :flag
   -> new(@l_break, @l_cont, @label)
-    nil
+    @flag = -1
 
 + JitCompiler
   rw :a, :info, :jf, :is_osr, :tmp_base, :tmp_depth, :max_tmp, :l_deopt, :l_ret
@@ -2428,7 +2431,7 @@ OSR_RETURN = 2
     while i < list.size
       if i + 1 < list.size && try_gen_prereserved_push_loop(list[i], list[i + 1])
         i += 2
-      elsif i + 1 < list.size && list[i].kind == :for_in && list[i + 1].kind == :for_in && match_for_in_only_missing(list[i + 1]) != nil
+      elsif i + 1 < list.size && list[i].kind == :for_in && list[i + 1].kind == :for_in && match_for_in_only_missing(list[i + 1]) != nil && !jit_breaks_to?(list[i], nil) && !jit_breaks_to?(list[i + 1], nil)
         m2 = match_for_in_only_missing(list[i + 1])
         l_skip2 = @a.new_label
         gen_for_in_loop(list[i], m2, l_skip2)
@@ -2752,27 +2755,33 @@ OSR_RETURN = 2
       call_rt(RT_THROW)
     elsif k == :for
       gen_for_loop(s, true)
+      gen_label_exits(s)
     elsif k == :for_in
       gen_for_in_loop(s)
+      gen_label_exits(s)
     elsif k == :while
       gen_while_loop(s)
+      gen_label_exits(s)
     elsif k == :do_while
       gen_do_while_loop(s)
+      gen_label_exits(s)
+    elsif k == :labeled
+      gen_labeled(s)
     elsif k == :switch
       gen_switch(s)
     elsif k == :for_of
       gen_for_of(s)
+      gen_label_exits(s)
     elsif k == :break
       ctx = find_loop(s.str)
-      if ctx != nil
-        emit_unwind_exits_for(ctx)
-        @a.b(ctx.l_break)
+      raise "break to a label outside the code" if ctx == nil && s.str != nil
+      gen_break(ctx) if ctx != nil
     elsif k == :continue
       ctx = find_loop(s.str)
       if ctx != nil
         # (out of any switch in between: its context only forwards the loop's label)
         k_c = @loops.size - 1
-        while k_c > 0 && @loops[k_c].label == :switch
+        while k_c > 0 && @loops[k_c].label != nil
           k_c -= 1
         emit_unwind_exits_for(@loops[k_c])
         @a.b(ctx.l_cont)
@@ -2785,8 +2794,56 @@ OSR_RETURN = 2
   -> find_loop(lbl)
     i = @loops.size - 1
     while i >= 0
-      return @loops[i] if lbl == nil || @loops[i].label == lbl
+      l_i = @loops[i].label
+      return @loops[i] if lbl == nil ? !l_i.is_a?(String) : l_i == lbl
       i -= 1
+    nil
+
+  # Leave ctx. A break to a labelled statement from a loop inside it takes that loop's own
+  # break, which writes back what the loop keeps in registers; gen_label_exits goes on from
+  # there. (The flag is set last: a finally run on the way out may go elsewhere.)
+  -> gen_break(ctx)
+    i = @loops.size - 1
+    while i >= 0 && @loops[i] != ctx && @loops[i].label != nil
+      i -= 1
+    to = @loops[i]
+    emit_unwind_exits_for(to)
+    if to != ctx
+      @a.movz_x(R_X9, 1)
+      @a.str_x(R_X9, R_SP, ctx.flag)
+    @a.b(to.l_break)
+
+  # After loop s: on to the labelled statement around it that a break in s names.
+  -> gen_label_exits(s)
+    @last_stmt_exited = false
+    i = @loops.size - 1
+    while i >= 0
+      ctx = @loops[i]
+      if ctx.flag >= 0 && jit_breaks_to?(s, ctx.label)
+        l_no = @a.new_label
+        @a.ldr_x(R_X9, R_SP, ctx.flag)
+        @a.cbz_x(R_X9, l_no)
+        @a.str_x(R_XZR, R_SP, ctx.flag)
+        gen_break(ctx)
+        @a.bind(l_no)
+      i -= 1
+    nil
+
+  -> gen_labeled(s)
+    saved_td = @tmp_depth
+    outer = find_loop(nil)
+    ctx = JS:JitLoopCtx.new(@a.new_label, outer != nil ? outer.l_cont : nil, s.str)
+    if jit_breaks_loop?(s.a, s.str)
+      @a.movz_x(R_X9, 0)
+      ctx.flag = push_x(R_X9)
+    @loops.push(ctx)
+    gen_stmt(s.a)
+    @loops.pop
+    @a.bind(ctx.l_break)
+    @tmp_depth = saved_td
+    @known_shapes = {}
+    @epoch_verified_now = false
+    @last_stmt_exited = false
     nil
 
   -> collect_poly_shapes(n, out)
@@ -6963,15 +7020,20 @@ OSR_RETURN = 2
       collect_expr_reassigned(s.b, out)
       collect_expr_reassigned(s.c, out)
       collect_stmt_reassigned(s.d, out)
-    elsif k == :while || k == :do_while
+    elsif k == :while
       collect_expr_reassigned(s.a, out)
       collect_stmt_reassigned(s.b, out)
+    elsif k == :do_while
+      collect_stmt_reassigned(s.a, out)
+      collect_expr_reassigned(s.b, out)
+    elsif k == :labeled
+      collect_stmt_reassigned(s.a, out)
     elsif k == :switch
       collect_expr_reassigned(s.a, out)
       s.list.each ->(c)
         collect_expr_reassigned(c.a, out)
         c.list.each ->(x) collect_stmt_reassigned(x, out)
-    elsif k == :for_of || k == :try
+    elsif k == :for_of || k == :for_in || k == :try
       # (the iterator protocol / a catch may run any code: as for a call)
       i = 0
       while i < @jf.nlocals
@@ -7031,6 +7093,8 @@ OSR_RETURN = 2
       collect_expr_shapes(s.a, counts)
       collect_stmt_shapes(s.b, counts)
       collect_stmt_shapes(s.c, counts)
+    elsif k == :labeled
+      collect_stmt_shapes(s.a, counts)
     elsif k == :for
       # Descend into inner loops so outer-loop locals (like `a` in n-body) get guarded ONCE in the outer loop!
       collect_stmt_shapes(s.d, counts)
@@ -7195,7 +7259,9 @@ OSR_RETURN = 2
     return false if !n.is_a?(JsNode)
     k = n.kind
     return true if k == :break || (k == :continue && n.str != nil)
-    return false if k == :for || k == :while || k == :do_while || k == :switch || k == :function || k == :arrow
+    return false if k == :function || k == :arrow
+    # (a nested loop or switch keeps its own breaks; one to a label goes on to this loop)
+    return jit_breaks_to?(n, nil) if k == :for || k == :while || k == :do_while || k == :switch
     stmt_has_break_or_label?(n.a) || stmt_has_break_or_label?(n.b) || stmt_has_break_or_label?(n.c) || stmt_has_break_or_label?(n.d) || stmt_has_break_or_label?(n.list)
 
   # Collect minimum constant length of all hoisted TAs indexed in `n` (or -1 if none / variable-length).
@@ -17862,7 +17928,7 @@ OSR_RETURN = 2
         # Ensure hot callee is compiled too (skip cold init-only callees to avoid cascading JIT storms!)
         if fv.code.jit_fp == 0 && fv.code.jit_state == 0 && fv.code.jit_hits >= 16 && target_jf != @jf && jit_eligible_fn?(target_jf) && (target_jf.params.size == 0 || fv.code.warm_args != nil)
           jit_compile_and_install(fv.code, fv.code.warm_args)
-        if fv.code.jit_fp != 0 && fv.code.region_info == nil && !(e.has?(F_TAIL) && target_jf.has_tail)
+        if fv.code.jit_fp != 0 && fv.code.region_info == nil && !target_jf.spec && !(e.has?(F_TAIL) && target_jf.has_tail)
           gen_direct_jit_call(c, fv, e.list)
           return nil
 
@@ -25126,12 +25192,13 @@ OSR_RETURN = 2
     jit_keep(ri)
     code.region_info = ri
     code.jit_fast_fp = 0
-  elsif jf.has_tail || jit_generic_params?(jf)
+  elsif jf.has_tail || jf.spec || jit_generic_params?(jf)
+    # (spec: callers must not hold an address wk_undo_static cannot take back)
     code.jit_fast_fp = 0
   else
     code.jit_fast_fp = fast_off >= 0 ? (fp + fast_off) : fp
-  code.jit_repeat_fp = rep_off >= 0 ? (fp + rep_off) : 0
-  if vs_off >= 0 && vs_sig != nil
+  code.jit_repeat_fp = rep_off >= 0 && !jf.spec ? (fp + rep_off) : 0
+  if vs_off >= 0 && vs_sig != nil && !jf.spec
     jit_keep(vs_sig)
     code.jit_vs_fp = fp + vs_off
     code.jit_vs_sig = vs_sig

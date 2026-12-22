@@ -1213,6 +1213,51 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     i += 1
   inner
 
+# Does n contain a break to label, or (label nil) to a label that is not inside n?
+-> jit_breaks_to?(n, label, open = nil)
+  if n.is_a?(Array)
+    i = 0
+    while i < n.size
+      return true if jit_breaks_to?(n[i], label, open)
+      i += 1
+    return false
+  return false if !n.is_a?(JsNode)
+  k = n.kind
+  return false if k == :function || k == :arrow || k == :function_decl || k == :class
+  if k == :break
+    return false if n.str == nil
+    return n.str == label if label != nil
+    return open == nil || !open.include?(n.str)
+  open = (open == nil ? [] : open) + [n.str] if k == :labeled && label == nil
+  jit_breaks_to?(n.a, label, open) || jit_breaks_to?(n.b, label, open) || jit_breaks_to?(n.c, label, open) || jit_breaks_to?(n.d, label, open) || jit_breaks_to?(n.list, label, open)
+
+# Does n contain a break or continue?
+-> jit_has_jump?(n)
+  if n.is_a?(Array)
+    i = 0
+    while i < n.size
+      return true if jit_has_jump?(n[i])
+      i += 1
+    return false
+  return false if !n.is_a?(JsNode) || n.kind == :function || n.kind == :arrow || n.kind == :function_decl || n.kind == :class
+  return true if n.kind == :break || n.kind == :continue
+  jit_has_jump?(n.a) || jit_has_jump?(n.b) || jit_has_jump?(n.c) || jit_has_jump?(n.d) || jit_has_jump?(n.list)
+
+-> jit_loop_kind?(k)
+  k == :for || k == :while || k == :do_while || k == :for_in || k == :for_of
+
+# Does a break to label in n leave a loop that is inside n?
+-> jit_breaks_loop?(n, label)
+  if n.is_a?(Array)
+    i = 0
+    while i < n.size
+      return true if jit_breaks_loop?(n[i], label)
+      i += 1
+    return false
+  return false if !n.is_a?(JsNode) || n.kind == :function || n.kind == :arrow || n.kind == :function_decl || n.kind == :class
+  return jit_breaks_to?(n, label) if jit_loop_kind?(n.kind)
+  jit_breaks_loop?(n.a, label) || jit_breaks_loop?(n.b, label) || jit_breaks_loop?(n.c, label) || jit_breaks_loop?(n.d, label) || jit_breaks_loop?(n.list, label)
+
 # ---- Eligibility check ----
 
 -> jit_node_supported?(n)
@@ -1223,8 +1268,10 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
     return true
   if k == :num || k == :string || k == :bigint || k == :true || k == :false || k == :null || k == :this || k == :empty || k == :debugger || k == :regex
     return true
-  if k == :break || k == :continue
-    return n.str == nil
+  # (a label a break names is inside the same function; an OSR loop checks jit_labels_inside?)
+  return true if k == :break
+  return n.str == nil if k == :continue
+  return jit_node_supported?(n.a) && n.a.kind != :function_decl if k == :labeled
   if k == :expr_stmt || k == :return || k == :throw
     return jit_node_supported?(n.a)
   if k == :unary || k == :update
@@ -1370,6 +1417,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
   k = n.kind
   return true if k == :for || k == :while || k == :do_while || k == :for_of
   return jit_has_loop_list?(n.list) if k == :block
+  return jit_has_loop_stmt?(n.a) if k == :labeled
   return jit_has_loop_stmt?(n.b) || jit_has_loop_stmt?(n.c) if k == :if
   if k == :switch
     i = 0
@@ -1587,6 +1635,46 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
   return jit_node_supported?(n.b) if jf.arrow && n.has?(F_EXPR_BODY)
   jit_list_supported?(n.b)
 
+# Why a function stays in tier 0, for the JS profiler and JIT_DEBUG: the first check of
+# jit_eligible_fn? it fails, or the innermost syntax the JIT has no code for. nil: eligible.
+-> jit_reject_reason(jf)
+  return nil if jf == nil
+  return "script" if jf.script
+  return "no body" if jf.node == nil || jf.node.b == nil
+  return nil if jit_eligible_fn?(jf)
+  return "dynamic scope" if jf.dynamic || jf.scope.has_dyn
+  return "generator/async" if jf.node.has?(F_GENERATOR) || jf.node.has?(F_ASYNC)
+  return "arguments" if jf.mapped_args || jf.args_binding != nil
+  return "parameters" if jit_generic_params?(jf) && !jit_params_ok?(jf)
+  return "unsupported: " + jf.unsupported0.to_s if jf.unsupported0 != nil
+  return "using" if jf.has_dispose
+  return "tdz" if jit_has_tdz_hazard?(jf)
+  return "class constructor" if jf.class_ctor && (jf.derived || jit_class_needs_init?(jf.class_node))
+  return "new.target/super" if jf.nt_binding != nil || jf.fo_binding != nil
+  return "own name" if jf.self_binding != nil
+  return "locals " + jf.nlocals.to_s if jf.nlocals > 64
+  r = jit_unsupported_in(jf.node.b)
+  r != nil ? "syntax " + r : "body scope or arrow this"
+
+-> jit_unsupported_in(n)
+  if n.is_a?(Array)
+    i = 0
+    while i < n.size
+      r = jit_unsupported_in(n[i])
+      return r if r != nil
+      i += 1
+    return nil
+  return nil if !n.is_a?(JsNode) || jit_node_supported?(n)
+  return "function" if n.kind == :function || n.kind == :arrow
+  r = jit_unsupported_in(n.a)
+  r = jit_unsupported_in(n.b) if r == nil
+  r = jit_unsupported_in(n.c) if r == nil
+  r = jit_unsupported_in(n.d) if r == nil
+  r = jit_unsupported_in(n.list) if r == nil
+  return r if r != nil
+  sc = n.x
+  n.kind.to_s + (n.str.is_a?(String) && n.kind != :string ? " " + n.str : "") + (n.has?(F_OPTIONAL) ? " ?." : "") + (sc.is_a?(JaScope) && sc.has_env? ? " captured scope" : "")
+
 # A script loop has no function return to overwrite its completion value.
 # Compile only a direct, once-only for followed by an expression statement.
 # A lexical Number and an indexed, fixed numeric view cannot invoke user
@@ -1665,7 +1753,7 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
   return false if jf.analysis != nil && jf.analysis.eval_mode && jf.analysis.funcs != nil && jf.analysis.funcs.size > 0 && jf.analysis.funcs[0] == jf
   return false if s.kind != :for && s.kind != :while
   # only what the loop itself contains matters, not the rest of the function
-  return false if jit_loop_tdz_hazard?(s, jf)
+  return false if jit_loop_tdz_hazard?(s, jf) || jit_breaks_to?(s, nil)
   if s.kind == :for
     sc = s.x
     return false if sc.is_a?(JaScope) && sc.has_env?
@@ -2142,11 +2230,13 @@ JIT_NO_PARAM_SPEC = {}
     elsif k == :while || k == :do_while
       @info.has_loop = true
       @depth += 1
-      @cond_depth += 1 if k == :while
+      # (a do-while body runs at least once, but a break or continue can skip part of it)
+      maybe = k == :while || jit_has_jump?(s.a)
+      @cond_depth += 1 if maybe
       scan_expr(s.a, false, false) if k == :while
       scan_stmt(s.b) if k == :while
-      @cond_depth -= 1 if k == :while
       scan_stmt(s.a) if k == :do_while
+      @cond_depth -= 1 if maybe
       scan_expr(s.b, false, false) if k == :do_while
       @depth -= 1
     elsif k == :for_of
@@ -2176,6 +2266,11 @@ JIT_NO_PARAM_SPEC = {}
       scan_pattern(s.b) if s.c != nil && s.b != nil
       scan_stmt(s.c)
       scan_stmt(s.d)
+      @cond_depth -= 1
+    elsif k == :labeled
+      # (a break skips what follows it)
+      @cond_depth += 1
+      scan_stmt(s.a)
       @cond_depth -= 1
     elsif k == :switch
       scan_expr(s.a, false, false)

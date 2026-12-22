@@ -922,9 +922,8 @@ fn w_eq_lit(a, b) (i64, i64) i64
 fn w_neq_lit(a, b) (i64, i64) i64
   Tungsten.export!("w_neq_lit")
   Tungsten.alwaysinline!
-  if a == b
-    return 1
-  w_neq(a, b)
+  # Preserve the exact numeric literal conversions and NaN semantics of ==.
+  w_eq_lit(a, b) ^ 3
 
 # Compare returning: -1 (<), 0 (==), 1 (>), 2 (unordered / NaN / incomparable)
 fn w_rt_value_compare(a, b) (i64, i64) i64

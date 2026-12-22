@@ -224,6 +224,10 @@ A block evaluates its statements in order. The value of the block is the value o
 * `while c` / `until c` repeatedly evaluate the condition and body while the condition is truthy / falsey, respectively.
 * `loop` is `while true`.
 * `with x in coll` iterates `coll` (via the collection's iteration protocol, typically `each`), binding `x` on each iteration and running the body.
+  In value position, including the final expression of a function, `with` yields the
+  last completed body's value, or `nil` if none completed. `next` preserves the prior
+  result. A bare `break` exits the whole `with` with `nil`. Comma-separated bindings
+  form one loop over a Cartesian product. Separately nested loops have independent results.
 * `parallel with x in coll` may execute iterations concurrently; races on shared data are the programmer's responsibility. The implementation **must** document memory and completion guarantees.
 
 `break` terminates the nearest enclosing loop. `next` (and `continue`, where accepted as a synonym) skips to the next iteration. `redo` restarts the current iteration without re-evaluating the iteration step, where supported.

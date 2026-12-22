@@ -39,6 +39,14 @@ module Tungsten::AST
       expect { described_class.parse('"\[2-to-1 file\]"') }.not_to raise_error
     end
 
+    it "recognizes parallel only before a single with binding" do
+      expect(described_class.parse("parallel with x in 1..3\n  x + 5"))
+        .to eq(described_class.parse("with x in 1..3\n  x + 5"))
+      expect(described_class.parse("parallel")).to eq(List.new(["parallel".var]))
+      expect { described_class.parse("parallel with x in 1..2, y in 3..4\n  x + y") }
+        .to raise_error(Tungsten::Error, /only a single binding/)
+    end
+
     it_parses "nil",   Nil.new
 
     it_parses "true",  true.boolean

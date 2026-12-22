@@ -140,7 +140,6 @@
   when KIND_RECASE
     return lower_recase(ctx, node)
   when KIND_WITH, KIND_PARALLEL_WITH
-    materialize_bindings(ctx)
     return lower_with(ctx, node)
   when KIND_YIELD
     lower_yield(ctx, node)
@@ -250,6 +249,8 @@
     if if_type in (:i64 :u64 :f64 :float :f32)
       return lower_if_expr(ctx, node, if_type)
     return lower_if_expr(ctx, node)
+  when KIND_WITH, KIND_PARALLEL_WITH
+    return lower_with(ctx, node, true)
   when KIND_CASE
     materialize_bindings(ctx)
     return lower_case(ctx, node)

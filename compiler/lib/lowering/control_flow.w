@@ -368,7 +368,7 @@
   last_t = ast_kind(last)
   # If last is a statement (return, puts, while, etc.), lower as statement — no result to store
   # (:begin left OFF this list 2026-07-22: begin/rescue is a value expression)
-  if result_ptr == nil || last_t in (:return :break :next :recase :puts :print :raise :while :method_def :fn_def :class_def :multi_assign :on_guard :go :with :parallel_with)
+  if result_ptr == nil || last_t in (:return :break :next :recase :puts :print :raise :while :method_def :fn_def :class_def :multi_assign :on_guard :go)
     lower_statement(ctx, last)
   elsif result_machine_type in (:f64 :float :f32)
     last_tv = lower_expression(ctx, last)
@@ -1309,7 +1309,7 @@
   ctx[:unboxed_vars] = prev_unboxed
   nil
 
--> lower_with(ctx, node)
+-> lower_with(ctx, node, as_expr = false)
   wfn = ctx[:func]
   materialize_bindings(ctx)
   bindings = node.bindings
@@ -1401,6 +1401,13 @@
     info[:from_type] = from_type
     i += 1
 
+  # One result for the whole product. An empty loop yields nil and next
+  # skips the store, preserving the last completed iteration's value.
+  result_ptr = nil
+  if as_expr
+    result_ptr = ensure_var_slot(wfn, next_label(wfn, "__with_expr"))
+    emit_wire_store_i64(wfn, result_ptr, w_nil.to_s())
+
   # Emit nested loop headers (outer to inner)
   with_var_types = ctx[:var_types]
   with_absent = :__with_absent_type
@@ -1481,8 +1488,14 @@
   emit_scope_push(wfn, with_sid, node.body)
   push_loop_with_recycle_depth(wfn, outermost_exit, innermost_inc, nil, with_recycle_depth)
 
-  # Emit the body
-  lower_program(ctx, node.body)
+  if as_expr
+    loop_info = current_loop(wfn)
+    loop_info[:with_result] = result_ptr
+    value = lower_body_value(ctx, node.body)
+    if !block_terminated(wfn)
+      emit_wire_store_i64(wfn, result_ptr, ensure_i64_value(wfn, value))
+  else
+    lower_program(ctx, node.body)
   pop_loop(wfn)
   if !block_terminated(wfn)
     emit_scope_pop(wfn, with_sid)
@@ -1505,6 +1518,10 @@
       with_var_types[info[:name]] = with_saved_types[i]
     i -= 1
   ctx[:unboxed_vars] = with_outer_unboxed
+  if as_expr
+    result = next_temp(wfn)
+    emit_wire_load_i64(wfn, result_ptr, result)
+    return typed_value(:i64, result)
   nil
 
 -> signal_block_exit(ctx, frame_reg, val_reg)
@@ -1546,15 +1563,17 @@
     if recycle_depth == nil
       recycle_depth = wfn[:scope_recycle_stack].size()
     emit_recycles_above_depth(wfn, recycle_depth)
+    if loop_info[:with_result] != nil
+      emit_wire_store_i64(wfn, loop_info[:with_result], w_nil.to_s())
     emit_wire_br(wfn, loop_info[:break_label], nil, nil)
   nil
 
 -> lower_next(ctx)
   wfn = ctx[:func]
-  # Inside a .each / iterator block, `next` returns from the block (not the
-  # enclosing loop, which doesn't exist as a wire-level loop). The iterator
-  # will continue to the next element. Matches Ruby semantics.
-  if ctx[:is_block] == true
+  # A loop inside a block owns next. Only a next outside such a loop
+  # returns directly from the block to its iterator.
+  loop_info = current_loop(wfn)
+  if ctx[:is_block] == true && loop_info == nil
     # Leaving the block function runs the ensure bodies of and abandons the
     # frames of any begin regions opened inside it (spec 4.6.5).
     emit_transfer_unwind(ctx, wfn, 0, 0)
@@ -1565,7 +1584,6 @@
     emit_recycles_above_depth(wfn, 1)
     emit_return_instruction(wfn, wire_make_ret_i64(nil, w_nil.to_s()))
     return nil
-  loop_info = current_loop(wfn)
   if loop_info != nil
     # Run the ensure bodies and pop the frames of begin regions opened
     # inside the loop body that this next abandons (spec 4.6.5).
@@ -2434,12 +2452,14 @@
   i = 0
   while i < body.size() - 1
     lower_statement(ctx, body[i])
+    if block_terminated(wfn)
+      return typed_value(:i64, w_nil.to_s())
     i += 1
 
   last = body[body.size() - 1]
   last_t = ast_kind(last)
   # (:begin left OFF this list 2026-07-22: begin/rescue is a value expression)
-  if last_t in (:return :break :next :recase :puts :print :raise :while :method_def :fn_def :class_def :multi_assign :on_guard :go :with :parallel_with)
+  if last_t in (:return :break :next :recase :puts :print :raise :while :method_def :fn_def :class_def :multi_assign :on_guard :go)
     lower_statement(ctx, last)
     return typed_value(:i64, w_nil.to_s())
   lower_expression(ctx, last)

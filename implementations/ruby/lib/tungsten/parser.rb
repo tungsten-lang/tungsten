@@ -1550,10 +1550,14 @@ module Tungsten
           parse_var_or_call_tail(type_name, false, loc_file, loc_row, loc_col)
         end
 
-      when :ID
-        parse_var_or_call
-      when :NAME
-        parse_var_or_call
+      when :ID, :NAME
+        # Like the tree walker, execute a parallel with serially.
+        if @token.value == "parallel" && check(/[ \t]+with[ \t]+\S+[ \t]+in\b/)
+          next_token_skip_whitespace
+          parse_with(parallel: true)
+        else
+          parse_var_or_call
+        end
 
       when :"<<"
         next_token_skip_whitespace
@@ -1755,7 +1759,7 @@ module Tungsten
       node.set_location(loc_file, loc_row, loc_col)
       node
     end
-    def parse_with
+    def parse_with(parallel: false)
       loc_file = @token.file
       loc_row = @token.row
       loc_col = @token.col
@@ -1793,6 +1797,7 @@ module Tungsten
         bindings << [var, expr]
 
         break unless @token.type?(:",")
+        error("parallel with supports only a single binding") if parallel
         next_token_skip_whitespace
       end
 

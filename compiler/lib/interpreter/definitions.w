@@ -467,16 +467,29 @@
     body = ast_get(node, :body)
     if bindings == nil || bindings.size() == 0
       return evaluate_body(body, env)
-    eval_with_bindings(bindings, 0, body, env)
+    # One with owns all its bindings. A bare break exits the entire
+    # product with nil, regardless of an earlier return signal's value.
+    begin
+      return eval_with_bindings(bindings, 0, body, env, nil)
+    rescue err
+      if err == "__SIGNAL__" && @signal[:type] == :break
+        @signal[:type] = nil
+        return nil
+      raise err
 
-  -> eval_with_bindings(bindings, index, body, env)
+  -> eval_with_bindings(bindings, index, body, env, last)
     if index >= bindings.size()
-      return evaluate_body(body, env)
+      begin
+        return evaluate_body(body, env)
+      rescue err
+        if err == "__SIGNAL__" && @signal[:type] == :next
+          @signal[:type] = nil
+          return last
+        raise err
     binding = bindings[index]
     var_node = binding[0]
     collection = binding[1]
     name = ast_get(var_node, :name)
-    last = nil
     # Range form
     if is_ast_node?(collection) && ast_kind(collection) == :range
       from_v = evaluate(ast_get(collection, :from), env)
@@ -487,34 +500,14 @@
         i = from_v
         while true
           env.set(name, i)
-          begin
-            last = eval_with_bindings(bindings, index + 1, body, env)
-          rescue err
-            if err == "__SIGNAL__" && @signal[:type] == :break
-              @signal[:type] = nil
-              return @signal[:value]
-            if err == "__SIGNAL__" && @signal[:type] == :next
-              @signal[:type] = nil
-              i += 1
-              next
-            raise err
+          last = eval_with_bindings(bindings, index + 1, body, env, last)
           i += 1
         return last
       to_v = evaluate(to_node, env)
       i = from_v
       while (exclusive && i < to_v) || (!exclusive && i <= to_v)
         env.set(name, i)
-        begin
-          last = eval_with_bindings(bindings, index + 1, body, env)
-        rescue err
-          if err == "__SIGNAL__" && @signal[:type] == :break
-            @signal[:type] = nil
-            return @signal[:value]
-          if err == "__SIGNAL__" && @signal[:type] == :next
-            @signal[:type] = nil
-            i += 1
-            next
-          raise err
+        last = eval_with_bindings(bindings, index + 1, body, env, last)
         i += 1
       return last
     # Evaluated range object or array
@@ -527,33 +520,13 @@
         i = from_v
         while true
           env.set(name, i)
-          begin
-            last = eval_with_bindings(bindings, index + 1, body, env)
-          rescue err
-            if err == "__SIGNAL__" && @signal[:type] == :break
-              @signal[:type] = nil
-              return @signal[:value]
-            if err == "__SIGNAL__" && @signal[:type] == :next
-              @signal[:type] = nil
-              i += 1
-              next
-            raise err
+          last = eval_with_bindings(bindings, index + 1, body, env, last)
           i += 1
         return last
       i = from_v
       while (exclusive && i < to_v) || (!exclusive && i <= to_v)
         env.set(name, i)
-        begin
-          last = eval_with_bindings(bindings, index + 1, body, env)
-        rescue err
-          if err == "__SIGNAL__" && @signal[:type] == :break
-            @signal[:type] = nil
-            return @signal[:value]
-          if err == "__SIGNAL__" && @signal[:type] == :next
-            @signal[:type] = nil
-            i += 1
-            next
-          raise err
+        last = eval_with_bindings(bindings, index + 1, body, env, last)
         i += 1
       return last
     # Array / enumerable
@@ -563,17 +536,7 @@
     j = 0
     while j < items.size()
       env.set(name, items[j])
-      begin
-        last = eval_with_bindings(bindings, index + 1, body, env)
-      rescue err
-        if err == "__SIGNAL__" && @signal[:type] == :break
-          @signal[:type] = nil
-          return @signal[:value]
-        if err == "__SIGNAL__" && @signal[:type] == :next
-          @signal[:type] = nil
-          j += 1
-          next
-        raise err
+      last = eval_with_bindings(bindings, index + 1, body, env, last)
       j += 1
     last
 

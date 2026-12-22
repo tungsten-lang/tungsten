@@ -80,4 +80,68 @@ with_expect("nonempty replaces parameter", with_reused_param(3, [9]), 9)
 with_float_hint([], ~1.5)
 with_float_hint([8], 8)
 
+# A function tail uses expression lowering, even when callers ignore the result.
+-> with_tail(xs, seen)
+  with x in xs
+    seen.push(x)
+    x * 2
+
+seen_tail = []
+with_tail([7, 9], seen_tail)
+with_expect("tail side effects", seen_tail, [7, 9])
+with_expect("last completed value", with_tail([1, 4], []), 8)
+with_expect("empty result", with_tail([], []), nil)
+
+-> with_branch(n)
+  if n > 0
+    with x in 1...n
+      "item [x]"
+  else
+    "none"
+
+with_expect("conditional tail", with_branch(4), "item 3")
+with_expect("empty range", with_branch(1), nil)
+with_expect("other branch", with_branch(0), "none")
+
+-> with_stop(xs)
+  with x in xs
+    if x == 5
+      return 101
+    if x == 4
+      break
+    x + 1
+
+with_expect("explicit return", with_stop([1, 5, 9]), 101)
+with_expect("bare break clears result", with_stop([1, 4, 9]), nil)
+
+-> with_product(xs, visits)
+  with row in 1..2, x in xs
+    visits.push(row * 10 + x)
+    if x == 6
+      break
+    if row == 2
+      next
+    row * 10 + x
+
+with_expect("skipped final row", with_product([4, 5], []), 15)
+visited_pairs = []
+with_expect("break in product", with_product([4, 6], visited_pairs), nil)
+with_expect("break exits product", visited_pairs, [14, 16])
+
+-> with_nested(xs)
+  with row in 1..2
+    with x in xs
+      row * 10 + x
+
+with_expect("nested tail", with_nested([4, 5]), 25)
+
+tail_block = ->(xs)
+  with x in xs
+    if x == 5
+      next
+    x * 10
+
+with_expect("next in a block", tail_block.call([4, 5]), 40)
+with_expect("all skipped", tail_block.call([5]), nil)
+
 << "PASS with collections"

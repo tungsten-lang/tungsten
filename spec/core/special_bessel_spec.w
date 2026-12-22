@@ -9,7 +9,7 @@
 -> bessel_close(name, got, want, tolerance = ~3.0e-14)
   error = bessel_abs(got - want)
   limit = tolerance * (~1.0 + bessel_abs(want))
-  if error > limit
+  if !(error <= limit)
     raise ("FAIL " + name + ": got " + got.to_s + ", want " + want.to_s + ", error " + error.to_s)
   << "PASS " + name
 
@@ -38,3 +38,12 @@ while t < 64
   s = s + Math.cos(~1.7 * Math.cos(~6.283185307179586 * t / ~64.0))
   t += 1
 bessel_close("mean of cos(A cos t) = J0(A)", s / ~64.0, Special.bessel_jn(0, ~1.7))
+
+# The constant-time fits have a different accuracy target from Miller's recurrence.
+# Compare both branches, including the switch at 8 and odd/even reflection.
+bessel_close("j0 fit at 7.5", Special.j0(~7.5), ~0.2663396578803784, ~6.0e-9)
+bessel_close("j1 fit at 5", Special.j1(~5.0), ~-0.3275791375914652, ~6.0e-9)
+with x in [~0.0, ~2.404825557695773, ~5.0, ~-7.5, ~7.999, ~8.0, ~8.5, ~-9.0, ~10.0, ~20.0]
+  tol = x.abs() < ~8.0 ? ~6.0e-9 : ~5.0e-10
+  bessel_close("j0 fit [x]", Special.j0(x), Special.bessel_jn(0, x), tol)
+  bessel_close("j1 fit [x]", Special.j1(x), Special.bessel_jn(1, x), tol)

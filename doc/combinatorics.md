@@ -54,6 +54,117 @@ checks the implementation separately, including mask decoding, cutoff
 decisions and indexing. Run the [proof audit](../bits/tungsten-satori/spec/assignment_certificate.sat)
 with `bits/tungsten-satori/bin/satori check --audit bits/tungsten-satori/spec/assignment_certificate.sat`.
 
+### Sparse assignment graphs
+
+`AssignmentEdges.new(edges, height, width, first = 0)` borrows an adjacency
+list. Rows are zero-based. Each edge starts with `[row, column, cost]`.
+Extra fields are ignored. Columns in each row must be strictly increasing.
+Only the first `height` rows are used, so a terminal sink may follow them.
+
+```tungsten
+graph = AssignmentEdges.new([[[0, 1, 0], [0, 2, 5]], [[1, 1, -2], [1, 2, 0]]], 2, 2, 1)
+saved = AssignmentCertificate.new(graph, [6, 4], [0, 0], [0, 0, 0])
+<< saved.reprice([4, 6], [1, 2], 0, 3)     # [5, -2]
+```
+
+When `first` is 1, bits and assigned columns start at 1 and column
+price index 0 is scratch space. It contributes nothing to the objective.
+A nil initial mask permits all existing edges. Every explicit mask must
+be a subset of its row's domain.
+
+Keep the graph's rows, edge order, endpoints and costs fixed while the
+view or its certificates are in use. Multiple certificates can share
+one graph. Ordinary certificates copy their masks and dual vectors. The view stores
+one domain mask per row. It uses binary search for individual prices and
+scans existing edges for a changed row minimum. By default the constructor
+checks every saved inequality.
+
+### Reusing validation
+
+To validate another snapshot on the same sparse view, pass the preceding
+`AssignmentCertificate` as the sixth constructor argument.
+
+```tungsten
+next_cert = AssignmentCertificate.new(graph, [4, 4], [0, 0], [0, 0, 0], 0, saved)
+<< next_cert.transfer([6, 4], 0, true)    # [0, 0]
+```
+
+A cell inherits its earlier check only when the parent covered it and
+neither price has risen. The constructor validates the remaining cells,
+the full domain, dimensions, signs and new objective. The child keeps
+no parent reference. A different view requires a fresh validation, even
+when it has the same dimensions. The fixed graph lifetime still applies.
+
+The optional third argument to `transfer` remembers the union of successful
+direct checks at fixed prices. The original domains remain available
+for repricing. Failures and repairs never extend the union. Use a local
+snapshot when accumulating evidence because this option mutates its cache.
+
+Satori proves these rules in `assignment.inherit`, `assignment.inherit_bound`
+and `assignment.extend`. The proof assumes that all previously covered
+cells satisfied their inequalities on the same costs. The executable
+tests exercise that invariant across mask changes and rejected transfers.
+
+### Persistent sparse certificates
+
+Use `AssignmentCertificate.persistent(edges, allowed, rows, columns, bound = nil, previous = nil)`
+to share immutable masks and prices between snapshots on a fixed
+`AssignmentEdges` view. Frozen inputs are shared. Each mutable input is
+copied once and frozen. The price accessors and successful transfers
+return frozen arrays, as does repricing. Repricing copies the row vector
+only when a price changes and leaves the column vector alone.
+
+```tungsten
+graph = AssignmentEdges.new([[[0, 1, 0], [0, 2, 5]], [[1, 1, -2], [1, 2, 0]]], 2, 2, 1)
+base = AssignmentCertificate.persistent(graph, [2, 4], [0, 0], [0, 0, 0])
+branch = base.extend([2, 4], 0, 0, 6)
+<< branch.transfer([6, 4], 0)           # [0, 0]
+<< base.reprice([2, 6], [1, 2], 0, 3, 4) # [5, -2]
+```
+
+Use `extend(allowed, limit, departure = nil, forced = nil)` to retain
+additional coverage. It returns nil on failure, the same certificate
+when nothing grows, or a wider certificate sharing both price vectors.
+Keep the original version for repairs relative to the initial masks.
+A persistent certificate rejects `transfer` with `remember = true`.
+
+An optional departure index and replacement mask at the end of
+`transfer(allowed, limit, false, departure, forced)` or `extend` substitute
+one row for the call. In `reprice(allowed, assigned, departure, limit, forced)`
+the final mask applies to the existing departure. These operations leave
+the caller's masks untouched. `same_domain?(allowed, departure, forced)`
+compares that substituted domain with the saved masks.
+
+### Row updates and single-pass extension
+
+`AssignmentCertificate.persistent_rows(edges, allowed, rows, columns, bound = nil, previous = nil, departure = nil, forced = nil)`
+uses frozen blocks of four row masks. A snapshot can substitute one
+departure directly from a live working array. When the preceding
+certificate on the same sparse view also has blocks, unchanged blocks
+are shared. The directory is copied on the first edit and each affected
+block is copied once. The last block may be shorter. Mask sharing and
+price validation are independent. Changed prices still require the
+checks described above.
+
+```tungsten
+graph = AssignmentEdges.new([[[0, 1, 0], [0, 2, 5]], [[1, 1, -2], [1, 2, 0]]], 2, 2, 1)
+working = [6, 4]
+base = AssignmentCertificate.persistent_rows(graph, working, [0, 0], [0, 0, 0], 0, nil, 0, 2)
+wide = base.extend_once(working, 0)
+<< wide.same_domain?(working, 0, 6)   # true
+<< base.same_domain?(working, 0, 2)   # true
+<< wide.extend_once([6, 6], 0) == nil # true
+```
+
+Both persistent representations support
+`extend_once(allowed, limit, departure = nil, forced = nil)`. It returns
+the same results as `extend` and omits the second check of newly covered
+cells. Only a successful direct transfer at fixed prices permits growth
+under `assignment.extend`. The branch takes the graph, objective, bound
+and frozen prices from the parent. No unchecked union is accepted from
+the caller. A cutoff failure or a violating cell discards the tentative
+edits. Keep the original certificate for repricing.
+
 ## Simple graphs
 
 `FiniteSimpleGraph` owns an undirected loop-free adjacency matrix and exposes

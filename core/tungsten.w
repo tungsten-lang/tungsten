@@ -194,6 +194,7 @@
   auto :ExactCover, "combinatorics/exact_cover"
   auto :Assignment, "combinatorics/assignment"
   auto :AssignmentCertificate, "combinatorics/assignment_certificate"
+  auto :AssignmentEdges, "combinatorics/assignment_edges"
   auto :FiniteSimpleGraph, "combinatorics"
   auto :GraphDegeneracyCertificate, "combinatorics"
   auto :CompleteGraphEdgeColoring, "combinatorics"

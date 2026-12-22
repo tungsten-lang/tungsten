@@ -355,6 +355,10 @@ WASSAT_GC_TRACE_START = WASSAT_GC_WORK_SIZE+4
       if lhs == ff
         gty[g] = 0
         return 0
+      # Duplicate pins can hide the last unassigned input from unit
+      # propagation on the original AND clause. Flag it for the sweep.
+      if st.size >= WASSAT_GC_TRACE_START && w < n && st[st[26]+4*g] == 0
+        st[st[26]+4*g] = -1
       glhs[g] = lhs
       glen[g] = w
     else
@@ -1878,15 +1882,19 @@ WASSAT_GC_TRACE_START = WASSAT_GC_WORK_SIZE+4
 # The core is a consequence of the input, so units and equivalences proved
 # on it also hold on the original variables. Queue each merge for the same
 # gate propagation used after ordinary binary equivalence detection.
--> wassat_gc_probe(nv, lits, offs, lens, meta, rep, queue, st, deadline)
+-> wassat_gc_probe(nv, lits, offs, lens, meta, rep, queue, st, deadline, proof)
   nc = meta[0]
   core = { "nvars": nv, "nclauses": nc, "clauses": [], "boxed": false,
     "flat_lits": lits, "flat_offs": offs, "flat_lens": lens,
     "flat_ncl": nc, "flat_nlits": meta[1] }
-  solver = Wassat.from_flat(nv,wassat_raw_artifact(core,nv),0)
   links = i32[nv+1]
-  ok = solver.probe_root_links(links,deadline,env("WASSAT_GATE_PROBE") == "2")
-  z = solver.release_arenas
+  if proof == nil
+    solver = Wassat.from_flat(nv,wassat_raw_artifact(core,nv),0)
+    ok = solver.probe_root_links(links,deadline,env("WASSAT_GATE_PROBE") == "2")
+    z = solver.release_arenas
+  else
+    ok = proof.probe(core,links)
+    st[27] = 0; st[28] = 0
   start = st[0]
   if ok
     v = 1
@@ -1944,7 +1952,6 @@ use gate_sweep
 # the caller must apply any returned projection to the finished model.
 # "refuted" means a clause became empty, so the formula holds (1) and (-1).
 -> wassat_gate_closure_reduce(formula, deadline = 0, probe = false, sweep = false, core_only = false, proof = nil)
-  return nil if proof != nil && (probe || sweep || core_only)
   return nil unless formula.has_key?("flat_ncl")
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
@@ -1984,7 +1991,10 @@ use gate_sweep
   z = ccall("w_value_free_w", counts)
 
   if sweep && ran == 1 && ga[9] != nil && st[5] == 0 && (deadline == 0 || clock_ms() < deadline)
-    swept = wassat_gc_sweep(nv,rep,st,ga,gmeta,deadline)
+    # Sweeping uses the current representatives. Establish them before
+    # recording its local refutations, then resume ordinary congruence.
+    proof.prepare_sweep(st,ga,gmeta[0]) if proof != nil
+    swept = wassat_gc_sweep(nv,rep,st,ga,gmeta,deadline,proof)
     if swept > 0 && st[1] == 0
       gmeta[3] = wassat_gc_drain(gmeta[3],rep,ga[0],ga[1],ga[2],ga[3],ga[4],
         ga[5],gmeta[2],ga[9],st,nv+1,ga[6],ga[7],ga[8],deadline)
@@ -2012,7 +2022,7 @@ use gate_sweep
   proof.replay(st,new_units,rep) if proof != nil && kept >= 0
   probed = 0
   if probe && kept > 0 && rw_meta[0] > 0 && ga[9] != nil && st[5] == 0 && (deadline == 0 || clock_ms() < deadline)
-    probed = wassat_gc_probe(nv,out,off,len,rw_meta,rep,ga[9],st,deadline)
+    probed = wassat_gc_probe(nv,out,off,len,rw_meta,rep,ga[9],st,deadline,proof)
     wassat_prof_note("gate_probe merges=[probed] conflict=[st[1]]") if env("WASSAT_PROFILE") == "1"
     kept = -1 if st[1] != 0
   # The ordinary cost includes the clauses for model reconstruction.

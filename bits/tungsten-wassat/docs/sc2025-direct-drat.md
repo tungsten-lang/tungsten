@@ -1,20 +1,60 @@
 # SC2025 direct DRAT generation
 
-Wassat generated **211 independently verified proofs out of 216**
+Wassat generated **212 independently verified proofs out of 216**
 under 5,000 seconds per input. The longest successful generation was
-`2018D_VexRiscv-regch0-20-p1_step` at 1,429.98 seconds. The proofs total 80.52 GB before compression.
+`2018D_VexRiscv-regch0-20-p1_step` at 1,429.98 seconds.
+The proofs total 80.57 GB before compression.
 The successful set includes all 59 inputs previously recorded as Wassat
-DRAT and 152 whose earlier evidence took another form. The longest combined
+DRAT and 153 whose earlier evidence took another form. The longest combined
 generation and replay time was 3,948.22 seconds for
 `oski15a01b39s_opt`.
 
 The [ledger](sc2025-direct-drat.csv) covers each of the 216 UNSAT inputs
 from the [standalone run](sc2025-standalone.md) exactly once. The earlier
 399 decisions came from one fixed configuration. The proof ledger combines
-476 attempts with proof modes selected per input. The verified proofs came
-from 51 release builds.
+484 attempts with proof modes selected per input. The verified proofs came
+from 52 release builds.
 
-## Progress since `c6a57e0cb`
+## Eighth pass since `e2c8733fb`
+
+This pass preserved all 211 earlier proofs and added **1 of the remaining
+five**. Wassat made 8 new attempts on four inputs. The Bivium input
+was excluded.
+
+| New proof | Mode | Generation (s) | Replay (s) |
+| --- | --- | ---: | ---: |
+| `snw_16_8_preOpt_pre` | `--drat` | 151.821 | 97.852 |
+
+The sorting network used `--sequential --drat` with
+`WASSAT_DRAT_ARM=heavy`. Its earlier 150-second trial used a different
+configuration. The new run included preprocessing in the proof.
+
+The closure run on `SAT_dat.k100-24_1_rule_2` used the normal adaptive
+defaults for large sparse networks. Wassat recorded the local case
+splits for each gate equivalence, proved the rewritten clauses before
+probing and mapped the search proof back to the original variables.
+The search can now recycle learned clause indices after writing their
+deletions. A separate regression covers parity inputs that cancel when
+their wires become equivalent.
+
+Wassat wrote 6,430,482,194 bytes of ASCII DRAT to a 1,662,145,357-byte
+gzip archive in 2,694.69 seconds. The decompressed SHA-256 is
+`f0744da597012a719603a8bbfcbc8a7868dc161876faaa5da5359c1f67a3ec28`.
+Replays stopped on memory pressure or hit elapsed-time limits that
+included machine sleep. The longest `dsr-trim` run spent about 142
+active minutes on verification before the memory guard stopped it.
+The last `drat-trim` replay was stopped at 21.60% when work paused.
+The proof awaits a successful replay and earns no credit in the table.
+
+Two other inputs had no complete proof. On `test_v7_r12_vr10_c1_s18160.smt2-stp212`,
+the closure generator declined the formula. The heavy preprocessing run
+timed out at 900 seconds. The memory guard stopped the light run after
+637.66 seconds when the machine began swapping. On
+`ramsey_3_7_23.normalised`, the structural Ramsey generator declined
+the formula and the scout trial reached 480 seconds. These trials
+did not exhaust the competition budget.
+
+## Seventh pass since `c6a57e0cb`
 
 The seventh pass preserved all 204 earlier proofs and added **7 of the
 remaining 12**. It recorded 17 further attempts across 8 inputs.
@@ -69,14 +109,13 @@ that run after a long clock gap and an increase in swap activity.
 The monotonic timer recorded 4,496.13 seconds, but more than 5,000
 seconds of calendar time elapsed. No complete proof was produced.
 
-The other 4 inputs retained their previous records. The totals below
-cover all seven passes and exclude diagnostics and fixture tests.
+## Coverage across all eight passes
 
 | Result | Inputs |
 | --- | ---: |
-| Verified against original DIMACS | 211 |
-| Generated without successful replay | 0 |
-| Tried without an eligible proof | 4 |
+| Verified against original DIMACS | 212 |
+| Generated without successful replay | 1 |
+| Tried without an eligible proof | 2 |
 | No completed trial | 1 |
 
 The Bivium input was excluded. These other inputs still lack a
@@ -84,17 +123,11 @@ verified direct proof. Some received only short exploratory trials.
 
 * `SAT_dat.k100-24_1_rule_2`
 * `ramsey_3_7_23.normalised`
-* `snw_16_8_preOpt_pre`
 * `test_v7_r12_vr10_c1_s18160.smt2-stp212`
 
 | Proof path | Added this pass | Verified overall |
 | --- | ---: | ---: |
-| `--chart-drat` | 3 | 3 |
-| `--ramsey-drat` | 1 | 5 |
-| `--obligation-drat` | 1 | 2 |
-| `--fold-drat` | 1 | 1 |
-| `--synthesis-drat` | 1 | 1 |
-| `--drat` | 0 | 51 |
+| `--drat` | 1 | 52 |
 | `--resource-drat` | 0 | 19 |
 | `--comparisons` | 0 | 12 |
 | `--product-drat` | 0 | 12 |
@@ -106,8 +139,10 @@ verified direct proof. Some received only short exploratory trials.
 | `--residue-drat` | 0 | 6 |
 | `--mux-drat` | 0 | 5 |
 | `--naked-drat` | 0 | 5 |
+| `--ramsey-drat` | 0 | 5 |
 | `--cases-drat` | 0 | 4 |
 | `--mixed-drat` | 0 | 4 |
+| `--chart-drat` | 0 | 3 |
 | `--closure-drat` | 0 | 3 |
 | `--independent-drat` | 0 | 3 |
 | `--quotient-drat` | 0 | 3 |
@@ -116,10 +151,12 @@ verified direct proof. Some received only short exploratory trials.
 | `--bdd-drat` | 0 | 2 |
 | `--block-drat` | 0 | 2 |
 | `--bva-drat` | 0 | 2 |
+| `--obligation-drat` | 0 | 2 |
 | `--teacher-drat` | 0 | 2 |
 | `--branch-drat` | 0 | 1 |
 | `--circuit-drat` | 0 | 1 |
 | `--cover-drat` | 0 | 1 |
+| `--fold-drat` | 0 | 1 |
 | `--latin-drat` | 0 | 1 |
 | `--mycielski-drat` | 0 | 1 |
 | `--overlap-drat` | 0 | 1 |
@@ -129,10 +166,11 @@ verified direct proof. Some received only short exploratory trials.
 | `--resolution-drat` | 0 | 1 |
 | `--rotation-drat` | 0 | 1 |
 | `--sum-drat` | 0 | 1 |
+| `--synthesis-drat` | 0 | 1 |
 | `--tables-drat` | 0 | 1 |
 | `--trace-drat` | 0 | 1 |
 | `--twins-drat` | 0 | 1 |
-| **Total** | **7** | **211** |
+| **Total** | **1** | **212** |
 
 ## What counts
 
@@ -173,7 +211,7 @@ verified direct proof. Some received only short exploratory trials.
   It uses the same forward checks and can require several gigabytes of memory.
   The forward checker verified 139 proofs (2 with `--blocked`,
   3 with `--guards`, 1 with `--guards=3` and 1 with `--large`),
-  `drat-trim` verified 56 and `dsr-trim` verified 16.
+  `drat-trim` verified 57 and `dsr-trim` verified 16.
 * A row counts at most once. Times describe one successful generation
   and its replay. They exclude unsuccessful trials. The attempts columns
   count every completed generation trial, including retries. Wall times

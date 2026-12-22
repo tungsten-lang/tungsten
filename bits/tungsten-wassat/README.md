@@ -751,6 +751,14 @@ added two word circuits with `--reach-drat` and Social Golfers with
 43 VeriPB proofs and 21 circuit certificates. Ten UNSAT results still
 use separate proof generators.
 
+The [SC2024 measurements](docs/sc2024-coverage.md) include a short
+sequential run, timed retries and independent checks. Run
+`python3 benchmarks/sc2024_coverage.py` to audit the ledger.
+With `WASSAT_LONG_SEARCH=1`, Wassat can check a disjunction of output
+differences between two ordered circuits with up to 24 inputs. It
+evaluates 64 assignments at a time. For an independent exhaustive
+check, run `python3 competition/check_miter.py input.cnf`.
+
 The SC2025 reports distinguish checked models and proofs from decisions
 supported by published results. See the [initial measurements](docs/sc2025-coverage.md),
 [longer follow-up](docs/sc2025-long.md), [third pass](docs/sc2025-third.md),
@@ -804,6 +812,11 @@ pack the live variables after elimination and map the subsequent search
 proof back to the original numbering. Both modes accept a `.drat.gz`
 destination. After decompression, use `check_extensions` for the Ramsey
 proofs and `drat-trim` for the gate proofs with deletions.
+Closure proofs support `WASSAT_GATE_SWEEP=1` and `WASSAT_GATE_PROBE=1`.
+The sweep proves both directions of each proposed equivalence on a
+small set of gates. The probe records implications on the rewritten
+clauses before Wassat uses them in another round of gate simplification.
+Large sparse circuits use the same search defaults as adaptive solving.
 
 For an unsigned multiplier comparison, use
 `wassat certify input.cnf --product-drat proof.drat` and replay with

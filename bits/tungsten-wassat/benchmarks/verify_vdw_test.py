@@ -75,6 +75,25 @@ def triples(binary, replay, path):
     subprocess.run([replay, *args], check=True, timeout=10, capture_output=True)
     if subprocess.run([replay, *args[:-1]], timeout=10, capture_output=True).returncode != 1:
         raise AssertionError("accepted a proof under the wrong red width")
+    # Replay the paired proof on the equivalent one-variable encoding.
+    single_path = path.parent / "single.cnf"
+    comparison = [single_path, "9", "3", "1"]
+    single = [[(-x+1)//2 if x % 2 else x//2 for x in row] for row in rows[9:]]
+    for index in (None, 0, -1):
+        instance = single.copy()
+        if index is not None:
+            instance[index] = single[1]
+        with single_path.open("w") as stream:
+            print("p cnf", 9, len(instance), file=stream)
+            for clause in instance:
+                print(*clause, 0, file=stream)
+        runs = [subprocess.run([exe, *comparison, folder, "3"], timeout=10, capture_output=True)
+                for exe, folder in ((replay, directory), (binary, path.parent / "single"))]
+        if index is None:
+            for proc in runs:
+                proc.check_returncode()
+        elif any(proc.returncode != 1 or b"missing" not in proc.stderr for proc in runs):
+            raise AssertionError("failed to detect a missing progression")
     root = directory / "root"
     root.write_bytes(root.read_bytes()[:-1])
     if subprocess.run([replay, *args], timeout=10, capture_output=True).returncode != 1:

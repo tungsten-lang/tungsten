@@ -36,6 +36,22 @@ use ../lib/wassat
   small_circuit_test_flat("p cnf 3 [lines.size]\n[lines.join("\n")]\n")
 
 describe "Exact small circuits" ->
+  it "checks signed output comparisons and declines a non-comparison assertion" ->
+    body = "3 -1 -2 0\n-3 1 0\n-3 2 0\n4 -2 -1 0\n-4 2 0\n-4 1 0\n"
+    [5, 6, 7, -8].each -> (v)
+      body += "[-v] 3 4 0\n[-v] -3 -4 0\n[v] 3 -4 0\n[v] -3 4 0\n"
+    f = small_circuit_test_flat("p cnf 8 23\n[body]5 6 7 -8 0\n")
+    plan = wassat_small_miter_plan(f)
+    expect(wassat_small_circuit_run(f,plan,i64[4])).to eq(1)
+    f = small_circuit_test_flat("p cnf 8 23\n[body]5 6 7 8 0\n")
+    expect(wassat_small_miter_plan(f) == nil).to eq(true)
+    # Compare against the input itself. A single unequal pair suffices.
+    body = body.replace("4 -2 -1 0", "4 -1 -1 0").replace("-4 2 0", "-4 1 0")
+    f = small_circuit_test_flat("p cnf 8 23\n[body]5 6 7 -8 0\n")
+    plan = wassat_small_miter_plan(f)
+    expect(plan != nil).to eq(true)
+    expect(wassat_small_circuit_run(f,plan,i64[4])).to eq(0)
+
   it "derives all sixteen two-input truth tables from the clauses" ->
     tt = 0
     while tt < 16

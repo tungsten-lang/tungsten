@@ -31,12 +31,13 @@ fi
 
 # An empty directory that was just created is a builder about to fill it;
 # one that has been empty for days is litter.
-mkdir -p "$TMP/just-made" "$TMP/long-empty" "$TMP/held.lock"
-touch -t 202001010000 "$TMP/long-empty" "$TMP/held.lock"
+mkdir -p "$TMP/just-made" "$TMP/long-empty" "$TMP/held.lock" "$TMP/abandoned.lock"
+touch -t 202001010000 "$TMP/long-empty" "$TMP/abandoned.lock"
 TUNGSTEN_CACHE_GC_FORCE=1 bash "$ROOT/bin/commands/cache_gc.sh" "$TMP" >/dev/null
 test -d "$TMP/just-made"
 test ! -e "$TMP/long-empty"
 test -d "$TMP/held.lock"
+test ! -e "$TMP/abandoned.lock"
 
 # Size limit: over the limit, the least recently used files go first, and a
 # file used within the last day is never taken, whatever the limit.

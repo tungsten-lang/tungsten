@@ -117,7 +117,7 @@ namespace :test do
   desc "Run all default non-hardware test suites"
   task all: %i[ruby tungsten remaining]
 
-  multitask remaining: %i[parity unit_registry_superset regex_lexer_parity c_vm ccall_contracts cli_contracts typed_raw_wire compiler_images spec_classify compile_profiles fmt generic_constraints http_tls lint repl_contracts bit_install cache_gc cache_location build_store app_info_plist runtime_sources compiler_image_env host_cc_rule performance_ci frontend_fuzz fast_parse_parity linear_wire_postprocess build_self_host] + RELEASE_PACKAGE_TASKS
+  multitask remaining: %i[parity unit_registry_superset regex_lexer_parity c_vm ccall_contracts cli_contracts typed_raw_wire compiler_images spec_classify compile_profiles fmt generic_constraints http_tls lint repl_contracts bit_install cache_gc cache_location run_lock build_store app_info_plist runtime_sources compiler_image_env host_cc_rule performance_ci frontend_fuzz fast_parse_parity linear_wire_postprocess build_self_host] + RELEASE_PACKAGE_TASKS
 
   desc "Verify generated C-call ABI contracts and the WIRE consistency guard"
   task :ccall_contracts do
@@ -203,6 +203,11 @@ namespace :test do
   desc "Verify compiler artifacts go to the shared build store and are keyed by content"
   task :cache_location do
     run_command "bash", File.join(ROOT, "scripts/test-compiler-cache-location.sh")
+  end
+
+  desc "Verify a run never waits for a build that handed over, exited or was killed"
+  task :run_lock do
+    run_command "bash", File.join(ROOT, "scripts/test-run-lock.sh")
   end
 
   desc "Verify build-store location, clear-cache scope, dependency lists, and path-independent builds"

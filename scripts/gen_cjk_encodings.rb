@@ -110,6 +110,27 @@ if (ONLY_TABLE.nil? || ONLY_TABLE == "euc_jp") && !try_download_table("euc_jp.bi
   puts "Wrote euc_jp.bin (#{File.size(File.join(OUT_DIR, 'euc_jp.bin'))} bytes)" if ONLY_TABLE.nil?
 end
 
+# EUC-JP's three-byte JIS X 0212 plane has a fixed 0x8F prefix.
+# Store the remaining two bytes separately so existing tables stay valid.
+if ONLY_TABLE.nil? || %w[euc_jp euc_jp_0212].include?(ONLY_TABLE)
+  decode = Array.new(65_536, 0)
+  encode = Array.new(65_536, 0)
+  (0xA1..0xFE).each do |row|
+    (0xA1..0xFE).each do |col|
+      encoded = [0x8F, row, col].pack("C*").force_encoding("EUC-JP")
+      begin
+        cp = encoded.encode("UTF-8").ord
+      rescue Encoding::UndefinedConversionError
+        next
+      end
+      code = (row << 8) | col
+      decode[code] = cp
+      encode[cp] = code
+    end
+  end
+  File.binwrite(File.join(OUT_DIR, "euc_jp_0212.bin"), (decode + encode).pack("v*"))
+end
+
 # 3. big5.bin (CP950 + Big5)
 if (ONLY_TABLE.nil? || ONLY_TABLE == "big5") && !try_download_table("big5.bin")
   decode, encode = build_two_byte_table("Big5", "CP950")

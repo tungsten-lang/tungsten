@@ -423,7 +423,8 @@ ELF_R_AARCH64_LD64_GOT_LO12_NC    = 312
 #     `PT_LOAD` (RX), `PT_LOAD` (RW, `vaddr = foff + 0x10000` for 4K/16K/64K page compatibility!),
 #     `PT_DYNAMIC`, optional `PT_TLS`, and `PT_GNU_STACK`.
 #   - Synthesized PIE `_start` entry stub calling `__libc_start_main(main, argc, argv, ...)`.
-#   - `.interp`, `.dynsym`, `.dynstr`, `.hash` (SysV), `.rela.dyn`, `.rela.plt`, `.plt`,
+#   - `.interp`, `.dynsym`, `.dynstr`, `.hash` (SysV), `.gnu.version`, `.gnu.version_r`,
+#     `.rela.dyn`, `.rela.plt`, `.plt`,
 #     `.text`, `.rodata`, `.tdata`, `.init_array`, `.dynamic`, `.got`, `.data`, `.bss`, `.shstrtab`.
 
 ELF_EXEC_RW_SKEW = 0x10000
@@ -461,6 +462,38 @@ ELF_R_AARCH64_RELATIVE     = 1027
   while e < limit && bb.read_u8(e) != 0
     e += 1
   bb.slice_ascii(off, e - off)
+
+# The glibc version to request for an import whose oldest definition behaves
+# differently from the current one, or nil. ld.so binds an import that names no
+# version to the oldest definition: `realpath` then rejects a NULL buffer,
+# `sched_getaffinity` takes two arguments, and `pthread_cond_*` uses the
+# condition variables of LinuxThreads. The names are those that glibc's
+# libc.abilist gives a newer version for a change in behavior, not for a move
+# between libraries. `memcpy` is left out: its old version is `memmove`.
+-> elf_glibc_version(machine, name)
+  case name
+  when "fmemopen"
+    return "GLIBC_2.22"
+  when "quick_exit"
+    return "GLIBC_2.24"
+  when "glob", "glob64"
+    return "GLIBC_2.27"
+  # arm64 starts at glibc 2.17, after the changes below.
+  return nil if machine != ELF_EM_X86_64
+  case name
+  when "realpath"
+    return "GLIBC_2.3"
+  when "pthread_cond_init", "pthread_cond_destroy", "pthread_cond_wait", "pthread_cond_timedwait", "pthread_cond_signal", "pthread_cond_broadcast"
+    return "GLIBC_2.3.2"
+  when "nftw", "nftw64", "timer_create", "timer_delete", "timer_gettime", "timer_settime", "timer_getoverrun"
+    return "GLIBC_2.3.3"
+  when "regexec", "sched_getaffinity", "sched_setaffinity", "pthread_getaffinity_np", "pthread_setaffinity_np", "pthread_attr_getaffinity_np", "pthread_attr_setaffinity_np"
+    return "GLIBC_2.3.4"
+  when "lio_listio", "lio_listio64"
+    return "GLIBC_2.4"
+  when "posix_spawn", "posix_spawnp"
+    return "GLIBC_2.15"
+  nil
 
 # Standard ELF SysV symbol hash (`elf_hash`)
 -> elf_sysv_hash(name)
@@ -1539,6 +1572,47 @@ ELF_R_AARCH64_RELATIVE     = 1027
       dynsym_str_offs.push(dynstr_buf.put_cstr(dynsym_list[yi][0]))
       yi += 1
 
+    # Build `.gnu.version` (one u16 per `.dynsym` entry: 0 = local, 1 = no
+    # version, else an index into `.gnu.version_r`) and `.gnu.version_r`
+    # (one `Elf64_Verneed` for libc, one `Elf64_Vernaux` per version).
+    libc_str_off = 0
+    li = 0
+    while li < @needed_libs.size()
+      libc_str_off = needed_str_offs[li] if @needed_libs[li] == "libc.so.6"
+      li += 1
+    ver_names = []
+    ver_idx_map = {}
+    versym_buf = ByteBuf.new((1 + dynsym_list.size()) * 2 + 8)
+    versym_buf.put_u16_le(0)
+    yi = 0
+    while yi < dynsym_list.size()
+      ver_idx = 1
+      if libc_str_off > 0 && !dynsym_list[yi][3]
+        ver_name = elf_glibc_version(@machine, dynsym_list[yi][0])
+        if ver_name != nil
+          if ver_idx_map[ver_name] == nil
+            ver_idx_map[ver_name] = ver_names.size() + 2
+            ver_names.push(ver_name)
+          ver_idx = ver_idx_map[ver_name]
+      versym_buf.put_u16_le(ver_idx)
+      yi += 1
+    has_versions = ver_names.size() > 0
+    verneed_buf = ByteBuf.new(16 + ver_names.size() * 16 + 8)
+    if has_versions
+      verneed_buf.put_u16_le(1)                  # vn_version
+      verneed_buf.put_u16_le(ver_names.size())   # vn_cnt
+      verneed_buf.put_u32_le(libc_str_off)       # vn_file
+      verneed_buf.put_u32_le(16)                 # vn_aux
+      verneed_buf.put_u32_le(0)                  # vn_next
+      vi = 0
+      while vi < ver_names.size()
+        verneed_buf.put_u32_le(elf_sysv_hash(ver_names[vi]))            # vna_hash
+        verneed_buf.put_u16_le(0)                                       # vna_flags
+        verneed_buf.put_u16_le(vi + 2)                                  # vna_other
+        verneed_buf.put_u32_le(dynstr_buf.put_cstr(ver_names[vi]))      # vna_name
+        verneed_buf.put_u32_le(vi + 1 < ver_names.size() ? 16 : 0)      # vna_next
+        vi += 1
+
     # Build SysV `.hash` (`[nbucket, nchain, buckets..., chains...]`)
     nchain = dynsym_list.size() + 1
     nbucket = nchain < 4 ? 3 : ((nchain | 1))
@@ -1575,7 +1649,8 @@ ELF_R_AARCH64_RELATIVE     = 1027
     #   + (RELA, RELASZ, RELAENT if rela_dyn_bytes >= 0 -> always emit 3)
     #   + (PLTRELSZ, PLTREL, JMPREL -> 3 when rela_plt_bytes > 0)
     #   + (INIT_ARRAY, INIT_ARRAYSZ -> 2 when has_init)
-    n_dyn_tags = @needed_libs.size() + 13 + (rela_plt_bytes > 0 ? 3 : 0) + (has_init ? 2 : 0)
+    #   + (VERSYM, VERNEED, VERNEEDNUM -> 3 when has_versions)
+    n_dyn_tags = @needed_libs.size() + 13 + (rela_plt_bytes > 0 ? 3 : 0) + (has_init ? 2 : 0) + (has_versions ? 3 : 0)
     dynamic_bytes = n_dyn_tags * 16
 
     # ---- Step 5: Compute Exact File & Virtual Memory Layout (`ET_DYN` PIE) ----
@@ -1597,6 +1672,16 @@ ELF_R_AARCH64_RELATIVE     = 1027
     cur = elf_align_up(cur, 4)
     off_hash = cur
     cur += hash_buf.len
+
+    off_versym = 0
+    off_verneed = 0
+    if has_versions
+      cur = elf_align_up(cur, 8)
+      off_versym = cur
+      cur += versym_buf.len
+      cur = elf_align_up(cur, 8)
+      off_verneed = cur
+      cur += verneed_buf.len
 
     cur = elf_align_up(cur, 8)
     off_rela_dyn = cur
@@ -1950,6 +2035,7 @@ ELF_R_AARCH64_RELATIVE     = 1027
     #  next: .got
     #  next: .data
     #  next: .bss
+    #  [opt: .gnu.version, .gnu.version_r]
     #  last: .shstrtab
     sh_idx_cur = 10
     sh_idx_tdata = 0
@@ -1962,6 +2048,7 @@ ELF_R_AARCH64_RELATIVE     = 1027
     sh_idx_got      = sh_idx_cur; sh_idx_cur += 1
     sh_idx_data     = sh_idx_cur; sh_idx_cur += 1
     sh_idx_bss      = sh_idx_cur; sh_idx_cur += 1
+    sh_idx_cur += 2 if has_versions
     sh_idx_shstrtab = sh_idx_cur; sh_idx_cur += 1
     total_shnum = sh_idx_cur
 
@@ -2012,6 +2099,10 @@ ELF_R_AARCH64_RELATIVE     = 1027
     if has_init
       elf_put_dyn(dyn_buf, 25, va_init)                  # DT_INIT_ARRAY
       elf_put_dyn(dyn_buf, 27, init_buf.len)             # DT_INIT_ARRAYSZ
+    if has_versions
+      elf_put_dyn(dyn_buf, 0x6FFFFFF0, off_versym)       # DT_VERSYM
+      elf_put_dyn(dyn_buf, 0x6FFFFFFE, off_verneed)      # DT_VERNEED
+      elf_put_dyn(dyn_buf, 0x6FFFFFFF, 1)                # DT_VERNEEDNUM
     elf_put_dyn(dyn_buf, 21, 0)                          # DT_DEBUG
     elf_put_dyn(dyn_buf, 30, 8)                          # DT_FLAGS = DF_BIND_NOW
     elf_put_dyn(dyn_buf, 0x6FFFFFFB, 0x08000001)         # DT_FLAGS_1 = DF_1_PIE | DF_1_NOW
@@ -2034,6 +2125,8 @@ ELF_R_AARCH64_RELATIVE     = 1027
     sn_got      = shstr_buf.put_cstr(".got")
     sn_data     = shstr_buf.put_cstr(".data")
     sn_bss      = shstr_buf.put_cstr(".bss")
+    sn_versym   = has_versions ? shstr_buf.put_cstr(".gnu.version") : 0
+    sn_verneed  = has_versions ? shstr_buf.put_cstr(".gnu.version_r") : 0
     sn_shstrtab = shstr_buf.put_cstr(".shstrtab")
     shstr_buf.align_to(8, 0)
 
@@ -2078,6 +2171,11 @@ ELF_R_AARCH64_RELATIVE     = 1027
     out.align_to(4, 0)
     out.put_buf(hash_buf)
     out.align_to(8, 0)
+    if has_versions
+      out.put_buf(versym_buf)
+      out.align_to(8, 0)
+      out.put_buf(verneed_buf)
+      out.align_to(8, 0)
     out.put_buf(rela_dyn_buf)
     out.put_buf(rela_plt_buf)
     out.align_to(16, 0)
@@ -2125,6 +2223,9 @@ ELF_R_AARCH64_RELATIVE     = 1027
     elf_put_shdr(out, sn_got,      1,  0x3,   va_got,       off_got,      got_buf.len,      0, 0,          8,  8)
     elf_put_shdr(out, sn_data,     1,  0x3,   va_data,      off_data,     data_buf.len,     0, 0,          16, 0)
     elf_put_shdr(out, sn_bss,      8,  0x3,   va_bss,       off_data + data_buf.len, bss_total, 0, 0,      16, 0)
+    if has_versions
+      elf_put_shdr(out, sn_versym,  0x6FFFFFFF, 0x2, off_versym,  off_versym,  versym_buf.len,  2, 0,      2,  2)
+      elf_put_shdr(out, sn_verneed, 0x6FFFFFFE, 0x2, off_verneed, off_verneed, verneed_buf.len, 3, 1,      8,  0)
     elf_put_shdr(out, sn_shstrtab, 3,  0x0,   0,            off_shstrtab, shstr_buf.len,    0, 0,          1,  0)
 
     out

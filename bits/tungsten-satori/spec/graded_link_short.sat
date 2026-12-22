@@ -1,0 +1,7 @@
+import modular.graded_link_short
+
+#axioms cuwa.short_index.last
+#axioms cuwa.short_block.full
+#axioms cuwa.short_input.sum
+#axioms cuwa.short_input.equation
+#axioms cuwa.common_flag.center

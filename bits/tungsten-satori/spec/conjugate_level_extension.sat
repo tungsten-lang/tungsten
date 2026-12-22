@@ -1,0 +1,5 @@
+import modular.conjugate_level_extension
+
+#axioms amp.enlarged.sub
+#axioms amp.enlarged.finite_mod
+#axioms amp.enlarged.transversal

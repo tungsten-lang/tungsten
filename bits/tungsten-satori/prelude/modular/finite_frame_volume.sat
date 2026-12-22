@@ -1,0 +1,67 @@
+-- The valuation product of a finite adelic determinant is
+-- independent of the test set once it contains the exceptional places.
+import modular.graded_link_scale
+import modular.finite_unitary_determinant
+import modular.primitive_frame_hermite
+
++ fher.frame.square (E : ℂ → Prop) (k : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame E k k A) :
+    cmat.represented_finite_gl E k A
+  obtain ⟨I,e,left⟩ := a.section
+  apply cmat.represented_finite_gl.of_right_inverse E k A I a.rep e
+  intro w fw; exact cmat.right_inverse_of_left k (A w) (I w) (left w)
+
+-> clmn.frame_volume (E : ℂ → Prop) (k : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (M : ℕ) (W : ℕ → ℂ → ℝ) : ℝ :=
+  clmn.volume E M W (fun i => cmat.det k (A (W i)))
+
+-> clmn.frame_index (E : ℂ → Prop) (k : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (q : ℝ) : Prop :=
+  0<q ∧ ∃ a, ∀ j, a≤j → ∀ M W, clmn.tests E j M W → clmn.frame_volume E k A M W=q
+
++ clmn.frame_index.exists (d N k : ℕ) (ok : ctp.field_ok d N) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : cmat.represented_finite_gl (cm_field d N) k A) :
+    ∃ q, clmn.frame_index (cm_field d N) k A q
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨T,big⟩ := a.restricted
+  obtain ⟨M,W,test⟩ := clmn.tests.exists d N ok T
+  refine ⟨clmn.frame_volume (cm_field d N) k A M W,clmn.volume.pos _ _ _ _,T,?_⟩
+  intro j hj L V tests
+  set F := fun w => complex.of_real (clmn.npow (cm_field d N) w (cmat.det k (A w))) with hF
+  obtain ⟨x,hx,eq⟩ := cmat.represented_finite_gl.determinant _ nf.1 k A a
+  have same : ∀ v w, cfin_place v → cfin_place w → cnf_same (cm_field d N) v w → F v=F w
+    intro v w fv fw e; rw [hF,eq v fv,eq w fw,hx.coherent v w e]
+    have nz := a.regular w fw; rw [eq w fw] at nz
+    rw [clmn.npow_same _ _ nf v w fv fw e _ (hx.mem w fw) nz]
+  have cover : ∀ t, T≤t → ∀ r U, clmn.tests (cm_field d N) t r U →
+      ∀ w, cfin_place w → F w≠complex.one → ∃ i<r, cnf_same (cm_field d N) w (U i)
+    intro t ht r U u w fw ne
+    have mem : cm_field d N (cmat.det k (A w)) := by rw [eq w fw]; exact hx.mem w fw
+    have bad := clmn.npow_ne_one _ _ nf w fw _ mem (by intro e; apply ne; rw [hF,e,complex.of_real_one])
+    obtain ⟨p,pw⟩ := fw
+    have lo : ¬T<p := by intro lt; exact bad (cmat.is_val_gl_det_eq_one w (cpadic_place.ultrametric p w pw) k (A w) (big p w pw lt))
+    exact u.2 p w (by omega) pw
+  have e := nfdv.prod_lists _ F same L V tests.1 (cover j hj L V tests) M W test.1 (cover T (by omega) M W test)
+  rw [hF,cprod_c.of_real,cprod_c.of_real] at e
+  unfold clmn.frame_volume clmn.volume; exact complex.of_real_inj _ _ e
+
++ clmn.frame_index.of_frame (d N k : ℕ) (ok : ctp.field_ok d N) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : fher.frame (cm_field d N) k k A) :
+    ∃ q, clmn.frame_index (cm_field d N) k A q
+  exact clmn.frame_index.exists d N k ok A (fher.frame.square _ k A a)
+
++ clmn.frame_index.compare (d N k : ℕ) (ok : ctp.field_ok d N) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : fher.frame (cm_field d N) k k A) (b : fher.frame (cm_field d N) k k B)
+    (u v : ℝ) (x : clmn.frame_index (cm_field d N) k A u) (y : clmn.frame_index (cm_field d N) k B v)
+    (le : ∀ w, cfin_place w → w (cmat.det k (B w))≤w (cmat.det k (A w))) :
+    u≤v
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨_,p,f⟩ := x; obtain ⟨_,q,g⟩ := y
+  obtain ⟨M,W,test⟩ := clmn.tests.exists d N ok (p+q)
+  rw [←f (p+q) (by omega) M W test,←g (p+q) (by omega) M W test]
+  unfold clmn.frame_volume
+  have mem : ∀ H, fher.frame (cm_field d N) k k H → ∀ i<M,
+      cm_field d N (cmat.det k (H (W i))) ∧ cmat.det k (H (W i))≠complex.zero
+    intro H h i hi; have gl := fher.frame.square _ k H h
+    obtain ⟨z,hz,eq⟩ := cmat.represented_finite_gl.determinant _ nf.1 k H gl
+    have fw := test.1.1 i hi
+    exact ⟨by rw [eq _ fw]; exact hz.mem _ fw,gl.regular _ fw⟩
+  exact clmn.volume.antitone _ _ nf M W test.1 (fun i => cmat.det k (B (W i))) (fun i => cmat.det k (A (W i))) (mem B b) (mem A a) (by intro i hi; exact le _ (test.1.1 i hi))

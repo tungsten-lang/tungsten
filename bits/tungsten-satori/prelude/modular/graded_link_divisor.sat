@@ -1,0 +1,56 @@
+-- A divisibility test with arbitrary clearing denominator.
+-- Separate the two coordinate weights before removing the field degree.
+import modular.graded_link_minor
+
++ ccm_norm.divisor (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (f : ℕ) (basis : ℕ → ℂ) (lat : ccm_lattice E r J φ f basis)
+    (d : ℂ) (nz : d≠complex.zero) (m g : ℕ) (hm : 1≤m) (z : ℂ) (integer : cnf_int E z)
+    (eq : complex.mul (complex.of_real (m:ℝ)) d=complex.mul (complex.of_real (g:ℝ)) z) :
+    (g:ℝ)^(2*f)≤(m:ℝ)^(2*f)*ccm_norm r J φ d
+  have mp := (cast_pos.real m).mpr (by omega)
+  have nonzero : complex.of_real (m:ℝ)≠complex.zero
+    intro e
+    have a : complex.re (complex.of_real (m:ℝ))=complex.re complex.zero := by rw [e]
+    simp at a; linarith
+  have good : z≠complex.zero
+    intro e; rw [e,complex.mul_zero] at eq; exact complex.mul_ne_zero _ _ nonzero nz eq
+  have lower := ccm_norm.ge_one E r J φ f basis lat z integer good
+  have a : ccm_norm r J φ (complex.mul (complex.of_real (m:ℝ)) d)=ccm_norm r J φ (complex.mul (complex.of_real (g:ℝ)) z) := by rw [eq]
+  simp only [ccm_norm.mul E r J φ f basis lat,ccm_norm.nat_cast E r J φ f basis lat] at a
+  rw [a]; linarith [mul_le_mul_of_nonneg_left.real _ _ _ lower (pow_nonneg.real (g:ℝ) (2*f) (cast_nonneg.real g))]
+
++ ccm_norm.divisor_square (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (f : ℕ) (basis : ℕ → ℂ) (lat : ccm_lattice E r J φ f basis)
+    (d : ℂ) (nz : d≠complex.zero) (m g : ℕ) (hm : 1≤m) (z : ℂ) (integer : cnf_int E z)
+    (eq : complex.mul (complex.of_real (m:ℝ)) d=complex.mul (complex.of_real (g:ℝ)) z)
+    (a b : ℝ) (pa : 0≤a) (pb : 0≤b)
+    (bound : ccm_norm r J φ d*ccm_norm r J φ d≤a^(2*f)*b^(2*f)) :
+    (g:ℝ)*(g:ℝ)≤((m:ℝ)*a)*((m:ℝ)*b)
+  obtain ⟨j,hj,hit,id⟩ := lat.id_mem
+  have pos : 1≤f := by rw [lat.count]; exact nflc.count_pos r J j hj hit
+  have p := cast_nonneg.real m
+  apply pow_le_pow_cancel.real _ _ (2*f) (by omega) (mul_nonneg.real _ _ (mul_nonneg.real _ _ p pa) (mul_nonneg.real _ _ p pb))
+  have e := ccm_norm.divisor E r J φ f basis lat d nz m g hm z integer eq
+  have sq := mul_self_le_mul_self.real _ _ (pow_nonneg.real (g:ℝ) (2*f) (cast_nonneg.real g)) e
+  have mp := pow_nonneg.real (m:ℝ) (2*f) p
+  have h := mul_le_mul_of_nonneg_left.real _ _ _ bound (mul_nonneg.real _ _ mp mp)
+  simp only [mul_pow.real]
+  linarith [sq,h]
+
++ cuwa.mixed.divisor (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (f : ℕ) (basis : ℕ → ℂ) (lat : ccm_lattice E r J φ f basis) (b k N : ℕ)
+    (U V : ℕ → ℕ → ℂ) (s t : ℕ → ℕ)
+    (u : fgl.isometry E (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) U)
+    (v : fgl.isometry E (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) V)
+    (a : ∀ i<k, s i<b+1) (d : ∀ i<k, t i<b+1)
+    (si : ∀ i<k, ∀ j<k, s i=s j → i=j) (ti : ∀ i<k, ∀ j<k, t i=t j → i=j)
+    (w : ℂ) (minor : w=cmat.det k (fun i j => cuwa.mixed (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) U V (s i) (t j)))
+    (nz : w≠complex.zero) (m g : ℕ) (hm : 1≤m) (z : ℂ) (integer : cnf_int E z)
+    (eq : complex.mul (complex.of_real (m:ℝ)) w=complex.mul (complex.of_real (g:ℝ)) z) :
+    (g:ℝ)*(g:ℝ)≤((m:ℝ)*(2^k*(cuwa.coordinate_weight b k s N:ℝ)))*((m:ℝ)*(2^k*(cuwa.coordinate_weight b k t N:ℝ)))
+  have p := pow_nonneg.real 2 k (by linarith)
+  apply ccm_norm.divisor_square E r J φ f basis lat w nz m g hm z integer eq
+  · exact mul_nonneg.real _ _ p (cast_nonneg.real (cuwa.coordinate_weight b k s N))
+  · exact mul_nonneg.real _ _ p (cast_nonneg.real (cuwa.coordinate_weight b k t N))
+  rw [minor]; simp only [mul_pow.real]
+  exact cuwa.mixed.minor_bound E r J φ f basis lat b k N U V s t u v a d si ti

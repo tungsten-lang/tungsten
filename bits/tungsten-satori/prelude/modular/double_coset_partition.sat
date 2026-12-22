@@ -1,0 +1,64 @@
+-- The cosets in the transversal partition the double coset.
+-- Each one is a bijective copy of the original subgroup.
+import modular.finite_double_coset
+import modular.cm_stabilizer_period
+
++ cspa.double.partition (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (u : α) (hu : D u) (n : ℕ) (f : ℕ → α) (T : transversal (cspa.double L mul u) (amp.coset D L mul) n f) :
+    (∀ x, (∃ i<n, amp.coset D L mul (f i) x) ↔ cspa.double L mul u x) ∧
+    ∀ i<n, ∀ j<n, i≠j → ∀ x, ¬(amp.coset D L mul (f i) x ∧ amp.coset D L mul (f j) x)
+  constructor
+  · intro x; constructor
+    · intro m; obtain ⟨i,hi,d,b,hb,e⟩ := m
+      obtain ⟨a,ha,c,hc,t⟩ := T.1 i hi
+      refine ⟨a,ha,mul c b,l.mul_in _ _ hc hb,?_⟩
+      rw [←g.assoc _ _ _ (g.mul_in _ _ (l.le _ ha) hu) (l.le _ hc) (l.le _ hb),t,e]
+    exact T.2.2 x
+  intro i hi j hj ne x both
+  apply ne; apply T.2.1 i hi j hj
+  exact amp.coset.trans D L one mul inv g l (f i) x (f j) both.1 (amp.coset.symm D L one mul inv g l _ _ both.2)
+
++ amp.coset.sum (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (a : α) (da : D a) (F : α → ℂ) (z : ℂ) :
+    cfam_sum (amp.coset D L mul a) F z ↔ cfam_sum L (fun b => F (mul a b)) z
+  have into : ∀ b, L b → amp.coset D L mul a (mul a b)
+    intro b hb; exact ⟨da,b,hb,rfl⟩
+  have inj : ∀ b c, L b → L c → mul a b=mul a c → b=c
+    intro b c hb hc eq; exact cspa.cancel_left D one mul inv g a b c da (l.le b hb) (l.le c hc) eq
+  have onto : ∀ x, amp.coset D L mul a x → ∃ b, L b ∧ mul a b=x
+    intro x hx; exact hx.2
+  constructor
+  · intro h; exact cfam_sum.reindex L (amp.coset D L mul a) (mul a) into inj onto F z h
+  intro h; exact cfam_sum.reindex_rev L (amp.coset D L mul a) (mul a) into inj onto F z h
++ cspa.double.sum (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (u : α) (hu : D u) (n : ℕ) (f : ℕ → α) (T : transversal (cspa.double L mul u) (amp.coset D L mul) n f)
+    (F : α → ℂ) (z : ℕ → ℂ) (s : ∀ i<n, cfam_sum L (fun b => F (mul (f i) b)) (z i)) :
+    cfam_sum (cspa.double L mul u) F (csum n z)
+  obtain ⟨cover,dis⟩ := cspa.double.partition D one mul inv g L l u hu n f T
+  have p : ∀ i<n, cfam_sum (amp.coset D L mul (f i)) F (z i)
+    intro i hi
+    have d := cspa.double.mem D one mul inv g L l u (f i) hu (T.1 i hi)
+    exact (amp.coset.sum D one mul inv g L l (f i) d F (z i)).mpr (s i hi)
+  have r := cfam_sum.finite_union F n (fun i => amp.coset D L mul (f i)) z dis p
+  exact cfam_sum.congr _ _ F F _ cover (by intro a ha; rfl) r
+
++ cspa.double.collect (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (u : α) (hu : D u) (n : ℕ) (f : ℕ → α) (T : transversal (cspa.double L mul u) (amp.coset D L mul) n f)
+    (F : α → ℂ) (z : ℂ) (s : cfam_sum (cspa.double L mul u) F z) :
+    cfam_sum L (fun b => csum n (fun i => F (mul (f i) b))) z
+  obtain ⟨B,b⟩ := cfam_sum.exists_abs _ F z s
+  have cover := (cspa.double.partition D one mul inv g L l u hu n f T).1
+  set S := fun i => cfam_sum.total (amp.coset D L mul (f i)) F with hS
+  have p : ∀ i<n, cfam_sum L (fun a => F (mul (f i) a)) (S i)
+    intro i hi
+    have d := cspa.double.mem D one mul inv g L l u (f i) hu (T.1 i hi)
+    apply (amp.coset.sum D one mul inv g L l (f i) d F (S i)).mp
+    have sub : ∀ x, amp.coset D L mul (f i) x → cspa.double L mul u x
+      intro x hx; exact (cover x).mp ⟨i,hi,hx⟩
+    rw [hS]; exact cfam_abs.has_total _ F B (cfam_abs.subset _ _ F B sub b)
+  have eq := cfam_sum.unique _ _ z _ s (cspa.double.sum D one mul inv g L l u hu n f T F S p)
+  rw [eq]; exact cfam_sum.csum L n (fun i a => F (mul (f i) a)) S p

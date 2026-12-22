@@ -1,0 +1,66 @@
+-- Subtracting a supported unitary action from a covariant table
+-- costs the same trace correction at every subgroup element.
+import modular.covariant_orbit_energy
+
+-> cmat.real_trace (n : ℕ) (A : ℕ → ℕ → ℂ) : ℝ := ∑ i<n, complex.re (A i i)
+
++ cmat.hs_norm_sq.subtract_id (n : ℕ) (A B : ℕ → ℕ → ℂ)
+    (eq : ∀ i<n, ∀ j<n, B i j=complex.sub (A i j) (cmat.id j i)) :
+    cmat.hs_norm_sq n n B=cmat.hs_norm_sq n n A-(2*cmat.real_trace n A-(n:ℝ))
+  have row : ∀ i<n, (∑ j<n, complex.norm_sq (B i j))=
+      (∑ j<n, complex.norm_sq (A i j))-(2*complex.re (A i i)-1)
+    intro i hi
+    have pt : ∀ j<n, complex.norm_sq (B i j)=complex.norm_sq (A i j)-
+        (2*complex.re (A i j)-1)*(if j=i then 1 else 0)
+      intro j hj
+      rw [eq i hi j hj]; unfold cmat.id
+      by_cases h : j=i
+      · rw [if_pos h,if_pos h]; unfold complex.norm_sq complex.sub complex.one; ring
+      · rw [if_neg h,if_neg h]; unfold complex.norm_sq complex.sub complex.zero; ring
+    rw [sum_below.congr _ _ n pt,sum_sub.real,sum_below.single.real _ n i hi]
+  unfold cmat.hs_norm_sq cmat.real_trace
+  rw [sum_below.congr _ _ n row,sum_sub.real,sum_sub.real,sum_const_mul.real,sum_const.real,mul_one.real]
+
++ galg.table_error.trace (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (S : ℕ → Prop) (W F : ℕ → ℕ → ℕ → ℂ)
+    (h : galg.supported_action N e m v n S W)
+    (off : ∀ s<N, ¬S s → ∀ i<n, ∀ j<n, cmat.adj (W s) j i=complex.zero)
+    (law : ∀ s<N, S s → ∀ x<n, ∀ y<n, F s x y=cmat.apply n (cmat.adj (W s)) (F e x) y)
+    (s : ℕ) (hs : s<N) :
+    cmat.hs_norm_sq n n (galg.table_error W F s)=cmat.hs_norm_sq n n (F s)-
+      (2*cmat.real_trace n (F e)-(n:ℝ))*(if S s then 1 else 0)
+  by_cases ms : S s
+  · have unit := galg.supported_action.unitary N e m v G n S W h s hs ms
+    have move := galg.table_error.covariance N e m v G n S W h F law s hs ms
+    have u := cmat.row_energy.unitary n _ (F s) (F e) unit (law s hs ms)
+    have a := cmat.row_energy.unitary n _ (galg.table_error W F s) (galg.table_error W F e) unit move
+    have shift : ∀ i<n, ∀ j<n, galg.table_error W F e i j=complex.sub (F e i j) (cmat.id j i)
+      intro i hi j hj
+      unfold galg.table_error; rw [←cmat.adj_id j i]; unfold cmat.adj; rw [h.one i hi j hj]
+    rw [if_pos ms,mul_one.real]
+    have id := cmat.hs_norm_sq.subtract_id n (F e) (galg.table_error W F e) shift
+    unfold cmat.hs_norm_sq at id ⊢; rw [a,u,id]
+  · have z : ∀ x : ℝ, x-0=x := by intro x; ring
+    rw [if_neg ms,mul_zero.real,z]
+    unfold cmat.hs_norm_sq; apply sum_below.congr; intro i hi; apply sum_below.congr; intro j hj
+    have eq : galg.table_error W F s i j=F s i j := by unfold galg.table_error; rw [off s hs ms i hi j hj]; ring
+    rw [eq]
++ galg.table_error.sum_iff (N n e : ℕ) (S : ℕ → Prop) (W F : ℕ → ℕ → ℕ → ℂ)
+    (trace : ∀ s<N, cmat.hs_norm_sq n n (galg.table_error W F s)=cmat.hs_norm_sq n n (F s)-
+      (2*cmat.real_trace n (F e)-(n:ℝ))*(if S s then 1 else 0))
+    (k : ℕ) (u : ℕ → ℕ) (A : ℕ → Prop) (range : ∀ j<k, u j<N) (eq : ∀ j<k, S (u j) ↔ A j)
+    (c : ℝ) :
+    (∑ j<k, cmat.hs_norm_sq n n (galg.table_error W F (u j)))≤c*(∑ j<k, if A j then 1 else 0) ↔
+    (∑ j<k, cmat.hs_norm_sq n n (F (u j)))≤
+      (c+2*cmat.real_trace n (F e)-(n:ℝ))*(∑ j<k, if A j then 1 else 0)
+  have pt : ∀ j<k, cmat.hs_norm_sq n n (galg.table_error W F (u j))=
+      cmat.hs_norm_sq n n (F (u j))-(2*cmat.real_trace n (F e)-(n:ℝ))*(if A j then 1 else 0)
+    intro j hj; rw [trace _ (range j hj)]
+    by_cases h : A j
+    · rw [if_pos h,if_pos ((eq j hj).mpr h)]
+    · have no : ¬S (u j) := by intro a; exact h ((eq j hj).mp a)
+      rw [if_neg no,if_neg h]
+  rw [sum_below.congr _ _ k pt,sum_sub.real,sum_const_mul.real]
+  have dist : ∀ t : ℝ, (c+2*cmat.real_trace n (F e)-(n:ℝ))*t=c*t+(2*cmat.real_trace n (F e)-(n:ℝ))*t
+    intro t; ring
+  rw [dist]; constructor <;> intro h <;> linarith

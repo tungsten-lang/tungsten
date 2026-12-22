@@ -1,0 +1,9 @@
+import modular.embedded_product_radius
+
+#axioms cmat.radius.of_entries
+#axioms ckgp.emb_fam.radius
+#axioms ckgp.emb_fam.inv_left
+#axioms cmat.back_shift.left
+#axioms cmat.back_shift.conjugate
+#axioms fgl.arch.acts_at
+#axioms fgl.pull.bounded_shifts

@@ -1,0 +1,5 @@
+import modular.graded_frame_index
+
+#axioms cuwa.frame_system.reading
+#axioms cuwa.frame_system.index
+#axioms cuwa.rows_index.unique

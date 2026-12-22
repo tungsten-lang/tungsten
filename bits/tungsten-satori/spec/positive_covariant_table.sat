@@ -1,0 +1,4 @@
+import modular.positive_covariant_table
+
+#axioms galg.table_error.split
+#axioms galg.table_error.covariance

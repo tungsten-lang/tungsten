@@ -1,0 +1,60 @@
+-- Transport a finite sum in a translated cell back to the
+-- original cell without changing its double orbits.
+import modular.selected_orbit_cosets
+import modular.orbit_column_sum
+
++ amp.term_orbit.refl (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (p : α) (dp : D p) : amp.term_orbit D L R mul p p
+  exact ⟨dp,one,l.one_in,one,r.one_in,by rw [g.one_mul p dp,g.mul_one p dp]⟩
+
++ amp.term_orbit.symm (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (p q : α) (dp : D p) (h : amp.term_orbit D L R mul p q) : amp.term_orbit D L R mul q p
+  obtain ⟨dq,a,ha,b,hb,e⟩ := h
+  have da := l.le _ ha; have db := r.le _ hb
+  refine ⟨dp,inv a,l.inv_in a ha,inv b,r.inv_in b hb,?_⟩
+  have t := cspa.inv_cancel_left D one mul inv g a p da dp
+  rw [e,←g.assoc _ _ _ (g.inv_in _ da) dq db] at t
+  rw [←t,cspa.mul_inv_cancel_right D one mul inv g _ b (g.mul_in _ _ (g.inv_in _ da) dq) db]
+
++ amp.term_orbit.trans (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (p q t : α) (dp : D p) (h : amp.term_orbit D L R mul p q) (k : amp.term_orbit D L R mul q t) :
+    amp.term_orbit D L R mul p t
+  obtain ⟨dq,a,ha,b,hb,e⟩ := h
+  obtain ⟨dt,c,hc,d,hd,f⟩ := k
+  refine ⟨dt,mul c a,l.mul_in _ _ hc ha,mul d b,r.mul_in _ _ hd hb,?_⟩
+  rw [g.assoc _ _ _ (l.le _ hc) (l.le _ ha) dp,e,←g.assoc _ _ _ (l.le _ hc) dq (r.le _ hb),f,g.assoc _ _ _ dt (r.le _ hd) (r.le _ hb)]
+
++ amp.cell.transport (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : (β → Prop) → β) (choose : ∀ S, (∃ z, S z) → S (pick S))
+    (t : β) (free : ∀ a b, D a → D b → pull a t=pull b t → a=b) (a : α) (ha : L a)
+    (F : β → ℂ) (fixed : ∀ b, R b → ∀ y, F (pull b y)=F y) :
+    let C := amp.cell R one pull pick in
+    ∃ f, (∀ q, D q → amp.term_orbit D L R mul q (f q) ∧ C (pull (f q) t) ∧
+          ∀ y, F (pull (f q) y)=F (pull q (pull a y))) ∧
+      ∀ y q z, D q → D z → C (pull q y) → C (pull z y) → f q=f z → q=z
+  set C := amp.cell R one pull pick with hC
+  set B := fun q b => R b ∧ C (pull (mul (mul a q) b) t) with hB
+  set v := fun q => choice (B q) with hv
+  have da := l.le a ha
+  have hit : ∀ q, D q → R (v q) ∧ C (pull (mul (mul a q) (v q)) t)
+    intro q dq
+    have e : ∃ b, B q b
+      rw [hB,hC]; exact amp.cell.pick_right D R one mul inv g r pull act pick choose t free _ (g.mul_in _ _ da dq)
+    have p := choice.spec (B q) e; rw [hv,hB]; rw [hB] at p; exact p
+  refine ⟨fun q => mul (mul a q) (v q),?_,?_⟩
+  · intro q dq; obtain ⟨b,c⟩ := hit q dq
+    have h := g.mul_in _ _ da dq
+    refine ⟨⟨g.mul_in _ _ h (r.le _ b),a,ha,inv (v q),r.inv_in _ b,?_⟩,c,?_⟩
+    · rw [cspa.mul_inv_cancel_right D one mul inv g _ _ h (r.le _ b)]
+    intro y; rw [act _ _ h (r.le _ b),fixed _ b,act a q da dq]
+  intro y q z dq dz cq cz e
+  have b := (hit q dq).1; have d := (hit z dz).1
+  rw [g.assoc _ _ _ da dq (r.le _ b),g.assoc _ _ _ da dz (r.le _ d)] at e
+  have k := cspa.cancel_left D one mul inv g _ _ _ da (g.mul_in _ _ dq (r.le _ b)) (g.mul_in _ _ dz (r.le _ d)) e
+  rw [hC] at cq cz
+  exact amp.cell.unique_coset D R one mul inv g r pull act pick y q z dq dz cq cz _ _ b d k

@@ -1,0 +1,56 @@
+-- A Gram matrix of paired columns, using the opposite sign on the
+-- second copy of the second family. Its off-diagonal block gives
+-- the difference pairing and its diagonal blocks give the two sums.
+import modular.triangular_dual_columns
+import algebra.period_unfolding
+import modular.definite_level_forms
+
++ cmat.cross_gram.psd (n k : ℕ) (G A : ℕ → ℕ → ℂ) (p : cmat.is_psd n G) :
+    cmat.is_psd k (cmat.cross_gram n G A A)
+  constructor
+  · intro i hi j hj; exact cmat.cross_gram.flip n G A A p.1 i j
+  intro v
+  have a := p.2 (cmat.apply k A v)
+  rw [cmat.pairing_columns n k k G A A v v] at a
+  exact a
+
+-> cuwa.difference_gram (n : ℕ) (G X A Y B : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.sub (cmat.cross_gram n G X Y i j) (cmat.cross_gram n G A B i j)
+
+-> cuwa.double_gram (n k : ℕ) (G X A Y B : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  let P := cmat.from_cols k X Y in let Q := cmat.from_cols k A (fun r l => complex.neg (B r l)) in
+  complex.add (cmat.cross_gram n G P P i j) (cmat.cross_gram n G Q Q i j)
+
++ cuwa.double_gram.psd (n k : ℕ) (G X A Y B : ℕ → ℕ → ℂ) (p : cmat.is_psd n G) :
+    cmat.is_psd (k+k) (cuwa.double_gram n k G X A Y B)
+  set P := cmat.from_cols k X Y with hP
+  set Q := cmat.from_cols k A (fun r l => complex.neg (B r l)) with hQ
+  have e : cuwa.double_gram n k G X A Y B=(fun i j => complex.add (cmat.cross_gram n G P P i j) (cmat.cross_gram n G Q Q i j))
+    funext i; funext j; rw [hP,hQ]; unfold cuwa.double_gram; trivial
+  rw [e]
+  exact cmat.is_psd_add (k+k) _ _ (cmat.cross_gram.psd n (k+k) G P p) (cmat.cross_gram.psd n (k+k) G Q p)
+
++ cuwa.double_gram.left (n k : ℕ) (G X A Y B : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i<k) (hj : j<k) :
+    cuwa.double_gram n k G X A Y B i j=complex.add (cmat.cross_gram n G X X i j) (cmat.cross_gram n G A A i j)
+  unfold cuwa.double_gram
+  simp only [cmat.cross_gram_entry]; unfold cmat.from_cols; simp only [if_pos hi,if_pos hj]
+
++ cuwa.double_gram.right (n k : ℕ) (G X A Y B : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cuwa.double_gram n k G X A Y B (k+i) (k+j)=complex.add (cmat.cross_gram n G Y Y i j) (cmat.cross_gram n G B B i j)
+  have e : cmat.pairing n G (fun l => complex.neg (B l i)) (fun l => complex.neg (B l j))=
+      cmat.pairing n G (fun l => B l i) (fun l => B l j)
+    rw [cmat.pairing_double_sum,cmat.pairing_double_sum]; apply csum.congr; intro r hr; apply csum.congr; intro l hl; ring
+  have a : k+i-k=i := by omega
+  have d : k+j-k=j := by omega
+  unfold cuwa.double_gram; simp only [cmat.cross_gram_entry]; unfold cmat.from_cols
+  simp only [if_neg (by omega),a,d,e]
+
++ cuwa.double_gram.off (n k : ℕ) (G X A Y B : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i<k) :
+    cuwa.double_gram n k G X A Y B i (k+j)=cuwa.difference_gram n G X A Y B i j
+  have e : cmat.pairing n G (fun l => A l i) (fun l => complex.neg (B l j))=
+      complex.neg (cmat.pairing n G (fun l => A l i) (fun l => B l j))
+    rw [cmat.pairing_double_sum,cmat.pairing_double_sum,←csum.neg]; apply csum.congr; intro r hr
+    rw [←csum.neg]; apply csum.congr; intro l hl; ring
+  have d : k+j-k=j := by omega
+  unfold cuwa.double_gram cuwa.difference_gram; simp only [cmat.cross_gram_entry]; unfold cmat.from_cols
+  simp only [if_pos hi,if_neg (by omega),d,e,complex.sub_eq_add_neg]

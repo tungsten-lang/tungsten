@@ -1,0 +1,48 @@
+-- To realize prescribed leading entries c and e, solve for the
+-- preceding moving coefficients modulo the preceding fixed columns.
+import modular.flag_transversality
+import algebra.row_span_reading
+import algebra.local_operator_denominator
+
+-> cuwa.flag_rows (b t : ℕ) (A : ℕ → ℕ → ℂ) (l i : ℕ) : ℂ :=
+  if b≤l ∧ l<t then (if b≤i ∧ i<t then complex.zero else A i l) else complex.zero
+
+-> cuwa.flag_difference (b t : ℕ) (A : ℕ → ℕ → ℂ) (c e : ℂ) (i : ℕ) : ℂ :=
+  if b≤i ∧ i<t then complex.zero else complex.sub (complex.mul c (cmat.id i t)) (complex.mul e (A i t))
+
+-> cuwa.flag_solution (b t : ℕ) (a : ℕ → ℂ) (e : ℂ) (l : ℕ) : ℂ :=
+  complex.add (if b≤l ∧ l<t then a l else complex.zero) (if l=t then e else complex.zero)
+
++ cuwa.flag_solution.image (n b t : ℕ) (ht : t<n) (A : ℕ → ℕ → ℂ)
+    (c e : ℂ) (a : ℕ → ℂ)
+    (sol : ∀ i<n, cuwa.flag_difference b t A c e i=csum n (fun l => complex.mul (a l) (cuwa.flag_rows b t A l i))) :
+    ∀ i<n, ¬(b≤i ∧ i<t) → cmat.apply n A (cuwa.flag_solution b t a e) i=complex.mul c (cmat.id i t)
+  intro i hi out
+  have diff := sol i hi; unfold cuwa.flag_difference at diff; rw [if_neg out] at diff
+  have eq : cmat.apply n A (fun l => if b≤l ∧ l<t then a l else complex.zero) i=
+      csum n (fun l => complex.mul (a l) (cuwa.flag_rows b t A l i))
+    unfold cmat.apply; apply csum.congr; intro l hl; unfold cuwa.flag_rows
+    by_cases prev : b≤l ∧ l<t
+    · simp only [if_pos prev,if_neg out]; exact complex.mul_comm _ _
+    simp only [if_neg prev,complex.mul_zero]
+  have f : cuwa.flag_solution b t a e=(fun l => complex.add (if b≤l ∧ l<t then a l else complex.zero) (if l=t then e else complex.zero))
+    funext l; unfold cuwa.flag_solution; trivial
+  rw [f,cmat.apply_add_at n A _ e i t ht,eq,←diff]; ring
+
++ cuwa.shared_lead.of_span (n b t : ℕ) (lo : b≤t) (ht : t<n) (A : ℕ → ℕ → ℂ) (c e : ℂ)
+    (span : cmat.row_span n n (cuwa.flag_rows b t A) (cuwa.flag_difference b t A c e)) :
+    cuwa.shared_lead n b A c e t
+  obtain ⟨a,sol⟩ := span
+  have image := cuwa.flag_solution.image n b t ht A c e a sol
+  refine ⟨cuwa.flag_solution b t a e,?_,?_,?_,?_⟩
+  · intro i hi out
+    have no : ¬(b≤i ∧ i<t) := by intro h; apply out; exact ⟨h.1,by omega⟩
+    have ne : i≠t := by intro h; apply out; constructor <;> omega
+    unfold cuwa.flag_solution; rw [if_neg no,if_neg ne,complex.add_zero]
+  · intro i hi out
+    have no : ¬(b≤i ∧ i<t) := by intro h; apply out; exact ⟨h.1,by omega⟩
+    have ne : i≠t := by intro h; apply out; constructor <;> omega
+    rw [image i hi no]; unfold cmat.id; rw [if_neg ne,complex.mul_zero]
+  · have d : cmat.id t t=complex.one := by unfold cmat.id; rfl
+    rw [image t ht (by omega),d,complex.mul_one]
+  unfold cuwa.flag_solution; rw [if_neg (by omega),complex.zero_add]; trivial

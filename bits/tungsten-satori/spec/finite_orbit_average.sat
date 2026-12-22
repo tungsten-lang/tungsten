@@ -1,0 +1,4 @@
+import modular.finite_orbit_average
+
+#axioms amp.orbit_pairs.average
+#axioms amp.term_orbit.average_zero

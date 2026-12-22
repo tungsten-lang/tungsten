@@ -1,0 +1,52 @@
+-- Reading the pairing with a vector supported in a flag uses only
+-- the initial dual coordinates of the other vector.
+import modular.flag_minor_kernel
+import modular.flag_dual_rows
+
++ cuwa.row_apply (n : ℕ) (H : ℕ → ℕ → ℂ) (t r : ℕ) (hr : r<n) (c : ℂ)
+    (row : ∀ j<n, H t j=complex.mul c (cmat.id r j)) (v : ℕ → ℂ) :
+    cmat.apply n H v t=complex.mul c (v r)
+  have e : cmat.apply n cmat.id v r=v r := cmat.mul_id_left n (fun l _ => v l) r 0 hr
+  rw [←e]; unfold cmat.apply; rw [←csum.scale_left]
+  apply csum.congr; intro i hi; rw [row i hi,complex.mul_assoc]
+
++ cuwa.paired_flag.read (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
+    (pair : cuwa.paired_flag n b k H) (t : ℕ) (lo : b≤t) (up : t≤b+k) (x : ℕ → ℂ) :
+    cmat.apply n H x t=complex.zero ↔ x (2*(b+k)-t)=complex.zero
+  obtain ⟨c,nz,row⟩ := pair t lo up
+  rw [cuwa.row_apply n H t _ (by omega) c row x]
+  constructor
+  · intro h
+    have e : complex.mul (complex.inv c) (complex.mul c (x (2*(b+k)-t)))=complex.zero := by rw [h,complex.mul_zero]
+    rw [←complex.mul_assoc,complex.inv_mul_cancel c nz,complex.one_mul] at e; exact e
+  intro h; rw [h,complex.mul_zero]
+
++ cuwa.flag_span.pairing (n b d : ℕ) (H : ℕ → ℕ → ℂ) (v x : ℕ → ℂ)
+    (supp : cuwa.flag_span n b d v) (zero : ∀ i, b≤i → i<b+d → cmat.apply n H x i=complex.zero) :
+    cmat.pairing n H v x=complex.zero
+  unfold cmat.pairing cdot; apply csum.zero_of_all_zero; intro i hi
+  by_cases h : b≤i ∧ i<b+d
+  · rw [zero i h.1 h.2,complex.mul_zero]
+  have cz : complex.conj complex.zero=complex.zero := by ring
+  rw [supp i hi h,cz,complex.zero_mul]
+
++ cuwa.flag_column.detect (n b : ℕ) (v x : ℕ → ℂ) (t : ℕ) (ht : t<n)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (lead : ∀ i<n, ¬(b≤i ∧ i<t) → v i=complex.mul z (cmat.id i t))
+    (low : ∀ l, b≤l → l<t → x l=complex.zero) (ortho : cdot n v x=complex.zero) :
+    x t=complex.zero
+  have e : cdot n v x=complex.mul (complex.conj z) (cmat.apply n cmat.id x t)
+    unfold cdot cmat.apply; rw [←csum.scale_left]; apply csum.congr; intro l hl
+    by_cases earlier : b≤l ∧ l<t
+    · rw [low l earlier.1 earlier.2,complex.mul_zero,complex.mul_zero,complex.mul_zero]
+    rw [lead l hl earlier]
+    by_cases eq : l=t
+    · have d : cmat.id t t=complex.one := by unfold cmat.id; rfl
+      rw [eq,d,complex.mul_one,complex.one_mul]
+    have cz : complex.conj complex.zero=complex.zero := by ring
+    unfold cmat.id; rw [if_neg eq,if_neg (by omega),complex.mul_zero,cz,complex.zero_mul,complex.mul_zero]
+  have id : cmat.apply n cmat.id x t=x t := cmat.mul_id_left n (fun l _ => x l) t 0 ht
+  have back : x t=complex.mul z (complex.mul (complex.conj z) (x t))
+    rw [←complex.mul_assoc,unit,complex.one_mul]
+  rw [id] at e
+  rw [back,←e,ortho,complex.mul_zero]

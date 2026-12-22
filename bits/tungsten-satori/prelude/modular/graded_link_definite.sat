@@ -1,0 +1,25 @@
+-- Splitting off a common norm-one line leaves a definite relation.
+import modular.graded_link_center
+
++ cuwa.common_flag.definite (E : ℂ → Prop) (n b k : ℕ) (len : n=b+(2*k+1))
+    (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (u : cmat.is_unitary n H A)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one) (top : cuwa.common_flag n b A z (b+k))
+    (x y p q : ℕ → ℂ) (a : cuwa.link E n b k A x y) (d : cuwa.link E n b k A p q) :
+    cdot b x p=cdot b y q
+  obtain ⟨c,nz,row⟩ := sig.paired (b+k) (by omega) (by omega)
+  have ix : 2*(b+k)-(b+k)=b+k := by omega
+  rw [ix] at row
+  have eq := cuwa.link.isotropic E n b k H A c x y p q len sig row u a d
+  have left := cuwa.common_flag.central E n b k len H A sig u z unit top x y a
+  have right := cuwa.common_flag.central E n b k len H A sig u z unit top p q d
+  have factor : complex.mul (complex.conj (x b)) (complex.mul c (p b))=complex.mul (complex.conj (y b)) (complex.mul c (q b))
+    rw [left,right,complex.conj_mul]
+    have e : complex.mul (complex.mul (complex.conj z) (complex.conj (y b))) (complex.mul c (complex.mul z (q b)))=
+        complex.mul (complex.mul z (complex.conj z)) (complex.mul (complex.conj (y b)) (complex.mul c (q b))) := by ring
+    rw [e,unit,complex.one_mul]
+  unfold cuwa.middle_pair at eq; rw [factor] at eq
+  have cancel : ∀ r s t : ℂ, complex.add r t=complex.add s t → r=s
+    intro r s t h
+    have w : r=complex.sub (complex.add r t) t := by ring
+    rw [w,h]; ring
+  exact cancel _ _ _ eq

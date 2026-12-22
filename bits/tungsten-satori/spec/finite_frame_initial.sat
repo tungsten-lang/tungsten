@@ -1,0 +1,6 @@
+import modular.finite_frame_initial
+
+#axioms clmn.frame_index.compare_dims
+#axioms fher.upper.initial_det
+#axioms fher.upper.initial_prod
+#axioms fher.lattice_volume.initial_le

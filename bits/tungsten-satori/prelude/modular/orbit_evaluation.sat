@@ -1,0 +1,64 @@
+-- A translate at every point can be evaluated at an ordinary point
+-- when the domain realizes all the group shifts.
+import modular.tight_function_model
+import algebra.block_permutation
+
+-> galg.at_one (e : ℕ) (Φ : ℕ → OrbitSite α → ℂ) (i : ℕ) (z : α) : ℂ :=
+  Φ i (OrbitSite.mk z e)
+
++ galg.function_basis.shift (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (D : α → Prop) (B : α → ℕ → ℕ → ℂ)
+    (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ)
+    (Φ : ℕ → OrbitSite α → ℂ) (basis : galg.function_basis N m n D B b τ P Φ)
+    (z y : α) (a : ℕ) (step : ∀ s<N, ∀ x<n, B y s x=B z (m a s) x) (i : ℕ) (hi : i<b) :
+    galg.at_one e Φ i y=Φ i (OrbitSite.mk z a)
+  obtain ⟨w,hw⟩ := basis.1 i hi
+  unfold galg.at_one; rw [hw]
+  unfold period.synthesis
+  apply csum.congr; intro p hp
+  have h := cmat.block_range N n p hp
+  change complex.mul (B y (m e (p/n)) (p%n)) (w p)=complex.mul (B z (m a (p/n)) (p%n)) (w p)
+  rw [G.one_mul _ h.1,step _ h.1 _ h.2]
+
++ galg.function_basis.detect (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (D : α → Prop) (B : α → ℕ → ℕ → ℂ)
+    (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ)
+    (Φ : ℕ → OrbitSite α → ℂ) (basis : galg.function_basis N m n D B b τ P Φ)
+    (move : ∀ z, D z → ∀ a<N, ∃ y, D y ∧ ∀ s<N, ∀ x<n, B y s x=B z (m a s) x)
+    (w : ℕ → ℂ) (h : ∀ z, D z → period.synthesis b (galg.at_one e Φ) w z=complex.zero) :
+    ∀ i<b, w i=complex.zero
+  apply basis.2.2.2 w
+  intro z dz a ha
+  obtain ⟨y,dy,step⟩ := move z dz a ha
+  rw [←h y dy]
+  unfold period.synthesis; apply csum.congr; intro i hi
+  rw [galg.function_basis.shift N e m v G n D B b τ P Φ basis z y a step i hi]
+
++ galg.function_basis.action (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (D : α → Prop) (B : α → ℕ → ℕ → ℂ)
+    (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ)
+    (Φ : ℕ → OrbitSite α → ℂ) (basis : galg.function_basis N m n D B b τ P Φ)
+    (z y : α) (dz : D z) (a : ℕ) (ha : a<N)
+    (step : ∀ s<N, ∀ x<n, B y s x=B z (m a s) x) (i : ℕ) (hi : i<b) :
+    galg.at_one e Φ i y=period.columns b (galg.at_one e Φ) (τ a) i z
+  rw [galg.function_basis.shift N e m v G n D B b τ P Φ basis z y a step i hi]
+  have t := basis.2.2.1 z dz e G.one_lt a ha i hi
+  rw [G.one_mul _ ha] at t
+  exact t.symm
+
++ galg.function_basis.value (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (D : α → Prop) (B : α → ℕ → ℕ → ℂ)
+    (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ)
+    (Φ : ℕ → OrbitSite α → ℂ) (basis : galg.function_basis N m n D B b τ P Φ)
+    (z : α) (dz : D z) (a : ℕ) (ha : a<N) (w : ℕ → ℂ) :
+    period.synthesis b (galg.at_one e Φ) (cmat.apply b (τ a) (cmat.apply n P w)) z=
+      csum n (fun x => complex.mul (B z a x) (w x))
+  have act : cmat.apply b (τ a) (cmat.apply n P w)=cmat.apply n (cmat.mul b (τ a) P) w
+    funext i; rw [cmat.apply_mul_rect]
+  rw [act,←period.synthesis_columns]
+  unfold period.synthesis; apply csum.congr; intro x hx
+  have val : period.columns b (galg.at_one e Φ) (cmat.mul b (τ a) P) x z=B z a x
+    have ev := basis.2.1 z dz e G.one_lt a ha x hx
+    rw [G.one_mul _ ha] at ev
+    exact ev
+  rw [val]

@@ -1,0 +1,99 @@
+-- The lattice M O_E works uniformly at all finite places, including
+-- the dyadic ones. M clears the inverse form, and the denominator
+-- of the Cayley map on the strict radical has determinant one.
+import modular.graded_integral_rounding
+import modular.graded_denominator
+import number_theory.hecke_principal
+
+-> cuwa.multiple (E : ℂ → Prop) (M : ℕ) (z : ℂ) : Prop :=
+  ∃ a, cnf_int E a ∧ z=complex.mul (ccm_box.den M) a
+
++ cuwa.multiple.mem (E : ℂ → Prop) (M : ℕ) (z : ℂ) (field : csubfield E) (h : cuwa.multiple E M z) : E z
+  obtain ⟨a,ha,e⟩ := h; rw [e]; exact field.1.2.2.2.2 _ _ (csubfield.of_nat_mem E field M) ha.1
+
++ cuwa.multiple.zero (E : ℂ → Prop) (M : ℕ) (field : csubfield E) : cuwa.multiple E M complex.zero
+  exact ⟨complex.zero,(cnf_int.subring E field).1,by rw [complex.mul_zero]⟩
+
++ cuwa.multiple.pair (E : ℂ → Prop) (M : ℕ) (a b : ℂ) (field : csubfield E)
+    (star : ∀ z, E z → E (complex.conj z)) (x : cuwa.multiple E M a) (y : cuwa.multiple E M b) :
+    cuwa.multiple E M (complex.sub a (complex.conj b))
+  obtain ⟨u,hu,e⟩ := x; obtain ⟨v,hv,f⟩ := y
+  refine ⟨complex.sub u (complex.conj v),csubring.sub_mem _ (cnf_int.subring E field) _ _ hu (hpr.int_conj E star v hv),?_⟩
+  rw [e,f,complex.conj_mul]; unfold ccm_box.den; rw [complex.conj_of_real]; ring
+
++ cuwa.decode.integral (E : ℂ → Prop) (n c M : ℕ) (d : ℕ → ℕ) (L A : Mat n n)
+    (field : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (clear : fher.cleared n M (fun _ => L)) (a : cmat.entries_in (cuwa.multiple E M) n A)
+    (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    cmat.is_val_int w n (cuwa.decode n c d L A A)
+  intro i hi j hj; unfold cuwa.decode cmat.mul
+  apply cpadic_place.csum_le p w pw n _ 1 (by norm_num); intro k hk
+  unfold cuwa.cut; by_cases low : d k+d j≤c
+  · rw [if_pos low,complex.mul_zero,cpadic_place.zero p w pw]; norm_num
+  obtain ⟨u,hu,e⟩ := cuwa.multiple.pair E M _ _ field star (a k hk j hj) (a j hj k hk)
+  have eq : complex.mul (L i k) (complex.mul (ccm_box.den M) u)=complex.mul (complex.mul (ccm_box.den M) (L i k)) u := by ring
+  rw [if_neg low,e,eq]
+  exact nfres.mul_le_one p w pw _ _ (clear i hi k hk p w pw) (hu.2 p w pw)
+
++ cuwa.cayley.integral (p n : ℕ) (w : ℂ → ℝ) (d : ℕ → ℕ) (X : Mat n n)
+    (pw : cpadic_place p w) (strict : cuwa.strict n d X) (a : cmat.is_val_int w n X) :
+    cmat.is_val_int w n (cuwa.cayley n X)
+  have hv := cpadic_place.ultrametric p w pw
+  have id := cmat.is_val_int_id w hv n
+  have h : cmat.is_val_gl w n (cuwa.madd cmat.id X)
+    rw [cmat.mem_int_gl_iff_det w hv n _]; constructor
+    · intro i hi j hj; exact nfres.add_le p w pw _ _ 1 (id i hi j hj) (a i hi j hj)
+    rw [cmat.supports_order.det n d (cuwa.madd cmat.id X) (cuwa.strict.add n d X strict),cpadic_place.one p w pw]
+  have b : cmat.is_val_int w n (cuwa.msub cmat.id X)
+    intro i hi j hj; exact nfres.sub_le p w pw _ _ 1 (id i hi j hj) (a i hi j hj)
+  exact cmat.is_val_int_mul w hv n _ _ b (cmat.is_val_gl_inv w hv n _ h).1
+
+
+-> cuwa.integral_group (E : ℂ → Prop) (n : ℕ) (d : ℕ → ℕ) (H U : Mat n n) : Prop :=
+  cuwa.rational_group E n d H U ∧ ∀ w, cfin_place w → cmat.is_val_gl w n U
+
++ cuwa.integral_group.of_int (E : ℂ → Prop) (n : ℕ) (d : ℕ → ℕ) (H U : Mat n n)
+    (u : cuwa.rational_group E n d H U) (a : ∀ w, cfin_place w → cmat.is_val_int w n U) :
+    cuwa.integral_group E n d H U
+  refine ⟨u,?_⟩; intro w fw; obtain ⟨p,pw⟩ := fw
+  rw [cmat.mem_int_gl_iff_det w (cpadic_place.ultrametric p w pw) n U]
+  exact ⟨a w ⟨p,pw⟩,by rw [cmat.supports_order.det n d U u.1,cpadic_place.one p w pw]⟩
+
++ cuwa.integral_group.one (E : ℂ → Prop) (n : ℕ) (d : ℕ → ℕ) (H : Mat n n) (field : csubfield E) :
+    cuwa.integral_group E n d H cmat.id
+  refine ⟨⟨by intro i hi j hj no; rfl,unitary.id_mem n H,(cmat.gl_over.id E field n).1⟩,?_⟩
+  intro w fw; obtain ⟨p,pw⟩ := fw; exact cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) n
+
++ cuwa.integral_group.mul (E : ℂ → Prop) (n : ℕ) (d : ℕ → ℕ) (H U V : Mat n n) (field : csubfield E)
+    (u : cuwa.integral_group E n d H U) (v : cuwa.integral_group E n d H V) :
+    cuwa.integral_group E n d H (cmat.mul n U V)
+  refine ⟨cuwa.rational_group.product E n d H U V field u.1 v.1,?_⟩
+  intro w fw; obtain ⟨p,pw⟩ := fw
+  exact cmat.is_val_gl_mul w (cpadic_place.ultrametric p w pw) n U V (u.2 w ⟨p,pw⟩) (v.2 w ⟨p,pw⟩)
+
++ cuwa.integral_group.inv (E : ℂ → Prop) (n : ℕ) (d : ℕ → ℕ) (H U : Mat n n) (field : csubfield E)
+    (u : cuwa.integral_group E n d H U) : cuwa.integral_group E n d H (cmat.inv n U)
+  refine ⟨cuwa.rational_group.inverse E n d H U field u.1,?_⟩
+  intro w fw; obtain ⟨p,pw⟩ := fw
+  exact cmat.is_val_gl_inv w (cpadic_place.ultrametric p w pw) n U (u.2 w ⟨p,pw⟩)
+
++ cuwa.integral_group.point (E : ℂ → Prop) (n c M : ℕ) (d : ℕ → ℕ) (H L A : Mat n n)
+    (field : csubfield E) (star : ∀ z, E z → E (complex.conj z)) (dual : cuwa.duality n c d H L)
+    (l : cmat.entries_in E n L) (clear : fher.cleared n M (fun _ => L)) (a : cmat.entries_in (cuwa.multiple E M) n A) :
+    cuwa.integral_group E n d H (cuwa.point n c d L A A)
+  have entry : ∀ i<n, ∀ j<n, E (A i j) := by intro i hi j hj; exact cuwa.multiple.mem E M _ field (a i hi j hj)
+  have u : cuwa.rational_group E n d H (cuwa.point n c d L A A) := cuwa.point.rational E n c d H L A field star dual l entry
+  apply cuwa.integral_group.of_int E n d H (cuwa.point n c d L A A) u
+  intro w fw; obtain ⟨p,pw⟩ := fw
+  exact cuwa.cayley.integral p n w d _ pw (cuwa.decode.strict n c d L A A dual.back) (cuwa.decode.integral E n c M d L A p w field star clear a pw)
+
++ cuwa.integral_group.reduce (E B : ℂ → Prop) (red : ℂ → ℂ) (n c M : ℕ) (d : ℕ → ℕ) (H L X : Mat n n)
+    (field : csubfield E) (star : ∀ z, E z → E (complex.conj z)) (dual : cuwa.duality n c d H L)
+    (h : cmat.entries_in E n H) (l : cmat.entries_in E n L) (clear : fher.cleared n M (fun _ => L))
+    (round : cuwa.rounding E (cuwa.multiple E M) B red) (x : cuwa.rational_group E n d H X) :
+    ∃ Q, cuwa.integral_group E n d H Q ∧ cmat.entries_in B n (cuwa.parameter n H (cmat.mul n X Q))
+  apply cuwa.reduced.all E (cuwa.multiple E M) B red n c d H L X (cuwa.integral_group E n d H) field round dual h x
+  · intro Q q; exact q.1
+  · exact cuwa.integral_group.one E n d H field
+  · intro U V u v; exact cuwa.integral_group.mul E n d H U V field u v
+  intro Z z; exact cuwa.integral_group.point E n c M d H L Z field star dual l clear z

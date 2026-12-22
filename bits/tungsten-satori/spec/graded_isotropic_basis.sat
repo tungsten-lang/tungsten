@@ -1,0 +1,8 @@
+import modular.graded_isotropic_basis
+
+#axioms cuwa.isotropic_pair.mem
+#axioms cuwa.isotropic_rows.mem
+#axioms cuwa.pair_left.mem
+#axioms cuwa.pair_pick.lt
+#axioms cuwa.pair_pick.eq
+#axioms cuwa.isotropic_pair.coordinates

@@ -1,0 +1,46 @@
+-- The split form induces the diagonal form on the middle coordinates.
+-- The output and input pairings coincide on the link.
+import modular.graded_link_invariance
+import modular.flag_norm_balance
+
+-> cuwa.middle_pair (b : ℕ) (c : ℂ) (x y : ℕ → ℂ) : ℂ :=
+  complex.add (cdot b x y) (complex.mul (complex.conj (x b)) (complex.mul c (y b)))
+
++ cuwa.middle_lift.pairing (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (c : ℂ)
+    (row : ∀ j<n, H (b+k) j=complex.mul c (cmat.id (b+k) j))
+    (x y v w : ℕ → ℂ) (a : cuwa.middle_lift n b k x v) (d : cuwa.middle_lift n b k y w) :
+    cmat.pairing n H v w=cuwa.middle_pair b c x y
+  have center : cmat.apply n H w (b+k)=complex.mul c (y b)
+    rw [cuwa.row_apply n H _ _ (by omega) _ row w,d.2.1]
+  unfold cmat.pairing cuwa.middle_pair cdot
+  rw [←csum.truncate b n (by omega),←a.2.1,←center]
+  rw [←csum.single n (b+k) (fun i => complex.mul (complex.conj (v i)) (cmat.apply n H w i)) (by omega),←csum.add]
+  apply csum.congr; intro i hi
+  by_cases p : i<b
+  · have head : ∀ j<n, H i j=complex.mul complex.one (cmat.id i j)
+      intro j hj; rw [sig.head i p j hj,complex.one_mul]
+    rw [if_pos p,if_neg (by omega),complex.add_zero,cuwa.row_apply n H i i hi _ head w,complex.one_mul,a.1 i p,d.1 i p]
+  rw [if_neg p,complex.zero_add]
+  by_cases eq : i=b+k
+  · rw [if_pos eq]
+  rw [if_neg eq]
+  by_cases lt : i<b+k
+  · have late : ∀ j, b+k<j → j<n → w j=complex.zero := by intro j l hj; exact d.2.2 j hj l
+    rw [cuwa.flag_signature.early n b k len H sig w late i (by omega) lt,complex.mul_zero]
+  have cz : complex.conj complex.zero=complex.zero := by ring
+  rw [a.2.2 i hi (by omega),cz,complex.zero_mul]
+
++ cuwa.link.isotropic (E : ℂ → Prop) (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (c : ℂ)
+    (row : ∀ j<n, H (b+k) j=complex.mul c (cmat.id (b+k) j))
+    (u : cmat.is_unitary n H A) (x y z t : ℕ → ℂ)
+    (a : cuwa.link E n b k A x y) (d : cuwa.link E n b k A z t) :
+    cuwa.middle_pair b c x z=cuwa.middle_pair b c y t
+  obtain ⟨v,mv,vy,vx⟩ := a
+  obtain ⟨w,mw,wt,wz⟩ := d
+  have p := unitary.preserves_pairing n H A v w u
+  have h := cuwa.middle_lift.pairing n b k H c x z (cmat.apply n A v) (cmat.apply n A w) len sig row vx wz
+  have g := cuwa.middle_lift.pairing n b k H c y t v w len sig row vy wt
+  rw [h,g] at p
+  exact p

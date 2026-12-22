@@ -1,0 +1,25 @@
+-- Splitting off the subgroup action from a covariant table preserves
+-- covariance of the residual. No separate moment identity is needed.
+import modular.orbit_correlation_mean
+
+-> galg.table_error (W F : ℕ → ℕ → ℕ → ℂ) (s x y : ℕ) : ℂ :=
+  complex.sub (F s x y) (cmat.adj (W s) y x)
+
++ galg.table_error.split (W F : ℕ → ℕ → ℕ → ℂ) (s x y : ℕ) :
+    F s x y=complex.add (cmat.adj (W s) y x) (galg.table_error W F s x y)
+  unfold galg.table_error; ring
+
++ galg.table_error.covariance (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) (h : galg.supported_action N e m v n S W)
+    (F : ℕ → ℕ → ℕ → ℂ)
+    (law : ∀ s<N, S s → ∀ x<n, ∀ y<n, F s x y=cmat.apply n (cmat.adj (W s)) (fun j => F e x j) y) :
+    ∀ s<N, S s → ∀ x<n, ∀ y<n, galg.table_error W F s x y=
+      cmat.apply n (cmat.adj (W s)) (fun z => galg.table_error W F e x z) y
+  intro s hs mem x hx y hy
+  have a : cmat.adj (W s) y x=cmat.apply n (cmat.adj (W s)) (fun z => cmat.adj (W e) z x) y
+    have b := cmat.adj_mul n (W e) (W s) y x
+    unfold cmat.adj at *
+    rw [←G.one_mul s hs,h.translate s hs mem e G.one_lt x hx y hy,b,G.one_mul s hs]
+    unfold cmat.apply cmat.mul cmat.adj; trivial
+  unfold galg.table_error
+  rw [cmat.apply_sub,←a,←law s hs mem x hx y hy]

@@ -1,0 +1,6 @@
+import modular.finite_frame_constraints
+
+#axioms fher.frame.stack
+#axioms fher.stack.integral
+#axioms fher.lattice_volume.restrict
+#axioms fher.lattice_volume.constrained

@@ -1,0 +1,53 @@
+-- Simultaneous use of the product formula on two scalars.
+import modular.graded_link_index
+
+-> clmn.covers (E : ℂ → Prop) (M : ℕ) (W : ℕ → ℂ → ℝ) (x : ℂ) : Prop :=
+  ∀ v, cfin_place v → v x≠1 → ∃ i<M, cnf_same E v (W i)
+
++ clmn.covers.two (d N : ℕ) (ok : ctp.field_ok d N) (x y : ℂ) (a : cm_field d N x) (b : cm_field d N y)
+    (nx : x≠complex.zero) (ny : y≠complex.zero) (B : ℕ) :
+    let E := cm_field d N in
+    ∃ M W, cplace_list E M W ∧ clmn.covers E M W x ∧ clmn.covers E M W y ∧
+      ∀ p v, p≤B → cpadic_place p v → ∃ i<M, cnf_same E v (W i)
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨s,u⟩ := cnf.unit_almost_all _ _ nf x a nx
+  obtain ⟨t,z⟩ := cnf.unit_almost_all _ _ nf y b ny
+  have data := cm_field.norm_data d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨m,f,v,fin,cov⟩ := cnf.places_below _ _ nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) data (B+s+t)
+  obtain ⟨M,W,list,_,all⟩ := hon.dedup_P (cm_field d N) (fun _ => True) v m (by intro i hi; exact ⟨f i,fin i hi⟩)
+  have c : ∀ p w, p≤B+s+t → cpadic_place p w → ∃ i<M, cnf_same (cm_field d N) w (W i)
+    intro p w low pw
+    obtain ⟨j,hj,eq⟩ := cov p w low pw
+    obtain ⟨i,hi,r⟩ := all j hj (by trivial)
+    exact ⟨i,hi,cnf_same.trans _ _ _ _ eq r⟩
+  refine ⟨M,W,list,?_,?_,?_⟩
+  · intro w fw bad; obtain ⟨p,pw⟩ := fw
+    have h : ¬s<p := by intro k; exact bad (u p w pw k)
+    exact c p w (by omega) pw
+  · intro w fw bad; obtain ⟨p,pw⟩ := fw
+    have h : ¬t<p := by intro k; exact bad (z p w pw k)
+    exact c p w (by omega) pw
+  intro p w lo pw; exact c p w (by omega) pw
+
++ clmn.volume.compare (N0 d s : ℕ) (par : cm_params N0 d)
+    (M : ℕ) (W : ℕ → ℂ → ℝ) (list : cplace_list (cm_field d (cm_N1 N0 s)) M W)
+    (g z : ℂ) (a : cm_field d (cm_N1 N0 s) g) (b : cm_field d (cm_N1 N0 s) z)
+    (ng : g≠complex.zero) (nz : z≠complex.zero)
+    (cg : clmn.covers (cm_field d (cm_N1 N0 s)) M W g) (cz : clmn.covers (cm_field d (cm_N1 N0 s)) M W z)
+    (x y : ℕ → ℂ)
+    (l : ∀ i<M, cm_field d (cm_N1 N0 s) (x i) ∧ x i≠complex.zero)
+    (r : ∀ i<M, cm_field d (cm_N1 N0 s) (y i) ∧ y i≠complex.zero)
+    (le : ∀ i<M, W i (complex.mul (complex.mul (x i) (y i)) z)≤W i g) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let norm := ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) in
+    norm g≤(clmn.volume E M W x*clmn.volume E M W y)*norm z
+  have ok := ctf.field_ok_of_params N0 d s par
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have lr : ∀ i<M, cm_field d (cm_N1 N0 s) (complex.mul (x i) (y i)) ∧ complex.mul (x i) (y i)≠complex.zero
+    intro i hi
+    exact ⟨nf.1.1.2.2.2.2 _ _ (l i hi).1 (r i hi).1,complex.mul_ne_zero _ _ (l i hi).2 (r i hi).2⟩
+  have u := clmn.volume.mul _ _ nf M W list (fun i => complex.mul (x i) (y i)) (fun _ => z) lr (by intro i hi; exact ⟨b,nz⟩)
+  rw [clmn.volume.mul _ _ nf M W list x y l r] at u
+  have h := clmn.volume.antitone _ _ nf M W list (fun i => complex.mul (complex.mul (x i) (y i)) z) (fun _ => g) (by intro i hi; exact ⟨nf.1.1.2.2.2.2 _ _ (lr i hi).1 b,complex.mul_ne_zero _ _ (lr i hi).2 nz⟩) (by intro i hi; exact ⟨a,ng⟩) le
+  rw [u] at h
+  rw [clmn.norm_formula N0 d s par g a ng M W list cg,clmn.norm_formula N0 d s par z b nz M W list cz]
+  exact h

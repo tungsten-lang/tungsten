@@ -1,0 +1,96 @@
+-- Measure right shifts by the norm of the map back to the
+-- original argument. The left orbit variable stays unchanged.
+import modular.orbit_packing_majorant
+
+-> cmat.back_shift (n : ℕ) (D : ℝ) (Y Z : Mat n n) : Prop :=
+  ∃ A, cmat.eq_on n Y (cmat.mul n Z A) ∧ cmat.radius n A≤D
+
++ cmat.radius.sandwich (n : ℕ) (L A T : Mat n n) :
+    cmat.radius n (cmat.mul n (cmat.mul n L A) T)≤cmat.radius n A*(cmat.radius n T*cmat.radius n L)
+  have u := cmat.radius.mul n (cmat.mul n L A) T
+  have v := mul_le_mul_of_nonneg_right.real _ _ _ (cmat.radius.mul n L A) (cmat.radius.nn n T)
+  linarith
+
++ bframe.matrix.radius (n : ℕ) (W A : Mat n n) :
+    cmat.radius n (bframe.matrix n W A)≤cmat.radius n A*bframe.distortion n W
+  have h := cmat.radius.sandwich n W (chsp.trunc n A) (cmat.inv n W)
+  rw [cmat.radius.congr n _ _ (chsp.trunc.eq n A)] at h; exact h
+
++ bframe.orbit.shift (n : ℕ) (W Y Z S : Mat n n) (D : ℝ) (reg : cmat.det n W≠complex.zero)
+    (shift : cmat.back_shift n D Y Z) :
+    cmat.radius n (bframe.orbit n W Y S)≤cmat.radius n (bframe.orbit n W Z S)*(D*bframe.distortion n W)
+  obtain ⟨A,e,a⟩ := shift
+  have h : cmat.eq_on n (cmat.mul n S Y) (cmat.mul n (cmat.mul n S Z) A)
+    intro i hi j hj; rw [cmat.mul_assoc]
+    exact cmat.mul_congr_right n S _ _ i j (by intro k hk; exact e k hk j hj)
+  have eq : bframe.orbit n W Y S=bframe.matrix n W (cmat.mul n (cmat.mul n S Z) A)
+    unfold bframe.orbit bframe.matrix; rw [chsp.trunc.ext n _ _ h]
+  have u := bframe.matrix.product n W (cmat.mul n S Z) A reg
+  rw [eq,cmat.radius.congr n _ _ u]
+  have b := le_trans.real _ _ _ (bframe.matrix.radius n W A) (mul_le_mul_of_nonneg_right.real _ _ _ a (bframe.distortion.nn n W))
+  exact le_trans.real _ _ _ (cmat.radius.mul n (bframe.orbit n W Z S) (bframe.matrix n W A)) (mul_le_mul_of_nonneg_left.real _ _ _ b (cmat.radius.nn n (bframe.orbit n W Z S)))
+
+
++ bframe.orbit.shift_decay (n N d k : ℕ) (M D B u R : ℝ) (W Y Z : Mat n n)
+    (reg : cmat.det n W≠complex.zero) (shift : cmat.back_shift n D Y Z)
+    (dec : ∀ r : ℝ, 0≤r → (∀ S, bframe.member d k M S → r≤cmat.radius n (bframe.orbit n W Z S)) → u*r^(10*N)≤B)
+    (nn : 0≤R) (low : ∀ S, bframe.member d k M S → R≤cmat.radius n (bframe.orbit n W Y S)) :
+    u*R^(10*N)≤B*(1+|D*bframe.distortion n W|)^(10*N)
+  set L := 1+|D*bframe.distortion n W| with hL
+  have p : 0<L := by rw [hL]; linarith [abs_nonneg.real (D*bframe.distortion n W)]
+  have t : D*bframe.distortion n W≤L := by rw [hL]; linarith [le_abs_self.real (D*bframe.distortion n W)]
+  have l : ∀ S, bframe.member d k M S → R/L≤cmat.radius n (bframe.orbit n W Z S)
+    intro S s; apply (div_le_iff.real _ _ L p).mpr
+    have h := bframe.orbit.shift n W Y Z S D reg shift
+    linarith [low S s,mul_le_mul_of_nonneg_left.real _ _ _ t (cmat.radius.nn n (bframe.orbit n W Z S))]
+  have m := dec (R/L) (div_nonneg.real R L nn (by linarith)) l
+  rw [div_pow.real,←mul_div_assoc.real] at m
+  exact (div_le_iff.real _ _ _ (pow_pos.real L (10*N) p)).mp m
+
+
+-- The same packing factor dominates every permitted argument Z
+-- at a given x. No separation condition is imposed on the Z's.
+-> packing.dominates (C : α → Prop) (E : α → α → Prop) (m : ℕ) (F : β → ℕ → ℂ) (P : α → β → Prop) : Prop :=
+  ∃ w K, packing.factor C E w K ∧ ∀ x, C x → ∀ z, P x z → ∀ i<m, complex.abs (F z i)≤w x
+
++ bframe.orbit.shifted (n N d k : ℕ) (M ε : ℝ) (p : 0<ε) (size : n=d+(2*k+2)) (dim : n*n≤N)
+    (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s) (W : Mat n n) (w : cmat.det n W≠complex.zero)
+    (C : α → Prop) (Y : α → ℕ → ℕ → ℂ) (X : α → α → ℕ → ℕ → ℂ)
+    (unit : ∀ x, C x → ∀ S, bframe.member d k M S → cmat.is_indef_unitary n s (bframe.orbit n W (Y x) S))
+    (rel : ∀ x y, C x → C y → cmat.eq_on n (Y y) (cmat.mul n (X x y) (Y x)))
+    (m : ℕ) (F : Mat n n → ℕ → ℂ) (B H : ℝ) (U : Mat n n → Prop)
+    (dec : ∀ Z, U Z → ∀ i<m, ∀ R : ℝ, 0≤R →
+      (∀ S, bframe.member d k M S → R≤cmat.radius n (bframe.orbit n W Z S)) →
+      complex.abs (F Z i)*R^(10*N)≤B) :
+    packing.dominates C (fun x y => bframe.near d k M ε (X x y)) m F
+      (fun x Z => U Z ∧ cmat.back_shift n H (Y x) Z)
+  set L := B*(1+|H*bframe.distortion n W|)^(10*N) with hL
+  set r := fun x S => cmat.radius n (bframe.orbit n W (Y x) S) with hr
+  have low : ∀ x, C x → ∀ S, bframe.member d k M S → 1≤r x S
+    intro x cx S a; rw [hr]
+    exact le_trans.real _ _ _ (fcoord.root n (by omega)).1 (cmat.radius.low n s hs _ (unit x cx S a))
+  set S := fun x => choice (fun A => bframe.member d k M A ∧ ∀ T, bframe.member d k M T → r x A/2≤r x T) with hS
+  have pick : ∀ x, C x → bframe.member d k M (S x) ∧ ∀ T, bframe.member d k M T → r x (S x)/2≤r x T
+    intro x cx; rw [hS]
+    exact choice.spec _ (packing.near_min (bframe.member d k M) (r x) cmat.id (bframe.member.one d k M) (low x cx))
+  have l : ∀ x, C x → 1≤r x (S x) := by intro x cx; exact low x cx _ (pick x cx).1
+  have lower : ∀ x, C x → ∀ T, bframe.member d k M T → r x (S x)/2≤cmat.radius n (bframe.orbit n W (Y x) T)
+    intro x cx T; have t := (pick x cx).2 T; rw [hr] at t; rw [hr]; exact t
+  have mem : ∀ x, C x → bframe.member d k M (S x)
+    intro x cx; exact (pick x cx).1
+  have h := bframe.orbit.factor n N d k M ε p size dim s hs W w C S Y X mem (by intro x cx; exact unit x cx _ (mem x cx)) rel
+  set D := fcoord.zoom (bframe.distortion n W) ε with hD
+  have z : 1≤D := by rw [hD]; exact fcoord.zoom.low _ _ (bframe.distortion.nn n W) p
+  set A := L*2^(10*N)*D^(8*N) with hA
+  have pos : 0<1+|A| := by linarith [abs_nonneg.real A]
+  refine ⟨fun x => (1+|A|)*bframe.weight n N W ε (bframe.orbit n W (Y x) (S x)),(2*16^(8*N))*(1+|A|),packing.factor.mul _ _ _ _ (1+|A|) h pos,?_⟩
+  intro x cx Z hz i hi
+  have u := l x cx
+  have e := bframe.orbit.shift_decay n N d k M H B (complex.abs (F Z i)) (r x (S x)/2) W (Y x) Z w hz.2 (dec Z hz.1 i hi) (by linarith) (lower x cx)
+  rw [←hL] at e
+  have b := packing.scale_decay N D _ _ L z u (complex.abs_nonneg (F Z i)) e
+  rw [←hA] at b
+  have f : A≤1+|A| := by linarith [le_abs_self.real A]
+  have v := pow_nonneg.real (1/(D*r x (S x))) (8*N) (by linarith [one_div_pos.real (D*r x (S x)) (by nlinarith)])
+  have t := le_trans.real _ _ _ b (mul_le_mul_of_nonneg_right.real _ _ _ f v)
+  rw [hr,hD] at t; exact t

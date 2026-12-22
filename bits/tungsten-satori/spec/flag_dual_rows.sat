@@ -1,0 +1,6 @@
+import modular.flag_dual_rows
+
+#axioms cuwa.flag_column.pair
+#axioms cuwa.flag_column.dual
+#axioms cuwa.flag_column.opposite
+#axioms cuwa.common_flag.scalar

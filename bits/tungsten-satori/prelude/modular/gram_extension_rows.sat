@@ -1,0 +1,56 @@
+-- If X spans, every row of a positive extension of X*X
+-- is represented by a unique linear functional on the span of X.
+import modular.positive_orbit_table
+import algebra.orbit_gram
+
++ cmat.gram_retract (n d k : ℕ) (X Y Z : ℕ → ℕ → ℂ)
+    (span : cmat.eq_on d (cmat.mul n X Y) cmat.id)
+    (same : cmat.eq_on n (cmat.gram_cols k Z) (cmat.gram_cols d X)) :
+    ∀ i<k, ∀ j<n, Z i j=cmat.mul n Z (cmat.mul d Y X) i j
+  set T := cmat.mul d Y X with ht
+  have back : ∀ i<d, ∀ j<n, cmat.mul n X T i j=X i j
+    intro i hi j hj; rw [ht,←cmat.mul_rect_assoc n d]
+    rw [cmat.mul_congr_left d _ cmat.id X i j (span i hi),cmat.mul_id_left d X i j hi]
+  have keep : ∀ i<n, ∀ j<n, cmat.mul k (cmat.adj Z) Z i j=cmat.mul k (cmat.adj (cmat.mul n Z T)) Z i j
+    intro i hi j hj
+    have a := cmat.mul_congr_left k (cmat.adj (cmat.mul n Z T)) (cmat.mul n (cmat.adj T) (cmat.adj Z)) Z i j (fun l hl => cmat.adj_mul n Z T i l)
+    have b := cmat.mul_congr_left d (cmat.adj (cmat.mul n X T)) (cmat.mul n (cmat.adj T) (cmat.adj X)) X i j (fun l hl => cmat.adj_mul n X T i l)
+    unfold cmat.eq_on cmat.gram_cols at same
+    rw [a,cmat.mul_rect_assoc n k,same i hi j hj,cmat.mul_congr_right n (cmat.adj T) (cmat.mul k (cmat.adj Z) Z) (cmat.mul d (cmat.adj X) X) i j (by intro l hl; exact same l hl j hj)]
+    rw [←cmat.mul_rect_assoc n d,←b]
+    apply cmat.mul_congr_left; intro l hl; unfold cmat.adj; rw [back l hl i hi]
+  exact cmat.gram_determines k n Z Z T keep (fun j hj => keep j hj j hj)
+
++ cmat.gram_extension.row (n d k : ℕ) (X Y H : ℕ → ℕ → ℂ)
+    (span : cmat.eq_on d (cmat.mul n X Y) cmat.id)
+    (psd : cmat.is_psd k H)
+    (ι : ℕ → ℕ) (range : ∀ j<n, ι j<k)
+    (same : ∀ i<n, ∀ j<n, H (ι i) (ι j)=cmat.gram_cols d X i j)
+    (a : ℕ) (ha : a<k) :
+    let V := fun r j => H r (ι j) in
+    ∀ j<n, cmat.mul d (cmat.mul n V Y) X a j=V a j
+  obtain ⟨L,gram⟩ := cmat.psd_exists_factor k H psd
+  set Z := fun r j => L r (ι j) with hz
+  have eq : cmat.eq_on n (cmat.gram_cols k Z) (cmat.gram_cols d X)
+    intro i hi j hj; rw [←same i hi j hj,gram _ (range i hi) _ (range j hj),hz]
+    unfold cmat.gram_cols cmat.mul cmat.adj; trivial
+  have ret := cmat.gram_retract n d k X Y Z span eq
+  set V := fun r j => H r (ι j) with hv
+  have row : ∀ j<n, V a j=cmat.mul k (cmat.adj L) Z a j
+    intro j hj; rw [hv,gram a ha _ (range j hj),hz]; unfold cmat.mul cmat.adj; trivial
+  intro j hj
+  rw [cmat.mul_rect_assoc n d,cmat.mul_congr_left n _ _ _ a j row,cmat.mul_rect_assoc k n]
+  have b := row j hj; rw [hv] at b; rw [b]
+  apply cmat.mul_congr_right; intro i hi; exact (ret i hi j hj).symm
+
++ cmat.row_unique (n d : ℕ) (X Y : ℕ → ℕ → ℂ)
+    (span : cmat.eq_on d (cmat.mul n X Y) cmat.id)
+    (U V : ℕ → ℕ → ℂ) (a : ℕ)
+    (eq : ∀ j<n, cmat.mul d U X a j=cmat.mul d V X a j) :
+    ∀ i<d, U a i=V a i
+  intro i hi
+  have h := cmat.mul_congr_left n _ _ Y a i eq
+  rw [cmat.mul_rect_assoc d n,cmat.mul_rect_assoc d n] at h
+  have r : ∀ j<d, cmat.mul n X Y j i=cmat.id j i := by intro j hj; exact span j hj i hi
+  rw [cmat.mul_congr_right d U _ _ a i r,cmat.mul_congr_right d V _ _ a i r,cmat.mul_id_right d U a i hi,cmat.mul_id_right d V a i hi] at h
+  exact h

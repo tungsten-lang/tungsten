@@ -1,0 +1,52 @@
+-- A zero minor annuls the first d dual coordinates. For each
+-- remaining coordinate a common flag vector propagates the zero.
+import modular.flag_pairing
+
++ cuwa.flag_span.radical (n b k d : ℕ) (len : n=b+(2*k+1)) (early : d≤k)
+    (H : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (y : ℕ → ℂ) (supp : cuwa.flag_span n b d y) :
+    ∀ i, b≤i → i≤b+k → cmat.apply n H y i=complex.zero
+  intro i lo up
+  apply (cuwa.paired_flag.read n b k len H pair i lo up y).mpr
+  apply supp _ (by omega)
+  intro h; have l := h.2; omega
+
++ cuwa.common_flag.propagate (n b k d : ℕ) (len : n=b+(2*k+1))
+    (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (u : cmat.is_unitary n H A)
+    (y : ℕ → ℂ) (supp : cuwa.flag_span n b d y)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (t : ℕ) (lo : b+d≤t) (up : t≤b+k) (common : cuwa.common_flag n b A z t)
+    (earlier : ∀ l, b≤l → l<t → cmat.apply n H (cmat.apply n A y) l=complex.zero) :
+    cmat.apply n H (cmat.apply n A y) t=complex.zero
+  obtain ⟨v,one,small,lead⟩ := common
+  have zero := cuwa.flag_span.radical n b k d len (by omega) H pair y supp
+  have ortho : cmat.pairing n H v y=complex.zero
+    apply cuwa.flag_span.pairing n b (k+1) H v y
+    · intro i hi out; apply small i hi
+      intro h; apply out; exact ⟨h.1,by omega⟩
+    intro i l r; exact zero i l (by omega)
+  rw [←unitary.preserves_pairing n H A v y u] at ortho
+  exact cuwa.flag_column.detect n b (cmat.apply n A v) (cmat.apply n H (cmat.apply n A y)) t (by omega) z unit lead earlier ortho
+
++ cuwa.frame_product.orthogonal (n b k d : ℕ) (len : n=b+(2*k+1)) (dim : d≤k+1)
+    (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (u : cmat.is_unitary n H A)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (common : ∀ j, b+d≤j → j≤b+k → cuwa.common_flag n b A z j)
+    (zero : cmat.det d (cuwa.frame_product n b H A)=complex.zero) :
+    ∃ y, cuwa.flag_span n b d y ∧ (∃ i<n, y i≠complex.zero) ∧
+      ∀ i, b+k≤i → i<n → cmat.apply n A y i=complex.zero
+  obtain ⟨y,supp,nz,ker⟩ := cuwa.frame_product.kernel n b d (by omega) H A zero
+  have all : ∀ m : ℕ, ∀ i, b≤i → i≤b+k → i<m → cmat.apply n H (cmat.apply n A y) i=complex.zero
+    intro m; induction m with i lo up im t ih i lo up im
+    · omega
+    rw [succ_eq_add_one.nat] at im
+    by_cases lt : i<b+d
+    · exact ker i lo lt
+    apply cuwa.common_flag.propagate n b k d len H A pair u y supp z unit i (by omega) up (common i (by omega) up)
+    intro l bl li; exact ih l bl (by omega) (by omega)
+  refine ⟨y,supp,nz,?_⟩
+  intro i lo hi
+  have s : b≤2*(b+k)-i := by omega
+  have t : 2*(b+k)-i≤b+k := by omega
+  have h := (cuwa.paired_flag.read n b k len H pair _ s t (cmat.apply n A y)).mp (all n _ s t (by omega))
+  have e : 2*(b+k)-(2*(b+k)-i)=i := by omega
+  rw [e] at h; exact h

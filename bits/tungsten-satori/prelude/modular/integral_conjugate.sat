@@ -1,0 +1,33 @@
+-- A relative matrix of two points in the same residue class remains
+-- integral after a change of frame with bounded denominators.
+import modular.rational_level_denominator
+import algebra.valuation_row_basis
+
++ cmat.is_val_int.relative (p n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (a : ℂ) (A B T X : Mat n n)
+    (h : cmat.is_val_int w n T) (inv : cmat.eq_on n (cmat.mul n T A) cmat.id)
+    (rel : cmat.eq_on n X (cmat.mul n T B))
+    (near : cmat.is_val_int w n (cmat.scalar_multiple a (fun i j => complex.sub (B i j) (A i j)))) :
+    cmat.is_val_int w n (cmat.scalar_multiple a (fun i j => complex.sub (X i j) (cmat.id i j)))
+  have v := cmat.is_val_int_mul w (cpadic_place.ultrametric p w pw) n T _ h near
+  intro i hi j hj; have e := v i hi j hj
+  rw [cmat.mul_scalar_multiple,cmat.mul_difference,inv i hi j hj,←rel i hi j hj] at e
+  exact e
+
++ cuwa.position.integral (p n L R : ℕ) (pos : 1≤L*R) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (A B X : Mat n n) (inv : cmat.eq_on n (cmat.mul n A B) cmat.id)
+    (l : cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den L) A))
+    (r : cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den R) B))
+    (near : cmat.is_val_int w n (cmat.scalar_multiple (complex.inv (ccm_box.den (L*R))) (fun i j => complex.sub (X i j) (cmat.id i j)))) :
+    cmat.is_val_int w n (cuwa.position n A B X)
+  have v := fher.cleared.position p n L R w pw A B _ l r near
+  intro i hi j hj
+  have e : w (complex.mul (ccm_box.den (L*R)) (cuwa.position n A B (cmat.scalar_multiple (complex.inv (ccm_box.den (L*R))) (fun i j => complex.sub (X i j) (cmat.id i j))) i j))≤1 := v i hi j hj
+  have m : ∀ a M, cmat.mul n (cmat.scalar_multiple a M) B=cmat.scalar_multiple a (cmat.mul n M B)
+    intro a M; funext u; funext t; rw [cmat.scalar_multiple_mul]; trivial
+  unfold cuwa.position at e
+  rw [cmat.mul_assoc,m,cmat.mul_scalar_multiple,←complex.mul_assoc,complex.mul_inv_cancel _ (ccm_box.den_ne_zero _ pos),complex.one_mul,fher.increment n A X B inv i j hi hj] at e
+  have id := (cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) n).1 i hi j hj
+  have u := le_trans.real _ _ _ (cpadic_place.add_le_max p w pw (complex.sub (cmat.mul n A (cmat.mul n X B) i j) (cmat.id i j)) (cmat.id i j)) (max_le.real _ _ _ e id)
+  have add : ∀ x y, complex.add (complex.sub x y) y=x := by intro x y; ring
+  unfold cuwa.position; rw [cmat.mul_assoc]; rw [add] at u; exact u

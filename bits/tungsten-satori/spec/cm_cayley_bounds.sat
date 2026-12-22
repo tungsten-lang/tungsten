@@ -1,0 +1,9 @@
+import modular.cm_cayley_bounds
+
+#axioms cscb.small.fixed
+#axioms cscb.small.add_sub
+#axioms cscb.small.id
+#axioms cscb.small.inverse
+#axioms cscb.small.cayley
+#axioms cscb.small.decode
+#axioms cuwa.cm_matrix_reduction

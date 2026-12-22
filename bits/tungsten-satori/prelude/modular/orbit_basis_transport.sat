@@ -1,0 +1,91 @@
+-- Change the metric of a cyclic representation without changing
+-- the subspace of functions or the relations among the columns.
+import modular.tight_orbit_action
+
+-> galg.change_rep (b : ℕ) (W : ℕ → ℕ → ℂ) (τ : ℕ → ℕ → ℕ → ℂ) (s : ℕ) : ℕ → ℕ → ℂ :=
+  cmat.in_basis b W (τ s)
+
++ galg.change_rep.is_rep (N e : ℕ) (m : ℕ → ℕ → ℕ) (b : ℕ)
+    (τ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_rep N e m b τ)
+    (W : ℕ → ℕ → ℂ) (nz : cmat.det b W≠complex.zero) :
+    galg.is_rep N e m b (galg.change_rep b W τ)
+  constructor
+  · intro i hi j hj; exact cmat.in_basis.one b W (τ e) nz (fun a ha c hc => rep.map_one a ha c hc) i hi j hj
+  intro s hs t ht i hi j hj
+  exact cmat.in_basis.product b W (τ s) (τ t) (τ (m s t)) nz (fun a ha c hc => rep.map_mul s hs t ht a ha c hc) i hi j hj
+
++ galg.change_rep.translate (b : ℕ) (W : ℕ → ℕ → ℂ) (nz : cmat.det b W≠complex.zero)
+    (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ) (s : ℕ) (i : ℕ) (hi : i<b) (x : ℕ) :
+    galg.orbit_matrix b (galg.change_rep b W τ) (cmat.mul b W P) s i x=
+      cmat.mul b W (galg.orbit_matrix b τ P s) i x
+  have row : ∀ j<b, cmat.mul b (galg.change_rep b W τ s) W i j=cmat.mul b W (τ s) i j
+    intro j hj; unfold galg.change_rep cmat.in_basis
+    rw [cmat.mul_assoc,cmat.mul_congr_right b (cmat.mul b W (τ s)) (cmat.mul b (cmat.inv b W) W) cmat.id i j (fun k hk => cmat.inv_mul_eq_id b W nz k hk j hj),cmat.mul_id_right b _ i j hj]
+  rw [galg.orbit_matrix.mul,galg.orbit_matrix.mul,←cmat.mul_rect_assoc b b]
+  rw [cmat.mul_congr_left b _ _ P i x row,cmat.mul_rect_assoc b b]
+
++ galg.change_rep.intertwine (n b : ℕ) (W : ℕ → ℕ → ℂ) (nz : cmat.det b W≠complex.zero)
+    (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ) (s : ℕ) (A : ℕ → ℕ → ℂ)
+    (h : ∀ i<b, ∀ x<n, cmat.mul b (τ s) P i x=cmat.mul n P A i x) :
+    ∀ i<b, ∀ x<n, cmat.mul b (galg.change_rep b W τ s) (cmat.mul b W P) i x=cmat.mul n (cmat.mul b W P) A i x
+  intro i hi x hx
+  have eq := galg.change_rep.translate b W nz τ P s i hi x
+  rw [galg.orbit_matrix.mul,galg.orbit_matrix.mul] at eq
+  rw [eq,cmat.mul_rect_assoc b n]; apply cmat.mul_congr_right; intro j hj; exact h j hj x hx
+
++ galg.change_rep.frame (n b : ℕ) (W : ℕ → ℕ → ℂ) (nz : cmat.det b W≠complex.zero)
+    (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ) (i : ℕ) (hi : i<b) (j : ℕ) :
+    galg.orbit_frame n b (galg.change_rep b W τ) (cmat.mul b W P) i j=
+      cmat.mul b W (galg.orbit_frame n b τ P) i j
+  unfold galg.orbit_frame cmat.mul
+  exact galg.change_rep.translate b W nz τ P (j/n) i hi (j%n)
+
++ galg.change_rep.span (N n b : ℕ) (W : ℕ → ℕ → ℂ) (nz : cmat.det b W≠complex.zero)
+    (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ) (full : galg.orbit_spans N n b τ P) :
+    galg.orbit_spans N n b (galg.change_rep b W τ) (cmat.mul b W P)
+  obtain ⟨Y,right⟩ := full
+  set X := galg.orbit_frame n b τ P with hx
+  set Z := galg.orbit_frame n b (galg.change_rep b W τ) (cmat.mul b W P) with hz
+  have a : ∀ i<b, ∀ j<b, cmat.mul (N*n) Z Y i j=W i j
+    intro i hi j hj
+    have eq : ∀ t<N*n, Z i t=cmat.mul b W X i t
+      intro t ht; rw [hz,hx]; exact galg.change_rep.frame n b W nz τ P i hi t
+    rw [cmat.mul_congr_left (N*n) _ _ Y i j eq,cmat.mul_rect_assoc]
+    rw [cmat.mul_congr_right b W (cmat.mul (N*n) X Y) cmat.id i j (fun k hk => right k hk j hj),cmat.mul_id_right b W i j hj]
+  use cmat.mul b Y (cmat.inv b W)
+  intro i hi j hj; rw [←hz,←cmat.mul_rect_assoc (N*n) b]
+  rw [cmat.mul_congr_left b _ _ (cmat.inv b W) i j (a i hi),cmat.mul_inv_eq_id b W nz i hi j hj]
+
++ galg.change_rep.tight (N n b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ)
+    (full : galg.orbit_spans N n b τ P) (c : ℝ) (pos : 0<c) :
+    ∃ W : ℕ → ℕ → ℂ, cmat.det b W≠complex.zero ∧
+      galg.tight_orbit N n b (galg.change_rep b W τ) (cmat.mul b W P) c
+  obtain ⟨Y,right⟩ := full
+  obtain ⟨W,nz,tight⟩ := cmat.tight_basis (N*n) b _ Y right c pos
+  refine ⟨W,nz,?_⟩
+  intro i hi j hj
+  rw [←tight i hi j hj]
+  unfold cmat.mul; apply csum.congr; intro t ht; unfold cmat.adj
+  have l := galg.change_rep.frame n b W nz τ P i hi t
+  have r := galg.change_rep.frame n b W nz τ P j hj t
+  unfold cmat.mul at l r; rw [l,r]; unfold cmat.mul; trivial
+
++ galg.orbit_spans.normalize (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ) (rep : galg.is_rep N e m b τ)
+    (full : galg.orbit_spans N n b τ P) (cols : 0<n) (live : 0<b) :
+    ∃ W : ℕ → ℕ → ℂ, cmat.det b W≠complex.zero ∧
+      let ρ := galg.change_rep b W τ in let Q := cmat.mul b W P in
+      galg.is_unitary_rep N e m b ρ ∧ galg.orbit_spans N n b ρ Q ∧
+      galg.tight_orbit N n b ρ Q ((N:ℝ)*(n:ℝ)/(b:ℝ)) ∧
+      (b:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (galg.orbit_coeff b ρ Q s))=(N:ℝ)*(n:ℝ)^2
+  have positive : ∀ t : ℕ, 0<t → 0<(t:ℝ)
+    intro t ht; have a := (cast_lt.real _ _).mpr ht; rw [cast_zero.real] at a; exact a
+  have hb := positive b live
+  have pos := div_pos.real _ _ (mul_pos.real _ _ (positive N (FinGroup.pos _ _ _ _ G)) (positive n cols)) hb
+  have eq : (b:ℝ)*((N:ℝ)*(n:ℝ)/(b:ℝ))=(N:ℝ)*(n:ℝ)
+    have nz : (b:ℝ)≠0 := by linarith
+    field_simp [nz]
+  obtain ⟨W,nz,tight⟩ := galg.change_rep.tight N n b τ P full _ pos
+  have r := galg.change_rep.is_rep N e m b τ rep W nz
+  have unit := galg.tight_orbit.unitary N e m v G n b _ _ r _ pos tight
+  exact ⟨W,nz,unit,galg.change_rep.span N n b W nz τ P full,tight,galg.tight_orbit.total N e m v G n b _ _ unit _ tight eq⟩

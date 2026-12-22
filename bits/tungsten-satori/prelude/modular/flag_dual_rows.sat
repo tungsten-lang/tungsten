@@ -1,0 +1,98 @@
+-- In the Hermitian pairing, columns with a common scalar on their
+-- leading coefficients determine the dual rows, one at a time.
+import modular.scalar_flag
+
++ cuwa.flag_column.pair (n b : ℕ) (H A : ℕ → ℕ → ℂ) (u : cmat.is_unitary n H A)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (j i : ℕ) (hj : j<n) (hi : i<n) (col : cuwa.flag_column n b A z j)
+    (earlier : ∀ l, b≤l → l<j → cmat.mul n H A l i=complex.zero) :
+    cmat.mul n H A j i=complex.mul z (H j i)
+  have eq : cmat.mul n (cmat.adj A) (cmat.mul n H A) j i=
+      complex.mul (complex.conj z) (cmat.mul n cmat.id (cmat.mul n H A) j i)
+    unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro l hl
+    by_cases same : l=j
+    · rw [same]; unfold cmat.adj
+      have d : cmat.id j j=complex.one := by unfold cmat.id; rfl
+      rw [col j hj (by omega),d,complex.mul_one,complex.one_mul]
+    have ne : j≠l := by omega
+    have off : cmat.id j l=complex.zero := by unfold cmat.id; rw [if_neg ne]
+    rw [off,complex.zero_mul,complex.mul_zero]
+    by_cases early : b≤l ∧ l<j
+    · have h := earlier l early.1 early.2
+      unfold cmat.mul at h; rw [h,complex.mul_zero]
+    unfold cmat.adj; rw [col l hl early]
+    have v : cmat.id l j=complex.zero := by unfold cmat.id; rw [if_neg same]
+    have cz : complex.conj complex.zero=complex.zero := by ring
+    rw [v,complex.mul_zero,cz,complex.zero_mul]
+  rw [←cmat.mul_assoc,u j hj i hi,cmat.mul_id_left n _ j i hj] at eq
+  rw [eq,←complex.mul_assoc,unit,complex.one_mul]
+
++ cuwa.flag_column.dual (n b k : ℕ) (len : b+k<n) (H A : ℕ → ℕ → ℂ) (u : cmat.is_unitary n H A)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (cols : ∀ j, b≤j → j≤b+k → cuwa.flag_column n b A z j)
+    (i : ℕ) (hi : i<n) :
+    ∀ j, b≤j → j≤b+k → (∀ l, b≤l → l<j → H l i=complex.zero) →
+      cmat.mul n H A j i=complex.mul z (H j i)
+  have step : ∀ m : ℕ, ∀ j, b≤j → j≤b+k → j<m → (∀ l, b≤l → l<j → H l i=complex.zero) →
+      cmat.mul n H A j i=complex.mul z (H j i)
+    intro m; induction m with j lo up jm zero t ih j lo up jm zero
+    · omega
+    rw [succ_eq_add_one.nat] at jm
+    apply cuwa.flag_column.pair n b H A u z unit j i (by omega) hi (cols j lo up)
+    intro l bl lj
+    have vanish : ∀ r, b≤r → r<l → H r i=complex.zero := by intro r br rl; exact zero r br (by omega)
+    rw [ih l bl (by omega) (by omega) vanish,zero l bl lj,complex.mul_zero]
+  intro j lo up zero; exact step (j+1) j lo up (by omega) zero
+
+-- The Gram rows of the flag are nonzero multiples of the opposite
+-- coordinate rows. This includes the anisotropic middle line.
+-> cuwa.paired_flag (n b k : ℕ) (H : ℕ → ℕ → ℂ) : Prop :=
+  ∀ t, b≤t → t≤b+k → ∃ c, c≠complex.zero ∧
+    ∀ j<n, H t j=complex.mul c (cmat.id (2*(b+k)-t) j)
+
++ cuwa.flag_column.opposite (n b k : ℕ) (len : n=b+(2*k+1))
+    (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (u : cmat.is_unitary n H A)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (cols : ∀ j, b≤j → j≤b+k → cuwa.flag_column n b A z j)
+    (i j : ℕ) (hi : i<n) (lo : b+k≤i) (hj : j≤i) :
+    A i j=complex.mul z (cmat.id i j)
+  have a : b≤2*(b+k)-i := by omega
+  have d : 2*(b+k)-i≤b+k := by omega
+  have vanish : ∀ l, b≤l → l<2*(b+k)-i → H l j=complex.zero
+    intro l bl lt
+    obtain ⟨c,nz,row⟩ := pair l bl (by omega)
+    rw [row j (by omega)]; unfold cmat.id; rw [if_neg (by omega),complex.mul_zero]
+  have h := cuwa.flag_column.dual n b k (by omega) H A u z unit cols j (by omega) _ a d vanish
+  obtain ⟨c,nz,row⟩ := pair _ a d
+  have rev : 2*(b+k)-(2*(b+k)-i)=i := by omega
+  simp only [rev] at row
+  have e : cmat.mul n H A (2*(b+k)-i) j=complex.mul c (A i j)
+    rw [←cmat.mul_id_left n A i j hi]
+    unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro l hl
+    rw [row l hl,complex.mul_assoc]
+  rw [e,row j (by omega)] at h
+  have back : A i j=complex.mul (complex.inv c) (complex.mul c (A i j))
+    rw [←complex.mul_assoc,complex.inv_mul_cancel c nz,complex.one_mul]
+  rw [back,h,←complex.mul_assoc,complex.mul_comm (complex.inv c) z,complex.mul_assoc,←complex.mul_assoc (complex.inv c) c,complex.inv_mul_cancel c nz,complex.one_mul]
+
++ cuwa.common_flag.scalar (n b k : ℕ) (len : n=b+(2*k+1))
+    (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (u : cmat.is_unitary n H A)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (common : ∀ j, b≤j → j≤b+k → cuwa.common_flag n b A z j) :
+    cuwa.scalar_string n b k A z
+  have cols := cuwa.common_flag.columns n b k (by omega) A z common
+  intro i hi j hj no
+  have depth : ¬cuwa.string_grade b k i<cuwa.string_grade b k j := by intro h; apply no; left; exact h
+  unfold cuwa.string_grade at depth
+  by_cases small : j<b
+  · have large : ¬i<b := by intro lt; apply no; right; exact ⟨lt,small⟩
+    rw [if_neg large,if_pos small] at depth
+    exact cuwa.flag_column.opposite n b k len H A pair u z unit cols i j hi (by omega) (by omega)
+  rw [if_neg small] at depth
+  by_cases early : j≤b+k
+  · apply cols j (by omega) early i hi
+    intro h; have a : ¬i<b := by omega
+    rw [if_neg a] at depth; omega
+  have large : ¬i<b := by intro h; rw [if_pos h] at depth; omega
+  rw [if_neg large] at depth
+  exact cuwa.flag_column.opposite n b k len H A pair u z unit cols i j hi (by omega) (by omega)

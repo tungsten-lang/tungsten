@@ -1,0 +1,89 @@
+-- Reconstruct any right-covariant row on the induced orbit.
+-- No positivity, quadrature, or condition on the other rows is needed.
+import modular.induced_orbit_dimension
+import modular.orbit_test_operator
+
+-> galg.flat_rows (n : ℕ) (Z : ℕ → ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  Z (j/n) i (j%n)
+
++ galg.supported_action.row_product (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) (h : galg.supported_action N e m v n S W)
+    (off : ∀ a<N, ¬S a → ∀ x<n, ∀ y<n, cmat.adj (W a) y x=complex.zero)
+    (Z : ℕ → ℕ → ℕ → ℂ) (i : ℕ)
+    (law : ∀ a<N, ∀ t<N, S t → ∀ x<n, cmat.mul n (Z a) (W t) i x=Z (m a t) i x)
+    (j : ℕ) (hj : j<N*n) :
+    let H := galg.orbit_table m v n (fun s x y => cmat.adj (W s) y x) in
+    cmat.mul (N*n) (galg.flat_rows n Z) H i j=
+      complex.mul (complex.of_real (galg.support_size N S)) (galg.flat_rows n Z i j)
+  have q := cmat.block_range N n j hj
+  have mass : csum N (fun u => complex.of_real (if S (m (v u) (j/n)) then 1 else 0))=complex.of_real (galg.support_size N S)
+    rw [FinGroup.csum_inv N e m v G (fun u => complex.of_real (if S (m u (j/n)) then 1 else 0))]
+    rw [FinGroup.csum_mul_right N e m v G _ q.1 (fun u => complex.of_real (if S u then 1 else 0))]
+    unfold galg.support_size; rw [csum.of_real_eq]
+  unfold cmat.mul; rw [ctp.csum_flat,←mass,←csum.scale_right]
+  apply csum.congr; intro u hu
+  have ht := G.mul_lt _ (G.inv_lt u hu) _ q.1
+  have step : cmat.mul n (Z u) (W (m (v u) (j/n))) i (j%n)=
+      complex.mul (complex.of_real (if S (m (v u) (j/n)) then 1 else 0)) (galg.flat_rows n Z i j)
+    by_cases mem : S (m (v u) (j/n))
+    · rw [if_pos mem,complex.of_real_one,complex.one_mul,law u hu _ ht mem _ q.2]
+      rw [←G.mul_assoc u hu _ (G.inv_lt u hu) _ q.1,G.mul_inv u hu,G.one_mul _ q.1]
+      unfold galg.flat_rows; trivial
+    · rw [if_neg mem,complex.of_real_zero,complex.mul_zero_l]
+      unfold cmat.mul; apply csum.zero_of_all_zero; intro z hz
+      have zero : W (m (v u) (j/n)) z (j%n)=complex.zero
+        rw [←cmat.adj_adj (W (m (v u) (j/n))) z (j%n)]
+        have c := off _ ht mem z hz _ q.2
+        unfold cmat.adj at c ⊢; rw [c]; ring
+      rw [zero,complex.mul_zero]
+  rw [←step]; unfold cmat.mul; apply csum.congr; intro z hz
+  have p := galg.flat_coord n u z hz
+  unfold galg.flat_rows galg.orbit_table
+  rw [p.1,p.2,←h.inv _ (G.mul_lt _ (G.inv_lt _ q.1) u hu) z hz _ q.2,FinGroup.inv_mul_rev N e m v G _ _ (G.inv_lt _ q.1) hu,FinGroup.inv_inv N e m v G _ q.1]
+
+-> galg.induced_map (N n : ℕ) (S : ℕ → Prop) (d : ℕ)
+    (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (Z : ℕ → ℕ → ℕ → ℂ) (i k : ℕ) : ℂ :=
+  complex.mul (complex.of_real (1/galg.support_size N S))
+    (cmat.mul (N*n) (galg.flat_rows n Z) (cmat.adj (galg.orbit_frame n d ρ Q)) i k)
+
++ galg.induced_map.eval (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) (h : galg.supported_action N e m v n S W)
+    (off : ∀ a<N, ¬S a → ∀ x<n, ∀ y<n, cmat.adj (W a) y x=complex.zero)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ)
+    (rep : galg.is_unitary_rep N e m d ρ)
+    (coeff : ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff d ρ Q s x y=cmat.adj (W s) y x)
+    (Z : ℕ → ℕ → ℕ → ℂ) (i : ℕ)
+    (law : ∀ a<N, ∀ t<N, S t → ∀ x<n, cmat.mul n (Z a) (W t) i x=Z (m a t) i x)
+    (s : ℕ) (hs : s<N) (x : ℕ) (hx : x<n) :
+    cmat.mul d (galg.induced_map N n S d ρ Q Z) (galg.orbit_matrix d ρ Q s) i x=Z s i x
+  set j := s*n+x with hj
+  have bound : j<N*n := by rw [hj]; exact galg.orbit_index N n s x hs hx
+  have a : j/n=s ∧ j%n=x := by rw [hj]; exact galg.flat_coord n s x hx
+  have pos := galg.support_size.pos N S e G.one_lt h.mem
+  have cancel : 1/galg.support_size N S*galg.support_size N S=1
+    have nz : galg.support_size N S≠0 := by linarith
+    field_simp [nz]
+  set X := galg.orbit_frame n d ρ Q with hX
+  have gram : ∀ k<N*n, cmat.mul d (cmat.adj X) X k j=
+      galg.orbit_table m v n (fun t z y => cmat.adj (W t) y z) k j
+    intro k hk
+    have p := cmat.block_range N n k hk
+    have r := galg.orbit_table.gram N e m v G n d ρ Q rep k hk j bound
+    unfold cmat.gram_cols at r
+    rw [hX,←r]; unfold galg.orbit_table; rw [a.1,a.2,coeff _ (G.mul_lt _ (G.inv_lt s hs) _ p.1) x hx _ p.2]
+  have eq : cmat.mul d (cmat.mul (N*n) (galg.flat_rows n Z) (cmat.adj X)) X i j=
+      complex.mul (complex.of_real (galg.support_size N S)) (Z s i x)
+    rw [cmat.mul_rect_assoc]
+    have row := galg.supported_action.row_product N e m v G n S W h off Z i law j bound
+    have val : galg.flat_rows n Z i j=Z s i x := by unfold galg.flat_rows; rw [a.1,a.2]
+    rw [val] at row; rw [←row]
+    apply cmat.mul_congr_right; exact gram
+  have col : ∀ k, X k j=galg.orbit_matrix d ρ Q s k x
+    intro k; rw [hX]; unfold galg.orbit_frame; rw [a.1,a.2]
+  have mul : cmat.mul d (galg.induced_map N n S d ρ Q Z) (galg.orbit_matrix d ρ Q s) i x=
+      complex.mul (complex.of_real (1/galg.support_size N S))
+        (cmat.mul d (cmat.mul (N*n) (galg.flat_rows n Z) (cmat.adj X)) X i j)
+    unfold cmat.mul; rw [←csum.scale_left]
+    apply csum.congr; intro k hk
+    rw [col k,hX]; unfold galg.induced_map cmat.mul; rw [complex.mul_assoc]
+  rw [mul,eq,←complex.mul_assoc,←complex.of_real_mul,cancel,complex.of_real_one,complex.one_mul]

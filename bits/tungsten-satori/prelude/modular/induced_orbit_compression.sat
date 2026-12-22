@@ -1,0 +1,72 @@
+-- Global error splits into lost dimension and the deviation of the
+-- quotient frame from a coisometry. This is an equality, with no size premise.
+import modular.orbit_quotient_energy
+
+-> cmat.identity_error (b : ℕ) (A : ℕ → ℕ → ℂ) : ℝ :=
+  cmat.hs_norm_sq b b (fun i j => complex.sub (A i j) (cmat.id j i))
+
++ galg.orbit_quotient.defect (N n e d b : ℕ) (S : ℕ → Prop) (W F : ℕ → ℕ → ℕ → ℂ)
+    (A : ℕ → ℕ → ℂ)
+    (dim : (d:ℝ)*galg.support_size N S=(N:ℝ)*(n:ℝ))
+    (tr : (N:ℝ)*cmat.real_trace n (F e)=galg.support_size N S*cmat.real_trace b A)
+    (en : (N:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (F s))=(galg.support_size N S)^2*cmat.hs_norm_sq b b A)
+    (err : ∀ s<N, cmat.hs_norm_sq n n (galg.table_error W F s)=cmat.hs_norm_sq n n (F s)-
+      (2*cmat.real_trace n (F e)-(n:ℝ))*(if S s then 1 else 0)) :
+    (N:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (galg.table_error W F s))=
+      (galg.support_size N S)^2*((d:ℝ)-(b:ℝ)+cmat.identity_error b A)
+  have delta : cmat.identity_error b A=cmat.hs_norm_sq b b A-(2*cmat.real_trace b A-(b:ℝ))
+    unfold cmat.identity_error; apply cmat.hs_norm_sq.subtract_id; intro i hi j hj; trivial
+  rw [sum_below.congr _ _ N err,sum_sub.real,sum_const_mul.real,mul_sub.real,en,delta]
+  have eq : (N:ℝ)*((2*cmat.real_trace n (F e)-(n:ℝ))*(∑ s<N, if S s then (1:ℝ) else 0))=
+      (2*((N:ℝ)*cmat.real_trace n (F e))-(N:ℝ)*(n:ℝ))*galg.support_size N S
+    unfold galg.support_size; ring
+  rw [eq,tr,←dim]; ring
+
++ cmat.dimension_of_right_inverse (b d : ℕ) (U Y : ℕ → ℕ → ℂ)
+    (right : cmat.eq_on b (cmat.mul d U Y) cmat.id) : b≤d
+  have sq : ∀ i<d, ∀ j<d, cmat.mul d (cmat.mul b Y U) (cmat.mul b Y U) i j=cmat.mul b Y U i j
+    intro i hi j hj
+    rw [cmat.mul_rect_assoc b d]
+    apply cmat.mul_congr_right; intro k hk
+    rw [←cmat.mul_rect_assoc d b,cmat.mul_congr_left b _ _ U k j (right k hk),cmat.mul_id_left b U k j hk]
+  obtain ⟨r,small,tr⟩ := cmat.idempotent_trace_eq_nat d _ sq
+  have eq : cmat.trace b (cmat.mul d U Y)=complex.of_real (b:ℝ)
+    have diag : ∀ i<b, cmat.mul d U Y i i=complex.one
+      intro i hi; rw [right i hi i hi]; unfold cmat.id; ring
+    unfold cmat.trace; rw [csum.congr _ _ _ diag,csum.const]; unfold complex.smul complex.one complex.of_real; ring
+  rw [cmat.trace_cycle,tr] at eq
+  have a := (cast_inj.real r b).mp (complex.of_real_inj _ _ eq); omega
+
+-> galg.orbit_compression (N e : ℕ) (m : ℕ → ℕ → ℕ) (n : ℕ) (S : ℕ → Prop) (W F : ℕ → ℕ → ℕ → ℂ)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ)
+    (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P U : ℕ → ℕ → ℂ) : Prop :=
+  b≤d ∧ galg.is_unitary_rep N e m b τ ∧ galg.orbit_spans N n b τ P ∧
+  (∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff b τ P s x y=F s x y) ∧
+  (∀ t<N, S t → ∀ i<b, ∀ x<n, cmat.mul b (τ t) P i x=cmat.mul n P (W t) i x) ∧
+  galg.orbit_quotient N n d b ρ τ Q P U ∧
+  let A := cmat.mul d U (cmat.adj U) in
+  (N:ℝ)*cmat.real_trace n (F e)=galg.support_size N S*cmat.real_trace b A ∧
+  (N:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (F s))=(galg.support_size N S)^2*cmat.hs_norm_sq b b A ∧
+  (N:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (galg.table_error W F s))=
+    (galg.support_size N S)^2*((d:ℝ)-(b:ℝ)+cmat.identity_error b A)
+
++ galg.orbit_table.compress (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) (h : galg.supported_action N e m v n S W)
+    (off : ∀ a<N, ¬S a → ∀ x<n, ∀ y<n, cmat.adj (W a) y x=complex.zero)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ)
+    (rep : galg.is_unitary_rep N e m d ρ)
+    (span : galg.orbit_spans N n d ρ Q)
+    (coeff : ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff d ρ Q s x y=cmat.adj (W s) y x)
+    (F : ℕ → ℕ → ℕ → ℂ) (pos : cmat.is_psd (N*n) (galg.orbit_table m v n F))
+    (law : ∀ s<N, S s → ∀ x<n, ∀ y<n, F s x y=cmat.apply n (cmat.adj (W s)) (F e x) y) :
+    ∃ (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P U : ℕ → ℕ → ℂ),
+      galg.orbit_compression N e m n S W F d ρ Q b τ P U
+  obtain ⟨b,τ,P,_,target,full,c,inter⟩ := galg.orbit_table.realize_supported N e m v G n S W F h pos law
+  have q := galg.induced_map.quotient N e m v G n S W h off d ρ Q rep span coeff b τ P target.1 full inter
+  set U := galg.induced_map N n S d ρ Q (galg.orbit_matrix b τ P) with hU
+  obtain ⟨Y,right⟩ := q.2.2.1
+  have a := galg.orbit_quotient.moments N e m v G n S W h off d ρ Q rep span coeff b τ P U target q F c
+  have dim := galg.supported_action.dimension N e m v G n S W h off d ρ Q rep span coeff
+  refine ⟨b,τ,P,U,cmat.dimension_of_right_inverse b d U Y right,target,full,c,inter,q,a.1,a.2,?_⟩
+  apply galg.orbit_quotient.defect N n e d b S W F (cmat.mul d U (cmat.adj U)) dim a.1 a.2
+  intro s hs; exact galg.table_error.trace N e m v G n S W F h off law s hs

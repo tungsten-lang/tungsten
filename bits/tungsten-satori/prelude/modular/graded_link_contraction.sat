@@ -1,0 +1,42 @@
+-- Clear rectangular row and column families by arbitrary changes
+-- of basis. A principal middle matrix contributes one power of
+-- the modulus per row of the resulting square matrix.
+import algebra.frame_transport
+import modular.principal_valuation_action
+
+-> cmat.contract (n : ℕ) (X M Y : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul n X (cmat.mul n M Y)
+
++ cmat.contract.change (n k : ℕ) (X M Y L R : ℕ → ℕ → ℂ) :
+    cmat.mul k (cmat.mul k L (cmat.contract n X M Y)) R=
+      cmat.contract n (cmat.mul k L X) M (cmat.mul k Y R)
+  have assoc : ∀ a b A B C, cmat.mul b (cmat.mul a A B) C=cmat.mul a A (cmat.mul b B C)
+    intro a b A B C; funext i; funext j; exact cmat.mul_rect_assoc a b A B C i j
+  unfold cmat.contract
+  rw [assoc k k,assoc n k,assoc n k,assoc k n]
+
++ cmat.contract.bound (n k : ℕ) (w : ℂ → ℝ) (hw : is_ultrametric_norm w)
+    (X M Y : ℕ → ℕ → ℂ) (b : ℝ) (nn : 0≤b)
+    (l : ∀ i<k, ∀ j<n, w (X i j)≤1) (m : ∀ i<n, ∀ j<n, w (M i j)≤b)
+    (r : ∀ i<n, ∀ j<k, w (Y i j)≤1) :
+    ∀ i<k, ∀ j<k, w (cmat.contract n X M Y i j)≤b
+  intro i hi j hj
+  have u : ∀ t<n, w (cmat.mul n M Y t j)≤b
+    intro t ht
+    have h := is_ultrametric_norm.matrix_product_le w hw n M Y t j b 1 nn (by linarith) (m t ht) (by intro a ha; exact r a ha j hj)
+    rw [mul_one.real] at h; exact h
+  have h := is_ultrametric_norm.matrix_product_le w hw n X (cmat.mul n M Y) i j 1 b (by linarith) nn (l i hi) u
+  rw [one_mul.real] at h; exact h
+
++ cmat.contract.det (n k : ℕ) (w : ℂ → ℝ) (hw : is_ultrametric_norm w)
+    (X M Y L R D : ℕ → ℕ → ℂ) (b : ℝ) (nn : 0≤b)
+    (l : ∀ i<k, ∀ j<n, w (cmat.mul k L X i j)≤1) (m : ∀ i<n, ∀ j<n, w (M i j)≤b)
+    (r : ∀ i<n, ∀ j<k, w (cmat.mul k Y R i j)≤1)
+    (e : cmat.eq_on k D (cmat.contract n X M Y)) :
+    w (complex.mul (complex.mul (cmat.det k L) (cmat.det k R)) (cmat.det k D))≤b^k
+  have h := cmat.contract.bound n k w hw _ M _ b nn l m r
+  have p := is_ultrametric_norm.det_le w hw k _ b nn h
+  unfold cmat.eq_on at e
+  rw [←cmat.contract.change,cmat.det_mul,cmat.det_mul,←cmat.det_congr k D (cmat.contract n X M Y) e] at p
+  have change : ∀ a b c, complex.mul (complex.mul a b) c=complex.mul (complex.mul a c) b := by intro a b c; ring
+  rw [change]; exact p

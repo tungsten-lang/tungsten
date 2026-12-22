@@ -1,0 +1,32 @@
+-- Choose a maximal minor of largest value at a place. The
+-- representative still belongs to the field of the entries.
+import algebra.auerbach_ostrowski
+import algebra.matrix_character_elimination
+
+-> cmat.maximal_rows (n d : ℕ) (A : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (s : ℕ → ℕ) : Prop :=
+  (∀ i<d, s i<n) ∧ ∀ t, (∀ i<d, t i<n) →
+    w (cmat.det d (fun i j => A (t i) j))≤w (cmat.det d (fun i j => A (s i) j))
+
+-> cmat.max_minor (n d : ℕ) (A : ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℂ :=
+  cmat.det d (fun i j => A (choice (cmat.maximal_rows n d A w) i) j)
+
++ cmat.max_minor.spec (n d : ℕ) (pos : 1≤n) (A : ℕ → ℕ → ℂ) (w : ℂ → ℝ) :
+    cmat.maximal_rows n d A w (choice (cmat.maximal_rows n d A w))
+  apply choice.spec
+  unfold cmat.maximal_rows
+  apply fin_tuple_argmax n d pos (fun t => w (cmat.det d (fun i j => A (t i) j)))
+  intro s t st
+  rw [cmat.det_congr d (fun i j => A (s i) j) (fun i j => A (t i) j) (by intro i hi j hj; rw [st i hi])]
+
++ cmat.max_minor.mem (E : ℂ → Prop) (f : csubfield E) (n d : ℕ) (pos : 1≤n)
+    (A : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (a : ∀ i<n, ∀ j<d, E (A i j)) :
+    E (cmat.max_minor n d A w)
+  unfold cmat.max_minor
+  apply cmat.gl_over.det_mem E f d
+  intro i hi j hj; exact a _ ((cmat.max_minor.spec n d pos A w).1 i hi) j hj
+
++ cmat.max_minor.columns (n d : ℕ) (pos : 1≤n) (A : ℕ → ℕ → ℂ) (w : ℂ → ℝ)
+    (s : ℕ → ℕ) (hs : ∀ i<d, s i<n) :
+    w (cmat.det d (fun i j => A i (s j)))≤w (cmat.max_minor n d (cmat.transpose A) w)
+  rw [←cmat.det_transpose d (fun i j => A i (s j))]
+  exact (cmat.max_minor.spec n d pos (cmat.transpose A) w).2 s hs

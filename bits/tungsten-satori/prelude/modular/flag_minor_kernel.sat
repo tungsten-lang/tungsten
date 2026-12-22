@@ -1,0 +1,45 @@
+-- Restrict H A to two copies of the same initial frame. Shifting
+-- a vector out of this minor preserves the kernel equations.
+import algebra.trace_charpoly
+import algebra.valuation_subring
+import algebra.dyad_spread
+
+-> cuwa.frame_product (n b : ℕ) (H A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  cmat.mul n H A (b+i) (b+j)
+
+-> cuwa.flag_span (n b d : ℕ) (x : ℕ → ℂ) : Prop :=
+  ∀ i<n, ¬(b≤i ∧ i<b+d) → x i=complex.zero
+
+-> cuwa.flag_embedding (b d : ℕ) (v : ℕ → ℂ) (i : ℕ) : ℂ :=
+  if b≤i ∧ i<b+d then v (i-b) else complex.zero
+
++ cuwa.flag_embedding.apply (n b d : ℕ) (len : b+d≤n) (M : ℕ → ℕ → ℂ) (v : ℕ → ℂ) (r : ℕ) :
+    cmat.apply n M (cuwa.flag_embedding b d v) r=csum d (fun j => complex.mul (M r (b+j)) (v j))
+  set f := fun i => complex.mul (M r i) (cuwa.flag_embedding b d v i) with hf
+  have cut : cmat.apply n M (cuwa.flag_embedding b d v) r=csum (b+d) f
+    rw [←csum.truncate (b+d) n len f]; unfold cmat.apply; apply csum.congr; intro i hi
+    by_cases a : i<b+d
+    · rw [if_pos a,hf]
+    rw [if_neg a]; unfold cuwa.flag_embedding; rw [if_neg (by omega),complex.mul_zero]
+  have early : csum b f=complex.zero
+    apply csum.zero_of_all_zero; intro i hi
+    rw [hf]; unfold cuwa.flag_embedding; rw [if_neg (by omega),complex.mul_zero]
+  rw [cut,csum.split_add,early,complex.zero_add]
+  apply csum.congr; intro i hi
+  have e : b+i-b=i := by omega
+  rw [hf]; unfold cuwa.flag_embedding; rw [if_pos (by omega),e]
+
++ cuwa.frame_product.kernel (n b d : ℕ) (len : b+d≤n) (H A : ℕ → ℕ → ℂ)
+    (zero : cmat.det d (cuwa.frame_product n b H A)=complex.zero) :
+    ∃ y, cuwa.flag_span n b d y ∧ (∃ i<n, y i≠complex.zero) ∧
+      ∀ i, b≤i → i<b+d → cmat.apply n H (cmat.apply n A y) i=complex.zero
+  obtain ⟨v,⟨j,hj,nz⟩,ker⟩ := cmat.exists_nonzero_ker_of_det_zero d _ zero
+  refine ⟨cuwa.flag_embedding b d v,?_,⟨b+j,by omega,?_⟩,?_⟩
+  · intro i hi no; unfold cuwa.flag_embedding; rw [if_neg no]
+  · have e : b+j-b=j := by omega
+    unfold cuwa.flag_embedding; rw [if_pos (by omega),e]; exact nz
+  intro i lo hi
+  rw [←cmat.apply_mul_rect,cuwa.flag_embedding.apply n b d len]
+  have h := ker (i-b) (by omega)
+  have e : b+(i-b)=i := by omega
+  unfold cuwa.frame_product at h; simp only [e] at h; exact h

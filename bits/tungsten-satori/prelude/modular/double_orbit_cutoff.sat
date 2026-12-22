@@ -1,0 +1,63 @@
+-- The original weight has unit mass on the full pair orbit.
+-- Only one pair of class selectors contributes at each free point.
+import modular.orbit_kernel_covariance
+
++ amp.weight.sum (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (m x j : ℕ) (pick : ℕ → (β → Prop) → β)
+    (cl : ∀ S, (∃ z, S z) → S (pick (x/m) S)) (cr : ∀ S, (∃ z, S z) → S (pick j S))
+    (C : ℕ → β → Prop) (lc : C (x/m)=amp.cell L one pull (pick (x/m))) (rc : C j=amp.cell R one pull (pick j))
+    (q : α) (dq : D q) (y : β) (free : ∀ a b, D a → D b → pull a y=pull b y → a=b) :
+    cfam_sum (fun w => L (fst w) ∧ R (snd w)) (fun w => amp.weight m x pull C (j,amp.shift_term mul inv q w) (pull (fst w) y)) complex.one
+  have al : ∀ a b, L a → L b → ∀ t, pull (mul a b) t=pull b (pull a t)
+    intro a b ha hb; exact act a b (l.le _ ha) (l.le _ hb)
+  have ar : ∀ a b, R a → R b → ∀ t, pull (mul a b) t=pull b (pull a t)
+    intro a b ha hb; exact act a b (r.le _ ha) (r.le _ hb)
+  have fl : ∀ a b, L a → L b → pull a y=pull b y → a=b
+    intro a b ha hb; exact free a b (l.le a ha) (l.le b hb)
+  have fr : ∀ a b, R a → R b → pull a (pull q y)=pull b (pull q y) → a=b
+    intro a b ha hb; exact amp.free.translate D one mul inv g pull act q dq y free a b (r.le a ha) (r.le b hb)
+  have left := amp.cell.sum L one mul inv (cspa.sub.group _ _ _ _ _ g l) pull al (pick (x/m)) cl y fl
+  have right := amp.cell.sum R one mul inv (cspa.sub.group _ _ _ _ _ g r) pull ar (pick j) cr (pull q y) fr
+  rw [←lc] at left; rw [←rc] at right
+  obtain ⟨A,a⟩ := cfam_sum.exists_abs _ _ _ left
+  obtain ⟨B,b⟩ := cfam_sum.exists_abs _ _ _ right
+  have inj : ∀ u v t s : α, L u → L v → R t → R s → (u,t)=(v,s) → u=v ∧ t=s
+    intro u v t s lu lv rt rs eq
+    have i : fst (u,t)=fst (v,s) := by rw [eq]
+    have k : snd (u,t)=snd (v,s) := by rw [eq]
+    exact ⟨i,k⟩
+  have cover : ∀ w : α × α, (L (fst w) ∧ R (snd w)) ↔ ∃ c d, L c ∧ R d ∧ w=(c,d)
+    intro w; constructor
+    · intro h; exact ⟨fst w,snd w,h.1,h.2,by cases w with c d; rfl⟩
+    intro h; obtain ⟨c,d,hc,hd,e⟩ := h; rw [e]; exact ⟨hc,hd⟩
+  set W := fun w => amp.weight m x pull C (j,amp.shift_term mul inv q w) (pull (fst w) y) with hW
+  have eq : ∀ u v, L u → R v → W (u,v)=complex.mul (amp.indicator (C (x/m)) (pull u y)) (amp.indicator (C j) (pull v (pull q y)))
+    intro u v hu hv
+    have e := amp.shift_term.pull D one mul inv g pull act q dq (u,v) (l.le u hu) (r.le v hv) y
+    rw [hW]; unfold amp.weight
+    have s : ∀ t : α, snd (j,t)=t := by intro t; rfl
+    rw [s,e]; trivial
+  have p := cfam_sum.prod L R (fun w => L (fst w) ∧ R (snd w)) (fun u v => (u,v)) _ _ W inj cover eq A B _ _ a b left right
+  rw [complex.one_mul] at p; exact p
++ amp.replacement.sum (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (p q a b : α) (dp : D p) (dq : D q) (ha : L a) (hb : R b) (rel : mul a p=mul q b)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (B : β → ℂ) (mass : ∀ y, (∀ x z, D x → D z → pull x y=pull z y → x=z) →
+      cfam_sum (amp.common L R mul p) (fun x => B (pull x y)) complex.one)
+    (y : β) (free : ∀ a b, D a → D b → pull a y=pull b y → a=b) :
+    cfam_sum (fun w => L (fst w) ∧ R (snd w)) (fun w => if amp.shift_term mul inv q w=p then B (pull (fst w) y) else complex.zero) complex.one
+  have t := amp.matches.sum D L R one mul inv g l r p q a b dp dq ha hb rel pull act B mass y free
+  set W := fun w => if amp.shift_term mul inv q w=p then B (pull (fst w) y) else complex.zero with hW
+  have off : ∀ w, (L (fst w) ∧ R (snd w)) → ¬(amp.shift_term mul inv q w=p) → W w=complex.zero
+    intro w hw ne; rw [hW,if_neg ne]
+  apply (cfam_sum.restrict_zero_terms (fun w => L (fst w) ∧ R (snd w)) (fun w => amp.shift_term mul inv q w=p) W complex.one off).mpr
+  have eq : ∀ w, amp.matches L R mul p q w ↔ (L (fst w) ∧ R (snd w)) ∧ amp.shift_term mul inv q w=p
+    intro w; constructor
+    · intro h; exact ⟨h.1,(amp.shift_term.iff D one mul inv g p q dp dq w (l.le _ h.1.1) (r.le _ h.1.2)).mpr h.2⟩
+    intro h; exact ⟨h.1,(amp.shift_term.iff D one mul inv g p q dp dq w (l.le _ h.1.1) (r.le _ h.1.2)).mp h.2⟩
+  have val : ∀ w, amp.matches L R mul p q w → B (pull (fst w) y)=W w
+    intro w hw; rw [hW,if_pos ((eq w).mp hw).2]
+  exact cfam_sum.congr _ _ _ W _ eq val t

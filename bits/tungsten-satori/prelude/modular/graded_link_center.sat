@@ -1,0 +1,47 @@
+-- A shared last flag vector forces the same central scalar on every
+-- element of the link. This holds even before descending to a field.
+import modular.graded_link_crossing
+
+-> cuwa.marked (b : ℕ) (z : ℂ) (i : ℕ) : ℂ :=
+  if i=b then z else complex.zero
+
++ cuwa.common_flag.marked (n b k : ℕ) (room : b+k<n) (A : ℕ → ℕ → ℂ) (z : ℂ)
+    (top : cuwa.common_flag n b A z (b+k)) :
+    cuwa.link (fun _ => True) n b k A (cuwa.marked b z) (cuwa.marked b complex.one)
+  obtain ⟨v,one,low,out⟩ := top
+  refine ⟨v,by intro i hi; trivial,⟨?_,?_,?_⟩,?_,?_,?_⟩
+  · intro i hi; unfold cuwa.marked; rw [low i (by omega) (by omega),if_neg (by omega)]
+  · unfold cuwa.marked; exact one
+  · intro i hi lt; exact low i hi (by omega)
+  · intro i hi; rw [out i (by omega) (by omega)]
+    unfold cuwa.marked cmat.id; rw [if_neg (by omega),if_neg (by omega),complex.mul_zero]
+  · rw [out (b+k) room (by omega)]
+    unfold cuwa.marked cmat.id; ring
+  intro i hi lt; rw [out i hi (by omega)]
+  unfold cmat.id; rw [if_neg (by omega),complex.mul_zero]
+
++ cuwa.marked.pair (b : ℕ) (c z : ℂ) (x : ℕ → ℂ) :
+    cuwa.middle_pair b c (cuwa.marked b z) x=complex.mul (complex.conj z) (complex.mul c (x b))
+  have zero : cdot b (cuwa.marked b z) x=complex.zero
+    unfold cdot; apply csum.zero_of_all_zero; intro i hi
+    unfold cuwa.marked; rw [if_neg (by omega)]; ring
+  unfold cuwa.middle_pair; rw [zero,complex.zero_add]; unfold cuwa.marked; trivial
+
++ cuwa.common_flag.central (E : ℂ → Prop) (n b k : ℕ) (len : n=b+(2*k+1))
+    (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H)
+    (u : cmat.is_unitary n H A) (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (top : cuwa.common_flag n b A z (b+k)) (x y : ℕ → ℂ) (h : cuwa.link E n b k A x y) :
+    x b=complex.mul z (y b)
+  obtain ⟨c,nz,row⟩ := sig.paired (b+k) (by omega) (by omega)
+  have ix : 2*(b+k)-(b+k)=b+k := by omega
+  rw [ix] at row
+  have m := cuwa.common_flag.marked n b k (by omega) A z top
+  have a : cuwa.link (fun _ => True) n b k A x y
+    obtain ⟨v,ev,i,o⟩ := h; exact ⟨v,by intro j hj; trivial,i,o⟩
+  have same := cuwa.link.isotropic (fun _ => True) n b k H A c _ _ x y len sig row u m a
+  have one : complex.conj complex.one=complex.one := by ring
+  rw [cuwa.marked.pair,cuwa.marked.pair,one,complex.one_mul] at same
+  have e : x b=complex.mul (complex.inv c) (complex.mul z (complex.mul (complex.conj z) (complex.mul c (x b))))
+    rw [←complex.mul_assoc z,unit,complex.one_mul,←complex.mul_assoc,complex.inv_mul_cancel c nz,complex.one_mul]
+  have r : complex.mul (complex.inv c) (complex.mul z (complex.mul c (y b)))=complex.mul (complex.mul (complex.inv c) c) (complex.mul z (y b)) := by ring
+  rw [e,same,r,complex.inv_mul_cancel c nz,complex.one_mul]

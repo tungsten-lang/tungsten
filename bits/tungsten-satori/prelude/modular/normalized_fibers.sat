@@ -1,0 +1,81 @@
+-- Regroup a restricted, normalized unordered sum before taking limits.
+import modular.normalized_partition
+import modular.fixed_column_support
+
++ cfam_sum.normalized.fibers (P Q : α → Prop) (sub : ∀ x, Q x → P x)
+    (f : α → ℂ) (s ν : ℂ) (h : cfam_sum P f s)
+    (b : α → β) (L : β → Prop) (idx : ∀ x, Q x → L (b x)) :
+    cfam_sum L (fun l => cfam_sum.normalized (fun x => Q x ∧ b x=l) f ν)
+      (cfam_sum.normalized Q f ν)
+  obtain ⟨B,a⟩ := cfam_sum.exists_abs P f s h
+  have c := cfam_abs.subset P Q f B sub a
+  have t := cfam_abs.has_total Q f B c
+  set v := fun l => cfam_sum.total (fun x => Q x ∧ b x=l) f with hv
+  have part : ∀ l, L l → cfam_sum (fun x => Q x ∧ b x=l) f (v l)
+    intro l hl; rw [hv]
+    exact cfam_abs.has_total (fun x => Q x ∧ b x=l) f B (cfam_abs.subset Q (fun x => Q x ∧ b x=l) f B (by intro x hx; exact hx.1) c)
+  have all := cfam_sum.fiber b Q L idx f B c v part (cfam_sum.total Q f) t
+  rw [hv] at all
+  exact cfam_sum.const_mul L _ _ (complex.inv ν) all
+
++ cfam_sum.normalized.witness (P : α → Prop) (f : α → ℂ) (ν : ℂ)
+    (nz : cfam_sum.normalized P f ν≠complex.zero) : ∃ x, P x
+  by_contra empty
+  have h := cfam_sum.empty P f (by intro x hx; exact empty ⟨x,hx⟩)
+  have eq : cfam_sum.total P f=complex.zero
+    unfold cfam_sum.total
+    exact cfam_sum.unique P f _ _ (choice.spec (fun z => cfam_sum P f z) ⟨complex.zero,h⟩) h
+  apply nz; unfold cfam_sum.normalized; rw [eq,complex.mul_zero]
+
++ amp.fixed.column (P : ℕ × α → Prop) (m x y : ℕ)
+    (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ) (Y : ℕ → β) (q : ℕ → ℂ) (s : ℂ)
+    (h : cfam_sum P (fun p => amp.fixed m x pull W (fun i => amp.indicator (C i)) k Y q p y) s) :
+    cfam_sum (fun a => P (y/m,a)) (fun a => amp.fixed m x pull W (fun i => amp.indicator (C i)) k Y q (y/m,a) y) s
+  set F := fun p => amp.fixed m x pull W (fun j => amp.indicator (C j)) k Y q p y with hF
+  have off : ∀ p, P p → ¬y/m=fst p → F p=complex.zero
+    intro p hp miss; rw [hF,amp.fixed.eval]
+    have e : (fun i => amp.cut_product m x y pull W C (Y i) (q i) p)=(fun _ => complex.zero)
+      funext i; unfold amp.cut_product cmat.row_block; rw [if_neg miss]
+    rw [e,csum.const]; apply complex.ext <;> simp <;> ring
+  have r := (cfam_sum.restrict_zero_terms P (fun p => y/m=fst p) F s off).mp h
+  rw [hF] at r
+  refine cfam_sum.reindex (fun a => P (y/m,a)) (fun p => P p ∧ y/m=fst p) (fun a => (y/m,a)) (fun p => amp.fixed m x pull W (fun i => amp.indicator (C i)) k Y q p y) s ?_ ?_ ?_ r
+  · intro a ha; exact ⟨ha,rfl⟩
+  · intro a b ha hb eq
+    have e : snd (y/m,a)=snd (y/m,b) := by rw [eq]
+    exact e
+  intro p hp
+  have eta : (fst p,snd p)=p := by cases p with i a; rfl
+  refine ⟨snd p,?_,?_⟩
+  · rw [hp.2,eta]; exact hp.1
+  rw [hp.2,eta]
+
++ amp.slice.fibers (n m x y : ℕ) (hy : y<n*m) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (B : Prop) (s : ℕ)
+    (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (b : α → ℕ) (t j : ℕ)
+    (V : β → ℂ)
+    (sum : ∀ u, cfam_sum (fun a => O (x/m) s (y/m) a ∧ C (y/m) (pull a u)) (fun a => W (pull a u) (y%m)) (V u))
+    (link : α → γ) :
+    cfam_sum (fun _ => True) (fun l => cfam_sum.normalized
+      (fun a => (amp.terms n O H B (x/m) s (y/m,a) ∧ b a=j) ∧ link a=l)
+      (fun a => amp.fixed m x pull W (fun i => amp.indicator (C i)) (k t) (Y t) (q t) (y/m,a) y) ν)
+      (amp.slice n m x y O H B s pull W C k Y q ν b t j)
+  have r := amp.fixed.unfold n m x y hy O s pull W C (k t) (Y t) (q t) (fun i => V (Y t i)) (by intro i hi; exact sum (Y t i))
+  set P := fun p => amp.terms n O H B (x/m) s p ∧ b (snd p)=j with hP
+  set F := fun p => amp.fixed m x pull W (fun i => amp.indicator (C i)) (k t) (Y t) (q t) p y with hF
+  obtain ⟨M,ab⟩ := cfam_sum.exists_abs (amp.all_terms n O (x/m) s) F _ r
+  have sub : ∀ p, P p → amp.all_terms n O (x/m) s p
+    intro p hp; rw [hP] at hp; exact ⟨hp.1.1,hp.1.2.1⟩
+  have all := cfam_abs.has_total P F M (cfam_abs.subset _ P F M sub ab)
+  rw [hF] at all
+  have col := amp.fixed.column P m x y pull W C (k t) (Y t) (q t) _ all
+  rw [←hF] at col
+  set Q := fun a => P (y/m,a) with hQ
+  set f := fun a => amp.fixed m x pull W (fun i => amp.indicator (C i)) (k t) (Y t) (q t) (y/m,a) y with hf
+  obtain ⟨L,h⟩ := cfam_sum.exists_abs Q f (cfam_sum.total P F) col
+  have eq := cfam_sum.unique Q f _ _ (cfam_abs.has_total Q f L h) col
+  have split := cfam_sum.normalized.fibers Q Q (by intro a ha; exact ha) f _ ν col link (fun _ => True) (by intro a ha; trivial)
+  unfold cfam_sum.normalized at split
+  rw [eq,hQ,hf,hF,hP] at split
+  rw [hf]; exact split

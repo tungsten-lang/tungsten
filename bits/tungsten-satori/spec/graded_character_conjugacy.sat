@@ -1,0 +1,4 @@
+import modular.graded_character_conjugacy
+
+#axioms fprec.adjacent.intertwine
+#axioms cuwa.rational_group.character_conjugate

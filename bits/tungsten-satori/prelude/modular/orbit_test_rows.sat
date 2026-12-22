@@ -1,0 +1,95 @@
+-- Extend the sampling system by a bounded test column. The new
+-- Gram matrix is positive and contains the original orbit table.
+import modular.gram_extension_rows
+import modular.orbit_correlation_mean
+
+-> galg.adjoin_test (n : ℕ) (B : ℕ → ℕ → ℕ → ℕ → ℂ) (T : ℕ → ℕ → ℕ → ℂ) (t i a x : ℕ) : ℂ :=
+  if x=n then T t i a else B t i a x
+
+-> galg.test_index (n p : ℕ) : ℕ := (p/n)*(n+1)+p%n
+
++ galg.test_index.range (N n p : ℕ) (hp : p<N*n) : galg.test_index n p<N*(n+1)
+  have a := cmat.block_range N n p hp
+  unfold galg.test_index; exact galg.orbit_index N (n+1) _ _ a.1 (by omega [a.2])
+
++ galg.adjoin_test.positive (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (k : ℕ → ℕ) (w : ℕ → ℕ → ℝ) (B : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (pos : ∀ t, ∀ i<k t, 0≤w t i) (M : ℝ) (mass : ∀ t, (∑ i<k t, w t i)≤M)
+    (b : ∀ x<n, ∃ X : ℝ, ∀ t, ∀ i<k t, ∀ a<N, complex.abs (B t i a x)≤X)
+    (T : ℕ → ℕ → ℕ → ℂ) (bd : ∃ X : ℝ, ∀ t, ∀ i<k t, ∀ a<N, complex.abs (T t i a)≤X) :
+    cmat.is_psd (N*(n+1)) (galg.orbit_table m v (n+1) (galg.correlation.mean N m k w (galg.adjoin_test n B T)))
+  apply galg.correlation.mean.positive N e m v G (n+1) k w _ pos M mass
+  intro x hx; by_cases h : x=n
+  · obtain ⟨X,hX⟩ := bd; use X; intro t i hi a ha
+    unfold galg.adjoin_test; rw [if_pos h]; exact hX t i hi a ha
+  · obtain ⟨X,hX⟩ := b x (by omega); use X; intro t i hi a ha
+    unfold galg.adjoin_test; rw [if_neg h]; exact hX t i hi a ha
+
++ galg.adjoin_test.old (N : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ)
+    (n : ℕ) (k : ℕ → ℕ) (w : ℕ → ℕ → ℝ) (B : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (T : ℕ → ℕ → ℕ → ℂ) (p q : ℕ) (hp : p<N*n) (hq : q<N*n) :
+    galg.orbit_table m v (n+1) (galg.correlation.mean N m k w (galg.adjoin_test n B T)) (galg.test_index n p) (galg.test_index n q)=
+      galg.orbit_table m v n (galg.correlation.mean N m k w B) p q
+  have a := (cmat.block_range N n p hp).2
+  have b := (cmat.block_range N n q hq).2
+  have u := galg.flat_coord (n+1) (p/n) (p%n) (by omega)
+  have z := galg.flat_coord (n+1) (q/n) (q%n) (by omega)
+  unfold galg.orbit_table galg.test_index
+  rw [u.1,u.2,z.1,z.2]
+  unfold galg.correlation.mean galg.correlation galg.adjoin_test
+  have na : p%n≠n := by omega
+  have nb : q%n≠n := by omega
+  simp only [if_neg na,if_neg nb]
+-- Pair the translated columns with a test on the same samples.
+-> galg.test_row (N : ℕ) (m : ℕ → ℕ → ℕ) (k : ℕ → ℕ) (w : ℕ → ℕ → ℝ)
+    (B : ℕ → ℕ → ℕ → ℕ → ℂ) (T : ℕ → ℕ → ℕ → ℂ) (s x : ℕ) : ℂ :=
+  ltest.mean (fun t => csum (k t) (fun i => complex.mul (complex.of_real (w t i))
+    (csum N (fun a => complex.mul (complex.conj (T t i a)) (B t i (m a s) x)))))
+
++ galg.adjoin_test.new (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (k : ℕ → ℕ) (w : ℕ → ℕ → ℝ) (B : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (T : ℕ → ℕ → ℕ → ℂ) (s x : ℕ) (hs : s<N) (hx : x<n) :
+    galg.orbit_table m v (n+1) (galg.correlation.mean N m k w (galg.adjoin_test n B T))
+      (e*(n+1)+n) (galg.test_index n (s*n+x))=galg.test_row N m k w B T s x
+  have a := galg.flat_coord n s x hx
+  have b := galg.flat_coord (n+1) s x (by omega)
+  have c := galg.flat_coord (n+1) e n (by omega)
+  unfold galg.orbit_table galg.test_index
+  rw [a.1,a.2,b.1,b.2,c.1,c.2]
+  unfold galg.correlation.mean galg.correlation galg.test_row
+  congr 1; funext t; apply csum.congr; intro i hi
+  rw [galg.correlation.reindex N e m v G (galg.adjoin_test n B T t i) s e hs G.one_lt x n]
+  congr 1; apply csum.congr; intro j hj
+  have ne : x≠n := by omega
+  unfold galg.adjoin_test; rw [if_neg ne,G.mul_one j hj]
+
++ galg.test_row.realize (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (k : ℕ → ℕ) (w : ℕ → ℕ → ℝ) (B : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (pos : ∀ t, ∀ i<k t, 0≤w t i) (M : ℝ) (mass : ∀ t, (∑ i<k t, w t i)≤M)
+    (b : ∀ x<n, ∃ X : ℝ, ∀ t, ∀ i<k t, ∀ a<N, complex.abs (B t i a x)≤X)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q Y : ℕ → ℕ → ℂ)
+    (rep : galg.is_unitary_rep N e m d ρ)
+    (span : cmat.eq_on d (cmat.mul (N*n) (galg.orbit_frame n d ρ Q) Y) cmat.id)
+    (coeff : ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff d ρ Q s x y=galg.correlation.mean N m k w B s x y)
+    (T : ℕ → ℕ → ℕ → ℂ) (bd : ∃ X : ℝ, ∀ t, ∀ i<k t, ∀ a<N, complex.abs (T t i a)≤X) :
+    ∃ U : ℕ → ℂ, ∀ s<N, ∀ x<n,
+      csum d (fun i => complex.mul (U i) (galg.orbit_matrix d ρ Q s i x))=galg.test_row N m k w B T s x
+  have psd := galg.adjoin_test.positive N e m v G n k w B pos M mass b T bd
+  set H := galg.orbit_table m v (n+1) (galg.correlation.mean N m k w (galg.adjoin_test n B T)) with hh
+  have gram := galg.orbit_table.gram N e m v G n d ρ Q rep
+  have same : ∀ p<N*n, ∀ q<N*n, H (galg.test_index n p) (galg.test_index n q)=cmat.gram_cols d (galg.orbit_frame n d ρ Q) p q
+    intro p hp q hq
+    have u := cmat.block_range N n p hp
+    have z := cmat.block_range N n q hq
+    rw [hh,galg.adjoin_test.old N m v n k w B T p q hp hq,←gram p hp q hq]
+    unfold galg.orbit_table
+    rw [coeff _ (G.mul_lt _ (G.inv_lt _ z.1) _ u.1) _ z.2 _ u.2]
+  have row := cmat.gram_extension.row (N*n) d (N*(n+1)) (galg.orbit_frame n d ρ Q) Y H span psd (galg.test_index n) (galg.test_index.range N n) same (e*(n+1)+n) (galg.orbit_index N (n+1) e n G.one_lt (by omega))
+  set V := fun r j => H r (galg.test_index n j) with hv
+  use cmat.mul (N*n) V Y (e*(n+1)+n)
+  intro s hs x hx
+  have eq := row (s*n+x) (galg.orbit_index N n s x hs hx)
+  rw [hh,galg.adjoin_test.new N e m v G n k w B T s x hs hx] at eq
+  rw [←eq,hv,hh]; unfold cmat.mul galg.orbit_frame
+  have f := galg.flat_coord n s x hx
+  rw [f.1,f.2]

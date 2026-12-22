@@ -1,0 +1,87 @@
+-- Compare a spanning Gram factor with an interpolating set of rows.
+-- The sampled rows may repeat and may contain other points of the domain.
+import modular.induced_orbit_compression
+import algebra.finite_function_samples
+
++ cmat.gram_recover (n b k : ℕ) (X Y Z : ℕ → ℕ → ℂ)
+    (span : cmat.eq_on b (cmat.mul n X Y) cmat.id)
+    (same : cmat.eq_on n (cmat.gram_cols k Z) (cmat.gram_cols b X)) :
+    ∀ i<b, ∀ j<n, cmat.mul k (cmat.adj (cmat.mul n Z Y)) Z i j=X i j
+  intro i hi j hj
+  have inv : ∀ t<b, cmat.mul n (cmat.adj Y) (cmat.adj X) i t=cmat.id i t
+    intro t ht; rw [←cmat.adj_mul,←cmat.adj_id]; unfold cmat.adj; rw [span t ht i hi]
+  have adj : ∀ t<k, cmat.adj (cmat.mul n Z Y) i t=cmat.mul n (cmat.adj Y) (cmat.adj Z) i t
+    intro t ht; rw [cmat.adj_mul]
+  have col : ∀ t<n, cmat.mul k (cmat.adj Z) Z t j=cmat.mul b (cmat.adj X) X t j
+    intro t ht; exact same t ht j hj
+  rw [cmat.mul_congr_left k _ _ Z i j adj,cmat.mul_rect_assoc n k,cmat.mul_congr_right n _ _ _ i j col]
+  rw [←cmat.mul_rect_assoc n b,cmat.mul_congr_left b _ _ X i j inv,cmat.mul_id_left b X i j hi]
+
++ FunctionSamples.basis.gram_rows (I : FunctionSamples α) (n : ℕ) (F : ℕ → α → ℂ)
+    (D : α → Prop) (basis : I.basis n F D)
+    (b k : ℕ) (X Y Z : ℕ → ℕ → ℂ)
+    (span : cmat.eq_on b (cmat.mul n X Y) cmat.id)
+    (same : cmat.eq_on n (cmat.gram_cols k Z) (cmat.gram_cols b X))
+    (take : ∀ r<I.size, ∃ u<k, ∀ j<n, Z u j=F j (I.point r)) :
+    ∀ t, D t → ∀ j<n,
+      csum b (fun i => complex.mul (period.synthesis n F (fun p => Y p i) t) (X i j))=F j t
+  have ret := cmat.gram_retract n b k X Y Z span same
+  intro t dt j hj
+  have read : ∀ r<I.size, period.synthesis n F (fun p => cmat.mul b Y X p j) (I.point r)=
+      period.synthesis n F (fun p => cmat.id p j) (I.point r)
+    intro r hr; obtain ⟨u,hu,row⟩ := take r hr
+    have eq : ∀ M : ℕ → ℕ → ℂ, period.synthesis n F (fun p => M p j) (I.point r)=cmat.mul n Z M u j
+      intro M; unfold cmat.mul period.synthesis; apply csum.congr; intro p hp; rw [row p hp]
+    rw [eq,eq,cmat.mul_id_right n Z u j hj,←ret u hu j hj]
+  have h := FunctionSamples.basis.ext I n F D basis _ _ read t dt
+  set A := fun (_ p : ℕ) => F p t with hA
+  have eq : cmat.mul n A (cmat.mul b Y X) 0 j=cmat.mul n A cmat.id 0 j := by rw [hA]; exact h
+  rw [cmat.mul_id_right n _ 0 j hj,←cmat.mul_rect_assoc n b,hA] at eq
+  unfold cmat.mul at eq; unfold period.synthesis; exact eq
+
++ FunctionSamples.basis.gram_dimension (I : FunctionSamples α) (n : ℕ) (F : ℕ → α → ℂ)
+    (D : α → Prop) (basis : I.basis n F D)
+    (b k : ℕ) (X Y Z : ℕ → ℕ → ℂ)
+    (span : cmat.eq_on b (cmat.mul n X Y) cmat.id)
+    (same : cmat.eq_on n (cmat.gram_cols k Z) (cmat.gram_cols b X))
+    (take : ∀ r<I.size, ∃ u<k, ∀ j<n, Z u j=F j (I.point r))
+    (rows : ∀ u<k, ∃ t, D t ∧ ∀ j<n, Z u j=F j t) : b=I.size
+  set C := I.cardinals n F with hc
+  set E := fun r j => F j (I.point r) with he
+  have card : cmat.eq_on I.size (cmat.mul n E C) cmat.id
+    intro r hr a ha
+    have h := choice.spec (fun v : Vec n => ∀ l<I.size, period.synthesis n F v (I.point l)=cmat.id l a)
+      (basis.interpolate (fun l => cmat.id l a))
+    rw [he,hc]; unfold FunctionSamples.cardinals cmat.mul; exact h r hr
+  have ev := FunctionSamples.basis.gram_rows I n F D basis b k X Y Z span same take
+  have st : ∀ i<I.size, ∀ j<n, cmat.mul b (cmat.mul n E Y) X i j=E i j
+    intro i hi j hj
+    rw [he]; unfold cmat.mul; exact ev _ (basis.domain i hi) j hj
+  have right : cmat.eq_on I.size (cmat.mul b (cmat.mul n E Y) (cmat.mul n X C)) cmat.id
+    intro i hi j hj
+    rw [←cmat.mul_rect_assoc b n,cmat.mul_congr_left n _ _ C i j (st i hi),card i hi j hj]
+  have small := cmat.dimension_of_right_inverse _ _ _ _ right
+  have proj : ∀ u<k, ∀ j<n, cmat.mul I.size (cmat.mul n Z C) E u j=Z u j
+    intro u hu j hj; obtain ⟨t,dt,val⟩ := rows u hu
+    have read : ∀ r<I.size, period.synthesis n F (fun p => cmat.mul I.size C E p j) (I.point r)=
+        period.synthesis n F (fun p => cmat.id p j) (I.point r)
+      intro r hr
+      have eq : cmat.mul n E (cmat.mul I.size C E) r j=cmat.mul n E cmat.id r j
+        rw [←cmat.mul_rect_assoc n I.size,cmat.mul_congr_left I.size _ _ E r j (card r hr)]
+        rw [cmat.mul_id_left I.size E r j hr,cmat.mul_id_right n E r j hj]
+      rw [he] at eq ⊢; exact eq
+    have h := FunctionSamples.basis.ext I n F D basis _ _ read t dt
+    have eq : ∀ M : ℕ → ℕ → ℂ, cmat.mul n Z M u j=period.synthesis n F (fun p => M p j) t
+      intro M; unfold cmat.mul period.synthesis; apply csum.congr; intro p hp; rw [val p hp]
+    rw [cmat.mul_rect_assoc n I.size,eq,h,←eq cmat.id,cmat.mul_id_right n Z u j hj]
+  set L := cmat.adj (cmat.mul n Z Y) with hl
+  have back : ∀ i<b, ∀ j<n, cmat.mul k L Z i j=X i j
+    rw [hl]; exact cmat.gram_recover n b k X Y Z span same
+  have left : cmat.eq_on b (cmat.mul I.size (cmat.mul k L (cmat.mul n Z C)) (cmat.mul n E Y)) cmat.id
+    intro i hi j hj
+    rw [cmat.mul_rect_assoc k I.size]
+    have sameY : ∀ u<k, cmat.mul I.size (cmat.mul n Z C) (cmat.mul n E Y) u j=cmat.mul n Z Y u j
+      intro u hu; rw [←cmat.mul_rect_assoc I.size n]; exact cmat.mul_congr_left n _ _ Y u j (proj u hu)
+    rw [cmat.mul_congr_right k L _ _ i j sameY,←cmat.mul_rect_assoc k n]
+    rw [cmat.mul_congr_left n _ _ Y i j (back i hi),span i hi j hj]
+  have large := cmat.dimension_of_right_inverse _ _ _ _ left; omega

@@ -1,0 +1,42 @@
+-- The coordinates are the residue and the two coefficient indices.
+-- A witness keeps the same list of links across all three indices.
+import modular.finite_link_witness
+
++ l2.table.range (m n i : ℕ) (hi : i<m*n*n) :
+    i/n/n<m ∧ (i/n)%n<n ∧ i%n<n
+  have p : 0<n := by by_contra no; have e : n=0 := by omega; rw [e,mul_zero.nat] at hi; omega
+  obtain ⟨x,y⟩ := galg.flat_range (m*n) n i hi p
+  have s := galg.flat_range m n (i/n) x p
+  exact ⟨s.1,s.2,y⟩
+
++ l2.table.witness (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (m n d : ℕ) (F : ℕ → ℕ → α → ℕ → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (sum : ∀ j<d, ∀ t, ∀ s<m, ∀ x<n, ∀ y<n, cfam_sum (fun _ => True) (fun a => F j t a s x y) (A j t s x y))
+    (K : ℕ → ℕ → ℕ → ℂ)
+    (eq : ∀ s<m, ∀ x<n, ∀ y<n, K s x y=csum d (fun j => L (fun t => A j t s x y)))
+    (C : ℝ) (nn : 0≤C)
+    (bad : C<(∑ s<m, ∑ x<n, ∑ y<n, complex.norm_sq (K s x y))) :
+    ∃ j<d, ∀ T : ℕ, ∃ t k u, T≤t ∧
+      cfam_list (fun a => ∃ s<m, ∃ x<n, ∃ y<n, F j t a s x y≠complex.zero) k u ∧
+      C<4^(d-j)*l2.energy (m*n*n) (l2.total k (fun r => l2.table n (F j t (u r))))
+  have v : C<l2.energy (m*n*n) (fun i => csum d (fun j => L (fun t => l2.table n (A j t) i)))
+    have e : (fun i => csum d (fun j => L (fun t => l2.table n (A j t) i)))=
+        l2.table n (fun s x y => csum d (fun j => L (fun t => A j t s x y))) := by funext i; unfold l2.table; trivial
+    rw [e,l2.table.energy]
+    have same : (∑ s<m, ∑ x<n, ∑ y<n, complex.norm_sq (K s x y))=
+        (∑ s<m, ∑ x<n, ∑ y<n, complex.norm_sq (csum d (fun j => L (fun t => A j t s x y))))
+      apply sum_below.congr; intro s hs; apply sum_below.congr; intro x hx
+      apply sum_below.congr; intro y hy; rw [eq s hs x hx y hy]
+    rw [←same]; exact bad
+  have w : ∀ j<d, ∀ t, ∀ i<m*n*n, cfam_sum (fun _ => True) (fun a => l2.table n (F j t a) i) (l2.table n (A j t) i)
+    intro j hj t i hi
+    obtain ⟨s,x,y⟩ := l2.table.range m n i hi
+    unfold l2.table; exact sum j hj t (i/n/n) s ((i/n)%n) x (i%n) y
+  obtain ⟨j,hj,g⟩ := l2.energy.witness L h (m*n*n) d (fun j t a => l2.table n (F j t a)) (fun j t => l2.table n (A j t)) w C nn v
+  refine ⟨j,hj,?_⟩; intro T
+  obtain ⟨t,k,u,ht,xs,high⟩ := g T
+  refine ⟨t,k,u,ht,⟨?_,xs.2⟩,high⟩
+  intro r hr
+  obtain ⟨i,hi,nz⟩ := (xs.1 r hr).2
+  obtain ⟨s,x,y⟩ := l2.table.range m n i hi
+  exact ⟨i/n/n,s,(i/n)%n,x,i%n,y,nz⟩

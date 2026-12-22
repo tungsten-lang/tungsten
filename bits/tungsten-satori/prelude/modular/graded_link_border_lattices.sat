@@ -1,0 +1,44 @@
+-- Separate the numerator at w into primal and dual lattice minors.
+-- All four matrices used for these minors are independent of A and B.
+import modular.graded_link_border_factors
+import modular.graded_link_border_witness
+import modular.finite_matrix_dual
+
++ cuwa.border_det.project (n b k p m : ℕ) (room : b+k<n) (le : p≤k)
+    (H A P K J : ℕ → ℕ → ℂ) (c : ℂ) (s t : ℕ → ℕ) (w : ℂ → ℝ) (fw : cfin_place w)
+    (eq : cmat.eq_on n (cmat.mul n (cmat.mul n P K) J) (cmat.mul n H A))
+    (gl : cmat.is_val_gl w n K) (hs : ∀ i<m, s i<n) (ht : ∀ j<m, t j<b+1)
+    (nz : cuwa.border_det n b k p m H A c J s t≠complex.zero) :
+    cuwa.lattice_factors n b k p m P J c t w (cuwa.border_det n b k p m H A c J s t)
+  apply cuwa.border_det.factors n b k p m room le H A P K cmat.id J J c s t w fw eq _ gl _ hs ht nz
+  · intro i hi j hj; exact cmat.mul_id_left n J i j hi
+  obtain ⟨o,pw⟩ := fw; exact cmat.is_val_int_id w (cpadic_place.ultrametric o w pw) n
+
+-> cuwa.lattice_pair (n b k p q m : ℕ) (H X Y J T : ℕ → ℕ → ℂ) (c : ℂ)
+    (s t : ℕ → ℕ) (w : ℂ → ℝ) (x : ℂ) : Prop :=
+  ∃ a d, x=complex.mul (complex.conj a) d ∧
+    cuwa.lattice_factors n b k p m (cmat.adj X) (cmat.adj (cmat.mul n H T)) c s (cm_conj_place w) a ∧
+    cuwa.lattice_factors n b k q m (cmat.mul n H Y) J c t w d
+
++ cuwa.border_value.factors (E : ℂ → Prop) (n b k p q m : ℕ) (room : b+k<n) (lp : p≤k) (lq : q≤k)
+    (H A B X Y J T : ℕ → ℕ → ℂ) (c : ℂ) (s t : ℕ → ℕ) (w : ℂ → ℝ) (fw : cfin_place w)
+    (herm : cmat.is_hermitian n H) (u : cmat.is_unitary n H A)
+    (xy : cmat.eq_on n (cmat.mul n X Y) cmat.id) (jt : cmat.eq_on n (cmat.mul n J T) cmat.id)
+    (ga : cmat.is_val_gl w n (cuwa.position n X T A)) (gb : cmat.is_val_gl w n (cuwa.position n X T B))
+    (hs : ∀ i<m, s i<b+1) (ht : ∀ j<m, t j<b+1)
+    (x : ℂ) (val : cuwa.border_value E n b k p q m H A B c J T s t x) :
+    cuwa.lattice_pair n b k p q m H X Y J T c s t w x
+  obtain ⟨_,nz,v,z,hv,hz,eq⟩ := val
+  unfold cuwa.border_product at eq
+  refine ⟨cuwa.border_det n b k p m H A c (cmat.adj (cmat.mul n H T)) v s,cuwa.border_det n b k q m H B c J z t,eq,?_,?_⟩
+  · obtain ⟨g,L,l,kl,lk⟩ := ga
+    have lg : cmat.is_val_gl w n L := ⟨l,cuwa.position n X T A,g,lk,kl⟩
+    have ft : cfin_place (cm_conj_place w)
+      obtain ⟨o,pw⟩ := fw; exact ⟨o,cm_conj_place.is_place o w pw⟩
+    apply cuwa.border_det.project n b k p m room lp H A _ (cmat.adj L) _ c v s _ ft (cuwa.position.dual n H A X T L herm u kl) (cmat.is_val_gl.star w n L lg) hv hs
+    intro bad; apply nz; rw [eq,bad]; ring
+  have e := cuwa.position.between n X Y J T B xy jt
+  have prod := cmat.mul_eq_on n H H _ _ (cmat.eq_on_refl n H) e
+  apply cuwa.border_det.project n b k q m room lq H B _ _ J c z t w fw _ gb hz ht
+  · rw [cuwa.position.assoc n H Y,cuwa.position.assoc n H]; exact prod
+  intro bad; apply nz; rw [eq,bad,complex.mul_zero]

@@ -1,0 +1,46 @@
+-- Split every quadrature weight equally among n new points.
+-- Common unit phases at those points leave each Gram entry unchanged.
+import modular.cm_hom_weil_action
+import modular.quadrature_cell
+
+-> amp.share (n : ℕ) (q : ℂ) : ℂ :=
+  complex.mul (complex.of_real (1/(n : ℝ))) q
+
+-> amp.refined_weights (n : ℕ) (q : ℕ → ℂ) (j : ℕ) : ℂ :=
+  amp.share n (q (j/n))
+
+-> amp.refined_nodes (n : ℕ) (Y : ℕ → ℕ → β) (j : ℕ) : β :=
+  Y (j/n) (j%n)
+
++ amp.share.sum (n : ℕ) (hn : 0<n) (z : ℂ) : csum n (fun _ => amp.share n z)=z
+  rw [csum.const]
+  have e : ∀ b : ℂ, complex.smul (n : ℝ) b=complex.mul (complex.of_real (n : ℝ)) b
+    intro b; apply complex.ext <;> simp <;> ring
+  have pos := (cast_pos.real n).mpr hn
+  have cancel : (n : ℝ)*(1/(n : ℝ))=1 := by rw [mul_comm.real,mul_div_cancel.real 1 (n : ℝ) (by linarith)]
+  unfold amp.share
+  rw [e,←complex.mul_assoc,←complex.of_real_mul,cancel,complex.of_real_one,complex.one_mul]
+
++ amp.refined_nodes.sum (k n : ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℂ) (K : β → ℂ → ℂ) :
+    csum (k*n) (fun j => K (amp.refined_nodes n Y j) (amp.refined_weights n q j))=
+      csum k (fun i => csum n (fun a => K (Y i a) (amp.share n (q i))))
+  rw [csum.split_mul]
+  apply csum.congr; intro i hi; apply csum.congr; intro a ha
+  have p := div_mod_unique.nat (n*i+a) n i a (by ring) ha
+  unfold amp.refined_nodes amp.refined_weights; rw [←p.1,←p.2]
+
++ amp.gram_sample.refined (m x y : ℕ) (mp : 0<m) (hy : y<m) (Z : β → ℕ → ℂ) (C : β → Prop)
+    (k n : ℕ) (hn : 0<n) (Y : ℕ → β) (q : ℕ → ℂ) (B : ℕ → ℕ → β)
+    (phase : ∀ i<k, ∀ a<n, C (B i a) ∧ ∃ u, complex.norm_sq u=1 ∧
+      ∀ j<m, Z (B i a) j=complex.mul u (Z (Y i) j)) :
+    csum (k*n) (fun j => amp.gram_sample m x Z C (amp.refined_nodes n B j) (amp.refined_weights n q j) y)=
+      csum k (fun i => amp.gram_sample m x Z (fun _ => True) (Y i) (q i) y)
+  rw [amp.refined_nodes.sum k n B q (fun t w => amp.gram_sample m x Z C t w y)]
+  apply csum.congr; intro i hi
+  rw [←amp.share.sum n hn (amp.gram_sample m x Z (fun _ => True) (Y i) (q i) y)]
+  apply csum.congr; intro a ha
+  obtain ⟨hit,u,unit,same⟩ := phase i hi a ha
+  unfold amp.share
+  rw [amp.gram_sample.phase m x y Z C (B i a) _ (q i) (Z (Y i)) hit u unit (mod_lt.nat x m mp) hy same]
+  have ind : amp.indicator (fun _ => True) (Y i)=complex.one := by unfold amp.indicator; rfl
+  unfold amp.gram_sample cmat.kernel_row; rw [ind,complex.one_mul]

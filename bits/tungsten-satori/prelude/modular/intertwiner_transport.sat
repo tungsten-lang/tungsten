@@ -1,0 +1,39 @@
+-- If S A = B T, transport X A = A Y by conjugating
+-- the two witnesses independently by S and T.
+import modular.graded_rational_subgroup
+import algebra.embedded_adjoints
+
++ cmat.intertwiner.transport (n : ℕ) (S T A B X Y U V : Mat n n)
+    (t : cmat.det n T≠complex.zero) (change : cmat.eq_on n (cmat.mul n S A) (cmat.mul n B T))
+    (eq : cmat.eq_on n (cmat.mul n X A) (cmat.mul n A Y))
+    (left : cmat.eq_on n (cmat.mul n U S) (cmat.mul n S X))
+    (right : cmat.eq_on n (cmat.mul n V T) (cmat.mul n T Y)) :
+    cmat.eq_on n (cmat.mul n U B) (cmat.mul n B V)
+  have h : ∀ i<n, ∀ j<n, cmat.mul n (cmat.mul n U B) T i j=cmat.mul n (cmat.mul n B V) T i j
+    intro i hi j hj
+    have a := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n U) change
+    have b := cmat.mul_eq_on n _ _ _ _ left (cmat.eq_on_refl n A)
+    have c := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n S) eq
+    have d := cmat.mul_eq_on n _ _ _ _ change (cmat.eq_on_refl n Y)
+    have e := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n B) right
+    rw [cmat.mul_assoc n U B T,←a i hi j hj,←cmat.mul_assoc n U S A,b i hi j hj,cmat.mul_assoc n S X A,c i hi j hj,←cmat.mul_assoc n S A Y,d i hi j hj,cmat.mul_assoc n B T Y,←e i hi j hj,cmat.mul_assoc n B V T]
+  intro i hi j hj; exact cmat.mul_cancel_regular n _ _ T t h i hi j hj
+
++ cuwa.rational_group.conjugate (E : ℂ → Prop) (n : ℕ) (d : ℕ → ℕ) (H S X : Mat n n)
+    (field : csubfield E) (s : cuwa.rational_group E n d H S) (x : cuwa.rational_group E n d H X) :
+    ∃ U, cuwa.rational_group E n d H U ∧ cmat.eq_on n (cmat.mul n U S) (cmat.mul n S X)
+  have v := cuwa.rational_group.inverse E n d H S field s
+  have a := cuwa.rational_group.product E n d H S X field s x
+  refine ⟨cmat.mul n (cmat.mul n S X) (cmat.inv n S),cuwa.rational_group.product E n d H _ _ field a v,?_⟩
+  intro i hi j hj; rw [cmat.mul_assoc]
+  have e := cmat.inv_mul_eq_id n S (cuwa.unipotent.det n d S s.1)
+  rw [cmat.mul_congr_right n _ _ cmat.id i j (by intro k hk; exact e k hk j hj),cmat.mul_id_right n _ i j hj]
+
++ fgl.diagonal.reflect (n : ℕ) (J T : (ℂ → ℝ) → Mat n n) (w : ℂ → ℝ) (A B : Mat n n)
+    (inv : ∀ v, cfin_place v → cmat.eq_on n (cmat.mul n (J v) (T v)) cmat.id)
+    (fw : cfin_place w) (eq : fgl.diagonal n J T A=fgl.diagonal n J T B) :
+    cmat.eq_on n A B
+  have a := fgl.read.chart n J T inv w fw (fun _ => A)
+  have b := fgl.read.chart n J T inv w fw (fun _ => B)
+  unfold fgl.diagonal at eq; rw [eq] at a
+  exact cmat.eq_on_trans n _ _ _ (cmat.eq_on_symm n _ _ a) b

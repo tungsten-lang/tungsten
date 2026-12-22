@@ -1,0 +1,6 @@
+import modular.double_coset_partition
+
+#axioms cspa.double.partition
+#axioms amp.coset.sum
+#axioms cspa.double.sum
+#axioms cspa.double.collect

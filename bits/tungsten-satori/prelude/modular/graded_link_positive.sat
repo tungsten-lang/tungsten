@@ -1,0 +1,41 @@
+-- The exchanged form is positive at every embedding. Any k
+-- columns in the graph satisfy the hypotheses of the Gram estimate.
+import modular.graded_link_comparison
+import modular.graded_link_product
+
++ cuwa.middle_metric.positive (b : ℕ) (N : ℝ) (nn : 0≤N) :
+    cmat.is_psd (b+1) (cuwa.middle_metric b (complex.of_real N))
+  constructor
+  · intro i hi j hj; unfold cuwa.middle_metric cmat.id
+    by_cases e : i=j
+    · rw [e]; by_cases a : j<b
+      · simp only [if_pos a,if_pos (by rfl)]; ring
+      simp only [if_neg a,if_pos (by rfl)]; ring
+    rw [if_neg e,if_neg (by omega)]; ring
+  intro v; rw [cuwa.middle_metric.pair]; unfold cuwa.middle_pair
+  have e : complex.mul (complex.conj (v b)) (complex.mul (complex.of_real N) (v b))=complex.of_real (N*complex.norm_sq (v b))
+    rw [complex.of_real_mul,←complex.conj_mul_self_eq]; ring
+  rw [e]; simp
+  linarith [cdot.self_re_nonneg b v,mul_nonneg.real _ _ nn (complex.norm_sq_nonneg (v b))]
+
++ cuwa.middle_metric.embedded (b N : ℕ) (f : ℂ → ℂ) (aut : cfield_aut f) :
+    cmat.is_psd (b+1) (cmat.map f (cuwa.middle_metric b (complex.of_real (N:ℝ))))
+  have fixed : cmat.map f (cuwa.middle_metric b (complex.of_real (N:ℝ)))=cuwa.middle_metric b (complex.of_real (N:ℝ))
+    funext i; funext j; unfold cmat.map cuwa.middle_metric cmat.id
+    by_cases e : i=j
+    · simp only [if_pos e,complex.mul_one]
+      by_cases a : i<b
+      · rw [if_pos a,aut.1]
+      rw [if_neg a,cfield_aut.of_nat f aut]
+    simp only [if_neg e,complex.mul_zero,cfield_aut.zero f aut]
+  rw [fixed]; exact cuwa.middle_metric.positive b _ (cast_nonneg.real N)
+
++ cuwa.paired_columns.image (E : ℂ → Prop) (field : csubfield E) (n k : ℕ) (G U A : ℕ → ℕ → ℂ)
+    (u : fgl.isometry E n G U) (a : ∀ i<k, ∀ r<n, E (A r i)) :
+    cuwa.paired_columns E n k G (cmat.mul n U A) A
+  refine ⟨?_,a,?_⟩
+  · intro i hi r hr; unfold cmat.mul; apply csubring.csum_mem E field.1
+    intro j hj; exact field.1.2.2.2.2 _ _ (u.1.1 r hr j hj) (a i hi j hj)
+  intro i hi j hj
+  rw [cmat.cross_gram_entry,cmat.cross_gram_entry]
+  exact unitary.preserves_pairing n G U (fun r => A r i) (fun r => A r j) u.2

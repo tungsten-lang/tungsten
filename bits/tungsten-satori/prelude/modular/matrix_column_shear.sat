@@ -1,0 +1,32 @@
+-- Add linear combinations of the first n columns to a final set
+-- of k columns. No choice of inverse is required.
+import modular.matrix_split_determinant
+
+-> cmat.shear (n : ℕ) (V : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if j<n then cmat.id i j else if i<n then V i (j-n) else cmat.id (i-n) (j-n)
+
++ cmat.shear.det (n k : ℕ) (V : ℕ → ℕ → ℂ) : cmat.det (n+k) (cmat.shear n V)=complex.one
+  have e : cmat.det (n+k) (cmat.shear n V)=complex.mul (cmat.det n cmat.id) (cmat.det k cmat.id)
+    apply cmat.det_upper_split n k
+    · intro i hi j hj; unfold cmat.shear; rw [if_pos hj]
+    · intro i hi j hj; unfold cmat.shear; rw [if_pos hj]; unfold cmat.id; rw [if_neg (by omega)]
+    intro i hi j hj; unfold cmat.shear
+    have a : n+i-n=i := by omega
+    have b : n+j-n=j := by omega
+    rw [if_neg (by omega),if_neg (by omega),a,b]
+  rw [e,cmat.det_id,cmat.det_id,complex.one_mul]
+
++ cmat.shear.fixed (n k : ℕ) (M V : ℕ → ℕ → ℂ) (i j : ℕ) (hj : j<n) :
+    cmat.mul (n+k) M (cmat.shear n V) i j=M i j
+  rw [cmat.mul_congr_right (n+k) M _ cmat.id i j (by intro t ht; unfold cmat.shear; rw [if_pos hj]),cmat.mul_id_right _ _ _ _ (by omega)]
+
++ cmat.shear.changed (n k : ℕ) (M V : ℕ → ℕ → ℂ) (i j : ℕ) (hj : j<k) :
+    cmat.mul (n+k) M (cmat.shear n V) i (n+j)=complex.add (cmat.mul n M V i j) (M i (n+j))
+  have e : n+j-n=j := by omega
+  have h : csum k (fun t => complex.mul (M i (n+t)) (cmat.shear n V (n+t) (n+j)))=M i (n+j)
+    have r := cmat.mul_id_right k (fun i t => M i (n+t)) i j hj
+    rw [←r]; unfold cmat.mul; apply csum.congr; intro t ht
+    have d : n+t-n=t := by omega
+    unfold cmat.shear; rw [if_neg (by omega),if_neg (by omega),d,e]
+  unfold cmat.mul; rw [csum.split_add,h]; congr 1; apply csum.congr; intro t ht
+  unfold cmat.shear; rw [if_neg (by omega),if_pos ht,e]

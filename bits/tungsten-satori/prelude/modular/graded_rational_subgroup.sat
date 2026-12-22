@@ -1,0 +1,41 @@
+-- Rational points of the graded unipotent radical, in the
+-- same matrix chart as the unitary group.
+import modular.graded_strong_approximation
+import modular.graded_block_order
+import modular.rational_matrix_chart
+
+-> fgl.graded_radical (E : ℂ → Prop) (n : ℕ) (d : ℕ → ℕ) (H : Mat n n) (J T : (ℂ → ℝ) → Mat n n)
+    (x : (ℂ → ℝ) → Mat n n) : Prop :=
+  ∃ A, cuwa.rational_group E n d H A ∧ x=fgl.diagonal n J T A
+
++ cuwa.rational_group.isometry (E : ℂ → Prop) (n : ℕ) (d : ℕ → ℕ) (H A : Mat n n)
+    (a : cuwa.rational_group E n d H A) : fgl.isometry E n H A
+  exact ⟨⟨a.2.2,cuwa.unipotent.det n d A a.1⟩,a.2.1⟩
+
++ cuwa.rational_group.product (E : ℂ → Prop) (field : csubfield E) (n : ℕ) (d : ℕ → ℕ) (H A B : Mat n n)
+    (a : cuwa.rational_group E n d H A) (b : cuwa.rational_group E n d H B) :
+    cuwa.rational_group E n d H (cmat.mul n A B)
+  have t := fgl.isometry.mul E field n H A B (cuwa.rational_group.isometry E n d H A a) (cuwa.rational_group.isometry E n d H B b)
+  refine ⟨?_,t.2,t.1.1⟩
+  exact cmat.supports_order.mul n (fun i j => d i<d j) (by intro i hi k hk j hj x y; omega) A B a.1 b.1
+
++ cuwa.rational_group.inverse (E : ℂ → Prop) (field : csubfield E) (n : ℕ) (d : ℕ → ℕ) (H A : Mat n n)
+    (a : cuwa.rational_group E n d H A) : cuwa.rational_group E n d H (cmat.inv n A)
+  have t := fgl.isometry.inv E field n H A (cuwa.rational_group.isometry E n d H A a)
+  exact ⟨cuwa.unipotent.inv n d A a.1,t.2,t.1.1⟩
+
++ fgl.graded_radical.sub (E : ℂ → Prop) (field : csubfield E) (n : ℕ) (d : ℕ → ℕ) (H : Mat n n)
+    (J T : (ℂ → ℝ) → Mat n n) (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id) :
+    cspa.sub (fgl.rational E n H J T) (fgl.graded_radical E n d H J T) (fgl.one n) (fgl.mul n) (fgl.inv n)
+  refine ⟨?_,?_,?_,?_⟩
+  · intro a x; obtain ⟨A,h,e⟩ := x; exact ⟨A,cuwa.rational_group.isometry E n d H A h,e⟩
+  · refine ⟨cmat.id,⟨by intro i hi j hj no; rfl,unitary.id_mem n H,(cmat.gl_over.id E field n).1⟩,?_⟩
+    symm; unfold fgl.diagonal fgl.chart fgl.one; apply fgl.cut.ext
+    intro w fw
+    exact cuwa.position.identity n (T w) (J w) cmat.id (cmat.right_inverse_of_left n (T w) (J w) (inv w fw)) (cmat.eq_on_refl n cmat.id)
+  · intro a b x y; obtain ⟨A,h,e⟩ := x; obtain ⟨B,t,f⟩ := y
+    refine ⟨cmat.mul n A B,cuwa.rational_group.product E field n d H A B h t,?_⟩
+    rw [e,f]; exact fgl.chart.mul n J T (fun _ => A) (fun _ => B) inv
+  intro a x; obtain ⟨A,h,e⟩ := x
+  refine ⟨cmat.inv n A,cuwa.rational_group.inverse E field n d H A h,?_⟩
+  rw [e]; exact (fgl.diagonal.inv n J T inv A (cuwa.unipotent.det n d A h.1)).2

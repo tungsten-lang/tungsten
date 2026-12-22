@@ -1,0 +1,59 @@
+-- Exchange the marked coordinates of the input and output.
+-- A negative central coefficient gives positive metrics on both sides.
+import modular.graded_link_domain
+
+-> cuwa.turn (b : ℕ) (x y : ℕ → ℂ) (i : ℕ) : ℂ :=
+  if i<b then x i else y i
+
+-> cuwa.rotate (b : ℕ) (L : (ℕ → ℂ) → (ℕ → ℂ) → Prop) (p q : ℕ → ℂ) : Prop :=
+  L (cuwa.turn b p q) (cuwa.turn b q p)
+
++ cuwa.turn.twice (b : ℕ) (x y : ℕ → ℂ) :
+    cuwa.turn b (cuwa.turn b x y) (cuwa.turn b y x)=x
+  funext i; unfold cuwa.turn; by_cases h : i<b
+  · simp only [if_pos h]
+  simp only [if_neg h]
+
++ cuwa.rotate.twice (b : ℕ) (L : (ℕ → ℂ) → (ℕ → ℂ) → Prop) :
+    cuwa.rotate b (cuwa.rotate b L)=L
+  funext x; funext y; unfold cuwa.rotate; rw [cuwa.turn.twice,cuwa.turn.twice]
+
++ cuwa.turn.pair (b : ℕ) (c : ℂ) (x y p q : ℕ → ℂ) :
+    cuwa.middle_pair b c (cuwa.turn b x y) (cuwa.turn b p q)=
+      complex.add (cdot b x p) (complex.mul (complex.conj (y b)) (complex.mul c (q b)))
+  have a : ∀ i<b, cuwa.turn b x y i=x i := by intro i hi; unfold cuwa.turn; rw [if_pos hi]
+  have d : ∀ i<b, cuwa.turn b p q i=p i := by intro i hi; unfold cuwa.turn; rw [if_pos hi]
+  unfold cuwa.middle_pair; rw [cdot.congr_left b _ x _ a,cdot.congr_right b _ _ p d]
+  unfold cuwa.turn; simp only [if_neg (by omega)]
+
++ cuwa.rotate.pair (E : ℂ → Prop) (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (c : ℂ)
+    (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg c) (cmat.id (b+k) j))
+    (u : cmat.is_unitary n H A) (x y p q : ℕ → ℂ)
+    (a : cuwa.rotate b (cuwa.link E n b k A) x y) (d : cuwa.rotate b (cuwa.link E n b k A) p q) :
+    cuwa.middle_pair b c x p=cuwa.middle_pair b c y q
+  unfold cuwa.rotate at a d
+  have h := cuwa.link.isotropic E n b k H A (complex.neg c) _ _ _ _ len sig row u a d
+  rw [cuwa.turn.pair,cuwa.turn.pair] at h
+  have e : cuwa.middle_pair b c x p=complex.add (complex.add (cdot b x p) (complex.mul (complex.conj (y b)) (complex.mul (complex.neg c) (q b))))
+      (complex.add (complex.mul (complex.conj (y b)) (complex.mul c (q b))) (complex.mul (complex.conj (x b)) (complex.mul c (p b))))
+    unfold cuwa.middle_pair; ring
+  rw [e,h]; unfold cuwa.middle_pair; ring
+
++ cuwa.link.negative (E : ℂ → Prop) (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (N : ℝ) (pos : 0<N)
+    (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j))
+    (u : cmat.is_unitary n H A) (p q : ℕ → ℂ) (h : cuwa.link E n b k A p q)
+    (head : ∀ i<b, p i=complex.zero) (zero : q b=complex.zero) : p b=complex.zero
+  have e := cuwa.link.isotropic E n b k H A (complex.neg (complex.of_real N)) p q p q len sig row u h h
+  have vanish : cdot b p p=complex.zero
+    unfold cdot; apply csum.zero_of_all_zero; intro i hi; rw [head i hi]; ring
+  have fact : complex.mul (complex.conj (p b)) (complex.mul (complex.neg (complex.of_real N)) (p b))=complex.neg (complex.of_real (N*complex.norm_sq (p b)))
+    rw [complex.of_real_mul,←complex.conj_mul_self_eq]; ring
+  unfold cuwa.middle_pair at e; rw [vanish,fact,complex.zero_add,zero,complex.mul_zero,complex.mul_zero,complex.add_zero] at e
+  have nn := cdot.self_re_nonneg b q
+  rw [←e] at nn; simp at nn
+  apply (complex.norm_sq_eq_zero _).mp
+  by_contra nz
+  have a : 0<complex.norm_sq (p b) := by linarith [complex.norm_sq_nonneg (p b)]
+  linarith [mul_pos.real N _ pos a]

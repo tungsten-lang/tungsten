@@ -1,0 +1,56 @@
+-- Select a square minor whose inverse clears all the rows at the
+-- given place. The nonzero product supplies the initial minor.
+import modular.graded_link_contraction
+import algebra.smith_hecke
+
++ cmat.rows_clear (n k : ℕ) (w : ℂ → ℝ) (hw : is_mult_seminorm w)
+    (C Y : ℕ → ℕ → ℂ) (nz : cmat.det k (cmat.mul n C Y)≠complex.zero) :
+    ∃ t R, (∀ i<k, t i<n) ∧
+      complex.mul (cmat.det k (fun i j => Y (t i) j)) (cmat.det k R)=complex.one ∧
+      ∀ i<n, ∀ j<k, w (cmat.mul k Y R i j)≤1
+  unfold cmat.mul at nz
+  obtain ⟨a,ha,u⟩ := cmat.exists_nonzero_minor_of_left_prod_det_ne_zero n k C Y nz
+  have p := is_mult_seminorm.pos_of_ne_zero w hw _ u
+  obtain ⟨t,R,ht,pos,eq,bd⟩ := auerbach.exists_dual_basis n k Y w hw a ha p
+  refine ⟨t,R,ht,?_,bd⟩
+  rw [←cmat.det_mul,←cmat.det_id k]; apply cmat.det_congr; intro i hi j hj
+  unfold cmat.mul; exact eq i hi j hj
+
++ cmat.cols_clear (n k : ℕ) (w : ℂ → ℝ) (hw : is_mult_seminorm w)
+    (X B : ℕ → ℕ → ℂ) (nz : cmat.det k (cmat.mul n X B)≠complex.zero) :
+    ∃ s L, (∀ i<k, s i<n) ∧
+      complex.mul (cmat.det k (fun i j => X i (s j))) (cmat.det k L)=complex.one ∧
+      ∀ i<k, ∀ j<n, w (cmat.mul k L X i j)≤1
+  have tr : cmat.det k (cmat.mul n (cmat.transpose B) (cmat.transpose X))≠complex.zero
+    rw [←cmat.det_congr k (cmat.transpose (cmat.mul n X B)) _ (by intro i hi j hj; exact cmat.transpose_mul n X B i j),cmat.det_transpose]
+    exact nz
+  obtain ⟨s,R,hs,eq,bd⟩ := cmat.rows_clear n k w hw (cmat.transpose B) (cmat.transpose X) tr
+  refine ⟨s,cmat.transpose R,hs,?_,?_⟩
+  · rw [cmat.det_transpose,←cmat.det_transpose k (fun i j => X i (s j))]
+    unfold cmat.transpose at eq ⊢; exact eq
+  intro i hi j hj
+  have h := bd j hj i hi
+  have e : cmat.mul k (cmat.transpose R) X i j=cmat.mul k (cmat.transpose X) R j i
+    unfold cmat.mul cmat.transpose; apply csum.congr; intro t ht; rw [complex.mul_comm]
+  rw [e]; exact h
+
++ cmat.contract.minors (n k : ℕ) (w : ℂ → ℝ) (hw : is_ultrametric_norm w)
+    (X M Y D : ℕ → ℕ → ℂ) (b : ℝ) (nn : 0≤b) (m : ∀ i<n, ∀ j<n, w (M i j)≤b)
+    (eq : cmat.eq_on k D (cmat.contract n X M Y)) (nz : cmat.det k D≠complex.zero) :
+    ∃ s t e, (∀ i<k, s i<n) ∧ (∀ i<k, t i<n) ∧ w e≤b^k ∧
+      cmat.det k D=complex.mul (complex.mul (cmat.det k (fun i j => X i (s j))) (cmat.det k (fun i j => Y (t i) j))) e
+  have ne : cmat.det k (cmat.mul n X (cmat.mul n M Y))≠complex.zero
+    unfold cmat.eq_on cmat.contract at eq
+    rw [←cmat.det_congr k D _ eq]; exact nz
+  have r : cmat.det k (cmat.mul n (cmat.mul n X M) Y)≠complex.zero
+    have u : cmat.mul n (cmat.mul n X M) Y=cmat.mul n X (cmat.mul n M Y)
+      funext i; funext j; exact cmat.mul_assoc n X M Y i j
+    rw [u]; exact ne
+  obtain ⟨s,L,hs,l,a⟩ := cmat.cols_clear n k w hw.1 X _ ne
+  obtain ⟨t,R,ht,h,d⟩ := cmat.rows_clear n k w hw.1 _ Y r
+  have bound := cmat.contract.det n k w hw X M Y L R D b nn a m d eq
+  refine ⟨s,t,complex.mul (complex.mul (cmat.det k L) (cmat.det k R)) (cmat.det k D),hs,ht,bound,?_⟩
+  have f : ∀ x y u v z, complex.mul (complex.mul x y) (complex.mul (complex.mul u v) z)=
+      complex.mul (complex.mul x u) (complex.mul (complex.mul y v) z)
+    intro x y u v z; ring
+  rw [f,l,h,complex.one_mul,complex.one_mul]

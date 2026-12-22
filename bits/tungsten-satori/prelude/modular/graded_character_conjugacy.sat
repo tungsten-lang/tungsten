@@ -1,0 +1,28 @@
+-- Conjugation in the radical preserves the simple-root sum.
+-- This implies equality for every scalar character parameter.
+import modular.intertwiner_transport
+import modular.graded_block_character
+import modular.bessel_generators
+
++ fprec.adjacent.intertwine (n b k : ℕ) (S X U : Mat n n) (len : b+k<n)
+    (s : cuwa.string_block n b k S) (x : cuwa.string_block n b k X) (u : cuwa.string_block n b k U)
+    (eq : cmat.eq_on n (cmat.mul n U S) (cmat.mul n S X)) :
+    fprec.adjacent b k U=fprec.adjacent b k X
+  have h : fprec.adjacent b k (cmat.mul n U S)=fprec.adjacent b k (cmat.mul n S X)
+    unfold fprec.adjacent; apply csum.congr; intro i hi
+    exact eq (b+i) (by omega) (b+i+1) (by omega)
+  rw [fprec.adjacent.add n b k len U S u s,fprec.adjacent.add n b k len S X s x] at h
+  have e : ∀ a b c, complex.add a b=complex.add b c → a=c
+    intro a b c f
+    have t : a=complex.sub (complex.add a b) b := by ring
+    rw [t,f]; ring
+  exact e _ _ _ h
+
++ cuwa.rational_group.character_conjugate (E : ℂ → Prop) (n b k : ℕ) (d : ℕ → ℕ) (H S X : Mat n n)
+    (field : csubfield E) (len : b+k<n) (same : ∀ i<n, d i=2*cuwa.string_grade b k i)
+    (s : cuwa.rational_group E n d H S) (x : cuwa.rational_group E n d H X) :
+    ∃ U, cuwa.rational_group E n d H U ∧ cmat.eq_on n (cmat.mul n U S) (cmat.mul n S X) ∧
+      fprec.adjacent b k U=fprec.adjacent b k X
+  obtain ⟨U,u,e⟩ := cuwa.rational_group.conjugate E n d H S X field s x
+  refine ⟨U,u,e,?_⟩
+  exact fprec.adjacent.intertwine n b k S X U len (cuwa.string_block.radical n b k d same S s.1) (cuwa.string_block.radical n b k d same X x.1) (cuwa.string_block.radical n b k d same U u.1) e

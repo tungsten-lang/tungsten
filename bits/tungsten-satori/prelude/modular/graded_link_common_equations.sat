@@ -1,0 +1,84 @@
+-- At the top level keep one more equation for the marked input.
+-- A split link already forces this equation at lower levels.
+import modular.graded_link_common_head
+
+-> cuwa.common_equations (b m : ℕ) (M I : ℕ → ℕ → ℂ) (s : ℕ → ℕ) (i j : ℕ) : ℂ :=
+  if i<m then cmat.mul (b+1) M I (s i) j else I b j
+
++ cuwa.common_equations.mem (E : ℂ → Prop) (f : csubfield E) (b m : ℕ) (M I : ℕ → ℕ → ℂ) (s : ℕ → ℕ)
+    (hs : ∀ i<m, s i<b+1) (a : ∀ i<b+1, ∀ j<b+1, E (M i j)) (d : ∀ i<b+1, ∀ j<b+1, E (I i j)) :
+    ∀ i, ∀ j<b, E (cuwa.common_equations b m M I s i j)
+  intro i j hj; unfold cuwa.common_equations; by_cases lt : i<m
+  · rw [if_pos lt]; unfold cmat.mul; apply csubring.csum_mem E f.1; intro v hv
+    exact f.1.2.2.2.2 _ _ (a _ (hs i lt) v hv) (d v hv j (by omega))
+  rw [if_neg lt]; exact d b (by omega) j (by omega)
+
++ cuwa.common_equations.kernel (b m a : ℕ) (M I : ℕ → ℕ → ℂ) (s t : ℕ → ℕ)
+    (rank : cmat.rank_minor (b+1) M m s t) (x : ℕ → ℂ) :
+    let y := cmat.apply b I x in
+    (∀ i<m+a, cmat.apply b (cuwa.common_equations b m M I s) x i=complex.zero) ↔
+      (0<a → y b=complex.zero) ∧ (∀ i<b+1, cmat.apply (b+1) M y i=complex.zero)
+  have top : ∀ i<m, cmat.apply b (cuwa.common_equations b m M I s) x i=
+      cmat.apply (b+1) M (cmat.apply b I x) (s i)
+    intro i hi; rw [←cmat.apply_mul_rect]; unfold cmat.apply cuwa.common_equations; simp only [if_pos hi]
+  have tail : ∀ i, m≤i → cmat.apply b (cuwa.common_equations b m M I s) x i=cmat.apply b I x b
+    intro i hi; unfold cmat.apply cuwa.common_equations; simp only [if_neg (by omega)]
+  rw [cmat.rank_minor.kernel (b+1) M m s t rank]
+  constructor
+  · intro sol; constructor
+    · intro ha; rw [←tail m (by omega)]; exact sol m (by omega)
+    intro i hi; rw [←top i hi]; exact sol i (by omega)
+  intro h i hi; by_cases lt : i<m
+  · rw [top i lt]; exact h.2 i lt
+  rw [tail i (by omega)]; exact h.1 (by omega)
+
++ cuwa.split_graph.automatic (E : ℂ → Prop) (f : csubfield E) (b : ℕ) (U I A : ℕ → ℕ → ℂ) (z : ℂ)
+    (inv : cmat.field_inverse E (b+1) U I)
+    (eq : cuwa.rotate b (cuwa.matrix_graph E (b+1) U)=cuwa.split_graph E b A z)
+    (x : ℕ → ℂ) (mem : ∀ i<b, E (x i)) :
+    cmat.apply b I x b=complex.zero
+  rw [←cuwa.flat.apply]
+  apply cuwa.split_graph.mark E b U A z eq x
+  refine ⟨cmat.apply.field E f (b+1) I inv.inverse_entries _ ((cuwa.flat.mem E f b x).mpr mem),?_⟩
+  intro i hi; exact (cmat.apply.undo (b+1) U I inv.right _ i hi).symm
+
++ cuwa.common_head.equations (E : ℂ → Prop) (f : csubfield E) (b m a : ℕ)
+    (G U V I : ℕ → ℕ → ℂ) (s t : ℕ → ℕ)
+    (inv : cmat.field_inverse E (b+1) U I) (u : cmat.is_unitary (b+1) G U)
+    (reg : cmat.det (b+1) G≠complex.zero)
+    (rank : cmat.rank_minor (b+1) (cuwa.mixed (b+1) G U V) m s t)
+    (split : a=0 → ∃ A z, cuwa.rotate b (cuwa.matrix_graph E (b+1) U)=cuwa.split_graph E b A z)
+    (x : ℕ → ℂ) :
+    let L := cuwa.rotate b (cuwa.matrix_graph E (b+1) U) in
+    let K := cuwa.rotate b (cuwa.matrix_graph E (b+1) V) in
+    let R := cuwa.common_equations b m (cuwa.mixed (b+1) G U V) I s in
+    cuwa.common_head b L K x ↔ (∀ i<b, E (x i)) ∧ (∀ i<m+a, cmat.apply b R x i=complex.zero)
+  rw [cuwa.common_head.test E f b U V I inv x,cuwa.common_equations.kernel b m a _ I s t rank x]
+  rw [cuwa.mixed.kernel (b+1) G U V u reg]
+  constructor
+  · intro h; exact ⟨h.1,by intro _; exact h.2.1,h.2.2⟩
+  intro h; refine ⟨h.1,?_,h.2.2⟩
+  by_cases pos : 0<a
+  · exact h.2.1 pos
+  obtain ⟨A,z,e⟩ := split (by omega)
+  exact cuwa.split_graph.automatic E f b U I A z inv e x h.1
+
+-> cuwa.common_basis (E : ℂ → Prop) (b k : ℕ) (L K : (ℕ → ℂ) → (ℕ → ℂ) → Prop)
+    (B : ℕ → ℕ → ℂ) : Prop :=
+  cmat.coordinate_frame E b k B ∧
+    ∀ x, cuwa.common_head b L K x ↔ (∀ i<b, E (x i)) ∧ cmat.col_span b k B x
+
++ cuwa.common_head.basis (E : ℂ → Prop) (f : csubfield E) (b m a : ℕ)
+    (G U V : ℕ → ℕ → ℂ) (s t : ℕ → ℕ)
+    (u : fgl.isometry E (b+1) G U) (reg : cmat.det (b+1) G≠complex.zero)
+    (mem : ∀ i<b+1, ∀ j<b+1, E (cuwa.mixed (b+1) G U V i j))
+    (rank : cmat.rank_minor (b+1) (cuwa.mixed (b+1) G U V) m s t)
+    (split : a=0 → ∃ A z, cuwa.rotate b (cuwa.matrix_graph E (b+1) U)=cuwa.split_graph E b A z) :
+    let L := cuwa.rotate b (cuwa.matrix_graph E (b+1) U) in
+    let K := cuwa.rotate b (cuwa.matrix_graph E (b+1) V) in
+    ∃ k B, k≤b ∧ b≤k+m+a ∧ cuwa.common_basis E b k L K B
+  have inv := cmat.field_inverse.of_det E f (b+1) U u.1.1 u.1.2
+  have ent := cuwa.common_equations.mem E f b m _ _ s rank.1 mem inv.inverse_entries
+  obtain ⟨k,B,le,bd,fr,h⟩ := cmat.coordinate_frame.kernel E f b (m+a) (cuwa.common_equations b m (cuwa.mixed (b+1) G U V) (cmat.inv (b+1) U) s) (by intro i hi; exact ent i)
+  refine ⟨k,B,le,by omega,fr,?_⟩; intro x
+  rw [cuwa.common_head.equations E f b m a G U V _ s t inv u.2 reg rank split x,h x]

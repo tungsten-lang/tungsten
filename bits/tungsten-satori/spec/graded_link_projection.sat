@@ -1,0 +1,6 @@
+import modular.graded_link_projection
+
+#axioms cuwa.middle_embed.lift
+#axioms cuwa.middle_part.lift
+#axioms cuwa.middle_lift.map
+#axioms cuwa.link.descend

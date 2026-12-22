@@ -1,0 +1,31 @@
+-- The determinant estimate keeps one factor of two per column
+-- and works for singular Gram matrices as well.
+import modular.graded_link_gram
+
++ cmat.det_twice (k : ℕ) (C D : ℕ → ℕ → ℂ) (same : ∀ i<k, ∀ j<k, C i j=complex.add (D i j) (D i j)) :
+    complex.abs (cmat.det k C)=(2:ℝ)^k*complex.abs (cmat.det k D)
+  have e : cmat.det k C=cmat.det k (fun i j => complex.mul (complex.of_real 2) (D i j))
+    apply cmat.det_congr; intro i hi j hj; rw [same i hi j hj]; ring
+  rw [e,cmat.det_real_smul_eq,complex.abs_mul,complex.abs_of_real_nonneg _ (pow_nonneg.real 2 k (by linarith))]
+
++ cuwa.difference_gram.bound (n k : ℕ) (G X A Y B : ℕ → ℕ → ℂ) (p : cmat.is_psd n G)
+    (left : ∀ i<k, ∀ j<k, cmat.cross_gram n G X X i j=cmat.cross_gram n G A A i j)
+    (right : ∀ i<k, ∀ j<k, cmat.cross_gram n G Y Y i j=cmat.cross_gram n G B B i j) :
+    complex.norm_sq (cmat.det k (cuwa.difference_gram n G X A Y B))≤
+      ((2:ℝ)^k*complex.abs (cmat.det k (cmat.cross_gram n G A A)))*((2:ℝ)^k*complex.abs (cmat.det k (cmat.cross_gram n G B B)))
+  set M := cuwa.double_gram n k G X A Y B with hM
+  have psd : cmat.is_psd (k+k) M := by rw [hM]; exact cuwa.double_gram.psd n k G X A Y B p
+  have off : cmat.det k (fun i j => M i (k+j))=cmat.det k (cuwa.difference_gram n G X A Y B)
+    apply cmat.det_congr; intro i hi j hj; rw [hM,cuwa.double_gram.off n k G X A Y B i j hi]
+  have l : complex.abs (cmat.det k M)=(2:ℝ)^k*complex.abs (cmat.det k (cmat.cross_gram n G A A))
+    apply cmat.det_twice; intro i hi j hj
+    rw [hM,cuwa.double_gram.left n k G X A Y B i j hi hj,left i hi j hj]
+  have r : complex.abs (cmat.det k (fun i j => M (k+i) (k+j)))=(2:ℝ)^k*complex.abs (cmat.det k (cmat.cross_gram n G B B))
+    apply cmat.det_twice; intro i hi j hj
+    rw [hM,cuwa.double_gram.right,right i hi j hj]
+  have re : ∀ a d : ℂ, complex.re a*complex.re d≤complex.abs a*complex.abs d
+    intro a d
+    have e := le_abs_self.real (complex.re a*complex.re d); rw [abs_mul.real] at e
+    exact le_trans.real _ _ _ e (mul_le_mul.real _ _ _ _ (complex.re_abs_le a) (complex.re_abs_le d) (abs_nonneg.real _) (complex.abs_nonneg a))
+  rw [←l,←r,←off]
+  exact le_trans.real _ _ _ (cmat.block_psd_det_offdiag_sq_le k M psd) (re (cmat.det k M) (cmat.det k (fun i j => M (k+i) (k+j))))

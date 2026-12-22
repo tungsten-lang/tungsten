@@ -1,0 +1,49 @@
+-- With no late coordinates, the norm is the definite head norm
+-- minus the contribution of the marked middle line.
+import modular.flag_adjugate
+
++ cuwa.flag_signature.balance (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (N : ℝ)
+    (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j))
+    (v : ℕ → ℂ) (late : ∀ i, b+k<i → i<n → v i=complex.zero) :
+    cmat.pairing n H v v=complex.add (cdot b v v) (complex.neg (complex.of_real (N*complex.norm_sq (v (b+k)))))
+  have split : cmat.pairing n H v v=complex.add (cdot b v v) (complex.mul (complex.conj (v (b+k))) (cmat.apply n H v (b+k)))
+    unfold cmat.pairing cdot
+    rw [←csum.truncate b n (by omega),←csum.single n (b+k) (fun i => complex.mul (complex.conj (v i)) (cmat.apply n H v i)) (by omega),←csum.add]
+    apply csum.congr; intro i hi
+    by_cases a : i<b
+    · have head : ∀ j<n, H i j=complex.mul complex.one (cmat.id i j)
+        intro j hj; rw [sig.head i a j hj,complex.one_mul]
+      rw [if_pos a,if_neg (by omega),complex.add_zero,cuwa.row_apply n H i i hi _ head v,complex.one_mul]
+    rw [if_neg a,complex.zero_add]
+    by_cases eq : i=b+k
+    · rw [if_pos eq]
+    rw [if_neg eq]
+    by_cases lt : i<b+k
+    · rw [cuwa.flag_signature.early n b k len H sig v late i (by omega) lt,complex.mul_zero]
+    have cz : complex.conj complex.zero=complex.zero := by ring
+    rw [late i (by omega) hi,cz,complex.zero_mul]
+  rw [split,cuwa.row_apply n H (b+k) (b+k) (by omega) _ row v,complex.of_real_mul,←complex.conj_mul_self_eq]; ring
+
++ cuwa.flag_signature.difference (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (u : cmat.is_unitary n H A) (N : ℝ)
+    (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j))
+    (y : ℕ → ℂ) (supp : cuwa.flag_span n b (k+1) y)
+    (late : ∀ i, b+k<i → i<n → cmat.apply n A y i=complex.zero) :
+    let x := cmat.apply n A y in
+    complex.re (cdot b x x)=N*complex.norm_sq (x (b+k))-N*complex.norm_sq (y (b+k))
+  have p := unitary.preserves_pairing n H A y y u
+  rw [cuwa.flag_signature.balance n b k len H sig N row _ late,cuwa.flag_signature.value n b k len H sig y supp N row] at p
+  have eq : complex.re (complex.add (cdot b (cmat.apply n A y) (cmat.apply n A y)) (complex.neg (complex.of_real (N*complex.norm_sq (cmat.apply n A y (b+k))))))=
+      complex.re (complex.neg (complex.of_real (N*complex.norm_sq (y (b+k))))) := by rw [p]
+  simp at eq; linarith
+
++ cuwa.flag_span.of_head_zero (n b k : ℕ) (x : ℕ → ℂ) (late : ∀ i, b+k<i → i<n → x i=complex.zero)
+    (zero : complex.re (cdot b x x)=0) : cuwa.flag_span n b (k+1) x
+  intro i hi out; by_cases a : i<b
+  · rw [cdot.self_re] at zero
+    have bound := single_le_sum.real (fun l => complex.norm_sq (x l)) b i (fun l _ => complex.norm_sq_nonneg _) a
+    apply (complex.norm_sq_eq_zero _).mp
+    linarith [complex.norm_sq_nonneg (x i)]
+  have lt : b+k<i := by by_contra bad; apply out; constructor <;> omega
+  exact late i lt hi

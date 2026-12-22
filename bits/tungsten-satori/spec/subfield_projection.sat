@@ -1,0 +1,7 @@
+import modular.subfield_projection
+
+#axioms cfproj.complement
+#axioms cfproj.adjoin.module
+#axioms cfproj.decompose
+#axioms cfproj.unique
+#axioms cfproj.exists

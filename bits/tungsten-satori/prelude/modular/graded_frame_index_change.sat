@@ -1,0 +1,48 @@
+-- The admissible volume and the Gram determinant change by
+-- reciprocal factors. The constrained minimum is intrinsic.
+import modular.graded_frame_value_index
+
++ cuwa.frame_values.scale (n b h : ℕ) (H A B C P : ℕ → ℕ → ℂ)
+    (eq : ∀ i<b, ∀ j<h, C i j=cmat.mul h B P i j) (T : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    frame_ring.prod h (fun _ => cuwa.frame_values n b H A B) (fun w => cmat.mul h P (T w))=
+      frame_ring.prod h (fun _ => cuwa.frame_values n b H A C) T
+  funext w; funext i; funext j; unfold cuwa.frame_values frame_ring.prod
+  rw [cmat.mul_rect_assoc b h,cmat.mul_rect_assoc b h _ C]
+  apply cmat.mul_congr_right; intro u hu; rw [←cmat.mul_assoc]
+  apply cmat.mul_congr_left; intro v hv; exact (eq u hu v hv).symm
+
++ cuwa.frame_solution.scale (N0 d s n b k h : ℕ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (H A B C P Z : ℕ → ℕ → ℂ)
+    (p : cmat.gl_over (cm_field d (cm_N1 N0 s)) h P)
+    (eq : ∀ i<b, ∀ j<h, C i j=cmat.mul h B P i j)
+    (T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (v : ℝ)
+    (r : cuwa.frame_solution (cm_field d (cm_N1 N0 s)) b k h X C Z (cuwa.frame_values n b H A C) T v) :
+    let N := cm_N1 N0 s in
+    ∃ U u, cuwa.frame_solution (cm_field d N) b k h X B Z (cuwa.frame_values n b H A B) U u ∧
+      fher.gram_norm d N b h C*v^2=fher.gram_norm d N b h B*u^2
+  have ok := ctf.field_ok_of_params N0 d s par
+  have lat := cm_field.ccm_lattice_basis _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨a,idx,int,read⟩ := r
+  have vol := clmn.frame_index.scale N0 d s h par P p T a v idx
+  have mem := cmat.gl_over.det_mem _ lat.nf.1 h P p.1
+  refine ⟨fun w => cmat.mul h P (T w),ccm_norm (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) (cmat.det h P)*v,⟨fher.frame.scale _ _ h lat.nf P p T a,vol,?_,?_⟩,?_⟩
+  · rw [fher.class_coordinates.scale b h X B C P eq T]; exact int
+  · unfold cuwa.frame_reading; rw [cuwa.frame_values.scale n b h H A B C P eq T]; exact read
+  unfold fher.gram_norm
+  rw [cmat.gram_cols.change b h B C P eq,ccm_norm.mul _ _ _ _ _ _ lat,ccm_norm.mul _ _ _ _ _ _ lat,ccm_norm.star _ _ _ _ lat.cm _ mem]
+  ring
+
++ cuwa.value_index.change (N0 d s n b k h : ℕ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (L K : (ℕ → ℂ) → (ℕ → ℂ) → Prop) (H A B C Z : ℕ → ℕ → ℂ)
+    (a : cuwa.common_basis (cm_field d (cm_N1 N0 s)) b h L K B)
+    (c : cuwa.common_basis (cm_field d (cm_N1 N0 s)) b h L K C) (D i : ℝ)
+    (x : cuwa.value_index d (cm_N1 N0 s) b k h X B Z (cuwa.frame_values n b H A B) D i) :
+    cuwa.value_index d (cm_N1 N0 s) b k h X C Z (cuwa.frame_values n b H A C) D i
+  obtain ⟨P,p,e⟩ := cuwa.common_basis.transition _ b h L K B C a c
+  obtain ⟨R,r,f⟩ := cuwa.common_basis.transition _ b h L K C B c a
+  obtain ⟨one,⟨T,v,hit,eq⟩,le⟩ := x
+  obtain ⟨U,u,t,g⟩ := cuwa.frame_solution.scale N0 d s n b k h par X H A C B R Z r f T v hit
+  refine ⟨one,⟨U,u,t,by rw [eq,g]⟩,?_⟩
+  intro V y test
+  obtain ⟨M,z,m,hz⟩ := cuwa.frame_solution.scale N0 d s n b k h par X H A B C P Z p e V y test
+  rw [hz]; exact le M z m

@@ -1,0 +1,5 @@
+import modular.tight_gram_dimension
+
+#axioms cmat.mul.scale_entry
+#axioms cmat.tight_gram
+#axioms cmat.tight_dimension

@@ -1,0 +1,6 @@
+import modular.finite_pair_normalization
+
+#axioms cm_split.pair_test.iff
+#axioms cm_split.pair_test.same
+#axioms cm_split.normalize.idele
+#axioms cm_split.normalize.unitary

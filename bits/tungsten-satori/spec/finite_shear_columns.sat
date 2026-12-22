@@ -1,0 +1,4 @@
+import modular.finite_shear_columns
+
+#axioms cmat.diag_lower.tail_column
+#axioms cmat.lower_inverse.scaled_column

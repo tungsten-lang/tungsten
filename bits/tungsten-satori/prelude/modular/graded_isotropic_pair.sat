@@ -1,0 +1,73 @@
+-- Take the moved isotropic columns first, followed by the fixed
+-- ones. This order exposes the inverse frame product in the first
+-- block of the coordinate matrix.
+import modular.graded_link_trim
+import modular.matrix_column_retraction
+import modular.flag_pairing
+import algebra.subspace_preimage
+
+-> cuwa.flag_cols (b : ℕ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := A i (b+j)
+
+-> cuwa.isotropic_pair (b p : ℕ) (A : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.from_cols p (cuwa.flag_cols b A) (cuwa.flag_cols b cmat.id)
+
++ cuwa.flag_span.read (n b p : ℕ) (room : b+p≤n) (A : ℕ → ℕ → ℂ)
+    (x : ℕ → ℂ) (supp : cuwa.flag_span n b p x) (i : ℕ) :
+    cmat.apply n A x i=cmat.apply p (cuwa.flag_cols b A) (fun t => x (b+t)) i
+  have eq : ∀ t<n, x t=cuwa.flag_embedding b p (fun j => x (b+j)) t
+    intro t ht; unfold cuwa.flag_embedding; by_cases hit : b≤t ∧ t<b+p
+    · have e : b+(t-b)=t := by omega
+      rw [if_pos hit,e]
+    rw [if_neg hit,supp t ht hit]
+  rw [cmat.apply.agree n A x _ eq i,cuwa.flag_embedding.apply n b p room]; unfold cmat.apply cuwa.flag_cols; trivial
+
++ cuwa.isotropic_pair.span (n b k p : ℕ) (room : b+k<n) (le : p≤k) (A : ℕ → ℕ → ℂ)
+    (x y : ℕ → ℂ) (sx : cuwa.flag_span n b p x) (sy : cuwa.flag_span n b k y) :
+    cmat.col_span n (p+k) (cuwa.isotropic_pair b p A) (fun i => complex.add (cmat.apply n A x i) (y i))
+  set v := fun j => if j<p then x (b+j) else y (b+(j-p)) with hv
+  refine ⟨v,?_⟩; intro i hi
+  have a : ∀ t<p, v t=x (b+t) := by intro t ht; rw [hv,if_pos ht]
+  have c : ∀ t<k, v (p+t)=y (b+t)
+    intro t ht; have e : p+t-p=t := by omega
+    rw [hv,if_neg (by omega),e]
+  unfold cuwa.isotropic_pair
+  rw [cmat.apply_from_cols,cmat.apply.agree p _ v (fun t => x (b+t)) a i]
+  rw [cmat.apply.agree k _ (fun t => v (p+t)) (fun t => y (b+t)) c i]
+  rw [←cuwa.flag_span.read n b p (by omega) A x sx i,←cuwa.flag_span.read n b k (by omega) cmat.id y sy i,cmat.apply_id_m50 n y i hi]
+
++ cuwa.isotropic_pair.moved (n b k p : ℕ) (room : b+k<n) (le : p≤k) (A : ℕ → ℕ → ℂ)
+    (z : ℂ) (h : ∀ r, b+p≤r → r<b+k → cuwa.common_flag n b A z r)
+    (j : ℕ) (hj : j<k) :
+    cmat.col_span n (p+k) (cuwa.isotropic_pair b p A) (cmat.col A (b+j))
+  set v := cmat.col cmat.id (b+j) with hv
+  obtain ⟨x,s,t,cut⟩ := cuwa.common_flag.trim n b k p room le A z h v
+  set y := fun i => complex.sub (A i (b+j)) (cmat.apply n A x i) with hy
+  have sx : cuwa.flag_span n b p x
+    intro i hi out
+    by_cases lo : i<b
+    · rw [s i hi (by omega),hv]; unfold cmat.col cmat.id; rw [if_neg (by omega)]
+    by_cases lt : i<b+k
+    · have bd : b+p≤i := by by_contra bad; exact out ⟨by omega,by omega⟩
+      exact cut i bd lt
+    rw [s i hi (by omega),hv]; unfold cmat.col cmat.id; rw [if_neg (by omega)]
+  have sy : cuwa.flag_span n b k y
+    intro i hi out
+    have miss : i<b ∨ b+k≤i := by by_cases a : i<b; (left; exact a); (right; by_contra d; exact out ⟨by omega,by omega⟩)
+    rw [hy,t i hi miss,hv,cmat.apply_id_col n A (b+j) i (by omega)]; unfold cmat.col; ring
+  have eq : (fun i => complex.add (cmat.apply n A x i) (y i))=cmat.col A (b+j)
+    funext i; rw [hy]; unfold cmat.col; ring
+  rw [←eq]; exact cuwa.isotropic_pair.span n b k p room le A x y sx sy
+
++ cuwa.isotropic_pair.all (n b k p : ℕ) (room : b+k<n) (le : p≤k) (A : ℕ → ℕ → ℂ)
+    (z : ℂ) (h : ∀ r, b+p≤r → r<b+k → cuwa.common_flag n b A z r) :
+    cmat.columns_in n (p+k) (k+k) (cuwa.isotropic_pair b p A) (cuwa.isotropic_pair b k A)
+  intro j hj
+  by_cases lt : j<k
+  · have eq : cmat.col (cuwa.isotropic_pair b k A) j=cmat.col A (b+j)
+      funext i; unfold cmat.col cuwa.isotropic_pair cmat.from_cols cuwa.flag_cols; rw [if_pos lt]
+    rw [eq]; exact cuwa.isotropic_pair.moved n b k p room le A z h j lt
+  refine ⟨cmat.col cmat.id (p+(j-k)),?_⟩
+  intro i hi; rw [cmat.apply_id_col (p+k) _ (p+(j-k)) i (by omega)]
+  have e : p+(j-k)-p=j-k := by omega
+  unfold cmat.col cuwa.isotropic_pair cmat.from_cols
+  rw [if_neg lt,if_neg (by omega),e]

@@ -1,0 +1,118 @@
+-- The resulting functions carry the group action, with no invisible
+-- vectors. Counting all translates gives an isometric evaluation map.
+import modular.sampled_orbit_basis
+
++ cmat.gram_isometry (n b k : ℕ) (X Y Z R : ℕ → ℕ → ℂ)
+    (span : cmat.eq_on b (cmat.mul n X Y) cmat.id)
+    (same : cmat.eq_on n (cmat.gram_cols k Z) (cmat.gram_cols b X))
+    (ev : ∀ i<k, ∀ j<n, cmat.mul b R X i j=Z i j) :
+    cmat.eq_on b (cmat.mul k (cmat.adj R) R) cmat.id
+  have back := cmat.gram_recover n b k X Y Z span same
+  have inv : ∀ i<k, ∀ j<b, cmat.mul n Z Y i j=R i j
+    intro i hi j hj
+    have col : ∀ t<b, cmat.mul n X Y t j=cmat.id t j := by intro t ht; exact span t ht j hj
+    rw [←cmat.mul_congr_left n _ _ Y i j (ev i hi),cmat.mul_rect_assoc,cmat.mul_congr_right b _ _ _ i j col]
+    rw [cmat.mul_id_right b _ i j hj]
+  intro i hi j hj
+  have u : ∀ q<k, cmat.adj R i q=cmat.adj (cmat.mul n Z Y) i q
+    intro q hq; unfold cmat.adj; rw [inv q hq i hi]
+  have a : ∀ q<k, R q j=cmat.mul n Z Y q j
+    intro q hq; exact (inv q hq j hj).symm
+  rw [cmat.mul_congr_left k _ _ R i j u,cmat.mul_congr_right k _ _ _ i j a,←cmat.mul_rect_assoc k n]
+  rw [cmat.mul_congr_left n _ _ Y i j (back i hi),span i hi j hj]
+
+-> galg.site_matrix (N : ℕ) (I : FunctionSamples (OrbitSite α)) (Φ : ℕ → OrbitSite α → ℂ)
+    (u i : ℕ) : ℂ := Φ i (OrbitSite.mk (I.point (u/N)).point (u%N))
+
+-> galg.site_eval (N : ℕ) (m : ℕ → ℕ → ℕ) (n : ℕ) (D : α → Prop) (B : α → ℕ → ℕ → ℂ)
+    (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ) (Φ : ℕ → OrbitSite α → ℂ) : Prop :=
+  ∀ z, D z → ∀ a<N, ∀ s<N, ∀ x<n,
+    csum b (fun i => complex.mul (Φ i (OrbitSite.mk z a)) (galg.orbit_matrix b τ P s i x))=B z (m a s) x
+
++ galg.site_eval.action (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (D : α → Prop) (B : α → ℕ → ℕ → ℂ)
+    (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ)
+    (target : galg.is_rep N e m b τ) (full : galg.orbit_spans N n b τ P)
+    (Φ : ℕ → OrbitSite α → ℂ) (ev : galg.site_eval N m n D B b τ P Φ)
+    (z : α) (dz : D z) (a s : ℕ) (ha : a<N) (hs : s<N) :
+    ∀ j<b, csum b (fun i => complex.mul (Φ i (OrbitSite.mk z a)) (τ s i j))=Φ j (OrbitSite.mk z (m a s))
+  set R := fun t i => Φ i (OrbitSite.mk z t) with hr
+  set L := fun (_ i : ℕ) => R (m a s) i with hl
+  have eq : ∀ t<N, ∀ x<n, cmat.mul b (cmat.mul b R (τ s)) (galg.orbit_matrix b τ P t) a x=
+      cmat.mul b L (galg.orbit_matrix b τ P t) a x
+    intro t ht x hx; rw [cmat.mul_rect_assoc]
+    have shift : ∀ i<b, cmat.mul b (τ s) (galg.orbit_matrix b τ P t) i x=galg.orbit_matrix b τ P (m s t) i x
+      intro i hi; exact galg.orbit_matrix.shift N e m b τ target P s hs t ht i hi x
+    rw [cmat.mul_congr_right b R _ _ a x shift,hl,hr]; unfold cmat.mul
+    rw [ev z dz a ha _ (G.mul_lt s hs t ht) x hx,ev z dz _ (G.mul_lt a ha s hs) t ht x hx,G.mul_assoc a ha s hs t ht]
+  intro j hj; have h := galg.orbit_spans.unique N n b τ P full _ _ a eq j hj
+  rw [hl,hr] at h; exact h
+
++ galg.site_eval.isometry (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (D : α → Prop) (B : α → ℕ → ℕ → ℂ) (I : FunctionSamples (OrbitSite α))
+    (basis : I.basis (N*n) (galg.site_values m n B) (galg.site_domain N D))
+    (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ)
+    (target : galg.is_unitary_rep N e m b τ) (full : galg.orbit_spans N n b τ P)
+    (c : ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff b τ P s x y=galg.site_table N m B I s x y)
+    (Φ : ℕ → OrbitSite α → ℂ) (ev : galg.site_eval N m n D B b τ P Φ) :
+    let R := galg.site_matrix N I Φ in
+    cmat.eq_on b (cmat.mul (I.size*N) (cmat.adj R) R) cmat.id
+  obtain ⟨Y,right⟩ := full
+  set Z := galg.correlation.frame N m n (fun _ => 1) (fun r => B (I.point r).point) with hz
+  have gram : cmat.eq_on (N*n) (cmat.gram_cols (I.size*N) Z) (cmat.gram_cols b (galg.orbit_frame n b τ P))
+    intro i hi j hj; rw [hz]; exact galg.site_values.gram N e m v G n B I b τ P target c i hi j hj
+  apply cmat.gram_isometry (N*n) b (I.size*N) _ Y Z (galg.site_matrix N I Φ) right gram
+  intro u hu j hj
+  have p := cmat.block_range I.size N u hu
+  have q := cmat.block_range N n j hj
+  rw [hz]; unfold galg.correlation.frame galg.site_matrix cmat.mul galg.orbit_frame
+  rw [sqrt_one,complex.of_real_one,complex.one_mul]
+  exact ev _ (basis.domain _ p.1).1 _ p.2 _ q.1 _ q.2
+
++ galg.site_matrix.detect (N : ℕ) (D : α → Prop) (I : FunctionSamples (OrbitSite α))
+    (dom : ∀ r<I.size, D (I.point r).point)
+    (Φ : ℕ → OrbitSite α → ℂ) (b : ℕ)
+    (iso : cmat.eq_on b (cmat.mul (I.size*N) (cmat.adj (galg.site_matrix N I Φ)) (galg.site_matrix N I Φ)) cmat.id)
+    (w : ℕ → ℂ)
+    (zero : ∀ z, D z → ∀ a<N, period.synthesis b Φ w (OrbitSite.mk z a)=complex.zero) :
+    ∀ i<b, w i=complex.zero
+  set R := galg.site_matrix N I Φ with hr
+  intro i hi
+  have eq : cmat.apply b (cmat.mul (I.size*N) (cmat.adj R) R) w i=w i
+    rw [←cmat.apply_id_m50 b w i hi]; unfold cmat.apply; apply csum.congr; intro j hj; rw [iso i hi j hj]
+  have van : ∀ u<I.size*N, cmat.apply b R w u=complex.zero
+    intro u hu
+    have p := cmat.block_range I.size N u hu
+    rw [hr]; unfold galg.site_matrix cmat.apply
+    exact zero _ (dom _ p.1) _ p.2
+  rw [←eq,cmat.apply_mul_rect]; unfold cmat.apply
+  apply csum.zero_of_all_zero; intro u hu
+  have h := van u hu; unfold cmat.apply at h; rw [h,complex.mul_zero]
+
+-> galg.function_model (N : ℕ) (m : ℕ → ℕ → ℕ) (n : ℕ) (D : α → Prop) (B : α → ℕ → ℕ → ℂ)
+    (I : FunctionSamples (OrbitSite α)) (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ)
+    (Φ : ℕ → OrbitSite α → ℂ) : Prop :=
+  b=I.size ∧
+  (∀ i<b, ∃ w : ℕ → ℂ, Φ i=period.synthesis (N*n) (galg.site_values m n B) w) ∧
+  galg.site_eval N m n D B b τ P Φ ∧
+  (∀ z, D z → ∀ a<N, ∀ s<N, ∀ j<b,
+    csum b (fun i => complex.mul (Φ i (OrbitSite.mk z a)) (τ s i j))=Φ j (OrbitSite.mk z (m a s))) ∧
+  (∀ w : ℕ → ℂ, (∀ z, D z → ∀ a<N, period.synthesis b Φ w (OrbitSite.mk z a)=complex.zero) → ∀ i<b, w i=complex.zero) ∧
+  let R := galg.site_matrix N I Φ in
+  cmat.eq_on b (cmat.mul (I.size*N) (cmat.adj R) R) cmat.id
+
++ galg.function_model.exists (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (D : α → Prop) (B : α → ℕ → ℕ → ℂ) (I : FunctionSamples (OrbitSite α))
+    (basis : I.basis (N*n) (galg.site_values m n B) (galg.site_domain N D))
+    (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ)
+    (target : galg.is_unitary_rep N e m b τ) (full : galg.orbit_spans N n b τ P)
+    (c : ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff b τ P s x y=galg.site_table N m B I s x y) :
+    ∃ Φ, galg.function_model N m n D B I b τ P Φ
+  obtain ⟨dim,Φ,inside,ev⟩ := galg.site_values.realize N e m v G n D B I basis b τ P target full c
+  have iso : cmat.eq_on b (cmat.mul (I.size*N) (cmat.adj (galg.site_matrix N I Φ)) (galg.site_matrix N I Φ)) cmat.id
+    intro i hi j hj; exact galg.site_eval.isometry N e m v G n D B I basis b τ P target full c Φ ev i hi j hj
+  refine ⟨Φ,dim,inside,ev,?_,?_,iso⟩
+  · intro z dz a ha s hs j hj
+    exact galg.site_eval.action N e m v G n D B b τ P target.1 full Φ ev z dz a s ha hs j hj
+  intro w zero
+  exact galg.site_matrix.detect N D I (fun i hi => (basis.domain i hi).1) Φ b iso w zero

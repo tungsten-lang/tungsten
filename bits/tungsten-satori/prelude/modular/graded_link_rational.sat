@@ -1,0 +1,66 @@
+-- Only the b head entries and the one central entry belong
+-- to the middle space. Values outside these bounds are immaterial.
+import modular.graded_link_orthogonal
+
+-> cuwa.middle_rational (E : ℂ → Prop) (b : ℕ) (L : (ℕ → ℂ) → (ℕ → ℂ) → Prop) : Prop :=
+  ∀ x y, L x y → (∀ i<b+1, E (x i)) ∧ (∀ i<b+1, E (y i))
+
++ cuwa.middle_lift.mem (E : ℂ → Prop) (n b k : ℕ) (room : b+k<n)
+    (x v : ℕ → ℂ) (r : ∀ i<n, E (v i)) (h : cuwa.middle_lift n b k x v) :
+    ∀ i<b+1, E (x i)
+  intro i hi; by_cases u : i<b
+  · rw [←h.1 i u]; exact r i (by omega)
+  have e : i=b := by omega
+  rw [e,←h.2.1]; exact r _ room
+
++ cuwa.link.rational (E : ℂ → Prop) (field : csubfield E) (n b k : ℕ) (room : b+k<n)
+    (A : ℕ → ℕ → ℂ) (a : ∀ i<n, ∀ j<n, E (A i j)) :
+    cuwa.middle_rational E b (cuwa.link E n b k A)
+  intro x y h
+  obtain ⟨v,r,inp,out⟩ := h
+  have mem : ∀ i<n, E (cmat.apply n A v i)
+    intro i hi; unfold cmat.apply
+    apply csubring.csum_mem E field.1
+    intro j hj; exact field.1.2.2.2.2 _ _ (a i hi j hj) (r j hj)
+  exact ⟨cuwa.middle_lift.mem E n b k room x _ mem out,cuwa.middle_lift.mem E n b k room y v r inp⟩
+
++ cuwa.middle_pair.conj (b : ℕ) (c : ℂ) (real : complex.conj c=c) (x y : ℕ → ℂ) :
+    complex.conj (cuwa.middle_pair b c x y)=cuwa.middle_pair b c y x
+  unfold cuwa.middle_pair; rw [complex.conj_add,cdot.conj_symm,complex.conj_mul,complex.conj_mul,complex.conj_conj,real]; ring
+
++ cuwa.middle_pair.mem (E : ℂ → Prop) (f : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (b : ℕ) (c : ℂ) (ec : E c) (x y : ℕ → ℂ) (rx : ∀ i<b+1, E (x i)) (ry : ∀ i<b+1, E (y i)) :
+    E (cuwa.middle_pair b c x y)
+  unfold cuwa.middle_pair cdot
+  apply f.1.2.2.1
+  · apply csubring.csum_mem E f.1; intro i hi
+    exact f.1.2.2.2.2 _ _ (star _ (rx i (by omega))) (ry i (by omega))
+  exact f.1.2.2.2.2 _ _ (star _ (rx b (by omega))) (f.1.2.2.2.2 _ _ ec (ry b (by omega)))
+
+-> cuwa.vector_scale (r : ℂ) (x : ℕ → ℂ) (i : ℕ) : ℂ := complex.mul r (x i)
+
++ cuwa.middle_pair.scale (b : ℕ) (c r : ℂ) (x y : ℕ → ℂ) :
+    cuwa.middle_pair b c x (cuwa.vector_scale r y)=complex.mul r (cuwa.middle_pair b c x y)
+  have e : cdot b x (cuwa.vector_scale r y)=complex.mul r (cdot b x y)
+    unfold cdot cuwa.vector_scale; rw [←csum.scale_left]
+    apply csum.congr; intro i hi; ring
+  unfold cuwa.middle_pair; rw [e]; unfold cuwa.vector_scale; ring
+
++ cuwa.middle_lift.scale (n b k : ℕ) (x v : ℕ → ℂ) (r : ℂ) (h : cuwa.middle_lift n b k x v) :
+    cuwa.middle_lift n b k (cuwa.vector_scale r x) (cuwa.vector_scale r v)
+  unfold cuwa.middle_lift cuwa.vector_scale
+  refine ⟨?_,?_,?_⟩
+  · intro i hi; rw [h.1 i hi]
+  · rw [h.2.1]
+  intro i hi lt; rw [h.2.2 i hi lt,complex.mul_zero]
+
++ cuwa.link.scale (E : ℂ → Prop) (f : csubfield E) (n b k : ℕ) (A : ℕ → ℕ → ℂ)
+    (x y : ℕ → ℂ) (r : ℂ) (er : E r) (h : cuwa.link E n b k A x y) :
+    cuwa.link E n b k A (cuwa.vector_scale r x) (cuwa.vector_scale r y)
+  obtain ⟨v,m,inp,out⟩ := h
+  have e : cmat.apply n A (cuwa.vector_scale r v)=cuwa.vector_scale r (cmat.apply n A v)
+    funext i; unfold cmat.apply cuwa.vector_scale; rw [←csum.scale_left]
+    apply csum.congr; intro j hj; ring
+  refine ⟨cuwa.vector_scale r v,?_,cuwa.middle_lift.scale n b k y v r inp,?_⟩
+  · intro i hi; exact f.1.2.2.2.2 _ _ er (m i hi)
+  rw [e]; exact cuwa.middle_lift.scale n b k x _ r out

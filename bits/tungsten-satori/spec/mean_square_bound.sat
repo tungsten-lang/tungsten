@@ -1,0 +1,11 @@
+import modular.mean_square_bound
+
+#axioms ltest.avg.const
+#axioms ltest.avg.sub
+#axioms ltest.avg.add
+#axioms ltest.avg.scale
+#axioms ltest.avg.sum
+#axioms ltest.avg.re
+#axioms ltest.avg.eventual
+#axioms ltest.avg.square
+#axioms ltest.avg.energy

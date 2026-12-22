@@ -1,0 +1,75 @@
+-- If Qᵀ B is primitive, then Bᵀ Q maps the integral lattice
+-- onto the coordinate lattice. This tests a whole family of columns.
+import modular.finite_frame_row_basis
+
+-> fher.tr (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  cmat.transpose (A w)
+
++ fher.tr.prod (n : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    fher.tr (frame_ring.prod n A B)=frame_ring.prod n (fher.tr B) (fher.tr A)
+  funext w; funext i; funext j; exact cmat.transpose_mul n (A w) (B w) i j
+
++ fher.tr.fixed (Q : ℕ → ℕ → ℂ) :
+    fher.tr (fun _ => cmat.transpose Q)=(fun _ => Q)
+  funext w; funext i; funext j; rfl
+
++ fher.tr.integral (E : ℂ → Prop) (n k : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (int : frame_ring.matrix E n k A) : frame_ring.matrix E k n (fher.tr A)
+  intro i hi j hj; exact int j hj i hi
+
++ fher.tr.square (E : ℂ → Prop) (p : ℕ) (B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (b : fher.frame E p p B) : fher.frame E p p (fher.tr B)
+  obtain ⟨C,c,left⟩ := b.section
+  refine ⟨by intro i hi j hj; exact b.rep j hj i hi,fher.tr C,by intro i hi j hj; exact c j hj i hi,?_⟩
+  intro w i hi j hj
+  have e := cmat.right_inverse_of_left p (B w) (C w) (left w)
+  unfold fher.tr; rw [←cmat.transpose_mul]; unfold cmat.transpose; rw [e j hj i hi,cmat.id_symm i j]
+
++ fher.lattice_basis.row_section (E : ℂ → Prop) (k p : ℕ) (Q : ℕ → ℕ → ℂ)
+    (B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (basis : fher.lattice_basis E k p (fun _ => cmat.transpose Q) B) :
+    let V := frame_ring.prod p (fher.tr B) (fun _ => Q) in
+    frame_ring.matrix E p k V ∧ ∃ L, frame_ring.matrix E k p L ∧
+      ∀ w, cfin_place w → cmat.eq_on p (cmat.mul k (V w) (L w)) cmat.id
+  obtain ⟨M,m,e⟩ := basis.2.section
+  have a := fher.tr.integral E k p _ basis.2.mat
+  rw [fher.tr.prod,fher.tr.fixed] at a
+  refine ⟨a,fher.tr M,fher.tr.integral E p k M m,?_⟩
+  intro w fw i hi j hj
+  have g := e w fw j hj i hi
+  have r := cmat.transpose_mul k (M w) (frame_ring.prod p (fun _ => cmat.transpose Q) B w) i j
+  change cmat.mul k (M w) (frame_ring.prod p (fun _ => cmat.transpose Q) B w) j i=
+    cmat.mul k (fher.tr (frame_ring.prod p (fun _ => cmat.transpose Q) B) w) (fher.tr M w) i j at r
+  rw [g,cmat.id_symm i j,fher.tr.prod,fher.tr.fixed] at r; exact r.symm
+
+-> fher.row_image (E : ℂ → Prop) (k p h : ℕ) (Q : ℕ → ℕ → ℂ) (Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∃ X, frame_ring.matrix E k h X ∧
+    ∀ w, cfin_place w → ∀ i<p, ∀ j<h, cmat.mul k Q (X w) i j=Y w i j
+
++ fher.lattice_basis.row_image (E : ℂ → Prop) (F : frame_ring.base E) (k p h : ℕ)
+    (Q : ℕ → ℕ → ℂ) (B Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (basis : fher.lattice_basis E k p (fun _ => cmat.transpose Q) B) :
+    fher.row_image E k p h Q Y ↔ frame_ring.matrix E p h (frame_ring.prod p (fher.tr B) Y)
+  obtain ⟨int,L,l,sec⟩ := fher.lattice_basis.row_section E k p Q B basis
+  set V := frame_ring.prod p (fher.tr B) (fun _ => Q) with hV
+  set Z := frame_ring.prod p (fher.tr B) Y with hZ
+  constructor
+  · intro yes; obtain ⟨X,x,e⟩ := yes
+    apply frame_ring.matrix.match_rect E p h (frame_ring.prod k V X) Z (frame_ring.matrix.mul E F p k h V X int x)
+    intro w fw i hi j hj; rw [hV,hZ]; unfold frame_ring.prod
+    rw [cmat.mul_rect_assoc]; apply cmat.mul_congr_right
+    intro t ht; exact e w fw t ht j hj
+  intro test
+  refine ⟨frame_ring.prod p L Z,frame_ring.matrix.mul E F k p h L Z l test,?_⟩
+  intro w fw i hi j hj
+  have tr := fher.tr.square E p B basis.1
+  obtain ⟨J,m,left⟩ := tr.section
+  have back : ∀ T, cmat.mul p (J w) (cmat.mul p (fher.tr B w) T) i j=T i j
+    intro T; rw [←cmat.mul_assoc,cmat.mul_congr_left p _ cmat.id T i j (left w i hi),cmat.mul_id_left p T i j hi]
+  have read : ∀ t<p, cmat.mul p (fher.tr B w) (cmat.mul k Q (frame_ring.prod p L Z w)) t j=Z w t j
+    intro t ht
+    have eq : cmat.mul p (fher.tr B w) (cmat.mul k Q (frame_ring.prod p L Z w)) t j=
+        cmat.mul k (V w) (cmat.mul p (L w) (Z w)) t j
+      rw [hV]; unfold frame_ring.prod; rw [cmat.mul_rect_assoc]
+    rw [eq,←cmat.mul_rect_assoc,cmat.mul_congr_left p _ cmat.id _ t j (sec w fw t ht),cmat.mul_id_left p _ t j ht]
+  rw [←back (cmat.mul k Q (frame_ring.prod p L Z w)),←back (Y w)]
+  apply cmat.mul_congr_right; intro t ht; rw [read t ht,hZ]; rfl

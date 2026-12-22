@@ -1,0 +1,41 @@
+-- Apply one-prime rigidity in dimension one. The eigenvector may
+-- change with the finite place. Only the eigenvalue is global.
+import modular.single_prime_stabilizer
+import modular.integral_eigenvalue
+
++ cm_adelic.chosen_reduction.scalar (E : ℂ → Prop) (degree r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
+    (nf : cnf E degree) (cm : ccm_type E r J phi)
+    (z : ℂ) (entry : E z) (unit : complex.mul z (complex.conj z)=complex.one)
+    (int : ∀ w, cfin_place w → w z≤1)
+    (p q : ℕ) (π : ℂ) (norm : complex.mul π (complex.conj π)=complex.of_real ((p*q:ℕ):ℝ))
+    (l : ℕ) (side : l=p ∨ l=q) (prime : is_prime_nat l) (deep : 4<l)
+    (red : ∀ w : ℂ → ℝ, cpadic_place l w → w (complex.conj π)<1 → w (complex.sub z complex.one)≤w (ccm_box.den l)) :
+    z=complex.one
+  set A := fun (_ _ : ℕ) => z with ha
+  have id : cmat.id 0 0=complex.one := by unfold cmat.id; trivial
+  have one : ∀ f : ℕ → ℂ, csum 1 f=f 0
+    intro f; have h : csum 1 f=complex.add (csum 0 f) (f 0) := csum.succ 0 f
+    rw [h,csum.zero,complex.zero_add]
+  have un : cmat.is_unitary 1 cmat.id A
+    intro i hi j hj; have u : i=0 := by omega
+    have v : j=0 := by omega
+    rw [u,v,id]
+    unfold cmat.mul; rw [one,one,id,ha]
+    unfold cmat.adj; rw [complex.mul_one,complex.mul_comm]; exact unit
+  have ent : ∀ i<1, ∀ j<1, E (A i j) := by intro i hi j hj; rw [ha]; exact entry
+  have reg : ∀ w : ℂ → ℝ, cfin_place w → cmat.det 1 cmat.id≠complex.zero
+    intro w fw; rw [cmat.det_id]; exact complex.one_ne_zero
+  have sim : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on 1 (cmat.mul 1 A cmat.id) (cmat.mul 1 cmat.id A)
+    intro w fw i hi j hj; rw [cmat.mul_id_right _ _ i j hj,cmat.mul_id_left _ _ i j hi]
+  have bd : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<1, w (complex.sub (A i i) complex.one)≤1
+    intro w fw i hi; rw [ha]; obtain ⟨u,pu⟩ := fw
+    exact nfres.sub_le u w pu _ _ _ (int w ⟨u,pu⟩) (by rw [cpadic_place.one u w pu]; linarith)
+  have near : cm_adelic.chosen_reduction 1 l π (fun _ => A)
+    intro w pw small i hi j hj
+    have u : i=0 := by omega
+    have v : j=0 := by omega
+    rw [u,v,id,ha]
+    exact red w pw small
+  have both := cm_adelic.chosen_reduction.rigid E degree r 1 J phi nf cm A ent un (fun _ => cmat.id) (fun _ => A) reg sim bd p q π norm l side prime (by omega) near
+  have h := both.1 0 (by omega) 0 (by omega)
+  rw [ha,id] at h; exact h

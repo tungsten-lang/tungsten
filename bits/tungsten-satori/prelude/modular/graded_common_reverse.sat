@@ -1,0 +1,24 @@
+-- Both orientations of a pair use the same common lattice.
+import modular.graded_link_common_lattice
+
++ cuwa.common_basis.swap (E : ℂ → Prop) (b h : ℕ) (L K : (ℕ → ℂ) → (ℕ → ℂ) → Prop)
+    (B : ℕ → ℕ → ℂ) (a : cuwa.common_basis E b h L K B) :
+    cuwa.common_basis E b h K L B
+  refine ⟨a.1,?_⟩; intro x; rw [←a.2 x]; constructor
+  · intro t; obtain ⟨y,k,l⟩ := t; exact ⟨y,l,k⟩
+  intro t; obtain ⟨y,l,k⟩ := t; exact ⟨y,k,l⟩
+
++ cuwa.common_frame.swap (E : ℂ → Prop) (b h : ℕ) (L K : (ℕ → ℂ) → (ℕ → ℂ) → Prop)
+    (B C : ℕ → ℕ → ℂ) (a : cuwa.common_frame E b h L K B C) :
+    cuwa.common_frame E b h K L B C
+  obtain ⟨u,v,t,g⟩ := a
+  refine ⟨cuwa.common_basis.swap E b h L K B u,v,?_,g⟩
+  intro i hi; exact ⟨(t i hi).2,(t i hi).1⟩
+
++ cuwa.common_lattice.swap (d N b h : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (L K : (ℕ → ℂ) → (ℕ → ℂ) → Prop) (Δ : ℝ)
+    (a : cuwa.common_lattice d N b h X L K Δ) :
+    cuwa.common_lattice d N b h X K L Δ
+  obtain ⟨pos,B,v,t⟩ := a
+  refine ⟨pos,B,cuwa.common_basis.swap _ b h L K B v,?_⟩
+  intro k C c; exact t k C (cuwa.common_basis.swap _ b k K L C c)

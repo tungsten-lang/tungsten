@@ -1,0 +1,6 @@
+import modular.graded_isotropic_pair
+
+#axioms cuwa.flag_span.read
+#axioms cuwa.isotropic_pair.span
+#axioms cuwa.isotropic_pair.moved
+#axioms cuwa.isotropic_pair.all

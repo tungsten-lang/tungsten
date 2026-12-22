@@ -1,0 +1,79 @@
+-- A representation with a tight orbit preserves the standard metric.
+import modular.tight_frame_basis
+
+-> galg.tight_orbit (N n b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ) (c : ℝ) : Prop :=
+  let X := galg.orbit_frame n b τ P in
+  ∀ i<b, ∀ j<b, cmat.mul (N*n) X (cmat.adj X) i j=complex.mul (complex.of_real c) (cmat.id i j)
+
++ galg.orbit_frame.dyad_shift (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ)
+    (s : ℕ) (hs : s<N) (i j : ℕ) :
+    let X := galg.orbit_frame n b τ P in let Z := fun i p => X i (galg.orbit_shift m n s p) in
+    cmat.mul (N*n) Z (cmat.adj Z) i j=cmat.mul (N*n) X (cmat.adj X) i j
+  set X := galg.orbit_frame n b τ P with hX
+  unfold cmat.mul cmat.adj
+  rw [ctp.csum_flat,ctp.csum_flat]
+  rw [←FinGroup.csum_mul_left N e m v G s hs
+    (fun t => csum n (fun x => complex.mul (X i (t*n+x)) (complex.conj (X j (t*n+x)))))]
+  apply csum.congr; intro t ht; apply csum.congr; intro x hx
+  have a := galg.flat_coord n t x hx
+  unfold galg.orbit_shift; rw [a.1,a.2]
+
++ galg.tight_orbit.unitary (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ) (rep : galg.is_rep N e m b τ)
+    (c : ℝ) (pos : 0<c) (tight : galg.tight_orbit N n b τ P c) :
+    galg.is_unitary_rep N e m b τ
+  refine ⟨rep,?_⟩; intro s hs
+  set X := galg.orbit_frame n b τ P with hX
+  set Z := fun i p => X i (galg.orbit_shift m n s p) with hZ
+  have move : ∀ i<b, ∀ p<N*n, cmat.mul b (τ s) X i p=Z i p
+    intro i hi p hp
+    have q := cmat.block_range N n p hp
+    have a := galg.flat_coord n (m s (p/n)) _ q.2
+    rw [hZ,hX]; unfold galg.orbit_frame galg.orbit_shift cmat.mul
+    rw [a.1,a.2]; exact galg.orbit_matrix.shift N e m b τ rep P s hs _ q.1 i hi (p%n)
+  have rot : ∀ i<b, ∀ j<b, cmat.mul (N*n) Z (cmat.adj Z) i j=cmat.mul (N*n) X (cmat.adj X) i j
+    intro i hi j hj; rw [hZ,hX]; exact galg.orbit_frame.dyad_shift N e m v G n b τ P s hs i j
+  unfold galg.tight_orbit at tight; rw [←hX] at tight
+  have nz : complex.of_real c≠complex.zero
+    intro h; have a : complex.re (complex.of_real c)=0 := by rw [h]; rfl
+    unfold complex.of_real at a; simp at a; linarith
+  have unit : cmat.eq_on b (cmat.mul b (cmat.adj (cmat.adj (τ s))) (cmat.adj (τ s))) cmat.id
+    intro i hi j hj
+    have eq := cmat.tight_image (N*n) b b X Z (τ s) (complex.of_real c) tight move i hi j hj
+    rw [rot i hi j hj,tight i hi j hj] at eq
+    have id : cmat.mul b (τ s) (cmat.adj (τ s)) i j=cmat.id i j
+      rw [←complex.one_mul (cmat.mul b (τ s) (cmat.adj (τ s)) i j),←complex.inv_mul_cancel _ nz,complex.mul_assoc,←eq,←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul]
+    rw [←id]; apply cmat.mul_congr_left; intro t ht; rw [cmat.adj_adj]
+  have two := cmat.two_sided_of_gram_id b (cmat.adj (τ s)) unit
+  have a : cmat.adj (cmat.adj (τ s))=τ s := by funext i; funext j; rw [cmat.adj_adj]
+  obtain ⟨left,right⟩ := two; rw [a] at right; exact ⟨right,left⟩
+
++ galg.tight_orbit.energy (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e m b τ)
+    (c : ℝ) (tight : galg.tight_orbit N n b τ P c) :
+    (N:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (galg.orbit_coeff b τ P s))=(b:ℝ)*c^2
+  rw [←galg.orbit_frame.energy N e m v G n b τ P rep,←sum_const.real]
+  unfold cmat.hs_norm_sq; apply sum_below.congr; intro i hi
+  have e0 : ∀ j<b, complex.norm_sq (cmat.mul (N*n) (galg.orbit_frame n b τ P) (cmat.adj (galg.orbit_frame n b τ P)) i j)=
+      c^2*(if j=i then 1 else 0)
+    intro j hj; rw [tight i hi j hj]; unfold cmat.id
+    by_cases h : i=j
+    · rw [if_pos h,if_pos h.symm,complex.mul_one]; unfold complex.norm_sq complex.of_real; ring
+    · rw [if_neg h,if_neg (by omega),complex.mul_zero]; unfold complex.norm_sq complex.zero; ring
+  rw [sum_below.congr _ _ b e0]; exact sum_below.single.real (fun _ => c^2) b i hi
+
++ galg.tight_orbit.total (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e m b τ)
+    (c : ℝ) (tight : galg.tight_orbit N n b τ P c)
+    (scale : (b:ℝ)*c=(N:ℝ)*(n:ℝ)) :
+    (b:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (galg.orbit_coeff b τ P s))=(N:ℝ)*(n:ℝ)^2
+  have eq := galg.tight_orbit.energy N e m v G n b τ P rep c tight
+  have pos : 0<(N:ℝ) := by have h := (cast_lt.real _ _).mpr (FinGroup.pos _ _ _ _ G); rw [cast_zero.real] at h; exact h
+  set E := ∑ s<N, cmat.hs_norm_sq n n (galg.orbit_coeff b τ P s) with he
+  have same : (N:ℝ)*((b:ℝ)*E)=(N:ℝ)*((N:ℝ)*(n:ℝ)^2)
+    calc
+      (N:ℝ)*((b:ℝ)*E)=(b:ℝ)*((N:ℝ)*E) := by ring
+      _=((b:ℝ)*c)^2 := by rw [eq]; ring
+      _=(N:ℝ)*((N:ℝ)*(n:ℝ)^2) := by rw [scale]; ring
+  nlinarith

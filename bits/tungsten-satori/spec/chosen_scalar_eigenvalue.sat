@@ -1,0 +1,3 @@
+import modular.chosen_scalar_eigenvalue
+
+#axioms cm_adelic.chosen_reduction.scalar

@@ -1,0 +1,89 @@
+-- Project the intersection to the first head, with both marked
+-- coordinates zero. In this slice the exchange fixes both vectors.
+import modular.graded_link_rotated
+import modular.graded_link_graph
+import modular.graded_link_mixed_kernel
+import modular.cm_matrix_reindex
+
+-> cuwa.flat (b : ℕ) (x : ℕ → ℂ) (i : ℕ) : ℂ := if i<b then x i else complex.zero
+
+-> cuwa.common_head (b : ℕ) (L K : (ℕ → ℂ) → (ℕ → ℂ) → Prop) (x : ℕ → ℂ) : Prop :=
+  ∃ y, L (cuwa.flat b x) (cuwa.flat b y) ∧ K (cuwa.flat b x) (cuwa.flat b y)
+
++ cuwa.flat.turn (b : ℕ) (x y : ℕ → ℂ) :
+    cuwa.turn b (cuwa.flat b x) (cuwa.flat b y)=cuwa.flat b x
+  funext i; unfold cuwa.turn cuwa.flat; by_cases a : i<b
+  · simp only [if_pos a]
+  simp only [if_neg a]
+
++ cuwa.flat.apply (b : ℕ) (A : ℕ → ℕ → ℂ) (x : ℕ → ℂ) (i : ℕ) :
+    cmat.apply (b+1) A (cuwa.flat b x) i=cmat.apply b A x i
+  unfold cmat.apply; rw [csum.succ]
+  have z : cuwa.flat b x b=complex.zero := by unfold cuwa.flat; rw [if_neg (by omega)]
+  rw [z,complex.mul_zero,complex.add_zero]; apply csum.congr; intro j hj
+  unfold cuwa.flat; rw [if_pos hj]
+
++ cuwa.flat.mem (E : ℂ → Prop) (f : csubfield E) (b : ℕ) (x : ℕ → ℂ) :
+    (∀ i<b+1, E (cuwa.flat b x i)) ↔ (∀ i<b, E (x i))
+  constructor
+  · intro h i hi; have y := h i (by omega); unfold cuwa.flat at y; rw [if_pos hi] at y; exact y
+  intro h i hi; unfold cuwa.flat; by_cases a : i<b
+  · rw [if_pos a]; exact h i a
+  rw [if_neg a]; exact f.1.1
+
++ cmat.apply.field (E : ℂ → Prop) (f : csubfield E) (n : ℕ) (A : ℕ → ℕ → ℂ)
+    (a : ∀ i<n, ∀ j<n, E (A i j)) (x : ℕ → ℂ) (hx : ∀ i<n, E (x i)) :
+    ∀ i<n, E (cmat.apply n A x i)
+  intro i hi; unfold cmat.apply; apply csubring.csum_mem E f.1; intro j hj
+  exact f.1.2.2.2.2 _ _ (a i hi j hj) (hx j hj)
+
++ cuwa.split_graph.mark (E : ℂ → Prop) (b : ℕ) (U A : ℕ → ℕ → ℂ) (z : ℂ)
+    (eq : cuwa.rotate b (cuwa.matrix_graph E (b+1) U)=cuwa.split_graph E b A z)
+    (x y : ℕ → ℂ) (hit : cuwa.matrix_graph E (b+1) U (cuwa.flat b x) y) :
+    y b=complex.zero
+  have a : cuwa.rotate b (cuwa.matrix_graph E (b+1) U) (cuwa.turn b (cuwa.flat b x) y) (cuwa.turn b y (cuwa.flat b x))
+    unfold cuwa.rotate; rw [cuwa.turn.twice,cuwa.turn.twice]; exact hit
+  rw [eq] at a
+  have e := a.2.2
+  unfold cuwa.turn cuwa.flat at e; simp only [if_neg (by omega)] at e
+  rw [e,complex.mul_zero]
+
++ cuwa.common_head.test (E : ℂ → Prop) (f : csubfield E) (b : ℕ) (U V I : ℕ → ℕ → ℂ)
+    (inv : cmat.field_inverse E (b+1) U I) (x : ℕ → ℂ) :
+    let L := cuwa.rotate b (cuwa.matrix_graph E (b+1) U) in
+    let K := cuwa.rotate b (cuwa.matrix_graph E (b+1) V) in
+    let y := cmat.apply b I x in
+    cuwa.common_head b L K x ↔
+      (∀ i<b, E (x i)) ∧ y b=complex.zero ∧ (∀ i<b+1, cmat.apply (b+1) U y i=cmat.apply (b+1) V y i)
+  unfold cuwa.common_head cuwa.rotate
+  have out : ∀ i<b+1, cuwa.flat b x i=cmat.apply (b+1) U (cmat.apply b I x) i
+    intro i hi
+    have a := cmat.apply.undo (b+1) U I inv.right (cuwa.flat b x) i hi
+    have e : cmat.apply (b+1) I (cuwa.flat b x)=cmat.apply b I x
+      funext j; exact cuwa.flat.apply b I x j
+    rw [e] at a; exact a.symm
+  constructor
+  · intro sol; obtain ⟨z,l,r⟩ := sol
+    rw [cuwa.flat.turn,cuwa.flat.turn] at l r
+    have mem := cmat.apply.field E f (b+1) U inv.entries (cuwa.flat b z) l.1
+    have hit : ∀ i<b+1, cuwa.flat b z i=cmat.apply b I x i
+      intro i hi; rw [←cuwa.flat.apply b I x i,←cmat.apply.undo (b+1) I U inv.left (cuwa.flat b z) i hi]
+      apply cmat.apply.agree; intro j hj; exact (l.2 j hj).symm
+    refine ⟨?_,?_,?_⟩
+    · apply (cuwa.flat.mem E f b x).mp; intro i hi; rw [l.2 i hi]; exact mem i hi
+    · rw [←hit b (by omega)]; unfold cuwa.flat; rw [if_neg (by omega)]
+    intro i hi; rw [←out i hi,r.2 i hi,cmat.apply.agree (b+1) V _ _ hit i]
+  intro h; obtain ⟨a,z,eq⟩ := h
+  have mem : ∀ i<b, E (cmat.apply b I x i)
+    intro i hi; rw [←cuwa.flat.apply b I x i]
+    exact cmat.apply.field E f (b+1) I inv.inverse_entries _ ((cuwa.flat.mem E f b x).mpr a) i (by omega)
+  have hit : ∀ i<b+1, cuwa.flat b (cmat.apply b I x) i=cmat.apply b I x i
+    intro i hi; unfold cuwa.flat; by_cases lt : i<b
+    · rw [if_pos lt]
+    have e : i=b := by omega
+    rw [if_neg lt,e,z]
+  have field := (cuwa.flat.mem E f b _).mpr mem
+  refine ⟨cmat.apply b I x,?_⟩; rw [cuwa.flat.turn,cuwa.flat.turn]
+  refine ⟨⟨field,?_⟩,field,?_⟩
+  · intro i hi; rw [cmat.apply.agree (b+1) U _ _ hit i]; exact out i hi
+  intro i hi; rw [cmat.apply.agree (b+1) V _ _ hit i,←eq i hi]; exact out i hi

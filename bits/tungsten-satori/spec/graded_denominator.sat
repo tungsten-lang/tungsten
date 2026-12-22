@@ -1,0 +1,8 @@
+import modular.graded_denominator
+
+#axioms cuwa.grade_scale.entries
+#axioms cuwa.grade_scale.inverse
+#axioms cuwa.grade_scale.entry
+#axioms cuwa.grade_scale.integral
+#axioms fher.rep.constant_matrix
+#axioms cuwa.grade_scale.level

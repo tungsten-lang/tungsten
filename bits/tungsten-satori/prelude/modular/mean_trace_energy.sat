@@ -1,0 +1,62 @@
+-- The trace term is linear. A varying upper bound only needs a
+-- uniform ceiling along the tail where the estimate holds.
+import modular.mean_square_bound
+import modular.covariant_trace_energy
+
++ ltest.avg.eventual_le (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (x y : ℕ → ℝ) (C : ℝ) (K : ℕ)
+    (bd : ∀ t, K≤t → 0≤x t ∧ x t≤y t ∧ y t≤C) :
+    ltest.avg L x≤ltest.avg L y
+  have range : ∀ t, K≤t → 0≤C-(y t-x t) ∧ C-(y t-x t)≤C
+    intro t ht; obtain ⟨p,q,r⟩ := bd t ht; constructor <;> linarith
+  have u := ltest.avg.eventual L h (fun t => C-(y t-x t)) C K range
+  rw [ltest.avg.sub L h.1,ltest.avg.const L h.1,ltest.avg.sub L h.1] at u
+  linarith
+
++ ltest.avg.hs (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (n : ℕ) (X : ℕ → ℕ → ℕ → ℂ)
+    (b : ∀ i<n, ∀ j<n, ∃ B, ∀ t, complex.abs (X t i j)≤B) :
+    cmat.hs_norm_sq n n (ltest.matrix L X)≤ltest.avg L (fun t => cmat.hs_norm_sq n n (X t))
+  unfold cmat.hs_norm_sq ltest.matrix
+  rw [ltest.avg.sum L h.1 n (fun t i => ∑ j<n, complex.norm_sq (X t i j))]
+  apply sum_le.real; intro i hi
+  rw [ltest.avg.sum L h.1 n (fun t j => complex.norm_sq (X t i j))]
+  apply sum_le.real; intro j hj
+  obtain ⟨B,bd⟩ := b i hi j hj
+  exact ltest.avg.square L h _ B bd
+
++ ltest.avg.trace (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (n : ℕ) (X : ℕ → ℕ → ℕ → ℂ)
+    (b : ∀ i<n, ∃ B, ∀ t, complex.abs (X t i i)≤B) :
+    ltest.avg L (fun t => cmat.real_trace n (X t))=cmat.real_trace n (ltest.matrix L X) ∧
+    ∃ B, ∀ t, cmat.real_trace n (X t)≤B
+  unfold cmat.real_trace ltest.matrix
+  constructor
+  · rw [ltest.avg.sum L h.1 n (fun t i => complex.re (X t i i))]
+    apply sum_below.congr; intro i hi; obtain ⟨B,bd⟩ := b i hi
+    exact ltest.avg.re L h _ B bd
+  · set C := fun i => choice (fun B : ℝ => ∀ t, complex.abs (X t i i)≤B) with hc
+    use (∑ i<n, C i); intro t; apply sum_le.real; intro i hi
+    have a : complex.abs (X t i i)≤C i := by rw [hc]; exact choice.spec _ (b i hi) t
+    linarith [complex.re_abs_le (X t i i),le_abs_self.real (complex.re (X t i i))]
+
++ ltest.avg.trace_energy (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (n k : ℕ) (X : ℕ → ℕ → ℕ → ℕ → ℂ) (Y : ℕ → ℕ → ℕ → ℂ)
+    (b : ∀ a<k, ∀ i<n, ∀ j<n, ∃ B, ∀ t, complex.abs (X t a i j)≤B)
+    (c : ∀ i<n, ∃ B, ∀ t, complex.abs (Y t i i)≤B)
+    (α β : ℝ) (nn : 0≤β) (K : ℕ)
+    (est : ∀ t, K≤t → (∑ a<k, cmat.hs_norm_sq n n (X t a))≤(α+2*cmat.real_trace n (Y t)-(n:ℝ))*β) :
+    (∑ a<k, cmat.hs_norm_sq n n (ltest.matrix L (fun t => X t a)))≤
+      (α+2*cmat.real_trace n (ltest.matrix L Y)-(n:ℝ))*β
+  obtain ⟨eq,B,bound⟩ := ltest.avg.trace L h n Y c
+  set x := fun t => ∑ a<k, cmat.hs_norm_sq n n (X t a) with hx
+  set y := fun t => β*(α+2*cmat.real_trace n (Y t)-(n:ℝ)) with hy
+  have bd : ∀ t, K≤t → 0≤x t ∧ x t≤y t ∧ y t≤β*(α+2*B-(n:ℝ))
+    intro t ht; rw [hx,hy]; refine ⟨?_,?_,?_⟩
+    · apply sum_nonneg.real; intro i hi; exact cmat.hs_norm_sq_nonneg _ _ _
+    · rw [mul_comm.real β]; exact est t ht
+    · apply mul_le_mul_of_nonneg_left.real _ _ β _ nn; linarith [bound t]
+  have avg := ltest.avg.eventual_le L h x y _ K bd
+  rw [hx,hy,ltest.avg.sum L h.1 k (fun t a => cmat.hs_norm_sq n n (X t a)),ltest.avg.scale L h.1,ltest.avg.sub L h.1,ltest.avg.add L h.1,ltest.avg.const L h.1,ltest.avg.const L h.1,ltest.avg.scale L h.1,eq,mul_comm.real β] at avg
+  apply le_trans.real _ _ _ _ avg; apply sum_le.real; intro a ha
+  exact ltest.avg.hs L h n (fun t => X t a) (b a ha)

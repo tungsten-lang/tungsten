@@ -1,0 +1,6 @@
+import modular.normalized_fibers
+
+#axioms cfam_sum.normalized.fibers
+#axioms cfam_sum.normalized.witness
+#axioms amp.fixed.column
+#axioms amp.slice.fibers

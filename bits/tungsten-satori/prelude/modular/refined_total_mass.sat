@@ -1,0 +1,29 @@
+-- Splitting a positive rule among a finite list preserves total
+-- mass even when the size of the list depends on the stage.
+import modular.quadrature_refinement
+import algebra.block_permutation
+
++ amp.refined_weights.total (k n : ℕ) (p : 0<n) (q : ℕ → ℂ) :
+    csum (k*n) (amp.refined_weights n q)=csum k q
+  rw [csum.split_mul]; apply csum.congr; intro i hi
+  rw [←amp.share.sum n p (q i)]
+  apply csum.congr; intro a ha
+  have u := div_mod_unique.nat (n*i+a) n i a (by ring) ha
+  unfold amp.refined_weights; rw [←u.1]
+
++ amp.refined_weights.positive (k n : ℕ) (p : 0<n) (q : ℕ → ℂ)
+    (good : ∀ i<k, ∃ r : ℝ, 0<r ∧ q i=complex.of_real r) :
+    ∀ i<k*n, ∃ r : ℝ, 0<r ∧ amp.refined_weights n q i=complex.of_real r
+  intro i hi
+  obtain ⟨r,pr,e⟩ := good (i/n) (cmat.block_range k n i hi).1
+  have pp := one_div_pos.real _ ((cast_pos.real n).mpr p)
+  refine ⟨1/(n:ℝ)*r,mul_pos.real _ _ pp pr,?_⟩
+  unfold amp.refined_weights amp.share; rw [e,complex.of_real_mul]
+
++ amp.refined_weights.mass (k n : ℕ) (p : 0<n) (q : ℕ → ℂ)
+    (good : ∀ i<k, ∃ r : ℝ, 0<r ∧ q i=complex.of_real r) :
+    (∑ i<k*n, complex.abs (amp.refined_weights n q i))=complex.re (csum k q)
+  rw [←amp.refined_weights.total k n p q,csum.re_eq]
+  apply sum_below.congr; intro i hi
+  obtain ⟨r,pr,e⟩ := amp.refined_weights.positive k n p q good i hi
+  rw [e,complex.abs_of_real,abs_of_nonneg.real _ (by linarith)]; rfl

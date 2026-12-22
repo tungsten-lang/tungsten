@@ -1,0 +1,5 @@
+import modular.orbit_test_operator
+
+#axioms galg.orbit_spans.unique
+#axioms galg.orbit_matrix.combine
+#axioms galg.test_row.operator

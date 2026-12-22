@@ -1,0 +1,28 @@
+-- The refined fixed rule is the weighted sum of the individual
+-- fixed rules on the translated nodes.
+import modular.refined_family_sum
+import modular.poincare_row_sum
+
++ amp.fixed.refined (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k n : ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℂ) (p : ℕ × α) :
+    let cut := fun j => amp.indicator (C j) in
+    amp.fixed m x pull W cut (k*n) (amp.refined_nodes n Y) (amp.refined_weights n q) p y=
+      csum k (fun i => complex.mul (amp.share n (q i)) (amp.fixed m x pull W cut n (Y i) (fun _ => complex.one) p y))
+  rw [amp.fixed.eval,amp.refined_nodes.sum k n Y q (fun t c => amp.cut_product m x y pull W C t c p)]
+  apply csum.congr; intro i hi
+  rw [amp.fixed.eval,←csum.scale_left]
+  apply csum.congr; intro a ha
+  unfold amp.cut_product cmat.row_block cmat.kernel_row
+  by_cases hit : y/m=fst p
+  · rw [if_pos hit,if_pos hit,complex.one_mul,complex.mul_assoc]
+  rw [if_neg hit,if_neg hit,complex.mul_zero]
+
++ amp.fixed.refined_bound (P : ℕ × α → Prop) (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k n : ℕ) (hn : 0<n) (Y : ℕ → ℕ → β) (q : ℕ → ℂ) (ε : ℝ) :
+    let cut := fun j => amp.indicator (C j) in
+    (∀ i<k, ∃ z, cfam_sum P (fun p => amp.fixed m x pull W cut n (Y i) (fun _ => complex.one) p y) z ∧ complex.abs z≤(n : ℝ)*ε) →
+    complex.abs (cfam_sum.total P (fun p => amp.fixed m x pull W cut (k*n) (amp.refined_nodes n Y) (amp.refined_weights n q) p y))≤
+      (∑ i<k, complex.abs (q i))*ε
+  intro small
+  have e := cfam_sum.share_bound P k n hn (fun i p => amp.fixed m x pull W (fun j => amp.indicator (C j)) n (Y i) (fun _ => complex.one) p y) q ε small
+  simp only [amp.fixed.refined m x y pull W C k n Y q]; exact e

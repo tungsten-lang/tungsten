@@ -1,0 +1,113 @@
+-- Frame operator and second moment under a quotient of an induced representation.
+import modular.induced_orbit_quotient
+import modular.covariant_trace_energy
+
++ galg.orbit_frame.energy (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e m d ρ) :
+    let X := galg.orbit_frame n d ρ Q in
+    cmat.hs_norm_sq d d (cmat.mul (N*n) X (cmat.adj X))=
+      (N:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (galg.orbit_coeff d ρ Q s))
+  have eq : cmat.mul (N*n) (galg.orbit_frame n d ρ Q) (cmat.adj (galg.orbit_frame n d ρ Q))=
+      (fun i j => csum N (fun s => cmat.dyad_matrix d n (galg.orbit_matrix d ρ Q s) i j))
+    funext i; funext j
+    unfold cmat.dyad_matrix cmat.mul cmat.adj
+    rw [ctp.csum_flat]; apply csum.congr; intro s hs; apply csum.congr; intro x hx
+    have a := galg.flat_coord n s x hx
+    unfold galg.orbit_frame; rw [a.1,a.2]
+  rw [eq,cmat.hs_norm_sq_sum_dyad_eq]
+  exact galg.orbit_energy N e m v d G ρ rep n Q
+
++ cmat.tight_image (k d b : ℕ) (X Z U : ℕ → ℕ → ℂ) (z : ℂ)
+    (tight : ∀ i<d, ∀ j<d, cmat.mul k X (cmat.adj X) i j=complex.mul z (cmat.id i j))
+    (image : ∀ i<b, ∀ j<k, cmat.mul d U X i j=Z i j) :
+    ∀ i<b, ∀ j<b, cmat.mul k Z (cmat.adj Z) i j=complex.mul z (cmat.mul d U (cmat.adj U) i j)
+  have row : ∀ i<b, ∀ q<d, cmat.mul k Z (cmat.adj X) i q=complex.mul z (U i q)
+    intro i hi q hq
+    have sub : ∀ p<d, cmat.mul k X (cmat.adj X) p q=complex.mul z (cmat.id p q)
+      intro p hp; exact tight p hp q hq
+    rw [←cmat.mul_congr_left k _ _ (cmat.adj X) i q (image i hi),cmat.mul_rect_assoc]
+    rw [cmat.mul.scale_entry d U _ cmat.id z i q sub,cmat.mul_id_right d _ i q hq]
+  intro i hi j hj
+  have back : ∀ t<k, cmat.adj Z t j=cmat.mul d (cmat.adj X) (cmat.adj U) t j
+    intro t ht; rw [←cmat.adj_mul]; unfold cmat.adj; rw [image j hj t ht]
+  rw [cmat.mul_congr_right k Z _ _ i j back,←cmat.mul_rect_assoc k d]
+  unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro q hq
+  have a := row i hi q hq; unfold cmat.mul at a
+  rw [a,complex.mul_assoc]
+
++ galg.orbit_frame.trace (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e m d ρ) :
+    let X := galg.orbit_frame n d ρ Q in
+    cmat.real_trace d (cmat.mul (N*n) X (cmat.adj X))=
+      (N:ℝ)*cmat.real_trace n (galg.orbit_coeff d ρ Q e)
+  set X := galg.orbit_frame n d ρ Q with hX
+  have eq := cmat.trace_cycle d (N*n) X (cmat.adj X)
+  unfold cmat.trace at eq
+  have tr : cmat.real_trace d (cmat.mul (N*n) X (cmat.adj X))=
+      complex.re (csum (N*n) (fun j => cmat.mul d (cmat.adj X) X j j))
+    rw [←eq,csum.re_eq]; unfold cmat.real_trace; trivial
+  rw [tr,ctp.csum_flat,csum.re_eq,←sum_const.real]
+  apply sum_below.congr; intro s hs
+  rw [csum.re_eq]; unfold cmat.real_trace
+  apply sum_below.congr; intro x hx
+  have b := galg.orbit_index N n s x hs hx
+  have a := galg.flat_coord n s x hx
+  have r := galg.orbit_table.gram N e m v G n d ρ Q rep _ b _ b
+  unfold galg.orbit_table cmat.gram_cols at r
+  rw [a.1,a.2,G.inv_mul s hs] at r
+  rw [hX,←r]
+
++ galg.supported_action.tight (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) (h : galg.supported_action N e m v n S W)
+    (off : ∀ a<N, ¬S a → ∀ x<n, ∀ y<n, cmat.adj (W a) y x=complex.zero)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ)
+    (rep : galg.is_unitary_rep N e m d ρ)
+    (span : galg.orbit_spans N n d ρ Q)
+    (coeff : ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff d ρ Q s x y=cmat.adj (W s) y x) :
+    let X := galg.orbit_frame n d ρ Q in
+    ∀ i<d, ∀ j<d, cmat.mul (N*n) X (cmat.adj X) i j=complex.mul (complex.of_real (galg.support_size N S)) (cmat.id i j)
+  obtain ⟨Y,right⟩ := span
+  have gram : cmat.eq_on (N*n) (galg.orbit_table m v n (fun s x y => cmat.adj (W s) y x)) (cmat.gram_cols d (galg.orbit_frame n d ρ Q))
+    intro i hi j hj
+    have p := cmat.block_range N n i hi
+    have q := cmat.block_range N n j hj
+    rw [←galg.orbit_table.gram N e m v G n d ρ Q rep i hi j hj]
+    unfold galg.orbit_table; rw [coeff _ (G.mul_lt _ (G.inv_lt _ q.1) _ p.1) _ q.2 _ p.2]
+  have sq := galg.supported_action.square N e m v G n S W h off
+  exact cmat.tight_gram (N*n) d _ Y _ _ right gram sq
+
++ galg.orbit_quotient.moments (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) (h : galg.supported_action N e m v n S W)
+    (off : ∀ a<N, ¬S a → ∀ x<n, ∀ y<n, cmat.adj (W a) y x=complex.zero)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ)
+    (rep : galg.is_unitary_rep N e m d ρ)
+    (span : galg.orbit_spans N n d ρ Q)
+    (coeff : ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff d ρ Q s x y=cmat.adj (W s) y x)
+    (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P U : ℕ → ℕ → ℂ)
+    (target : galg.is_unitary_rep N e m b τ) (quot : galg.orbit_quotient N n d b ρ τ Q P U)
+    (F : ℕ → ℕ → ℕ → ℂ) (c : ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff b τ P s x y=F s x y) :
+    let A := cmat.mul d U (cmat.adj U) in
+    (N:ℝ)*cmat.real_trace n (F e)=galg.support_size N S*cmat.real_trace b A ∧
+    (N:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (F s))=(galg.support_size N S)^2*cmat.hs_norm_sq b b A
+  have tight := galg.supported_action.tight N e m v G n S W h off d ρ Q rep span coeff
+  have hit : ∀ i<b, ∀ j<N*n, cmat.mul d U (galg.orbit_frame n d ρ Q) i j=galg.orbit_frame n b τ P i j
+    intro i hi j hj; have p := cmat.block_range N n j hj
+    unfold cmat.mul galg.orbit_frame; exact quot.1 i hi _ p.1 _ p.2
+  have row := cmat.tight_image (N*n) d b _ _ U _ tight hit
+  constructor
+  · have ch : cmat.real_trace n (F e)=cmat.real_trace n (galg.orbit_coeff b τ P e)
+      unfold cmat.real_trace; apply sum_below.congr; intro i hi; rw [c e G.one_lt i hi i hi]
+    rw [ch,←galg.orbit_frame.trace N e m v G n b τ P target]
+    unfold cmat.real_trace; rw [←sum_const_mul.real]
+    apply sum_below.congr; intro i hi; rw [row i hi i hi]; unfold complex.of_real; ring
+  have ch : ∀ s<N, cmat.hs_norm_sq n n (F s)=cmat.hs_norm_sq n n (galg.orbit_coeff b τ P s)
+    intro s hs; unfold cmat.hs_norm_sq
+    apply sum_below.congr; intro i hi; apply sum_below.congr; intro j hj; rw [c s hs i hi j hj]
+  rw [sum_below.congr _ _ N ch,←galg.orbit_frame.energy N e m v G n b τ P target]
+  unfold cmat.hs_norm_sq
+  rw [←sum_const_mul.real]; apply sum_below.congr; intro i hi
+  rw [←sum_const_mul.real]; apply sum_below.congr; intro j hj
+  rw [row i hi j hj,complex.norm_sq_mul]
+  have scalar : ∀ r : ℝ, complex.norm_sq (complex.of_real r)=r^2
+    intro r; unfold complex.norm_sq complex.of_real; ring
+  rw [scalar]

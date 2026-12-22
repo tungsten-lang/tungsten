@@ -1,0 +1,7 @@
+import modular.bounded_orbit_shift
+
+#axioms cmat.radius.sandwich
+#axioms bframe.matrix.radius
+#axioms bframe.orbit.shift
+#axioms bframe.orbit.shift_decay
+#axioms bframe.orbit.shifted

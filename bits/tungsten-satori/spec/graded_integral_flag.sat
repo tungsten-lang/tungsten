@@ -1,0 +1,7 @@
+import modular.graded_integral_flag
+
+#axioms fher.rep.dilate
+#axioms fher.dilate.inverse
+#axioms cuwa.flag_integral.border
+#axioms cuwa.flag_integral.transport
+#axioms cuwa.flag_integral.placed

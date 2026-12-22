@@ -1,0 +1,7 @@
+import modular.graded_frame_products
+
+#axioms cuwa.frame_block.det
+#axioms cuwa.unipotent.frame_support
+#axioms csum.frame_support
+#axioms cuwa.frame_block.right
+#axioms cuwa.frame_block.left

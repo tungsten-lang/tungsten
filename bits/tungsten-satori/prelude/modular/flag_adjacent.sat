@@ -1,0 +1,34 @@
+-- On a rectangle crossing the cut t only one term can contribute
+-- to the simple-root sum used by the finite character.
+import modular.flag_field_pair
+import modular.finite_character_precision
+
++ cuwa.across.strict (n b k t : ℕ) (lo : b≤t) (up : t<b+k) (X : ℕ → ℕ → ℂ)
+    (h : cuwa.across n b t X) : cuwa.strict n (cuwa.string_grade b k) X
+  intro i hi j hj no; apply h i hi j hj
+  by_cases a : b≤i ∧ i≤t
+  · right; unfold cuwa.string_grade at no
+    have p : ¬i<b := by omega
+    rw [if_neg p] at no; by_cases q : j<b
+    · rw [if_pos q] at no; omega
+    rw [if_neg q] at no; constructor <;> omega
+  left; exact a
+
++ cuwa.across.adjacent (n b k t : ℕ) (len : b+k<n) (lo : b≤t) (up : t<b+k) (X : ℕ → ℕ → ℂ)
+    (h : cuwa.across n b t X) : fprec.adjacent b k X=X t (t+1)
+  unfold fprec.adjacent
+  rw [←csum.single k (t-b) (fun _ => X t (t+1)) (by omega)]
+  apply csum.congr; intro i hi
+  by_cases e : i=t-b
+  · have same : b+i=t := by omega
+    rw [if_pos e,same]
+  rw [if_neg e]; apply h _ (by omega) _ (by omega)
+  by_cases lt : b+i<t
+  · right; constructor <;> omega
+  left; intro a; have ai := a.2; omega
+
++ cuwa.flag_pair.adjacent (n b k t : ℕ) (len : b+k<n) (lo : b≤t) (up : t<b+k)
+    (A X Y : ℕ → ℕ → ℂ) (pair : cuwa.flag_pair n b t A X Y) :
+    complex.sub (fprec.adjacent b k X) (fprec.adjacent b k Y)=complex.one
+  rw [cuwa.across.adjacent n b k t len lo up X pair.left,cuwa.across.adjacent n b k t len lo up Y pair.right]
+  exact pair.gap

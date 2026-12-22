@@ -1,0 +1,39 @@
+-- A single choice of nonzero numerators works for all finite
+-- lists of places, even when the selected minors change with w.
+import modular.graded_link_border_field
+
+-> cuwa.border_value (E : ℂ → Prop) (n b k p q m : ℕ) (H A B : ℕ → ℕ → ℂ) (c : ℂ)
+    (J T : ℕ → ℕ → ℂ) (s t : ℕ → ℕ) (x : ℂ) : Prop :=
+  E x ∧ x≠complex.zero ∧ ∃ u v, (∀ i<m, u i<n) ∧ (∀ i<m, v i<n) ∧
+    x=cuwa.border_product n b k p q m H A B c J T s t u v
+
++ cuwa.border_pair.select (E : ℂ → Prop) (f : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (n b k p q m : ℕ) (room : b+k<n) (lp : p≤k) (lq : q≤k)
+    (H A B D : ℕ → ℕ → ℂ) (c : ℂ) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (s t : ℕ → ℕ) (g : ℂ)
+    (h : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<n, ∀ j<n, E (A i j)) (d : ∀ i<n, ∀ j<n, E (B i j)) (hc : E c)
+    (r : fher.rep E n n J) (l : fher.rep E n n T)
+    (na : cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))≠complex.zero)
+    (nb : cmat.det (q+1) (cuwa.short_block k q (cuwa.frame_product n b H B))≠complex.zero)
+    (reg : cmat.det m D≠complex.zero)
+    (pair : ∀ w, cfin_place w → cuwa.border_pair n b k p q m H A B D c (J w) (T w) s t w g) :
+    let α := cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A)) in
+    let β := cmat.det (q+1) (cuwa.short_block k q (cuwa.frame_product n b H B)) in
+    ∃ x, ∀ w, cfin_place w →
+      cuwa.border_value E n b k p q m H A B c (J w) (T w) s t (x w) ∧
+      w (complex.mul (complex.mul (complex.conj α) β) (cmat.det m D))≤w (x w)*(w g)^m
+  set Y := complex.mul (complex.mul (complex.conj (cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A)))) (cmat.det (q+1) (cuwa.short_block k q (cuwa.frame_product n b H B)))) (cmat.det m D) with hY
+  have nz : Y≠complex.zero := by rw [hY]; exact complex.mul_ne_zero _ _ (complex.mul_ne_zero _ _ (complex.conj_ne_zero _ na) nb) reg
+  set F := fun w x => cuwa.border_value E n b k p q m H A B c (J w) (T w) s t x ∧ w Y≤w x*(w g)^m with hF
+  refine ⟨fun w => choice (F w),?_⟩; intro w fw
+  have ex : ∃ x, F w x
+    obtain ⟨u,v,z,hu,hv,small,eq⟩ := pair w fw
+    set X := cuwa.border_product n b k p q m H A B c (J w) (T w) s t u v with hX
+    have fac : Y=complex.mul X z := by rw [hY,hX]; unfold cuwa.border_product; exact eq
+    have ne : X≠complex.zero := by intro bad; rw [bad,complex.zero_mul] at fac; exact nz fac
+    have mem := cuwa.border_product.mem E f star n b k p q m room lp lq H A B c (J w) (T w) s t u v h a d hc (fher.rep.at_place E n n J r w fw) (fher.rep.at_place E n n T l w fw) hu hv na nb
+    rw [←hX] at mem
+    rw [hF]; refine ⟨X,⟨mem,ne,u,v,hu,hv,hX⟩,?_⟩
+    obtain ⟨o,pw⟩ := fw; rw [fac,cpadic_place.mul o w pw]
+    exact mul_le_mul_of_nonneg_left.real _ _ _ small (cpadic_place.nonneg o w pw X)
+  have out := choice.spec (F w) ex
+  rw [hF,hY] at out ⊢; exact out

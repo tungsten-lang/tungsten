@@ -1,0 +1,13 @@
+import modular.integral_cayley_reduction
+
+#axioms cuwa.multiple.mem
+#axioms cuwa.multiple.zero
+#axioms cuwa.multiple.pair
+#axioms cuwa.decode.integral
+#axioms cuwa.cayley.integral
+#axioms cuwa.integral_group.of_int
+#axioms cuwa.integral_group.one
+#axioms cuwa.integral_group.mul
+#axioms cuwa.integral_group.inv
+#axioms cuwa.integral_group.point
+#axioms cuwa.integral_group.reduce

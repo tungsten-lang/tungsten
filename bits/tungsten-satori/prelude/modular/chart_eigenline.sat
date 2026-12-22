@@ -1,0 +1,63 @@
+-- Two changes of class which fix the same coordinate leave its
+-- eigenvalue unchanged. The lattice chart transports the eigenvector.
+import modular.integral_eigenvalue
+import modular.finite_matrix_chart
+
++ cmat.mul.scalar_column (n j : ℕ) (hj : j<n) (A B : ℕ → ℕ → ℂ) (z : ℂ)
+    (col : ∀ i<n, B i j=complex.mul z (cmat.id i j)) (i : ℕ) :
+    cmat.mul n A B i j=complex.mul z (A i j)
+  rw [←cmat.mul_id_right n A i j hj]
+  unfold cmat.mul; rw [←csum.scale_left]
+  apply csum.congr; intro l hl; rw [col l hl]; ring
+
++ cmat.mul.fixed_column (n j : ℕ) (hj : j<n) (A B : ℕ → ℕ → ℂ)
+    (col : ∀ i<n, B i j=cmat.id i j) (i : ℕ) :
+    cmat.mul n A B i j=A i j
+  rw [←cmat.mul_id_right n A i j hj]
+  unfold cmat.mul; apply csum.congr; intro l hl; rw [col l hl]
+
++ cmat.eigen_line.position (n j : ℕ) (hj : j<n) (A J T M : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id)
+    (pos : cmat.eq_on n M (cuwa.position n J T A))
+    (z : ℂ) (col : ∀ i<n, A i j=complex.mul z (cmat.id i j)) :
+    cmat.eigen_line n M z
+  have rev := cmat.right_inverse_of_left n T J inv
+  use fun i => J i j
+  constructor
+  · by_contra no
+    have h : cmat.mul n T J j j=complex.zero
+      unfold cmat.mul; apply csum.zero_of_all_zero; intro i hi
+      have f : J i j=complex.zero := by by_contra nz; exact no ⟨i,hi,nz⟩
+      rw [f,complex.mul_zero]
+    rw [rev j hj j hj] at h
+    unfold cmat.id at h
+    exact complex.one_ne_zero h
+  intro i hi
+  change cmat.mul n M J i j=complex.mul z (J i j)
+  rw [cmat.mul_congr_left n M _ J i j (pos i hi)]
+  unfold cuwa.position; rw [cmat.mul_assoc]
+  have fix : ∀ k<n, cmat.mul n T J k j=cmat.id k j := by intro k hk; exact rev k hk j hj
+  rw [cmat.mul.fixed_column n j hj _ _ fix]
+  exact cmat.mul.scalar_column n j hj J A z col i
+
++ fgl.chart.eigen_line (n j : ℕ) (hj : j<n)
+    (J T L R U : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (lr : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (L w) (R w)) cmat.id)
+    (left : ∀ w, cfin_place w → ∀ i<n, L w i j=cmat.id i j)
+    (right : ∀ w, cfin_place w → ∀ i<n, U w i j=cmat.id i j)
+    (A : ℕ → ℕ → ℂ) (z : ℂ) (col : ∀ i<n, A i j=complex.mul z (cmat.id i j))
+    (w : ℂ → ℝ) (fw : cfin_place w) :
+    cmat.eigen_line n
+      (fgl.mul n (fgl.mul n (fgl.inv n (fgl.chart n J T L)) (fgl.chart n J T (fun _ => A))) (fgl.chart n J T U) w) z
+  rw [(fgl.chart.inverse n J T L R inv lr).2,fgl.chart.mul n J T R _ inv,fgl.chart.mul n J T _ U inv]
+  have rev := cmat.right_inverse_of_left n (R w) (L w) (lr w fw)
+  have fix : ∀ i<n, R w i j=cmat.id i j
+    intro i hi
+    rw [←cmat.mul.fixed_column n j hj (R w) (L w) (left w fw) i]
+    exact rev i hi j hj
+  have hit : ∀ i<n, cmat.mul n (cmat.mul n (R w) A) (U w) i j=complex.mul z (cmat.id i j)
+    intro i hi
+    rw [cmat.mul.fixed_column n j hj _ _ (right w fw),cmat.mul.scalar_column n j hj _ _ z col,fix i hi]
+  unfold fgl.chart
+  exact cmat.eigen_line.position n j hj _ (J w) (T w) _ (inv w fw) (fgl.cut.eq n (fun a => cuwa.position n (J a) (T a) (cmat.mul n (cmat.mul n (R a) A) (U a))) w fw) z hit

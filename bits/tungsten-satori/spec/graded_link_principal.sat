@@ -1,0 +1,7 @@
+import modular.graded_link_principal
+
+#axioms cmat.increment.mem
+#axioms cmat.principal.same
+#axioms cmat.principal.unit_scale
+#axioms cmat.principal.at_prime
+#axioms cmat.principal.split_pair

@@ -1,0 +1,51 @@
+-- Read the moved coordinates, subtract their contribution, then
+-- read off the fixed coordinates from the first half of the string.
+import modular.graded_isotropic_rows
+
+-> cuwa.pair_left (b p : ℕ) (A P : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if i<p then P i j else complex.sub (cmat.id (b+(i-p)) j) (cmat.mul p (cuwa.flag_cols b A) P (b+(i-p)) j)
+
++ cuwa.pair_left.moved (n b p : ℕ) (A P : ℕ → ℕ → ℂ)
+    (left : cmat.eq_on p (cmat.mul n P (cuwa.flag_cols b A)) cmat.id)
+    (i j : ℕ) (hi : b+(i-p)<n) (hj : j<p) :
+    cmat.mul n (cuwa.pair_left b p A P) (cuwa.flag_cols b A) i j=cmat.id i j
+  by_cases lo : i<p
+  · rw [cmat.mul_congr_left n _ P _ i j (by intro t ht; unfold cuwa.pair_left; rw [if_pos lo])]
+    exact left i lo j hj
+  set G := cuwa.flag_cols b A with hG
+  have e : cmat.mul n (cuwa.pair_left b p A P) G i j=
+      complex.sub (cmat.mul n cmat.id G (b+(i-p)) j) (cmat.mul n (cmat.mul p G P) G (b+(i-p)) j)
+    rw [hG]; unfold cmat.mul
+    rw [←csum.sub]; apply csum.congr; intro t ht
+    unfold cuwa.pair_left cmat.mul; rw [if_neg lo]; ring
+  rw [e,cmat.mul_id_left n G _ j hi,cmat.mul_rect_assoc]
+  rw [cmat.mul_congr_right p G (cmat.mul n P G) cmat.id (b+(i-p)) j (by intro t ht; exact left t ht j hj)]
+  rw [cmat.mul_id_right p G (b+(i-p)) j hj,complex.sub_self]; unfold cmat.id; rw [if_neg (by omega)]
+
++ cuwa.pair_left.fixed (n b k p : ℕ) (room : b+k<n) (A P : ℕ → ℕ → ℂ)
+    (zero : ∀ i<p, ∀ j<k, P i (b+j)=complex.zero)
+    (i j : ℕ) (hj : j<k) :
+    cuwa.pair_left b p A P i (b+j)=cmat.id i (p+j)
+  unfold cuwa.pair_left; by_cases lo : i<p
+  · rw [if_pos lo,zero i lo j hj]; unfold cmat.id; rw [if_neg (by omega)]
+  have z : cmat.mul p (cuwa.flag_cols b A) P (b+(i-p)) (b+j)=complex.zero
+    unfold cmat.mul; apply csum.zero_of_all_zero; intro t ht; rw [zero t ht j hj,complex.mul_zero]
+  rw [if_neg lo,z]; unfold cmat.id
+  by_cases eq : i=p+j
+  · rw [if_pos (by omega),if_pos eq]; ring
+  rw [if_neg (by omega),if_neg eq]; ring
+
++ cuwa.pair_left.inverse (n b k p : ℕ) (room : b+k<n) (A P : ℕ → ℕ → ℂ)
+    (left : cmat.eq_on p (cmat.mul n P (cuwa.flag_cols b A)) cmat.id)
+    (zero : ∀ i<p, ∀ j<k, P i (b+j)=complex.zero) :
+    cmat.eq_on (p+k) (cmat.mul n (cuwa.pair_left b p A P) (cuwa.isotropic_pair b p A)) cmat.id
+  intro i hi j hj
+  by_cases lt : j<p
+  · rw [cmat.mul_congr_right n _ _ (cuwa.flag_cols b A) i j (by intro t ht; unfold cuwa.isotropic_pair cmat.from_cols; rw [if_pos lt])]
+    exact cuwa.pair_left.moved n b p A P left i j (by omega) lt
+  have e : cmat.mul n (cuwa.pair_left b p A P) (cuwa.isotropic_pair b p A) i j=
+      cmat.mul n (cuwa.pair_left b p A P) cmat.id i (b+(j-p))
+    unfold cmat.mul; apply csum.congr; intro t ht
+    unfold cuwa.isotropic_pair cmat.from_cols cuwa.flag_cols; rw [if_neg lt]
+  have sub : p+(j-p)=j := by omega
+  rw [e,cmat.mul_id_right n _ _ _ (by omega),cuwa.pair_left.fixed n b k p room A P zero i (j-p) (by omega),sub]

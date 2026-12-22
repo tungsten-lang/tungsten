@@ -1,0 +1,5 @@
+import modular.graded_isotropic_reverse
+
+#axioms cuwa.isotropic_pair.project
+#axioms cuwa.pair_coordinates.reverse
+#axioms cuwa.pair_coordinates.first

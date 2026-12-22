@@ -1,0 +1,70 @@
+-- At a single point the two complementary rational sums transform
+-- by the same matrix. This applies before any integral is taken.
+import modular.poincare_row_sum
+import modular.source_column_sums
+
+-> amp.point_pair (m x : ℕ) (O : ℕ → ℕ → ℕ → α → Prop) (pull : α → β → β)
+    (C : ℕ → β → Prop) (W : β → ℕ → ℂ) (u : β) (s y : ℕ) : ℂ :=
+  complex.mul (W u (x%m)) (complex.conj
+    (amp.period (O (x/m) s (y/m)) pull (C (y/m)) (fun z => W z (y%m)) u))
+
+-> amp.point_part (n m x : ℕ) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop)
+    (pull : α → β → β) (C : ℕ → β → Prop) (W : β → ℕ → ℂ) (u : β) (B : Prop) (s y : ℕ) : ℂ :=
+  cfam_sum.normalized (amp.terms n O H B (x/m) s) (fun p => amp.fixed m x pull W (fun i => amp.indicator (C i))
+    1 (fun _ => u) (fun _ => complex.one) p y) complex.one
+
++ amp.point_pair.split (n m x : ℕ) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop)
+    (pull : α → β → β) (C : ℕ → β → Prop) (W : β → ℕ → ℂ) (u : β) (hit : C (x/m) u)
+    (s y : ℕ) (hy : y<n*m) (B : ℝ)
+    (ab : cfam_abs (fun a => O (x/m) s (y/m) a ∧ C (y/m) (pull a u)) (fun a => W (pull a u) (y%m)) B) :
+    amp.point_pair m x O pull C W u s y=complex.add
+      (amp.point_part n m x O H pull C W u True s y) (amp.point_part n m x O H pull C W u False s y)
+  have sum := (amp.period.bound (O (x/m) s (y/m)) pull (C (y/m)) (fun z => W z (y%m)) u B ab).1
+  have full := amp.fixed.unfold n m x y hy O s pull W C 1 (fun _ => u) (fun _ => complex.one)
+    (fun _ => amp.period (O (x/m) s (y/m)) pull (C (y/m)) (fun z => W z (y%m)) u) (by intro i hi; exact sum)
+  have eq := amp.all_terms.split n (x/m) s O H _ _ complex.one full
+  have one : (1:ℕ)=0+1 := by omega
+  have id : complex.inv complex.one=complex.one
+    have a := complex.inv_mul_cancel complex.one complex.one_ne_zero
+    rw [complex.mul_one] at a; exact a
+  rw [id,complex.one_mul,one,csum.succ,csum.zero,complex.zero_add] at eq
+  unfold amp.pair_value amp.indicator at eq
+  rw [if_pos hit,complex.one_mul,complex.one_mul] at eq
+  unfold amp.point_pair amp.point_part; rw [one]; exact eq
+
++ amp.point_pair.covariance (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (m x : ℕ) (hx : x<n*m) (s : ℕ) (hs : s<N)
+    (σ π : ℕ → ℕ) (bound : ∀ j<n, σ j<n) (back : ∀ j<n, π j<n)
+    (left : ∀ j<n, π (σ j)=j) (right : ∀ j<n, σ (π j)=j)
+    (A : ℕ → α) (lift : ∀ j<n, O (σ j) s j (A j) ∧ H (A j))
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ℕ → (β → Prop) → β) (choose : ∀ j<n, ∀ S, (∃ z, S z) → S (pick j S))
+    (W : β → ℕ → ℂ) (fixed : ∀ j<n, ∀ a, amp.stabilizer O H e j a → ∀ z, ∀ l<m, W (pull a z) l=W z l)
+    (u : β) (hit : amp.cells O H e one pull pick (x/m) u)
+    (free : ∀ a b, D a → D b → pull a u=pull b u → a=b)
+    (ab : ∀ j<n, ∀ i<m, ∀ t<N, ∃ b, cfam_abs (fun a => O (x/m) t j a ∧ amp.cells O H e one pull pick j (pull a u))
+        (fun a => W (pull a u) i) b)
+    (χ : ℂ) (U : ℕ → ℕ → ℕ → ℂ)
+    (cov : ∀ j<n, ∀ z, ∀ i<m, W (pull (A j) z) i=complex.mul χ (cmat.apply m (cmat.adj (U j)) (W z) i))
+    (y : ℕ) (hy : y<n*m) :
+    let T := amp.point_pair m x O pull (amp.cells O H e one pull pick) W u in
+    T s y=cmat.apply (n*m) (amp.block_matrix m σ χ U) (T e) y
+  set C := amp.cells O H e one pull pick with hC
+  set E := amp.point_part n m x O H pull C W u with hE
+  have split : ∀ t<N, ∀ i<n*m, amp.point_pair m x O pull C W u t i=complex.add (E True t i) (E False t i)
+    intro t ht i hi
+    have z := cmat.block_range n m i hi
+    obtain ⟨B,b⟩ := ab _ z.1 _ z.2 t ht
+    rw [hE]; exact amp.point_pair.split n m x O H pull C W u hit t i hi B b
+  have part : ∀ B : Prop, E B s y=cmat.apply (n*m) (amp.block_matrix m σ χ U) (E B e) y
+    intro B
+    have lim := amp.source.of_columns n m x O H B e one pull pick W 1 (fun _ => u) (fun _ => complex.one)
+      (by intro j hj l hl i hi; rw [←hC]; exact ab j hj i hi e G.one_lt)
+    have mv := amp.source.covariance N e r v G n D H one mul inv g h O pos B m x hx s hs σ π bound back left right A lift pull act pick choose W fixed 1 (fun _ => u) (fun _ => complex.one) (by intro l hl; exact free) lim χ U cov complex.one complex.one_ne_zero y hy
+    rw [hE,hC]; exact mv
+  rw [split s hs y hy,part True,part False]
+  unfold cmat.apply; rw [←csum.add]
+  apply csum.congr; intro i hi; rw [split e G.one_lt i hi]; ring

@@ -1,0 +1,4 @@
+import modular.matrix_split_determinant
+
+#axioms cmat.det_upper_split
+#axioms cmat.det_lower_split

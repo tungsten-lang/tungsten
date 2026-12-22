@@ -1,0 +1,62 @@
+-- Principal congruences in a represented matrix family. Testing one
+-- member of each split pair suffices for a unitary family.
+import modular.principal_pair
+import modular.principal_valuation_action
+import modular.primitive_frame_hermite
+import modular.conjugate_representative_box
+
++ cmat.increment.mem (E : ℂ → Prop) (ringE : csubring E) (A : ℕ → ℕ → ℂ) (i j : ℕ) (a : E (A i j)) :
+    E (cmat.increment A i j)
+  apply csubring.sub_mem E ringE _ _ a
+  unfold cmat.id; by_cases e : i=j
+  · rw [if_pos e]; exact ringE.2.1
+  rw [if_neg e]; exact ringE.1
+
++ cmat.principal.same (E : ℂ → Prop) (ringE : csubring E) (n : ℕ)
+    (M : (ℂ → ℝ) → ℕ → ℕ → ℂ) (rep : fher.rep E n n M)
+    (v w : ℂ → ℝ) (fv : cfin_place v) (fw : cfin_place w) (same : cnf_same E v w)
+    (g : ℂ) (mem : E g) (h : cmat.principal n w (w g) (M w)) : cmat.principal n v (v g) (M v)
+  intro i hi j hj
+  obtain ⟨X,f,r⟩ := rep i hi j hj
+  have a : E (M v i j) := by rw [r v fv]; exact f.mem v fv
+  rw [same _ (cmat.increment.mem E ringE (M v) i j a),same g mem]
+  unfold cmat.increment; rw [r v fv,f.coherent v w same,←r w fw]
+  exact h i hi j hj
+
++ cmat.principal.unit_scale (p n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (g : ℂ)
+    (unit : w g=1) (M : ℕ → ℕ → ℂ) (a : cmat.is_val_int w n M) :
+    cmat.principal n w (w g) M
+  rw [unit]; intro i hi j hj
+  exact nfres.sub_le p w pw _ _ 1 (a i hi j hj) (cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) n i hi j hj)
+
++ cmat.principal.at_prime (E : ℂ → Prop) (ringE : csubring E) (p n : ℕ) (w : ℂ → ℝ)
+    (pw : cpadic_place p w) (un : ccdc.unram E p w) (M : ℕ → ℕ → ℂ)
+    (ent : ∀ i<n, ∀ j<n, E (M i j)) (close : cmat.residue_close w n M cmat.id) :
+    cmat.principal n w (w (ccm_box.den p)) M
+  intro i hi j hj
+  have u := un _ (cmat.increment.mem E ringE M i j (ent i hi j hj)) (close i hi j hj)
+  have pos := (cast_pos.real p).mpr (by have z := pw.1.1; omega)
+  unfold ccm_box.den
+  by_contra bad
+  have h := mul_lt_mul_of_pos_left.real (w (complex.of_real (p:ℝ))) (w (cmat.increment M i j)) (p:ℝ) (by linarith) pos
+  rw [ccdc.v_p_mul p w pw] at h; linarith
+
++ cmat.principal.split_pair (E : ℂ → Prop) (ringE : csubring E) (star : ∀ x, E x → E (complex.conj x))
+    (a b : ℕ) (pa : is_prime_nat a) (pb : is_prime_nat b) (ne : a≠b) (n p : ℕ)
+    (w : ℂ → ℝ) (pw : cpadic_place p w) (side : p=a ∨ p=b) (un : ccdc.unram E p w)
+    (M : (ℂ → ℝ) → ℕ → ℕ → ℂ) (rep : fher.rep E n n M)
+    (int : ∀ v, cfin_place v → cmat.is_val_int v n (M v))
+    (pair : cmat.eq_on n (cmat.mul n (cmat.adj (M (cm_conj_place w))) (M w)) cmat.id)
+    (close : cmat.residue_close w n (M w) cmat.id) :
+    let g := ccm_box.den (a*b) in let v := cm_conj_place w in
+    cmat.principal n w (w g) (M w) ∧ cmat.principal n v (v g) (M v)
+  have bar := cm_conj_place.is_place p w pw
+  have f : cfin_place w := ⟨p,pw⟩
+  have d : cfin_place (cm_conj_place w) := ⟨p,bar⟩
+  have back := cmat.residue_close.paired p n w pw _ _ (int w f) (int _ d) pair close
+  have ub : ccdc.unram E p (cm_conj_place w) := by intro z hz lt; exact un _ (star z hz) lt
+  have ent : ∀ v, cfin_place v → ∀ i<n, ∀ j<n, E (M v i j)
+    intro v fv i hi j hj; obtain ⟨X,h,e⟩ := rep i hi j hj
+    rw [e v fv]; exact h.mem v fv
+  rw [cpadic_place.two_prime_scale a b p w pa pb ne pw side,cpadic_place.two_prime_scale a b p _ pa pb ne bar side]
+  exact ⟨cmat.principal.at_prime E ringE p n w pw un _ (ent w f) close,cmat.principal.at_prime E ringE p n _ bar ub _ (ent _ d) back⟩

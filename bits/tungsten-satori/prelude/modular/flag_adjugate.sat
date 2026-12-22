@@ -1,0 +1,36 @@
+-- The last adjugate column solves the frame pairing equations even
+-- for a singular frame product. Its last entry is the preceding minor.
+import modular.flag_signature
+import algebra.auerbach_ostrowski
+
++ cmat.adjugate.trailing (k : ℕ) (Z : ℕ → ℕ → ℂ) :
+    cmat.adjugate (k+1) Z k k=cmat.det k Z
+  have even : (k+k)%2=0
+    have h := div_mod_unique.nat (k+k) 2 k 0 (by omega) (by omega); omega
+  have d : k+1-1=k := by omega
+  unfold cmat.adjugate cmat.cofactor; rw [csign.even _ even,complex.one_mul,d]
+  apply cmat.det_congr; intro i hi j hj; unfold minor_mat; rw [if_pos hi,if_pos hj]
+
++ cuwa.frame_product.adjugate (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ) :
+    let Z := cuwa.frame_product n b H A in
+    ∃ y, cuwa.flag_span n b (k+1) y ∧ y (b+k)=cmat.det k Z ∧
+      (∀ i, b≤i → i<b+k → cmat.apply n H (cmat.apply n A y) i=complex.zero) ∧
+      cmat.apply n H (cmat.apply n A y) (b+k)=cmat.det (k+1) Z
+  set Z := cuwa.frame_product n b H A with hZ
+  set v := fun j => cmat.adjugate (k+1) Z j k with hv
+  have val : ∀ i, i≤k →
+      cmat.apply n H (cmat.apply n A (cuwa.flag_embedding b (k+1) v)) (b+i)=complex.mul (cmat.det (k+1) Z) (cmat.id i k)
+    intro i hi
+    rw [←cmat.apply_mul_rect,cuwa.flag_embedding.apply n b (k+1) (by omega)]
+    have e := cmat.mul_adjugate_eq_det_id (k+1) Z i (by omega) k (by omega)
+    rw [←e]; unfold cmat.mul; apply csum.congr; intro j hj
+    rw [hv,hZ]; unfold cuwa.frame_product; trivial
+  refine ⟨cuwa.flag_embedding b (k+1) v,?_,?_,?_,?_⟩
+  · intro i hi no; unfold cuwa.flag_embedding; rw [if_neg no]
+  · have e : b+k-b=k := by omega
+    unfold cuwa.flag_embedding; rw [if_pos (by omega),e,hv,cmat.adjugate.trailing]
+  · intro i lo hi
+    have e := val (i-b) (by omega); have r : b+(i-b)=i := by omega
+    rw [r] at e; rw [e]; unfold cmat.id; rw [if_neg (by omega),complex.mul_zero]
+  have id : cmat.id k k=complex.one := by unfold cmat.id; rfl
+  rw [val k (by omega),id,complex.mul_one]

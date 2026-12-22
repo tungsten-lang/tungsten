@@ -1,0 +1,62 @@
+-- Compute the added central pivot by a single column operation.
+import modular.graded_link_short
+import algebra.column_update
+
++ cmat.det_last_solution (p : ℕ) (A : ℕ → ℕ → ℂ) (x : ℕ → ℂ) (c : ℂ)
+    (one : x p=complex.one) (lo : ∀ i<p, cmat.apply (p+1) A x i=complex.zero)
+    (last : cmat.apply (p+1) A x p=c) :
+    cmat.det (p+1) A=complex.mul c (cmat.det p A)
+  have u : ∀ i, cmat.mul (p+1) A (set_col cmat.id p x) i p=cmat.apply (p+1) A x i
+    intro i; unfold cmat.mul cmat.apply; apply csum.congr; intro j hj
+    unfold set_col; trivial
+  have h : ∀ i<p, cmat.mul (p+1) A (set_col cmat.id p x) i p=complex.zero
+    intro i hi; rw [u,lo i hi]
+  have t : cmat.det p (cmat.mul (p+1) A (set_col cmat.id p x))=cmat.det p A
+    apply cmat.det_congr; intro i hi j hj
+    rw [cmat.mul_congr_right (p+1) A _ cmat.id i j (by intro a ha; unfold set_col; rw [if_neg (by omega)]),cmat.mul_id_right _ _ _ _ (by omega)]
+  have eq := cmat.det_block_lower p _ h
+  rw [cmat.det_mul,nfr.det_set_col_id _ _ (by omega),one,complex.mul_one,t,u,last] at eq
+  exact eq
+
++ cuwa.short_block.output (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
+    (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (c : ℂ)
+    (row : ∀ j<n, H (b+k) j=complex.mul c (cmat.id (b+k) j))
+    (v : ℕ → ℂ) (s : cuwa.short_input n b k p v)
+    (late : ∀ i<n, b+k<i → cmat.apply n A v i=complex.zero)
+    (i : ℕ) (hi : i<p+1) :
+    let Z := cuwa.short_block k p (cuwa.frame_product n b H A) in
+    let r := b+cuwa.short_index k p i in
+    complex.add (cmat.apply b (cmat.mul n H A) v r) (cmat.apply (p+1) Z (cuwa.short_vector b k p v) i)=
+      if i=p then complex.mul c (cmat.apply n A v (b+k)) else complex.zero
+  have room : b+k<n := by omega
+  rw [←cuwa.short_input.equation n b k p room le H A v s i]
+  by_cases eq : i=p
+  · rw [if_pos eq,eq,cuwa.short_index.last,cuwa.row_apply n H _ _ room c row]
+  rw [if_neg eq]; unfold cuwa.short_index; rw [if_pos (by omega)]
+  apply (cuwa.paired_flag.read n b k len H pair (b+i) (by omega) (by omega) (cmat.apply n A v)).mpr
+  exact late _ (by omega) (by omega)
+
++ cuwa.short_block.det (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
+    (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (c : ℂ)
+    (row : ∀ j<n, H (b+k) j=complex.mul c (cmat.id (b+k) j))
+    (z : ℂ) (common : ∀ r, b+p≤r → r≤b+k → cuwa.common_flag n b A z r) :
+    let Z := cuwa.frame_product n b H A in
+    cmat.det (p+1) (cuwa.short_block k p Z)=complex.mul (complex.mul c z) (cmat.det p Z)
+  obtain ⟨v,s,head,one,center,late⟩ := cuwa.common_flag.center n b k p (by omega) le A z common
+  have eq : ∀ i<p+1,
+      cmat.apply (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A)) (cuwa.short_vector b k p v) i=
+        if i=p then complex.mul c z else complex.zero
+    intro i hi
+    have u := cuwa.short_block.output n b k p len le H A pair c row v s late i hi
+    have h : ∀ r, cmat.apply b (cmat.mul n H A) v r=complex.zero
+      intro r; unfold cmat.apply; apply csum.zero_of_all_zero
+      intro j hj; rw [head j hj,complex.mul_zero]
+    rw [h,complex.zero_add,center] at u; exact u
+  have low : ∀ i<p, cmat.apply (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A)) (cuwa.short_vector b k p v) i=complex.zero
+    intro i hi; rw [eq i (by omega),if_neg (by omega)]
+  have d : cmat.det p (cuwa.short_block k p (cuwa.frame_product n b H A))=cmat.det p (cuwa.frame_product n b H A)
+    apply cmat.det_congr; intro i hi j hj; unfold cuwa.short_block cuwa.short_index
+    rw [if_pos hi,if_pos hj]
+  have last := eq p (by omega)
+  rw [if_pos (by rfl)] at last
+  rw [cmat.det_last_solution p _ (cuwa.short_vector b k p v) (complex.mul c z) (by unfold cuwa.short_vector; rw [cuwa.short_index.last,one]) low last,d]

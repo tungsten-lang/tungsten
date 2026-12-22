@@ -1,0 +1,5 @@
+import modular.graded_frame_value_index
+
+#axioms cuwa.value_index.of_test
+#axioms cuwa.value_index.unique
+#axioms cuwa.common_lattice.indices

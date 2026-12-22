@@ -1,0 +1,5 @@
+import modular.matrix_maximal_minor
+
+#axioms cmat.max_minor.spec
+#axioms cmat.max_minor.mem
+#axioms cmat.max_minor.columns

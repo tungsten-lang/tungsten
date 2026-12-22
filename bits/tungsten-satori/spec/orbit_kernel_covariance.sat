@@ -1,0 +1,5 @@
+import modular.orbit_kernel_covariance
+
+#axioms amp.shift_term.iff
+#axioms amp.shift_term.pull
+#axioms amp.bare.shift

@@ -1,0 +1,69 @@
+-- A row lattice containing the coordinate vectors can be read
+-- by reducing its transpose as a column frame.
+import modular.finite_frame_lattice
+import algebra.smith_hecke
+
++ fher.rep.fixed (E : ℂ → Prop) (r n k : ℕ) (nf : cnf E r) (A : ℕ → ℕ → ℂ)
+    (mem : ∀ i<n, ∀ j<k, E (A i j)) : fher.rep E n k (fun _ => A)
+  intro i hi j hj
+  exact ⟨fun _ => A i j,cm_finite_phase.family.constant E r nf _ (mem i hi j hj),by intro w fw; rfl⟩
+
++ fher.frame.rows (E : ℂ → Prop) (r k p : ℕ) (nf : cnf E r) (le : p≤k) (Q : ℕ → ℕ → ℂ)
+    (mem : ∀ i<p, ∀ j<k, E (Q i j)) (id : cmat.eq_on p Q cmat.id) :
+    fher.frame E k p (fun _ => cmat.transpose Q)
+  have a : ∀ i<k, ∀ j<p, E (cmat.transpose Q i j) := by intro i hi j hj; exact mem j hj i hi
+  have m : ∀ i<p, ∀ j<k, E (cmat.id i j)
+    intro i hi j hj; unfold cmat.id; by_cases e : i=j
+    · rw [if_pos e]; exact nf.1.1.2.1
+    rw [if_neg e]; exact nf.1.1.1
+  refine ⟨fher.rep.fixed E r k p nf _ a,fun _ => cmat.id,fher.rep.fixed E r p k nf cmat.id m,?_⟩
+  intro w i hi j hj; rw [cmat.mul_id_left k _ i j (by omega)]
+  unfold cmat.transpose; rw [id j hj i hi,cmat.id_symm i j]
+
++ fher.lattice_basis.row_integral (E : ℂ → Prop) (k p : ℕ) (le : p≤k) (Q : ℕ → ℕ → ℂ)
+    (id : cmat.eq_on p Q cmat.id) (B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (basis : fher.lattice_basis E k p (fun _ => cmat.transpose Q) B) :
+    frame_ring.matrix E p p B
+  intro i hi j hj
+  have eq : (fun w => frame_ring.prod p (fun _ => cmat.transpose Q) B w i j)=(fun w => B w i j)
+    funext w; unfold frame_ring.prod
+    have e : ∀ t<p, cmat.transpose Q i t=cmat.id i t
+      intro t ht; unfold cmat.transpose; rw [id t ht i hi,cmat.id_symm i t]
+    rw [cmat.mul_congr_left p _ cmat.id _ i j e,cmat.mul_id_left p _ i j hi]
+  rw [←eq]; exact basis.2.mat i (by omega) j hj
+
++ frame_ring.matrix.match_rect (E : ℂ → Prop) (n k : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : frame_ring.matrix E n k A) (eq : ∀ w, cfin_place w → ∀ i<n, ∀ j<k, A w i j=B w i j) :
+    frame_ring.matrix E n k B
+  intro i hi j hj
+  have e := a i hi j hj
+  refine ⟨?_,?_,?_⟩
+  · intro w fw; rw [←eq w fw i hi j hj]; exact e.mem w fw
+  · intro v w fv fw same; rw [←eq v fv i hi j hj,←eq w fw i hi j hj]; exact e.coherent v w fv fw same
+  intro w fw; rw [←eq w fw i hi j hj]; exact e.integral w fw
+
++ clmn.frame_index.integral (d N k : ℕ) (ok : ctp.field_ok d N)
+    (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame (cm_field d N) k k A)
+    (int : frame_ring.matrix (cm_field d N) k k A) (v : ℝ)
+    (idx : clmn.frame_index (cm_field d N) k A v) : 1≤v
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨_,q,g⟩ := idx
+  obtain ⟨M,W,test⟩ := clmn.tests.exists d N ok q
+  have one : clmn.volume (cm_field d N) M W (fun _ => complex.one)=1
+    unfold clmn.volume; rw [←real_prod.eq_prod_below,←real_prod.ones M]; apply real_prod.congr
+    intro i hi; by_contra ne
+    obtain ⟨p,pw⟩ := test.1.1 i hi
+    exact clmn.npow_ne_one _ _ nf (W i) ⟨p,pw⟩ complex.one nf.1.1.2.1 ne (cpadic_place.one p (W i) pw)
+  have gl := fher.frame.square _ k A a
+  obtain ⟨z,hz,eq⟩ := cmat.represented_finite_gl.determinant _ nf.1 k A gl
+  have mem : ∀ i<M, cm_field d N (cmat.det k (A (W i))) ∧ cmat.det k (A (W i))≠complex.zero
+    intro i hi; have fw := test.1.1 i hi
+    exact ⟨by rw [eq _ fw]; exact hz.mem _ fw,gl.regular _ fw⟩
+  rw [←g q (by omega) M W test,←one]
+  apply clmn.volume.antitone _ _ nf M W test.1 (fun i => cmat.det k (A (W i))) (fun _ => complex.one) mem (by intro i hi; exact ⟨nf.1.1.2.1,complex.one_ne_zero⟩)
+  intro i hi
+  have bound : ∀ l<k, ∀ j<k, W i (A (W i) l j)≤1
+    intro l hl j hj; exact (int l hl j hj).integral (W i) (test.1.1 i hi)
+  obtain ⟨p,pw⟩ := test.1.1 i hi
+  have small := is_ultrametric_norm.det_le (W i) (cpadic_place.ultrametric p (W i) pw) k (A (W i)) 1 (by linarith) bound
+  rw [one_pow.real] at small; rw [cpadic_place.one p (W i) pw]; exact small

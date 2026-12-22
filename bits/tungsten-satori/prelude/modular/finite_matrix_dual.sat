@@ -1,0 +1,38 @@
+-- The integral inverse at the same place yields the dual chart.
+-- This works without a unimodularity condition on the two bases.
+import modular.finite_matrix_between
+import number_theory.cm_places_and_residue_fields
+
++ cmat.is_val_gl.star (w : ℂ → ℝ) (n : ℕ) (K : ℕ → ℕ → ℂ) (g : cmat.is_val_gl w n K) :
+    cmat.is_val_gl (cm_conj_place w) n (cmat.adj K)
+  have tr : ∀ A, cmat.is_val_int w n A → cmat.is_val_int (cm_conj_place w) n (cmat.adj A)
+    intro A h i hi j hj; unfold cm_conj_place cmat.adj; rw [complex.conj_conj]; exact h j hj i hi
+  have inv : ∀ A B, cmat.eq_on n (cmat.mul n A B) cmat.id →
+      cmat.eq_on n (cmat.mul n (cmat.adj B) (cmat.adj A)) cmat.id
+    intro A B ab i hi j hj; rw [←cmat.adj_mul,←cmat.adj_id i j]; unfold cmat.adj; rw [ab j hj i hi]
+  obtain ⟨h,L,l,x,y⟩ := g
+  exact ⟨tr K h,cmat.adj L,tr L l,inv L K y,inv K L x⟩
+
++ cuwa.position.dual (n : ℕ) (H A X T L : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (u : cmat.is_unitary n H A)
+    (inv : cmat.eq_on n (cmat.mul n (cuwa.position n X T A) L) cmat.id) :
+    cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.adj X) (cmat.adj L)) (cmat.adj (cmat.mul n H T))) (cmat.mul n H A)
+  unfold cuwa.position at inv
+  rw [cuwa.position.assoc n _ T L,cuwa.position.assoc n X A] at inv
+  have back := cmat.right_inverse_of_left n _ X inv
+  rw [cuwa.position.assoc n A] at back
+  have e := cmat.mul_eq_on n (cmat.mul n (cmat.mul n (cmat.adj A) H) A) H _ _ u (cmat.eq_on_refl n (cmat.mul n (cmat.mul n T L) X))
+  rw [cuwa.position.assoc n _ A] at e
+  have eq : cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.mul n H T) L) X) (cmat.mul n (cmat.adj A) H)
+    rw [cuwa.position.assoc n H T,cuwa.position.assoc n H]
+    intro i hi j hj; rw [←e i hi j hj]
+    rw [cmat.mul_congr_right n _ _ cmat.id i j (by intro k hk; exact back k hk j hj),cmat.mul_id_right n _ i j hj]
+  rw [cuwa.position.assoc]
+  have rev : cmat.mul n (cmat.adj L) (cmat.adj (cmat.mul n H T))=cmat.adj (cmat.mul n (cmat.mul n H T) L)
+    funext i; funext j; rw [cmat.adj_mul]
+  intro i hi j hj; rw [rev,←cmat.adj_mul]
+  have h : cmat.adj (cmat.mul n (cmat.mul n (cmat.mul n H T) L) X) i j=cmat.adj (cmat.mul n (cmat.adj A) H) i j
+    unfold cmat.adj; rw [eq j hj i hi]
+  rw [h,cmat.adj_mul]
+  rw [cmat.mul_congr_left n _ H _ i j (by intro v hv; exact (herm i hi v hv).symm)]
+  apply cmat.mul_congr_right; intro v hv; exact cmat.adj_adj A v j

@@ -1,0 +1,39 @@
+-- The scalar on the one-dimensional graded pieces can be read off
+-- from the first vector. The free summand does not affect this line.
+import modular.chart_eigenline
+import modular.graded_block_order
+import modular.finite_block_isometry
+
+-> cuwa.scalar_string (n b k : ℕ) (A : ℕ → ℕ → ℂ) (z : ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, ¬cuwa.string_order b k i j → A i j=complex.mul z (cmat.id i j)
+
++ cuwa.scalar_string.first (n b k : ℕ) (hb : b<n) (A : ℕ → ℕ → ℂ) (z : ℂ)
+    (h : cuwa.scalar_string n b k A z) :
+    ∀ i<n, A i b=complex.mul z (cmat.id i b)
+  intro i hi; apply h i hi b hb
+  intro bad; obtain lt | free := bad
+  · have no : ¬b<b := by omega
+    unfold cuwa.string_grade at lt; rw [if_neg no] at lt; omega
+  have t := free.2; omega
+
++ cuwa.scalar_string.entry (n b k : ℕ) (hb : b<n) (A : ℕ → ℕ → ℂ) (z : ℂ)
+    (h : cuwa.scalar_string n b k A z) : A b b=z
+  rw [cuwa.scalar_string.first n b k hb A z h b hb]; exact complex.mul_one z
+
++ cuwa.scalar_string.one (n b k : ℕ) (A : ℕ → ℕ → ℂ) (h : cuwa.scalar_string n b k A complex.one) :
+    cuwa.string_block n b k A
+  intro i hi j hj no; rw [h i hi j hj no,complex.one_mul]
+
++ fher.border.fixed (n b : ℕ) (hb : b<n) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) :
+    ∀ i<n, fher.border b g w i b=cmat.id i b
+  intro i hi; rw [fher.border.entry b (n-b) g w i b (by omega) (by omega),if_neg (by omega)]
+
++ cuwa.scalar_string.relative (n b k : ℕ) (hb : b<n)
+    (J T X Y R : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (lr : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (fher.border b X w) (R w)) cmat.id)
+    (A : ℕ → ℕ → ℂ) (z : ℂ) (h : cuwa.scalar_string n b k A z) :
+    ∀ w, cfin_place w → cmat.eigen_line n
+      (fgl.mul n (fgl.mul n (fgl.inv n (fgl.chart n J T (fher.border b X))) (fgl.chart n J T (fun _ => A))) (fgl.chart n J T (fher.border b Y)) w) z
+  intro w fw
+  exact fgl.chart.eigen_line n b hb J T _ R _ inv lr (by intro v hv; exact fher.border.fixed n b hb X v) (by intro v hv; exact fher.border.fixed n b hb Y v) A z (cuwa.scalar_string.first n b k hb A z h) w fw

@@ -1,0 +1,5 @@
+import modular.covariant_trace_energy
+
+#axioms cmat.hs_norm_sq.subtract_id
+#axioms galg.table_error.trace
+#axioms galg.table_error.sum_iff

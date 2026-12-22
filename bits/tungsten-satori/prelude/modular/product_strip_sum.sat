@@ -1,0 +1,112 @@
+-- A product strip has one copy of the axis sum per member of
+-- the projected subgroup. This also applies to the transposed grid.
+import algebra.orbital_products
+
++ galg.grid.sum (p q : ℕ) (F : ℕ → ℝ) :
+    (∑ t<p*q, F t)=(∑ i<p, ∑ j<q, F (i*q+j))
+  induction p with k ih
+  · rw [zero_mul.nat,sum_below_zero,sum_below_zero]
+  · rw [succ_eq_add_one.nat,sum_below_succ,←ih]
+    have eq : (k+1)*q=k*q+q := by ring
+    rw [eq,sum_below.split.real]
+
++ galg.grid.strip (N p q : ℕ) (a b : ℕ) (hb : b<q)
+    (A B S : ℕ → Prop) (ab : B b)
+    (π : ℕ → ℕ) (u : ℕ → ℕ → ℕ)
+    (total : ∀ F : ℕ → ℝ, (∑ t<N, F t)=(∑ i<p, ∑ j<q, F (u i j)))
+    (range : ∀ i<p, ∀ j<q, u i j<N)
+    (proj : ∀ i<p, ∀ j<q, π (u i j)=i)
+    (inside : ∀ s<N, S s → A (π s))
+    (prod : ∀ i<p, ∀ j<q, S (u i j) ↔ A i ∧ B j)
+    (w : ℕ → ℝ) (same : ∀ i<p, A i → ∀ j<q, w (u i j)=w (u a j)) :
+    (∑ t<N, if (∃ s<N, S s ∧ π t=π s) then w t else 0)=
+      (∑ i<p, if A i then 1 else 0)*(∑ j<q, w (u a j)) ∧
+    (∑ t<N, if S t then (1:ℝ) else 0)=
+      (∑ i<p, if A i then 1 else 0)*(∑ j<q, if B j then 1 else 0)
+  have zone : ∀ i<p, ∀ j<q, (∃ s<N, S s ∧ π (u i j)=π s) ↔ A i
+    intro i hi j hj; constructor
+    · intro h; obtain ⟨s,hs,mem,eq⟩ := h
+      rw [proj i hi j hj] at eq; rw [eq]; exact inside s hs mem
+    · intro ai; exact ⟨u i b,range i hi b hb,(prod i hi b hb).mpr ⟨ai,ab⟩,by rw [proj i hi j hj,proj i hi b hb]⟩
+  constructor
+  · rw [total,←sum_mul_const.real]; apply sum_below.congr; intro i hi
+    rw [←sum_const_mul.real]; apply sum_below.congr; intro j hj
+    by_cases h : A i
+    · rw [if_pos ((zone i hi j hj).mpr h),if_pos h,one_mul.real,same i hi h j hj]
+    · have no : ¬(∃ s<N, S s ∧ π (u i j)=π s) := by intro hs; exact h ((zone i hi j hj).mp hs)
+      rw [if_neg no,if_neg h,zero_mul.real]
+  · rw [total,←sum_mul_const.real]; apply sum_below.congr; intro i hi
+    rw [←sum_const_mul.real]; apply sum_below.congr; intro j hj
+    by_cases h : A i
+    · rw [if_pos h,one_mul.real]
+      by_cases k : B j
+      · rw [if_pos ((prod i hi j hj).mpr ⟨h,k⟩),if_pos k]
+      · have no : ¬S (u i j) := by intro hs; exact k ((prod i hi j hj).mp hs).2
+        rw [if_neg no,if_neg k]
+    · have no : ¬S (u i j) := by intro hs; exact h ((prod i hi j hj).mp hs).1
+      rw [if_neg no,if_neg h,zero_mul.real]
++ galg.grid.cancel (p q a : ℕ) (A B : ℕ → Prop) (ha : a<p) (mem : A a)
+    (x y z c : ℝ)
+    (sum : x=(∑ i<p, if A i then 1 else 0)*y)
+    (size : z=(∑ i<p, if A i then 1 else 0)*(∑ j<q, if B j then 1 else 0)) :
+    x≤c*z ↔ y≤c*(∑ j<q, if B j then 1 else 0)
+  have nn : ∀ i<p, 0≤(if A i then (1:ℝ) else 0)
+    intro i hi; by_cases s : A i
+    · rw [if_pos s]; linarith
+    · rw [if_neg s]; linarith
+  have positive := single_le_sum.real _ p a nn ha
+  rw [if_pos mem] at positive
+  rw [sum,size]
+  set u := ∑ i<p, if A i then (1:ℝ) else 0 with hu
+  set v := ∑ j<q, if B j then (1:ℝ) else 0 with hv
+  have eq : c*(u*v)=u*(c*v) := by ring
+  rw [eq]
+  constructor
+  · intro h; by_contra bad; nlinarith
+  · intro h; nlinarith
+
++ galg.grid.axes (p q a b : ℕ) (L R : ℕ → ℕ → ℕ) (l r : ℕ → ℕ)
+    (G : FinGroup p a L l) (H : FinGroup q b R r)
+    (A B S : ℕ → Prop) (prod : ∀ t, S t ↔ A (t/q) ∧ B (t%q)) (mem : S (a*q+b))
+    (w : ℕ → ℝ)
+    (inv : ∀ s<p*q, S s → ∀ t<p*q,
+      w (L (t/q) (s/q)*q+R (t%q) (s%q))=w t)
+    (c : ℝ) :
+    ((∑ t<p*q, if (∃ s<p*q, S s ∧ t/q=s/q) then w t else 0)≤c*(∑ s<p*q, if S s then 1 else 0) ↔
+      (∑ j<q, w (a*q+j))≤c*(∑ j<q, if B j then 1 else 0)) ∧
+    ((∑ t<p*q, if (∃ s<p*q, S s ∧ t%q=s%q) then w t else 0)≤c*(∑ s<p*q, if S s then 1 else 0) ↔
+      (∑ i<p, w (i*q+b))≤c*(∑ i<p, if A i then 1 else 0))
+  have ha := G.one_lt
+  have hb := H.one_lt
+  have range : ∀ i<p, ∀ j<q, i*q+j<p*q := by intro i hi j hj; nlinarith
+  have fact : ∀ i<p, ∀ j<q, S (i*q+j) ↔ A i ∧ B j
+    intro i hi j hj; have pair := galg.flat_coord q i j hj
+    have m := prod (i*q+j); rw [pair.1,pair.2] at m; exact m
+  obtain ⟨ma,mb⟩ := (fact a ha b hb).mp mem
+  constructor
+  · have same : ∀ i<p, A i → ∀ j<q, w (i*q+j)=w (a*q+j)
+      intro i hi mi j hj
+      have e := inv _ (range i hi b hb) ((fact i hi b hb).mpr ⟨mi,mb⟩) _ (range a ha j hj)
+      have x := galg.flat_coord q i b hb
+      have y := galg.flat_coord q a j hj
+      rw [x.1,x.2,y.1,y.2,G.one_mul i hi,H.mul_one j hj] at e; exact e
+    have z := galg.grid.strip (p*q) p q a b hb A B S mb (fun t => t/q) (fun i j => i*q+j)
+      (galg.grid.sum p q) range (fun i hi j hj => (galg.flat_coord q i j hj).1)
+      (fun s hs ms => ((prod s).mp ms).1) fact w same
+    exact galg.grid.cancel p q a A B ha ma _ _ _ c z.1 z.2
+  · have same : ∀ j<q, B j → ∀ i<p, w (i*q+j)=w (i*q+b)
+      intro j hj mj i hi
+      have e := inv _ (range a ha j hj) ((fact a ha j hj).mpr ⟨ma,mj⟩) _ (range i hi b hb)
+      have x := galg.flat_coord q i b hb
+      have y := galg.flat_coord q a j hj
+      rw [x.1,x.2,y.1,y.2,G.mul_one i hi,H.one_mul j hj] at e; exact e
+    have rot : ∀ F : ℕ → ℝ, (∑ t<p*q, F t)=(∑ j<q, ∑ i<p, F (i*q+j))
+      intro F; rw [galg.grid.sum,sum_below.swap.real]
+    have prod2 : ∀ j<q, ∀ i<p, S (i*q+j) ↔ B j ∧ A i
+      intro j hj i hi; constructor
+      · intro h; have v := (fact i hi j hj).mp h; exact ⟨v.2,v.1⟩
+      · intro h; exact (fact i hi j hj).mpr ⟨h.2,h.1⟩
+    have z := galg.grid.strip (p*q) q p b a ha B A S ma (fun t => t%q) (fun j i => i*q+j)
+      rot (fun j hj i hi => range i hi j hj) (fun j hj i hi => (galg.flat_coord q i j hj).2)
+      (fun s hs ms => ((prod s).mp ms).2) prod2 w same
+    exact galg.grid.cancel q p b B A hb mb _ _ _ c z.1 z.2

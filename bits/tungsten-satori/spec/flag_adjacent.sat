@@ -1,0 +1,5 @@
+import modular.flag_adjacent
+
+#axioms cuwa.across.strict
+#axioms cuwa.across.adjacent
+#axioms cuwa.flag_pair.adjacent

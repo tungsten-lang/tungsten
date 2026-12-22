@@ -1,0 +1,6 @@
+import modular.product_strip_sum
+
+#axioms galg.grid.sum
+#axioms galg.grid.strip
+#axioms galg.grid.cancel
+#axioms galg.grid.axes

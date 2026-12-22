@@ -1,0 +1,40 @@
+-- Shift a representative and its sample point simultaneously.
+import modular.orbit_weight_transfer
+
+-> amp.shift_term (mul : α → α → α) (inv : α → α) (q : α) (w : α × α) : α :=
+  mul (mul (inv (fst w)) q) (snd w)
+
++ amp.shift_term.iff (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (p q : α) (dp : D p) (dq : D q) (w : α × α) (a : D (fst w)) (b : D (snd w)) :
+    amp.shift_term mul inv q w=p ↔ mul (fst w) p=mul q (snd w)
+  have t : mul (fst w) (amp.shift_term mul inv q w)=mul q (snd w)
+    unfold amp.shift_term
+    have ia := g.inv_in _ a
+    rw [←g.assoc _ _ _ a (g.mul_in _ _ ia dq) b,←g.assoc _ _ _ a ia dq,g.mul_inv _ a,g.one_mul _ dq]
+  constructor
+  · intro eq; rw [eq] at t; exact t
+  intro eq; rw [←eq] at t
+  exact cspa.cancel_left D one mul inv g _ _ _ a (g.mul_in _ _ (g.mul_in _ _ (g.inv_in _ a) dq) b) dp t
+
++ amp.shift_term.pull (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (q : α) (dq : D q) (w : α × α) (a : D (fst w)) (b : D (snd w)) (t : β) :
+    pull (amp.shift_term mul inv q w) (pull (fst w) t)=pull (snd w) (pull q t)
+  have d : D (amp.shift_term mul inv q w) := g.mul_in _ _ (g.mul_in _ _ (g.inv_in _ a) dq) b
+  have e := (amp.shift_term.iff D one mul inv g _ q d dq w a b).mp (by rfl)
+  rw [←act _ _ a d,e,act _ _ dq b]
+
++ amp.bare.shift (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (m : ℕ) (pos : 0<m) (x y j : ℕ) (W : β → ℕ → ℂ)
+    (left : ∀ a, L a → ∀ u, ∀ i<m, W (pull a u) i=W u i)
+    (right : ∀ a, R a → ∀ u, ∀ i<m, W (pull a u) i=W u i)
+    (q : α) (dq : D q) (w : α × α) (a : L (fst w)) (b : R (snd w)) (t : β) :
+    amp.bare m x y pull W (j,amp.shift_term mul inv q w) (pull (fst w) t)=amp.bare m x y pull W (j,q) t
+  have e := amp.shift_term.pull D one mul inv g pull act q dq w (l.le _ a) (r.le _ b) t
+  unfold amp.bare cmat.row_block cmat.kernel_row
+  have f : ∀ a : α, fst (j,a)=j := by intro a; rfl
+  have s : ∀ a : α, snd (j,a)=a := by intro a; rfl
+  simp only [f,s]
+  rw [e,left _ a t _ (mod_lt.nat x m pos),right _ b _ _ (mod_lt.nat y m pos)]

@@ -1,0 +1,84 @@
+-- A finite transversal can be adjusted to the chosen archimedean
+-- cell without changing the set of cosets.
+import modular.selected_orbit_cosets
+import modular.quadrature_transport
+
++ amp.cell.adjust (D L U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv)
+    (u : cspa.sub D U one mul inv) (lu : ∀ a, L a → U a)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (A : (β → Prop) → β) (ca : ∀ S, (∃ z, S z) → S (A S))
+    (t : β) (free : ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (x : α) (ux : U x) :
+    let C := amp.cell L one pull A in
+    ∃ y, (U y ∧ C (pull y t)) ∧ amp.coset D L mul x y ∧ pull y t=amp.select L pull C (pull x t)
+  have dx := u.le _ ux
+  obtain ⟨a,ha,h⟩ := amp.cell.pick_right D L one mul inv g l pull act A ca t free x dx
+  rw [act x a dx (l.le _ ha)] at h
+  set C := amp.cell L one pull A with hC
+  set b := choice (fun a => L a ∧ C (pull a (pull x t))) with hb
+  have hit : L b ∧ C (pull b (pull x t))
+    rw [hb]; exact choice.spec (fun y => L y ∧ C (pull y (pull x t))) ⟨a,ha,h⟩
+  refine ⟨mul x b,⟨u.mul_in _ _ ux (lu _ hit.1),?_⟩,⟨dx,b,hit.1,rfl⟩,?_⟩
+  · rw [act _ _ dx (l.le _ hit.1)]; exact hit.2
+  rw [act _ _ dx (l.le _ hit.1),hb]; unfold amp.select; trivial
+
++ amp.cell.transversal (D L U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv)
+    (u : cspa.sub D U one mul inv) (lu : ∀ a, L a → U a)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (A : (β → Prop) → β) (ca : ∀ S, (∃ z, S z) → S (A S))
+    (t : β) (free : ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (n : ℕ) (f : ℕ → α) (T : transversal U (amp.coset D L mul) n f) :
+    let C := amp.cell L one pull A in
+    ∃ h, cfam_list (fun x => U x ∧ C (pull x t)) n h ∧
+      (∀ x, U x → C (pull x t) → ∃ i<n, h i=x) ∧
+      ∀ i<n, pull (h i) t=amp.select L pull C (pull (f i) t)
+  set C := amp.cell L one pull A with hC
+  set P := fun i y => (U y ∧ C (pull y t)) ∧ amp.coset D L mul (f i) y ∧ pull y t=amp.select L pull C (pull (f i) t) with hP
+  set h := fun i => choice (P i) with hh
+  have sel : ∀ i<n, P i (h i)
+    intro i hi; rw [hh]; apply choice.spec
+    rw [hP,hC]; exact amp.cell.adjust D L U one mul inv g l u lu pull act A ca t free (f i) (T.1 i hi)
+  rw [hP] at sel
+  refine ⟨h,⟨?_,?_⟩,?_,?_⟩
+  · intro i hi; exact (sel i hi).1
+  · intro i hi j hj ne e
+    have a := (sel i hi).2.1; rw [e] at a
+    exact ne (T.2.1 i hi j hj (amp.coset.trans D L one mul inv g l _ _ _ a (amp.coset.symm D L one mul inv g l _ _ (sel j hj).2.1)))
+  · intro x ux cx
+    obtain ⟨i,hi,v⟩ := T.2.2 x ux
+    have s := sel i hi
+    obtain ⟨d,b,hb,e⟩ := amp.coset.common D one mul inv g L l _ _ _ s.2.1 v
+    have c := s.1.2; rw [hC] at c cx
+    refine ⟨i,hi,?_⟩
+    exact amp.cell.unique_coset D L one mul inv g l pull act A t _ x d (u.le _ ux) c cx b one hb l.one_in (by rw [e,g.mul_one _ (u.le _ ux)])
+  intro i hi; exact (sel i hi).2.2
+
++ cfam_sum.selected_rows (U C : α → Prop) (P : β → Prop) (n : ℕ) (h : ℕ → α)
+    (list : cfam_list (fun x => U x ∧ C x) n h) (cover : ∀ x, U x → C x → ∃ i<n, h i=x)
+    (F : (α × β) → ℂ) (z : ℕ → ℂ)
+    (off : ∀ w, U (fst w) → P (snd w) → ¬C (fst w) → F w=complex.zero)
+    (sums : ∀ i<n, cfam_sum P (fun b => F (h i,b)) (z i)) :
+    cfam_sum (fun w => U (fst w) ∧ P (snd w)) F (csum n z)
+  set R := fun i (w : α × β) => h i=fst w ∧ P (snd w) with hR
+  have dis : ∀ i<n, ∀ j<n, i≠j → ∀ w, ¬(R i w ∧ R j w)
+    intro i hi j hj ne w t; rw [hR] at t; exact list.2 i hi j hj ne (by rw [t.1.1,t.2.1])
+  have rows : ∀ i<n, cfam_sum (R i) F (z i)
+    intro i hi
+    have into : ∀ b, P b → R i (h i,b)
+      intro b hb; rw [hR]; exact ⟨rfl,hb⟩
+    have inj : ∀ a b, P a → P b → (h i,a)=(h i,b) → a=b
+      intro a b ha hb e; have d : snd (h i,a)=snd (h i,b) := by rw [e]; exact d
+    have onto : ∀ w, R i w → ∃ b, P b ∧ (h i,b)=w
+      intro w hw; rw [hR] at hw
+      have eta : (fst w,snd w)=w := by cases w with a b; rfl
+      exact ⟨snd w,hw.2,by rw [hw.1,eta]⟩
+    exact cfam_sum.reindex_rev P (R i) (fun b => (h i,b)) into inj onto F (z i) (sums i hi)
+  have eq : ∀ w : α × β, (∃ i<n, R i w) ↔ (U (fst w) ∧ P (snd w)) ∧ C (fst w)
+    intro w; constructor
+    · intro b; obtain ⟨i,hi,a⟩ := b; rw [hR] at a; rw [←a.1]
+      exact ⟨⟨(list.1 i hi).1,a.2⟩,(list.1 i hi).2⟩
+    intro t; obtain ⟨i,hi,e⟩ := cover _ t.1.1 t.2; refine ⟨i,hi,?_⟩; rw [hR]; exact ⟨e,t.1.2⟩
+  apply (cfam_sum.restrict_zero_terms (fun w => U (fst w) ∧ P (snd w)) (fun w => C (fst w)) F (csum n z) (by intro w hw; exact off w hw.1 hw.2)).mpr
+  exact cfam_sum.congr _ _ F F _ eq (by intro w hw; rfl) (cfam_sum.finite_union F n R z dis rows)

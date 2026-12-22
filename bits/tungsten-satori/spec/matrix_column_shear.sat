@@ -1,0 +1,5 @@
+import modular.matrix_column_shear
+
+#axioms cmat.shear.det
+#axioms cmat.shear.fixed
+#axioms cmat.shear.changed

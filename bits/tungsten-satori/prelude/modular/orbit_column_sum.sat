@@ -1,0 +1,45 @@
+-- Restrict an absolutely convergent column to the double orbit
+-- of a term. All its rational points have the same finite position.
+import modular.selected_orbit_pairs
+import modular.poincare_fiber_bound
+
++ amp.term_orbit.position (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (i j s : ℕ) (hi : i<n) (hj : j<n) (hs : s<N) (p : α) (hp : O i s j p)
+    (q : α) (hq : amp.term_orbit D (amp.stabilizer O H e i) (amp.stabilizer O H e j) mul p q) :
+    O i s j q ∧ (H q ↔ H p)
+  obtain ⟨dq,a,ha,b,hb,rel⟩ := hq
+  have t := pos.compose i hi e G.one_lt i hi s hs j hj a p ha.1 hp
+  rw [G.one_mul s hs] at t
+  have rj := amp.stabilizer.sub _ _ _ _ G _ _ _ _ _ _ h O pos j hj
+  have z := pos.compose i hi s hs j hj e G.one_lt j hj _ _ t (rj.inv_in _ hb).1
+  rw [G.mul_one s hs,rel,cspa.mul_inv_cancel_right D one mul inv g q b dq (rj.le b hb)] at z
+  refine ⟨z,?_⟩
+  constructor
+  · intro m
+    have f := h.mul_in _ _ (h.inv_in a ha.2) (h.mul_in _ _ m hb.2)
+    rw [←rel,cspa.inv_cancel_left D one mul inv g a p (h.le _ ha.2) (pos.carrier i hi s hs j hj p hp)] at f
+    exact f
+  intro m
+  have f := h.mul_in _ _ (h.mul_in _ _ ha.2 m) (h.inv_in _ hb.2)
+  rw [rel,cspa.mul_inv_cancel_right D one mul inv g q b dq (rj.le b hb)] at f; exact f
+
++ amp.cut_product.column (P : α → Prop) (m x y j : ℕ)
+    (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop) (t : β)
+    (b : ℝ) (bound : cfam_abs (fun a => P a ∧ C j (pull a t)) (fun a => W (pull a t) (y%m)) b) :
+    ∃ s, cfam_sum P (fun a => amp.cut_product m x y pull W C t complex.one (j,a)) s
+  set z := if y/m=j then complex.mul (amp.indicator (C (x/m)) t) (W t (x%m)) else complex.zero with hz
+  obtain ⟨v,hv⟩ := cfam_abs.exists_sum _ _ b bound
+  have h := cfam_sum.cut_kernel P (C j) (fun Y => W Y (y%m)) (fun a => pull a t) v z hv
+  refine ⟨complex.mul z (complex.conj v),?_⟩
+  apply cfam_sum.congr P P _ _ _ _ _ h
+  · intro a; constructor <;> intro b <;> exact b
+  intro a ha; unfold amp.cut_product cmat.row_block cmat.kernel_row; rw [hz]
+  have f : fst (j,a)=j := by rfl
+  have s : snd (j,a)=a := by rfl
+  rw [f,s]
+  by_cases eq : y/m=j
+  · rw [if_pos eq,if_pos eq]; ring
+  rw [if_neg eq,if_neg eq]; ring

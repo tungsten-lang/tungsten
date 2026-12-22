@@ -1,0 +1,4 @@
+import modular.graded_link_pivot_norm
+
+#axioms ccm_norm.of_equal_square
+#axioms ccm_norm.scaled_phase

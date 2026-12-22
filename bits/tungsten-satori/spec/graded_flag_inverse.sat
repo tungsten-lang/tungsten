@@ -1,0 +1,6 @@
+import modular.graded_flag_inverse
+
+#axioms cuwa.common_flag.inverse
+#axioms cuwa.frame_product.inverse
+#axioms cuwa.same_middle.frame
+#axioms cuwa.common_flag.trim_output

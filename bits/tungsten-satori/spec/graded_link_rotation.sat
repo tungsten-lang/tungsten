@@ -1,0 +1,7 @@
+import modular.graded_link_rotation
+
+#axioms cuwa.turn.twice
+#axioms cuwa.rotate.twice
+#axioms cuwa.turn.pair
+#axioms cuwa.rotate.pair
+#axioms cuwa.link.negative

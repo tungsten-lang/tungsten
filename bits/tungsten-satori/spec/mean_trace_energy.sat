@@ -1,0 +1,6 @@
+import modular.mean_trace_energy
+
+#axioms ltest.avg.eventual_le
+#axioms ltest.avg.hs
+#axioms ltest.avg.trace
+#axioms ltest.avg.trace_energy

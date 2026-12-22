@@ -1,0 +1,56 @@
+-- The border is built from HA, the tested rows J, and the prescribed
+-- center coefficient. No matrix inverse occurs in its entries.
+import modular.matrix_bordered_system
+import modular.graded_link_section_action
+import modular.graded_link_frame
+
+-> cuwa.section_border (n b k p : ℕ) (H A : ℕ → ℕ → ℂ) (c : ℂ) (J : ℕ → ℕ → ℂ)
+    (s t : ℕ → ℕ) : ℕ → ℕ → ℂ :=
+  chsp.blk (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))
+    (chsp.neg (fun i j => cuwa.short_rhs n b k p H A c i (t j)))
+    (fun i j => cuwa.section_edge b k p J (s i) j)
+    (fun i j => cuwa.section_head b J (s i) (t j))
+
++ cuwa.section.border (n b k p m : ℕ) (room : b+k<n) (le : p≤k)
+    (H A : ℕ → ℕ → ℂ) (c : ℂ) (J : ℕ → ℕ → ℂ) (s t : ℕ → ℕ)
+    (nz : cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))≠complex.zero) :
+    let S := cuwa.section n b k p H A c in
+    cmat.det (p+1+m) (cuwa.section_border n b k p H A c J s t)=
+      complex.mul (cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A)))
+        (cmat.det m (fun i j => cmat.mul n J S (s i) (t j)))
+  unfold cuwa.section_border
+  apply cmat.det_inverse_block (p+1) m
+  · exact nz
+  intro i hi j hj; rw [cuwa.section.action n b k p room le H A c J (s i) (t j)]
+  unfold cuwa.short_system cmat.mul; trivial
+
++ cuwa.section.columns (n b k p m : ℕ) (room : b+k<n) (le : p≤k)
+    (H A : ℕ → ℕ → ℂ) (c : ℂ) (J : ℕ → ℕ → ℂ) (s t : ℕ → ℕ)
+    (nz : cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))≠complex.zero) :
+    let S := cuwa.section n b k p H A c in
+    let Y := cuwa.lift_cols n J (fun i j => S j (t i)) in
+    cmat.det (p+1+m) (cuwa.section_border n b k p H A c J s t)=
+      complex.mul (cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A)))
+        (cmat.det m (fun i j => Y (s i) j))
+  rw [cuwa.section.border n b k p m room le H A c J s t nz]
+  congr 1; apply cmat.det_congr; intro i hi j hj; unfold cuwa.lift_cols cmat.apply cmat.mul; trivial
+
++ cuwa.local_row.adjoint (n : ℕ) (H T S : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cuwa.local_row n H T (fun u => S u i) j=cmat.adj (cmat.mul n (cmat.adj (cmat.mul n H T)) S) i j
+  rw [cmat.adj_mul,cmat.mul_congr_right n _ _ (cmat.mul n H T) i j (by intro t ht; exact cmat.adj_adj _ t j),←cmat.mul_assoc]
+  unfold cuwa.local_row cuwa.covector cmat.mul cmat.adj
+  apply csum.congr; intro t ht; rw [complex.mul_comm (T t j)]
+  congr 1; apply csum.congr; intro u hu; rw [complex.mul_comm]
+
++ cuwa.section.rows (n b k p m : ℕ) (room : b+k<n) (le : p≤k)
+    (H A : ℕ → ℕ → ℂ) (c : ℂ) (T : ℕ → ℕ → ℂ) (s t : ℕ → ℕ)
+    (nz : cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))≠complex.zero) :
+    let S := cuwa.section n b k p H A c in
+    let X := cuwa.lift_rows n H T (fun i j => S j (s i)) in
+    complex.conj (cmat.det (p+1+m) (cuwa.section_border n b k p H A c (cmat.adj (cmat.mul n H T)) t s))=
+      complex.mul (complex.conj (cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))))
+        (cmat.det m (fun i j => X i (t j)))
+  rw [cuwa.section.border n b k p m room le H A c _ t s nz,complex.conj_mul,←cmat.det_adj m]
+  congr 1; apply cmat.det_congr; intro i hi j hj
+  unfold cuwa.lift_rows; rw [cuwa.local_row.adjoint n H T (cuwa.section n b k p H A c) (s i) (t j)]
+  unfold cmat.adj; trivial

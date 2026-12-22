@@ -1,0 +1,5 @@
+import modular.integral_eigenvalue
+
+#axioms cmat.eigen_line.max_entry
+#axioms cmat.eigen_line.integral
+#axioms cmat.eigen_line.residue

@@ -1,0 +1,6 @@
+import modular.induced_orbit_dimension
+
+#axioms galg.supported_action.block_product
+#axioms galg.supported_action.square
+#axioms galg.supported_action.dimension
+#axioms galg.supported_action.total

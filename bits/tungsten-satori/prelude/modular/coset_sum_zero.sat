@@ -1,0 +1,55 @@
+-- An unordered sum can be tested class by class even when
+-- there are infinitely many equivalence classes.
+import modular.double_coset_partition
+import analysis.family_sum_multiples
+
++ cfam_sum.zero_classes (P : α → Prop) (R : α → α → Prop)
+    (refl : ∀ x, P x → R x x) (into : ∀ x y, R x y → P y)
+    (same : ∀ x y, R x y → R x=R y)
+    (F : α → ℂ) (s : ℂ) (sum : cfam_sum P F s)
+    (local : ∀ x, P x → cfam_sum (R x) F complex.zero) : s=complex.zero
+  obtain ⟨B,b⟩ := cfam_sum.exists_abs P F s sum
+  set Q := fun C => ∃ x, P x ∧ R x=C with hQ
+  have img : ∀ x, P x → Q (R x)
+    intro x hx; rw [hQ]; exact ⟨x,hx,rfl⟩
+  have rows : ∀ C, Q C → cfam_sum (fun y => P y ∧ R y=C) F complex.zero
+    intro C hc; rw [hQ] at hc; obtain ⟨x,hx,e⟩ := hc; rw [←e]
+    have eq : ∀ y, R x y ↔ P y ∧ R y=R x
+      intro y; constructor
+      · intro h; exact ⟨into x y h,(same x y h).symm⟩
+      intro h; rw [←h.2]; exact refl y h.1
+    exact cfam_sum.congr _ _ F F _ eq (by intro y hy; rfl) (local x hx)
+  have z := cfam_sum.fiber R P Q img F B b (fun _ => complex.zero) rows s sum
+  exact cfam_sum.zero_of_zero_terms Q _ s z (by intro C h; rfl)
+
++ amp.coset.sum_zero (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (F : α → ℂ) (s : ℂ) (sum : cfam_sum D F s)
+    (local : ∀ x, D x → cfam_sum L (fun a => F (mul x a)) complex.zero) : s=complex.zero
+  refine cfam_sum.zero_classes D (amp.coset D L mul) F s ?_ ?_ ?_ sum ?_
+  · intro x hx; exact ⟨hx,one,l.one_in,g.mul_one x hx⟩
+  · intro x y rel; exact (amp.coset.symm D L one mul inv g l x y rel).1
+  · intro x y rel; funext z; constructor
+    · exact amp.coset.common D one mul inv g L l x y z rel
+    exact amp.coset.trans D L one mul inv g l x y z rel
+  intro x hx; exact (amp.coset.sum D one mul inv g L l x hx F complex.zero).mpr (local x hx)
+
++ cspa.sum_right (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (F : α → ℂ) (s : ℂ) (sum : cfam_sum D F s) (a : α) (da : D a) :
+    cfam_sum D (fun x => F (mul x a)) s
+  have inj : ∀ x y, D x → D y → mul x a=mul y a → x=y
+    intro x y hx hy e
+    rw [←cspa.mul_inv_cancel_right D one mul inv g x a hx da,e,cspa.mul_inv_cancel_right D one mul inv g y a hy da]
+  have onto : ∀ y, D y → ∃ x, D x ∧ mul x a=y
+    intro y hy; refine ⟨mul y (inv a),g.mul_in _ _ hy (g.inv_in _ da),?_⟩
+    rw [g.assoc _ _ _ hy (g.inv_in _ da) da,g.inv_mul _ da,g.mul_one _ hy]
+  exact cfam_sum.reindex D D (fun x => mul x a) (by intro x hx; exact g.mul_in x a hx da) inj onto F s sum
+
++ cspa.sum_right_list (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (F : α → ℂ) (s : ℂ) (sum : cfam_sum D F s) (m : ℕ) (h : ℕ → α) (inside : ∀ i<m, D (h i)) :
+    cfam_sum D (fun x => csum m (fun i => F (mul x (inv (h i))))) (complex.mul (complex.of_real (m : ℝ)) s)
+  have e : csum m (fun _ => s)=complex.mul (complex.of_real (m : ℝ)) s
+    rw [csum.const]; apply complex.ext <;> simp <;> ring
+  rw [←e]
+  apply cfam_sum.csum D m (fun i x => F (mul x (inv (h i)))) (fun _ => s)
+  intro i hi; exact cspa.sum_right D one mul inv g F s sum _ (g.inv_in _ (inside i hi))

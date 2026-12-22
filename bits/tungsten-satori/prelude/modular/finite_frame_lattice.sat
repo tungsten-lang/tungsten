@@ -1,0 +1,70 @@
+-- A primitive basis of the preimage lattice. Every competing
+-- family of integral columns factors through it by an integral matrix.
+import modular.finite_frame_volume
+import algebra.frame_transport
+
+-> fher.lattice_basis (E : ℂ → Prop) (n k : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  fher.frame E k k B ∧ frame_ring.primitive E n k (frame_ring.prod k A B)
+
++ fher.lattice_basis.factor (E : ℂ → Prop) (F : frame_ring.base E) (n k : ℕ)
+    (A B C : (ℂ → ℝ) → ℕ → ℕ → ℂ) (basis : fher.lattice_basis E n k A B)
+    (integral : frame_ring.matrix E n k (frame_ring.prod k A C)) :
+    ∃ Z, frame_ring.matrix E k k Z ∧
+      ∀ w, cfin_place w → cmat.eq_on k (cmat.mul k (B w) (Z w)) (C w)
+  obtain ⟨L,l,left⟩ := basis.2.section
+  refine ⟨frame_ring.prod n L (frame_ring.prod k A C),frame_ring.matrix.mul E F k n k L _ l integral,?_⟩
+  intro w fw
+  have e : cmat.eq_on k (cmat.mul k (cmat.mul n (L w) (A w)) (B w)) cmat.id
+    intro i hi j hj; rw [cmat.mul_rect_assoc]; exact left w fw i hi j hj
+  have r := cmat.right_inverse_of_left k (B w) _ e
+  intro i hi j hj; unfold frame_ring.prod
+  have move : cmat.mul n (L w) (cmat.mul k (A w) (C w))=cmat.mul k (cmat.mul n (L w) (A w)) (C w)
+    funext u; funext v; rw [cmat.mul_rect_assoc]
+  rw [move,←cmat.mul_assoc,cmat.mul_congr_left k _ cmat.id (C w) i j (r i hi),cmat.mul_id_left k (C w) i j hi]
+
++ fher.lattice_basis.local_le (E : ℂ → Prop) (F : frame_ring.base E) (n k : ℕ)
+    (A B C : (ℂ → ℝ) → ℕ → ℕ → ℂ) (basis : fher.lattice_basis E n k A B)
+    (integral : frame_ring.matrix E n k (frame_ring.prod k A C)) :
+    ∀ w, cfin_place w → w (cmat.det k (C w))≤w (cmat.det k (B w))
+  obtain ⟨Z,z,eq⟩ := fher.lattice_basis.factor E F n k A B C basis integral
+  intro w fw
+  have prod := cmat.det_congr k (cmat.mul k (B w) (Z w)) (C w) (eq w fw)
+  have bound : ∀ i<k, ∀ j<k, w (Z w i j)≤1
+    intro i hi j hj; exact (z i hi j hj).integral w fw
+  obtain ⟨p,pw⟩ := fw
+  have small := is_ultrametric_norm.det_le w (cpadic_place.ultrametric p w pw) k (Z w) 1 (by linarith) bound
+  rw [one_pow.real] at small
+  rw [←prod,cmat.det_mul,cpadic_place.mul p w pw]
+  have le := mul_le_mul_of_nonneg_left.real _ _ _ small (cpadic_place.nonneg p w pw (cmat.det k (B w)))
+  linarith
+
+-> fher.lattice_volume (E : ℂ → Prop) (n k : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (v : ℝ) : Prop :=
+  ∃ B, fher.lattice_basis E n k A B ∧ clmn.frame_index E k B v
+
++ fher.lattice_volume.pos (E : ℂ → Prop) (n k : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (v : ℝ)
+    (h : fher.lattice_volume E n k A v) : 0<v
+  obtain ⟨B,b,a⟩ := h; exact a.1
+
++ fher.lattice_volume.exists (d N n k : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame (cm_field d N) n k A) :
+    ∃ v, fher.lattice_volume (cm_field d N) n k A v
+  obtain ⟨B,b,_,_,prim⟩ := fher.reduce _ F n k A a
+  obtain ⟨v,e⟩ := clmn.frame_index.of_frame d N k ok B b
+  exact ⟨v,B,⟨b,prim⟩,e⟩
+
++ fher.lattice_volume.le (d N n k : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (A C : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : fher.frame (cm_field d N) k k C)
+    (integral : frame_ring.matrix (cm_field d N) n k (frame_ring.prod k A C))
+    (u v : ℝ) (x : fher.lattice_volume (cm_field d N) n k A u) (y : clmn.frame_index (cm_field d N) k C v) :
+    u≤v
+  obtain ⟨B,b,h⟩ := x
+  exact clmn.frame_index.compare d N k ok B C b.1 c u v h y (fher.lattice_basis.local_le _ F n k A B C b integral)
+
++ fher.lattice_volume.unique (d N n k : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u v : ℝ)
+    (x : fher.lattice_volume (cm_field d N) n k A u) (y : fher.lattice_volume (cm_field d N) n k A v) :
+    u=v
+  have le : ∀ a b, fher.lattice_volume (cm_field d N) n k A a → fher.lattice_volume (cm_field d N) n k A b → a≤b
+    intro a b p q; obtain ⟨C,c,e⟩ := q
+    exact fher.lattice_volume.le d N n k ok F A C c.1 c.2.mat a b p e
+  exact le_antisymm.real u v (le u v x y) (le v u y x)

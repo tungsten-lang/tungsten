@@ -1,0 +1,6 @@
+import modular.orbit_evaluation
+
+#axioms galg.function_basis.shift
+#axioms galg.function_basis.detect
+#axioms galg.function_basis.action
+#axioms galg.function_basis.value

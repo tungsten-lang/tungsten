@@ -1,0 +1,50 @@
+-- Read the inverse rows, the saturation, and the preimage volume
+-- from one choice of columns.  The intermediate pair index q
+-- accounts for the columns deleted at levels below k.
+import modular.graded_integral_flag
+
+-> cuwa.saturation_indices (E : ℂ → Prop) (n b k p : ℕ)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (H A : ℕ → ℕ → ℂ) (v s : ℝ) : Prop :=
+  cuwa.rows_index E k p (cmat.adj (cuwa.frame_product n b H A)) v ∧
+  cuwa.pair_saturation E n b k p X A s ∧
+  ∃ q u, cuwa.pair_index E n b k p A q ∧ v≤q ∧
+    fher.lattice_volume E n (p+k) (cuwa.placed_pair n b p X A) u ∧ u*(s*q)=1 ∧ u*(s*v)≤1
+
++ cuwa.saturation_indices.exists (d N n b k p : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (len : n=b+(2*k+1)) (le : p≤k) (H A : ℕ → ℕ → ℂ)
+    (h : ∀ i<n, ∀ j<n, cm_field d N (H i j)) (a : ∀ i<n, ∀ j<n, cm_field d N (A i j))
+    (pair : cuwa.paired_flag n b k H) (z : ℂ) (flags : ∀ r, b+p≤r → r<b+k → cuwa.common_flag n b A z r)
+    (nz : cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))≠complex.zero)
+    (u : (ℂ → ℝ) → ℂ) (unit : cm_finite_phase.idele (cm_field d N) u)
+    (J T X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (x : fher.rep (cm_field d N) n n X) (y : fher.rep (cm_field d N) n n Y)
+    (xy : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (X w) (Y w)) cmat.id)
+    (jt : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (left : cuwa.flag_integral n b k u J) (right : cuwa.flag_integral n b k u X)
+    (move : ∀ w, cfin_place w → cmat.is_val_gl w n (cuwa.position n (X w) (T w) A)) :
+    ∃ v s, cuwa.saturation_indices (cm_field d N) n b k p (fher.dilate u X) H A v s
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have room : b+k<n := by omega
+  obtain ⟨D,Q,coord⟩ := cuwa.isotropic_pair.coordinates _ F.field F.closed n b k p len le H A h a pair z flags nz
+  obtain ⟨v,q,row,idx,bd⟩ := cuwa.pair_coordinates.index d N n b k p ok F len le H A D Q pair coord
+  have int := cuwa.flag_integral.placed _ _ n b k nf room u J T X A unit x a jt left right move
+  have j := fher.rep.dilate _ F.field n u X unit x
+  have t := fher.rep.dilate _ F.field n _ Y (cm_finite_phase.idele.inv _ u unit) y
+  have inv := fher.dilate.inverse n u X Y unit.nz xy
+  obtain ⟨s,sat⟩ := cuwa.pair_saturation.exists d N n b k p ok F room le _ _ j t inv A a int q idx
+  obtain ⟨r,vol,eq,leq⟩ := cuwa.pair_saturation.bound d N n b k p ok F _ A s q v sat idx bd
+  exact ⟨v,s,row,sat,q,r,idx,bd,vol,eq,leq⟩
+
++ cuwa.saturation_indices.unique (d N n b k p : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (le : p≤k) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (H A : ℕ → ℕ → ℂ)
+    (nz : cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))≠complex.zero) (v s w t : ℝ)
+    (a : cuwa.saturation_indices (cm_field d N) n b k p X H A v s)
+    (c : cuwa.saturation_indices (cm_field d N) n b k p X H A w t) :
+    v=w ∧ s=t
+  set Z := cuwa.frame_product n b H A with hZ
+  have swap : cuwa.short_block k p (cmat.adj Z)=cmat.adj (cuwa.short_block k p Z)
+    funext i; funext j; unfold cuwa.short_block cmat.adj; trivial
+  have ne : cmat.det (p+1) (cuwa.short_block k p (cmat.adj Z))≠complex.zero
+    rw [swap]; exact cuwa.short_block.adj_ne k p Z nz
+  rw [hZ] at ne
+  exact ⟨cuwa.rows_index.unique d N k p ok F le _ ne v w a.1 c.1,cuwa.pair_saturation.unique d N n b k p ok F X A s t a.2.1 c.2.1⟩

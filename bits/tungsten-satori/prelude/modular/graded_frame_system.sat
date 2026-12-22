@@ -1,0 +1,66 @@
+-- Reduce the full frame equations without changing the unknowns.
+-- The first p columns of Q are the identity, including at p = 0.
+import modular.graded_frame_coordinates
+import modular.graded_frame_values
+
+-> cuwa.frame_system (E : ℂ → Prop) (k p h : ℕ) (Z W Q R : ℕ → ℕ → ℂ) : Prop :=
+  p≤k ∧ cmat.eq_on p Q cmat.id ∧
+  (∀ i<p, ∀ j<k, E (Q i j)) ∧ (∀ i<p, ∀ j<h, E (R i j)) ∧
+  (∀ i<k+1, ∀ j<k, cmat.adj Z i j=cmat.mul p (cmat.adj Z) Q i j) ∧
+  (∀ i<k+1, ∀ j<h, W i j=cmat.mul p (cmat.adj Z) R i j) ∧
+  ∀ x y, (∀ i<k+1, cmat.apply k (cmat.adj Z) x i=cmat.apply h W y i) ↔
+    (∀ i<p, cmat.apply k Q x i=cmat.apply h R y i)
+
++ cuwa.frame_system.reduce (E : ℂ → Prop) (f : csubfield E) (star : ∀ x, E x → E (complex.conj x))
+    (k p h : ℕ) (le : p≤k) (Z W : ℕ → ℕ → ℂ)
+    (a : ∀ i<k+1, ∀ j<k+1, E (Z i j)) (w : ∀ i<k+1, ∀ j<h, E (W i j))
+    (nz : cmat.det (p+1) (cuwa.short_block k p Z)≠complex.zero)
+    (rows : cmat.columns_in (k+1) p k (cmat.adj Z) (cmat.adj Z))
+    (cols : cmat.columns_in (k+1) p h (cmat.adj Z) W) :
+    let D := cuwa.row_inverse k p Z in
+    cuwa.frame_system E k p h Z W (cmat.mul (k+1) D (cmat.adj Z)) (cmat.mul (k+1) D W)
+  have m : ∀ i<p+1, ∀ j<p+1, E (cuwa.short_block k p Z i j)
+    intro i hi j hj; exact a _ (cuwa.short_index.bound k p le i) _ (cuwa.short_index.bound k p le j)
+  have d := cuwa.row_inverse.mem E f star k p Z m nz
+  have left := cuwa.row_inverse.left k p le Z nz
+  refine ⟨le,left,?_,?_,?_,?_,?_⟩
+  · intro i hi j hj; unfold cmat.mul; apply csubring.csum_mem E f.1; intro t ht
+    exact f.1.2.2.2.2 _ _ (d i hi t ht) (star _ (a j (by omega) t ht))
+  · intro i hi j hj; unfold cmat.mul; apply csubring.csum_mem E f.1; intro t ht
+    exact f.1.2.2.2.2 _ _ (d i hi t ht) (w t ht j hj)
+  · intro i hi j hj; exact cmat.columns_in.product (k+1) p k _ _ _ left rows i j hi hj
+  · intro i hi j hj; exact cmat.columns_in.product (k+1) p h _ _ _ left cols i j hi hj
+  intro x y; exact cmat.columns_in.system (k+1) p k h _ _ _ _ left rows cols x y
+
+-> cuwa.frame_values (n b : ℕ) (H A B : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul b (cuwa.frame_head n b H A) B
+
++ cuwa.link.frame_system (E : ℂ → Prop) (f : csubfield E) (star : ∀ x, E x → E (complex.conj x))
+    (n b k p h : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
+    (H A : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H)
+    (iso : cmat.is_unitary n H A) (nz : cmat.det n A≠complex.zero)
+    (mH : ∀ i<n, ∀ j<n, E (H i j)) (mA : ∀ i<n, ∀ j<n, E (A i j))
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (flags : ∀ r, b+p≤r → r<b+k → cuwa.common_flag n b A z r)
+    (pivot : cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))≠complex.zero)
+    (B C : ℕ → ℕ → ℂ) (mB : ∀ i<b, ∀ j<h, E (B i j))
+    (hits : ∀ j<h, cuwa.link E n b k A (cuwa.flat b (cmat.col B j)) (cuwa.flat b (cmat.col C j))) :
+    let Z := cuwa.frame_product n b H A in let W := cuwa.frame_values n b H A B in
+    ∃ Q R, cuwa.frame_system E k p h Z W Q R
+  set Z := cuwa.frame_product n b H A with hZ
+  set W := cuwa.frame_values n b H A B with hW
+  have mul : ∀ i<n, ∀ j<n, E (cmat.mul n H A i j)
+    intro i hi j hj; unfold cmat.mul; apply csubring.csum_mem E f.1; intro t ht
+    exact f.1.2.2.2.2 _ _ (mH i hi t ht) (mA t ht j hj)
+  have all : ∀ i<k+1, ∀ j<k+1, E (Z i j)
+    intro i hi j hj; rw [hZ]; exact mul (b+i) (by omega) (b+j) (by omega)
+  have mem : ∀ i<k+1, ∀ j<h, E (W i j)
+    intro i hi j hj; rw [hW]; unfold cuwa.frame_values cmat.mul
+    apply csubring.csum_mem E f.1; intro t ht
+    exact f.1.2.2.2.2 _ _ (star _ (mul t (by omega) (b+i) (by omega))) (mB t ht j hj)
+  have rows : cmat.columns_in (k+1) p k (cmat.adj Z) (cmat.adj Z)
+    intro j hj; rw [hZ]; exact cuwa.frame_product.rows n b k p len le H A herm pair iso nz z unit flags j hj
+  have cols : cmat.columns_in (k+1) p h (cmat.adj Z) W
+    intro j hj; rw [hZ,hW]
+    exact cuwa.link.values E n b k p len le H A herm pair iso nz z unit flags _ _ (hits j hj)
+  exact ⟨cmat.mul (k+1) (cuwa.row_inverse k p Z) (cmat.adj Z),cmat.mul (k+1) (cuwa.row_inverse k p Z) W,cuwa.frame_system.reduce E f star k p h le Z W all mem pivot rows cols⟩

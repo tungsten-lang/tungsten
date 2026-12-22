@@ -1,0 +1,42 @@
+-- Rectangles from a flag to the quotient by that flag. On the
+-- string, their only possible adjacent entry crosses the cut at t.
+import modular.flag_separator
+
+-> cuwa.across (n b t : ℕ) (X : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, (¬(b≤i ∧ i≤t) ∨ (b≤j ∧ j≤t)) → X i j=complex.zero
+
+-> cuwa.outer (x m : ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.mul (x i) (m j)
+
++ cuwa.outer.across (n b t : ℕ) (lo : b≤t) (x m : ℕ → ℂ)
+    (supp : cuwa.flag_span n b (t-b+1) x) (zero : ∀ j, b≤j → j<t+1 → m j=complex.zero) :
+    cuwa.across n b t (cuwa.outer x m)
+  intro i hi j hj bad; unfold cuwa.outer
+  obtain a | d := bad
+  · have o : ¬(b≤i ∧ i<b+(t-b+1)) := by intro h; apply a; exact ⟨h.1,by omega⟩
+    rw [supp i hi o,complex.zero_mul]
+  rw [zero j d.1 (by omega),complex.mul_zero]
+
++ cuwa.outer.intertwine (n : ℕ) (A : ℕ → ℕ → ℂ) (y m : ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n (cuwa.outer (cmat.apply n A y) m) A i j=cmat.mul n A (cuwa.outer y (cuwa.covector n m A)) i j
+  have a : cmat.mul n (cuwa.outer (cmat.apply n A y) m) A i j=complex.mul (cmat.apply n A y i) (cuwa.covector n m A j)
+    unfold cmat.mul cuwa.covector; rw [←csum.scale_left]; apply csum.congr; intro k hk
+    unfold cuwa.outer; ring
+  rw [a]; unfold cmat.apply cmat.mul; rw [←csum.scale_right]
+  apply csum.congr; intro k hk; unfold cuwa.outer; ring
+
+prop_structure cuwa.flag_pair (n b t : ℕ) (A X Y : ℕ → ℕ → ℂ) :=
+  left : cuwa.across n b t X
+  right : cuwa.across n b t Y
+  commute : cmat.eq_on n (cmat.mul n X A) (cmat.mul n A Y)
+  gap : complex.sub (X t (t+1)) (Y t (t+1))=complex.one
+
++ cuwa.flag_break.pair (n b k : ℕ) (len : b+k<n) (A : ℕ → ℕ → ℂ) (bad : cuwa.flag_break n b k A) :
+    ∃ t, b≤t ∧ t<b+k ∧ ∃ X, ∃ Y, cuwa.flag_pair n b t A X Y
+  obtain ⟨t,c,e,lo,up,hit,⟨y,sy,sx,lc,le⟩,fail⟩ := bad
+  obtain ⟨m,zero,one⟩ := cuwa.shared_lead.separate n b (t+1) (by omega) (by omega) A c e fail
+  refine ⟨t,lo,up,cuwa.outer (cmat.apply n A y) m,cuwa.outer y (cuwa.covector n m A),?_,?_,?_,?_⟩
+  · exact cuwa.outer.across n b t lo _ _ sx (by intro j a d; exact (zero j a d).1)
+  · exact cuwa.outer.across n b t lo _ _ sy (by intro j a d; exact (zero j a d).2)
+  · intro i hi j hj; exact cuwa.outer.intertwine n A y m i j
+  unfold cuwa.outer; rw [lc,le]; exact one

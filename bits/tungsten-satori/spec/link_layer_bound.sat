@@ -1,0 +1,5 @@
+import modular.link_layer_bound
+
+#axioms l2.energy.geometric
+#axioms l2.energy.layers_of_finite
+#axioms l2.table.energy

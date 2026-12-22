@@ -1,0 +1,38 @@
+-- Transport an integral matrix between two possibly different
+-- lattices. Only the target representative needs to be inverted.
+import modular.finite_matrix_chart
+import modular.finite_integral_group
+import modular.graded_basis_transport
+
++ fgl.chart.between (n : ℕ) (J T A B C U : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (ab : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (A w) (B w)) cmat.id) :
+    fgl.mul n (fgl.mul n (fgl.inv n (fgl.chart n J T A)) (fgl.chart n J T U)) (fgl.chart n J T C)=
+      fgl.chart n (fun w => cmat.mul n (J w) (B w)) (fun w => cmat.mul n (C w) (T w)) U
+  rw [(fgl.chart.inverse n J T A B inv ab).2,fgl.chart.mul n J T B U inv,fgl.chart.mul n J T _ C inv]
+  unfold fgl.chart; apply fgl.cut.ext
+  intro w fw; unfold cuwa.position
+  rw [cuwa.position.assoc n (cmat.mul n (J w) (B w)) (U w) (cmat.mul n (C w) (T w))]
+  rw [cuwa.position.assoc n (J w) (B w),cuwa.position.assoc n (J w) _ (T w)]
+  rw [cuwa.position.assoc n _ (C w) (T w),cuwa.position.assoc n (B w) (U w)]
+  exact cmat.eq_on_refl n _
+
++ fgl.chart.integral (E : ℂ → Prop) (n : ℕ) (J T A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (h : fgl.level E n (fgl.chart n J T A)) (w : ℂ → ℝ) (fw : cfin_place w) :
+    cmat.is_val_gl w n (cuwa.position n (J w) (T w) (A w))
+  have v := h.2.2 w fw
+  unfold fgl.chart at v
+  exact cmat.is_val_gl_congr w n _ _ (fgl.cut.eq n (fun w => cuwa.position n (J w) (T w) (A w)) w fw) v
+
++ cuwa.position.between (n : ℕ) (J T L R A : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id) (back : cmat.eq_on n (cmat.mul n L R) cmat.id) :
+    cmat.eq_on n (cuwa.position n T L (cuwa.position n J R A)) A
+  have a := cmat.right_inverse_of_left n T J inv
+  have b := cmat.right_inverse_of_left n R L back
+  have p := cuwa.undo n T J A a
+  have h : cmat.eq_on n (cmat.mul n T (cuwa.position n J R A)) (cmat.mul n A R)
+    intro i hi j hj; unfold cuwa.position; rw [←cmat.mul_assoc]
+    apply cmat.mul_congr_left; intro t ht; exact p i hi t ht
+  have e := cmat.mul_eq_on n _ _ _ _ h (cmat.eq_on_refl n L)
+  intro i hi j hj; unfold cuwa.position at e ⊢
+  rw [e i hi j hj,cmat.cancel_right_entries n A R L b i j hj]

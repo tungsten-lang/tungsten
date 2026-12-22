@@ -1,0 +1,35 @@
+-- Removing both selectors exposes the character of the common
+-- stabilizer on the matrix coefficient.
+import modular.poincare_row_sum
+import algebra.finite_fourier
+
+-> amp.bare (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (p : ℕ × α) (u : β) : ℂ :=
+  cmat.row_block m (fst p) (cmat.kernel_row (W u (x%m)) (W (pull (snd p) u))) y
+
++ amp.cut_product.factor (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (u : β) (q : ℂ) (p : ℕ × α) :
+    amp.cut_product m x y pull W C u q p=
+      complex.mul (complex.mul q (complex.mul (amp.indicator (C (x/m)) u) (amp.indicator (C (fst p)) (pull (snd p) u))))
+        (amp.bare m x y pull W p u)
+  unfold amp.cut_product amp.bare cmat.row_block cmat.kernel_row
+  by_cases a : y/m=fst p
+  · rw [if_pos a,if_pos a]; ring
+  rw [if_neg a,if_neg a,complex.mul_zero]
+
++ amp.bare.twist (m x y : ℕ) (pos : 0<m) (pull : α → β → β) (W : β → ℕ → ℂ) (p : ℕ × α)
+    (a b : α) (rel : ∀ u, pull (snd p) (pull a u)=pull b (pull (snd p) u))
+    (z w : ℂ) (left : ∀ u, ∀ i<m, W (pull a u) i=complex.mul z (W u i))
+    (right : ∀ u, ∀ i<m, W (pull b u) i=complex.mul w (W u i)) (u : β) :
+    amp.bare m x y pull W p (pull a u)=complex.mul (complex.mul z (complex.conj w)) (amp.bare m x y pull W p u)
+  unfold amp.bare cmat.row_block cmat.kernel_row
+  by_cases h : y/m=fst p
+  · rw [if_pos h,if_pos h,rel u,left u _ (mod_lt.nat x m pos),right _ _ (mod_lt.nat y m pos),complex.conj_mul]; ring
+  rw [if_neg h,if_neg h,complex.mul_zero]
+
++ amp.twist.ne_one (z w : ℂ) (a : complex.abs z=1) (b : complex.abs w=1) (ne : z≠w) :
+    complex.abs (complex.mul z (complex.conj w))=1 ∧ complex.mul z (complex.conj w)≠complex.one
+  constructor
+  · rw [complex.abs_mul,complex.abs_conj,a,b,one_mul.real]
+  intro e; apply ne
+  have h := complex.conj_mul_self_of_unit w (by rw [←complex.abs_sq,b,one_mul.real])
+  rw [←complex.mul_one z,←h,←complex.mul_assoc,e,complex.one_mul]

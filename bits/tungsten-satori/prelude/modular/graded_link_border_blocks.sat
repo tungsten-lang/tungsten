@@ -1,0 +1,60 @@
+-- Add a single column for the prescribed central output.
+-- All changes of lattice basis fix this last coordinate.
+import modular.graded_link_border_volume
+import modular.matrix_partial_pivots
+
+-> cmat.append_entry (n : ℕ) (A : ℕ → ℕ → ℂ) (z : ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if j<n then A i j else z i
+
++ cmat.append_entry.mul (n : ℕ) (A J : ℕ → ℕ → ℂ) (z : ℕ → ℂ)
+    (i j : ℕ) (hj : j<n+1) :
+    cmat.mul (n+1) (cmat.append_entry n A z) (cmat.block_diag n J cmat.id) i j=
+      cmat.append_entry n (cmat.mul n A J) z i j
+  rw [cmat.block_diag.right n 1 J _ i j hj]; by_cases e : j<n
+  · rw [if_pos e,cmat.mul_congr_left n _ A J i j (by intro t ht; unfold cmat.append_entry; rw [if_pos ht])]
+    unfold cmat.append_entry; rw [if_pos e]
+  rw [if_neg e]; unfold cmat.append_entry; rw [if_neg e,if_neg e]
+
+-> cuwa.border_index (n b k p : ℕ) (t : ℕ → ℕ) (j : ℕ) : ℕ :=
+  if j<p+1 then b+cuwa.short_index k p j else if t (j-(p+1))<b then t (j-(p+1)) else n
+
+-> cuwa.border_input (n b k p : ℕ) (J : ℕ → ℕ → ℂ) (t : ℕ → ℕ) (i j : ℕ) : ℂ :=
+  cmat.block_diag n J cmat.id i (cuwa.border_index n b k p t j)
+
+-> cuwa.border_rows (n b k p : ℕ) (F : ℕ → ℕ → ℂ) (c : ℂ) : ℕ → ℕ → ℂ :=
+  cmat.append_entry n (fun i j => F (b+cuwa.short_index k p i) j)
+    (fun i => if i=p then complex.neg c else complex.zero)
+
+-> cuwa.border_stack (n b k p : ℕ) (F : ℕ → ℕ → ℂ) (c : ℂ) (Z : ℕ → ℕ → ℂ) (s : ℕ → ℕ) : ℕ → ℕ → ℂ :=
+  chsp.stk (p+1) (cuwa.border_rows n b k p F c)
+    (cmat.append_entry n (fun i j => Z (s i) j) (fun _ => complex.zero))
+
++ cuwa.border_index.bound (n b k p : ℕ) (room : b+k<n) (le : p≤k) (t : ℕ → ℕ) (j : ℕ) :
+    cuwa.border_index n b k p t j<n+1
+  unfold cuwa.border_index; by_cases lo : j<p+1
+  · rw [if_pos lo]; have h := cuwa.short_index.room n b k p room le j; omega
+  rw [if_neg lo]; by_cases head : t (j-(p+1))<b
+  · rw [if_pos head]; omega
+  rw [if_neg head]; omega
+
++ cuwa.border_rows.mul (n b k p : ℕ) (F J : ℕ → ℕ → ℂ) (c : ℂ) (i j : ℕ) (hj : j<n+1) :
+    cmat.mul (n+1) (cuwa.border_rows n b k p F c) (cmat.block_diag n J cmat.id) i j=
+      cuwa.border_rows n b k p (cmat.mul n F J) c i j
+  unfold cuwa.border_rows; rw [cmat.append_entry.mul n _ J _ i j hj]
+  unfold cmat.append_entry cmat.mul; trivial
+
++ cuwa.border_stack.mul (n b k p : ℕ) (room : b+k<n) (le : p≤k)
+    (F Z J : ℕ → ℕ → ℂ) (c : ℂ) (s t : ℕ → ℕ) (i j : ℕ) :
+    cmat.mul (n+1) (cuwa.border_stack n b k p F c Z s) (cuwa.border_input n b k p J t) i j=
+      cuwa.border_stack n b k p (cmat.mul n F J) c (cmat.mul n Z J) s i (cuwa.border_index n b k p t j)
+  have hj := cuwa.border_index.bound n b k p room le t j
+  have e : ∀ Q, cmat.mul (n+1) Q (cuwa.border_input n b k p J t) i j=
+      cmat.mul (n+1) Q (cmat.block_diag n J cmat.id) i (cuwa.border_index n b k p t j)
+    intro Q; unfold cmat.mul cuwa.border_input; trivial
+  rw [e]; unfold cuwa.border_stack; by_cases a : i<p+1
+  · rw [cmat.mul_congr_left (n+1) _ (cuwa.border_rows n b k p F c) _ i _ (by intro u hu; exact chsp.stk_lo _ _ _ i u a),cuwa.border_rows.mul n b k p F J c i _ hj,chsp.stk_lo _ _ _ i _ a]
+  have h : i=p+1+(i-(p+1)) := by omega
+  rw [h]; unfold cmat.mul
+  simp only [chsp.stk_hi]
+  have d := cmat.append_entry.mul n (fun i j => Z (s i) j) J (fun _ => complex.zero) (i-(p+1)) _ hj
+  unfold cmat.mul at d ⊢; exact d

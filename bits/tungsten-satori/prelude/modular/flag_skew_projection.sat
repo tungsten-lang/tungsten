@@ -1,0 +1,32 @@
+-- A matrix crossing a cut before the middle is supported on
+-- the early rows. Its reflected adjoint contributes no entries
+-- in the first half of the string, including the middle column.
+import modular.graded_skew_intertwiner
+import modular.flag_adjacent
+
++ cuwa.across.gram_zero (n b k t : ℕ) (up : t<b+k) (H X : ℕ → ℕ → ℂ)
+    (opp : cuwa.opposite n (2*k) (cuwa.string_grade b k) H) (x : cuwa.across n b t X)
+    (j : ℕ) (hj : j<n) (early : j≤b+k) (l : ℕ) (hl : l<n) :
+    cmat.mul n H X j l=complex.zero
+  have small : cuwa.string_grade b k j≤k
+    unfold cuwa.string_grade; by_cases a : j<b
+    · rw [if_pos a]; omega
+    rw [if_neg a]; omega
+  unfold cmat.mul; apply csum.zero_of_all_zero; intro r hr
+  by_cases h : b≤r ∧ r≤t
+  · have s : cuwa.string_grade b k r<k
+      unfold cuwa.string_grade; rw [if_neg (by omega)]; omega
+    rw [opp j hj r hr (by omega),complex.zero_mul]
+  rw [x r hr l hl (by left; exact h),complex.mul_zero]
+
++ cuwa.across.decode (n b k t : ℕ) (lo : b≤t) (up : t<b+k) (H L X : ℕ → ℕ → ℂ)
+    (h : cuwa.duality n (2*k) (cuwa.string_grade b k) H L) (x : cuwa.across n b t X)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (early : j≤b+k) :
+    let T := cmat.mul n H X in cuwa.decode n (2*k) (cuwa.string_grade b k) L T T i j=X i j
+  have s := cuwa.across.strict n b k t lo up X x
+  have e := cuwa.strict.cut n (2*k) (cuwa.string_grade b k) H X h.forward s
+  have fix := cuwa.undo n L H X h.left
+  unfold cuwa.decode; rw [←fix i hi j hj]
+  apply cmat.mul_congr_right; intro l hl
+  rw [e l hl j hj]; unfold cuwa.msub cmat.adj
+  rw [cuwa.across.gram_zero n b k t up H X h.forward x j hj early l hl]; ring

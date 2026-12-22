@@ -1,0 +1,66 @@
+-- A nonsingular square matrix whose first a rows factor through X
+-- forces full row rank of X. The remaining rows need no such factor.
+import modular.matrix_rectangular_pivots
+import algebra.block_intertwining
+
++ cmat.prefix_clear (n a m : ℕ) (w : ℂ → ℝ) (hw : is_mult_seminorm w)
+    (D X B : ℕ → ℕ → ℂ) (nz : cmat.det (a+m) D≠complex.zero)
+    (top : ∀ i<a, ∀ j<a+m, D i j=cmat.mul n X B i j) :
+    ∃ s L, (∀ i<a, s i<n) ∧
+      complex.mul (cmat.det a (fun i j => X i (s j))) (cmat.det a L)=complex.one ∧
+      ∀ i<a, ∀ j<n, w (cmat.mul a L X i j)≤1
+  set C := cmat.mul (a+m) B (cmat.inv (a+m) D) with hC
+  have e : cmat.det a (cmat.mul n X C)=complex.one
+    rw [←cmat.det_id a]; apply cmat.det_congr; intro i hi j hj
+    rw [hC,←cmat.mul_rect_assoc,←cmat.mul_congr_left (a+m) D _ _ i j (top i hi)]
+    exact cmat.mul_inv_eq_id (a+m) D nz i (by omega) j (by omega)
+  apply cmat.cols_clear n a w hw X C
+  rw [e]; exact complex.one_ne_zero
+
++ cmat.prefix_integral (n a m : ℕ) (w : ℂ → ℝ) (hw : is_ultrametric_norm w)
+    (Q X K L : ℕ → ℕ → ℂ) (top : ∀ i<a, ∀ j<n, Q i j=cmat.mul n X K i j)
+    (bot : ∀ i<a+m, a≤i → ∀ j<n, w (Q i j)≤1)
+    (clear : ∀ i<a, ∀ j<n, w (cmat.mul a L X i j)≤1)
+    (int : ∀ i<n, ∀ j<n, w (K i j)≤1) :
+    ∀ i<a+m, ∀ j<n, w (cmat.mul (a+m) (cmat.block_diag a L cmat.id) Q i j)≤1
+  intro i hi j hj; rw [cmat.block_diag.left a m L Q i j hi]
+  by_cases lt : i<a
+  · rw [if_pos lt,cmat.mul_congr_right a L Q (cmat.mul n X K) i j (by intro t ht; exact top t ht j hj),←cmat.mul_rect_assoc]
+    have h := is_ultrametric_norm.matrix_product_le w hw n (cmat.mul a L X) K i j 1 1 (by linarith) (by linarith) (clear i lt) (by intro t ht; exact int t ht j hj)
+    rw [one_mul.real] at h; exact h
+  rw [if_neg lt]; exact bot i hi (by omega) j hj
+
++ cmat.prefix_factor (n a m : ℕ) (w : ℂ → ℝ) (hw : is_ultrametric_norm w)
+    (D Q X K Y : ℕ → ℕ → ℂ) (nz : cmat.det (a+m) D≠complex.zero)
+    (eq : ∀ i<a+m, ∀ j<a+m, D i j=cmat.mul n Q Y i j)
+    (top : ∀ i<a, ∀ j<n, Q i j=cmat.mul n X K i j)
+    (bot : ∀ i<a+m, a≤i → ∀ j<n, w (Q i j)≤1)
+    (int : ∀ i<n, ∀ j<n, w (K i j)≤1) :
+    ∃ s t e, (∀ i<a, s i<n) ∧ (∀ i<a+m, t i<n) ∧ w e≤1 ∧
+      cmat.det (a+m) D=complex.mul (complex.mul (cmat.det a (fun i j => X i (s j)))
+        (cmat.det (a+m) (fun i j => Y (t i) j))) e
+  have det := cmat.det_congr (a+m) D _ eq
+  have ne := nz; rw [det] at ne
+  obtain ⟨t,R,ht,r,vr⟩ := cmat.rows_clear n (a+m) w hw.1 Q Y ne
+  have step : ∀ i<a, ∀ j<a+m, D i j=cmat.mul n X (cmat.mul n K Y) i j
+    intro i hi j hj; rw [eq i (by omega) j hj,cmat.mul_congr_left n Q _ Y i j (top i hi),cmat.mul_assoc]
+  obtain ⟨s,L,hs,l,vl⟩ := cmat.prefix_clear n a m w hw.1 D X _ nz step
+  have h := cmat.prefix_integral n a m w hw Q X K L top bot vl int
+  set C := cmat.block_diag a L cmat.id with hC
+  set Z := cmat.mul n (cmat.mul (a+m) C Q) (cmat.mul (a+m) Y R) with hZ
+  have small : w (cmat.det (a+m) Z)≤1
+    have u : ∀ i<a+m, ∀ j<a+m, w (Z i j)≤1
+      intro i hi j hj; rw [hZ]
+      have y := is_ultrametric_norm.matrix_product_le w hw n (cmat.mul (a+m) C Q) (cmat.mul (a+m) Y R) i j 1 1 (by linarith) (by linarith) (h i hi) (by intro t ht; exact vr t ht j hj)
+      rw [one_mul.real] at y; exact y
+    have v := is_ultrametric_norm.det_le w hw (a+m) Z 1 (by linarith) u
+    rw [one_pow.real] at v; exact v
+  refine ⟨s,t,cmat.det (a+m) Z,hs,ht,small,?_⟩
+  have assoc : ∀ u v A B F, cmat.mul v (cmat.mul u A B) F=cmat.mul u A (cmat.mul v B F)
+    intro u v A B F; funext i; funext j; exact cmat.mul_rect_assoc u v A B F i j
+  have de : cmat.det (a+m) Z=complex.mul (cmat.det a L) (complex.mul (cmat.det (a+m) D) (cmat.det (a+m) R))
+    rw [hZ,assoc (a+m) n,←assoc n (a+m),cmat.det_mul,cmat.det_mul,←det,hC,cmat.det_block_diag,cmat.det_id,complex.mul_one]
+  have perm : ∀ x y u v z, complex.mul (complex.mul x y) (complex.mul u (complex.mul z v))=
+      complex.mul (complex.mul x u) (complex.mul (complex.mul y v) z)
+    intro x y u v z; ring
+  rw [de,perm,l,r,complex.one_mul,complex.one_mul]

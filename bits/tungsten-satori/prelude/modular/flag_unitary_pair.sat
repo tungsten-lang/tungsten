@@ -1,0 +1,38 @@
+-- A unit difference in the linear problem gives any prescribed
+-- simple-root difference on rational unipotent elements.
+import modular.flag_cayley_pair
+
++ cuwa.flag_pair.scale_gap (x y z : ℂ) (gap : complex.sub x y=complex.one) :
+    let r := complex.mul (complex.neg chsp.half) z in
+    complex.sub (complex.neg (complex.add (complex.mul r x) (complex.mul r x)))
+      (complex.neg (complex.add (complex.mul r y) (complex.mul r y)))=z
+  set r := complex.mul (complex.neg chsp.half) z with hr
+  have a : complex.sub (complex.neg (complex.add (complex.mul r x) (complex.mul r x)))
+      (complex.neg (complex.add (complex.mul r y) (complex.mul r y)))=
+      complex.neg (complex.mul (complex.mul (complex.add complex.one complex.one) r) (complex.sub x y)) := by ring
+  have e := chsp.two_half z; rw [←hr] at e
+  rw [a,gap,complex.mul_one]
+  have last : complex.neg (complex.mul (complex.add complex.one complex.one) r)=
+      complex.sub z (complex.add z (complex.mul (complex.add complex.one complex.one) r)) := by ring
+  rw [last,e]; ring
+
++ cuwa.flag_pair.points (E : ℂ → Prop) (field : csubfield E) (star : ∀ v, E v → E (complex.conj v))
+    (n b k t : ℕ) (len : b+k<n) (lo : b≤t) (up : t<b+k)
+    (H L A X Y : ℕ → ℕ → ℂ) (h : cuwa.duality n (2*k) (cuwa.string_grade b k) H L)
+    (a : ∀ i<n, ∀ j<n, E (H i j)) (l : ∀ i<n, ∀ j<n, E (L i j))
+    (u : cmat.is_unitary n H A) (x : ∀ i j, E (X i j)) (y : ∀ i j, E (Y i j))
+    (pair : cuwa.flag_pair n b t A X Y) (z : ℂ) (ez : E z) :
+    ∃ U, ∃ V, cuwa.rational_group E n (cuwa.string_grade b k) H U ∧ cuwa.rational_group E n (cuwa.string_grade b k) H V ∧
+      cmat.eq_on n (cmat.mul n U A) (cmat.mul n A V) ∧ complex.sub (fprec.adjacent b k U) (fprec.adjacent b k V)=z
+  set r := complex.mul (complex.neg chsp.half) z with hr
+  have er : E r
+    rw [hr]; exact field.1.2.2.2.2 _ _ (field.1.2.2.2.1 _ (chsp.half_mem E field)) ez
+  have sx := cuwa.across.scale n b t X pair.left r
+  have sy := cuwa.across.scale n b t Y pair.right r
+  refine ⟨cuwa.flag_cayley n b k H L (cmat.scalar_multiple r X),cuwa.flag_cayley n b k H L (cmat.scalar_multiple r Y),?_,?_,?_,?_⟩
+  · exact cuwa.flag_cayley.rational E field star n b k H L X h a l x r er
+  · exact cuwa.flag_cayley.rational E field star n b k H L Y h a l y r er
+  · exact cuwa.flag_cayley.intertwine n b k t lo up H L A _ _ h u sx sy (cuwa.intertwine.scale n X A Y pair.commute r)
+  rw [cuwa.flag_cayley.adjacent n b k t len lo up H L _ h sx,cuwa.flag_cayley.adjacent n b k t len lo up H L _ h sy]
+  unfold cmat.scalar_multiple; rw [hr]
+  exact cuwa.flag_pair.scale_gap _ _ z pair.gap

@@ -1,0 +1,79 @@
+-- Use a common scalar on source and target.  It commutes with
+-- transport, so only the fixed columns need to be checked.
+import modular.graded_isotropic_saturation
+import modular.finite_idele_families
+import modular.finite_matrix_between
+import modular.cm_divided_pullback
+import modular.split_divided_lattice
+import modular.graded_summand
+import algebra.class_twist
+
+-> fher.dilate (u : (ℂ → ℝ) → ℂ) (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  cmat.scalar_multiple (u w) (J w)
+
++ fher.rep.dilate (E : ℂ → Prop) (f : csubfield E) (n : ℕ) (u : (ℂ → ℝ) → ℂ)
+    (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : cm_finite_phase.idele E u) (h : fher.rep E n n J) :
+    fher.rep E n n (fher.dilate u J)
+  intro i hi j hj
+  exact cm_finite_phase.represented.mul E f u (fun w => J w i j) ⟨u,a.val,by intro w fw; rfl⟩ (h i hi j hj)
+
++ fher.dilate.inverse (n : ℕ) (u : (ℂ → ℝ) → ℂ) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (nz : ∀ w, u w≠complex.zero) (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id) :
+    ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (fher.dilate u J w) (fher.dilate (fun v => complex.inv (u v)) T w)) cmat.id
+  intro w fw i hi j hj; unfold fher.dilate
+  rw [cmat.scalar_multiple.product,complex.mul_inv_cancel _ (nz w),complex.one_mul,inv w fw i hi j hj]
+
+-> cuwa.flag_integral (n b k : ℕ) (u : (ℂ → ℝ) → ℂ) (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w, cfin_place w → ∀ i<n, ∀ j<k, w (complex.mul (u w) (J w i (b+j)))≤1
+
++ cuwa.flag_integral.border (n b k s : ℕ) (len : n=b+s) (room : k≤s)
+    (u : (ℂ → ℝ) → ℂ) (J g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (h : cuwa.flag_integral n b k u J) :
+    cuwa.flag_integral n b k u (frame_ring.prod n J (ccpa.ginv (fher.border b g)))
+  intro w fw i hi j hj; unfold frame_ring.prod
+  have a := h w fw i hi j hj
+  rw [cuwa.border.inverse,len,fher.border.column b s _ w _ i (b+j) (by omega),if_neg (by omega)]
+  exact a
+
++ cuwa.flag_integral.transport (n b k : ℕ) (room : b+k≤n) (u : (ℂ → ℝ) → ℂ)
+    (J T X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ)
+    (jt : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (a : cuwa.flag_integral n b k u J)
+    (move : ∀ w, cfin_place w → cmat.is_val_gl w n (cuwa.position n (X w) (T w) A)) :
+    cuwa.flag_integral n b k u (fun w => cmat.mul n (X w) A)
+  intro w fw i hi j hj
+  have back := cmat.right_inverse_of_left n (T w) (J w) (jt w fw)
+  have eq : cmat.mul n (cuwa.position n (X w) (T w) A) (fher.dilate u J w) i (b+j)=complex.mul (u w) (cmat.mul n (X w) A i (b+j))
+    unfold fher.dilate cuwa.position
+    rw [cmat.mul_scalar_multiple,cmat.cancel_right_entries n _ _ _ back i (b+j) (by omega)]
+  rw [←eq]; unfold cmat.mul; obtain ⟨p,pw⟩ := fw
+  apply is_ultrametric_norm.csum_le w (cpadic_place.ultrametric p w pw) n _ 1 (by norm_num)
+  intro t ht; rw [cpadic_place.mul p w pw]
+  have l := (move w ⟨p,pw⟩).1 i hi t ht
+  have r : w (fher.dilate u J w t (b+j))≤1 := a w ⟨p,pw⟩ t ht j hj
+  nlinarith [cpadic_place.nonneg p w pw (fher.dilate u J w t (b+j))]
+
++ cuwa.flag_integral.placed (E : ℂ → Prop) (r n b k : ℕ) (nf : cnf E r) (room : b+k<n) (u : (ℂ → ℝ) → ℂ)
+    (J T X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ)
+    (unit : cm_finite_phase.idele E u) (rep : fher.rep E n n X) (mem : ∀ i<n, ∀ j<n, E (A i j))
+    (jt : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (a : cuwa.flag_integral n b k u J) (x : cuwa.flag_integral n b k u X)
+    (move : ∀ w, cfin_place w → cmat.is_val_gl w n (cuwa.position n (X w) (T w) A)) :
+    frame_ring.matrix E n (k+k) (cuwa.placed_pair n b k (fher.dilate u X) A)
+  have moved := cuwa.flag_integral.transport n b k (by omega) u J T X A jt a move
+  have left := fher.rep.on_places E n _ (fher.rep.dilate E nf.1 n u X unit rep)
+  have right := fher.rep.fixed E r n (k+k) nf _ (cuwa.isotropic_pair.mem E nf.1 n b k k room (by omega) A mem)
+  have all := fher.rep.mul E r n n (k+k) nf _ _ left right
+  intro i hi j hj; apply frame_ring.entry.of_rep E _ (all i hi j hj); intro w fw
+  unfold cuwa.placed_pair frame_ring.prod fher.on_places; rw [if_pos fw]
+  by_cases lt : j<k
+  · have eq : ∀ t<n, cuwa.isotropic_pair b k A t j=A t (b+j)
+      intro t ht; unfold cuwa.isotropic_pair cmat.from_cols cuwa.flag_cols; rw [if_pos lt]
+    have e : cmat.mul n (fher.dilate u X w) (cuwa.isotropic_pair b k A) i j=cmat.mul n (fher.dilate u X w) A i (b+j)
+      unfold cmat.mul; apply csum.congr; intro t ht; rw [eq t ht]
+    rw [e]; unfold fher.dilate; rw [cmat.scalar_multiple_mul]
+    exact moved w fw i hi j lt
+  have e : cmat.mul n (fher.dilate u X w) (cuwa.isotropic_pair b k A) i j=cmat.mul n (fher.dilate u X w) cmat.id i (b+(j-k))
+    unfold cmat.mul; apply csum.congr; intro t ht
+    unfold cuwa.isotropic_pair cmat.from_cols cuwa.flag_cols; rw [if_neg lt]
+  rw [e,cmat.mul_id_right n _ i _ (by omega)]
+  exact x w fw i hi (j-k) (by omega)

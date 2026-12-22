@@ -1,0 +1,58 @@
+-- Leading coefficients may initially be zero on one side.
+-- At the last line unitarity forces their absolute values to agree.
+import modular.flag_signature
+import algebra.tested_projection
+import number_theory.hecke_u1
+
+-> cuwa.shared_lead (n b : ℕ) (A : ℕ → ℕ → ℂ) (c e : ℂ) (t : ℕ) : Prop :=
+  ∃ y, cuwa.flag_span n b (t-b+1) y ∧ cuwa.flag_span n b (t-b+1) (cmat.apply n A y) ∧
+    cmat.apply n A y t=c ∧ y t=e
+
++ cuwa.shared_lead.middle (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (u : cmat.is_unitary n H A)
+    (c e : ℂ) (top : cuwa.shared_lead n b A c e (b+k)) :
+    complex.norm_sq c=complex.norm_sq e
+  obtain ⟨y,sy,sx,x,v⟩ := top
+  have d : b+k-b+1=k+1 := by omega
+  rw [d] at sy sx
+  obtain ⟨N,pos,row⟩ := sig.center
+  have eq := unitary.preserves_pairing n H A y y u
+  rw [cuwa.flag_signature.value n b k len H sig _ sx N row,cuwa.flag_signature.value n b k len H sig _ sy N row,x,v] at eq
+  have real : complex.re (complex.neg (complex.of_real (N*complex.norm_sq c)))=complex.re (complex.neg (complex.of_real (N*complex.norm_sq e))) := by rw [eq]
+  simp at real
+  by_cases lt : complex.norm_sq c<complex.norm_sq e
+  · linarith [mul_lt_mul_of_pos_left.real _ _ _ lt pos]
+  by_cases gt : complex.norm_sq e<complex.norm_sq c
+  · linarith [mul_lt_mul_of_pos_left.real _ _ _ gt pos]
+  linarith
+
++ cuwa.shared_lead.normalize (n b : ℕ) (A : ℕ → ℕ → ℂ) (c e : ℂ) (t : ℕ) (lo : b≤t)
+    (nz : e≠complex.zero) (pair : cuwa.shared_lead n b A c e t) :
+    cuwa.common_flag n b A (complex.mul (complex.inv e) c) t
+  obtain ⟨y,sy,sx,x,v⟩ := pair
+  refine ⟨fun i => complex.mul (complex.inv e) (y i),?_,?_,?_⟩
+  · rw [v,complex.inv_mul_cancel e nz]
+  · intro l hl no
+    have out : ¬(b≤l ∧ l<b+(t-b+1)) := by intro h; apply no; exact ⟨h.1,by omega⟩
+    rw [sy l hl out,complex.mul_zero]
+  intro i hi no; rw [cmat.apply_scaled_vector]
+  by_cases hit : i=t
+  · have one : cmat.id t t=complex.one := by unfold cmat.id; rfl
+    rw [hit,x,one,complex.mul_one]
+  have out : ¬(b≤i ∧ i<b+(t-b+1)) := by intro h; apply no; exact ⟨h.1,by omega⟩
+  rw [sx i hi out,complex.mul_zero]; unfold cmat.id; rw [if_neg hit,complex.mul_zero]
+
++ cuwa.shared_lead.ratio (c e : ℂ) (hit : c≠complex.zero ∨ e≠complex.zero)
+    (norm : complex.norm_sq c=complex.norm_sq e) :
+    e≠complex.zero ∧ complex.mul (complex.mul (complex.inv e) c) (complex.conj (complex.mul (complex.inv e) c))=complex.one
+  have nz : e≠complex.zero
+    intro bad; have z := (complex.norm_sq_eq_zero e).mpr bad; rw [←norm] at z
+    obtain h | h := hit
+    · exact h ((complex.norm_sq_eq_zero c).mp z)
+    exact h bad
+  refine ⟨nz,?_⟩
+  have q : complex.mul c (complex.conj c)=complex.mul e (complex.conj e) := by rw [complex.mul_conj c,complex.mul_conj e,norm]
+  rw [complex.conj_mul,complex.conj_inv e nz]
+  have s : complex.mul (complex.mul (complex.inv e) c) (complex.mul (complex.inv (complex.conj e)) (complex.conj c))=
+      complex.mul (complex.mul (complex.inv e) (complex.mul c (complex.conj c))) (complex.inv (complex.conj e)) := by ring
+  rw [s,q,←complex.mul_assoc (complex.inv e) e,complex.inv_mul_cancel e nz,complex.one_mul,complex.mul_inv_cancel _ (complex.conj_ne_zero e nz)]

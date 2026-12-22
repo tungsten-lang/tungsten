@@ -1,0 +1,54 @@
+-- A failure of the energy estimate can be seen at an arbitrarily
+-- late stage, on finitely many distinct links with nonzero entries.
+import modular.link_layer_bound
+import analysis.family_sum_support
+
++ l2.energy.mean_tail (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (n T : ℕ) (A : ℕ → ℕ → ℂ) (C : ℝ) (bd : ∀ t, T≤t → l2.energy n (A t)≤C) :
+    l2.energy n (fun i => L (fun t => A t i))≤C
+  set f := fun t => if T≤t then t else T with hf
+  have same : (fun i => L (fun t => A t i))=(fun i => L (fun t => A (f t) i))
+    funext i; apply ltest.same L h.1
+    intro ε p; use T; intro t ht
+    rw [hf,if_pos ht]
+    have e : ∀ z : ℂ, complex.sub (complex.sub z z) complex.zero=complex.zero := by intro z; ring
+    rw [e,complex.abs_zero]; exact p
+  rw [same]; apply l2.energy.mean L h (fun t => A (f t)) n C
+  intro t; apply bd; rw [hf]; by_cases e : T≤t
+  · rw [if_pos e]; exact e
+  rw [if_neg e]; omega
+
++ l2.energy.on_support (n : ℕ) (F : α → ℕ → ℂ) (A : ℕ → ℂ)
+    (sum : ∀ i<n, cfam_sum (fun _ => True) (fun a => F a i) (A i))
+    (C : ℝ) (bd : ∀ k x, cfam_list (fun a => True ∧ ∃ i<n, F a i≠complex.zero) k x →
+      l2.energy n (l2.total k (fun j => F (x j)))≤C) :
+    l2.energy n A≤C
+  refine l2.energy.of_finite (fun a => True ∧ ∃ i<n, F a i≠complex.zero) F A n C ?_ bd
+  intro i hi
+  have z : ∀ a, True → ¬(∃ j<n, F a j≠complex.zero) → F a i=complex.zero
+    intro a ha no; by_contra nz; exact no ⟨i,hi,nz⟩
+  exact (cfam_sum.restrict_zero_terms (fun _ : α => True) (fun a => ∃ j<n, F a j≠complex.zero) (fun a => F a i) (A i) z).mp (sum i hi)
+
++ l2.energy.witness (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (n d : ℕ) (F : ℕ → ℕ → α → ℕ → ℂ) (A : ℕ → ℕ → ℕ → ℂ)
+    (sum : ∀ j<d, ∀ t, ∀ i<n, cfam_sum (fun _ => True) (fun a => F j t a i) (A j t i))
+    (C : ℝ) (nn : 0≤C)
+    (bad : C<l2.energy n (fun i => csum d (fun j => L (fun t => A j t i)))) :
+    ∃ j<d, ∀ T : ℕ, ∃ t k x, T≤t ∧ cfam_list (fun a => True ∧ ∃ i<n, F j t a i≠complex.zero) k x ∧
+      C<4^(d-j)*l2.energy n (l2.total k (fun r => F j t (x r)))
+  by_contra no
+  have good : l2.energy n (fun i => csum d (fun j => L (fun t => A j t i)))≤C
+    apply l2.energy.geometric n d (fun j i => L (fun t => A j t i)) C nn
+    intro j hj
+    have p := pow_pos.real 4 (d-j) (by linarith)
+    rw [mul_comm.real]; apply (le_div_iff.real _ _ _ p).mp
+    by_contra high; apply no; refine ⟨j,hj,?_⟩; intro T
+    by_contra none; apply high
+    apply l2.energy.mean_tail L h n T (A j)
+    intro t ht
+    apply l2.energy.on_support n (F j t) (A j t) (sum j hj t)
+    intro k x hx
+    apply (le_div_iff.real _ _ _ p).mpr; rw [mul_comm.real]
+    by_contra big
+    exact none ⟨t,k,x,ht,hx,by linarith⟩
+  linarith

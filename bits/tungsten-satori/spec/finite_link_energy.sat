@@ -1,0 +1,6 @@
+import modular.finite_link_energy
+
+#axioms l2.energy.exhaust
+#axioms l2.energy.of_finite
+#axioms l2.energy.mean
+#axioms l2.energy.mean_of_finite

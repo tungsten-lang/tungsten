@@ -1,0 +1,86 @@
+-- Control every embedded matrix in Frobenius norm and express a
+-- left translation of a fixed regular point as a bounded right shift.
+import modular.bounded_orbit_shift
+import modular.rational_arch_action
+import modular.cm_cayley_bounds
+
++ cmat.radius.of_entries (n : ℕ) (A : Mat n n) (K : ℝ) (nn : 0≤K)
+    (h : ∀ i<n, ∀ j<n, complex.abs (A i j)≤K) :
+    cmat.radius n A≤(n : ℝ)*K
+  have row : ∀ i<n, (∑ j<n, complex.norm_sq (A i j))≤(n : ℝ)*(K*K)
+    intro i hi; apply sum_below.le_const.real; intro j hj
+    rw [←complex.abs_sq]; nlinarith [h i hi j hj,complex.abs_nonneg (A i j)]
+  have b : cmat.frob_norm_sq n A≤(n : ℝ)*((n : ℝ)*(K*K))
+    unfold cmat.frob_norm_sq; exact sum_below.le_const.real _ _ n row
+  rw [←cmat.radius.square] at b
+  have e : (n : ℝ)*((n : ℝ)*(K*K))=((n : ℝ)*K)*((n : ℝ)*K) := by ring
+  rw [e] at b; nlinarith [mul_nonneg.real _ _ (cast_nonneg.real n) nn]
+
++ ckgp.emb_fam.radius (p N n t : ℕ) (A : Mat n n) (K : ℝ) (ok : ctp.field_ok p N) (ht : t<euler_totient N)
+    (a : cmat.entries_in (cm_field p N) n A) (nn : 0≤K) (b : cmat.entries_in (cscb.small p N K) n A) :
+    cmat.radius n (ckgp.emb_fam p N A t)≤(n : ℝ)*K
+  apply cmat.radius.of_entries n _ K nn
+  intro i hi j hj
+  unfold ckgp.emb_fam; rw [ctp.emb_eq_aut p N t ok ht _ (a i hi j hj)]
+  have u := ctp.place_spec N t ht
+  exact b i hi j hj _ u.1 u.2.1
+
++ ckgp.emb_fam.inv_left (p N n t : ℕ) (A : Mat n n) (ok : ctp.field_ok p N) (ht : t<euler_totient N)
+    (a : cmat.gl_over (cm_field p N) n A) :
+    cmat.eq_on n (cmat.mul n (ckgp.emb_fam p N (cmat.inv n A) t) (ckgp.emb_fam p N A t)) cmat.id
+  have field := cm_field.subfield p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have inv := cmat.field_inverse.of_det (cm_field p N) n A field a.1 a.2
+  have mul := ckgp.emb_fam.mul p N n (cmat.inv n A) A t ok inv.inverse_entries a.1 ht
+  intro i hi j hj; rw [←mul i hi j hj]; unfold ckgp.emb_fam
+  rw [cmat.inv_mul_eq_id n A a.2 i hi j hj,clus.emb_id p N t ok ht i j]
+
++ cmat.back_shift.left (n : ℕ) (D : ℝ) (Y Z U V A : Mat n n) (h : cmat.back_shift n D Y Z)
+    (u : cmat.eq_on n U (cmat.mul n A Y)) (v : cmat.eq_on n V (cmat.mul n A Z)) :
+    cmat.back_shift n D U V
+  obtain ⟨B,b,t⟩ := h
+  refine ⟨B,?_,t⟩
+  have a := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n A) b
+  have z := cmat.mul_eq_on n _ _ _ _ v (cmat.eq_on_refl n B)
+  intro i hi j hj; rw [u i hi j hj,a i hi j hj,z i hi j hj,cmat.mul_assoc]
+
++ cmat.back_shift.conjugate (n : ℕ) (D : ℝ) (Y Z U V : Mat n n) (reg : cmat.det n Y≠complex.zero)
+    (inv : cmat.eq_on n (cmat.mul n V U) cmat.id) (z : cmat.eq_on n Z (cmat.mul n V Y))
+    (b : cmat.radius n U*bframe.distortion n Y≤D) :
+    cmat.back_shift n D Y Z
+  set A := cmat.mul n (cmat.mul n (cmat.inv n Y) U) Y with hA
+  refine ⟨A,?_,?_⟩
+  · have q : cmat.eq_on n (cmat.mul n Y A) (cmat.mul n U Y)
+      rw [hA]
+      have t := cuwa.undo n Y (cmat.inv n Y) U (cmat.mul_inv_eq_id n Y reg)
+      have e := cmat.mul_eq_on n _ _ _ _ t (cmat.eq_on_refl n Y)
+      intro i hi j hj; rw [←cmat.mul_assoc]; exact e i hi j hj
+    have t := cmat.mul_eq_on n _ _ _ _ z (cmat.eq_on_refl n A)
+    have e := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n V) q
+    intro i hi j hj; rw [t i hi j hj,cmat.mul_assoc,e i hi j hj]
+    exact (cuwa.undo n V U Y inv i hi j hj).symm
+  rw [hA]; have k := cmat.radius.sandwich n (cmat.inv n Y) U Y
+  unfold bframe.distortion at b; linarith
+
+
++ fgl.arch.acts_at (p N n t : ℕ) (A : Mat n n) (Y : ℕ → Mat n n) (ht : t<euler_totient N) :
+    cmat.eq_on n (fgl.arch p N n A Y t) (cmat.mul n (ckgp.emb_fam p N A t) (Y t))
+  intro i hi j hj; unfold fgl.arch; rw [if_pos ⟨ht,hi,hj⟩]
+
++ fgl.pull.bounded_shifts (p N n : ℕ) (J T : (ℂ → ℝ) → Mat n n) (w : ℂ → ℝ) (Y : ℕ → Mat n n) (K : ℝ)
+    (ok : ctp.field_ok p N) (inv : ∀ v, cfin_place v → cmat.eq_on n (cmat.mul n (J v) (T v)) cmat.id)
+    (fw : cfin_place w) (reg : ∀ t<euler_totient N, cmat.det n (Y t)≠complex.zero) (nn : 0≤K) :
+    ∃ D : ℝ, ∀ A, cmat.gl_over (cm_field p N) n A → cmat.entries_in (cscb.small p N K) n A →
+      ∀ q, ∀ t<euler_totient N, cmat.back_shift n D (fgl.pull p N n J T w q Y t)
+        (fgl.pull p N n J T w q (fgl.pull p N n J T w (fgl.diagonal n J T A) Y) t)
+  obtain ⟨D,d,b⟩ := cuwa.fin_bound1 (euler_totient N) (fun t => ((n : ℝ)*K)*bframe.distortion n (Y t))
+  use D; intro A a s q t ht
+  rw [fgl.pull.diagonal p N n J T inv w fw A a.2 Y]
+  set Z := fgl.arch p N n (cmat.inv n A) Y with hZ
+  have e : cmat.back_shift n D (Y t) (Z t)
+    apply cmat.back_shift.conjugate n D (Y t) (Z t) (ckgp.emb_fam p N A t) (ckgp.emb_fam p N (cmat.inv n A) t) (reg t ht) (ckgp.emb_fam.inv_left p N n t A ok ht a)
+    · rw [hZ]; exact fgl.arch.acts_at p N n t (cmat.inv n A) Y ht
+    have h := ckgp.emb_fam.radius p N n t A K ok ht a.1 nn s
+    exact le_trans.real _ _ _ (mul_le_mul_of_nonneg_right.real _ _ _ h (bframe.distortion.nn n (Y t))) (b t ht)
+  set X := fgl.read n J T w (fgl.inv n q) with hX
+  unfold fgl.pull; rw [←hX]
+  exact cmat.back_shift.left n D (Y t) (Z t) _ _ (ckgp.emb_fam p N X t) e (fgl.arch.acts_at p N n t X Y ht) (fgl.arch.acts_at p N n t X Z ht)

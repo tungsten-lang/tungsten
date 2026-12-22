@@ -1,0 +1,92 @@
+-- Intersecting a subfield frame with one equation loses at
+-- most one free coordinate, even in dimension zero.
+import modular.matrix_coordinate_frame
+
++ cmat.coordinate_frame.pivot (E : ℂ → Prop) (f : csubfield E) (n p : ℕ) (r : ℕ → ℂ)
+    (row : ∀ i<n+1, E (r i)) (hp : p<n+1) (nz : r p≠complex.zero) :
+    let B := (MetricFrame.row_kernel_at n p cmat.id r).basis in
+    cmat.coordinate_frame E (n+1) n B ∧
+    ∀ x, cmat.col_span (n+1) n B x ↔ csum (n+1) (fun j => complex.mul (r j) (x j))=complex.zero
+  have bounds : ∀ k<n+1, swap_idx p n k<n+1
+    intro k hk; exact swap_idx.lt (n+1) p n k hp (by omega) hk
+  constructor
+  · refine ⟨?_,swap_idx p n,by intro k hk; exact bounds k (by omega),?_⟩
+    · intro i hi j hj
+      change E (if swap_idx p n i=n then complex.mul (complex.neg (complex.inv (r p))) (r (swap_idx p n j)) else cmat.id (swap_idx p n i) j)
+      by_cases pivot : swap_idx p n i=n
+      · rw [if_pos pivot]; exact f.1.2.2.2.2 _ _ (f.1.2.2.2.1 _ (f.2 _ (row p hp) nz)) (row _ (bounds j (by omega)))
+      rw [if_neg pivot]; exact (cmat.coordinate_frame.id E f (n+1)).1 _ (bounds i hi) j (by omega)
+    intro z i hi; exact (MetricFrame.row_kernel_at_coordinates n p cmat.id r z).1 i hi
+  intro x
+  exact (MetricFrame.row_kernel_at_spec n p cmat.id r hp nz (cmat.pd_identity (n+1))).2 x
+
++ cmat.coordinate_frame.equation (E : ℂ → Prop) (f : csubfield E) (n : ℕ) (r : ℕ → ℂ)
+    (row : ∀ i<n, E (r i)) :
+    ∃ k B, k≤n ∧ n≤k+1 ∧ cmat.coordinate_frame E n k B ∧
+      ∀ x, cmat.col_span n k B x ↔ csum n (fun j => complex.mul (r j) (x j))=complex.zero
+  by_cases hit : ∃ p<n, r p≠complex.zero
+  · obtain ⟨p,hp,nz⟩ := hit
+    have eq : n-1+1=n := by omega
+    have a := cmat.coordinate_frame.pivot E f (n-1) p r (by rw [eq]; exact row) (by omega) nz
+    rw [eq] at a
+    exact ⟨n-1,(MetricFrame.row_kernel_at (n-1) p cmat.id r).basis,by omega,by omega,a⟩
+  refine ⟨n,cmat.id,by omega,by omega,cmat.coordinate_frame.id E f n,?_⟩
+  intro x; constructor
+  · intro _; apply csum.zero_of_all_zero; intro j hj
+    have zero : r j=complex.zero := by by_contra ne; exact hit ⟨j,hj,ne⟩
+    rw [zero,complex.zero_mul]
+  intro _; exact cmat.col_span.id n x
+
++ cmat.apply.agree (n : ℕ) (A : ℕ → ℕ → ℂ) (x y : ℕ → ℂ) (h : ∀ j<n, x j=y j) (i : ℕ) :
+    cmat.apply n A x i=cmat.apply n A y i
+  unfold cmat.apply; apply csum.congr; intro j hj; rw [h j hj]
+
++ cmat.col_span.mul (n k l : ℕ) (B C : ℕ → ℕ → ℂ) (x : ℕ → ℂ) :
+    cmat.col_span n l (cmat.mul k B C) x ↔
+      ∃ z, (∀ i<n, x i=cmat.apply k B z i) ∧ cmat.col_span k l C z
+  constructor
+  · intro h; obtain ⟨v,hv⟩ := h
+    refine ⟨cmat.apply l C v,?_,v,by intro i hi; rfl⟩
+    intro i hi; rw [hv i hi,cmat.apply_mul_fun k l]
+  intro h; obtain ⟨z,hz,v,hv⟩ := h
+  refine ⟨v,?_⟩; intro i hi; rw [hz i hi,cmat.apply_mul_fun k l]
+  exact cmat.apply.agree k B z _ hv i
+
++ cmat.coordinate_frame.cut (E : ℂ → Prop) (f : csubfield E) (n k : ℕ)
+    (B A : ℕ → ℕ → ℂ) (b : cmat.coordinate_frame E n k B) (i : ℕ) (row : ∀ j<n, E (A i j)) :
+    ∃ l D, l≤k ∧ k≤l+1 ∧ cmat.coordinate_frame E n l D ∧
+      ∀ x, cmat.col_span n l D x ↔ cmat.col_span n k B x ∧ cmat.apply n A x i=complex.zero
+  have e : ∀ j<k, E (cmat.mul n A B i j)
+    intro j hj; unfold cmat.mul; apply csubring.csum_mem E f.1; intro u hu
+    exact f.1.2.2.2.2 _ _ (row u hu) (b.1 u hu j hj)
+  obtain ⟨l,C,lo,hi,fr,h⟩ := cmat.coordinate_frame.equation E f k (cmat.mul n A B i) e
+  refine ⟨l,cmat.mul k B C,lo,hi,cmat.coordinate_frame.mul E f n k l B C b fr,?_⟩
+  intro x; rw [cmat.col_span.mul n k l B C x]
+  have read : ∀ z, (∀ u<n, x u=cmat.apply k B z u) →
+      cmat.apply n A x i=csum k (fun j => complex.mul (cmat.mul n A B i j) (z j))
+    intro z hz; rw [cmat.apply.agree n A x _ hz i,←cmat.apply_mul_fun n k]; unfold cmat.apply; trivial
+  constructor
+  · intro sol; obtain ⟨z,hz,mem⟩ := sol
+    exact ⟨⟨z,hz⟩,by rw [read z hz]; exact (h z).mp mem⟩
+  intro both; obtain ⟨⟨z,hz⟩,zero⟩ := both
+  exact ⟨z,hz,(h z).mpr (by rw [←read z hz]; exact zero)⟩
+
++ cmat.coordinate_frame.kernel (E : ℂ → Prop) (f : csubfield E) (n m : ℕ)
+    (A : ℕ → ℕ → ℂ) (ent : ∀ i<m, ∀ j<n, E (A i j)) :
+    ∃ k B, k≤n ∧ n≤k+m ∧ cmat.coordinate_frame E n k B ∧
+      ∀ x, cmat.col_span n k B x ↔ ∀ i<m, cmat.apply n A x i=complex.zero
+  induction m with h u ih h
+  · refine ⟨n,cmat.id,by omega,by omega,cmat.coordinate_frame.id E f n,?_⟩
+    intro x; constructor
+    · intro _ i hi; omega
+    intro _; exact cmat.col_span.id n x
+  rw [succ_eq_add_one.nat] at h ⊢
+  obtain ⟨k,B,lo,hi,b,span⟩ := ih (by intro i hi; exact h i (by omega))
+  obtain ⟨l,D,le,lb,d,cut⟩ := cmat.coordinate_frame.cut E f n k B A b u (h u (by omega))
+  refine ⟨l,D,by omega,by omega,d,?_⟩
+  intro x; rw [cut x,span x]; constructor
+  · intro sol i bound; by_cases lt : i<u
+    · exact sol.1 i lt
+    have eq : i=u := by omega
+    rw [eq]; exact sol.2
+  intro sol; exact ⟨by intro i lt; exact sol i (by omega),sol u (by omega)⟩

@@ -1,0 +1,66 @@
+-- Finite covers after conjugation give disjoint cosets in the
+-- double orbit. Include the carrier in the equivalence relation.
+import modular.finite_coset_labels
+import modular.class_term_orbit
+import finite_transversal
+
+-> cspa.double (L : α → Prop) (mul : α → α → α) (u x : α) : Prop :=
+  ∃ a, L a ∧ ∃ b, L b ∧ mul (mul a u) b=x
+
++ cspa.double.mem (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (u x : α) (hu : D u) (hx : cspa.double L mul u x) : D x
+  obtain ⟨a,ha,b,hb,e⟩ := hx
+  rw [←e]; exact g.mul_in _ _ (g.mul_in _ _ (l.le a ha) hu) (l.le b hb)
+
++ cspa.double.self (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (u : α) (hu : D u) : cspa.double L mul u u
+  refine ⟨one,l.one_in,one,l.one_in,?_⟩; rw [g.one_mul u hu,g.mul_one u hu]
+
++ amp.coset.common (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (x y z : α) (xy : amp.coset D L mul x y) (xz : amp.coset D L mul x z) :
+    amp.coset D L mul y z
+  exact amp.coset.trans D L one mul inv g l y x z (amp.coset.symm D L one mul inv g l x y xy) xz
+
++ amp.coset.extend (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (x y a b : α) (rel : amp.coset D L mul x y) (ha : L a) (hb : L b) :
+    amp.coset D L mul (mul x a) (mul y b)
+  obtain ⟨dx,k,hk,eq⟩ := rel
+  apply amp.coset.common D one mul inv g L l x
+  · exact ⟨dx,a,ha,rfl⟩
+  refine ⟨dx,mul k b,l.mul_in k b hk hb,?_⟩
+  rw [←g.assoc x k b dx (l.le k hk) (l.le b hb),eq]
+
++ amp.coset.from_inner (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (u a b : α) (hu : D u) (ha : L a) (hb : L b)
+    (near : L (mul (inv (cspa.inner mul inv (inv u) a)) (cspa.inner mul inv (inv u) b))) :
+    amp.coset D L mul (mul a u) (mul b u)
+  have da := l.le _ ha; have db := l.le _ hb; have iu := g.inv_in u hu
+  rw [←cspa.inner.inv D one mul inv g _ _ iu da,←cspa.inner.mul D one mul inv g _ _ _ iu (g.inv_in a da) db] at near
+  refine ⟨g.mul_in _ _ da hu,cspa.inner mul inv (inv u) (mul (inv a) b),near,?_⟩
+  have m := g.mul_in _ _ (g.inv_in a da) db
+  unfold cspa.inner
+  rw [cspa.inv_inv D one mul inv g u hu,←g.assoc _ _ _ (g.mul_in a u da hu) (g.mul_in _ _ iu m) hu,←g.assoc _ _ _ (g.mul_in a u da hu) iu m,cspa.mul_inv_cancel_right D one mul inv g a u da hu,←g.assoc _ _ _ da (g.inv_in a da) db,g.mul_inv a da,g.one_mul b db]
++ cspa.double.transversal (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (u : α) (hu : D u)
+    (fin : cspa.finite_mod L L mul inv (cspa.inner mul inv (inv u))) :
+    ∃ n, 0<n ∧ ∃ f, transversal (cspa.double L mul u) (amp.coset D L mul) n f
+  obtain ⟨M,tag,bound,same⟩ := fin
+  set F := fun i (j : ℕ) x => ∃ a, L a ∧ tag a=i ∧ ∃ b, L b ∧ mul (mul a u) b=x with hF
+  have cover : ∀ x, cspa.double L mul u x → ∃ i<M, ∃ j<1, F i j x
+    intro x hx; obtain ⟨a,ha,b,hb,e⟩ := hx
+    refine ⟨tag a,bound a ha,0,by omega,?_⟩; rw [hF]; exact ⟨a,ha,rfl,b,hb,e⟩
+  have eq : ∀ i<M, ∀ j<1, ∀ x y, cspa.double L mul u x → cspa.double L mul u y → F i j x → F i j y → amp.coset D L mul x y
+    intro i hi j hj x y hx hy px py; rw [hF] at px py
+    obtain ⟨a,ha,t,b,hb,e⟩ := px; obtain ⟨c,hc,r,d,hd,v⟩ := py
+    have near := same a c ha hc (by rw [t,r])
+    rw [←e,←v]
+    exact amp.coset.extend D one mul inv g L l _ _ b d (amp.coset.from_inner D one mul inv g L l u a c hu ha hc near) hb hd
+  obtain ⟨n,bd,f,T⟩ := transversal.of_fibres _ _ (amp.coset.common D one mul inv g L l) M 1 F cover eq
+  obtain ⟨i,hi,k⟩ := T.2.2 u (cspa.double.self D one mul inv g L l u hu)
+  exact ⟨n,by omega,f,T⟩

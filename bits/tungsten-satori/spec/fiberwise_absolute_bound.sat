@@ -1,0 +1,5 @@
+import modular.fiberwise_absolute_bound
+
+#axioms packing.factor.absolute_product
+#axioms cmat.apply.absolute_row
+#axioms packing.dominates.assemble

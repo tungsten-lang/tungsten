@@ -1,0 +1,4 @@
+import modular.flag_minor_kernel
+
+#axioms cuwa.flag_embedding.apply
+#axioms cuwa.frame_product.kernel

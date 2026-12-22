@@ -1,0 +1,42 @@
+-- Subfield frames with free coordinates. The same coordinate
+-- extraction works for arbitrary complex linear combinations.
+import algebra.metric_row_kernel
+import algebra.identity_metric
+import algebra.matrix_character_elimination
+
+-> cmat.col_span (n k : ℕ) (B : ℕ → ℕ → ℂ) (x : ℕ → ℂ) : Prop :=
+  ∃ z, ∀ i<n, x i=cmat.apply k B z i
+
+-> cmat.coordinate_frame (E : ℂ → Prop) (n k : ℕ) (B : ℕ → ℕ → ℂ) : Prop :=
+  (∀ i<n, ∀ j<k, E (B i j)) ∧
+  ∃ s, (∀ i<k, s i<n) ∧ ∀ z, ∀ i<k, cmat.apply k B z (s i)=z i
+
++ cmat.coordinate_frame.id (E : ℂ → Prop) (f : csubfield E) (n : ℕ) :
+    cmat.coordinate_frame E n n cmat.id
+  refine ⟨?_,fun i => i,by intro i hi; exact hi,?_⟩
+  · intro i hi j hj; unfold cmat.id; by_cases eq : i=j
+    · rw [if_pos eq]; exact f.1.2.1
+    rw [if_neg eq]; exact f.1.1
+  intro z i hi; exact cmat.apply_id_m50 n z i hi
+
++ cmat.coordinate_frame.mul (E : ℂ → Prop) (f : csubfield E) (n k l : ℕ)
+    (B C : ℕ → ℕ → ℂ) (b : cmat.coordinate_frame E n k B) (c : cmat.coordinate_frame E k l C) :
+    cmat.coordinate_frame E n l (cmat.mul k B C)
+  obtain ⟨x,s,hs,read⟩ := b
+  obtain ⟨y,t,ht,back⟩ := c
+  refine ⟨?_,fun i => s (t i),by intro i hi; exact hs _ (ht i hi),?_⟩
+  · intro i hi j hj; unfold cmat.mul; apply csubring.csum_mem E f.1; intro u hu
+    exact f.1.2.2.2.2 _ _ (x i hi u hu) (y u hu j hj)
+  intro z i hi; rw [cmat.apply_mul_fun k l,read _ _ (ht i hi),back z i hi]
+
++ cmat.coordinate_frame.field (E : ℂ → Prop) (f : csubfield E) (n k : ℕ) (B : ℕ → ℕ → ℂ)
+    (b : cmat.coordinate_frame E n k B) (z : ℕ → ℂ) :
+    (∀ i<n, E (cmat.apply k B z i)) ↔ (∀ j<k, E (z j))
+  obtain ⟨x,s,hs,read⟩ := b
+  constructor
+  · intro a j hj; rw [←read z j hj]; exact a _ (hs j hj)
+  intro h i hi; unfold cmat.apply; apply csubring.csum_mem E f.1; intro j hj
+  exact f.1.2.2.2.2 _ _ (x i hi j hj) (h j hj)
+
++ cmat.col_span.id (n : ℕ) (x : ℕ → ℂ) : cmat.col_span n n cmat.id x
+  exact ⟨x,by intro i hi; exact (cmat.apply_id_m50 n x i hi).symm⟩

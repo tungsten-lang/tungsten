@@ -1,0 +1,6 @@
+import modular.graded_frame_values
+
+#axioms cuwa.frame_head.split
+#axioms cuwa.frame_product.rows
+#axioms cuwa.frame_head.zero
+#axioms cuwa.link.values

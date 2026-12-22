@@ -1,0 +1,30 @@
+-- The field norm of the Gram determinant changes by a square.
+import modular.finite_frame_discriminant
+import modular.graded_link_volume_gain
+
++ cmat.gram_cols.change (b k : ℕ) (B C P : ℕ → ℕ → ℂ)
+    (eq : ∀ i<b, ∀ j<k, C i j=cmat.mul k B P i j) :
+    cmat.det k (cmat.gram_cols b C)=complex.mul (complex.conj (cmat.det k P))
+      (complex.mul (cmat.det k (cmat.gram_cols b B)) (cmat.det k P))
+  have e : cmat.det k (cmat.gram_cols b C)=cmat.det k (cmat.mul k (cmat.adj P) (cmat.mul k (cmat.gram_cols b B) P))
+    apply cmat.det_congr; intro i hi j hj
+    rw [←cmat.gram_cols_comp k b B P i j]
+    unfold cmat.gram_cols cmat.mul cmat.adj
+    apply csum.congr; intro u hu; rw [eq u hu i hi,eq u hu j hj]; unfold cmat.mul; trivial
+  rw [e,cmat.det_mul,cmat.det_mul,cmat.det_adj]
+
++ fher.gram_norm.change (d N b k : ℕ) (ok : ctp.field_ok d N) (B C P : ℕ → ℕ → ℂ)
+    (mem : cmat.gl_over (cm_field d N) k P)
+    (eq : ∀ i<b, ∀ j<k, C i j=cmat.mul k B P i j) :
+    let v := ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cmat.det k P) in
+    sqrt (fher.gram_norm d N b k C)=sqrt (fher.gram_norm d N b k B)*v
+  have lat := cm_field.ccm_lattice_basis _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have m := cmat.gl_over.det_mem _ lat.nf.1 k P mem.1
+  set v := ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cmat.det k P) with hv
+  have e : fher.gram_norm d N b k C=fher.gram_norm d N b k B*v^2
+    unfold fher.gram_norm
+    rw [cmat.gram_cols.change b k B C P eq,ccm_norm.mul _ _ _ _ _ _ lat,ccm_norm.mul _ _ _ _ _ _ lat,ccm_norm.star _ _ _ _ lat.cm _ m,hv]
+    ring
+  have u : 0≤v := by rw [hv]; exact ccm_norm.nonneg _ _ _ _
+  have a : 0≤fher.gram_norm d N b k B := by unfold fher.gram_norm; exact ccm_norm.nonneg _ _ _ _
+  rw [e,sqrt_mul _ _ a (pow_nonneg.real _ 2 u),sqrt_sq v u]

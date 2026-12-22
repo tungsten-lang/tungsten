@@ -1,0 +1,8 @@
+import modular.finite_frame_row_image
+
+#axioms fher.tr.prod
+#axioms fher.tr.fixed
+#axioms fher.tr.integral
+#axioms fher.tr.square
+#axioms fher.lattice_basis.row_section
+#axioms fher.lattice_basis.row_image

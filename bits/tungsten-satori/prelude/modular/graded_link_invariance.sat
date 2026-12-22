@@ -1,0 +1,89 @@
+-- The link consists of the pairs of middle coordinates (output,
+-- input) realized by a matrix on vectors with no late coordinates.
+-- A change of basis by graded unipotents preserves this relation.
+import modular.graded_flag_action
+import modular.intertwiner_transport
+
++ cmat.intertwiner.reverse (n : ℕ) (S U A B : Mat n n)
+    (s : cmat.det n S≠complex.zero) (u : cmat.det n U≠complex.zero)
+    (eq : cmat.eq_on n (cmat.mul n S A) (cmat.mul n B U)) :
+    cmat.eq_on n (cmat.mul n (cmat.inv n S) B) (cmat.mul n A (cmat.inv n U))
+  have a := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (cmat.inv n S)) eq
+  have b := cmat.inv_mul_eq_id n S s
+  have c := cmat.inv_mul_eq_id n U u
+  intro i hi j hj
+  refine cmat.mul_cancel_regular n (cmat.mul n (cmat.inv n S) B) (cmat.mul n A (cmat.inv n U)) U i j u ?_ hi hj
+  intro r hr t ht
+  rw [cmat.mul_assoc,←a r hr t ht,←cmat.mul_assoc,cmat.mul_assoc n A (cmat.inv n U) U]
+  rw [cmat.mul_congr_left n _ cmat.id A r t (by intro k hk; exact b r hr k hk),cmat.mul_id_left n A r t hr]
+  rw [cmat.mul_congr_right n A _ cmat.id r t (by intro k hk; exact c k hk t ht),cmat.mul_id_right n A r t ht]
+
+-> cuwa.middle_lift (n b k : ℕ) (x v : ℕ → ℂ) : Prop :=
+  (∀ i<b, v i=x i) ∧ v (b+k)=x b ∧ ∀ i<n, b+k<i → v i=complex.zero
+
+-> cuwa.link (E : ℂ → Prop) (n b k : ℕ) (A : Mat n n) (x y : ℕ → ℂ) : Prop :=
+  ∃ v, (∀ i<n, E (v i)) ∧ cuwa.middle_lift n b k y v ∧ cuwa.middle_lift n b k x (cmat.apply n A v)
+
++ cuwa.middle_lift.fixed (n b k : ℕ) (d : ℕ → ℕ) (U : Mat n n) (x v : ℕ → ℂ)
+    (room : b+k<n) (same : ∀ i<n, d i=2*cuwa.string_grade b k i) (u : cuwa.unipotent n d U)
+    (h : cuwa.middle_lift n b k x v) : cuwa.middle_lift n b k x (cmat.apply n U v)
+  have fix : ∀ i<n, k≤cuwa.string_grade b k i → cmat.apply n U v i=v i
+    intro i hi big
+    apply cuwa.unipotent.above n d U u v i hi
+    intro j hj lt; apply h.2.2 j hj
+    rw [same i hi,same j hj] at lt
+    by_cases early : j<b
+    · have eq : cuwa.string_grade b k j=k := by unfold cuwa.string_grade; rw [if_pos early]
+      rw [eq] at lt; omega
+    have eq : cuwa.string_grade b k j=j-b := by unfold cuwa.string_grade; rw [if_neg early]
+    rw [eq] at lt; omega
+  refine ⟨?_,?_,?_⟩
+  · intro i hi; rw [fix i (by omega) (by unfold cuwa.string_grade; rw [if_pos hi]; omega),h.1 i hi]
+  · have a : ¬b+k<b := by omega
+    rw [fix (b+k) room (by unfold cuwa.string_grade; rw [if_neg a]; omega),h.2.1]
+  intro i hi lt; have a : ¬i<b := by omega
+  rw [fix i hi (by unfold cuwa.string_grade; rw [if_neg a]; omega),h.2.2 i hi lt]
+
++ cuwa.link.transport (E : ℂ → Prop) (n b k : ℕ) (d : ℕ → ℕ) (S U A B : Mat n n)
+    (field : csubfield E) (room : b+k<n) (same : ∀ i<n, d i=2*cuwa.string_grade b k i)
+    (s : cuwa.unipotent n d S) (u : cuwa.unipotent n d U) (mem : ∀ i<n, ∀ j<n, E (U i j))
+    (eq : cmat.eq_on n (cmat.mul n S A) (cmat.mul n B U)) :
+    ∀ x y, cuwa.link E n b k A x y → cuwa.link E n b k B x y
+  intro x y h
+  obtain ⟨v,ev,left,right⟩ := h
+  have keep := cuwa.middle_lift.fixed n b k d S x (cmat.apply n A v) room same s right
+  have e := cmat.intertwiner.apply_vector n S U A B eq v
+  refine ⟨cmat.apply n U v,?_,cuwa.middle_lift.fixed n b k d U y v room same u left,?_,?_,?_⟩
+  · intro i hi; unfold cmat.apply
+    apply csubring.csum_mem E field.1
+    intro j hj; exact field.1.2.2.2.2 _ _ (mem i hi j hj) (ev j hj)
+  · intro i hi; rw [e i (by omega),keep.1 i hi]
+  · rw [e (b+k) room,keep.2.1]
+  intro i hi late; rw [e i hi,keep.2.2 i hi late]
+
++ cuwa.link.invariant (E : ℂ → Prop) (n b k : ℕ) (d : ℕ → ℕ) (H S U A B : Mat n n)
+    (field : csubfield E) (room : b+k<n) (same : ∀ i<n, d i=2*cuwa.string_grade b k i)
+    (s : cuwa.rational_group E n d H S) (u : cuwa.rational_group E n d H U)
+    (eq : cmat.eq_on n (cmat.mul n S A) (cmat.mul n B U)) :
+    cuwa.link E n b k A=cuwa.link E n b k B
+  have rev := cmat.intertwiner.reverse n S U A B (cuwa.unipotent.det n d S s.1) (cuwa.unipotent.det n d U u.1) eq
+  have r := cuwa.rational_group.inverse E n d H U field u
+  funext x; funext y; constructor
+  · exact cuwa.link.transport E n b k d S U A B field room same s.1 u.1 u.2.2 eq x y
+  exact cuwa.link.transport E n b k d (cmat.inv n S) (cmat.inv n U) B A field room same (cuwa.unipotent.inv n d S s.1) r.1 r.2.2 rev x y
+
++ cuwa.link.congr (E : ℂ → Prop) (n b k : ℕ) (A B : Mat n n) (room : b+k<n) (eq : cmat.eq_on n A B) :
+    cuwa.link E n b k A=cuwa.link E n b k B
+  have e : ∀ v, ∀ i<n, cmat.apply n A v i=cmat.apply n B v i
+    intro v i hi; unfold cmat.apply; apply csum.congr; intro j hj; rw [eq i hi j hj]
+  funext x; funext y; constructor
+  · intro h; obtain ⟨v,ev,l,r⟩ := h
+    refine ⟨v,ev,l,?_,?_,?_⟩
+    · intro i hi; rw [←e v i (by omega),r.1 i hi]
+    · rw [←e v (b+k) room,r.2.1]
+    intro i hi late; rw [←e v i hi,r.2.2 i hi late]
+  intro h; obtain ⟨v,ev,l,r⟩ := h
+  refine ⟨v,ev,l,?_,?_,?_⟩
+  · intro i hi; rw [e v i (by omega),r.1 i hi]
+  · rw [e v (b+k) room,r.2.1]
+  intro i hi late; rw [e v i hi,r.2.2 i hi late]

@@ -1,0 +1,33 @@
+-- Equality of squared magnitudes is an equality in the real subfield.
+-- It transports to every embedding of the CM type.
+import modular.graded_link_section_field
+import algebra.vandermonde_siegel
+import algebra.matrix_character_elimination
+
++ ccm_norm.of_equal_square (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (cm : ccm_type E r J φ) (x y : ℂ) (a : E x) (d : E y)
+    (h : complex.mul x (complex.conj x)=complex.mul y (complex.conj y)) :
+    ccm_norm r J φ x=ccm_norm r J φ y
+  unfold ccm_norm; apply prod_below.congr_real; intro i hi
+  by_cases u : J i
+  · simp only [if_pos u,complex.abs_sq]
+    have e : φ i (complex.mul x (complex.conj x))=φ i (complex.mul y (complex.conj y)) := by rw [h]
+    have m := (cm.aut i hi u).2.2.1
+    rw [m,m,cm.conj_comm i hi u x a,cm.conj_comm i hi u y d,complex.mul_conj,complex.mul_conj] at e
+    exact complex.of_real_inj _ _ e
+  rw [if_neg u,if_neg u]
+
++ ccm_norm.scaled_phase (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (g : ℕ) (basis : ℕ → ℂ) (lat : ccm_lattice E r J φ g basis)
+    (x y z : ℂ) (a : E x) (d : E y) (N : ℕ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (h : x=complex.mul (complex.mul (complex.neg (complex.of_real (N:ℝ))) z) y) :
+    ccm_norm r J φ x=(N:ℝ)^(2*g)*ccm_norm r J φ y
+  have f := lat.nf.1
+  have t := f.1.2.2.2.2 _ _ (csubfield.of_nat_mem E f N) d
+  rw [←ccm_norm.nat_cast E r J φ g basis lat N,←ccm_norm.mul E r J φ g basis lat]
+  apply ccm_norm.of_equal_square E r J φ lat.cm x _ a t
+  rw [h,←complex.of_real_neg]; simp only [complex.conj_mul,complex.conj_of_real]; rw [complex.of_real_neg]
+  have e : ∀ w, complex.mul (complex.mul z (complex.conj z)) w=w
+    intro w; rw [unit,complex.one_mul]
+  rw [←e (complex.mul (complex.mul (complex.of_real (N:ℝ)) y) (complex.mul (complex.of_real (N:ℝ)) (complex.conj y)))]
+  ring

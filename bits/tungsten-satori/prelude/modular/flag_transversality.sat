@@ -1,0 +1,41 @@
+-- Failure of transversality at the first normal index produces
+-- a specific pair of leading coefficients that cannot advance.
+import modular.flag_intersection
+
+-> cuwa.flag_break (n b k : ℕ) (A : ℕ → ℕ → ℂ) : Prop :=
+  ∃ t, ∃ c : ℂ, ∃ e : ℂ, b≤t ∧ t<b+k ∧ (c≠complex.zero ∨ e≠complex.zero) ∧
+    cuwa.shared_lead n b A c e t ∧ ¬cuwa.shared_lead n b A c e (t+1)
+
++ cuwa.shared_lead.extend (n b k : ℕ) (A : ℕ → ℕ → ℂ) (no : ¬cuwa.flag_break n b k A)
+    (c e : ℂ) (hit : c≠complex.zero ∨ e≠complex.zero)
+    (t : ℕ) (lo : b≤t) (h : cuwa.shared_lead n b A c e t) :
+    ∀ j, t≤j → j≤b+k → cuwa.shared_lead n b A c e j
+  have step : ∀ l : ℕ, t+l≤b+k → cuwa.shared_lead n b A c e (t+l)
+    intro l; induction l with up r ih up
+    · have same : t+0=t := by omega
+      rw [same]; exact h
+    rw [succ_eq_add_one.nat] at up ⊢
+    have same : t+(r+1)=t+r+1 := by omega
+    rw [same]; by_contra bad
+    exact no ⟨t+r,c,e,by omega,by omega,hit,ih (by omega),bad⟩
+  intro j a f; have eq : t+(j-t)=j := by omega
+  have v := step (j-t) (by omega); rw [eq] at v; exact v
+
++ cuwa.frame_product.obstruction (n b k d : ℕ) (len : n=b+(2*k+1)) (dim : d≤k+1)
+    (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (u : cmat.is_unitary n H A)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (common : ∀ j, b+d≤j → j≤b+k → cuwa.common_flag n b A z j)
+    (least : ∀ l<d, ¬(∃ w, complex.mul w (complex.conj w)=complex.one ∧
+      ∀ i, b+l≤i → i≤b+k → cuwa.common_flag n b A w i))
+    (zero : cmat.det d (cuwa.frame_product n b H A)=complex.zero) :
+    cuwa.flag_break n b k A
+  obtain ⟨t,c,e,lo,up,hit,lead,short⟩ := cuwa.frame_product.intersection n b k d len dim H A sig u z unit common zero
+  by_contra no
+  have all := cuwa.shared_lead.extend n b k A no c e hit t lo lead
+  have same := cuwa.shared_lead.middle n b k len H A sig u c e (all (b+k) up (by omega))
+  obtain ⟨nz,norm⟩ := cuwa.shared_lead.ratio c e hit same
+  have lt := short nz
+  apply least (t-b) (by omega)
+  refine ⟨complex.mul (complex.inv e) c,norm,?_⟩
+  intro i a f
+  exact cuwa.shared_lead.normalize n b A c e i (by omega) nz (all i (by omega) f)

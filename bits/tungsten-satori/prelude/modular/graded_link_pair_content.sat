@@ -1,0 +1,35 @@
+-- A common divisor bound for every pair over a fixed class block.
+import modular.graded_link_border_content
+import modular.cm_unitary_weak_approx
+
+-> cuwa.pair_content (n b k p q m : ℕ) (H X Y J T : ℕ → ℕ → ℂ) (c : ℂ)
+    (s t : ℕ → ℕ) (w : ℂ → ℝ) : ℂ :=
+  complex.mul
+    (complex.conj (cuwa.border_content n b k p m (cmat.adj X) (cmat.adj (cmat.mul n H T)) c s (cm_conj_place w)))
+    (cuwa.border_content n b k q m (cmat.mul n H Y) J c t w)
+
++ cuwa.pair_content.mem (E : ℂ → Prop) (f : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (n b k p q m : ℕ) (room : b+k<n) (lp : p≤k) (lq : q≤k)
+    (H X Y J T : ℕ → ℕ → ℂ) (c : ℂ) (s t : ℕ → ℕ) (w : ℂ → ℝ)
+    (a : ∀ i<n, ∀ j<n, E (H i j)) (x : ∀ i<n, ∀ j<n, E (X i j)) (y : ∀ i<n, ∀ j<n, E (Y i j))
+    (r : ∀ i<n, ∀ j<n, E (J i j)) (v : ∀ i<n, ∀ j<n, E (T i j)) (hc : E c) :
+    E (cuwa.pair_content n b k p q m H X Y J T c s t w)
+  have adj : ∀ A, (∀ i<n, ∀ j<n, E (A i j)) → ∀ i<n, ∀ j<n, E (cmat.adj A i j)
+    intro A h i hi j hj; exact star _ (h j hj i hi)
+  unfold cuwa.pair_content; apply f.1.2.2.2.2
+  · apply star; exact cuwa.border_content.mem E f n b k p m room lp _ _ c s _ (adj X x) (adj _ (cuwa.mul_mem E f.1 n H T a v)) hc
+  exact cuwa.border_content.mem E f n b k q m room lq _ _ c t _ (cuwa.mul_mem E f.1 n H Y a y) r hc
+
++ cuwa.lattice_pair.le (n b k p q m : ℕ) (H X Y J T : ℕ → ℕ → ℂ) (c : ℂ)
+    (s t : ℕ → ℕ) (w : ℂ → ℝ) (fw : cfin_place w) (x : ℂ)
+    (fac : cuwa.lattice_pair n b k p q m H X Y J T c s t w x) :
+    w x≤w (cuwa.pair_content n b k p q m H X Y J T c s t w)
+  obtain ⟨a,d,eq,ga,gd⟩ := fac
+  have ft : cfin_place (cm_conj_place w)
+    obtain ⟨o,pw⟩ := fw; exact ⟨o,cm_conj_place.is_place o w pw⟩
+  have l := cuwa.lattice_factors.le n b k p m _ _ c s _ ft a ga
+  have r := cuwa.lattice_factors.le n b k q m _ _ c t w fw d gd
+  obtain ⟨o,pw⟩ := fw
+  unfold cuwa.pair_content; rw [eq,cpadic_place.mul o w pw,cpadic_place.mul o w pw]
+  unfold cm_conj_place at l ⊢
+  exact mul_le_mul.real _ _ _ _ l r (cpadic_place.nonneg o w pw d) (cpadic_place.nonneg o w pw _)

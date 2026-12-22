@@ -1,0 +1,7 @@
+import modular.flag_signature
+
+#axioms cuwa.flag_signature.early
+#axioms cuwa.flag_signature.value
+#axioms cuwa.flag_signature.nonpositive
+#axioms cuwa.flag_signature.head_norm
+#axioms cuwa.flag_signature.restrict

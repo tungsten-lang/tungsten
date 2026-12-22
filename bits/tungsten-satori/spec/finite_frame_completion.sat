@@ -1,0 +1,6 @@
+import modular.finite_frame_completion
+
+#axioms fher.rep.on_places
+#axioms fher.frame.on_places
+#axioms fher.frame.rect_mul
+#axioms fher.frame.fixed

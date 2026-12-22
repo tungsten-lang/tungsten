@@ -1,0 +1,82 @@
+-- Absolute summability permits regrouping. The two canonical
+-- selectors then reduce the sum to the quotient by the common
+-- stabilizer, where the nontrivial twist forces cancellation.
+import modular.selected_orbit_cosets
+
++ amp.selected_pair.zero (D L R U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (u : cspa.sub D U one mul inv) (lu : ∀ a, L a → U a)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (A B : (β → Prop) → β)
+    (ca : ∀ S, (∃ z, S z) → S (A S)) (cb : ∀ S, (∃ z, S z) → S (B S))
+    (p : α) (dp : D p) (t : β) (free : ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (m : ℕ) (pos : 0<m) (x y j : ℕ) (W : β → ℕ → ℂ)
+    (left : ∀ a, L a → ∀ u, ∀ i<m, W (pull a u) i=W u i)
+    (right : ∀ a, R a → ∀ u, ∀ i<m, W (pull a u) i=W u i)
+    (data : amp.quotient_twist U (amp.common L R mul p) one mul inv pull (amp.bare m x y pull W (j,p)))
+    (s : ℂ) (sum : cfam_sum (amp.selected_pair D L R U one mul pull A B p t)
+      (fun w => amp.bare m x y pull W (j,snd w) (pull (fst w) t)) s) :
+    s=complex.zero
+  obtain ⟨f,sec,hit⟩ := amp.selected_pair.section D L R U one mul inv g l r u lu pull act A B ca cb p dp t free
+  have law : ∀ a b, U a → U b → ∀ z, pull (mul a b) z=pull b (pull a z)
+    intro a b ha hb; exact act a b (u.le _ ha) (u.le _ hb)
+  apply amp.quotient_twist.section_zero U one mul inv (cspa.sub.group _ _ _ _ _ g u) _ pull law _ data _ f sec t s
+  apply cfam_sum.congr _ _ _ _ s _ _ sum
+  · intro w; constructor <;> intro h <;> exact h
+  intro w hw
+  exact amp.align.bare D L R U one mul inv g l r u lu pull act m pos x y j W left right p dp w hw.1 _ (hit w hw) t
+
+-> amp.pair_kernel (pull : α → β → β) (m x y j : ℕ) (W : β → ℕ → ℂ) (C : ℕ → β → Prop) (t : β) (w : α × α) : ℂ :=
+  amp.cut_product m x y pull W C (pull (fst w) t) complex.one (j,snd w)
+
++ amp.pair_kernel.value (D L R U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (u : cspa.sub D U one mul inv) (lu : ∀ a, L a → U a)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (A B : (β → Prop) → β)
+    (p : α) (t : β) (m x y j : ℕ) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (lc : C (x/m)=amp.cell L one pull A) (rc : C j=amp.cell R one pull B)
+    (w : α × α) (hw : amp.orbit_pairs D L R U mul p w) :
+    amp.pair_kernel pull m x y j W C t w=
+      if amp.selected_pair D L R U one mul pull A B p t w then amp.bare m x y pull W (j,snd w) (pull (fst w) t) else complex.zero
+  have f : fst (j,snd w)=j := by rfl
+  have s : snd (j,snd w)=snd w := by rfl
+  unfold amp.pair_kernel; rw [amp.cut_product.factor,f,s,lc,rc,←act _ _ (u.le _ hw.1) hw.2.1]
+  unfold amp.selected_pair amp.indicator
+  by_cases h : amp.cell L one pull A (pull (fst w) t)
+  · rw [if_pos h]
+    by_cases b : amp.cell R one pull B (pull (mul (fst w) (snd w)) t)
+    · rw [if_pos b,if_pos ⟨hw,h,b⟩]; ring
+    rw [if_neg b,if_neg (by intro k; exact b k.2.2)]; ring
+  rw [if_neg h,if_neg (by intro k; exact h k.2.1)]; ring
+
++ amp.orbit_pairs.zero (D L R U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (u : cspa.sub D U one mul inv) (lu : ∀ a, L a → U a)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (A B : (β → Prop) → β)
+    (ca : ∀ S, (∃ z, S z) → S (A S)) (cb : ∀ S, (∃ z, S z) → S (B S))
+    (p : α) (dp : D p) (t : β) (free : ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (m : ℕ) (pos : 0<m) (x y j : ℕ) (W : β → ℕ → ℂ)
+    (left : ∀ a, L a → ∀ u, ∀ i<m, W (pull a u) i=W u i)
+    (right : ∀ a, R a → ∀ u, ∀ i<m, W (pull a u) i=W u i)
+    (data : amp.quotient_twist U (amp.common L R mul p) one mul inv pull (amp.bare m x y pull W (j,p)))
+    (C : ℕ → β → Prop) (lc : C (x/m)=amp.cell L one pull A) (rc : C j=amp.cell R one pull B)
+    (s : ℂ) (sum : cfam_sum (amp.orbit_pairs D L R U mul p) (amp.pair_kernel pull m x y j W C t) s) :
+    s=complex.zero
+  set P := amp.orbit_pairs D L R U mul p with hP
+  set Q := amp.selected_pair D L R U one mul pull A B p t with hQ
+  have value : ∀ w, P w → amp.pair_kernel pull m x y j W C t w=
+      if Q w then amp.bare m x y pull W (j,snd w) (pull (fst w) t) else complex.zero
+    intro w hw; rw [hP] at hw; rw [hQ]
+    exact amp.pair_kernel.value D L R U one mul inv g l r u lu pull act A B p t m x y j W C lc rc w hw
+  have off : ∀ w, P w → ¬Q w → amp.pair_kernel pull m x y j W C t w=complex.zero
+    intro w hw no; rw [value w hw,if_neg no]
+  have h := (cfam_sum.restrict_zero_terms P Q _ s off).mp sum
+  have eq : ∀ w, (P w ∧ Q w) ↔ amp.selected_pair D L R U one mul pull A B p t w
+    intro w; rw [hQ,hP]; constructor
+    · intro a; exact a.2
+    intro a; exact ⟨a.1,a⟩
+  apply amp.selected_pair.zero D L R U one mul inv g l r u lu pull act A B ca cb p dp t free m pos x y j W left right data s
+  apply cfam_sum.congr _ _ _ _ s eq _ h
+  intro w hw; rw [value w hw.1,if_pos hw.2]

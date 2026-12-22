@@ -1,0 +1,51 @@
+-- For a matrix supported at grade differences at least r,
+-- multiplication by a graded unipotent preserves the r-th layer.
+import modular.graded_cayley
+import modular.graded_block_order
+
+-> cuwa.layer (n r : ℕ) (d : ℕ → ℕ) (X : Mat n n) : Prop :=
+  ∀ i<n, ∀ j<n, d j<d i+r → X i j=complex.zero
+
++ cuwa.layer.left (n r : ℕ) (d : ℕ → ℕ) (U X : Mat n n) (u : cuwa.unipotent n d U) (x : cuwa.layer n r d X)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (low : d j≤d i+r) :
+    cmat.mul n U X i j=X i j
+  rw [←cmat.mul_id_left n X i j hi]
+  unfold cmat.mul; apply csum.congr; intro k hk
+  by_cases h : d i<d k
+  · rw [x k hk j hj (by omega),complex.mul_zero,complex.mul_zero]
+  rw [u i hi k hk h]
+
++ cuwa.layer.right (n r : ℕ) (d : ℕ → ℕ) (U X : Mat n n) (u : cuwa.unipotent n d U) (x : cuwa.layer n r d X)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (low : d j≤d i+r) :
+    cmat.mul n X U i j=X i j
+  rw [←cmat.mul_id_right n X i j hj]
+  unfold cmat.mul; apply csum.congr; intro k hk
+  by_cases h : d k<d j
+  · rw [x i hi k hk (by omega),complex.zero_mul,complex.zero_mul]
+  rw [u k hk j hj h]
+
++ cuwa.layer.sandwich (n r : ℕ) (d : ℕ → ℕ) (U V X : Mat n n)
+    (u : cuwa.unipotent n d U) (v : cuwa.unipotent n d V) (x : cuwa.layer n r d X)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (low : d j≤d i+r) :
+    cmat.mul n (cmat.mul n U X) V i j=X i j
+  have a : cuwa.layer n r d (cmat.mul n U X)
+    intro b hb c hc h; rw [cuwa.layer.left n r d U X u x b c hb hc (by omega),x b hb c hc h]
+  rw [cuwa.layer.right n r d V _ v a i j hi hj low,cuwa.layer.left n r d U X u x i j hi hj low]
+
++ cuwa.layer.inverse_change (n r : ℕ) (d : ℕ → ℕ) (A B : Mat n n)
+    (a : cuwa.unipotent n d A) (b : cuwa.unipotent n d B) (x : cuwa.layer n r d (cuwa.msub B A))
+    (i j : ℕ) (hi : i<n) (hj : j<n) (low : d j≤d i+r) :
+    complex.sub (cmat.inv n A i j) (cmat.inv n B i j)=complex.sub (B i j) (A i j)
+  have t := cuwa.layer.sandwich n r d _ _ _ (cuwa.unipotent.inv n d A a) (cuwa.unipotent.inv n d B b) x i j hi hj low
+  have e : ∀ X Z : Mat n n,
+      cmat.mul n (cmat.mul n X (cuwa.msub B A)) Z i j=
+        complex.sub (cmat.mul n (cmat.mul n X B) Z i j) (cmat.mul n (cmat.mul n X A) Z i j)
+    intro X Z
+    have p : cmat.mul n X (cuwa.msub B A)=cuwa.msub (cmat.mul n X B) (cmat.mul n X A)
+      funext s; funext k; exact cuwa.mul_sub_r n X B A s k
+    rw [p,cuwa.mul_sub_l]
+  have l : cmat.mul n (cmat.mul n (cmat.inv n A) B) (cmat.inv n B) i j=cmat.inv n A i j
+    rw [cmat.mul_assoc,cmat.mul_congr_right n (cmat.inv n A) _ cmat.id i j (by intro k hk; exact cmat.mul_inv_eq_id n B (cuwa.unipotent.det n d B b) k hk j hj),cmat.mul_id_right n _ i j hj]
+  have m : cmat.mul n (cmat.mul n (cmat.inv n A) A) (cmat.inv n B) i j=cmat.inv n B i j
+    rw [cmat.mul_congr_left n _ cmat.id _ i j (cmat.inv_mul_eq_id n A (cuwa.unipotent.det n d A a) i hi),cmat.mul_id_left n _ i j hi]
+  rw [e,l,m] at t; exact t

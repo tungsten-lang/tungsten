@@ -1,0 +1,6 @@
+import modular.matrix_rank_factor
+
+#axioms cmat.rank_minor.border
+#axioms cmat.schur_entry
+#axioms cmat.rank_minor.factor
+#axioms cmat.rank_minor.kernel

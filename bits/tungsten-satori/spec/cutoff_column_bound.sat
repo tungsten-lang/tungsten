@@ -1,0 +1,4 @@
+import modular.cutoff_column_bound
+
+#axioms amp.cut_product.column_bound
+#axioms amp.fixed.column_bound

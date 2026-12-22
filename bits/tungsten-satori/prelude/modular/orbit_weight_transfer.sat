@@ -1,0 +1,62 @@
+-- All solutions of x p = q y project bijectively onto the common
+-- stabilizer via x ↦ a⁻¹ x, once a p = q b is fixed.
+import modular.quotient_difference
+
+-> amp.matches (L R : α → Prop) (mul : α → α → α) (p q : α) (w : α × α) : Prop :=
+  (L (fst w) ∧ R (snd w)) ∧ mul (fst w) p=mul q (snd w)
+
++ amp.matches.into (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (p q a b : α) (dp : D p) (dq : D q) (ha : L a) (hb : R b) (rel : mul a p=mul q b)
+    (w : α × α) (h : amp.matches L R mul p q w) :
+    amp.common L R mul p (mul (inv a) (fst w))
+  have da := l.le a ha; have db := r.le b hb
+  have dx := l.le _ h.1.1; have dy := r.le _ h.1.2
+  have eq : mul (inv a) q=mul p (inv b)
+    apply cspa.cancel_left D one mul inv g a _ _ da (g.mul_in _ _ (g.inv_in _ da) dq) (g.mul_in _ _ dp (g.inv_in _ db))
+    rw [←g.assoc _ _ _ da (g.inv_in _ da) dq,g.mul_inv a da,g.one_mul q dq,←g.assoc _ _ _ da dp (g.inv_in _ db),rel,cspa.mul_inv_cancel_right D one mul inv g q b dq db]
+  refine ⟨l.mul_in _ _ (l.inv_in _ ha) h.1.1,mul (inv b) (snd w),r.mul_in _ _ (r.inv_in _ hb) h.1.2,?_⟩
+  rw [g.assoc _ _ _ (g.inv_in _ da) dx dp,h.2,←g.assoc _ _ _ (g.inv_in _ da) dq dy,eq,g.assoc _ _ _ dp (g.inv_in _ db) dy]
+
++ amp.matches.inj (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (p q a b : α) (dp : D p) (dq : D q) (ha : L a) (hb : R b) (rel : mul a p=mul q b)
+    (w z : α × α) (h : amp.matches L R mul p q w) (k : amp.matches L R mul p q z)
+    (same : mul (inv a) (fst w)=mul (inv a) (fst z)) : w=z
+  have e := cspa.cancel_left D one mul inv g _ _ _ (g.inv_in _ (l.le a ha)) (l.le _ h.1.1) (l.le _ k.1.1) same
+  have eq : mul q (snd w)=mul q (snd z) := by rw [←h.2,e,k.2]
+  have f := cspa.cancel_left D one mul inv g q _ _ dq (r.le _ h.1.2) (r.le _ k.1.2) eq
+  have eta : ∀ t : α × α, (fst t,snd t)=t := by intro t; cases t with x y; rfl
+  have v : (fst w,snd w)=(fst z,snd z) := by rw [e,f]
+  rw [eta w,eta z] at v; exact v
+
++ amp.matches.onto (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (p q a b : α) (dp : D p) (dq : D q) (ha : L a) (hb : R b) (rel : mul a p=mul q b)
+    (x : α) (hx : amp.common L R mul p x) :
+    ∃ w, amp.matches L R mul p q w ∧ mul (inv a) (fst w)=x
+  obtain ⟨y,hy,eq⟩ := hx.2
+  have da := l.le a ha; have db := r.le b hb; have dx := l.le _ hx.1; have dy := r.le _ hy
+  have s : mul (mul a x) p=mul q (mul b y)
+    rw [g.assoc a x p da dx dp,eq,←g.assoc a p y da dp dy,rel,g.assoc q b y dq db dy]
+  exact ⟨(mul a x,mul b y),⟨⟨l.mul_in _ _ ha hx.1,r.mul_in _ _ hb hy⟩,s⟩,cspa.inv_cancel_left D one mul inv g a x da dx⟩
++ amp.matches.sum (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (p q a b : α) (dp : D p) (dq : D q) (ha : L a) (hb : R b) (rel : mul a p=mul q b)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (B : β → ℂ) (mass : ∀ y, (∀ x z, D x → D z → pull x y=pull z y → x=z) →
+      cfam_sum (amp.common L R mul p) (fun x => B (pull x y)) complex.one)
+    (y : β) (free : ∀ a b, D a → D b → pull a y=pull b y → a=b) :
+    cfam_sum (amp.matches L R mul p q) (fun w => B (pull (fst w) y)) complex.one
+  have da := l.le a ha
+  have fa := amp.free.translate D one mul inv g pull act a da y free
+  have t := cfam_sum.reindex (amp.matches L R mul p q) (amp.common L R mul p)
+    (fun w => mul (inv a) (fst w))
+    (amp.matches.into D L R one mul inv g l r p q a b dp dq ha hb rel)
+    (amp.matches.inj D L R one mul inv g l r p q a b dp dq ha hb rel)
+    (amp.matches.onto D L R one mul inv g l r p q a b dp dq ha hb rel)
+    (fun x => B (pull x (pull a y))) complex.one (mass _ fa)
+  have eq : ∀ w, amp.matches L R mul p q w → B (pull (mul (inv a) (fst w)) (pull a y))=B (pull (fst w) y)
+    intro w h; have dx := l.le _ h.1.1
+    rw [←act _ _ da (g.mul_in _ _ (g.inv_in a da) dx),←g.assoc _ _ _ da (g.inv_in a da) dx,g.mul_inv a da,g.one_mul _ dx]
+  exact cfam_sum.congr _ _ _ _ _ (by intro w; constructor <;> intro h <;> exact h) eq t

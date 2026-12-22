@@ -1,0 +1,32 @@
+-- The local condition on two rational lifts always has a positive
+-- integral solution. Its size depends on the lifts and the frame.
+import modular.graded_link_rigid
+import modular.finite_place_products
+import modular.finite_frame_contraction
+
++ cuwa.local_row.rep (E : ℂ → Prop) (deg n : ℕ) (nf : cnf E deg) (star : ∀ z, E z → E (complex.conj z))
+    (H : ℕ → ℕ → ℂ) (T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : ℕ → ℂ)
+    (h : ∀ i<n, ∀ j<n, E (H i j)) (rep : fher.rep E n n T) (mem : ∀ i<n, E (x i)) (i : ℕ) (hi : i<n) :
+    cm_finite_phase.represented E (fun w => cuwa.local_row n H (T w) x i)
+  have s : ∀ j<n, E (cuwa.covector n (fun l => complex.conj (x l)) H j)
+    intro j hj; unfold cuwa.covector; apply csubring.csum_mem E nf.1.1
+    intro l hl; exact nf.1.1.2.2.2.2 _ _ (h l hl j hj) (star _ (mem l hl))
+  have u := cmat.place_product_represented E deg nf n (fun w t k => T w k t) (fun w j t => cuwa.covector n (fun l => complex.conj (x l)) H j) i 0 (by intro k hk; exact rep k hk i hi) (by intro k hk; exact ⟨fun _ => cuwa.covector n (fun l => complex.conj (x l)) H k,cm_finite_phase.family.constant E deg nf _ (s k hk),by intro w fw; rfl⟩)
+  unfold cmat.place_product cmat.mul at u; unfold cuwa.local_row cuwa.covector; exact u
+
++ cuwa.clears_lifts.exists (d N n : ℕ) (ok : ctp.field_ok d N)
+    (H : ℕ → ℕ → ℂ) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x y : ℕ → ℂ)
+    (h : ∀ i<n, ∀ j<n, cm_field d N (H i j)) (l : fher.rep (cm_field d N) n n J) (r : fher.rep (cm_field d N) n n T)
+    (a : ∀ i<n, cm_field d N (x i)) (b : ∀ i<n, cm_field d N (y i)) :
+    ∃ m : ℕ, 1≤m ∧ cuwa.clears_lifts n H J T x y (ccm_box.den m)
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have star := cm_field.conj_closed d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have prod : fher.rep (cm_field d N) n n (fun w i j => complex.mul (cuwa.local_row n H (T w) x i) (cmat.apply n (J w) y j))
+    intro i hi j hj
+    apply cm_finite_phase.represented.mul _ nf.1 (fun w => cuwa.local_row n H (T w) x i) (fun w => cmat.apply n (J w) y j)
+    · exact cuwa.local_row.rep _ _ n nf star H T x h r a i hi
+    have u := cmat.place_product_represented _ _ nf n J (fun _ k _ => y k) j 0 (l j hj) (by intro k hk; exact ⟨fun _ => y k,cm_finite_phase.family.constant _ _ nf _ (b k hk),by intro w fw; rfl⟩)
+    unfold cmat.place_product cmat.mul at u; unfold cmat.apply; exact u
+  obtain ⟨m,pos,clear⟩ := fher.clear d N n ok _ prod
+  refine ⟨m,pos,?_⟩; intro w fw i hi j hj; obtain ⟨p,pw⟩ := fw
+  exact clear i hi j hj p w pw

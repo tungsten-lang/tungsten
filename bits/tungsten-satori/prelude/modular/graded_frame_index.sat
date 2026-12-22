@@ -1,0 +1,71 @@
+-- Test membership in the lattice of all conjugate frame rows,
+-- with one common integral solution for all columns at every place.
+import modular.graded_frame_system
+import modular.finite_frame_row_image
+
+-> cuwa.frame_reading (E : ℂ → Prop) (k h : ℕ) (Z W : ℕ → ℕ → ℂ)
+    (C : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  fher.row_image E k (k+1) h (cmat.adj Z) (frame_ring.prod h (fun _ => W) C)
+
++ cuwa.frame_system.reading (E : ℂ → Prop) (k p h : ℕ) (Z W Q R : ℕ → ℕ → ℂ)
+    (sys : cuwa.frame_system E k p h Z W Q R) (C : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cuwa.frame_reading E k h Z W C ↔ fher.row_image E k p h Q (frame_ring.prod h (fun _ => R) C)
+  obtain ⟨_,_,_,_,_,_,eq⟩ := sys
+  constructor
+  · intro yes; obtain ⟨X,x,hit⟩ := yes
+    refine ⟨X,x,?_⟩; intro w fw i hi j hj
+    have sol : ∀ t<k+1, cmat.apply k (cmat.adj Z) (cmat.col (X w) j) t=cmat.apply h W (cmat.col (C w) j) t
+      intro t ht; exact hit w fw t ht j hj
+    exact (eq _ _).mp sol i hi
+  intro yes; obtain ⟨X,x,hit⟩ := yes
+  refine ⟨X,x,?_⟩; intro w fw i hi j hj
+  have sol : ∀ t<p, cmat.apply k Q (cmat.col (X w) j) t=cmat.apply h R (cmat.col (C w) j) t
+    intro t ht; exact hit w fw t ht j hj
+  exact (eq _ _).mpr sol i hi
+
+-> cuwa.rows_index (E : ℂ → Prop) (k p : ℕ) (Z : ℕ → ℕ → ℂ) (v : ℝ) : Prop :=
+  1≤v ∧ ∃ Q, cmat.eq_on p Q cmat.id ∧ (∀ i<p, ∀ j<k, E (Q i j)) ∧
+    (∀ i<k+1, ∀ j<k, cmat.adj Z i j=cmat.mul p (cmat.adj Z) Q i j) ∧
+    fher.lattice_volume E k p (fun _ => cmat.transpose Q) v
+
++ cuwa.frame_system.index (d N k p h : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (Z W Q R : ℕ → ℕ → ℂ) (sys : cuwa.frame_system (cm_field d N) k p h Z W Q R) :
+    let E := cm_field d N in
+    ∃ v T, cuwa.rows_index E k p Z v ∧ fher.rep E p h T ∧
+      ∀ C, cuwa.frame_reading E k h Z W C ↔ frame_ring.matrix E p h (frame_ring.prod h T C)
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨le,id,mq,mr,prod,_,_⟩ := sys
+  have a := fher.frame.rows _ _ k p nf le Q mq id
+  obtain ⟨v,B,b,idx⟩ := fher.lattice_volume.exists d N k p ok F _ a
+  have int := fher.lattice_basis.row_integral _ k p le Q id B b
+  have one := clmn.frame_index.integral d N p ok B b.1 int v idx
+  have tr := fher.tr.square _ p B b.1
+  set T := frame_ring.prod p (fher.tr B) (fun _ => R) with hT
+  refine ⟨v,T,⟨one,Q,id,mq,prod,B,b,idx⟩,?_,?_⟩
+  · rw [hT]; exact fher.rep.mul _ _ p p h nf _ _ tr.rep (fher.rep.fixed _ _ p h nf R mr)
+  intro C
+  have e : frame_ring.prod h T C=frame_ring.prod p (fher.tr B) (frame_ring.prod h (fun _ => R) C)
+    funext w; funext i; funext j; rw [hT]; unfold frame_ring.prod; rw [cmat.mul_rect_assoc]
+  rw [e,cuwa.frame_system.reading _ k p h Z W Q R sys C]
+  exact fher.lattice_basis.row_image _ F k p h Q B _ b
+
++ cuwa.rows_index.unique (d N k p : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (le : p≤k) (Z : ℕ → ℕ → ℂ) (nz : cmat.det (p+1) (cuwa.short_block k p Z)≠complex.zero)
+    (u v : ℝ) (a : cuwa.rows_index (cm_field d N) k p Z u) (b : cuwa.rows_index (cm_field d N) k p Z v) : u=v
+  have left := cuwa.row_inverse.left k p le Z nz
+  have get : ∀ Q, (∀ i<k+1, ∀ j<k, cmat.adj Z i j=cmat.mul p (cmat.adj Z) Q i j) →
+      ∀ i<p, ∀ j<k, cmat.mul (k+1) (cuwa.row_inverse k p Z) (cmat.adj Z) i j=Q i j
+    intro Q eq i hi j hj
+    rw [cmat.mul_congr_right (k+1) _ _ (cmat.mul p (cmat.adj Z) Q) i j (by intro t ht; exact eq t ht j hj)]
+    rw [←cmat.mul_rect_assoc,cmat.mul_congr_left p _ cmat.id Q i j (left i hi),cmat.mul_id_left p Q i j hi]
+  have bound : ∀ x y, cuwa.rows_index (cm_field d N) k p Z x → cuwa.rows_index (cm_field d N) k p Z y → x≤y
+    intro x y h g
+    obtain ⟨_,Q,_,_,q,vol⟩ := h
+    obtain ⟨_,R,_,_,r,B,bas,idx⟩ := g
+    have int : frame_ring.matrix (cm_field d N) k p (frame_ring.prod p (fun _ => cmat.transpose Q) B)
+      apply frame_ring.matrix.match_rect _ k p _ _ bas.2.mat
+      intro w fw i hi j hj; unfold frame_ring.prod
+      apply cmat.mul_congr_left; intro t ht; unfold cmat.transpose
+      rw [←get R r t ht i hi,get Q q t ht i hi]
+    exact fher.lattice_volume.le d N k p ok F _ B bas.1 int x y vol idx
+  exact le_antisymm.real u v (bound u v a b) (bound v u b a)

@@ -1,0 +1,6 @@
+import modular.tight_orbit_action
+
+#axioms galg.orbit_frame.dyad_shift
+#axioms galg.tight_orbit.unitary
+#axioms galg.tight_orbit.energy
+#axioms galg.tight_orbit.total

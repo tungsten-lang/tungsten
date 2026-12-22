@@ -1,0 +1,81 @@
+-- At the target class, the inverse row index times the saturation
+-- index is bounded by the reciprocal preimage volume.
+import modular.graded_isotropic_index
+import modular.finite_frame_saturation
+
+-> cuwa.placed_pair (n b p : ℕ) (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ) :
+    (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  frame_ring.prod n (fher.on_places J) (fun _ => cuwa.isotropic_pair b p A)
+
++ cuwa.pair_coordinates.integral (E : ℂ → Prop) (n b k p : ℕ)
+    (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A D Q : ℕ → ℕ → ℂ) (a : cuwa.pair_coordinates E n b k p A D Q)
+    (int : frame_ring.matrix E n (k+k) (cuwa.placed_pair n b k J A)) :
+    frame_ring.matrix E n (k+k) (frame_ring.prod (p+k) (cuwa.placed_pair n b p J A) (fun _ => Q))
+  apply frame_ring.matrix.match_rect E n (k+k) _ _ int
+  intro w fw i hi j hj; unfold cuwa.placed_pair frame_ring.prod
+  rw [cmat.mul_rect_assoc]; apply cmat.mul_congr_right
+  intro t ht; exact a.2.2.2.2 t ht j hj
+
+-> cuwa.pair_saturation (E : ℂ → Prop) (n b k p : ℕ)
+    (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ) (s : ℝ) : Prop :=
+  1≤s ∧ ∃ q u D Q, 1≤q ∧ cuwa.pair_coordinates E n b k p A D Q ∧
+    fher.lattice_volume E (k+k) (p+k) (fun _ => cmat.transpose Q) q ∧
+    fher.saturation E n (k+k) (p+k) (cuwa.placed_pair n b p J A) Q u s ∧ u*(s*q)=1
+
++ cuwa.pair_saturation.exists (d N n b k p : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (room : b+k<n) (le : p≤k) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (j : fher.rep (cm_field d N) n n J) (t : fher.rep (cm_field d N) n n T)
+    (jt : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (A : ℕ → ℕ → ℂ) (a : ∀ i<n, ∀ j<n, cm_field d N (A i j))
+    (int : frame_ring.matrix (cm_field d N) n (k+k) (cuwa.placed_pair n b k J A))
+    (q : ℝ) (idx : cuwa.pair_index (cm_field d N) n b k p A q) :
+    ∃ s, cuwa.pair_saturation (cm_field d N) n b k p J A s
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨one,D,Q,coord,vol⟩ := idx
+  have frame := fher.frame.fixed _ _ n (p+k) nf (cuwa.isotropic_pair b p A) D (cuwa.isotropic_pair.mem _ F.field n b k p room le A a) coord.1 coord.2.1
+  have change := fher.frame.on_places _ n J T j t jt
+  have cols := fher.frame.rect_mul _ _ n n (p+k) nf _ _ change frame
+  have i := cuwa.pair_coordinates.integral _ n b k p J A D Q coord int
+  obtain ⟨u,s,sat,e⟩ := fher.saturation.exists d N n (k+k) (p+k) ok F (cuwa.placed_pair n b p J A) Q cols i q vol
+  exact ⟨s,sat.1,q,u,D,Q,one,coord,vol,sat,e⟩
+
++ cuwa.pair_saturation.volume (E : ℂ → Prop) (n b k p : ℕ)
+    (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ) (s : ℝ)
+    (h : cuwa.pair_saturation E n b k p J A s) :
+    ∃ q u, cuwa.pair_index E n b k p A q ∧ fher.lattice_volume E n (p+k) (cuwa.placed_pair n b p J A) u ∧
+      u*(s*q)=1
+  obtain ⟨_,q,u,D,Q,one,coord,vol,⟨_,C,U,G,c,t,_⟩,e⟩ := h
+  exact ⟨q,u,⟨one,D,Q,coord,vol⟩,⟨C,c,t⟩,e⟩
+
++ cuwa.pair_saturation.unique (d N n b k p : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ) (s t : ℝ)
+    (a : cuwa.pair_saturation (cm_field d N) n b k p J A s) (c : cuwa.pair_saturation (cm_field d N) n b k p J A t) :
+    s=t
+  obtain ⟨q,u,h,g,x⟩ := cuwa.pair_saturation.volume _ n b k p J A s a
+  obtain ⟨r,v,f,l,y⟩ := cuwa.pair_saturation.volume _ n b k p J A t c
+  have eq := cuwa.pair_index.unique d N n b k p ok F A q r h f
+  have e := fher.lattice_volume.unique d N n (p+k) ok F (cuwa.placed_pair n b p J A) u v g l
+  rw [←eq,←e] at y
+  have cancel : ∀ a b c : ℝ, 0<a → a*b=a*c → b=c
+    intro aa bb cc hp mm
+    have aux := mul_div_cancel_left.real aa bb (by linarith)
+    rw [mm,mul_div_cancel_left.real aa cc (by linarith)] at aux; exact aux.symm
+  have pos := fher.lattice_volume.pos _ n (p+k) _ u g
+  have one := h.1
+  have j : s*q=t*q := cancel u _ _ pos (by rw [x,y])
+  rw [mul_comm.real s q,mul_comm.real t q] at j
+  exact cancel q s t (by linarith) j
+
++ cuwa.pair_saturation.bound (d N n b k p : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ) (s q v : ℝ)
+    (a : cuwa.pair_saturation (cm_field d N) n b k p J A s)
+    (h : cuwa.pair_index (cm_field d N) n b k p A q) (le : v≤q) :
+    ∃ u, fher.lattice_volume (cm_field d N) n (p+k) (cuwa.placed_pair n b p J A) u ∧
+      u*(s*q)=1 ∧ u*(s*v)≤1
+  obtain ⟨r,u,f,g,x⟩ := cuwa.pair_saturation.volume _ n b k p J A s a
+  rw [cuwa.pair_index.unique d N n b k p ok F A r q f h] at x
+  have pos := fher.lattice_volume.pos _ n (p+k) _ u g
+  have one := a.1
+  have t := mul_le_mul_of_nonneg_left.real _ _ s le (by linarith)
+  refine ⟨u,g,x,?_⟩
+  rw [←x]; exact mul_le_mul_of_nonneg_left.real _ _ u t (by linarith)

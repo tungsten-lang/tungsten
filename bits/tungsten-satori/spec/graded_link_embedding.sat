@@ -1,0 +1,7 @@
+import modular.graded_link_embedding
+
+#axioms cmat.cross_gram.embed
+#axioms cmat.cross_gram.embed_det
+#axioms cuwa.difference_gram.embed_det
+#axioms cuwa.paired_columns.embed
+#axioms cuwa.difference_gram.embedded_bound

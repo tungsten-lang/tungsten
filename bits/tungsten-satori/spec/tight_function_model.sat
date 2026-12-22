@@ -1,0 +1,6 @@
+import modular.tight_function_model
+
+#axioms period.columns.inside
+#axioms galg.change_rep.eval
+#axioms galg.function_model.change
+#axioms galg.function_model.normalize

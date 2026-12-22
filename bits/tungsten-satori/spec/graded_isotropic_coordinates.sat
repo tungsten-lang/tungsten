@@ -1,0 +1,5 @@
+import modular.graded_isotropic_coordinates
+
+#axioms cuwa.pair_left.moved
+#axioms cuwa.pair_left.fixed
+#axioms cuwa.pair_left.inverse

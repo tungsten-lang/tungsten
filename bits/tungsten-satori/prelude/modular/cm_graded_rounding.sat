@@ -1,0 +1,84 @@
+-- Reduce simultaneous CM embeddings in the skew Cayley chart.
+-- A single integral basis suffices even if the entries of the
+-- inverse form have denominators.
+import modular.integral_cayley_reduction
+import modular.cm_short_basis
+import number_theory.cm_hecke_setup
+
++ cscb.reduce_multiple (p N M : ℕ) (z : ℂ) (ok : ctp.field_ok p N) (pos : 1≤M) (hz : cm_field p N z) :
+    ∃ a, cuwa.multiple (cm_field p N) M a ∧ cscb.small p N ((M : ℝ)*cscb.Bd p N) (complex.add z a)
+  have field := cm_field.subfield p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have nz := ccm_box.den_ne_zero M pos
+  have m : cm_field p N (ccm_box.den M) := csubfield.of_nat_mem _ field M
+  set t := complex.mul (complex.inv (ccm_box.den M)) z with ht
+  have h : cm_field p N t := by rw [ht]; exact field.1.2.2.2.2 _ _ (field.2 _ m nz) hz
+  obtain ⟨b,ib,s⟩ := cscb.reduce p N ok t h
+  refine ⟨complex.mul (ccm_box.den M) (complex.neg b),⟨complex.neg b,(cnf_int.subring _ field).2.2.2.1 _ ib,by rfl⟩,?_⟩
+  have e : complex.mul (ccm_box.den M) t=z
+    rw [ht,←complex.mul_assoc,complex.mul_inv_cancel _ nz,complex.one_mul]
+  have r : complex.add z (complex.mul (ccm_box.den M) (complex.neg b))=complex.mul (ccm_box.den M) (complex.sub t b)
+    rw [complex.sub_eq_add_neg,complex.left_distrib,e]
+  rw [r]; intro j hj u
+  have aut := (cm_gal_aut.spec p N j ok.prime ok.d4 ok.N1_pos ok.not_dvd u).1
+  unfold ccm_box.den
+  rw [aut.2.2.1,cfield_aut.of_nat _ aut M,complex.abs_mul,complex.abs_of_real_nonneg _ (cast_nonneg.real M)]
+  exact mul_le_mul_of_nonneg_left.real _ _ _ (s j hj u) (cast_nonneg.real M)
+
++ cuwa.skew_half (z w a b : ℂ) (e : complex.add (complex.conj w) z=complex.zero) :
+    complex.add z (complex.mul (complex.of_real (1/2)) (complex.sub a (complex.conj b)))=
+      complex.mul (complex.of_real (1/2)) (complex.sub (complex.add z a) (complex.conj (complex.add w b)))
+  have h : complex.conj w=complex.neg z
+    have t : complex.conj w=complex.sub (complex.add (complex.conj w) z) z := by ring
+    rw [t,e]; ring
+  have q : complex.sub (complex.add z a) (complex.conj (complex.add w b))=
+      complex.add (complex.add z z) (complex.sub a (complex.conj b))
+    rw [complex.conj_add,h]; ring
+  rw [q,complex.left_distrib,cuwa.half_double]
+
++ cscb.small.half_difference (p N : ℕ) (R : ℝ) (x y : ℂ) (ok : ctp.field_ok p N)
+    (a : cscb.small p N R x) (b : cscb.small p N R y) :
+    cscb.small p N R (complex.mul (complex.of_real (1/2)) (complex.sub x y))
+  intro j hj u
+  have aut := (cm_gal_aut.spec p N j ok.prime ok.d4 ok.N1_pos ok.not_dvd u).1
+  have rat : crat (complex.of_real (1/2)) := by refine ⟨1,2,by decide,?_⟩; left; norm_num
+  rw [aut.2.2.1,cmh.aut_fix_crat _ aut _ rat,cfield_aut.sub _ aut,complex.abs_mul,complex.abs_of_real_nonneg (1/2) (by norm_num),complex.sub_eq_add_neg]
+  have t := complex.abs_add_le (cm_gal_aut p N j x) (complex.neg (cm_gal_aut p N j y))
+  rw [complex.abs_neg] at t; linarith [a j hj u,b j hj u]
+
+
++ cscb.rounding (p N M : ℕ) (ok : ctp.field_ok p N) (pos : 1≤M) :
+    ∃ red, cuwa.rounding (cm_field p N) (cuwa.multiple (cm_field p N) M) (cscb.small p N ((M : ℝ)*cscb.Bd p N)) red
+  have field := cm_field.subfield p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  set R := (M : ℝ)*cscb.Bd p N with hR
+  set P := (fun z a => cuwa.multiple (cm_field p N) M a ∧ cscb.small p N R (complex.add z a)) with hP
+  set red := (fun z => choice (P z)) with hr
+  have h : ∀ z, cm_field p N z → cuwa.multiple (cm_field p N) M (red z) ∧ cscb.small p N R (complex.add z (red z))
+    intro z hz
+    have ex : ∃ a, P z a := by rw [hP,hR]; exact cscb.reduce_multiple p N M z ok pos hz
+    have s := choice.spec (P z) ex; rw [hr]; rw [hP] at s; rw [hP]; exact s
+  refine ⟨red,cuwa.multiple.zero _ M field,?_,by intro z hz; exact (h z hz).1,?_⟩
+  · intro j hj u
+    have aut := (cm_gal_aut.spec p N j ok.prime ok.d4 ok.N1_pos ok.not_dvd u).1
+    rw [cfield_aut.zero _ aut,complex.abs_zero,hR]
+    exact mul_nonneg.real _ _ (cast_nonneg.real M) (by linarith [(cscb.Bd_spec p N ok).1])
+  intro z w hz hw eq
+  have e := h w hw
+  have v := field.1.2.2.1 _ _ hw (cuwa.multiple.mem _ M (red w) field e.1)
+  rw [cuwa.skew_half z w (red z) (red w) eq]
+  exact cscb.small.half_difference p N R _ _ ok (h z hz).2 (cscb.small_conj p N ok R _ v e.2)
+
++ cuwa.cm_parameter_reduction (p N n c : ℕ) (d : ℕ → ℕ) (H L : Mat n n)
+    (ok : ctp.field_ok p N) (dual : cuwa.duality n c d H L)
+    (h : cmat.entries_in (cm_field p N) n H) (l : cmat.entries_in (cm_field p N) n L) :
+    ∃ R : ℝ, 1≤R ∧ ∀ X, cuwa.rational_group (cm_field p N) n d H X →
+      ∃ Q, cuwa.integral_group (cm_field p N) n d H Q ∧
+        cmat.entries_in (cscb.small p N R) n (cuwa.parameter n H (cmat.mul n X Q))
+  have nf := cm_field.cnf p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have field := cm_field.subfield p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have star := cm_field.conj_closed p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨M,pos,clear⟩ := fher.clear p N n (fun _ => L) ok (fher.rep.constant_matrix _ _ n L nf l)
+  obtain ⟨red,round⟩ := cscb.rounding p N M ok pos
+  refine ⟨(M : ℝ)*cscb.Bd p N,?_,?_⟩
+  · have m := (cast_le.real 1 M).mpr pos; rw [cast_one.real] at m; nlinarith [(cscb.Bd_spec p N ok).1]
+  intro X x
+  exact cuwa.integral_group.reduce _ _ red n c M d H L X field star dual h l clear round x

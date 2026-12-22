@@ -1,0 +1,25 @@
+-- The Cayley transform preserves X A = A Y. Only the two
+-- denominators need to be invertible.
+import modular.graded_cayley
+import modular.finite_target_products
+import modular.finite_unitary_intertwiner
+import modular.cm_divided_pullback
+import modular.split_divided_lattice
+
++ cuwa.intertwine.scale (n : ℕ) (X A Y : ℕ → ℕ → ℂ)
+    (eq : cmat.eq_on n (cmat.mul n X A) (cmat.mul n A Y)) (r : ℂ) :
+    cmat.eq_on n (cmat.mul n (cmat.scalar_multiple r X) A) (cmat.mul n A (cmat.scalar_multiple r Y))
+  intro i hi j hj
+  rw [cmat.scalar_multiple_mul,cmat.mul_scalar_multiple,eq i hi j hj]
+
++ cuwa.cayley.intertwine (n : ℕ) (X A Y : ℕ → ℕ → ℂ)
+    (eq : cmat.eq_on n (cmat.mul n X A) (cmat.mul n A Y))
+    (x : cmat.det n (cuwa.madd cmat.id X)≠complex.zero)
+    (y : cmat.det n (cuwa.madd cmat.id Y)≠complex.zero) :
+    cmat.eq_on n (cmat.mul n (cuwa.cayley n X) A) (cmat.mul n A (cuwa.cayley n Y))
+  apply cmat.intertwine.product n A (cuwa.msub cmat.id X) (cmat.inv n (cuwa.madd cmat.id X)) (cuwa.msub cmat.id Y) (cmat.inv n (cuwa.madd cmat.id Y))
+  · intro i hi j hj
+    rw [cuwa.mul_sub_l,cuwa.mul_sub_r,cmat.mul_id_left n A i j hi,cmat.mul_id_right n A i j hj,eq i hi j hj]
+  apply cmat.intertwine_inverses n (cmat.inv n (cuwa.madd cmat.id X)) A (cmat.inv n (cuwa.madd cmat.id Y)) (cuwa.madd cmat.id X) (cuwa.madd cmat.id Y) (cmat.inv_mul_eq_id n _ x) (cmat.mul_inv_eq_id n _ y)
+  intro i hi j hj
+  rw [cuwa.mul_add_l,cuwa.mul_add_r,cmat.mul_id_left n A i j hi,cmat.mul_id_right n A i j hj,eq i hi j hj]

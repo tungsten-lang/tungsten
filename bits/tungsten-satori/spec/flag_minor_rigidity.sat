@@ -1,0 +1,4 @@
+import modular.flag_minor_rigidity
+
+#axioms cuwa.frame_product.injective
+#axioms cuwa.frame_product.no_earlier

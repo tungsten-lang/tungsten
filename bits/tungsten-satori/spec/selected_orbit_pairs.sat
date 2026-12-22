@@ -1,0 +1,8 @@
+import modular.selected_orbit_pairs
+
+#axioms amp.align.exists
+#axioms amp.align.inside
+#axioms amp.align.same
+#axioms amp.align.extend
+#axioms amp.align.target
+#axioms amp.align.bare

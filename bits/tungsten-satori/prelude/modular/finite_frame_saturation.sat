@@ -1,0 +1,41 @@
+-- The saturated lattice has a primitive basis A C. The integral
+-- generators form A U, and U = C G with G integral. Its determinant
+-- volume is the saturation index.
+import modular.finite_frame_generators
+
++ fher.lattice_basis.change_integral (E : ℂ → Prop) (F : frame_ring.base E) (n k : ℕ)
+    (A C I U : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : fher.lattice_basis E n k A C)
+    (ic : ∀ w, cmat.eq_on k (cmat.mul k (I w) (C w)) cmat.id)
+    (int : frame_ring.matrix E n k (frame_ring.prod k A U)) :
+    frame_ring.matrix E k k (frame_ring.prod k I U)
+  obtain ⟨L,l,e⟩ := fher.lattice_basis.factor E F n k A C U c int
+  apply frame_ring.matrix.match_rect E k k L _ l
+  intro w fw i hi j hj; unfold frame_ring.prod
+  rw [cmat.mul_congr_right k (I w) (U w) (cmat.mul k (C w) (L w)) i j (by intro t ht; exact (e w fw t ht j hj).symm)]
+  rw [←cmat.mul_assoc,cmat.mul_congr_left k _ cmat.id _ i j (ic w i hi),cmat.mul_id_left k _ i j hi]
+
+-> fher.saturation (E : ℂ → Prop) (n r k : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (Q : ℕ → ℕ → ℂ) (u s : ℝ) : Prop :=
+  1≤s ∧ ∃ C U G, fher.lattice_basis E n k A C ∧ clmn.frame_index E k C u ∧
+    fher.generators E r k Q U ∧ frame_ring.matrix E k k G ∧ fher.frame E k k G ∧
+    clmn.frame_index E k G s ∧ ∀ w, cmat.eq_on k (cmat.mul k (C w) (G w)) (U w)
+
++ fher.saturation.exists (d N n r k : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (a : fher.frame (cm_field d N) n k A)
+    (int : frame_ring.matrix (cm_field d N) n r (frame_ring.prod k A (fun _ => Q)))
+    (q : ℝ) (idx : fher.lattice_volume (cm_field d N) r k (fun _ => cmat.transpose Q) q) :
+    ∃ u s, fher.saturation (cm_field d N) n r k A Q u s ∧ u*(s*q)=1
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨U,v,g,iv,qv⟩ := fher.generators.exists d N r k ok F Q q idx
+  obtain ⟨u,C,c,ic⟩ := fher.lattice_volume.exists d N n k ok F A a
+  obtain ⟨I,t,f,it,ut,ci,back⟩ := clmn.frame_index.inverse d N k ok C c.1 u ic
+  have m := fher.generators.integral _ F n r k Q A U g int
+  have gi := fher.lattice_basis.change_integral _ F n k A C I U c back m
+  have fr := fher.frame.rect_mul _ _ k k k nf I U f g.1
+  have vol := clmn.frame_index.mul _ _ k nf I U f g.1 t v it iv
+  have one := clmn.frame_index.integral d N k ok _ fr gi (t*v) vol
+  refine ⟨u,t*v,⟨one,C,U,frame_ring.prod k I U,c,ic,g,gi,fr,vol,?_⟩,?_⟩
+  · intro w i hi j hj; unfold frame_ring.prod
+    rw [←cmat.mul_assoc,cmat.mul_congr_left k _ cmat.id _ i j (ci w i hi),cmat.mul_id_left k _ i j hi]
+  have e : u*(t*v*q)=u*t*(q*v) := by ring
+  rw [e,ut,qv]; norm_num

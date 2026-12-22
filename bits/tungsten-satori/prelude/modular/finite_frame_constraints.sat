@@ -1,0 +1,68 @@
+-- Imposing additional integral linear readings on a lattice
+-- amounts to adjoining rows to a represented frame.
+import modular.finite_frame_lattice
+import modular.cm_hermitian_split
+
+-> fher.stack (n : ℕ) (A R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  chsp.stk n (A w) (R w)
+
++ fher.frame.stack (E : ℂ → Prop) (h n k r : ℕ) (nf : cnf E h)
+    (A R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame E n k A) (rep : fher.rep E r k R) :
+    fher.frame E (n+r) k (fher.stack n A R)
+  obtain ⟨L,l,left⟩ := a.section
+  set C := fun w i j => if j<n then L w i j else complex.zero with hC
+  refine ⟨?_,C,?_,?_⟩
+  · intro i hi j hj; unfold fher.stack chsp.stk; by_cases inA : i<n
+    · simp only [if_pos inA]; exact a.rep i inA j hj
+    simp only [if_neg inA]; exact rep (i-n) (by omega) j hj
+  · intro i hi j hj; rw [hC]; by_cases lt : j<n
+    · simp only [if_pos lt]; exact l i hi j lt
+    simp only [if_neg lt]; exact ⟨fun _ => complex.zero,cm_finite_phase.family.constant E h nf _ nf.1.1.1,by intro w fw; rfl⟩
+  intro w i hi j hj
+  rw [←left w i hi j hj,hC]; unfold cmat.mul fher.stack
+  rw [csum.split_add n r]
+  have z : csum r (fun u => complex.mul (if n+u<n then L w i (n+u) else complex.zero) (chsp.stk n (A w) (R w) (n+u) j))=complex.zero
+    apply csum.zero_of_all_zero; intro u hu; rw [if_neg (by omega),complex.zero_mul]
+  rw [z,complex.add_zero]; apply csum.congr; intro u hu; rw [if_pos hu,chsp.stk_lo _ _ _ u j hu]
+
++ fher.stack.integral (E : ℂ → Prop) (n k r : ℕ) (A R C : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    frame_ring.matrix E (n+r) k (frame_ring.prod k (fher.stack n A R) C) ↔
+      frame_ring.matrix E n k (frame_ring.prod k A C) ∧ frame_ring.matrix E r k (frame_ring.prod k R C)
+  have low : ∀ i<n, ∀ j, (fun w => frame_ring.prod k (fher.stack n A R) C w i j)=(fun w => frame_ring.prod k A C w i j)
+    intro i hi j; funext w; unfold frame_ring.prod fher.stack
+    apply cmat.mul_congr_left; intro v hv; exact chsp.stk_lo _ _ _ _ _ hi
+  have high : ∀ i j, (fun w => frame_ring.prod k (fher.stack n A R) C w (n+i) j)=(fun w => frame_ring.prod k R C w i j)
+    intro i j; funext w; unfold frame_ring.prod fher.stack
+    unfold cmat.mul; apply csum.congr; intro v hv; rw [chsp.stk_hi]
+  constructor
+  · intro all; constructor
+    · intro i hi j hj; rw [←low i hi j]; exact all i (by omega) j hj
+    intro i hi j hj; rw [←high i j]; exact all (n+i) (by omega) j hj
+  intro both i hi j hj; by_cases lt : i<n
+  · rw [low i lt j]; exact both.1 i lt j hj
+  have eq : i=n+(i-n) := by omega
+  rw [eq,high (i-n) j]; exact both.2 (i-n) (by omega) j hj
+
++ fher.lattice_volume.restrict (d N n k r : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (A R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame (cm_field d N) n k A) (rep : fher.rep (cm_field d N) r k R)
+    (u : ℝ) (x : fher.lattice_volume (cm_field d N) n k A u) :
+    ∃ i, 1≤i ∧ fher.lattice_volume (cm_field d N) (n+r) k (fher.stack n A R) (u*i)
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have frame := fher.frame.stack _ _ n k r nf A R a rep
+  obtain ⟨v,vol⟩ := fher.lattice_volume.exists d N (n+r) k ok F _ frame
+  have le : u≤v
+    obtain ⟨B,b,idx⟩ := vol
+    have int := (fher.stack.integral _ n k r A R B).mp b.2.mat
+    exact fher.lattice_volume.le d N n k ok F A B b.1 int.1 u v x idx
+  have pos := fher.lattice_volume.pos _ n k A u x
+  refine ⟨v/u,?_,?_⟩
+  · exact le_div_of_nonneg_den.real 1 v u (by linarith) (by intro e; linarith) (by intro p; linarith)
+  rw [←mul_div_assoc.real,mul_div_cancel_left.real u v (by linarith)]; exact vol
+
++ fher.lattice_volume.constrained (d N n k r : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (A R C : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : fher.frame (cm_field d N) k k C)
+    (a : frame_ring.matrix (cm_field d N) n k (frame_ring.prod k A C))
+    (test : frame_ring.matrix (cm_field d N) r k (frame_ring.prod k R C))
+    (u i v : ℝ) (h : fher.lattice_volume (cm_field d N) (n+r) k (fher.stack n A R) (u*i))
+    (idx : clmn.frame_index (cm_field d N) k C v) : u*i≤v
+  exact fher.lattice_volume.le d N (n+r) k ok F _ C c ((fher.stack.integral _ n k r A R C).mpr ⟨a,test⟩) _ _ h idx

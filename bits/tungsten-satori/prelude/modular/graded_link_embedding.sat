@@ -1,0 +1,49 @@
+-- Carry the Gram estimate through a CM embedding. Commutation
+-- with conjugation is required only on the actual columns.
+import modular.graded_link_volume
+import algebra.field_aut
+
++ cmat.cross_gram.embed (E : ℂ → Prop) (f : ℂ → ℂ) (aut : cfield_aut f) (star : caut_conj_compat f E)
+    (n : ℕ) (G A B : ℕ → ℕ → ℂ) (i j : ℕ) (a : ∀ r<n, E (A r i)) :
+    f (cmat.cross_gram n G A B i j)=cmat.cross_gram n (cmat.map f G) (cmat.map f A) (cmat.map f B) i j
+  have e : cmat.map f (cmat.cross_gram n G A B)=cmat.mul n (cmat.mul n (cmat.map f (cmat.adj A)) (cmat.map f G)) (cmat.map f B)
+    unfold cmat.cross_gram cmat.frame_dual; rw [cmat.map_mul f aut,cmat.map_mul f aut]
+  have h : f (cmat.cross_gram n G A B i j)=cmat.map f (cmat.cross_gram n G A B) i j := by rfl
+  rw [h,e]; unfold cmat.cross_gram cmat.frame_dual
+  apply cmat.mul_congr_left; intro l hl; apply cmat.mul_congr_left; intro r hr
+  unfold cmat.map cmat.adj; exact star _ (a r hr)
+
++ cmat.cross_gram.embed_det (E : ℂ → Prop) (f : ℂ → ℂ) (aut : cfield_aut f) (star : caut_conj_compat f E)
+    (n k : ℕ) (G A B : ℕ → ℕ → ℂ) (a : ∀ i<k, ∀ r<n, E (A r i)) :
+    f (cmat.det k (cmat.cross_gram n G A B))=cmat.det k (cmat.cross_gram n (cmat.map f G) (cmat.map f A) (cmat.map f B))
+  rw [cfield_aut.det f aut]; apply cmat.det_congr; intro i hi j hj
+  exact cmat.cross_gram.embed E f aut star n G A B i j (a i hi)
+
++ cuwa.difference_gram.embed_det (E : ℂ → Prop) (f : ℂ → ℂ) (aut : cfield_aut f) (star : caut_conj_compat f E)
+    (n k : ℕ) (G X A Y B : ℕ → ℕ → ℂ) (x : ∀ i<k, ∀ r<n, E (X r i)) (a : ∀ i<k, ∀ r<n, E (A r i)) :
+    f (cmat.det k (cuwa.difference_gram n G X A Y B))=
+      cmat.det k (cuwa.difference_gram n (cmat.map f G) (cmat.map f X) (cmat.map f A) (cmat.map f Y) (cmat.map f B))
+  rw [cfield_aut.det f aut]; apply cmat.det_congr; intro i hi j hj
+  unfold cmat.map cuwa.difference_gram
+  rw [cfield_aut.sub f aut,cmat.cross_gram.embed E f aut star n G X Y i j (x i hi),cmat.cross_gram.embed E f aut star n G A B i j (a i hi)]
+
+prop_structure cuwa.paired_columns (E : ℂ → Prop) (n k : ℕ) (G X A : ℕ → ℕ → ℂ) :=
+  out : ∀ i<k, ∀ r<n, E (X r i)
+  inp : ∀ i<k, ∀ r<n, E (A r i)
+  same : ∀ i<k, ∀ j<k, cmat.cross_gram n G X X i j=cmat.cross_gram n G A A i j
+
++ cuwa.paired_columns.embed (E : ℂ → Prop) (f : ℂ → ℂ) (aut : cfield_aut f) (star : caut_conj_compat f E)
+    (n k : ℕ) (G X A : ℕ → ℕ → ℂ) (h : cuwa.paired_columns E n k G X A) :
+    ∀ i<k, ∀ j<k, cmat.cross_gram n (cmat.map f G) (cmat.map f X) (cmat.map f X) i j=
+      cmat.cross_gram n (cmat.map f G) (cmat.map f A) (cmat.map f A) i j
+  intro i hi j hj
+  rw [←cmat.cross_gram.embed E f aut star n G X X i j (h.out i hi),←cmat.cross_gram.embed E f aut star n G A A i j (h.inp i hi),h.same i hi j hj]
+
++ cuwa.difference_gram.embedded_bound (E : ℂ → Prop) (f : ℂ → ℂ) (aut : cfield_aut f) (star : caut_conj_compat f E)
+    (n k : ℕ) (G X A Y B : ℕ → ℕ → ℂ) (p : cmat.is_psd n (cmat.map f G))
+    (l : cuwa.paired_columns E n k G X A) (r : cuwa.paired_columns E n k G Y B) :
+    complex.norm_sq (f (cmat.det k (cuwa.difference_gram n G X A Y B)))≤
+      ((2:ℝ)^k*complex.abs (f (cmat.det k (cmat.cross_gram n G A A))))*((2:ℝ)^k*complex.abs (f (cmat.det k (cmat.cross_gram n G B B))))
+  rw [cuwa.difference_gram.embed_det E f aut star n k G X A Y B l.out l.inp]
+  rw [cmat.cross_gram.embed_det E f aut star n k G A A l.inp,cmat.cross_gram.embed_det E f aut star n k G B B r.inp]
+  exact cuwa.difference_gram.bound n k _ _ _ _ _ p (cuwa.paired_columns.embed E f aut star n k G X A l) (cuwa.paired_columns.embed E f aut star n k G Y B r)

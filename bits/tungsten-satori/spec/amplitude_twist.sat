@@ -1,0 +1,5 @@
+import modular.amplitude_twist
+
+#axioms amp.cut_product.factor
+#axioms amp.bare.twist
+#axioms amp.twist.ne_one

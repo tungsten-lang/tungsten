@@ -1,0 +1,96 @@
+-- A change of basis in the function space makes the orbit tight.
+-- Its inverse acts on the functions and leaves every evaluation unchanged.
+import modular.sampled_orbit_action
+import modular.orbit_basis_transport
+
++ period.columns.inside (k b : ℕ) (F Φ : ℕ → α → ℂ) (A : ℕ → ℕ → ℂ)
+    (inside : ∀ i<b, ∃ w : ℕ → ℂ, Φ i=period.synthesis k F w) (j : ℕ) :
+    ∃ w : ℕ → ℂ, period.columns b Φ A j=period.synthesis k F w
+  set R := fun t i => (choice (fun w => Φ i=period.synthesis k F w)) t with hr
+  have h : ∀ i<b, Φ i=period.columns k F R i
+    intro i hi; rw [hr]; unfold period.columns; exact choice.spec _ (inside i hi)
+  use cmat.apply b R (fun i => A i j)
+  funext x; rw [←period.synthesis_columns k b F R]
+  unfold period.columns period.synthesis
+  apply csum.congr; intro i hi; rw [h i hi]; unfold period.columns period.synthesis; trivial
+
++ galg.change_rep.eval (N : ℕ) (m : ℕ → ℕ → ℕ)
+    (n : ℕ) (D : α → Prop) (B : α → ℕ → ℕ → ℂ)
+    (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ)
+    (Φ : ℕ → OrbitSite α → ℂ) (ev : galg.site_eval N m n D B b τ P Φ)
+    (W : ℕ → ℕ → ℂ) (nz : cmat.det b W≠complex.zero) :
+    galg.site_eval N m n D B b (galg.change_rep b W τ) (cmat.mul b W P) (period.columns b Φ (cmat.inv b W))
+  intro z dz a ha s hs x hx
+  set T := galg.orbit_matrix b (galg.change_rep b W τ) (cmat.mul b W P) s with ht
+  have back : ∀ i<b, cmat.apply b (cmat.inv b W) (fun j => T j x) i=galg.orbit_matrix b τ P s i x
+    intro i hi
+    have eq : cmat.apply b (cmat.inv b W) (fun j => T j x) i=cmat.mul b (cmat.inv b W) T i x := by unfold cmat.apply cmat.mul; trivial
+    have step : ∀ t<b, T t x=cmat.mul b W (galg.orbit_matrix b τ P s) t x
+      intro t h; rw [ht]; exact galg.change_rep.translate b W nz τ P s t h x
+    rw [eq,cmat.mul_congr_right b (cmat.inv b W) _ _ i x step,←cmat.mul_rect_assoc]
+    rw [cmat.mul_congr_left b _ _ (galg.orbit_matrix b τ P s) i x (cmat.inv_mul_eq_id b W nz i hi),cmat.mul_id_left b _ i x hi]
+  have h := period.synthesis_columns b b Φ (cmat.inv b W) (fun j => T j x) (OrbitSite.mk z a)
+  unfold period.synthesis at h
+  rw [h,←ev z dz a ha s hs x hx]; apply csum.congr; intro i hi; rw [back i hi]
+
+-> galg.function_basis (N : ℕ) (m : ℕ → ℕ → ℕ) (n : ℕ) (D : α → Prop) (B : α → ℕ → ℕ → ℂ)
+    (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ) (Φ : ℕ → OrbitSite α → ℂ) : Prop :=
+  (∀ i<b, ∃ w : ℕ → ℂ, Φ i=period.synthesis (N*n) (galg.site_values m n B) w) ∧
+  galg.site_eval N m n D B b τ P Φ ∧
+  (∀ z, D z → ∀ a<N, ∀ s<N, ∀ j<b,
+    csum b (fun i => complex.mul (Φ i (OrbitSite.mk z a)) (τ s i j))=Φ j (OrbitSite.mk z (m a s))) ∧
+  ∀ w : ℕ → ℂ, (∀ z, D z → ∀ a<N, period.synthesis b Φ w (OrbitSite.mk z a)=complex.zero) → ∀ i<b, w i=complex.zero
+
++ galg.function_model.change (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (D : α → Prop) (B : α → ℕ → ℕ → ℂ) (I : FunctionSamples (OrbitSite α))
+    (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ)
+    (rep : galg.is_rep N e m b τ) (span : galg.orbit_spans N n b τ P)
+    (Φ : ℕ → OrbitSite α → ℂ) (model : galg.function_model N m n D B I b τ P Φ)
+    (W : ℕ → ℕ → ℂ) (nz : cmat.det b W≠complex.zero) :
+    galg.function_basis N m n D B b (galg.change_rep b W τ) (cmat.mul b W P) (period.columns b Φ (cmat.inv b W))
+  obtain ⟨_,inside,ev,_,detect,_⟩ := model
+  have vals := galg.change_rep.eval N m n D B b τ P Φ ev W nz
+  refine ⟨?_,vals,?_,?_⟩
+  · intro i hi; exact period.columns.inside _ b _ Φ (cmat.inv b W) inside i
+  · intro z dz a ha s hs j hj
+    have r := galg.change_rep.is_rep N e m b τ rep W nz
+    have h := galg.change_rep.span N n b W nz τ P span
+    exact galg.site_eval.action N e m v G n D B b _ _ r h _ vals z dz a s ha hs j hj
+  intro w vanish i hi
+  have old : ∀ z, D z → ∀ a<N, period.synthesis b Φ (cmat.apply b (cmat.inv b W) w) (OrbitSite.mk z a)=complex.zero
+    intro z dz a ha; rw [←period.synthesis_columns]; exact vanish z dz a ha
+  have zero : ∀ j<b, cmat.apply b (cmat.inv b W) w j=complex.zero := detect (cmat.apply b (cmat.inv b W) w) old
+  have h : cmat.apply b (cmat.mul b W (cmat.inv b W)) w i=w i
+    rw [←cmat.apply_id_m50 b w i hi]; unfold cmat.apply; apply csum.congr; intro k hk; rw [cmat.mul_inv_eq_id b W nz i hi k hk]
+  rw [←h,cmat.apply_mul_rect]; unfold cmat.apply; apply csum.zero_of_all_zero; intro k hk
+  have z := zero k hk; unfold cmat.apply at z; rw [z,complex.mul_zero]
+
++ galg.function_model.normalize (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (D : α → Prop) (B : α → ℕ → ℕ → ℂ) (I : FunctionSamples (OrbitSite α))
+    (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ)
+    (rep : galg.is_rep N e m b τ) (span : galg.orbit_spans N n b τ P)
+    (Φ : ℕ → OrbitSite α → ℂ) (model : galg.function_model N m n D B I b τ P Φ)
+    (S : ℕ → Prop) (A : ℕ → ℕ → ℕ → ℂ)
+    (inter : ∀ s<N, S s → ∀ i<b, ∀ x<n, cmat.mul b (τ s) P i x=cmat.mul n P (A s) i x)
+    (cols : 0<n) :
+    ∃ W : ℕ → ℕ → ℂ, cmat.det b W≠complex.zero ∧
+      let ρ := galg.change_rep b W τ in let Q := cmat.mul b W P in
+      galg.is_unitary_rep N e m b ρ ∧ galg.orbit_spans N n b ρ Q ∧
+      (∀ s<N, S s → ∀ i<b, ∀ x<n, cmat.mul b (ρ s) Q i x=cmat.mul n Q (A s) i x) ∧
+      galg.function_basis N m n D B b ρ Q (period.columns b Φ (cmat.inv b W)) ∧
+      (0<b → galg.tight_orbit N n b ρ Q ((N:ℝ)*(n:ℝ)/(b:ℝ)) ∧
+        (b:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (galg.orbit_coeff b ρ Q s))=(N:ℝ)*(n:ℝ)^2)
+  have ex : ∃ W : ℕ → ℕ → ℂ, cmat.det b W≠complex.zero ∧
+      let ρ := galg.change_rep b W τ in let Q := cmat.mul b W P in
+      galg.is_unitary_rep N e m b ρ ∧ (0<b → galg.tight_orbit N n b ρ Q ((N:ℝ)*(n:ℝ)/(b:ℝ)) ∧
+        (b:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (galg.orbit_coeff b ρ Q s))=(N:ℝ)*(n:ℝ)^2)
+    by_cases live : 0<b
+    · obtain ⟨W,nz,unit,_,tight,total⟩ := galg.orbit_spans.normalize N e m v G n b τ P rep span cols live
+      exact ⟨W,nz,unit,fun _ => ⟨tight,total⟩⟩
+    obtain ⟨W,nz,tight⟩ := galg.change_rep.tight N n b τ P span 1 (by norm_num)
+    have unit := galg.tight_orbit.unitary N e m v G n b _ _ (galg.change_rep.is_rep N e m b τ rep W nz) 1 (by norm_num) tight
+    exact ⟨W,nz,unit,by intro h; contradiction⟩
+  obtain ⟨W,nz,unit,rest⟩ := ex
+  refine ⟨W,nz,unit,galg.change_rep.span N n b W nz τ P span,?_,galg.function_model.change N e m v G n D B I b τ P rep span Φ model W nz,rest⟩
+  intro s hs ms
+  exact galg.change_rep.intertwine n b W nz τ P s (A s) (inter s hs ms)

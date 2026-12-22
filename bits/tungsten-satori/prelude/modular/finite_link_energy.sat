@@ -1,0 +1,56 @@
+-- A single finite restriction approximates all coordinates of a
+-- vector of unordered sums, even on an arbitrary index type.
+import analysis.family_sum
+import algebra.energy_links
+import modular.mean_square_bound
+
++ l2.energy.exhaust (P : α → Prop) (F : α → ℕ → ℂ) (A : ℕ → ℂ) (n : ℕ) :
+    (∀ i<n, cfam_sum P (fun a => F a i) (A i)) →
+    ∀ δ : ℝ, 0<δ → ∃ k x, cfam_list P k x ∧
+      ∀ m y, cfam_list P m y → (∀ i<k, ∃ j<m, y j=x i) →
+        l2.energy n (l2.diff A (l2.total m (fun j => F (y j))))≤δ
+  induction n with s δ p n ih s δ p
+  · set x := fun i : ℕ => ε (fun a : α => True) with hx
+    refine ⟨0,x,cfam_list.empty P x,?_⟩
+    intro m y hy cover; unfold l2.energy; simp; linarith
+  rw [succ_eq_add_one.nat] at s ⊢
+  have pos : 0<δ/2 := by linarith
+  obtain ⟨k,x,hx,a⟩ := ih (by intro i hi; exact s i (by omega)) (δ/2) pos
+  obtain ⟨l,z,hz,b⟩ := s n (by omega) (sqrt (δ/2)) (sqrt_pos _ pos)
+  obtain ⟨r,u,hu,left,right⟩ := cfs.merge P k x hx l z hz
+  refine ⟨r,u,hu,?_⟩
+  intro m y hy cover
+  have low := a m y hy (cfs.cover_trans k r m x u y left cover)
+  have top := b m y hy (cfs.cover_trans l r m z u y right cover)
+  rw [complex.abs_sub_comm] at top
+  have half := (lt_sqrt_iff (δ/2) (complex.abs (complex.sub (A n) (csum m (fun j => F (y j) n)))) (by linarith) (complex.abs_nonneg _)).mp top
+  rw [pow_two.real,complex.abs_sq] at half
+  unfold l2.energy at low ⊢; rw [sum_below_succ]
+  unfold l2.diff l2.total at low ⊢; linarith
+
++ l2.energy.of_finite (P : α → Prop) (F : α → ℕ → ℂ) (A : ℕ → ℂ) (n : ℕ)
+    (sum : ∀ i<n, cfam_sum P (fun a => F a i) (A i))
+    (C : ℝ) (bd : ∀ k x, cfam_list P k x → l2.energy n (l2.total k (fun j => F (x j)))≤C) :
+    l2.energy n A≤C
+  apply l2.energy.closure; intro δ p
+  obtain ⟨k,x,hx,h⟩ := l2.energy.exhaust P F A n sum δ p
+  exact ⟨l2.total k (fun j => F (x j)),bd k x hx,h k x hx (cfs.self_cover k x)⟩
+
++ l2.energy.mean (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L) (A : ℕ → ℕ → ℂ)
+    (n : ℕ) (C : ℝ) (bd : ∀ t, l2.energy n (A t)≤C) :
+    l2.energy n (fun i => L (fun t => A t i))≤C
+  have b : ∀ i<n, ∃ B, ∀ t, complex.abs (A t i)≤B
+    intro i hi; use sqrt C; intro t
+    have e := single_le_sum.real (fun j => complex.norm_sq (A t j)) n i (by intro j hj; exact complex.norm_sq_nonneg _) hi
+    have d := bd t; unfold l2.energy at d
+    unfold complex.abs
+    exact sqrt_le_sqrt (complex.norm_sq (A t i)) C (complex.norm_sq_nonneg (A t i)) (by linarith)
+  exact ltest.avg.energy L h n A b C 0 (by intro t ht; exact bd t)
+
++ l2.energy.mean_of_finite (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (P : α → Prop) (F : ℕ → α → ℕ → ℂ) (A : ℕ → ℕ → ℂ) (n : ℕ)
+    (sum : ∀ t, ∀ i<n, cfam_sum P (fun a => F t a i) (A t i))
+    (C : ℝ) (bd : ∀ t k x, cfam_list P k x → l2.energy n (l2.total k (fun j => F t (x j)))≤C) :
+    l2.energy n (fun i => L (fun t => A t i))≤C
+  apply l2.energy.mean L h A n C; intro t
+  exact l2.energy.of_finite P (F t) (A t) n (sum t) C (bd t)

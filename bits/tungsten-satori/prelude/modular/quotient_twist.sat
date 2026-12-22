@@ -1,0 +1,20 @@
+-- The two finite covers and the eigenfunction that occur when
+-- passing a common stabilizer to a conjugate subgroup.
+import modular.common_stabilizer_level
+
+-> amp.quotient_twist (D L : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (pull : α → β → β) (K : β → ℂ) : Prop :=
+  cspa.sub D L one mul inv ∧ (∀ a, L a → ∀ t, K (pull a t)=K t) ∧
+  ∃ u, D u ∧ cspa.finite_mod L L mul inv (cspa.inner mul inv u) ∧
+    cspa.finite_mod L L mul inv (cspa.inner mul inv (inv u)) ∧
+    ∃ z, complex.abs z=1 ∧ z≠complex.one ∧ ∀ t, K (pull u t)=complex.mul z (K t)
+
+-> amp.weight (m x : ℕ) (pull : α → β → β) (C : ℕ → β → Prop) (p : ℕ × α) (u : β) : ℂ :=
+  complex.mul (amp.indicator (C (x/m)) u) (amp.indicator (C (fst p)) (pull (snd p) u))
+
++ amp.fixed.factor (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ) (Y : ℕ → β) (q : ℕ → ℂ) (p : ℕ × α) :
+    amp.fixed m x pull W (fun i => amp.indicator (C i)) k Y q p y=
+      csum k (fun j => complex.mul (complex.mul (q j) (amp.weight m x pull C p (Y j))) (amp.bare m x y pull W p (Y j)))
+  rw [amp.fixed.eval]; apply csum.congr; intro j hj
+  exact amp.cut_product.factor m x y pull W C (Y j) (q j) p

@@ -1,0 +1,92 @@
+-- A Cayley correction of depth r acts by addition through grade
+-- difference r. This applies to all multiplicities of the grades.
+import modular.graded_matrix_layers
+import modular.graded_skew
+
++ cuwa.layer.cayley_product (n r : ℕ) (d : ℕ → ℕ) (U X : Mat n n) (pr : 0<r)
+    (u : cuwa.unipotent n d U) (x : cuwa.layer n r d X) :
+    cuwa.unipotent n d (cmat.mul n U (cuwa.cayley n X))
+  have deep : cuwa.strict n d X := by intro i hi j hj low; exact x i hi j hj (by omega)
+  exact cmat.supports_order.mul n (fun i j => d i<d j) (by intro i hi k hk j hj a b; omega) _ _ u (cuwa.strict.image n d X deep)
+
++ cuwa.layer.half_change (n r : ℕ) (d : ℕ → ℕ) (U X : Mat n n) (pr : 0<r)
+    (u : cuwa.unipotent n d U) (x : cuwa.layer n r d X)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (low : d j≤d i+r) :
+    let V := cmat.mul n U (cuwa.cayley n X) in
+    complex.sub (cuwa.half_sum U i j) (cuwa.half_sum V i j)=X i j
+  have deep : cuwa.strict n d X := by intro a ha b hb h; exact x a ha b hb (by omega)
+  have eq := cuwa.cayley_right n X (cuwa.unipotent.det n d _ (cuwa.strict.add n d X deep))
+  set V := cmat.mul n U (cuwa.cayley n X) with hV
+  have v : cuwa.unipotent n d V := by rw [hV]; exact cuwa.layer.cayley_product n r d U X pr u x
+  have t : cmat.mul n V (cuwa.madd cmat.id X) i j=cmat.mul n U (cuwa.msub cmat.id X) i j
+    rw [hV,cmat.mul_assoc]; apply cmat.mul_congr_right; intro k hk; exact eq k hk j hj
+  rw [cuwa.mul_add_r,cuwa.mul_sub_r,cmat.mul_id_right n V i j hj,cmat.mul_id_right n U i j hj,cuwa.layer.left n r d V X v x i j hi hj low,cuwa.layer.left n r d U X u x i j hi hj low] at t
+  have diff : complex.sub (U i j) (V i j)=complex.add (X i j) (X i j)
+    have e : ∀ a b c, complex.add a c=complex.sub b c → complex.sub b a=complex.add c c
+      intro a b c h
+      have s : complex.sub b a=complex.add (complex.sub (complex.sub b c) (complex.add a c)) (complex.add c c) := by ring
+      rw [s,h,complex.sub_self,complex.zero_add]
+    exact e _ _ _ t
+  unfold cuwa.half_sum cmat.scalar_multiple cuwa.madd
+  rw [←cuwa.half_double (X i j),←diff]; ring
+
++ cuwa.layer.coordinate (n r : ℕ) (d : ℕ → ℕ) (U X : Mat n n) (pr : 0<r)
+    (u : cuwa.unipotent n d U) (x : cuwa.layer n r d X)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (low : d j≤d i+r) :
+    let V := cmat.mul n U (cuwa.cayley n X) in
+    cuwa.coordinate n V i j=complex.add (cuwa.coordinate n U i j) (X i j)
+  set V := cmat.mul n U (cuwa.cayley n X) with hV
+  have v : cuwa.unipotent n d V := by rw [hV]; exact cuwa.layer.cayley_product n r d U X pr u x
+  have diff : ∀ a<n, ∀ b<n, d b≤d a+r → complex.sub (cuwa.half_sum U a b) (cuwa.half_sum V a b)=X a b
+    intro a ha b hb le; rw [hV]; exact cuwa.layer.half_change n r d U X pr u x a b ha hb le
+  have y : cuwa.layer n r d (cuwa.msub (cuwa.half_sum U) (cuwa.half_sum V))
+    intro a ha b hb h; unfold cuwa.msub; rw [diff a ha b hb (by omega),x a ha b hb h]
+  have e := cuwa.layer.inverse_change n r d _ _ (cuwa.unipotent.half n d V v) (cuwa.unipotent.half n d U u) y i j hi hj low
+  rw [diff i hi j hj low] at e
+  unfold cuwa.coordinate cuwa.msub; rw [←e]; ring
+
+-> cuwa.slice (s : ℕ) (d : ℕ → ℕ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if d i+d j=s then A i j else complex.zero
+
++ cuwa.cut.slice (c r : ℕ) (d : ℕ → ℕ) (A : ℕ → ℕ → ℂ) (pr : 0<r) (i j : ℕ) :
+    cuwa.cut c d (cuwa.slice (c+r) d A) (cuwa.slice (c+r) d A) i j=
+      if d i+d j=c+r then complex.sub (A i j) (complex.conj (A j i)) else complex.zero
+  unfold cuwa.cut cuwa.slice
+  by_cases e : d i+d j=c+r
+  · rw [if_neg (by omega),if_pos e,if_pos (by omega),if_pos e]
+  by_cases low : d i+d j≤c
+  · rw [if_pos low,if_neg e]
+  rw [if_neg low,if_neg e,if_neg (by omega),if_neg e]; apply complex.ext <;> simp
+
++ cuwa.decode.layer (n c r : ℕ) (d : ℕ → ℕ) (L A : Mat n n) (pr : 0<r)
+    (l : cuwa.opposite n c d L) :
+    cuwa.layer n r d (cuwa.decode n c d L (cuwa.slice (c+r) d A) (cuwa.slice (c+r) d A))
+  intro i hi j hj low; unfold cuwa.decode cmat.mul
+  apply csum.zero_of_all_zero; intro k hk
+  by_cases e : d i+d k=c
+  · rw [cuwa.cut.slice c r d A pr k j,if_neg (by omega),complex.mul_zero]
+  rw [l i hi k hk e,complex.zero_mul]
+
++ cuwa.parameter.shift (n c r : ℕ) (d : ℕ → ℕ) (H L U A : Mat n n)
+    (pr : 0<r) (h : cuwa.duality n c d H L) (u : cuwa.unipotent n d U)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (low : d i+d j≤c+r) :
+    let B := cuwa.slice (c+r) d A in let V := cmat.mul n U (cuwa.point n c d L B B) in
+    cuwa.parameter n H V i j=complex.add (cuwa.parameter n H U i j)
+      (complex.mul (complex.of_real (1/2)) (cuwa.cut c d B B i j))
+  set B := cuwa.slice (c+r) d A with hB
+  set X := cuwa.decode n c d L B B with hX
+  set V := cmat.mul n U (cuwa.point n c d L B B) with hV
+  have x : cuwa.layer n r d X
+    rw [hX,hB]; exact cuwa.decode.layer n c r d L A pr h.back
+  have eq : cmat.mul n H (cuwa.coordinate n V) i j=cmat.mul n H (cuwa.madd (cuwa.coordinate n U) X) i j
+    unfold cmat.mul; apply csum.congr; intro k hk
+    by_cases e : d i+d k=c
+    · have m : cuwa.coordinate n V k j=complex.add (cuwa.coordinate n U k j) (X k j)
+        rw [hV]; unfold cuwa.point; rw [←hX]
+        exact cuwa.layer.coordinate n r d U X pr u x k j hk hj (by omega)
+      unfold cuwa.madd; rw [m]
+    rw [h.forward i hi k hk e,complex.zero_mul,complex.zero_mul]
+  have t : cmat.mul n H X i j=cuwa.cut c d B B i j
+    rw [hX]; have y := cuwa.undo n H L (cuwa.cut c d B B) h.right; exact y i hi j hj
+  unfold cuwa.parameter cuwa.encode cmat.scalar_multiple
+  rw [eq,cuwa.mul_add_r,t,complex.left_distrib]

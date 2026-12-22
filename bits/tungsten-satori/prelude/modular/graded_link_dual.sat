@@ -1,0 +1,64 @@
+-- Represent a separating functional by a vector over the same field.
+-- Applying the isometry to the vector transports the two readings.
+import modular.graded_link_separator
+import modular.rational_matrix_chart
+
+-> cuwa.dual (n : ℕ) (H : ℕ → ℕ → ℂ) (v : ℕ → ℂ) (i : ℕ) : ℂ :=
+  complex.conj (cmat.apply n H v i)
+
++ cuwa.dual.exists (E : ℂ → Prop) (field : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (n : ℕ) (H A : ℕ → ℕ → ℂ) (hg : cmat.gl_over E n H) (ag : cmat.gl_over E n A)
+    (m : ℕ → ℂ) (em : ∀ i<n, E (m i)) :
+    ∃ v, (∀ i<n, E (v i)) ∧ ∀ i<n, cuwa.dual n H (cmat.apply n A v) i=m i
+  have g := cmat.gl_over.mul E field n H A hg ag
+  set B := cmat.mul n H A with hB
+  have inv := cmat.field_inverse.of_det E field n B g.1 g.2
+  set z := fun i => complex.conj (m i) with hz
+  refine ⟨cmat.apply n (cmat.inv n B) z,?_,?_⟩
+  · intro i hi; unfold cmat.apply
+    apply csubring.csum_mem E field.1; intro j hj; rw [hz]
+    exact field.1.2.2.2.2 _ _ (inv.inverse_entries i hi j hj) (star _ (em j hj))
+  intro i hi
+  have e : cmat.apply n (cmat.mul n B (cmat.inv n B)) z i=cmat.apply n cmat.id z i
+    unfold cmat.apply; apply csum.congr; intro j hj; rw [inv.right i hi j hj]
+  unfold cuwa.dual
+  rw [←cmat.apply_mul_rect n n H A,←hB,←cmat.apply_mul_rect,e,cmat.apply_id_m50 n z i hi,hz,complex.conj_conj]
+
++ cuwa.dual.transport (n : ℕ) (H A : ℕ → ℕ → ℂ) (u : cmat.is_unitary n H A)
+    (v m : ℕ → ℂ) (pair : ∀ i<n, cuwa.dual n H (cmat.apply n A v) i=m i) :
+    ∀ i<n, cuwa.dual n H v i=cuwa.covector n m A i
+  intro i hi
+  have e : cmat.apply n H v i=cmat.apply n (cmat.mul n (cmat.mul n (cmat.adj A) H) A) v i
+    unfold cmat.apply; apply csum.congr; intro j hj; rw [u i hi j hj]
+  unfold cuwa.dual; rw [e,cmat.apply_mul_rect,cmat.apply_mul_rect]
+  unfold cuwa.covector
+  have eq : ∀ w, complex.conj (cmat.apply n (cmat.adj A) w i)=csum n (fun j => complex.mul (A j i) (complex.conj (w j)))
+    intro w; unfold cmat.apply cmat.adj; rw [csum.conj]
+    apply csum.congr; intro j hj; rw [complex.conj_mul,complex.conj_conj]
+  rw [eq]; apply csum.congr; intro j hj; rw [←pair j hj]; rfl
+
++ cuwa.dual.lift (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (v : ℕ → ℂ)
+    (zero : ∀ i, b≤i → i<b+k → cuwa.dual n H v i=complex.zero) :
+    cuwa.middle_lift n b k (cuwa.middle_part b k v) v
+  apply cuwa.middle_part.lift
+  intro j hj lt
+  have early := zero (2*(b+k)-j) (by omega) (by omega)
+  have z : cmat.apply n H v (2*(b+k)-j)=complex.zero
+    unfold cuwa.dual at early
+    rw [←complex.conj_conj (cmat.apply n H v (2*(b+k)-j)),early]; ring
+  have x := (cuwa.paired_flag.read n b k len H sig.paired (2*(b+k)-j) (by omega) (by omega) v).mp z
+  have e : 2*(b+k)-(2*(b+k)-j)=j := by omega
+  rw [e] at x; exact x
+
++ cuwa.dual.read (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (c : ℂ)
+    (row : ∀ j<n, H (b+k) j=complex.mul c (cmat.id (b+k) j))
+    (v m x y : ℕ → ℂ) (a : cuwa.middle_lift n b k y v)
+    (eq : ∀ i<n, cuwa.dual n H v i=m i) :
+    cuwa.reading n m (cuwa.middle_embed b k x)=complex.conj (cuwa.middle_pair b c x y)
+  have h := cuwa.middle_embed.lift n b k x (cuwa.middle_embed b k x) (by omega) (by intro i hi miss; rfl)
+  have e := cuwa.middle_lift.pairing n b k H c x y (cuwa.middle_embed b k x) v len sig row h a
+  rw [←e]; unfold cmat.pairing; rw [cdot.conj_symm]
+  unfold cuwa.reading cdot; apply csum.congr; intro i hi
+  rw [←eq i hi,complex.mul_comm]; rfl

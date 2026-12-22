@@ -1,0 +1,65 @@
+-- Subtract common flag vectors from the last unused coordinate
+-- downwards. Both middle projections stay fixed.
+import modular.graded_link_invariance
+import modular.scalar_flag
+import algebra.dyad_spread
+import algebra.tested_projection
+
+-> cuwa.same_middle (n b k : ℕ) (x y : ℕ → ℂ) : Prop :=
+  ∀ i<n, (i<b ∨ b+k≤i) → x i=y i
+
++ cuwa.common_flag.reduce (n b k : ℕ) (room : b+k<n) (A : ℕ → ℕ → ℂ) (z : ℂ)
+    (r : ℕ) (lo : b≤r) (hi : r<b+k) (h : cuwa.common_flag n b A z r) (v : ℕ → ℂ) :
+    ∃ x, x r=complex.zero ∧ (∀ i<n, (i<b ∨ r<i) → x i=v i) ∧
+      cuwa.same_middle n b k (cmat.apply n A x) (cmat.apply n A v)
+  obtain ⟨y,one,supp,image⟩ := h
+  refine ⟨fun i => complex.sub (v i) (complex.mul (v r) (y i)),?_,?_,?_⟩
+  · rw [one]; ring
+  · intro i ii out; rw [supp i ii (by omega)]; ring
+  intro i ii out
+  rw [cmat.apply_sub,cmat.apply_scaled_vector,image i ii (by omega)]
+  unfold cmat.id; rw [if_neg (by omega)]; ring
+
++ cuwa.common_flag.trim (n b k p : ℕ) (room : b+k<n) (le : p≤k) (A : ℕ → ℕ → ℂ) (z : ℂ)
+    (h : ∀ r, b+p≤r → r<b+k → cuwa.common_flag n b A z r) (v : ℕ → ℂ) :
+    ∃ x, cuwa.same_middle n b k x v ∧ cuwa.same_middle n b k (cmat.apply n A x) (cmat.apply n A v) ∧
+      ∀ i, b+p≤i → i<b+k → x i=complex.zero
+  have step : ∀ l : ℕ, l≤k-p → ∃ x, cuwa.same_middle n b k x v ∧
+      cuwa.same_middle n b k (cmat.apply n A x) (cmat.apply n A v) ∧
+      ∀ i, b+k-l≤i → i<b+k → x i=complex.zero
+    intro l; induction l with bound t ih bound
+    · exact ⟨v,by intro i hi out; rfl,by intro i hi out; rfl,by intro i lo up; omega⟩
+    rw [succ_eq_add_one.nat] at bound ⊢
+    obtain ⟨u,a,d,s⟩ := ih (by omega)
+    obtain ⟨x,c,e,f⟩ := cuwa.common_flag.reduce n b k room A z (b+k-(t+1)) (by omega) (by omega) (h _ (by omega) (by omega)) u
+    refine ⟨x,?_,?_,?_⟩
+    · intro i hi out; rw [e i hi (by omega)]; exact a i hi out
+    · intro i hi out; rw [f i hi out]; exact d i hi out
+    intro i lo up; by_cases eq : i=b+k-(t+1)
+    · rw [eq]; exact c
+    rw [e i (by omega) (by omega)]; exact s i (by omega) up
+  obtain ⟨x,a,d,s⟩ := step (k-p) (by omega)
+  exact ⟨x,a,d,by intro i lo up; exact s i (by omega) up⟩
+
++ cuwa.same_middle.lift (n b k : ℕ) (room : b+k<n) (x v y : ℕ → ℂ)
+    (eq : cuwa.same_middle n b k x v) (h : cuwa.middle_lift n b k y v) :
+    cuwa.middle_lift n b k y x
+  refine ⟨?_,?_,?_⟩
+  · intro i hi; rw [eq i (by omega) (by omega)]; exact h.1 i hi
+  · rw [eq (b+k) room (by omega)]; exact h.2.1
+  intro i hi up; rw [eq i hi (by omega)]; exact h.2.2 i hi up
+
+-> cuwa.short_input (n b k p : ℕ) (v : ℕ → ℂ) : Prop :=
+  ∀ i<n, b+p≤i → i≠b+k → v i=complex.zero
+
++ cuwa.link.trim (E : ℂ → Prop) (n b k p : ℕ) (room : b+k<n) (le : p≤k) (A : ℕ → ℕ → ℂ) (z : ℂ)
+    (h : ∀ r, b+p≤r → r<b+k → cuwa.common_flag n b A z r)
+    (x y : ℕ → ℂ) (link : cuwa.link E n b k A x y) :
+    ∃ v, cuwa.short_input n b k p v ∧ cuwa.middle_lift n b k y v ∧ cuwa.middle_lift n b k x (cmat.apply n A v)
+  obtain ⟨u,_,a,d⟩ := link
+  obtain ⟨v,e,f,s⟩ := cuwa.common_flag.trim n b k p room le A z h u
+  have l := cuwa.same_middle.lift n b k room _ _ _ e a
+  refine ⟨v,?_,l,cuwa.same_middle.lift n b k room _ _ _ f d⟩
+  intro i hi lo ne; by_cases lt : i<b+k
+  · exact s i lo lt
+  exact l.2.2 i hi (by omega)

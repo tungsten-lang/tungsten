@@ -1,0 +1,8 @@
+import modular.group_conjugation
+
+#axioms cspa.inner.mem
+#axioms cspa.inner.mul
+#axioms cspa.inner.inv
+#axioms cspa.inner.comp
+#axioms cspa.inner.undo
+#axioms cspa.inner.relative

@@ -1,0 +1,89 @@
+-- Choose coordinates making a spanning rectangular frame tight.
+import modular.orbit_quotient_energy
+import algebra.unitary_basis
+
++ cmat.row_gram_pd (k b : ℕ) (X Y : ℕ → ℕ → ℂ)
+    (span : cmat.eq_on b (cmat.mul k X Y) cmat.id) :
+    cmat.is_pd b (cmat.gram_cols k (cmat.adj X))
+  constructor
+  · exact (cmat.gram_cols_is_psd k b (cmat.adj X)).1
+  intro w nz; obtain ⟨i,hi,ne⟩ := nz
+  have eq : cmat.apply b (cmat.mul k (cmat.adj Y) (cmat.adj X)) w i=w i
+    rw [←cmat.apply_id_m50 b w i hi]; unfold cmat.apply; apply csum.congr; intro j hj
+    rw [←cmat.adj_mul,←cmat.adj_id i j]; unfold cmat.adj; rw [span j hj i hi]
+  rw [cmat.gram_pairing,cdot.self_re]
+  by_contra bad; apply ne; rw [←eq,cmat.apply_mul_rect]
+  unfold cmat.apply; apply csum.zero_of_all_zero; intro u hu
+  have z : cmat.apply b (cmat.adj X) w u=complex.zero
+    have a := single_le_sum.real (fun j => complex.norm_sq (cmat.apply b (cmat.adj X) w j)) k u
+      (fun j hj => complex.norm_sq_nonneg _) hu
+    apply (complex.norm_sq_eq_zero _).mp; linarith [complex.norm_sq_nonneg (cmat.apply b (cmat.adj X) w u)]
+  unfold cmat.apply at z; rw [z,complex.mul_zero]
+
++ cmat.row_factor (k b : ℕ) (X Y : ℕ → ℕ → ℂ)
+    (span : cmat.eq_on b (cmat.mul k X Y) cmat.id) :
+    ∃ V : ℕ → ℕ → ℂ, cmat.det b V≠complex.zero ∧
+      cmat.eq_on b (cmat.mul k X (cmat.adj X)) (cmat.mul b V (cmat.adj V))
+  obtain ⟨A,nz,eq⟩ := cmat.metric_basis.exists b _ (cmat.row_gram_pd k b X Y span)
+  refine ⟨cmat.adj A,?_,?_⟩
+  · rw [cmat.det_adj]; intro zero; apply nz
+    rw [←complex.conj_conj (cmat.det b A),zero]; ring
+  intro i hi j hj
+  have h := eq i hi j hj
+  unfold cmat.pull_metric cmat.gram_cols at h
+  have a : ∀ u<b, cmat.mul b (cmat.adj A) cmat.id i u=cmat.adj A i u
+    intro u hu; exact cmat.mul_id_right b _ i u hu
+  have z : ∀ u<k, cmat.adj (cmat.adj X) i u=X i u := by intro u hu; rw [cmat.adj_adj]
+  rw [cmat.mul_congr_left b _ _ A i j a,cmat.mul_congr_left k _ _ (cmat.adj X) i j z] at h
+  rw [←h]; apply cmat.mul_congr_right; intro t ht; rw [cmat.adj_adj]
+
++ cmat.dyad_change (k b : ℕ) (X Z W : ℕ → ℕ → ℂ)
+    (ev : ∀ i<b, ∀ j<k, cmat.mul b W X i j=Z i j) :
+    cmat.eq_on b (cmat.mul k Z (cmat.adj Z))
+      (cmat.mul b (cmat.mul b W (cmat.mul k X (cmat.adj X))) (cmat.adj W))
+  intro i hi j hj
+  have col : ∀ t<k, cmat.adj Z t j=cmat.mul b (cmat.adj X) (cmat.adj W) t j
+    intro t ht; rw [←cmat.adj_mul]; unfold cmat.adj; rw [ev j hj t ht]
+  rw [cmat.mul_congr_right k Z _ _ i j col,←cmat.mul_rect_assoc k b]
+  apply cmat.mul_congr_left; intro t ht
+  rw [←cmat.mul_congr_left k _ _ (cmat.adj X) i t (ev i hi),cmat.mul_rect_assoc]
+
++ cmat.tight_basis (k b : ℕ) (X Y : ℕ → ℕ → ℂ)
+    (span : cmat.eq_on b (cmat.mul k X Y) cmat.id) (c : ℝ) (pos : 0<c) :
+    ∃ W : ℕ → ℕ → ℂ, cmat.det b W≠complex.zero ∧
+      let Z := cmat.mul b W X in
+      ∀ i<b, ∀ j<b, cmat.mul k Z (cmat.adj Z) i j=complex.mul (complex.of_real c) (cmat.id i j)
+  obtain ⟨V,reg,eq⟩ := cmat.row_factor k b X Y span
+  set z := complex.of_real (sqrt c) with hz
+  set W := fun i j => complex.mul z (cmat.inv b V i j) with hw
+  have row : ∀ i<b, ∀ j<b, cmat.mul b W V i j=complex.mul z (cmat.id i j)
+    intro i hi j hj
+    rw [hw,←cmat.inv_mul_eq_id b V reg i hi j hj]
+    unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro t ht; ring
+  refine ⟨W,?_,?_⟩
+  · have nz : z≠complex.zero
+      intro zero; have h : complex.re z=0 := by rw [zero]; rfl
+      rw [hz] at h; unfold complex.of_real at h; simp at h; linarith [sqrt_pos c pos]
+    have live := cprod_c.ne_zero b (fun _ => z) (fun i hi => nz)
+    have inv := cmat.det_congr b _ _ (cmat.inv_mul_eq_id b V reg)
+    rw [cmat.det_mul,cmat.det_id] at inv
+    intro no; rw [hw,cmat.det_const_scale] at no
+    have a : complex.mul (complex.mul (cprod_c b (fun _ => z)) (cmat.det b (cmat.inv b V))) (cmat.det b V)=complex.zero
+      rw [no,complex.mul_zero_l]
+    rw [complex.mul_assoc,inv,complex.mul_one] at a; exact live a
+  intro i hi j hj
+  have img := cmat.dyad_change k b X (cmat.mul b W X) W (by intro p hp q hq; rfl)
+  have mid : ∀ p<b, cmat.mul b W (cmat.mul k X (cmat.adj X)) i p=complex.mul z (cmat.adj V i p)
+    intro p hp
+    have col : ∀ u<b, cmat.mul k X (cmat.adj X) u p=cmat.mul b V (cmat.adj V) u p
+      intro u hu; exact eq u hu p hp
+    rw [cmat.mul_congr_right b W _ _ i p col,←cmat.mul_rect_assoc b b,←cmat.mul_id_left b (cmat.adj V) i p hi]
+    unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro t ht
+    have r := row i hi t ht; unfold cmat.mul at r; rw [r,complex.mul_assoc]
+  have a : cmat.mul b (cmat.adj V) (cmat.adj W) i j=complex.mul z (cmat.id i j)
+    rw [←cmat.adj_mul,←cmat.adj_id i j]; unfold cmat.adj
+    rw [row j hj i hi,complex.conj_mul,hz,complex.conj_of_real]
+  have sq : complex.mul z z=complex.of_real c := by rw [hz,←complex.of_real_mul,(sqrt_spec c (by linarith)).2]
+  rw [img i hi j hj,←sq,complex.mul_assoc,←a]
+  unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro t ht
+  have r := mid t ht; unfold cmat.mul at r; rw [r,complex.mul_assoc]

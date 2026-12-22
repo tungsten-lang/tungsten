@@ -1,0 +1,44 @@
+-- In S A = B U the metric identity S* H S = H writes H A
+-- as S* (H B) U. Both triangular factors have determinant one
+-- on every initial frame.
+import modular.graded_frame_products
+import modular.flag_discriminant
+
++ cmat.intertwiner.metric (n : ℕ) (H S U A B : Mat n n)
+    (iso : cmat.is_unitary n H S) (eq : cmat.eq_on n (cmat.mul n S A) (cmat.mul n B U)) :
+    cmat.eq_on n (cmat.mul n H A)
+      (cmat.mul n (cmat.adj S) (cmat.mul n (cmat.mul n H B) U))
+  intro i hi j hj
+  have a := cmat.mul_congr_left n (cmat.mul n (cmat.mul n (cmat.adj S) H) S) H A i j (iso i hi)
+  have b := cmat.mul_congr_right n (cmat.mul n (cmat.adj S) H) (cmat.mul n S A) (cmat.mul n B U) i j (by intro t ht; exact eq t ht j hj)
+  rw [←a,cmat.mul_assoc,b,cmat.mul_assoc]
+  apply cmat.mul_congr_right
+  intro t ht; rw [cmat.mul_assoc]
+
++ cuwa.frame_block.sandwich (n b k l : ℕ) (d : ℕ → ℕ) (M S U : Mat n n)
+    (len : b+l≤n) (dim : l≤k+1) (same : ∀ i<n, d i=2*cuwa.string_grade b k i)
+    (s : cuwa.unipotent n d S) (u : cuwa.unipotent n d U) :
+    cmat.det l (cuwa.frame_block b (cmat.mul n (cmat.adj S) (cmat.mul n M U)))=cmat.det l (cuwa.frame_block b M)
+  have a := cuwa.frame_block.left n b l (cmat.mul n M U) S len (by intro j hj; exact cuwa.unipotent.frame_support n b k l d S j len dim same s hj)
+  have c := cuwa.frame_block.right n b l M U len (by intro j hj; exact cuwa.unipotent.frame_support n b k l d U j len dim same u hj)
+  unfold cmat.eq_on at a c
+  have e : complex.conj complex.one=complex.one := by apply complex.ext <;> simp <;> ring
+  rw [cmat.det_congr l _ _ a,cmat.det_mul,cmat.det_adj,cuwa.frame_block.det n b l d S len s,e,complex.one_mul]
+  rw [cmat.det_congr l _ _ c,cmat.det_mul,cuwa.frame_block.det n b l d U len u,complex.mul_one]
+
++ cuwa.frame_product.minors (n b k : ℕ) (d : ℕ → ℕ) (H S U A B : Mat n n)
+    (room : b+k<n) (same : ∀ i<n, d i=2*cuwa.string_grade b k i)
+    (s : cuwa.unipotent n d S) (u : cuwa.unipotent n d U)
+    (iso : cmat.is_unitary n H S) (eq : cmat.eq_on n (cmat.mul n S A) (cmat.mul n B U)) :
+    ∀ l≤k+1, cmat.det l (cuwa.frame_product n b H A)=cmat.det l (cuwa.frame_product n b H B)
+  intro l dim
+  have e := cmat.intertwiner.metric n H S U A B iso eq
+  have right : cuwa.frame_product n b H B=cuwa.frame_block b (cmat.mul n H B) := by funext i; funext j; rfl
+  rw [right,←cuwa.frame_block.sandwich n b k l d (cmat.mul n H B) S U (by omega) dim same s u]
+  apply cmat.det_congr; intro i hi j hj
+  exact e (b+i) (by omega) (b+j) (by omega)
+
++ cuwa.frame_disc.congr (k : ℕ) (N : ℝ) (A B : Mat (k+1) (k+1))
+    (e : ∀ l≤k+1, cmat.det l A=cmat.det l B) :
+    cuwa.frame_disc k N A=cuwa.frame_disc k N B
+  unfold cuwa.frame_disc; rw [e (k+1) (by omega),e k (by omega)]

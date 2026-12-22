@@ -1,0 +1,43 @@
+-- A stagewise estimate over arbitrary finite sets of links suffices.
+-- The mean is taken separately for each coordinate after summation.
+import modular.finite_link_energy
+import modular.product_strip_sum
+
++ l2.energy.geometric (n d : ℕ) (F : ℕ → ℕ → ℂ) (C : ℝ) (nn : 0≤C)
+    (step : ∀ j<d, 4^(d-j)*l2.energy n (F j)≤C) :
+    l2.energy n (l2.total d F)≤C
+  apply l2.energy.layers n d (fun j => l2.total j F) C nn
+  · intro i hi; unfold l2.total; rw [csum.zero]
+  intro j hj
+  have e : l2.diff (l2.total (j+1) F) (l2.total j F)=F j
+    funext i; unfold l2.diff l2.total; rw [csum.succ]; ring
+  rw [e]; exact step j hj
+
++ l2.energy.layers_of_finite (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (P : α → Prop) (n d : ℕ) (F : ℕ → ℕ → α → ℕ → ℂ) (A : ℕ → ℕ → ℕ → ℂ)
+    (sum : ∀ j<d, ∀ t, ∀ i<n, cfam_sum P (fun a => F j t a i) (A j t i))
+    (C : ℝ) (nn : 0≤C)
+    (bd : ∀ j<d, ∀ t k x, cfam_list P k x → 4^(d-j)*l2.energy n (l2.total k (fun r => F j t (x r)))≤C) :
+    l2.energy n (fun i => csum d (fun j => L (fun t => A j t i)))≤C
+  apply l2.energy.geometric n d (fun j i => L (fun t => A j t i)) C nn
+  intro j hj
+  have pos := pow_pos.real 4 (d-j) (by linarith)
+  rw [mul_comm.real]
+  apply (le_div_iff.real _ _ _ pos).mp
+  apply l2.energy.mean_of_finite L h P (F j) (A j) n (sum j hj)
+  intro t k x hx
+  apply (le_div_iff.real _ _ _ pos).mpr
+  rw [mul_comm.real]; exact bd j hj t k x hx
+
+-> l2.table (n : ℕ) (F : ℕ → ℕ → ℕ → ℂ) (i : ℕ) : ℂ := F (i/n/n) ((i/n)%n) (i%n)
+
++ l2.table.energy (m n : ℕ) (F : ℕ → ℕ → ℕ → ℂ) :
+    l2.energy (m*n*n) (l2.table n F)=(∑ s<m, ∑ x<n, ∑ y<n, complex.norm_sq (F s x y))
+  unfold l2.energy l2.table
+  rw [galg.grid.sum (m*n) n,galg.grid.sum m n]
+  apply sum_below.congr; intro s hs
+  apply sum_below.congr; intro x hx
+  apply sum_below.congr; intro y hy
+  have a := galg.flat_coord n (s*n+x) y hy
+  have b := galg.flat_coord n s x hx
+  rw [a.1,a.2,b.1,b.2]

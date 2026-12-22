@@ -1,0 +1,65 @@
+-- A finite cover of the integral points suffices. Write Q⁻¹=F a
+-- with a in the stabilizer, then X=(X Q F) a. The same bound
+-- applies to every translate, independent of the later averaging list.
+import modular.integral_radical_classes
+
++ cscb.small.finite (p N n m : ℕ) (F : ℕ → Mat n n) :
+    ∃ B : ℝ, 1≤B ∧ ∀ i<m, cmat.entries_in (cscb.small p N B) n (F i)
+  induction m with k ih
+  · exact ⟨1,by linarith,by intro i hi; omega⟩
+  obtain ⟨B,b,u⟩ := ih
+  obtain ⟨R,r,v⟩ := cscb.small.fixed p N n (F k)
+  refine ⟨B+R,by linarith,?_⟩
+  intro i hi; unfold cmat.entries_in; intro a ha j hj
+  by_cases lt : i<k
+  · exact cscb.small_mono p N B (B+R) _ (u i lt a ha j hj) (by linarith)
+  have e : i=k := by omega; rw [e]
+  exact cscb.small_mono p N R (B+R) _ (v a ha j hj) (by linarith)
+
++ fgl.diagonal.product (n : ℕ) (J T : (ℂ → ℝ) → Mat n n) (X Y : Mat n n)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id) :
+    fgl.diagonal n J T (cmat.mul n X Y)=fgl.mul n (fgl.diagonal n J T X) (fgl.diagonal n J T Y)
+  exact (fgl.chart.mul n J T (fun _ => X) (fun _ => Y) inv).symm
+
++ fgl.diagonal.redirect (n : ℕ) (J T : (ℂ → ℝ) → Mat n n) (X Q F : Mat n n) (a : (ℂ → ℝ) → Mat n n)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (x : cmat.det n X≠complex.zero) (q : cmat.det n Q≠complex.zero) (f : cmat.det n F≠complex.zero)
+    (v : fgl.group n a) (eq : fgl.mul n (fgl.diagonal n J T F) a=fgl.diagonal n J T (cmat.inv n Q)) :
+    fgl.mul n (fgl.diagonal n J T (cmat.mul n (cmat.mul n X Q) F)) a=fgl.diagonal n J T X
+  have g := fgl.laws n
+  have u := (fgl.diagonal.inv n J T inv X x).1
+  have b := fgl.diagonal.inv n J T inv Q q
+  have c := (fgl.diagonal.inv n J T inv F f).1
+  rw [fgl.diagonal.product n J T _ F inv,fgl.diagonal.product n J T X Q inv,g.assoc _ _ _ (g.mul_in _ _ u b.1) c v,eq,←b.2]
+  exact cspa.mul_inv_cancel_right _ _ _ _ g _ _ u b.1
+
+
++ fgl.graded_cover.bounded (p N n c : ℕ) (d : ℕ → ℕ) (H L : Mat n n) (J T : (ℂ → ℝ) → Mat n n)
+    (S : ((ℂ → ℝ) → Mat n n) → Prop) (ok : ctp.field_ok p N) (dual : cuwa.duality n c d H L)
+    (h : cmat.entries_in (cm_field p N) n H) (l : cmat.entries_in (cm_field p N) n L)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (sub : ∀ a, S a → fgl.group n a) (cover : fgl.graded_cover (cm_field p N) n d H J T S) :
+    ∃ K : ℝ, 1≤K ∧ ∀ x, fgl.graded_radical (cm_field p N) n d H J T x →
+      ∃ U, cuwa.rational_group (cm_field p N) n d H U ∧ cmat.entries_in (cscb.small p N K) n U ∧
+        ∃ a, S a ∧ fgl.mul n (fgl.diagonal n J T U) a=x
+  have field := cm_field.subfield p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨C,c0,reduce⟩ := cuwa.cm_matrix_reduction p N n c d H L ok dual h l
+  obtain ⟨m,F,f,cov⟩ := cover
+  obtain ⟨B,b,bound⟩ := cscb.small.finite p N n m F
+  set K := (n : ℝ)*(C*B) with hK
+  refine ⟨max 1 K,le_max_left.real 1 K,?_⟩
+  intro x hx; obtain ⟨X,t,e⟩ := hx
+  obtain ⟨Q,q,y⟩ := reduce X t
+  obtain ⟨j,hj,a,u,eq⟩ := cov (cmat.inv n Q) (cuwa.integral_group.inv _ n d H Q field q)
+  have r := cuwa.rational_group.product _ n d H X Q field t q.1
+  have v := cuwa.rational_group.product _ n d H (cmat.mul n X Q) (F j) field r (f j hj)
+  refine ⟨cmat.mul n (cmat.mul n X Q) (F j),v,?_,a,u,?_⟩
+  · have s : cmat.entries_in (cscb.small p N K) n (cmat.mul n (cmat.mul n X Q) (F j))
+      rw [hK]; unfold cmat.entries_in
+      apply cscb.small_mul p N n (cmat.mul n X Q) (F j) C B ok (by linarith)
+      · exact y
+      exact bound j hj
+    unfold cmat.entries_in; intro i hi k hk
+    exact cscb.small_mono p N K (max 1 K) _ (s i hi k hk) (le_max_right.real 1 K)
+  rw [e]
+  exact fgl.diagonal.redirect n J T X Q (F j) a inv (cuwa.unipotent.det n d X t.1) (cuwa.unipotent.det n d Q q.1.1) (cuwa.unipotent.det n d _ (f j hj).1) (sub a u) eq

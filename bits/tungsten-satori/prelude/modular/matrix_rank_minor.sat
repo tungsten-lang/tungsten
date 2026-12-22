@@ -1,0 +1,47 @@
+-- A minor of largest possible order gives coordinates on the
+-- row and column spaces, including when the matrix is singular.
+import modular.residue_row_basis
+import algebra.projection_denominator
+import finite_range
+
+-> cmat.has_minor (n : ℕ) (A : ℕ → ℕ → ℂ) (m : ℕ) : Prop :=
+  ∃ s t, (∀ i<m, s i<n) ∧ (∀ i<m, t i<n) ∧ cmat.det m (fun i j => A (s i) (t j))≠complex.zero
+
+-> cmat.rank_minor (n : ℕ) (A : ℕ → ℕ → ℂ) (m : ℕ) (s t : ℕ → ℕ) : Prop :=
+  (∀ i<m, s i<n) ∧ (∀ i<m, t i<n) ∧
+  cmat.det m (fun i j => A (s i) (t j))≠complex.zero ∧
+  ∀ l, cmat.has_minor n A l → l≤m
+
++ cmat.minor_injective (m : ℕ) (A : ℕ → ℕ → ℂ) (s t : ℕ → ℕ)
+    (nz : cmat.det m (fun i j => A (s i) (t j))≠complex.zero) :
+    (∀ i<m, ∀ j<m, s i=s j → i=j) ∧ (∀ i<m, ∀ j<m, t i=t j → i=j)
+  constructor
+  · intro i hi j hj eq; by_cases a : i<j
+    · have z := cmat.det_eq_rows_zero m (fun u v => A (s u) (t v)) i j a hj (by intro k hk; rw [eq])
+      exfalso; exact nz z
+    by_cases b : j<i
+    · have z := cmat.det_eq_rows_zero m (fun u v => A (s u) (t v)) j i b hi (by intro k hk; rw [eq])
+      exfalso; exact nz z
+    omega
+  intro i hi j hj eq; by_cases a : i<j
+  · have z := cmat.det_eq_cols_zero m (fun u v => A (s u) (t v)) i j a hj (by intro k hk; rw [eq])
+    exfalso; exact nz z
+  by_cases b : j<i
+  · have z := cmat.det_eq_cols_zero m (fun u v => A (s u) (t v)) j i b hi (by intro k hk; rw [eq])
+    exfalso; exact nz z
+  omega
+
++ cmat.has_minor.le (n : ℕ) (A : ℕ → ℕ → ℂ) (m : ℕ) (h : cmat.has_minor n A m) : m≤n
+  obtain ⟨s,t,a,_,z⟩ := h
+  exact nat.inj_bound m n s a (cmat.minor_injective m A s t z).1
+
++ cmat.rank_minor.exists (n : ℕ) (A : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i<n) (hj : j<n)
+    (nz : A i j≠complex.zero) :
+    ∃ m s t, 1≤m ∧ m≤n ∧ cmat.rank_minor n A m s t
+  have start : cmat.has_minor n A 1
+    refine ⟨fun _ => i,fun _ => j,by intro u hu; exact hi,by intro v hv; exact hj,?_⟩
+    rw [cmat.det_rank_one_entry]; exact nz
+  obtain ⟨m,hm,max⟩ := nat.attains_bounded_max (cmat.has_minor n A) (fun l => l) 1 start n (cmat.has_minor.le n A)
+  have le := cmat.has_minor.le n A m hm
+  obtain ⟨s,t,hs,ht,z⟩ := hm
+  exact ⟨m,s,t,max 1 start,le,hs,ht,z,max⟩

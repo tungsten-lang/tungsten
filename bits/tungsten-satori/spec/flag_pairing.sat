@@ -1,0 +1,6 @@
+import modular.flag_pairing
+
+#axioms cuwa.row_apply
+#axioms cuwa.paired_flag.read
+#axioms cuwa.flag_span.pairing
+#axioms cuwa.flag_column.detect

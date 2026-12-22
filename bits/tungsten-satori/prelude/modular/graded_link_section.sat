@@ -1,0 +1,44 @@
+-- The common flags give existence. The square system fixes one
+-- simultaneous lift that is independent of the choice of flags.
+import modular.graded_link_solve
+
+-> cuwa.section (n b k p : ℕ) (H A : ℕ → ℕ → ℂ) (c : ℂ) (i j : ℕ) : ℂ :=
+  if i<b then cmat.id i j else
+  if i=b+k then cuwa.short_system n b k p H A c p j else
+  if i<b+p then cuwa.short_system n b k p H A c (i-b) j else complex.zero
+
++ cuwa.lift_column.unique (n b k p : ℕ) (le : p≤k) (H A U : ℕ → ℕ → ℂ) (c : ℂ)
+    (j : ℕ) (v : ℕ → ℂ) (s : cuwa.short_input n b k p v) (a : cuwa.lift_column n b k A U j v)
+    (e : ∀ i<p+1, cuwa.short_vector b k p v i=cuwa.short_system n b k p H A c i j)
+    (i : ℕ) (hi : i<n) : cuwa.section n b k p H A c i j=v i
+  unfold cuwa.section
+  by_cases h : i<b
+  · rw [if_pos h,cuwa.lift_column.head n b k A U j v a i h]
+  rw [if_neg h]; by_cases z : i=b+k
+  · rw [if_pos z,←e p (by omega),z]; unfold cuwa.short_vector; rw [cuwa.short_index.last]
+  rw [if_neg z]; by_cases t : i<b+p
+  · rw [if_pos t,←e (i-b) (by omega)]; unfold cuwa.short_vector cuwa.short_index
+    have x : b+(i-b)=i := by omega
+    rw [if_pos (by omega),x]
+  rw [if_neg t,s i hi (by omega) z]
+
++ cuwa.lift_column.congr (n b k : ℕ) (room : b+k<n) (A U : ℕ → ℕ → ℂ) (j : ℕ)
+    (x v : ℕ → ℂ) (eq : ∀ i<n, x i=v i) (a : cuwa.lift_column n b k A U j v) :
+    cuwa.lift_column n b k A U j x
+  refine ⟨cuwa.same_middle.lift n b k room x v _ (by intro i hi _; exact eq i hi) a.1,?_⟩
+  apply cuwa.same_middle.lift n b k room _ (cmat.apply n A v) _ _ a.2
+  intro i hi _; unfold cmat.apply; apply csum.congr; intro t ht; rw [eq t ht]
+
++ cuwa.link.section (E : ℂ → Prop) (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
+    (H A U : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (c : ℂ)
+    (row : ∀ j<n, H (b+k) j=complex.mul c (cmat.id (b+k) j))
+    (nz : cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))≠complex.zero)
+    (z : ℂ) (h : ∀ r, b+p≤r → r<b+k → cuwa.common_flag n b A z r)
+    (j : ℕ) (link : cuwa.link E n b k A (cuwa.link_out b U j) (cuwa.link_in b U j)) :
+    cuwa.lift_column n b k A U j (fun i => cuwa.section n b k p H A c i j)
+  obtain ⟨v,s,u,w⟩ := cuwa.link.trim E n b k p (by omega) le A z h _ _ link
+  have a : cuwa.lift_column n b k A U j v := ⟨u,w⟩
+  have e := cuwa.lift_column.solve n b k p len le H A U pair c row nz j v s a
+  have ueq : ∀ i<n, cuwa.section n b k p H A c i j=v i
+    intro i hi; exact cuwa.lift_column.unique n b k p le H A U c j v s a e i hi
+  exact cuwa.lift_column.congr n b k (by omega) A U j (fun i => cuwa.section n b k p H A c i j) v ueq a

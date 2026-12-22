@@ -1,0 +1,6 @@
+import modular.finite_frame_index_change
+
+#axioms fher.frame.scale
+#axioms clmn.frame_index.scale
+#axioms fher.class_coordinates.scale
+#axioms fher.discriminant.scale

@@ -1,0 +1,48 @@
+-- Generators for the two determinantal ideals at a finite place.
+import modular.graded_link_border_lattices
+import modular.matrix_maximal_minor
+
+-> cuwa.border_content (n b k p m : ℕ) (P J : ℕ → ℕ → ℂ) (c : ℂ) (t : ℕ → ℕ) (w : ℂ → ℝ) : ℂ :=
+  complex.mul
+    (cmat.max_minor (n+1) (p+1) (cmat.transpose (cuwa.border_rows n b k p P c)) w)
+    (cmat.max_minor (n+1) (p+1+m) (cuwa.border_input n b k p J t) w)
+
++ cuwa.lattice_factors.le (n b k p m : ℕ) (P J : ℕ → ℕ → ℂ) (c : ℂ) (t : ℕ → ℕ)
+    (w : ℂ → ℝ) (fw : cfin_place w) (x : ℂ) (fac : cuwa.lattice_factors n b k p m P J c t w x) :
+    w x≤w (cuwa.border_content n b k p m P J c t w)
+  obtain ⟨s,v,e,hs,hv,he,eq⟩ := fac
+  obtain ⟨l,pw⟩ := fw
+  have a := cmat.max_minor.columns (n+1) (p+1) (by omega) (cuwa.border_rows n b k p P c) w s hs
+  have d := (cmat.max_minor.spec (n+1) (p+1+m) (by omega) (cuwa.border_input n b k p J t) w).2 v hv
+  have small : ∀ z, w (complex.mul z e)≤w z
+    intro z; rw [cpadic_place.mul l w pw]
+    have g := mul_le_mul_of_nonneg_left.real _ _ _ he (cpadic_place.nonneg l w pw z); linarith
+  rw [eq]; apply le_trans.real _ _ _ (small (complex.mul (cmat.det (p+1) (fun i j => cuwa.border_rows n b k p P c i (s j))) (cmat.det (p+1+m) (fun i j => cuwa.border_input n b k p J t (v i) j))))
+  unfold cuwa.border_content cmat.max_minor
+  rw [cpadic_place.mul l w pw,cpadic_place.mul l w pw]
+  exact mul_le_mul.real _ _ _ _ a d (cpadic_place.nonneg l w pw _) (cpadic_place.nonneg l w pw _)
+
++ cuwa.border_content.mem (E : ℂ → Prop) (f : csubfield E) (n b k p m : ℕ) (room : b+k<n) (le : p≤k)
+    (P J : ℕ → ℕ → ℂ) (c : ℂ) (t : ℕ → ℕ) (w : ℂ → ℝ)
+    (h : ∀ i<n, ∀ j<n, E (P i j)) (g : ∀ i<n, ∀ j<n, E (J i j)) (hc : E c) :
+    E (cuwa.border_content n b k p m P J c t w)
+  unfold cuwa.border_content; apply f.1.2.2.2.2
+  · apply cmat.max_minor.mem E f _ _ (by omega)
+    intro i hi j hj; unfold cmat.transpose cuwa.border_rows cmat.append_entry
+    by_cases lt : i<n
+    · rw [if_pos lt]; exact h _ (cuwa.short_index.room n b k p room le j) i lt
+    rw [if_neg lt]; by_cases top : j=p
+    · rw [if_pos top]; exact f.1.2.2.2.1 _ hc
+    rw [if_neg top]; exact f.1.1
+  apply cmat.max_minor.mem E f _ _ (by omega)
+  intro i hi j hj; unfold cuwa.border_input cmat.block_diag
+  by_cases lt : i<n
+  · rw [if_pos lt]; by_cases right : cuwa.border_index n b k p t j<n
+    · rw [if_pos right]; exact g i lt _ right
+    rw [if_neg right]; exact f.1.1
+  rw [if_neg lt]; by_cases right : cuwa.border_index n b k p t j<n
+  · rw [if_pos right]; exact f.1.1
+  rw [if_neg right]; unfold cmat.id
+  by_cases eq : i-n=cuwa.border_index n b k p t j-n
+  · rw [if_pos eq]; exact f.1.2.1
+  rw [if_neg eq]; exact f.1.1

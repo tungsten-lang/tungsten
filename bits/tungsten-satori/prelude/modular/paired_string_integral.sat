@@ -1,0 +1,41 @@
+-- For an integral reciprocal central coefficient and a unit step,
+-- all initial columns of the inverse monomial chart are integral.
+import modular.paired_string
+import number_theory.cyclotomic_cm_field
+import algebra.valuation_torsion
+
++ cuwa.string.back_integral (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (b k : ℕ) (σ : ℕ → ℕ) (c e z y : ℂ) (nc : c≠complex.zero) (nz : z≠complex.zero)
+    (ic : w (complex.inv c)≤1) (uz : w z=1) (i j : ℕ) (hj : j<k) :
+    w (cuwa.back σ (cuwa.string b k c e z y) i (b+j))≤1
+  unfold cuwa.back; by_cases eq : i=σ (b+j)
+  · rw [if_pos eq]; unfold cuwa.string
+    have no : ¬b+j<b := by omega
+    have le : b+j≤b+k := by omega
+    have np := cpow_nat.ne_zero z nz (b+k-(b+j))
+    rw [if_neg no,if_pos le,complex.inv_mul _ _ nc np,cpadic_place.mul p w pw,cpadic_place.inv p w pw _ np]
+    have one : (1:ℝ)/1=1 := by norm_num
+    rw [cpadic_place.pow p w pw,uz,one_pow.real,one,mul_one.real]
+    exact ic
+  rw [if_neg eq,cpadic_place.zero p w pw]; norm_num
+
++ cuwa.string.paired_integral (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (b k : ℕ) (σ : ℕ → ℕ) (direct : Prop) (N x : ℂ) (hn : N≠complex.zero) (hx : x≠complex.zero)
+    (int : w N≤1) (unit : w x=1) (i j : ℕ) (hj : j<k) :
+    let c := complex.inv (complex.neg N) in
+    let a := if direct then cuwa.string b k complex.one c (complex.neg x) x
+      else cuwa.string b k c complex.one x (complex.neg x) in
+    w (cuwa.back σ a i (b+j))≤1
+  have neg : ∀ z, z≠complex.zero → complex.neg z≠complex.zero
+    intro z h e; apply h
+    have y := complex.neg_neg z
+    rw [e] at y; rw [←y]; ring
+  by_cases t : direct
+  · rw [if_pos t]
+    have ic : w (complex.inv complex.one)≤1 := by rw [complex.inv_one,cpadic_place.one p w pw]; linarith
+    have uz : w (complex.neg x)=1 := by rw [cpadic_place.neg_val p w pw]; exact unit
+    exact cuwa.string.back_integral p w pw b k σ _ _ _ _ complex.one_ne_zero (neg _ hx) ic uz i j hj
+  rw [if_neg t]
+  have ne := neg _ hn
+  have ic : w (complex.inv (complex.inv (complex.neg N)))≤1 := by rw [complex.inv_inv _ ne,cpadic_place.neg_val p w pw]; exact int
+  exact cuwa.string.back_integral p w pw b k σ _ _ _ _ (complex.inv_ne_zero _ ne) hx ic unit i j hj

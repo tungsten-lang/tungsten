@@ -1,0 +1,6 @@
+import modular.selected_orbit_cosets
+
+#axioms amp.selected_pair.unique
+#axioms amp.cell.pick_right
+#axioms amp.selected_pair.cover
+#axioms amp.selected_pair.section

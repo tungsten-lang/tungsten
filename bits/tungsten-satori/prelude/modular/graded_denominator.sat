@@ -1,0 +1,91 @@
+-- Rescale a graded upper unitriangular matrix by the inverse
+-- powers of one common denominator.
+import modular.graded_cayley
+import modular.cm_cartan_double_coset
+import modular.rational_level_denominator
+import algebra.valuation_chevalley
+import algebra.class_coefficients
+import algebra.valued_matrix_and_sylvester
+import algebra.steinitz_aut
+
+-> cuwa.grade_scale (d : ℕ → ℕ) (z : ℂ) : ℕ → ℕ → ℂ :=
+  cmat.diag (fun i => cpow_nat z (d i))
+
++ cuwa.grade_scale.entries (E : ℂ → Prop) (field : csubfield E) (n : ℕ) (d : ℕ → ℕ) (z : ℂ) (hz : E z) :
+    cmat.entries_in E n (cuwa.grade_scale d z)
+  unfold cmat.entries_in; intro i hi j hj; unfold cuwa.grade_scale cmat.diag
+  by_cases e : i=j
+  · rw [if_pos e]; exact csubring.cpow_mem E field.1 z hz (d i)
+  rw [if_neg e]; exact field.1.1
+
++ cuwa.grade_scale.inverse (n : ℕ) (d : ℕ → ℕ) (z : ℂ) (nz : z≠complex.zero) :
+    cmat.eq_on n (cmat.mul n (cuwa.grade_scale d (complex.inv z)) (cuwa.grade_scale d z)) cmat.id
+  intro i hi j hj; unfold cuwa.grade_scale
+  rw [ccdc.mul_diag_r n _ _ i j hj]
+  unfold cmat.diag cmat.id
+  by_cases e : i=j
+  · rw [if_pos e,if_pos e,e,←cpow_nat.mul_dist,complex.inv_mul_cancel z nz,cpow_nat.one]
+  rw [if_neg e,if_neg e,complex.zero_mul]
+
++ cuwa.grade_scale.entry (n : ℕ) (d : ℕ → ℕ) (z : ℂ) (nz : z≠complex.zero)
+    (A : Mat n n) (i j : ℕ) (hi : i<n) (hj : j<n) :
+    let V := cuwa.position n (cuwa.grade_scale d (complex.inv z)) (cuwa.grade_scale d z) A in
+    (d i≤d j → V i j=complex.mul (cpow_nat z (d j-d i)) (A i j)) ∧ (A i j=complex.zero → V i j=complex.zero)
+  unfold cuwa.position cuwa.grade_scale
+  rw [ccdc.mul_diag_r n _ _ i j hj,ccdc.mul_diag_l n _ _ i j hi]
+  constructor
+  · intro h
+    have e : cpow_nat z (d j)=complex.mul (cpow_nat z (d i)) (cpow_nat z (d j-d i))
+      have r : d i+(d j-d i)=d j := by omega; rw [←cpow_nat.add,r]
+    have k : complex.mul (cpow_nat (complex.inv z) (d i)) (cpow_nat z (d i))=complex.one
+      rw [←cpow_nat.mul_dist,complex.inv_mul_cancel z nz,cpow_nat.one]
+    have q : ∀ a b c t, complex.mul (complex.mul a b) (complex.mul c t)=complex.mul (complex.mul a c) (complex.mul t b) := by intro a b c t; ring
+    rw [e,q,k,complex.one_mul]
+  intro h; rw [h,complex.mul_zero,complex.zero_mul]
++ cuwa.grade_scale.integral (p n M : ℕ) (d : ℕ → ℕ) (pos : 1≤M) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (A : Mat n n) (uni : cuwa.unipotent n d A)
+    (clear : cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den M) A)) :
+    cmat.is_val_int w n (cuwa.position n (cuwa.grade_scale d (complex.inv (ccm_box.den M))) (cuwa.grade_scale d (ccm_box.den M)) A)
+  intro i hi j hj
+  have h := cuwa.grade_scale.entry n d (ccm_box.den M) A i j (ccm_box.den_ne_zero M pos) hi hj
+  by_cases grow : d i<d j
+  · have e : d j-d i=d j-d i-1+1 := by omega
+    have pow : cpow_nat (ccm_box.den M) (d j-d i)=complex.mul (cpow_nat (ccm_box.den M) (d j-d i-1)) (ccm_box.den M)
+      have s : ∀ z k, cpow_nat z (k+1)=complex.mul (cpow_nat z k) z := by intro z k; rfl
+      rw [←s,←e]
+    rw [h.1 (by omega),pow,complex.mul_assoc]
+    exact nfres.mul_le_one p w pw _ _ (nfres.pow_le_one p w pw (ccm_box.den M) (cpadic_place.nat_le_one p w pw M) (d j-d i-1)) (clear i hi j hj)
+  have id := uni i hi j hj grow
+  by_cases eq : i=j
+  · rw [h.1 (by rw [eq]; omega),id,eq]
+    have k : d j-d j=0 := by omega
+    have z : cpow_nat (ccm_box.den M) 0=complex.one := by rfl
+    rw [k,z,complex.one_mul]
+    exact (cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) n).1 j hj j hj
+  unfold cmat.id at id; rw [if_neg eq] at id
+  rw [h.2 id,cpadic_place.zero p w pw]; norm_num
+
++ fher.rep.constant_matrix (E : ℂ → Prop) (k n : ℕ) (nf : cnf E k) (A : Mat n n) (a : cmat.entries_in E n A) :
+    fher.rep E n n (fun _ => A)
+  intro i hi j hj
+  exact ⟨fun _ => A i j,cm_finite_phase.family.constant E k nf _ (a i hi j hj),by intro w fw; rfl⟩
+
++ cuwa.grade_scale.level (E : ℂ → Prop) (k n M : ℕ) (nf : cnf E k) (field : csubfield E)
+    (d : ℕ → ℕ) (pos : 1≤M) (A : Mat n n) (a : cmat.entries_in E n A) (uni : cuwa.unipotent n d A)
+    (clear : fher.cleared n M (fun _ => A)) :
+    fgl.level E n (fgl.diagonal n (fun _ => cuwa.grade_scale d (complex.inv (ccm_box.den M))) (fun _ => cuwa.grade_scale d (ccm_box.den M)) A)
+  have mem : E (ccm_box.den M) := csubfield.of_nat_mem E field M
+  have nz := ccm_box.den_ne_zero M pos
+  have l := fher.rep.constant_matrix E k n nf _ (cuwa.grade_scale.entries E field n d _ (field.2 _ mem nz))
+  have r := fher.rep.constant_matrix E k n nf _ (cuwa.grade_scale.entries E field n d _ mem)
+  have b := fher.rep.constant_matrix E k n nf _ a
+  unfold fgl.diagonal fgl.chart; apply fgl.level.cut
+  · exact fher.rep.mul E k n n n nf _ _ (fher.rep.mul E k n n n nf _ _ l b) r
+  intro w fw; obtain ⟨p,pw⟩ := fw
+  rw [cmat.mem_int_gl_iff_det w (cpadic_place.ultrametric p w pw) n _]
+  constructor
+  · exact cuwa.grade_scale.integral p n M d pos w pw _ uni (by intro i hi j hj; exact clear i hi j hj p w pw)
+  have h := cmat.det_congr n (cmat.mul n (cuwa.grade_scale d (complex.inv (ccm_box.den M))) (cuwa.grade_scale d (ccm_box.den M))) cmat.id (cuwa.grade_scale.inverse n d (ccm_box.den M) nz)
+  rw [cmat.det_mul,cmat.det_id] at h
+  unfold cuwa.position
+  rw [cmat.det_mul,cmat.det_mul,cmat.supports_order.det n d A uni,complex.mul_one,h,cpadic_place.one p w pw]

@@ -1,0 +1,31 @@
+-- On simple roots the Cayley transform is multiplication by -2.
+import modular.flag_skew_projection
+import modular.cayley_intertwiner
+import modular.split_unipotent_lifts
+
++ cuwa.cayley.step (n : ℕ) (d : ℕ → ℕ) (X : ℕ → ℕ → ℂ) (s : cuwa.strict n d X)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (next : d j=d i+1) :
+    cuwa.cayley n X i j=complex.neg (complex.add (X i j) (X i j))
+  have a := cuwa.strict.add n d X s
+  have r := cuwa.unipotent.det n d _ a
+  have ne : i≠j := by intro e; rw [e] at next; omega
+  have off : cmat.id i j=complex.zero := by unfold cmat.id; rw [if_neg ne]
+  rw [cuwa.cayley_entry n X r i hi j hj,cuwa.unipotent.reverse n d _ a i j hi hj next]
+  unfold cuwa.madd; rw [off]; ring
+
+-> cuwa.flag_cayley (n b k : ℕ) (H L X : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cuwa.point n (2*k) (cuwa.string_grade b k) L (cmat.mul n H X) (cmat.mul n H X)
+
++ cuwa.flag_cayley.adjacent (n b k t : ℕ) (len : b+k<n) (lo : b≤t) (up : t<b+k)
+    (H L X : ℕ → ℕ → ℂ) (h : cuwa.duality n (2*k) (cuwa.string_grade b k) H L) (x : cuwa.across n b t X) :
+    fprec.adjacent b k (cuwa.flag_cayley n b k H L X)=complex.neg (complex.add (X t (t+1)) (X t (t+1)))
+  have e : fprec.adjacent b k (cuwa.flag_cayley n b k H L X)=
+      complex.mul (complex.neg (complex.add complex.one complex.one)) (fprec.adjacent b k X)
+    unfold fprec.adjacent; rw [←csum.scale_left]; apply csum.congr; intro i hi
+    have next : cuwa.string_grade b k (b+i+1)=cuwa.string_grade b k (b+i)+1
+      unfold cuwa.string_grade; rw [if_neg (by omega),if_neg (by omega)]; omega
+    have s := cuwa.decode.strict n (2*k) (cuwa.string_grade b k) L (cmat.mul n H X) (cmat.mul n H X) h.back
+    unfold cuwa.flag_cayley cuwa.point
+    rw [cuwa.cayley.step n _ _ s (b+i) (b+i+1) (by omega) (by omega) next]
+    rw [cuwa.across.decode n b k t lo up H L X h x (b+i) (b+i+1) (by omega) (by omega) (by omega)]; ring
+  rw [e,cuwa.across.adjacent n b k t len lo up X x]; ring

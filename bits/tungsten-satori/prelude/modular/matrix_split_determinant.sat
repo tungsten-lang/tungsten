@@ -1,0 +1,46 @@
+-- The unused rectangle is unrestricted. The two diagonal blocks
+-- can have different sizes, and either size can vanish.
+import algebra.hilbert_comparison
+
++ cmat.det_upper_split (n k : ℕ) :
+    ∀ M A D : ℕ → ℕ → ℂ, (∀ i<n, ∀ j<n, M i j=A i j) →
+      (∀ i<k, ∀ j<n, M (n+i) j=complex.zero) →
+      (∀ i<k, ∀ j<k, M (n+i) (n+j)=D i j) →
+      cmat.det (n+k) M=complex.mul (cmat.det n A) (cmat.det k D)
+  induction k with M A D a z d r ih M A D a z d
+  · rw [add_zero.nat,cmat.det_zero_eq,complex.mul_one]; exact cmat.det_congr n M A a
+  rw [succ_eq_add_one.nat] at z d ⊢
+  have h : n+(r+1)=n+r+1 := by omega
+  rw [h,cmat.det_succ_eq (n+r),cmat.det_succ_eq r]
+  have split := csum.split_add n (r+1)
+    (fun j => complex.mul (csign (n+r+j)) (complex.mul (M (n+r) j) (cmat.det (n+r) (minor_mat M (n+r) j))))
+  rw [h] at split
+  have zero : csum n (fun j => complex.mul (csign (n+r+j)) (complex.mul (M (n+r) j) (cmat.det (n+r) (minor_mat M (n+r) j))))=complex.zero
+    apply csum.zero_of_all_zero; intro j hj
+    rw [z r (by omega) j hj,complex.zero_mul,complex.mul_zero]
+  rw [split,zero,complex.zero_add,←csum.scale_left]; apply csum.congr; intro j hj
+  have sign : csign (n+r+(n+j))=csign (r+j)
+    unfold csign
+    have eq : (n+r+(n+j))%2=(r+j)%2 := by omega
+    rw [eq]
+  have sub : cmat.det (n+r) (minor_mat M (n+r) (n+j))=complex.mul (cmat.det n A) (cmat.det r (minor_mat D r j))
+    apply ih
+    · intro i hi t ht; unfold minor_mat; rw [if_pos (by omega),if_pos (by omega),a i hi t ht]
+    · intro i hi t ht; unfold minor_mat; rw [if_pos (by omega),if_pos (by omega),z i (by omega) t ht]
+    intro i hi t ht; unfold minor_mat; rw [if_pos (by omega),if_pos hi]
+    by_cases lt : t<j
+    · rw [if_pos (by omega),if_pos lt,d i (by omega) t (by omega)]
+    have e : n+t+1=n+(t+1) := by omega
+    rw [if_neg (by omega),if_neg lt,e,d i (by omega) (t+1) (by omega)]
+  rw [sign,d r (by omega) j hj,sub]; ring
+
++ cmat.det_lower_split (n k : ℕ) (M A D : ℕ → ℕ → ℂ)
+    (a : ∀ i<n, ∀ j<n, M i j=A i j)
+    (z : ∀ i<n, ∀ j<k, M i (n+j)=complex.zero)
+    (d : ∀ i<k, ∀ j<k, M (n+i) (n+j)=D i j) :
+    cmat.det (n+k) M=complex.mul (cmat.det n A) (cmat.det k D)
+  rw [←cmat.det_transpose (n+k) M,←cmat.det_transpose n A,←cmat.det_transpose k D]
+  apply cmat.det_upper_split n k
+  · intro i hi j hj; exact a j hj i hi
+  · intro i hi j hj; exact z j hj i hi
+  intro i hi j hj; exact d j hj i hi

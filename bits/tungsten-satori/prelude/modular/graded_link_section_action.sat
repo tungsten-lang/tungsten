@@ -1,0 +1,37 @@
+-- Test the lift against an arbitrary row. Its value is the sum
+-- of the solved string term and the prescribed head coordinate.
+import modular.graded_link_canonical
+
+-> cuwa.section_edge (b k p : ℕ) (J : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  J i (b+cuwa.short_index k p j)
+
+-> cuwa.section_head (b : ℕ) (J : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if j<b then J i j else complex.zero
+
++ cuwa.section.string (n b k p : ℕ) (le : p≤k) (H A : ℕ → ℕ → ℂ) (c : ℂ)
+    (t j : ℕ) (ht : t<p+1) :
+    cuwa.section n b k p H A c (b+cuwa.short_index k p t) j=cuwa.short_system n b k p H A c t j
+  unfold cuwa.section
+  by_cases e : t=p
+  · rw [e,cuwa.short_index.last,if_neg (by omega),if_pos (by omega)]
+  have d : b+t-b=t := by omega
+  unfold cuwa.short_index
+  rw [if_pos (by omega),if_neg (by omega),if_neg (by omega),if_pos (by omega),d]
+
++ cuwa.section.action (n b k p : ℕ) (room : b+k<n) (le : p≤k)
+    (H A : ℕ → ℕ → ℂ) (c : ℂ) (J : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n J (cuwa.section n b k p H A c) i j=
+      complex.add (cmat.mul (p+1) (cuwa.section_edge b k p J) (cuwa.short_system n b k p H A c) i j)
+        (cuwa.section_head b J i j)
+  set S := cuwa.section n b k p H A c with hS
+  have s : cuwa.short_input n b k p (fun t => complex.mul (J i t) (S t j))
+    intro t ht lo ne; rw [hS]; unfold cuwa.section
+    rw [if_neg (by omega),if_neg ne,if_neg (by omega),complex.mul_zero]
+  have h : ∀ t<b, S t j=cmat.id t j
+    intro t ht; rw [hS]; unfold cuwa.section; rw [if_pos ht]
+  have u := cmat.apply_head_id b J (fun t => S t j) j h i
+  unfold cmat.apply at u
+  unfold cmat.mul cuwa.section_head
+  rw [cuwa.short_input.sum n b k p room le _ s,u,complex.add_comm]
+  congr 1; apply csum.congr; intro t ht
+  unfold cuwa.section_edge cuwa.short_vector; rw [hS,cuwa.section.string n b k p le H A c t j ht]

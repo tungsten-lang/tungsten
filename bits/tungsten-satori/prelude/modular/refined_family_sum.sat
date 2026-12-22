@@ -1,0 +1,33 @@
+-- Error control on a refined quadrature for any family of terms.
+-- The number of translates cancels before the sum over the nodes.
+import modular.quadrature_refinement
+import modular.cm_stabilizer_period
+import modular.class_cell_partition
+import number_theory.classical_L
+
++ amp.share.bound (n : ℕ) (hn : 0<n) (q z : ℂ) (ε : ℝ) (h : complex.abs z≤(n : ℝ)*ε) :
+    complex.abs (complex.mul (amp.share n q) z)≤complex.abs q*ε
+  have np := (cast_pos.real n).mpr hn
+  have pos := one_div_pos.real _ np
+  have nonneg : 0≤1/(n : ℝ) := by linarith
+  have u := mul_le_mul_of_nonneg_left.real _ _ _ h nonneg
+  rw [←mul_assoc.real,mul_div_cancel.real 1 (n : ℝ) (by linarith),one_mul.real] at u
+  unfold amp.share
+  rw [complex.abs_mul,complex.abs_mul,complex.abs_of_real,abs_of_pos.real _ pos,mul_comm.real (1/(n : ℝ)),mul_assoc.real]
+  exact mul_le_mul_of_nonneg_left.real _ _ _ u (complex.abs_nonneg q)
+
++ cfam_sum.share_bound (P : α → Prop) (k n : ℕ) (hn : 0<n)
+    (F : ℕ → α → ℂ) (q : ℕ → ℂ) (ε : ℝ)
+    (small : ∀ i<k, ∃ z, cfam_sum P (F i) z ∧ complex.abs z≤(n : ℝ)*ε) :
+    complex.abs (cfam_sum.total P (fun a => csum k (fun i => complex.mul (amp.share n (q i)) (F i a))))≤
+      (∑ i<k, complex.abs (q i))*ε
+  set S := fun i => cfam_sum.total P (F i) with hS
+  have each : ∀ i<k, cfam_sum P (F i) (S i) ∧ complex.abs (S i)≤(n : ℝ)*ε
+    intro i hi; obtain ⟨z,s,b⟩ := small i hi
+    rw [hS,cfam_sum.eq_total P (F i) z s]; exact ⟨s,b⟩
+  set V := fun i => complex.mul (amp.share n (q i)) (S i) with hV
+  have sum := cfam_sum.csum P k (fun i a => complex.mul (amp.share n (q i)) (F i a)) V (by intro i hi; rw [hV]; exact cfam_sum.const_mul P (F i) (S i) (amp.share n (q i)) (each i hi).1)
+  rw [cfam_sum.eq_total _ _ _ sum,←sum_mul_const.real]
+  refine le_trans.real _ _ _ (cfs.csum_abs_le k V) ?_
+  apply sum_le.real; intro i hi; rw [hV]
+  exact amp.share.bound n hn (q i) (S i) ε (each i hi).2

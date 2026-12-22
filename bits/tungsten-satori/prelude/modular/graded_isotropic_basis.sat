@@ -1,0 +1,92 @@
+-- Rational coordinates of the paired isotropic frame and its
+-- leading independent columns. The inverse needs only the pivot.
+import modular.graded_isotropic_coordinates
+
++ cuwa.isotropic_pair.mem (E : ℂ → Prop) (f : csubfield E)
+    (n b k p : ℕ) (room : b+k<n) (le : p≤k) (A : ℕ → ℕ → ℂ)
+    (a : ∀ i<n, ∀ j<n, E (A i j)) :
+    ∀ i<n, ∀ j<p+k, E (cuwa.isotropic_pair b p A i j)
+  intro i hi j hj; unfold cuwa.isotropic_pair cmat.from_cols cuwa.flag_cols
+  by_cases lo : j<p
+  · rw [if_pos lo]; exact a i hi _ (by omega)
+  rw [if_neg lo]; unfold cmat.id; by_cases e : i=b+(j-p)
+  · rw [if_pos e]; exact f.1.2.1
+  rw [if_neg e]; exact f.1.1
+
++ cuwa.isotropic_rows.mem (E : ℂ → Prop) (f : csubfield E) (star : ∀ x, E x → E (complex.conj x))
+    (n b k p : ℕ) (room : b+k<n) (le : p≤k) (H A : ℕ → ℕ → ℂ)
+    (h : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<n, ∀ j<n, E (A i j))
+    (nz : cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))≠complex.zero) :
+    ∀ i<p, ∀ j<n, E (cuwa.isotropic_rows n b k p H A i j)
+  set Z := cuwa.frame_product n b H A with hZ
+  have swap : cuwa.short_block k p (cmat.adj Z)=cmat.adj (cuwa.short_block k p Z)
+    funext i; funext j; unfold cuwa.short_block cmat.adj; trivial
+  have reg : cmat.det (p+1) (cuwa.short_block k p (cmat.adj Z))≠complex.zero
+    rw [swap]; exact cuwa.short_block.adj_ne k p Z nz
+  have m : ∀ i<p+1, ∀ j<p+1, E (cuwa.short_block k p (cmat.adj Z) i j)
+    intro i hi j hj; rw [swap,hZ]; exact star _ (cuwa.short_block.mem E f n b k p room le H A h a j hj i hi)
+  have d := cuwa.row_inverse.mem E f star k p (cmat.adj Z) m reg
+  intro i hi j hj; unfold cuwa.isotropic_rows cmat.mul; rw [←hZ]
+  apply csubring.csum_mem E f.1; intro t ht
+  exact f.1.2.2.2.2 _ _ (d i hi t ht) (h (b+t) (by omega) j hj)
+
++ cuwa.pair_left.mem (E : ℂ → Prop) (f : csubfield E)
+    (n b k p : ℕ) (room : b+k<n) (le : p≤k) (A P : ℕ → ℕ → ℂ)
+    (a : ∀ i<n, ∀ j<n, E (A i j)) (m : ∀ i<p, ∀ j<n, E (P i j)) :
+    ∀ i<p+k, ∀ j<n, E (cuwa.pair_left b p A P i j)
+  intro i hi j hj; unfold cuwa.pair_left
+  by_cases lo : i<p
+  · rw [if_pos lo]; exact m i lo j hj
+  rw [if_neg lo]; apply csubring.sub_mem E f.1
+  · unfold cmat.id; by_cases eq : b+(i-p)=j
+    · rw [if_pos eq]; exact f.1.2.1
+    rw [if_neg eq]; exact f.1.1
+  unfold cmat.mul cuwa.flag_cols; apply csubring.csum_mem E f.1; intro t ht
+  exact f.1.2.2.2.2 _ _ (a (b+(i-p)) (by omega) (b+t) (by omega)) (m t ht j hj)
+
+-> cuwa.pair_pick (k p i : ℕ) : ℕ := if i<p then i else k+(i-p)
+
++ cuwa.pair_pick.lt (k p i : ℕ) (le : p≤k) (hi : i<p+k) : cuwa.pair_pick k p i<k+k
+  unfold cuwa.pair_pick; by_cases lo : i<p
+  · rw [if_pos lo]; omega
+  rw [if_neg lo]; omega
+
++ cuwa.pair_pick.eq (b k p : ℕ) (le : p≤k) (A : ℕ → ℕ → ℂ) (t i : ℕ) :
+    cuwa.isotropic_pair b k A t (cuwa.pair_pick k p i)=cuwa.isotropic_pair b p A t i
+  unfold cuwa.isotropic_pair cmat.from_cols cuwa.pair_pick
+  by_cases lt : i<p
+  · have sm : i<k := by omega
+    simp only [if_pos lt,if_pos sm]
+  have e : k+(i-p)-k=i-p := by omega
+  have no : ¬k+(i-p)<k := by omega
+  simp only [if_neg lt,if_neg no,e]
+
+-> cuwa.pair_coordinates (E : ℂ → Prop) (n b k p : ℕ) (A D Q : ℕ → ℕ → ℂ) : Prop :=
+  let F := cuwa.isotropic_pair b p A in let S := cuwa.isotropic_pair b k A in
+  (∀ i<p+k, ∀ j<n, E (D i j)) ∧ cmat.eq_on (p+k) (cmat.mul n D F) cmat.id ∧
+  (∀ i<p+k, ∀ j<k+k, E (Q i j)) ∧ (∀ i<p+k, ∀ j<p+k, Q i (cuwa.pair_pick k p j)=cmat.id i j) ∧
+  (∀ i<n, ∀ j<k+k, S i j=cmat.mul (p+k) F Q i j)
+
++ cuwa.isotropic_pair.coordinates (E : ℂ → Prop) (f : csubfield E) (star : ∀ x, E x → E (complex.conj x))
+    (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k) (H A : ℕ → ℕ → ℂ)
+    (h : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<n, ∀ j<n, E (A i j))
+    (pair : cuwa.paired_flag n b k H) (z : ℂ) (flags : ∀ r, b+p≤r → r<b+k → cuwa.common_flag n b A z r)
+    (nz : cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))≠complex.zero) :
+    ∃ D Q, cuwa.pair_coordinates E n b k p A D Q
+  have room : b+k<n := by omega
+  set P := cuwa.isotropic_rows n b k p H A with hP
+  set D := cuwa.pair_left b p A P with hD
+  have inv : cmat.eq_on (p+k) (cmat.mul n D (cuwa.isotropic_pair b p A)) cmat.id
+    rw [hD,hP]
+    apply cuwa.pair_left.inverse n b k p room A _ (cuwa.isotropic_rows.left n b k p le H A nz)
+    intro i hi j hj; exact cuwa.isotropic_rows.fixed n b k p len H A pair i j hj
+  have mem : ∀ i<p+k, ∀ j<n, E (D i j)
+    rw [hD,hP]; exact cuwa.pair_left.mem E f n b k p room le A _ a (cuwa.isotropic_rows.mem E f star n b k p room le H A h a nz)
+  have all := cuwa.isotropic_pair.all n b k p room le A z flags
+  refine ⟨D,cmat.mul n D (cuwa.isotropic_pair b k A),mem,inv,?_,?_,?_⟩
+  · intro i hi j hj; unfold cmat.mul; apply csubring.csum_mem E f.1; intro t ht
+    exact f.1.2.2.2.2 _ _ (mem i hi t ht) (cuwa.isotropic_pair.mem E f n b k k room (by omega) A a t ht j hj)
+  · intro i hi j hj; rw [←inv i hi j hj]; unfold cmat.mul
+    apply csum.congr; intro t ht; rw [cuwa.pair_pick.eq b k p le A t j]
+  intro i hi j hj
+  exact cmat.columns_in.product n (p+k) (k+k) _ _ D inv all i j hi hj

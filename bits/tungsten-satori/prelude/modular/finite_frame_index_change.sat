@@ -1,0 +1,64 @@
+-- A constant field change in a finite frame has index equal
+-- to the absolute field norm of the determinant.
+import modular.finite_frame_gram_change
+import modular.compact_matrix_approximation
+
++ fher.frame.scale (E : ℂ → Prop) (h k : ℕ) (nf : cnf E h) (P : ℕ → ℕ → ℂ) (p : cmat.gl_over E k P)
+    (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame E k k A) :
+    fher.frame E k k (fun w => cmat.mul k P (A w))
+  have inv := cmat.field_inverse.of_det E nf.1 k P p.1 p.2
+  obtain ⟨I,r,left⟩ := a.section
+  have fixed : ∀ Y, (∀ i<k, ∀ j<k, E (Y i j)) → fher.rep E k k (fun _ => Y)
+    intro Y ent i hi j hj
+    exact ⟨fun _ => Y i j,cm_finite_phase.family.constant E h nf _ (ent i hi j hj),by intro w fw; rfl⟩
+  refine ⟨fher.rep.mul E h k k k nf (fun _ => P) A (fixed P p.1) a.rep,fun w => cmat.mul k (I w) (cmat.inv k P),?_,?_⟩
+  · exact fher.rep.mul E h k k k nf I (fun _ => cmat.inv k P) r (fixed _ inv.inverse_entries)
+  intro w; exact cmat.reverse_inverse_product k P (A w) (cmat.inv k P) (I w) inv.left (left w)
+
++ clmn.frame_index.scale (N0 d s k : ℕ) (par : cm_params N0 d) (P : ℕ → ℕ → ℂ)
+    (p : cmat.gl_over (cm_field d (cm_N1 N0 s)) k P)
+    (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame (cm_field d (cm_N1 N0 s)) k k A)
+    (v : ℝ) (idx : clmn.frame_index (cm_field d (cm_N1 N0 s)) k A v) :
+    let N := cm_N1 N0 s in let t := ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cmat.det k P) in
+    clmn.frame_index (cm_field d N) k (fun w => cmat.mul k P (A w)) (t*v)
+  have ok := ctf.field_ok_of_params N0 d s par
+  have lat := cm_field.ccm_lattice_basis _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have mem := cmat.gl_over.det_mem _ lat.nf.1 k P p.1
+  have gl := fher.frame.square _ k A a
+  obtain ⟨x,hx,eq⟩ := cmat.represented_finite_gl.determinant _ lat.nf.1 k A gl
+  obtain ⟨c,hc⟩ := clmn.tests.sufficient _ _ lat.nf (cmat.det k P) mem p.2
+  obtain ⟨pos,b,hb⟩ := idx
+  refine ⟨mul_pos.real _ _ (ccm_norm.pos _ _ _ _ _ _ lat _ p.2) pos,b+c,?_⟩
+  intro j hj M W test
+  have ent : ∀ i<M, cm_field d (cm_N1 N0 s) (cmat.det k (A (W i))) ∧ cmat.det k (A (W i))≠complex.zero
+    intro i hi; have fw := test.1.1 i hi
+    exact ⟨by rw [eq _ fw]; exact hx.mem _ fw,gl.regular _ fw⟩
+  rw [←hb j (by omega) M W test]
+  unfold clmn.frame_volume
+  simp only [cmat.det_mul]
+  rw [clmn.volume.mul _ _ lat.nf M W test.1 (fun _ => cmat.det k P) (fun i => cmat.det k (A (W i))) (by intro i hi; exact ⟨mem,p.2⟩) ent]
+  rw [clmn.norm_formula N0 d s par _ mem p.2 M W test.1 (hc j (by omega) M W test)]
+  unfold clmn.volume; trivial
+
++ fher.class_coordinates.scale (b k : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B C P : ℕ → ℕ → ℂ)
+    (eq : ∀ i<b, ∀ j<k, C i j=cmat.mul k B P i j) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    frame_ring.prod k (fher.class_coordinates b X B) (fun w => cmat.mul k P (A w))=
+      frame_ring.prod k (fher.class_coordinates b X C) A
+  funext w; funext i; funext j; unfold fher.class_coordinates frame_ring.prod
+  rw [cmat.mul_rect_assoc b k,cmat.mul_rect_assoc b k _ C]
+  apply cmat.mul_congr_right; intro u hu; rw [←cmat.mul_assoc]
+  apply cmat.mul_congr_left; intro v hv; exact (eq u hu v hv).symm
+
++ fher.discriminant.scale (N0 d s b k : ℕ) (par : cm_params N0 d) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (B C P : ℕ → ℕ → ℂ) (p : cmat.gl_over (cm_field d (cm_N1 N0 s)) k P)
+    (eq : ∀ i<b, ∀ j<k, C i j=cmat.mul k B P i j) (D : ℝ) (h : fher.discriminant d (cm_N1 N0 s) b k X C D) :
+    fher.discriminant d (cm_N1 N0 s) b k X B D
+  have ok := ctf.field_ok_of_params N0 d s par
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨v,⟨A,basis,idx⟩,r⟩ := h
+  set N := cm_N1 N0 s with hN
+  refine ⟨ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cmat.det k P)*v,?_,?_⟩
+  · refine ⟨fun w => cmat.mul k P (A w),⟨fher.frame.scale _ _ k nf P p A basis.1,?_⟩,?_⟩
+    · rw [fher.class_coordinates.scale b k X B C P eq A]; exact basis.2
+    rw [hN] at p basis idx ⊢; exact clmn.frame_index.scale N0 d s k par P p A basis.1 v idx
+  rw [r,fher.gram_norm.change d N b k ok B C P p eq,mul_assoc.real]

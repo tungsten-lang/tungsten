@@ -1,0 +1,59 @@
+-- One map for every test family, determined already by its values
+-- on the translates of the original frame.
+import modular.orbit_test_rows
+
++ galg.orbit_spans.unique (N n d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ)
+    (span : galg.orbit_spans N n d ρ Q) (U V : ℕ → ℕ → ℂ) (r : ℕ)
+    (eq : ∀ s<N, ∀ x<n, cmat.mul d U (galg.orbit_matrix d ρ Q s) r x=cmat.mul d V (galg.orbit_matrix d ρ Q s) r x) :
+    ∀ i<d, U r i=V r i
+  obtain ⟨Y,h⟩ := span
+  have agree : ∀ j<N*n, cmat.mul d U (galg.orbit_frame n d ρ Q) r j=cmat.mul d V (galg.orbit_frame n d ρ Q) r j
+    intro j hj; have a := cmat.block_range N n j hj
+    unfold cmat.mul galg.orbit_frame; exact eq _ a.1 _ a.2
+  exact cmat.row_unique (N*n) d _ Y h U V r agree
+
++ galg.orbit_matrix.combine (n d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q U : ℕ → ℕ → ℂ) (s r : ℕ)
+    (f : ℕ → ℂ) :
+    cmat.apply d U (cmat.apply d (ρ s) (cmat.apply n Q f)) r=
+      csum n (fun x => complex.mul (cmat.mul d U (galg.orbit_matrix d ρ Q s) r x) (f x))
+  have e : galg.orbit_matrix d ρ Q s=cmat.mul d (ρ s) Q
+    funext i; funext j; unfold galg.orbit_matrix cmat.apply cmat.mul; trivial
+  have h : cmat.apply n (cmat.mul d (ρ s) Q) f=cmat.apply d (ρ s) (cmat.apply n Q f)
+    funext i; exact cmat.apply_mul_rect d n (ρ s) Q f i
+  rw [e,←h,←cmat.apply_mul_rect d n U]
+  unfold cmat.apply; trivial
+
++ galg.test_row.operator (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (k : ℕ → ℕ) (w : ℕ → ℕ → ℝ) (B : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (pos : ∀ t, ∀ i<k t, 0≤w t i) (M : ℝ) (mass : ∀ t, (∑ i<k t, w t i)≤M)
+    (b : ∀ x<n, ∃ X : ℝ, ∀ t, ∀ i<k t, ∀ a<N, complex.abs (B t i a x)≤X)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ)
+    (rep : galg.is_unitary_rep N e m d ρ)
+    (span : galg.orbit_spans N n d ρ Q)
+    (coeff : ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff d ρ Q s x y=galg.correlation.mean N m k w B s x y)
+    (T : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (bd : ∀ r, ∃ X : ℝ, ∀ t, ∀ i<k t, ∀ a<N, complex.abs (T r t i a)≤X) :
+    ∃ U : ℕ → ℕ → ℂ,
+      (∀ r, ∀ s<N, ∀ x<n, cmat.mul d U (galg.orbit_matrix d ρ Q s) r x=galg.test_row N m k w B (T r) s x) ∧
+      (∀ r, ∀ s<N, ∀ f, cmat.apply d U (cmat.apply d (ρ s) (cmat.apply n Q f)) r=
+        csum n (fun x => complex.mul (galg.test_row N m k w B (T r) s x) (f x))) ∧
+      (∀ V : ℕ → ℕ → ℂ, ∀ r, (∀ s<N, ∀ x<n, cmat.mul d V (galg.orbit_matrix d ρ Q s) r x=galg.test_row N m k w B (T r) s x) →
+        ∀ i<d, V r i=U r i)
+  set P := fun r => fun u : ℕ → ℂ => ∀ s<N, ∀ x<n, csum d (fun i => complex.mul (u i) (galg.orbit_matrix d ρ Q s i x))=galg.test_row N m k w B (T r) s x with hp
+  have point : ∀ r, ∃ u, P r u
+    intro r; obtain ⟨Y,h⟩ := span
+    rw [hp]
+    exact galg.test_row.realize N e m v G n k w B pos M mass b d ρ Q Y rep h coeff (T r) (bd r)
+  set U := fun r => choice (P r) with hu
+  have hit : ∀ r, ∀ s<N, ∀ x<n, cmat.mul d U (galg.orbit_matrix d ρ Q s) r x=galg.test_row N m k w B (T r) s x
+    intro r s hs x hx
+    have a := choice.spec (P r) (point r)
+    rw [hp] at a; rw [hu,hp]; unfold cmat.mul; exact a s hs x hx
+  refine ⟨U,hit,?_,?_⟩
+  · intro r s hs f
+    rw [galg.orbit_matrix.combine]
+    apply csum.congr; intro x hx; rw [hit r s hs x hx]
+  · intro V r agree
+    have eq : ∀ s<N, ∀ x<n, cmat.mul d V (galg.orbit_matrix d ρ Q s) r x=cmat.mul d U (galg.orbit_matrix d ρ Q s) r x
+      intro s hs x hx; rw [agree s hs x hx,hit r s hs x hx]
+    exact galg.orbit_spans.unique N n d ρ Q span V U r eq

@@ -1,0 +1,53 @@
+-- Read coefficients in the first p conjugate rows. The additional
+-- center keeps the inverse valid even at the full level.
+import modular.graded_link_section_field
+import modular.matrix_column_retraction
+
+-> cuwa.row_inverse (k p : ℕ) (Z : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul (p+1) (cmat.inv (p+1) (cmat.adj (cuwa.short_block k p Z)))
+    (fun i j => cmat.id (cuwa.short_index k p i) j)
+
++ cuwa.short_index.bound (k p : ℕ) (le : p≤k) (i : ℕ) :
+    cuwa.short_index k p i<k+1
+  unfold cuwa.short_index; by_cases h : i<p
+  · rw [if_pos h]; omega
+  rw [if_neg h]; omega
+
++ cuwa.short_block.adj_ne (k p : ℕ) (Z : ℕ → ℕ → ℂ)
+    (nz : cmat.det (p+1) (cuwa.short_block k p Z)≠complex.zero) :
+    cmat.det (p+1) (cmat.adj (cuwa.short_block k p Z))≠complex.zero
+  rw [cmat.det_adj]; intro bad
+  have e := complex.conj_conj (cmat.det (p+1) (cuwa.short_block k p Z))
+  rw [bad] at e; apply nz; rw [←e]; ring
+
++ cuwa.row_inverse.left (k p : ℕ) (le : p≤k) (Z : ℕ → ℕ → ℂ)
+    (nz : cmat.det (p+1) (cuwa.short_block k p Z)≠complex.zero) :
+    cmat.eq_on p (cmat.mul (k+1) (cuwa.row_inverse k p Z) (cmat.adj Z)) cmat.id
+  set S := fun i j => cmat.id (cuwa.short_index k p i) j with hS
+  set F := cmat.adj (cuwa.short_block k p Z) with hF
+  have take : ∀ t<p+1, ∀ j<p, cmat.mul (k+1) S (cmat.adj Z) t j=F t j
+    intro t ht j hj
+    have e : cmat.mul (k+1) S (cmat.adj Z) t j=cmat.adj Z (cuwa.short_index k p t) j
+      rw [hS]; exact cmat.mul_id_left (k+1) (cmat.adj Z) _ j (cuwa.short_index.bound k p le t)
+    rw [e,hF]; unfold cmat.adj cuwa.short_block
+    have low : cuwa.short_index k p j=j := by unfold cuwa.short_index; rw [if_pos hj]
+    rw [low]
+  have reg : cmat.det (p+1) F≠complex.zero := by rw [hF]; exact cuwa.short_block.adj_ne k p Z nz
+  intro i hi j hj
+  unfold cuwa.row_inverse; rw [←hS,←hF,cmat.mul_rect_assoc]
+  rw [cmat.mul_congr_right (p+1) _ _ F i j (by intro t ht; exact take t ht j hj)]
+  exact cmat.inv_mul_eq_id (p+1) F reg i (by omega) j (by omega)
+
++ cuwa.row_inverse.mem (E : ℂ → Prop) (f : csubfield E) (star : ∀ x, E x → E (complex.conj x))
+    (k p : ℕ) (Z : ℕ → ℕ → ℂ) (mem : ∀ i<p+1, ∀ j<p+1, E (cuwa.short_block k p Z i j))
+    (nz : cmat.det (p+1) (cuwa.short_block k p Z)≠complex.zero) :
+    ∀ i<p, ∀ j<k+1, E (cuwa.row_inverse k p Z i j)
+  have adj : ∀ i<p+1, ∀ j<p+1, E (cmat.adj (cuwa.short_block k p Z) i j)
+    intro i hi j hj; exact star _ (mem j hj i hi)
+  have inv := cmat.field_inverse.of_det E f (p+1) _ adj (cuwa.short_block.adj_ne k p Z nz)
+  intro i hi j hj; unfold cuwa.row_inverse cmat.mul
+  apply csubring.csum_mem E f.1; intro t ht
+  apply f.1.2.2.2.2 _ _ (inv.inverse_entries i (by omega) t ht)
+  unfold cmat.id; by_cases e : cuwa.short_index k p t=j
+  · rw [if_pos e]; exact f.1.2.1
+  rw [if_neg e]; exact f.1.1

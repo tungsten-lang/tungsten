@@ -1,0 +1,70 @@
+-- Read the orbit of each selected column and an auxiliary frame by
+-- the same map, even if the selected columns alone do not span.
+import modular.function_readings
+import algebra.block_permutation
+
+-> period.orbit_functions (n k : ℕ) (B : α → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ) (i : ℕ) (z : α) : ℂ :=
+  csum n (fun x => complex.mul (B z (i/k) x) (A x (i%k)))
+
+-> period.orbit_joint (D : α → Prop) (N n k l h : ℕ) (B : α → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ)
+    (H : ℕ → α → ℂ) (Y : ℕ → ℕ → ℕ → ℂ) (W : ℕ → ℕ → ℂ) : Prop :=
+  period.joint D (N*k) l h (period.orbit_functions n k B A) H (fun r i => Y (i/k) (i%k) r) W
+
++ period.orbit_joint.iff (D : α → Prop) (N n k l h : ℕ) (B : α → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ)
+    (b : ℕ) (Ψ : ℕ → α → ℂ) (τ : ℕ → ℕ → ℕ → ℂ) (Q Z : ℕ → ℕ → ℂ)
+    (val : ∀ z, D z → ∀ s<N, ∀ w : ℕ → ℂ,
+      period.synthesis b Ψ (cmat.apply b (τ s) (cmat.apply n Q w)) z=csum n (fun x => complex.mul (B z s x) (w x)))
+    (detect : ∀ w : ℕ → ℂ, (∀ z, D z → period.synthesis b Ψ w z=complex.zero) → ∀ i<b, w i=complex.zero)
+    (Y : ℕ → ℕ → ℕ → ℂ) (W : ℕ → ℕ → ℂ) :
+    period.orbit_joint D N n k l h B A (period.columns b Ψ Z) Y W ↔
+      ∃ U : ℕ → ℕ → ℂ, (∀ r<h, ∀ i<l, W r i=cmat.mul b U Z r i) ∧
+        ∀ j<k, ∀ r<h, ∀ s<N, Y s j r=cmat.apply b U (cmat.apply b (τ s) (cmat.apply n Q (fun x => A x j))) r
+  set X := fun i => cmat.apply b (τ (i/k)) (cmat.apply n Q (fun x => A x (i%k))) with hx
+  have eq : ∀ i<N*k, ∀ z, D z → period.orbit_functions n k B A i z=period.synthesis b Ψ (X i) z
+    intro i hi z dz; rw [hx]; unfold period.orbit_functions
+    exact (val z dz (i/k) (cmat.block_range N k i hi).1 (fun x => A x (i%k))).symm
+  have ev : ∀ i<l, ∀ z, D z → period.columns b Ψ Z i z=period.synthesis b Ψ (fun x => Z x i) z
+    intro i hi z dz; unfold period.columns; trivial
+  unfold period.orbit_joint
+  rw [period.joint.iff D (N*k) l h _ _ _ _ b Ψ X (fun i x => Z x i) eq ev detect]
+  constructor
+  · intro ok; obtain ⟨U,hit,rows⟩ := ok
+    refine ⟨U,?_,?_⟩
+    · intro r hr i hi; exact (rows r hr i hi).symm
+    intro j hj r hr s hs
+    have p : s*k+j<N*k := by nlinarith
+    have a := hit r hr (s*k+j) p
+    have q := galg.flat_coord k s j hj
+    rw [hx,q.1,q.2] at a; exact a.symm
+  intro ok; obtain ⟨U,rows,hit⟩ := ok
+  refine ⟨U,?_,?_⟩
+  · intro r hr i hi
+    have c := cmat.block_range N k i hi
+    rw [hx]; exact (hit _ c.2 r hr _ c.1).symm
+  intro r hr i hi; exact (rows r hr i hi).symm
+
++ period.orbit_joint.family (D : α → Prop) (N n k l h : ℕ) (B : α → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ)
+    (b : ℕ) (Ψ : ℕ → α → ℂ) (τ : ℕ → ℕ → ℕ → ℂ) (Q Z : ℕ → ℕ → ℂ)
+    (val : ∀ z, D z → ∀ s<N, ∀ w : ℕ → ℂ,
+      period.synthesis b Ψ (cmat.apply b (τ s) (cmat.apply n Q w)) z=csum n (fun x => complex.mul (B z s x) (w x)))
+    (detect : ∀ w : ℕ → ℂ, (∀ z, D z → period.synthesis b Ψ w z=complex.zero) → ∀ i<b, w i=complex.zero)
+    (Y : ℕ → ℕ → ℕ → ℕ → ℂ) (W : ℕ → ℕ → ℕ → ℂ) :
+    (∀ t : ℕ, period.orbit_joint D N n k l h B A (period.columns b Ψ Z) (Y t) (W t)) ↔
+      ∃ U : ℕ → ℕ → ℕ → ℂ, (∀ t : ℕ, ∀ r<h, ∀ i<l, W t r i=cmat.mul b (U t) Z r i) ∧
+        ∀ t : ℕ, ∀ j<k, ∀ r<h, ∀ s<N, Y t s j r=cmat.apply b (U t) (cmat.apply b (τ s) (cmat.apply n Q (fun x => A x j))) r
+  set E := fun t (U : ℕ → ℕ → ℂ) =>
+    (∀ r<h, ∀ i<l, W t r i=cmat.mul b U Z r i) ∧
+    ∀ j<k, ∀ r<h, ∀ s<N, Y t s j r=cmat.apply b U (cmat.apply b (τ s) (cmat.apply n Q (fun x => A x j))) r with he
+  constructor
+  · intro all
+    have ex : ∀ t : ℕ, ∃ U, E t U
+      intro t; rw [he]
+      exact (period.orbit_joint.iff D N n k l h B A b Ψ τ Q Z val detect (Y t) (W t)).mp (all t)
+    set U := fun t => choice (E t) with hu
+    have hit : ∀ t : ℕ, E t (U t)
+      intro t; rw [hu]; exact choice.spec (E t) (ex t)
+    rw [he] at hit
+    exact ⟨U,fun t => (hit t).1,fun t => (hit t).2⟩
+  intro ok t; obtain ⟨U,left,right⟩ := ok
+  apply (period.orbit_joint.iff D N n k l h B A b Ψ τ Q Z val detect (Y t) (W t)).mpr
+  exact ⟨U t,left t,right t⟩

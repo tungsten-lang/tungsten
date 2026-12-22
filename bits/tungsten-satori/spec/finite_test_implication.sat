@@ -1,0 +1,7 @@
+import modular.finite_test_implication
+
+#axioms finite_tests.trivial
+#axioms finite_tests.both
+#axioms finite_tests.all
+#axioms finite_tests.realize
+#axioms finite_tests.range

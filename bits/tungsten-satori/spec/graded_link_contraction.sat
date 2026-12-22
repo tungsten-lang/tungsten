@@ -1,0 +1,5 @@
+import modular.graded_link_contraction
+
+#axioms cmat.contract.change
+#axioms cmat.contract.bound
+#axioms cmat.contract.det

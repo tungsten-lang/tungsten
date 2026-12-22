@@ -1,0 +1,6 @@
+import modular.graded_isotropic_rows
+
+#axioms cuwa.row_inverse.reverse
+#axioms cuwa.isotropic_rows.moved
+#axioms cuwa.isotropic_rows.fixed
+#axioms cuwa.isotropic_rows.left

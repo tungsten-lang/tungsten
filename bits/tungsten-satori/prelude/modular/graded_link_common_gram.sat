@@ -1,0 +1,74 @@
+-- The two projections of the unmarked intersection have the
+-- same nondegenerate Gram matrix over the original field.
+import modular.graded_link_common_equations
+import algebra.comparison_table
+
++ cmat.coordinate_frame.gram (E : ℂ → Prop) (f : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (b k : ℕ) (B : ℕ → ℕ → ℂ) (h : cmat.coordinate_frame E b k B) :
+    cmat.gl_over E k (cmat.gram_cols b B)
+  obtain ⟨a,s,hs,read⟩ := h
+  constructor
+  · intro i hi j hj; unfold cmat.gram_cols cmat.mul cmat.adj
+    apply csubring.csum_mem E f.1; intro u hu
+    exact f.1.2.2.2.2 _ _ (star _ (a u hu i hi)) (a u hu j hj)
+  set C := fun i => cmat.id (s i) with hC
+  have e : cmat.eq_on k (cmat.mul b C B) cmat.id
+    intro i hi j hj; have u := read (cmat.col cmat.id j) i hi
+    rw [cmat.apply_id_col k B j _ hj] at u; unfold cmat.col at u
+    rw [hC]
+    have r := cmat.mul_id_left b B (s i) j (hs i hi)
+    unfold cmat.mul at r ⊢; rw [r,u]
+  apply cmat.gram_det_ne_zero_of_left_product b k C B
+  rw [cmat.det_congr k (cmat.mul b C B) cmat.id e,cmat.det_id]; exact complex.one_ne_zero
+
++ cuwa.flat.pair (b : ℕ) (c : ℂ) (x y : ℕ → ℂ) :
+    cmat.pairing (b+1) (cuwa.middle_metric b c) (cuwa.flat b x) (cuwa.flat b y)=cdot b x y
+  rw [cuwa.middle_metric.pair]; unfold cuwa.middle_pair
+  have z : cuwa.flat b y b=complex.zero := by unfold cuwa.flat; rw [if_neg (by omega)]
+  rw [z,complex.mul_zero,complex.mul_zero,complex.add_zero]
+  unfold cdot; apply csum.congr; intro i hi; unfold cuwa.flat; simp only [if_pos hi]
+
++ cuwa.flat.isometry (E : ℂ → Prop) (b : ℕ) (c : ℂ) (U : ℕ → ℕ → ℂ)
+    (u : cmat.is_unitary (b+1) (cuwa.middle_metric b c) U)
+    (x y p q : ℕ → ℂ)
+    (a : cuwa.rotate b (cuwa.matrix_graph E (b+1) U) (cuwa.flat b x) (cuwa.flat b y))
+    (d : cuwa.rotate b (cuwa.matrix_graph E (b+1) U) (cuwa.flat b p) (cuwa.flat b q)) :
+    cdot b x p=cdot b y q
+  unfold cuwa.rotate at a d; rw [cuwa.flat.turn,cuwa.flat.turn] at a d
+  rw [←cuwa.flat.pair b c x p,←cuwa.flat.pair b c y q,←unitary.preserves_pairing (b+1) _ U (cuwa.flat b y) (cuwa.flat b q) u]
+  unfold cmat.pairing cdot cmat.apply; apply csum.congr; intro i hi
+  have e := a.2 i hi; unfold cmat.apply at e; rw [e]
+  congr; apply csum.congr; intro j hj
+  have r := d.2 j hj; unfold cmat.apply at r; rw [r]
+
+-> cuwa.common_frame (E : ℂ → Prop) (b k : ℕ) (L K : (ℕ → ℂ) → (ℕ → ℂ) → Prop)
+    (B C : ℕ → ℕ → ℂ) : Prop :=
+  cuwa.common_basis E b k L K B ∧
+  (∀ i<b, ∀ j<k, E (C i j)) ∧
+  (∀ j<k, L (cuwa.flat b (cmat.col B j)) (cuwa.flat b (cmat.col C j)) ∧
+           K (cuwa.flat b (cmat.col B j)) (cuwa.flat b (cmat.col C j))) ∧
+  cmat.gl_over E k (cmat.gram_cols b B) ∧ cmat.eq_on k (cmat.gram_cols b B) (cmat.gram_cols b C)
+
++ cuwa.common_basis.partners (E : ℂ → Prop) (f : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (b k : ℕ) (L K : (ℕ → ℂ) → (ℕ → ℂ) → Prop)
+    (c : ℂ) (U : ℕ → ℕ → ℂ) (u : cmat.is_unitary (b+1) (cuwa.middle_metric b c) U)
+    (eq : L=cuwa.rotate b (cuwa.matrix_graph E (b+1) U))
+    (B : ℕ → ℕ → ℂ) (h : cuwa.common_basis E b k L K B) :
+    ∃ C, cuwa.common_frame E b k L K B C
+  set Q := fun j y => L (cuwa.flat b (cmat.col B j)) (cuwa.flat b y) ∧ K (cuwa.flat b (cmat.col B j)) (cuwa.flat b y) with hQ
+  set C := fun i j => choice (Q j) i with hC
+  have pair : ∀ j<k, L (cuwa.flat b (cmat.col B j)) (cuwa.flat b (cmat.col C j)) ∧ K (cuwa.flat b (cmat.col B j)) (cuwa.flat b (cmat.col C j))
+    intro j hj
+    have a : cuwa.common_head b L K (cmat.col B j)
+      apply (h.2 _).mpr; refine ⟨by intro i hi; exact h.1.1 i hi j hj,cmat.col cmat.id j,?_⟩
+      intro i hi; rw [cmat.apply_id_col k B j i hj]
+    have e : ∃ y, Q j y := by rw [hQ]; exact a
+    have p := choice.spec (Q j) e; rw [hC]; unfold cmat.col; rw [hQ] at p ⊢; exact p
+  refine ⟨C,h,?_,pair,cmat.coordinate_frame.gram E f star b k B h.1,?_⟩
+  · intro i hi j hj
+    have e := (pair j hj).1; rw [eq] at e; unfold cuwa.rotate at e
+    rw [cuwa.flat.turn,cuwa.flat.turn] at e
+    exact (cuwa.flat.mem E f b (cmat.col C j)).mp e.1 i hi
+  intro i hi j hj
+  have a := (pair i hi).1; have d := (pair j hj).1; rw [eq] at a d
+  exact cuwa.flat.isometry E b c U u _ _ _ _ a d

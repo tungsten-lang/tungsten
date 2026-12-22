@@ -1,0 +1,53 @@
+-- After exchanging the two centers, both the head of the input and
+-- the center of the output are prescribed by the same basis column.
+import modular.graded_link_pivot
+import modular.graded_link_rigid
+
++ cmat.solve_column (n : ℕ) (P R : ℕ → ℕ → ℂ) (v : ℕ → ℂ) (j : ℕ)
+    (nz : cmat.det n P≠complex.zero) (eq : ∀ i<n, cmat.apply n P v i=R i j)
+    (i : ℕ) (hi : i<n) :
+    v i=cmat.mul n (cmat.inv n P) R i j
+  have e := cmat.mul_congr_left n (cmat.mul n (cmat.inv n P) P) cmat.id (fun t _ => v t) i 0 (cmat.inv_mul_eq_id n P nz i hi)
+  rw [cmat.mul_id_left n _ i 0 hi] at e
+  have t : cmat.apply n (cmat.mul n (cmat.inv n P) P) v i=v i := e
+  rw [←t,cmat.apply_mul_rect]
+  unfold cmat.apply cmat.mul; apply csum.congr; intro a ha
+  rw [←eq a ha]; trivial
+
++ cmat.apply_head_id (b : ℕ) (M : ℕ → ℕ → ℂ) (v : ℕ → ℂ) (j : ℕ)
+    (head : ∀ i<b, v i=cmat.id i j) (r : ℕ) :
+    cmat.apply b M v r=if j<b then M r j else complex.zero
+  by_cases h : j<b
+  · rw [if_pos h]
+    have t : cmat.apply b M v r=cmat.apply b M (cmat.col cmat.id j) r
+      unfold cmat.apply cmat.col; apply csum.congr; intro i hi; rw [head i hi]
+    rw [t,cmat.apply_id_col b M j r h]; trivial
+  rw [if_neg h]; unfold cmat.apply; apply csum.zero_of_all_zero; intro i hi
+  rw [head i hi]; unfold cmat.id; rw [if_neg (by omega),complex.mul_zero]
+
+-> cuwa.short_rhs (n b k p : ℕ) (H A : ℕ → ℕ → ℂ) (c : ℂ) (i j : ℕ) : ℂ :=
+  complex.sub (if i=p then complex.mul c (cmat.id b j) else complex.zero)
+    (if j<b then cmat.mul n H A (b+cuwa.short_index k p i) j else complex.zero)
+
+-> cuwa.short_system (n b k p : ℕ) (H A : ℕ → ℕ → ℂ) (c : ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul (p+1) (cmat.inv (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))) (cuwa.short_rhs n b k p H A c)
+
++ cuwa.lift_column.head (n b k : ℕ) (A U : ℕ → ℕ → ℂ) (j : ℕ) (v : ℕ → ℂ)
+    (a : cuwa.lift_column n b k A U j v) (i : ℕ) (hi : i<b) : v i=cmat.id i j
+  rw [a.1.1 i hi]; unfold cuwa.link_in cuwa.turn cmat.col; rw [if_pos hi]
+
++ cuwa.lift_column.solve (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
+    (H A U : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (c : ℂ)
+    (row : ∀ j<n, H (b+k) j=complex.mul c (cmat.id (b+k) j))
+    (nz : cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))≠complex.zero)
+    (j : ℕ) (v : ℕ → ℂ) (s : cuwa.short_input n b k p v) (a : cuwa.lift_column n b k A U j v) :
+    ∀ i<p+1, cuwa.short_vector b k p v i=cuwa.short_system n b k p H A c i j
+  have mid : cmat.apply n A v (b+k)=cmat.id b j
+    rw [a.2.2.1]; unfold cuwa.link_out cuwa.turn cmat.col; rw [if_neg (by omega)]
+  unfold cuwa.short_system
+  intro t ht; apply cmat.solve_column (p+1) _ _ (cuwa.short_vector b k p v) j nz
+  intro i hi
+  have e := cuwa.short_block.output n b k p len le H A pair c row v s a.2.2.2 i hi
+  rw [cmat.apply_head_id b _ v j (cuwa.lift_column.head n b k A U j v a),mid] at e
+  unfold cuwa.short_rhs; rw [←e]; ring
+  exact ht

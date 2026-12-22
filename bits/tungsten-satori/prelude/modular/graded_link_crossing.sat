@@ -1,0 +1,38 @@
+-- For distinct self-orthogonal-complement relations, there is a
+-- pair of rational elements whose difference pairing is exactly one.
+import modular.graded_link_rational
+
+-> cuwa.crossing (b : ℕ) (c : ℂ) (L R : (ℕ → ℂ) → (ℕ → ℂ) → Prop) : Prop :=
+  ∃ x y z t, L x y ∧ R z t ∧ complex.sub (cuwa.middle_pair b c x z) (cuwa.middle_pair b c y t)=complex.one
+
++ cuwa.crossing.of_ne (E : ℂ → Prop) (f : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (b : ℕ) (c : ℂ) (real : complex.conj c=c) (ec : E c)
+    (L R : (ℕ → ℂ) → (ℕ → ℂ) → Prop)
+    (l : cuwa.middle_rational E b L) (r : cuwa.middle_rational E b R)
+    (left : ∀ x y, (∀ i<b+1, E (x i)) → (∀ i<b+1, E (y i)) → (L x y ↔ cuwa.link_orthogonal b c L x y))
+    (right : ∀ x y, (∀ i<b+1, E (x i)) → (∀ i<b+1, E (y i)) → (R x y ↔ cuwa.link_orthogonal b c R x y))
+    (closed : ∀ z t a, E a → R z t → R (cuwa.vector_scale a z) (cuwa.vector_scale a t))
+    (ne : L≠R) : cuwa.crossing b c L R
+  by_contra no
+  have agree : ∀ x y z t, L x y → R z t → cuwa.middle_pair b c x z=cuwa.middle_pair b c y t
+    intro x y z t p q
+    obtain ⟨rx,ry⟩ := l x y p
+    obtain ⟨rz,rt⟩ := r z t q
+    set d := complex.sub (cuwa.middle_pair b c x z) (cuwa.middle_pair b c y t) with hd
+    by_cases zero : d=complex.zero
+    · have a : cuwa.middle_pair b c x z=complex.add d (cuwa.middle_pair b c y t) := by rw [hd]; ring
+      rw [a,zero,complex.zero_add]
+    have mem : E d
+      rw [hd]; exact csubring.sub_mem _ f.1 _ _ (cuwa.middle_pair.mem E f star b c ec x z rx rz) (cuwa.middle_pair.mem E f star b c ec y t ry rt)
+    exfalso; apply no
+    refine ⟨x,y,cuwa.vector_scale (complex.inv d) z,cuwa.vector_scale (complex.inv d) t,p,closed z t _ (f.2 _ mem zero) q,?_⟩
+    rw [cuwa.middle_pair.scale,cuwa.middle_pair.scale]
+    have a : ∀ a x y : ℂ, complex.sub (complex.mul a x) (complex.mul a y)=complex.mul a (complex.sub x y) := by intro a x y; ring
+    rw [a,←hd,complex.inv_mul_cancel d zero]
+  apply ne; funext x; funext y; constructor
+  · intro p; obtain ⟨rx,ry⟩ := l x y p
+    apply (right x y rx ry).mpr; intro z t q
+    exact agree x y z t p q
+  intro q; obtain ⟨rx,ry⟩ := r x y q
+  apply (left x y rx ry).mpr; intro z t p
+  rw [←cuwa.middle_pair.conj b c real z x,←cuwa.middle_pair.conj b c real t y,agree z t x y p q]

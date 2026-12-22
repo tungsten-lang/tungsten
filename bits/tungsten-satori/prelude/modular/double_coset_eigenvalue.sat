@@ -1,0 +1,79 @@
+-- Sum a right convolution on one coset xL. Inversion exchanges
+-- the two systems of representatives. No finiteness assumption
+-- on L or D/L is needed.
+import modular.coset_sum_zero
+import modular.twisted_cutoff
+
++ cspa.double.eigenvalue (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (u : α) (hu : D u) (n : ℕ) (f : ℕ → α) (T : transversal (cspa.double L mul u) (amp.coset D L mul) n f)
+    (m : ℕ) (h : ℕ → α) (S : transversal (cspa.double L mul (inv u)) (amp.coset D L mul) m h)
+    (F : α → ℂ) (x : α) (dx : D x) (w : ℂ)
+    (val : ∀ y, cspa.double L mul u y → cfam_sum L (fun a => F (mul (mul x y) a)) w) :
+    cfam_sum L (fun a => csum m (fun i => F (mul (mul x a) (inv (h i))))) (complex.mul (complex.of_real (n : ℝ)) w)
+  have p : ∀ i<n, cfam_sum L (fun a => F (mul x (mul (f i) a))) w
+    intro i hi
+    have d := cspa.double.mem D one mul inv g L l u (f i) hu (T.1 i hi)
+    have eq : ∀ a, L a → F (mul (mul x (f i)) a)=F (mul x (mul (f i) a))
+      intro a ha; rw [g.assoc _ _ _ dx d (l.le _ ha)]
+    exact cfam_sum.congr L L _ _ _ (by intro a; constructor <;> intro b <;> exact b) eq (val _ (T.1 i hi))
+  have r := cspa.double.sum D one mul inv g L l u hu n f T (fun a => F (mul x a)) (fun _ => w) p
+  have tot : cfam_sum (cspa.double L mul (inv (inv u))) (fun a => F (mul x a)) (csum n (fun _ => w))
+    rw [cspa.inv_inv D one mul inv g u hu]; exact r
+  have b := cspa.double.reverse D one mul inv g L l (inv u) (g.inv_in _ hu) m h S _ _ tot
+  have e : csum n (fun _ => w)=complex.mul (complex.of_real (n : ℝ)) w
+    rw [csum.const]; apply complex.ext <;> simp <;> ring
+  rw [e] at b
+  have eq : ∀ a, L a → csum m (fun i => F (mul x (mul a (inv (h i)))))=csum m (fun i => F (mul (mul x a) (inv (h i))))
+    intro a ha; apply csum.congr; intro i hi
+    have d := cspa.double.mem D one mul inv g L l (inv u) (h i) (g.inv_in _ hu) (S.1 i hi)
+    rw [g.assoc _ _ _ dx (l.le _ ha) (g.inv_in _ d)]
+  exact cfam_sum.congr L L _ _ _ (by intro a; constructor <;> intro t <;> exact t) eq b
+
++ cspa.double.sum_zero (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (u : α) (hu : D u) (n : ℕ) (pn : 0<n) (f : ℕ → α) (T : transversal (cspa.double L mul u) (amp.coset D L mul) n f)
+    (m : ℕ) (h : ℕ → α) (S : transversal (cspa.double L mul (inv u)) (amp.coset D L mul) m h)
+    (F K : α → ℂ) (s : ℂ) (sum : cfam_sum D F s)
+    (row : ∀ x, D x → cfam_sum L (fun a => F (mul x a)) (K x))
+    (z : ℂ) (unit : complex.abs z=1) (ne : z≠complex.one)
+    (tw : ∀ x y, D x → cspa.double L mul u y → K (mul x y)=complex.mul z (K x)) :
+    s=complex.zero
+  have inside : ∀ i<m, D (h i)
+    intro i hi; exact cspa.double.mem D one mul inv g L l _ _ (g.inv_in _ hu) (S.1 i hi)
+  set c := complex.mul (complex.of_real (n : ℝ)) z with hc
+  have a := cfam_sum.const_mul D F s c sum
+  have b := cspa.sum_right_list D one mul inv g F s sum m h inside
+  have t := cfam_sum.sub D _ _ _ _ a b
+  have zero : complex.sub (complex.mul c s) (complex.mul (complex.of_real (m : ℝ)) s)=complex.zero
+    apply amp.coset.sum_zero D one mul inv g L l _ _ t
+    intro x dx
+    have v : ∀ y, cspa.double L mul u y → cfam_sum L (fun a => F (mul (mul x y) a)) (complex.mul z (K x))
+      intro y hy; rw [←tw x y dx hy]
+      exact row _ (g.mul_in _ _ dx (cspa.double.mem D one mul inv g L l u y hu hy))
+    have val := cspa.double.eigenvalue D one mul inv g L l u hu n f T m h S F x dx _ v
+    rw [←complex.mul_assoc,←hc] at val
+    have r := cfam_sum.sub L _ _ _ _ (cfam_sum.const_mul L _ _ c (row x dx)) val
+    rw [complex.sub_self] at r; exact r
+  have eq : complex.mul (amp.twist.gap n m z) s=complex.zero
+    rw [←zero,hc]; unfold amp.twist.gap; ring
+  rw [←complex.one_mul s,←complex.inv_mul_cancel _ (amp.twist.gap.ne n m pn z unit ne),complex.mul_assoc,eq,complex.mul_zero]
+
++ amp.quotient_twist.sum_zero (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (K : β → ℂ) (data : amp.quotient_twist D L one mul inv pull K)
+    (t : β) (F : α → ℂ) (s : ℂ) (sum : cfam_sum D F s)
+    (row : ∀ x, D x → cfam_sum L (fun a => F (mul x a)) (K (pull x t))) :
+    s=complex.zero
+  obtain ⟨l,fixed,u,hu,forward,back,z,unit,ne,twist⟩ := data
+  obtain ⟨n,pn,f,T⟩ := cspa.double.transversal D one mul inv g L l u hu back
+  have rev : cspa.finite_mod L L mul inv (cspa.inner mul inv (inv (inv u)))
+    rw [cspa.inv_inv D one mul inv g u hu]; exact forward
+  obtain ⟨m,pm,h,S⟩ := cspa.double.transversal D one mul inv g L l (inv u) (g.inv_in u hu) rev
+  apply cspa.double.sum_zero D one mul inv g L l u hu n pn f T m h S F (fun x => K (pull x t)) s sum row z unit ne
+  intro x y dx hy
+  have d := cspa.double.mem D one mul inv g L l u y hu hy
+  rw [act _ _ dx d]
+  obtain ⟨a,ha,b,hb,e⟩ := hy
+  have a0 := l.le a ha
+  rw [←e,act _ _ (g.mul_in _ _ a0 hu) (l.le _ hb),fixed _ hb,act _ _ a0 hu,twist,fixed _ ha]

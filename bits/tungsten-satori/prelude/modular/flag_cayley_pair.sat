@@ -1,0 +1,33 @@
+-- The two rational points intertwine the same isometry. Scale both
+-- inputs before skew projection, so the scalar can be any field element.
+import modular.flag_cayley
+import modular.graded_strong_approximation
+import modular.cm_hermitian_split
+
++ cuwa.across.scale (n b t : ℕ) (X : ℕ → ℕ → ℂ) (x : cuwa.across n b t X) (r : ℂ) :
+    cuwa.across n b t (cmat.scalar_multiple r X)
+  intro i hi j hj no; unfold cmat.scalar_multiple; rw [x i hi j hj no,complex.mul_zero]
+
++ cuwa.flag_cayley.intertwine (n b k t : ℕ) (lo : b≤t) (up : t<b+k)
+    (H L A X Y : ℕ → ℕ → ℂ) (h : cuwa.duality n (2*k) (cuwa.string_grade b k) H L) (u : cmat.is_unitary n H A)
+    (x : cuwa.across n b t X) (y : cuwa.across n b t Y)
+    (eq : cmat.eq_on n (cmat.mul n X A) (cmat.mul n A Y)) :
+    cmat.eq_on n (cmat.mul n (cuwa.flag_cayley n b k H L X) A) (cmat.mul n A (cuwa.flag_cayley n b k H L Y))
+  have a := cuwa.across.strict n b k t lo up X x
+  have c := cuwa.across.strict n b k t lo up Y y
+  have transport := cuwa.decode.intertwine n _ _ H L A X Y h u a c eq
+  have det : ∀ T, cmat.det n (cuwa.madd cmat.id (cuwa.decode n (2*k) (cuwa.string_grade b k) L T T))≠complex.zero
+    intro T
+    have s := cuwa.decode.strict n (2*k) (cuwa.string_grade b k) L T T h.back
+    exact cuwa.unipotent.det n _ _ (cuwa.strict.add n _ _ s)
+  exact cuwa.cayley.intertwine n _ A _ transport (det (cmat.mul n H X)) (det (cmat.mul n H Y))
+
++ cuwa.flag_cayley.rational (E : ℂ → Prop) (field : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (n b k : ℕ) (H L X : ℕ → ℕ → ℂ)
+    (h : cuwa.duality n (2*k) (cuwa.string_grade b k) H L)
+    (a : ∀ i<n, ∀ j<n, E (H i j)) (l : ∀ i<n, ∀ j<n, E (L i j))
+    (x : ∀ i j, E (X i j)) (r : ℂ) (er : E r) :
+    cuwa.rational_group E n (cuwa.string_grade b k) H (cuwa.flag_cayley n b k H L (cmat.scalar_multiple r X))
+  have m : ∀ i<n, ∀ j<n, E (cmat.scalar_multiple r X i j)
+    intro i hi j hj; exact field.1.2.2.2.2 r _ er (x i j)
+  exact cuwa.point.rational E field star n (2*k) (cuwa.string_grade b k) H L _ h l (cuwa.mul_mem E field.1 n H _ a m)

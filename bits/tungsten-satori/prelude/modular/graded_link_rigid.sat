@@ -1,0 +1,65 @@
+-- A denominator can be tested locally on the two lifts. It may
+-- include cancellation between a dual entry and a primal entry.
+import modular.graded_link_local
+import modular.graded_link_gap
+
++ cuwa.reading.scaled (n : ℕ) (M : ℕ → ℕ → ℂ) (r y : ℕ → ℂ) (m : ℂ) :
+    complex.mul m (cuwa.reading n r (cmat.apply n M y))=
+      csum n (fun i => csum n (fun j => complex.mul (complex.mul m (complex.mul (r i) (y j))) (M i j)))
+  unfold cuwa.reading cmat.apply; rw [←csum.scale_left]
+  apply csum.congr; intro i hi; rw [←csum.scale_right,←csum.scale_left]
+  apply csum.congr; intro j hj; ring
+
++ cuwa.reading.principal (p n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (M : ℕ → ℕ → ℂ) (r y : ℕ → ℂ) (m g : ℂ) (pr : cmat.principal n w (w g) M)
+    (clear : ∀ i<n, ∀ j<n, w (complex.mul m (complex.mul (r i) (y j)))≤1) :
+    w (complex.mul m (cuwa.reading n r (cmat.apply n (cmat.increment M) y)))≤w g
+  have nn := cpadic_place.nonneg p w pw g
+  rw [cuwa.reading.scaled]
+  apply cpadic_place.csum_le p w pw n _ _ nn; intro i hi
+  apply cpadic_place.csum_le p w pw n _ _ nn; intro j hj
+  rw [cpadic_place.mul p w pw]
+  have h := mul_le_mul.real _ _ _ _ (clear i hi j hj) (pr i hi j hj) (cpadic_place.nonneg p w pw _) (by linarith)
+  rw [one_mul.real] at h; exact h
+
++ cnf_int.of_local_factor (E : ℂ → Prop) (field : csubfield E) (g x : ℂ) (a : E g) (nz : g≠complex.zero) (b : E x)
+    (bound : ∀ w : ℂ → ℝ, cfin_place w → w x≤w g) :
+    ∃ z, cnf_int E z ∧ x=complex.mul g z
+  have e : ∀ y, complex.mul g (complex.mul (complex.inv g) y)=y
+    intro y; rw [←complex.mul_assoc,complex.mul_inv_cancel _ nz,complex.one_mul]
+  refine ⟨complex.mul (complex.inv g) x,⟨field.1.2.2.2.2 _ _ (field.2 _ a nz) b,?_⟩,(e x).symm⟩
+  intro p w pw
+  have h := mul_le_mul_of_nonneg_left.real _ _ _ (bound w ⟨p,pw⟩) (cpadic_place.nonneg p w pw (complex.inv g))
+  rw [←cpadic_place.mul p w pw,←cpadic_place.mul p w pw,complex.inv_mul_cancel _ nz,cpadic_place.one p w pw] at h
+  exact h
+
+-> cuwa.lift_column (n b k : ℕ) (A U : ℕ → ℕ → ℂ) (i : ℕ) (x : ℕ → ℂ) : Prop :=
+  cuwa.middle_lift n b k (cuwa.link_in b U i) x ∧
+  cuwa.middle_lift n b k (cuwa.link_out b U i) (cmat.apply n A x)
+
++ cuwa.mixed.lifts (n b k : ℕ) (len : n=b+(2*k+1)) (H A B U V : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (c : ℂ)
+    (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg c) (cmat.id (b+k) j))
+    (i j : ℕ) (hi : i<b+1) (hj : j<b+1) (x y : ℕ → ℂ)
+    (a : cuwa.lift_column n b k A U i x) (d : cuwa.lift_column n b k B V j y) :
+    cuwa.mixed (b+1) (cuwa.middle_metric b c) U V i j=
+      complex.sub (cmat.pairing n H (cmat.apply n A x) (cmat.apply n B y)) (cmat.pairing n H x y)
+  have l := cuwa.middle_lift.pairing n b k H _ _ _ x y len sig row a.1 d.1
+  have r := cuwa.middle_lift.pairing n b k H _ _ _ (cmat.apply n A x) (cmat.apply n B y) len sig row a.2 d.2
+  rw [l,r,cuwa.mixed.column b c U V i j hi hj]
+
+-> cuwa.clears_lifts (n : ℕ) (H : ℕ → ℕ → ℂ) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x y : ℕ → ℂ) (m : ℂ) : Prop :=
+  ∀ w, cfin_place w → ∀ i<n, ∀ j<n, w (complex.mul m
+    (complex.mul (cuwa.local_row n H (T w) x i) (cmat.apply n (J w) y j)))≤1
+
++ cuwa.mixed.local_bound (n : ℕ) (H A B : ℕ → ℕ → ℂ) (nz : cmat.det n A≠complex.zero)
+    (iso : cmat.is_unitary n H A) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (g : ℂ) (pr : ∀ w, cfin_place w → cmat.principal n w (w g) (cuwa.position n (J w) (T w) (cmat.mul n (cmat.inv n A) B)))
+    (x y : ℕ → ℂ) (z : ℂ)
+    (eq : z=complex.sub (cmat.pairing n H (cmat.apply n A x) (cmat.apply n B y)) (cmat.pairing n H x y))
+    (m : ℂ) (clear : cuwa.clears_lifts n H J T x y m) :
+    ∀ w, cfin_place w → w (complex.mul m z)≤w g
+  intro w fw; obtain ⟨p,pw⟩ := fw
+  rw [eq,cuwa.reading.transition n H A B (J w) (T w) nz iso (inv w ⟨p,pw⟩)]
+  exact cuwa.reading.principal p n w pw _ _ _ m g (pr w ⟨p,pw⟩) (clear w ⟨p,pw⟩)

@@ -1,0 +1,5 @@
+import modular.flag_separator
+
+#axioms cuwa.flag_mask.vanish
+#axioms cuwa.flag_mask.read
+#axioms cuwa.shared_lead.separate

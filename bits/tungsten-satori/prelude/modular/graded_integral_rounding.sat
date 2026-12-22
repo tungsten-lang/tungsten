@@ -1,0 +1,100 @@
+-- Reduce the skew parameter by one symmetric layer at a time.
+-- The correction subgroup need only contain points obtained
+-- from the scalar lattice I.
+import modular.cayley_grade_change
+import modular.graded_rational_subgroup
+import algebra.class_coefficients
+
++ cuwa.parameter.entries (E : ℂ → Prop) (n : ℕ) (d : ℕ → ℕ) (H U : Mat n n)
+    (field : csubfield E) (h : cmat.entries_in E n H) (u : cuwa.rational_group E n d H U) :
+    cmat.entries_in E n (cuwa.parameter n H U)
+  have half : E (complex.of_real (1/2))
+    apply csubfield.contains_crat E field; refine ⟨1,2,by decide,?_⟩; left; norm_num
+  have id := csubring.identity_entry E field.1
+  have a : ∀ i<n, ∀ j<n, E (cuwa.half_sum U i j)
+    intro i hi j hj; unfold cuwa.half_sum cmat.scalar_multiple cuwa.madd
+    exact field.1.2.2.2.2 _ _ half (field.1.2.2.1 _ _ (id i j) (u.2.2 i hi j hj))
+  have b := cmat.field_inverse.of_det E field n _ a (cuwa.unipotent.det n d _ (cuwa.unipotent.half n d U u.1))
+  have c : ∀ i<n, ∀ j<n, E (cuwa.coordinate n U i j)
+    intro i hi j hj; exact csubring.sub_mem E field.1 _ _ (b.inverse_entries i hi j hj) (id i j)
+  unfold cmat.entries_in; intro i hi j hj
+  exact field.1.2.2.2.2 _ _ half (cuwa.mul_mem E field.1 n H _ h c i hi j hj)
+
++ cuwa.parameter.skew (n : ℕ) (d : ℕ → ℕ) (H U : Mat n n) (herm : cmat.is_hermitian n H)
+    (u : cuwa.unipotent n d U) (v : cmat.is_unitary n H U) (i j : ℕ) (hi : i<n) (hj : j<n) :
+    complex.add (complex.conj (cuwa.parameter n H U j i)) (cuwa.parameter n H U i j)=complex.zero
+  have p := (cuwa.unipotent.skew n d H U U u u).mp v
+  have q := (cuwa.skew.test n H _ _ herm).mp p
+  unfold cuwa.parameter cuwa.encode cmat.scalar_multiple
+  rw [complex.conj_mul,complex.conj_of_real,←complex.left_distrib,q i hi j hj,complex.mul_zero]
+
++ cuwa.parameter.low (n c : ℕ) (d : ℕ → ℕ) (H U : Mat n n) (h : cuwa.opposite n c d H)
+    (u : cuwa.unipotent n d U) (i j : ℕ) (hi : i<n) (hj : j<n) (low : d i+d j≤c) :
+    cuwa.parameter n H U i j=complex.zero
+  unfold cuwa.parameter cuwa.encode cmat.scalar_multiple
+  rw [cuwa.strict.above n c d H _ h (cuwa.unipotent.coordinate n d U u) i hi j hj low,complex.mul_zero]
+
+prop_structure cuwa.rounding (E I B : ℂ → Prop) (red : ℂ → ℂ) :=
+  lattice_zero : I complex.zero
+  box_zero : B complex.zero
+  into : ∀ z, E z → I (red z)
+  small : ∀ z w, E z → E w → complex.add (complex.conj w) z=complex.zero →
+    B (complex.add z (complex.mul (complex.of_real (1/2)) (complex.sub (red z) (complex.conj (red w)))))
+
+-> cuwa.reduced (n c t : ℕ) (d : ℕ → ℕ) (H : Mat n n) (B : ℂ → Prop) (U : Mat n n) : Prop :=
+  ∀ i<n, ∀ j<n, d i+d j≤c+t → B (cuwa.parameter n H U i j)
+
++ cuwa.reduced.step (E I B : ℂ → Prop) (red : ℂ → ℂ) (n c t : ℕ) (d : ℕ → ℕ) (H L U : Mat n n)
+    (field : csubfield E) (round : cuwa.rounding E I B red) (dual : cuwa.duality n c d H L)
+    (h : cmat.entries_in E n H) (u : cuwa.rational_group E n d H U) (b : cuwa.reduced n c t d H B U) :
+    ∃ Z, cmat.entries_in I n Z ∧ cuwa.reduced n c (t+1) d H B (cmat.mul n U (cuwa.point n c d L Z Z))
+  have a : cmat.entries_in E n (cuwa.parameter n H U) := cuwa.parameter.entries E n d H U field h u
+  set A := (fun i j => red (cuwa.parameter n H U i j)) with hA
+  refine ⟨cuwa.slice (c+(t+1)) d A,?_,?_⟩
+  · unfold cmat.entries_in; intro i hi j hj; unfold cuwa.slice
+    by_cases e : d i+d j=c+(t+1)
+    · rw [if_pos e,hA]; exact round.into _ (a i hi j hj)
+    rw [if_neg e]; exact round.lattice_zero
+  intro i hi j hj low
+  have pos : 0<t+1 := by omega
+  rw [cuwa.parameter.shift n c (t+1) d H L U A pos dual u.1 i j hi hj low,cuwa.cut.slice c (t+1) d A pos i j]
+  by_cases e : d i+d j=c+(t+1)
+  · rw [if_pos e,hA]
+    exact round.small _ _ (a i hi j hj) (a j hj i hi) (cuwa.parameter.skew n d H U dual.herm u.1 u.2.1 i j hi hj)
+  rw [if_neg e,complex.mul_zero,complex.add_zero]
+  exact b i hi j hj (by omega)
+
+
++ cuwa.duality.grade_le (n c : ℕ) (d : ℕ → ℕ) (H L : Mat n n) (dual : cuwa.duality n c d H L)
+    (i : ℕ) (hi : i<n) : d i≤c
+  by_contra high
+  have e := dual.right i hi i hi
+  have z : cmat.mul n H L i i=complex.zero
+    unfold cmat.mul; apply csum.zero_of_all_zero; intro k hk
+    rw [dual.forward i hi k hk (by omega),complex.zero_mul]
+  unfold cmat.id at e; rw [z] at e; exact complex.one_ne_zero e.symm
+
++ cuwa.reduced.all (E I B : ℂ → Prop) (red : ℂ → ℂ) (n c : ℕ) (d : ℕ → ℕ) (H L X : Mat n n)
+    (S : Mat n n → Prop) (field : csubfield E) (round : cuwa.rounding E I B red)
+    (dual : cuwa.duality n c d H L) (h : cmat.entries_in E n H) (x : cuwa.rational_group E n d H X)
+    (sub : ∀ Q, S Q → cuwa.rational_group E n d H Q) (one : S cmat.id)
+    (mul : ∀ Q R, S Q → S R → S (cmat.mul n Q R))
+    (point : ∀ Z, cmat.entries_in I n Z → S (cuwa.point n c d L Z Z)) :
+    ∃ Q, S Q ∧ cmat.entries_in B n (cuwa.parameter n H (cmat.mul n X Q))
+  have all : ∀ t, ∃ Q, S Q ∧ cuwa.reduced n c t d H B (cmat.mul n X Q)
+    intro t; induction t with k ih
+    · refine ⟨cmat.id,one,?_⟩
+      have u := cuwa.rational_group.product E n d H X cmat.id field x (sub _ one)
+      intro i hi j hj low
+      rw [cuwa.parameter.low n c d H _ dual.forward u.1 i j hi hj (by omega)]
+      exact round.box_zero
+    obtain ⟨Q,q,b⟩ := ih
+    have u := cuwa.rational_group.product E n d H X Q field x (sub _ q)
+    obtain ⟨Z,z,v⟩ := cuwa.reduced.step E I B red n c k d H L _ field round dual h u b
+    refine ⟨cmat.mul n Q (cuwa.point n c d L Z Z),mul _ _ q (point Z z),?_⟩
+    rw [cuwa.position.assoc] at v; exact v
+  obtain ⟨Q,q,b⟩ := all c
+  refine ⟨Q,q,?_⟩; unfold cmat.entries_in; intro i hi j hj
+  have a := cuwa.duality.grade_le n c d H L dual i hi
+  have e := cuwa.duality.grade_le n c d H L dual j hj
+  exact b i hi j hj (by omega)

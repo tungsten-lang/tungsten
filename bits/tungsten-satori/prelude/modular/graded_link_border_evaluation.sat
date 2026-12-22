@@ -1,0 +1,45 @@
+-- Read the four blocks in the enlarged coordinate system.
+import modular.graded_link_border_blocks
+
++ cuwa.border_rows.head (n b k p : ℕ) (room : b+k<n) (le : p≤k)
+    (H A F : ℕ → ℕ → ℂ) (c : ℂ) (eq : cmat.eq_on n F (cmat.mul n H A))
+    (i j : ℕ) (hj : j<b+1) :
+    cuwa.border_rows n b k p F c i (if j<b then j else n)=complex.neg (cuwa.short_rhs n b k p H A c i j)
+  unfold cuwa.border_rows cmat.append_entry cuwa.short_rhs
+  by_cases lt : j<b
+  · simp only [if_pos lt]
+    rw [if_pos (by omega),eq _ (cuwa.short_index.room n b k p room le i) j (by omega)]
+    unfold cmat.id; rw [if_neg (by omega),complex.mul_zero]
+    by_cases mid : i=p
+    · rw [if_pos mid]; ring
+    rw [if_neg mid]; ring
+  have e : j=b := by omega
+  simp only [if_neg lt]; rw [if_neg (by omega),e]
+  unfold cmat.id
+  by_cases mid : i=p
+  · simp only [if_pos mid]; ring
+  simp only [if_neg mid]; ring
+
++ cuwa.border_stack.eval (n b k p m : ℕ) (room : b+k<n) (le : p≤k)
+    (H A F : ℕ → ℕ → ℂ) (c : ℂ) (Z J : ℕ → ℕ → ℂ) (s t : ℕ → ℕ)
+    (eq : cmat.eq_on n F (cmat.mul n H A)) (ez : cmat.eq_on n Z J)
+    (hs : ∀ i<m, s i<n) (ht : ∀ j<m, t j<b+1) :
+    ∀ i<p+1+m, ∀ j<p+1+m, cuwa.section_border n b k p H A c J s t i j=
+      cuwa.border_stack n b k p F c Z s i (cuwa.border_index n b k p t j)
+  intro i hi j hj
+  unfold cuwa.section_border chsp.blk cuwa.border_stack chsp.stk cuwa.border_index
+  by_cases a : i<p+1
+  · simp only [if_pos a]; by_cases d : j<p+1
+    · simp only [if_pos d]; unfold cuwa.short_block cuwa.frame_product cuwa.border_rows cmat.append_entry
+      have r := cuwa.short_index.room n b k p room le j
+      rw [if_pos r,eq _ (cuwa.short_index.room n b k p room le i) _ r]
+    simp only [if_neg d]; unfold chsp.neg
+    exact (cuwa.border_rows.head n b k p room le H A F c eq i _ (ht (j-(p+1)) (by omega))).symm
+  simp only [if_neg a]; by_cases d : j<p+1
+  · simp only [if_pos d]; unfold cuwa.section_edge cmat.append_entry
+    have r := cuwa.short_index.room n b k p room le j
+    rw [if_pos r,ez _ (hs (i-(p+1)) (by omega)) _ r]
+  simp only [if_neg d]; unfold cuwa.section_head cmat.append_entry
+  by_cases v : t (j-(p+1))<b
+  · simp only [if_pos v]; rw [if_pos (by omega),ez _ (hs (i-(p+1)) (by omega)) (t (j-(p+1))) (by omega)]
+  simp only [if_neg v]; rw [if_neg (by omega)]

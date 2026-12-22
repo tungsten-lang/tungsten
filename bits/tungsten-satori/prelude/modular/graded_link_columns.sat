@@ -1,0 +1,35 @@
+-- Selecting the same columns in a graph and in the identity
+-- gives a difference Gram matrix equal to the corresponding minor.
+import modular.graded_link_positive
+
+-> cuwa.columns (U : ℕ → ℕ → ℂ) (s : ℕ → ℕ) (r j : ℕ) : ℂ := U r (s j)
+
+-> cuwa.mixed (n : ℕ) (G U V : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.sub (cmat.cross_gram n G U V i j) (G i j)
+
++ cuwa.columns.gram (n : ℕ) (G U V : ℕ → ℕ → ℂ) (s t : ℕ → ℕ) (i j : ℕ) :
+    cmat.cross_gram n G (cuwa.columns U s) (cuwa.columns V t) i j=cmat.cross_gram n G U V (s i) (t j)
+  rw [cmat.cross_gram_entry,cmat.cross_gram_entry]; unfold cuwa.columns; trivial
+
++ cuwa.columns.identity (n : ℕ) (G : ℕ → ℕ → ℂ) (s t : ℕ → ℕ) (i j : ℕ) (hi : s i<n) (hj : t j<n) :
+    cmat.cross_gram n G (cuwa.columns cmat.id s) (cuwa.columns cmat.id t) i j=G (s i) (t j)
+  rw [cuwa.columns.gram]
+  exact unitary.id_mem n G _ hi _ hj
+
++ cuwa.columns.paired (E : ℂ → Prop) (field : csubfield E) (n k : ℕ) (G U : ℕ → ℕ → ℂ) (s : ℕ → ℕ)
+    (u : fgl.isometry E n G U) (a : ∀ i<k, s i<n) :
+    cuwa.paired_columns E n k G (cuwa.columns U s) (cuwa.columns cmat.id s)
+  refine ⟨?_,?_,?_⟩
+  · intro i hi r hr; exact u.1.1 r hr (s i) (a i hi)
+  · intro i hi r hr; exact (cmat.gl_over.id E field n).1 r hr (s i) (a i hi)
+  intro i hi j hj
+  rw [cuwa.columns.gram,cuwa.columns.identity n G s s i j (a i hi) (a j hj)]
+  exact u.2 (s i) (a i hi) (s j) (a j hj)
+
++ cuwa.columns.det (n k : ℕ) (G U V : ℕ → ℕ → ℂ) (s t : ℕ → ℕ)
+    (a : ∀ i<k, s i<n) (d : ∀ i<k, t i<n) :
+    cmat.det k (cuwa.difference_gram n G (cuwa.columns U s) (cuwa.columns cmat.id s) (cuwa.columns V t) (cuwa.columns cmat.id t))=
+    cmat.det k (fun i j => cuwa.mixed n G U V (s i) (t j))
+  apply cmat.det_congr; intro i hi j hj
+  unfold cuwa.difference_gram cuwa.mixed
+  rw [cuwa.columns.gram,cuwa.columns.identity n G s t i j (a i hi) (d j hj)]

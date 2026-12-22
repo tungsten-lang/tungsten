@@ -1,0 +1,36 @@
+-- One inverse and one determinant control all the lifted columns.
+import modular.graded_link_section_level
+
+-> cuwa.canonical_section (E : ℂ → Prop) (n b k l N : ℕ) (H A U : ℕ → ℕ → ℂ) : Prop :=
+  let Z := cuwa.frame_product n b H A in
+  let S := cuwa.section n b k (cuwa.section_level k l) H A (complex.neg (complex.of_real (N:ℝ))) in
+  cuwa.section_det k l Z≠complex.zero ∧
+    (∀ i j : ℕ, E (S i j)) ∧
+    (∀ j<b+1, cuwa.lift_column n b k A U j (fun i => S i j)) ∧
+    ∀ r J φ g basis, ccm_lattice E r J φ g basis →
+      ccm_norm r J φ (cuwa.section_det k l Z)=
+        if k<l then ccm_norm r J φ (cmat.det l Z) else (N:ℝ)^(2*g)*ccm_norm r J φ (cmat.det l Z)
+
++ cuwa.link.canonical (E : ℂ → Prop) (f : csubfield E)
+    (n b k l N : ℕ) (len : n=b+(2*k+1)) (up : l≤k+1) (pos : 1≤N)
+    (H A U : ℕ → ℕ → ℂ) (h : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<n, ∀ j<n, E (A i j))
+    (pair : cuwa.paired_flag n b k H)
+    (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real (N:ℝ))) (cmat.id (b+k) j))
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (common : ∀ i, b+l≤i → i≤b+k → cuwa.common_flag n b A z i)
+    (nz : cmat.det l (cuwa.frame_product n b H A)≠complex.zero)
+    (link : ∀ j<b+1, cuwa.link E n b k A (cuwa.link_out b U j) (cuwa.link_in b U j)) :
+    cuwa.canonical_section E n b k l N H A U
+  have factor := cuwa.section_det.factor n b k l len up H A pair _ row z common
+  have d := cuwa.section_det.ne k l N pos _ z unit nz factor
+  have le := cuwa.section_level.le k l
+  have room : b+k<n := by omega
+  refine ⟨d,?_,?_,?_⟩
+  · unfold cuwa.section_det at d
+    exact cuwa.section.mem E f n b k (cuwa.section_level k l) room le H A h a _ (f.1.2.2.2.1 _ (csubfield.of_nat_mem E f N)) d
+  · intro j hj; unfold cuwa.section_det at d
+    have keep : ∀ i, b+cuwa.section_level k l≤i → i<b+k → cuwa.common_flag n b A z i
+      intro i lo hi; exact common i (cuwa.section_level.keep b k l i lo hi) (by omega)
+    exact cuwa.link.section E n b k (cuwa.section_level k l) len le H A U pair _ row d z keep j (link j hj)
+  intro r J φ g basis lat
+  exact cuwa.section_det.norm E r J φ g basis lat n b k l N room H A h a z unit factor

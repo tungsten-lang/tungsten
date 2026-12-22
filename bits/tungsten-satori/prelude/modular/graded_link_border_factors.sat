@@ -1,0 +1,35 @@
+-- Separate the two lattice minors from the integral contribution
+-- of a supported term. The selected minors no longer involve A.
+import modular.graded_link_border_evaluation
+import algebra.valued_matrix_and_sylvester
+
+-> cuwa.lattice_factors (n b k p m : ℕ) (P J : ℕ → ℕ → ℂ) (c : ℂ) (t : ℕ → ℕ)
+    (w : ℂ → ℝ) (x : ℂ) : Prop :=
+  ∃ s v e, (∀ i<p+1, s i<n+1) ∧ (∀ i<p+1+m, v i<n+1) ∧ w e≤1 ∧
+    x=complex.mul (complex.mul
+      (cmat.det (p+1) (fun i j => cuwa.border_rows n b k p P c i (s j)))
+      (cmat.det (p+1+m) (fun i j => cuwa.border_input n b k p J t (v i) j))) e
+
++ cuwa.border_det.factors (n b k p m : ℕ) (room : b+k<n) (le : p≤k)
+    (H A P K Z J R : ℕ → ℕ → ℂ) (c : ℂ) (s t : ℕ → ℕ) (w : ℂ → ℝ) (fw : cfin_place w)
+    (eq : cmat.eq_on n (cmat.mul n (cmat.mul n P K) J) (cmat.mul n H A))
+    (ez : cmat.eq_on n (cmat.mul n Z J) R) (gl : cmat.is_val_gl w n K) (uz : cmat.is_val_int w n Z)
+    (hs : ∀ i<m, s i<n) (ht : ∀ j<m, t j<b+1)
+    (nz : cuwa.border_det n b k p m H A c R s t≠complex.zero) :
+    cuwa.lattice_factors n b k p m P J c t w (cuwa.border_det n b k p m H A c R s t)
+  obtain ⟨o,pw⟩ := fw
+  have hw := cpadic_place.ultrametric o w pw
+  have int := (cmat.is_val_gl_block_diag w hw n 1 K cmat.id gl (cmat.is_val_gl_id w hw 1)).1
+  have e := cuwa.border_stack.eval n b k p m room le H A _ c _ R s t eq ez hs ht
+  unfold cuwa.border_det at nz ⊢
+  unfold cuwa.lattice_factors
+  apply cmat.prefix_factor (n+1) (p+1) m w hw _ (cuwa.border_stack n b k p (cmat.mul n P K) c Z s) (cuwa.border_rows n b k p P c) (cmat.block_diag n K cmat.id) (cuwa.border_input n b k p J t) nz
+  · intro i hi j hj; rw [cuwa.border_stack.mul n b k p room le]; exact e i hi j hj
+  · intro i hi j hj; unfold cuwa.border_stack
+    rw [chsp.stk_lo _ _ _ i j hi,cuwa.border_rows.mul n b k p P K c i j hj]
+  · intro i hi lo j hj; unfold cuwa.border_stack chsp.stk
+    rw [if_neg (by omega)]; unfold cmat.append_entry
+    by_cases lt : j<n
+    · rw [if_pos lt]; exact uz _ (hs (i-(p+1)) (by omega)) j lt
+    rw [if_neg lt,hw.1.1]; linarith
+  exact int

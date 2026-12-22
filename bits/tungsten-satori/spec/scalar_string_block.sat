@@ -1,0 +1,7 @@
+import modular.scalar_string_block
+
+#axioms cuwa.scalar_string.first
+#axioms cuwa.scalar_string.entry
+#axioms cuwa.scalar_string.one
+#axioms fher.border.fixed
+#axioms cuwa.scalar_string.relative

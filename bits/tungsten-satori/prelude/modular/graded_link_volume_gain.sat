@@ -1,0 +1,65 @@
+-- Reverse the local comparison so that the valuation volume of
+-- the numerator occurs on the same side as the congruence modulus.
+import modular.graded_link_heights
+import modular.graded_link_pivot_norm
+
++ clmn.volume.gain (N0 d s : ℕ) (par : cm_params N0 d)
+    (z : ℂ) (mem : cm_field d (cm_N1 N0 s) z) (nz : z≠complex.zero) (g m : ℕ) (pos : 1≤g) :
+    let N := cm_N1 N0 s in let E := cm_field d N in
+    ∃ c, ∀ t, c≤t → ∀ M W, clmn.tests E t M W → ∀ x,
+      (∀ i<M, E (x i) ∧ x i≠complex.zero) →
+      (∀ i<M, W i z≤W i (x i)*(W i (ccm_box.den g))^m) →
+      clmn.volume E M W x*((g:ℝ)^m)^(2*euler_totient N)≤ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) z
+  have ok := ctf.field_ok_of_params N0 d s par
+  have lat := cm_field.ccm_lattice_basis _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have nf := lat.nf
+  have e := csubfield.of_nat_mem _ nf.1 (g^m)
+  have p := ccm_box.den_ne_zero (g^m) (one_le_pow.nat g m pos)
+  obtain ⟨a,ca⟩ := clmn.tests.sufficient _ _ nf z mem nz
+  obtain ⟨c,cc⟩ := clmn.tests.sufficient _ _ nf _ e p
+  refine ⟨a+c,?_⟩; intro t big M W tests x hx bd
+  have gmem : ∀ i<M, cm_field d (cm_N1 N0 s) (complex.mul (x i) (ccm_box.den (g^m))) ∧ complex.mul (x i) (ccm_box.den (g^m))≠complex.zero
+    intro i hi; exact ⟨nf.1.1.2.2.2.2 _ _ (hx i hi).1 e,complex.mul_ne_zero _ _ (hx i hi).2 p⟩
+  have le : ∀ i<M, W i z≤W i (complex.mul (x i) (ccm_box.den (g^m)))
+    intro i hi; obtain ⟨q,pw⟩ := tests.1.1 i hi
+    unfold ccm_box.den; rw [cpadic_place.mul q (W i) pw,nfcf.val_npow q (W i) pw g m]; exact bd i hi
+  have u := clmn.volume.antitone _ _ nf M W tests.1 (fun _ => z) (fun i => complex.mul (x i) (ccm_box.den (g^m))) (by intro i hi; exact ⟨mem,nz⟩) gmem le
+  have v := clmn.volume.mul _ _ nf M W tests.1 x (fun _ => ccm_box.den (g^m)) hx (by intro i hi; exact ⟨e,p⟩)
+  rw [v] at u
+  rw [←cast_pow.real,←ccm_norm.nat_cast _ _ _ _ _ _ lat (g^m)]
+  rw [clmn.norm_formula N0 d s par _ e p M W tests.1 (cc t (by omega) M W tests),clmn.norm_formula N0 d s par z mem nz M W tests.1 (ca t (by omega) M W tests)]
+  exact u
+
++ ccm_norm.star (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ) (cm : ccm_type E r J φ)
+    (x : ℂ) (hx : E x) : ccm_norm r J φ (complex.conj x)=ccm_norm r J φ x
+  apply ccm_norm.of_equal_square E r J φ cm _ _ (cm.conj_mem x hx) hx
+  rw [complex.conj_conj,complex.mul_comm]
+
++ cuwa.arch_weight.norm_le (b m f N : ℕ) (s t : ℕ → ℕ) (pos : 1≤N)
+    (u : ℝ) (h : u*u≤cuwa.arch_weight b m f N s*cuwa.arch_weight b m f N t) :
+    u≤((2:ℝ)^m*(N:ℝ))^(2*f)
+  have left := cuwa.arch_weight.bound b m f N s pos
+  have right := cuwa.arch_weight.bound b m f N t pos
+  have nn := le_trans.real _ _ _ left.1 left.2
+  exact le_of_mul_self_le_mul_self.real _ _ nn (le_trans.real _ _ _ h (mul_le_mul.real _ _ _ _ left.2 right.2 right.1 nn))
+
++ clmn.volume.gain_pair (N0 d s : ℕ) (par : cm_params N0 d)
+    (a b z : ℂ) (ha : cm_field d (cm_N1 N0 s) a) (hb : cm_field d (cm_N1 N0 s) b)
+    (hz : cm_field d (cm_N1 N0 s) z) (na : a≠complex.zero) (nb : b≠complex.zero) (nz : z≠complex.zero)
+    (g m : ℕ) (pos : 1≤g) (C : ℝ)
+    (upper : let N := cm_N1 N0 s in ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) z≤C) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let norm := ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) in
+    ∃ c, ∀ t, c≤t → ∀ M W, clmn.tests E t M W → ∀ x,
+      (∀ i<M, E (x i) ∧ x i≠complex.zero) →
+      (∀ i<M, W i (complex.mul (complex.mul (complex.conj a) b) z)≤W i (x i)*(W i (ccm_box.den g))^m) →
+      clmn.volume E M W x*((g:ℝ)^m)^(2*euler_totient N)≤(norm a*norm b)*C
+  have ok := ctf.field_ok_of_params N0 d s par
+  have lat := cm_field.ccm_lattice_basis _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have mul := lat.nf.1.1.2.2.2.2
+  have mem := mul _ _ (mul _ _ (lat.cm.conj_mem a ha) hb) hz
+  have ne := complex.mul_ne_zero _ _ (complex.mul_ne_zero _ _ (complex.conj_ne_zero a na) nb) nz
+  obtain ⟨c,h⟩ := clmn.volume.gain N0 d s par _ mem ne g m pos
+  refine ⟨c,?_⟩; intro t big M W test x hx bd
+  have e := h t big M W test x hx bd
+  rw [ccm_norm.mul _ _ _ _ _ _ lat,ccm_norm.mul _ _ _ _ _ _ lat,ccm_norm.star _ _ _ _ lat.cm a ha] at e
+  exact le_trans.real _ _ _ e (mul_le_mul_of_nonneg_left.real _ _ _ upper (mul_nonneg.real _ _ (ccm_norm.nonneg (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) a) (ccm_norm.nonneg (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) b)))

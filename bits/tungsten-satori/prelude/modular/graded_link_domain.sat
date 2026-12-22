@@ -1,0 +1,84 @@
+-- A failed completion gives a link element with zero output head.
+-- It also vanishes on whichever marked line remains free.
+import modular.graded_link_domain_rows
+import modular.graded_link_definite
+
++ cuwa.dual.head_zero (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (v : ℕ → ℂ) (i : ℕ) (hi : i<b)
+    (zero : cuwa.dual n H v i=complex.zero) : v i=complex.zero
+  have head : ∀ j<n, H i j=complex.mul complex.one (cmat.id i j)
+    intro j hj; rw [sig.head i hi j hj,complex.one_mul]
+  unfold cuwa.dual at zero
+  rw [cuwa.row_apply n H i i (by omega) _ head v,complex.one_mul] at zero
+  rw [←complex.conj_conj (v i),zero]; ring
+
++ cuwa.dual.center_zero (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (v : ℕ → ℂ)
+    (zero : cuwa.dual n H v (b+k)=complex.zero) : v (b+k)=complex.zero
+  have ix : 2*(b+k)-(b+k)=b+k := by omega
+  have e := cuwa.paired_flag.read n b k len H sig.paired (b+k) (by omega) (by omega) v
+  rw [ix] at e; apply e.mp; unfold cuwa.dual at zero
+  rw [←complex.conj_conj (cmat.apply n H v (b+k)),zero]; ring
+
++ cuwa.middle_pair.radical (b : ℕ) (c : ℂ) (x y : ℕ → ℂ) (center : y b=complex.zero)
+    (zero : cuwa.middle_pair b c y y=complex.zero) : cuwa.middle_pair b c x y=complex.zero
+  unfold cuwa.middle_pair at zero
+  rw [center,complex.mul_zero,complex.mul_zero,complex.add_zero] at zero
+  have ortho := cdot.eq_zero_of_self_zero b y x (by rw [zero]; rfl)
+  unfold cuwa.middle_pair; rw [←cdot.conj_symm b y x,ortho,center]; ring
+
++ csubfield.univ : csubfield (fun _ => True)
+  refine ⟨⟨by trivial,by trivial,?_,?_,?_⟩,?_⟩
+  · intro x y a d; trivial
+  · intro x a; trivial
+  · intro x y a d; trivial
+  intro x a d; trivial
+
++ cuwa.fill_rows.complete (n b k t s : ℕ) (len : n=b+(2*k+1))
+    (low : b+k≤t) (high : t≤n) (start : b+k≤s)
+    (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (u : cmat.is_unitary n H A)
+    (hg : cmat.det n H≠complex.zero) (ag : cmat.det n A≠complex.zero)
+    (rigid : ∀ p q, cuwa.link (fun _ => True) n b k A p q → (∀ i<b, p i=complex.zero) →
+      (b+k<s → p b=complex.zero) → (b+k<t → q b=complex.zero) → p b=complex.zero ∧ q b=complex.zero)
+    (x y : ℕ → ℂ) :
+    cuwa.fill_rows n b t s A (cuwa.middle_embed b k x) (cuwa.middle_embed b k y)
+  by_contra no
+  obtain ⟨m,late,early,one⟩ := cuwa.fill_rows.separate n b t s high A _ _ no
+  have gh : cmat.gl_over (fun _ => True) n H := ⟨by intro i hi j hj; trivial,hg⟩
+  have ga : cmat.gl_over (fun _ => True) n A := ⟨by intro i hi j hj; trivial,ag⟩
+  obtain ⟨v,ev,pair⟩ := cuwa.dual.exists (fun _ => True) csubfield.univ (by intro w hw; trivial) n H A gh ga m (by intro i hi; trivial)
+  have dual := cuwa.dual.transport n H A u v m pair
+  set p := cuwa.middle_part b k (cmat.apply n A v) with hp
+  set q := cuwa.middle_part b k v with hq
+  have left : cuwa.middle_lift n b k p (cmat.apply n A v)
+    rw [hp]; apply cuwa.dual.lift n b k len H sig
+    intro i lo lt; rw [pair i (by omega),late i (by omega)]
+  have right : cuwa.middle_lift n b k q v
+    rw [hq]; apply cuwa.dual.lift n b k len H sig
+    intro i lo lt; rw [dual i (by omega),early i lo (by omega)]
+  have head : ∀ i<b, p i=complex.zero
+    intro i hi; rw [←left.1 i hi]
+    apply cuwa.dual.head_zero n b k len H sig _ i hi
+    rw [pair i (by omega),late i (by omega)]
+  have a : b+k<s → p b=complex.zero
+    intro lt; rw [←left.2.1]
+    apply cuwa.dual.center_zero n b k len H sig
+    rw [pair (b+k) (by omega),late (b+k) lt]
+  have d : b+k<t → q b=complex.zero
+    intro lt; rw [←right.2.1]
+    apply cuwa.dual.center_zero n b k len H sig
+    rw [dual (b+k) (by omega),early (b+k) (by omega) lt]
+  have h : cuwa.link (fun _ => True) n b k A p q := ⟨v,ev,right,left⟩
+  obtain ⟨zp,zq⟩ := rigid p q h head a d
+  obtain ⟨c,nz,row⟩ := sig.paired (b+k) (by omega) (by omega)
+  have ix : 2*(b+k)-(b+k)=b+k := by omega
+  rw [ix] at row
+  have out : cuwa.middle_pair b c p p=complex.zero
+    unfold cuwa.middle_pair; rw [zp,complex.mul_zero,complex.mul_zero,complex.add_zero]
+    unfold cdot; apply csum.zero_of_all_zero; intro i hi; rw [head i hi]; ring
+  have inp : cuwa.middle_pair b c q q=complex.zero
+    rw [←cuwa.link.isotropic (fun _ => True) n b k H A c p q p q len sig row u h h,out]
+  have r := cuwa.dual.read n b k len H sig c row v (cuwa.covector n m A) y q right dual
+  have l := cuwa.dual.read n b k len H sig c row (cmat.apply n A v) m x p left pair
+  rw [r,l,cuwa.middle_pair.radical b c y q zq inp,cuwa.middle_pair.radical b c x p zp out] at one
+  apply complex.one_ne_zero; rw [←one]; ring

@@ -1,0 +1,36 @@
+-- Both the dimension and the discriminant of the common
+-- subspace are independent of the coordinates used to find it.
+import modular.finite_frame_index_change
+import modular.matrix_frame_transition
+
+-> cuwa.common_lattice (d N b k : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (L K : (ℕ → ℂ) → (ℕ → ℂ) → Prop) (D : ℝ) : Prop :=
+  let E := cm_field d N in
+  0<D ∧ ∃ Y, cuwa.common_basis E b k L K Y ∧
+    ∀ l B, cuwa.common_basis E b l L K B → l=k ∧ fher.discriminant d N b l X B D ∧
+      ∀ r R, fher.rep E r l R → ∃ i, fher.test_index d N b l r X B R D i
+
++ cuwa.common_basis.discriminant (N0 d s b k : ℕ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : cwct.ok d (cm_N1 N0 s) b X)
+    (L K : (ℕ → ℂ) → (ℕ → ℂ) → Prop) (Y : ℕ → ℕ → ℂ)
+    (a : cuwa.common_basis (cm_field d (cm_N1 N0 s)) b k L K Y) :
+    ∃ D, cuwa.common_lattice d (cm_N1 N0 s) b k X L K D
+  have ok := ctf.field_ok_of_params N0 d s par
+  have F := frame_ring.cm N0 d s par
+  obtain ⟨D,pos,disc⟩ := fher.discriminant.exists _ _ b k ok F X x Y a.1
+  refine ⟨D,pos,Y,a,?_⟩; intro l B h
+  have le := (cuwa.common_basis.change _ b k l L K Y B a h).1
+  have ge := (cuwa.common_basis.change _ b l k L K B Y h a).1
+  have eq : l=k := by omega
+  rw [eq] at h ⊢
+  obtain ⟨P,p,e⟩ := cuwa.common_basis.transition _ b k L K B Y h a
+  have v := fher.discriminant.scale N0 d s b k par X B Y P p e D disc
+  exact ⟨rfl,v,fher.discriminant.readings _ _ b k ok F X x B h.1 D v⟩
+
++ cuwa.common_lattice.unique (d N b k l : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (L K : (ℕ → ℂ) → (ℕ → ℂ) → Prop) (p q : ℝ)
+    (a : cuwa.common_lattice d N b k X L K p) (e : cuwa.common_lattice d N b l X L K q) :
+    k=l ∧ p=q
+  obtain ⟨_,B,h,g⟩ := a
+  obtain ⟨_,_,_,t⟩ := e
+  exact ⟨(t k B h).1,fher.discriminant.unique d N b k ok F X B p q (g k B h).2.1 (t k B h).2.1⟩

@@ -1,0 +1,29 @@
+-- Identity columns can occur at arbitrary positions.
+import modular.finite_frame_initial
+
++ fher.frame.picked (E : ℂ → Prop) (r n k : ℕ) (nf : cnf E r)
+    (Q : ℕ → ℕ → ℂ) (mem : ∀ i<k, ∀ j<n, E (Q i j))
+    (s : ℕ → ℕ) (sub : ∀ i<k, s i<n) (id : ∀ i<k, ∀ j<k, Q i (s j)=cmat.id i j) :
+    fher.frame E n k (fun _ => cmat.transpose Q)
+  have a : ∀ i<n, ∀ j<k, E (cmat.transpose Q i j) := by intro i hi j hj; exact mem j hj i hi
+  have m : ∀ i<k, ∀ j<n, E (cmat.id (s i) j)
+    intro i hi j hj; unfold cmat.id; by_cases e : s i=j
+    · rw [if_pos e]; exact nf.1.1.2.1
+    rw [if_neg e]; exact nf.1.1.1
+  refine ⟨fher.rep.fixed E r n k nf _ a,fun _ i => cmat.id (s i),fher.rep.fixed E r k n nf (fun i => cmat.id (s i)) m,?_⟩
+  intro w i hi j hj
+  have e := cmat.mul_id_left n (cmat.transpose Q) (s i) j (sub i hi)
+  unfold cmat.mul at e ⊢; rw [e]; unfold cmat.transpose; rw [id j hj i hi,cmat.id_symm i j]
+
++ fher.lattice_basis.picked_integral (E : ℂ → Prop) (n k : ℕ) (Q : ℕ → ℕ → ℂ)
+    (s : ℕ → ℕ) (sub : ∀ i<k, s i<n) (id : ∀ i<k, ∀ j<k, Q i (s j)=cmat.id i j)
+    (B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (basis : fher.lattice_basis E n k (fun _ => cmat.transpose Q) B) :
+    frame_ring.matrix E k k B
+  intro i hi j hj
+  have eq : (fun w => frame_ring.prod k (fun _ => cmat.transpose Q) B w (s i) j)=(fun w => B w i j)
+    funext w; unfold frame_ring.prod
+    have e : ∀ t<k, cmat.transpose Q (s i) t=cmat.id i t
+      intro t ht; unfold cmat.transpose; rw [id t ht i hi,cmat.id_symm i t]
+    have a := cmat.mul_id_left k (B w) i j hi
+    rw [←a]; unfold cmat.mul; apply csum.congr; intro t ht; rw [e t ht]
+  rw [←eq]; exact basis.2.mat (s i) (sub i hi) j hj

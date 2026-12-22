@@ -1,0 +1,59 @@
+-- Determinant volumes multiply across changes of basis,
+-- including the change from a primitive basis to integral generators.
+import modular.finite_frame_completion
+import modular.finite_frame_row_image
+
++ clmn.frame_index.mul (E : ℂ → Prop) (r k : ℕ) (nf : cnf E r)
+    (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame E k k A) (b : fher.frame E k k B)
+    (u v : ℝ) (ia : clmn.frame_index E k A u) (ib : clmn.frame_index E k B v) :
+    clmn.frame_index E k (frame_ring.prod k A B) (u*v)
+  obtain ⟨pu,p,x⟩ := ia; obtain ⟨pv,q,y⟩ := ib
+  refine ⟨mul_pos.real u v pu pv,p+q,?_⟩
+  intro t ht M W test
+  have mem : ∀ H, fher.frame E k k H → ∀ i<M, E (cmat.det k (H (W i))) ∧ cmat.det k (H (W i))≠complex.zero
+    intro H h i hi; have gl := fher.frame.square E k H h
+    obtain ⟨z,hz,eq⟩ := cmat.represented_finite_gl.determinant E nf.1 k H gl
+    have fw := test.1.1 i hi
+    exact ⟨by rw [eq _ fw]; exact hz.mem _ fw,gl.regular _ fw⟩
+  rw [←x t (by omega) M W test,←y t (by omega) M W test]
+  have eq : (fun i => cmat.det k (frame_ring.prod k A B (W i)))=
+      (fun i => complex.mul (cmat.det k (A (W i))) (cmat.det k (B (W i))))
+    funext i; unfold frame_ring.prod; rw [cmat.det_mul]
+  unfold clmn.frame_volume; rw [eq]
+  exact clmn.volume.mul E r nf M W test.1 _ _ (mem A a) (mem B b)
+
++ clmn.frame_index.transpose (E : ℂ → Prop) (k : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (v : ℝ) (a : clmn.frame_index E k A v) : clmn.frame_index E k (fher.tr A) v
+  obtain ⟨pos,q,eq⟩ := a
+  refine ⟨pos,q,?_⟩; intro j hj M W test
+  have e : (fun i => cmat.det k (fher.tr A (W i)))=(fun i => cmat.det k (A (W i)))
+    funext i; unfold fher.tr; rw [cmat.det_transpose]
+  unfold clmn.frame_volume; rw [e]; exact eq j hj M W test
+
++ clmn.frame_index.identity (d N k : ℕ) (ok : ctp.field_ok d N)
+    (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (v : ℝ) (idx : clmn.frame_index (cm_field d N) k A v)
+    (id : ∀ w, cfin_place w → cmat.eq_on k (A w) cmat.id) : v=1
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨_,q,x⟩ := idx
+  obtain ⟨M,W,test⟩ := clmn.tests.exists d N ok q
+  rw [←x q (by omega) M W test]
+  unfold clmn.frame_volume clmn.volume
+  rw [←real_prod.eq_prod_below,←real_prod.ones M]; apply real_prod.congr
+  intro i hi; rw [cmat.det_congr k (A (W i)) cmat.id (id (W i) (test.1.1 i hi)),cmat.det_id]
+  by_contra ne
+  obtain ⟨p,pw⟩ := test.1.1 i hi
+  exact clmn.npow_ne_one _ _ nf (W i) ⟨p,pw⟩ complex.one nf.1.1.2.1 ne (cpadic_place.one p (W i) pw)
+
++ clmn.frame_index.inverse (d N k : ℕ) (ok : ctp.field_ok d N)
+    (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame (cm_field d N) k k A)
+    (u : ℝ) (idx : clmn.frame_index (cm_field d N) k A u) :
+    ∃ I v, fher.frame (cm_field d N) k k I ∧ clmn.frame_index (cm_field d N) k I v ∧ u*v=1 ∧
+      (∀ w, cmat.eq_on k (cmat.mul k (A w) (I w)) cmat.id) ∧ ∀ w, cmat.eq_on k (cmat.mul k (I w) (A w)) cmat.id
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨I,m,left⟩ := a.section
+  have right : ∀ w, cmat.eq_on k (cmat.mul k (A w) (I w)) cmat.id
+    intro w; exact cmat.right_inverse_of_left k (A w) (I w) (left w)
+  have b : fher.frame (cm_field d N) k k I := ⟨m,A,a.rep,right⟩
+  obtain ⟨v,t⟩ := clmn.frame_index.of_frame d N k ok I b
+  have prod := clmn.frame_index.mul _ _ k nf A I a b u v idx t
+  exact ⟨I,v,b,t,clmn.frame_index.identity d N k ok (frame_ring.prod k A I) (u*v) prod (by intro w fw; exact right w),right,left⟩

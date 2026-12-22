@@ -1,0 +1,49 @@
+-- The numerator volume is controlled by the original leading
+-- minors. The exponent of either pivot norm is independent of m.
+import modular.graded_link_border_witness
+import modular.graded_link_volume_gain
+
+-> cuwa.pivot_norm (d r k l N : ℕ) (Z : ℕ → ℕ → ℂ) : ℝ :=
+  let h := ccm_norm r (zmod.is_unit r) (cm_gal_aut d r) (cmat.det l Z) in
+  if k<l then h else (N:ℝ)^(2*euler_totient r)*h
+
+-> cuwa.border_volume (d r n b k l h m g N : ℕ) (H A B : ℕ → ℕ → ℂ)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (s t : ℕ → ℕ) : Prop :=
+  let E := cm_field d r in let c := complex.neg (complex.of_real (N:ℝ)) in
+  let u := cuwa.pivot_norm d r k l N (cuwa.frame_product n b H A) in
+  let v := cuwa.pivot_norm d r k h N (cuwa.frame_product n b H B) in
+  ∃ x, (∀ w, cfin_place w → cuwa.border_value E n b k (cuwa.section_level k l) (cuwa.section_level k h) m H A B c (J w) (T w) s t (x w)) ∧
+    ∃ a, ∀ j, a≤j → ∀ M W, clmn.tests E j M W →
+      clmn.volume E M W (fun i => x (W i))*((g:ℝ)^m)^(2*euler_totient r)≤(u*v)*((2:ℝ)^m*(N:ℝ))^(2*euler_totient r)
+
++ cuwa.border_volume.of_pair (N0 d y : ℕ) (par : cm_params N0 d)
+    (n b k l h m g N : ℕ) (room : b+k<n) (pos : 1≤g)
+    (H A B U V D : ℕ → ℕ → ℂ) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (s t : ℕ → ℕ)
+    (ent : ∀ i<n, ∀ j<n, cm_field d (cm_N1 N0 y) (H i j))
+    (a : ∀ i<n, ∀ j<n, cm_field d (cm_N1 N0 y) (A i j))
+    (z : ∀ i<n, ∀ j<n, cm_field d (cm_N1 N0 y) (B i j))
+    (r : fher.rep (cm_field d (cm_N1 N0 y)) n n J) (q : fher.rep (cm_field d (cm_N1 N0 y)) n n T)
+    (left : cuwa.canonical_section (cm_field d (cm_N1 N0 y)) n b k l N H A U)
+    (right : cuwa.canonical_section (cm_field d (cm_N1 N0 y)) n b k h N H B V)
+    (mem : cm_field d (cm_N1 N0 y) (cmat.det m D)) (reg : cmat.det m D≠complex.zero)
+    (upper : let R := cm_N1 N0 y in ccm_norm R (zmod.is_unit R) (cm_gal_aut d R) (cmat.det m D)≤((2:ℝ)^m*(N:ℝ))^(2*euler_totient R))
+    (pair : ∀ w, cfin_place w → cuwa.border_pair n b k (cuwa.section_level k l) (cuwa.section_level k h) m H A B D
+      (complex.neg (complex.of_real (N:ℝ))) (J w) (T w) s t w (ccm_box.den g)) :
+    cuwa.border_volume d (cm_N1 N0 y) n b k l h m g N H A B J T s t
+  have ok := ctf.field_ok_of_params N0 d y par
+  have lat := cm_field.ccm_lattice_basis _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have f := lat.nf.1
+  have lp := cuwa.section_level.le k l
+  have lq := cuwa.section_level.le k h
+  have ma := cmat.gl_over.det_mem _ f _ _ (cuwa.short_block.mem _ f n b k _ room lp H A ent a)
+  have mb := cmat.gl_over.det_mem _ f _ _ (cuwa.short_block.mem _ f n b k _ room lq H B ent z)
+  obtain ⟨na,_,_,va⟩ := left
+  obtain ⟨nb,_,_,vb⟩ := right
+  have vl := va _ _ _ _ _ lat
+  have vr := vb _ _ _ _ _ lat
+  unfold cuwa.section_det at na nb vl vr
+  obtain ⟨x,hx⟩ := cuwa.border_pair.select _ f lat.cm.conj_mem n b k _ _ m room lp lq H A B D _ J T s t (ccm_box.den g) ent a z (f.1.2.2.2.1 _ (csubfield.of_nat_mem _ f N)) r q na nb reg pair
+  obtain ⟨c,bd⟩ := clmn.volume.gain_pair N0 d y par _ _ _ ma mb mem na nb reg g m pos _ upper
+  refine ⟨x,by intro w fw; exact (hx w fw).1,c,?_⟩; intro j big M W tests
+  have out := bd j big M W tests (fun i => x (W i)) (by intro i hi; have v := (hx _ (tests.1.1 i hi)).1; exact ⟨v.1,v.2.1⟩) (by intro i hi; exact (hx _ (tests.1.1 i hi)).2)
+  rw [vl,vr] at out; unfold cuwa.pivot_norm; exact out

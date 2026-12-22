@@ -1,0 +1,4 @@
+import modular.flag_adjugate
+
+#axioms cmat.adjugate.trailing
+#axioms cuwa.frame_product.adjugate

@@ -1,0 +1,3 @@
+import modular.cutoff_degree
+
+#axioms amp.translated_sum.degree

@@ -1,0 +1,62 @@
+-- Reverse a common flag by normalizing its other leading entry.
+-- Reading a frame against the inverse uses the adjoint product.
+import modular.graded_link_trim
+import modular.graded_link_mixed_kernel
+import modular.flag_signature
+
++ cuwa.common_flag.inverse (n b : ℕ) (A B : ℕ → ℕ → ℂ)
+    (ba : cmat.eq_on n (cmat.mul n B A) cmat.id)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (r : ℕ) (low : b≤r) (hr : r<n) (h : cuwa.common_flag n b A z r) :
+    cuwa.common_flag n b B (complex.conj z) r
+  obtain ⟨y,lead,supp,image⟩ := h
+  refine ⟨fun i => complex.mul (complex.conj z) (cmat.apply n A y i),?_,?_,?_⟩
+  · have id : cmat.id r r=complex.one := by unfold cmat.id; rfl
+    rw [image r hr (by omega),id,complex.mul_one,complex.mul_comm,unit]
+  · intro i hi miss
+    have ne : i≠r := by intro e; rw [e] at miss; exact miss ⟨low,by omega⟩
+    rw [image i hi (by intro a; exact miss ⟨a.1,by omega⟩)]
+    unfold cmat.id; rw [if_neg ne,complex.mul_zero,complex.mul_zero]
+  intro i hi out
+  rw [cmat.apply_scaled_vector,cmat.apply.undo n B A ba y i hi]
+  by_cases e : i=r
+  · rw [e,lead]; unfold cmat.id; trivial
+  rw [supp i hi (by intro a; exact out ⟨a.1,by omega⟩)]; unfold cmat.id; rw [if_neg e]
+
++ cuwa.frame_product.inverse (n : ℕ) (H A B : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (iso : cmat.is_unitary n H A)
+    (ab : cmat.eq_on n (cmat.mul n A B) cmat.id) :
+    cmat.eq_on n (cmat.adj (cmat.mul n H A)) (cmat.mul n H B)
+  intro i hi j hj
+  rw [cmat.adj_mul,cmat.mul_congr_right n (cmat.adj A) _ H i j (by intro k hk; exact (herm k hk j hj).symm)]
+  rw [cmat.mul_congr_left n H (cmat.mul n (cmat.mul n (cmat.adj A) H) A) B i j (by intro k hk; exact (iso i hi k hk).symm),cmat.mul_assoc]
+  rw [cmat.mul_congr_right n _ _ cmat.id i j (by intro k hk; exact ab k hk j hj),cmat.mul_id_right n _ i j hj]
+
++ cuwa.same_middle.frame (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
+    (pair : cuwa.paired_flag n b k H) (x v : ℕ → ℂ) (h : cuwa.same_middle n b k x v)
+    (i : ℕ) (hi : i<k+1) :
+    cmat.apply n H x (b+i)=cmat.apply n H v (b+i)
+  obtain ⟨c,nz,row⟩ := pair (b+i) (by omega) (by omega)
+  rw [cuwa.row_apply n H (b+i) _ (by omega) _ row x,cuwa.row_apply n H (b+i) _ (by omega) _ row v]
+  rw [h _ (by omega) (by omega)]
+
++ cuwa.common_flag.trim_output (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
+    (H A : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H)
+    (iso : cmat.is_unitary n H A) (nz : cmat.det n A≠complex.zero)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (h : ∀ r, b+p≤r → r<b+k → cuwa.common_flag n b A z r) (v : ℕ → ℂ) :
+    ∃ x, cuwa.same_middle n b k x v ∧ (∀ i, b+p≤i → i<b+k → x i=complex.zero) ∧
+      ∀ i<k+1, cmat.apply n (cmat.adj (cmat.mul n H A)) x (b+i)=cmat.apply n (cmat.adj (cmat.mul n H A)) v (b+i)
+  set B := cmat.inv n A with hB
+  have ba : cmat.eq_on n (cmat.mul n B A) cmat.id := by rw [hB]; exact cmat.inv_mul_eq_id n A nz
+  have ab : cmat.eq_on n (cmat.mul n A B) cmat.id := by rw [hB]; exact cmat.mul_inv_eq_id n A nz
+  have flags : ∀ r, b+p≤r → r<b+k → cuwa.common_flag n b B (complex.conj z) r
+    intro r lo hi; exact cuwa.common_flag.inverse n b A B ba z unit r (by omega) (by omega) (h r lo hi)
+  obtain ⟨x,mid,pre,cut⟩ := cuwa.common_flag.trim n b k p (by omega) le B (complex.conj z) flags v
+  refine ⟨x,mid,cut,?_⟩
+  intro i hi
+  have rev := cuwa.frame_product.inverse n H A B herm iso ab
+  have read : ∀ y, cmat.apply n (cmat.adj (cmat.mul n H A)) y (b+i)=cmat.apply n H (cmat.apply n B y) (b+i)
+    intro y; rw [←cmat.apply_mul_rect]; unfold cmat.apply
+    apply csum.congr; intro j hj; rw [rev (b+i) (by omega) j hj]
+  rw [read x,read v]; exact cuwa.same_middle.frame n b k len H pair _ _ pre i hi

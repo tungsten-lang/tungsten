@@ -1,0 +1,41 @@
+-- The middle form in matrix coordinates. Exchanging the two marked
+-- coordinates switches the coefficient from -N to N.
+import modular.graded_link_rotated_domain
+import modular.graded_link_basis
+
+-> cuwa.middle_metric (b : ℕ) (c : ℂ) (i j : ℕ) : ℂ :=
+  complex.mul (if i<b then complex.one else c) (cmat.id i j)
+
++ cuwa.middle_metric.det (b : ℕ) (c : ℂ) :
+    cmat.det (b+1) (cuwa.middle_metric b c)=c
+  have eq : cmat.det b (cuwa.middle_metric b c)=cmat.det b cmat.id
+    apply cmat.det_congr; intro i hi j hj
+    unfold cuwa.middle_metric; rw [if_pos hi,complex.one_mul]
+  have zero : ∀ i<b, cuwa.middle_metric b c i b=complex.zero
+    intro i hi; unfold cuwa.middle_metric cmat.id; rw [if_pos hi,if_neg (by omega),complex.mul_zero]
+  have last : cuwa.middle_metric b c b b=c
+    unfold cuwa.middle_metric; rw [if_neg (by omega)]
+    have e : cmat.id b b=complex.one := by unfold cmat.id; rfl
+    rw [e,complex.mul_one]
+  rw [cmat.det_block_lower b _ zero,last,eq,cmat.det_id,complex.mul_one]
+
++ cuwa.middle_metric.pair (b : ℕ) (c : ℂ) (x y : ℕ → ℂ) :
+    cmat.pairing (b+1) (cuwa.middle_metric b c) x y=cuwa.middle_pair b c x y
+  have read : ∀ i<b+1, cmat.apply (b+1) (cuwa.middle_metric b c) y i=complex.mul (if i<b then complex.one else c) (y i)
+    intro i hi; exact cuwa.row_apply (b+1) (cuwa.middle_metric b c) i i hi _ (by intro j hj; rfl) y
+  have head : cdot b x (cmat.apply (b+1) (cuwa.middle_metric b c) y)=cdot b x y
+    apply cdot.congr_right; intro i hi; rw [read i (by omega),if_pos hi,complex.one_mul]
+  unfold cmat.pairing cuwa.middle_pair cdot; unfold cdot at head
+  rw [csum.succ,head,read b (by omega),if_neg (by omega)]
+
++ cuwa.rotate.rational (E : ℂ → Prop) (b : ℕ) (L : (ℕ → ℂ) → (ℕ → ℂ) → Prop)
+    (r : cuwa.middle_rational E b L) : cuwa.middle_rational E b (cuwa.rotate b L)
+  intro x y h
+  unfold cuwa.rotate at h; obtain ⟨a,d⟩ := r _ _ h
+  unfold cuwa.turn at a d; constructor
+  · intro i hi; by_cases lt : i<b
+    · have t := a i hi; rw [if_pos lt] at t; exact t
+    have t := d i hi; rw [if_neg lt] at t; exact t
+  intro i hi; by_cases lt : i<b
+  · have t := d i hi; rw [if_pos lt] at t; exact t
+  have t := a i hi; rw [if_neg lt] at t; exact t

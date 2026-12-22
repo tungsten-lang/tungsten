@@ -1,0 +1,3 @@
+import modular.zero_sample_sum
+
+#axioms amp.fixed.zero_source

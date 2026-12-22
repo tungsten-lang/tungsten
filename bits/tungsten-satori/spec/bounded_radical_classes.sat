@@ -1,0 +1,6 @@
+import modular.bounded_radical_classes
+
+#axioms cscb.small.finite
+#axioms fgl.diagonal.product
+#axioms fgl.diagonal.redirect
+#axioms fgl.graded_cover.bounded

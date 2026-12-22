@@ -1,0 +1,5 @@
+import modular.flag_outer
+
+#axioms cuwa.outer.across
+#axioms cuwa.outer.intertwine
+#axioms cuwa.flag_break.pair

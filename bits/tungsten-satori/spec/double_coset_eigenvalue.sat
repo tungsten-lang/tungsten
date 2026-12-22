@@ -1,0 +1,5 @@
+import modular.double_coset_eigenvalue
+
+#axioms cspa.double.eigenvalue
+#axioms cspa.double.sum_zero
+#axioms amp.quotient_twist.sum_zero

@@ -1,0 +1,5 @@
+import modular.refined_total_mass
+
+#axioms amp.refined_weights.total
+#axioms amp.refined_weights.positive
+#axioms amp.refined_weights.mass

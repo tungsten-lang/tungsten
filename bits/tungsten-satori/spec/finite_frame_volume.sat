@@ -1,0 +1,6 @@
+import modular.finite_frame_volume
+
+#axioms fher.frame.square
+#axioms clmn.frame_index.exists
+#axioms clmn.frame_index.of_frame
+#axioms clmn.frame_index.compare

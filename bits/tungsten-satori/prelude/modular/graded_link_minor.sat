@@ -1,0 +1,72 @@
+-- A selection of distinct coordinates includes the marked line
+-- at most once, regardless of the size of the selected minor.
+import modular.graded_link_columns
+
+-> cuwa.coordinate_weight (b k : ℕ) (s : ℕ → ℕ) (N : ℕ) : ℕ :=
+  if ∃ i<k, s i=b then N else 1
+
++ cuwa.coordinate_weight.product (b k : ℕ) (s : ℕ → ℕ) (N : ℕ)
+    (inj : ∀ i<k, ∀ j<k, s i=s j → i=j) :
+    (∏ i<k, if s i=b then (N:ℝ) else 1)=(cuwa.coordinate_weight b k s N:ℝ)
+  unfold cuwa.coordinate_weight
+  induction k with m ih
+  · rw [prod_below_zero,if_neg (by intro h; obtain ⟨i,hi,_⟩ := h; omega),cast_one.real]
+  · rw [succ_eq_add_one.nat] at inj ⊢
+    have step := ih (by intro i hi j hj; exact inj i (by omega) j (by omega))
+    rw [prod_below_succ,step]
+    by_cases p : s m=b
+    · have prev : ¬∃ i<m, s i=b
+        intro h; obtain ⟨i,hi,e⟩ := h
+        have z := inj i (by omega) m (by omega) (by rw [e,p]); omega
+      have hit : ∃ i<m+1, s i=b := ⟨m,by omega,p⟩
+      rw [if_neg prev,if_pos p,if_pos hit,cast_one.real,one_mul.real]
+    rw [if_neg p,mul_one.real]
+    by_cases e : ∃ i<m, s i=b
+    · have hit : ∃ i<m+1, s i=b := by obtain ⟨i,hi,v⟩ := e; exact ⟨i,by omega,v⟩
+      rw [if_pos e,if_pos hit]
+    have miss : ¬∃ i<m+1, s i=b
+      intro h; obtain ⟨i,hi,v⟩ := h
+      by_cases lt : i<m
+      · exact e ⟨i,lt,v⟩
+      have a : i=m := by omega
+      rw [a] at v; exact p v
+    rw [if_neg e,if_neg miss]
+
++ cuwa.coordinate_weight.det (b k : ℕ) (s : ℕ → ℕ) (N : ℕ)
+    (a : ∀ i<k, s i<b+1) (inj : ∀ i<k, ∀ j<k, s i=s j → i=j) :
+    cmat.det k (cmat.cross_gram (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) (cuwa.columns cmat.id s) (cuwa.columns cmat.id s))=
+      complex.of_real (cuwa.coordinate_weight b k s N:ℝ)
+  rw [←cuwa.coordinate_weight.product b k s N inj,←cmat.det_diag_real]
+  apply cmat.det_congr; intro i hi j hj
+  rw [cuwa.columns.identity (b+1) _ s s i j (a i hi) (a j hj)]
+  unfold cuwa.middle_metric cmat.diag_real cmat.id
+  by_cases eq : i=j
+  · rw [eq,if_pos (by rfl),if_pos (by rfl),complex.mul_one]
+    by_cases hit : s j=b
+    · rw [if_neg (by omega),if_pos hit]
+    have room := a j hj
+    rw [if_pos (by omega),if_neg hit,complex.of_real_one]
+  have ne : s i≠s j := by intro e; exact eq (inj i hi j hj e)
+  rw [if_neg ne,if_neg eq,complex.mul_zero]
+
++ cuwa.mixed.minor_bound (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (f : ℕ) (basis : ℕ → ℂ) (lat : ccm_lattice E r J φ f basis) (b k N : ℕ)
+    (U V : ℕ → ℕ → ℂ) (s t : ℕ → ℕ)
+    (u : fgl.isometry E (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) U)
+    (v : fgl.isometry E (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) V)
+    (a : ∀ i<k, s i<b+1) (d : ∀ i<k, t i<b+1)
+    (si : ∀ i<k, ∀ j<k, s i=s j → i=j) (ti : ∀ i<k, ∀ j<k, t i=t j → i=j) :
+    let G := cuwa.middle_metric b (complex.of_real (N:ℝ)) in
+    let w := ccm_norm r J φ (cmat.det k (fun i j => cuwa.mixed (b+1) G U V (s i) (t j))) in
+    let factor := ((2:ℝ)^k)^(2*f) in
+    w*w≤(factor*(cuwa.coordinate_weight b k s N:ℝ)^(2*f))*(factor*(cuwa.coordinate_weight b k t N:ℝ)^(2*f))
+  set G := cuwa.middle_metric b (complex.of_real (N:ℝ)) with hG
+  have p : ∀ i<r, J i → cmat.is_psd (b+1) (cmat.map (φ i) G)
+    intro i hi mem; rw [hG]; exact cuwa.middle_metric.embedded b N (φ i) (lat.cm.aut i hi mem)
+  have left := cuwa.columns.paired E lat.nf.1 (b+1) k G U s u a
+  have right := cuwa.columns.paired E lat.nf.1 (b+1) k G V t v d
+  have h := cuwa.difference_gram.norm_bound E r J φ lat.cm (b+1) k G _ _ _ _ p left right
+  rw [cuwa.columns.det (b+1) k G U V s t a d,←lat.count,hG] at h
+  rw [cuwa.coordinate_weight.det b k s N a si,cuwa.coordinate_weight.det b k t N d ti] at h
+  simp only [ccm_norm.nat_cast E r J φ f basis lat] at h
+  rw [hG]; exact h

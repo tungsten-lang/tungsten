@@ -1,0 +1,91 @@
+-- A common linear reading on a family of functions exists precisely
+-- when its proposed values respect every relation on the domain.
+import algebra.row_span_reading
+import algebra.period_unfolding
+
+-> period.respects (D : α → Prop) (k h : ℕ) (B : ℕ → α → ℂ) (Y : ℕ → ℕ → ℂ) : Prop :=
+  ∀ w : ℕ → ℂ, (∀ z, D z → period.synthesis k B w z=complex.zero) →
+    ∀ r<h, cmat.apply k Y w r=complex.zero
+
++ period.respects.iff (D : α → Prop) (k h : ℕ) (B : ℕ → α → ℂ) (Y : ℕ → ℕ → ℂ)
+    (b : ℕ) (Ψ : ℕ → α → ℂ) (X : ℕ → ℕ → ℂ)
+    (val : ∀ i<k, ∀ z, D z → B i z=period.columns b Ψ X i z)
+    (detect : ∀ w : ℕ → ℂ, (∀ z, D z → period.synthesis b Ψ w z=complex.zero) → ∀ i<b, w i=complex.zero) :
+    period.respects D k h B Y ↔
+      ∃ U : ℕ → ℕ → ℂ, ∀ r<h, ∀ i<k, cmat.apply b U (fun j => X j i) r=Y r i
+  have ker : ∀ w : ℕ → ℂ, (∀ z, D z → period.synthesis k B w z=complex.zero) ↔
+      (∀ i<b, cmat.apply k X w i=complex.zero)
+    intro w
+    have eq : ∀ z, D z → period.synthesis k B w z=period.synthesis b Ψ (cmat.apply k X w) z
+      intro z dz; rw [←period.synthesis_columns]
+      unfold period.synthesis; apply csum.congr; intro i hi; rw [val i hi z dz]
+    constructor
+    · intro f; apply detect; intro z dz; rw [←eq z dz,f z dz]
+    intro f z dz; rw [eq z dz]; unfold period.synthesis
+    apply csum.zero_of_all_zero; intro i hi; rw [f i hi,complex.mul_zero]
+  constructor
+  · intro hY
+    have rows : ∀ r<h, cmat.row_span k b X (Y r)
+      intro r hr; by_contradiction no
+      obtain ⟨w,zero,nz⟩ := (cmat.nonzero_reading_iff_outside_row_span k b X (Y r)).mpr no
+      exact nz (hY w ((ker w).mpr zero) r hr)
+    use fun r => choice (fun a : ℕ → ℂ => ∀ i<k, Y r i=csum b (fun j => complex.mul (a j) (X j i)))
+    intro r hr i hi
+    have row := rows r hr
+    unfold cmat.row_span at row
+    have eq := choice.spec _ row
+    exact (eq i hi).symm
+  intro existsU w null r hr
+  obtain ⟨U,all⟩ := existsU
+  have span : cmat.row_span k b X (Y r)
+    use U r; intro i hi; exact (all r hr i hi).symm
+  by_contradiction nz
+  exact (cmat.nonzero_reading_iff_outside_row_span k b X (Y r)).mp ⟨w,(ker w).mp null,nz⟩ span
+
+-> period.append (k : ℕ) (A C : ℕ → α) (i : ℕ) : α :=
+  if i<k then A i else C (i-k)
+
++ period.append.left (k : ℕ) (A C : ℕ → α) (i : ℕ) (hi : i<k) :
+    period.append k A C i=A i
+  unfold period.append; rw [if_pos hi]
+
++ period.append.right (k : ℕ) (A C : ℕ → α) (i : ℕ) :
+    period.append k A C (k+i)=C i
+  have no : ¬k+i<k := by omega
+  have eq : k+i-k=i := by omega
+  unfold period.append; rw [if_neg no,eq]
+
+-> period.joint (D : α → Prop) (k l h : ℕ) (F H : ℕ → α → ℂ) (Y W : ℕ → ℕ → ℂ) : Prop :=
+  period.respects D (k+l) h (period.append k F H) (fun r => period.append k (Y r) (W r))
+
++ period.joint.iff (D : α → Prop) (k l h : ℕ) (F H : ℕ → α → ℂ) (Y W : ℕ → ℕ → ℂ)
+    (b : ℕ) (Ψ : ℕ → α → ℂ) (X Z : ℕ → ℕ → ℂ)
+    (val : ∀ i<k, ∀ z, D z → F i z=period.synthesis b Ψ (X i) z)
+    (vec : ∀ i<l, ∀ z, D z → H i z=period.synthesis b Ψ (Z i) z)
+    (detect : ∀ w : ℕ → ℂ, (∀ z, D z → period.synthesis b Ψ w z=complex.zero) → ∀ i<b, w i=complex.zero) :
+    period.joint D k l h F H Y W ↔
+      ∃ U : ℕ → ℕ → ℂ, (∀ r<h, ∀ i<k, cmat.apply b U (X i) r=Y r i) ∧
+        (∀ r<h, ∀ i<l, cmat.apply b U (Z i) r=W r i)
+  have both : ∀ i<k+l, ∀ z, D z → period.append k F H i z=period.columns b Ψ (fun j t => period.append k X Z t j) i z
+    intro i hi z dz
+    change period.append k F H i z=period.synthesis b Ψ (period.append k X Z i) z
+    by_cases small : i<k
+    · rw [period.append.left _ _ _ i small,period.append.left _ _ _ i small]; exact val i small z dz
+    have e : i=k+(i-k) := by omega
+    rw [e,period.append.right,period.append.right]; exact vec (i-k) (by omega) z dz
+  unfold period.joint
+  rw [period.respects.iff D (k+l) h _ _ b Ψ _ both detect]
+  constructor
+  · intro all; obtain ⟨U,hit⟩ := all
+    have act : ∀ r<h, ∀ i<k+l, cmat.apply b U (period.append k X Z i) r=period.append k (Y r) (W r) i := hit
+    refine ⟨U,?_,?_⟩
+    · intro r hr i hi; have a := act r hr i (by omega)
+      rw [period.append.left _ _ _ i hi,period.append.left _ _ _ i hi] at a; exact a
+    intro r hr i hi; have a := act r hr (k+i) (by omega)
+    rw [period.append.right,period.append.right] at a; exact a
+  intro ok; obtain ⟨U,x,y⟩ := ok; use U; intro r hr i hi
+  change cmat.apply b U (period.append k X Z i) r=period.append k (Y r) (W r) i
+  by_cases small : i<k
+  · rw [period.append.left _ _ _ i small,period.append.left _ _ _ i small]; exact x r hr i small
+  have e : i=k+(i-k) := by omega
+  rw [e,period.append.right,period.append.right]; exact y r hr (i-k) (by omega)

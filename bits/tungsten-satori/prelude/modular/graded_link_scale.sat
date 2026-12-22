@@ -1,0 +1,46 @@
+-- Compare local determinants with a power of an integer modulus.
+import modular.graded_link_places
+import modular.cm_integer_boxes
+import number_theory.nf_class_finite
+
+-> clmn.tests (E : ℂ → Prop) (s : ℕ) (M : ℕ) (W : ℕ → ℂ → ℝ) : Prop :=
+  cplace_list E M W ∧ ∀ p v, p≤s → cpadic_place p v → ∃ i<M, cnf_same E v (W i)
+
++ clmn.tests.exists (d N : ℕ) (ok : ctp.field_ok d N) (s : ℕ) :
+    ∃ M W, clmn.tests (cm_field d N) s M W
+  have f := cm_field.subfield _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨M,W,list,_,_,cov⟩ := clmn.covers.two d N ok complex.one complex.one f.1.2.1 f.1.2.1 complex.one_ne_zero complex.one_ne_zero s
+  exact ⟨M,W,list,cov⟩
+
++ clmn.tests.sufficient (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (z : ℂ) (mem : E z) (nz : z≠complex.zero) :
+    ∃ s, ∀ t, s≤t → ∀ M W, clmn.tests E t M W → clmn.covers E M W z
+  obtain ⟨s,u⟩ := cnf.unit_almost_all E n nf z mem nz
+  refine ⟨s,?_⟩; intro t high M W tests v fv bad
+  obtain ⟨p,pv⟩ := fv
+  have h : ¬s<p := by intro k; exact bad (u p v pv k)
+  exact tests.2 p v (by omega) pv
+
+-> clmn.factor_bound (N0 d s : ℕ) (z : ℂ) (g k : ℕ) (M : ℕ) (W : ℕ → ℂ → ℝ) (x y : ℕ → ℂ) : Prop :=
+  let N := cm_N1 N0 s in let E := cm_field d N in
+  ((g:ℝ)^k)^(2*euler_totient N)≤(clmn.volume E M W x*clmn.volume E M W y)*ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) z
+
++ clmn.factor_bound.of_local (N0 d s : ℕ) (par : cm_params N0 d)
+    (z : ℂ) (mem : cm_field d (cm_N1 N0 s) z) (nz : z≠complex.zero) (g k : ℕ) (pos : 1≤g) :
+    let E := cm_field d (cm_N1 N0 s) in
+    ∃ b, ∀ t, b≤t → ∀ M W, clmn.tests E t M W → ∀ x y,
+      (∀ i<M, E (x i) ∧ x i≠complex.zero) → (∀ i<M, E (y i) ∧ y i≠complex.zero) →
+      (∀ i<M, W i (complex.mul (complex.mul (x i) (y i)) z)≤(W i (ccm_box.den g))^k) →
+      clmn.factor_bound N0 d s z g k M W x y
+  have ok := ctf.field_ok_of_params N0 d s par
+  have lat := cm_field.ccm_lattice_basis _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have nf := lat.nf
+  have e := csubfield.of_nat_mem _ nf.1 (g^k)
+  have p := ccm_box.den_ne_zero (g^k) (one_le_pow.nat g k pos)
+  obtain ⟨a,ca⟩ := clmn.tests.sufficient _ _ nf z mem nz
+  obtain ⟨c,cc⟩ := clmn.tests.sufficient _ _ nf _ e p
+  refine ⟨a+c,?_⟩; intro t big M W tests x y l r bd
+  have h := clmn.volume.compare N0 d s par M W tests.1 _ z e mem p nz (cc t (by omega) M W tests) (ca t (by omega) M W tests) x y l r
+  unfold clmn.factor_bound
+  rw [←cast_pow.real,←ccm_norm.nat_cast _ _ _ _ _ _ lat (g^k)]
+  apply h; intro i hi; obtain ⟨q,pw⟩ := tests.1.1 i hi
+  rw [nfcf.val_npow q (W i) pw g k]; exact bd i hi

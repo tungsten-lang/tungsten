@@ -1,0 +1,5 @@
+import modular.quotient_section_sum
+
+#axioms amp.section.sum
+#axioms amp.section.row
+#axioms amp.quotient_twist.section_zero

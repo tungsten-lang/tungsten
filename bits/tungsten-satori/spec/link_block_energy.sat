@@ -1,0 +1,7 @@
+import modular.link_block_energy
+
+#axioms l2.block.energy
+#axioms l2.block_size.support
+#axioms l2.block.pairs
+#axioms l2.table.blocks
+#axioms l2.table.pairs

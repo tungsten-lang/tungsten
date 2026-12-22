@@ -1,0 +1,4 @@
+import modular.paired_string_integral
+
+#axioms cuwa.string.back_integral
+#axioms cuwa.string.paired_integral

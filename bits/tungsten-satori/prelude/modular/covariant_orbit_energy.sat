@@ -1,0 +1,43 @@
+-- Positivity upgrades a matrix relation at the identity to a
+-- relation on the entire orbit, even when the frame is singular.
+import modular.positive_covariant_table
+import algebra.orbit_gram
+import algebra.spectral_det
+
++ galg.orbit_table.realize_supported (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ)
+    (G : FinGroup N e m v) (n : ℕ) (S : ℕ → Prop) (W F : ℕ → ℕ → ℕ → ℂ)
+    (act : galg.supported_action N e m v n S W)
+    (pos : cmat.is_psd (N*n) (galg.orbit_table m v n F))
+    (law : ∀ s<N, S s → ∀ x<n, ∀ y<n, F s x y=cmat.apply n (cmat.adj (W s)) (F e x) y) :
+    ∃ (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ), d≤N*n ∧
+      galg.is_unitary_rep N e m d ρ ∧ galg.orbit_spans N n d ρ Q ∧
+      (∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff d ρ Q s x y=F s x y) ∧
+      (∀ s<N, S s → ∀ i<d, ∀ y<n, cmat.mul d (ρ s) Q i y=cmat.mul n Q (W s) i y)
+  obtain ⟨d,ρ,Q,bd,rep,span,c⟩ := galg.orbit_table.realize N e m v G n F pos
+  refine ⟨d,ρ,Q,bd,rep,span,c,?_⟩
+  apply galg.orbit_coeff.intertwine_on N e m v G d ρ rep Q n S W act
+  intro s hs ms x hx y hy
+  rw [c s hs x hx y hy,law s hs ms x hx y hy]
+  unfold cmat.apply; apply csum.congr; intro k hk; rw [c e G.one_lt x hx k hk]
+
++ cmat.row_energy.unitary (n : ℕ) (U X Y : ℕ → ℕ → ℂ)
+    (unit : cmat.is_unitary n cmat.id U)
+    (eq : ∀ i<n, ∀ j<n, X i j=cmat.apply n U (Y i) j) :
+    (∑ i<n, ∑ j<n, complex.norm_sq (X i j))=(∑ i<n, ∑ j<n, complex.norm_sq (Y i j))
+  apply sum_below.congr; intro i hi
+  have norm := unitary.preserves_norm_sq n U (Y i) unit
+  rw [cdot.self_re,cdot.self_re] at norm
+  rw [←norm]; apply sum_below.congr; intro j hj; rw [eq i hi j hj]
+
++ galg.orbit_residual.energy (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ)
+    (G : FinGroup N e m v) (n : ℕ) (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ)
+    (act : galg.supported_action N e m v n S W)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e m d ρ) (Q : ℕ → ℕ → ℂ)
+    (inter : ∀ s<N, S s → ∀ i<d, ∀ y<n, cmat.mul d (ρ s) Q i y=cmat.mul n Q (W s) i y)
+    (s : ℕ) (hs : s<N) (ms : S s) (t : ℕ) (ht : t<N) :
+    let E := galg.orbit_residual d ρ Q W in
+    (∑ i<n, ∑ j<n, complex.norm_sq (E (m t s) i j))=(∑ i<n, ∑ j<n, complex.norm_sq (E t i j))
+  have unit := galg.supported_action.unitary N e m v G n S W act s hs ms
+  apply cmat.row_energy.unitary n _ _ _ unit
+  intro i hi j hj
+  exact galg.orbit_residual.move N e m v n S W act d ρ rep.1 Q s hs ms (inter s hs ms) t i j ht hi hj

@@ -1,0 +1,4 @@
+import modular.finite_frame_gram_change
+
+#axioms cmat.gram_cols.change
+#axioms fher.gram_norm.change

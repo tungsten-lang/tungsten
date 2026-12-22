@@ -1,0 +1,34 @@
+-- A single finite label for an integral adelic matrix at any
+-- prescribed scalar precision. Apply the vector cover to the rows.
+import modular.finite_translation_cover
+import modular.finite_integral_group
+import algebra.vandermonde_siegel
+
++ fgl.level.residues (d N n : ℕ) (field : ctp.field_ok d N) (a : ℂ) (mem : cm_field d N a) :
+    ∃ M : ℕ, ∃ tag : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ),
+      (∀ A, fgl.level (cm_field d N) n A → tag A<M) ∧
+      ∀ A B, fgl.level (cm_field d N) n A → fgl.level (cm_field d N) n B → tag A=tag B →
+        ∀ w, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple a (fun i j => complex.sub (B w i j) (A w i j)))
+  obtain ⟨L,Y,cover⟩ := finlim.residues d N n field a mem
+  set P := fun (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) i k => k<L ∧ ∀ w, cfin_place w → ∀ j<n,
+    w (complex.mul a (complex.sub (A w i j) (Y k w j)))≤1 with hP
+  set r := fun A i => choice (P A i) with hr
+  have spec : ∀ A, fgl.level (cm_field d N) n A → ∀ i<n, P A i (r A i)
+    intro A ha i hi; rw [hr]; apply choice.spec
+    have q : clic.P0 d N n (fun w => A w i)
+      refine ⟨?_,?_⟩
+      · intro j hj; exact ha.2.1 i hi j hj
+      intro w fw j hj; exact (ha.2.2 w fw).1 i hi j hj
+    rw [hP]; exact cover _ q
+  have t : ∀ A, fgl.level (cm_field d N) n A → ∀ i<n, r A i<L+1
+    intro A ha i hi; have b := spec A ha i hi; rw [hP] at b; have z := b.1; omega
+  refine ⟨(L+1)^n,fun A => encode_vec (L+1) n (r A),?_,?_⟩
+  · intro A ha; exact encode_vec.lt (L+1) n (by omega) (r A) (t A ha)
+  intro A B ha hb same w fw i hi j hj
+  have eq := encode_vec.inj (L+1) n (by omega) (r A) (r B) (t A ha) (t B hb) same i hi
+  have x := spec A ha i hi; have y := spec B hb i hi
+  rw [hP,eq] at x; rw [hP] at y
+  obtain ⟨p,pw⟩ := fw
+  have b := nfres.sub_le p w pw _ _ 1 (y.2 w ⟨p,pw⟩ j hj) (x.2 w ⟨p,pw⟩ j hj)
+  have e : complex.mul a (complex.sub (B w i j) (A w i j))=complex.sub (complex.mul a (complex.sub (B w i j) (Y (r B i) w j))) (complex.mul a (complex.sub (A w i j) (Y (r B i) w j))) := by ring
+  unfold cmat.scalar_multiple; rw [e]; exact b

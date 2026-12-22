@@ -1,0 +1,36 @@
+-- Count the translates of an orbit cutoff using the inverse
+-- correspondence. The two degrees are allowed to differ.
+import modular.double_coset_inversion
+import modular.rational_class_orbits
+import modular.quotient_twist
+
+-> amp.translated_sum (inv : α → α) (pull : α → β → β) (n : ℕ) (f : ℕ → α) (C : β → ℂ) (y : β) : ℂ :=
+  csum n (fun i => C (pull (inv (f i)) y))
+
++ amp.translated_sum.degree (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (u : α) (hu : D u) (n : ℕ) (f : ℕ → α) (T : transversal (cspa.double L mul u) (amp.coset D L mul) n f)
+    (m : ℕ) (h : ℕ → α) (S : transversal (cspa.double L mul (inv u)) (amp.coset D L mul) m h)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (C : β → ℂ)
+    (cut : ∀ y, (∀ a b, D a → D b → pull a y=pull b y → a=b) → cfam_sum L (fun x => C (pull x y)) complex.one)
+    (y : β) (free : ∀ a b, D a → D b → pull a y=pull b y → a=b) :
+    cfam_sum L (fun a => amp.translated_sum inv pull n f C (pull a y)) (complex.of_real (m : ℝ))
+  have iu := g.inv_in u hu
+  have p : ∀ i<m, cfam_sum L (fun a => C (pull (mul (h i) a) y)) complex.one
+    intro i hi
+    have d := cspa.double.mem D one mul inv g L l (inv u) (h i) iu (S.1 i hi)
+    have t := cut (pull (h i) y) (amp.free.translate D one mul inv g pull act (h i) d y free)
+    have eq : ∀ a, L a → C (pull a (pull (h i) y))=C (pull (mul (h i) a) y)
+      intro a ha; rw [act _ _ d (l.le _ ha)]
+    exact cfam_sum.congr L L _ _ _ (by intro a; constructor <;> intro b <;> exact b) eq t
+  have total := cspa.double.sum D one mul inv g L l (inv u) iu m h S (fun x => C (pull x y)) (fun _ => complex.one) p
+  have r := cspa.double.reverse D one mul inv g L l u hu n f T (fun x => C (pull x y)) _ total
+  have val : csum m (fun _ => complex.one)=complex.of_real (m : ℝ)
+    rw [csum.const]; apply complex.ext <;> simp
+  rw [val] at r
+  have eq : ∀ a, L a → csum n (fun i => C (pull (mul a (inv (f i))) y))=amp.translated_sum inv pull n f C (pull a y)
+    intro a ha; unfold amp.translated_sum; apply csum.congr; intro i hi
+    have d := cspa.double.mem D one mul inv g L l u (f i) hu (T.1 i hi)
+    rw [act _ _ (l.le a ha) (g.inv_in _ d)]
+  exact cfam_sum.congr L L _ _ _ (by intro a; constructor <;> intro b <;> exact b) eq r

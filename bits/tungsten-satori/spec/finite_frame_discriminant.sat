@@ -1,0 +1,9 @@
+import modular.finite_frame_discriminant
+
+#axioms cmat.coordinate_frame.finite
+#axioms fher.class_coordinates.frame
+#axioms fher.gram_norm.pos
+#axioms fher.discriminant.exists
+#axioms fher.discriminant.unique
+#axioms fher.discriminant.square_le
+#axioms fher.discriminant.readings

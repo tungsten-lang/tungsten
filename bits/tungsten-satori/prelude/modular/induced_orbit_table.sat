@@ -1,0 +1,94 @@
+-- Extend a unitary subgroup representation by zero and compute its
+-- correlation directly. The resulting positive table realizes induction.
+import modular.covariant_orbit_energy
+
+-> galg.support_size (N : ℕ) (S : ℕ → Prop) : ℝ := ∑ a<N, if S a then (1:ℝ) else 0
+
++ galg.support_size.pos (N : ℕ) (S : ℕ → Prop) (a : ℕ) (ha : a<N) (mem : S a) :
+    0<galg.support_size N S
+  have nn : ∀ i<N, 0≤(if S i then (1:ℝ) else 0)
+    intro i hi; by_cases s : S i
+    · rw [if_pos s]; linarith
+    · rw [if_neg s]; linarith
+  have p := single_le_sum.real _ N a nn ha
+  rw [if_pos mem] at p; unfold galg.support_size; linarith
+
++ galg.supported_action.cross (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) (h : galg.supported_action N e m v n S W)
+    (off : ∀ a<N, ¬S a → ∀ x<n, ∀ y<n, cmat.adj (W a) y x=complex.zero)
+    (a s : ℕ) (ha : a<N) (hs : s<N) (x y : ℕ) (hx : x<n) (hy : y<n) :
+    cmat.mul n (cmat.adj (W (m a s))) (W a) y x=
+      complex.mul (complex.of_real (if S a then 1 else 0)) (cmat.adj (W s) y x)
+  by_cases ma : S a
+  · have t := G.mul_lt a ha s hs
+    have back : m (v (m a s)) a=v s
+      rw [FinGroup.inv_mul_rev N e m v G a s ha hs,G.mul_assoc _ (G.inv_lt s hs) _ (G.inv_lt a ha) a ha,G.inv_mul a ha,G.mul_one _ (G.inv_lt s hs)]
+    have p := h.translate a ha ma _ (G.inv_lt _ t) y hy x hx
+    rw [back,h.inv s hs y hy x hx] at p
+    rw [if_pos ma,complex.of_real_one,complex.one_mul,p]
+    apply cmat.mul_congr_left; intro i hi; rw [h.inv _ t y hy i hi]
+  · rw [if_neg ma,complex.of_real_zero,complex.mul_zero_l]
+    unfold cmat.mul; apply csum.zero_of_all_zero; intro i hi
+    have z : W a i x=complex.zero
+      rw [←cmat.adj_adj (W a) i x]
+      have c := off a ha ma i hi x hx
+      unfold cmat.adj at c ⊢; rw [c]; ring
+    rw [z,complex.mul_zero]
+
++ galg.supported_action.correlation (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) (h : galg.supported_action N e m v n S W)
+    (off : ∀ a<N, ¬S a → ∀ x<n, ∀ y<n, cmat.adj (W a) y x=complex.zero)
+    (s : ℕ) (hs : s<N) (x : ℕ) (hx : x<n) (y : ℕ) (hy : y<n) :
+    galg.correlation N m n (fun _ => 1/galg.support_size N S) (fun i a => W a i) s x y=
+      cmat.adj (W s) y x
+  have pos := galg.support_size.pos N S e G.one_lt h.mem
+  have cancel : 1/galg.support_size N S*galg.support_size N S=1
+    have nz : galg.support_size N S≠0 := by linarith
+    field_simp [nz]
+  have sum : csum N (fun a => cmat.mul n (cmat.adj (W (m a s))) (W a) y x)=
+      complex.mul (complex.of_real (galg.support_size N S)) (cmat.adj (W s) y x)
+    unfold galg.support_size; rw [←csum.of_real_eq,←csum.scale_right]
+    apply csum.congr; intro a ha
+    exact galg.supported_action.cross N e m v G n S W h off a s ha hs x y hx hy
+  unfold galg.correlation; rw [csum.scale_left,csum.swap]
+  unfold cmat.mul cmat.adj at sum
+  rw [sum,←complex.mul_assoc,←complex.of_real_mul,cancel,complex.of_real_one,complex.one_mul]
+  unfold cmat.adj; trivial
++ galg.supported_action.induce (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) (h : galg.supported_action N e m v n S W)
+    (off : ∀ a<N, ¬S a → ∀ x<n, ∀ y<n, cmat.adj (W a) y x=complex.zero) :
+    ∃ (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ), d≤N*n ∧
+      galg.is_unitary_rep N e m d ρ ∧ galg.orbit_spans N n d ρ Q ∧
+      (∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff d ρ Q s x y=cmat.adj (W s) y x) ∧
+      (∀ s<N, S s → ∀ i<d, ∀ y<n, cmat.mul d (ρ s) Q i y=cmat.mul n Q (W s) i y)
+  set F := fun s x y => cmat.adj (W s) y x with hf
+  have law : ∀ s<N, S s → ∀ x<n, ∀ y<n, F s x y=cmat.apply n (cmat.adj (W s)) (F e x) y
+    intro s hs ms x hx y hy
+    rw [hf,←cmat.mul_id_right n (cmat.adj (W s)) y x hx]
+    unfold cmat.mul cmat.apply; apply csum.congr; intro i hi
+    rw [←cmat.adj_id i x]; unfold cmat.adj; rw [h.one x hx i hi]
+  have pos := galg.support_size.pos N S e G.one_lt h.mem
+  have p := galg.correlation.positive N e m v G n n (fun _ => 1/galg.support_size N S) (fun i a => W a i)
+    (fun i hi => div_nonneg.real 1 _ (by linarith) (by linarith))
+  have eq : ∀ s<N, ∀ x<n, ∀ y<n, F s x y=
+      galg.correlation N m n (fun _ => 1/galg.support_size N S) (fun i a => W a i) s x y
+    intro s hs x hx y hy; rw [hf]; exact (galg.supported_action.correlation N e m v G n S W h off s hs x hx y hy).symm
+  have psd := galg.orbit_table.positive_congr N e m v G n F _ eq p
+  rw [hf] at law psd
+  exact galg.orbit_table.realize_supported N e m v G n S W _ h psd law
+
++ galg.supported_action.energy (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) (h : galg.supported_action N e m v n S W)
+    (off : ∀ a<N, ¬S a → ∀ x<n, ∀ y<n, cmat.adj (W a) y x=complex.zero) (s : ℕ) (hs : s<N) :
+    (∑ x<n, ∑ y<n, complex.norm_sq (cmat.adj (W s) y x))=(if S s then (1:ℝ) else 0)*(n:ℝ)
+  by_cases yes : S s
+  · have unit := galg.supported_action.unitary N e m v G n S W h s hs yes
+    rw [if_pos yes,one_mul.real]
+    apply sum_below.eq_one.real; intro x hx
+    have eq := cmat.unitary_adj_mul_eq_id n (cmat.adj (W s)) unit x hx x hx
+    have pair : cdot n (fun i => cmat.adj (W s) i x) (fun i => cmat.adj (W s) i x)=complex.one
+      unfold cmat.id at eq; unfold cdot; exact eq
+    rw [←cdot.self_re,pair]; rfl
+  · rw [if_neg yes,zero_mul.real]
+    apply sum_below.eq_zero.real; intro x hx; apply sum_below.eq_zero.real; intro y hy
+    rw [off s hs yes x hx y hy]; unfold complex.norm_sq complex.zero; ring

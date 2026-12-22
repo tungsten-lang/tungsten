@@ -1,0 +1,6 @@
+import modular.function_readings
+
+#axioms period.respects.iff
+#axioms period.append.left
+#axioms period.append.right
+#axioms period.joint.iff

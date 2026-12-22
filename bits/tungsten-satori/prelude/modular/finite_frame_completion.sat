@@ -1,0 +1,37 @@
+-- Extend a finite-place inverse pair by identities away from the
+-- places and transport a rectangular frame through it.
+import modular.finite_frame_row_basis
+
+-> fher.on_places (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  if cfin_place w then A w else cmat.id
+
++ fher.rep.on_places (E : ℂ → Prop) (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : fher.rep E n n A) : fher.rep E n n (fher.on_places A)
+  intro i hi j hj; obtain ⟨x,m,e⟩ := a i hi j hj
+  refine ⟨x,m,?_⟩; intro w fw; unfold fher.on_places; rw [if_pos fw]; exact e w fw
+
++ fher.frame.on_places (E : ℂ → Prop) (n : ℕ) (A I : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : fher.rep E n n A) (m : fher.rep E n n I)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (A w) (I w)) cmat.id) :
+    fher.frame E n n (fher.on_places A)
+  refine ⟨fher.rep.on_places E n A a,fher.on_places I,fher.rep.on_places E n I m,?_⟩
+  intro w; unfold fher.on_places; by_cases fw : cfin_place w
+  · simp only [if_pos fw]; exact cmat.right_inverse_of_left n (I w) (A w) (inv w fw)
+  simp only [if_neg fw]; intro i hi j hj; exact cmat.mul_id_left n cmat.id i j hi
+
++ fher.frame.rect_mul (E : ℂ → Prop) (r n m k : ℕ) (nf : cnf E r)
+    (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame E n m A) (b : fher.frame E m k B) :
+    fher.frame E n k (frame_ring.prod m A B)
+  obtain ⟨J,j,ja⟩ := a.section
+  obtain ⟨L,l,lb⟩ := b.section
+  refine ⟨fher.rep.mul E r n m k nf A B a.rep b.rep,frame_ring.prod m L J,fher.rep.mul E r k m n nf L J l j,?_⟩
+  intro w i hi t ht; unfold frame_ring.prod
+  have e : ∀ s<m, cmat.mul n (cmat.mul m (L w) (J w)) (A w) i s=L w i s
+    intro s hs; rw [cmat.mul_rect_assoc,cmat.mul_congr_right m _ _ cmat.id i s (by intro u hu; exact ja w u hu s hs),cmat.mul_id_right m _ i s hs]
+  rw [←cmat.mul_rect_assoc n m,cmat.mul_congr_left m _ (L w) (B w) i t e]
+  exact lb w i hi t ht
+
++ fher.frame.fixed (E : ℂ → Prop) (r n k : ℕ) (nf : cnf E r) (A D : ℕ → ℕ → ℂ)
+    (a : ∀ i<n, ∀ j<k, E (A i j)) (d : ∀ i<k, ∀ j<n, E (D i j)) (left : cmat.eq_on k (cmat.mul n D A) cmat.id) :
+    fher.frame E n k (fun _ => A)
+  exact ⟨fher.rep.fixed E r n k nf A a,fun _ => D,fher.rep.fixed E r k n nf D d,by intro w; exact left⟩

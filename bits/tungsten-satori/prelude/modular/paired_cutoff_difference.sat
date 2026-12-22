@@ -1,0 +1,49 @@
+-- The original weighted kernel and a finite sum of translation
+-- differences on one representative have equal pair-orbit sums.
+import modular.double_orbit_cutoff
+
+-> amp.orbit_difference (D L R : α → Prop) (mul : α → α → α) (inv : α → α)
+    (pull : α → β → β) (m x y j : ℕ) (W : β → ℕ → ℂ) (C : ℕ → β → Prop) (p : α) : Prop :=
+  ∃ n : ℕ, ∃ X : ℕ → α, (∀ i<n, D (X i)) ∧ ∃ G : β → ℂ,
+    ∀ q a b, D q → L a → R b → mul a p=mul q b →
+    ∀ t, (∀ a b, D a → D b → pull a t=pull b t → a=b) →
+    cfam_sum (fun w => L (fst w) ∧ R (snd w)) (fun w =>
+      let z := pull (fst w) t in let d := amp.shift_term mul inv q w in
+      complex.sub (amp.cut_product m x y pull W C z complex.one (j,d))
+        (if d=p then csum n (fun i => complex.sub (G z) (G (pull (X i) z))) else complex.zero)) complex.zero
+
++ amp.quotient_twist.paired (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (m : ℕ) (pos : 0<m) (x y j : ℕ) (W : β → ℕ → ℂ)
+    (left : ∀ a, L a → ∀ u, ∀ i<m, W (pull a u) i=W u i)
+    (right : ∀ a, R a → ∀ u, ∀ i<m, W (pull a u) i=W u i)
+    (pick : ℕ → (β → Prop) → β)
+    (cl : ∀ S, (∃ z, S z) → S (pick (x/m) S)) (cr : ∀ S, (∃ z, S z) → S (pick j S))
+    (C : ℕ → β → Prop) (lc : C (x/m)=amp.cell L one pull (pick (x/m))) (rc : C j=amp.cell R one pull (pick j))
+    (p : α) (dp : D p)
+    (data : amp.quotient_twist D (amp.common L R mul p) one mul inv pull (amp.bare m x y pull W (j,p))) :
+    amp.orbit_difference D L R mul inv pull m x y j W C p
+  obtain ⟨B,mass,n,X,dx,G,diff⟩ := amp.quotient_twist.cutoff D one mul inv g _ pull act _ data
+  refine ⟨n,X,dx,G,?_⟩
+  intro q a b dq ha hb rel t free
+  have s := amp.weight.sum D L R one mul inv g l r pull act m x j pick cl cr C lc rc q dq t free
+  have h := amp.replacement.sum D L R one mul inv g l r p q a b dp dq ha hb rel pull act B mass t free
+  set K := amp.bare m x y pull W (j,q) t with hK
+  have e := cfam_sum.const_mul _ _ _ K (cfam_sum.sub _ _ _ _ _ s h)
+  rw [complex.sub_self,complex.mul_zero] at e
+  set P := fun w => L (fst w) ∧ R (snd w) with hP
+  have eq : ∀ w, P w → complex.mul K (complex.sub
+      (amp.weight m x pull C (j,amp.shift_term mul inv q w) (pull (fst w) t))
+      (if amp.shift_term mul inv q w=p then B (pull (fst w) t) else complex.zero))=
+      complex.sub (amp.cut_product m x y pull W C (pull (fst w) t) complex.one (j,amp.shift_term mul inv q w))
+        (if amp.shift_term mul inv q w=p then csum n (fun i => complex.sub (G (pull (fst w) t)) (G (pull (X i) (pull (fst w) t)))) else complex.zero)
+    intro w hw; rw [hP] at hw
+    have v := amp.bare.shift D L R one mul inv g l r pull act m pos x y j W left right q dq w hw.1 hw.2 t
+    rw [amp.cut_product.factor,complex.one_mul,v,hK]
+    unfold amp.weight
+    by_cases hit : amp.shift_term mul inv q w=p
+    · rw [if_pos hit,if_pos hit,←diff (pull (fst w) t)]
+      rw [hit] at v; rw [v]; ring
+    rw [if_neg hit,if_neg hit]; ring
+  exact cfam_sum.congr P P _ _ _ (by intro w; constructor <;> intro h <;> exact h) eq e

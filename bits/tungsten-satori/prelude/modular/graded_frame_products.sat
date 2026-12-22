@@ -1,0 +1,62 @@
+-- Restriction to an initial piece of the distinguished frame.
+-- Every column of a graded unipotent stays inside its initial piece.
+import modular.graded_flag_action
+import modular.flag_minor_kernel
+
+-> cuwa.frame_block (b : ℕ) (U : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := U (b+i) (b+j)
+
++ cuwa.frame_block.det (n b l : ℕ) (len : b+l≤n) (d : ℕ → ℕ) (U : Mat n n)
+    (u : cuwa.unipotent n d U) :
+    cmat.det l (cuwa.frame_block b U)=complex.one
+  apply cmat.supports_order.det l (fun i => d (b+i))
+  intro i hi j hj no; unfold cuwa.frame_block
+  rw [u (b+i) (by omega) (b+j) (by omega) no]
+  unfold cmat.id; by_cases e : i=j
+  · rw [e]; rfl
+  have ne : b+i≠b+j := by omega
+  rw [if_neg ne,if_neg e]
+
++ cuwa.unipotent.frame_support (n b k l : ℕ) (same_d : ℕ → ℕ) (U : Mat n n)
+    (len : b+l≤n) (dim : l≤k+1) (same : ∀ i<n, same_d i=2*cuwa.string_grade b k i)
+    (u : cuwa.unipotent n same_d U) (j : ℕ) (hj : j<l) :
+    cuwa.flag_span n b l (fun i => U i (b+j))
+  intro i hi out
+  have ne : i≠b+j := by intro e; apply out; constructor <;> omega
+  have no : ¬same_d i<same_d (b+j)
+    rw [same i hi,same (b+j) (by omega)]
+    unfold cuwa.string_grade
+    have off : ¬b+j<b := by omega
+    rw [if_neg off]
+    by_cases early : i<b
+    · rw [if_pos early]; omega
+    rw [if_neg early]; intro lt; apply out; constructor <;> omega
+  rw [u i hi (b+j) (by omega) no]; unfold cmat.id; rw [if_neg ne]
+
++ csum.frame_support (n b l : ℕ) (len : b+l≤n) (f : ℕ → ℂ)
+    (span : cuwa.flag_span n b l f) :
+    csum n f=csum l (fun i => f (b+i))
+  have cut : csum n f=csum (b+l) f
+    rw [←csum.truncate (b+l) n len f]; apply csum.congr; intro i hi
+    by_cases a : i<b+l
+    · rw [if_pos a]
+    rw [if_neg a]; exact span i hi (by intro h; omega)
+  have empty : csum b f=complex.zero
+    apply csum.zero_of_all_zero; intro i hi; exact span i (by omega) (by intro h; omega)
+  rw [cut,csum.split_add,empty,complex.zero_add]
+
++ cuwa.frame_block.right (n b l : ℕ) (len : b+l≤n) (M U : Mat n n)
+    (span : ∀ j<l, cuwa.flag_span n b l (fun i => U i (b+j))) :
+    cmat.eq_on l (cuwa.frame_block b (cmat.mul n M U)) (cmat.mul l (cuwa.frame_block b M) (cuwa.frame_block b U))
+  intro i hi j hj
+  unfold cuwa.frame_block cmat.mul
+  apply csum.frame_support n b l len (fun r => complex.mul (M (b+i) r) (U r (b+j)))
+  intro r hr out; rw [span j hj r hr out,complex.mul_zero]
+
++ cuwa.frame_block.left (n b l : ℕ) (len : b+l≤n) (M S : Mat n n)
+    (span : ∀ j<l, cuwa.flag_span n b l (fun i => S i (b+j))) :
+    cmat.eq_on l (cuwa.frame_block b (cmat.mul n (cmat.adj S) M)) (cmat.mul l (cmat.adj (cuwa.frame_block b S)) (cuwa.frame_block b M))
+  intro i hi j hj
+  unfold cuwa.frame_block cmat.mul cmat.adj
+  apply csum.frame_support n b l len (fun r => complex.mul (complex.conj (S r (b+i))) (M r (b+j)))
+  have z : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp <;> ring
+  intro r hr out; rw [span i hi r hr out,z,complex.zero_mul]

@@ -1,0 +1,6 @@
+import modular.finite_frame_reciprocal
+
+#axioms clmn.frame_index.mul
+#axioms clmn.frame_index.transpose
+#axioms clmn.frame_index.identity
+#axioms clmn.frame_index.inverse

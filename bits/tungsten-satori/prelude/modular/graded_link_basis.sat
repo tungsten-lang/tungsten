@@ -1,0 +1,48 @@
+-- On a square space with a nondegenerate form, the values of an
+-- isometric relation on a basis determine it on its whole domain.
+import algebra.dyad_spread
+import algebra.auerbach_ostrowski
+import algebra.spectral_det
+
++ cmat.pairing.column (n : ℕ) (G U : ℕ → ℕ → ℂ) (i : ℕ) (x : ℕ → ℂ) :
+    cmat.pairing n G (cmat.col U i) x=cmat.apply n (cmat.mul n (cmat.adj U) G) x i
+  rw [cmat.apply_mul_rect]; unfold cmat.pairing cdot cmat.col cmat.apply cmat.adj; trivial
+
++ cmat.pairing.coordinate (n : ℕ) (G : ℕ → ℕ → ℂ) (i : ℕ) (hi : i<n) (x : ℕ → ℂ) :
+    cmat.pairing n G (cmat.col cmat.id i) x=cmat.apply n G x i
+  rw [cmat.pairing.column,cmat.apply_mul_rect,←cmat.apply_id_m50 n (cmat.apply n G x) i hi]
+  unfold cmat.apply; apply csum.congr; intro j hj; rw [cmat.adj_id]
+
++ cmat.relation_basis (n : ℕ) (G : ℕ → ℕ → ℂ) (reg : cmat.det n G≠complex.zero)
+    (L : (ℕ → ℂ) → (ℕ → ℂ) → Prop)
+    (pair : ∀ x y p q, L x y → L p q → cmat.pairing n G x p=cmat.pairing n G y q)
+    (U : ℕ → ℕ → ℂ) (cols : ∀ i<n, L (cmat.col U i) (cmat.col cmat.id i)) :
+    cmat.det n U≠complex.zero ∧ cmat.is_unitary n G U ∧ ∀ x y, L x y → ∀ j<n, x j=cmat.apply n U y j
+  set F := cmat.mul n (cmat.adj U) G with hF
+  have get : ∀ x y, L x y → ∀ i<n, cmat.apply n F x i=cmat.apply n G y i
+    intro x y h i hi
+    have e := pair _ _ x y (cols i hi) h
+    rw [cmat.pairing.column,cmat.pairing.coordinate n G i hi] at e; rw [hF]; exact e
+  have eq : ∀ i<n, ∀ j<n, cmat.mul n F U i j=G i j
+    intro i hi j hj; have a := get _ _ (cols j hj) i hi
+    rw [cmat.apply_id_col n G j i hj] at a; exact a
+  have det := cmat.det_congr n (cmat.mul n F U) G eq
+  rw [cmat.det_mul] at det
+  have nz : cmat.det n F≠complex.zero
+    intro bad; apply reg; rw [←det,bad,complex.zero_mul]
+  refine ⟨?_,?_,?_⟩
+  · intro bad; apply reg; rw [←det,bad,complex.mul_zero]
+  · rw [hF] at eq; exact eq
+  intro x y h j hj
+  have same : ∀ i<n, cmat.apply n F x i=cmat.apply n F (cmat.apply n U y) i
+    intro i hi; rw [get x y h i hi,←cmat.apply_mul_rect]
+    unfold cmat.apply; apply csum.congr; intro r hr; rw [eq i hi r hr]
+  have cancel : ∀ v, cmat.apply n (cmat.inv n F) (cmat.apply n F v) j=v j
+    intro v
+    have a : cmat.apply n (cmat.mul n (cmat.inv n F) F) v j=cmat.apply n cmat.id v j
+      unfold cmat.apply; apply csum.congr; intro i hi; rw [cmat.inv_mul_eq_id n F nz j hj i hi]
+    rw [←cmat.apply_mul_rect,a,cmat.apply_id_m50 n v j hj]
+  rw [←cancel x,←cancel (cmat.apply n U y)]
+  have cong : ∀ a d, (∀ i<n, a i=d i) → cmat.apply n (cmat.inv n F) a j=cmat.apply n (cmat.inv n F) d j
+    intro a d h; unfold cmat.apply; apply csum.congr; intro r hr; rw [h r hr]
+  exact cong _ _ same

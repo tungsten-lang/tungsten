@@ -1,0 +1,102 @@
+-- A common change of basis transports whole families of rational
+-- matrices between two represented charts.
+import modular.graded_denominator
+import modular.level_commensurator
+import modular.common_stabilizer_level
+
++ fgl.cut.basis (n : ℕ) (J T : (ℂ → ℝ) → Mat n n)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id) :
+    fgl.group n (fgl.cut n J) ∧ fgl.inv n (fgl.cut n J)=fgl.cut n T
+  apply fgl.cut.inverse
+  rw [fgl.mul.cut]; unfold fgl.mul fgl.one; apply fgl.cut.ext; exact inv
+
++ fgl.diagonal.inner (n : ℕ) (J T : (ℂ → ℝ) → Mat n n)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id) (A : Mat n n) :
+    fgl.diagonal n J T A=cspa.inner (fgl.mul n) (fgl.inv n) (fgl.cut n J) (fgl.cut n (fun _ => A))
+  unfold cspa.inner; rw [(fgl.cut.basis n J T inv).2,fgl.mul.cut]
+  have h := fgl.mul.cut n (fun w => cmat.mul n (J w) A) T
+  exact h.symm
+
++ fgl.diagonal.change (E : ℂ → Prop) (k n : ℕ) (nf : cnf E k) (J T L R : (ℂ → ℝ) → Mat n n)
+    (j : fher.rep E n n J) (t : fher.rep E n n T) (l : fher.rep E n n L) (r : fher.rep E n n R)
+    (jt : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (lr : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (L w) (R w)) cmat.id) :
+    ∃ Z, fgl.group n Z ∧ fher.rep E n n Z ∧ fher.rep E n n (fgl.inv n Z) ∧
+      ∀ A, cmat.det n A≠complex.zero →
+        cspa.inner (fgl.mul n) (fgl.inv n) Z (fgl.diagonal n J T A)=fgl.diagonal n L R A
+  have g := fgl.laws n
+  have a := fgl.cut.basis n J T jt
+  have b := fgl.cut.basis n L R lr
+  have h := g.inv_in _ a.1
+  refine ⟨fgl.mul n (fgl.cut n L) (fgl.inv n (fgl.cut n J)),g.mul_in _ _ b.1 h,?_,?_,?_⟩
+  · rw [a.2,fgl.mul.cut]; exact fgl.mul.rep E k nf n L T l t
+  · rw [cspa.inv_mul_rev _ _ _ _ g _ _ b.1 h,cspa.inv_inv _ _ _ _ g _ a.1,b.2,fgl.mul.cut]
+    exact fgl.mul.rep E k nf n J R j r
+  intro A nz
+  have x := fgl.cut.in n (fun _ => A) (by intro w fw; exact nz)
+  have y := cspa.inner.mem _ _ _ _ g _ _ a.1 x
+  rw [fgl.diagonal.inner n J T jt A,fgl.diagonal.inner n L R lr A,←cspa.inner.comp _ _ _ _ g _ _ _ b.1 h y,cspa.inner.undo _ _ _ _ g _ _ a.1 x]
+
++ fher.cleared.mul (n L R : ℕ) (G : (ℂ → ℝ) → Mat n n)
+    (h : fher.cleared n L G) : fher.cleared n (L*R) G
+  intro i hi j hj; exact cwop.clears_mul L R _ (h i hi j hj)
+
++ fher.clear_matrices (p N n : ℕ) (ok : ctp.field_ok p N) (U : ℕ → Mat n n) :
+    ∀ m, (∀ j<m, cmat.entries_in (cm_field p N) n (U j)) →
+    ∃ R, 1≤R ∧ ∀ j<m, fher.cleared n R (fun _ => U j)
+  have nf := cm_field.cnf p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  intro m
+  induction m with hb t ih h
+  · refine ⟨1,by omega,?_⟩; intro j hj; omega
+  obtain ⟨L,pl,old⟩ := ih (by intro j hj; exact h j (by omega))
+  obtain ⟨R,pr,new⟩ := fher.clear p N n ok _ (fher.rep.constant_matrix _ _ n nf _ (h t (by omega)))
+  refine ⟨L*R,by nlinarith,?_⟩; intro j hj
+  by_cases lt : j<t
+  · exact fher.cleared.mul n L R _ (old j lt)
+  have e : j=t := by omega
+  rw [e,mul_comm.nat]; exact fher.cleared.mul n R L _ new
+
+-- Include every integral graded unipotent in the old basis and
+-- any prescribed finite list, all in a single conjugate level.
++ fgl.diagonal.enclose (p N n : ℕ) (ok : ctp.field_ok p N) (d : ℕ → ℕ)
+    (J T : (ℂ → ℝ) → Mat n n) (j : fher.rep (cm_field p N) n n J) (t : fher.rep (cm_field p N) n n T)
+    (jt : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (m : ℕ) (U : ℕ → Mat n n) (ent : ∀ h<m, cmat.entries_in (cm_field p N) n (U h)) :
+    let E := cm_field p N in
+    ∃ Z, fgl.group n Z ∧ fher.rep E n n Z ∧ fher.rep E n n (fgl.inv n Z) ∧
+      ∀ A, cmat.entries_in E n A → cuwa.unipotent n d A →
+        (fgl.level E n (fgl.diagonal n J T A) ∨ ∃ h<m, A=U h) →
+        fgl.level E n (cspa.inner (fgl.mul n) (fgl.inv n) Z (fgl.diagonal n J T A))
+  have nf := cm_field.cnf p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have f := cm_field.subfield p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨L,pl,old⟩ := fgl.level.denominator p N n ok J T j t jt
+  obtain ⟨R,pr,new⟩ := fher.clear_matrices p N n ok U m ent
+  have pos : 1≤L*R := by nlinarith
+  have mem : cm_field p N (ccm_box.den (L*R)) := csubfield.of_nat_mem _ f _
+  have nz := ccm_box.den_ne_zero _ pos
+  have a := fher.rep.constant_matrix _ _ n nf _ (cuwa.grade_scale.entries _ f n d _ (f.2 _ mem nz))
+  have b := fher.rep.constant_matrix _ _ n nf _ (cuwa.grade_scale.entries _ f n d _ mem)
+  obtain ⟨Z,hZ,z,zi,move⟩ := fgl.diagonal.change _ _ n nf J T _ _ j t a b (jt) (by intro w fw; exact cuwa.grade_scale.inverse n d _ nz)
+  refine ⟨Z,hZ,z,zi,?_⟩
+  intro A ha uni use
+  have h : fher.cleared n (L*R) (fun _ => A)
+    obtain left | right := use
+    · exact fher.cleared.mul n L R (fun _ => A) (old A left)
+    obtain ⟨i,hi,e⟩ := right
+    rw [e,mul_comm.nat]; exact fher.cleared.mul n R L _ (new i hi)
+  rw [move A (cuwa.unipotent.det n d A uni)]
+  exact cuwa.grade_scale.level _ _ n (L*R) nf f d pos _ ha uni h
+
++ fgl.level.finite_mod_inv (p N n : ℕ) (ok : ctp.field_ok p N) (Z : (ℂ → ℝ) → Mat n n)
+    (hz : fgl.group n Z) (a : fher.rep (cm_field p N) n n Z) (b : fher.rep (cm_field p N) n n (fgl.inv n Z)) :
+    let K := fgl.level (cm_field p N) n in
+    cspa.finite_mod K K (fgl.mul n) (fgl.inv n) (cspa.inner (fgl.mul n) (fgl.inv n) (fgl.inv n Z))
+  have g := fgl.laws n
+  have r := g.inv_in _ hz
+  have c : fher.rep (cm_field p N) n n (fgl.inv n (fgl.inv n Z))
+    rw [cspa.inv_inv _ _ _ _ g Z hz]; exact a
+  obtain ⟨M,tag,bound,same⟩ := fgl.level.commensurate p N n ok _ r b c
+  refine ⟨M,tag,bound,?_⟩
+  intro X Y x y eq
+  rw [cspa.inner.diff _ _ _ _ g _ X Y r (fgl.level.regular _ n X x) (fgl.level.regular _ n Y y)]
+  exact same X Y x y eq

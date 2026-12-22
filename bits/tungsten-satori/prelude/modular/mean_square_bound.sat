@@ -1,0 +1,103 @@
+-- Finite energy bounds pass to a controlled complex linear mean.
+-- Agreement with ordinary limits permits a different cutoff for
+-- each particular inequality.
+import modular.positive_matrix_mean
+import algebra.dyad_spread
+
+-> ltest.avg (L : (ℕ → ℂ) → ℂ) (x : ℕ → ℝ) : ℝ :=
+  complex.re (L (fun t => complex.of_real (x t)))
+
++ ltest.avg.const (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) (a : ℝ) :
+    ltest.avg L (fun _ => a)=a
+  unfold ltest.avg; rw [h.1 _ _ (ctends_to.const (complex.of_real a))]; rfl
+
++ ltest.avg.sub (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) (x y : ℕ → ℝ) :
+    ltest.avg L (fun t => x t-y t)=ltest.avg L x-ltest.avg L y
+  have a : (fun t => complex.of_real (x t-y t))=ltest.sub (fun t => complex.of_real (x t)) (fun t => complex.of_real (y t)) complex.one
+    funext t; unfold ltest.sub; ring
+  unfold ltest.avg; rw [a,h.2,complex.one_mul]; rfl
+
++ ltest.avg.add (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) (x y : ℕ → ℝ) :
+    ltest.avg L (fun t => x t+y t)=ltest.avg L x+ltest.avg L y
+  have a : (fun t => complex.of_real (x t+y t))=(fun t => complex.add (complex.of_real (x t)) (complex.of_real (y t)))
+    funext t; ring
+  unfold ltest.avg; rw [a,ltest.add]; rfl
+
++ ltest.avg.scale (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) (x : ℕ → ℝ) (a : ℝ) :
+    ltest.avg L (fun t => a*x t)=a*ltest.avg L x
+  have e : (fun t => complex.of_real (a*x t))=(fun t => complex.mul (complex.of_real a) (complex.of_real (x t)))
+    funext t; rw [complex.of_real_mul]
+  unfold ltest.avg; rw [e,ltest.scale]; simp; ring
+
++ ltest.avg.sum (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) (n : ℕ) (x : ℕ → ℕ → ℝ) :
+    ltest.avg L (fun t => ∑ i<n, x t i)=(∑ i<n, ltest.avg L (fun t => x t i))
+  have a : (fun t => complex.of_real (∑ i<n, x t i))=(fun t => csum n (fun i => complex.of_real (x t i)))
+    funext t; rw [csum.of_real_eq]
+  unfold ltest.avg; rw [a,ltest.sum L h n (fun t i => complex.of_real (x t i)),csum.re_eq]
+
++ ltest.avg.re (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (x : ℕ → ℂ) (B : ℝ) (b : ∀ t, complex.abs (x t)≤B) :
+    ltest.avg L (fun t => complex.re (x t))=complex.re (L x)
+  unfold ltest.avg; apply ltest.controlled.re_eq L h _ x B _ b
+  · intro t; rw [complex.abs_of_real]; linarith [complex.re_abs_le (x t),b t]
+  · intro t; rfl
+
++ ltest.avg.eventual (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (x : ℕ → ℝ) (C : ℝ) (K : ℕ) (bd : ∀ t, K≤t → 0≤x t ∧ x t≤C) :
+    ltest.avg L x≤C
+  set y := fun t => if K≤t then complex.of_real (x t) else complex.zero with hy
+  have bound : ∀ t, complex.abs (y t)≤C
+    intro t; rw [hy]; by_cases a : K≤t
+    · rw [if_pos a,complex.abs_of_real,abs_of_nonneg.real _ (bd t a).1]; exact (bd t a).2
+    · rw [if_neg a,complex.abs_zero]; have z := bd K (by omega); linarith [z.1,z.2]
+  set u := fun t => complex.of_real (x t) with hu
+  have tend : ctends_to (ltest.sub u y complex.one) complex.zero
+    intro ε he; use K; intro t ht
+    rw [hu,hy]; unfold ltest.sub; rw [if_pos ht]
+    have z : ∀ a : ℂ, complex.sub (complex.sub a (complex.mul complex.one a)) complex.zero=complex.zero := by intro a; ring
+    rw [z,complex.abs_zero]; exact he
+  have eq := h.1.1 _ _ tend; rw [h.1.2,complex.one_mul] at eq
+  have w : L u=L y 
+    have e : L u=complex.add (complex.sub (L u) (L y)) (L y) := by ring
+    rw [e,eq]; ring
+  unfold ltest.avg; rw [←hu,w]
+  have a := h.2 y C bound; linarith [complex.re_abs_le (L y),le_abs_self.real (complex.re (L y))]
++ ltest.avg.square (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (x : ℕ → ℂ) (B : ℝ) (b : ∀ t, complex.abs (x t)≤B) :
+    complex.norm_sq (L x)≤ltest.avg L (fun t => complex.norm_sq (x t))
+  set z := L x with hz
+  set f := fun t => complex.mul (complex.conj z) (x t) with hf
+  have bf : ∀ t, complex.abs (f t)≤complex.abs z*B
+    intro t; rw [hf,complex.abs_mul,complex.abs_conj]
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (b t) (complex.abs_nonneg z)
+  have linear := ltest.avg.re L h f _ bf
+  have mean : L f=complex.of_real (complex.norm_sq z)
+    rw [hf,ltest.scale L h.1 x (complex.conj z),←hz,complex.conj_mul_self_eq]
+  rw [mean] at linear
+  set y := fun t => complex.sub (x t) z with hy
+  have bound : ∀ t, complex.abs (complex.of_real (complex.norm_sq (y t)))≤(B+complex.abs z)*(B+complex.abs z)
+    intro t; rw [complex.abs_of_real,abs_of_nonneg.real _ (complex.norm_sq_nonneg (y t)),←complex.abs_sq]
+    have eq : y t=complex.add (x t) (complex.neg z) := by rw [hy]; ring
+    have c := complex.abs_add_le (x t) (complex.neg z)
+    rw [←eq,complex.abs_neg] at c
+    nlinarith [b t,complex.abs_nonneg (y t)]
+  have nn : 0≤ltest.avg L (fun t => complex.norm_sq (y t))
+    unfold ltest.avg; exact ltest.controlled.re_nonneg L h _ _ bound (fun t => complex.norm_sq_nonneg (y t))
+  have id : (fun t => complex.norm_sq (y t))=
+      (fun t => (complex.norm_sq (x t)+complex.norm_sq z)-2*complex.re (f t))
+    funext t; rw [hy,hf]; unfold complex.norm_sq complex.sub complex.mul complex.conj; ring
+  rw [id,ltest.avg.sub L h.1,ltest.avg.add L h.1,ltest.avg.const L h.1,ltest.avg.scale L h.1,linear] at nn
+  have e : complex.re (complex.of_real (complex.norm_sq z))=complex.norm_sq z := by rfl
+  rw [e] at nn; linarith
+
++ ltest.avg.energy (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (n : ℕ) (x : ℕ → ℕ → ℂ) (b : ∀ i<n, ∃ B, ∀ t, complex.abs (x t i)≤B)
+    (C : ℝ) (K : ℕ) (bd : ∀ t, K≤t → (∑ i<n, complex.norm_sq (x t i))≤C) :
+    (∑ i<n, complex.norm_sq (L (fun t => x t i)))≤C
+  have pos : ∀ t, K≤t → 0≤(∑ i<n, complex.norm_sq (x t i)) ∧ (∑ i<n, complex.norm_sq (x t i))≤C
+    intro t ht; refine ⟨?_,bd t ht⟩
+    apply sum_nonneg.real; intro i hi; exact complex.norm_sq_nonneg _
+  have lim := ltest.avg.eventual L h (fun t => ∑ i<n, complex.norm_sq (x t i)) C K pos
+  rw [ltest.avg.sum L h.1 n (fun t i => complex.norm_sq (x t i))] at lim
+  apply le_trans.real _ _ _ _ lim; apply sum_le.real; intro i hi
+  obtain ⟨B,ok⟩ := b i hi; exact ltest.avg.square L h _ B ok

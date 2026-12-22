@@ -1,0 +1,4 @@
+import modular.graded_link_pair_content
+
+#axioms cuwa.pair_content.mem
+#axioms cuwa.lattice_pair.le

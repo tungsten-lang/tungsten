@@ -1,0 +1,29 @@
+-- A fixed coefficient sees only the target block. This holds on
+-- any restriction of the pair family, including a level set.
+import analysis.family_sum_support
+import modular.poincare_row_sum
+
++ amp.fixed.column_sum (P : ℕ × α → Prop) (m x y : ℕ)
+    (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ) (Y : ℕ → β) (q : ℕ → ℂ) (s : ℂ)
+    (h : cfam_sum (fun a => P (y/m,a))
+      (fun a => amp.fixed m x pull W (fun j => amp.indicator (C j)) k Y q (y/m,a) y) s) :
+    cfam_sum P (fun p => amp.fixed m x pull W (fun j => amp.indicator (C j)) k Y q p y) s
+  set F := fun p => amp.fixed m x pull W (fun j => amp.indicator (C j)) k Y q p y with hF
+  have off : ∀ p, P p → ¬y/m=fst p → F p=complex.zero
+    intro p hp miss; rw [hF,amp.fixed.eval]
+    have e : (fun i => amp.cut_product m x y pull W C (Y i) (q i) p)=(fun _ => complex.zero)
+      funext i; unfold amp.cut_product cmat.row_block; rw [if_neg miss]
+    rw [e,csum.const]; apply complex.ext <;> simp <;> ring
+  apply (cfam_sum.restrict_zero_terms P (fun p => y/m=fst p) F s off).mpr
+  rw [hF]
+  refine cfam_sum.reindex_rev (fun a => P (y/m,a)) (fun p => P p ∧ y/m=fst p) (fun a => (y/m,a)) (fun p => amp.fixed m x pull W (fun j => amp.indicator (C j)) k Y q p y) s ?_ ?_ ?_ h
+  · intro a ha; exact ⟨ha,rfl⟩
+  · intro a b ha hb eq
+    have e : snd (y/m,a)=snd (y/m,b) := by rw [eq]
+    exact e
+  intro p hp
+  have eta : (fst p,snd p)=p := by cases p with i a; rfl
+  refine ⟨snd p,?_,?_⟩
+  · rw [hp.2,eta]; exact hp.1
+  rw [hp.2,eta]

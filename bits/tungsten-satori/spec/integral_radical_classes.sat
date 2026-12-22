@@ -1,0 +1,4 @@
+import modular.integral_radical_classes
+
+#axioms fgl.diagonal.integral_frame
+#axioms fgl.graded_cover.of_transversal

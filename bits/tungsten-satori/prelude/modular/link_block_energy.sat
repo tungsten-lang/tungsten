@@ -1,0 +1,66 @@
+-- Sum pairs only at the same residue and in the same two classes.
+import modular.link_table_witness
+
+-> l2.block (m i j : ℕ) (A : ℕ → ℕ → ℂ) (u : ℕ) : ℂ :=
+  A (i*m+u/m) (j*m+u%m)
+
+-> l2.block_size (m i j : ℕ) (A : ℕ → ℕ → ℂ) : ℝ :=
+  sqrt (l2.energy (m*m) (l2.block m i j A))
+
++ l2.block.energy (m i j : ℕ) (A : ℕ → ℕ → ℂ) :
+    l2.energy (m*m) (l2.block m i j A)=
+      (∑ x<m, ∑ y<m, complex.norm_sq (A (i*m+x) (j*m+y)))
+  unfold l2.energy l2.block; rw [galg.grid.sum]
+  apply sum_below.congr; intro x hx
+  apply sum_below.congr; intro y hy
+  obtain ⟨u,v⟩ := galg.flat_coord m x y hy
+  rw [u,v]
+
++ l2.block_size.support (m i j : ℕ) (A : ℕ → ℕ → ℂ) (nz : l2.block_size m i j A≠0) :
+    ∃ x<m, ∃ y<m, A (i*m+x) (j*m+y)≠complex.zero
+  by_contra no
+  have e : l2.energy (m*m) (l2.block m i j A)=0
+    rw [l2.block.energy]; apply sum_below.eq_zero.real; intro x hx
+    apply sum_below.eq_zero.real; intro y hy
+    apply (complex.norm_sq_eq_zero _).mpr; by_contra n
+    exact no ⟨x,hx,y,hy,n⟩
+  apply nz; unfold l2.block_size; rw [e,sqrt_zero]
+
++ l2.block.pairs (m i j r : ℕ) (X : ℕ → ℕ → ℕ → ℂ) :
+    l2.energy (m*m) (l2.total r (fun a => l2.block m i j (X a)))≤
+      ∑ a<r, ∑ b<r, l2.block_size m i j (X a)*l2.block_size m i j (X b)
+  rw [l2.total.energy]; apply sum_le.real; intro a ha
+  apply sum_le.real; intro b hb
+  set A := l2.block m i j (X a) with hA
+  set B := l2.block m i j (X b) with hB
+  have cs := cdot.cauchy_schwarz (m*m) A B
+  rw [cdot.self_re,cdot.self_re] at cs
+  have sq : complex.re (cdot (m*m) A B)^2≤l2.energy (m*m) A*l2.energy (m*m) B
+    unfold l2.energy complex.norm_sq at cs ⊢; nlinarith
+  have h := abs_le_sqrt_mul _ _ _ (l2.energy.nonneg (m*m) A) (l2.energy.nonneg (m*m) B) sq
+  have u := le_trans.real _ _ _ (le_abs_self.real (complex.re (cdot (m*m) A B))) h
+  unfold l2.block_size; rw [hA,hB] at u ⊢; exact u
+
++ l2.table.blocks (M n m : ℕ) (F : ℕ → ℕ → ℕ → ℂ) :
+    l2.energy (M*(n*m)*(n*m)) (l2.table (n*m) F)=
+      (∑ s<M, ∑ i<n, ∑ j<n, l2.energy (m*m) (l2.block m i j (F s)))
+  rw [l2.table.energy]; apply sum_below.congr; intro s hs
+  rw [galg.grid.sum n m]; apply sum_below.congr; intro i hi
+  simp only [galg.grid.sum n m]
+  rw [sum_below.swap.real]; apply sum_below.congr; intro j hj
+  rw [l2.block.energy]
+
+-> l2.block_pairs (M n m r : ℕ) (X : ℕ → ℕ → ℕ → ℕ → ℂ) : ℝ :=
+  ∑ s<M, ∑ i<n, ∑ j<n, ∑ a<r, ∑ b<r, l2.block_size m i j (X a s)*l2.block_size m i j (X b s)
+
++ l2.table.pairs (M n m r : ℕ) (X : ℕ → ℕ → ℕ → ℕ → ℂ) :
+    l2.energy (M*(n*m)*(n*m)) (l2.total r (fun a => l2.table (n*m) (X a)))≤l2.block_pairs M n m r X
+  have e : l2.total r (fun a => l2.table (n*m) (X a))=
+      l2.table (n*m) (fun s x y => csum r (fun a => X a s x y))
+    funext i; unfold l2.total l2.table; trivial
+  rw [e,l2.table.blocks]; unfold l2.block_pairs
+  apply sum_le.real; intro s hs; apply sum_le.real; intro i hi
+  apply sum_le.real; intro j hj
+  have b : l2.block m i j (fun x y => csum r (fun a => X a s x y))=l2.total r (fun a => l2.block m i j (X a s))
+    funext u; unfold l2.block l2.total; trivial
+  rw [b]; exact l2.block.pairs m i j r (fun a => X a s)

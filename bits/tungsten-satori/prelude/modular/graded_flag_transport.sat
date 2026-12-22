@@ -1,0 +1,25 @@
+-- Transport the two common vectors together in S A = B U.
+-- Both leading entries stay fixed, including at the last flag.
+import modular.graded_flag_action
+import modular.scalar_flag
+
++ cuwa.common_flag.transport (n b k : ℕ) (d : ℕ → ℕ) (same : ∀ i<n, d i=2*cuwa.string_grade b k i)
+    (S U A B : Mat n n) (s : cuwa.unipotent n d S) (u : cuwa.unipotent n d U)
+    (eq : cmat.eq_on n (cmat.mul n S A) (cmat.mul n B U))
+    (t : ℕ) (lo : b≤t) (up : t≤b+k) (ht : t<n) (z : ℂ)
+    (h : cuwa.common_flag n b A z t) : cuwa.common_flag n b B z t
+  obtain ⟨y,lead,supp,x⟩ := h
+  have fixed : ∀ i<n, ¬(b≤i ∧ i<t) → cmat.apply n U y i=y i
+    intro i hi out; exact cuwa.unipotent.flag_fix n b k d U t y i same u lo up supp hi out
+  have sy : ∀ i<n, ¬(b≤i ∧ i≤t) → cmat.apply n A y i=complex.zero
+    intro i hi out
+    have a : ¬(b≤i ∧ i<t) := by intro v; exact out ⟨v.1,by omega⟩
+    have ne : i≠t := by intro e; apply out; constructor <;> omega
+    rw [x i hi a]; unfold cmat.id; rw [if_neg ne,complex.mul_zero]
+  refine ⟨cmat.apply n U y,?_,?_,?_⟩
+  · rw [fixed t ht (by intro h; omega),lead]
+  · intro i hi out
+    have a : ¬(b≤i ∧ i<t) := by intro v; exact out ⟨v.1,by omega⟩
+    rw [fixed i hi a,supp i hi out]
+  intro i hi out
+  rw [cmat.intertwiner.apply_vector n S U A B eq y i hi,cuwa.unipotent.flag_fix n b k d S t (cmat.apply n A y) i same s lo up sy hi out,x i hi out]

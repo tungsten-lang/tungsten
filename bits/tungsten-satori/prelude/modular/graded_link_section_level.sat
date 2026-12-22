@@ -1,0 +1,68 @@
+-- At the top level the center already belongs to the prescribed
+-- leading minor. Everywhere else the center contributes one factor.
+import modular.graded_link_pivot_norm
+
+-> cuwa.section_level (k l : ℕ) : ℕ := if k<l then k else l
+
+-> cuwa.section_det (k l : ℕ) (Z : ℕ → ℕ → ℂ) : ℂ :=
+  let p := cuwa.section_level k l in cmat.det (p+1) (cuwa.short_block k p Z)
+
++ cuwa.section_level.le (k l : ℕ) : cuwa.section_level k l≤k
+  unfold cuwa.section_level; by_cases top : k<l
+  · rw [if_pos top]; omega
+  rw [if_neg top]; omega
+
++ cuwa.section_level.keep (b k l i : ℕ) (lo : b+cuwa.section_level k l≤i) (hi : i<b+k) :
+    b+l≤i
+  unfold cuwa.section_level at lo; by_cases top : k<l
+  · rw [if_pos top] at lo; omega
+  rw [if_neg top] at lo; exact lo
+
++ cuwa.section_det.factor (n b k l : ℕ) (len : n=b+(2*k+1)) (up : l≤k+1)
+    (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (c : ℂ)
+    (row : ∀ j<n, H (b+k) j=complex.mul c (cmat.id (b+k) j))
+    (z : ℂ) (common : ∀ r, b+l≤r → r≤b+k → cuwa.common_flag n b A z r) :
+    let Z := cuwa.frame_product n b H A in
+    cuwa.section_det k l Z=if k<l then cmat.det l Z else complex.mul (complex.mul c z) (cmat.det l Z)
+  unfold cuwa.section_det cuwa.section_level; by_cases top : k<l
+  · have e : l=k+1 := by omega
+    simp only [if_pos top]; rw [e]; exact cuwa.short_block.full k _
+  simp only [if_neg top]
+  exact cuwa.short_block.det n b k l len (by omega) H A pair c row z common
+
++ cuwa.section_det.ne (k l N : ℕ) (pos : 1≤N) (Z : ℕ → ℕ → ℂ) (z : ℂ)
+    (unit : complex.mul z (complex.conj z)=complex.one) (nz : cmat.det l Z≠complex.zero)
+    (factor : cuwa.section_det k l Z=if k<l then cmat.det l Z else
+      complex.mul (complex.mul (complex.neg (complex.of_real (N:ℝ))) z) (cmat.det l Z)) :
+    cuwa.section_det k l Z≠complex.zero
+  rw [factor]; by_cases top : k<l
+  · rw [if_pos top]; exact nz
+  rw [if_neg top]
+  have neg : complex.neg (complex.of_real (N:ℝ))≠complex.zero
+    intro eq; rw [←complex.of_real_neg,←complex.of_real_zero] at eq
+    have e := complex.of_real_inj _ _ eq
+    have p := (cast_le.real _ _).mpr pos; rw [cast_one.real] at p; linarith
+  exact complex.mul_ne_zero _ _ (complex.mul_ne_zero _ _ neg (complex.ne_zero_of_unit z unit)) nz
+
++ cuwa.section_det.norm (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (g : ℕ) (basis : ℕ → ℂ) (lat : ccm_lattice E r J φ g basis)
+    (n b k l N : ℕ) (room : b+k<n) (H A : ℕ → ℕ → ℂ)
+    (h : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<n, ∀ j<n, E (A i j))
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (factor : let Z := cuwa.frame_product n b H A in cuwa.section_det k l Z=if k<l then cmat.det l Z else
+      complex.mul (complex.mul (complex.neg (complex.of_real (N:ℝ))) z) (cmat.det l Z)) :
+    let Z := cuwa.frame_product n b H A in
+    ccm_norm r J φ (cuwa.section_det k l Z)=
+      if k<l then ccm_norm r J φ (cmat.det l Z) else (N:ℝ)^(2*g)*ccm_norm r J φ (cmat.det l Z)
+  by_cases top : k<l
+  · rw [if_pos top] at factor ⊢; rw [factor]
+  rw [if_neg top] at factor ⊢
+  have f := lat.nf.1
+  have t := cuwa.short_block.mem E f n b k (cuwa.section_level k l) room (cuwa.section_level.le k l) H A h a
+  have m : E (cuwa.section_det k l (cuwa.frame_product n b H A))
+    unfold cuwa.section_det; exact cmat.gl_over.det_mem E f _ _ t
+  have d : E (cmat.det l (cuwa.frame_product n b H A))
+    apply cmat.gl_over.det_mem E f l; intro i hi j hj
+    unfold cuwa.frame_product cmat.mul; apply csubring.csum_mem E f.1; intro u hu
+    exact f.1.2.2.2.2 _ _ (h (b+i) (by omega) u hu) (a u hu (b+j) (by omega))
+  exact ccm_norm.scaled_phase E r J φ g basis lat _ _ z m d N unit factor

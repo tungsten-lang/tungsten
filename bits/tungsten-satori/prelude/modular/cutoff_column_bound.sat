@@ -1,0 +1,44 @@
+-- A column estimate on the target cell controls the corresponding
+-- coefficient even if the source sample misses its cell.
+import modular.poincare_row_sum
+import modular.supported_field_sums
+import modular.uniform_packing_bounds
+
++ amp.cut_product.column_bound (P : α → Prop) (m x y : ℕ)
+    (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop) (t : β)
+    (B b : ℝ) (src : complex.abs (W t (x%m))≤B)
+    (h : cfam_abs (fun a => P a ∧ C (y/m) (pull a t)) (fun a => W (pull a t) (y%m)) b) :
+    cfam_abs P (fun a => amp.cut_product m x y pull W C t complex.one (y/m,a)) (B*b)
+  set Q := fun a => P a ∧ C (y/m) (pull a t) with hQ
+  have small : cfam_abs Q (fun a => amp.cut_product m x y pull W C t complex.one (y/m,a)) (B*b)
+    intro n f list
+    have k := h n f list
+    have l := mul_le_mul_of_nonneg_left.real _ _ B k (by linarith [complex.abs_nonneg (W t (x%m))])
+    rw [←sum_const_mul.real] at l
+    apply le_trans.real _ _ _ _ l
+    apply sum_le.real; intro i hi
+    have hit := list.1 i hi; rw [hQ] at hit
+    have e : fst (y/m,f i)=y/m := by rfl
+    have d : snd (y/m,f i)=f i := by rfl
+    unfold amp.cut_product cmat.row_block cmat.kernel_row amp.indicator
+    rw [e,d,if_pos (by rfl),if_pos hit.2,complex.one_mul,complex.one_mul]
+    by_cases c : C (x/m) t
+    · rw [if_pos c,complex.one_mul,complex.abs_mul,complex.abs_conj]
+      exact mul_le_mul_of_nonneg_right.real _ _ _ src (complex.abs_nonneg (W (pull (f i) t) (y%m)))
+    rw [if_neg c,complex.zero_mul,complex.zero_mul,complex.abs_zero]
+    exact mul_nonneg.real _ _ (by linarith [complex.abs_nonneg (W t (x%m))]) (complex.abs_nonneg (W (pull (f i) t) (y%m)))
+  apply cfam_abs.on_support P Q _ _ small
+  intro a ha nz; rw [hQ]; refine ⟨ha,?_⟩
+  by_contra miss; apply nz
+  have e : fst (y/m,a)=y/m := by rfl
+  have d : snd (y/m,a)=a := by rfl
+  unfold amp.cut_product cmat.row_block cmat.kernel_row amp.indicator
+  rw [e,d,if_pos (by rfl),if_neg miss]; ring
+
++ amp.fixed.column_bound (P : α → Prop) (m x y : ℕ)
+    (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop) (n : ℕ) (Y : ℕ → β)
+    (ε : ℝ) (h : ∀ i<n, cfam_abs P (fun a => amp.cut_product m x y pull W C (Y i) complex.one (y/m,a)) ε) :
+    cfam_abs P (fun a => amp.fixed m x pull W (fun j => amp.indicator (C j)) n Y (fun _ => complex.one) (y/m,a) y) ((n : ℝ)*ε)
+  have b := cfam_abs.csum_bound P (fun i a => amp.cut_product m x y pull W C (Y i) complex.one (y/m,a)) (fun _ => ε) n h
+  rw [sum_const.real] at b
+  simp only [amp.fixed.eval]; exact b

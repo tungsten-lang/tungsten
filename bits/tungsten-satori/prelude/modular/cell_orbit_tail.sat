@@ -1,0 +1,92 @@
+-- The discarded mass is small outside a finite union of whole
+-- orbits. The union is fixed before choosing the translating point.
+import modular.orbit_tail_transport
+import modular.supported_field_sums
+import modular.quadrature_transport
+
+-> amp.orbit_tail (D L R : α → Prop) (mul : α → α → α) (P : α → Prop) (n : ℕ) (X : ℕ → α) (a : α) : Prop :=
+  P a ∧ ∀ j<n, ¬amp.term_orbit D L R mul (X j) a
+
++ amp.cell.orbit_tail (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : (β → Prop) → β) (choose : ∀ S, (∃ z, S z) → S (pick S))
+    (t : β) (free : ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (P : α → Prop) (sub : ∀ a, P a → D a) (stable : ∀ a b, P a → amp.term_orbit D L R mul a b → P b)
+    (F : β → ℂ) (fixed : ∀ b, R b → ∀ y, F (pull b y)=F y)
+    (w : α → ℂ) (B : ℝ) (bound : cfam_abs (fun a => P a ∧ amp.cell R one pull pick (pull a t)) w B)
+    (ε : ℝ) (ep : 0<ε) :
+    let C := amp.cell R one pull pick in
+    ∃ n X, cfam_list P n X ∧
+      ∀ y, (∀ b, P b → C (pull b t) → complex.abs (F (pull b y))≤complex.abs (w b)) →
+        ∀ a, L a → cfam_abs (fun q => amp.orbit_tail D L R mul P n X q ∧ C (pull q (pull a y)))
+          (fun q => F (pull q (pull a y))) ε
+  set C := amp.cell R one pull pick with hC
+  set T := fun a => P a ∧ C (pull a t) with hT
+  obtain ⟨n,X,list,tail⟩ := cfs.tail T w B bound ε ep
+  have li : cfam_list P n X
+    refine ⟨?_,list.2⟩; intro j hj; have u := list.1 j hj; rw [hT] at u; exact u.1
+  refine ⟨n,X,li,?_⟩
+  intro y dom a ha
+  obtain ⟨f,v,inj⟩ := amp.cell.transport D L R one mul inv g l r pull act pick choose t free a ha F fixed
+  rw [←hC] at v inj
+  intro m Q h
+  have part : ∀ i<m, P (Q i) := by intro i hi; exact (h.1 i hi).1.1
+  have ok : ∀ i<m, D (Q i) := by intro i hi; exact sub _ (part i hi)
+  have lift : cfam_list T m (fun i => f (Q i))
+    constructor
+    · intro i hi; rw [hT]; have b := v _ (ok i hi)
+      exact ⟨stable _ _ (part i hi) b.1,b.2.1⟩
+    intro i hi j hj ne e
+    exact h.2 i hi j hj ne (inj (pull a y) _ _ (ok i hi) (ok j hj) (h.1 i hi).2 (h.1 j hj).2 e)
+  have off : ∀ i<m, ∀ j<n, f (Q i)≠X j
+    intro i hi j hj e
+    have p := amp.term_orbit.symm D L R one mul inv g l r _ _ (ok i hi) (v _ (ok i hi)).1
+    rw [e] at p; exact (h.1 i hi).1.2 j hj p
+  have b := tail m (fun i => f (Q i)) lift off
+  refine le_trans.real _ _ _ ?_ (le_of_lt.real _ _ b)
+  apply sum_le.real; intro i hi
+  have e := v _ (ok i hi)
+  rw [←e.2.2 y]
+  exact dom _ (stable _ _ (part i hi) e.1) e.2.1
+
+
++ amp.select.translated (D L : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : (β → Prop) → β) (choose : ∀ S, (∃ z, S z) → S (pick S))
+    (t : β) (free : ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (q h : α) (dq : D q) (lh : L h) :
+    let C := amp.cell L one pull pick in
+    ∃ a, L a ∧ amp.select L pull C (pull (mul q h) t)=pull a (pull q t)
+  set C := amp.cell L one pull pick with hC
+  set x := mul q h with hx
+  have dx : D x := by rw [hx]; exact g.mul_in _ _ dq (l.le _ lh)
+  obtain ⟨b,hb,c⟩ := amp.cell.pick_right D L one mul inv g l pull act pick choose t free x dx
+  have ex : ∃ a, L a ∧ C (pull a (pull x t))
+    refine ⟨b,hb,?_⟩; rw [←act _ _ dx (l.le b hb),hC]; exact c
+  set u := choice (fun a => L a ∧ C (pull a (pull x t))) with hu
+  have a : L u := by rw [hu]; exact (choice.spec _ ex).1
+  refine ⟨mul h u,l.mul_in _ _ lh a,?_⟩
+  have eq : amp.select L pull C (pull x t)=pull u (pull x t) := by rw [hu]; rfl
+  rw [eq,hx,act q h dq (l.le _ lh),act _ _ (l.le _ lh) (l.le _ a)]
+
++ amp.cell.reduced_tail (D L R U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (A B : (β → Prop) → β) (ca : ∀ S, (∃ z, S z) → S (A S)) (cb : ∀ S, (∃ z, S z) → S (B S))
+    (t : β) (free : ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (P : α → Prop) (sub : ∀ a, P a → D a) (stable : ∀ a b, P a → amp.term_orbit D L R mul a b → P b)
+    (F : β → ℂ) (fixed : ∀ b, R b → ∀ y, F (pull b y)=F y)
+    (w : α → ℂ) (M : ℝ) (bound : cfam_abs (fun a => P a ∧ amp.cell R one pull B (pull a t)) w M)
+    (red : ∀ x, U x → ∃ q, D q ∧ (∀ b, P b → amp.cell R one pull B (pull b t) →
+      complex.abs (F (pull b (pull q t)))≤complex.abs (w b)) ∧ ∃ h, L h ∧ mul q h=x)
+    (ε : ℝ) (ep : 0<ε) :
+    ∃ n X, cfam_list P n X ∧ ∀ x, U x →
+      let y := amp.select L pull (amp.cell L one pull A) (pull x t) in
+      cfam_abs (fun q => amp.orbit_tail D L R mul P n X q ∧ amp.cell R one pull B (pull q y)) (fun q => F (pull q y)) ε
+  obtain ⟨n,X,v,b⟩ := amp.cell.orbit_tail D L R one mul inv g l r pull act B cb t free P sub stable F fixed w M bound ε ep
+  refine ⟨n,X,v,?_⟩; intro x u
+  obtain ⟨q,dq,dom,h,lh,e⟩ := red x u
+  obtain ⟨a,ha,m⟩ := amp.select.translated D L one mul inv g l pull act A ca t free q h dq lh
+  rw [←e,m]; exact b (pull q t) dom a ha

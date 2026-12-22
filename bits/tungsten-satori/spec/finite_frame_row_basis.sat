@@ -1,0 +1,7 @@
+import modular.finite_frame_row_basis
+
+#axioms fher.rep.fixed
+#axioms fher.frame.rows
+#axioms fher.lattice_basis.row_integral
+#axioms frame_ring.matrix.match_rect
+#axioms clmn.frame_index.integral

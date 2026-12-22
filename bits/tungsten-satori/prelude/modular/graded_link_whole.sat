@@ -1,0 +1,59 @@
+-- Project the free coordinates of an arbitrary lift to the base field.
+-- The prescribed input stays fixed. Its output is allowed to move.
+import modular.graded_link_domain
+
++ cuwa.link.project_input (E : ℂ → Prop) (field : csubfield E) (n b k : ℕ)
+    (A : ℕ → ℕ → ℂ) (a : ∀ i<n, ∀ j<n, E (A i j))
+    (y : ℕ → ℂ) (ry : ∀ i<b+1, E (y i)) (h : ∃ x, cuwa.link (fun _ => True) n b k A x y) :
+    ∃ x, cuwa.link E n b k A x y
+  obtain ⟨x,v,ev,inp,out⟩ := h
+  obtain ⟨f,p⟩ := cfproj.exists E field
+  have z := p.fixed _ field.1.1
+  have left := cuwa.middle_lift.map n b k y v f z (by intro i hi; exact p.fixed _ (ry i hi)) inp
+  set w := fun i => f (v i) with hw
+  refine ⟨cuwa.middle_part b k (cmat.apply n A w),w,?_,left,?_⟩
+  · intro i hi; rw [hw]; exact p.mem _
+  apply cuwa.middle_part.lift; intro i hi lt
+  have eq : cmat.apply n A w i=f (cmat.apply n A v i)
+    unfold cmat.apply; rw [cfproj.linear.sum E field f p]
+    apply csum.congr; intro j hj; rw [hw,p.scale _ _ (a i hi j hj)]
+  rw [eq,out.2.2 i hi lt,z]
+
++ cuwa.common_flag.total (n b k : ℕ) (len : n=b+(2*k+1))
+    (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (u : cmat.is_unitary n H A)
+    (hg : cmat.det n H≠complex.zero) (ag : cmat.det n A≠complex.zero)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one) (top : cuwa.common_flag n b A z (b+k))
+    (y : ℕ → ℂ) : ∃ x, cuwa.link (fun _ => True) n b k A x y
+  have rigid : ∀ p q, cuwa.link (fun _ => True) n b k A p q → (∀ i<b, p i=complex.zero) →
+      (b+k<b+k+1 → p b=complex.zero) → (b+k<b+k → q b=complex.zero) → p b=complex.zero ∧ q b=complex.zero
+    intro p q h head a d
+    have e := cuwa.common_flag.central (fun _ => True) n b k len H A sig u z unit top p q h
+    have w : q b=complex.mul (complex.conj z) (complex.mul z (q b))
+      rw [←complex.mul_assoc,complex.mul_comm (complex.conj z),unit,complex.one_mul]
+    refine ⟨a (by omega),?_⟩; rw [w,←e,a (by omega),complex.mul_zero]
+  obtain ⟨v,inp,out⟩ := cuwa.fill_rows.complete n b k (b+k) (b+k+1) len (by omega) (by omega) (by omega) H A sig u hg ag rigid y y
+  refine ⟨cuwa.middle_part b k (cmat.apply n A v),v,by intro i hi; trivial,cuwa.middle_embed.lift n b k y v (by omega) inp,?_⟩
+  apply cuwa.middle_part.lift; intro i hi late; rw [out i hi (by omega)]
+  unfold cuwa.middle_embed; rw [if_neg (by omega),if_neg (by omega)]
+
++ cuwa.common_flag.domain (E : ℂ → Prop) (field : csubfield E) (n b k : ℕ) (len : n=b+(2*k+1))
+    (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (hg : cmat.det n H≠complex.zero)
+    (iso : fgl.isometry E n H A)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one) (top : cuwa.common_flag n b A z (b+k))
+    (y : ℕ → ℂ) (ry : ∀ i<b+1, E (y i)) : ∃ x, cuwa.link E n b k A x y
+  exact cuwa.link.project_input E field n b k A iso.1.1 y ry (cuwa.common_flag.total n b k len H A sig iso.2 hg iso.1.2 z unit top y)
+
++ cuwa.common_flag.mem (E : ℂ → Prop) (field : csubfield E) (n b k : ℕ) (len : n=b+(2*k+1))
+    (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (iso : fgl.isometry E n H A)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one) (top : cuwa.common_flag n b A z (b+k)) :
+    E z
+  have ry : ∀ i<b+1, E (cuwa.marked b complex.one i)
+    intro i hi; unfold cuwa.marked; by_cases h : i=b
+    · rw [if_pos h]; exact field.1.2.1
+    rw [if_neg h]; exact field.1.1
+  have m := cuwa.common_flag.marked n b k (by omega) A z top
+  obtain ⟨x,h⟩ := cuwa.link.project_input E field n b k A iso.1.1 (cuwa.marked b complex.one) ry ⟨cuwa.marked b z,m⟩
+  have rx := (cuwa.link.rational E field n b k (by omega) A iso.1.1 x _ h).1 b (by omega)
+  have w := cuwa.common_flag.central E n b k len H A sig iso.2 z unit top x _ h
+  have e : cuwa.marked b complex.one b=complex.one := by unfold cuwa.marked; trivial
+  rw [w,e,complex.mul_one] at rx; exact rx

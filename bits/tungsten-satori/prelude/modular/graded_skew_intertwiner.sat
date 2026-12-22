@@ -1,0 +1,84 @@
+-- Pulling back a form by A commutes with taking its skew part.
+-- Convert back to operators using the inverse metric.
+import modular.graded_skew
+import modular.cm_packet_conductor
+
++ cuwa.gram.transport (n : ℕ) (H A X Y : ℕ → ℕ → ℂ) (u : cmat.is_unitary n H A)
+    (eq : cmat.eq_on n (cmat.mul n X A) (cmat.mul n A Y)) :
+    cmat.eq_on n (cuwa.gram n (cmat.mul n H X) A A) (cmat.mul n H Y)
+  intro i hi j hj; unfold cuwa.gram
+  have e : cmat.mul n (cmat.adj A) (cmat.mul n H X)=cmat.mul n (cmat.mul n (cmat.adj A) H) X
+    funext l; funext r; exact (cmat.mul_assoc n (cmat.adj A) H X l r).symm
+  rw [e,cmat.mul_assoc]
+  rw [cmat.mul_congr_right n _ (cmat.mul n X A) (cmat.mul n A Y) i j (by intro l hl; exact eq l hl j hj)]
+  rw [←cmat.mul_assoc]; apply cmat.mul_congr_left; exact u i hi
+
++ cuwa.gram.adjoint (n : ℕ) (T U A : ℕ → ℕ → ℂ) (p : cmat.eq_on n (cuwa.gram n T A A) U) :
+    cmat.eq_on n (cuwa.gram n (cmat.adj T) A A) (cmat.adj U)
+  intro i hi j hj
+  have e : cmat.adj (cmat.adj A)=A := by funext x; funext y; exact cmat.adj_adj A x y
+  have a : cmat.adj (cmat.mul n (cmat.adj A) T)=cmat.mul n (cmat.adj T) A
+    funext x; funext y; rw [cmat.adj_mul,e]
+  have c : cmat.adj (cuwa.gram n T A A) i j=cmat.adj U i j
+    unfold cmat.adj; rw [p j hj i hi]
+  rw [←c]; unfold cuwa.gram; rw [cmat.adj_mul,a,cmat.mul_assoc]
+
++ cuwa.gram.subtract (n : ℕ) (T U R S A : ℕ → ℕ → ℂ)
+    (p : cmat.eq_on n (cuwa.gram n T A A) U) (q : cmat.eq_on n (cuwa.gram n R A A) S) :
+    cmat.eq_on n (cuwa.gram n (cuwa.msub T R) A A) (cuwa.msub U S)
+  intro i hi j hj
+  have e : cmat.mul n (cmat.adj A) (cuwa.msub T R)=cuwa.msub (cmat.mul n (cmat.adj A) T) (cmat.mul n (cmat.adj A) R)
+    funext l; funext r; unfold cuwa.msub; exact cuwa.mul_sub_r n (cmat.adj A) T R l r
+  have f := p i hi j hj; have g := q i hi j hj
+  unfold cuwa.gram at f g ⊢; rw [e,cuwa.mul_sub_l,f,g]; unfold cuwa.msub; trivial
+
++ cuwa.gram.intertwine (n : ℕ) (H L A T U : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n H L) cmat.id)
+    (u : cmat.is_unitary n H A) (h : cmat.eq_on n (cuwa.gram n T A A) U) :
+    cmat.eq_on n (cmat.mul n (cmat.mul n L T) A) (cmat.mul n A (cmat.mul n L U))
+  have left : cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.adj A) H) (cmat.mul n A L)) cmat.id
+    intro i hi j hj; rw [←cmat.mul_assoc]
+    rw [cmat.mul_congr_left n _ H L i j (u i hi)]; exact inv i hi j hj
+  have right := cmat.right_inverse_of_left n (cmat.mul n A L) _ left
+  have fix : cmat.eq_on n (cmat.mul n (cmat.mul n A L) (cmat.adj A)) L
+    intro i hi j hj
+    have e := cmat.mul_congr_left n _ cmat.id L i j (right i hi)
+    have z : cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.adj A) H) L) (cmat.adj A)
+      intro l hl r hr; rw [cmat.mul_assoc]
+      rw [cmat.mul_congr_right n _ _ cmat.id l r (by intro k hk; exact inv k hk r hr),cmat.mul_id_right n _ l r hr]
+    rw [cmat.mul_assoc,cmat.mul_id_left n L i j hi] at e
+    rw [←e]; apply cmat.mul_congr_right; intro l hl; exact (z l hl j hj).symm
+  intro i hi j hj
+  have e := cmat.mul_congr_right n (cmat.mul n A L) (cuwa.gram n T A A) U i j (by intro l hl; exact h l hl j hj)
+  unfold cuwa.gram at e
+  have assoc : ∀ X Y Z : ℕ → ℕ → ℂ, cmat.mul n X (cmat.mul n Y Z)=cmat.mul n (cmat.mul n X Y) Z
+    intro X Y Z; funext l; funext r; exact (cmat.mul_assoc n X Y Z l r).symm
+  simp only [assoc] at e ⊢
+  rw [←e]; apply cmat.mul_congr_left; intro l hl
+  exact cmat.mul_congr_left n L _ T i l (by intro r hr; exact (fix i hi r hr).symm)
+
++ cuwa.strict.cut (n c : ℕ) (d : ℕ → ℕ) (H X : ℕ → ℕ → ℂ)
+    (h : cuwa.opposite n c d H) (s : cuwa.strict n d X) :
+    let T := cmat.mul n H X in
+    cmat.eq_on n (cuwa.cut c d T T) (cuwa.msub T (cmat.adj T))
+  intro i hi j hj
+  unfold cuwa.cut cuwa.msub cmat.adj
+  by_cases low : d i+d j≤c
+  · have a := cuwa.strict.above n c d H X h s
+    rw [if_pos low,a i hi j hj low,a j hj i hi (by omega)]; ring
+  rw [if_neg low]
+
++ cuwa.decode.intertwine (n c : ℕ) (d : ℕ → ℕ) (H L A X Y : ℕ → ℕ → ℂ)
+    (h : cuwa.duality n c d H L) (u : cmat.is_unitary n H A)
+    (s : cuwa.strict n d X) (t : cuwa.strict n d Y)
+    (eq : cmat.eq_on n (cmat.mul n X A) (cmat.mul n A Y)) :
+    let T := cmat.mul n H X in let U := cmat.mul n H Y in
+    cmat.eq_on n (cmat.mul n (cuwa.decode n c d L T T) A) (cmat.mul n A (cuwa.decode n c d L U U))
+  have p := cuwa.gram.transport n H A X Y u eq
+  have q := cuwa.gram.adjoint n _ _ A p
+  have a := cuwa.strict.cut n c d H X h.forward s
+  have b := cuwa.strict.cut n c d H Y h.forward t
+  have f := cuwa.gram.change n _ _ A A A A a (cmat.eq_on_refl n A) (cmat.eq_on_refl n A)
+  have g := cuwa.gram.subtract n _ _ _ _ A p q
+  unfold cuwa.decode; apply cuwa.gram.intertwine n H L A _ _ h.right u
+  exact cmat.eq_on_trans n _ _ _ f (cmat.eq_on_trans n _ _ _ g (cmat.eq_on_symm n _ _ b))

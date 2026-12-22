@@ -1,0 +1,64 @@
+-- Compare the leading part of a lattice test to the whole test.
+-- Only the change of basis for the larger system must be integral.
+import modular.finite_frame_row_basis
+import modular.matrix_split_determinant
+
++ clmn.frame_index.compare_dims (d N k l : ℕ) (ok : ctp.field_ok d N) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : fher.frame (cm_field d N) k k A) (b : fher.frame (cm_field d N) l l B)
+    (u v : ℝ) (x : clmn.frame_index (cm_field d N) k A u) (y : clmn.frame_index (cm_field d N) l B v)
+    (le : ∀ w, cfin_place w → w (cmat.det l (B w))≤w (cmat.det k (A w))) :
+    u≤v
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨_,p,f⟩ := x; obtain ⟨_,q,g⟩ := y
+  obtain ⟨M,W,test⟩ := clmn.tests.exists d N ok (p+q)
+  rw [←f (p+q) (by omega) M W test,←g (p+q) (by omega) M W test]
+  unfold clmn.frame_volume
+  have mem : ∀ t H, fher.frame (cm_field d N) t t H → ∀ i<M,
+      cm_field d N (cmat.det t (H (W i))) ∧ cmat.det t (H (W i))≠complex.zero
+    intro t H h i hi; have gl := fher.frame.square _ t H h
+    obtain ⟨z,hz,eq⟩ := cmat.represented_finite_gl.determinant _ nf.1 t H gl
+    have fw := test.1.1 i hi
+    exact ⟨by rw [eq _ fw]; exact hz.mem _ fw,gl.regular _ fw⟩
+  exact clmn.volume.antitone _ _ nf M W test.1 (fun i => cmat.det l (B (W i))) (fun i => cmat.det k (A (W i))) (mem l B b) (mem k A a) (by intro i hi; exact le _ (test.1.1 i hi))
+
++ fher.upper.initial_det (E : ℂ → Prop) (p k : ℕ) (B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (up : fher.upper (p+k) B) (int : frame_ring.matrix E (p+k) (p+k) B) (w : ℂ → ℝ) (fw : cfin_place w) :
+    w (cmat.det (p+k) (B w))≤w (cmat.det p (B w))
+  set T := fun i j => B w (p+i) (p+j) with hT
+  have det : cmat.det (p+k) (B w)=complex.mul (cmat.det p (B w)) (cmat.det k T)
+    apply cmat.det_upper_split p k
+    · intro i hi j hj; rfl
+    · intro i hi j hj; exact up (p+i) (by omega) j (by omega) (by omega) w
+    intro i hi j hj; rw [hT]
+  have small : ∀ i<k, ∀ j<k, w (T i j)≤1
+    intro i hi j hj; rw [hT]; exact (int (p+i) (by omega) (p+j) (by omega)).integral w fw
+  obtain ⟨q,pw⟩ := fw
+  have bd := is_ultrametric_norm.det_le w (cpadic_place.ultrametric q w pw) k T 1 (by linarith) small
+  rw [one_pow.real] at bd
+  rw [det,cpadic_place.mul q w pw]
+  have le := mul_le_mul_of_nonneg_left.real _ _ _ bd (cpadic_place.nonneg q w pw (cmat.det p (B w)))
+  linarith
+
++ fher.upper.initial_prod (n p k : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (up : fher.upper (p+k) B) (w : ℂ → ℝ) (i j : ℕ) (hi : i<n) (hj : j<p) :
+    frame_ring.prod (p+k) A B w i j=frame_ring.prod p A B w i j
+  unfold frame_ring.prod cmat.mul; rw [←csum.truncate p (p+k) (by omega)]
+  apply csum.congr; intro t ht
+  by_cases lo : t<p
+  · rw [if_pos lo]
+  rw [if_neg lo,up t ht j (by omega) (by omega) w,complex.mul_zero]
+
++ fher.lattice_volume.initial_le (d N n m p k : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (lo : n≤m) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (b : fher.lattice_basis (cm_field d N) m (p+k) A B) (up : fher.upper (p+k) B)
+    (int : frame_ring.matrix (cm_field d N) (p+k) (p+k) B) (u v : ℝ)
+    (a : fher.lattice_volume (cm_field d N) n p A u) (idx : clmn.frame_index (cm_field d N) (p+k) B v) :
+    u≤v
+  obtain ⟨C,c,vol⟩ := a
+  have mat : frame_ring.matrix (cm_field d N) n p (frame_ring.prod p A B)
+    apply frame_ring.matrix.match_rect _ n p (frame_ring.prod (p+k) A B)
+    · intro i hi j hj; exact b.2.mat i (by omega) j (by omega)
+    intro w fw i hi j hj; exact fher.upper.initial_prod n p k A B up w i j hi hj
+  apply clmn.frame_index.compare_dims d N p (p+k) ok C B c.1 b.1 u v vol idx
+  intro w fw
+  exact le_trans.real _ _ _ (fher.upper.initial_det _ p k B up int w fw) (fher.lattice_basis.local_le _ F n p A C B c mat w fw)

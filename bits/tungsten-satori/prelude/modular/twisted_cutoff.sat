@@ -1,0 +1,50 @@
+-- Normalize the difference of two cutoffs. The denominator cannot
+-- vanish for a nontrivial unitary twist, even at unequal degrees.
+import modular.cutoff_degree
+
+-> amp.twist.gap (n m : ℕ) (z : ℂ) : ℂ :=
+  complex.sub (complex.mul (complex.of_real (n : ℝ)) z) (complex.of_real (m : ℝ))
+
++ amp.twist.gap.ne (n m : ℕ) (pn : 0<n) (z : ℂ) (unit : complex.abs z=1) (ne : z≠complex.one) :
+    amp.twist.gap n m z≠complex.zero
+  intro bad; unfold amp.twist.gap at bad
+  have val : complex.mul (complex.of_real (n : ℝ)) z=complex.of_real (m : ℝ)
+    have h : ∀ x y, complex.sub x y=complex.zero → x=y
+      intro x y e
+      have t : x=complex.add (complex.sub x y) y := by ring
+      rw [t,e,complex.zero_add]
+    exact h _ _ bad
+  have a : ∀ k : ℕ, complex.abs (complex.of_real (k : ℝ))=(k : ℝ)
+    intro k
+    have sq : complex.abs (complex.of_real (k : ℝ))*complex.abs (complex.of_real (k : ℝ))=(k : ℝ)*(k : ℝ)
+      rw [complex.abs_sq]; unfold complex.norm_sq complex.of_real; simp
+    have p := (cast_le.real 0 k).mpr (by omega); rw [cast_zero.real] at p
+    exact eq_of_sq_eq_nonneg _ _ (complex.abs_nonneg (complex.of_real (k : ℝ))) p sq
+  have b := complex.abs_mul (complex.of_real (n : ℝ)) z
+  rw [val,unit,a m,a n,mul_one.real] at b
+  have nz : complex.of_real (n : ℝ)≠complex.zero
+    intro e; have t := a n; rw [e,complex.abs_zero] at t
+    have p := (cast_lt.real 0 n).mpr pn; simp at p; linarith
+  apply ne; rw [b] at val
+  rw [←complex.one_mul z,←complex.inv_mul_cancel _ nz,complex.mul_assoc,val]
+
+-> amp.twist.cut (inv : α → α) (pull : α → β → β) (n m : ℕ) (f : ℕ → α) (C : β → ℂ) (z : ℂ) (y : β) : ℂ :=
+  complex.mul (complex.inv (amp.twist.gap n m z))
+    (complex.sub (complex.mul (complex.mul (complex.of_real (n : ℝ)) z) (C y)) (amp.translated_sum inv pull n f C y))
++ amp.twist.cut.sum (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (u : α) (hu : D u) (n : ℕ) (f : ℕ → α) (T : transversal (cspa.double L mul u) (amp.coset D L mul) n f)
+    (m : ℕ) (h : ℕ → α) (S : transversal (cspa.double L mul (inv u)) (amp.coset D L mul) m h)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (C : β → ℂ)
+    (cut : ∀ y, (∀ a b, D a → D b → pull a y=pull b y → a=b) → cfam_sum L (fun x => C (pull x y)) complex.one)
+    (pn : 0<n) (z : ℂ) (unit : complex.abs z=1) (ne : z≠complex.one)
+    (y : β) (free : ∀ a b, D a → D b → pull a y=pull b y → a=b) :
+    cfam_sum L (fun a => amp.twist.cut inv pull n m f C z (pull a y)) complex.one
+  have t := amp.translated_sum.degree D one mul inv g L l u hu n f T m h S pull act C cut y free
+  have r := cfam_sum.const_mul L _ _ (complex.mul (complex.of_real (n : ℝ)) z) (cut y free)
+  rw [complex.mul_one] at r
+  have d := cfam_sum.sub L _ _ _ _ r t
+  have b := cfam_sum.const_mul L _ _ (complex.inv (amp.twist.gap n m z)) d
+  have c := complex.inv_mul_cancel _ (amp.twist.gap.ne n m pn z unit ne)
+  unfold amp.twist.gap at c b; rw [c] at b; unfold amp.twist.cut amp.twist.gap; exact b

@@ -1,0 +1,49 @@
+-- Combine the finite product inequality with either a general
+-- Gram bound or the explicit weights of a coordinate minor.
+import modular.graded_link_adelic
+import modular.graded_link_gap
+
++ clmn.square_bound (q u v w a b : ℝ) (pos : 0≤q) (lower : q≤(u*v)*w) (upper : w*w≤a*b) :
+    q*q≤(u*u*a)*(v*v*b)
+  have h := mul_self_le_mul_self.real _ _ pos lower
+  have nn : 0≤(u*v)*(u*v) := by nlinarith
+  have t := mul_le_mul_of_nonneg_left.real _ _ _ upper nn
+  linarith
+
+-> clmn.height_bound (E : ℂ → Prop) (g k f : ℕ) (M : ℕ) (W : ℕ → ℂ → ℝ) (x y : ℕ → ℂ)
+    (a b : ℝ) : Prop :=
+  let q := ((g:ℝ)^k)^(2*f) in let u := clmn.volume E M W x in let v := clmn.volume E M W y in
+  q*q≤(u*u*a)*(v*v*b)
+
++ clmn.factor_bound.height (N0 d s : ℕ) (z : ℂ) (g k : ℕ) (M : ℕ) (W : ℕ → ℂ → ℝ) (x y : ℕ → ℂ)
+    (h : clmn.factor_bound N0 d s z g k M W x y) (a b : ℝ)
+    (bd : let N := cm_N1 N0 s in let w := ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) z in w*w≤a*b) :
+    clmn.height_bound (cm_field d (cm_N1 N0 s)) g k (euler_totient (cm_N1 N0 s)) M W x y a b
+  have nn := pow_nonneg.real _ (2*euler_totient (cm_N1 N0 s)) (pow_nonneg.real _ k (cast_nonneg.real g))
+  unfold clmn.factor_bound at h
+  exact clmn.square_bound _ _ _ _ a b nn h bd
+
+-> cuwa.arch_weight (b k f N : ℕ) (s : ℕ → ℕ) : ℝ :=
+  ((2:ℝ)^k)^(2*f)*(cuwa.coordinate_weight b k s N:ℝ)^(2*f)
+
++ cuwa.arch_weight.bound (b k f N : ℕ) (s : ℕ → ℕ) (pos : 1≤N) :
+    0≤cuwa.arch_weight b k f N s ∧ cuwa.arch_weight b k f N s≤((2:ℝ)^k*(N:ℝ))^(2*f)
+  have nn := cast_nonneg.real (cuwa.coordinate_weight b k s N)
+  have p := pow_nonneg.real _ (2*f) (pow_nonneg.real 2 k (by linarith))
+  unfold cuwa.arch_weight; rw [mul_pow.real]
+  exact ⟨mul_nonneg.real _ _ p (pow_nonneg.real _ (2*f) nn),mul_le_mul_of_nonneg_left.real _ _ _ (pow_le_pow_left.real _ _ (2*f) nn (cuwa.coordinate_weight.le b k s N pos)) p⟩
+
++ clmn.height_bound.le (E : ℂ → Prop) (g k f : ℕ) (M : ℕ) (W : ℕ → ℂ → ℝ) (x y : ℕ → ℂ)
+    (a b c : ℝ) (h : clmn.height_bound E g k f M W x y a b) (ha : 0≤a ∧ a≤c) (hb : 0≤b ∧ b≤c) :
+    ((g:ℝ)^k)^(2*f)≤(clmn.volume E M W x*clmn.volume E M W y)*c
+  have pos : 0≤c := by linarith [ha.1,ha.2]
+  have u := clmn.volume.pos E M W x
+  have v := clmn.volume.pos E M W y
+  have l := mul_nonneg.real (clmn.volume E M W x) (clmn.volume E M W x) (by linarith) (by linarith)
+  have r := mul_nonneg.real (clmn.volume E M W y) (clmn.volume E M W y) (by linarith) (by linarith)
+  have lo := mul_le_mul_of_nonneg_left.real _ _ _ ha.2 l
+  have hi := mul_le_mul_of_nonneg_left.real _ _ _ hb.2 r
+  have z := mul_le_mul.real _ _ _ _ lo hi (mul_nonneg.real _ _ r hb.1) (mul_nonneg.real _ _ l pos)
+  apply le_of_mul_self_le_mul_self.real
+  · exact mul_nonneg.real _ _ (mul_nonneg.real (clmn.volume E M W x) (clmn.volume E M W y) (by linarith) (by linarith)) pos
+  unfold clmn.height_bound at h; linarith

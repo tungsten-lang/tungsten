@@ -1,0 +1,6 @@
+import modular.graded_link_columns
+
+#axioms cuwa.columns.gram
+#axioms cuwa.columns.identity
+#axioms cuwa.columns.paired
+#axioms cuwa.columns.det

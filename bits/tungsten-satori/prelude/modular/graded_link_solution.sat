@@ -1,0 +1,60 @@
+-- Solving for the free flag coordinates amounts to one row-span
+-- test. A failed test gives a functional on the ambient space.
+import modular.graded_link_projection
+import modular.flag_separator
+
+-> cuwa.middle_gap (n b k : ℕ) (A : ℕ → ℕ → ℂ) (x y : ℕ → ℂ) : ℕ → ℂ :=
+  cuwa.flag_mask b (b+k) (fun i => complex.sub (cuwa.middle_embed b k x i) (cmat.apply n A (cuwa.middle_embed b k y) i))
+
++ cuwa.link.of_span (n b k : ℕ) (A : ℕ → ℕ → ℂ) (x y : ℕ → ℂ) (room : b+k<n)
+    (span : cmat.row_span n n (cuwa.flag_rows b (b+k) A) (cuwa.middle_gap n b k A x y)) :
+    cuwa.link (fun _ => True) n b k A x y
+  obtain ⟨a,sol⟩ := span
+  set v := fun l => complex.add (if b≤l ∧ l<b+k then a l else complex.zero) (cuwa.middle_embed b k y l) with hv
+  refine ⟨v,by intro i hi; trivial,?_,?_⟩
+  · apply cuwa.middle_embed.lift n b k y v room
+    intro i hi miss; rw [hv,if_neg miss,complex.zero_add]
+  apply cuwa.middle_embed.lift n b k x (cmat.apply n A v) room
+  intro i hi miss
+  have eq : cmat.apply n A v i=complex.add (csum n (fun l => complex.mul (a l) (cuwa.flag_rows b (b+k) A l i))) (cmat.apply n A (cuwa.middle_embed b k y) i)
+    unfold cmat.apply; rw [←csum.add]; apply csum.congr; intro l hl
+    rw [hv]; unfold cuwa.flag_rows
+    by_cases early : b≤l ∧ l<b+k
+    · simp only [if_pos early,if_neg miss]; ring
+    simp only [if_neg early]; ring
+  have z := sol i hi; unfold cuwa.middle_gap cuwa.flag_mask at z
+  rw [if_neg miss] at z; rw [eq,←z]; ring
+
+-> cuwa.reading (n : ℕ) (m v : ℕ → ℂ) : ℂ :=
+  csum n (fun i => complex.mul (v i) (m i))
+
++ cuwa.reading.apply (n : ℕ) (A : ℕ → ℕ → ℂ) (m v : ℕ → ℂ) :
+    cuwa.reading n m (cmat.apply n A v)=cuwa.reading n (cuwa.covector n m A) v
+  unfold cuwa.reading cmat.apply cuwa.covector
+  simp only [←csum.scale_right,←csum.scale_left]
+  rw [csum.swap]; apply csum.congr; intro i hi; apply csum.congr; intro j hj; ring
+
++ cuwa.middle_gap.read (n b k : ℕ) (A : ℕ → ℕ → ℂ) (x y z : ℕ → ℂ) :
+    let m := cuwa.flag_mask b (b+k) z in
+    cuwa.reading n z (cuwa.middle_gap n b k A x y)=
+      complex.sub (cuwa.reading n m (cuwa.middle_embed b k x)) (cuwa.reading n (cuwa.covector n m A) (cuwa.middle_embed b k y))
+  rw [←cuwa.reading.apply]; unfold cuwa.reading; rw [←csum.sub]
+  apply csum.congr; intro i hi
+  unfold cuwa.middle_gap cuwa.flag_mask
+  by_cases h : b≤i ∧ i<b+k
+  · simp only [if_pos h]; ring
+  simp only [if_neg h]; ring
+
++ cuwa.link.separate (E : ℂ → Prop) (field : csubfield E) (n b k : ℕ) (room : b+k<n)
+    (A : ℕ → ℕ → ℂ) (a : ∀ i<n, ∀ j<n, E (A i j)) (x y : ℕ → ℂ)
+    (rx : ∀ i<b+1, E (x i)) (ry : ∀ i<b+1, E (y i))
+    (no : ¬cuwa.link E n b k A x y) :
+    ∃ m, (∀ i, b≤i → i<b+k → m i=complex.zero ∧ cuwa.covector n m A i=complex.zero) ∧
+      complex.sub (cuwa.reading n m (cuwa.middle_embed b k x)) (cuwa.reading n (cuwa.covector n m A) (cuwa.middle_embed b k y))=complex.one
+  have out : ¬cmat.row_span n n (cuwa.flag_rows b (b+k) A) (cuwa.middle_gap n b k A x y)
+    intro span
+    exact no (cuwa.link.descend E field n b k A x y room a rx ry (cuwa.link.of_span n b k A x y room span))
+  have h := cmat.normalized_kernel_reading_spec n n (cuwa.flag_rows b (b+k) A) (cuwa.middle_gap n b k A x y) out
+  set z := cmat.normalized_kernel_reading n n (cuwa.flag_rows b (b+k) A) (cuwa.middle_gap n b k A x y) with hz
+  refine ⟨cuwa.flag_mask b (b+k) z,cuwa.flag_mask.vanish n b (b+k) A z h.1 room,?_⟩
+  rw [←cuwa.middle_gap.read n b k A x y z]; exact h.2

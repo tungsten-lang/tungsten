@@ -1,0 +1,5 @@
+import modular.finite_link_witness
+
+#axioms l2.energy.mean_tail
+#axioms l2.energy.on_support
+#axioms l2.energy.witness

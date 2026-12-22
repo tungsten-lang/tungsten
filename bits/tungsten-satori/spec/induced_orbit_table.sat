@@ -1,0 +1,7 @@
+import modular.induced_orbit_table
+
+#axioms galg.support_size.pos
+#axioms galg.supported_action.cross
+#axioms galg.supported_action.correlation
+#axioms galg.supported_action.induce
+#axioms galg.supported_action.energy

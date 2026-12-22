@@ -1,0 +1,6 @@
+import modular.graded_rational_subgroup
+
+#axioms cuwa.rational_group.isometry
+#axioms cuwa.rational_group.product
+#axioms cuwa.rational_group.inverse
+#axioms fgl.graded_radical.sub

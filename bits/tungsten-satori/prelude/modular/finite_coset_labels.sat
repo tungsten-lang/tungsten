@@ -1,0 +1,39 @@
+-- Refine a finite cover by left cosets to one by cosets of
+-- the kernel of a finite reduction. No normality in D is needed.
+import modular.relative_positions
+import modular.group_conjugation
+import number_theory.nf_lattice_count
+
+-> cspa.finite_mod (P : β → Prop) (K : α → Prop) (mul : α → α → α) (inv : α → α) (T : β → α) : Prop :=
+  ∃ M : ℕ, ∃ tag : β → ℕ, (∀ x, P x → tag x<M) ∧
+    ∀ x y, P x → P y → tag x=tag y → K (mul (inv (T x)) (T y))
+
++ cspa.relative.compose (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (x y z : α) (hx : D x) (hy : D y) (hz : D z) :
+    mul (inv (mul (inv z) x)) (mul (inv z) y)=mul (inv x) y
+  rw [cspa.inv_mul_rev D one mul inv g _ x (g.inv_in z hz) hx,cspa.inv_inv D one mul inv g z hz,g.assoc _ _ _ (g.inv_in x hx) hz (g.mul_in _ _ (g.inv_in z hz) hy),←g.assoc _ _ _ hz (g.inv_in z hz) hy,g.mul_inv z hz,g.one_mul y hy]
+
++ amp.reduction.refine (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (K : α → Prop) (k : cspa.sub D K one mul inv)
+    (red : α → ℕ) (h : amp.reduction N e r K one mul red)
+    (P : β → Prop) (T : β → α) (into : ∀ x, P x → D (T x))
+    (fin : cspa.finite_mod P K mul inv T) :
+    cspa.finite_mod P (fun z => K z ∧ red z=e) mul inv T
+  obtain ⟨M,tag,bd,same⟩ := fin
+  set B := fun i => choice (fun x => P x ∧ tag x=i) with hB
+  have hit : ∀ x, P x → P (B (tag x)) ∧ tag (B (tag x))=tag x
+    intro x hx; rw [hB]; exact choice.spec (fun y => P y ∧ tag y=tag x) ⟨x,hx,rfl⟩
+  set Z := fun x => mul (inv (T (B (tag x)))) (T x) with hZ
+  have ok : ∀ x, P x → K (Z x)
+    intro x hx; rw [hZ]; exact same _ x (hit x hx).1 hx (hit x hx).2
+  refine ⟨(M+N)*(M+N),fun x => tag x*(M+N)+red (Z x),?_,?_⟩
+  · intro x hx; have a := bd x hx; have b := h.bound _ (ok x hx)
+    exact nflc.pair_lt (M+N) _ _ (by omega) (by omega)
+  intro x y hx hy u
+  have a := h.bound _ (ok x hx); have b := h.bound _ (ok y hy)
+  obtain ⟨t,s⟩ := nflc.pair_inj (M+N) (tag x) (red (Z x)) (tag y) (red (Z y)) (by omega) (by omega) u
+  refine ⟨same x y hx hy t,?_⟩
+  have eq : mul (inv (Z x)) (Z y)=mul (inv (T x)) (T y)
+    rw [hZ,←t]; exact cspa.relative.compose D one mul inv g _ _ _ (into x hx) (into y hy) (into _ (hit x hx).1)
+  rw [←eq,h.product _ _ (k.inv_in _ (ok x hx)) (ok y hy),amp.reduction.inverse _ _ _ _ G D K one mul inv g k red h _ (ok x hx),s,G.inv_mul _ b]

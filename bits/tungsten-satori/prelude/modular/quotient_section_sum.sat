@@ -1,0 +1,61 @@
+-- Sum over an arbitrary set of representatives for D/L. Neither
+-- the index set nor D/L has to be finite.
+import modular.double_coset_eigenvalue
+import analysis.family_redistribution
+
+prop_structure amp.section (D L : α → Prop) (mul : α → α → α) (P : γ → Prop) (f : γ → α) :=
+  inside : ∀ w, P w → D (f w)
+  separate : ∀ w v, P w → P v → amp.coset D L mul (f w) (f v) → w=v
+  cover : ∀ x, D x → ∃ w, P w ∧ amp.coset D L mul x (f w)
+
+-> amp.image (P : γ → Prop) (f : γ → α) (x : α) : Prop :=
+  ∃ w, P w ∧ f w=x
+
++ amp.section.sum (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (P : γ → Prop) (f : γ → α) (sec : amp.section D L mul P f)
+    (K : α → ℂ) (s : ℂ) (sum : cfam_sum P (fun w => K (f w)) s) :
+    cfam_sum D (fun x => if amp.image P f x then K x else complex.zero) s
+  set F := fun x => if amp.image P f x then K x else complex.zero with hF
+  have u : ∀ w, P w → amp.image P f (f w)
+    intro w hw; exact ⟨w,hw,rfl⟩
+  have inj : ∀ w v, P w → P v → f w=f v → w=v
+    intro w v hw hv eq
+    exact sec.separate w v hw hv ⟨sec.inside w hw,one,l.one_in,by rw [g.mul_one _ (sec.inside w hw),eq]⟩
+  have r := cfam_sum.reindex_rev P (amp.image P f) f u inj (by intro x hx; exact hx) K s sum
+  have t : cfam_sum (amp.image P f) F s
+    apply cfam_sum.congr (amp.image P f) (amp.image P f) K F s _ _ r
+    · intro x; constructor <;> intro hx <;> exact hx
+    intro x hx; rw [hF,if_pos hx]
+  obtain ⟨B,b⟩ := cfam_sum.exists_abs _ _ _ t
+  have inD : ∀ x, amp.image P f x → D x
+    intro x hx; obtain ⟨w,hw,e⟩ := hx; rw [←e]; exact sec.inside w hw
+  exact (cfam_sum.extend_by_zero D _ F B s inD (by intro x hx miss; rw [hF,if_neg miss]) b t).2
+
++ amp.section.row (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (P : γ → Prop) (f : γ → α) (sec : amp.section D L mul P f)
+    (K : α → ℂ) (fixed : ∀ x a, D x → L a → K (mul x a)=K x)
+    (x : α) (dx : D x) :
+    cfam_sum L (fun a => if amp.image P f (mul x a) then K (mul x a) else complex.zero) (K x)
+  obtain ⟨w,hw,d,a,ha,e⟩ := sec.cover x dx
+  have hit : amp.image P f (mul x a) := ⟨w,hw,e.symm⟩
+  have miss : ∀ b, L b → b≠a → ¬amp.image P f (mul x b)
+    intro b hb ne z; obtain ⟨v,hv,t⟩ := z
+    have p : amp.coset D L mul x (f v) := ⟨dx,b,hb,t.symm⟩
+    have q : amp.coset D L mul x (f w) := ⟨dx,a,ha,e⟩
+    have eq := sec.separate v w hv hw (amp.coset.common D one mul inv g L l x _ _ p q)
+    exact ne (cspa.cancel_left D one mul inv g x b a dx (l.le b hb) (l.le a ha) (by rw [←t,eq,e]))
+  have h := cfam_sum.of_single_support L (fun a => if amp.image P f (mul x a) then K (mul x a) else complex.zero) a ha (by intro b hb ne; rw [if_neg (miss b hb ne)])
+  rw [if_pos hit,fixed x a dx ha] at h; exact h
+
++ amp.quotient_twist.section_zero (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (K : β → ℂ) (data : amp.quotient_twist D L one mul inv pull K)
+    (P : γ → Prop) (f : γ → α) (sec : amp.section D L mul P f)
+    (t : β) (s : ℂ) (sum : cfam_sum P (fun w => K (pull (f w) t)) s) :
+    s=complex.zero
+  have p := amp.section.sum D one mul inv g L data.1 P f sec (fun x => K (pull x t)) s sum
+  have q : ∀ x a, D x → L a → K (pull (mul x a) t)=K (pull x t)
+    intro x a dx ha; rw [act _ _ dx (data.1.le _ ha),data.2.1 _ ha]
+  exact amp.quotient_twist.sum_zero D one mul inv g L pull act K data t _ s p (amp.section.row D one mul inv g L data.1 P f sec (fun x => K (pull x t)) q)

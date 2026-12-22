@@ -1,0 +1,69 @@
+-- Simultaneous finite tests. Each conclusion may require a different
+-- list of tests, possibly empty. Concatenation gives one list for all
+-- the conclusions in any finite range.
+import choice
+import arith
+
+-> finite_tests (A : α → Prop) (G : ℕ → (ℕ → β) → Prop)
+    (R : α → ℕ → (ℕ → β) → Prop) (F : ℕ → (ℕ → β) → Prop) : Prop :=
+  ∃ k X, (∀ j<k, A (X j)) ∧ ∀ n f, G n f → (∀ j<k, R (X j) n f) → F n f
+
++ finite_tests.trivial (A : α → Prop) (G : ℕ → (ℕ → β) → Prop)
+    (R : α → ℕ → (ℕ → β) → Prop) (F : ℕ → (ℕ → β) → Prop)
+    (h : ∀ n f, G n f → F n f) : finite_tests A G R F
+  refine ⟨0,fun _ => choice (fun x : α => True),by intro j hj; omega,?_⟩
+  intro n f good local; exact h n f good
+
++ finite_tests.both (A : α → Prop) (G : ℕ → (ℕ → β) → Prop)
+    (R : α → ℕ → (ℕ → β) → Prop) (F H L : ℕ → (ℕ → β) → Prop)
+    (a : finite_tests A G R F) (b : finite_tests A G R H)
+    (use : ∀ n f, F n f → H n f → L n f) : finite_tests A G R L
+  obtain ⟨k,X,hx,u⟩ := a
+  obtain ⟨l,Y,hy,v⟩ := b
+  refine ⟨k+l,fun i => if i<k then X i else Y (i-k),?_,?_⟩
+  · intro i hi; by_cases e : i<k
+    · rw [if_pos e]; exact hx i e
+    rw [if_neg e]; exact hy _ (by omega)
+  intro n f good local; apply use n f
+  · apply u n f good; intro i hi
+    have h := local i (by omega); rw [if_pos hi] at h; exact h
+  apply v n f good; intro i hi
+  have h := local (k+i) (by omega)
+  have e : k+i-k=i := by omega
+  rw [if_neg (by omega),e] at h; exact h
+
++ finite_tests.all (A : α → Prop) (G : ℕ → (ℕ → β) → Prop)
+    (R : α → ℕ → (ℕ → β) → Prop) (D : ℕ → Prop) (F : ℕ → ℕ → (ℕ → β) → Prop)
+    (m : ℕ) (h : ∀ i<m, D i → finite_tests A G R (F i)) :
+    finite_tests A G R (fun n f => ∀ i<m, D i → F i n f)
+  induction m with h j ih h
+  · apply finite_tests.trivial; intro n f ok i hi; omega
+  rw [succ_eq_add_one.nat] at h ⊢
+  have a := ih (by intro i hi; exact h i (by omega))
+  by_cases hit : D j
+  · apply finite_tests.both A G R _ _ _ a (h j (by omega) hit)
+    intro n f prev last i hi valid
+    by_cases e : i=j
+    · rw [e]; exact last
+    exact prev i (by omega) valid
+  obtain ⟨k,X,mem,test⟩ := a
+  refine ⟨k,X,mem,?_⟩
+  intro n f ok each i hi valid
+  have lt : i<j := by by_contra big; have e : i=j := by omega; rw [e] at valid; exact hit valid
+  exact test n f ok each i lt valid
+
++ finite_tests.realize (A : α → Prop) (G : ℕ → (ℕ → β) → Prop)
+    (R : α → ℕ → (ℕ → β) → Prop) (F : ℕ → (ℕ → β) → Prop)
+    (solve : ∀ k X, (∀ j<k, A (X j)) → ∃ n f, G n f ∧ ∀ j<k, R (X j) n f)
+    (h : finite_tests A G R F) : ∃ n f, G n f ∧ F n f
+  obtain ⟨k,X,mem,test⟩ := h
+  obtain ⟨n,f,g,pass⟩ := solve k X mem
+  exact ⟨n,f,g,test n f g pass⟩
+
++ finite_tests.range (A : α → Prop) (G : ℕ → (ℕ → β) → Prop)
+    (R : α → ℕ → (ℕ → β) → Prop) (F : ℕ → ℕ → (ℕ → β) → Prop)
+    (m : ℕ) (h : ∀ i<m, finite_tests A G R (F i)) :
+    finite_tests A G R (fun n f => ∀ i<m, F i n f)
+  obtain ⟨k,X,mem,test⟩ := finite_tests.all A G R (fun _ => True) F m (by intro i hi ok; exact h i hi)
+  refine ⟨k,X,mem,?_⟩
+  intro n f g pass i hi; exact test n f g pass i hi (by trivial)

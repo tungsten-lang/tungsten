@@ -1,0 +1,6 @@
+import modular.graded_link_whole
+
+#axioms cuwa.link.project_input
+#axioms cuwa.common_flag.total
+#axioms cuwa.common_flag.domain
+#axioms cuwa.common_flag.mem

@@ -1,0 +1,3 @@
+import modular.paired_cutoff_difference
+
+#axioms amp.quotient_twist.paired

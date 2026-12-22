@@ -1,0 +1,4 @@
+import modular.double_orbit_cutoff
+
+#axioms amp.weight.sum
+#axioms amp.replacement.sum

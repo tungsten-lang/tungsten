@@ -1,0 +1,45 @@
+-- The nullspace of the mixed pairing consists precisely of
+-- the inputs on which the two isometries agree.
+import modular.graded_link_columns
+import modular.matrix_coordinate_kernel
+import modular.matrix_rank_factor
+
++ cmat.apply.undo (n : ℕ) (A B : ℕ → ℕ → ℂ) (ab : cmat.eq_on n (cmat.mul n A B) cmat.id)
+    (x : ℕ → ℂ) (i : ℕ) (hi : i<n) :
+    cmat.apply n A (cmat.apply n B x) i=x i
+  rw [←cmat.apply_mul_rect,←cmat.apply_id_m50 n x i hi]
+  unfold cmat.apply; apply csum.congr; intro j hj; rw [ab i hi j hj]
+
++ cmat.apply.injective (n : ℕ) (A : ℕ → ℕ → ℂ) (nz : cmat.det n A≠complex.zero)
+    (x y : ℕ → ℂ) (eq : ∀ i<n, cmat.apply n A x i=cmat.apply n A y i) :
+    ∀ i<n, x i=y i
+  intro i hi
+  have left : cmat.eq_on n (cmat.mul n (cmat.inv n A) A) cmat.id := cmat.inv_mul_eq_id n A nz
+  rw [←cmat.apply.undo n (cmat.inv n A) A left x i hi,←cmat.apply.undo n (cmat.inv n A) A left y i hi]
+  exact cmat.apply.agree n _ _ _ eq i
+
++ cuwa.mixed.evaluate (n : ℕ) (G U V : ℕ → ℕ → ℂ) (u : cmat.is_unitary n G U)
+    (y : ℕ → ℂ) (i : ℕ) (hi : i<n) :
+    let W := cmat.frame_dual n G U in
+    cmat.apply n (cuwa.mixed n G U V) y i=
+      complex.sub (cmat.apply n W (cmat.apply n V y) i) (cmat.apply n W (cmat.apply n U y) i)
+  rw [←cmat.apply_mul_rect,←cmat.apply_mul_rect]
+  unfold cuwa.mixed cmat.apply cmat.cross_gram cmat.frame_dual
+  rw [←csum.sub]; apply csum.congr; intro j hj; rw [u i hi j hj]; ring
+
++ cuwa.mixed.kernel (n : ℕ) (G U V : ℕ → ℕ → ℂ) (u : cmat.is_unitary n G U)
+    (reg : cmat.det n G≠complex.zero) (y : ℕ → ℂ) :
+    (∀ i<n, cmat.apply n (cuwa.mixed n G U V) y i=complex.zero) ↔
+      (∀ i<n, cmat.apply n U y i=cmat.apply n V y i)
+  have nz : cmat.det n (cmat.frame_dual n G U)≠complex.zero
+    have eq := cmat.det_congr n (cmat.mul n (cmat.frame_dual n G U) U) G u
+    intro bad; rw [cmat.det_mul,bad,complex.zero_mul] at eq; exact reg eq.symm
+  constructor
+  · intro sol; apply cmat.apply.injective n _ nz
+    intro i hi
+    have z := sol i hi; rw [cuwa.mixed.evaluate n G U V u y i hi] at z
+    have sub : ∀ a b, complex.sub a b=complex.zero → b=a
+      intro a b eq; have h : a=complex.add (complex.sub a b) b := by ring
+      rw [h,eq,complex.zero_add]
+    exact sub _ _ z
+  intro sol i hi; rw [cuwa.mixed.evaluate n G U V u y i hi,cmat.apply.agree n (cmat.frame_dual n G U) _ _ sol i,complex.sub_self]

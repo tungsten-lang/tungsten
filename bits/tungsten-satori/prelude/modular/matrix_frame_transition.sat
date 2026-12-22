@@ -1,0 +1,47 @@
+-- Change of coordinates on the same subspace, using only its
+-- field-valued points. The argument also determines its dimension.
+import modular.graded_link_common_gram
+import algebra.subspace_preimage
+
++ cmat.coordinate_frame.change (E : ℂ → Prop) (b k l : ℕ) (B C : ℕ → ℕ → ℂ)
+    (h : cmat.coordinate_frame E b k B) (e : ∀ i<b, ∀ j<l, E (C i j))
+    (sub : ∀ j<l, cmat.col_span b k B (cmat.col C j)) :
+    ∃ P, (∀ i<k, ∀ j<l, E (P i j)) ∧ ∀ i<b, ∀ j<l, C i j=cmat.mul k B P i j
+  obtain ⟨_,s,hs,read⟩ := h
+  refine ⟨fun i => C (s i),?_,?_⟩
+  · intro i hi j hj; exact e _ (hs i hi) j hj
+  intro i hi j hj
+  obtain ⟨z,u⟩ := sub j hj
+  unfold cmat.col at u; rw [u i hi]
+  unfold cmat.apply cmat.mul; apply csum.congr
+  intro v hv; rw [u _ (hs v hv),read z v hv]
+
++ cmat.coordinate_frame.independent (E : ℂ → Prop) (b k l : ℕ) (B C P : ℕ → ℕ → ℂ)
+    (h : cmat.coordinate_frame E b l C) (eq : ∀ i<b, ∀ j<l, C i j=cmat.mul k B P i j)
+    (z : ℕ → ℂ) (zero : ∀ i<k, cmat.apply l P z i=complex.zero) : ∀ i<l, z i=complex.zero
+  obtain ⟨_,s,hs,read⟩ := h
+  intro i hi; rw [←read z i hi]
+  have e : cmat.apply l C z (s i)=cmat.apply l (cmat.mul k B P) z (s i)
+    unfold cmat.apply; apply csum.congr; intro j hj; rw [eq _ (hs i hi) j hj]
+  rw [e,cmat.apply_mul_rect]; apply cmat.apply_zero_on; exact zero
+
++ cuwa.common_basis.change (E : ℂ → Prop) (b k l : ℕ) (L K : (ℕ → ℂ) → (ℕ → ℂ) → Prop)
+    (B C : ℕ → ℕ → ℂ) (a : cuwa.common_basis E b k L K B) (d : cuwa.common_basis E b l L K C) :
+    l≤k ∧ ∃ P, (∀ i<k, ∀ j<l, E (P i j)) ∧ ∀ i<b, ∀ j<l, C i j=cmat.mul k B P i j
+  have sub : ∀ j<l, cmat.col_span b k B (cmat.col C j)
+    intro j hj
+    have hit : cuwa.common_head b L K (cmat.col C j)
+      apply (d.2 _).mpr; refine ⟨by intro i hi; exact d.1.1 i hi j hj,cmat.col cmat.id j,?_⟩
+      intro i hi; rw [cmat.apply_id_col l C j i hj]
+    exact ((a.2 _).mp hit).2
+  obtain ⟨P,mem,eq⟩ := cmat.coordinate_frame.change E b k l B C a.1 d.1.1 sub
+  exact ⟨cmat.dimension_of_injective_apply k l P (cmat.coordinate_frame.independent E b k l B C P d.1 eq),P,mem,eq⟩
+
++ cuwa.common_basis.transition (E : ℂ → Prop) (b k : ℕ) (L K : (ℕ → ℂ) → (ℕ → ℂ) → Prop)
+    (B C : ℕ → ℕ → ℂ) (a : cuwa.common_basis E b k L K B) (d : cuwa.common_basis E b k L K C) :
+    ∃ P, cmat.gl_over E k P ∧ ∀ i<b, ∀ j<k, C i j=cmat.mul k B P i j
+  obtain ⟨_,P,mem,eq⟩ := cuwa.common_basis.change E b k k L K B C a d
+  refine ⟨P,⟨mem,?_⟩,eq⟩
+  intro bad; obtain ⟨z,nonzero,zero⟩ := cmat.exists_nonzero_ker_of_det_zero k P bad
+  obtain ⟨i,hi,nz⟩ := nonzero
+  exact nz (cmat.coordinate_frame.independent E b k k B C P d.1 eq z zero i hi)

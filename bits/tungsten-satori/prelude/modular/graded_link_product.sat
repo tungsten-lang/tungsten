@@ -1,0 +1,55 @@
+-- Multiply a two-sided determinant bound over the CM type.
+import modular.graded_link_embedding
+import number_theory.nf_lattice_count
+
++ ccm_norm.paired_bound (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ) (d a b : ℂ)
+    (t : ℝ) (nn : 0≤t) (h : ∀ i<r, J i → complex.norm_sq (φ i d)≤(t*complex.abs (φ i a))*(t*complex.abs (φ i b))) :
+    ccm_norm r J φ d*ccm_norm r J φ d≤
+      (t^(2*ccm_count r J)*ccm_norm r J φ a)*(t^(2*ccm_count r J)*ccm_norm r J φ b)
+  induction r with i ih
+  · simp only [nflc.norm_zero,nflc.count_zero]; simp
+  · rw [succ_eq_add_one.nat] at h ⊢
+    have prev := ih (by intro j hj jJ; exact h j (by omega) jJ)
+    simp only [nflc.norm_succ,nflc.count_succ]
+    by_cases u : J i
+    · have val := h i (by omega) u
+      have sq := mul_self_le_mul_self.real _ _ (complex.norm_sq_nonneg (φ i d)) val
+      rw [←complex.abs_sq] at sq
+      have positive : ∀ w : ℝ, 0≤w*w := by intro w; nlinarith
+      have bd := mul_le_mul.real _ _ _ _ prev sq (positive (complex.abs (φ i d)*complex.abs (φ i d))) (le_trans.real _ _ _ (positive (ccm_norm i J φ d)) prev)
+      have e : 2*(ccm_count i J+1)=2*ccm_count i J+1+1 := by omega
+      simp only [if_pos u,e,pow_succ.real]
+      linarith [bd]
+    simp only [if_neg u]; simp; exact prev
+
++ cuwa.difference_gram.norm_bound (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (cm : ccm_type E r J φ) (n k : ℕ) (G X A Y B : ℕ → ℕ → ℂ)
+    (psd : ∀ i<r, J i → cmat.is_psd n (cmat.map (φ i) G))
+    (l : cuwa.paired_columns E n k G X A) (s : cuwa.paired_columns E n k G Y B) :
+    let d := ccm_norm r J φ (cmat.det k (cuwa.difference_gram n G X A Y B)) in
+    let factor := ((2:ℝ)^k)^(2*ccm_count r J) in
+    d*d≤(factor*ccm_norm r J φ (cmat.det k (cmat.cross_gram n G A A)))*
+      (factor*ccm_norm r J φ (cmat.det k (cmat.cross_gram n G B B)))
+  apply ccm_norm.paired_bound r J φ _ _ _ ((2:ℝ)^k) (pow_nonneg.real 2 k (by linarith))
+  intro i hi hit
+  exact cuwa.difference_gram.embedded_bound E (φ i) (cm.aut i hi hit) (cm.conj_comm i hi hit) n k G X A Y B (psd i hi hit) l s
+
++ cuwa.difference_gram.integral (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (f : ℕ) (basis : ℕ → ℂ) (lat : ccm_lattice E r J φ f basis)
+    (n k : ℕ) (G X A Y B : ℕ → ℕ → ℂ)
+    (psd : ∀ i<r, J i → cmat.is_psd n (cmat.map (φ i) G))
+    (l : cuwa.paired_columns E n k G X A) (s : cuwa.paired_columns E n k G Y B)
+    (d : ℂ) (eq : d=cmat.det k (cuwa.difference_gram n G X A Y B))
+    (z : ℂ) (nz : complex.mul z d≠complex.zero) (whole : cnf_int E (complex.mul z d)) :
+    let factor := ((2:ℝ)^k)^(2*f) in
+    1≤(ccm_norm r J φ z*ccm_norm r J φ z)*
+      ((factor*ccm_norm r J φ (cmat.det k (cmat.cross_gram n G A A)))*
+       (factor*ccm_norm r J φ (cmat.det k (cmat.cross_gram n G B B))))
+  have one := ccm_norm.ge_one E r J φ f basis lat _ whole nz
+  rw [ccm_norm.mul E r J φ f basis lat] at one
+  have sq := mul_self_le_mul_self.real 1 (ccm_norm r J φ z*ccm_norm r J φ d) (by linarith) one
+  have b := cuwa.difference_gram.norm_bound E r J φ lat.cm n k G X A Y B psd l s
+  rw [←eq,←lat.count] at b
+  have p := ccm_norm.nonneg r J φ z
+  have e := mul_le_mul_of_nonneg_left.real _ _ _ b (mul_nonneg.real _ _ p p)
+  linarith [sq,e]

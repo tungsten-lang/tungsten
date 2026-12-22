@@ -1,0 +1,5 @@
+import modular.graded_isotropic_index
+
+#axioms cuwa.pair_coordinates.index
+#axioms cuwa.pair_coordinates.agree
+#axioms cuwa.pair_index.unique

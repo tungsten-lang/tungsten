@@ -1,0 +1,45 @@
+-- Scalar changes of basis give a first solution at each place.
+-- The determinant estimate still quantifies over all solutions.
+import modular.graded_link_adelic
+import modular.cm_small_reps
+import modular.cm_inert_residue
+import modular.finite_vacuum_support
+
++ cmat.contract.clear (n k : ℕ) (X Y : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (fw : cfin_place w) :
+    ∃ m : ℕ, 1≤m ∧
+      (∀ i<k, ∀ j<n, w (complex.mul (ccm_box.den m) (X i j))≤1) ∧
+      (∀ i<n, ∀ j<k, w (complex.mul (ccm_box.den m) (Y i j))≤1)
+  obtain ⟨p,pw⟩ := fw
+  obtain ⟨C,bound⟩ := cirs.bound2 k n (fun i j => w (X i j)+w (Y j i))
+  obtain ⟨m,pos,h⟩ := cpadic_place.clear_radii 1 (fun _ => p) (fun _ => C) (by intro i hi; exact pw.1)
+  have r := h 0 (by decide) w pw
+  have small : ∀ z, w z≤C → w (complex.mul (ccm_box.den m) z)≤1
+    intro z hz; rw [cpadic_place.mul p w pw]
+    exact le_trans.real _ _ _ (mul_le_mul_of_nonneg_left.real _ _ _ hz (cpadic_place.nonneg p w pw (ccm_box.den m))) r
+  refine ⟨m,pos,?_,?_⟩
+  · intro i hi j hj; apply small; linarith [bound i hi j hj,cpadic_place.nonneg p w pw (Y j i)]
+  intro i hi j hj; apply small; linarith [bound j hj i hi,cpadic_place.nonneg p w pw (X j i)]
+
++ cuwa.frame_pair.clear (n k : ℕ) (H A B D X Y J T : ℕ → ℕ → ℂ)
+    (pair : cuwa.frame_pair n k H A B D X Y) (w : ℂ → ℝ) (fw : cfin_place w) :
+    ∃ m : ℕ, 1≤m ∧ cuwa.cleared_frame n k H A B D J T w (ccm_box.den m) (ccm_box.den m)
+  obtain ⟨m,pos,l,r⟩ := cmat.contract.clear n k (cuwa.lift_rows n H T X) (cuwa.lift_cols n J Y) w fw
+  refine ⟨m^k,one_le_pow.nat m k pos,X,Y,cmat.diag (fun _ => ccm_box.den m),cmat.diag (fun _ => ccm_box.den m),pair,?_,?_,csrp.det_scalar k m,csrp.det_scalar k m⟩
+  · intro i hi j hj; rw [ccdc.mul_diag_l k _ _ i j hi]; exact l i hi j hj
+  intro i hi j hj; rw [ccdc.mul_diag_r k _ _ i j hj,complex.mul_comm]; exact r i hi j hj
+
++ cuwa.frame_pair.factors (E : ℂ → Prop) (field : csubfield E) (n k : ℕ)
+    (H A B D X Y : ℕ → ℕ → ℂ) (pair : cuwa.frame_pair n k H A B D X Y)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (M : ℕ) (W : ℕ → ℂ → ℝ) (list : cplace_list E M W) :
+    ∃ x y, cuwa.frame_factors E n k H A B D J T M W x y
+  set P := fun i m => 1≤m ∧ cuwa.cleared_frame n k H A B D (J (W i)) (T (W i)) (W i) (ccm_box.den m) (ccm_box.den m) with hP
+  refine ⟨fun i => ccm_box.den (choice (P i)),fun i => ccm_box.den (choice (P i)),?_⟩
+  intro i hi
+  have ex : ∃ m, P i m
+    rw [hP]; exact cuwa.frame_pair.clear n k H A B D X Y _ _ pair (W i) (list.1 i hi)
+  have z := choice.spec (P i) ex
+  have h : 1≤choice (P i) ∧ cuwa.cleared_frame n k H A B D (J (W i)) (T (W i)) (W i) (ccm_box.den (choice (P i))) (ccm_box.den (choice (P i)))
+    rw [hP] at z ⊢; exact z
+  have mem := csubfield.of_nat_mem _ field (choice (P i))
+  have nz := ccm_box.den_ne_zero _ h.1
+  exact ⟨⟨mem,nz⟩,⟨mem,nz⟩,h.2⟩

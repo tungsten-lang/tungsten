@@ -1,0 +1,75 @@
+-- Sample points together with a translate. The correlation sums all
+-- translates of each selected point and still has the exact image rank.
+import modular.sampled_gram_image
+
+structure OrbitSite α :=
+  (point : α)
+  (shift : ℕ)
+
+-> galg.site_domain (N : ℕ) (D : α → Prop) (z : OrbitSite α) : Prop :=
+  D z.point ∧ z.shift<N
+
+-> galg.site_values (m : ℕ → ℕ → ℕ) (n : ℕ) (B : α → ℕ → ℕ → ℂ)
+    (p : ℕ) (z : OrbitSite α) : ℂ :=
+  B z.point (m z.shift (p/n)) (p%n)
+
+-> galg.site_table (N : ℕ) (m : ℕ → ℕ → ℕ) (B : α → ℕ → ℕ → ℂ) (I : FunctionSamples (OrbitSite α)) : ℕ → ℕ → ℕ → ℂ :=
+  galg.correlation N m I.size (fun _ => 1) (fun i => B (I.point i).point)
+
++ galg.site_values.gram (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (B : α → ℕ → ℕ → ℂ) (I : FunctionSamples (OrbitSite α))
+    (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ)
+    (target : galg.is_unitary_rep N e m b τ)
+    (c : ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff b τ P s x y=galg.site_table N m B I s x y) :
+    let Z := galg.correlation.frame N m n (fun _ => 1) (fun i => B (I.point i).point) in
+    cmat.eq_on (N*n) (cmat.gram_cols (I.size*N) Z) (cmat.gram_cols b (galg.orbit_frame n b τ P))
+  have gram := galg.correlation.gram N e m v G n I.size (fun _ => 1) (fun i => B (I.point i).point) (by intro i hi; linarith)
+  intro i hi j hj
+  have a := cmat.block_range N n i hi
+  have z := cmat.block_range N n j hj
+  rw [←gram i hi j hj,←galg.orbit_table.gram N e m v G n b τ P target i hi j hj]
+  unfold galg.orbit_table; rw [c _ (G.mul_lt _ (G.inv_lt _ z.1) _ a.1) _ z.2 _ a.2]
+  unfold galg.site_table; trivial
+
++ galg.site_values.read (N n : ℕ) (m : ℕ → ℕ → ℕ) (B : α → ℕ → ℕ → ℂ) (I : FunctionSamples (OrbitSite α))
+    (i a j : ℕ) (ha : a<N) :
+    galg.correlation.frame N m n (fun _ => 1) (fun r => B (I.point r).point) (i*N+a) j=
+      galg.site_values m n B j (OrbitSite.mk (I.point i).point a)
+  have p := galg.flat_coord N i a ha
+  unfold galg.correlation.frame galg.site_values
+  rw [sqrt_one,complex.of_real_one,complex.one_mul,p.1,p.2]; rfl
+
++ galg.site_values.realize (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (D : α → Prop) (B : α → ℕ → ℕ → ℂ) (I : FunctionSamples (OrbitSite α))
+    (basis : I.basis (N*n) (galg.site_values m n B) (galg.site_domain N D))
+    (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ)
+    (target : galg.is_unitary_rep N e m b τ) (full : galg.orbit_spans N n b τ P)
+    (c : ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff b τ P s x y=galg.site_table N m B I s x y) :
+    b=I.size ∧ ∃ Φ : ℕ → OrbitSite α → ℂ,
+      (∀ i<b, ∃ w : ℕ → ℂ, Φ i=period.synthesis (N*n) (galg.site_values m n B) w) ∧
+      ∀ z, D z → ∀ a<N, ∀ s<N, ∀ x<n,
+        csum b (fun i => complex.mul (Φ i (OrbitSite.mk z a)) (galg.orbit_matrix b τ P s i x))=B z (m a s) x
+  obtain ⟨Y,right⟩ := full
+  set Z := galg.correlation.frame N m n (fun _ => 1) (fun r => B (I.point r).point) with hz
+  have gram : cmat.eq_on (N*n) (cmat.gram_cols (I.size*N) Z) (cmat.gram_cols b (galg.orbit_frame n b τ P))
+    intro i hi j hj; rw [hz]; exact galg.site_values.gram N e m v G n B I b τ P target c i hi j hj
+  have take : ∀ i<I.size, ∃ u<I.size*N, ∀ j<N*n, Z u j=galg.site_values m n B j (I.point i)
+    intro i hi
+    have ha := (basis.domain i hi).2
+    refine ⟨i*N+(I.point i).shift,galg.orbit_index I.size N i _ hi ha,?_⟩
+    intro j hj; rw [hz,galg.site_values.read N n m B I i _ j ha]; unfold galg.site_values; rfl
+  have rows : ∀ u<I.size*N, ∃ t, galg.site_domain N D t ∧ ∀ j<N*n, Z u j=galg.site_values m n B j t
+    intro u hu; have p := cmat.block_range I.size N u hu
+    refine ⟨OrbitSite.mk (I.point (u/N)).point (u%N),⟨(basis.domain _ p.1).1,p.2⟩,?_⟩
+    intro j hj
+    have eq : u/N*N+u%N=u := by have a := div_add_mod.nat u N; nlinarith
+    have h := galg.site_values.read N n m B I (u/N) (u%N) j p.2
+    rw [eq] at h; rw [hz]; exact h
+  have dim := FunctionSamples.basis.gram_dimension I _ _ _ basis b (I.size*N) _ Y Z right gram take rows
+  refine ⟨dim,fun i => period.synthesis (N*n) (galg.site_values m n B) (fun p => Y p i),?_,?_⟩
+  · intro i hi; exact ⟨fun p => Y p i,by rfl⟩
+  intro z dz a ha s hs x hx
+  have h := FunctionSamples.basis.gram_rows I _ _ _ basis b (I.size*N) _ Y Z right gram take (OrbitSite.mk z a) ⟨dz,ha⟩ _ (galg.orbit_index N n s x hs hx)
+  have p := galg.flat_coord n s x hx
+  unfold galg.orbit_frame galg.site_values at h
+  rw [p.1,p.2] at h; exact h

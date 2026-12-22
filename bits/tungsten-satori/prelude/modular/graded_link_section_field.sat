@@ -1,0 +1,49 @@
+-- Rationality of the section follows directly from the restricted
+-- inverse. No rationality hypothesis on the common flags is needed.
+import modular.graded_link_section
+import modular.cm_matrix_reindex
+
++ cuwa.short_index.room (n b k p : ℕ) (room : b+k<n) (le : p≤k) (i : ℕ) :
+    b+cuwa.short_index k p i<n
+  unfold cuwa.short_index; by_cases lt : i<p
+  · rw [if_pos lt]; omega
+  rw [if_neg lt]; exact room
+
++ cuwa.short_block.mem (E : ℂ → Prop) (f : csubfield E)
+    (n b k p : ℕ) (room : b+k<n) (le : p≤k) (H A : ℕ → ℕ → ℂ)
+    (h : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<n, ∀ j<n, E (A i j)) :
+    ∀ i<p+1, ∀ j<p+1, E (cuwa.short_block k p (cuwa.frame_product n b H A) i j)
+  intro i hi j hj; unfold cuwa.short_block cuwa.frame_product cmat.mul
+  apply csubring.csum_mem E f.1; intro t ht
+  exact f.1.2.2.2.2 _ _ (h _ (cuwa.short_index.room n b k p room le i) t ht) (a t ht _ (cuwa.short_index.room n b k p room le j))
+
++ cuwa.section.mem (E : ℂ → Prop) (f : csubfield E)
+    (n b k p : ℕ) (room : b+k<n) (le : p≤k) (H A : ℕ → ℕ → ℂ)
+    (h : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<n, ∀ j<n, E (A i j)) (c : ℂ) (hc : E c)
+    (nz : cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))≠complex.zero) :
+    ∀ i j : ℕ, E (cuwa.section n b k p H A c i j)
+  have id : ∀ i j : ℕ, E (cmat.id i j)
+    intro i j; unfold cmat.id; by_cases e : i=j
+    · rw [if_pos e]; exact f.1.2.1
+    rw [if_neg e]; exact f.1.1
+  have rhs : ∀ i j : ℕ, E (cuwa.short_rhs n b k p H A c i j)
+    intro i j; unfold cuwa.short_rhs; apply csubring.sub_mem E f.1
+    · by_cases eq : i=p
+      · rw [if_pos eq]; exact f.1.2.2.2.2 _ _ hc (id b j)
+      rw [if_neg eq]; exact f.1.1
+    by_cases lt : j<b
+    · rw [if_pos lt]; unfold cmat.mul; apply csubring.csum_mem E f.1; intro t ht
+      exact f.1.2.2.2.2 _ _ (h _ (cuwa.short_index.room n b k p room le i) t ht) (a t ht j (by omega))
+    rw [if_neg lt]; exact f.1.1
+  have inv := cmat.field_inverse.of_det E f (p+1) _ (cuwa.short_block.mem E f n b k p room le H A h a) nz
+  have sys : ∀ i<p+1, ∀ j, E (cuwa.short_system n b k p H A c i j)
+    intro i hi j; unfold cuwa.short_system cmat.mul
+    apply csubring.csum_mem E f.1; intro t ht
+    exact f.1.2.2.2.2 _ _ (inv.inverse_entries i hi t ht) (rhs t j)
+  intro i j; unfold cuwa.section; by_cases head : i<b
+  · rw [if_pos head]; exact id i j
+  rw [if_neg head]; by_cases mid : i=b+k
+  · rw [if_pos mid]; exact sys p (by omega) j
+  rw [if_neg mid]; by_cases lo : i<b+p
+  · rw [if_pos lo]; exact sys _ (by omega) j
+  rw [if_neg lo]; exact f.1.1

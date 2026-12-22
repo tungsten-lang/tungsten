@@ -1,0 +1,8 @@
+import modular.finite_frame_lattice
+
+#axioms fher.lattice_basis.factor
+#axioms fher.lattice_basis.local_le
+#axioms fher.lattice_volume.pos
+#axioms fher.lattice_volume.exists
+#axioms fher.lattice_volume.le
+#axioms fher.lattice_volume.unique

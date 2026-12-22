@@ -1,0 +1,3 @@
+import modular.fixed_column_support
+
+#axioms amp.fixed.column_sum

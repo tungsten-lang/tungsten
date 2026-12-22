@@ -1,0 +1,33 @@
+-- Over a conjugation-stable subfield the link is its own
+-- orthogonal complement for the difference of the two middle forms.
+import modular.graded_link_dual
+
+-> cuwa.link_orthogonal (b : ℕ) (c : ℂ) (L : (ℕ → ℂ) → (ℕ → ℂ) → Prop)
+    (x y : ℕ → ℂ) : Prop :=
+  ∀ z t, L z t → cuwa.middle_pair b c x z=cuwa.middle_pair b c y t
+
++ cuwa.link.lagrangian (E : ℂ → Prop) (field : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (c : ℂ) (row : ∀ j<n, H (b+k) j=complex.mul c (cmat.id (b+k) j))
+    (hg : cmat.gl_over E n H) (iso : fgl.isometry E n H A)
+    (x y : ℕ → ℂ) (rx : ∀ i<b+1, E (x i)) (ry : ∀ i<b+1, E (y i)) :
+    cuwa.link E n b k A x y ↔ cuwa.link_orthogonal b c (cuwa.link E n b k A) x y
+  constructor
+  · intro h z t d
+    exact cuwa.link.isotropic E n b k H A c x y z t len sig row iso.2 h d
+  intro ortho; by_contra no
+  obtain ⟨m,em,zero,one⟩ := cuwa.link.field_separator E field n b k (by omega) A iso.1.1 x y rx ry no
+  obtain ⟨v,ev,pair⟩ := cuwa.dual.exists E field star n H A hg iso.1 m em
+  have dual := cuwa.dual.transport n H A iso.2 v m pair
+  have left : cuwa.middle_lift n b k (cuwa.middle_part b k (cmat.apply n A v)) (cmat.apply n A v)
+    apply cuwa.dual.lift n b k len H sig
+    intro i lo lt; rw [pair i (by omega)]; exact (zero i lo lt).1
+  have right : cuwa.middle_lift n b k (cuwa.middle_part b k v) v
+    apply cuwa.dual.lift n b k len H sig
+    intro i lo lt; rw [dual i (by omega)]; exact (zero i lo lt).2
+  have e := ortho (cuwa.middle_part b k (cmat.apply n A v)) (cuwa.middle_part b k v) ⟨v,ev,right,left⟩
+  have a := cuwa.dual.read n b k len H sig c row (cmat.apply n A v) m x _ left pair
+  have d := cuwa.dual.read n b k len H sig c row v (cuwa.covector n m A) y _ right dual
+  rw [a,d,e] at one
+  have z : ∀ r : ℂ, complex.sub r r=complex.zero := by intro r; ring
+  rw [z] at one; exact complex.one_ne_zero one.symm

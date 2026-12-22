@@ -1,0 +1,47 @@
+-- Inversion interchanges the two directions of the correspondence.
+import modular.double_coset_partition
+
++ cspa.double.inv (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (u x : α) (hu : D u) (hx : cspa.double L mul u x) :
+    cspa.double L mul (inv u) (inv x)
+  obtain ⟨a,ha,b,hb,e⟩ := hx
+  have da := l.le _ ha; have db := l.le _ hb
+  refine ⟨inv b,l.inv_in _ hb,inv a,l.inv_in _ ha,?_⟩
+  rw [←e,cspa.inv_mul_rev D one mul inv g _ b (g.mul_in _ _ da hu) db,cspa.inv_mul_rev D one mul inv g a u da hu,g.assoc _ _ _ (g.inv_in b db) (g.inv_in u hu) (g.inv_in a da)]
+
++ cspa.reindex_inv (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (P Q : α → Prop) (into : ∀ a, P a → D a) (back : ∀ a, Q a → D a)
+    (f : ∀ a, P a → Q (inv a)) (b : ∀ a, Q a → P (inv a))
+    (F : α → ℂ) (z : ℂ) (h : cfam_sum Q F z) :
+    cfam_sum P (fun a => F (inv a)) z
+  have inj : ∀ x y, P x → P y → inv x=inv y → x=y
+    intro x y hx hy e
+    rw [←cspa.inv_inv D one mul inv g x (into x hx),e,cspa.inv_inv D one mul inv g y (into y hy)]
+  have onto : ∀ y, Q y → ∃ x, P x ∧ inv x=y
+    intro y hy; exact ⟨inv y,b y hy,cspa.inv_inv D one mul inv g y (back y hy)⟩
+  exact cfam_sum.reindex P Q inv f inj onto F z h
+
++ cspa.double.reverse (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (u : α) (hu : D u) (n : ℕ) (f : ℕ → α) (T : transversal (cspa.double L mul u) (amp.coset D L mul) n f)
+    (F : α → ℂ) (z : ℂ) (s : cfam_sum (cspa.double L mul (inv u)) F z) :
+    cfam_sum L (fun a => csum n (fun i => F (mul a (inv (f i))))) z
+  have iu := g.inv_in u hu
+  have into : ∀ x, cspa.double L mul u x → D x
+    intro x hx; exact cspa.double.mem D one mul inv g L l u x hu hx
+  have back : ∀ x, cspa.double L mul (inv u) x → D x
+    intro x hx; exact cspa.double.mem D one mul inv g L l _ x iu hx
+  have fwd : ∀ x, cspa.double L mul u x → cspa.double L mul (inv u) (inv x)
+    intro x hx; exact cspa.double.inv D one mul inv g L l u x hu hx
+  have rev : ∀ x, cspa.double L mul (inv u) x → cspa.double L mul u (inv x)
+    intro x hx
+    have m := cspa.double.inv D one mul inv g L l _ x iu hx
+    rw [cspa.inv_inv D one mul inv g u hu] at m; exact m
+  have m := cspa.reindex_inv D one mul inv g _ _ into back fwd rev F z s
+  have r := cspa.double.collect D one mul inv g L l u hu n f T (fun x => F (inv x)) z m
+  have t := cspa.reindex_inv D one mul inv g L L l.le l.le l.inv_in l.inv_in (fun a => csum n (fun i => F (inv (mul (f i) a)))) z r
+  have eq : ∀ a, L a → csum n (fun i => F (inv (mul (f i) (inv a))))=csum n (fun i => F (mul a (inv (f i))))
+    intro a ha; apply csum.congr; intro i hi
+    rw [cspa.inv_mul_rev D one mul inv g (f i) _ (into _ (T.1 i hi)) (g.inv_in _ (l.le a ha)),cspa.inv_inv D one mul inv g a (l.le a ha)]
+  exact cfam_sum.congr L L _ _ z (by intro x; constructor <;> intro h <;> exact h) eq t

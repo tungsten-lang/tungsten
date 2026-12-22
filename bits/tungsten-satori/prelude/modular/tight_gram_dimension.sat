@@ -1,0 +1,56 @@
+-- A spanning Gram factor of a scaled projection is a tight frame.
+-- This gives its exact rank even when the Gram matrix is singular.
+import modular.gram_transport
+import algebra.group_projection_frame
+
++ cmat.mul.scale_entry (n : ℕ) (A B C : ℕ → ℕ → ℂ) (z : ℂ) (i j : ℕ)
+    (eq : ∀ k<n, B k j=complex.mul z (C k j)) :
+    cmat.mul n A B i j=complex.mul z (cmat.mul n A C i j)
+  unfold cmat.mul; rw [←csum.scale_left]
+  apply csum.congr; intro k hk; rw [eq k hk]; ring
+
++ cmat.tight_gram (n d : ℕ) (X Y H : ℕ → ℕ → ℂ) (z : ℂ)
+    (span : cmat.eq_on d (cmat.mul n X Y) cmat.id)
+    (gram : cmat.eq_on n H (cmat.gram_cols d X))
+    (sq : ∀ i<n, ∀ j<n, cmat.mul n H H i j=complex.mul z (H i j)) :
+    ∀ i<d, ∀ j<d, cmat.mul n X (cmat.adj X) i j=complex.mul z (cmat.id i j)
+  unfold cmat.eq_on cmat.gram_cols at gram
+  have back : ∀ i<d, ∀ j<n, cmat.mul n (cmat.adj Y) H i j=X i j
+    intro i hi j hj
+    have col : ∀ k<n, H k j=cmat.mul d (cmat.adj X) X k j := by intro k hk; exact gram k hk j hj
+    have row : ∀ k<d, cmat.mul n (cmat.adj Y) (cmat.adj X) i k=cmat.id i k
+      intro k hk; rw [←cmat.adj_mul,←cmat.adj_id i k]; unfold cmat.adj; rw [span k hk i hi]
+    rw [cmat.mul_congr_right n _ _ _ i j col,←cmat.mul_rect_assoc n d,cmat.mul_congr_left d _ _ _ i j row,cmat.mul_id_left d X i j hi]
+  have left : ∀ i<d, ∀ j<n, cmat.mul n X H i j=complex.mul z (X i j)
+    intro i hi j hj
+    have step := cmat.mul_congr_left n _ _ H i j (back i hi)
+    rw [cmat.mul_rect_assoc n n] at step
+    rw [←step,cmat.mul.scale_entry n (cmat.adj Y) _ H z i j (by intro k hk; exact sq k hk j hj),back i hi j hj]
+  have right : ∀ i<n, ∀ j<d, cmat.mul n H Y i j=cmat.adj X i j
+    intro i hi j hj
+    have col : ∀ k<d, cmat.mul n X Y k j=cmat.id k j := by intro k hk; exact span k hk j hj
+    rw [cmat.mul_congr_left n _ _ Y i j (gram i hi),cmat.mul_rect_assoc d n,cmat.mul_congr_right d _ _ _ i j col,cmat.mul_id_right d _ i j hj]
+  intro i hi j hj
+  have eq : cmat.mul n X (cmat.mul n H Y) i j=cmat.mul n X (cmat.adj X) i j
+    apply cmat.mul_congr_right; intro k hk; exact right k hk j hj
+  rw [←eq,←cmat.mul_rect_assoc n n,←span i hi j hj]
+  unfold cmat.mul; rw [←csum.scale_left]
+  apply csum.congr; intro k hk
+  have w := left i hi k hk; unfold cmat.mul at w; rw [w]; ring
+
++ cmat.tight_dimension (n d : ℕ) (X Y H : ℕ → ℕ → ℂ) (c : ℝ)
+    (span : cmat.eq_on d (cmat.mul n X Y) cmat.id)
+    (gram : cmat.eq_on n H (cmat.gram_cols d X))
+    (sq : ∀ i<n, ∀ j<n, cmat.mul n H H i j=complex.mul (complex.of_real c) (H i j))
+    (diag : ∀ i<n, H i i=complex.one) :
+    (d:ℝ)*c=(n:ℝ)
+  have tight := cmat.tight_gram n d X Y H _ span gram sq
+  have eq := cmat.trace_cycle d n X (cmat.adj X)
+  unfold cmat.trace at eq
+  have a : ∀ i<d, cmat.mul n X (cmat.adj X) i i=complex.of_real c
+    intro i hi; rw [tight i hi i hi]; unfold cmat.id; ring
+  have b : ∀ i<n, cmat.mul d (cmat.adj X) X i i=complex.one
+    intro i hi; have s := gram i hi i hi; rw [diag i hi] at s; exact s.symm
+  rw [csum.congr _ _ _ a,csum.congr _ _ _ b,csum.const,csum.const] at eq
+  have h : complex.re (complex.smul (d:ℝ) (complex.of_real c))=complex.re (complex.smul (n:ℝ) complex.one) := by rw [eq]
+  unfold complex.smul complex.one complex.of_real at h; simp at h; exact h

@@ -1,0 +1,5 @@
+import modular.induced_orbit_compression
+
+#axioms galg.orbit_quotient.defect
+#axioms cmat.dimension_of_right_inverse
+#axioms galg.orbit_table.compress

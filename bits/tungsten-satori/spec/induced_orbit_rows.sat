@@ -1,0 +1,4 @@
+import modular.induced_orbit_rows
+
+#axioms galg.supported_action.row_product
+#axioms galg.induced_map.eval

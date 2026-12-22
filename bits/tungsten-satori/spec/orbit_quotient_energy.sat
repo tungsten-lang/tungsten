@@ -1,0 +1,7 @@
+import modular.orbit_quotient_energy
+
+#axioms galg.orbit_frame.energy
+#axioms cmat.tight_image
+#axioms galg.orbit_frame.trace
+#axioms galg.supported_action.tight
+#axioms galg.orbit_quotient.moments

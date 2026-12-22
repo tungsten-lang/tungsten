@@ -1,0 +1,8 @@
+import modular.matrix_coordinate_kernel
+
+#axioms cmat.coordinate_frame.pivot
+#axioms cmat.coordinate_frame.equation
+#axioms cmat.apply.agree
+#axioms cmat.col_span.mul
+#axioms cmat.coordinate_frame.cut
+#axioms cmat.coordinate_frame.kernel

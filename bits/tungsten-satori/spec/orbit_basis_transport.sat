@@ -1,0 +1,9 @@
+import modular.orbit_basis_transport
+
+#axioms galg.change_rep.is_rep
+#axioms galg.change_rep.translate
+#axioms galg.change_rep.intertwine
+#axioms galg.change_rep.frame
+#axioms galg.change_rep.span
+#axioms galg.change_rep.tight
+#axioms galg.orbit_spans.normalize

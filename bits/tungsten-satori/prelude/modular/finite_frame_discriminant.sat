@@ -1,0 +1,98 @@
+-- The class lattice on a field subspace uses the inverse
+-- representative to test integrality of its columns.
+import modular.finite_frame_constraints
+import modular.graded_link_common_gram
+
++ cmat.coordinate_frame.finite (E : ℂ → Prop) (h b k : ℕ) (nf : cnf E h)
+    (B : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame E b k B) :
+    fher.frame E b k (fun _ => B)
+  obtain ⟨e,s,hs,read⟩ := fr
+  refine ⟨?_,fun _ i => cmat.id (s i),?_,?_⟩
+  · intro i hi j hj; exact ⟨fun _ => B i j,cm_finite_phase.family.constant E h nf _ (e i hi j hj),by intro w fw; rfl⟩
+  · intro i hi j hj
+    have entry := (cmat.coordinate_frame.id E nf.1 b).1 _ (hs i hi) j hj
+    exact ⟨fun _ => cmat.id (s i) j,cm_finite_phase.family.constant E h nf _ entry,by intro w fw; rfl⟩
+  intro w i hi j hj
+  have u := read (cmat.col cmat.id j) i hi
+  rw [cmat.apply_id_col k B j _ hj] at u; unfold cmat.col at u
+  have r := cmat.mul_id_left b B (s i) j (hs i hi)
+  unfold cmat.mul at r ⊢; rw [r,u]
+
+-> fher.class_coordinates (b : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B : ℕ → ℕ → ℂ) :
+    (ℂ → ℝ) → ℕ → ℕ → ℂ := frame_ring.prod b (ccpa.ginv X) (fun _ => B)
+
++ fher.class_coordinates.frame (d N b k : ℕ) (ok : ctp.field_ok d N) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (x : cwct.ok d N b X) (B : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame (cm_field d N) b k B) :
+    fher.frame (cm_field d N) b k (fher.class_coordinates b X B)
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  exact fher.frame.act d N b k ok X (fun _ => B) x (cmat.coordinate_frame.finite _ _ b k nf B fr)
+
+-> fher.gram_norm (d N b k : ℕ) (B : ℕ → ℕ → ℂ) : ℝ :=
+  ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cmat.det k (cmat.gram_cols b B))
+
+-> fher.discriminant (d N b k : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B : ℕ → ℕ → ℂ) (D : ℝ) : Prop :=
+  ∃ u, fher.lattice_volume (cm_field d N) b k (fher.class_coordinates b X B) u ∧ D=sqrt (fher.gram_norm d N b k B)*u
+
++ fher.gram_norm.pos (d N b k : ℕ) (ok : ctp.field_ok d N)
+    (B : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame (cm_field d N) b k B) :
+    0<fher.gram_norm d N b k B
+  have lat := cm_field.ccm_lattice_basis _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have g := cmat.coordinate_frame.gram _ lat.nf.1 lat.cm.conj_mem b k B fr
+  unfold fher.gram_norm; exact ccm_norm.pos _ _ _ _ _ _ lat _ g.2
+
++ fher.discriminant.exists (d N b k : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : cwct.ok d N b X)
+    (B : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame (cm_field d N) b k B) :
+    ∃ D, 0<D ∧ fher.discriminant d N b k X B D
+  have a := fher.class_coordinates.frame d N b k ok X x B fr
+  obtain ⟨u,vol⟩ := fher.lattice_volume.exists d N b k ok F _ a
+  have pos := fher.lattice_volume.pos _ b k _ u vol
+  have gram := fher.gram_norm.pos d N b k ok B fr
+  exact ⟨sqrt (fher.gram_norm d N b k B)*u,mul_pos.real _ _ (sqrt_pos _ gram) pos,u,vol,rfl⟩
+
++ fher.discriminant.unique (d N b k : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B : ℕ → ℕ → ℂ) (p q : ℝ)
+    (a : fher.discriminant d N b k X B p) (e : fher.discriminant d N b k X B q) :
+    p=q
+  obtain ⟨u,h,r⟩ := a; obtain ⟨v,g,s⟩ := e
+  rw [r,s,fher.lattice_volume.unique d N b k ok F _ u v h g]
+
++ fher.discriminant.square_le (g u i v : ℝ) (pos : 0<g) (up : 0<u) (big : 1≤i) (le : u*i≤v) :
+    (sqrt g*u*i)^2≤g*v^2
+  have nn := mul_nonneg.real u i (by linarith) (by linarith)
+  have sq := pow_le_pow_left.real _ _ 2 nn le
+  rw [mul_assoc.real (sqrt g) u i,mul_pow.real,sq_sqrt g (by linarith)]
+  exact mul_le_mul_of_nonneg_left.real _ _ g sq (by linarith)
+
+-> fher.constrained (E : ℂ → Prop) (b k r : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B : ℕ → ℕ → ℂ)
+    (R C : (ℂ → ℝ) → ℕ → ℕ → ℂ) (v : ℝ) : Prop :=
+  fher.frame E k k C ∧ clmn.frame_index E k C v ∧
+  frame_ring.matrix E b k (frame_ring.prod k (fher.class_coordinates b X B) C) ∧
+  frame_ring.matrix E r k (frame_ring.prod k R C)
+
+-> fher.test_index (d N b k r : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B : ℕ → ℕ → ℂ)
+    (R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (D i : ℝ) : Prop :=
+  let E := cm_field d N in
+  1≤i ∧
+    (∃ C v, fher.constrained E b k r X B R C v ∧ (D*i)^2=fher.gram_norm d N b k B*v^2) ∧
+    ∀ C v, fher.constrained E b k r X B R C v → (D*i)^2≤fher.gram_norm d N b k B*v^2
+
++ fher.discriminant.readings (d N b k : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : cwct.ok d N b X)
+    (B : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame (cm_field d N) b k B)
+    (D : ℝ) (disc : fher.discriminant d N b k X B D)
+    (r : ℕ) (R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (rep : fher.rep (cm_field d N) r k R) :
+    ∃ i, fher.test_index d N b k r X B R D i
+  have a := fher.class_coordinates.frame d N b k ok X x B fr
+  have gp := fher.gram_norm.pos d N b k ok B fr
+  obtain ⟨u,h,e⟩ := disc
+  have pos := fher.lattice_volume.pos _ b k _ u h
+  obtain ⟨i,le,vol⟩ := fher.lattice_volume.restrict d N b k r ok F _ R a rep u h
+  refine ⟨i,le,?_,?_⟩
+  · obtain ⟨C,c,idx⟩ := vol
+    have int := (fher.stack.integral _ b k r _ R C).mp c.2.mat
+    refine ⟨C,u*i,⟨c.1,idx,int⟩,?_⟩
+    rw [e,mul_assoc.real (sqrt (fher.gram_norm d N b k B)) u i,mul_pow.real,sq_sqrt _ (by linarith)]
+  intro C v sol; obtain ⟨c,idx,int,test⟩ := sol
+  have bd := fher.lattice_volume.constrained d N b k r ok F _ R C c int test u i v vol idx
+  rw [e]; exact fher.discriminant.square_le _ _ _ _ gp pos le bd

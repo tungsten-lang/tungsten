@@ -1,0 +1,5 @@
+import modular.graded_frame_index_change
+
+#axioms cuwa.frame_values.scale
+#axioms cuwa.frame_solution.scale
+#axioms cuwa.value_index.change

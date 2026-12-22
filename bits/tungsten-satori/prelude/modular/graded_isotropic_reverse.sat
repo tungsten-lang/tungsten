@@ -1,0 +1,41 @@
+-- Project the paired frame onto the pairing rows. The top of
+-- its coefficient matrix describes the rows of the inverse product.
+import modular.graded_isotropic_basis
+
++ cuwa.isotropic_pair.project (n b k p : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
+    (pair : cuwa.paired_flag n b k H) (i j : ℕ) (hi : i<k+1) (hj : j<p+k) :
+    cmat.mul n H (cuwa.isotropic_pair b p A) (b+i) j=
+      if j<p then cuwa.frame_product n b H A i j else complex.zero
+  unfold cuwa.isotropic_pair cmat.from_cols cuwa.flag_cols cuwa.frame_product cmat.mul
+  by_cases lt : j<p
+  · simp only [if_pos lt]
+  rw [if_neg lt]; simp only [if_neg lt]
+  have e : cmat.mul n H cmat.id (b+i) (b+(j-p))=complex.zero
+    rw [cmat.mul_id_right n H (b+i) (b+(j-p)) (by omega)]
+    obtain ⟨c,ne,row⟩ := pair (b+i) (by omega) (by omega)
+    rw [row _ (by omega)]; unfold cmat.id; rw [if_neg (by omega),complex.mul_zero]
+  unfold cmat.mul at e; exact e
+
++ cuwa.pair_coordinates.reverse (E : ℂ → Prop) (n b k p : ℕ) (len : n=b+(2*k+1))
+    (H A D Q : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (coord : cuwa.pair_coordinates E n b k p A D Q) :
+    let Z := cuwa.frame_product n b H A in
+    ∀ i<k+1, ∀ j<k, Z i j=cmat.mul p Z Q i j
+  obtain ⟨_,_,_,_,eq⟩ := coord
+  intro i hi j hj
+  have a := cuwa.isotropic_pair.project n b k k len H A pair i j hi (by omega)
+  rw [if_pos hj] at a
+  rw [←a,cmat.mul_congr_right n H _ (cmat.mul (p+k) (cuwa.isotropic_pair b p A) Q) (b+i) j (by intro t ht; exact eq t ht j (by omega)),←cmat.mul_rect_assoc]
+  change csum (p+k) (fun t => complex.mul (cmat.mul n H (cuwa.isotropic_pair b p A) (b+i) t) (Q t j))=
+    csum p (fun t => complex.mul (cuwa.frame_product n b H A i t) (Q t j))
+  rw [←csum.truncate p (p+k) (by omega)]
+  apply csum.congr; intro t ht
+  rw [cuwa.isotropic_pair.project n b k p len H A pair i t hi ht]
+  by_cases lo : t<p
+  · rw [if_pos lo,if_pos lo]
+  rw [if_neg lo,if_neg lo,complex.zero_mul]
+
++ cuwa.pair_coordinates.first (E : ℂ → Prop) (n b k p : ℕ) (A D Q : ℕ → ℕ → ℂ)
+    (coord : cuwa.pair_coordinates E n b k p A D Q) : cmat.eq_on p Q cmat.id
+  intro i hi j hj
+  have e := coord.2.2.2.1 i (by omega) j (by omega)
+  unfold cuwa.pair_pick at e; rw [if_pos hj] at e; exact e

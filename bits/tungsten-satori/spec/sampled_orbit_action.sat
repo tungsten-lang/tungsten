@@ -1,0 +1,7 @@
+import modular.sampled_orbit_action
+
+#axioms cmat.gram_isometry
+#axioms galg.site_eval.action
+#axioms galg.site_eval.isometry
+#axioms galg.site_matrix.detect
+#axioms galg.function_model.exists

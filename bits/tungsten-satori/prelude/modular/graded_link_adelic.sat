@@ -1,0 +1,25 @@
+-- Finite-place half of the mixed determinant inequality.
+import modular.graded_link_frame
+import modular.graded_link_scale
+
+-> cuwa.frame_factors (E : ℂ → Prop) (n k : ℕ) (H A B D : ℕ → ℕ → ℂ)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (M : ℕ) (W : ℕ → ℂ → ℝ) (x y : ℕ → ℂ) : Prop :=
+  ∀ i<M, (E (x i) ∧ x i≠complex.zero) ∧ (E (y i) ∧ y i≠complex.zero) ∧
+    cuwa.cleared_frame n k H A B D (J (W i)) (T (W i)) (W i) (x i) (y i)
+
++ cuwa.frame_factors.bound (N0 d s : ℕ) (par : cm_params N0 d) (n k g : ℕ) (pos : 1≤g)
+    (H A B D : ℕ → ℕ → ℂ) (nz : cmat.det n A≠complex.zero) (iso : cmat.is_unitary n H A)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (pr : ∀ w, cfin_place w → cmat.principal n w (w (ccm_box.den g)) (cuwa.position n (J w) (T w) (cmat.mul n (cmat.inv n A) B)))
+    (ent : ∀ i<k, ∀ j<k, cm_field d (cm_N1 N0 s) (D i j)) (reg : cmat.det k D≠complex.zero) :
+    let E := cm_field d (cm_N1 N0 s) in
+    ∃ b, ∀ t, b≤t → ∀ M W, clmn.tests E t M W → ∀ x y, cuwa.frame_factors E n k H A B D J T M W x y →
+      clmn.factor_bound N0 d s (cmat.det k D) g k M W x y
+  have ok := ctf.field_ok_of_params N0 d s par
+  have mem := clmn.det_mem _ _ k ok D ent
+  obtain ⟨b,h⟩ := clmn.factor_bound.of_local N0 d s par _ mem reg g k pos
+  refine ⟨b,?_⟩; intro t big M W test x y f
+  apply h t big M W test x y (by intro i hi; exact (f i hi).1) (by intro i hi; exact (f i hi).2.1)
+  intro i hi
+  have fw := test.1.1 i hi
+  exact cuwa.cleared_frame.det n k H A B D _ _ nz iso (inv _ fw) _ fw _ (pr _ fw) _ _ (f i hi).2.2

@@ -1,0 +1,8 @@
+import modular.cayley_grade_change
+
+#axioms cuwa.layer.cayley_product
+#axioms cuwa.layer.half_change
+#axioms cuwa.layer.coordinate
+#axioms cuwa.cut.slice
+#axioms cuwa.decode.layer
+#axioms cuwa.parameter.shift

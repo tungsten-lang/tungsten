@@ -1,0 +1,41 @@
+-- Descend both readings of the separating functional with the
+-- same field-linear projection, preserving the unit difference.
+import modular.graded_link_solution
+
++ cuwa.middle_embed.mem (E : ℂ → Prop) (field : csubfield E) (b k : ℕ) (x : ℕ → ℂ)
+    (h : ∀ i<b+1, E (x i)) (i : ℕ) : E (cuwa.middle_embed b k x i)
+  unfold cuwa.middle_embed
+  by_cases p : i<b
+  · rw [if_pos p]; exact h i (by omega)
+  rw [if_neg p]; by_cases e : i=b+k
+  · rw [if_pos e]; exact h b (by omega)
+  rw [if_neg e]; exact field.1.1
+
++ cuwa.reading.project (E : ℂ → Prop) (field : csubfield E) (f : ℂ → ℂ) (p : cfproj.linear E f)
+    (n : ℕ) (m v : ℕ → ℂ) (mem : ∀ i<n, E (v i)) :
+    cuwa.reading n (fun i => f (m i)) v=f (cuwa.reading n m v)
+  unfold cuwa.reading; rw [cfproj.linear.sum E field f p]
+  apply csum.congr; intro i hi; rw [p.scale _ _ (mem i hi)]
+
++ cuwa.link.field_separator (E : ℂ → Prop) (field : csubfield E) (n b k : ℕ) (room : b+k<n)
+    (A : ℕ → ℕ → ℂ) (a : ∀ i<n, ∀ j<n, E (A i j)) (x y : ℕ → ℂ)
+    (rx : ∀ i<b+1, E (x i)) (ry : ∀ i<b+1, E (y i))
+    (no : ¬cuwa.link E n b k A x y) :
+    ∃ m, (∀ i<n, E (m i)) ∧ (∀ i, b≤i → i<b+k → m i=complex.zero ∧ cuwa.covector n m A i=complex.zero) ∧
+      complex.sub (cuwa.reading n m (cuwa.middle_embed b k x)) (cuwa.reading n (cuwa.covector n m A) (cuwa.middle_embed b k y))=complex.one
+  obtain ⟨m,zero,one⟩ := cuwa.link.separate E field n b k room A a x y rx ry no
+  obtain ⟨f,p⟩ := cfproj.exists E field
+  refine ⟨fun i => f (m i),by intro i hi; exact p.mem _,?_,?_⟩
+  · intro i lo lt
+    have eq : cuwa.covector n (fun j => f (m j)) A i=f (cuwa.covector n m A i)
+      unfold cuwa.covector; rw [cfproj.linear.sum E field f p]
+      apply csum.congr; intro j hj; rw [p.scale _ _ (a j hj i (by omega))]
+    rw [eq,(zero i lo lt).1,(zero i lo lt).2,p.fixed _ field.1.1]; constructor <;> rfl
+  rw [←cuwa.reading.apply] at one ⊢
+  have ev : ∀ i<n, E (cmat.apply n A (cuwa.middle_embed b k y) i)
+    intro i hi; unfold cmat.apply
+    apply csubring.csum_mem E field.1
+    intro j hj; exact field.1.2.2.2.2 _ _ (a i hi j hj) (cuwa.middle_embed.mem E field b k y ry j)
+  have u := cuwa.reading.project E field f p n m (cuwa.middle_embed b k x) (by intro i hi; exact cuwa.middle_embed.mem E field b k x rx i)
+  have v := cuwa.reading.project E field f p n m _ ev
+  rw [u,v]; exact cfproj.linear.unit_gap E field f p _ _ one

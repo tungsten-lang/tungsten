@@ -1,0 +1,31 @@
+-- A pointwise matrix identity survives summing over a rational
+-- family and then applying a common finite quadrature.
+import modular.weyl_form_sums
+import modular.class_cell_partition
+
++ amp.period.matrix (P : α → Prop) (pull : α → β → β) (C : β → Prop) (u : β)
+    (n : ℕ) (A : ℕ → ℕ → ℂ) (F H : ℕ → β → ℂ)
+    (ab : ∀ i<n, ∃ B, cfam_abs (fun a => P a ∧ C (pull a u)) (fun a => F i (pull a u)) B)
+    (law : ∀ z, C z → ∀ i<n, H i z=cmat.apply n A (fun j => F j z) i)
+    (i : ℕ) (hi : i<n) :
+    amp.period P pull C (H i) u=cmat.apply n A (fun j => amp.period P pull C (F j) u) i
+  have terms : ∀ j<n, cfam_sum (fun a => P a ∧ C (pull a u)) (fun a => F j (pull a u)) (amp.period P pull C (F j) u)
+    intro j hj; obtain ⟨B,b⟩ := ab j hj; exact (amp.period.bound P pull C (F j) u B b).1
+  have sum := cfam_sum.matrix_apply (fun a => P a ∧ C (pull a u)) n A (fun a j => F j (pull a u))
+    (fun j => amp.period P pull C (F j) u) terms i
+  unfold amp.period
+  apply cfam_sum.eq_total
+  have same : ∀ a, (P a ∧ C (pull a u)) ↔ (P a ∧ C (pull a u)) := by intro a; constructor <;> intro h <;> exact h
+  exact cfam_sum.congr _ _ (fun a => cmat.apply n A (fun j => F j (pull a u)) i) (fun a => H i (pull a u)) _ same (by intro a ha; exact (law _ ha.2 i hi).symm) sum
+
++ cmat.weighted_apply (n k : ℕ) (A : ℕ → ℕ → ℂ) (w : ℕ → ℂ) (F H : ℕ → ℕ → ℂ)
+    (eq : ∀ l<k, ∀ j<n, H l j=cmat.apply n A (F l) j) (i : ℕ) (hi : i<n) :
+    csum k (fun l => complex.mul (w l) (H l i))=
+      cmat.apply n A (fun j => csum k (fun l => complex.mul (w l) (F l j))) i
+  have step : ∀ j, complex.mul (A i j) (csum k (fun l => complex.mul (w l) (F l j)))=
+      csum k (fun l => complex.mul (A i j) (complex.mul (w l) (F l j)))
+    intro j; rw [csum.scale_left]
+  unfold cmat.apply; simp only [step]; rw [csum.swap n k]
+  apply csum.congr; intro l hl
+  rw [eq l hl i hi]; unfold cmat.apply
+  rw [←csum.scale_left]; apply csum.congr; intro j hj; ring

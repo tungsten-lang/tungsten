@@ -1,0 +1,143 @@
+-- A reading on a simultaneous kernel is obstructed exactly by the span of the defining rows.
+import algebra.column_span_frame
+import algebra.frame_transport
+import algebra.identity_metric
+
+-> cmat.row_span (n m : ℕ) (R : Mat m n) (p : Vec n) : Prop :=
+  ∃ a : Vec m, ∀ i<n, p i=csum m (fun j => complex.mul (a j) (R j i))
+
++ cmat.row_span.congr (n m : ℕ) (R S : Mat m n) (p q : Vec n)
+    (rows : ∀ j<m, ∀ i<n, R j i=S j i) (value : ∀ i<n, p i=q i) :
+    cmat.row_span n m R p ↔ cmat.row_span n m S q
+  have eval : ∀ a i, i<n → csum m (fun j => complex.mul (a j) (R j i))=csum m (fun j => complex.mul (a j) (S j i))
+    intro a i ii; apply csum.congr; intro j jj; rw [rows j jj i ii]
+  unfold cmat.row_span; constructor
+  · intro rep; obtain ⟨a,eq⟩ := rep; use a; intro i ii; rw [←value i ii,←eval a i ii]; exact eq i ii
+  · intro rep; obtain ⟨a,eq⟩ := rep; use a; intro i ii; rw [value i ii,eval a i ii]; exact eq i ii
+
+-> cmat.reading_residual (n m : ℕ) (R : Mat m n) (p : Vec n) : Vec n :=
+  let W := MetricFrame.span_columns n m cmat.id (cmat.adj R) in
+  let v := fun i => complex.conj (p i) in
+  fun i => complex.sub (v i) (W.project v i)
+
++ cmat.reading_residual_spec (n m : ℕ) (R : Mat m n) (p : Vec n) :
+    let u := cmat.reading_residual n m R p in
+    (∀ j<m, cmat.apply n R u j=complex.zero) ∧
+    csum n (fun i => complex.mul (p i) (u i))=cdot n u u ∧
+    (cdot n u u≠complex.zero ↔ ¬cmat.row_span n m R p)
+  set W := MetricFrame.span_columns n m cmat.id (cmat.adj R) with hW
+  set v := fun i => complex.conj (p i) with hv
+  set q := W.project v with hq
+  set u := cmat.reading_residual n m R p with hu
+  have residual : u=(fun i => complex.sub (v i) (q i))
+    funext i; rw [hu,hq,hv,hW]; unfold cmat.reading_residual; trivial
+  have span := MetricFrame.span_columns_spec n m cmat.id (cmat.adj R) (cmat.pd_identity n)
+  rw [←hW] at span
+  have dot : ∀ a b : Vec n, cmat.pairing n cmat.id a b=cdot n a b
+    intro a b; unfold cmat.pairing cdot
+    apply csum.congr; intro i ii; rw [cmat.apply_id_m50 n b i ii]
+  have on_basis : ∀ k<W.dim, cmat.apply n (cmat.adj W.basis) u k=complex.zero
+    intro k kk
+    have normal := MetricFrame.project_normal W span.regular v k kk
+    rw [span.ambient,span.metric,←hq,dot,dot] at normal
+    change cdot n (fun i => W.basis i k) u=complex.zero
+    rw [residual]; unfold cdot
+    have law : csum n (fun i => complex.sub (complex.mul (complex.conj (W.basis i k)) (v i))
+        (complex.mul (complex.conj (W.basis i k)) (q i))) =
+        csum n (fun i => complex.mul (complex.conj (W.basis i k)) (complex.sub (v i) (q i)))
+      apply csum.congr; intro i ii; ring
+    unfold cdot at normal
+    rw [←law,csum.sub,normal,complex.sub_self]
+  have orth : ∀ b : Vec n, W.contains b → cdot n b u=complex.zero
+    intro b inside; obtain ⟨a,entries⟩ := inside
+    rw [span.ambient] at entries
+    have eq : cdot n b u=cdot n (W.synthesize a) u
+      unfold cdot; apply csum.congr; intro i ii; rw [entries i ii]
+    rw [eq]; unfold MetricFrame.synthesize
+    rw [cmat.adjoint_pairing_rect n W.dim W.basis a u]
+    unfold cdot; apply csum.zero_of_all_zero
+    intro k kk; rw [on_basis k kk,complex.mul_zero]
+  have kernel : ∀ j<m, cmat.apply n R u j=complex.zero
+    intro j jj
+    have col := orth (fun i => cmat.adj R i j) (span.spans j jj)
+    unfold cdot cmat.adj at col; simp only [complex.conj_conj] at col
+    exact col
+  have dot_value : cdot n v u=csum n (fun i => complex.mul (p i) (u i))
+    unfold cdot; rw [hv]; simp only [complex.conj_conj]
+  have self : cdot n u u=cdot n v u
+    have qmem : W.contains q := by rw [hq]; exact MetricFrame.project_mem W v
+    have qzero := orth q qmem
+    have delta : cdot n u u=complex.sub (cdot n v u) (cdot n q u)
+      unfold cdot; rw [←csum.sub]; apply csum.congr; intro i ii
+      have e : u i=complex.sub (v i) (q i) := by rw [residual]
+      rw [e,complex.conj_sub]; ring
+    rw [delta,qzero]; ring
+  have row_span : W.contains v ↔ cmat.row_span n m R p
+    rw [MetricFrame.column_span_iff W n m cmat.id (cmat.adj R) span v]
+    unfold cmat.row_span
+    constructor
+    · intro mem; obtain ⟨a,rep⟩ := mem; use fun j => complex.conj (a j); intro i ii
+      have eq : complex.conj (p i)=cmat.apply m (cmat.adj R) a i := by have hit := rep i ii; rw [hv] at hit; exact hit
+      rw [←complex.conj_conj (p i),eq]; unfold cmat.apply cmat.adj
+      rw [csum.conj]; apply csum.congr; intro j jj; rw [complex.conj_mul,complex.conj_conj,complex.mul_comm]
+    · intro mem; obtain ⟨a,rep⟩ := mem; use fun j => complex.conj (a j); intro i ii
+      rw [hv,rep i ii]; unfold cmat.apply cmat.adj
+      rw [csum.conj]; apply csum.congr; intro j jj; rw [complex.conj_mul,complex.mul_comm]
+  have zeros : W.contains v ↔ ∀ i<n, u i=complex.zero
+    have proj := MetricFrame.mem_iff_project_eq W span.regular v
+    rw [span.ambient,←hq] at proj
+    rw [proj]; constructor
+    · intro eq i ii; rw [residual,eq i ii,complex.sub_self]
+    · intro eq i ii; have hit := eq i ii; rw [residual] at hit
+      have h : q i=complex.sub (v i) (complex.sub (v i) (q i)) := by ring
+      rw [h,hit]; ring
+  refine ⟨kernel,(by rw [←dot_value,←self]),?_⟩
+  rw [←row_span,zeros]; constructor
+  · intro hit all; apply hit; unfold cdot; apply csum.zero_of_all_zero; intro i ii
+    rw [all i ii,complex.mul_zero]
+  · intro hit
+    have nz : ∃ i<n, u i≠complex.zero := by by_contra no; apply hit; intro i ii; by_contra nz; exact no ⟨i,ii,nz⟩
+    have pos := (cmat.pd_identity n).2 u nz; rw [dot] at pos
+    intro zero; rw [zero] at pos; simp at pos
+
++ cmat.nonzero_reading_iff_outside_row_span (n m : ℕ) (R : Mat m n) (p : Vec n) :
+    (∃ x : Vec n, (∀ j<m, cmat.apply n R x j=complex.zero) ∧ csum n (fun i => complex.mul (p i) (x i))≠complex.zero) ↔
+      ¬cmat.row_span n m R p
+  constructor
+  · intro hit span; obtain ⟨x,ker,nz⟩ := hit; obtain ⟨a,rep⟩ := span
+    have zero : cmat.mul m (fun _ => a) (cmat.mul n R (fun i _ => x i)) 0 0=complex.zero
+      unfold cmat.mul; apply csum.zero_of_all_zero; intro j jj
+      have each := ker j jj; unfold cmat.apply at each; rw [each,complex.mul_zero]
+    rw [←cmat.mul_rect_assoc m n] at zero
+    have eq : cmat.mul n (cmat.mul m (fun _ => a) R) (fun i _ => x i) 0 0=csum n (fun i => complex.mul (p i) (x i))
+      unfold cmat.mul; apply csum.congr; intro i ii; rw [rep i ii]
+    rw [eq] at zero; exact nz zero
+  · intro outside; set u := cmat.reading_residual n m R p with hu
+    have law := cmat.reading_residual_spec n m R p; rw [←hu] at law
+    use u; refine ⟨law.1,?_⟩; rw [law.2.1]; exact law.2.2.mpr outside
+
+-- Normalize the projected residual, so a passing row test returns a specific vector.
+-> cmat.normalized_kernel_reading (n m : ℕ) (R : Mat m n) (p : Vec n) : Vec n :=
+  let u := cmat.reading_residual n m R p in fun i => complex.mul (complex.inv (cdot n u u)) (u i)
+
++ cmat.normalized_kernel_reading_spec (n m : ℕ) (R : Mat m n) (p : Vec n) (outside : ¬cmat.row_span n m R p) :
+    let u := cmat.normalized_kernel_reading n m R p in
+    (∀ j<m, cmat.apply n R u j=complex.zero) ∧ csum n (fun i => complex.mul (p i) (u i))=complex.one
+  set v := cmat.reading_residual n m R p with hv
+  set x := cmat.normalized_kernel_reading n m R p with hx
+  set a := complex.inv (cdot n v v) with ha
+  have expr : ∀ i, x i=complex.mul a (v i)
+    intro i; rw [hx,ha,hv]; unfold cmat.normalized_kernel_reading; trivial
+  have law := cmat.reading_residual_spec n m R p; rw [←hv] at law
+  have scale : ∀ f : Vec n, csum n (fun i => complex.mul (f i) (x i))=
+      complex.mul a (csum n (fun i => complex.mul (f i) (v i)))
+    intro f; rw [←csum.scale_left]; apply csum.congr; intro i ii; rw [expr i]; ring
+  constructor
+  · intro j jj; unfold cmat.apply; rw [scale (R j)]
+    have eq := law.1 j jj; unfold cmat.apply at eq; rw [eq,complex.mul_zero]
+  · rw [scale p,law.2.1,ha]; exact complex.inv_mul_cancel _ (law.2.2.mpr outside)
+
+#axioms cmat.reading_residual_spec
+#axioms cmat.nonzero_reading_iff_outside_row_span
+#axioms cmat.row_span.congr
+#axioms cmat.normalized_kernel_reading_spec

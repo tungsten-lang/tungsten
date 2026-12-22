@@ -1,0 +1,7 @@
+import modular.common_stabilizer_level
+
+#axioms amp.common.forget
+#axioms amp.common.source
+#axioms cspa.inner.diff
+#axioms amp.relative.inner
+#axioms amp.common.commensurate

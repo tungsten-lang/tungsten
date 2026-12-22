@@ -1,0 +1,7 @@
+import modular.level_commensurator
+
+#axioms fgl.mul.one
+#axioms fgl.mul.rep
+#axioms fgl.level.of_both
+#axioms fgl.inner.integral
+#axioms fgl.level.commensurate

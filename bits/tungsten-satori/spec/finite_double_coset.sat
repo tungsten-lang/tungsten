@@ -1,0 +1,8 @@
+import modular.finite_double_coset
+
+#axioms cspa.double.mem
+#axioms cspa.double.self
+#axioms amp.coset.common
+#axioms amp.coset.extend
+#axioms amp.coset.from_inner
+#axioms cspa.double.transversal

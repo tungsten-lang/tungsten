@@ -1,0 +1,18 @@
+-- If all the selected source entries vanish, the fixed kernel
+-- has sum zero on every family, with no hypothesis on its size.
+import modular.poincare_row_sum
+import analysis.family_sum_support
+
++ amp.fixed.zero_source (P : ℕ × α → Prop) (m x y : ℕ) (pull : α → β → β)
+    (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ) (Y : ℕ → β) (q : ℕ → ℂ) (off : ∀ i<k, W (Y i) (x%m)=complex.zero) :
+    cfam_sum P (fun p => amp.fixed m x pull W (fun j => amp.indicator (C j)) k Y q p y) complex.zero
+  have h : ∀ p, P p → ¬False → amp.fixed m x pull W (fun j => amp.indicator (C j)) k Y q p y=complex.zero
+    intro p hp e; rw [amp.fixed.eval]
+    apply csum.zero_of_all_zero; intro i hi
+    unfold amp.cut_product cmat.row_block cmat.kernel_row
+    by_cases hit : y/m=fst p
+    · rw [if_pos hit,off i hi,complex.mul_zero,complex.mul_zero,complex.mul_zero,complex.zero_mul]
+    rw [if_neg hit]
+  apply (cfam_sum.restrict_zero_terms P (fun _ => False) _ complex.zero h).mpr
+  apply cfam_sum.empty; intro p hp; exact hp.2

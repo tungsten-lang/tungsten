@@ -1,0 +1,43 @@
+-- Allow local choices of lifts and changes of basis. The mixed
+-- matrix stays fixed while the two frames may vary with the place.
+import modular.graded_link_local
+import modular.graded_link_contraction
+
+-> cuwa.lift_rows (n : ℕ) (H T X : ℕ → ℕ → ℂ) (i : ℕ) : ℕ → ℂ :=
+  cuwa.local_row n H T (X i)
+
+-> cuwa.lift_cols (n : ℕ) (J Y : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  cmat.apply n J (Y j) i
+
+-> cuwa.frame_pair (n k : ℕ) (H A B D X Y : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<k, ∀ j<k, D i j=complex.sub
+    (cmat.pairing n H (cmat.apply n A (X i)) (cmat.apply n B (Y j)))
+    (cmat.pairing n H (X i) (Y j))
+
++ cuwa.frame_pair.contract (n k : ℕ) (H A B D X Y J T : ℕ → ℕ → ℂ)
+    (nz : cmat.det n A≠complex.zero) (iso : cmat.is_unitary n H A)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id) (pair : cuwa.frame_pair n k H A B D X Y) :
+    let Q := cmat.mul n (cmat.inv n A) B in
+    cmat.eq_on k D (cmat.contract n (cuwa.lift_rows n H T X) (cmat.increment (cuwa.position n J T Q)) (cuwa.lift_cols n J Y))
+  intro i hi j hj
+  rw [pair i hi j hj,cuwa.reading.transition n H A B J T nz iso inv]
+  unfold cmat.contract cuwa.reading cmat.mul cuwa.lift_cols cuwa.lift_rows cmat.apply
+  apply csum.congr; intro a ha; rw [complex.mul_comm]
+
+-> cuwa.cleared_frame (n k : ℕ) (H A B D J T : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (x y : ℂ) : Prop :=
+  ∃ X Y L R, cuwa.frame_pair n k H A B D X Y ∧
+    (∀ i<k, ∀ j<n, w (cmat.mul k L (cuwa.lift_rows n H T X) i j)≤1) ∧
+    (∀ i<n, ∀ j<k, w (cmat.mul k (cuwa.lift_cols n J Y) R i j)≤1) ∧
+    cmat.det k L=x ∧ cmat.det k R=y
+
++ cuwa.cleared_frame.det (n k : ℕ) (H A B D J T : ℕ → ℕ → ℂ)
+    (nz : cmat.det n A≠complex.zero) (iso : cmat.is_unitary n H A)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id)
+    (w : ℂ → ℝ) (fw : cfin_place w) (g : ℂ)
+    (pr : cmat.principal n w (w g) (cuwa.position n J T (cmat.mul n (cmat.inv n A) B)))
+    (x y : ℂ) (frame : cuwa.cleared_frame n k H A B D J T w x y) :
+    w (complex.mul (complex.mul x y) (cmat.det k D))≤(w g)^k
+  obtain ⟨X,Y,L,R,pair,l,r,a,b⟩ := frame
+  have eq := cuwa.frame_pair.contract n k H A B D X Y J T nz iso inv pair
+  obtain ⟨p,pw⟩ := fw; rw [←a,←b]; unfold cmat.principal at pr
+  exact cmat.contract.det n k w (cpadic_place.ultrametric p w pw) _ _ _ L R D _ (cpadic_place.nonneg p w pw g) l pr r eq

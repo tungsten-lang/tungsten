@@ -1,0 +1,45 @@
+-- Take the last occupied coordinate on either side. It is essential
+-- to allow the leading coefficient on one side to vanish.
+import modular.flag_leading_pair
+
++ cuwa.flag_span.last_pair (n b k d : ℕ) (len : n=b+(2*k+1)) (dim : d≤k+1)
+    (A : ℕ → ℕ → ℂ) (y : ℕ → ℂ) (sy : cuwa.flag_span n b d y) (nz : ∃ i<n, y i≠complex.zero)
+    (sx : cuwa.flag_span n b k (cmat.apply n A y)) :
+    ∃ t, b≤t ∧ t≤b+k ∧ (cmat.apply n A y t≠complex.zero ∨ y t≠complex.zero) ∧
+      cuwa.shared_lead n b A (cmat.apply n A y t) (y t) t
+  have bound : ∀ i<n, b+k+1≤i → cmat.apply n A y i=complex.zero ∧ y i=complex.zero
+    intro i hi lo; exact ⟨sx i hi (by omega),sy i hi (by omega)⟩
+  obtain ⟨l,all,least⟩ := nat.exists_least_of (fun m => ∀ i<n, m≤i → cmat.apply n A y i=complex.zero ∧ y i=complex.zero) (b+k+1) bound
+  have up : l≤b+k+1 := by by_contra bad; exact least (b+k+1) (by omega) bound
+  obtain ⟨a,ha,hit⟩ := nz
+  have lo : b≤a := by by_contra bad; exact hit (sy a ha (by omega))
+  have small : a<l := by by_contra bad; exact hit (all a ha (by omega)).2
+  have last : cmat.apply n A y (l-1)≠complex.zero ∨ y (l-1)≠complex.zero
+    by_cases z : cmat.apply n A y (l-1)=complex.zero
+    · right; intro e; apply least (l-1) (by omega)
+      intro i hi li; by_cases same : i=l-1
+      · rw [same]; exact ⟨z,e⟩
+      exact all i hi (by omega)
+    left; exact z
+  refine ⟨l-1,by omega,by omega,last,y,?_,?_,rfl,rfl⟩
+  · intro i hi no; by_cases e : i<b
+    · exact sy i hi (by omega)
+    have il : l≤i := by by_contra bad; apply no; constructor <;> omega
+    exact (all i hi il).2
+  intro i hi no; by_cases e : i<b
+  · exact sx i hi (by omega)
+  have il : l≤i := by by_contra bad; apply no; constructor <;> omega
+  exact (all i hi il).1
+
++ cuwa.frame_product.intersection (n b k d : ℕ) (len : n=b+(2*k+1)) (dim : d≤k+1)
+    (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (u : cmat.is_unitary n H A)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (common : ∀ j, b+d≤j → j≤b+k → cuwa.common_flag n b A z j)
+    (zero : cmat.det d (cuwa.frame_product n b H A)=complex.zero) :
+    ∃ t, ∃ c : ℂ, ∃ e : ℂ, b≤t ∧ t≤b+k ∧ (c≠complex.zero ∨ e≠complex.zero) ∧
+      cuwa.shared_lead n b A c e t ∧ (e≠complex.zero → t<b+d)
+  obtain ⟨y,sy,nz,late⟩ := cuwa.frame_product.orthogonal n b k d len dim H A sig.paired u z unit common zero
+  have sx := cuwa.flag_signature.restrict n b k d len dim H A sig u y sy late
+  obtain ⟨t,lo,up,hit,shared⟩ := cuwa.flag_span.last_pair n b k d len dim A y sy nz sx
+  refine ⟨t,cmat.apply n A y t,y t,lo,up,hit,shared,?_⟩
+  intro ne; by_contra high; apply ne; exact sy t (by omega) (by omega)

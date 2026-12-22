@@ -1,0 +1,53 @@
+-- Express the constrained discriminant directly in terms of the
+-- full frame equations. The minimum is attained.
+import modular.graded_frame_index
+import modular.graded_link_common_lattice
+
+-> cuwa.frame_solution (E : ℂ → Prop) (b k h : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (B Z W : ℕ → ℕ → ℂ) (C : (ℂ → ℝ) → ℕ → ℕ → ℂ) (v : ℝ) : Prop :=
+  fher.frame E h h C ∧ clmn.frame_index E h C v ∧
+    frame_ring.matrix E b h (frame_ring.prod h (fher.class_coordinates b X B) C) ∧
+    cuwa.frame_reading E k h Z W C
+
+-> cuwa.value_index (d N b k h : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (B Z W : ℕ → ℕ → ℂ) (D i : ℝ) : Prop :=
+  let E := cm_field d N in
+  1≤i ∧
+    (∃ C v, cuwa.frame_solution E b k h X B Z W C v ∧ (D*i)^2=fher.gram_norm d N b h B*v^2) ∧
+    ∀ C v, cuwa.frame_solution E b k h X B Z W C v → (D*i)^2≤fher.gram_norm d N b h B*v^2
+
++ cuwa.value_index.of_test (d N b k p h : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (B Z W : ℕ → ℕ → ℂ) (D i : ℝ) (T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (eq : ∀ C, cuwa.frame_reading (cm_field d N) k h Z W C ↔ frame_ring.matrix (cm_field d N) p h (frame_ring.prod h T C))
+    (idx : fher.test_index d N b h p X B T D i) : cuwa.value_index d N b k h X B Z W D i
+  obtain ⟨one,⟨C,v,⟨c,vol,int,test⟩,e⟩,bound⟩ := idx
+  refine ⟨one,⟨C,v,⟨c,vol,int,(eq C).mpr test⟩,e⟩,?_⟩
+  intro A u sol; obtain ⟨a,t,m,r⟩ := sol
+  exact bound A u ⟨a,t,m,(eq A).mp r⟩
+
++ cuwa.value_index.unique (d N b k h : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (B Z W : ℕ → ℕ → ℂ) (D i j : ℝ) (pos : 0<D)
+    (a : cuwa.value_index d N b k h X B Z W D i) (c : cuwa.value_index d N b k h X B Z W D j) :
+    i=j
+  have le : ∀ x y, cuwa.value_index d N b k h X B Z W D x → cuwa.value_index d N b k h X B Z W D y → x≤y
+    intro x y m t
+    obtain ⟨one,⟨C,v,sol,e⟩,_⟩ := t
+    have bd := m.2.2 C v sol; rw [←e] at bd
+    have nn := mul_nonneg.real D y (by linarith) (by linarith)
+    have abs := abs_le_of_sq_le_sq.real _ _ bd nn
+    have small := le_abs_self.real (D*x)
+    by_contra bad
+    have lt := mul_lt_mul_of_pos_left.real y x D (by linarith) pos
+    linarith
+  exact le_antisymm.real i j (le i j a c) (le j i c a)
+
++ cuwa.common_lattice.indices (d N b k p h : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (L K : (ℕ → ℂ) → (ℕ → ℂ) → Prop)
+    (D : ℝ) (lat : cuwa.common_lattice d N b h X L K D)
+    (B Z W Q R : ℕ → ℕ → ℂ) (base : cuwa.common_basis (cm_field d N) b h L K B)
+    (sys : cuwa.frame_system (cm_field d N) k p h Z W Q R) :
+    ∃ v i, cuwa.rows_index (cm_field d N) k p Z v ∧ cuwa.value_index d N b k h X B Z W D i
+  obtain ⟨v,T,rows,rep,eq⟩ := cuwa.frame_system.index d N k p h ok F Z W Q R sys
+  obtain ⟨_,_,_,all⟩ := lat
+  obtain ⟨i,test⟩ := (all h B base).2.2 p T rep
+  exact ⟨v,i,rows,cuwa.value_index.of_test d N b k p h X B Z W D i T eq test⟩

@@ -1,0 +1,7 @@
+import modular.graded_isotropic_saturation
+
+#axioms cuwa.pair_coordinates.integral
+#axioms cuwa.pair_saturation.exists
+#axioms cuwa.pair_saturation.volume
+#axioms cuwa.pair_saturation.unique
+#axioms cuwa.pair_saturation.bound

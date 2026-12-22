@@ -1,0 +1,40 @@
+-- Conjugation on a group with an explicit carrier.
+import modular.cm_split_pairing
+
+-> cspa.inner (mul : α → α → α) (inv : α → α) (u a : α) : α := mul (mul u a) (inv u)
+
++ cspa.inner.mem (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (u a : α) (hu : D u) (ha : D a) : D (cspa.inner mul inv u a)
+  exact g.mul_in _ _ (g.mul_in u a hu ha) (g.inv_in u hu)
+
++ cspa.inner.mul (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (u a b : α) (hu : D u) (ha : D a) (hb : D b) :
+    cspa.inner mul inv u (mul a b)=mul (cspa.inner mul inv u a) (cspa.inner mul inv u b)
+  have x := g.mul_in u a hu ha; have y := g.mul_in u b hu hb; have t := g.inv_in u hu
+  unfold cspa.inner
+  rw [←g.assoc _ _ _ (g.mul_in _ _ x t) y t,g.assoc _ _ _ x t y,cspa.inv_cancel_left D one mul inv g u b hu hb,g.assoc u a b hu ha hb]
+
++ cspa.inner.inv (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (u a : α) (hu : D u) (ha : D a) :
+    cspa.inner mul inv u (inv a)=inv (cspa.inner mul inv u a)
+  have iu := g.inv_in u hu; have ia := g.inv_in a ha
+  unfold cspa.inner
+  rw [cspa.inv_mul_rev D one mul inv g (mul u a) (inv u) (g.mul_in u a hu ha) iu,cspa.inv_mul_rev D one mul inv g u a hu ha,cspa.inv_inv D one mul inv g u hu,g.assoc _ _ _ hu ia iu]
+
++ cspa.inner.comp (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (u v a : α) (hu : D u) (hv : D v) (ha : D a) :
+    cspa.inner mul inv u (cspa.inner mul inv v a)=cspa.inner mul inv (mul u v) a
+  have x := g.mul_in v a hv ha; have t := g.inv_in v hv
+  unfold cspa.inner
+  rw [cspa.inv_mul_rev D one mul inv g u v hu hv,g.assoc u v a hu hv ha,←g.assoc _ _ _ hu x t,g.assoc _ _ _ (g.mul_in _ _ hu x) t (g.inv_in u hu)]
+
++ cspa.inner.undo (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (u a : α) (hu : D u) (ha : D a) :
+    cspa.inner mul inv (inv u) (cspa.inner mul inv u a)=a
+  unfold cspa.inner
+  rw [cspa.inv_inv D one mul inv g u hu,←g.assoc _ _ _ (g.inv_in u hu) (g.mul_in u a hu ha) (g.inv_in u hu),cspa.inv_cancel_left D one mul inv g u a hu ha,g.assoc _ _ _ ha (g.inv_in u hu) hu,g.inv_mul u hu,g.mul_one a ha]
+
++ cspa.inner.relative (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (u a b : α) (hu : D u) (ha : D a) (hb : D b) :
+    inv (cspa.inner mul inv u (mul (inv a) b))=cspa.inner mul inv u (mul (inv b) a)
+  rw [←cspa.inner.inv D one mul inv g u _ hu (g.mul_in _ _ (g.inv_in a ha) hb),cspa.inv_mul_rev D one mul inv g _ b (g.inv_in a ha) hb,cspa.inv_inv D one mul inv g a ha]

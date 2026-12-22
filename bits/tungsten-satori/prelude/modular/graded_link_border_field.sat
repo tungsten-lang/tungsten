@@ -1,0 +1,46 @@
+-- The entries tested at a finite place belong to the same field
+-- as the section. The dual test includes a conjugate transpose.
+import modular.graded_link_border_pair
+import modular.primitive_frame_hermite
+
++ fher.rep.at_place (E : ℂ → Prop) (n m : ℕ) (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (r : fher.rep E n m J)
+    (w : ℂ → ℝ) (fw : cfin_place w) : ∀ i<n, ∀ j<m, E (J w i j)
+  intro i hi j hj; obtain ⟨Y,u,eq⟩ := r i hi j hj
+  rw [eq w fw]; exact u.mem w fw
+
++ cuwa.border_det.mem (E : ℂ → Prop) (f : csubfield E)
+    (n b k p m : ℕ) (room : b+k<n) (le : p≤k)
+    (H A : ℕ → ℕ → ℂ) (c : ℂ) (J : ℕ → ℕ → ℂ) (s t : ℕ → ℕ)
+    (h : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<n, ∀ j<n, E (A i j)) (hc : E c)
+    (r : ∀ i<n, ∀ j<n, E (J i j)) (hs : ∀ i<m, s i<n)
+    (nz : cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))≠complex.zero) :
+    E (cuwa.border_det n b k p m H A c J s t)
+  have u := cuwa.section.mem E f n b k p room le H A h a c hc nz
+  unfold cuwa.border_det; rw [cuwa.section.border n b k p m room le H A c J s t nz]
+  apply f.1.2.2.2.2
+  · exact cmat.gl_over.det_mem E f (p+1) _ (cuwa.short_block.mem E f n b k p room le H A h a)
+  apply cmat.gl_over.det_mem E f m; intro i hi j hj; unfold cmat.mul
+  apply csubring.csum_mem E f.1; intro v hv
+  exact f.1.2.2.2.2 _ _ (r (s i) (hs i hi) v hv) (u v (t j))
+
+-> cuwa.border_product (n b k p q m : ℕ) (H A B : ℕ → ℕ → ℂ) (c : ℂ)
+    (J T : ℕ → ℕ → ℂ) (s t u v : ℕ → ℕ) : ℂ :=
+  complex.mul
+    (complex.conj (cuwa.border_det n b k p m H A c (cmat.adj (cmat.mul n H T)) u s))
+    (cuwa.border_det n b k q m H B c J v t)
+
++ cuwa.border_product.mem (E : ℂ → Prop) (f : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (n b k p q m : ℕ) (room : b+k<n) (lp : p≤k) (lq : q≤k)
+    (H A B : ℕ → ℕ → ℂ) (c : ℂ) (J T : ℕ → ℕ → ℂ) (s t u v : ℕ → ℕ)
+    (h : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<n, ∀ j<n, E (A i j)) (d : ∀ i<n, ∀ j<n, E (B i j)) (hc : E c)
+    (r : ∀ i<n, ∀ j<n, E (J i j)) (l : ∀ i<n, ∀ j<n, E (T i j)) (hu : ∀ i<m, u i<n) (hv : ∀ i<m, v i<n)
+    (na : cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))≠complex.zero)
+    (nb : cmat.det (q+1) (cuwa.short_block k q (cuwa.frame_product n b H B))≠complex.zero) :
+    E (cuwa.border_product n b k p q m H A B c J T s t u v)
+  have x : ∀ i<n, ∀ j<n, E (cmat.adj (cmat.mul n H T) i j)
+    intro i hi j hj; unfold cmat.adj; apply star
+    unfold cmat.mul; apply csubring.csum_mem E f.1; intro y hy
+    exact f.1.2.2.2.2 _ _ (h j hj y hy) (l y hy i hi)
+  unfold cuwa.border_product; apply f.1.2.2.2.2
+  · exact star _ (cuwa.border_det.mem E f n b k p m room lp H A c _ u s h a hc x hu na)
+  exact cuwa.border_det.mem E f n b k q m room lq H B c J v t h d hc r hv nb

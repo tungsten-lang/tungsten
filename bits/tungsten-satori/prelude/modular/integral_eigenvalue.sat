@@ -1,0 +1,50 @@
+-- An integral matrix has integral eigenvalues at the chosen place.
+-- Its reduction being the identity gives a strict bound on λ-1.
+import modular.split_matrix_labels
+import number_theory.cyclotomic_cm_field
+import algebra.spectral_det
+
+-> cmat.eigen_line (n : ℕ) (A : ℕ → ℕ → ℂ) (z : ℂ) : Prop :=
+  ∃ u : ℕ → ℂ, (∃ i<n, u i≠complex.zero) ∧
+    ∀ i<n, cmat.apply n A u i=complex.mul z (u i)
+
++ cmat.eigen_line.max_entry (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v)
+    (n : ℕ) (A : ℕ → ℕ → ℂ) (z : ℂ) (line : cmat.eigen_line n A z) :
+    ∃ (u : ℕ → ℂ) (i : ℕ), i<n ∧ 0<v (u i) ∧ (∀ j<n, v (u j)≤v (u i)) ∧
+      cmat.apply n A u i=complex.mul z (u i)
+  obtain ⟨u,h,act⟩ := line
+  obtain ⟨j,hj,nz⟩ := h
+  obtain ⟨i,hi,b⟩ := exists_argmax_real n (by omega) (fun k => v (u k))
+  have pos := is_mult_seminorm.pos_of_ne_zero v (cpadic_place.ultrametric p v pv).1 (u j) nz
+  exact ⟨u,i,hi,lt_of_lt_of_le.real _ _ _ pos (b j hj),b,act i hi⟩
+
++ cmat.eigen_line.integral (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v)
+    (n : ℕ) (A : ℕ → ℕ → ℂ) (z : ℂ) (line : cmat.eigen_line n A z) (int : cmat.is_val_int v n A) :
+    v z≤1
+  obtain ⟨u,i,hi,pos,b,act⟩ := cmat.eigen_line.max_entry p v pv n A z line
+  have a : v (cmat.apply n A u i)≤v (u i)
+    unfold cmat.apply
+    apply cpadic_place.csum_le p v pv n _ _ (by linarith)
+    intro j hj; rw [cpadic_place.mul p v pv]
+    have h := mul_le_mul_of_nonneg_right.real _ _ (v (u j)) (int i hi j hj) (cpadic_place.nonneg p v pv _)
+    linarith [b j hj]
+  rw [act,cpadic_place.mul p v pv] at a
+  by_contra no; nlinarith
+
++ cmat.eigen_line.residue (p : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v)
+    (n : ℕ) (A : ℕ → ℕ → ℂ) (z : ℂ) (line : cmat.eigen_line n A z) (near : cmat.residue_close v n A cmat.id) :
+    nfres.cong v z complex.one
+  obtain ⟨u,i,hi,pos,b,act⟩ := cmat.eigen_line.max_entry p v pv n A z line
+  have e : csum n (fun j => complex.mul (complex.sub (A i j) (cmat.id i j)) (u j))=complex.mul (complex.sub z complex.one) (u i)
+    have h : csum n (fun j => complex.mul (complex.sub (A i j) (cmat.id i j)) (u j))=
+        complex.sub (cmat.apply n A u i) (cmat.apply n cmat.id u i)
+      unfold cmat.apply; rw [←csum.sub]; apply csum.congr; intro j hj; ring
+    rw [h,act,cmat.apply_id_m50 n u i hi]; ring
+  have a : v (csum n (fun j => complex.mul (complex.sub (A i j) (cmat.id i j)) (u j)))<v (u i)
+    apply cpadic_place.csum_lt p v pv n _ _ pos
+    intro j hj; rw [cpadic_place.mul p v pv]
+    have f := near i hi j hj; unfold nfres.cong at f
+    have h := mul_le_mul_of_nonneg_left.real _ _ (v (complex.sub (A i j) (cmat.id i j))) (b j hj) (cpadic_place.nonneg p v pv _)
+    nlinarith
+  rw [e,cpadic_place.mul p v pv] at a
+  unfold nfres.cong; by_contra no; nlinarith

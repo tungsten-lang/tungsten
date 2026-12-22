@@ -1,0 +1,70 @@
+-- A represented adelic change of basis commensurates the integral
+-- subgroup. Equal labels ensure integrality in both directions.
+import modular.group_conjugation
+import modular.integral_conjugate
+import modular.finite_level_residues
+
++ fgl.mul.one (n : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (h : fgl.mul n A B=fgl.one n) (w : ℂ → ℝ) (fw : cfin_place w) :
+    cmat.eq_on n (cmat.mul n (A w) (B w)) cmat.id
+  have x := fgl.mul.eq n A B w fw; rw [h] at x
+  have id : cmat.eq_on n (fgl.one n w) cmat.id := fgl.cut.eq n (fun _ => cmat.id) w fw
+  exact cmat.eq_on_trans n _ _ _ (cmat.eq_on_symm n _ _ x) id
+
++ fgl.mul.rep (E : ℂ → Prop) (k : ℕ) (nf : cnf E k) (n : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : fher.rep E n n A) (b : fher.rep E n n B) :
+    fher.rep E n n (fgl.mul n A B)
+  unfold fgl.mul
+  exact fgl.cut.rep E n _ (fher.rep.mul E k n n n nf A B a b)
+
++ fgl.level.of_both (E : ℂ → Prop) (n : ℕ) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ha : fgl.group n A)
+    (rep : fher.rep E n n A)
+    (left : ∀ w, cfin_place w → cmat.is_val_int w n (A w))
+    (right : ∀ w, cfin_place w → cmat.is_val_int w n (fgl.inv n A w)) : fgl.level E n A
+  refine ⟨ha.1,rep,?_⟩; intro w fw
+  have g := fgl.laws n
+  exact ⟨left w fw,fgl.inv n A w,right w fw,fgl.mul.one n _ _ (g.mul_inv A ha) w fw,fgl.mul.one n _ _ (g.inv_mul A ha) w fw⟩
+
++ fgl.inner.integral (E : ℂ → Prop) (n L R : ℕ) (pos : 1≤L*R)
+    (A X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ha : fgl.group n A) (hx : fgl.level E n X)
+    (hxi : fgl.level E n (fgl.inv n X))
+    (l : fher.cleared n L A) (r : fher.cleared n R (fgl.inv n A))
+    (near : ∀ w, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (complex.inv (ccm_box.den (L*R))) (fun i j => complex.sub (Y w i j) (X w i j)))) :
+    ∀ w, cfin_place w → cmat.is_val_int w n (cspa.inner (fgl.mul n) (fgl.inv n) A (fgl.mul n (fgl.inv n X) Y) w)
+  intro w fw
+  obtain ⟨p,pw⟩ := fw
+  have z : cfin_place w := ⟨p,pw⟩
+  have g := fgl.laws n
+  have h := cmat.is_val_int.relative p n w pw _ (X w) (Y w) (fgl.inv n X w) ((fgl.mul n (fgl.inv n X) Y) w) (hxi.2.2 w z).1 (fgl.mul.one n _ _ (g.inv_mul X (fgl.level.regular E n X hx)) w z) (fgl.mul.eq n _ _ w z) (near w z)
+  have c := cuwa.position.integral p n L R pos w pw (A w) (fgl.inv n A w) _ (fgl.mul.one n _ _ (g.mul_inv A ha) w z) (by intro i hi j hj; exact l i hi j hj p w pw) (by intro i hi j hj; exact r i hi j hj p w pw) h
+  intro i hi j hj
+  unfold cspa.inner
+  have e := fgl.mul.eq n (fgl.mul n A (fgl.mul n (fgl.inv n X) Y)) (fgl.inv n A) w z
+  have t := fgl.mul.eq n A (fgl.mul n (fgl.inv n X) Y) w z
+  rw [e i hi j hj,cmat.mul_congr_left n _ _ _ i j (t i hi)]
+  exact c i hi j hj
++ fgl.level.commensurate (d N n : ℕ) (field : ctp.field_ok d N)
+    (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ha : fgl.group n A)
+    (a : fher.rep (cm_field d N) n n A) (b : fher.rep (cm_field d N) n n (fgl.inv n A)) :
+    ∃ M : ℕ, ∃ tag : (((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ),
+      (∀ X, fgl.level (cm_field d N) n X → tag X<M) ∧
+      ∀ X Y, fgl.level (cm_field d N) n X → fgl.level (cm_field d N) n Y → tag X=tag Y →
+        fgl.level (cm_field d N) n (cspa.inner (fgl.mul n) (fgl.inv n) A (fgl.mul n (fgl.inv n X) Y))
+  have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
+  have f := cm_field.subfield d N field.prime field.d4 field.N1_pos field.not_dvd
+  have s := fgl.level.sub _ _ nf f n
+  obtain ⟨L,lp,l⟩ := fher.clear d N n field A a
+  obtain ⟨R,rp,r⟩ := fher.clear d N n field (fgl.inv n A) b
+  have pos : 1≤L*R := by nlinarith
+  have mem := f.2 _ (csubfield.of_nat_mem _ f (L*R)) (ccm_box.den_ne_zero _ pos)
+  obtain ⟨M,tag,bound,same⟩ := fgl.level.residues d N n field (complex.inv (ccm_box.den (L*R))) mem
+  refine ⟨M,tag,bound,?_⟩
+  intro X Y hx hy eq
+  have h := s.mul_in _ _ (s.inv_in X hx) hy
+  have rep : fher.rep (cm_field d N) n n (cspa.inner (fgl.mul n) (fgl.inv n) A (fgl.mul n (fgl.inv n X) Y)) := fgl.mul.rep _ _ nf n _ _ (fgl.mul.rep _ _ nf n _ _ a h.2.1) b
+  have g := fgl.laws n
+  have t := cspa.inner.mem _ _ _ _ g A _ ha (s.le _ h)
+  apply fgl.level.of_both (cm_field d N) n (cspa.inner (fgl.mul n) (fgl.inv n) A (fgl.mul n (fgl.inv n X) Y)) t rep
+  · exact fgl.inner.integral _ n L R pos A X Y ha hx (s.inv_in X hx) l r (same X Y hx hy eq)
+  rw [cspa.inner.relative _ _ _ _ g A X Y ha (s.le X hx) (s.le Y hy)]
+  exact fgl.inner.integral _ n L R pos A Y X ha hy (s.inv_in Y hy) l r (same Y X hy hx eq.symm)

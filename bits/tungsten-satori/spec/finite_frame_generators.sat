@@ -1,0 +1,6 @@
+import modular.finite_frame_generators
+
+#axioms fher.generators.read
+#axioms fher.generators.exists
+#axioms frame_ring.matrix.id
+#axioms fher.generators.integral

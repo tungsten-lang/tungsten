@@ -1,0 +1,48 @@
+-- A failed extension gives one functional on the ambient space.
+-- Its values on the moving flag are the coordinates of m A.
+import modular.flag_extension_rows
+
+-> cuwa.covector (n : ℕ) (m : ℕ → ℂ) (A : ℕ → ℕ → ℂ) (l : ℕ) : ℂ :=
+  csum n (fun i => complex.mul (A i l) (m i))
+
+-> cuwa.flag_mask (b t : ℕ) (x : ℕ → ℂ) (i : ℕ) : ℂ :=
+  if b≤i ∧ i<t then complex.zero else x i
+
++ cuwa.flag_mask.vanish (n b t : ℕ) (A : ℕ → ℕ → ℂ) (x : ℕ → ℂ)
+    (ker : ∀ j<n, cmat.apply n (cuwa.flag_rows b t A) x j=complex.zero) (ht : t<n) :
+    ∀ l, b≤l → l<t → cuwa.flag_mask b t x l=complex.zero ∧ cuwa.covector n (cuwa.flag_mask b t x) A l=complex.zero
+  intro l lo up; have prev : b≤l ∧ l<t := ⟨lo,up⟩
+  constructor
+  · unfold cuwa.flag_mask; rw [if_pos prev]
+  rw [←ker l (by omega)]; unfold cuwa.covector cmat.apply
+  apply csum.congr; intro i hi; unfold cuwa.flag_mask cuwa.flag_rows; rw [if_pos prev]
+  by_cases a : b≤i ∧ i<t
+  · simp only [if_pos a,complex.mul_zero,complex.zero_mul]
+  simp only [if_neg a]
+
++ cuwa.flag_mask.read (n b t : ℕ) (ht : t<n) (A : ℕ → ℕ → ℂ) (c e : ℂ) (x : ℕ → ℂ) :
+    csum n (fun i => complex.mul (cuwa.flag_difference b t A c e i) (x i))=
+      complex.sub (complex.mul c (cuwa.flag_mask b t x t)) (complex.mul e (cuwa.covector n (cuwa.flag_mask b t x) A t))
+  have h : csum n (fun i => complex.mul (cmat.id i t) (cuwa.flag_mask b t x i))=cuwa.flag_mask b t x t
+    have q := cmat.mul_id_left n (fun i _ => cuwa.flag_mask b t x i) t 0 ht
+    rw [←q]; unfold cmat.mul; apply csum.congr; intro i hi
+    by_cases same : i=t
+    · rw [same]
+    unfold cmat.id; rw [if_neg same,if_neg (by omega)]
+  rw [←h]; unfold cuwa.covector
+  rw [←csum.scale_left,←csum.scale_left,←csum.sub]
+  apply csum.congr; intro i hi; unfold cuwa.flag_mask cuwa.flag_difference
+  by_cases early : b≤i ∧ i<t
+  · simp only [if_pos early]; ring
+  simp only [if_neg early]; ring
+
++ cuwa.shared_lead.separate (n b t : ℕ) (lo : b≤t) (ht : t<n) (A : ℕ → ℕ → ℂ) (c e : ℂ)
+    (no : ¬cuwa.shared_lead n b A c e t) :
+    ∃ m, (∀ i, b≤i → i<t → m i=complex.zero ∧ cuwa.covector n m A i=complex.zero) ∧
+      complex.sub (complex.mul c (m t)) (complex.mul e (cuwa.covector n m A t))=complex.one
+  have outside : ¬cmat.row_span n n (cuwa.flag_rows b t A) (cuwa.flag_difference b t A c e)
+    intro span; exact no (cuwa.shared_lead.of_span n b t lo ht A c e span)
+  have h := cmat.normalized_kernel_reading_spec n n (cuwa.flag_rows b t A) (cuwa.flag_difference b t A c e) outside
+  refine ⟨cuwa.flag_mask b t (cmat.normalized_kernel_reading n n (cuwa.flag_rows b t A) (cuwa.flag_difference b t A c e)),?_,?_⟩
+  · exact cuwa.flag_mask.vanish n b t A _ h.1 ht
+  rw [←cuwa.flag_mask.read n b t ht A c e]; exact h.2

@@ -1,0 +1,7 @@
+import modular.graded_link_section_level
+
+#axioms cuwa.section_level.le
+#axioms cuwa.section_level.keep
+#axioms cuwa.section_det.factor
+#axioms cuwa.section_det.ne
+#axioms cuwa.section_det.norm

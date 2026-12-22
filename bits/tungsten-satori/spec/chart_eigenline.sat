@@ -1,0 +1,6 @@
+import modular.chart_eigenline
+
+#axioms cmat.mul.scalar_column
+#axioms cmat.mul.fixed_column
+#axioms cmat.eigen_line.position
+#axioms fgl.chart.eigen_line

@@ -1,0 +1,24 @@
+-- One integer clears the whole table, including all pairs of
+-- labels. There is no asserted upper bound on this integer.
+import modular.graded_link_gap
+import modular.fractional_matrix_translations
+
++ cuwa.mixed.denominator (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (f : ℕ) (basis : ℕ → ℂ) (lat : ccm_lattice E r J φ f basis)
+    (b N h : ℕ) (B : ℕ → ℕ → ℕ → ℂ)
+    (u : ∀ a<h, fgl.isometry E (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) (B a)) :
+    ∃ m : ℕ, 1≤m ∧ ∀ a<h, ∀ d<h, ∀ i<b+1, ∀ j<b+1,
+      cnf_int E (complex.mul (ccm_box.den m) (cuwa.mixed (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) (B a) (B d) i j))
+  set G := cuwa.middle_metric b (complex.of_real (N:ℝ)) with hG
+  set T := fun a d => cmat.pad_matrix (b+1) (b+1) (cuwa.mixed (b+1) G (B a) (B d)) with hT
+  have mem : ∀ i<b+1, ∀ j<b+1, E (G i j)
+    intro i hi j hj; rw [hG]; exact cuwa.middle_metric.mem E lat.nf.1 b N i j
+  have good : ∀ a<h, ∀ d<h, cmat.bounded_matrix E (b+1) (b+1) (T a d)
+    intro a ha d hd; constructor
+    · intro i hi j hj; rw [hT]; unfold cmat.pad_matrix; rw [if_pos ⟨hi,hj⟩]
+      exact cuwa.mixed.mem E lat.nf.1 lat.cm.conj_mem (b+1) G (B a) (B d) mem (u a ha) (u d hd) i j hi hj
+    intro i j no; rw [hT]; unfold cmat.pad_matrix; rw [if_neg no]
+  obtain ⟨m,pos,clear⟩ := cnf.matrix_table_denominator E (2*f) lat.nf h (b+1) (b+1) T good
+  refine ⟨m,pos,?_⟩; intro a ha d hd i hi j hj
+  have e := (clear a ha d hd).1 i hi j hj
+  rw [hT] at e; unfold cmat.pad_matrix at e; rw [if_pos ⟨hi,hj⟩] at e; exact e

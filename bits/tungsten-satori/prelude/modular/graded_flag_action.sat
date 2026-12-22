@@ -1,0 +1,37 @@
+-- On a vector supported in degrees at most r, a unipotent
+-- transformation leaves all components of degree at least r fixed.
+import modular.graded_block_order
+import algebra.dyad_spread
+import algebra.spectral_det
+
++ cuwa.unipotent.above (n : ℕ) (d : ℕ → ℕ) (U : Mat n n) (u : cuwa.unipotent n d U)
+    (x : ℕ → ℂ) (i : ℕ) (hi : i<n) (vanish : ∀ j<n, d i<d j → x j=complex.zero) :
+    cmat.apply n U x i=x i
+  have e : cmat.apply n U x i=cmat.apply n cmat.id x i
+    unfold cmat.apply; apply csum.congr; intro j hj
+    by_cases lt : d i<d j
+    · rw [vanish j hj lt,complex.mul_zero,complex.mul_zero]
+    rw [u i hi j hj lt]
+  rw [e,cmat.apply_id_m50 n x i hi]
+
++ cuwa.unipotent.flag_fix (n b k : ℕ) (d : ℕ → ℕ) (same : ∀ i<n, d i=2*cuwa.string_grade b k i)
+    (U : Mat n n) (u : cuwa.unipotent n d U)
+    (t : ℕ) (lo : b≤t) (up : t≤b+k)
+    (x : ℕ → ℂ) (span : ∀ i<n, ¬(b≤i ∧ i≤t) → x i=complex.zero)
+    (i : ℕ) (hi : i<n) (out : ¬(b≤i ∧ i<t)) :
+    cmat.apply n U x i=x i
+  apply cuwa.unipotent.above n d U u x i hi
+  intro j hj lt; apply span j hj
+  intro h; rw [same i hi,same j hj] at lt
+  unfold cuwa.string_grade at lt
+  have ge : ¬j<b := by omega
+  rw [if_neg ge] at lt
+  by_cases first : i<b
+  · rw [if_pos first] at lt; omega
+  rw [if_neg first] at lt; apply out; constructor <;> omega
+
++ cmat.intertwiner.apply_vector (n : ℕ) (S U A B : Mat n n)
+    (eq : cmat.eq_on n (cmat.mul n S A) (cmat.mul n B U)) (v : ℕ → ℂ) (i : ℕ) (hi : i<n) :
+    cmat.apply n B (cmat.apply n U v) i=cmat.apply n S (cmat.apply n A v) i
+  rw [←cmat.apply_mul_rect,←cmat.apply_mul_rect]
+  unfold cmat.apply; apply csum.congr; intro j hj; rw [eq i hi j hj]

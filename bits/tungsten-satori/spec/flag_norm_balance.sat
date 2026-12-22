@@ -1,0 +1,5 @@
+import modular.flag_norm_balance
+
+#axioms cuwa.flag_signature.balance
+#axioms cuwa.flag_signature.difference
+#axioms cuwa.flag_span.of_head_zero

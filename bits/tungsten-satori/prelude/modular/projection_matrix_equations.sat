@@ -1,0 +1,27 @@
+-- Project linear equations with coefficients in the subfield.
+-- The unknown matrices occur on opposite sides of A.
+import modular.subfield_projection
+import matrix
+
++ cfproj.linear.sum (E : ℂ → Prop) (field : csubfield E) (f : ℂ → ℂ) (p : cfproj.linear E f)
+    (n : ℕ) (v : ℕ → ℂ) : f (csum n v)=csum n (fun j => f (v j))
+  induction n with k ih
+  · simp only [csum.zero]; exact p.fixed _ field.1.1
+  rw [succ_eq_add_one.nat,csum.succ,csum.succ,p.add,ih]
+
++ cfproj.linear.unit_gap (E : ℂ → Prop) (field : csubfield E) (f : ℂ → ℂ) (p : cfproj.linear E f)
+    (x y : ℂ) (e : complex.sub x y=complex.one) : complex.sub (f x) (f y)=complex.one
+  have eq : x=complex.add (complex.sub x y) y := by ring
+  rw [eq,e,p.add,p.fixed _ field.1.2.1]; ring
+
++ cfproj.linear.intertwine (E : ℂ → Prop) (field : csubfield E) (f : ℂ → ℂ) (p : cfproj.linear E f)
+    (n : ℕ) (X A Y : ℕ → ℕ → ℂ) (a : ∀ i<n, ∀ j<n, E (A i j))
+    (eq : ∀ i<n, ∀ j<n, cmat.mul n X A i j=cmat.mul n A Y i j) :
+    ∀ i<n, ∀ j<n, cmat.mul n (fun l r => f (X l r)) A i j=cmat.mul n A (fun l r => f (Y l r)) i j
+  intro i hi j hj
+  have left : cmat.mul n (fun l r => f (X l r)) A i j=f (cmat.mul n X A i j)
+    unfold cmat.mul; rw [cfproj.linear.sum E field f p]
+    apply csum.congr; intro k hk
+    rw [complex.mul_comm (X i k),p.scale _ _ (a k hk j hj),complex.mul_comm]
+  rw [left,eq i hi j hj]; unfold cmat.mul; rw [cfproj.linear.sum E field f p]
+  apply csum.congr; intro k hk; exact p.scale _ _ (a i hi k hk)

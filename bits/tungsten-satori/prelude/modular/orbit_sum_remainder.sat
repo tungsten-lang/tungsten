@@ -1,0 +1,67 @@
+-- Add back finitely many zero sums to an unordered sum. Repeated
+-- classes are allowed and do not require choosing representatives.
+import modular.cell_orbit_tail
+
++ cfam_sum.restore_zero_pieces (P : α → Prop) (R : ℕ → α → Prop)
+    (F : α → ℂ) (s : ℂ) (n : ℕ)
+    (sub : ∀ i<n, ∀ a, R i a → P a)
+    (common : ∀ i<n, ∀ j<n, ∀ a b, R i a → R j a → R j b → R i b)
+    (zero : ∀ i<n, cfam_sum (R i) F complex.zero)
+    (tail : cfam_sum (fun a => P a ∧ ∀ i<n, ¬R i a) F s) :
+    cfam_sum P F s
+  induction n with sub common zero tail k ih sub common zero tail
+  · apply cfam_sum.congr _ _ F F s _ _ tail
+    · intro a; constructor
+      · intro h; exact h.1
+      intro h; exact ⟨h,by intro i hi; omega⟩
+    intro a ha; rfl
+  rw [succ_eq_add_one.nat] at sub common zero tail
+  apply ih (by intro i hi; exact sub i (by omega)) (by intro i hi j hj; exact common i (by omega) j (by omega)) (by intro i hi; exact zero i (by omega))
+  by_cases rep : ∃ i<k, ∃ a, R i a ∧ R k a
+  · obtain ⟨i,hi,x,u,v⟩ := rep
+    apply cfam_sum.congr _ _ F F s _ _ tail
+    · intro a; constructor
+      · intro h; exact ⟨h.1,by intro j hj; exact h.2 j (by omega)⟩
+      intro h; refine ⟨h.1,?_⟩
+      intro j hj hit
+      by_cases last : j=k
+      · rw [last] at hit; exact h.2 i hi (common i (by omega) k (by omega) x a u v hit)
+      exact h.2 j (by omega) hit
+    intro a ha; rfl
+  have apart : ∀ a, ¬((P a ∧ ∀ i<k+1, ¬R i a) ∧ R k a)
+    intro a ha; exact ha.1.2 k (by omega) ha.2
+  have sum := cfam_sum.union _ (R k) F s complex.zero apart tail (zero k (by omega))
+  rw [complex.add_zero] at sum
+  apply cfam_sum.congr _ _ F F s _ _ sum
+  · intro a; constructor
+    · intro h; obtain h | h := h
+      · exact ⟨h.1,by intro i hi; exact h.2 i (by omega)⟩
+      refine ⟨sub k (by omega) a h,?_⟩
+      intro i hi hit; exact rep ⟨i,hi,a,hit,h⟩
+    intro h; by_cases last : R k a
+    · right; exact last
+    left; refine ⟨h.1,?_⟩
+    intro i hi hit; by_cases eq : i=k
+    · rw [eq] at hit; exact last hit
+    exact h.2 i (by omega) hit
+  intro a ha; rfl
+
++ amp.orbit_tail.sum_bound (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (P : α → Prop) (sub : ∀ a, P a → D a)
+    (stable : ∀ a b, P a → amp.term_orbit D L R mul a b → P b)
+    (n : ℕ) (X : ℕ → α) (mem : ∀ i<n, P (X i))
+    (F : α → ℂ) (B : ℝ)
+    (zero : ∀ i<n, cfam_sum (amp.term_orbit D L R mul (X i)) F complex.zero)
+    (tail : cfam_abs (amp.orbit_tail D L R mul P n X) F B) :
+    ∃ s, cfam_sum P F s ∧ complex.abs s≤B
+  obtain ⟨s,h⟩ := cfam_abs.exists_sum _ F B tail
+  refine ⟨s,?_,cfam_sum.abs_le _ F B s tail h⟩
+  apply cfam_sum.restore_zero_pieces P (fun i => amp.term_orbit D L R mul (X i)) F s n _ _ zero h
+  · intro i hi a hit; exact stable _ _ (mem i hi) hit
+  intro i hi j hj a b u v w
+  have x := sub _ (mem i hi)
+  have y := sub _ (mem j hj)
+  have t := amp.term_orbit.symm D L R one mul inv g l r (X j) a y v
+  have q := amp.term_orbit.trans D L R one mul inv g l r (X i) a (X j) x u t
+  exact amp.term_orbit.trans D L R one mul inv g l r (X i) (X j) b x q w

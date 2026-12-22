@@ -1,0 +1,52 @@
+-- A single absolutely summable function on C controls all
+-- choices from each fiber, even when choices vary with x.
+import modular.bounded_orbit_shift
+import modular.packing_tensor_sums
+
++ packing.factor.absolute_product (C : α → Prop) (E : ℕ → α → α → Prop) (w : ℕ → α → ℝ) (K : ℕ → ℝ)
+    (m : ℕ) (h : ∀ t<m, packing.factor C (E t) (w t) (K t))
+    (sep : ∀ x y, C x → C y → (∀ t<m, E t x y) → x=y) :
+    cfam_abs C (fun x => complex.of_real (∏ t<m, w t x)) (∏ t<m, K t)
+  intro n f hf
+  have apart : ∀ i<n, ∀ l<n, (∀ t<m, E t (f i) (f l)) → i=l
+    intro i hi l hl a; by_contra ne
+    exact hf.2 i hi l hl ne (sep _ _ (hf.1 i hi) (hf.1 l hl) a)
+  have b := packing.product_bound C E w K m h n f hf.1 apart
+  refine le_trans.real _ _ _ ?_ b; apply sum_le.real; intro i hi
+  have p := packing.product_pos m (fun t => w t (f i)) (by intro t ht; exact (h t ht).2.1 _ (hf.1 i hi))
+  rw [complex.abs_of_real_nonneg _ (by linarith)]; linarith
+
++ cmat.apply.absolute_row (n : ℕ) (A : Mat n n) (v : ℕ → ℂ) (i : ℕ) (R : ℝ)
+    (h : ∀ j<n, complex.abs (v j)≤R) :
+    complex.abs (cmat.apply n A v i)≤(∑ j<n, complex.abs (A i j))*R
+  unfold cmat.apply; rw [←sum_mul_const.real]
+  refine le_trans.real _ _ _ (csum.abs_le n (fun j => complex.mul (A i j) (v j))) ?_
+  apply sum_le.real; intro j hj
+  rw [complex.abs_mul]; exact mul_le_mul_of_nonneg_left.real _ _ _ (h j hj) (complex.abs_nonneg (A i j))
+
++ packing.dominates.assemble (C : α → Prop) (E : ℕ → α → α → Prop) (m : ℕ) (N : ℕ → ℕ)
+    (F : ℕ → β → ℕ → ℂ) (P : ℕ → α → β → Prop)
+    (h : ∀ t<m, packing.dominates C (E t) (N t) (F t) (P t))
+    (sep : ∀ x y, C x → C y → (∀ t<m, E t x y) → x=y)
+    (n : ℕ) (dim : fg.pi_card N m=n) (A : Mat n n) (i : ℕ) :
+    ∃ g B, cfam_abs C g B ∧ ∀ x, C x → ∀ Z, (∀ t<m, P t x (Z t)) →
+      complex.abs (cmat.apply n A (galg.pi_tensor N (fun t => F t (Z t)) m) i)≤complex.abs (g x)
+  set Q := fun t w K => packing.factor C (E t) w K ∧ ∀ x, C x → ∀ z, P t x z → ∀ j<N t, complex.abs (F t z j)≤w x with hQ
+  set w := fun t => choice (fun z => ∃ b, Q t z b) with hw
+  set K := fun t => choice (Q t (w t)) with hK
+  have r : ∀ t<m, Q t (w t) (K t)
+    intro t ht; rw [hK]; apply choice.spec
+    have a : ∃ z b, Q t z b := by rw [hQ]; exact h t ht
+    rw [hw]; exact choice.spec (fun z => ∃ b, Q t z b) a
+  rw [hQ] at r
+  have f : ∀ t<m, packing.factor C (E t) (w t) (K t) := by intro t ht; exact (r t ht).1
+  set L := (∑ j<n, complex.abs (A i j)) with hL
+  have nn : 0≤L := by rw [hL]; exact sum_nonneg.real _ n (by intro j hj; exact complex.abs_nonneg _)
+  have b := packing.factor.absolute_product C E w K m f sep
+  refine ⟨fun x => complex.mul (complex.of_real L) (complex.of_real (∏ t<m, w t x)),complex.abs (complex.of_real L)*(∏ t<m, K t),cfam_abs.const_mul C _ _ (complex.of_real L) b,?_⟩
+  intro x hx Z z
+  have p := packing.product_pos m (fun t => w t x) (by intro t ht; exact (f t ht).2.1 x hx)
+  have v := packing.tensor_le N (fun t => F t (Z t)) (fun t => w t x) m (by intro t ht; exact (r t ht).2 x hx (Z t) (z t ht))
+  rw [dim] at v
+  rw [complex.abs_mul,complex.abs_of_real_nonneg L nn,complex.abs_of_real_nonneg (∏ t<m, w t x) (by linarith),hL]
+  exact cmat.apply.absolute_row n A _ i _ v

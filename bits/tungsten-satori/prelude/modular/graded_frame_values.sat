@@ -1,0 +1,92 @@
+-- The rows before the cutoff already span all the isotropic
+-- frame readings. The column at the center is included in every test.
+import modular.graded_flag_inverse
+import modular.graded_link_common_head
+
+-> cuwa.frame_head (n b : ℕ) (H A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  cmat.adj (cmat.mul n H A) (b+i) j
+
++ cuwa.frame_head.split (n b p : ℕ) (room : b+p≤n) (H A : ℕ → ℕ → ℂ)
+    (x : ℕ → ℂ) (cut : ∀ j<n, b+p≤j → x j=complex.zero) (i : ℕ) :
+    cmat.apply n (cmat.adj (cmat.mul n H A)) x (b+i)=
+      complex.add (cmat.apply b (cuwa.frame_head n b H A) x i)
+        (cmat.apply p (cmat.adj (cuwa.frame_product n b H A)) (fun j => x (b+j)) i)
+  set f := fun j => complex.mul (cuwa.frame_head n b H A i j) (x j) with hf
+  have e : csum n f=csum (b+p) f
+    rw [←csum.truncate (b+p) n room]; apply csum.congr; intro j hj
+    by_cases ok : j<b+p
+    · rw [if_pos ok]
+    rw [if_neg ok,hf,cut j hj (by omega),complex.mul_zero]
+  rw [csum.split_add,hf] at e; exact e
+
++ cuwa.frame_product.rows (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
+    (H A : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H)
+    (iso : cmat.is_unitary n H A) (nz : cmat.det n A≠complex.zero)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (h : ∀ r, b+p≤r → r<b+k → cuwa.common_flag n b A z r) (j : ℕ) (hj : j<k) :
+    let K := cmat.adj (cuwa.frame_product n b H A) in
+    cmat.col_span (k+1) p K (cmat.col K j)
+  obtain ⟨x,mid,tail,read⟩ := cuwa.common_flag.trim_output n b k p len le H A herm pair iso nz z unit h (cmat.col cmat.id (b+j))
+  have zero : ∀ t<n, (t<b ∨ b+p≤t) → x t=complex.zero
+    intro t ht out
+    by_cases lo : t<b
+    · rw [mid t ht (by omega)]; unfold cmat.col cmat.id; rw [if_neg (by omega)]
+    by_cases hi : t<b+k
+    · exact tail t (by omega) hi
+    rw [mid t ht (by omega)]; unfold cmat.col cmat.id; rw [if_neg (by omega)]
+  refine ⟨fun a => x (b+a),?_⟩
+  intro i hi
+  have e := read i hi
+  have early : cmat.apply b (cuwa.frame_head n b H A) x i=complex.zero
+    unfold cmat.apply; apply csum.zero_of_all_zero; intro t ht
+    rw [zero t (by omega) (by omega),complex.mul_zero]
+  rw [cuwa.frame_head.split n b p (by omega) H A x (by intro t ht lo; exact zero t ht (by omega)) i,early,complex.zero_add,cmat.apply_id_col n _ (b+j) (b+i) (by omega)] at e
+  exact e.symm
+
++ cuwa.frame_head.zero (n b k : ℕ) (len : n=b+(2*k+1))
+    (H A : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H)
+    (iso : cmat.is_unitary n H A) (y v : ℕ → ℂ) (lift : cuwa.middle_lift n b k (cuwa.flat b y) v)
+    (i : ℕ) (hi : i<k+1) :
+    cmat.apply n (cmat.adj (cmat.mul n H A)) (cmat.apply n A v) (b+i)=complex.zero
+  have eq : cmat.apply n (cmat.adj (cmat.mul n H A)) (cmat.apply n A v) (b+i)=cmat.apply n H v (b+i)
+    rw [←cmat.apply_mul_rect]; unfold cmat.apply; apply csum.congr; intro j hj
+    have e : cmat.mul n (cmat.adj (cmat.mul n H A)) A (b+i) j=H (b+i) j
+      have row : ∀ t<n, cmat.adj (cmat.mul n H A) (b+i) t=cmat.mul n (cmat.adj A) H (b+i) t
+        intro t ht; rw [cmat.adj_mul]
+        apply cmat.mul_congr_right; intro a ha; exact (herm a ha t ht).symm
+      rw [cmat.mul_congr_left n _ (cmat.mul n (cmat.adj A) H) A (b+i) j row]
+      exact iso _ (by omega) j hj
+    rw [e]
+  rw [eq]; apply (cuwa.paired_flag.read n b k len H pair (b+i) (by omega) (by omega) v).mpr
+  by_cases e : 2*(b+k)-(b+i)=b+k
+  · rw [e,lift.2.1]; unfold cuwa.flat; rw [if_neg (by omega)]
+  exact lift.2.2 _ (by omega) (by omega)
+
++ cuwa.link.values (E : ℂ → Prop) (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
+    (H A : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H)
+    (iso : cmat.is_unitary n H A) (nz : cmat.det n A≠complex.zero)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (h : ∀ r, b+p≤r → r<b+k → cuwa.common_flag n b A z r) (u y : ℕ → ℂ)
+    (link : cuwa.link E n b k A (cuwa.flat b u) (cuwa.flat b y)) :
+    cmat.col_span (k+1) p (cmat.adj (cuwa.frame_product n b H A)) (cmat.apply b (cuwa.frame_head n b H A) u)
+  obtain ⟨v,mem,a,d⟩ := link
+  obtain ⟨x,mid,tail,read⟩ := cuwa.common_flag.trim_output n b k p len le H A herm pair iso nz z unit h (cmat.apply n A v)
+  have cut : ∀ j<n, b+p≤j → x j=complex.zero
+    intro j hj lo
+    by_cases early : j<b+k
+    · exact tail j lo early
+    rw [mid j hj (by omega)]
+    by_cases eq : j=b+k
+    · rw [eq,d.2.1]; unfold cuwa.flat; rw [if_neg (by omega)]
+    exact d.2.2 j hj (by omega)
+  have head : ∀ j<b, x j=u j
+    intro j hj; rw [mid j (by omega) (by omega),d.1 j hj]; unfold cuwa.flat; rw [if_pos hj]
+  refine ⟨fun a => complex.mul (complex.neg complex.one) (x (b+a)),?_⟩
+  intro i hi
+  have e := read i hi
+  rw [cuwa.frame_head.split n b p (by omega) H A x cut i,cmat.apply.agree b _ x u head i,cuwa.frame_head.zero n b k len H A herm pair iso y v a i hi] at e
+  have aux : ∀ s t, complex.add s t=complex.zero → s=complex.mul (complex.neg complex.one) t
+    intro s t eq; have h' : s=complex.sub (complex.add s t) t := by ring
+    rw [h',eq]; ring
+  rw [cmat.apply_scaled_vector p _ (complex.neg complex.one) (fun a => x (b+a))]
+  exact aux _ _ e

@@ -1,0 +1,28 @@
+-- Descend the two matrices simultaneously. The individual vector
+-- and covector need not have entries in the coefficient field.
+import modular.flag_outer
+import modular.projection_matrix_equations
+
++ cuwa.across.map (n b t : ℕ) (X : ℕ → ℕ → ℂ) (h : cuwa.across n b t X)
+    (f : ℂ → ℂ) (zero : f complex.zero=complex.zero) :
+    cuwa.across n b t (fun i j => f (X i j))
+  intro i hi j hj no; rw [h i hi j hj no,zero]
+
++ cuwa.flag_pair.descend (E : ℂ → Prop) (field : csubfield E) (n b t : ℕ)
+    (A X Y : ℕ → ℕ → ℂ) (a : ∀ i<n, ∀ j<n, E (A i j)) (pair : cuwa.flag_pair n b t A X Y) :
+    ∃ U, ∃ V, (∀ i j, E (U i j)) ∧ (∀ i j, E (V i j)) ∧ cuwa.flag_pair n b t A U V
+  obtain ⟨f,p⟩ := cfproj.exists E field
+  have z := p.fixed _ field.1.1
+  refine ⟨fun i j => f (X i j),fun i j => f (Y i j),?_,?_,?_,?_,?_,?_⟩
+  · intro i j; exact p.mem _
+  · intro i j; exact p.mem _
+  · exact cuwa.across.map n b t X pair.left f z
+  · exact cuwa.across.map n b t Y pair.right f z
+  · exact cfproj.linear.intertwine E field f p n X A Y a pair.commute
+  exact cfproj.linear.unit_gap E field f p _ _ pair.gap
+
++ cuwa.flag_break.field (E : ℂ → Prop) (field : csubfield E) (n b k : ℕ) (len : b+k<n)
+    (A : ℕ → ℕ → ℂ) (a : ∀ i<n, ∀ j<n, E (A i j)) (bad : cuwa.flag_break n b k A) :
+    ∃ t, b≤t ∧ t<b+k ∧ ∃ X, ∃ Y, (∀ i j, E (X i j)) ∧ (∀ i j, E (Y i j)) ∧ cuwa.flag_pair n b t A X Y
+  obtain ⟨t,lo,up,X,Y,pair⟩ := cuwa.flag_break.pair n b k len A bad
+  exact ⟨t,lo,up,cuwa.flag_pair.descend E field n b t A X Y a pair⟩

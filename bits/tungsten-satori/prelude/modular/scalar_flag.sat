@@ -1,0 +1,44 @@
+-- A pair of flag vectors with leading entries z and 1. The first
+-- vector is A y, so only the coefficients of y need to be supplied.
+import modular.scalar_string_block
+
+-> cuwa.common_flag (n b : ℕ) (A : ℕ → ℕ → ℂ) (z : ℂ) (j : ℕ) : Prop :=
+  ∃ y : ℕ → ℂ, y j=complex.one ∧
+    (∀ l<n, ¬(b≤l ∧ l≤j) → y l=complex.zero) ∧
+    ∀ i<n, ¬(b≤i ∧ i<j) → cmat.apply n A y i=complex.mul z (cmat.id i j)
+
+-> cuwa.flag_column (n b : ℕ) (A : ℕ → ℕ → ℂ) (z : ℂ) (j : ℕ) : Prop :=
+  ∀ i<n, ¬(b≤i ∧ i<j) → A i j=complex.mul z (cmat.id i j)
+
++ cuwa.common_flag.column (n b : ℕ) (A : ℕ → ℕ → ℂ) (z : ℂ) (j : ℕ) (hj : j<n)
+    (common : cuwa.common_flag n b A z j)
+    (earlier : ∀ l, b≤l → l<j → cuwa.flag_column n b A z l) :
+    cuwa.flag_column n b A z j
+  obtain ⟨y,lead,supp,image⟩ := common
+  intro i hi no
+  have eq : cmat.apply n A y i=cmat.mul n A cmat.id i j
+    unfold cmat.apply cmat.mul; apply csum.congr; intro l hl
+    by_cases same : l=j
+    · rw [same,lead]; unfold cmat.id; trivial
+    have zero : cmat.id l j=complex.zero := by unfold cmat.id; rw [if_neg same]
+    rw [zero,complex.mul_zero]
+    by_cases ok : b≤l ∧ l≤j
+    · have lt : l<j := by omega
+      have small : ¬(b≤i ∧ i<l) := by intro h; exact no ⟨h.1,by omega⟩
+      rw [earlier l ok.1 lt i hi small]
+      have ne : i≠l := by intro e; rw [e] at no; exact no ⟨ok.1,lt⟩
+      unfold cmat.id; rw [if_neg ne,complex.mul_zero,complex.zero_mul]
+    rw [supp l hl ok,complex.mul_zero]
+  rw [cmat.mul_id_right n A i j hj] at eq
+  rw [←eq]; exact image i hi no
+
++ cuwa.common_flag.columns (n b k : ℕ) (len : b+k<n) (A : ℕ → ℕ → ℂ) (z : ℂ)
+    (common : ∀ j, b≤j → j≤b+k → cuwa.common_flag n b A z j) :
+    ∀ j, b≤j → j≤b+k → cuwa.flag_column n b A z j
+  have step : ∀ m : ℕ, ∀ j, b≤j → j≤b+k → j<m → cuwa.flag_column n b A z j
+    intro m; induction m with j lo hi jm t ih j lo hi jm
+    · omega
+    rw [succ_eq_add_one.nat] at jm
+    apply cuwa.common_flag.column n b A z j (by omega) (common j lo hi)
+    intro l bl lj; exact ih l bl (by omega) (by omega)
+  intro j lo hi; exact step (j+1) j lo hi (by omega)

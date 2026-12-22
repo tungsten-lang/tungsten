@@ -1,0 +1,60 @@
+-- Replace a redundant list of generators by an invertible basis
+-- of its image. The equivalence tests every finite family of columns.
+import modular.finite_frame_reciprocal
+
+-> fher.generators (E : ℂ → Prop) (r k : ℕ) (Q : ℕ → ℕ → ℂ)
+    (U : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  fher.frame E k k U ∧ ∀ h Z, fher.row_image E r k h Q Z ↔
+    ∃ R, frame_ring.matrix E k h R ∧ ∀ w, cfin_place w → ∀ i<k, ∀ j<h, cmat.mul k (U w) (R w) i j=Z w i j
+
++ fher.generators.read (E : ℂ → Prop) (k h : ℕ)
+    (V U Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (left : ∀ w, cmat.eq_on k (cmat.mul k (V w) (U w)) cmat.id)
+    (right : ∀ w, cmat.eq_on k (cmat.mul k (U w) (V w)) cmat.id) :
+    frame_ring.matrix E k h (frame_ring.prod k V Z) ↔
+      ∃ R, frame_ring.matrix E k h R ∧ ∀ w, cfin_place w → ∀ i<k, ∀ j<h, cmat.mul k (U w) (R w) i j=Z w i j
+  constructor
+  · intro a; refine ⟨frame_ring.prod k V Z,a,?_⟩
+    intro w fw i hi j hj; unfold frame_ring.prod
+    rw [←cmat.mul_assoc,cmat.mul_congr_left k _ cmat.id _ i j (right w i hi),cmat.mul_id_left k _ i j hi]
+  intro sol; obtain ⟨R,int,eq⟩ := sol
+  apply frame_ring.matrix.match_rect E k h R _ int
+  intro w fw i hi j hj; unfold frame_ring.prod
+  rw [cmat.mul_congr_right k (V w) (Z w) (cmat.mul k (U w) (R w)) i j (by intro t ht; exact (eq w fw t ht j hj).symm)]
+  rw [←cmat.mul_assoc,cmat.mul_congr_left k _ cmat.id _ i j (left w i hi),cmat.mul_id_left k _ i j hi]
+
++ fher.generators.exists (d N r k : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (Q : ℕ → ℕ → ℂ) (q : ℝ) (idx : fher.lattice_volume (cm_field d N) r k (fun _ => cmat.transpose Q) q) :
+    ∃ U v, fher.generators (cm_field d N) r k Q U ∧ clmn.frame_index (cm_field d N) k U v ∧ q*v=1
+  obtain ⟨B,b,t⟩ := idx
+  have a := fher.tr.square _ k B b.1
+  obtain ⟨U,v,u,iv,e,vu,uv⟩ := clmn.frame_index.inverse d N k ok (fher.tr B) a q (clmn.frame_index.transpose _ k B q t)
+  refine ⟨U,v,⟨u,?_⟩,iv,e⟩
+  intro h Z; rw [fher.lattice_basis.row_image _ F r k h Q B Z b]
+  exact fher.generators.read _ k h (fher.tr B) U Z vu uv
+
++ frame_ring.matrix.id (E : ℂ → Prop) (F : frame_ring.base E) (n : ℕ) :
+    frame_ring.matrix E n n (fun _ => cmat.id)
+  intro i hi j hj; refine ⟨?_,?_,?_⟩
+  · intro w fw; unfold cmat.id; by_cases e : i=j
+    · rw [if_pos e]; exact F.field.1.2.1
+    rw [if_neg e]; exact F.field.1.1
+  · intro v w fv fw same; rfl
+  intro w fw; obtain ⟨p,pw⟩ := fw
+  unfold cmat.id; by_cases e : i=j
+  · rw [if_pos e,cpadic_place.one p w pw]; linarith
+  rw [if_neg e,cpadic_place.zero p w pw]; linarith
+
++ fher.generators.integral (E : ℂ → Prop) (F : frame_ring.base E) (n r k : ℕ) (Q : ℕ → ℕ → ℂ)
+    (A U : (ℂ → ℝ) → ℕ → ℕ → ℂ) (g : fher.generators E r k Q U)
+    (int : frame_ring.matrix E n r (frame_ring.prod k A (fun _ => Q))) :
+    frame_ring.matrix E n k (frame_ring.prod k A U)
+  have hit : fher.row_image E r k k Q U
+    apply (g.2 k U).mpr
+    refine ⟨fun _ => cmat.id,frame_ring.matrix.id E F k,?_⟩
+    intro w fw i hi j hj; exact cmat.mul_id_right k (U w) i j hj
+  obtain ⟨L,l,eq⟩ := hit
+  have m := frame_ring.matrix.mul E F n r k (frame_ring.prod k A (fun _ => Q)) L int l
+  apply frame_ring.matrix.match_rect E n k _ _ m
+  intro w fw i hi j hj; unfold frame_ring.prod; rw [cmat.mul_rect_assoc]
+  apply cmat.mul_congr_right; intro t ht; exact eq w fw t ht j hj

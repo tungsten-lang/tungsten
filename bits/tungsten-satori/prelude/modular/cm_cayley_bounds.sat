@@ -1,0 +1,108 @@
+-- Pass from bounded skew parameters to bounded rational matrices.
+-- The cofactor bound uses det(I+X)=1, so the bound needs no
+-- separation estimate on rational denominators.
+import modular.cm_graded_rounding
+import modular.cm_effective_reduction
+
++ cscb.small.fixed (p N n : ℕ) (A : Mat n n) :
+    ∃ R : ℝ, 1≤R ∧ cmat.entries_in (cscb.small p N R) n A
+  obtain ⟨R,r,t⟩ := cuwa.fin_bound3 N n n (fun s i j => complex.abs (cm_gal_aut p N s (A i j)))
+  refine ⟨R,r,?_⟩; unfold cmat.entries_in; intro i hi j hj s hs u; exact t s hs i hi j hj
+
++ cscb.small.add_sub (p N : ℕ) (a b : ℝ) (x y : ℂ) (ok : ctp.field_ok p N)
+    (h : cscb.small p N a x) (k : cscb.small p N b y) :
+    cscb.small p N (a+b) (complex.add x y) ∧ cscb.small p N (a+b) (complex.sub x y)
+  constructor
+  · intro s hs u
+    have aut := (cm_gal_aut.spec p N s ok.prime ok.d4 ok.N1_pos ok.not_dvd u).1
+    rw [aut.2.1]; linarith [complex.abs_add_le (cm_gal_aut p N s x) (cm_gal_aut p N s y),h s hs u,k s hs u]
+  intro s hs u
+  have aut := (cm_gal_aut.spec p N s ok.prime ok.d4 ok.N1_pos ok.not_dvd u).1
+  rw [cfield_aut.sub _ aut,complex.sub_eq_add_neg]
+  apply le_trans.real _ _ _ (complex.abs_add_le (cm_gal_aut p N s x) (complex.neg (cm_gal_aut p N s y)))
+  rw [complex.abs_neg]; linarith [h s hs u,k s hs u]
+
++ cscb.small.id (p N i j : ℕ) (ok : ctp.field_ok p N) : cscb.small p N 1 (cmat.id i j)
+  intro s hs u
+  have aut := (cm_gal_aut.spec p N s ok.prime ok.d4 ok.N1_pos ok.not_dvd u).1
+  unfold cmat.id; by_cases e : i=j
+  · rw [if_pos e,aut.1,complex.abs_one_eq]; linarith
+  rw [if_neg e,cfield_aut.zero _ aut,complex.abs_zero]; norm_num
+
++ cscb.small.inverse (p N n : ℕ) (X : Mat n n) (B : ℝ) (ok : ctp.field_ok p N)
+    (det : cmat.det n X=complex.one) (b : 0≤B) (h : cmat.entries_in (cscb.small p N B) n X) :
+    cmat.entries_in (cscb.small p N (((n : ℝ)*B)^(n-1))) n (cmat.inv n X)
+  unfold cmat.entries_in; intro i hi j hj s hs u
+  have aut := (cm_gal_aut.spec p N s ok.prime ok.d4 ok.N1_pos ok.not_dvd u).1
+  unfold cmat.inv cmat.adjugate cmat.cofactor
+  rw [det,complex.inv_one,complex.one_mul,aut.2.2.1,cfield_aut.csign _ aut,complex.abs_mul,csbk.csign_abs,one_mul.real,cfield_aut.det _ aut (n-1)]
+  apply cmat.det_sup (n-1) (n : ℝ) B b (cast_nonneg.real n) ((cast_le.real _ _).mpr (by omega))
+  intro k hk l hl
+  have a : (if k<j then k else k+1)<n
+    by_cases lt : k<j
+    · rw [if_pos lt]; omega
+    rw [if_neg lt]; omega
+  have t : (if l<i then l else l+1)<n
+    by_cases lt : l<i
+    · rw [if_pos lt]; omega
+    rw [if_neg lt]; omega
+  unfold cmat.map minor_mat; exact h _ a _ t s hs u
+
+
++ cscb.small.cayley (p N n : ℕ) (d : ℕ → ℕ) (X : Mat n n) (B : ℝ) (ok : ctp.field_ok p N)
+    (strict : cuwa.strict n d X) (b : 0≤B) (h : cmat.entries_in (cscb.small p N B) n X) :
+    cmat.entries_in (cscb.small p N ((n : ℝ)*((1+B)*(((n : ℝ)*(1+B))^(n-1))))) n (cuwa.cayley n X)
+  have bounds : ∀ i<n, ∀ j<n, cscb.small p N (1+B) (cuwa.madd cmat.id X i j) ∧ cscb.small p N (1+B) (cuwa.msub cmat.id X i j)
+    intro i hi j hj
+    exact cscb.small.add_sub p N 1 B _ _ ok (cscb.small.id p N i j ok) (h i hi j hj)
+  have a : cmat.entries_in (cscb.small p N (1+B)) n (cuwa.madd cmat.id X)
+    unfold cmat.entries_in; intro i hi j hj; exact (bounds i hi j hj).1
+  have t := cmat.supports_order.det n d (cuwa.madd cmat.id X) (cuwa.strict.add n d X strict)
+  have y := cscb.small.inverse p N n (cuwa.madd cmat.id X) (1+B) ok t (by linarith) a
+  unfold cmat.entries_in cuwa.cayley
+  apply cscb.small_mul p N n (cuwa.msub cmat.id X) (cmat.inv n (cuwa.madd cmat.id X)) (1+B) (((n : ℝ)*(1+B))^(n-1)) ok (by linarith)
+  · intro i hi j hj; exact (bounds i hi j hj).2
+  exact y
+
++ cscb.small.decode (p N n c : ℕ) (d : ℕ → ℕ) (L A : Mat n n) (B R : ℝ) (ok : ctp.field_ok p N)
+    (b : 0≤B) (r : 0≤R) (l : cmat.entries_in (cscb.small p N B) n L) (a : cmat.entries_in (cm_field p N) n A)
+    (t : cmat.entries_in (cscb.small p N R) n A) :
+    cmat.entries_in (cscb.small p N ((n : ℝ)*(B*(R+R)))) n (cuwa.decode n c d L A A)
+  unfold cmat.entries_in cuwa.decode
+  apply cscb.small_mul p N n L (cuwa.cut c d A A) B (R+R) ok b l
+  intro i hi j hj; unfold cuwa.cut
+  by_cases low : d i+d j≤c
+  · rw [if_pos low]; intro s hs u
+    have aut := (cm_gal_aut.spec p N s ok.prime ok.d4 ok.N1_pos ok.not_dvd u).1
+    rw [cfield_aut.zero _ aut,complex.abs_zero]; linarith
+  rw [if_neg low]
+  have y := cscb.small_conj p N R (A j i) ok (a j hj i hi) (t j hj i hi)
+  exact (cscb.small.add_sub p N R R _ _ ok (t i hi j hj) y).2
+
+
++ cuwa.cm_matrix_reduction (p N n c : ℕ) (d : ℕ → ℕ) (H L : Mat n n) (ok : ctp.field_ok p N)
+    (dual : cuwa.duality n c d H L) (h : cmat.entries_in (cm_field p N) n H) (l : cmat.entries_in (cm_field p N) n L) :
+    ∃ C : ℝ, 1≤C ∧ ∀ X, cuwa.rational_group (cm_field p N) n d H X →
+      ∃ Q, cuwa.integral_group (cm_field p N) n d H Q ∧ cmat.entries_in (cscb.small p N C) n (cmat.mul n X Q)
+  have field := cm_field.subfield p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨B,b,t⟩ := cscb.small.fixed p N n L
+  obtain ⟨R,r,reduce⟩ := cuwa.cm_parameter_reduction p N n c d H L ok dual h l
+  set Y := (n : ℝ)*(B*(R+R)) with hY
+  have y : 0≤Y := by rw [hY]; exact mul_nonneg.real _ _ (cast_nonneg.real n) (mul_nonneg.real B (R+R) (by linarith) (by linarith))
+  set K := (n : ℝ)*((1+Y)*(((n : ℝ)*(1+Y))^(n-1))) with hK
+  refine ⟨max 1 K,le_max_left.real 1 K,?_⟩
+  intro X x; obtain ⟨Q,q,w⟩ := reduce X x
+  refine ⟨Q,q,?_⟩
+  set U := cmat.mul n X Q with hU
+  have u : cuwa.rational_group (cm_field p N) n d H U
+    rw [hU]; exact cuwa.rational_group.product _ n d H X Q field x q.1
+  set A := cuwa.parameter n H U with hA
+  have a : cmat.entries_in (cm_field p N) n A := by rw [hA]; exact cuwa.parameter.entries _ n d H U field h u
+  have v : cmat.entries_in (cscb.small p N Y) n (cuwa.decode n c d L A A)
+    rw [hY]; exact cscb.small.decode p N n c d L A B R ok (by linarith) (by linarith) t a w
+  have z : cmat.entries_in (cscb.small p N K) n (cuwa.point n c d L A A)
+    rw [hK]; exact cscb.small.cayley p N n d _ Y ok (cuwa.decode.strict n c d L A A dual.back) y v
+  have e : cmat.eq_on n (cuwa.point n c d L A A) U
+    rw [hA]; exact cuwa.point.parameter n c d H L U U dual u.1 u.1 u.2.1
+  unfold cmat.entries_in; intro i hi j hj; rw [←e i hi j hj]
+  exact cscb.small_mono p N K (max 1 K) _ (z i hi j hj) (le_max_right.real 1 K)

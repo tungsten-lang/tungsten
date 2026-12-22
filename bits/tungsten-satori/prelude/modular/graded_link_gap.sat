@@ -1,0 +1,83 @@
+-- A nonzero entry limits the depth of a simultaneous congruence.
+import modular.graded_link_divisor
+import modular.cm_integer_boxes
+
++ cuwa.mixed.column (b : ℕ) (c : ℂ) (U V : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i<b+1) (hj : j<b+1) :
+    cuwa.mixed (b+1) (cuwa.middle_metric b c) U V i j=
+      complex.sub (cuwa.middle_pair b (complex.neg c) (cuwa.link_out b U i) (cuwa.link_out b V j))
+        (cuwa.middle_pair b (complex.neg c) (cuwa.link_in b U i) (cuwa.link_in b V j))
+  exact (cuwa.rotate.column_pair b c U V i j hi hj).symm
+
++ cuwa.coordinate_weight.le (b k : ℕ) (s : ℕ → ℕ) (N : ℕ) (pos : 1≤N) :
+    (cuwa.coordinate_weight b k s N:ℝ)≤(N:ℝ)
+  apply (cast_le.real _ _).mpr
+  unfold cuwa.coordinate_weight; by_cases hit : ∃ i<k, s i=b
+  · rw [if_pos hit]; omega
+  rw [if_neg hit]; exact pos
+
++ cuwa.mixed.entry_gap (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (f : ℕ) (basis : ℕ → ℂ) (lat : ccm_lattice E r J φ f basis) (b N : ℕ) (pos : 1≤N)
+    (U V : ℕ → ℕ → ℂ) (u : fgl.isometry E (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) U)
+    (v : fgl.isometry E (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) V)
+    (i j : ℕ) (hi : i<b+1) (hj : j<b+1)
+    (w : ℂ) (e : w=cuwa.mixed (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) U V i j)
+    (nz : w≠complex.zero) (m g : ℕ) (hm : 1≤m) (z : ℂ) (integer : cnf_int E z)
+    (eq : complex.mul (complex.of_real (m:ℝ)) w=complex.mul (complex.of_real (g:ℝ)) z) :
+    g≤2*m*N
+  have h := cuwa.mixed.divisor E r J φ f basis lat b 1 N U V (fun _ => i) (fun _ => j) u v (by intro l hl; exact hi) (by intro l hl; exact hj) (by intro l hl t ht _; omega) (by intro l hl t ht _; omega) w (by rw [cmat.det_rank_one_entry]; exact e) nz m g hm z integer eq
+  simp only [pow_one.real] at h
+  have p := cast_nonneg.real m
+  have upper : ∀ s : ℕ → ℕ, (m:ℝ)*(2*(cuwa.coordinate_weight b 1 s N:ℝ))≤((2*m*N:ℕ):ℝ)
+    intro s; have a := mul_le_mul_of_nonneg_left.real _ _ _ (cuwa.coordinate_weight.le b 1 s N pos) p
+    rw [cast_mul.real,cast_mul.real]; norm_num; linarith
+  have a : 0≤(m:ℝ)*(2*(cuwa.coordinate_weight b 1 (fun _ => j) N:ℝ))
+    exact mul_nonneg.real _ _ p (mul_nonneg.real 2 _ (by linarith) (cast_nonneg.real (cuwa.coordinate_weight b 1 (fun _ => j) N)))
+  have bd := mul_le_mul.real _ _ _ _ (upper (fun _ => i)) (upper (fun _ => j)) a (cast_nonneg.real (2*m*N))
+  apply (cast_le.real _ _).mp
+  exact le_of_mul_self_le_mul_self.real _ _ (cast_nonneg.real (2*m*N)) (le_trans.real _ _ _ h bd)
+
++ cuwa.middle_metric.mem (E : ℂ → Prop) (field : csubfield E) (b N i j : ℕ) :
+    E (cuwa.middle_metric b (complex.of_real (N:ℝ)) i j)
+  unfold cuwa.middle_metric cmat.id; apply field.1.2.2.2.2
+  · by_cases lt : i<b
+    · rw [if_pos lt]; exact field.1.2.1
+    rw [if_neg lt]; exact csubfield.of_nat_mem E field N
+  by_cases eq : i=j
+  · rw [if_pos eq]; exact field.1.2.1
+  rw [if_neg eq]; exact field.1.1
+
++ cuwa.mixed.mem (E : ℂ → Prop) (field : csubfield E) (star : ∀ x, E x → E (complex.conj x))
+    (n : ℕ) (G U V : ℕ → ℕ → ℂ) (mem : ∀ i<n, ∀ j<n, E (G i j))
+    (u : fgl.isometry E n G U) (v : fgl.isometry E n G V)
+    (i j : ℕ) (hi : i<n) (hj : j<n) : E (cuwa.mixed n G U V i j)
+  unfold cuwa.mixed; apply csubring.sub_mem E field.1
+  · unfold cmat.cross_gram cmat.frame_dual cmat.mul
+    apply csubring.csum_mem E field.1; intro a ha
+    apply field.1.2.2.2.2
+    · apply csubring.csum_mem E field.1; intro d hd
+      exact field.1.2.2.2.2 _ _ (star _ (u.1.1 d hd i hi)) (mem d hd a ha)
+    exact v.1.1 a ha j hj
+  exact mem i hi j hj
+
++ cuwa.mixed.witness (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (f : ℕ) (basis : ℕ → ℂ) (lat : ccm_lattice E r J φ f basis) (b N : ℕ) (pos : 1≤N)
+    (U V : ℕ → ℕ → ℂ) (u : fgl.isometry E (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) U)
+    (v : fgl.isometry E (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) V)
+    (ne : ¬cmat.eq_on (b+1) U V) :
+    let G := cuwa.middle_metric b (complex.of_real (N:ℝ)) in
+    ∃ i<b+1, ∃ j<b+1, let w := cuwa.mixed (b+1) G U V i j in
+      E w ∧ w≠complex.zero ∧ ∀ m g : ℕ, 1≤m → ∀ z, cnf_int E z →
+        complex.mul (complex.of_real (m:ℝ)) w=complex.mul (complex.of_real (g:ℝ)) z → g≤2*m*N
+  have nz : complex.of_real (N:ℝ)≠complex.zero := ccm_box.den_ne_zero N pos
+  have diff : cuwa.rotate b (cuwa.matrix_graph E (b+1) U)≠cuwa.rotate b (cuwa.matrix_graph E (b+1) V)
+    intro h; exact ne ((cuwa.rotate.equal E lat.nf.1 b U V).mp h)
+  obtain ⟨i,hi,j,hj,h⟩ := cuwa.rotate.detect E lat.nf.1 b _ nz U V u.2 diff
+  have t : cuwa.mixed (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) U V i j≠complex.zero
+    rw [cuwa.mixed.column b _ U V i j hi hj]
+    intro bad; exact h (cfs.eq_of_sub_eq_zero _ _ bad)
+  refine ⟨i,hi,j,hj,?_,t,?_⟩
+  · have mem : ∀ l<b+1, ∀ m<b+1, E (cuwa.middle_metric b (complex.of_real (N:ℝ)) l m)
+      intro l hl m hm; exact cuwa.middle_metric.mem E lat.nf.1 b N l m
+    exact cuwa.mixed.mem E lat.nf.1 lat.cm.conj_mem (b+1) _ U V mem u v i j hi hj
+  intro m g hm z whole eq
+  exact cuwa.mixed.entry_gap E r J φ f basis lat b N pos U V u v i j hi hj (cuwa.mixed (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) U V i j) (by rfl) t m g hm z whole eq

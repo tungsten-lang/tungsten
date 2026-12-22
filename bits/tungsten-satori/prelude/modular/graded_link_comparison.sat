@@ -1,0 +1,94 @@
+-- Link equality can be tested on the bounded array of entries.
+-- A distinct pair already has a nonzero pairing on basis columns.
+import modular.graded_link_rotated
+
++ cuwa.matrix_graph.equal (E : ℂ → Prop) (field : csubfield E) (n : ℕ) (U V : ℕ → ℕ → ℂ) :
+    cuwa.matrix_graph E n U=cuwa.matrix_graph E n V ↔ cmat.eq_on n U V
+  constructor
+  · intro eq i hi j hj
+    have a : cuwa.matrix_graph E n U (cmat.col U j) (cmat.col cmat.id j)
+      refine ⟨?_,?_⟩
+      · intro l hl; exact (cmat.gl_over.id E field n).1 l hl j hj
+      intro l hl; rw [cmat.apply_id_col n U j l hj]
+    rw [eq] at a; have h := a.2 i hi
+    rw [cmat.apply_id_col n V j i hj] at h; exact h
+  intro e
+  have f : ∀ y i, i<n → cmat.apply n U y i=cmat.apply n V y i
+    intro y i hi; unfold cmat.apply; apply csum.congr; intro j hj; rw [e i hi j hj]
+  funext x; funext y; constructor
+  · intro a; refine ⟨a.1,?_⟩; intro i hi; rw [←f y i hi]; exact a.2 i hi
+  intro a; refine ⟨a.1,?_⟩; intro i hi; rw [f y i hi]; exact a.2 i hi
+
++ cuwa.rotate.equal (E : ℂ → Prop) (field : csubfield E) (b : ℕ) (U V : ℕ → ℕ → ℂ) :
+    cuwa.rotate b (cuwa.matrix_graph E (b+1) U)=cuwa.rotate b (cuwa.matrix_graph E (b+1) V) ↔ cmat.eq_on (b+1) U V
+  constructor
+  · intro eq; apply (cuwa.matrix_graph.equal E field (b+1) U V).mp
+    rw [←cuwa.rotate.twice b (cuwa.matrix_graph E (b+1) U),eq,cuwa.rotate.twice]
+  intro e; rw [(cuwa.matrix_graph.equal E field (b+1) U V).mpr e]
+
++ cmat.unitary_mixed_gram (n : ℕ) (G U V : ℕ → ℕ → ℂ) (reg : cmat.det n G≠complex.zero)
+    (u : cmat.is_unitary n G U) :
+    cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.adj U) G) V) G ↔ cmat.eq_on n U V
+  set F := cmat.mul n (cmat.adj U) G with hF
+  have a : cmat.eq_on n (cmat.mul n F U) G := by rw [hF]; exact u
+  have nz : cmat.det n F≠complex.zero
+    have det := cmat.det_congr n (cmat.mul n F U) G a
+    intro bad; apply reg; rw [←det,cmat.det_mul,bad,complex.zero_mul]
+  constructor
+  · intro e i hi j hj
+    have solve : ∀ B, cmat.eq_on n (cmat.mul n F B) G → B i j=cmat.mul n (cmat.inv n F) G i j
+      intro B h
+      rw [cmat.mul_congr_right n _ G (cmat.mul n F B) i j (by intro k hk; exact (h k hk j hj).symm),←cmat.mul_assoc]
+      rw [cmat.mul_congr_left n _ cmat.id B i j (by intro k hk; exact cmat.inv_mul_eq_id n F nz i hi k hk),cmat.mul_id_left n B i j hi]
+    rw [solve U a,solve V e]
+  intro e i hi j hj
+  rw [cmat.mul_congr_right n F V U i j (by intro k hk; exact (e k hk j hj).symm)]
+  exact a i hi j hj
+
+-> cuwa.link_out (b : ℕ) (U : ℕ → ℕ → ℂ) (i : ℕ) : ℕ → ℂ :=
+  cuwa.turn b (cmat.col U i) (cmat.col cmat.id i)
+
+-> cuwa.link_in (b : ℕ) (U : ℕ → ℕ → ℂ) (i : ℕ) : ℕ → ℂ :=
+  cuwa.turn b (cmat.col cmat.id i) (cmat.col U i)
+
++ cuwa.rotate.column (E : ℂ → Prop) (field : csubfield E) (b : ℕ) (U : ℕ → ℕ → ℂ) (i : ℕ) (hi : i<b+1) :
+    cuwa.rotate b (cuwa.matrix_graph E (b+1) U) (cuwa.link_out b U i) (cuwa.link_in b U i)
+  unfold cuwa.link_out cuwa.link_in cuwa.rotate; rw [cuwa.turn.twice,cuwa.turn.twice]
+  refine ⟨?_,?_⟩
+  · intro l hl; exact (cmat.gl_over.id E field (b+1)).1 l hl i hi
+  intro l hl; rw [cmat.apply_id_col (b+1) U i l hi]
+
++ cuwa.rotate.column_pair (b : ℕ) (c : ℂ) (U V : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i<b+1) (hj : j<b+1) :
+    let G := cuwa.middle_metric b c in
+    complex.sub (cuwa.middle_pair b (complex.neg c) (cuwa.link_out b U i) (cuwa.link_out b V j))
+      (cuwa.middle_pair b (complex.neg c) (cuwa.link_in b U i) (cuwa.link_in b V j))=
+    complex.sub (cmat.mul (b+1) (cmat.mul (b+1) (cmat.adj U) G) V i j) (G i j)
+  set G := cuwa.middle_metric b c with hG
+  have e : cmat.mul (b+1) (cmat.mul (b+1) (cmat.adj U) G) V i j=
+      cuwa.middle_pair b c (cmat.col U i) (cmat.col V j)
+    rw [hG,←cuwa.middle_metric.pair,cmat.pairing.column]; unfold cmat.mul cmat.apply cmat.col; trivial
+  have a : G i j=cuwa.middle_pair b c (cmat.col cmat.id i) (cmat.col cmat.id j)
+    rw [hG,←cuwa.middle_metric.pair,cmat.pairing.coordinate (b+1) _ i hi,cmat.apply_id_col (b+1) _ j i hj]; rfl
+  rw [e,a]; unfold cuwa.link_out cuwa.link_in; rw [cuwa.turn.pair,cuwa.turn.pair]
+  unfold cuwa.middle_pair; ring
+
++ cuwa.rotate.detect (E : ℂ → Prop) (field : csubfield E) (b : ℕ) (c : ℂ) (nz : c≠complex.zero)
+    (U V : ℕ → ℕ → ℂ) (u : cmat.is_unitary (b+1) (cuwa.middle_metric b c) U)
+    (ne : cuwa.rotate b (cuwa.matrix_graph E (b+1) U)≠cuwa.rotate b (cuwa.matrix_graph E (b+1) V)) :
+    ∃ i<b+1, ∃ j<b+1,
+      cuwa.middle_pair b (complex.neg c) (cuwa.link_out b U i) (cuwa.link_out b V j)≠
+      cuwa.middle_pair b (complex.neg c) (cuwa.link_in b U i) (cuwa.link_in b V j)
+  by_contra no; apply ne; apply (cuwa.rotate.equal E field b U V).mpr
+  have reg : cmat.det (b+1) (cuwa.middle_metric b c)≠complex.zero := by rw [cuwa.middle_metric.det]; exact nz
+  apply (cmat.unitary_mixed_gram (b+1) _ U V reg u).mp
+  intro i hi j hj
+  have e : cuwa.middle_pair b (complex.neg c) (cuwa.link_out b U i) (cuwa.link_out b V j)=
+      cuwa.middle_pair b (complex.neg c) (cuwa.link_in b U i) (cuwa.link_in b V j)
+    by_contra bad; exact no ⟨i,hi,j,hj,bad⟩
+  have d := cuwa.rotate.column_pair b c U V i j hi hj
+  rw [e,complex.sub_self] at d
+  have recover : ∀ a w : ℂ, complex.zero=complex.sub a w → a=w
+    intro a w h
+    have t : a=complex.add (complex.sub a w) w := by ring
+    rw [t,←h,complex.zero_add]
+  exact recover _ _ d

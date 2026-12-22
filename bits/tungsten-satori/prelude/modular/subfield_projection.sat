@@ -1,0 +1,109 @@
+-- A linear retraction of the complex numbers onto any subfield.
+-- Choose a maximal subspace missing one and read the coefficient
+-- along one. The map is used only for linear equations.
+import algebra.valuation_chevalley
+
+-> cfproj.avoids (E B : ℂ → Prop) : Prop :=
+  csubmodule E B ∧ ¬B complex.one
+
++ cfproj.complement (E : ℂ → Prop) :
+    ∃ B, cfproj.avoids E B ∧ ∀ U, cfproj.avoids E U → cset_le B U → U=B
+  have bot : cfproj.avoids E (fun z => z=complex.zero)
+    refine ⟨⟨rfl,?_,?_⟩,complex.one_ne_zero⟩
+    · intro x y a b; rw [a,b,complex.add_zero]
+    intro a x ea z; rw [z,complex.mul_zero]
+  apply zorn.exists_maximal (cfproj.avoids E) cset_le (fun z => z=complex.zero) cset_union bot
+  · intro B h z e; have t : z=complex.zero := e; rw [t]; exact h.1.1
+  · intro B h z v; exact v
+  · intro X Y Z x y z a b w h; exact b w (a w h)
+  · intro X Y x y a b; exact cset_le.antisymm X Y a b
+  intro C ne ok chain
+  obtain ⟨B,b⟩ := ne
+  refine ⟨⟨⟨⟨B,b,(ok B b).1.1⟩,?_,?_⟩,?_⟩,?_,?_⟩
+  · intro x y h k; obtain ⟨X,a,u⟩ := h; obtain ⟨Y,d,v⟩ := k
+    obtain p | q := chain X Y a d
+    · exact ⟨Y,d,(ok Y d).1.2.1 x y (p x u) v⟩
+    exact ⟨X,a,(ok X a).1.2.1 x y u (q y v)⟩
+  · intro a x ea h; obtain ⟨X,d,u⟩ := h
+    exact ⟨X,d,(ok X d).1.2.2 a x ea u⟩
+  · intro h; obtain ⟨X,d,u⟩ := h; exact (ok X d).2 u
+  · intro X a z h; exact ⟨X,a,h⟩
+  intro Y y all z h; obtain ⟨X,a,v⟩ := h; exact all X a z v
+
+-> cfproj.adjoin (E B : ℂ → Prop) (x z : ℂ) : Prop :=
+  ∃ c, E c ∧ B (complex.sub z (complex.mul c x))
+
++ cfproj.adjoin.module (E B : ℂ → Prop) (field : csubfield E) (sub : csubmodule E B) (x : ℂ) :
+    csubmodule E (cfproj.adjoin E B x)
+  refine ⟨⟨complex.zero,field.1.1,?_⟩,?_,?_⟩
+  · rw [complex.zero_mul,complex.sub_self]; exact sub.1
+  · intro u v a d; obtain ⟨c,ec,h⟩ := a; obtain ⟨e,ee,k⟩ := d
+    refine ⟨complex.add c e,field.1.2.2.1 c e ec ee,?_⟩
+    have eq : complex.sub (complex.add u v) (complex.mul (complex.add c e) x)=
+        complex.add (complex.sub u (complex.mul c x)) (complex.sub v (complex.mul e x)) := by ring
+    rw [eq]; exact sub.2.1 _ _ h k
+  intro a u ea v; obtain ⟨c,ec,h⟩ := v
+  refine ⟨complex.mul a c,field.1.2.2.2.2 a c ea ec,?_⟩
+  have eq : complex.sub (complex.mul a u) (complex.mul (complex.mul a c) x)=complex.mul a (complex.sub u (complex.mul c x)) := by ring
+  rw [eq]; exact sub.2.2 _ _ ea h
+
++ cfproj.decompose (E B : ℂ → Prop) (field : csubfield E) (h : cfproj.avoids E B)
+    (maximal : ∀ U, cfproj.avoids E U → cset_le B U → U=B) (x : ℂ) :
+    ∃ c, E c ∧ B (complex.sub x c)
+  have sz : ∀ z : ℂ, complex.sub z complex.zero=z := by intro z; ring
+  have base : cset_le B (cfproj.adjoin E B x)
+    intro z v; refine ⟨complex.zero,field.1.1,?_⟩; rw [complex.zero_mul,sz]; exact v
+  by_cases small : B x
+  · refine ⟨complex.zero,field.1.1,?_⟩; rw [sz]; exact small
+  have one : cfproj.adjoin E B x complex.one
+    by_contra bad
+    have eq := maximal (cfproj.adjoin E B x) ⟨cfproj.adjoin.module E B field h.1 x,bad⟩ base
+    apply small; rw [←eq]
+    refine ⟨complex.one,field.1.2.1,?_⟩; rw [complex.one_mul,complex.sub_self]; exact h.1.1
+  obtain ⟨a,ea,v⟩ := one
+  have nz : a≠complex.zero
+    intro same; rw [same,complex.zero_mul,sz] at v; exact h.2 v
+  have inv := field.2 a ea nz
+  refine ⟨complex.inv a,inv,?_⟩
+  have t := h.1.2.2 _ _ (field.1.2.2.2.1 _ inv) v
+  have eq : complex.mul (complex.neg (complex.inv a)) (complex.sub complex.one (complex.mul a x))=
+      complex.sub (complex.mul (complex.mul (complex.inv a) a) x) (complex.inv a) := by ring
+  rw [eq,complex.inv_mul_cancel a nz,complex.one_mul] at t; exact t
+
++ cfproj.unique (E B : ℂ → Prop) (field : csubfield E) (h : cfproj.avoids E B)
+    (x a b : ℂ) (ea : E a) (eb : E b) (u : B (complex.sub x a)) (v : B (complex.sub x b)) :
+    a=b
+  have neg := h.1.2.2 _ _ (field.1.2.2.2.1 _ field.1.2.1) u
+  have w := h.1.2.1 _ _ v neg
+  have eq : complex.add (complex.sub x b) (complex.mul (complex.neg complex.one) (complex.sub x a))=complex.sub a b := by ring
+  rw [eq] at w
+  by_contra ne
+  have nz : complex.sub a b≠complex.zero
+    intro e; have t : a=complex.add (complex.sub a b) b := by ring
+    rw [e,complex.zero_add] at t; exact ne t
+  have p := h.1.2.2 _ _ (field.2 _ (csubring.sub_mem E field.1 a b ea eb) nz) w
+  rw [complex.inv_mul_cancel _ nz] at p; exact h.2 p
+
+prop_structure cfproj.linear (E : ℂ → Prop) (f : ℂ → ℂ) :=
+  mem : ∀ x, E (f x)
+  fixed : ∀ x, E x → f x=x
+  add : ∀ x y, f (complex.add x y)=complex.add (f x) (f y)
+  scale : ∀ a x, E a → f (complex.mul a x)=complex.mul a (f x)
+
++ cfproj.exists (E : ℂ → Prop) (field : csubfield E) : ∃ f, cfproj.linear E f
+  obtain ⟨B,h,m⟩ := cfproj.complement E
+  set f := fun x => choice (fun c => E c ∧ B (complex.sub x c)) with hf
+  have decomp : ∀ x, E (f x) ∧ B (complex.sub x (f x))
+    intro x; rw [hf]
+    exact choice.spec (fun c => E c ∧ B (complex.sub x c)) (cfproj.decompose E B field h m x)
+  have eq : ∀ x a, E a → B (complex.sub x a) → f x=a
+    intro x a ea u; exact cfproj.unique E B field h x _ a (decomp x).1 ea (decomp x).2 u
+  refine ⟨f,?_,?_,?_,?_⟩
+  · intro x; exact (decomp x).1
+  · intro x ex; apply eq x x ex; rw [complex.sub_self]; exact h.1.1
+  · intro x y; apply eq _ _ (field.1.2.2.1 _ _ (decomp x).1 (decomp y).1)
+    have t : complex.sub (complex.add x y) (complex.add (f x) (f y))=complex.add (complex.sub x (f x)) (complex.sub y (f y)) := by ring
+    rw [t]; exact h.1.2.1 _ _ (decomp x).2 (decomp y).2
+  intro a x ea; apply eq _ _ (field.1.2.2.2.2 _ _ ea (decomp x).1)
+  have t : complex.sub (complex.mul a x) (complex.mul a (f x))=complex.mul a (complex.sub x (f x)) := by ring
+  rw [t]; exact h.1.2.2 _ _ ea (decomp x).2

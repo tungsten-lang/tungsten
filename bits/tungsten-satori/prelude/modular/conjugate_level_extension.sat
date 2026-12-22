@@ -1,0 +1,72 @@
+-- Intersect a rational subgroup with a conjugate level at a class.
+-- The resulting subgroup is finite modulo the original stabilizer
+-- whenever conjugation back preserves the level up to finite index.
+import modular.common_stabilizer_level
+import modular.finite_double_coset
+
+-> amp.enlarged (U K : α → Prop) (mul : α → α → α) (inv : α → α) (Y : ℕ → α) (i : ℕ) (Z x : α) : Prop :=
+  U x ∧ K (cspa.inner mul inv Z (amp.relative mul inv Y i i x))
+
++ amp.enlarged.sub (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (Γ U K : α → Prop) (q : cspa.sub D Γ one mul inv) (u : cspa.sub Γ U one mul inv) (k : cspa.sub D K one mul inv)
+    (Y : ℕ → α) (i : ℕ) (di : D (Y i)) (Z : α) (dz : D Z) :
+    cspa.sub Γ (amp.enlarged U K mul inv Y i Z) one mul inv
+  have into : ∀ a, U a → D a := by intro a h; exact q.le a (u.le a h)
+  have rel : ∀ a, U a → D (amp.relative mul inv Y i i a)
+    intro a h; exact g.mul_in _ _ (g.mul_in _ _ (g.inv_in _ di) (into a h)) di
+  refine ⟨?_,⟨u.one_in,?_⟩,?_,?_⟩
+  · intro a h; exact u.le a h.1
+  · unfold cspa.inner amp.relative
+    rw [g.mul_one _ (g.inv_in _ di),g.inv_mul _ di,g.mul_one Z dz,g.mul_inv Z dz]
+    exact k.one_in
+  · intro x y a b; refine ⟨u.mul_in x y a.1 b.1,?_⟩
+    rw [amp.relative.product D one mul inv g Y i i i di di di x y (into x a.1) (into y b.1),cspa.inner.mul D one mul inv g Z _ _ dz (rel x a.1) (rel y b.1)]
+    exact k.mul_in _ _ a.2 b.2
+  intro x a; refine ⟨u.inv_in x a.1,?_⟩
+  rw [amp.relative.inverse D one mul inv g Y i i di di x (into x a.1),cspa.inner.inv D one mul inv g Z _ dz (rel x a.1)]
+  exact k.inv_in _ a.2
+
++ amp.enlarged.finite_mod (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (Γ U K : α → Prop) (q : cspa.sub D Γ one mul inv) (u : cspa.sub Γ U one mul inv)
+    (Y : ℕ → α) (i : ℕ) (di : D (Y i)) (Z : α) (dz : D Z)
+    (fin : cspa.finite_mod K K mul inv (cspa.inner mul inv (inv Z))) :
+    cspa.finite_mod (amp.enlarged U K mul inv Y i Z) K mul inv (amp.relative mul inv Y i i)
+  obtain ⟨M,tag,bound,same⟩ := fin
+  have rel : ∀ a, U a → D (amp.relative mul inv Y i i a)
+    intro a h; exact g.mul_in _ _ (g.mul_in _ _ (g.inv_in _ di) (q.le _ (u.le a h))) di
+  refine ⟨M,fun x => tag (cspa.inner mul inv Z (amp.relative mul inv Y i i x)),?_,?_⟩
+  · intro x hx; exact bound _ hx.2
+  intro x y hx hy eq
+  have h := same _ _ hx.2 hy.2 eq
+  rw [cspa.inner.undo D one mul inv g Z _ dz (rel x hx.1),cspa.inner.undo D one mul inv g Z _ dz (rel y hy.1)] at h
+  exact h
+
++ amp.enlarged.transversal (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (Γ H U K : α → Prop) (q : cspa.sub D Γ one mul inv) (u : cspa.sub Γ U one mul inv) (uh : ∀ a, U a → H a)
+    (k : cspa.sub D K one mul inv) (red : α → ℕ) (re : amp.reduction N e r K one mul red)
+    (Y : ℕ → α) (i : ℕ) (di : D (Y i)) (Z : α) (dz : D Z)
+    (fin : cspa.finite_mod K K mul inv (cspa.inner mul inv (inv Z)))
+    (s : cspa.sub Γ (amp.stabilizer (amp.over Γ K mul inv Y red) H e i) one mul inv) :
+    let S := amp.stabilizer (amp.over Γ K mul inv Y red) H e i in
+    ∃ m, 0<m ∧ ∃ f, transversal (amp.enlarged U K mul inv Y i Z) (amp.coset Γ S mul) m f
+  have h := amp.enlarged.sub D one mul inv g Γ U K q u k Y i di Z dz
+  have gr := cspa.sub.group D Γ one mul inv g q
+  have rel : ∀ a, amp.enlarged U K mul inv Y i Z a → D (amp.relative mul inv Y i i a)
+    intro a ha; exact g.mul_in _ _ (g.mul_in _ _ (g.inv_in _ di) (q.le a (h.le a ha))) di
+  have fm := amp.enlarged.finite_mod D one mul inv g Γ U K q u Y i di Z dz fin
+  obtain ⟨M,tag,bound,same⟩ := amp.reduction.refine _ _ _ _ G D one mul inv g K k red re _ _ rel fm
+  set F := fun i (j : ℕ) x => tag x=i with hF
+  have cover : ∀ x, amp.enlarged U K mul inv Y i Z x → ∃ a<M, ∃ b<1, F a b x
+    intro x hx; refine ⟨tag x,bound x hx,0,by omega,?_⟩; rw [hF]
+  have eq : ∀ a<M, ∀ b<1, ∀ x y, amp.enlarged U K mul inv Y i Z x → amp.enlarged U K mul inv Y i Z y → F a b x → F a b y → amp.coset Γ (amp.stabilizer (amp.over Γ K mul inv Y red) H e i) mul x y
+    intro a ha b hb x y hx hy px py; rw [hF] at px py
+    have dx := h.le x hx; have dy := h.le y hy
+    have m := u.mul_in _ _ (u.inv_in _ hx.1) hy.1
+    refine ⟨dx,mul (inv x) y,⟨⟨u.le _ m,?_⟩,uh _ m⟩,?_⟩
+    · rw [amp.relative.product D one mul inv g Y i i i di di di _ y (g.inv_in _ (q.le x dx)) (q.le y dy),amp.relative.inverse D one mul inv g Y i i di di x (q.le x dx)]
+      exact same x y hx hy (by rw [px,py])
+    rw [←gr.assoc x _ y dx (gr.inv_in _ dx) dy,gr.mul_inv x dx,gr.one_mul y dy]
+  obtain ⟨m,bd,f,T⟩ := transversal.of_fibres _ _ (amp.coset.common Γ one mul inv gr _ s) M 1 F cover eq
+  obtain ⟨a,ha,t⟩ := T.2.2 one h.one_in
+  exact ⟨m,by omega,f,T⟩

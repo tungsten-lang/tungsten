@@ -1,0 +1,50 @@
+-- The image of the integral radical in a lattice chart lies
+-- in a conjugate of the level. This gives a finite cover in
+-- any stabilizer quotient admitting the level transversal.
+import modular.integral_graded_frame
+import modular.conjugate_level_extension
+import modular.cm_cayley_bounds
+
++ fgl.diagonal.integral_frame (p N n : ℕ) (d : ℕ → ℕ) (H : Mat n n) (J T : (ℂ → ℝ) → Mat n n)
+    (ok : ctp.field_ok p N) (j : fher.rep (cm_field p N) n n J) (t : fher.rep (cm_field p N) n n T)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id) :
+    let K := fgl.level (cm_field p N) n in
+    ∃ Z, fgl.group n Z ∧
+      cspa.finite_mod K K (fgl.mul n) (fgl.inv n) (cspa.inner (fgl.mul n) (fgl.inv n) (fgl.inv n Z)) ∧
+      ∀ A, cuwa.integral_group (cm_field p N) n d H A →
+        K (cspa.inner (fgl.mul n) (fgl.inv n) Z (fgl.diagonal n J T A))
+  have nf := cm_field.cnf p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have b := fgl.cut.basis n J T inv
+  have g := fgl.laws n
+  have z := g.inv_in _ b.1
+  have a : fher.rep (cm_field p N) n n (fgl.inv n (fgl.cut n J))
+    rw [b.2]; exact fgl.cut.rep _ n T t
+  have h : fher.rep (cm_field p N) n n (fgl.inv n (fgl.inv n (fgl.cut n J)))
+    rw [cspa.inv_inv _ _ _ _ g _ b.1]; exact fgl.cut.rep _ n J j
+  refine ⟨fgl.inv n (fgl.cut n J),z,fgl.level.finite_mod_inv p N n ok _ z a h,?_⟩
+  intro A u
+  have x := fgl.cut.in n (fun _ => A) (by intro w fw; exact cuwa.unipotent.det n d A u.1.1)
+  rw [fgl.diagonal.inner n J T inv A,cspa.inner.undo _ _ _ _ g _ _ b.1 x]
+  exact fgl.level.cut _ n (fun _ => A) (fher.rep.constant_matrix _ _ n nf A u.1.2.2) u.2
+
+-> fgl.graded_cover (E : ℂ → Prop) (n : ℕ) (d : ℕ → ℕ) (H : Mat n n) (J T : (ℂ → ℝ) → Mat n n)
+    (S : ((ℂ → ℝ) → Mat n n) → Prop) : Prop :=
+  ∃ m, ∃ F, (∀ j<m, cuwa.rational_group E n d H (F j)) ∧
+    ∀ Q, cuwa.integral_group E n d H Q → ∃ j<m, ∃ a, S a ∧
+      fgl.mul n (fgl.diagonal n J T (F j)) a=fgl.diagonal n J T Q
+
++ fgl.graded_cover.of_transversal (E : ℂ → Prop) (n : ℕ) (d : ℕ → ℕ) (H : Mat n n) (J T : (ℂ → ℝ) → Mat n n)
+    (D S U : ((ℂ → ℝ) → Mat n n) → Prop) (m : ℕ) (f : ℕ → (ℂ → ℝ) → Mat n n)
+    (into : ∀ Q, cuwa.integral_group E n d H Q → U (fgl.diagonal n J T Q))
+    (sub : ∀ a, U a → fgl.graded_radical E n d H J T a)
+    (t : transversal U (amp.coset D S (fgl.mul n)) m f) :
+    fgl.graded_cover E n d H J T S
+  set P := (fun i X => cuwa.rational_group E n d H X ∧ f i=fgl.diagonal n J T X) with hP
+  set F := (fun i => choice (P i)) with hF
+  have v : ∀ i<m, cuwa.rational_group E n d H (F i) ∧ f i=fgl.diagonal n J T (F i)
+    intro i hi
+    have ex : ∃ X, P i X := by rw [hP]; exact sub _ (t.1 i hi)
+    have h := choice.spec (P i) ex; rw [hF,hP]; rw [hP] at h; exact h
+  refine ⟨m,F,by intro i hi; exact (v i hi).1,?_⟩
+  intro Q u; obtain ⟨j,hj,_,a,b,e⟩ := t.2.2 _ (into Q u)
+  rw [(v j hj).2] at e; exact ⟨j,hj,a,b,e⟩

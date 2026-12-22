@@ -1,0 +1,5 @@
+import modular.cell_orbit_tail
+
+#axioms amp.cell.orbit_tail
+#axioms amp.select.translated
+#axioms amp.cell.reduced_tail

@@ -1,0 +1,7 @@
+import modular.orbit_test_rows
+
+#axioms galg.test_index.range
+#axioms galg.adjoin_test.positive
+#axioms galg.adjoin_test.old
+#axioms galg.adjoin_test.new
+#axioms galg.test_row.realize

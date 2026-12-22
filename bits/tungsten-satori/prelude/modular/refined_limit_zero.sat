@@ -1,0 +1,47 @@
+-- Adjust the error at each node to the absolute mass of the
+-- current rule. No uniform bound on the number or size of weights
+-- is needed for this passage to the limit.
+import modular.refined_kernel_sum
+import modular.bounded_subsequence
+import modular.amplitude_decomposition
+import modular.matrix_row_extension
+
+-> amp.tolerance (t k : ℕ) (q : ℕ → ℂ) : ℝ :=
+  (1/((t : ℝ)+1))/(1+∑ i<k, complex.abs (q i))
+
++ amp.tolerance.bound (t k : ℕ) (q : ℕ → ℂ) :
+    0<amp.tolerance t k q ∧ (∑ i<k, complex.abs (q i))*amp.tolerance t k q≤1/((t : ℝ)+1)
+  set M := ∑ i<k, complex.abs (q i) with hM
+  have nn : 0≤M := by rw [hM]; apply sum_nonneg.real; intro i hi; exact complex.abs_nonneg (q i)
+  unfold amp.tolerance; rw [←hM]
+  have h := one_div_pos.real ((t : ℝ)+1) (by linarith [cast_nonneg.real t])
+  have pos := div_pos.real _ (1+M) h (by linarith)
+  have eq := mul_div_cancel.real (1/((t : ℝ)+1)) (1+M) (by linarith)
+  exact ⟨pos,by linarith⟩
+
++ cfam_sum.normalized.mean_zero (P : α → Prop) (F : ℕ → α → ℂ) (ν : ℂ)
+    (small : ∀ t, complex.abs (cfam_sum.total P (F t))≤1/((t : ℝ)+1)) :
+    ltest.mean (fun t => cfam_sum.normalized P (F t) ν)=complex.zero
+  have lim : ctends_to (fun t => cfam_sum.total P (F t)) complex.zero
+    intro δ pos
+    obtain ⟨N,h⟩ := select.radius δ pos
+    refine ⟨N,?_⟩; intro t ht
+    have z : ∀ a : ℂ, complex.sub a complex.zero=a := by intro a; ring
+    rw [z]; linarith [small t,h t ht]
+  have res := ctends_to.const_mul (complex.inv ν) _ _ lim
+  rw [complex.mul_zero] at res
+  unfold cfam_sum.normalized
+  exact ltest.mean.spec.1.1 _ _ res
+
++ amp.fixed.refined_mean (P : ℕ × α → Prop) (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k n : ℕ → ℕ) (hn : ∀ t, 0<n t) (Y : ℕ → ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) :
+    let cut := fun j => amp.indicator (C j) in
+    (∀ t, ∀ i<k t, ∃ z, cfam_sum P (fun p => amp.fixed m x pull W cut (n t) (Y t i) (fun _ => complex.one) p y) z ∧
+      complex.abs z≤(n t : ℝ)*amp.tolerance t (k t) (q t)) →
+    ltest.mean (fun t => cfam_sum.normalized P (fun p => amp.fixed m x pull W cut (k t*n t)
+      (amp.refined_nodes (n t) (Y t)) (amp.refined_weights (n t) (q t)) p y) ν)=complex.zero
+  intro small
+  apply cfam_sum.normalized.mean_zero P (fun t p => amp.fixed m x pull W (fun j => amp.indicator (C j)) (k t*n t) (amp.refined_nodes (n t) (Y t)) (amp.refined_weights (n t) (q t)) p y) ν
+  intro t
+  have h := amp.fixed.refined_bound P m x y pull W C (k t) (n t) (hn t) (Y t) (q t) (amp.tolerance t (k t) (q t)) (small t)
+  exact le_trans.real _ _ _ h (amp.tolerance.bound t (k t) (q t)).2

@@ -1,0 +1,5 @@
+import modular.flag_minor_propagation
+
+#axioms cuwa.flag_span.radical
+#axioms cuwa.common_flag.propagate
+#axioms cuwa.frame_product.orthogonal

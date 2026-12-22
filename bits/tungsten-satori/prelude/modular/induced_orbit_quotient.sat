@@ -1,0 +1,74 @@
+-- Frobenius reciprocity in the coordinates of a finite induced frame.
+import modular.induced_orbit_rows
+
++ galg.orbit_matrix.mul (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (s : ℕ) :
+    galg.orbit_matrix d ρ Q s=cmat.mul d (ρ s) Q
+  funext i; funext j; unfold galg.orbit_matrix cmat.apply cmat.mul; trivial
+
++ galg.orbit_matrix.shift (N e : ℕ) (m : ℕ → ℕ → ℕ) (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ)
+    (rep : galg.is_rep N e m d ρ) (Q : ℕ → ℕ → ℂ)
+    (s : ℕ) (hs : s<N) (t : ℕ) (ht : t<N) (i : ℕ) (hi : i<d) (x : ℕ) :
+    cmat.mul d (ρ s) (galg.orbit_matrix d ρ Q t) i x=galg.orbit_matrix d ρ Q (m s t) i x
+  rw [galg.orbit_matrix.mul,galg.orbit_matrix.mul,←cmat.mul_rect_assoc]
+  apply cmat.mul_congr_left; intro k hk; rw [rep.map_mul s hs t ht i hi k hk]
+
++ galg.orbit_matrix.right (N e : ℕ) (m : ℕ → ℕ → ℕ) (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ)
+    (rep : galg.is_rep N e m d ρ) (Q : ℕ → ℕ → ℂ) (n : ℕ) (W : ℕ → ℕ → ℂ)
+    (t : ℕ) (ht : t<N) (inter : ∀ i<d, ∀ x<n, cmat.mul d (ρ t) Q i x=cmat.mul n Q W i x)
+    (s : ℕ) (hs : s<N) (i : ℕ) (hi : i<d) (x : ℕ) (hx : x<n) :
+    cmat.mul n (galg.orbit_matrix d ρ Q s) W i x=galg.orbit_matrix d ρ Q (m s t) i x
+  rw [←galg.orbit_matrix.shift N e m d ρ rep Q s hs t ht i hi x,galg.orbit_matrix.mul,galg.orbit_matrix.mul,cmat.mul_rect_assoc]
+  apply cmat.mul_congr_right; intro k hk; rw [inter k hk x hx]
+
++ galg.orbit_spans.intertwine (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n d b : ℕ) (ρ τ : ℕ → ℕ → ℕ → ℂ) (Q P U : ℕ → ℕ → ℂ)
+    (rep : galg.is_rep N e m d ρ) (span : galg.orbit_spans N n d ρ Q)
+    (target : galg.is_rep N e m b τ)
+    (hit : ∀ i<b, ∀ s<N, ∀ x<n, cmat.mul d U (galg.orbit_matrix d ρ Q s) i x=galg.orbit_matrix b τ P s i x)
+    (s : ℕ) (hs : s<N) (i : ℕ) (hi : i<b) :
+    ∀ j<d, cmat.mul d U (ρ s) i j=cmat.mul b (τ s) U i j
+  apply galg.orbit_spans.unique N n d ρ Q span
+  intro t ht x hx
+  rw [cmat.mul_rect_assoc,cmat.mul_rect_assoc]
+  have a : cmat.mul d U (cmat.mul d (ρ s) (galg.orbit_matrix d ρ Q t)) i x=galg.orbit_matrix b τ P (m s t) i x
+    rw [←hit i hi _ (G.mul_lt s hs t ht) x hx]
+    apply cmat.mul_congr_right; intro k hk; exact galg.orbit_matrix.shift N e m d ρ rep Q s hs t ht k hk x
+  rw [a,←galg.orbit_matrix.shift N e m b τ target P s hs t ht i hi x]
+  apply cmat.mul_congr_right; intro k hk; rw [hit k hk t ht x hx]
+
+-> galg.orbit_quotient (N n d b : ℕ) (ρ τ : ℕ → ℕ → ℕ → ℂ) (Q P U : ℕ → ℕ → ℂ) : Prop :=
+  (∀ i<b, ∀ s<N, ∀ x<n, cmat.mul d U (galg.orbit_matrix d ρ Q s) i x=galg.orbit_matrix b τ P s i x) ∧
+  (∀ s<N, ∀ i<b, ∀ j<d, cmat.mul d U (ρ s) i j=cmat.mul b (τ s) U i j) ∧
+  (∃ Y : ℕ → ℕ → ℂ, cmat.eq_on b (cmat.mul d U Y) cmat.id) ∧
+  ∀ V : ℕ → ℕ → ℂ, (∀ i<b, ∀ s<N, ∀ x<n, cmat.mul d V (galg.orbit_matrix d ρ Q s) i x=galg.orbit_matrix b τ P s i x) →
+    ∀ i<b, ∀ j<d, V i j=U i j
+
++ galg.induced_map.quotient (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (S : ℕ → Prop) (W : ℕ → ℕ → ℕ → ℂ) (h : galg.supported_action N e m v n S W)
+    (off : ∀ a<N, ¬S a → ∀ x<n, ∀ y<n, cmat.adj (W a) y x=complex.zero)
+    (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ)
+    (rep : galg.is_unitary_rep N e m d ρ)
+    (span : galg.orbit_spans N n d ρ Q)
+    (coeff : ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff d ρ Q s x y=cmat.adj (W s) y x)
+    (b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ)
+    (target : galg.is_rep N e m b τ) (full : galg.orbit_spans N n b τ P)
+    (inter : ∀ t<N, S t → ∀ i<b, ∀ x<n, cmat.mul b (τ t) P i x=cmat.mul n P (W t) i x) :
+    galg.orbit_quotient N n d b ρ τ Q P (galg.induced_map N n S d ρ Q (galg.orbit_matrix b τ P))
+  set U := galg.induced_map N n S d ρ Q (galg.orbit_matrix b τ P) with hU
+  have hit : ∀ i<b, ∀ s<N, ∀ x<n, cmat.mul d U (galg.orbit_matrix d ρ Q s) i x=galg.orbit_matrix b τ P s i x
+    intro i hi s hs x hx; rw [hU]
+    have law : ∀ a<N, ∀ t<N, S t → ∀ y<n, cmat.mul n (galg.orbit_matrix b τ P a) (W t) i y=galg.orbit_matrix b τ P (m a t) i y
+      intro a ha t ht mt y hy
+      exact galg.orbit_matrix.right N e m b τ target P n (W t) t ht (inter t ht mt) a ha i hi y hy
+    exact galg.induced_map.eval N e m v G n S W h off d ρ Q rep coeff _ i law s hs x hx
+  refine ⟨hit,fun s hs i hi j hj => galg.orbit_spans.intertwine N e m v G n d b ρ τ Q P U rep.1 span target hit s hs i hi j hj,?_,?_⟩
+  · obtain ⟨L,right⟩ := full
+    refine ⟨cmat.mul (N*n) (galg.orbit_frame n d ρ Q) L,?_⟩
+    intro i hi j hj
+    rw [←cmat.mul_rect_assoc,←right i hi j hj]
+    apply cmat.mul_congr_left; intro a ha
+    have p := cmat.block_range N n a ha
+    unfold cmat.mul galg.orbit_frame; exact hit i hi _ p.1 _ p.2
+  · intro V eq i hi
+    apply galg.orbit_spans.unique N n d ρ Q span
+    intro s hs x hx; rw [eq i hi s hs x hx,hit i hi s hs x hx]

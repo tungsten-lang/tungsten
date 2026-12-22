@@ -1,0 +1,55 @@
+-- Every link with a negative marked line is a graph after the
+-- exchange. This also covers the top level with no common flag.
+import modular.graded_link_metric
+
+-> cuwa.matrix_graph (E : ℂ → Prop) (n : ℕ) (U : ℕ → ℕ → ℂ) (x y : ℕ → ℂ) : Prop :=
+  (∀ i<n, E (y i)) ∧ ∀ i<n, x i=cmat.apply n U y i
+
++ cuwa.rotate.congr (E : ℂ → Prop) (n b k : ℕ) (A : ℕ → ℕ → ℂ) (x p y : ℕ → ℂ)
+    (h : cuwa.rotate b (cuwa.link E n b k A) p y) (e : ∀ i<b+1, x i=p i) :
+    cuwa.rotate b (cuwa.link E n b k A) x y
+  obtain ⟨v,m,inp,out⟩ := h
+  refine ⟨v,m,⟨?_,?_,inp.2.2⟩,?_,?_,out.2.2⟩
+  · intro i hi; rw [inp.1 i hi]; unfold cuwa.turn; simp only [if_pos hi]
+  · rw [inp.2.1]; unfold cuwa.turn; rw [e b (by omega)]
+  · intro i hi; rw [out.1 i hi]; unfold cuwa.turn; rw [e i (by omega)]
+  rw [out.2.1]; unfold cuwa.turn; simp only [if_neg (by omega)]
+
++ cuwa.rotate.graph (E : ℂ → Prop) (field : csubfield E) (n b k : ℕ) (len : n=b+(2*k+1))
+    (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (N : ℝ) (pos : 0<N)
+    (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j))
+    (hg : cmat.det n H≠complex.zero) (iso : fgl.isometry E n H A) :
+    ∃ U, fgl.isometry E (b+1) (cuwa.middle_metric b (complex.of_real N)) U ∧
+      cuwa.link E n b k A=cuwa.rotate b (cuwa.matrix_graph E (b+1) U)
+  set L := cuwa.rotate b (cuwa.link E n b k A) with hL
+  set G := cuwa.middle_metric b (complex.of_real N) with hG
+  have reg : cmat.det (b+1) G≠complex.zero
+    rw [hG,cuwa.middle_metric.det]; intro e
+    have z : complex.re (complex.of_real N)=complex.re complex.zero := by rw [e]
+    simp at z; linarith
+  have r : cuwa.middle_rational E b L
+    rw [hL]; exact cuwa.rotate.rational E b _ (cuwa.link.rational E field n b k (by omega) A iso.1.1)
+  have pair : ∀ x y p q, L x y → L p q → cmat.pairing (b+1) G x p=cmat.pairing (b+1) G y q
+    intro x y p q a d
+    rw [hL] at a d
+    rw [hG,cuwa.middle_metric.pair,cuwa.middle_metric.pair]
+    exact cuwa.rotate.pair E n b k H A (complex.of_real N) x y p q len sig row iso.2 a d
+  have total : ∀ y, (∀ i<b+1, E (y i)) → ∃ x, L x y
+    intro y ry; rw [hL]; exact cuwa.rotate.domain E field n b k len H A sig N pos row hg iso y ry
+  set U := fun i j => choice (fun x => L x (cmat.col cmat.id j)) i with hU
+  have cols : ∀ j<b+1, L (cmat.col U j) (cmat.col cmat.id j)
+    intro j hj
+    have mem : ∀ i<b+1, E (cmat.col cmat.id j i)
+      intro i hi; exact (cmat.gl_over.id E field (b+1)).1 i hi j hj
+    unfold cmat.col; rw [hU]
+    exact choice.spec _ (total (cmat.col cmat.id j) mem)
+  obtain ⟨nz,u,head⟩ := cmat.relation_basis (b+1) G reg L pair U cols
+  have eq : L=cuwa.matrix_graph E (b+1) U
+    funext x; funext y; constructor
+    · intro h; exact ⟨(r x y h).2,head x y h⟩
+    intro g; obtain ⟨p,h⟩ := total y g.1
+    have e : ∀ i<b+1, x i=p i := by intro i hi; rw [g.2 i hi,head p y h i hi]
+    rw [hL] at h ⊢; exact cuwa.rotate.congr E n b k A x p y h e
+  refine ⟨U,⟨⟨?_,nz⟩,u⟩,?_⟩
+  · intro i hi j hj; exact (r _ _ (cols j hj)).1 i hi
+  rw [←eq,hL,cuwa.rotate.twice]

@@ -1,0 +1,78 @@
+-- In an odd split string the definite head is positive and the
+-- middle line is negative. A vector in the frame has nonpositive norm.
+import modular.flag_minor_propagation
+
+prop_structure cuwa.flag_signature (n b k : ℕ) (H : ℕ → ℕ → ℂ) :=
+  paired : cuwa.paired_flag n b k H
+  head : ∀ i<b, ∀ j<n, H i j=cmat.id i j
+  center : ∃ N : ℝ, 0<N ∧ ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j)
+
++ cuwa.flag_signature.early (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (v : ℕ → ℂ) (late : ∀ i, b+k<i → i<n → v i=complex.zero)
+    (t : ℕ) (lo : b≤t) (up : t<b+k) :
+    cmat.apply n H v t=complex.zero
+  apply (cuwa.paired_flag.read n b k len H sig.paired t lo (by omega) v).mpr
+  exact late _ (by omega) (by omega)
+
++ cuwa.flag_signature.value (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (v : ℕ → ℂ) (supp : cuwa.flag_span n b (k+1) v)
+    (N : ℝ) (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j)) :
+    cmat.pairing n H v v=complex.neg (complex.of_real (N*complex.norm_sq (v (b+k))))
+  have late : ∀ i, b+k<i → i<n → v i=complex.zero
+    intro i lo hi; exact supp i hi (by omega)
+  have e : cmat.pairing n H v v=complex.mul (complex.conj (v (b+k))) (cmat.apply n H v (b+k))
+    unfold cmat.pairing cdot
+    rw [←csum.single n (b+k) (fun i => complex.mul (complex.conj (v i)) (cmat.apply n H v i)) (by omega)]
+    apply csum.congr; intro i hi
+    by_cases eq : i=b+k
+    · rw [if_pos eq]
+    rw [if_neg eq]
+    by_cases a : b≤i ∧ i<b+(k+1)
+    · rw [cuwa.flag_signature.early n b k len H sig v late i a.1 (by omega),complex.mul_zero]
+    have cz : complex.conj complex.zero=complex.zero := by ring
+    rw [supp i hi a,cz,complex.zero_mul]
+  have norm_value : ∀ x : ℂ, complex.mul (complex.conj x) (complex.mul (complex.neg (complex.of_real N)) x)=
+      complex.neg (complex.of_real (N*complex.norm_sq x))
+    intro x; rw [complex.of_real_mul,←complex.conj_mul_self_eq]; ring
+  rw [e,cuwa.row_apply n H (b+k) (b+k) (by omega) _ row v,norm_value]
+
++ cuwa.flag_signature.nonpositive (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (v : ℕ → ℂ) (supp : cuwa.flag_span n b (k+1) v) :
+    complex.re (cmat.pairing n H v v)≤0
+  obtain ⟨N,pos,row⟩ := sig.center
+  rw [cuwa.flag_signature.value n b k len H sig v supp N row]
+  have nn : 0≤N*complex.norm_sq (v (b+k)) := by apply mul_nonneg.real; linarith; exact complex.norm_sq_nonneg _
+  simp; linarith
+
++ cuwa.flag_signature.head_norm (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (x : ℕ → ℂ) (late : ∀ i, b+k≤i → i<n → x i=complex.zero) :
+    cmat.pairing n H x x=cdot b x x
+  unfold cmat.pairing cdot
+  rw [←csum.truncate b n (by omega)]
+  apply csum.congr; intro i hi
+  by_cases a : i<b
+  · have row : ∀ j<n, H i j=complex.mul complex.one (cmat.id i j)
+      intro j hj; rw [sig.head i a j hj,complex.one_mul]
+    rw [if_pos a,cuwa.row_apply n H i i hi _ row x,complex.one_mul]
+  rw [if_neg a]
+  by_cases earlier : i<b+k
+  · have tail : ∀ l, b+k<l → l<n → x l=complex.zero := by intro l p q; exact late l (by omega) q
+    rw [cuwa.flag_signature.early n b k len H sig x tail i (by omega) earlier,complex.mul_zero]
+  have cz : complex.conj complex.zero=complex.zero := by ring
+  rw [late i (by omega) hi,cz,complex.zero_mul]
+
++ cuwa.flag_signature.restrict (n b k d : ℕ) (len : n=b+(2*k+1)) (dim : d≤k+1)
+    (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (u : cmat.is_unitary n H A)
+    (y : ℕ → ℂ) (supp : cuwa.flag_span n b d y) (late : ∀ i, b+k≤i → i<n → cmat.apply n A y i=complex.zero) :
+    cuwa.flag_span n b k (cmat.apply n A y)
+  have small : cuwa.flag_span n b (k+1) y
+    intro i hi no; apply supp i hi; intro h; apply no; exact ⟨h.1,by omega⟩
+  have le := cuwa.flag_signature.nonpositive n b k len H sig y small
+  rw [←unitary.preserves_pairing n H A y y u,cuwa.flag_signature.head_norm n b k len H sig _ late,cdot.self_re] at le
+  intro i hi out
+  by_cases a : i<b
+  · have bound := single_le_sum.real (fun l => complex.norm_sq (cmat.apply n A y l)) b i (fun l _ => complex.norm_sq_nonneg _) a
+    apply (complex.norm_sq_eq_zero _).mp
+    linarith [complex.norm_sq_nonneg (cmat.apply n A y i)]
+  have h : b+k≤i := by by_contra bad; apply out; constructor <;> omega
+  exact late i h hi

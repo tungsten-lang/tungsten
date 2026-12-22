@@ -1,0 +1,39 @@
+-- Local valuation inequalities compared with absolute field norms.
+-- A list of places may contain arbitrarily many extra finite places.
+import modular.cm_levi_multiplier_norm
+import number_theory.nf_divisors
+
++ clmn.npow.antitone (E : ℂ → Prop) (n : ℕ) (nf : cnf E n)
+    (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (x y : ℂ) (a : E x) (b : E y) (nz : x≠complex.zero) (ny : y≠complex.zero) (le : w x≤w y) :
+    clmn.npow E w y≤clmn.npow E w x
+  obtain ⟨π,h⟩ := cnf.exists_unif E n nf p w pw
+  have u := (cnf_ord.of_le E n nf p w pw π h y b ny (cnf_ord E w y)).mp (by omega)
+  have ord := (cnf_ord.of_le E n nf p w pw π h x a nz (cnf_ord E w y)).mpr (le_trans.real _ _ _ le u)
+  have pos := clmn.norm_pos E w ⟨p,pw⟩
+  have low : 1≤clmn.nrm E w
+    have t := (cast_le.real 1 (cplace_norm E w)).mpr (by omega); rw [cast_one.real] at t; exact t
+  exact rpow_le_of_exp_le _ _ _ low ((int_cast_le.real _ _).mpr ord)
+
+-> clmn.volume (E : ℂ → Prop) (M : ℕ) (W : ℕ → ℂ → ℝ) (x : ℕ → ℂ) : ℝ :=
+  ∏ i<M, clmn.npow E (W i) (x i)
+
++ clmn.volume.pos (E : ℂ → Prop) (M : ℕ) (W : ℕ → ℂ → ℝ) (x : ℕ → ℂ) :
+    0<clmn.volume E M W x
+  unfold clmn.volume; apply clmn.rprod_pos; intro i hi; exact clmn.npow_pos E (W i) (x i)
+
++ clmn.volume.mul (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (M : ℕ) (W : ℕ → ℂ → ℝ) (list : cplace_list E M W)
+    (x y : ℕ → ℂ) (a : ∀ i<M, E (x i) ∧ x i≠complex.zero) (b : ∀ i<M, E (y i) ∧ y i≠complex.zero) :
+    clmn.volume E M W (fun i => complex.mul (x i) (y i))=clmn.volume E M W x*clmn.volume E M W y
+  unfold clmn.volume; rw [←clmn.rprod_mul]; apply prod_below.congr_real
+  intro i hi; obtain ⟨p,pw⟩ := list.1 i hi
+  exact clmn.npow_mul E n nf p (W i) pw _ _ (a i hi).1 (b i hi).1 (a i hi).2 (b i hi).2
+
++ clmn.volume.antitone (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (M : ℕ) (W : ℕ → ℂ → ℝ) (list : cplace_list E M W)
+    (x y : ℕ → ℂ) (a : ∀ i<M, E (x i) ∧ x i≠complex.zero) (b : ∀ i<M, E (y i) ∧ y i≠complex.zero)
+    (le : ∀ i<M, W i (x i)≤W i (y i)) : clmn.volume E M W y≤clmn.volume E M W x
+  unfold clmn.volume; rw [←real_prod.eq_prod_below,←real_prod.eq_prod_below]
+  apply real_prod.le_of_le
+  · intro i hi; have t := clmn.npow_pos E (W i) (y i); linarith
+  intro i hi; obtain ⟨p,pw⟩ := list.1 i hi
+  exact clmn.npow.antitone E n nf p (W i) pw _ _ (a i hi).1 (b i hi).1 (a i hi).2 (b i hi).2 (le i hi)

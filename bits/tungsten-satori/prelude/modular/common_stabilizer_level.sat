@@ -1,0 +1,74 @@
+-- For an intertwiner of two class representatives, the source
+-- reduction suffices to test membership in their common stabilizer.
+import modular.amplitude_intersection
+import modular.finite_coset_labels
+
++ amp.common.forget (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (e i j : ℕ)
+    (mul : α → α → α) (a x : α) (hx : amp.common (amp.stabilizer O H e i) (amp.stabilizer O H e j) mul a x) :
+    amp.common H H mul a x
+  obtain ⟨y,b,t⟩ := hx.2
+  exact ⟨hx.1.2,y,b.2,t⟩
+
++ amp.common.source (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (Γ H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (gr : cspa.grp Γ one mul inv) (h : cspa.sub Γ H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n Γ one mul inv O)
+    (i s j : ℕ) (hi : i<n) (hs : s<N) (hj : j<n) (a : α) (ha : O i s j a)
+    (x : α) (hx : amp.common H H mul a x) (left : O i e i x) :
+    amp.common (amp.stabilizer O H e i) (amp.stabilizer O H e j) mul a x
+  obtain ⟨y,b,t⟩ := hx.2
+  refine ⟨⟨left,hx.1⟩,y,⟨?_,b⟩,t⟩
+  have z := pos.compose i hi e G.one_lt i hi s hs j hj x a left ha
+  rw [G.one_mul s hs,t] at z
+  have q := pos.compose j hj _ (G.inv_lt s hs) i hi s hs j hj _ _ (pos.inverse i hi s hs j hj a ha) z
+  rw [G.inv_mul s hs,cspa.inv_cancel_left Γ one mul inv gr a y (pos.carrier i hi s hs j hj a ha) (h.le y b)] at q
+  exact q
+
++ cspa.inner.diff (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (u x y : α) (hu : D u) (hx : D x) (hy : D y) :
+    mul (inv (cspa.inner mul inv u x)) (cspa.inner mul inv u y)=cspa.inner mul inv u (mul (inv x) y)
+  rw [cspa.inner.mul D one mul inv g u _ y hu (g.inv_in x hx) hy,cspa.inner.inv D one mul inv g u x hu hx]
+
++ amp.relative.inner (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (Y : ℕ → α) (i : ℕ) (di : D (Y i))
+    (u x : α) (du : D u) (dx : D x) :
+    amp.relative mul inv Y i i (cspa.inner mul inv u x)=
+      cspa.inner mul inv (amp.relative mul inv Y i i u) (amp.relative mul inv Y i i x)
+  unfold cspa.inner
+  rw [amp.relative.product D one mul inv g Y i i i di di di _ _ (g.mul_in u x du dx) (g.inv_in u du),amp.relative.product D one mul inv g Y i i i di di di u x du dx,amp.relative.inverse D one mul inv g Y i i di di u du]
++ amp.common.commensurate (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (Γ H K : α → Prop) (q : cspa.sub D Γ one mul inv) (h : cspa.sub Γ H one mul inv)
+    (k : cspa.sub D K one mul inv) (red : α → ℕ) (re : amp.reduction N e r K one mul red)
+    (n : ℕ) (Y : ℕ → α) (ys : ∀ i<n, D (Y i))
+    (i s j : ℕ) (hi : i<n) (hs : s<N) (hj : j<n) (a : α) (ha : amp.over Γ K mul inv Y red i s j a)
+    (u : α) (hu : amp.common H H mul a u)
+    (fin : cspa.finite_mod K K mul inv (cspa.inner mul inv (amp.relative mul inv Y i i u))) :
+    let L := amp.common (amp.stabilizer (amp.over Γ K mul inv Y red) H e i) (amp.stabilizer (amp.over Γ K mul inv Y red) H e j) mul a in
+    cspa.finite_mod L L mul inv (cspa.inner mul inv u)
+  have gr := cspa.sub.group _ _ _ _ _ g q
+  have pos := amp.over.positions _ _ _ _ G _ _ _ _ _ _ g q k red re n Y ys
+  set L := amp.common (amp.stabilizer (amp.over Γ K mul inv Y red) H e i) (amp.stabilizer (amp.over Γ K mul inv Y red) H e j) mul a with hL
+  have b := amp.common.sub _ _ _ _ _ _ gr h h a ha.1
+  have bg := cspa.sub.group _ _ _ _ _ gr b
+  have di := ys i hi
+  have du := q.le _ (h.le u hu.1)
+  have relu : D (amp.relative mul inv Y i i u) := g.mul_in _ _ (g.mul_in _ _ (g.inv_in _ di) du) di
+  obtain ⟨M,tag,bound,same⟩ := amp.reduction.refine _ _ _ _ G D one mul inv g K k red re K (cspa.inner mul inv (amp.relative mul inv Y i i u)) (by intro x hx; exact cspa.inner.mem D one mul inv g _ x relu (k.le x hx)) fin
+  have into : ∀ x, L x → K (amp.relative mul inv Y i i x)
+    intro x hx; rw [hL] at hx; exact hx.1.1.2.1
+  have sub : ∀ x, L x → amp.common H H mul a x
+    intro x hx; rw [hL] at hx; exact amp.common.forget (amp.over Γ K mul inv Y red) H e i j mul a x hx
+  refine ⟨M,fun x => tag (amp.relative mul inv Y i i x),?_,?_⟩
+  · intro x hx; exact bound _ (into x hx)
+  intro x y hx hy eq
+  have dx := q.le x (h.le x (sub x hx).1)
+  have dy := q.le y (h.le y (sub y hy).1)
+  have conj := cspa.inner.mem _ _ _ _ bg u _ hu (bg.mul_in _ _ (bg.inv_in _ (sub x hx)) (sub y hy))
+  rw [cspa.inner.diff D one mul inv g u x y du dx dy]
+  rw [hL]; apply amp.common.source _ _ _ _ G n Γ H one mul inv gr h _ pos i s j hi hs hj a ha _ conj
+  refine ⟨b.le _ conj,?_⟩
+  rw [amp.relative.inner D one mul inv g Y i di u _ du (g.mul_in _ _ (g.inv_in _ dx) dy),amp.relative.product D one mul inv g Y i i i di di di _ y (g.inv_in _ dx) dy,amp.relative.inverse D one mul inv g Y i i di di x dx]
+  have c := same _ _ (into x hx) (into y hy) eq
+  rw [cspa.inner.diff D one mul inv g _ _ _ relu (k.le _ (into x hx)) (k.le _ (into y hy))] at c
+  exact c

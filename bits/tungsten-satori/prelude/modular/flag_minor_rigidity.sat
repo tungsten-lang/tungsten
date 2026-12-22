@@ -1,0 +1,50 @@
+-- A common vector on an earlier flag would give a nontrivial
+-- kernel of every later minor strictly below the full frame size.
+import modular.flag_discriminant
+
++ cuwa.frame_product.injective (n b d : ℕ) (room : b+d≤n) (H A : ℕ → ℕ → ℂ)
+    (reg : cmat.det d (cuwa.frame_product n b H A)≠complex.zero)
+    (y : ℕ → ℂ) (supp : cuwa.flag_span n b d y)
+    (ann : ∀ i, b≤i → i<b+d → cmat.apply n H (cmat.apply n A y) i=complex.zero) :
+    ∀ j<d, y (b+j)=complex.zero
+  set v := fun j => y (b+j) with hv
+  have rep : ∀ i<n, cuwa.flag_embedding b d v i=y i
+    intro i hi; unfold cuwa.flag_embedding
+    by_cases h : b≤i ∧ i<b+d
+    · have e : b+(i-b)=i := by omega
+      rw [if_pos h,hv,e]
+    rw [if_neg h,supp i hi h]
+  set Z := cuwa.frame_product n b H A with hZ
+  have kernel : ∀ i<d, cmat.apply d Z v i=complex.zero
+    intro i hi
+    have e := ann (b+i) (by omega) (by omega)
+    rw [←cmat.apply_mul_rect] at e
+    have f : cmat.apply n (cmat.mul n H A) (cuwa.flag_embedding b d v) (b+i)=complex.zero
+      rw [←e]; unfold cmat.apply; apply csum.congr; intro j hj; rw [rep j hj]
+    rw [cuwa.flag_embedding.apply n b d room] at f
+    rw [hZ]; exact f
+  have inv := cmat.inv_mul_eq_id d Z reg
+  intro j hj
+  have e : cmat.apply d (cmat.mul d (cmat.inv d Z) Z) v j=cmat.apply d cmat.id v j
+    unfold cmat.apply; apply csum.congr; intro l hl; rw [inv j hj l hl]
+  have id : cmat.apply d cmat.id v j=v j := cmat.mul_id_left d (fun l _ => v l) j 0 hj
+  rw [cmat.apply_mul_rect,id] at e
+  have eq : y (b+j)=v j := by rw [hv]
+  rw [eq,←e]; unfold cmat.apply; apply csum.zero_of_all_zero; intro i hi
+  have zero := kernel i hi; unfold cmat.apply at zero; rw [zero,complex.mul_zero]
+
++ cuwa.frame_product.no_earlier (n b k d : ℕ) (len : n=b+(2*k+1)) (dim : d≤k)
+    (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H)
+    (reg : cmat.det d (cuwa.frame_product n b H A)≠complex.zero)
+    (l : ℕ) (small : l<d) (z : ℂ) (common : cuwa.common_flag n b A z (b+l)) : False
+  obtain ⟨y,one,sy,sx⟩ := common
+  have supp : cuwa.flag_span n b d y
+    intro i hi no; apply sy i hi
+    intro h; apply no; exact ⟨h.1,by omega⟩
+  have late : ∀ i, b+k<i → i<n → cmat.apply n A y i=complex.zero
+    intro i lo hi
+    rw [sx i hi (by omega)]; unfold cmat.id; rw [if_neg (by omega),complex.mul_zero]
+  have ann : ∀ i, b≤i → i<b+d → cmat.apply n H (cmat.apply n A y) i=complex.zero
+    intro i lo hi; exact cuwa.flag_signature.early n b k len H sig _ late i lo (by omega)
+  have bad := cuwa.frame_product.injective n b d (by omega) H A reg y supp ann l small
+  rw [one] at bad; exact complex.one_ne_zero bad

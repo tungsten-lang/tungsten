@@ -1,0 +1,42 @@
+-- A left inverse is a coordinate map on the column space. Applying
+-- it to both sides of a rectangular system preserves all solutions.
+import modular.matrix_coordinate_kernel
+import algebra.frame_transport
+import algebra.dyad_spread
+
++ cmat.col_span.retract (n p : ℕ) (K D : ℕ → ℕ → ℂ)
+    (left : cmat.eq_on p (cmat.mul n D K) cmat.id)
+    (x : ℕ → ℂ) (span : cmat.col_span n p K x) :
+    ∀ i<n, x i=cmat.apply p K (cmat.apply n D x) i
+  obtain ⟨v,eq⟩ := span
+  have back : ∀ j<p, cmat.apply n D x j=v j
+    intro j hj
+    rw [cmat.apply.agree n D x _ eq j,←cmat.apply_mul_rect,←cmat.apply_id_m50 p v j hj]
+    unfold cmat.apply; apply csum.congr; intro t ht; rw [left j hj t ht]
+  intro i hi; rw [cmat.apply.agree p K _ _ back i]; exact eq i hi
+
+-> cmat.columns_in (n p r : ℕ) (K X : ℕ → ℕ → ℂ) : Prop :=
+  ∀ j<r, cmat.col_span n p K (cmat.col X j)
+
++ cmat.columns_in.product (n p r : ℕ) (K X D : ℕ → ℕ → ℂ)
+    (left : cmat.eq_on p (cmat.mul n D K) cmat.id)
+    (span : cmat.columns_in n p r K X) (i j : ℕ) (hi : i<n) (hj : j<r) :
+    X i j=cmat.mul p K (cmat.mul n D X) i j
+  exact cmat.col_span.retract n p K D left _ (span j hj) i hi
+
++ cmat.columns_in.system (n p r s : ℕ) (K X Y D : ℕ → ℕ → ℂ)
+    (left : cmat.eq_on p (cmat.mul n D K) cmat.id)
+    (a : cmat.columns_in n p r K X) (b : cmat.columns_in n p s K Y)
+    (x y : ℕ → ℂ) :
+    (∀ i<n, cmat.apply r X x i=cmat.apply s Y y i) ↔
+      (∀ i<p, cmat.apply r (cmat.mul n D X) x i=cmat.apply s (cmat.mul n D Y) y i)
+  constructor
+  · intro h i hi; rw [cmat.apply_mul_rect,cmat.apply_mul_rect]
+    exact cmat.apply.agree n D _ _ h i
+  intro h i hi
+  have expand : ∀ l M v, cmat.columns_in n p l K M →
+      cmat.apply l M v i=cmat.apply p K (cmat.apply l (cmat.mul n D M) v) i
+    intro l M v m; rw [←cmat.apply_mul_rect]; unfold cmat.apply
+    apply csum.congr; intro j hj; rw [cmat.columns_in.product n p l K M D left m i j hi hj]
+  rw [expand r X x a,expand s Y y b]
+  exact cmat.apply.agree p K _ _ h i

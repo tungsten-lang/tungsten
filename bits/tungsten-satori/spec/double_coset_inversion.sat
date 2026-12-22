@@ -1,0 +1,5 @@
+import modular.double_coset_inversion
+
+#axioms cspa.double.inv
+#axioms cspa.reindex_inv
+#axioms cspa.double.reverse

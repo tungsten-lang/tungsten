@@ -1,0 +1,4 @@
+import modular.point_period_covariance
+
+#axioms amp.point_pair.split
+#axioms amp.point_pair.covariance

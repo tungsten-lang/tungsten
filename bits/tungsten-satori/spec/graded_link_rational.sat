@@ -1,0 +1,9 @@
+import modular.graded_link_rational
+
+#axioms cuwa.middle_lift.mem
+#axioms cuwa.link.rational
+#axioms cuwa.middle_pair.conj
+#axioms cuwa.middle_pair.mem
+#axioms cuwa.middle_pair.scale
+#axioms cuwa.middle_lift.scale
+#axioms cuwa.link.scale

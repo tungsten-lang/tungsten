@@ -1,0 +1,40 @@
+-- Pair with the first half and the center. The fixed isotropic
+-- columns disappear and the moved ones give Z, including its last row.
+import modular.graded_isotropic_pair
+import modular.graded_frame_coordinates
+
+-> cuwa.isotropic_rows (n b k p : ℕ) (H A : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul (k+1) (cuwa.row_inverse k p (cmat.adj (cuwa.frame_product n b H A))) (fun t j => H (b+t) j)
+
++ cuwa.row_inverse.reverse (k p : ℕ) (le : p≤k) (Z : ℕ → ℕ → ℂ)
+    (nz : cmat.det (p+1) (cuwa.short_block k p Z)≠complex.zero) :
+    cmat.eq_on p (cmat.mul (k+1) (cuwa.row_inverse k p (cmat.adj Z)) Z) cmat.id
+  have swap : cuwa.short_block k p (cmat.adj Z)=cmat.adj (cuwa.short_block k p Z)
+    funext i; funext j; unfold cuwa.short_block cmat.adj; trivial
+  have reg : cmat.det (p+1) (cuwa.short_block k p (cmat.adj Z))≠complex.zero
+    rw [swap]; exact cuwa.short_block.adj_ne k p Z nz
+  have left := cuwa.row_inverse.left k p le (cmat.adj Z) reg
+  have e : cmat.adj (cmat.adj Z)=Z := by funext i; funext j; exact cmat.adj_adj Z i j
+  rw [e] at left; exact left
+
++ cuwa.isotropic_rows.moved (n b k p : ℕ) (H A : ℕ → ℕ → ℂ) (i j : ℕ) :
+    let Z := cuwa.frame_product n b H A in
+    cmat.mul n (cuwa.isotropic_rows n b k p H A) A i (b+j)=
+      cmat.mul (k+1) (cuwa.row_inverse k p (cmat.adj Z)) Z i j
+  unfold cuwa.isotropic_rows
+  rw [cmat.mul_rect_assoc]; unfold cmat.mul cuwa.frame_product; trivial
+
++ cuwa.isotropic_rows.fixed (n b k p : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
+    (pair : cuwa.paired_flag n b k H) (i j : ℕ) (hj : j<k) :
+    cuwa.isotropic_rows n b k p H A i (b+j)=complex.zero
+  unfold cuwa.isotropic_rows cmat.mul; apply csum.zero_of_all_zero; intro t ht
+  obtain ⟨c,ne,row⟩ := pair (b+t) (by omega) (by omega)
+  rw [row (b+j) (by omega)]; unfold cmat.id; rw [if_neg (by omega),complex.mul_zero,complex.mul_zero]
+
++ cuwa.isotropic_rows.left (n b k p : ℕ) (le : p≤k) (H A : ℕ → ℕ → ℂ)
+    (nz : cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))≠complex.zero) :
+    cmat.eq_on p (cmat.mul n (cuwa.isotropic_rows n b k p H A) (cuwa.flag_cols b A)) cmat.id
+  intro i hi j hj
+  have e := cuwa.isotropic_rows.moved n b k p H A i j
+  rw [cuwa.row_inverse.reverse k p le _ nz i hi j hj] at e
+  unfold cmat.mul cuwa.flag_cols; unfold cmat.mul at e; exact e

@@ -1,0 +1,6 @@
+import modular.orbit_tail_transport
+
+#axioms amp.term_orbit.refl
+#axioms amp.term_orbit.symm
+#axioms amp.term_orbit.trans
+#axioms amp.cell.transport

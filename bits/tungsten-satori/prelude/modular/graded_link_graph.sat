@@ -1,0 +1,46 @@
+-- Read the definite part of a relation on the standard basis.
+-- The adjoint recovers the input and the matrix recovers the output.
+import modular.graded_link_whole
+import modular.graded_link_basis
+
+-> cuwa.split_graph (E : ℂ → Prop) (b : ℕ) (U : ℕ → ℕ → ℂ) (z : ℂ)
+    (x y : ℕ → ℂ) : Prop :=
+  (∀ i<b+1, E (y i)) ∧ (∀ i<b, x i=cmat.apply b U y i) ∧ x b=complex.mul z (y b)
+
++ cuwa.common_flag.graph (E : ℂ → Prop) (field : csubfield E) (n b k : ℕ) (len : n=b+(2*k+1))
+    (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (hg : cmat.det n H≠complex.zero)
+    (iso : fgl.isometry E n H A)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one) (top : cuwa.common_flag n b A z (b+k)) :
+    E z ∧ ∃ U, fgl.isometry E b cmat.id U ∧ cuwa.link E n b k A=cuwa.split_graph E b U z
+  refine ⟨cuwa.common_flag.mem E field n b k len H A sig iso z unit top,?_⟩
+  have total : ∀ y, (∀ i<b+1, E (y i)) → ∃ x, cuwa.link E n b k A x y
+    intro y ry; exact cuwa.common_flag.domain E field n b k len H A sig hg iso z unit top y ry
+  set U := fun i j => choice (fun x => cuwa.link E n b k A x (cmat.col cmat.id j)) i with hU
+  have cols : ∀ j<b, cuwa.link E n b k A (cmat.col U j) (cmat.col cmat.id j)
+    intro j hj
+    have mem : ∀ i<b+1, E (cmat.col cmat.id j i)
+      intro i hi; exact (cmat.gl_over.id E field (b+1)).1 i hi j (by omega)
+    unfold cmat.col; rw [hU]
+    exact choice.spec _ (total (cmat.col cmat.id j) mem)
+  have definite : ∀ x y p q, cuwa.link E n b k A x y → cuwa.link E n b k A p q → cdot b x p=cdot b y q
+    intro x y p q a d; exact cuwa.common_flag.definite E n b k len H A sig iso.2 z unit top x y p q a d
+  have pair : ∀ x y p q, cuwa.link E n b k A x y → cuwa.link E n b k A p q →
+      cmat.pairing b cmat.id x p=cmat.pairing b cmat.id y q
+    intro x y p q a d
+    have dot : ∀ w v, cmat.pairing b cmat.id w v=cdot b w v
+      intro w v; unfold cmat.pairing; apply cdot.congr_right; intro r hr; rw [cmat.apply_id_m50 b v r hr]
+    rw [dot,dot]; exact definite x y p q a d
+  obtain ⟨nz,u,head⟩ := cmat.relation_basis b cmat.id (cmat.gl_over.id E field b).2 (cuwa.link E n b k A) pair U cols
+  have r := cuwa.link.rational E field n b k (by omega) A iso.1.1
+  refine ⟨U,⟨⟨?_,nz⟩,u⟩,?_⟩
+  · intro i hi j hj; exact (r _ _ (cols j hj)).1 i (by omega)
+  funext x; funext y; constructor
+  · intro h; exact ⟨(r x y h).2,head x y h,cuwa.common_flag.central E n b k len H A sig iso.2 z unit top x y h⟩
+  intro g
+  obtain ⟨p,h⟩ := total y g.1
+  have c := cuwa.common_flag.central E n b k len H A sig iso.2 z unit top p y h
+  have a := head p y h
+  obtain ⟨v,m,inp,out⟩ := h
+  refine ⟨v,m,inp,?_,?_,out.2.2⟩
+  · intro i hi; rw [out.1 i hi,a i hi,g.2.1 i hi]
+  rw [out.2.1,c,g.2.2]

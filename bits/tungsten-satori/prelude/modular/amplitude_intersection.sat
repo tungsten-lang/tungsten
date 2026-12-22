@@ -1,0 +1,37 @@
+-- Left stabilizer of a double orbit, and the corresponding kernel.
+import modular.amplitude_twist
+
+-> amp.common (L R : α → Prop) (mul : α → α → α) (a u : α) : Prop :=
+  L u ∧ ∃ v, R v ∧ mul u a=mul a v
+
++ amp.common.sub (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (a : α) (ha : D a) : cspa.sub D (amp.common L R mul a) one mul inv
+  refine ⟨?_,?_,?_,?_⟩
+  · intro u hu; exact l.le u hu.1
+  · refine ⟨l.one_in,one,r.one_in,?_⟩; rw [g.one_mul a ha,g.mul_one a ha]
+  · intro u v hu hv
+    obtain ⟨x,hx,ex⟩ := hu.2; obtain ⟨y,hy,ey⟩ := hv.2
+    refine ⟨l.mul_in u v hu.1 hv.1,mul x y,r.mul_in x y hx hy,?_⟩
+    have du := l.le u hu.1; have dy := r.le y hy
+    rw [g.assoc u v a du (l.le v hv.1) ha,ey,←g.assoc u a y du ha dy,ex,g.assoc a x y ha (r.le x hx) dy]
+  intro u hu; obtain ⟨v,hv,e⟩ := hu.2
+  refine ⟨l.inv_in u hu.1,inv v,r.inv_in v hv,?_⟩
+  have du := l.le u hu.1; have dv := r.le v hv
+  apply cspa.cancel_left D one mul inv g u _ _ du (g.mul_in _ _ (g.inv_in u du) ha) (g.mul_in _ _ ha (g.inv_in v dv))
+  rw [←g.assoc u (inv u) a du (g.inv_in u du) ha,g.mul_inv u du,g.one_mul a ha,←g.assoc u a (inv v) du ha (g.inv_in v dv),e,cspa.mul_inv_cancel_right D one mul inv g a v ha dv]
+
++ amp.bare.fixed (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (m x y : ℕ) (pos : 0<m) (pull : α → β → β)
+    (act : ∀ a b, D a → D b → ∀ u, pull (mul a b) u=pull b (pull a u))
+    (W : β → ℕ → ℂ) (p : ℕ × α) (hp : D (snd p))
+    (left : ∀ a, L a → ∀ u, ∀ i<m, W (pull a u) i=W u i)
+    (right : ∀ a, R a → ∀ u, ∀ i<m, W (pull a u) i=W u i)
+    (a : α) (ha : amp.common L R mul (snd p) a) (u : β) :
+    amp.bare m x y pull W p (pull a u)=amp.bare m x y pull W p u
+  obtain ⟨b,hb,eq⟩ := ha.2
+  have rel : ∀ z, pull (snd p) (pull a z)=pull b (pull (snd p) z)
+    intro z; rw [←act a _ (l.le a ha.1) hp z,eq,act _ b hp (r.le b hb) z]
+  have e := amp.bare.twist m x y pos pull W p a b rel complex.one complex.one (by intro z i hi; rw [left a ha.1 z i hi,complex.one_mul]) (by intro z i hi; rw [right b hb z i hi,complex.one_mul]) u
+  rw [complex.conj_one,complex.one_mul,complex.one_mul] at e; exact e

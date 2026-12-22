@@ -1,0 +1,60 @@
+-- Only the two pivot norms in the upper bound depend on the
+-- supported matrices. The left side uses the class bases alone.
+import modular.graded_link_pair_content
+
+-> clmn.volume_bound (E : ℂ → Prop) (y : (ℂ → ℝ) → ℂ) (h C : ℝ) : Prop :=
+  (∀ w, cfin_place w → E (y w) ∧ y w≠complex.zero) ∧
+  ∃ a, ∀ j, a≤j → ∀ M W, clmn.tests E j M W → clmn.volume E M W (fun i => y (W i))*h≤C
+
++ clmn.volume_bound.of_le (E : ℂ → Prop) (n : ℕ) (nf : cnf E n) (x y : (ℂ → ℝ) → ℂ)
+    (h C : ℝ) (nn : 0≤h) (a : clmn.volume_bound E x h C)
+    (b : ∀ w, cfin_place w → E (y w) ∧ w (x w)≤w (y w)) :
+    clmn.volume_bound E y h C
+  obtain ⟨hx,c,bound⟩ := a
+  have hy : ∀ w, cfin_place w → E (y w) ∧ y w≠complex.zero
+    intro w fw; refine ⟨(b w fw).1,?_⟩
+    have le := (b w fw).2; have nz := (hx w fw).2
+    obtain ⟨p,pw⟩ := fw; intro bad
+    have pos := is_mult_seminorm.pos_of_ne_zero w (cpadic_place.ultrametric p w pw).1 _ nz
+    rw [bad,cpadic_place.zero p w pw] at le; linarith
+  refine ⟨hy,c,?_⟩; intro j hj M W test
+  have le := clmn.volume.antitone E n nf M W test.1 (fun i => x (W i)) (fun i => y (W i)) (by intro i hi; exact hx _ (test.1.1 i hi)) (by intro i hi; exact hy _ (test.1.1 i hi)) (by intro i hi; exact (b _ (test.1.1 i hi)).2)
+  exact le_trans.real _ _ _ (mul_le_mul_of_nonneg_right.real _ _ h le nn) (bound j hj M W test)
+
+-> cuwa.block_content (n b k l h m N : ℕ) (H : ℕ → ℕ → ℂ)
+    (X Y J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (s t : ℕ → ℕ) (w : ℂ → ℝ) : ℂ :=
+  cuwa.pair_content n b k (cuwa.section_level k l) (cuwa.section_level k h) m H
+    (X w) (Y w) (J w) (T w) (complex.neg (complex.of_real (N:ℝ))) s t w
+
+-> cuwa.content_bound (d r n b k l h m g N : ℕ) (H A B : ℕ → ℕ → ℂ)
+    (X Y J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (s t : ℕ → ℕ) : Prop :=
+  let u := cuwa.pivot_norm d r k l N (cuwa.frame_product n b H A) in
+  let v := cuwa.pivot_norm d r k h N (cuwa.frame_product n b H B) in
+  clmn.volume_bound (cm_field d r) (cuwa.block_content n b k l h m N H X Y J T s t)
+    (((g:ℝ)^m)^(2*euler_totient r)) ((u*v)*((2:ℝ)^m*(N:ℝ))^(2*euler_totient r))
+
++ cuwa.border_volume.content (d r : ℕ) (ok : ctp.field_ok d r) (n b k l h m g N : ℕ) (room : b+k<n)
+    (H A B : ℕ → ℕ → ℂ) (X Y J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (s t : ℕ → ℕ)
+    (ent : ∀ i<n, ∀ j<n, cm_field d r (H i j)) (herm : cmat.is_hermitian n H) (u : cmat.is_unitary n H A)
+    (x : fher.rep (cm_field d r) n n X) (y : fher.rep (cm_field d r) n n Y)
+    (j : fher.rep (cm_field d r) n n J) (v : fher.rep (cm_field d r) n n T)
+    (xy : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (X w) (Y w)) cmat.id)
+    (jt : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (ga : ∀ w, cfin_place w → cmat.is_val_gl w n (cuwa.position n (X w) (T w) A))
+    (gb : ∀ w, cfin_place w → cmat.is_val_gl w n (cuwa.position n (X w) (T w) B))
+    (hs : ∀ i<m, s i<b+1) (ht : ∀ i<m, t i<b+1)
+    (bd : cuwa.border_volume d r n b k l h m g N H A B J T s t) :
+    cuwa.content_bound d r n b k l h m g N H A B X Y J T s t
+  have lat := cm_field.ccm_lattice_basis _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have f := lat.nf.1
+  have lp := cuwa.section_level.le k l
+  have lq := cuwa.section_level.le k h
+  have nn := pow_nonneg.real _ (2*euler_totient r) (pow_nonneg.real _ m (cast_nonneg.real g))
+  obtain ⟨z,hz,bound⟩ := bd
+  unfold cuwa.content_bound
+  apply clmn.volume_bound.of_le _ _ lat.nf z _ _ _ nn
+  · refine ⟨?_,bound⟩; intro w fw; exact ⟨(hz w fw).1,(hz w fw).2.1⟩
+  intro w fw; unfold cuwa.block_content; constructor
+  · exact cuwa.pair_content.mem _ f lat.cm.conj_mem n b k _ _ m room lp lq H (X w) (Y w) (J w) (T w) _ s t w ent (fher.rep.at_place _ n n X x w fw) (fher.rep.at_place _ n n Y y w fw) (fher.rep.at_place _ n n J j w fw) (fher.rep.at_place _ n n T v w fw) (f.1.2.2.2.1 _ (csubfield.of_nat_mem _ f N))
+  have pair := cuwa.border_value.factors _ n b k _ _ m room lp lq H A B (X w) (Y w) (J w) (T w) _ s t w fw herm u (xy w fw) (jt w fw) (ga w fw) (gb w fw) hs ht (z w) (hz w fw)
+  exact cuwa.lattice_pair.le n b k _ _ m _ _ _ _ _ _ s t w fw (z w) pair

@@ -1,0 +1,78 @@
+-- The weighted kernel is a finite sum of translation differences.
+-- This is a pointwise identity, before any choice of integration.
+import modular.twisted_cutoff
+
++ amp.twist.back (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (u : α) (hu : D u)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (K : β → ℂ) (fixed : ∀ a, L a → ∀ t, K (pull a t)=K t)
+    (z : ℂ) (twist : ∀ t, K (pull u t)=complex.mul z (K t))
+    (x : α) (hx : cspa.double L mul u x) (t : β) :
+    complex.mul z (K (pull (inv x) t))=K t
+  have d := cspa.double.mem D one mul inv g L l u x hu hx
+  have v : ∀ y, K (pull x y)=complex.mul z (K y)
+    intro y; obtain ⟨a,ha,b,hb,e⟩ := hx
+    have da := l.le a ha
+    rw [←e,act _ _ (g.mul_in _ _ da hu) (l.le _ hb),fixed b hb,act _ _ da hu,twist,fixed a ha]
+  rw [←v,←act _ _ (g.inv_in x d) d,g.inv_mul x d,fixed one l.one_in]
+
+-> amp.twist.primitive (n m : ℕ) (z : ℂ) (C K : β → ℂ) (t : β) : ℂ :=
+  complex.mul (complex.inv (amp.twist.gap n m z)) (complex.mul (C t) (complex.mul z (K t)))
+
++ amp.twist.difference (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (l : cspa.sub D L one mul inv)
+    (u : α) (hu : D u) (n : ℕ) (f : ℕ → α) (T : transversal (cspa.double L mul u) (amp.coset D L mul) n f)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (K : β → ℂ) (fixed : ∀ a, L a → ∀ t, K (pull a t)=K t)
+    (z : ℂ) (twist : ∀ t, K (pull u t)=complex.mul z (K t))
+    (m : ℕ) (C : β → ℂ) (t : β) :
+    let G := amp.twist.primitive n m z C K in
+    complex.mul (amp.twist.cut inv pull n m f C z t) (K t)=
+      csum n (fun i => complex.sub (G t) (G (pull (inv (f i)) t)))
+  set G := amp.twist.primitive n m z C K with hG
+  have b : csum n (fun i => G (pull (inv (f i)) t))=
+      complex.mul (complex.inv (amp.twist.gap n m z)) (complex.mul (amp.translated_sum inv pull n f C t) (K t))
+    unfold amp.translated_sum; rw [←csum.scale_right,←csum.scale_left]
+    apply csum.congr; intro i hi; rw [hG]; unfold amp.twist.primitive
+    rw [amp.twist.back D one mul inv g L l u hu pull act K fixed z twist (f i) (T.1 i hi) t]
+  have a : csum n (fun _ => G t)=complex.mul (complex.of_real (n : ℝ)) (G t)
+    rw [csum.const]; apply complex.ext <;> simp <;> ring
+  rw [csum.sub n (fun _ => G t) (fun i => G (pull (inv (f i)) t)),a,b,hG]
+  unfold amp.twist.cut amp.twist.primitive; ring
++ amp.quotient_twist.expand (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (K : β → ℂ) (data : amp.quotient_twist D L one mul inv pull K)
+    (C : β → ℂ)
+    (cut : ∀ y, (∀ a b, D a → D b → pull a y=pull b y → a=b) → cfam_sum L (fun x => C (pull x y)) complex.one) :
+    ∃ B : β → ℂ, (∀ y, (∀ a b, D a → D b → pull a y=pull b y → a=b) →
+          cfam_sum L (fun a => B (pull a y)) complex.one) ∧
+      ∃ n : ℕ, ∃ X : ℕ → α, (∀ i<n, D (X i)) ∧ ∃ G : β → ℂ, ∀ t,
+        complex.mul (B t) (K t)=csum n (fun i => complex.sub (G t) (G (pull (X i) t)))
+  obtain ⟨l,fixed,u,hu,forward,back,z,unit,ne,twist⟩ := data
+  obtain ⟨n,pn,f,T⟩ := cspa.double.transversal D one mul inv g L l u hu back
+  have rev : cspa.finite_mod L L mul inv (cspa.inner mul inv (inv (inv u)))
+    rw [cspa.inv_inv D one mul inv g u hu]; exact forward
+  obtain ⟨m,pm,h,S⟩ := cspa.double.transversal D one mul inv g L l (inv u) (g.inv_in u hu) rev
+  refine ⟨amp.twist.cut inv pull n m f C z,?_,n,fun i => inv (f i),?_,amp.twist.primitive n m z C K,?_⟩
+  · intro y free
+    exact amp.twist.cut.sum D one mul inv g L l u hu n f T m h S pull act C cut pn z unit ne y free
+  · intro i hi; exact g.inv_in _ (cspa.double.mem D one mul inv g L l u _ hu (T.1 i hi))
+  intro t
+  exact amp.twist.difference D one mul inv g L l u hu n f T pull act K fixed z twist m C t
++ amp.quotient_twist.cutoff (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (g : cspa.grp D one mul inv)
+    (L : α → Prop) (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (K : β → ℂ) (data : amp.quotient_twist D L one mul inv pull K) :
+    ∃ B : β → ℂ, (∀ y, (∀ a b, D a → D b → pull a y=pull b y → a=b) →
+          cfam_sum L (fun a => B (pull a y)) complex.one) ∧
+      ∃ n : ℕ, ∃ X : ℕ → α, (∀ i<n, D (X i)) ∧ ∃ G : β → ℂ, ∀ t,
+        complex.mul (B t) (K t)=csum n (fun i => complex.sub (G t) (G (pull (X i) t)))
+  set pick := fun (S : β → Prop) => choice S with hp
+  have choose : ∀ S, (∃ y, S y) → S (pick S)
+    intro S h; rw [hp]; exact choice.spec S h
+  have l := data.1
+  have law : ∀ a b, L a → L b → ∀ y, pull (mul a b) y=pull b (pull a y)
+    intro a b ha hb; exact act a b (l.le _ ha) (l.le _ hb)
+  apply amp.quotient_twist.expand D one mul inv g L pull act K data (amp.indicator (amp.cell L one pull pick))
+  intro y free
+  exact amp.cell.sum L one mul inv (cspa.sub.group _ _ _ _ _ g l) pull law pick choose y (by intro a b ha hb; exact free a b (l.le _ ha) (l.le _ hb))

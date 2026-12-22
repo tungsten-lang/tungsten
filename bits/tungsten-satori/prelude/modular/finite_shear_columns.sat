@@ -1,0 +1,23 @@
+-- Right multiplication by a triangular chart acts diagonally
+-- on every column beyond the lower block.
+import algebra.diagonal_shear
+import algebra.valuation_column
+
++ cmat.diag_lower.tail_column (n b : ℕ) (A : ℕ → ℕ → ℂ) (e : ℕ → ℂ) (X : ℕ → ℕ → ℂ)
+    (low : cmat.lower_block b X) (i j : ℕ) (hj : b≤j) (lt : j<n) :
+    cmat.mul n A (cmat.diag_lower e X) i j=complex.mul (A i j) (e j)
+  unfold cmat.mul
+  rw [←csum.single n j (fun t => complex.mul (A i t) (e t)) lt]
+  apply csum.congr; intro t ht
+  unfold cmat.diag_lower cmat.id
+  rw [low t j (by right; exact hj),complex.add_zero]
+  by_cases h : t=j
+  · simp only [if_pos h,complex.mul_one]
+  simp only [if_neg h,complex.mul_zero]
+
++ cmat.lower_inverse.scaled_column (n b : ℕ) (A : ℕ → ℕ → ℂ) (d : ℕ → ℂ) (X : ℕ → ℕ → ℂ)
+    (low : cmat.lower_block b X) (i j : ℕ) (hj : b≤j) (lt : j<n) (u : ℂ) (nz : u≠complex.zero) (eq : d j=u) :
+    let e := fun t => complex.inv (d t) in
+    complex.mul u (cmat.mul n A (cmat.diag_lower e (cmat.lower_inverse e X)) i j)=A i j
+  rw [cmat.diag_lower.tail_column n b A (fun t => complex.inv (d t)) _ (cmat.lower_inverse.support b (fun t => complex.inv (d t)) X low) i j hj lt,eq]
+  rw [complex.mul_comm (A i j),←complex.mul_assoc,complex.mul_inv_cancel u nz,complex.one_mul]

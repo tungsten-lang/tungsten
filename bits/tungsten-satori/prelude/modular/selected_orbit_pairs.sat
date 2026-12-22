@@ -1,0 +1,79 @@
+-- Index a common-stabilizer coset by a source translate d and a
+-- term q in L p R. The correspondence x = d a, a p = q b
+-- simultaneously identifies the source and target cosets.
+import modular.quotient_section_sum
+import modular.orbit_kernel_covariance
+import modular.period_cell_change
+
+-> amp.term_orbit (D L R : α → Prop) (mul : α → α → α) (p q : α) : Prop :=
+  D q ∧ ∃ a, L a ∧ ∃ b, R b ∧ mul a p=mul q b
+
+-> amp.align (L R : α → Prop) (mul : α → α → α) (p : α) (w : α × α) (x : α) : Prop :=
+  ∃ a, L a ∧ ∃ b, R b ∧ mul a p=mul (snd w) b ∧ mul (fst w) a=x
+
+-> amp.orbit_pairs (D L R U : α → Prop) (mul : α → α → α) (p : α) (w : α × α) : Prop :=
+  U (fst w) ∧ amp.term_orbit D L R mul p (snd w)
+
++ amp.align.exists (D L R U : α → Prop) (mul : α → α → α) (p : α) (w : α × α) (h : amp.orbit_pairs D L R U mul p w) :
+    ∃ x, amp.align L R mul p w x
+  obtain ⟨a,ha,b,hb,e⟩ := h.2.2
+  exact ⟨mul (fst w) a,a,ha,b,hb,e,rfl⟩
+
++ amp.align.inside (D L R U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (u : cspa.sub D U one mul inv) (lu : ∀ a, L a → U a)
+    (p : α) (w : α × α) (x : α) (h : amp.orbit_pairs D L R U mul p w) (v : amp.align L R mul p w x) : U x
+  obtain ⟨a,ha,b,hb,e,f⟩ := v
+  rw [←f]; exact u.mul_in _ _ h.1 (lu a ha)
+
++ amp.align.same (D L R U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (u : cspa.sub D U one mul inv) (lu : ∀ a, L a → U a)
+    (p : α) (dp : D p) (w : α × α) (hw : amp.orbit_pairs D L R U mul p w)
+    (x y : α) (hx : amp.align L R mul p w x) (hy : amp.align L R mul p w y) :
+    amp.coset U (amp.common L R mul p) mul x y
+  obtain ⟨a,ha,b,hb,e,f⟩ := hx
+  obtain ⟨c,hc,d,hd,t,v⟩ := hy
+  have diff := amp.matches.into D L R one mul inv g l r p (snd w) a b dp hw.2.1 ha hb e (c,d) ⟨⟨hc,hd⟩,t⟩
+  rw [←f,←v]
+  refine ⟨u.mul_in _ _ hw.1 (lu _ ha),mul (inv a) c,diff,?_⟩
+  have dx := u.le _ hw.1; have da := l.le _ ha; have dc := l.le _ hc
+  rw [←g.assoc _ _ _ (g.mul_in _ _ dx da) (g.inv_in _ da) dc,cspa.mul_inv_cancel_right D one mul inv g _ _ dx da]
+
++ amp.align.extend (D L R U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (u : cspa.sub D U one mul inv) (lu : ∀ a, L a → U a)
+    (p : α) (dp : D p) (w : α × α) (hw : amp.orbit_pairs D L R U mul p w)
+    (x y : α) (hx : amp.align L R mul p w x) (rel : amp.coset U (amp.common L R mul p) mul x y) :
+    amp.align L R mul p w y
+  obtain ⟨a,ha,b,hb,e,f⟩ := hx
+  obtain ⟨dx,c,hc,t⟩ := rel
+  obtain ⟨d,hd,v⟩ := hc.2
+  refine ⟨mul a c,l.mul_in _ _ ha hc.1,mul b d,r.mul_in _ _ hb hd,?_,?_⟩
+  · rw [g.assoc _ _ _ (l.le _ ha) (l.le _ hc.1) dp,v,←g.assoc _ _ _ (l.le _ ha) dp (r.le _ hd),e,g.assoc _ _ _ hw.2.1 (r.le _ hb) (r.le _ hd)]
+  rw [←g.assoc _ _ _ (u.le _ hw.1) (l.le _ ha) (l.le _ hc.1),f,t]
+
++ amp.align.target (D L R U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (u : cspa.sub D U one mul inv) (lu : ∀ a, L a → U a)
+    (p : α) (dp : D p) (w : α × α) (hw : amp.orbit_pairs D L R U mul p w) (x : α) (hx : amp.align L R mul p w x) :
+    ∃ b, R b ∧ mul (mul (fst w) (snd w)) b=mul x p
+  obtain ⟨a,ha,b,hb,e,f⟩ := hx
+  refine ⟨b,hb,?_⟩
+  rw [g.assoc _ _ _ (u.le _ hw.1) hw.2.1 (r.le _ hb),←e,←g.assoc _ _ _ (u.le _ hw.1) (l.le _ ha) dp,f]
+
++ amp.align.bare (D L R U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (u : cspa.sub D U one mul inv) (lu : ∀ a, L a → U a)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (m : ℕ) (pos : 0<m) (i j k : ℕ) (W : β → ℕ → ℂ)
+    (left : ∀ a, L a → ∀ u, ∀ i<m, W (pull a u) i=W u i)
+    (right : ∀ a, R a → ∀ u, ∀ i<m, W (pull a u) i=W u i)
+    (p : α) (dp : D p) (w : α × α) (hw : amp.orbit_pairs D L R U mul p w)
+    (x : α) (hx : amp.align L R mul p w x) (t : β) :
+    amp.bare m i j pull W (k,snd w) (pull (fst w) t)=amp.bare m i j pull W (k,p) (pull x t)
+  obtain ⟨a,ha,b,hb,e,f⟩ := hx
+  have s := amp.bare.shift D L R one mul inv g l r pull act m pos i j k W left right (snd w) hw.2.1 (a,b) ha hb (pull (fst w) t)
+  have eq := (amp.shift_term.iff D one mul inv g p (snd w) dp hw.2.1 (a,b) (l.le _ ha) (r.le _ hb)).mpr e
+  have fa : fst (a,b)=a := by rfl
+  rw [eq,fa,←act _ _ (u.le _ hw.1) (l.le _ ha),f] at s
+  exact s.symm

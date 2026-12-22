@@ -1,0 +1,70 @@
+-- A mixed pairing of two lifts is a contraction against the
+-- increment of the transition matrix in any invertible basis.
+import modular.graded_link_solution
+import modular.principal_valuation_action
+import modular.graded_basis_transport
+import algebra.dyad_spread
+
+-> cuwa.local_row (n : ℕ) (H T : ℕ → ℕ → ℂ) (x : ℕ → ℂ) : ℕ → ℂ :=
+  cuwa.covector n (cuwa.covector n (fun i => complex.conj (x i)) H) T
+
++ cuwa.reading.pair (n : ℕ) (H : ℕ → ℕ → ℂ) (x y : ℕ → ℂ) :
+    cmat.pairing n H x y=cuwa.reading n (cuwa.covector n (fun i => complex.conj (x i)) H) y
+  rw [←cuwa.reading.apply]; unfold cuwa.reading cmat.pairing cdot
+  apply csum.congr; intro i hi; ring
+
++ cuwa.reading.matrix (n : ℕ) (A B : ℕ → ℕ → ℂ) (e : cmat.eq_on n A B) (r y : ℕ → ℂ) :
+    cuwa.reading n r (cmat.apply n A y)=cuwa.reading n r (cmat.apply n B y)
+  unfold cuwa.reading; apply csum.congr; intro i hi
+  have h : cmat.apply n A y i=cmat.apply n B y i
+    unfold cmat.apply; apply csum.congr; intro j hj; rw [e i hi j hj]
+  rw [h]
+
++ cuwa.reading.product (n : ℕ) (A B : ℕ → ℕ → ℂ) (r y : ℕ → ℂ) :
+    cuwa.reading n r (cmat.apply n (cmat.mul n A B) y)=cuwa.reading n (cuwa.covector n r A) (cmat.apply n B y)
+  rw [←cuwa.reading.apply n A]
+  unfold cuwa.reading; apply csum.congr; intro i hi; rw [cmat.apply_mul_rect]
+
++ cuwa.reading.increment (n : ℕ) (M : ℕ → ℕ → ℂ) (r y : ℕ → ℂ) :
+    complex.sub (cuwa.reading n r (cmat.apply n M y)) (cuwa.reading n r y)=
+      cuwa.reading n r (cmat.apply n (cmat.increment M) y)
+  unfold cuwa.reading; rw [←csum.sub]; apply csum.congr; intro i hi
+  have id : cmat.apply n cmat.id y i=y i := cmat.mul_id_left n (fun l _ => y l) i 0 hi
+  rw [←id]; unfold cmat.apply
+  simp only [←csum.scale_right]; rw [←csum.sub]; apply csum.congr; intro j hj
+  unfold cmat.increment; ring
+
++ cuwa.reading.basis (n : ℕ) (H J T Q : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id) (x y : ℕ → ℂ) :
+    complex.sub (cmat.pairing n H x (cmat.apply n Q y)) (cmat.pairing n H x y)=
+      cuwa.reading n (cuwa.local_row n H T x)
+        (cmat.apply n (cmat.increment (cuwa.position n J T Q)) (cmat.apply n J y))
+  have back := cmat.right_inverse_of_left n T J inv
+  have undo := cuwa.position.undo n T J Q back
+  have id : cuwa.reading n (cuwa.local_row n H T x) (cmat.apply n J y)=cmat.pairing n H x y
+    rw [cuwa.reading.pair]; unfold cuwa.local_row; rw [←cuwa.reading.product,cuwa.reading.matrix n _ _ back]
+    unfold cuwa.reading; apply csum.congr; intro i hi
+    have e : cmat.apply n cmat.id y i=y i := cmat.mul_id_left n (fun l _ => y l) i 0 hi
+    rw [e]
+  rw [←cuwa.reading.increment,id,cuwa.reading.pair,cuwa.reading.matrix n Q _ (cmat.eq_on_symm n _ _ undo)]
+  have assoc : ∀ M, cmat.mul n (cmat.mul n T M) J=cmat.mul n T (cmat.mul n M J)
+    intro M; funext i; funext j; exact cmat.mul_assoc n T M J i j
+  unfold cuwa.position cuwa.local_row
+  rw [assoc,cuwa.reading.product,cuwa.reading.product,cuwa.reading.apply n (cmat.mul n (cmat.mul n J Q) T)]
+
++ cuwa.reading.quotient (n : ℕ) (H A B : ℕ → ℕ → ℂ) (nz : cmat.det n A≠complex.zero)
+    (iso : cmat.is_unitary n H A) (x y : ℕ → ℂ) :
+    cmat.pairing n H (cmat.apply n A x) (cmat.apply n B y)=
+      cmat.pairing n H x (cmat.apply n (cmat.mul n (cmat.inv n A) B) y)
+  have e := cuwa.undo n A (cmat.inv n A) B (cmat.mul_inv_eq_id n A nz)
+  rw [←unitary.preserves_pairing n H A x _ iso]
+  rw [cuwa.reading.pair,cuwa.reading.pair,←cuwa.reading.matrix n _ _ e,cuwa.reading.product,cuwa.reading.apply n A]
+
++ cuwa.reading.transition (n : ℕ) (H A B J T : ℕ → ℕ → ℂ)
+    (nz : cmat.det n A≠complex.zero) (iso : cmat.is_unitary n H A)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id) (x y : ℕ → ℂ) :
+    let Q := cmat.mul n (cmat.inv n A) B in
+    complex.sub (cmat.pairing n H (cmat.apply n A x) (cmat.apply n B y)) (cmat.pairing n H x y)=
+      cuwa.reading n (cuwa.local_row n H T x)
+        (cmat.apply n (cmat.increment (cuwa.position n J T Q)) (cmat.apply n J y))
+  rw [cuwa.reading.quotient n H A B nz iso,cuwa.reading.basis n H J T _ inv]

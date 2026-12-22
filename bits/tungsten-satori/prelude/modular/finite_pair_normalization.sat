@@ -1,0 +1,48 @@
+-- Set an idele equal to one on a conjugate pair of supports.
+-- The value test makes sense even off the finite places.
+import modular.finite_idele_families
+import modular.split_divided_lattice
+
+-> cm_split.small (x : ℂ) (w : ℂ → ℝ) : Prop :=
+  0<w (complex.conj x) ∧ w (complex.conj x)<1 ∧ w x=1
+
+-> cm_split.pair_test (x : ℂ) (w : ℂ → ℝ) : Prop :=
+  cm_split.small x w ∨ cm_split.small x (cm_conj_place w)
+
++ cm_split.pair_test.iff (x : ℂ) (w : ℂ → ℝ) (fw : cfin_place w) :
+    cm_split.pair_test x w ↔ (cm_split.divided_support x w ∨ cm_split.divided_support x (cm_conj_place w))
+  obtain ⟨p,pw⟩ := fw; constructor
+  · intro t; obtain a | b := t
+    · left; exact ⟨p,pw,a⟩
+    right; exact ⟨p,cm_conj_place.is_place p w pw,b⟩
+  intro t; obtain a | b := t
+  · obtain ⟨q,qw,s⟩ := a; left; exact s
+  obtain ⟨q,qw,s⟩ := b; right; exact s
+
++ cm_split.pair_test.same (E : ℂ → Prop) (x : ℂ) (a : E x) (b : E (complex.conj x))
+    (v w : ℂ → ℝ) (same : cnf_same E v w) :
+    cm_split.pair_test x v ↔ cm_split.pair_test x w
+  unfold cm_split.pair_test cm_split.small cm_conj_place
+  simp only [complex.conj_conj,same x a,same (complex.conj x) b]
+
+-> cm_split.normalize (x : ℂ) (u : (ℂ → ℝ) → ℂ) (w : ℂ → ℝ) : ℂ :=
+  if cm_split.pair_test x w then complex.one else u w
+
++ cm_split.normalize.idele (E : ℂ → Prop) (n : ℕ) (nf : cnf E n)
+    (x : ℂ) (a : E x) (b : E (complex.conj x)) (u : (ℂ → ℝ) → ℂ) (h : cm_finite_phase.idele E u) :
+    cm_finite_phase.idele E (cm_split.normalize x u)
+  have one := cm_finite_phase.idele.const E n nf complex.one nf.1.1.2.1 complex.one_ne_zero
+  exact cm_finite_phase.idele.choose E (cm_split.pair_test x) (cm_split.pair_test.same E x a b) _ u one h
+
++ cm_split.normalize.unitary (x : ℂ) (u : (ℂ → ℝ) → ℂ)
+    (h : ∀ w, complex.mul (u w) (complex.conj (u (cm_conj_place w)))=complex.one) (w : ℂ → ℝ) :
+    complex.mul (cm_split.normalize x u w) (complex.conj (cm_split.normalize x u (cm_conj_place w)))=complex.one
+  have cc : cm_conj_place (cm_conj_place w)=w := by funext z; unfold cm_conj_place; rw [complex.conj_conj]
+  have eq : cm_split.pair_test x (cm_conj_place w) ↔ cm_split.pair_test x w
+    unfold cm_split.pair_test; rw [cc]; constructor
+    · intro t; obtain a | b := t; (right; exact a); (left; exact b)
+    intro t; obtain a | b := t; (right; exact a); (left; exact b)
+  unfold cm_split.normalize; by_cases t : cm_split.pair_test x w
+  · rw [if_pos t,if_pos (eq.mpr t),complex.conj_one,complex.one_mul]
+  have no : ¬cm_split.pair_test x (cm_conj_place w) := by intro c; exact t (eq.mp c)
+  rw [if_neg t,if_neg no]; exact h w

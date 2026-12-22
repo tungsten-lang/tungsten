@@ -1,0 +1,7 @@
+import modular.induced_orbit_quotient
+
+#axioms galg.orbit_matrix.mul
+#axioms galg.orbit_matrix.shift
+#axioms galg.orbit_matrix.right
+#axioms galg.orbit_spans.intertwine
+#axioms galg.induced_map.quotient

@@ -1,0 +1,52 @@
+-- On rational middle coordinates, allowing complex coefficients
+-- on the isotropic flag does not enlarge the link.
+import modular.graded_link_pairing
+import modular.projection_matrix_equations
+
+-> cuwa.middle_embed (b k : ℕ) (x : ℕ → ℂ) (i : ℕ) : ℂ :=
+  if i<b then x i else if i=b+k then x b else complex.zero
+
+-> cuwa.middle_part (b k : ℕ) (v : ℕ → ℂ) (i : ℕ) : ℂ :=
+  if i<b then v i else v (b+k)
+
++ cuwa.middle_embed.lift (n b k : ℕ) (x v : ℕ → ℂ) (room : b+k<n)
+    (same : ∀ i<n, ¬(b≤i ∧ i<b+k) → v i=cuwa.middle_embed b k x i) :
+    cuwa.middle_lift n b k x v
+  unfold cuwa.middle_embed at same
+  refine ⟨?_,?_,?_⟩
+  · intro i hi; rw [same i (by omega) (by omega),if_pos hi]
+  · rw [same (b+k) room (by omega),if_neg (by omega),if_pos (by rfl)]
+  intro i hi lt; rw [same i hi (by omega),if_neg (by omega),if_neg (by omega)]
+
++ cuwa.middle_part.lift (n b k : ℕ) (v : ℕ → ℂ)
+    (late : ∀ i<n, b+k<i → v i=complex.zero) :
+    cuwa.middle_lift n b k (cuwa.middle_part b k v) v
+  refine ⟨?_,?_,late⟩
+  · intro i hi; unfold cuwa.middle_part; rw [if_pos hi]
+  unfold cuwa.middle_part; rw [if_neg (by omega)]
+
++ cuwa.middle_lift.map (n b k : ℕ) (x v : ℕ → ℂ) (f : ℂ → ℂ)
+    (zero : f complex.zero=complex.zero) (fix : ∀ i<b+1, f (x i)=x i)
+    (a : cuwa.middle_lift n b k x v) :
+    cuwa.middle_lift n b k x (fun i => f (v i))
+  refine ⟨?_,?_,?_⟩
+  · intro i hi; rw [a.1 i hi,fix i (by omega)]
+  · rw [a.2.1,fix b (by omega)]
+  intro i hi lt; rw [a.2.2 i hi lt,zero]
+
++ cuwa.link.descend (E : ℂ → Prop) (field : csubfield E) (n b k : ℕ)
+    (A : ℕ → ℕ → ℂ) (x y : ℕ → ℂ) (room : b+k<n) (a : ∀ i<n, ∀ j<n, E (A i j))
+    (rx : ∀ i<b+1, E (x i)) (ry : ∀ i<b+1, E (y i))
+    (h : cuwa.link (fun _ => True) n b k A x y) : cuwa.link E n b k A x y
+  obtain ⟨v,_,inp,out⟩ := h
+  obtain ⟨f,p⟩ := cfproj.exists E field
+  have z := p.fixed _ field.1.1
+  have left := cuwa.middle_lift.map n b k y v f z (by intro i hi; exact p.fixed _ (ry i hi)) inp
+  have right := cuwa.middle_lift.map n b k x (cmat.apply n A v) f z (by intro i hi; exact p.fixed _ (rx i hi)) out
+  have eq : ∀ i<n, cmat.apply n A (fun j => f (v j)) i=f (cmat.apply n A v i)
+    intro i hi; unfold cmat.apply; rw [cfproj.linear.sum E field f p]
+    apply csum.congr; intro j hj; rw [p.scale _ _ (a i hi j hj)]
+  refine ⟨fun i => f (v i),by intro i hi; exact p.mem _,left,?_,?_,?_⟩
+  · intro i hi; rw [eq i (by omega)]; exact right.1 i hi
+  · rw [eq (b+k) room]; exact right.2.1
+  intro i hi lt; rw [eq i hi]; exact right.2.2 i hi lt

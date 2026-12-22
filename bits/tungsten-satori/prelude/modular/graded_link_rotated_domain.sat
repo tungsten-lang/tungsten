@@ -1,0 +1,44 @@
+-- For an arbitrary link, prescribe the input head and the output
+-- center. A field-linear projection preserves these constraints.
+import modular.graded_link_rotation
+
++ cuwa.fill_rows.project (E : ℂ → Prop) (field : csubfield E)
+    (n b t s : ℕ) (A : ℕ → ℕ → ℂ) (a : ∀ i<n, ∀ j<n, E (A i j))
+    (x y : ℕ → ℂ) (rx : ∀ i<n, E (x i)) (ry : ∀ i<n, E (y i)) (h : cuwa.fill_rows n b t s A x y) :
+    ∃ v, (∀ i<n, E (v i)) ∧ (∀ i<n, ¬(b≤i ∧ i<t) → v i=y i) ∧ ∀ i<n, s≤i → cmat.apply n A v i=x i
+  obtain ⟨v,inp,out⟩ := h
+  obtain ⟨f,p⟩ := cfproj.exists E field
+  refine ⟨fun i => f (v i),by intro i hi; exact p.mem _,?_,?_⟩
+  · intro i hi miss; rw [inp i hi miss,p.fixed _ (ry i hi)]
+  intro i hi lt
+  have eq : cmat.apply n A (fun j => f (v j)) i=f (cmat.apply n A v i)
+    unfold cmat.apply; rw [cfproj.linear.sum E field f p]
+    apply csum.congr; intro j hj; rw [p.scale _ _ (a i hi j hj)]
+  rw [eq,out i hi lt,p.fixed _ (rx i hi)]
+
++ cuwa.rotate.domain (E : ℂ → Prop) (field : csubfield E) (n b k : ℕ) (len : n=b+(2*k+1))
+    (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (N : ℝ) (pos : 0<N)
+    (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j))
+    (hg : cmat.det n H≠complex.zero) (iso : fgl.isometry E n H A)
+    (y : ℕ → ℂ) (ry : ∀ i<b+1, E (y i)) :
+    ∃ x, cuwa.rotate b (cuwa.link E n b k A) x y
+  have rigid : ∀ p q, cuwa.link (fun _ => True) n b k A p q → (∀ i<b, p i=complex.zero) →
+      (b+k<b+k → p b=complex.zero) → (b+k<b+k+1 → q b=complex.zero) → p b=complex.zero ∧ q b=complex.zero
+    intro p q h head a d
+    exact ⟨cuwa.link.negative (fun _ => True) n b k len H A sig N pos row iso.2 p q h head (d (by omega)),d (by omega)⟩
+  have sol := cuwa.fill_rows.complete n b k (b+k+1) (b+k) len (by omega) (by omega) (by omega) H A sig iso.2 hg iso.1.2 rigid y y
+  have r : ∀ i<n, E (cuwa.middle_embed b k y i)
+    intro i hi; exact cuwa.middle_embed.mem E field b k y ry i
+  obtain ⟨v,ev,inp,out⟩ := cuwa.fill_rows.project E field n b (b+k+1) (b+k) A iso.1.1 _ _ r r sol
+  set x := fun i => if i<b then cmat.apply n A v i else v (b+k) with hx
+  refine ⟨x,v,ev,⟨?_,?_,?_⟩,?_,?_,?_⟩
+  · intro i hi; rw [inp i (by omega) (by omega)]
+    unfold cuwa.middle_embed cuwa.turn; simp only [if_pos hi]
+  · unfold cuwa.turn; rw [if_neg (by omega),hx,if_neg (by omega)]
+  · intro i hi lt; rw [inp i hi (by omega)]
+    unfold cuwa.middle_embed; rw [if_neg (by omega),if_neg (by omega)]
+  · intro i hi; unfold cuwa.turn; rw [if_pos hi,hx,if_pos hi]
+  · rw [out (b+k) (by omega) (by omega)]
+    unfold cuwa.middle_embed cuwa.turn; simp only [if_neg (by omega),if_pos (by rfl)]
+  intro i hi lt; rw [out i hi (by omega)]
+  unfold cuwa.middle_embed; rw [if_neg (by omega),if_neg (by omega)]

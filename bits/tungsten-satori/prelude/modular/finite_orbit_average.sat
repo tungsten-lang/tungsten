@@ -1,0 +1,60 @@
+-- A finite average of the actual cut kernels is summable on a
+-- double orbit. Its total vanishes for a nontrivial twist.
+import modular.finite_cell_transversal
+import modular.selected_orbit_zero
+import modular.orbit_column_sum
+
++ amp.orbit_pairs.average (D L R U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (u : cspa.sub D U one mul inv) (lu : ∀ a, L a → U a)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (A B : (β → Prop) → β)
+    (ca : ∀ S, (∃ z, S z) → S (A S)) (cb : ∀ S, (∃ z, S z) → S (B S))
+    (p : α) (dp : D p) (t : β) (free : ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (m x y j : ℕ) (W : β → ℕ → ℂ) (C : ℕ → β → Prop) (lc : C (x/m)=amp.cell L one pull A)
+    (n : ℕ) (f : ℕ → α) (T : transversal U (amp.coset D L mul) n f) (z : ℕ → ℂ)
+    (sums : ∀ i<n, cfam_sum (amp.term_orbit D L R mul p)
+      (fun a => amp.cut_product m x y pull W C (amp.select L pull (C (x/m)) (pull (f i) t)) complex.one (j,a)) (z i)) :
+    cfam_sum (amp.orbit_pairs D L R U mul p) (amp.pair_kernel pull m x y j W C t) (csum n z)
+  obtain ⟨h,list,cover,eq⟩ := amp.cell.transversal D L U one mul inv g l u lu pull act A ca t free n f T
+  rw [←lc] at list cover eq
+  unfold amp.orbit_pairs
+  apply cfam_sum.selected_rows U (fun a => C (x/m) (pull a t)) (amp.term_orbit D L R mul p) n h list cover (amp.pair_kernel pull m x y j W C t) z
+  · intro w hw v no; unfold amp.pair_kernel
+    rw [amp.cut_product.factor]; unfold amp.indicator; rw [if_neg no,complex.zero_mul,complex.mul_zero,complex.zero_mul]
+  intro i hi
+  have a := sums i hi; rw [←eq i hi] at a; exact a
+
++ amp.term_orbit.average_zero (D L R U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (u : cspa.sub D U one mul inv) (lu : ∀ a, L a → U a)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (A B : (β → Prop) → β)
+    (ca : ∀ S, (∃ z, S z) → S (A S)) (cb : ∀ S, (∃ z, S z) → S (B S))
+    (p : α) (dp : D p) (t : β) (free : ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (m : ℕ) (pos : 0<m) (x y j : ℕ) (W : β → ℕ → ℂ)
+    (left : ∀ a, L a → ∀ u, ∀ i<m, W (pull a u) i=W u i)
+    (right : ∀ a, R a → ∀ u, ∀ i<m, W (pull a u) i=W u i)
+    (data : amp.quotient_twist U (amp.common L R mul p) one mul inv pull (amp.bare m x y pull W (j,p)))
+    (C : ℕ → β → Prop) (lc : C (x/m)=amp.cell L one pull A) (rc : C j=amp.cell R one pull B)
+    (n : ℕ) (f : ℕ → α) (T : transversal U (amp.coset D L mul) n f)
+    (ab : ∀ v, ∃ b, cfam_abs (fun a => amp.term_orbit D L R mul p a ∧ C j (pull a v)) (fun a => W (pull a v) (y%m)) b) :
+    let Y := fun i => amp.select L pull (C (x/m)) (pull (f i) t) in
+    cfam_sum (amp.term_orbit D L R mul p)
+      (fun a => amp.fixed m x pull W (fun d => amp.indicator (C d)) n Y (fun _ => complex.one) (j,a) y) complex.zero
+  set Y := fun i => amp.select L pull (C (x/m)) (pull (f i) t) with hY
+  set P := amp.term_orbit D L R mul p with hP
+  set F := fun i a => amp.cut_product m x y pull W C (Y i) complex.one (j,a) with hF
+  have cols : ∀ i, ∃ s, cfam_sum P (F i) s
+    intro i; obtain ⟨b,h⟩ := ab (Y i)
+    rw [hF]; exact amp.cut_product.column P m x y j pull W C _ b h
+  obtain ⟨z,hz⟩ := choice.function (fun i s => cfam_sum P (F i) s) cols
+  have rows : ∀ i<n, cfam_sum P (F i) (z i) := by intro i hi; exact hz i
+  have total := cfam_sum.csum P n F z rows
+  rw [hF,hY,hP] at rows
+  have sum := amp.orbit_pairs.average D L R U one mul inv g l r u lu pull act A B ca cb p dp t free m x y j W C lc n f T z rows
+  have zero := amp.orbit_pairs.zero D L R U one mul inv g l r u lu pull act A B ca cb p dp t free m pos x y j W left right data C lc rc _ sum
+  rw [zero,hF] at total
+  apply cfam_sum.congr P P _ _ _ _ _ total
+  · intro a; constructor <;> intro b <;> exact b
+  intro a ha; rw [amp.fixed.eval]

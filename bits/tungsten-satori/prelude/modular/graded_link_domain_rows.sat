@@ -1,0 +1,57 @@
+-- Complete the input on [b,t) while prescribing output rows from s.
+-- The two cutoffs allow either side to prescribe the marked line.
+import modular.graded_link_solution
+
+-> cuwa.late (s : ℕ) (x : ℕ → ℂ) (i : ℕ) : ℂ :=
+  if s≤i then x i else complex.zero
+
+-> cuwa.late_rows (b t s : ℕ) (A : ℕ → ℕ → ℂ) (l i : ℕ) : ℂ :=
+  if b≤l ∧ l<t then (if s≤i then A i l else complex.zero) else complex.zero
+
+-> cuwa.fill_rows (n b t s : ℕ) (A : ℕ → ℕ → ℂ) (x y : ℕ → ℂ) : Prop :=
+  ∃ v, (∀ i<n, ¬(b≤i ∧ i<t) → v i=y i) ∧ ∀ i<n, s≤i → cmat.apply n A v i=x i
+
++ cuwa.fill_rows.of_span (n b t s : ℕ) (A : ℕ → ℕ → ℂ) (x y : ℕ → ℂ)
+    (span : cmat.row_span n n (cuwa.late_rows b t s A) (cuwa.late s (fun i => complex.sub (cmat.apply n A y i) (x i)))) :
+    cuwa.fill_rows n b t s A x y
+  obtain ⟨a,sol⟩ := span
+  set v := fun l => complex.sub (y l) (if b≤l ∧ l<t then a l else complex.zero) with hv
+  refine ⟨v,?_,?_⟩
+  · intro i hi miss; rw [hv,if_neg miss]; ring
+  intro i hi lt
+  have eq : cmat.apply n A v i=complex.sub (cmat.apply n A y i) (csum n (fun l => complex.mul (a l) (cuwa.late_rows b t s A l i)))
+    unfold cmat.apply; rw [←csum.sub]; apply csum.congr; intro l hl
+    rw [hv]; unfold cuwa.late_rows
+    by_cases early : b≤l ∧ l<t
+    · simp only [if_pos early,if_pos lt]; ring
+    simp only [if_neg early]; ring
+  have z := sol i hi; unfold cuwa.late at z
+  rw [if_pos lt] at z; rw [eq,←z]; ring
+
++ cuwa.late.read (n s : ℕ) (m v : ℕ → ℂ) :
+    cuwa.reading n (cuwa.late s m) v=cuwa.reading n m (cuwa.late s v)
+  unfold cuwa.reading; apply csum.congr; intro i hi
+  unfold cuwa.late; by_cases l : s≤i
+  · simp only [if_pos l]
+  simp only [if_neg l]; ring
+
++ cuwa.fill_rows.separate (n b t s : ℕ) (room : t≤n) (A : ℕ → ℕ → ℂ) (x y : ℕ → ℂ)
+    (no : ¬cuwa.fill_rows n b t s A x y) :
+    ∃ m, (∀ i<s, m i=complex.zero) ∧ (∀ l, b≤l → l<t → cuwa.covector n m A l=complex.zero) ∧
+      complex.sub (cuwa.reading n (cuwa.covector n m A) y) (cuwa.reading n m x)=complex.one
+  have outside : ¬cmat.row_span n n (cuwa.late_rows b t s A) (cuwa.late s (fun i => complex.sub (cmat.apply n A y i) (x i)))
+    intro span; exact no (cuwa.fill_rows.of_span n b t s A x y span)
+  have h := cmat.normalized_kernel_reading_spec n n _ _ outside
+  set z := cmat.normalized_kernel_reading n n (cuwa.late_rows b t s A) (cuwa.late s (fun i => complex.sub (cmat.apply n A y i) (x i))) with hz
+  refine ⟨cuwa.late s z,?_,?_,?_⟩
+  · intro i hi; unfold cuwa.late; rw [if_neg (by omega)]
+  · intro l lo up; have prev : b≤l ∧ l<t := ⟨lo,up⟩
+    rw [←h.1 l (by omega)]; unfold cuwa.covector cmat.apply
+    apply csum.congr; intro i hi; unfold cuwa.late_rows cuwa.late; rw [if_pos prev]
+    by_cases late : s≤i
+    · simp only [if_pos late]
+    simp only [if_neg late]; ring
+  have e : cuwa.reading n (cuwa.late s z) (fun i => complex.sub (cmat.apply n A y i) (x i))=complex.one
+    rw [cuwa.late.read]; exact h.2
+  rw [←cuwa.reading.apply,←e]; unfold cuwa.reading; rw [←csum.sub]
+  apply csum.congr; intro i hi; ring

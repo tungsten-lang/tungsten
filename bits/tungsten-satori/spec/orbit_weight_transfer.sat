@@ -1,0 +1,6 @@
+import modular.orbit_weight_transfer
+
+#axioms amp.matches.into
+#axioms amp.matches.inj
+#axioms amp.matches.onto
+#axioms amp.matches.sum

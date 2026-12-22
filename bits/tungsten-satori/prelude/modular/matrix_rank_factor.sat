@@ -1,0 +1,71 @@
+-- Border a rank minor by one arbitrary row and one arbitrary
+-- column. The vanishing Schur complement recovers their entry.
+import modular.matrix_rank_minor
+import modular.matrix_bordered_system
+import algebra.dyad_spread
+
++ cmat.rank_minor.border (n : ℕ) (A : ℕ → ℕ → ℂ) (m : ℕ) (s t : ℕ → ℕ)
+    (rank : cmat.rank_minor n A m s t) (i j : ℕ) (hi : i<n) (hj : j<n) :
+    cmat.det (m+1) (chsp.blk m (fun u v => A (s u) (t v)) (fun u _ => A (s u) j)
+      (fun _ v => A i (t v)) (fun _ _ => A i j))=complex.zero
+  set f := fun u => if u<m then s u else i with hf
+  set g := fun v => if v<m then t v else j with hg
+  have eq : cmat.det (m+1) (fun u v => A (f u) (g v))=
+      cmat.det (m+1) (chsp.blk m (fun u v => A (s u) (t v)) (fun u _ => A (s u) j)
+        (fun _ v => A i (t v)) (fun _ _ => A i j))
+    apply cmat.det_congr; intro u hu v hv; rw [hf,hg]; unfold chsp.blk
+    by_cases x : u<m
+    · rw [if_pos x,if_pos x]; by_cases y : v<m
+      · rw [if_pos y,if_pos y]
+      rw [if_neg y,if_neg y]
+    rw [if_neg x,if_neg x]; by_cases y : v<m
+    · rw [if_pos y,if_pos y]
+    rw [if_neg y,if_neg y]
+  rw [←eq]; by_contra ne
+  have h : cmat.has_minor n A (m+1)
+    refine ⟨f,g,?_,?_,ne⟩
+    · intro u hu; rw [hf]; by_cases k : u<m; (rw [if_pos k]; exact rank.1 u k); (rw [if_neg k]; exact hi)
+    intro v hv; rw [hg]; by_cases k : v<m; (rw [if_pos k]; exact rank.2.1 v k); (rw [if_neg k]; exact hj)
+  have bound := rank.2.2.2 (m+1) h; omega
+
++ cmat.schur_entry (m : ℕ) (P R Y : ℕ → ℕ → ℂ) (z : ℂ) (nz : cmat.det m P≠complex.zero)
+    (zero : cmat.det (m+1) (chsp.blk m P R Y (fun _ _ => z))=complex.zero) :
+    z=cmat.mul m (cmat.mul m Y (cmat.inv m P)) R 0 0
+  set Q := cmat.mul m Y (cmat.inv m P) with hQ
+  set D := fun i j => complex.sub z (cmat.mul m Q R i j) with hD
+  have read : ∀ i<1, ∀ j<1, D i j=complex.add (cmat.mul m Y (cmat.mul m (cmat.inv m P) (chsp.neg R)) i j) z
+    intro i hi j hj; rw [←cmat.mul_assoc,←hQ,hD]
+    have neg : cmat.mul m Q (chsp.neg R) i j=complex.neg (cmat.mul m Q R i j)
+      unfold cmat.mul chsp.neg; rw [←csum.neg]; apply csum.congr; intro t ht; ring
+    rw [neg]; ring
+  have h := cmat.det_inverse_block m 1 P (chsp.neg R) Y (fun _ _ => z) D nz read
+  have twice : chsp.neg (chsp.neg R)=R := by funext i; funext j; unfold chsp.neg; ring
+  rw [twice,zero,cmat.det_rank_one_entry,hD] at h
+  have eq : complex.sub z (cmat.mul m Q R 0 0)=complex.zero
+    by_contra ne; exact complex.mul_ne_zero _ _ nz ne h.symm
+  have id : ∀ a b, complex.sub a b=complex.zero → a=b
+    intro a b e; have r : a=complex.add (complex.sub a b) b := by ring
+    rw [r,e,complex.zero_add]
+  exact id _ _ eq
+
++ cmat.rank_minor.factor (n : ℕ) (A : ℕ → ℕ → ℂ) (m : ℕ) (s t : ℕ → ℕ)
+    (rank : cmat.rank_minor n A m s t) :
+    let I := cmat.inv m (fun u v => A (s u) (t v)) in
+    cmat.eq_on n A (cmat.mul m (cmat.mul m (fun i v => A i (t v)) I) (fun u j => A (s u) j))
+  intro i hi j hj
+  have z := cmat.rank_minor.border n A m s t rank i j hi hj
+  have e := cmat.schur_entry m (fun u v => A (s u) (t v)) (fun u _ => A (s u) j) (fun _ v => A i (t v)) (A i j) rank.2.2.1 z
+  unfold cmat.mul at e ⊢; exact e
+
++ cmat.rank_minor.kernel (n : ℕ) (A : ℕ → ℕ → ℂ) (m : ℕ) (s t : ℕ → ℕ)
+    (rank : cmat.rank_minor n A m s t) (y : ℕ → ℂ) :
+    (∀ i<n, cmat.apply n A y i=complex.zero) ↔ (∀ i<m, cmat.apply n A y (s i)=complex.zero)
+  constructor
+  · intro all i hi; exact all _ (rank.1 i hi)
+  intro sub i hi
+  set Q := cmat.mul m (fun i v => A i (t v)) (cmat.inv m (fun u v => A (s u) (t v))) with hQ
+  have eq : cmat.apply n A y i=cmat.apply n (cmat.mul m Q (fun u j => A (s u) j)) y i
+    unfold cmat.apply; apply csum.congr; intro j hj; rw [hQ,cmat.rank_minor.factor n A m s t rank i hi j hj]
+  rw [eq,cmat.apply_mul_rect]; unfold cmat.apply
+  apply csum.zero_of_all_zero; intro k hk
+  have e := sub k hk; unfold cmat.apply at e; rw [e,complex.mul_zero]

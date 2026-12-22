@@ -1,0 +1,93 @@
+-- The source and target selectors choose exactly one pair at
+-- every translate x. Its lifts form the coset x(L ∩ p R p⁻¹).
+import modular.selected_orbit_pairs
+
+-> amp.selected_pair (D L R U : α → Prop) (one : α) (mul : α → α → α) (pull : α → β → β)
+    (A B : (β → Prop) → β) (p : α) (t : β) (w : α × α) : Prop :=
+  amp.orbit_pairs D L R U mul p w ∧ amp.cell L one pull A (pull (fst w) t) ∧
+    amp.cell R one pull B (pull (mul (fst w) (snd w)) t)
+
++ amp.selected_pair.unique (D L R U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (u : cspa.sub D U one mul inv) (lu : ∀ a, L a → U a)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (A B : (β → Prop) → β)
+    (p : α) (dp : D p) (t : β) (w v : α × α)
+    (hw : amp.selected_pair D L R U one mul pull A B p t w) (hv : amp.selected_pair D L R U one mul pull A B p t v)
+    (x : α) (a : amp.align L R mul p w x) (b : amp.align L R mul p v x) :
+    w=v
+  have dw := u.le _ hw.1.1; have dv := u.le _ hv.1.1
+  obtain ⟨c,hc,s⟩ := amp.align.target D L R U one mul inv g l r u lu p dp w hw.1 x a
+  obtain ⟨d,hd,z⟩ := amp.align.target D L R U one mul inv g l r u lu p dp v hv.1 x b
+  obtain ⟨e,he,k,hk,rk,eq⟩ := a
+  obtain ⟨f,hf,j,hj,rj,ef⟩ := b
+  have first := amp.cell.unique_coset D L one mul inv g l pull act A t _ _ dw dv hw.2.1 hv.2.1 e f he hf (by rw [eq,ef])
+  have both := amp.cell.unique_coset D R one mul inv g r pull act B t _ _ (g.mul_in _ _ dw hw.1.2.1) (g.mul_in _ _ dv hv.1.2.1) hw.2.2 hv.2.2 c d hc hd (by rw [s,z])
+  rw [←first] at both
+  have second := cspa.cancel_left D one mul inv g _ _ _ dw hw.1.2.1 hv.1.2.1 both
+  have eta : ∀ y : α × α, (fst y,snd y)=y := by intro y; cases y with i j; rfl
+  have h : (fst w,snd w)=(fst v,snd v) := by rw [first,second]
+  rw [eta w,eta v] at h; exact h
+
++ amp.cell.pick_right (D L : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (A : (β → Prop) → β) (ca : ∀ S, (∃ z, S z) → S (A S))
+    (t : β) (free : ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (x : α) (dx : D x) : ∃ a, L a ∧ amp.cell L one pull A (pull (mul x a) t)
+  have law : ∀ a b, L a → L b → ∀ y, pull (mul a b) y=pull b (pull a y)
+    intro a b ha hb; exact act a b (l.le a ha) (l.le b hb)
+  have f := amp.free.translate D one mul inv g pull act x dx t free
+  obtain ⟨a,ha,h,uniq⟩ := amp.cell.cover L one mul inv (cspa.sub.group _ _ _ _ _ g l) pull law A ca (pull x t) (by intro a b ha hb; exact f _ _ (l.le _ ha) (l.le _ hb))
+  refine ⟨a,ha,?_⟩; rw [act _ _ dx (l.le _ ha)]; exact h
+
++ amp.selected_pair.cover (D L R U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (u : cspa.sub D U one mul inv) (lu : ∀ a, L a → U a)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (A B : (β → Prop) → β)
+    (ca : ∀ S, (∃ z, S z) → S (A S)) (cb : ∀ S, (∃ z, S z) → S (B S))
+    (p : α) (dp : D p) (t : β) (free : ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (x : α) (ux : U x) :
+    ∃ w, amp.selected_pair D L R U one mul pull A B p t w ∧ amp.align L R mul p w x
+  have dx := u.le _ ux
+  obtain ⟨a,ha,h⟩ := amp.cell.pick_right D L one mul inv g l pull act A ca t free x dx
+  obtain ⟨b,hb,k⟩ := amp.cell.pick_right D R one mul inv g r pull act B cb t free _ (g.mul_in _ _ dx dp)
+  have da := l.le _ ha; have db := r.le _ hb
+  have ia := g.inv_in _ da
+  set q := mul (mul (inv a) p) b with hq
+  have dq : D q := by rw [hq]; exact g.mul_in _ _ (g.mul_in _ _ ia dp) db
+  have rel : mul (inv a) p=mul q (inv b)
+    rw [hq,cspa.mul_inv_cancel_right D one mul inv g _ _ (g.mul_in _ _ ia dp) db]
+  have e : mul (mul x a) (inv a)=x := cspa.mul_inv_cancel_right D one mul inv g x a dx da
+  have v : mul (mul x a) q=mul (mul x p) b
+    rw [hq,←g.assoc _ _ _ (g.mul_in _ _ dx da) (g.mul_in _ _ ia dp) db,←g.assoc _ _ _ (g.mul_in _ _ dx da) ia dp,e]
+  rw [←v] at k
+  have f := l.inv_in a ha; have s := r.inv_in b hb
+  exact ⟨(mul x a,q),⟨⟨u.mul_in _ _ ux (lu _ ha),dq,inv a,f,inv b,s,rel⟩,h,k⟩,inv a,f,inv b,s,rel,e⟩
+
++ amp.selected_pair.section (D L R U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (u : cspa.sub D U one mul inv) (lu : ∀ a, L a → U a)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (A B : (β → Prop) → β)
+    (ca : ∀ S, (∃ z, S z) → S (A S)) (cb : ∀ S, (∃ z, S z) → S (B S))
+    (p : α) (dp : D p) (t : β) (free : ∀ a b, D a → D b → pull a t=pull b t → a=b) :
+    let P := amp.selected_pair D L R U one mul pull A B p t in
+    ∃ f, amp.section U (amp.common L R mul p) mul P f ∧ ∀ w, P w → amp.align L R mul p w (f w)
+  set P := amp.selected_pair D L R U one mul pull A B p t with hP
+  have pairs : ∀ w, P w → amp.orbit_pairs D L R U mul p w
+    intro w h; rw [hP] at h; exact h.1
+  set f := fun w => choice (amp.align L R mul p w) with hf
+  have ok : ∀ w, P w → amp.align L R mul p w (f w)
+    intro w hw; rw [hf]; exact choice.spec _ (amp.align.exists D L R U mul p w (pairs w hw))
+  refine ⟨f,⟨?_,?_,?_⟩,ok⟩
+  · intro w hw; exact amp.align.inside D L R U one mul inv u lu p w _ (pairs w hw) (ok w hw)
+  · intro w v hw hv rel
+    have hit := amp.align.extend D L R U one mul inv g l r u lu p dp w (pairs w hw) _ _ (ok w hw) rel
+    have z := ok v hv; rw [hP] at hw hv
+    exact amp.selected_pair.unique D L R U one mul inv g l r u lu pull act A B p dp t w v hw hv _ hit z
+  intro x hx
+  obtain ⟨w,hw,a⟩ := amp.selected_pair.cover D L R U one mul inv g l r u lu pull act A B ca cb p dp t free x hx
+  rw [←hP] at hw
+  exact ⟨w,hw,amp.align.same D L R U one mul inv g l r u lu p dp w (pairs w hw) _ _ a (ok w hw)⟩

@@ -1,0 +1,37 @@
+-- A bordered determinant clears the common denominator once,
+-- even if several columns of the solution occur in the minor.
+import modular.matrix_column_shear
+import modular.cm_hermitian_split
+import algebra.auerbach_ostrowski
+
++ cmat.det_solve_block (n k : ℕ) (P R Y X V D : ℕ → ℕ → ℂ)
+    (eq : ∀ i<n, ∀ j<k, cmat.mul n P V i j=R i j)
+    (read : ∀ i<k, ∀ j<k, D i j=complex.add (cmat.mul n Y V i j) (X i j)) :
+    cmat.det (n+k) (chsp.blk n P (chsp.neg R) Y X)=complex.mul (cmat.det n P) (cmat.det k D)
+  set M := chsp.blk n P (chsp.neg R) Y X with hM
+  have a : ∀ i<n, ∀ j<n, M i j=P i j
+    intro i hi j hj; rw [hM]; unfold chsp.blk; rw [if_pos hi,if_pos hj]
+  have e : ∀ i, n+i-n=i := by intro i; omega
+  have b : ∀ i, ∀ j<n, M (n+i) j=Y i j
+    intro i j hj; rw [hM]; unfold chsp.blk; rw [if_neg (by omega),if_pos hj,e]
+  have t : cmat.det (n+k) (cmat.mul (n+k) M (cmat.shear n V))=complex.mul (cmat.det n P) (cmat.det k D)
+    apply cmat.det_lower_split n k
+    · intro i hi j hj; rw [cmat.shear.fixed n k M V i j hj,a i hi j hj]
+    · intro i hi j hj
+      rw [cmat.shear.changed n k M V i j hj,cmat.mul_congr_left n M P V i j (a i hi),eq i hi j hj,hM]
+      unfold chsp.blk chsp.neg; rw [if_pos hi,if_neg (by omega),e]; ring
+    intro i hi j hj
+    have row : cmat.mul n M V (n+i) j=cmat.mul n Y V i j
+      unfold cmat.mul; apply csum.congr; intro u hu; rw [b i u hu]
+    rw [cmat.shear.changed n k M V (n+i) j hj,row,read i hi j hj,hM]
+    unfold chsp.blk; rw [if_neg (by omega),if_neg (by omega),e,e]
+  rw [cmat.det_mul,cmat.shear.det,complex.mul_one] at t; exact t
+
++ cmat.det_inverse_block (n k : ℕ) (P R Y X D : ℕ → ℕ → ℂ)
+    (nz : cmat.det n P≠complex.zero)
+    (read : ∀ i<k, ∀ j<k, D i j=complex.add (cmat.mul n Y (cmat.mul n (cmat.inv n P) R) i j) (X i j)) :
+    cmat.det (n+k) (chsp.blk n P (chsp.neg R) Y X)=complex.mul (cmat.det n P) (cmat.det k D)
+  apply cmat.det_solve_block n k P R Y X (cmat.mul n (cmat.inv n P) R) D
+  · intro i hi j hj
+    rw [←cmat.mul_assoc,cmat.mul_congr_left n _ cmat.id R i j (cmat.mul_inv_eq_id n P nz i hi),cmat.mul_id_left n R i j hi]
+  exact read

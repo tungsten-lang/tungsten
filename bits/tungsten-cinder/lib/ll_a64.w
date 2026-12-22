@@ -487,11 +487,12 @@ use ./par
               if aty == LLTY_SRET
                 nil
               elsif aty == LLTY_I128
-                gi = pair_arg_start(gi) if ai < va_fixed
-                if ai < va_fixed && gi < 8
+                gi = wide_arg_start(gi)
+                if ai < va_fixed && gi <= 6
                   gi += 2
                 else
-                  # Stack sizes here are upper bounds in eight-byte slots.
+                  gi = 8
+                  # st_n counts eight-byte slots, including any alignment hole.
                   st_n = ((st_n + 1) & -2) + 2
               elsif ai >= va_fixed
                 st_n += 1
@@ -532,8 +533,11 @@ use ./par
       if pty == LLTY_F64 || pty == LLTY_F32 || pty == LLTY_F16
         pf += 1
         has_in_stack_params = true if pf > 8
+      elsif pty == LLTY_I128
+        pg = wide_arg_start(pg) + 2
+        has_in_stack_params = true if pg > 8
       else
-        pg = pty == LLTY_I128 ? (pair_arg_start(pg) + 2) : (pg + 1)
+        pg += 1
         has_in_stack_params = true if pg > 8
       pi += 1
 
@@ -948,10 +952,9 @@ use ./par
       @a.fcvt_h_d(hd, R_D16)
     nil
 
-  # AAPCS64 starts an i128 on an even register. Darwin also allows
-  # an odd pair. Neither ABI splits a pair across x7 and the stack.
-  -> pair_arg_start(gi)
-    return 8 if gi >= 7
+  # Darwin permits an odd starting register for an i128 pair. Other
+  # AAPCS64 targets round up to an even register. Never split a pair.
+  -> wide_arg_start(gi)
     @is_macho ? gi : ((gi + 1) & -2)
 
   # The bytes a fixed (non-variadic) argument of type `ty` takes when it is passed on the stack. Apple's arm64 ABI
@@ -2143,11 +2146,12 @@ use ./par
           store_val_f64(pi, R_D16)
           st_off += sz
       elsif pty == LLTY_I128
-        gi = pair_arg_start(gi)
-        if gi < 8
+        gi = wide_arg_start(gi)
+        if gi <= 6
           store_val128(pi, gi, gi + 1)
           gi += 2
         else
+          gi = 8
           st_off = (st_off + 15) & -16
           a.ldr_x(R_X9, R_FP, 16 + st_off, R_X17)
           a.ldr_x(R_X10, R_FP, 24 + st_off, R_X17)
@@ -4482,13 +4486,15 @@ use ./par
             if aty == LLTY_SRET
               sret_op = ca
             elsif aty == LLTY_I128
-              if ai < va_fixed
-                pair = pair_arg_start(reg_g_ops.size())
-                reg_g_ops.push(nil) if pair > reg_g_ops.size()
-              if ai < va_fixed && reg_g_ops.size() < 8
+              # Keep the list indexed by register, with holes for alignment
+              # and for the high register written by load_op128.
+              first_g = wide_arg_start(reg_g_ops.size())
+              if ai < va_fixed && first_g <= 6
+                reg_g_ops.push(nil) if first_g > reg_g_ops.size()
                 reg_g_ops.push(ca)
                 reg_g_ops.push(nil)
               else
+                reg_g_ops.push(nil) if reg_g_ops.size() == 7
                 st_off = (st_off + 15) & -16
                 load_op128(R_X9, R_X10, ca[1], ca[2])
                 a.str_x(R_X9, R_SP, st_off, R_X17)
@@ -4545,7 +4551,6 @@ use ./par
           gi = reg_g_ops.size() - 1
           while gi >= first_arg
             ca = reg_g_ops[gi]
-            # Empty entries reserve alignment padding or the high register.
             if ca != nil
               if ca[0] == LLTY_I128
                 load_op128(gi, gi + 1, ca[1], ca[2])

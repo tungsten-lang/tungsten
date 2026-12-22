@@ -11,6 +11,7 @@
 # symmetry repair + full CNF clause replay.
 
 use solver
+use xorshift
 
 WASSAT_MDD_NEG_INF = -1000000000000000
 WASSAT_MDD_CACHE_BUCKETS = 1048576
@@ -474,9 +475,255 @@ WASSAT_MDD_CACHE_MAX = 786432
   work[1] = ht_used
   -1
 
+# Evaluate a single bin's MDD on assigned job bitset (a0, a1); returns sum of
+# (n_jobs - j + 1) for assigned jobs that would hit FALSE (0 = exact acceptance).
+-> wassat_mdd_eval_bin(root, lo_ch, hi_ch, u_job, is_term, n_jobs, a0, a1) (i64 i32[] i32[] i32[] i8[] i64 i64 i64) i64
+  u = root ## i64
+  pen = 0 ## i64
+  while is_term[u] == 0
+    j = u_job[u] ## i64
+    take = j < 64 ? ((a0 >> j) & 1) : ((a1 >> (j - 64)) & 1)
+    if take != 0
+      hc = hi_ch[u] ## i64
+      if is_term[hc] == 2
+        pen += n_jobs - j + 1
+        u = lo_ch[u]
+      else
+        u = hc
+    else
+      u = lo_ch[u]
+  pen += 1000000 if is_term[u] == 2
+  pen
+
+-> wassat_mdd_step_to(u, target_j, take, lo_ch, hi_ch, u_job, is_term) (i64 i64 i64 i32[] i32[] i32[] i8[]) i64
+  while is_term[u] == 0 && u_job[u] < target_j
+    u = lo_ch[u]
+  return u if is_term[u] != 0
+  return take != 0 ? hi_ch[u] : lo_ch[u] if u_job[u] == target_j
+  u
+
+# Exact 2- or 3-bin MDD subproblem repack (ruin-and-recreate LNS kernel).
+# state[0]=best_pen, state[1]=nodes, state[2]=limit_nodes, state[3]=found_zero.
+-> wassat_mdd_repack_dfs(idx, u0, u1, u2, pen, r_k, r_nj, n_jobs, r_bsel, r_jobs, r_cur, r_best, lo_ch, hi_ch, u_job, is_term, m_job_var, rng, state) (i64 i64 i64 i64 i64 i64 i64 i64 i32[] i32[] i32[] i32[] i32[] i32[] i32[] i8[] i32[] i64[] i64[]) i64
+  return 0 if state[3] != 0
+  state[1] += 1
+  return 0 if state[1] > state[2] || pen > state[0]
+  if idx == r_nj
+    if pen < state[0] || (pen == state[0] && (wassat_xorshift32(rng) & 7) == 0)
+      state[0] = pen
+      i = 0
+      while i < r_nj
+        r_best[i] = r_cur[i]
+        i += 1
+      state[3] = 1 if pen == 0
+    return 0
+  j = r_jobs[idx] ## i64
+  o0 = 0; o1 = 1; o2 = 2
+  if r_k == 2
+    if (wassat_xorshift32(rng) & 1) != 0
+      o0 = 1; o1 = 0
+  else
+    p = wassat_xorshift32(rng) % 6
+    if p == 1
+      o0 = 0; o1 = 2; o2 = 1
+    elsif p == 2
+      o0 = 1; o1 = 0; o2 = 2
+    elsif p == 3
+      o0 = 1; o1 = 2; o2 = 0
+    elsif p == 4
+      o0 = 2; o1 = 0; o2 = 1
+    elsif p == 5
+      o0 = 2; o1 = 1; o2 = 0
+  oi = 0
+  while oi < r_k
+    bi = oi == 0 ? o0 : (oi == 1 ? o1 : o2)
+    bm = r_bsel[bi] ## i64
+    if m_job_var[bm * n_jobs + j] != 0
+      nu0 = wassat_mdd_step_to(u0, j, bi == 0 ? 1 : 0, lo_ch, hi_ch, u_job, is_term)
+      nu1 = wassat_mdd_step_to(u1, j, bi == 1 ? 1 : 0, lo_ch, hi_ch, u_job, is_term)
+      nu2 = r_k == 3 ? wassat_mdd_step_to(u2, j, bi == 2 ? 1 : 0, lo_ch, hi_ch, u_job, is_term) : 0
+      np = pen
+      sel_u = bi == 0 ? nu0 : (bi == 1 ? nu1 : nu2)
+      if is_term[sel_u] == 2
+        np += n_jobs - j + 1
+        if np <= state[0]
+          if bi == 0
+            nu0 = wassat_mdd_step_to(u0, j, 0, lo_ch, hi_ch, u_job, is_term)
+          elsif bi == 1
+            nu1 = wassat_mdd_step_to(u1, j, 0, lo_ch, hi_ch, u_job, is_term)
+          else
+            nu2 = wassat_mdd_step_to(u2, j, 0, lo_ch, hi_ch, u_job, is_term)
+          r_cur[idx] = bi
+          wassat_mdd_repack_dfs(idx + 1, nu0, nu1, nu2, np, r_k, r_nj, n_jobs, r_bsel, r_jobs, r_cur, r_best, lo_ch, hi_ch, u_job, is_term, m_job_var, rng, state)
+      else
+        r_cur[idx] = bi
+        wassat_mdd_repack_dfs(idx + 1, nu0, nu1, nu2, np, r_k, r_nj, n_jobs, r_bsel, r_jobs, r_cur, r_best, lo_ch, hi_ch, u_job, is_term, m_job_var, rng, state)
+      return 0 if state[3] != 0
+    oi += 1
+  0
+
+# Large Neighborhood Search (2/3-bin exact MDD ruin-and-recreate) for SAT packing.
+-> wassat_mdd_lns_sat(m, n_jobs, roots, lo_ch, hi_ch, u_job, is_term, m_job_var, jm_off, jm_list, sol, deadline, seed_base) (i64 i64 i32[] i32[] i32[] i32[] i8[] i32[] i32[] i32[] i32[] i64 i64) bool
+  return false if m < 2 || n_jobs < 2 || clock_ms() >= deadline
+  b0 = i64[m]
+  b1 = i64[m]
+  bpen = i64[m]
+  bad_bins = i32[m]
+  r_bsel = i32[4]
+  r_jobs = i32[40]
+  r_cur = i32[40]
+  r_best = i32[40]
+  state = i64[4]
+  rng = i64[1]
+
+  restart = 0
+  while restart < 120
+    return false if clock_ms() >= deadline
+    sd = (2463534242 ^ ((seed_base + restart) * 2654435761)) & 4294967295
+    sd = 1 if sd == 0
+    rng[0] = sd
+    mi = 0
+    while mi < m
+      b0[mi] = 0; b1[mi] = 0; bpen[mi] = 0
+      mi += 1
+    tot_pen = 0 ## i64
+    j = 0
+    while j < n_jobs
+      bit0 = j < 64 ? (1 << j) : 0
+      bit1 = j >= 64 ? (1 << (j - 64)) : 0
+      best_b = -1
+      best_dp = 1000000000 ## i64
+      nties = 0 ## i64
+      p = jm_off[j]
+      pend = jm_off[j + 1]
+      while p < pend
+        b = jm_list[p] ## i64
+        np = wassat_mdd_eval_bin(roots[b], lo_ch, hi_ch, u_job, is_term, n_jobs, b0[b] | bit0, b1[b] | bit1)
+        dp = np - bpen[b]
+        if dp < best_dp
+          best_dp = dp; best_b = b; nties = 1
+        elsif dp == best_dp
+          nties += 1
+          best_b = b if wassat_xorshift32(rng) * nties < 4294967296
+        p += 1
+      return false if best_b < 0
+      sol[j] = best_b
+      b0[best_b] |= bit0; b1[best_b] |= bit1
+      bpen[best_b] += best_dp
+      tot_pen += best_dp
+      j += 1
+    return true if tot_pen == 0
+
+    iter = 0
+    while iter < 1500
+      return true if tot_pen == 0
+      return false if (iter & 31) == 0 && clock_ms() >= deadline
+      nbad = 0
+      mi = 0
+      while mi < m
+        if bpen[mi] > 0
+          bad_bins[nbad] = mi
+          nbad += 1
+        mi += 1
+      return true if nbad == 0
+      r_k = (m >= 3 && (wassat_xorshift32(rng) % 10) < 7) ? 3 : 2
+      if (wassat_xorshift32(rng) % 10) < 8
+        r_bsel[0] = bad_bins[(wassat_xorshift32(rng) * nbad) >> 32]
+      else
+        r_bsel[0] = (wassat_xorshift32(rng) * m) >> 32
+      b_pick = (wassat_xorshift32(rng) * (m - 1)) >> 32
+      b_pick += 1 if b_pick >= r_bsel[0]
+      r_bsel[1] = b_pick
+      if r_k == 3
+        b_pick2 = (wassat_xorshift32(rng) * m) >> 32
+        while b_pick2 == r_bsel[0] || b_pick2 == r_bsel[1]
+          b_pick2 = (wassat_xorshift32(rng) * m) >> 32
+        r_bsel[2] = b_pick2
+      r_nj = 0
+      old_pen = bpen[r_bsel[0]] + bpen[r_bsel[1]] + (r_k == 3 ? bpen[r_bsel[2]] : 0)
+      j = 0
+      while j < n_jobs
+        aj = sol[j]
+        if aj == r_bsel[0] || aj == r_bsel[1] || (r_k == 3 && aj == r_bsel[2])
+          if r_nj < 40
+            r_jobs[r_nj] = j
+            r_nj += 1
+        j += 1
+      if r_nj > 0 && r_nj <= 18
+        idx = 0
+        while idx < r_nj
+          aj = sol[r_jobs[idx]]
+          r_best[idx] = aj == r_bsel[0] ? 0 : (aj == r_bsel[1] ? 1 : 2)
+          idx += 1
+        state[0] = old_pen
+        state[1] = 0
+        state[2] = r_k == 2 ? 4000 : 8000
+        state[3] = 0
+        wassat_mdd_repack_dfs(0, roots[r_bsel[0]], roots[r_bsel[1]], r_k == 3 ? roots[r_bsel[2]] : 0, 0, r_k, r_nj, n_jobs, r_bsel, r_jobs, r_cur, r_best, lo_ch, hi_ch, u_job, is_term, m_job_var, rng, state)
+        k = 0
+        while k < r_k
+          b0[r_bsel[k]] = 0; b1[r_bsel[k]] = 0
+          k += 1
+        idx = 0
+        while idx < r_nj
+          jj = r_jobs[idx]
+          bb = r_bsel[r_best[idx]]
+          sol[jj] = bb
+          if jj < 64
+            b0[bb] |= 1 << jj
+          else
+            b1[bb] |= 1 << (jj - 64)
+          idx += 1
+        new_pen = 0 ## i64
+        k = 0
+        while k < r_k
+          bb = r_bsel[k]
+          bpen[bb] = wassat_mdd_eval_bin(roots[bb], lo_ch, hi_ch, u_job, is_term, n_jobs, b0[bb], b1[bb])
+          new_pen += bpen[bb]
+          k += 1
+        tot_pen += new_pen - old_pen
+      iter += 1
+    restart += 1
+  false
+
 # Build full variable assignment from sol[0..n_jobs-1], repairing any violated
 # symmetry-breaking clause by swapping identical-sub-MDD machine suffixes.
 -> wassat_mdd_build_model(formula, m, n_jobs, nv, units, alo_off, alo_lits, roots, lo_ch, hi_ch, lo_x, u_job, is_term, cid, m_job_var, orig_to_id, id_to_orig, sol)
+  # Canonicalize identical-root bins by earliest assigned job to satisfy
+  # machine-symmetry-breaking binaries up front.
+  first_j = i32[m]
+  mi = 0
+  while mi < m
+    first_j[mi] = n_jobs + 1
+    mi += 1
+  j = 0
+  while j < n_jobs
+    mi = sol[j]
+    first_j[mi] = j if j < first_j[mi]
+    j += 1
+  a = 0
+  while a < m
+    b = a + 1
+    while b < m
+      if cid[roots[a]] == cid[roots[b]] && first_j[a] > first_j[b]
+        compat = true
+        jj = 0
+        while jj < n_jobs
+          if (sol[jj] == a && m_job_var[b * n_jobs + jj] == 0) || (sol[jj] == b && m_job_var[a * n_jobs + jj] == 0)
+            compat = false; break
+          jj += 1
+        if compat
+          jj = 0
+          while jj < n_jobs
+            if sol[jj] == a
+              sol[jj] = b
+            elsif sol[jj] == b
+              sol[jj] = a
+            jj += 1
+          tf = first_j[a]; first_j[a] = first_j[b]; first_j[b] = tf
+      b += 1
+    a += 1
+
   ls = formula["flat_lits"] ## i64[]
   cs = formula["flat_offs"] ## i64[]
   cl = formula["flat_lens"] ## i64[]
@@ -485,7 +732,7 @@ WASSAT_MDD_CACHE_MAX = 786432
   val = i8[nv + 1]
   cur = i32[m]
   repairs = 0
-  while repairs <= 64
+  while repairs <= 256
     v = 1
     while v <= nv
       val[v] = 0
@@ -1088,18 +1335,50 @@ WASSAT_MDD_CACHE_MAX = 786432
       i += 1
     wi += 1
 
-  # Step 3: exact canonical symmetry-broken MDD DFS (100% sound for UNSAT,
-  # best-fit descending for SAT + identical-job & suffix-swap symmetry repair).
+  # Step 3a: quick 2/3-bin exact MDD LNS probe for fast SAT model recovery.
   sol = i32[n_jobs]
+  lns1_end = clock_ms() + 500
+  lns1_end = deadline if deadline < lns1_end
+  if wassat_mdd_lns_sat(m, n_jobs, roots, lo_ch, hi_ch, u_job, is_term, m_job_var, jm_off, jm_list, sol, lns1_end, 0)
+    model = wassat_mdd_build_model(formula, m, n_jobs, nv, units, alo_off, alo_lits, roots, lo_ch, hi_ch, lo_x, u_job, is_term, cid, m_job_var, orig_to_id, id_to_orig, sol)
+    return {"status": 1, "model": model} if model != nil
+
+  # Step 3b: exact canonical symmetry-broken MDD DFS (100% sound for UNSAT).
+  # Split deadline when ample budget remains so a deeper LNS pass can catch
+  # harder SAT instances before spending the entire budget in DFS.
+  rem_ms = deadline - clock_ms()
+  bnb1_end = rem_ms > 5000 ? clock_ms() + 3500 : deadline
   dfs_rc = wassat_mdd_dfs_search(
     m, n_jobs, n_nodes, roots, lo_ch, hi_ch, u_job, is_term, cid,
     reach0, reach1, m_suf0, m_suf1, need0, need1, rm_id,
     jm_off, jm_list,
     n_wt, cap_all, m_rem_all, need_rem_all,
-    sol, work, deadline, 50000000
+    sol, work, bnb1_end, 50000000
   )
   return {"status": -1, "model": nil} if dfs_rc == -1
   if dfs_rc == 1
     model = wassat_mdd_build_model(formula, m, n_jobs, nv, units, alo_off, alo_lits, roots, lo_ch, hi_ch, lo_x, u_job, is_term, cid, m_job_var, orig_to_id, id_to_orig, sol)
     return {"status": 1, "model": model} if model != nil
+
+  # Step 3c: deeper LNS probe if budget remains after initial DFS slice.
+  if clock_ms() < deadline
+    lns2_end = clock_ms() + 3000
+    lns2_end = deadline if deadline < lns2_end
+    if wassat_mdd_lns_sat(m, n_jobs, roots, lo_ch, hi_ch, u_job, is_term, m_job_var, jm_off, jm_list, sol, lns2_end, 1000)
+      model = wassat_mdd_build_model(formula, m, n_jobs, nv, units, alo_off, alo_lits, roots, lo_ch, hi_ch, lo_x, u_job, is_term, cid, m_job_var, orig_to_id, id_to_orig, sol)
+      return {"status": 1, "model": model} if model != nil
+
+  # Step 3d: continue exact DFS for any remaining budget.
+  if clock_ms() < deadline && bnb1_end < deadline
+    dfs_rc = wassat_mdd_dfs_search(
+      m, n_jobs, n_nodes, roots, lo_ch, hi_ch, u_job, is_term, cid,
+      reach0, reach1, m_suf0, m_suf1, need0, need1, rm_id,
+      jm_off, jm_list,
+      n_wt, cap_all, m_rem_all, need_rem_all,
+      sol, work, deadline, 50000000
+    )
+    return {"status": -1, "model": nil} if dfs_rc == -1
+    if dfs_rc == 1
+      model = wassat_mdd_build_model(formula, m, n_jobs, nv, units, alo_off, alo_lits, roots, lo_ch, hi_ch, lo_x, u_job, is_term, cid, m_job_var, orig_to_id, id_to_orig, sol)
+      return {"status": 1, "model": model} if model != nil
   {"status": 0, "model": nil}

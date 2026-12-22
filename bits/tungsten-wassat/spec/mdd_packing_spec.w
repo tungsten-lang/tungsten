@@ -146,6 +146,22 @@ describe "Layered-MDD multi-bin packing solver" ->
     expect(res2["status"]).to eq(1)
     expect(wassat_model_satisfies?(f2, res2["model"])).to eq(true)
 
+  it "recovers verified SAT models under machine-symmetry-breaking binaries" ->
+    # 4 identical bins of cap 10, 8 items [6, 6, 5, 5, 4, 4, 5, 5] (sum 40) plus
+    # symmetry-breaking binary clauses forbidding job 0 on bin 1..3 unless earlier bins used.
+    base = build_mdd_packing_cnf([10, 10, 10, 10], [6, 6, 5, 5, 4, 4, 5, 5], true)
+    lines = base.strip.split("\n")
+    hdr = lines[0].split(" ")
+    # Add job-0 symmetry breaking: (-x_{0, 1}, -x_{1, 0}) and (-x_{0, 2}, -x_{1, 0})
+    # Job 0 vars are 1,2,3,4; job 1 vars are 5,6,7,8.
+    extra = ["-2 -5 0", "-3 -5 0", "-4 -5 0"]
+    lines[0] = "p cnf [hdr[2]] [hdr[3].to_i + extra.size]"
+    extra.each -> (e) lines.push(e)
+    f = wassat_parse_cnf_native(lines.join("\n") + "\n")
+    res = wassat_mdd_packing_solve(f, clock_ms() + 10000, i64[4])
+    expect(res["status"]).to eq(1)
+    expect(wassat_model_satisfies?(f, res["model"])).to eq(true)
+
   it "declines formulas without layered MDD structure" ->
     f = wassat_parse_cnf_native("p cnf 12 10\n1 2 3 0\n-1 -2 0\n4 5 6 0\n-4 -5 0\n7 8 9 0\n-7 -8 0\n10 11 12 0\n-10 -11 0\n1 4 7 0\n2 5 8 0\n")
     res = wassat_mdd_packing_solve(f, clock_ms() + 5000, i64[4])

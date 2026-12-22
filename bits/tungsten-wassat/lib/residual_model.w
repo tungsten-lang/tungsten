@@ -6,13 +6,16 @@ use solver
 -> wassat_residual_reduce(lits, offs, lens, short_lits, starts, nc, values, pending, deadline) (i64[] i64[] i64[] i32[] i32[] i64 i8[] i32[] i64) i64
   compact = starts.size > 0
   pass = 0 ## i64
+  start = 0 ## i64
   count = nc ## i64
-  while pass < 256
+  while pass < 1024
     kept = 0 ## i64
     changed = false
-    at = 0 ## i64
-    while at < count
-      return -1 if (at & 65535) == 0 && clock_ms() >= deadline
+    rev = (pass & 1) != 0 && pass > 0
+    step = 0 ## i64
+    while step < count
+      return -1 if (step & 65535) == 0 && clock_ms() >= deadline
+      at = rev ? (start + count - 1 - step) : (start + step) ## i64
       ci = pass == 0 ? at : pending[at] ## i64
       off = compact ? starts[ci] : offs[ci] ## i64
       last = compact ? starts[ci+1] : off+lens[ci] ## i64
@@ -36,11 +39,24 @@ use solver
           values[-unit] = -1
         changed = true
       elsif open_count > 1
-        pending[kept] = ci
+        if rev
+          pending[start + count - 1 - kept] = ci
+        else
+          pending[kept] = ci
         kept += 1
-      at += 1
-    return kept unless changed
+      step += 1
+    if rev
+      start = start + count - kept
+    else
+      start = 0
     count = kept
+    unless changed
+      if start > 0
+        i = 0 ## i64
+        while i < count
+          pending[i] = pending[start + i]
+          i += 1
+      return count
     pass += 1
   -1
 

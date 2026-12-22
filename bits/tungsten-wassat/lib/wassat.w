@@ -2659,13 +2659,22 @@ use xor_and_gauss
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(20)
   # Demand against room (threshold_cover.w): a root asserted by a unit clause
-  # implies more true variables than the at-most-one clauses allow.
+  # implies more true variables than the at-most-one clauses allow, or ILS
+  # finds a qualifying independent set and extends it to a verified SAT model.
   if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && env("WASSAT_THRESHOLD_COVER") != "0"
     tc_prof = wassat_prof_clock
-    threshold_cover = wassat_threshold_cover_unsat(formula, clock_ms() + 3000)
+    threshold_cover = wassat_threshold_cover_solve(formula, clock_ms() + 3000)
     tprof = wassat_prof("cli.threshold_cover", tc_prof)
     tc_work = threshold_cover["work"]
     wassat_prof_note("threshold_cover status=[threshold_cover["status"]] root=[tc_work[1]] need=[tc_work[2]] groups=[tc_work[3]] nodes=[tc_work[4]] leaves=[tc_work[5]] roots=[tc_work[6]] stop=[tc_work[7]] words=[tc_work[8]] exact=[tc_work[9]] search_nodes=[tc_work[10]] direction=[tc_work[11]] pair_root=[tc_work[12]],[tc_work[13]] self_dependent=[tc_work[14]]") if tprof != 0
+    if threshold_cover["status"] == 1
+      wassat_discard_output(wrat_out, wrat_final)
+      wassat_discard_output(drat_out, drat_final)
+      output.emit(threshold_cover["model"])
+      wassat_status(quiet, "c mode: fast (verified independent-set threshold model)")
+      wassat_status(quiet, "c lane: threshold_cover")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(10)
     if threshold_cover["status"] == 0 - 1
       << "s UNSATISFIABLE"
       if tc_work[9] == 1

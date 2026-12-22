@@ -38,6 +38,9 @@
       return wvalue_from_bits((tag | (n & mask)) ## i64)
     ccall("w_int", n)
 
+  -> length
+    self.size()
+
   # Match BigArray#size's signed-i48 fast path against the cap header. Raw
   # synthetic headers outside that interval retain w_int's canonical BigInt
   # representation instead of truncating to the 48-bit immediate payload.

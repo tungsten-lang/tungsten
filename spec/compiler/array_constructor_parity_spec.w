@@ -13,6 +13,9 @@
   -> .size_of(values)
     values.size()
 
+  -> .length_of(values)
+    values.length()
+
 # A parenthesized array literal is an ordinary positional argument. The
 # interpreter once peeled it off as a trailing block payload, turning
 # `A.f([1, 2])` into a block-bearing zero-argument call.
@@ -20,6 +23,11 @@ check("array.literal.class_method_arg", ArrayArgumentProbe.size_of([1, 2]) == 2)
 
 empty = Array.new()
 check("array.new.empty", empty.size == 0)
+check("array.length.empty", empty.length == 0)
+check("array.length.argument", ArrayArgumentProbe.length_of([3, 4]) == 2)
+empty.push(7)
+check("array.length.changed", empty.length() == 1 && ArrayArgumentProbe.length_of(empty) == 1)
+check("array.length.typed", ArrayArgumentProbe.length_of(i64[4]) == 4)
 
 defaults = Array.new(3)
 check("array.new.default_nil", defaults.size == 3 && defaults[0] == nil && defaults[2] == nil)
@@ -62,6 +70,7 @@ check("smallarray.identity", type(bytes) == "SmallArray")
 
 small_empty = SmallArray.new(:w64, 0)
 check("smallarray.empty", small_empty.size == 0)
+check("smallarray.length", small_empty.length == 0 && ArrayArgumentProbe.length_of(signed) == 3)
 
 small_bad_size = false
 begin

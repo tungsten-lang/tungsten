@@ -31,7 +31,7 @@
 # -- Query --
 #
 #   arr.size          Number of elements
-#   arr.size        Alias for size
+#   arr.length        Alias for size
 #   arr.empty?        True if size == 0
 #   arr.include?(val) True if val is in the array
 #
@@ -64,6 +64,9 @@
     n = $size ## i64
     tag = -1_688_849_860_263_936 ## i64  # 0xFFFA000000000000
     wvalue_from_bits((tag | n) ## i64)
+
+  -> length
+    self.size()
 
   -> cap
     n = $cap ## i64

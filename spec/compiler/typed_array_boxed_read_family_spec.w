@@ -81,7 +81,12 @@ frozen_sentinel = ccall("w_freeze", freeze_sentinel)
 check("typed_array.u64_freeze_identity", (frozen_sentinel == freeze_sentinel).to_s(), "true")
 check("typed_array.u64_freeze_preserves_slot", freeze_sentinel[0].to_s(), "20")
 
+-> boxed_array_length(xs)
+  xs.length()
+
 big = BigArray.new(:u64, 1)
+check("big_array.length", big.length().to_s(), "1")
+check("big_array.length.argument", boxed_array_length(big).to_s(), "1")
 big[0] = max
 check("big_array.u64_checked", big[0].to_s(), "18446744073709551615")
 check("big_array.u64_checked_runtime", ccall("w_big_array_get", big, 0).to_s(), "18446744073709551615")

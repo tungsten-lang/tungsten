@@ -1272,6 +1272,8 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
     ap = __wv_arr_ptr(recv)
     am2 = WArrayMetaView.at(ap)
     eb = am2$ebits ## i64
+    if argc == 0 && __sym_eq_ascii(sym, 0x6874676E656C, 0, 6) # :length
+      return __wv_box_int(am2$size ## i64)
     if (sym == __wv_sso_sym2(91, 93) || sym == __wv_sso_sym3(103, 101, 116)) && argc >= 1
       return w_array_get(recv, ptr_load_u64(slots) ## i64)
     if (sym == __wv_sso_sym3(91, 93, 61) || sym == __wv_sso_sym3(115, 101, 116)) && argc >= 2

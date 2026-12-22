@@ -62,6 +62,9 @@
     tag = -1_688_849_860_263_936 ## i64  # 0xFFFA000000000000
     wvalue_from_bits((tag | n) ## i64)
 
+  -> length
+    self.size()
+
   # SmallArray is frozen: capacity is exactly its header size.
   -> cap
     n = $size ## i64

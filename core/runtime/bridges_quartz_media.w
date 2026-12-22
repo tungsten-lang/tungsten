@@ -713,8 +713,46 @@ fn __qm_metal() () i64
     return h == -1 ? 0 : h
   __qm_fw_load_slow(st, 104, wvalue_bits("/System/Library/Frameworks/Metal.framework/Metal"))
 
+# The address of a framework's function. dlsym searches the framework's export table each time,
+# longer than many of the calls made with its answer (a line_to, a save), so each answer is kept:
+# a table of 2048 records [fw, address, name], filled from any thread and never emptied, since
+# frameworks stay loaded.
 fn __qm_sym(fw, name_wv) (i64, i64) i64
-  fw != 0 ? dlsym(fw, __qm_cstr(name_wv)) : 0
+  if fw == 0
+    return 0
+  name = __qm_cstr(name_wv)
+  slot = __qm_state() + 16376
+  tab = __qm_atomic_load_i64(slot)
+  if tab == 0
+    tab = raw_calloc(2048, 8)
+    if __qm_atomic_cas_i64(slot, 0, tab) == 0
+      raw_free(tab)
+      tab = __qm_atomic_load_i64(slot)
+  h = 0 ## i64
+  n = 0 ## i64
+  c = raw_load_u8(name, 0) ## i64
+  while c != 0
+    h = (h * 31 + c) & 0x0FFF_FFFF
+    n += 1
+    c = raw_load_u8(name, n) ## i64
+  i = 0
+  while i < 8
+    p = tab + (((h + i) & 2047) << 3)
+    rec = __qm_atomic_load_i64(p)
+    if rec == 0
+      fp = dlsym(fw, name) ## i64
+      if fp != 0
+        rec = raw_calloc(1, 17 + n)
+        raw_store_u64(rec, 0, fw)
+        raw_store_u64(rec, 8, fp)
+        memcpy(rec + 16, name, n)
+        if __qm_atomic_cas_i64(p, 0, rec) == 0
+          raw_free(rec)
+      return fp
+    if (raw_load_u64(rec, 0) ## i64) == fw && strcmp(rec + 16, name) == 0
+      return raw_load_u64(rec, 8) ## i64
+    i += 1
+  dlsym(fw, name)
 
 # Fixed slots for the hot text path, above the media state (ends at 14000).
 # The framework handles stay loaded. Cache only successful resolutions,

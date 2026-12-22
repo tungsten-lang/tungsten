@@ -1955,6 +1955,9 @@ fn w_method_call_cached(recv, name, args_ptr, argc, cache) (i64, i64, i64, i64, 
 fn __mcall_0_poly(recv, name, cache) (i64, i64, i64) i64
   Tungsten.export!("__mcall_0_poly", "i64(i64,i64,ptr)")
   Tungsten.noinline!
+  # closure.call(...) is the call itself, as in w_method_dispatch
+  if name == __wv_sso_sym4(99, 97, 108, 108) && __wv_is_closure?(recv)
+    return w_closure_call_0(recv)
   if __wv_is_rope?(recv)
     recv = w_rope_flatten(recv)
   key = __dispatch_key_inline(recv)
@@ -1990,6 +1993,8 @@ fn w_method_call_cached_0(recv, name, cache) (i64, i64, i64) i64
 fn __mcall_1_poly(recv, name, arg0, cache) (i64, i64, i64, i64) i64
   Tungsten.export!("__mcall_1_poly", "i64(i64,i64,i64,ptr)")
   Tungsten.noinline!
+  if name == __wv_sso_sym4(99, 97, 108, 108) && __wv_is_closure?(recv)
+    return w_closure_call_1(recv, arg0)
   __addr_a0 = stack_alloc(8)
   if __wv_is_rope?(recv)
     recv = w_rope_flatten(recv)
@@ -2041,6 +2046,8 @@ fn w_method_call_cached_1_any(recv, name, arg0, cache) (i64, i64, i64, i64) i64
 fn __mcall_2_poly(recv, name, arg0, arg1, cache) (i64, i64, i64, i64, i64) i64
   Tungsten.export!("__mcall_2_poly", "i64(i64,i64,i64,i64,ptr)")
   Tungsten.noinline!
+  if name == __wv_sso_sym4(99, 97, 108, 108) && __wv_is_closure?(recv)
+    return w_closure_call_2(recv, arg0, arg1)
   buf = stack_alloc(16)
   ptr_store_u64(buf, arg0 ## u64)
   ptr_store_u64(buf, 8, arg1 ## u64)
@@ -2075,6 +2082,8 @@ fn w_method_call_cached_2_any(recv, name, arg0, arg1, cache) (i64, i64, i64, i64
 fn __mcall_3_poly(recv, name, arg0, arg1, arg2, cache) (i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("__mcall_3_poly", "i64(i64,i64,i64,i64,i64,ptr)")
   Tungsten.noinline!
+  if name == __wv_sso_sym4(99, 97, 108, 108) && __wv_is_closure?(recv)
+    return w_closure_call_3(recv, arg0, arg1, arg2)
   buf = stack_alloc(24)
   ptr_store_u64(buf, arg0 ## u64)
   ptr_store_u64(buf, 8, arg1 ## u64)

@@ -233,5 +233,50 @@ gc_check("threads.detached_blocking_roots", ff_msg == "detached-job-" + ("d" * 9
 
 gc_check("typed_release.no_overflow", gc_typed_release_damage(500) == 0)
 
+# 9. A minor collection finds every young object that old containers point to, when there are
+#    enough old containers for the mark threads to share out.
+-> gc_cell(v)
+  ->() v
+
+-> gc_shared_scan_damage(count, rounds)
+  nodes = []
+  arrays = []
+  cells = []
+  i = 0
+  while i < count
+    nodes.push(GcSpecNode.new("old", nil, nil))
+    arrays.push([nil, nil])
+    cells.push(gc_cell(i))
+    i += 1
+  GC.major
+  GC.wait_sweep
+  bad = 0
+  r = 0
+  while r < rounds
+    i = 0
+    while i < count
+      tag = "young-" + r.to_s + "-" + i.to_s + "-" + ("y" * 40)
+      nodes[i].meta = [tag]
+      nodes[i].children = GcSpecNode.new(tag, [i], nil)
+      arrays[i][1] = {"t" => tag}
+      i += 1
+    GC.minor
+    # garbage, for freed blocks to be handed out again
+    i = 0
+    while i < count
+      junk = ["junk-" + i.to_s + ("j" * 40), [i], {"j" => i}]
+      i += 1
+    GC.minor
+    i = 0
+    while i < count
+      want = "young-" + r.to_s + "-" + i.to_s + "-" + ("y" * 40)
+      bad += 1 if nodes[i].meta[0] != want || nodes[i].children.label != want || nodes[i].children.children[0] != i
+      bad += 1 if arrays[i][1]["t"] != want || cells[i].call != i
+      i += 1
+    r += 1
+  bad
+
+gc_check("minor.shared_scan", gc_shared_scan_damage(60_000, 3) == 0)
+
 GC.disable
 gc_check("final.disabled", !GC.enabled?)

@@ -768,6 +768,61 @@ fn __str_bytes_eq?(a, b) (i64, i64) bool
     return true
   memcmp(pa, pb, la) == 0
 
+# Do two different values, both strings and neither a rope, hold the same bytes? It calls nothing,
+# so it needs no frame: hash lookups with a copied key ask this for every hit.
+fn __str_flat_eq?(a, b) (i64, i64) bool
+  Tungsten.noinline!
+  if ((a ^ b) & 1) != 0
+    return false
+  ma = ((a ## u64) >> 1) & 7
+  mb = ((b ## u64) >> 1) & 7
+  if ma <= 5 || mb <= 5
+    if ma <= 5 && mb <= 5
+      return false
+    return __str_bytes_eq?(a, b)
+  pa = 0
+  pb = 0
+  la = 0
+  lb = 0
+  if ma == 6
+    pa = (WStringSlabView.at(__rt_string_slab_addr())$base ## i64) + (((((a ## u64) >> 4) & 0xFFFFFF) ## i64) << 5)
+    la = (((a ## u64) >> 28) & 63) ## i64
+    if la == 0
+      la = raw_load_u8(pa, 1) ## i64
+    pa += 2
+  else
+    pa = a & 0x0000_FFFF_FFFF_FFF0
+    la = (WStringMetaView.at(pa)$len_flags & 0x7FFF_FFFF) ## i64
+    pa += 16
+  if mb == 6
+    pb = (WStringSlabView.at(__rt_string_slab_addr())$base ## i64) + (((((b ## u64) >> 4) & 0xFFFFFF) ## i64) << 5)
+    lb = (((b ## u64) >> 28) & 63) ## i64
+    if lb == 0
+      lb = raw_load_u8(pb, 1) ## i64
+    pb += 2
+  else
+    pb = b & 0x0000_FFFF_FFFF_FFF0
+    lb = (WStringMetaView.at(pb)$len_flags & 0x7FFF_FFFF) ## i64
+    pb += 16
+  if la != lb
+    return false
+  if la >= 64
+    return memcmp(pa, pb, la) == 0
+  i = 0
+  while i + 8 <= la
+    if raw_load_u64(pa, i) != raw_load_u64(pb, i)
+      return false
+    i += 8
+  if i == la
+    return true
+  if la >= 8
+    return raw_load_u64(pa, la - 8) == raw_load_u64(pb, la - 8)
+  while i < la
+    if raw_load_u8(pa, i) != raw_load_u8(pb, i)
+      return false
+    i += 1
+  true
+
 fn w_rt_hash_key_eq(a, b) (i64, i64) i64
   Tungsten.export!("w_rt_hash_key_eq", "i32(i64,i64)")
   Tungsten.inline!
@@ -783,11 +838,27 @@ fn w_rt_hash_key_eq(a, b) (i64, i64) i64
     mb = ((b ## u64) >> 1) & 7
     if ma <= 5 && mb <= 5
       return 0
-    return __str_bytes_eq?(a, b) ? 1 : 0
+    return __str_flat_eq?(a, b) ? 1 : 0
   w_eq(a, b) == 2 ? 1 : 0
+
+fn __eq_instance(a, b) (i64, i64) i64
+  Tungsten.inline!
+  cid = ptr_load_u16(a & -16) ## i64
+  ct = ccall_nobox("__rt_class_table_addr")
+  kp = ptr_load_u64(ct, cid << 3) ## i64
+  if kp != 0 && raw_load_u8(kp, 18) != 0
+    return w_method_call_1(a, __wv_sso_sym2(61, 61), b) # :==
+  1
 
 fn __eq_slow(a, b) (i64, i64) i64
   Tungsten.noinline!
+  if __wv_is_stringy?(a) && __wv_is_stringy?(b)
+    return __str_flat_eq?(a, b) ? 2 : 1
+  # An object equals only itself, unless its class defines ==.
+  if __wv_is_instance?(a)
+    return __eq_instance(a, b)
+  if __wv_is_instance?(b)
+    return 1
   if (__wv_is_stringy?(a) || __wv_is_rope?(a)) && (__wv_is_stringy?(b) || __wv_is_rope?(b))
     return __str_bytes_eq?(a, b) ? 2 : 1
   if __wv_is_double?(a)
@@ -844,12 +915,6 @@ fn __eq_slow(a, b) (i64, i64) i64
           return 1
       i += 1
     return 2
-  if __wv_is_instance?(a)
-    cid = ptr_load_u16(a & -16) ## i64
-    ct = ccall_nobox("__rt_class_table_addr")
-    kp = ptr_load_u64(ct, cid << 3) ## i64
-    if kp != 0 && raw_load_u8(kp, 18) != 0
-      return w_method_call_1(a, __wv_sso_sym2(61, 61), b) # :==
   1
 
 fn w_eq(a, b) (i64, i64) i64

@@ -118,12 +118,13 @@ word = (1 << 64) - 6
     check("word boundary [divisor] [quotient]", (divisor * quotient).divexact(divisor), quotient)
 
 # Exercise the fixed leading-word checks with odd, even and whole-word
-# factors. A quotient with one extra limb must take the general path.
+# factors. At the radix, the leading words are equal and the low
+# quotient words are all zero. The general path must retain the extra limb.
 [2, 3, 4, 8].each ->(limbs)
   radix = 1 << (64 * limbs)
   [0, 1, 31, 63, 64].each ->(shift)
     divisor = (radix >> 1) + (3 << shift)
-    [(radix >> 1) + 5, radix - 5, radix + 5].each ->(quotient)
+    [(radix >> 1) + 5, radix - 5, radix, radix + 5].each ->(quotient)
       check("exact width [limbs] [shift] [quotient]", (divisor * quotient).divexact(divisor), quotient)
 
 # A dense low quotient word produces both a carry from the low

@@ -9641,6 +9641,9 @@ on !arm64
     # leading numerator word proves that the quotient fits in n limbs.
     # Check two limbs before three so the shorter solve skips one
     # comparison without moving the one- and four-limb fast paths.
+    # The four- and eight-limb kernels normalize by at most 63 bits.
+    # Check the low word first to skip the leading-word comparison
+    # for whole-word shifts and start normalization sooner otherwise.
     if an == 2 * bn
       if bn == 1
         d = raw_load_u64(bb, 16)
@@ -9652,9 +9655,9 @@ on !arm64
           q0 = r * w_rt_bn_modinv_odd(__rt_lshr64(d, tz))
           return w_rt_bigint_from_u64(q0)
       elsif bn == 4
-        if __rt_ult64(raw_load_u64(aa, 72), raw_load_u64(bb, 40)) != 0
-          low = raw_load_u64(bb, 16)
-          if low != 0
+        low = raw_load_u64(bb, 16)
+        if low != 0
+          if __rt_ult64(raw_load_u64(aa, 72), raw_load_u64(bb, 40)) != 0
             tls = __bi_tls_slot(0)
             out4 = __bi_alloc_exact_from_tls(tls, 4)
             top4 = __bdiv_exact_quad(out4, aa, bb, tls, low)
@@ -9670,9 +9673,9 @@ on !arm64
           if low != 0
             return __bdiv_exact_solve3(aa, bb, low)
       elsif bn == 8
-        if __rt_ult64(raw_load_u64(aa, 136), raw_load_u64(bb, 72)) != 0
-          low = raw_load_u64(bb, 16)
-          if low != 0
+        low = raw_load_u64(bb, 16)
+        if low != 0
+          if __rt_ult64(raw_load_u64(aa, 136), raw_load_u64(bb, 72)) != 0
             return __bdiv_exact_solve8(aa ## i64, bb ## i64, low ## i64)
     if an > 0 && bn > 0
       if an < bn

@@ -266,34 +266,46 @@ for the first nonzero coefficient and its order together, including
 symbolic Cauchy products.
 
 [Coordinate discovery](lib/coordinates.w) offers DETOUR several
-decompositions F(G) in up to six variables, including shifts of G.
+decompositions F(G) in up to eight variables, including shifts of G.
+Given polynomial roots in the last argument of a function it also
+tries their monic product and checks any normalization separately.
 A shorter formula can win, or a side condition can force a different
 degree or origin. [Extension search](lib/extension_witness.w) can
 find polynomial relations through degree 32. [Primitive element
 search](lib/primitive_search.w) works over the standard monomials of
 a quotient of dimension up to 32. It can combine variables and products
-with independent coefficients and fit point constraints. For x³ = 2
+with independent coefficients and fit point constraints, even at points
+outside the variety of the defining equations. For x³ = 2
 and y⁴ = 3 it chooses H = xy³ and recovers x = H⁴/54 and y = H³/18.
 Rank tests and proof construction have finite work budgets.
 
-[Gröbner reduction](lib/polynomial_ideal.w) handles up to eight input
-equations, eliminating redundant pivots and isolated variables before
-Tungsten’s labelled basis computation. It returns multipliers
-of the input equations. Both discovery and the polynomial fallback in
-`auto` use these to produce checked identities. For x² = y and xy = 1,
+[Gröbner reduction](lib/polynomial_ideal.w) accepts up to twelve input
+equations. It chooses low-cost substitutions, partitions the remaining
+equations by shared variables and orders the variables in each block
+before Tungsten’s labelled basis computation. It maps the multipliers
+back to the original variables and equations. Both discovery and the
+polynomial fallback in `auto` use these to produce checked identities. For x² = y and xy = 1,
 the certificate for y³ = 1 is
 y³−1 = −y²(x²−y) + (xy+1)(xy−1).
 
 The [discovery benchmark](benchmarks/discovery/README.md) compares bare
-`auto` and `prove` on 140 statement-only problems. It checks 414 explicit
-witnesses including 363 functions, at least 15 intermediate lemmas,
-and 45 controls that should stay open. A separate uncached audit checks
-the scripts, 21 algebraic relations, 16 coordinate choices and three
+`auto` and `prove` on 166 statement-only problems. It checks 515 explicit
+witnesses including 460 functions, at least 15 intermediate lemmas,
+and 54 controls that should stay open. A separate uncached audit checks
+the scripts, 26 algebraic relations, 20 coordinate choices and three
 versions of each sphere packing numerator. Run it with the release
 binary above.
 
 ```sh
 ruby bits/tungsten-satori/benchmarks/discovery/run.rb /tmp/satori
+```
+
+The [history benchmark](benchmarks/history/README.md) runs 100 selected
+statements in separate processes. It reports default-prelude proofs
+and proofs needing the additional recurrence library separately.
+
+```sh
+ruby bits/tungsten-satori/benchmarks/history/run.rb /tmp/satori
 ```
 
 ### Measuring proof reconstruction

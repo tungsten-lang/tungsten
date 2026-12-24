@@ -1,0 +1,43 @@
++ problem.negative_pitch :
+    ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ a b : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p (x+k*y) - x = a x y * (x^2-2) + b x y * (y^2-3)) ∧ k = -1
+
++ problem.fractional_pitch :
+    ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ a b : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p (x+k*y) - y = a x y * (x^2-2) + b x y * (y^2-3)) ∧ 1/2 = k
+
++ problem.far_pitch :
+    ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ a b : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p (x+k*y) - x = a x y * (x^2-2) + b x y * (y^2-2)) ∧ k = 37
+
++ problem.zero_pitch :
+    ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ a b : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p (x+k*y) - x = a x y * (x^2-2) + b x y * (y^2-5)) ∧ k = 0
+
++ problem.off_variety :
+    ∃ h : ℚ → ℚ → ℚ, ∃ p q : ℚ → ℚ,
+    ∃ a b c d : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ,
+        (p (h x y) - x = a x y * (x^2-2) + b x y * (y^2-3)) ∧
+        (q (h x y) - y = c x y * (x^2-2) + d x y * (y^2-3))) ∧ h 0 0 = 0 ∧ h 1 0 = 0 ∧ h 0 1 = 0
+
++ problem.off_curve :
+    ∃ h : ℚ → ℚ → ℚ, ∃ p q : ℚ → ℚ,
+    ∃ a b c d : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ,
+        (p (h x y) - x = a x y * (x^2-y) + b x y * (y^2-3)) ∧
+        (q (h x y) - y = c x y * (x^2-y) + d x y * (y^2-3))) ∧ h 0 0 = 1 ∧ h 1 0 = 1 ∧ h 0 1 = 1 ∧ h 1 1 = 1
+
++ problem.mixed_points :
+    ∃ h : ℚ → ℚ → ℚ, ∃ p q : ℚ → ℚ,
+    ∃ a b c d : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ,
+        (p (h x y) - x = a x y * (x^2-x) + b x y * (y^2-y)) ∧
+        (q (h x y) - y = c x y * (x^2-x) + d x y * (y^2-y))) ∧ h 0 0 = 0 ∧ h 1 0 = 1 ∧ h 2 0 = 7 ∧ h 0 1 = 2
+
++ problem.repeated_point :
+    ∃ h : ℚ → ℚ → ℚ, ∃ p q : ℚ → ℚ,
+    ∃ a b c d : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ,
+        (p (h x y) - x = a x y * (x^2-y) + b x y * (x*y-1)) ∧
+        (q (h x y) - y = c x y * (x^2-y) + d x y * (x*y-1))) ∧ h 0 0 = 0 ∧ h 0 0 = 0 ∧ h 1 0 = 0 ∧ h 0 1 = 0 ∧ h 2 0 = 2

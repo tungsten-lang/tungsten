@@ -1,0 +1,35 @@
++ hist.gauss_triangular (s : ℕ → ℕ) (z : s 0=0) (r : ∀ i : ℕ, s (i+1)=s i+(i+1)) (n : ℕ) : 2*s n=n*(n+1)
+
++ hist.gauss_composition (a b c x y z w : ℤ) : (a*x^2+b*x*y+c*y^2)*(a*z^2+b*z*w+c*w^2)=(a*x*z+b*x*w+c*y*w)*(a*x*z+b*y*z+c*y*w)+a*c*(x*w-y*z)^2
+
++ hist.cauchy_two (a b x y : ℝ) : (a*x+b*y)^2 ≤ (a^2+b^2)*(x^2+y^2)
+
++ hist.schwarz_three (a b c x y z : ℝ) : (a*x+b*y+c*z)^2 ≤ (a^2+b^2+c^2)*(x^2+y^2+z^2)
+
++ hist.young_conjugate (x y : ℝ) : 2*x*y ≤ x^2+y^2
+
++ hist.symmetric_mean_bound (a b c : ℝ) : (a*b+b*c+c*a)^2 ≥ 3*a*b*c*(a+b+c)
+
++ hist.vandermonde_three (a b c : ℚ) : b*c^2-c*b^2-a*c^2+c*a^2+a*b^2-b*a^2=(b-a)*(c-a)*(c-b)
+
++ hist.det_multiplicative (a b c d x y z w : ℚ) : (a*x+b*z)*(c*y+d*w)-(a*y+b*w)*(c*x+d*z)=(a*d-b*c)*(x*w-y*z)
+
++ hist.cayley_hamilton_two (a b c d : ℚ) : (a^2+b*c)-(a+d)*a+(a*d-b*c)=0 ∧ a*b+b*d-(a+d)*b=0 ∧ c*a+d*c-(a+d)*c=0 ∧ c*b+d^2-(a+d)*d+(a*d-b*c)=0
+
++ hist.trace_determinant (a b c d : ℚ) : a^2+2*b*c+d^2=(a+d)^2-2*(a*d-b*c)
+
++ hist.plucker_line (a b c d w x y z : ℚ) : (a*x-b*w)*(c*z-d*y)-(a*y-c*w)*(b*z-d*x)+(a*z-d*w)*(b*y-c*x)=0
+
++ hist.pfaffian_four (a b c d e f : ℚ) : (a*f-b*e+c*d)^2=a^2*f^2+b^2*e^2+c^2*d^2-2*a*b*e*f+2*a*c*d*f-2*b*c*d*e
+
++ hist.chebyshev_double (x : ℝ) : 2*(2*x^2-1)^2-1=8*x^4-8*x^2+1
+
++ hist.simpson_cubic (a b c d : ℚ) : (d+4*(a/8+b/4+c/2+d)+(a+b+c+d))/6=a/4+b/3+c/2+d
+
++ hist.boole_absorption (P Q : Prop) : (P ∨ (P ∧ Q)) ↔ P
+
++ hist.de_morgan (P Q : Prop) : (¬ (P ∨ Q)) ↔ (¬ P ∧ ¬ Q)
+
++ hist.cantor_diagonal (f : ℕ → ℕ → Prop) : ¬ (∀ p : ℕ → Prop, ∃ n : ℕ, f n = p)
+
++ hist.dedekind_infinite : ∃ f : ℕ → ℕ, (∀ m n : ℕ, f m=f n → m=n) ∧ (∀ m : ℕ, f m ≠ 0)

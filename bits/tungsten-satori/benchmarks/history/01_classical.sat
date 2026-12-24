@@ -1,0 +1,35 @@
++ hist.pythagorean_coordinates (a b c d : ℝ) (orth : a*c+b*d=0) : (a-c)^2+(b-d)^2 = a^2+b^2+c^2+d^2
+
++ hist.pythagorean_triples (m n : ℤ) : (m^2-n^2)^2+(2*m*n)^2=(m^2+n^2)^2
+
++ hist.irrational_sqrt_two (a b : ℕ) (h : a^2 = 2*b^2) : b=0
+
++ hist.euclid_gnomon (a b : ℝ) : (a+b)*(a-b)+b^2=a^2
+
++ hist.euclid_rectangle (a b : ℝ) : a*b+((a-b)/2)^2=((a+b)/2)^2
+
++ hist.thales_diameter (x y r : ℝ) (circle : x^2+y^2=r^2) : (x-r)*(x+r)+y*y=0
+
++ hist.intersecting_chords (a b c d h k r : ℝ) (p : (a-h)^2+k^2=r^2) (q : (b+h)^2+k^2=r^2) (s : (c-k)^2+h^2=r^2) (t : (d+k)^2+h^2=r^2) (u : 0<a+b) (v : 0<c+d) : a*b=c*d
+
++ hist.power_of_point (x y r t : ℝ) (h : (x+t)^2+y^2=r^2) : t*(t+2*x) = r^2-x^2-y^2
+
++ hist.apollonius_median (x y a : ℝ) : ((x-a)^2+y^2)+((x+a)^2+y^2) = 2*(x^2+y^2+a^2)
+
++ hist.parabola_triangle (a b m : ℝ) (mid : 2*m=a+b) : 4*((m-a)*(b^2-a^2)-(b-a)*(m^2-a^2)) = (b-a)^3
+
++ hist.heron_algebra (a b c : ℝ) : (a+b+c)*(-a+b+c)*(a-b+c)*(a+b-c)=4*a^2*b^2-(a^2+b^2-c^2)^2
+
++ hist.ptolemy_circle_parameters (a b c d : ℝ) : (c-a)*(d-b)=(b-a)*(d-c)+(d-a)*(c-b)
+
++ hist.golden_ratio (x : ℝ) (h : x^2=x+1) : x^5=5*x+3
+
++ hist.diophantus_two_squares (a b c d : ℤ) : (a^2+b^2)*(c^2+d^2)=(a*c-b*d)^2+(a*d+b*c)^2
+
++ hist.am_gm_two (a b : ℝ) : 4*a*b ≤ (a+b)^2
+
++ hist.euclid_division (a d : ℕ) (hd : 0 < d) : a = d*(a/d)+a%d
+
++ hist.odd_number_sum (s : ℕ → ℕ) (z : s 0 = 0) (rec : ∀ n : ℕ, s (n+1)=s n+(2*n+1)) (k : ℕ) : s k=k^2
+
++ hist.euclid_prime_argument (n d q r : ℕ) (h : n = d*q) (k : n+1=d*r) : d=1

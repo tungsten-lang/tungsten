@@ -19,12 +19,12 @@ def run(*args)
 end
 
 fixtures = %w[numerators weights refinement recursive coordinates extensions representations ideals primitive
-              systems quotients generators weighted series eisenstein modular fourier inversion invention synthesis dag rational norms orders]
+              systems quotients generators ordering representatives roots weighted series eisenstein modular fourier inversion invention synthesis dag rational norms orders]
 src = fixtures.map { |file| File.read(File.join(__dir__, "#{file}.sat")) }.join("\n")
 names = src.scan(/^\+ (problem\.\w+)/).flatten
 controls = File.join(__dir__, "controls.sat")
 invalid = File.read(controls).scan(/^\+ (reject\.\w+)/).flatten
-abort "unexpected problem set" unless names.size == 140 && names.uniq == names && invalid.size == 45 && invalid.uniq == invalid
+abort "unexpected problem set" unless names.size == 166 && names.uniq == names && invalid.size == 54 && invalid.uniq == invalid
 Dir.mktmpdir("satori-discovery") do |dir|
   path = File.join(dir, "problems.sat")
   # These fixtures use one paragraph per bare declaration.
@@ -49,6 +49,12 @@ Dir.mktmpdir("satori-discovery") do |dir|
   rationals.each do |name|
     abort "missing fraction for #{name}" unless scripts.fetch(name).match?(%r{^  use fun .+\)/\(})
   end
+  %w[power_relation symbolic_pair].each do |name|
+    abort "expected symbolic power distribution for #{name}" unless scripts.fetch(name).include?("simp only [mul_pow.")
+  end
+  %w[balance_error strict_balance].each do |name|
+    abort "missing denominator proof for #{name}" unless scripts.fetch(name).match?(/^  field_simp$/)
+  end
   { "extension" => 2, "rational_center" => 53, "binary_norm" => 29 }.each do |name, d|
     abort "wrong extension for #{name}" unless scripts.fetch(name).match?(/^  use #{d}, fun .+, fun /)
   end
@@ -59,11 +65,12 @@ Dir.mktmpdir("satori-discovery") do |dir|
   { "reflection_center" => "5", "cubic_center" => "-3/2", "translated_norm" => "5",
     "choose_separator" => "2", "separate_signs" => "2", "separate_three" => "3",
     "seventh_separator" => "7", "nonlinear_separator" => "2", "excluded_separator" => "3",
-    "grid_nine" => "3" }.each do |name, scalar|
+    "grid_nine" => "3", "negative_pitch" => "-1", "fractional_pitch" => "1/2",
+    "zero_pitch" => "0", "far_pitch" => "37" }.each do |name, scalar|
     abort "unexpected coordinate for #{name}" unless scripts.fetch(name).include?("  use #{scalar}, fun ")
   end
   cuts = proof.scan(/^ +have /).size
-  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 414 && functions == 363
+  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 515 && functions == 460
   abort "missing recursive proofs" unless cuts >= 15 && proof.match?(/^      have /)
   puts "Discovery solved #{names.size}/#{names.size} in #{elapsed.round(3)} s"
   puts "Found #{witnesses} witnesses including #{functions} functions, and #{cuts} intermediate lemmas"
@@ -117,6 +124,11 @@ Dir.mktmpdir("satori-discovery") do |dir|
   b = "(2-4*t^3)"
   c = "(6*t^2)"
   relations = {
+    "degree_five_pivot" => "t^6-1",
+    "reverse_pivot" => "t^6-1",
+    "pivot_with_scale" => "t^8-10",
+    "reordered_scale" => "t^8-10",
+    "coupled_blocks" => "t^3-1",
     "four_roots" => "(t-1)*(t-2)*(t-3)*(t-4)",
     "coupled_five" => "t^3-1",
     "six_pivots" => "t^2-7",
@@ -149,6 +161,10 @@ Dir.mktmpdir("satori-discovery") do |dir|
   # Check the winning coordinates independently. Several decompositions
   # satisfy the unconstrained equation, only one uses the linear axis.
   coordinates = {
+    "frey_shape" => [0, "a b x", "x*(x-a)*(x+b)"],
+    "moving_roots" => [0, "a b x", "(x-a)^2-b^2", "ℝ"],
+    "symmetric_roots" => [0, "a b x", "(x^2-a^2)*(x^2-b^2)"],
+    "three_roots_free" => [0, "a b c x", "(x-a)*(x-b)*(x-c)"],
     "last_axis" => [0, "x y", "y"],
     "primitive_product" => [0, "x y", "x*y^3"],
     "nonlinear_axis" => [0, "x y", "y*(1+x)"],
@@ -166,10 +182,10 @@ Dir.mktmpdir("satori-discovery") do |dir|
     "coupled_generator" => [0, "x y", "x"],
     "tower_generator" => [0, "x y z", "x"]
   }
-  coordinates.each do |name, (index, args, expected)|
+  coordinates.each do |name, (index, args, expected, field)|
     fn = solutions.fetch(name).split(", ").fetch(index)
     comparisons << <<~SAT
-      + check.#{name} (#{args} : ℚ) : (#{fn}) #{args} = #{expected}
+      + check.#{name} (#{args} : #{field || 'ℚ'}) : (#{fn}) #{args} = #{expected}
         ring
     SAT
   end

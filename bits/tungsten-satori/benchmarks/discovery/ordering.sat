@@ -1,0 +1,54 @@
++ problem.degree_five_pivot :
+    ∃ p : ℚ → ℚ, ∃ a b : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p x = a x y * (x^5-y) + b x y * (x*y-1)) ∧ p 0 ≠ 0
+
++ problem.reverse_pivot :
+    ∃ p : ℚ → ℚ, ∃ a b : ℚ → ℚ → ℚ,
+      (∀ y x : ℚ, p x = a y x * (x*y-1) + b y x * (x^5-y)) ∧ p 0 ≠ 0
+
++ problem.pivot_with_scale :
+    ∃ p : ℚ → ℚ, ∃ a b c : ℚ → ℚ → ℚ → ℚ,
+      (∀ x y z : ℚ, p x = a x y z * (x^6-2*y) + b x y z * (x*y-z) +
+          c x y z * (x*z-5)) ∧ p 0 ≠ 0
+
++ problem.reordered_scale :
+    ∃ p : ℚ → ℚ, ∃ a b c : ℚ → ℚ → ℚ → ℚ,
+      (∀ z x y : ℚ, p x = a z x y * (x*z-5) + b z x y * (x^6-2*y) +
+          c z x y * (x*y-z)) ∧ p 0 ≠ 0
+
++ problem.two_blocks :
+    ∃ a b c d : ℚ → ℚ → ℚ → ℚ → ℚ,
+      ∀ x y z w : ℚ, y^3 + w^3 - 2 = a x y z w * (x^2*y-1) + b x y z w * (x*y^2-1) +
+          c x y z w * (z^2*w-1) + d x y z w * (z*w^2-1)
+
++ problem.three_blocks :
+    ∃ a b c d e f : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ,
+      ∀ x y z w v u : ℚ, y^3 + w^3 + u^3 - 3 = a x y z w v u * (x^2*y-1) + b x y z w v u * (x*y^2-1) +
+          c x y z w v u * (z^2*w-1) + d x y z w v u * (z*w^2-1) +
+          e x y z w v u * (v^2*u-1) + f x y z w v u * (v*u^2-1)
+
++ problem.four_blocks :
+    ∃ a b c d e f g i : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ,
+      ∀ x y z w v u r s : ℚ, y^3 + w^3 + u^3 + s^3 - 4 = a x y z w v u r s * (x^2*y-1) + b x y z w v u r s * (x*y^2-1) +
+          c x y z w v u r s * (z^2*w-1) + d x y z w v u r s * (z*w^2-1) +
+          e x y z w v u r s * (v^2*u-1) + f x y z w v u r s * (v*u^2-1) +
+          g x y z w v u r s * (r^2*s-1) + i x y z w v u r s * (r*s^2-1)
+
++ problem.weighted_blocks :
+    ∃ a b c d : ℚ → ℚ → ℚ → ℚ → ℚ,
+      ∀ x y z w : ℚ, 2*y^6 + 5*w^6 - 370 = a x y z w * (x^3-2) + b x y z w * (x*y^2-3) +
+          c x y z w * (z^3-5) + d x y z w * (z*w^2-7)
+
++ problem.many_labels :
+    ∃ a b c d e f g i j l m n : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ,
+      ∀ x y z w v u r s : ℚ, s^2 - 3 = a x y z w v u r s * (x-y) + b x y z w v u r s * (y-z) +
+          c x y z w v u r s * (z-w) + d x y z w v u r s * (w-v) +
+          e x y z w v u r s * (v-u) + f x y z w v u r s * (u-r) +
+          g x y z w v u r s * (r-s) + i x y z w v u r s * (x-z) +
+          j x y z w v u r s * (y-w) + l x y z w v u r s * (w-u) +
+          m x y z w v u r s * (v-r) + n x y z w v u r s * (x^2-3)
+
++ problem.coupled_blocks :
+    ∃ p : ℚ → ℚ, ∃ a b c d : ℚ → ℚ → ℚ → ℚ → ℚ,
+      (∀ x y z w : ℚ, p y = a x y z w * (x-y-z) + b x y z w * (x^2*y-1) +
+          c x y z w * (x*y^2-1) + d x y z w * (w^2-z)) ∧ p 0 ≠ 0

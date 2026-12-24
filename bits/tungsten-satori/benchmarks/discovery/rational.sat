@@ -14,3 +14,7 @@ import arith
 
 + problem.repeated_pair :
     ∃ f : ℝ → ℝ, ∀ x : ℝ, (1 + x^2)^2 * f x = 1 - 3*x^2
+
++ problem.balance_error (m t : ℝ) (h : 0<m) : 2*t ≤ m + t^2/m
+
++ problem.strict_balance (m t : ℚ) (h : 0<m) : 2*t < m + (t^2+1)/m

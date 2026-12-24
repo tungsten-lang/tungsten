@@ -1,0 +1,16 @@
++ problem.frey_shape :
+    ∃ f : ℚ → ℚ → ℚ → ℚ, (∀ a b : ℚ,
+      f a b 0 = 0 ∧ f a b a = 0 ∧ f a b (-b) = 0) ∧ f 0 0 1 = 1
+
++ problem.moving_roots :
+    ∃ f : ℝ → ℝ → ℝ → ℝ, (∀ a b : ℝ,
+      f a b (a+b) = 0 ∧ 0 = f a b (a-b) ∧ f a b (b+a) = 0) ∧ f 0 0 2 = 4
+
++ problem.symmetric_roots :
+    ∃ f : ℚ → ℚ → ℚ → ℚ, (∀ a b : ℚ,
+      f a b a = 0 ∧ f a b (-a) = 0 ∧ f a b b = 0 ∧ f a b (-b) = 0) ∧
+      f 0 0 1 = 1
+
++ problem.three_roots_free :
+    ∃ f : ℚ → ℚ → ℚ → ℚ → ℚ, (∀ a b c : ℚ,
+      f a b c a = 0 ∧ f a b c b = 0 ∧ f a b c c = 0) ∧ f 0 0 0 1 = 1

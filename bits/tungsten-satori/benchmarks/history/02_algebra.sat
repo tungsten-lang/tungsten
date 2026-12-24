@@ -1,0 +1,35 @@
++ hist.brahmagupta_composition (a b c d n : ℤ) : (a^2-n*b^2)*(c^2-n*d^2)=(a*c+n*b*d)^2-n*(a*d+b*c)^2
+
++ hist.pell_doubling (x y d : ℤ) (h : x^2-d*y^2=1) : (2*x^2-1)^2-d*(2*x*y)^2=1
+
++ hist.bhaskara_square (a b : ℝ) : (a+b)^2-4*(a*b/2)=a^2+b^2
+
++ hist.completing_square (a b c x : ℚ) (h : a*x^2+b*x+c=0) : (2*a*x+b)^2=b^2-4*a*c
+
++ hist.negative_discriminant (a b c x : ℝ) (h : b^2 < 4*a*c) : a*x^2+b*x+c ≠ 0
+
++ hist.al_khwarizmi : ∃ x : ℕ, x^2+10*x=39
+
++ hist.fibonacci_cassini_step (a b : ℤ) : b*(a+2*b)-(a+b)^2= - (a*(a+b)-b^2)
+
++ hist.fibonacci_addition (a b c d : ℤ) : (a*c+b*d)^2-(a*d+b*c+b*d)*(a*d+b*c-a*c)=(a^2+a*b-b^2)*(c^2+c*d-d^2)
+
++ hist.vieta_quadratic (x a b : ℚ) : (x-a)*(x-b)=x^2-(a+b)*x+a*b
+
++ hist.vieta_cubic (x a b c : ℚ) : (x-a)*(x-b)*(x-c)=x^3-(a+b+c)*x^2+(a*b+a*c+b*c)*x-a*b*c
+
++ hist.del_ferro (u v p q : ℚ) (a : 3*u*v=p) (b : u^3-v^3=q) : (u-v)^3+p*(u-v)=q
+
++ hist.cardano_substitution (u v p : ℚ) (h : 3*u*v = -p) : (u+v)^3+p*(u+v)=u^3+v^3
+
++ hist.ferrari_resolvent (x p q r t : ℚ) (h : (2*t-p)*(t^2-r)=q^2/4) : (2*t-p)*((x^2+t)^2-(x^4+p*x^2+q*x+r))=((2*t-p)*x-q/2)^2
+
++ hist.conjugate_cube_sum (a b : ℤ) : (a+b)^3+(a-b)^3=2*a*(a^2+3*b^2)
+
++ hist.binomial_fourth (a b : ℤ) : (a+b)^4=a^4+4*a^3*b+6*a^2*b^2+4*a*b^3+b^4
+
++ hist.pascal_step (n k a b : ℕ) (ha : (n+1-k)*a=k*b) (hk : k≤n+1) : k*(a+b)=(n+1)*a
+
++ hist.cubic_discriminant (a b : ℚ) : 4*(a^2+a*b+b^2)^3-27*(a*b*(a+b))^2=(a-b)^2*(2*a+b)^2*(a+2*b)^2
+
++ hist.depressed_cubic (x a b c : ℚ) : (x-a/3)^3+a*(x-a/3)^2+b*(x-a/3)+c=x^3+(b-a^2/3)*x+(2*a^3/27-a*b/3+c)

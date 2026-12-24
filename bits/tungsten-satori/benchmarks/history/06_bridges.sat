@@ -1,0 +1,19 @@
++ hist.fermat_last (a b c n : ℕ) (ha : 0<a) (hb : 0<b) (hn : 3≤n) : a^n + b^n ≠ c^n
+
++ hist.frey_from_roots : ∃ f : ℚ → ℚ → ℚ → ℚ, (∀ a b : ℚ, f a b 0=0 ∧ f a b a=0 ∧ f a b (-b)=0) ∧ f 0 0 1=1
+
++ hist.frey_cubic_discriminant (a b : ℤ) : 16*((b-a)^2*(-a*b)^2-4*(-a*b)^3)=16*(a*b*(a+b))^2
+
++ hist.frey_c4 (a b : ℤ) : (4*(b-a))^2 - 24*(-2*a*b) = 16*(a^2+a*b+b^2)
+
++ hist.frey_c6 (a b : ℤ) : -(4*(b-a))^3+36*4*(b-a)*(-2*a*b) = 32*(a-b)*(2*a+b)*(a+2*b)
+
++ hist.frey_invariant_relation (a b : ℤ) : (16*(a^2+a*b+b^2))^3-(32*(a-b)*(2*a+b)*(a+2*b))^2 = 1728*16*(a*b*(a+b))^2
+
++ hist.frey_perfect_power (a b c : ℤ) (n : ℕ) (h : a^n+b^n=c^n) : 16*(a^n*b^n*(a^n+b^n))^2=16*((a*b*c)^n)^2
+
++ hist.theta_balance (m t : ℝ) (h : 0<m) : 2*t ≤ m + t^2/m
+
++ hist.theta_scale : ∃ d : ℕ, ∃ f : ℚ → ℚ, f 1=1 ∧ (∀ t : ℚ, f t=t^d) ∧ (∀ t : ℚ, t^d*f t=t^2)
+
++ hist.gram_determinant (a b c d : ℝ) : (a^2+b^2)*(c^2+d^2)-(a*c+b*d)^2 = (a*d-b*c)^2

@@ -2,11 +2,14 @@
 # A basis is only a search aid. Every emitted function comes with a
 # ring identity in the original equations, including repeated roots.
 + ExtensionWitness
+  ro :divisors, :primitive_status
+
   -> new(@order, @ty, @arity, divisors)
     @ctx = @order.ctx
     @ideal = PolynomialIdeal.new(@order, @arity, divisors)
     @fuel = [24576]
     @width = divisors.size
+    @divisors = divisors
 
   -> cofactors(p)
     result = @ideal.divide(p)
@@ -120,25 +123,28 @@
   # A supplied family need only recover the requested projection.
   # Bound positive scalar trials by the degree of the power determinant
   # when the quotient is small, retaining the shared work budget.
-  -> parameterized(family, target)
+  -> parameterized(family, target, scalar = nil)
     standard = @ideal.standard_monomials(QUOTIENT_MAX_DIMENSION)
     n = standard == nil ? nil : standard.size
     bound = n == nil ? 6 : (family.size - 1) * n * (n-1) / 2 + 1
+    if scalar != nil
+      bound = 1
     reduced = @ideal.divide(target, false)[0]
     choices = []
     k = 1
     while k <= bound && choices.size < 3
       generator = {}
-      power = 1
+      q = scalar == nil ? [k, 1] : scalar
+      power = Q_ONE
       family.each -> (p)
-        poly_add_scaled!(generator, p, [power, 1])
-        power *= k
+        poly_add_scaled!(generator, p, power)
+        power = q_mul(power, q)
       if @order.leading(generator) != 0
         begin
           rows = powers(generator, n == nil ? QUOTIENT_MAX_DIMENSION : n-1, reduced)
           choice = witness(generator, rows[1], target)
           if choice != nil
-            choices.push("use " + ([k.to_s, choice[0]] + choice[1]).join(", "))
+            choices.push("use " + ([show_lit(mk_lit(q, @ty)), choice[0]] + choice[1]).join(", "))
         rescue limit
           break
       k += 1
@@ -147,10 +153,13 @@
   -> primitive(targets, samples)
     standard = @ideal.standard_monomials(QUOTIENT_MAX_DIMENSION)
     if standard == nil
+      @primitive_status = :dimension_limit
       return []
     reduced = targets.map -> (t) @ideal.divide(t, false)[0]
     search = PrimitiveSearch.new(self, @ctx, standard)
-    search.solve(targets, reduced, samples)
+    choices = search.solve(targets, reduced, samples)
+    @primitive_status = search.status
+    choices
 
   -> represent(generator, basis, targets, reduced)
     functions = [discovery_function(generator, @ctx, @ty, @arity)]

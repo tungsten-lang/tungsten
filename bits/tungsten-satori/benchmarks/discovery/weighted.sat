@@ -9,3 +9,8 @@ import arith
 + problem.absolute_route (x y : ℚ) (hx : 0 ≤ x) (hy : x ≤ y) : |x| ≤ |y|
 
 + problem.fork_route (x : ℝ) (hx : 0 ≤ x) : (0 ≤ x^3 ∧ x^2 = x*x) ∧ (x^2 = x*x ∧ 0 ≤ x^3)
+
++ problem.power_relation (a b c : ℤ) (n : ℕ) (h : a^n+b^n=c^n) :
+    16*(a^n*b^n*(a^n+b^n))^2 = 16*((a*b*c)^n)^2
+
++ problem.symbolic_pair (x y : ℚ) (k : ℕ) : (x*y)^k+y^k*x^k = 2*x^k*y^k

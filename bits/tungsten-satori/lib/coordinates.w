@@ -1,5 +1,5 @@
 # Each proposal is elaborated again in the original goal.
-COORDINATE_NAMES = ["x", "y", "z", "w", "v", "u"]
+COORDINATE_NAMES = ["x", "y", "z", "w", "v", "u", "s", "t"]
 
 -> discovery_lambda(body, arity)
   "fun " + COORDINATE_NAMES[0...arity].join(" ") + " => " + body
@@ -37,6 +37,60 @@ COORDINATE_NAMES = ["x", "y", "z", "w", "v", "u"]
 + CoordinateWitness
   -> new()
     @fuel = 1024
+
+  # If the last argument has prescribed polynomial roots for every
+  # choice of the other arguments, try their monic product. Distinct
+  # equations can describe the same root. Normalization and any extra
+  # conditions remain obligations for the ordinary checker.
+  -> from_roots(ex)
+    opened = dest_lam_fresh(ex, [])
+    f = opened[0]
+    body = opened[1]
+    if binop_opcode(body) == OP_AND
+      body = body.a.b
+    axes = []
+    while axes.size < IDEAL_MAX_AXES - 1
+      binder = dest_unop_op(body, OP_ALL)
+      if binder == nil || binder.tag != :lam
+        break
+      opened = dest_lam_fresh(binder, [f] + axes)
+      axes.push(opened[0])
+      body = opened[1]
+    if axes.empty?() || binop_opcode(body) != OP_AND
+      return nil
+    @ty = axes[0].ty
+    if !["rat", "real"].include?(@ty.name) || !axes.all?(-> (x) ty_eq(x.ty, @ty)) ||
+        !ty_eq(f.ty, ty_funs(axes.map(-> (x) x.ty) + [@ty], @ty))
+      return nil
+    @arity = axes.size
+    @order = PolynomialReduction.new(@ty)
+    @ctx = @order.ctx
+    axes.each -> (x) @ctx.atom(x)
+    prefix = mk_apps(f, axes)
+    roots = []
+    pending = [body]
+    while !pending.empty?()
+      eq = pending.pop
+      if binop_opcode(eq) == OP_AND
+        pending.push(eq.b)
+        pending.push(eq.a.b)
+      elsif binop_opcode(eq) == OP_EQ
+        call = eq.a.b
+        other = eq.b
+        if call.tag != :app || !tm_eq(call.a, prefix)
+          call = eq.b
+          other = eq.a.b
+        if call.tag == :app && tm_eq(call.a, prefix) && other.tag == :lit && q_zero?(other.val)
+          root = polynomial(call.b)
+          if !roots.any?(-> (p) poly_eq?(root, p))
+            roots.push(root)
+    if roots.size < 2 || roots.size > 8
+      return nil
+    variable = {@ctx.intern_mono([@arity+1, 1]) => Q_ONE}
+    product = poly_const(Q_ONE)
+    roots.each -> (root)
+      product = multiply(product, poly_add(variable, poly_scale(root, Q_NEG_ONE)))
+    "use " + discovery_function(product, @ctx, @ty, @arity+1)
 
   -> synthesize(ex)
     unknowns = []
@@ -126,7 +180,18 @@ COORDINATE_NAMES = ["x", "y", "z", "w", "v", "u"]
       while family.size <= degree
         family.push({})
       family[degree][id] = q
-    extension.parameterized(family, desired)
+    scalar = nil
+    if guard != nil && binop_opcode(guard) == OP_EQ
+      term = nil
+      if tm_eq(guard.a.b, parameter)
+        term = guard.b
+      elsif tm_eq(guard.b, parameter)
+        term = guard.a.b
+      if term != nil && term.cl
+        value = polynomial(term)
+        if @order.leading(value) == 0
+          scalar = value[0] || Q_ZERO
+    extension.parameterized(family, desired, scalar)
 
   # A free generator h and one inverse polynomial per coordinate,
   # each with its own row of cofactors for the same ideal.

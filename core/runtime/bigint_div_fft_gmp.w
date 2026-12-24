@@ -9639,8 +9639,8 @@ on !arm64
     # Share the 2n-by-n check across fixed widths. These sizes make the
     # leading-word loads safe and give them constant offsets. A smaller
     # leading numerator word proves that the quotient fits in n limbs.
-    # Test the two four-word allocation paths together, ahead of the
-    # shorter two-limb solve.
+    # Check two limbs before three so the shorter solve skips one
+    # comparison without moving the one- and four-limb fast paths.
     if an == 2 * bn
       if bn == 1
         d = raw_load_u64(bb, 16)
@@ -9659,16 +9659,16 @@ on !arm64
             out4 = __bi_alloc_exact_from_tls(tls, 4)
             top4 = __bdiv_exact_quad(out4, aa, bb, tls, low)
             return __bdiv_exact_finish(out4, 4, top4)
-      elsif bn == 3
-        if __rt_ult64(raw_load_u64(aa, 56), raw_load_u64(bb, 32)) != 0
-          low = raw_load_u64(bb, 16)
-          if low != 0
-            return __bdiv_exact_solve3(aa, bb, low)
       elsif bn == 2
         if __rt_ult64(raw_load_u64(aa, 40), raw_load_u64(bb, 24)) != 0
           low = raw_load_u64(bb, 16)
           if low != 0
             return __bdiv_exact_solve2(aa, bb, low)
+      elsif bn == 3
+        if __rt_ult64(raw_load_u64(aa, 56), raw_load_u64(bb, 32)) != 0
+          low = raw_load_u64(bb, 16)
+          if low != 0
+            return __bdiv_exact_solve3(aa, bb, low)
       elsif bn == 8
         if __rt_ult64(raw_load_u64(aa, 136), raw_load_u64(bb, 72)) != 0
           low = raw_load_u64(bb, 16)

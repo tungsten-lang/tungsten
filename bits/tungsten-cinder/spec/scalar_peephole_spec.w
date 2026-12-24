@@ -100,4 +100,34 @@ check_call_branch("eq", false)
 check_call_branch("ne", false)
 check_call_branch("eq", true)
 
+# A scalar CSEL reads register 31 as zero. Exercise both operand
+# positions, with the condition in NZCV and with a separate i1.
+-> check_zero_select(fused, left)
+  ir = <<~LLVM
+    define i64 @choose(i64 %x, i64 %flag) {
+    entry:
+      CONDITION
+      %r = select i1 %test, i64 FIRST, i64 SECOND
+      ret i64 %r
+    }
+  LLVM
+  cond = fused ? "%test = icmp ne i64 %flag, 0" : "%test = trunc i64 %flag to i1"
+  ir = ir.gsub("CONDITION", cond).gsub("FIRST", left ? "0" : "%x").gsub("SECOND", left ? "%x" : "0")
+  code = compile_edges(ir)
+  i = 0
+  while i < code.len && (code.read_u32_le(i) & 0xFFE00C00) != 0x9A800000
+    i += 4
+  if i == code.len || ((code.read_u32_le(i) >> (left ? 5 : 16)) & 31) != R_XZR
+    raise "expected a zero register in CSEL"
+  if cinder_host_arch() == "arm64"
+    run = cinder_jit_emit_buf(code)
+    x = 0x1_0000_0005 ## i64
+    if run == 0 || cinder_raw_call2(run, x, 0) != (left ? x : 0) || cinder_raw_call2(run, x, 1) != (left ? 0 : x)
+      raise "wrong result with zero in CSEL"
+
+check_zero_select(true, true)
+check_zero_select(true, false)
+check_zero_select(false, true)
+check_zero_select(false, false)
+
 << "Cinder ARM64 scalar peephole checks passed"

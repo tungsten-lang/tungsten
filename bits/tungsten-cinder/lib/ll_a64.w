@@ -833,6 +833,12 @@ use ./par
     load_op64(scratch_r, kind, val, ty)
     scratch_r
 
+  # CSEL treats register 31 as zero on either input. Keep this
+  # local to selects since some other instructions read SP instead.
+  -> select_operand(scratch, kind, value, ty = LLTY_I64)
+    return R_XZR if kind == LLOP_IMM && value == 0
+    reg_op64(scratch, kind, value, ty)
+
   # Return promoted GPR directly for ANY scalar integer SSA value without width-canonicalizing.
   -> reg_op_raw(scratch_r, kind, val)
     if kind == LLOP_VAL
@@ -1775,8 +1781,8 @@ use ./par
       elsif user.k1 == LLOP_IMM && user.k2 == LLOP_IMM && user.v1 == 0 && user.v2 == -1
         @a.cinv_x(rd, R_XZR, cc ^ 1)
       else
-        r1 = reg_op64(R_X9, user.k1, user.v1)
-        r2 = reg_op64(R_X10, user.k2, user.v2)
+        r1 = select_operand(R_X9, user.k1, user.v1)
+        r2 = select_operand(R_X10, user.k2, user.v2)
         @a.csel_x(rd, r1, r2, cc)
       commit_dst64(user.dst, rd)
       i += 1
@@ -3838,8 +3844,8 @@ use ./par
           a.fcsel_d(R_D0, R_D0, R_D1, CC_NE)
           store_val_f64(ins.dst, R_D0)
         else
-          r1 = reg_op64(R_X9, ins.k1, ins.v1, ins.ty)
-          r2 = reg_op64(R_X10, ins.k2, ins.v2, ins.ty)
+          r1 = select_operand(R_X9, ins.k1, ins.v1, ins.ty)
+          r2 = select_operand(R_X10, ins.k2, ins.v2, ins.ty)
           rc = reg_op_i1(R_X11, ins.k0, ins.v0)
           a.cmp_i(rc, 0)
           rd = dst_reg64(ins.dst, R_X9)

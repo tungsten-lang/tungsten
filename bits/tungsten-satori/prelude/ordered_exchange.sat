@@ -1,0 +1,105 @@
+-- Ordered polynomial factors, read from the initial momentum r.
+-- The terminal function can depend on the total momentum.
+import list
+import arith
+
+-> exchange.word (op : α → α → α) (br : α → α → ℝ) (f : α → ℝ) : list α → α → ℝ
+  | [], r => f r
+  | p :: ps, r => br r p * exchange.word op br f ps (op r p)
+
+-- Lift any pointwise three-word relation through a common prefix.
++ exchange.lift (op : α → α → α) (br : α → α → ℝ) (f : α → ℝ)
+    (u v w : list α) (k : ℝ) (prefix : list α)
+    (local : ∀ r : α, exchange.word op br f u r - exchange.word op br f v r =
+      k * exchange.word op br f w r) :
+    ∀ r : α, exchange.word op br f (prefix ++ u) r - exchange.word op br f (prefix ++ v) r =
+      k * exchange.word op br f (prefix ++ w) r
+  induction prefix with r a ps ih r
+  · simp only [append]
+    exact local r
+  · simp only [append, exchange.word]
+    rw [← mul_sub.real, ih (op r a)]
+    ring
+
++ exchange.inside (op : α → α → α) (br : α → α → ℝ) (f : α → ℝ)
+    (prefix suffix : list α) (p q r : α)
+    (assoc : ∀ x y z : α, op (op x y) z = op x (op y z))
+    (comm : ∀ x y : α, op x y = op y x)
+    (linear : ∀ x y z : α, br (op x y) z = br x z + br y z)
+    (skew : ∀ x y : α, br x y = 0 - br y x) :
+    exchange.word op br f (prefix ++ (p :: q :: suffix)) r -
+    exchange.word op br f (prefix ++ (q :: p :: suffix)) r =
+    br p q * exchange.word op br f (prefix ++ (op p q :: suffix)) r
+  apply exchange.lift
+  intro s
+  simp only [exchange.word]
+  rw [assoc s p q, assoc s q p, comm q p, linear s p q, linear s q p]
+  rw [skew s (op p q), linear p q s, skew p s, skew q s, skew q p]
+  ring
+
++ exchange.jacobi (op : α → α → α) (br : α → α → ℝ) (p q s : α)
+    (linear : ∀ x y z : α, br (op x y) z = br x z + br y z)
+    (skew : ∀ x y : α, br x y = 0 - br y x) :
+    br p q * br (op p q) s + br q s * br (op q s) p + br s p * br (op s p) q = 0
+  rw [linear p q s, linear q s p, linear s p q, skew p s, skew q p, skew s q]
+  ring
+
+structure Momentum := (x : ℝ) (y : ℝ)
+-> mom.add (p q : Momentum) : Momentum :=
+  Momentum.mk (Momentum.x p + Momentum.x q) (Momentum.y p + Momentum.y q)
+-> mom.det (p q : Momentum) : ℝ :=
+  Momentum.x p * Momentum.y q - Momentum.y p * Momentum.x q
+
++ mom.assoc (p q r : Momentum) : mom.add (mom.add p q) r = mom.add p (mom.add q r)
+  simp [mom.add]
+  congr 1
+  · ring
+  · ring
+
++ mom.comm (p q : Momentum) : mom.add p q = mom.add q p
+  unfold mom.add
+  congr 1
+  · ring
+  · ring
+
++ mom.linear (p q r : Momentum) : mom.det (mom.add p q) r = mom.det p r + mom.det q r
+  simp [mom.det, mom.add]
+  ring
+
++ mom.skew (p q : Momentum) : mom.det p q = 0 - mom.det q p
+  unfold mom.det
+  ring
+
+-- A bracket-preserving additive change of coordinates acts on every
+-- factor. Pull the final function back along the same transformation.
++ exchange.covariant (op : α → α → α) (br : α → α → ℝ) (f : α → ℝ)
+    (T : α → α) (ps : list α) (r : α)
+    (additive : ∀ x y : α, op (T x) (T y) = T (op x y))
+    (preserve : ∀ x y : α, br (T x) (T y) = br x y) :
+    exchange.word op br f (map T ps) (T r) =
+      exchange.word op br (fun v => f (T v)) ps r
+  have all_starts : ∀ u : α, exchange.word op br f (map T ps) (T u) =
+      exchange.word op br (fun v => f (T v)) ps u
+    induction ps with u p ps ih u
+    · simp only [map, exchange.word]
+    · simp only [map, exchange.word]
+      rw [preserve u p, additive u p, ih (op u p)]
+  exact all_starts r
+
+-> mom.act (a b c d : ℝ) (p : Momentum) : Momentum :=
+  Momentum.mk (a*Momentum.x p+b*Momentum.y p) (c*Momentum.x p+d*Momentum.y p)
+
++ mom.act_add (a b c d : ℝ) (p q : Momentum) :
+    mom.add (mom.act a b c d p) (mom.act a b c d q) = mom.act a b c d (mom.add p q)
+  simp [mom.act, mom.add]
+  congr 1
+  · ring
+  · ring
+
++ mom.act_det (a b c d : ℝ) (p q : Momentum) (h : a*d-b*c=1) :
+    mom.det (mom.act a b c d p) (mom.act a b c d q) = mom.det p q
+  have scale : mom.det (mom.act a b c d p) (mom.act a b c d q) = (a*d-b*c)*mom.det p q
+    simp [mom.act, mom.det]
+    ring
+  rw [scale, h]
+  ring

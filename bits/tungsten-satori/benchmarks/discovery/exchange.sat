@@ -1,0 +1,21 @@
+import ordered_exchange
+
++ problem.swap_inside (prefix suffix : list Momentum) (f : Momentum → ℝ) (p q r : Momentum) :
+    exchange.word mom.add mom.det f (prefix ++ (p :: q :: suffix)) r -
+    exchange.word mom.add mom.det f (prefix ++ (q :: p :: suffix)) r =
+    mom.det p q * exchange.word mom.add mom.det f (prefix ++ (mom.add p q :: suffix)) r
+
++ problem.jacobi_momenta (a b c : Momentum) :
+    mom.det a b * mom.det (mom.add a b) c + mom.det b c * mom.det (mom.add b c) a +
+    mom.det c a * mom.det (mom.add c a) b = 0
+
++ problem.momentum_covariance (a b c d : ℝ) (h : a*d-b*c = 1)
+    (ps : list Momentum) (f : Momentum → ℝ) (r : Momentum) :
+    exchange.word mom.add mom.det f (map (mom.act a b c d) ps) (mom.act a b c d r) =
+      exchange.word mom.add mom.det (fun s => f (mom.act a b c d s)) ps r
+
++ problem.hidden_bracket (f : Momentum → ℝ) :
+    ∃ k : Momentum → Momentum → ℝ, ∀ prefix suffix : list Momentum, ∀ p q r : Momentum,
+    exchange.word mom.add mom.det f (prefix ++ (p :: q :: suffix)) r -
+    exchange.word mom.add mom.det f (prefix ++ (q :: p :: suffix)) r =
+    k p q * exchange.word mom.add mom.det f (prefix ++ (mom.add p q :: suffix)) r

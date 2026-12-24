@@ -1,0 +1,24 @@
++ problem.quarter_turn : ∃ f g : ℝ → ℝ → ℝ,
+    (∀ x y : ℝ, (f x y)^2 + (g x y)^2 = x^2 + y^2) ∧
+    (∀ x y : ℝ, f (f x y) (g x y) = 0-x ∧ g (f x y) (g x y) = 0-y) ∧ g 1 0 = 1
+
++ problem.area_shear : ∃ f g : ℚ → ℚ → ℚ,
+    (∀ x y u v : ℚ, f x y * g u v - g x y * f u v = x*v - y*u) ∧
+    (∀ x y : ℚ, g x y = y) ∧ f 0 1 = 7/3
+
++ problem.split_boost : ∃ t s : ℝ → ℝ → ℝ,
+    (∀ x y : ℝ, (t x y)^2 - (s x y)^2 = x^2 - y^2) ∧
+    (∀ x y a b : ℝ, t x y * s a b - s x y * t a b = x*b - y*a) ∧
+    t 1 0 = 5/4 ∧ s 1 0 = 3/4
+
++ problem.centered_turn : ∃ p q : ℚ → ℚ → ℚ,
+    (∀ x y : ℚ, (p x y-3)^2 + (q x y+2)^2 = (x-3)^2 + (y+2)^2) ∧
+    p 4 (-2) = 3 ∧ q 4 (-2) = -1 ∧ p 3 (-1) = 2
+
++ problem.oscillator_generator : ∃ f g : ℝ → ℝ → ℝ,
+    (∀ x y : ℝ, 4*x*f x y + 9*y*g x y = 0) ∧ g 1 0 = 1
+
++ problem.cyclic_cubic : ∃ f g h : ℝ → ℝ → ℝ → ℝ,
+    (∀ x y z : ℝ, f x y z * g x y z * h x y z = x*y*z) ∧
+    (∀ x y z : ℝ, f x y z + g x y z + h x y z = x+y+z) ∧
+    f 0 1 0 = 1 ∧ g 0 0 1 = 1

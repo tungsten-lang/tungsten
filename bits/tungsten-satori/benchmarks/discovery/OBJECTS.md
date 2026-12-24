@@ -27,17 +27,66 @@ observable is the squared norm of a pair, defined only for that test.
    nonzero target value and require consistent ratios everywhere.
 4. Offer each surviving constructor to DETOUR. Its expression costs
    and the costs of the outstanding proof obligations affect which
-   witness wins. For a contradiction, the solver can instead use an
-   equality premise to propose the object, instantiate another local
-   rule at that object, and match its conclusion against the missing
-   argument of a refutation. Each application produces ordinary proof
-   obligations. Only reconstructed proofs earn credit.
+   witness wins. An equality premise can also seed a search for
+   intermediate objects. When a rule offers several observables,
+   search starts with the one that returns the fewest nonempty choices.
 
 The current limits are integral coefficients, degree at most eight,
 weights one through four, two or three constructor arguments, 18,000
 tuples and eight offers per fit. The polynomial search is incomplete.
 Sampling and rule matching are untrusted. The emitted proof checks the
 whole equation.
+
+## Inventing a bridge
+
+[Bridge search](../../lib/discovery_bridges.w) works from local facts and
+universally quantified implications. For example, start with P(a) and
+rules sending P(x) to Q(f(x)), Q(y) to R(g(y)) and R(z) to S(h(z)).
+A final implication S(t) → done leaves t unconstrained by the goal.
+Forward matching proposes h(g(f(a))). The printed script applies the
+last rule to that argument and works backward through the three maps.
+
+When the requested object is a function, search opens its binders in a
+private context, uses its input conditions to generate terms, and closes
+the result over those arguments. One [example](bridges.sat) synthesizes
+`fun a => fun b => project (join a b)` from two independent predicates.
+For a partially specified equation, [discovery](../../lib/discovery.w)
+can instead fit the known side to a library identity, then match its
+instantiated opposite side against the missing operation. The proposed
+operation may refer only to variables already in scope at the existential.
+
+The index holds up to 64 candidate propositions across six rounds of
+up to 24 rules. Rules have at most three quantified parameters and six
+guards. Joining guards shares parameter assignments. Search can propose
+a term as soon as every parameter has a value. It still has to prove
+every guard by ordinary tactics. The index never adds a theorem to the
+session. The negative cases include a cycle with no seed, predicates
+on different inputs and a missing condition on a proposed map.
+
+## Discovering a symmetry
+
+[Symmetry search](../../lib/symmetry.w) tries invertible rational linear
+maps on two or three coordinates over ℚ or ℝ, followed by affine maps.
+Each output component is one row with unknown coefficients. For every
+universal equation it expands the polynomial difference and groups
+terms by the monomial in the inputs. The coefficient of each such
+monomial must vanish. This turns all invariants, composition laws and
+point constraints into one system on the matrix entries.
+
+Search uses exact elimination for linear constraints and rational roots
+of single-variable quadratics. For remaining free entries it tries
+0, ±1, ±2 and ±1/2 under a 512-branch budget. It discards the identity
+and singular maps and offers up to four candidates for proof. Invertibility
+is a search filter. Only properties in the input statement are certified
+by its proof.
+
+The [six problems](symmetry.sat) ask for a quarter turn, a shear, a
+boost preserving a split quadratic form, a rotation about (3,−2), a
+vector field tangent to 4x²+9y² and a cyclic permutation. For instance,
+the boost must preserve both x²−y² and oriented area and send (1,0) to
+(5/4,3/4). Elimination determines the other column (3/4,5/4). The runner
+checks every component against a separate formula. The tangent field
+problem supplies the derivative constraint. It does not derive a flow.
 
 ## Frey–Hellegouarch experiments
 
@@ -132,7 +181,34 @@ The runner checks a separate three-input identity on the returned K,
 
     K(p,q) K(p+q,s) + K(q,s) K(q+s,p) + K(s,p) K(s+p,q) = 0.
 
-This is the Jacobi identity for the familiar determinant bracket.
+The four-coordinate problem uses the sum of two planar determinants.
+It asks for K on eight inputs while quantifying over four additional
+spectator coordinates. Single-divisor reductions allow up to 16 input
+coordinates and eight arguments of the unknown function. The multi-rule
+basis limit stays at eight coordinates. The runner checks the recovered
+formula and Jacobi identity in each dimension.
+
+The [ordered exchange library](../../prelude/ordered_exchange.sat)
+defines W([],r) = f(r) and W(p :: ps,r) = [r,p] W(ps,r+p), reading
+from the accumulated end of the product. With ordinary addition on
+momenta this orders insertions from later legs to earlier ones. The
+terminal function f is arbitrary. A hand-written induction lifts any
+pointwise relation of this form through a common prefix. Additivity
+in one argument and skew symmetry give both the exchange and Jacobi
+identities for any associative commutative addition satisfying those
+laws. In particular, for arbitrary lists U and V,
+
+    W(U ++ [p,q] ++ V,r) − W(U ++ [q,p] ++ V,r)
+      = K(p,q) W(U ++ [p+q] ++ V,r).
+
+Here square brackets inside concatenation denote lists. An independent
+induction transports W through additive bracket-preserving maps, with
+the terminal function composed with the same map. The [list problems](exchange.sat)
+ask for the planar specializations. In the last problem the coefficient
+is absent. Matching the generic law recovers `mom.det`, then DETOUR
+discharges the addition and bracket laws. The polynomial problems have
+no access to the generic law and recover their coefficients by division.
+
 These comparisons concern polynomial continuations of the ordered
 formula. They do not derive the support of the amplitude, prove a
 general wall-crossing law, or establish a new physical result. For the

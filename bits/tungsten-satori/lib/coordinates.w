@@ -110,7 +110,8 @@ COORDINATE_NAMES = ["x", "y", "z", "w", "v", "u", "s", "t"]
       body = body.a.b
     axes = []
     binder = dest_unop_op(body, OP_ALL)
-    while binder != nil && binder.tag == :lam && axes.size < IDEAL_MAX_AXES
+    limit = unknowns.size == 1 ? DIVISION_MAX_AXES : IDEAL_MAX_AXES
+    while binder != nil && binder.tag == :lam && axes.size < limit
       opened = dest_lam_fresh(binder, unknowns + axes)
       axes.push(opened[0])
       body = opened[1]
@@ -271,7 +272,7 @@ COORDINATE_NAMES = ["x", "y", "z", "w", "v", "u", "s", "t"]
       factor = side.b
       divisor = side.a.b
     call = strip_app(factor)
-    if !tm_eq(call[0], f) || call[1].empty?() || tm_free_in?(f, divisor)
+    if !tm_eq(call[0], f) || call[1].empty?() || call[1].size > COORDINATE_NAMES.size || tm_free_in?(f, divisor)
       return nil
     call[1].each_with_index -> (arg, i)
       if !axes.any?(-> (v) tm_eq(v, arg)) || @ctx.atom(arg) != i+1

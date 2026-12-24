@@ -237,3 +237,43 @@ import weierstrass
     ∀ x y a b c d : ℝ,
     (x*b-y*a)*((x+a)*d-(y+b)*c) - (x*d-y*c)*((x+c)*b-(y+d)*a) +
       x*(x*(b+d)-y*(a+c)) = k a b c d * (x*(b+d)-y*(a+c))
+
++ reject.disjoint_bridges (a b : α) (P Q : α → Prop) (Z : Prop)
+    (pa : P a) (qb : Q b) (close : ∀ x : α, P x → Q x → Z) : Z
+
++ reject.circular_bridge (a : α) (P Q : α → Prop)
+    (forward : ∀ x : α, P x → Q x) (back : ∀ x : α, Q x → P x) :
+    ∃ z : α, P z
+
++ reject.missing_family_guard (P : α → Prop) (Q : β → Prop) (R : γ → Prop)
+    (f : α → β) (g : β → γ) (ok : β → Prop)
+    (encode : ∀ x : α, P x → Q (f x)) (finish : ∀ y : β, Q y → ok y → R (g y)) :
+    ∃ h : α → γ, ∀ a : α, P a → R (h a)
+
++ reject.bad_orientation : ∃ f g : ℝ → ℝ → ℝ,
+    (∀ x y u v : ℝ, f x y * g u v - g x y * f u v = x*v-y*u) ∧
+    f 1 0 = 1 ∧ g 1 0 = 0 ∧ g 0 1 = -1
+
++ reject.bad_shift : ∃ f g : ℚ → ℚ → ℚ,
+    (∀ x y : ℚ, (f x y-3)^2 + (g x y+2)^2 = (x-3)^2 + (y+2)^2) ∧ f 3 (-2) = 0
+
++ reject.bad_generator : ∃ f g : ℝ → ℝ → ℝ,
+    (∀ x y : ℝ, 4*x*f x y + 9*y*g x y = 0) ∧ f 1 0 = 1
+
++ reject.dependent_four_space : ∃ k : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ x y z w a b c d e f g h : ℝ,
+    (x*b-y*a+z*d-w*c)*((x+a)*f-(y+b)*e+(z+c)*h-(w+d)*g) -
+    (x*f-y*e+z*h-w*g)*((x+e)*b-(y+f)*a+(z+g)*d-(w+h)*c) +
+    z*(x*(b+f)-y*(a+e)+z*(d+h)-w*(c+g)) =
+      k a b c d e f g h * (x*(b+f)-y*(a+e)+z*(d+h)-w*(c+g))
+
+import ordered_exchange
+
++ reject.swap_wrong_sign (prefix suffix : list Momentum) (f : Momentum → ℝ) (p q r : Momentum) :
+    exchange.word mom.add mom.det f (prefix ++ (p :: q :: suffix)) r -
+    exchange.word mom.add mom.det f (prefix ++ (q :: p :: suffix)) r =
+    mom.det q p * exchange.word mom.add mom.det f (prefix ++ (mom.add p q :: suffix)) r
+
++ reject.unrestricted_act (a b c d : ℝ) (ps : list Momentum) (f : Momentum → ℝ) (r : Momentum) :
+    exchange.word mom.add mom.det f (map (mom.act a b c d) ps) (mom.act a b c d r) =
+      exchange.word mom.add mom.det (fun s => f (mom.act a b c d s)) ps r

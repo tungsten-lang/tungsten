@@ -65,10 +65,11 @@
     node = @labels[id]
     @probes += 1
     result = @search.try_step(node.goal, edge.step)
-    # Splitting a conjunction strictly reduces the remaining formula.
-    # Even the final row of a wide certificate still pays for its own
-    # constructor and both children under the shared probe budget.
-    if result == nil || (node.depth >= 11 && edge.step != "constructor" && !result[1].empty?())
+    # Opening a binder or splitting a conjunction strictly reduces the
+    # formula. A wide certificate still pays for each probe. Keep the
+    # depth limit on applications and rewrites which can grow the goal.
+    structural = edge.step == "constructor" || edge.step == "intro _"
+    if result == nil || (node.depth >= 11 && !structural && !result[1].empty?())
       edge.failed = true
     else
       edge.script = result[0]

@@ -20,12 +20,12 @@ end
 
 fixtures = %w[numerators weights refinement recursive coordinates extensions representations ideals primitive
               systems quotients generators ordering representatives roots physics curves transport weighted
-              series eisenstein modular fourier inversion invention synthesis dag rational norms orders]
+              series eisenstein modular fourier inversion invention synthesis dag rational norms orders bridges symmetry exchange]
 src = fixtures.map { |file| File.read(File.join(__dir__, "#{file}.sat")) }.join("\n")
 names = src.scan(/^\+ (problem\.\w+)/).flatten
 controls = File.join(__dir__, "controls.sat")
 invalid = File.read(controls).scan(/^\+ (reject\.\w+)/).flatten
-abort "unexpected problem set" unless names.size == 182 && names.uniq == names && invalid.size == 62 && invalid.uniq == invalid
+abort "unexpected problem set" unless names.size == 200 && names.uniq == names && invalid.size == 71 && invalid.uniq == invalid
 Dir.mktmpdir("satori-discovery") do |dir|
   path = File.join(dir, "problems.sat")
   # These fixtures use one paragraph per bare declaration.
@@ -79,8 +79,22 @@ Dir.mktmpdir("satori-discovery") do |dir|
   abort "missing scale" unless scripts.fetch("frey_scale").match?(/^  use 16, wc\.cubic /)
   abort "missing nonsingularity" unless scripts.fetch("frey_live").include?("apply wc.nonsingular_of_positive")
   abort "unexpected effective coupling" unless scripts.fetch("effective_bond").match?(/^  use 2, fun /)
+  {
+    "hidden_composite" => "apply finish (h (g (f a)))",
+    "hidden_join" => "use pair (f a) (g b)",
+    "hidden_path" => "apply transit (src) (next (next src)) (dst)",
+    "hidden_filter" => "use f b",
+    "hidden_refutation" => "apply close (g (f a))",
+    "bridge_family" => "use fun a => g (f a)",
+    "bridge_pair" => "use fun a => fun b => project (join a b)",
+    "hidden_bracket" => "use mom.det",
+    "swap_inside" => "apply exchange.inside",
+    "momentum_covariance" => "apply exchange.covariant"
+  }.each do |name, step|
+    abort "missing discovery step in #{name}" unless scripts.fetch(name).lines.map(&:strip).include?(step)
+  end
   cuts = proof.scan(/^ +have /).size
-  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 540 && functions == 479
+  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 559 && functions == 495
   abort "missing recursive proofs" unless cuts >= 15 && proof.match?(/^      have /)
   puts "Discovery solved #{names.size}/#{names.size} in #{elapsed.round(3)} s"
   puts "Found #{witnesses} witnesses including #{functions} functions, and #{cuts} intermediate lemmas"
@@ -254,6 +268,41 @@ Dir.mktmpdir("satori-discovery") do |dir|
         (#{k}) u v a b * (#{k}) (u+a) (v+b) c d = 0
       ring
   SAT
+  four = scripts.fetch("exchange_four_space")[/^  use (fun .+)$/, 1]
+  abort "missing four-dimensional coefficient" unless four
+  extra.concat(%w[exchange_four_space jacobi_four_space])
+  comparisons << <<~SAT
+    + check.exchange_four_space (a b c d e f g h : ℝ) :
+        (#{four}) a b c d e f g h = a*f-b*e+c*h-d*g
+      ring
+
+    + check.jacobi_four_space (a b c d e f g h i j k l : ℝ) :
+        (#{four}) a b c d e f g h * (#{four}) (a+e) (b+f) (c+g) (d+h) i j k l +
+        (#{four}) e f g h i j k l * (#{four}) (e+i) (f+j) (g+k) (h+l) a b c d +
+        (#{four}) i j k l a b c d * (#{four}) (i+a) (j+b) (k+c) (l+d) e f g h = 0
+      ring
+  SAT
+
+  # Independently compare the whole transformation, including translations.
+  {
+    "quarter_turn" => ["ℝ", "-y", "x"],
+    "area_shear" => ["ℚ", "x+7/3*y", "y"],
+    "split_boost" => ["ℝ", "(5*x+3*y)/4", "(3*x+5*y)/4"],
+    "centered_turn" => ["ℚ", "1-y", "x-5"],
+    "oscillator_generator" => ["ℝ", "-9/4*y", "x"],
+    "cyclic_cubic" => ["ℝ", "y", "z", "x"]
+  }.each do |name, (field, *targets)|
+    functions = scripts.fetch(name)[/^  use (fun .+)$/, 1].split(", ")
+    abort "wrong arity for #{name}" unless functions.size == targets.size
+    args = %w[x y z].take(targets.size).join(" ")
+    targets.each_with_index do |target, i|
+      extra << "#{name}_#{i+1}"
+      comparisons << <<~SAT
+        + check.#{extra.last} (#{args} : #{field}) : (#{functions[i]}) #{args} = #{target}
+          ring
+      SAT
+    end
+  end
   File.write(path, ([proof] + comparisons).join("\n"))
   out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
   checks = %w[psi8 series8 cusp8 psi24 series24 cusp24] + relations.keys + coordinates.keys + extra

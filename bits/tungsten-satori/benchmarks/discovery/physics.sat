@@ -34,3 +34,9 @@
     ∀ x y a b c d : ℝ,
     (x*b-y*a)*((x+a)*d-(y+b)*c) - (x*d-y*c)*((x+c)*b-(y+d)*a) =
       k a b c d * (x*(b+d)-y*(a+c))
+
++ problem.exchange_four_space : ∃ k : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ x y z w a b c d e f g h : ℝ,
+    (x*b-y*a+z*d-w*c)*((x+a)*f-(y+b)*e+(z+c)*h-(w+d)*g) -
+    (x*f-y*e+z*h-w*g)*((x+e)*b-(y+f)*a+(z+g)*d-(w+h)*c) =
+      k a b c d e f g h * (x*(b+f)-y*(a+e)+z*(d+h)-w*(c+g))

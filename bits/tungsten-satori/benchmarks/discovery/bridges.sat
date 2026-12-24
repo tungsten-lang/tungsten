@@ -1,0 +1,36 @@
++ problem.hidden_composite (a : α) (f : α → β) (g : β → γ) (h : γ → δ)
+    (P : α → Prop) (Q : β → Prop) (R : γ → Prop) (S : δ → Prop) (done : Prop)
+    (finish : ∀ z : δ, S z → done) (third : ∀ t : γ, R t → S (h t))
+    (second : ∀ y : β, Q y → R (g y)) (first : ∀ x : α, P x → Q (f x))
+    (seed : P a) : done
+
++ problem.hidden_join (a : α) (b : β) (f : α → γ) (g : β → δ) (pair : γ → δ → ε)
+    (P : α → Prop) (Q : β → Prop) (L : γ → Prop) (R : δ → Prop) (out : ε → Prop)
+    (join : ∀ x : γ, ∀ y : δ, L x → R y → out (pair x y))
+    (left : ∀ x : α, P x → L (f x)) (right : ∀ y : β, Q y → R (g y))
+    (ha : P a) (hb : Q b) : ∃ t : ε, out t
+
++ problem.hidden_path (src dst : α) (next : α → α) (link : α → α → Prop) (ok : α → α → Prop)
+    (start : link src (next src)) (endpt : link (next (next src)) dst)
+    (advance : ∀ x y : α, link x y → link x (next y))
+    (transit : ∀ x y z : α, link x y → link y z → ok x z) : ok src dst
+
++ problem.hidden_filter (a b : α) (f : α → β) (P good : α → Prop) (Q : β → Prop)
+    (choose : ∀ x : α, P x → good x → Q (f x)) (pa : P a) (pb : P b) (gb : good b) :
+    ∃ z : β, Q z
+
++ problem.hidden_refutation (a : α) (f : α → β) (g : β → γ) (P : α → Prop)
+    (Q : β → Prop) (R : γ → Prop) (seed : P a)
+    (step : ∀ x : α, P x → Q (f x)) (close : ∀ z : γ, R z → False)
+    (lift : ∀ y : β, Q y → R (g y)) : False
+
++ problem.bridge_family (P : α → Prop) (Q : β → Prop) (R : γ → Prop)
+    (f : α → β) (g : β → γ)
+    (encode : ∀ x : α, P x → Q (f x)) (finish : ∀ y : β, Q y → R (g y)) :
+    ∃ h : α → γ, ∀ a : α, P a → R (h a)
+
++ problem.bridge_pair (L : α → Prop) (R : β → Prop) (join : α → β → γ)
+    (valid : γ → Prop) (project : γ → δ) (ok : δ → Prop)
+    (pair : ∀ x : α, ∀ y : β, L x → R y → valid (join x y))
+    (extract : ∀ z : γ, valid z → ok (project z)) :
+    ∃ h : α → β → δ, ∀ a : α, ∀ b : β, L a → R b → ok (h a b)

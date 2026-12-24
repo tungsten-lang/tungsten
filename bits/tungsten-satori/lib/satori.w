@@ -62,7 +62,9 @@ use coordinates
 use primitive_search
 use extension_witness
 use norm_witness
+use symmetry
 use auxiliary
+use discovery_bridges
 use separated_product
 use discovery_frontier
 use discovery

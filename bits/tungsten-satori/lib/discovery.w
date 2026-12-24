@@ -241,11 +241,56 @@
       rules = @session.simp_by_head[projection]
       rules != nil && rules.any?(-> (r) r.conds.empty?() && r.lhs.tag == :app && rule_head_const_name(r.lhs.b) == name)
 
+  # Fit the known side of a checked identity, then match in the other
+  # direction to recover a missing operation. Its value must be in scope
+  # outside every opened binder. Any guards on the rule remain to prove.
+  -> missing_operation(goal, ex)
+    opened = dest_lam_fresh(ex, goal.all_terms)
+    f = opened[0]
+    body = opened[1]
+    args = []
+    while args.size < 6
+      binder = dest_unop_op(body, OP_ALL)
+      if binder == nil || binder.tag != :lam
+        break
+      opened = dest_lam_fresh(binder, goal.all_terms + args + [f])
+      args.push(opened[0])
+      body = opened[1]
+    if binop_opcode(body) != OP_EQ || tm_free_in?(f, body.a.b) == tm_free_in?(f, body.b)
+      return []
+    left = tm_free_in?(f, body.a.b)
+    out = []
+    @session.selected_premises(goal.with_concl(body), false, 16, true).each -> (name)
+      rule = make_rule(@probe.d, @session.theorems[name], name)
+      if !rule.is_eq
+        next
+      m = Matcher.new(rule.pvars, rule.tvs, true)
+      if !m.m(left ? rule.rhs : rule.lhs, left ? body.b : body.a.b, 0, true)
+        next
+      other = tm_inst_types(tm_subst(left ? rule.lhs : rule.rhs, m.tm), m.ty)
+      infer = Matcher.new({f.vkey => true}, {})
+      if infer.m(left ? body.a.b : body.b, other, 0, true)
+        value = infer.tm[f.vkey]
+        if value != nil && tm_frees(value).all?(-> (v) goal.fixes.any?(-> (fix) tm_eq(fix[1], v)))
+          out.push("use " + tm_show(value))
+    out.uniq
+
+  # All children with the same local context can reuse the term index.
+  -> bridges(goal)
+    if @bridge_goal == nil || !same_goal?(@bridge_goal, goal.with_concl(@bridge_goal.concl))
+      @bridge_goal = goal
+      @bridges = DiscoveryBridges.new(goal, @probe, @objects)
+    @bridges
+
   -> candidates(goal)
     c = goal.concl
     head = spine_head(c)
     op = head.tag == :const ? head.op : OP_NONE
     if op == OP_EX && c.b.tag == :lam
+      if !goal.hyps.empty?()
+        choices = bridges(goal).witnesses(c.b)
+        if !choices.empty?()
+          return choices
       if !c.b.ty.fun?() || c.b.ty.cod.fun?()
         begin
           objects = @objects.propose(goal, c.b)
@@ -262,6 +307,14 @@
         head_step = series_witness(goal, c.b)
         if head_step != nil
           return [head_step]
+      if c.b.ty.fun?() && c.b.ty.cod.fun?() && dest_unop_op(c.b.b, OP_EX) != nil
+        begin
+          maps = SymmetryWitness.new(@probe).propose(c.b)
+          if !maps.empty?()
+            return maps
+        rescue unsupported
+          # Larger or non-polynomial invariants can still use other routes.
+          maps = []
       if (dest_unop_op(c.b.b, OP_EX) != nil && !ty_eq(c.b.ty, ty_nat)) ||
           (c.b.ty.fun?() && c.b.ty.cod.fun?() && dest_unop_op(c.b.b, OP_ALL) != nil)
         begin
@@ -292,6 +345,10 @@
           rescue unsupported
             # Other existential rules may still apply.
             product = nil
+      if c.b.ty.fun?()
+        ops = missing_operation(goal, c.b)
+        if !ops.empty?()
+          return ops
       body = c.b.b
       if body.tag == :app && body.b.tag == :bnd && body.b.idx == 0 && body.a.mx == 0
         val = relation_value(goal, body.a, [])
@@ -308,7 +365,9 @@
           if binop_opcode(rule.lhs) == OP_AND && Matcher.new(rule.pvars, rule.tvs).m(rule.lhs, c, 0, true)
             steps.push("apply " + name)
       return steps
-    steps = @objects.local_routes(goal)
+    steps = []
+    if is_const?(c, "⊥") || head.tag == :var
+      steps = bridges(goal).routes(c)
     if op == OP_EQ
       if tm_eq(c.a.b, c.b)
         return ["rfl"]
@@ -553,6 +612,7 @@
     r = @session.elab.elab_prop(c.ty, c.binders, true)
     @probe = Prover.new(@session)
     @objects = AuxiliaryObjects.new(@session, @probe, self)
+    @bridge_goal = nil
     cur = GoalRef.new(Goal.new([], [], r[0]), nil, 0)
     @probe.goals = [cur]
     r[1].each -> (nm) cur = @probe.intro1(cur, nm)

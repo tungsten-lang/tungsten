@@ -18,20 +18,20 @@ TUNGSTEN_MEMORY_LIMIT=2400M ruby "$D/run.rb" /tmp/satori
 /tmp/satori prove "$D/weights.sat" > /tmp/weights.sat && /tmp/satori --audit --no-cache /tmp/weights.sat
 ```
 
-The suite contains 182 problems, 62 controls and seven additional tests
-with a single missing premise. The 16 additions cover auxiliary objects,
-the Frey construction, coordinate actions, modular reasoning and physics.
-The previous release at `b7b37de4a` solved two of the 16 with the same
-imports, the coordinate change and the effective Ising bond. This pass
-solved all 16. These are development examples. The [historical survey](../history/README.md)
+The suite contains 200 problems, 71 controls and seven additional tests
+with a single missing premise. The 18 additions cover intermediate maps,
+symmetries, a four-dimensional exchange coefficient and ordered products
+of arbitrary length. Given those 18 statements and the same new library
+import, the release at `66093bb83` solved six. This pass solved all 18.
+These are development examples. The [historical survey](../history/README.md)
 measures a separate selection including problems that remain open.
 
-In one local release run bare `auto` solved 15/182. Discovery solved
-182/182 in 3.274 seconds with warm imports and printed 540 witnesses,
-including 479 functions, plus 17 intermediate lemmas. All 62 controls
-stayed open in 3.379 seconds. The seven missing-premise variants also
-remained open. An uncached audit replayed all 182 proofs and 64
-reference comparisons in 21.122 seconds. These are
+In one local release run bare `auto` solved 18/200. Discovery solved
+200/200 in 3.544 seconds with warm imports and printed 559 witnesses,
+including 495 lambda expressions, plus 17 intermediate lemmas. All 71
+controls stayed open in 3.698 seconds. The seven missing-premise
+variants also remained open. An uncached audit replayed all 200 proofs
+and 79 reference comparisons in 21.522 seconds. These are
 single observations. An open goal alone does not establish that a
 statement is false. In particular, the control with x² = y² = 0
 tests the absence of a polynomial power basis.
@@ -76,7 +76,10 @@ the cached imports. The percentages compare two-run means on one Mac.
 | [Two symbolic powers](weighted.sat) | Distribute an unknown power over a product and use a local equality |
 | [Six curve problems](curves.sat) | Recover Weierstrass coefficients, select a sign, infer a scalar, prove nonsingularity and check a coordinate change |
 | [Three transport problems](transport.sat) | Synthesize coordinate actions and connect local implications using an invented curve |
-| [Seven physics problems](physics.sat) | Recover linear factors in graviton examples, an exchange coefficient and an effective bond weight |
+| [Eight physics problems](physics.sat) | Recover linear factors, exchange coefficients in two and four coordinates and an effective bond weight |
+| [Seven bridge problems](bridges.sat) | Invent missing arguments, compose maps, join two implications and check side conditions |
+| [Six symmetries](symmetry.sat) | Solve polynomial constraints on linear and affine maps and an infinitesimal generator |
+| [Four ordered products](exchange.sat) | Specialize exchange and covariance to arbitrary lists, check Jacobi and recover a missing operation |
 
 [Auxiliary objects and physics](OBJECTS.md) gives the inputs and the
 limits of each experiment, including which modular results are explicit

@@ -235,9 +235,11 @@ allowance, identical local variables and the same named hypotheses.
 The complete script must replay as a closed proof of the original
 statement with dependencies eligible for automatic search.
 
-The limit per statement is 256 tactic probes, 12 levels of goals and 64
-recursive witness queries, with one fallback to `auto`. These are search
-limits, so an open goal says nothing about the truth of the claim.
+Search allows 256 tactic probes and 64 recursive witness queries per
+statement, with one fallback to `auto`. At depth 11 only introductions
+and conjunction splits can open further goals. This lets long certificates
+introduce all their variables. An open goal says nothing about the truth
+of the claim.
 Problems in a file share imports and definitions. Earlier solutions stay
 out of the search context. Success writes a checkable source file to
 stdout. On open goals the command prints their names and exits nonzero
@@ -297,18 +299,25 @@ establish nonsingularity. The [conditional modular reduction](prelude/frey_reduc
 combines existing arithmetic with explicit hypotheses for the outstanding
 representation and modularity theorems.
 
+[Bridge search](lib/discovery_bridges.w) joins local implications and
+synthesizes missing arguments, including functions of one or more inputs.
+[Symmetry search](lib/symmetry.w) solves coefficient equations for
+invertible linear and affine maps in two and three dimensions.
+
 [Physics problems](benchmarks/discovery/physics.sat) test linear factor
-recovery in expanded scattering polynomials, an exchange coefficient
-independent of spectator variables and an effective Ising coupling.
-See the [problem definitions and limits](benchmarks/discovery/OBJECTS.md).
+recovery in expanded scattering polynomials, exchange coefficients
+independent of spectator momenta and an effective Ising coupling.
+[Ordered exchange](prelude/ordered_exchange.sat) proves the swap identity
+at any position in a list and its covariance under bracket-preserving
+additive maps. See the [inputs and limits](benchmarks/discovery/OBJECTS.md).
 
 The [discovery benchmark](benchmarks/discovery/README.md) compares bare
-`auto` and `prove` on 182 statement-only problems. It checks 540 explicit
-witnesses including 479 functions, at least 15 intermediate lemmas,
-62 controls and seven variants missing individual premises. A separate
-uncached audit checks the scripts and 64 reference identities, including
-the recovered Frey cubic, nine soft factors and a Jacobi identity. Run it with the release
-binary above.
+`auto` and `prove` on 200 statement-only problems. It checks 559 explicit
+witnesses including 495 lambda expressions, at least 15 intermediate
+lemmas, 71 controls and seven variants missing individual premises.
+A separate uncached audit checks the scripts and 79 reference identities,
+including the recovered Frey cubic, nine soft factors, six transformations
+and two Jacobi identities. Run it with the release binary above.
 
 ```sh
 ruby bits/tungsten-satori/benchmarks/discovery/run.rb /tmp/satori

@@ -1,6 +1,9 @@
 use algebra/groebner_certificates
 
 IDEAL_MAX_AXES = 8
+# One divisor never triggers dense basis completion. Allow extra
+# spectator coordinates while retaining the same sparse work budget.
+DIVISION_MAX_AXES = 16
 IDEAL_MAX_EQUATIONS = 12
 QUOTIENT_MAX_DIMENSION = 32
 
@@ -19,7 +22,8 @@ QUOTIENT_MAX_DIMENSION = 32
     @elimination_order = []
     @block_sizes = []
     @work = 65536
-    if @arity > IDEAL_MAX_AXES || @generators.size > IDEAL_MAX_EQUATIONS
+    limit = @generators.size == 1 ? DIVISION_MAX_AXES : IDEAL_MAX_AXES
+    if @arity > limit || @generators.size > IDEAL_MAX_EQUATIONS
       raise "basis input limit"
     used = {}
     overlap = false

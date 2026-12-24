@@ -9597,25 +9597,31 @@ on arm64
   # displaced the first. A thread dividing repeatedly by one value
   # needs neither the wider pool nor a separate table. Zero is an
   # empty key because normalization always produces an odd word.
-  fn __bdiv_inverse_table(tls) (i64) i64
-    Tungsten.alwaysinline!
-    pool = raw_load_u64(tls, 0)
-    if pool != 0
-      table = raw_load_u64(pool, 0)
-      if table != 0
-        return table
-    if raw_load_u64(tls, 48) == 0
-      return 0
-    # 64 sets of 32 bytes, indexed with the mask 2016 in __bdiv_exact_eight.
-    __bi_init_storage(__bi_pool_from_cache(tls), 2048)
-
   fn __bdiv_exact_solve8(a, b, low) (i64 i64 i64) i64
     Tungsten.alwaysinline!
     tls = __bi_tls_slot(0)
     out = __bi_alloc_exact_from_tls(tls, 8)
-    table = __bdiv_inverse_table(tls)
+    pool = raw_load_u64(tls, 0)
+    # Pass the table straight to the kernel on a hit. This keeps
+    # the branch that merges table pointers off the repeated path.
+    if pool != 0
+      table = raw_load_u64(pool, 0)
+      if table != 0
+        return __bdiv_exact_run8(out, a, b, tls, low, table)
+    promoted = 0
+    if raw_load_u64(tls, 48) != 0
+      promoted = __bdiv_create_table(tls)
+    __bdiv_exact_run8(out, a, b, tls, low, promoted)
+
+  fn __bdiv_exact_run8(out, a, b, tls, low, table) (i64 i64 i64 i64 i64 i64) i64
+    Tungsten.alwaysinline!
     top = __bdiv_exact_eight(out ## i64, a, b, tls ## i64, low, table ## i64)
     return __bdiv_exact_finish(out, 8, top)
+
+  fn __bdiv_create_table(tls) (i64) i64
+    Tungsten.noinline!
+    # 64 sets of 32 bytes, indexed with the mask 2016 in __bdiv_exact_eight.
+    __bi_init_storage(__bi_pool_from_cache(tls), 2048)
 
 on !arm64
   fn __bdiv_exact_solve8(a, b, low) (i64 i64 i64) i64

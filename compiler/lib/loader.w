@@ -1244,12 +1244,12 @@ loader_toolchain_state = {split_checked: false}
       # Int/Integer leaf methods commonly receive literals or locals, which
       # carry no explicit class reference. The to_i spelling is shared with
       # source-only BigInt identity, so schedule that tiny class once as well.
-      # The bitwise/divmod spellings require an explicit receiver: a
+      # The bitwise and division methods require an explicit receiver: a
       # receiverless call named "&" is BLOCK INVOCATION `&(args)` — gating
       # on it would autoload Integer/BigInt into every block-using program
       # (including the compiler itself, which broke stage identity).
-      bitwise_op_send = call_receiver != nil && call_name in ("&" "|" "^" "/" "%")
-      if bitwise_op_send || call_name in ("to_i" "prev" "succ" "next" "zero?" "even?" "odd?" "negative?" "positive?" "sq" "sqrt" "gcd" "lcm" "chr" "pow" "modpow" "factorial" "primorial" "digits" "isqrt" "bit_length" "popcount" "bit_count" "to_s" "to_f" "abs" "prime?" "prime_12k?" "prime_30k?" "+" "-" "*")
+      integer_op_send = call_receiver != nil && call_name in ("&" "|" "^" "/" "%" "divexact")
+      if integer_op_send || call_name in ("to_i" "prev" "succ" "next" "zero?" "even?" "odd?" "negative?" "positive?" "sq" "sqrt" "gcd" "lcm" "chr" "pow" "modpow" "factorial" "primorial" "digits" "isqrt" "bit_length" "popcount" "bit_count" "to_s" "to_f" "abs" "prime?" "prime_12k?" "prime_30k?" "+" "-" "*")
         consider_autoload_name("Int", defined, registry, seen, pending)
         if call_name == "to_i" && @bigint_to_i_unresolved
           consider_autoload_name("BigInt", defined, registry, seen, pending)
@@ -1259,7 +1259,7 @@ loader_toolchain_state = {split_checked: false}
         # incremental cost of also loading it for the integer methods is small,
         # and it makes a standalone bigint-method program (e.g. `n.modpow(...)`
         # with no predicate) resolve instead of dispatching to Object.
-        if @bigint_predicates_unresolved && (bitwise_op_send || call_name in ("zero?" "even?" "odd?" "negative?" "positive?" "neg!" "abs!" "abs" "gcd" "lcm" "pow" "modpow" "digits" "isqrt" "bit_length" "popcount" "bit_count" "prev" "succ" "next" "prime?" "to_f" "to_s" "+" "-" "*"))
+        if @bigint_predicates_unresolved && (integer_op_send || call_name in ("zero?" "even?" "odd?" "negative?" "positive?" "neg!" "abs!" "abs" "gcd" "lcm" "pow" "modpow" "digits" "isqrt" "bit_length" "popcount" "bit_count" "prev" "succ" "next" "prime?" "to_f" "to_s" "+" "-" "*"))
           consider_autoload_name("BigInt", defined, registry, seen, pending)
           @bigint_predicates_unresolved = false
 

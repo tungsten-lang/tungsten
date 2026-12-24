@@ -225,6 +225,31 @@ fn check_cache_transition() i64
   ccall_nobox("w_rt_bigint_release_thread_tls")
   1
 
+# Build the operands before clearing the thread cache. The two
+# normalized low words differ above bit 32 but select the same set.
+# On ARM64 the second key fills the inline pair. The next division
+# promotes the cache. Revisit both keys with a different quotient.
+top = 1 << 511
+odd = top + 37
+even = top + (((1 << 62) + 37) << 63)
+q = top + 17
+other = top + (1 << 255) + 19
+odd_first = odd * q
+even_first = even * q
+odd_next = odd * other
+even_next = even * other
+ccall_nobox("w_rt_bigint_release_thread_tls")
+if odd_first.divexact(odd) != q || odd_next.divexact(odd) != other || even_first.divexact(even) != q
+  << "FAIL BigInt inline inverse reuse"
+  exit 1
+if odd_next.divexact(odd) != other || even_next.divexact(even) != other || odd_first.divexact(odd) != q
+  << "FAIL BigInt promoted inverse reuse"
+  exit 1
+ccall_nobox("w_rt_bigint_release_thread_tls")
+if even_first.divexact(even) != q
+  << "FAIL BigInt inverse reuse after cleanup"
+  exit 1
+
 if check_cache_transition() != 1
   << "FAIL BigInt cache transition"
   exit 1

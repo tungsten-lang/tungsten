@@ -16,6 +16,7 @@
   # Open them as distinct variables and keep their scaling laws separate
   # from the linear coefficient system.
   -> synthesize(ex)
+    @fraction = false
     @trials = 128
     @indices = []
     while ex != nil && ex.tag == :lam && ty_eq(ex.ty, ty_nat)
@@ -40,6 +41,11 @@
       if answer != nil
         return answer
       @degree += 1
+    if !@binary && @indices.empty?()
+      # P/Q uses a fixed Q(0) = 1 and columns P0,Q1,P1,...,Q4,P4.
+      @fraction = true
+      @degree = 8
+      return fit(ex)
     nil
 
   -> fit(ex)
@@ -59,6 +65,8 @@
     times = @probe.k.mk_const("*", ty_funs([@ty, @ty], @ty))
     power = @probe.k.mk_const("^", ty_funs([@ty, ty_nat], @ty))
     model = nil
+    denominator = mk_lit(Q_ONE, @ty)
+    @times = times
     i = 0
     while i <= @degree
       coeff = mk_var(fresh_name("§coeff" + i.to_s, [ex]), @ty)
@@ -66,12 +74,18 @@
       term = coeff
       if @binary && @degree > i
         term = mk_apps(times, [term, mk_apps(power, [x, mk_lit(@degree - i, ty_nat)])])
-      if i > 0
-        term = mk_apps(times, [term, mk_apps(power, [@binary ? y : x, mk_lit(i, ty_nat)])])
-      model = i == 0 ? term : mk_apps(plus, [model, term])
+      exponent = @fraction ? (i+1)/2 : i
+      if exponent > 0
+        term = mk_apps(times, [term, mk_apps(power, [@binary ? y : x, mk_lit(exponent, ty_nat)])])
+      if @fraction && i % 2 == 1
+        denominator = mk_apps(plus, [denominator, term])
+      else
+        model = i == 0 ? term : mk_apps(plus, [model, term])
       i += 1
     begin
       @model = mk_lam(x, @binary ? mk_lam(y, model) : model)
+      if @fraction
+        @denominator = mk_lam(x, denominator)
       opened = dest_lam_fresh(ex, [@model])
       @unknown = opened[0]
       collect(opened[1])
@@ -87,6 +101,7 @@
     weights = result[0].map -> (n) n.to_s
     solution = result[1]
     terms = []
+    divisor = ["1"]
     i = 0
     while i < solution.size
       a = solution[i]
@@ -95,14 +110,21 @@
         factors = []
         if @binary && @degree > i
           factors.push(@degree - i == 1 ? "u" : "u^" + (@degree - i).to_s)
-        if i > 0
-          factors.push(i == 1 ? "t" : "t^" + i.to_s)
+        exponent = @fraction ? (i+1)/2 : i
+        if exponent > 0
+          factors.push(exponent == 1 ? "t" : "t^" + exponent.to_s)
+        out = @fraction && i % 2 == 1 ? divisor : terms
         if factors.empty?()
-          terms.push(coeff)
+          out.push(coeff)
         else
-          terms.push((a == Q_ONE ? "" : "(" + coeff + ")*") + factors.join("*"))
+          out.push((a == Q_ONE ? "" : "(" + coeff + ")*") + factors.join("*"))
       i += 1
-    function = (@binary ? "fun u t => " : "fun t => ") + (terms.empty?() ? "0" : terms.join(" + "))
+    body = terms.empty?() ? "0" : terms.join(" + ")
+    if @fraction
+      if divisor.size == 1
+        return nil
+      body = "(" + body + ")/(" + divisor.join(" + ") + ")"
+    function = (@binary ? "fun u t => " : "fun t => ") + body
     weights.push(function)
     "use " + weights.join(", ")
 
@@ -157,6 +179,35 @@
       return tm_instantiate(@model.b, t.b, 0)
     mk_app(expand(t.a), expand(t.b))
 
+  # Clear one common unknown denominator per equation. Only affine
+  # occurrences of f at the same input are allowed. This is a proposal
+  # step: field_simp must prove nonvanishing in the actual context.
+  -> argument(t)
+    if t.tag != :app
+      return nil
+    if tm_eq(t.a, @unknown)
+      return t.b
+    x = argument(t.a)
+    x == nil ? argument(t.b) : x
+
+  -> cleared(t, x, divisor)
+    if !tm_free_in?(@unknown, t)
+      return mk_apps(@times, [t, divisor])
+    if t.tag != :app
+      raise "partial rational function"
+    if tm_eq(t.a, @unknown) && tm_eq(t.b, x)
+      return tm_instantiate(@model.b, x, 0)
+    if t.a.tag == :const && t.a.op == OP_NEG
+      return mk_app(t.a, cleared(t.b, x, divisor))
+    op = binop_opcode(t)
+    if op == OP_ADD || op == OP_SUB
+      return mk_apps(t.a.a, [cleared(t.a.b, x, divisor), cleared(t.b, x, divisor)])
+    if op == OP_MUL && !tm_free_in?(@unknown, t.a.b)
+      return mk_app(t.a, cleared(t.b, x, divisor))
+    if (op == OP_MUL || op == OP_DIV) && !tm_free_in?(@unknown, t.b)
+      return mk_apps(t.a.a, [cleared(t.a.b, x, divisor), t.b])
+    raise "expected an affine rational constraint"
+
   -> collect(t)
     @budget[0] -= 1
     if @budget[0] <= 0 || @rows.size > 64
@@ -174,8 +225,20 @@
       return
     if !cmp_rel?(t) || !ty_eq(type_of(t.b), @ty)
       return
-    a = expand(t.a.b)
-    b = expand(t.b)
+    a = nil
+    b = nil
+    if @fraction
+      if binop_opcode(t) != OP_EQ
+        return
+      x = argument(t)
+      if x == nil || tm_free_in?(@unknown, x)
+        return
+      divisor = tm_instantiate(@denominator.b, x, 0)
+      a = cleared(t.a.b, x, divisor)
+      b = cleared(t.b, x, divisor)
+    else
+      a = expand(t.a.b)
+      b = expand(t.b)
     index = nil
     @indices.each_with_index -> (v, i)
       if tm_free_in?(v, t)

@@ -226,8 +226,11 @@ symbols in the goal and its hypotheses. For an existential of the form
 `∃ y, R inputs y` it can work backwards through rules for R, recursively
 finding values for their inputs. Each proposed witness goes through the
 ordinary tactic elaborator. Search tries applications, rewrites, logical
-steps and arithmetic on isolated goals. It reuses a successful subproof
-only with the same local variables and hypotheses. The complete script
+steps and arithmetic on isolated goals. The [proof graph](lib/discovery_frontier.w)
+explores alternative tactics one level at a time. It shares pending
+subgoals at equal depth with identical local variables, hypotheses and
+unfolding allowance. A failed prerequisite cancels its route. Other
+routes can still need a shared subgoal. The complete script
 must replay as a closed proof of the original statement with dependencies
 eligible for automatic search.
 
@@ -253,12 +256,20 @@ A rational counterexample to a universal sign condition adds a new point
 constraint and triggers another fit. All universal claims still require
 proofs. [Examples](benchmarks/discovery/refinement.sat)
 
+Search can also fit rational functions of degree at most four in each
+of the numerator and denominator. Import `arith` for `field_simp` to
+discharge denominator obligations. [Norm witnesses](lib/norm_witness.w)
+give explicit functions for sums of squares and can infer d in
+f² + d g². [Formal series](prelude/formal_series.sat) support search
+for the first nonzero coefficient and its order together, including
+symbolic Cauchy products.
+
 The [discovery benchmark](benchmarks/discovery/README.md) compares bare
-`auto` and `prove` on 41 statement-only problems. It checks 31 explicit
-witnesses including 17 functions, at least 15 intermediate lemmas,
-and 15 controls that should stay open. A separate uncached audit checks
-the scripts and compares both versions of the synthesized sphere packing
-numerators with the reference formulas. Run it with the release binary above.
+`auto` and `prove` on 67 statement-only problems. It checks 82 explicit
+witnesses including 43 functions, at least 15 intermediate lemmas,
+and 23 controls that should stay open. A separate uncached audit checks
+the scripts and compares three versions of each synthesized sphere packing
+numerator with the reference formulas. Run it with the release binary above.
 
 ```sh
 ruby bits/tungsten-satori/benchmarks/discovery/run.rb /tmp/satori

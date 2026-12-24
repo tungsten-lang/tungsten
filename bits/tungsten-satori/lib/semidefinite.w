@@ -169,17 +169,12 @@
     # polynomials and scalar multiples then use the same rounding grids.
     num = 0
     den = 1
-    at_one = Q_ZERO
-    even = true
     poly.each -> (id, q)
       if labels[id] == nil
         return false
-      if even && @certificate.root_of(id) == nil
-        even = false
-      at_one = q_add(at_one, q)
       num = int_gcd(num, q[0])
       den = zmul(den / int_gcd(den, q[1]), q[1])
-    if at_one[0] < 0 || (strict && at_one[0] == 0)
+    if !sign_constraints(poly, strict)
       return false
     @unit = q_make(num, den)
     @target = f64[@m]
@@ -195,8 +190,56 @@
     while i < @m
       @target[i] /= @scale
       i += 1
-    @boundary = at_one[0] == 0
-    equations(labels, even)
+    equations(labels)
+
+  # At a sign point each monomial depends only on its odd exponents.
+  # Enumerate a small orbit. Outside the first six axes keep +1.
+  -> negative_at?(id, mask)
+    mono = @ctx.monos[id]
+    flip = false
+    i = 0
+    while i < mono.size
+      bit = @bits[mono[i]]
+      if bit != nil && (mask & bit) != 0 && mono[i+1] % 2 != 0
+        flip = !flip
+      i += 2
+    flip
+
+  -> sign_constraints(poly, strict)
+    @bits = {}
+    count = 1
+    @basis.each -> (id)
+      mono = @ctx.monos[id]
+      i = 0
+      while i < mono.size && count < 64
+        if @bits[mono[i]] == nil
+          @bits[mono[i]] = count
+          count *= 2
+        i += 2
+    @symmetries = u32[0]
+    @zeros = []
+    mask = 0
+    while mask < count
+      value = Q_ZERO
+      invariant = true
+      poly.each -> (id, q)
+        if negative_at?(id, mask)
+          invariant = false
+          value = q_sub(value, q)
+        else
+          value = q_add(value, q)
+      if value[0] < 0 || (strict && value[0] == 0)
+        return false
+      if invariant && mask != 0
+        @symmetries.push(mask)
+      if value[0] == 0
+        vec = []
+        @basis.each -> (id) vec.push(negative_at?(id, mask) ? Q_NEG_ONE : Q_ONE)
+        if !@zeros.include?(vec)
+          @zeros.push(vec)
+      mask += 1
+    @boundary = !@zeros.empty?()
+    true
 
   # Each sparse equation is a linear polynomial in upper-triangle
   # entries, with -1 denoting its constant. Store pivot = expression.
@@ -206,16 +249,15 @@
     @rules.push([pos, poly_scale(row, q_div(Q_NEG_ONE, coeff))])
     @fixed[pos] = true
 
-  -> equations(labels, even)
+  -> equations(labels)
     size = @basis.size
     @rules = []
     @fixed = {}
     labels.each -> (id, k)
       slots = @groups[k]
-      # For an even polynomial, averaging over independent sign flips
-      # preserves positive semidefiniteness and the polynomial. Products
-      # with an odd exponent vanish entry by entry in that average.
-      if even && slots.size > 1 && @certificate.root_of(id) == nil
+      # Average G with S G S for each invariant sign flip S. The PSD
+      # cone and polynomial are preserved, but opposite parities decouple.
+      if slots.size > 1 && @symmetries.any?(-> (mask) negative_at?(id, mask))
         slots.each -> (slot)
           @rules.push([slot, {}])
           @fixed[slot] = true
@@ -226,16 +268,15 @@
       slots.each -> (pos)
         row[pos] = pos / size == pos % size ? Q_ONE : [2, 1]
       pivot(row, slots[0])
-    # If the polynomial vanishes at all ones, a PSD Gram matrix G
-    # must annihilate the vector of ones. Preserve this nullspace in
-    # the exact solve instead of hoping rounding leaves it unchanged.
-    if @boundary
+    # At a real zero v' G v = 0 implies G v = 0. Keep these exact
+    # linear equations through rounding, including mixed-sign zeros.
+    @zeros.each -> (vec)
       i = 0
       while i < @n
         row = {}
         j = 0
         while j < @n
-          row[i <= j ? i*size+j : j*size+i] = Q_ONE
+          row[i <= j ? i*size+j : j*size+i] = vec[j]
           j += 1
         @rules.each -> (rule)
           coeff = row[rule[0]]
@@ -277,6 +318,32 @@
           return nil
         q = q_make(scaled.round, grid)
       @matrix[pos] = q_mul(q, @unit)
+    finish_matrix(strict)
+
+  # For explicit sums of squares, a feasible Gram matrix can have
+  # too many rows. Try small integral values in content units on the
+  # reduced affine space before accepting a larger decomposition.
+  -> small_factors(poly, limit)
+    if !prepare(poly, false) || @free.size > 4
+      return nil
+    @matrix = Array.new(@basis.size*@basis.size, Q_ZERO)
+    @budget = [2048]
+    choices = [0, 1, -1, 2, -2]
+    code = 0
+    while code < 128 && @budget[0] > 0
+      n = code
+      @free.each -> (pos)
+        @matrix[pos] = q_mul(@unit, [choices[n % 5], 1])
+        n /= 5
+      if n != 0
+        break
+      rows = finish_matrix(false)
+      if rows != nil && rows.size <= limit
+        return rows
+      code += 1
+    nil
+
+  -> finish_matrix(strict)
     i = @rules.size - 1
     while i >= 0
       rule = @rules[i]

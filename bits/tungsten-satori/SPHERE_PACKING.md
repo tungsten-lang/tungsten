@@ -136,6 +136,29 @@ The runner checks the complete numerators against `packing.psi8` and
 transformation law are supplied. The proof establishes the polynomial
 identity even at a zero of D, without dividing there.
 
+### Finding orders from series
+
+[The formal series](prelude/packing_orders.sat) use the local coordinate
+r = exp(πiz) for theta functions and q = r² for the Eisenstein expansions.
+`fps.initial a n c` requires all coefficients below n to vanish and c to be
+the nonzero coefficient at n. [Discovery](benchmarks/discovery/orders.sat)
+finds the following pairs by exact evaluation.
+
+| Input series | Dimension 8 | Dimension 24 |
+| --- | ---: | ---: |
+| Eisenstein numerator in q | (2, 518400) | (3, −3657830400) |
+| Theta numerator in r | (3, 20480) | (5, 7340032) |
+| Denominator in r | (2, 256) | (4, 65536) |
+
+In each joint problem the input is the denominator series D or D².
+The solver chooses its order n and leading coefficient, then searches
+for d, w and g with F(a,b) = a^(n+1) g(a,b). The independent numerator
+series above check the extra order of vanishing. The runner also proves
+equality with each reference polynomial for all real a and b. The
+coordinate, denominator family, one additional zero and transformation
+law are inputs. Equating formal leading terms gives no sign estimate on
+the upper half-plane and no convergence proof.
+
 [The Fourier proofs](prelude/packing_fourier.sat) specialize
 [shifted Poisson summation](prelude/analysis/poisson_jacobi_theta.sat)
 at 1/2. Both the shifted lattice sum and its cosine series have proved

@@ -547,14 +547,38 @@
     right = replay_rows(split.negative_rows, [opposite, neg], [Q_ONE, split.weight])
     @k.disj_cases(cases, left, right)
 
-  -> prove(goal, hints)
-    c = goal.concl
-    if cost(c.a.b, 1) + cost(c.b, 1) > 128 || !@nonlinear
-      return nil
+  -> initialize_search()
     @order = PolynomialReduction.new(@ty)
     @ctx = @order.ctx
     @updates = [512]
     @sdp = nil
+    @ctx
+
+  # Inequality proofs may discard a positive constant margin. Recover it
+  # when the requested certificate is an equality of polynomials.
+  -> witness_rows(poly, limit)
+    rows = gram_rows(poly, false)
+    if rows == nil || rows.size > limit
+      rows = SemidefiniteGram.new(@ctx, self).small_factors(poly, limit)
+    if rows == nil
+      rows = decompose(poly, false)
+    if rows == nil
+      return nil
+    rest = poly
+    rows.each -> (row)
+      square = poly_mul(row[1], row[1], @ctx)
+      rest = poly_add(rest, poly_scale(square, q_neg(row[0])))
+    if !rest.empty?()
+      if rest.size != 1 || rest[0] == nil || rest[0][0] < 0
+        return nil
+      rows.push([rest[0], poly_const(Q_ONE)])
+    rows
+
+  -> prove(goal, hints)
+    c = goal.concl
+    if cost(c.a.b, 1) + cost(c.b, 1) > 128 || !@nonlinear
+      return nil
+    initialize_search()
     poly = difference(c)
     strict = c.a.a.op == OP_LT
     result = decompose(poly, strict)

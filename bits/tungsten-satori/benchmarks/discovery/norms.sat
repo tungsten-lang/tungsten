@@ -1,0 +1,31 @@
++ problem.gaussian_pair :
+    ∃ f g : ℚ → ℚ, ∀ x : ℚ, (f x)^2 + (g x)^2 = x^4 + 5*x^2 + 4
+
++ problem.real_contact :
+    ∃ f g : ℝ → ℝ, ∀ x : ℝ,
+      (f x)^2 + (g x)^2 = x^6 - 2*x^5 + 6*x^4 - 10*x^3 + 9*x^2 - 8*x + 4
+
++ problem.shifted_pair :
+    ∃ f g : ℚ → ℚ, ∀ x : ℚ, (f x)^2 + 3*(g x)^2 = x^2 - 4*x + 7
+
++ problem.extension :
+    ∃ d : ℚ, ∃ f g : ℚ → ℚ, 0 < d ∧ (∀ x : ℚ, (f x)^2 + d*(g x)^2 = x^4 + 10*x^2 + 16)
+
++ problem.affine_sos :
+    ∃ f g : ℚ → ℚ → ℚ, ∀ x y : ℚ, (f x y)^2 + (g x y)^2 = x^4 + y^4 + 1 - x^2*y^2 - 2*x*y
+
++ problem.sign_sos :
+    ∃ f g : ℝ → ℝ → ℝ → ℝ, ∀ x y z : ℝ,
+      (f x y z)^2 + (g x y z)^2 = x^4 + y^4 + z^4 - x^2*y^2 + 2*x*y*z^2
+
++ problem.margin_sos :
+    ∃ f g h : ℚ → ℚ → ℚ, ∀ x y : ℚ,
+      (f x y)^2 + (g x y)^2 + (h x y)^2 = x^2 + 2*x*y + 2*y^2 + 1/4
+
++ problem.rational_center :
+    ∃ d : ℚ, ∃ f g : ℚ → ℚ, 0 < d ∧
+      (∀ x : ℚ, (f x)^2 + d*(g x)^2 = x^2 - 11*x + 87/2)
+
++ problem.binary_norm :
+    ∃ d : ℝ, ∃ f g : ℝ → ℝ → ℝ, 0 < d ∧
+      (∀ x y : ℝ, (f x y)^2 + d*(g x y)^2 = x^2 + 6*x*y + 38*y^2)

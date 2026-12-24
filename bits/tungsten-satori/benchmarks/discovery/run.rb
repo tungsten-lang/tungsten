@@ -18,12 +18,12 @@ def run(*args)
   [out, status.success?, elapsed]
 end
 
-fixtures = %w[numerators weights refinement recursive series eisenstein modular fourier inversion invention synthesis]
+fixtures = %w[numerators weights refinement recursive series eisenstein modular fourier inversion invention synthesis dag rational norms orders]
 src = fixtures.map { |file| File.read(File.join(__dir__, "#{file}.sat")) }.join("\n")
 names = src.scan(/^\+ (problem\.\w+)/).flatten
 controls = File.join(__dir__, "controls.sat")
 invalid = File.read(controls).scan(/^\+ (reject\.\w+)/).flatten
-abort "unexpected problem set" unless names.size == 41 && names.uniq == names && invalid.size == 15 && invalid.uniq == invalid
+abort "unexpected problem set" unless names.size == 67 && names.uniq == names && invalid.size == 23 && invalid.uniq == invalid
 Dir.mktmpdir("satori-discovery") do |dir|
   path = File.join(dir, "problems.sat")
   # These fixtures use one paragraph per bare declaration.
@@ -39,11 +39,20 @@ Dir.mktmpdir("satori-discovery") do |dir|
   proof, ok, elapsed = run(satori, "prove", path)
   abort proof unless ok && proof.scan(/^\+ (problem\.\w+)/).flatten == names
   choices = proof.scan(/^  use (.+)$/).flatten
-  functions = choices.count { |line| line.match?(/^(?:\d+, )*fun /) }
-  exponents = choices.sum { |line| line[/\A(?:\d+, )*/].count(",") }
-  witnesses = choices.size + exponents
+  # In these fixtures no individual witness contains a comma.
+  terms = choices.flat_map { |line| line.split(", ") }
+  functions = terms.count { |term| term.start_with?("fun ") }
+  witnesses = terms.size
+  scripts = proof.split(/(?=^\+ problem\.)/).to_h { |p| [p[/^\+ problem\.(\w+)/, 1], p] }
+  rationals = %w[circle_cos circle_sin shifted_kernel remove_factor repeated_pair]
+  rationals.each do |name|
+    abort "missing fraction for #{name}" unless scripts.fetch(name).match?(%r{^  use fun .+\)/\(})
+  end
+  { "extension" => 2, "rational_center" => 53, "binary_norm" => 29 }.each do |name, d|
+    abort "wrong extension for #{name}" unless scripts.fetch(name).match?(/^  use #{d}, fun .+, fun /)
+  end
   cuts = proof.scan(/^ +have /).size
-  abort "missing synthesized witnesses" unless witnesses == 31 && functions == 17 && exponents == 8
+  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 82 && functions == 43
   abort "missing recursive proofs" unless cuts >= 15 && proof.match?(/^      have /)
   puts "Discovery solved #{names.size}/#{names.size} in #{elapsed.round(3)} s"
   puts "Found #{witnesses} witnesses including #{functions} functions, and #{cuts} intermediate lemmas"
@@ -52,8 +61,8 @@ Dir.mktmpdir("satori-discovery") do |dir|
   abort out unless !ok && out.strip == "-- prove: open goals: #{invalid.join(", ")}"
   puts "Left all #{invalid.size} controls open in #{elapsed.round(3)} s"
 
-  # Both versions of each packing problem must precede the first
-  # import. Compare their witnesses only after synthesis has finished.
+  # The two problems per dimension that use only polynomial constraints
+  # precede all imports. The joint problems need the series definitions.
   before_imports = proof.split(/^import /, 2).first
   solutions = before_imports.split(/(?=^\+ )/).to_h do |part|
     [part[/^\+ problem\.(\w+)/, 1], part[/^  use (.+)$/, 1]]
@@ -63,8 +72,23 @@ Dir.mktmpdir("satori-discovery") do |dir|
     form = solutions.fetch("weight_#{label}")
     d, w, residual = solutions.fetch("cusp_#{pole}").split(", ", 3)
     abort "wrong scaling for #{dimension}" unless [d, w] == [degree.to_s, weight.to_s]
+    # The two joint problems supply the series without the denominator
+    # order. Compare the resulting order, degree and weight to independent
+    # proofs, then check the new function against the reference as well.
+    initial, fit = scripts.fetch("from_delta#{pole}").scan(/^  use (.+)$/).flatten
+    reference = pole == 1 ? "discriminant" : "double_pole"
+    abort "denominator order mismatch" unless initial == scripts.fetch(reference)[/^  use (.+)$/, 1]
+    order = initial.split(", ").first.to_i
+    numerator = scripts.fetch("theta_order#{dimension}")[/^  use (\d+), /, 1].to_i
+    abort "wrong order for #{dimension}" unless order == 2*pole && numerator == order + 1
+    joint_d, joint_w, joint = fit.split(", ", 3)
+    abort "inconsistent scaling" unless [joint_d, joint_w] == [d, w]
     comparisons << <<~SAT
       + check.psi#{dimension} (x y : ℝ) : (#{form}) x y = packing.psi#{dimension} x y
+        unfold packing.psi#{dimension}
+        ring
+
+      + check.series#{dimension} (x y : ℝ) : x^#{numerator} * ((#{joint}) x y) = packing.psi#{dimension} x y
         unfold packing.psi#{dimension}
         ring
 
@@ -72,11 +96,11 @@ Dir.mktmpdir("satori-discovery") do |dir|
         unfold packing.psi#{dimension}
         ring
     SAT
-    puts "Dimension #{dimension} recovered degree #{d} and modular weight −#{w}"
+    puts "Dimension #{dimension} recovered orders #{order} and #{numerator}, degree #{d} and modular weight −#{w}"
   end
   File.write(path, ([proof] + comparisons).join("\n"))
   out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
   abort out unless ok && out.scan(/^✓ (problem\.\w+) /).flatten == names &&
-                   out.scan(/^✓ (check\.\w+) /).flatten == %w[check.psi8 check.cusp8 check.psi24 check.cusp24]
+                   out.scan(/^✓ (check\.\w+) /).flatten == %w[check.psi8 check.series8 check.cusp8 check.psi24 check.series24 check.cusp24]
   puts "Replayed #{names.size} proofs and checked both reference numerators in #{elapsed.round(3)} s"
 end

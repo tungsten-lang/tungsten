@@ -46,3 +46,27 @@ import gaussian_eigen
 + reject.conflicting_degrees :
     ∃ d : ℕ, ∃ f : ℚ → ℚ, f 1 = 1 ∧ (∀ x : ℚ, f x = x^d) ∧
       (∀ x : ℚ, f (2*x) = 8*f x) ∧ (∀ x : ℚ, x^d = x^4)
+
+import packing_orders
+
++ reject.pole :
+    ∃ f : ℝ → ℝ, ∀ x : ℝ, (x-1)*f x = 1
+
++ reject.origin :
+    ∃ f : ℚ → ℚ, ∀ x : ℚ, x*f x = 1
+
++ reject.odd_contact :
+    ∃ f g : ℚ → ℚ, ∀ x : ℚ, (f x)^2 + (g x)^2 = (x-1)*(x^2+1)
+
++ reject.negative_norm :
+    ∃ d : ℚ, ∃ f g : ℚ → ℚ, 0 < d ∧ (∀ x : ℚ, (f x)^2 + d*(g x)^2 = x^2 - 2)
+
++ reject.wrong_order :
+    ∃ n : ℕ, ∃ c : ℝ, fps.initial (packing.D packing.A packing.B) n c ∧ n = 3
+
++ reject.zero_series :
+    ∃ n : ℕ, ∃ c : ℝ, fps.initial (fun i => 0) n c
+
++ reject.context (P Q : Prop) : (P → P) ∧ (Q → P)
+
++ reject.unknown_prefix (a : ℕ → ℝ) (ha : a 1 = 1) : fps.initial a 1 1

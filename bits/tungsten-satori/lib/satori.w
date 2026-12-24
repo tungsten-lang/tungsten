@@ -57,6 +57,8 @@ use incremental
 use session
 use find
 use invention
+use norm_witness
+use discovery_frontier
 use discovery
 
 SATORI_VERSION = "0.1.0"

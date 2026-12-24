@@ -130,3 +130,30 @@ import limit_support
     (fps.growth_prefix a A k n pa ha) (fps.growth_prefix b B l n pb hb)
   rw [pow_succ.real, pow_add.real]
   linarith
+
+-- Certify both the vanishing prefix and the first surviving coefficient.
+-> fps.initial (a : ℕ → ℝ) (n : ℕ) (c : ℝ) : Prop :=
+  (∀ i < n, a i = 0) ∧ a n = c ∧ c ≠ 0
+
++ fps.initial.mul (a b : ℕ → ℝ) (p q : ℕ) (x y : ℝ)
+    (ha : fps.initial a p x) (hb : fps.initial b q y) :
+    fps.initial (fps.mul a b) (p+q) (x*y)
+  unfold fps.initial at ha hb ⊢
+  refine ⟨?_, ?_, mul_ne_zero.real x y ha.2.2 hb.2.2⟩
+  · intro i hi
+    exact fps.order a b p q i ha.1 hb.1 hi
+  · rw [fps.leading a b p q ha.1 hb.1, ha.2.1, hb.2.1]
+
++ fps.initial.unique (a : ℕ → ℝ) (p q : ℕ) (x y : ℝ)
+    (hp : fps.initial a p x) (hq : fps.initial a q y) : p = q ∧ x = y
+  unfold fps.initial at hp hq
+  have l : ¬ p < q
+    intro h
+    apply hp.2.2
+    rw [← hp.2.1, hq.1 p h]
+  have r : ¬ q < p
+    intro h
+    apply hq.2.2
+    rw [← hq.2.1, hp.1 q h]
+  have eq : p = q := by omega
+  exact ⟨eq, by rw [← hp.2.1, ← hq.2.1, eq]⟩

@@ -1,0 +1,39 @@
+import packing_orders
+
++ problem.eis_order8 :
+    ∃ n : ℕ, ∃ c : ℝ, fps.initial (packing.phi8_num packing.E2 packing.E4 packing.E6) n c
+
++ problem.eis_order24 :
+    ∃ n : ℕ, ∃ c : ℝ, fps.initial (packing.phi24_num packing.E2 packing.E4 packing.E6) n c
+
++ problem.theta_order8 :
+    ∃ n : ℕ, ∃ c : ℝ, fps.initial (packing.P8 packing.A packing.B) n c
+
++ problem.theta_order24 :
+    ∃ n : ℕ, ∃ c : ℝ, fps.initial (packing.P24 packing.A packing.B) n c
+
++ problem.discriminant :
+    ∃ n : ℕ, ∃ c : ℝ, fps.initial (packing.D packing.A packing.B) n c
+
++ problem.double_pole :
+    ∃ n : ℕ, ∃ c : ℝ, fps.initial (fps.square (packing.D packing.A packing.B)) n c
+
++ problem.symbolic_product (a b : ℕ → ℝ) (p q : ℕ) (u v : ℝ)
+    (ha : fps.initial a p u) (hb : fps.initial b q v) :
+    ∃ n : ℕ, ∃ c : ℝ, fps.initial (fps.mul (fps.mul a b) (fps.mul a b)) n c
+
++ problem.from_delta1 :
+    ∃ n : ℕ, ∃ c : ℝ, fps.initial (packing.D packing.A packing.B) n c ∧
+      (∃ d w : ℕ, ∃ g : ℝ → ℝ → ℝ, g 1 0 = 2 ∧
+        (∀ a b : ℝ, (a+b)*(a+b)^n * g (a+b) (-b) - b*b^n * g b a = a*a^n * g a b) ∧
+        (∀ a b t : ℝ, (t*a)*(t*a)^n * g (t*a) (t*b) = t^d * (a*a^n * g a b)) ∧
+        (∀ a b t : ℝ, t^w * (t^2*b)*(t^2*b)^n * g (t^2*b) (t^2*a) * (a*b*(a+b))^n =
+          b*b^n * g b a * ((t^2*b)*(t^2*a)*(t^2*b+t^2*a))^n))
+
++ problem.from_delta2 :
+    ∃ n : ℕ, ∃ c : ℝ, fps.initial (fps.square (packing.D packing.A packing.B)) n c ∧
+      (∃ d w : ℕ, ∃ g : ℝ → ℝ → ℝ, g 1 0 = 2 ∧
+        (∀ a b : ℝ, (a+b)*(a+b)^n * g (a+b) (-b) - b*b^n * g b a = a*a^n * g a b) ∧
+        (∀ a b t : ℝ, (t*a)*(t*a)^n * g (t*a) (t*b) = t^d * (a*a^n * g a b)) ∧
+        (∀ a b t : ℝ, t^w * (t^2*b)*(t^2*b)^n * g (t^2*b) (t^2*a) * (a*b*(a+b))^n =
+          b*b^n * g b a * ((t^2*b)*(t^2*a)*(t^2*b+t^2*a))^n))

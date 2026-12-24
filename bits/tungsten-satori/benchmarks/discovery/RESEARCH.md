@@ -55,9 +55,10 @@ theta coordinates, weights, functional equations, a contour or a sign
 argument. Search still needs a way to get from the density objective to
 these constraints. The [weight experiment](weights.sat) now derives the
 degrees and weights when given pole orders and a required extra zero at
-the cusp. A harder test would replace this factorization with cancellation
-of leading series coefficients and require the solver to infer the
-necessary vanishing orders.
+the cusp. The [joint series problems](orders.sat) go further by recovering
+orders from coefficients of the supplied denominator series. They still
+specify the extra zero. Inferring that requirement and choosing the
+denominator from the density objective remain open.
 
 There is also a mathematical limitation to the current Gaussian examples.
 The relevant shell radii are √(2n), beginning at n = 1 in dimension 8 and

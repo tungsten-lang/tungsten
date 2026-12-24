@@ -18,16 +18,20 @@ TUNGSTEN_MEMORY_LIMIT=2400M ruby "$D/run.rb" /tmp/satori
 /tmp/satori prove "$D/weights.sat" > /tmp/weights.sat && /tmp/satori --audit --no-cache /tmp/weights.sat
 ```
 
-The original suite has 13 problems about series, Eisenstein numerators,
-translations and Fourier limits. Two expansions add 13 and 15 more.
-The release at `ea3f9240e` left all 15 of the newest problems open. The
-new search solved all 15 with no imports beyond the default prelude.
+This suite contains 67 problems and 23 controls. The 26 newest problems
+cover proof sharing, rational functions, norm identities and formal
+vanishing orders. With the same updated prelude, the previous release
+(`dec63f039`) solved the three proof sharing examples and left the
+other 23 new problems open. This comparison isolates search changes.
+The new examples were also used during development.
 
-In one local release run, bare `auto` solved 3/41. Discovery solved 41/41
-in 3.79 seconds with warm imports, left all 15 controls open and took
-25.10 seconds for the uncached audit including four comparisons with
-the reference formulas. These are single observations. The controls
-test rejection and do not establish that every open goal is false.
+In one local release run, bare `auto` solved 5/67. Discovery solved
+67/67 in 7.40 seconds with warm imports and printed 82 witnesses
+(including 43 functions) plus 17 intermediate lemmas.
+All 23 controls stayed open in 6.32 seconds. A fresh uncached audit
+replayed the 67 proofs and six reference comparisons in 35.03 seconds.
+These are single observations. An open goal alone does not establish
+that a statement is false.
 
 | Added problems | What search must produce |
 | --- | --- |
@@ -38,15 +42,68 @@ test rejection and do not establish that every open goal is false.
 | [Four exponent problems](weights.sat) | Two packing degrees and weights, an unrelated scaling law and a joint fit to two data points |
 | [Five recursive problems](recursive.sat) | Proofs with nested intermediate facts or successive independent lemmas |
 | [Six refinement problems](refinement.sat) | Functions with global upper or lower bounds, strict positivity, prescribed zeros or an unknown exponent |
+| [Three branching problems](dag.sat) | Simultaneous obligations with shared subproofs and distinct local contexts |
+| [Five rational functions](rational.sat) | Circle coordinates and kernels with shifted, repeated or redundant factors |
+| [Nine norm identities](norms.sat) | Explicit square terms, including three unknown quadratic extension parameters |
+| [Nine series problems](orders.sat) | Six leading terms, a symbolic product and two joint searches for orders, degrees, weights and functions |
 
-There were 31 explicit witnesses, including 17 functions and eight
-exponents, and 15 proved intermediate lemmas. [The generator](../../lib/invention.w) handles
+### Sharing work between routes
+
+[The frontier](../../lib/discovery_frontier.w) applies DETOUR's idea
+of processing equal arrival times together. Each tactic consumes one
+level. A proof has alternatives at each goal and needs all the children
+of one successful alternative. A hash hit only identifies a candidate.
+Sharing requires the same conclusion, local variables, named hypotheses,
+depth and unfolding allowance. A failed prerequisite cancels its route.
+Search drops a subgoal only when no live route still requires it.
+
+The [focused spec](../../spec/discovery_spec.w) reduces a 31-node
+conjunction tree to five distinct goals. Replay still checks all 16
+leaves. Another test makes one route fail, skips its unused sibling and
+finishes a second route using their shared goal. The queue runs on one
+thread. Probes have unequal costs, recursive lemma search uses its own
+depth limit and the solver accepts the first completed proof. There is
+no guarantee of a shortest script or a least expensive proof.
+
+### Polynomial and rational functions
+
+[The generator](../../lib/invention.w) handles
 univariate polynomials and homogeneous binary forms of degree at most seven
 over ℚ and ℝ. It groups coefficients of the universal variables, splits
 signed unknowns into differences of nonnegative ones, and solves a bounded
 linear problem with exact rational simplex. Strict bounds share a positive
 margin. Search tries smaller bases first. Nonlinear coefficient constraints
 and nested applications of the unknown function can defeat it.
+
+After a failed polynomial fit, univariate equality constraints can
+suggest P/Q with degrees at most four and Q(0) = 1. Each equality must
+be affine in f evaluated at one common input. Clearing Q gives linear
+coefficient constraints on P and Q. The proof checks the original
+formula with `field_simp`, including nonvanishing. In particular, the
+control (x−1) f(x) = 1 must remain open.
+
+### Detecting zeros and constructing squares
+
+[Norm search](../../lib/norm_witness.w) looks for U² + d V².
+A factor (x−a)² + d b² gives a pair of conjugate roots, or a repeated
+real root when b = 0. Exact division tries integer centers from −4 to
+4 and heights b from 0 to 4 through degree eight. Multiplication uses
+the relation j² = −d to combine factors as U + jV. For an even quartic
+the roots in x² can supply d. A second method completes squares over ℚ
+and moves square factors out of a positive rational pivot. For example,
+x² − 11x + 87/2 becomes (x−11/2)² + 53(1/2)². The proposed extension
+is a way to generate rational coordinates. Replay needs only the
+expanded polynomial identity and positivity of d.
+
+For multivariate sums, [the Gram search](../../lib/semidefinite.w)
+tests sign points on up to six axes. At a real zero, the basis vector v
+must satisfy Gv = 0 for any positive semidefinite Gram matrix G.
+Averaging over sign changes that preserve the input removes entries
+between different parities. These constraints are exact. A complex
+zero alone would not justify the nullspace step. For a prescribed
+number of squares the solver also tries small integral values for at
+most four free entries after elimination. A positive constant margin
+must be restored when printing an equality certificate.
 
 ### Recursive lemmas
 
@@ -116,6 +173,23 @@ before trying the next exponent. For example, f(1) = 1 and f(2) = 8 admit
 the line 7x − 6. Adding f(t) = t^d and t^w f(t) = t⁹ instead yields
 f(t) = t³ with (d,w) = (3,6). The emitted proof checks the identities for
 every t. The procedure does not claim uniqueness or minimality.
+
+### Discovering the orders as well
+
+[Formal inputs](../../prelude/packing_orders.sat) define the series
+without giving their leading coefficients. Search inspects indices
+0 through 12 and stops at the first unknown coefficient. Symbolic
+Cauchy products can instead use hypotheses and `fps.initial.mul`.
+The witness proves the entire vanishing prefix, the coefficient at
+the chosen index and its nonvanishing.
+
+[Two combined statements](orders.sat) use the discovered order n in
+the remaining constraints on a^(n+1) g(a,b). The extra zero is a
+requirement. The two resulting values of n are 2 and 4 in the theta
+coordinate r. The separate numerator calculations give 3 and 5 in r
+and the Eisenstein numerators give 2 and 3 in q = r². The runner checks
+all six synthesized forms against the reference polynomials during a
+fresh audit. [Series and coordinate conventions](../../SPHERE_PACKING.md)
 
 ## Research archive experiment
 

@@ -1,0 +1,27 @@
+-- Cusp at infinity, in r = exp(πiz).  After S the vanishing variable
+-- is θ₁₀⁴ and the unit is θ₀₁⁴. These are formal coefficients only.
+import packing_eisenstein
+
+-> packing.tri (n : ℕ) : ℝ :=
+  ∑ i < n+1, if i*(i+1) = n then 1 else 0
+
+-> packing.alternating (n : ℕ) : ℝ :=
+  if n = 0 then 1 else
+    ∑ i < n+1, if i*i = n then (if i % 2 = 0 then 2 else -2) else 0
+
+-> fps.square (a : ℕ → ℝ) : ℕ → ℝ := fps.mul a a
+-> packing.A (n : ℕ) : ℝ :=
+  if n = 0 then 0 else 16 * fps.square (fps.square packing.tri) (n-1)
+-> packing.B : ℕ → ℝ := fps.square (fps.square packing.alternating)
+
+-> packing.D (a b : ℕ → ℝ) : ℕ → ℝ :=
+  fps.square (fps.mul (fps.mul a b) (fun n => a n + b n))
+
+-- Evaluate the original sum of products before cancellation.
+-> packing.P8 (a b : ℕ → ℝ) (n : ℕ) : ℝ :=
+  fps.mul (fun i => 2*a i + b i) (fps.square (fps.mul (fun i => a i + b i) a)) n +
+  fps.mul (fun i => a i - b i) (fps.square (fps.mul a b)) n
+
+-> packing.P24 (a b : ℕ → ℝ) : ℕ → ℝ :=
+  fps.mul (fps.mul a (fps.square (fps.square a)))
+    (fun i => 7*fps.square b i + 7*fps.mul a b i + 2*fps.square a i)

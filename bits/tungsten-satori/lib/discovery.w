@@ -2,11 +2,12 @@
 # failed alternative can't fill a sibling's proof hole. Only scripts survive
 # the search, and the ordinary prover reconstructs the complete theorem.
 + ProofDiscovery
-  ro :refinements
+  ro :refinements, :shared_goals
 
   -> new(@session)
     @nodes = {}
     @refinements = 0
+    @shared_goals = 0
 
   -> tactic(step)
     if @nodes[step] == nil
@@ -142,11 +143,72 @@
         return true
     tm_eq(spine_head(term), head) && Matcher.new(rule.pvars, rule.tvs, true).m(rule.lhs, term, 0, true)
 
+  # fps.initial f n c requires every earlier coefficient to vanish
+  # and c to be nonzero. Refuse to jump over an undecidable coefficient.
+  -> series_head(goal, f, depth)
+    if depth > 6
+      return nil
+    goal.hyps.each -> (h)
+      args = strip_app(h[1])
+      if is_const?(args[0], "fps.initial") && args[1].size == 3 && tm_eq(args[1][0], f)
+        return [tm_show(args[1][1]), tm_show(args[1][2])]
+    if f.cl
+      i = 0
+      while i < 13
+        c = @probe.k.compute(mk_app(f, mk_nat(i))).concl.b
+        if c.tag != :lit
+          return nil
+        if !q_zero?(c.val)
+          return [i.to_s, tm_show(c)]
+        i += 1
+      return nil
+    pair = dest_binop(f, "fps.mul")
+    if pair == nil
+      return nil
+    a = series_head(goal, pair[0], depth+1)
+    b = series_head(goal, pair[1], depth+1)
+    if a == nil || b == nil
+      return nil
+    ["(" + a[0] + ") + (" + b[0] + ")", "(" + a[1] + ") * (" + b[1] + ")"]
+
+  -> series_witness(goal, outer)
+    inner = dest_unop_op(outer.b, OP_EX)
+    if inner == nil || inner.tag != :lam || !ty_eq(inner.ty, TY_REAL_SINGLETON)
+      return nil
+    body = inner.b
+    args = strip_app(binop_opcode(body) == OP_AND ? body.a.b : body)
+    if !is_const?(args[0], "fps.initial") || args[1].size != 3
+      return nil
+    f = args[1][0]
+    n = args[1][1]
+    c = args[1][2]
+    if f.mx != 0 || n.tag != :bnd || n.idx != 1 || c.tag != :bnd || c.idx != 0
+      return nil
+    begin
+      result = series_head(goal, f, 0)
+      if result != nil
+        return "use " + result.join(", ")
+    rescue _err
+      return nil
+    nil
+
   -> candidates(goal)
     c = goal.concl
     head = spine_head(c)
     op = head.tag == :const ? head.op : OP_NONE
     if op == OP_EX && c.b.tag == :lam
+      if ty_eq(c.b.ty, ty_nat)
+        head_step = series_witness(goal, c.b)
+        if head_step != nil
+          return [head_step]
+      if dest_unop_op(c.b.b, OP_EX) != nil && !ty_eq(c.b.ty, ty_nat)
+        begin
+          norm = NormWitness.new(@probe).synthesize(c.b)
+          if norm != nil
+            return [norm]
+        rescue _err
+          # Unsupported ring expressions can still match other rules.
+          norm = nil
       if c.b.ty.fun?() || (ty_eq(c.b.ty, ty_nat) && dest_unop_op(c.b.b, OP_EX) != nil)
         synthesis = PolynomialWitness.new(@probe)
         candidate = synthesis.synthesize(c.b)
@@ -167,7 +229,9 @@
       if tm_eq(c.a.b, c.b)
         return ["rfl"]
       steps.push("ring")
-    if arithmetic_guard?(c)
+      if (c.search_ops & TERM_DIVMOD) != 0 && @session.theorems["eq_div_iff.real"] != nil
+        steps.push("field_simp")
+    if arithmetic_guard?(c) || (c.cl && is_const?(head, "fps.initial"))
       steps.push("decide")
     if op == OP_LT || op == OP_LE
       steps.push("linarith")
@@ -203,21 +267,11 @@
       steps.push("unfold " + head.name)
     steps
 
-  -> solve(goal, path, unfolds)
-    if @fuel <= 0 || path.size >= 12 || !@probe.auto_small_term?(goal.concl, [768])
+  -> expand(goal, unfolds, branches)
+    if @fuel <= 0 || !@probe.auto_small_term?(goal.concl, [768])
       return nil
     if @probe.find_assumption(goal) != nil
       return ["assumption"]
-    if path.any?(-> (ancestor) same_goal?(ancestor, goal))
-      return nil
-    # Prefer a closing move over a new branch. Reuse successful subtrees
-    # (e.g. the two equal factors of a square) only in the same context.
-    bucket = @solved[goal.concl.h]
-    if bucket != nil
-      bucket.each -> (entry)
-        if same_goal?(entry[0], goal)
-          return entry[1]
-    branches = []
     candidates(goal).each -> (step)
       expanding = step.starts_with?("unfold ")
       if expanding && (unfolds >= 1 || !branches.empty?())
@@ -240,21 +294,6 @@
       proof = prove_with_cut(goal)
       if proof != nil
         return proof
-    branches.each -> (branch)
-      steps = [branch[0]]
-      i = 0
-      while i < branch[1].size
-        sub = solve(branch[1][i], path + [goal], unfolds + (branch[2] ? 1 : 0))
-        if sub == nil || steps.size + sub.size > 512
-          break
-        steps = steps + sub
-        i += 1
-      if i == branch[1].size
-        if bucket == nil
-          bucket = []
-          @solved[goal.concl.h] = bucket
-        bucket.push([goal, steps])
-        return steps
     nil
 
   # A cut has two obligations. Its proof can require smaller lemmas,
@@ -327,8 +366,9 @@
     r[1].each -> (nm) cur = @probe.intro1(cur, nm)
     @values = 64
     @fuel = 256
-    @solved = {}
-    steps = solve(cur.goal, [], 0)
+    frontier = DiscoveryFrontier.new(self)
+    steps = frontier.solve(cur.goal)
+    @shared_goals += frontier.reused
     if steps == nil
       # Run the full portfolio only once. Calling auto at each failed
       # rewrite duplicates its own unfolding and counterexample search.

@@ -13444,6 +13444,10 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     if th != nil
       return close(g, th)
     target = g.goal.concl
+    if seen.empty?() && binop_opcode(target) == OP_LE && dest_binop(target.b, "sum_list") != nil
+      th = ListPredicates.new(self).sum_bound(g.goal, hints)
+      if th != nil
+        return close(g, fit(g, th))
     if seen.empty?() && binop_opcode(target) == OP_EQ && !numeric_type?(type_of(target.b)) &&
         g.goal.hyps.size + hints.size <= 12 && auto_small_term?(target, [128])
       g.goal.hyps.each -> (h)
@@ -13470,11 +13474,17 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       th = auto_sum_induction(g.goal, hints)
       if th != nil
         return close(g, fit(g, th))
+    if seen.empty?() && (dest_unop(target, "converges") != nil || dest_unop(target, "summable") != nil)
+      th = TailSearch.new(self).convergence(g.goal, hints)
+      if th != nil
+        return close(g, fit(g, th))
     if seen.empty?() && dest_binop(target, "tends_to") != nil
       th = TailSearch.new(self).limit(g.goal, hints)
       if th != nil
         return close(g, fit(g, th))
     if root && hints.empty?()
+      if target.tag == :app && target.a.tag == :var && target.b.tag == :app && type_of(target.a).cod == ty_bool
+        fail_with_model(g.goal, ListPredicates.new(self).fold_model(g.goal))
       limit = dest_binop(target, "tends_to") != nil && (target.a.b.tag == :var ||
         (dest_unop(target.a.b, "partial_sum") != nil && target.a.b.b.tag == :var))
       sums = binop_opcode(target) == OP_EQ && dest_binop(target.a.b, "sum_below") != nil &&
@@ -13509,6 +13519,12 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       th = auto_list_evidence(g.goal, hints)
       if th != nil
         return close(g, th)
+    if seen.empty?() && (list_predicate_call?(target) ||
+        (g.goal.hyps.any?(-> (h) dest_binop(h[1], "mem") != nil) &&
+          (g.goal.hyps.any?(-> (h) list_predicate_call?(h[1])) || hints.any?(-> (h) list_predicate_call?(h.concl)))))
+      th = ListPredicates.new(self).prove(g.goal, hints)
+      if th != nil
+        return close(g, fit(g, th))
     if seen.empty?() && @session.theorems["darboux.add_monomial"] != nil
       integral = auto_polynomial_integral(g.goal, hints)
       if integral != nil

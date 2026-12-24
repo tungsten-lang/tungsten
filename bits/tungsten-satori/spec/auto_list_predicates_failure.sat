@@ -1,0 +1,18 @@
+import list_sum
+
++ no_mem (p : α → Prop) (xs : list α) (x : α) (h : all p xs) : p x := by auto
++ other_mem (p : α → Prop) (xs ys : list α) (x : α) (m : x ∈ ys) (h : all p xs) : p x := by auto
++ single (p : α → Prop) (xs : list α) (x : α) (m : x ∈ xs) (h : p x) : all p xs := by auto
++ reversed_imp (p q : α → Prop) (xs : list α) (h : ∀ x ∈ xs, q x → p x) (a : all p xs) :
+    all q xs := by auto
++ signed (f : α → ℝ) (xs : list α) (x : α) (m : x ∈ xs) : f x ≤ sum_list xs f := by auto
++ other_sum (f : α → ℤ) (xs ys : list α) (x : α) (m : x ∈ ys) (nn : ∀ y ∈ xs, 0 ≤ f y) :
+    f x ≤ sum_list xs f := by auto
++ other_sign (f g : α → ℚ) (xs : list α) (x : α) (m : x ∈ xs) (nn : ∀ y ∈ xs, 0 ≤ g y) :
+    f x ≤ sum_list xs f := by auto
+
+def some_ok (p : α → Prop) : list α → Prop
+  | [] => False
+  | x :: xs => p x ∨ some_ok p xs
+
++ wrong_recursion (p : α → Prop) (x : α) (xs : list α) (m : x ∈ xs) (h : some_ok p xs) : p x := by auto

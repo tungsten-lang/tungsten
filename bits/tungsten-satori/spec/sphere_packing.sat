@@ -1,0 +1,9 @@
+import sphere_packing_exp
+
+-- Signed coefficients force the interval step to use both endpoints.
++ packing.checked_interval : ∀ x : ℝ, 0 ≤ x → 0 ≤ x → x ≤ 1/4 → 1 < packing.eval x [2,-3,1]
+  exact packing.certify 0 (1/4) [2,-3,1] (by decide)
++ packing.endpoint : (247875/100000000 : ℝ) ≤ exp (0-6) ∧ exp (0-6) ≤ (247876/100000000 : ℝ)
+  exact packing.radius 6 (247875/100000000) (247876/100000000) 40 (by decide) (by decide) (by decide) (by decide) (by decide)
++ packing.normalized (p : ℝ) : p^4 * (2/4)^4 / 24 = p^4 / 384 := by exact packing.eight_volume p
++ packing.unimodular (p : ℝ) : p^12 * (4/4)^12 / (1*2*3*4*5*6*7*8*9*10*11*12) = p^12 / 479001600 := by exact packing.leech_volume p

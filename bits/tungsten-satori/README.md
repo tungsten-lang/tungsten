@@ -2204,6 +2204,14 @@ memberwise facts. `rw [list.all_iff]` converts `all p xs` to `∀ x ∈ xs, p x`
 `list.all_imp`, `list.all_map` and `list.all_append` transform, map and combine
 these predicates without another list induction.
 
+Bare `auto` transfers facts between `all p xs` and `∀ x ∈ xs, p x`.
+It can reconstruct this equivalence directly from the empty and cons
+equations, including for user-defined predicates with the same recursion.
+Membership and the pointwise implication must concern the same list.
+For an invalid fold invariant, `auto` tries the empty list and a singleton
+as appropriate. It reports a counterexample only after checking the full
+context and the negated goal. [Examples](spec/auto_list_predicates.sat)
+
 Bare `auto` proves `all P [a,b,c]` from proofs of `P a`, `P b` and `P c`.
 It can reuse a proved tail and retrieve closed item theorems by their exact
 statements. If one item is missing, the diagnostic names its proposition.
@@ -2508,6 +2516,9 @@ Optional:
 * `import list_sum`: comparison, nonnegativity, member bounds and scalar
   multiplication for list-indexed sums over ℕ, ℤ, ℚ and ℝ; addition and
   concatenation identities, plus subtraction and negation over ℤ, ℚ and ℝ.
+  For `f x ≤ sum_list xs f`, bare `auto` proves nonnegativity and the
+  member bound together by induction. Supply `x ∈ xs` and, for signed
+  summands, `∀ y ∈ xs, 0 ≤ f y`.
   `list_sum.congr` uses equality on list members, and `list_sum.map` composes
   the summand with a map. `list_sum.closed`
   lifts any property preserved by zero and addition to a sum. `sum_multiple.nat`
@@ -2807,6 +2818,8 @@ Optional:
   Hilbert choice rule. `choice.function` collects a witness for each input
   into a single function. [Examples](spec/choice.sat)
 * `import limit_order` adds constant scaling, order and the squeeze theorem.
+  From `monotone_seq a`, `∀ i, a i ≤ b i` and `tends_to b B`, bare
+  `auto` derives a uniform bound at shifted indices and proves `converges a`.
   Bare `auto` scales a known limit by any real constant and proves monotonicity
   of partial sums of nonnegative terms. Use `tends_to.le` to pass an inequality
   to the limit and `tends_to.squeeze` when the two bounding sequences have the
@@ -2827,6 +2840,10 @@ Optional:
   `0 ≤ a i` and `a i ≤ b i` for every index, and `summable b`, bare `auto`
   proves `summable a`. An upper bound on every partial sum also suffices for
   a series with nonnegative terms. [Examples](spec/series.sat)
+* `import sphere_packing` adds the periodic density argument under explicit
+  Poisson and approximation hypotheses. `import sphere_packing_exp` adds
+  exponential bounds and conditional reductions in dimensions 8 and 24.
+  [Proof coverage and exact certificate replay](SPHERE_PACKING.md)
 * `import graph`: graphs as adjacency predicates on `0..n-1`; `simple
   edge_list_adj proper_coloring colorable color_assignment clique independent
   degree regular consecutive distinct_list hamiltonian_cycle`.

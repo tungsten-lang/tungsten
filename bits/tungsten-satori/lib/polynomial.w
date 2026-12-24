@@ -3,7 +3,7 @@
 
 # Bound expansion before calling ring_norm/ring_eq. Opaque atoms cost one;
 # sums add costs, products multiply them, and callers bound literal powers.
--> recurrence_ring_cost(t, kind, nodes, max_power = 3)
+-> recurrence_ring_cost(t, kind, nodes, max_power = 3, max_cost = 64)
   nodes[0] -= 1
   if nodes[0] < 0
     raise "recurrence: term limit"
@@ -14,32 +14,32 @@
       a = t.a.b
       b = t.b
       if op == OP_ADD || (op == OP_SUB && kind != "nat")
-        cost = recurrence_ring_cost(a, kind, nodes, max_power) + recurrence_ring_cost(b, kind, nodes, max_power)
+        cost = recurrence_ring_cost(a, kind, nodes, max_power, max_cost) + recurrence_ring_cost(b, kind, nodes, max_power, max_cost)
       elsif op == OP_MUL
-        cost = recurrence_ring_cost(a, kind, nodes, max_power) * recurrence_ring_cost(b, kind, nodes, max_power)
+        cost = recurrence_ring_cost(a, kind, nodes, max_power, max_cost) * recurrence_ring_cost(b, kind, nodes, max_power, max_cost)
       elsif op == OP_POW && b.tag == :lit
         if b.val < 0 || b.val > max_power
           raise "recurrence: power limit"
-        base = recurrence_ring_cost(a, kind, nodes, max_power)
+        base = recurrence_ring_cost(a, kind, nodes, max_power, max_cost)
         i = 0
         while i < b.val
           cost *= base
           i += 1
       elsif op == OP_DIV && (kind == "rat" || kind == "real") && b.tag == :lit && b.val[0] != 0
-        cost = recurrence_ring_cost(a, kind, nodes, max_power)
+        cost = recurrence_ring_cost(a, kind, nodes, max_power, max_cost)
     elsif t.a.tag == :const
       uop = t.a.op
       if uop == OP_NEG && kind != "nat"
-        cost = recurrence_ring_cost(t.b, kind, nodes, max_power)
+        cost = recurrence_ring_cost(t.b, kind, nodes, max_power, max_cost)
       elsif uop == OP_SUCC && kind == "nat"
-        cost = recurrence_ring_cost(t.b, kind, nodes, max_power) + 1
+        cost = recurrence_ring_cost(t.b, kind, nodes, max_power, max_cost) + 1
       elsif uop == OP_REAL_OF_RAT && kind == "real"
-        cost = recurrence_ring_cost(t.b, "rat", nodes, max_power)
+        cost = recurrence_ring_cost(t.b, "rat", nodes, max_power, max_cost)
       elsif uop == OP_RAT_OF_INT && kind == "rat"
-        cost = recurrence_ring_cost(t.b, "int", nodes, max_power)
+        cost = recurrence_ring_cost(t.b, "int", nodes, max_power, max_cost)
       elsif uop == OP_INT_OF_NAT && kind == "int"
-        cost = recurrence_ring_cost(t.b, "nat", nodes, max_power)
-  if cost > 64
+        cost = recurrence_ring_cost(t.b, "nat", nodes, max_power, max_cost)
+  if cost > max_cost
     raise "recurrence: expansion limit"
   cost
 

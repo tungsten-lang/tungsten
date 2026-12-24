@@ -1,5 +1,5 @@
 import packing_eisenstein
-import packing_theta
+import packing_inversion
 import gaussian_eigen
 
 + reject.product_sign (a b : ℕ → ℝ) (x A B : ℝ)
@@ -17,3 +17,18 @@ import gaussian_eigen
 
 + reject.width (t : ℝ) (xi : ℕ → ℝ) :
     tends_to (gaussian.eigen_box 12 t 1 xi) (1 * gaussian.eigen 12 t 1 xi)
+
++ reject.sign_unknown (a b : ℚ) (ha : a^2 = 3) (hb : b^2 = 12) : a*b = 6
+
++ reject.impossible :
+    ∃ f : ℚ → ℚ, f 1 < 0 ∧ 0 ≤ f 1
+
++ reject.negative :
+    ∃ f : ℝ → ℝ, f 0 = -1 ∧ (∀ x : ℝ, 0 ≤ f x)
+
++ reject.wrong_exchange (z : ℂ) (hz : 0 < complex.im z) :
+    cpow_nat (theta.t01 (theta.S z)) 4 = complex.mul (theta.weight z) (cpow_nat (theta.t01 z) 4)
+
++ reject.scaling :
+    ∃ f : ℝ → ℝ → ℝ, f 1 0 = 2 ∧ f 2 0 = 32 ∧
+      (∀ a b s : ℝ, f (s*a) (s*b) = s^5 * f a b)

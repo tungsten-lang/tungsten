@@ -129,11 +129,25 @@
     defn = @session.k.defs[a.name]
     defn != nil && tm_contains?(defn.concl.b, p)
 
+  # Many identities share an outer operation (e.g. a power). Count
+  # only rewrites with a matching subterm against the branching limit.
+  -> rewrite_site?(rule, head, term)
+    if term.tag == :lam
+      return rewrite_site?(rule, head, term.b)
+    if term.tag == :app
+      if rewrite_site?(rule, head, term.a) || rewrite_site?(rule, head, term.b)
+        return true
+    tm_eq(spine_head(term), head) && Matcher.new(rule.pvars, rule.tvs, true).m(rule.lhs, term, 0, true)
+
   -> candidates(goal)
     c = goal.concl
     head = spine_head(c)
     op = head.tag == :const ? head.op : OP_NONE
     if op == OP_EX && c.b.tag == :lam
+      if c.b.ty.fun?()
+        candidate = PolynomialWitness.new(@probe).synthesize(c.b)
+        if candidate != nil
+          return [candidate]
       body = c.b.b
       if body.tag == :app && body.b.tag == :bnd && body.b.idx == 0 && body.a.mx == 0
         val = relation_value(goal, body.a, [])
@@ -165,7 +179,8 @@
           steps.push("apply " + name)
       if binop_opcode(result) == OP_EQ && rewrites.size < 4
         lhs = spine_head(result.a.b)
-        if lhs.tag == :const && lhs.op == OP_NONE && tm_contains?(c, lhs)
+        if lhs.tag == :const && lhs.op == OP_NONE && tm_contains?(c, lhs) &&
+            rewrite_site?(make_rule(@probe.d, @session.theorems[name], name), lhs, c)
           rewrites.push("rw \[" + name + "]")
     steps = steps + rewrites
     # Expose an abbreviation in a predicate's argument before expanding
@@ -212,6 +227,14 @@
         return [step]
       if !children.any?(-> (g) same_goal?(g, goal))
         branches.push([step, children, expanding])
+    if @fuel > 0 && dest_cmp_rel(goal.concl) != nil && @probe.numeric_type?(type_of(goal.concl.b))
+      @fuel -= 1
+      direct = refine_goal(goal, "nlinarith")
+      if direct != nil && direct.empty?()
+        return ["nlinarith"]
+      proof = prove_with_cut(goal)
+      if proof != nil
+        return proof
     branches.each -> (branch)
       steps = [branch[0]]
       i = 0
@@ -227,6 +250,23 @@
           @solved[goal.concl.h] = bucket
         bucket.push([goal, steps])
         return steps
+    nil
+
+  # Check a proposed intermediate fact in isolation, then test whether
+  # it suffices to close the original goal before retaining it.
+  -> prove_with_cut(goal)
+    AlgebraicCuts.new(@probe).propose(goal).each -> (claim)
+      if @fuel < 3
+        return nil
+      @fuel -= 3
+      step = "have " + @probe.fresh_hyp_name(goal) + " : " + claim + " := by nlinarith"
+      next_goals = refine_goal(goal, step)
+      if next_goals == nil || next_goals.size != 1
+        next
+      ["linarith", "nlinarith"].each -> (finish)
+        result = refine_goal(next_goals[0], finish)
+        if result != nil && result.empty?()
+          return [step, finish]
     nil
 
   -> discover(c)

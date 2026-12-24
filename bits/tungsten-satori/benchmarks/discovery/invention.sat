@@ -1,0 +1,10 @@
++ problem.variance (u v : ℝ) (h : v ≤ 3 * u) : v - u^2 ≤ 9/4
+
++ problem.radicals (u v : ℚ) (hu : 0 < u) (hv : 0 < v) (a : u^2 = 5) (b : v^2 = 45) :
+    u * v = 15
+
++ problem.gram (d e f r s : ℝ) (hp : 0 < d) (hn : 0 ≤ d * f - 4 * e^2) :
+    0 ≤ d * r^2 + 4 * e * r * s + f * s^2
+
++ problem.restricted_form (x y z : ℝ) (h : x + 2*y + z = 0) :
+    x^2 + y^2 + z^2 ≤ (x - y)^2 + (z - y)^2

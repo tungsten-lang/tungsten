@@ -56,6 +56,7 @@ use pattern
 use incremental
 use session
 use find
+use invention
 use discovery
 
 SATORI_VERSION = "0.1.0"

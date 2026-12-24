@@ -239,10 +239,21 @@ out of the search context. Success writes a checkable source file to
 stdout. On open goals the command prints their names and exits nonzero
 without emitting a partial proof file.
 
-The [discovery benchmark](benchmarks/discovery) compares bare `auto` and
-`prove` on 13 statement-only problems. It requires six explicit witnesses,
-checks that five controls stay open and replays the generated proofs in
-a separate uncached audit. Run it with the release binary above.
+[Lemma and function search](lib/invention.w) can propose a completing
+square, a relation between radicals, a multiple of an equality or a
+quadratic decomposition. Every intermediate `have` needs its own proof.
+For existential functions over ℚ or ℝ, search matches polynomial
+coefficients up to degree seven. It tries univariate polynomials and
+homogeneous two-variable forms. Exact simplex handles linear identities
+and pointwise bounds, then ordinary tactics must establish the full
+specification, including any universal sign conditions.
+
+The [discovery benchmark](benchmarks/discovery/README.md) compares bare
+`auto` and `prove` on 26 statement-only problems. It checks 13 explicit
+witnesses including seven functions, at least four intermediate lemmas,
+and ten controls that should stay open. A separate uncached audit checks
+the scripts and compares two synthesized functions with the sphere
+packing numerators. Run it with the release binary above.
 
 ```sh
 ruby bits/tungsten-satori/benchmarks/discovery/run.rb /tmp/satori
@@ -2920,7 +2931,9 @@ Optional:
   computes the initial cancellations of the two Eisenstein numerators.
 * `import packing_modular` supplies the polynomial transformation laws.
   `import packing_fourier` proves theta inversion on the positive imaginary
-  axis and Gaussian product limits. In applying a theorem with dimension
+  axis and Gaussian product limits. `import packing_inversion` proves all
+  three fourth-power inversion laws in the complex upper half-plane and
+  their action on the two numerators. In applying a theorem with dimension
   `2*n`, a literal dimension such as 24 can now determine `n` by exact
   division. The kernel checks the resulting substitution.
 * `import sphere_packing` adds the periodic density argument under explicit

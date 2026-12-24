@@ -1,0 +1,9 @@
++ problem.weight_five :
+    ∃ f : ℝ → ℝ → ℝ, f 1 0 = 2 ∧
+      (∀ a b s : ℝ, f (s*a) (s*b) = s^5 * f a b) ∧
+      (∀ a b : ℝ, f (a+b) (-b) - f b a = f a b)
+
++ problem.weight_seven :
+    ∃ f : ℝ → ℝ → ℝ, f 1 0 = 2 ∧
+      (∀ a b s : ℝ, f (s*a) (s*b) = s^7 * f a b) ∧
+      (∀ a b : ℝ, f (a+b) (-b) - f b a = f a b)

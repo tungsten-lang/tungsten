@@ -1,0 +1,14 @@
++ problem.reflect :
+    ∃ f : ℝ → ℝ, f 0 = 1 ∧ f 2 = 0 ∧ (∀ x : ℝ, f (4-x) = f x) ∧ (∀ x : ℝ, 0 ≤ f x)
+
++ problem.shells :
+    ∃ f : ℚ → ℚ, f 0 = 1 ∧ f 2 = 0 ∧ f 4 = 0 ∧ f 6 = 0 ∧ f 8 = 0
+
++ problem.discrete_integral :
+    ∃ f : ℚ → ℚ, f 0 = 0 ∧ (∀ x : ℚ, f (x+1) - f x = x^2)
+
++ problem.signed_symmetry :
+    ∃ f : ℝ → ℝ, f 1 = 3 ∧ f 2 = 0 ∧ (∀ x : ℝ, f (-x) = -f x)
+
++ problem.bounded_even :
+    ∃ f : ℚ → ℚ, f 0 = 0 ∧ 0 < f 1 ∧ f 2 ≤ 1 ∧ (∀ x : ℚ, f (-x) = f x) ∧ (∀ x : ℚ, 0 ≤ f x)

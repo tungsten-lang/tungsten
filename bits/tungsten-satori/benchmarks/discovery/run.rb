@@ -18,11 +18,12 @@ def run(*args)
   [out, status.success?, elapsed]
 end
 
-src = %w[series eisenstein modular fourier].map { |file| File.read(File.join(__dir__, "#{file}.sat")) }.join("\n")
+fixtures = %w[numerators series eisenstein modular fourier inversion invention synthesis]
+src = fixtures.map { |file| File.read(File.join(__dir__, "#{file}.sat")) }.join("\n")
 names = src.scan(/^\+ (problem\.\w+)/).flatten
 controls = File.join(__dir__, "controls.sat")
 invalid = File.read(controls).scan(/^\+ (reject\.\w+)/).flatten
-abort "unexpected problem set" unless names.uniq.size == 13 && invalid.uniq.size == 5
+abort "unexpected problem set" unless names.size == 26 && names.uniq == names && invalid.size == 10 && invalid.uniq == invalid
 Dir.mktmpdir("satori-discovery") do |dir|
   path = File.join(dir, "problems.sat")
   # These fixtures use one paragraph per bare declaration.
@@ -38,15 +39,32 @@ Dir.mktmpdir("satori-discovery") do |dir|
   proof, ok, elapsed = run(satori, "prove", path)
   abort proof unless ok && proof.scan(/^\+ (problem\.\w+)/).flatten == names
   witnesses = proof.scan(/^  use /).size
-  abort "missing synthesized witnesses" unless witnesses == 6
-  puts "Discovery solved #{names.size}/#{names.size} with #{witnesses} witnesses in #{elapsed.round(3)} s"
+  functions = proof.scan(/^  use fun /).size
+  cuts = proof.scan(/^  have .* := by /).size
+  abort "missing synthesized witnesses" unless witnesses == 13 && functions == 7
+  abort "missing intermediate proofs" unless cuts >= 4
+  puts "Discovery solved #{names.size}/#{names.size} in #{elapsed.round(3)} s"
+  puts "Found #{witnesses} witnesses including #{functions} functions, and #{cuts} intermediate lemmas"
 
   out, ok, elapsed = run(satori, "prove", controls)
   abort out unless !ok && out.strip == "-- prove: open goals: #{invalid.join(", ")}"
   puts "Left all #{invalid.size} controls open in #{elapsed.round(3)} s"
 
-  File.write(path, proof)
+  # These two goals precede every packing import. Only now compare the
+  # generated expressions extensionally with the reference numerators.
+  prefix = proof.split(/^import /, 2).first
+  forms = prefix.scan(/^  use (fun .+)$/).flatten
+  abort "expected two independently synthesized forms" unless forms.size == 2
+  comparisons = forms.zip([8, 24]).map do |term, dimension|
+    <<~SAT
+      + check.psi#{dimension} (x y : ℝ) : (#{term}) x y = packing.psi#{dimension} x y
+        unfold packing.psi#{dimension}
+        ring
+    SAT
+  end
+  File.write(path, ([proof] + comparisons).join("\n"))
   out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
-  abort out unless ok && out.scan(/^✓ (problem\.\w+) /).flatten == names
-  puts "Replayed #{names.size} proofs in #{elapsed.round(3)} s"
+  abort out unless ok && out.scan(/^✓ (problem\.\w+) /).flatten == names &&
+                   out.scan(/^✓ (check\.\w+) /).flatten == %w[check.psi8 check.psi24]
+  puts "Replayed #{names.size} proofs and checked both reference numerators in #{elapsed.round(3)} s"
 end

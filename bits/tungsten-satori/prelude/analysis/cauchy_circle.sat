@@ -3,7 +3,6 @@
 --                 `O_K = Z[(1 + sqrt(-d))/2]` (0 CUSTOM AXIOMS!)
 
 import analysis.classical_landau_osc
-import padic.formal_group
 import number_theory.minkowski_lattice
 
 -- ====================================================================================

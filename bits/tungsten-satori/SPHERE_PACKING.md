@@ -16,7 +16,7 @@ bin/tungsten bits/tungsten-satori/examples/sphere_packing.w
 bin/tungsten bits/tungsten-satori/examples/sphere_packing.w -- --emit > /tmp/packing.sat
 bin/tungsten -o /tmp/satori --release --no-lto bits/tungsten-satori/bin/satori.w
 /tmp/satori --audit --no-cache /tmp/packing.sat
-printf 'import packing_eisenstein\nimport packing_theta\nimport gaussian_eigen\n' > /tmp/packing-analysis.sat
+printf 'import packing_eisenstein\nimport packing_inversion\nimport gaussian_eigen\n' > /tmp/packing-analysis.sat
 SATORI_GC=1 /tmp/satori --audit --no-cache /tmp/packing-analysis.sat
 ```
 
@@ -98,10 +98,25 @@ Jacobi quartic identity remain separate obligations.
 [Complex theta constants](prelude/packing_theta.sat) use r = exp(πiz).
 Their series converge for Im z > 0 by comparison with a geometric
 series. Translation T exchanges θ₀₀ and θ₀₁. It multiplies θ₁₀ by
-exp(πi/4), so its fourth power changes sign. On the imaginary axis
-`theta.t00_imag` identifies the complex sum term by term with the
-Poisson normalization, giving the fourth-power S law there. General
-complex S inversion remains open.
+exp(πi/4), so its fourth power changes sign.
+
+[Complex inversion](prelude/packing_inversion.sat) matches all three sums
+with their Poisson normalizations on the positive imaginary axis. For
+the shifted lattice the symmetric sum splits into two half sums of lengths
+N and N+1. Local geometric majorants give analyticity, and equality along
+the axis extends by the identity theorem. For every Im z > 0, replacing
+z by −1/z multiplies the fourth powers by −z², fixes the θ₀₀ label and
+exchanges θ₀₁ with θ₁₀. Fourth powers avoid a square-root branch choice.
+
+The [synthesis problems](benchmarks/discovery/numerators.sat) specify
+f(1,0) = 2, homogeneity of degree 5 or 7, and
+f(a+b,−b) − f(b,a) = f(a,b). Satori finds
+a³(2a²+5ab+5b²) and a⁵(2a²+7ab+7b²) before any packing import.
+The runner proves each agrees with the existing real formula.
+`theta.numerator8_real` and `theta.numerator24_real` identify their complex
+extensions. `theta.numerator_S` proves the exchanged arguments acquire
+factors (−z²)⁵ and (−z²)⁷ respectively. The search prefers high vanishing
+order in a. It does not establish uniqueness or derive the constraints.
 
 [The Fourier proofs](prelude/packing_fourier.sat) specialize
 [shifted Poisson summation](prelude/analysis/poisson_jacobi_theta.sat)

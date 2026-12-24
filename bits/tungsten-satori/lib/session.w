@@ -12,7 +12,7 @@ SATC_LIB_FILES = [
   "predicate_logic.w", "relation_paths.w", "counted_paths.w", "ranking_run.w",
   "normalization_search.w", "descent_search.w", "ranking_search.w", "satbridge.w",
   "transfer.w", "polynomial.w", "polynomial_sign.w", "semidefinite.w", "square_certificate.w", "residue_search.w", "auto_composition.w", "tactics.w", "pattern.w",
-  "sequence_models.w", "algebra_laws.w", "structural_induction.w", "finite_reindex.w", "list_predicates.w", "tail_search.w", "analytic_search.w", "incremental.w", "session.w", "satori.w", "find.w", "discovery.w"
+  "sequence_models.w", "algebra_laws.w", "structural_induction.w", "finite_reindex.w", "list_predicates.w", "tail_search.w", "analytic_search.w", "incremental.w", "session.w", "satori.w", "find.w", "invention.w", "discovery.w"
 ]
 
 -> satori_cache_dir

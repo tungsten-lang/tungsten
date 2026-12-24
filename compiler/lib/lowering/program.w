@@ -472,7 +472,7 @@
     return node.path
   nil
 
--> expand_class_traits(mod, body)
+-> expand_class_traits(mod, body, owner_path)
   if body == nil
     return []
   expanded = []
@@ -487,7 +487,25 @@
       if trait_def != nil && trait_def.body != nil
         j = 0
         while j < trait_def.body.size()
-          expanded.push(trait_def.body[j])
+          member = trait_def.body[j]
+          # A trait supplies the body, but the *receiver* owns the emitted
+          # method. Give each inclusion its own header with the receiving
+          # class's file for both cache partitioning and the skip-on-hit
+          # test. Core receivers must still be provably Core definitions.
+          # Never retag the shared declaration in known_traits.
+          if ast_kind(member) == :method_def
+            method = Tungsten:AST:MethodDef.new(member.name, member.params, member.body, member.type_hints, member.is_class_method, member.loc, member.loc_end)
+            if owner_path != nil
+              method.source_path = owner_path
+            if member.param_types != nil
+              method.param_types = member.param_types
+            if member.return_type != nil
+              method.return_type = member.return_type
+            if member.from_fn == true
+              method.from_fn = true
+            expanded.push(method)
+          else
+            expanded.push(member)
           j += 1
     i += 1
   i = 0

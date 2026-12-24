@@ -30,6 +30,24 @@ rescue err
   undef_raised = true
 check("implicit undef free var raises cleanly", undef_raised)
 
+# A single array can be destructured by explicit parameters only.
+implicit_pair = -> () first_missing + second_missing
+missing_second = false
+begin
+  implicit_pair.call([20, 22])
+rescue err
+  missing_second = true
+check("implicit parameters do not destructure", missing_second)
+check("implicit parameters accept separate arguments", implicit_pair.call(20, 22) == 42)
+
+missing_third = false
+begin
+  implicit_triple = -> () left_value + middle_value + right_value
+  implicit_triple.call(1, 2)
+rescue err
+  missing_third = true
+check("implicit short call raises before reading a missing register", missing_third)
+
 # 2. Explicit params called with fewer args pad missing params with nil
 r1 = run_no_arg() -> (a)
   a == nil

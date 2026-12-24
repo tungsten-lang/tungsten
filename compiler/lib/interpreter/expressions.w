@@ -1805,6 +1805,12 @@ INTERPRETER_I64_MAX = 9223372036854775807
         m = @env.get(method_key)
       return call_w_method(current_self(), m, args, block, env)
 
+    # Use the same scheduler context and sandbox gate as a direct __w_sleep.
+    if name == "sleep"
+      if args.size() > 1
+        raise "sleep expects at most one duration"
+      return dispatch_interpreted_ccall(["__w_sleep", args.size() == 0 ? nil : args[0]])
+
     # Builtins — dispatched on the current self (e.g. a bare `map(...)` inside
     # a method body means `self.map(...)`), which is nil at top level (same as
     # the previous hardcoded nil), so this only changes behavior when a real

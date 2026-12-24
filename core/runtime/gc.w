@@ -55,7 +55,6 @@
 
 + WGcSweepBatchView
   - data (raw)
-    u64 next_ptr
     u64 items
     u64 count
     u64 cap
@@ -114,7 +113,7 @@
     u64 mark_minor
     u64 sweep_started
     u64 sweep_head
-    u64 sweep_tail
+    u64 sweep_waiting
     u64 sweep_busy
     u64 dead_recycle_ptr
     u64 dead_recycle_cap
@@ -123,6 +122,7 @@
     u64 scan_items          # remembered Old containers the mark threads share out
     u64 scan_count
     u64 scan_next           # +1064: the first one no thread has claimed
+    u64 old_floor           # +1072, within the existing 1152-byte state
 
 # ---- Low-Level Atomic / Register / Callback Helpers ----
 
@@ -328,6 +328,7 @@ fn __gc_state_init_slow() i64
   st$min_addr = 0x7FFF_FFFF_FFFF_FFFF ## u64
   st$young_threshold = 25_165_824 ## u64    # 24 MiB
   st$old_threshold = 100_663_296 ## u64     # 96 MiB
+  st$old_floor = 67_108_864 ## u64          # 64 MiB after the first major
   if raw_atomic_cas_u64(slot, 0 ## u64, nb ## u64) != 0
     return nb
   pthread_cond_destroy(nb + 576)
@@ -1240,11 +1241,10 @@ fn __w_gc_sweep_worker_fn(arg) (i64) i64
       pthread_cond_broadcast(st_addr + 576)
       pthread_cond_wait(st_addr + 512, st_addr + 448)
     b = st$sweep_head ## i64
-    nxt = WGcSweepBatchView.at(b)$next_ptr ## i64
-    st$sweep_head = nxt ## u64
-    if nxt == 0
-      st$sweep_tail = 0 ## u64
+    st$sweep_head = 0 ## u64
     st$sweep_busy = 1 ## u64
+    if st$sweep_waiting != 0
+      pthread_cond_broadcast(st_addr + 576)
     pthread_mutex_unlock(st_addr + 448)
     __gc_sweep_batch_now(st_addr, b)
   0
@@ -1262,7 +1262,7 @@ fn __gc_enqueue_concurrent_sweep(st_addr, items, count, cap) (i64, i64, i64, i64
       if items != 0
         free(items)
     return 0
-  b = calloc(1, 32) ## i64
+  b = calloc(1, 24) ## i64
   if b == 0
     i = 0
     while i < count
@@ -1278,12 +1278,16 @@ fn __gc_enqueue_concurrent_sweep(st_addr, items, count, cap) (i64, i64, i64, i64
   st = WGcStateView.at(st_addr)
   if st$sweep_started != 0
     pthread_mutex_lock(st_addr + 448)
-    tail = st$sweep_tail ## i64
-    if tail != 0
-      WGcSweepBatchView.at(tail)$next_ptr = b ## u64
-    else
-      st$sweep_head = b ## u64
-    st$sweep_tail = b ## u64
+    # One pending batch behind the active sweep. A fast allocator used
+    # to queue arbitrarily many batches that no longer counted as live.
+    # The collector has already resumed mutators and dropped its locks.
+    # Waiting releases the sweep lock, so the worker can take the slot.
+    if st$sweep_head != 0
+      st$sweep_waiting = st$sweep_waiting + 1
+      while st$sweep_head != 0
+        pthread_cond_wait(st_addr + 576, st_addr + 448)
+      st$sweep_waiting = st$sweep_waiting - 1
+    st$sweep_head = b ## u64
     st$sweep_busy = 1
     pthread_cond_signal(st_addr + 512)
     pthread_mutex_unlock(st_addr + 448)
@@ -1384,6 +1388,17 @@ fn w_rt_gc_scan_runtime_globals(root_cb, ctx) (i64, i64) i64
   ast_p = __rt_ast_store_addr()
   if ast_p != 0
     av = WAstStoreView.at(ast_p)
+    # Interned nodes hold numeric IDs. The off-heap table owns the strings,
+    # including identifiers first interned after GC was enabled.
+    ibase = av$intern_values ## i64
+    iend = av$intern_next_id ## i64
+    if ibase != 0
+      ii = 1
+      while ii < iend
+        iv = ptr_load_u64(ibase, ii << 3) ## i64
+        if iv != 0
+          __gc_call_root_cb(root_cb, iv, ctx)
+        ii += 1
     ncur = av$node_cursor ## i64
     nbase = av$node_base ## i64
     if ncur > 1 && nbase != 0
@@ -2086,8 +2101,11 @@ fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr, promote_keep) (
 
   if full_major != 0
     next_th = (st$old_bytes ## i64) << 1
-    if next_th < 67_108_864
-      next_th = 67_108_864
+    # An explicit old threshold supplies the floor for subsequent cycles.
+    # Still leave headroom for genuinely reachable long-lived data.
+    floor_bytes = st$old_floor ## i64
+    if next_th < floor_bytes
+      next_th = floor_bytes
     st$old_threshold = next_th ## u64
     raw_atomic_fetch_add_u64(st_addr + 888, 1 ## u64)
   else
@@ -2421,7 +2439,7 @@ fn w_gc_wait_sweep() i64
   if st$sweep_started == 0
     return 0
   pthread_mutex_lock(st_addr + 448)
-  while st$sweep_head != 0 || st$sweep_busy != 0
+  while st$sweep_head != 0 || st$sweep_busy != 0 || st$sweep_waiting != 0
     pthread_cond_wait(st_addr + 576, st_addr + 448)
   pthread_mutex_unlock(st_addr + 448)
   0
@@ -2478,6 +2496,7 @@ fn w_gc_old_threshold_set(bytes_wv) (i64) i64
   st = WGcStateView.at(__gc_state())
   v = w_to_i64(bytes_wv)
   if v >= 262144
+    st$old_floor = v ## u64
     st$old_threshold = v ## u64
   w_int(st$old_threshold ## i64)
 

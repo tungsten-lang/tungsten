@@ -40,7 +40,7 @@ if [[ "$key_count" != "2" ]]; then
   echo "FAIL: expected two exact Core-closure compatibility keys, got $key_count" >&2
   exit 1
 fi
-if ! grep -l '^lowered-core-v2$' "$TMP"/key.* >/dev/null; then
+if ! grep -l '^lowered-core-v3$' "$TMP"/key.* >/dev/null; then
   echo "FAIL: Core cache key reports are missing their format identity" >&2
   exit 1
 fi
@@ -146,6 +146,21 @@ done
 if ! grep -E 'core cache: hit .+\(.*disk\)' "$TMP/cvar/warm.log" >/dev/null; then
   echo "FAIL: the Core-cvar recompile did not hit the persistent Core cache" >&2
   cat "$TMP/cvar/warm.log" >&2
+  exit 1
+fi
+
+# The body of Enumerable comes from Core. EachOnly and InfiniteEach belong
+# to the second program, so a disk hit must still emit their methods.
+for spec in compiler/closure_arity_and_loop_scope core/enumerable_native; do
+  name=${spec##*/}
+  TUNGSTEN_CACHE_DIR="$TMP/trait-cache" \
+    "$TUNGSTEN" compile "spec/${spec}_spec.w" --out "$TMP/$name" -v \
+      >"$TMP/$name.log" 2>&1 || { cat "$TMP/$name.log" >&2; exit 1; }
+  "$TMP/$name" >"$TMP/$name.out" || { cat "$TMP/$name.out" >&2; exit 1; }
+done
+if ! grep -E 'core cache: hit .+\(.*disk\)' "$TMP/enumerable_native.log" >/dev/null; then
+  echo "FAIL: the trait receiver test did not hit the persistent Core cache" >&2
+  cat "$TMP/enumerable_native.log" >&2
   exit 1
 fi
 

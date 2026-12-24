@@ -672,7 +672,7 @@ use lowering/definitions
       class_body = expr.body
       if class_body != nil
         class_body = expand_on_guards(class_body, detect_target())
-      class_body = expand_class_traits(mod, class_body)
+      class_body = expand_class_traits(mod, class_body, ast_get(expr, :source_path))
       class_body = expand_class_body_accessors(class_body)
       # Apply the same typed-overload rewrite lower_class_def uses, so the
       # synthesized worker methods (`*__ovl_Vec3`, …) and the dispatcher get
@@ -1212,6 +1212,21 @@ use lowering/definitions
   if mod[:no_static_slab] != true
     slab_freeze_tmp = next_temp(main_fn)
     emit_wire_call_direct_i64(main_fn, nil, [], nil, nil, "w_slab_freeze_safe", nil, nil, slab_freeze_tmp)
+
+  # Native programs can select a compact, automatically collected heap at
+  # compile time. Use the ordinary GC entries so reachability, link slicing
+  # and stack-root setup see exactly the same calls as explicit GC.enable.
+  # Build defines already participate in the incremental cache key.
+  defs = mod[:build_defines]
+  if defs != nil && defs["TUNGSTEN_MANAGED_HEAP"] == "true"
+    enabled = next_temp(main_fn)
+    emit_wire_call_direct_i64(main_fn, nil, [], nil, nil, "w_gc_enable", nil, nil, enabled)
+    young = nanbox_int_emit(main_fn, "524288")
+    old = nanbox_int_emit(main_fn, "1048576")
+    young_set = next_temp(main_fn)
+    old_set = next_temp(main_fn)
+    emit_wire_call_direct_i64(main_fn, nil, [young[:value]], nil, nil, "w_gc_young_threshold_set", nil, nil, young_set)
+    emit_wire_call_direct_i64(main_fn, nil, [old[:value]], nil, nil, "w_gc_old_threshold_set", nil, nil, old_set)
 
   # Pre-pass (gap #2) over class method ASTs to collect ivar
   # types, so dispatch on `self.@arr.method()` can specialize when

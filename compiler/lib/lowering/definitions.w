@@ -2051,7 +2051,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     # prepass: guards, then traits, accessors and overload dispatchers.
     if body != nil
       body = expand_on_guards(body, detect_target())
-    body = expand_class_traits(mod, body)
+    body = expand_class_traits(mod, body, ctx[:source_path])
     body = expand_class_body_accessors(body)
     body = synthesize_overload_dispatchers(mod, class_name, body)
 

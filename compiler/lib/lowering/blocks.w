@@ -641,7 +641,7 @@
   mod[:next_block] = id + n
   id
 
--> lower_block_closure(ctx, block, expected_param_types = nil, escaping = false, break_frame = nil)
+-> lower_block_closure(ctx, block, expected_param_types = nil, escaping = false, break_frame = nil, array_iter = nil)
   mod = ctx[:mod]
   wfn = ctx[:func]
 
@@ -887,7 +887,6 @@
     cap_ptr = next_temp(wfn)
     emit_wire_null_ptr(wfn, cap_ptr)
 
-  closure = next_temp(wfn)
   # block_arity encodes both declared vs implicit params and physical LLVM
   # param count: >= 0 is declared params (enabling Array destructuring in
   # w_closure_call_1 when >= 2), < 0 is -block_params.size() for implicit
@@ -896,5 +895,103 @@
   declared_arity = block.params.size()
   if declared_arity == 0 && block_params.size() > 0
     declared_arity = 0 - block_params.size()
+  if array_iter != nil
+    return lower_guarded_array_block(ctx, array_iter, fn_name, cap_ptr, captures.size(), declared_arity)
+  closure = next_temp(wfn)
   emit_wire_closure_new(wfn, declared_arity, captures.size(), cap_ptr, fn_name, closure)
   typed_value(:i64, closure)
+
+# The Core iterators run synchronously, but a dynamic receiver can also be
+# a user iterator. Only borrow the captures on the native Array arm. Keep
+# the real block function (and hence its per-invocation locals and nonlocal
+# return protocol) on both arms. Do not duplicate the user's block body.
+-> guarded_array_block?(ctx, method_name, block)
+  if method_name != "each" && method_name != "each_with_index"
+    return false
+  if ast_kind(block) != :block || block.params == nil || block.params.size() != (method_name == "each" ? 1 : 2)
+    return false
+  mod = ctx[:mod]
+  # Use the automatic whole-program proof for source calls. A method
+  # table lock alone does not prove the original Core iterator is present.
+  if mod[:auto_closed_world_devirt] != true || lowering_in_core_body?(ctx[:func])
+    return false
+  if !core_operator_untouched?(mod, "Array", method_name) || !core_operator_untouched?(mod, "ByteArray", method_name)
+    return false
+  if method_name == "each_with_index"
+    if !core_operator_untouched?(mod, "Enumerable", method_name)
+      return false
+    # Core's indexed implementation also sends these selectors.
+    dependencies = ["__enumerable_iteration_mode", "size", "\[]"]
+    oi = 0
+    while oi < dependencies.size()
+      if !core_operator_untouched?(mod, "Array", dependencies[oi]) || !core_operator_untouched?(mod, "ByteArray", dependencies[oi])
+        return false
+      oi += 1
+  true
+
+-> emit_dynamic_iterator(ctx, node, recv, selector, cl)
+  wfn = ctx[:func]
+  method = ensure_i64_value(wfn, lower_string(ctx, Tungsten:AST:String.new(selector)))
+  ic = ctx[:mod][:next_ic]
+  ctx[:mod][:next_ic] = ic + 1
+  value = next_temp(wfn)
+  argv = next_temp(wfn)
+  wire_record_dynamic_method_call(wfn, selector, 1)
+  emit_wire_call_method_i64(wfn, [cl], nil, nil, nil, nil, ic, method, recv, nil, nil, node.col, node.line, value, argv)
+  value
+
+-> lower_guarded_array_block(ctx, iter, fn_name, cap_ptr, count, arity)
+  wfn = ctx[:func]
+  recv = iter[:receiver]
+  node = iter[:node]
+  selector = iter[:selector]
+  pre = next_label(wfn, "each.array")
+  head = next_label(wfn, "each.test")
+  body = next_label(wfn, "each.invoke")
+  fallback = next_label(wfn, "each.dynamic")
+  done = next_label(wfn, "each.merge")
+
+  # Exact 0xFFF4 tag, as in __wv_is_array?. Evaluate the receiver once.
+  tag = next_temp(wfn)
+  hit = next_temp(wfn)
+  emit_wire_and_i64(wfn, recv, "-281474976710656", tag)
+  emit_wire_icmp_i64(wfn, tag, "eq", "-3377699720527872", hit)
+  emit_wire_cond_br(wfn, hit, fallback, nil, pre)
+
+  start_block(wfn, pre)
+  size = next_temp(wfn)
+  emit_wire_call_direct_i64(wfn, nil, [recv], nil, nil, "w_array_size", nil, nil, size)
+  limit = nanunbox_int_emit(wfn, size)
+  emit_wire_br(wfn, head, nil, nil)
+  start_block(wfn, head)
+  idx = next_temp(wfn)
+  inc = next_temp(wfn)
+  more = next_temp(wfn)
+  emit_wire_phi_i64(wfn, pre, "0", body, inc, idx)
+  emit_wire_icmp_i64(wfn, idx, "slt", limit, more)
+  emit_wire_cond_br(wfn, more, done, nil, body)
+
+  start_block(wfn, body)
+  boxed = nanbox_int_emit(wfn, idx)[:value]
+  elem = next_temp(wfn)
+  emit_wire_call_direct_i64(wfn, nil, [recv, boxed], nil, nil, "w_array_get", nil, nil, elem)
+  args = [cap_ptr, elem]
+  types = ["ptr", "i64"]
+  if arity == 2
+    args.push(boxed)
+    types.push("i64")
+  ignored = next_temp(wfn)
+  emit_wire_call_direct_i64(wfn, types, args, nil, nil, fn_name, nil, nil, ignored)
+  emit_wire_add_i64(wfn, idx, "1", inc)
+  emit_wire_br(wfn, head, nil, nil)
+
+  start_block(wfn, fallback)
+  cl = next_temp(wfn)
+  emit_wire_closure_new(wfn, arity, count, cap_ptr, fn_name, cl)
+  slow = emit_dynamic_iterator(ctx, node, recv, selector, cl)
+  emit_wire_br(wfn, done, nil, nil)
+
+  start_block(wfn, done)
+  result = next_temp(wfn)
+  emit_wire_phi_i64(wfn, head, recv, fallback, slow, result)
+  typed_value(:i64, result)

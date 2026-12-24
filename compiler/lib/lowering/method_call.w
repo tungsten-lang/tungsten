@@ -3257,6 +3257,9 @@
     return lower_breakable_each(ctx, node, receiver_reg, recv_type)
   if blk != nil && is_ast_node?(blk)
     materialize_bindings(ctx)
+    if n_call_args == 0 && guarded_array_block?(ctx, method_name, blk)
+      iter = {receiver: receiver_reg, node: node, selector: method_name}
+      return lower_block_closure(ctx, blk, iterator_block_param_types(recv_type, method_name), false, nil, iter)
     closure_tv = lower_block_closure(ctx, blk, iterator_block_param_types(recv_type, method_name))
     closure_reg = ensure_i64_value(wfn, closure_tv)
     arg_regs.push(closure_reg)
@@ -3518,14 +3521,13 @@
   done = next_label(wfn, "each.done")
   emit_wire_cond_br(wfn, normal, done, nil, body)
   start_block(wfn, body)
-  closure = lower_block_closure(ctx, node.block, iterator_block_param_types(recv_type, "each"), false, name)
-  block_reg = ensure_i64_value(wfn, closure)
-  method = ensure_i64_value(wfn, lower_string(ctx, Tungsten:AST:String.new("each")))
-  ic = ctx[:mod][:next_ic]
-  ctx[:mod][:next_ic] = ic + 1
-  temp = next_temp(wfn)
-  args = next_temp(wfn)
-  emit_wire_call_method_i64(wfn, [block_reg], nil, nil, nil, nil, ic, method, recv, nil, nil, node.col, node.line, temp, args)
+  types = iterator_block_param_types(recv_type, "each")
+  if guarded_array_block?(ctx, "each", node.block)
+    iter = {receiver: recv, node: node, selector: "each"}
+    temp = ensure_i64_value(wfn, lower_block_closure(ctx, node.block, types, false, name, iter))
+  else
+    closure = lower_block_closure(ctx, node.block, types, false, name)
+    temp = emit_dynamic_iterator(ctx, node, recv, "each", ensure_i64_value(wfn, closure))
   emit_wire_store_i64(wfn, result, temp)
   emit_wire_br(wfn, done, nil, nil)
   start_block(wfn, done)

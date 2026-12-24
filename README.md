@@ -265,6 +265,36 @@ followed by `/bin/clang`; Tungsten does not assume a Homebrew install root.
 > **_On Windows?_** Tungsten targets macOS and Linux
 > Use [WSL2](doc/WSL2.md) for a full Linux environment, then follow the Linux steps.
 
+### Managing memory in long-running native programs
+
+Use `-DTUNGSTEN_MANAGED_HEAP` when repeated calls build temporary trees,
+graphs or closures that escape local lifetime analysis. The compiler
+starts automatic tracing before top-level code. For example, this runs
+the native regression with retained aliases, a cycle and a saved closure.
+
+```sh
+bin/tungsten compile spec/compiler/managed_heap_spec.w --release -DTUNGSTEN_MANAGED_HEAP --out /tmp/managed
+/tmp/managed managed
+```
+
+The profile sets a 512 KiB young threshold and a 1 MiB old threshold.
+After a major collection the next old threshold is the larger of twice
+the surviving old bytes and the configured floor. Assigning
+`GC.old_threshold` sets both the current trigger and the floor. These
+are collection triggers. Allocator capacity, nursery buffers, conservative
+roots and asynchronous sweeping all affect actual process memory.
+Retaining more answers also keeps their data live. The background
+sweeper has one pending batch slot. When it fills, a collector waits
+for the worker to take that batch before handing off another one.
+This bounds the queue and can add latency when the sweeper falls behind.
+
+Ordinary builds still start with tracing off. Both modes can call
+one-argument `each` and two-argument `each_with_index` blocks on native
+arrays directly when automatic whole-program analysis verifies Core's
+iterator methods.
+The runtime tag check keeps custom iterators on normal dispatch.
+Escaping lambdas keep their own capture storage.
+
 ### Environment Variables
 
 | Variable              | Default                       | Description                                                                                                 |

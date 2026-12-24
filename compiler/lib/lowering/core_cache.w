@@ -314,9 +314,9 @@ incremental_core_cache_state = {
     return {enabled: false, retain_mark: retain_mark, reason: "Core closure manifest is unavailable"}
 
   key_text = StringBuffer(rows.size() * 96 + 256)
-  # v2 adds literal dynamic-send summaries to each persisted function. Older
-  # snapshots cannot safely participate in closed-world Core reachability.
-  key_text << "lowered-core-v2\n"
+  # v3 excludes user receivers of Core traits. Earlier snapshots could
+  # retain a previous program's methods in the shared Core cohort.
+  key_text << "lowered-core-v3\n"
   i = 0
   while i < rows.size()
     key_text << rows[i]

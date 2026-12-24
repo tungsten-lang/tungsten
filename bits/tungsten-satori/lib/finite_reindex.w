@@ -1,6 +1,8 @@
 # Construct finite-sum equalities from the two endpoints of a recurrence.
 # No enumeration and no assumption that addition on an arbitrary type commutes.
 + FiniteReindex
+  ro :expanded_goal
+
   -> new(@prover)
     @k = @prover.k
     @d = @prover.d
@@ -144,6 +146,109 @@
     all = @k.mp(induction, @k.gen(k, @k.disch(ih.concl, proof)))
     @d.beta_norm_thm(@k.spec(sum.a.b, @k.spec(sum.b, @k.gen(f, all))))
 
+  # Expose definitions returning a sum before general arithmetic expands
+  # the last summand. A difference of two products can expose five sums.
+  -> defined_sum(goal, hints)
+    t = goal.concl
+    head = spine_head(t.a.b)
+    if head.tag != :const || head.op != OP_NONE || @k.defs[head.name] == nil ||
+        (@k.defs[head.name].concl.search_ops & TERM_FINITE_SUM) == 0 ||
+        !@prover.auto_small_term?(t, [192])
+      return nil
+    begin
+      conv = @prover.auto_sum_alias_conv(t, [256, 12, 8])
+      if conv == nil
+        return nil
+      c = conv.concl.b
+      left = c.a.b
+      if dest_binop(left, "sum_below") == nil
+        return nil
+      if conv.hyps.empty?() && auto_registration_error(conv.tags) == nil
+        @expanded_goal = goal.with_concl(c)
+      # Only enumerate the first few coefficients. The successor equation
+      # and the arithmetic checker justify every literal index.
+      size = left.a.b
+      if binop_opcode(size) == OP_ADD && size.a.b.tag == :lit && size.b.tag == :lit
+        size = @k.compute(size).concl.b
+      if size.tag == :lit && size.val <= 6
+        steps = rules(["sum_below_zero", "sum_below_succ"])
+        steps[1].literal_patterns = true
+        simp = Simp.new(@d, steps)
+        simp.step_limit = 256
+        expand = simp.simp_conv(c)
+        conv = @k.trans(conv, expand)
+        c = expand.concl.b
+        if c.op == OP_TRUE
+          return @d.eqt_elim(conv)
+        proof = @prover.sum_ring_identity(c)
+      else
+        proof = @prover.auto_sum_ring(left, c.b)
+        if proof == nil
+          proof = prove(goal.with_concl(c), hints)
+      if proof != nil
+        return @k.eq_mp(@k.sym(conv), proof)
+    rescue unsupported
+      return nil
+    nil
+
+  # Use the two support hypotheses as alternatives. Omega must certify
+  # that every other index falls in at least one vanishing range.
+  -> zero_factor(factor, facts)
+    if factor.tag != :app || type_of(factor.b) != TY_NAT_SINGLETON
+      return nil
+    facts.each -> (th)
+      q = dest_unop_op(th.concl, OP_ALL)
+      if q == nil || q.tag != :lam || q.ty != TY_NAT_SINGLETON ||
+          binop_opcode(q.b) != OP_IMP || binop_opcode(q.b.b) != OP_EQ ||
+          !@prover.auto_small_term?(q.b, [48])
+        next
+      eq = @k.spec(factor.b, th)
+      guard = eq.concl.a.b
+      if cmp_rel?(guard) && type_of(guard.b) == TY_NAT_SINGLETON &&
+          tm_eq(eq.concl.b.a.b, factor) && tm_eq(eq.concl.b.b, mk_lit(Q_ZERO, ty_real))
+        return eq
+    nil
+
+  -> supported_product(goal, facts)
+    sum = goal.concl.a.b
+    rhs = goal.concl.b
+    single = binop_opcode(rhs) == OP_MUL && rhs.a.b.tag == :app && type_of(rhs.a.b.b) == TY_NAT_SINGLETON
+    if !single && !tm_eq(rhs, mk_lit(Q_ZERO, ty_real))
+      return nil
+    law = @prover.auto_loaded_rule(single ? "sum_below.single_support.real" : "sum_below.eq_zero.real")
+    if law == nil
+      return nil
+    law = @k.spec(sum.a.b, @k.spec(sum.b, law))
+    if single
+      law = @k.spec(rhs.a.b.b, law)
+      inside = @prover.omega_proof(Goal.new([], [], law.concl.a.b), @bounds)
+      law = @k.mp(law, inside)
+    law = @d.beta_norm_thm(law)
+    opened = dest_lam_fresh(law.concl.a.b.b, @avoid)
+    body = opened[1]
+    target = single ? body.b.b : body.b
+    product = target.a.b
+    if binop_opcode(product) != OP_MUL
+      return nil
+    a = zero_factor(product.a.b, facts)
+    b = zero_factor(product.b, facts)
+    if a == nil || b == nil
+      return nil
+    split = @k.excluded_middle(a.concl.a.b)
+    bounds = @bounds + [@k.assume(body.a.b), @k.assume(split.concl.b)]
+    if single
+      bounds.push(@k.assume(body.b.a.b))
+    second = @prover.omega_proof(Goal.new([], [], b.concl.a.b), bounds)
+    yes = @prover.power_rewrite_identity(target, [@k.mp(a, @k.assume(a.concl.a.b))])
+    no = @prover.power_rewrite_identity(target, [@k.mp(b, second)])
+    proof = @k.disj_cases(split, yes, no)
+    if single
+      proof = @k.disch(body.b.a.b, proof)
+    result = @k.mp(law, @k.gen(opened[0], @k.disch(body.a.b, proof)))
+    if single
+      return @k.trans(result, pointwise(result.concl.b, rhs, @bounds, [16]))
+    result
+
   # Compare the actual applications under i < n. In particular, moving
   # an offset across truncated subtraction needs this range hypothesis.
   -> pointwise(left, right, facts, fuel)
@@ -177,7 +282,22 @@
     body = opened[1].b
     norm = @d.beta_eta_conv(body)
     c = norm.concl.b
-    step = pointwise(c.a.b, c.b, @bounds + [@k.assume(condition)], [16])
+    facts = @bounds + [@k.assume(condition)]
+    begin
+      step = pointwise(c.a.b, c.b, facts, [16])
+    rescue different
+      if binop_opcode(c.a.b) == OP_MUL && binop_opcode(c.b) == OP_MUL &&
+          tm_eq(spine_head(c.a.b.a.b), spine_head(c.b.b))
+        swap = @prover.sum_ring_identity(@k.eq_tm(c.b, mk_apps(c.b.a.a, [c.b.b, c.b.a.b])))
+        step = @k.trans(pointwise(c.a.b, swap.concl.b, facts, [16]), @k.sym(swap))
+      elsif !@local_rules.empty?()
+        simp = Simp.new(@d, @local_rules)
+        simp.step_limit = 128
+        prover = @prover
+        simp.discharger = -> (guard) prover.omega_proof(Goal.new([], [], guard), facts)
+        step = @d.eqt_elim(simp.simp_conv(c))
+      else
+        raise different
     proof = @k.gen(opened[0], @k.disch(condition, @k.eq_mp(@k.sym(norm), step)))
     @k.mp(th, proof)
 
@@ -303,11 +423,22 @@
         proof = permutation(left, right, @prover.hyp_thms(goal) + hints)
         if proof != nil
           return proof
-      if !parts && (!same || (t.search_ops & TERM_NAT_SUB) == 0)
+      product = !same && dest_binop(left, "sum_below") != nil && ty_eq(type_of(left), ty_real) &&
+        left.b.tag == :lam && binop_opcode(left.b.b) == OP_MUL && goal.hyps.size + hints.size >= 2
+      if !product && !parts && (!same || (t.search_ops & TERM_NAT_SUB) == 0)
         return nil
-      @bounds = (@prover.hyp_thms(goal) + hints).select -> (th)
+      facts = @prover.hyp_thms(goal) + hints
+      @bounds = facts.select -> (th)
         cmp_rel?(th.concl) && type_of(th.concl.b) == TY_NAT_SINGLETON && @prover.auto_small_term?(th.concl, [64])
       @avoid = goal.all_terms + (hints.map -> (th) th.concl)
+      if product && !parts
+        return supported_product(goal, facts)
+      @local_rules = []
+      facts.each -> (fact)
+        q = dest_unop_op(fact.concl, OP_ALL)
+        if q != nil && q.tag == :lam && q.ty == TY_NAT_SINGLETON && binop_opcode(q.b) == OP_IMP &&
+            binop_opcode(q.b.b) == OP_EQ && @prover.auto_small_term?(q.b, [48])
+          @local_rules.push(make_rule(@d, fact, "range equality"))
       if parts
         if binop_opcode(right) == OP_ADD
           return split(left, right)

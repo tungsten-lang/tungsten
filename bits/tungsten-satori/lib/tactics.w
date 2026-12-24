@@ -13479,6 +13479,9 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       if th != nil
         return close(g, fit(g, th))
     if seen.empty?() && dest_binop(target, "tends_to") != nil
+      th = AnalyticSearch.new(self).indexed_limit(g.goal, hints)
+      if th != nil
+        return close(g, fit(g, th))
       th = TailSearch.new(self).limit(g.goal, hints)
       if th != nil
         return close(g, fit(g, th))
@@ -13531,6 +13534,17 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
         return close(g, fit(g, integral))
     sides = @k.dest_eq(g.goal.concl)
     if sides != nil && !tm_eq(sides[0], sides[1])
+      if seen.empty?() && sides[0].tag == :app && ty_eq(type_of(sides[0]), ty_real)
+        reindex = FiniteReindex.new(self)
+        summed = reindex.defined_sum(g.goal, hints)
+        if summed != nil
+          return close(g, fit(g, summed))
+        if root && hints.empty?() && reindex.expanded_goal != nil
+          fail_with_model(g.goal, SequenceModels.new(self).coefficients(reindex.expanded_goal))
+        if !g.goal.hyps.empty?() && ((target.search_ops & TERM_POWER) != 0 || @k.defs["rlim"] != nil)
+          transformed = AnalyticSearch.new(self).prove(g.goal, hints)
+          if transformed != nil
+            return close(g, fit(g, transformed))
       if seen.empty?() && (g.goal.concl.search_ops & TERM_FINITE_SUM) != 0
         if dest_binop(sides[0], "sum_below") != nil && dest_binop(sides[1], "sum_below") != nil &&
             !tm_eq(sides[0].a.b, sides[1].a.b) && g.goal.hyps.size + hints.size <= 12

@@ -1,0 +1,132 @@
+-- Real formal series represented by their coefficients. No convergence
+-- hypotheses enter the algebra or the bounds on a Cauchy product.
+import limit_support
+
+-> fps.mul (a b : ℕ → ℝ) (n : ℕ) : ℝ :=
+  ∑ i < n+1, a i * b (n-i)
+
++ fps.constant (a b : ℕ → ℝ) : fps.mul a b 0 = a 0 * b 0
+  simp [fps.mul, sum_below]
+
++ fps.linear (a b : ℕ → ℝ) : fps.mul a b 1 = a 0 * b 1 + a 1 * b 0
+  simp [fps.mul, sum_below]
+
++ fps.comm (a b : ℕ → ℝ) (n : ℕ) : fps.mul a b n = fps.mul b a n
+  unfold fps.mul
+  rw [← sum_below.reverse.real (fun i => b i * a (n-i)) (n+1)]
+  apply sum_below.congr
+  intro i hi
+  have e : n+1-1-i = n-i := by omega
+  have f : n-(n-i) = i := by omega
+  rw [e, f, mul_comm.real]
+
++ fps.add_left (a b c : ℕ → ℝ) (n : ℕ) :
+    fps.mul (fun i => a i + b i) c n = fps.mul a c n + fps.mul b c n
+  unfold fps.mul
+  apply sum_below.add.real
+  intro i hi
+  ring
+
++ fps.add_right (a b c : ℕ → ℝ) (n : ℕ) :
+    fps.mul a (fun i => b i + c i) n = fps.mul a b n + fps.mul a c n
+  unfold fps.mul
+  apply sum_below.add.real
+  intro i hi
+  ring
+
++ fps.sub_left (a b c : ℕ → ℝ) (n : ℕ) :
+    fps.mul (fun i => a i - b i) c n = fps.mul a c n - fps.mul b c n
+  unfold fps.mul
+  apply sum_below.sub.real
+  intro i hi
+  ring
+
++ fps.sub_right (a b c : ℕ → ℝ) (n : ℕ) :
+    fps.mul a (fun i => b i - c i) n = fps.mul a b n - fps.mul a c n
+  unfold fps.mul
+  apply sum_below.sub.real
+  intro i hi
+  ring
+
++ fps.scale_left (a b : ℕ → ℝ) (r : ℝ) (n : ℕ) :
+    fps.mul (fun i => r * a i) b n = r * fps.mul a b n
+  unfold fps.mul
+  apply sum_below.scale.real
+  intro i hi
+  ring
+
++ fps.scale_right (a b : ℕ → ℝ) (r : ℝ) (n : ℕ) :
+    fps.mul a (fun i => r * b i) n = r * fps.mul a b n
+  unfold fps.mul
+  apply sum_below.scale.real
+  intro i hi
+  ring
+
++ fps.bilinear (a b c d : ℕ → ℝ) (n : ℕ) :
+    fps.mul (fun i => a i + b i) (fun j => c j - d j) n =
+      fps.mul a c n - fps.mul a d n + fps.mul b c n - fps.mul b d n
+  rw [fps.add_left, fps.sub_right, fps.sub_right]
+  ring
+
+-- Multiplication modulo X^m only reads coefficients below m.
++ fps.prefix (a b c d : ℕ → ℝ) (m n : ℕ) (hn : n < m)
+    (ha : ∀ i < m, a i = c i) (hb : ∀ i < m, b i = d i) :
+    fps.mul a b n = fps.mul c d n
+  unfold fps.mul
+  apply sum_below.congr
+  intro i hi
+  rw [ha i (by omega), hb (n-i) (by omega)]
+
++ fps.order (a b : ℕ → ℝ) (p q n : ℕ) (ha : ∀ i < p, a i = 0)
+    (hb : ∀ i < q, b i = 0) (hn : n < p+q) : fps.mul a b n = 0
+  unfold fps.mul
+  apply sum_below.eq_zero.real
+  intro i hi
+  by_cases h : i < p
+  · rw [ha i h, zero_mul.real]
+  · rw [hb (n-i) (by omega), mul_zero.real]
+
++ fps.leading (a b : ℕ → ℝ) (p q : ℕ) (ha : ∀ i < p, a i = 0)
+    (hb : ∀ i < q, b i = 0) : fps.mul a b (p+q) = a p * b q
+  unfold fps.mul
+  have off : ∀ i < p+q+1, i ≠ p → a i * b (p+q-i) = 0
+    intro i hi h
+    by_cases l : i < p
+    · rw [ha i l, zero_mul.real]
+    · rw [hb (p+q-i) (by omega), mul_zero.real]
+  rw [sum_below.single_support.real _ _ p (by omega) off]
+  have e : p+q-p = q := by omega
+  rw [e]
+
+-- Uniform bound over a prefix, then the all-index growth rule used
+-- by PackingSeries. Its stored k is one more than the exponent here.
++ fps.box (a b : ℕ → ℝ) (n : ℕ) (A B : ℝ)
+    (ha : ∀ i, i ≤ n → |a i| ≤ A) (hb : ∀ i, i ≤ n → |b i| ≤ B) :
+    |fps.mul a b n| ≤ ((n : ℝ)+1) * (A*B)
+  unfold fps.mul
+  have bound : (∑ i < n+1, |a i * b (n-i)|) ≤ ((n+1 : ℕ) : ℝ) * (A*B)
+    apply sum_below.le_const.real
+    intro i hi
+    rw [abs_mul.real]
+    have le := ha i (by omega)
+    have pos : 0 ≤ A := by linarith [abs_nonneg.real (a i)]
+    exact mul_le_mul.real _ A _ B le (hb (n-i) (by omega)) (abs_nonneg.real (b (n-i))) pos
+  rw [cast_add.real, cast_one.real] at bound
+  linarith [abs_sum_le.real (fun i => a i * b (n-i)) (n+1)]
+
++ fps.growth_prefix (a : ℕ → ℝ) (A : ℝ) (k n : ℕ) (pos : 0 ≤ A)
+    (ha : ∀ i : ℕ, |a i| ≤ A*((i : ℝ)+1)^k) :
+    ∀ i, i ≤ n → |a i| ≤ A*((n : ℝ)+1)^k
+  intro i hi
+  have p := pow_le_pow_left.real ((i : ℝ)+1) ((n : ℝ)+1) k
+    (by linarith [cast_nonneg.real i]) (by linarith [(cast_le.real i n).mpr hi])
+  linarith [ha i, mul_le_mul_of_nonneg_left.real _ _ A p pos]
+
++ fps.growth_mul (a b : ℕ → ℝ) (A B : ℝ) (k l n : ℕ) (pa : 0 ≤ A) (pb : 0 ≤ B)
+    (ha : ∀ i : ℕ, |a i| ≤ A*((i : ℝ)+1)^k)
+    (hb : ∀ i : ℕ, |b i| ≤ B*((i : ℝ)+1)^l) :
+    |fps.mul a b n| ≤ A*B*((n : ℝ)+1)^(k+l+1)
+  have bound := fps.box a b n (A*((n : ℝ)+1)^k) (B*((n : ℝ)+1)^l)
+    (fps.growth_prefix a A k n pa ha) (fps.growth_prefix b B l n pb hb)
+  rw [pow_succ.real, pow_add.real]
+  linarith

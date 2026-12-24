@@ -1325,7 +1325,7 @@ import number_theory.dirichlet_sieve_gamma
     rw [hfn_all, hval_all] at hcomb; exact hcomb
 
 -- MASTER THEOREM (UNIFIED SHIFTED C^2 POISSON SUMMATION — 0 CUSTOM AXIOMS!):
-+ shifted_poisson.of_c2_exp_decay (g g1 g2 : ℝ → ℝ) (a c C : ℝ) (gh : ℕ → ℝ)
++ shifted_poisson.of_c2_exp_decay_limits (g g1 g2 : ℝ → ℝ) (a c C : ℝ) (gh : ℕ → ℝ)
     (ha0 : 0 ≤ a) (ha1 : a ≤ 1) (hc : 0 < c) (hC : 0 ≤ C)
     (hd1 : ∀ u : ℝ, has_deriv_within g (fun z => True) u (g1 u))
     (hd2 : ∀ u : ℝ, has_deriv_within g1 (fun z => True) u (g2 u))
@@ -1336,7 +1336,8 @@ import number_theory.dirichlet_sieve_gamma
     (hb1 : ∀ u : ℝ, |g1 u| ≤ C * exp (-c * u * u))
     (hb2 : ∀ u : ℝ, |g2 u| ≤ C * exp (-c * u * u))
     (hgh : ∀ k : ℕ, tends_to (fun (M : ℕ) => rint (fun u => g u * cos (2 * pi * (k : ℝ) * (u - a))) (a - ((M : ℝ) + 1 / 2)) (a + ((M : ℝ) + 1 / 2))) (gh k)) :
-    tends_to (fun (N : ℕ) => gh 0 + 2 * (∑ k < N, gh (k + 1))) (rlim (fun (N : ℕ) => ∑ n < N, sp_zero_term g a n))
+    tends_to (fun (N : ℕ) => gh 0 + 2 * (∑ k < N, gh (k + 1))) (rlim (fun (N : ℕ) => ∑ n < N, sp_zero_term g a n)) ∧
+    tends_to (fun (N : ℕ) => ∑ n < N, sp_zero_term g a n) (rlim (fun (N : ℕ) => ∑ n < N, sp_zero_term g a n))
   set r := exp (-c) with hr
   have hr_lt1 : r < 1 := by rw [hr]; have h := (exp_lt_exp (-c) 0).mpr (by linarith); rw [exp_zero] at h; exact h
   have hr_pow : ∀ m : ℕ, r ^ m = exp (-c * (m : ℝ))
@@ -1829,12 +1830,12 @@ import number_theory.dirichlet_sieve_gamma
     rw [← hIk_eq]; exact hIk
   -- Fire `fourier.even_c1_quad_converges_at_zero`!
   have hconv := fourier.even_c1_quad_converges_at_zero F Fp (fun k => (1 / 2) * gh k) L hL_nn hcont_F hquad_F hderiv_F hc_int
+  have hseq : (fun (N : ℕ) => ∑ n < N, sp_term g a n 0) = (fun (N : ℕ) => ∑ n < N, sp_zero_term g a n)
+    funext N; induction N with m ihm
+    · rw [sum_below_zero, sum_below_zero]
+    · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ihm, sp_term.at_zero g a m]
   have hF0_eq : F 0 = rlim (fun (N : ℕ) => ∑ n < N, sp_zero_term g a n)
     rw [hF]
-    have hseq : (fun (N : ℕ) => ∑ n < N, sp_term g a n 0) = (fun (N : ℕ) => ∑ n < N, sp_zero_term g a n)
-      funext N; induction N with m ihm
-      · rw [sum_below_zero, sum_below_zero]
-      · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ihm, sp_term.at_zero g a m]
     rw [hseq]
   have hS_eq : (fun (N : ℕ) => 2 * ((1 / 2) * gh 0) + 4 * (∑ k < N, (1 / 2) * gh (k + 1))) = (fun (N : ℕ) => gh 0 + 2 * (∑ k < N, gh (k + 1)))
     funext N
@@ -1843,7 +1844,24 @@ import number_theory.dirichlet_sieve_gamma
       · rw [sum_below_zero, sum_below_zero]; ring
       · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ihj]; ring
     rw [hpull N]; ring
-  rw [hS_eq, hF0_eq] at hconv; exact hconv
+  rw [hS_eq, hF0_eq] at hconv
+  have primal := (hgeom_tail (fun n => sp_term g a n 0) (by intro n; exact (hterm_bd g hb0 n 0 (by decide) (by decide)).1)).1
+  rw [hseq] at primal
+  exact ⟨hconv, primal⟩
+
++ shifted_poisson.of_c2_exp_decay (g g1 g2 : ℝ → ℝ) (a c C : ℝ) (gh : ℕ → ℝ)
+    (ha0 : 0 ≤ a) (ha1 : a ≤ 1) (hc : 0 < c) (hC : 0 ≤ C)
+    (hd1 : ∀ u : ℝ, has_deriv_within g (fun z => True) u (g1 u))
+    (hd2 : ∀ u : ℝ, has_deriv_within g1 (fun z => True) u (g2 u))
+    (hc0 : ∀ u : ℝ, continuous_at g u)
+    (hc1 : ∀ u : ℝ, continuous_at g1 u)
+    (hc2 : ∀ u : ℝ, continuous_at g2 u)
+    (hb0 : ∀ u : ℝ, |g u| ≤ C * exp (-c * u * u))
+    (hb1 : ∀ u : ℝ, |g1 u| ≤ C * exp (-c * u * u))
+    (hb2 : ∀ u : ℝ, |g2 u| ≤ C * exp (-c * u * u))
+    (hgh : ∀ k : ℕ, tends_to (fun (M : ℕ) => rint (fun u => g u * cos (2 * pi * (k : ℝ) * (u - a))) (a - ((M : ℝ) + 1 / 2)) (a + ((M : ℝ) + 1 / 2))) (gh k)) :
+    tends_to (fun (N : ℕ) => gh 0 + 2 * (∑ k < N, gh (k + 1))) (rlim (fun (N : ℕ) => ∑ n < N, sp_zero_term g a n))
+  exact (shifted_poisson.of_c2_exp_decay_limits g g1 g2 a c C gh ha0 ha1 hc hC hd1 hd2 hc0 hc1 hc2 hb0 hb1 hb2 hgh).1
 
 -- ====================================================================================
 -- 2. SHIFTED EVEN & ODD GAUSSIAN POISSON SUMMATION (0 CUSTOM AXIOMS!)
@@ -2033,8 +2051,9 @@ import number_theory.dirichlet_sieve_gamma
     have m1 := mul_le_mul_of_nonneg_right.real (1 + 1 / p) (1 + 1 / p + 2 / (p * p)) (exp (-p * u * u)) (by linarith) (by linarith)
     exact ⟨by linarith, by linarith, by linarith, by linarith⟩
 
-+ even_gauss_poisson_C (t a : ℝ) (ht : 0 < t) (ha0 : 0 ≤ a) (ha1 : a ≤ 1) :
-    tends_to (fun (N : ℕ) => (gauss_int_C / sqrt t) * (1 + 2 * (∑ k < N, exp (-pi * ((k + 1 : ℕ) : ℝ) * ((k + 1 : ℕ) : ℝ) / t) * cos (2 * pi * ((k + 1 : ℕ) : ℝ) * a)))) (rlim (fun (N : ℕ) => ∑ n < N, sp_zero_term (fun u => exp (-pi * t * u * u)) a n))
++ even_gauss_poisson_C_limits (t a : ℝ) (ht : 0 < t) (ha0 : 0 ≤ a) (ha1 : a ≤ 1) :
+    tends_to (fun (N : ℕ) => (gauss_int_C / sqrt t) * (1 + 2 * (∑ k < N, exp (-pi * ((k + 1 : ℕ) : ℝ) * ((k + 1 : ℕ) : ℝ) / t) * cos (2 * pi * ((k + 1 : ℕ) : ℝ) * a)))) (rlim (fun (N : ℕ) => ∑ n < N, sp_zero_term (fun u => exp (-pi * t * u * u)) a n)) ∧
+    tends_to (fun (N : ℕ) => ∑ n < N, sp_zero_term (fun u => exp (-pi * t * u * u)) a n) (rlim (fun (N : ℕ) => ∑ n < N, sp_zero_term (fun u => exp (-pi * t * u * u)) a n))
   have hpi_pos : 0 < pi := by linarith [pi_bounds.1]
   have hsq_sp := sqrt_spec t (by linarith)
   set g := (fun (u : ℝ) => exp (-pi * t * u * u)) with hg
@@ -2158,7 +2177,7 @@ import number_theory.dirichlet_sieve_gamma
     have hf_eq : (fun (M : ℕ) => cos (2 * pi * (k : ℝ) * a) * rint (gauss_cos_t t (k : ℝ)) (-(((M : ℝ) + 1 / 2))) ((M : ℝ) + 1 / 2)) = (fun (M : ℕ) => rint (fun u => g u * cos (2 * pi * (k : ℝ) * (u - a))) (-(((M : ℝ) + 1 / 2))) ((M : ℝ) + 1 / 2)) := by funext M; exact (hsym_eq M).symm
     have hv_eq : cos (2 * pi * (k : ℝ) * a) * ((gauss_int_C / sqrt t) * exp (-pi * (k : ℝ) * (k : ℝ) / t)) = gh k := by rw [hgh_def]; ring
     rw [hf_eq, hv_eq] at hlim_sc; exact hlim_sc
-  have hpois := shifted_poisson.of_c2_exp_decay g g1 g2 a (pi * t / 2) C gh ha0 ha1 (by linarith [mul_pos.real pi t hpi_pos ht]) hC_nn hd1 hd2 hc0 hc1 hc2 hb0 hb1 hb2 hgh
+  have hpois := shifted_poisson.of_c2_exp_decay_limits g g1 g2 a (pi * t / 2) C gh ha0 ha1 (by linarith [mul_pos.real pi t hpi_pos ht]) hC_nn hd1 hd2 hc0 hc1 hc2 hb0 hb1 hb2 hgh
   have hS_eq : (fun (N : ℕ) => gh 0 + 2 * (∑ k < N, gh (k + 1))) = (fun (N : ℕ) => (gauss_int_C / sqrt t) * (1 + 2 * (∑ k < N, exp (-pi * ((k + 1 : ℕ) : ℝ) * ((k + 1 : ℕ) : ℝ) / t) * cos (2 * pi * ((k + 1 : ℕ) : ℝ) * a))))
     funext N
     have h0 : gh 0 = gauss_int_C / sqrt t := by rw [hgh_def]; simp [exp_zero, cos_zero]
@@ -2168,6 +2187,10 @@ import number_theory.dirichlet_sieve_gamma
       · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ihj, hgh_def]; ring
     rw [h0, hpull N]; ring
   rw [hS_eq] at hpois; exact hpois
+
++ even_gauss_poisson_C (t a : ℝ) (ht : 0 < t) (ha0 : 0 ≤ a) (ha1 : a ≤ 1) :
+    tends_to (fun (N : ℕ) => (gauss_int_C / sqrt t) * (1 + 2 * (∑ k < N, exp (-pi * ((k + 1 : ℕ) : ℝ) * ((k + 1 : ℕ) : ℝ) / t) * cos (2 * pi * ((k + 1 : ℕ) : ℝ) * a)))) (rlim (fun (N : ℕ) => ∑ n < N, sp_zero_term (fun u => exp (-pi * t * u * u)) a n))
+  exact (even_gauss_poisson_C_limits t a ht ha0 ha1).1
 
 -- Specialization at shift a = 0 yields Jacobi theta Poisson identity with constant `gauss_int_C`!
 + gauss_per.properties_and_poisson (t : ℝ) (ht : 0 < t) :

@@ -13,7 +13,7 @@ session.run_source(proof_declarations("bits/tungsten-satori/prelude/realx.sat", 
 session.run_source(File.read("bits/tungsten-satori/spec/auto_roots.sat").replace("import realx\n", ""))
 if session.failures != 0
   raise "automatic root proofs failed"
-examples = ["nonnegative", "positive", "order", "strict_order", "quadratic_order", "strict_upper", "strict_lower", "strict_upper_zero", "strict_lower_zero", "square_root", "root_square", "root_abs", "product", "root_value", "rate_square", "rate_bound", "nested_positive", "nested_order", "explicit_bound", "upper_squared", "lower_squared"]
+examples = ["nonnegative", "positive", "order", "strict_order", "quadratic_order", "strict_upper", "strict_lower", "strict_upper_zero", "strict_lower_zero", "square_root", "root_square", "root_abs", "product", "root_value", "rate_square", "rate_bound", "nested_positive", "nested_order", "explicit_bound", "upper_squared", "lower_squared", "even_scale"]
 examples.each -> (name)
   th = session.theorems[name]
   expected = ["oracle:arith"]
@@ -21,7 +21,7 @@ examples.each -> (name)
     expected = []
   if name == "square_root"
     expected = ["oracle:ring"]
-  if ["root_square", "root_abs", "product", "rate_square"].include?(name)
+  if ["root_square", "root_abs", "product", "rate_square", "even_scale"].include?(name)
     expected = ["oracle:arith", "oracle:ring"]
   if name == "explicit_bound"
     expected = ["axiom:supplied_bound", "oracle:arith"]
@@ -31,7 +31,7 @@ examples.each -> (name)
   th = session.theorems[name]
   if th == nil || th.hyps.size != 0 || th.tags != ["oracle:arith"]
     raise "strict root equivalence has unexpected trust: " + name
-bad = ["missing_domain", "weak_positive", "weak_strict_order", "missing_order", "missing_square_domain", "negative_root_square", "wrong_root_value", "missing_product_domain", "weak_upper", "negative_upper", "weak_lower", "reversed_lower", "no_global_bound", "strict_missing_domain"]
+bad = ["missing_domain", "weak_positive", "weak_strict_order", "missing_order", "missing_square_domain", "negative_root_square", "wrong_root_value", "missing_product_domain", "weak_upper", "negative_upper", "weak_lower", "reversed_lower", "no_global_bound", "strict_missing_domain", "scale_domain", "scale_odd"]
 bad.each -> (name)
   previous = session.failures
   session.run_source(proof_declarations("bits/tungsten-satori/spec/auto_roots_failure.sat", [name]))

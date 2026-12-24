@@ -68,6 +68,8 @@
     result = change.concl.b
     if result.op == OP_TRUE
       proof = @k.truth
+    elsif result.op == OP_FALSE
+      proof = @prover.omega_proof(goal.with_concl(result), [])
     elsif result.cl
       proof = @d.eqt_elim(@k.compute(result, true))
     else
@@ -123,6 +125,49 @@
       true
     rescue unsupported
       false
+
+  # After a proved sum expansion, try constant coefficient sequences.
+  # Keep products out of index arithmetic and allow no nested summations.
+  -> coefficient_term?(t, allow_sum)
+    if allow_sum && dest_binop(t, "sum_below") != nil
+      return small?(t.a.b) && coefficient_term?(t.b, false)
+    if t.tag == :lam
+      return coefficient_term?(t.b, false)
+    if binop_opcode(t) == OP_MUL && ty_eq(type_of(t), ty_real)
+      return coefficient_term?(t.a.b, allow_sum) && coefficient_term?(t.b, allow_sum)
+    if binop_opcode(t) == OP_ADD || binop_opcode(t) == OP_SUB
+      return coefficient_term?(t.a.b, allow_sum) && coefficient_term?(t.b, allow_sum)
+    small?(t)
+
+  -> coefficients(goal)
+    if goal.fixes.size > 6 || goal.hyps.size > 4 || !@prover.auto_small_term?(goal.concl, [128]) ||
+        !coefficient_term?(goal.concl.a.b, true) || !coefficient_term?(goal.concl.b, true)
+      return nil
+    fuel = [128]
+    if !goal.hyps.all?(-> (h) @prover.auto_small_term?(h[1], fuel) && small?(h[1]))
+      return nil
+    assignment = {}
+    functions = []
+    one = mk_lam_raw("i", ty_nat, mk_lit(Q_ONE, ty_real))
+    zero = mk_lam_raw("i", ty_nat, mk_lit(Q_ZERO, ty_real))
+    goal.fixes.each -> (entry)
+      v = entry[1]
+      if v.ty == TY_NAT_SINGLETON
+        assignment[v.vkey] = mk_nat(0)
+      elsif ty_eq(v.ty, ty_fun(ty_nat, ty_real))
+        functions.push(v)
+        assignment[v.vkey] = one
+      else
+        return nil
+    @branches = []
+    if check(goal, assignment, false)
+      return assignment
+    functions.each -> (v)
+      assignment[v.vkey] = zero
+      if check(goal, assignment, false)
+        return assignment
+      assignment[v.vkey] = one
+    nil
 
   -> counterexample(goal, limit)
     if goal.fixes.size > 6 || goal.hyps.size > 4

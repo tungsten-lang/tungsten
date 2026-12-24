@@ -1,0 +1,11 @@
+import formal_series
+
++ missing_constant (a b : ℕ → ℝ) : fps.mul a b 1 = a 1 * b 0 := by auto
++ lost_cross_term (a b : ℕ → ℝ) (n : ℕ) :
+    fps.mul (fun i => a i + b i) (fun i => a i + b i) n =
+      fps.mul a a n + fps.mul b b n := by auto
++ short_prefix (a b c : ℕ → ℝ) (n : ℕ) (h : ∀ i < n, a i = b i) :
+    fps.mul a c n = fps.mul b c n := by auto
++ order_endpoint (a b : ℕ → ℝ) (p q : ℕ)
+    (ha : ∀ i < p, a i = 0) (hb : ∀ i < q, b i = 0) :
+    fps.mul a b (p+q) = 0 := by auto

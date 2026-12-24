@@ -41,3 +41,6 @@ import auto_roots
 
 + strict_missing_domain (x y : ℝ) (hy : 0 ≤ y) (h : x < y*y) : sqrt x < y
   auto
+
++ scale_domain (t x : ℝ) (h : 0 < x) : (sqrt t * x)^6 = t^3 * x^6 := by auto
++ scale_odd (t x : ℝ) (h : 0 < t) : (sqrt t * x)^5 = t^2 * x^5 := by auto

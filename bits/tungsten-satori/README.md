@@ -209,7 +209,7 @@ bin/tungsten -o /tmp/satori-reconstruct --release --no-lto bits/tungsten-satori/
 /tmp/satori-reconstruct --suite analysis  # isolate one group
 ```
 
-The default run tries bare `auto` on 100 declarations and 20 invalid controls.
+The default run tries bare `auto` on 143 declarations and 32 invalid controls.
 
 | `--suite` | Targets | Coverage |
 |---|---:|---|
@@ -218,6 +218,9 @@ The default run tries bare `auto` on 100 declarations and 20 invalid controls.
 | `algebra` | 18 | Groups, rings and real absolute values |
 | `combinatorics` | 16 | Factorials and binomial coefficients |
 | `analysis` | 10 | Finite sums, sequence limits and series |
+| `series` | 16 | Cauchy products, truncation, vanishing orders and coefficient bounds |
+| `modular` | 13 | Theta polynomials, the discriminant, translation and inversion |
+| `fourier` | 14 | Half-period theta limits, modular inversion and separable Gaussians |
 
 Each file starts in a fresh audited session with caches disabled. For a
 default prelude module, the session loads only the preceding imports. The
@@ -2860,6 +2863,16 @@ Optional:
   `0 ≤ a i` and `a i ≤ b i` for every index, and `summable b`, bare `auto`
   proves `summable a`. An upper bound on every partial sum also suffices for
   a series with nonnegative terms. [Examples](spec/series.sat)
+* `import formal_series` defines real Cauchy products. For example,
+  `+ swap (a b : ℕ → ℝ) (n : ℕ) : fps.mul a b n = fps.mul b a n := by auto`.
+  Search checks the reflected index within the sum and can use local
+  vanishing ranges to isolate the leading term. `import packing_series`
+  computes the initial cancellations of the two Eisenstein numerators.
+* `import packing_modular` supplies the polynomial transformation laws.
+  `import packing_fourier` proves theta inversion on the positive imaginary
+  axis and Gaussian product limits. In applying a theorem with dimension
+  `2*n`, a literal dimension such as 24 can now determine `n` by exact
+  division. The kernel checks the resulting substitution.
 * `import sphere_packing` adds the periodic density argument under explicit
   Poisson and approximation hypotheses. `import sphere_packing_exp` adds
   exponential bounds and conditional reductions in dimensions 8 and 24.

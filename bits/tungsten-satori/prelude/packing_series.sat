@@ -1,0 +1,48 @@
+-- Initial cancellations in q = r² for the Eisenstein numerators.
+-- e, f, g denote the coefficient sequences of E2, E4, E6. Only the
+-- displayed divisor-sum coefficients are needed, with arbitrary tails.
+import formal_series
+
+-> packing.d (e f g : ℕ → ℝ) (n : ℕ) : ℝ := fps.mul e f n - g n
+-> packing.phi8_num (e f g : ℕ → ℝ) : ℕ → ℝ :=
+  fps.mul (packing.d e f g) (packing.d e f g)
+
++ packing.phi8_initial (e f g : ℕ → ℝ)
+    (e0 : e 0 = 1) (e1 : e 1 = -24)
+    (f0 : f 0 = 1) (f1 : f 1 = 240)
+    (g0 : g 0 = 1) (g1 : g 1 = -504) :
+    packing.phi8_num e f g 0 = 0 ∧ packing.phi8_num e f g 1 = 0 ∧ packing.phi8_num e f g 2 = 518400
+  have van : ∀ i < 1, packing.d e f g i = 0
+    intro i hi
+    have eq : i = 0 := by omega
+    unfold packing.d
+    rw [eq, fps.constant, e0, f0, g0]
+    ring
+  have first : packing.d e f g 1 = 720
+    unfold packing.d
+    rw [fps.linear, e0, e1, f0, f1, g1]
+    ring
+  unfold packing.phi8_num
+  have lead := fps.leading (packing.d e f g) (packing.d e f g) 1 1 van van
+  rw [first] at lead
+  refine ⟨fps.order _ _ 1 1 0 van van (by decide), fps.order _ _ 1 1 1 van van (by decide), ?_⟩
+  simpa using lead
+
+-> packing.phi24_num (e f g : ℕ → ℝ) (n : ℕ) : ℝ :=
+  fps.mul f (fun i => 25 * fps.mul (fps.mul f f) f i - 49 * fps.mul g g i) n +
+  48 * fps.mul (fps.mul g (fps.mul f f)) e n +
+  fps.mul (fun i => 25 * fps.mul g g i - 49 * fps.mul (fps.mul f f) f i) (fps.mul e e) n
+
++ packing.phi24_initial (e f g : ℕ → ℝ)
+    (e0 : e 0 = 1) (e1 : e 1 = -24) (e2 : e 2 = -72) (e3 : e 3 = -96)
+    (f0 : f 0 = 1) (f1 : f 1 = 240) (f2 : f 2 = 2160) (f3 : f 3 = 6720)
+    (g0 : g 0 = 1) (g1 : g 1 = -504) (g2 : g 2 = -16632) (g3 : g 3 = -122976) :
+    packing.phi24_num e f g 0 = 0 ∧ packing.phi24_num e f g 1 = 0 ∧
+    packing.phi24_num e f g 2 = 0 ∧ packing.phi24_num e f g 3 = -3657830400
+  constructor
+  · simp only [packing.phi24_num, fps.mul, sum_below, e0, f0, g0]
+  constructor
+  · simp only [packing.phi24_num, fps.mul, sum_below, e0, e1, f0, f1, g0, g1]
+  constructor
+  · simp only [packing.phi24_num, fps.mul, sum_below, e0, e1, e2, f0, f1, f2, g0, g1, g2]
+  · simp only [packing.phi24_num, fps.mul, sum_below, e0, e1, e2, e3, f0, f1, f2, f3, g0, g1, g2, g3]

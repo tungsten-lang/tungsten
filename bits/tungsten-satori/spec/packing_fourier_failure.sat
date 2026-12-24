@@ -1,0 +1,11 @@
+import packing_fourier
+
++ no_half_shift (t : ℝ) (ht : 0 < t) :
+    (packing.theta01 (1/t))^4 = t^2 * (packing.theta01 t)^4 := by auto
++ swapped_weight (t : ℝ) (ht : 0 < t) :
+    packing.psi24 ((packing.theta01 (1/t))^4) ((packing.theta10 (1/t))^4) =
+      t^10 * packing.psi24 ((packing.theta10 t)^4) ((packing.theta01 t)^4) := by auto
++ wrong_dimension (t : ℝ) (xi : ℕ → ℝ) (ht : 0 < t) :
+    tends_to (gaussian.box 24 t xi) ((1/t)^4 * exp ((-pi/t) * (∑ i < 24, (xi i)^2))) := by auto
++ missing_frequency (t : ℝ) (xi : ℕ → ℝ) (ht : 0 < t) :
+    tends_to (gaussian.box 8 t xi) ((1/t)^4 * exp ((-pi/t) * (∑ i < 7, (xi i)^2))) := by auto

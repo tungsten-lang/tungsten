@@ -1,0 +1,76 @@
+-- Theta polynomials for the two sphere-packing constructions.
+-- Use a = theta01^4, b = theta10^4 and eliminate theta00^4 by a+b.
+-- T acts by (a+b,-b). On the imaginary axis S acts by (t² b,t² a).
+-- The identities here are polynomial, independent of analytic realization.
+import arith
+
+-> packing.e4 (a b : ℝ) : ℝ := a^2 + a*b + b^2
+-> packing.e6_twice (a b : ℝ) : ℝ := (2*a+b)*(a-b)*(a+2*b)
+-> packing.delta256 (a b : ℝ) : ℝ := (a*b*(a+b))^2
+
+-- 2 Delta psi_I in dimension eight and Delta² psi_I in dimension 24.
+-> packing.psi8 (a b : ℝ) : ℝ :=
+  (a+b+a)*((a+b)*a)^2 + (a-b)*(a*b)^2
+-> packing.psi24 (a b : ℝ) : ℝ := a^5*(7*b^2 + 7*a*b + 2*a^2)
+
++ packing.discriminant (a b : ℝ) :
+    4*(packing.e4 a b)^3 - (packing.e6_twice a b)^2 = 27*packing.delta256 a b
+  unfold packing.e4 packing.e6_twice packing.delta256
+  ring
+
++ packing.e4_T (a b : ℝ) : packing.e4 (a+b) (-b) = packing.e4 a b
+  unfold packing.e4
+  ring
+
++ packing.e6_T (a b : ℝ) : packing.e6_twice (a+b) (-b) = packing.e6_twice a b
+  unfold packing.e6_twice
+  ring
+
++ packing.delta_T (a b : ℝ) : packing.delta256 (a+b) (-b) = packing.delta256 a b
+  unfold packing.delta256
+  ring
+
++ packing.e4_S (u a b : ℝ) : packing.e4 (u*b) (u*a) = u^2*packing.e4 a b
+  unfold packing.e4
+  ring
+
++ packing.e6_S (u a b : ℝ) : packing.e6_twice (u*b) (u*a) = -u^3*packing.e6_twice a b
+  unfold packing.e6_twice
+  ring
+
++ packing.delta_S (u a b : ℝ) : packing.delta256 (u*b) (u*a) = u^6*packing.delta256 a b
+  unfold packing.delta256
+  ring
+
++ packing.psi8_S (u a b : ℝ) : packing.psi8 (u*b) (u*a) = u^5*packing.psi8 b a
+  unfold packing.psi8
+  ring
+
++ packing.psi24_S (u a b : ℝ) : packing.psi24 (u*b) (u*a) = u^7*packing.psi24 b a
+  unfold packing.psi24
+  ring
+
+-- psi_S = -psi_I(b,a) after removing automorphy factors.
++ packing.psi8_relation (a b : ℝ) :
+    packing.psi8 (a+b) (-b) - packing.psi8 b a = packing.psi8 a b
+  unfold packing.psi8
+  ring
+
++ packing.psi24_relation (a b : ℝ) :
+    packing.psi24 (a+b) (-b) - packing.psi24 b a = packing.psi24 a b
+  unfold packing.psi24
+  ring
+
+-- Clear the denominators of psi_I at t and 1/t. The residual
+-- factors u and u^5 correspond to modular weights -2 and -10.
++ packing.psi8_weight (u a b : ℝ) :
+    u*packing.psi8 (u*b) (u*a)*packing.delta256 a b =
+      packing.psi8 b a*packing.delta256 (u*b) (u*a)
+  rw [packing.psi8_S, packing.delta_S]
+  ring
+
++ packing.psi24_weight (u a b : ℝ) :
+    u^5*packing.psi24 (u*b) (u*a)*(packing.delta256 a b)^2 =
+      packing.psi24 b a*(packing.delta256 (u*b) (u*a))^2
+  rw [packing.psi24_S, packing.delta_S]
+  ring

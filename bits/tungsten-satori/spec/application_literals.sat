@@ -41,3 +41,7 @@ import core
 + offset_left (F : ℕ → Prop) (shift : ∀ n, F (3+n)) : F 3 := shift
 + successor (F : ℕ → Prop) (step : ∀ n, F (succ n)) : F 8 := step
 + same_offset (F : ℕ → ℕ → Prop) (shift : ∀ n, F (n+2) (n+4)) : F 7 9 := shift
+
++ multiple_left (F : ℕ → Prop) (even : ∀ n, F (2*n)) : F 24 := even
++ multiple_zero (F : ℕ → Prop) (triple : ∀ n, F (n*3)) : F 0 := triple
++ same_factor (F : ℕ → ℕ → Prop) (rule : ∀ n, F (2*n) (n*5)) : F 8 20 := rule

@@ -66,3 +66,5 @@ axiom supplied_bound : lo < hi
 
 + lower_squared (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) (h : y < sqrt x) : y^2 < x
   auto
+
++ even_scale (t x : ℝ) (ht : 0 < t) : (x * sqrt t)^6 = t^3 * x^6 := by auto

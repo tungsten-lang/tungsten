@@ -16,6 +16,8 @@ bin/tungsten bits/tungsten-satori/examples/sphere_packing.w
 bin/tungsten bits/tungsten-satori/examples/sphere_packing.w -- --emit > /tmp/packing.sat
 bin/tungsten -o /tmp/satori --release --no-lto bits/tungsten-satori/bin/satori.w
 /tmp/satori --audit --no-cache /tmp/packing.sat
+printf 'import packing_series\nimport packing_fourier\n' > /tmp/packing-analysis.sat
+SATORI_GC=1 /tmp/satori --audit --no-cache /tmp/packing-analysis.sat
 ```
 
 There are 78 generated proofs. These check 31 polynomial enclosures, 22
@@ -50,6 +52,47 @@ paper's integrand A. The squared radius is called `s`.
   and handles the residual integral and the continued correction for
   `0 < s < 2`. See [Cohn, Kumar, Miller, Radchenko and Viazovska,
   §4 and Appendix A](https://arxiv.org/pdf/1603.06518).
+
+## Series and Fourier analysis
+
+[Formal series](prelude/formal_series.sat) use real coefficient sequences.
+The coefficient of degree n in `fps.mul a b` sums over 0 through n.
+`fps.prefix` proves that truncation preserves every coefficient below
+the cutoff. If a and b vanish below p and q, the product vanishes below
+p+q and its coefficient there is exactly `a p * b q`. The bound
+`fps.growth_mul` takes exponents k and l to k+l+1, accounting for all
+n+1 summands. This is the multiplication rule in `PackingSeries`, whose
+stored exponent parameter is one larger.
+
+[The numerator proofs](prelude/packing_series.sat) take the displayed
+initial Eisenstein coefficients as hypotheses and leave every later
+coefficient arbitrary. In q = r², the first nonzero terms of
+(E₂E₄ − E₆)² and φΔ² are respectively 518400q² and −3657830400q³.
+The latter computation checks cancellation of the constant, linear and
+quadratic terms in the dimension-24 numerator.
+
+[The modular polynomials](prelude/packing_modular.sat) use two independent
+variables a and b. With c replaced by a+b they satisfy the discriminant
+identity, the T substitution (a+b,−b) and the scaled interchange (ub,ua).
+These are algebraic identities. Identifying the polynomials with
+Eisenstein series, proving the Jacobi quartic identity and proving
+translation of the complex theta series are separate obligations.
+
+[The Fourier proofs](prelude/packing_fourier.sat) specialize
+[shifted Poisson summation](prelude/analysis/poisson_jacobi_theta.sat)
+at 1/2. Both the shifted lattice sum and its cosine series have proved
+limits. For t > 0, inversion t ↦ 1/t multiplies the fourth powers by t²,
+exchanging θ₀₁ and θ₁₀ and fixing the θ₀₀ label. The two ψ numerators
+therefore transform with factors t¹⁰ and t¹⁴ and exchanged arguments.
+See [Viazovska, §§2–4](https://arxiv.org/pdf/1603.04246) and
+[Cohn et al., §§2–3](https://arxiv.org/pdf/1603.06518).
+
+`gaussian.box_limit` proves convergence of a product of one-dimensional
+Gaussian cosine integrals over a common expanding interval. The limit is
+t^(−d/2) exp(−π‖ξ‖²/t), with factors 1/t⁴ and 1/t¹² for d = 8 and 24.
+The proof uses [finite products of limits](prelude/limit_product.sat).
+A multivariate integral formulation would also require justifying the
+separation into one-dimensional integrals.
 
 ## Exact sign checks
 
@@ -99,13 +142,15 @@ of u or u². See `packing.far` for the two exponential estimates.
 ## What remains
 
 Satori verifies the generated polynomial statements. The construction of
-their coefficient lists from the modular forms, propagation of majorants
-and assembly of the interval cover are still Tungsten computations. The
+their complete coefficient lists, application of the bounds to every
+generator operation and assembly of the interval cover are still Tungsten
+computations. The
 analytic conclusions do not import those computations as trusted facts.
 Completing the proofs requires the following links.
 
-1. Connect the formal series, modular transformations, sign certificates
-   and analytic functions, including convergence and nonvanishing of Δ.
+1. Derive the coefficient formulas from convergent series, connect the
+   full lists to the sign certificates, and prove the remaining complex
+   modular identities, including nonvanishing of Δ and the E₂ correction.
 2. Construct the Schwartz eigenfunctions, prove the contour deformations,
    continuation, special values and Fourier identities.
 3. Establish Euclidean Poisson summation, periodic approximation and the

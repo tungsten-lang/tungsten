@@ -50,6 +50,7 @@ use structural_induction
 use finite_reindex
 use list_predicates
 use tail_search
+use analytic_search
 use tactics
 use pattern
 use incremental

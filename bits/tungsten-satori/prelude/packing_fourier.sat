@@ -1,0 +1,124 @@
+-- Fourier transforms of separable Gaussians and theta constants at i*t.
+import analysis.poisson_jacobi_theta
+import limit_product
+import packing_modular
+
+-> packing.theta00 (t : ℝ) : ℝ := 1 + 2 * jacobi_psi t
+
+-- The shifted lattice and its dual character at the half period.
+-> packing.theta10 (t : ℝ) : ℝ :=
+  rlim (fun N => ∑ n < N, sp_zero_term (fun u => exp (-pi*t*u*u)) (1/2) n)
+-> packing.theta01_sum (t : ℝ) (N : ℕ) : ℝ :=
+  1 + 2 * (∑ k < N, jacobi_psi_term t k * cos (2*pi*((k+1 : ℕ) : ℝ)*(1/2)))
+-> packing.theta01 (t : ℝ) : ℝ := rlim (packing.theta01_sum t)
+
++ packing.theta01_limit (t : ℝ) (ht : 0 < t) :
+    tends_to (packing.theta01_sum (1/t)) (sqrt t * packing.theta10 t)
+  have pois := even_gauss_poisson_C t (1/2) ht (by decide) (by decide)
+  rw [jacobi_theta.modular_inversion_unconditional.1] at pois
+  have div : ∀ x : ℝ, x / t = x * (1 / t) := by intro x; exact div_def.real x t
+  have lim : tends_to (fun n => (1/sqrt t)*packing.theta01_sum (1/t) n) (packing.theta10 t)
+    unfold packing.theta10 packing.theta01_sum jacobi_psi_term
+    simpa only [← div] using pois
+  have scaled := tends_to.const_mul (fun n => (1/sqrt t)*packing.theta01_sum (1/t) n) (packing.theta10 t) (sqrt t) lim
+  apply tends_to.congr _ _ _ scaled
+  intro n
+  have sp := sqrt_spec t (by linarith)
+  have pos : 0 < sqrt t := by nlinarith [sp.1, sp.2]
+  have cancel := mul_inv_cancel.real (sqrt t) (by linarith)
+  rw [← mul_assoc.real, cancel, one_mul.real]
+
++ packing.theta01_S (t : ℝ) (ht : 0 < t) :
+    packing.theta01 (1/t) = sqrt t * packing.theta10 t
+  exact rlim.eq_of_tends_to (packing.theta01_sum (1/t)) (sqrt t * packing.theta10 t) (packing.theta01_limit t ht)
+
++ packing.sqrt_fourth (t x : ℝ) (ht : 0 < t) :
+    (sqrt t * x)^4 = t^2 * x^4
+  have sq := (sqrt_spec t (by linarith)).2
+  calc (sqrt t * x)^4
+    = (sqrt t * sqrt t)^2 * x^4 := by ring
+    _ = t^2 * x^4 := by rw [sq]
+
++ packing.theta01_fourth (t : ℝ) (ht : 0 < t) :
+    (packing.theta01 (1/t))^4 = t^2 * (packing.theta10 t)^4
+  rw [packing.theta01_S t ht, packing.sqrt_fourth t _ ht]
+
++ packing.theta10_fourth (t : ℝ) (ht : 0 < t) :
+    (packing.theta10 (1/t))^4 = t^2 * (packing.theta01 t)^4
+  have s := packing.theta01_fourth (1/t) (div_pos.real 1 t (by decide) ht)
+  rw [one_div_one_div.real] at s
+  have cancel := mul_inv_cancel.real t (by linarith)
+  rw [s]
+  calc (packing.theta10 (1/t))^4
+    = (t*(1/t))^2 * (packing.theta10 (1/t))^4 := by rw [cancel]; ring
+    _ = t^2 * ((1/t)^2 * (packing.theta10 (1/t))^4) := by ring
+
++ packing.theta00_fourth (t : ℝ) (ht : 0 < t) :
+    (packing.theta00 (1/t))^4 = t^2 * (packing.theta00 t)^4
+  have s := jacobi_theta.modular_inversion_unconditional.2 t ht
+  have sp := sqrt_spec t (by linarith)
+  have pos : 0 < sqrt t := by nlinarith [sp.1, sp.2]
+  have cancel := mul_inv_cancel.real (sqrt t) (by linarith)
+  have h : packing.theta00 (1/t) = sqrt t * packing.theta00 t
+    unfold packing.theta00
+    rw [s, ← mul_assoc.real, cancel, one_mul.real]
+  rw [h, packing.sqrt_fourth t _ ht]
+
++ packing.theta10_limit (t : ℝ) (ht : 0 < t) :
+    tends_to (fun N => ∑ n < N, sp_zero_term (fun u => exp (-pi*t*u*u)) (1/2) n) (packing.theta10 t)
+  exact (even_gauss_poisson_C_limits t (1/2) ht (by decide) (by decide)).2
+
+-- Instantiate the numerator transformations at actual theta values.
++ packing.psi8_inversion (t : ℝ) (ht : 0 < t) :
+    packing.psi8 ((packing.theta01 (1/t))^4) ((packing.theta10 (1/t))^4) =
+      t^10 * packing.psi8 ((packing.theta10 t)^4) ((packing.theta01 t)^4)
+  rw [packing.theta01_fourth t ht, packing.theta10_fourth t ht, packing.psi8_S]
+  ring
+
++ packing.psi24_inversion (t : ℝ) (ht : 0 < t) :
+    packing.psi24 ((packing.theta01 (1/t))^4) ((packing.theta10 (1/t))^4) =
+      t^14 * packing.psi24 ((packing.theta10 t)^4) ((packing.theta01 t)^4)
+  rw [packing.theta01_fourth t ht, packing.theta10_fourth t ht, packing.psi24_S]
+  ring
+
+-- A common cutoff M+1/2 in every coordinate. These are products of
+-- actual cosine integrals, with no multivariate Fubini assumption.
+-> gaussian.box (d : ℕ) (t : ℝ) (xi : ℕ → ℝ) (M : ℕ) : ℝ :=
+  ∏ i < d, rint (gauss_cos_t t (xi i)) (-((M : ℝ) + 1/2)) ((M : ℝ) + 1/2)
+
++ gaussian.factors (d : ℕ) (c u : ℝ) (xi : ℕ → ℝ) :
+    (∏ i < d, c * exp (u * xi i * xi i)) = c^d * exp (u * (∑ i < d, (xi i)^2))
+  induction d with k ih
+  · rw [prod_below_zero, sum_below_zero, mul_zero.real, exp_zero, pow_zero.real]
+    ring
+  · rw [succ_eq_add_one.nat, prod_below_succ, sum_below_succ, ih, pow_succ.real]
+    have split : u * ((∑ i < k, (xi i)^2) + (xi k)^2) =
+        u * (∑ i < k, (xi i)^2) + u * xi k * xi k := by ring
+    rw [split, exp_add]
+    ring
+
++ gaussian.box_limit (d : ℕ) (t : ℝ) (xi : ℕ → ℝ) (ht : 0 < t) :
+    tends_to (gaussian.box d t xi) ((1/sqrt t)^d * exp ((-pi/t) * (∑ i < d, (xi i)^2)))
+  rw [← gaussian.factors d (1/sqrt t) (-pi/t) xi]
+  unfold gaussian.box
+  apply tends_to.prod_below (fun i M => rint (gauss_cos_t t (xi i)) (-((M : ℝ) + 1/2)) ((M : ℝ) + 1/2))
+  intro i hi
+  have h := gaussian.scaled_fourier_limit t (xi i) ht
+  have e : -pi * xi i * xi i / t = -pi/t * xi i * xi i := by rw [div_def.real, div_def.real (-pi) t]; ring
+  rw [jacobi_theta.modular_inversion_unconditional.1, e] at h
+  exact h
+
++ gaussian.even_box (n : ℕ) (t : ℝ) (xi : ℕ → ℝ) (ht : 0 < t) :
+    tends_to (gaussian.box (2*n) t xi) ((1/t)^n * exp ((-pi/t) * (∑ i < 2*n, (xi i)^2)))
+  have h := gaussian.box_limit (2*n) t xi ht
+  have sq : (1/sqrt t)^2 = 1/t := by rw [pow_two.real, one_div_mul_one_div.real, (sqrt_spec t (by linarith)).2]
+  rw [pow_mul.real, sq] at h
+  exact h
+
++ gaussian.eight (t : ℝ) (xi : ℕ → ℝ) (ht : 0 < t) :
+    tends_to (gaussian.box 8 t xi) ((1/t)^4 * exp ((-pi/t) * (∑ i < 8, (xi i)^2)))
+  exact gaussian.even_box 4 t xi ht
+
++ gaussian.leech (t : ℝ) (xi : ℕ → ℝ) (ht : 0 < t) :
+    tends_to (gaussian.box 24 t xi) ((1/t)^12 * exp ((-pi/t) * (∑ i < 24, (xi i)^2)))
+  exact gaussian.even_box 12 t xi ht

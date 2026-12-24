@@ -271,7 +271,7 @@
 
 + Matcher
   ro :tm, :ty
-  -> new(@pvars, @tvs, @literal_offsets = false)
+  -> new(@pvars, @tvs, @literal_indices = false)
     @tm = {}
     @ty = {}
     @pvar_objs = {}
@@ -304,14 +304,14 @@
       i += 1
     true
 
-  # Infer an index in succ n, n+k or k+n from a natural literal. These
+  # Infer an index in succ n, n+k, k+n, n*k or k*n from a natural literal. These
   # proposals are used only for application inference; fitting the resulting
   # theorem still checks the instantiated arithmetic in the kernel.
-  -> match_nat_offset(p, t)
+  -> match_nat_index(p, t)
     var = p.b
     offset = 1
     if p.a.op != OP_SUCC
-      if p.a.tag != :app || p.a.a.op != OP_ADD
+      if p.a.tag != :app || (p.a.a.op != OP_ADD && p.a.a.op != OP_MUL)
         return false
       arg = p.a.b
       if arg.tag == :lit
@@ -321,9 +321,11 @@
         var = arg
       else
         return false
-    if var.tag != :var || var.ty != TY_NAT_SINGLETON || !@pvars.has_key?(var.vkey) || t.val < offset
+    if var.tag != :var || var.ty != TY_NAT_SINGLETON || !@pvars.has_key?(var.vkey)
       return false
-    bind(var, mk_nat(zsub(t.val, offset)))
+    if p.a.tag == :app && p.a.a.op == OP_MUL
+      return offset > 0 && t.val % offset == 0 && bind(var, mk_nat(t.val / offset))
+    t.val >= offset && bind(var, mk_nat(zsub(t.val, offset)))
 
   # depth: number of binders entered (for higher-order patterns).
   -> m(p, t, depth, expand_eta = false)
@@ -335,8 +337,8 @@
     if p.tag == :app && p.a.tag == :var && p.b.tag == :bnd && @pvars.has_key?(p.a.vkey)
       return bind_ho(p.a, p.b.idx, t)
     if p.tag != t.tag
-      if @literal_offsets && p.tag == :app && t.tag == :lit && t.ty == TY_NAT_SINGLETON
-        return match_nat_offset(p, t)
+      if @literal_indices && p.tag == :app && t.tag == :lit && t.ty == TY_NAT_SINGLETON
+        return match_nat_index(p, t)
       # Application inference can encounter a partially applied function where
       # the rule has a lambda. Closed terms may be placed under a fresh binder.
       if expand_eta && p.tag == :lam && t.mx == 0

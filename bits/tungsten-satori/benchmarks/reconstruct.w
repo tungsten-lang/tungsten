@@ -114,7 +114,7 @@ GC.enable
 GC.young_threshold = 128 * 1024 * 1024
 args = argv()
 if !args.empty?() && (args.size != 2 || args[0] != "--suite")
-  raise "usage: reconstruct \[--suite all|original|structure|algebra|combinatorics|analysis]"
+  raise "usage: reconstruct \[--suite all|original|structure|algebra|combinatorics|analysis|series|modular|fourier]"
 bench = Reconstruction.new(args.empty?() ? "all" : args[1])
 base = satori_root + "/bits/tungsten-satori/"
 << "result\tdeclaration\tms"
@@ -166,4 +166,25 @@ bench.suite("analysis", 10, 4) ->
   bench.file(base + "prelude/series.sat", ["monotone_seq.converges_of_le", "partial_sum.le_of_le",
     "summable.of_partial_sum_le", "summable.of_nonneg_le"])
   bench.file(base + "spec/limit_support_failure.sat", ["lost_term", "early_agreement", "wrong_limit", "reverse_off_by_one"], true)
+bench.suite("series", 16, 4) ->
+  bench.file(base + "prelude/formal_series.sat", ["fps.constant", "fps.linear", "fps.comm",
+    "fps.add_left", "fps.add_right", "fps.sub_left", "fps.sub_right", "fps.scale_left", "fps.scale_right",
+    "fps.bilinear", "fps.prefix", "fps.order", "fps.leading", "fps.box", "fps.growth_prefix", "fps.growth_mul"])
+  bench.file(base + "spec/formal_series_failure.sat", ["missing_constant", "lost_cross_term",
+    "short_prefix", "order_endpoint"], true)
+
+bench.suite("modular", 13, 4) ->
+  bench.file(base + "prelude/packing_modular.sat", ["packing.discriminant", "packing.e4_T", "packing.e6_T",
+    "packing.delta_T", "packing.e4_S", "packing.e6_S", "packing.delta_S", "packing.psi8_S", "packing.psi24_S",
+    "packing.psi8_relation", "packing.psi24_relation", "packing.psi8_weight", "packing.psi24_weight"])
+  bench.file(base + "spec/packing_modular_failure.sat", ["wrong_e6_sign", "wrong_delta_weight",
+    "missing_swap", "wrong_translation"], true)
+
+bench.suite("fourier", 14, 4) ->
+  bench.file(base + "prelude/packing_fourier.sat", ["packing.theta01_limit", "packing.theta01_S",
+    "packing.sqrt_fourth", "packing.theta01_fourth", "packing.theta10_fourth", "packing.theta00_fourth",
+    "packing.theta10_limit", "packing.psi8_inversion", "packing.psi24_inversion", "gaussian.factors",
+    "gaussian.box_limit", "gaussian.even_box", "gaussian.eight", "gaussian.leech"])
+  bench.file(base + "spec/packing_fourier_failure.sat", ["no_half_shift", "swapped_weight",
+    "wrong_dimension", "missing_frequency"], true)
 bench.summary

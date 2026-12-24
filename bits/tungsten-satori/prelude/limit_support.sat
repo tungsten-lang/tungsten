@@ -48,6 +48,16 @@ import limit_order
   rw [sum_below.support.real f m n le off]
   exact gap
 
+-- Isolate the sole possible nonzero summand without deciding f j ≠ 0.
++ sum_below.single_support.real (f : ℕ → ℝ) (n j : ℕ) (hj : j < n)
+    (off : ∀ i < n, i ≠ j → f i = 0) : sum_below n f = f j
+  rw [← sum_below.single.real f n j hj]
+  apply sum_below.congr
+  intro i hi
+  by_cases h : i = j
+  · rw [if_pos h, mul_one.real]
+  · rw [if_neg h, mul_zero.real, off i hi h]
+
 -- Reverse a finite interval. Natural subtraction is exact on its support.
 @[auto] + sum_below.reverse.real (f : ℕ → ℝ) (n : ℕ) :
     (∑ i < n, f (n-1-i)) = sum_below n f

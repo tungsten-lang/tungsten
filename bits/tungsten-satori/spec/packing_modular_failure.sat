@@ -1,0 +1,10 @@
+import packing_modular
+
++ wrong_e6_sign (u a b : ℝ) :
+    packing.e6_twice (u*b) (u*a) = u^3*packing.e6_twice a b := by auto
++ wrong_delta_weight (u a b : ℝ) :
+    packing.delta256 (u*b) (u*a) = u^5*packing.delta256 a b := by auto
++ missing_swap (a b : ℝ) :
+    packing.psi8 (a+b) (-b) - packing.psi8 a b = packing.psi8 a b := by auto
++ wrong_translation (a b : ℝ) :
+    packing.psi24 (a+b) b - packing.psi24 b a = packing.psi24 a b := by auto

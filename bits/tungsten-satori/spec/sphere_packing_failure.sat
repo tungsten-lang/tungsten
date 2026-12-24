@@ -1,0 +1,6 @@
+import sphere_packing_exp
+
++ packing.changed_coefficient : ∀ x : ℝ, 0 ≤ x → 0 ≤ x → x ≤ 1/4 → 1 < packing.eval x [2,-5,1]
+  exact packing.certify 0 (1/4) [2,-5,1] (by decide)
++ packing.inward_rounding : (247876/100000000 : ℝ) ≤ exp (0-6) ∧ exp (0-6) ≤ (247877/100000000 : ℝ)
+  exact packing.radius 6 (247876/100000000) (247877/100000000) 40 (by decide) (by decide) (by decide) (by decide) (by decide)

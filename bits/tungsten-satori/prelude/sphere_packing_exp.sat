@@ -1,0 +1,142 @@
+-- Exact enclosures of the exponential endpoints used in the interval
+-- certificates. Keep the calculus imports separate from the finite proof.
+import sphere_packing
+import complex_analysis
+import exp_order
+
++ packing.radius (u lo hi : ℝ) (k : ℕ) (pos : 0 ≤ u) (hp : 0 ≤ hi)
+    (t : 0 < exp_taylor k u)
+    (a : lo * exp_taylor k u + u^k / ((fact k : ℕ) : ℝ) ≤ 1)
+    (b : 1 ≤ hi * exp_taylor k u) :
+    lo ≤ exp (0-u) ∧ exp (0-u) ≤ hi
+  have inv := exp_neg_mul u
+  constructor
+  · have est := exp_sub_taylor_le k u u pos (by linarith)
+    have r := mul_le_mul_of_nonneg_right.real (exp u - exp_taylor k u)
+      ((u^k / ((fact k : ℕ) : ℝ)) * exp u) (exp (0-u)) est (by linarith [exp_pos (0-u)])
+    rw [mul_assoc.real (u^k / ((fact k : ℕ) : ℝ)) (exp u) (exp (0-u)), inv] at r
+    by_contra bad
+    have g := mul_pos.real (lo - exp (0-u)) (exp_taylor k u) (by linarith [not_le.real lo (exp (0-u)) bad]) t
+    linarith
+  · have h := mul_le_mul_of_nonneg_left.real (exp_taylor k u) (exp u) hi (exp_taylor.le_exp k u pos) hp
+    by_contra bad
+    have g := mul_pos.real (exp (0-u) - hi) (exp u) (by linarith [not_le.real (exp (0-u)) hi bad]) (exp_pos u)
+    linarith
+
++ packing.radial_interval (a b lo hi u : ℝ)
+    (low : lo ≤ exp (0-b)) (high : exp (0-a) ≤ hi) (ha : a ≤ u) (hb : u ≤ b) :
+    lo ≤ exp (0-u) ∧ exp (0-u) ≤ hi
+  constructor
+  · linarith [(exp_le_exp (0-b) (0-u)).mpr (by linarith)]
+  · linarith [(exp_le_exp (0-u) (0-a)).mpr (by linarith)]
+
++ packing.at_radius (a b lo hi : ℝ) (xs : list ℝ)
+    (low : lo ≤ exp (0-b)) (high : exp (0-a) ≤ hi)
+    (certificate : ∀ x, 0 ≤ x → lo ≤ x → x ≤ hi → 1 < packing.eval x xs) :
+    ∀ u, a ≤ u → u ≤ b → 1 < packing.eval (exp (0-u)) xs
+  intro u ha hb
+  have bounds := packing.radial_interval a b lo hi u low high ha hb
+  exact certificate (exp (0-u)) (by linarith [exp_pos (0-u)]) bounds.1 bounds.2
+
++ packing.pi_square : 9.869 ≤ pi*pi ∧ pi*pi ≤ 9.870
+  have bounds := pi_bounds
+  constructor
+  · linarith [mul_self_le_mul_self.real 3.1415926 pi (by decide) (by linarith [bounds.1])]
+  · linarith [mul_self_le_mul_self.real pi 3.1415927 (by linarith [bounds.1]) (by linarith [bounds.2])]
+
+-- For u >= 6, bound u*r and u²*r at the left endpoint. Further
+-- nonnegative powers of r can only shrink on this half-line.
++ packing.far (u : ℝ) (h : 6 ≤ u) :
+    u * exp (0-u) ≤ 6 * exp (0-6) ∧ u^2 * exp (0-u) ≤ 36 * exp (0-6)
+  have e : exp (u-6) * exp (0-u) = exp (0-6)
+    rw [← exp_add]
+    have a : (u-6)+(0-u) = 0-6 := by ring
+    rw [a]
+  constructor
+  · have r : u ≤ 6 * exp (u-6) := by linarith [exp_ge_one_add (u-6)]
+    linarith [mul_le_mul_of_nonneg_right.real u (6 * exp (u-6)) (exp (0-u)) r (by linarith [exp_pos (0-u)])]
+  · have a : (u-6)/2 + (u-6)/2 = u-6 := by ring
+    have b : exp ((u-6)/2) * exp ((u-6)/2) = exp (u-6) := by rw [← exp_add, a]
+    have r : u ≤ 6 * exp ((u-6)/2) := by linarith [exp_ge_one_add ((u-6)/2)]
+    have sq : u^2 ≤ 36 * exp (u-6) := by linarith [mul_self_le_mul_self.real u (6 * exp ((u-6)/2)) (by linarith) r]
+    linarith [mul_le_mul_of_nonneg_right.real (u^2) (36 * exp (u-6)) (exp (0-u)) sq (by linarith [exp_pos (0-u)])]
+
+-- Here s is squared radius and L includes the positive normalization
+-- and Laplace weight. The analytic representation and positivity of
+-- integration are inputs. Only the range where each formula holds is used.
+def packing.positive_transform (L : ℝ → (ℝ → ℝ) → ℝ) : Prop :=
+  ∀ s, 0 < s → ∀ k, (∀ t, 0 < t → 0 ≤ k t) → 0 ≤ L s k
+
++ packing.transform_sign (L : ℝ → (ℝ → ℝ) → ℝ) (k : ℝ → ℝ) (s : ℝ)
+    (pos : packing.positive_transform L) (hs : 0 < s) (hk : ∀ t, 0 < t → 0 ≤ k t) :
+    0 ≤ (sin (pi*s/2))^2 * L s k
+  unfold packing.positive_transform at pos
+  exact mul_nonneg.real ((sin (pi*s/2))^2) (L s k) (by nlinarith) (pos s hs k hk)
+
+-- A denotes the negative of the primal integrand. At the cutoff use
+-- the known zero directly since the integral need not converge there.
++ packing.primal (f A : ℝ → ℝ) (L : ℝ → (ℝ → ℝ) → ℝ) (cut : ℝ)
+    (pos : packing.positive_transform L) (hc : 0 < cut) (root : f cut = 0)
+    (ha : ∀ t, 0 < t → 0 ≤ A t)
+    (rep : ∀ s, cut < s → f s = 0 - (sin (pi*s/2))^2 * L s A) :
+    ∀ s, cut ≤ s → f s ≤ 0
+  intro s hs
+  by_cases same : s = cut
+  · rw [same, root]; linarith
+  · rw [rep s (by linarith)]
+    linarith [packing.transform_sign L A s pos (by linarith) ha]
+
++ packing.eight_reduction (f g A B : ℝ → ℝ) (L : ℝ → (ℝ → ℝ) → ℝ) (density : ℝ)
+    (pos : packing.positive_transform L) (zero : f 0 = 1) (mass : g 0 = 1) (root : f 2 = 0)
+    (ha : ∀ t, 0 < t → 0 ≤ A t) (hb : ∀ t, 0 < t → 0 ≤ B t)
+    (primal : ∀ s, 2 < s → f s = 0 - (sin (pi*s/2))^2 * L s A)
+    (dual : ∀ s, 0 < s → g s = (sin (pi*s/2))^2 * L s B)
+    (approx : ∀ b, b < density → ∃ z, b < z ∧ packing.poisson_data f g 2 (pi^4/384) z) :
+    density ≤ pi^4/384
+  have neg := packing.primal f A L 2 pos (by decide) root ha primal
+  have vol : 0 ≤ pi^4/384 := by apply div_nonneg.real <;> nlinarith
+  apply packing.bound f g 2 (pi^4/384) density vol zero mass neg _ approx
+  intro s hs
+  by_cases same : s = 0
+  · rw [same, mass]; linarith
+  · rw [dual s (by linarith)]
+    exact packing.transform_sign L B s pos (by linarith) hb
+
+-- In dimension 24 the uncorrected dual integral only works for s > 2.
+-- K is the growing term removed in (4.5). The continuation formula
+-- includes its integrated correction with a nonnegative factor W.
+def packing.residual (B K : ℝ → ℝ) (t : ℝ) : ℝ :=
+  if t < 1 then B t else B t - K t
+
++ packing.leech_reduction (f g A B K W : ℝ → ℝ) (L : ℝ → (ℝ → ℝ) → ℝ) (density : ℝ)
+    (pos : packing.positive_transform L) (zero : f 0 = 1) (mass : g 0 = 1) (root : f 4 = 0)
+    (special : g 2 = 1/156) (ha : ∀ t, 0 < t → 0 ≤ A t) (hb : ∀ t, 0 < t → 0 ≤ B t)
+    (growth : ∀ t, 1 ≤ t → K t ≤ B t) (weight : ∀ s, 0 < s → s < 2 → 0 ≤ W s)
+    (primal : ∀ s, 4 < s → f s = 0 - (sin (pi*s/2))^2 * L s A)
+    (dual : ∀ s, 2 < s → g s = (sin (pi*s/2))^2 * L s B)
+    (small : ∀ s, 0 < s → s < 2 → g s = (sin (pi*s/2))^2 * L s (packing.residual B K) + ((10-3*pi)*(2-s)+3) * W s)
+    (approx : ∀ b, b < density → ∃ z, b < z ∧ packing.poisson_data f g 4 (pi^12/479001600) z) :
+    density ≤ pi^12/479001600
+  have neg := packing.primal f A L 4 pos (by decide) root ha primal
+  have vol : 0 ≤ pi^12/479001600
+    exact div_nonneg.real (pi^12) 479001600 (pow_nonneg.real pi 12 (by linarith [pi_bounds.1])) (by decide)
+  apply packing.bound f g 4 (pi^12/479001600) density vol zero mass neg _ approx
+  intro s hs
+  by_cases same : s = 0
+  · rw [same, mass]; linarith
+  have h : 0 < s := by linarith
+  by_cases at_two : s = 2
+  · rw [at_two, special]; linarith
+  by_cases large : 2 < s
+  · rw [dual s large]
+    exact packing.transform_sign L B s pos h hb
+  have inside : s < 2 := by linarith
+  have residual : ∀ t, 0 < t → 0 ≤ packing.residual B K t
+    intro t ht
+    unfold packing.residual
+    by_cases low : t < 1
+    · rw [if_pos low]; exact hb t ht
+    · rw [if_neg low]; linarith [growth t (by linarith)]
+  rw [small s h inside]
+  linarith [packing.transform_sign L (packing.residual B K) s pos h residual,
+    packing.leech_correction pi s (W s) (by linarith [pi_bounds.2]) inside (weight s h inside)]

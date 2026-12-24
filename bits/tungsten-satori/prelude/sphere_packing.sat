@@ -1,0 +1,197 @@
+-- Finite and limiting steps of the Cohn-Elkies argument. See
+-- SPHERE_PACKING.md for the analytic inputs that remain external.
+import limit_order
+
+-- A sequence of nonnegative partial sums has a nonnegative limit.
++ packing.positive_limit (f : ℕ → ℝ) (L : ℝ) (hf : ∀ i, 0 ≤ f i)
+    (lim : tends_to (fun n => ∑ i < n, f i) L) : 0 ≤ L
+  apply tends_to.le (fun n => 0) (fun n => ∑ i < n, f i) 0 L (tends_to.const 0) lim
+  intro n
+  exact sum_nonneg.real f n (by intro i hi; exact hf i)
+
+-- A geometric majorant with ratio at most 1/2 controls the full tail.
++ packing.tail (f g : ℕ → ℝ) (L : ℝ) (major : ∀ i, |f i| ≤ g i)
+    (ratio : ∀ i, 2 * g (i+1) ≤ g i) (lim : tends_to (fun n => ∑ i < n, f i) L) :
+    L ≤ 2 * g 0
+  apply tends_to.le (fun n => ∑ i < n, f i) (fun n => 2 * g 0) L (2 * g 0) lim (tends_to.const (2 * g 0))
+  intro n
+  have aux : (∑ i < n, f i) + 2 * g n ≤ 2 * g 0
+    induction n with k ih
+    · rw [sum_below_zero]; linarith
+    · rw [succ_eq_add_one.nat, sum_below_succ]
+      linarith [ratio k, major k, le_abs_self.real (f k)]
+  linarith [major n, abs_nonneg.real (f n)]
+
+-- One step of interval Horner evaluation, including outward rounding.
++ packing.horner (x lo hi a b c d r : ℝ) (hx : 0 ≤ x) (hl : lo ≤ x) (hh : x ≤ hi)
+    (coeff : a ≤ b) (prev : c ≤ d) (round : r ≤ c * (if c < 0 then hi else lo) + a) :
+    r ≤ d * x + b
+  have h := mul_le_mul_of_nonneg_right.real c d x prev hx
+  by_cases neg : c < 0
+  · rw [if_pos neg] at round
+    linarith [mul_le_mul_of_nonneg_left.real x hi (0-c) hh (by linarith)]
+  · rw [if_neg neg] at round
+    linarith [mul_le_mul_of_nonneg_left.real lo x c hl (by linarith)]
+
+-- Sum over translates in a fundamental cell. The diagonal contributes
+-- at most one and all off-diagonal terms are nonpositive.
++ packing.row (a : ℕ → ℝ) (m i : ℕ) (hi : i < m) (diag : a i ≤ 1)
+    (off : ∀ j < m, j ≠ i → a j ≤ 0) : (∑ j < m, a j) ≤ 1
+  have h := sum_below.single.real (fun j => 1) m i hi
+  have cmp : ∀ j < m, a j ≤ 1 * (if j = i then 1 else 0)
+    intro j hj
+    by_cases e : j = i
+    · rw [if_pos e, e]; linarith
+    · rw [if_neg e]; linarith [off j hj e]
+  linarith [sum_le.real a (fun j => 1 * (if j = i then 1 else 0)) m cmp]
+
+-- The direct sum contains the zero lattice translate plus the remaining
+-- translates in R. The dual sum has origin m² and a nonnegative tail D.
+-- Poisson summation is a hypothesis here, not a new trusted rule.
++ packing.periodic (m : ℕ) (V : ℝ) (a : ℕ → ℕ → ℝ) (R D : ℕ → ℝ) (r d : ℝ)
+    (count : 0 < (m : ℝ)) (volume : 0 < V)
+    (diag : ∀ i < m, a i i ≤ 1) (off : ∀ i < m, ∀ j < m, j ≠ i → a i j ≤ 0)
+    (direct : ∀ i, R i ≤ 0) (dual : ∀ i, 0 ≤ D i)
+    (primal_limit : tends_to (fun n => ∑ i < n, R i) r)
+    (dual_limit : tends_to (fun n => ∑ i < n, D i) d)
+    (poisson : V * ((∑ i < m, (∑ j < m, a i j)) + r) = (m : ℝ) * (m : ℝ) + d) :
+    (m : ℝ) ≤ V
+  have cells : (∑ i < m, (∑ j < m, a i j)) ≤ (m : ℝ) * 1
+    apply sum_below.le_const.real
+    intro i hi
+    exact packing.row (a i) m i hi (diag i hi) (off i hi)
+  have upper : r ≤ 0
+    apply tends_to.le (fun n => ∑ i < n, R i) (fun n => 0) r 0 primal_limit (tends_to.const 0)
+    intro n
+    have h := sum_below.le_const.real R 0 n (by intro i hi; exact direct i)
+    linarith
+  have lower := packing.positive_limit D d dual dual_limit
+  have h := mul_le_mul_of_nonneg_left.real ((∑ i < m, (∑ j < m, a i j)) + r) (m : ℝ) V (by linarith) (by linarith)
+  by_contra bad
+  have pos : 0 < (m : ℝ)-V := by linarith [not_le.real (m : ℝ) V bad]
+  linarith [mul_pos.real (m : ℝ) ((m : ℝ)-V) count pos]
+
++ packing.density (m V ball : ℝ) (h : m ≤ V) (vol : 0 < V) (pos : 0 ≤ ball) :
+    m * ball / V ≤ ball
+  apply (div_le_iff.real (m*ball) ball V vol).mpr
+  linarith [mul_le_mul_of_nonneg_right.real m V ball h pos]
+
+-- For a normalized Fourier pair A,B of opposite eigenvalues.
++ packing.eigenpair (F : (α → ℝ) → α → ℝ) (a b : α → ℝ)
+    (add : ∀ f g x, F (fun y => f y + g y) x = F f x + F g x)
+    (plus : ∀ x, F a x = a x) (minus : ∀ x, F b x = 0 - b x) (x : α) :
+    F (fun y => a y + b y) x = a x - b x
+  rw [add, plus, minus]
+  ring
+
+-- The discrete second difference after the contour translations.
++ packing.second_difference (z a b c : ℝ) :
+    (a*(z+1)^2+b*(z+1)+c) - 2*(a*z^2+b*z+c) + (a*(z-1)^2+b*(z-1)+c) = 2*a := by ring
+
+-- Viazovska (23)-(29), after clearing Delta.
++ packing.eight_phi (e f g : ℝ) : f^2*e^2 - 2*f*g*e + g^2 = (f*e-g)^2 := by ring
++ packing.eight_inversion (u f g : ℝ) :
+    (u * g - 6 * f)^2 = u^2*g^2 - 12*u*f*g + 36*f^2 := by ring
+
+-- Cohn et al. (2.2) and (3.1)-(3.2). Substitute c = a+b in
+-- the theta numerators using the Jacobi identity.
++ packing.leech_inversion (u e k l m : ℝ) :
+    0 - (u^2*k + u*(u*e-6)*l + (u*e-6)^2*m)
+      = 0 - u^2*(k+l*e+m*e^2) + 6*u*(l+2*m*e) - 36*m := by ring
++ packing.leech_theta (a b : ℝ) :
+    (7*(a+b)^5*b^2 - 7*(a+b)^6*b + 2*(a+b)^7) - (7*b^5*a^2 + 7*b^6*a + 2*b^7)
+      = 7*a^5*b^2 + 7*a^6*b + 2*a^7 := by ring
+
+-- Analytically continued correction for squared radii s below 2 (§4).
++ packing.leech_correction (p s w : ℝ) (bound : 3*p ≤ 10) (inside : s < 2) (pos : 0 ≤ w) :
+    0 ≤ ((10-3*p)*(2-s)+3) * w
+  apply mul_nonneg.real
+  · linarith [mul_nonneg.real (10-3*p) (2-s) (by linarith) (by linarith)]
+  · exact pos
+
+-- The Cohn-Elkies ball volumes, with squared cutoffs 2 and 4.
++ packing.eight_volume (p : ℝ) :
+    p^4 * (2/4)^4 / 24 = p^4 / 384 := by field_simp
++ packing.leech_volume (p : ℝ) :
+    p^12 * (4/4)^12 / (1*2*3*4*5*6*7*8*9*10*11*12) = p^12 / 479001600 := by field_simp
+
+-- Exact rational replay of a whole interval. Coefficients start at
+-- the constant term and already include the common positive scale.
+def packing.eval (x : ℝ) : list ℝ → ℝ
+  | [] => 0
+  | a :: rest => packing.eval x rest * x + a
+
+def packing.next (lo hi a c : ℝ) : ℝ := c * (if c < 0 then hi else lo) + a
+
+def packing.lower (lo hi : ℝ) : list ℝ → ℝ
+  | [] => 0
+  | a :: rest => packing.next lo hi a (packing.lower lo hi rest)
+
++ packing.enclosure (lo hi x : ℝ) (xs : list ℝ) (pos : 0 ≤ x) (left : lo ≤ x) (right : x ≤ hi) :
+    packing.lower lo hi xs ≤ packing.eval x xs
+  induction xs with a rest ih
+  · simp [packing.lower, packing.eval]
+  · simp only [packing.lower, packing.eval]
+    apply packing.horner x lo hi a a (packing.lower lo hi rest) (packing.eval x rest) (packing.next lo hi a (packing.lower lo hi rest)) pos left right (by linarith) ih
+    unfold packing.next
+    linarith
+
++ packing.certify (lo hi : ℝ) (xs : list ℝ) (h : 1 < packing.lower lo hi xs) :
+    ∀ x, 0 ≤ x → lo ≤ x → x ≤ hi → 1 < packing.eval x xs
+  intro x pos left right
+  linarith [packing.enclosure lo hi x xs pos left right]
+
+-- Squared radii throughout. S lists the distances between representatives
+-- in one cell, P enumerates the remaining primal distances and Q the
+-- nonzero dual frequencies. W is the squared modulus of the phase sum.
+def packing.poisson_data (f g : ℝ → ℝ) (cut ball density : ℝ) : Prop :=
+  ∃ m : ℕ, ∃ V r d : ℝ, ∃ S : ℕ → ℕ → ℝ, ∃ P Q W : ℕ → ℝ,
+    0 < (m : ℝ) ∧ 0 < V ∧ density = (m : ℝ) * ball / V ∧
+    (∀ i < m, S i i = 0) ∧ (∀ i < m, ∀ j < m, j ≠ i → cut ≤ S i j) ∧
+    (∀ i, cut ≤ P i) ∧ (∀ i, 0 ≤ Q i) ∧ (∀ i, 0 ≤ W i) ∧
+    tends_to (fun n => ∑ i < n, f (P i)) r ∧
+    tends_to (fun n => ∑ i < n, g (Q i) * W i) d ∧
+    V * ((∑ i < m, (∑ j < m, f (S i j))) + r) = g 0 * ((m : ℝ) * (m : ℝ)) + d
+
++ packing.cell_bound (f g : ℝ → ℝ) (cut ball density : ℝ)
+    (pos : 0 ≤ ball) (zero : f 0 = 1) (mass : g 0 = 1)
+    (neg : ∀ s, cut ≤ s → f s ≤ 0) (nonneg : ∀ s, 0 ≤ s → 0 ≤ g s)
+    (data : packing.poisson_data f g cut ball density) : density ≤ ball
+  unfold packing.poisson_data at data
+  obtain ⟨m,V,r,d,S,P,Q,W,count,vol,dens,diag,off,pr,du,w,left,right,eq⟩ := data
+  rw [dens]
+  apply packing.density (m : ℝ) V ball _ vol pos
+  apply packing.periodic m V (fun i j => f (S i j)) (fun i => f (P i)) (fun i => g (Q i)*W i) r d count vol
+  · intro i hi
+    rw [diag i hi, zero]
+    linarith
+  · intro i hi j hj ne
+    exact neg (S i j) (off i hi j hj ne)
+  · intro i
+    exact neg (P i) (pr i)
+  · intro i
+    exact mul_nonneg.real (g (Q i)) (W i) (nonneg (Q i) (du i)) (w i)
+  · exact left
+  · exact right
+  · rw [mass] at eq
+    linarith
+
+-- Approximation by periodic packings and Poisson summation must be
+-- supplied for the proposed pair. No geometric existence is postulated.
++ packing.bound (f g : ℝ → ℝ) (cut ball density : ℝ)
+    (pos : 0 ≤ ball) (zero : f 0 = 1) (mass : g 0 = 1)
+    (neg : ∀ s, cut ≤ s → f s ≤ 0) (nonneg : ∀ s, 0 ≤ s → 0 ≤ g s)
+    (approx : ∀ b, b < density → ∃ z, b < z ∧ packing.poisson_data f g cut ball z) :
+    density ≤ ball
+  by_contra bad
+  obtain ⟨z,hz,cell⟩ := approx ball (not_le.real density ball bad)
+  linarith [packing.cell_bound f g cut ball z pos zero mass neg nonneg cell]
+
+-- Equality forces every term of a nonnegative tail of mass zero to vanish.
++ packing.vanishing (f : ℕ → ℝ) (hf : ∀ i, 0 ≤ f i)
+    (lim : tends_to (fun n => ∑ i < n, f i) 0) (i : ℕ) : f i = 0
+  have h : f i ≤ 0
+    apply tends_to.le_of_eventual_le (fun n => f i) (fun n => ∑ j < n, f j) (f i) 0 (tends_to.const (f i)) lim (i+1)
+    intro n hn
+    exact single_le_sum.real f n i (by intro j hj; exact hf j) (by omega)
+  linarith [hf i]

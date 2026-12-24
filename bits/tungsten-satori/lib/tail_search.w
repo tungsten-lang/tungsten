@@ -160,3 +160,100 @@
     reduced = @d.ap_term(split.concl.b.a, empty)
     result = @k.trans(rewrite, @k.trans(split, reduced))
     @k.trans(result, @k.ring_eq(result.concl.b, small))
+
+  # Turn a comparison with a convergent sequence into a uniform bound.
+  # At n+N both monotonicity and the epsilon=1 tail estimate apply.
+  -> bounded_by_limit(mono, comparison, limit, upper, n)
+    one = mk_lit(Q_ONE, ty_real)
+    eps = @k.eq_mp(@prover.proof_head_conv(limit.concl, ["∀"], 1), limit)
+    witness = @k.spec(one, eps)
+    witness = @k.mp(witness, @d.eqt_elim(@k.compute(witness.concl.a.b)))
+    opened = dest_lam_fresh(witness.concl.b, [n, mono.concl, comparison.concl] + @avoid)
+    k = opened[0]
+    index = mk_apps(@k.mk_const("+", ty_funs([ty_nat, ty_nat], ty_nat)), [n, k])
+    near = @k.spec(index, @k.assume(opened[1]))
+    near = @k.mp(near, @prover.omega_proof(Goal.new([], [], near.concl.a.b), []))
+    mono_rule = @k.eq_mp(@prover.proof_head_conv(mono.concl, ["∀"], 1), mono)
+    later = @k.spec(index, @k.spec(n, mono_rule))
+    later = @k.mp(later, @prover.omega_proof(Goal.new([], [], later.concl.a.b), []))
+    plus = @k.mk_const("+", ty_funs([ty_real, ty_real], ty_real))
+    bound = mk_apps(plus, [limit.concl.b, one])
+    rule = @k.mp(@k.spec(bound, @k.spec(mono.concl.b, upper)), mono)
+    target = tm_instantiate(rule.concl.a.b.b.b, n, 0)
+    abs_rule = @prover.auto_loaded_rule("abs_lt.real")
+    split = @k.spec(one, @k.spec(near.concl.a.b.b, abs_rule))
+    below = @k.conj2(@k.eq_mp(split, near))
+    proof = @prover.linarith_proof(Goal.new([], [], target), [later, @k.spec(index, comparison), below])
+    @k.choose(k, witness, @k.mp(rule, @k.gen(n, proof)))
+
+  -> monotonicity(a, facts)
+    known = facts.find(-> (h) dest_unop(h.concl, "monotone_seq") != nil && tm_eq(h.concl.b, a))
+    if known != nil
+      return known
+    f = dest_unop(a, "partial_sum")
+    rule = @prover.auto_loaded_rule("partial_sum.monotone")
+    if f != nil && rule != nil
+      rule = @k.spec(f, rule)
+      pos = facts.find(-> (h) tm_eq(h.concl, rule.concl.a.b))
+      if pos != nil
+        return @k.mp(rule, pos)
+    nil
+
+  # Lift a pointwise comparison once, and only when both sequences are
+  # partial sums. A summability hypothesis supplies an existential limit.
+  -> convergence(goal, hints)
+    upper = @prover.auto_loaded_rule("monotone_seq.converges_of_upper_bound")
+    if upper == nil || goal.hyps.size + hints.size > 12
+      return nil
+    begin
+      conversion = @prover.proof_head_conv(goal.concl, ["converges"], 1)
+      a = conversion == nil ? goal.concl.b : conversion.concl.b.b
+      facts = @prover.hyp_thms(goal) + hints
+      nodes = [512]
+      @avoid = goal.all_terms
+      facts.each -> (h)
+        if !@prover.auto_small_term?(h.concl, nodes)
+          return nil
+        @avoid = @avoid + h.hyps + [h.concl]
+      mono = monotonicity(a, facts)
+      if mono == nil
+        return nil
+      n = mk_var(fresh_name("i", @avoid), ty_nat)
+      lift = @prover.auto_loaded_rule("partial_sum.le_of_le")
+      facts.each -> (h)
+        q = dest_unop_op(h.concl, OP_ALL)
+        if q == nil || q.tag != :lam || q.ty != ty_nat || binop_opcode(q.b) != OP_LE
+          next
+        comparison = h
+        if dest_unop(a, "partial_sum") != nil && lift != nil && q.b.b.tag == :app &&
+            q.b.b.b.tag == :bnd && q.b.b.b.idx == 0 && tm_closed_bound?(q.b.b.a)
+          instance = @k.spec(n, @k.spec(q.b.b.a, @k.spec(a.b, lift)))
+          if tm_eq(h.concl, instance.concl.a.b)
+            comparison = @k.gen(n, @k.mp(instance, h))
+        term = @k.spec(n, comparison).concl
+        if !tm_eq(term.a.b, mk_app(a, n))
+          next
+        if !tm_free_in?(n, term.b)
+          proof = @k.mp(@k.mp(@k.spec(term.b, @k.spec(a, upper)), mono), comparison)
+        else
+          proof = comparison_limit(mono, comparison, facts, n, term.b, upper)
+        if proof != nil
+          return conversion == nil ? proof : @k.eq_mp(@k.sym(conversion), proof)
+      nil
+    rescue unsupported
+      nil
+
+  -> comparison_limit(mono, comparison, facts, n, rhs, upper)
+    facts.each -> (th)
+      begin
+        if dest_binop(th.concl, "tends_to") != nil && tm_eq(rhs, mk_app(th.concl.a.b, n))
+          return bounded_by_limit(mono, comparison, th, upper, n)
+        if dest_unop(th.concl, "summable") != nil || dest_unop(th.concl, "converges") != nil
+          exists = @k.eq_mp(@prover.proof_head_conv(th.concl, ["∃"], 2), th)
+          opened = dest_lam_fresh(exists.concl.b, @avoid + [n])
+          if tm_eq(rhs, mk_app(opened[1].a.b, n))
+            proof = bounded_by_limit(mono, comparison, @k.assume(opened[1]), upper, n)
+            return @k.choose(opened[0], exists, proof)
+      rescue mismatch
+        0
+    nil

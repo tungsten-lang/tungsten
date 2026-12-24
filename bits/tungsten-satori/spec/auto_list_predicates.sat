@@ -1,0 +1,27 @@
+import list_sum
+
++ every_at (p : α → Prop) (xs : list α) : ∀ x, x ∈ xs → all p xs → p x := by auto
++ every_intro (p : α → Prop) (xs : list α) : (∀ x ∈ xs, p x) → all p xs := by auto
++ every_iff (p : α → Prop) (xs : list α) : (∀ x ∈ xs, p x) ↔ all p xs := by auto
++ every_imp (p q : α → Prop) (xs : list α) (h : ∀ x ∈ xs, p x → q x) (a : all p xs) :
+    all q xs := by auto
++ every_image (p : β → Prop) (f : α → β) (xs : list α) (h : ∀ x ∈ xs, p (f x)) :
+    all (fun x => p (f x)) xs := by auto
++ every_and (p q : α → Prop) (xs : list α) (a : all p xs) (b : all q xs) :
+    all (fun x => p x ∧ q x) xs := by auto
++ member_real (f : α → ℝ) (x : α) (xs : list α) (nn : ∀ y ∈ xs, 0 ≤ f y) (m : x ∈ xs) :
+    f x ≤ sum_list xs f := by auto
++ member_int (f : α → ℤ) (xs : list α) (x : α) (m : x ∈ xs) (nn : ∀ y ∈ xs, 0 ≤ f y) :
+    f x ≤ sum_list xs f := by auto
++ member_rat (f : α → ℚ) (xs : list α) (x : α) (m : x ∈ xs) (nn : ∀ y ∈ xs, 0 ≤ f y) :
+    f x ≤ sum_list xs f := by auto
++ member_nat (f : α → ℕ) (xs : list α) (x : α) (m : x ∈ xs) : f x ≤ sum_list xs f := by auto
+
+def each_ok (p : α → Prop) : list α → Prop
+  | [] => True
+  | x :: xs => p x ∧ each_ok p xs
+
++ each_ok_iff (p : α → Prop) (xs : list α) :
+    each_ok p xs ↔ ∀ x ∈ xs, p x := by auto
++ each_transfer (p q : α → Prop) (xs : list α) (a : each_ok p xs)
+    (step : ∀ x ∈ xs, p x → q x) : all q xs := by auto

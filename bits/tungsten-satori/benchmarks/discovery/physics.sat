@@ -1,0 +1,36 @@
++ problem.soft_4 : ∃ f g : ℝ → ℝ → ℝ → ℝ, ∀ a b c : ℝ,
+    f a b c * g a b c =
+    a*c + b*c
+
++ problem.soft_5 : ∃ f g h : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ, ∀ a b c d e r : ℝ,
+    f a b c d e r * g a b c d e r * h a b c d e r =
+    a*d*r + a*e*r + b*d*r + b*e*r +
+    c*d*r + c*e*r
+
++ problem.soft_6 : ∃ f g h j : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ, ∀ a b c d e r s u v w : ℝ,
+    f a b c d e r s u v w * g a b c d e r s u v w * h a b c d e r s u v w * j a b c d e r s u v w =
+    a*e*u*w + a*e*v*w + a*r*u*w + a*r*v*w +
+    a*s*u*w + a*s*v*w + b*e*u*w + b*e*v*w +
+    b*r*u*w + b*r*v*w + b*s*u*w + b*s*v*w +
+    c*e*u*w + c*e*v*w + c*r*u*w + c*r*v*w +
+    c*s*u*w + c*s*v*w + d*e*u*w + d*e*v*w +
+    d*r*u*w + d*r*v*w + d*s*u*w + d*s*v*w
+
++ problem.exchange_factors :
+    ∃ f g h : ℝ → ℝ → ℝ → ℝ → ℝ,
+    (∀ a b x r : ℝ, f a b x r * g a b x r * h a b x r =
+      (a+x)*b*r - a*(b-x)*r) ∧ f 0 0 1 0 = 1
+
++ problem.weighted_tree :
+    ∃ f g : ℚ → ℚ → ℚ → ℚ → ℚ, ∀ a b c d : ℚ,
+      f a b c d * g a b c d = 6*a*c-3*a*d+2*b*c-b*d
+
++ problem.effective_bond : ∃ d : ℕ, ∃ f : ℝ → ℝ, f 1 = 1 ∧
+    (∀ t : ℝ, f t = t^d) ∧
+    (∀ t : ℝ, (1+t)*(1+t)+(1-t)*(1-t) = 2*(1+f t)) ∧
+    (∀ t : ℝ, (1+t)*(1-t)+(1-t)*(1+t) = 2*(1-f t))
+
++ problem.exchange_coefficient : ∃ k : ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ x y a b c d : ℝ,
+    (x*b-y*a)*((x+a)*d-(y+b)*c) - (x*d-y*c)*((x+c)*b-(y+d)*a) =
+      k a b c d * (x*(b+d)-y*(a+c))

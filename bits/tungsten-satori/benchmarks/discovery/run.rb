@@ -19,12 +19,13 @@ def run(*args)
 end
 
 fixtures = %w[numerators weights refinement recursive coordinates extensions representations ideals primitive
-              systems quotients generators ordering representatives roots weighted series eisenstein modular fourier inversion invention synthesis dag rational norms orders]
+              systems quotients generators ordering representatives roots physics curves transport weighted
+              series eisenstein modular fourier inversion invention synthesis dag rational norms orders]
 src = fixtures.map { |file| File.read(File.join(__dir__, "#{file}.sat")) }.join("\n")
 names = src.scan(/^\+ (problem\.\w+)/).flatten
 controls = File.join(__dir__, "controls.sat")
 invalid = File.read(controls).scan(/^\+ (reject\.\w+)/).flatten
-abort "unexpected problem set" unless names.size == 166 && names.uniq == names && invalid.size == 54 && invalid.uniq == invalid
+abort "unexpected problem set" unless names.size == 182 && names.uniq == names && invalid.size == 62 && invalid.uniq == invalid
 Dir.mktmpdir("satori-discovery") do |dir|
   path = File.join(dir, "problems.sat")
   # These fixtures use one paragraph per bare declaration.
@@ -69,8 +70,17 @@ Dir.mktmpdir("satori-discovery") do |dir|
     "zero_pitch" => "0", "far_pitch" => "37" }.each do |name, scalar|
     abort "unexpected coordinate for #{name}" unless scripts.fetch(name).include?("  use #{scalar}, fun ")
   end
+  route = scripts.fetch("modular_contradiction")
+  bridges = %w[local_data mazur wiles attach ribet empty_space]
+  bridges.each do |key|
+    abort "unused modular premise #{key}" unless route.match?(/^  apply \(?#{key}\b/)
+  end
+  abort "no auxiliary curve" unless route.include?("torsion (wc.cubic ")
+  abort "missing scale" unless scripts.fetch("frey_scale").match?(/^  use 16, wc\.cubic /)
+  abort "missing nonsingularity" unless scripts.fetch("frey_live").include?("apply wc.nonsingular_of_positive")
+  abort "unexpected effective coupling" unless scripts.fetch("effective_bond").match?(/^  use 2, fun /)
   cuts = proof.scan(/^ +have /).size
-  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 515 && functions == 460
+  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 540 && functions == 479
   abort "missing recursive proofs" unless cuts >= 15 && proof.match?(/^      have /)
   puts "Discovery solved #{names.size}/#{names.size} in #{elapsed.round(3)} s"
   puts "Found #{witnesses} witnesses including #{functions} functions, and #{cuts} intermediate lemmas"
@@ -78,6 +88,20 @@ Dir.mktmpdir("satori-discovery") do |dir|
   out, ok, elapsed = run(satori, "prove", controls)
   abort out unless !ok && out.strip == "-- prove: open goals: #{invalid.join(", ")}"
   puts "Left all #{invalid.size} controls open in #{elapsed.round(3)} s"
+
+  # Each omission gets its own declaration. The formal types of the other
+  # hypotheses are unchanged. Fail on a malformed input as well as a proof.
+  original = src.split(/\n\n+/).find { |s| s.start_with?("+ problem.modular_contradiction ") }.strip
+  omitted = (bridges + ["sum_eq"]).map do |key|
+    stub = original.sub(/\(#{key} : .*?\)(?=\n    \(\w+ : | : False\z)/m, "")
+    abort "no premise removed for #{key}" if stub == original || stub.include?("(#{key} :")
+    stub.sub("problem.modular_contradiction", "reject.without_#{key}")
+  end
+  File.write(path, (["import weierstrass"] + omitted).join("\n\n") + "\n")
+  out, ok, = run(satori, "prove", path)
+  expected = omitted.map { |s| s.split[1] }
+  abort out unless !ok && out.strip == "-- prove: open goals: #{expected.join(", ")}"
+  puts "Left all #{omitted.size} missing-premise variants open"
 
   # The two problems per dimension that use only polynomial constraints
   # precede all imports. The joint problems need the series definitions.
@@ -189,9 +213,50 @@ Dir.mktmpdir("satori-discovery") do |dir|
         ring
     SAT
   end
+  curve = scripts.fetch("frey_oriented")[/^  use (fun .+)$/, 1]
+  abort "no curve family" unless curve
+  model = "((#{curve}) a b)"
+  comparisons << <<~SAT
+    + check.frey_oriented (a b x : ℤ) :
+        x^3 + #{model}.a2*x^2 + #{model}.a4*x + #{model}.a6 = x*(x-a)*(x+b)
+      ring
+  SAT
+
+  # In the ordered decay region, S_i is the sum of the bracket variables
+  # [ji] for j > i, j < n. Compare each factor separately.
+  extra = ["frey_oriented"]
+  (4..6).each do |n|
+    factors = scripts.fetch("soft_#{n}")[/^  use (.+)$/, 1].split(", ")
+    abort "wrong number of factors" unless factors.size == n - 2
+    args = "abcdersuvw".chars.take((n-1)*(n-2)/2)
+    pending = args.dup
+    factors.each_with_index do |fn, i|
+      expected = pending.shift(n-2-i).join("+")
+      extra << "soft_#{n}_#{i+1}"
+      comparisons << <<~SAT
+        + check.#{extra.last} (#{args.join(" ")} : ℝ) : (#{fn}) #{args.join(" ")} = #{expected}
+          ring
+      SAT
+    end
+  end
+  # Check the actual recovered structure constants, including a fresh
+  # three-input compatibility identity absent from the discovery problem.
+  k = scripts.fetch("exchange_coefficient")[/^  use (fun .+)$/, 1]
+  abort "missing exchange coefficient" unless k
+  extra.concat(%w[exchange_coefficient jacobi])
+  comparisons << <<~SAT
+    + check.exchange_coefficient (a b c d : ℝ) : (#{k}) a b c d = a*d-b*c
+      ring
+
+    + check.jacobi (a b c d u v : ℝ) :
+        (#{k}) a b c d * (#{k}) (a+c) (b+d) u v +
+        (#{k}) c d u v * (#{k}) (c+u) (d+v) a b +
+        (#{k}) u v a b * (#{k}) (u+a) (v+b) c d = 0
+      ring
+  SAT
   File.write(path, ([proof] + comparisons).join("\n"))
   out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
-  checks = %w[psi8 series8 cusp8 psi24 series24 cusp24] + relations.keys + coordinates.keys
+  checks = %w[psi8 series8 cusp8 psi24 series24 cusp24] + relations.keys + coordinates.keys + extra
   abort out unless ok && out.scan(/^✓ (problem\.\w+) /).flatten == names &&
                    out.scan(/^✓ check\.(\w+) /).flatten == checks
   puts "Replayed #{names.size} proofs and checked #{checks.size} reference identities in #{elapsed.round(3)} s"

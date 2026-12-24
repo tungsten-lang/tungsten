@@ -62,6 +62,8 @@ use coordinates
 use primitive_search
 use extension_witness
 use norm_witness
+use auxiliary
+use separated_product
 use discovery_frontier
 use discovery
 

@@ -1,0 +1,55 @@
+-- Match the unscaled cubic to the integral model. Keep the arithmetic
+-- available independently of the conditional modular argument below.
+import frey_elliptic
+
++ frey.change_at_two (A C u v x y : ℤ) (ha : A = 4*u+1) (hc : C = 16*v) :
+    (8*y+4*x)^2 - (4*x)*(4*x+A)*(4*x-C) =
+    64*(y^2+x*y - (x^3+(u-4*v)*x^2-A*v*x))
+  rw [ha, hc]
+  ring
+
++ frey.change_discriminant (A B C u v : ℤ) (hs : A+B+C=0) (ha : A=4*u+1) (hc : C=16*v) :
+    wc.disc (wc.cubic (A-C) (-(A*C)) 0) = 4096 * wc.disc (frey.curve u v A)
+  have h := (frey.curve_invariants A B C u v hs ha hc).2.2
+  have hb : B = -(A+C) := by linarith
+  rw [hb] at h
+  rw [wc.cubic_discriminant]
+  nlinarith
+
+-- This implication deliberately has NO registration as an automatic rule.
+-- The representation, its local behavior, irreducibility, modularity,
+-- level lowering and the empty space are hypotheses. Only the
+-- discriminant, coprimality and valuation arithmetic are supplied here.
++ frey.conditional_reduction (p : ℕ) (hp : is_prime_nat p) (hp5 : 5 ≤ p)
+    (a b c u v : ℤ)
+    (hsum : a ^ p + b ^ p + c ^ p = 0)
+    (hA : a ^ p = 4*u+1) (hC : c ^ p = 16*v)
+    (hn : a^p*b^p*c^p ≠ 0)
+    (hab : nat.coprime_primes (nat_of_int (|a|)) (nat_of_int (|b|)))
+    (hac : nat.coprime_primes (nat_of_int (|a|)) (nat_of_int (|c|)))
+    (hbc : nat.coprime_primes (nat_of_int (|b|)) (nat_of_int (|c|)))
+    (torsion : WeierstrassCurve → ℕ → α) (conductor : WeierstrassCurve → ℕ)
+    (modular : WeierstrassCurve → Prop) (irreducible lowers : α → Prop)
+    (occurs : α → ℕ → Prop)
+    (wiles : ∀ E : WeierstrassCurve, wc.disc E ≠ 0 →
+      nat.coprime_primes (nat_of_int (|wc.c4 E|)) (nat_of_int (|wc.disc E|)) → modular E)
+    (attach : ∀ E : WeierstrassCurve, modular E → occurs (torsion E p) (conductor E))
+    (mazur : irreducible (torsion (frey.curve u v (a^p)) p))
+    (local_data : 256*wc.disc (frey.curve u v (a^p)) = (a^p*b^p*c^p)*(a^p*b^p*c^p) →
+      (∀ k j : ℕ, 1 ≤ j → (p ∣ (2*p*k)) ∧ ¬ (p ∣ (2*p*j-8))) →
+      lowers (torsion (frey.curve u v (a^p)) p))
+    (ribet : ∀ r : α, ∀ N : ℕ, irreducible r → lowers r → occurs r N → occurs r 2)
+    (empty_space : ∀ r : α, occurs r 2 → False) : False
+  have hd := (frey.curve_invariants (a^p) (b^p) (c^p) u v hsum hA hC).2.2
+  have hnz : wc.disc (frey.curve u v (a^p)) ≠ 0
+    intro hz
+    rw [hz] at hd
+    exact mul_ne_zero.int _ _ hn hn (by linarith)
+  have hcop := frey.globally_semistable p hp5 a b c u v hsum hA hC hab hac hbc
+  have hmod := wiles (frey.curve u v (a^p)) hnz hcop
+  have hval : ∀ k j : ℕ, 1 ≤ j → (p ∣ (2*p*k)) ∧ ¬ (p ∣ (2*p*j-8))
+    intro k j hj
+    exact frey.serre_minimal_level2_valuations p k j hp hp5 hj
+  have hl := local_data hd hval
+  have hform := attach (frey.curve u v (a^p)) hmod
+  exact empty_space _ (ribet _ _ mazur hl hform)

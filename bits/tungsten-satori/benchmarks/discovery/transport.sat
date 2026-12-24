@@ -1,0 +1,41 @@
+import weierstrass
+
++ problem.action_coordinates (id : α) (inv : α → α) (op : α → α → α) (act : α → β → β)
+    (encode : β → γ) (decode : γ → β)
+    (left : ∀ v : β, decode (encode v) = v) (right : ∀ v : γ, encode (decode v) = v)
+    (unit : ∀ v : β, act id v = v)
+    (cancel : ∀ s : α, ∀ v : β, act (inv s) (act s v) = v)
+    (compose : ∀ s t : α, ∀ v : β, act (op s t) v = act s (act t v)) :
+    ∃ rho : α → γ → γ,
+      (∀ s : α, ∀ v : β, rho s (encode v) = encode (act s v)) ∧
+      (∀ v : γ, rho id v = v) ∧
+      (∀ s : α, ∀ v : γ, rho (inv s) (rho s v) = v) ∧
+      (∀ s t : α, ∀ v : γ, rho (op s t) v = rho s (rho t v))
+
++ problem.linear_action (act : α → β → β) (encode : β → γ) (decode : γ → β)
+    (addT : β → β → β) (addV : γ → γ → γ) (scaleT : δ → β → β) (scaleV : δ → γ → γ)
+    (left : ∀ v : β, decode (encode v) = v)
+    (da : ∀ v w : γ, decode (addV v w) = addT (decode v) (decode w))
+    (ea : ∀ v w : β, encode (addT v w) = addV (encode v) (encode w))
+    (aa : ∀ s : α, ∀ v w : β, act s (addT v w) = addT (act s v) (act s w))
+    (ds : ∀ r : δ, ∀ v : γ, decode (scaleV r v) = scaleT r (decode v))
+    (es : ∀ r : δ, ∀ v : β, encode (scaleT r v) = scaleV r (encode v))
+    (ascl : ∀ s : α, ∀ r : δ, ∀ v : β, act s (scaleT r v) = scaleT r (act s v)) :
+    ∃ rho : α → γ → γ,
+      (∀ s : α, ∀ v : β, rho s (encode v) = encode (act s v)) ∧
+      (∀ s : α, ∀ v w : γ, rho s (addV v w) = addV (rho s v) (rho s w)) ∧
+      (∀ s : α, ∀ r : δ, ∀ v : γ, rho s (scaleV r v) = scaleV r (rho s v))
+
++ problem.modular_contradiction (p : ℕ) (a b c : ℤ) (sum_eq : a^p+b^p=c^p)
+    (torsion : WeierstrassCurve → ℕ → α) (conductor : WeierstrassCurve → ℕ)
+    (semistable modular lowers : WeierstrassCurve → Prop) (irreducible : α → Prop)
+    (occurs : α → ℕ → Prop)
+    (local_data : ∀ E : WeierstrassCurve, wc.disc E = 16*((a*b*c)^p)^2 →
+      wc.c4 E = 16*((a^p)^2+a^p*b^p+(b^p)^2) →
+      wc.c6 E = 32*(a^p-b^p)*(2*a^p+b^p)*(a^p+2*b^p) → semistable E ∧ lowers E)
+    (mazur : ∀ E : WeierstrassCurve, lowers E → irreducible (torsion E p))
+    (wiles : ∀ E : WeierstrassCurve, semistable E → modular E)
+    (attach : ∀ E : WeierstrassCurve, modular E → occurs (torsion E p) (conductor E))
+    (ribet : ∀ E : WeierstrassCurve, lowers E → irreducible (torsion E p) →
+      occurs (torsion E p) (conductor E) → occurs (torsion E p) 2)
+    (empty_space : ∀ r : α, occurs r 2 → False) : False

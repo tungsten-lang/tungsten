@@ -102,7 +102,7 @@ COORDINATE_NAMES = ["x", "y", "z", "w", "v", "u", "s", "t"]
       unknowns.push(opened[0])
       body = opened[1]
       ex = dest_unop_op(body, OP_EX)
-    if unknowns.size < 2
+    if unknowns.empty?()
       return nil
     guard = nil
     if binop_opcode(body) == OP_AND
@@ -122,6 +122,8 @@ COORDINATE_NAMES = ["x", "y", "z", "w", "v", "u", "s", "t"]
       return nil
     @order = PolynomialReduction.new(@ty)
     @ctx = @order.ctx
+    if unknowns.size == 1
+      return multiplier(body, unknowns[0], axes)
     axes.each -> (arg) @ctx.atom(arg)
     @arity = axes.size
     if binop_opcode(body) == OP_AND && @arity >= 2
@@ -249,6 +251,41 @@ COORDINATE_NAMES = ["x", "y", "z", "w", "v", "u", "s", "t"]
           samples.push([values[0...@arity], values.last])
         rescue unsupported
           return
+
+  # A factor may have to be independent of some universal parameters.
+  # Put just its permitted arguments first, in application order. After
+  # division the printer rejects any surviving dependence on other axes.
+  -> multiplier(eq, f, axes)
+    if binop_opcode(eq) != OP_EQ || !ty_eq(type_of(eq.b), @ty)
+      return nil
+    side = eq.b
+    target = eq.a.b
+    if !tm_free_in?(f, side)
+      side = eq.a.b
+      target = eq.b
+    if binop_opcode(side) != OP_MUL || tm_free_in?(f, target)
+      return nil
+    factor = side.a.b
+    divisor = side.b
+    if !tm_eq(spine_head(factor), f)
+      factor = side.b
+      divisor = side.a.b
+    call = strip_app(factor)
+    if !tm_eq(call[0], f) || call[1].empty?() || tm_free_in?(f, divisor)
+      return nil
+    call[1].each_with_index -> (arg, i)
+      if !axes.any?(-> (v) tm_eq(v, arg)) || @ctx.atom(arg) != i+1
+        return nil
+    axes.each -> (arg) @ctx.atom(arg)
+    @arity = axes.size
+    denominator = polynomial(divisor)
+    if @order.leading(denominator) == 0
+      return nil
+    ideal = PolynomialIdeal.new(@order, @arity, [denominator])
+    result = ideal.divide(polynomial(target))
+    if !result[0].empty?()
+      return nil
+    ["use " + discovery_function(result[1][0], @ctx, @ty, call[1].size)]
 
   # Index the equations by their witness binders. Summands may be
   # permuted or regrouped, and either factor can be the unknown.

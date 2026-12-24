@@ -246,18 +246,35 @@
     head = spine_head(c)
     op = head.tag == :const ? head.op : OP_NONE
     if op == OP_EX && c.b.tag == :lam
+      if !c.b.ty.fun?() || c.b.ty.cod.fun?()
+        begin
+          objects = @objects.propose(goal, c.b)
+          if !objects.empty?()
+            return objects
+        rescue unsupported
+          # An unsupported observable still permits other witness routes.
+          objects = []
+      if c.b.ty.fun?() && !goal.hyps.empty?()
+        transport = @objects.transport(goal, c.b)
+        if transport != nil
+          return [transport]
       if ty_eq(c.b.ty, ty_nat)
         head_step = series_witness(goal, c.b)
         if head_step != nil
           return [head_step]
-      if dest_unop_op(c.b.b, OP_EX) != nil && !ty_eq(c.b.ty, ty_nat)
+      if (dest_unop_op(c.b.b, OP_EX) != nil && !ty_eq(c.b.ty, ty_nat)) ||
+          (c.b.ty.fun?() && c.b.ty.cod.fun?() && dest_unop_op(c.b.b, OP_ALL) != nil)
         begin
+          factors = SeparatedProduct.new().propose(c.b)
+          if !factors.empty?()
+            return factors
           proposal = CoordinateWitness.new().synthesize(c.b)
           if proposal != nil && !proposal.empty?()
             return proposal
-          proposal = NormWitness.new(@probe).synthesize(c.b)
-          if proposal != nil
-            return [proposal]
+          if dest_unop_op(c.b.b, OP_EX) != nil
+            proposal = NormWitness.new(@probe).synthesize(c.b)
+            if proposal != nil
+              return [proposal]
         rescue _err
           # Unsupported ring expressions can still match other rules.
           proposal = nil
@@ -283,13 +300,24 @@
     if op == OP_ALL || op == OP_IMP
       return ["intro _"]
     if op == OP_AND
-      return ["constructor"]
-    steps = []
+      # A joint rule may let one invariant establish the other.
+      steps = ["constructor"]
+      if binop_opcode(c.a.b) == OP_EQ && tm_contains?(c.b, c.a.b.a.b)
+        @session.selected_premises(goal, false, 8, true).each -> (name)
+          rule = make_rule(@probe.d, @session.theorems[name], name)
+          if binop_opcode(rule.lhs) == OP_AND && Matcher.new(rule.pvars, rule.tvs).m(rule.lhs, c, 0, true)
+            steps.push("apply " + name)
+      return steps
+    steps = @objects.local_routes(goal)
     if op == OP_EQ
       if tm_eq(c.a.b, c.b)
         return ["rfl"]
       steps.push("ring")
       product_power_steps(goal, steps)
+      steps = steps + @objects.rewrites(goal)
+      local = @objects.local_rewrite(goal)
+      if local != nil
+        steps.push(local)
     if (op == OP_EQ || op == OP_LT || op == OP_LE) && (c.search_ops & TERM_DIVMOD) != 0
       # For inequalities field_simp must justify the sign of each denominator.
       ty = type_of(c.b)
@@ -299,6 +327,14 @@
       steps.push("decide")
     if op == OP_LT || op == OP_LE
       steps.push("linarith")
+    if op == OP_LT && c.a.b.tag == :lit && binop_opcode(c.b) == OP_MUL
+      # Core product positivity is a foundational rule and is absent
+      # from the index of derived arithmetic facts.
+      kind = type_of(c.b).name
+      name = "mul_pos." + kind
+      th = @session.theorems[name]
+      if th != nil && auto_registration_error(th.tags) == nil && q_zero?(ring_lit_q(c.a.b, kind))
+        steps.push("apply " + name)
     if @probe.comparison?(c)
       # Cheap alternatives to normalization, e.g. a sign lemma
       # whose only obligations are local assumptions.
@@ -314,7 +350,14 @@
             next
         elsif !mt.m(rule.lhs, c, 0, true)
           next
-        if rule.conds.all?(-> (p) goal.hyps.any?(-> (h) tm_eq(h[1], tm_subst(p, mt.tm))))
+        # Positivity of a product or power can reduce to positivity
+        # of its proper subterms, even when the facts are not yet local.
+        guarded = rule.conds.all? -> (p)
+          need = tm_subst(p, mt.tm)
+          goal.hyps.any?(-> (h) tm_eq(h[1], need)) ||
+            (op == OP_LT && binop_opcode(need) == OP_LT && tm_eq(c.a.b, need.a.b) &&
+              !tm_eq(c.b, need.b) && tm_contains?(c.b, need.b))
+        if guarded
           steps.push("apply " + name)
           count += 1
           if count >= 3
@@ -373,7 +416,7 @@
       return 10
     if step == "ring" || step.starts_with?("rw ")
       return 3
-    if step.starts_with?("use ") && step.include?("fun ")
+    if step.starts_with?("use ") && (step.include?("fun ") || step.include?(" ("))
       # Charge for arithmetic in the proposed functions. Independent
       # side conditions and the identity itself are separate child costs.
       cost = 2
@@ -402,6 +445,9 @@
     ex = dest_unop_op(c, OP_EX)
     if ex != nil
       begin
+        steps = SeparatedProduct.new().propose(ex)
+        if !steps.empty?()
+          return steps.map(-> (step) [step, weight(step, goal)])
         steps = CoordinateWitness.new().synthesize(ex)
         if steps != nil
           return steps.map(-> (step) [step, weight(step, goal)])
@@ -506,6 +552,7 @@
     @session.elab.begin_decl_shapes
     r = @session.elab.elab_prop(c.ty, c.binders, true)
     @probe = Prover.new(@session)
+    @objects = AuxiliaryObjects.new(@session, @probe, self)
     cur = GoalRef.new(Goal.new([], [], r[0]), nil, 0)
     @probe.goals = [cur]
     r[1].each -> (nm) cur = @probe.intro1(cur, nm)

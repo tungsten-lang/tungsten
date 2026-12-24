@@ -1,0 +1,59 @@
+-- Integer Weierstrass models. Nonzero discriminant is a separate
+-- obligation whenever a nonsingular elliptic curve is required.
+import power
+
+structure WeierstrassCurve :=
+  (a1 : ℤ)
+  (a2 : ℤ)
+  (a3 : ℤ)
+  (a4 : ℤ)
+  (a6 : ℤ)
+
+-> wc.b2 (E : WeierstrassCurve) : ℤ := E.a1 * E.a1 + 4 * E.a2
+-> wc.b4 (E : WeierstrassCurve) : ℤ := 2 * E.a4 + E.a1 * E.a3
+-> wc.b6 (E : WeierstrassCurve) : ℤ := E.a3 * E.a3 + 4 * E.a6
+-> wc.b8 (E : WeierstrassCurve) : ℤ :=
+  E.a1 * E.a1 * E.a6 + 4 * E.a2 * E.a6 - E.a1 * E.a3 * E.a4 + E.a2 * E.a3 * E.a3 - E.a4 * E.a4
+
+-> wc.c4 (E : WeierstrassCurve) : ℤ := wc.b2 E * wc.b2 E - 24 * wc.b4 E
+-> wc.c6 (E : WeierstrassCurve) : ℤ :=
+  -(wc.b2 E * wc.b2 E * wc.b2 E) + 36 * wc.b2 E * wc.b4 E - 216 * wc.b6 E
+-> wc.disc (E : WeierstrassCurve) : ℤ :=
+  -(wc.b2 E * wc.b2 E * wc.b8 E) - 8 * wc.b4 E * wc.b4 E * wc.b4 E - 27 * wc.b6 E * wc.b6 E + 9 * wc.b2 E * wc.b4 E * wc.b6 E
+
+-- Universal Weierstrass discriminant identity c4^3 - c6^2 = 1728 * Delta for ALL curves!
++ wc.c4_c6_disc_identity (E : WeierstrassCurve) :
+    wc.c4 E ^ 3 - wc.c6 E ^ 2 = 1728 * wc.disc E
+  unfold wc.c4 wc.c6 wc.disc wc.b2 wc.b4 wc.b6 wc.b8; ring
+
+-- The full monic cubic y² = x³ + u x² + v x + w. The constant
+-- coefficient is free, so a chosen root is not part of this model.
+-> wc.cubic (u v w : ℤ) : WeierstrassCurve := WeierstrassCurve.mk 0 u 0 v w
+
+@[simp] + wc.cubic_discriminant (u v w : ℤ) :
+    wc.disc (wc.cubic u v w) =
+    16 * (u^2*v^2 - 4*v^3 - 4*u^3*w - 27*w^2 + 18*u*v*w)
+  unfold wc.disc wc.b2 wc.b4 wc.b6 wc.b8 wc.cubic
+  simp
+  ring
+
+@[simp] + wc.cubic_c4 (u v w : ℤ) :
+    wc.c4 (wc.cubic u v w) = 16*(u^2-3*v)
+  unfold wc.c4 wc.b2 wc.b4 wc.cubic
+  simp
+  ring
+
+@[simp] + wc.cubic_c6 (u v w : ℤ) :
+    wc.c6 (wc.cubic u v w) = 32*(-2*u^3+9*u*v-27*w)
+  unfold wc.c6 wc.b2 wc.b4 wc.b6 wc.cubic
+  simp
+  ring
+
+-- Certify nonsingularity from a positive computed value, while keeping
+-- the equality available to the consumer of the model.
++ wc.nonsingular_of_positive (E : WeierstrassCurve) (d : ℤ)
+    (h : wc.disc E = d) (hd : 0 < d) : wc.disc E = d ∧ wc.disc E ≠ 0
+  constructor
+  · exact h
+  · rw [h]
+    omega

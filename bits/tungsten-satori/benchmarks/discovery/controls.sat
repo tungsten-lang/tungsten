@@ -202,3 +202,38 @@ import packing_orders
 
 + reject.power_without_sum (a b c : ℤ) (n : ℕ) :
     16*(a^n*b^n*(a^n+b^n))^2 = 16*((a*b*c)^n)^2
+
+import weierstrass
+
++ reject.singular_cubic : ∃ E : WeierstrassCurve, wc.disc E = 0 ∧ wc.disc E ≠ 0
+
++ reject.wrong_invariant (a b : ℤ) :
+    ∃ E : WeierstrassCurve, wc.disc E = 16*(a*b*(a+b))^2 ∧
+    wc.c4 E = 16*(a^2+a*b+b^2) ∧ wc.c6 E = 0
+
++ reject.no_fermat_sum (a b c : ℤ) (p : ℕ) :
+    ∃ E : WeierstrassCurve, wc.disc E = 16*((a*b*c)^p)^2
+
++ reject.missing_inverse (act : α → β → β) (encode : β → γ) :
+    ∃ rho : α → γ → γ, ∀ s : α, ∀ v : β, rho s (encode v) = encode (act s v)
+
++ reject.coupled_weights :
+    ∃ f g : ℝ → ℝ → ℝ → ℝ → ℝ, (∀ a b c d : ℝ,
+    f a b c d * g a b c d = a*c + a*d + b*c + 2*b*d) ∧
+    (∀ a b c d : ℝ, f a b c d = f a b 0 0 ∧ g a b c d = g 0 0 c d)
+
++ reject.broken_tree :
+    ∃ f g h : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ, (∀ a b c d e r : ℝ,
+    f a b c d e r * g a b c d e r * h a b c d e r =
+    a*d*r + a*e*r + b*d*r + b*e*r + c*d*r) ∧
+    (∀ a b c d e r : ℝ, f a b c d e r = f a b c 0 0 0 ∧
+    g a b c d e r = g 0 0 0 d e 0 ∧ h a b c d e r = h 0 0 0 0 0 r)
+
++ reject.bond_sign : ∃ d : ℕ, ∃ f : ℝ → ℝ, f 1 = 1 ∧
+    (∀ t : ℝ, f t = t^d) ∧
+    (∀ t : ℝ, (1+t)*(1+t)+(1-t)*(1-t) = 2*(1-f t))
+
++ reject.tail_dependent : ∃ k : ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ x y a b c d : ℝ,
+    (x*b-y*a)*((x+a)*d-(y+b)*c) - (x*d-y*c)*((x+c)*b-(y+d)*a) +
+      x*(x*(b+d)-y*(a+c)) = k a b c d * (x*(b+d)-y*(a+c))

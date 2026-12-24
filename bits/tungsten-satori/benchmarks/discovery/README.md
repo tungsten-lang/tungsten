@@ -18,19 +18,20 @@ TUNGSTEN_MEMORY_LIMIT=2400M ruby "$D/run.rb" /tmp/satori
 /tmp/satori prove "$D/weights.sat" > /tmp/weights.sat && /tmp/satori --audit --no-cache /tmp/weights.sat
 ```
 
-The suite contains 166 problems and 54 controls. The 26 additions
-cover variable ordering, constrained representatives, products from
-roots, inequalities with denominators and symbolic powers. Tested on
-these additions, the previous release at `59472bc2d` solved two
-(the coupled blocks and the symbolic pair). This pass solved all 26.
-These are development examples. The [historical survey](../history/README.md)
+The suite contains 182 problems, 62 controls and seven additional tests
+with a single missing premise. The 16 additions cover auxiliary objects,
+the Frey construction, coordinate actions, modular reasoning and physics.
+The previous release at `b7b37de4a` solved two of the 16 with the same
+imports, the coordinate change and the effective Ising bond. This pass
+solved all 16. These are development examples. The [historical survey](../history/README.md)
 measures a separate selection including problems that remain open.
 
-In one local release run bare `auto` solved 14/166. Discovery solved
-166/166 in 3.644 seconds with warm imports and printed 515 witnesses,
-including 460 functions, plus 17 intermediate lemmas. All 54 controls
-stayed open in 3.699 seconds. An uncached audit replayed all 166
-proofs and 52 reference comparisons in 26.524 seconds. These are
+In one local release run bare `auto` solved 15/182. Discovery solved
+182/182 in 3.274 seconds with warm imports and printed 540 witnesses,
+including 479 functions, plus 17 intermediate lemmas. All 62 controls
+stayed open in 3.379 seconds. The seven missing-premise variants also
+remained open. An uncached audit replayed all 182 proofs and 64
+reference comparisons in 21.122 seconds. These are
 single observations. An open goal alone does not establish that a
 statement is false. In particular, the control with x² = y² = 0
 tests the absence of a polynomial power basis.
@@ -73,6 +74,14 @@ the cached imports. The percentages compare two-run means on one Mac.
 | [Four products from roots](roots.sat) | A cubic with the Frey roots, moving roots with duplicates, a symmetric quartic and three free parameters |
 | [Two error bounds](rational.sat) | Positive-denominator inequalities over the reals and rationals |
 | [Two symbolic powers](weighted.sat) | Distribute an unknown power over a product and use a local equality |
+| [Six curve problems](curves.sat) | Recover Weierstrass coefficients, select a sign, infer a scalar, prove nonsingularity and check a coordinate change |
+| [Three transport problems](transport.sat) | Synthesize coordinate actions and connect local implications using an invented curve |
+| [Seven physics problems](physics.sat) | Recover linear factors in graviton examples, an exchange coefficient and an effective bond weight |
+
+[Auxiliary objects and physics](OBJECTS.md) gives the inputs and the
+limits of each experiment, including which modular results are explicit
+hypotheses. The modular contradiction is conditional. The general
+Fermat statement in the historical survey remains open.
 
 ### Weighted DETOUR enumeration
 

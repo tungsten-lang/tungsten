@@ -1,0 +1,21 @@
+import arith
+import weierstrass
+
++ problem.cubic_disc (a b : ℤ) : ∃ E : WeierstrassCurve, wc.disc E = 16*(a*b*(a+b))^2
+
++ problem.fermat_disc (a b c : ℤ) (p : ℕ) (h : a^p+b^p=c^p) :
+    ∃ E : WeierstrassCurve, wc.disc E = 16*((a*b*c)^p)^2
+
++ problem.frey_oriented : ∃ E : ℤ → ℤ → WeierstrassCurve, ∀ a b : ℤ,
+    wc.disc (E a b) = 16*(a*b*(a+b))^2 ∧ wc.c6 (E a b) = 32*(a-b)*(2*a+b)*(a+2*b)
+
++ problem.frey_live (a b c : ℤ) (p : ℕ) (sum_eq : a^p+b^p=c^p)
+    (ha : 0 < a) (hb : 0 < b) (hc : 0 < c) :
+    ∃ E : WeierstrassCurve, wc.disc E = 16*((a*b*c)^p)^2 ∧ wc.disc E ≠ 0
+
++ problem.frey_scale (a b c : ℤ) (p : ℕ) (h : a^p+b^p=c^p) :
+    ∃ k : ℤ, ∃ E : WeierstrassCurve, wc.disc E = k*((a*b*c)^p)^2 ∧ 0 < k
+
++ problem.integral_change (a c u v x y : ℤ) (ha : a=4*u+1) (hc : c=16*v) :
+    (8*y+4*x)^2 - (4*x)*(4*x+a)*(4*x-c) =
+    64*(y^2+x*y - (x^3+(u-4*v)*x^2-a*v*x))

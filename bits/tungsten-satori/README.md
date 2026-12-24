@@ -288,12 +288,26 @@ polynomial fallback in `auto` use these to produce checked identities. For x² =
 the certificate for y³ = 1 is
 y³−1 = −y²(x²−y) + (xy+1)(xy−1).
 
+[Auxiliary object search](lib/auxiliary.w) inverts polynomial formulas for
+observables of a constructor. In the [curve tests](benchmarks/discovery/curves.sat)
+it infers the coefficients of a monic cubic from a discriminant and can
+also recover the integer scale. Different candidate curves compete in
+DETOUR. A second invariant fixes the sign, and a positivity proof can
+establish nonsingularity. The [conditional modular reduction](prelude/frey_reduction.sat)
+combines existing arithmetic with explicit hypotheses for the outstanding
+representation and modularity theorems.
+
+[Physics problems](benchmarks/discovery/physics.sat) test linear factor
+recovery in expanded scattering polynomials, an exchange coefficient
+independent of spectator variables and an effective Ising coupling.
+See the [problem definitions and limits](benchmarks/discovery/OBJECTS.md).
+
 The [discovery benchmark](benchmarks/discovery/README.md) compares bare
-`auto` and `prove` on 166 statement-only problems. It checks 515 explicit
-witnesses including 460 functions, at least 15 intermediate lemmas,
-and 54 controls that should stay open. A separate uncached audit checks
-the scripts, 26 algebraic relations, 20 coordinate choices and three
-versions of each sphere packing numerator. Run it with the release
+`auto` and `prove` on 182 statement-only problems. It checks 540 explicit
+witnesses including 479 functions, at least 15 intermediate lemmas,
+62 controls and seven variants missing individual premises. A separate
+uncached audit checks the scripts and 64 reference identities, including
+the recovered Frey cubic, nine soft factors and a Jacobi identity. Run it with the release
 binary above.
 
 ```sh

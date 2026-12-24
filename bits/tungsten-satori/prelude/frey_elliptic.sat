@@ -1,46 +1,22 @@
--- Bundled Weierstrass Elliptic Curves, Coordinate-Change Minimality, Adelic Frey-Hellegouarch
--- Semistability, Zero-Mazur Irreducibility in ALL of Case I & Small Primes (via Elementary
--- <= 2*l + 1 Point Count), Euclidean Z[i], Z[sqrt(-2)] & Z[sqrt(2)] Mod-2 S_3 Non-Existence,
--- and Kummer's Diagonal-Shell Case-I Congruence Elimination for All p >= 5!
---
--- ALL theorems proved unconditionally on Satori's untouched HOL kernel (0 custom axioms).
+-- Arithmetic for normalized Frey models, point-count bounds and
+-- divisibility tests, plus quadratic integer and shell calculations.
+-- The point-count implications take the injection bound as a hypothesis.
+-- See frey_reduction for the assumptions still needed to connect these
+-- arithmetic results to the modular argument.
 
 import dirichlet_five
 import hurwitz_quaternion
+import weierstrass
 
 -- ====================================================================================
 -- 1. Bundled Weierstrass Curves & Admissible Coordinate-Change Covariance
 -- ====================================================================================
-
-structure WeierstrassCurve :=
-  (a1 : ℤ)
-  (a2 : ℤ)
-  (a3 : ℤ)
-  (a4 : ℤ)
-  (a6 : ℤ)
 
 structure WeierstrassChange :=
   (u : ℤ)
   (r : ℤ)
   (s : ℤ)
   (t : ℤ)
-
--> wc.b2 (E : WeierstrassCurve) : ℤ := E.a1 * E.a1 + 4 * E.a2
--> wc.b4 (E : WeierstrassCurve) : ℤ := 2 * E.a4 + E.a1 * E.a3
--> wc.b6 (E : WeierstrassCurve) : ℤ := E.a3 * E.a3 + 4 * E.a6
--> wc.b8 (E : WeierstrassCurve) : ℤ :=
-  E.a1 * E.a1 * E.a6 + 4 * E.a2 * E.a6 - E.a1 * E.a3 * E.a4 + E.a2 * E.a3 * E.a3 - E.a4 * E.a4
-
--> wc.c4 (E : WeierstrassCurve) : ℤ := wc.b2 E * wc.b2 E - 24 * wc.b4 E
--> wc.c6 (E : WeierstrassCurve) : ℤ :=
-  -(wc.b2 E * wc.b2 E * wc.b2 E) + 36 * wc.b2 E * wc.b4 E - 216 * wc.b6 E
--> wc.disc (E : WeierstrassCurve) : ℤ :=
-  -(wc.b2 E * wc.b2 E * wc.b8 E) - 8 * wc.b4 E * wc.b4 E * wc.b4 E - 27 * wc.b6 E * wc.b6 E + 9 * wc.b2 E * wc.b4 E * wc.b6 E
-
--- Universal Weierstrass discriminant identity c4^3 - c6^2 = 1728 * Delta for ALL curves!
-+ wc.c4_c6_disc_identity (E : WeierstrassCurve) :
-    wc.c4 E ^ 3 - wc.c6 E ^ 2 = 1728 * wc.disc E
-  unfold wc.c4 wc.c6 wc.disc wc.b2 wc.b4 wc.b6 wc.b8; ring
 
 -- Admissible coordinate change X = u^2 X' + r, Y = u^3 Y' + u^2 s X' + t (u = 1 unipotent shift-shear):
 -> wc.transform_scaled (E : WeierstrassCurve) (ch : WeierstrassChange) : WeierstrassCurve :=
@@ -365,7 +341,7 @@ structure WeierstrassChange :=
       exact hcop_ac ell hell ⟨prime_dvd_of_dvd_pow.nat ell na p hell_pr hell_nap, hell_c⟩
 
 -- ====================================================================================
--- 3. Eliminating Mazur (1978, X_0(p)) — Elementary Point-Count & Zero-Mazur Case I!
+-- 3. Point-count bounds and conditional contradictions
 -- ====================================================================================
 
 + zmod.sq_eq_at_most_two (ell y1 y2 : ℕ) (hell : is_prime_nat ell)
@@ -529,9 +505,8 @@ structure WeierstrassChange :=
   have htot := hsum_le ell (by omega)
   omega
 
--- Unconditional elimination of rational p-torsion on Frey curve at ell = 2 (ZERO MAZUR!):
--- Over Q_4, #E_0(F_4) = 3 and 1 + 2*O_{Q_4} is pro-2, so #E(Q_4)[p] divides 3 * v_2(Delta_min).
--- For p >= 5 prime and k >= 1, p nmid 3 and p nmid (2*p*k - 8), so E(Q)[p] = 0!
+-- The arithmetic at two excludes p as a divisor of either 3 or
+-- 2*p*k-8. An application to torsion needs a separate local theorem.
 + frey.no_rational_p_torsion_at_2 (p k : ℕ) (hp : is_prime_nat p) (hp5 : 5 ≤ p) (hk : 1 ≤ k) :
     ¬ (p ∣ 3) ∧ ¬ (p ∣ (2 * p * k - 8))
   constructor
@@ -571,7 +546,8 @@ structure WeierstrassChange :=
         have hm := mul_le_mul_of_nonneg_left.nat 2 (2 * k - q) p hge2 (by omega)
         omega
 
--- THEOREM 3A (ZERO-MAZUR CASE-I IRREDUCIBILITY & SMALL-PRIME PRIMORIAL OBSTRUCTION!):
+-- The lower bound h_inj contradicts the number of points in a cubic
+-- model over the residue field. Deriving h_inj from reducibility is open.
 + frey.case1_irreducible_zero_mazur (p : ℕ) (hp5 : 5 ≤ p) (f_mod_p : ℕ → ℕ)
     (hp_pr : is_prime_nat p)
     (h_inj : 4 * p ≤ 1 + (∑ x < p, ∑ y < p, if (y * y) % p = (f_mod_p x) % p then (1 : ℕ) else 0)) :
@@ -585,9 +561,7 @@ structure WeierstrassChange :=
   have hle := weierstrass.mod_prime_points_le ell f_mod_ell hell
   omega
 
--- Whenever 3 nmid a*b*c (in EITHER Case I OR Case II!), ell = 3 is a good odd prime where
--- #E'(F_3) <= 2*3 + 1 = 7 < 20 <= 4*p, refuting 4*p-torsion with ZERO Mazur 1977, ZERO Mazur 1978,
--- and ZERO Hasse bound for ALL primes p >= 5!
+-- At three, the same conditional argument uses 2*3+1 < 4*p.
 + frey.irreducible_of_three_ndvd (p : ℕ) (hp5 : 5 ≤ p) (f_mod_3 : ℕ → ℕ)
     (h_inj : 4 * p ≤ 1 + (∑ x < 3, ∑ y < 3, if (y * y) % 3 = (f_mod_3 x) % 3 then (1 : ℕ) else 0)) :
     False
@@ -1078,11 +1052,7 @@ structure ZSqrt2 := (a : ℤ) (b : ℤ)
         rw [ha4, add_mul_mod.int 0 (-(A * qv)) 2 (by decide)]; decide
       · decide
 
--- THEOREM 6C (LOCAL NON-SPLIT TAMAGAWA + TORUS OBSTRUCTION KILLS p-TORSION — 0 CUSTOM AXIOMS!):
--- At any prime ell where an elliptic curve E' has non-split multiplicative reduction,
--- #Phi(Q_ell) <= 2 and #E'_ns(F_ell) = ell + 1, so #E'(Q_ell)[p] divides 2*(ell + 1)
--- (since the formal group hat{E'}(ell*Z_ell) has no p-torsion for ell != p, nor for ell = p >= 5
--- over unramified Q_p). Whenever 2 <= ell <= 2*p - 3 and ell != p - 1, p nmid 2*(ell + 1)!
+-- Divisibility obstruction for a proposed local bound 2*(ell+1).
 + frey.nonsplit_tamagawa_no_odd_p (p ell : ℕ)
     (hp : is_prime_nat p) (hp5 : 5 ≤ p)
     (hell2 : 2 ≤ ell) (hle : ell ≤ 2 * p - 3) (hne : ell ≠ p - 1) :
@@ -1127,10 +1097,8 @@ structure ZSqrt2 := (a : ℤ) (b : ℤ)
       rw [h02] at he_odd; omega
     exact frey.nonsplit_tamagawa_no_odd_p p ell hp hp5 (by omega) he_le hne
 
--- THEOREM 6D (SERRE MINIMAL LEVEL-2 CONDUCTOR VALUATION RECIPE — 0 CUSTOM AXIOMS!):
--- At every odd prime ell | abc (v_ell(abc) = k_odd >= 1), v_ell(Delta_min) = 2 * p * k_odd is an
--- EXACT multiple of p (so bar_rho_{E,p} is unramified / finite-flat at ell), whereas at ell = 2
--- (v_2(c) = k2 >= 1), v_2(Delta_min) = 2 * p * k2 - 8 is NOT divisible by p (pinning N(bar_rho) = 2)!
+-- Compare the proposed odd-prime and two-adic valuation formulas.
+-- Relating them to ramification and the conductor requires local data.
 + frey.serre_minimal_level2_valuations (p k_odd k2 : ℕ)
     (hp : is_prime_nat p) (hp5 : 5 ≤ p) (hk2 : 1 ≤ k2) :
     (p ∣ (2 * p * k_odd)) ∧ ¬ (p ∣ (2 * p * k2 - 8))

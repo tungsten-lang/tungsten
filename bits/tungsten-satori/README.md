@@ -241,19 +241,24 @@ without emitting a partial proof file.
 
 [Lemma and function search](lib/invention.w) can propose a completing
 square, a relation between radicals, a multiple of an equality or a
-quadratic decomposition. Every intermediate `have` needs its own proof.
-For existential functions over ℚ or ℝ, search matches polynomial
-coefficients up to degree seven. It tries univariate polynomials and
-homogeneous two-variable forms. Exact simplex handles linear identities
-and pointwise bounds, then ordinary tactics must establish the full
-specification, including any universal sign conditions.
+quadratic decomposition. A proposed `have` can require its own lemmas,
+and search can chain several facts to close a goal. These searches share
+the tactic budget and stop after three levels of intermediate facts.
+
+For existential functions over ℚ or ℝ, search tries univariate polynomials
+and homogeneous binary forms up to degree seven. Up to two unknown natural
+exponents can precede the function. For each candidate assignment, search
+matches coefficients and uses exact simplex to test the joint constraints.
+A rational counterexample to a universal sign condition adds a new point
+constraint and triggers another fit. All universal claims still require
+proofs. [Examples](benchmarks/discovery/refinement.sat)
 
 The [discovery benchmark](benchmarks/discovery/README.md) compares bare
-`auto` and `prove` on 26 statement-only problems. It checks 13 explicit
-witnesses including seven functions, at least four intermediate lemmas,
-and ten controls that should stay open. A separate uncached audit checks
-the scripts and compares two synthesized functions with the sphere
-packing numerators. Run it with the release binary above.
+`auto` and `prove` on 41 statement-only problems. It checks 31 explicit
+witnesses including 17 functions, at least 15 intermediate lemmas,
+and 15 controls that should stay open. A separate uncached audit checks
+the scripts and compares both versions of the synthesized sphere packing
+numerators with the reference formulas. Run it with the release binary above.
 
 ```sh
 ruby bits/tungsten-satori/benchmarks/discovery/run.rb /tmp/satori

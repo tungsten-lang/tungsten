@@ -32,3 +32,17 @@ import gaussian_eigen
 + reject.scaling :
     ∃ f : ℝ → ℝ → ℝ, f 1 0 = 2 ∧ f 2 0 = 32 ∧
       (∀ a b s : ℝ, f (s*a) (s*b) = s^5 * f a b)
+
++ reject.no_scale_sign (a b r : ℝ) (h : b ≤ 3*a) : r*(b - a^2) ≤ r*(9/4)
+
++ reject.tight_sum (x y p : ℚ) (h : p ≤ 3*x + 4*y) : p - x^2 - y^2 ≤ 6
+
++ reject.narrow_dip :
+    ∃ f : ℝ → ℝ, (∀ x : ℝ, 0 ≤ f x) ∧ (∀ x : ℝ, f x ≤ (29*x-17)^2 - 1/100)
+
++ reject.strict_contact :
+    ∃ f : ℚ → ℚ, f 3 = 0 ∧ (∀ x : ℚ, 0 < f x)
+
++ reject.conflicting_degrees :
+    ∃ d : ℕ, ∃ f : ℚ → ℚ, f 1 = 1 ∧ (∀ x : ℚ, f x = x^d) ∧
+      (∀ x : ℚ, f (2*x) = 8*f x) ∧ (∀ x : ℚ, x^d = x^4)

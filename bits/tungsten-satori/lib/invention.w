@@ -6,10 +6,26 @@
 # A monomial containing one unknown coefficient contributes to its column.
 # Other monomials contribute to the constant column of the same equation.
 + PolynomialWitness
+  ro :refinements
+
   -> new(@probe)
     @limit = 7
+    @refinements = 0
 
+  # A prefix of unknown natural exponents can accompany the function.
+  # Open them as distinct variables and keep their scaling laws separate
+  # from the linear coefficient system.
   -> synthesize(ex)
+    @trials = 128
+    @indices = []
+    while ex != nil && ex.tag == :lam && ty_eq(ex.ty, ty_nat)
+      if @indices.size >= 2
+        return nil
+      opened = dest_lam_fresh(ex, @indices)
+      @indices.push(opened[0])
+      ex = dest_unop_op(opened[1], OP_EX)
+    if ex == nil || ex.tag != :lam
+      return nil
     if !ex.ty.fun? || !["rat", "real"].include?(ex.ty.dom.name)
       return nil
     @ty = ex.ty.dom
@@ -28,6 +44,10 @@
 
   -> fit(ex)
     @rows = []
+    @checks = []
+    @axes = {}
+    @points = [Q_ZERO]
+    @scaling = @indices.map -> (_) []
     @bounds = 0
     @strict = false
     @ctx = RingCtx.new(@ty.name)
@@ -57,11 +77,15 @@
       collect(opened[1])
     rescue _err
       return nil
-    if @rows.empty?() || @rows.size > 64
+    if @rows.empty?() && @checks.empty?() && @indices.empty?()
       return nil
-    solution = solve
-    if solution == nil
+    if @scaling.any?(-> (laws) laws.empty?())
       return nil
+    result = fit_parameters([], [])
+    if result == nil
+      return nil
+    weights = result[0].map -> (n) n.to_s
+    solution = result[1]
     terms = []
     i = 0
     while i < solution.size
@@ -78,7 +102,43 @@
         else
           terms.push((a == Q_ONE ? "" : "(" + coeff + ")*") + factors.join("*"))
       i += 1
-    (@binary ? "use fun u t => " : "use fun t => ") + (terms.empty?() ? "0" : terms.join(" + "))
+    function = (@binary ? "fun u t => " : "fun t => ") + (terms.empty?() ? "0" : terms.join(" + "))
+    weights.push(function)
+    "use " + weights.join(", ")
+
+  # Substitute one natural exponent at a time and add the resulting
+  # identities to this branch's coefficient system. Checking feasibility
+  # with the whole basis prunes impossible scales before trying the next
+  # exponent. A point fit alone can select the wrong polynomial.
+  -> fit_parameters(weights, extra)
+    index = weights.size
+    if @rows.size + extra.size > 64
+      return nil
+    if !@indices.empty?() && (!@rows.empty?() || !extra.empty?()) && feasible(@degree + 1, extra) == nil
+      return nil
+    if index == @indices.size
+      solution = solve(extra)
+      return solution == nil ? nil : [weights, solution]
+    n = 0
+    while n <= 24 && @trials > 0
+      @trials -= 1
+      assigned = weights + [n]
+      subst = {}
+      assigned.each_with_index -> (v, i) subst[@indices[i].vkey] = mk_lit(v, ty_nat)
+      branch = extra + []
+      nodes = [1024]
+      begin
+        @scaling[index].each -> (law)
+          rows = coefficient_rows(tm_subst(law[0], subst), tm_subst(law[1], subst), nodes, 24)
+          rows.each -> (_key, row) branch.push([row, OP_EQ])
+      rescue _err
+        n += 1
+        next
+      answer = fit_parameters(assigned, branch)
+      if answer != nil
+        return answer
+      n += 1
+    nil
 
   # Expand only first-order applications. In particular f(f(...)) must
   # not duplicate a large argument many times per nesting level.
@@ -92,6 +152,8 @@
     if tm_eq(t.a, @unknown)
       if @binary || tm_contains?(t.b, @unknown)
         raise "partial or nested unknown"
+      if t.b.tag == :lit && @points.size < 16 && !@points.include?(t.b.val)
+        @points.push(t.b.val)
       return tm_instantiate(@model.b, t.b, 0)
     mk_app(expand(t.a), expand(t.b))
 
@@ -105,14 +167,34 @@
       return
     q = dest_unop_op(t, OP_ALL)
     if q != nil && q.tag == :lam
-      collect(dest_lam_fresh(q, [t])[1])
+      opened = dest_lam_fresh(q, [t])
+      if ty_eq(opened[0].ty, @ty)
+        @axes[@ctx.atom(opened[0])] = true
+      collect(opened[1])
       return
     if !cmp_rel?(t) || !ty_eq(type_of(t.b), @ty)
       return
     a = expand(t.a.b)
     b = expand(t.b)
-    recurrence_ring_cost(a, @ty.name, @budget, @limit, 512)
-    recurrence_ring_cost(b, @ty.name, @budget, @limit, 512)
+    index = nil
+    @indices.each_with_index -> (v, i)
+      if tm_free_in?(v, t)
+        if binop_opcode(t) != OP_EQ
+          raise "expected an exponent identity"
+        index = i
+    if index != nil
+      @scaling[index].push([a, b])
+      return
+    rows = coefficient_rows(a, b, @budget, @limit)
+    op = binop_opcode(t)
+    if op != OP_EQ && (rows.size != 1 || !rows.has_key?(0))
+      remember_sign(rows, op)
+      return
+    rows.each -> (_key, row) add_row(row, op)
+
+  -> coefficient_rows(a, b, budget, limit)
+    recurrence_ring_cost(a, @ty.name, budget, limit, 512)
+    recurrence_ring_cost(b, @ty.name, budget, limit, 512)
     poly = poly_add(ring_norm(a, @ty.name, @ctx), poly_scale(ring_norm(b, @ty.name, @ctx), Q_NEG_ONE))
     rows = {}
     poly.each -> (mid, value)
@@ -134,35 +216,146 @@
       if rows[key] == nil
         rows[key] = Array.new(@degree + 2, Q_ZERO)
       rows[key][column] = value
-    op = binop_opcode(t)
+    rows
+
+  -> add_row(row, op)
     if op != OP_EQ
-      # Only ground inequalities constrain the LP. A sign condition
-      # for all x must be proved on the resulting polynomial itself.
-      if rows.size != 1 || !rows.has_key?(0)
-        return
       @bounds += 1
       @strict = @strict || op == OP_LT
-    rows.each -> (_key, row) @rows.push([row, op])
+    @rows.push([row, op])
 
-  # Add basis monomials one by one. Each coefficient is the difference of two
-  # nonnegative variables. Give each inequality a slack and maximize a
-  # shared margin (capped at one) for strict inequalities.
-  -> solve
+  # A universal comparison in one variable is a polynomial whose
+  # coefficients are affine rows in the unknowns. Preserve those rows
+  # for both evaluation and generation of new constraints.
+  -> remember_sign(rows, op)
+    axis = nil
+    powers = []
+    rows.each -> (mid, row)
+      mono = @ctx.monos[mid]
+      degree = 0
+      if mid != 0
+        if mono.size != 2 || !@axes.has_key?(mono[0]) || mono[1] > 16
+          return
+        if axis != nil && axis != mono[0]
+          return
+        axis = mono[0]
+        degree = mono[1]
+      while powers.size <= degree
+        powers.push(nil)
+      powers[degree] = row
+    if axis != nil && @checks.size < 8
+      @checks.push([powers, op])
+
+  -> value(row, solution)
+    if row == nil
+      return Q_ZERO
+    v = row.last
+    solution.each_with_index -> (x, i) v = q_add(v, q_mul(row[i], x))
+    v
+
+  -> point_row(powers, q, derivative = false)
+    row = Array.new(@degree + 2, Q_ZERO)
+    i = powers.size - 1
+    while i >= (derivative ? 1 : 0)
+      j = 0
+      while j < row.size
+        row[j] = q_mul(row[j], q)
+        if powers[i] != nil
+          coeff = powers[i][j]
+          row[j] = q_add(row[j], derivative ? q_mul([i, 1], coeff) : coeff)
+        j += 1
+      i -= 1
+    row
+
+  # A nonnegative polynomial forced to vanish at an interior point
+  # also has zero derivative there. This avoids approaching double
+  # roots through an endless sequence of nearby rational samples.
+  -> contacts(powers)
+    @points.each -> (q)
+      row = point_row(powers, q)
+      neg = row.map -> (v) q_neg(v)
+      if @rows.any?(-> (entry) entry[1] == OP_EQ && (entry[0] == row || entry[0] == neg))
+        tangent = point_row(powers, q, true)
+        if !@rows.any?(-> (entry) entry[1] == OP_EQ && entry[0] == tangent)
+          add_row(tangent, OP_EQ)
+
+  -> refine(solution)
+    # Consider every sign before resolving. Repeatedly tightening a
+    # lower bound alone could starve a conflicting upper bound.
+    changed = false
+    @checks.each -> (check)
+      powers = check[0]
+      op = check[1]
+      # Stored rows represent lhs - rhs. Sign search wants rhs - lhs.
+      cs = powers.map -> (row) q_neg(value(row, solution))
+      while cs.size > 1 && q_zero?(cs.last)
+        cs.pop
+      point = PolynomialSign.new(@probe).violation_point(cs, op == OP_LT, @ty)
+      if point == nil
+        next
+      if @refinements >= 16 || point[0].abs.bit_length > 128 || point[1].bit_length > 128
+        return :stop
+      row = point_row(powers, point)
+      violation = value(row, solution)
+      if violation[0] < 0 || (op == OP_LE && q_zero?(violation))
+        return :stop
+      add_row(row, op)
+      if op == OP_LE
+        contacts(powers)
+      @refinements += 1
+      changed = true
+    changed ? :retry : :done
+
+  # Retain counterexamples across successively larger bases. Even a
+  # candidate with no detected violation must pass ordinary proof search.
+  -> solve(extra)
     n = 1
-    while n <= @degree + 1
-      answer = feasible(n)
-      if answer != nil
+    while n <= @degree + 1 && @rows.size + extra.size <= 64
+      answer = @rows.empty?() && extra.empty?() ? Array.new(n, Q_ZERO) : feasible(n, extra)
+      if answer == nil
+        n += 1
+        next
+      status = refine(answer)
+      if status == :done
         return answer
-      n += 1
+      if status == :stop
+        return nil
     nil
 
-  -> feasible(n)
+  # A lower degree candidate may violate a bound arbitrarily far out.
+  # In this basis the leading row of lhs - rhs must vanish for odd
+  # degree, or be nonpositive for even degree. Recompute it when a new
+  # monomial is enabled, since a higher power can change the tail.
+  -> tail_constraints(n)
+    tails = []
+    @checks.each -> (check)
+      powers = check[0]
+      j = powers.size - 1
+      while j > 0
+        row = powers[j]
+        if row != nil
+          i = 0
+          while i < n && q_zero?(row[i])
+            i += 1
+          if i < n || !q_zero?(row.last)
+            tails.push([row, j % 2 == 0 ? OP_LE : OP_EQ])
+            break
+        j -= 1
+    tails
+
+  # Each coefficient is a difference of two nonnegative variables.
+  # Strict inequalities share a positive margin capped at one.
+  -> feasible(n, extra)
     rows = []
     rhs = []
     slack = 2*n
-    margin = slack + @bounds
+    tails = @refinements > 0 ? tail_constraints(n) : []
+    margin = slack + @bounds + tails.size
     width = margin + (@strict ? 2 : 0)
-    @rows.each -> (entry)
+    inputs = extra.empty?() ? @rows : @rows + extra
+    if !tails.empty?()
+      inputs = inputs + tails
+    inputs.each -> (entry)
       input = entry[0]
       op = entry[1]
       row = Array.new(width, Q_ZERO)
@@ -217,6 +410,7 @@
       if cmp[0] == "="
         proportional(goal, c)
       else
+        common_factor(cmp)
         vertex(target)
         goal.hyps.each -> (hyp)
           rel = dest_cmp_rel(hyp[1])
@@ -243,15 +437,37 @@
     recurrence_ring_cost(cmp[2], @ty.name, [96])
     poly_add(ring_norm(cmp[2], @ty.name, @ctx), poly_scale(ring_norm(cmp[1], @ty.name, @ctx), Q_NEG_ONE))
 
-  -> vertex(poly)
-    if poly.size > 3
+  # Removing an outer scale suggests a smaller comparison. It is
+  # useful only if the proof can recover the original direction.
+  -> common_factor(cmp)
+    left = cmp[1]
+    right = cmp[2]
+    if binop_opcode(left) != OP_MUL || binop_opcode(right) != OP_MUL
       return
+    pairs = [[left.a.b, left.b], [left.b, left.a.b]]
+    pairs.each -> (pair)
+      other = nil
+      if tm_eq(pair[0], right.a.b)
+        other = right.b
+      elsif tm_eq(pair[0], right.b)
+        other = right.a.b
+      if other != nil
+        @cuts.push("(" + tm_show(pair[1]) + ") " + cmp[0] + " (" + tm_show(other) + ")")
+
+  -> vertex(poly)
+    if poly.size > 12
+      return
+    # Separable quadratics can require several independent shifts.
+    poly.each -> (mid, _)
+      powers = @ctx.monos[mid]
+      if powers.size > 2 || (powers.size == 2 && powers[1] > 2)
+        return
     @ctx.atoms.each -> (_key, bucket)
       bucket.each -> (entry)
         id = entry[1]
         a = poly[@ctx.intern_mono([id, 2])]
         b = poly[@ctx.intern_mono([id, 1])]
-        if a != nil && a[0] > 0 && b != nil && (poly.size == 2 || poly.has_key?(0))
+        if a != nil && a[0] > 0 && b != nil
           shift = q_div(b, q_add(a, a))
           cut = "0 ≤ ((" + tm_show(entry[0]) + ") + (" + show_lit(mk_lit(shift, @ty)) + "))^2"
           if !@cuts.include?(cut)

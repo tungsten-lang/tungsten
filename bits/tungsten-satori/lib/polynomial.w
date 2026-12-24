@@ -24,6 +24,8 @@
         i = 0
         while i < b.val
           cost *= base
+          if cost > max_cost
+            raise "recurrence: expansion limit"
           i += 1
       elsif op == OP_DIV && (kind == "rat" || kind == "real") && b.tag == :lit && b.val[0] != 0
         cost = recurrence_ring_cost(a, kind, nodes, max_power, max_cost)

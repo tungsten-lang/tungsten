@@ -2,8 +2,11 @@
 # failed alternative can't fill a sibling's proof hole. Only scripts survive
 # the search, and the ordinary prover reconstructs the complete theorem.
 + ProofDiscovery
+  ro :refinements
+
   -> new(@session)
     @nodes = {}
+    @refinements = 0
 
   -> tactic(step)
     if @nodes[step] == nil
@@ -144,8 +147,10 @@
     head = spine_head(c)
     op = head.tag == :const ? head.op : OP_NONE
     if op == OP_EX && c.b.tag == :lam
-      if c.b.ty.fun?()
-        candidate = PolynomialWitness.new(@probe).synthesize(c.b)
+      if c.b.ty.fun?() || (ty_eq(c.b.ty, ty_nat) && dest_unop_op(c.b.b, OP_EX) != nil)
+        synthesis = PolynomialWitness.new(@probe)
+        candidate = synthesis.synthesize(c.b)
+        @refinements += synthesis.refinements
         if candidate != nil
           return [candidate]
       body = c.b.b
@@ -252,21 +257,62 @@
         return steps
     nil
 
-  # Check a proposed intermediate fact in isolation, then test whether
-  # it suffices to close the original goal before retaining it.
-  -> prove_with_cut(goal)
+  # A cut has two obligations. Its proof can require smaller lemmas,
+  # and the original goal can require additional facts after the cut.
+  # No proposed fact enters the context until the prover accepts it.
+  -> prove_with_cut(goal, depth = 0, path = [])
+    if depth >= 3 || @fuel < 3
+      return nil
+    pending = []
     AlgebraicCuts.new(@probe).propose(goal).each -> (claim)
       if @fuel < 3
         return nil
-      @fuel -= 3
-      step = "have " + @probe.fresh_hyp_name(goal) + " : " + claim + " := by nlinarith"
-      next_goals = refine_goal(goal, step)
-      if next_goals == nil || next_goals.size != 1
+      begin
+        prop = @probe.elab_term(goal, lex_source(claim)[0].toks, ty_bool)
+      rescue _err
         next
+      if tm_eq(prop, goal.concl) || path.any?(-> (c) tm_eq(c, prop)) || goal.hyps.any?(-> (h) tm_eq(h[1], prop))
+        next
+      name = @probe.fresh_hyp_name(goal)
+      header = "have " + name + " : " + claim
+      step = header + " := by nlinarith"
+      @fuel -= 1
+      children = refine_goal(goal, step)
+      if children == nil && depth < 2
+        sub = prove_with_cut(goal.with_concl(prop), depth + 1, path + [goal.concl])
+        if sub == nil || @fuel < 3
+          next
+        # Keep the script and the nested tactic tree in sync. In
+        # particular the inner hypotheses must stay local to the lemma.
+        block = sub.map -> (s) tactic(s)
+        step = header + "\n  " + sub.join("\n").replace("\n", "\n  ")
+        @nodes[step] = TacNode.new(lex_source(header)[0].toks, block, 1)
+        @fuel -= 1
+        children = refine_goal(goal, step)
+      if children == nil || children.size != 1
+        next
+      after = children[0]
       ["linarith", "nlinarith"].each -> (finish)
-        result = refine_goal(next_goals[0], finish)
+        @fuel -= 1
+        result = refine_goal(after, finish)
         if result != nil && result.empty?()
           return [step, finish]
+      if binop_opcode(prop) == OP_EQ && @fuel > 1
+        rewrite = "rw \[" + name + "]"
+        @fuel -= 1
+        changed = refine_goal(after, rewrite)
+        if changed != nil && changed.size == 1 && !tm_eq(changed[0].concl, goal.concl)
+          @fuel -= 1
+          result = refine_goal(changed[0], "nlinarith")
+          if result != nil && result.empty?()
+            return [step, rewrite, "nlinarith"]
+          pending.push([[step, rewrite], changed[0]])
+          next
+      pending.push([[step], after])
+    pending.each -> (branch)
+      rest = prove_with_cut(branch[1], depth + 1, path)
+      if rest != nil
+        return branch[0] + rest
     nil
 
   -> discover(c)
@@ -332,7 +378,7 @@
       while at < stop
         output.push(lines[at])
         at += 1
-      steps.each -> (step) output.push("  " + step)
+      steps.each -> (step) output.push("  " + step.replace("\n", "\n  "))
     if seen.empty?()
       raise "no problems supplied"
     if !missing.empty?()

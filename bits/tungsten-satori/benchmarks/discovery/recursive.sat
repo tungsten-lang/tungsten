@@ -1,0 +1,10 @@
++ problem.lifted (a b r : ℝ) (h : b ≤ 3*a) (hr : 0 < r) : r*(b - a^2) ≤ r*(9/4)
+
++ problem.jointly (x y p : ℚ) (h : p ≤ 3*x + 4*y) : p - x^2 - y^2 ≤ 25/4
+
++ problem.pairs (x y u v : ℚ) (hx : 0 < x) (hy : 0 < y) (hu : 0 < u) (hv : 0 < v) (x2 : x^2 = 2) (y2 : y^2 = 18) (u2 : u^2 = 5) (v2 : v^2 = 20) : x*y + u*v = 16
+
++ problem.both (a b c d : ℚ) (h : b ≤ 5*a) (h' : d ≤ 3*c) : b + d - a^2 - c^2 ≤ 17/2
+
++ problem.twice_lifted (a b r s : ℚ) (h : b ≤ 5*a) (hr : 0 < r) (hs : 0 < s) :
+    s*(r*(b - a^2)) ≤ s*(r*(25/4))

@@ -1,0 +1,18 @@
++ problem.envelope :
+    ∃ f : ℚ → ℚ, f 0 = 0 ∧ (∀ x : ℚ, x^2 ≤ f x)
+
++ problem.contact :
+    ∃ f : ℝ → ℝ, f 0 = 1 ∧ f 3 = 0 ∧ (∀ x : ℝ, 0 ≤ f x)
+
++ problem.peak :
+    ∃ f : ℚ → ℚ, 0 ≤ f 0 ∧ (∀ x : ℚ, 1 - (7*x - 31)^2 ≤ f x)
+
++ problem.strict_gap :
+    ∃ f : ℝ → ℝ, f 0 = 1 ∧ (∀ x : ℝ, x^2 < f x)
+
++ problem.two_sided :
+    ∃ f : ℚ → ℚ, (∀ x : ℚ, x^2 ≤ f x) ∧ (∀ x : ℚ, f x ≤ 1 + x^2)
+
++ problem.recover_envelope :
+    ∃ d : ℕ, ∃ f : ℝ → ℝ, f 0 = 0 ∧ (∀ x : ℝ, x^4 ≤ f x) ∧
+      (∀ t : ℝ, f t = t^d)

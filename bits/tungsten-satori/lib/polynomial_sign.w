@@ -393,6 +393,18 @@
     guards = premises.map(-> (p) guard_conversion(p, axis, fuel))
     find_point(bounds(axis, facts), -> (v) checked_counterexample(v, axis, guards, goal))
 
+  # A proposed function induces a univariate polynomial that must be
+  # nonnegative (or positive). Return an exact rational violation for
+  # refinement. Absence of a sample never certifies a sign.
+  -> violation_point(cs, strict, ty)
+    @ty = ty
+    @strict = strict
+    @coefficients = cs
+    if cs.size == 3 && cs[2][0] > 0
+      vertex = q_div(q_neg(cs[1]), q_add(cs[2], cs[2]))
+      return excludes_sign(evaluate_at(cs, vertex), false) ? vertex : nil
+    find_point([nil, nil], -> (v) v.val)
+
   # Search for a point where the prepared comparison fails. The caller
   # decides whether the original statement accepts that exact numeral.
   -> find_point(ends, check)

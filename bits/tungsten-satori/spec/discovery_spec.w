@@ -51,7 +51,29 @@ replay.run_source(found)
 if replay.failures != 0 || ["bound", "even", "sum", "product"].any?(-> (name) replay.theorems[name] == nil)
   raise "invention did not replay"
 
+# Interpolation alone could return a line. Simultaneous scaling laws
+# require a different polynomial and two compatible exponents.
+combined = "+ scales : ∃ d w : ℕ, ∃ p : ℚ → ℚ, p 1 = 1 ∧ " +
+  "p 3 = 9 ∧ (∀ x : ℚ, p x = x^d) ∧ (∀ x : ℚ, x^w * p x = x^8)\n\n" +
+  "+ nested (x y s : ℚ) (h : y ≤ 7*x) (hs : 0 < s) : s*(y - x^2) ≤ s*(49/4)"
+proof = search.complete(combined)
+if !proof.include?("use 2, 6, fun ") || !proof.include?("\n    have ")
+  raise "expected independent exponents and a nested proof:\n" + proof
+replay.run_source(proof)
+
+# Confirm that rejected candidates actually changed the linear system.
+previous = search.refinements
+proof = search.complete("+ double_zero : ∃ f : ℚ → ℚ, f 0 = 1 ∧ f 2 = 0 ∧ (∀ x : ℚ, 0 ≤ f x)")
+if search.refinements <= previous || !proof.include?("(1/4)*t^2")
+  raise "expected refinement at a forced zero:\n" + proof
+replay.run_source(proof)
+if replay.failures != 0 || ["scales", "nested", "double_zero"].any?(-> (name) replay.theorems[name] == nil)
+  raise "discovery extensions did not replay"
+
 checks = [
+  ["+ dip : ∃ f : ℝ → ℝ, (∀ x : ℝ, 0 ≤ f x) ∧ (∀ x : ℝ, f x ≤ (31*x-7)^2 - 1/1000)", "open goals: dip"],
+  ["+ missing_sign (x y s : ℚ) (h : y ≤ 7*x) : s*(y - x^2) ≤ s*(49/4)", "open goals: missing_sign"],
+  ["+ bad_scale : ∃ d : ℕ, ∃ f : ℚ → ℚ, f 2 = 3 ∧ (∀ t : ℚ, f t = t^d)", "open goals: bad_scale"],
   ["+ inconsistent : ∃ f : ℚ → ℚ, f 0 = 1 ∧ f 0 = 2", "open goals: inconsistent"],
   ["+ strict : ∃ f : ℚ → ℚ, 1 ≤ f 2 ∧ f 2 < 1", "open goals: strict"],
   ["+ wrong (u v : ℚ) (hu : u^2 = 2) (hv : v^2 = 8) : u*v = 4", "open goals: wrong"],

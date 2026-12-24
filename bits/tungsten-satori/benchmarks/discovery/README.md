@@ -15,15 +15,19 @@ bin/tungsten -o /tmp/satori --release --no-lto bits/tungsten-satori/bin/satori.w
 D=bits/tungsten-satori/benchmarks/discovery
 TUNGSTEN_MEMORY_LIMIT=2400M ruby "$D/run.rb" /tmp/satori
 /tmp/satori prove "$D/numerators.sat"
+/tmp/satori prove "$D/weights.sat" > /tmp/weights.sat && /tmp/satori --audit --no-cache /tmp/weights.sat
 ```
 
 The original suite has 13 problems about series, Eisenstein numerators,
-translations and Fourier limits. The expansion adds 13 more. In one local
-release run, bare `auto` solved 3/26. Discovery solved 26/26 in 2.86 seconds
-with warm imports, left all ten controls open, and took 18.85 seconds for
-the uncached audit including both comparisons with the reference formulas.
-These are single observations. The controls test rejection and do not
-establish that every open goal is false.
+translations and Fourier limits. Two expansions add 13 and 15 more.
+The release at `ea3f9240e` left all 15 of the newest problems open. The
+new search solved all 15 with no imports beyond the default prelude.
+
+In one local release run, bare `auto` solved 3/41. Discovery solved 41/41
+in 3.79 seconds with warm imports, left all 15 controls open and took
+25.10 seconds for the uncached audit including four comparisons with
+the reference formulas. These are single observations. The controls
+test rejection and do not establish that every open goal is false.
 
 | Added problems | What search must produce |
 | --- | --- |
@@ -31,16 +35,45 @@ establish that every open goal is false.
 | [Five constrained functions](synthesis.sat) | Polynomials satisfying interpolation, a finite difference, reflection, signs and bounds |
 | [Two numerator problems](numerators.sat) | Homogeneous forms satisfying normalization and two transformation conditions |
 | [Two inversion problems](inversion.sat) | Compositions of checked S and T laws, including the upper half-plane guard |
+| [Four exponent problems](weights.sat) | Two packing degrees and weights, an unrelated scaling law and a joint fit to two data points |
+| [Five recursive problems](recursive.sat) | Proofs with nested intermediate facts or successive independent lemmas |
+| [Six refinement problems](refinement.sat) | Functions with global upper or lower bounds, strict positivity, prescribed zeros or an unknown exponent |
 
-There were 13 explicit witnesses, seven of them functions, and four proved
-intermediate lemmas. [The generator](../../lib/invention.w) handles
+There were 31 explicit witnesses, including 17 functions and eight
+exponents, and 15 proved intermediate lemmas. [The generator](../../lib/invention.w) handles
 univariate polynomials and homogeneous binary forms of degree at most seven
 over ℚ and ℝ. It groups coefficients of the universal variables, splits
 signed unknowns into differences of nonnegative ones, and solves a bounded
 linear problem with exact rational simplex. Strict bounds share a positive
-margin. Search tries smaller bases first. It checks universal inequalities
-on the proposed answer. Nonlinear coefficient constraints, nested unknown
-applications and systems needing a different feasible answer can defeat it.
+margin. Search tries smaller bases first. Nonlinear coefficient constraints
+and nested applications of the unknown function can defeat it.
+
+### Recursive lemmas
+
+A common factor on both sides suggests an unscaled inequality. Satori
+first tries to prove that inequality, inventing a completing square if
+necessary. Only a proved statement becomes a local hypothesis. A missing
+sign on the multiplier can still prevent the outer proof. The search also
+tries chains of independently proved facts, such as two relations between
+radicals. Lemma invention shares the tactic budget, checks for cycles
+and stops at three levels. The runner requires a three-level proof.
+
+### Counterexample-guided synthesis
+
+For a univariate sign condition, each power of the input has a coefficient
+that is affine in the unknowns. Evaluating a candidate at a violating
+rational input gives a new linear constraint. Search checks that the row
+excludes the current candidate and fits again. It retains point constraints
+when raising the degree. It also tests the necessary leading sign in each
+basis and can infer a zero derivative at a forced zero of a nonnegative
+polynomial. For example, requiring f(0) = 1, f(3) = 0 and f ≥ 0 rules
+out the interpolating line. The resulting witness is (1 − x/3)².
+
+The search tests up to eight univariate signs and adds at most 16
+counterexamples per synthesis. It uses the exact vertex for a convex
+quadratic, then bounded rational search for other polynomials. Every
+witness must pass a proof of its full specification even when sampling
+finds no violation.
 
 ### A packing calculation with the answer removed
 
@@ -60,7 +93,29 @@ arguments. This avoids a textual comparison or a handful of point tests.
 It supplies no uniqueness certificate. The choice of coordinates,
 degrees, normalization and transformation equation came from the known
 proofs. [The complex S proof](../../prelude/packing_inversion.sat) is
-library work written for this pass. Discovery uses it to solve new goals.
+library work. Discovery uses it to solve new goals.
+
+### Recovering the weights
+
+[The harder version](weights.sat) removes the supplied degrees and makes
+both the numerator degree d and reciprocal scaling exponent w existential.
+The inputs include the pole order m, a required extra zero after cancelling
+the pole, and the transformation equation. Search fits g in
+F(a,b) = a^(2m+1) g(a,b). The [packing notes](../../SPHERE_PACKING.md)
+give the cleared denominator identity and the sign convention.
+
+| Dimension | Supplied m | Recovered d | Recovered modular weight −w |
+| --- | ---: | ---: | ---: |
+| 8 | 1 | 5 | −2 |
+| 24 | 2 | 7 | −10 |
+
+Search tries up to two natural exponents in 0 through 24, with a shared
+budget of 128 exponent choices. Each assignment introduces new coefficient
+equations. A full-basis feasibility test rejects incompatible choices
+before trying the next exponent. For example, f(1) = 1 and f(2) = 8 admit
+the line 7x − 6. Adding f(t) = t^d and t^w f(t) = t⁹ instead yields
+f(t) = t³ with (d,w) = (3,6). The emitted proof checks the identities for
+every t. The procedure does not claim uniqueness or minimality.
 
 ## Research archive experiment
 

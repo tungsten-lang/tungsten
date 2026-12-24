@@ -1,0 +1,20 @@
++ problem.cusp_1 :
+    ∃ d w : ℕ, ∃ g : ℝ → ℝ → ℝ, g 1 0 = 2 ∧
+      (∀ a b : ℝ, (a+b)^3 * g (a+b) (-b) - b^3 * g b a = a^3 * g a b) ∧
+      (∀ a b t : ℝ, (t*a)^3 * g (t*a) (t*b) = t^d * (a^3 * g a b)) ∧
+      (∀ a b t : ℝ, t^w * (t^2*b)^3 * g (t^2*b) (t^2*a) * (a*b*(a+b))^2 =
+        b^3 * g b a * ((t^2*b)*(t^2*a)*(t^2*b+t^2*a))^2)
+
++ problem.cusp_2 :
+    ∃ d w : ℕ, ∃ g : ℝ → ℝ → ℝ, g 1 0 = 2 ∧
+      (∀ a b : ℝ, (a+b)^5 * g (a+b) (-b) - b^5 * g b a = a^5 * g a b) ∧
+      (∀ a b t : ℝ, (t*a)^5 * g (t*a) (t*b) = t^d * (a^5 * g a b)) ∧
+      (∀ a b t : ℝ, t^w * (t^2*b)^5 * g (t^2*b) (t^2*a) * (a*b*(a+b))^4 =
+        b^5 * g b a * ((t^2*b)*(t^2*a)*(t^2*b+t^2*a))^4)
+
++ problem.recover_scale :
+    ∃ k : ℕ, ∃ p : ℚ → ℚ, p 1 = 1 ∧ (∀ x : ℚ, p (2*x) = 8 * p x) ∧ (∀ t : ℚ, p t = t^k)
+
++ problem.joint_fit :
+    ∃ d w : ℕ, ∃ f : ℚ → ℚ, f 1 = 1 ∧ f 2 = 8 ∧
+      (∀ t : ℚ, f t = t^d) ∧ (∀ t : ℚ, t^w * f t = t^9)

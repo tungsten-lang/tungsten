@@ -18,12 +18,12 @@ def run(*args)
   [out, status.success?, elapsed]
 end
 
-fixtures = %w[numerators series eisenstein modular fourier inversion invention synthesis]
+fixtures = %w[numerators weights refinement recursive series eisenstein modular fourier inversion invention synthesis]
 src = fixtures.map { |file| File.read(File.join(__dir__, "#{file}.sat")) }.join("\n")
 names = src.scan(/^\+ (problem\.\w+)/).flatten
 controls = File.join(__dir__, "controls.sat")
 invalid = File.read(controls).scan(/^\+ (reject\.\w+)/).flatten
-abort "unexpected problem set" unless names.size == 26 && names.uniq == names && invalid.size == 10 && invalid.uniq == invalid
+abort "unexpected problem set" unless names.size == 41 && names.uniq == names && invalid.size == 15 && invalid.uniq == invalid
 Dir.mktmpdir("satori-discovery") do |dir|
   path = File.join(dir, "problems.sat")
   # These fixtures use one paragraph per bare declaration.
@@ -38,11 +38,13 @@ Dir.mktmpdir("satori-discovery") do |dir|
   File.write(path, src)
   proof, ok, elapsed = run(satori, "prove", path)
   abort proof unless ok && proof.scan(/^\+ (problem\.\w+)/).flatten == names
-  witnesses = proof.scan(/^  use /).size
-  functions = proof.scan(/^  use fun /).size
-  cuts = proof.scan(/^  have .* := by /).size
-  abort "missing synthesized witnesses" unless witnesses == 13 && functions == 7
-  abort "missing intermediate proofs" unless cuts >= 4
+  choices = proof.scan(/^  use (.+)$/).flatten
+  functions = choices.count { |line| line.match?(/^(?:\d+, )*fun /) }
+  exponents = choices.sum { |line| line[/\A(?:\d+, )*/].count(",") }
+  witnesses = choices.size + exponents
+  cuts = proof.scan(/^ +have /).size
+  abort "missing synthesized witnesses" unless witnesses == 31 && functions == 17 && exponents == 8
+  abort "missing recursive proofs" unless cuts >= 15 && proof.match?(/^      have /)
   puts "Discovery solved #{names.size}/#{names.size} in #{elapsed.round(3)} s"
   puts "Found #{witnesses} witnesses including #{functions} functions, and #{cuts} intermediate lemmas"
 
@@ -50,21 +52,31 @@ Dir.mktmpdir("satori-discovery") do |dir|
   abort out unless !ok && out.strip == "-- prove: open goals: #{invalid.join(", ")}"
   puts "Left all #{invalid.size} controls open in #{elapsed.round(3)} s"
 
-  # These two goals precede every packing import. Only now compare the
-  # generated expressions extensionally with the reference numerators.
-  prefix = proof.split(/^import /, 2).first
-  forms = prefix.scan(/^  use (fun .+)$/).flatten
-  abort "expected two independently synthesized forms" unless forms.size == 2
-  comparisons = forms.zip([8, 24]).map do |term, dimension|
-    <<~SAT
-      + check.psi#{dimension} (x y : ℝ) : (#{term}) x y = packing.psi#{dimension} x y
+  # Both versions of each packing problem must precede the first
+  # import. Compare their witnesses only after synthesis has finished.
+  before_imports = proof.split(/^import /, 2).first
+  solutions = before_imports.split(/(?=^\+ )/).to_h do |part|
+    [part[/^\+ problem\.(\w+)/, 1], part[/^  use (.+)$/, 1]]
+  end
+  comparisons = []
+  [[8, "five", 1, 5, 2], [24, "seven", 2, 7, 10]].each do |dimension, label, pole, degree, weight|
+    form = solutions.fetch("weight_#{label}")
+    d, w, residual = solutions.fetch("cusp_#{pole}").split(", ", 3)
+    abort "wrong scaling for #{dimension}" unless [d, w] == [degree.to_s, weight.to_s]
+    comparisons << <<~SAT
+      + check.psi#{dimension} (x y : ℝ) : (#{form}) x y = packing.psi#{dimension} x y
+        unfold packing.psi#{dimension}
+        ring
+
+      + check.cusp#{dimension} (x y : ℝ) : x^#{2*pole+1} * ((#{residual}) x y) = packing.psi#{dimension} x y
         unfold packing.psi#{dimension}
         ring
     SAT
+    puts "Dimension #{dimension} recovered degree #{d} and modular weight −#{w}"
   end
   File.write(path, ([proof] + comparisons).join("\n"))
   out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
   abort out unless ok && out.scan(/^✓ (problem\.\w+) /).flatten == names &&
-                   out.scan(/^✓ (check\.\w+) /).flatten == %w[check.psi8 check.psi24]
+                   out.scan(/^✓ (check\.\w+) /).flatten == %w[check.psi8 check.cusp8 check.psi24 check.cusp24]
   puts "Replayed #{names.size} proofs and checked both reference numerators in #{elapsed.round(3)} s"
 end

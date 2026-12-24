@@ -118,6 +118,24 @@ extensions. `theta.numerator_S` proves the exchanged arguments acquire
 factors (−z²)⁵ and (−z²)⁷ respectively. The search prefers high vanishing
 order in a. It does not establish uniqueness or derive the constraints.
 
+The [weight problems](benchmarks/discovery/weights.sat) withhold both
+degrees and both modular weights. They specify a denominator
+D(a,b) = (ab(a+b))^(2m) for m = 1, 2 and require an extra zero after
+cancelling its factor a^(2m). Search writes the numerator as
+F(a,b) = a^(2m+1) g(a,b). It solves the same transformation equation
+with g(1,0) = 2, together with homogeneity and the cleared scaling law
+
+```text
+t^w F(t²b,t²a) D(a,b) = F(b,a) D(t²b,t²a).
+```
+
+The recovered pairs (degree, w) are (5, 2) and (7, 10). Since w is
+on the left, the quotient has weight −w after exchanging arguments.
+The runner checks the complete numerators against `packing.psi8` and
+`packing.psi24` after synthesis. The pole orders, extra zero and
+transformation law are supplied. The proof establishes the polynomial
+identity even at a zero of D, without dividing there.
+
 [The Fourier proofs](prelude/packing_fourier.sat) specialize
 [shifted Poisson summation](prelude/analysis/poisson_jacobi_theta.sat)
 at 1/2. Both the shifted lattice sum and its cosine series have proved

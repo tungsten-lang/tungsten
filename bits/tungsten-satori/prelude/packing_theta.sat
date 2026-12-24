@@ -1,0 +1,177 @@
+-- Convergent theta constants on the complex upper half-plane, with
+-- r = exp(pi*i*z) and the quarter phase fixed by exp(pi*i*z/4).
+import packing_fourier
+import series_realization
+
+-> theta.nome (z : ℂ) : ℂ := complex.exp (complex.mk (-pi * complex.im z) (pi * complex.re z))
+-> theta.quarter (z : ℂ) : ℂ := complex.exp (complex.mk (-pi * complex.im z / 4) (pi * complex.re z / 4))
+-> theta.translate (z : ℂ) : ℂ := complex.add z complex.one
+
++ theta.inside (z : ℂ) (hz : 0 < complex.im z) : complex.abs (theta.nome z) < 1
+  have eq : complex.abs (theta.nome z) = exp (-pi * complex.im z)
+    have h := complex.abs_sq (theta.nome z)
+    unfold theta.nome at h
+    rw [complex.norm_sq_exp] at h
+    simp at h
+    have hnn := complex.abs_nonneg (theta.nome z)
+    unfold theta.nome at hnn ⊢
+    nlinarith [exp_pos (-pi * complex.im z)]
+  rw [eq]
+  have h := (exp_lt_exp (-pi * complex.im z) 0).mpr (by nlinarith [pi_bounds.1])
+  rw [exp_zero] at h
+  exact h
+
++ theta.abs_power (r : ℂ) (n : ℕ) : complex.abs (cpow_nat r n) = (complex.abs r)^n
+  induction n with k ih
+  · have h : complex.abs complex.one * complex.abs complex.one = 1
+      rw [complex.abs_sq]
+      unfold complex.norm_sq
+      simp
+    simp only [cpow_nat, pow_zero.real]
+    nlinarith [complex.abs_nonneg complex.one]
+  · rw [succ_eq_add_one.nat, pow_succ.real]
+    have e : cpow_nat r (k+1) = complex.mul (cpow_nat r k) r := by rfl
+    rw [e, complex.abs_mul, ih]
+
+-> theta.series (r : ℂ) (p : ℕ → ℕ) : ℂ :=
+  clim (fun N => csum N (fun n => cpow_nat r (p n)))
+
++ theta.series_limit (r : ℂ) (p : ℕ → ℕ) (hr : complex.abs r < 1) (hp : ∀ n, n ≤ p n) :
+    ctends_to (fun N => csum N (fun n => cpow_nat r (p n))) (theta.series r p)
+  have h : csummable (fun n => cpow_nat r (p n))
+    apply csummable.of_abs_summable
+    apply summable.of_nonneg_le _ (fun i => 1 * (complex.abs r)^i)
+    · intro i
+      exact complex.abs_nonneg _
+    · intro i
+      rw [theta.abs_power, one_mul.real]
+      exact pow_le_pow_of_le_one.real _ _ _ (complex.abs_nonneg r) (by linarith) (hp i)
+    · exact fps.geometric _ _ (complex.abs_nonneg r) hr (by decide)
+  unfold csummable cconverges at h
+  obtain ⟨L, hL⟩ := h
+  unfold theta.series
+  rw [clim.eq_of_tends_to _ L hL]
+  exact hL
+
+-> theta.squares (n : ℕ) : ℕ := (n+1)^2
+-> theta.twice_tri (n : ℕ) : ℕ := n*(n+1)
+-> theta.even (r : ℂ) : ℂ :=
+  complex.add complex.one (complex.smul 2 (theta.series r theta.squares))
+-> theta.t00 (z : ℂ) : ℂ := theta.even (theta.nome z)
+-> theta.t01 (z : ℂ) : ℂ := theta.even (complex.neg (theta.nome z))
+-> theta.t10 (z : ℂ) : ℂ :=
+  complex.smul 2 (complex.mul (theta.quarter z) (theta.series (theta.nome z) theta.twice_tri))
+
++ theta.limits (z : ℂ) (hz : 0 < complex.im z) :
+    ctends_to (fun N => csum N (fun n => cpow_nat (theta.nome z) (theta.squares n))) (theta.series (theta.nome z) theta.squares) ∧
+    ctends_to (fun N => csum N (fun n => cpow_nat (complex.neg (theta.nome z)) (theta.squares n))) (theta.series (complex.neg (theta.nome z)) theta.squares) ∧
+    ctends_to (fun N => csum N (fun n => cpow_nat (theta.nome z) (theta.twice_tri n))) (theta.series (theta.nome z) theta.twice_tri)
+  have hr := theta.inside z hz
+  have hn : complex.abs (complex.neg (theta.nome z)) < 1 := by rw [complex.abs_neg]; exact hr
+  have sq : ∀ n, n ≤ theta.squares n := by intro n; unfold theta.squares; nlinarith
+  have tri : ∀ n, n ≤ theta.twice_tri n := by intro n; unfold theta.twice_tri; nlinarith
+  exact ⟨theta.series_limit _ _ hr sq, theta.series_limit _ _ hn sq, theta.series_limit _ _ hr tri⟩
+
++ theta.half_turn : complex.exp (complex.mk 0 pi) = complex.neg complex.one
+  unfold complex.exp
+  simp [exp_zero, sin_pi, cos_pi]
+  ring
+
++ theta.nome_T (z : ℂ) : theta.nome (theta.translate z) = complex.neg (theta.nome z)
+  have e : complex.mk (-pi * complex.im (theta.translate z)) (pi * complex.re (theta.translate z)) =
+      complex.add (complex.mk (-pi * complex.im z) (pi * complex.re z)) (complex.mk 0 pi)
+    unfold theta.translate
+    ring
+  unfold theta.nome
+  rw [e, complex.exp_add, theta.half_turn]
+  ring
+
++ theta.t00_T (z : ℂ) : theta.t00 (theta.translate z) = theta.t01 z
+  unfold theta.t00 theta.t01
+  rw [theta.nome_T]
+
++ theta.t01_T (z : ℂ) : theta.t01 (theta.translate z) = theta.t00 z
+  unfold theta.t00 theta.t01
+  rw [theta.nome_T]
+  have h : complex.neg (complex.neg (theta.nome z)) = theta.nome z := by ring
+  rw [h]
+
++ theta.tri_sign (r : ℂ) (n : ℕ) :
+    cpow_nat (complex.neg r) (theta.twice_tri n) = cpow_nat r (theta.twice_tri n)
+  have h : cpow_nat (complex.neg r) 2 = cpow_nat r 2 := by simp [cpow_nat]; ring
+  unfold theta.twice_tri
+  induction n with k ih
+  · simp
+  · rw [succ_eq_add_one.nat]
+    have step : (k+1)*(k+1+1) = k*(k+1) + 2*(k+1) := by ring
+    rw [step, cpow_nat.add, cpow_nat.add r, ih, cpow_nat.mul (complex.neg r) 2, cpow_nat.mul r 2, h]
+
+-> theta.phase : ℂ := complex.exp (complex.mk 0 (pi/4))
+
++ theta.phase_fourth : cpow_nat theta.phase 4 = complex.neg complex.one
+  unfold theta.phase
+  have e : complex.add (complex.add (complex.add (complex.mk 0 (pi/4)) (complex.mk 0 (pi/4)))
+      (complex.mk 0 (pi/4))) (complex.mk 0 (pi/4)) = complex.mk 0 pi := by ring
+  simp only [cpow_nat, complex.one_mul, ← complex.exp_add, e, theta.half_turn]
+
++ theta.quarter_T (z : ℂ) :
+    theta.quarter (theta.translate z) = complex.mul (theta.quarter z) theta.phase
+  unfold theta.quarter theta.phase theta.translate
+  rw [← complex.exp_add]
+  congr 1
+  ring
+
++ theta.t10_T (z : ℂ) : theta.t10 (theta.translate z) = complex.mul theta.phase (theta.t10 z)
+  have eq : theta.series (complex.neg (theta.nome z)) theta.twice_tri = theta.series (theta.nome z) theta.twice_tri
+    unfold theta.series
+    simp only [theta.tri_sign]
+  unfold theta.t10
+  rw [theta.nome_T, eq, theta.quarter_T]
+  ring
+
++ theta.t10_T_fourth (z : ℂ) :
+    cpow_nat (theta.t10 (theta.translate z)) 4 = complex.neg (cpow_nat (theta.t10 z) 4)
+  rw [theta.t10_T, cpow_nat.mul_dist, theta.phase_fourth]
+  ring
+
+-- Identify the complex series with the Poisson-summation normalization
+-- on the imaginary axis, where S(i*t) = i/t.
++ theta.of_real_power (x : ℝ) (n : ℕ) :
+    cpow_nat (complex.of_real x) n = complex.of_real (x^n)
+  induction n with k ih
+  · simp [cpow_nat, complex.of_real_one]
+  · rw [succ_eq_add_one.nat, pow_succ.real, complex.of_real_mul]
+    simp [cpow_nat, ih]
+
++ theta.imag_term (t : ℝ) (n : ℕ) :
+    cpow_nat (theta.nome (complex.mk 0 t)) (theta.squares n) = complex.of_real (jacobi_psi_term t n)
+  have e : theta.nome (complex.mk 0 t) = complex.of_real (exp (-pi*t))
+    unfold theta.nome complex.exp complex.of_real
+    simp [cos_zero, sin_zero]
+  rw [e, theta.of_real_power, ← exp_nat_mul]
+  unfold theta.squares jacobi_psi_term
+  rw [cast_pow.real]
+  have h : ((n+1 : ℕ) : ℝ)^2 * (-pi*t) = -pi * ((n+1 : ℕ) : ℝ) * ((n+1 : ℕ) : ℝ) * t := by ring
+  rw [h]
+
++ theta.imag_sum (t : ℝ) (N : ℕ) :
+    csum N (fun n => cpow_nat (theta.nome (complex.mk 0 t)) (theta.squares n)) =
+      complex.of_real (∑ n < N, jacobi_psi_term t n)
+  induction N with k ih
+  · rw [csum.zero, sum_below_zero, complex.of_real_zero]
+  · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, complex.of_real_add, ih, theta.imag_term]
+
++ theta.t00_imag (t : ℝ) (ht : 0 < t) :
+    theta.t00 (complex.mk 0 t) = complex.of_real (packing.theta00 t)
+  have h := ctends_to.of_real _ _ (jacobi_psi.spec_and_bounds t ht).1
+  unfold theta.t00 theta.even theta.series packing.theta00
+  simp only [theta.imag_sum]
+  rw [clim.eq_of_tends_to _ _ h]
+  ring
+
++ theta.t00_S_imag (t : ℝ) (ht : 0 < t) :
+    cpow_nat (theta.t00 (complex.mk 0 (1/t))) 4 =
+    complex.smul (t^2) (cpow_nat (theta.t00 (complex.mk 0 t)) 4)
+  rw [theta.t00_imag _ (div_pos.real 1 t (by decide) ht), theta.t00_imag t ht,
+      theta.of_real_power, theta.of_real_power, packing.theta00_fourth t ht]
+  ring

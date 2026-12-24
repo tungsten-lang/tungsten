@@ -1,0 +1,63 @@
+-- Explicit Fourier eigenfunctions in even dimension. The transform of a
+-- finite sum of separable terms is evaluated by summing products of
+-- one-dimensional cosine integrals with a common increasing cutoff.
+import packing_fourier
+
+-> gaussian.radial (d : ℕ) (t : ℝ) (xi : ℕ → ℝ) : ℝ :=
+  exp ((-pi*t) * (∑ i < d, (xi i)^2))
+-> gaussian.dual (n : ℕ) (t : ℝ) (xi : ℕ → ℝ) : ℝ :=
+  (1/t)^n * gaussian.radial (2*n) (1/t) xi
+
++ gaussian.forward (n : ℕ) (t : ℝ) (xi : ℕ → ℝ) (ht : 0 < t) :
+    tends_to (gaussian.box (2*n) t xi) (gaussian.dual n t xi)
+  have h := gaussian.even_box n t xi ht
+  rw [div_def.real (-pi) t] at h
+  exact h
+
++ gaussian.backward (n : ℕ) (t : ℝ) (xi : ℕ → ℝ) (ht : 0 < t) :
+    tends_to (fun M => (1/t)^n * gaussian.box (2*n) (1/t) xi M) (gaussian.radial (2*n) t xi)
+  have unit : (1 : ℝ)^n = 1
+    induction n with k ih
+    · rw [pow_zero.real]
+    · rw [succ_eq_add_one.nat, pow_succ.real, ih, mul_one.real]
+  have h := tends_to.const_mul _ _ ((1/t)^n) (gaussian.forward n (1/t) xi (div_pos.real 1 t (by decide) ht))
+  unfold gaussian.dual at h
+  rw [one_div_one_div.real, ← mul_assoc.real, ← mul_pow.real, mul_comm.real (1/t) t, mul_inv_cancel.real t (by linarith), unit, one_mul.real] at h
+  exact h
+
+-> gaussian.eigen (n : ℕ) (t s : ℝ) (xi : ℕ → ℝ) : ℝ :=
+  gaussian.radial (2*n) t xi + s * gaussian.dual n t xi
+-> gaussian.eigen_box (n : ℕ) (t s : ℝ) (xi : ℕ → ℝ) (M : ℕ) : ℝ :=
+  gaussian.box (2*n) t xi M + s * ((1/t)^n * gaussian.box (2*n) (1/t) xi M)
+
++ gaussian.eigen_limit (n : ℕ) (t s : ℝ) (xi : ℕ → ℝ) (ht : 0 < t) (hs : s*s = 1) :
+    tends_to (gaussian.eigen_box n t s xi) (s * gaussian.eigen n t s xi)
+  have h := tends_to.add _ _ _ _ (gaussian.forward n t xi ht) (tends_to.const_mul _ _ s (gaussian.backward n t xi ht))
+  have e : s * gaussian.eigen n t s xi = gaussian.dual n t xi + s * gaussian.radial (2*n) t xi
+    unfold gaussian.eigen
+    calc s * (gaussian.radial (2*n) t xi + s * gaussian.dual n t xi)
+      = s*s * gaussian.dual n t xi + s * gaussian.radial (2*n) t xi := by ring
+      _ = gaussian.dual n t xi + s * gaussian.radial (2*n) t xi := by rw [hs, one_mul.real]
+  rw [e]
+  exact h
+
++ gaussian.at_origin (n : ℕ) (t s : ℝ) :
+    gaussian.eigen n t s (fun i => 0) = 1 + s*(1/t)^n
+  unfold gaussian.eigen gaussian.dual gaussian.radial
+  rw [sum_below.zero.real, mul_zero.real, exp_zero, mul_zero.real, exp_zero, mul_one.real]
+
+-- A finite superposition may have arbitrary signed weights and widths.
+-> gaussian.mix (n k : ℕ) (width weight : ℕ → ℝ) (s : ℝ) (xi : ℕ → ℝ) : ℝ :=
+  ∑ i < k, weight i * gaussian.eigen n (width i) s xi
+-> gaussian.mix_box (n k : ℕ) (width weight : ℕ → ℝ) (s : ℝ) (xi : ℕ → ℝ) (M : ℕ) : ℝ :=
+  ∑ i < k, weight i * gaussian.eigen_box n (width i) s xi M
+
++ gaussian.mix_limit (n k : ℕ) (width weight : ℕ → ℝ) (s : ℝ) (xi : ℕ → ℝ)
+    (positive : ∀ i < k, 0 < width i) (hs : s*s = 1) :
+    tends_to (gaussian.mix_box n k width weight s xi) (s * gaussian.mix n k width weight s xi)
+  unfold gaussian.mix_box gaussian.mix
+  rw [← sum_const_mul.real]
+  apply tends_to.sum_below (fun i M => weight i * gaussian.eigen_box n (width i) s xi M)
+  intro i hi
+  rw [← mul_assoc.real, mul_comm.real s, mul_assoc.real]
+  exact tends_to.const_mul _ _ (weight i) (gaussian.eigen_limit n (width i) s xi (positive i hi) hs)

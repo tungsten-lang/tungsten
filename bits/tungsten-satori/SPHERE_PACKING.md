@@ -16,7 +16,7 @@ bin/tungsten bits/tungsten-satori/examples/sphere_packing.w
 bin/tungsten bits/tungsten-satori/examples/sphere_packing.w -- --emit > /tmp/packing.sat
 bin/tungsten -o /tmp/satori --release --no-lto bits/tungsten-satori/bin/satori.w
 /tmp/satori --audit --no-cache /tmp/packing.sat
-printf 'import packing_series\nimport packing_fourier\n' > /tmp/packing-analysis.sat
+printf 'import packing_eisenstein\nimport packing_theta\nimport gaussian_eigen\n' > /tmp/packing-analysis.sat
 SATORI_GC=1 /tmp/satori --audit --no-cache /tmp/packing-analysis.sat
 ```
 
@@ -71,12 +71,37 @@ coefficient arbitrary. In q = r², the first nonzero terms of
 The latter computation checks cancellation of the constant, linear and
 quadratic terms in the dimension-24 numerator.
 
+[Analytic realization](prelude/series_realization.sat) proves absolute
+convergence at q = exp(−u), u > 0, from a polynomial coefficient bound.
+For nonnegative series the partial product through n diagonals lies
+between the products of partial sums at m and n whenever 2m ≤ n. The
+proof removes the sign restriction one factor at a time by writing a
+sequence as (|a| + a) − |a|. The resulting `fps.represents` rules propagate
+absolute convergence and the evaluated value through addition, subtraction,
+scaling and Cauchy products.
+
+[The Eisenstein coefficients](prelude/packing_eisenstein.sat) are defined
+by divisor sums for every index. The bound on the sum of kth powers of
+divisors supplies the growth condition at weights 2, 4 and 6. The same
+definitions discharge the initial-coefficient hypotheses above.
+[These two problems](benchmarks/discovery/eisenstein.sat) give Satori
+just u > 0 and the formal numerators. Running `satori prove` finds their
+evaluated expressions and prints the proofs. This uses q as the series
+variable. The integer generator below stores them in even powers of r.
+
 [The modular polynomials](prelude/packing_modular.sat) use two independent
 variables a and b. With c replaced by a+b they satisfy the discriminant
 identity, the T substitution (a+b,−b) and the scaled interchange (ub,ua).
-These are algebraic identities. Identifying the polynomials with
-Eisenstein series, proving the Jacobi quartic identity and proving
-translation of the complex theta series are separate obligations.
+Identifying the polynomials with Eisenstein series and proving the
+Jacobi quartic identity remain separate obligations.
+
+[Complex theta constants](prelude/packing_theta.sat) use r = exp(πiz).
+Their series converge for Im z > 0 by comparison with a geometric
+series. Translation T exchanges θ₀₀ and θ₀₁. It multiplies θ₁₀ by
+exp(πi/4), so its fourth power changes sign. On the imaginary axis
+`theta.t00_imag` identifies the complex sum term by term with the
+Poisson normalization, giving the fourth-power S law there. General
+complex S inversion remains open.
 
 [The Fourier proofs](prelude/packing_fourier.sat) specialize
 [shifted Poisson summation](prelude/analysis/poisson_jacobi_theta.sat)
@@ -93,6 +118,15 @@ t^(−d/2) exp(−π‖ξ‖²/t), with factors 1/t⁴ and 1/t¹² for d = 8 and
 The proof uses [finite products of limits](prelude/limit_product.sat).
 A multivariate integral formulation would also require justifying the
 separation into one-dimensional integrals.
+
+[Fourier eigenfunctions](prelude/gaussian_eigen.sat) use a reciprocal
+pair in dimension 2n. Write Gₜ(ξ) = exp(−πt‖ξ‖²) for t > 0. The cutoff
+transform sends Gₜ to t⁻ⁿ G₁/ₜ in the limit and sends the latter back
+to Gₜ. Thus Gₜ + s t⁻ⁿ G₁/ₜ has eigenvalue s when s² = 1. The same proof
+covers finite sums with independent positive widths and arbitrary real
+weights. Each transform is the corresponding linear combination of
+separable cosine integrals. These examples establish neither the required
+packing zeros nor the signs of the contour-integral functions in the papers.
 
 ## Exact sign checks
 
@@ -144,14 +178,14 @@ of u or u². See `packing.far` for the two exponential estimates.
 Satori verifies the generated polynomial statements. The construction of
 their complete coefficient lists, application of the bounds to every
 generator operation and assembly of the interval cover are still Tungsten
-computations. The
-analytic conclusions do not import those computations as trusted facts.
+computations. The analytic conclusions do not import those computations as
+trusted facts.
 Completing the proofs requires the following links.
 
-1. Derive the coefficient formulas from convergent series, connect the
-   full lists to the sign certificates, and prove the remaining complex
-   modular identities, including nonvanishing of Δ and the E₂ correction.
-2. Construct the Schwartz eigenfunctions, prove the contour deformations,
+1. Connect the full coefficient lists and tail bounds to the sign
+   certificates, and prove the remaining complex modular identities,
+   including nonvanishing of Δ and the E₂ correction.
+2. Construct the papers’ Schwartz eigenfunctions, prove the contour deformations,
    continuation, special values and Fourier identities.
 3. Establish Euclidean Poisson summation, periodic approximation and the
    lattice geometry giving the matching lower bounds.

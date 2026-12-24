@@ -1,0 +1,72 @@
+-- The normalized q-expansions (q = exp(-u), u > 0). The exponent k
+-- in the divisor sum is one less than the weight.
+import packing_series
+import series_realization
+
+-> packing.sigma (k n : ℕ) : ℝ :=
+  ∑ i < n, if n % (i+1) = 0 then ((i : ℝ)+1)^k else 0
+
++ packing.sigma_bound (k n : ℕ) : |packing.sigma k n| ≤ ((n : ℝ)+1)^(k+1)
+  unfold packing.sigma
+  have h : (∑ i < n, |if n % (i+1) = 0 then ((i : ℝ)+1)^k else 0|) ≤ (n : ℝ) * ((n : ℝ)+1)^k
+    apply sum_below.le_const.real
+    intro i hi
+    by_cases div : n % (i+1) = 0
+    · rw [if_pos div, abs_of_nonneg.real _ (pow_nonneg.real ((i : ℝ)+1) k (by linarith [cast_nonneg.real i]))]
+      exact pow_le_pow_left.real ((i : ℝ)+1) ((n : ℝ)+1) k (by linarith [cast_nonneg.real i]) (by linarith [(cast_le.real i n).mpr (by omega)])
+    · rw [if_neg div, abs_zero.real]
+      exact pow_nonneg.real ((n : ℝ)+1) k (by linarith [cast_nonneg.real n])
+  rw [pow_succ.real]
+  linarith [abs_sum_le.real (fun i => if n % (i+1) = 0 then ((i : ℝ)+1)^k else 0) n,
+    pow_nonneg.real ((n : ℝ)+1) k (by linarith [cast_nonneg.real n])]
+
+-> packing.coeff (k : ℕ) (c : ℝ) (n : ℕ) : ℝ :=
+  if n = 0 then 1 else c * packing.sigma k n
+-> packing.E2 : ℕ → ℝ := packing.coeff 1 (-24)
+-> packing.E4 : ℕ → ℝ := packing.coeff 3 240
+-> packing.E6 : ℕ → ℝ := packing.coeff 5 (-504)
+
++ packing.coeff_bound (k n : ℕ) (c : ℝ) (hc : 1 ≤ |c|) :
+    |packing.coeff k c n| ≤ |c|*((n : ℝ)+1)^(k+1)
+  unfold packing.coeff
+  by_cases h : n = 0
+  · rw [if_pos h, h]
+    have unit : ∀ j : ℕ, (1 : ℝ)^j = 1
+      intro j
+      induction j with i ih
+      · rw [pow_zero.real]
+      · rw [succ_eq_add_one.nat, pow_succ.real, ih, mul_one.real]
+    simpa [unit] using hc
+  · rw [if_neg h, abs_mul.real]
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (packing.sigma_bound k n) (abs_nonneg.real c)
+
++ packing.converges (k : ℕ) (c u : ℝ) (hc : 1 ≤ |c|) (hu : 0 < u) :
+    fps.absolute (packing.coeff k c) (exp (-u))
+  exact fps.absolute_exp _ (|c|) u (k+1) (abs_nonneg.real c) hu (by intro n; exact packing.coeff_bound k n c hc)
+
++ packing.E2_sum (u : ℝ) (hu : 0 < u) :
+    fps.represents packing.E2 (exp (-u)) (fps.value packing.E2 (exp (-u)))
+  exact fps.represents_value _ _ (packing.converges 1 (-24) u (by decide) hu)
+
++ packing.E4_sum (u : ℝ) (hu : 0 < u) :
+    fps.represents packing.E4 (exp (-u)) (fps.value packing.E4 (exp (-u)))
+  exact fps.represents_value _ _ (packing.converges 3 240 u (by decide) hu)
+
++ packing.E6_sum (u : ℝ) (hu : 0 < u) :
+    fps.represents packing.E6 (exp (-u)) (fps.value packing.E6 (exp (-u)))
+  exact fps.represents_value _ _ (packing.converges 5 (-504) u (by decide) hu)
+
+-- Discharge the initial-coefficient assumptions in packing_series from
+-- the very same infinite sequences used for analytic evaluation.
++ packing.eight_start :
+    packing.phi8_num packing.E2 packing.E4 packing.E6 0 = 0 ∧
+    packing.phi8_num packing.E2 packing.E4 packing.E6 1 = 0 ∧
+    packing.phi8_num packing.E2 packing.E4 packing.E6 2 = 518400
+  apply packing.phi8_initial packing.E2 packing.E4 packing.E6 <;> decide
+
++ packing.leech_start :
+    packing.phi24_num packing.E2 packing.E4 packing.E6 0 = 0 ∧
+    packing.phi24_num packing.E2 packing.E4 packing.E6 1 = 0 ∧
+    packing.phi24_num packing.E2 packing.E4 packing.E6 2 = 0 ∧
+    packing.phi24_num packing.E2 packing.E4 packing.E6 3 = -3657830400
+  apply packing.phi24_initial packing.E2 packing.E4 packing.E6 <;> decide

@@ -1,0 +1,7 @@
+import packing_eisenstein
+
++ problem.eisenstein8 (u : ℝ) (hu : 0 < u) :
+    ∃ Y : ℝ, fps.represents (packing.phi8_num packing.E2 packing.E4 packing.E6) (exp (-u)) Y
+
++ problem.eisenstein24 (u : ℝ) (hu : 0 < u) :
+    ∃ Y : ℝ, fps.represents (packing.phi24_num packing.E2 packing.E4 packing.E6) (exp (-u)) Y

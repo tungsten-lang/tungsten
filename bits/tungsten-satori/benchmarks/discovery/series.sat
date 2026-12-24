@@ -1,0 +1,14 @@
+import series_realization
+import packing_series
+
++ problem.signed (a b : ℕ → ℝ) (x A B : ℝ)
+    (ha : fps.represents a x A) (hb : fps.represents b x B) :
+    fps.represents (fps.mul a (fun i => a i - b i)) x (A*(A-B))
+
++ problem.eight (e f g : ℕ → ℝ) (x E F G : ℝ)
+    (he : fps.represents e x E) (hf : fps.represents f x F) (hg : fps.represents g x G) :
+    ∃ Y : ℝ, fps.represents (packing.phi8_num e f g) x Y
+
++ problem.leech (e f g : ℕ → ℝ) (x E F G : ℝ)
+    (he : fps.represents e x E) (hf : fps.represents f x F) (hg : fps.represents g x G) :
+    ∃ Y : ℝ, fps.represents (packing.phi24_num e f g) x Y

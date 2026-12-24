@@ -1,0 +1,19 @@
+import packing_eisenstein
+import packing_theta
+import gaussian_eigen
+
++ reject.product_sign (a b : ℕ → ℝ) (x A B : ℝ)
+    (ha : fps.represents a x A) (hb : fps.represents b x B) :
+    fps.represents (fps.mul a b) x (-(A*B))
+
++ reject.missing_decay (u : ℝ) :
+    fps.represents packing.E4 (exp (-u)) (fps.value packing.E4 (exp (-u)))
+
++ reject.phase (z : ℂ) :
+    cpow_nat (theta.t10 (theta.translate z)) 4 = cpow_nat (theta.t10 z) 4
+
++ reject.sign (t : ℝ) (xi : ℕ → ℝ) (ht : 0 < t) :
+    tends_to (gaussian.eigen_box 4 t (-1) xi) (1 * gaussian.eigen 4 t (-1) xi)
+
++ reject.width (t : ℝ) (xi : ℕ → ℝ) :
+    tends_to (gaussian.eigen_box 12 t 1 xi) (1 * gaussian.eigen 12 t 1 xi)

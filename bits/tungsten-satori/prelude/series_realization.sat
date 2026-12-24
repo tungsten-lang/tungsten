@@ -1,0 +1,307 @@
+-- Analytic realization of formal real series, including signed products.
+import choice
+import formal_series
+import limit_product
+import complex_analysis
+import geometric
+
+-> fps.terms (a : ℕ → ℝ) (x : ℝ) (i : ℕ) : ℝ := a i * x^i
+-> fps.has_sum (a : ℕ → ℝ) (x A : ℝ) : Prop :=
+  tends_to (partial_sum (fps.terms a x)) A
+-> fps.absolute (a : ℕ → ℝ) (x : ℝ) : Prop :=
+  summable (fun i => |fps.terms a x i|)
+
++ fps.geometric (r C : ℝ) (hr : 0 ≤ r) (small : r < 1) (pos : 0 ≤ C) :
+    summable (fun i => C * r^i)
+  apply summable.of_partial_sum_le _ (C / (1-r))
+  · intro i
+    exact mul_nonneg.real C _ pos (pow_nonneg.real r i hr)
+  · intro n
+    unfold partial_sum
+    apply (le_div_iff.real _ C (1-r) (by linarith)).mpr
+    have h := sum_below.geometric_step.real r C n
+    rw [sum_const_mul.real] at h
+    rw [sum_const_mul.real]
+    linarith [mul_nonneg.real C (r^n) pos (pow_nonneg.real r n hr)]
+
+-- Absorb the polynomial in exp(c*n), retaining one exponential factor
+-- for the convergent geometric majorant.
++ fps.poly_exp (u c : ℝ) (k n : ℕ) (hc : 0 < c) (split : ((k : ℝ)+1)*c = u) :
+    ((n : ℝ)+1)^k * exp (-u)^n ≤ (1 + 1/c)^k * exp (-c)^n
+  have pos := exp_pos ((n : ℝ)*c)
+  have inv := mul_inv_cancel.real c (by linarith)
+  have sub : (n : ℝ)+1 ≤ (1 + 1/c)*exp ((n : ℝ)*c)
+    have est := exp_ge_one_add ((n : ℝ)*c)
+    have nn := mul_nonneg.real (n : ℝ) c (cast_nonneg.real n) (by linarith)
+    have le := mul_le_mul_of_nonneg_left.real _ _ (1/c) est (div_nonneg.real 1 c (by decide) (by linarith))
+    have eq : 1/c * ((n : ℝ)*c) = (n : ℝ) := by
+      calc 1/c * ((n : ℝ)*c)
+        = (n : ℝ)*(c*(1/c)) := by ring
+        _ = (n : ℝ) := by rw [inv, mul_one.real]
+    linarith [div_nonneg.real 1 c (by decide) (by linarith)]
+  have p := pow_le_pow_left.real ((n : ℝ)+1) ((1+1/c)*exp ((n : ℝ)*c)) k (by linarith [cast_nonneg.real n]) sub
+  have h := mul_le_mul_of_nonneg_right.real _ _ (exp (-u)^n) p (by exact pow_nonneg.real (exp (-u)) n (by linarith [exp_pos (-u)]))
+  have e : (k : ℝ)*((n : ℝ)*c) + (n : ℝ)*(-u) = (n : ℝ)*(-c) := by rw [← split]; ring
+  rw [mul_pow.real, mul_assoc.real, ← exp_nat_mul, ← exp_nat_mul, ← exp_add, e, exp_nat_mul (-u) n, exp_nat_mul (-c) n] at h
+  exact h
+
++ fps.absolute_exp (a : ℕ → ℝ) (C u : ℝ) (k : ℕ) (hc : 0 ≤ C) (hu : 0 < u)
+    (growth : ∀ n : ℕ, |a n| ≤ C*((n : ℝ)+1)^k) :
+    fps.absolute a (exp (-u))
+  set c := u / ((k : ℝ)+1) with eq
+  have hk : 0 < (k : ℝ)+1 := by linarith [cast_nonneg.real k]
+  have pos : 0 < c := by rw [eq]; exact div_pos.real _ _ hu hk
+  have split : ((k : ℝ)+1)*c = u := by linarith [(div_eq_iff.real u c ((k : ℝ)+1) (by linarith)).mp eq.symm]
+  have small : exp (-c) < 1 := by
+    have e := (exp_lt_exp (-c) 0).mpr (by linarith)
+    rw [exp_zero] at e
+    exact e
+  unfold fps.absolute
+  apply summable.of_nonneg_le _ (fun n => C*(1+1/c)^k * exp (-c)^n)
+  · intro n
+    exact abs_nonneg.real _
+  · intro n
+    unfold fps.terms
+    rw [abs_mul.real, abs_pow.real, abs_of_nonneg.real (exp (-u)) (by linarith [exp_pos (-u)])]
+    have step := mul_le_mul_of_nonneg_right.real _ _ (exp (-u)^n) (growth n) (pow_nonneg.real (exp (-u)) n (by linarith [exp_pos (-u)]))
+    linarith [mul_le_mul_of_nonneg_left.real _ _ C (fps.poly_exp u c k n pos split) hc]
+  · apply fps.geometric
+    · linarith [exp_pos (-c)]
+    · exact small
+    · exact mul_nonneg.real C _ hc (pow_nonneg.real (1+1/c) k (by linarith [div_nonneg.real 1 c (by decide) (by linarith)]))
+
++ fps.realize (a : ℕ → ℝ) (x : ℝ) (abs : fps.absolute a x) : ∃ A, fps.has_sum a x A
+  exact summable.of_abs_summable (fps.terms a x) abs
+
+-- Rearrange the first n diagonals of the product into n finite rows.
++ fps.triangle (a b : ℕ → ℝ) (n : ℕ) :
+    partial_sum (fps.mul a b) n = ∑ i < n, a i * partial_sum b (n-i)
+  unfold partial_sum
+  induction n with m ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ m (fps.mul a b), ih]
+    unfold fps.mul
+    rw [sum_below_succ m (fun i => a i * b (m-i)), sum_below_succ m (fun i => a i * sum_below (m+1-i) b)]
+    have h : (∑ i < m, a i * sum_below (m+1-i) b) =
+        (∑ i < m, a i * sum_below (m-i) b) + (∑ i < m, a i * b (m-i))
+      apply sum_below.add.real
+      intro i hi
+      have e : m+1-i = m-i+1 := by omega
+      rw [e, sum_below_succ]
+      ring
+    have e : m+1-m = 1 := by omega
+    have z : m-m = 0 := by omega
+    have first : sum_below 1 b = b 0 := by simp [sum_below]
+    rw [h, e, z, first]
+    ring
+
++ fps.positive_limit (a b : ℕ → ℝ) (A B : ℝ)
+    (pa : ∀ i, 0 ≤ a i) (pb : ∀ i, 0 ≤ b i)
+    (ha : tends_to (partial_sum a) A) (hb : tends_to (partial_sum b) B) :
+    tends_to (partial_sum (fps.mul a b)) (A*B)
+  have square := tends_to.mul (partial_sum a) (partial_sum b) A B ha hb
+  unfold tends_to at square ⊢
+  intro eps pos
+  obtain ⟨m, close⟩ := square eps pos
+  use m+m
+  intro n hn
+  rw [fps.triangle]
+  have low : partial_sum a m * partial_sum b m ≤ ∑ i < n, a i * partial_sum b (n-i)
+    have front : (∑ i < m, a i * partial_sum b m) ≤ ∑ i < m, a i * partial_sum b (n-i)
+      apply sum_le.real
+      intro i hi
+      apply mul_le_mul_of_nonneg_left.real
+      · exact partial_sum.monotone b pb m (n-i) (by omega)
+      · exact pa i
+    rw [sum_mul_const.real] at front
+    have extend := sum_below.mono.real (fun i => a i * partial_sum b (n-i)) m n (by omega)
+      (by intro i h k; exact mul_nonneg.real _ _ (pa i) (sum_nonneg.real b (n-i) (by intro j hj; exact pb j)))
+    unfold partial_sum at *
+    linarith
+  have high : (∑ i < n, a i * partial_sum b (n-i)) ≤ partial_sum a n * partial_sum b n
+    unfold partial_sum
+    rw [← sum_mul_const.real]
+    apply sum_le.real
+    intro i hi
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (partial_sum.monotone b pb (n-i) n (by omega)) (pa i)
+  have lm := (abs_lt.real _ eps).mp (close m (by omega))
+  have ln := (abs_lt.real _ eps).mp (close n (by omega))
+  exact abs_lt_of.real _ _ (by linarith [lm.1]) (by linarith [ln.2])
+
+-- Remove a sign restriction one factor at a time by subtracting |a|
+-- from the nonnegative sequence |a| + a.
++ fps.remove_abs (a b : ℕ → ℝ) (A B P : ℝ)
+    (pos : tends_to (partial_sum (fps.mul (fun i => |a i| + a i) b)) ((P+A)*B))
+    (neg : tends_to (partial_sum (fps.mul (fun i => |a i|) b)) (P*B)) :
+    tends_to (partial_sum (fps.mul a b)) (A*B)
+  have h := tends_to.sub _ _ _ _ pos neg
+  have e : (P+A)*B - P*B = A*B := by ring
+  rw [e] at h
+  apply tends_to.congr _ _ _ h
+  intro n
+  unfold partial_sum
+  rw [← sum_sub.real]
+  apply sum_below.congr
+  intro i hi
+  rw [fps.add_left]
+  ring
+
++ fps.partial_add (a b : ℕ → ℝ) (A B : ℝ)
+    (ha : tends_to (partial_sum a) A) (hb : tends_to (partial_sum b) B) :
+    tends_to (partial_sum (fun i => a i + b i)) (A+B)
+  apply tends_to.congr _ _ _ (tends_to.add _ _ _ _ ha hb)
+  intro n
+  unfold partial_sum
+  rw [sum_add.real]
+
++ fps.left_limit (a b : ℕ → ℝ) (A B : ℝ)
+    (abs : summable (fun i => |a i|)) (pb : ∀ i, 0 ≤ b i)
+    (ha : tends_to (partial_sum a) A) (hb : tends_to (partial_sum b) B) :
+    tends_to (partial_sum (fps.mul a b)) (A*B)
+  unfold summable converges at abs
+  obtain ⟨P, hp⟩ := abs
+  have plus := fps.partial_add _ _ _ _ hp ha
+  apply fps.remove_abs a b A B P
+  · exact fps.positive_limit _ _ _ _ (by intro i; linarith [neg_le_abs.real (a i)]) pb plus hb
+  · exact fps.positive_limit _ _ _ _ (by intro i; exact abs_nonneg.real _) pb hp hb
+
++ fps.right_limit (a b : ℕ → ℝ) (A B : ℝ)
+    (pa : ∀ i, 0 ≤ a i) (abs : summable (fun i => |b i|))
+    (ha : tends_to (partial_sum a) A) (hb : tends_to (partial_sum b) B) :
+    tends_to (partial_sum (fps.mul a b)) (A*B)
+  have e : fps.mul a b = fps.mul b a := by funext n; exact fps.comm a b n
+  rw [e, mul_comm.real]
+  exact fps.left_limit b a B A abs pa hb ha
+
++ fps.product_limit (a b : ℕ → ℝ) (A B : ℝ)
+    (aa : summable (fun i => |a i|)) (ab : summable (fun i => |b i|))
+    (ha : tends_to (partial_sum a) A) (hb : tends_to (partial_sum b) B) :
+    tends_to (partial_sum (fps.mul a b)) (A*B)
+  unfold summable converges at aa
+  obtain ⟨P, hp⟩ := aa
+  have plus := fps.partial_add _ _ _ _ hp ha
+  apply fps.remove_abs a b A B P
+  · exact fps.right_limit _ _ _ _ (by intro i; linarith [neg_le_abs.real (a i)]) ab plus hb
+  · exact fps.right_limit _ _ _ _ (by intro i; exact abs_nonneg.real _) ab hp hb
+
++ fps.terms_mul (a b : ℕ → ℝ) (x : ℝ) :
+    fps.terms (fps.mul a b) x = fps.mul (fps.terms a x) (fps.terms b x)
+  funext n
+  unfold fps.terms fps.mul
+  rw [← sum_mul_const.real]
+  apply sum_below.congr
+  intro i hi
+  have e : x^i * x^(n-i) = x^n := by
+    rw [← pow_add.real]
+    have eq : i+(n-i) = n := by omega
+    rw [eq]
+  rw [← e]
+  ring
+
++ fps.has_sum_mul (a b : ℕ → ℝ) (x A B : ℝ)
+    (aa : fps.absolute a x) (ab : fps.absolute b x)
+    (ha : fps.has_sum a x A) (hb : fps.has_sum b x B) :
+    fps.has_sum (fps.mul a b) x (A*B)
+  unfold fps.has_sum
+  rw [fps.terms_mul]
+  exact fps.product_limit _ _ _ _ aa ab ha hb
+
++ fps.absolute_mul (a b : ℕ → ℝ) (x : ℝ) (aa : fps.absolute a x) (ab : fps.absolute b x) :
+    fps.absolute (fps.mul a b) x
+  unfold fps.absolute summable converges at aa ab
+  obtain ⟨P, hp⟩ := aa
+  obtain ⟨Q, hq⟩ := ab
+  unfold fps.absolute
+  rw [fps.terms_mul]
+  apply summable.of_nonneg_le _ (fps.mul (fun i => |fps.terms a x i|) (fun i => |fps.terms b x i|))
+  · intro n
+    exact abs_nonneg.real _
+  · intro n
+    unfold fps.mul
+    simpa only [abs_mul.real] using abs_sum_le.real (fun i => fps.terms a x i * fps.terms b x (n-i)) (n+1)
+  · unfold summable converges
+    use P*Q
+    exact fps.positive_limit _ _ _ _ (by intro i; exact abs_nonneg.real _) (by intro i; exact abs_nonneg.real _) hp hq
+
+-- A composable certificate contains both the value and the absolute
+-- convergence needed for further multiplications.
+-> fps.represents (a : ℕ → ℝ) (x A : ℝ) : Prop := fps.absolute a x ∧ fps.has_sum a x A
+
+-> fps.value (a : ℕ → ℝ) (x : ℝ) : ℝ := choice (fun A => fps.has_sum a x A)
+
++ fps.represents_value (a : ℕ → ℝ) (x : ℝ) (ha : fps.absolute a x) :
+    fps.represents a x (fps.value a x)
+  exact ⟨ha, choice.spec (fun A => fps.has_sum a x A) (fps.realize a x ha)⟩
+
++ fps.represents_mul (a b : ℕ → ℝ) (x A B : ℝ)
+    (ha : fps.represents a x A) (hb : fps.represents b x B) :
+    fps.represents (fps.mul a b) x (A*B)
+  exact ⟨fps.absolute_mul a b x ha.1 hb.1, fps.has_sum_mul a b x A B ha.1 hb.1 ha.2 hb.2⟩
+
++ fps.represents_sub (a b : ℕ → ℝ) (x A B : ℝ)
+    (ha : fps.represents a x A) (hb : fps.represents b x B) :
+    fps.represents (fun i => a i - b i) x (A-B)
+  have aa := ha.1
+  have bs := hb.1
+  unfold fps.absolute summable converges at aa bs
+  obtain ⟨P, hp⟩ := aa
+  obtain ⟨Q, hq⟩ := bs
+  unfold fps.represents
+  constructor
+  · unfold fps.absolute
+    apply summable.of_nonneg_le _ (fun i => |fps.terms a x i| + |fps.terms b x i|)
+    · intro i
+      exact abs_nonneg.real _
+    · intro i
+      unfold fps.terms
+      apply abs_le_of.real
+      · linarith [neg_le_abs.real (a i*x^i), le_abs_self.real (b i*x^i)]
+      · linarith [le_abs_self.real (a i*x^i), neg_le_abs.real (b i*x^i)]
+    · unfold summable converges
+      use P+Q
+      exact fps.partial_add _ _ _ _ hp hq
+  · unfold fps.has_sum
+    have va := ha.2
+    have vb := hb.2
+    unfold fps.has_sum at va vb
+    apply tends_to.congr _ _ _ (tends_to.sub _ _ _ _ va vb)
+    intro n
+    unfold partial_sum fps.terms
+    apply sum_below.sub.real
+    intro i hi
+    ring
+
++ fps.represents_scale (a : ℕ → ℝ) (c x A : ℝ) (ha : fps.represents a x A) :
+    fps.represents (fun i => c * a i) x (c*A)
+  have aa := ha.1
+  unfold fps.absolute summable converges at aa
+  obtain ⟨P, hp⟩ := aa
+  unfold fps.represents
+  constructor
+  · unfold fps.absolute summable converges
+    use |c|*P
+    apply tends_to.congr _ _ _ (tends_to.const_mul _ _ (|c|) hp)
+    intro n
+    unfold partial_sum fps.terms
+    rw [← sum_const_mul.real]
+    apply sum_below.congr
+    intro i hi
+    rw [mul_assoc.real, abs_mul.real]
+  · have va := ha.2
+    unfold fps.has_sum at va ⊢
+    apply tends_to.congr _ _ _ (tends_to.const_mul _ _ c va)
+    intro n
+    unfold partial_sum fps.terms
+    rw [← sum_const_mul.real]
+    apply sum_below.congr
+    intro i hi
+    ring
+
++ fps.represents_add (a b : ℕ → ℝ) (x A B : ℝ)
+    (ha : fps.represents a x A) (hb : fps.represents b x B) :
+    fps.represents (fun i => a i + b i) x (A+B)
+  have h := fps.represents_sub _ _ _ _ _ ha (fps.represents_scale b (-1) x B hb)
+  have eq : (fun i => a i - (-1)*b i) = (fun i => a i + b i) := by funext i; ring
+  have val : A-(-1)*B = A+B := by ring
+  rw [eq, val] at h
+  exact h

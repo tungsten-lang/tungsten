@@ -1,0 +1,12 @@
+import packing_theta
+
++ problem.period (z : ℂ) :
+    theta.t00 (theta.translate (theta.translate z)) = theta.t00 z ∧
+    theta.t01 (theta.translate (theta.translate z)) = theta.t01 z
+
++ problem.phase (z : ℂ) :
+    cpow_nat (theta.t10 (theta.translate (theta.translate z))) 4 = cpow_nat (theta.t10 z) 4
+
++ problem.mixed (t : ℝ) (ht : 0 < t) :
+    cpow_nat (theta.t01 (theta.translate (complex.mk 0 (1/t)))) 4 =
+    complex.smul (t^2) (cpow_nat (theta.t00 (complex.mk 0 t)) 4)

@@ -2087,6 +2087,15 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     begin
       # Infer arguments before a reflexive equality or other outer proposition
       # simplifies to True and loses the structure needed by the theorem.
+      # First try the outer alias alone. Recursively expanding its body
+      # can turn a composable function argument (e.g. a Cauchy product)
+      # into a recursor before higher-order matching extracts the factors.
+      if rules.size > 1 && rules[0].rhs.tag == :lam
+        shallow = application_alias_forms(target, [rules[0]])[2]
+        if shallow != nil
+          matched = mt.match_instantiated(@d, pattern, dest_binop(shallow.concl, "=")[1])
+          if matched != nil
+            return matched
       forms = application_alias_forms(target, rules)
       inner = forms[2]
       if inner != nil

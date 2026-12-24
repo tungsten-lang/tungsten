@@ -198,6 +198,56 @@ bypassing the module cache. For example, a proof using `exp_add` reports
 distributivity laws now use `oracle:ring`. The ordinary trust tags used for
 automation stay the same in audit mode.
 
+### Finding a proof from a statement
+
+`satori prove` accepts a file of imports, definitions, opaque declarations
+and fresh named theorem statements. Leave off the proof and any tactic
+hints. For example, the following problem asks for an unknown value.
+
+```text
+import packing_eisenstein
+
++ numerator (u : ℝ) (hu : 0 < u) :
+    ∃ Y : ℝ, fps.represents (packing.phi8_num packing.E2 packing.E4 packing.E6) (exp (-u)) Y
+```
+
+The search constructs the value (E₂E₄ − E₆)² at q = exp(−u). It prints the
+witness as a `use` step, then applies the product, difference and individual
+convergence theorems. To run both dimensions from the checkout root, use
+
+```sh
+bin/tungsten -o /tmp/satori --release --no-lto bits/tungsten-satori/bin/satori.w
+/tmp/satori prove bits/tungsten-satori/benchmarks/discovery/eisenstein.sat > /tmp/found.sat &&
+  /tmp/satori check --audit --no-cache /tmp/found.sat
+```
+
+[ProofDiscovery](lib/discovery.w) ranks previously checked lemmas by the
+symbols in the goal and its hypotheses. For an existential of the form
+`∃ y, R inputs y` it can work backwards through rules for R, recursively
+finding values for their inputs. Each proposed witness goes through the
+ordinary tactic elaborator. Search tries applications, rewrites, logical
+steps and arithmetic on isolated goals. It reuses a successful subproof
+only with the same local variables and hypotheses. The complete script
+must replay as a closed proof of the original statement with dependencies
+eligible for automatic search.
+
+The limit per statement is 256 tactic probes, 12 levels of goals and 64
+recursive witness queries, with one fallback to `auto`. These are search
+limits, so an open goal says nothing about the truth of the claim.
+Problems in a file share imports and definitions. Earlier solutions stay
+out of the search context. Success writes a checkable source file to
+stdout. On open goals the command prints their names and exits nonzero
+without emitting a partial proof file.
+
+The [discovery benchmark](benchmarks/discovery) compares bare `auto` and
+`prove` on 13 statement-only problems. It requires six explicit witnesses,
+checks that five controls stay open and replays the generated proofs in
+a separate uncached audit. Run it with the release binary above.
+
+```sh
+ruby bits/tungsten-satori/benchmarks/discovery/run.rb /tmp/satori
+```
+
 ### Measuring proof reconstruction
 
 Run the [reconstruction benchmark](benchmarks/reconstruct.w) from the checkout

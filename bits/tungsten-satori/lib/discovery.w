@@ -1,0 +1,319 @@
+# Bounded, statement-only search. Probe a tactic on a detached goal so a
+# failed alternative can't fill a sibling's proof hole. Only scripts survive
+# the search, and the ordinary prover reconstructs the complete theorem.
++ ProofDiscovery
+  -> new(@session)
+    @nodes = {}
+
+  -> tactic(step)
+    if @nodes[step] == nil
+      @nodes[step] = TacNode.new(lex_source(step)[0].toks, [], 1)
+    @nodes[step]
+
+  -> refine_goal(goal, step)
+    p = Prover.new(@session)
+    root = GoalRef.new(goal, nil, 0)
+    p.goals = [root]
+    begin
+      p.run_node(tactic(step))
+    rescue _e
+      return nil
+    if p.goals.empty?() && (root.thm == nil || auto_registration_error(root.thm.tags) != nil)
+      return nil
+    p.goals.map -> (g) g.goal
+
+  -> same_goal?(a, b)
+    if a.hyps.size != b.hyps.size || a.fixes.size != b.fixes.size || !tm_eq(a.concl, b.concl)
+      return false
+    i = 0
+    while i < a.hyps.size
+      if a.hyps[i][0] != b.hyps[i][0] || !tm_eq(a.hyps[i][1], b.hyps[i][1])
+        return false
+      i += 1
+    i = 0
+    while i < a.fixes.size
+      if a.fixes[i][0] != b.fixes[i][0] || !tm_eq(a.fixes[i][1], b.fixes[i][1])
+        return false
+      i += 1
+    true
+
+  # For ∃ y, R inputs y, infer an expression for y from checked rules
+  # R a A → R b B → R (op a b) (combine A B). Recurse only on inputs
+  # fixed by matching. Nothing inferred here is accepted as a proof.
+  -> relation_value(goal, prefix, path)
+    if @values <= 0 || path.size >= 10 || path.any?(-> (p) tm_eq(p, prefix))
+      return nil
+    @values -= 1
+    goal.hyps.each -> (hyp)
+      if hyp[1].tag == :app && tm_eq(hyp[1].a, prefix)
+        return hyp[1].b
+    head = spine_head(prefix)
+    if head.tag != :const || head.op != OP_NONE
+      return nil
+    query = goal.with_concl(mk_app(prefix, mk_var("§out", type_of(prefix).dom)))
+    names = @session.selected_premises(query, false, 16, true)
+    names.each -> (name)
+      th = @session.theorems[name]
+      if !tm_eq(spine_head(premise_conclusion(th.concl)), head)
+        next
+      rule = make_rule(@probe.d, th, name)
+      if rule.lhs.tag != :app || !rule.tvs.empty?()
+        next
+      mt = Matcher.new(rule.pvars, rule.tvs)
+      if !mt.m(rule.lhs.a, prefix, 0, true)
+        next
+      complete = true
+      rule.conds.each -> (premise)
+        if !complete
+          next
+        if premise.tag != :app || premise.b.tag != :var || mt.tm.has_key?(premise.b.vkey)
+          # A side condition must already follow from this context. Don't
+          # generate a vacuous choice term with an unproved existence guard.
+          guard = tm_subst(premise, mt.tm)
+          complete = goal.hyps.any?(-> (h) tm_eq(h[1], guard))
+          if !complete && arithmetic_guard?(guard)
+            result = refine_goal(goal.with_concl(guard), "decide")
+            complete = result != nil && result.empty?()
+          next
+        if tm_frees(premise.a).any?(-> (v) !mt.tm.has_key?(v.vkey))
+          complete = false
+          next
+        inputs = @probe.d.beta_eta_term(tm_subst(premise.a, mt.tm))
+        val = relation_value(goal, inputs, path + [prefix])
+        complete = val != nil && mt.bind(premise.b, val)
+      if complete && tm_frees(rule.lhs.b).all?(-> (v) mt.tm.has_key?(v.vkey))
+        return @probe.d.beta_eta_term(tm_subst(rule.lhs.b, mt.tm))
+    # Expand one defined input at a time, keeping its operands visible
+    # for the next rule. In particular, don't normalize finite sums here.
+    parts = strip_app(prefix)
+    i = 0
+    while i < parts[1].size
+      arg = parts[1][i]
+      app = strip_app(arg)
+      if app[0].tag == :const && @session.k.defs.has_key?(app[0].name)
+        rhs = @session.k.defs[app[0].name].concl.b
+        if !rhs.tv && ty_eq(type_of(rhs), type_of(app[0]))
+          parts[1][i] = @probe.d.beta_eta_term(mk_apps(rhs, app[1]))
+          expanded = mk_apps(head, parts[1])
+          parts[1][i] = arg
+          if @probe.auto_small_term?(expanded, [512])
+            val = relation_value(goal, expanded, path + [prefix])
+            if val != nil
+              return val
+      i += 1
+    nil
+
+  -> arithmetic_guard?(term)
+    if !term.cl || !@probe.auto_small_term?(term, [64])
+      return false
+    symbols = []
+    premise_symbols(term, symbols, [64])
+    symbols.empty?()
+
+  -> matches_equation?(name, c)
+    rule = make_rule(@probe.d, @session.theorems[name], name)
+    mt = Matcher.new(rule.pvars, rule.tvs, true)
+    mt.m(rule.lhs, c.a.b, 0, true) && mt.m(rule.rhs, c.b, 0, true)
+
+  # Skip unrelated rigid inputs before apply expands both definitions.
+  # A wrapper may directly name the operation required by the rule.
+  -> compatible_input?(result, c)
+    actual = strip_app(c)[1]
+    pattern = strip_app(result)[1]
+    if actual.empty?() || pattern.empty?()
+      return true
+    a = spine_head(actual[0])
+    p = spine_head(pattern[0])
+    if a.tag != :const || p.tag != :const || a.name == p.name
+      return true
+    defn = @session.k.defs[a.name]
+    defn != nil && tm_contains?(defn.concl.b, p)
+
+  -> candidates(goal)
+    c = goal.concl
+    head = spine_head(c)
+    op = head.tag == :const ? head.op : OP_NONE
+    if op == OP_EX && c.b.tag == :lam
+      body = c.b.b
+      if body.tag == :app && body.b.tag == :bnd && body.b.idx == 0 && body.a.mx == 0
+        val = relation_value(goal, body.a, [])
+        if val != nil
+          return ["use " + tm_show(val)]
+    if op == OP_ALL || op == OP_IMP
+      return ["intro _"]
+    if op == OP_AND
+      return ["constructor"]
+    steps = []
+    if op == OP_EQ
+      if tm_eq(c.a.b, c.b)
+        return ["rfl"]
+      steps.push("ring")
+    if arithmetic_guard?(c)
+      steps.push("decide")
+    if op == OP_LT || op == OP_LE
+      steps.push("linarith")
+    rewrites = []
+    @session.selected_premises(goal, false, 16, true).each -> (name)
+      result = premise_conclusion(@session.theorems[name].concl)
+      if tm_eq(spine_head(result), head)
+        # Don't ask apply to unfold both sides of an unrelated equation
+        # (which can include limits or integrals) to test a speculative fit.
+        if op == OP_EQ
+          if matches_equation?(name, c)
+            steps.push("apply " + name)
+        elsif compatible_input?(result, c)
+          steps.push("apply " + name)
+      if binop_opcode(result) == OP_EQ && rewrites.size < 4
+        lhs = spine_head(result.a.b)
+        if lhs.tag == :const && lhs.op == OP_NONE && tm_contains?(c, lhs)
+          rewrites.push("rw \[" + name + "]")
+    steps = steps + rewrites
+    # Expose an abbreviation in a predicate's argument before expanding
+    # the predicate itself. Limit unfolding along any one path.
+    args = []
+    while c.tag == :app
+      key = rule_head_const_name(c.b)
+      if key != nil && @session.k.defs.has_key?(key) && !args.include?(key)
+        args.push(key)
+      c = c.a
+    args.reverse.each -> (name)
+      if @session.eqns_of(name).size <= 1
+        steps.push("unfold " + name)
+    if head.tag == :const && @session.k.defs.has_key?(head.name)
+      steps.push("unfold " + head.name)
+    steps
+
+  -> solve(goal, path, unfolds)
+    if @fuel <= 0 || path.size >= 12 || !@probe.auto_small_term?(goal.concl, [768])
+      return nil
+    if @probe.find_assumption(goal) != nil
+      return ["assumption"]
+    if path.any?(-> (ancestor) same_goal?(ancestor, goal))
+      return nil
+    # Prefer a closing move over a new branch. Reuse successful subtrees
+    # (e.g. the two equal factors of a square) only in the same context.
+    bucket = @solved[goal.concl.h]
+    if bucket != nil
+      bucket.each -> (entry)
+        if same_goal?(entry[0], goal)
+          return entry[1]
+    branches = []
+    candidates(goal).each -> (step)
+      expanding = step.starts_with?("unfold ")
+      if expanding && (unfolds >= 1 || !branches.empty?())
+        next
+      if @fuel <= 0
+        return nil
+      @fuel -= 1
+      children = refine_goal(goal, step)
+      if children == nil || children.size > 8
+        next
+      if children.empty?()
+        return [step]
+      if !children.any?(-> (g) same_goal?(g, goal))
+        branches.push([step, children, expanding])
+    branches.each -> (branch)
+      steps = [branch[0]]
+      i = 0
+      while i < branch[1].size
+        sub = solve(branch[1][i], path + [goal], unfolds + (branch[2] ? 1 : 0))
+        if sub == nil || steps.size + sub.size > 512
+          break
+        steps = steps + sub
+        i += 1
+      if i == branch[1].size
+        if bucket == nil
+          bucket = []
+          @solved[goal.concl.h] = bucket
+        bucket.push([goal, steps])
+        return steps
+    nil
+
+  -> discover(c)
+    if c.kind != :theorem || c.body != nil || !c.tactics.empty?() || @session.theorems[c.name] != nil
+      raise "expected a fresh theorem statement without a proof"
+    @session.elab.reset_counter
+    @session.elab.begin_decl_shapes
+    r = @session.elab.elab_prop(c.ty, c.binders, true)
+    @probe = Prover.new(@session)
+    cur = GoalRef.new(Goal.new([], [], r[0]), nil, 0)
+    @probe.goals = [cur]
+    r[1].each -> (nm) cur = @probe.intro1(cur, nm)
+    @values = 64
+    @fuel = 256
+    @solved = {}
+    steps = solve(cur.goal, [], 0)
+    if steps == nil
+      # Run the full portfolio only once. Calling auto at each failed
+      # rewrite duplicates its own unfolding and counterexample search.
+      result = refine_goal(cur.goal, "auto")
+      if result == nil || !result.empty?()
+        return nil
+      steps = ["auto"]
+    script = steps.map -> (step) tactic(step)
+    proof = @session.prove_with_tactics(r[0], r[1], script)
+    if !proof.hyps.empty?() || !proof.concl.cl || !tm_eq(proof.concl, r[0]) || auto_registration_error(proof.tags) != nil
+      raise "invalid reconstructed proof for " + c.name
+    steps
+
+  # No earlier solution is added to the search context. Keep the original
+  # multiline headers, definitions and imports in the emitted proof file.
+  -> complete(src)
+    lines = src.split("\n")
+    cmds = parse_program(src)
+    output = []
+    missing = []
+    seen = {}
+    at = 0
+    i = 0
+    while i < cmds.size
+      c = cmds[i]
+      i += 1
+      if [:import, :opaque, :def].include?(c.kind)
+        @session.elab.reset_counter
+        @session.exec(c)
+        if @session.failures != 0
+          raise "failed to load " + c.name
+        next
+      if c.kind != :theorem || seen.has_key?(c.name)
+        raise "expected a distinct problem at line " + c.line.to_s
+      seen[c.name] = true
+      steps = discover(c)
+      if steps == nil
+        missing.push(c.name)
+        next
+      stop = i < cmds.size ? cmds[i].line - 1 : lines.size
+      # Leave any introductory comments with the next declaration.
+      while stop > at
+        line = lines[stop - 1].strip
+        if line != "" && !line.starts_with?("--")
+          break
+        stop -= 1
+      while at < stop
+        output.push(lines[at])
+        at += 1
+      steps.each -> (step) output.push("  " + step)
+    if seen.empty?()
+      raise "no problems supplied"
+    if !missing.empty?()
+      raise "open goals: " + missing.join(", ")
+    while at < lines.size
+      output.push(lines[at])
+      at += 1
+    output.join("\n")
+
+-> satori_prove(root, args)
+  if args.size != 2
+    << "usage: satori prove FILE.sat"
+    return 1
+  begin
+    s = Session.new(root)
+    s.quiet = true
+    s.suppress_stdout = true
+    s.load_prelude
+    s.current_dir = path_dirname(args[1])
+    << ProofDiscovery.new(s).complete(File.read(args[1]))
+    0
+  rescue err
+    << "-- prove: " + err.to_s
+    1

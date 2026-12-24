@@ -1,0 +1,18 @@
+import gaussian_eigen
+
++ problem.eigen8 (t : ℝ) (xi : ℕ → ℝ) (ht : 0 < t) :
+    tends_to (gaussian.eigen_box 4 t 1 xi) (1 * gaussian.eigen 4 t 1 xi) ∧
+    tends_to (gaussian.eigen_box 4 t (-1) xi) ((-1) * gaussian.eigen 4 t (-1) xi)
+
++ problem.eigen24 (k : ℕ) (w a : ℕ → ℝ) (xi : ℕ → ℝ) (hw : ∀ i < k, 0 < w i) :
+    tends_to (gaussian.mix_box 12 k w a 1 xi) (1 * gaussian.mix 12 k w a 1 xi) ∧
+    tends_to (gaussian.mix_box 12 k w a (-1) xi) ((-1) * gaussian.mix 12 k w a (-1) xi)
+
++ problem.nonzero :
+    gaussian.eigen 4 2 (-1) (fun i => 0) ≠ 0 ∧ gaussian.eigen 12 2 (-1) (fun i => 0) ≠ 0
+
++ problem.find_negative (t : ℝ) (xi : ℕ → ℝ) (ht : 0 < t) :
+    ∃ L : ℝ, tends_to (gaussian.eigen_box 4 t (-1) xi) L
+
++ problem.find_positive (k : ℕ) (w a : ℕ → ℝ) (xi : ℕ → ℝ) (hw : ∀ i < k, 0 < w i) :
+    ∃ L : ℝ, tends_to (gaussian.mix_box 12 k w a 1 xi) L

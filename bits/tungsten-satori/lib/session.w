@@ -11,7 +11,7 @@ SATC_LIB_FILES = [
   "proposition_table.w", "proposition_parity.w", "proposition_clauses.w", "proposition_implications.w",
   "predicate_logic.w", "relation_paths.w", "counted_paths.w", "ranking_run.w",
   "normalization_search.w", "descent_search.w", "ranking_search.w", "satbridge.w",
-  "transfer.w", "polynomial.w", "polynomial_sign.w", "semidefinite.w", "square_certificate.w", "residue_search.w", "auto_composition.w", "tactics.w", "pattern.w",
+  "transfer.w", "polynomial.w", "polynomial_ideal.w", "polynomial_sign.w", "semidefinite.w", "square_certificate.w", "residue_search.w", "auto_composition.w", "tactics.w", "pattern.w",
   "sequence_models.w", "algebra_laws.w", "structural_induction.w", "finite_reindex.w", "list_predicates.w", "tail_search.w", "analytic_search.w", "incremental.w", "session.w", "satori.w", "find.w", "invention.w", "coordinates.w", "extension_witness.w", "norm_witness.w", "discovery_frontier.w", "discovery.w"
 ]
 

@@ -20,3 +20,5 @@ axiom second_moment (a b c d : ℝ) : a*a+b*b=c*c+d*d
 + marked_moments (a b c d z : ℝ) (sum : a+b=c+d) : a*b=c*d := by auto [other_square z, second_moment a b c d]
 + reciprocal_pair (m y b : ℝ) (unit : m*y=1) (balance : b*(m+1)=m) :
     b*(1+y)=1 ∧ (m-1)*y=(1-y^2)*b := by auto
++ higher_multiplier (x y : ℚ) (hx : x^3=y) (hy : x*y=1) : x+y^7=2*y^3 := by auto
++ coupled_power (x y : ℝ) (hx : x^2=y) (hy : x*y=1) : (x+y)^5=11*(x+y)+10 := by auto

@@ -95,3 +95,25 @@ import packing_orders
 + reject.bad_separator :
     ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,
       (∀ x y : ℚ, p (x+k*y) - x = u x y * (x^2-2) + v x y * (y^2-2)) ∧ k = 1
+
++ reject.contradictory_origin :
+    ∃ f g : ℚ → ℚ, (∀ x : ℚ, f (g x) = x^4 + 6*x^2 + 9) ∧ g 0 = 3 ∧ f 3 = 0
+
++ reject.elimination_sign :
+    ∃ u v : ℚ → ℚ → ℚ, ∀ x y : ℚ,
+      y^3 + 1 = u x y * (x^2-y) + v x y * (x*y-1)
+
++ reject.coupled_origin :
+    ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p y = u x y * (x+y-3) + v x y * (x*y)) ∧ p 0 ≠ 0
+
++ reject.wrong_multiple (x y : ℝ) (hx : x^4 = y) (hy : x*y = 2) : 8*x + y^6 = y^4 + 15*y
+
++ reject.no_power_basis :
+    ∃ h : ℚ → ℚ → ℚ, ∃ p q : ℚ → ℚ, ∃ a b c d : ℚ → ℚ → ℚ, ∀ x y : ℚ,
+      (p (h x y) - x = a x y * x^2 + b x y * y^2) ∧
+      (q (h x y) - y = c x y * x^2 + d x y * y^2)
+
++ reject.colliding_grid :
+    ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p (x+k*y) - x = u x y * (x*(x-1)*(x-4)*(x-6)) + v x y * (y*(y-1))) ∧ k = 6

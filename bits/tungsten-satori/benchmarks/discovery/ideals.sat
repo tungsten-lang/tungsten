@@ -1,0 +1,28 @@
++ problem.eliminate_pair :
+    ∃ u v : ℚ → ℚ → ℚ, ∀ x y : ℚ,
+      y^3 - 1 = u x y * (x^2-y) + v x y * (x*y-1)
+
++ problem.scaled_pair :
+    ∃ u v : ℝ → ℝ → ℝ, ∀ x y : ℝ,
+      y^3 - 4 = (x^2/2-y/2) * v x y - (3*x*y-6) * u x y
+
++ problem.redundant_pair :
+    ∃ u v w : ℚ → ℚ → ℚ, ∀ x y : ℚ,
+      y^3 - 1 = v x y * (2*x^2-2*y) + (w x y * (x*y-1) + u x y * (x^2-y))
+
++ problem.coupled_relation :
+    ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p y = u x y * (x^2-y) + v x y * (x*y-1)) ∧ p 0 ≠ 0
+
++ problem.symmetric_relation :
+    ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p y = u x y * (x+y-3) + v x y * (x*y-2)) ∧ p 0 ≠ 0
+
++ problem.three_roots :
+    ∃ p : ℚ → ℚ, ∃ u v w : ℚ → ℚ → ℚ → ℚ,
+      (∀ x y z : ℚ, p z = u x y z * (x+y+z-6) + v x y z * (x*y+x*z+y*z-11) +
+        w x y z * (x*y*z-6)) ∧ p 0 ≠ 0
+
++ problem.high_multiplier (x y : ℚ) (hx : x^3 = y) (hy : x*y = 1) : x + y^7 = 2*y^3
+
++ problem.high_multiple (x y : ℝ) (hx : x^4 = y) (hy : x*y = 2) : 8*x + y^6 = y^4 + 16*y

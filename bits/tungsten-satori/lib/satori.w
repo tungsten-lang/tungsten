@@ -39,6 +39,7 @@ use ranking_search
 use satbridge
 use transfer
 use polynomial
+use polynomial_ideal
 use polynomial_sign
 use semidefinite
 use square_certificate

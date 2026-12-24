@@ -18,22 +18,23 @@ TUNGSTEN_MEMORY_LIMIT=2400M ruby "$D/run.rb" /tmp/satori
 /tmp/satori prove "$D/weights.sat" > /tmp/weights.sat && /tmp/satori --audit --no-cache /tmp/weights.sat
 ```
 
-The suite contains 94 problems and 31 controls. The newest 27 problems
-exercise weighted routes, automatic coordinates and algebraic extensions.
-With the same inputs the release at `33690c92c` solved seven of those 27,
-including all five arithmetic problems. The new search solved all 27.
-The examples were used during development.
+The suite contains 113 problems and 37 controls. The newest 19
+problems exercise representation choice, primitive elements and
+Gröbner reduction. Running the same three files separately with the
+release at `15081b5eb` solved 3 of 19. This pass solved all 19.
+These are development examples.
 
-In one local release run, bare `auto` solved 10/94. Discovery solved
-94/94 in 2.95 seconds with warm imports and printed 139 witnesses
-(including 92 functions) plus 17 intermediate lemmas.
-All 31 controls stayed open in 3.26 seconds. A fresh uncached audit
-replayed the 94 proofs and 13 reference comparisons in 21.39 seconds.
-These are single observations. An open goal alone does not establish
-that a statement is false.
+In one local release run bare `auto` solved 12/113. Discovery solved
+113/113 in 3.09 seconds with warm imports and printed 205 witnesses,
+including 155 functions, plus 17 intermediate lemmas. All 37 controls
+stayed open in 3.51 seconds. An uncached audit replayed all 113
+proofs and 22 reference comparisons in 23.38 seconds. These are
+single observations. An open goal alone does not establish that a
+statement is false. In particular, the control with x² = y² = 0
+tests the absence of a polynomial power basis.
 
-For a matched timing check, I ran the previous 67 statements and
-23 controls unchanged with both release binaries. After warming
+An earlier matched timing check ran 67 statements and
+23 controls unchanged with releases at `33690c92c` and `15081b5eb`. After warming
 imports I ran the old, new, new and old binaries in that order. Each
 run checked every result. Times include process startup and loading
 the cached imports. The percentages compare two-run means on one Mac.
@@ -59,6 +60,9 @@ the cached imports. The percentages compare two-run means on one Mac.
 | [Five weighted routes](weighted.sat) | Prefer applicable library rules to expensive general-purpose tactics |
 | [Ten coordinates](coordinates.sat) | Two translations, five hidden compositions and three norm identities |
 | [Twelve algebraic extensions](extensions.sat) | Seven relations, two inverse maps and three choices of generator |
+| [Five representations](representations.sat) | Competing degrees and translated coordinates with side conditions |
+| [Eight ideal computations](ideals.sat) | Direct multipliers, elimination polynomials and equalities using higher-degree multipliers |
+| [Six primitive elements](primitive.sat) | Three free generators with simultaneous inverses and three parameter searches |
 
 ### Weighted DETOUR enumeration
 
@@ -105,6 +109,15 @@ A k L^(k−1) u. This determines successive terms by exact division.
 The solver then subtracts powers of G to recover F. Any leftover
 coefficient rejects the decomposition.
 
+Every successful degree supplies a route. When the subleading
+coefficient of F is nonzero, translating its argument to remove that
+coefficient supplies a second route. DETOUR charges one extra unit per
+addition, multiplication or power in a function proposal. It also
+accounts for the proof obligations from that proposal. For (x+2y)⁴,
+search selects G = x+2y. Adding G(0,1) = 4 makes this route fail,
+leaving G = (x+2y)² and F(t) = t². The separate audit checks both
+choices. For x¹² with G(2) = 8, the surviving coordinate is x³.
+
 In a translated power F((x−a)^k), the two highest coefficients give
 the center a. After translating, all surviving exponents must be
 multiples of k. Norm search can discover a coordinate without an
@@ -118,7 +131,7 @@ in the expanded skew quartic and proves
 powers of a proposed generator H modulo the supplied polynomials Dᵢ.
 Exact elimination seeks a dependence among the remainders through
 degree eight. For a requested coordinate T it instead tries to express
-T in that span. In both cases the solver retains all cofactors and
+T in that span. The solver reconstructs the cofactors by dividing P(H) − T and
 prints a certificate of the form P(H) − T = Σ Qᵢ Dᵢ, taking T = 0
 for a relation. The checker verifies the identity for arbitrary
 inputs. A nonzero constant term rules out the zero polynomial in
@@ -126,16 +139,56 @@ the relation problems.
 
 For x² = 2 and y² = 3, Satori recovers both
 P(t) = t⁴ − 10t² + 1 and x = ((x+y)³ − 9(x+y))/2. The runner checks
-the seven output relations against reference polynomials after
+the ten output relations against reference polynomials after
 discovery. They include a repeated root, a drop in degree and a
 degree-six relation for a sum of a cubic and a quadratic generator.
 
-For unknown k in x+k y, the solver tries integers 1 through 6 under
-a shared reduction budget. For x³ = 4x and y² = 1, both k = 1 and
-k = 2 identify points with different x coordinates. The solver
-recovers x with k = 3. The checks establish polynomial identities.
-They do not certify irreducibility, minimal degree or that an arbitrary
-quotient is a field.
+### Choosing a primitive element
+
+For a free generator the statement asks for H, an inverse polynomial
+for each coordinate and a matrix of cofactors. Search enumerates
+standard monomials up to quotient dimension n = 8. It tries H = x+k y
+or H = x+k y+k² z, starting at k = 0. The same elimination rows test
+whether 1,H,…,Hⁿ⁻¹ span the quotient and recover all inverse maps.
+Only full rank qualifies for this task. If x² = y² = 2, both x and
+x+y lose information. The winning generator H = x+2y gives
+x = (H³−14H)/12 and y = (26H−H³)/24.
+
+For a family of parameter degree d, column j of the power matrix has
+degree at most d j in k. The determinant has degree at most
+d n(n−1)/2. One more distinct sample than this bound suffices to
+detect a nonzero determinant. The implementation has a shared work
+budget and offers up to three successful choices to DETOUR. A supplied
+family asking for just one inverse only needs that target in the span.
+Its trials start at k = 1. Outside the dimension bound this partial
+search retains the earlier six trials.
+
+For x in {0,1,4,6} and y in {0,1}, each k from 1 to 6 occurs as a
+positive difference of two x values, so x+k y cannot recover x.
+The solver finds k = 7 and prints an inverse and both multipliers.
+These checks establish polynomial identities. They make no claim of
+irreducibility, minimal degree or field structure.
+
+### Gröbner bases and proof replay
+
+[Ideal reduction](../../lib/polynomial_ideal.w) keeps the direct
+division path for pairwise coprime leading monomials. Otherwise it uses
+[Tungsten's labelled Gröbner basis](../../../../core/algebra/groebner_certificates.w)
+in lexicographic order over the rationals. Completion accepts at most
+three variables, three relations and ten terms per relation. The input
+degree limit is four for one or two variables and three for three
+variables. The pair budget is 24.
+
+Search matches each multiplier by its binder, so the terms may be
+reordered, grouped or subtracted. For each basis element Bⱼ the
+labels express Bⱼ = Σᵢ Rⱼᵢ Dᵢ.
+A reduction by M Bⱼ adds M Rⱼᵢ to the multiplier of Dᵢ.
+For example, y³−1 has no leading term divisible by x² or xy.
+Completion finds y³−1 = −y²(x²−y) + (xy+1)(xy−1).
+The original identity is what `ring` checks. The basis criterion
+and the rank calculation stay outside the trusted base. The same
+multipliers also feed `auto` on rational and real equalities when
+direct division and the quadratic multiplier search both fail.
 
 ### Polynomial and rational functions
 

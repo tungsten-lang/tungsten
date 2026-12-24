@@ -35,7 +35,8 @@
   -> synthesize(ex)
     unknowns = []
     body = nil
-    while ex != nil && ex.tag == :lam && unknowns.size < 4
+    # At most one generator, three inverses and a 3 by 3 cofactor matrix.
+    while ex != nil && ex.tag == :lam && unknowns.size < 13
       opened = dest_lam_fresh(ex, unknowns)
       unknowns.push(opened[0])
       body = opened[1]
@@ -51,22 +52,33 @@
       axes.push(opened[0])
       body = opened[1]
       binder = dest_unop_op(body, OP_ALL)
-    if axes.empty?() || binop_opcode(body) != OP_EQ
+    if axes.empty?()
       return nil
     @ty = axes[0].ty
-    if !["rat", "real"].include?(@ty.name) || !ty_eq(type_of(body.b), @ty) ||
-        !axes.all?(-> (x) ty_eq(x.ty, @ty))
+    if !["rat", "real"].include?(@ty.name) || !axes.all?(-> (x) ty_eq(x.ty, @ty))
       return nil
     @order = PolynomialReduction.new(@ty)
     @ctx = @order.ctx
     axes.each -> (arg) @ctx.atom(arg)
     @arity = axes.size
+    if binop_opcode(body) == OP_AND && @arity >= 2
+      return coordinates(body, unknowns, axes)
+    if binop_opcode(body) != OP_EQ || !ty_eq(type_of(body.b), @ty)
+      return nil
     lhs = body.a.b
     rhs = body.b
     unary = ty_fun(@ty, @ty)
     if unknowns.size == 2 && ty_eq(unknowns[0].ty, @ty) && ty_eq(unknowns[1].ty, unary) &&
         lhs.tag == :app && tm_eq(lhs.a, unknowns[1])
-      return centered(lhs.b, unknowns[0], axes, polynomial(rhs))
+      step = centered(lhs.b, unknowns[0], axes, polynomial(rhs))
+      return step == nil ? nil : [step]
+    # Direct ideal membership: the only unknowns are the multipliers.
+    if @arity > 1 && ty_eq(unknowns[0].ty, ty_funs(axes.map(-> (x) x.ty), @ty))
+      divisors = relations(rhs, unknowns, axes)
+      if divisors == nil
+        return nil
+      factors = ExtensionWitness.new(@order, @ty, @arity, divisors).cofactors(polynomial(lhs))
+      return factors == nil ? nil : ["use " + factors.join(", ")]
     parameter = nil
     if unknowns.size >= 3 && ty_eq(unknowns[0].ty, @ty)
       parameter = unknowns[0]
@@ -81,51 +93,99 @@
       return nil
     if parameter == nil && unknowns.size == 2 && target == nil && tm_eq(lhs.b, mk_apps(unknowns[1], axes))
       return decompose(polynomial(rhs))
-    divisors = []
-    index = unknowns.size - 1
-    while index > 0
-      term = rhs
-      if index > 1
-        if binop_opcode(rhs) != OP_ADD
-          return nil
-        term = rhs.b
-        rhs = rhs.a.b
-      if binop_opcode(term) != OP_MUL
-        return nil
-      call = mk_apps(unknowns[index], axes)
-      if tm_eq(term.a.b, call)
-        divisors.push(polynomial(term.b))
-      elsif tm_eq(term.b, call)
-        divisors.push(polynomial(term.a.b))
-      else
-        return nil
-      index -= 1
+    divisors = relations(rhs, unknowns[1...unknowns.size], axes)
+    if divisors == nil
+      return nil
     desired = target == nil ? nil : polynomial(target)
-    extension = ExtensionWitness.new(@order, @ty, @arity)
+    extension = ExtensionWitness.new(@order, @ty, @arity, divisors)
     if parameter == nil
-      return extension.synthesize(polynomial(lhs.b), divisors.reverse, desired)
-    # A coefficient in H can separate coordinates that collide for
-    # another choice. Require the target to lie in the span of powers
-    # of H. All attempts share the same reduction budget.
+      step = extension.synthesize(polynomial(lhs.b), desired)
+      return step == nil ? nil : [step]
     if desired == nil || !tm_free_in?(parameter, lhs.b)
       return nil
-    k = 1
-    while k <= 6
-      generator = tm_subst(lhs.b, {parameter.vkey => mk_lit([k, 1], @ty)})
-      proof = extension.synthesize(polynomial(generator), divisors.reverse, desired, [k.to_s])
-      if proof != nil
-        return proof
-      k += 1
-    nil
+    # Separate the coefficient parameter from the quotient variables.
+    param = @ctx.atom(parameter)
+    family = [{}]
+    polynomial(lhs.b, 1).each -> (id, q)
+      mono = @ctx.monos[id]
+      degree = 0
+      if !mono.empty?() && mono[mono.size-2] == param
+        degree = mono.last
+        if degree > 2
+          return nil
+        id = @ctx.intern_mono(mono[0...mono.size-2])
+      while family.size <= degree
+        family.push({})
+      family[degree][id] = q
+    extension.primitive(family, [desired], false)
 
-  -> polynomial(t)
+  # A free generator h and one inverse polynomial per coordinate,
+  # each with its own row of cofactors for the same ideal.
+  -> coordinates(body, unknowns, axes)
+    width = (unknowns.size - 1 - @arity) / @arity
+    if width < 1 || width > 3 || unknowns.size != 1 + @arity * (1 + width)
+      return nil
+    h = mk_apps(unknowns[0], axes)
+    divisors = nil
+    targets = []
+    i = 0
+    while i < @arity
+      eq = body
+      if i < @arity - 1
+        if binop_opcode(body) != OP_AND
+          return nil
+        eq = body.a.b
+        body = body.b
+      if binop_opcode(eq) != OP_EQ || binop_opcode(eq.a.b) != OP_SUB ||
+          !tm_eq(eq.a.b.b, axes[i]) || !tm_eq(eq.a.b.a.b, mk_app(unknowns[i+1], h))
+        return nil
+      offset = 1 + @arity + i * width
+      row = relations(eq.b, unknowns[offset...offset+width], axes)
+      if row == nil || (divisors != nil && row != divisors)
+        return nil
+      divisors = row
+      targets.push(polynomial(axes[i]))
+      i += 1
+    extension = ExtensionWitness.new(@order, @ty, @arity, divisors)
+    extension.primitive(targets, targets, true)
+
+  # Index the equations by their witness binders. Summands may be
+  # permuted or regrouped, and either factor can be the unknown.
+  -> relations(rhs, multipliers, axes)
+    if multipliers.size > 3
+      return nil
+    calls = multipliers.map -> (f) mk_apps(f, axes)
+    divisors = multipliers.map -> (_f) nil
+    if !collect_relations(rhs, calls, divisors, Q_ONE, multipliers.size) || divisors.include?(nil)
+      return nil
+    divisors
+
+  -> collect_relations(term, calls, divisors, sign, depth)
+    op = binop_opcode(term)
+    if depth > 1 && (op == OP_ADD || op == OP_SUB)
+      right = op == OP_SUB ? q_neg(sign) : sign
+      return collect_relations(term.a.b, calls, divisors, sign, depth-1) &&
+        collect_relations(term.b, calls, divisors, right, depth-1)
+    if op != OP_MUL
+      return false
+    i = 0
+    while i < calls.size
+      call = calls[i]
+      if divisors[i] == nil && (tm_eq(term.a.b, call) || tm_eq(term.b, call))
+        factor = tm_eq(term.a.b, call) ? term.b : term.a.b
+        divisors[i] = poly_scale(polynomial(factor), sign)
+        return true
+      i += 1
+    false
+
+  -> polynomial(t, extra = 0)
     recurrence_ring_cost(t, @ty.name, [192], 12, 192)
     p = ring_norm(t, @ty.name, @ctx)
     p.each -> (id, _q)
       m = @ctx.monos[id]
       i = 0
       while i < m.size
-        if m[i] > @arity || m[i+1] > 12
+        if m[i] > @arity + extra || m[i+1] > 12
           raise "unsupported coordinate input"
         i += 2
     p
@@ -197,14 +257,28 @@
     t = poly_add(pair[1], poly_const(q_neg(shifted[0])))
     [shifted[1], t]
 
+  # Let DETOUR choose among the admissible degrees and origins. A
+  # short composition can still lose if a side condition fails.
   -> decompose(p)
+    choices = []
     k = 2
     while k <= 8
-      pair = components(p, k, @arity > 1)
+      begin
+        pair = components(p, k, @arity > 1)
+      rescue limit
+        # A later degree can exhaust the shared expansion budget.
+        break
       if pair != nil
-        return "use " + discovery_univariate(pair[0], @ctx, @ty) + ", " + discovery_function(pair[1], @ctx, @ty, @arity)
+        choices.push(composition(pair[0], pair[1]))
+        if pair[0][k-1] != nil
+          shifted = translate(pair[0], k, 1)
+          g = poly_add(pair[1], poly_const(q_neg(shifted[0])))
+          choices.push(composition(shifted[1], g))
       k += 1
-    nil
+    choices
+
+  -> composition(f, g)
+    "use " + discovery_univariate(f, @ctx, @ty) + ", " + discovery_function(g, @ctx, @ty, @arity)
 
   # The outer degree divides each exponent of the leading monomial.
   -> components(p, k, allow_linear)

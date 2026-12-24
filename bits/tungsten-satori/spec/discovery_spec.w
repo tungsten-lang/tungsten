@@ -176,7 +176,28 @@ if s.failures != 0 || replay.failures != 0 ||
     ["cheap", "shift", "axis", "join_roots", "separate"].any?(-> (name) replay.theorems[name] == nil)
   raise "coordinate and extension replay failed"
 
+# The linear coordinate is cheaper but cannot satisfy the second guard.
+# Both inverses of a freely chosen generator must replay together.
+routes = "+ shortest : ∃ f : ℚ → ℚ, ∃ g : ℚ → ℚ → ℚ, ∀ x y : ℚ, f (g x y) = (x+y)^4\n\n" +
+  "+ restricted : ∃ f : ℚ → ℚ, ∃ g : ℚ → ℚ → ℚ, (∀ x y : ℚ, f (g x y) = (x+y)^4) ∧ g 1 1 = 4\n\n" +
+  "+ primitive : ∃ h : ℚ → ℚ → ℚ, ∃ p q : ℚ → ℚ, ∃ a b c d : ℚ → ℚ → ℚ, ∀ x y : ℚ, " +
+  "(p (h x y) - x = a x y*(x^2-1) + b x y*(y^2-1)) ∧ " +
+  "(q (h x y) - y = c x y*(x^2-1) + d x y*(y^2-1))\n\n" +
+  "+ projection : ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ, " +
+  "(∀ x y : ℚ, p (x+k*y^2) - x = u x y*(x^2-2) + v x y*(y^2-3)) ∧ k > 1\n\n" +
+  "+ coupled : ∃ u v : ℚ → ℚ → ℚ, ∀ x y : ℚ, y^3-1 = (x*y-1)*v x y - u x y*(x^2-y)"
+proof = search.complete(routes)
+if !proof.include?("use fun x => x^4, fun x y => x + y") || !proof.include?("use fun x => x^2, fun x y => x^2") ||
+    !proof.include?("use fun x y => x + (2)*y, fun ") || !proof.include?("use 2, fun x => x + (-6)") ||
+    proof.include?("  auto")
+  raise "incorrect representation selection:\n" + proof
+replay.run_source(proof)
+if replay.failures != 0 || replay.theorems["coupled"].tags != ["oracle:ring"] ||
+    replay.theorems["primitive"].tags != ["oracle:ring"]
+  raise "expected both quotient certificates to replay with ring alone"
+
 checks = [
+  ["+ wrong_ideal : ∃ u v : ℚ → ℚ → ℚ, ∀ x y : ℚ, y^3+1 = u x y*(x^2-y) + v x y*(x*y-1)", "open goals: wrong_ideal"],
   ["+ tainted_goal (x : ℚ) : x^2 = x*x+1", "open goals: tainted_goal"],
   ["+ inseparable : ∃ p q : ℚ → ℚ, ∀ x : ℚ, p (x^2)-x = q x*(x^2-3)", "open goals: inseparable"],
   ["+ context (P Q : Prop) : (P → P) ∧ (Q → P)", "open goals: context"],

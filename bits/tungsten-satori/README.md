@@ -265,21 +265,29 @@ f² + d g². [Formal series](prelude/formal_series.sat) support search
 for the first nonzero coefficient and its order together, including
 symbolic Cauchy products.
 
-[Coordinate discovery](lib/coordinates.w) can recover a composition
-F(G(x,y,z)) from an expanded polynomial, infer a translation from its
-subleading term and use the coordinate in a norm certificate.
-[Algebraic extension search](lib/extension_witness.w) finds polynomial
-relations and inverse coordinates modulo supplied equations. For example,
-given x² = 2 and y² = 3 it discovers that x+y satisfies t⁴−10t²+1 = 0.
-It supplies polynomial multipliers for both equations so `ring` can
-check the identity for arbitrary x and y.
+[Coordinate discovery](lib/coordinates.w) offers DETOUR several
+decompositions F(G(x,y,z)), including shifts of the inner coordinate.
+A shorter formula can win, or a side condition can force a different
+degree or origin. [Extension search](lib/extension_witness.w) can
+choose a primitive element in a small polynomial quotient and recover
+each original variable as a polynomial in it. For example, given
+x² = y² = 2, it chooses H = x+2y and recovers x = (H³−14H)/12
+and y = (26H−H³)/24.
+
+[Gröbner reduction](lib/polynomial_ideal.w) uses Tungsten’s labelled
+basis computation when leading monomials overlap. It returns multipliers
+of the input equations. Both discovery and the polynomial fallback in
+`auto` use these to produce checked identities. For x² = y and xy = 1,
+the certificate for y³ = 1 is
+y³−1 = −y²(x²−y) + (xy+1)(xy−1).
 
 The [discovery benchmark](benchmarks/discovery/README.md) compares bare
-`auto` and `prove` on 94 statement-only problems. It checks 139 explicit
-witnesses including 92 functions, at least 15 intermediate lemmas,
-and 31 controls that should stay open. A separate uncached audit checks
-the scripts, seven algebraic relations and three versions of each
-sphere packing numerator. Run it with the release binary above.
+`auto` and `prove` on 113 statement-only problems. It checks 205 explicit
+witnesses including 155 functions, at least 15 intermediate lemmas,
+and 37 controls that should stay open. A separate uncached audit checks
+the scripts, ten algebraic relations, six coordinate choices and three
+versions of each sphere packing numerator. Run it with the release
+binary above.
 
 ```sh
 ruby bits/tungsten-satori/benchmarks/discovery/run.rb /tmp/satori

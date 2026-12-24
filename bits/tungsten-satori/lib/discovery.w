@@ -225,8 +225,9 @@
       if dest_unop_op(c.b.b, OP_EX) != nil && !ty_eq(c.b.ty, ty_nat)
         begin
           proposal = CoordinateWitness.new().synthesize(c.b)
-          if proposal == nil
-            proposal = NormWitness.new(@probe).synthesize(c.b)
+          if proposal != nil && !proposal.empty?()
+            return proposal
+          proposal = NormWitness.new(@probe).synthesize(c.b)
           if proposal != nil
             return [proposal]
         rescue _err
@@ -332,6 +333,14 @@
       return 10
     if step == "ring" || step.starts_with?("rw ")
       return 3
+    if step.starts_with?("use ") && step.include?("fun ")
+      # Charge for arithmetic in the proposed functions. Independent
+      # side conditions and the identity itself are separate child costs.
+      cost = 2
+      tactic(step).toks.each -> (token)
+        if token.text == "+" || token.text == "*" || token.text == "^"
+          cost += 1
+      return cost
     if step.starts_with?("apply ") || step.starts_with?("use ") || step == "decide"
       return 2
     1

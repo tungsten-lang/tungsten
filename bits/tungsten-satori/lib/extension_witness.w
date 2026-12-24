@@ -1,85 +1,117 @@
-# Compute in a quotient by one or more polynomial relations. Keep
-# explicit cofactors so the final certificate is just a ring identity.
-# Nothing here assumes that the quotient is a field.
+# Search a small polynomial quotient using exact power coordinates.
+# A basis is only a search aid. Every emitted function comes with a
+# ring identity in the original equations, including repeated roots.
 + ExtensionWitness
-  -> new(@order, @ty, @arity)
+  -> new(@order, @ty, @arity, divisors)
     @ctx = @order.ctx
-    @fuel = [512]
+    @ideal = PolynomialIdeal.new(@order, @arity, divisors)
+    @fuel = [2048]
 
-  # Write p = remainder + sum_i D_i * Q_i. Leading terms that have no
-  # divisor must stay in the remainder even when later terms reduce.
-  -> divide(p)
-    rest = p.dup
-    remainder = {}
-    factors = []
-    @rules.each -> (_rule) factors.push({})
-    while !rest.empty?()
-      @fuel[0] -= 1
-      if @fuel[0] < 0 || rest.size > 96
-        raise "extension reduction limit"
-      id = @order.leading(rest)
-      i = 0
-      while i < @rules.size
-        rule = @rules[i]
-        head = rule[1]
-        term = @order.quotient(@ctx.monos[id], @ctx.monos[head])
-        if term != nil
-          # Several divisors may match. Cancel this leading term once.
-          coeff = q_div(rest[id], rule[0][head])
-          multiple = {@ctx.intern_mono(term) => coeff}
-          poly_add_scaled!(factors[i], multiple, Q_ONE)
-          poly_add_scaled!(rest, poly_mul(multiple, rule[0], @ctx), Q_NEG_ONE)
-          break
-        i += 1
-      if i == @rules.size
-        remainder[id] = rest[id]
-        rest.delete(id)
-    [remainder, factors]
-
-  # For a candidate generator H, reduce 1,H,H²,... and seek the first
-  # linear dependence. With a target T, instead find the first prefix
-  # spanning T. Row operations also track the polynomial in H.
-  -> synthesize(generator, divisors, target, prefix = [])
-    @rules = []
-    divisors.each -> (p)
-      head = @order.leading(p)
-      if head == 0
-        return nil
-      @rules.push([p, head])
-    if @order.leading(generator) == 0
+  -> cofactors(p)
+    result = @ideal.divide(p)
+    if !result[0].empty?()
       return nil
+    result[1].map -> (q) discovery_function(q, @ctx, @ty, @arity)
+
+  # Reduce between multiplications. Keep rows in terms of powers of H,
+  # deferring construction of the cofactors until we have a solution.
+  -> powers(generator, limit, target = nil)
     basis = {}
-    columns = []
-    desired = target == nil ? nil : divide(target)
-    pending = desired == nil ? nil : [desired[0], {}]
     power = poly_const(Q_ONE)
     n = 0
-    while n <= 8
-      column = divide(power)
-      columns.push(column[1])
-      row = @order.eliminate(column[0], {n => Q_ONE}, basis, @fuel)
+    while true
+      row = @order.eliminate(power, {n => Q_ONE}, basis, @fuel)
       if row[0].empty?()
-        if desired != nil
-          return nil
-        return script(row[1], columns, nil, prefix)
+        return [basis, target == nil ? row[1] : nil]
       basis[@order.leading(row[0])] = row
-      if pending != nil
-        pending = @order.eliminate(pending[0], pending[1], basis, @fuel)
-        if pending[0].empty?()
-          return script(poly_scale(pending[1], Q_NEG_ONE), columns, desired[1], prefix)
-      if power.size * generator.size > 192
-        return nil
-      power = poly_mul(power, generator, @ctx)
+      if target != nil
+        answer = inverse(basis, target)
+        if answer != nil
+          return [basis, answer]
+      if n == limit
+        return [basis, nil]
+      power = @ideal.divide(poly_mul(power, generator, @ctx), false)[0]
       n += 1
-    nil
 
-  -> script(coeffs, columns, subtract, prefix)
-    choices = prefix + [discovery_univariate(coeffs, @ctx, @ty)]
-    @rules.each_with_index -> (_rule, i)
-      factor = {}
-      if subtract != nil
-        poly_add_scaled!(factor, subtract[i], Q_NEG_ONE)
-      coeffs.each -> (degree, q)
-        poly_add_scaled!(factor, columns[degree][i], q)
-      choices.push(discovery_function(factor, @ctx, @ty, @arity))
-    "use " + choices.join(", ")
+  -> inverse(basis, reduced)
+    row = @order.eliminate(reduced, {}, basis, @fuel)
+    if !row[0].empty?()
+      return nil
+    poly_scale(row[1], Q_NEG_ONE)
+
+  -> witness(generator, coeffs, target)
+    if coeffs == nil
+      return nil
+    # Horner evaluation in the ambient polynomial ring. The final
+    # division supplies a single identity P(H) - T = sum_i U_i D_i.
+    p = {}
+    i = 8
+    while i >= 0
+      if p.size * generator.size > 192
+        return nil
+      p = poly_mul(p, generator, @ctx)
+      if coeffs[i] != nil
+        p = poly_add(p, poly_const(coeffs[i]))
+      i -= 1
+    if target != nil
+      p = poly_add(p, poly_scale(target, Q_NEG_ONE))
+    factors = cofactors(p)
+    if factors == nil
+      return nil
+    [discovery_univariate(coeffs, @ctx, @ty), factors]
+
+  -> synthesize(generator, target)
+    if @order.leading(generator) == 0
+      return nil
+    reduced = target == nil ? nil : @ideal.divide(target, false)[0]
+    rows = powers(generator, 8, reduced)
+    choice = witness(generator, rows[1], target)
+    if choice == nil
+      return nil
+    "use " + ([choice[0]] + choice[1]).join(", ")
+
+  # With n standard monomials, H generates the quotient precisely when
+  # 1,H,...,H^(n-1) have rank n. For H of parameter degree d their
+  # determinant has degree at most d*n*(n-1)/2. Test distinct integers
+  # up to that bound plus one, even if the first six all collide.
+  -> primitive(family, targets, free)
+    n = @ideal.dimension(8)
+    if n == nil && free
+      return []
+    # A specified family may only ask for one projection. Preserve
+    # bounded inverse search even outside finite, monogenic quotients.
+    bound = n == nil ? 6 : (family.size - 1) * n * (n-1) / 2 + 1
+    reduced = targets.map -> (t) @ideal.divide(t, false)[0]
+    choices = []
+    k = free ? 0 : 1
+    while k <= bound && choices.size < 3
+      generator = {}
+      power = 1
+      family.each -> (p)
+        poly_add_scaled!(generator, p, [power, 1])
+        power *= k
+      if @order.leading(generator) != 0
+        begin
+          step = represent(generator, k, n, free, targets, reduced)
+        rescue limit
+          # Keep earlier solutions if a later trial exceeds the budget.
+          break
+        if step != nil
+          choices.push(step)
+      k += 1
+    choices
+
+  -> represent(generator, k, n, free, targets, reduced)
+    basis = powers(generator, n == nil ? 8 : n-1)[0]
+    if free && basis.size != n
+      return nil
+    first = free ? discovery_function(generator, @ctx, @ty, @arity) : k.to_s
+    functions = [first]
+    factors = []
+    targets.each_with_index -> (t, i)
+      result = witness(generator, inverse(basis, reduced[i]), t)
+      if result == nil
+        return nil
+      functions.push(result[0])
+      factors = factors + result[1]
+    "use " + (functions + factors).join(", ")

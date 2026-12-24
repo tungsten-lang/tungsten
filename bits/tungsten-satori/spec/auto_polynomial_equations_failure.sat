@@ -6,3 +6,4 @@
 + sum_only (a b c d : ℚ) (sum : a+b=c+d) : a*b=c*d := by auto
 + squares_only (a b c d : ℝ) (squares : a*a+b*b=c*c+d*d) : a*b=c*d := by auto
 + ordered_pair (a b c d : ℤ) (sum : a+b=c+d) (squares : a*a+b*b=c*c+d*d) : a=c := by auto
++ wrong_multiplier (x y : ℚ) (hx : x^3=y) (hy : x*y=1) : x+y^7=3*y^3 := by auto

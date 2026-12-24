@@ -59,6 +59,7 @@ use session
 use find
 use invention
 use coordinates
+use primitive_search
 use extension_witness
 use norm_witness
 use discovery_frontier

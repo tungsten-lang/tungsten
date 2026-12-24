@@ -117,3 +117,50 @@ import packing_orders
 + reject.colliding_grid :
     ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,
       (∀ x y : ℚ, p (x+k*y) - x = u x y * (x*(x-1)*(x-4)*(x-6)) + v x y * (y*(y-1))) ∧ k = 6
+
++ reject.wrong_four :
+    ∃ a b c d : ℝ → ℝ → ℝ → ℝ → ℝ,
+      ∀ x y z w : ℝ, w^5 - 15 = a x y z w * (x^2-y) + b x y z w * (x*y-z) +
+          c x y z w * (x*z-w) + d x y z w * (x*w-2)
+
++ reject.wrong_six :
+    ∃ a b c d e f : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
+      ∀ x y z w v u : ℝ, u^4 - 48 = a x y z w v u * (x-y) + b x y z w v u * (y-z) +
+          c x y z w v u * (z-w) + d x y z w v u * (w-v) +
+          e x y z w v u * (v-u) + f x y z w v u * (x^2-7)
+
++ reject.lost_sign :
+    ∃ p : ℚ → ℚ, ∃ a : ℚ → ℚ,
+      ∀ x : ℚ, p (x^2) - x = a x * (x^20-1)
+
++ reject.collapsed_axis :
+    ∃ h : ℚ → ℚ → ℚ, ∃ p q : ℚ → ℚ,
+    ∃ a b c d : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ,
+        (p (h x y) - x = a x y * (x^2-x) + b x y * (y^2-y)) ∧
+        (q (h x y) - y = c x y * (x^2-x) + d x y * (y^2-y))) ∧ h 0 1 = 1 ∧ h 1 0 = 1
+
++ reject.contradictory_samples :
+    ∃ h : ℚ → ℚ → ℚ, ∃ p q : ℚ → ℚ,
+    ∃ a b c d : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ,
+        (p (h x y) - x = a x y * (x^2-2) + b x y * (y^2-3)) ∧
+        (q (h x y) - y = c x y * (x^2-2) + d x y * (y^2-3))) ∧ h 1 1 = 2 ∧ h 1 1 = 3
+
++ reject.two_tangents :
+    ∃ h : ℚ → ℚ → ℚ → ℚ, ∃ p q r : ℚ → ℚ,
+    ∃ a b c d e f g i j : ℚ → ℚ → ℚ → ℚ,
+      ∀ x y z : ℚ,
+        (p (h x y z) - x = a x y z * (x^2) + b x y z * (y^2) +
+          c x y z * (z^3)) ∧
+        (q (h x y z) - y = d x y z * (x^2) + e x y z * (y^2) +
+          f x y z * (z^3)) ∧
+        (r (h x y z) - z = g x y z * (x^2) + i x y z * (y^2) +
+          j x y z * (z^3))
+
++ reject.grid_nine_collision :
+    ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ a b : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p (x+k*y) - x = a x y * (x^3-x) + b x y * (y^3-y)) ∧ k = 2
+
++ reject.false_chain (x y z w : ℚ) (a : x^2=y) (b : y^2=z) (c : z^2=w) (d : x*y=1) :
+    x+w^8 = 3*w^2

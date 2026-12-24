@@ -22,3 +22,4 @@ axiom second_moment (a b c d : ℝ) : a*a+b*b=c*c+d*d
     b*(1+y)=1 ∧ (m-1)*y=(1-y^2)*b := by auto
 + higher_multiplier (x y : ℚ) (hx : x^3=y) (hy : x*y=1) : x+y^7=2*y^3 := by auto
 + coupled_power (x y : ℝ) (hx : x^2=y) (hy : x*y=1) : (x+y)^5=11*(x+y)+10 := by auto
++ four_powers (x y z w : ℚ) (a : x^2=y) (b : y^2=z) (c : z^2=w) (d : x*y=1) : x+w^8 = 2*w^2 := by auto

@@ -108,12 +108,12 @@
     nil
 
   -> arithmetic_guard?(term)
-    # A synthesized degree-six relation at a closed point can exceed
-    # 64 nodes even after beta reduction. Scan the whole bounded term.
-    if !term.cl || !@probe.auto_small_term?(term, [128])
+    # A high-degree polynomial evaluated at a closed point can have
+    # hundreds of nodes. Scan the whole bounded term.
+    if !term.cl || !@probe.auto_small_term?(term, [512])
       return false
     symbols = []
-    premise_symbols(term, symbols, [128])
+    premise_symbols(term, symbols, [512])
     symbols.empty?()
 
   -> matches_equation?(name, c)
@@ -345,9 +345,35 @@
       return 2
     1
 
-  -> offers(goal, unfolds)
-    if @fuel <= 0 || !@probe.auto_small_term?(goal.concl, [768])
+  # A matrix of cofactors can exceed the ordinary search size even
+  # before beta reduction. Only try structural steps and ring replay
+  # on large certificates, avoiding general premise and cut search.
+  -> certificate_offers(goal)
+    c = goal.concl
+    if !@probe.auto_small_term?(c, [8192])
       return []
+    if @certificate_terms[c.h] != nil && tm_eq(@certificate_terms[c.h], c)
+      if dest_unop_op(c, OP_ALL) != nil
+        return [["intro _", 1]]
+      if binop_opcode(c) == OP_AND
+        return [["constructor", 1]]
+      if binop_opcode(c) == OP_EQ && ["real", "rat"].include?(type_of(c.b).name)
+        return [["ring", weight("ring", goal)]]
+    ex = dest_unop_op(c, OP_EX)
+    if ex != nil
+      begin
+        steps = CoordinateWitness.new().synthesize(ex)
+        if steps != nil
+          return steps.map(-> (step) [step, weight(step, goal)])
+      rescue unsupported
+        return []
+    []
+
+  -> offers(goal, unfolds)
+    if @fuel <= 0
+      return []
+    if !@probe.auto_small_term?(goal.concl, [768])
+      return certificate_offers(goal)
     if @probe.find_assumption(goal) != nil
       return [["assumption", 1]]
     routes = []
@@ -370,6 +396,9 @@
     children = refine_goal(goal, step)
     if children == nil || children.size > 8 || children.any?(-> (g) same_goal?(g, goal))
       return nil
+    if (step.starts_with?("use ") && step.include?("fun ")) ||
+        ((step == "intro _" || step == "constructor") && @certificate_terms.has_key?(goal.concl.h))
+      children.each -> (child) @certificate_terms[child.concl.h] = child.concl
     [[step], children]
 
   # A cut has two obligations. Its proof can require smaller lemmas,
@@ -440,6 +469,7 @@
     cur = GoalRef.new(Goal.new([], [], r[0]), nil, 0)
     @probe.goals = [cur]
     r[1].each -> (nm) cur = @probe.intro1(cur, nm)
+    @certificate_terms = {}
     @values = 64
     @fuel = 256
     frontier = DiscoveryFrontier.new(self)

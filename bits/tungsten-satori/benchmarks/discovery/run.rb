@@ -18,13 +18,13 @@ def run(*args)
   [out, status.success?, elapsed]
 end
 
-fixtures = %w[numerators weights refinement recursive coordinates extensions representations ideals primitive weighted
-              series eisenstein modular fourier inversion invention synthesis dag rational norms orders]
+fixtures = %w[numerators weights refinement recursive coordinates extensions representations ideals primitive
+              systems quotients generators weighted series eisenstein modular fourier inversion invention synthesis dag rational norms orders]
 src = fixtures.map { |file| File.read(File.join(__dir__, "#{file}.sat")) }.join("\n")
 names = src.scan(/^\+ (problem\.\w+)/).flatten
 controls = File.join(__dir__, "controls.sat")
 invalid = File.read(controls).scan(/^\+ (reject\.\w+)/).flatten
-abort "unexpected problem set" unless names.size == 113 && names.uniq == names && invalid.size == 37 && invalid.uniq == invalid
+abort "unexpected problem set" unless names.size == 140 && names.uniq == names && invalid.size == 45 && invalid.uniq == invalid
 Dir.mktmpdir("satori-discovery") do |dir|
   path = File.join(dir, "problems.sat")
   # These fixtures use one paragraph per bare declaration.
@@ -58,11 +58,12 @@ Dir.mktmpdir("satori-discovery") do |dir|
   end
   { "reflection_center" => "5", "cubic_center" => "-3/2", "translated_norm" => "5",
     "choose_separator" => "2", "separate_signs" => "2", "separate_three" => "3",
-    "seventh_separator" => "7", "nonlinear_separator" => "2", "excluded_separator" => "3" }.each do |name, scalar|
+    "seventh_separator" => "7", "nonlinear_separator" => "2", "excluded_separator" => "3",
+    "grid_nine" => "3" }.each do |name, scalar|
     abort "unexpected coordinate for #{name}" unless scripts.fetch(name).include?("  use #{scalar}, fun ")
   end
   cuts = proof.scan(/^ +have /).size
-  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 205 && functions == 155
+  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 414 && functions == 363
   abort "missing recursive proofs" unless cuts >= 15 && proof.match?(/^      have /)
   puts "Discovery solved #{names.size}/#{names.size} in #{elapsed.round(3)} s"
   puts "Found #{witnesses} witnesses including #{functions} functions, and #{cuts} intermediate lemmas"
@@ -110,7 +111,23 @@ Dir.mktmpdir("satori-discovery") do |dir|
   end
   # Verify the actual discovered relations as polynomials, independently
   # of the cofactors that justify them modulo the input equations.
+  # For x^3 = 2, (t-x)^4 - 3 reduces to a + b*x + c*x^2.
+  # Take its norm independently of the solver's power matrix.
+  a = "(t^4-8*t-3)"
+  b = "(2-4*t^3)"
+  c = "(6*t^2)"
   relations = {
+    "four_roots" => "(t-1)*(t-2)*(t-3)*(t-4)",
+    "coupled_five" => "t^3-1",
+    "six_pivots" => "t^2-7",
+    "two_pairs" => "(t-4)*(t-5)*(t-6)",
+    "tower_sixteen" => "t^16-2",
+    "tower_thirty_two" => "t^32-2",
+    "tower_twenty_seven" => "t^27-5",
+    "sum_nine" => "(t^3-5)^3-162*t^3",
+    "product_twelve" => "t^12-432",
+    "sum_twelve" => "#{a}^3+2*#{b}^3+4*#{c}^3-6*#{a}*#{b}*#{c}",
+    "thick_root" => "(t-1)^14",
     "coupled_relation" => "t^3 - 1",
     "symmetric_relation" => "(t-1)*(t-2)",
     "three_roots" => "(t-1)*(t-2)*(t-3)",
@@ -132,6 +149,16 @@ Dir.mktmpdir("satori-discovery") do |dir|
   # Check the winning coordinates independently. Several decompositions
   # satisfy the unconstrained equation, only one uses the linear axis.
   coordinates = {
+    "last_axis" => [0, "x y", "y"],
+    "primitive_product" => [0, "x y", "x*y^3"],
+    "nonlinear_axis" => [0, "x y", "y*(1+x)"],
+    "rational_generator" => [0, "x y", "1/3 + x + y/2"],
+    "signed_generator" => [0, "x y", "x-y"],
+    "third_axis" => [0, "x y z", "z"],
+    "four_inverses" => [0, "x y z w", "w"],
+    "independent_axes" => [0, "x y z", "x+2*y"],
+    "boolean_cube" => [0, "x y z", "x+4*y+2*z"],
+    "six_inverses" => [0, "x y z w v u", "u"],
     "short_axis" => [1, "x y", "x+2*y"],
     "constrained_axis" => [1, "x y", "(x+2*y)^2"],
     "third_degree" => [1, "x", "x^3"],

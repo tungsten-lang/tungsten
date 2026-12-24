@@ -7,3 +7,4 @@
 + squares_only (a b c d : ℝ) (squares : a*a+b*b=c*c+d*d) : a*b=c*d := by auto
 + ordered_pair (a b c d : ℤ) (sum : a+b=c+d) (squares : a*a+b*b=c*c+d*d) : a=c := by auto
 + wrong_multiplier (x y : ℚ) (hx : x^3=y) (hy : x*y=1) : x+y^7=3*y^3 := by auto
++ false_four_powers (x y z w : ℚ) (a : x^2=y) (b : y^2=z) (c : z^2=w) (d : x*y=1) : x+w^8 = 3*w^2 := by auto

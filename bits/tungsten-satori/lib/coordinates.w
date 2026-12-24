@@ -1,7 +1,10 @@
-# Print a sparse polynomial in the first one to three atoms. Each
-# discovery proposal is re-elaborated and checked in the original goal.
--> discovery_function(poly, ctx, ty, arity)
-  vars = ["x", "y", "z"]
+# Each proposal is elaborated again in the original goal.
+COORDINATE_NAMES = ["x", "y", "z", "w", "v", "u"]
+
+-> discovery_lambda(body, arity)
+  "fun " + COORDINATE_NAMES[0...arity].join(" ") + " => " + body
+
+-> discovery_expression(poly, ctx, ty, arity)
   terms = []
   poly.each -> (id, coeff)
     factors = []
@@ -10,13 +13,16 @@
     while i < mono.size
       if mono[i] > arity
         raise "unexpected atom in coordinate"
-      name = vars[mono[i]-1]
+      name = COORDINATE_NAMES[mono[i]-1]
       factors.push(mono[i+1] == 1 ? name : name + "^" + mono[i+1].to_s)
       i += 2
     if id == 0 || coeff != Q_ONE
       factors = ["(" + show_lit(mk_lit(coeff, ty)) + ")"] + factors
     terms.push(factors.join("*"))
-  "fun " + vars[0...arity].join(" ") + " => " + (terms.empty?() ? "0" : terms.join(" + "))
+  terms.empty?() ? "0" : terms.join(" + ")
+
+-> discovery_function(poly, ctx, ty, arity)
+  discovery_lambda(discovery_expression(poly, ctx, ty, arity), arity)
 
 -> discovery_univariate(coeffs, ctx, ty)
   poly = {}
@@ -35,19 +41,22 @@
   -> synthesize(ex)
     unknowns = []
     body = nil
-    # At most one generator, three inverses and a 3 by 3 cofactor matrix.
-    while ex != nil && ex.tag == :lam && unknowns.size < 13
+    # One generator, one inverse per axis and a matrix of cofactors.
+    capacity = 1 + IDEAL_MAX_AXES * (1 + IDEAL_MAX_EQUATIONS)
+    while ex != nil && ex.tag == :lam && unknowns.size < capacity
       opened = dest_lam_fresh(ex, unknowns)
       unknowns.push(opened[0])
       body = opened[1]
       ex = dest_unop_op(body, OP_EX)
     if unknowns.size < 2
       return nil
+    guard = nil
     if binop_opcode(body) == OP_AND
+      guard = body.b
       body = body.a.b
     axes = []
     binder = dest_unop_op(body, OP_ALL)
-    while binder != nil && binder.tag == :lam && axes.size < 3
+    while binder != nil && binder.tag == :lam && axes.size < IDEAL_MAX_AXES
       opened = dest_lam_fresh(binder, unknowns + axes)
       axes.push(opened[0])
       body = opened[1]
@@ -62,7 +71,7 @@
     axes.each -> (arg) @ctx.atom(arg)
     @arity = axes.size
     if binop_opcode(body) == OP_AND && @arity >= 2
-      return coordinates(body, unknowns, axes)
+      return coordinates(body, unknowns, axes, guard)
     if binop_opcode(body) != OP_EQ || !ty_eq(type_of(body.b), @ty)
       return nil
     lhs = body.a.b
@@ -117,13 +126,13 @@
       while family.size <= degree
         family.push({})
       family[degree][id] = q
-    extension.primitive(family, [desired], false)
+    extension.parameterized(family, desired)
 
   # A free generator h and one inverse polynomial per coordinate,
   # each with its own row of cofactors for the same ideal.
-  -> coordinates(body, unknowns, axes)
+  -> coordinates(body, unknowns, axes, guard)
     width = (unknowns.size - 1 - @arity) / @arity
-    if width < 1 || width > 3 || unknowns.size != 1 + @arity * (1 + width)
+    if width < 1 || width > IDEAL_MAX_EQUATIONS || unknowns.size != 1 + @arity * (1 + width)
       return nil
     h = mk_apps(unknowns[0], axes)
     divisors = nil
@@ -147,12 +156,39 @@
       targets.push(polynomial(axes[i]))
       i += 1
     extension = ExtensionWitness.new(@order, @ty, @arity, divisors)
-    extension.primitive(targets, targets, true)
+    samples = []
+    if guard != nil
+      collect_samples(guard, unknowns[0], samples)
+    extension.primitive(targets, samples)
+
+  # Closed point values restrict the search space for the generator.
+  # Other side conditions are left for the proof frontier.
+  -> collect_samples(guard, h, samples)
+    if binop_opcode(guard) == OP_AND
+      collect_samples(guard.a.b, h, samples)
+      collect_samples(guard.b, h, samples)
+    elsif binop_opcode(guard) == OP_EQ
+      lhs = guard.a.b
+      rhs = guard.b
+      if rhs.tag == :app && tm_eq(spine_head(rhs), h)
+        lhs = guard.b
+        rhs = guard.a.b
+      call = strip_app(lhs)
+      if tm_eq(call[0], h) && call[1].size == @arity && rhs.cl && call[1].all?(-> (x) x.cl)
+        begin
+          values = (call[1] + [rhs]).map -> (x)
+            p = polynomial(x)
+            if @order.leading(p) != 0
+              return
+            p[0] || Q_ZERO
+          samples.push([values[0...@arity], values.last])
+        rescue unsupported
+          return
 
   # Index the equations by their witness binders. Summands may be
   # permuted or regrouped, and either factor can be the unknown.
   -> relations(rhs, multipliers, axes)
-    if multipliers.size > 3
+    if multipliers.size > IDEAL_MAX_EQUATIONS
       return nil
     calls = multipliers.map -> (f) mk_apps(f, axes)
     divisors = multipliers.map -> (_f) nil
@@ -179,13 +215,13 @@
     false
 
   -> polynomial(t, extra = 0)
-    recurrence_ring_cost(t, @ty.name, [192], 12, 192)
+    recurrence_ring_cost(t, @ty.name, [192], QUOTIENT_MAX_DIMENSION, 192)
     p = ring_norm(t, @ty.name, @ctx)
     p.each -> (id, _q)
       m = @ctx.monos[id]
       i = 0
       while i < m.size
-        if m[i] > @arity + extra || m[i+1] > 12
+        if m[i] > @arity + extra || m[i+1] > QUOTIENT_MAX_DIMENSION
           raise "unsupported coordinate input"
         i += 2
     p

@@ -270,13 +270,13 @@
     if direct != nil || divisors.empty?()
       return direct
     span = span_certificate(remainder, divisors)
-    if span != nil || divisors.size < 2 || divisors.size > 3 || !["rat", "real"].include?(@ty.name)
+    if span != nil || divisors.size < 2 || divisors.size > IDEAL_MAX_EQUATIONS || !["rat", "real"].include?(@ty.name)
       return span
     # Higher-degree multipliers can cancel before any leading term
     # divides the target. Replay in the same checked combination tactic.
     arity = 0
     @ctx.atoms.each -> (_key, bucket) arity += bucket.size
-    if arity > 3
+    if arity > IDEAL_MAX_AXES
       return nil
     generators = divisors.map -> (d) d[1]
     ideal = PolynomialIdeal.new(self, arity, generators)
@@ -287,7 +287,7 @@
     result[1].each_with_index -> (factor, i)
       factor.each -> (id, q)
         steps.push([divisors[i][0], q, @ctx.monos[id]])
-    steps.size <= 32 ? steps : nil
+    steps.size <= 96 ? steps : nil
 
   # Several equations can divide the same leading term. Backtrack within
   # one shared budget to try another divisor when the first leaves a remainder.
@@ -402,7 +402,7 @@
       mono = step[2]
       i = 0
       while i < mono.size
-        if mono[i+1] > 16
+        if mono[i+1] > QUOTIENT_MAX_DIMENSION
           return nil
         atom = atoms[mono[i]]
         factor = mono[i+1] == 1 ? atom : mk_apps(power, [atom, mk_lit(mono[i+1], ty_nat)])

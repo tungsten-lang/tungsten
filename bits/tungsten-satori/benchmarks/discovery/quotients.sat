@@ -1,0 +1,39 @@
++ problem.tower_sixteen :
+    ∃ p : ℚ → ℚ, ∃ a b c d : ℚ → ℚ → ℚ → ℚ → ℚ,
+      (∀ x y z w : ℚ, p x = a x y z w * (x^2-y) + b x y z w * (y^2-z) +
+          c x y z w * (z^2-w) + d x y z w * (w^2-2)) ∧ p 0 ≠ 0
+
++ problem.tower_thirty_two :
+    ∃ p : ℚ → ℚ, ∃ a b c d e : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ,
+      (∀ x y z w v : ℚ, p x = a x y z w v * (x^2-y) + b x y z w v * (y^2-z) +
+          c x y z w v * (z^2-w) + d x y z w v * (w^2-v) +
+          e x y z w v * (v^2-2)) ∧ p 0 ≠ 0
+
++ problem.tower_twenty_seven :
+    ∃ p : ℚ → ℚ, ∃ a b c : ℚ → ℚ → ℚ → ℚ,
+      (∀ x y z : ℚ, p x = a x y z * (x^3-y) + b x y z * (y^3-z) +
+          c x y z * (z^3-5)) ∧ p 0 ≠ 0
+
++ problem.sum_nine :
+    ∃ p : ℚ → ℚ, ∃ a b : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p (x+y) = a x y * (x^3-2) + b x y * (y^3-3)) ∧ p 0 ≠ 0
+
++ problem.product_twelve :
+    ∃ p : ℚ → ℚ, ∃ a b : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p (x*y) = a x y * (x^3-2) + b x y * (y^4-3)) ∧ p 0 ≠ 0
+
++ problem.sum_twelve :
+    ∃ p : ℚ → ℚ, ∃ a b : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p (x+y) = a x y * (x^3-2) + b x y * (y^4-3)) ∧ p 0 ≠ 0
+
++ problem.thick_root :
+    ∃ p : ℚ → ℚ, ∃ a : ℚ → ℚ,
+      (∀ x : ℚ, p (x+1) = a x * (x^14)) ∧ p 0 ≠ 0
+
++ problem.reverse_nineteen :
+    ∃ p : ℚ → ℚ, ∃ a : ℚ → ℚ,
+      ∀ x : ℚ, p (x^2) - x = a x * (x^19-3)
+
++ problem.grid_nine :
+    ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ a b : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p (x+k*y) - x = a x y * (x^3-x) + b x y * (y^3-y)) ∧ 0 < k

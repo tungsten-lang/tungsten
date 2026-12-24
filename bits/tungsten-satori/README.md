@@ -266,26 +266,29 @@ for the first nonzero coefficient and its order together, including
 symbolic Cauchy products.
 
 [Coordinate discovery](lib/coordinates.w) offers DETOUR several
-decompositions F(G(x,y,z)), including shifts of the inner coordinate.
+decompositions F(G) in up to six variables, including shifts of G.
 A shorter formula can win, or a side condition can force a different
 degree or origin. [Extension search](lib/extension_witness.w) can
-choose a primitive element in a small polynomial quotient and recover
-each original variable as a polynomial in it. For example, given
-x² = y² = 2, it chooses H = x+2y and recovers x = (H³−14H)/12
-and y = (26H−H³)/24.
+find polynomial relations through degree 32. [Primitive element
+search](lib/primitive_search.w) works over the standard monomials of
+a quotient of dimension up to 32. It can combine variables and products
+with independent coefficients and fit point constraints. For x³ = 2
+and y⁴ = 3 it chooses H = xy³ and recovers x = H⁴/54 and y = H³/18.
+Rank tests and proof construction have finite work budgets.
 
-[Gröbner reduction](lib/polynomial_ideal.w) uses Tungsten’s labelled
-basis computation when leading monomials overlap. It returns multipliers
+[Gröbner reduction](lib/polynomial_ideal.w) handles up to eight input
+equations, eliminating redundant pivots and isolated variables before
+Tungsten’s labelled basis computation. It returns multipliers
 of the input equations. Both discovery and the polynomial fallback in
 `auto` use these to produce checked identities. For x² = y and xy = 1,
 the certificate for y³ = 1 is
 y³−1 = −y²(x²−y) + (xy+1)(xy−1).
 
 The [discovery benchmark](benchmarks/discovery/README.md) compares bare
-`auto` and `prove` on 113 statement-only problems. It checks 205 explicit
-witnesses including 155 functions, at least 15 intermediate lemmas,
-and 37 controls that should stay open. A separate uncached audit checks
-the scripts, ten algebraic relations, six coordinate choices and three
+`auto` and `prove` on 140 statement-only problems. It checks 414 explicit
+witnesses including 363 functions, at least 15 intermediate lemmas,
+and 45 controls that should stay open. A separate uncached audit checks
+the scripts, 21 algebraic relations, 16 coordinate choices and three
 versions of each sphere packing numerator. Run it with the release
 binary above.
 

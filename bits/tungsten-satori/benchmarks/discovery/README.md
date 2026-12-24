@@ -18,17 +18,17 @@ TUNGSTEN_MEMORY_LIMIT=2400M ruby "$D/run.rb" /tmp/satori
 /tmp/satori prove "$D/weights.sat" > /tmp/weights.sat && /tmp/satori --audit --no-cache /tmp/weights.sat
 ```
 
-The suite contains 113 problems and 37 controls. The newest 19
-problems exercise representation choice, primitive elements and
-Gröbner reduction. Running the same three files separately with the
-release at `15081b5eb` solved 3 of 19. This pass solved all 19.
+The suite contains 140 problems and 45 controls. The 27 new problems
+exercise larger polynomial systems, high-dimensional quotients and
+primitive elements. On the same three files the release at `2883786d2`
+solved one of 27, the nine-point grid. This pass solved all 27.
 These are development examples.
 
-In one local release run bare `auto` solved 12/113. Discovery solved
-113/113 in 3.09 seconds with warm imports and printed 205 witnesses,
-including 155 functions, plus 17 intermediate lemmas. All 37 controls
-stayed open in 3.51 seconds. An uncached audit replayed all 113
-proofs and 22 reference comparisons in 23.38 seconds. These are
+In one local release run bare `auto` solved 13/140. Discovery solved
+140/140 in 3.44 seconds with warm imports and printed 414 witnesses,
+including 363 functions, plus 17 intermediate lemmas. All 45 controls
+stayed open in 3.88 seconds. An uncached audit replayed all 140
+proofs and 43 reference comparisons in 29.31 seconds. These are
 single observations. An open goal alone does not establish that a
 statement is false. In particular, the control with x² = y² = 0
 tests the absence of a polynomial power basis.
@@ -63,6 +63,9 @@ the cached imports. The percentages compare two-run means on one Mac.
 | [Five representations](representations.sat) | Competing degrees and translated coordinates with side conditions |
 | [Eight ideal computations](ideals.sat) | Direct multipliers, elimination polynomials and equalities using higher-degree multipliers |
 | [Six primitive elements](primitive.sat) | Three free generators with simultaneous inverses and three parameter searches |
+| [Eight larger systems](systems.sat) | Eliminate up to six variables and track up to eight original equations |
+| [Nine larger quotients](quotients.sat) | High powers, a repeated root, inverse coordinates and a nine-point grid |
+| [Ten free generators](generators.sat) | Nonlinear combinations, rational normalizations and simultaneous recovery of up to six coordinates |
 
 ### Weighted DETOUR enumeration
 
@@ -101,7 +104,7 @@ preclude a guarantee of global optimality or minimum running time.
 ### Automatic coordinates
 
 [Coordinate search](../../lib/coordinates.w) matches P = F(G) over ℚ
-or ℝ with up to three input variables. It normalizes G to be monic with
+or ℝ with up to six input variables. It normalizes G to be monic with
 zero constant term and tries outer degrees k from two through eight.
 Each exponent in the leading monomial of P must be divisible by k.
 If L leads G and A leads F, a new lower term u of G first contributes
@@ -129,55 +132,74 @@ in the expanded skew quartic and proves
 
 [Extension search](../../lib/extension_witness.w) reduces successive
 powers of a proposed generator H modulo the supplied polynomials Dᵢ.
-Exact elimination seeks a dependence among the remainders through
-degree eight. For a requested coordinate T it instead tries to express
-T in that span. The solver reconstructs the cofactors by dividing P(H) − T and
-prints a certificate of the form P(H) − T = Σ Qᵢ Dᵢ, taking T = 0
-for a relation. The checker verifies the identity for arbitrary
-inputs. A nonzero constant term rules out the zero polynomial in
-the relation problems.
+Exact elimination seeks a dependence through degree 32. For a requested
+coordinate T, search stops as soon as the remainders span T. Repeated
+products use a sparse table of monomial reductions shared across all
+generator trials for this ideal.
 
-For x² = 2 and y² = 3, Satori recovers both
-P(t) = t⁴ − 10t² + 1 and x = ((x+y)³ − 9(x+y))/2. The runner checks
-the ten output relations against reference polynomials after
-discovery. They include a repeated root, a drop in degree and a
-degree-six relation for a sum of a cubic and a quadratic generator.
+Every success produces an identity P(H) − T = Σ Qᵢ Dᵢ with T = 0 for
+a relation. Small cases use direct division. For dense or high-degree
+powers the solver reduces each step of Horner evaluation. A multiplier
+q obtained at coefficient i contributes Hⁱq to the final multiplier.
+This keeps the powers factored in the proof and lets the checker
+independently expand both sides. For example, given x³ = 2 and y³ = 3,
+the relation for x+y is (t³−5)³−162t³. The runner checks 21 relations,
+including t³²−2 from a chain of five squarings. The degree-12 example
+has an independent reference computed as a cubic norm.
 
 ### Choosing a primitive element
 
-For a free generator the statement asks for H, an inverse polynomial
-for each coordinate and a matrix of cofactors. Search enumerates
-standard monomials up to quotient dimension n = 8. It tries H = x+k y
-or H = x+k y+k² z, starting at k = 0. The same elimination rows test
-whether 1,H,…,Hⁿ⁻¹ span the quotient and recover all inverse maps.
-Only full rank qualifies for this task. If x² = y² = 2, both x and
-x+y lose information. The winning generator H = x+2y gives
-x = (H³−14H)/12 and y = (26H−H³)/24.
+For a free generator the statement asks for H, one inverse polynomial
+for each coordinate and a matrix of cofactors.
+[Primitive search](../../lib/primitive_search.w) enumerates standard
+monomials up to quotient dimension n = 32. Their span contains every
+element of the quotient. The search also keeps the original axes as
+possible short representatives. Each prescribed point value of H
+cuts the coefficient space by one linear equation. The solver updates
+an origin and the remaining directions by exact rational elimination.
 
-For a family of parameter degree d, column j of the power matrix has
-degree at most d j in k. The determinant has degree at most
-d n(n−1)/2. One more distinct sample than this bound suffices to
-detect a nonzero determinant. The implementation has a shared work
-budget and offers up to three successful choices to DETOUR. A supplied
-family asking for just one inverse only needs that target in the span.
-Its trials start at k = 1. Outside the dimension bound this partial
-search retains the earlier six trials.
+The rank of 1,H,…,Hⁿ⁻¹ measures how many independent coordinates H
+can express. Search tries individual directions first. From a candidate
+of rank r it tests H+tD along each remaining direction D. A minor of
+the first r+1 powers has degree at most r(r+1)/2 in t, with a known
+zero at t = 0. This bounds the number of failed samples on a line
+before restarting from a better candidate. The coefficients of
+different directions can change independently. The algorithm searches
+a finite set of representatives under a work budget, so it can miss
+solutions, particularly with additional side conditions.
 
-For x in {0,1,4,6} and y in {0,1}, each k from 1 to 6 occurs as a
-positive difference of two x values, so x+k y cannot recover x.
-The solver finds k = 7 and prints an inverse and both multipliers.
-These checks establish polynomial identities. They make no claim of
-irreducibility, minimal degree or field structure.
+Only full rank qualifies for simultaneous recovery. For x³ = 2 and
+y⁴ = 3, DETOUR selects H = xy³, giving x = H⁴/54 and y = H³/18.
+On the Boolean cube it finds x+4y+2z and recovers all three bits.
+The largest example has six variables and quotient dimension 32.
+Its proof prints 43 functions, including the 36 multipliers checked
+against the original equations. The [focused spec](../../spec/quotient_discovery_spec.w)
+requires this proof to replay with `ring` alone.
+
+For a supplied scalar family only the requested projection needs
+to be recoverable. With parameter degree d, the determinant of the
+power matrix has degree at most d n(n−1)/2. Search tries up to one
+more positive integer than that bound, falling back to six trials
+outside the dimension limit. Both modes offer at most three successful
+choices to DETOUR. The identities do not establish irreducibility,
+minimal degree or field structure.
 
 ### Gröbner bases and proof replay
 
-[Ideal reduction](../../lib/polynomial_ideal.w) keeps the direct
-division path for pairwise coprime leading monomials. Otherwise it uses
+[Ideal reduction](../../lib/polynomial_ideal.w) accepts up to six
+variables and eight relations. It eliminates shared pivots and discards
+redundant rows while preserving the original labels. Pairwise coprime
+leading monomials allow direct division. If overlap remains, the solver
+first isolates variables occurring just once as a linear term. For
+x² = y, y² = z, z² = w, w² = v and xy = 1, removing v, w and z leaves
+just x² = y and xy = 1 for completion.
+
+The remaining equations go to
 [Tungsten's labelled Gröbner basis](../../../../core/algebra/groebner_certificates.w)
-in lexicographic order over the rationals. Completion accepts at most
-three variables, three relations and ten terms per relation. The input
-degree limit is four for one or two variables and three for three
-variables. The pair budget is 24.
+in lexicographic order over the rationals. Completion allows at most
+ten terms per input, degree four per equation, a product of degrees
+up to 64 and a budget of 64 pairs. The direct and triangular paths
+can handle higher degrees.
 
 Search matches each multiplier by its binder, so the terms may be
 reordered, grouped or subtracted. For each basis element Bⱼ the

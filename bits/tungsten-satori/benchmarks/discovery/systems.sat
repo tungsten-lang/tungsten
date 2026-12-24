@@ -1,0 +1,41 @@
++ problem.four_roots :
+    ∃ p : ℚ → ℚ, ∃ a b c d : ℚ → ℚ → ℚ → ℚ → ℚ,
+      (∀ x y z w : ℚ, p w = a x y z w * (x+y+z+w-10) + b x y z w * (x*y+x*z+x*w+y*z+y*w+z*w-35) +
+          c x y z w * (x*y*z+x*y*w+x*z*w+y*z*w-50) + d x y z w * (x*y*z*w-24)) ∧ p 0 ≠ 0
+
++ problem.coupled_four :
+    ∃ a b c d : ℚ → ℚ → ℚ → ℚ → ℚ,
+      ∀ x y z w : ℚ, w^5 - 16 = a x y z w * (x^2-y) + b x y z w * (x*y-z) +
+          c x y z w * (x*z-w) + d x y z w * (x*w-2)
+
++ problem.coupled_five :
+    ∃ p : ℚ → ℚ, ∃ a b c d e : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ,
+      (∀ x y z w v : ℚ, p v = a x y z w v * (x^2-y) + b x y z w v * (y^2-z) +
+          c x y z w v * (z^2-w) + d x y z w v * (w^2-v) +
+          e x y z w v * (x*y-1)) ∧ p 0 ≠ 0
+
++ problem.six_pivots :
+    ∃ p : ℚ → ℚ, ∃ a b c d e f : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ,
+      (∀ x y z w v u : ℚ, p u = a x y z w v u * (x-y) + b x y z w v u * (y-z) +
+          c x y z w v u * (z-w) + d x y z w v u * (w-v) +
+          e x y z w v u * (v-u) + f x y z w v u * (x^2-7)) ∧ p 0 ≠ 0
+
++ problem.eight_relations :
+    ∃ a b c d e f g i : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ,
+      ∀ x y z w v u : ℚ, u^4 - 49 = a x y z w v u * (x-y) + b x y z w v u * (y-z) +
+          c x y z w v u * (x-z) + d x y z w v u * (z-w) +
+          e x y z w v u * (w-v) + f x y z w v u * (v-u) +
+          g x y z w v u * (3*y-3*u) + i x y z w v u * (x^2-7)
+
++ problem.two_pairs :
+    ∃ p : ℚ → ℚ, ∃ a b c d : ℚ → ℚ → ℚ → ℚ → ℚ,
+      (∀ x y z w : ℚ, p (y+w) = a x y z w * (x+y-3) + b x y z w * (x*y-2) +
+          c x y z w * (z+w-7) + d x y z w * (z*w-12)) ∧ p 0 ≠ 0
+
++ problem.scaled_chain :
+    ∃ a b c d : ℝ → ℝ → ℝ → ℝ → ℝ,
+      ∀ x y z w : ℝ, w^2 - 2880 = a x y z w * (2*x-y) + b x y z w * (3*y-z) +
+          c x y z w * (4*z-w) + d x y z w * (x^2-5)
+
++ problem.four_equations (x y z w : ℚ) (a : x^2=y) (b : y^2=z) (c : z^2=w) (d : x*y=1) :
+    x+w^8 = 2*w^2

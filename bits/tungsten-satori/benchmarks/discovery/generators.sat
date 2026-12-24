@@ -1,0 +1,107 @@
++ problem.last_axis :
+    ∃ h : ℚ → ℚ → ℚ, ∃ p q : ℚ → ℚ,
+    ∃ a b c d : ℚ → ℚ → ℚ,
+      ∀ x y : ℚ,
+        (p (h x y) - x = a x y * (x-y^3) + b x y * (y^12-2)) ∧
+        (q (h x y) - y = c x y * (x-y^3) + d x y * (y^12-2))
+
++ problem.primitive_product :
+    ∃ h : ℚ → ℚ → ℚ, ∃ p q : ℚ → ℚ,
+    ∃ a b c d : ℚ → ℚ → ℚ,
+      ∀ x y : ℚ,
+        (p (h x y) - x = a x y * (x^3-2) + b x y * (y^4-3)) ∧
+        (q (h x y) - y = c x y * (x^3-2) + d x y * (y^4-3))
+
++ problem.nonlinear_axis :
+    ∃ h : ℚ → ℚ → ℚ, ∃ p q : ℚ → ℚ,
+    ∃ a b c d : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ,
+        (p (h x y) - x = a x y * (x^2-2) + b x y * (y^2-3)) ∧
+        (q (h x y) - y = c x y * (x^2-2) + d x y * (y^2-3))) ∧
+      h 0 0 = 0 ∧ h 1 0 = 0 ∧ h 0 1 = 1 ∧ h 1 1 = 2
+
++ problem.rational_generator :
+    ∃ h : ℚ → ℚ → ℚ, ∃ p q : ℚ → ℚ,
+    ∃ a b c d : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ,
+        (p (h x y) - x = a x y * (x^2-2) + b x y * (y^2-2)) ∧
+        (q (h x y) - y = c x y * (x^2-2) + d x y * (y^2-2))) ∧
+      h 0 0 = 1/3 ∧ h 1 0 = 4/3 ∧ h 0 1 = 5/6 ∧ h 1 1 = 11/6
+
++ problem.signed_generator :
+    ∃ h : ℚ → ℚ → ℚ, ∃ p q : ℚ → ℚ,
+    ∃ a b c d : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ,
+        (p (h x y) - x = a x y * (x^2-2) + b x y * (y^2-3)) ∧
+        (q (h x y) - y = c x y * (x^2-2) + d x y * (y^2-3))) ∧
+      h 0 0 = 0 ∧ h 1 0 = 1 ∧ h 0 1 = -1
+
++ problem.third_axis :
+    ∃ h : ℚ → ℚ → ℚ → ℚ, ∃ p q r : ℚ → ℚ,
+    ∃ a b c d e f g i j : ℚ → ℚ → ℚ → ℚ,
+      ∀ x y z : ℚ,
+        (p (h x y z) - x = a x y z * (x-z^2) + b x y z * (y-z^4) +
+          c x y z * (z^10-2)) ∧
+        (q (h x y z) - y = d x y z * (x-z^2) + e x y z * (y-z^4) +
+          f x y z * (z^10-2)) ∧
+        (r (h x y z) - z = g x y z * (x-z^2) + i x y z * (y-z^4) +
+          j x y z * (z^10-2))
+
++ problem.four_inverses :
+    ∃ h : ℚ → ℚ → ℚ → ℚ → ℚ, ∃ p q r p1 : ℚ → ℚ,
+    ∃ a b c d e f g i j l m n o s t r1 : ℚ → ℚ → ℚ → ℚ → ℚ,
+      ∀ x y z w : ℚ,
+        (p (h x y z w) - x = a x y z w * (x-y^2) + b x y z w * (y-z^2) +
+          c x y z w * (z-w^2) + d x y z w * (w^16-2)) ∧
+        (q (h x y z w) - y = e x y z w * (x-y^2) + f x y z w * (y-z^2) +
+          g x y z w * (z-w^2) + i x y z w * (w^16-2)) ∧
+        (r (h x y z w) - z = j x y z w * (x-y^2) + l x y z w * (y-z^2) +
+          m x y z w * (z-w^2) + n x y z w * (w^16-2)) ∧
+        (p1 (h x y z w) - w = o x y z w * (x-y^2) + s x y z w * (y-z^2) +
+          t x y z w * (z-w^2) + r1 x y z w * (w^16-2))
+
++ problem.independent_axes :
+    ∃ h : ℚ → ℚ → ℚ → ℚ, ∃ p q r : ℚ → ℚ,
+    ∃ a b c d e f g i j : ℚ → ℚ → ℚ → ℚ,
+      (∀ x y z : ℚ,
+        (p (h x y z) - x = a x y z * (x^2-2) + b x y z * (y^2-2) +
+          c x y z * (z-x)) ∧
+        (q (h x y z) - y = d x y z * (x^2-2) + e x y z * (y^2-2) +
+          f x y z * (z-x)) ∧
+        (r (h x y z) - z = g x y z * (x^2-2) + i x y z * (y^2-2) +
+          j x y z * (z-x))) ∧
+      h 0 0 0 = 0 ∧ h 0 0 1 = 0
+
++ problem.boolean_cube :
+    ∃ h : ℚ → ℚ → ℚ → ℚ, ∃ p q r : ℚ → ℚ,
+    ∃ a b c d e f g i j : ℚ → ℚ → ℚ → ℚ,
+      ∀ x y z : ℚ,
+        (p (h x y z) - x = a x y z * (x^2-x) + b x y z * (y^2-y) +
+          c x y z * (z^2-z)) ∧
+        (q (h x y z) - y = d x y z * (x^2-x) + e x y z * (y^2-y) +
+          f x y z * (z^2-z)) ∧
+        (r (h x y z) - z = g x y z * (x^2-x) + i x y z * (y^2-y) +
+          j x y z * (z^2-z))
+
++ problem.six_inverses :
+    ∃ h : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ, ∃ p q r p1 p2 p3 : ℚ → ℚ,
+    ∃ a b c d e f g i j l m n o s t r1 s1 t1 u1 v1 w1 q1 q2 q3 q4 q5 q6 q7 q8 q9 q10 q11 q12 q13 q14 q15 : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ,
+      ∀ x y z w v u : ℚ,
+        (p (h x y z w v u) - x = a x y z w v u * (x-y^2) + b x y z w v u * (y-z^2) +
+          c x y z w v u * (z-w^2) + d x y z w v u * (w-v^2) +
+          e x y z w v u * (v-u^2) + f x y z w v u * (u^32-2)) ∧
+        (q (h x y z w v u) - y = g x y z w v u * (x-y^2) + i x y z w v u * (y-z^2) +
+          j x y z w v u * (z-w^2) + l x y z w v u * (w-v^2) +
+          m x y z w v u * (v-u^2) + n x y z w v u * (u^32-2)) ∧
+        (r (h x y z w v u) - z = o x y z w v u * (x-y^2) + s x y z w v u * (y-z^2) +
+          t x y z w v u * (z-w^2) + r1 x y z w v u * (w-v^2) +
+          s1 x y z w v u * (v-u^2) + t1 x y z w v u * (u^32-2)) ∧
+        (p1 (h x y z w v u) - w = u1 x y z w v u * (x-y^2) + v1 x y z w v u * (y-z^2) +
+          w1 x y z w v u * (z-w^2) + q1 x y z w v u * (w-v^2) +
+          q2 x y z w v u * (v-u^2) + q3 x y z w v u * (u^32-2)) ∧
+        (p2 (h x y z w v u) - v = q4 x y z w v u * (x-y^2) + q5 x y z w v u * (y-z^2) +
+          q6 x y z w v u * (z-w^2) + q7 x y z w v u * (w-v^2) +
+          q8 x y z w v u * (v-u^2) + q9 x y z w v u * (u^32-2)) ∧
+        (p3 (h x y z w v u) - u = q10 x y z w v u * (x-y^2) + q11 x y z w v u * (y-z^2) +
+          q12 x y z w v u * (z-w^2) + q13 x y z w v u * (w-v^2) +
+          q14 x y z w v u * (v-u^2) + q15 x y z w v u * (u^32-2))

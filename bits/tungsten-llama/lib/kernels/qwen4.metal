@@ -64,14 +64,21 @@ kernel void nv_swiglu(device const float *gu [[buffer(0)]],
   hidden[i] = gu[j] / (1.0f + exp(-gu[j])) * gu[j + 512];
 }
 
-// Each head selects just one row from its shard. No dense table upload.
-kernel void nv_ngram(device const uchar *w [[buffer(0)]],
-                     device const uchar *scale [[buffer(1)]],
-                     device const float *global_scale [[buffer(2)]],
-                     device float *out [[buffer(3)]],
+// One 76-byte record per hash head in shared memory. Packed values,
+// block scales and global scale arrive together in the CPU gather.
+struct NgramRow {
+  uchar packed[64];
+  uchar scales[8];
+  float global_scale;
+};
+
+kernel void nv_ngram(device const NgramRow *rows [[buffer(0)]],
+                     device float *out [[buffer(1)]],
                      uint i [[thread_position_in_grid]]) {
-  uchar b = w[i / 2] >> ((i & 1) * 4);
-  out[i] = e2m1(b) * e4m3(scale[i / 16]) * global_scale[i / 128];
+  device const NgramRow &row = rows[i / 128];
+  uint col = i % 128;
+  uchar b = row.packed[col / 2] >> ((col & 1) * 4);
+  out[i] = e2m1(b) * e4m3(row.scales[col / 16]) * row.global_scale;
 }
 
 kernel void expand_bf16(device const ushort *src [[buffer(0)]],

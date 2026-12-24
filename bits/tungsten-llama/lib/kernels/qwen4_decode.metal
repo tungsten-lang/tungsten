@@ -9,15 +9,17 @@ inline float e4m3(uchar b) {
   return float(as_type<half>(v)) * 256.0f;
 }
 
-inline float nv(uchar b) {
+// E2M1 mapped into the low half exponent range. Apply the common
+// 2^14 conversion factor once to the scale for both packed weights.
+inline float nv_unscaled(uchar b) {
   ushort v = ushort((b & 7) << 9) | ushort((b & 8) << 12);
-  return float(as_type<half>(v)) * 16384.0f;
+  return float(as_type<half>(v));
 }
 
 // Spell out both rounded multiply-adds. Sharing a nibble pair between
 // two inputs otherwise lets the compiler contract different operands.
 inline float nv_mac(float sum, float2 x, uchar b, uchar scale) {
-  return fma(fma(nv(b >> 4), x.y, nv(b) * x.x), e4m3(scale), sum);
+  return fma(fma(nv_unscaled(b >> 4), x.y, nv_unscaled(b) * x.x), e4m3(scale) * 16384.0f, sum);
 }
 
 inline float mx(device const uchar *w, device const uchar *s, uint i, float x) {
@@ -347,18 +349,29 @@ kernel void q4_draft_id(device const uint *choice [[buffer(0)]],
   out[0] = i < prefix ? i : ids[i - prefix];
 }
 
-// The target predicts the next input on each branch. Row zero is
-// authoritative on a miss. The second row is causal and used only on
-// a hit. Both paths leave the next cache write at the right position.
+// Keep the acceptance decision on the GPU. Both keys are already in
+// the cache, but only the live query needs a projection and attention.
+// Its rotary position equals the visible KV length in the draft layer.
 kernel void q4_select_ahead(device const uint *target [[buffer(0)]],
                             device const uint *tokens [[buffer(1)]],
                             device const float *streams [[buffer(2)]],
                             device float *selected [[buffer(3)]],
                             device uint *next [[buffer(4)]],
+                            device const float *x [[buffer(5)]],
+                            device float *live_x [[buffer(6)]],
+                            device const float *inj [[buffer(7)]],
+                            device float *live_inj [[buffer(8)]],
+                            device uint *length [[buffer(9)]],
+                            constant uint &first [[buffer(10)]],
                             uint i [[thread_position_in_grid]]) {
   uint hit = uint(target[0] == tokens[1]);
   selected[i] = streams[hit * 8192 + i];
-  if (!i) next[0] = target[hit];
+  if (i < 2048) live_x[i] = x[hit * 2048 + i];
+  if (i < 4) live_inj[i] = inj[hit * 4 + i];
+  if (!i) {
+    next[0] = target[hit];
+    length[0] = first + hit;
+  }
 }
 
 // One threadgroup owns an output channel for both verification rows.
@@ -406,7 +419,7 @@ kernel void q4_down_pair(device const uchar *w [[buffer(0)]],
     }
   } else {
     float a = 0, b = 0;
-    #pragma clang loop unroll_count(2)
+    #pragma clang loop unroll_count(8)
     for (uint i = lane; i < 512; i += 32) {
       uint p = row * 512 + i;
       a += mx(sw, ss, p, hidden[i]);

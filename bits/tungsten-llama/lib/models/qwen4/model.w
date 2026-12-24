@@ -12,8 +12,9 @@ in Tungsten:Llama
 Q4_CONTEXT = 2048
 Q4_VOCAB = 248320
 # Every ID after the last middle block is always included by the draft.
-Q4_PREFIX = 65536
+Q4_PREFIX = 32768
 Q4_SPECIAL = 512
+Q4_GROUP_ROWS = 8
 Q4_EPS = ~0.000001
 
 # Keep costs across requests and update each acceptance probability
@@ -125,6 +126,8 @@ Q4_EPS = ~0.000001
     @depth_counts = [0, 0, 0, 0]
     @draft_fence = nil
     @prepare_next = false
+    @replay = @mtp && ccall("__w_env", "QWEN4_REPLAY") != "0"
+    @repair_fence = nil
     @ahead = @fused && mode == "1" && ccall("__w_env", "QWEN4_AHEAD") != "0"
     head = ccall("__w_env", "QWEN4_DRAFT_HEAD")
     if head != nil && head != "" && head != "full" && head != "short"
@@ -171,13 +174,13 @@ Q4_EPS = ~0.000001
         "q4_attention", "q4_route", "q4_prepare_attention", "q4_inject_norm"])
     if @mtp
       library("qwen3_6/decode_multi", ["bf16_embedding_lookup_multi"])
-      library("qwen4_fn/mtp_ops", ["mtp_fuse_add", "bf16_moe_gather_multi"])
-      library("qwen4_fn/fn_multi", ["bf16_matvec_multi_p"])
+      library("qwen4_fn/mtp_ops", ["mtp_fuse_add"])
       library("shared/rms_norm_batch", ["rms_norm_batch"])
     if @capacity > 1
-      library("qwen4_mm", ["q4_bf_two", "q4_mx_short", "q4_bf_short", "q4_mx_mm", "q4_bf_mm", "q4_mx_mma", "q4_bf_mma"])
+      library("qwen4_mm", ["q4_draft_bf", "q4_bf_two", "q4_mx_short", "q4_bf_short",
+        "q4_mx_mm", "q4_bf_mm", "q4_mx_mma", "q4_bf_mma"])
       library("qwen4_prefill", ["q4_embed", "q4_mx_prompt", "q4_bf_prompt", "q4_norm", "q4_mix", "q4_inject",
-        "q4_ple_gate", "q4_ple_conv", "q4_gdn_conv", "q4_gates", "q4_delta", "q4_order", "q4_rope", "q4_combine"])
+        "q4_ple_gate", "q4_ple_conv", "q4_gdn_conv", "q4_gates", "q4_delta", "q4_replay_delta", "q4_order", "q4_rope", "q4_combine"])
     library("qwen4", ["mx_mv", "nv_expert", "nv_swiglu", "nv_ngram", "expand_bf16"])
     ["bf16_embedding_lookup", "bf16_matvec", "copy_f32_at", "per_head_norm", "kv_write", "silu_mul"].each ->(name)
       library("shared/" + name, [name])
@@ -197,8 +200,12 @@ Q4_EPS = ~0.000001
     @plans = {}
     if !@optimized then return
     lib = metal_compile_source(@device, read_file(__DIR__ + "/../../kernels/qwen4_mv.metal"))
+    if @mtp
+      @pipes["draft_gate"] = metal_pipeline_with_int_constants(lib, "draft_moe", [2048, 1, 1024])
+      @pipes["draft_down"] = metal_pipeline_with_int_constants(lib, "draft_moe", [512, 1, 2048])
     choices = [
-      ["mx", 2048, 8192, 4, 32], ["mx", 2048, 4096, 2, 128],
+      # Optional last two fields specialize the paired grid independently.
+      ["mx", 2048, 8192, 4, 32, 2, 64], ["mx", 2048, 4096, 2, 128, 2, 32],
       ["mx", 4096, 2048, 2, 64], ["mx", 8192, 256, 2, 32],
       ["mx", 256, 8192, 4, 64], ["mx", 8192, 4, 2, 32],
       ["mx", 2048, 512, 2, 64], ["mx", 512, 2048, 4, 64],
@@ -215,8 +222,11 @@ Q4_EPS = ~0.000001
       pipe = metal_pipeline_with_int_constants(lib, c[0] + "_rows", factors)
       plan = [pipe, work * 32 / (tg * r), tg]
       if c[0] == "mx" && @capacity >= 2
-        plan.push(metal_pipeline_with_int_constants(lib, "mx_two", [k, r, n]))
-      if c[0] == "nv" && @capacity >= 32
+        rows = c.size > 5 ? c[5] : r
+        threads = c.size > 5 ? c[6] : tg
+        paired = metal_pipeline_with_int_constants(lib, "mx_two", [k, rows, n])
+        plan.push([paired, n * 32 / (threads * rows), threads])
+      if c[0] == "nv" && @capacity >= Q4_GROUP_ROWS
         plan.push(metal_pipeline_with_int_constants(lib, "nv_ordered", factors))
       @plans[c[0] + k.to_s + "/" + n.to_s] = plan
 
@@ -315,6 +325,8 @@ Q4_EPS = ~0.000001
       l[:norm] = vector(a + "norm.weight", 128, ~0.0)
       l[:cs] = recurrent_slots(3 * 8192)
       l[:ss] = recurrent_slots(32 * 128 * 128)
+      # One key vector, the per-channel deltas and the per-head decays.
+      if @replay then l[:update] = buf(2048 + 4096 + 32)
       l[:out] = mx(a + "out_proj", 4096, 2048)
     l
 
@@ -350,7 +362,12 @@ Q4_EPS = ~0.000001
           @st.tensor(w + ".scale")[:byte_length] != rows * 8 ||
           @st.tensor(w + ".global_scale")[:byte_length] != 4
         raise "Unexpected n-gram shard layout for [w]"
-      @tables.push([@st.mmap_for(w), @st.byte_offset(w), @st.mmap_for(w + ".scale"), @st.byte_offset(w + ".scale"), @st.mmap_for(w + ".global_scale"), @st.byte_offset(w + ".global_scale")])
+      # Keep the mmaps alive via @st. Transfer opaque words so the
+      # bit patterns of both scales and packed nibbles survive intact.
+      packed = @st.mmap_for(w).view_at(@st.byte_offset(w), 32, rows * 16)
+      scales = @st.mmap_for(w + ".scale").view_at(@st.byte_offset(w + ".scale"), 32, rows * 2)
+      global = @st.mmap_for(w + ".global_scale").view_at(@st.byte_offset(w + ".global_scale"), 32, 1)
+      @tables.push([packed, scales, global[0]])
       i += 1
     i = 0
     while i < 16
@@ -380,9 +397,8 @@ Q4_EPS = ~0.000001
     @low = buf(@capacity * 256)
     @mix = buf(@capacity * 8192)
     @inj = buf(@capacity * 4)
-    @packed_rows = buf(@capacity * 16 * 16)
-    @row_scales = buf(@capacity * 16 * 2)
-    @globals = buf(@capacity * 16)
+    @packed_rows = buf(@capacity * 16 * 19)
+    @staging = metal_buffer_view(@packed_rows, 32, @capacity * 16 * 19)
     @ngram = buf(@capacity * 2048)
     @ple_k = buf(@capacity * 8192)
     @ple_v = buf(@capacity * 2048)
@@ -456,7 +472,8 @@ Q4_EPS = ~0.000001
       return
     plan = w[4]
     if @rows == 2 && @matrix == "tile" && plan != nil
-      metal_dispatch_groups(@queue, plan[3], [w[0], w[1], x, y], plan[1], plan[2])
+      paired = plan[3]
+      metal_dispatch_groups(@queue, paired[0], [w[0], w[1], x, y], paired[1], paired[2])
       return
     if @rows > 1
       args = [w[0], w[1], x, y, w[2], w[3], @rows]
@@ -536,16 +553,21 @@ Q4_EPS = ~0.000001
       shard = (row / (@shard_rows ## i64)).to_i
       offset = (row % (@shard_rows ## i64)).to_i
       t = @tables[shard]
-      target = row_index * 16 + i
-      metal_buffer_write_from_mmap(@packed_rows, target * 64, t[0], t[1] + offset * 64, 64)
-      metal_buffer_write_from_mmap(@row_scales, target * 8, t[2], t[3] + offset * 8, 8)
-      metal_buffer_write_from_mmap(@globals, target * 4, t[4], t[5], 4)
+      target = (row_index * 16 + i) * 19
+      packed = t[0]
+      j = 0
+      while j < 16
+        @staging[target + j] = packed[offset * 16 + j]
+        j += 1
+      @staging[target + 16] = t[1][offset * 2]
+      @staging[target + 17] = t[1][offset * 2 + 1]
+      @staging[target + 18] = t[2]
       i += 1
     @prev2 = token == 248044 ? 248044 : @prev
     @prev = token
 
   -> engram(p)
-    dispatch("nv_ngram", [@packed_rows, @row_scales, @globals, @ngram], 2048 * @rows)
+    dispatch("nv_ngram", [@packed_rows, @ngram], 2048 * @rows)
     project(@ple[:key], @ngram, @ple_k)
     project(@ple[:value], @ngram, @ple_v)
     grouped(@h, @ple[:qn], @normalized)
@@ -566,7 +588,7 @@ Q4_EPS = ~0.000001
     if rows == 1 || @matrix == "rows"
       groups("q4_bf_prompt", args, rows * @tiles, 32)
     elsif @rows == 2 && @matrix == "tile"
-      groups("q4_bf_two", args, rows / 4, 32)
+      groups("q4_bf_two", args, rows, 32)
     elsif @rows <= 4 && @matrix == "tile"
       groups("q4_bf_short", args, rows / 4, 32)
     elsif @matrix == "mma"
@@ -604,7 +626,9 @@ Q4_EPS = ~0.000001
       groups("per_head_norm", [@k, @ks, 128, ~1.0 / 128, Q4_EPS / 128], 16 * @rows, 32)
     if @rows > 1
       if !@fused then dispatch("q4_gates", [@a, @b, l[:alog], l[:dt], @g, @beta, @rows * 32], @rows * 32)
-      groups("q4_delta", [@q, @k, @v, @g, @beta, ss[p], @delta, ss[1 - p], @rows, @verify, ss[2], ss[3]], 1024, 128)
+      compact = @replay && @verify == 1 && @rows == 2
+      groups("q4_delta", [@q, @k, @v, @g, @beta, ss[p], @delta, ss[1 - p],
+        @rows, compact ? 2 : @verify, compact ? l[:update] : ss[2], ss[3]], 1024, 128)
     else
       if !@fused then dispatch("gdn_g_beta", [@a, @b, l[:alog], l[:dt], @g, @beta, 32], 32)
       metal_dispatch_3d(@queue, @pipes["gated_delta_step"], [@q, @k, @v, @g, @beta, ss[p], @delta, ss[1 - p], 16, 32, 128, 128], 1, 32, 32, 32, 4, 1)
@@ -646,7 +670,7 @@ Q4_EPS = ~0.000001
 
   -> routed(w, x, y)
     plan = w[6]
-    if @rows >= 32
+    if @rows >= Q4_GROUP_ROWS
       metal_dispatch_groups(@queue, plan[3], [w[0], w[1], w[2], @indices, x, y, @order], plan[1] * @rows, plan[2])
     elsif plan == nil
       groups("nv_expert", [w[0], w[1], w[2], @indices, x, y, w[3], w[4], w[5]], 8 * w[4], 32)
@@ -668,8 +692,9 @@ Q4_EPS = ~0.000001
       # A repeated expert in the two verifier rows reads its packed
       # weights once. Each result still lands in its original slot.
       paired = @rows == 2 ? 1 : 0
+      threads = paired == 1 ? 32 : 64
       groups("q4_gate_up", [gu[0], gu[1], gu[2], @indices, @x, @mid,
-        sg[0], sg[1], su[0], su[1], @hidden, paired], 2304 * @rows, 64)
+        sg[0], sg[1], su[0], su[1], @hidden, paired], 4608 * @rows * 32 / threads, threads)
       if paired == 1 && @pair_sum
         groups("q4_down_pair", [down[0], down[1], down[2], @indices, @mid, sd[0], sd[1],
           @hidden, @scores, @sg, @y], 2048, 288)
@@ -677,9 +702,9 @@ Q4_EPS = ~0.000001
       groups("q4_down", [down[0], down[1], down[2], @indices, @mid, @routed, sd[0], sd[1], @hidden, @shared, paired], 2304 * @rows, 128)
       combine_experts()
       return
-    # At least 256 assignments for 256 experts. Visit repeated weights
-    # together, keeping the output slots and summation order unchanged.
-    if @rows >= 32
+    # Visit assignments to the same expert in groups of up to four,
+    # keeping the output slots and summation order unchanged.
+    if @rows >= Q4_GROUP_ROWS
       dispatch("q4_order", [@indices, @order, @rows * 8], @rows * 8)
     routed(l[:gate_up], @x, @gu)
     dispatch("nv_swiglu", [@gu, @mid], 4096 * @rows)
@@ -903,6 +928,9 @@ Q4_EPS = ~0.000001
   -> forward(token, pos, count, predict)
     row_count(count)
     pending = []
+    if @repair_fence != nil
+      pending.push(@repair_fence)
+      @repair_fence = nil
     if count == 1 && @fused && @capacity > 1 then metal_buffer_write_i32(@tokens, 0, token)
     metal_batch_begin(@queue)
     if count > 1 || (@fused && @capacity > 1)
@@ -921,15 +949,8 @@ Q4_EPS = ~0.000001
         # Submit the embedding and first layer before touching the mmaps.
         if @optimized
           pending.push(metal_batch_commit_async(@queue))
+          metal_batch_begin(@queue)
         gather(token, 0)
-        if @draft_fence != nil
-          metal_command_buffer_wait(@draft_fence)
-          @draft_fence = nil
-        row = 1
-        while row < count
-          gather(metal_buffer_read_i32(@tokens, row), row)
-          row += 1
-        if @optimized then metal_batch_begin(@queue)
         engram(@slot)
       if i <= 1
         collapse(l[:attn], @h)
@@ -945,6 +966,17 @@ Q4_EPS = ~0.000001
       # All other blocks can apply this update with the next RMSNorm.
       if i == 0 || i == 39 then inject()
       i += 1
+      # Finish encoding before waiting for the proposal. The staged
+      # rows are shared and the first buffer that reads them is still
+      # uncommitted. No GPU access can race the remaining CPU writes.
+      if i == 5
+        if @draft_fence != nil
+          metal_command_buffer_wait(@draft_fence)
+          @draft_fence = nil
+        row = 1
+        while row < count
+          gather(metal_buffer_read_i32(@tokens, row), row)
+          row += 1
       # Submit five layers at a time so Metal can start while the host
       # encodes the next block. One serial queue orders all state writes.
       if @optimized && i < 40 && i % 5 == 0
@@ -1021,6 +1053,7 @@ Q4_EPS = ~0.000001
     if @ahead
       @next_tokens = buf(@capacity)
       @next_id = buf(1)
+      @live_length = buf(1)
     if @short_head
       @tail_blocks = (Q4_VOCAB - Q4_SPECIAL - Q4_PREFIX) / 32
       @short_size = Q4_PREFIX + @tail_blocks + Q4_SPECIAL
@@ -1039,7 +1072,7 @@ Q4_EPS = ~0.000001
     if count == 1
       groups("bf16_matvec", [w, x, y, k], n, 32)
     else
-      groups("bf16_matvec_multi_p", [w, x, y, k, n, count], n * ((count + 7) / 8).to_i, 32)
+      groups("q4_draft_bf", [w, x, y, k, n, count], n * ((count + 7) / 8).to_i, 32)
 
   # Pair each pre-mixer target state with the following input token.
   # Embedding lookup consumes either teacher-forced IDs or the preceding
@@ -1076,20 +1109,35 @@ Q4_EPS = ~0.000001
     prime_draft(pos, count)
     metal_batch_commit(@queue)
 
+  # The second cache row survives on a hit and is overwritten on a
+  # miss. Select the residual, injection and projection input together.
+  # @ple_v and @low are free until the next collapse.
+  -> ahead_attention(first)
+    prime_draft(first, 2)
+    dispatch("q4_select_ahead", [@id, @tokens, @draft_h, @h, @next_tokens,
+      @x, @ple_v, @inj, @low, @live_length, first], 8192)
+    @rows = 1
+    groups("bf16_matvec", [@draft[:q], @ple_v, @qkv, 2048], 8192, 32)
+    prepare_attention(@draft, first - 1, @live_length, 16)
+    groups("q4_attention", [@q, @draft[:kc], @draft[:vc], @values, @live_length], 16, 256)
+    dispatch("attn_output_gate", [@values, @z, 4096], 4096)
+    project(@draft[:out], @values, @y)
+    dispatch("q4_inject", [@h, @y, @low], 8192)
+
   -> draft_token(pos, count, ahead)
-    attention(@draft, pos - count, pos - count + 1)
-    dispatch("q4_inject", [@draft_h, @y, @inj], 8192 * count)
     if ahead
-      dispatch("q4_select_ahead", [@id, @tokens, @draft_h, @h, @next_tokens], 8192)
+      ahead_attention(pos - 1)
     else
+      attention(@draft, pos - count, pos - count + 1)
+      dispatch("q4_inject", [@draft_h, @y, @inj], 8192 * count)
       dispatch("copy_f32_at", [@draft_h, @h, (count - 1) * 8192, 0, 8192], 8192)
     @rows = 1
     collapse(@draft[:mlp], @h)
     bf_pair(@draft[:router], @draft[:seg], @router, @sg, 256, 1)
     groups("q4_route", [@router, @indices, @scores], 1, 32)
-    groups("bf16_moe_gather_multi", [@draft[:gu], @indices, @x, @gu, 2048, 1024, 2097152, 0, 8, 0], 1024, 64)
+    groups("draft_gate", [@draft[:gu], @indices, @x, @gu], 4096, 64)
     dispatch("nv_swiglu", [@gu, @mid], 4096)
-    groups("bf16_moe_gather_multi", [@draft[:down], @indices, @mid, @routed, 512, 2048, 1048576, 0, 8, 1], 2048, 64)
+    groups("draft_down", [@draft[:down], @indices, @mid, @routed], 4096, 128)
     shared_expert(@draft)
     collapse_after_inject(@draft[:mixer])
     draft_vocabulary(ahead ? @next_id : @id)
@@ -1138,6 +1186,19 @@ Q4_EPS = ~0.000001
     slots[@slot] = slots[index]
     slots[index] = saved
 
+  # A missed pair still has its original state. Reapply the saved
+  # first-row update on the same serial queue before the next layer
+  # can read it. With drafting in flight, defer only the host wait.
+  -> replay_first
+    metal_batch_begin(@queue)
+    @layers.each ->(l)
+      if l[:ss] != nil
+        groups("q4_replay_delta", [l[:ss][@slot], l[:update]], 1024, 128)
+    if @draft_fence != nil
+      @repair_fence = metal_batch_commit_async(@queue)
+    else
+      metal_batch_commit(@queue)
+
   # The first prefix occupies the original state slot. Middle prefixes
   # have their own slots. The final state is already selected on a hit.
   # Attention KV rows beyond the live prefix are overwritten on reuse.
@@ -1177,6 +1238,7 @@ Q4_EPS = ~0.000001
       if i == depth then break
       if actual != metal_buffer_read_i32(@tokens, i + 1)
         rollback(i)
+        if @replay && depth == 1 then replay_first()
         @prev = i == 0 ? token : result[i - 1]
         @prev2 = i == 0 ? prior : (i == 1 ? token : result[i - 2])
         break
@@ -1194,6 +1256,9 @@ Q4_EPS = ~0.000001
       if @draft_fence != nil
         metal_command_buffer_wait(@draft_fence)
         @draft_fence = nil
+      if @repair_fence != nil
+        metal_command_buffer_wait(@repair_fence)
+        @repair_fence = nil
 
   -> generate_tokens(token, pos, limit)
     @accepted = 0

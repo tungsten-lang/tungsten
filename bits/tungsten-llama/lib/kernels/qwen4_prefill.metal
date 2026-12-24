@@ -274,12 +274,38 @@ kernel void q4_delta(device const float *q [[buffer(0)]],
     float result = simd_sum(y);
     if (lane == 0) out[value] = result;
     // Disjoint slices. A rejected draft selects this slot directly.
-    if (verify && t + 1 < count) {
+    // Mode 2 is a single proposal. Save the first rank-one update
+    // instead of overwriting the input with 524,288 floats. Each key
+    // serves two heads, so only the first channel of the even head
+    // writes it. Both candidate states use the same original input.
+    if (verify == 2 && t == 0) {
+      if (channel % 256 == 0) {
+        for (uint i = 0; i < 4; i++) second[offset + i] = k[offset + i];
+      }
+      if (!lane) {
+        second[2048 + channel] = delta;
+        if (channel % 128 == 0) second[6144 + head] = g[head];
+      }
+    } else if (verify && t + 1 < count) {
       device float *dst = t == 0 ? prev : (t == 1 ? second : third);
       for (uint i = 0; i < 4; i++) dst[4 * tid + i] = s[i];
     }
   }
   for (uint i = 0; i < 4; i++) next[4 * tid + i] = s[i];
+}
+
+// On a miss restore only the first row. Preserve the rounded decay
+// before the multiply-add, exactly as in q4_delta above.
+kernel void q4_replay_delta(device float *state [[buffer(0)]],
+                            device const float *update [[buffer(1)]],
+                            uint tid [[thread_position_in_grid]]) {
+  uint channel = tid / 32, head = channel / 128;
+  uint offset = (head / 2) * 128 + (tid % 32) * 4;
+  float g = update[6144 + head], delta = update[2048 + channel];
+  for (uint i = 0; i < 4; i++) {
+    float decayed = state[4 * tid + i] * g;
+    state[4 * tid + i] = fma(update[offset + i], delta, decayed);
+  }
 }
 
 kernel void q4_rope(device float *x [[buffer(0)]],
@@ -322,8 +348,15 @@ kernel void q4_order(device const int *ids [[buffer(0)]],
                      constant uint &count [[buffer(2)]],
                      uint i [[thread_position_in_grid]]) {
   if (i >= count) return;
-  uint rank = 0;
-  for (uint j = 0; j < count; j++)
-    rank += uint(ids[j] < ids[i] || (ids[j] == ids[i] && j < i));
-  order[rank] = i;
+  // Up to 128 tokens times eight slots fit in the low ten bits.
+  // Encode a tile length on its first entry and zero on its followers.
+  uint rank = 0, before = 0, remaining = 0;
+  for (uint j = 0; j < count; j++) {
+    bool same = ids[j] == ids[i];
+    before += uint(same && j < i);
+    remaining += uint(same && j >= i);
+    rank += uint(ids[j] < ids[i]);
+  }
+  uint rows = (before & 3u) == 0 ? min(remaining, 4u) : 0;
+  order[rank + before] = (rows << 10) | i;
 }

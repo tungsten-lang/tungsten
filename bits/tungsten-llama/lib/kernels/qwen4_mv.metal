@@ -134,6 +134,50 @@ kernel void nv_rows(device const uchar *__restrict__ w [[buffer(0)]],
   nv_project(w, scales, global_scale, ids, x, out, tid, ((tid >> 5) * R) / N);
 }
 
+// Jobs are sorted by expert. The first slot in each run of up to four
+// projects all of its inputs together. Preserve the original token/slot
+// addresses and the exact two-FMA sequence of the verifier.
+template <uint T>
+inline void nv_tile(device const uchar *w, device const uchar *scales,
+                    device const float *global_scale, device const int *ids,
+                    device const float2 *x, device float *out, uint tid,
+                    device const uint *job) {
+  uint row = ((tid >> 5) * R) % N;
+  uint expert = ids[job[0] & 1023u];
+  uint base = expert * N + row;
+  uint slot[T], offset[T];
+  #pragma unroll
+  for (uint t = 0; t < T; t++) {
+    slot[t] = job[t] & 1023u;
+    offset[t] = (K == 512 ? slot[t] : slot[t] / 8) * (K / 2);
+  }
+  float acc[4][T] = {};
+  #pragma clang loop unroll_count(2)
+  for (uint i = tid & 31; i < K / 2; i += 32) {
+    float2 a[T];
+    #pragma unroll
+    for (uint t = 0; t < T; t++) a[t] = x[offset[t] + i];
+    #pragma unroll
+    for (uint j = 0; j < R; j++) {
+      uint p = (base + j) * (K / 2) + i;
+      uchar b = w[p];
+      float lo = from_e2m1(b), hi = from_e2m1(b >> 4);
+      float scale = from_e4m3(scales[p >> 3]);
+      #pragma unroll
+      for (uint t = 0; t < T; t++)
+        acc[j][t] = fma(fma(hi, a[t].y, lo * a[t].x), scale, acc[j][t]);
+    }
+  }
+  #pragma unroll
+  for (uint j = 0; j < R; j++) {
+    #pragma unroll
+    for (uint t = 0; t < T; t++) {
+      float sum = simd_sum(acc[j][t]);
+      if (!(tid & 31)) out[slot[t] * N + row + j] = sum * global_scale[expert];
+    }
+  }
+}
+
 kernel void nv_ordered(device const uchar *__restrict__ w [[buffer(0)]],
                        device const uchar *__restrict__ scales [[buffer(1)]],
                        device const float *__restrict__ global_scale [[buffer(2)]],
@@ -142,6 +186,29 @@ kernel void nv_ordered(device const uchar *__restrict__ w [[buffer(0)]],
                        device float *__restrict__ out [[buffer(5)]],
                        device const uint *order [[buffer(6)]],
                        uint tid [[thread_position_in_grid]]) {
-  uint slot = order[((tid >> 5) * R) / N];
-  nv_project(w, scales, global_scale, ids, x, out, tid, slot);
+  device const uint *job = order + ((tid >> 5) * R) / N;
+  switch (job[0] >> 10) {
+    case 1: nv_tile<1>(w, scales, global_scale, ids, x, out, tid, job); break;
+    case 2: nv_tile<2>(w, scales, global_scale, ids, x, out, tid, job); break;
+    case 3: nv_tile<3>(w, scales, global_scale, ids, x, out, tid, job); break;
+    case 4: nv_tile<4>(w, scales, global_scale, ids, x, out, tid, job); break;
+  }
+}
+
+// The BF16 predictor routes one token to eight experts. Each SIMD group
+// handles one row. Gate and up share the input, down reads its own slot.
+kernel void draft_moe(device const ushort *w [[buffer(0)]],
+                      device const int *ids [[buffer(1)]],
+                      device const float *x [[buffer(2)]],
+                      device float *out [[buffer(3)]],
+                      uint tid [[thread_position_in_grid]]) {
+  uint row = tid >> 5, slot = row / N;
+  uint base = ids[slot] * N + row % N;
+  x += (K == 512 ? slot * K : 0);
+  float v = 0;
+  #pragma clang loop unroll_count(2)
+  for (uint i = tid % 32; i < K; i += 32)
+    v += as_type<float>(uint(w[base * K + i]) << 16) * x[i];
+  float sum = simd_sum(v);
+  if (!(tid & 31)) out[row] = sum;
 }

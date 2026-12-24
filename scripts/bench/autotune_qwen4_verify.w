@@ -104,13 +104,13 @@ in Tungsten:Llama
     w = weights[0]
     k = w[2]
     n = draft ? Q4_PREFIX : w[3]
-    plan = w[4]
+    plan = draft ? w[4] : w[4][3]
     bindings = []
     weights.each ->(a)
       bindings.push([a[0], a[1], input, output])
     groups = plan[1] * n / w[3]
     current = (n * 32 / (groups * plan[2])).to_i.to_s + "x" + plan[2].to_s
-    arms = [[current, draft ? plan[0] : plan[3], groups, plan[2]]]
+    arms = [[current, plan[0], groups, plan[2]]]
     [1, 2, 4].each ->(r)
       if draft
         pipe = metal_pipeline_with_int_constants(@mv, "mx_rows", [k, r])
@@ -145,7 +145,7 @@ in Tungsten:Llama
       sd = l[:sd]
       gates.push([gu[0], gu[1], gu[2], @indices, @x, @mid, sg[0], sg[1], su[0], su[1], @hidden, 1])
       downs.push([down[0], down[1], down[2], @indices, @mid, sd[0], sd[1], @hidden, @scores, @sg, @y])
-    bench("gate_up_[overlap]", 40, gates, grid("q4_gate_up", 9216, 64),
+    bench("gate_up_[overlap]", 40, gates, grid("q4_gate_up", 9216, 32),
       [[@mid, 0, 8192], [@hidden, 0, 1024]], 40)
     # This reduction requires precisely nine SIMD groups.
     bench("down_pair_[overlap]", 40, downs, [["288", @pipes["q4_down_pair"], 2048, 288]],
@@ -166,10 +166,13 @@ in Tungsten:Llama
     args = []
     @layers.each ->(l)
       ss = l[:ss]
-      if ss != nil then args.push([@q, @k, @v, @g, @beta, ss[0], @delta, ss[1], 2, 1, ss[2], ss[3]])
+      if ss != nil
+        args.push([@q, @k, @v, @g, @beta, ss[0], @delta, ss[1], 2,
+          @replay ? 2 : 1, @replay ? l[:update] : ss[2], ss[3]])
     ss = @layers[0][:ss]
-    bench("delta", 30, args, grid("q4_delta", 4096, 128),
-      [[@delta, 0, 8192], [ss[0], 0, 524288], [ss[1], 0, 524288]], 60)
+    prefix = @replay ? [@layers[0][:update], 0, 6176] : [ss[0], 0, 524288]
+    bench(@replay ? "delta_compact" : "delta", 30, args, grid("q4_delta", 4096, 128),
+      [[@delta, 0, 8192], prefix, [ss[1], 0, 524288]], 60)
 
   -> run
     if !@short_head || @depth != 1 || !@fused || @matrix != "tile" ||
@@ -209,7 +212,7 @@ in Tungsten:Llama
     tail = [@head[0], @head[1], @x, @logits, @draft_logits, @tail_ids, Q4_PREFIX, @tail_blocks]
     bench("draft_tail", 1, [tail], grid("q4_draft_tail", count, 32),
       [[@draft_logits, Q4_PREFIX, count], [@tail_ids, 0, count]], 32)
-    bench("query_bf16", 10, q, grid("q4_bf_two", 2048, 32), [[@qkv, 0, 16384]], 20)
+    bench("query_bf16", 10, q, grid("q4_bf_two", 8192, 32), [[@qkv, 0, 16384]], 20)
     bench("hc_down", 80, down, [["32", @pipes["q4_hc_down_two"], 260, 32]],
       [[@low, 0, 512], [@inj, 0, 8]], 80)
     bench("hc_up", 80, up, grid("q4_hc_up_two", 2048, 64), [[@x, 0, 4096]], 80)

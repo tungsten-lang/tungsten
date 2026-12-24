@@ -175,21 +175,28 @@ kernel void q4_attention(device const float *q [[buffer(0)]],
     if (lane == 0) scores[i] = total * 0.0625f;
   }
   threadgroup_barrier(mem_flags::mem_threadgroup);
-  if (tid == 0) {
-    float m = -INFINITY;
-    for (int i = 0; i < length; i++) m = max(m, scores[i]);
+  // Share the maximum and exponentials across all eight SIMD groups.
+  // Unroll the two remaining serial loops but keep each sum in order.
+  threadgroup float maxima[8];
+  float m = -INFINITY;
+  for (int i = int(tid); i < length; i += 256) m = max(m, scores[i]);
+  m = simd_max(m);
+  if (!lane) maxima[simd] = m;
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  m = simd_max(maxima[lane & 7]);
+  for (int i = int(tid); i < length; i += 256) scores[i] = fast::exp(scores[i] - m);
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  if (!tid) {
     float denom = 0;
-    for (int i = 0; i < length; i++) {
-      float e = fast::exp(scores[i] - m);
-      scores[i] = e;
-      denom += e;
-    }
+    #pragma clang loop unroll_count(16)
+    for (int i = 0; i < length; i++) denom += scores[i];
     inv = denom == 0.0f ? 0.0f : 1.0f / denom;
   }
   threadgroup_barrier(mem_flags::mem_threadgroup);
   for (int i = int(tid); i < length; i += 256) scores[i] *= inv;
   threadgroup_barrier(mem_flags::mem_threadgroup);
   float result = 0;
+  #pragma clang loop unroll_count(8)
   for (int i = 0; i < length; i++) result += scores[i] * v[base + i * 512 + tid];
   out[h * 256 + tid] = result;
 }
@@ -264,7 +271,8 @@ kernel void q4_prepare_attention(
     uint group [[threadgroup_position_in_grid]],
     uint lane [[thread_index_in_simdgroup]]) {
   uint token = group / heads;
-  uint h = group % heads;
+  // 2 heads prime KV, 16 prepare a live query, 18 do both.
+  uint h = group % heads + (heads == 16 ? 2 : 0);
   bool key = h < 2;
   uint cache = (pos + token) * 512 + h * 256 + lane;
   uint query = (token * 16 + h - 2) * 256;

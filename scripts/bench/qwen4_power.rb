@@ -23,6 +23,14 @@ class PowerComparison
     "adaptive" => ["current", "auto", "short"],
     "ollama" => nil
   }.freeze
+  # Use the previous short-head release as the baseline. Hold the new
+  # draft policy fixed while measuring the cost of eager checkpoints.
+  SHORT_MODES = {
+    "previous_short" => ["previous", "1", "short"],
+    "eager" => ["current", "1", "short", "1", "1", "0"],
+    "short" => MODES.fetch("short"),
+    "ollama" => nil
+  }.freeze
   PHASES = {
     "previous_phase" => ["phase_previous", "1"],
     "full_phase" => ["phase", "1"],
@@ -116,11 +124,11 @@ class PowerComparison
   end
 
   def run_native(label, mode)
-    driver, depth, head, ahead, pair = mode
+    driver, depth, head, ahead, pair, replay = mode
     env = { "QWEN4_CACHE" => "1", "QWEN4_PREFILL" => "64", "QWEN4_DECODE" => "fused",
             "QWEN4_SCALAR" => "0", "QWEN4_GEMM" => "tile", "QWEN4_MTP" => depth,
             "QWEN4_DRAFT_HEAD" => head || "full", "QWEN4_AHEAD" => ahead || "1",
-            "QWEN4_PAIR_SUM" => pair || "1" }
+            "QWEN4_PAIR_SUM" => pair || "1", "QWEN4_REPLAY" => replay || "1" }
     file = File.join(@dest, "#{label}.jsonl")
     pid = spawn(env, File.join(@pack, driver), File.join(@dest, "prompts.json"), out: file)
     begin
@@ -182,7 +190,7 @@ class PowerComparison
     end
   end
 
-  def run(reverse)
+  def run(reverse, short_only: false)
     power!
     raise "Choose a fresh result directory" if File.exist?(@dest)
     @expected = File.binread(File.join(@pack, "previous-ids.u32le"))
@@ -190,9 +198,9 @@ class PowerComparison
     FileUtils.mkdir_p(@dest)
     File.write(File.join(@dest, "prompts.json"), JSON.generate(SCENARIOS))
     raise "Sources changed" unless system("shasum", "-a", "256", "--check", "--quiet", File.join(@pack, "checksums"))
-    schedule = MODES.to_a
+    schedule = (short_only ? SHORT_MODES : MODES).to_a
     schedule.reverse! if reverse
-    diagnostics = PHASES.to_a
+    diagnostics = short_only ? [] : PHASES.to_a
     diagnostics.reverse! if reverse
     (schedule + diagnostics).each_with_index do |(label, mode), i|
       quiet!(i.zero? ? 10 : 3)
@@ -218,9 +226,10 @@ end
 if $PROGRAM_NAME == __FILE__
   $stdout.sync = true
   reverse = ARGV.delete("--reverse")
-  abort "usage: qwen4_power.rb PACK OUTPUT [--reverse]" unless ARGV.length == 2
+  short_only = ARGV.delete("--short-only")
+  abort "usage: qwen4_power.rb PACK OUTPUT [--reverse] [--short-only]" unless ARGV.length == 2
   begin
-    PowerComparison.new(*ARGV).run(reverse)
+    PowerComparison.new(*ARGV).run(reverse, short_only: short_only)
   rescue Unavailable => e
     warn e.message
     exit 75

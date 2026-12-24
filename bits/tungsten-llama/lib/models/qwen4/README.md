@@ -46,9 +46,14 @@ Tungsten runs each layer over up to 64 consecutive prompt tokens by
 default. The [matrix kernels](../../kernels/qwen4_mm.metal) multiply
 a block of activations by the transposed packed weight matrix. Each SIMD
 group accumulates eight token rows by four output channels, reusing both
-activations and weights. At 32 tokens or more, the two expert
-projections visit the same expert's weights together. They write directly
-to the original slots so the final sum stays in routing order. Each
+activations and weights. At eight tokens or more, the router groups
+assignments by expert. A SIMD group decodes a packed weight once for
+up to four tokens assigned to that expert. The gate/up and down projections
+write to the original token and expert slots so the final sum stays in
+routing order. The low ten bits of each routing entry hold the original
+slot, enough for 128 rows of eight experts. The upper bits give the
+number of inputs handled by the first entry in a group. Other entries
+have length zero and skip the projection. Each
 attention query sees only its causal prefix. GatedDeltaNet updates its
 state in time order and writes one final state per chunk. Only the last
 row of the prompt needs the vocabulary projection.
@@ -125,18 +130,22 @@ advances the draft KV cache so prediction can resume at any token.
 ### GPU scheduling and state
 
 The draft layer pairs the target's four residual streams with the next
-token embedding. During prefill it only needs to produce keys and
-values. A prompt of length *n* has *n* target KV rows and *n* − 1 draft
+token embedding. The BF16 projection keeps two rows in registers for
+a verification pair and eight for its four residual streams per row.
+Longer inputs use eight-row panels with a bounded tail. A single draft
+token uses a BF16 expert gather with one output channel per SIMD group.
+During prefill the draft only needs to produce keys and values.
+A prompt of length *n* has *n* target KV rows and *n* − 1 draft
 rows. On a prefix hit, the first new token completes the missing pair
 at the boundary.
 
 Drafts feed subsequent embedding lookups through an integer Metal buffer.
 The runner submits the target embedding and first layer on the same queue
 without waiting for the CPU to read the guesses. It gathers the known
-token's n-gram rows while the GPU runs. The host waits for the draft
-buffer only when gathering the tentative IDs for the second layer.
-Ordinary decoding and prompt processing also submit the first layer
-before gathering their n-gram rows.
+token's n-gram rows while the GPU runs. The CPU packs 16 records of 76
+bytes into one shared Metal buffer per token. It encodes layers two
+through five before waiting for the tentative IDs. The gather fills
+their records before this command buffer can be committed.
 
 The fused decoder builds the 2,048 × 32 rotary phases once using
 double-precision BLAS. On macOS the Tungsten bridge resolves Accelerate's
@@ -146,9 +155,16 @@ elements, separates gates and writes K/V directly into the cache.
 The draft's rotary position leads its KV position by one. Interior
 blocks also combine residual updates with the next normalization.
 
+Attention reduces the maximum in eight SIMD groups, computes exponentials
+in parallel and preserves the ordered denominator and weighted-value sums.
+The two loops unroll by 16 and 8 respectively. The paired expert gate uses
+one SIMD group per threadgroup. The shared expert down projection unrolls
+by eight while the final weighted expert sum stays serial.
+
 The two-row target shares the weights of both hyper-connection
 projections, the paired BF16 projections, the shared expert, and any
-routed experts selected by both rows. [The Metal kernels](../../kernels/qwen4_decode.metal)
+routed experts selected by both rows. Each SIMD group computes one
+BF16 query channel for both rows. [The Metal kernels](../../kernels/qwen4_decode.metal)
 also combine query normalization, key normalization and recurrent gate
 calculations. Three- and four-row verification use smaller matrix tiles
 than bulk prefill. Every row preserves the greedy reduction order.
@@ -157,22 +173,30 @@ During two-row verification the down projection combines the eight
 routed experts and the gated shared expert in threadgroup memory.
 `QWEN4_PAIR_SUM=0` restores the separate reduction. In fused fixed-depth
 one mode, the runner enqueues the next draft on the same Metal queue
-before the host reads the target result. It evaluates two causal inputs
-and selects the correct residual and next input on the GPU. Two token
+before the host reads the target result. Both draft inputs populate KV.
+The GPU selects one residual, input, injection vector and visible length
+before projecting the live query and computing attention. Two token
 buffers keep the previous verdict readable. A miss leaves an unused
 draft KV row that the next round replaces. Set `QWEN4_AHEAD=0` for the
 host-scheduled control.
 
-The optional `QWEN4_DRAFT_HEAD=short` scores 71,744 candidate IDs per
-proposal. It keeps the first 65,536 IDs, the last 512 IDs and the
+The optional `QWEN4_DRAFT_HEAD=short` scores 40,000 candidate IDs per
+proposal. It keeps the first 32,768 IDs, the last 512 IDs and the
 highest-scoring ID in each intervening block of 32 from the previous
 target's first row. That row remains valid even on a miss. The target
 still evaluates all 248,320 IDs for each verification row. The short
 head can lower acceptance for rare tokens. The default is `full`.
 Each row uses 2,048 packed bytes and 64 scale bytes. The short head
-therefore requests 151,523,328 weight and scale bytes per proposal
-instead of 524,451,840. These are logical reads. Actual external
+requests 84,480,000 weight and scale bytes per proposal. The full
+head requests 524,451,840. These are logical reads. Actual external
 memory traffic depends on caching and load granularity.
+
+For a single proposal the target saves the key, per-channel delta and
+decay for the first recurrent update in each of 30 layers. That costs
+741,120 bytes per pair in place of a 60 MiB intermediate state write.
+If the proposal fails, the same queue replays the first update against
+the original slot. Wider blocks retain explicit intermediate states.
+Set `QWEN4_REPLAY=0` to keep eager checkpoints at every width.
 
 On disagreement, the runner selects the recurrent and convolution
 states for the accepted prefix and restores n-gram history. Tentative
@@ -190,7 +214,9 @@ logit scratch. The default chunk size allows `auto` to use depth three.
 
 The default runner uses the M3 Max schedules in `Qwen4.plans`. The
 [projection kernels](../../kernels/qwen4_mv.metal) specialize the input
-width and rows per SIMD group. The [fused kernels](../../kernels/qwen4_fused.metal)
+width and rows per SIMD group. Paired QKV and Z have separate grids
+(`2x64` and `2x32`) from the corresponding single-row grids.
+The [fused kernels](../../kernels/qwen4_fused.metal)
 combine the bottleneck and injection projections, pair BF16 matrices
 that share an input, and reduce synchronization in attention and routing.
 The Metal queue receives layer one, then layers two through five,
@@ -248,8 +274,9 @@ alternatives in `rejected`, and seven GPU timings per valid schedule in
 number is the threadgroup size. Fixed-size kernels have only a control.
 The tuner checks every output word against the current kernel on one
 binding before rotating through the available layers for timing. The
-recurrent probe clears first-row decay to make its in-place update
-repeatable. The `calls` count estimates the cost of one scenario. Choose
+recurrent probe checks the compact update by default. With
+`QWEN4_REPLAY=0` it checks the full intermediate state. It clears
+first-row decay to make the in-place update repeatable. The `calls` count estimates the cost of one scenario. Choose
 one overlap and one context length when estimating a verification round.
 These isolated timings omit other work and can benefit from warm caches.
 Validate promising changes with the state and generation tests before
@@ -306,7 +333,10 @@ power or activity interruption. Only use results marked complete.
 
 Run it under `scripts/bench/perf_lock.sh` with the pack directory and
 a fresh output directory as arguments. Add `--reverse` to run Ollama
-first. A pack contains old and new release builds of the ordinary
+first. With `--short-only`, it compares the previous short head, the
+current short head with eager checkpoints, the current short head with
+replay, and Ollama. This comparison skips both phase drivers.
+A full pack contains old and new release builds of the ordinary
 driver (`previous`, `current`) and phase driver (`phase_previous`, `phase`),
 their SHA-256 `checksums` manifest, and the validated `previous-ids.u32le`
 from the December 21 comparison. Each binary must resolve its own kernel

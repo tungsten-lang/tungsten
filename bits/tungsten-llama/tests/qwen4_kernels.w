@@ -182,9 +182,65 @@ metal_batch_commit(queue)
 check("paired MXFP8", gold, tile, 512)
 metal_batch_begin(queue)
 metal_dispatch_groups(queue, bf_rows, [a, input, gold, 512, 2], 512, 32)
-metal_dispatch_groups(queue, bf_two, [a, input, tile, 512, 2], 128, 32)
+metal_dispatch_groups(queue, bf_two, [a, input, tile, 512, 2], 512, 32)
 metal_batch_commit(queue)
 check("paired BF16", gold, tile, 1024)
+
+# Predictor inputs, including a partial final panel and the four-stream
+# hidden projection, must match the previous variable-length reduction.
+draft = metal_pipeline(mm, "q4_draft_bf")
+multi = metal_pipeline(library("qwen4_fn/fn_multi"), "bf16_matvec_multi_p")
+[[2048, 512, 2], [2048, 512, 8], [2048, 512, 17], [8192, 4, 2], [8192, 4, 33], [256, 512, 3]].each ->(shape)
+  width = shape[0]
+  channels = shape[1]
+  count = shape[2]
+  work = channels * ((count + 7) / 8).to_i
+  metal_batch_begin(queue)
+  metal_dispatch_groups(queue, multi, [a, input, gold, width, channels, count], work, 32)
+  metal_dispatch_groups(queue, draft, [a, input, tile, width, channels, count], work, 32)
+  metal_batch_commit(queue)
+  check("draft BF16 [width] x [channels] for [count] rows", gold, tile, count * channels)
+
+# Test both BF16 predictor gathers at reduced output width. Eight
+# different experts in reverse order fit in the existing weight buffer.
+gather = metal_pipeline(library("qwen4_fn/mtp_ops"), "bf16_moe_gather_multi")
+i = 0
+while i < 8
+  metal_buffer_write_i32(ids, i, 7 - i)
+  i += 1
+[2048, 512].each ->(width)
+  one = metal_pipeline_with_int_constants(matvec, "draft_moe", [width, 1, 64])
+  per_slot = width == 512 ? 1 : 0
+  threads = width == 512 ? 128 : 64
+  metal_batch_begin(queue)
+  metal_dispatch_groups(queue, gather, [a, ids, input, gold, width, 64, width * 64, 0, 8, per_slot], 64, 64)
+  metal_dispatch_groups(queue, one, [a, ids, input, tile], 512 * 32 / threads, threads)
+  metal_batch_commit(queue)
+  check("draft experts [width]", gold, tile, 512)
+
+# The largest prompt has 1,024 assignments. Cover slot 1,023 and
+# lengths on both sides of a four-token expert tile boundary.
+order_pipe = metal_pipeline(prompt, "q4_order")
+jobs = buf(1024)
+permutation = buf(1024)
+[1, 2, 3, 4, 5, 7, 8, 9, 128].each ->(count)
+  i = 0
+  while i < count * 8
+    metal_buffer_write_i32(jobs, i, 7 - (i % 8))
+    i += 1
+  metal_batch_begin(queue)
+  metal_dispatch_n(queue, order_pipe, [jobs, permutation, count * 8], count * 8)
+  metal_batch_commit(queue)
+  i = 0
+  while i < count * 8
+    rank = i % count
+    slot = 8 * rank + 7 - (i / count).to_i
+    size = count - rank
+    if size > 4 then size = 4
+    if rank % 4 != 0 then size = 0
+    if metal_buffer_read_i32(permutation, i) != slot + size * 1024
+      raise "Unexpected routed tile for [count] tokens at [i]"
+    i += 1
 
 pair_two = metal_pipeline(fused, "q4_bf_pair_two")
 hc_two = metal_pipeline(fused, "q4_hc_down_two")

@@ -86,15 +86,30 @@ kernel void q4_bf_short(device const uchar *w [[buffer(0)]],
   outer_product<true, 4, 4>(w, w, x, y, 2048, n, m, tid);
 }
 
-// Two rows for speculative verification. Both rows use the same
-// per-lane dot products and reduction tree as single-token decode.
+// One output channel per SIMD group. Both verification rows use the
+// same lane-strided products and reduction tree as single-token decode.
 kernel void q4_bf_two(device const uchar *w [[buffer(0)]],
                      device const float *x [[buffer(1)]],
                      device float *y [[buffer(2)]],
                      constant uint &n [[buffer(3)]],
                      constant uint &m [[buffer(4)]],
                      uint tid [[thread_position_in_grid]]) {
-  outer_product<true, 2, 4>(w, w, x, y, 2048, n, m, tid);
+  outer_product<true, 2, 1>(w, w, x, y, 2048, n, 2, tid);
+}
+
+// The predictor projects two input rows and eight residual streams.
+// Use static accumulators for these shapes and for prompt priming.
+kernel void q4_draft_bf(device const uchar *w [[buffer(0)]],
+                        device const float *x [[buffer(1)]],
+                        device float *y [[buffer(2)]],
+                        constant uint &k [[buffer(3)]],
+                        constant uint &n [[buffer(4)]],
+                        constant uint &m [[buffer(5)]],
+                        uint tid [[thread_position_in_grid]]) {
+  if (m == 2)
+    outer_product<true, 2, 1>(w, w, x, y, k, n, 2, tid);
+  else
+    outer_product<true, 8, 1>(w, w, x, y, k, n, m, tid);
 }
 
 // Four SIMD groups share 32x32 weight and activation tiles. Each produces

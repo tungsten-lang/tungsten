@@ -160,6 +160,44 @@ in Tungsten:Llama
     @fused = fused
     << "Fused expert outputs match for identical and distinct inputs"
 
+  # Compare the early GPU selection against producing both draft
+  # outputs, including the miss case where row two must be invisible.
+  -> check_ahead
+    if !@ahead then return
+    input = buf(16384)
+    expected = buf(16384)
+    i = 0
+    while i < 16384
+      metal_buffer_write_f32(input, i, Math.cos(~0.013 * i))
+      i += 1
+    metal_buffer_write_i32(@id, 0, 41)
+    metal_buffer_write_i32(@id, 1, 73)
+    metal_batch_begin(@queue)
+    dispatch("copy_f32_at", [input, @h, 0, 0, 16384], 16384)
+    draft_input(@id, 2)
+    attention(@draft, 0, 1)
+    dispatch("q4_inject", [@draft_h, @y, @inj], 16384)
+    dispatch("copy_f32_at", [@draft_h, expected, 0, 0, 16384], 16384)
+    metal_batch_commit(@queue)
+    [0, 1].each ->(hit)
+      metal_buffer_write_i32(@tokens, 1, 40 + hit)
+      metal_batch_begin(@queue)
+      dispatch("fill_zero", [@draft[:kc], 1024], 1024)
+      dispatch("fill_zero", [@draft[:vc], 1024], 1024)
+      dispatch("copy_f32_at", [input, @h, 0, 0, 16384], 16384)
+      draft_input(@id, 2)
+      ahead_attention(1)
+      metal_batch_commit(@queue)
+      if metal_buffer_read_i32(@live_length, 0) != 1 + hit ||
+          metal_buffer_read_i32(@next_tokens, 0) != metal_buffer_read_i32(@id, hit)
+        raise "Bad live draft metadata on branch [hit]"
+      i = 0
+      while i < 8192
+        if metal_buffer_read_i32(expected, hit * 8192 + i) != metal_buffer_read_i32(@h, i)
+          raise "Live draft residual mismatch on branch [hit] at [i]"
+        i += 1
+    << "Both live draft branches match two-row attention"
+
   # Force every rejection point and full acceptance at each width.
   # The target must retain exactly the corresponding serial state.
   -> check_drafts
@@ -230,7 +268,7 @@ in Tungsten:Llama
       tries = @proposed
       @ahead = true
       live = generate(prefill(ids), pos, 48)
-      if @draft_fence != nil || @accepted != hits || @proposed != tries || live.size != ref.size
+      if @draft_fence != nil || @repair_fence != nil || @accepted != hits || @proposed != tries || live.size != ref.size
         raise "Different pipeline outcome"
       i = 0
       while i < live.size
@@ -279,3 +317,4 @@ runner.check_tables()
 runner.check_experts()
 runner.check_cache()
 runner.check_drafts()
+runner.check_ahead()

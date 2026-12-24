@@ -208,6 +208,150 @@ WASSAT_MDD_CACHE_MAX = 786432
     it += 1
   0
 
+# A fractional packing has one unit of capacity per machine. An accepted
+# path contributes one unit of coverage to each job it takes. Maximize
+# the minimum job coverage, adding paths only when the current prices
+# make them profitable. The MDD itself finds the heaviest path.
+#
+# Floating point is only for choosing weights. Every candidate, even
+# from an unfinished simplex run, is rounded to bounded nonnegative
+# integers and checked again by the ordinary exact capacity bound.
+-> wassat_mdd_price(m,n,nn,roots,comp_off,comp_nodes,lo,hi,job,term,joff,jlist,jpos,best,deadline) (i64 i64 i64 i32[] i32[] i32[] i32[] i32[] i32[] i8[] i32[] i32[] i32[] i64[] i64) i64
+  d = m+n
+  stride = n+1
+  w = i64[n]
+  cap = i64[nn]
+  rem = i64[m*stride]
+  need = i64[stride]
+  inverse = f64[d*d]
+  rhs = f64[d]
+  price = f64[d]
+  column = f64[d]
+  step = f64[d]
+  i = 0
+  while i < d
+    inverse[i*d+i] = 1.0
+    rhs[i] = 1.0 if i >= n
+    i += 1
+  best_ratio = 1.0e12
+  iteration = 0
+  while iteration < 2000
+    return 0 if (iteration & 15) == 0 && clock_ms() >= deadline
+    # Start by pricing the current subgradient weights. Later iterations
+    # use the job entries of the dual vector.
+    j = 0
+    while j < n
+      if iteration == 0
+        w[j] = best[j]
+      else
+        x = price[j]
+        return 0 unless x >= -100.0 && x <= 100.0
+        w[j] = x <= 0.0 ? 0 : (x*100000000.0+0.5).to_i
+      j += 1
+    wassat_mdd_build_cap(m,n,nn,comp_off,comp_nodes,lo,hi,job,term,joff,jlist,jpos,w,cap,rem,need)
+    gain = 1.0
+    j = 0
+    while j < n
+      gain -= price[j]
+      j += 1
+    entering = d
+    i = 0
+    while i < d
+      if 0.0-price[i] > gain
+        gain = 0.0-price[i]
+        entering = i
+      i += 1
+    total = 0
+    b = 0
+    while b < m
+      u = roots[b]
+      return 0 if cap[u] < 0
+      base = b*stride
+      bound = cap[u]+rem[base]-rem[base+job[u]]
+      total += bound
+      profit = bound.to_f/100000000.0-price[n+b]
+      if iteration != 0 && profit > gain
+        gain = profit
+        entering = d+1+b
+      b += 1
+    if total < need[0] || (need[0] > 0 && total.to_f / need[0].to_f < best_ratio)
+      best_ratio = total.to_f / need[0].to_f
+      j = 0
+      while j < n
+        best[j] = w[j]
+        j += 1
+    return 1 if total < need[0]
+    return 0 if gain < 1.0e-7
+    # Slack columns, the common coverage column, or an MDD path.
+    i = 0
+    while i < d
+      column[i] = (i == entering || (entering == d && i < n)) ? 1.0 : 0.0
+      i += 1
+    if entering > d
+      b = entering-d-1
+      column[n+b] = 1.0
+      gain = 0.0-price[n+b]
+      base = b*stride
+      u = roots[b]
+      j = 0
+      while j < n
+        take = jpos[b*n+j] >= 0 && price[j] > 0.0
+        if term[u] == 0 && job[u] == j
+          child = hi[u]
+          value = w[j]+rem[base+j+1]
+          if term[child] == 0
+            value += cap[child]-rem[base+job[child]]
+          take = term[child] != 2 && value == cap[u]
+          # A negative price was rounded up to zero. Break ties
+          # against taking that job or we can re-enter a basic column.
+          if take && price[j] < 0.0
+            alt = lo[u]
+            skip = rem[base+j+1]
+            if term[alt] == 0
+              skip += cap[alt]-rem[base+job[alt]]
+            take = false if term[alt] != 2 && skip == cap[u]
+          u = take ? child : lo[u]
+        if take
+          column[j] = -1.0
+          gain += price[j]
+        j += 1
+      return 0 if term[u] != 1 || gain < 1.0e-8
+    # Revised simplex with an initially all-slack basis.
+    pivot = -1
+    ratio = 0.0
+    i = 0
+    while i < d
+      value_f = 0.0
+      j = 0
+      while j < d
+        value_f += inverse[i*d+j]*column[j]
+        j += 1
+      step[i] = value_f
+      if value_f > 1.0e-9
+        r = rhs[i] / value_f ## f64
+        if pivot < 0 || r < ratio - 1.0e-10 || (r < ratio + 1.0e-10 && value_f > step[pivot])
+          pivot = i
+          ratio = r
+      i += 1
+    return 0 if pivot < 0
+    j = 0
+    while j < d
+      inverse[pivot*d+j] /= step[pivot]
+      price[j] += inverse[pivot*d+j]*gain
+      j += 1
+    rhs[pivot] = ratio
+    i = 0
+    while i < d
+      if i != pivot && step[i] != 0.0
+        j = 0
+        while j < d
+          inverse[i*d+j] -= inverse[pivot*d+j]*step[i]
+          j += 1
+        rhs[i] -= ratio*step[i]
+      i += 1
+    iteration += 1
+  0
+
 # Iterative-stack exact symmetry-broken DFS with exact dead-state memoization.
 # Returns: -1 = provably UNSAT, 1 = found MDD-feasible sol[], 0 = timeout/budget.
 -> wassat_mdd_dfs_search(
@@ -1266,6 +1410,13 @@ WASSAT_MDD_CACHE_MAX = 786432
   # Step 1: fast dual ascent (immediate polynomial-time UNSAT certificate if lhs > rhs!).
   w_dual = i64[n_jobs]
   dual_rc = wassat_mdd_dual_ascent(m, n_jobs, n_nodes, roots, comp_off, comp_nodes, lo_ch, hi_ch, u_job, is_term, m_joff, m_jlist, m_jpos, w_dual, deadline)
+  if dual_rc == 0 && n_jobs+m <= 128
+    price_end = clock_ms()+5000
+    price_end = deadline if deadline < price_end
+    price_rc = wassat_mdd_price(m,n_jobs,n_nodes,roots,comp_off,comp_nodes,lo_ch,hi_ch,u_job,is_term,m_joff,m_jlist,m_jpos,w_dual,price_end)
+    if price_rc == 1
+      work[0] = 1
+      return {"status": -1, "model": nil, "weights": w_dual}
   if dual_rc == 1
     work[0] = 1
     work[1] = 0

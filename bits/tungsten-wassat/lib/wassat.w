@@ -103,6 +103,13 @@ use word_reach
 use output_miter
 use bva
 use parity_sum
+use subset_layers
+use round_robin_breaks
+use clique_width
+use periodic_orders
+use local_tables
+use triangle_transversal
+use paired_cover
 use parity_factor
 use threshold_cover
 use relay_count
@@ -987,6 +994,19 @@ use xor_and_gauss
   config_started = wassat_prof_clock()
   config = WassatConfig.from_formula(formula)
   formula["config"] = config
+  if long_search && !flat32_raw && pair_quotient == nil && config.units == 0 && config.max_clause_size <= 6 && env("WASSAT_PAIRED_COVER") != "0"
+    pc_work = i64[2]
+    pc = wassat_paired_cover(formula,clock_ms()+4750000,pc_work)
+    if pc != nil
+      if pc["status"] == -1
+        wassat_status(quiet, "s UNSATISFIABLE")
+        wassat_status(quiet, "c lane: paired_cover")
+        wassat_status(quiet, "c paired cover nodes=[pc_work[0]]")
+        exit(20)
+      if pc["status"] == 1 && output.emit(pc["model"],true)
+        wassat_status(quiet, "c lane: paired_cover")
+        wassat_status(quiet, "c paired cover nodes=[pc_work[0]]")
+        exit(10)
   if long_search && wassat_sequential? && env("WASSAT_ADAPTIVE_SEARCH") == "1"
     wassat_search_defaults(config)
     walk = config.adaptive_walk
@@ -1303,6 +1323,61 @@ use xor_and_gauss
       wassat_status(quiet, "c mode: fast (clause-checked cyclic Gray-code counting refutation)")
       wassat_status(quiet, "c gray words=[gray[1]] bits=[gray[2]] rotations=[gray[4]] xor_gates=[gray[5]] exact_one_pairs=[gray[6]] scanned_clauses=[gray[3]] candidates=[gray[7]]")
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
+
+  if long_search && !flat32_raw && pair_quotient == nil && config.units == 0 && config.max_clause_size == 4 && config.binary >= config.nvars
+    periods = i64[4]
+    periods[0] = clock_ms()+30000
+    if wassat_periodic_orders(formula,periods)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: periodic_orders")
+      wassat_status(quiet, "c period=[periods[3]] items=[periods[2]] nodes=[periods[1]]")
+      exit(20)
+
+  if long_search && !flat32_raw && pair_quotient == nil && config.units >= 16 && config.ternary_count > config.binary
+    width_work = i64[1]
+    if wassat_clique_width(formula,config.max_clause_size,width_work)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: clique_width")
+      wassat_status(quiet, "c vertices=[config.max_clause_size] labels=[width_work[0]]")
+      exit(20)
+
+  if long_search && !flat32_raw && pair_quotient == nil && config.units > 0 && config.ternary_count > 0 && config.binary > config.ternary_count
+    teams = config.max_clause_size / 2 + 1
+    if wassat_round_robin_breaks(formula,teams)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: round_robin_breaks")
+      wassat_status(quiet, "c teams=[teams] required breaks=[2*(teams-2)]")
+      exit(20)
+    layer_work = i64[3]
+    if wassat_subset_layers(formula,layer_work)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: subset_layers")
+      wassat_status(quiet, "c layer bound dimension=[layer_work[0]] limit=[layer_work[1]] demand=[layer_work[2]]")
+      exit(20)
+
+  if long_search && !flat32_raw && pair_quotient == nil && config.units == 0 && config.max_clause_size == 4 && config.nvars <= 256 && env("WASSAT_LOCAL_TABLES") != "0"
+    tables = i64[11]
+    if wassat_local_tables(formula,clock_ms()+30000,tables)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: local_tables")
+      wassat_status(quiet, "c local tables inputs=[tables[1]] batches=[tables[6]]")
+      exit(20)
+
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && config.ternary_count == config.nclauses
+    groups = wassat_triple_groups(formula)
+    if groups != nil
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: triple_capacity")
+      wassat_status(quiet, "c triple capacity groups=[groups.size] demand=[config.nvars]")
+      exit(20)
+
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && config.units == 0 && config.binary*2 >= config.nclauses && config.max_clause_size >= 3
+    direct = wassat_direct_hall(formula,clock_ms()+WASSAT_HALL_MS)
+    if direct != nil
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: direct_hall")
+      wassat_status(quiet, "c Hall deficit rows=[direct["rows"].size] resources=[direct["caps"].size]")
       exit(20)
 
   if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && config.use_signed_hall && formula["nvars"] <= WASSAT_HALL_MAX_VARS && formula["flat_ncl"] <= WASSAT_HALL_MAX_CLAUSES
@@ -1863,7 +1938,18 @@ use xor_and_gauss
       wassat_status(quiet, "c mode: fast (verified layered-MDD packing refutation)")
       wassat_status(quiet, "c lane: mdd_packing")
       wassat_status(quiet, "c mdd_packing bins=[mdd_work[2]] items=[mdd_work[3]] nodes=[mdd_work[0]] cache=[mdd_work[1]]")
+      if mdd_res.has_key?("weights")
+        prices = []
+        mdd_work[3].times -> (i) prices.push(mdd_res["weights"][i])
+        wassat_status(quiet, "c mdd weights "+prices.join(" "))
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && options["conflicts"] == 0 && config.max_clause_size >= 4 && config.nvars <= 8192
+    tt_work = i64[6]
+    if wassat_triangle_transversal(formula,clock_ms()+15000,tt_work)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: triangle_transversal")
+      wassat_status(quiet, "c triangle transversal vertices=[popcount(tt_work[2])] size=[tt_work[3]] states=[tt_work[0]] checks=[tt_work[1]]")
       exit(20)
   if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && env("WASSAT_PARITY_SUM") != "0"
     parity_prof = wassat_prof_clock
@@ -2257,7 +2343,11 @@ use xor_and_gauss
       exit(cases["status"] == 1 ? 10 : 20)
   if extended_search && long_search && config.units == 0 && config.binary == 0 && config.max_clause_size <= 16 && config.ternary_count*10 >= 9*config.nclauses && env("WASSAT_TRIPLE_WALK") != "0"
     triple_work = i64[1]
-    triple_model = wassat_triple_walk_model(formula,clock_ms()+30000,triple_work)
+    # Complete complementary triples can require many independent restarts.
+    paired_triples = config.ternary_count == config.nclauses
+    triple_ms = paired_triples ? 300000 : 30000
+    triple_limit = paired_triples ? 3000000000 : 300000000
+    triple_model = wassat_triple_walk_model(formula,clock_ms()+triple_ms,triple_work,triple_limit)
     if triple_model != nil
       output.emit(triple_model)
       wassat_status(quiet, "c lane: triple_walk")
@@ -2304,7 +2394,13 @@ use xor_and_gauss
       pw = i64[27]
       limit = clock_ms() + project_ms
       if infer
-        exhausted = wassat_project_auto(formula, pw, limit, workers)
+        candidate = i64[config.nvars]
+        exhausted = wassat_project_auto(formula, pw, limit, workers, nil, candidate)
+        if candidate[0] != 0 && output.emit(candidate,true)
+          wassat_status(quiet, "c mode: fast (verified project schedule)")
+          wassat_status(quiet, "c lane: project_model")
+          wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+          exit(10)
       else
         exhausted = wassat_project_refute(formula, read_file(path), pw, limit, workers)
       tprof = wassat_prof("cli.project_schedule", tprof)

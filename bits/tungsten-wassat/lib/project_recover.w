@@ -307,9 +307,38 @@ use project_pricing
     i += 1
   wassat_project_ancestors(rev, n)
 
+# A feasible schedule in the relaxation is only a proposal. Reverse
+# the completion times into start thresholds, choose each mode, then
+# propagate the input clauses. False is the default for unused gates.
+# The CLI must still check every clause before publishing this model.
+-> wassat_project_lift(formula,jobs,work,solution,model)
+  nv = formula["nvars"]
+  nc = formula["flat_ncl"]
+  rows = i64[4*nc]; head = i64[4*(nv+1)]; link = i64[8*nc]
+  val = i8[nv+1]; trail = i64[nv+2]
+  return false unless wassat_project_index(formula["flat_lits"],formula["flat_offs"],formula["flat_lens"],nv,nc,work,rows,head,link,val,trail)
+  i = 0
+  while i < work[0]
+    p = 24*i
+    q = 2*(work[0]-1-i)
+    offset = work[1]-solution[q]-jobs[p+2]
+    return false if offset < 0 || offset > jobs[p+1]+1-jobs[p]
+    return false unless wassat_project_push(val,trail,work[6]+3*i+solution[q+1])
+    v = jobs[p]
+    while v <= jobs[p+1]
+      return false unless wassat_project_push(val,trail,v-jobs[p] < offset ? 0-v : v)
+      v += 1
+    i += 1
+  return false unless wassat_project_propagate(rows,head,link,val,trail,0)
+  v = 1
+  while v <= nv
+    model[v-1] = val[v] > 0 ? v : 0-v
+    v += 1
+  true
+
 # Build an ordinary uniform price profile, with its ceiling calculated
 # over every surviving pattern, including patterns never reached in DFS.
--> wassat_project_auto(formula, work, deadline, workers, trace = nil)
+-> wassat_project_auto(formula, work, deadline, workers, trace = nil, model = nil)
   nv = formula["nvars"]; nc = formula["flat_ncl"]
   return false if workers < 1 || workers > 12 || work.size < 27 || formula["flat_lits_bits"] == 32 || clock_ms() >= deadline
   return false if nv < 1 || nv > 100000 || nc < 1 || nc > 300000
@@ -348,7 +377,12 @@ use project_pricing
     t += 1
   work[14] = 5
   wassat_prof_note("project inferred jobs=[work[0]] horizon=[work[1]] patterns=[work[17]] ceiling=[ceiling] multipliers=[raw[3]]/[raw[4]]")
-  return false unless wassat_project_search(jobs, prices, work, workers, arcs, trace != nil)
+  solution = i64[2*work[0]]
+  unless wassat_project_search(jobs, prices, work, workers, arcs, trace != nil, solution)
+    if model != nil && solution[0] > 0
+      lifted = wassat_project_lift(formula,inferred,work,solution,model)
+      wassat_prof_note("project feasible lifted=[lifted]")
+    return false
   if trace != nil
     trace << "project 1 [work[0]] [work[1]] [work[6]] [work[4]] [work[5]] [work[7]] [work[8]]\n"
     i = 0

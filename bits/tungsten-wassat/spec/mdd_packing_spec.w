@@ -121,6 +121,34 @@ describe "Layered-MDD multi-bin packing solver" ->
     res = wassat_mdd_packing_solve(f, clock_ms() + 10000, work)
     expect(res["status"]).to eq(-1)
 
+  it "prices a bottleneck hidden by a free fourth job" ->
+    # Both bins can take any one of jobs 0..2 plus job 3. Uniform
+    # weights give four units of capacity for four jobs.
+    roots = i32[2]
+    comp_off = i32[3]
+    nodes = i32[10]
+    lo = i32[7]; hi = i32[7]; job = i32[7]; term = i8[7]
+    term[0] = 2; term[1] = 1
+    job[2] = 3; lo[2] = 1; hi[2] = 1
+    job[3] = 2; lo[3] = 2
+    job[4] = 1; lo[4] = 3
+    job[5] = 1; lo[5] = 2; hi[5] = 3
+    job[6] = 0; lo[6] = 5; hi[6] = 4
+    off = i32[3]; jobs = i32[8]; pos = i32[8]
+    2.times -> (i)
+      roots[i] = 6
+      comp_off[i+1] = 5*(i+1)
+      off[i+1] = 4*(i+1)
+      5.times -> (j) nodes[5*i+j] = 2+j
+      4.times -> (j)
+        jobs[4*i+j] = j
+        pos[4*i+j] = j
+    w = i64[4]
+    4.times -> (j) w[j] = 1
+    expect(wassat_mdd_price(2,4,7,roots,comp_off,nodes,lo,hi,job,term,off,jobs,pos,w,clock_ms()+5000)).to eq(1)
+    3.times -> (i) expect(w[0]+w[1]+w[2] > 2*w[i]+w[3]).to eq(true)
+    expect(wassat_mdd_price(2,4,7,roots,comp_off,nodes,lo,hi,job,term,off,jobs,pos,w,clock_ms()-1)).to eq(0)
+
   it "proves UNSAT via exact branch-and-bound when total weight fits" ->
     # 3 bins of cap 7 (sum 21), items [4,4,4,3,2,2,2] (sum 21): UNSAT because
     # three 4s need separate bins leaving capacities 3,3,3 which cannot pack 3+2+2+2.

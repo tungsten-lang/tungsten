@@ -319,3 +319,124 @@ WASSAT_HALL_MS = 250
     capture["rows"] = witness["rows"]
     capture["caps"] = witness["caps"]
   certificate
+
+# Disjoint positive rows need one representative each. Without units
+# or aliases, partition options by their explicit pair exclusions.
+# Multiple choices from the same row can occupy one resource. Even if
+# the partition is suboptimal, a failed matching is a sound bound.
+-> wassat_direct_hall(formula,deadline)
+  n = formula["nvars"]
+  nc = formula["flat_ncl"]
+  return nil if n < 4 || n > 4096 || nc > 200000 || nc < 3
+  lits = formula["flat_lits"] ## i64[]
+  offs = formula["flat_offs"] ## i64[]
+  lens = formula["flat_lens"] ## i64[]
+  stride = n+1
+  used = i8[stride]
+  rows = []
+  i = 0
+  while i < nc
+    return nil if (i & 4095) == 0 && clock_ms() >= deadline
+    pos = offs[i]
+    width = lens[i]
+    if width != 2 || lits[pos] >= 0 || lits[pos+1] >= 0
+      return nil if width < 2 || width > 128 || rows.size >= 125
+      row = []
+      j = 0
+      while j < width
+        v = lits[pos+j]
+        return nil if v < 1 || v > n || used[v] != 0
+        used[v] = 1
+        row.push(2*v)
+        j += 1
+      rows.push(row)
+    i += 1
+  return nil if rows.size < 2
+  pairs = i8[stride*stride]
+  i = 0
+  while i < nc
+    if lens[i] == 2
+      pos = offs[i]
+      x = 0-lits[pos]
+      y = 0-lits[pos+1]
+      if x > 0 && y > 0 && x <= n && y <= n
+        pairs[x*stride+y] = 1
+        pairs[y*stride+x] = 1
+    i += 1
+  edges = []
+  groups = []
+  rows.each -> (row)
+    allowed = []
+    row.each -> (code)
+      return nil if clock_ms() >= deadline
+      base = (code >> 1)*stride
+      g = 0
+      while g < groups.size
+        group = groups[g]
+        j = 0
+        while j < group.size && pairs[base+(group[j] >> 1)] != 0
+          j += 1
+        break if j == group.size
+        g += 1
+      groups.push([]) if g == groups.size
+      groups[g].push(code)
+      allowed.push(g)
+    edges.push(allowed)
+  wassat_hall_witness(rows,{"groups": groups, "edges": edges})
+
+# Partition the signed literals by ternary exclusions. If every triple
+# within a component is excluded, it has capacity two. Exactly n of the
+# 2n signed literals are true in every assignment.
+-> wassat_triple_groups(formula)
+  n = formula["nvars"]
+  nc = formula["flat_ncl"]
+  return nil if n < 5 || n > 256 || nc < n || nc > 50000
+  lits = formula["flat_lits"] ## i64[]
+  offs = formula["flat_offs"] ## i64[]
+  lens = formula["flat_lens"] ## i64[]
+  labels = i32[2*n+2]
+  i = 2
+  while i < labels.size
+    labels[i] = i
+    i += 1
+  seen = {}
+  i = 0
+  while i < nc
+    return nil if lens[i] != 3
+    p = offs[i]
+    x = wassat_hall_code(0-lits[p])
+    y = wassat_hall_code(0-lits[p+1])
+    z = wassat_hall_code(0-lits[p+2])
+    if x > y
+      tmp = x; x = y; y = tmp
+    if y > z
+      tmp = y; y = z; z = tmp
+    if x > y
+      tmp = x; x = y; y = tmp
+    return nil if x < 2 || z >= labels.size || x == y || y == z
+    seen[(x << 20) | (y << 10) | z] = true
+    a = labels[x]; b = labels[y]; c = labels[z]
+    if a != b || a != c
+      j = 2
+      while j < labels.size
+        labels[j] = a if labels[j] == b || labels[j] == c
+        j += 1
+    i += 1
+  ids = {}
+  groups = []
+  i = 2
+  while i < labels.size
+    id = labels[i]
+    unless ids.has_key?(id)
+      ids[id] = groups.size
+      groups.push([])
+    groups[ids[id]].push(wassat_hall_literal(i))
+    i += 1
+  return nil if 2*groups.size >= n
+  # All observed triples lie inside components. Equality of counts
+  # proves completeness after deduplication.
+  total = 0
+  groups.each -> (group)
+    k = group.size
+    total += k*(k-1)*(k-2)/6
+  total == seen.size ? groups : nil

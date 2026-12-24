@@ -34,6 +34,9 @@ use ../lib/signed_hall
   rows.push([-1, -13])
   rows.push([1, 13])
   rows.push([14])
+  hall_flat(rows,14)
+
+-> hall_flat(rows,n)
   flat = i64[4 * rows.size]
   offs = i64[rows.size]
   lens = i64[rows.size]
@@ -46,7 +49,7 @@ use ../lib/signed_hall
       flat[pos] = lit
       pos += 1
     k += 1
-  { "nvars": 14, "clauses": rows, "flat_ncl": rows.size, "flat_nlits": pos, "flat_lits": flat, "flat_offs": offs, "flat_lens": lens }
+  { "nvars": n, "clauses": rows, "flat_ncl": rows.size, "flat_nlits": pos, "flat_lits": flat, "flat_offs": offs, "flat_lens": lens }
 
 describe "signed Hall capacity" ->
   it "certifies four required rows with three exclusive resources through a reversed alias" ->
@@ -71,5 +74,31 @@ describe "signed Hall capacity" ->
 
   it "respects an expired search budget" ->
     expect(wassat_signed_hall(hall_fixture(false), true, clock_ms() - 1)).to eq(nil)
+
+  it "recognizes a deficient subset even with spare resources in another row" ->
+    rows = [[1,2],[3,4],[5,6],[7,8],[-1,-3],[-1,-5],[-3,-5],[-2,-4],[-2,-6],[-4,-6]]
+    w = wassat_direct_hall(hall_flat(rows,8),clock_ms()+5000)
+    expect(w["rows"].size).to eq(3)
+    expect(w["caps"].size).to eq(2)
+    rows[9] = [-2,-6]
+    expect(wassat_direct_hall(hall_flat(rows,8),clock_ms()+5000)).to eq(nil)
+    expect(wassat_direct_hall(hall_flat(rows,8),clock_ms()-1)).to eq(nil)
+
+  it "counts only distinct exclusions in each ternary component" ->
+    rows = []
+    [1,-1].each -> (s)
+      i = 1
+      while i <= 5
+        j = i+1
+        while j <= 5
+          k = j+1
+          while k <= 5
+            rows.push([i*s,j*s,k*s])
+            k += 1
+          j += 1
+        i += 1
+    expect(wassat_triple_groups(hall_flat(rows,5)).size).to eq(2)
+    rows[0] = [4,2,1]
+    expect(wassat_triple_groups(hall_flat(rows,5))).to eq(nil)
 
 spec_summary

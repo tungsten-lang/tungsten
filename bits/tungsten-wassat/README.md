@@ -751,9 +751,11 @@ added two word circuits with `--reach-drat` and Social Golfers with
 43 VeriPB proofs and 21 circuit certificates. Ten UNSAT results still
 use separate proof generators.
 
-The [SC2024 measurements](docs/sc2024-coverage.md) include a short
-sequential run, timed retries and independent checks. Run
-`python3 benchmarks/sc2024_coverage.py` to audit the ledger.
+The [first SC2024 measurements](docs/sc2024-coverage.md) cover 355 inputs.
+The [follow-up](docs/sc2024-followup.md) records timed trials on all 144
+open inputs and explains the independent checks. Audit the ledgers with
+`python3 benchmarks/sc2024_coverage.py` and
+`python3 benchmarks/sc2024_followup.py`.
 With `WASSAT_LONG_SEARCH=1`, Wassat can check a disjunction of output
 differences between two ordered circuits with up to 24 inputs. It
 evaluates 64 assignments at a time. For an independent exhaustive

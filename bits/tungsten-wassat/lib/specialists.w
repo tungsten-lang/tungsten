@@ -150,9 +150,6 @@
   mask = mask | 4 if windmill_enabled && nv >= 20000 && nv <= 2000000 && ncl >= 100000 && ncl <= 20000000
   mask
 
--> wassat_sgi_header?(nv, ncl) (i64 i64) bool
-  (nv % 30 == 0 && nv >= 120 && nv <= 660 && ncl >= 1000 && ncl <= 120000) || (nv == 105 && ncl >= 40000 && ncl <= 45000)
-
 -> wassat_specialists_solve(formula, result, proof_mode = 0, conflict_cap = 0, dual_drat = false, total_budget = 0, max_width = -1)
   return result unless formula.has_key?("flat_ncl")
   nv = formula["nvars"]

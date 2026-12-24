@@ -5,7 +5,7 @@ use ../lib/wassat
   canon = i64[3 * 30]
   pattern = i64[3]
   host = i64[30]
-  forbidden = i64[22 * 22 * 30]
+  forbidden = i64[3 * 3 * 30]
   p = 0
   while p < 3
     h = 0
@@ -28,7 +28,7 @@ use ../lib/wassat
         k = 0
         while k < 30
           if canon[p * 30 + h] == canon[q * 30 + k]
-            forbidden[(p * 22 + q) * 30 + h] = 1 << k
+            forbidden[(p * 3 + q) * 30 + h] = 1 << k
           k += 1
         h += 1
       q += 1
@@ -73,5 +73,21 @@ describe "Wassat SGI original-clause support" ->
       forbidden[30 + h] = 1073741823 ^ host[h]
       h += 1
     expect(wassat_sgi_graph_supported?(3, f[0], f[1], host, forbidden)).to eq(true)
+
+  it "can omit a host vertex only if the pattern leaves room" ->
+    pattern = i64[30]
+    host = i64[30]
+    30.times -> (i)
+      pattern[i] = 1073741823 ^ (1 << i)
+      host[i] = pattern[i]
+    host[0] ^= 2
+    host[1] ^= 1
+    expect(wassat_sgi_reverse(30,pattern,host)).to eq(false)
+    29.times -> (i)
+      pattern[i] ^= 1 << 29
+    expect(wassat_sgi_reverse(29,pattern,host)).to eq(true)
+
+  it "leaves a search inconclusive on exhaustion of its node budget" ->
+    expect(wassat_sgi_reverse_possible(i64[30],i64[30],i64[30],0,3,0,i64[1])).to eq(true)
 
 spec_summary

@@ -45,16 +45,28 @@ describe "Weighted conditional demands" ->
     f["flat_offs"][22] = x
     expect(wassat_demand_refute(f, clock_ms() + 10000, i64[16])).to eq(-1)
 
-  it "rejects missing links, carries, digits and the root bound" ->
+  it "rejects missing links, carries and digits" ->
     f = weighted_demand_fixture
     # Leave the first counter input unlinked.
     f["flat_lits"][1] = 6
     expect(wassat_demand_refute(f, clock_ms() + 10000, i64[16])).to eq(0)
-    [4, 6, 7, 8, 11, 13, 16, 19, 22].each -> (ci)
+    [4, 6, 7, 8, 11, 13, 16, 19].each -> (ci)
       f = weighted_demand_fixture
       p = f["flat_offs"][ci]
       f["flat_lits"][p] = 6
       expect(wassat_demand_refute(f, clock_ms() + 10000, i64[16])).to eq(0)
+
+  it "uses the full remainder range without a final digit exclusion" ->
+    f = weighted_demand_fixture
+    # Remove (-11 | -12). A single high bit and a single low bit now
+    # admit a cost of three. Four required charges still cannot fit.
+    f["flat_lits"][f["flat_offs"][22]] = 6
+    m = i64[16]
+    expect(wassat_demand_refute(f,clock_ms()+10000,m)).to eq(-1)
+    expect(m[4]).to eq(3)
+    expect(m[6]).to eq(3)
+    f["flat_lits"][0] = 6
+    expect(wassat_demand_refute(f,clock_ms()+10000,i64[16])).to eq(0)
 
   it "counts remaining charges after one leaf changes labels" ->
     f = weighted_demand_fixture

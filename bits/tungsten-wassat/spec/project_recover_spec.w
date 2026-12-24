@@ -39,7 +39,10 @@ describe "Project scheduling from DIMACS" ->
 
   it "retains a simultaneous pair permitted in only the second slot" ->
     w = i64[27]
-    expect(wassat_project_auto(inferred_fixture(true), w, clock_ms()+30000, 1)).to eq(false)
+    f = inferred_fixture(true)
+    model = i64[35]
+    expect(wassat_project_auto(f, w, clock_ms()+30000, 1, nil, model)).to eq(false)
+    expect(wassat_model_satisfies?(f,model)).to eq(true)
     expect(w[14]).to eq(5)
     expect(w[17]).to eq(11)
     expect(w[11] > 1).to eq(true)
@@ -49,7 +52,9 @@ describe "Project scheduling from DIMACS" ->
     w = i64[27]
     expect(wassat_project_auto(f, w, clock_ms()+30000, 1)).to eq(false)
     expect(w[14] < 5).to eq(true)
-    expect(wassat_project_auto(f, i64[27], clock_ms()-1, 1)).to eq(false)
+    model = i64[35]
+    expect(wassat_project_auto(f, i64[27], clock_ms()-1, 1, nil, model)).to eq(false)
+    expect(model[0]).to eq(0)
 
   it "requires every immediate subset before using the transition table" ->
     sets = i64[4]

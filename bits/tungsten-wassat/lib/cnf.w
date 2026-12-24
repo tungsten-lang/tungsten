@@ -127,14 +127,26 @@ use cnf_parallel
 # __w_parse_dimacs directly.
 -> wassat_parse_cnf_test_stub(text)
   parsed = wassat_parse_cnf(text)
-  lits = []
-  offs = []
-  lens = []
-  parsed["clauses"].each -> (clause)
-    offs.push(lits.size)
-    lens.push(clause.size)
-    clause.each -> (lit)
-      lits.push(lit)
+  # Match the native buffers' element types too. A boxed Array cannot
+  # be passed to a kernel that reads machine integers through i64[].
+  clauses = parsed["clauses"]
+  offs = i64[clauses.size]
+  lens = i64[clauses.size]
+  count = 0
+  i = 0
+  while i < clauses.size
+    offs[i] = count
+    lens[i] = clauses[i].size
+    count += lens[i]
+    i += 1
+  lits = i64[count]
+  i = 0
+  while i < clauses.size
+    j = 0
+    while j < lens[i]
+      lits[offs[i]+j] = clauses[i][j]
+      j += 1
+    i += 1
   { "nvars": parsed["nvars"], "clauses": parsed["clauses"], "boxed": true,
     "flat_lits": lits, "flat_offs": offs, "flat_lens": lens,
     "flat_ncl": parsed["clauses"].size, "flat_nlits": lits.size }

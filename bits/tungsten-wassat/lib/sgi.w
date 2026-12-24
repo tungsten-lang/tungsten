@@ -6,6 +6,11 @@ fn wassat_mdp_pop64(x) (i64) i64
 fn wassat_mdp_ctz64(x) (i64) i64
   ccall_nobox("__w_bit_cttz_u64", x) ## i64
 
+-> wassat_sgi_header?(nv, ncl) (i64 i64) bool
+  direct = nv % 30 == 0 && nv >= 120 && nv <= 660
+  binary = nv % 5 == 0 && nv >= 105 && nv <= 150
+  (direct || binary) && ncl >= 1000 && ncl <= 120000
+
 # Every restriction used by graph search must follow from an original
 # forbidden pair. Taking the union of different pairs' forbidden host edges
 # alone can invent constraints and refute a satisfiable formula.
@@ -35,7 +40,7 @@ fn wassat_mdp_ctz64(x) (i64) i64
       h = 0 ## i64
       while h < 30
         label = canon[p * 30 + h]
-        row = forbidden[(p * 22 + q) * 30 + h]
+        row = forbidden[(p * np + q) * 30 + h]
         k = 0 ## i64
         while k < 30
           other = canon[q * 30 + k]
@@ -52,9 +57,8 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
   return true if unassigned_p == 0
   full30 = 1073741823 ## i64
   one = 1 ## i64
-  t22 = 22 ## i64
   t30 = 30 ## i64
-  base = depth * t22
+  base = depth * np
   p = 0 ## i64
   d = 0 ## i64
   cnt = 0 ## i64
@@ -122,7 +126,7 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
           while m2 != 0
             q = wassat_mdp_ctz64(m2)
             m2 = m2 & (m2 - one)
-            nd = dom_stack[base + q] & pair_h_adj[(up * t22 + q) * t30 + uh]
+            nd = dom_stack[base + q] & pair_h_adj[(up * np + q) * t30 + uh]
             return false if nd == 0
             dom_stack[base + q] = nd
           m = 0 ## i64
@@ -180,7 +184,7 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
   next_unassigned = unassigned_p ^ (one << best_p)
   p_nbr_mask = p_adj[best_p] & next_unassigned
   req_p_nbrs = wassat_mdp_pop64(p_nbr_mask)
-  next_base = (depth + one) * t22
+  next_base = (depth + one) * np
   i = 0 ## i64
   while i < nc
     h = cand_stack[cbase + i]
@@ -191,7 +195,7 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
       while m != 0
         q = wassat_mdp_ctz64(m)
         m = m & (m - one)
-        nd = dom_stack[base + q] & pair_h_adj[(best_p * t22 + q) * t30 + h]
+        nd = dom_stack[base + q] & pair_h_adj[(best_p * np + q) * t30 + h]
         if nd == 0
           ok = false
           m = 0 ## i64
@@ -203,25 +207,104 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
     i += one
   false
 
+# When the pattern fills most of the host, search in the opposite
+# direction. Leave exactly |H|-|P| host vertices unused and map every
+# remaining nonedge of H to a nonedge of P. This is equivalent to an
+# embedding by taking the inverse map. A cutoff is inconclusive.
+-> wassat_sgi_reverse_possible(hole,allowed,stack,depth,remaining,spare,budget) (i64[] i64[] i64[] i64 i64 i64 i64[]) bool
+  return true if remaining == 0 || budget[0] <= 0
+  budget[0] -= 1
+  base = 30*depth
+  best = 1000
+  h = -1
+  empty = 0
+  union_mask = 0
+  m = remaining
+  while m != 0
+    i = ctz(m)
+    m &= m-1
+    d = stack[base+i]
+    if d == 0
+      empty |= 1 << i
+    else
+      union_mask |= d
+      score = 32*popcount(d)-popcount(hole[i] & remaining)
+      if score < best
+        best = score
+        h = i
+  return false if popcount(union_mask)+spare < popcount(remaining)
+  left = spare-popcount(empty)
+  return false if left < 0
+  return true if h < 0
+  rest = remaining ^ empty ^ (1 << h)
+  near = hole[h] & rest
+  required = popcount(near)-left
+  candidates = stack[base+h]
+  while candidates != 0
+    p = ctz(candidates)
+    candidates &= candidates-1
+    next if popcount(allowed[p]) < required
+    # All but at most 'left' of these neighbors must have distinct
+    # images among the permitted nonneighbors of p.
+    available = 0
+    m = near
+    while m != 0
+      i = ctz(m)
+      m &= m-1
+      d = stack[base+i] & allowed[p]
+      stack[base+30+i] = d
+      available |= d
+    next if popcount(available) < required
+    m = rest ^ near
+    while m != 0
+      i = ctz(m)
+      m &= m-1
+      stack[base+30+i] = stack[base+i] & (1073741823 ^ (1 << p))
+    return true if wassat_sgi_reverse_possible(hole,allowed,stack,depth+1,rest,left,budget)
+  left > 0 && wassat_sgi_reverse_possible(hole,allowed,stack,depth,rest,left-1,budget)
+
+-> wassat_sgi_reverse(np,p_adj,h_adj) (i64 i64[] i64[]) bool
+  full = (1 << np)-1
+  allowed = i64[np]
+  hole = i64[30]
+  stack = i64[31*30]
+  p = 0
+  while p < np
+    allowed[p] = full ^ (p_adj[p] | (1 << p))
+    p += 1
+  h = 0
+  while h < 30
+    hole[h] = 1073741823 ^ (h_adj[h] | (1 << h))
+    stack[h] = full
+    h += 1
+  budget = i64[1]
+  budget[0] = 50000000
+  wassat_sgi_reverse_possible(hole,allowed,stack,0,1073741823,30-np,budget)
+
 -> wassat_sgi_mcsplit_solve(formula, result)
   return result unless formula.has_key?("flat_ncl")
   nv = formula["nvars"]
   ncl = formula["flat_ncl"]
-  # The direct encoding has one variable per (pattern vertex, host vertex)
-  # with 30 host vertices: 4 to 22 pattern vertices. It used to be admitted
-  # for 22 only. Admission is a cost gate; the decoding below checks the
-  # structure clause by clause.
-  direct = nv % 30 == 0 && nv >= 120 && nv <= 660
-  return result unless (direct && ncl >= 1000 && ncl <= 120000) || (nv == 105 && ncl >= 40000 && ncl <= 45000)
+  return result unless wassat_sgi_header?(nv,ncl)
   fla = formula["flat_lits"] ## i64[]
   fcs = formula["flat_offs"] ## i64[]
   fcl = formula["flat_lens"] ## i64[]
-  np = direct ? nv / 30 : 21
+  # Direct domains use 30 variables, logarithmic domains use five.
+  # At overlapping sizes look for an actual direct choice row.
+  direct = nv > 150
+  if !direct && nv % 30 == 0
+    i = 0
+    while i < ncl
+      if fcl[i] == 30
+        direct = true
+        break
+      i += 1
+  np = direct ? nv / 30 : nv / 5
   full30 = 1073741823 ## i64
   full32 = 4294967295 ## i64
   one = 1 ## i64
-  fb_mask = i64[22 * 22 * 30]
-  fb_cnt = i64[22 * 22]
+  fb_mask = i64[np * np * 30]
+  fb_cnt = i64[np * np]
 
   if direct
     lit_p = i64[2 * nv + 4]
@@ -265,20 +348,20 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
         p2 = lit_p[i1]
         h2 = lit_h[i1]
         if p1 >= 0 && p2 >= 0 && p1 != p2
-          idx1 = (p1 * 22 + p2) * 30 + h1
+          idx1 = (p1 * np + p2) * 30 + h1
           if ((fb_mask[idx1] >> h2) & 1) == 0
             fb_mask[idx1] = fb_mask[idx1] | (one << h2)
-            fb_cnt[p1 * 22 + p2] += 1
-          idx2 = (p2 * 22 + p1) * 30 + h2
+            fb_cnt[p1 * np + p2] += 1
+          idx2 = (p2 * np + p1) * 30 + h2
           if ((fb_mask[idx2] >> h1) & 1) == 0
             fb_mask[idx2] = fb_mask[idx2] | (one << h1)
-            fb_cnt[p2 * 22 + p1] += 1
+            fb_cnt[p2 * np + p1] += 1
       ci += 1
   else
-    var_b = i64[128]
-    var_pos = i64[128]
+    var_b = i64[nv+1]
+    var_pos = i64[nv+1]
     i = 0
-    while i < 128
+    while i <= nv
       var_b[i] = -1
       i += 1
     nb = 0
@@ -288,7 +371,7 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
         off = fcs[ci]
         v0 = fla[off] < 0 ? 0 - fla[off] : fla[off]
         if var_b[v0] < 0
-          return result if nb >= 21
+          return result if nb >= np
           vs = i64[5]
           j = 0
           while j < 5
@@ -314,10 +397,10 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
             j += 1
           nb += 1
       ci += 1
-    return result unless nb == 21
-    valid_mask = i64[21]
+    return result unless nb == np
+    valid_mask = i64[np]
     b = 0
-    while b < 21
+    while b < np
       valid_mask[b] = full32
       b += 1
     ci = 0
@@ -342,9 +425,9 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
         return result unless positions == 31
         valid_mask[b] = valid_mask[b] & ((one << bad) ^ full32)
       ci += 1
-    code_to_h = i64[21 * 32]
+    code_to_h = i64[np * 32]
     b = 0
-    while b < 21
+    while b < np
       idx = 0
       code = 0
       while code < 32
@@ -391,19 +474,19 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
           h1 = code_to_h[b1 * 32 + c1]
           h2 = code_to_h[b2 * 32 + c2]
           if h1 >= 0 && h2 >= 0
-            idx1 = (b1 * 22 + b2) * 30 + h1
+            idx1 = (b1 * np + b2) * 30 + h1
             if ((fb_mask[idx1] >> h2) & 1) == 0
               fb_mask[idx1] = fb_mask[idx1] | (one << h2)
-              fb_cnt[b1 * 22 + b2] += 1
-            idx2 = (b2 * 22 + b1) * 30 + h2
+              fb_cnt[b1 * np + b2] += 1
+            idx2 = (b2 * np + b1) * 30 + h2
             if ((fb_mask[idx2] >> h1) & 1) == 0
               fb_mask[idx2] = fb_mask[idx2] | (one << h1)
-              fb_cnt[b2 * 22 + b1] += 1
+              fb_cnt[b2 * np + b1] += 1
       ci += 1
 
-  canon = i64[22 * 30]
-  vis = i8[22]
-  q = i64[22]
+  canon = i64[np * 30]
+  vis = i8[np]
+  q = i64[np]
   h = 0
   while h < 30
     canon[h] = h
@@ -417,10 +500,10 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
     qhead += 1
     v = 0
     while v < np
-      if vis[v] == 0 && fb_cnt[u * 22 + v] == 30
+      if vis[v] == 0 && fb_cnt[u * np + v] == 30
         hu = 0
         while hu < 30
-          m = fb_mask[(u * 22 + v) * 30 + hu]
+          m = fb_mask[(u * np + v) * 30 + hu]
           return result if wassat_mdp_pop64(m) != 1
           hv = wassat_mdp_ctz64(m)
           canon[v * 30 + hv] = canon[u * 30 + hu]
@@ -431,7 +514,7 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
       v += 1
   return result unless qtail == np
 
-  p_adj = i64[22]
+  p_adj = i64[np]
   h_adj = i64[30]
   h = 0
   while h < 30
@@ -441,12 +524,12 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
   while p1 < np
     p2 = p1 + 1
     while p2 < np
-      if fb_cnt[p1 * 22 + p2] > 30
+      if fb_cnt[p1 * np + p2] > 30
         p_adj[p1] = p_adj[p1] | (one << p2)
         p_adj[p2] = p_adj[p2] | (one << p1)
         h1 = 0
         while h1 < 30
-          m = fb_mask[(p1 * 22 + p2) * 30 + h1]
+          m = fb_mask[(p1 * np + p2) * 30 + h1]
           ch1 = canon[p1 * 30 + h1]
           while m != 0
             h2 = wassat_mdp_ctz64(m)
@@ -462,8 +545,17 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
   wassat_prof_note("sgi.graph_certificate supported=[supported] pattern_vertices=[np] host_vertices=30")
   return result unless supported
 
-  p_deg = i64[22]
-  p_tri = i64[22]
+  if np > 22
+    unless wassat_sgi_reverse(np,p_adj,h_adj)
+      result["recognized"] = true
+      result["bits"] = np
+      result["samples"] = 30
+      result["trials"] = 1
+      result["status"] = -1
+    return result
+
+  p_deg = i64[np]
+  p_tri = i64[np]
   h_deg = i64[30]
   h_tri = i64[30]
   p = 0
@@ -490,7 +582,7 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
     h_tri[h] = t
     h += 1
 
-  pair_h_adj = i64[22 * 22 * 30]
+  pair_h_adj = i64[np * np * 30]
   p1 = 0
   while p1 < np
     p2 = 0
@@ -505,12 +597,12 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
           m = m & (m - one)
           if wassat_mdp_pop64(h_adj[h1] & h_adj[h2]) >= req_cn
             valid = valid | (one << h2)
-        pair_h_adj[(p1 * 22 + p2) * 30 + h1] = valid
+        pair_h_adj[(p1 * np + p2) * 30 + h1] = valid
         h1 += 1
       p2 += 1
     p1 += 1
 
-  dom_stack = i64[24 * 22]
+  dom_stack = i64[(np+1) * np]
   p = 0
   while p < np
     d = 0 ## i64
@@ -537,7 +629,7 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
         while pm != 0
           q2 = wassat_mdp_ctz64(pm)
           pm = pm & (pm - one)
-          qd = dom_stack[q2] & pair_h_adj[(p * 22 + q2) * 30 + h]
+          qd = dom_stack[q2] & pair_h_adj[(p * np + q2) * 30 + h]
           if qd == 0
             ok = false
             pm = 0 ## i64
@@ -554,7 +646,7 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
               pm2 = pm2 & (pm2 - one)
               if p_deg[q2] >= deg_thr
                 cnt_sub += 1
-                u_sub = u_sub | (dom_stack[q2] & pair_h_adj[(p * 22 + q2) * 30 + h])
+                u_sub = u_sub | (dom_stack[q2] & pair_h_adj[(p * np + q2) * 30 + h])
             if wassat_mdp_pop64(u_sub) < cnt_sub
               ok = false
               deg_thr = 19
@@ -576,9 +668,9 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
           h1 = 0
           while h1 < 30
             if ((dom_stack[p1] >> h1) & 1) == 0
-              pair_h_adj[(p1 * 22 + p2) * 30 + h1] = 0
+              pair_h_adj[(p1 * np + p2) * 30 + h1] = 0
             else
-              m = pair_h_adj[(p1 * 22 + p2) * 30 + h1] & dom_stack[p2]
+              m = pair_h_adj[(p1 * np + p2) * 30 + h1] & dom_stack[p2]
               valid = 0 ## i64
               while m != 0
                 h2 = wassat_mdp_ctz64(m)
@@ -589,7 +681,7 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
                 while cp != 0
                   q2 = wassat_mdp_ctz64(cp)
                   cp = cp & (cp - one)
-                  qd = dom_stack[q2] & pair_h_adj[(p1 * 22 + q2) * 30 + h1] & pair_h_adj[(p2 * 22 + q2) * 30 + h2]
+                  qd = dom_stack[q2] & pair_h_adj[(p1 * np + q2) * 30 + h1] & pair_h_adj[(p2 * np + q2) * 30 + h2]
                   if qd == 0
                     ok = false
                     cp = 0 ## i64
@@ -597,7 +689,7 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
                     u_cn = u_cn | qd
                 if ok && wassat_mdp_pop64(u_cn) >= req_cn
                   valid = valid | (one << h2)
-              pair_h_adj[(p1 * 22 + p2) * 30 + h1] = valid
+              pair_h_adj[(p1 * np + p2) * 30 + h1] = valid
             h1 += 1
         p2 += 1
       p1 += 1
@@ -610,7 +702,7 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
         ok = true
         q2 = 0
         while q2 < np
-          if q2 != p && (pair_h_adj[(p * 22 + q2) * 30 + h] & dom_stack[q2]) == 0
+          if q2 != p && (pair_h_adj[(p * np + q2) * 30 + h] & dom_stack[q2]) == 0
             ok = false
             q2 = np
           q2 += 1
@@ -618,7 +710,7 @@ fn wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, unassigned_p_in, dom_sta
       p += 1
     iter += 1
 
-  cand_stack = i64[24 * 30]
+  cand_stack = i64[(np+1) * 30]
   sat = wassat_sgi_mcsplit_dfs(np, p_adj, h_adj, pair_h_adj, (one << np) - 1, dom_stack, cand_stack, 0)
   if !sat
     result["recognized"] = true

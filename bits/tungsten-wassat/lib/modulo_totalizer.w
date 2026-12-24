@@ -139,6 +139,7 @@
     root += 1
   m[5] = root - base - 1
   return false if m[5] < 2 || m[5] > 8192 || root >= nv
+  child = nv + 1 ## i64
   upper = nv + 1 ## i64
   bottom = nv + 1 ## i64
   top = 0 ## i64
@@ -146,6 +147,11 @@
   while ci < nc
     if lens[ci] <= 4
       p = offs[ci]
+      if lens[ci] == 2
+        if lits[p] == root && lits[p+1] < 0-root && 0-lits[p+1] < child
+          child = 0-lits[p+1]
+        if lits[p+1] == root && lits[p] < 0-root && 0-lits[p] < child
+          child = 0-lits[p]
       if lens[ci] == 2 && lits[p] <= 0 - root && lits[p + 1] <= 0 - root
         a = 0 - lits[p] ## i64
         b = 0 - lits[p + 1] ## i64
@@ -161,12 +167,17 @@
           bottom = b if b < bottom
           top = b if b > top
     ci += 1
-  return false if upper > nv || bottom <= upper
-  m[2] = top - upper + 1
-  m[3] = upper - root + 1
-  return false if m[2] < 2 || m[2] > 64 || m[3] > 128 || m[5] / m[2] < m[3]
-  m[4] = m[3] * m[2] + bottom - upper - 1
-  return false if m[4] >= m[5]
+  # When all remainders fit, the root has no quotient/remainder
+  # exclusions. The first (-child | root) suggests its entire width.
+  # Only a full check of all merges can certify such a bound.
+  full = child <= upper && child <= nv && child-root <= 191
+  unless full
+    return false if upper > nv || bottom <= upper
+    m[2] = top - upper + 1
+    m[3] = upper - root + 1
+    return false if m[2] < 2 || m[2] > 64 || m[3] > 128 || m[5] / m[2] < m[3]
+    m[4] = m[3] * m[2] + bottom - upper - 1
+    return false if m[4] >= m[5]
   # Include every short clause containing a counter variable, whatever
   # the order of its literals. Bound the load factor below one half.
   slots = 8 ## i64
@@ -187,6 +198,18 @@
     d = w > 3 ? lits[p + 3] : 0 ## i64
     if x > base || x < 0 - base || y > base || y < 0 - base || c > base || c < 0 - base || d > base || d < 0 - base
       ok = wassat_mod_clause(table, x, y, c, d, true)
+  if full
+    mod = 2 ## i64
+    while mod <= 64 && mod <= child-root
+      m[1] = child
+      m[2] = mod
+      m[3] = child-root-mod+1
+      m[4] = (m[3]+1)*mod-1
+      m[6] = 0
+      if m[3] <= 128 && m[4] < m[5] && wassat_mod_tree(table,m,base+1,m[5],root)
+        return true
+      mod += 1
+    return false
   i = bottom ## i64
   while i <= top
     return false unless wassat_mod_clause(table, 0 - upper, 0 - i, 0, 0, false)

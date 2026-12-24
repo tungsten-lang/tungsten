@@ -256,8 +256,8 @@ WASSAT_PROJECT_INF = 1000000000000000
         state[4 * i + 1] = k
         result = wassat_project_pick(jobs, prices, table, state, work, cache, tickets, arcs, previous, ended, t, waiting ^ (1 << i), ready, done < next_t ? done : next_t,
                                       child, b + jobs[p + 2], x + jobs[p + 3], y + jobs[p + 4])
-        state[4 * i] = 0
         return result if result != -1
+        state[4 * i] = 0
       k += 1
   return -1 if next_t > work[1]
   wassat_project_event(jobs, prices, table, state, work, cache, tickets, arcs, a, next_t, waiting, x, y)
@@ -286,7 +286,8 @@ WASSAT_PROJECT_INF = 1000000000000000
   if (work[11] & 1023) == 1 && clock_ms() >= work[10]
     work[18] = 1
     return 0
-  return 0 if waiting == 0
+  # 1 retains the complete path, 0 is inconclusive, -1 closes a subtree.
+  return 1 if waiting == 0
   n = work[0] ## i64
   running = 0 ## i64
   key = 0 ## i64
@@ -386,9 +387,15 @@ WASSAT_PROJECT_INF = 1000000000000000
   out[base + 4] = work[12]
   out[base + 5] = work[13]
   out[base + 6] = work[18]
+  if result == 1
+    i = 0
+    while i < work[0]
+      out[base+7+2*i] = state[4*i]
+      out[base+8+2*i] = state[4*i+1]
+      i += 1
   result
 
--> wassat_project_search(jobs, prices, work, workers, arcs = nil, record = false)
+-> wassat_project_search(jobs, prices, work, workers, arcs = nil, record = false, solution = nil)
   arcs = i32[0] if arcs == nil
   i = 0
   while i < prices.size
@@ -403,14 +410,15 @@ WASSAT_PROJECT_INF = 1000000000000000
     cache = i64[3*1048576]
     result = wassat_project_event(jobs, prices, table, state, work, cache, tickets, arcs, 0, 0, (1 << work[0])-1, 0, 0)
     return result == -1 && work[18] == 0 && work[21] == work[23] && clock_ms() < work[10]
-  out = i64[7 * workers]
+  stride = 7 + 2*work[0]
+  out = i64[stride * workers]
   if workers == 1
     z = wassat_project_worker(jobs, prices, table, work, tickets, out, 0, arcs)
   else
     handles = []
     i = 0
     while i < workers
-      base = 7 * i
+      base = stride * i
       handles.push(Thread.new -> wassat_project_worker(jobs, prices, table, work, tickets, out, base, arcs))
       i += 1
     handles.each -> (handle)
@@ -424,6 +432,11 @@ WASSAT_PROJECT_INF = 1000000000000000
     work[12] += out[i + 4]
     work[13] += out[i + 5]
     work[18] += out[i + 6]
-    i += 7
+    if out[i] == 1 && solution != nil
+      j = 0
+      while j < 2*work[0]
+        solution[j] = out[i+7+j]
+        j += 1
+    i += stride
   work[25] = out[1]
   complete && work[23] == work[25] && work[18] == 0 && clock_ms() < work[10]

@@ -28,6 +28,24 @@ def hall(open_case):
                    if not (open_case and (a, b) == (1, 4))]
 
 
+def partial_hall(open_case):
+    # The first three rows share two resources. The fourth has two
+    # private resources, so the total number of groups is sufficient.
+    rows = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11]]
+    groups = [[1, 2, 4, 7], [3, 5, 6, 8, 9]]
+    return rows + [[-x, -y] for g in groups for x, y in combinations(g, 2)
+                   if not (open_case and (x, y) == (1, 4))]
+
+
+def triple_capacity(open_case):
+    # Each sign permits two choices among five. Keep the row count
+    # constant when a duplicate replaces one necessary exclusion.
+    rows = [[s * x for x in triple] for s in (1, -1) for triple in combinations(range(1, 6), 3)]
+    if open_case:
+        rows[-1] = rows[-2]
+    return rows
+
+
 def balance(open_case):
     # Three rows against two columns, with both sides exact-one.
     groups = [[1, 2], [3, 4], [5, 6], [1, 3, 5], [2, 4, 6]]
@@ -721,7 +739,8 @@ def exercise(binary, checker, folder, fixture, arm=None):
         env["WASSAT_DRAT_ARM"] = arm
         cmd = [binary, cnf, "--sequential", "--drat", proof]
     else:
-        modes = {balance: "matching", shared_slots: "slot", tight_slots: "slot", projected_cases: "cases",
+        modes = {balance: "matching", partial_hall: "hall", triple_capacity: "hall",
+                 shared_slots: "slot", tight_slots: "slot", projected_cases: "cases",
                  full_resolution: "resolution", full_tables: "tables", sum_counts: "sum",
                  factored_trace: "trace", recoded_product: "product", ordinary_product: "product",
                  word_product: "product", small_product: "product",
@@ -769,7 +788,8 @@ if __name__ == "__main__":
     parser.add_argument("drat_trim", type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="wassat-drat-") as tmp:
-        fixtures = (matching, hall, slot, shared_slots, tight_slots, window, mux, threshold, residue, resource, balance,
+        fixtures = (matching, hall, partial_hall, triple_capacity, slot, shared_slots, tight_slots,
+                    window, mux, threshold, residue, resource, balance,
                     tables, full_tables, resolution, full_resolution, trace, factored_trace, cases, projected_cases,
                     twins, block, mixed, bdd, adder, chart, fold, synthesis,
                     ordinary_product, recoded_product, word_product, small_product,

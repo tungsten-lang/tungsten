@@ -18,17 +18,19 @@ TUNGSTEN_MEMORY_LIMIT=2400M ruby "$D/run.rb" /tmp/satori
 /tmp/satori prove "$D/weights.sat" > /tmp/weights.sat && /tmp/satori --audit --no-cache /tmp/weights.sat
 ```
 
-The suite contains 140 problems and 45 controls. The 27 new problems
-exercise larger polynomial systems, high-dimensional quotients and
-primitive elements. On the same three files the release at `2883786d2`
-solved one of 27, the nine-point grid. This pass solved all 27.
-These are development examples.
+The suite contains 166 problems and 54 controls. The 26 additions
+cover variable ordering, constrained representatives, products from
+roots, inequalities with denominators and symbolic powers. Tested on
+these additions, the previous release at `59472bc2d` solved two
+(the coupled blocks and the symbolic pair). This pass solved all 26.
+These are development examples. The [historical survey](../history/README.md)
+measures a separate selection including problems that remain open.
 
-In one local release run bare `auto` solved 13/140. Discovery solved
-140/140 in 3.44 seconds with warm imports and printed 414 witnesses,
-including 363 functions, plus 17 intermediate lemmas. All 45 controls
-stayed open in 3.88 seconds. An uncached audit replayed all 140
-proofs and 43 reference comparisons in 29.31 seconds. These are
+In one local release run bare `auto` solved 14/166. Discovery solved
+166/166 in 3.644 seconds with warm imports and printed 515 witnesses,
+including 460 functions, plus 17 intermediate lemmas. All 54 controls
+stayed open in 3.699 seconds. An uncached audit replayed all 166
+proofs and 52 reference comparisons in 26.524 seconds. These are
 single observations. An open goal alone does not establish that a
 statement is false. In particular, the control with x² = y² = 0
 tests the absence of a polynomial power basis.
@@ -66,6 +68,11 @@ the cached imports. The percentages compare two-run means on one Mac.
 | [Eight larger systems](systems.sat) | Eliminate up to six variables and track up to eight original equations |
 | [Nine larger quotients](quotients.sat) | High powers, a repeated root, inverse coordinates and a nine-point grid |
 | [Ten free generators](generators.sat) | Nonlinear combinations, rational normalizations and simultaneous recovery of up to six coordinates |
+| [Ten ordering problems](ordering.sat) | Nonlinear triangular systems, permuted variables, four independent blocks and twelve original labels |
+| [Eight constrained generators](representatives.sat) | Signed, rational and zero parameters, repeated points and samples outside the variety |
+| [Four products from roots](roots.sat) | A cubic with the Frey roots, moving roots with duplicates, a symmetric quartic and three free parameters |
+| [Two error bounds](rational.sat) | Positive-denominator inequalities over the reals and rationals |
+| [Two symbolic powers](weighted.sat) | Distribute an unknown power over a product and use a local equality |
 
 ### Weighted DETOUR enumeration
 
@@ -90,7 +97,7 @@ it normalizes both projections. Unfolding costs more on large goals.
 Retrieval checks both ends of a relation and indexes arithmetic lemmas
 by the heads of both operands.
 For example, `0 ≤ x^4` with `0 ≤ x` available costs three units through
-`pow_nonneg.rat` and `assumption`. Each weighted fixture requires a
+`pow_nonneg.rat` and `assumption`. Each of the first five weighted fixtures requires a
 library application without falling back to `auto` or arithmetic search.
 
 The [focused spec](../../spec/discovery_spec.w) tests an expensive
@@ -104,7 +111,7 @@ preclude a guarantee of global optimality or minimum running time.
 ### Automatic coordinates
 
 [Coordinate search](../../lib/coordinates.w) matches P = F(G) over ℚ
-or ℝ with up to six input variables. It normalizes G to be monic with
+or ℝ with up to eight input variables. It normalizes G to be monic with
 zero constant term and tries outer degrees k from two through eight.
 Each exponent in the leading monomial of P must be divisible by k.
 If L leads G and A leads F, a new lower term u of G first contributes
@@ -128,6 +135,17 @@ explicit composition in the goal. For example, it recovers t = x−2y+1
 in the expanded skew quartic and proves
 (t²−9)² + 3(4t)² = t⁴ + 30t² + 81.
 
+### Products from prescribed roots
+
+Given two to eight polynomial roots depending on parameters, coordinate
+search normalizes and deduplicates the roots. It tries the product of
+the corresponding monic linear factors in the last argument. The
+remaining obligations can reject this choice. For example, prescribing
+0, a and −b and requiring f(0,0,1) = 1 leads to x(x−a)(x+b). The
+runner checks the resulting polynomial independently. The constraints
+alone do not uniquely determine f. See the [history probes](../history/README.md)
+for how much of the Frey construction this supplies.
+
 ### Algebraic extensions and inverse coordinates
 
 [Extension search](../../lib/extension_witness.w) reduces successive
@@ -143,7 +161,7 @@ powers the solver reduces each step of Horner evaluation. A multiplier
 q obtained at coefficient i contributes Hⁱq to the final multiplier.
 This keeps the powers factored in the proof and lets the checker
 independently expand both sides. For example, given x³ = 2 and y³ = 3,
-the relation for x+y is (t³−5)³−162t³. The runner checks 21 relations,
+the relation for x+y is (t³−5)³−162t³. The runner checks 26 relations,
 including t³²−2 from a chain of five squarings. The degree-12 example
 has an independent reference computed as a cubic norm.
 
@@ -158,15 +176,45 @@ possible short representatives. Each prescribed point value of H
 cuts the coefficient space by one linear equation. The solver updates
 an origin and the remaining directions by exact rational elimination.
 
+A sample outside the common zero set can distinguish representatives
+of the same class. If the initial search fails, a second pass adds an
+ideal element for each such point. Choose an input Dᵢ nonzero there
+and multiply it by one linear factor per earlier distinct sample,
+vanishing at that sample but nonzero at the new point. The result can
+correct the new value without changing earlier ones or the class.
+Samples on the common zero set constrain the class itself. Repeated
+points must prescribe the same value.
+
 The rank of 1,H,…,Hⁿ⁻¹ measures how many independent coordinates H
 can express. Search tries individual directions first. From a candidate
 of rank r it tests H+tD along each remaining direction D. A minor of
 the first r+1 powers has degree at most r(r+1)/2 in t, with a known
 zero at t = 0. This bounds the number of failed samples on a line
 before restarting from a better candidate. The coefficients of
-different directions can change independently. The algorithm searches
-a finite set of representatives under a work budget, so it can miss
-solutions, particularly with additional side conditions.
+different directions can change independently.
+
+Why is it enough to look along individual directions for a rank increase?
+Suppose some admissible element generates the finite rational algebra.
+Over an algebraic closure it then splits into factors K[u]/(uᵐ), one
+per distinct root of that generator's minimum polynomial. The power
+rank of H is the degree of its minimum polynomial. For each distinct
+constant value of H take the largest nilpotency index of H minus that
+value in the corresponding factors, then sum these maxima.
+
+Below full rank, either two constants coincide or a factor with m > 1
+has zero linear coefficient. Some admissible direction must separate
+such a pair or restore that coefficient, since an admissible generator
+does so. Away from finitely many t, existing separations and nonzero
+coefficients persist along this line. The rank therefore increases.
+The minor bound above gives a finite test for this increase.
+
+This reasoning concerns rank in exact arithmetic with rational point
+constraints. The implementation caps dimension, interpolation size,
+reductions, multiplication, elimination and certificate size. The
+[focused spec](../../spec/ideal_order_spec.w) distinguishes rank
+exhaustion, incompatible samples and a dimension limit. A search
+failure supplies no kernel-checked impossibility proof. Extra side
+conditions can reject all the proposed generators.
 
 Only full rank qualifies for simultaneous recovery. For x³ = 2 and
 y⁴ = 3, DETOUR selects H = xy³, giving x = H⁴/54 and y = H³/18.
@@ -179,27 +227,38 @@ requires this proof to replay with `ring` alone.
 For a supplied scalar family only the requested projection needs
 to be recoverable. With parameter degree d, the determinant of the
 power matrix has degree at most d n(n−1)/2. Search tries up to one
-more positive integer than that bound, falling back to six trials
+more positive integer than that bound. A guard fixing the parameter to a
+closed rational value is tried directly, including zero or a negative
+value. Otherwise the search falls back to six trials
 outside the dimension limit. Both modes offer at most three successful
 choices to DETOUR. The identities do not establish irreducibility,
 minimal degree or field structure.
 
 ### Gröbner bases and proof replay
 
-[Ideal reduction](../../lib/polynomial_ideal.w) accepts up to six
-variables and eight relations. It eliminates shared pivots and discards
-redundant rows while preserving the original labels. Pairwise coprime
-leading monomials allow direct division. If overlap remains, the solver
-first isolates variables occurring just once as a linear term. For
-x² = y, y² = z, z² = w, w² = v and xy = 1, removing v, w and z leaves
-just x² = y and xy = 1 for completion.
+[Ideal reduction](../../lib/polynomial_ideal.w) accepts up to eight
+variables and twelve equations. Pairwise coprime leading terms allow
+direct division. For overlapping heads, search chooses a variable
+occurring as a pure power in just one term of a row. A variable absent
+from all other rows costs zero to eliminate. Shared pivots must be linear
+and their rows may contain at most four terms. The score is the sum of
+the variable's exponents elsewhere times the squared row size. Search
+recomputes the scores after each substitution and drops redundant rows.
+For x⁵ = y and xy = 1 this chooses y, leaving x⁶ = 1. Swapping the
+inputs or the variable names still yields the same relation.
 
-The remaining equations go to
+Rows that share a variable belong to the same connected component.
+Distinct components have coprime leading terms across components.
+For each multi-row component the solver orders the variables by
+increasing total exponent, breaking ties in input order. It computes
 [Tungsten's labelled Gröbner basis](../../../../core/algebra/groebner_certificates.w)
-in lexicographic order over the rationals. Completion allows at most
-ten terms per input, degree four per equation, a product of degrees
-up to 64 and a budget of 64 pairs. The direct and triangular paths
-can handle higher degrees.
+in that lexicographic order over the rationals, then reverses the
+permutation in both the basis and its multipliers. Each component
+allows ten terms per input, degree four per equation, a product of
+degrees up to 64 and a budget of 64 pairs. The four-block example
+splits a degree product of 6561 into four products of nine.
+Direct division and triangular substitutions can handle higher degrees.
+The ordering is a heuristic. Other orderings can produce smaller bases.
 
 Search matches each multiplier by its binder, so the terms may be
 reordered, grouped or subtracted. For each basis element Bⱼ the

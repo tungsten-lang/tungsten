@@ -156,6 +156,34 @@
         return true
     tm_eq(spine_head(term), head) && Matcher.new(rule.pvars, rule.tvs, true).m(rule.lhs, term, 0, true)
 
+  # Ring normalization treats a power with a variable exponent as
+  # an atom. Distribute it over a product first, optionally using a
+  # local equation for a sum or product of the individual powers.
+  -> product_power?(t)
+    if t.tag != :app || (t.search_ops & TERM_POWER) == 0
+      return false
+    if binop_opcode(t) == OP_POW && t.b.tag != :lit && binop_opcode(t.a.b) == OP_MUL
+      return true
+    product_power?(t.a) || product_power?(t.b)
+
+  -> product_power_steps(goal, steps)
+    c = goal.concl
+    if !product_power?(c)
+      return
+    rule = "mul_pow." + type_of(c.b).name
+    if @session.theorems[rule] == nil
+      return
+    steps.push("simp only \[" + rule + "]")
+    count = 0
+    goal.hyps.each -> (h)
+      if binop_opcode(h[1]) == OP_EQ
+        lhs = h[1].a.b
+        if (lhs.search_ops & TERM_POWER) != 0 && tm_contains?(c, lhs)
+          steps.push("simp only \[" + rule + ", " + h[0] + "]")
+          count += 1
+          if count >= 2
+            break
+
   # fps.initial f n c requires every earlier coefficient to vanish
   # and c to be nonzero. Refuse to jump over an undecidable coefficient.
   -> series_head(goal, f, depth)
@@ -239,6 +267,14 @@
         @refinements += synthesis.refinements
         if candidate != nil
           return [candidate]
+        if c.b.ty.fun?() && c.b.ty.cod.fun?()
+          begin
+            product = CoordinateWitness.new().from_roots(c.b)
+            if product != nil
+              return [product]
+          rescue unsupported
+            # Other existential rules may still apply.
+            product = nil
       body = c.b.b
       if body.tag == :app && body.b.tag == :bnd && body.b.idx == 0 && body.a.mx == 0
         val = relation_value(goal, body.a, [])
@@ -253,9 +289,11 @@
       if tm_eq(c.a.b, c.b)
         return ["rfl"]
       steps.push("ring")
+      product_power_steps(goal, steps)
+    if (op == OP_EQ || op == OP_LT || op == OP_LE) && (c.search_ops & TERM_DIVMOD) != 0
+      # For inequalities field_simp must justify the sign of each denominator.
       ty = type_of(c.b)
-      if (c.search_ops & TERM_DIVMOD) != 0 && ["real", "rat"].include?(ty.name) &&
-          @session.theorems["eq_div_iff." + ty.name] != nil
+      if ["real", "rat"].include?(ty.name) && @session.theorems["eq_div_iff." + ty.name] != nil
         steps.push("field_simp")
     if arithmetic_guard?(c) || (c.cl && is_const?(head, "fps.initial"))
       steps.push("decide")
@@ -321,6 +359,8 @@
       return 8
     if step == "field_simp"
       return 9
+    if step.starts_with?("simp only ")
+      return 5
     if step == "linarith"
       return 4
     if step.starts_with?("unfold ")

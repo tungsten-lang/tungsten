@@ -3,8 +3,11 @@
 # Point constraints apply to the printed representative, so keep the
 # original coordinates alongside the standard monomials.
 + PrimitiveSearch
+  ro :status
+
   -> new(@extension, @ctx, @standard)
     @n = @standard.size
+    @status = :searching
     @origin = {}
     @choices = []
     @seen = {}
@@ -49,25 +52,66 @@
     @standard.each -> (id)
       if id != 0 && !ids.include?(id)
         ids.push(id)
-    @directions = []
-    ids.each -> (id) @directions.push({id => Q_ONE})
-    samples.each -> (pair)
-      if !restrict(pair[0], pair[1])
-        return []
     begin
-      trial(@origin)
-      @directions.each -> (d)
-        if @choices.size >= 3
-          return @choices
-        trial(poly_add(@origin, d))
-      while @rank < @n
-        if !improve()
-          break
+      search_space(ids, samples, false)
+      # A point outside the variety can distinguish representatives
+      # of the same quotient element. Restore the missing freedom.
+      if @choices.empty?() && !samples.empty?()
+        search_space(ids, samples, true)
     rescue limit
-      # Exhausting the shared elimination or reduction budget leaves
-      # any earlier, independently checkable proposals available.
-      return @choices
+      @status = :budget
+    if !@choices.empty?()
+      @status = :found
     @choices
+
+  # At a point off the variety some D_j is nonzero. Multiply it by
+  # linear factors vanishing on earlier points, then normalize. This
+  # allows an arbitrary correction at the new point without changing
+  # the residue class or any earlier prescribed value.
+  -> correction(point, previous)
+    d = @extension.divisors.find -> (p) !q_zero?(evaluate(p, point))
+    if d == nil
+      return nil
+    previous.each -> (other)
+      axis = 0
+      while axis < point.size && point[axis] == other[axis]
+        axis += 1
+      if axis == point.size
+        return nil
+      m = @ctx.intern_mono([axis+1, 1])
+      d = poly_mul(d, poly_add({m => Q_ONE}, poly_const(q_neg(other[axis]))), @ctx)
+      if d.size > 48
+        raise "sample interpolation limit"
+    d
+
+  -> search_space(ids, samples, lift)
+    @directions = []
+    @origin = {}
+    @rank = 0
+    @best = nil
+    @seen = {}
+    ids.each -> (id) @directions.push({id => Q_ONE})
+    previous = []
+    samples.each -> (pair)
+      if lift
+        extra = correction(pair[0], previous)
+        if extra != nil
+          @directions = [extra] + @directions
+      if !restrict(pair[0], pair[1])
+        @status = :incompatible_samples
+        return
+      if !previous.include?(pair[0])
+        previous.push(pair[0])
+    trial(@origin)
+    @directions.each -> (d)
+      if @choices.size >= 3
+        return
+      trial(poly_add(@origin, d))
+    while @rank < @n
+      if !improve()
+        @status = :rank_exhausted
+        return
+    @status = :certificate_limit
 
   -> trial(generator)
     key = poly_key(generator)

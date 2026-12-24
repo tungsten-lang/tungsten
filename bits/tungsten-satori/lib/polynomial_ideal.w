@@ -1,7 +1,7 @@
 use algebra/groebner_certificates
 
-IDEAL_MAX_AXES = 6
-IDEAL_MAX_EQUATIONS = 8
+IDEAL_MAX_AXES = 8
+IDEAL_MAX_EQUATIONS = 12
 QUOTIENT_MAX_DIMENSION = 32
 
 # An untrusted source of polynomial combinations. Convert to core's
@@ -9,11 +9,15 @@ QUOTIENT_MAX_DIMENSION = 32
 # back each basis element's expression in the original equations, so
 # neither the completion nor the normal form has to be trusted.
 + PolynomialIdeal
+  ro :elimination_order, :block_sizes
+
   -> new(@order, @arity, @generators)
     @ctx = @order.ctx
     @rules = []
     @fuel = 16384
     @products = {}
+    @elimination_order = []
+    @block_sizes = []
     @work = 65536
     if @arity > IDEAL_MAX_AXES || @generators.size > IDEAL_MAX_EQUATIONS
       raise "basis input limit"
@@ -61,7 +65,7 @@ QUOTIENT_MAX_DIMENSION = 32
       degree = 0
       while i < m.size
         degree += m[i+1]
-        exps[m[i]-1] = m[i+1]
+        exps[@positions[m[i]]] = m[i+1]
         i += 2
       if degree > highest
         highest = degree
@@ -78,60 +82,146 @@ QUOTIENT_MAX_DIMENSION = 32
       raise "basis certificate too large"
     result = {}
     p.terms.each -> (term)
-      m = []
-      term[1].each_with_index -> (e, i)
-        if e > 0
-          m.push(i+1)
-          m.push(e)
-      result[@ctx.intern_mono(m)] = q_make(term[0].numerator, term[0].denominator)
+      result[import_mono(term[1])] = q_make(term[0].numerator, term[0].denominator)
     result
 
-  # A variable that occurs only as c*x in one equation is defined
-  # by the remaining variables. Peel it and repeat. These rules are
-  # triangular in peel order and independent of the residual ideal.
-  -> peel(active)
-    counts = {}
-    possible = []
-    active.each_with_index -> (index, pos)
-      @generators[index].each -> (id, _q)
-        mono = @ctx.monos[id]
+  # Restore the original atom order, including in the basis labels.
+  -> import_mono(exps)
+    m = []
+    axis = 1
+    while axis <= @arity
+      pos = @positions[axis]
+      if pos != nil && exps[pos] > 0
+        m.push(axis)
+        m.push(exps[pos])
+      axis += 1
+    @ctx.intern_mono(m)
+
+  # Track each reduced equation as a combination of the inputs.
+  # A single-use variable costs nothing to remove. For shared pivots
+  # prefer a small right side and few substitutions of low degree.
+  -> pivot(rows)
+    usage = {}
+    pivots = []
+    rows.each_with_index -> (row, index)
+      local = {}
+      powers = {}
+      row[0].each -> (id, _q)
+        m = @ctx.monos[id]
+        if m.size == 2
+          powers[m[0]] = id
         i = 0
-        while i < mono.size
-          axis = mono[i]
-          counts[axis] = (counts[axis] || 0) + 1
-          if mono.size == 2 && mono[i+1] == 1
-            possible.push([pos, axis, id])
+        while i < m.size
+          axis = m[i]
+          usage[axis] = (usage[axis] || 0) + m[i+1]
+          local[axis] = (local[axis] || 0) + m[i+1]
           i += 2
-    possible.each -> (entry)
-      if counts[entry[1]] == 1
-        index = active.delete_at(entry[0])
-        @rules.push([@generators[index], entry[2], {index => poly_const(Q_ONE)}])
-        return true
-    false
+      powers.each -> (axis, id)
+        if local[axis] == @ctx.monos[id][1]
+          pivots.push([index, axis, id])
+    best = nil
+    cost = nil
+    pivots.each -> (item)
+      size = rows[item[0]][0].size
+      # A pure power occurring nowhere else is also a triangular
+      # pivot. It introduces no S-pair with the remaining equations.
+      exponent = @ctx.monos[item[2]][1]
+      uses = usage[item[1]] - exponent
+      if uses > 0 && (size > 4 || exponent > 1)
+        next
+      score = uses * size * size
+      if cost == nil || score < cost
+        cost = score
+        best = item
+    best
+
+  -> reduced_rows(active)
+    rows = []
+    active.each -> (index)
+      reduced = divide(@generators[index])
+      p = reduced[0]
+      if !p.empty?()
+        if @order.leading(p) == 0
+          raise "inconsistent polynomial relations"
+        repr = {index => poly_const(Q_ONE)}
+        reduced[1].each_with_index -> (factor, j)
+          if !factor.empty?()
+            repr[j] = poly_scale(factor, Q_NEG_ONE)
+        rows.push([p, repr, index])
+    rows
+
+  # Relations over disjoint sets of variables have coprime leading
+  # monomials across blocks. Complete each block independently.
+  -> partition(rows)
+    blocks = []
+    rows.each -> (row)
+      axes = {}
+      row[0].each -> (id, _q)
+        m = @ctx.monos[id]
+        i = 0
+        while i < m.size
+          axes[m[i]] = (axes[m[i]] || 0) + m[i+1]
+          i += 2
+      group = [row]
+      i = blocks.size - 1
+      while i >= 0
+        block = blocks[i]
+        if block[0].keys.any?(-> (axis) axes.has_key?(axis))
+          block[0].each -> (axis, weight) axes[axis] = (axes[axis] || 0) + weight
+          group = block[1] + group
+          blocks.delete_at(i)
+        i -= 1
+      blocks.push([axes, group])
+    blocks
 
   -> complete()
     @rules = []
     active = []
     @generators.size.times -> (i) active.push(i)
-    while peel(active)
-      if active.empty?()
-        return
-    # Bound nonlinear growth separately from the number of equations.
+    rows = reduced_rows(active)
+    while !rows.empty?()
+      entry = pivot(rows)
+      if entry == nil
+        break
+      row = rows.delete_at(entry[0])
+      @elimination_order.push(entry[1])
+      @rules.push([row[0], entry[2], row[1]])
+      rows = reduced_rows(rows.map(-> (r) r[2]))
+    partition(rows).each -> (block)
+      complete_block(block[0], block[1])
+
+  -> complete_block(axes, rows)
+    @block_sizes.push(rows.size)
+    if rows.size == 1
+      row = rows[0]
+      @rules.push([row[0], @order.leading(row[0]), row[1]])
+      return
+    # Low-occurrence variables first. Tie-break in source order.
+    ids = axes.keys.sort_by(-> (id) axes[id] * (@arity+1) + id)
+    @positions = {}
+    ids.each_with_index -> (id, i) @positions[id] = i
+    @elimination_order = @elimination_order + ids
     @degree_product = 1
-    names = [:x, :y, :z, :w, :v, :u][0...@arity]
+    names = [:x, :y, :z, :w, :v, :u, :s, :t][0...ids.size]
     @zeros = names.map -> (_name) 0
     ring = PolynomialRing.new(names, RationalField.new, :lex)
-    inputs = active.map -> (index) export_poly(@generators[index], ring)
+    inputs = rows.map -> (row) export_poly(row[0], ring)
     basis = CertifiedGroebnerBasis.new(inputs, 64)
     basis.basis.each_with_index -> (poly, i)
       p = import_poly(poly)
-      head = @order.leading(p)
+      head = import_mono(poly.leading_term[1])
       if head == 0
         raise "inconsistent polynomial relations"
       repr = {}
       basis.representations[i].each_with_index -> (r, j)
         if !r.zero?()
-          repr[active[j]] = import_poly(r)
+          factor = import_poly(r)
+          rows[j][1].each -> (index, label)
+            if repr[index] == nil
+              repr[index] = {}
+            if factor.size * label.size > 256
+              raise "basis label limit"
+            poly_add_scaled!(repr[index], poly_mul(factor, label, @ctx), Q_ONE)
       @rules.push([p, head, repr])
 
   # Write p = remainder + sum_i D_i * Q_i. A term with no divisor

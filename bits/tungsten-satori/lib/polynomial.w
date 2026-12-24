@@ -287,7 +287,7 @@
     result[1].each_with_index -> (factor, i)
       factor.each -> (id, q)
         steps.push([divisors[i][0], q, @ctx.monos[id]])
-    steps.size <= 96 ? steps : nil
+    steps.size <= 128 ? steps : nil
 
   # Several equations can divide the same leading term. Backtrack within
   # one shared budget to try another divisor when the first leaves a remainder.
@@ -391,7 +391,10 @@
       steps.each -> (step)
         den = step[1][1]
         denominator = zmul(denominator / int_gcd(denominator, den), den)
-    proof = nil
+    # A triangular substitution can create many terms of the same
+    # multiplier. Combine them before constructing a theorem per fact.
+    plus = prover.k.mk_const("+", ty_funs([@ty, @ty], @ty))
+    multiples = []
     steps.each -> (step)
       fact = step[0]
       q = q_mul(step[1], [denominator, 1])
@@ -402,13 +405,20 @@
       mono = step[2]
       i = 0
       while i < mono.size
-        if mono[i+1] > QUOTIENT_MAX_DIMENSION
+        if mono[i+1] > 2 * QUOTIENT_MAX_DIMENSION
           return nil
         atom = atoms[mono[i]]
         factor = mono[i+1] == 1 ? atom : mk_apps(power, [atom, mk_lit(mono[i+1], ty_nat)])
         coefficient = mk_apps(times, [coefficient, factor])
         i += 2
-      scaled = prover.combination_binop("*", @ty, prover.k.refl(coefficient), fact)
+      previous = multiples.find -> (pair) tm_eq(pair[0].concl, fact.concl)
+      if previous == nil
+        multiples.push([fact, coefficient])
+      else
+        previous[1] = mk_apps(plus, [previous[1], coefficient])
+    proof = nil
+    multiples.each -> (pair)
+      scaled = prover.combination_binop("*", @ty, prover.k.refl(pair[1]), pair[0])
       proof = proof == nil ? scaled : prover.combination_binop("+", @ty, proof, scaled)
     if denominator != 1
       goal = Goal.new([], [], prover.k.eq_tm(target[0], target[1]))

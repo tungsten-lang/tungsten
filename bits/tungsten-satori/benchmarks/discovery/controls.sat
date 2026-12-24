@@ -164,3 +164,41 @@ import packing_orders
 
 + reject.false_chain (x y z w : ℚ) (a : x^2=y) (b : y^2=z) (c : z^2=w) (d : x*y=1) :
     x+w^8 = 3*w^2
+
++ reject.broken_blocks :
+    ∃ a b c d : ℚ → ℚ → ℚ → ℚ → ℚ,
+      ∀ x y z w : ℚ, y^3+w^3-3 = a x y z w * (x^2*y-1) + b x y z w * (x*y^2-1) +
+          c x y z w * (z^2*w-1) + d x y z w * (z*w^2-1)
+
++ reject.bad_pivot :
+    ∃ a b : ℚ → ℚ → ℚ,
+      ∀ x y : ℚ, x^6+1 = a x y * (x^5-y) + b x y * (x*y-1)
+
++ reject.collapsed_pitch :
+    ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ a b : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p (x+k*y) - x = a x y * (x^2-2) + b x y * (y^2-2)) ∧ k = -1
+
++ reject.same_point_twice :
+    ∃ h : ℚ → ℚ → ℚ, ∃ p q : ℚ → ℚ,
+    ∃ a b c d : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ,
+        (p (h x y) - x = a x y * (x^2-2) + b x y * (y^2-3)) ∧
+        (q (h x y) - y = c x y * (x^2-2) + d x y * (y^2-3))) ∧ h 0 0 = 0 ∧ h 1 0 = 0 ∧ h 0 0 = 1
+
++ reject.on_variety :
+    ∃ h : ℚ → ℚ → ℚ, ∃ p q : ℚ → ℚ,
+    ∃ a b c d : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ,
+        (p (h x y) - x = a x y * (x^2-x) + b x y * (y^2-y)) ∧
+        (q (h x y) - y = c x y * (x^2-x) + d x y * (y^2-y))) ∧ h 0 0 = 0 ∧ h 1 0 = 0 ∧ h 2 0 = 7
+
++ reject.root_conflict :
+    ∃ f : ℚ → ℚ → ℚ → ℚ, (∀ a b : ℚ, f a b a = 0 ∧ f a b (-b) = 0) ∧ f 1 0 1 = 2
+
++ reject.same_root :
+    ∃ f : ℚ → ℚ → ℚ → ℚ, (∀ a b : ℚ, f a b (a+b) = 0 ∧ f a b (b+a) = 0) ∧ f 1 2 3 = 1
+
++ reject.balance_unknown_sign (m t : ℝ) (h : m≠0) : 2*t ≤ m + t^2/m
+
++ reject.power_without_sum (a b c : ℤ) (n : ℕ) :
+    16*(a^n*b^n*(a^n+b^n))^2 = 16*((a*b*c)^n)^2

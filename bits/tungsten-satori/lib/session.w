@@ -12,7 +12,7 @@ SATC_LIB_FILES = [
   "predicate_logic.w", "relation_paths.w", "counted_paths.w", "ranking_run.w",
   "normalization_search.w", "descent_search.w", "ranking_search.w", "satbridge.w",
   "transfer.w", "polynomial.w", "polynomial_sign.w", "semidefinite.w", "square_certificate.w", "residue_search.w", "auto_composition.w", "tactics.w", "pattern.w",
-  "sequence_models.w", "algebra_laws.w", "structural_induction.w", "finite_reindex.w", "list_predicates.w", "tail_search.w", "analytic_search.w", "incremental.w", "session.w", "satori.w", "find.w", "invention.w", "norm_witness.w", "discovery_frontier.w", "discovery.w"
+  "sequence_models.w", "algebra_laws.w", "structural_induction.w", "finite_reindex.w", "list_predicates.w", "tail_search.w", "analytic_search.w", "incremental.w", "session.w", "satori.w", "find.w", "invention.w", "coordinates.w", "extension_witness.w", "norm_witness.w", "discovery_frontier.w", "discovery.w"
 ]
 
 -> satori_cache_dir
@@ -722,6 +722,7 @@ SATC_LIB_FILES = [
     @auto_rule_index = nil
     @auto_rule_version = 0
     @premise_index = {}
+    @arithmetic_shapes = nil
     @premise_patterns = {}
     @pending_premises = []
     @fresh_symbols = nil
@@ -884,6 +885,8 @@ SATC_LIB_FILES = [
             @premise_index[key] = []
           bucket = @premise_index[key]
           bucket.push(entry)
+          if @arithmetic_shapes != nil && key.is_a?(Integer)
+            index_arithmetic_shape(entry)
           if @premise_patterns[key] != nil
             index_premise_pattern(@premise_patterns[key], entry)
     @pending_premises = []
@@ -897,6 +900,29 @@ SATC_LIB_FILES = [
     index[pattern].push(entry)
     if entry[3] == nil
       entry[3] = guards.map -> (guard) premise_patterns(guard, false)[0]
+
+  # Generic arithmetic has no distinctive symbol for premise_symbols.
+  # For discovery only, index concrete pairs of operand heads such as
+  # (0, ^) in 0 ≤ x^n. Reuse the vetted entries in the exact buckets.
+  -> index_arithmetic_shape(entry)
+    result = premise_conclusion(entry[1].concl)
+    if !cmp_rel?(result)
+      return
+    key = premise_patterns(result, false)[0]
+    if key.include?("/*")
+      return
+    if @arithmetic_shapes[key] == nil
+      @arithmetic_shapes[key] = []
+    @arithmetic_shapes[key].push(entry)
+
+  -> arithmetic_premises(term)
+    index_pending_premises
+    if @arithmetic_shapes == nil
+      @arithmetic_shapes = {}
+      @premise_index.each -> (key, bucket)
+        if key.is_a?(Integer)
+          bucket.each -> (entry) index_arithmetic_shape(entry)
+    @arithmetic_shapes[premise_patterns(term, false)[0]] || []
 
   # Exact conclusions share the selection index and its trust and replay policy.
   # Integer term hashes occupy a separate key space from symbol names.

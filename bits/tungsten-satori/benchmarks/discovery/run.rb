@@ -18,12 +18,13 @@ def run(*args)
   [out, status.success?, elapsed]
 end
 
-fixtures = %w[numerators weights refinement recursive series eisenstein modular fourier inversion invention synthesis dag rational norms orders]
+fixtures = %w[numerators weights refinement recursive coordinates extensions weighted
+              series eisenstein modular fourier inversion invention synthesis dag rational norms orders]
 src = fixtures.map { |file| File.read(File.join(__dir__, "#{file}.sat")) }.join("\n")
 names = src.scan(/^\+ (problem\.\w+)/).flatten
 controls = File.join(__dir__, "controls.sat")
 invalid = File.read(controls).scan(/^\+ (reject\.\w+)/).flatten
-abort "unexpected problem set" unless names.size == 67 && names.uniq == names && invalid.size == 23 && invalid.uniq == invalid
+abort "unexpected problem set" unless names.size == 94 && names.uniq == names && invalid.size == 31 && invalid.uniq == invalid
 Dir.mktmpdir("satori-discovery") do |dir|
   path = File.join(dir, "problems.sat")
   # These fixtures use one paragraph per bare declaration.
@@ -51,8 +52,16 @@ Dir.mktmpdir("satori-discovery") do |dir|
   { "extension" => 2, "rational_center" => 53, "binary_norm" => 29 }.each do |name, d|
     abort "wrong extension for #{name}" unless scripts.fetch(name).match?(/^  use #{d}, fun .+, fun /)
   end
+  %w[power_route nonnegative_route division_route absolute_route fork_route].each do |name|
+    body = scripts.fetch(name)
+    abort "expected a cheaper proof for #{name}" unless body.match?(/^  apply /) && !body.match?(/^  (?:auto|n?linarith|ring)$/)
+  end
+  { "reflection_center" => "5", "cubic_center" => "-3/2", "translated_norm" => "5",
+    "choose_separator" => "2", "separate_signs" => "2", "separate_three" => "3" }.each do |name, scalar|
+    abort "unexpected coordinate for #{name}" unless scripts.fetch(name).include?("  use #{scalar}, fun ")
+  end
   cuts = proof.scan(/^ +have /).size
-  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 82 && functions == 43
+  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 139 && functions == 92
   abort "missing recursive proofs" unless cuts >= 15 && proof.match?(/^      have /)
   puts "Discovery solved #{names.size}/#{names.size} in #{elapsed.round(3)} s"
   puts "Found #{witnesses} witnesses including #{functions} functions, and #{cuts} intermediate lemmas"
@@ -98,9 +107,28 @@ Dir.mktmpdir("satori-discovery") do |dir|
     SAT
     puts "Dimension #{dimension} recovered orders #{order} and #{numerator}, degree #{d} and modular weight −#{w}"
   end
+  # Verify the actual discovered relations as polynomials, independently
+  # of the cofactors that justify them modulo the input equations.
+  relations = {
+    "cubic_generator" => "t^3 - 6*t - 6",
+    "fifth_generator" => "t^5 - 9",
+    "degree_drop" => "t^3 - 7",
+    "repeated_root" => "(t-2)^2",
+    "two_radicals" => "t^4 - 10*t^2 + 1",
+    "imaginary_compositum" => "t^4 - 2*t^2 + 9",
+    "mixed_degrees" => "(t^3+15*t-2)^2 - 5*(3*t^2+5)^2"
+  }
+  relations.each do |name, expected|
+    f = scripts.fetch(name)[/^  use (fun [^,]+)/, 1]
+    comparisons << <<~SAT
+      + check.#{name} (t : ℚ) : (#{f}) t = #{expected}
+        ring
+    SAT
+  end
   File.write(path, ([proof] + comparisons).join("\n"))
   out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
+  checks = %w[psi8 series8 cusp8 psi24 series24 cusp24] + relations.keys
   abort out unless ok && out.scan(/^✓ (problem\.\w+) /).flatten == names &&
-                   out.scan(/^✓ (check\.\w+) /).flatten == %w[check.psi8 check.series8 check.cusp8 check.psi24 check.series24 check.cusp24]
-  puts "Replayed #{names.size} proofs and checked both reference numerators in #{elapsed.round(3)} s"
+                   out.scan(/^✓ check\.(\w+) /).flatten == checks
+  puts "Replayed #{names.size} proofs and checked #{checks.size} reference identities in #{elapsed.round(3)} s"
 end

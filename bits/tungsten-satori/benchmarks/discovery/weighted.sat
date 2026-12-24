@@ -1,0 +1,11 @@
+import arith
+
++ problem.power_route (x : ℝ) : x^2 = x*x
+
++ problem.nonnegative_route (x : ℚ) (hx : 0 ≤ x) : 0 ≤ x^4
+
++ problem.division_route (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) : 0 ≤ x/y
+
++ problem.absolute_route (x y : ℚ) (hx : 0 ≤ x) (hy : x ≤ y) : |x| ≤ |y|
+
++ problem.fork_route (x : ℝ) (hx : 0 ≤ x) : (0 ≤ x^3 ∧ x^2 = x*x) ∧ (x^2 = x*x ∧ 0 ≤ x^3)

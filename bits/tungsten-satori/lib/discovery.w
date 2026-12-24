@@ -108,10 +108,12 @@
     nil
 
   -> arithmetic_guard?(term)
-    if !term.cl || !@probe.auto_small_term?(term, [64])
+    # A synthesized degree-six relation at a closed point can exceed
+    # 64 nodes even after beta reduction. Scan the whole bounded term.
+    if !term.cl || !@probe.auto_small_term?(term, [128])
       return false
     symbols = []
-    premise_symbols(term, symbols, [64])
+    premise_symbols(term, symbols, [128])
     symbols.empty?()
 
   -> matches_equation?(name, c)
@@ -119,19 +121,30 @@
     mt = Matcher.new(rule.pvars, rule.tvs, true)
     mt.m(rule.lhs, c.a.b, 0, true) && mt.m(rule.rhs, c.b, 0, true)
 
-  # Skip unrelated rigid inputs before apply expands both definitions.
-  # A wrapper may directly name the operation required by the rule.
+  # Compare the operation under matching lambdas as well as the head
+  # itself. A named definition on either side can hide the other head.
+  -> compatible_head?(actual, pattern)
+    while actual.tag == :lam && pattern.tag == :lam
+      actual = actual.b
+      pattern = pattern.b
+    a = spine_head(actual)
+    p = spine_head(pattern)
+    if a.tag != :const || p.tag != :const || a.name == p.name
+      return true
+    left = @session.k.defs[a.name]
+    right = @session.k.defs[p.name]
+    (left != nil && tm_contains?(left.concl.b, p)) || (right != nil && tm_contains?(right.concl.b, a))
+
+  # In R inputs output both ends constrain the rule. For example,
+  # an additive output cannot use the product rule for a series.
   -> compatible_input?(result, c)
     actual = strip_app(c)[1]
     pattern = strip_app(result)[1]
     if actual.empty?() || pattern.empty?()
       return true
-    a = spine_head(actual[0])
-    p = spine_head(pattern[0])
-    if a.tag != :const || p.tag != :const || a.name == p.name
-      return true
-    defn = @session.k.defs[a.name]
-    defn != nil && tm_contains?(defn.concl.b, p)
+    if !compatible_head?(actual[0], pattern[0])
+      return false
+    actual.size < 2 || spine_head(c).op != OP_NONE || compatible_head?(actual.last, pattern.last)
 
   # Many identities share an outer operation (e.g. a power). Count
   # only rewrites with a matching subterm against the branching limit.
@@ -192,6 +205,14 @@
       return nil
     nil
 
+  # Complex ring normalization already simplifies both projections.
+  # Unfolding a projected operation separately duplicates that work
+  # and exposes the same expensive rewrites on its components.
+  -> projected_operation?(name)
+    ["complex.re", "complex.im"].all? -> (projection)
+      rules = @session.simp_by_head[projection]
+      rules != nil && rules.any?(-> (r) r.conds.empty?() && r.lhs.tag == :app && rule_head_const_name(r.lhs.b) == name)
+
   -> candidates(goal)
     c = goal.concl
     head = spine_head(c)
@@ -203,12 +224,14 @@
           return [head_step]
       if dest_unop_op(c.b.b, OP_EX) != nil && !ty_eq(c.b.ty, ty_nat)
         begin
-          norm = NormWitness.new(@probe).synthesize(c.b)
-          if norm != nil
-            return [norm]
+          proposal = CoordinateWitness.new().synthesize(c.b)
+          if proposal == nil
+            proposal = NormWitness.new(@probe).synthesize(c.b)
+          if proposal != nil
+            return [proposal]
         rescue _err
           # Unsupported ring expressions can still match other rules.
-          norm = nil
+          proposal = nil
       if c.b.ty.fun?() || (ty_eq(c.b.ty, ty_nat) && dest_unop_op(c.b.b, OP_EX) != nil)
         synthesis = PolynomialWitness.new(@probe)
         candidate = synthesis.synthesize(c.b)
@@ -229,12 +252,34 @@
       if tm_eq(c.a.b, c.b)
         return ["rfl"]
       steps.push("ring")
-      if (c.search_ops & TERM_DIVMOD) != 0 && @session.theorems["eq_div_iff.real"] != nil
+      ty = type_of(c.b)
+      if (c.search_ops & TERM_DIVMOD) != 0 && ["real", "rat"].include?(ty.name) &&
+          @session.theorems["eq_div_iff." + ty.name] != nil
         steps.push("field_simp")
     if arithmetic_guard?(c) || (c.cl && is_const?(head, "fps.initial"))
       steps.push("decide")
     if op == OP_LT || op == OP_LE
       steps.push("linarith")
+    if @probe.comparison?(c)
+      # Cheap alternatives to normalization, e.g. a sign lemma
+      # whose only obligations are local assumptions.
+      count = 0
+      @session.arithmetic_premises(c).each -> (entry)
+        name = entry[0]
+        if @session.theorems[name] != entry[1]
+          next
+        rule = make_rule(@probe.d, entry[1], name)
+        mt = Matcher.new(rule.pvars, rule.tvs, true)
+        if op == OP_EQ
+          if !mt.m(rule.lhs, c.a.b, 0, true) || !mt.m(rule.rhs, c.b, 0, true)
+            next
+        elsif !mt.m(rule.lhs, c, 0, true)
+          next
+        if rule.conds.all?(-> (p) goal.hyps.any?(-> (h) tm_eq(h[1], tm_subst(p, mt.tm))))
+          steps.push("apply " + name)
+          count += 1
+          if count >= 3
+            break
     rewrites = []
     @session.selected_premises(goal, false, 16, true).each -> (name)
       result = premise_conclusion(@session.theorems[name].concl)
@@ -254,6 +299,7 @@
     steps = steps + rewrites
     # Expose an abbreviation in a predicate's argument before expanding
     # the predicate itself. Limit unfolding along any one path.
+    projections = op == OP_EQ && type_of(c.b).name == "complex" && @session.theorems["complex.ext"] != nil
     args = []
     while c.tag == :app
       key = rule_head_const_name(c.b)
@@ -261,40 +307,61 @@
         args.push(key)
       c = c.a
     args.reverse.each -> (name)
-      if @session.eqns_of(name).size <= 1
+      if @session.eqns_of(name).size <= 1 && !(projections && projected_operation?(name))
         steps.push("unfold " + name)
     if head.tag == :const && @session.k.defs.has_key?(head.name)
       steps.push("unfold " + head.name)
     steps
 
-  -> expand(goal, unfolds, branches)
+  # Static tactic costs measure expected work in relative units. Keep
+  # recursive cut invention as one bounded, expensive portfolio action.
+  -> weight(step, goal)
+    if step == "nlinarith"
+      return 8
+    if step == "field_simp"
+      return 9
+    if step == "linarith"
+      return 4
+    if step.starts_with?("unfold ")
+      # Traversing a large goal and then exploring the expanded body
+      # costs more than a structural reduction at its outermost node.
+      nodes = [256]
+      @probe.auto_small_term?(goal.concl, nodes)
+      return 5 + (256 - nodes[0]) / 4
+    if step == "ring" && type_of(goal.concl.b).name == "complex"
+      return 10
+    if step == "ring" || step.starts_with?("rw ")
+      return 3
+    if step.starts_with?("apply ") || step.starts_with?("use ") || step == "decide"
+      return 2
+    1
+
+  -> offers(goal, unfolds)
     if @fuel <= 0 || !@probe.auto_small_term?(goal.concl, [768])
-      return nil
+      return []
     if @probe.find_assumption(goal) != nil
-      return ["assumption"]
-    candidates(goal).each -> (step)
-      expanding = step.starts_with?("unfold ")
-      if expanding && (unfolds >= 1 || !branches.empty?())
-        next
-      if @fuel <= 0
-        return nil
-      @fuel -= 1
-      children = refine_goal(goal, step)
-      if children == nil || children.size > 8
-        next
-      if children.empty?()
-        return [step]
-      if !children.any?(-> (g) same_goal?(g, goal))
-        branches.push([step, children, expanding])
-    if @fuel > 0 && dest_cmp_rel(goal.concl) != nil && @probe.numeric_type?(type_of(goal.concl.b))
-      @fuel -= 1
-      direct = refine_goal(goal, "nlinarith")
-      if direct != nil && direct.empty?()
-        return ["nlinarith"]
+      return [["assumption", 1]]
+    routes = []
+    candidates(goal).uniq.each -> (step)
+      if unfolds < 1 || !step.starts_with?("unfold ")
+        routes.push([step, weight(step, goal)])
+    if dest_cmp_rel(goal.concl) != nil && @probe.numeric_type?(type_of(goal.concl.b))
+      routes.push(["nlinarith", weight("nlinarith", goal)])
+      routes.push(["§cut", 12])
+    routes
+
+  -> try_step(goal, step)
+    if @fuel <= 0
+      return nil
+    if step == "§cut"
       proof = prove_with_cut(goal)
-      if proof != nil
-        return proof
-    nil
+      return proof == nil ? nil : [proof, []]
+    if step != "assumption"
+      @fuel -= 1
+    children = refine_goal(goal, step)
+    if children == nil || children.size > 8 || children.any?(-> (g) same_goal?(g, goal))
+      return nil
+    [[step], children]
 
   # A cut has two obligations. Its proof can require smaller lemmas,
   # and the original goal can require additional facts after the cut.

@@ -227,12 +227,13 @@ symbols in the goal and its hypotheses. For an existential of the form
 finding values for their inputs. Each proposed witness goes through the
 ordinary tactic elaborator. Search tries applications, rewrites, logical
 steps and arithmetic on isolated goals. The [proof graph](lib/discovery_frontier.w)
-explores alternative tactics one level at a time. It shares pending
-subgoals at equal depth with identical local variables, hypotheses and
-unfolding allowance. A failed prerequisite cancels its route. Other
-routes can still need a shared subgoal. The complete script
-must replay as a closed proof of the original statement with dependencies
-eligible for automatic search.
+uses weighted DETOUR enumeration. A route's lower bound includes its
+tactic and every required subgoal. When the bound increases, search
+can switch to a cheaper alternative. A shared subgoal needs one search
+and a proof at every use. Sharing requires equal depth and unfolding
+allowance, identical local variables and the same named hypotheses.
+The complete script must replay as a closed proof of the original
+statement with dependencies eligible for automatic search.
 
 The limit per statement is 256 tactic probes, 12 levels of goals and 64
 recursive witness queries, with one fallback to `auto`. These are search
@@ -264,12 +265,21 @@ f² + d g². [Formal series](prelude/formal_series.sat) support search
 for the first nonzero coefficient and its order together, including
 symbolic Cauchy products.
 
+[Coordinate discovery](lib/coordinates.w) can recover a composition
+F(G(x,y,z)) from an expanded polynomial, infer a translation from its
+subleading term and use the coordinate in a norm certificate.
+[Algebraic extension search](lib/extension_witness.w) finds polynomial
+relations and inverse coordinates modulo supplied equations. For example,
+given x² = 2 and y² = 3 it discovers that x+y satisfies t⁴−10t²+1 = 0.
+It supplies polynomial multipliers for both equations so `ring` can
+check the identity for arbitrary x and y.
+
 The [discovery benchmark](benchmarks/discovery/README.md) compares bare
-`auto` and `prove` on 67 statement-only problems. It checks 82 explicit
-witnesses including 43 functions, at least 15 intermediate lemmas,
-and 23 controls that should stay open. A separate uncached audit checks
-the scripts and compares three versions of each synthesized sphere packing
-numerator with the reference formulas. Run it with the release binary above.
+`auto` and `prove` on 94 statement-only problems. It checks 139 explicit
+witnesses including 92 functions, at least 15 intermediate lemmas,
+and 31 controls that should stay open. A separate uncached audit checks
+the scripts, seven algebraic relations and three versions of each
+sphere packing numerator. Run it with the release binary above.
 
 ```sh
 ruby bits/tungsten-satori/benchmarks/discovery/run.rb /tmp/satori

@@ -57,6 +57,8 @@ use incremental
 use session
 use find
 use invention
+use coordinates
+use extension_witness
 use norm_witness
 use discovery_frontier
 use discovery

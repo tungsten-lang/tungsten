@@ -1,0 +1,47 @@
++ problem.reflection_center :
+    ∃ a : ℚ, ∃ f : ℚ → ℚ, ∀ x : ℚ,
+      f ((x-a)^2) = x^4 - 20*x^3 + 152*x^2 - 520*x + 678
+
++ problem.cubic_center :
+    ∃ a : ℝ, ∃ f : ℝ → ℝ, ∀ x : ℝ,
+      f ((x-a)^3) = 64*x^6 + 576*x^5 + 2160*x^4 + 4328*x^3 + 4896*x^2 + 2970*x + 761
+
++ problem.hidden_composition :
+    ∃ f g : ℚ → ℚ,
+      (∀ x : ℚ, f (g x) = 2*x^6 + 18*x^5 + 54*x^4 + 54*x^3 - x^2 - 3*x + 1) ∧
+      g 0 = 0 ∧ f 1 = 2
+
++ problem.skew_axis :
+    ∃ f : ℝ → ℝ, ∃ g : ℝ → ℝ → ℝ,
+      (∀ x y : ℝ, f (g x y) = x^3 - 6*x^2*y + 12*x*y^2 - 8*y^3 + x - 2*y + 4) ∧
+      g 1 0 = 1 ∧ f 0 = 4
+
++ problem.quadratic_axis :
+    ∃ f : ℚ → ℚ, ∃ g : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, f (g x y) = x^4 + 2*x^3*y + 3*x^2*y^2 + 2*x*y^3 + y^4 + x^2 + x*y + y^2 + 1) ∧
+      g 0 0 = 0 ∧ f 1 = 3
+
++ problem.plane_coordinate :
+    ∃ f : ℚ → ℚ, ∃ g : ℚ → ℚ → ℚ → ℚ,
+      (∀ x y z : ℚ, f (g x y z) = x^2 + 4*x*y - 6*x*z + 4*y^2 - 12*y*z + 9*z^2 + 2) ∧
+      g 1 0 0 = 1 ∧ f 1 = 3
+
++ problem.parabolic_coordinate :
+    ∃ f : ℝ → ℝ, ∃ g : ℝ → ℝ → ℝ,
+      (∀ x y : ℝ, f (g x y) = x^4 - 2*x^2*y + y^2 + 3*x^2 - 3*y + 11) ∧
+      g 1 0 = 1 ∧ f 0 = 11
+
++ problem.translated_norm :
+    ∃ d : ℚ, ∃ u v : ℚ → ℚ, 0 < d ∧
+      (∀ x : ℚ, (u x)^2 + d*(v x)^2 = x^4 - 22*x^3 + 463/2*x^2 - 2431/2*x + 42441/16)
+
++ problem.skew_norm :
+    ∃ d : ℚ, ∃ u v : ℚ → ℚ → ℚ, 0 < d ∧
+      (∀ x y : ℚ, (u x y)^2 + d*(v x y)^2 =
+        x^4 - 8*x^3*y + 24*x^2*y^2 - 32*x*y^3 + 16*y^4 +
+        4*x^3 - 24*x^2*y + 48*x*y^2 - 32*y^3 + 36*x^2 - 144*x*y + 144*y^2 + 64*x - 128*y + 112)
+
++ problem.hidden_norm :
+    ∃ d : ℝ, ∃ u v : ℝ → ℝ → ℝ, 0 < d ∧
+      (∀ x y : ℝ, (u x y)^2 + d*(v x y)^2 =
+        x^8 - 4*x^6*y + 6*x^4*y^2 - 4*x^2*y^3 + y^4 + 10*x^4 - 20*x^2*y + 10*y^2 + 16)

@@ -11,21 +11,57 @@ use ../lib/satori
   -> same_goal?(a, b)
     tm_eq(a.concl, b.concl)
 
-  -> expand(goal, unfolds, branches)
-    id = goal.concl.val
-    @seen.push(id)
-    if id == 0
-      branches.push(["dead", [1, 2, 3].map(-> (n) goal.with_concl(mk_nat(n))), false])
-      branches.push(["live", [3, 4].map(-> (n) goal.with_concl(mk_nat(n))), false])
-    elsif id >= 3
-      return [id.to_s]
-    nil
+  -> offers(goal, unfolds)
+    if goal.concl.val == 0
+      return [["dead", 1], ["live", 2]]
+    [[goal.concl.val.to_s, 1]]
+
+  -> try_step(goal, step)
+    if step == "dead"
+      return [[step], [1, 2, 3].map(-> (n) goal.with_concl(mk_nat(n)))]
+    if step == "live"
+      return [[step], [3, 4].map(-> (n) goal.with_concl(mk_nat(n)))]
+    @seen.push(goal.concl.val)
+    if step == "1"
+      return nil
+    [[step], []]
 
 race = DiscoveryRace.new()
 front = DiscoveryFrontier.new(race)
 steps = front.solve(Goal.new([], [], mk_nat(0)))
-if steps != ["live", "3", "4"] || front.reused != 1 || race.seen != [0, 1, 3, 4]
+if steps != ["live", "3", "4"] || front.reused != 1 || race.seen != [1, 3, 4] || front.cost != 4
   raise "incorrect cancellation or sharing in the proof frontier"
+
+# A cheap first edge can lead to an expensive proof. The two children
+# of wide are the same label, but their costs count twice on replay.
++ WeightedRace
+  -> new(@direct)
+
+  -> same_goal?(a, b)
+    tm_eq(a.concl, b.concl)
+
+  -> offers(goal, unfolds)
+    if goal.concl.val == 0
+      return [["direct", @direct], ["wide", 1], ["narrow", 2]]
+    if goal.concl.val == 1
+      return [["shared", 3]]
+    [["finish", 4]]
+
+  -> try_step(goal, step)
+    if step == "wide"
+      child = goal.with_concl(mk_nat(1))
+      return [[step], [child, child]]
+    if step == "narrow"
+      return [[step], [goal.with_concl(mk_nat(2))]]
+    [[step], []]
+
+front = DiscoveryFrontier.new(WeightedRace.new(9))
+steps = front.solve(Goal.new([], [], mk_nat(0)))
+if steps != ["narrow", "finish"] || front.cost != 6 || front.probes != 3 || front.reused != 1
+  raise "expected the cheaper two-step route"
+front = DiscoveryFrontier.new(WeightedRace.new(5))
+if front.solve(Goal.new([], [], mk_nat(0))) != ["direct"] || front.cost != 5 || front.probes != 3
+  raise "did not reprioritize the direct route"
 
 # A relation unrelated to the packing prelude. No rule states the value
 # of a nested sum or the target existential.
@@ -118,7 +154,31 @@ replay.run_source(proof)
 if replay.failures != 0 || ["shared", "extension", "two_rows"].any?(-> (name) replay.theorems[name] == nil)
   raise "shared proof or norm identity did not replay"
 
+# Arithmetic premises added after the first lookup must be visible
+# without exposing a theorem that depends on a new axiom.
+late = "+ cube_rule (x : ℚ) : x^3 = x*x*x := by ring\n" +
+  "axiom fake_square (x : ℚ) : x^2 = x*x+1\n+ tainted (x : ℚ) : x^2 = x*x+1 := fake_square x\n"
+s.run_source(late)
+replay.run_source(late)
+algebra = "+ cheap (x : ℚ) : x^3 = x*x*x\n\n" +
+  "+ shift : ∃ a : ℚ, ∃ f : ℚ → ℚ, ∀ x : ℚ, f ((x-a)^2) = 4*x^2 + 12*x + 10\n\n" +
+  "+ axis : ∃ f : ℚ → ℚ, ∃ g : ℚ → ℚ → ℚ, (∀ x y : ℚ, f (g x y) = x^2-6*x*y+9*y^2+5) ∧ g 1 0 = 1\n\n" +
+  "+ join_roots : ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ, " +
+  "(∀ x y : ℚ, p (x+y) = u x y*(x^2-2) + v x y*(y^2-3)) ∧ p 0 ≠ 0\n\n" +
+  "+ separate : ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ, " +
+  "(∀ x y : ℚ, p (x+k*y)-x = u x y*(x^2-1) + v x y*(y^2-1)) ∧ 0 < k"
+proof = search.complete(algebra)
+if !proof.include?("apply cube_rule") || !proof.include?("use -3/2, fun") ||
+    !proof.include?("x^4") || !proof.include?("use 2, fun")
+  raise "missing weighted or algebraic witnesses:\n" + proof
+replay.run_source(proof)
+if s.failures != 0 || replay.failures != 0 ||
+    ["cheap", "shift", "axis", "join_roots", "separate"].any?(-> (name) replay.theorems[name] == nil)
+  raise "coordinate and extension replay failed"
+
 checks = [
+  ["+ tainted_goal (x : ℚ) : x^2 = x*x+1", "open goals: tainted_goal"],
+  ["+ inseparable : ∃ p q : ℚ → ℚ, ∀ x : ℚ, p (x^2)-x = q x*(x^2-3)", "open goals: inseparable"],
   ["+ context (P Q : Prop) : (P → P) ∧ (Q → P)", "open goals: context"],
   ["+ odd : ∃ f g : ℚ → ℚ, ∀ x : ℚ, (f x)^2 + (g x)^2 = x^3", "open goals: odd"],
   ["+ dip : ∃ f : ℝ → ℝ, (∀ x : ℝ, 0 ≤ f x) ∧ (∀ x : ℝ, f x ≤ (31*x-7)^2 - 1/1000)", "open goals: dip"],

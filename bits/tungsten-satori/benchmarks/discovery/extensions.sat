@@ -1,0 +1,42 @@
++ problem.cubic_generator :
+    ∃ p q : ℚ → ℚ, (∀ x : ℚ, p (x+x^2) = q x * (x^3 - 2)) ∧ p 0 ≠ 0
+
++ problem.fifth_generator :
+    ∃ p q : ℚ → ℚ, (∀ x : ℚ, p (x^2) = (x^5 - 3) * q x) ∧ p 0 ≠ 0
+
++ problem.degree_drop :
+    ∃ p q : ℝ → ℝ, (∀ x : ℝ, p (x^2) = q x * (x^6 - 7)) ∧ p 0 ≠ 0
+
++ problem.repeated_root :
+    ∃ p q : ℚ → ℚ, (∀ x : ℚ, p (x+1) = q x * (x^2 - 2*x + 1)) ∧ p 0 ≠ 0
+
++ problem.two_radicals :
+    ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p (x+y) = u x y * (x^2-2) + v x y * (y^2-3)) ∧ p 0 ≠ 0
+
++ problem.imaginary_compositum :
+    ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p (x+y) = u x y * (x^2+1) + v x y * (y^2-2)) ∧ p 0 ≠ 0
+
++ problem.reverse_cubic :
+    ∃ p q : ℚ → ℚ, ∀ x : ℚ, p (x^2) - x = q x * (x^3-2)
+
++ problem.split_radical :
+    ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,
+      ∀ x y : ℚ, p (x+y) - x = u x y * (x^2-2) + v x y * (y^2-3)
+
++ problem.mixed_degrees :
+    ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p (x+y) = u x y * (x^3-2) + v x y * (y^2-5)) ∧ p 0 ≠ 0
+
++ problem.choose_separator :
+    ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p (x+k*y) - x = u x y * (x^2-2) + v x y * (y^2-2)) ∧ 0 < k
+
++ problem.separate_signs :
+    ∃ k : ℝ, ∃ p : ℝ → ℝ, ∃ u v : ℝ → ℝ → ℝ,
+      (∀ x y : ℝ, p (x+k*y) - x = u x y * (x^3-x) + v x y * (y^2-1)) ∧ 0 < k
+
++ problem.separate_three :
+    ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p (x+k*y) - x = u x y * (x^3-4*x) + v x y * (y^2-1)) ∧ 0 < k

@@ -70,3 +70,28 @@ import packing_orders
 + reject.context (P Q : Prop) : (P → P) ∧ (Q → P)
 
 + reject.unknown_prefix (a : ℕ → ℝ) (ha : a 1 = 1) : fps.initial a 1 1
+
++ reject.wrong_half_line (x : ℚ) (hx : x ≤ 0) : 0 ≤ x^3
+
++ reject.no_center :
+    ∃ a : ℚ, ∃ f : ℚ → ℚ, ∀ x : ℚ, f ((x-a)^2) = x^4 + x
+
++ reject.incompatible_axis :
+    ∃ f g : ℚ → ℚ, (∀ x : ℚ, f (g x) = x^4 + 1) ∧ g 0 = 0 ∧ f 0 = 0
+
++ reject.even_generator :
+    ∃ p q : ℚ → ℚ, ∀ x : ℚ, p (x^2) - x = q x * (x^2 - 2)
+
++ reject.double_root :
+    ∃ p q : ℚ → ℚ, ∀ x : ℚ, p (x^2) - x = q x * x^2
+
++ reject.zero_relation :
+    ∃ p q : ℚ → ℚ, (∀ x : ℚ, p x = q x * x^3) ∧ p 0 ≠ 0
+
++ reject.indistinguishable :
+    ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,
+      ∀ x y : ℚ, p (x+y) - x = u x y * (x^2-2) + v x y * (y^2-2)
+
++ reject.bad_separator :
+    ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,
+      (∀ x y : ℚ, p (x+k*y) - x = u x y * (x^2-2) + v x y * (y^2-2)) ∧ k = 1

@@ -18,20 +18,30 @@ TUNGSTEN_MEMORY_LIMIT=2400M ruby "$D/run.rb" /tmp/satori
 /tmp/satori prove "$D/weights.sat" > /tmp/weights.sat && /tmp/satori --audit --no-cache /tmp/weights.sat
 ```
 
-This suite contains 67 problems and 23 controls. The 26 newest problems
-cover proof sharing, rational functions, norm identities and formal
-vanishing orders. With the same updated prelude, the previous release
-(`dec63f039`) solved the three proof sharing examples and left the
-other 23 new problems open. This comparison isolates search changes.
-The new examples were also used during development.
+The suite contains 94 problems and 31 controls. The newest 27 problems
+exercise weighted routes, automatic coordinates and algebraic extensions.
+With the same inputs the release at `33690c92c` solved seven of those 27,
+including all five arithmetic problems. The new search solved all 27.
+The examples were used during development.
 
-In one local release run, bare `auto` solved 5/67. Discovery solved
-67/67 in 7.40 seconds with warm imports and printed 82 witnesses
-(including 43 functions) plus 17 intermediate lemmas.
-All 23 controls stayed open in 6.32 seconds. A fresh uncached audit
-replayed the 67 proofs and six reference comparisons in 35.03 seconds.
+In one local release run, bare `auto` solved 10/94. Discovery solved
+94/94 in 2.95 seconds with warm imports and printed 139 witnesses
+(including 92 functions) plus 17 intermediate lemmas.
+All 31 controls stayed open in 3.26 seconds. A fresh uncached audit
+replayed the 94 proofs and 13 reference comparisons in 21.39 seconds.
 These are single observations. An open goal alone does not establish
 that a statement is false.
+
+For a matched timing check, I ran the previous 67 statements and
+23 controls unchanged with both release binaries. After warming
+imports I ran the old, new, new and old binaries in that order. Each
+run checked every result. Times include process startup and loading
+the cached imports. The percentages compare two-run means on one Mac.
+
+| Input | `33690c92c` (s) | Weighted search (s) | Reduction in elapsed time |
+| --- | ---: | ---: | ---: |
+| 67 solved problems | 4.295, 4.235 | 2.926, 2.890 | 32% |
+| 23 open controls | 3.679, 3.696 | 3.241, 3.217 | 12% |
 
 | Added problems | What search must produce |
 | --- | --- |
@@ -46,24 +56,86 @@ that a statement is false.
 | [Five rational functions](rational.sat) | Circle coordinates and kernels with shifted, repeated or redundant factors |
 | [Nine norm identities](norms.sat) | Explicit square terms, including three unknown quadratic extension parameters |
 | [Nine series problems](orders.sat) | Six leading terms, a symbolic product and two joint searches for orders, degrees, weights and functions |
+| [Five weighted routes](weighted.sat) | Prefer applicable library rules to expensive general-purpose tactics |
+| [Ten coordinates](coordinates.sat) | Two translations, five hidden compositions and three norm identities |
+| [Twelve algebraic extensions](extensions.sat) | Seven relations, two inverse maps and three choices of generator |
 
-### Sharing work between routes
+### Weighted DETOUR enumeration
 
-[The frontier](../../lib/discovery_frontier.w) applies DETOUR's idea
-of processing equal arrival times together. Each tactic consumes one
-level. A proof has alternatives at each goal and needs all the children
-of one successful alternative. A hash hit only identifies a candidate.
-Sharing requires the same conclusion, local variables, named hypotheses,
-depth and unfolding allowance. A failed prerequisite cancels its route.
-Search drops a subgoal only when no live route still requires it.
+[The proof graph](../../lib/discovery_frontier.w) uses a separate
+arrival time for each route. At an alternative, the next possible
+completion has the lowest cost of any live route. When a tactic has
+several obligations its bound is the tactic weight plus the sum of
+their bounds. Even a repeated obligation contributes at every use in
+the printed script. Search itself runs only once for a shared goal.
 
-The [focused spec](../../spec/discovery_spec.w) reduces a 31-node
-conjunction tree to five distinct goals. Replay still checks all 16
-leaves. Another test makes one route fail, skips its unused sibling and
-finishes a second route using their shared goal. The queue runs on one
-thread. Probes have unequal costs, recursive lemma search uses its own
-depth limit and the solver accepts the first completed proof. There is
-no guarantee of a shortest script or a least expensive proof.
+Each label keeps a small list of offers. Search follows the least
+bound to the next probe, then updates every affected ancestor.
+A generated proof can settle a goal when no alternative has a lower
+bound. Unused branches need no further probes. Sharing requires the
+same conclusion, named hypotheses, local variables, depth and unfolding
+allowance. Routes reaching that state can have different prior costs.
+
+[The weights](../../lib/discovery.w) are heuristics. A structural step
+costs one unit, an application two and `nlinarith` eight. `ring` costs
+three for ordinary scalar equalities and ten for complex ones because
+it normalizes both projections. Unfolding costs more on large goals.
+Retrieval checks both ends of a relation and indexes arithmetic lemmas
+by the heads of both operands.
+For example, `0 ≤ x^4` with `0 ≤ x` available costs three units through
+`pow_nonneg.rat` and `assumption`. Each weighted fixture requires a
+library application without falling back to `auto` or arithmetic search.
+
+The [focused spec](../../spec/discovery_spec.w) tests an expensive
+direct tactic against two competing reductions. Reversing the cost
+ranking changes the winning proof. A separate test reduces a 31-node
+conjunction tree to five distinct goals and still replays all 16 leaves.
+The implementation is single-threaded. Bounded candidate generation,
+probe limits and fixed-cost macros such as recursive lemma invention
+preclude a guarantee of global optimality or minimum running time.
+
+### Automatic coordinates
+
+[Coordinate search](../../lib/coordinates.w) matches P = F(G) over ℚ
+or ℝ with up to three input variables. It normalizes G to be monic with
+zero constant term and tries outer degrees k from two through eight.
+Each exponent in the leading monomial of P must be divisible by k.
+If L leads G and A leads F, a new lower term u of G first contributes
+A k L^(k−1) u. This determines successive terms by exact division.
+The solver then subtracts powers of G to recover F. Any leftover
+coefficient rejects the decomposition.
+
+In a translated power F((x−a)^k), the two highest coefficients give
+the center a. After translating, all surviving exponents must be
+multiples of k. Norm search can discover a coordinate without an
+explicit composition in the goal. For example, it recovers t = x−2y+1
+in the expanded skew quartic and proves
+(t²−9)² + 3(4t)² = t⁴ + 30t² + 81.
+
+### Algebraic extensions and inverse coordinates
+
+[Extension search](../../lib/extension_witness.w) reduces successive
+powers of a proposed generator H modulo the supplied polynomials Dᵢ.
+Exact elimination seeks a dependence among the remainders through
+degree eight. For a requested coordinate T it instead tries to express
+T in that span. In both cases the solver retains all cofactors and
+prints a certificate of the form P(H) − T = Σ Qᵢ Dᵢ, taking T = 0
+for a relation. The checker verifies the identity for arbitrary
+inputs. A nonzero constant term rules out the zero polynomial in
+the relation problems.
+
+For x² = 2 and y² = 3, Satori recovers both
+P(t) = t⁴ − 10t² + 1 and x = ((x+y)³ − 9(x+y))/2. The runner checks
+the seven output relations against reference polynomials after
+discovery. They include a repeated root, a drop in degree and a
+degree-six relation for a sum of a cubic and a quadratic generator.
+
+For unknown k in x+k y, the solver tries integers 1 through 6 under
+a shared reduction budget. For x³ = 4x and y² = 1, both k = 1 and
+k = 2 identify points with different x coordinates. The solver
+recovers x with k = 3. The checks establish polynomial identities.
+They do not certify irreducibility, minimal degree or that an arbitrary
+quotient is a field.
 
 ### Polynomial and rational functions
 
@@ -88,8 +160,8 @@ control (x−1) f(x) = 1 must remain open.
 A factor (x−a)² + d b² gives a pair of conjugate roots, or a repeated
 real root when b = 0. Exact division tries integer centers from −4 to
 4 and heights b from 0 to 4 through degree eight. Multiplication uses
-the relation j² = −d to combine factors as U + jV. For an even quartic
-the roots in x² can supply d. A second method completes squares over ℚ
+the relation j² = −d to combine factors as U + jV. For an even quartic in a discovered coordinate t, completing
+(At² ± C)² leaves a multiple of t² that can supply d. A second method completes squares over ℚ
 and moves square factors out of a positive rational pivot. For example,
 x² − 11x + 87/2 becomes (x−11/2)² + 53(1/2)². The proposed extension
 is a way to generate rational coordinates. Replay needs only the

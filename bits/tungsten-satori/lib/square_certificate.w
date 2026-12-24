@@ -6,6 +6,8 @@
     nil
 
 + SquareCertificate
+  ro :order
+
   -> new(@prover, @ty)
     @k = @prover.k
     @nonlinear = false

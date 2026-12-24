@@ -2,7 +2,7 @@
 # ordinary 'use', introductions and 'ring' certify the proposed functions.
 + NormWitness
   -> new(@probe)
-    @vars = ["x", "y", "z"]
+    nil
 
   -> synthesize(ex)
     # Optional positive parameter d in f² + d*g². No extension or
@@ -33,7 +33,7 @@
         return nil
       body = body.b
     binder = dest_unop_op(body, OP_ALL)
-    while binder != nil && binder.tag == :lam && args.size < @vars.size && ty_eq(binder.ty, @ty)
+    while binder != nil && binder.tag == :lam && args.size < 3 && ty_eq(binder.ty, @ty)
       opened = dest_lam_fresh(binder, args + functions)
       args.push(opened[0])
       body = opened[1]
@@ -59,16 +59,18 @@
         if mono[i] > @arity
           return nil
         i += 2
-    if @arity == 1 && functions.size == 2
-      if parameter != nil
-        # For an even quartic, the roots in x² determine the
-        # imaginary axes. Derive d from the smaller squared height.
-        d = quartic_extension(poly)
-        if d != nil
-          @d = [d, 1]
-      pair = norm_factors(poly, args[0])
-      if pair != nil
-        return script(pair, parameter == nil ? [] : [@d[0].to_s])
+    if functions.size == 2
+      begin
+        shifted = quartic_norm(certificate.order, poly, parameter)
+        if shifted != nil
+          return shifted
+      rescue _limit
+        # A large change of variables need not preclude a small Gram matrix.
+        shifted = nil
+      if @arity == 1
+        pair = norm_factors(poly, args[0])
+        if pair != nil
+          return script(pair, parameter == nil ? [] : [@d[0].to_s])
     rows = certificate.witness_rows(poly, functions.size)
     if rows == nil || rows.size > functions.size
       return nil
@@ -103,16 +105,28 @@
         i += 1
     d
 
-  -> quartic_extension(poly)
-    a = poly[@ctx.intern_mono([1, 4])]
-    b = poly[@ctx.intern_mono([1, 2])]
-    c = poly[0]
-    if poly.size != 3 || a == nil || b == nil || c == nil || a[0] <= 0 || b[0] <= 0 || c[0] <= 0
+  # For A²t⁴ + Bt² + C² try (At² ± C)² + (B ∓ 2AC)t².
+  # Neither t nor its translation is part of the norm specification.
+  -> quartic_norm(order, poly, parameter)
+    form = CoordinateWitness.new().even_quartic(order, poly)
+    if form == nil
       return nil
-    root = square_root(q_sub(q_mul(b, b), q_mul([4, 1], q_mul(a, c))))
-    if root == nil
+    a = square_root(form[0][2])
+    b = form[0][1] || Q_ZERO
+    c = square_root(form[0][0] || Q_ZERO)
+    if a == nil || c == nil
       return nil
-    square_class(q_div(q_sub(b, root), q_add(a, a)))
+    t = form[1]
+    [q_neg(c), c].each -> (offset)
+      weight = q_sub(b, q_mul([2, 1], q_mul(a, offset)))
+      if weight[0] <= 0
+        next
+      d = parameter == nil ? @d : [square_class(weight), 1]
+      scale = square_root(q_div(weight, d))
+      if scale != nil
+        u = poly_add(poly_scale(poly_mul(t, t, @ctx), a), poly_const(offset))
+        return script([u, poly_scale(t, scale)], parameter == nil ? [] : [d[0].to_s])
+    nil
 
   -> matches?(lhs, functions, args, parameter)
     i = functions.size - 1
@@ -209,19 +223,6 @@
     [poly_scale(u, scale), poly_scale(v, scale)]
 
   -> script(coords, choices)
-    names = @vars[0...@arity].join(" ")
     coords.each -> (poly)
-      terms = []
-      poly.each -> (id, coeff)
-        factors = []
-        mono = @ctx.monos[id]
-        i = 0
-        while i < mono.size
-          name = @vars[mono[i]-1]
-          factors.push(mono[i+1] == 1 ? name : name + "^" + mono[i+1].to_s)
-          i += 2
-        if id == 0 || coeff != Q_ONE
-          factors = ["(" + show_lit(mk_lit(coeff, @ty)) + ")"] + factors
-        terms.push(factors.join("*"))
-      choices.push("fun " + names + " => " + (terms.empty?() ? "0" : terms.join(" + ")))
+      choices.push(discovery_function(poly, @ctx, @ty, @arity))
     "use " + choices.join(", ")

@@ -4815,7 +4815,11 @@ use ./par
     order
 
   -> compile
-    return @a if try_emit_tail_wrapper?()
+    if try_emit_tail_wrapper?()
+      # The to_float fast path branches to a label of its own.
+      if !@a.patch_fixups()
+        raise "Cinder LL->A64 fixup overflow in function " + @fn_ir.name
+      return @a
     if @do_simd && @opt_cfg.opt_level >= 3 && @fn_ir.n_params == 10 && @fn_ir.blocks.size() == 9
       row = LLA64DotRow.new(@fn_ir, @a)
       row.emit() if row.match?()

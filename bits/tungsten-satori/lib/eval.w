@@ -774,6 +774,10 @@ LITERAL_BOUND = 4294967296
 
   -> decide_eq(a, b)
     if a.tag == :lit && b.tag == :lit
+      # At a type variable or a non-numeric type a numeral is an arbitrary
+      # element, so different numerals may coincide in some instance.
+      if !numeric_result?(a.ty)
+        return tm_eq(a, b) ? @tt : nil
       return bool_val(lit_val_eq(a.val, b.val))
     if (true?(a) || false?(a)) && (true?(b) || false?(b))
       return bool_val(a.op == b.op)

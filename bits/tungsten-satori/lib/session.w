@@ -33,22 +33,54 @@ SATC_LIB_FILES = [
     return "/tmp/.tungsten/cache/satori"
   home + "/.tungsten/cache/satori"
 
--> satc_toolchain_sig(root)
-  cached = SATC_TOOLCHAIN_CACHE[root]
-  if cached != nil
-    return cached
+-> satc_interpreter?(exe)
+  ["tungsten", "tungsten-compiler", "tungsten-repl"].include?(exe.split("/")[-1])
+
+# An interpreted run, or a binary that `bin/tungsten FILE` keeps in its run
+# cache, was made from the sources on disk just before it started. Any other
+# binary may be older than those sources.
+-> satc_runs_from_source?(exe)
+  if satc_interpreter?(exe)
+    return true
+  parts = exe.split("/")
+  n = parts.size
+  n >= 2 && parts[n - 2] == "run" && parts[n - 1].size == 19 && parts[n - 1].ends_with?(".wc")
+
+# Names the checker that is running, or nil if that is unknown. Nothing is
+# cached without it. A standalone binary is named by its own bytes, along
+# with the sources it was built from when they are still there.
+-> satc_checker_sig(exe, lib_dir)
+  if exe == nil || exe == ""
+    return nil
   sb = StringBuffer()
-  sb.append("satc-v2")
-  lib_dir = root + "/bits/tungsten-satori/lib/"
+  sb.append("satc-v3")
+  from_source = satc_runs_from_source?(exe)
+  if !from_source
+    if !File.exist?(exe)
+      return nil
+    sb.append(":binary:")
+    sb.append(Digest.file64(exe).to_s)
+  complete = true
   SATC_LIB_FILES.each -> (fname)
-    p = lib_dir + fname
-    h = Digest.file64(p)
-    sb.append(":")
-    if h != nil
-      sb.append(h.to_s)
-  sig = Digest.sha256(sb.to_s)
-  SATC_TOOLCHAIN_CACHE[root] = sig
-  sig
+    p = lib_dir + "/" + fname
+    if File.exist?(p)
+      sb.append(":")
+      sb.append(Digest.file64(p).to_s)
+    else
+      complete = false
+  !from_source || complete ? Digest.sha256(sb.to_s) : nil
+
+# The folder this code came from. Interpreted, `__DIR__` is the main
+# script's folder, such as spec/ or bin/.
+-> satc_lib_dir(root)
+  dirs = [__DIR__, __DIR__ + "/../lib", root + "/bits/tungsten-satori/lib"]
+  found = dirs.find -> (dir) File.exist?(dir + "/session.w")
+  found == nil ? dirs[0] : found
+
+-> satc_toolchain_sig(root)
+  if !SATC_TOOLCHAIN_CACHE.has_key?(root)
+    SATC_TOOLCHAIN_CACHE[root] = satc_checker_sig(System.executable_path, satc_lib_dir(root))
+  SATC_TOOLCHAIN_CACHE[root]
 
 -> satc_esc(s)
   if s == nil
@@ -665,7 +697,7 @@ SATC_LIB_FILES = [
 + Session
   ro :k, :d, :elab, :theorems, :simp_rules, :simp_by_head, :simp_general, :messages, :stats, :root, :failures, :auto_rules, :auto_rule_version
   ro :premise_retry, :split_premises
-  ro :certificates
+  ro :certificates, :thm_index
   ro :tactic_aliases, :tactic_stack
   rw :tactic_fuel
   ro :auto_default_names, :hyp_names
@@ -704,6 +736,11 @@ SATC_LIB_FILES = [
     @induction = {}
     @loaded = {}
     @mod_sigs = {}
+    @module_info = {}
+    # True until a declaration or a module other than the prelude is loaded.
+    @alone = true
+    # Digest of the sources a split worker has read so far.
+    @sources = ""
     @rec = nil
     @messages = []
     @keep_messages = false
@@ -1011,59 +1048,105 @@ SATC_LIB_FILES = [
     ensure
       @loading_prelude = old_lp
       @prelude_mode = old
+    if !@no_cache
+      prelude_sig
+      @loaded.keys.each -> (name)
+        found = module_file(name, prelude_dir)
+        if found != nil && !@module_info.has_key?("P" + found)
+          @no_cache = true
 
+  # The modules named by the import lines of a source.
   -> scan_import_names(src)
     out = []
-    src.split("\n").each -> (line)
-      s = line.strip
-      if s.starts_with?("import ")
-        rest = s.slice(7, s.size - 7).strip
-        tok = rest.split(" ")[0].split("\t")[0]
+    parts = src.split("import ")
+    i = 1
+    while i < parts.size
+      before = parts[i - 1]
+      starts = before.ends_with?("\n") || (i == 1 && before == "")
+      if !starts && (before.ends_with?(" ") || before.ends_with?("\t"))
+        lines = before.split("\n")
+        starts = lines[lines.size - 1].strip == "" && (i == 1 || lines.size > 1)
+      if starts
+        tok = parts[i].split("\n")[0].strip.split(" ")[0]
+        if tok != nil
+          tok = tok.split("\t")[0]
         if tok != nil && tok != "" && !tok.starts_with?("--")
           out.push(tok)
+      i += 1
     out
 
+  -> in_prelude?(path)
+    path.starts_with?(prelude_dir + "/")
+
+  -> module_file(name, cur_dir)
+    path = prelude_dir + "/" + name.gsub(".", "/") + ".sat"
+    if File.exist?(path)
+      return path
+    path = cur_dir + "/" + name + ".sat"
+    File.exist?(path) ? path : nil
+
+  # [digest of the text, digest of the text and of every module below it,
+  # imports]. Loading still checks each import that was actually executed.
+  -> module_info(found, prel)
+    inprel = prel || in_prelude?(found)
+    key = (inprel ? "P" : "U") + found
+    known = @module_info[key]
+    if known != nil
+      return known
+    src = File.read(found)
+    imports = scan_import_names(src)
+    info = [Digest.sha256(src), "cycle", imports]
+    @module_info[key] = info
+    dir = path_dirname(found)
+    parts = [inprel ? "P" : "U", info[0]]
+    imports.each -> (imp)
+      below = module_file(imp, dir)
+      parts.push(imp + "=" + (below == nil ? "missing" : module_info(below, inprel)[1]))
+    info[1] = Digest.sha256(parts.join("\n"))
+    info
+
+  # The prelude is in scope everywhere without an import line, so every
+  # entry depends on it.
+  -> prelude_sig
+    found = module_file("prelude", prelude_dir)
+    found == nil ? "none" : module_info(found, true)[1]
+
+  -> satc_path(found, mode_tag, tree_sig)
+    satc_mod_dir + "/mod-" + Digest.sha256([satc_toolchain_sig(@root), prelude_sig, mode_tag, found, tree_sig].join(":")) + ".satc"
+
   -> collect_uncached_imports(name, cur_dir, prel, quiet, visited, plan)
-    pdir = prelude_dir
-    c1 = pdir + "/" + name.gsub(".", "/") + ".sat"
-    found = nil
-    if File.exist?(c1)
-      found = c1
-    else
-      c2 = cur_dir + "/" + name + ".sat"
-      if File.exist?(c2)
-        found = c2
+    found = module_file(name, cur_dir)
     if found == nil || visited.has_key?(found)
       return
     visited[found] = true
-    inprel = prel || found.starts_with?(pdir)
+    inprel = prel || in_prelude?(found)
     q = quiet || inprel
-    src = File.read(found)
+    info = module_info(found, inprel)
     fdir = path_dirname(found)
-    scan_import_names(src).each -> (imp)
+    info[2].each -> (imp)
       if !@loaded.has_key?(imp)
         collect_uncached_imports(imp, fdir, inprel, q, visited, plan)
-    src_sig = Digest.sha256(src)
     mode_tag = (inprel ? "P" : "U") + (q ? "Q" : "V")
-    ckey = Digest.sha256(satc_toolchain_sig(@root) + ":" + mode_tag + ":" + found + ":" + src_sig)
-    satc_path = satc_mod_dir + "/mod-" + ckey + ".satc"
-    if !File.exist?(satc_path)
-      plan.push([fdir, name, mode_tag, satc_path])
+    path = satc_path(found, mode_tag, info[1])
+    if !File.exist?(path)
+      plan.push([fdir, name, mode_tag, path])
 
+  # A module that fails here is checked again by its importer, which reports
+  # the errors.
   -> spawn_satc_builder(cur_dir, mod_name, mode_tag)
     bin = Env.get("SATORI_BIN")
     if bin == nil || bin == ""
       exe = System.executable_path
-      if exe != nil && exe != "" && !exe.ends_with?("/tungsten") && !exe.ends_with?("/tungsten-compiler")
+      if exe != nil && exe != "" && !satc_interpreter?(exe)
         bin = exe
     if bin != nil && bin != "" && File.exist?(bin)
-      p = Process.spawn(["/bin/sh", "-c", "SATORI_IN_SUBBUILD=1 SATORI_ROOT=\"$1\" \"$0\" --build-satc \"$2\" \"$3\" \"$4\"", bin, @root, cur_dir, mod_name, mode_tag])
+      p = Process.spawn(["/bin/sh", "-c", "SATORI_IN_SUBBUILD=1 SATORI_ROOT=\"$1\" \"$0\" --build-satc \"$2\" \"$3\" \"$4\" > /dev/null", bin, @root, cur_dir, mod_name, mode_tag])
       p.wait
       return
     tbin = @root + "/bin/tungsten"
     sw = @root + "/bits/tungsten-satori/bin/satori.w"
     if File.exist?(tbin) && File.exist?(sw)
-      p = Process.spawn(["/bin/sh", "-c", "SATORI_IN_SUBBUILD=1 SATORI_ROOT=\"$1\" \"$0\" \"$2\" -- --build-satc \"$3\" \"$4\" \"$5\"", tbin, @root, sw, cur_dir, mod_name, mode_tag])
+      p = Process.spawn(["/bin/sh", "-c", "SATORI_IN_SUBBUILD=1 SATORI_ROOT=\"$1\" \"$0\" \"$2\" -- --build-satc \"$3\" \"$4\" \"$5\" > /dev/null", tbin, @root, sw, cur_dir, mod_name, mode_tag])
       p.wait
 
   -> prewarm_uncached_imports(name, cur_dir, prel, quiet)
@@ -1079,10 +1162,11 @@ SATC_LIB_FILES = [
 
   -> run_file(path, incremental = false)
     src = File.read(path)
+    note_source("main", Digest.sha256(src))
     old_dir = @current_dir
     @current_dir = path_dirname(path)
     cache = nil
-    if incremental && !@no_cache && !@k.audit && @only == nil && @failures == 0 && @mod_sigs["prelude"] != nil
+    if incremental && !@no_cache && !@k.audit && @only == nil && @failures == 0 && @mod_sigs["prelude"] != nil && satc_toolchain_sig(@root) != nil
       cache = DeclarationCache.new(satc_mod_dir, path, src, satc_toolchain_sig(@root), @mod_sigs["prelude"])
     begin
       run_source(src, cache)
@@ -1093,88 +1177,102 @@ SATC_LIB_FILES = [
     ensure
       @current_dir = old_dir
 
+  # Split workers report which sources they read, so that the driver can
+  # tell when a file changed between two of them.
+  -> note_source(name, sig)
+    if @only != nil
+      @sources = Digest.sha256(@sources + "\n" + name + "=" + sig)
+
+  -> source_mark
+    @sources.slice(0, 16)
+
   -> run_import(name)
     if @loaded.has_key?(name)
       return
     @loaded[name] = true
-    pdir = prelude_dir
-    c1 = pdir + "/" + name.gsub(".", "/") + ".sat"
-    found = nil
-    if File.exist?(c1)
-      found = c1
-    else
-      c2 = @current_dir + "/" + name + ".sat"
-      if File.exist?(c2)
-        found = c2
+    begin
+      load_module(name)
+    ensure
+      if !@loading_prelude
+        @alone = false
+
+  -> load_module(name)
+    # A module checked here can use whatever its importer already has in
+    # scope, and nothing in the entry would say so. Record it only when
+    # that is the prelude alone. Otherwise a separate process records it.
+    alone = @loading_prelude || @alone
+    found = module_file(name, @current_dir)
     if found == nil
       raise "import: cannot find " + name
-    inprel = found.starts_with?(pdir)
     old_prel = @prelude_mode
     old_quiet = @quiet
-    if inprel
-      @prelude_mode = true
-      @quiet = true
-    src = File.read(found)
-    can_cache = !@k.audit && !@no_cache && (@only == nil || @prelude_mode)
-    if can_cache
-      src_sig = Digest.sha256(src)
-      mode_tag = (@prelude_mode ? "P" : "U") + (@quiet ? "Q" : "V")
-      ckey = Digest.sha256(satc_toolchain_sig(@root) + ":" + mode_tag + ":" + found + ":" + src_sig)
-      satc_path = satc_mod_dir + "/mod-" + ckey + ".satc"
-      if !File.exist?(satc_path) && !@loading_prelude && !@in_subbuild
-        prewarm_uncached_imports(name, path_dirname(found), @prelude_mode, @quiet)
-      if File.exist?(satc_path)
-        old_dir = @current_dir
-        @current_dir = path_dirname(found)
-        loaded_ok = false
-        begin
-          loaded_ok = satc_try_load(name, satc_path)
-        rescue _e
-          loaded_ok = false
-        @current_dir = old_dir
-        if loaded_ok
-          @prelude_mode = old_prel
-          @quiet = old_quiet
-          return
-      prev_rec = @rec
-      prev_fail = @failures
-      rec = SatcWriter.new
-      rec.line_count = count_lines_fast(src)
-      @rec = rec
-      old_dir = @current_dir
-      old_mod = @current_mod
-      @current_dir = path_dirname(found)
-      @current_mod = name
-      begin
-        run_source(src)
-      ensure
-        @current_dir = old_dir
-        @current_mod = old_mod
-        @rec = prev_rec
-      if rec.ok && @failures == prev_fail
-        msig = Digest.sha256(src_sig + ":" + rec.imp_sig_chain)
-        @mod_sigs[name] = msig
-        begin
-          mdir = satc_mod_dir
-          if !File.exist?(mdir)
-            File.mkdir_p(mdir)
-          File.atomic_write(satc_path, rec.serialize(msig))
-        rescue _e
-          0
-      @prelude_mode = old_prel
-      @quiet = old_quiet
-      return
     old_dir = @current_dir
     old_mod = @current_mod
-    @current_dir = path_dirname(found)
-    @current_mod = name
+    if in_prelude?(found)
+      @prelude_mode = true
+      @quiet = true
     begin
-      run_source(src)
+      can_cache = !@k.audit && !@no_cache && (@only == nil || @prelude_mode) && satc_toolchain_sig(@root) != nil
+      info = nil
+      path = nil
+      if can_cache || @only != nil
+        info = module_info(found, @prelude_mode)
+      if !old_prel && info != nil
+        note_source(name, info[1])
+      if can_cache
+        path = satc_path(found, (@prelude_mode ? "P" : "U") + (@quiet ? "Q" : "V"), info[1])
+        if !File.exist?(path) && !@loading_prelude && !@in_subbuild
+          prewarm_uncached_imports(name, path_dirname(found), @prelude_mode, @quiet)
+        if File.exist?(path)
+          @current_dir = path_dirname(found)
+          loaded_ok = false
+          begin
+            loaded_ok = satc_try_load(name, path)
+          rescue _e
+            loaded_ok = false
+          if loaded_ok
+            return
+      src = File.read(found)
+      if info != nil && Digest.sha256(src) != info[0]
+        if @only != nil
+          raise "import: " + found + " changed while it was being checked"
+        alone = false
+      @current_dir = path_dirname(found)
+      @current_mod = name
+      if can_cache
+        check_and_record(name, src, path, info, alone)
+      else
+        run_source(src)
     ensure
       @current_dir = old_dir
       @current_mod = old_mod
       @prelude_mode = old_prel
       @quiet = old_quiet
+
+  # Leaves no signature when the module cannot be recorded, which keeps the
+  # modules that import it out of the cache too.
+  -> check_and_record(name, src, path, info, alone)
+    prev_rec = @rec
+    prev_fail = @failures
+    rec = nil
+    if alone
+      rec = SatcWriter.new
+      rec.line_count = count_lines_fast(src)
+    @rec = rec
+    begin
+      run_source(src)
+    ensure
+      @rec = prev_rec
+    if rec != nil && rec.ok && @failures == prev_fail
+      msig = Digest.sha256((@prelude_mode ? "P:" : "U:") + info[0] + ":" + rec.imp_sig_chain)
+      @mod_sigs[name] = msig
+      begin
+        mdir = satc_mod_dir
+        if !File.exist?(mdir)
+          File.mkdir_p(mdir)
+        File.atomic_write(path, rec.serialize(msig))
+      rescue _e
+        0
 
   -> satc_try_load(mod_name, satc_path)
     text = File.read(satc_path)
@@ -1502,7 +1600,7 @@ SATC_LIB_FILES = [
           @rec.abort!
         << ("✗ line " + c.line.to_s + " (" + c.kind.to_s + " " + c.name.to_s + "): " + e.to_s)
       if target
-        << "⟦/" + @only.to_s + "⟧"
+        << "⟦/" + @only.to_s + " " + source_mark + "⟧"
       c.tactics = nil
       c.body = nil
       c.ty = nil
@@ -1518,6 +1616,8 @@ SATC_LIB_FILES = [
       @rec.add_tactic(name, params, body)
 
   -> exec(c, cache = nil)
+    if c.kind != :import && !@loading_prelude
+      @alone = false
     if c.text == "auto" && c.kind != :theorem
       raise "auto registration requires a proved theorem declaration"
     case c.kind
@@ -2302,7 +2402,7 @@ SATC_LIB_FILES = [
         if c.text == "auto"
           register_auto_rule(c.name, th)
         @stats["theorems"] = @stats["theorems"] + 1
-        say("⋯ split " + @thm_index.to_s + " " + c.name + (c.text == "auto" ? " auto" : ""))
+        say("⋯ split " + @thm_index.to_s + " " + c.name + " " + source_mark + (c.text == "auto" ? " auto" : ""))
         return
     if cache != nil
       th = cache.lookup(@k, c, stmt, names)

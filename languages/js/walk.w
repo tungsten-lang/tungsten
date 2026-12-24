@@ -116,6 +116,7 @@ WK_POOL = []
     c = JS:Code.new(jf.name, jf.nparams, -1, flags)
     c.node = jf
     c.realm = js_realm()
+    c.jst_state = -1 if jf.spec
     jf.code = c
   c
 
@@ -3013,6 +3014,78 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
     return args.size == 0 ? nil : wk_direct_eval(args[0], act, e.d)
   wk_call_args(f, this, e, act, tail)
 
+# The caller's environments a direct eval's names resolve past that a later eval could add a
+# name to, or nil when its code must look names up as it runs: one of them has an added name
+# already, is a with object, or belongs to a function that can be suspended.
+WK_SPEC_MAX = 4096
+-> wk_spec_envs(sc, act)
+  out = []
+  s = sc
+  e = act.env
+  while s != nil && e != nil
+    return nil if s.is_with
+    if s.has_env?
+      if s.has_dyn
+        return nil if !e.is_a?(JS:EnvN) || e.dyn == nil || e.dyn.size > 0
+        return nil if e.evals != nil && e.evals.size >= WK_SPEC_MAX
+        n = s.func.node
+        return nil if n != nil && (n.has?(F_GENERATOR) || n.has?(F_ASYNC))
+        out.push(e)
+      e = js_env_up(e)
+    if s.parent != nil && s.parent.func == s.func
+      s = s.parent
+    else
+      s = s.func.def_scope
+  out.size == 0 ? nil : out
+
+# An eval is about to add a name to env: functions that resolved names past it go back to
+# looking them up as they run, in tier 0. None is running: code called from one cannot return
+# to env's function while it is active.
+-> wk_undo_static(env)
+  list = env.evals
+  return nil if list == nil
+  env.evals = nil
+  i = 0
+  while i < list.size
+    fs = list[i].funcs
+    j = 0
+    while fs != nil && j < fs.size
+      f = fs[j]
+      if f.spec
+        f.spec = false
+        f.dynamic = true
+        f.vm = false
+        c = f.code
+        if c != nil
+          c.jit_fp = 0
+          c.jit_fast_fp = 0
+          c.jit_repeat_fp = 0
+          c.jit_vs_fp = 0
+          c.region_info = nil
+          c.jit_state = -1
+        wk_forget_static(f.node.b)
+        wk_forget_static(f.node.list)
+      j += 1
+    i += 1
+  nil
+
+# Drop the native loops and the resolved places of names in n.
+-> wk_forget_static(n)
+  if n.is_a?(Array)
+    i = 0
+    while i < n.size
+      wk_forget_static(n[i])
+      i += 1
+    return nil
+  return nil if !n.is_a?(JsNode)
+  n.osr_fp = -1
+  n.x.fast_f = nil if n.x.is_a?(JaRef)
+  wk_forget_static(n.a)
+  wk_forget_static(n.b)
+  wk_forget_static(n.c)
+  wk_forget_static(n.d) if n.d.is_a?(JsNode) || n.d.is_a?(Array)
+  wk_forget_static(n.list)
+
 # Direct eval: the code is analysed below the call's scope and runs as an arrow there,
 # on the caller's environment and this; its completion value is the result.
 -> wk_direct_eval(src, act, sc)
@@ -3031,6 +3104,8 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
   an.src = src
   an.url = act.f.analysis.url
   an.eval_mode = true
+  envs = wk_spec_envs(sc, act)
+  an.spec = envs != nil
   f = an.run_direct(sc)
   r0 = JS_REALM[0]
   r0.analyses.push(an) if !JS_GC_ON[0] && r0 != nil && r0.analyses != nil
@@ -3074,6 +3149,7 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
         if h >= 0
           ve = wk_env_at(act, h)
           if ve.is_a?(JS:EnvN)
+            wk_undo_static(ve)
             ve.dyn = {} if ve.dyn == nil
             f.scope.order.each ->(b)
               if b.kind == :dyn_eval && !ve.dyn.has_key?(b.name)
@@ -3081,6 +3157,12 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
             if f.eval_dyn_vars != nil
               f.eval_dyn_vars.each ->(nm)
                 ve.dyn[nm] = nil if !ve.dyn.has_key?(nm)
+  if an.spec && an.funcs.size > 1
+    i = 0
+    while i < envs.size
+      envs[i].evals = [] if envs[i].evals == nil
+      envs[i].evals.push(an)
+      i += 1
   ea = WkAct.new(f, nil, act.env, act.this, f.nlocals)
   ea.caller = JS_CUR_ACT[0]
   JS_CUR_ACT[0] = ea

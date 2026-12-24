@@ -45,13 +45,13 @@
   - data (raw)
     u64 next_ptr
     u64 count
-    u8[1024] items_buf
+    u8[4096] items_buf
 
 + WGcMarkBufView
   - data (raw)
     u64 count
     u64 st_ptr
-    u8[1024] items_buf
+    u8[4096] items_buf
 
 + WGcSweepBatchView
   - data (raw)
@@ -120,6 +120,9 @@
     u64 dead_recycle_cap
     u64[4] workers
     u64 sweep_thread
+    u64 scan_items          # remembered Old containers the mark threads share out
+    u64 scan_count
+    u64 scan_next           # +1064: the first one no thread has claimed
 
 # ---- Low-Level Atomic / Register / Callback Helpers ----
 
@@ -859,7 +862,7 @@ fn __gc_alloc_gray_chunk_locked(st_addr) (i64) i64
     cv$next_ptr = 0
     cv$count = 0
     return c
-  calloc(1, 1040) ## i64
+  calloc(1, 4112) ## i64
 
 fn __gc_mark_buf_flush(mb) (i64) i64
   mv = WGcMarkBufView.at(mb)
@@ -885,7 +888,7 @@ fn __gc_mark_buf_push(mb, ptr_i, kind) (i64, i64, i64) i64
   Tungsten.inline!
   mv = WGcMarkBufView.at(mb)
   cnt = mv$count ## i64
-  if cnt == 64
+  if cnt == 256
     __gc_mark_buf_flush(mb)
     cnt = 0
   off = 16 + (cnt << 4)
@@ -1014,7 +1017,7 @@ fn __gc_trace_children(mb, p, kind) (i64, i64, i64) i64
     return 0
   0
 
-# Keep and remembered Old vectors stay fixed from the mutator stop until
+# The Keep vector stays fixed from the mutator stop until
 # parallel mark has drained. Entries already name live containers. Scan
 # their children without trying to mark the containers themselves.
 fn __gc_trace_roots(mb, items, n) (i64, i64, i64) i64
@@ -1048,12 +1051,48 @@ fn __gc_seed_roots(st_addr, mb, items, n) (i64, i64, i64, i64) i64
       n -= 2048
   __gc_trace_roots(mb, items, n)
 
+# Trace the remembered Old containers of a minor collection, a run at a time, with every other
+# mark thread. A thread counts as active before it claims any, so __gc_run_parallel_mark waits
+# for the last run.
+fn __gc_scan_remembered(st_addr, mb) (i64, i64) i64
+  st = WGcStateView.at(st_addr)
+  pthread_mutex_lock(st_addr + 256)
+  items = st$scan_items ## i64
+  cnt = st$scan_count ## i64
+  pending = (st$scan_next ## i64) < cnt ? 1 : 0
+  if pending != 0
+    st$active_workers = st$active_workers + 1
+  pthread_mutex_unlock(st_addr + 256)
+  if pending == 0
+    return 0
+
+  while true
+    i = raw_atomic_fetch_add_u64(st_addr + 1064, 1024 ## u64) ## i64
+    if i >= cnt
+      break
+    hi = i + 1024 < cnt ? i + 1024 : cnt
+    while i < hi
+      ev = WGcEntryView.at(items + (i << 4))
+      __gc_trace_children(mb, ev$ptr ## i64, ev$kind ## i64)
+      i += 1
+  __gc_mark_buf_flush(mb)
+
+  pthread_mutex_lock(st_addr + 256)
+  act = st$active_workers - 1
+  st$active_workers = act
+  if st$gray_head == 0 && act == 0
+    pthread_cond_broadcast(st_addr + 384)
+  pthread_mutex_unlock(st_addr + 256)
+  0
+
 fn __gc_drain_gray_work(st_addr) (i64) i64
-  mb = stack_alloc(1040)
+  mb = stack_alloc(4112)
   mv = WGcMarkBufView.at(mb)
   mv$count = 0
   mv$st_ptr = st_addr ## u64
   st = WGcStateView.at(st_addr)
+
+  __gc_scan_remembered(st_addr, mb)
 
   while true
     pthread_mutex_lock(st_addr + 256)
@@ -1104,7 +1143,7 @@ fn __w_gc_mark_worker_fn(arg) (i64) i64
 fn __gc_run_parallel_mark(st_addr) (i64) i64
   st = WGcStateView.at(st_addr)
   pthread_mutex_lock(st_addr + 256)
-  if st$gray_head != 0
+  if st$gray_head != 0 || st$scan_next < st$scan_count
     st$mark_epoch = st$mark_epoch + 1
     pthread_cond_broadcast(st_addr + 320)
   pthread_mutex_unlock(st_addr + 256)
@@ -1828,7 +1867,7 @@ fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr, promote_keep) (
   if st$initialized == 0
     return 0
   ts_buf = stack_alloc(32)
-  root_mb = stack_alloc(1040)
+  root_mb = stack_alloc(4112)
   caller = __gc_get_or_create_tgc(st_addr, ts_buf)
   if caller != 0
     __gc_capture_regs_and_sp(caller + 96, caller + 16)
@@ -1923,7 +1962,13 @@ fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr, promote_keep) (
   d_hashes = st$dirty_hashes ## i64
   d_cnt = st$dirty_count ## i64
   if st$mark_minor != 0
-    __gc_seed_roots(st_addr, root_mb, st$old_mut_items ## i64, st$old_mut_count ## i64)
+    pthread_mutex_lock(st_addr + 256)
+    st$scan_items = st$old_mut_items
+    st$scan_next = 0
+    st$scan_count = st$old_mut_count
+    st$mark_epoch = st$mark_epoch + 1
+    pthread_cond_broadcast(st_addr + 320)
+    pthread_mutex_unlock(st_addr + 256)
     i = 0
     while i < d_cnt
       dh = ptr_load_u64(d_hashes, i << 3) ## i64
@@ -2122,7 +2167,9 @@ fn w_gc_try_pop_nursery_array(ap) (i64) i64
         nb = (tv$nursery_bytes ## i64) - (ev$init_bytes ## i64)
         tv$nursery_bytes = (nb > 0 ? nb : 0) ## u64
         raw_store_u8(ap, 3, 0)
-        if tv$parked_arr_ptr == 0
+        # w_gc_alloc_fresh_wval_array rewrites a parked block as `cap` 8-byte
+        # slots, so only a block allocated for 8-byte slots may be parked.
+        if tv$parked_arr_ptr == 0 && raw_load_u8(ap, 1) == 65
           tv$parked_arr_ptr = ap ## u64
           tv$parked_arr_cap = raw_load_u32(ap, 12)
         else

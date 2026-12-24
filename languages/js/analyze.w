@@ -102,7 +102,7 @@ JA_EMPTY_ARR = []
   "SyntaxError: Cannot declare a let variable twice: '" + nm + "'."
 
 + JaFunc
-  rw :node, :parent, :index, :scope, :strict, :arrow, :uses_this, :uses_args, :dynamic, :free, :fclass, :single, :inner, :binding, :self_binding, :self_scope, :unsupported, :name, :def_scope, :nparams, :params, :this_binding, :body_scope, :script, :nlocals, :code, :scopes, :analysis, :in_if, :single_ref, :annexb, :unsupported0, :simple, :args_binding, :mapped_args, :args_len_only, :param_nodes, :param_copies, :method_kind, :is_static, :home, :class_ctor, :derived, :default_ctor, :field_init, :class_node, :nt_binding, :fo_binding, :eval_dyn_vars, :has_tail, :has_dispose, :mod_rec, :one_shot
+  rw :node, :parent, :index, :scope, :strict, :arrow, :uses_this, :uses_args, :dynamic, :free, :fclass, :single, :inner, :binding, :self_binding, :self_scope, :unsupported, :name, :def_scope, :nparams, :params, :this_binding, :body_scope, :script, :nlocals, :code, :scopes, :analysis, :in_if, :single_ref, :annexb, :unsupported0, :simple, :args_binding, :mapped_args, :args_len_only, :param_nodes, :param_copies, :method_kind, :is_static, :home, :class_ctor, :derived, :default_ctor, :field_init, :class_node, :nt_binding, :fo_binding, :eval_dyn_vars, :has_tail, :has_dispose, :mod_rec, :one_shot, :spec
   rw :body_loop    # first-call VM decision, recorded by the statement walk
   rw :vm, :vm_n   # tier 0's register code for the body (wkvm.w): nil not yet, false never; calls before it
 
@@ -157,6 +157,7 @@ JA_EMPTY_ARR = []
     @nt_binding = nil
     @fo_binding = nil
     @eval_dyn_vars = nil
+    @spec = false
     @has_tail = false
     @has_dispose = false
     @mod_rec = nil
@@ -173,6 +174,9 @@ JA_EMPTY_ARR = []
 
 + JaAnalysis
   rw :program, :funcs, :strict, :bind_count, :scope_count, :unsupported_counts, :src, :eval_mode, :url
+  # spec: direct eval code whose callers' scopes hold no name an eval added. Names resolve once,
+  # as if no later eval will add one; wk_undo_static puts its functions right if one does.
+  rw :spec
   rw :line0, :col0   # where the source starts in its resource (a script inside an HTML page)
 
   -> new(@program, @strict)
@@ -181,6 +185,7 @@ JA_EMPTY_ARR = []
     @line0 = 0
     @col0 = 0
     @eval_mode = false
+    @spec = false
     @funcs = []
     @bind_count = 0
     @scope_count = 0
@@ -226,6 +231,7 @@ JA_EMPTY_ARR = []
     f.body_scope = sc
     list = @program.list
     if f.strict
+      f.dynamic = true if has_dyn_ancestor?(outer)
       hoist_body(f, sc, list, true)
     else
       # sloppy: a var or function the caller's variable scope already has is that binding;
@@ -296,7 +302,8 @@ JA_EMPTY_ARR = []
             else
               vs.has_dyn = true
               sc.declare(self, nm, :dyn_eval)
-      if vs.kind != :script || f.eval_dyn_vars != nil || has_dyn_ancestor?(outer)
+      @spec = false if f.eval_dyn_vars != nil || sc.order.size > 0
+      if (vs.kind != :script && !@spec) || f.eval_dyn_vars != nil || has_dyn_ancestor?(outer)
         f.dynamic = true
       hoist_block(sc, list.select(->(s) unwrap_labeled_fn(s) == nil), true)
     walk_stmts(list, sc)
@@ -1256,7 +1263,7 @@ JA_EMPTY_ARR = []
   -> has_dyn_ancestor?(sc)
     s = sc
     while s != nil
-      return true if s.is_with || s.has_dyn
+      return true if s.is_with || (s.has_dyn && !(@spec && s.func.analysis != self))
       s = s.parent
     false
 
@@ -1556,6 +1563,7 @@ JA_EMPTY_ARR = []
       b.early_read = true
       b.tdz = true if b.scope.func == sc.func || tdz_capture?(b, sc)
     b.tdz = true if !b.tdz && (b.kind == :let || b.kind == :const || b.kind == :class) && switch_jump_ref?(b, pos)
+    b.tdz = true if @eval_mode && !b.tdz && (b.kind == :let || b.kind == :const || b.kind == :class) && b.scope.func.analysis != self
     nil
 
   -> note_write(b, sc, pos)
@@ -1567,6 +1575,7 @@ JA_EMPTY_ARR = []
       b.early_read = true
       b.tdz = true if b.scope.func == sc.func || tdz_capture?(b, sc)
     b.tdz = true if !b.tdz && (b.kind == :let || b.kind == :const || b.kind == :class) && switch_jump_ref?(b, pos)
+    b.tdz = true if @eval_mode && !b.tdz && (b.kind == :let || b.kind == :const || b.kind == :class) && b.scope.func.analysis != self
     nil
 
   # A binding of a switch's scope declared in one case clause and used from another: entering
@@ -1761,6 +1770,11 @@ JA_EMPTY_ARR = []
 
   # ---- layout ----
 
+  -> spec_capture
+    b = JaBinding.new("%eval", :eval_scope, @funcs[0].def_scope)
+    b.slot = 0
+    b
+
   -> finish
     # function value classes
     # Propagate dynamic=true down to inner functions walked before eval/with appeared in their enclosing scope!
@@ -1771,6 +1785,15 @@ JA_EMPTY_ARR = []
       f = @funcs[i]
       if !f.dynamic && has_dyn_ancestor?(f.def_scope)
         f.dynamic = true
+      if @spec && !f.dynamic
+        if f.node.has?(F_GENERATOR) || f.node.has?(F_ASYNC)
+          f.dynamic = true   # (it can be suspended when a later eval adds a name)
+        else
+          # A capture of the caller's scope: the function keeps its environment, which
+          # by-name lookup needs, and no caller has its body inlined.
+          f.spec = true
+          f.free = {} if f.free == nil || f.free.size == 0
+          f.free[0] = spec_capture()
       i += 1
     # a function's own name, if escaping, keeps its object
     i = 1

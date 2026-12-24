@@ -136,10 +136,11 @@ WASSAT_TABLE_OP_MUX_NB = 5
 + WassatTableCircuit
   -> new(@nv, @deadline, @work)
     n = @nv + 1
-    @unit = i8[n]; @positive = i32[n]; @negative = i32[n]
+    nt_cap = @nv + 65
+    @unit = i8[nt_cap]; @positive = i32[n]; @negative = i32[n]
     @arity = i32[n]; @args = i32[4 * n]; @pending = i32[n]
     @head = i32[n]; @link = i32[4 * n]
-    @slot = i32[n]; @targets = i32[n]; @nt = 0
+    @slot = i32[nt_cap]; @targets = i32[nt_cap]; @nt = 0
     @count = 2; @first = 2
     @cap = 8 * n + 64
     @program = i32[4 * @cap]
@@ -404,54 +405,56 @@ WASSAT_TABLE_OP_MUX_NB = 5
 
   # A multi-output table can be given by forbidding every incorrect
   # input/output pair. Verify a complete block, including uniqueness of
-  # the omitted output for each row. The two words have the same width.
-  -> word_tables(ls, cs, cl, nc, width, names, tables, gates) (i64[] i64[] i64[] i64 i64 i32[] i32[] i64) bool
-    size = 1 << width
-    block = size * (size - 1)
-    seen = i32[size * size]
-    counts = i32[size]
+  # the omitted output for each row. Input and output widths may differ.
+  -> word_tables(ls, cs, cl, nc, in_w, out_w, names, tables, gates) (i64[] i64[] i64[] i64 i64 i64 i32[] i32[] i64) bool
+    total_w = in_w + out_w
+    in_size = 1 << in_w
+    out_size = 1 << out_w
+    block = in_size * (out_size - 1)
+    seen = i32[in_size * out_size]
+    counts = i32[in_size]
     g = 0
-    last = @nv - gates * width
+    last = @nv - gates * out_w
     while g < gates
       return false if clock_ms() >= @deadline
       start = g * block
-      return false if cl[start] != 2 * width
+      return false if cl[start] != total_w
       j = 0
-      while j < 2 * width
+      while j < total_w
         v = ls[cs[start] + j].abs
-        if j < width
+        if j < in_w
           return false if v < 1 || v > last
         else
-          return false unless v == last + 1 + j - width
-        names[2 * width * g + j] = v
+          return false unless v == last + 1 + j - in_w
+        names[total_w * g + j] = v
         j += 1
       i = 0
-      while i < size
+      while i < in_size
         counts[i] = 0
         i += 1
       i = 0
       while i < block
         c = start + i
-        return false if cl[c] != 2 * width
+        return false if cl[c] != total_w
         key = 0
         j = 0
-        while j < 2 * width
+        while j < total_w
           lit = ls[cs[c] + j]
-          return false if lit.abs != names[2 * width * g + j]
+          return false if lit.abs != names[total_w * g + j]
           key = 2 * key + (lit < 0 ? 1 : 0)
           j += 1
         return false if seen[key] == g + 1
         seen[key] = g + 1
-        row = key >> width
+        row = key >> out_w
         counts[row] += 1
-        # For width >= 2 the XOR of the complete output alphabet is 0.
-        tables[g * size + row] ^= key & (size - 1)
+        # For out_w >= 2 the XOR of the complete output alphabet is 0.
+        tables[g * in_size + row] ^= key & (out_size - 1)
         i += 1
       i = 0
-      while i < size
-        return false if counts[i] != size - 1
+      while i < in_size
+        return false if counts[i] != out_size - 1
         i += 1
-      last += width
+      last += out_w
       g += 1
     c = gates * block
     while c < nc
@@ -464,9 +467,10 @@ WASSAT_TABLE_OP_MUX_NB = 5
   # Follow the asserted outputs backwards. Free inputs outside these
   # cones can be set arbitrarily. Still evaluate all gates so the
   # resulting assignment covers the original formula.
-  -> schedule_words(width, names, tables, gates) (i64 i32[] i32[] i64) bool
+  -> schedule_words(in_w, out_w, names, tables, gates) (i64 i64 i32[] i32[] i64) bool
+    total_w = in_w + out_w
     live = i8[@nv + 1]
-    inputs = @nv - gates * width
+    inputs = @nv - gates * out_w
     v = inputs + 1
     while v <= @nv
       if @unit[v] != 0
@@ -478,13 +482,13 @@ WASSAT_TABLE_OP_MUX_NB = 5
     g = gates
     while g > 0
       g -= 1
-      off = g * 2 * width
+      off = g * total_w
       j = 0
-      while j < width && live[names[off + width + j]] == 0
+      while j < out_w && live[names[off + in_w + j]] == 0
         j += 1
-      if j < width
+      if j < out_w
         j = 0
-        while j < width
+        while j < in_w
           live[names[off + j]] = 1
           j += 1
     v = 1
@@ -492,7 +496,7 @@ WASSAT_TABLE_OP_MUX_NB = 5
       if @unit[v] == 1
         @slot[v] = 1
       elsif @unit[v] == 0 && live[v] != 0
-        return false if @count >= 42
+        return false if @count >= 66
         @slot[v] = @count << 1
         @count += 1
       v += 1
@@ -500,19 +504,19 @@ WASSAT_TABLE_OP_MUX_NB = 5
     @work[0] = @first - 2
     @work[1] = gates
     @work[5] = @nt
-    size = 1 << width
-    self.reserve_program(size * gates * width + @first + 64)
-    tmp = i32[size]
+    in_size = 1 << in_w
+    self.reserve_program(in_size * gates * out_w + @first + 64)
+    tmp = i32[in_size]
     g = 0
     while g < gates
-      off = g * 2 * width
+      off = g * total_w
       j = 0
-      while j < width
+      while j < out_w
         i = 0
-        while i < size
-          tmp[i] = (tables[g * size + i] >> (width - 1 - j)) & 1
+        while i < in_size
+          tmp[i] = (tables[g * in_size + i] >> (out_w - 1 - j)) & 1
           i += 1
-        k = width
+        k = in_w
         while k > 0
           k -= 1
           x = @slot[names[off + k]]
@@ -523,31 +527,44 @@ WASSAT_TABLE_OP_MUX_NB = 5
             return false if res < 0
             tmp[i] = res
             i += 1
-        @slot[names[off + width + j]] = tmp[0]
+        @slot[names[off + in_w + j]] = tmp[0]
         j += 1
       g += 1
     self.compile_exec
     true
 
   -> word_circuit(ls, cs, cl, nc) (i64[] i64[] i64[] i64) bool
-    width = cl[0] / 2
-    return false if width < 2 || width > 7 || cl[0] != 2 * width
-    size = 1 << width
-    gsize = size * (size - 1)
+    total_w = cl[0]
+    return false if total_w < 4 || total_w > 16
     count = nc
     while count > 0 && cl[count - 1] == 1
       count -= 1
-    gates = count / gsize
-    return false if count == nc || count != gates * gsize || gates < 1 || gates * width >= @nv
-    names = i32[gates * 2 * width]
-    tables = i32[gates * size]
-    return false unless self.word_tables(ls, cs, cl, nc, width, names, tables, gates)
-    self.schedule_words(width, names, tables, gates)
+    return false if count == nc || count == 0
+    in_w = 0; out_w = 0; gates = 0
+    try_w = 0
+    while try_w <= 8
+      ow = try_w == 0 ? ((total_w & 1) == 0 ? total_w / 2 : 0) : try_w
+      iw = total_w - ow
+      if ow >= 2 && ow <= 8 && iw >= 2 && iw <= 8
+        gsize = (1 << iw) * ((1 << ow) - 1)
+        g = count / gsize
+        if g >= 1 && g * gsize == count && g * ow < @nv
+          last = @nv - g * ow
+          if ls[cs[0] + iw].abs == last + 1 && ls[cs[0] + total_w - 1].abs == last + ow
+            in_w = iw; out_w = ow; gates = g
+            break
+      try_w += 1
+    return false if gates == 0
+    names = i32[gates * total_w]
+    tables = i32[gates * (1 << in_w)]
+    return false unless self.word_tables(ls, cs, cl, nc, in_w, out_w, names, tables, gates)
+    self.schedule_words(in_w, out_w, names, tables, gates)
 
   # In an ordered circuit, the first literal defines the highest
-  # variable of a clause. Eliminate the last variable using its unit
-  # and retain one resulting disjunction as the required assertion.
-  # Ignoring the other clauses for this variable is a relaxation.
+  # variable of a clause. Either the last variable is fixed by a unit
+  # (and its opposite literal guards the assertion disjunction), or
+  # there is no unit on @nv and one or more wide (>5-lit) clauses serve
+  # directly as required assertion disjunctions.
   -> ordered(ls, cs, cl, nc) (i64[] i64[] i64[] i64) bool
     return false if cl.size < nc || cs.size < nc
     polarity = i8[@nv + 1]
@@ -559,46 +576,67 @@ WASSAT_TABLE_OP_MUX_NB = 5
       if cl[c] == 1 && ls[p].abs == @nv
         assertion = ls[p]
       c += 1
-    return false if assertion == 0
     target = -1
+    bare = i32[64]
+    n_bare = 0
     c = 0
     while c < nc
       p = cs[c]
-      last = p + cl[c]
-      y = ls[p]; v = y.abs; p += 1
-      return false if v < 1 || v > @nv
-      if v == @nv
-        target = c if y == -assertion && p < last && cl[c] <= 64
-      elsif p == last
-        @unit[v] = y > 0 ? 1 : -1
+      w = cl[c]
+      last = p + w
+      if assertion == 0 && w > 5
+        return false if w > 64 || n_bare >= 64
+        bare[n_bare] = c
+        n_bare += 1
       else
-        mask = 65535
-        while p < last
-          x = ls[p]; u = x.abs; p += 1
-          return false if u < 1 || u >= v
-          polarity[u] |= x > 0 ? 1 : 2
-          j = 0
-          while j < @arity[v] && @args[4 * v + j] != u
-            j += 1
-          if j == @arity[v]
-            return false if j >= 4
-            @args[4 * v + j] = u
-            @arity[v] += 1
-          mask &= x < 0 ? @masks[j] : (-1 ^ @masks[j])
-        if y > 0
-          @positive[v] |= mask
+        y = ls[p]; v = y.abs; p += 1
+        return false if v < 1 || v > @nv
+        if assertion != 0 && v == @nv
+          target = c if y == -assertion && p < last && w <= 64
+        elsif p == last
+          @unit[v] = y > 0 ? 1 : -1
         else
-          @negative[v] |= mask
+          mask = 65535
+          while p < last
+            x = ls[p]; u = x.abs; p += 1
+            return false if u < 1 || u >= v
+            polarity[u] |= x > 0 ? 1 : 2
+            j = 0
+            while j < @arity[v] && @args[4 * v + j] != u
+              j += 1
+            if j == @arity[v]
+              return false if j >= 4
+              @args[4 * v + j] = u
+              @arity[v] += 1
+            mask &= x < 0 ? @masks[j] : (-1 ^ @masks[j])
+          if y > 0
+            @positive[v] |= mask
+          else
+            @negative[v] |= mask
       c += 1
-    return false if target < 0
-    j = 1
-    while j < cl[target]
-      x = ls[cs[target] + j]
-      return false if x.abs < 1 || x.abs >= @nv
-      polarity[x.abs] |= x > 0 ? 1 : 2
-      j += 1
+    if assertion != 0
+      return false if target < 0
+      j = 1
+      while j < cl[target]
+        x = ls[cs[target] + j]
+        return false if x.abs < 1 || x.abs >= @nv
+        polarity[x.abs] |= x > 0 ? 1 : 2
+        j += 1
+    else
+      return false if n_bare == 0
+      bi = 0
+      while bi < n_bare
+        tc = bare[bi]
+        j = 0
+        while j < cl[tc]
+          x = ls[cs[tc] + j]
+          return false if x.abs < 1 || x.abs > @nv
+          polarity[x.abs] |= x > 0 ? 1 : 2
+          j += 1
+        bi += 1
+    v_lim = assertion != 0 ? @nv - 1 : @nv
     v = 1
-    while v < @nv
+    while v <= v_lim
       if @arity[v] == 0
         if @unit[v] != 0
           @slot[v] = @unit[v] > 0 ? 1 : 0
@@ -611,9 +649,9 @@ WASSAT_TABLE_OP_MUX_NB = 5
       v += 1
     @first = @count
     @work[0] = @first - 2
-    @work[1] = @nv - 1
+    @work[1] = v_lim
     v = 1
-    while v < @nv
+    while v <= v_lim
       if @arity[v] > 0
         # If a row leaves the output free, choose it to satisfy all
         # downstream uses. Transforming a model in topological order
@@ -631,20 +669,41 @@ WASSAT_TABLE_OP_MUX_NB = 5
       else
         @work[1] -= 1
       v += 1
-    result = 0
-    j = 1
-    while j < cl[target]
-      x = ls[cs[target] + j]
-      bit = @slot[x.abs]
-      bit = bit ^ 1 if x < 0
-      result = self.mk_or(result, bit)
-      return false if result < 0
-      j += 1
-    @slot[@nv] = result
-    @unit[@nv] = 1
-    @targets[0] = @nv
-    @nt = 1
-    @work[5] = 1
+    if assertion != 0
+      result = 0
+      j = 1
+      while j < cl[target]
+        x = ls[cs[target] + j]
+        bit = @slot[x.abs]
+        bit = bit ^ 1 if x < 0
+        result = self.mk_or(result, bit)
+        return false if result < 0
+        j += 1
+      @slot[@nv] = result
+      @unit[@nv] = 1
+      @targets[0] = @nv
+      @nt = 1
+      @work[5] = 1
+    else
+      bi = 0
+      while bi < n_bare
+        tc = bare[bi]
+        result = 0
+        j = 0
+        while j < cl[tc]
+          x = ls[cs[tc] + j]
+          bit = @slot[x.abs]
+          bit = bit ^ 1 if x < 0
+          result = self.mk_or(result, bit)
+          return false if result < 0
+          j += 1
+        tv = @nv + 1 + bi
+        @slot[tv] = result
+        @unit[tv] = 1
+        @targets[bi] = tv
+        bi += 1
+      @nt = n_bare
+      @work[5] = n_bare
     self.compile_exec
     true
 
@@ -792,9 +851,9 @@ WASSAT_TABLE_OP_MUX_NB = 5
       j += 1
     nil
 
-  -> search
-    total = 1 << (@first - 2)
-    batches = total > 64 ? total >> 6 : 1
+  -> search(mix = false)
+    n_in = @first - 2
+    batches = n_in <= 6 ? 1 : (n_in <= 40 ? (1 << (n_in - 6)) : (1 << 34))
     # Bound the packed register file to 64 MiB (with register allocation,
     # @nregs is typically ~100-200 so 64 words fits comfortably inside L1).
     words = 1
@@ -809,16 +868,52 @@ WASSAT_TABLE_OP_MUX_NB = 5
         values[i * words + j] = i == 1 ? -1 : @masks[i - 2]
         j += 1
       i += 1
+    # For SAT search: <=26 inputs run purely sequentially; 27..32 inputs
+    # interleave sequential and bijective mixed probes; >32 inputs use
+    # SplitMix64 so upper primary inputs are not frozen at 0.
+    use_splitmix = mix && n_in > 32
+    use_interleave = mix && n_in > 26 && n_in <= 32
+    bmask = batches - 1
     start = 0
     while start < batches
       return nil if clock_ms() >= @deadline
-      i = 8
-      while i < @first
+      if use_splitmix
         j = 0
         while j < words
-          values[i * words + j] = (((start + j) >> (i - 8)) & 1) != 0 ? -1 : 0
+          z = (start + j + 1) * 7046029254386353131 ## i64
+          z = (z ^ ((z >> 30) & 17179869183)) * -4658895280553007687
+          z = (z ^ ((z >> 27) & 137438953471)) * -7723592293110705685
+          z = z ^ ((z >> 31) & 8589934591)
+          i = 8
+          while i < @first
+            values[i * words + j] = ((z >> (i - 8)) & 1) != 0 ? -1 : 0
+            i += 1
           j += 1
-        i += 1
+      elsif use_interleave
+        j = 0
+        while j < words
+          if (j & 1) == 0
+            seq = (start + j) >> 1
+            i = 8
+            while i < @first
+              values[i * words + j] = ((seq >> (i - 8)) & 1) != 0 ? -1 : 0
+              i += 1
+          else
+            idx = (((start + j) >> 1) * 7046029254386353131) & bmask ## i64
+            idx = (idx ^ (idx >> 17)) & bmask
+            i = 8
+            while i < @first
+              values[i * words + j] = ((idx >> (i - 8)) & 1) != 0 ? -1 : 0
+              i += 1
+          j += 1
+      else
+        i = 8
+        while i < @first
+          j = 0
+          while j < words
+            values[i * words + j] = (((start + j) >> (i - 8)) & 1) != 0 ? -1 : 0
+            j += 1
+          i += 1
       wassat_table_eval_exec(values, @exec, @n_exec, words)
       start += words; @work[3] = start
       model = self.candidate(values, words)
@@ -835,7 +930,7 @@ WASSAT_TABLE_OP_MUX_NB = 5
   else
     return nil unless circuit.index(f["flat_lits"], f["flat_offs"], f["flat_lens"], nc)
     return nil unless circuit.schedule
-  candidate = circuit.search
+  candidate = circuit.search(true)
   return nil if candidate == nil || !wassat_model_satisfies?(f, candidate)
   candidate
 
@@ -849,6 +944,6 @@ WASSAT_TABLE_OP_MUX_NB = 5
   circuit = WassatTableCircuit.new(nv, deadline, work)
   return false unless circuit.ordered(f["flat_lits"], f["flat_offs"], f["flat_lens"], nc)
   work[3] = 0
-  return false if circuit.search != nil
+  return false if circuit.search(false) != nil
   batches = work[0] > 6 ? 1 << (work[0] - 6) : 1
   work[3] == batches

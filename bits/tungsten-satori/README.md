@@ -164,6 +164,9 @@ and rechecks `@[auto]` registrations against those resolved tags. If
 a theorem fails, every theorem that used it is marked `uses-failed:NAME`.
 The driver starts workers from its own executable; `SATORI_BIN` may override it
 with a matching Satori binary. Incompatible worker protocols are rejected.
+A result counts only if the worker finished writing it and read the same sources
+as the driver, so a theorem whose worker was killed, or whose file changed during
+the check, is reported as failed.
 
 ## Logic and trust
 
@@ -232,6 +235,15 @@ includes rejected controls, whose total time is also reported separately.
 The report names attempts that overlapped a garbage collection. Their full
 elapsed time stays in the results.
 
+**Module cache.** A checked module is stored under a key made of its text, the text
+of every module it imports, the prelude, and the checker that ran: the Satori sources,
+and for a standalone binary its own bytes. After a change to any of these the module
+is checked again. Only a module that checks with nothing but the prelude and its own
+imports in scope is stored. One that uses a definition its importer happened to load
+still works, but it is rechecked on every run, as is everything that imports it. Add the missing
+`import` to make it cacheable. Changes to Tungsten's own `core/` and `runtime/` are
+covered for a standalone binary only; use `--no-cache` after changing those.
+
 ## Declarations
 
 | form | meaning |
@@ -250,6 +262,14 @@ elapsed time stays in the results.
 | `shape cmat.mul (n : ℕ) (A : Mat m n) (B : Mat n k) : Mat m k := A * B` | the dimensions of an existing constant, and optionally its notation |
 | `import name` | load `prelude/name.sat` or `./name.sat` |
 | `#check e`, `#eval e`, `#print n`, `#axioms n` | queries |
+
+Types and constants cannot be redeclared. An `inductive` type is rejected if its
+name, its recursor `NAME_rec`, or one of its constructors is already a type or
+constant, including built-in ones such as `pair`. A later theorem or axiom may reuse
+the name of an earlier one, and the name then refers to the later one.
+
+A numeral at a type variable, such as `(1 : α)`, stands for some element of `α`.
+Different numerals may be equal there, so `decide` settles `1 ≠ 2` only at ℕ, ℤ, ℚ and ℝ.
 
 **Auto-bound variables.** Free lowercase names in a theorem statement are universally
 quantified, so `+ comm : a + b = b + a` is fine. Binders before the colon may be

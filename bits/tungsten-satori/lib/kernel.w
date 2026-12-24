@@ -530,6 +530,16 @@
   #   <name>_rec_<ctor>, <name>_inj_<ctor>, <name>_distinct_<i>_<j>, <name>_induct
   # are registered.
   -> inductive(name, params, ctors)
+    # The axioms below hold for new names only. Redeclaring a type would
+    # restate induction for its old terms, and a repeated constructor
+    # would be distinct from itself.
+    if @types.has_key?(name)
+      raise "type " + name + " already declared"
+    fresh = {}
+    (ctors.map(-> (c) c[0]) + [name + "_rec"]).each -> (cname)
+      if @consts.has_key?(cname) || fresh.has_key?(cname)
+        raise "inductive " + name + ": constant " + cname + " already declared"
+      fresh[cname] = true
     pvars = []
     params.each -> (p)
       pvars.push(ty_var(p))

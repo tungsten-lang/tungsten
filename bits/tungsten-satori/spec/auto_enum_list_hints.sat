@@ -1,16 +1,16 @@
 inductive mark
   | blank
   | single
-  | pair
+  | double
 -> weight : mark → ℚ
   | blank => 0
   | single => 1
-  | pair => 2
+  | double => 2
 -> total : list mark → ℚ
   | [] => 0
   | blank :: xs => total xs
   | single :: xs => 1+total xs
-  | pair :: xs => 2+total xs
+  | double :: xs => 2+total xs
 structure state := (a : ℚ) (b : ℚ)
 opaque empty : state
 opaque update : mark → state → state

@@ -196,5 +196,87 @@ GC.wait_sweep
 ff_msg = ff_done.receive
 gc_check("threads.detached_blocking_roots", ff_msg == "detached-job-" + ("d" * 96) + ":5:9")
 
+# 8. The memory of a released typed array is never handed to a literal that needs
+#    more room: four i32 elements take 16 bytes, four values take 32. Reusing the
+#    block wrote the literal's last element over the neighbouring hash.
+-> gc_typed_sum(n)
+  t = i32[n]
+  i = 0
+  while i < n
+    t[i] = i
+    i += 1
+  s = 0
+  i = 0
+  while i < n
+    s += t[i]
+    i += 1
+  s
+
+-> gc_typed_release_damage(rounds)
+  kept = []
+  r = 0
+  while r < rounds
+    gc_typed_sum(4)
+    names = ["nat", "int", "rat", "real"]
+    h = {}
+    h["k"] = r
+    kept.push(names)
+    kept.push(h)
+    r += 1
+  bad = 0
+  r = 0
+  while r < rounds
+    bad += 1 if kept[r * 2].size != 4 || kept[r * 2][3] != "real"
+    bad += 1 if kept[r * 2 + 1].size != 1
+    r += 1
+  bad
+
+gc_check("typed_release.no_overflow", gc_typed_release_damage(500) == 0)
+
+# 9. A minor collection finds every young object that old containers point to, when there are
+#    enough old containers for the mark threads to share out.
+-> gc_cell(v)
+  ->() v
+
+-> gc_shared_scan_damage(count, rounds)
+  nodes = []
+  arrays = []
+  cells = []
+  i = 0
+  while i < count
+    nodes.push(GcSpecNode.new("old", nil, nil))
+    arrays.push([nil, nil])
+    cells.push(gc_cell(i))
+    i += 1
+  GC.major
+  GC.wait_sweep
+  bad = 0
+  r = 0
+  while r < rounds
+    i = 0
+    while i < count
+      tag = "young-" + r.to_s + "-" + i.to_s + "-" + ("y" * 40)
+      nodes[i].meta = [tag]
+      nodes[i].children = GcSpecNode.new(tag, [i], nil)
+      arrays[i][1] = {"t" => tag}
+      i += 1
+    GC.minor
+    # garbage, for freed blocks to be handed out again
+    i = 0
+    while i < count
+      junk = ["junk-" + i.to_s + ("j" * 40), [i], {"j" => i}]
+      i += 1
+    GC.minor
+    i = 0
+    while i < count
+      want = "young-" + r.to_s + "-" + i.to_s + "-" + ("y" * 40)
+      bad += 1 if nodes[i].meta[0] != want || nodes[i].children.label != want || nodes[i].children.children[0] != i
+      bad += 1 if arrays[i][1]["t"] != want || cells[i].call != i
+      i += 1
+    r += 1
+  bad
+
+gc_check("minor.shared_scan", gc_shared_scan_damage(60_000, 3) == 0)
+
 GC.disable
 gc_check("final.disabled", !GC.enabled?)

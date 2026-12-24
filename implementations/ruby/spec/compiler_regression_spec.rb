@@ -10,38 +10,9 @@ require "fileutils"
 RSpec.describe "Compiler regressions" do
   TUNGSTEN_SOURCE = File.join(PROJECT_ROOT, "compiler/tungsten.w")
 
-  RUNTIME_ARCHIVE = File.join(PROJECT_ROOT, "runtime/runtime.a")
-
-  before(:all) do
-    skip "compiled compiler not available" unless File.executable?(TUNGSTEN_BOOTSTRAP)
-
-    runtime_c = File.join(PROJECT_ROOT, "runtime/runtime.c")
-    runtime_crypto_c = File.join(PROJECT_ROOT, "runtime/runtime_crypto.c")
-    runtime_gmp_c = File.join(PROJECT_ROOT, "runtime/runtime_gmp.c")
-    runtime_http_c = File.join(PROJECT_ROOT, "runtime/runtime_http.c")
-    terminal_input_c = File.join(PROJECT_ROOT, "runtime/terminal_input.c")
-    metal_m   = File.join(PROJECT_ROOT, "runtime/metal.m")
-    needs_rebuild = !File.exist?(RUNTIME_ARCHIVE) || File.mtime(runtime_c) > File.mtime(RUNTIME_ARCHIVE)
-    needs_rebuild ||= File.mtime(runtime_crypto_c) > File.mtime(RUNTIME_ARCHIVE)
-    needs_rebuild ||= File.mtime(runtime_gmp_c) > File.mtime(RUNTIME_ARCHIVE)
-    needs_rebuild ||= File.mtime(runtime_http_c) > File.mtime(RUNTIME_ARCHIVE)
-    needs_rebuild ||= File.mtime(terminal_input_c) > File.mtime(RUNTIME_ARCHIVE)
-    needs_rebuild ||= File.exist?(metal_m) && File.mtime(metal_m) > File.mtime(RUNTIME_ARCHIVE)
-    if needs_rebuild
-      zstd_cflags = `pkg-config --cflags libzstd 2>/dev/null`.strip
-      metal_cmd = ""
-      if RUBY_PLATFORM =~ /darwin/ && File.exist?(metal_m)
-        metal_cmd = " && clang -O3 -DNDEBUG -fobjc-arc-exceptions -x objective-c -c metal.m"
-      end
-      # Platform event-loop backend: kqueue on macOS, epoll on Linux. Hardcoding
-      # event_kqueue.c left runtime.a without the w_event_* symbols on Linux
-      # (kqueue is #ifdef __APPLE__, so it compiles to an empty object there),
-      # breaking every link with "undefined symbol: w_event_register/init".
-      event_src = RUBY_PLATFORM =~ /darwin/ ? "event_kqueue.c" : "event_epoll.c"
-      rt_srcs = "runtime.c runtime_crypto.c runtime_gmp.c runtime_http.c " \
-                "terminal_input.c #{event_src} tls_stub.c aks.c slab_zstd.c"
-      system("cd #{PROJECT_ROOT}/runtime && clang -O3 -DNDEBUG #{zstd_cflags} -c #{rt_srcs}#{metal_cmd} && ar rcs runtime.a *.o && rm -f *.o")
-    end
+  # The runtime is the Tungsten source every compiled program links.
+  def runtime_source
+    Dir[File.join(PROJECT_ROOT, "core/runtime/*.w")].sort.map { |path| File.read(path) }.join
   end
 
   around do |example|
@@ -216,7 +187,6 @@ RSpec.describe "Compiler regressions" do
     W
 
     compile_args = [@compiler_path, "compile", source_path, "--out", bin_path]
-    compile_args += ["--runtime", RUNTIME_ARCHIVE] if File.exist?(RUNTIME_ARCHIVE)
     _compile_out, compile_err, compile_status = Open3.capture3(*compile_args, chdir: PROJECT_ROOT)
     expect(compile_status.success?).to be(true), compile_err
 
@@ -2456,7 +2426,6 @@ RSpec.describe "Compiler regressions" do
     W
 
     compile_args = [@compiler_path, "compile", source_path, "--out", bin_path]
-    compile_args += ["--runtime", RUNTIME_ARCHIVE] if File.exist?(RUNTIME_ARCHIVE)
     compile_args += ["--ll"]
     _, compile_err, compile_status = Open3.capture3(*compile_args, chdir: PROJECT_ROOT)
     expect(compile_status.success?).to be(true), compile_err
@@ -2524,7 +2493,6 @@ RSpec.describe "Compiler regressions" do
     W
 
     compile_args = [@compiler_path, "compile", source_path, "--out", bin_path, "--ll"]
-    compile_args += ["--runtime", RUNTIME_ARCHIVE] if File.exist?(RUNTIME_ARCHIVE)
     _, compile_err, compile_status = Open3.capture3(*compile_args, chdir: PROJECT_ROOT)
     expect(compile_status.success?).to be(true), compile_err
 
@@ -2550,7 +2518,6 @@ RSpec.describe "Compiler regressions" do
       nil.upcase()
     W
     compile_args = [@compiler_path, "compile", source_path, "--out", bin_path]
-    compile_args += ["--runtime", RUNTIME_ARCHIVE] if File.exist?(RUNTIME_ARCHIVE)
     _, compile_err, compile_status = Open3.capture3(*compile_args, chdir: PROJECT_ROOT)
     expect(compile_status.success?).to be(true), compile_err
 
@@ -3077,7 +3044,6 @@ RSpec.describe "Compiler regressions" do
     trait_source = File.read(File.join(PROJECT_ROOT, "core/traits/enumerable.w"))
     array_source = File.read(File.join(PROJECT_ROOT, "core/array.w"))
     hash_source = File.read(File.join(PROJECT_ROOT, "core/hash.w"))
-    runtime_source = File.read(File.join(PROJECT_ROOT, "runtime/runtime.c"))
 
     expect(trait_source).to include(
       "-> map(&block) []",
@@ -3105,9 +3071,7 @@ RSpec.describe "Compiler regressions" do
   end
 
   it "keeps Hash#size source-owned and lowers its count view directly" do
-    runtime_source = File.read(File.join(PROJECT_ROOT, "runtime/runtime.c"))
     expect(runtime_source).not_to include("w_ic_hash_size")
-    expect(runtime_source).not_to match(/w_ic_hash_table\[\d+\]\.name\s*=\s*WN_size/)
 
     llvm = compile_to_llvm("hash_size_view_field_ir.w", <<~W)
       hash = {a: 1, b: 2}
@@ -3158,7 +3122,6 @@ RSpec.describe "Compiler regressions" do
     W
 
     args = [@compiler_path, "compile", source_path, "--out", bin_path]
-    args += ["--runtime", RUNTIME_ARCHIVE] if File.exist?(RUNTIME_ARCHIVE)
     _out, err, status = Open3.capture3(*args, chdir: PROJECT_ROOT)
     expect(status.success?).to be(false)
     expect(err).to include("quantity dimension mismatch")
@@ -3184,7 +3147,6 @@ RSpec.describe "Compiler regressions" do
     File.write(source_path, source)
 
     compile_args = [@compiler_path, "compile", source_path, "--out", bin_path]
-    compile_args += ["--runtime", RUNTIME_ARCHIVE] if File.exist?(RUNTIME_ARCHIVE)
     compile_args += extra_args
 
     _compile_out, compile_err, compile_status = Open3.capture3(
@@ -3205,7 +3167,6 @@ RSpec.describe "Compiler regressions" do
     File.write(source_path, source)
 
     compile_args = [@compiler_path, "compile", source_path, "--out", bin_path]
-    compile_args += ["--runtime", RUNTIME_ARCHIVE] if File.exist?(RUNTIME_ARCHIVE)
     compile_args += extra_args
 
     _compile_out, compile_err, compile_status = Open3.capture3(
@@ -3221,7 +3182,8 @@ RSpec.describe "Compiler regressions" do
   def compile_to_llvm(name, source, extra_args = [], env: {})
     source_path = File.join(@tmpdir, name)
     bin_path = File.join(@tmpdir, File.basename(name, ".w"))
-    ll_path = File.join("/tmp/tungsten", "#{File.basename(name, ".w")}.ll")
+    ll_path = File.join(@tmpdir, "#{File.basename(name, ".w")}.ll")
+    env = { "TUNGSTEN_LL_DIR" => @tmpdir }.merge(env)
     @last_sidemap_path = "#{bin_path}.sidemap"
     @last_sidemap = nil
     File.write(source_path, source)
@@ -3229,7 +3191,6 @@ RSpec.describe "Compiler regressions" do
     File.delete(@last_sidemap_path) if File.exist?(@last_sidemap_path)
 
     compile_args = [@compiler_path, "compile", source_path, "--out", bin_path]
-    compile_args += ["--runtime", RUNTIME_ARCHIVE] if File.exist?(RUNTIME_ARCHIVE)
     compile_args += extra_args
 
     _compile_out, compile_err, compile_status = Open3.capture3(env, *compile_args, chdir: PROJECT_ROOT)

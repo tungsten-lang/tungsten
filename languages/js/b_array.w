@@ -1786,16 +1786,20 @@ JS_SORT_NUM = 4        # numbers in numeric order, -0 before +0, NaN last (Typed
   cst = i64[4]
   out = Array.new(m, nil)
   if cmp != nil
-    # the items are the values' bits (a keeps them alive)
+    # the items are the values' bits (a holds the values)
     jsr_bits_of(p, vb, m)
     cst[0] = JS_DEADLINE_SEC[0] > ~0.0 ? 0 : js_cb_fp(cmp)
     jsr_msort(p, tmp, m, JS_SORT_CMPFN, cst, wvalue_bits(cmp) ## i64, 0, 0)
+    js_keep_live(vb)
+    js_keep_live(wvalue_bits(tmp) ## i64)
     jsr_bits_store(wvalue_bits(out) ## i64, p, m)
     return out
   keys = js_sort_keys(a)
   if keys == nil
     jsr_bits_of(p, vb, m)
     jsr_msort(p, tmp, m, JS_SORT_LAZY, cst, 0, 0, 0)
+    js_keep_live(vb)
+    js_keep_live(wvalue_bits(tmp) ## i64)
     jsr_bits_store(wvalue_bits(out) ## i64, p, m)
     return out
   # the items are indices into a and keys; kp / kl: each key's bytes (ks holds those of

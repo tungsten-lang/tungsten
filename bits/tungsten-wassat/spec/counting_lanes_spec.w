@@ -263,6 +263,19 @@ describe "Wassat demand against an exact independence number" ->
     g = cl_formula(pc4["nvars"], cl_join([cl_cycle(2, 8), pc4["lines"]]))
     expect(wassat_threshold_cover_unsat(g)["status"]).to eq(0)
 
+  it "recovers verified SAT independent-set models via ILS and residual propagation" ->
+    # 7-cycle on leaves 1..7 holds independent set of size 3; leaf 8 is isolated.
+    pc = cl_path_counter(8, 3)
+    f = cl_formula(pc["nvars"], cl_join([cl_cycle(1, 7), pc["lines"]]))
+    r = wassat_threshold_cover_solve(f, clock_ms() + 10000)
+    expect(r["status"]).to eq(1)
+    expect(wassat_model_satisfies?(f, r["model"])).to eq(true)
+    # And still refutes UNSAT when demand exceeds independence number.
+    pcu = cl_path_counter(8, 5)
+    fu = cl_formula(pcu["nvars"], cl_join([cl_cycle(2, 8), pcu["lines"]]))
+    ru = wassat_threshold_cover_solve(fu, clock_ms() + 10000)
+    expect(ru["status"]).to eq(0 - 1)
+
   it "treats a variable ruled out by a unit clause as never true" ->
     # 6 -> (1 ? 7 : 8) with 8 ruled out: 6 needs 1 and whatever 7 needs.
     f = cl_formula(9, ["6 0", "-8 0", "-6 1 8 0", "-6 -1 7 0", "-7 2 0", "-7 3 0", "-1 -2 0", "-1 -3 0", "-2 -3 0", "4 5 9 0"])

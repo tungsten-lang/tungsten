@@ -136,13 +136,13 @@ RUNTIME_CLASS_CONTRACTS = {
       === =~ advance_cp ascii_only? ast_length_bounds at_end? at_word_boundary?
       branch_can_start_with? build_offsets build_result can_upgrade_rep_nb? cat_match?
       class_match? class_match_slow? clex clex_cp collect_first collect_second_ascii compile_alt compile_node compile_opt compile_plus compile_rep compile_star
-      compile_subroutines compute_prefilter consume_at? decode_subject downcase_cp
+      compile_subroutines compute_prefilter consume_at? contiguous_subject decode_subject downcase_cp
       downcase_lex_cp emit eval_lookbehind find_required_lit find_saved find_saved_from
-      fold_pair_cp gsub hex_val intern_ref_name lazy_int literal_prefix make_class_ast
-      make_lit_node make_saved match match? match_backref match_data match_data_from
+      fold_pair_cp group_reference gsub hex_val intern_ref_name lazy_int literal_prefix make_class_ast
+      make_lit_node make_saved match match? match_backref match_data match_data_from match_data_until
       match_exact? match_special new new_ast normalize_prop_name nullable? options parse_alt parse_atom
-      parse_brace parse_bracketed_ref parse_class parse_escape parse_escape_cp parse_group
-      parse_hex_fixed parse_int parse_pattern parse_repeat parse_seq parse_u_braced_cps
+      parse_brace parse_bracketed_ref parse_class parse_condition parse_escape parse_escape_cp parse_group
+      parse_hex_fixed parse_int parse_pattern parse_quantifier parse_repeat parse_seq parse_u_braced_cps
       parse_unicode_property peek_cp push_class_single read_prop_spec resolve_group_ref
       resolve_prop_cat_mask resolve_prop_cp_ranges run run_assert_cap scan_all set_match?
       set_split single_consuming? skip_ext slice_pattern_cps span_str split sub to_s

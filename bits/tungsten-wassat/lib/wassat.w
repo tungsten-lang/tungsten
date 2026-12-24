@@ -42,6 +42,8 @@ use guarded_demand
 use cycle_frontier
 use circuit_miters
 use crypto_circuits
+use binary_pigeonhole
+use mdd_packing
 use circuit
 use fermat
 use sum_of_three_cubes
@@ -64,6 +66,7 @@ use compact_domains
 use arithmetic_coloring
 use monochrome_walk
 use triple_walk
+use k_color_walk
 use rnovelty
 use row_split
 use ternary_search
@@ -1812,11 +1815,23 @@ use xor_and_gauss
       wassat_and_xor_circuit_unsat?(formula) ||
       wassat_satcoin_circuit_unsat?(formula) ||
       wassat_aig_miter_unsat?(formula) ||
-      wassat_word_sort_miter_unsat?(formula) ||
-      wassat_ascon_preimage_unsat?(formula)
+      wassat_word_sort_miter_unsat?(formula)
     )
       << "s UNSATISFIABLE"
       << "c mode: fast (verified multiplier circuit factorization refutation)"
+      << "c conflicts: [budget_used], decisions: 0, props: 0"
+      exit(20)
+    ascon_res = wassat_ascon_preimage_solve(formula)
+    if ascon_res["status"] == 1
+      wassat_discard_output(wrat_out, wrat_final)
+      wassat_discard_output(drat_out, drat_final)
+      output.emit(ascon_res["model"])
+      wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified ASCON preimage model)")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(10)
+    elsif proof_mode == WASSAT_PROOF_NONE && ascon_res["status"] == -1
+      << "s UNSATISFIABLE"
+      << "c mode: fast (verified ASCON preimage refutation)"
       << "c conflicts: [budget_used], decisions: 0, props: 0"
       exit(20)
   if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && env("WASSAT_COLORING") != "0" && wassat_mycielski_unsat?(formula)
@@ -1824,6 +1839,32 @@ use xor_and_gauss
     << "c mode: fast (checked Mycielski coloring obstruction)"
     << "c conflicts: [budget_used], decisions: 0, props: 0"
     exit(20)
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && env("WASSAT_BPHP") != "0" && wassat_bphp_unsat?(formula)
+    wassat_status(quiet, "s UNSATISFIABLE")
+    wassat_status(quiet, "c mode: fast (verified binary-code pigeonhole obstruction)")
+    wassat_status(quiet, "c lane: binary_pigeonhole")
+    wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+    exit(20)
+  if !flat32_raw && options["conflicts"] == 0 && config.units >= 6 && config.max_clause_size >= 3 && config.max_clause_size <= 64 && config.nvars >= 10 && config.nvars <= 100000 && env("WASSAT_MDD_PACKING") != "0"
+    mdd_work = i64[4]
+    mdd_ms = long_search ? 60000 : 12000
+    mdd_res = wassat_mdd_packing_solve(formula, clock_ms() + mdd_ms, mdd_work)
+    if mdd_res["status"] == 1
+      wassat_discard_output(wrat_out, wrat_final)
+      wassat_discard_output(drat_out, drat_final)
+      output.emit(mdd_res["model"])
+      wassat_status(quiet, "c mode: [wassat_mode_of(options)] (verified layered-MDD packing model)")
+      wassat_status(quiet, "c lane: mdd_packing")
+      wassat_status(quiet, "c mdd_packing bins=[mdd_work[2]] items=[mdd_work[3]] nodes=[mdd_work[0]] cache=[mdd_work[1]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(10)
+    elsif proof_mode == WASSAT_PROOF_NONE && mdd_res["status"] == -1
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c mode: fast (verified layered-MDD packing refutation)")
+      wassat_status(quiet, "c lane: mdd_packing")
+      wassat_status(quiet, "c mdd_packing bins=[mdd_work[2]] items=[mdd_work[3]] nodes=[mdd_work[0]] cache=[mdd_work[1]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(20)
   if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && env("WASSAT_PARITY_SUM") != "0"
     parity_prof = wassat_prof_clock
     parity_sum = wassat_parity_sum_unsat(formula, clock_ms() + 2000)
@@ -1995,7 +2036,7 @@ use xor_and_gauss
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(10)
   table_ms = wassat_fast_search_ms(extended_search, "WASSAT_TABLE_CIRCUIT_MS")
-  if table_ms > 0 && pair_quotient == nil && (config.max_clause_size <= 5 || (config.max_clause_size <= 14 && config.units > 0 && config.binary == 0))
+  if table_ms > 0 && pair_quotient == nil && (config.max_clause_size <= 5 || (config.max_clause_size <= 16 && config.units > 0 && config.binary == 0))
     table_work = i64[6]
     table_model = wassat_table_circuit(formula,clock_ms()+table_ms,table_work)
     tprof = wassat_prof("cli.table_circuit", tprof)
@@ -2092,9 +2133,10 @@ use xor_and_gauss
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(20)
     tprof = wassat_prof("cli.product_miter", pm_prof)
-  if extended_search && long_search && config.units > 0 && config.max_clause_size <= 64 && env("WASSAT_TABLE_BOUND") != "0"
+  if extended_search && (long_search || (config.units == 0 && config.max_clause_size > 5 && config.nvars <= 8192)) && (config.units > 0 || config.max_clause_size > 5) && config.max_clause_size <= 64 && env("WASSAT_TABLE_BOUND") != "0"
     bound_work = i64[6]
-    if wassat_table_refute(formula,clock_ms()+4600000,bound_work)
+    bound_ms = long_search ? 4600000 : 15000
+    if wassat_table_refute(formula,clock_ms()+bound_ms,bound_work)
       wassat_status(quiet, "s UNSATISFIABLE")
       wassat_status(quiet, "c lane: table_bound")
       wassat_status(quiet, "c table_bound inputs=[bound_work[0]] gates=[bound_work[1]] ops=[bound_work[2]] batches=[bound_work[3]]")
@@ -2220,6 +2262,17 @@ use xor_and_gauss
       output.emit(triple_model)
       wassat_status(quiet, "c lane: triple_walk")
       wassat_status(quiet, "c triple_walk flips=[triple_work[0]]")
+      exit(10)
+  if extended_search && config.max_clause_size >= 3 && config.max_clause_size <= 6 && config.ternary_count*2 >= config.nclauses && env("WASSAT_KCOLOR_WALK") != "0"
+    kc_work = i64[4]
+    kc_ms = long_search ? 10000 : 4000
+    kc_model = wassat_kcolor_walk_model(formula, clock_ms() + kc_ms, kc_work)
+    if kc_model != nil
+      output.emit(kc_model)
+      wassat_status(quiet, "c mode: fast (k-color hypergraph PAWS)")
+      wassat_status(quiet, "c lane: k_color_walk")
+      wassat_status(quiet, "c k_color_walk cells=[kc_work[2]] edges=[kc_work[3]] flips=[kc_work[0]] restarts=[kc_work[1]]")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(10)
   # Dense triple systems beyond the exact arithmetic search. Most clauses
   # must be triples, with only a sparse set of longer hitting constraints.
@@ -2622,13 +2675,22 @@ use xor_and_gauss
       wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
       exit(20)
   # Demand against room (threshold_cover.w): a root asserted by a unit clause
-  # implies more true variables than the at-most-one clauses allow.
+  # implies more true variables than the at-most-one clauses allow, or ILS
+  # finds a qualifying independent set and extends it to a verified SAT model.
   if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && env("WASSAT_THRESHOLD_COVER") != "0"
     tc_prof = wassat_prof_clock
-    threshold_cover = wassat_threshold_cover_unsat(formula, clock_ms() + 3000)
+    threshold_cover = wassat_threshold_cover_solve(formula, clock_ms() + 3000)
     tprof = wassat_prof("cli.threshold_cover", tc_prof)
     tc_work = threshold_cover["work"]
     wassat_prof_note("threshold_cover status=[threshold_cover["status"]] root=[tc_work[1]] need=[tc_work[2]] groups=[tc_work[3]] nodes=[tc_work[4]] leaves=[tc_work[5]] roots=[tc_work[6]] stop=[tc_work[7]] words=[tc_work[8]] exact=[tc_work[9]] search_nodes=[tc_work[10]] direction=[tc_work[11]] pair_root=[tc_work[12]],[tc_work[13]] self_dependent=[tc_work[14]]") if tprof != 0
+    if threshold_cover["status"] == 1
+      wassat_discard_output(wrat_out, wrat_final)
+      wassat_discard_output(drat_out, drat_final)
+      output.emit(threshold_cover["model"])
+      wassat_status(quiet, "c mode: fast (verified independent-set threshold model)")
+      wassat_status(quiet, "c lane: threshold_cover")
+      wassat_status(quiet, "c conflicts: [budget_used], decisions: 0, props: 0")
+      exit(10)
     if threshold_cover["status"] == 0 - 1
       << "s UNSATISFIABLE"
       if tc_work[9] == 1

@@ -1869,7 +1869,82 @@ describe "Cinder Cross-File Link-Time Optimization (Fat-LTO .o, .a archives, who
   expect(saw_rel && saw_gdat).to eq(true)
   true
 
+# `.gnu.version` of a linked ELF64 executable as {import => version name}, with
+# "" for an import that names no version; nil when it has no version tables.
+-> cinder_spec_elf_import_versions(eb)
+  shoff = eb.read_u64_le(40)
+  shnum = eb.read_u16_le(60)
+  shstr_sh = shoff + eb.read_u16_le(62) * 64
+  shstr_off = eb.read_u64_le(shstr_sh + 24)
+  shstr_lim = shstr_off + eb.read_u64_le(shstr_sh + 32)
+  secs = {}
+  si = 1
+  while si < shnum
+    so = shoff + si * 64
+    secs[macho_read_cstr_z(eb, shstr_off + eb.read_u32_le(so), shstr_lim)] = [eb.read_u64_le(so + 24), eb.read_u64_le(so + 32)]
+    si += 1
+  return nil if secs[".gnu.version"] == nil || secs[".gnu.version_r"] == nil
+  str_off = secs[".dynstr"][0]
+  str_lim = str_off + secs[".dynstr"][1]
+  need = secs[".gnu.version_r"][0]
+  expect(macho_read_cstr_z(eb, str_off + eb.read_u32_le(need + 4), str_lim)).to eq("libc.so.6")
+  names = {}
+  aux = need + eb.read_u32_le(need + 8)
+  i = 0
+  while i < eb.read_u16_le(need + 2)
+    ver = macho_read_cstr_z(eb, str_off + eb.read_u32_le(aux + 8), str_lim)
+    expect(eb.read_u32_le(aux)).to eq(elf_sysv_hash(ver))
+    names[eb.read_u16_le(aux + 6)] = ver
+    aux += eb.read_u32_le(aux + 12)
+    i += 1
+  out = {}
+  yi = 1
+  while yi < secs[".dynsym"][1] / 24
+    sym = secs[".dynsym"][0] + yi * 24
+    if eb.read_u16_le(sym + 6) == 0
+      idx = eb.read_u16_le(secs[".gnu.version"][0] + yi * 2)
+      out[macho_read_cstr_z(eb, str_off + eb.read_u32_le(sym), str_lim)] = idx == 1 ? "" : names[idx]
+    yi += 1
+  out
+
 describe "Cinder self-hosted Mach-O 64 & ELF64 direct executable linker" ->
+  it "requests the glibc version of imports whose oldest definition differs" ->
+    ir = <<~LLVM
+      declare i32 @puts(ptr)
+      declare ptr @realpath(ptr, ptr)
+      declare i32 @pthread_cond_signal(ptr)
+      declare i32 @pthread_cond_wait(ptr, ptr)
+      declare i32 @glob(ptr, i32, ptr, ptr)
+      define i32 @main(i32 %argc, ptr %argv) {
+      entry:
+        %p = call ptr @realpath(ptr %argv, ptr null)
+        %a = call i32 @puts(ptr %p)
+        %b = call i32 @pthread_cond_signal(ptr %p)
+        %c = call i32 @pthread_cond_wait(ptr %p, ptr %p)
+        %d = call i32 @glob(ptr %p, i32 0, ptr null, ptr %p)
+        ret i32 %d
+      }
+    LLVM
+    x64 = Elf64ExecLinker.new(ELF_EM_X86_64)
+    expect(x64.add_obj_buf("v.o", cinder_compile_ll_x64(ir).build_bytes())).to eq(true)
+    vers = cinder_spec_elf_import_versions(x64.link_to_buf())
+    expect(vers != nil).to eq(true)
+    expect(vers["realpath"]).to eq("GLIBC_2.3")
+    expect(vers["pthread_cond_signal"]).to eq("GLIBC_2.3.2")
+    expect(vers["pthread_cond_wait"]).to eq("GLIBC_2.3.2")
+    expect(vers["glob"]).to eq("GLIBC_2.27")
+    expect(vers["puts"]).to eq("")
+    a64 = Elf64ExecLinker.new(ELF_EM_AARCH64)
+    expect(a64.add_obj_buf("v.o", cinder_compile_ll_a64(ir, false).build_bytes())).to eq(true)
+    vers = cinder_spec_elf_import_versions(a64.link_to_buf())
+    expect(vers != nil).to eq(true)
+    expect(vers["glob"]).to eq("GLIBC_2.27")
+    expect(vers["realpath"]).to eq("")
+    expect(vers["pthread_cond_wait"]).to eq("")
+    plain = Elf64ExecLinker.new(ELF_EM_X86_64)
+    expect(plain.add_obj_buf("p.o", cinder_compile_ll_x64("define i32 @main() {\nentry:\n  ret i32 0\n}\n").build_bytes())).to eq(true)
+    expect(cinder_spec_elf_import_versions(plain.link_to_buf()) == nil).to eq(true)
+
   it "keeps an unreferenced leading function only when exporting it" ->
     ir = <<~LLVM
       define i32 @unreachable_first() {

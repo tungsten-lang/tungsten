@@ -286,7 +286,7 @@ NF_INLINE = 2
 # More than seven: the first seven inline like JS:Env (same ivar positions, so a slot
 # below seven reads the same way in both), the rest in @vars (slot 7 is vars[0]).
 + EnvN
-  rw :up, :v0, :v1, :v2, :v3, :v4, :v5, :v6, :vars, :dyn
+  rw :up, :v0, :v1, :v2, :v3, :v4, :v5, :v6, :vars, :dyn, :evals
   -> new(@up, n)
     @v0 = nil
     @v1 = nil
@@ -297,6 +297,7 @@ NF_INLINE = 2
     @v6 = nil
     @vars = Array.new(n > 7 ? n - 7 : 0, nil)
     @dyn = nil
+    @evals = nil   # analyses that resolved names past this scope (JaAnalysis.spec)
 
 # Object environment record for `with (obj) stmt` (ivar 0 = @up, matching JS:Env/JS:EnvN!).
 + WithEnv

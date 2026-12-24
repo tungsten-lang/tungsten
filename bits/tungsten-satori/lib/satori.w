@@ -57,7 +57,7 @@ use session
 use find
 
 SATORI_VERSION = "0.1.0"
-SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 7"
+SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 8"
 
 -> satori_usage
   << "Satori [SATORI_VERSION] — a concise proof language with a small kernel"
@@ -200,6 +200,10 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 7"
     failures += s.failures
     st = s.stats
     status = "OK"
+    if only != nil && only > s.thm_index
+      << "✗ " + f + ": there is no theorem " + only.to_s
+      failures += 1
+      status = "FAILED (1)"
     if s.failures > 0
       status = "FAILED (" + s.failures.to_s + ")"
     << "── " + f + ": " + status + " — " + s.stats_line + ", " + (st["lines"]).to_s + " lines, " + ((dt * ~1000.0).round / ~1000.0).to_s + " s"
@@ -214,19 +218,27 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 7"
     return []
   File.read(path).split("\n")
 
--> split_block(lines, k)
+# What a worker printed about theorem k. Empty unless its closing marker is
+# there: a worker killed while writing can cut a tag list short, and a cut
+# list reads as no tags. The marker names the sources the worker read, which
+# must be those the skeleton read.
+-> split_block(lines, k, mark)
   out = []
   inside = false
   open_m = "⟦" + k.to_s + "⟧"
-  close_m = "⟦/" + k.to_s + "⟧"
+  close_m = "⟦/" + k.to_s + " " + mark + "⟧"
   lines.each -> (l)
-    if l == close_m
-      inside = false
+    if inside && l == close_m
+      return out
     if inside
       out.push(l)
     if l == open_m
       inside = true
-  out
+  []
+
+-> split_source_changed?(lines, k, mark)
+  prefix = "⟦/" + k.to_s + " "
+  lines.any?(-> (l) l.starts_with?(prefix) && l != prefix + mark + "⟧")
 
 # [base text, own tags, split dependencies] of a "✓ name : stmt   [tags]" line
 -> split_tags(line)
@@ -302,10 +314,10 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 7"
   nfail = 0
   begin
     if no_cache
-      p = Process.spawn(["/bin/sh", "-c", "SATORI_ROOT=\"$3\" \"$0\" --no-cache --only 0 \"$1\" > \"$2\" 2>&1", bin, f, dir + "/out.0", root])
+      p = Process.spawn(["/bin/sh", "-c", "SATORI_ROOT=\"$3\" \"$0\" --no-cache --only 0 \"$1\" > \"$2\" 2> \"$2.err\"; if test -s \"$2.err\"; then echo >> \"$2\"; cat \"$2.err\" >> \"$2\"; fi", bin, f, dir + "/out.0", root])
       p.wait
     else
-      p = Process.spawn(["/bin/sh", "-c", "SATORI_ROOT=\"$3\" \"$0\" --only 0 \"$1\" > \"$2\" 2>&1", bin, f, dir + "/out.0", root])
+      p = Process.spawn(["/bin/sh", "-c", "SATORI_ROOT=\"$3\" \"$0\" --only 0 \"$1\" > \"$2\" 2> \"$2.err\"; if test -s \"$2.err\"; then echo >> \"$2\"; cat \"$2.err\" >> \"$2\"; fi", bin, f, dir + "/out.0", root])
       p.wait
     skel = split_lines(dir + "/out.0")
     if !skel.include?(SATORI_SPLIT_PROTOCOL)
@@ -313,23 +325,25 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 7"
       return 1
     names = []
     indices = []
+    marks = []
     registrations = {}
     skel.each -> (l)
       if l.starts_with?("⋯ split ")
         parts = l.split("⋯ split ")[1].split(" ")
         indices.push(parts[0])
         names.push(parts[1])
-        if parts.size == 3 && parts[2] == "auto"
+        marks.push(parts[2])
+        if parts.size == 4 && parts[3] == "auto"
           registrations[parts[0]] = parts[1]
     if names.size > 0
       File.write(dir + "/indices", indices.join("\n") + "\n")
       # Fast-exit loop checks child completion every 10 ms for the first 50 ms before entering 250 ms RSS watchdog.
-      job = "export SATORI_SPLIT_PREMISES=\"$8\"; out=\"$4/out.$3\"; idx=$(sed -n \"${3}p\" \"$4/indices\"); if test -n \"$7\"; then SATORI_ROOT=\"$5\" \"$0\" \"$7\" --only \"$idx\" \"$1\" > \"$out\" 2>&1 & else SATORI_ROOT=\"$5\" \"$0\" --only \"$idx\" \"$1\" > \"$out\" 2>&1 & fi; pid=$!; "
+      job = "export SATORI_SPLIT_PREMISES=\"$8\"; out=\"$4/out.$3\"; idx=$(sed -n \"${3}p\" \"$4/indices\"); if test -n \"$7\"; then SATORI_ROOT=\"$5\" \"$0\" \"$7\" --only \"$idx\" \"$1\" > \"$out\" 2> \"$out.err\" & else SATORI_ROOT=\"$5\" \"$0\" --only \"$idx\" \"$1\" > \"$out\" 2> \"$out.err\" & fi; pid=$!; "
       job = job + "for _fast in 1 2 3 4 5; do kill -0 $pid 2>/dev/null || break; sleep 0.01; done; t=0; "
       job = job + "while kill -0 $pid 2>/dev/null; do r=$(ps -o rss= -p $pid 2>/dev/null | tr -d ' '); "
-      job = job + "if test -n \"$r\" && test \"$r\" -gt $(( $2 * 1024 )); then kill -9 $pid; echo 'satori-split: memory limit' >> \"$out\"; break; fi; "
-      job = job + "if test $t -gt $(( $6 * 4 )); then kill -9 $pid; echo 'satori-split: time limit' >> \"$out\"; break; fi; "
-      job = job + "sleep 0.25; t=$((t+1)); done; wait $pid"
+      job = job + "if test -n \"$r\" && test \"$r\" -gt $(( $2 * 1024 )); then kill -9 $pid; echo 'satori-split: memory limit' >> \"$out.err\"; break; fi; "
+      job = job + "if test $t -gt $(( $6 * 4 )); then kill -9 $pid; echo 'satori-split: time limit' >> \"$out.err\"; break; fi; "
+      job = job + "sleep 0.25; t=$((t+1)); done; wait $pid; if test -s \"$out.err\"; then echo >> \"$out\"; cat \"$out.err\" >> \"$out\"; fi"
       if jobs > 1
         drv = "seq 1 \"$1\" | xargs -P \"$2\" -I{} /bin/sh -c \"$3\" \"$4\" \"$5\" \"$6\" {} \"$7\" \"$8\" \"$9\" \"${10}\""
         q = Process.spawn(["/bin/sh", "-c", drv, "sh", names.size.to_s, jobs.to_s, job, bin, f, mem, dir, root, secs, nc_flag])
@@ -362,7 +376,7 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 7"
           Process.spawn(worker).wait
           workers += 1
           lines = split_lines(out)
-      b = split_block(lines, indices[k].to_i)
+      b = split_block(lines, indices[k].to_i, marks[k])
       if b.size == 0 || !b[0].starts_with?("✓ ")
         failed[id] = nm
         if b.size == 0
@@ -371,6 +385,8 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 7"
             if l.starts_with?("satori-split:") || l.starts_with?("✗")
               tail.push(l)
           b = ["✗ theorem " + nm + ": its checking process stopped " + tail.join(" ")]
+          if split_source_changed?(lines, indices[k].to_i, marks[k])
+            b = ["✗ theorem " + nm + ": a source file changed while it was being checked"]
       else
         st = split_tags(b[0])
         own[id] = st[1]

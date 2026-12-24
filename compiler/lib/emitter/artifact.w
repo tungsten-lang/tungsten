@@ -41,6 +41,8 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   is_runtime_slice = env("TUNGSTEN_RUNTIME_SLICE") == "1"
   emit_blockaddress_sites = (!is_runtime_slice && mod[:no_static_slab] == true && mod[:enhanced_stacktraces] != false) || env("TUNGSTEN_BLOCKADDRESS_CALLSITES") == "1"
 
+  registers_trace_tables = mod[:enhanced_stacktraces] != false && !is_runtime_slice && !emit_blockaddress_sites
+
   # Per-module novec loop-metadata state MUST reset here: the container is
   # process-global and survives across compiles in compile-batch.
   novec_md_state[:kinds] = []
@@ -110,6 +112,8 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
       wfunc_path = "<unknown>"
     if wfunc[:embedded_ll] != nil
       embedded_ir_text << wfunc[:embedded_ll]
+    if registers_trace_tables && wfunc[:name] == "main"
+      wfunc[:registers_trace_tables] = true
     wfunc_check_contract = wfunc[:incremental_core_frozen] != true
     layout_buf = nil
     bi = 0
@@ -922,6 +926,8 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
 
   # w_preflight and w_slab_init_static are emitted directly in emit_function, not via an instruction
   used_runtime_fns["w_preflight"] = true
+  if registers_trace_tables
+    used_runtime_fns["w_trace_tables"] = true
   if slab_info != nil && slab_info[:slab_entries].size() > 0
     used_runtime_fns["w_slab_init_static"] = true
 
@@ -1381,6 +1387,8 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     fn_meta_out = emit_fn_meta_table(mod, emit_blockaddress_sites)
     call_site_out = emit_call_site_table(mod, precollected_sites, emit_blockaddress_sites)
     llvm_used_out = emit_stacktrace_llvm_used(call_site_out.index("@__w_ic_site_sparse") != nil, !emit_blockaddress_sites)
+    if registers_trace_tables
+      call_site_out = call_site_out + emit_trace_tables(call_site_out.index("@__w_ic_site_sparse") != nil)
 
   alias_lines = profile_symbol_alias_lines(mod, rendered_fn_texts)
 
@@ -1855,6 +1863,8 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
         out << "  call void @w_slab_init_static(ptr @__static_slab, i32 "
         out << slab_info[:total_slots].to_s()
         out << ")\n"
+      if f[:registers_trace_tables] == true
+        out << "  call void @w_trace_tables(ptr @__w_trace_tables)\n"
     # Emit instructions in block
     instrs = blk[:instructions]
     ninstrs = instrs.size()

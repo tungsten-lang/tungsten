@@ -681,27 +681,25 @@
       system("mv -f " + dev_runtime_shell_quote(tmp) + " " + dev_runtime_shell_quote(path))
   path
 
-# Serialize concurrent builds of one cache binary. mkdir is the portable
-# atomic lock primitive (same as cache_gc.sh). A lock left behind by a
-# crashed process is stolen after ~60s of waiting; after ~90s total we give
-# up and proceed unlocked — a duplicate compile beats a deadlock.
--> acquire_run_lock(lock_path)
-  raw_path = env("PATH")
-  return false if raw_path == nil || raw_path == ""
-  attempts = 0
-  while system("mkdir " + dev_runtime_shell_quote(lock_path) + " 2>/dev/null") != true
-    attempts += 1
-    if attempts == 600
-      system("rmdir " + dev_runtime_shell_quote(lock_path) + " 2>/dev/null")
-    if attempts > 900
-      return false
-    system("sleep 0.1")
-  true
+# Not ".lock": compilers that share this directory and predate the file lock
+# use that name for a directory, and wait for as long as it exists.
+-> run_lock_path(binary)
+  binary + ".flock"
 
--> release_run_lock(lock_path)
-  raw_path = env("PATH")
-  return nil if raw_path == nil || raw_path == ""
-  system("rmdir " + dev_runtime_shell_quote(lock_path) + " 2>/dev/null")
+# Serialize concurrent builds of one cache binary. The lock belongs to this
+# process and the kernel releases it when the process ends or execs, because a
+# compile does not always return here: gpu_preflight hands a @gpu program over
+# to the metal compiler image, some errors exit, and a build can be killed.
+# Returns nil when there is no lock to take; the build then runs unlocked.
+-> acquire_run_lock(lock_path)
+  # The bootstrap hosts have no lock primitive, and never race on a run.
+  return nil if runtime_identity() != "compiled-runtime"
+  lock = ccall("__w_file_lock", lock_path)
+  lock < 0 ? nil : lock
+
+-> release_run_lock(lock)
+  if lock != nil
+    ccall("__w_file_unlock", lock)
   nil
 
 -> kick_run_cache_gc(binary)
@@ -714,6 +712,8 @@
   renew << dev_runtime_shell_quote(binary + ".id")
   renew << " "
   renew << dev_runtime_shell_quote(binary + ".sidemap")
+  renew << " "
+  renew << dev_runtime_shell_quote(run_lock_path(binary))
   slot = g_incremental[:run_slot]
   if slot != nil
     renew << " "
@@ -785,8 +785,7 @@
 -> run_compiled_program(source_path, run_args)
   binary = compiled_run_output_path(source_path)
   stage = binary + ".stage"
-  lock_path = binary + ".lock"
-  locked = acquire_run_lock(lock_path)
+  lock = acquire_run_lock(run_lock_path(binary))
   ok = false
   begin
     if run_cache_current?(source_path, stage, binary)
@@ -796,11 +795,9 @@
       if ok
         ok = publish_run_binary(source_path, stage, binary)
   rescue err
-    if locked
-      release_run_lock(lock_path)
+    release_run_lock(lock)
     raise err
-  if locked
-    release_run_lock(lock_path)
+  release_run_lock(lock)
   if !ok
     return 1
   kick_run_cache_gc(binary)

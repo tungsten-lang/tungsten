@@ -30,6 +30,7 @@ JS_GC_VALUE_TYPES = {}
     r.eval_result = nil
     r.static_proto_keys.each ->(key) JS_ROOTS.delete(key)
     r.static_proto_keys.clear
+    js_poly_ic_clear()
     if JIT_PRISTINE_AT[1] == r
       JIT_PRISTINE_AT[0] = -1
       JIT_PRISTINE_AT[1] = nil
@@ -909,6 +910,7 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
         js_gc_free(dead[di])
       di += 1
     ccall("w_value_free_w", dead)
+  js_poly_ic_clear()
   # ---- 5. Free scratch tables ----
   ccall("w_value_free_w", live_wms)
   ccall("w_value_free_w", stack)
@@ -1303,5 +1305,6 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
   elsif v.is_a?(JS:EnvN)
     ccall("w_value_free_w", v.vars) if v.vars != nil
     ccall("w_value_free_w", v.dyn) if v.dyn != nil
+    ccall("w_value_free_w", v.evals) if v.evals != nil
   ccall("w_value_free_w", v)
   nil

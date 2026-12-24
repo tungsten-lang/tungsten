@@ -487,6 +487,7 @@
   export_syms = exports_by_sym.keys()
   if export_syms.size() > 0
     core_reachability_visit_symbol("w_preflight", functions_by_name, exports_by_sym, live, queue)
+    core_reachability_visit_symbol("w_trace_tables", functions_by_name, exports_by_sym, live, queue)
     core_reachability_visit_symbol("w_slab_init_static", functions_by_name, exports_by_sym, live, queue)
     core_reachability_visit_symbol("w_scheduler_run", functions_by_name, exports_by_sym, live, queue)
     core_reachability_visit_symbol("w_method_tables_lock_safe", functions_by_name, exports_by_sym, live, queue)

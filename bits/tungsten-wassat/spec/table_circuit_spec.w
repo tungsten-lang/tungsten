@@ -83,12 +83,56 @@ describe "Multi-output truth tables" ->
     expect(table_check(table_words(true,false))["found"]).to eq(false)
     expect(table_check(table_words(false,true))["found"]).to eq(false)
 
+  it "evaluates rectangular (in_w != out_w) multi-output truth tables" ->
+    # 4-bit input (1..4) -> 2-bit output (5..6): out0 = x1^x2^x3^x4, out1 = (x1&x2)^(x3&x4).
+    rows = []
+    16.times -> (x)
+      b0 = (x >> 3) & 1; b1 = (x >> 2) & 1; b2 = (x >> 1) & 1; b3 = x & 1
+      y0 = b0 ^ b1 ^ b2 ^ b3
+      y1 = (b0 & b1) ^ (b2 & b3)
+      want = (y0 << 1) | y1
+      4.times -> (y)
+        if y != want
+          bits = (x << 2) | y
+          lits = []
+          6.times -> (j)
+            v = j + 1
+            lits.push((bits & (1 << (5 - j))) == 0 ? v : -v)
+          rows.push(lits.join(" "))
+    rows.push("5")
+    rows.push("6")
+    r = table_check("p cnf 6 [rows.size]\n" + rows.join(" 0\n") + " 0\n")
+    expect(r["found"]).to eq(true)
+    expect(r["work"][0]).to eq(4)
+    expect(r["work"][1]).to eq(1)
+    expect(r["model"][4]).to eq(5)
+    expect(r["model"][5]).to eq(6)
+
 # The last variable is fixed by a unit. Its opposite literal guards
 # the disjunction that the circuit must satisfy.
 -> ordered_check(text)
   wassat_table_refute(wassat_parse_cnf_native(text),clock_ms()+10000,i64[6])
 
 describe "Exhaustive circuit disjunctions" ->
+  it "refutes bare wide output disjunctions without a trailing unit" ->
+    # v3 = v1 & v2, v4 = v1 & v2, v5..v10 = v3 ^ v4 (all identically 0).
+    # Bare 6-literal disjunction (5 6 7 8 9 10) is UNSAT; flipping -10 is SAT.
+    lines = [
+      "-3 1 0", "-3 2 0", "3 -1 -2 0",
+      "-4 1 0", "-4 2 0", "4 -1 -2 0"
+    ]
+    g = 5
+    while g <= 10
+      lines.push("-[g] 3 4 0")
+      lines.push("-[g] -3 -4 0")
+      lines.push("[g] 3 -4 0")
+      lines.push("[g] -3 4 0")
+      g += 1
+    unsat_cnf = "p cnf 10 [lines.size + 1]\n" + lines.join("\n") + "\n5 6 7 8 9 10 0\n"
+    sat_cnf = "p cnf 10 [lines.size + 1]\n" + lines.join("\n") + "\n5 6 7 8 9 -10 0\n"
+    expect(ordered_check(unsat_cnf)).to eq(true)
+    expect(ordered_check(sat_cnf)).to eq(false)
+
   it "checks every primary input, including the last batch" ->
     # Either copy of the same AND can be asserted alone. Requiring
     # different values for them is inconsistent.

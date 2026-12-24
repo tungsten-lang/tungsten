@@ -50,30 +50,37 @@ compile_probe() {
   )
 }
 
+# The runtime archives in a compile directory, one "inode path" per line. They
+# are published by rename, so a rebuilt archive has a new inode. Cinder names
+# its archive runtime-w-v1-*, the clang fallback runtime-w-clang-*.
+runtime_archives() {
+  find "$1" -maxdepth 1 -name 'runtime-w-*.a' ! -name '*.tmp.*' -type f -exec ls -i {} + | sort
+}
+
 compile_probe "$TMP/first.trace" \
   "$COMPILER" compile --dev --no-lto --out "$PROJECT/probe" "$PROJECT/probe.w"
 [[ "$("$PROJECT/probe")" == "cache probe" ]]
-find "$CACHE" -maxdepth 1 -name 'runtime-native-*.a' -type f | grep -q .
 find "$CACHE" -maxdepth 1 -name 'irbin-*.bin' -type f | grep -q .
 find "$CACHE" -maxdepth 1 -name 'irbin-*.manifest' -type f | grep -q .
-grep -Fq "$CACHE/runtime-native-" "$TMP/first.trace"
-grep -F "$ROOT/runtime/runtime.c" "$TMP/first.trace" | grep -q -- '-fno-omit-frame-pointer'
+first_archive="$(runtime_archives "$CACHE")"
+[[ "$(printf '%s\n' "$first_archive" | grep -c .)" -eq 1 ]]
 # Runtime objects must not name the checkout that compiled them.
-grep -F "$ROOT/runtime/runtime.c" "$TMP/first.trace" | grep -Fq -- "-ffile-prefix-map=$ROOT/runtime=runtime"
+if grep -aFq "$ROOT/core/runtime" "${first_archive#* }"; then
+  printf 'the runtime archive names the checkout that built it\n' >&2
+  exit 1
+fi
 # The project owns no cache, and nothing lands in the pre-store locations.
 [[ ! -e "$PROJECT/build" ]]
 [[ ! -e "$TMP/home/.tungsten/build" ]]
 [[ ! -e "$TMP/home/.tungsten/cache/cache" ]]
 
-# Disable the binary cache and compile to a fresh output. The frame-pointer
-# runtime archive itself must stay warm: clang links it into the new program
-# instead of recompiling runtime.c for every debug spec.
+# Disable the binary cache and compile to a fresh output. The runtime archive
+# itself must stay warm: it is linked into the new program, not rebuilt.
 compile_probe "$TMP/archive-warm.trace" env TUNGSTEN_INCREMENTAL=0 \
   "$COMPILER" compile --dev --no-lto --out "$PROJECT/probe-archive-warm" "$PROJECT/probe.w"
 [[ "$("$PROJECT/probe-archive-warm")" == "cache probe" ]]
-grep -Fq "$CACHE/runtime-native-" "$TMP/archive-warm.trace"
-if grep -Fq "$ROOT/runtime/runtime.c" "$TMP/archive-warm.trace"; then
-  printf 'warm frame-pointer compile rebuilt runtime.c\n' >&2
+if [[ "$(runtime_archives "$CACHE")" != "$first_archive" ]]; then
+  printf 'a warm compile rebuilt the runtime archive\n' >&2
   exit 1
 fi
 
@@ -100,57 +107,54 @@ compile_probe "$TMP/warm.trace" \
 # path) differs. Its programs are its own: the incremental binary is not
 # shared, only the content-named runtime objects.
 ROOT2="$TMP/root2"
-mkdir -p "$ROOT2"
-cp -R "$ROOT/runtime" "$ROOT2/runtime"
-for part in core languages data bits; do
+mkdir -p "$ROOT2/core"
+for part in runtime languages data bits; do
   ln -s "$ROOT/$part" "$ROOT2/$part"
 done
+for entry in "$ROOT"/core/*; do
+  [[ "$entry" == "$ROOT/core/runtime" ]] || ln -s "$entry" "$ROOT2/core/"
+done
+cp -R "$ROOT/core/runtime" "$ROOT2/core/runtime"
 compile_probe "$TMP/root2.trace" env TUNGSTEN_ROOT="$ROOT2" \
   "$COMPILER" compile --dev --no-lto --out "$PROJECT/probe-root2" "$PROJECT/probe.w"
 [[ "$("$PROJECT/probe-root2")" == "cache probe" ]]
-[[ -s "$TMP/root2.trace" ]]
-if grep -Fq "runtime/runtime.c" "$TMP/root2.trace"; then
+if [[ "$(runtime_archives "$CACHE")" != "$first_archive" ]]; then
   printf 'an identical runtime in a second root was recompiled instead of shared\n' >&2
   exit 1
 fi
-archive_count="$(find "$CACHE" -maxdepth 1 -name 'runtime-native-*.a' -type f | wc -l | tr -d ' ')"
-[[ "$archive_count" -eq 1 ]]
 
-# Change one include fragment of the second root's runtime (one that
-# runtime.c pulls in but no hand-kept list ever named). Its next link must
-# compile its own archive, and the first root must keep the old one warm.
-printf '\n/* changed in root2 only */\n' >>"$ROOT2/runtime/prime_lut.inc"
+# Change one file of the second root's runtime. Its next link must build its
+# own archive, and the first root must keep the old one warm.
+printf '\n# changed in root2 only\n' >>"$ROOT2/core/runtime/gc.w"
 compile_probe "$TMP/root2-changed.trace" env TUNGSTEN_ROOT="$ROOT2" \
   "$COMPILER" compile --dev --no-lto --out "$PROJECT/probe-root2" "$PROJECT/probe.w"
-grep -Fq "$ROOT2/runtime/runtime.c" "$TMP/root2-changed.trace"
 [[ "$("$PROJECT/probe-root2")" == "cache probe" ]]
-archive_count="$(find "$CACHE" -maxdepth 1 -name 'runtime-native-*.a' -type f | wc -l | tr -d ' ')"
-[[ "$archive_count" -eq 2 ]]
+both_archives="$(runtime_archives "$CACHE")"
+[[ "$(printf '%s\n' "$both_archives" | grep -c .)" -eq 2 ]]
+printf '%s\n' "$both_archives" | grep -Fqx "$first_archive"
 compile_probe "$TMP/root1-still-warm.trace" env TUNGSTEN_INCREMENTAL=0 \
   "$COMPILER" compile --dev --no-lto --out "$PROJECT/probe-archive-warm" "$PROJECT/probe.w"
-if grep -Fq "runtime/runtime.c" "$TMP/root1-still-warm.trace"; then
+if [[ "$(runtime_archives "$CACHE")" != "$both_archives" ]]; then
   printf 'a change in another root invalidated the first root runtime archive\n' >&2
   exit 1
 fi
 
-# Wrapper contents participate in both archive and binary identity. Changing a
-# same-path tool must create a new archive and force a real link.
+# Wrapper contents participate in binary identity. Changing a same-path tool
+# must miss the incremental binary.
 printf '\n# changed tool identity\n' >>"$TMP/trace-cc"
 compile_probe "$TMP/tool-change.trace" \
   "$COMPILER" compile --dev --no-lto --out "$PROJECT/probe" "$PROJECT/probe.w"
 [[ -s "$TMP/tool-change.trace" ]]
-archive_count="$(find "$CACHE" -maxdepth 1 -name 'runtime-native-*.a' -type f | wc -l | tr -d ' ')"
-[[ "$archive_count" -ge 3 ]]
 
 # TUNGSTEN_BUILD_STORE moves the whole store.
 MOVED="$TMP/moved-store"
 compile_probe "$TMP/moved.trace" env TUNGSTEN_BUILD_STORE="$MOVED" \
   "$COMPILER" compile --dev --no-lto --out "$PROJECT/probe-moved" "$PROJECT/probe.w"
-find "$MOVED/compile" -maxdepth 1 -name 'runtime-native-*.a' -type f | grep -q .
+runtime_archives "$MOVED/compile" | grep -q .
 find "$MOVED/compile" -maxdepth 1 -name 'irbin-*.bin' -type f | grep -q .
-grep -Fq "$MOVED/compile/runtime-native-" "$TMP/moved.trace"
 
-# An explicit cache directory wins over everything, for every artifact family.
+# An explicit cache directory wins over everything. The runtime archive is the
+# one exception: Cinder may read it from the store instead of rebuilding it.
 OVERRIDE="$TMP/override-cache"
 : >"$TMP/override.trace"
 (
@@ -166,9 +170,7 @@ OVERRIDE="$TMP/override-cache"
     "$COMPILER" compile --dev --no-lto \
       --out "$PROJECT/probe-override" "$PROJECT/probe.w"
 )
-find "$OVERRIDE" -maxdepth 1 -name 'runtime-native-*.a' -type f | grep -q .
 find "$OVERRIDE" -maxdepth 1 -name 'irbin-*.bin' -type f | grep -q .
-grep -Fq "$OVERRIDE/runtime-native-" "$TMP/override.trace"
 (
   cd "$PROJECT"
   HOME="$TMP/home" TUNGSTEN_CACHE_DIR="$OVERRIDE" \

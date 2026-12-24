@@ -832,6 +832,7 @@
 
   # Low-level POSIX / OS / cross-module declarations for core/runtime/*.w
   # (filtered by filter_runtime_decls — zero overhead unless referenced).
+  out << "declare void @w_trace_tables(ptr)\n"
   out << "declare ptr @memchr(ptr, i32, i64) nounwind\n"
   out << "declare i64 @strlen(ptr) nounwind\n"
   out << "declare i32 @strcmp(ptr, ptr) nounwind\n"

@@ -210,6 +210,133 @@ fn __br_deactivate(tls_addr, jb, br) (i64, i64, i64) i64
         __exc_recycle_frame(tls_addr, jb, ef)
   0
 
+# ---- Where an uncaught error happened ----
+#
+# The compiler emits tables of every function and method call with its source
+# file and line (compiler/lib/emitter/analysis.w), and the program registers
+# their addresses when it starts. --release programs have none.
+
+fn w_trace_tables(tables) (i64) i64
+  Tungsten.export!("w_trace_tables", "void(ptr)")
+  WRtCoreState.at(__rt_state())$trace_tables = tables ## u64
+  0
+
+fn __trace_table(i) (i64) i64
+  tables = WRtCoreState.at(__rt_state())$trace_tables ## i64
+  tables == 0 ? 0 : (raw_load_u64(tables, i * 8) ## i64)
+
+fn __trace_loc_set(file_cstr, line, col) (i64, i64, i64) i64
+  tls = WRtCoreTls.at(__rt_tls())
+  tls$current_file = file_cstr ## u64
+  tls$current_line = line
+  tls$current_col = col
+  tls$loc_error = 0
+  0
+
+# A method that does not exist: the location is that of the call whose inline
+# cache slot missed. Rows are { i32 slot, i32 file, i32 line, i32 col }, sorted by
+# slot; a slot is 24 bytes.
+fn __trace_loc_from_miss() i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  __trace_loc_set(0, 0, 0)
+  slot = WRtCoreTls.at(__rt_tls())$last_miss_slot ## i64
+  if slot == 0 || __trace_table(4) == 0
+    return 0
+  base = __os_call_fn0_i64(__trace_table(7)) ## i64
+  if slot < base || (slot - base) % 24 != 0
+    return 0
+  want = (slot - base) / 24 ## i64
+  rows = __trace_table(4) ## i64
+  lo = 0 ## i64
+  hi = (raw_load_i32(__trace_table(5), 0) ## i64) - 1
+  while lo <= hi
+    mid = (lo + hi) / 2 ## i64
+    row = rows + mid * 16 ## i64
+    id = raw_load_i32(row, 0) ## i64
+    if id == want
+      file = raw_load_u64(__trace_table(6), (raw_load_i32(row, 4) ## i64) * 8) ## i64
+      return __trace_loc_set(file, raw_load_i32(row, 8) ## i64, raw_load_i32(row, 12) ## i64)
+    if id < want
+      lo = mid + 1
+    else
+      hi = mid - 1
+  0
+
+fn __trace_put(wv) (i64) i64
+  cstr = __as_nul_cstr_alloc(wv)
+  write(2, cstr, strlen(cstr))
+  free(cstr)
+  0
+
+# "file:line:col", without what is not known (a block's function has no line)
+fn __trace_place(file_cstr, line, col) (i64, i64, i64) i64
+  if line <= 0
+    return w_string(file_cstr)
+  s = w_str_concat(w_str_concat(w_string(file_cstr), wvalue_bits(":")), w_int_to_s_fast(line))
+  if col > 0
+    s = w_str_concat(w_str_concat(s, wvalue_bits(":")), w_int_to_s_fast(col))
+  s
+
+# One "  at name (file:line)" per Tungsten function on the stack, innermost
+# first. A frame is known by its symbol: rows are { i32 symbol, i32 name,
+# i32 file, i32 line, i32 kind }, the first two offsets into the string table.
+# Runtime functions are not in the table and do not print. The innermost
+# function is where the error was raised: it shows that place, the others show
+# where they are defined.
+# macOS only: elsewhere dladdr sees just the dynamic symbols.
+fn __trace_print_frames(file_cstr, line, col) (i64, i64, i64) i64
+  on macos
+    rows = __trace_table(0) ## i64
+    if rows == 0
+      return 0
+    nfns = raw_load_i32(__trace_table(1), 0) ## i64
+    strtab = __trace_table(2) ## i64
+    pcs = stack_alloc(512) ## i64
+    info = stack_alloc(32) ## i64
+    n = (ccall_nobox("backtrace", pcs, 64) ## i64) & 0xFFFF_FFFF ## i64
+    i = 0 ## i64
+    while i < n
+      # a return address can be the first byte after the function
+      pc = (raw_load_u64(pcs, i * 8) ## i64) - 1 ## i64
+      raw_store_u64(info, 16, 0)
+      ccall_nobox("dladdr", pc, info)
+      sym = raw_load_u64(info, 16) ## i64
+      k = 0 ## i64
+      while sym != 0 && k < nfns
+        row = rows + k * 20 ## i64
+        if strcmp(strtab + (raw_load_u32(row, 0) ## i64), sym) == 0
+          # Frame 0 is this runtime function. Under a program function's name,
+          # the executable has no local symbols (Cinder) and every name is wrong.
+          return 0 if i == 0
+          if line > 0
+            place = __trace_place(file_cstr, line, col)
+            line = 0
+          else
+            fpath = raw_load_u64(__trace_table(3), (raw_load_i32(row, 8) ## i64) * 8) ## i64
+            place = __trace_place(fpath, raw_load_i32(row, 12) ## i64, 0)
+          s = w_str_concat(wvalue_bits("  at "), w_string(strtab + (raw_load_u32(row, 4) ## i64)))
+          s = w_str_concat(w_str_concat(s, wvalue_bits(" (")), place)
+          __trace_put(w_str_concat(s, wvalue_bits(")\n")))
+          break
+        k += 1
+      i += 1
+  0
+
+fn __trace_print(msg) (i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  tls = WRtCoreTls.at(__rt_tls())
+  file = tls$current_file ## i64
+  line = tls$current_line ## i64
+  col = tls$current_col ## i64
+  if file == 0 || (tls$loc_error != 0 && (tls$loc_error ## i64) != msg)
+    line = 0
+  if line > 0
+    s = w_str_concat(wvalue_bits("  --> "), __trace_place(file, line, col))
+    __trace_put(w_str_concat(s, wvalue_bits("\n")))
+  __trace_print_frames(file, line, col)
+
 fn w_raise(msg) (i64) i64
   Tungsten.export!("w_raise", "void")
   Tungsten.cold!
@@ -230,6 +357,7 @@ fn w_raise(msg) (i64) i64
     raw_store_u8(__addr_nl, nl ## i64)
     write(err_fd ## i32, __addr_nl, 1)
     nl = raw_load_u8(__addr_nl) ## u8
+    __trace_print(msg)
     __c_exit(1)
     return 0
   while tls$block_return_stack != 0
@@ -246,6 +374,12 @@ fn w_raise(msg) (i64) i64
   ft = WExceptionFrameTail.at(es + jb)
   __cleanup_unwind_to(tls_addr, ft$cleanup_depth ## i64)
   ft$error = msg ## u64
+  # The location stays with the error it was set for: an ensure block or a typed
+  # rescue that does not match raises that one again, and it must not show for
+  # any other. (msg is 0 when the handler does not use the error.)
+  if msg == 0 || (tls$loc_error != 0 && (tls$loc_error ## i64) != msg)
+    tls$current_line = 0
+  tls$loc_error = msg ## u64
   _longjmp(es, 1)
   0
 
@@ -1534,15 +1668,12 @@ fn __w_loc_set(file_cstr, line) (i64, i64) i64
   tls$current_file = file_cstr ## u64
   tls$current_line = line
   tls$current_col = 0
+  tls$loc_error = 0
   0
 
 fn __w_loc_set_col(file_cstr, line, col) (i64, i64, i64) i64
   Tungsten.export!("__w_loc_set_col", "void(ptr,i32,i32)")
-  tls = WRtCoreTls.at(__rt_tls())
-  tls$current_file = file_cstr ## u64
-  tls$current_line = line
-  tls$current_col = col
-  0
+  __trace_loc_set(file_cstr, line, col)
 
 fn w_raise_error_named(cls_cstr, msg_cstr) (i64, i64) i64
   Tungsten.cold!

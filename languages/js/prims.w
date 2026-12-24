@@ -231,6 +231,15 @@ fn jsr_inst(v) (i64) i64
     ret i64 %r
   IR
 
+# Code that works on an array through its raw address must hold the array itself until it is
+# done: the collector follows values on the stack, not addresses into their storage. Passing the
+# value to an empty function does not hold it (the call is inlined away). This store does.
+JS_LIVE = i64[1]
+fn js_keep_live(v) (i64) i64
+  Tungsten.alwaysinline!
+  JS_LIVE[0] = v
+  0
+
 # The shape of a JS object (ivar 0), or 0 when v is not an instance. Every JS object
 # class keeps @shape first; other instances never hold a JS:Shape there, so comparing
 # the result with a cached shape is a complete type and layout check.

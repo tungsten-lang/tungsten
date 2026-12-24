@@ -12,8 +12,10 @@ runtime, target, and codegen inputs, so repeated runs can reuse that binary.
 
 Concurrency and process mechanics:
 
-- Builds are serialized per cache binary by a mkdir lock and land in a
-  sibling `.stage` file, then rename onto the final name. A rename swaps the
+- Builds are serialized per cache binary by a file lock (`.flock`), which the
+  kernel releases when the compiler exits, is killed, or execs another
+  compiler image. They land in a sibling `.stage` file, then rename onto the
+  final name. A rename swaps the
   directory entry, so an already-running instance keeps its old inode — a
   concurrent `run` of the same script can never truncate a binary that is
   executing (an in-place rewrite is a SIGKILL on macOS via code-sign

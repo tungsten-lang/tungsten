@@ -2984,7 +2984,10 @@ if !stage0_only && !stage1_only && !bit_only
             atomic_copy(image, image_store)
             publish_optional_file(image + ".sidemap", image_store + ".sidemap")
       else
-        eputs(RED + "failed to build the " + kind + " compiler image (see " + image_log + ")" + RESET)
+        log = read_file(image_log)
+        if log != nil
+          eputs(log)
+        eputs(RED + "failed to build the " + kind + " compiler image (status " + status.to_s + ", see " + image_log + ")" + RESET)
         exit(1)
       pi = pi + 1
 
@@ -3781,7 +3784,7 @@ else
         if !regular_file?(entry)
           bits_skipped = bits_skipped + 1
           # A Bitfile without `executable` lines implies lib/<name>.w; a bit
-          # that has neither is a library (tungsten-robolab), not a failed
+          # that has neither is a library, not a failed
           # build. A declared executable whose source is missing still fails.
           if rec[:implied] != true
             bits_failed = bits_failed + 1

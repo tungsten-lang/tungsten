@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Uncaught errors say where again** — since the runtime moved from C to
+  Tungsten, a program that died of an uncaught error printed only the message.
+  It prints the place (`  --> file:line:col`) and the calls that led there
+  (`  at Class#method (file:line)`) again, from the tables the compiler never
+  stopped emitting: `main` registers them with the runtime
+  (`w_trace_tables`). A location belongs to the error it was raised with, so a
+  later error does not show the place of one already rescued. Names need the
+  executable's symbols, so on Linux and in Cinder executables only the place is
+  printed, and `--release` without `--debug` has neither, as before.
+  `scripts/test-uncaught-errors.sh`.
 - **One list of runtime sources** — `runtime/sources.txt` names every C
   translation unit of the runtime with the builds it belongs to (`program`,
   `compiler`, `tests`, `wasm`), the slot it fills (event backend, TLS or its

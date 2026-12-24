@@ -234,7 +234,9 @@ WK_VM_ARITH = {4 => VM_DIV, 5 => VM_MOD, 14 => VM_BOR, 15 => VM_BAND, 16 => VM_B
         i += 1
   nl = raw_load_u64(m, 40) ## i64
   if nl == 0
-    return wk_vm_loop(raw_load_u64(m, 0), regs, act, c.nodes, 0)
+    r = wk_vm_loop(raw_load_u64(m, 0), regs, act, c.nodes, 0)
+    js_keep_live(wvalue_bits(c) ## i64)
+    return r
   ctr = i64[nl]
   tp = wk_vm_words(wvalue_bits(ctr) ## i64)
   r = nil
@@ -247,11 +249,14 @@ WK_VM_ARITH = {4 => VM_DIV, 5 => VM_MOD, 14 => VM_BOR, 15 => VM_BAND, 16 => VM_B
     rescue ex
       # (IteratorClose for a throw completion: the open for-of iterators, innermost first)
       wk_vm_close_iters(tp, nl, act.locals, 1)
+      js_keep_live(wvalue_bits(ctr) ## i64)
       raise ex
   else
     r = wk_vm_loop(raw_load_u64(m, 0), regs, act, c.nodes, tp)
-  # (the loop reads the counters through their address: they stay referenced until it is done)
-  wk_vm_keep(ctr, nil)
+  # The loop reads its code and counters through their addresses. jf.vm holds the code, unless
+  # an eval dropped it meanwhile (wk_undo_static); nothing else holds the counters.
+  js_keep_live(wvalue_bits(ctr) ## i64)
+  js_keep_live(wvalue_bits(c) ## i64)
   r
 
 # Closes the iterators of the for-of loops still iterating (mode 3) in counters tp (nw
@@ -267,9 +272,6 @@ WK_VM_ARITH = {4 => VM_DIV, 5 => VM_MOD, 14 => VM_BOR, 15 => VM_BAND, 16 => VM_B
       else
         js_iter_close(rec)
     k -= 3
-  nil
-
--> wk_vm_keep(a, b)
   nil
 
 # The address of element 0 of an i64[] (bits a): the VM reads its code and loop counters there.

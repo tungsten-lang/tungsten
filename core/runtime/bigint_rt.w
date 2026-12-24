@@ -447,7 +447,7 @@ fn w_rt_bn_ws_release_thread() i64
       raw_store_u64(pool, 1568 + i * 8, 0)
     i += 1
   raw_store_u64(pool, 1824, 0)
-  ccall_nobox("w_rt_bigint_div_release_recip_thread")
+  ccall_nobox("w_rt_bigint_div_release_recip_thread", 0)
   0
 
 fn w_bigint_from_bits(bits_v) (i64) i64
@@ -507,8 +507,8 @@ fn w_rt_bigint_release_thread_tls() i64
     raw_store_u64(entry, 8, 0)
     i += 1
   w_rt_bn_ws_release_thread()
-  ccall_nobox("w_rt_bigint_fft_release_thread")
-  ccall_nobox("w_rt_bigint_div_release_thread")
+  ccall_nobox("w_rt_bigint_fft_release_thread", 0)
+  ccall_nobox("w_rt_bigint_div_release_thread", 0)
   workspace = raw_load_u64(pool, 32)
   if workspace != 0
     raw_free(workspace)

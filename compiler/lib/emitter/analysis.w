@@ -1452,6 +1452,15 @@ fast_builtin_fn_table_2 = {idx_set: "w_fast_idx_set", slice2: "w_fast_slice2"}
 
   out.to_s()
 
+# The addresses of the tables above, registered at startup by main for the
+# uncaught-error printer (w_trace_tables in core/runtime/exceptions_io.w).
+-> emit_trace_tables(has_ic_site)
+  fns = "ptr @__w_fn_sym_compact, ptr @__w_fn_sym_compact_count, ptr @__w_fn_sym_strtab, ptr @__w_fn_sym_files"
+  sites = "ptr null, ptr null, ptr null, ptr null"
+  if has_ic_site
+    sites = "ptr @__w_ic_site_sparse, ptr @__w_ic_site_sparse_count, ptr @__w_ic_site_files, ptr @__w_ic_base"
+  "@__w_trace_tables = constant \[8 x ptr] \[" + fns + ", " + sites + "]\n\n"
+
 -> emit_stacktrace_llvm_used(has_ic_site = false, has_sym_meta = false)
   if has_sym_meta
     if has_ic_site

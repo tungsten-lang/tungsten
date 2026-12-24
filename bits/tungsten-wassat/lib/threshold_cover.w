@@ -62,6 +62,9 @@
 #
 # Fast mode only: the verdict carries no clausal proof.
 
+use residual_model
+use xorshift
+
 WASSAT_THRESHOLD_COVER_MAX_VARS = 4000000
 WASSAT_THRESHOLD_COVER_MAX_CLAUSES = 16000000
 # Support bitsets: nodes times words (62 leaves a word).
@@ -357,7 +360,255 @@ fn wassat_tc_ctz(x) (i64) i64
   z = ccall("w_value_free_w", comp)
   total
 
--> wassat_tc_pair_fallback(fla, fcs, fcl, nv, nc, nlits, deadline, st2) (i64[] i64[] i64[] i64 i64 i64 i64 i64[]) i64
+# Fast (1,2)-swap Iterated Local Search (Andrade-Resende-Werneck) for finding
+# an independent set of size >= k_need in the leaf exclusion graph.
+# Active vertices are leaves with inroot[i] == 1 && dead_leaf[i] == 0.
+# Returns best independent set size found; if >= k_need, writes out_sel[i] = 1
+# for chosen leaf IDs i in 1..nleaf.
+-> wassat_tc_ils_find(ast, adj, inroot, dead_leaf, nleaf, k_need, out_sel, deadline) (i64[] i64[] i64[] i8[] i64 i64 i8[] i64) i64
+  # Map active non-isolated leaf IDs 1..nleaf -> dense 0..n-1.
+  l2d = i32[nleaf + 2]
+  d2l = i32[nleaf + 2]
+  n = 0 ## i64
+  i = 1 ## i64
+  while i <= nleaf
+    l2d[i] = -1
+    if inroot[i] == 1 && dead_leaf[i] == 0 && ast[i] < ast[i + 1]
+      l2d[i] = n
+      d2l[n] = i
+      n += 1
+    i += 1
+  if n < k_need || n > WASSAT_THRESHOLD_COVER_MIS_VERTICES
+    z = ccall("w_value_free_w", d2l)
+    z = ccall("w_value_free_w", l2d)
+    return 0
+  w = (n + 63) / 64 ## i64
+  nb = i64[n * w + 1]
+  deg = i32[n + 1]
+  one = 1 ## i64
+  i = 0
+  while i < n
+    u = d2l[i] ## i64
+    t = ast[u] ## i64
+    while t < ast[u + 1]
+      v = l2d[adj[t]] ## i64
+      if v >= 0 && v != i
+        wj = v / 64 ## i64
+        bit = one << (v - wj * 64) ## i64
+        if (nb[i * w + wj] & bit) == 0
+          nb[i * w + wj] |= bit
+          deg[i] += 1
+      t += 1
+    i += 1
+  noff = i32[n + 2]
+  tot_e = 0 ## i64
+  i = 0
+  while i < n
+    noff[i] = tot_e
+    tot_e += deg[i]
+    i += 1
+  noff[n] = tot_e
+  nbr = i32[tot_e + 1]
+  i = 0
+  while i < n
+    pos = noff[i] ## i64
+    k = 0 ## i64
+    while k < w
+      bits = nb[i * w + k] ## i64
+      while bits != 0
+        b = wassat_tc_ctz(bits)
+        bits = bits & (bits - 1)
+        nbr[pos] = k * 64 + b
+        pos += 1
+      k += 1
+    i += 1
+
+  in_s = i8[n + 1]
+  best_s = i8[n + 1]
+  tight = i32[n + 1]
+  flist = i32[n + 1]
+  slist = i32[n + 1]
+  cands = i32[n + 1]
+  rng = i64[1]
+  rng[0] = 2463534242
+  cur_sz = 0 ## i64
+  best_sz = 0 ## i64
+
+  # ILS loop: construct maximal + (1,2)-swap VND + forced-add perturbation.
+  iter = 0 ## i64
+  while best_sz < k_need && iter < 4000
+    break if (iter & 15) == 0 && deadline > 0 && clock_ms() >= deadline
+    if iter == 0
+      # Initial greedy maximal independent set.
+      nf = 0 ## i64
+      i = 0
+      while i < n
+        flist[nf] = i; nf += 1; i += 1
+      while nf > 0
+        ri = (wassat_xorshift32(rng) * nf) >> 32
+        v = flist[ri]; nf -= 1; flist[ri] = flist[nf]
+        if in_s[v] == 0 && tight[v] == 0
+          in_s[v] = 1; cur_sz += 1
+          p = noff[v]; pe = noff[v + 1]
+          while p < pe
+            tight[nbr[p]] += 1
+            p += 1
+    else
+      if (iter & 63) == 0
+        # Restore from best_s to refocus search.
+        i = 0
+        while i < n
+          in_s[i] = 0; tight[i] = 0; i += 1
+        cur_sz = 0
+        i = 0
+        while i < n
+          if best_s[i] != 0
+            in_s[i] = 1; cur_sz += 1
+            p = noff[i]; pe = noff[i + 1]
+            while p < pe
+              tight[nbr[p]] += 1
+              p += 1
+          i += 1
+      k_pert = (wassat_xorshift32(rng) % 10) == 0 ? (2 + (wassat_xorshift32(rng) & 3)) : 1
+      pi = 0
+      while pi < k_pert
+        v = (wassat_xorshift32(rng) * n) >> 32
+        if in_s[v] == 0
+          p = noff[v]; pe = noff[v + 1]
+          while p < pe
+            u = nbr[p]
+            if in_s[u] != 0
+              in_s[u] = 0; cur_sz -= 1
+              q = noff[u]; qe = noff[u + 1]
+              while q < qe
+                tight[nbr[q]] -= 1
+                q += 1
+            p += 1
+          in_s[v] = 1; cur_sz += 1
+          p = noff[v]; pe = noff[v + 1]
+          while p < pe
+            tight[nbr[p]] += 1
+            p += 1
+        pi += 1
+      # Make maximal again.
+      nf = 0
+      i = 0
+      while i < n
+        if in_s[i] == 0 && tight[i] == 0
+          flist[nf] = i; nf += 1
+        i += 1
+      while nf > 0
+        ri = (wassat_xorshift32(rng) * nf) >> 32
+        v = flist[ri]; nf -= 1; flist[ri] = flist[nf]
+        if in_s[v] == 0 && tight[v] == 0
+          in_s[v] = 1; cur_sz += 1
+          p = noff[v]; pe = noff[v + 1]
+          while p < pe
+            tight[nbr[p]] += 1
+            p += 1
+
+    # (1,2)-swap local search until no improving swap exists.
+    improved = 1 ## i64
+    while improved != 0
+      improved = 0
+      ns = 0 ## i64
+      i = 0
+      while i < n
+        if in_s[i] != 0
+          slist[ns] = i; ns += 1
+        i += 1
+      i = ns - 1
+      while i > 0
+        j = (wassat_xorshift32(rng) * (i + 1)) >> 32
+        t = slist[i]; slist[i] = slist[j]; slist[j] = t
+        i -= 1
+      si = 0
+      while si < ns && improved == 0
+        u = slist[si] ## i64
+        nc2 = 0 ## i64
+        p = noff[u]; pe = noff[u + 1]
+        while p < pe
+          v = nbr[p]
+          if in_s[v] == 0 && tight[v] == 1
+            cands[nc2] = v; nc2 += 1
+          p += 1
+        if nc2 >= 2
+          a = 0
+          while a < nc2 && improved == 0
+            v1 = cands[a] ## i64
+            b = a + 1
+            while b < nc2
+              v2 = cands[b] ## i64
+              wv2 = v2 / 64 ## i64
+              if (nb[v1 * w + wv2] & (one << (v2 - wv2 * 64))) == 0
+                # Remove u, add v1 and v2, then make maximal.
+                in_s[u] = 0; cur_sz -= 1
+                q = noff[u]; qe = noff[u + 1]
+                while q < qe
+                  tight[nbr[q]] -= 1
+                  q += 1
+                in_s[v1] = 1; cur_sz += 1
+                q = noff[v1]; qe = noff[v1 + 1]
+                while q < qe
+                  tight[nbr[q]] += 1
+                  q += 1
+                in_s[v2] = 1; cur_sz += 1
+                q = noff[v2]; qe = noff[v2 + 1]
+                while q < qe
+                  tight[nbr[q]] += 1
+                  q += 1
+                # Pick up any newly freed vertices.
+                nf = 0
+                q = noff[u]; qe = noff[u + 1]
+                while q < qe
+                  fv = nbr[q]
+                  if in_s[fv] == 0 && tight[fv] == 0
+                    flist[nf] = fv; nf += 1
+                  q += 1
+                while nf > 0
+                  ri = (wassat_xorshift32(rng) * nf) >> 32
+                  fv = flist[ri]; nf -= 1; flist[ri] = flist[nf]
+                  if in_s[fv] == 0 && tight[fv] == 0
+                    in_s[fv] = 1; cur_sz += 1
+                    q2 = noff[fv]; qe2 = noff[fv + 1]
+                    while q2 < qe2
+                      tight[nbr[q2]] += 1
+                      q2 += 1
+                improved = 1
+                break
+              b += 1
+            a += 1
+        si += 1
+
+    if cur_sz > best_sz
+      best_sz = cur_sz
+      i = 0
+      while i < n
+        best_s[i] = in_s[i]
+        i += 1
+    iter += 1
+
+  if best_sz >= k_need
+    i = 0
+    while i < n
+      out_sel[d2l[i]] = best_s[i]
+      i += 1
+  z = ccall("w_value_free_w", rng)
+  z = ccall("w_value_free_w", cands)
+  z = ccall("w_value_free_w", slist)
+  z = ccall("w_value_free_w", flist)
+  z = ccall("w_value_free_w", tight)
+  z = ccall("w_value_free_w", best_s)
+  z = ccall("w_value_free_w", in_s)
+  z = ccall("w_value_free_w", nbr)
+  z = ccall("w_value_free_w", noff)
+  z = ccall("w_value_free_w", deg)
+  z = ccall("w_value_free_w", nb)
+  z = ccall("w_value_free_w", d2l)
+  z = ccall("w_value_free_w", l2d)
+  best_sz
+
+-> wassat_tc_pair_fallback(fla, fcs, fcl, nv, nc, nlits, deadline, st2, sat_out) (i64[] i64[] i64[] i64 i64 i64 i64 i64[] i64[]) i64
   # A candidate is a clause (a | b) that comes with (-a | -b), the two nodes
   # of a counter's first position, and whose variables each head some
   # definition (occur negated in a three-literal clause that has a positive
@@ -431,16 +682,16 @@ fn wassat_tc_ctz(x) (i64) i64
       while i < 16
         st2[i] = 0
         i += 1
-      hit = wassat_tc_run(xl, xo, xn, nv + 1, nc + 2, st2, deadline) ## i64
+      hit = wassat_tc_run(xl, xo, xn, nv + 1, nc + 2, st2, deadline, sat_out) ## i64
       z = ccall("w_value_free_w", xn)
       z = ccall("w_value_free_w", xo)
       z = ccall("w_value_free_w", xl)
-      if hit == 1
+      if hit == 1 || hit == 2
         st2[12] = a
         st2[13] = b
         z = ccall("w_value_free_w", exact)
         z = ccall("w_value_free_w", mate)
-        return 1
+        return hit
       if st2[7] == 3
         z = ccall("w_value_free_w", exact)
         z = ccall("w_value_free_w", mate)
@@ -465,23 +716,79 @@ fn wassat_tc_ctz(x) (i64) i64
   fla = formula["flat_lits"] ## i64[]
   fcs = formula["flat_offs"] ## i64[]
   fcl = formula["flat_lens"] ## i64[]
-  hit = (cfg != nil && cfg.units == 0) ? 0 : wassat_tc_run(fla, fcs, fcl, nv, nc, st, deadline)
+  no_sat = i64[0]
+  hit = (cfg != nil && cfg.units == 0) ? 0 : wassat_tc_run(fla, fcs, fcl, nv, nc, st, deadline, no_sat)
   return { "status": 0 - 1, "work": st } if hit == 1
-  # No unit clause gave a count. A positive clause (a | b) can stand in for
-  # one: with a fresh variable r, the clauses (r) and (-r | a | b) say the
-  # same thing, and r is a root whose demand is the smaller of the two. A
-  # path counter written as one node per (position, count) starts this way.
   return miss if st[7] == 3 || nc > WASSAT_THRESHOLD_COVER_PAIR_CLAUSES
   return miss if cfg != nil && (cfg.ternary == 0 || cfg.binary < 2)
   nlits = formula["flat_nlits"]
   st2 = i64[16]
-  return { "status": 0 - 1, "work": st2 } if wassat_tc_pair_fallback(fla, fcs, fcl, nv, nc, nlits, deadline, st2) == 1
+  return { "status": 0 - 1, "work": st2 } if wassat_tc_pair_fallback(fla, fcs, fcl, nv, nc, nlits, deadline, st2, no_sat) == 1
+  z = ccall("w_value_free_w", st2)
+  miss
+
+# Full solver wrapper: returns {"status": -1 (UNSAT), 1 (verified SAT model), or 0, "model": ..., "work": st}.
+-> wassat_tc_try_sat_model(formula, sat_out, deadline)
+  cntl = sat_out[0]
+  k_need = sat_out[1]
+  best_sz = sat_out[2]
+  return nil if cntl <= 0 || k_need <= 0 || best_sz < k_need
+  nv = formula["nvars"]
+  # Pass 0: fix exact k_need chosen leaves +1 and remaining cntl - k_need leaves -1.
+  # Pass 1 (if best_sz > k_need): fix all best_sz chosen leaves +1.
+  tries = best_sz > k_need ? 2 : 1
+  ti = 0
+  while ti < tries
+    want = ti == 0 ? k_need : best_sz
+    values = i8[nv + 1]
+    i = 0
+    while i < cntl
+      v = sat_out[3 + i]
+      values[v] = i < want ? 1 : -1 if v >= 1 && v <= nv
+      i += 1
+    model = wassat_residual_model(formula, values, deadline)
+    return model if model != nil
+    ti += 1
+  nil
+
+-> wassat_threshold_cover_solve(formula, deadline = 0)
+  st = i64[16]
+  miss = { "status": 0, "model": nil, "work": st }
+  return miss unless formula.has_key?("flat_ncl")
+  nv = formula["nvars"]
+  nc = formula["flat_ncl"]
+  return miss if nv < 4 || nv > WASSAT_THRESHOLD_COVER_MAX_VARS || nc < 4 || nc > WASSAT_THRESHOLD_COVER_MAX_CLAUSES
+  cfg = formula.has_key?("config") ? formula["config"] : nil
+  if cfg != nil
+    return miss if (cfg.binary + cfg.ternary) == 0
+    return miss if cfg.units == 0 && (cfg.ternary == 0 || cfg.binary < 2)
+  fla = formula["flat_lits"] ## i64[]
+  fcs = formula["flat_offs"] ## i64[]
+  fcl = formula["flat_lens"] ## i64[]
+  sat_out = i64[WASSAT_THRESHOLD_COVER_MIS_VERTICES + 8]
+  hit = (cfg != nil && cfg.units == 0) ? 0 : wassat_tc_run(fla, fcs, fcl, nv, nc, st, deadline, sat_out)
+  return { "status": 0 - 1, "model": nil, "work": st } if hit == 1
+  if hit == 2
+    model = wassat_tc_try_sat_model(formula, sat_out, deadline > 0 ? deadline : clock_ms() + 3000)
+    return { "status": 1, "model": model, "work": st } if model != nil
+    return miss
+  return miss if st[7] == 3 || nc > WASSAT_THRESHOLD_COVER_PAIR_CLAUSES
+  return miss if cfg != nil && (cfg.ternary == 0 || cfg.binary < 2)
+  nlits = formula["flat_nlits"]
+  st2 = i64[16]
+  sat_out[0] = 0
+  hit2 = wassat_tc_pair_fallback(fla, fcs, fcl, nv, nc, nlits, deadline, st2, sat_out)
+  return { "status": 0 - 1, "model": nil, "work": st2 } if hit2 == 1
+  if hit2 == 2
+    model = wassat_tc_try_sat_model(formula, sat_out, deadline > 0 ? deadline : clock_ms() + 3000)
+    return { "status": 1, "model": model, "work": st2 } if model != nil
   z = ccall("w_value_free_w", st2)
   miss
 
 # One pass over the unit-asserted roots of the clauses given. Fills st and
-# returns 1 when a root's demand exceeds the room.
--> wassat_tc_run(fla, fcs, fcl, nv, nc, st, deadline) (i64[] i64[] i64[] i64 i64 i64[] i64) i64
+# returns 1 when a root's demand exceeds the room, or 2 when ILS finds an
+# independent set of size >= k_need (recorded into sat_out).
+-> wassat_tc_run(fla, fcs, fcl, nv, nc, st, deadline, sat_out) (i64[] i64[] i64[] i64 i64 i64[] i64 i64[]) i64
   # Roots: variables asserted by a positive unit clause. No unit, no lane.
   nroot = wassat_tc_units(fla, fcs, fcl, nc)
   return 0 if nroot == 0 || nroot > 64
@@ -906,6 +1213,44 @@ fn wassat_tc_ctz(x) (i64) i64
                 i += 1
               st[3] = groups
               st[0] = 1 if k_need > groups
+              # First run a fast (1,2)-swap ILS probe when SAT recovery is enabled.
+              # Finding an independent set >= k_need both proves no refutation
+              # exists here and yields a SAT candidate for residual completion.
+              if st[0] == 0 && k_need >= 2 && sat_out.size >= cntl + 4 && cntl <= WASSAT_THRESHOLD_COVER_MIS_VERTICES
+                leaf_var = i64[nleaf + 2]
+                dead_leaf = i8[nleaf + 2]
+                sel = i8[nleaf + 2]
+                v = 1
+                while v <= nv
+                  if kind[v] == 2 && state[v] == 2 && inroot[nid[v]] == 1
+                    li = nid[v]
+                    leaf_var[li] = v
+                    dead_leaf[li] = dead[v]
+                  v += 1
+                ils_end = clock_ms() + 120
+                ils_end = deadline if deadline > 0 && deadline < ils_end
+                best_is = wassat_tc_ils_find(ast, adj, inroot, dead_leaf, nleaf, k_need, sel, ils_end)
+                if best_is >= k_need
+                  wp = 3 ## i64
+                  i = 1
+                  while i <= nleaf
+                    if inroot[i] == 1 && ast[i] < ast[i + 1] && sel[i] != 0
+                      sat_out[wp] = leaf_var[i]
+                      wp += 1
+                    i += 1
+                  i = 1
+                  while i <= nleaf
+                    if inroot[i] == 1 && ast[i] < ast[i + 1] && sel[i] == 0
+                      sat_out[wp] = leaf_var[i]
+                      wp += 1
+                    i += 1
+                  sat_out[0] = wp - 3
+                  sat_out[1] = k_need
+                  sat_out[2] = best_is
+                  st[0] = 2
+                z = ccall("w_value_free_w", sel)
+                z = ccall("w_value_free_w", dead_leaf)
+                z = ccall("w_value_free_w", leaf_var)
               # The groups are only a greedy cover. When they leave room, the
               # exact independence number of the exclusion graph may not:
               # at most that many leaves are true together.

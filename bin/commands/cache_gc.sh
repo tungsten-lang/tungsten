@@ -162,10 +162,9 @@ fi
 # Then directories that have been empty for over a day. Not younger ones: a
 # builder creates its directory first and fills it next (the store's own
 # sub-directories, a runtime build directory), and must not lose it in
-# between. *.lock directories are live mkdir-mutexes (compiled `run`
-# serializes cache builds through them); a crashed holder's lock is stolen
-# by the next run, never swept here.
-find "${roots[@]}" -depth -type d ! -path "$CACHE" ! -path "$LOCK" ! -name '*.lock' -empty -mtime +0 -delete 2>/dev/null || true
+# between. That covers the *.lock directories older compilers serialize a
+# `run` with: one a day old was abandoned.
+find "${roots[@]}" -depth -type d ! -path "$CACHE" ! -path "$LOCK" -empty -mtime +0 -delete 2>/dev/null || true
 rm -f "$list" "$list.sorted"
 touch "$STAMP"
 

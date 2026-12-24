@@ -630,6 +630,45 @@ fn __w_fsync_parent(path_val) (i64) i64
     ok = false
   ok ? 2 : 1
 
+# Take the exclusive lock on the file at PATH, creating the file if it does
+# not exist and waiting while another process holds the lock. Returns the
+# descriptor that owns the lock (for __w_file_unlock), or -1 if the file
+# cannot be opened or locked. The kernel drops the lock with the descriptor,
+# which is close-on-exec: a holder that exits, is killed or execs another
+# program has released it, so there is never a stale lock to detect.
+fn __w_file_lock(path_val) (i64) i64
+  Tungsten.export!("__w_file_lock")
+  path = w_rt_as_str(path_val)
+  w_sandbox_gate(0, path)
+  fd = -1 ## i64
+  on macos
+    fd = ccall_nobox("__rt_open3", path, 0x0100_0202, 0o644) # O_RDWR|O_CREAT|O_CLOEXEC
+  on linux
+    fd = ccall_nobox("__rt_open3", path, 0x0008_0042, 0o644) # O_RDWR|O_CREAT|O_CLOEXEC
+  if fd < 0
+    return __wv_box_int(-1)
+  gc_blk = __rt_gc_blocking_enter()
+  while __os_sext32(ccall_nobox("flock", fd, 2 ## i64)) != 0 # LOCK_EX
+    if __os_errno_get() != 4 # EINTR
+      __rt_gc_blocking_leave(gc_blk)
+      close(fd ## i32)
+      return __wv_box_int(-1)
+  __rt_gc_blocking_leave(gc_blk)
+  __wv_box_int(fd)
+
+# Unlock before closing: a forked child may still hold a copy of the
+# descriptor, and the lock would otherwise last until that is closed too.
+fn __w_file_unlock(fd_val) (i64) i64
+  Tungsten.export!("__w_file_unlock")
+  w_sandbox_gate(0, 0)
+  fd = __wv_as_int(fd_val)
+  if fd < 0
+    return 1
+  ok = __os_sext32(ccall_nobox("flock", fd, 8 ## i64)) == 0 # LOCK_UN
+  if close(fd ## i32) != 0
+    ok = false
+  ok ? 2 : 1
+
 fn __w_unlink(path_val) (i64) i64
   Tungsten.export!("__w_unlink")
   path = w_rt_as_str(path_val)
@@ -1686,7 +1725,7 @@ on macos
             n_sect = raw_load_u8(ns, 5) ## i64
             target = 0 ## i64
             if n_type == 0
-              target = dlsym(-2, nm + 1) ## i64
+              target = __rt_dlsym_default(nm + 1) ## i64
               if target == 0
                 ok = 0
                 break

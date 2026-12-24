@@ -1,0 +1,11 @@
+import packing_inversion
+
++ problem.invert_translate (z : ℂ) (hz : 0 < complex.im z) :
+    cpow_nat (theta.t01 (theta.translate (theta.S z))) 4 =
+      complex.mul (theta.weight z) (cpow_nat (theta.t00 z) 4)
+
++ problem.exchange (z : ℂ) (hz : 0 < complex.im z) :
+    cpow_nat (theta.t00 (theta.translate (theta.S z))) 4 =
+      complex.mul (theta.weight z) (cpow_nat (theta.t10 z) 4) ∧
+    cpow_nat (theta.t10 (theta.S z)) 4 =
+      complex.mul (theta.weight z) (cpow_nat (theta.t00 (theta.translate z)) 4)

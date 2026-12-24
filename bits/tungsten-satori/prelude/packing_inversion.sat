@@ -1,0 +1,380 @@
+-- Complex S inversion for theta constants.
+import packing_theta
+import analysis.cot_lipschitz
+import analysis.holomorphic_analytic
+
++ theta.nome_an (z : ℂ) : is_canalytic_at theta.nome z
+  have eq : theta.nome = (fun w => complex.exp (complex.mul w (complex.mk 0 pi)))
+    funext w
+    unfold theta.nome
+    congr 1
+    ring
+  rw [eq]
+  apply hol.entire_analytic
+  intro w
+  exact ⟨complex.mul (complex.exp (complex.mul w (complex.mk 0 pi))) (complex.mk 0 pi), wsg.d_exp_comp _ w _ (wsg.d_mulc (complex.mk 0 pi) w)⟩
+
++ theta.power_an (f : ℂ → ℂ) (z : ℂ) (hf : is_canalytic_at f z) (n : ℕ) :
+    is_canalytic_at (fun w => cpow_nat (f w) n) z
+  induction n with k ih
+  · exact is_canalytic_at.const complex.one z
+  · rw [succ_eq_add_one.nat]
+    exact is_canalytic_at.mul _ _ _ ih hf
+
++ theta.modulus (z : ℂ) : complex.abs (theta.nome z) = exp (-pi * complex.im z)
+  unfold theta.nome
+  rw [complex.abs_exp]
+  simp
+
++ theta.major (z w : ℂ) (h : complex.abs (complex.sub w z) < complex.im z / 2) :
+    complex.abs (theta.nome w) ≤ exp (-pi * (complex.im z / 2))
+  rw [theta.modulus]
+  apply (exp_le_exp _ _).mpr
+  nlinarith [ctl.im_disc w z h, pi_bounds.1]
+
++ theta.geometric (q : ℝ) (hq : 0 ≤ q) (hs : q < 1) :
+    cfam_abs (fun i : ℕ => True) (fun i => complex.of_real (q^i)) (1/(1-q))
+  have h := cfam_abs.geometric (complex.of_real q) (by rw [complex.abs_of_real_nonneg q hq]; exact hs)
+  simpa only [theta.of_real_power, complex.abs_of_real_nonneg q hq] using h
+
++ theta.series_an (r : ℂ → ℂ) (p : ℕ → ℕ)
+    (hr : ∀ z, is_canalytic_at r z) (habs : ∀ z, complex.abs (r z) = complex.abs (theta.nome z))
+    (hp : ∀ i, i ≤ p i) (z : ℂ) (hz : 0 < complex.im z) :
+    is_canalytic_at (fun w => theta.series (r w) p) z
+  set q := exp (-pi * (complex.im z / 2)) with eq
+  have pos : 0 ≤ q := by rw [eq]; linarith [exp_pos (-pi * (complex.im z / 2))]
+  have small : q < 1
+    have h := theta.inside (complex.mk 0 (complex.im z / 2)) (by simp; linarith)
+    rw [theta.modulus] at h
+    rw [eq]
+    simpa using h
+  set u := (fun (i : ℕ) (w : ℂ) => cpow_nat (r w) (p i)) with term
+  have hd : ∀ i : ℕ, True → ∀ w : ℂ, complex.abs (complex.sub w z) < complex.im z / 2 →
+      ∃ v : ℂ, has_cderiv_at (u i) w v
+    intro i _ w hw
+    have h : is_canalytic_at (u i) w := by rw [term]; exact theta.power_an r w (hr w) (p i)
+    exact ⟨cderiv_at (u i) w, (is_canalytic_at.cderiv_at _ _ h).1⟩
+  have hb : ∀ i : ℕ, True → ∀ w : ℂ, complex.abs (complex.sub w z) < complex.im z / 2 →
+      complex.abs (u i w) ≤ q^i
+    intro i _ w hw
+    rw [term, theta.abs_power, habs]
+    have le : complex.abs (theta.nome w) ≤ q := by rw [eq]; exact theta.major z w hw
+    linarith [pow_le_pow_left.real _ _ (p i) (complex.abs_nonneg (theta.nome w)) le,
+      pow_le_pow_of_le_one.real q i (p i) pos (by linarith) (hp i)]
+  have hh := ctl.series_holo (fun i : ℕ => True) u z (complex.im z / 2) (fun i => q^i) (1/(1-q))
+    (theta.geometric q pos small) hd hb
+  apply is_canalytic_at.congr (fun w => ctl.fsum (fun i : ℕ => True) (fun i => u i w)) _ z (complex.im z / 2) (by linarith)
+  · apply hol.analytic _ z (complex.im z / 2) (by linarith)
+    intro w hw
+    obtain ⟨S, hs, deriv⟩ := (hh w hw).2.2
+    exact ⟨S, deriv⟩
+  · intro w hw
+    have h : ctends_to (fun N => csum N (fun i => u i w)) (ctl.fsum (fun i : ℕ => True) (fun i => u i w))
+      intro eps heps
+      exact cfam_sum.nat_limit _ _ (hh w hw).1 eps heps
+    rw [term] at h ⊢
+    unfold theta.series
+    exact (clim.eq_of_tends_to _ _ h).symm
+
++ theta.t00_an (z : ℂ) (hz : 0 < complex.im z) : is_canalytic_at theta.t00 z
+  have a := theta.series_an theta.nome theta.squares theta.nome_an (by intro w; rfl)
+    (by intro n; unfold theta.squares; nlinarith) z hz
+  have eq : theta.t00 = (fun w => complex.add complex.one
+      (complex.mul (complex.of_real 2) (theta.series (theta.nome w) theta.squares)))
+    funext w
+    unfold theta.t00 theta.even
+    ring
+  rw [eq]
+  exact is_canalytic_at.add _ _ _ (is_canalytic_at.const complex.one z) (is_canalytic_at.const_mul (complex.of_real 2) _ _ a)
+
+-- Agreement on i*t gives equality near i by uniqueness of the Taylor
+-- coefficients along a ray. Continue along the segment to any z in H.
++ theta.axis_identity (f g : ℂ → ℂ) (z : ℂ) (hz : 0 < complex.im z)
+    (hf : ∀ z, 0 < complex.im z → is_canalytic_at f z)
+    (hg : ∀ z, 0 < complex.im z → is_canalytic_at g z)
+    (axis : ∀ t : ℝ, 0 < t → f (complex.mk 0 t) = g (complex.mk 0 t))
+    : f z = g z
+  have hi : 0 < complex.im complex.I := by decide
+  have hi0 : complex.I ≠ complex.zero := by intro h; rw [h] at hi; simp at hi
+  have an := is_canalytic_at.sub f g complex.I (hf _ hi) (hg _ hi)
+  unfold is_canalytic_at at an
+  obtain ⟨a, r, ps⟩ := an
+  have ray : ∀ t : ℝ, 0 < t → t < 1 →
+      complex.sub (f (complex.add complex.I (complex.smul t complex.I))) (g (complex.add complex.I (complex.smul t complex.I))) = complex.zero
+    intro t ht lt
+    have e : complex.add complex.I (complex.smul t complex.I) = complex.mk 0 (1+t) := by ring
+    rw [e, axis (1+t) (by linarith), complex.sub_self]
+  have zero := is_cpower_series_at.coeff_zero_of_ray _ _ _ _ _ 1 ps hi0 (by decide) ray
+  have segment : ∀ t : ℝ, 0 ≤ t → t ≤ 1 →
+      0 < complex.im (complex.add complex.I (complex.smul t (complex.sub z complex.I)))
+    intro t ht le
+    simp
+    by_cases h : t = 0
+    · rw [h]; linarith
+    · nlinarith [mul_pos.real t _ (by linarith) hz]
+  apply is_canalytic_on.identity_segment f g complex.I z r ps.1
+  · intro t ht le; exact hf _ (segment t ht le)
+  · intro t ht le; exact hg _ (segment t ht le)
+  · intro w hw
+    have h := ps.2.2 w hw
+    have seq : (fun N => csum N (fun k => complex.mul (a k) (cpow_nat (complex.sub w complex.I) k))) =
+        (fun (_ : ℕ) => complex.zero)
+      funext N
+      rw [csum.congr N _ (fun _ => complex.zero) (by intro i hi; rw [zero i]; ring), csum.const]
+      ring
+    rw [seq] at h
+    have e := ctends_to.unique _ _ _ h (ctends_to.const complex.zero)
+    calc f w
+      = complex.add (complex.sub (f w) (g w)) (g w) := by ring
+      _ = g w := by rw [e]; ring
+
+-> theta.S (z : ℂ) : ℂ := complex.neg (complex.inv z)
+
++ theta.ne_zero (z : ℂ) (hz : 0 < complex.im z) : z ≠ complex.zero
+  intro h; rw [h] at hz; simp at hz
+
++ theta.S_upper (z : ℂ) (hz : 0 < complex.im z) : 0 < complex.im (theta.S z)
+  have p := div_pos.real _ _ hz (complex.norm_sq_pos z (theta.ne_zero z hz))
+  unfold theta.S complex.neg complex.inv
+  simp
+  rw [div_def.real]
+  rw [div_def.real] at p
+  linarith
+
++ theta.S_an (z : ℂ) (hz : 0 < complex.im z) : is_canalytic_at theta.S z
+  exact is_canalytic_at.neg _ _ (is_canalytic_at.inv _ _ (is_canalytic_at.id z) (theta.ne_zero z hz))
+
++ theta.S_imag (t : ℝ) (ht : 0 < t) : theta.S (complex.mk 0 t) = complex.mk 0 (1/t)
+  have h := theta.ne_zero (complex.mk 0 t) (by simp; exact ht)
+  have e := mul_inv_cancel.real t (by linarith)
+  have m : complex.mul (complex.mk 0 t) (complex.mk 0 (1/t)) = complex.neg complex.one := by
+    apply complex.ext <;> simp <;> linarith
+  calc theta.S (complex.mk 0 t)
+    = complex.mul (complex.inv (complex.mk 0 t)) (complex.neg complex.one) := by unfold theta.S; ring
+    _ = complex.mk 0 (1/t) := by rw [← m, ← complex.mul_assoc, complex.inv_mul_cancel _ h, complex.one_mul]
+
++ theta.S_comp (f : ℂ → ℂ) (hf : ∀ w, 0 < complex.im w → is_canalytic_at f w)
+    (z : ℂ) (hz : 0 < complex.im z) : is_canalytic_at (fun w => f (theta.S w)) z
+  apply hol.analytic _ z (complex.im z / 2) (by linarith)
+  intro w hw
+  have pos : 0 < complex.im w := by linarith [ctl.im_disc w z hw]
+  have left := (is_canalytic_at.cderiv_at f _ (hf _ (theta.S_upper w pos))).1
+  have right := (is_canalytic_at.cderiv_at theta.S w (theta.S_an w pos)).1
+  exact ⟨complex.mul (cderiv_at f (theta.S w)) (cderiv_at theta.S w), wsg.chain f theta.S w _ _ left right⟩
+
+-> theta.weight (z : ℂ) : ℂ := complex.neg (complex.mul z z)
+
++ theta.lift_fourth (f g : ℂ → ℂ)
+    (hf : ∀ z, 0 < complex.im z → is_canalytic_at f z)
+    (hg : ∀ z, 0 < complex.im z → is_canalytic_at g z)
+    (axis : ∀ t : ℝ, 0 < t → cpow_nat (f (complex.mk 0 (1/t))) 4 =
+      complex.smul (t^2) (cpow_nat (g (complex.mk 0 t)) 4))
+    (z : ℂ) (hz : 0 < complex.im z) :
+    cpow_nat (f (theta.S z)) 4 = complex.mul (theta.weight z) (cpow_nat (g z) 4)
+  apply theta.axis_identity (fun w => cpow_nat (f (theta.S w)) 4)
+      (fun w => complex.mul (theta.weight w) (cpow_nat (g w) 4)) z hz
+  · intro w hw
+    exact theta.power_an _ _ (theta.S_comp f hf w hw) 4
+  · intro w hw
+    have a := is_canalytic_at.id w
+    have b : is_canalytic_at theta.weight w := is_canalytic_at.neg _ _ (is_canalytic_at.mul _ _ _ a a)
+    exact is_canalytic_at.mul _ _ _ b (theta.power_an g w (hg w hw) 4)
+  · intro t ht
+    rw [theta.S_imag t ht, axis t ht]
+    unfold theta.weight
+    ring
+
++ theta.t00_S (z : ℂ) (hz : 0 < complex.im z) :
+    cpow_nat (theta.t00 (theta.S z)) 4 = complex.mul (theta.weight z) (cpow_nat (theta.t00 z) 4)
+  exact theta.lift_fourth theta.t00 theta.t00 theta.t00_an theta.t00_an theta.t00_S_imag z hz
+
++ theta.t01_an (z : ℂ) (hz : 0 < complex.im z) : is_canalytic_at theta.t01 z
+  have a := theta.series_an (fun w => complex.neg (theta.nome w)) theta.squares
+    (by intro w; exact is_canalytic_at.neg _ _ (theta.nome_an w)) (by intro w; apply complex.abs_neg)
+    (by intro n; unfold theta.squares; nlinarith) z hz
+  have eq : theta.t01 = (fun w => complex.add complex.one
+      (complex.mul (complex.of_real 2) (theta.series (complex.neg (theta.nome w)) theta.squares)))
+    funext w
+    unfold theta.t01 theta.even
+    ring
+  rw [eq]
+  exact is_canalytic_at.add _ _ _ (is_canalytic_at.const complex.one z) (is_canalytic_at.const_mul (complex.of_real 2) _ _ a)
+
++ theta.quarter_an (z : ℂ) : is_canalytic_at theta.quarter z
+  have eq : theta.quarter = (fun w => complex.exp (complex.mul w (complex.mk 0 (pi/4))))
+    funext w
+    unfold theta.quarter
+    congr 1
+    ring
+  rw [eq]
+  apply hol.entire_analytic
+  intro w
+  exact ⟨complex.mul (complex.exp (complex.mul w (complex.mk 0 (pi/4)))) (complex.mk 0 (pi/4)), wsg.d_exp_comp _ w _ (wsg.d_mulc (complex.mk 0 (pi/4)) w)⟩
+
++ theta.t10_an (z : ℂ) (hz : 0 < complex.im z) : is_canalytic_at theta.t10 z
+  have a := theta.series_an theta.nome theta.twice_tri theta.nome_an (by intro w; rfl)
+    (by intro n; unfold theta.twice_tri; nlinarith) z hz
+  have eq : theta.t10 = (fun w => complex.mul (complex.of_real 2)
+      (complex.mul (theta.quarter w) (theta.series (theta.nome w) theta.twice_tri)))
+    funext w
+    unfold theta.t10
+    ring
+  rw [eq]
+  exact is_canalytic_at.const_mul (complex.of_real 2) _ _ (is_canalytic_at.mul _ _ _ (theta.quarter_an z) a)
+
++ theta.neg_power (r : ℂ) (n : ℕ) :
+    cpow_nat (complex.neg r) n = complex.smul (cos (pi * (n : ℝ))) (cpow_nat r n)
+  induction n with k ih
+  · simp [cpow_nat, cos_zero]; ring
+  · rw [succ_eq_add_one.nat, cast_add.real]
+    have eq : pi * ((k : ℝ) + ((1 : ℕ) : ℝ)) = pi * (k : ℝ) + pi := by simp; ring
+    rw [eq, cos_add, cos_pi, sin_pi]
+    simp only [cpow_nat, ih]
+    ring
+
++ theta.alternating_term (t : ℝ) (n : ℕ) :
+    cpow_nat (complex.neg (theta.nome (complex.mk 0 t))) (theta.squares n) =
+      complex.of_real (jacobi_psi_term t n * cos (2*pi*((n+1 : ℕ) : ℝ)*(1/2)))
+  have e : theta.squares n = theta.twice_tri n + (n+1) := by unfold theta.squares theta.twice_tri; ring
+  have angle : 2*pi*((n+1 : ℕ) : ℝ)*(1/2) = pi*((n+1 : ℕ) : ℝ) := by ring
+  rw [angle, e, cpow_nat.add, theta.tri_sign, theta.neg_power]
+  have h := theta.imag_term t n
+  rw [e, cpow_nat.add] at h
+  rw [complex.of_real_mul, ← h]
+  ring
+
++ theta.t01_imag (t : ℝ) (ht : 0 < t) :
+    theta.t01 (complex.mk 0 t) = complex.of_real (packing.theta01 t)
+  have h := (theta.limits (complex.mk 0 t) ht).2.1
+  have lim := ctends_to.add _ _ _ _ (ctends_to.const complex.one) (ctends_to.const_mul (complex.of_real 2) _ _ h)
+  have eq : ∀ N, complex.add complex.one (complex.mul (complex.of_real 2)
+      (csum N (fun n => cpow_nat (complex.neg (theta.nome (complex.mk 0 t))) (theta.squares n)))) =
+      complex.of_real (packing.theta01_sum t N)
+    intro N
+    unfold packing.theta01_sum
+    simp only [theta.alternating_term]
+    apply complex.ext
+    · simp [csum.re_eq]; ring
+    · simp [csum.im_eq]; rw [sum_const.real]; ring
+  simp only [eq] at lim
+  have h' := packing.theta01_limit (1/t) (div_pos.real 1 t (by decide) ht)
+  rw [one_div_one_div.real] at h'
+  have real := ctends_to.of_real _ _ h'
+  unfold theta.t01 theta.even packing.theta01
+  rw [rlim.eq_of_tends_to _ _ h', ← ctends_to.unique _ _ _ lim real]
+  ring
+
+-- The two halves of the half-integer lattice differ by one endpoint
+-- in a symmetric truncation. Take the limit only after accounting for it.
+-> theta.half (t : ℝ) (n : ℕ) : ℝ :=
+  exp (-pi*t*((n : ℝ)+1/2)*((n : ℝ)+1/2))
+
++ theta.half_term (t : ℝ) (n : ℕ) :
+    complex.mul (theta.quarter (complex.mk 0 t))
+      (cpow_nat (theta.nome (complex.mk 0 t)) (theta.twice_tri n)) = complex.of_real (theta.half t n)
+  have e : theta.nome (complex.mk 0 t) = complex.of_real (exp (-pi*t))
+    unfold theta.nome complex.exp complex.of_real
+    simp [cos_zero, sin_zero]
+  have q : theta.quarter (complex.mk 0 t) = complex.of_real (exp (-pi*t/4))
+    unfold theta.quarter complex.exp complex.of_real
+    simp [cos_zero, sin_zero]
+  rw [e, q, theta.of_real_power, ← exp_nat_mul, ← complex.of_real_mul, ← exp_add]
+  unfold theta.twice_tri theta.half
+  rw [cast_mul.real]
+  simp
+  congr 2
+  ring
+
++ theta.half_sum (t : ℝ) (N : ℕ) :
+    (∑ n < N+1, sp_zero_term (fun u => exp (-pi*t*u*u)) (1/2) n) =
+      (∑ n < N+1, theta.half t n) + (∑ n < N, theta.half t n)
+  induction N with k ih
+  · rw [sum_below_succ, sum_below_succ]
+    simp [sum_below_zero, sp_zero_term, theta.half]
+  · rw [succ_eq_add_one.nat, sum_below_succ, ih, sum_below_succ, sum_below_succ]
+    have step : sp_zero_term (fun u => exp (-pi*t*u*u)) (1/2) (k+1) = theta.half t (k+1) + theta.half t k
+      simp [sp_zero_term, theta.half]
+      congr 2 <;> ring
+    rw [step]
+    ring
+
++ theta.advance (a : ℕ → ℂ) (L : ℂ) (h : ctends_to a L) : ctends_to (fun n => a (n+1)) L
+  intro eps he
+  obtain ⟨k, near⟩ := h eps he
+  use k
+  intro n hn
+  exact near (n+1) (by omega)
+
++ theta.real_sum (a : ℕ → ℝ) (N : ℕ) :
+    csum N (fun n => complex.of_real (a n)) = complex.of_real (∑ n < N, a n)
+  induction N with k ih
+  · rw [csum.zero, sum_below_zero, complex.of_real_zero]
+  · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, complex.of_real_add, ih]
+
++ theta.t10_imag (t : ℝ) (ht : 0 < t) :
+    theta.t10 (complex.mk 0 t) = complex.of_real (packing.theta10 t)
+  have h := (theta.limits (complex.mk 0 t) ht).2.2
+  have lim := ctends_to.const_mul (theta.quarter (complex.mk 0 t)) _ _ h
+  simp only [← csum.scale_left, theta.half_term, theta.real_sum] at lim
+  have pair := ctends_to.add _ _ _ _ (theta.advance _ _ lim) lim
+  have real := theta.advance _ _ (ctends_to.of_real _ _ (packing.theta10_limit t ht))
+  simp only [theta.half_sum, complex.of_real_add] at real
+  rw [← ctends_to.unique _ _ _ pair real]
+  unfold theta.t10
+  ring
+
++ theta.t01_S_imag (t : ℝ) (ht : 0 < t) :
+    cpow_nat (theta.t01 (complex.mk 0 (1/t))) 4 =
+    complex.smul (t^2) (cpow_nat (theta.t10 (complex.mk 0 t)) 4)
+  rw [theta.t01_imag _ (div_pos.real 1 t (by decide) ht), theta.t10_imag t ht,
+      theta.of_real_power, theta.of_real_power, packing.theta01_fourth t ht]
+  ring
+
++ theta.t10_S_imag (t : ℝ) (ht : 0 < t) :
+    cpow_nat (theta.t10 (complex.mk 0 (1/t))) 4 =
+    complex.smul (t^2) (cpow_nat (theta.t01 (complex.mk 0 t)) 4)
+  rw [theta.t10_imag _ (div_pos.real 1 t (by decide) ht), theta.t01_imag t ht,
+      theta.of_real_power, theta.of_real_power, packing.theta10_fourth t ht]
+  ring
+
++ theta.t01_S (z : ℂ) (hz : 0 < complex.im z) :
+    cpow_nat (theta.t01 (theta.S z)) 4 = complex.mul (theta.weight z) (cpow_nat (theta.t10 z) 4)
+  exact theta.lift_fourth theta.t01 theta.t10 theta.t01_an theta.t10_an theta.t01_S_imag z hz
+
++ theta.t10_S (z : ℂ) (hz : 0 < complex.im z) :
+    cpow_nat (theta.t10 (theta.S z)) 4 = complex.mul (theta.weight z) (cpow_nat (theta.t01 z) 4)
+  exact theta.lift_fourth theta.t10 theta.t01 theta.t10_an theta.t01_an theta.t10_S_imag z hz
+
+-- Complex extension of the two numerator forms recovered by synthesis.
+-- k = 3, d = 5 gives the E8 numerator. k = 5, d = 7 gives the Leech one.
+-> theta.numerator (k : ℕ) (d : ℝ) (x y : ℂ) : ℂ :=
+  complex.mul (cpow_nat x k)
+    (complex.add (complex.smul 2 (complex.mul x x))
+      (complex.smul d (complex.mul y (complex.add x y))))
+
++ theta.numerator8_real (x y : ℝ) :
+    theta.numerator 3 5 (complex.of_real x) (complex.of_real y) = complex.of_real (packing.psi8 x y)
+  unfold theta.numerator packing.psi8
+  rw [theta.of_real_power]
+  ring
+
++ theta.numerator24_real (x y : ℝ) :
+    theta.numerator 5 7 (complex.of_real x) (complex.of_real y) = complex.of_real (packing.psi24 x y)
+  unfold theta.numerator packing.psi24
+  rw [theta.of_real_power]
+  ring
+
++ theta.numerator_scale (k : ℕ) (d : ℝ) (w x y : ℂ) :
+    theta.numerator k d (complex.mul w x) (complex.mul w y) =
+    complex.mul (cpow_nat w (k+2)) (theta.numerator k d x y)
+  unfold theta.numerator
+  rw [cpow_nat.mul_dist, cpow_nat.add]
+  have sq : cpow_nat w 2 = complex.mul w w := by simp [cpow_nat, complex.one_mul]
+  rw [sq]
+  ring
+
++ theta.numerator_S (k : ℕ) (d : ℝ) (z : ℂ) (hz : 0 < complex.im z) :
+    theta.numerator k d (cpow_nat (theta.t01 (theta.S z)) 4) (cpow_nat (theta.t10 (theta.S z)) 4) =
+    complex.mul (cpow_nat (theta.weight z) (k+2))
+      (theta.numerator k d (cpow_nat (theta.t10 z) 4) (cpow_nat (theta.t01 z) 4))
+  rw [theta.t01_S z hz, theta.t10_S z hz, theta.numerator_scale]

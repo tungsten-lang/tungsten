@@ -745,8 +745,9 @@ fn __arr_release_backing(ap, written) (i64, bool) i64
   word = __arr_cow_word(ap)
   old = raw_atomic_fetch_add_u64(word, delta ## u64)
   if (old & 0xFFFF_FFFF) == 1
-    free(word)
-    free(slots)
+    owner = __gc_array_owner(ap)
+    __gc_buffer_free(owner, word)
+    __gc_buffer_free(owner, slots)
   0
 
 fn w_rt_array_release_shared(ap) (i64) i64
@@ -758,12 +759,12 @@ fn __arr_cow_detach(ap) (i64) i64
   am = WArrayMetaView.at(ap)
   word = __arr_cow_word(ap)
   if (raw_atomic_load_u64(word) & 0xFFFF_FFFF) == 1
-    free(word)
+    __gc_buffer_free(__gc_array_owner(ap), word)
   else
     cap = am$cap ## i64
     start = am$start ## i64
     n = am$size ## i64
-    data = malloc(cap << 3) ## i64
+    data = __gc_buffer_alloc(__gc_array_owner(ap), cap << 3, false)
     if n > 0
       memcpy(data, (am$slots ## i64) + (start << 3), n << 3)
     __arr_release_backing(ap, true)
@@ -839,6 +840,9 @@ fn w_array_dup_cow(arr) (i64) i64
   n = src$size ## i64
   if n < 256 || src$ebits != 65 || src$start != 0
     return w_array_dup(arr)
+  # The last owner may be a copy made after a late GC.enable. All
+  # owners, the reference count and the backing inherit the same domain.
+  owner = __gc_array_owner(ap)
   flags = src$flags ## i64
   layout = flags & 95
   slots = src$slots ## i64
@@ -860,19 +864,19 @@ fn w_array_dup_cow(arr) (i64) i64
       word = __arr_cow_word(ap)
       raw_atomic_fetch_add_u64(word, 0x1_0000_0001 ## u64)
     else
-      word = malloc(8) ## i64
+      word = __gc_buffer_alloc(owner, 8, false)
       raw_atomic_store_u64(word, 0x1_0000_0002 ## u64)
       ptr_store_u64(ap, 24, word ## u64)
       src$flags = ((flags & 160) | 68) ## u8
     pthread_mutex_unlock(st + 688)
   else
     return w_array_dup(arr)
-  vp = malloc(32) ## i64
+  vp = __gc_buffer_alloc(owner, 32, false)
   copy = WArrayMetaView.at(vp)
   copy$flags = 68
   copy$ebits = 65
   copy$encoding_id = 16
-  copy$gc_flags = 0
+  copy$gc_flags = owner != 0 ? 128 : 0
   copy$start = 0
   copy$size = n ## i32
   copy$cap = n ## i32
@@ -954,13 +958,14 @@ fn __arr_alloc_impl(ebits, cap, zero_init, init_size) (i64, i64, bool, i64) i64
     reused = __arr_try_park_reuse(ebits, alloc_c, bytes, zero_init, init_size)
     if reused != 0
       return reused
+  owner = __gc_new_array_owner(ebits)
   if bytes <= 128
-    ap = (zero_init ? calloc(1, 24 + bytes) : malloc(24 + bytes)) ## i64
+    ap = __gc_buffer_alloc(owner, 24 + bytes, zero_init)
     am = WArrayMetaView.at(ap)
     am$flags = 66
     am$ebits = ebits ## i8
     am$encoding_id = 0
-    am$gc_flags = 0
+    am$gc_flags = owner != 0 ? 128 : 0
     am$start = 0
     am$size = init_size ## i32
     am$cap = alloc_c ## i32
@@ -968,13 +973,13 @@ fn __arr_alloc_impl(ebits, cap, zero_init, init_size) (i64, i64, bool, i64) i64
     __rt_gc_notify(2, ap, 24 + bytes)
     return __box_arr_ptr(ap)
   extra = ebits == 65 ? 8 : 0
-  ap = malloc(24 + extra) ## i64
-  slots = (zero_init ? calloc(1, bytes) : malloc(bytes)) ## i64
+  ap = __gc_buffer_alloc(owner, 24 + extra, false)
+  slots = __gc_buffer_alloc(owner, bytes, zero_init)
   am = WArrayMetaView.at(ap)
   am$flags = 2
   am$ebits = ebits ## i8
   am$encoding_id = ebits == 65 ? 16 : 0
-  am$gc_flags = 0
+  am$gc_flags = owner != 0 ? 128 : 0
   am$start = 0
   am$size = init_size ## i32
   am$cap = alloc_c ## i32
@@ -1022,10 +1027,12 @@ fn w_array_new_inline(element_bits, n) (i64, i64) i64
     w_raise_cstr_msg("RuntimeError: array size exceeds INT32_MAX")
   cap = sz > 0 ? sz : 8
   bytes = __array_byte_size(element_bits, cap)
-  ap = calloc(1, 24 + bytes) ## i64
+  owner = __gc_new_array_owner(element_bits)
+  ap = __gc_buffer_alloc(owner, 24 + bytes, true)
   am = WArrayMetaView.at(ap)
   am$flags = 66
   am$ebits = element_bits ## i8
+  am$gc_flags = owner != 0 ? 128 : 0
   am$size = sz ## i32
   am$cap = cap ## i32
   am$slots = (ap + 24) ## u64
@@ -1038,12 +1045,13 @@ fn w_array_new_inline_uninit_sized(element_bits, n) (i64, i64) i64
   if sz > 0x7FFF_FFFF
     w_raise_cstr_msg("RuntimeError: array size exceeds INT32_MAX")
   bytes = __array_byte_size(element_bits, sz)
-  ap = malloc(24 + bytes) ## i64
+  owner = __gc_new_array_owner(element_bits)
+  ap = __gc_buffer_alloc(owner, 24 + bytes, false)
   am = WArrayMetaView.at(ap)
   am$flags = 66
   am$ebits = element_bits ## i8
   am$encoding_id = 0
-  am$gc_flags = 0
+  am$gc_flags = owner != 0 ? 128 : 0
   am$start = 0
   am$size = sz ## i32
   am$cap = sz ## i32
@@ -1190,7 +1198,7 @@ fn w_array_reuse_or_new(slot_ptr, element_bits, cap) (i64, i64, i64) i64
     if (am$ebits ## i64) == element_bits && (am$flags & 100) == 0
       if (am$cap ## i64) < cap
         bytes = __array_byte_size(element_bits, cap)
-        am$slots = realloc(am$slots ## i64, bytes > 0 ? bytes : 8) ## u64
+        am$slots = __gc_buffer_resize(__gc_array_owner(__wv_arr_ptr(v)), am$slots ## i64, bytes > 0 ? bytes : 8) ## u64
         am$cap = cap ## i32
       am$start = 0
       am$size = 0
@@ -1567,6 +1575,7 @@ fn __arr_detach_or_grow(arr, ap, min_cap) (i64, i64, i64) i64
   sz = am$size ## i64
   st_i = am$start ## i64
   old_slots = am$slots ## i64
+  owner = __gc_array_owner(ap)
   ncap = __array_next_cap(am$cap ## i64)
   while ncap < min_cap
     ncap = __array_next_cap(ncap)
@@ -1574,13 +1583,13 @@ fn __arr_detach_or_grow(arr, ap, min_cap) (i64, i64, i64) i64
   if nbytes <= 0
     nbytes = 8 ## i64
   if (am$flags & 76) == 0 && st_i == 0
-    nslots = realloc(old_slots, nbytes) ## i64
+    nslots = __gc_buffer_resize(owner, old_slots, nbytes)
     am$slots = nslots ## u64
     am$cap = ncap ## i32
     if nslots != old_slots
       w_views_after_realloc(arr, old_slots, nslots)
     return nslots
-  nslots = calloc(1, nbytes) ## i64
+  nslots = __gc_buffer_alloc(owner, nbytes, true)
   if sz > 0
     sb = __ebits_storage_bits(eb)
     if sb >= 8
@@ -1597,7 +1606,7 @@ fn __arr_detach_or_grow(arr, ap, min_cap) (i64, i64, i64) i64
   elsif (old_flags & 4) != 0
     __view_unregister(arr)
   elsif (old_flags & 78) == 2 && w_rt_array_has_views(arr) == 0
-    free(old_slots)
+    __gc_buffer_free(owner, old_slots)
   # A former inline buffer can reuse its first slot for the owner pointer.
   if eb == 65 && (old_flags & 68) == 64 && old_slots == ap + 24 && am$cap > 0
     am$encoding_id = am$encoding_id | 16
@@ -2338,7 +2347,7 @@ fn w_fused_out_reuse_or_new(slot_ptr, element_bits, n) (i64, i64, i64) i64
     if (am$ebits ## i64) == element_bits && (am$flags & 100) == 0
       if (am$cap ## i64) < sz
         bytes = __array_byte_size(element_bits, sz)
-        am$slots = realloc(am$slots ## i64, bytes > 0 ? bytes : 8) ## u64
+        am$slots = __gc_buffer_resize(__gc_array_owner(__wv_arr_ptr(v)), am$slots ## i64, bytes > 0 ? bytes : 8) ## u64
         am$cap = sz ## i32
       am$start = 0
       am$size = sz ## i32
@@ -2356,7 +2365,7 @@ fn w_fused_out_reuse_value_or_new(old_v, element_bits, n) (i64, i64, i64) i64
     if (am$ebits ## i64) == element_bits && (am$flags & 100) == 0 && w_rt_array_has_views(old_v) == 0
       if (am$cap ## i64) < sz
         bytes = __array_byte_size(element_bits, sz)
-        am$slots = realloc(am$slots ## i64, bytes > 0 ? bytes : 8) ## u64
+        am$slots = __gc_buffer_resize(__gc_array_owner(__wv_arr_ptr(old_v)), am$slots ## i64, bytes > 0 ? bytes : 8) ## u64
         am$cap = sz ## i32
       am$start = 0
       am$size = sz ## i32

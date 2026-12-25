@@ -24,7 +24,7 @@
     i32 active
     u64 val
     u32 gen
-    u32 _pad
+    u32 mapped
 
 + WCleanupEntryView
   - data (raw)
@@ -370,7 +370,7 @@ fn w_raise(msg) (i64) i64
       break
     __br_deactivate(tls_addr, jb, br)
     tls$block_return_stack = bt$prev
-    free(br)
+    __br_free(br, jb)
   ft = WExceptionFrameTail.at(es + jb)
   __cleanup_unwind_to(tls_addr, ft$cleanup_depth ## i64)
   ft$error = msg ## u64
@@ -398,12 +398,20 @@ fn w_raise_discardable_cstr(cstr_ptr) (i64) i64
 
 # ---- Non-Local Block Return ----
 
+# A frame can straddle the first GC.enable, including during unwinding.
+fn __br_free(frame, jb) (i64, i64) i64
+  Tungsten.inline!
+  owner = WBlockReturnTail.at(frame + jb)$mapped != 0 ? __gc_allocator() : 0
+  __gc_buffer_free(owner, frame)
+
 fn w_block_return_push() i64
   Tungsten.export!("w_block_return_push", "ptr")
   jb = __jmpbuf_bytes()
   tls = WRtCoreTls.at(__rt_tls())
-  frame = calloc(1, jb + 40) ## i64
+  owner = __gc_new_owner()
+  frame = __gc_buffer_alloc(owner, jb + 40, true)
   bt = WBlockReturnTail.at(frame + jb)
+  bt$mapped = owner != 0 ? 1 : 0
   bt$gen = 1
   bt$prev = tls$block_return_stack
   es = ccall_nobox("__rt_exc_stack_get")
@@ -428,14 +436,14 @@ fn w_block_return_pop(buf_ptr) (i64) i64
   top = tls$block_return_stack ## i64
   if top == buf_ptr
     tls$block_return_stack = WBlockReturnTail.at(buf_ptr + jb)$prev
-    free(buf_ptr)
+    __br_free(buf_ptr, jb)
     return 0
   cur = top
   while cur != 0
     ct = WBlockReturnTail.at(cur + jb)
     if (ct$prev ## i64) == buf_ptr
       ct$prev = WBlockReturnTail.at(buf_ptr + jb)$prev
-      free(buf_ptr)
+      __br_free(buf_ptr, jb)
       return 0
     cur = ct$prev ## i64
   0
@@ -476,7 +484,7 @@ fn w_block_return_signal(buf_bits, val) (i64, i64) i64
     cur = tls$block_return_stack ## i64
     __br_deactivate(tls_addr, jb, cur)
     tls$block_return_stack = WBlockReturnTail.at(cur + jb)$prev
-    free(cur)
+    __br_free(cur, jb)
   target_es = tt$exception_stack ## i64
   while ccall_nobox("__rt_exc_stack_get") != target_es && ccall_nobox("__rt_exc_stack_get") != 0
     w_exception_pop()
@@ -578,9 +586,10 @@ fn __w_value_free_other(v, pop) (i64 i64) i64
   if sub == 6
     cm = WClosureMetaView.at(p)
     if (cm$gc_flags & 1) == 0
+      owner = (cm$gc_flags & 128) != 0 ? __gc_allocator() : 0
       if cm$capture_count > 0 && cm$captures != 0
-        free(cm$captures ## i64)
-      free(p)
+        __gc_buffer_free(owner, cm$captures ## i64)
+      __gc_buffer_free(owner, p)
     return 0
   if sub == 4
     om = WObjectMetaView.at(p)

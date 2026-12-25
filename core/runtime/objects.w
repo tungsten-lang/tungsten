@@ -534,8 +534,10 @@ fn w_ivar_set(self_v, name_cstr, val) (i64, i64, i64) i64
 fn w_closure_new_a(fn_ptr, caps_in, cap_cnt, arity) (i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_new_a", "i64(ptr,ptr,i32,i32)")
   __rt_allocprof(5, 32)
-  cp = calloc(1, 32) ## i64
+  owner = __gc_new_owner()
+  cp = __gc_buffer_alloc(owner, 32, true)
   cv = WClosureMetaView.at(cp)
+  cv$gc_flags = owner != 0 ? 128 : 0
   cv$fn_ptr = fn_ptr ## u64
   cv$capture_count = cap_cnt ## i32
   if arity < 0
@@ -545,7 +547,7 @@ fn w_closure_new_a(fn_ptr, caps_in, cap_cnt, arity) (i64, i64, i64, i64) i64
     cv$arity = arity ## i32
     cv$param_count = arity ## i32
   if cap_cnt > 0 && caps_in != 0
-    cbuf = malloc(cap_cnt << 3) ## i64
+    cbuf = __gc_buffer_alloc(owner, cap_cnt << 3, false)
     memcpy(cbuf, caps_in, cap_cnt << 3)
     cv$captures = cbuf ## u64
   __rt_gc_notify(4, cp, 32 + (cap_cnt << 3))
@@ -559,7 +561,10 @@ fn w_closure_cell_new() i64
   Tungsten.export!("w_closure_cell_new", "ptr")
   Tungsten.inline!
   if __rt_gc_track_active() != 0
-    cell = calloc(1, 32) ## i64
+    owner = __gc_new_owner()
+    cell = __gc_buffer_alloc(owner, 32, true)
+    if owner != 0
+      raw_store_u8(cell, 16, 128)
     w_gc_alloc_slow(5, cell, 32)
     return cell
   calloc(1, 16) ## i64

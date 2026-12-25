@@ -288,6 +288,30 @@ sweeper has one pending batch slot. When it fills, a collector waits
 for the worker to take that batch before handing off another one.
 This bounds the queue and can add latency when the sweeper falls behind.
 
+Empty lookup tables are released during collection in either mode.
+For a bound on retained allocator space, run the managed binary with
+`TUNGSTEN_GC_MAPPED=1`. The native runtime reads this once at collector
+initialization. It covers GC work buffers, ordinary managed value arrays,
+closures, capture cells and block-return frames. Raw and foreign storage,
+typed arrays, strings and hashes still use their usual allocators.
+The option alone does not enable collection.
+
+Small allocations share 64 KiB slabs. The last release unmaps a slab.
+Large requests own a multiple of 64 KiB. This can cost time and address
+space when only a few slots in each slab remain occupied. A failed
+mapping or unmapping terminates the program. The default is the platform
+allocator.
+
+In `GC.stat`, `:radix_bytes` measures requested lookup storage. The counts
+are `:radix_entries`, `:radix_leaves` and `:radix_directories`. An unflushed
+nursery entry is not yet indexed. With `:mapped_allocator` enabled,
+`:mapped_bytes` is the allocator's reserved span, bounded by
+`:mapped_payload_bytes` plus 65,615 bytes per outstanding `:mapped_blocks`
+entry. `:mapped_peak_bytes` records the high water mark and
+`:mapped_allocations` and `:mapped_releases` count mappings and unmaps.
+The allocator and index are sampled separately. Mapped storage already
+includes the index. Neither measure is a process memory limit.
+
 Ordinary builds still start with tracing off. Both modes can call
 one-argument `each` and two-argument `each_with_index` blocks on native
 arrays directly when automatic whole-program analysis verifies Core's

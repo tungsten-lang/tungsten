@@ -17,6 +17,7 @@ use ./exceptions_io
 use ./objects
 use ./ffi_primitives
 use ./compiler_arenas
+use ./gc_buffers
 use ./arrays
 use ./arrays_sort
 use ./gc

@@ -1,0 +1,9 @@
+-> affineOrigin (x y : ℝ) : ℝ := (x-1)^2+y^2
+
+-> nonlinear (x y : ℚ) : ℚ := (x+y^2)^2+y^2
+
+-> offset (x y : ℝ) : ℝ := x^2+y^2+1
+
+-> missing (x y z : ℚ) : ℚ := x^2+y^2
+
+-> tooWide (x y z w v : ℝ) : ℝ := x^2+2*y^2+3*z^2+5*w^2+7*v^2

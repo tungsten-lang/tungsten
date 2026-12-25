@@ -58,21 +58,28 @@ gives (x+y)² + x² and uses just two.
 
 ## Inferring multiplication
 
-Index the basis from zero. The search assumes each product eᵢ eⱼ is a
-scalar tᵢⱼ times the basis vector indexed by i XOR j. This encodes the
-binary pattern of successive extensions. It leaves the coefficients
-unknown. For weights w the target identity is N(pq) = N(p)N(q), with
-N(p) = Σ wᵢ pᵢ². The coefficients of pᵢ² qⱼ² force
+The solver first tries the original axes when the form is diagonal with
+first weight 1. If that fails, it uses the coordinate search above.
+In either case the grammar in the recovered basis is eᵢ eⱼ = tᵢⱼ eₛ.
+Both the destination s and its signed rational coefficient are unknown.
+The row and column of the unit are fixed. For N(p) = Σ wᵢ pᵢ², comparing
+the coefficient of pᵢ² qⱼ² in N(pq) = N(p)N(q) gives
 
 ```text
-t[i,j]² = w[i] w[j] / w[i XOR j]
+t[i,j]² = w[i] w[j] / w[s]
 ```
 
-The row and column of the unit are fixed. The remaining entries are
-searched with both signs. For distinct rows i,k, each mixed coefficient
-of pᵢ pₖ qⱼ qₗ must vanish, where l = i XOR j XOR k. Each newly determined
-coefficient constrains later choices. A failed multiplication table
-discards that route.
+Mixed terms within one row or column force distinct destinations. Suppose
+(i,j) and (k,l) land at s. To cancel the coefficient of pᵢ pₖ qⱼ qₗ,
+(i,l) and (k,j) must land together at another destination and their
+weighted coefficient product must be the negative of the first. Comparing
+each row with the unit row makes its permutation an involution. The
+search uses this to find l in a completed row and to prune partial rows.
+
+For the weights 1, 2, 3, 5, 6, 10, 15, 30, the product of axes 1 and 2
+lands at axis 4 (numbering from zero). The former fixed XOR rule would
+choose axis 3, requiring an irrational coefficient. The independent
+reference calculation in the benchmark permutes the axes explicitly.
 
 The printed proofs include the norm identity for arbitrary ambient inputs,
 the two unit laws, the product with the conjugate and preservation under
@@ -97,21 +104,22 @@ the full ambient product.
 
 ## Statement search and limits
 
-The [eight statements](lifts.sat) supply an existential target for the
-coordinates of a product. The solver recognizes two copies of one form
+The [eight lift statements](lifts.sat) and [four larger products](products.sat)
+supply an existential target for the coordinates of a product. The solver recognizes two copies of one form
 on disjoint argument blocks. It tries the ambient product, or its decoded
 coordinates for a full chart, and also considers the opposite order.
 The complete goal, including any orientation condition, is checked again.
 
 The search assumes rational coefficients, polynomial coordinate changes
-of the specified form and signed single-axis products with XOR indexing.
+of the specified form and signed single-axis products in the learned basis.
 A file may contain up to 16 forms. The search bounds input degree at 12,
 the residual at 128 terms, linear coefficients at 16 terms, pivot proposals
-at 4,096, the algebra at eight dimensions and table search at 4,096 entries
+at 4,096, the algebra at eight dimensions and table search at 8,192 entries
 visited per weight list. Substitutions have separate expansion limits.
-Statement synthesis supports two to four arguments per input block and
+Statement synthesis supports two to eight arguments per input block and
 two, four or eight output functions. Failure gives no impossibility result.
-A successful lift does not prove that every smaller representation fails.
+The separate [algebra command](ALGEBRAS.md) can certify lower bounds
+for several families and compute the full space of derivations.
 
 The [benchmark](run.rb) independently constructs reference products by
 Cayley–Dickson doubling, aligning the orientation of the last axis in

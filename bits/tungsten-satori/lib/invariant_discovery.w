@@ -146,6 +146,25 @@
     pivot = @moves[step.to_i]
     [[pivot], [goal(pivot.child)]]
 
+  # Preserve the input ordering when the original diagonal itself
+  # admits a table. A successful full chart uses the fewest possible
+  # axes among the search's injective coordinate placements.
+  -> direct(poly)
+    if poly.size != @g.dim
+      return nil
+    weights = []
+    pivots = []
+    @g.dim.times -> (i)
+      w = poly[@g.ctx.intern_mono([i+1, 2])]
+      if w == nil
+        return nil
+      weights.push(w)
+      pivots.push(FormPivot.new(i+1, i, Q_ONE, {}, nil, nil))
+    algebra = FormProduct.new(weights)
+    if algebra.solve()
+      return FormChart.new(@g, pivots, algebra)
+    nil
+
   -> discover(poly)
     if poly.empty?() || poly.size > 128
       return nil
@@ -153,6 +172,9 @@
       m = @g.ctx.monos[id]
       if (!m.empty?() && m[m.size-2] > @g.dim) || @g.degree(id) > 12
         return nil
+    native = direct(poly)
+    if native != nil
+      return native
     start = FormState.new(poly, (1 << @g.dim)-1, [Q_ONE], 0)
     pivots = @frontier.solve(goal(start))
     if pivots == nil
@@ -160,28 +182,43 @@
     state = pivots[pivots.size-1].child
     FormChart.new(@g, pivots, @tables[state.weights.to_s])
 
-# Search signed monomial products e_i*e_j = t_ij e_(i xor j).
-# Matching squared terms determines magnitudes. The coefficient of
-# p_i*p_k*q_j*q_l must vanish for l = i xor j xor k. Every earlier
-# row k with l < j gives a forced value for the next entry t_ij.
+# Learn the support as well as the scale of each basis product. For a
+# diagonal nondegenerate norm, single-axis products must permute axes in
+# every row and column (compare the mixed terms along one fixed input).
+# Comparing a row with the unit row forces that permutation to be an
+# involution. Other row pairs must cancel on the same two columns.
 + FormProduct
-  ro :weights, :table, :n
+  ro :weights, :table, :slots, :n
 
   -> new(@weights)
     @n = @weights.size
     @table = [Array.new(@n, Q_ONE)]
-    (@n-1).times -> (_) @table.push([Q_ONE])
-    @fuel = 4096
+    @slots = [[]]
+    @n.times -> (i)
+      @slots[0].push(i)
+      if i > 0
+        @table.push([Q_ONE])
+        @slots.push([i])
+    @fuel = 8192
     @solved = nil
 
-  -> constrained(i, j, value)
+  # If (i,j) and (k,l) share output s, then (i,l) and (k,j)
+  # must share another output t. Look up l in the completed row k.
+  -> compatible(i, j, s, value)
     i.times -> (k)
-      l = i ^ j ^ k
+      l = @slots[k][s]
+      t = @slots[k][j]
+      if l == j
+        return false
       if l < j
-        a = q_mul(@weights[i ^ j], q_mul(value, @table[k][l]))
-        b = q_mul(@weights[i ^ l], q_mul(@table[i][l], @table[k][j]))
+        if @slots[i][l] != t
+          return false
+        a = q_mul(@weights[s], q_mul(value, @table[k][l]))
+        b = q_mul(@weights[t], q_mul(@table[i][l], @table[k][j]))
         if a != q_neg(b)
           return false
+      elsif @slots[i].include?(t)
+        return false
     true
 
   -> fill(i, j)
@@ -192,20 +229,27 @@
     @fuel -= 1
     if @fuel < 0
       return false
-    magnitude = form_square_root(q_div(q_mul(@weights[i], @weights[j]), @weights[i ^ j]))
-    if magnitude == nil
-      return false
-    [magnitude, q_neg(magnitude)].each -> (value)
-      if constrained(i, j, value)
-        @table[i].push(value)
-        if fill(i, j+1)
-          return true
-        @table[i].pop()
+    target = q_mul(@weights[i], @weights[j])
+    @n.times -> (s)
+      if @slots[i].include?(s)
+        next
+      magnitude = form_square_root(q_div(target, @weights[s]))
+      if magnitude == nil
+        next
+      [magnitude, q_neg(magnitude)].each -> (value)
+        if compatible(i, j, s, value)
+          @slots[i].push(s)
+          @table[i].push(value)
+          if fill(i, j+1)
+            return true
+          @table[i].pop()
+          @slots[i].pop()
     false
 
   -> solve()
     if @solved == nil
-      @solved = fill(1, 1)
+      @solved = @n > 0 && @n <= 8 && @weights[0] == Q_ONE &&
+        !@weights.any?(-> (w) q_zero?(w)) && fill(1, 1)
     @solved
 
   -> product(g, a, b)
@@ -215,19 +259,19 @@
         if !a[i].empty?() && !b[j].empty?()
           if a[i].size*b[j].size > 256
             raise "form: product budget"
-          poly_add_scaled!(out[i ^ j], poly_mul(a[i], b[j], g.ctx), @table[i][j])
+          poly_add_scaled!(out[@slots[i][j]], poly_mul(a[i], b[j], g.ctx), @table[i][j])
     out
 
-  # Detect a failure of associativity on basis elements before choosing
-  # the laws to replay. A nonzero component supplies a concrete witness.
   -> discrepancy()
     @n.times -> (i)
       @n.times -> (j)
         @n.times -> (k)
-          l = q_mul(@table[i][j], @table[i ^ j][k])
-          r = q_mul(@table[j][k], @table[i][j ^ k])
+          ij = @slots[i][j]
+          jk = @slots[j][k]
+          l = q_mul(@table[i][j], @table[ij][k])
+          r = @slots[ij][k] == @slots[i][jk] ? q_mul(@table[j][k], @table[i][jk]) : Q_ZERO
           if l != r
-            return [i, j, k, i ^ j ^ k, q_sub(l, r)]
+            return [i, j, k, @slots[ij][k], q_sub(l, r)]
     nil
 
 + FormChart
@@ -350,7 +394,8 @@
     @lines.push("  simp only \[" + @functions["mul"].join(", ") + "] <;> ring")
 
   -> emit(cost)
-    @lines.push("-- [@name] invariant [@g.dim] -> [@n], DETOUR cost [cost]")
+    route = cost == nil ? "direct table" : "DETOUR cost [cost]"
+    @lines.push("-- [@name] invariant [@g.dim] -> [@n], [route]")
     encoders()
     define("decode", @p, @chart.decode, @p)
     define("norm", @p, [@chart.norm], @p)
@@ -373,18 +418,19 @@
     law("normMul", @p+@q, [norm(mul(@p, @q))], [norm(@p) + " * " + norm(@q)], ["norm", "mul"])
     associator()
     h = @name
+    unit = h == "h" ? "hunit" : "h"
     @lines.push("+ [h].compose (" + (@x+@y).join(" ") + " : [@field]) : " + norm(mul(x, y)) + " = " + fx + " * " + fy)
     @lines.push("  rw \[[h].normMul1, [h].embed1, [h].embed1]")
-    @lines.push("+ [h].preserve (" + (@p+@x).join(" ") + " : [@field]) (h : " + norm(@p) + " = 1) : " + norm(mul(@p, x)) + " = " + fx)
-    @lines.push("  rw \[[h].normMul1, h, [h].embed1] <;> ring")
+    @lines.push("+ [h].preserve (" + (@p+@x).join(" ") + " : [@field]) ([unit] : " + norm(@p) + " = 1) : " + norm(mul(@p, x)) + " = " + fx)
+    @lines.push("  rw \[[h].normMul1, [unit], [h].embed1] <;> ring")
     if @g.dim == @n
       # Here project is the identity, so the action transports back to
       # the original state. Lifted images instead get a spill witness.
       moved = call("decode", mul(@p, x))
-      @lines.push("+ [h].isometry (" + (@p+@x).join(" ") + " : [@field]) (h : " + norm(@p) + " = 1) : " + call("input", moved)[0] + " = " + fx)
+      @lines.push("+ [h].isometry (" + (@p+@x).join(" ") + " : [@field]) ([unit] : " + norm(@p) + " = 1) : " + call("input", moved)[0] + " = " + fx)
       steps = ["← " + h + ".embed1"] + labels(h + ".project", @n)
       @lines.push("  rw \[" + steps.join(", ") + "]")
-      @lines.push("  exact " + h + ".preserve " + (@p+@x).join(" ") + " h")
+      @lines.push("  exact " + h + ".preserve " + (@p+@x).join(" ") + " [unit]")
     else
       spill()
     @lines.join("\n")
@@ -395,7 +441,7 @@
     slots = @chart.pivots.map -> (p) p.slot
     slots.each -> (i)
       slots.each -> (j)
-        k = i ^ j
+        k = @a.slots[i][j]
         if !slots.include?(k)
           lhs = mul(point(i), point(j))[k]
           rhs = show_lit(mk_lit(@a.table[i][j], @ty))
@@ -410,7 +456,7 @@
     call("encode", args)
 
 + InvariantDiscovery
-  -> new(@session)
+  -> new(@session, @algebras = false)
     nil
 
   -> infer(name, body)
@@ -432,7 +478,13 @@
       chart = search.discover(ring_norm(body, ty.name, g.ctx))
       if chart == nil
         return nil
-      FormCertificate.new(name, g, chart, ty).emit(search.frontier.cost)
+      script = FormCertificate.new(name, g, chart, ty).emit(search.frontier.cost)
+      if @algebras
+        extra = AlgebraCertificate.new(name, g, chart, ty).emit()
+        if extra == nil
+          return nil
+        script += "\n" + extra
+      script
     rescue err
       if err.to_s.starts_with?("recurrence: ") || err.to_s.starts_with?("form: ") || err.to_s.starts_with?("action: ")
         return nil
@@ -463,17 +515,17 @@
 
 -> satori_discover_invariant(root, args)
   if args.size != 2
-    << "usage: satori discover-invariant FILE.sat"
+    << "usage: satori " + args[0] + " FILE.sat"
     return 1
   begin
     s = Session.new(root)
     s.quiet = true
     s.suppress_stdout = true
     s.load_prelude
-    << InvariantDiscovery.new(s).complete(File.read(args[1]))
+    << InvariantDiscovery.new(s, args[0] == "discover-algebra").complete(File.read(args[1]))
     0
   rescue err
-    << "-- discover-invariant: " + err.to_s
+    << "-- " + args[0] + ": " + err.to_s
     1
 
 # Statement route. Recognize a product of two copies of the same
@@ -497,7 +549,7 @@
       body = body.a.b
     axes = []
     binder = dest_unop_op(body, OP_ALL)
-    while binder != nil && binder.tag == :lam && ty_eq(binder.ty, ty) && axes.size < 8
+    while binder != nil && binder.tag == :lam && ty_eq(binder.ty, ty) && axes.size < 16
       opened = dest_lam_fresh(binder, fs + axes)
       axes.push(opened[0])
       body = opened[1]
@@ -550,7 +602,8 @@
     # An orientation condition can distinguish the opposite product.
     swapped = g.vars(d, d) + g.vars(d)
     proposals = []
+    names = (COORDINATE_NAMES + ["a", "b", "c", "d", "e", "f", "g", "h"])[0...k]
     [values, g.subst(values, swapped)].each -> (terms)
-      lambdas = terms.map -> (p) discovery_function(p, g.ctx, ty, k)
+      lambdas = terms.map -> (p) "fun " + names.join(" ") + " => " + discovery_named_expression(p, g.ctx, ty, names)
       proposals.push("use " + lambdas.join(", "))
     proposals.uniq

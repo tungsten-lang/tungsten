@@ -363,7 +363,8 @@ both inputs have fourth coordinate zero. Satori proves the norm identity
 in the larger algebra and prints a witness showing what projection loses.
 
 The search recursively completes squares, compares coordinate choices
-with DETOUR and learns multiplication coefficients from the norm equations.
+with DETOUR and learns the destination and coefficient of each basis
+product from the norm equations.
 See the [construction and bounds](benchmarks/discovery/INVARIANTS.md)
 for the algebra template and the distinction between a lift and an
 operation on the original coordinates.
@@ -375,14 +376,32 @@ D=bits/tungsten-satori/benchmarks/discovery
 /tmp/satori prove "$D/lifts.sat"
 ```
 
+### Discovering multiplication and proving minimality
+
+For homogeneous quadratic forms, `satori discover-algebra` also generates
+explicit bilinear products and proves lower bounds on the number of
+weighted squares. For x² + y² + z² it constructs a four-output product
+and rules out every three-output bilinear formula. In ambient dimensions
+four and eight the command solves for all linear derivations and checks
+their commutator and Jacobi identities. See [the examples and exact
+bounds](benchmarks/discovery/ALGEBRAS.md).
+
+```sh
+D=bits/tungsten-satori/benchmarks/discovery
+/tmp/satori discover-algebra "$D/algebras.sat" > /tmp/algebras.sat &&
+  /tmp/satori --audit --no-cache /tmp/algebras.sat
+/tmp/satori prove "$D/products.sat"
+```
+
 The [discovery benchmark](benchmarks/discovery/README.md) compares bare
-`auto` and `prove` on 220 statement-only problems. It checks 609 explicit
-witnesses including 545 lambda expressions, at least 15 intermediate
-lemmas, 80 controls and seven variants missing individual premises.
-A fresh audit checks the scripts and 129 reference identities. Three
-additional experiments generate 96 exchange proofs, 238 action proofs
-and 370 invariant proofs, check 201 reference identities and reject
-25 unsupported inputs. Run all four with the release binary above.
+`auto` and `prove` on 224 statement-only problems. It checks 641 explicit
+witnesses including 577 lambda expressions, at least 15 intermediate
+lemmas, 82 controls and seven variants missing individual premises.
+A fresh audit checks the scripts and 161 reference identities. Four
+additional experiments generate 96 exchange proofs, 238 action proofs,
+370 invariant proofs and 533 algebra proofs. They check 240 reference
+identities and reject 30 unsupported inputs. Run all five experiments
+with the release binary above.
 
 ```sh
 ruby bits/tungsten-satori/benchmarks/discovery/run.rb /tmp/satori

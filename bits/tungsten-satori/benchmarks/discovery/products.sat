@@ -1,0 +1,32 @@
++ problem.product_five : ∃ k1 k2 k3 k4 k5 k6 k7 k8 : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ a b c d e u v w x y : ℝ,
+      (k1 a b c d e u v w x y)^2 + (k2 a b c d e u v w x y)^2 +
+      (k3 a b c d e u v w x y)^2 + (k4 a b c d e u v w x y)^2 +
+      (k5 a b c d e u v w x y)^2 + (k6 a b c d e u v w x y)^2 +
+      (k7 a b c d e u v w x y)^2 + (k8 a b c d e u v w x y)^2 =
+      (a^2+b^2+c^2+d^2+e^2)*(u^2+v^2+w^2+x^2+y^2)
+
++ problem.product_opposite : ∃ k1 k2 k3 k4 k5 k6 k7 k8 : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ,
+    (∀ a b c d e f u v w x y z : ℚ,
+      (k1 a b c d e f u v w x y z)^2 + (k2 a b c d e f u v w x y z)^2 +
+      (k3 a b c d e f u v w x y z)^2 + (k4 a b c d e f u v w x y z)^2 +
+      (k5 a b c d e f u v w x y z)^2 + (k6 a b c d e f u v w x y z)^2 +
+      (k7 a b c d e f u v w x y z)^2 + (k8 a b c d e f u v w x y z)^2 =
+      (a^2+b^2+c^2+d^2+e^2+f^2)*(u^2+v^2+w^2+x^2+y^2+z^2)) ∧
+    k4 0 1 0 0 0 0 0 0 1 0 0 0 = -1
+
++ problem.product_oct : ∃ k1 k2 k3 k4 k5 k6 k7 k8 : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ a b c d e f g h u v w x y z s t : ℝ,
+      (k1 a b c d e f g h u v w x y z s t)^2 + (k2 a b c d e f g h u v w x y z s t)^2 +
+      (k3 a b c d e f g h u v w x y z s t)^2 + (k4 a b c d e f g h u v w x y z s t)^2 +
+      (k5 a b c d e f g h u v w x y z s t)^2 + (k6 a b c d e f g h u v w x y z s t)^2 +
+      (k7 a b c d e f g h u v w x y z s t)^2 + (k8 a b c d e f g h u v w x y z s t)^2 =
+      (a^2+b^2+c^2+d^2+e^2+f^2+g^2+h^2)*(u^2+v^2+w^2+x^2+y^2+z^2+s^2+t^2)
+
++ problem.product_shuffled : ∃ k1 k2 k3 k4 k5 k6 k7 k8 : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ,
+    ∀ a b c d e f g h u v w x y z s t : ℚ,
+      (k1 a b c d e f g h u v w x y z s t)^2 + 2*(k2 a b c d e f g h u v w x y z s t)^2 +
+      3*(k3 a b c d e f g h u v w x y z s t)^2 + 5*(k4 a b c d e f g h u v w x y z s t)^2 +
+      6*(k5 a b c d e f g h u v w x y z s t)^2 + 10*(k6 a b c d e f g h u v w x y z s t)^2 +
+      15*(k7 a b c d e f g h u v w x y z s t)^2 + 30*(k8 a b c d e f g h u v w x y z s t)^2 =
+      (a^2+2*b^2+3*c^2+5*d^2+6*e^2+10*f^2+15*g^2+30*h^2)*(u^2+2*v^2+3*w^2+5*x^2+6*y^2+10*z^2+15*s^2+30*t^2)

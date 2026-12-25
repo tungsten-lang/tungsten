@@ -1,0 +1,12 @@
+-> binary (x y : ℚ) : ℚ := x^2+4*x*y+7*y^2
+
+-> triple (x y z : ℝ) : ℝ := x^2+y^2+z^2
+
+-> tilted (a b c d : ℝ) : ℝ := (a+b)^2+2*b^2+3*c^2+6*d^2
+
+-> oct (a b c d e f g h : ℝ) : ℝ := a^2+b^2+c^2+d^2+e^2+f^2+g^2+h^2
+
+-> shuffled (a b c d e f g h : ℚ) : ℚ :=
+    a^2+2*b^2+3*c^2+5*d^2+6*e^2+10*f^2+15*g^2+30*h^2
+
+-> partial (a b c d e : ℚ) : ℚ := 2*a^2+3*b^2+6*c^2+5*d^2+10*e^2

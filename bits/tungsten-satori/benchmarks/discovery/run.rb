@@ -18,14 +18,51 @@ def run(*args)
   [out, status.success?, elapsed]
 end
 
+# Independent reference products from Cayley-Dickson doubling:
+# (a,b)(c,d) = (ac - t*conj(d)*b, d*a + b*conj(c)). The search instead
+# solves coefficient constraints. Align the orientation of the last axis.
+def doubled_coefficient(i, j, weights)
+  return 1 if weights.size == 1
+
+  n = weights.size / 2
+  base = weights.take(n)
+  if i < n
+    return doubled_coefficient(i, j, base) if j < n
+    return doubled_coefficient(j - n, i, base)
+  end
+  sign = (j % n).zero? ? 1 : -1
+  return sign * doubled_coefficient(i - n, j, base) if j < n
+
+  -weights[n] * sign * doubled_coefficient(j - n, i - n, base)
+end
+
+# The shuffled example interchanges the fourth and fifth axes.
+SHUFFLED = [1, 2, 3, 5, 6, 10, 15, 30].freeze
+
+def reference_product(left, right, weights)
+  n = weights.size
+  order = weights == SHUFFLED ? [0, 1, 2, 4, 3, 5, 6, 7] : (0...n).to_a
+  canonical = weights.values_at(*order)
+  n.times.map do |k|
+    left.each_index.filter_map do |i|
+      j = order.index(order[i] ^ order[k])
+      next unless right[j]
+
+      t = doubled_coefficient(order[i], order[j], canonical)
+      t = -t if [i, j, k].count(7).odd?
+      "(#{t})*#{left[i]}*#{right[j]}"
+    end.join("+")
+  end
+end
+
 fixtures = %w[numerators weights refinement recursive coordinates extensions representations ideals primitive
               systems quotients generators ordering representatives roots physics curves transport weighted
-              series eisenstein modular fourier inversion invention synthesis dag rational norms orders bridges symmetry exchange brackets composition lifts]
+              series eisenstein modular fourier inversion invention synthesis dag rational norms orders bridges symmetry exchange brackets composition lifts products]
 src = fixtures.map { |file| File.read(File.join(__dir__, "#{file}.sat")) }.join("\n")
 names = src.scan(/^\+ (problem\.\w+)/).flatten
 controls = File.join(__dir__, "controls.sat")
 invalid = File.read(controls).scan(/^\+ (reject\.\w+)/).flatten
-abort "unexpected problem set" unless names.size == 220 && names.uniq == names && invalid.size == 80 && invalid.uniq == invalid
+abort "unexpected problem set" unless names.size == 224 && names.uniq == names && invalid.size == 82 && invalid.uniq == invalid
 Dir.mktmpdir("satori-discovery") do |dir|
   path = File.join(dir, "problems.sat")
   # These fixtures use one paragraph per bare declaration.
@@ -94,7 +131,7 @@ Dir.mktmpdir("satori-discovery") do |dir|
     abort "missing discovery step in #{name}" unless scripts.fetch(name).lines.map(&:strip).include?(step)
   end
   cuts = proof.scan(/^ +have /).size
-  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 609 && functions == 545
+  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 641 && functions == 577
   abort "missing recursive proofs" unless cuts >= 15 && proof.match?(/^      have /)
   puts "Discovery solved #{names.size}/#{names.size} in #{elapsed.round(3)} s"
   puts "Found #{witnesses} witnesses including #{functions} functions, and #{cuts} intermediate lemmas"
@@ -324,7 +361,7 @@ Dir.mktmpdir("satori-discovery") do |dir|
   oblique = "((x+2*y-3)*v+(u+2*v-3)*y)"
   shear = "((y-x^2)*u+(v-u^2)*x)"
   triple = ["x*u-y*v-z*w", "x*v+y*u", "x*w+z*u"]
-  {
+  compositions = {
     "form_oblique" => ["ℚ", "x y u v", "(x+2*y-3)*(u+2*v-3)-7*y*v-2*#{oblique}+3", oblique],
     "form_shear" => ["ℝ", "x y u v", shear, "(y-x^2)*(v-u^2)-x*u+#{shear}^2"],
     "form_triple" => ["ℝ", "x y z u v w", *triple, "y*w-z*v"],
@@ -341,7 +378,17 @@ Dir.mktmpdir("satori-discovery") do |dir|
     "chain_mixed" => ["ℚ", "a b c d", "(3*#{real}+#{imag})/7", "(2*#{imag}-#{real})/7"],
     "chain_central" => ["ℝ", "a b c d e u", "a+d", "b+e", "c+u+a*e"],
     "chain_cubic" => ["ℝ", "a b c d e r s t", "a+e", "b+r+3*a*e", "c+s+3*a*e^2+2*b*e", "d+t+a*e^3+b*e^2+c*e"]
-  }.each do |name, (field, args, *targets)|
+  }
+  { "product_five" => [5, "ℝ"], "product_opposite" => [6, "ℚ"],
+    "product_oct" => [8, "ℝ"], "product_shuffled" => [8, "ℚ"] }.each do |name, (d, field)|
+    left = %w[a b c d e f g h].take(d)
+    right = %w[u v w x y z s t].take(d)
+    args = (left + right).join(" ")
+    left, right = right, left if name == "product_opposite"
+    weights = name == "product_shuffled" ? SHUFFLED : [1] * 8
+    compositions[name] = [field, args, *reference_product(left, right, weights)]
+  end
+  compositions.each do |name, (field, args, *targets)|
     functions = scripts.fetch(name)[/^  use (fun .+)$/, 1].split(", ")
     abort "wrong composition arity for #{name}" unless functions.size == targets.size
     targets.each_with_index do |target, i|
@@ -492,22 +539,19 @@ Dir.mktmpdir("satori-actions") do |dir|
   puts "Rejected all #{invalid.size} unsupported update families"
 end
 
-# Independent reference products from Cayley-Dickson doubling:
-# (a,b)(c,d) = (ac - t*conj(d)*b, d*a + b*conj(c)). The search instead
-# solves coefficient constraints. Align the orientation of the last axis.
-def doubled_coefficient(i, j, weights)
-  return 1 if weights.size == 1
-
-  n = weights.size / 2
-  base = weights.take(n)
-  if i < n
-    return doubled_coefficient(i, j, base) if j < n
-    return doubled_coefficient(j - n, i, base)
+def form_laws(name, d, n)
+  statements = []
+  laws = { "embed" => 1, "recover" => d, "project" => n, "left" => n, "right" => n, "adjoint" => n, "normMul" => 1 }
+  if n == 8
+    laws["altLeft"] = n
+    laws["altRight"] = n
+  else
+    laws["assoc"] = n
   end
-  sign = (j % n).zero? ? 1 : -1
-  return sign * doubled_coefficient(i - n, j, base) if j < n
-
-  -weights[n] * sign * doubled_coefficient(j - n, i - n, base)
+  laws.each { |key, count| count.times { |i| statements << "#{name}.#{key}#{i+1}" } }
+  statements << "#{name}.associator" if n == 8
+  statements.concat(["#{name}.compose", "#{name}.preserve", "#{name}.#{d == n ? 'isometry' : 'spill'}"])
+  statements
 end
 
 # Only the scalar form is supplied. Audit both the coordinates and
@@ -541,28 +585,13 @@ Dir.mktmpdir("satori-invariants") do |dir|
     d = vars.split.size
     n = weights.size
     field ||= "ℝ"
-    abort "unexpected lift for #{name}" unless proof.include?("-- #{name} invariant #{d} -> #{n}, DETOUR cost ")
-    laws = { "embed" => 1, "recover" => d, "project" => n, "left" => n, "right" => n, "adjoint" => n, "normMul" => 1 }
-    if n == 8
-      laws["altLeft"] = n
-      laws["altRight"] = n
-    else
-      laws["assoc"] = n
-    end
-    laws.each { |key, count| count.times { |i| statements << "#{name}.#{key}#{i+1}" } }
-    statements << "#{name}.associator" if n == 8
-    statements.concat(["#{name}.compose", "#{name}.preserve", "#{name}.#{d == n ? 'isometry' : 'spill'}"])
+    route = %w[disk saddle tensor].include?(name) ? "direct table" : "DETOUR cost "
+    abort "unexpected lift for #{name}" unless proof.include?("-- #{name} invariant #{d} -> #{n}, #{route}")
+    statements.concat(form_laws(name, d, n))
     p = %w[a b c d e f g h].take(n)
     q = %w[u v w x y z r s].take(n)
     norm = weights.each_with_index.map { |t, i| "(#{t})*#{p[i]}^2" }.join("+")
-    product = n.times.map do |k|
-      n.times.map do |i|
-        j = i ^ k
-        t = doubled_coefficient(i, j, weights)
-        t = -t if [i, j, k].count(7).odd?
-        "(#{t})*#{p[i]}*#{q[j]}"
-      end.join("+")
-    end
+    product = reference_product(p, q, weights)
     [["encode", vars, coords], ["norm", p.join(" "), [norm]], ["mul", (p+q).join(" "), product]].each do |fn, args, targets|
       defs = targets.each_index.map { |i| "#{name}.#{fn}#{i+1}" }.join(", ")
       targets.each_with_index do |target, i|
@@ -587,4 +616,97 @@ Dir.mktmpdir("satori-invariants") do |dir|
   out, ok, = run(satori, "discover-invariant", negative)
   abort out unless invalid.size == 9 && !ok && out.strip == "-- discover-invariant: unsupported invariant: #{invalid.join(", ")}"
   puts "Rejected all #{invalid.size} unsupported invariants"
+end
+
+# The algebra lane starts from the same scalar data. It asks for an
+# explicit product, lower bounds and the full ambient derivation algebra.
+Dir.mktmpdir("satori-algebras") do |dir|
+  raw = File.join(__dir__, "algebras.sat")
+  negative = File.join(__dir__, "bad_algebras.sat")
+  cases = {
+    "binary" => [2, "ℚ", [1, 3]],
+    "triple" => [3, "ℝ", [1] * 4],
+    "tilted" => [4, "ℝ", [1, 2, 3, 6]],
+    "oct" => [8, "ℝ", [1] * 8],
+    "shuffled" => [8, "ℚ", SHUFFLED],
+    "partial" => [5, "ℚ", [1, 2, 3, 6, 5, 10, 15, 30]]
+  }
+  input = File.read(raw)
+  abort "unexpected algebra examples" unless input.scan(/^-> (\w+)/).flatten == cases.keys
+  proof, ok, elapsed = run(satori, "discover-algebra", raw)
+  abort proof unless ok && proof.start_with?(input.strip) && !proof.match?(/^import /)
+  statements = []
+  comparisons = []
+  cases.each do |name, (d, field, weights)|
+    n = weights.size
+    statements.concat(form_laws(name, d, n))
+    statements << "#{name}.upper1"
+    if d > 4
+      statements << "#{name}.zeroSquare"
+      1.upto(d - 1) { |i| statements << "#{name}.rank#{i}" }
+    end
+    statements << "#{name}.lower"
+    # Guard against excluding just a few sparse products or fixing the
+    # weights in advance. Every coefficient must be a free parameter.
+    lower = proof[/^\+ #{name}\.lower (.+)$/, 1]
+    size = d > 4 ? d : d*d
+    width = d == 3 ? 3 : d - 1
+    abort "restricted lower bound for #{name}" unless lower && lower.scan(/\bw\d\b/).uniq.size == width &&
+      lower.scan(/\b[ac]\d+\b/).uniq.size == width * size
+    if d > 4
+      statements << "#{name}.noCompression"
+      args = proof[/^\+ #{name}\.noCompression .+\n    \((.+?) : /, 1]
+      abort "restricted product for #{name}" unless args && args.split.uniq.size == width * d
+    end
+
+    left = %w[a b c d e f g h].take(d)
+    right = %w[u v w x y z s t].take(d)
+    args = (left + right).join(" ")
+    targets = case name
+              when "binary"
+                ["a*u-7*b*v", "a*v+b*u+4*b*v"]
+              when "partial"
+                reference_product(["0"] + left, ["0"] + right, weights)
+              when "tilted"
+                xy = reference_product(%w[(a+b) b c d], %w[(u+v) v w x], weights)
+                xy[0] = "(#{xy[0]})-(#{xy[1]})"
+                xy
+              else
+                reference_product(left, right, weights)
+              end
+    targets.each_with_index do |target, i|
+      comparisons << <<~SAT
+        + check.#{name}_pair#{i+1} (#{args} : #{field}) : #{name}.pair#{i+1} #{args} = #{target}
+          simp only [#{name}.pair#{i+1}] <;> ring
+      SAT
+    end
+    next if n < 4
+
+    k = n == 8 ? 14 : 3
+    abort "wrong derivation dimension for #{name}" unless proof.include?("-- #{name} derivation dimension #{k}\n")
+    { "leibniz" => n, "independent" => k, "closed" => n, "skew" => k, "jacobi" => k, "span" => n }.each do |law, count|
+      1.upto(count) { |i| statements << "#{name}.#{law}#{i}" }
+    end
+    # Independently verify <x,Dx> = 0 for all inferred derivations.
+    args = ((1..k).map { |i| "t#{i}" } + (1..n).map { |i| "x#{i}" }).join(" ")
+    defs = (1..n).map { |i| "#{name}.derive#{i}" }
+    tangent = weights.each_with_index.map { |w, i| "#{w}*x#{i+1}*(#{defs[i]} #{args})" }.join("+")
+    comparisons << <<~SAT
+      + check.#{name}_tangent (#{args} : #{field}) : #{tangent} = 0
+        simp only [#{defs.join(", ")}] <;> ring
+    SAT
+  end
+  abort "missing or spurious algebra proofs" unless proof.scan(/^\+ ([\w.]+)/).flatten == statements
+  puts "Discovered #{cases.size} products and proved #{statements.size} laws in #{elapsed.round(3)} s"
+  path = File.join(dir, "algebras.sat")
+  File.write(path, ([proof] + comparisons).join("\n"))
+  out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
+  checks = comparisons.join.scan(/^\+ ([\w.]+)/).flatten
+  abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == statements + checks
+  puts "Replayed #{statements.size} algebra proofs and #{checks.size} reference checks in #{elapsed.round(3)} s"
+
+  invalid = File.read(negative).scan(/^-> (\w+)/).flatten
+  out, ok, = run(satori, "discover-algebra", negative)
+  abort out unless invalid.size == 5 && !ok && out.strip == "-- discover-algebra: unsupported invariant: #{invalid.join(", ")}"
+  puts "Rejected all #{invalid.size} unsupported algebra inputs"
 end

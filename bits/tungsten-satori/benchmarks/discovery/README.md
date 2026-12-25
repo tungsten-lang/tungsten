@@ -24,22 +24,25 @@ TUNGSTEN_MEMORY_LIMIT=2400M ruby "$D/run.rb" /tmp/satori
 /tmp/satori discover-invariant "$D/invariants.sat" > /tmp/forms.sat &&
   /tmp/satori --audit --no-cache /tmp/forms.sat
 /tmp/satori prove "$D/lifts.sat"
+/tmp/satori discover-algebra "$D/algebras.sat" > /tmp/algebras.sat &&
+  /tmp/satori --audit --no-cache /tmp/algebras.sat
+/tmp/satori prove "$D/products.sat"
 ```
 
-The suite contains 220 statement-only problems, 80 controls and seven
+The suite contains 224 statement-only problems, 82 controls and seven
 additional tests with a single missing premise. The release at
-`2afd71f54` left all eight invariant composition statements open. This
-pass solved all eight and the old checker replayed the resulting proofs.
+`73d0d8d7f` left all four [larger product statements](products.sat) open.
+This pass solved all four and the old checker replayed the resulting proofs.
 These are development examples. The [historical survey](../history/README.md)
 measures a separate selection including problems that remain open.
 
-In one local release run bare `auto` solved 18/220. Discovery solved
-220/220 in 3.798 seconds with warm imports and printed 609 witnesses,
-including 545 lambda expressions, plus 17 intermediate lemmas. All 80
-controls stayed open in 4.118 seconds. The seven missing-premise
-variants also remained open. An uncached audit replayed all 220 proofs
-and 129 reference comparisons in 25.681 seconds. These are single
-observations with an interpreted spec running concurrently. An open goal
+In one local release run bare `auto` solved 18/224. Discovery solved
+224/224 in 3.406 seconds with warm imports and printed 641 witnesses,
+including 577 lambda expressions, plus 17 intermediate lemmas. All 82
+controls stayed open in 3.651 seconds. The seven missing-premise
+variants also remained open. An uncached audit replayed all 224 proofs
+and 161 reference comparisons in 20.961 seconds. These are single
+observations with focused specs running concurrently. An open goal
 alone does not establish that a statement is false. In particular, the
 control with x² = y² = 0 tests the absence of a polynomial power basis.
 
@@ -98,6 +101,7 @@ the cached imports. The percentages compare two-run means on one Mac.
 | [Six bracket problems](brackets.sat) | Recover an unknown bilinear operation, choose an orientation and fit a rational scale |
 | [Six composition problems](composition.sat) | Infer 14 functions jointly from polynomial observations, including coupled and cubic changes of coordinates |
 | [Eight norm compositions](lifts.sat) | Recover 30 coordinates of products, including a nonlinear chart, reversed order and a lift to eight dimensions |
+| [Four larger products](products.sat) | Synthesize 32 functions of up to 16 arguments, including a reversed product and a permuted weighted norm |
 
 [Auxiliary objects and physics](OBJECTS.md) gives the inputs and the
 limits of each experiment, including which modular results are explicit
@@ -122,8 +126,8 @@ It also checks the exact swap and covariance signatures with arbitrary
 terminal functions. These 96 generated theorems and 30 comparisons are
 counted separately from the statement-only results. All seven
 [out-of-model polynomials](bad_exchange.sat) must be rejected.
-On the same run, generation took 1.062 seconds and uncached replay
-with reference checks took 1.081 seconds.
+On the same run, generation took 0.822 seconds and uncached replay
+with reference checks took 0.927 seconds.
 
 See [the search model and its limits](OBJECTS.md#discovery-from-a-polynomial).
 The command imports only `list`, so the existing exchange theorems
@@ -139,9 +143,9 @@ ordered central extension and a cubic shear. The [method and limits](ACTIONS.md)
 describe what is inferred, what is assumed and which identities the
 checker verifies.
 
-In the same release run, generation took 0.100 seconds. An uncached
+In the same release run, generation took 0.087 seconds. An uncached
 audit replayed 238 generated laws and 58 independent checks of the
-embeddings, products and quadratic forms in 0.220 seconds. All nine
+embeddings, products and quadratic forms in 0.198 seconds. All nine
 [unsupported families](bad_actions.sat) were rejected. The release
 at `e617c7304` replayed the generated file and failed at `central.compose3`
 when the ordered cross term was reversed. These counts are separate
@@ -157,12 +161,32 @@ describe the search grammar, the two-sided chart checks, the distinction
 between associative and alternative products, and the independent
 reference calculation.
 
-In the same run, generation took 0.404 seconds. A fresh audit replayed
-370 laws and 113 reference checks in 0.572 seconds. All nine
+In the same run, generation took 0.368 seconds. A fresh audit replayed
+370 laws and 113 reference checks in 0.498 seconds. All nine
 [unsupported forms](bad_invariants.sat) were rejected. The release at
 `2afd71f54` also checked the new proofs and rejected a flipped sign in
 `five.mul8`, including a failure at `five.normMul1`. These results are
 separate from the eight statement-only problems.
+
+### From a quadratic form to a product and its derivations
+
+For [six forms](algebras.sat), `discover-algebra` gives a constructive
+upper bound and an impossibility proof. Five examples have matching
+bounds. For the five-variable rational form the solver proves that at
+least five weighted bilinear squares are necessary and constructs eight.
+The [algebra notes](ALGEBRAS.md) describe the bounds, the recovered
+derivation spaces of dimensions three and fourteen, and the generated
+Lie bracket proofs.
+
+Generation took 7.543 seconds. A separate audit replayed 533 laws and
+39 checks in 7.977 seconds. The checks compare every product component
+to an independent formula and test infinitesimal preservation of the
+ambient norm. The command rejected all five [unsupported inputs](bad_algebras.sat).
+The checker at `73d0d8d7f` replayed all 533 laws. Doubling a coefficient
+in the first Gram equation caused `binary.lower`, `triple.lower` and
+`tilted.lower` to fail. Adding p₁q₁ to `oct.bracket1` caused the first
+commutator mismatch at `oct.closed3`. These counts are separate from
+the statement-only problems.
 
 ### Weighted DETOUR enumeration
 

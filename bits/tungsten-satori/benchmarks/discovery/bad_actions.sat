@@ -1,0 +1,19 @@
+-> unbounded.x (a x : ℝ) : ℝ := x + a*x^2
+
+-> wide.x (a x y : ℝ) : ℝ := x + a
+-> wide.y (a x y : ℝ) : ℝ := y + a*x^4
+
+-> pole.x (a x : ℝ) : ℝ := x/(1+a)
+
+-> inert.x (a x : ℝ) : ℝ := x
+
+-> missing.y (a x : ℝ) : ℝ := x+a
+
+-> mixed.x (a x y : ℝ) : ℝ := x+a
+-> mixed.y (a b x y : ℝ) : ℝ := y+b
+
+-> excess.x (a b c d x : ℝ) : ℝ := x+a*b+c*d
+
+-> degree.x (a x : ℝ) : ℝ := x + a^6
+
+-> wrong.x (a x : ℕ) : ℕ := x+a

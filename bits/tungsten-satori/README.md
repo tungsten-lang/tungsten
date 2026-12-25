@@ -336,14 +336,32 @@ D=bits/tungsten-satori/benchmarks/discovery
   /tmp/satori --audit --no-cache /tmp/exchange.sat
 ```
 
+### Learning composition laws from updates
+
+`satori discover-structure` takes [polynomial updates](benchmarks/discovery/actions.sat)
+with one to three state coordinates. For example, applying
+(x,y) ↦ (x+a,y+ax) twice introduces an independent shift in y. Satori
+adds that missing generator, composes the enlarged family and asks DETOUR
+to select a representation. In this case the learned coordinates turn
+composition into vector addition. The command prints the embedding,
+action, product and checked laws. See [how the grammar is learned and
+bounded](benchmarks/discovery/ACTIONS.md).
+
+```sh
+D=bits/tungsten-satori/benchmarks/discovery
+/tmp/satori discover-structure "$D/actions.sat" > /tmp/actions.sat &&
+  /tmp/satori --audit --no-cache /tmp/actions.sat
+/tmp/satori prove "$D/composition.sat"
+```
+
 The [discovery benchmark](benchmarks/discovery/README.md) compares bare
-`auto` and `prove` on 206 statement-only problems. It checks 565 explicit
-witnesses including 501 lambda expressions, at least 15 intermediate
-lemmas, 74 controls and seven variants missing individual premises.
-A fresh audit checks the scripts and 85 reference identities. The separate
-polynomial experiment generates 96 proofs from six inputs, checks 30
-references and rejects seven other polynomials. Run both with the release
-binary above.
+`auto` and `prove` on 212 statement-only problems. It checks 579 explicit
+witnesses including 515 lambda expressions, at least 15 intermediate
+lemmas, 77 controls and seven variants missing individual premises.
+A fresh audit checks the scripts and 99 reference identities. Two
+additional experiments generate 96 exchange proofs and 238 action proofs,
+check 88 reference identities and reject 16 unsupported inputs. Run
+all three with the release binary above.
 
 ```sh
 ruby bits/tungsten-satori/benchmarks/discovery/run.rb /tmp/satori

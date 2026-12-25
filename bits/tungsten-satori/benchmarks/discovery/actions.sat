@@ -1,0 +1,35 @@
+-> drift.x (a b x : ℝ) : ℝ := x + 3*a/2 - b
+
+-> glide.x (a x y : ℝ) : ℝ := x + a
+-> glide.y (a x y : ℝ) : ℝ := y + a*x
+
+-> flow.x (a x y : ℝ) : ℝ := x + a
+-> flow.y (a x y : ℝ) : ℝ := y + a*x + a^2/2
+
+-> cascade.x (a x y z : ℝ) : ℝ := x + a
+-> cascade.y (a x y z : ℝ) : ℝ := y + a*x
+-> cascade.z (a x y z : ℝ) : ℝ := z + a*y
+
+-> rotor.x (a x y : ℝ) : ℝ := x - a*y
+-> rotor.y (a x y : ℝ) : ℝ := y + a*x
+
+-> boost.x (a x y : ℝ) : ℝ := x + 5*a*y/3
+-> boost.y (a x y : ℝ) : ℝ := y + a*x
+
+-> shear.x (a b x y : ℝ) : ℝ := x + a*x
+-> shear.y (a b x y : ℝ) : ℝ := y + a*y + b*x
+
+-> affine.x (a x : ℝ) : ℝ := x + a*x + a^2
+
+-> central.x (a b x y z : ℝ) : ℝ := x + a
+-> central.y (a b x y z : ℝ) : ℝ := y + b
+-> central.z (a b x y z : ℝ) : ℝ := z + a*y
+
+-> quad.x (a x y : ℝ) : ℝ := x + a
+-> quad.y (a x y : ℝ) : ℝ := y + a*x^2
+
+-> cubic.x (a x y : ℝ) : ℝ := x + a
+-> cubic.y (a x y : ℝ) : ℝ := y + a*x^3
+
+-> slant.x (a b x y : ℝ) : ℝ := x + a*(x+y) + b*(2*x-y)
+-> slant.y (a b x y : ℝ) : ℝ := y + a*(y-x) + b*(x+2*y)

@@ -18,23 +18,35 @@ TUNGSTEN_MEMORY_LIMIT=2400M ruby "$D/run.rb" /tmp/satori
 /tmp/satori prove "$D/weights.sat" > /tmp/weights.sat && /tmp/satori --audit --no-cache /tmp/weights.sat
 /tmp/satori discover-exchange "$D/raw_exchange.sat" > /tmp/exchange.sat &&
   /tmp/satori --audit --no-cache /tmp/exchange.sat
+/tmp/satori discover-structure "$D/actions.sat" > /tmp/actions.sat &&
+  /tmp/satori --audit --no-cache /tmp/actions.sat
+/tmp/satori prove "$D/composition.sat"
 ```
 
-The suite contains 206 statement-only problems, 74 controls and seven
-additional tests with a single missing premise. On the six new bracket
-statements the release at `1f754d190` solved zero. This pass solved all six.
+The suite contains 212 statement-only problems, 77 controls and seven
+additional tests with a single missing premise. The release at
+`e617c7304` left all six composition statements open. This pass solved
+all six and the old checker replayed the resulting proofs.
 These are development examples. The [historical survey](../history/README.md)
 measures a separate selection including problems that remain open.
 
-In one local release run bare `auto` solved 18/206. Discovery solved
-206/206 in 3.011 seconds with warm imports and printed 565 witnesses,
-including 501 lambda expressions, plus 17 intermediate lemmas. All 74
-controls stayed open in 3.579 seconds. The seven missing-premise
-variants also remained open. An uncached audit replayed all 206 proofs
-and 85 reference comparisons in 19.560 seconds. These are
-single observations. An open goal alone does not establish that a
-statement is false. In particular, the control with x² = y² = 0
-tests the absence of a polynomial power basis.
+In one local release run bare `auto` solved 18/212. Discovery solved
+212/212 in 4.254 seconds with warm imports and printed 579 witnesses,
+including 515 lambda expressions, plus 17 intermediate lemmas. All 77
+controls stayed open in 4.787 seconds. The seven missing-premise
+variants also remained open. An uncached audit replayed all 212 proofs
+and 99 reference comparisons in 26.274 seconds. These are single
+observations with an interpreted spec running concurrently. An open goal
+alone does not establish that a statement is false. In particular, the
+control with x² = y² = 0 tests the absence of a polynomial power basis.
+
+On the 206 statements and 74 controls shared with `e617c7304`, both
+release builds printed identical output. With the previous sources
+rebuilt using the current toolchain, a warm run took 3.478 seconds for
+the statements. This pass took 3.446 and 3.456 seconds. Controls took
+3.791 and 3.948 seconds before, 3.708 and 3.721 seconds after. The
+original binary built with an earlier toolchain was faster on both
+sets. These small samples do not establish a speedup.
 
 An earlier matched timing check ran 67 statements and
 23 controls unchanged with releases at `33690c92c` and `15081b5eb`. After warming
@@ -81,6 +93,7 @@ the cached imports. The percentages compare two-run means on one Mac.
 | [Six symmetries](symmetry.sat) | Solve polynomial constraints on linear and affine maps and an infinitesimal generator |
 | [Four ordered product problems](exchange.sat) | Specialize exchange and covariance to arbitrary lists, check Jacobi and recover a missing operation |
 | [Six bracket problems](brackets.sat) | Recover an unknown bilinear operation, choose an orientation and fit a rational scale |
+| [Six composition problems](composition.sat) | Infer 14 functions jointly from polynomial observations, including coupled and cubic changes of coordinates |
 
 [Auxiliary objects and physics](OBJECTS.md) gives the inputs and the
 limits of each experiment, including which modular results are explicit
@@ -105,13 +118,30 @@ It also checks the exact swap and covariance signatures with arbitrary
 terminal functions. These 96 generated theorems and 30 comparisons are
 counted separately from the statement-only results. All seven
 [out-of-model polynomials](bad_exchange.sat) must be rejected.
-On the same run, generation took 0.714 seconds and uncached replay
-with reference checks took 0.815 seconds. The previous release also
-checked the generated file and rejected a flipped Jacobi sign.
+On the same run, generation took 1.065 seconds and uncached replay
+with reference checks took 1.121 seconds.
 
 See [the search model and its limits](OBJECTS.md#discovery-from-a-polynomial).
 The command imports only `list`, so the existing exchange theorems
 are unavailable to the generated proof.
+
+### From a single update to an algebra
+
+The [12 input families](actions.sat) supply polynomial updates. Satori
+learns a closed family of transformations, infers an ordered composition
+law and compares representations with DETOUR. The examples include
+complex and dual number multiplication, a three-round cascade, an
+ordered central extension and a cubic shear. The [method and limits](ACTIONS.md)
+describe what is inferred, what is assumed and which identities the
+checker verifies.
+
+In the same release run, generation took 0.102 seconds. An uncached
+audit replayed 238 generated laws and 58 independent checks of the
+embeddings, products and quadratic forms in 0.216 seconds. All nine
+[unsupported families](bad_actions.sat) were rejected. The previous
+release replayed the generated file and failed at `central.compose3`
+when the ordered cross term was reversed. These counts are separate
+from the statement-only and exchange results.
 
 ### Weighted DETOUR enumeration
 

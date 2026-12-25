@@ -20,12 +20,12 @@ end
 
 fixtures = %w[numerators weights refinement recursive coordinates extensions representations ideals primitive
               systems quotients generators ordering representatives roots physics curves transport weighted
-              series eisenstein modular fourier inversion invention synthesis dag rational norms orders bridges symmetry exchange brackets]
+              series eisenstein modular fourier inversion invention synthesis dag rational norms orders bridges symmetry exchange brackets composition]
 src = fixtures.map { |file| File.read(File.join(__dir__, "#{file}.sat")) }.join("\n")
 names = src.scan(/^\+ (problem\.\w+)/).flatten
 controls = File.join(__dir__, "controls.sat")
 invalid = File.read(controls).scan(/^\+ (reject\.\w+)/).flatten
-abort "unexpected problem set" unless names.size == 206 && names.uniq == names && invalid.size == 74 && invalid.uniq == invalid
+abort "unexpected problem set" unless names.size == 212 && names.uniq == names && invalid.size == 77 && invalid.uniq == invalid
 Dir.mktmpdir("satori-discovery") do |dir|
   path = File.join(dir, "problems.sat")
   # These fixtures use one paragraph per bare declaration.
@@ -94,7 +94,7 @@ Dir.mktmpdir("satori-discovery") do |dir|
     abort "missing discovery step in #{name}" unless scripts.fetch(name).lines.map(&:strip).include?(step)
   end
   cuts = proof.scan(/^ +have /).size
-  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 565 && functions == 501
+  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 579 && functions == 515
   abort "missing recursive proofs" unless cuts >= 15 && proof.match?(/^      have /)
   puts "Discovery solved #{names.size}/#{names.size} in #{elapsed.round(3)} s"
   puts "Found #{witnesses} witnesses including #{functions} functions, and #{cuts} intermediate lemmas"
@@ -319,6 +319,26 @@ Dir.mktmpdir("satori-discovery") do |dir|
         ring
     SAT
   end
+  real = "((2*a-b)*(2*c-d)-(a+3*b)*(c+3*d))"
+  imag = "((2*a-b)*(c+3*d)+(a+3*b)*(2*c-d))"
+  {
+    "chain_gain" => ["ℚ", "a b", "a+b+7*a*b/3"],
+    "chain_affine" => ["ℝ", "a b c d", "a*c", "a*d+b"],
+    "chain_rotor" => ["ℝ", "a b c d", "a*c-b*d", "a*d+b*c"],
+    "chain_mixed" => ["ℚ", "a b c d", "(3*#{real}+#{imag})/7", "(2*#{imag}-#{real})/7"],
+    "chain_central" => ["ℝ", "a b c d e u", "a+d", "b+e", "c+u+a*e"],
+    "chain_cubic" => ["ℝ", "a b c d e r s t", "a+e", "b+r+3*a*e", "c+s+3*a*e^2+2*b*e", "d+t+a*e^3+b*e^2+c*e"]
+  }.each do |name, (field, args, *targets)|
+    functions = scripts.fetch(name)[/^  use (fun .+)$/, 1].split(", ")
+    abort "wrong composition arity for #{name}" unless functions.size == targets.size
+    targets.each_with_index do |target, i|
+      extra << "#{name}_#{i+1}"
+      comparisons << <<~SAT
+        + check.#{extra.last} (#{args} : #{field}) : (#{functions[i]}) #{args} = #{target}
+          ring
+      SAT
+    end
+  end
   File.write(path, ([proof] + comparisons).join("\n"))
   out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
   checks = %w[psi8 series8 cusp8 psi24 series24 cusp24] + relations.keys + coordinates.keys + extra
@@ -386,4 +406,75 @@ Dir.mktmpdir("satori-exchange") do |dir|
   out, ok, = run(satori, "discover-exchange", negative)
   abort out unless invalid.size == 7 && !ok && out.strip == "-- discover-exchange: unsupported exchange: #{invalid.join(", ")}"
   puts "Rejected all #{invalid.size} out-of-model polynomials"
+end
+
+# No target algebra, state basis or theorem statement is passed to this lane.
+Dir.mktmpdir("satori-actions") do |dir|
+  raw = File.join(__dir__, "actions.sat")
+  negative = File.join(__dir__, "bad_actions.sat")
+  # Initial rank, closed rank, closure rounds, chosen coordinates, embedding and product.
+  cases = {
+    "drift" => [1, 1, 1, "closure", ["a-2*b/3"], ["p+u"]],
+    "glide" => [1, 2, 2, "logarithm", ["a", "-a^2/2"], ["p+u", "q+v"]],
+    "flow" => [2, 2, 1, "parameters", ["a"], ["p+u"]],
+    "cascade" => [1, 3, 3, "logarithm", ["a", "-a^2/2", "a^3/3"], ["p+u", "q+v", "r+w"]],
+    "rotor" => [1, 2, 2, "translated", ["a", "1"], ["p*v+q*u", "q*v-p*u"]],
+    "boost" => [1, 2, 2, "translated", ["a", "1"], ["p*v+q*u", "q*v+5*p*u/3"]],
+    "shear" => [2, 2, 1, "translated", ["1+a", "b"], ["p*u", "p*v+q*u"]],
+    "affine" => [2, 2, 1, "translated", ["1+a", "a^2"], ["p*u", "q+p*v"]],
+    "central" => [2, 3, 2, "closure", ["a", "b", "0"], ["p+u", "q+v", "r+w+p*v"]],
+    "quad" => [1, 3, 2, "closure", ["a", "0", "0"], ["p+u", "q+v+2*p*u", "r+w+p*u^2+q*u"]],
+    "cubic" => [1, 4, 2, "closure", ["a", "0", "0", "0"],
+                ["p+u", "q+v+3*p*u", "r+w+3*p*u^2+2*q*u", "s+t+p*u^3+q*u^2+r*u"]],
+    "slant" => [2, 2, 1, "translated", ["a+2*b+1", "b+1/3"],
+                ["3*(q*u+p*v-3*q*v)", "2*(q*u+p*v-p*u/3)-3*q*v"]]
+  }
+  norms = { "rotor" => "p^2+q^2", "boost" => "q^2-5*p^2/3", "shear" => "p^2", "slant" => "p^2+(3*q-p)^2" }
+  input = File.read(raw)
+  dims = input.scan(/^-> (\w+)\./).flatten.tally
+  abort "unexpected action inputs" unless dims.keys == cases.keys
+  proof, ok, elapsed = run(satori, "discover-structure", raw)
+  abort proof unless ok && proof.start_with?(input.strip) && !proof.match?(/^import /)
+  statements = []
+  comparisons = []
+  cases.each do |name, (initial, rank, rounds, route, seed, product)|
+    n = product.size
+    summary = "-- #{name} generators #{initial} -> #{rank}, rounds #{rounds}, DETOUR #{route}, dimension #{n}, cost "
+    abort "wrong grammar for #{name}" unless proof.include?(summary)
+    laws = %w[embed identity compose].to_h { |key| [key, dims.fetch(name)] }
+    %w[left right assoc].each { |key| laws[key] = n }
+    if norms.key?(name)
+      %w[distLeft distRight adjoint involution].each { |key| laws[key] = n }
+      laws["normMul"] = 1
+    end
+    laws["comm"] = n unless %w[affine central quad cubic].include?(name)
+    %w[undo cancel].each { |key| laws[key] = n } unless route == "translated"
+    laws.each { |key, count| count.times { |i| statements << "#{name}.#{key}#{i+1}" } }
+    args = %w[drift shear central slant].include?(name) ? "a b" : "a"
+    pair = (%w[p q r s].take(n) + %w[u v w t].take(n)).join(" ")
+    checks = [["encode", args, seed], ["mul", pair, product]]
+    checks << ["norm", "p q", [norms[name]]] if norms.key?(name)
+    checks.each do |fn, vars, expected|
+      expected.each_with_index do |formula, i|
+        label = "#{fn}#{i+1}"
+        comparisons << <<~SAT
+          + check.#{name}_#{label} (#{vars} : ℝ) : #{name}.#{label} #{vars} = #{formula}
+            simp only [#{name}.#{label}] <;> ring
+        SAT
+      end
+    end
+  end
+  abort "missing or spurious action laws" unless proof.scan(/^\+ ([\w.]+)/).flatten == statements
+  puts "Learned #{cases.size} action grammars and proved #{statements.size} laws in #{elapsed.round(3)} s"
+  path = File.join(dir, "actions.sat")
+  File.write(path, ([proof] + comparisons).join("\n"))
+  out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
+  checks = comparisons.join.scan(/^\+ ([\w.]+)/).flatten
+  abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == statements + checks
+  puts "Replayed #{statements.size} action proofs and #{checks.size} reference checks in #{elapsed.round(3)} s"
+
+  invalid = File.read(negative).scan(/^-> (\w+)\./).flatten.uniq
+  out, ok, = run(satori, "discover-structure", negative)
+  abort out unless invalid.size == 9 && !ok && out.strip == "-- discover-structure: unsupported action: #{invalid.join(", ")}"
+  puts "Rejected all #{invalid.size} unsupported update families"
 end

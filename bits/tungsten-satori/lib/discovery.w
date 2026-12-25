@@ -1,3 +1,13 @@
+-> check_discovery_script(session, text)
+  parse_program(text).each -> (cmd)
+    session.elab.reset_counter
+    session.exec(cmd)
+    if cmd.kind == :theorem
+      proof = session.theorems[cmd.name]
+      if proof == nil || !proof.hyps.empty?() || !proof.concl.cl || auto_registration_error(proof.tags) != nil
+        raise "failed to certify " + cmd.name
+  text
+
 # Bounded, statement-only search. Probe a tactic on a detached goal so a
 # failed alternative can't fill a sibling's proof hole. Only scripts survive
 # the search, and the ordinary prover reconstructs the complete theorem.
@@ -339,6 +349,14 @@
         rescue unsupported
           # Outside the bounded polynomial model.
           exchange = []
+      if c.b.ty.fun?() && c.b.ty.cod.fun?()
+        begin
+          action = ActionWitness.new().propose(c.b)
+          if action != nil
+            return [action]
+        rescue unsupported
+          # Outside the bounded linear observation model.
+          action = nil
       if c.b.ty.fun?() || (ty_eq(c.b.ty, ty_nat) && dest_unop_op(c.b.b, OP_EX) != nil)
         synthesis = PolynomialWitness.new(@probe)
         candidate = synthesis.synthesize(c.b)

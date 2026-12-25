@@ -289,3 +289,15 @@ import ordered_exchange
 + reject.changed_pair : ∃ f : ℝ → ℝ → ℝ → ℝ → ℝ,
     (∀ x y a b c d : ℝ, (a*d-b*c)*(x*(b+d)-y*(a+c)) =
       f a b c d * f x y (a+c) (b-d)) ∧ f 1 0 0 1 = 1
+
++ reject.chain_residual : ∃ f g : ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ a b c d x : ℝ, a*(c*x+d)+b+x^2 = f a b c d*x + g a b c d
+
++ reject.chain_order : ∃ f g : ℝ → ℝ → ℝ → ℝ → ℝ,
+    (∀ a b c d x : ℝ, a*(c*x+d)+b = f a b c d*x + g a b c d) ∧
+    (∀ a b c d : ℝ, g a b c d = g c d a b)
+
++ reject.chain_observation : ∃ f g : ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ a b c d x y : ℝ,
+      a*(c*x-d*y)-b*(d*x+c*y) = f a b c d*x-g a b c d*y ∧
+      b*(c*x-d*y)+a*(d*x+c*y) = g a b c d*x-f a b c d*y

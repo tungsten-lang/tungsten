@@ -225,7 +225,7 @@ use ../lib/cinder
 
 # The two loads survive several branches, but only the fallback
 # consumes them in a call. A use after that call changes the answer.
--> check_loop_loads(ir, expected, returns_twice = false)
+-> check_loop_loads(ir, expected, returns_twice = false, reuse = false)
   info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
   src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
   func = ll_parse_function(ir, src, info, info.fn_spans[0], false)
@@ -237,6 +237,12 @@ use ../lib/cinder
     fast = func.fast_slots[slots[ids[name]]] != nil
     if fast != expected.include?(name)
       raise "wrong cross-block allocation for " + name
+  if ids["word"] != nil
+    word = slots[ids["word"]]
+    if (func.fast_slots[word] != nil) != reuse
+      raise "wrong scratch allocation for checked call argument"
+    if reuse && ![slots[ids["a"]], slots[ids["b"]]].include?(word)
+      raise "checked load reserved a third register"
   if ids["keep"] != nil && func.fast_slots[slots[ids["keep"]]] != nil
     raise "a branch-local value reused a scratch register across a call"
   if expected.size() == 2
@@ -296,6 +302,25 @@ use ../lib/cinder
   arm = ir.gsub("br label %two", "%keep = add i64 %i, 3\n  br label %two")
   arm = arm.gsub("br label %three", "%v = call i64 @consume(i64 %i, i64 0)\n  br label %three")
   check_loop_loads(arm.gsub("1, %five", "%keep, %five"), ["a", "b"])
+
+  # The checked word feeds the first call on just one successor.
+  branch = <<~LLVM
+    %word = load i64, ptr %base
+    %ok = icmp ne i64 %word, 0
+    br i1 %ok, label %take, label %two
+  take:
+    %v = call i64 @consume(i64 %word, i64 %i)
+    br label %two
+  LLVM
+  checked = ir.gsub("br label %two", branch)
+  check_loop_loads(checked, ["a", "b"], false, true)
+  check_loop_loads(checked, [], true)
+  check_loop_loads(checked.gsub("@consume(i64 %word", "%fp(i64 %word"), ["a", "b"])
+  check_loop_loads(checked.gsub("take:\n", "take:\n  %c = call i64 @consume(i64 %i, i64 %i)\n"), ["a", "b"])
+  check_loop_loads(checked.gsub("br label %two", "%u = add i64 %v, %word\n  br label %two"), ["a", "b"])
+  # Keep both earlier loads live through the checked load.
+  busy = checked.gsub("%word = load", "%z = add i64 %a, %b\n  %word = load")
+  check_loop_loads(busy, ["a", "b"])
 
 # Both edge inputs must survive until the parallel copies. A call
 # between their definitions disqualifies only the earlier result.

@@ -3904,10 +3904,10 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     slots[id] = slots[old]
   nil
 
-# A load tested for zero can stay in a temporary through the branch
-# when its only other use is the copy on one outgoing edge. The
-# comparison and branch must consume it here, before any clobber.
--> ll_checked_phi_load?(insts, jump, id, uses)
+# Recognize a load tested for zero immediately before the branch.
+# The comparison has no other consumer. Callers check where the
+# loaded word itself remains live beyond the branch.
+-> ll_checked_load?(insts, jump, id, uses)
   return false if jump < 2
   br = insts[jump]
   cmp = insts[jump - 1]
@@ -3932,7 +3932,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         insts = blocks[edge[0]].insts
         jump = insts.size() - 1
         if uses[id] == 2
-          if ll_checked_phi_load?(insts, jump, id, uses)
+          if ll_checked_load?(insts, jump, id, uses)
             pinned[id] = false
             last_use[id] = jump
           next
@@ -3956,6 +3956,30 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
           break if block.phis.size() == 1 || jump - at >= scan_limit || producer.clobbers_scratch_regs?()
           at -= 1
   direct
+
+# A conditional loop arm can reuse a common-path load's register
+# once that load dies. The zero test and the direct call are the
+# only uses. A single predecessor limits the lifetime to two blocks.
+# The caller has ruled out clobbers before either use.
+-> ll_checked_call_slot(blocks, preds, uses, id, db, target, fast_live, pool)
+  return -1 if preds[target].size() != 1 || preds[target][0] != db
+  arm = blocks[target].insts
+  return -1 if arm.size() == 0 || arm[0].op != :call
+  insts = blocks[db].insts
+  return -1 if !ll_checked_load?(insts, insts.size() - 1, id, uses)
+  dw = db >> 5
+  tw = target >> 5
+  def_bit = 1 << (db & 31)
+  use_bit = 1 << (target & 31)
+  i = 0
+  while i < fast_live.size()
+    live = fast_live[i]
+    if (live[dw] & def_bit) == 0 && (live[tw] & use_bit) == 0
+      live[dw] = live[dw] | def_bit
+      live[tw] = live[tw] | use_bit
+      return pool[i]
+    i += 1
+  -1
 
 # Compact linear-scan stack & virtual-slot allocator:
 #   - Allocates static `alloca` buffers at `[0 .. alloca_bytes)`.
@@ -4334,7 +4358,10 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             fast_slots[reused] = fast_pool_g.size()
             fast_pool_g.push(reused)
             fast_live.push(lbits)
-          elsif ok_walk
+          elsif ok_walk && track_loads && fast_live.size() > 0 && loop_depth[db] > 0 && !no_fast[vi] && !clobbers[db]
+            if uses[vi] == 2 && ub != nil && ub.size() == 1
+              reused = ll_checked_call_slot(blocks, preds, uses, vi, db, ub[0], fast_live, fast_pool_g)
+          if ok_walk && reused < 0
             clist = is_fp_v ? coal_f_slots : coal_g_slots
             busy = is_fp_v ? busy_f : busy_g
             first = busy[db]

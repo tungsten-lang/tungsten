@@ -9600,18 +9600,20 @@ on arm64
   fn __bdiv_exact_solve8(a, b, low) (i64 i64 i64) i64
     Tungsten.alwaysinline!
     tls = __bi_tls_slot(0)
-    out = __bi_alloc_exact_from_tls(tls, 8)
+    # The pool address is stable across the result allocation. Load
+    # it alongside the hot slot so the two reads can overlap.
     pool = raw_load_u64(tls, 0)
+    out = __bi_alloc_exact_from_tls(tls, 8)
     # Pass the table straight to the kernel on a hit. This keeps
     # the branch that merges table pointers off the repeated path.
     if pool != 0
       table = raw_load_u64(pool, 0)
       if table != 0
         return __bdiv_exact_run8(out, a, b, tls, low, table)
-    promoted = 0
-    if raw_load_u64(tls, 48) != 0
-      promoted = __bdiv_create_table(tls)
-    __bdiv_exact_run8(out, a, b, tls, low, promoted)
+    # Keep the inline case independent of table creation.
+    if raw_load_u64(tls, 48) == 0
+      return __bdiv_exact_run8(out, a, b, tls, low, 0)
+    __bdiv_exact_run8(out, a, b, tls, low, __bdiv_create_table(tls))
 
   fn __bdiv_exact_run8(out, a, b, tls, low, table) (i64 i64 i64 i64 i64 i64) i64
     Tungsten.alwaysinline!

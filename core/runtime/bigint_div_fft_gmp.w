@@ -3857,9 +3857,11 @@ on arm64
   # path. Only the table is indexed, always by the normalized word.
   # Each of the 64 sets contains two (key, inverse) pairs, 32 bytes
   # in total. Compare all 64 bits of the key on both probes.
-  # Start the first quotient product in x22 while checking the key.
-  # Only a primary hit uses it. On a miss leave x12 intact and
-  # recompute with the second or newly calculated inverse at 4.
+  # For an odd divisor with no table, solve8 has already checked
+  # that the second inline entry is empty. At 9 a primary hit
+  # goes to the product at 4. A miss goes directly to refill at 7.
+  # At 6 start the product in x22 while checking the primary key.
+  # On a miss x12 stays intact for the second or new inverse at 4.
   # Keep x1 and x21 intact until we know whether to demote the pair.
   # Store the first quotient word independently so a caller can
   # read it without waiting for the second multiply chain.
@@ -3885,10 +3887,9 @@ on arm64
       ldp x16, x17, [x2, #48]
       ldp x10, x11, [x1, #64]
       tbz x4, #0, 2f
-      b.eq 3f
+      b.eq 9f
       and x1, x4, #2016
       add x3, x3, x1
-    3:
       ldp x1, x21, [x3]
       ldp x19, x20, [x2, #64]
     6:
@@ -4103,6 +4104,12 @@ on arm64
     5:
       ldp x1, x21, [x3]
       b 6b
+    9:
+      ldp x1, x21, [x3]
+      ldp x19, x20, [x2, #64]
+      cmp x1, x4
+      b.eq 4b
+      b 7b
     ASM
 
   # Low eight words of A * B. Keep columns 0..7 in x3..x10.
@@ -9552,16 +9559,18 @@ fn __bdiv_exact_inverse(tls, d) (i64 i64) i64
 
 fn __bdiv_exact_solve2(aa, bb, low) (i64 i64 i64) i64
   Tungsten.alwaysinline!
-  # Start normalization before the pool lookup. Both quotient words
-  # are still computed after the allocation miss path rejoins.
+  # Split __bdiv_exact_shift across allocation. The low half can
+  # shift during the pool lookup, and the high word need not stay
+  # live across a call on a miss. Both shift counts are in 0..63.
   shift = ctz(low)
+  base = __rt_lshr64(low, shift)
   pair = w_rt_bigint_alloc_raw_hot_exact(2)
   hi = raw_load_u64(bb, 24)
-  d0v = __bdiv_exact_shift(low, hi, shift)
+  d0v = base | ((hi << 1) << (63 - shift))
   mid = raw_load_u64(aa, 24)
   inv = w_rt_bn_modinv_odd(d0v)
-  q0 = __bdiv_exact_numerator(raw_load_u64(aa, 16), mid, shift) * inv
   r1 = __bdiv_exact_numerator(mid, raw_load_u64(aa, 32), shift)
+  q0 = __bdiv_exact_numerator(raw_load_u64(aa, 16), mid, shift) * inv
   # The multiply-subtract can run alongside the high multiply.
   carry = __bdiv_mulhi_u64(q0, d0v)
   qhi = (r1 - q0 * __rt_lshr64(hi, shift) - carry) * inv
@@ -9597,10 +9606,11 @@ fn __bdiv_exact_solve3(aa, bb, low) (i64 i64 i64) i64
   # Subtract the high column while the middle product is in flight.
   r2 -= q0 * d2
   bw = __bdiv_mulhi_u64(q0, d0v)
-  p1 = ((q0 ## u64) ## u128) * ((d1 ## u64) ## u128) + ((bw ## u64) ## u128) ## u128
-  # Subtract in one double-width operation so the borrow from
-  # the middle word propagates into the high word modulo 2^128.
+  p1 = ((q0 ## u64) ## u128) * ((d1 ## u64) ## u128) ## u128
   r = (((r2 ## u64) ## u128) << 64) | ((r1 ## u64) ## u128) ## u128
+  # Subtract the carry as soon as it is ready. Both subtractions
+  # propagate the borrow into the high word modulo 2^128.
+  r -= (bw ## u64) ## u128
   r -= p1
   r1 = (r ## u64) ## i64
   r2 = ((r >> 64) ## u64) ## i64
@@ -9628,7 +9638,7 @@ on arm64
       table = raw_load_u64(pool, 0)
       if table != 0
         return __bdiv_exact_run8(out, a, b, tls, low, table)
-    # Keep the inline case independent of table creation.
+    # The odd inline path at 9 in __bdiv_exact_eight relies on this check.
     if raw_load_u64(tls, 48) == 0
       return __bdiv_exact_run8(out, a, b, tls, low, 0)
     __bdiv_exact_run8(out, a, b, tls, low, __bdiv_create_table(tls))
@@ -9677,7 +9687,7 @@ on !arm64
         if __rt_ult64(hi, d) != 0
           lo = raw_load_u64(aa, 16)
           tz = ctz(d)
-          r = __bdiv_exact_shift(lo, hi, tz)
+          r = __bdiv_exact_numerator(lo, hi, tz)
           q0 = r * w_rt_bn_modinv_odd(__rt_lshr64(d, tz))
           return w_rt_bigint_from_u64(q0)
       elsif bn == 4
@@ -9689,8 +9699,8 @@ on !arm64
             top4 = __bdiv_exact_quad(out4, aa, bb, tls, low)
             return __bdiv_exact_finish(out4, 4, top4)
       elsif bn == 2
+        low = raw_load_u64(bb, 16)
         if __rt_ult64(raw_load_u64(aa, 40), raw_load_u64(bb, 24)) != 0
-          low = raw_load_u64(bb, 16)
           if low != 0
             return __bdiv_exact_solve2(aa, bb, low)
       elsif bn == 3

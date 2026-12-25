@@ -393,15 +393,38 @@ D=bits/tungsten-satori/benchmarks/discovery
 /tmp/satori prove "$D/products.sat"
 ```
 
+### Discovering root systems and Jordan algebras
+
+`satori discover-roots` starts from a split norm in four or eight
+coordinates. It finds a split basis, constructs the Hermitian Jordan
+product and derives both root systems. The [eight-coordinate case](benchmarks/discovery/roots_split.sat)
+gives G₂ and F₄. The command prints their Cartan matrices, simple
+reflections and Dynkin diagrams with proofs of the underlying identities.
+
+`satori discover-jordan` also handles positive-definite forms. For the
+real octonions it constructs the Albert algebra and proves that its
+linear derivations have exactly 52 free parameters. See [the algorithm,
+certificates and limits](benchmarks/discovery/ROOTS.md).
+
+```sh
+D=bits/tungsten-satori/benchmarks/discovery
+/tmp/satori discover-roots "$D/roots_split.sat" > /tmp/cayley.sat &&
+  /tmp/satori --audit --no-cache /tmp/cayley.sat
+/tmp/satori discover-jordan "$D/albert.sat" > /tmp/albert.sat &&
+  /tmp/satori --audit --no-cache /tmp/albert.sat
+/tmp/satori prove "$D/hyperbolic.sat"
+```
+
 The [discovery benchmark](benchmarks/discovery/README.md) compares bare
-`auto` and `prove` on 224 statement-only problems. It checks 641 explicit
-witnesses including 577 lambda expressions, at least 15 intermediate
+`auto` and `prove` on 227 statement-only problems. It checks 661 explicit
+witnesses including 597 lambda expressions, at least 15 intermediate
 lemmas, 82 controls and seven variants missing individual premises.
-A fresh audit checks the scripts and 161 reference identities. Four
+A fresh audit checks the scripts and 181 reference identities. The
 additional experiments generate 96 exchange proofs, 238 action proofs,
-370 invariant proofs and 533 algebra proofs. They check 240 reference
-identities and reject 30 unsupported inputs. Run all five experiments
-with the release binary above.
+370 invariant proofs, 533 algebra proofs, 927 root system proofs and
+249 real Albert algebra proofs. They check 500 reference identities
+and reject 35 unsupported inputs. Run the suite with the release
+binary above.
 
 ```sh
 ruby bits/tungsten-satori/benchmarks/discovery/run.rb /tmp/satori

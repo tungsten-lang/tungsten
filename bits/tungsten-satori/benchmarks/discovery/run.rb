@@ -57,12 +57,12 @@ end
 
 fixtures = %w[numerators weights refinement recursive coordinates extensions representations ideals primitive
               systems quotients generators ordering representatives roots physics curves transport weighted
-              series eisenstein modular fourier inversion invention synthesis dag rational norms orders bridges symmetry exchange brackets composition lifts products]
+              series eisenstein modular fourier inversion invention synthesis dag rational norms orders bridges symmetry exchange brackets composition lifts products hyperbolic]
 src = fixtures.map { |file| File.read(File.join(__dir__, "#{file}.sat")) }.join("\n")
 names = src.scan(/^\+ (problem\.\w+)/).flatten
 controls = File.join(__dir__, "controls.sat")
 invalid = File.read(controls).scan(/^\+ (reject\.\w+)/).flatten
-abort "unexpected problem set" unless names.size == 224 && names.uniq == names && invalid.size == 82 && invalid.uniq == invalid
+abort "unexpected problem set" unless names.size == 227 && names.uniq == names && invalid.size == 82 && invalid.uniq == invalid
 Dir.mktmpdir("satori-discovery") do |dir|
   path = File.join(dir, "problems.sat")
   # These fixtures use one paragraph per bare declaration.
@@ -131,7 +131,7 @@ Dir.mktmpdir("satori-discovery") do |dir|
     abort "missing discovery step in #{name}" unless scripts.fetch(name).lines.map(&:strip).include?(step)
   end
   cuts = proof.scan(/^ +have /).size
-  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 641 && functions == 577
+  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 661 && functions == 597
   abort "missing recursive proofs" unless cuts >= 15 && proof.match?(/^      have /)
   puts "Discovery solved #{names.size}/#{names.size} in #{elapsed.round(3)} s"
   puts "Found #{witnesses} witnesses including #{functions} functions, and #{cuts} intermediate lemmas"
@@ -371,6 +371,11 @@ Dir.mktmpdir("satori-discovery") do |dir|
                     "a*z+c*x+2*(d*y-b*w)", "a*w+d*x+b*z-c*y"],
     "form_eight" => ["ℝ", "a b c d x y z w", "a*x-b*y-c*z-2*d*w", "a*y+b*x", "a*z+c*x", "b*z-c*y",
                      "a*w+d*x", "b*w-d*y", "c*w-d*z", "0"],
+    "split_quat" => ["ℚ", "a b c d", "a+2*c", "a-2*c", "b/2-d", "4*(b+2*d)"],
+    "split_cayley" => ["ℝ", "a b c d e f g h", "a+e", "a-e", "(b-f)/2", "2*(b+f)",
+                       "(c-g)/2", "2*(c+g)", "(d+h)/2", "2*(d-h)"],
+    "split_weight" => ["ℚ", "a b c d e f g h", "a+2*e", "b/2-f", "c/2-g", "(a-2*e)/3",
+                       "3*(c+2*g)", "d/2+h", "4*(b+2*f)", "12*(d-2*h)/5"],
     "form_mixed" => ["ℚ", "x y u v", "x*u", "2*y*v"],
     "chain_gain" => ["ℚ", "a b", "a+b+7*a*b/3"],
     "chain_affine" => ["ℝ", "a b c d", "a*c", "a*d+b"],
@@ -710,3 +715,6 @@ Dir.mktmpdir("satori-algebras") do |dir|
   abort out unless invalid.size == 5 && !ok && out.strip == "-- discover-algebra: unsupported invariant: #{invalid.join(", ")}"
   puts "Rejected all #{invalid.size} unsupported algebra inputs"
 end
+
+require_relative "root_checks"
+run_roots(satori)

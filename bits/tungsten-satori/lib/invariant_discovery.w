@@ -252,6 +252,9 @@
         !@weights.any?(-> (w) q_zero?(w)) && fill(1, 1)
     @solved
 
+  -> terms(i, j)
+    {@slots[i][j] => @table[i][j]}
+
   -> product(g, a, b)
     out = g.zero(@n)
     @n.times -> (i)
@@ -456,7 +459,7 @@
     call("encode", args)
 
 + InvariantDiscovery
-  -> new(@session, @algebras = false)
+  -> new(@session, @algebras = false, @extension = nil)
     nil
 
   -> infer(name, body)
@@ -479,7 +482,18 @@
       if chart == nil
         return nil
       script = FormCertificate.new(name, g, chart, ty).emit(search.frontier.cost)
-      if @algebras
+      if @extension != nil
+        if ![4,8].include?(g.dim) || chart.algebra.n != g.dim || chart.encode.any?(-> (p) p.keys.any?(-> (id) g.degree(id) != 1))
+          return nil
+        if @extension == :roots
+          base = SplitBasis.new(chart.algebra).build()
+          if base == nil
+            return nil
+          script += "\n" + RootCertificate.new(name, g, ty, base).emit()
+        else
+          base = OrthogonalBasis.new(chart.algebra)
+        script += "\n" + RootCertificate.new(name, g, ty, HermitianJordan.new(base), @extension).emit()
+      elsif @algebras
         extra = AlgebraCertificate.new(name, g, chart, ty).emit()
         if extra == nil
           return nil
@@ -522,7 +536,8 @@
     s.quiet = true
     s.suppress_stdout = true
     s.load_prelude
-    << InvariantDiscovery.new(s, args[0] == "discover-algebra").complete(File.read(args[1]))
+    extension = {"discover-roots" => :roots, "discover-jordan" => :native}[args[0]]
+    << InvariantDiscovery.new(s, args[0] == "discover-algebra", extension).complete(File.read(args[1]))
     0
   rescue err
     << "-- " + args[0] + ": " + err.to_s
@@ -561,6 +576,10 @@
     expected = ty_funs(Array.new(k, ty), ty)
     if !fs.all?(-> (f) ty_eq(f.ty, expected))
       return []
+    if k == fs.size && [4,8].include?(k)
+      split = HyperbolicWitness.new().propose(fs, axes, ty, body)
+      if split != nil
+        return [split]
     product = body.b
     target = body.a.b
     if binop_opcode(product) != OP_MUL

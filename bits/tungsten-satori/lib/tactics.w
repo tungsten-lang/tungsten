@@ -3671,6 +3671,8 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       goal.hyps.each -> (h)
         rules.push(automatic_simp_rule(@k.assume(h[1]), h[0]))
     s = only ? Simp.new(@d, rules) : Simp.new(@d, rules, @session.simp_by_head, @session.simp_general)
+    if only && !all
+      s.index_definitions(rules)
     s.hyp_rules = hyp_thms(goal)
     prover = self
     s.discharger = ->(c) prover.try_arith_discharge(goal, c)

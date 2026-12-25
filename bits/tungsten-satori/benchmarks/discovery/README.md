@@ -27,22 +27,29 @@ TUNGSTEN_MEMORY_LIMIT=2400M ruby "$D/run.rb" /tmp/satori
 /tmp/satori discover-algebra "$D/algebras.sat" > /tmp/algebras.sat &&
   /tmp/satori --audit --no-cache /tmp/algebras.sat
 /tmp/satori prove "$D/products.sat"
+/tmp/satori prove "$D/hyperbolic.sat"
+/tmp/satori discover-roots "$D/roots_split.sat" > /tmp/cayley.sat &&
+  /tmp/satori --audit --no-cache /tmp/cayley.sat
+/tmp/satori discover-jordan "$D/albert.sat" > /tmp/albert.sat &&
+  /tmp/satori --audit --no-cache /tmp/albert.sat
 ```
 
-The suite contains 224 statement-only problems, 82 controls and seven
+The suite contains 227 statement-only problems, 82 controls and seven
 additional tests with a single missing premise. The release at
-`73d0d8d7f` left all four [larger product statements](products.sat) open.
-This pass solved all four and the old checker replayed the resulting proofs.
+`1c2446cb8` left all three [paired-coordinate statements](hyperbolic.sat)
+open. This pass solved all three and the old checker replayed the proofs.
 These are development examples. The [historical survey](../history/README.md)
 measures a separate selection including problems that remain open.
 
-In one local release run bare `auto` solved 18/224. Discovery solved
-224/224 in 3.406 seconds with warm imports and printed 641 witnesses,
-including 577 lambda expressions, plus 17 intermediate lemmas. All 82
-controls stayed open in 3.651 seconds. The seven missing-premise
-variants also remained open. An uncached audit replayed all 224 proofs
-and 161 reference comparisons in 20.961 seconds. These are single
-observations with focused specs running concurrently. An open goal
+In one local release run bare `auto` solved 18/227. Discovery solved
+227/227 in 23.410 seconds and printed 661 witnesses including 597
+lambda expressions, plus 17 intermediate lemmas. All 82 controls stayed
+open in 23.665 seconds. The seven missing-premise variants also remained
+open. An uncached audit replayed all 227 proofs and 181 reference
+comparisons in 21.460 seconds. These are single observations with
+focused specs running concurrently and imports built in-process
+(`SATORI_IN_SUBBUILD=1`). Timings include loading the proof libraries
+and are not comparable with the earlier warm-import measurements. An open goal
 alone does not establish that a statement is false. In particular, the
 control with x² = y² = 0 tests the absence of a polynomial power basis.
 
@@ -102,6 +109,7 @@ the cached imports. The percentages compare two-run means on one Mac.
 | [Six composition problems](composition.sat) | Infer 14 functions jointly from polynomial observations, including coupled and cubic changes of coordinates |
 | [Eight norm compositions](lifts.sat) | Recover 30 coordinates of products, including a nonlinear chart, reversed order and a lift to eight dimensions |
 | [Four larger products](products.sat) | Synthesize 32 functions of up to 16 arguments, including a reversed product and a permuted weighted norm |
+| [Three hyperbolic forms](hyperbolic.sat) | Recover 20 linear coordinates paired into products, with scaling and nonadjacent slots |
 
 [Auxiliary objects and physics](OBJECTS.md) gives the inputs and the
 limits of each experiment, including which modular results are explicit
@@ -126,8 +134,8 @@ It also checks the exact swap and covariance signatures with arbitrary
 terminal functions. These 96 generated theorems and 30 comparisons are
 counted separately from the statement-only results. All seven
 [out-of-model polynomials](bad_exchange.sat) must be rejected.
-On the same run, generation took 0.822 seconds and uncached replay
-with reference checks took 0.927 seconds.
+On the same run, generation took 0.927 seconds and uncached replay
+with reference checks took 0.942 seconds.
 
 See [the search model and its limits](OBJECTS.md#discovery-from-a-polynomial).
 The command imports only `list`, so the existing exchange theorems
@@ -143,9 +151,9 @@ ordered central extension and a cubic shear. The [method and limits](ACTIONS.md)
 describe what is inferred, what is assumed and which identities the
 checker verifies.
 
-In the same release run, generation took 0.087 seconds. An uncached
+In the same release run, generation took 0.086 seconds. An uncached
 audit replayed 238 generated laws and 58 independent checks of the
-embeddings, products and quadratic forms in 0.198 seconds. All nine
+embeddings, products and quadratic forms in 0.187 seconds. All nine
 [unsupported families](bad_actions.sat) were rejected. The release
 at `e617c7304` replayed the generated file and failed at `central.compose3`
 when the ordered cross term was reversed. These counts are separate
@@ -161,8 +169,8 @@ describe the search grammar, the two-sided chart checks, the distinction
 between associative and alternative products, and the independent
 reference calculation.
 
-In the same run, generation took 0.368 seconds. A fresh audit replayed
-370 laws and 113 reference checks in 0.498 seconds. All nine
+In the same run, generation took 0.333 seconds. A fresh audit replayed
+370 laws and 113 reference checks in 0.475 seconds. All nine
 [unsupported forms](bad_invariants.sat) were rejected. The release at
 `2afd71f54` also checked the new proofs and rejected a flipped sign in
 `five.mul8`, including a failure at `five.normMul1`. These results are
@@ -178,8 +186,8 @@ The [algebra notes](ALGEBRAS.md) describe the bounds, the recovered
 derivation spaces of dimensions three and fourteen, and the generated
 Lie bracket proofs.
 
-Generation took 7.543 seconds. A separate audit replayed 533 laws and
-39 checks in 7.977 seconds. The checks compare every product component
+Generation took 7.686 seconds. A separate audit replayed 533 laws and
+39 checks in 7.739 seconds. The checks compare every product component
 to an independent formula and test infinitesimal preservation of the
 ambient norm. The command rejected all five [unsupported inputs](bad_algebras.sat).
 The checker at `73d0d8d7f` replayed all 533 laws. Doubling a coefficient
@@ -187,6 +195,40 @@ in the first Gram equation caused `binary.lower`, `triple.lower` and
 `tilted.lower` to fail. Adding p₁q₁ to `oct.bracket1` caused the first
 commutator mismatch at `oct.closed3`. These counts are separate from
 the statement-only problems.
+
+### From a split norm to a root system
+
+The [split quaternion](roots_small.sat) and [split octonion](roots_split.sat)
+inputs contain one norm apiece. `discover-roots` learns a multiplication
+and a split basis, lifts each algebra to Hermitian 3×3 matrices, and
+finds a diagonal subalgebra of each derivation space. The [construction
+notes](ROOTS.md) describe the output and limits of the search.
+
+The quaternion case gives A₁ and C₃ with 275 generated proofs and
+56 independent comparisons. The octonion case gives G₂ and F₄ with
+652 proofs and 132 comparisons. The benchmark reconstructs every
+matrix entry from the original product and checks each weight against
+the eigenvalue action. It also enumerates the groups generated by the
+simple reflections. Corrupting an elimination coefficient, a Cartan
+entry and a reflection made the checker reject `cayleyHerm.span27`,
+`cayleyHerm.cartan0_0` and `cayleyHerm.reflect3_1` respectively.
+
+The [positive-definite input](albert.sat) uses `discover-jordan`.
+It checks the real Albert product and the complete space of linear
+derivations in 249 proofs, with 72 matrix-entry comparisons. The
+[unsupported inputs](bad_roots.sat) exercise rejection in the split
+search, including a definite form, a proper lift and a nonlinear chart.
+
+| Input | Generation and checking | Fresh audit with reference checks |
+| --- | ---: | ---: |
+| Split quaternion | 2.247 s | 2.403 s |
+| Split octonion | 28.927 s | 28.551 s |
+| Positive-definite octonion | 65.460 s | 67.071 s |
+
+These are observations from the same local release run. The two larger
+cases spend much of their time proving that the computed derivations
+span the whole space. Both replay the general matrix product rule on
+basis vectors.
 
 ### Weighted DETOUR enumeration
 

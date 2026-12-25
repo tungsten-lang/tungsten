@@ -1,0 +1,21 @@
++ problem.split_quat : ∃ k1 k2 k3 k4 : ℚ → ℚ → ℚ → ℚ → ℚ,
+    ∀ a b c d : ℚ,
+      (k1 a b c d)*(k2 a b c d) +
+      (k3 a b c d)*(k4 a b c d) =
+      a^2+2*b^2-4*c^2-8*d^2
+
++ problem.split_cayley : ∃ k1 k2 k3 k4 k5 k6 k7 k8 : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ a b c d e f g h : ℝ,
+      (k1 a b c d e f g h)*(k2 a b c d e f g h) +
+      (k3 a b c d e f g h)*(k4 a b c d e f g h) +
+      (k5 a b c d e f g h)*(k6 a b c d e f g h) +
+      (k7 a b c d e f g h)*(k8 a b c d e f g h) =
+      a^2+b^2+c^2+d^2-e^2-f^2-g^2-h^2
+
++ problem.split_weight : ∃ k1 k2 k3 k4 k5 k6 k7 k8 : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ,
+    ∀ a b c d e f g h : ℚ,
+      a^2+2*b^2+3*c^2+6*d^2-4*e^2-8*f^2-12*g^2-24*h^2 =
+      3*(k1 a b c d e f g h)*(k4 a b c d e f g h) +
+      (k2 a b c d e f g h)*(k7 a b c d e f g h) +
+      2*(k3 a b c d e f g h)*(k5 a b c d e f g h) +
+      5*(k6 a b c d e f g h)*(k8 a b c d e f g h)

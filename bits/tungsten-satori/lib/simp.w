@@ -12,6 +12,7 @@
     @general = []
     @steps = 0
     @normal_terms = nil
+    @indexed = nil
     @step_limit = 20000
     @literal_steps = 128
     @hyp_rules = []
@@ -24,8 +25,16 @@
       add_rule(rules[i])
       i += 1
 
+  # Share the checked projections of explicitly named definitions in
+  # one simp only invocation. Unfold, search and conditional rules keep
+  # their ordinary rewrite order and budget.
+  -> index_definitions(rules)
+    if rules.size > 1 && rules.all?(-> (r) @k.defs.has_key?(r.name) && r.conds.empty?() && r.th.hyps.empty?())
+      @indexed = {}
+
   -> add_rule(r)
     @binder_names = nil
+    @indexed = nil
     hn = r.head_name
     if hn != nil
       arr = @by_head[hn]
@@ -274,6 +283,13 @@
 
   # Bottom-up simplification: returns nil if unchanged, else ⊢ t = t'
   -> simp_conv_opt(t, depth)
+    # A repeated projection needs no new traversal. The step limit
+    # bounds the number of distinct entries retained for this goal.
+    indexed = @indexed != nil && depth == 0 && t.tag == :app
+    if indexed
+      entry = @indexed[t.h]
+      if entry != nil && tm_eq(entry[0], t)
+        return entry[1]
     @steps += 1
     if @steps > @step_limit
       raise "simp: step limit exceeded (looping rules?)"
@@ -286,6 +302,8 @@
     result = finish_simp_opt(t, depth, th)
     if memo
       @normal_terms[t.h & 255] = [t, result]
+    if indexed
+      @indexed[t.h] = [t, result]
     result
 
   # Continue at the head when the caller already has the child conversions.
@@ -355,6 +373,20 @@
   -> sub_simp_opt(t, depth)
     case t.tag
     when :app
+      # A known index selects a single coordinate. Reducing both
+      # branches first can expand a whole matrix at every projection.
+      if @indexed != nil && t.a.tag == :app && t.a.a.tag == :app && t.a.a.a.op == OP_ITE
+        test = t.a.a.b
+        if binop_opcode(test) == OP_EQ && test.a.b.tag == :lit && test.b.tag == :lit
+          # Compute only the choice. Evaluating the selected branch
+          # here could unfold a head needed by an explicit simp rule.
+          yes = mk_var("§yes", type_of(t.a.b))
+          no = mk_var("§no", type_of(t.b))
+          pick = @k.compute(mk_apps(t.a.a, [yes,no]))
+          if pick.concl.b.tag == :var
+            result = @k.inst(pick, [[yes,t.a.b],[no,t.b]])
+            inner = sub_simp_opt(result.concl.b, depth)
+            return inner == nil ? result : @k.trans(result, inner)
       f = simp_conv_head_opt(t.a, depth)
       x = simp_conv_opt(t.b, depth)
       if f == nil && x == nil

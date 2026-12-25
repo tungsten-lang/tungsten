@@ -318,7 +318,7 @@
 # Each pivot retains its exact expression in the original Leibniz
 # equations. This supplies certificates for the converse (span) proof.
 + DerivationSpace
-  ro :free, :pivots, :samples, :action, :bracket
+  ro :free, :pivots, :samples, :action, :bracket, :matrix
 
   -> new(@algebra, @ctx)
     @n = @algebra.n
@@ -331,8 +331,11 @@
 
   -> eliminate(row, sample)
     proof = {}
-    @pivots.each -> (id, pair)
-      if row[id] != nil
+    # Reduced pivot rows contain only their own pivot and free entries.
+    # A sparse equation need only visit the pivots it already mentions.
+    row.keys.each -> (id)
+      pair = @pivots[id]
+      if pair != nil
         scalar = q_neg(row[id])
         poly_add_scaled!(row, pair[0], scalar)
         poly_add_scaled!(proof, pair[1], scalar)
@@ -355,11 +358,16 @@
     @n.times -> (i)
       @n.times -> (j)
         rows = []
+        product = @algebra.terms(i, j)
         @n.times -> (k)
-          rows.push({k*@n+@algebra.slots[i][j] => @algebra.table[i][j]})
+          row = {}
+          product.each -> (m, q) row[k*@n+m] = q
+          rows.push(row)
         @n.times -> (m)
-          poly_add_scaled!(rows[@algebra.slots[m][j]], {m*@n+i => @algebra.table[m][j]}, Q_NEG_ONE)
-          poly_add_scaled!(rows[@algebra.slots[i][m]], {m*@n+j => @algebra.table[i][m]}, Q_NEG_ONE)
+          @algebra.terms(m, j).each -> (k, q)
+            poly_add_scaled!(rows[k], {m*@n+i => q}, Q_NEG_ONE)
+          @algebra.terms(i, m).each -> (k, q)
+            poly_add_scaled!(rows[k], {m*@n+j => q}, Q_NEG_ONE)
         rows.each_with_index -> (row, k)
           if !row.empty?()
             eliminate(row, [k, i, j])

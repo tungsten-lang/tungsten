@@ -1,0 +1,9 @@
++ check.shift : ∃ d b a c : ℚ, 114 = 2*(b*c+d^2+4*d) ∧ 44 = a*c+c*d+4*c ∧ a*b+b*d+4*b = 33 ∧ 3*(a^2+b*c+4*a) = 72
++ check.companion : ∃ a b c d : ℚ, a^2+b*c = -17 ∧ a*b+b*d = 0 ∧ a*c+c*d = 0 ∧ b*c+d^2 = -17
++ check.multiple : ∃ a b : ℚ, a+b = 12 ∧ (a*b)^2-61*a*b+910 = 0
++ check.cubic : ∃ x : ℚ, x^6+123*x^3-250 = 0
++ check.rational : ∃ x : ℚ, 16*x^4-232*x^2+441 = 0
++ check.reflection : ∃ f : ℚ → ℚ, f 0 = 33 ∧ (∀ x : ℚ, f x * f (-x) = x^4-130*x^2+1089)
++ check.order : ∃ a b : ℚ, a = b^2+4*b+9 ∧ a^2 = 900
++ check.pivots : ∃ a b : ℚ, a+b = 12 ∧ a^3*(12-b)-58*a^2+441 = 0
++ check.fractions : ∃ a b c d : ℚ, a^2+b*c = 4 ∧ a*b+b*d = 21/4 ∧ a*c+c*d = 7 ∧ b*c+d^2 = 37/4

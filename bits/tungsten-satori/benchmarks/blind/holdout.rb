@@ -6,8 +6,12 @@ require_relative "run"
 
 module Blind
   class Holdout < Trial
-    def initialize(lean, current, previous, dir, seconds, size)
+    def initialize(lean, current, previous, dir, seconds, size, exclude: [])
       super(lean, current, dir, seconds)
+      @banks, @examples = exclude.partition { |path| File.extname(path) == ".json" }
+      unless @examples.all? { |path| File.extname(path) == ".sat" }
+        raise ArgumentError, "expected .json banks or .sat examples"
+      end
       @previous = previous
       @size = size
     end
@@ -15,6 +19,7 @@ module Blind
     def seal_data
       core = File.expand_path("../../prelude/core.sat", __dir__)
       fingerprint.merge(suite: "family-holdout", per_family: @size,
+                        excluded_banks_sha256: @banks.map { |file| Digest::SHA256.file(file).hexdigest },
                         previous_sha256: Digest::SHA256.file(@previous).hexdigest,
                         prelude_sha256: Digest::SHA256.file(core).hexdigest,
                         development_sha256: Digest::SHA256.hexdigest(development_files.map { |f| Digest::SHA256.file(f).hexdigest }.join),
@@ -38,7 +43,7 @@ module Blind
     end
 
     def development_files
-      [File.join(__dir__, "development.sat")] + Dir.glob(File.join(__dir__, "../discovery/*.sat")).sort
+      [File.join(__dir__, "development.sat")] + Dir.glob(File.join(__dir__, "../discovery/*.sat")).sort + @examples
     end
 
     def cases_from(bank, seed)
@@ -46,6 +51,12 @@ module Blind
       development = Blind.generate("0" * 32, 30, extended: true).values
       names = development.map(&:family).to_set.merge(%w[discovery false identity copy])
       shapes = development.to_h { |item| [shape(item.goal), item.family] }
+      @banks.each do |file|
+        JSON.parse(File.read(file)).each do |family|
+          names.add(family.fetch("family"))
+          family.fetch("cases").each { |item| shapes[shape(item.fetch("goal"))] = :retired }
+        end
+      end
       development_files.each do |file|
         File.read(file).split(/^\+ /).each do |chunk|
           header = chunk.lines.take_while.with_index { |line, i| i.zero? || line.start_with?(" ") }.join
@@ -122,10 +133,12 @@ if $PROGRAM_NAME == __FILE__
   seconds = 30
   size = 2
   seed = nil
+  exclude = []
   cli = OptionParser.new do |o|
     o.banner = "Usage: ruby holdout.rb [options] seal|score SATORI PREVIOUS DIRECTORY [BANK.json]"
     o.on("--lean PATH") { |p| lean = p }
     o.on("--timeout N", Integer) { |n| seconds = n }
+    o.on("--exclude FILE", "Exclude a public .json bank or .sat examples (repeatable)") { |path| exclude << path }
     o.on("--per-family N", Integer) { |n| size = n }
     o.on("--seed HEX", "Replay a revealed ordering") { |s| seed = s.downcase }
   end
@@ -136,7 +149,7 @@ if $PROGRAM_NAME == __FILE__
     abort cli.to_s unless seconds.positive? && size.positive? && (!seed || seed.match?(/\A[0-9a-f]{32}\z/))
     current, previous, dir = [current, previous, dir].map { |p| File.expand_path(p) }
     abort cli.to_s unless [current, previous].all? { |p| File.file?(p) && File.executable?(p) }
-    trial = Blind::Holdout.new(lean, current, previous, dir, seconds, size)
+    trial = Blind::Holdout.new(lean, current, previous, dir, seconds, size, exclude: exclude)
     cmd == "seal" ? trial.seal : exit(trial.score(file, seed))
   rescue SatoriLean::Failed, SatoriLean::Unsupported, SystemCallError, ArgumentError, TypeError, KeyError, JSON::ParserError => e
     abort e.message

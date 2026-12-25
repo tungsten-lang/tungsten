@@ -1,0 +1,26 @@
+--- a/bits/tungsten-satori/lib/symmetry.w
++++ b/bits/tungsten-satori/lib/symmetry.w
+@@ -522,10 +522,8 @@
+       return assignments(out, linear[0], linear[1], 1)
+     power = power_choice(rows)
+     if power != nil
+-      # A unique power root is forced. Substituting it first cannot
+-      # increase support and avoids racing permutations of the same work.
+-      if power[1].size <= 1
+-        return assignments(out, power[0], power[1], 1)
++      if power[1].empty?()
++        return []
+       assignments(out, power[0], power[1], 1)
+     aux = auxiliary(rows)
+     if aux != nil
+@@ -548,9 +546,7 @@
+       id = candidate[2]
+       rhs = p.dup()
+       rhs.delete(id)
+-      # Stagger alternate pivots so a chain of forced substitutions
+-      # can finish before tied pivots consume the entire probe budget.
+-      offer(out, candidate[0] + 3*i, [:assign, candidate[1], poly_scale(rhs, q_div(Q_NEG_ONE, p[id]))])
++      offer(out, candidate[0], [:assign, candidate[1], poly_scale(rhs, q_div(Q_NEG_ONE, p[id]))])
+     if out.empty?()
+       choice = choose(rows, [])
+       assignments(out, choice[0], choice[1], 8)

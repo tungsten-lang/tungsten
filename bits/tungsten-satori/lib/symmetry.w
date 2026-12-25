@@ -137,20 +137,23 @@
         # several free entries. The original row still fixes its value.
         if q_zero?(a)
           return [var, [q_div(q_neg(c), b)]]
-        d = q_sub(q_mul(b, b), q_mul([4, 1], q_mul(a, c)))
-        if d[0] < 0
-          return [var, []]
-        r = q_make(d[0].isqrt, d[1].isqrt)
-        if q_mul(r, r) != d
-          return [var, []]
-        den = q_add(a, a)
-        return [var, [q_div(q_sub(r, b), den), q_div(q_neg(q_add(b, r)), den)].uniq]
+        return [var, quadratic_roots(a, b, c)]
     if free == nil
       values.each_with_index -> (v, i)
         if v == nil
           free = i+1
           break
     [free, [Q_ZERO, Q_ONE, Q_NEG_ONE, [2, 1], [-2, 1], [1, 2], [-1, 2]]]
+
+  -> quadratic_roots(a, b, c)
+    d = q_sub(q_mul(b, b), q_mul([4, 1], q_mul(a, c)))
+    if d[0] < 0
+      return []
+    r = q_make(d[0].isqrt, d[1].isqrt)
+    if q_mul(r, r) != d
+      return []
+    den = q_add(a, a)
+    [q_div(q_sub(r, b), den), q_div(q_neg(q_add(b, r)), den)].uniq
 
   -> substitute(rows, axis, value)
     out = []
@@ -270,7 +273,7 @@
           return []
       if collect(body) && !@equations.empty?()
         @grammar = ActionGrammar.new(1, @ctx)
-        eliminate(@equations, Array.new(@count, nil), [])
+        eliminate()
         if !@answers.empty?()
           return @answers.uniq
       degree += 1
@@ -317,17 +320,54 @@
     @model[f.vkey] = arity == 0 ? row : mk_lams(args, row)
     true
 
-  # Eliminate an entry whenever its coefficient is a nonzero constant.
-  # The remainder may be nonlinear in all the other entries. Prefer
-  # sparse rewrites to avoid inflating the next elimination step.
-  -> pivot(rows)
-    best = nil
-    score = 1000
+  -> admissible?(rows)
     rows.each -> (p)
-      if p.size >= score
-        next
+      @work -= p.size
+      if @work < 0 || (p.size == 1 && p.has_key?(0)) || p.keys.any?(-> (id) @grammar.degree(id) > 12)
+        return false
+    true
+
+  # Each route carries its own reconstruction script. Two orders that
+  # reach the same residual system can therefore share a search, even if
+  # they express the eliminated coefficients in different ways.
+  -> eliminate()
+    if !admissible?(@equations)
+      return
+    @states = []
+    @ids = {}
+    @moves = []
+    @vars = @grammar.vars(@count)
+    script = DiscoveryFrontier.new(self).solve(system_goal(@equations))
+    if script == nil
+      return
+    result = @grammar.zero(@count)
+    script.reverse.each -> (rule)
+      result[rule[0]-1] = @grammar.subst([rule[1]], result)[0]
+    if @grammar.subst(@equations, result).all?(-> (row) row.empty?())
+      emit_polynomials(result)
+
+  -> same_goal?(a, b)
+    tm_eq(a.concl, b.concl)
+
+  -> system_goal(rows)
+    key = rows.map(-> (row) poly_key(row)).sort.join("|")
+    if @ids[key] == nil
+      @ids[key] = @states.size
+      @states.push(rows)
+    Goal.new([], [], mk_nat(@ids[key]))
+
+  -> offer(out, weight, move)
+    out.push([@moves.size.to_s, weight])
+    @moves.push(move)
+
+  # Solve for an axis only when it occurs once with constant multiplier.
+  # Charge for both degree growth and the number of terms duplicated.
+  -> pivots(rows)
+    candidates = []
+    rows.each -> (p)
       possible = {}
       blocked = {}
+      degree = 1
       p.each -> (id, q)
         m = @ctx.monos[id]
         if m.size == 2 && m[1] == 1
@@ -337,16 +377,11 @@
           while k < m.size
             blocked[m[k]] = true
             k += 2
-      axis = possible.keys.find -> (i) !blocked.has_key?(i)
-      if axis != nil
-        id = possible[axis]
-        rhs = p.dup()
-        rhs.delete(id)
-        best = [axis, poly_scale(rhs, q_div(Q_NEG_ONE, p[id]))]
-        score = p.size
-      if score == 1
-        return best
-    best
+          degree = [degree, @grammar.degree(id)].max
+      possible.each -> (axis, id)
+        if !blocked.has_key?(axis)
+          candidates.push([p.size + 3*(degree-1), axis, id, p])
+    candidates.sort_by(-> (c) c[0])
 
   # For x^n = r over Q there is no coefficient enumeration. Test the exact
   # numerator and denominator roots separately, including odd negative roots.
@@ -389,32 +424,161 @@
       return [m[0], n % 2 == 0 ? [root, q_neg(root)] : [root]]
     nil
 
-  -> eliminate(rows, values, pending)
-    if @fuel <= 0 || @answers.size >= 4
-      return
+  # Match an entry of X^2 + p X = B, allowing either orientation and
+  # independent rescaling of each equation. All entries must agree on p.
+  -> matrix_entry(rows, x, y, linear, shift)
+    rows.each -> (row)
+      scale = row[x]
+      if scale == nil || scale != row[y]
+        next
+      if row.keys.any?(-> (id) id != 0 && id != x && id != y && id != linear)
+        next
+      p = q_div(row[linear] || Q_ZERO, scale)
+      if shift == nil || shift == p
+        return [p, q_div(q_neg(row[0] || Q_ZERO), scale)]
+    nil
+
+  -> matrix_roots(rows)
+    # Transposition and exchanging the two basis vectors preserve the
+    # pattern. Only the choice of the two diagonal positions matters.
+    axes = [1, 2, 3, 4]
+    axes.each -> (i)
+      axes.each -> (j)
+        if i >= j
+          next
+        order = [i] + axes.select(-> (k) k != i && k != j) + [j]
+        ids = order.map -> (k) @vars[k-1].keys[0]
+        terms = [[0, 0, 1, 2], [0, 1, 1, 3], [0, 2, 2, 3], [1, 2, 3, 3]]
+        entries = []
+        shift = nil
+        terms.each_with_index -> (t, k)
+          if entries.size == k
+            x = @ctx.mono_mul(ids[t[0]], ids[t[1]])
+            y = @ctx.mono_mul(ids[t[2]], ids[t[3]])
+            match = matrix_entry(rows, x, y, ids[k], shift)
+            if match != nil
+              shift = match[0]
+              entries.push(match[1])
+        if entries.size == 4
+          return characteristic_roots(order, entries, q_mul(shift, [1, 2]))
+    []
+
+  # Complete the square with Y = X + h I, C = B + h^2 I. For Y^2 = C
+  # the characteristic polynomial gives t Y = C + d I, where d = det Y
+  # and t = tr Y. Both signs matter at each of the two square roots.
+  -> characteristic_roots(order, entries, h)
+    a = q_add(entries[0], q_mul(h, h))
+    b = entries[1]
+    c = entries[2]
+    e = q_add(entries[3], q_mul(h, h))
+    det = q_sub(q_mul(a, e), q_mul(b, c))
+    out = []
+    quadratic_roots(Q_ONE, Q_ZERO, q_neg(det)).each -> (d)
+      trace2 = q_add(q_add(a, e), q_add(d, d))
+      quadratic_roots(Q_ONE, Q_ZERO, q_neg(trace2)).each -> (t)
+        if q_zero?(t)
+          # Trace zero requires C = -d I. Use a companion matrix so
+          # even a negative or nonsquare scalar has a rational root.
+          if !q_zero?(b) || !q_zero?(c) || a != e || a != q_neg(d)
+            next
+          values = [q_neg(h), a, Q_ONE, q_neg(h)]
+        else
+          values = [q_sub(q_div(q_add(a, d), t), h), q_div(b, t),
+            q_div(c, t), q_sub(q_div(q_add(e, d), t), h)]
+        rules = []
+        order.each_with_index -> (axis, k) rules.push([axis, poly_const(values[k])])
+        out.push(rules)
+    out
+
+  # Recognize a quadratic in an unknown monomial m. Replace just that
+  # equation by m = r for each exact root, preserving the obligation to
+  # realize r as a power or product of the original coefficients.
+  -> auxiliary(rows)
+    rows.each_with_index -> (p, index)
+      if p.size > 3
+        next
+      ids = p.keys.select(-> (id) id != 0)
+      if ids.size != 2
+        next
+      ids = ids.sort_by(-> (id) @grammar.degree(id))
+      m = ids[0]
+      if @ctx.mono_mul(m, m) == ids[1]
+        return [index, m, quadratic_roots(p[ids[1]], p[m], p[0] || Q_ZERO)]
+    nil
+
+  -> assignments(out, axis, roots, weight)
+    roots.each -> (q) offer(out, weight, [:assign, axis, poly_const(q)])
+    out
+
+  -> offers(goal, unfolds)
+    rows = @states[goal.concl.val]
+    if @fuel <= 0 || @work <= 0
+      return []
+    out = []
+    if goal.concl.val == 0 && @count == 4 && rows.size >= 4
+      matrix_roots(rows).each -> (rules) offer(out, 1, [:matrix, rules])
+    linear = linear_choice(rows)
+    if linear != nil
+      return assignments(out, linear[0], linear[1], 1)
+    power = power_choice(rows)
+    if power != nil
+      # A unique power root is forced. Substituting it first cannot
+      # increase support and avoids racing permutations of the same work.
+      if power[1].size <= 1
+        return assignments(out, power[0], power[1], 1)
+      assignments(out, power[0], power[1], 1)
+    aux = auxiliary(rows)
+    if aux != nil
+      if aux[2].empty?()
+        return []
+      m = aux[1]
+      if @grammar.degree(m) == 1
+        assignments(out, @ctx.monos[m][0], aux[2], 1)
+      else
+        aux[2].each -> (root)
+          row = poly_const(q_neg(root))
+          row[m] = Q_ONE
+          offer(out, 2, [:reduce, aux[0], row])
+    # Keep the frontier narrow on large systems. An exact root can
+    # compete with an elimination that might otherwise hide that root.
+    pivots(rows).each_with_index -> (candidate, i)
+      if i >= 3
+        return out
+      p = candidate[3]
+      id = candidate[2]
+      rhs = p.dup()
+      rhs.delete(id)
+      # Stagger alternate pivots so a chain of forced substitutions
+      # can finish before tied pivots consume the entire probe budget.
+      offer(out, candidate[0] + 3*i, [:assign, candidate[1], poly_scale(rhs, q_div(Q_NEG_ONE, p[id]))])
+    if out.empty?()
+      choice = choose(rows, [])
+      assignments(out, choice[0], choice[1], 8)
+    out
+
+  -> try_step(goal, step)
+    if @fuel <= 0 || @work <= 0
+      return nil
     @fuel -= 1
-    if rows.empty?()
-      result = values.map -> (v) poly_const(v || Q_ZERO)
-      pending.reverse.each -> (pair)
-        result[pair[0]-1] = @grammar.subst([pair[1]], result)[0]
-      return emit_polynomials(result)
-    rows.each -> (p)
-      @work -= p.size
-      if @work < 0 || (p.size == 1 && p.has_key?(0)) || p.keys.any?(-> (id) @grammar.degree(id) > 12)
-        return
-    rule = pivot(rows)
-    if rule != nil
-      vars = @grammar.vars(@count)
-      vars[rule[0]-1] = rule[1]
-      reduced = @grammar.subst(rows, vars).select -> (p) !p.empty?()
-      return eliminate(reduced, values, pending + [rule])
-    choice = power_choice(rows) || choose(rows, values)
-    choice[1].each -> (q)
-      next_rows = substitute(rows, choice[0], q)
-      if next_rows != nil
-        values[choice[0]-1] = q
-        eliminate(next_rows, values, pending)
-        values[choice[0]-1] = nil
+    rows = @states[goal.concl.val]
+    move = @moves[step.to_i]
+    script = []
+    begin
+      if move[0] == :reduce
+        reduced = rows.dup()
+        reduced[move[1]] = move[2]
+      else
+        script = move[0] == :matrix ? move[1] : [[move[1], move[2]]]
+        vars = @vars.dup()
+        script.each -> (rule) vars[rule[0]-1] = rule[1]
+        reduced = @grammar.subst(rows, vars).select -> (p) !p.empty?()
+    rescue err
+      if !err.to_s.starts_with?("action: ")
+        raise err
+      return nil
+    if !admissible?(reduced)
+      return nil
+    [script, reduced.empty?() ? [] : [system_goal(reduced)]]
 
   -> emit_polynomials(result)
     values = []

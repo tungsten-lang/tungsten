@@ -26,9 +26,15 @@ The default is two instances per family and a 30-second limit per process.
 Specify identical `--per-family N` and `--timeout N` options on both commands
 to override these values. Each output directory is single use.
 
+Pass the same `--exclude FILE` options to both commands. For a fresh run,
+include each retired JSON bank and any additional development files in
+`.sat` format. The seal covers the contents of these files. An excluded
+JSON bank reserves its family names and templates. An excluded Satori
+file reserves its existential statement templates.
+
 * `seal` hashes both Satori executables, the core prelude, evaluator, Lean
   tactics, translator and public development files. It also records the Ruby
-  and Lean versions and the process budget. It accepts no problem bank.
+  and Lean versions and the process budget. It never reads the new bank.
 * `score` checks the seal before reading the bank. Every supplied family is
   evaluated. The loader rejects repeated names, repeated problems, unequal
   family sizes and simple template overlaps across families or with the
@@ -126,3 +132,98 @@ The ordered case commitment was
 `4981fd6750bfed20416674611b1f5cb22870f407ba9ffdb12b2d8cc01d4f45a1`.
 Executable hashes can differ when rebuilding on another machine. The
 case commitment should match when replaying this bank and ordering.
+
+## Elimination and reconstruction
+
+The next pass starts from `e42edb275`. On the now-public first bank,
+the new solver recovered the two matrix roots and both reflection
+factors. All 16 positive examples passed uncached Satori audit and Lean
+replay. This is a regression result. The original score above stays fixed.
+
+* DETOUR compares up to three symbolic pivots with exact roots. It charges
+  more for substitutions that increase degree or duplicate many terms.
+  Each edge records a substitution. Equivalent residual systems can share
+  the rest of their search, and the winning path reconstructs coefficients
+  in reverse order. Each degree has a budget of 96 probes and 8,192 terms.
+* When an equation is quadratic in a monomial such as `a*b` or `x^3`,
+  the solver tries each rational root and keeps the obligation to realize
+  it using the original variables. For instance, `x^6+123*x^3-250 = 0`
+  gives `x^3 = 2` or `x^3 = -125`. The second branch gives `x = -5`.
+* For a two-by-two system `X² + pX = B`, set `Y = X + (p/2)I` and
+  `C = B + (p/2)²I`. The determinant `d` and trace `t` of `Y` satisfy
+  `d² = det C` and `t² = tr C + 2d`. Cayley–Hamilton gives `tY = C + dI`.
+  For zero trace, the search tries a companion matrix for a scalar `C`.
+  This choice can miss solutions subject to extra constraints.
+* Every proposed assignment must satisfy all the original coefficient
+  equations before the proof engine receives the witness. Failure leaves
+  the goal open. The search only proposes rational coefficients.
+
+On [nine development problems](elimination.sat), the previous solver
+solved one and the new solver solved nine. All nine passed uncached
+Satori audit and independent Lean replay.
+
+## Second family holdout
+
+I sealed both releases and the evaluator before writing
+[the second bank](heldout-v2.json). The run excluded the first bank and
+the nine additional development examples above. The same person designed
+the solver changes and the problems. This small in-house test measures
+transfer to new examples and compares just the two bundled Lean provers.
+All four solvers saw only anonymous statements, with a 30-second limit
+per process. Both Satori builds used `--release --no-lto` on `e42edb275`,
+with the candidate changing only `lib/symmetry.w`. The run used Lean
+4.34.1 and Ruby 4.0.10.
+
+| Family | Previous Satori | Sealed candidate | Lean baseline | Lean portfolio |
+| --- | ---: | ---: | ---: | ---: |
+| Circle and parabola | 0/2 | 2/2 | 0/2 | 0/2 |
+| Cubic tangency | 0/2 | 0/2 | 0/2 | 0/2 |
+| Even moments | 0/2 | 0/2 | 0/2 | 0/2 |
+| Period two | 2/2 | 2/2 | 0/2 | 0/2 |
+| Polynomial Pell | 1/2 | 0/2 | 0/2 | 0/2 |
+| Rank-one completion | 0/2 | 0/2 | 0/2 | 0/2 |
+| Squaring defect | 2/2 | 2/2 | 0/2 | 0/2 |
+| Unit eigenpair | 0/2 | 0/2 | 0/2 | 0/2 |
+| **Positive cases solved** | **5/16** | **6/16** | **0/16** | **0/16** |
+| **Whole positive families solved** | **2/8** | **3/8** | **0/8** | **0/8** |
+| Inconsistent totals accepted | 0/2 | 0/2 | 0/2 | 0/2 |
+| Opposite products accepted | 0/2 | 0/2 | 0/2 | 0/2 |
+
+Lean checked all reference witnesses and proved all four control negations.
+Both sets of successful Satori witnesses also passed combined uncached
+Satori audit and Lean replay. Every remaining outcome was an open goal.
+
+Eliminating `y` from `x²+y²=41` and `y=x²-21` produces a quadratic in
+`x²`. The new search solved both problems in this family, but also
+lost one previous proof. In the polynomial Pell case, several alternative
+pivots exhausted the 96 probes. After the reveal I made the solver propagate
+unique power roots immediately and stagger competing pivots. The recovered
+Pell witness took 45 probes at degree two. The revised solver reproduced
+all six successes and this seventh witness under both checks. This is a
+post-reveal regression result. The sealed score remains 6/16.
+
+### Replaying the second bank
+
+For the sealed candidate, use a separate checkout of `e42edb275` with
+this pass's `lib/symmetry.w` copied into the Satori library. In that
+checkout, apply [the replay patch](heldout-v2.patch) with `git apply`
+to remove the post-reveal scheduling change before building. The resulting
+`symmetry.w` SHA-256 is
+`778c3908d3d8aaa6e9de7b40a758ac40509fbce70ad70ab524a45060e704c9c2`.
+Use the unmodified release at `e42edb275` for the previous solver.
+Run the evaluator from the checkout containing the second bank.
+
+```sh
+D=bits/tungsten-satori/benchmarks/blind
+work=$(mktemp -d)
+ruby "$D/holdout.rb" --exclude "$D/heldout-v1.json" --exclude "$D/elimination.sat" \
+  seal /tmp/new /tmp/previous "$work/run"
+ruby "$D/holdout.rb" --exclude "$D/heldout-v1.json" --exclude "$D/elimination.sat" \
+  --seed 25b0c85e663da3e1bb5e621e99fbdd8a score \
+  /tmp/new /tmp/previous "$work/run" "$D/heldout-v2.json"
+```
+
+The original seal SHA-256 was
+`187a0333626d81fe6595658da8c7013be8a6a5985878551fb581ed593d3c1b04`.
+The ordered case commitment was
+`f374177f526adc81121dfdf419073a30fb887c32b293a089f9b1bb6b866d4901`.

@@ -225,7 +225,26 @@ if examples.split("  use ").size != 10 || !examples.include?("use -7/3") || !exa
 replay.run_source(examples)
 if replay.failures != 0 || replay.theorems["dev.chart"] == nil || replay.theorems["dev.product"] == nil
   raise "nonlinear coefficient or coordinate replay failed"
+# Try competing pivots before expanding a square, undo a monomial substitution,
+# and solve a shifted matrix equation in permuted, rescaled entries.
+# The companion branch covers a scalar matrix with no rational scalar root.
+systems = search.complete(File.read("bits/tungsten-satori/benchmarks/blind/elimination.sat"))
+if systems.split("  use ").size != 10 || systems.include?("  auto")
+  raise "missing coefficient reconstructions:\n" + systems
+replay.run_source(systems)
+if replay.failures != 0 || replay.theorems["check.order"] == nil
+  raise "coefficient elimination replay failed"
+# Revealed regression. Tied pivots used up the search before propagating
+# the forced zero of the highest coefficient of the second polynomial.
+pell = search.complete("+ check.pell : ∃ f g : ℚ → ℚ, f 1 = 1 ∧ g 1 = 2 ∧ " +
+  "(∀ x : ℚ, (f x)^2-(x^2-1)*(g x)^2 = 1)")
+replay.run_source(pell)
+if !pell.include?("  use fun ") || replay.failures != 0 || replay.theorems["check.pell"] == nil
+  raise "missing polynomial Pell reconstruction:\n" + pell
 checks = [
+  ["+ check.badmatrix : ∃ a b c d : ℚ, a^2+b*c = 16 ∧ a*b+b*d = 21 ∧ a*c+c*d = 28 ∧ b*c+d^2 = 38", "open goals: check.badmatrix"],
+  ["+ check.side : ∃ a b c d : ℚ, a^2+b*c = 16 ∧ a*b+b*d = 21 ∧ a*c+c*d = 28 ∧ b*c+d^2 = 37 ∧ a = d", "open goals: check.side"],
+  ["+ check.nolift : ∃ x : ℚ, x^4-5*x^2+6 = 0", "open goals: check.nolift"],
   ["+ nonrational : ∃ n : ℚ, n^3 = 7", "open goals: nonrational"],
   ["+ inconsistent : ∃ a b : ℚ, a+b = 18 ∧ a*b = 65 ∧ a = b", "open goals: inconsistent"],
   ["+ lost : ∃ f : ℚ → ℚ → ℚ, ∀ x y : ℚ, f (x+y) (x*y) = x", "open goals: lost"],

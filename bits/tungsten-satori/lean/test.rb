@@ -95,14 +95,34 @@ class LeanBackendTest < Minitest::Test
     end
   end
 
+  def test_retired_banks_and_additional_development_templates
+    folder = File.expand_path("../benchmarks/blind", __dir__)
+    files = %w[heldout-v1.json elimination.sat].map { |name| File.join(folder, name) }
+    trial = Blind::Holdout.new(nil, nil, nil, nil, 10, 1, exclude: files)
+    cases = [{ "goal" => "∃ v : ℚ, v = 3", "witness" => "3" }]
+    error = assert_raises(ArgumentError) { trial.cases_from([{ "family" => "iteration_root", "cases" => cases }], "0" * 32) }
+    assert_match(/reserved/, error.message)
+    ["∃ h : ℚ → ℚ, h 0 = 7 ∧ (∀ y : ℚ, h (h y) = 9*y+28)", "∃ y : ℚ, y^6+7*y^3-8 = 0"].each do |goal|
+      cases.first["goal"] = goal
+      error = assert_raises(ArgumentError) { trial.cases_from([{ "family" => "renamed", "cases" => cases }], "0" * 32) }
+      assert_match(/overlapping/, error.message)
+    end
+  end
+
   def test_frozen_solvers_checked_before_reading_bank
     Dir.mktmpdir do |dir|
       exe = File.join(dir, "stub")
       File.write(exe, "before")
-      trial = Blind::Holdout.new(ENV.fetch("LEAN", "lean"), exe, exe, File.join(dir, "sealed"), 10, 2)
+      bank = File.join(dir, "retired.json")
+      File.write(bank, "[]")
+      trial = Blind::Holdout.new(ENV.fetch("LEAN", "lean"), exe, exe, File.join(dir, "sealed"), 10, 2, exclude: [bank])
       capture_io { trial.seal }
+      missing = File.join(dir, "unavailable.json")
+      File.write(bank, "[{}]")
+      assert_raises(SatoriLean::Failed) { trial.score(missing) }
+      File.write(bank, "[]")
       File.write(exe, "after")
-      assert_raises(SatoriLean::Failed) { trial.score(File.join(dir, "unavailable.json")) }
+      assert_raises(SatoriLean::Failed) { trial.score(missing) }
     end
   end
 

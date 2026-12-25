@@ -226,24 +226,33 @@ fn check_cache_transition() i64
   1
 
 # Build the operands before clearing the thread cache. The two
-# normalized low words differ above bit 32 but select the same set.
+# normalized low words differ above bit 32. Both select the last
+# of the 1024 sets, including after a 63-bit right shift.
 # On ARM64 the second key fills the inline pair. The next division
 # promotes the cache. Revisit both keys with a different quotient.
 top = 1 << 511
-odd = top + 37
-even = top + (((1 << 62) + 37) << 63)
+last_key = (1 << 15) - 1
+odd = top + last_key
+even = top + (((1 << 62) + last_key) << 63)
+third = top + (1 << 61) + last_key
 q = top + 17
 other = top + (1 << 255) + 19
 odd_first = odd * q
 even_first = even * q
 odd_next = odd * other
 even_next = even * other
+third_first = third * q
 ccall_nobox("w_rt_bigint_release_thread_tls")
 if odd_first.divexact(odd) != q || odd_next.divexact(odd) != other || even_first.divexact(even) != q
   << "FAIL BigInt inline inverse reuse"
   exit 1
 if odd_next.divexact(odd) != other || even_next.divexact(even) != other || odd_first.divexact(odd) != q
   << "FAIL BigInt promoted inverse reuse"
+  exit 1
+# The third key evicts odd. Reinserting odd moves the third
+# key to the second entry, where the next division must find it.
+if third_first.divexact(third) != q || odd_next.divexact(odd) != other || third_first.divexact(third) != q
+  << "FAIL BigInt promoted inverse eviction"
   exit 1
 ccall_nobox("w_rt_bigint_release_thread_tls")
 if even_first.divexact(even) != q

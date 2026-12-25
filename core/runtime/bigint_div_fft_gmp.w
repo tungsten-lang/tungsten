@@ -3731,14 +3731,12 @@ on arm64
   # the four-word kernel, preserve x12 and x1 through the shift.
   # Normalize the low divisor word first so its cache lookup and
   # inverse calculation need not wait for the shifted dividend.
-  # x2 is free after normalization. Load the secondary inverse there
-  # and copy it only on a hit. On a miss, reuse x2 for the new seed
-  # and demote x12 and x1 while the first multiply is in flight.
-  # Keep both key/inverse pairs at +32 and +48 stable on alternating
-  # hits. On a miss, demote the first pair and refine (3*d) XOR 2
-  # from five correct bits to 64 with four Newton steps. Separate
-  # loads and stores let the next probe read the four-limb key
-  # independently of the inverse being computed.
+  # On a primary miss, start the inverse seed in x2 while loading
+  # the second key. Only a hit needs its inverse. Keep both pairs
+  # in place on alternating hits. On a double miss, demote x12,x1
+  # and refine (3*d) XOR 2 from five correct bits to 64 with four
+  # Newton steps. Separate stores let the next probe read the
+  # four-limb key independently of the inverse being computed.
   #
   # Once the second SUBS has canceled a column, start multiplying
   # the next quotient word. MUL preserves the borrow flag for SBCS
@@ -3762,10 +3760,12 @@ on arm64
     1:
       cmp x12, x4
       b.eq 4f
-      ldp x13, x2, [x3, #48]
+      ldr x13, [x3, #48]
+      add x2, x4, x4, lsl #1
+      eor x2, x2, #2
       cmp x13, x4
       b.ne 7f
-      mov x1, x2
+      ldr x1, [x3, #56]
     4:
       mul x8, x8, x1
       umulh x12, x8, x4
@@ -3827,8 +3827,6 @@ on arm64
       lsr x11, x11, x16
       b 1b
     7:
-      add x2, x4, x4, lsl #1
-      eor x2, x2, #2
       mov x14, #1
       msub x13, x4, x2, x14
       stp x12, x1, [x3, #48]
@@ -3855,13 +3853,16 @@ on arm64
   # x3 starts at the inline pair of entries or the table. The CMP
   # on x5 survives TBZ and the flag-preserving shifts in the even
   # path. Only the table is indexed, always by the normalized word.
-  # Each of the 64 sets contains two (key, inverse) pairs, 32 bytes
-  # in total. Compare all 64 bits of the key on both probes.
+  # The promoted table uses bits 5..14 as a set index. Each
+  # 32-byte set holds two full (key, inverse) pairs. Check all
+  # 64 key bits even when the selected set matches.
   # For an odd divisor with no table, solve8 has already checked
   # that the second inline entry is empty. At 9 a primary hit
   # goes to the product at 4. A miss goes directly to refill at 7.
   # At 6 start the product in x22 while checking the primary key.
   # On a miss x12 stays intact for the second or new inverse at 4.
+  # Reuse x22 for the seed while probing the second key. The
+  # inline miss at 9 skips that probe, so it supplies its own seed.
   # Keep x1 and x21 intact until we know whether to demote the pair.
   # Store the first quotient word independently so a caller can
   # read it without waiting for the second multiply chain.
@@ -3888,7 +3889,7 @@ on arm64
       ldp x10, x11, [x1, #64]
       tbz x4, #0, 2f
       b.eq 9f
-      and x1, x4, #2016
+      and x1, x4, #32736
       add x3, x3, x1
       ldp x1, x21, [x3]
       ldp x19, x20, [x2, #64]
@@ -3896,10 +3897,12 @@ on arm64
       cmp x1, x4
       mul x22, x12, x21
       b.eq 8f
-      ldp x2, x22, [x3, #16]
+      ldr x2, [x3, #16]
+      add x22, x4, x4, lsl #1
+      eor x22, x22, #2
       cmp x2, x4
       b.ne 7f
-      mov x21, x22
+      ldr x21, [x3, #24]
     4:
       mul x22, x12, x21
     8:
@@ -4032,8 +4035,6 @@ on arm64
       ldp x19, x20, [sp], #32
       ret
     7:
-      add x22, x4, x4, lsl #1
-      eor x22, x22, #2
       stp x1, x21, [x3, #16]
       mov x21, #1
       msub x2, x4, x22, x21
@@ -4099,7 +4100,7 @@ on arm64
       orr x19, x19, x22
       lsr x20, x20, x2
       b.eq 5f
-      and x1, x4, #2016
+      and x1, x4, #32736
       add x3, x3, x1
     5:
       ldp x1, x21, [x3]
@@ -4109,6 +4110,8 @@ on arm64
       ldp x19, x20, [x2, #64]
       cmp x1, x4
       b.eq 4b
+      add x22, x4, x4, lsl #1
+      eor x22, x22, #2
       b 7b
     ASM
 
@@ -9650,8 +9653,9 @@ on arm64
 
   fn __bdiv_create_table(tls) (i64) i64
     Tungsten.noinline!
-    # 64 sets of 32 bytes, indexed with the mask 2016 in __bdiv_exact_eight.
-    __bi_init_storage(__bi_pool_from_cache(tls), 2048)
+    # Both index masks in __bdiv_exact_eight are the table size
+    # minus one set (32768 - 32). Allocate only after promotion.
+    __bi_init_storage(__bi_pool_from_cache(tls), 32768)
 
 on !arm64
   fn __bdiv_exact_solve8(a, b, low) (i64 i64 i64) i64

@@ -1,0 +1,51 @@
+[
+  {
+    "family": "split_cubic",
+    "cases": [
+      { "goal": "∃ a b c : ℚ, ∀ x : ℚ, (x-a)*(x-b)*(x-c) = x^3-19*x^2+103*x-165", "witness": "3, 5, 11" },
+      { "goal": "∃ a b c : ℚ, ∀ x : ℚ, (x-a)*(x-b)*(x-c) = x^3-12*x^2-x+252", "witness": "-4, 7, 9" }
+    ]
+  },
+  {
+    "family": "complex_cube",
+    "cases": [
+      { "goal": "∃ a b : ℚ, a^3-3*a*b^2 = -198 ∧ 3*a^2*b-b^3 = 10", "witness": "3, 5" },
+      { "goal": "∃ a b : ℚ, a^3-3*a*b^2 = 7 ∧ 3*a^2*b-b^3 = -524", "witness": "7, -4" }
+    ]
+  },
+  {
+    "family": "two_squares",
+    "cases": [
+      { "goal": "∃ f g : ℚ → ℚ, f 0 = 3 ∧ g 0 = 0 ∧ (∀ x : ℚ, (f x)^2+(g x)^2 = x^4+31*x^2+9)", "witness": "fun x => x^2+3, fun x => 5*x" },
+      { "goal": "∃ f g : ℚ → ℚ, f 0 = -5 ∧ g 0 = 0 ∧ (∀ x : ℚ, (f x)^2+(g x)^2 = 4*x^4+29*x^2+25)", "witness": "fun x => 2*x^2-5, fun x => 7*x" }
+    ]
+  },
+  {
+    "family": "oriented_gram",
+    "cases": [
+      { "goal": "∃ a b c d : ℚ, a^2+c^2 = 25 ∧ a*b+c*d = 43 ∧ b^2+d^2 = 74 ∧ a*d-b*c = 1", "witness": "3, 5, 4, 7" },
+      { "goal": "∃ a b c d : ℚ, a^2+c^2 = 25 ∧ a*b+c*d = -19 ∧ b^2+d^2 = 85 ∧ a*d-b*c = 42", "witness": "4, 2, -3, 9" }
+    ]
+  },
+  {
+    "family": "nonlinear_feedback",
+    "cases": [
+      { "goal": "∃ x y z : ℚ, y = x^2+1 ∧ z = x*y+2 ∧ z+2*y = 104", "witness": "4, 17, 70" },
+      { "goal": "∃ x y z : ℚ, y = x^2+1 ∧ z = x*y+2 ∧ z+2*y = -76", "witness": "-5, 26, -128" }
+    ]
+  },
+  {
+    "family": "difference_operator",
+    "cases": [
+      { "goal": "∃ f : ℚ → ℚ, ∃ r : ℚ, f 0 = 0 ∧ f 1 = 6 ∧ f 2 = 24 ∧ (∀ x : ℚ, x*(f (x+1)-f x) = r*f x)", "witness": "fun x => x*(x+1)*(x+2), 3" },
+      { "goal": "∃ f : ℚ → ℚ, ∃ r : ℚ, f 0 = 0 ∧ f 1 = 15 ∧ f 3 = 105 ∧ (∀ x : ℚ, x*(f (x+2)-f x) = r*f x)", "witness": "fun x => x*(x+2)*(x+4), 6" }
+    ]
+  },
+  {
+    "family": "inconsistent_scaling",
+    "cases": [
+      { "goal": "∃ a b c : ℚ, a*b = 6 ∧ a*b*c = 17 ∧ c = 3", "false": true },
+      { "goal": "∃ a b c : ℚ, a*b = 15 ∧ a*b*c = -25 ∧ c = -2", "false": true }
+    ]
+  }
+]

@@ -227,3 +227,100 @@ The original seal SHA-256 was
 `187a0333626d81fe6595658da8c7013be8a6a5985878551fb581ed593d3c1b04`.
 The ordered case commitment was
 `f374177f526adc81121dfdf419073a30fb887c32b293a089f9b1bb6b866d4901`.
+
+## Discovering relations across equations
+
+Starting from `d1280e49a`, Satori now row-reduces small coefficient
+systems with monomials as columns. It can recover a measured quantity
+even when several equations must be combined to isolate it.
+
+* A sum of two or three weighted powers suggests a set of unknown
+  coordinates. The search asks for further power sums or elementary
+  symmetric functions. Newton's identities give a quadratic or cubic
+  whose rational roots can be lifted back to the original coordinates.
+* A pair of known nonzero products `uv` and `uw` supplies the ratio
+  `v/w`. The solver can use this in symmetric and rectangular rank-one
+  completions. Zero observations never serve as divisors.
+* A homogeneous system `(A + tB)v = 0` suggests testing rational roots
+  of its determinant. The solver handles two or three vector components.
+  It also recovers both eigenvalues in two-dimensional symmetric
+  factorizations `Q diag(r,s) Qᵀ` with orthogonal columns `(x,y)` and
+  `(-y,x)` of known common length.
+* In larger polynomial models, the solver compares the exponent
+  parities of all terms in each nonlinear equation. Sign changes that
+  preserve each equation up to a sign suggest setting the flipped
+  coefficients to zero. The solver still checks every linear constraint.
+  This recovered the degree-three polynomial Pell witness
+  `f(x) = 4x³ − 3x` and `g(x) = 4x² − 1`.
+
+The row analysis considers up to four coefficients, twelve equations
+and twelve terms per equation. For cubics, the primitive integer leading
+and constant coefficients have a magnitude limit of 1,048,576 and the
+search considers up to 1,024 positive divisor pairs. A zero constant
+allows immediate deflation. Sign search considers groups of at most
+16 elements. All of these are bounded proposals for DETOUR. A failed
+search leaves the theorem open.
+
+The previous release solved 2/15 [development problems](relations.sat)
+and the candidate solved 15/15. On replay of the second bank, the
+previous release solved 7/16 and the candidate solved 16/16. This
+includes the two cases in each of the even moment, rank-one, unit
+eigenpair and cubic tangency families, plus the outstanding Pell case.
+The candidate's 107 positive regression cases passed both uncached
+Satori audit and independent Lean verification. All 29 negative
+regression cases stayed open. These counts include public benchmarks
+and development cases. The original holdout scores remain unchanged.
+
+## Third family holdout
+
+The [third bank](heldout-v3.json) contains six positive families and
+one control family. I sealed both solvers and the evaluator before
+writing the bank, then scored every case once. The exclusions covered
+both retired banks and all three public development sets. The evaluator
+always includes `development.sat`. I wrote the solver changes and the
+test problems, so this remains a small in-house comparison. The Lean
+numbers measure just the two bundled tactics.
+
+| Family | Previous Satori | Sealed candidate | Lean baseline | Lean portfolio |
+| --- | ---: | ---: | ---: | ---: |
+| Complex cube roots | 0/2 | 0/2 | 0/2 | 0/2 |
+| Difference operator | 2/2 | 2/2 | 0/2 | 0/2 |
+| Nonlinear feedback | 0/2 | 2/2 | 0/2 | 0/2 |
+| Oriented Gram matrix | 2/2 | 2/2 | 0/2 | 0/2 |
+| Splitting a cubic | 0/2 | 2/2 | 0/2 | 0/2 |
+| Sum of two polynomial squares | 0/2 | 2/2 | 0/2 | 0/2 |
+| **Positive cases solved** | **4/12** | **10/12** | **0/12** | **0/12** |
+| **Whole positive families solved** | **2/6** | **5/6** | **0/6** | **0/6** |
+| Inconsistent scalings accepted | 0/2 | 0/2 | 0/2 | 0/2 |
+
+Lean verified the 12 reference witnesses and both control negations.
+All successful witnesses from both Satori releases also passed combined
+uncached Satori audits and independent Lean replay. The remaining cases
+were open, with no timeouts or rejected proofs. Both complex cube roots
+require recovering a rational pair from two coupled cubic equations.
+The new univariate cubic solver alone did not find these witnesses.
+
+Both builds used `--release --no-lto` with the same compiler. The previous
+release was `d1280e49a`. The candidate used that revision with the changes
+to `lib/symmetry.w` and the new `lib/coefficient_relations.w`. The evaluator
+and prelude came from `d1280e49a`, with Lean 4.34.1, Ruby 4.0.10 and
+a 30-second limit per process.
+
+### Replaying the third bank
+
+```sh
+D=bits/tungsten-satori/benchmarks/blind
+work=$(mktemp -d)
+ruby "$D/holdout.rb" --exclude "$D/heldout-v1.json" --exclude "$D/heldout-v2.json" \
+  --exclude "$D/elimination.sat" --exclude "$D/relations.sat" \
+  seal /tmp/new /tmp/previous "$work/run"
+ruby "$D/holdout.rb" --exclude "$D/heldout-v1.json" --exclude "$D/heldout-v2.json" \
+  --exclude "$D/elimination.sat" --exclude "$D/relations.sat" \
+  --seed e634166fbc3be1cf666eabce5c3bb0e2 score \
+  /tmp/new /tmp/previous "$work/run" "$D/heldout-v3.json"
+```
+
+The original seal SHA-256 was
+`694ce70daac17de12579ac0dc64327a884c323b63f836a63babcacf879000622`.
+The ordered case commitment was
+`4ab8c7437121d4cda8d86045a0be4a35ab2b76d24ca8d569b2ed81097b205ff1`.

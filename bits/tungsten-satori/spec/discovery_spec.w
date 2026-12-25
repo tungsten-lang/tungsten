@@ -241,7 +241,24 @@ pell = search.complete("+ check.pell : ∃ f g : ℚ → ℚ, f 1 = 1 ∧ g 1 = 
 replay.run_source(pell)
 if !pell.include?("  use fun ") || replay.failures != 0 || replay.theorems["check.pell"] == nil
   raise "missing polynomial Pell reconstruction:\n" + pell
+# Mixed power sums and product observations, generalized eigenpairs,
+# orthogonal factorizations, and a sign symmetry broken by linear guards.
+relations = search.complete(File.read("bits/tungsten-satori/benchmarks/blind/relations.sat"))
+if relations.split("  use ").size != 16 || relations.include?("  auto") || !relations.include?("use 7/3")
+  raise "expected explicit structure witnesses:\n" + relations
+replay.run_source(relations)
+if replay.failures != 0 || replay.theorems["rel.scaled"] == nil || replay.theorems["rel.symmetry"] == nil
+  raise "structure witness replay failed"
 checks = [
+  ["+ rel.impossible : ∃ x y : ℚ, x^2+y^2 = 74 ∧ x^4+y^4 = 3026 ∧ x^2*y^2 = 1226", "open goals: rel.impossible"],
+  ["+ rel.negative : ∃ a b c : ℚ, a*b = 35 ∧ a*c = 55 ∧ b*c = -77", "open goals: rel.negative"],
+  ["+ rel.minor : ∃ a b c d : ℚ, a*c = 35 ∧ b*c = 77 ∧ a*d = 65 ∧ b*d = 142", "open goals: rel.minor"],
+  ["+ rel.forced : ∃ a b c : ℚ, a*b = 0 ∧ a*c = 3 ∧ b*c = 5", "open goals: rel.forced"],
+  ["+ rel.rotation : ∃ x y t : ℚ, x^2+y^2 = 1 ∧ -y = t*x ∧ x = t*y", "open goals: rel.rotation"],
+  ["+ rel.norm : ∃ x y t : ℚ, x^2+y^2 = 3 ∧ 11*x+12*y = t*x ∧ 12*x+18*y = t*y", "open goals: rel.norm"],
+  ["+ rel.irrational : ∃ x y r s : ℚ, x^2+y^2 = 1 ∧ r*x^2+s*y^2 = 1 ∧ (r-s)*x*y = 1 ∧ r*y^2+s*x^2 = 0", "open goals: rel.irrational"],
+  ["+ rel.order : ∃ x y r s : ℚ, x^2+y^2 = 1 ∧ r*x^2+s*y^2 = 11 ∧ (r-s)*x*y = 12 ∧ r*y^2+s*x^2 = 18 ∧ r = s", "open goals: rel.order"],
+  ["+ rel.broken : ∃ f g : ℚ → ℚ, f 1 = 2 ∧ g 1 = 6 ∧ (∀ x : ℚ, (f x)^2-(x^2-1)*(g x)^2 = 1)", "open goals: rel.broken"],
   ["+ check.badmatrix : ∃ a b c d : ℚ, a^2+b*c = 16 ∧ a*b+b*d = 21 ∧ a*c+c*d = 28 ∧ b*c+d^2 = 38", "open goals: check.badmatrix"],
   ["+ check.side : ∃ a b c d : ℚ, a^2+b*c = 16 ∧ a*b+b*d = 21 ∧ a*c+c*d = 28 ∧ b*c+d^2 = 37 ∧ a = d", "open goals: check.side"],
   ["+ check.nolift : ∃ x : ℚ, x^4-5*x^2+6 = 0", "open goals: check.nolift"],

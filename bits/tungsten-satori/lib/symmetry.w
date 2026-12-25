@@ -1,3 +1,5 @@
+use coefficient_relations
+
 # Find a simultaneous change of coordinates from polynomial identities.
 # Replace each unknown function with a row of a symbolic matrix. Equate
 # coefficients in the universally quantified variables, leaving polynomial
@@ -412,16 +414,83 @@
         next
       n = m[1]
       q = q_div(q_neg(p[0] || Q_ZERO), p[id])
-      if q_zero?(q)
-        return [m[0], [Q_ZERO]]
-      if q[0] < 0 && n % 2 == 0
-        return [m[0], []]
-      a = exact_root(q[0].abs, n)
-      b = exact_root(q[1], n)
-      if a == nil || b == nil
-        return [m[0], []]
-      root = q_make(q[0] < 0 ? -a : a, b)
-      return [m[0], n % 2 == 0 ? [root, q_neg(root)] : [root]]
+      return [m[0], power_roots(q, n)]
+    nil
+
+  -> power_roots(q, n)
+    if n == 1 || q_zero?(q)
+      return [q]
+    if n > 8 || (q[0] < 0 && n % 2 == 0)
+      return []
+    a = exact_root(q[0].abs, n)
+    b = exact_root(q[1], n)
+    if a == nil || b == nil
+      return []
+    root = q_make(q[0] < 0 ? -a : a, b)
+    n % 2 == 0 ? [root, q_neg(root)] : [root]
+
+  # Clear denominators into a primitive integer cubic. By the rational
+  # root theorem, only divisors of the two endpoints need testing. Once
+  # one root is found, deflate exactly and solve the remaining quadratic.
+  -> divisors(n)
+    out = []
+    i = 1
+    while i*i <= n
+      if n % i == 0
+        out.push(i)
+        if i*i != n
+          out.push(n / i)
+      i += 1
+    out
+
+  -> rational_roots(c)
+    if c.size > 3 && !q_zero?(c[3])
+      if q_zero?(c[0])
+        return ([Q_ZERO] + quadratic_roots(c[3], c[2], c[1])).uniq
+      den = 1
+      c.each -> (q) den = zmul(den / int_gcd(den, q[1]), q[1])
+      coeffs = c.map(-> (q) zmul(q[0], den / q[1]))
+      content = 0
+      coeffs.each -> (n) content = int_gcd(content, n)
+      constant = coeffs[0].abs / content
+      leading = coeffs[3].abs / content
+      if constant > 1048576 || leading > 1048576
+        return []
+      nums = divisors(constant)
+      dens = divisors(leading)
+      if nums.size * dens.size > 1024
+        return []
+      dens.each -> (d)
+        nums.each -> (n)
+          if int_gcd(n, d) == 1
+            [q_make(n, d), q_make(-n, d)].each -> (root)
+              b = q_add(c[2], q_mul(c[3], root))
+              a = q_add(c[1], q_mul(b, root))
+              if q_zero?(q_add(c[0], q_mul(a, root)))
+                return ([root] + quadratic_roots(c[3], b, a)).uniq
+      return []
+    if !q_zero?(c[2])
+      return quadratic_roots(c[2], c[1], c[0])
+    q_zero?(c[1]) ? [] : [q_div(q_neg(c[0]), c[1])]
+
+  -> cubic_choice(rows)
+    rows.each -> (p)
+      axis = nil
+      coeffs = [p[0] || Q_ZERO, Q_ZERO, Q_ZERO, Q_ZERO]
+      valid = true
+      p.each -> (id, q)
+        if id == 0
+          next
+        m = @ctx.monos[id]
+        if m.size != 2 || m[1] > 3 || (axis != nil && axis != m[0])
+          valid = false
+          next
+        axis = m[0]
+        coeffs[m[1]] = q
+      if valid && !q_zero?(coeffs[3])
+        roots = rational_roots(coeffs)
+        if !roots.empty?()
+          return [axis, roots]
     nil
 
   # Match an entry of X^2 + p X = B, allowing either orientation and
@@ -510,13 +579,104 @@
     roots.each -> (q) offer(out, weight, [:assign, axis, poly_const(q)])
     out
 
+  # Structural moves are hints. Retain ordinary elimination routes,
+  # in particular for singular pencils and unconstrained zero vectors.
+  -> structural_offers(out, rows)
+    if @count > 4 || rows.size > 12 || rows.any?(-> (p) p.size > 12)
+      return
+    cubic = cubic_choice(rows)
+    if cubic != nil
+      assignments(out, cubic[0], cubic[1], 1)
+    if rows.size < 2 || @count < 2
+      return
+    relations = CoefficientRelations.new(@ctx, rows)
+    # Eliminating a product can expose a pure power only in the
+    # reduced basis, while every original row still mixes two products.
+    derived = power_choice(relations.basis.values)
+    if derived != nil
+      assignments(out, derived[0], derived[1], 1)
+    ratio = relations.proportional()
+    if ratio != nil
+      offer(out, 1, [:assign, ratio[0], ratio[1]])
+    moments = relations.moments()
+    if moments != nil
+      m = moments[0]
+      roots = []
+      rational_roots(moments[2]).each -> (q)
+        roots = roots + power_roots(q_div(q, moments[1]), m[1])
+      assignments(out, m[0], roots.uniq, 2)
+    if @count == 4 && rows.size >= 4
+      factor = relations.diagonalization()
+      if factor != nil
+        axes = factor[0]
+        quadratic_roots(Q_ONE, q_neg(factor[1]), factor[2]).each -> (r)
+          s = q_sub(factor[1], r)
+          offer(out, 1, [:assign_many, [[axes[0], poly_const(r)], [axes[1], poly_const(s)]]])
+    if @count >= 3
+      @count.times -> (i)
+        c = relations.spectrum(i+1)
+        if c != nil
+          assignments(out, i+1, rational_roots(c), 2)
+
+  # Find coefficient sign changes preserving every nonlinear equation
+  # up to an overall sign. Express each sign as a linear form over F₂.
+  # Equating two monomial signs eliminates one free bit at a time.
+  -> monomial_sign(id, signs)
+    m = @ctx.monos[id]
+    mask = 0
+    i = 0
+    while i < m.size
+      if m[i+1] % 2 == 1
+        mask = mask ^ signs[m[i]-1]
+      i += 2
+    mask
+
+  -> fixed_spaces(out, rows)
+    signs = []
+    @count.times -> (i) signs.push(1 << i)
+    rows.each -> (row)
+      if row.size < 2 || !row.keys.any?(-> (id) @grammar.degree(id) > 1)
+        next
+      base = row.keys[0]
+      row.each -> (id, _)
+        diff = monomial_sign(base, signs) ^ monomial_sign(id, signs)
+        if diff != 0
+          bit = diff & (-diff)
+          @count.times -> (i)
+            if (signs[i] & bit) != 0
+              signs[i] = signs[i] ^ diff
+    # Only try small symmetry groups. The linear normalizations may
+    # break the symmetry, so a fixed subspace is always optional.
+    flips = [0]
+    @count.times -> (i)
+      mask = 0
+      @count.times -> (j)
+        if (signs[j] & (1 << i)) != 0
+          mask = mask | (1 << j)
+      if mask != 0
+        if flips.size >= 16
+          return
+        flips = flips + flips.map(-> (f) f ^ mask)
+    flips.each -> (mask)
+      if mask == 0
+        next
+      rules = []
+      @count.times -> (i)
+        if (mask & (1 << i)) != 0
+          rules.push([i+1, poly_const(Q_ZERO)])
+      if rules.size >= 2 && rules.size < @count
+        offer(out, 3, [:assign_many, rules])
+
   -> offers(goal, unfolds)
     rows = @states[goal.concl.val]
     if @fuel <= 0 || @work <= 0
       return []
     out = []
+    if goal.concl.val == 0 && @count > 4
+      fixed_spaces(out, rows)
     if goal.concl.val == 0 && @count == 4 && rows.size >= 4
-      matrix_roots(rows).each -> (rules) offer(out, 1, [:matrix, rules])
+      matrix_roots(rows).each -> (rules) offer(out, 1, [:assign_many, rules])
+    optional = out.size
     linear = linear_choice(rows)
     if linear != nil
       return assignments(out, linear[0], linear[1], 1)
@@ -539,9 +699,13 @@
           row = poly_const(q_neg(root))
           row[m] = Q_ONE
           offer(out, 2, [:reduce, aux[0], row])
+    allow_guess = out.size == optional
+    if allow_guess
+      structural_offers(out, rows)
     # Keep the frontier narrow on large systems. An exact root can
     # compete with an elimination that might otherwise hide that root.
-    pivots(rows).each_with_index -> (candidate, i)
+    candidates = pivots(rows)
+    candidates.each_with_index -> (candidate, i)
       if i >= 3
         return out
       p = candidate[3]
@@ -551,7 +715,7 @@
       # Stagger alternate pivots so a chain of forced substitutions
       # can finish before tied pivots consume the entire probe budget.
       offer(out, candidate[0] + 3*i, [:assign, candidate[1], poly_scale(rhs, q_div(Q_NEG_ONE, p[id]))])
-    if out.empty?()
+    if allow_guess && candidates.empty?()
       choice = choose(rows, [])
       assignments(out, choice[0], choice[1], 8)
     out
@@ -568,7 +732,7 @@
         reduced = rows.dup()
         reduced[move[1]] = move[2]
       else
-        script = move[0] == :matrix ? move[1] : [[move[1], move[2]]]
+        script = move[0] == :assign_many ? move[1] : [[move[1], move[2]]]
         vars = @vars.dup()
         script.each -> (rule) vars[rule[0]-1] = rule[1]
         reduced = @grammar.subst(rows, vars).select -> (p) !p.empty?()

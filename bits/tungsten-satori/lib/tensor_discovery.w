@@ -42,9 +42,9 @@
 # A highest weight can occur several times, even with the same flip
 # eigenvalue. Each copy has its own projection and output coordinates.
 + TensorProjection
-  ro :part, :target, :offset, :width, :values
+  ro :part, :target, :offset, :width, :values, :pivot
 
-  -> new(@part,@target,@offset,@width)
+  -> new(@part,@target,@offset,@width,@pivot)
     @values = []
 
 + TensorSquare
@@ -176,25 +176,35 @@
   # Match both, without overwriting either destination.
   -> destinations()
     out = {}
-    out[Array.new(@system.simple.size,Q_ZERO).to_s] = [[:scalar,{0 => Q_ONE}]]
+    out[Array.new(@system.simple.size,Q_ZERO).to_s] = [[:scalar,{0 => Q_ONE},0]]
     raising = @system.simple.map -> (i) adjoint(i)
     @system.roots.each -> (k)
       if raising.all?(-> (op) op[k].empty?())
         weight = @system.coroots.map -> (h) @system.evaluate(h,k)
-        out[weight.to_s] = [[:adjoint,{k => Q_ONE}]]
-    @d.times -> (i)
-      if @raising.all?(-> (op) op[i].empty?())
-        key = @weights[i].to_s
-        if out[key] == nil
-          out[key] = []
-        out[key].push([:vector,{i => Q_ONE}])
+        out[weight.to_s] = [[:adjoint,{k => Q_ONE},k]]
+    # A reducible target can have several highest vectors, including
+    # linear combinations within a weight space. Each free coordinate
+    # is a dual functional on this basis of the joint kernel.
+    sys = LinearConstraints.new()
+    @raising.each -> (op)
+      rows = []
+      @d.times -> (_) rows.push({})
+      op.each_with_index -> (col,i)
+        col.each -> (k,q) rows[k][i] = q
+      rows.each_with_index -> (row,k) sys.eliminate(row,k)
+    sys.kernel(@d).each -> (v)
+      pivot = v.keys.select(-> (i) sys.pivots[i] == nil)[0]
+      key = @weights[pivot].to_s
+      if out[key] == nil
+        out[key] = []
+      out[key].push([:vector,v,pivot])
     out
 
   -> attach(part,dest,start)
     target = dest[0]
     offset = @owners.size
     width = target == :scalar ? 1 : (target == :adjoint ? @m : @d)
-    channel = TensorProjection.new(part,target,offset,width)
+    channel = TensorProjection.new(part,target,offset,width,dest[2])
     @channels[target].push(channel)
     width.times -> (_) @owners.push(channel)
     dest[1].each -> (k,q) start[offset+k] = q
@@ -250,7 +260,7 @@
   -> extract()
     @channels.each -> (target,channels)
       channels.each -> (channel)
-        if channel.part.size != channel.width
+        if channel.part.size > channel.width || (target != :vector && channel.part.size != channel.width)
           raise "form: wrong projection dimension"
         # Keep the original single-map API for consumers needing one
         # representative. Prefer alternating projections when available.

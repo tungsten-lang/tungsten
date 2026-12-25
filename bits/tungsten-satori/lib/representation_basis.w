@@ -39,6 +39,104 @@
       expr
     g.subst([p],args)[0]
 
+# Rational eigenvalues of a rational matrix are integers after clearing
+# the denominators. Faddeev-LeVerrier gives the monic characteristic
+# polynomial. For a completely real spectrum, sign changes in p(x+a)
+# count the roots strictly greater than a, including multiplicity.
+# Bisect the integer interval and check every eigenvector by elimination.
++ RationalSpectrum
+  -> new(@matrix)
+    @n = @matrix.size
+
+  -> polynomial()
+    @den = 1
+    @matrix.each -> (row)
+      row.each -> (_,q)
+        @den = zmul(@den / int_gcd(@den,q[1]),q[1])
+    entries = []
+    prev = []
+    @bound = 0
+    @matrix.each_with_index -> (row,i)
+      values = {}
+      norm = 0
+      row.each -> (j,q)
+        v = zmul(q[0],@den / q[1])
+        values[j] = v
+        norm = zadd(norm,v < 0 ? zsub(0,v) : v)
+      if norm > @bound
+        @bound = norm
+      entries.push(values)
+      prev.push({i => 1})
+    @poly = [1]
+    @n.times -> (k)
+      trace = 0
+      next_rows = []
+      entries.each_with_index -> (row,i)
+        r = {}
+        row.each -> (j,q)
+          prev[j].each -> (l,t) r[l] = zadd(r[l] || 0,zmul(q,t))
+        trace = zadd(trace,r[i] || 0)
+        next_rows.push(r)
+      coeff = zsub(0,trace) / (k+1)
+      @poly.push(coeff)
+      next_rows.each_with_index -> (r,i) r[i] = zadd(r[i] || 0,coeff)
+      prev = next_rows
+
+  -> above(a)
+    shifted = @poly.dup()
+    @n.times -> (i)
+      j = 1
+      while j <= @n-i
+        shifted[j] = zadd(shifted[j],zmul(a,shifted[j-1]))
+        j += 1
+    changes = 0
+    positive = true
+    shifted.each -> (v)
+      if v != 0 && (v > 0) != positive
+        positive = !positive
+        changes += 1
+    changes
+
+  -> values()
+    polynomial()
+    out = []
+    todo = [[zsub(0,@bound),@bound,@n,0]]
+    while !todo.empty?()
+      interval = todo.pop()
+      lo = interval[0]
+      hi = interval[1]
+      if lo == hi
+        v = 0
+        @poly.each -> (c) v = zadd(zmul(v,lo),c)
+        if v != 0
+          return []
+        out.push(q_make(lo,@den))
+        next
+      mid = zadd(lo,zsub(hi,lo) / 2)
+      count = above(mid)
+      if count > interval[2] || count < interval[3]
+        return []
+      if count > interval[3]
+        todo.push([zadd(mid,1),hi,count,interval[3]])
+      if interval[2] > count
+        todo.push([lo,mid,interval[2],count])
+    out
+
+  -> basis(candidates = nil)
+    if candidates == nil
+      candidates = values()
+    if candidates.size < 2
+      return nil
+    columns = []
+    candidates.each -> (q)
+      sys = LinearConstraints.new()
+      @matrix.each_with_index -> (row,i)
+        eq = row.dup()
+        poly_add_scaled!(eq,{i => Q_ONE},q_neg(q))
+        sys.eliminate(eq,i)
+      columns = columns + sys.kernel(@n)
+    columns.size == @n ? columns : nil
+
 # Search for a split frame for a polynomial representation. A triangular
 # infinitesimal symmetry has known rational eigenvalues. Solve for such
 # symmetries before trying to read any roots in the original basis.
@@ -63,6 +161,8 @@
         out.push([orientation+base.to_s,2+base])
     if @original.free.size == 3
       out.push(["spectrum",6])
+    if @original.free.size > 0
+      out.push(["rational",7])
     out
 
   -> triangular(upper,base)
@@ -103,17 +203,7 @@
     matrix
 
   -> eigenbasis(matrix,values)
-    if values.size < 2
-      return nil
-    columns = []
-    values.each -> (q)
-      sys = LinearConstraints.new()
-      matrix.each_with_index -> (row,i)
-        eq = row.dup()
-        poly_add_scaled!(eq,{i => Q_ONE},q_neg(q))
-        sys.eliminate(eq,i)
-      columns = columns + sys.kernel(@n)
-    columns.size == @n ? columns : nil
+    RationalSpectrum.new(matrix).basis(values)
 
   # A three-dimensional stabilizer may act by a single A1 weight
   # string. Guess its scale from tr(D²), then require a complete
@@ -197,24 +287,31 @@
         columns.push(z)
     columns
 
-  -> try_step(goal,step)
-    @chart = nil
-    if step == "identity"
-      @mod = @initial
-      @space = @original
-      @poly = @source
-    else
-      if step == "isotropic"
-        cols = isotropic()
-      elsif step == "spectrum"
-        cols = spectrum()
-      else
-        cols = triangular(step.starts_with?("upper"),step[5].to_i)
-      if cols == nil
-        return nil
+  # A split regular element need not have a triangular matrix or a
+  # prescribed weight string. Try generators and short combinations.
+  # A split but non-regular candidate may still merge distinct weights.
+  # Continue until the transformed action passes the full root check.
+  -> rational()
+    m = @original.free.size
+    candidates = []
+    m.times -> (i) candidates.push({i => Q_ONE})
+    [Q_ONE,Q_NEG_ONE,[2,1],[-2,1]].each -> (q)
+      m.times -> (i)
+        j = i+1
+        while j < m && candidates.size < 256
+          candidates.push({i => Q_ONE,j => q})
+          j += 1
+    candidates.each -> (params)
+      cols = RationalSpectrum.new(element(params)).basis()
+      if cols != nil && accept(cols)
+        return true
+    false
+
+  -> accept(cols)
+    if cols != nil
       @chart = RationalBasis.new(cols).solve()
       if @chart == nil
-        return nil
+        return false
       @poly = @chart.transport(@g,@source)
       @mod = PolynomialModule.new(@g,@poly)
       @space = PolynomialStabilizer.new(@mod,@g.ctx).solve()
@@ -222,8 +319,30 @@
       @system = DerivationRoots.new(@mod,@g.ctx,@space).discover()
     rescue err
       if err.to_s.starts_with?("roots: ")
-        return nil
+        return false
       raise err
+    true
+
+  -> try_step(goal,step)
+    @chart = nil
+    if step == "identity"
+      @mod = @initial
+      @space = @original
+      @poly = @source
+      if !accept(nil)
+        return nil
+    elsif step == "rational"
+      if !rational()
+        return nil
+    else
+      if step == "isotropic"
+        cols = isotropic()
+      elsif step == "spectrum"
+        cols = spectrum()
+      else
+        cols = triangular(step.starts_with?("upper"),step[5].to_i)
+      if cols == nil || !accept(cols)
+        return nil
     @route = step
     [[step],[]]
 

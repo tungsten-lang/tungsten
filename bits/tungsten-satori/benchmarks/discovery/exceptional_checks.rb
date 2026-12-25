@@ -351,6 +351,10 @@ def check_tensor_mutations(satori, dir, proof, name)
     check_mutations(satori, dir, proof, ["catalecticantGrade.output1"]) do |script|
       script.sub!(/^(-> catalecticantGrade\.raw1 .*)\(1\/240\)/) { "#{$1}(2/240)" } or abort "missing mixed output"
     end
+  when "twisted"
+    check_mutations(satori, dir, proof, ["twistedGrade.output1"]) do |script|
+      script.sub!("(82/27)*twistedStab.vector2", "(83/27)*twistedStab.vector2") or abort "missing combination"
+    end
   else
     return
   end
@@ -395,7 +399,8 @@ def check_tensor_decomposition(proof, name, n, field, type, labels, checks)
       product * Rational(v.each_index.sum { |i| v[i]*(w[i]+1) }, v.sum)
     end
     abort "wrong dimension for #{name} #{w}" unless dimension == Integer(size)
-    expected = { 1 => "scalar", n => "vector", dim => "adjoint" }.fetch(Integer(size), "other")
+    target_dim = type == "A1" && n == 8 ? 5 : n
+    expected = { 1 => "scalar", target_dim => "vector", dim => "adjoint" }.fetch(Integer(size), "other")
     abort "wrong projection" unless expected == target
     totals[Integer(sign)] += dimension
     %w[Pivot Flip Highest Weight].each { |law| labels << "#{name}.#{seed}#{law}" }
@@ -414,6 +419,11 @@ def check_tensor_decomposition(proof, name, n, field, type, labels, checks)
   repeated = seen.select { |_, group| group.size > 1 }
   if type == "A2"
     abort "missing repeated adjoint" unless repeated.keys == [[1,1]] && repeated.values.first.map(&:last).sort == [-1,1]
+  elsif type == "A1" && n == 8
+    signs = seen.transform_values { |group| group.map(&:last).sort }
+    abort "wrong decomposition of 3 + 5" unless signs == {
+      [0] => [1,1], [2] => [-1,-1,-1,1], [4] => [-1,1,1,1], [6] => [-1,-1,1], [8] => [1]
+    }
   else
     abort "unexpected multiplicity" unless repeated.empty?
   end
@@ -432,13 +442,14 @@ def expanded_tensor(input, proof, name, field, n, a, b)
     checks.concat(extra)
   end
   frame = { "hidden" => "upper1", "diagonal" => "isotropic", "dense" => "spectrum",
-            "shifted" => "lower2" }.fetch(name, "identity")
+            "shifted" => "lower2", "crossing" => "rational", "swap" => "rational",
+            "hiddenpair" => "rational" }.fetch(name, "identity")
   abort "wrong basis search" unless proof.include?("-- #{name}Stab frame #{frame} cost ")
   if frame != "identity"
     add_inverse_labels(labels, name+"Stab", n)
     labels << "#{name}Stab.transport"
   end
-  if %w[traceless shifted catalecticant].include?(name)
+  if %w[A2 B2].include?(b)
     vector_output_checks(proof, name, n, m, dim, labels, checks)
   else
     parity = dim == m+n
@@ -460,6 +471,11 @@ def run_tensor_cases(satori)
     "tensor_dense" => ["dense", "ℚ", 4, "A1", "G2"],
     "tensor_adjoint" => ["traceless", "ℚ", 8, "A2", "A2"],
     "tensor_shifted" => ["shifted", "ℚ", 8, "A2", "A2"],
+    "tensor_crossing" => ["crossing", "ℚ", 8, "A2", "A2"],
+    "tensor_swap" => ["swap", "ℚ", 8, "A2", "A2"],
+    "tensor_coupled" => ["coupled", "ℚ", 8, "A1", "A2"],
+    "tensor_twisted" => ["twisted", "ℚ", 8, "A1", "A2"],
+    "tensor_hiddenpair" => ["hiddenpair", "ℚ", 8, "A1", "A2"],
     "tensor_sextic" => ["catalecticant", "ℚ", 7, "A1", "B2"]
   }
   Dir.mktmpdir("satori-tensor") do |dir|
@@ -490,14 +506,17 @@ end
 
 def vector_output_checks(proof, name, n, m, dim, labels, checks)
   mixed = name == "catalecticant"
+  pencil = %w[coupled twisted hiddenpair].include?(name)
   stab = name+"Stab"
   grade = name+"Grade"
   output = mixed ? "mixed" : "vector"
   trials = proof[/^-- #{grade} DETOUR (.+) cost \d+$/, 1].split(",")
-  abort "wrong vector route" unless trials.last == "1/#{output}" && proof.include?("-- #{grade} output #{output}\n")
+  route = pencil ? "pencil" : output
+  abort "wrong vector route" unless trials.last == "1/#{route}" && proof.include?("-- #{grade} output #{output}\n")
   abort "untried pure brackets" unless !mixed || (trials.include?("1/vector") && trials.include?("1/none"))
   rules = proof.scan(/^-- #{grade} production (.+)$/).flatten
-  expected = ["vector exchange 1 coefficients 1"]
+  terms = pencil ? (name == "twisted" ? 4 : 3) : 1
+  expected = ["vector exchange 1 coefficients 1"] * terms
   expected << "adjoint exchange 1 coefficients 1" if mixed
   abort "wrong outputs" unless rules == expected
   count = dim*(dim-1)*(dim-2)/6
@@ -507,37 +526,46 @@ def vector_output_checks(proof, name, n, m, dim, labels, checks)
     proof[/^-- #{grade} fundamental p\d+ (.+)$/,1]
   1.upto(n) { |i| labels << "#{stab}.commutes#{i}" }
   1.upto(dim) { |i| labels << "#{grade}.output#{i}" }
-  copies = mixed ? 1 : 2
   { "vector" => n, "adjoint" => m }.each do |op, width|
+    copies = pencil ? (op == "vector" ? 8 : 4) : (mixed ? 1 : 2)
     1.upto(copies) do |j|
       %w[Flip Equiv].each { |law| 1.upto(width) { |i| labels << "#{stab}.#{op}#{j}#{law}#{i}" } }
       1.upto(copies) { |i| labels << "#{stab}.#{op}#{j}Seed#{i}" }
     end
   end
-  if mixed
+  if mixed || pencil
     add_inverse_labels(labels, grade, dim)
     1.upto(dim) { |i| labels << "#{grade}.transport#{i}" }
+  end
+  if mixed
     checks << check_graded_action(name, "ℚ", m, n, 1, 0, original: true)
     checks.concat(sextic_transvectants(grade))
+  elsif pencil
+    checks.concat(coupled_products(grade, name))
   else
-    checks.concat(traceless_products(stab, shifted: name == "shifted"))
+    checks.concat(traceless_products(stab, name))
   end
 end
 
 # Independent matrix formulas for the two copies of the adjoint.
-def traceless_products(stab, shifted:)
+def traceless_products(stab, name)
   axes = [[1,3,4],[5,2,6],[7,8,nil]]
   # Convert both inputs and both outputs back through the recovered
-  # basis before applying the fixture's substitution c -> c + 2a.
+  # basis before applying the fixture's substitution.
+  comm, sym = { "shifted" => [3, -15], "traceless" => [-6, 30],
+                "crossing" => [-6, -10], "swap" => [6, -10] }.fetch(name)
   entry = lambda do |v,k|
-    next "(#{v} #{k})" unless shifted
+    next "(#{v} #{k})" if name == "traceless"
 
     x = "#{stab}.forward (#{v})"
-    k == 3 ? "(#{x} 3 + 2*#{x} 1)" : "(#{x} #{k})"
+    case name
+    when "shifted" then k == 3 ? "(#{x} 3 + 2*#{x} 1)" : "(#{x} #{k})"
+    when "crossing" then "(#{x} #{k} + #{k > 4 ? 2 : 1}*#{x} #{9-k})"
+    when "swap" then "(#{x} #{k} + #{x} #{[4,8,2,8,8,4,2,1][k-1]})"
+    end
   end
   at = ->(v,k) { k ? entry.call(v,k) : "(-#{entry.call(v,1)} - #{entry.call(v,2)})" }
-  comm, sym = shifted ? [3, -15] : [-6, 30]
-  unfold = shifted ? ", #{stab}.forward" : ""
+  unfold = name == "traceless" ? "" : ", #{stab}.forward"
   product = lambda do |x,y,i,j|
     (0..2).map { |k| "#{at.call(x,axes[i][k])}*#{at.call(y,axes[k][j])}" }.join(" + ")
   end
@@ -582,6 +610,41 @@ def sextic_transvectants(grade)
       + check.#{grade}_transvectant#{idx+1} (x y : ℕ → ℚ) :
           (#{scale})*#{op} (#{grade}.embed x) (#{grade}.embed y) = #{terms.join(" + ")}
         simp only [#{op}, #{grade}.embed] <;> ring
+    SAT
+  end
+end
+
+# Model 3 + 5 as skew and symmetric traceless operators for the form
+# with ones on the anti-diagonal. Compare the actual combined bracket
+# with an ordinary matrix commutator, independently of its tensor expansion.
+def coupled_products(grade, name)
+  hidden = name == "hiddenpair"
+  scale = hidden ? 108 : -6
+  matrix = lambda do |v|
+    v = "#{name}Stab.forward (#{v})" if hidden
+    a,b,c,d,e,f,g,h = (1..8).map { |k| "(#{v} #{k})" }
+    if name == "twisted"
+      a, b, c, f = ["(#{a} + 2*#{d})", "(#{b} - #{e})", "(#{c} + 3*#{g})", "(2*#{f})"]
+    elsif hidden
+      a, b, c = ["(#{a} + #{c})", "(#{b} + 2*#{a})", "(#{c} + #{b})"]
+    end
+    a,b,c = [a,b,c].map { |x| "(#{hidden ? 5 : 3}*#{x})" }
+    d,e,f,g,h = [d,e,f,g,h].map { |y| "(18*#{y})" } if hidden
+    [["(#{a} + #{d})", "(#{b} + #{e})", f],
+     ["(#{c} + #{g})", "(-2*#{d})", "(#{e} - #{b})"],
+     [h, "(#{g} - #{c})", "(#{d} - #{a})"]]
+  end
+  x = matrix.call("x")
+  y = matrix.call("y")
+  image = matrix.call("#{grade}.original x y")
+  defs = ["#{grade}.original"] + (1..8).map { |i| "#{grade}.raw#{i}" }
+  defs << "#{name}Stab.forward" if hidden
+  9.times.map do |idx|
+    i, j = idx.divmod(3)
+    terms = 3.times.map { |k| "(#{x[i][k]}*#{y[k][j]} - #{y[i][k]}*#{x[k][j]})" }
+    <<~SAT
+      + check.#{grade}_comm#{idx} (x y : ℕ → ℚ) : (#{scale})*#{image[i][j]} = #{terms.join(" + ")}
+        simp only [#{defs.join(", ")}] <;> ring
     SAT
   end
 end

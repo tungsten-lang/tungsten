@@ -427,6 +427,10 @@ and B₃ from a split quadratic. For the determinant of a traceless 3×3
 matrix it separates two copies of the adjoint and recovers the A₂
 bracket on the input space. A quartic on binary sextics gives B₂ by
 combining two projections with a coefficient determined by Jacobi.
+On a reducible representation of dimension 3 + 5, the solver recovers
+A₂ from a quartic by solving simultaneously for four alternating maps.
+It can also find a weight basis from a rational characteristic polynomial
+without specifying the weight string.
 The [exceptional discovery notes](benchmarks/discovery/EXCEPTIONAL.md)
 describe the search, proof files and limits.
 
@@ -442,6 +446,8 @@ SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
   /tmp/satori --audit --no-cache /tmp/g2.sat
 /tmp/satori discover-extension "$D/tensor_sextic.sat" > /tmp/b2.sat &&
   /tmp/satori --audit --no-cache /tmp/b2.sat
+/tmp/satori discover-extension "$D/tensor_twisted.sat" > /tmp/combined.sat &&
+  /tmp/satori --audit --no-cache /tmp/combined.sat
 SATORI_GC=1 /tmp/satori discover-exceptional "$D/roots_split.sat" > /tmp/graded.sat &&
   SATORI_GC=1 /tmp/satori --audit --no-cache /tmp/graded.sat
 /tmp/satori prove "$D/hyperbolic.sat"
@@ -454,8 +460,8 @@ lemmas, 82 controls and seven variants missing individual premises.
 A fresh audit checks the scripts and 181 reference identities. The
 additional experiments generate 96 exchange proofs, 238 action proofs,
 370 invariant proofs, 533 algebra proofs, 927 root system proofs,
-249 real Albert algebra proofs, 2,097 cubic proofs and 10,569 proofs in
-the exceptional experiments. They check 2,692 reference identities and
+249 real Albert algebra proofs, 2,097 cubic proofs and 12,332 proofs in
+the exceptional experiments. They check 2,907 reference identities and
 reject 48 unsupported inputs across the structured discovery commands.
 Run the suite with the release binary above.
 

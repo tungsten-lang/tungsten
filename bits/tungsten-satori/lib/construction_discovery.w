@@ -398,14 +398,29 @@
   -> offers(goal,unfolds)
     @jobs = []
     out = []
+    adjoints = @lie.square.channels[:adjoint].select(-> (p) p.part.sign == -1)
     if @modes.include?(:vector)
-      @lie.square.channels[:vector].each -> (v)
-        if v.part.sign == -1
-          destinations = [nil]+@lie.square.channels[:adjoint].select(-> (p) p.part.sign == -1)
-          destinations.each -> (a)
-            job = VectorConstruction.new(v,a)
-            out.push([@jobs.size.to_s,job.width+1])
-            @jobs.push(job)
+      vectors = @lie.square.channels[:vector].select(-> (p) p.part.sign == -1)
+      if vectors.size == 1 && adjoints.size <= 1
+        # Preserve the linear fast path for multiplicity one.
+        ([nil]+adjoints).each -> (a)
+          job = VectorConstruction.new(vectors[0],a)
+          out.push([@jobs.size.to_s,job.width+1])
+          @jobs.push(job)
+      elsif !vectors.empty?()
+        choices = [[]]
+        if !adjoints.empty?()
+          choices.push(adjoints)
+        choices.each -> (targets)
+          job = ProjectionPencil.new(vectors,targets)
+          out.push([@jobs.size.to_s,job.width+1])
+          @jobs.push(job)
+    if @omega == nil
+      if @modes.include?(:none) && !adjoints.empty?()
+        job = ProjectionPencil.new([],adjoints)
+        out.push([@jobs.size.to_s,job.width+1])
+        @jobs.push(job)
+      return out
     @limit.times -> (i)
       @modes.each -> (mode)
         if mode == :vector
@@ -423,6 +438,12 @@
   -> try_step(goal,step)
     job = @jobs[step.to_i]
     @tried.push(job.copies.to_s + "/" + job.mode.to_s)
+    if job.is_a?(ProjectionPencil)
+      solution = job.discover(self,@d)
+      if solution == nil
+        return nil
+      @jobs[step.to_i] = solution
+      return [[step],[]]
     if job.fit(self,@d) == nil || !@lie.realize(job)
       return nil
     [[step],[]]

@@ -1,0 +1,4 @@
+-> coupled (a b c d e f g h : ℚ) : ℚ :=
+    (a^2 + 2*b*c)^2 + (3*d^2 + 2*e*g + f*h)^2 +
+    2*(a^2+b*c)*(d^2+e*g+f*h) + 2*b*c*(4*d^2+2*e*g) +
+    2*a*b*(e*h-d*g) + 2*a*c*(f*g-d*e) - b^2*(2*d*h+g^2) - c^2*(2*d*f+e^2)

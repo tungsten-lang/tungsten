@@ -1,0 +1,2 @@
+-> swap (a b c d e f g h : ℚ) : ℚ :=
+    -(a+d)*(b+h)*((a+d)+(b+h)) - (a+d)*(f+d)*(h+a) + (c+b)*(e+h)*((a+d)+(b+h)) + (c+b)*(f+d)*(g+b) + (d+h)*(e+h)*(h+a) - (b+h)*(d+h)*(g+b)

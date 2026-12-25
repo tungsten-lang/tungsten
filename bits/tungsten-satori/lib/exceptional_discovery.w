@@ -246,7 +246,7 @@
 # available for this action. Recover the relative grading only afterwards.
 + GradedLieAlgebra
   ro :n, :m, :h, :table, :diagonal, :checks, :degrees, :gradings, :search, :fit
-  ro :square, :omega, :period, :chart, :original, :internal
+  ro :square, :omega, :period, :chart, :original, :internal, :system
 
   -> new(@module, @system, @ctx)
     @space = @system.space
@@ -288,8 +288,13 @@
 
   -> projections()
     @square = TensorSquare.new(@system,@ctx).decompose().verify()
-    if @square.targets[:scalar] == nil || @square.targets[:adjoint] == nil
-      return false
+    # The one-copy vector search needs no preferred invariant form.
+    # In a reducible module selecting the first scalar projection can
+    # discard a whole submodule, invalidating the parity normalization.
+    @omega = nil
+    alternating = @square.channels[:adjoint].select(-> (p) p.part.sign == -1)
+    if @square.channels[:scalar].size != 1 || @square.targets[:adjoint] == nil || alternating.size > 1
+      return !alternating.empty?() || @square.channels[:vector].any?(-> (p) p.part.sign == -1)
     @omega = []
     scale = nil
     @d.times -> (i)
@@ -446,17 +451,17 @@
           id = i*@d+j
           row = {}
           if offset > 0
-            poly_add_scaled!(row,job.adjoint.values[id],job.factor)
-          job.vector.values[id].each -> (k,q) row[offset+k] = q
+            row = job.value(job.adjoints,id)
+          job.value(job.vectors,id).each -> (k,q) row[offset+k] = q
           put(offset+i,offset+j,row)
       action.each -> (k,row) put(k,offset+i,row)
 
   -> realize_vector(job)
-    offset = job.mode == :mixed ? @m : 0
+    offset = job.mode == :vector ? 0 : @m
     fill_vector(job,offset)
     frame = BracketFrame.new(@table,@system,offset)
     @diagonal = frame.diagonal
-    if offset > 0
+    if offset > 0 || frame.repeated?()
       @chart = frame.discover()
       if @chart == nil
         return false
@@ -486,7 +491,7 @@
     @chart = nil
     @original = nil
     @internal = false
-    if job.mode == :vector || job.mode == :mixed
+    if job.mode == :vector || job.mode == :mixed || job.mode == :adjoint
       return realize_vector(job)
     @start = @m+job.basis.size
     @n = @start+job.copies*@d
@@ -931,10 +936,12 @@
     # Pick the normalized nonzero output coordinate of this seed.
     image = {}
     channel.part.seed.each -> (id,q) poly_add_scaled!(image,channel.values[id],q)
-    if image.size != 1 || image[image.keys[0]] != Q_ONE
+    if image[channel.pivot] != Q_ONE
       raise "form: invalid highest projection"
-    pivot = image.keys[0]+1
     channels.each_with_index -> (other,k)
+      # Pair each seed with its own highest-output functional. Two
+      # destinations may share a seed but have distinct free columns.
+      pivot = other.pivot+1
       terms = []
       other.part.seed.each -> (id,q)
         i = id / @n+1
@@ -943,20 +950,29 @@
       rhs = channel.offset == other.offset ? "1" : "0"
       identity(label+"Seed"+(k+1).to_s,"",sum_tree(terms)+" = "+rhs,[label,"basis"])
 
+  -> output_law(i,lhs,defs,terms,j)
+    h = @name
+    rhs = []
+    terms.each -> (entry)
+      op = @source+"Stab."+@projections[entry[0].offset]
+      rhs.push(lit(entry[1])+"*[op] x y [j]")
+      defs.push(op)
+    @lines.push("+ [h].output[i] (x y : [@vec]) : "+lhs+" = "+sum_tree(rhs))
+    @lines.push("  simp only \["+defs.join(", ")+"] <;> ring")
+
   -> output_laws(lie)
     h = @name
-    stab = @source+"Stab"
     f = lie.fit
-    v = stab+"."+@projections[f.vector.offset]
+    (f.vectors+f.adjoints).each -> (entry)
+      @lines.push("-- [h] coefficient "+@projections[entry[0].offset]+" "+lit(entry[1]))
     if lie.chart == nil
       @n.times -> (k)
         i = k+1
-        @lines.push("+ [h].output[i] (x y : [@vec]) : [h].b[i] x y = [v] x y [i]")
-        @lines.push("  simp only \[[h].b[i], [v]] <;> ring")
+        output_law(i,"[h].b[i] x y",["[h].b[i]"],f.vectors,i)
       return
     basis_laws(lie.chart)
-    a = stab+"."+@projections[f.adjoint.offset]
-    @lines.push("-- [h] adjoint coefficient "+lit(f.factor))
+    if f.factor != nil
+      @lines.push("-- [h] adjoint coefficient "+lit(f.factor))
     split = @n-lie.square.d
     vector("embed","(x : [@vec]) ",Array.new(split,"0")+axes("x",lie.square.d))
     components = []
@@ -965,11 +981,8 @@
       raw = "raw"+i.to_s
       scalar(raw,"x y",sum_tree(terms))
       components.push("[h].[raw] x y")
-      op = k < split ? a : v
-      factor = k < split ? lit(f.factor) : "1"
-      j = k < split ? i : i-split
-      @lines.push("+ [h].output[i] (x y : [@vec]) : [h].[raw] ([h].embed x) ([h].embed y) = [factor]*[op] x y [j]")
-      @lines.push("  simp only \[[h].[raw], [h].embed, [op]] <;> ring")
+      lhs = "[h].[raw] ([h].embed x) ([h].embed y)"
+      output_law(i,lhs,["[h].[raw]","[h].embed"],k < split ? f.adjoints : f.vectors,k < split ? i : i-split)
     vector("original","(x y : [@vec]) ",components)
     @n.times -> (k)
       i = k+1

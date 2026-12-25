@@ -261,18 +261,22 @@ statement-only goals.
 ### Discovering representation decompositions, brackets and gradings
 
 The [exceptional benchmark](EXCEPTIONAL.md) starts with three split
-norms and eight direct polynomial inputs. Weighted DETOUR compares
+norms and thirteen direct polynomial inputs. Weighted DETOUR compares
 self-dual sums of primitive types in the norm cases and rational changes
 of basis for the polynomials. Both paths recover the stabilizer and
 decompose the tensor square, retaining independent projections for
 repeated summands. DETOUR searches over bracket outputs, copy counts and
-index patterns. The Jacobi identity determines the remaining coefficients.
+index patterns. The solver imposes Jacobi on linear combinations of
+alternating projections and uses rational eigenvalue constraints to
+select among solutions.
 
 The [reference checks](exceptional_checks.rb) compare the tensor
 dimensions with Weyl's dimension formula, check the weights and exchange
 signs in Satori, and restrict the discovered brackets to each module
 copy. Separate identities compare the two adjoint projections with
 matrix products and the mixed bracket with binary sextic transvectants.
+For three quartics on a 3 + 5 representation, the benchmark compares
+the combined bracket with all nine entries of a matrix commutator.
 The norm cases also check the inferred symmetries, auxiliary algebra,
 quartic and stabilizer rank.
 
@@ -285,15 +289,20 @@ quartic and stabilizer rank.
 | [Dense change of coordinates](tensor_dense.sat) | A₁ | G₂ | 2 | 147 | 36 |
 | [Traceless determinant](tensor_adjoint.sat) | A₂ | A₂ | 2 | 226 | 40 |
 | [Sheared traceless determinant](tensor_shifted.sat) | A₂ | A₂ | 2 | 243 | 40 |
+| [Paired coordinate changes](tensor_crossing.sat) | A₂ | A₂ | 2 | 243 | 40 |
+| [Dense rational eigenbasis](tensor_swap.sat) | A₂ | A₂ | 2 | 243 | 40 |
+| [Coupled quartic on 3 + 5](tensor_coupled.sat) | A₁ | A₂ | 2 | 420 | 45 |
+| [Four alternating projections](tensor_twisted.sat) | A₁ | A₂ | 2 | 420 | 45 |
+| [Hidden 3 + 5 representation](tensor_hiddenpair.sat) | A₁ | A₂ | 2 | 437 | 45 |
 | [Binary sextic catalecticant](tensor_sextic.sat) | A₁ | B₂ | 2 | 200 | 44 |
 | [Split binary](roots_binary.sat) | A₅ | E₆ | 6 | 1,322 | 259 |
 | [Split quaternion](roots_small.sat) | D₆ | E₇ | 7 | 2,490 | 442 |
 | [Split octonion](roots_split.sat) | E₇ | E₈ | 8 | 5,095 | 831 |
 
-Nine unsupported inputs must fail. The audit also rejects six changes
+Nine unsupported inputs must fail. The audit also rejects seven changes
 to symmetries, gradings, bases, projections and bracket coefficients.
-Use `run.rb --tensor` for the eight direct inputs (1,662 proofs and
-346 reference checks) or `run.rb --exceptional` for all eleven.
+Use `run.rb --tensor` for the thirteen direct inputs (3,425 proofs and
+561 reference checks) or `run.rb --exceptional` for all sixteen.
 
 ### Weighted DETOUR enumeration
 

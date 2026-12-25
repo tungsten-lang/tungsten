@@ -149,6 +149,9 @@
   # Ring normalization adds sparse polynomials. Keep the addition
   # depth logarithmic when both arguments themselves expand to cubics.
   -> sum_tree(terms)
+    # Projections into a proper summand can vanish on an entire axis.
+    if terms.empty?()
+      return "0"
     if terms.size == 1
       return terms[0]
     mid = terms.size / 2

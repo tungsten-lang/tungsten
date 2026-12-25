@@ -1,8 +1,17 @@
-# Discovering symmetries, exceptional Lie brackets and gradings
+# Discovering representations, Lie brackets and gradings
 
-Start with a [split binary norm](roots_binary.sat), a [scaled split
-quaternion norm](roots_small.sat) or a [split octonion norm](roots_split.sat).
-The command prints a self-contained Satori proof file. The benchmark
+Two commands reach the same tensor and bracket search.
+
+* `discover-exceptional` starts from a [split binary norm](roots_binary.sat),
+  [scaled split quaternion norm](roots_small.sat) or
+  [split octonion norm](roots_split.sat). It has to build the representation
+  and invent an invariant first.
+* `discover-extension` takes a homogeneous quadratic or quartic on the
+  representation itself. The [binary cubic discriminant](tensor_cubic.sat)
+  and [six-dimensional quadratic](tensor_quad.sat) exercise different
+  exchange symmetries. The input provides neither generators nor a bracket.
+
+Each command prints a self-contained Satori proof file. The benchmark
 replays it with additional [reference checks](exceptional_checks.rb).
 
 ```sh
@@ -11,16 +20,23 @@ D=bits/tungsten-satori/benchmarks/discovery
 export SATORI_GC=1 SATORI_IN_SUBBUILD=1
 /tmp/satori discover-exceptional "$D/roots_split.sat" > /tmp/graded.sat &&
   /tmp/satori --audit --no-cache /tmp/graded.sat
+/tmp/satori discover-extension "$D/tensor_cubic.sat" > /tmp/g2.sat &&
+  /tmp/satori --audit --no-cache /tmp/g2.sat
+ruby "$D/run.rb" --tensor /tmp/satori
 ruby "$D/run.rb" --exceptional /tmp/satori
 ```
 
 ## Discovering the two symmetries and the invariant
 
-The [invariant grammar](../../lib/exceptional_discovery.w) starts from
-two scalar blocks a,b and a pair of dual Jordan blocks A,B. It uses
-the trace pairing, the polarized adjoint × and the alternating form
-on this direct sum. These choices, the operator types, normalization
-and degree bound are supplied.
+For the norm inputs, [DETOUR](../../lib/tensor_discovery.w) compares
+self-dual sums by dimension. The available pairs are a scalar plane
+(a,b) and the Jordan module with its dual (A,B), each available once.
+The scalar plane alone lacks a compatible direction. On the Jordan
+pair alone the [invariant grammar](../../lib/exceptional_discovery.w)
+finds no qualifying invariant through degree four. The direct sum
+succeeds. For example the octonion run tries dimensions 2, 54 and 56.
+The trace pairing, polarized adjoint × and alternating form on each
+pair supply the typed operations for this stage.
 
 The [symmetry grammar](../../lib/construction_discovery.w) introduces
 a fresh direction C of either Jordan type. For each source block it
@@ -100,54 +116,106 @@ the rank independently with a different pivot order, constructing the
 quartic from the determinant and the trace pairing at the unit. Neither
 rank computation is a kernel proof of the upper bound.
 
-## Discovering the larger bracket
+## Decomposing the tensor square
 
-Let V be the discovered module with alternating form ω, and 𝔤 its
-matrix stabilizer. The trace form on the computed matrices determines
-the symmetric moment map M by tr(M(x,y) D) = ω(Dx,y). The extension
-search assumes a multiplicity space W and the following alternating
-bracket on copies of V, with an unknown skew form C and symmetric
-family of unknown endomorphisms R of W.
+The [tensor solver](../../lib/tensor_discovery.w) starts from the action
+matrices on V. It groups the ordered tensors eᵢ ⊗ eⱼ by the sum of
+their torus weights. In each dominant weight space it solves the joint
+kernel of all simple raising operators. Each seed is tested under
+exchange of the tensor factors. Repeated lowering generates its
+summand. Exact row reduction within each weight space tracks independence
+and requires the combined rank to be dim(V)².
+
+| Stabilizer | V | Symmetric square | Exterior square |
+| --- | ---: | --- | --- |
+| A₁ | 4 | 3 + 7 | 1 + 5 |
+| A₃ | 6 | 1 + 20 | 15 |
+| A₅ | 20 | 35 + 175 | 1 + 189 |
+| D₆ | 32 | 66 + 462 | 1 + 495 |
+| E₇ | 56 | 133 + 1,463 | 1 + 1,539 |
+
+A highest weight matching the scalar, original or adjoint representation
+supplies a possible projection. The solver lowers the seed and its
+image together. When two paths produce a dependence, the images must
+obey it too. Reducing the full basis to the identity leaves the map
+on every input pair. The solver then checks equivariance under every
+simple raising and lowering operator and verifies exchange parity.
+One trace evaluation fixes the scale of the recovered adjoint map.
+
+Satori proves the transpose action by contraction. It treats each
+seed as a bilinear polynomial on the dual and proves a nonzero
+coordinate, exchange sign, annihilation by all raising generators and
+the claimed torus weight. Ruby uses the coroots and Weyl's dimension
+formula to recompute every summand dimension and check both totals.
+The dimension argument and exhaustive projection checks run outside
+the kernel.
+
+## Discovering the bracket grammar
+
+The extension contains the old Lie algebra 𝔤, copies of V indexed
+by a multiplicity space W, and an auxiliary algebra acting on W. The
+search assumes a parity grading, so the bracket of two copies can
+land in 𝔤 or the auxiliary algebra. A symmetric projection needs
+alternating coefficients on copy indices. An alternating projection
+needs symmetric coefficients. A term is available only if its
+projection exists and the index symmetries allow a nonzero coefficient.
+
+For A₃ the alternating projection to the adjoint gives a bracket on
+a single copy. The symmetric scalar projection would need two distinct
+copies. DETOUR closes the one-copy route with one unknown, no extra
+generators and a 21-dimensional Lie algebra of type B₃.
+
+For the other four inputs the adjoint projection M is symmetric and
+the scalar projection ω alternating. Here the selected rules give
 
 ```text
 [x_a,y_b] = C_ab M(x,y) + ω(x,y) R_ab
 ```
 
-DETOUR considers one to four copies, with zero, diagonal or unrestricted
-matrix support. A route costs the number of copies plus the number of
-unknown coefficients. A nondegenerate C rules out odd multiplicity.
-For a symplectically paired x,y the solver tries z=x and an orthogonal
-third input. Expanding the cyclic sum of
+C is skew and R is symmetric in a,b. Each R_ab is an endomorphism
+of W. DETOUR tries one to four copies and charges one per copy and
+one per unknown. It groups the entries of R by the equality pattern
+of (a,b,output,input), up to simultaneous renaming and exchange of
+a,b. For up to six patterns it enumerates subsets. Zero, diagonal and
+full supports remain available independently. Coefficients within one
+pattern need not be equal.
+
+All four choose two patterns. In `0001` the two input copies and the
+output row coincide, with a different column. In `0100` the two inputs
+differ and the matrix is diagonal on either input. This leaves four
+R entries and one C coefficient, down from thirteen unknowns in the
+unrestricted two-copy fit. The winning cost falls from 15 to 7.
+
+The solver expands the cyclic sum of
 
 ```text
 [[x_a,y_b],z_c] = C_ab M(x,y)z ⊗ e_c + ω(x,y) z ⊗ R_ab e_c
 ```
 
-gives linear equations. The probes are shared between routes.
-The search requires a unique solution up to scale, normalizes the first
-nonzero moment coefficient and checks nondegeneracy. It takes the row
-space of the flattened R matrices as the auxiliary algebra and checks
-closure under ordinary commutators. A route also has to pass a grading
-test and Jacobi on every increasing triple of the assembled bracket.
-
-On all three inputs the winning route has two copies and unrestricted
-matrix support, costing 15. Thirteen unknowns reduce to one ray. Row
-reduction yields H = diag(1,−1), E = e₁₂ and F = e₂₁. The benchmark
-checks the coefficients R₁₁ = 2k E, R₁₂ = −k H and R₂₂ = −2k F by
-restricting the emitted bracket to each pair of module inputs.
+on paired x,y with z=x and with an orthogonal third input. These
+probes are shared between routes. A candidate needs a unique solution
+up to scale with nondegenerate C. The span of R gives H = diag(1,−1),
+E = e₁₂ and F = e₂₁. The solver checks closure under commutators,
+then Jacobi on all increasing triples. The emitted proofs establish
+Jacobi coordinate by coordinate for arbitrary vectors. For the norm
+cases the benchmark independently checks R₁₁ = 2k E, R₁₂ = −k H and
+R₂₂ = −2k F by restricting the bracket to pure module inputs.
 
 ## Recovering gradings from structure constants
 
 For each nonzero coefficient of basis element k in [i,j], impose
 dᵢ + dⱼ = dₖ. The kernel gives the space of diagonal derivations.
-Setting all degrees of 𝔤 to zero leaves one primitive grading up to
-sign. The five pieces and their sizes follow from the resulting vector.
+For the two-copy extensions, setting all degrees of 𝔤 to zero leaves
+one primitive grading up to sign. The five pieces and their sizes follow
+from the resulting vector. In the B₃ example the integer kernel gives
+no relative grading. Solving the incidence system modulo two produces
+the split 15 + 6. The proof checks the corresponding involution.
 For each simple root the solver also finds a grading with that root
 in degree one and every other simple root in degree zero. Multiplying
 the resulting degree coordinates by the Cartan matrix recovers every
 root's coroot evaluations. Ruby checks this independently, including
-the zero weights. The 6, 7 and 8 fundamental gradings have respective
-maximum depths 3, 4 and 6.
+the zero weights. For E₆, E₇ and E₈ the 6, 7 and 8 fundamental
+gradings have respective maximum depths 3, 4 and 6.
 
 | Starting algebra | Graded dimensions | k | Dimension | Basis triples | Rank | Roots | Diagram |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -167,21 +235,25 @@ degree breaks homogeneity, and doubling the coefficient of [E,F]
 breaks Jacobi. Each unmodified theorem must pass and each mutation
 must yield a polynomial mismatch.
 
-## Focused release run
+## Focused release checks
 
 | Input | Generation and checking | Fresh audit | Generated proofs | Reference checks |
 | --- | ---: | ---: | ---: | ---: |
-| Split binary | 4.495 s | 5.207 s | 1,305 | 251 |
-| Split quaternion | 18.760 s | 21.616 s | 2,473 | 434 |
-| Split octonion | 109.335 s | 130.424 s | 5,078 | 823 |
+| Binary cubic discriminant | 0.229 s | 0.216 s | 138 | 36 |
+| Split quadratic | 0.211 s | 0.348 s | 274 | 57 |
+| Split binary | 4.345 s | 5.156 s | 1,322 | 259 |
+| Split quaternion | 17.934 s | 22.749 s | 2,490 | 442 |
+| Split octonion | 110.587 s | 126.772 s | 5,095 | 831 |
 
-One local run took 290.80 seconds including independent rank
-computations and five rejected inputs. Peak resident memory was
-about 2.15 GiB. These are single measurements on a shared Mac.
-After the run, extending the coefficient search to rescaled pairings,
-removing a redundant probe and sharing candidate derivatives gave
-byte-identical scripts on all three inputs. The three mutation tests
-were timed separately from this run.
+These single measurements on a shared Mac cover 9,319 generated
+theorems and 1,625 reference checks across two runs. The three norm
+cases were measured in a full run using unrestricted matrix supports.
+The sparse search gave byte-identical definitions and proofs for all
+three after removing report comments. The two direct cases were
+measured in a subsequent `--tensor` run with the sparse grammar and a
+finite-difference check of the derivative against each source polynomial.
+Four direct inputs and five norm inputs outside the search bounds
+must be rejected.
 
 ## Audit boundaries
 
@@ -189,11 +261,12 @@ were timed separately from this run.
   The kernel checks skew symmetry, relative homogeneity, Jacobi, simple
   coroot brackets and the action of the diagonal subalgebra.
   The benchmark checks the restriction to the original stabilizer on
-  both copies of V and compares every reported root to its weight function.
+  each copy of V and compares every reported root to its weight function.
 * The root finder computes Cartan integers from opposite brackets.
-  It traces all three arms of the tree before assigning a label.
-  Ruby checks the canonical Cartan matrix, the reflection permutations
-  and a single orbit of roots. The identification with the named split
+  It traces the chain or the three arms of the tree before assigning
+  a label. Ruby checks the canonical Cartan matrix, the reflection
+  permutations and either the Weyl group order or the root orbit.
+  The identification with the named split
   Lie algebras uses the usual classification outside the kernel.
 * The `ring [definitions]` tactic substitutes the named constants at
   their original occurrences in a single proof-producing traversal.
@@ -202,6 +275,10 @@ were timed separately from this run.
   coordinates with `simp only` first avoids repeated simplification of
   partially applied coordinate polynomials. No new trusted rules or
   increases to the simplifier step limit are needed.
+* The direct input path accepts two to eight scalar arguments over ℚ
+  or ℝ. The solver needs a split diagonal torus in the given basis
+  and a multiplicity-free tensor square. Repeated highest weights,
+  general basis changes and odd-output brackets are outside this search.
 * The search is bounded by its typed operators, coefficient choices,
   matrix supports and probe equations. An underdetermined probe can
   discard a valid extension. Failure gives no impossibility theorem.

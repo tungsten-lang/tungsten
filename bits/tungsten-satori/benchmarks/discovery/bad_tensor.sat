@@ -1,0 +1,7 @@
+-> mixed (a b c d : ℚ) : ℚ := a*b + c^2*d^2
+
+-> unused (a b c d : ℚ) : ℚ := a*b + c^2
+
+-> nonsplit (a b c d : ℝ) : ℝ := a^2+b^2+c^2+d^2
+
+-> trivial (a b c d : ℚ) : ℚ := a^4+b^4+c^4+d^4

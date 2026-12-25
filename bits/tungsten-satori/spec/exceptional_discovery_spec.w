@@ -7,7 +7,10 @@ product = HermitianJordan.new(OrthogonalBasis.new(FormProduct.new([Q_ONE])))
 cubic = CubicInvariants.new(product,g).discover()
 if InvariantGrammar.new(cubic,g).discover(3) != nil
   raise "lower-degree invariant should have failed"
-grammar = InvariantGrammar.new(cubic,g).discover()
+layouts = ModuleSearch.new(cubic,g)
+grammar = layouts.discover()
+if layouts.tried != [2,12,14] || layouts.frontier.cost != 14 || ModuleSearch.new(cubic,g).discover(12) != nil
+  raise "failed to compare self-dual sums"
 if grammar == nil || grammar.degree != 4 || grammar.coeffs.size != 6 ||
     grammar.frontier.reused == 0 || grammar.attempts != [2,4,8,14]
   raise "missing shared grammar"
@@ -34,12 +37,18 @@ space = PolynomialStabilizer.new(grammar,g.ctx).solve().check_pairing()
 sys = DerivationRoots.new(grammar,g.ctx,space).discover()
 if sys.kind != "C3" || sys.roots.size != 18 || space.free.size != 21
   raise "unexpected stabilizer"
-if GradedLieAlgebra.new(grammar,sys,g.ctx).build(1) != nil ||
-    GradedLieAlgebra.new(grammar,sys,g.ctx).build(2,[:none,:diagonal]) != nil
-  raise "degenerate construction accepted"
 lie = GradedLieAlgebra.new(grammar,sys,g.ctx).build()
-if lie == nil || lie.fit.basis.size != 3 || lie.fit.copies != 2 || lie.fit.width != 13 ||
-    lie.search.frontier.cost != 15 || !lie.search.tried.include?("2/diagonal")
+if ConstructionSearch.new(lie,grammar.n,lie.omega).discover(1,[:full]) != nil ||
+    ConstructionSearch.new(lie,grammar.n,lie.omega).discover(2,[:none,:diagonal]) != nil
+  raise "degenerate construction accepted"
+if lie.square.parts.map(-> (part) part.size).sort != [1,21,84,90] ||
+    lie.square.targets[:scalar].sign != -1 || lie.square.targets[:adjoint].sign != 1
+  raise "wrong C3 tensor square"
+grammar.omega.each_with_index -> (row,i)
+  if poly_key(row) != poly_key(lie.omega[i])
+    raise "failed to recover the invariant pairing from the action"
+if lie == nil || lie.fit.basis.size != 3 || lie.fit.copies != 2 || lie.fit.width != 5 ||
+    lie.search.frontier.cost != 7 || lie.search.tried.last != "2/0001+0100"
   raise "missing Jacobi fit"
 graded = GradedRoots.new(lie).discover()
 if graded.kind != "F4" || graded.roots.size != 48 || lie.n != 52 || lie.checks != 22100

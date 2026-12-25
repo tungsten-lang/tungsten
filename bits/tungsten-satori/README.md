@@ -415,10 +415,15 @@ and proves its defining identity for arbitrary inputs.
 
 `satori discover-exceptional` uses DETOUR to invent infinitesimal
 symmetries and a common invariant from scalar and Jordan blocks.
-It computes the full stabilizer, searches for extensions by solving
-Jacobi equations, and infers gradings from the resulting brackets.
-The split binary, quaternion and octonion examples yield the pairs
-A₅ → E₆, D₆ → E₇ and E₇ → E₈.
+It compares self-dual sums of the supplied types, decomposes the tensor
+square of the resulting representation and searches for brackets using
+the equivariant maps it finds. The split binary, quaternion and octonion
+examples yield the pairs A₅ → E₆, D₆ → E₇ and E₇ → E₈.
+
+`satori discover-extension` starts directly from a homogeneous quadratic
+or quartic. The binary cubic discriminant leads to G₂ and a six-variable
+split quadratic gives B₃. The two constructions use different bracket
+rules and yield integer and parity gradings respectively.
 The [exceptional discovery notes](benchmarks/discovery/EXCEPTIONAL.md)
 describe the search, proof files and limits.
 
@@ -430,6 +435,8 @@ D=bits/tungsten-satori/benchmarks/discovery
   /tmp/satori --audit --no-cache /tmp/albert.sat
 SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
   SATORI_GC=1 /tmp/satori --audit --no-cache /tmp/cubic.sat
+/tmp/satori discover-extension "$D/tensor_cubic.sat" > /tmp/g2.sat &&
+  /tmp/satori --audit --no-cache /tmp/g2.sat
 SATORI_GC=1 /tmp/satori discover-exceptional "$D/roots_split.sat" > /tmp/graded.sat &&
   SATORI_GC=1 /tmp/satori --audit --no-cache /tmp/graded.sat
 /tmp/satori prove "$D/hyperbolic.sat"
@@ -442,9 +449,9 @@ lemmas, 82 controls and seven variants missing individual premises.
 A fresh audit checks the scripts and 181 reference identities. The
 additional experiments generate 96 exchange proofs, 238 action proofs,
 370 invariant proofs, 533 algebra proofs, 927 root system proofs,
-249 real Albert algebra proofs, 2,097 cubic proofs and 8,856 proofs in
-the exceptional experiments. They check 2,322 reference identities and
-reject 44 unsupported inputs across the structured discovery commands.
+249 real Albert algebra proofs, 2,097 cubic proofs and 9,319 proofs in
+the exceptional experiments. They check 2,439 reference identities and
+reject 48 unsupported inputs across the structured discovery commands.
 Run the suite with the release binary above.
 
 ```sh

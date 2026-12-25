@@ -29,28 +29,31 @@
 
   ro :moves, :pairs, :degrees, :selected
 
-  -> new(@cubic, @g)
+  -> new(@cubic, @g, layout = [:scalar,:jordan])
     @ctx = @g.ctx
     @d = @cubic.n
-    @n = 2*@d+2
+    @scalars = layout.include?(:scalar) ? 2 : 0
+    @n = @scalars + (layout.include?(:jordan) ? 2*@d : 0)
     @axes = @g.vars(@n)
     @nodes = [nil]
     @levels = [[],[]]
     @known = {}
     @cross = @cubic.cross()
     @omega = @g.zero(@n)
-    @omega[0][1] = Q_ONE
-    @omega[1][0] = Q_NEG_ONE
-    @cubic.pair.each -> (id,q)
-      m = @ctx.monos[id]
-      i = m[0]+1
-      j = m[2]+1
-      @omega[i][j] = q
-      @omega[j][i] = q_neg(q)
-    insert(1,0,[@axes[0]],"a",[],1)
-    insert(1,0,[@axes[1]],"b",[],1)
-    insert(1,1,@axes[2...@d+2],"A",[],1)
-    insert(1,-1,@axes[@d+2...@n],"B",[],1)
+    if @scalars > 0
+      @omega[0][1] = Q_ONE
+      @omega[1][0] = Q_NEG_ONE
+      insert(1,0,[@axes[0]],"a",[],1)
+      insert(1,0,[@axes[1]],"b",[],1)
+    if layout.include?(:jordan)
+      @cubic.pair.each -> (id,q)
+        m = @ctx.monos[id]
+        i = @scalars+m[0]-1
+        j = @scalars+m[2]-1
+        @omega[i][j] = q
+        @omega[j][i] = q_neg(q)
+      insert(1,1,@axes[@scalars...@d+@scalars],"A",[],1)
+      insert(1,-1,@axes[@d+@scalars...@n],"B",[],1)
     @frontier = DiscoveryFrontier.new(self)
     @attempts = []
     @solutions = {}
@@ -138,7 +141,7 @@
         solution[node.id] = q
         node.value[0].each -> (id,c)
           m = @ctx.monos[id]
-          if m[m.size-2] <= 2
+          if @scalars == 0 || m[m.size-2] <= @scalars
             scale = q_add(scale,q_mul(c,q))
     if q_zero?(scale)
       return nil
@@ -239,15 +242,14 @@
           raise "form: nonsymplectic stabilizer"
     self
 
-# Recover the moment map M(u,v) in the faithful matrix algebra by
-# solving tr(M(u,v) D) = omega(Du,v) for every D. Search for a
-# compatible bracket before inferring a grading from its support.
+# A bracket grammar is assembled from the equivariant tensor projections
+# available for this action. Recover the relative grading only afterwards.
 + GradedLieAlgebra
   ro :n, :m, :h, :table, :diagonal, :checks, :degrees, :gradings, :search, :fit
+  ro :square, :omega, :period
 
   -> new(@module, @system, @ctx)
     @space = @system.space
-    @omega = @module.omega
     @d = @module.n
     @m = @space.free.size
     @h = @m
@@ -263,25 +265,54 @@
   -> matrix(i,j)
     @space.matrix[i*@d+j]
 
-  -> trace_inverse()
-    gram = []
-    @m.times -> (_) gram.push({})
-    @d.times -> (i)
-      @d.times -> (j)
-        matrix(i,j).each -> (k,q) poly_add_scaled!(gram[k],matrix(j,i),q)
-    sys = SparseConstraints.new()
-    gram.each_with_index -> (row,k) sys.eliminate(row,k)
-    if sys.pivots.size != @m
-      raise "grading: singular trace form"
-    # The inverse is symmetric. Store its columns as sparse vectors.
-    @inverse = []
-    @m.times -> (i) @inverse.push(sys.pivots[i][1])
-
-  -> moment(i,j)
-    row = {}
+  # Both projections have already been recovered up to scale. Use a
+  # single nonzero trace pairing to retain the public normalization.
+  -> ratio(i,j,projection)
+    target = {}
     @omega[j].each -> (l,q)
-      matrix(l,i).each -> (k,a) poly_add_scaled!(row,@inverse[k],q_neg(q_mul(q,a)))
-    row
+      poly_add_scaled!(target,matrix(l,i),q_mul([@square.targets[:scalar].sign,1],q))
+    if target.empty?()
+      return nil
+    k = target.keys.sort[0]
+    trace = Q_ZERO
+    @d.times -> (a)
+      @d.times -> (b)
+        c = matrix(b,a)[k]
+        if c != nil
+          matrix(a,b).each -> (l,q)
+            if projection[l] != nil
+              trace = q_add(trace,q_mul(c,q_mul(q,projection[l])))
+    if q_zero?(trace)
+      raise "form: incompatible tensor normalizations"
+    q_div(target[k],trace)
+
+  -> projections()
+    @square = TensorSquare.new(@system,@ctx).decompose().verify()
+    if @square.targets[:scalar] == nil || @square.targets[:adjoint] == nil
+      return false
+    @omega = []
+    scale = nil
+    @d.times -> (i)
+      row = {}
+      @d.times -> (j)
+        q = @square.maps[:scalar][i*@d+j][0]
+        if q != nil
+          if scale == nil
+            scale = q_div(Q_ONE,q)
+          row[j] = q_mul(q,scale)
+      @omega.push(row)
+    @products = []
+    factor = nil
+    @square.maps[:adjoint].each_with_index -> (row,id)
+      if !row.empty?() && factor == nil
+        factor = ratio(id / @d,id % @d,row)
+    if factor == nil
+      return false
+    @square.maps[:adjoint].each -> (row) @products.push(poly_scale(row,factor))
+    true
+
+  -> product(i,j)
+    @products[i*@d+j]
 
   -> apply(row,j)
     out = {}
@@ -341,7 +372,7 @@
           if action[k] == nil
             action[k] = {}
           action[k][j] = q
-        term = moment(i,j)
+        term = product(i,j)
         w = @omega[i][j]
         job.copies.times -> (a)
           x = @start+a*@d+i
@@ -381,7 +412,8 @@
         ab = a[j]
         if ab != nil
           ab.each -> (idx,_)
-            if @degrees[idx] != @degrees[i]+@degrees[j]
+            degree = @degrees[i]+@degrees[j]
+            if @degrees[idx] != (@period == 2 ? degree % 2 : degree)
               raise "grading: inhomogeneous bracket"
         k = j+1
         while k < @n
@@ -409,9 +441,13 @@
     @gradings = BracketGradings.new(@table)
     fixed = []
     @m.times -> (i) fixed.push(i)
+    @period = 0
     @degrees = @gradings.relative(fixed)
     if @degrees == nil
-      return false
+      @period = 2
+      @degrees = @gradings.parity(@table,fixed)
+      if @degrees == nil
+        return false
     begin
       verify()
     rescue err
@@ -420,8 +456,9 @@
       raise err
     true
 
-  -> build(limit = 4, modes = [:none,:diagonal,:full])
-    trace_inverse()
+  -> build(limit = 4, modes = [:none,:patterns,:diagonal,:full])
+    if !projections()
+      return nil
     @search = ConstructionSearch.new(self,@d,@omega)
     @fit = @search.discover(limit,modes)
     @fit == nil ? nil : self
@@ -485,7 +522,8 @@
     @algebra = HermitianJordan.new(base)
     @n = @algebra.n
     @cubic = CubicInvariants.new(@algebra,@g).discover()
-    @grammar = InvariantGrammar.new(@cubic,@g).discover()
+    @layouts = ModuleSearch.new(@cubic,@g)
+    @grammar = @layouts.discover()
     if @grammar == nil
       raise "form: no invariant"
     @space = PolynomialStabilizer.new(@grammar,@g.ctx).solve().check_pairing()
@@ -522,6 +560,7 @@
     vector("upper","(x : [@vec]) ",x[2...@n+2])
     vector("lower","(x : [@vec]) ",x[@n+2...@grammar.n])
     scalar("omega","x y","x 1*y 2 - x 2*y 1 + [h].pair ([h].upper x) ([h].lower y) - [h].pair ([h].lower x) ([h].upper y)")
+    @lines.push("-- [h] DETOUR dimensions " + @layouts.tried.join(",") + " chosen " + @layouts.layout.join("+"))
     f = @grammar.frontier
     @lines.push("-- [h] DETOUR degree " + @grammar.degree.to_s + " candidates " + @grammar.attempts.join(",") + " cost [f.cost] reused [f.reused] monomials " + @grammar.form.size.to_s)
     values = []
@@ -595,16 +634,19 @@
         @lines.push("+ [@name].reflect[i]_" + (j+1).to_s + " (a : [@vec]) : [image] a = [w] a - [w] [point]*[root] a")
         @lines.push("  simp only \[[image], [w], [root], [@name].basis] <;> ring")
 
-  -> stabilizer()
-    report("stabilizer")
-    bilinear("derive","p x",@space.action,axes("p",@m)+axes("x",@n))
-    independent()
+  -> stationary()
     h = @herm
     d = @name+".derive"
     @lines.push("+ [@name].symplectic (p x y : [@vec]) : [h].omega ([d] p x) y + [h].omega x ([d] p y) = 0")
     @lines.push("  simp only \[[d], [h].omega, [h].upper, [h].lower, [h].pair] <;> ring")
     @lines.push("+ [@name].stationary (p x : [@vec]) : [h].variation x ([d] p x) = 0")
     @lines.push("  simp only \[[d], [h].variation, [h].upper, [h].lower, [h].cross, [h].pair] <;> ring")
+
+  -> stabilizer()
+    report("stabilizer")
+    bilinear("derive","p x",@space.action,axes("p",@m)+axes("x",@n))
+    independent()
+    stationary()
     roots()
     weight_definitions()
     @system.roots.each -> (k)
@@ -634,10 +676,13 @@
     fit = lie.fit
     @lines.push("-- [@name] DETOUR " + lie.search.tried.join(",") + " cost " + lie.search.frontier.cost.to_s)
     @lines.push("-- [@name] copies [fit.copies] unknowns [fit.width] auxiliary " + fit.basis.size.to_s + " Jacobi " + lie.checks.to_s)
+    fit.rules.each -> (rule)
+      @lines.push("-- [@name] production [rule.target] exchange [rule.sign] coefficients [rule.width]")
+    @lines.push("-- [@name] period [lie.period]")
     @lines.push("-- [@name] relative " + lie.degrees.join(","))
     lie.gradings.fundamental(@system.simple).each_with_index -> (v,i)
       @lines.push("-- [@name] fundamental " + @p[@system.simple[i]] + " " + v.join(","))
-    grading_vector(lie.degrees)
+    grading_vector(lie.period == 2 ? lie.degrees.map(-> (d) 1-2*d) : lie.degrees)
     @lines.push("-> [@name].basis (j i : ℕ) : [@field] := if i = j then 1 else 0")
     weight_definitions()
     a = axes("a",@rank)
@@ -665,7 +710,13 @@
       components.push("[op] x y")
       identity("skew"+i.to_s,"x y","[op] x y + [op] y x = 0",[label])
       grade = @name + ".grading"
-      identity("homogeneous"+i.to_s,"x y","[op] ([grade] x) y + [op] x ([grade] y) = (" + lie.degrees[k].to_s + ")*[op] x y",[label,"grading"])
+      if lie.period == 2
+        lhs = "[op] ([grade] x) ([grade] y)"
+        eigen = 1-2*lie.degrees[k]
+      else
+        lhs = "[op] ([grade] x) y + [op] x ([grade] y)"
+        eigen = lie.degrees[k]
+      identity("homogeneous"+i.to_s,"x y",lhs+" = ([eigen])*[op] x y",[label,"grading"])
       index = @system.diagonal.index(k)
       rhs = index == nil ? "0" : diagonal(index,ab)
       identity("coroot"+i.to_s,"a b","[op] ([@name].plus a) ([@name].minus b) = "+rhs,[label,"plus","minus"])
@@ -696,12 +747,104 @@
     algebra_laws()
     invariants()
     invariant()
+    construct()
+
+  -> construct()
     small = DerivationRoots.new(@grammar,@g.ctx,@space).discover()
     representation(@source+"Stab",@grammar.n,@space.free.size,small)
     stabilizer()
     lie = GradedLieAlgebra.new(@grammar,small,@g.ctx).build()
     if lie == nil
       raise "form: no compatible extension"
+    tensor_laws(lie.square)
     representation(@source+"Grade",lie.n,lie.n,GradedRoots.new(lie).discover())
     extension(lie)
     @lines.join("\n")
+
+  # Read a tensor as a bilinear polynomial on the dual. Transpose the
+  # original matrix action and check the transpose by contraction before
+  # using it to certify the highest-weight seeds.
+  -> tensor_laws(square)
+    x = axes("x",@n)
+    y = axes("y",@n)
+    transposed = @g.zero(@n)
+    dots = []
+    @n.times -> (i)
+      dots.push(x[i]+"*"+y[i])
+      @n.times -> (j)
+        @space.outer!(transposed[i],@space.matrix[j*@n+i],{j => Q_ONE},Q_ONE)
+    scalar("dot","x y",sum_tree(dots))
+    bilinear("transpose","p x",transposed,axes("p",@m)+x)
+    h = @name
+    identity("transposeLaw","p x y","[h].dot ([h].transpose p x) y = [h].dot x ([h].derive p y)",["dot","transpose","derive"])
+    square.parts.each_with_index -> (part,k)
+      label = "seed"+(k+1).to_s
+      terms = []
+      part.seed.each -> (id,q)
+        terms.push(lit(q)+"*"+x[id / @n]+"*"+y[id % @n])
+      scalar(label,"x y",sum_tree(terms))
+      op = h+"."+label
+      pivot = part.seed.keys.sort[0]
+      a = pivot / @n+1
+      b = pivot % @n+1
+      if part.weight.any?(-> (q) q[1] != 1)
+        raise "form: nonintegral highest weight"
+      w = part.weight.map -> (q) q[0]
+      @lines.push("-- [h] tensor [label] [part.size] [part.sign] [part.target] weight " + w.join(","))
+      identity(label+"Pivot","","[op] ([h].basis [a]) ([h].basis [b]) = "+lit(part.seed[pivot]),[label,"basis"])
+      identity(label+"Flip","x y","[op] y x = ([part.sign])*[op] x y",[label])
+      coeff = {}
+      part.weight.each_with_index -> (q,i)
+        if !q_zero?(q)
+          coeff[i] = q
+      ["plus","h"].each -> (gen)
+        rhs = gen == "plus" ? "0" : linear(coeff,axes("a",@rank))+"*[op] x y"
+        d = h+".transpose ("+h+"."+gen+" a)"
+        law = gen == "plus" ? "Highest" : "Weight"
+        identity(label+law,"a x y","[op] ([d] x) y + [op] x ([d] y) = "+rhs,[label,"transpose",gen])
+
+# An independent entry point for a homogeneous polynomial on the
+# representation itself. No Jordan algebra or split norm is supplied.
++ PolynomialModule
+  ro :n, :gradient, :degree
+
+  -> new(g,poly)
+    @n = g.dim
+    @degree = poly.empty?() ? 0 : g.degree(poly.keys[0])
+    if ![2,4].include?(@degree) || poly.keys.any?(-> (id) g.degree(id) != @degree)
+      raise "form: expected homogeneous quadratic or quartic"
+    @gradient = invariant_partials(g,poly,@n)
+    if @gradient.any?(-> (v) v.empty?())
+      raise "form: unused axis"
+
++ ExtensionCertificate < ExceptionalCertificate
+  -> new(@source,@g,@ty,poly)
+    @field = @ty.name == "rat" ? "ℚ" : "ℝ"
+    @vec = "ℕ → " + @field
+    @grammar = PolynomialModule.new(@g,poly)
+    @space = PolynomialStabilizer.new(@grammar,@g.ctx).solve()
+    @lines = []
+
+  -> stationary()
+    h = @name
+    x = axes("x",@n)
+    y = axes("y",@n)
+    terms = []
+    @grammar.gradient.each_with_index -> (p,i)
+      terms.push("("+discovery_named_expression(p,@g.ctx,@ty,x)+")*"+y[i])
+    scalar("variation","x y",sum_tree(terms))
+    @lines.push("+ [h].euler (x : [@vec]) : [h].variation x x = " + @grammar.degree.to_s + "*" + @source + " " + x.join(" "))
+    @lines.push("  simp only \[[h].variation, [@source]] <;> ring")
+    # Extract the linear coefficient directly from the source. For
+    # degrees up to four the only other odd term is cubic.
+    samples = []
+    [1,-1,2,-2].each -> (t)
+      args = []
+      @n.times -> (i) args.push("("+x[i]+" + ([t])*"+y[i]+")")
+      samples.push(@source+" "+args.join(" "))
+    @lines.push("+ [h].coefficient (x y : [@vec]) : 8*(" + samples[0]+" - "+samples[1]+") - ("+samples[2]+" - "+samples[3]+") = 12*[h].variation x y")
+    @lines.push("  simp only \[[h].variation, [@source]] <;> ring")
+    identity("stationary","p x","[h].variation x ([h].derive p x) = 0",["variation","derive"])
+
+  -> emit()
+    construct()

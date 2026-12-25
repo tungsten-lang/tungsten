@@ -7,8 +7,9 @@ require "tmpdir"
 
 ENV["SATORI_ROOT"] = File.expand_path("../../../..", __dir__)
 ENV["SATORI_GC"] = "1"
+cubic_only = ARGV.delete("--cubic")
 satori = File.expand_path(ARGV.first || File.join(__dir__, "../../bin/satori"))
-abort "usage: ruby run.rb [release-satori]" unless ARGV.size <= 1 && File.executable?(satori)
+abort "usage: ruby run.rb [--cubic] [release-satori]" unless ARGV.size <= 1 && File.executable?(satori)
 
 def run(*args)
   start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -53,6 +54,28 @@ def reference_product(left, right, weights)
       "(#{t})*#{left[i]}*#{right[j]}"
     end.join("+")
   end
+end
+
+def form_laws(name, d, n)
+  statements = []
+  laws = { "embed" => 1, "recover" => d, "project" => n, "left" => n, "right" => n, "adjoint" => n, "normMul" => 1 }
+  if n == 8
+    laws["altLeft"] = n
+    laws["altRight"] = n
+  else
+    laws["assoc"] = n
+  end
+  laws.each { |key, count| count.times { |i| statements << "#{name}.#{key}#{i+1}" } }
+  statements << "#{name}.associator" if n == 8
+  statements.concat(["#{name}.compose", "#{name}.preserve", "#{name}.#{d == n ? 'isometry' : 'spill'}"])
+  statements
+end
+
+require_relative "root_checks"
+require_relative "cubic_checks"
+if cubic_only
+  run_cubics(satori)
+  exit
 end
 
 fixtures = %w[numerators weights refinement recursive coordinates extensions representations ideals primitive
@@ -544,21 +567,6 @@ Dir.mktmpdir("satori-actions") do |dir|
   puts "Rejected all #{invalid.size} unsupported update families"
 end
 
-def form_laws(name, d, n)
-  statements = []
-  laws = { "embed" => 1, "recover" => d, "project" => n, "left" => n, "right" => n, "adjoint" => n, "normMul" => 1 }
-  if n == 8
-    laws["altLeft"] = n
-    laws["altRight"] = n
-  else
-    laws["assoc"] = n
-  end
-  laws.each { |key, count| count.times { |i| statements << "#{name}.#{key}#{i+1}" } }
-  statements << "#{name}.associator" if n == 8
-  statements.concat(["#{name}.compose", "#{name}.preserve", "#{name}.#{d == n ? 'isometry' : 'spill'}"])
-  statements
-end
-
 # Only the scalar form is supplied. Audit both the coordinates and
 # the entire ambient product, including axes outside the input image.
 Dir.mktmpdir("satori-invariants") do |dir|
@@ -716,5 +724,5 @@ Dir.mktmpdir("satori-algebras") do |dir|
   puts "Rejected all #{invalid.size} unsupported algebra inputs"
 end
 
-require_relative "root_checks"
 run_roots(satori)
+run_cubics(satori)

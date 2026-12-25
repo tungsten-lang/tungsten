@@ -138,9 +138,9 @@
 + DerivationRoots
   ro :space, :diagonal, :roots, :weights, :simple, :cartan, :coroots, :reflections, :kind, :opposite, :chain
 
-  -> new(@algebra, ctx)
+  -> new(@algebra, ctx, space = nil)
     @n = @algebra.n
-    @space = DerivationSpace.new(@algebra, ctx).solve()
+    @space = space || DerivationSpace.new(@algebra, ctx).solve()
     @diagonal = []
     @roots = []
     @weights = []
@@ -252,7 +252,7 @@
   # Only label the diagram after computing the matrix. Read chains
   # starting at either endpoint. Rows index coroots, columns roots.
   -> diagram()
-    chains = {"" => "A1", "1,3" => "G2", "1,1,2,1" => "C3", "1,1,1,2,1,1" => "F4"}
+    chains = {"" => "A1", "1,3" => "G2", "1,1,2,1" => "C3", "1,1,1,2,1,1" => "F4", "1,1,1,1,1,1,1,1" => "A5"}
     adj = []
     @cartan.each_with_index -> (row, i)
       links = []
@@ -280,6 +280,23 @@
         @chain = seen
         @kind = chains[edges.join(",")]
         return
+    # The simply laced E6 tree has two arms of length two and a
+    # single leaf at its central vertex. Keep the leaf last.
+    if adj.size == 6 && @cartan.all?(-> (row) row.all?(-> (v) v >= -1))
+      adj.each_with_index -> (links, i)
+        if links.size != 3
+          next
+        arms = links.select(-> (j) adj[j].size == 2)
+        leaves = links.select(-> (j) adj[j].size == 1)
+        if arms.size == 2 && leaves.size == 1
+          a = arms[0]
+          b = arms[1]
+          left = adj[a].select(-> (j) adj[j].size == 1)
+          right = adj[b].select(-> (j) adj[j].size == 1)
+          if left.size == 1 && right.size == 1
+            @kind = "E6"
+            @chain = [left[0],a,i,b,right[0],leaves[0]]
+            return
     @kind = "unclassified"
 
   -> discover()
@@ -293,17 +310,19 @@
 # commutator checks all simple coroots (including off-diagonal pairs),
 # another checks every simultaneous eigenvalue at once.
 + RootCertificate
-  -> new(@source, @g, @ty, @algebra, mode = :split)
+  -> new(source, g, ty, algebra, mode = :split)
+    setup(source, g, ty, algebra, mode, nil)
+
+  -> setup(@source, @g, @ty, @algebra, mode, @cubic)
     @jordan = mode != :split
     @name = @source + (@jordan ? "Herm" : "Split")
     @field = @ty.name == "rat" ? "ℚ" : "ℝ"
     @vec = "ℕ → " + @field
     @system = nil
-    if mode == :native
-      @space = DerivationSpace.new(@algebra, @g.ctx).solve()
-    else
-      @system = DerivationRoots.new(@algebra, @g.ctx).discover()
-      @space = @system.space
+    tensor = @cubic == nil ? @algebra : @cubic.tensor
+    @space = DerivationSpace.new(tensor, @g.ctx, @cubic != nil).solve()
+    if mode != :native
+      @system = DerivationRoots.new(@algebra, @g.ctx, @space).discover()
       @rank = @system.simple.size
     @n = @algebra.n
     @m = @space.free.size
@@ -383,7 +402,12 @@
     bilinear("derive", "p x", @space.action, axes("p",@m)+axes("x",@n))
     d = @name + ".derive"
     op = @name + ".op"
-    laws("leibniz", "p x y", "[d] p ([op] x y) @", "[op] ([d] p x) y @ + [op] x ([d] p y) @", ["op","derive"])
+    if @cubic == nil
+      laws("leibniz", "p x y", "[d] p ([op] x y) @", "[op] ([d] p x) y @ + [op] x ([d] p y) @", ["op","derive"])
+    else
+      op = @name + ".polar"
+      bilinear("dual", "p x", @cubic.dual_action(@space), axes("p",@m)+axes("x",@n))
+      laws("preserve", "p x y", "[@name].dual p ([op] x y) @", "[op] ([d] p x) y @ + [op] x ([d] p y) @", ["polar","derive","dual"])
     @lines.push("-> [@name].basis (j i : ℕ) : [@field] := if i = j then 1 else 0")
     @space.free.each_with_index -> (id, k)
       i = id / @n + 1
@@ -404,9 +428,18 @@
     d = @name + ".applyMatrix l"
     op = @name + ".op"
     basis = @name + ".basis"
+    output = d
+    expand = "[@name].applyMatrix, [op], [basis]"
+    if @cubic != nil
+      op = @name + ".polar"
+      output = @name + ".dualMatrix l"
+      expand = "[@name].applyMatrix, [@name].dualMatrix, [op], [basis]"
+      terms = []
+      @n.times -> (j) terms.push("l " + (j+1).to_s + " i*x " + (j+1).to_s)
+      @lines.push("-> [@name].dualMatrix (l : [matrix]) (x : [@vec]) (i : ℕ) : [@field] := -(" + terms.join(" + ") + ")")
     @n.times -> (i)
       @lines.push("+ [@name].span" + (i+1).to_s + " (l : [matrix]) (x : [@vec])")
-      @lines.push("    (law : ∀ a b : [@vec], ∀ k : ℕ, [d] ([op] a b) k = [op] ([d] a) b k + [op] a ([d] b) k)")
+      @lines.push("    (law : ∀ a b : [@vec], ∀ k : ℕ, [output] ([op] a b) k = [op] ([d] a) b k + [op] a ([d] b) k)")
       @lines.push("    : [d] x " + (i+1).to_s + " = [@name].derive ([@name].read l) x " + (i+1).to_s)
       used = {}
       proof = []
@@ -425,7 +458,7 @@
       start = 0
       while start < hypotheses.size
         count = hypotheses.size-start > 3 ? 3 : hypotheses.size-start
-        @lines.push("  simp only \[[@name].applyMatrix, [op], [basis]] at " + hypotheses[start...start+count].join(" "))
+        @lines.push("  simp only \[[expand]] at " + hypotheses[start...start+count].join(" "))
         start += count
       @lines.push("  simp only \[[@name].applyMatrix, [@name].derive, [@name].read]")
       @lines.push("  linear_combination " + proof.join(" + "))
@@ -495,7 +528,8 @@
         @lines.push("  simp only \[[w], [@name].basis, [@name].scale, [@name].ones] <;> ring")
 
   -> report()
-    @lines.push("-- [@name] dimension [@n] derivations [@m] rank [@rank] roots " + @system.roots.size.to_s + " type " + @system.kind)
+    label = @cubic == nil ? "derivations" : "stabilizer"
+    @lines.push("-- [@name] dimension [@n] [label] [@m] rank [@rank] roots " + @system.roots.size.to_s + " type " + @system.kind)
     @system.roots.each -> (k)
       coords = @system.coroots.map -> (v) @system.evaluate(v,k)[0]
       @lines.push("-- [@name] root " + @p[k] + " " + coords.join(" "))
@@ -507,8 +541,10 @@
     if !@system.chain.empty?()
       path = []
       prev = nil
-      @system.chain.each -> (i)
-        if prev != nil
+      @system.chain.each_with_index -> (i, index)
+        if @system.kind == "E6" && index == 5
+          path.push("with branch " + @p[@system.simple[@system.chain[2]]] + " —")
+        elsif prev != nil
           a = -@system.cartan[prev][i]
           b = -@system.cartan[i][prev]
           path.push(a == b ? "—" : (a > b ? (a == 3 ? "⇚" : "⇐") : (b == 3 ? "⇛" : "⇒")))

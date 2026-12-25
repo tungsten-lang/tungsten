@@ -32,6 +32,9 @@ TUNGSTEN_MEMORY_LIMIT=2400M ruby "$D/run.rb" /tmp/satori
   /tmp/satori --audit --no-cache /tmp/cayley.sat
 /tmp/satori discover-jordan "$D/albert.sat" > /tmp/albert.sat &&
   /tmp/satori --audit --no-cache /tmp/albert.sat
+SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
+  SATORI_GC=1 /tmp/satori --audit --no-cache /tmp/cubic.sat
+ruby "$D/run.rb" --cubic /tmp/satori
 ```
 
 The suite contains 227 statement-only problems, 82 controls and seven
@@ -229,6 +232,29 @@ These are observations from the same local release run. The two larger
 cases spend much of their time proving that the computed derivations
 span the whole space. Both replay the general matrix product rule on
 basis vectors.
+
+### From a Jordan product to a cubic and a triple system
+
+The [cubic benchmark](CUBICS.md) reuses the three norm inputs above.
+`discover-cubic` recovers the characteristic coefficients by eliminating
+two unknowns from the generic matrix identity. It computes the full
+infinitesimal stabilizer of the polarized determinant and derives the
+A₅ and E₆ diagrams in split coordinates. A separate search solves for
+six quartic coefficients up to scale. The generated proofs include the
+Freudenthal identity for two arbitrary vectors.
+
+| Input | Stabilizer dimension | Triple system dimension | Proofs | Reference checks |
+| --- | ---: | ---: | ---: | ---: |
+| Split quaternion | 35 | 32 | 514 | 74 |
+| Split octonion | 78 | 56 | 1,123 | 162 |
+| Positive-definite octonion | 78 | 56 | 460 | 78 |
+
+The [independent checks](cubic_checks.rb) reconstruct the determinant
+using the three octonion norms and a mixed real part. They compare the
+quartic to a fixed normalization. Four inputs outside the supported
+chart family must fail. Run just this part with `run.rb --cubic`.
+These are structured discovery experiments, separate from the 227
+statement-only goals.
 
 ### Weighted DETOUR enumeration
 

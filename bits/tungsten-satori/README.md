@@ -406,12 +406,21 @@ real octonions it constructs the Albert algebra and proves that its
 linear derivations have exactly 52 free parameters. See [the algorithm,
 certificates and limits](benchmarks/discovery/ROOTS.md).
 
+`satori discover-cubic` uses that multiplication table to recover the
+characteristic polynomial, trace pairing, adjoint and determinant. It
+solves for every infinitesimal symmetry of the polarized cubic. The split
+Albert case gives the 78-dimensional Lie algebra of type E₆. It also
+constructs a [56-coordinate Freudenthal triple system](benchmarks/discovery/CUBICS.md)
+and proves its defining identity for arbitrary inputs.
+
 ```sh
 D=bits/tungsten-satori/benchmarks/discovery
 /tmp/satori discover-roots "$D/roots_split.sat" > /tmp/cayley.sat &&
   /tmp/satori --audit --no-cache /tmp/cayley.sat
 /tmp/satori discover-jordan "$D/albert.sat" > /tmp/albert.sat &&
   /tmp/satori --audit --no-cache /tmp/albert.sat
+SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
+  SATORI_GC=1 /tmp/satori --audit --no-cache /tmp/cubic.sat
 /tmp/satori prove "$D/hyperbolic.sat"
 ```
 
@@ -421,10 +430,10 @@ witnesses including 597 lambda expressions, at least 15 intermediate
 lemmas, 82 controls and seven variants missing individual premises.
 A fresh audit checks the scripts and 181 reference identities. The
 additional experiments generate 96 exchange proofs, 238 action proofs,
-370 invariant proofs, 533 algebra proofs, 927 root system proofs and
-249 real Albert algebra proofs. They check 500 reference identities
-and reject 35 unsupported inputs. Run the suite with the release
-binary above.
+370 invariant proofs, 533 algebra proofs, 927 root system proofs,
+249 real Albert algebra proofs and 2,097 proofs in the cubic experiments.
+They check 814 reference identities and reject 39 unsupported inputs.
+Run the suite with the release binary above.
 
 ```sh
 ruby bits/tungsten-satori/benchmarks/discovery/run.rb /tmp/satori

@@ -285,7 +285,7 @@
   -> simp_conv_opt(t, depth)
     # A repeated projection needs no new traversal. The step limit
     # bounds the number of distinct entries retained for this goal.
-    indexed = @indexed != nil && depth == 0 && t.tag == :app
+    indexed = @indexed != nil && depth == 0
     if indexed
       entry = @indexed[t.h]
       if entry != nil && tm_eq(entry[0], t)
@@ -387,7 +387,16 @@
             result = @k.inst(pick, [[yes,t.a.b],[no,t.b]])
             inner = sub_simp_opt(result.concl.b, depth)
             return inner == nil ? result : @k.trans(result, inner)
-      f = simp_conv_head_opt(t.a, depth)
+      # A binary primitive cannot compute with just its first argument.
+      # With only definition rules and no rule for this head, traverse
+      # the operands directly. Don't allocate a cache entry for every
+      # curried arithmetic prefix of a large polynomial.
+      if @indexed != nil && t.a.tag == :app && t.a.a.tag == :const &&
+          t.a.a.op >= OP_EQ && t.a.a.op <= OP_LE && @by_head[t.a.a.name] == nil && @general.empty?()
+        left = simp_conv_opt(t.a.b, depth)
+        f = left == nil ? nil : @k.mk_comb(@k.refl(t.a.a), left)
+      else
+        f = simp_conv_head_opt(t.a, depth)
       x = simp_conv_opt(t.b, depth)
       if f == nil && x == nil
         return nil

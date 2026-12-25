@@ -13,7 +13,7 @@ SATC_LIB_FILES = [
   "normalization_search.w", "descent_search.w", "ranking_search.w", "satbridge.w",
   "transfer.w", "polynomial.w", "polynomial_ideal.w", "polynomial_sign.w", "semidefinite.w", "square_certificate.w", "residue_search.w", "auto_composition.w", "tactics.w", "pattern.w",
   "sequence_models.w", "algebra_laws.w", "structural_induction.w", "finite_reindex.w", "list_predicates.w", "tail_search.w", "analytic_search.w", "incremental.w", "session.w", "satori.w", "find.w", "invention.w", "coordinates.w", "primitive_search.w", "extension_witness.w", "norm_witness.w",
-  "symmetry.w", "auxiliary.w", "discovery_bridges.w", "separated_product.w", "discovery_frontier.w", "exchange_discovery.w", "structure_discovery.w", "invariant_discovery.w", "algebra_discovery.w", "root_discovery.w", "discovery.w"
+  "symmetry.w", "auxiliary.w", "discovery_bridges.w", "separated_product.w", "discovery_frontier.w", "exchange_discovery.w", "structure_discovery.w", "invariant_discovery.w", "algebra_discovery.w", "root_discovery.w", "cubic_discovery.w", "discovery.w"
 ]
 
 -> satori_cache_dir

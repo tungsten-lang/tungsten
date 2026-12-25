@@ -4,6 +4,9 @@
 # the reflection group on the computed roots as a separate finite check.
 ROOT_TYPES = {
   "A1" => [3, 2, 2, [[2]]],
+  "A5" => [35, 30, 720, [[2,-1,0,0,0], [-1,2,-1,0,0], [0,-1,2,-1,0], [0,0,-1,2,-1], [0,0,0,-1,2]]],
+  "E6" => [78, 72, nil, [[2,-1,0,0,0,0], [-1,2,-1,0,0,0], [0,-1,2,-1,0,-1],
+                         [0,0,-1,2,-1,0], [0,0,0,-1,2,0], [0,0,-1,0,0,2]]],
   "G2" => [14, 12, 12, [[2, -1], [-3, 2]]],
   "C3" => [21, 18, 48, [[2, -1, 0], [-1, 2, -2], [0, -1, 2]]],
   "F4" => [52, 48, 1152, [[2, -1, 0, 0], [-1, 2, -1, 0], [0, -2, 2, -1], [0, 0, -1, 2]]]
@@ -26,10 +29,10 @@ def reflection_closure(generators, size, expected)
   abort "wrong reflection group order" unless group.size == expected
 end
 
-def root_checks(proof, name, type, n, field, jordan)
+def root_checks(proof, name, type, n, field, jordan, cubic: false)
   dim, count, order, canonical = ROOT_TYPES.fetch(type)
   rank = canonical.size
-  header = "-- #{name} dimension #{n} derivations #{dim} rank #{rank} roots #{count} type #{type}"
+  header = "-- #{name} dimension #{n} #{cubic ? "stabilizer" : "derivations"} #{dim} rank #{rank} roots #{count} type #{type}"
   abort "incorrect root data for #{name}" unless proof.lines.map(&:chomp).include?(header)
   rows = lambda do |key|
     data = proof.scan(/^-- #{name} #{key} p(\d+) (.+)$/)
@@ -42,13 +45,21 @@ def root_checks(proof, name, type, n, field, jordan)
   abort "wrong roots" unless roots.size == count && roots.values.uniq.size == count &&
     roots.all? { |k, w| (1..dim).cover?(k) && w.size == rank && w.any?(&:nonzero?) }
   path = proof[/^-- #{name} Dynkin (.+)$/, 1].split
-  nodes = path.values_at(*(0...rank).map { |i| 2*i }).map { |s| simple.keys.index(Integer(s.delete_prefix("p"))) }
+  backbone = rank
+  names = path.each_slice(2).map(&:first)
+  if type == "E6"
+    backbone -= 1
+    abort "wrong branch" unless path[9, 4] == ["with", "branch", path[4], "—"] && path.size == 14
+    names = names.take(backbone) + [path.last]
+    path = path.take(9)
+  end
+  nodes = names.map { |s| simple.keys.index(Integer(s.delete_prefix("p"))) }
   abort "wrong nodes" unless nodes.sort == (0...rank).to_a && simple.size == rank && reflections.keys == simple.keys
   mat = simple.values
   abort "wrong Cartan matrix" unless mat.values_at(*nodes).map { |r| r.values_at(*nodes) } == canonical
   edges = { [1, 1] => "—", [1, 2] => "⇒", [2, 1] => "⇐", [1, 3] => "⇛" }
-  links = canonical.each_index.drop(1).map { |i| edges.fetch([-canonical[i-1][i], -canonical[i][i-1]]) }
-  abort "incorrect bonds" unless path.size == 2*rank-1 && path.each_slice(2).filter_map { |_, edge| edge } == links
+  links = (1...backbone).map { |i| edges.fetch([-canonical[i-1][i], -canonical[i][i-1]]) }
+  abort "incorrect bonds" unless path.size == 2*backbone-1 && path.each_slice(2).filter_map { |_, edge| edge } == links
 
   permutations = []
   simple.each_key.with_index do |key, i|
@@ -61,7 +72,17 @@ def root_checks(proof, name, type, n, field, jordan)
     abort "wrong reflection" unless roots.keys.values_at(*images) == reflections.fetch(key)
     permutations << images
   end
-  reflection_closure(permutations, count, order)
+  if order
+    reflection_closure(permutations, count, order)
+  else
+    # E6 has a single orbit of roots. Check it without materializing
+    # the entire Weyl group as permutations of 72 elements.
+    orbit = [0]
+    orbit.each do |i|
+      permutations.each { |p| orbit << p[i] unless orbit.include?(p[i]) }
+    end
+    abort "disconnected root orbit" unless orbit.size == count
+  end
 
   # Read each reported weight directly from the checked eigenvalue action.
   checks = roots.map do |i, w|
@@ -72,7 +93,8 @@ def root_checks(proof, name, type, n, field, jordan)
     SAT
   end
   families = ["unit"] + (jordan ? %w[comm jordan] : %w[inverse recover transport])
-  families += %w[leibniz span coroot torus eigen]
+  families << (cubic ? "preserve" : "leibniz")
+  families += %w[span coroot torus eigen]
   labels = families.flat_map { |law| (1..n).map { |i| "#{name}.#{law}#{i}" } }
   1.upto(dim) { |k| labels << "#{name}.independent#{k}" }
   rank.times do |i|

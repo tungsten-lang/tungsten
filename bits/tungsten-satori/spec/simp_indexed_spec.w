@@ -14,7 +14,8 @@ s.run_source("+ symbolic_branch (x y n : ℕ) (test : n ≤ 3) (h : indexed x = 
 s.run_source("-> projection (x : ℕ → ℚ) (i : ℕ) : ℚ := if i=1 then x 2 else x 1")
 s.run_source("+ double_projection (x : ℕ → ℚ) : projection (projection x) 1 = x 1\n  simp only \[projection]")
 s.run_source("+ shared_projection (x : ℕ → ℚ) : projection x 2 + projection x 2 = x 1 + x 1\n  simp only \[projection]")
-["symbolic_branch", "literal0", "literal1", "double_projection", "shared_projection"].each -> (name)
+s.run_source("+ binary_projection (x : ℕ → ℚ) : (projection x 2 + projection x 1) * projection x 1 = (x 1 + x 2) * x 2\n  simp only \[projection, indexed]")
+["symbolic_branch", "literal0", "literal1", "double_projection", "shared_projection", "binary_projection"].each -> (name)
   th = s.theorems[name]
   if th == nil || !th.hyps.empty?() || !th.tags.empty?()
     raise "invalid index simplification: " + name

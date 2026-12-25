@@ -314,20 +314,17 @@
       @lines.push(DerivationCertificate.new(@name, @g, @chart.algebra, @ty).emit())
     @lines.join("\n")
 
-# Solve D(x*y) = D(x)*y + x*D(y) for an arbitrary linear map.
-# Each pivot retains its exact expression in the original Leibniz
-# equations. This supplies certificates for the converse (span) proof.
-+ DerivationSpace
-  ro :free, :pivots, :samples, :action, :bracket, :matrix
+# Keep each pivot's exact expression in the input equations so the
+# converse (span) proof can use them as a linear combination.
++ SparseConstraints
+  ro :pivots, :samples
 
-  -> new(@algebra, @ctx)
-    @n = @algebra.n
+  -> new()
+    init_constraints()
+
+  -> init_constraints()
     @pivots = {}
     @samples = []
-    @free = []
-    @matrix = []
-    @action = []
-    @bracket = []
 
   -> eliminate(row, sample)
     proof = {}
@@ -354,6 +351,35 @@
         poly_add_scaled!(pair[1], proof, scalar)
     @pivots[id] = [row, proof]
 
+  # Recover a unique linear relation, normalizing the last column to -1.
+  -> relation(columns)
+    rows = {}
+    columns.each_with_index -> (column, k)
+      column.each -> (id, q)
+        if rows[id] == nil
+          rows[id] = {}
+        rows[id][k] = q
+    rows.each -> (id, row) eliminate(row, id)
+    last = columns.size-1
+    if @pivots[last] != nil || @pivots.size != last
+      raise "form: no unique relation"
+    out = []
+    last.times -> (k) out.push(@pivots[k][0][last] || Q_ZERO)
+    out
+
+# Solve D(x*y) = D(x)*y + x*D(y). A symmetric cubic tensor maps
+# two inputs to a covector, so the output action is instead -Dᵀ.
++ DerivationSpace < SparseConstraints
+  ro :free, :action, :bracket, :matrix
+
+  -> new(@algebra, @ctx, @dual = false)
+    init_constraints()
+    @n = @algebra.n
+    @free = []
+    @matrix = []
+    @action = []
+    @bracket = []
+
   -> equations()
     @n.times -> (i)
       @n.times -> (j)
@@ -361,7 +387,11 @@
         product = @algebra.terms(i, j)
         @n.times -> (k)
           row = {}
-          product.each -> (m, q) row[k*@n+m] = q
+          product.each -> (m, q)
+            if @dual
+              row[m*@n+k] = q_neg(q)
+            else
+              row[k*@n+m] = q
           rows.push(row)
         @n.times -> (m)
           @algebra.terms(m, j).each -> (k, q)

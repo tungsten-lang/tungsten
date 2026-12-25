@@ -485,6 +485,13 @@
       if @extension != nil
         if ![4,8].include?(g.dim) || chart.algebra.n != g.dim || chart.encode.any?(-> (p) p.keys.any?(-> (id) g.degree(id) != 1))
           return nil
+        if @extension == :cubic
+          base = SplitBasis.new(chart.algebra).build()
+          if base == nil
+            base = OrthogonalBasis.new(chart.algebra)
+          else
+            script += "\n" + RootCertificate.new(name, g, ty, base).emit()
+          return script + "\n" + CubicCertificate.new(name, g, ty, base).emit()
         if @extension == :roots
           base = SplitBasis.new(chart.algebra).build()
           if base == nil
@@ -536,7 +543,7 @@
     s.quiet = true
     s.suppress_stdout = true
     s.load_prelude
-    extension = {"discover-roots" => :roots, "discover-jordan" => :native}[args[0]]
+    extension = {"discover-roots" => :roots, "discover-jordan" => :native, "discover-cubic" => :cubic}[args[0]]
     << InvariantDiscovery.new(s, args[0] == "discover-algebra", extension).complete(File.read(args[1]))
     0
   rescue err

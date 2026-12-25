@@ -1,4 +1,5 @@
 use coefficient_relations
+use quadratic_discovery
 
 # Find a simultaneous change of coordinates from polynomial identities.
 # Replace each unknown function with a row of a symbolic matrix. Equate
@@ -226,10 +227,13 @@ use coefficient_relations
 # extraction, but the unknowns need not be an invertible linear map. Permit
 # a mix of scalars, univariate polynomials and binary forms with lower terms.
 + CoefficientWitness < SymmetryWitness
+  ro :route
+
   -> new(@probe)
-    nil
+    @route = []
 
   -> propose(ex)
+    @route = []
     unknowns = []
     arities = []
     @ty = nil
@@ -257,6 +261,17 @@ use coefficient_relations
     @plus = @probe.k.mk_const("+", ty_funs([@ty, @ty], @ty))
     @times = @probe.k.mk_const("*", ty_funs([@ty, @ty], @ty))
     @answers = []
+    if arities.size <= 3 && arities.all?(-> (n) n == 2)
+      law = QuadraticLawWitness.new(@ty, unknowns)
+      begin
+        quad = law.find(body, [])
+        if quad != nil
+          proposal = law_witness(law.ctx, quad, unknowns, body)
+          if proposal != nil
+            return [proposal]
+      rescue err
+        if !err.to_s.starts_with?("action: ") && !err.to_s.starts_with?("recurrence: ")
+          raise err
     limit = arities.include?(2) ? 3 : 5
     if arities.all?(-> (n) n == 0)
       limit = 1
@@ -280,6 +295,40 @@ use coefficient_relations
           return @answers.uniq
       degree += 1
     []
+
+  # Reuse the ordinary equation collector with no coefficient variables
+  # left. A candidate must meet the whole specification, including the
+  # normalization and any side conditions, before it can displace search.
+  -> law_witness(ctx, quad, functions, body)
+    args = []
+    2.times -> (i) args.push(mk_var(fresh_name("§law" + i.to_s, [body]), @ty))
+    polys = [quad[0]] + quad[1]
+    terms = polys.map -> (p)
+      sum = nil
+      p.each -> (id, q)
+        term = mk_lit(q, @ty)
+        m = ctx.monos[id]
+        j = 0
+        while j < m.size
+          m[j+1].times -> (_) term = mk_apps(@times, [term, args[m[j]-1]])
+          j += 2
+        sum = sum == nil ? term : mk_apps(@plus, [sum, term])
+      mk_lams(args, sum || mk_lit(Q_ZERO, @ty))
+    orders = [[0]]
+    if functions.size == 2
+      orders = [[1, 2], [2, 1]]
+    elsif functions.size == 3
+      orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [2, 0, 1], [1, 2, 0], [2, 1, 0]]
+    orders.each -> (order)
+      @count = 0
+      @ctx = RingCtx.new(@ty.name)
+      @equations = []
+      @model = {}
+      @budget = [1024]
+      functions.each_with_index -> (f, i) @model[f.vkey] = terms[order[i]]
+      if collect(body) && @equations.empty?()
+        return "use " + order.map(-> (i) discovery_function(polys[i], ctx, @ty, 2)).join(", ")
+    nil
 
   # Bound duplication before beta reduction expands a model inside itself.
   -> shallow?(t, unknowns, depth)
@@ -343,9 +392,11 @@ use coefficient_relations
     if script == nil
       return
     result = @grammar.zero(@count)
-    script.reverse.each -> (rule)
-      result[rule[0]-1] = @grammar.subst([rule[1]], result)[0]
+    script.reverse.each -> (edge)
+      edge[1].reverse.each -> (rule)
+        result[rule[0]-1] = @grammar.subst([rule[1]], result)[0]
     if @grammar.subst(@equations, result).all?(-> (row) row.empty?())
+      @route = script.map(-> (edge) edge[0])
       emit_polynomials(result)
 
   -> same_goal?(a, b)
@@ -429,9 +480,9 @@ use coefficient_relations
     root = q_make(q[0] < 0 ? -a : a, b)
     n % 2 == 0 ? [root, q_neg(root)] : [root]
 
-  # Clear denominators into a primitive integer cubic. By the rational
-  # root theorem, only divisors of the two endpoints need testing. Once
-  # one root is found, deflate exactly and solve the remaining quadratic.
+  # Clear denominators into a primitive integer polynomial. By the
+  # rational root theorem only divisors of the endpoints need testing.
+  # Deflate an exact root and recurse down to the quadratic formula.
   -> divisors(n)
     out = []
     i = 1
@@ -444,16 +495,18 @@ use coefficient_relations
     out
 
   -> rational_roots(c)
-    if c.size > 3 && !q_zero?(c[3])
+    if c.size > 3
+      if q_zero?(c[c.size-1])
+        return rational_roots(c[0...c.size-1])
       if q_zero?(c[0])
-        return ([Q_ZERO] + quadratic_roots(c[3], c[2], c[1])).uniq
+        return ([Q_ZERO] + rational_roots(c[1...c.size])).uniq
       den = 1
       c.each -> (q) den = zmul(den / int_gcd(den, q[1]), q[1])
       coeffs = c.map(-> (q) zmul(q[0], den / q[1]))
       content = 0
       coeffs.each -> (n) content = int_gcd(content, n)
       constant = coeffs[0].abs / content
-      leading = coeffs[3].abs / content
+      leading = coeffs[c.size-1].abs / content
       if constant > 1048576 || leading > 1048576
         return []
       nums = divisors(constant)
@@ -464,10 +517,18 @@ use coefficient_relations
         nums.each -> (n)
           if int_gcd(n, d) == 1
             [q_make(n, d), q_make(-n, d)].each -> (root)
-              b = q_add(c[2], q_mul(c[3], root))
-              a = q_add(c[1], q_mul(b, root))
-              if q_zero?(q_add(c[0], q_mul(a, root)))
-                return ([root] + quadratic_roots(c[3], b, a)).uniq
+              rem = c[c.size-1]
+              k = c.size-2
+              while k >= 0
+                rem = q_add(c[k], q_mul(rem, root))
+                k -= 1
+              if q_zero?(rem)
+                quotient = c[1...c.size]
+                k = quotient.size-2
+                while k >= 0
+                  quotient[k] = q_add(quotient[k], q_mul(quotient[k+1], root))
+                  k -= 1
+                return ([root] + rational_roots(quotient)).uniq
       return []
     if !q_zero?(c[2])
       return quadratic_roots(c[2], c[1], c[0])
@@ -590,6 +651,22 @@ use coefficient_relations
     if rows.size < 2 || @count < 2
       return
     relations = CoefficientRelations.new(@ctx, rows)
+    # First derive N(z)^k = N(target). A later search state can use
+    # this norm to determine tr(z), then eliminate one coordinate.
+    # No input equation is removed when adding a necessary condition.
+    quadratic_power_maps(@grammar, rows).each -> (model)
+      if model.translation != nil
+        offer(out, 2, [:translate, model.translation])
+        next
+      form = model.norm_form()
+      known = relations.value(form)
+      if known == nil
+        power_roots(model.norm(model.target), model.degree).each -> (n)
+          equation = poly_add(form, poly_const(q_neg(n)))
+          offer(out, 2, [:norm, equation])
+      else
+        rational_roots(model.trace_equation(known)).each -> (trace)
+          offer(out, 2, [:trace, model.x, model.recover_x(trace)])
     # Eliminating a product can expose a pure power only in the
     # reduced basis, while every original row still mixes two products.
     derived = power_choice(relations.basis.values)
@@ -728,11 +805,13 @@ use coefficient_relations
     move = @moves[step.to_i]
     script = []
     begin
-      if move[0] == :reduce
+      if move[0] == :norm
+        reduced = rows + [move[1]]
+      elsif move[0] == :reduce
         reduced = rows.dup()
         reduced[move[1]] = move[2]
       else
-        script = move[0] == :assign_many ? move[1] : [[move[1], move[2]]]
+        script = (move[0] == :assign_many || move[0] == :translate) ? move[1] : [[move[1], move[2]]]
         vars = @vars.dup()
         script.each -> (rule) vars[rule[0]-1] = rule[1]
         reduced = @grammar.subst(rows, vars).select -> (p) !p.empty?()
@@ -742,7 +821,7 @@ use coefficient_relations
       return nil
     if !admissible?(reduced)
       return nil
-    [script, reduced.empty?() ? [] : [system_goal(reduced)]]
+    [[[move[0], script]], reduced.empty?() ? [] : [system_goal(reduced)]]
 
   -> emit_polynomials(result)
     values = []

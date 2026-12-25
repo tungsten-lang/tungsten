@@ -1,0 +1,21 @@
++ alg.imaginary : ∃ a b : ℚ, a^3-6*a*b^2 = -536 ∧ 3*a^2*b-2*b^3 = -10
++ alg.real : ∃ a b : ℚ, a^3+6*a*b^2 = 1015 ∧ 3*a^2*b+2*b^3 = -716
++ alg.split_zero : ∃ a b : ℚ, a^3+12*a*b^2 = 864 ∧ 3*a^2*b+4*b^3 = 432
++ alg.shift : ∃ a b : ℚ, a^3-15*a*b^2-15*b^3 = -71 ∧ 3*a^2*b+9*a*b^2+4*b^3 = 72
++ alg.dual : ∃ a b : ℚ, a^3-3*a*b^2-2*b^3 = -243 ∧ 3*a^2*b+6*a*b^2+3*b^3 = 972
++ alg.four : ∃ a b : ℚ, a^4-6*a^2*b^2+b^4 = -644 ∧ 4*a^3*b-4*a*b^3 = -960
++ alg.five : ∃ a b : ℚ, a^5-20*a^3*b^2+20*a*b^4 = -4016 ∧ 5*a^4*b-20*a^2*b^3+4*b^5 = -3828
++ alg.six : ∃ a b : ℚ, a^6-15*a^4*b^2+15*a^2*b^4-b^6 = -11753 ∧ 6*a^5*b-20*a^3*b^3+6*a*b^5 = -10296
++ alg.mixed : ∃ b a : ℚ, 2*(a^3-6*a*b^2-2*b^3)+3*(3*a^2*b+3*a*b^2-b^3) = -641 ∧ -1143 = (a^3-6*a*b^2-2*b^3)-2*(3*a^2*b+3*a*b^2-b^3)
++ alg.frac : ∃ a b : ℚ, a^3-3*a*b^2 = -99/4 ∧ 3*a^2*b-b^3 = 5/4
++ alg.tower : ∃ a b c d : ℚ, a^3-3*a*b^2 = c ∧ 3*a^2*b-b^3 = d ∧ c^2+2*d^2 = 17561 ∧ 2*c*d = -10296
++ alg.twice : ∃ a b c d : ℚ, a^3-3*a*b^2 = c ∧ 3*a^2*b-b^3 = d ∧ c^3-3*c*d^2-d^3 = 157464 ∧ 3*c^2*d+3*c*d^2 = 0
++ alg.offset : ∃ a b : ℚ, (a-8)^3-3*(a-8)*(b-6)^2 = -198 ∧ 3*(a-8)^2*(b-6)-(b-6)^3 = 10
++ alg.offset4 : ∃ a b : ℚ, (a-4)^4-6*(a-4)^2*(b+7)^2+(b+7)^4 = -644 ∧ 4*(a-4)^3*(b+7)-4*(a-4)*(b+7)^3 = -960
++ alg.conjugates : ∃ f g : ℚ → ℚ → ℚ, (∀ a b c d : ℚ, f (a*c-5*b*d) (a*d+b*c+3*b*d) = f a b*f c d-5*g a b*g c d) ∧ (∀ a b : ℚ, f (f a b) (g a b) = a ∧ g (f a b) (g a b) = b) ∧ (∀ a b : ℚ, a*g a b+b*f a b+3*b*g a b = 0) ∧ g 0 1 = -1
++ alg.norm : ∃ n : ℚ → ℚ → ℚ, n 1 0 = 1 ∧ n 0 1 = 5 ∧ (∀ x y u v : ℚ, n (x*u-5*y*v) (x*v+y*u+3*y*v) = n x y*n u v)
++ alg.adjoint : ∃ n c d : ℚ → ℚ → ℚ, n 1 0 = 1 ∧ (∀ x y u v : ℚ, n (x*u-5*y*v) (x*v+y*u+3*y*v) = n x y*n u v) ∧ (∀ x y : ℚ, x*c x y-5*y*d x y = n x y ∧ x*d x y+y*c x y+3*y*d x y = 0)
++ alg.oblique : ∃ c d n : ℚ → ℚ → ℚ, n 1 0 = 2 ∧ (∀ x y u v : ℚ, n x y*n u v = n (x*u+x*v+y*u-y*v) (x*v+y*u+y*v-x*u)) ∧ (∀ x y : ℚ, x*c x y+x*d x y+y*c x y-y*d x y = (n x y)/2 ∧ x*d x y+y*c x y+y*d x y-x*c x y = (n x y)/2)
++ alg.split : ∃ n c d : ℚ → ℚ → ℚ, n 1 0 = 1 ∧ (∀ x y u v : ℚ, n (x*u+9*y*v) (x*v+y*u) = n x y*n u v) ∧ (∀ x y : ℚ, x*c x y+9*y*d x y = n x y ∧ x*d x y+y*c x y = 0)
++ alg.dual_norm : ∃ n c d : ℚ → ℚ → ℚ, n 1 0 = 1 ∧ (∀ x y u v : ℚ, n (x*u) (x*v+y*u) = n x y*n u v) ∧ (∀ x y : ℚ, x*c x y = n x y ∧ x*d x y+y*c x y = 0)
++ alg.nilpotent : ∃ a b : ℚ, (b-3)^4 = 625 ∧ 4*(a+2)*(b-3)^3 = 4500

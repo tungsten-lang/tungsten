@@ -1,0 +1,44 @@
+[
+  {
+    "family": "cubic_gradient",
+    "cases": [
+      { "goal": "∃ x y : ℚ, 3*x^2+4*x*y+3*y^2 = 43 ∧ 2*x^2+6*x*y-3*y^2 = -163", "witness": "4, -5" },
+      { "goal": "∃ x y : ℚ, 6*x^2-6*x*y+5*y^2 = 213 ∧ 10*x*y-3*x^2+6*y^2 = 117", "witness": "7, 3" }
+    ]
+  },
+  {
+    "family": "partial_fractions",
+    "cases": [
+      { "goal": "∃ a b c d : ℚ, ∀ x : ℚ, (a*(x-d)+c*(x-b))*(x^2-11*x+28) = (8*x-41)*(x-b)*(x-d)", "witness": "3, 4, 5, 7" },
+      { "goal": "∃ a b c d : ℚ, ∀ x : ℚ, (a*(x-d)+c*(x-b))*(x^2-4*x-12) = (8*x-24)*(x-b)*(x-d)", "witness": "5, -2, 3, 6" }
+    ]
+  },
+  {
+    "family": "polynomial_bezout",
+    "cases": [
+      { "goal": "∃ f g : ℚ → ℚ, ∀ x : ℚ, (f x)*(x^2+1)+(g x)*(x-3) = 1", "witness": "fun x => 1/10, fun x => (0-x-3)/10" },
+      { "goal": "∃ f g : ℚ → ℚ, ∀ x : ℚ, (f x)*(x^2-3)+(g x)*(x+5) = 1", "witness": "fun x => 1/22, fun x => (5-x)/22" }
+    ]
+  },
+  {
+    "family": "cyclic_convolution",
+    "cases": [
+      { "goal": "∃ a b c : ℚ, a^2+2*b*c = 89 ∧ b^2+2*c*a = 73 ∧ c^2+2*a*b = 94", "witness": "3, 5, 8" },
+      { "goal": "∃ a b c : ℚ, a^2+2*b*c = 58 ∧ b^2+2*c*a = 25 ∧ c^2+2*a*b = -47", "witness": "-4, 7, 3" }
+    ]
+  },
+  {
+    "family": "distance_ratios",
+    "cases": [
+      { "goal": "∃ x y s : ℚ, x^2+y^2 = 25*s ∧ (x-1)^2+y^2 = 20*s ∧ x^2+(y-1)^2 = 18*s", "witness": "3, 4, 1" },
+      { "goal": "∃ x y s : ℚ, x^2+y^2 = 17*s ∧ 2*(x-1)^2+2*y^2 = 45*s ∧ 2*x^2+2*(y-1)^2 = 29*s", "witness": "-5, 3, 2" }
+    ]
+  },
+  {
+    "family": "dependent_forms",
+    "cases": [
+      { "goal": "∃ x y : ℚ, 2*x^2+3*x*y = 1 ∧ 4*x^2+6*x*y = 3", "false": true },
+      { "goal": "∃ x y : ℚ, 5*x^2-7*x*y = 3 ∧ 15*x^2-21*x*y = 8", "false": true }
+    ]
+  }
+]

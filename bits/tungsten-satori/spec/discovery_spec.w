@@ -249,7 +249,33 @@ if relations.split("  use ").size != 16 || relations.include?("  auto") || !rela
 replay.run_source(relations)
 if replay.failures != 0 || replay.theorems["rel.scaled"] == nil || replay.theorems["rel.symmetry"] == nil
   raise "structure witness replay failed"
+# Infer the algebra and check its norm and conjugate against the full
+# statement. Replay the resulting ordinary witnesses with the kernel.
+algebras = search.complete(File.read("bits/tungsten-satori/benchmarks/blind/quadratic.sat"))
+if algebras.split("  use ").size != 22 || algebras.include?("  auto")
+  raise "expected explicit quadratic algebra witnesses:\n" + algebras
+replay.run_source(algebras)
+if replay.failures != 0 || replay.theorems["alg.oblique"] == nil
+  raise "quadratic algebra replay failed"
+
+# Inspect the winning route on the original statement. The outer
+# power lives in a different algebra from the inner one.
+finder = CoefficientWitness.new(Prover.new(s))
+finder.propose(replay.theorems["alg.twice"].concl.b)
+steps = finder.route.select(-> (step) step == :norm || step == :trace)
+if steps != [:norm, :trace, :norm, :trace]
+  raise "expected two recursive norm and trace reductions"
+finder.propose(replay.theorems["alg.offset"].concl.b)
+if finder.route[0...3] != [:translate, :norm, :trace]
+  raise "expected a translation before norm reduction"
 checks = [
+  ["+ alg.joint : ∃ a b : ℚ, a^3-3*a*b^2 = -198 ∧ 3*a^2*b-b^3 = 10 ∧ a^2+b^2 = 33", "open goals: alg.joint"],
+  ["+ alg.nolift : ∃ a b : ℚ, a^3-3*a*b^2 = 0 ∧ 3*a^2*b-b^3 = 2", "open goals: alg.nolift"],
+  ["+ alg.late : ∃ a b : ℚ, (a-8)^3-3*(a-8)*(b-6)^2 = -198 ∧ 3*(a-8)^2*(b-6)-(b-6)^3 = 10 ∧ a=b+1", "open goals: alg.late"],
+  ["+ alg.wrong : ∃ n c d : ℚ → ℚ → ℚ, n 1 0 = 1 ∧ (∀ x y u v : ℚ, n (x*u-5*y*v) (x*v+y*u+3*y*v) = n x y*n u v) ∧ (∀ x y : ℚ, x*c x y-5*y*d x y = n x y ∧ x*d x y+y*c x y+3*y*d x y = 0) ∧ n 0 0 = 2", "open goals: alg.wrong"],
+  ["+ alg.zero : ∃ a b : ℚ, a^3+12*a*b^2 = 864 ∧ 3*a^2*b+4*b^3 = 432 ∧ a = -2*b", "open goals: alg.zero"],
+  ["+ alg.nonunit : ∃ n c d : ℚ → ℚ → ℚ, n 0 0 = 0 ∧ n 1 0 = 1 ∧ (∀ x y u v : ℚ, n (y*v) (x*v) = n x y*n u v) ∧ (∀ x y : ℚ, x*c x y+y*d x y = n x y)", "open goals: alg.nonunit"],
+  ["+ alg.samenorm : ∃ a b : ℚ, a^3-3*a*b^2 = 5 ∧ 3*a^2*b-b^3 = 10", "open goals: alg.samenorm"],
   ["+ rel.impossible : ∃ x y : ℚ, x^2+y^2 = 74 ∧ x^4+y^4 = 3026 ∧ x^2*y^2 = 1226", "open goals: rel.impossible"],
   ["+ rel.negative : ∃ a b c : ℚ, a*b = 35 ∧ a*c = 55 ∧ b*c = -77", "open goals: rel.negative"],
   ["+ rel.minor : ∃ a b c d : ℚ, a*c = 35 ∧ b*c = 77 ∧ a*d = 65 ∧ b*d = 142", "open goals: rel.minor"],

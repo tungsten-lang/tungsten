@@ -3849,16 +3849,18 @@ on arm64
   # word cancels the current low word exactly. Subtract the high and
   # low products in separate borrow chains, dropping carries past
   # word seven. For even divisors only the dividend needs a ninth word.
-  # Odd divisors fall through to the cache probe. Even divisors
-  # rejoin the same probe after normalizing both operands.
+  # For odd divisors, start the inverse lookup before loading the
+  # last divisor pair. Even divisors need that pair for normalization.
+  # Both paths enter the key comparison with the first pair in x1,x21.
   # x3 starts at the inline pair of entries or the table. The CMP
   # on x5 survives TBZ and the flag-preserving shifts in the even
   # path. Only the table is indexed, always by the normalized word.
   # Each of the 64 sets contains two (key, inverse) pairs, 32 bytes
   # in total. Compare all 64 bits of the key on both probes.
-  # A primary hit has the inverse in x21. Only load the second
-  # pair on a miss. If neither matches, reuse x22 for the new
-  # seed while x1 and x21 still hold the pair to demote.
+  # Start the first quotient product in x22 while checking the key.
+  # Only a primary hit uses it. On a miss leave x12 intact and
+  # recompute with the second or newly calculated inverse at 4.
+  # Keep x1 and x21 intact until we know whether to demote the pair.
   # Store the first quotient word independently so a caller can
   # read it without waiting for the second multiply chain.
   # In the two longest rows, issue the low product with x13 alongside
@@ -3882,22 +3884,25 @@ on arm64
       ldp x8, x9, [x1, #48]
       ldp x16, x17, [x2, #48]
       ldp x10, x11, [x1, #64]
-      ldp x19, x20, [x2, #64]
       tbz x4, #0, 2f
-    1:
       b.eq 3f
       and x1, x4, #2016
       add x3, x3, x1
     3:
       ldp x1, x21, [x3]
+      ldp x19, x20, [x2, #64]
+    6:
       cmp x1, x4
-      b.eq 4f
+      mul x22, x12, x21
+      b.eq 8f
       ldp x2, x22, [x3, #16]
       cmp x2, x4
       b.ne 7f
       mov x21, x22
     4:
-      mul x12, x12, x21
+      mul x22, x12, x21
+    8:
+      mov x12, x22
       str x12, [x0, #16]
       umulh x1, x12, x4
       mul x22, x12, x13
@@ -4041,6 +4046,7 @@ on arm64
       stp x4, x21, [x3]
       b 4b
     2:
+      ldp x19, x20, [x2, #64]
       rbit x2, x4
       clz x2, x2
       ldr x1, [x1, #80]
@@ -4091,7 +4097,12 @@ on arm64
       lsl x22, x20, x21
       orr x19, x19, x22
       lsr x20, x20, x2
-      b 1b
+      b.eq 5f
+      and x1, x4, #2016
+      add x3, x3, x1
+    5:
+      ldp x1, x21, [x3]
+      b 6b
     ASM
 
   # Low eight words of A * B. Keep columns 0..7 in x3..x10.
@@ -9520,6 +9531,13 @@ fn __bdiv_exact_shift(lo, hi, count) (i64 i64 i64) i64
   Tungsten.alwaysinline!
   __rt_lshr64(lo, count) | ((hi << 1) << (63 - count))
 
+# The numerator feeds a multiply that also waits for the inverse.
+# Put the one-bit shift last so ARM64 can fold it into ORR. For the
+# divisor the one-bit shift runs first, independently of the count.
+fn __bdiv_exact_numerator(lo, hi, count) (i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  __rt_lshr64(lo, count) | ((hi << (63 - count)) << 1)
+
 # Cache odd inverses modulo 2^64 for small exact solves. The low
 # word alone determines the inverse, including after normalization.
 # No odd key can match an empty, zero-filled thread-local entry.
@@ -9540,10 +9558,10 @@ fn __bdiv_exact_solve2(aa, bb, low) (i64 i64 i64) i64
   pair = w_rt_bigint_alloc_raw_hot_exact(2)
   hi = raw_load_u64(bb, 24)
   d0v = __bdiv_exact_shift(low, hi, shift)
-  inv = w_rt_bn_modinv_odd(d0v)
   mid = raw_load_u64(aa, 24)
-  q0 = __bdiv_exact_shift(raw_load_u64(aa, 16), mid, shift) * inv
-  r1 = __bdiv_exact_shift(mid, raw_load_u64(aa, 32), shift)
+  inv = w_rt_bn_modinv_odd(d0v)
+  q0 = __bdiv_exact_numerator(raw_load_u64(aa, 16), mid, shift) * inv
+  r1 = __bdiv_exact_numerator(mid, raw_load_u64(aa, 32), shift)
   # The multiply-subtract can run alongside the high multiply.
   carry = __bdiv_mulhi_u64(q0, d0v)
   qhi = (r1 - q0 * __rt_lshr64(hi, shift) - carry) * inv

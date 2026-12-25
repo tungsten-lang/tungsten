@@ -136,6 +136,24 @@ TLS_SIGALGS = [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601]
   bpush16(a, pt_len)
   a
 
+# TLS 1.3 resumption state (RFC 8446 sections 4.2.11 and 4.6.1).
+# A resumed handshake carries no new certificate. Only offer a ticket
+# for the same peer and a compatible verification policy and protocol.
++ TlsTicket
+  ro :ticket, :psk, :lifetime, :issued_ms, :alpn, :verified, :max_early
+
+  -> new(@host, @ticket, @psk, @age_add, @lifetime, @issued_ms, @alpn, @verified, @max_early)
+    nil
+
+  -> usable?(host, protocols, verify, now_ms)
+    return false if host != @host || (verify && !@verified)
+    return false if @alpn != nil && (protocols == nil || !protocols.include?(@alpn))
+    age = now_ms - @issued_ms
+    age >= 0 && age < @lifetime * 1000 && age < 604800000
+
+  -> obfuscated_age(now_ms)
+    (now_ms - @issued_ms + @age_add) & 0xffff_ffff
+
 + Tls13
   ro :state, :alpn, :peer_params, :certs, :c_hs, :s_hs, :c_ap, :s_ap, :cipher, :verified, :group, :resumed, :new_tickets
   ro :tls12, :t12_c_key, :t12_s_key, :t12_c_iv, :t12_s_iv, :t12_cke
@@ -379,13 +397,17 @@ TLS_SIGALGS = [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601]
     # pre_shared_key (ext 41) MUST be the final extension
     tcs = 0x1301
     thlen = 32
+    now_ms = 0
+    if @ticket != nil
+      now_ms = Instant.now.unix_ms
+      @ticket = nil if !@ticket.usable?(@host, @alpn_offer, @verify, now_ms)
     if @ticket != nil
       thlen = @ticket.psk.size == 48 ? 48 : 32
       tcs = thlen == 48 ? 0x1302 : 0x1301
       ids = ByteArray.new(0)
       id = ByteArray.new(0)
       push_vec16(id, @ticket.ticket)
-      bpush32(id, @ticket.obfuscated_age)
+      bpush32(id, @ticket.obfuscated_age(now_ms))
       push_vec16(ids, id)
       binders = ByteArray.new(0)
       bpush16(binders, thlen + 1)
@@ -726,7 +748,7 @@ TLS_SIGALGS = [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601]
       o = o + 4 + ln
     return nil if lifetime == 0
     psk = hkdf_label_h(@cipher, @res_master, "resumption", nonce, suite_hash_len(@cipher))
-    @new_tickets.push(TlsTicket.new(ticket, psk, age_add, lifetime, Instant.now.unix_ms, @alpn, @verified, max_early))
+    @new_tickets.push(TlsTicket.new(@host, ticket, psk, age_add, lifetime, Instant.now.unix_ms, @alpn, @verified, max_early))
 
   -> encrypted_extensions(b)
     elen = bget16(b, 0)

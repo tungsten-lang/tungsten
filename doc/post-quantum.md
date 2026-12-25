@@ -15,6 +15,33 @@ whether the hybrid group was negotiated. The current QUIC ClientHello omits
 the hybrid offer. Key establishment and certificate signatures are separate.
 Negotiating this group does not imply a post-quantum certificate signature.
 
+If the application requires hybrid key exchange, check the negotiated group
+before sending any application data. This example takes a hostname as its
+first argument and verifies the certificate using the configured trust roots.
+
+```tungsten
+use core/crypto/bytes
+use core/crypto/chacha
+use core/crypto/curve25519
+use core/crypto/mlkem
+use core/net/psl
+use core/crypto/x509
+use core/brotli_dict
+use core/brotli
+use core/net/tls13
+
+connection = TlsConn.new(argv()[0], 443, ["http/1.1"])
+begin
+  raise "Hybrid key exchange required" if connection.tls.group != 0x11ec
+  << "Negotiated X25519MLKEM768"
+ensure
+  connection.close()
+```
+
+For resumption, pass a ticket from `connection.tls.take_tickets()` to a
+subsequent connection to the same server. Keep tickets private because they
+contain secret keys. Check the negotiated group again on the new connection.
+
 ## Standalone API
 
 This compiled example runs both peers in one process. All keys, ciphertexts
@@ -49,4 +76,5 @@ Selecting OpenSSL permits fallback if ML-KEM is unavailable.
 The [standalone spec](../spec/core/crypto_mlkem_spec.w) exercises the native
 implementation and, when available, calls OpenSSL directly to check agreement
 in both directions. The [TLS spec](../spec/core/tls13_features_spec.w) checks
-the client offer and server handshake traffic secret through ServerHello.
+the client offer, server handshake traffic secret, Finished message and
+delivery of session tickets after a hybrid handshake.

@@ -2,7 +2,7 @@
 
 require "minitest/autorun"
 require_relative "verify"
-require_relative "../benchmarks/blind/run"
+require_relative "../benchmarks/blind/holdout"
 
 class LeanBackendTest < Minitest::Test
   STATEMENT = "+ problem.frac : ∃ f : ℚ → ℚ, f 1/2 = 1/4 ∧ (∀ x : ℚ, f x = x^2)\n"
@@ -75,6 +75,35 @@ class LeanBackendTest < Minitest::Test
     extended = Blind.generate("0" * 32, 2, extended: true)
     assert_equal 34, extended.size
     assert_empty cases.values - extended.values
+  end
+
+  def test_family_separation
+    trial = Blind::Holdout.new(nil, nil, nil, nil, 10, 1)
+    bank = [
+      { "family" => "dry_single", "cases" => [{ "goal" => "∃ a : ℚ, a = 7", "witness" => "7" }] },
+      { "family" => "dry_plus", "cases" => [{ "goal" => "∃ z : ℚ, z+3=8", "witness" => "5" }] },
+      { "family" => "dry_no", "cases" => [{ "goal" => "∃ v : ℚ, v = v+1", "false" => true }] }
+    ]
+    test = -> { trial.cases_from(bank, "0" * 32) }
+    assert_equal %w[dry_no dry_plus dry_single], test.call.values.map(&:family).sort
+    bank[1]["family"] = "inverse"
+    assert_raises(ArgumentError) { test.call }
+    bank[1]["family"] = "dry_plus"
+    ["∃ z : ℚ, z = 19", "∃ s t : ℚ, s+t=24 ∧ s*t=56", "∃ a : ℚ, a=1\n  sorry"].each do |goal|
+      bank[1]["cases"].first["goal"] = goal
+      assert_raises(ArgumentError) { test.call }
+    end
+  end
+
+  def test_frozen_solvers_checked_before_reading_bank
+    Dir.mktmpdir do |dir|
+      exe = File.join(dir, "stub")
+      File.write(exe, "before")
+      trial = Blind::Holdout.new(ENV.fetch("LEAN", "lean"), exe, exe, File.join(dir, "sealed"), 10, 2)
+      capture_io { trial.seal }
+      File.write(exe, "after")
+      assert_raises(SatoriLean::Failed) { trial.score(File.join(dir, "unavailable.json")) }
+    end
   end
 
   def test_lean_search_and_reference_truth

@@ -216,3 +216,217 @@
       functions.push(discovery_function(row, @ctx, @ty, @n))
     if !trivial
       @answers.push("use " + functions.join(", "))
+
+# General polynomial specifications share the symmetry solver's coefficient
+# extraction, but the unknowns need not be an invertible linear map. Permit
+# a mix of scalars, univariate polynomials and binary forms with lower terms.
++ CoefficientWitness < SymmetryWitness
+  -> new(@probe)
+    nil
+
+  -> propose(ex)
+    unknowns = []
+    arities = []
+    @ty = nil
+    body = nil
+    while ex != nil && ex.tag == :lam && unknowns.size < 4
+      opened = dest_lam_fresh(ex, unknowns)
+      f = opened[0]
+      body = opened[1]
+      ex = dest_unop_op(body, OP_EX)
+      ty = f.ty
+      arity = 0
+      while ty.fun?() && arity < 2
+        ty = ty.cod
+        arity += 1
+      if !["rat", "real"].include?(ty.name) || (@ty != nil && !ty_eq(ty, @ty)) ||
+          !ty_eq(f.ty, ty_funs(Array.new(arity, ty), ty))
+        return []
+      @ty = ty
+      unknowns.push(f)
+      arities.push(arity)
+    if ex != nil || unknowns.empty?() || !@probe.auto_small_term?(body, [256])
+      return []
+    if !shallow?(body, unknowns, 0)
+      return []
+    @plus = @probe.k.mk_const("+", ty_funs([@ty, @ty], @ty))
+    @times = @probe.k.mk_const("*", ty_funs([@ty, @ty], @ty))
+    @answers = []
+    limit = arities.include?(2) ? 3 : 5
+    if arities.all?(-> (n) n == 0)
+      limit = 1
+    degree = 1
+    while degree <= limit
+      @fuel = 96
+      @work = 8192
+      @ctx = RingCtx.new(@ty.name)
+      @count = 0
+      @blocks = []
+      @model = {}
+      @equations = []
+      @budget = [1024]
+      unknowns.each_with_index -> (f, i)
+        if !template(f, arities[i], degree, body)
+          return []
+      if collect(body) && !@equations.empty?()
+        @grammar = ActionGrammar.new(1, @ctx)
+        eliminate(@equations, Array.new(@count, nil), [])
+        if !@answers.empty?()
+          return @answers.uniq
+      degree += 1
+    []
+
+  # Bound duplication before beta reduction expands a model inside itself.
+  -> shallow?(t, unknowns, depth)
+    if t.tag == :lam
+      return shallow?(t.b, unknowns, depth)
+    if t.tag != :app
+      return true
+    app = strip_app(t)
+    if unknowns.any?(-> (v) tm_eq(v, app[0]))
+      depth += 1
+      if depth > 2
+        return false
+    app[1].all?(-> (arg) shallow?(arg, unknowns, depth))
+
+  -> template(f, arity, degree, body)
+    args = []
+    arity.times -> (i) args.push(mk_var(fresh_name("§arg" + i.to_s, [body]), @ty))
+    basis = []
+    row = nil
+    d = 0
+    while d <= (arity == 0 ? 0 : degree)
+      n = arity == 2 ? d+1 : 1
+      n.times -> (j)
+        if @count >= 12
+          return false
+        c = mk_var(fresh_name("§coeff" + @count.to_s, [body]), @ty)
+        @count += 1
+        @ctx.atom(c)
+        term = c
+        mono = []
+        [d-j, j].each_with_index -> (power, axis)
+          if power > 0
+            mono.push(axis+1)
+            mono.push(power)
+            power.times -> (_) term = mk_apps(@times, [term, args[axis]])
+        basis.push(@ctx.intern_mono(mono))
+        row = row == nil ? term : mk_apps(@plus, [row, term])
+      d += 1
+    @blocks.push([arity, basis])
+    @model[f.vkey] = arity == 0 ? row : mk_lams(args, row)
+    true
+
+  # Eliminate an entry whenever its coefficient is a nonzero constant.
+  # The remainder may be nonlinear in all the other entries. Prefer
+  # sparse rewrites to avoid inflating the next elimination step.
+  -> pivot(rows)
+    best = nil
+    score = 1000
+    rows.each -> (p)
+      if p.size >= score
+        next
+      possible = {}
+      blocked = {}
+      p.each -> (id, q)
+        m = @ctx.monos[id]
+        if m.size == 2 && m[1] == 1
+          possible[m[0]] = id
+        else
+          k = 0
+          while k < m.size
+            blocked[m[k]] = true
+            k += 2
+      axis = possible.keys.find -> (i) !blocked.has_key?(i)
+      if axis != nil
+        id = possible[axis]
+        rhs = p.dup()
+        rhs.delete(id)
+        best = [axis, poly_scale(rhs, q_div(Q_NEG_ONE, p[id]))]
+        score = p.size
+      if score == 1
+        return best
+    best
+
+  # For x^n = r over Q there is no coefficient enumeration. Test the exact
+  # numerator and denominator roots separately, including odd negative roots.
+  -> exact_root(n, k)
+    low = 0
+    high = 1
+    while high ** k < n
+      high *= 2
+      if high > 1152921504606846976
+        return nil
+    while low + 1 < high
+      mid = (low+high) / 2
+      if mid ** k < n
+        low = mid
+      else
+        high = mid
+    high ** k == n ? high : nil
+
+  -> power_choice(rows)
+    rows.each -> (p)
+      if p.size > 2 || (p.size == 2 && p[0] == nil)
+        next
+      id = p.keys.find -> (i) i != 0
+      if id == nil
+        next
+      m = @ctx.monos[id]
+      if m.size != 2 || m[1] < 2 || m[1] > 8
+        next
+      n = m[1]
+      q = q_div(q_neg(p[0] || Q_ZERO), p[id])
+      if q_zero?(q)
+        return [m[0], [Q_ZERO]]
+      if q[0] < 0 && n % 2 == 0
+        return [m[0], []]
+      a = exact_root(q[0].abs, n)
+      b = exact_root(q[1], n)
+      if a == nil || b == nil
+        return [m[0], []]
+      root = q_make(q[0] < 0 ? -a : a, b)
+      return [m[0], n % 2 == 0 ? [root, q_neg(root)] : [root]]
+    nil
+
+  -> eliminate(rows, values, pending)
+    if @fuel <= 0 || @answers.size >= 4
+      return
+    @fuel -= 1
+    if rows.empty?()
+      result = values.map -> (v) poly_const(v || Q_ZERO)
+      pending.reverse.each -> (pair)
+        result[pair[0]-1] = @grammar.subst([pair[1]], result)[0]
+      return emit_polynomials(result)
+    rows.each -> (p)
+      @work -= p.size
+      if @work < 0 || (p.size == 1 && p.has_key?(0)) || p.keys.any?(-> (id) @grammar.degree(id) > 12)
+        return
+    rule = pivot(rows)
+    if rule != nil
+      vars = @grammar.vars(@count)
+      vars[rule[0]-1] = rule[1]
+      reduced = @grammar.subst(rows, vars).select -> (p) !p.empty?()
+      return eliminate(reduced, values, pending + [rule])
+    choice = power_choice(rows) || choose(rows, values)
+    choice[1].each -> (q)
+      next_rows = substitute(rows, choice[0], q)
+      if next_rows != nil
+        values[choice[0]-1] = q
+        eliminate(next_rows, values, pending)
+        values[choice[0]-1] = nil
+
+  -> emit_polynomials(result)
+    values = []
+    offset = 0
+    @blocks.each -> (block)
+      poly = {}
+      block[1].each -> (id)
+        if result[offset][0] != nil
+          poly[id] = result[offset][0]
+        offset += 1
+      if block[0] == 0
+        values.push(show_lit(mk_lit(poly[0] || Q_ZERO, @ty)))
+      else
+        values.push(discovery_function(poly, @ctx, @ty, block[0]))
+    @answers.push("use " + values.join(", "))

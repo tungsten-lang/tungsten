@@ -473,3 +473,173 @@ COORDINATE_NAMES = ["x", "y", "z", "w", "v", "u", "s", "t"]
         return nil
       g[id] = q_div(rest[mid], derivative)
     nil
+
+# Discover polynomials in observed coordinates without a prescribed basis.
+# Each pivot keeps a polynomial in the original variables AND its expression
+# in the observed coordinates. A zero remainder gives a candidate function.
++ CoordinateSpan < CoordinateWitness
+  -> new()
+    @fuel = 16384
+
+  -> cancel(row, expr, pivots)
+    while !row.empty?()
+      id = @order.leading(row)
+      pivot = pivots[id]
+      if pivot == nil
+        break
+      @fuel -= pivot[0].size + pivot[1].size
+      if @fuel < 0
+        raise "coordinate elimination limit"
+      ratio = q_neg(row[id])
+      poly_add_scaled!(row, pivot[0], ratio)
+      poly_add_scaled!(expr, pivot[1], ratio)
+
+  -> insert(row, expr, pivots)
+    cancel(row, expr, pivots)
+    if row.empty?()
+      return nil
+    lead = @order.leading(row)
+    factor = q_div(Q_ONE, row[lead])
+    pivots[lead] = [poly_scale(row, factor), poly_scale(expr, factor)]
+    pivots[lead][0]
+
+  # Expand in total degree. A dependent product and all its multiples
+  # are redundant. Check each output against the same growing basis.
+  -> express(inputs, targets)
+    pivots = {}
+    rows = []
+    expressions = []
+    targets.each -> (p)
+      rows.push(p.dup())
+      expressions.push({})
+    level = [[poly_const(Q_ONE), 0, 0]]
+    degree = 0
+    while !level.empty?() && degree <= 8 && pivots.size < 96
+      children = []
+      level.each -> (entry)
+        if insert(entry[0].dup(), {entry[1] => Q_ONE}, pivots) == nil
+          next
+        rows.each_with_index -> (r, j) cancel(r, expressions[j], pivots)
+        if rows.all?(-> (r) r.empty?())
+          return expressions.map(-> (p) poly_scale(p, Q_NEG_ONE))
+        if pivots.size >= 96
+          return nil
+        if degree == 8
+          next
+        j = entry[2]
+        while j < inputs.size
+          p = multiply(entry[0], inputs[j])
+          mono = @ctx.mono_mul(entry[1], @ctx.intern_mono([j+1, 1]))
+          children.push([p, mono, j])
+          j += 1
+      level = children
+      degree += 1
+    nil
+
+  -> propose(ex)
+    fs = []
+    body = nil
+    while ex != nil && ex.tag == :lam && ex.ty.fun?() && fs.size < 5
+      opened = dest_lam_fresh(ex, fs)
+      fs.push(opened[0])
+      body = opened[1]
+      ex = dest_unop_op(body, OP_EX)
+    if ex != nil || fs.empty?()
+      return []
+    if binop_opcode(body) == OP_AND && dest_unop_op(body.a.b, OP_ALL) != nil
+      body = body.a.b
+    axes = []
+    @ty = fs[0].ty.dom
+    if !["rat", "real"].include?(@ty.name)
+      return []
+    q = dest_unop_op(body, OP_ALL)
+    while q != nil && q.tag == :lam && ty_eq(q.ty, @ty) && axes.size < 6
+      pair = dest_lam_fresh(q, fs + axes)
+      axes.push(pair[0])
+      body = pair[1]
+      q = dest_unop_op(body, OP_ALL)
+    if axes.empty?() || q != nil
+      return []
+    @arity = axes.size
+    @order = PolynomialReduction.new(@ty)
+    @ctx = @order.ctx
+    axes.each -> (x) @ctx.atom(x)
+    if fs.size == 1 && binop_opcode(body) == OP_EQ
+      sides = [body.a.b, body.b]
+      sides.each_with_index -> (call, i)
+        app = strip_app(call)
+        args = app[1]
+        if tm_eq(app[0], fs[0]) && !args.empty?() && args.size <= 4 &&
+            ty_eq(fs[0].ty, ty_funs(Array.new(args.size, @ty), @ty))
+          inputs = args.map -> (a) polynomial(a)
+          solution = express(inputs, [polynomial(sides[1-i])])
+          if solution != nil
+            return ["use " + discovery_function(solution[0], @ctx, @ty, args.size)]
+      return []
+    if fs.size < 3
+      return []
+    shared(fs, axes, body)
+
+  # Several outputs may be functions of one hidden coordinate. Recover
+  # candidates from individual perfect compositions and from cancellations
+  # between observables, then require every output to factor through it.
+  -> shared(fs, axes, body)
+    targets = {}
+    inner = nil
+    (fs.size-1).times -> (i)
+      eq = body
+      if i+2 < fs.size
+        if binop_opcode(eq) != OP_AND
+          return []
+        eq = body.a.b
+        body = body.b
+      if binop_opcode(eq) != OP_EQ || !ty_eq(type_of(eq.b), @ty)
+        return []
+      match = false
+      sides = [eq.a.b, eq.b]
+      sides.each_with_index -> (call, j)
+        if match || call.tag != :app || call.a.tag != :var || !fs.any?(-> (f) tm_eq(f, call.a))
+          next
+        hx = strip_app(call.b)
+        h = hx[0]
+        if !fs.any?(-> (f) tm_eq(f, h)) || hx[1].size != @arity ||
+            (inner != nil && !tm_eq(h, inner)) || tm_eq(h, call.a) || targets[call.a.vkey] != nil
+          next
+        hx[1].each_with_index -> (x, k)
+          if !tm_eq(x, axes[k])
+            return []
+        inner = h
+        targets[call.a.vkey] = polynomial(sides[1-j])
+        match = true
+      if !match
+        return []
+    outer = fs.select -> (f) !tm_eq(f, inner)
+    polys = outer.map -> (f) targets[f.vkey]
+    if polys.include?(nil)
+      return []
+    pivots = {}
+    candidates = []
+    polys.each -> (p)
+      row = p.dup()
+      row.delete(0)
+      g = insert(row, {}, pivots)
+      if g != nil
+        candidates.push(g)
+    roots = []
+    candidates.each -> (p)
+      k = 2
+      while k <= 8
+        pair = components(p, k, true)
+        if pair != nil
+          roots.push(pair[1])
+        k += 1
+    (roots + candidates.reverse).uniq.each -> (g)
+      answer = express([g], polys)
+      if answer == nil
+        next
+      by_name = {inner.vkey => discovery_function(g, @ctx, @ty, @arity)}
+      outer.each_with_index -> (f, i)
+        by_name[f.vkey] = discovery_function(answer[i], @ctx, @ty, 1)
+      values = fs.map -> (f) by_name[f.vkey]
+      return ["use " + values.join(", ")]
+    []

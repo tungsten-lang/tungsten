@@ -1,0 +1,9 @@
++ dev.sumprod : ∃ a b : ℚ, a+b = 18 ∧ a*b = 65
++ dev.odd : ∃ a : ℚ, a^3 = -343/27
++ dev.sqrt : ∃ f : ℚ → ℚ, (∀ x : ℚ, (f x)^2 = 9*x^4 + 12*x^3 + 10*x^2 + 4*x + 1) ∧ f 0 = 1
++ dev.product : ∃ f g : ℚ → ℚ, ∀ x : ℚ, f x+g x = 7*x+9 ∧ (f x)*(g x) = 12*x^2+29*x+14
++ dev.mixed : ∃ a : ℚ, ∃ f : ℚ → ℚ, a^2 = 25 ∧ (∀ x : ℚ, a * f x = x^2 + 2*x + 3)
++ dev.bivariate : ∃ f : ℚ → ℚ → ℚ, ∀ x y : ℚ, (f x y)^2 = 9*x^2+12*x*y+4*y^2
++ dev.power : ∃ f : ℚ → ℚ → ℚ, ∀ x y : ℚ, f (x+y) (x*y) = x^5+y^5
++ dev.redundant : ∃ f : ℚ → ℚ → ℚ, ∀ x y : ℚ, f (x^2+y) (x^2-y) = y^3
++ dev.chart : ∃ h : ℚ → ℚ → ℚ, ∃ p q : ℚ → ℚ, ∀ x y : ℚ, p (h x y) = x^2+4*x*y+4*y^2+5 ∧ q (h x y) = x^3+6*x^2*y+12*x*y^2+8*y^3+1

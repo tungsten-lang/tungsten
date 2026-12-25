@@ -6,6 +6,11 @@ and five control families. Repetitions within a family share mathematical struct
 The sample measures performance on this generator. It cannot estimate success
 on arbitrary research problems or rank the entire Lean ecosystem.
 
+For a comparison on **entire held-out families**, see the
+[separate family protocol and results](HOLDOUT.md). It seals the solvers
+before loading a private bank and compares a prior Satori release too.
+The randomized runs below use public templates.
+
 ## Run
 
 Use Ruby 3.1+, Lean 4.34.1 and a release build of Satori. From the checkout root

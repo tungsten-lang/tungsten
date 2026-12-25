@@ -1,0 +1,72 @@
+[
+  {
+    "family": "iteration_root",
+    "cases": [
+      { "goal": "∃ f : ℚ → ℚ, f 0 = 4 ∧ (∀ x : ℚ, f (f x) = 49*x+32)", "witness": "fun x => 7*x+4" },
+      { "goal": "∃ f : ℚ → ℚ, f 0 = -3 ∧ (∀ x : ℚ, f (f x) = 25*x+12)", "witness": "fun x => (-5)*x-3" }
+    ]
+  },
+  {
+    "family": "multiplicative_character",
+    "cases": [
+      { "goal": "∃ f : ℚ → ℚ, f 1 = 12 ∧ (∀ x y : ℚ, f (x+y+11*x*y) = f x * f y)", "witness": "fun x => 1+11*x" },
+      { "goal": "∃ f : ℚ → ℚ, f 1 = -6 ∧ (∀ x y : ℚ, f (x+y-7*x*y) = f x * f y)", "witness": "fun x => 1-7*x" }
+    ]
+  },
+  {
+    "family": "polarization",
+    "cases": [
+      { "goal": "∃ f : ℚ → ℚ, f 1 = 5 ∧ (∀ x y : ℚ, f (x+y) - f (x-y) - 2*f y = 18*x^2*y)", "witness": "fun x => 3*x^3+2*x" },
+      { "goal": "∃ f : ℚ → ℚ, f 1 = 11 ∧ (∀ x y : ℚ, f (x+y) - f (x-y) - 2*f y = 30*x^2*y)", "witness": "fun x => 5*x^3+6*x" }
+    ]
+  },
+  {
+    "family": "translation_quotient",
+    "cases": [
+      { "goal": "∃ f : ℚ → ℚ → ℚ, ∀ x y z : ℚ, f (x-y) (y-z) = x^2*y-x^2*z-x*y^2+x*z^2+y^2*z-y*z^2", "witness": "fun u v => u*v*(u+v)" },
+      { "goal": "∃ f : ℚ → ℚ → ℚ, ∀ x y z : ℚ, f (x-y) (y-z) = 3*(x^2*y-x^2*z-x*y^2+x*z^2+y^2*z-y*z^2)+x^3-3*x^2*z+3*x*z^2-z^3", "witness": "fun u v => 3*u*v*(u+v)+(u+v)^3" }
+    ]
+  },
+  {
+    "family": "cusp_descent",
+    "cases": [
+      { "goal": "∃ f : ℚ → ℚ → ℚ, ∀ x : ℚ, f (x^2) (x^3) = x^7+5*x^5-x^4", "witness": "fun u v => u^2*v+5*u*v-u^2" },
+      { "goal": "∃ f : ℚ → ℚ → ℚ, ∀ x : ℚ, f (x^2) (x^3) = x^11-4*x^8+7*x^6", "witness": "fun u v => u*v^3-4*u^4+7*v^2" }
+    ]
+  },
+  {
+    "family": "reflection_factor",
+    "cases": [
+      { "goal": "∃ f : ℚ → ℚ, f 0 = 10 ∧ (∀ x : ℚ, f x * f (-x) = x^4-29*x^2+100)", "witness": "fun x => (x+2)*(x+5)" },
+      { "goal": "∃ f : ℚ → ℚ, f 0 = 21 ∧ (∀ x : ℚ, f x * f (-x) = x^4-58*x^2+441)", "witness": "fun x => (x+3)*(x+7)" }
+    ]
+  },
+  {
+    "family": "matrix_square_root",
+    "cases": [
+      { "goal": "∃ a b c d : ℚ, a^2+b*c = 16 ∧ a*b+b*d = 21 ∧ a*c+c*d = 28 ∧ b*c+d^2 = 37", "witness": "2, 3, 4, 5" },
+      { "goal": "∃ a b c d : ℚ, a^2+b*c = -5 ∧ a*b+b*d = 56 ∧ a*c+c*d = -16 ∧ b*c+d^2 = 11", "witness": "3, 7, -2, 5" }
+    ]
+  },
+  {
+    "family": "commuting_polynomials",
+    "cases": [
+      { "goal": "∃ f : ℚ → ℚ, f 2 = 26 ∧ (∀ x : ℚ, f (2*x^2-1) = 2*(f x)^2-1)", "witness": "fun x => 4*x^3-3*x" },
+      { "goal": "∃ f : ℚ → ℚ, f 2 = 97 ∧ (∀ x : ℚ, f (2*x^2-1) = 2*(f x)^2-1)", "witness": "fun x => 8*x^4-8*x^2+1" }
+    ]
+  },
+  {
+    "family": "inconsistent_moment",
+    "cases": [
+      { "goal": "∃ u v : ℚ, u+2*v = 3 ∧ u^2+4*u*v+4*v^2 = 11", "false": true },
+      { "goal": "∃ u v : ℚ, u-3*v = 5 ∧ u^2-6*u*v+9*v^2 = 24", "false": true }
+    ]
+  },
+  {
+    "family": "cyclic_offset",
+    "cases": [
+      { "goal": "∃ f g : ℚ → ℚ, f 1 = g 2+3 ∧ g 2 = f 1+1", "false": true },
+      { "goal": "∃ f g : ℚ → ℚ, f 4 = g 5-7 ∧ g 5 = f 4+6", "false": true }
+    ]
+  }
+]

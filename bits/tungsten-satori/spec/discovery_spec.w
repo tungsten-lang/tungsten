@@ -217,7 +217,18 @@ if maps.split("  use fun ").size != 4 || maps.include?("  auto")
 replay.run_source(maps)
 if replay.failures != 0 || replay.theorems["three_inv"] == nil
   raise "auto or inverse certificate failed to replay"
+# The exact same development statements are excluded from the family
+# holdout. Check the odd rational root and the invented common axis.
+examples = search.complete(File.read("bits/tungsten-satori/benchmarks/blind/development.sat"))
+if examples.split("  use ").size != 10 || !examples.include?("use -7/3") || !examples.include?("x + (2)*y")
+  raise "missing nonlinear or coordinate witnesses:\n" + examples
+replay.run_source(examples)
+if replay.failures != 0 || replay.theorems["dev.chart"] == nil || replay.theorems["dev.product"] == nil
+  raise "nonlinear coefficient or coordinate replay failed"
 checks = [
+  ["+ nonrational : ∃ n : ℚ, n^3 = 7", "open goals: nonrational"],
+  ["+ inconsistent : ∃ a b : ℚ, a+b = 18 ∧ a*b = 65 ∧ a = b", "open goals: inconsistent"],
+  ["+ lost : ∃ f : ℚ → ℚ → ℚ, ∀ x y : ℚ, f (x+y) (x*y) = x", "open goals: lost"],
   ["+ singular_map : ∃ f g : ℚ → ℚ → ℚ, ∀ x y : ℚ, f (x+y) (x+y) = x ∧ g (x+y) (x+y) = y", "open goals: singular_map"],
   ["+ formal_only : ∃ f : ℚ → ℚ, ∀ x : ℚ, f (x+x^2) = x", "open goals: formal_only"],
   ["+ wrong_ideal : ∃ u v : ℚ → ℚ → ℚ, ∀ x y : ℚ, y^3+1 = u x y*(x^2-y) + v x y*(x*y-1)", "open goals: wrong_ideal"],

@@ -93,20 +93,30 @@ module Blind
       raise SatoriLean::Failed, "invalid reference set (#{result.exitcode}) #{result.err[0, 500]}" unless result.exitcode == 0
     end
 
+    def fingerprint
+      version = SatoriLean.run({}, @lean, "--version", seconds: 10)
+      raise SatoriLean::Failed, "could not query Lean" unless version.exitcode == 0
+      sources = %w[run.rb problems.rb baseline.rb Isolation.lean Polynomial.lean ../../lean/polynomial.rb ../../lean/verify.rb]
+      {
+        timeout: @seconds,
+        lean: version.out.strip, ruby: RUBY_VERSION, satori_sha256: Digest::SHA256.file(@satori).hexdigest,
+        code: sources.to_h { |p| [p, Digest::SHA256.file(File.expand_path(p, __dir__)).hexdigest] }
+      }
+    end
+
     def run(seed, count, extended: true)
       fresh = seed.nil?
       seed ||= SecureRandom.hex(16)
       cases = Blind.generate(seed, count, extended: extended)
-      version = SatoriLean.run({}, @lean, "--version", seconds: 10)
-      raise SatoriLean::Failed, "could not query Lean" unless version.exitcode == 0
-      sources = %w[run.rb problems.rb baseline.rb Isolation.lean Polynomial.lean ../../lean/polynomial.rb ../../lean/verify.rb]
-      protocol = {
-        suite: extended ? "expanded" : "pilot", engines: %w[satori lean portfolio],
-        fresh: fresh, seed_sha256: Digest::SHA256.hexdigest(seed), per_family: count, timeout: @seconds,
-        lean: version.out.strip, ruby: RUBY_VERSION, satori_sha256: Digest::SHA256.file(@satori).hexdigest,
-        code: sources.to_h { |p| [p, Digest::SHA256.file(File.expand_path(p, __dir__)).hexdigest] },
-        commitment: Digest::SHA256.hexdigest(JSON.generate(cases.transform_values(&:to_h)))
-      }
+      protocol = fingerprint.merge(suite: extended ? "expanded" : "pilot", fresh: fresh, per_family: count)
+      evaluate(cases, seed, protocol)
+    end
+
+    def evaluate(cases, seed, protocol, previous: nil)
+      engines = %i[satori lean portfolio]
+      engines << :previous if previous
+      protocol.merge!(engines: engines, seed_sha256: Digest::SHA256.hexdigest(seed),
+                      commitment: Digest::SHA256.hexdigest(JSON.generate(cases.transform_values(&:to_h))))
       write("protocol.json", JSON.pretty_generate(protocol))
       puts "Committed #{cases.size} cases #{protocol[:commitment]}"
       rows = {}
@@ -115,10 +125,13 @@ module Blind
         statement = "+ #{id} : #{item.goal}\n"
         path = write("#{id}/input.sat", statement)
         row = {}
-        order = %i[satori lean portfolio].rotate(i % 3)
+        order = engines.rotate(i % engines.size)
         order.each do |engine|
           row[engine] = if engine == :satori
                           search_satori(id, statement, path)
+                        elsif engine == :previous
+                          Dir.mkdir(File.join(@dir, "previous", id))
+                          previous.search_satori(id, statement, path)
                         else
                           search_lean(id, statement, strong: engine == :portfolio)
                         end
@@ -132,16 +145,16 @@ module Blind
       cases.each { |id, item| rows[id].merge!(family: item.family, kind: item.kind) }
       write("results.json", JSON.pretty_generate(rows))
       puts "Verified all reference answers. Seed #{seed}"
-      puts "Family                 #    Satori     Lean  Portfolio"
+      puts format("%-21s %3s", "Family", "#") + engines.map { |e| format("%11s", e.capitalize) }.join
       groups = rows.values.group_by { |r| r[:family] }.sort + rows.values.group_by { |r| r[:kind] }.sort
       groups.each do |group, items|
-        scores = %i[satori lean portfolio].map { |key| items.count { |r| r[key][:status] == "verified" } }
-        puts format("%-20s %3d %9d %8d %10d", group, items.size, *scores)
+        scores = engines.map { |key| items.count { |r| r[key][:status] == "verified" } }
+        puts format("%-21s %3d", group, items.size) + scores.map { |n| format("%11d", n) }.join
       end
       missing = rows.select { |_, r| r[:satori][:status] == "no_witness" }
       puts "Satori omitted witnesses (zero credit) for #{missing.keys.join(', ')}" unless missing.empty?
       rows.each do |id, row|
-        %i[satori lean portfolio].each do |engine|
+        engines.each do |engine|
           status = row[engine][:status]
           next if status == "open" || (%w[verified no_witness].include?(status) && row[:kind] != "false")
           warn "#{id} #{engine} #{row[:kind]} #{status}"

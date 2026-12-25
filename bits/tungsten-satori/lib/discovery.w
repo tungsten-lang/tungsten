@@ -388,6 +388,21 @@
             # Other existential rules may still apply.
             product = nil
       if c.b.ty.fun?()
+        begin
+          chart = CoordinateSpan.new().propose(c.b)
+          if !chart.empty?()
+            return chart
+        rescue unsupported
+          chart = nil
+      if c.b.ty.fun?() || ["real", "rat"].include?(c.b.ty.name)
+        begin
+          fitted = CoefficientWitness.new(@probe).propose(c.b)
+          if !fitted.empty?()
+            return fitted
+        rescue unsupported
+          # Unsupported equations and expansion limits leave auto available.
+          fitted = nil
+      if c.b.ty.fun?()
         ops = missing_operation(goal, c.b)
         if !ops.empty?()
           return ops

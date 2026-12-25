@@ -24,8 +24,9 @@
       @nodes[step] = TacNode.new(lex_source(step)[0].toks, [], 1)
     @nodes[step]
 
-  -> refine_goal(goal, step)
+  -> refine_goal(goal, step, witnesses = nil)
     p = Prover.new(@session)
+    p.auto_witnesses = witnesses
     root = GoalRef.new(goal, nil, 0)
     p.goals = [root]
     begin
@@ -317,6 +318,14 @@
         head_step = series_witness(goal, c.b)
         if head_step != nil
           return [head_step]
+      if c.b.ty.fun?() && (dest_unop_op(c.b.b, OP_EX) != nil || !c.b.ty.cod.fun?())
+        begin
+          inverse = InverseWitness.new().propose(c.b)
+          if inverse != nil
+            return [inverse]
+        rescue unsupported
+          # Exceeding a composition limit leaves the other routes available.
+          inverse = nil
       if c.b.ty.fun?() && c.b.ty.cod.fun?() && dest_unop_op(c.b.b, OP_EX) != nil
         begin
           forms = FormWitness.new().propose(c.b)
@@ -356,7 +365,7 @@
         rescue unsupported
           # Outside the bounded polynomial model.
           exchange = []
-      if c.b.ty.fun?() && c.b.ty.cod.fun?()
+      if c.b.ty.fun?()
         begin
           action = ActionWitness.new().propose(c.b)
           if action != nil
@@ -637,6 +646,34 @@
         return branch[0] + rest
     nil
 
+  # Re-elaborate the trace in the goal's scope. If a witness depends on a
+  # private choice variable or a failed branch, keep the original auto proof.
+  -> export_auto(goal, witnesses, depth = 0)
+    ex = dest_unop_op(goal.concl, OP_EX)
+    if ex == nil || ex.tag != :lam || depth >= 8
+      return nil
+    offers = []
+    witnesses.reverse.each -> (pair)
+      if tm_eq(goal.concl, pair[0])
+        offers.push("use " + tm_show(pair[1]))
+    offers.uniq.each -> (step)
+      children = refine_goal(goal, step)
+      if children == nil
+        next
+      if children.empty?()
+        return [step]
+      if children.size == 1
+        child = children[0]
+        if dest_unop_op(child.concl, OP_EX) != nil
+          tail = export_auto(child, witnesses, depth+1)
+          if tail != nil
+            return [step] + tail
+        else
+          rest = refine_goal(child, "auto")
+          if rest != nil && rest.empty?()
+            return [step, "auto"]
+    nil
+
   -> discover(c)
     if c.kind != :theorem || c.body != nil || !c.tactics.empty?() || @session.theorems[c.name] != nil
       raise "expected a fresh theorem statement without a proof"
@@ -658,10 +695,11 @@
     if steps == nil
       # Run the full portfolio only once. Calling auto at each failed
       # rewrite duplicates its own unfolding and counterexample search.
-      result = refine_goal(cur.goal, "auto")
+      witnesses = []
+      result = refine_goal(cur.goal, "auto", witnesses)
       if result == nil || !result.empty?()
         return nil
-      steps = ["auto"]
+      steps = export_auto(cur.goal, witnesses) || ["auto"]
     script = steps.map -> (step) tactic(step)
     proof = @session.prove_with_tactics(r[0], r[1], script)
     if !proof.hyps.empty?() || !proof.concl.cl || !tm_eq(proof.concl, r[0]) || auto_registration_error(proof.tags) != nil

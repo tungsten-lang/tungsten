@@ -23,7 +23,7 @@ module Blind
     nodes.first
   end
 
-  def self.generate(seed, count)
+  def self.generate(seed, count, extended: false)
     raise ArgumentError, "use 1 to 30 instances per family" unless (1..30).cover?(count)
     rng = Random.new(seed.to_i(16))
     pools = Hash.new { |h, k| h[k] = {} }
@@ -69,6 +69,33 @@ module Blind
       args = "(x+#{a}*y^2) (y+#{b}*(x+#{a}*y^2)^2)"
       add.call("inverse", "∃ f g : ℚ → ℚ → ℚ, ∀ x y : ℚ, f #{args} = x ∧ g #{args} = y",
                "fun u v => u-#{a}*(v-#{b}*u^2)^2, fun u v => v-#{b}*u^2")
+    end
+
+    if extended
+      # New challenges use a separate stream. Adding families leaves the
+      # original pilot's choices of coefficients and syntax trees intact.
+      extra = Random.new(seed.to_i(16) ^ 0x71d3)
+      (2..31).to_a.sample(count, random: extra).each do |a|
+        b, c = (2..31).to_a.sample(2, random: extra)
+        add.call("interval", "∃ z : ℚ, #{a}/3 < z ∧ z < #{a+2}/3", "#{a+1}/3")
+        p = tree(extra)
+        q = tree(extra)
+        add.call("isolation", "∃ f : ℚ → ℚ → ℚ, ∀ x y : ℚ, #{p} - (f x y + #{q}) = x^5+#{a}*y",
+                 "fun x y => #{p} - (x^5+#{a}*y) - #{q}")
+        add.call("coupled", "∃ f g : ℚ → ℚ → ℚ, ∀ x y : ℚ, " \
+                 "f x y + #{a}*g x y = #{p} ∧ f x y - g x y = #{q}",
+                 "fun x y => (#{p}+#{a}*#{q})/#{a+1}, fun x y => (#{p}-#{q})/#{a+1}")
+
+        u = "(x+#{a}*y^2+#{b})"
+        v = "(#{c}*#{u}+y)"
+        add.call("mixed_inverse", "∃ f g : ℚ → ℚ → ℚ, ∀ x y : ℚ, y = f #{u} #{v} ∧ g #{u} #{v} = x",
+                 "fun u v => v-#{c}*u, fun u v => u-#{b}-#{a}*(v-#{c}*u)^2")
+        add.call("right_inverse", "∃ f g : ℚ → ℚ → ℚ, ∀ x y : ℚ, " \
+                 "f x y + #{a}*(g x y)^2 = x ∧ g x y + #{b}*(f x y+#{a}*(g x y)^2)^2 = y",
+                 "fun x y => x-#{a}*(y-#{b}*x^2)^2, fun x y => y-#{b}*x^2")
+        add.call("singular", "∃ f : ℚ → ℚ → ℚ, ∀ x y : ℚ, f (x+y) (#{a}*(x+y)) = x", nil,
+                 "intro h\n  obtain ⟨f, h⟩ := h\n  have := h 0 1\n  have := h 1 0\n  grind")
+      end
     end
 
     cases = {}

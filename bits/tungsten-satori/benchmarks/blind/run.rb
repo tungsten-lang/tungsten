@@ -18,21 +18,30 @@ module Blind
       path
     end
 
-    def check(name, proof, &block)
-      path = write("#{name}.lean", proof.render(&block))
+    def check(name, proof, strong: false, &block)
+      code = proof.render(&block)
+      if strong
+        # Embed both tactics so each per-case artifact rechecks standalone.
+        libs = %w[Isolation.lean Polynomial.lean].map do |p|
+          File.read(File.join(__dir__, p)).delete_prefix("import Lean\n")
+        end
+        code = code.sub("import Lean\n") { "import Lean\n" + libs.join("\n") }
+      end
+      path = write("#{name}.lean", code)
       SatoriLean.check(@lean, path, proof, seconds: @seconds)
     end
 
-    def search_lean(id, statement)
+    def search_lean(id, statement, strong: false)
+      name = strong ? "portfolio" : "baseline"
       proof = SatoriLean::FileProof.new(statement)
-      result = check("#{id}/baseline", proof) { |d| Blind.baseline(d.exists) }
+      result = check("#{id}/#{name}", proof, strong: strong) { |d| Blind.baseline(d.exists, strong: strong) }
       status = if result.exitcode == 0
                  "verified"
                elsif result.exitcode == 1 && result.err.start_with?("unsolved goals\n") &&
                      result.out.lines.count { |l| JSON.parse(l)["severity"] == "error" } == 1
                  "open"
                else
-                 write("#{id}/baseline.log", result.err + result.out)
+                 write("#{id}/#{name}.log", result.err + result.out)
                  result.exitcode == :timeout ? "timeout" : "error"
                end
       { status: status, seconds: result.seconds }
@@ -65,7 +74,7 @@ module Blind
       row.merge(status: "unsupported")
     end
 
-    # Only after both searches finish, prove the reference solutions and the
+    # Only after all searches finish, prove the reference solutions and the
     # negations of the controls. No requirement to match a particular witness.
     def validate(cases)
       source = cases.map do |id, item|
@@ -84,14 +93,15 @@ module Blind
       raise SatoriLean::Failed, "invalid reference set (#{result.exitcode}) #{result.err[0, 500]}" unless result.exitcode == 0
     end
 
-    def run(seed, count)
+    def run(seed, count, extended: true)
       fresh = seed.nil?
       seed ||= SecureRandom.hex(16)
-      cases = Blind.generate(seed, count)
+      cases = Blind.generate(seed, count, extended: extended)
       version = SatoriLean.run({}, @lean, "--version", seconds: 10)
       raise SatoriLean::Failed, "could not query Lean" unless version.exitcode == 0
-      sources = %w[run.rb problems.rb baseline.rb ../../lean/polynomial.rb ../../lean/verify.rb]
+      sources = %w[run.rb problems.rb baseline.rb Isolation.lean Polynomial.lean ../../lean/polynomial.rb ../../lean/verify.rb]
       protocol = {
+        suite: extended ? "expanded" : "pilot", engines: %w[satori lean portfolio],
         fresh: fresh, seed_sha256: Digest::SHA256.hexdigest(seed), per_family: count, timeout: @seconds,
         lean: version.out.strip, ruby: RUBY_VERSION, satori_sha256: Digest::SHA256.file(@satori).hexdigest,
         code: sources.to_h { |p| [p, Digest::SHA256.file(File.expand_path(p, __dir__)).hexdigest] },
@@ -105,9 +115,13 @@ module Blind
         statement = "+ #{id} : #{item.goal}\n"
         path = write("#{id}/input.sat", statement)
         row = {}
-        order = i.even? ? %i[lean satori] : %i[satori lean]
+        order = %i[satori lean portfolio].rotate(i % 3)
         order.each do |engine|
-          row[engine] = engine == :lean ? search_lean(id, statement) : search_satori(id, statement, path)
+          row[engine] = if engine == :satori
+                          search_satori(id, statement, path)
+                        else
+                          search_lean(id, statement, strong: engine == :portfolio)
+                        end
         end
         rows[id] = row
         write("#{id}/scores.json", JSON.pretty_generate(row))
@@ -118,16 +132,16 @@ module Blind
       cases.each { |id, item| rows[id].merge!(family: item.family, kind: item.kind) }
       write("results.json", JSON.pretty_generate(rows))
       puts "Verified all reference answers. Seed #{seed}"
-      puts "Family                 #    Satori     Lean"
+      puts "Family                 #    Satori     Lean  Portfolio"
       groups = rows.values.group_by { |r| r[:family] }.sort + rows.values.group_by { |r| r[:kind] }.sort
       groups.each do |group, items|
-        scores = %i[satori lean].map { |key| items.count { |r| r[key][:status] == "verified" } }
-        puts format("%-20s %3d %9d %8d", group, items.size, *scores)
+        scores = %i[satori lean portfolio].map { |key| items.count { |r| r[key][:status] == "verified" } }
+        puts format("%-20s %3d %9d %8d %10d", group, items.size, *scores)
       end
       missing = rows.select { |_, r| r[:satori][:status] == "no_witness" }
       puts "Satori omitted witnesses (zero credit) for #{missing.keys.join(', ')}" unless missing.empty?
       rows.each do |id, row|
-        %i[satori lean].each do |engine|
+        %i[satori lean portfolio].each do |engine|
           status = row[engine][:status]
           next if status == "open" || (%w[verified no_witness].include?(status) && row[:kind] != "false")
           warn "#{id} #{engine} #{row[:kind]} #{status}"
@@ -144,9 +158,11 @@ if $PROGRAM_NAME == __FILE__
   lean = ENV.fetch("LEAN", "lean")
   seconds = 20
   count = 3
+  extended = true
   seed = nil
   cli = OptionParser.new do |o|
     o.banner = "Usage: ruby run.rb [options] RELEASE_SATORI NEW_OUTPUT_DIRECTORY"
+    o.on("--pilot", "Use the original eleven families") { extended = false }
     o.on("--lean PATH") { |p| lean = p }
     o.on("--timeout N", Integer, "Seconds per solver and check (20)") { |n| seconds = n }
     o.on("--per-family N", Integer, "1 to 30 (3)") { |n| count = n }
@@ -159,7 +175,7 @@ if $PROGRAM_NAME == __FILE__
     satori, out = ARGV.map { |path| File.expand_path(path) }
     abort "expected a release Satori executable" unless File.file?(satori) && File.executable?(satori)
     Dir.mkdir(out, 0o700)
-    exit Blind::Trial.new(lean, satori, out, seconds).run(seed, count)
+    exit Blind::Trial.new(lean, satori, out, seconds).run(seed, count, extended: extended)
   rescue OptionParser::ParseError, SystemCallError, SatoriLean::Failed, SatoriLean::Unsupported => e
     abort e.message
   end

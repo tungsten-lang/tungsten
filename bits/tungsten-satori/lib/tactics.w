@@ -125,13 +125,14 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
 
 + Prover
   ro :k, :d, :session
-  rw :goals, :sum_aliases_allowed, :registered_search, :auto_rule_path
+  rw :goals, :sum_aliases_allowed, :registered_search, :auto_rule_path, :auto_witnesses
 
   -> new(@session, @conversions = nil)
     @k = @session.k
     @d = @session.d
     @goals = []
     @auto_rule_path = []
+    @auto_witnesses = nil
     @open_interval_case = nil
     @registered_search = false
     @sum_aliases_allowed = true
@@ -3871,7 +3872,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       if witness != nil
         checked = @k.compute(tm_instantiate(lam.b, witness, 0))
         if is_const?(checked.concl.b, "⊤")
-          return close(g, @k.exists_intro(c, witness, @d.eqt_elim(checked)))
+          return close(g, auto_exists_intro(c, witness, @d.eqt_elim(checked)))
     th = @k.compute(c)
     r = dest_binop(th.concl, "=")[1]
     if !is_const?(r, "⊤")
@@ -8950,6 +8951,15 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       return nil
     [n, modulus, remainder]
 
+  # Only discovery's detached auto probe requests a trace. Record terms,
+  # never proof authority. Search can backtrack, so the caller must match
+  # the exact conclusion and replay each use in the original scope.
+  -> auto_exists_intro(target, value, proof)
+    th = @k.exists_intro(target, value, proof)
+    if @auto_witnesses != nil && @auto_witnesses.size < 32
+      @auto_witnesses.push([target, value])
+    th
+
   -> auto_quotient_witness(goal, ex, facts, terms, budget)
     pattern = quotient_pattern(ex)
     if pattern == nil || budget[0] <= 0
@@ -8973,7 +8983,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       body = tm_instantiate(ex.b, quotient, 0)
       division = @k.spec(modulus, @k.spec(n, division))
       proof = auto_arithmetic_proof(goal.with_concl(body), [division, residue], [1])
-      proof == nil ? nil : @k.exists_intro(goal.concl, quotient, proof)
+      proof == nil ? nil : auto_exists_intro(goal.concl, quotient, proof)
     rescue e
       nil
 
@@ -9203,7 +9213,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
             body = tm_instantiate(existential.b, witness, 0)
             proof = auto_search(goal.with_concl(body), facts + [], terms, used, depth - 1, budget, arithmetic)
             if proof != nil
-              return @k.exists_intro(goal.concl, witness, proof)
+              return auto_exists_intro(goal.concl, witness, proof)
           ti += 1
       # Work backwards from a relevant implication, then prove its premise.
       # Remember attempted implications to stop cycles such as p → q → p.
@@ -13134,7 +13144,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
 
   -> checked_interval_witness(goal, ex, w, facts)
     body = tm_instantiate(ex.b, w, 0)
-    @k.exists_intro(goal.concl, w, interval_body_proof(goal, body, facts))
+    auto_exists_intro(goal.concl, w, interval_body_proof(goal, body, facts))
 
   # Turn a quotient comparison at the candidate into a product comparison.
   # A symbolic divisor needs a proof of positivity before this is valid.

@@ -196,7 +196,30 @@ if replay.failures != 0 || replay.theorems["coupled"].tags != ["oracle:ring"] ||
     replay.theorems["primitive"].tags != ["oracle:ring"]
   raise "expected both quotient certificates to replay with ring alone"
 
+# A scalar selected by auto and a pointwise choice proof must both expose
+# usable terms. A bare auto would replay locally but lose the certificate.
+exports = search.complete("+ middle : ∃ z : ℚ, 1 < z ∧ z < 3\n" +
+  "+ residual : ∃ f : ℚ → ℚ → ℚ, ∀ x y : ℚ, f x y + y*y*(9-x) = 15*x*y+x")
+if exports.split("  use ").size != 3 || !exports.include?("use fun ")
+  raise "missing auto witnesses:\n" + exports
+replay.run_source(exports)
+
+# Invert a translated, mixed change of coordinates with permuted outputs,
+# a right inverse of a nonlinear composite, and a three-axis triangular map.
+maps = search.complete("+ mixed_inv : ∃ p q : ℝ → ℝ → ℝ, ∀ x y : ℝ, " +
+  "y = p (x+2*y^2+3) (x+2*y^2+y+4) ∧ q (x+2*y^2+3) (x+2*y^2+y+4) = x\n" +
+  "+ right_inv : ∃ p q : ℚ → ℚ → ℚ, ∀ x y : ℚ, " +
+  "p x y + 2*(q x y)^2 = x ∧ q x y + 3*(p x y+2*(q x y)^2)^2 = y\n" +
+  "+ three_inv : ∃ p q r : ℚ → ℚ → ℚ → ℚ, ∀ x y z : ℚ, " +
+  "p (x+y^2) (y+z^2) z = x ∧ q (x+y^2) (y+z^2) z = y ∧ r (x+y^2) (y+z^2) z = z")
+if maps.split("  use fun ").size != 4 || maps.include?("  auto")
+  raise "expected explicit inverse maps:\n" + maps
+replay.run_source(maps)
+if replay.failures != 0 || replay.theorems["three_inv"] == nil
+  raise "auto or inverse certificate failed to replay"
 checks = [
+  ["+ singular_map : ∃ f g : ℚ → ℚ → ℚ, ∀ x y : ℚ, f (x+y) (x+y) = x ∧ g (x+y) (x+y) = y", "open goals: singular_map"],
+  ["+ formal_only : ∃ f : ℚ → ℚ, ∀ x : ℚ, f (x+x^2) = x", "open goals: formal_only"],
   ["+ wrong_ideal : ∃ u v : ℚ → ℚ → ℚ, ∀ x y : ℚ, y^3+1 = u x y*(x^2-y) + v x y*(x*y-1)", "open goals: wrong_ideal"],
   ["+ tainted_goal (x : ℚ) : x^2 = x*x+1", "open goals: tainted_goal"],
   ["+ inseparable : ∃ p q : ℚ → ℚ, ∀ x : ℚ, p (x^2)-x = q x*(x^2-3)", "open goals: inseparable"],

@@ -42,6 +42,24 @@ can inspect or rerun with `lean -j1`. The exit code is nonzero on unsupported
 input, missing witnesses, Lean rejection, timeout, or a missing or unexpected
 axiom report. Default timeout is 120 seconds per process.
 
+## How Satori exports a witness
+
+When the ordinary discovery search falls back to `auto`, its detached
+prover records concrete terms from successful arithmetic and term-search
+existential introductions. Discovery matches the exact goal and tries to
+replay `use` in the original scope. The full script must pass Satori again.
+Local choices or proofs by contradiction may supply no exportable term.
+The verifier still refuses an existential without a printed witness.
+
+Two constructive searches run before this fallback. The action solver can
+recover several function values at once by matching polynomial coefficients
+with no extra state variables. The inverse solver recognizes either order of
+composition of square polynomial maps on one to four coordinates. It uses
+exact rational elimination for the linear part, iterates the inverse series
+through degree eight, and checks both compositions without truncation before
+printing the functions. Expansion limits, a singular linear part or a series
+that fails to stabilize can leave a problem open.
+
 ## Trust boundary
 
 * The Ruby translator is part of the trusted boundary between syntaxes.
@@ -53,8 +71,9 @@ axiom report. Default timeout is 120 seconds per process.
   theorems, scalar parameters, equality hypotheses, conjunctions, universal
   quantification and leading existential scalar or function witnesses.
   Use explicit multiplication, natural literal powers, positive literal
-  denominators and parentheses around nested calls. Imports, inequalities,
-  mixed fields and general dependent types are outside this fragment.
+  denominators and parentheses around nested calls. Rational goals can
+  also use `<`, `≤`, `>` and `≥`. Imports, real inequalities, mixed
+  fields and general dependent types are outside this fragment.
 * `ℚ` maps to `Rat`. For `ℝ`, the backend proves the identity for an arbitrary
   characteristic-zero field using `Lean.Grind.Field` and `IsCharP`. This covers
   the algebraic laws used here. There is no formal instantiation at Mathlib's

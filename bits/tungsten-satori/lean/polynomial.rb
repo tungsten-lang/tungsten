@@ -40,8 +40,8 @@ module SatoriLean
 
   class Parser
     ID = /[a-zA-Z][a-zA-Z_0-9]*(?:\.[a-zA-Z][a-zA-Z_0-9]*)*/
-    TOKEN = /#{ID}|\d+|->|=>|:=|[∃∀→∧ℚℝ():,=+\-*\/^]/
-    PREC = { "∧" => 1, "=" => 2, "+" => 3, "-" => 3, "*" => 4, "/" => 4 }.freeze
+    TOKEN = /#{ID}|\d+|->|=>|:=|[∃∀→∧ℚℝ():,=<>≤≥+\-*\/^]/
+    PREC = { "∧" => 1, "=" => 2, "<" => 2, "≤" => 2, ">" => 2, "≥" => 2, "+" => 3, "-" => 3, "*" => 4, "/" => 4 }.freeze
 
     def initialize(defs, block)
       @defs = defs
@@ -174,6 +174,9 @@ module SatoriLean
       lhs = unary
       while (prec = PREC[peek]) && prec >= min
         op = pop
+        if prec == 2 && op != "=" && @field != "ℚ"
+          raise Unsupported, "ordered comparisons require rational scalars"
+        end
         if op == "/" && !peek&.match?(/\A[1-9]\d*\z/)
           raise Unsupported, "expected a positive literal denominator"
         end

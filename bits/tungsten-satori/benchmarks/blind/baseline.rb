@@ -17,8 +17,15 @@ module Blind
     terms.map { |t| arity.zero? ? t : "(fun #{args.join(' ')} => #{t})" }
   end
 
-  def self.baseline(arities)
+  # Keep the original tactics as the last resort so the two runs differ
+  # only in the additional Lean-native search strategies.
+  def self.baseline(arities, strong: false)
     steps = ["  first", "  | grind"]
+    if strong && !arities.empty?
+      steps << "  | (apply BlindIsolation.between; grind)" if arities == [0]
+      steps << "  | (isolate_function; done)" if arities.size == 1 && arities.first.positive?
+      steps << "  | (fit_poly; grind)"
+    end
     unless arities.empty?
       %w[Eq.refl Rat.sub_add_cancel Rat.add_sub_cancel].each do |lemma|
         steps << "  | (#{'apply Exists.intro; ' * arities.size}intros; apply #{lemma}; done)"

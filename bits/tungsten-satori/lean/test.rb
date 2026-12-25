@@ -72,10 +72,13 @@ class LeanBackendTest < Minitest::Test
       assert_equal 1, goal.theorems.size
     end
     assert_raises(ArgumentError) { Blind.generate("0" * 32, 31) }
+    extended = Blind.generate("0" * 32, 2, extended: true)
+    assert_equal 34, extended.size
+    assert_empty cases.values - extended.values
   end
 
   def test_lean_search_and_reference_truth
-    cases = Blind.generate("0" * 32, 1)
+    cases = Blind.generate("0" * 32, 1, extended: true)
     Dir.mktmpdir do |dir|
       trial = Blind::Trial.new(ENV.fetch("LEAN", "lean"), nil, dir, 20)
       trial.validate(cases)
@@ -85,6 +88,20 @@ class LeanBackendTest < Minitest::Test
         row = trial.search_lean(id, "+ #{id} : #{item.goal}\n")
         assert_equal status, row[:status]
       end
+      # Degree five exceeds the fit template and requires structural
+      # isolation. The inverse requires solving for multiple functions.
+      { "isolation" => "verified", "inverse" => "verified", "coupled" => "verified",
+        "singular" => "open", "interval" => "verified" }.each do |family, status|
+        id, item = cases.find { |_, c| c.family == family }
+        Dir.mkdir(File.join(dir, id))
+        row = trial.search_lean(id, "+ #{id} : #{item.goal}\n", strong: true)
+        assert_equal status, row[:status], family
+      end
+      # This polynomial vanishes on the entire fit grid. A candidate that
+      # matches every sampled value must still survive the universal proof.
+      Dir.mkdir(File.join(dir, "alias"))
+      alias_goal = "+ problem.alias : ∃ f : ℚ → ℚ, f 0 = 0 ∧ (∀ x : ℚ, f x = (x+2)*(x+1)*x*(x-1)*(x-2))"
+      assert_equal "open", trial.search_lean("alias", alias_goal, strong: true)[:status]
     end
   end
 end

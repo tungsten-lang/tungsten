@@ -601,7 +601,7 @@
       k += 1
       ty = ty.cod
     expected = ty_funs(Array.new(k, ty), ty)
-    if k < 2 || !["real", "rat"].include?(ty.name) || !fs.all?(-> (f) ty_eq(f.ty, expected))
+    if k < 1 || !["real", "rat"].include?(ty.name) || !fs.all?(-> (f) ty_eq(f.ty, expected))
       return nil
     if binop_opcode(body) == OP_AND
       body = body.a.b
@@ -613,7 +613,10 @@
       body = opened[1]
       binder = dest_unop_op(body, OP_ALL)
     d = axes.size - k
-    if d <= 0 || binder != nil
+    # With no extra state variables, solve for the values at each point.
+    # This constructs lambdas even where auto would prove only existence
+    # by choice. Keep coupled functions in the same linear solve.
+    if d < 0 || binder != nil
       return nil
     rows = []
     while binop_opcode(body) == OP_AND && rows.size < 4
@@ -653,3 +656,158 @@
       return nil
     values = coeffs.map -> (p) discovery_function(p, ctx, ty, k)
     "use " + values.join(", ")
+
+# Recover a square polynomial coordinate change from either G(F(x)) = x
+# or F(G(x)) = x. The search is bounded. A truncated series is never a
+# certificate, even if it happens to satisfy one direction to high order.
++ InverseWitness
+  -> propose(ex)
+    fs = []
+    body = nil
+    while ex != nil && ex.tag == :lam && fs.size < 4
+      opened = dest_lam_fresh(ex, fs)
+      fs.push(opened[0])
+      body = opened[1]
+      ex = dest_unop_op(body, OP_EX)
+    @n = fs.size
+    if ex != nil || @n == 0 || !fs[0].ty.fun?()
+      return nil
+    @ty = fs[0].ty.dom
+    expected = ty_funs(Array.new(@n, @ty), @ty)
+    if !["real", "rat"].include?(@ty.name) || !fs.all?(-> (f) ty_eq(f.ty, expected))
+      return nil
+    axes = []
+    @n.times -> (_)
+      q = dest_unop_op(body, OP_ALL)
+      if q == nil || q.tag != :lam || !ty_eq(q.ty, @ty)
+        return nil
+      opened = dest_lam_fresh(q, fs + axes)
+      axes.push(opened[0])
+      body = opened[1]
+    # Index the equations by their target coordinates. The input order,
+    # equation order and order of the existential binders may all differ.
+    rows = Array.new(@n, nil)
+    @n.times -> (i)
+      eq = body
+      if i+1 < @n
+        if binop_opcode(body) != OP_AND
+          return nil
+        eq = body.a.b
+        body = body.b
+      if binop_opcode(eq) != OP_EQ
+        return nil
+      j = position(axes, eq.b)
+      other = eq.a.b
+      if j == nil
+        j = position(axes, eq.a.b)
+        other = eq.b
+      if j == nil || rows[j] != nil
+        return nil
+      rows[j] = other
+    @ctx = RingCtx.new(@ty.name)
+    @g = ActionGrammar.new(@n, @ctx)
+    order = []
+    args = nil
+    rows.each -> (row)
+      parts = strip_app(row)
+      idx = position(fs, parts[0])
+      if idx == nil || parts[1].size != @n || order.include?(idx)
+        break
+      if args == nil
+        args = parts[1]
+      elsif !same_terms?(args, parts[1])
+        break
+      order.push(idx)
+    if order.size == @n
+      axes.each -> (x) @ctx.atom(x)
+      map = read_map(args)
+    else
+      # In a right inverse equation only the identical calls f_i(x) may
+      # be treated as unknown coordinates. Any other atom rejects the map.
+      fs.each -> (f) @ctx.atom(mk_apps(f, axes))
+      map = read_map(rows)
+      order = []
+      @n.times -> (i) order.push(i)
+    if map == nil
+      return nil
+    inverse = invert(map)
+    if inverse == nil
+      return nil
+    result = Array.new(@n, nil)
+    order.each_with_index -> (j, i) result[j] = discovery_function(inverse[i], @ctx, @ty, @n)
+    "use " + result.join(", ")
+
+  -> position(vars, term)
+    vars.each_with_index -> (v, i)
+      if tm_eq(v, term)
+        return i
+    nil
+
+  -> same_terms?(a, b)
+    a.each_with_index -> (x, i)
+      if !tm_eq(x, b[i])
+        return false
+    true
+
+  -> read_map(args)
+    fuel = [512]
+    out = []
+    args.each -> (term)
+      recurrence_ring_cost(term, @ty.name, fuel, 8, 256)
+      poly = ring_norm(term, @ty.name, @ctx)
+      poly.each -> (id, _)
+        m = @ctx.monos[id]
+        if !m.empty?() && m[m.size-2] > @n
+          return nil
+      out.push(poly)
+    out
+
+  -> subtract(a, b)
+    out = []
+    a.each_with_index -> (p, i) out.push(poly_add(p, poly_scale(b[i], Q_NEG_ONE)))
+    out
+
+  -> same_polys?(polys, expected)
+    polys.each_with_index -> (p, i)
+      if !poly_eq?(p, expected[i])
+        return false
+    true
+
+  # Write F = c + Lx + H, with H of order at least two. Solve once for
+  # L^-1, then each iteration fixes another homogeneous degree of V in
+  # V(y) = L^-1(y - H(V(y))). Translate back only after convergence.
+  -> invert(map)
+    @vars = @g.vars(@n)
+    linear = {}
+    @n.times -> (i) linear[i] = @g.zero(@n)
+    high = @g.zero(@n)
+    offset = @g.zero(@n)
+    map.each_with_index -> (p, j)
+      p.each -> (id, q)
+        if id == 0
+          offset[j][0] = q
+        elsif @g.degree(id) == 1
+          linear[@ctx.monos[id][0]-1][j][0] = q
+        else
+          high[j][id] = q
+    inv = @g.solve_columns(linear, @g.columns(@vars, 0))
+    if inv == nil
+      return nil
+    v = inv
+    shifted = subtract(@vars, offset)
+    degree = 1
+    while degree <= 8
+      residual = @g.subst(high, v)
+      next_v = @g.subst(inv, subtract(@vars, residual))
+      if same_polys?(next_v, v)
+        answer = @g.subst(v, shifted)
+        if same_polys?(@g.subst(answer, map), @vars) && same_polys?(@g.subst(map, answer), @vars)
+          return answer
+        return nil
+      degree += 1
+      next_v.each -> (p)
+        p.keys.each -> (id)
+          if @g.degree(id) > degree
+            p.delete(id)
+      v = next_v
+    nil

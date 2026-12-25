@@ -54,7 +54,7 @@
     @axis = nil
 
   -> build()
-    if ![4,8].include?(@n)
+    if ![2,4,8].include?(@n)
       return nil
     scale = nil
     @n.times -> (i)
@@ -351,7 +351,7 @@
     @system = nil
     tensor = @cubic == nil ? @algebra : @cubic.tensor
     @space = DerivationSpace.new(tensor, @g.ctx, @cubic != nil).solve()
-    if mode != :native
+    if mode != :native && !@space.free.empty?()
       @system = DerivationRoots.new(@algebra, @g.ctx, @space).discover()
       @rank = @system.simple.size
     @n = @algebra.n
@@ -593,8 +593,9 @@
     else
       report()
     algebra_laws()
-    derivations()
-    span()
+    if @m > 0
+      derivations()
+      span()
     if @system != nil
       roots()
       reflection_laws()

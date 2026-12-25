@@ -11,7 +11,7 @@ def reference_quartic(proof, h, d)
     abort "expected square-free split cubic" unless vars.size == 3 && vars.uniq.size == 3
     cubic[vars] = Rational(term[/^\((-?[\d\/]+)\)\*/, 1] || 1)
   end
-  abort "wrong cubic size" unless cubic.size == (d == 15 ? 15 : 45)
+  abort "wrong cubic size" unless cubic.size == { 9 => 6, 15 => 15, 27 => 45 }.fetch(d)
   gram = Array.new(d) { Array.new(d, 0) }
   3.times { |i| 3.times { |j| gram[i][j] = 1 } }
   partials = Array.new(d) { {} }
@@ -88,7 +88,7 @@ def check_exceptional_roots(proof, name, field, type, n, label)
     roots.each_key { |i| labels << "#{name}.action#{i}" }
     laws = %w[coroot torus eigen]
   else
-    laws = %w[skew coroot eigen jacobi]
+    laws = %w[skew homogeneous coroot eigen jacobi]
   end
   laws.each { |law| 1.upto(n) { |i| labels << "#{name}.#{law}#{i}" } }
   checks = roots.map do |i, w|
@@ -134,27 +134,32 @@ def expanded_exceptional(input, proof, name, d, field, a, b)
   n = 2*j+2
   m = ROOT_TYPES.fetch(a).first
   dim = m+3+2*n
-  labels0, refs = root_checks(proof, name+"Split", d == 4 ? "A1" : "G2", d, field, false)
-  labels.concat(labels0)
-  checks.concat(refs)
+  if d == 2
+    %w[unit inverse recover transport].each { |law| 1.upto(d) { |i| labels << "#{name}Split.#{law}#{i}" } }
+  else
+    labels0, refs = root_checks(proof, name+"Split", d == 4 ? "A1" : "G2", d, field, false)
+    labels.concat(labels0)
+    checks.concat(refs)
+  end
   checks.concat(hermitian_checks(name, d, field))
   checks << determinant_checks(name, d, field, true)
   %w[unit comm jordan characteristic adjugate adjoint differential].each do |law|
     1.upto(j) { |i| labels << "#{h}.#{law}#{i}" }
   end
   %w[degree normalized traceForm associative newtonTwo newtonThree polarized symmetric gradient
-     linearized euler coefficient].each { |law| labels << "#{h}.#{law}" }
+     linearized euler coefficient invariantGrading riseInvariant fallInvariant riseSymplectic fallSymplectic].each { |law| labels << "#{h}.#{law}" }
 
   [[name+"Stab", a, n, "stabilizer"], [name+"Grade", b, dim, "adjoint"]].each do |key, type, size, label|
     laws, extra = check_exceptional_roots(proof, key, field, type, size, label)
     labels.concat(laws)
     checks.concat(extra)
   end
-  scale = d == 4 ? "-1/16" : "-1/24"
-  count = dim*(dim-1)*(dim-2)/6
-  abort "incorrect coupling" unless proof.lines.map(&:chomp).include?("-- #{name}Grade coupling (#{scale}) Jacobi #{count}")
+  %w[rise fall].each { |op| 1.upto(n) { |i| labels << "#{h}.#{op}Step#{i}" } }
+  check_gradings(proof, name+"Grade", m, n, dim)
+  checks.concat(check_invented_moves(h, field, j))
+  checks.concat(check_auxiliary(name, field, m, n, { 2 => 12, 4 => 16, 8 => 24 }.fetch(d)))
   form = reference_quartic(proof, h, j)
-  abort "wrong invariant" unless form.size == (d == 4 ? 256 : 1036)
+  abort "wrong invariant" unless form.size == { 2 => 85, 4 => 256, 8 => 1036 }.fetch(d)
   abort "incorrect search report" unless proof.match?(/^-- #{h} DETOUR degree 4 candidates 2,4,8,14 cost \d+ reused [1-9]\d* monomials #{form.size}$/)
   rank = infinitesimal_rank(form, n)
   abort "wrong stabilizer codimension" unless rank == n*n-m
@@ -174,7 +179,8 @@ def expanded_exceptional(input, proof, name, d, field, a, b)
 end
 
 def run_exceptional(satori)
-  cases = { "roots_small" => ["quat", 4, "ℚ", "D6", "E7"], "roots_split" => ["cayley", 8, "ℝ", "E7", "E8"] }
+  cases = { "roots_binary" => ["binary", 2, "ℚ", "A5", "E6"], "roots_small" => ["quat", 4, "ℚ", "D6", "E7"],
+            "roots_split" => ["cayley", 8, "ℝ", "E7", "E8"] }
   Dir.mktmpdir("satori-exceptional") do |dir|
     cases.each do |file, args|
       raw = File.join(__dir__, "#{file}.sat")
@@ -187,6 +193,7 @@ def run_exceptional(satori)
       out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
       abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == statements + checks
       puts "Replayed #{statements.size} proofs and #{checks.size} reference checks in #{elapsed.round(3)} s"
+      check_exceptional_mutations(satori, dir, proof) if file == "roots_binary"
     end
     raw = File.join(__dir__, "bad_roots.sat")
     names = File.read(raw).scan(/^-> (\w+)/).flatten
@@ -194,4 +201,102 @@ def run_exceptional(satori)
     abort out unless names.size == 5 && !ok && out.strip == "-- discover-exceptional: unsupported invariant: #{names.join(", ")}"
     puts "Rejected #{names.size} unsupported exceptional inputs"
   end
+end
+
+# Check every coefficient of the proposed changes of variables. Invariance
+# alone would also accept two zero operators.
+def check_invented_moves(h, field, d)
+  x = "(#{h}.upper x)"
+  y = "(#{h}.lower x)"
+  results = { "rise" => ["#{h}.pair #{y} c", "0"], "fall" => ["0", "#{h}.pair #{x} c"] }
+  1.upto(d) do |i|
+    results["rise"] << "x 2*c #{i}"
+    results["fall"] << "#{h}.cross #{y} c #{i}"
+  end
+  1.upto(d) do |i|
+    results["rise"] << "#{h}.cross #{x} c #{i}"
+    results["fall"] << "x 1*c #{i}"
+  end
+  results.flat_map do |op, values|
+    values.each_with_index.map do |rhs, i|
+      <<~SAT
+        + check.#{h}_#{op}#{i+1} (x c : ℕ → #{field}) : #{h}.#{op} x c #{i+1} = #{rhs}
+          simp only [#{h}.#{op}, #{h}.upper, #{h}.lower, #{h}.cross, #{h}.pair] <;> ring
+      SAT
+    end
+  end
+end
+
+# Restrict the actual bracket to two pure module inputs. This checks
+# normalization and signs of the three fitted matrices in their RREF basis.
+def check_auxiliary(name, field, m, n, den)
+  grade = "#{name}Grade"
+  h = "#{name}Herm"
+  prefix = "check.#{name}_copy"
+  defs = [0, 1].map do |k|
+    body = (1..n).map { |i| "if i = #{m+3+k*n+i} then x #{i} else " }.join
+    "-> #{prefix}#{k} (x : ℕ → #{field}) (i : ℕ) : #{field} := #{body}0"
+  end
+  [0, 1].repeated_combination(2) do |a, b|
+    factors = { [0,0] => [0,-2,0], [0,1] => [1,0,0], [1,1] => [0,0,2] }.fetch([a,b])
+    factors.each_with_index do |q, i|
+      op = "#{grade}.b#{m+i+1}"
+      defs << <<~SAT
+        + check.#{name}_mix#{a}#{b}#{i} (x y : ℕ → #{field}) :
+            #{den}*#{op} (#{prefix}#{a} x) (#{prefix}#{b} y) = (#{q})*#{h}.omega x y
+          simp only [#{op}, #{prefix}0, #{prefix}1, #{h}.omega, #{h}.upper, #{h}.lower, #{h}.pair] <;> ring
+      SAT
+    end
+  end
+  defs
+end
+
+# A vector of fundamental degrees is the expansion of a root in the
+# simple basis. Multiplying it by the Cartan matrix must give the
+# independently checked coroot evaluations, including zero on the torus.
+def check_gradings(proof, name, m, n, dim)
+  count = dim*(dim-1)*(dim-2)/6
+  abort "wrong bracket search" unless proof.include?("-- #{name} copies 2 unknowns 13 auxiliary 3 Jacobi #{count}\n")
+  trials = proof[/^-- #{name} DETOUR (.+) cost \d+$/, 1].split(",")
+  abort "missing cheaper alternatives" unless %w[2/none 2/diagonal].all? { |s| trials.include?(s) } && trials.last == "2/full"
+  relative = proof[/^-- #{name} relative (.+)$/, 1].split(",").map { |v| Integer(v) }
+  expected = [0]*(m+1) + [-2,2] + [-1]*n + [1]*n
+  abort "wrong relative grading" unless relative == expected || relative == expected.map(&:-@)
+  simple = proof.scan(/^-- #{name} simple p(\d+) (.+)$/)
+  roots = proof.scan(/^-- #{name} root p(\d+) (.+)$/).to_h
+  fundamental = proof.scan(/^-- #{name} fundamental p(\d+) (.+)$/)
+  abort "wrong fundamental axes" unless fundamental.map(&:first) == simple.map(&:first)
+  cartan = simple.map { |_, row| row.split.map { |v| Integer(v) } }
+  values = fundamental.map { |_, row| row.split(",").map { |v| Integer(v) } }
+  abort "wrong grading size" unless values.all? { |row| row.size == dim }
+  values.transpose.each_with_index do |coords, i|
+    weight = roots[(i+1).to_s]
+    target = weight ? weight.split.map { |v| Integer(v) } : [0]*simple.size
+    actual = cartan.map { |row| row.zip(coords).sum { |q, v| q*v } }
+    abort "wrong grading for #{name} p#{i+1}" unless actual == target
+  end
+end
+
+# Three independent failures on the smallest fixture. Keep the same
+# definitions and tactics in both replays, changing one coefficient in
+# each of three disjoint definitions. Reject parser errors as evidence.
+def check_exceptional_mutations(satori, dir, proof)
+  names = %w[binaryHerm.riseInvariant binaryGrade.homogeneous37 binaryGrade.jacobi36]
+  parts = proof.split(/^(?=-> |\+ )/)
+  script = parts.select { |s| s.start_with?("-> ") || names.include?(s[/^\+ (\S+)/, 1]) }.join
+  path = File.join(dir, "mutations.sat")
+  File.write(path, script)
+  out, ok, = run(satori, "--audit", "--no-cache", path)
+  abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == names
+
+  # Alter a contraction, the degree of E, and [E,F] respectively.
+  script.sub!("then (x 12)*(c 1)", "then 2*(x 12)*(c 1)") or abort "missing rise coefficient"
+  script.sub!("then (-2)*x 37", "then (-3)*x 37") or abort "missing degree"
+  script.sub!("(1)*(x 37*y 38 - x 38*y 37)", "(2)*(x 37*y 38 - x 38*y 37)") or abort "missing commutator"
+  File.write(path, script)
+  out, ok, = run(satori, "--audit", "--no-cache", path)
+  failures = out.lines.grep(/^✗ /)
+  abort out unless !ok && failures.size == names.size &&
+    failures.map { |line| line[/\(theorem (\S+)\).*ring: sides are not equal as polynomials/, 1] } == names
+  puts "Rejected symmetry, grading and bracket mutations"
 end

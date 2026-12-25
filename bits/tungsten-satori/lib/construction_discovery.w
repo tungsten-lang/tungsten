@@ -1,0 +1,395 @@
+# Exact homogeneous constraints shared by symmetry, bracket and grading
+# search. Each free column gives one sparse basis vector of the kernel.
++ LinearConstraints < SparseConstraints
+  -> new()
+    init_constraints()
+
+  -> kernel(width)
+    basis = []
+    width.times -> (j)
+      if @pivots[j] == nil
+        v = {j => Q_ONE}
+        @pivots.each -> (i,pair)
+          q = pair[0][j]
+          if q != nil
+            v[i] = q_neg(q)
+        basis.push(v)
+    basis
+
+  # A one-dimensional kernel has a canonical integral generator up to sign.
+  -> primitive(width)
+    if @pivots.size+1 != width
+      return nil
+    ray = kernel(width)[0]
+    den = 1
+    ray.each -> (_,q) den = zmul(den / int_gcd(den,q[1]),q[1])
+    out = Array.new(width,0)
+    ray.each -> (i,q) out[i] = zmul(q[0],den / q[1])
+    out
+
++ InventedMove
+  ro :id, :values, :grades, :step, :cost
+
+  -> new(@id,@values,@grades,@step,@cost)
+
+# Generate one arrow for every well-typed application of a scalar,
+# contraction or polarized adjoint to a block and a fresh direction.
+# Their coefficients are unknown. First solve the symplectic equations,
+# then enumerate short combinations modulo overall sign.
++ SymmetryGrammar
+  ro :moves, :pairs
+
+  -> new(@g,@n,@omega,@blocks)
+    @moves = []
+    @pairs = []
+    @offsets = []
+    @slots = []
+    @blocks.each_with_index -> (block,i)
+      @offsets.push(@slots.size)
+      block.value.each -> (_) @slots.push(i)
+
+  -> arrows(kind,direction,grammar,cubic,cross)
+    @edges = []
+    @blocks.each_with_index -> (block,s)
+      if block.kind == 0
+        out = kind
+        result = direction.map -> (v) poly_mul(block.value[0],v,@g.ctx)
+      elsif block.kind == kind
+        out = -kind
+        result = cross.map -> (p) grammar.contract(p,block.value,direction)
+      else
+        out = 0
+        result = [grammar.contract(cubic.pair,block.value,direction)]
+      @blocks.each_with_index -> (target,t)
+        if target.kind == out
+          @edges.push([s,t,result])
+
+  # Omega(Ux,y) must be symmetric in x and y, separately for each
+  # direction coordinate. All arrow monomials have the form x_s c_k.
+  -> symplectic()
+    rows = {}
+    @edges.each_with_index -> (edge,col)
+      edge[2].each_with_index -> (p,i)
+        p.each -> (id,q)
+          m = @g.ctx.monos[id]
+          s = m[0]-1
+          @omega[@offsets[edge[1]]+i].each -> (j,c)
+            if s == j
+              next
+            pair = s < j ? s*@n+j : j*@n+s
+            key = pair*@n + m[2]-@n-1
+            if rows[key] == nil
+              rows[key] = {}
+            poly_add_scaled!(rows[key],{col => q},s < j ? c : q_neg(c))
+    sys = LinearConstraints.new()
+    rows.each -> (id,row) sys.eliminate(row,id)
+    sys.kernel(@edges.size)
+
+  # Find a separating integral block grading and a common nonzero
+  # step for this support. Paired blocks have opposite weights.
+  -> grading(coeffs)
+    sys = LinearConstraints.new()
+    width = @blocks.size
+    @paired.each -> (_,row) sys.eliminate(row.dup(),0)
+    coeffs.each -> (id,_)
+      edge = @edges[id]
+      sys.eliminate({edge[0] => Q_NEG_ONE, edge[1] => Q_ONE, width => Q_NEG_ONE},id)
+    ray = sys.primitive(width+1)
+    if ray == nil || ray[width] == 0
+      return nil
+    seen = {}
+    width.times -> (i) seen[ray[i]] = true
+    if seen.size != width
+      return nil
+    ray[width] < 0 ? ray.map(-> (v) -v) : ray
+
+  -> enumerate(basis,k,coeffs)
+    if k < basis.size
+      enumerate(basis,k+1,coeffs)
+      # Normalize at each possible arrow, not only the free column.
+      # A change of pairing can make these different rational scales.
+      scales = []
+      basis[k].each -> (_,c)
+        q = q_div(c[0] < 0 ? Q_NEG_ONE : Q_ONE,c)
+        if !scales.include?(q)
+          scales.push(q)
+          if !coeffs.empty?()
+            scales.push(q_neg(q))
+      scales.each -> (q)
+        v = coeffs.dup()
+        poly_add_scaled!(v,basis[k],q)
+        enumerate(basis,k+1,v)
+      return
+    ray = grading(coeffs)
+    if ray == nil
+      return
+    values = @g.zero(@n)
+    cost = 0
+    coeffs.each -> (id,q)
+      cost += q[0] < 0 ? 2 : 1
+      edge = @edges[id]
+      edge[2].each_with_index -> (p,i)
+        poly_add_scaled!(values[@offsets[edge[1]]+i],p,q)
+    width = @blocks.size
+    @moves.push(InventedMove.new(@moves.size,values,ray[0...width],ray[width],cost))
+
+  -> discover(grammar,cubic,cross)
+    @paired = {}
+    @omega.each_with_index -> (row,i)
+      row.each -> (j,_)
+        if i < j
+          @paired[@slots[i]] = {@slots[i] => Q_ONE, @slots[j] => Q_ONE}
+    direction = @g.vars(cubic.n,@n)
+    arrows(1,direction,grammar,cubic,cross)
+    enumerate(symplectic(),0,{})
+    split = @moves.size
+    arrows(-1,direction,grammar,cubic,cross)
+    enumerate(symplectic(),0,{})
+    split.times -> (i)
+      a = @moves[i]
+      opposite = a.grades.map -> (v) -v
+      @moves[split...@moves.size].each -> (b)
+        if a.step == b.step && b.grades == opposite
+          @pairs.push([a,b])
+    self
+
+# Seek an extension generated by copies of a symplectic representation.
+# For multiplicity space W, alternation permits two terms in [x_a,y_b]
+#   C_ab M(x,y) + omega(x,y) R_ab
+# where C is skew and each R_ab = R_ba acts on W. Neither the auxiliary
+# algebra nor its dimension is supplied. It must be spanned by the R_ab.
++ ConstructionFit
+  ro :copies, :mode, :width, :mix, :basis, :columns, :actions, :coordinates
+
+  -> new(@copies,@mode)
+    @width = 0
+    @skew = []
+    @unknown = []
+    @copies.times -> (a)
+      @skew.push(Array.new(@copies,nil))
+      @unknown.push(Array.new(@copies,nil))
+      @copies.times -> (b)
+        if b < a
+          @skew[a][b] = poly_scale(@skew[b][a],Q_NEG_ONE)
+          @unknown[a][b] = @unknown[b][a]
+          next
+        @skew[a][b] = a == b ? {} : variable()
+        entries = {}
+        if @mode != :none
+          @copies.times -> (i)
+            @copies.times -> (j)
+              if @mode == :full || i == j
+                entries[i*@copies+j] = @width
+                @width += 1
+        @unknown[a][b] = entries
+
+  -> variable()
+    id = @width
+    @width += 1
+    {id => Q_ONE}
+
+  # Each row is one output coordinate of a cyclic sum. With two
+  # symplectically paired inputs and an independent third input, these
+  # equations often determine every R entry in a single pass.
+  -> contribute(rows,a,b,c,term)
+    term[0].each -> (i,q)
+      id = c*@d+i
+      if rows[id] == nil
+        rows[id] = {}
+      poly_add_scaled!(rows[id],@skew[a][b],q)
+    if term[1] != nil
+      @copies.times -> (e)
+        col = @unknown[a][b][e*@copies+c]
+        if col != nil
+          id = e*@d+term[2]
+          if rows[id] == nil
+            rows[id] = {}
+          poly_add_scaled!(rows[id],{col => term[1]},Q_ONE)
+
+  -> equations(sys,x,y,z)
+    @copies.times -> (a)
+      @copies.times -> (b)
+        @copies.times -> (c)
+          rows = {}
+          contribute(rows,a,b,c,x)
+          contribute(rows,b,c,a,y)
+          contribute(rows,c,a,b,z)
+          rows.each -> (id,row) sys.eliminate(row,id)
+
+  -> fit(search,d)
+    @d = d
+    if @copies % 2 != 0
+      return nil  # no nondegenerate alternating C
+    sys = LinearConstraints.new()
+    search.samples.each -> (triple)
+      equations(sys,triple[0],triple[1],triple[2])
+      if sys.pivots.size == @width
+        return nil
+    basis = sys.kernel(@width)
+    if basis.size != 1
+      return nil
+    v = basis[0]
+    # Fix scale by the first nonzero moment coefficient.
+    scale = nil
+    @skew.each -> (row)
+      row.each -> (entry)
+        if !entry.empty?() && scale == nil
+          scale = v[entry.keys[0]]
+    if scale == nil
+      return nil
+    v = poly_scale(v,q_div(Q_ONE,scale))
+    form = LinearConstraints.new()
+    span = LinearConstraints.new()
+    @mix = []
+    @actions = []
+    @copies.times -> (a)
+      row = {}
+      @actions.push([])
+      @copies.times -> (b)
+        @skew[a][b].each -> (id,q)
+          if v[id] != nil
+            row[b] = q_mul(q,v[id])
+        op = {}
+        @unknown[a][b].each -> (idx,id)
+          if v[id] != nil
+            op[idx] = v[id]
+        @actions[a].push(op)
+        if a <= b
+          span.eliminate(op.dup(),a*@copies+b)
+      @mix.push(row)
+      form.eliminate(row.dup(),a)
+    if form.pivots.size != @copies
+      return nil
+    @columns = span.pivots.keys.sort
+    @basis = @columns.map -> (id) span.pivots[id][0]
+    @coordinates = @actions.map -> (line) line.map(-> (op) project(op))
+    self
+
+  # RREF gives both a basis of actual matrices and a coordinate
+  # projection. Check closure before using it for a commutator.
+  -> project(op)
+    residual = op.dup()
+    out = {}
+    @columns.each_with_index -> (id,k)
+      if op[id] != nil
+        out[k] = op[id]
+        poly_add_scaled!(residual,@basis[k],q_neg(op[id]))
+    residual.empty?() ? out : nil
+
+  -> commutator(x,y)
+    out = {}
+    x.each -> (i,p)
+      y.each -> (j,q)
+        if i % @copies == j / @copies
+          poly_add_scaled!(out,{i / @copies*@copies+j % @copies => p},q)
+        if j % @copies == i / @copies
+          poly_add_scaled!(out,{j / @copies*@copies+i % @copies => p},q_neg(q))
+    project(out)
+
+# Prefer fewer copies and fewer undetermined matrix entries. A fit on
+# probe triples buys only an attempt at the complete Jacobi check.
++ ConstructionSearch
+  ro :frontier, :tried
+
+  -> new(@lie,@d,@omega)
+    @frontier = DiscoveryFrontier.new(self)
+    @tried = []
+    @samples = nil
+
+  # Cache two probes across all matrix supports. Use a repeated vector
+  # and a vector orthogonal to both members of a symplectic pair.
+  -> samples()
+    if @samples == nil
+      @samples = []
+      i = 0
+      while i < @d && @omega[i].empty?()
+        i += 1
+      if i == @d
+        return @samples
+      j = @omega[i].keys[0]
+      k = 0
+      while k < @d && (k == i || k == j || @omega[j][k] != nil || @omega[k][i] != nil)
+        k += 1
+      probes = k == @d ? [i] : [i,k]
+      probes.each -> (v)
+        @samples.push([term(i,j,v,@omega),term(j,v,i,@omega),term(v,i,j,@omega)])
+    @samples
+
+  -> term(i,j,k,omega)
+    [@lie.apply(@lie.moment(i,j),k),omega[i][j],k]
+
+  -> same_goal?(a,b)
+    a.concl.val == b.concl.val
+
+  -> offers(goal,unfolds)
+    @jobs = []
+    out = []
+    @limit.times -> (i)
+      @modes.each -> (mode)
+        job = ConstructionFit.new(i+1,mode)
+        out.push([@jobs.size.to_s,job.width+job.copies])
+        @jobs.push(job)
+    out
+
+  -> try_step(goal,step)
+    job = @jobs[step.to_i]
+    @tried.push(job.copies.to_s + "/" + job.mode.to_s)
+    if job.fit(self,@d) == nil || !@lie.realize(job)
+      return nil
+    [[step],[]]
+
+  -> discover(@limit,@modes)
+    if @limit < 1 || @limit > 4 || @modes.any?(-> (m) ![:none,:diagonal,:full].include?(m))
+      raise "grading: invalid construction bounds"
+    script = @frontier.solve(Goal.new([],[],mk_nat(0)))
+    script == nil ? nil : @jobs[script[0].to_i]
+
+# Universal diagonal derivations in this basis. Each nonzero structure
+# constant contributes d_i + d_j = d_k, including coincident indices.
+# Pinning the old subalgebra to zero selects the relative grading. Pinning
+# all but one simple root gives the fundamental gradings independently.
++ BracketGradings < LinearConstraints
+  ro :basis
+
+  -> new(table)
+    init_constraints()
+    @n = table.size
+    table.each_with_index -> (row,i)
+      row.each_with_index -> (entry,j)
+        if i < j && entry != nil
+          entry.each -> (k,_)
+            eq = {i => Q_ONE, j => Q_ONE}
+            poly_add_scaled!(eq,{k => Q_ONE},Q_NEG_ONE)
+            eliminate(eq,k)
+    @basis = kernel(@n)
+    @rows = []
+    @n.times -> (_) @rows.push({})
+    @basis.each_with_index -> (v,j)
+      v.each -> (k,q) @rows[k][j] = q
+
+  -> relative(indices)
+    sys = LinearConstraints.new()
+    indices.each -> (i) sys.eliminate(@rows[i].dup(),i)
+    ray = sys.primitive(@basis.size)
+    if ray == nil
+      return nil
+    out = {}
+    @basis.each_with_index -> (v,i) poly_add_scaled!(out,v,[ray[i],1])
+    # Clear denominators even in bases with non-unit pivot coefficients.
+    den = 1
+    out.each -> (_,q) den = zmul(den / int_gcd(den,q[1]),q[1])
+    values = Array.new(@n,0)
+    gcd = 0
+    out.each -> (i,q)
+      values[i] = zmul(q[0],den / q[1])
+      gcd = int_gcd(gcd,values[i])
+    values.map -> (v) v / gcd
+
+  -> fundamental(simple)
+    if simple.size != @basis.size
+      raise "grading: rank mismatch"
+    simple.map -> (k)
+      values = relative(simple.select(-> (j) j != k))
+      if values == nil || (values[k] != 1 && values[k] != -1)
+        raise "grading: nonprimitive simple root"
+      values[k] < 0 ? values.map(-> (v) -v) : values

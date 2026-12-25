@@ -73,6 +73,7 @@ use invariant_discovery
 use algebra_discovery
 use root_discovery
 use cubic_discovery
+use construction_discovery
 use exceptional_discovery
 use discovery
 

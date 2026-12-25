@@ -483,7 +483,8 @@
         return nil
       script = FormCertificate.new(name, g, chart, ty).emit(search.frontier.cost)
       if @extension != nil
-        if ![4,8].include?(g.dim) || chart.algebra.n != g.dim || chart.encode.any?(-> (p) p.keys.any?(-> (id) g.degree(id) != 1))
+        dimensions = @extension == :exceptional ? [2,4,8] : [4,8]
+        if !dimensions.include?(g.dim) || chart.algebra.n != g.dim || chart.encode.any?(-> (p) p.keys.any?(-> (id) g.degree(id) != 1))
           return nil
         if @extension == :cubic
           base = SplitBasis.new(chart.algebra).build()

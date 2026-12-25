@@ -413,10 +413,12 @@ Albert case gives the 78-dimensional Lie algebra of type E₆. It also
 constructs a [56-coordinate Freudenthal triple system](benchmarks/discovery/CUBICS.md)
 and proves its defining identity for arbitrary inputs.
 
-`satori discover-exceptional` searches for the invariant grammar from
-scalar and Jordan blocks, then solves for every infinitesimal symmetry.
-The split Albert example gives E₇. The search constructs a five-graded
-bracket, fits its remaining coefficient using Jacobi and obtains E₈.
+`satori discover-exceptional` uses DETOUR to invent infinitesimal
+symmetries and a common invariant from scalar and Jordan blocks.
+It computes the full stabilizer, searches for extensions by solving
+Jacobi equations, and infers gradings from the resulting brackets.
+The split binary, quaternion and octonion examples yield the pairs
+A₅ → E₆, D₆ → E₇ and E₇ → E₈.
 The [exceptional discovery notes](benchmarks/discovery/EXCEPTIONAL.md)
 describe the search, proof files and limits.
 
@@ -440,8 +442,8 @@ lemmas, 82 controls and seven variants missing individual premises.
 A fresh audit checks the scripts and 181 reference identities. The
 additional experiments generate 96 exchange proofs, 238 action proofs,
 370 invariant proofs, 533 algebra proofs, 927 root system proofs,
-249 real Albert algebra proofs, 2,097 cubic proofs and 6,984 proofs in
-the exceptional experiments. They check 1,877 reference identities and
+249 real Albert algebra proofs, 2,097 cubic proofs and 8,856 proofs in
+the exceptional experiments. They check 2,322 reference identities and
 reject 44 unsupported inputs across the structured discovery commands.
 Run the suite with the release binary above.
 

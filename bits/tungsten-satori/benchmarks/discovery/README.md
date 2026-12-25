@@ -257,24 +257,29 @@ chart family must fail. Run just this part with `run.rb --cubic`.
 These are structured discovery experiments, separate from the 227
 statement-only goals.
 
-### Inventing an invariant grammar and a graded bracket
+### Discovering symmetries, brackets and gradings
 
-The [exceptional benchmark](EXCEPTIONAL.md) starts with the same two
-split norms. DETOUR searches over degrees and ways of constructing
-invariants from the scalar and Jordan blocks. The solver infers a
-quartic, computes its infinitesimal stabilizer and fits a bracket on
-the five graded pieces. The [reference checks](exceptional_checks.rb)
-reconstruct the quartic from the determinant, independently eliminate
-the stabilizer equations, compare the two module actions and check
-the roots and reflection permutations.
+The [exceptional benchmark](EXCEPTIONAL.md) starts with three split
+norms. Weighted DETOUR selects pairs of infinitesimal symmetries along
+with a common invariant, then tries extensions of its stabilizer.
+Jacobi determines the action of the extra generators. Solving the
+degree equations of the resulting bracket gives a five-grading and
+a fundamental grading for each simple root.
 
-| Input | Stabilizer | Graded extension | Proofs | Reference checks |
-| --- | --- | --- | ---: | ---: |
-| Split quaternion | D₆ | E₇ | 2,271 | 361 |
-| Split octonion | E₇ | E₈ | 4,713 | 702 |
+The [reference checks](exceptional_checks.rb) compare both symmetries
+and all auxiliary bracket components with explicit formulas, reconstruct
+the quartic and stabilizer rank independently, and check each fundamental
+degree against the root coordinates.
 
-Five inputs outside the split chart family must fail. Use
-`run.rb --exceptional` for just these experiments.
+| Input | Stabilizer | Extension | Fundamental gradings | Proofs | Reference checks |
+| --- | --- | --- | ---: | ---: | ---: |
+| [Split binary](roots_binary.sat) | A₅ | E₆ | 6 | 1,305 | 251 |
+| [Split quaternion](roots_small.sat) | D₆ | E₇ | 7 | 2,473 | 434 |
+| [Split octonion](roots_split.sat) | E₇ | E₈ | 8 | 5,078 | 823 |
+
+Five inputs outside the split chart family must fail. The audit also
+rejects changes to a symmetry, a degree and a bracket coefficient.
+Use `run.rb --exceptional` for just these experiments.
 
 ### Weighted DETOUR enumeration
 

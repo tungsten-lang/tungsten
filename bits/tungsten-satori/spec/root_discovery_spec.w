@@ -17,6 +17,15 @@ use ../lib/satori
     if mapping[k] != sys.opposite[i][0] || mapping.size != count
       raise "bad reflection"
 
+# The split binary base has a trivial derivation space. Its idempotents
+# still give a useful input for the larger exceptional construction.
+binary = split_example(2)
+if binary == nil || !DerivationSpace.new(binary,RingCtx.new("rat")).solve().free.empty?()
+  raise "wrong binary derivations"
+nonsplit = FormProduct.new([Q_ONE,[-2,1]])
+if !nonsplit.solve() || SplitBasis.new(nonsplit).build() != nil
+  raise "a rational nonsquare cannot split the binary norm"
+
 quat = split_example(4)
 check_diagram(quat, "A1", 3, 1, 2)
 check_diagram(HermitianJordan.new(quat), "C3", 21, 3, 18)

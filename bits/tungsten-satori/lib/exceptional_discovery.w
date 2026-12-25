@@ -3,11 +3,9 @@
 # Keep all factorizations of a value so DETOUR can choose the cheapest.
 + InvariantNode
   ro :id, :kind, :value, :rules, :degree
-  rw :variation
 
   -> new(@id, @kind, @value, @degree)
     @rules = []
-    @variation = nil
 
 # All first partials in one pass. A monomial contributes once per
 # distinct variable, with its actual multiplicity.
@@ -28,6 +26,8 @@
 
 + InvariantGrammar
   ro :n, :form, :gradient, :omega, :frontier, :nodes, :coeffs, :chosen, :attempts, :degree
+
+  ro :moves, :pairs, :degrees, :selected
 
   -> new(@cubic, @g)
     @ctx = @g.ctx
@@ -54,6 +54,8 @@
     @frontier = DiscoveryFrontier.new(self)
     @attempts = []
     @solutions = {}
+    @partials = {}
+    @variations = {}
     @chosen = {}
 
   -> insert(degree, kind, value, op, children, weight)
@@ -93,41 +95,31 @@
             insert(degree,-x.kind,value,"cross",args,3)
       i += 1
 
-  # Infinitesimal shear in an arbitrary direction C, and its conjugate
-  # exchanging the scalar and Jordan blocks. Use fresh axes for C.
-  -> shears()
-    c = @g.vars(@d,@n)
-    a = @axes[2...2+@d]
-    b = @axes[2+@d...@n]
-    first = [contract(@cubic.pair,b,c),{}]
-    second = [{},contract(@cubic.pair,a,c)]
-    c.each -> (v) first.push(poly_mul(@axes[1],v,@ctx))
-    @cross.each -> (p) first.push(contract(p,a,c))
-    @cross.each -> (p) second.push(contract(p,b,c))
-    c.each -> (v) second.push(poly_mul(@axes[0],v,@ctx))
-    [first,second]
-
-  -> variation(node)
-    if node.variation == nil
-      gradient = invariant_partials(@g,node.value[0],@n)
-      node.variation = @shears.map -> (move)
-        out = {}
-        gradient.each_with_index -> (v,i)
-          if !v.empty?()
-            poly_add_scaled!(out,poly_mul(v,move[i],@ctx),Q_ONE)
-        out
-    node.variation
+  -> variation(node,move)
+    if @partials[node.id] == nil
+      @partials[node.id] = invariant_partials(@g,node.value[0],@n)
+      @variations[node.id] = {}
+    cache = @variations[node.id]
+    if cache[move.id] == nil
+      gradient = @partials[node.id]
+      out = {}
+      gradient.each_with_index -> (v,i)
+        if !v.empty?() && !move.values[i].empty?()
+          poly_add_scaled!(out,poly_mul(v,move.values[i],@ctx),Q_ONE)
+      cache[move.id] = out
+    cache[move.id]
 
   # A joint nullspace of dimension one specifies the polynomial up to
   # scale. Use the two scalar units to fix the alternating-form convention.
-  -> fit(level)
+  -> fit(level,pair)
     candidates = @levels[level].select(-> (node) node.kind == 0)
-    @attempts.push(candidates.size)
-    sys = SparseConstraints.new()
-    @shears.size.times -> (i)
+    if level > @attempts.size
+      @attempts.push(candidates.size)
+    sys = LinearConstraints.new()
+    pair.each -> (move)
       rows = {}
       candidates.each_with_index -> (node,j)
-        variation(node)[i].each -> (id,q)
+        variation(node,move).each -> (id,q)
           if rows[id] == nil
             rows[id] = {}
           rows[id][j] = q
@@ -137,13 +129,11 @@
           return nil
     if sys.pivots.size+1 != candidates.size
       return nil
-    free = 0
-    while sys.pivots[free] != nil
-      free += 1
+    ray = sys.kernel(candidates.size)[0]
     solution = {}
     scale = Q_ZERO
     candidates.each_with_index -> (node,j)
-      q = j == free ? Q_ONE : q_neg(sys.pivots[j][0][free] || Q_ZERO)
+      q = ray[j] || Q_ZERO
       if !q_zero?(q)
         solution[node.id] = q
         node.value[0].each -> (id,c)
@@ -161,7 +151,11 @@
     id = goal.concl.val
     out = []
     if id == 0
-      @limit.times -> (i) out.push([(i+1).to_s,i+1])
+      @jobs = []
+      @limit.times -> (i)
+        @pairs.each -> (pair)
+          out.push([@jobs.size.to_s,i+1+pair[0].cost+pair[1].cost])
+          @jobs.push([i+1,pair])
     else
       @nodes[id].rules.each_with_index -> (rule,i) out.push([i.to_s,rule[2]])
     out
@@ -169,13 +163,14 @@
   -> try_step(goal, step)
     id = goal.concl.val
     if id == 0
-      degree = step.to_i
+      job = @jobs[step.to_i]
+      degree = job[0]
       while @levels.size <= degree
         extend(@levels.size)
-      solution = fit(degree)
+      solution = fit(degree,job[1])
       if solution == nil
         return nil
-      @solutions[degree] = solution
+      @solutions[step] = solution
       children = solution.keys
     else
       children = @nodes[id].rules[step.to_i][1]
@@ -191,12 +186,20 @@
     if limit < 1 || limit > 4
       raise "form: invariant degree bound"
     @limit = limit
-    @shears = shears()
+    sym = SymmetryGrammar.new(@g,@n,@omega,@levels[1]).discover(self,@cubic,@cross)
+    @pairs = sym.pairs
+    @moves = sym.moves
     script = @frontier.solve(Goal.new([],[],mk_nat(0)))
+    # Drop candidate derivatives before solving the much larger stabilizer.
+    @partials = {}
+    @variations = {}
     if script == nil
       return nil
-    @degree = script[0].to_i
-    @coeffs = @solutions[@degree]
+    job = @jobs[script[0].to_i]
+    @degree = job[0]
+    @selected = job[1]
+    @degrees = @selected[0].grades
+    @coeffs = @solutions[script[0]]
     @cursor = 1
     @form = {}
     @coeffs.each -> (id,q)
@@ -236,11 +239,11 @@
           raise "form: nonsymplectic stabilizer"
     self
 
-# Five-graded extension. First recover the moment map M(u,v) in the
-# matrix algebra by solving tr(M(u,v) D) = omega(Du,v) for every D.
-# With this scale fixed, one scalar in the bracket remains unknown.
+# Recover the moment map M(u,v) in the faithful matrix algebra by
+# solving tr(M(u,v) D) = omega(Du,v) for every D. Search for a
+# compatible bracket before inferring a grading from its support.
 + GradedLieAlgebra
-  ro :n, :m, :h, :table, :coupling, :diagonal, :checks, :degrees
+  ro :n, :m, :h, :table, :diagonal, :checks, :degrees, :gradings, :search, :fit
 
   -> new(@module, @system, @ctx)
     @space = @system.space
@@ -248,12 +251,6 @@
     @d = @module.n
     @m = @space.free.size
     @h = @m
-    @n = @m+3+2*@d
-    @table = []
-    @n.times -> (_) @table.push(Array.new(@n,nil))
-    @diagonal = @system.diagonal + [@h]
-    @degrees = Array.new(@m+1,0) + [2,-2] + Array.new(@d,1) + Array.new(@d,-1)
-    @checks = 0
 
   -> put(i,j,row)
     if row.empty?()
@@ -297,18 +294,7 @@
         out[i] = sum
     out
 
-  # Use the (x+, y+, x-) Jacobi coefficient at x+. With [E,F]=H,
-  # [x+,y+]=2k omega(x,y) E and [x+,y-]=M(x,y)-k omega(x,y) H,
-  # this is M(y,x)x - M(x,x)y + 3k omega(x,y)x = 0.
-  -> fit_coupling()
-    @d.times -> (i)
-      @omega[i].each -> (j,q)
-        a = apply(moment(i,i),j)[i] || Q_ZERO
-        b = apply(moment(j,i),i)[i] || Q_ZERO
-        return q_div(q_sub(a,b),q_mul([3,1],q))
-    raise "grading: no pairing"
-
-  -> degree_zero()
+  -> stabilizer()
     # The bracket read at free matrix entries is checked below by
     # Jacobi with one module input, i.e. on the full faithful action.
     rows = {}
@@ -323,38 +309,56 @@
             rows[key] = {}
           rows[key][k] = q
     rows.each -> (key,row) put(key / @m,key % @m,row)
-    put(@h,@h+1,{@h+1 => [2,1]})
-    put(@h,@h+2,{@h+2 => [-2,1]})
-    put(@h+1,@h+2,{@h => Q_ONE})
 
-  -> modules()
+  -> auxiliary(job)
+    r = job.copies
+    job.basis.each_with_index -> (x,i)
+      if x.keys.all?(-> (idx) idx / r == idx % r)
+        @diagonal.push(@m+i)
+      job.basis.each_with_index -> (y,j)
+        if i < j
+          row = job.commutator(x,y)
+          if row == nil
+            return false
+          out = {}
+          row.each -> (k,q) out[@m+k] = q
+          put(@m+i,@m+j,out)
+      r.times -> (a)
+        @d.times -> (k)
+          row = {}
+          r.times -> (b)
+            q = x[b*r+a]
+            if q != nil
+              row[@start+b*@d+k] = q
+          put(@m+i,@start+a*@d+k,row)
+    true
+
+  -> modules(job)
     @d.times -> (i)
-      x = @m+3+i
-      y = x+@d
-      put(@h,x,{x => Q_ONE})
-      put(@h,y,{y => Q_NEG_ONE})
-      put(@h+1,y,{x => Q_ONE})
-      put(@h+2,x,{y => Q_ONE})
-      up = {}
-      down = {}
+      action = {}
       @d.times -> (j)
         matrix(j,i).each -> (k,q)
-          if up[k] == nil
-            up[k] = {}
-            down[k] = {}
-          up[k][@m+3+j] = q
-          down[k][@m+3+@d+j] = q
-        row = moment(i,j)
-        a = @omega[i][j]
-        if a != nil
-          q = q_mul(@coupling,a)
-          row[@h] = q_neg(q)
-          if i < j
-            put(x,@m+3+j,{@h+1 => q_add(q,q)})
-            put(y,@m+3+@d+j,{@h+2 => q_neg(q_add(q,q))})
-        put(x,@m+3+@d+j,row)
-      up.each -> (k,row) put(k,x,row)
-      down.each -> (k,row) put(k,y,row)
+          if action[k] == nil
+            action[k] = {}
+          action[k][j] = q
+        term = moment(i,j)
+        w = @omega[i][j]
+        job.copies.times -> (a)
+          x = @start+a*@d+i
+          job.copies.times -> (b)
+            y = @start+b*@d+j
+            if x < y
+              c = job.mix[a][b]
+              row = c == nil ? {} : poly_scale(term,c).dup()
+              if w != nil
+                job.coordinates[a][b].each -> (l,q) row[@m+l] = q_mul(q,w)
+              put(x,y,row)
+      job.copies.times -> (a)
+        offset = @start+a*@d
+        action.each -> (k,terms)
+          row = {}
+          terms.each -> (j,q) row[offset+j] = q
+          put(k,offset+i,row)
 
   -> nested(out, row, i)
     if row == nil
@@ -392,14 +396,35 @@
         j += 1
     self
 
-  -> build()
+  -> realize(job)
+    @start = @m+job.basis.size
+    @n = @start+job.copies*@d
+    @table = []
+    @n.times -> (_) @table.push(Array.new(@n,nil))
+    @diagonal = @system.diagonal.dup()
+    stabilizer()
+    if !auxiliary(job)
+      return false
+    modules(job)
+    @gradings = BracketGradings.new(@table)
+    fixed = []
+    @m.times -> (i) fixed.push(i)
+    @degrees = @gradings.relative(fixed)
+    if @degrees == nil
+      return false
+    begin
+      verify()
+    rescue err
+      if err.to_s.starts_with?("grading: Jacobi failed")
+        return false
+      raise err
+    true
+
+  -> build(limit = 4, modes = [:none,:diagonal,:full])
     trace_inverse()
-    @coupling = fit_coupling()
-    if q_zero?(@coupling)
-      raise "grading: degenerate coupling"
-    degree_zero()
-    modules()
-    verify()
+    @search = ConstructionSearch.new(self,@d,@omega)
+    @fit = @search.discover(limit,modes)
+    @fit == nil ? nil : self
 
 # Reuse positivity, Cartan and reflection discovery on the adjoint
 # representation. The rows of this table are themselves Lie elements.
@@ -513,6 +538,33 @@
     left = "8*([h].quartic ([h].shift x y 1) - [h].quartic ([h].shift x y (-1)))"
     left += " - ([h].quartic ([h].shift x y 2) - [h].quartic ([h].shift x y (-2)))"
     identity("coefficient","x y",left+" = 12*[h].variation x y",defs+["shift"])
+    symmetries(x)
+
+  -> grading_vector(values)
+    entries = []
+    values.each_with_index -> (d,i)
+      entries.push(d == 0 ? "0" : "([d])*x " + (i+1).to_s)
+    vector("grading","(x : [@vec]) ",entries)
+
+  -> symmetries(x)
+    h = @herm
+    degrees = @grammar.degrees
+    step = @grammar.selected[0].step
+    @lines.push("-- [h] symmetries " + @grammar.moves.size.to_s + " pairs " + @grammar.pairs.size.to_s + " grading " + degrees.join(",") + " step [step]")
+    grading_vector(degrees[0...2]+Array.new(@n,degrees[2])+Array.new(@n,degrees[3]))
+    defs = ["upper","lower","cross","pair","variation"]
+    identity("invariantGrading","x","[h].variation x ([h].grading x) = 0",defs+["grading"])
+    @grammar.selected.each_with_index -> (move,k)
+      label = k == 0 ? "rise" : "fall"
+      op = h+"."+label
+      delta = k == 0 ? step : -step
+      bilinear(label,"x c",move.values,x+axes("c",@n))
+      identity(label+"Invariant","x c","[h].variation x ([op] x c) = 0",defs+[label])
+      identity(label+"Symplectic","x y c","[h].omega ([op] x c) y + [h].omega x ([op] y c) = 0",["omega","upper","lower","pair",label])
+      @grammar.n.times -> (j)
+        i = j+1
+        statement = "[h].grading ([op] x c) [i] - [op] ([h].grading x) c [i] = ([delta])*[op] x c [i]"
+        identity(label+"Step"+i.to_s,"x c",statement,["grading",label])
 
   # Name scalar weights directly to avoid traversing an indexed table
   # of up to 248 branches on each of the reflection checks.
@@ -579,7 +631,13 @@
 
   -> extension(lie)
     report("adjoint")
-    @lines.push("-- [@name] coupling " + lit(lie.coupling) + " Jacobi " + lie.checks.to_s)
+    fit = lie.fit
+    @lines.push("-- [@name] DETOUR " + lie.search.tried.join(",") + " cost " + lie.search.frontier.cost.to_s)
+    @lines.push("-- [@name] copies [fit.copies] unknowns [fit.width] auxiliary " + fit.basis.size.to_s + " Jacobi " + lie.checks.to_s)
+    @lines.push("-- [@name] relative " + lie.degrees.join(","))
+    lie.gradings.fundamental(@system.simple).each_with_index -> (v,i)
+      @lines.push("-- [@name] fundamental " + @p[@system.simple[i]] + " " + v.join(","))
+    grading_vector(lie.degrees)
     @lines.push("-> [@name].basis (j i : ℕ) : [@field] := if i = j then 1 else 0")
     weight_definitions()
     a = axes("a",@rank)
@@ -606,6 +664,8 @@
       op = @name+"."+label
       components.push("[op] x y")
       identity("skew"+i.to_s,"x y","[op] x y + [op] y x = 0",[label])
+      grade = @name + ".grading"
+      identity("homogeneous"+i.to_s,"x y","[op] ([grade] x) y + [op] x ([grade] y) = (" + lie.degrees[k].to_s + ")*[op] x y",[label,"grading"])
       index = @system.diagonal.index(k)
       rhs = index == nil ? "0" : diagonal(index,ab)
       identity("coroot"+i.to_s,"a b","[op] ([@name].plus a) ([@name].minus b) = "+rhs,[label,"plus","minus"])
@@ -640,6 +700,8 @@
     representation(@source+"Stab",@grammar.n,@space.free.size,small)
     stabilizer()
     lie = GradedLieAlgebra.new(@grammar,small,@g.ctx).build()
+    if lie == nil
+      raise "form: no compatible extension"
     representation(@source+"Grade",lie.n,lie.n,GradedRoots.new(lie).discover())
     extension(lie)
     @lines.join("\n")

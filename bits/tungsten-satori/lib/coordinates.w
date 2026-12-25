@@ -5,15 +5,18 @@ COORDINATE_NAMES = ["x", "y", "z", "w", "v", "u", "s", "t"]
   "fun " + COORDINATE_NAMES[0...arity].join(" ") + " => " + body
 
 -> discovery_expression(poly, ctx, ty, arity)
+  discovery_named_expression(poly, ctx, ty, COORDINATE_NAMES[0...arity])
+
+-> discovery_named_expression(poly, ctx, ty, names)
   terms = []
   poly.each -> (id, coeff)
     factors = []
     mono = ctx.monos[id]
     i = 0
     while i < mono.size
-      if mono[i] > arity
+      if mono[i] > names.size
         raise "unexpected atom in coordinate"
-      name = COORDINATE_NAMES[mono[i]-1]
+      name = names[mono[i]-1]
       factors.push(mono[i+1] == 1 ? name : name + "^" + mono[i+1].to_s)
       i += 2
     if id == 0 || coeff != Q_ONE

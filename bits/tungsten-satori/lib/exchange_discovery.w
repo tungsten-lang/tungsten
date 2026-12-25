@@ -459,16 +459,6 @@
       return nil
     model
 
-  -> check(text)
-    parse_program(text).each -> (cmd)
-      @session.elab.reset_counter
-      @session.exec(cmd)
-      if cmd.kind == :theorem
-        proof = @session.theorems[cmd.name]
-        if proof == nil || !proof.hyps.empty?() || !proof.concl.cl || auto_registration_error(proof.tags) != nil
-          raise "failed to certify " + cmd.name
-    text
-
   -> complete(src)
     commands = parse_program(src)
     if commands.empty?() || commands.size > 16
@@ -487,8 +477,8 @@
         failed.push(c.name)
         next
       certificate = ExchangeCertificate.new(c.name, model, @session.k.consts)
-      out.push(check(certificate.emit()))
-      out.push(check(certificate.lift(@session)))
+      out.push(check_discovery_script(@session, certificate.emit()))
+      out.push(check_discovery_script(@session, certificate.lift(@session)))
     if !failed.empty?()
       raise "unsupported exchange: " + failed.join(", ")
     if @session.failures != 0

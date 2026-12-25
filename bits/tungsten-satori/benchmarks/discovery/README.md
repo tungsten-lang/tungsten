@@ -35,6 +35,7 @@ TUNGSTEN_MEMORY_LIMIT=2400M ruby "$D/run.rb" /tmp/satori
 SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
   SATORI_GC=1 /tmp/satori --audit --no-cache /tmp/cubic.sat
 ruby "$D/run.rb" --cubic /tmp/satori
+ruby "$D/run.rb" --tensor /tmp/satori
 ruby "$D/run.rb" --exceptional /tmp/satori
 ```
 
@@ -257,29 +258,33 @@ chart family must fail. Run just this part with `run.rb --cubic`.
 These are structured discovery experiments, separate from the 227
 statement-only goals.
 
-### Discovering symmetries, brackets and gradings
+### Discovering representation decompositions, brackets and gradings
 
 The [exceptional benchmark](EXCEPTIONAL.md) starts with three split
-norms. Weighted DETOUR selects pairs of infinitesimal symmetries along
-with a common invariant, then tries extensions of its stabilizer.
-Jacobi determines the action of the extra generators. Solving the
-degree equations of the resulting bracket gives a five-grading and
-a fundamental grading for each simple root.
+norms and two direct polynomial inputs. Weighted DETOUR compares
+self-dual sums of primitive types in the norm cases. Both paths recover
+the stabilizer, decompose its representation's tensor square and learn
+which bilinear maps are available. DETOUR searches for copy counts and
+index patterns. Jacobi determines the coefficients of the resulting
+bracket. The degree equations give an integer grading or an involution.
 
-The [reference checks](exceptional_checks.rb) compare both symmetries
-and all auxiliary bracket components with explicit formulas, reconstruct
-the quartic and stabilizer rank independently, and check each fundamental
-degree against the root coordinates.
+The [reference checks](exceptional_checks.rb) compare the tensor
+dimensions with Weyl's dimension formula, check the weights and exchange
+signs in Satori, and restrict the discovered brackets to each module
+copy. The norm cases also check the inferred symmetries, auxiliary
+algebra, quartic and stabilizer rank.
 
 | Input | Stabilizer | Extension | Fundamental gradings | Proofs | Reference checks |
 | --- | --- | --- | ---: | ---: | ---: |
-| [Split binary](roots_binary.sat) | A₅ | E₆ | 6 | 1,305 | 251 |
-| [Split quaternion](roots_small.sat) | D₆ | E₇ | 7 | 2,473 | 434 |
-| [Split octonion](roots_split.sat) | E₇ | E₈ | 8 | 5,078 | 823 |
+| [Binary cubic discriminant](tensor_cubic.sat) | A₁ | G₂ | 2 | 138 | 36 |
+| [Split quadratic](tensor_quad.sat) | A₃ | B₃ | 3 | 274 | 57 |
+| [Split binary](roots_binary.sat) | A₅ | E₆ | 6 | 1,322 | 259 |
+| [Split quaternion](roots_small.sat) | D₆ | E₇ | 7 | 2,490 | 442 |
+| [Split octonion](roots_split.sat) | E₇ | E₈ | 8 | 5,095 | 831 |
 
-Five inputs outside the split chart family must fail. The audit also
-rejects changes to a symmetry, a degree and a bracket coefficient.
-Use `run.rb --exceptional` for just these experiments.
+Nine unsupported inputs must fail. The audit also rejects changes to a
+symmetry, a degree and a bracket coefficient. Use `run.rb --tensor` for
+the two direct inputs or `run.rb --exceptional` for all five.
 
 ### Weighted DETOUR enumeration
 

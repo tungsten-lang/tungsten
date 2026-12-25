@@ -477,6 +477,8 @@
     axes.each -> (x) g.ctx.atom(x)
     begin
       recurrence_ring_cost(body, ty.name, [512], 12, 512)
+      if @extension == :extension
+        return ExtensionCertificate.new(name,g,ty,ring_norm(body,ty.name,g.ctx)).emit()
       search = FormSearch.new(g)
       chart = search.discover(ring_norm(body, ty.name, g.ctx))
       if chart == nil
@@ -510,6 +512,8 @@
         script += "\n" + extra
       script
     rescue err
+      if @extension == :extension && err.to_s.starts_with?("roots: ")
+        return nil
       if err.to_s.starts_with?("recurrence: ") || err.to_s.starts_with?("form: ") || err.to_s.starts_with?("action: ")
         return nil
       raise err
@@ -546,7 +550,7 @@
     s.quiet = true
     s.suppress_stdout = true
     s.load_prelude
-    extension = {"discover-roots" => :roots, "discover-jordan" => :native, "discover-cubic" => :cubic, "discover-exceptional" => :exceptional}[args[0]]
+    extension = {"discover-roots" => :roots, "discover-jordan" => :native, "discover-cubic" => :cubic, "discover-exceptional" => :exceptional, "discover-extension" => :extension}[args[0]]
     << InvariantDiscovery.new(s, args[0] == "discover-algebra", extension).complete(File.read(args[1]))
     0
   rescue err

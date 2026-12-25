@@ -74,6 +74,7 @@ use algebra_discovery
 use root_discovery
 use cubic_discovery
 use construction_discovery
+use tensor_discovery
 use exceptional_discovery
 use discovery
 
@@ -90,6 +91,7 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 8"
   << "    satori discover-structure FILE.sat  learn composition laws from polynomial updates"
   << "    satori discover-invariant FILE.sat  construct norm representations from scalar invariants"
   << "    satori discover-algebra FILE.sat  infer products, obstructions and derivations"
+  << "    satori discover-extension FILE.sat    decompose tensor squares and search for Lie brackets from forms"
   << "    satori discover-exceptional FILE.sat  search for invariants, their symmetries and graded Lie algebras"
   << "    satori discover-cubic FILE.sat  infer Jordan invariants and the cubic stabilizer"
   << "    satori discover-jordan FILE.sat  construct Hermitian Jordan products and their derivations"
@@ -163,7 +165,7 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 8"
     return satori_discover_exchange(satori_root, args)
   if args[0] == "discover-structure"
     return satori_discover_structure(satori_root, args)
-  if ["discover-invariant", "discover-algebra", "discover-roots", "discover-jordan", "discover-cubic", "discover-exceptional"].include?(args[0])
+  if ["discover-invariant", "discover-algebra", "discover-roots", "discover-jordan", "discover-cubic", "discover-exceptional", "discover-extension"].include?(args[0])
     return satori_discover_invariant(satori_root, args)
   if args[0] == "find"
     return satori_find(satori_root, args)

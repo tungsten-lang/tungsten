@@ -75,7 +75,7 @@ def infinitesimal_rank(form, n)
   pivots.size
 end
 
-def check_exceptional_roots(proof, name, field, type, n, label)
+def check_exceptional_roots(proof, name, field, type, n, label, direct: false)
   dim, rank, roots = check_root_data(proof, name, type, n, label)
   labels = []
   rank.times do |i|
@@ -83,7 +83,9 @@ def check_exceptional_roots(proof, name, field, type, n, label)
     roots.each_key { |j| labels << "#{name}.reflect#{i}_#{j}" }
   end
   if label == "stabilizer"
-    %w[symplectic stationary].each { |law| labels << "#{name}.#{law}" }
+    labels << "#{name}.#{direct ? "euler" : "symplectic"}"
+    labels << "#{name}.coefficient" if direct
+    labels << "#{name}.stationary"
     1.upto(dim) { |i| labels << "#{name}.independent#{i}" }
     roots.each_key { |i| labels << "#{name}.action#{i}" }
     laws = %w[coroot torus eigen]
@@ -98,23 +100,26 @@ def check_exceptional_roots(proof, name, field, type, n, label)
         simp only [#{name}.w#{i}] <;> ring
     SAT
   end
+  if label == "stabilizer"
+    check_tensor_decomposition(proof, name, n, field, type, labels, checks)
+  end
   [labels, checks]
 end
 
 # Verify that bracketing with the first summand really gives the
 # discovered action on both copies, and vanishes in all other slots.
-def check_graded_action(name, field, m, n)
+def check_graded_action(name, field, m, n, copies = 2, auxiliary = 3)
   h = "#{name}Grade"
   head = "check.#{name}_head"
   blocks = "check.#{name}_blocks"
   upper = (1..m).map { |i| "if i = #{i} then p #{i} else " }.join
-  lower = %w[x y].each_with_index.flat_map do |v, k|
-    (1..n).map { |i| "if i = #{m+3+n*k+i} then #{v} #{i} else " }
+  lower = %w[x y].take(copies).each_with_index.flat_map do |v, k|
+    (1..n).map { |i| "if i = #{m+auxiliary+n*k+i} then #{v} #{i} else " }
   end.join
   terms = ["-> #{head} (p : ℕ → #{field}) (i : ℕ) : #{field} := #{upper}0",
            "-> #{blocks} (x y : ℕ → #{field}) (i : ℕ) : #{field} := #{lower}0"]
-  1.upto(m+3+2*n) do |i|
-    j = i-m-3
+  1.upto(m+auxiliary+copies*n) do |i|
+    j = i-m-auxiliary
     target = j <= 0 ? "0" : "#{name}Stab.derive p #{j <= n ? "x" : "y"} #{(j-1)%n+1}"
     terms << <<~SAT
       + check.#{name}_action#{i} (p x y : ℕ → #{field}) :
@@ -155,6 +160,7 @@ def expanded_exceptional(input, proof, name, d, field, a, b)
     checks.concat(extra)
   end
   %w[rise fall].each { |op| 1.upto(n) { |i| labels << "#{h}.#{op}Step#{i}" } }
+  abort "wrong block search" unless proof.include?("-- #{h} DETOUR dimensions 2,#{n-2},#{n} chosen scalar+jordan\n")
   check_gradings(proof, name+"Grade", m, n, dim)
   checks.concat(check_invented_moves(h, field, j))
   checks.concat(check_auxiliary(name, field, m, n, { 2 => 12, 4 => 16, 8 => 24 }.fetch(d)))
@@ -179,6 +185,7 @@ def expanded_exceptional(input, proof, name, d, field, a, b)
 end
 
 def run_exceptional(satori)
+  run_tensor_cases(satori)
   cases = { "roots_binary" => ["binary", 2, "ℚ", "A5", "E6"], "roots_small" => ["quat", 4, "ℚ", "D6", "E7"],
             "roots_split" => ["cayley", 8, "ℝ", "E7", "E8"] }
   Dir.mktmpdir("satori-exceptional") do |dir|
@@ -254,13 +261,29 @@ end
 # A vector of fundamental degrees is the expansion of a root in the
 # simple basis. Multiplying it by the Cartan matrix must give the
 # independently checked coroot evaluations, including zero on the torus.
-def check_gradings(proof, name, m, n, dim)
+def check_gradings(proof, name, m, n, dim, parity: false)
   count = dim*(dim-1)*(dim-2)/6
-  abort "wrong bracket search" unless proof.include?("-- #{name} copies 2 unknowns 13 auxiliary 3 Jacobi #{count}\n")
+  if parity
+    shape = "copies 1 unknowns 1 auxiliary 0"
+    rules = ["adjoint exchange 1 coefficients 1"]
+    expected = [0]*m + [1]*n
+  else
+    shape = "copies 2 unknowns 5 auxiliary 3"
+    rules = ["adjoint exchange -1 coefficients 1", "scalar exchange 1 coefficients 4"]
+    expected = [0]*(m+1) + [-2,2] + [-1]*n + [1]*n
+  end
+  abort "wrong bracket search" unless proof.include?("-- #{name} #{shape} Jacobi #{count}\n")
+  abort "wrong grammar" unless proof.scan(/^-- #{name} production (.+)$/).flatten.sort == rules
+  abort "wrong grading type" unless proof.include?("-- #{name} period #{parity ? 2 : 0}\n")
   trials = proof[/^-- #{name} DETOUR (.+) cost \d+$/, 1].split(",")
-  abort "missing cheaper alternatives" unless %w[2/none 2/diagonal].all? { |s| trials.include?(s) } && trials.last == "2/full"
+  if parity
+    abort "expected single copy" unless trials == ["1/none"]
+  else
+    smaller = %w[none 0000 0001 0010 0011 0100 0101]
+    abort "missing cheaper alternatives" unless smaller.all? { |s| trials.include?("2/#{s}") } &&
+      trials.last == "2/0001+0100"
+  end
   relative = proof[/^-- #{name} relative (.+)$/, 1].split(",").map { |v| Integer(v) }
-  expected = [0]*(m+1) + [-2,2] + [-1]*n + [1]*n
   abort "wrong relative grading" unless relative == expected || relative == expected.map(&:-@)
   simple = proof.scan(/^-- #{name} simple p(\d+) (.+)$/)
   roots = proof.scan(/^-- #{name} root p(\d+) (.+)$/).to_h
@@ -299,4 +322,104 @@ def check_exceptional_mutations(satori, dir, proof)
   abort out unless !ok && failures.size == names.size &&
     failures.map { |line| line[/\(theorem (\S+)\).*ring: sides are not equal as polynomials/, 1] } == names
   puts "Rejected symmetry, grading and bracket mutations"
+end
+
+# Compute positive coroots by reflection in the simple basis. This
+# checks dimensions via Weyl's product formula, independently of the
+# solver's tensor-space row reduction and lowering words.
+def tensor_coroots(cartan, count)
+  roots = {}
+  queue = cartan.each_index.map { |i| Array.new(cartan.size) { |j| i == j ? 1 : 0 } }
+  queue.each { |v| roots[v] = true }
+  queue.each do |v|
+    cartan.each_index do |i|
+      next_root = v.dup
+      next_root[i] -= v.each_index.sum { |j| v[j]*cartan[j][i] }
+      next if roots[next_root]
+
+      roots[next_root] = true
+      abort "wrong coroot count" if roots.size > count
+      queue << next_root
+    end
+  end
+  abort "incomplete coroot system" unless roots.size == count
+  roots.keys.select { |v| v.min >= 0 }
+end
+
+def check_tensor_decomposition(proof, name, n, field, type, labels, checks)
+  dim, count = ROOT_TYPES.fetch(type)
+  cartan = proof.scan(/^-- #{name} simple p\d+ (.+)$/).map { |row| row.first.split.map { |i| Integer(i) } }
+  positive = tensor_coroots(cartan, count)
+  data = proof.scan(/^-- #{name} tensor (seed\d+) (\d+) (-?1) (\w+) weight (.+)$/)
+  labels << "#{name}.transposeLaw"
+  totals = Hash.new(0)
+  seen = {}
+  data.each do |seed, size, sign, target, weights|
+    w = weights.split(",").map { |v| Integer(v) }
+    abort "bad dominant weight" unless w.size == cartan.size && w.min >= 0 && !seen[w]
+    seen[w] = true
+    dimension = positive.reduce(1) do |product, v|
+      product * Rational(v.each_index.sum { |i| v[i]*(w[i]+1) }, v.sum)
+    end
+    abort "wrong dimension for #{name} #{w}" unless dimension == Integer(size)
+    expected = { 1 => "scalar", dim => "adjoint", n => "vector" }.fetch(Integer(size), "other")
+    abort "wrong projection" unless expected == target
+    totals[Integer(sign)] += dimension
+    %w[Pivot Flip Highest Weight].each { |law| labels << "#{name}.#{seed}#{law}" }
+    op = "#{name}.#{seed}"
+    pivot = proof[/^\+ #{name}\.#{seed}Pivot .* = \((-?[\d\/]+)\)$/, 1]
+    abort "zero highest vector" unless pivot && !Rational(pivot).zero?
+    rhs = w.each_with_index.map { |q,i| "(#{q})*a #{i+1}" }.join(" + ")
+    checks << <<~SAT
+      + check.#{name}_#{seed}_exchange (x y : ℕ → #{field}) : #{op} y x = (#{sign})*#{op} x y
+        simp only [#{op}] <;> ring
+      + check.#{name}_#{seed}_weight (a x y : ℕ → #{field}) :
+          #{op} (#{name}.transpose (#{name}.h a) x) y + #{op} x (#{name}.transpose (#{name}.h a) y) = (#{rhs})*#{op} x y
+        simp only [#{op}, #{name}.transpose, #{name}.h] <;> ring
+    SAT
+  end
+  abort "incomplete tensor square" unless totals == { 1 => n*(n+1)/2, -1 => n*(n-1)/2 }
+end
+
+def expanded_tensor(input, proof, name, field, n, a, b)
+  abort "wrong extension input" unless proof.start_with?(input.strip) && !proof.match?(/^import /)
+  m = ROOT_TYPES.fetch(a).first
+  dim = ROOT_TYPES.fetch(b).first
+  labels = []
+  checks = []
+  [[name+"Stab", a, n, "stabilizer"], [name+"Grade", b, dim, "adjoint"]].each do |key, type, size, label|
+    laws, extra = check_exceptional_roots(proof, key, field, type, size, label, direct: true)
+    labels.concat(laws)
+    checks.concat(extra)
+  end
+  parity = dim == m+n
+  check_gradings(proof, name+"Grade", m, n, dim, parity: parity)
+  checks << check_graded_action(name, field, m, n, parity ? 1 : 2, parity ? 0 : 3)
+  statements = proof.scan(/^\+ ([\w.]+)/).flatten
+  abort "missing tensor proofs" unless statements.sort == labels.sort
+  text = ([proof] + checks).join("\n")
+  [text, statements, text.scan(/^\+ (check\.\w+)/).flatten]
+end
+
+def run_tensor_cases(satori)
+  cases = { "tensor_cubic" => ["disc", "ℚ", 4, "A1", "G2"], "tensor_quad" => ["quad", "ℝ", 6, "A3", "B3"] }
+  Dir.mktmpdir("satori-tensor") do |dir|
+    cases.each do |file, args|
+      raw = File.join(__dir__, "#{file}.sat")
+      proof, ok, elapsed = run(satori, "discover-extension", raw)
+      abort proof unless ok
+      text, statements, checks = expanded_tensor(File.read(raw), proof, *args)
+      puts "Derived #{args[-2]} and #{args[-1]} with #{statements.size} proofs in #{elapsed.round(3)} s"
+      path = File.join(dir, "#{file}.sat")
+      File.write(path, text)
+      out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
+      abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == statements + checks
+      puts "Replayed #{statements.size} proofs and #{checks.size} reference checks in #{elapsed.round(3)} s"
+    end
+    raw = File.join(__dir__, "bad_tensor.sat")
+    names = File.read(raw).scan(/^-> (\w+)/).flatten
+    out, ok, = run(satori, "discover-extension", raw)
+    abort out unless names.size == 4 && !ok && out.strip == "-- discover-extension: unsupported invariant: #{names.join(", ")}"
+    puts "Rejected #{names.size} unsupported tensor inputs"
+  end
 end

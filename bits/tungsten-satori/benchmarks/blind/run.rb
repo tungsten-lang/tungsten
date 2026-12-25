@@ -1,0 +1,166 @@
+# frozen_string_literal: true
+
+require "digest"
+require "securerandom"
+require_relative "../../lean/verify"
+require_relative "baseline"
+require_relative "problems"
+
+module Blind
+  class Trial
+    def initialize(lean, satori, dir, seconds)
+      @lean, @satori, @dir, @seconds = lean, satori, dir, seconds
+    end
+
+    def write(path, text)
+      path = File.join(@dir, path)
+      File.write(path, text, mode: "wx")
+      path
+    end
+
+    def check(name, proof, &block)
+      path = write("#{name}.lean", proof.render(&block))
+      SatoriLean.check(@lean, path, proof, seconds: @seconds)
+    end
+
+    def search_lean(id, statement)
+      proof = SatoriLean::FileProof.new(statement)
+      result = check("#{id}/baseline", proof) { |d| Blind.baseline(d.exists) }
+      status = if result.exitcode == 0
+                 "verified"
+               elsif result.exitcode == 1 && result.err.start_with?("unsolved goals\n") &&
+                     result.out.lines.count { |l| JSON.parse(l)["severity"] == "error" } == 1
+                 "open"
+               else
+                 write("#{id}/baseline.log", result.err + result.out)
+                 result.exitcode == :timeout ? "timeout" : "error"
+               end
+      { status: status, seconds: result.seconds }
+    end
+
+    def search_satori(id, statement, path)
+      result = SatoriLean.discover(@satori, path, seconds: @seconds)
+      row = { seconds: result.seconds }
+      if result.exitcode == 1 && result.out.strip == "-- prove: open goals: #{id}"
+        return row.merge(status: "open")
+      end
+      if result.exitcode != 0
+        write("#{id}/search.log", result.err + result.out)
+        return row.merge(status: result.exitcode == :timeout ? "timeout" : "error")
+      end
+      write("#{id}/proof.sat", result.out)
+      proof = SatoriLean::FileProof.new(result.out, against: statement)
+      # "auto" can close an existential without printing its witness. It earns
+      # zero. Asking Lean to find that missing term would contaminate the score.
+      if proof.theorems.any? { |d| !d.exists.empty? && d.witnesses.empty? }
+        return row.merge(status: "no_witness")
+      end
+      replay = check("#{id}/proof", proof)
+      row[:replay_seconds] = replay.seconds
+      return row.merge(status: "verified") if replay.exitcode == 0
+      write("#{id}/replay.log", replay.err + replay.out)
+      row.merge(status: replay.exitcode == :timeout ? "replay_timeout" : "rejected")
+    rescue SatoriLean::Unsupported => e
+      write("#{id}/unsupported.log", e.message)
+      row.merge(status: "unsupported")
+    end
+
+    # Only after both searches finish, prove the reference solutions and the
+    # negations of the controls. No requirement to match a particular witness.
+    def validate(cases)
+      source = cases.map do |id, item|
+        "+ #{id} : #{item.goal}\n" + (item.witness ? "  use #{item.witness}\n" : "")
+      end.join
+      proof = SatoriLean::FileProof.new(source)
+      refutations = {}
+      proof.decls.each do |id, d|
+        tactic = cases.fetch(id).refutation
+        next unless tactic
+        d.code = d.code.sub(" : (", " : ¬ (")
+        raise SatoriLean::Failed, "missing negation" unless d.code.include?(" : ¬ (")
+        refutations[d.name] = "  #{tactic}"
+      end
+      result = check("references", proof) { |d| refutations[d.name] }
+      raise SatoriLean::Failed, "invalid reference set (#{result.exitcode}) #{result.err[0, 500]}" unless result.exitcode == 0
+    end
+
+    def run(seed, count)
+      fresh = seed.nil?
+      seed ||= SecureRandom.hex(16)
+      cases = Blind.generate(seed, count)
+      version = SatoriLean.run({}, @lean, "--version", seconds: 10)
+      raise SatoriLean::Failed, "could not query Lean" unless version.exitcode == 0
+      sources = %w[run.rb problems.rb baseline.rb ../../lean/polynomial.rb ../../lean/verify.rb]
+      protocol = {
+        fresh: fresh, seed_sha256: Digest::SHA256.hexdigest(seed), per_family: count, timeout: @seconds,
+        lean: version.out.strip, ruby: RUBY_VERSION, satori_sha256: Digest::SHA256.file(@satori).hexdigest,
+        code: sources.to_h { |p| [p, Digest::SHA256.file(File.expand_path(p, __dir__)).hexdigest] },
+        commitment: Digest::SHA256.hexdigest(JSON.generate(cases.transform_values(&:to_h)))
+      }
+      write("protocol.json", JSON.pretty_generate(protocol))
+      puts "Committed #{cases.size} cases #{protocol[:commitment]}"
+      rows = {}
+      cases.each_with_index do |(id, item), i|
+        Dir.mkdir(File.join(@dir, id))
+        statement = "+ #{id} : #{item.goal}\n"
+        path = write("#{id}/input.sat", statement)
+        row = {}
+        order = i.even? ? %i[lean satori] : %i[satori lean]
+        order.each do |engine|
+          row[engine] = engine == :lean ? search_lean(id, statement) : search_satori(id, statement, path)
+        end
+        rows[id] = row
+        write("#{id}/scores.json", JSON.pretty_generate(row))
+        puts "Completed #{i + 1}/#{cases.size}" if (i + 1) % 10 == 0
+      end
+      write("reveal.json", JSON.pretty_generate(seed: seed, cases: cases.transform_values(&:to_h)))
+      validate(cases)
+      cases.each { |id, item| rows[id].merge!(family: item.family, kind: item.kind) }
+      write("results.json", JSON.pretty_generate(rows))
+      puts "Verified all reference answers. Seed #{seed}"
+      puts "Family                 #    Satori     Lean"
+      groups = rows.values.group_by { |r| r[:family] }.sort + rows.values.group_by { |r| r[:kind] }.sort
+      groups.each do |group, items|
+        scores = %i[satori lean].map { |key| items.count { |r| r[key][:status] == "verified" } }
+        puts format("%-20s %3d %9d %8d", group, items.size, *scores)
+      end
+      missing = rows.select { |_, r| r[:satori][:status] == "no_witness" }
+      puts "Satori omitted witnesses (zero credit) for #{missing.keys.join(', ')}" unless missing.empty?
+      rows.each do |id, row|
+        %i[satori lean].each do |engine|
+          status = row[engine][:status]
+          next if status == "open" || (%w[verified no_witness].include?(status) && row[:kind] != "false")
+          warn "#{id} #{engine} #{row[:kind]} #{status}"
+          @invalid = true
+        end
+      end
+      !@invalid
+    end
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  $stdout.sync = true
+  lean = ENV.fetch("LEAN", "lean")
+  seconds = 20
+  count = 3
+  seed = nil
+  cli = OptionParser.new do |o|
+    o.banner = "Usage: ruby run.rb [options] RELEASE_SATORI NEW_OUTPUT_DIRECTORY"
+    o.on("--lean PATH") { |p| lean = p }
+    o.on("--timeout N", Integer, "Seconds per solver and check (20)") { |n| seconds = n }
+    o.on("--per-family N", Integer, "1 to 30 (3)") { |n| count = n }
+    o.on("--seed HEX", "Replay with a known 32-digit hex seed") { |s| seed = s.downcase }
+  end
+  begin
+    cli.parse!
+    abort cli.to_s unless ARGV.size == 2 && seconds.positive? && (1..30).cover?(count)
+    abort "expected a 32-digit hex seed" if seed && !seed.match?(/\A[0-9a-f]{32}\z/)
+    satori, out = ARGV.map { |path| File.expand_path(path) }
+    abort "expected a release Satori executable" unless File.file?(satori) && File.executable?(satori)
+    Dir.mkdir(out, 0o700)
+    exit Blind::Trial.new(lean, satori, out, seconds).run(seed, count)
+  rescue OptionParser::ParseError, SystemCallError, SatoriLean::Failed, SatoriLean::Unsupported => e
+    abort e.message
+  end
+end

@@ -1,0 +1,4 @@
+-> heightfive (a b c d e f g h : ℚ) : ℚ :=
+    -(a+d+h)*(b+a+f)*((a+d+h)+(b+a+f)) -
+    (a+d+h)*(f+d+g)*(h+g+d) + (c+a+b)*(e+d+g)*((a+d+h)+(b+a+f)) +
+    (c+a+b)*(f+d+g)*(g+b+a) + (d+b+g)*(e+d+g)*(h+g+d) - (b+a+f)*(d+b+g)*(g+b+a)

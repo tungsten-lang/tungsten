@@ -363,9 +363,10 @@
 # Prefer fewer copies and fewer undetermined matrix entries. A fit on
 # probe triples buys only an attempt at the complete Jacobi check.
 + ConstructionSearch
-  ro :frontier, :tried, :lie
+  ro :frontier, :tried, :lie, :pencils
 
-  -> new(@lie,@d,@omega)
+  -> new(@lie,@d,@omega,@height = nil)
+    @pencils = 0
     @frontier = DiscoveryFrontier.new(self)
     @tried = []
     @samples = nil
@@ -407,19 +408,25 @@
           job = VectorConstruction.new(vectors[0],a)
           out.push([@jobs.size.to_s,job.width+1])
           @jobs.push(job)
+        if !adjoints.empty?()
+          # If the linear test leaves a free adjoint coefficient,
+          # search its rational values after the cheaper routes.
+          job = ProjectionPencil.new(vectors,adjoints,@height)
+          out.push([@jobs.size.to_s,job.width+2])
+          @jobs.push(job)
       elsif !vectors.empty?()
         choices = [[]]
         if !adjoints.empty?()
           choices.push(adjoints)
         choices.each -> (targets)
-          job = ProjectionPencil.new(vectors,targets)
+          job = ProjectionPencil.new(vectors,targets,@height)
           out.push([@jobs.size.to_s,job.width+1])
           @jobs.push(job)
+    if @modes.include?(:none) && !adjoints.empty?()
+      job = ProjectionPencil.new([],adjoints,@height)
+      out.push([@jobs.size.to_s,job.width+(@omega == nil ? 1 : 3)])
+      @jobs.push(job)
     if @omega == nil
-      if @modes.include?(:none) && !adjoints.empty?()
-        job = ProjectionPencil.new([],adjoints)
-        out.push([@jobs.size.to_s,job.width+1])
-        @jobs.push(job)
       return out
     @limit.times -> (i)
       @modes.each -> (mode)
@@ -439,6 +446,7 @@
     job = @jobs[step.to_i]
     @tried.push(job.copies.to_s + "/" + job.mode.to_s)
     if job.is_a?(ProjectionPencil)
+      @pencils += 1
       solution = job.discover(self,@d)
       if solution == nil
         return nil

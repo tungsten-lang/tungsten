@@ -37,7 +37,36 @@
       expr = {}
       row.each -> (i,c) poly_add_scaled!(expr,axes[i],c)
       expr
-    g.subst([p],args)[0]
+    # A linear substitution preserves degree. For the direct input
+    # domain (at most eight variables and degree four), even a dense
+    # intermediate homogeneous form has at most 330 distinct terms.
+    terms = []
+    p.each -> (id,q)
+      m = g.ctx.monos[id]
+      factors = []
+      i = 0
+      while i < m.size
+        m[i+1].times -> (_) factors.push(m[i]-1)
+        i += 2
+      terms.push([factors,q])
+    evaluate(terms,0,args,g.ctx)
+
+  # Factor the common prefixes before multiplying the linear forms.
+  -> evaluate(terms,depth,args,ctx)
+    groups = {}
+    out = {}
+    terms.each -> (term)
+      if depth == term[0].size
+        poly_add_scaled!(out,poly_const(term[1]),Q_ONE)
+      else
+        i = term[0][depth]
+        if groups[i] == nil
+          groups[i] = []
+        groups[i].push(term)
+    groups.each -> (i,sub)
+      rest = evaluate(sub,depth+1,args,ctx)
+      poly_add_scaled!(out,poly_mul(args[i],rest,ctx),Q_ONE)
+    out
 
 # Rational eigenvalues of a rational matrix are integers after clearing
 # the denominators. Faddeev-LeVerrier gives the monic characteristic
@@ -137,13 +166,55 @@
       columns = columns + sys.kernel(@n)
     columns.size == @n ? columns : nil
 
+# Every rational direction has one primitive integer representative
+# with first nonzero entry positive. Stream one L1 shell at a time.
++ RationalDirections
+  -> new(@width)
+
+  -> visit(height,accept)
+    walk(0,height,0,{},accept)
+
+  -> scalars(bound,accept)
+    convert = -> (v)
+      v[0] != nil && accept.call(q_div(v[1] || Q_ZERO,v[0]))
+    h = 1
+    while h <= bound
+      if visit(h,convert)
+        return true
+      h += 1
+    false
+
+  -> walk(start,left,gcd,params,accept)
+    i = start
+    while i < @width
+      mag = i+1 == @width ? left : 1
+      while mag <= left
+        divisor = int_gcd(gcd,mag)
+        if mag == left ? divisor == 1 : i+1 < @width
+          signs = start == 0 ? [mag] : [mag,-mag]
+          signs.each -> (v)
+            next_params = params.dup()
+            next_params[i] = [v,1]
+            if mag == left
+              if accept.call(next_params)
+                return true
+            elsif walk(i+1,left-mag,divisor,next_params,accept)
+              return true
+        mag += 1
+      i += 1
+    false
+
 # Search for a split frame for a polynomial representation. A triangular
 # infinitesimal symmetry has known rational eigenvalues. Solve for such
 # symmetries before trying to read any roots in the original basis.
 + RepresentationBasis
   ro :frontier, :chart, :route, :system, :space, :mod, :poly
 
-  -> new(@g,@source)
+  ro :direction, :probes, :exhausted
+
+  -> new(@g,@source,@height = nil)
+    @probes = 0
+    @exhausted = false
     @n = @g.dim
     @initial = PolynomialModule.new(@g,@source)
     @original = PolynomialStabilizer.new(@initial,@g.ctx).solve()
@@ -163,6 +234,7 @@
       out.push(["spectrum",6])
     if @original.free.size > 0
       out.push(["rational",7])
+      out.push(["directions",8])
     out
 
   -> triangular(upper,base)
@@ -301,10 +373,34 @@
         while j < m && candidates.size < 256
           candidates.push({i => Q_ONE,j => q})
           j += 1
+    @short = {}
     candidates.each -> (params)
-      cols = RationalSpectrum.new(element(params)).basis()
-      if cols != nil && accept(cols)
+      @short[poly_key(params)] = true
+      if try_direction(params)
         return true
+    false
+
+  -> try_direction(params)
+    @probes += 1
+    cols = RationalSpectrum.new(element(params)).basis()
+    if cols == nil || !accept(cols)
+      return false
+    @direction = params
+    true
+
+  -> directions()
+    stream = RationalDirections.new(@original.free.size)
+    test = -> (v)
+      if @height == nil && @probes >= 4096
+        @exhausted = true
+        true
+      else
+        !@short[poly_key(v)] && try_direction(v)
+    h = 1
+    while h <= (@height || 5)
+      if stream.visit(h,test)
+        return !@exhausted
+      h += 1
     false
 
   -> accept(cols)
@@ -330,6 +426,9 @@
       @space = @original
       @poly = @source
       if !accept(nil)
+        return nil
+    elsif step == "directions"
+      if !directions()
         return nil
     elsif step == "rational"
       if !rational()

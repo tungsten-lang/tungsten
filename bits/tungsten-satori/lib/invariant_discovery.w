@@ -459,7 +459,7 @@
     call("encode", args)
 
 + InvariantDiscovery
-  -> new(@session, @algebras = false, @extension = nil)
+  -> new(@session, @algebras = false, @extension = nil, @height = nil)
     nil
 
   -> infer(name, body)
@@ -480,7 +480,7 @@
         # A quartic in four dense linear forms can have 256 products
         # per term before like monomials are collected.
         recurrence_ring_cost(body,ty.name,[512],4,2048)
-        return ExtensionCertificate.new(name,g,ty,ring_norm(body,ty.name,g.ctx)).emit()
+        return ExtensionCertificate.new(name,g,ty,ring_norm(body,ty.name,g.ctx),@height).emit()
       recurrence_ring_cost(body, ty.name, [512], 12, 512)
       search = FormSearch.new(g)
       chart = search.discover(ring_norm(body, ty.name, g.ctx))
@@ -545,8 +545,15 @@
     out.join("\n\n")
 
 -> satori_discover_invariant(root, args)
-  if args.size != 2
-    << "usage: satori " + args[0] + " FILE.sat"
+  height = nil
+  usage = "usage: satori " + args[0] + (args[0] == "discover-extension" ? " \[--height N]" : "") + " FILE.sat"
+  if args[0] == "discover-extension" && args.size == 4 && args[1] == "--height"
+    height = args[2].to_i
+    if height < 1 || height.to_s != args[2]
+      << usage
+      return 1
+  elsif args.size != 2
+    << usage
     return 1
   begin
     s = Session.new(root)
@@ -554,7 +561,7 @@
     s.suppress_stdout = true
     s.load_prelude
     extension = {"discover-roots" => :roots, "discover-jordan" => :native, "discover-cubic" => :cubic, "discover-exceptional" => :exceptional, "discover-extension" => :extension}[args[0]]
-    << InvariantDiscovery.new(s, args[0] == "discover-algebra", extension).complete(File.read(args[1]))
+    << InvariantDiscovery.new(s, args[0] == "discover-algebra", extension, height).complete(File.read(args.last))
     0
   rescue err
     << "-- " + args[0] + ": " + err.to_s

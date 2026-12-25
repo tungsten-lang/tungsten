@@ -355,6 +355,10 @@ def check_tensor_mutations(satori, dir, proof, name)
     check_mutations(satori, dir, proof, ["twistedGrade.output1"]) do |script|
       script.sub!("(82/27)*twistedStab.vector2", "(83/27)*twistedStab.vector2") or abort "missing combination"
     end
+  when "tilted"
+    check_mutations(satori, dir, proof, ["tiltedGrade.output1"]) do |script|
+      script.sub!("(-1279/16068)*tiltedStab.vector3", "(-1278/16068)*tiltedStab.vector3") or abort "missing coefficient"
+    end
   else
     return
   end
@@ -441,10 +445,18 @@ def expanded_tensor(input, proof, name, field, n, a, b)
     labels.concat(laws)
     checks.concat(extra)
   end
+  height = { "rotated" => 3, "heightfour" => 4, "heightfive" => 5 }[name]
   frame = { "hidden" => "upper1", "diagonal" => "isotropic", "dense" => "spectrum",
             "shifted" => "lower2", "crossing" => "rational", "swap" => "rational",
-            "hiddenpair" => "rational" }.fetch(name, "identity")
+            "hiddenpair" => "rational" }.fetch(name, height ? "directions" : "identity")
   abort "wrong basis search" unless proof.include?("-- #{name}Stab frame #{frame} cost ")
+  if height
+    line = proof.match(/^-- #{name}Stab splitting element ([-\d,]+) height (\d+) probes (\d+)$/)
+    abort "missing splitting element" unless line
+    v = line[1].split(",").map { |q| Integer(q) }
+    abort "invalid primitive direction" unless v.size == m && v.reduce(:gcd) == 1 && v.find(&:nonzero?).positive? &&
+      v.sum(&:abs) == height && Integer(line[2]) == height && Integer(line[3]) > 256
+  end
   if frame != "identity"
     add_inverse_labels(labels, name+"Stab", n)
     labels << "#{name}Stab.transport"
@@ -473,15 +485,30 @@ def run_tensor_cases(satori)
     "tensor_shifted" => ["shifted", "ℚ", 8, "A2", "A2"],
     "tensor_crossing" => ["crossing", "ℚ", 8, "A2", "A2"],
     "tensor_swap" => ["swap", "ℚ", 8, "A2", "A2"],
+    "tensor_rotated" => ["rotated", "ℚ", 8, "A2", "A2"],
+    "tensor_height4" => ["heightfour", "ℚ", 8, "A2", "A2"],
+    "tensor_height5" => ["heightfive", "ℚ", 8, "A2", "A2"],
     "tensor_coupled" => ["coupled", "ℚ", 8, "A1", "A2"],
     "tensor_twisted" => ["twisted", "ℚ", 8, "A1", "A2"],
+    "tensor_tilted" => ["tilted", "ℚ", 8, "A1", "A2"],
     "tensor_hiddenpair" => ["hiddenpair", "ℚ", 8, "A1", "A2"],
     "tensor_sextic" => ["catalecticant", "ℚ", 7, "A1", "B2"]
   }
   Dir.mktmpdir("satori-tensor") do |dir|
     cases.each do |file, args|
       raw = File.join(__dir__, "#{file}.sat")
-      proof, ok, elapsed = run(satori, "discover-extension", raw)
+      options = []
+      if file == "tensor_height5"
+        out, ok, = run(satori, "discover-extension", "--height", "4", raw)
+        abort out unless !ok && out.strip == "-- discover-extension: search: no split basis through height 4"
+        puts "Exhausted height 4, retrying at height 5"
+        options = ["--height", "5"]
+      elsif file == "tensor_tilted"
+        # Only zero has scalar height one. The large rational coefficients
+        # have to follow from equations and the splitting condition.
+        options = ["--height", "1"]
+      end
+      proof, ok, elapsed = run(satori, "discover-extension", *options, raw)
       abort proof unless ok
       text, statements, checks = expanded_tensor(File.read(raw), proof, *args)
       puts "Derived #{args[-2]} and #{args[-1]} with #{statements.size} proofs in #{elapsed.round(3)} s"
@@ -506,7 +533,7 @@ end
 
 def vector_output_checks(proof, name, n, m, dim, labels, checks)
   mixed = name == "catalecticant"
-  pencil = %w[coupled twisted hiddenpair].include?(name)
+  pencil = %w[coupled twisted tilted hiddenpair].include?(name)
   stab = name+"Stab"
   grade = name+"Grade"
   output = mixed ? "mixed" : "vector"
@@ -515,7 +542,7 @@ def vector_output_checks(proof, name, n, m, dim, labels, checks)
   abort "wrong vector route" unless trials.last == "1/#{route}" && proof.include?("-- #{grade} output #{output}\n")
   abort "untried pure brackets" unless !mixed || (trials.include?("1/vector") && trials.include?("1/none"))
   rules = proof.scan(/^-- #{grade} production (.+)$/).flatten
-  terms = pencil ? (name == "twisted" ? 4 : 3) : 1
+  terms = pencil ? (%w[twisted tilted].include?(name) ? 4 : 3) : 1
   expected = ["vector exchange 1 coefficients 1"] * terms
   expected << "adjoint exchange 1 coefficients 1" if mixed
   abort "wrong outputs" unless rules == expected
@@ -553,7 +580,11 @@ def traceless_products(stab, name)
   # Convert both inputs and both outputs back through the recovered
   # basis before applying the fixture's substitution.
   comm, sym = { "shifted" => [3, -15], "traceless" => [-6, 30],
-                "crossing" => [-6, -10], "swap" => [6, -10] }.fetch(name)
+                "crossing" => [-6, -10], "swap" => [6, -10],
+                "rotated" => ["-1560/961", "2600/961"], "heightfour" => ["18/5", 6],
+                "heightfive" => ["-164511/3430", "54837/686"] }.fetch(name)
+  additions = { "swap" => %w[d h b h h d b a], "rotated" => %w[g g b g c g c f],
+                "heightfour" => %w[gc cd gd bf bh gh bc ba], "heightfive" => %w[dh af ab bg dg dg ba gd] }
   entry = lambda do |v,k|
     next "(#{v} #{k})" if name == "traceless"
 
@@ -561,7 +592,9 @@ def traceless_products(stab, name)
     case name
     when "shifted" then k == 3 ? "(#{x} 3 + 2*#{x} 1)" : "(#{x} #{k})"
     when "crossing" then "(#{x} #{k} + #{k > 4 ? 2 : 1}*#{x} #{9-k})"
-    when "swap" then "(#{x} #{k} + #{x} #{[4,8,2,8,8,4,2,1][k-1]})"
+    else
+      extra = additions.fetch(name)[k-1].chars.map { |axis| "#{x} #{axis.ord-96}" }
+      "(#{x} #{k} + #{extra.join(" + ")})"
     end
   end
   at = ->(v,k) { k ? entry.call(v,k) : "(-#{entry.call(v,1)} - #{entry.call(v,2)})" }
@@ -619,17 +652,20 @@ end
 # with an ordinary matrix commutator, independently of its tensor expansion.
 def coupled_products(grade, name)
   hidden = name == "hiddenpair"
-  scale = hidden ? 108 : -6
+  scale, skew, symmetric = { "hiddenpair" => [108, 5, 18], "tilted" => [824, 4, 9] }.fetch(name, [-6, 3, 1])
   matrix = lambda do |v|
     v = "#{name}Stab.forward (#{v})" if hidden
     a,b,c,d,e,f,g,h = (1..8).map { |k| "(#{v} #{k})" }
     if name == "twisted"
       a, b, c, f = ["(#{a} + 2*#{d})", "(#{b} - #{e})", "(#{c} + 3*#{g})", "(2*#{f})"]
+    elsif name == "tilted"
+      a,b,c,d,e,g = ["(#{a} + 2*#{d})", "(#{b} + 5*#{e})", "(#{c} + 3*#{g})",
+                     "(#{d} - 4*#{a})", "(#{e} - #{b})", "(#{g} - 4*#{c})"]
     elsif hidden
       a, b, c = ["(#{a} + #{c})", "(#{b} + 2*#{a})", "(#{c} + #{b})"]
     end
-    a,b,c = [a,b,c].map { |x| "(#{hidden ? 5 : 3}*#{x})" }
-    d,e,f,g,h = [d,e,f,g,h].map { |y| "(18*#{y})" } if hidden
+    a,b,c = [a,b,c].map { |x| "(#{skew}*#{x})" }
+    d,e,f,g,h = [d,e,f,g,h].map { |y| "(#{symmetric}*#{y})" } if symmetric != 1
     [["(#{a} + #{d})", "(#{b} + #{e})", f],
      ["(#{c} + #{g})", "(-2*#{d})", "(#{e} - #{b})"],
      [h, "(#{g} - #{c})", "(#{d} - #{a})"]]

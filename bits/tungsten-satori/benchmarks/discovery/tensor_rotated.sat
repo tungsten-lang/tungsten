@@ -1,0 +1,2 @@
+-> rotated (a b c d e f g h : ℚ) : ℚ :=
+    -(a+g)*(b+g)*((a+g)+(b+g)) - (a+g)*(f+g)*(h+f) + (c+b)*(e+c)*((a+g)+(b+g)) + (c+b)*(f+g)*(g+c) + (d+g)*(e+c)*(h+f) - (b+g)*(d+g)*(g+c)

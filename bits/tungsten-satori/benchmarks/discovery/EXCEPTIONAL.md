@@ -27,6 +27,8 @@ export SATORI_GC=1 SATORI_IN_SUBBUILD=1
   /tmp/satori --audit --no-cache /tmp/b2.sat
 /tmp/satori discover-extension "$D/tensor_hiddenpair.sat" > /tmp/combined.sat &&
   /tmp/satori --audit --no-cache /tmp/combined.sat
+/tmp/satori discover-extension --height 5 "$D/tensor_height5.sat" > /tmp/split.sat &&
+  /tmp/satori --audit --no-cache /tmp/split.sat
 ruby "$D/run.rb" --tensor /tmp/satori
 ruby "$D/run.rb" --exceptional /tmp/satori
 ```
@@ -125,7 +127,7 @@ rank computation is a kernel proof of the upper bound.
 
 The [basis search](../../lib/representation_basis.w) solves the linear
 stabilizer equations in the supplied coordinates. DETOUR first tries
-reading a split torus directly. If that fails it compares four routes.
+reading a split torus directly. If that fails it compares five routes.
 
 * For a quadratic, diagonalize the polar form by congruence. Pair entries
   whose negative ratio is a rational square and take sums and differences
@@ -151,9 +153,28 @@ reading a split torus directly. If that fails it compares four routes.
   and a [substitution with a dense eigenbasis](tensor_swap.sat). It
   also works on a [reducible A₁ representation](tensor_hiddenpair.sat)
   whose weights do not form a single string.
+* Enumerate rational directions in the stabilizer, applying the same
+  spectrum and root checks. Clear denominators, divide by the gcd and
+  make the first nonzero entry positive. This gives one integer vector
+  per direction since scaling preserves eigenspaces. Stream these vectors
+  by increasing height (the sum of absolute entries), skipping directions
+  already tested in the preceding step.
+
+The proof comments record the chosen coefficients in the free coordinates
+of the stabilizer, their height and the number of spectrum probes. Three
+changes of coordinates on the traceless determinant exercise this search.
+
+| Input | Splitting element | Height | Probes including short combinations |
+| --- | --- | ---: | ---: |
+| [Rotated](tensor_rotated.sat) | (0,0,0,1,1,0,1,0) | 3 | 343 |
+| [Height four](tensor_height4.sat) | (1,0,−1,0,0,1,0,1) | 4 | 655 |
+| [Height five](tensor_height5.sat) | (1,−1,−1,0,0,1,1,0) | 5 | 2,119 |
 
 For a candidate basis B, the solver recomputes the stabilizer and roots
-on Q(Bx). The proof file includes the two inverse identities in every
+on Q(Bx). It groups monomials by common prefixes before multiplying by
+the linear forms. Linear substitution preserves degree, so a homogeneous
+intermediate has at most 330 distinct terms in eight variables through
+degree four. The proof file includes the two inverse identities in every
 coordinate and an identity equating the rewritten polynomial to Q(Bx).
 
 ## Decomposing the tensor square
@@ -258,10 +279,23 @@ The [coefficient solver](../../lib/vector_discovery.w) eliminates
 quadratic products before linear terms. Each new linear relation also
 holds after multiplication by any coefficient. Adding those rows often
 determines all but one parameter. Scaling V acts by (B,C) ↦ (sB,s²C),
-so successive branches fix the first nonzero bᵢ to one. A univariate
-quadratic gives up to two exact rational choices. On a double weight,
-if the discriminant is affine in the last free parameter, the solver
-also tries the value that gives an eigenvalue gap of one.
+so successive branches fix the first nonzero bᵢ to one. For pure
+adjoint output the solver keeps the scale free because s² ranges only
+over rational squares.
+
+A univariate quadratic gives up to two exact rational choices. The
+solver also splits reducible quadratics before sampling free parameters.
+Homogenize the equation to Q(x) = 0, choose e with Q(e) ≠ 0 and set
+L(x) = Q(e + x) − Q(e) − Q(x). If L² − 4Q(e)Q is the square of a
+rational linear form R, the two branches L + R = 0 and L − R = 0
+cover every solution. Each branch goes back through linear elimination.
+
+For a vector bracket with one free parameter t, a rational eigenvalue
+gap on a double weight requires y² = a t² + b t + c. For an affine
+discriminant the solver tries gap one. Otherwise it looks for a rational
+root or a point above t = 0, then intersects the conic with lines through
+that point of slopes 1, 2, 3 and −1. These probes precede the systematic
+search over reduced fractions.
 
 For the [coupled quartic](tensor_coupled.sat), the stabilizer acts on
 V as 3 + 5. The exterior square contains three copies of the 3 and
@@ -269,7 +303,9 @@ one of the 5. The selected vector coefficients in projection order
 1, 2, 3, 5 are (1, 0, 5/9, 3). [Mixing coordinates](tensor_twisted.sat)
 changes them to (1, 82/27, −17/54, 3). The latter uses all four maps.
 The [hidden version](tensor_hiddenpair.sat) requires a new input basis
-and uses (0, 1, −5/36, −5/12). All three yield A₂.
+and uses (0, 1, −5/36, −5/12). The [tilted quartic](tensor_tilted.sat)
+gives (1, −139/412, −1279/16068, −27/103) even with `--height 1`,
+where the only sampled fraction is zero. All four yield A₂.
 
 For an independent check, write the two pieces as matrices
 
@@ -281,7 +317,8 @@ X = [ a  b  0 ]       Y = [ d   e  f ]
 
 After applying the coordinate substitutions, T = 3X + Y satisfies
 −6 T(B(x,y)) = [T(x),T(y)] in the first two cases. In the hidden case
-T = 5X + 18Y gives 108 T(B(x,y)) = [T(x),T(y)]. The benchmark checks
+T = 5X + 18Y gives 108 T(B(x,y)) = [T(x),T(y)]. For the tilted
+quartic T = 4X + 9Y gives 824 T(B(x,y)) = [T(x),T(y)]. The benchmark checks
 all nine matrix entries for arbitrary inputs. The quartics supply
 neither these matrices nor a bracket.
 
@@ -375,12 +412,20 @@ The [representation spec](../../spec/representation_discovery_spec.w)
 also tests same-sign multiplicity, singular basis rejection and
 corruption of a single projection while preserving its exchange sign.
 
-The benchmark replays seven selected theorems twice. Changing a contraction
+The [rational search spec](../../spec/rational_search_spec.w) compares
+the primitive directions through height 5 in three dimensions to a
+separate grid scan. With two free coefficients at height 3 it checks
+all 49 pairs, including exactly 13 solutions of xy = 0.
+For x² + y² = 13/961, height 32 fails and height 33
+finds x = 2/31 after more than 512 branches. Solving for y gives 3/31,
+which has height 34.
+
+The benchmark replays eight selected theorems twice. Changing a contraction
 coefficient breaks stationarity, changing a degree breaks homogeneity,
 and doubling the coefficient of [E,F] breaks Jacobi. The direct cases
 alter a basis entry, duplicate the alternating projection in place
 of the symmetric one, change a mixed bracket coefficient and replace
-82/27 with 83/27 in a four-term linear combination. Each
+82/27 with 83/27 or −1279/16068 with −1278/16068 in the four-term fits. Each
 unmodified theorem must pass and each mutation must yield a polynomial
 mismatch on the intended theorem.
 
@@ -388,30 +433,61 @@ mismatch on the intended theorem.
 
 | Input | Generation and checking | Fresh audit | Generated proofs | Reference checks |
 | --- | ---: | ---: | ---: | ---: |
-| Binary cubic discriminant | 0.275 s | 0.260 s | 138 | 36 |
-| Split quadratic | 0.220 s | 0.364 s | 274 | 57 |
-| Triangular substitution | 0.111 s | 0.225 s | 147 | 36 |
-| Scaled quadratic with cross terms | 0.227 s | 0.376 s | 287 | 57 |
-| Dense substitution | 0.132 s | 0.237 s | 147 | 36 |
-| Traceless determinant | 0.195 s | 0.334 s | 226 | 40 |
-| Sheared traceless determinant | 0.202 s | 0.348 s | 243 | 40 |
-| Paired substitutions | 0.223 s | 0.452 s | 243 | 40 |
-| Dense rational eigenbasis | 0.264 s | 0.381 s | 243 | 40 |
-| Coupled quartic | 0.237 s | 0.369 s | 420 | 45 |
-| Four alternating maps | 0.414 s | 0.538 s | 420 | 45 |
-| Hidden 3 + 5 | 0.271 s | 0.392 s | 437 | 45 |
-| Binary sextic catalecticant | 0.141 s | 0.262 s | 200 | 44 |
+| Binary cubic discriminant | 0.239 s | 0.225 s | 138 | 36 |
+| Split quadratic | 0.219 s | 0.367 s | 274 | 57 |
+| Triangular substitution | 0.112 s | 0.230 s | 147 | 36 |
+| Scaled quadratic with cross terms | 0.228 s | 0.378 s | 287 | 57 |
+| Dense substitution | 0.114 s | 0.227 s | 147 | 36 |
+| Traceless determinant | 0.195 s | 0.331 s | 226 | 40 |
+| Sheared traceless determinant | 0.203 s | 0.347 s | 243 | 40 |
+| Paired substitutions | 0.224 s | 0.360 s | 243 | 40 |
+| Dense rational eigenbasis | 0.241 s | 0.383 s | 243 | 40 |
+| Three-generator direction | 0.373 s | 0.409 s | 243 | 40 |
+| Four-generator direction | 0.593 s | 0.434 s | 243 | 40 |
+| Five-generator direction | 0.987 s | 0.427 s | 243 | 40 |
+| Coupled quartic | 0.237 s | 0.382 s | 420 | 45 |
+| Four alternating maps | 0.442 s | 0.610 s | 420 | 45 |
+| Factored Jacobi equations | 0.590 s | 0.735 s | 420 | 45 |
+| Hidden 3 + 5 | 0.283 s | 0.406 s | 437 | 45 |
+| Binary sextic catalecticant | 0.148 s | 0.276 s | 200 | 44 |
 | Split binary | 4.899 s | 6.016 s | 1,322 | 259 |
 | Split quaternion | 21.507 s | 22.019 s | 2,490 | 442 |
 | Split octonion | 100.849 s | 147.680 s | 5,095 | 831 |
 
-These single measurements on a shared Mac cover 12,332 generated
-theorems and 2,093 reference checks. The direct timings come from
+These single measurements on a shared Mac cover 13,481 generated
+theorems and 2,258 reference checks. The direct timings come from
 `--tensor`. The norm timings come from the preceding `--exceptional`
 run, which restarted the split octonion audit from the saved proof.
 The current solver reproduced all three norm proof files byte for byte.
 Four direct inputs and five norm inputs outside the search bounds
 must be rejected.
+
+## Search coverage
+
+By default the general spectrum search tries up to 256 generators and
+short combinations first, then continues through height 5 with a total
+limit of 4,096 spectrum probes. Each simultaneous coefficient fit uses
+height 5 and at most 512 branches. These limits keep misses inexpensive.
+
+`discover-extension --height N FILE.sat` takes a positive integer and
+removes both probe caps. The following coverage applies until each
+search finds an acceptable result.
+
+* The basis search tries every primitive stabilizer direction of height
+  at most N. Shortcuts still run first and may succeed at greater height.
+  For [height five](tensor_height5.sat), `--height 4` exits with
+  `search: no split basis through height 4`. Retrying at height 5 finds A₂.
+* In a fixed simultaneous fit the solver tries every reduced fraction
+  p/q with q positive and |p| + q ≤ N for each remaining free coordinate.
+  Elimination, exact roots, linear factors and eigenvalue constraints may
+  supply values of any height. A failure after trying these fits reports
+  `search: no compatible bracket through height N`.
+
+Increasing N eventually covers any given rational direction and every
+rational point of a fixed coefficient system, up to the vector scaling
+above. The solver stops at the first accepted weight basis. It does
+not revisit that choice if the bracket search fails. A finite miss
+therefore leaves open both larger heights and other bases.
 
 ## Audit boundaries
 
@@ -435,16 +511,11 @@ must be rejected.
   increases to the simplifier step limit are needed.
 * The direct path accepts homogeneous forms of degrees two through four
   in two to eight scalar arguments over ℚ or ℝ. It requires a split torus
-  in one of the rational bases it tries. The basis search is incomplete.
-* The general spectrum route tries up to 256 stabilizer elements.
-  Its eigenvalue calculation is exact for a chosen rational split
-  element. The search for that element is bounded.
+  in one of the rational bases it tries. The eigenvalue calculation is
+  exact for a chosen rational split element.
 * The simultaneous fit uses all alternating vector and adjoint maps for
-  one copy of V. A fit explores at most 512 branches. Undetermined
-  parameters use a finite list of rational values plus the eigenvalue-gap
-  test. Elimination can determine coefficients outside that list.
-  Pure adjoint fits try normalizations of both signs. The older multi-copy
-  parity grammar still uses one scalar and one adjoint projection.
+  one copy of V. The multi-copy parity grammar still uses one scalar
+  and one adjoint projection.
 * The search is bounded by its typed operators, coefficient choices,
   matrix supports and probe equations. An underdetermined probe can
   discard a valid extension. Failure gives no impossibility theorem.

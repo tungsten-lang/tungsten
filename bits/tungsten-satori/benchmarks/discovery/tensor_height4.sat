@@ -1,0 +1,4 @@
+-> heightfour (a b c d e f g h : ℚ) : ℚ :=
+    -(a+g+c)*(b+c+d)*((a+g+c)+(b+c+d)) -
+    (a+g+c)*(f+g+h)*(h+b+a) + (c+g+d)*(e+b+h)*((a+g+c)+(b+c+d)) +
+    (c+g+d)*(f+g+h)*(g+b+c) + (d+b+f)*(e+b+h)*(h+b+a) - (b+c+d)*(d+b+f)*(g+b+c)

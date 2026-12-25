@@ -520,10 +520,10 @@
       raise err
     true
 
-  -> build(limit = 4, modes = [:vector,:none,:patterns,:diagonal,:full])
+  -> build(limit = 4, modes = [:vector,:none,:patterns,:diagonal,:full], height = nil)
     if !projections()
       return nil
-    @search = ConstructionSearch.new(self,@d,@omega)
+    @search = ConstructionSearch.new(self,@d,@omega,height)
     @fit = @search.discover(limit,modes)
     @fit == nil ? nil : self
 
@@ -578,6 +578,7 @@
 # separate, since the grading also contains a copy of the stabilizer.
 + ExceptionalCertificate < CubicCertificate
   -> new(@source,@g,@ty,base)
+    @height = nil
     @field = @ty.name == "rat" ? "ℚ" : "ℝ"
     @vec = "ℕ → " + @field
     @jordan = true
@@ -824,8 +825,11 @@
       small = DerivationRoots.new(@grammar,@g.ctx,@space).discover()
     representation(@source+"Stab",@grammar.n,@space.free.size,small)
     stabilizer()
-    lie = GradedLieAlgebra.new(@grammar,small,@g.ctx).build()
+    model = GradedLieAlgebra.new(@grammar,small,@g.ctx)
+    lie = model.build(4,[:vector,:none,:patterns,:diagonal,:full],@height)
     if lie == nil
+      if @height != nil && model.search != nil && model.search.pencils > 0
+        raise "search: no compatible bracket through height "+@height.to_s
       raise "form: no compatible extension"
     tensor_laws(lie.square)
     if lie.internal
@@ -891,11 +895,14 @@
       raise "form: unused axis"
 
 + ExtensionCertificate < ExceptionalCertificate
-  -> new(@source,@g,@ty,poly)
+  -> new(@source,@g,@ty,poly,@height = nil)
     @field = @ty.name == "rat" ? "ℚ" : "ℝ"
     @vec = "ℕ → " + @field
-    @frame = RepresentationBasis.new(@g,poly).discover()
+    basis = RepresentationBasis.new(@g,poly,@height)
+    @frame = basis.discover()
     if @frame == nil
+      if @height != nil && basis.probes > 0
+        raise "search: no split basis through height "+@height.to_s
       raise "form: no split basis"
     @grammar = @frame.mod
     @space = @frame.space
@@ -1020,6 +1027,13 @@
   -> stationary()
     h = @name
     @lines.push("-- [h] frame "+@frame.route+" cost "+@frame.frontier.cost.to_s)
+    if @frame.direction != nil
+      size = 0
+      params = Array.new(@m,0)
+      @frame.direction.each -> (k,q)
+        params[k] = q[0]
+        size += q[0].abs
+      @lines.push("-- [h] splitting element "+params.join(",")+" height [size] probes "+@frame.probes.to_s)
     input = input_name()
     x = axes("x",@n)
     y = axes("y",@n)

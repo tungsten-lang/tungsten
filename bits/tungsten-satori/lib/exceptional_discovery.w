@@ -246,7 +246,7 @@
 # available for this action. Recover the relative grading only afterwards.
 + GradedLieAlgebra
   ro :n, :m, :h, :table, :diagonal, :checks, :degrees, :gradings, :search, :fit
-  ro :square, :omega, :period
+  ro :square, :omega, :period, :chart, :original, :internal
 
   -> new(@module, @system, @ctx)
     @space = @system.space
@@ -428,7 +428,66 @@
         j += 1
     self
 
+  -> fill_vector(job,offset)
+    @n = offset+@d
+    @table = []
+    @n.times -> (_) @table.push(Array.new(@n,nil))
+    if offset > 0
+      stabilizer()
+    @d.times -> (i)
+      action = {}
+      @d.times -> (j)
+        if offset > 0
+          matrix(j,i).each -> (k,q)
+            if action[k] == nil
+              action[k] = {}
+            action[k][offset+j] = q
+        if i < j
+          id = i*@d+j
+          row = {}
+          if offset > 0
+            poly_add_scaled!(row,job.adjoint.values[id],job.factor)
+          job.vector.values[id].each -> (k,q) row[offset+k] = q
+          put(offset+i,offset+j,row)
+      action.each -> (k,row) put(k,offset+i,row)
+
+  -> realize_vector(job)
+    offset = job.mode == :mixed ? @m : 0
+    fill_vector(job,offset)
+    frame = BracketFrame.new(@table,@system,offset)
+    @diagonal = frame.diagonal
+    if offset > 0
+      @chart = frame.discover()
+      if @chart == nil
+        return false
+      @original = @table
+      @table = []
+      @n.times -> (_) @table.push(Array.new(@n,nil))
+      @n.times -> (i)
+        @n.times -> (j)
+          if i < j
+            put(i,j,frame.transported(@chart,i,j))
+    # Vector output generally prevents the original direct sum from
+    # defining a grading. Use a fundamental grading of the new algebra.
+    @internal = true
+    @period = 0
+    @gradings = BracketGradings.new(@table)
+    begin
+      roots = GradedRoots.new(self).discover()
+      @degrees = @gradings.fundamental(roots.simple)[0]
+      verify()
+    rescue err
+      if err.to_s.starts_with?("grading: ") || err.to_s.starts_with?("roots: ")
+        return false
+      raise err
+    true
+
   -> realize(job)
+    @chart = nil
+    @original = nil
+    @internal = false
+    if job.mode == :vector || job.mode == :mixed
+      return realize_vector(job)
     @start = @m+job.basis.size
     @n = @start+job.copies*@d
     @table = []
@@ -456,7 +515,7 @@
       raise err
     true
 
-  -> build(limit = 4, modes = [:none,:patterns,:diagonal,:full])
+  -> build(limit = 4, modes = [:vector,:none,:patterns,:diagonal,:full])
     if !projections()
       return nil
     @search = ConstructionSearch.new(self,@d,@omega)
@@ -654,13 +713,13 @@
       identity("action"+i.to_s,"a p","[@name].scale a p [i] = " + weight(k) + " a*p [i]",["scale","w"+i.to_s])
     reflections()
 
-  -> bracket_rows(lie,deps)
+  -> bracket_rows(table,deps)
     rows = []
     @n.times -> (_) rows.push([])
     @n.times -> (i)
       j = i+1
       while j < @n
-        row = lie.table[i][j]
+        row = table[i][j]
         if row != nil
           a = i+1
           b = j+1
@@ -679,7 +738,11 @@
     fit.rules.each -> (rule)
       @lines.push("-- [@name] production [rule.target] exchange [rule.sign] coefficients [rule.width]")
     @lines.push("-- [@name] period [lie.period]")
-    @lines.push("-- [@name] relative " + lie.degrees.join(","))
+    if lie.internal
+      @lines.push("-- [@name] internal " + lie.degrees.join(","))
+      @lines.push("-- [@name] output "+fit.mode.to_s)
+    else
+      @lines.push("-- [@name] relative " + lie.degrees.join(","))
     lie.gradings.fundamental(@system.simple).each_with_index -> (v,i)
       @lines.push("-- [@name] fundamental " + @p[@system.simple[i]] + " " + v.join(","))
     grading_vector(lie.period == 2 ? lie.degrees.map(-> (d) 1-2*d) : lie.degrees)
@@ -702,7 +765,7 @@
     vector("minus","(b : [@vec]) ",f)
     components = []
     deps = @g.zero(@n)
-    bracket_rows(lie,deps).each_with_index -> (terms,k)
+    bracket_rows(lie.table,deps).each_with_index -> (terms,k)
       i = k+1
       label = "b"+i.to_s
       scalar(label,"x y",sum_tree(terms))
@@ -728,6 +791,8 @@
       identity("eigen"+i.to_s,"a x","[op] ([@name].torus a) x = "+target,defs)
     vector("bracket","(x y : [@vec]) ",components)
     jacobi(deps)
+    if lie.internal
+      output_laws(lie)
     reflections()
 
   # First select the output and its inner projections. Each of these
@@ -749,14 +814,17 @@
     invariant()
     construct()
 
-  -> construct()
-    small = DerivationRoots.new(@grammar,@g.ctx,@space).discover()
+  -> construct(small = nil)
+    if small == nil
+      small = DerivationRoots.new(@grammar,@g.ctx,@space).discover()
     representation(@source+"Stab",@grammar.n,@space.free.size,small)
     stabilizer()
     lie = GradedLieAlgebra.new(@grammar,small,@g.ctx).build()
     if lie == nil
       raise "form: no compatible extension"
     tensor_laws(lie.square)
+    if lie.internal
+      projection_laws(lie)
     representation(@source+"Grade",lie.n,lie.n,GradedRoots.new(lie).discover())
     extension(lie)
     @lines.join("\n")
@@ -811,8 +879,8 @@
   -> new(g,poly)
     @n = g.dim
     @degree = poly.empty?() ? 0 : g.degree(poly.keys[0])
-    if ![2,4].include?(@degree) || poly.keys.any?(-> (id) g.degree(id) != @degree)
-      raise "form: expected homogeneous quadratic or quartic"
+    if ![2,3,4].include?(@degree) || poly.keys.any?(-> (id) g.degree(id) != @degree)
+      raise "form: expected homogeneous form of degree 2 to 4"
     @gradient = invariant_partials(g,poly,@n)
     if @gradient.any?(-> (v) v.empty?())
       raise "form: unused axis"
@@ -821,30 +889,143 @@
   -> new(@source,@g,@ty,poly)
     @field = @ty.name == "rat" ? "ℚ" : "ℝ"
     @vec = "ℕ → " + @field
-    @grammar = PolynomialModule.new(@g,poly)
-    @space = PolynomialStabilizer.new(@grammar,@g.ctx).solve()
+    @frame = RepresentationBasis.new(@g,poly).discover()
+    if @frame == nil
+      raise "form: no split basis"
+    @grammar = @frame.mod
+    @space = @frame.space
     @lines = []
+
+  # Certify the intertwiners separately, even when two have identical
+  # highest weight. Their values on the highest seeds form an identity
+  # matrix, witnessing independence within each multiplicity space.
+  -> projection_laws(lie)
+    h = @name
+    bilinear("commute","p q",@space.bracket,axes("p",@m)+axes("q",@m))
+    laws("commutes","p q x","[h].derive ([h].commute p q) x @",commutator("p","q"),["derive","commute"])
+    @projections = {}
+    [:vector,:adjoint].each -> (type)
+      channels = lie.square.channels[type]
+      channels.each_with_index -> (channel,k)
+        label = type.to_s+(k+1).to_s
+        @projections[channel.offset] = label
+        projection(channel,channels,label)
+
+  -> projection(channel,channels,label)
+    h = @name
+    rows = []
+    channel.width.times -> (_) rows.push([])
+    channel.values.each_with_index -> (entry,id)
+      i = id / @n+1
+      j = id % @n+1
+      entry.each -> (k,q) rows[k].push(lit(q)+"*x [i]*y [j]")
+    op = h+"."+label
+    vector(label,"(x y : [@vec]) ",rows.map(-> (v) sum_tree(v)))
+    action = channel.target == :vector ? "derive" : "commute"
+    channel.width.times -> (k)
+      i = k+1
+      s = channel.part.sign
+      identity(label+"Flip"+i.to_s,"x y","[op] y x [i] = ([s])*[op] x y [i]",[label])
+      rhs = "[op] ([h].derive p x) y [i] + [op] x ([h].derive p y) [i]"
+      identity(label+"Equiv"+i.to_s,"p x y","[h].[action] p ([op] x y) [i] = "+rhs,[label,"derive",action])
+    # Pick the normalized nonzero output coordinate of this seed.
+    image = {}
+    channel.part.seed.each -> (id,q) poly_add_scaled!(image,channel.values[id],q)
+    if image.size != 1 || image[image.keys[0]] != Q_ONE
+      raise "form: invalid highest projection"
+    pivot = image.keys[0]+1
+    channels.each_with_index -> (other,k)
+      terms = []
+      other.part.seed.each -> (id,q)
+        i = id / @n+1
+        j = id % @n+1
+        terms.push(lit(q)+"*[op] ([h].basis [i]) ([h].basis [j]) [pivot]")
+      rhs = channel.offset == other.offset ? "1" : "0"
+      identity(label+"Seed"+(k+1).to_s,"",sum_tree(terms)+" = "+rhs,[label,"basis"])
+
+  -> output_laws(lie)
+    h = @name
+    stab = @source+"Stab"
+    f = lie.fit
+    v = stab+"."+@projections[f.vector.offset]
+    if lie.chart == nil
+      @n.times -> (k)
+        i = k+1
+        @lines.push("+ [h].output[i] (x y : [@vec]) : [h].b[i] x y = [v] x y [i]")
+        @lines.push("  simp only \[[h].b[i], [v]] <;> ring")
+      return
+    basis_laws(lie.chart)
+    a = stab+"."+@projections[f.adjoint.offset]
+    @lines.push("-- [h] adjoint coefficient "+lit(f.factor))
+    split = @n-lie.square.d
+    vector("embed","(x : [@vec]) ",Array.new(split,"0")+axes("x",lie.square.d))
+    components = []
+    bracket_rows(lie.original,@g.zero(@n)).each_with_index -> (terms,k)
+      i = k+1
+      raw = "raw"+i.to_s
+      scalar(raw,"x y",sum_tree(terms))
+      components.push("[h].[raw] x y")
+      op = k < split ? a : v
+      factor = k < split ? lit(f.factor) : "1"
+      j = k < split ? i : i-split
+      @lines.push("+ [h].output[i] (x y : [@vec]) : [h].[raw] ([h].embed x) ([h].embed y) = [factor]*[op] x y [j]")
+      @lines.push("  simp only \[[h].[raw], [h].embed, [op]] <;> ring")
+    vector("original","(x y : [@vec]) ",components)
+    @n.times -> (k)
+      i = k+1
+      deps = lie.chart.rows[k].keys.map -> (j) "b"+(j+1).to_s
+      lhs = "[h].forward ([h].bracket x y) [i]"
+      rhs = "[h].raw[i] ([h].forward x) ([h].forward y)"
+      identity("transport"+i.to_s,"x y",lhs+" = "+rhs,["forward","bracket","raw"+i.to_s]+deps)
+
+  -> basis_laws(chart)
+    h = @name
+    x = axes("x",@n)
+    vector("forward","(x : [@vec]) ",chart.rows.map(-> (r) linear(r,x)))
+    vector("inverse","(x : [@vec]) ",chart.inverse.map(-> (r) linear(r,x)))
+    @n.times -> (i)
+      j = i+1
+      identity("undo"+j.to_s,"x","[h].inverse ([h].forward x) [j] = x [j]",["forward","inverse"])
+      identity("redo"+j.to_s,"x","[h].forward ([h].inverse x) [j] = x [j]",["forward","inverse"])
+
+  -> input_name()
+    if @frame.chart == nil
+      return @source
+    h = @name
+    basis_laws(@frame.chart)
+    args = []
+    mapped = []
+    @n.times -> (i)
+      args.push("z"+(i+1).to_s)
+      mapped.push("([h].forward x "+(i+1).to_s+")")
+    name = h+".rewritten"
+    @lines.push("-> [name] ("+args.join(" ")+" : [@field]) : [@field] := "+discovery_named_expression(@frame.poly,@g.ctx,@ty,args))
+    @lines.push("+ [h].transport (x : [@vec]) : [name] "+axes("x",@n).join(" ")+" = [@source] "+mapped.join(" "))
+    @lines.push("  simp only \[[name], [@source], [h].forward] <;> ring")
+    name
 
   -> stationary()
     h = @name
+    @lines.push("-- [h] frame "+@frame.route+" cost "+@frame.frontier.cost.to_s)
+    input = input_name()
     x = axes("x",@n)
     y = axes("y",@n)
     terms = []
     @grammar.gradient.each_with_index -> (p,i)
       terms.push("("+discovery_named_expression(p,@g.ctx,@ty,x)+")*"+y[i])
     scalar("variation","x y",sum_tree(terms))
-    @lines.push("+ [h].euler (x : [@vec]) : [h].variation x x = " + @grammar.degree.to_s + "*" + @source + " " + x.join(" "))
-    @lines.push("  simp only \[[h].variation, [@source]] <;> ring")
+    @lines.push("+ [h].euler (x : [@vec]) : [h].variation x x = " + @grammar.degree.to_s + "*" + input + " " + x.join(" "))
+    @lines.push("  simp only \[[h].variation, [input]] <;> ring")
     # Extract the linear coefficient directly from the source. For
     # degrees up to four the only other odd term is cubic.
     samples = []
     [1,-1,2,-2].each -> (t)
       args = []
       @n.times -> (i) args.push("("+x[i]+" + ([t])*"+y[i]+")")
-      samples.push(@source+" "+args.join(" "))
+      samples.push(input+" "+args.join(" "))
     @lines.push("+ [h].coefficient (x y : [@vec]) : 8*(" + samples[0]+" - "+samples[1]+") - ("+samples[2]+" - "+samples[3]+") = 12*[h].variation x y")
-    @lines.push("  simp only \[[h].variation, [@source]] <;> ring")
+    @lines.push("  simp only \[[h].variation, [input]] <;> ring")
     identity("stationary","p x","[h].variation x ([h].derive p x) = 0",["variation","derive"])
 
   -> emit()
-    construct()
+    construct(@frame.system)

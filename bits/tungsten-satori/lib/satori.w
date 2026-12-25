@@ -75,6 +75,8 @@ use root_discovery
 use cubic_discovery
 use construction_discovery
 use tensor_discovery
+use representation_basis
+use vector_discovery
 use exceptional_discovery
 use discovery
 

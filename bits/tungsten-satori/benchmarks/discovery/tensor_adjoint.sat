@@ -1,0 +1,2 @@
+-> traceless (a b c d e f g h : ℚ) : ℚ :=
+    -a*b*(a+b) - a*f*h + c*e*(a+b) + c*f*g + d*e*h - b*d*g

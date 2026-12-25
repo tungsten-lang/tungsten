@@ -6,10 +6,9 @@ Two commands reach the same tensor and bracket search.
   [scaled split quaternion norm](roots_small.sat) or
   [split octonion norm](roots_split.sat). It has to build the representation
   and invent an invariant first.
-* `discover-extension` takes a homogeneous quadratic or quartic on the
-  representation itself. The [binary cubic discriminant](tensor_cubic.sat)
-  and [six-dimensional quadratic](tensor_quad.sat) exercise different
-  exchange symmetries. The input provides neither generators nor a bracket.
+* `discover-extension` takes a homogeneous polynomial of degree two,
+  three or four on the representation itself. The search starts with
+  the polynomial alone. It must find coordinates, generators and a bracket.
 
 Each command prints a self-contained Satori proof file. The benchmark
 replays it with additional [reference checks](exceptional_checks.rb).
@@ -22,6 +21,10 @@ export SATORI_GC=1 SATORI_IN_SUBBUILD=1
   /tmp/satori --audit --no-cache /tmp/graded.sat
 /tmp/satori discover-extension "$D/tensor_cubic.sat" > /tmp/g2.sat &&
   /tmp/satori --audit --no-cache /tmp/g2.sat
+/tmp/satori discover-extension "$D/tensor_adjoint.sat" > /tmp/a2.sat &&
+  /tmp/satori --audit --no-cache /tmp/a2.sat
+/tmp/satori discover-extension "$D/tensor_sextic.sat" > /tmp/b2.sat &&
+  /tmp/satori --audit --no-cache /tmp/b2.sat
 ruby "$D/run.rb" --tensor /tmp/satori
 ruby "$D/run.rb" --exceptional /tmp/satori
 ```
@@ -116,47 +119,119 @@ the rank independently with a different pivot order, constructing the
 quartic from the determinant and the trace pairing at the unit. Neither
 rank computation is a kernel proof of the upper bound.
 
+## Finding a basis for direct inputs
+
+The [basis search](../../lib/representation_basis.w) solves the linear
+stabilizer equations in the supplied coordinates. DETOUR first tries
+reading a split torus directly. If that fails it compares three routes.
+
+* For a quadratic, diagonalize the polar form by congruence. Pair entries
+  whose negative ratio is a rational square and take sums and differences
+  after rescaling. The [quadratic with cross terms](tensor_diagonal.sat)
+  gives three isotropic pairs and recovers the same B₃ construction as
+  the [split input](tensor_quad.sat).
+* Solve linear constraints for upper or lower triangular generators.
+  Read the eigenvalues from the diagonal and solve for eigenvectors.
+  This recovers the [binary cubic discriminant](tensor_cubic.sat)
+  representation after a [triangular substitution](tensor_hidden.sat).
+* For a three-dimensional stabilizer, try small primitive combinations
+  of its generators with coefficients from −2 to 2. For each D, infer
+  the scale of the weight string n−1, n−3, …, 1−n from tr(D²). Require
+  a full rational eigenbasis. This works on a [dense substitution](tensor_dense.sat)
+  where both triangular searches fail.
+
+For a candidate basis B, the solver recomputes the stabilizer and roots
+on Q(Bx). The proof file includes the two inverse identities in every
+coordinate and an identity equating the rewritten polynomial to Q(Bx).
+
 ## Decomposing the tensor square
 
 The [tensor solver](../../lib/tensor_discovery.w) starts from the action
 matrices on V. It groups the ordered tensors eᵢ ⊗ eⱼ by the sum of
 their torus weights. In each dominant weight space it solves the joint
-kernel of all simple raising operators. Each seed is tested under
-exchange of the tensor factors. Repeated lowering generates its
-summand. Exact row reduction within each weight space tracks independence
-and requires the combined rank to be dim(V)².
+kernel of all simple raising operators. If the kernel is multidimensional,
+it splits the vectors into symmetric and alternating parts under exchange
+of the tensor factors, then keeps every independent pivot within each
+sign. Repeated lowering generates a summand from each seed. Exact row
+reduction within each weight space tracks independence and requires
+the combined rank to be dim(V)².
 
 | Stabilizer | V | Symmetric square | Exterior square |
 | --- | ---: | --- | --- |
 | A₁ | 4 | 3 + 7 | 1 + 5 |
+| A₁ | 7 | 1 + 5 + 9 + 13 | 3 + 7 + 11 |
+| A₂ | 8 | 1 + 8 + 27 | 8 + 10 + 10 dual |
 | A₃ | 6 | 1 + 20 | 15 |
 | A₅ | 20 | 35 + 175 | 1 + 189 |
 | D₆ | 32 | 66 + 462 | 1 + 495 |
 | E₇ | 56 | 133 + 1,463 | 1 + 1,539 |
 
-A highest weight matching the scalar, original or adjoint representation
-supplies a possible projection. The solver lowers the seed and its
-image together. When two paths produce a dependence, the images must
-obey it too. Reducing the full basis to the identity leaves the map
+A seed gets a separate projection for each matching destination among
+the scalar, original and adjoint representations. The solver lowers the
+seed and its images together. When two paths produce a dependence, the
+images must obey it too. Reducing the full basis to the identity leaves the map
 on every input pair. The solver then checks equivariance under every
 simple raising and lowering operator and verifies exchange parity.
-One trace evaluation fixes the scale of the recovered adjoint map.
+One trace evaluation fixes the adjoint normalization for parity brackets.
 
 Satori proves the transpose action by contraction. It treats each
 seed as a bilinear polynomial on the dual and proves a nonzero
 coordinate, exchange sign, annihilation by all raising generators and
 the claimed torus weight. Ruby uses the coroots and Weyl's dimension
 formula to recompute every summand dimension and check both totals.
-The dimension argument and exhaustive projection checks run outside
-the kernel.
+The dimension argument runs outside the kernel. For brackets with
+vector output the proof file also checks the commutator action, the
+exchange and equivariance identities for every vector and adjoint map,
+and an identity matrix of evaluations on the matching highest seeds.
 
 ## Discovering the bracket grammar
 
-The extension contains the old Lie algebra 𝔤, copies of V indexed
+### Vector and mixed outputs
+
+When V occurs in its exterior square, [DETOUR](../../lib/construction_discovery.w)
+tries each alternating projection P into V as a bracket on V itself.
+The [traceless determinant](tensor_adjoint.sat) yields two copies of
+weight (1,1). The benchmark checks the recovered maps against ordinary
+matrix multiplication on traceless 3×3 matrices, with the normalization
+
+```text
+P₋(X,Y) = −(XY − YX)/6
+P₊(X,Y) = (XY + YX − 2 tr(XY) I/3)/10.
+```
+
+P₋ gives A₂ on the original eight coordinates. All 56 increasing
+Jacobi triples pass. P₊ is symmetric and remains available separately.
+The [sheared determinant](tensor_shifted.sat) substitutes c + 2a for c.
+Here a lower triangular generator recovers a weight basis. After the
+benchmark maps inputs and outputs back to matrices, the factors −1/6
+and 1/10 in the formulas above become 1/3 and −1/5. This checks the
+two projections through a nontrivial change of basis.
+
+For each alternating adjoint projection A, the [mixed search](../../lib/vector_discovery.w)
+also tries a bracket on 𝔤 ⊕ V with [x,y] = t A(x,y) + P(x,y) on V.
+After normalizing the vector coefficient to one, the two Jacobi
+conditions for nonzero t are
+
+```text
+Σ cyclic A(P(x,y),z) = 0
+Σ cyclic (P(P(x,y),z) + t A(x,y)z) = 0.
+```
+
+For the [binary sextic catalecticant](tensor_sextic.sat) neither pure
+output works. Jacobi fixes t = 7/30 in the recovered bases. Independent
+identities compare the two outputs with the fifth and third transvectants.
+The solver adds the zero-weight vector to the torus and diagonalizes its
+action on pairs of equal weights. The resulting ten-dimensional algebra
+has type B₂. All 120 increasing Jacobi triples pass. Proofs relate this
+bracket to the original direct sum by an invertible basis change. Both
+vector routes use the first fundamental grading of the resulting algebra.
+
+### Parity brackets
+
+These candidates contain the old Lie algebra 𝔤, copies of V indexed
 by a multiplicity space W, and an auxiliary algebra acting on W. The
-search assumes a parity grading, so the bracket of two copies can
-land in 𝔤 or the auxiliary algebra. A symmetric projection needs
-alternating coefficients on copy indices. An alternating projection
+bracket of two copies lands in 𝔤 or the auxiliary algebra. A symmetric
+projection needs alternating coefficients on copy indices. An alternating projection
 needs symmetric coefficients. A term is available only if its
 projection exists and the index symmetries allow a nonzero coefficient.
 
@@ -165,7 +240,8 @@ a single copy. The symmetric scalar projection would need two distinct
 copies. DETOUR closes the one-copy route with one unknown, no extra
 generators and a 21-dimensional Lie algebra of type B₃.
 
-For the other four inputs the adjoint projection M is symmetric and
+For the binary cubic discriminant and the three norm inputs the
+adjoint projection M is symmetric and
 the scalar projection ω alternating. Here the selected rules give
 
 ```text
@@ -229,29 +305,38 @@ the scalar pairing, reverses the basis and checks rejection of cheaper
 construction families and of a changed bracket that still respects the
 grading and alternation.
 
-The benchmark replays three theorems on the binary fixture twice.
-Changing a contraction coefficient breaks stationarity, changing a
-degree breaks homogeneity, and doubling the coefficient of [E,F]
-breaks Jacobi. Each unmodified theorem must pass and each mutation
-must yield a polynomial mismatch.
+The [representation spec](../../spec/representation_discovery_spec.w)
+also tests same-sign multiplicity, singular basis rejection and
+corruption of a single projection while preserving its exchange sign.
+
+The benchmark replays six selected theorems twice. Changing a contraction
+coefficient breaks stationarity, changing a degree breaks homogeneity,
+and doubling the coefficient of [E,F] breaks Jacobi. The direct cases
+alter a basis entry, duplicate the alternating projection in place
+of the symmetric one and change a mixed bracket coefficient. Each
+unmodified theorem must pass and each mutation must yield a polynomial
+mismatch on the intended theorem.
 
 ## Focused release checks
 
 | Input | Generation and checking | Fresh audit | Generated proofs | Reference checks |
 | --- | ---: | ---: | ---: | ---: |
-| Binary cubic discriminant | 0.229 s | 0.216 s | 138 | 36 |
-| Split quadratic | 0.211 s | 0.348 s | 274 | 57 |
-| Split binary | 4.345 s | 5.156 s | 1,322 | 259 |
-| Split quaternion | 17.934 s | 22.749 s | 2,490 | 442 |
-| Split octonion | 110.587 s | 126.772 s | 5,095 | 831 |
+| Binary cubic discriminant | 0.129 s | 0.297 s | 138 | 36 |
+| Split quadratic | 0.226 s | 0.385 s | 274 | 57 |
+| Triangular substitution | 0.124 s | 0.254 s | 147 | 36 |
+| Scaled quadratic with cross terms | 0.237 s | 0.370 s | 287 | 57 |
+| Dense substitution | 0.115 s | 0.220 s | 147 | 36 |
+| Traceless determinant | 0.183 s | 0.313 s | 226 | 40 |
+| Sheared traceless determinant | 0.191 s | 0.325 s | 243 | 40 |
+| Binary sextic catalecticant | 0.135 s | 0.255 s | 200 | 44 |
+| Split binary | 4.899 s | 6.016 s | 1,322 | 259 |
+| Split quaternion | 21.507 s | 22.019 s | 2,490 | 442 |
+| Split octonion | 100.849 s | 147.680 s | 5,095 | 831 |
 
-These single measurements on a shared Mac cover 9,319 generated
-theorems and 1,625 reference checks across two runs. The three norm
-cases were measured in a full run using unrestricted matrix supports.
-The sparse search gave byte-identical definitions and proofs for all
-three after removing report comments. The two direct cases were
-measured in a subsequent `--tensor` run with the sparse grammar and a
-finite-difference check of the derivative against each source polynomial.
+These single measurements on a shared Mac cover 10,569 generated
+theorems and 1,878 reference checks. The direct timings come from
+`--tensor` and the norm timings from `--exceptional`. The split octonion
+audit was restarted from the saved proof file after an interruption.
 Four direct inputs and five norm inputs outside the search bounds
 must be rejected.
 
@@ -275,10 +360,15 @@ must be rejected.
   coordinates with `simp only` first avoids repeated simplification of
   partially applied coordinate polynomials. No new trusted rules or
   increases to the simplifier step limit are needed.
-* The direct input path accepts two to eight scalar arguments over ℚ
-  or ℝ. The solver needs a split diagonal torus in the given basis
-  and a multiplicity-free tensor square. Repeated highest weights,
-  general basis changes and odd-output brackets are outside this search.
+* The direct path accepts homogeneous forms of degrees two through four
+  in two to eight scalar arguments over ℚ or ℝ. It requires a split torus
+  in one of the rational bases it tries. The basis search is incomplete.
+* The projection search assumes irreducible destination modules. The
+  vector routes try one alternating vector projection at a time, optionally
+  with one adjoint projection. They do not solve for arbitrary linear
+  combinations of multiple copies. The parity routes use a single map per
+  destination. In the mixed bracket the torus refinement handles nonzero
+  weight spaces of dimension at most two with rational eigenvectors.
 * The search is bounded by its typed operators, coefficient choices,
   matrix supports and probe equations. An underdetermined probe can
   discard a valid extension. Failure gives no impossibility theorem.

@@ -1,0 +1,4 @@
+-> catalecticant (a b c d e f g : ℚ) : ℚ :=
+    a*c*e*g - a*c*f^2 - a*d^2*g + 2*a*d*e*f - a*e^3 - b^2*e*g + b^2*f^2 +
+    2*b*c*d*g - 2*b*d^2*f - 2*b*c*e*f + 2*b*d*e^2 - c^3*g + 2*c^2*d*f +
+    c^2*e^2 - 3*c*d^2*e + d^4

@@ -198,8 +198,7 @@
 + BracketProduction
   ro :target, :sign, :terms, :width
 
-  -> new(part,copies,outputs,start,support)
-    @target = part.target
+  -> new(part,copies,outputs,start,support,@target)
     @sign = -part.sign
     @terms = []
     @width = start
@@ -238,7 +237,7 @@
     targets.each -> (key,part)
       if key == :adjoint || (key == :scalar && !outputs.empty?())
         support = key == :scalar && choice != nil ? choice[1] : nil
-        rule = BracketProduction.new(part,@copies,key == :adjoint ? [0] : outputs,@width,support)
+        rule = BracketProduction.new(part,@copies,key == :adjoint ? [0] : outputs,@width,support,key)
         if rule.width > 0
           @rules.push(rule)
           @width += rule.width
@@ -364,7 +363,7 @@
 # Prefer fewer copies and fewer undetermined matrix entries. A fit on
 # probe triples buys only an attempt at the complete Jacobi check.
 + ConstructionSearch
-  ro :frontier, :tried
+  ro :frontier, :tried, :lie
 
   -> new(@lie,@d,@omega)
     @frontier = DiscoveryFrontier.new(self)
@@ -399,8 +398,18 @@
   -> offers(goal,unfolds)
     @jobs = []
     out = []
+    if @modes.include?(:vector)
+      @lie.square.channels[:vector].each -> (v)
+        if v.part.sign == -1
+          destinations = [nil]+@lie.square.channels[:adjoint].select(-> (p) p.part.sign == -1)
+          destinations.each -> (a)
+            job = VectorConstruction.new(v,a)
+            out.push([@jobs.size.to_s,job.width+1])
+            @jobs.push(job)
     @limit.times -> (i)
       @modes.each -> (mode)
+        if mode == :vector
+          next
         targets = @lie.square.targets
         choices = [nil]
         if mode == :patterns
@@ -419,7 +428,7 @@
     [[step],[]]
 
   -> discover(@limit,@modes)
-    if @limit < 1 || @limit > 4 || @modes.any?(-> (m) ![:none,:patterns,:diagonal,:full].include?(m))
+    if @limit < 1 || @limit > 4 || @modes.any?(-> (m) ![:vector,:none,:patterns,:diagonal,:full].include?(m))
       raise "grading: invalid construction bounds"
     script = @frontier.solve(Goal.new([],[],mk_nat(0)))
     script == nil ? nil : @jobs[script[0].to_i]

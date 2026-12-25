@@ -476,9 +476,12 @@
     g = ActionGrammar.new(axes.size, RingCtx.new(ty.name))
     axes.each -> (x) g.ctx.atom(x)
     begin
-      recurrence_ring_cost(body, ty.name, [512], 12, 512)
       if @extension == :extension
+        # A quartic in four dense linear forms can have 256 products
+        # per term before like monomials are collected.
+        recurrence_ring_cost(body,ty.name,[512],4,2048)
         return ExtensionCertificate.new(name,g,ty,ring_norm(body,ty.name,g.ctx)).emit()
+      recurrence_ring_cost(body, ty.name, [512], 12, 512)
       search = FormSearch.new(g)
       chart = search.discover(ring_norm(body, ty.name, g.ctx))
       if chart == nil

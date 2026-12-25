@@ -108,7 +108,8 @@ end
 
 # Verify that bracketing with the first summand really gives the
 # discovered action on both copies, and vanishes in all other slots.
-def check_graded_action(name, field, m, n, copies = 2, auxiliary = 3)
+def check_graded_action(name, field, m, n, copies = 2, auxiliary = 3, original: false)
+  bracket, component = original ? %w[original raw] : %w[bracket b]
   h = "#{name}Grade"
   head = "check.#{name}_head"
   blocks = "check.#{name}_blocks"
@@ -123,8 +124,8 @@ def check_graded_action(name, field, m, n, copies = 2, auxiliary = 3)
     target = j <= 0 ? "0" : "#{name}Stab.derive p #{j <= n ? "x" : "y"} #{(j-1)%n+1}"
     terms << <<~SAT
       + check.#{name}_action#{i} (p x y : ℕ → #{field}) :
-          #{h}.bracket (#{head} p) (#{blocks} x y) #{i} = #{target}
-        simp only [#{h}.bracket, #{h}.b#{i}, #{head}, #{blocks}, #{name}Stab.derive] <;> ring
+          #{h}.#{bracket} (#{head} p) (#{blocks} x y) #{i} = #{target}
+        simp only [#{h}.#{bracket}, #{h}.#{component}#{i}, #{head}, #{blocks}, #{name}Stab.derive] <;> ring
     SAT
   end
   terms.join("\n")
@@ -285,6 +286,10 @@ def check_gradings(proof, name, m, n, dim, parity: false)
   end
   relative = proof[/^-- #{name} relative (.+)$/, 1].split(",").map { |v| Integer(v) }
   abort "wrong relative grading" unless relative == expected || relative == expected.map(&:-@)
+  check_fundamental(proof, name, dim)
+end
+
+def check_fundamental(proof, name, dim)
   simple = proof.scan(/^-- #{name} simple p(\d+) (.+)$/)
   roots = proof.scan(/^-- #{name} root p(\d+) (.+)$/).to_h
   fundamental = proof.scan(/^-- #{name} fundamental p(\d+) (.+)$/)
@@ -300,11 +305,9 @@ def check_gradings(proof, name, m, n, dim, parity: false)
   end
 end
 
-# Three independent failures on the smallest fixture. Keep the same
-# definitions and tactics in both replays, changing one coefficient in
-# each of three disjoint definitions. Reject parser errors as evidence.
-def check_exceptional_mutations(satori, dir, proof)
-  names = %w[binaryHerm.riseInvariant binaryGrade.homogeneous37 binaryGrade.jacobi36]
+# Establish that the isolated proofs work first. Only accept polynomial
+# mismatches on the selected statements as evidence against a mutation.
+def check_mutations(satori, dir, proof, names)
   parts = proof.split(/^(?=-> |\+ )/)
   script = parts.select { |s| s.start_with?("-> ") || names.include?(s[/^\+ (\S+)/, 1]) }.join
   path = File.join(dir, "mutations.sat")
@@ -312,16 +315,46 @@ def check_exceptional_mutations(satori, dir, proof)
   out, ok, = run(satori, "--audit", "--no-cache", path)
   abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == names
 
-  # Alter a contraction, the degree of E, and [E,F] respectively.
-  script.sub!("then (x 12)*(c 1)", "then 2*(x 12)*(c 1)") or abort "missing rise coefficient"
-  script.sub!("then (-2)*x 37", "then (-3)*x 37") or abort "missing degree"
-  script.sub!("(1)*(x 37*y 38 - x 38*y 37)", "(2)*(x 37*y 38 - x 38*y 37)") or abort "missing commutator"
+  yield script
   File.write(path, script)
   out, ok, = run(satori, "--audit", "--no-cache", path)
   failures = out.lines.grep(/^✗ /)
   abort out unless !ok && failures.size == names.size &&
     failures.map { |line| line[/\(theorem (\S+)\).*ring: sides are not equal as polynomials/, 1] } == names
+end
+
+def check_exceptional_mutations(satori, dir, proof)
+  names = %w[binaryHerm.riseInvariant binaryGrade.homogeneous37 binaryGrade.jacobi36]
+  check_mutations(satori, dir, proof, names) do |script|
+    script.sub!("then (x 12)*(c 1)", "then 2*(x 12)*(c 1)") or abort "missing rise coefficient"
+    script.sub!("then (-2)*x 37", "then (-3)*x 37") or abort "missing degree"
+    script.sub!("(1)*(x 37*y 38 - x 38*y 37)", "(2)*(x 37*y 38 - x 38*y 37)") or abort "missing commutator"
+  end
   puts "Rejected symmetry, grading and bracket mutations"
+end
+
+def check_tensor_mutations(satori, dir, proof, name)
+  case name
+  when "traceless"
+    check_mutations(satori, dir, proof, ["tracelessStab.vector2Flip1"]) do |script|
+      # Duplicate the alternating map in place of the symmetric one.
+      alt = script[/^-> tracelessStab\.vector1 .*?(?=^-> |^\+ )/m] or abort "missing alternating projection"
+      script.sub!(/^-> tracelessStab\.vector2 .*?(?=^-> |^\+ )/m) do
+        alt.sub("tracelessStab.vector1", "tracelessStab.vector2")
+      end or abort "missing symmetric projection"
+    end
+  when "dense"
+    check_mutations(satori, dir, proof, ["denseStab.redo1"]) do |script|
+      script.sub!(/^(-> denseStab\.forward .*\n +if i = 1 then )/) { "#{$1}x 1 + " } or abort "missing basis map"
+    end
+  when "catalecticant"
+    check_mutations(satori, dir, proof, ["catalecticantGrade.output1"]) do |script|
+      script.sub!(/^(-> catalecticantGrade\.raw1 .*)\(1\/240\)/) { "#{$1}(2/240)" } or abort "missing mixed output"
+    end
+  else
+    return
+  end
+  puts "Rejected change to #{name} certificate"
 end
 
 # Compute positive coroots by reflection in the simple basis. This
@@ -356,13 +389,13 @@ def check_tensor_decomposition(proof, name, n, field, type, labels, checks)
   seen = {}
   data.each do |seed, size, sign, target, weights|
     w = weights.split(",").map { |v| Integer(v) }
-    abort "bad dominant weight" unless w.size == cartan.size && w.min >= 0 && !seen[w]
-    seen[w] = true
+    abort "bad dominant weight" unless w.size == cartan.size && w.min >= 0
+    (seen[w] ||= []) << [seed, Integer(sign)]
     dimension = positive.reduce(1) do |product, v|
       product * Rational(v.each_index.sum { |i| v[i]*(w[i]+1) }, v.sum)
     end
     abort "wrong dimension for #{name} #{w}" unless dimension == Integer(size)
-    expected = { 1 => "scalar", dim => "adjoint", n => "vector" }.fetch(Integer(size), "other")
+    expected = { 1 => "scalar", n => "vector", dim => "adjoint" }.fetch(Integer(size), "other")
     abort "wrong projection" unless expected == target
     totals[Integer(sign)] += dimension
     %w[Pivot Flip Highest Weight].each { |law| labels << "#{name}.#{seed}#{law}" }
@@ -378,6 +411,12 @@ def check_tensor_decomposition(proof, name, n, field, type, labels, checks)
         simp only [#{op}, #{name}.transpose, #{name}.h] <;> ring
     SAT
   end
+  repeated = seen.select { |_, group| group.size > 1 }
+  if type == "A2"
+    abort "missing repeated adjoint" unless repeated.keys == [[1,1]] && repeated.values.first.map(&:last).sort == [-1,1]
+  else
+    abort "unexpected multiplicity" unless repeated.empty?
+  end
   abort "incomplete tensor square" unless totals == { 1 => n*(n+1)/2, -1 => n*(n-1)/2 }
 end
 
@@ -392,17 +431,37 @@ def expanded_tensor(input, proof, name, field, n, a, b)
     labels.concat(laws)
     checks.concat(extra)
   end
-  parity = dim == m+n
-  check_gradings(proof, name+"Grade", m, n, dim, parity: parity)
-  checks << check_graded_action(name, field, m, n, parity ? 1 : 2, parity ? 0 : 3)
+  frame = { "hidden" => "upper1", "diagonal" => "isotropic", "dense" => "spectrum",
+            "shifted" => "lower2" }.fetch(name, "identity")
+  abort "wrong basis search" unless proof.include?("-- #{name}Stab frame #{frame} cost ")
+  if frame != "identity"
+    add_inverse_labels(labels, name+"Stab", n)
+    labels << "#{name}Stab.transport"
+  end
+  if %w[traceless shifted catalecticant].include?(name)
+    vector_output_checks(proof, name, n, m, dim, labels, checks)
+  else
+    parity = dim == m+n
+    check_gradings(proof, name+"Grade", m, n, dim, parity: parity)
+    checks << check_graded_action(name, field, m, n, parity ? 1 : 2, parity ? 0 : 3)
+  end
   statements = proof.scan(/^\+ ([\w.]+)/).flatten
-  abort "missing tensor proofs" unless statements.sort == labels.sort
+  abort "tensor proof mismatch #{(labels-statements)+(statements-labels)}" unless statements.sort == labels.sort
   text = ([proof] + checks).join("\n")
   [text, statements, text.scan(/^\+ (check\.\w+)/).flatten]
 end
 
 def run_tensor_cases(satori)
-  cases = { "tensor_cubic" => ["disc", "ℚ", 4, "A1", "G2"], "tensor_quad" => ["quad", "ℝ", 6, "A3", "B3"] }
+  cases = {
+    "tensor_cubic" => ["disc", "ℚ", 4, "A1", "G2"],
+    "tensor_quad" => ["quad", "ℝ", 6, "A3", "B3"],
+    "tensor_hidden" => ["hidden", "ℚ", 4, "A1", "G2"],
+    "tensor_diagonal" => ["diagonal", "ℚ", 6, "A3", "B3"],
+    "tensor_dense" => ["dense", "ℚ", 4, "A1", "G2"],
+    "tensor_adjoint" => ["traceless", "ℚ", 8, "A2", "A2"],
+    "tensor_shifted" => ["shifted", "ℚ", 8, "A2", "A2"],
+    "tensor_sextic" => ["catalecticant", "ℚ", 7, "A1", "B2"]
+  }
   Dir.mktmpdir("satori-tensor") do |dir|
     cases.each do |file, args|
       raw = File.join(__dir__, "#{file}.sat")
@@ -415,11 +474,114 @@ def run_tensor_cases(satori)
       out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
       abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == statements + checks
       puts "Replayed #{statements.size} proofs and #{checks.size} reference checks in #{elapsed.round(3)} s"
+      check_tensor_mutations(satori, dir, proof, args.first)
     end
     raw = File.join(__dir__, "bad_tensor.sat")
     names = File.read(raw).scan(/^-> (\w+)/).flatten
     out, ok, = run(satori, "discover-extension", raw)
     abort out unless names.size == 4 && !ok && out.strip == "-- discover-extension: unsupported invariant: #{names.join(", ")}"
     puts "Rejected #{names.size} unsupported tensor inputs"
+  end
+end
+
+def add_inverse_labels(labels, name, n)
+  %w[undo redo].each { |op| 1.upto(n) { |i| labels << "#{name}.#{op}#{i}" } }
+end
+
+def vector_output_checks(proof, name, n, m, dim, labels, checks)
+  mixed = name == "catalecticant"
+  stab = name+"Stab"
+  grade = name+"Grade"
+  output = mixed ? "mixed" : "vector"
+  trials = proof[/^-- #{grade} DETOUR (.+) cost \d+$/, 1].split(",")
+  abort "wrong vector route" unless trials.last == "1/#{output}" && proof.include?("-- #{grade} output #{output}\n")
+  abort "untried pure brackets" unless !mixed || (trials.include?("1/vector") && trials.include?("1/none"))
+  rules = proof.scan(/^-- #{grade} production (.+)$/).flatten
+  expected = ["vector exchange 1 coefficients 1"]
+  expected << "adjoint exchange 1 coefficients 1" if mixed
+  abort "wrong outputs" unless rules == expected
+  count = dim*(dim-1)*(dim-2)/6
+  abort "wrong Jacobi coverage" unless proof.include?("auxiliary 0 Jacobi #{count}\n")
+  check_fundamental(proof, grade, dim)
+  abort "wrong internal grading" unless proof[/^-- #{grade} internal (.+)$/,1] ==
+    proof[/^-- #{grade} fundamental p\d+ (.+)$/,1]
+  1.upto(n) { |i| labels << "#{stab}.commutes#{i}" }
+  1.upto(dim) { |i| labels << "#{grade}.output#{i}" }
+  copies = mixed ? 1 : 2
+  { "vector" => n, "adjoint" => m }.each do |op, width|
+    1.upto(copies) do |j|
+      %w[Flip Equiv].each { |law| 1.upto(width) { |i| labels << "#{stab}.#{op}#{j}#{law}#{i}" } }
+      1.upto(copies) { |i| labels << "#{stab}.#{op}#{j}Seed#{i}" }
+    end
+  end
+  if mixed
+    add_inverse_labels(labels, grade, dim)
+    1.upto(dim) { |i| labels << "#{grade}.transport#{i}" }
+    checks << check_graded_action(name, "ℚ", m, n, 1, 0, original: true)
+    checks.concat(sextic_transvectants(grade))
+  else
+    checks.concat(traceless_products(stab, shifted: name == "shifted"))
+  end
+end
+
+# Independent matrix formulas for the two copies of the adjoint.
+def traceless_products(stab, shifted:)
+  axes = [[1,3,4],[5,2,6],[7,8,nil]]
+  # Convert both inputs and both outputs back through the recovered
+  # basis before applying the fixture's substitution c -> c + 2a.
+  entry = lambda do |v,k|
+    next "(#{v} #{k})" unless shifted
+
+    x = "#{stab}.forward (#{v})"
+    k == 3 ? "(#{x} 3 + 2*#{x} 1)" : "(#{x} #{k})"
+  end
+  at = ->(v,k) { k ? entry.call(v,k) : "(-#{entry.call(v,1)} - #{entry.call(v,2)})" }
+  comm, sym = shifted ? [3, -15] : [-6, 30]
+  unfold = shifted ? ", #{stab}.forward" : ""
+  product = lambda do |x,y,i,j|
+    (0..2).map { |k| "#{at.call(x,axes[i][k])}*#{at.call(y,axes[k][j])}" }.join(" + ")
+  end
+  trace = (0..2).map { |i| product.call("x","y",i,i) }.join(" + ")
+  checks = []
+  axes.each_with_index do |row,i|
+    row.each_with_index do |idx,j|
+      next unless idx
+      xy = product.call("x","y",i,j)
+      yx = product.call("y","x",i,j)
+      correction = i == j ? " - 2*(#{trace})" : ""
+      checks << <<~SAT
+        + check.#{stab}_comm#{idx} (x y : ℕ → ℚ) : (#{comm})*#{entry.call("#{stab}.vector1 x y",idx)} = (#{xy}) - (#{yx})
+          simp only [#{stab}.vector1#{unfold}] <;> ring
+        + check.#{stab}_sym#{idx} (x y : ℕ → ℚ) : (#{sym})*#{entry.call("#{stab}.vector2 x y",idx)} = 3*((#{xy}) + (#{yx}))#{correction}
+          simp only [#{stab}.vector2#{unfold}] <;> ring
+      SAT
+    end
+  end
+  checks
+end
+
+# Coefficients of the binary sextic transvectants computed in the
+# divided-power convention. Order five lands in the quadratic and
+# order three in the sextic. Compare with the actual mixed bracket.
+def sextic_transvectants(grade)
+  choose = ->(n,k) { (1..k).reduce(1) { |t,i| t*(n-i+1)/i } }
+  targets = [[5,0,240], [5,2,-40], [5,1,80]]
+  0.upto(6) { |k| targets << [3,k,-6*choose.call(6,k)] }
+  targets.each_with_index.map do |(r,k,scale),idx|
+    terms = []
+    0.upto(r) do |l|
+      0.upto(6-r) do |i|
+        j = k-i
+        next unless j.between?(0,6-r)
+        q = (-1)**l * choose.call(r,l) * choose.call(6-r,i) * choose.call(6-r,j)
+        terms << "(#{q})*x #{i+l+1}*y #{j+r-l+1}"
+      end
+    end
+    op = "#{grade}.raw#{idx+1}"
+    <<~SAT
+      + check.#{grade}_transvectant#{idx+1} (x y : ℕ → ℚ) :
+          (#{scale})*#{op} (#{grade}.embed x) (#{grade}.embed y) = #{terms.join(" + ")}
+        simp only [#{op}, #{grade}.embed] <;> ring
+    SAT
   end
 end

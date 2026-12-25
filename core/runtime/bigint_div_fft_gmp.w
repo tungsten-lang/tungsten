@@ -3849,21 +3849,17 @@ on arm64
   # word seven. For even divisors only the dividend needs a ninth word.
   # For odd divisors, start the inverse lookup before loading the
   # last divisor pair. Even divisors need that pair for normalization.
-  # Both paths enter the key comparison with the first pair in x1,x21.
-  # x3 starts at the inline pair of entries or the table. The CMP
-  # on x5 survives TBZ and the flag-preserving shifts in the even
-  # path. Only the table is indexed, always by the normalized word.
-  # The promoted table uses bits 5..14 as a set index. Each
-  # 32-byte set holds two full (key, inverse) pairs. Check all
-  # 64 key bits even when the selected set matches.
-  # For an odd divisor with no table, solve8 has already checked
-  # that the second inline entry is empty. At 9 a primary hit
-  # goes to the product at 4. A miss goes directly to refill at 7.
-  # At 6 start the product in x22 while checking the primary key.
-  # On a miss x12 stays intact for the second or new inverse at 4.
-  # Reuse x22 for the seed while probing the second key. The
-  # inline miss at 9 skips that probe, so it supplies its own seed.
-  # Keep x1 and x21 intact until we know whether to demote the pair.
+  # The comparison on x5 survives the odd/even test and normalization.
+  # At 5 the inline cache still holds full (key, inverse) pairs. Its
+  # second entry must be empty or solve8 would have promoted the cache.
+  #
+  # The promoted table holds only inverses. Bits 4..14 of the normalized
+  # divisor select a 16-byte set. A candidate is valid exactly when its
+  # product with that odd word is 1 modulo 2^64. This checks the whole
+  # word, rejects empty (zero) entries and doubles capacity at 32 KiB.
+  # At 6 start the quotient in x22 while checking the first candidate.
+  # Keep x12 for the second candidate or a refill. On either kind of
+  # miss, demote the old entry and point x3 at the inverse slot for 3.
   # Store the first quotient word independently so a caller can
   # read it without waiting for the second multiply chain.
   # In the two longest rows, issue the low product with x13 alongside
@@ -3889,20 +3885,19 @@ on arm64
       ldp x10, x11, [x1, #64]
       tbz x4, #0, 2f
       b.eq 9f
-      and x1, x4, #32736
+      and x1, x4, #32752
       add x3, x3, x1
-      ldp x1, x21, [x3]
+      ldp x21, x1, [x3]
       ldp x19, x20, [x2, #64]
     6:
-      cmp x1, x4
+      mul x2, x4, x21
       mul x22, x12, x21
+      cmp x2, #1
       b.eq 8f
-      ldr x2, [x3, #16]
-      add x22, x4, x4, lsl #1
-      eor x22, x22, #2
-      cmp x2, x4
+      mul x2, x4, x1
+      cmp x2, #1
       b.ne 7f
-      ldr x21, [x3, #24]
+      mov x21, x1
     4:
       mul x22, x12, x21
     8:
@@ -4035,7 +4030,10 @@ on arm64
       ldp x19, x20, [sp], #32
       ret
     7:
-      stp x1, x21, [x3, #16]
+      add x22, x4, x4, lsl #1
+      eor x22, x22, #2
+      str x21, [x3, #8]
+    3:
       mov x21, #1
       msub x2, x4, x22, x21
       madd x1, x22, x2, x22
@@ -4045,7 +4043,7 @@ on arm64
       madd x1, x1, x2, x1
       mul x2, x2, x2
       madd x21, x1, x2, x1
-      stp x4, x21, [x3]
+      str x21, [x3]
       b 4b
     2:
       ldp x19, x20, [x2, #64]
@@ -4100,19 +4098,22 @@ on arm64
       orr x19, x19, x22
       lsr x20, x20, x2
       b.eq 5f
-      and x1, x4, #32736
+      and x1, x4, #32752
       add x3, x3, x1
-    5:
-      ldp x1, x21, [x3]
+      ldp x21, x1, [x3]
       b 6b
     9:
-      ldp x1, x21, [x3]
       ldp x19, x20, [x2, #64]
+    5:
+      ldp x1, x21, [x3]
       cmp x1, x4
       b.eq 4b
+      stp x1, x21, [x3, #16]
       add x22, x4, x4, lsl #1
       eor x22, x22, #2
-      b 7b
+      str x4, [x3]
+      add x3, x3, #8
+      b 3b
     ASM
 
   # Low eight words of A * B. Keep columns 0..7 in x3..x10.
@@ -9584,9 +9585,11 @@ fn __bdiv_exact_solve2(aa, bb, low) (i64 i64 i64) i64
 # A nonzero low word limits normalization to 63 bits. The top
 # divisor word shifts in zeros, while the numerator needs bits
 # from its fourth word. The quotient still fits in three words.
+# Share the allocation lookup and cache the inverse after normalization.
 fn __bdiv_exact_solve3(aa, bb, low) (i64 i64 i64) i64
   Tungsten.alwaysinline!
-  q = w_rt_bigint_alloc_raw_hot_exact(4)
+  tls = __bi_tls_slot(0)
+  q = __bi_alloc_exact_from_tls(tls, 4)
   d0v = low
   d1 = raw_load_u64(bb, 24)
   d2 = raw_load_u64(bb, 32)
@@ -9603,7 +9606,7 @@ fn __bdiv_exact_solve3(aa, bb, low) (i64 i64 i64) i64
     r0 = __rt_lshr64(r0, shift) | (r1 << left)
     r1 = __rt_lshr64(r1, shift) | (r2 << left)
     r2 = __rt_lshr64(r2, shift) | (raw_load_u64(aa, 40) << left)
-  inv = w_rt_bn_modinv_odd(d0v)
+  inv = __bdiv_exact_inverse(tls, d0v)
   q0 = r0 * inv
   raw_store_u64(q, 16, q0)
   # Subtract the high column while the middle product is in flight.
@@ -9641,7 +9644,7 @@ on arm64
       table = raw_load_u64(pool, 0)
       if table != 0
         return __bdiv_exact_run8(out, a, b, tls, low, table)
-    # The odd inline path at 9 in __bdiv_exact_eight relies on this check.
+    # Both inline paths in __bdiv_exact_eight rely on this check.
     if raw_load_u64(tls, 48) == 0
       return __bdiv_exact_run8(out, a, b, tls, low, 0)
     __bdiv_exact_run8(out, a, b, tls, low, __bdiv_create_table(tls))
@@ -9654,7 +9657,7 @@ on arm64
   fn __bdiv_create_table(tls) (i64) i64
     Tungsten.noinline!
     # Both index masks in __bdiv_exact_eight are the table size
-    # minus one set (32768 - 32). Allocate only after promotion.
+    # minus one set (32768 - 16). Allocate only after promotion.
     __bi_init_storage(__bi_pool_from_cache(tls), 32768)
 
 on !arm64

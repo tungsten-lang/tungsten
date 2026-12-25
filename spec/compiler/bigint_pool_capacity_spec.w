@@ -225,9 +225,56 @@ fn check_cache_transition() i64
   ccall_nobox("w_rt_bigint_release_thread_tls")
   1
 
+# Cold exact allocations need a live, empty header with the same
+# capacity and bucket as an allocation through the general pool.
+fn check_cold_exact() i64
+  bucket = 1
+  while bucket <= 15
+    ccall_nobox("w_rt_bigint_release_thread_tls")
+    cap = (1 << bucket) ## i64
+    first = ccall_nobox("w_rt_bigint_alloc_raw_hot_exact", cap) ## i64
+    if raw_load_u16(first, 0) != 1 || raw_load_u8(first, 3) != bucket
+      return 0
+    if raw_load_u32(first, 4) != 0 || raw_load_u32(first, 8) != cap
+      return 0
+    ccall_nobox("w_rt_bigint_release", first)
+    if cap == 4
+      # The general allocator rounds three limbs up to four. An
+      # exact miss must still find the parked rounded capacity.
+      rounded = ccall_nobox("w_rt_bigint_alloc_raw_hot_exact", 3) ## i64
+      if rounded != first
+        return 0
+      ccall_nobox("w_rt_bigint_release", rounded)
+    bucket += 1
+  ccall_nobox("w_rt_bigint_release_thread_tls")
+  1
+
+if check_cold_exact() != 1
+  << "FAIL BigInt cold exact allocation"
+  exit 1
+
+# A three-limb odd divisor and a shifted one can share the same
+# normalized low word. Change only a high bit of that word on a miss.
+top3 = 1 << 191
+d3 = top3 + 37
+shifted3 = top3 + (37 << 63)
+different3 = shifted3 + (1 << 125)
+q3 = top3 + (1 << 128) - 1
+other3 = top3 + (1 << 64) + 1
+a3 = d3 * q3
+b3 = shifted3 * other3
+c3 = different3 * q3
+ccall_nobox("w_rt_bigint_release_thread_tls")
+if a3.divexact(d3) != q3 || b3.divexact(shifted3) != other3 || c3.divexact(different3) != q3
+  << "FAIL BigInt normalized three-limb division"
+  exit 1
+if b3.divexact(shifted3) != other3 || a3.divexact(d3) != q3
+  << "FAIL BigInt three-limb inverse refill"
+  exit 1
+
 # Build the operands before clearing the thread cache. The two
 # normalized low words differ above bit 32. Both select the last
-# of the 1024 sets, including after a 63-bit right shift.
+# of the 2048 sets, including after a 63-bit right shift.
 # On ARM64 the second key fills the inline pair. The next division
 # promotes the cache. Revisit both keys with a different quotient.
 top = 1 << 511

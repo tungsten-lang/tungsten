@@ -341,6 +341,11 @@ fn __bi_alloc_exact_from_tls(tls, exact_cap) (i64 i64) i64
     if hw != 0 && raw_load_u32(tls, 28) == exact_cap
       raw_store_u64(tls, 16, 0)
       return hw
+    # A power of two is already its own allocation class. With no
+    # pool the hot slot was the only possible match. Other requests
+    # can still find a parked buffer after rounding up.
+    if (exact_cap & (exact_cap - 1)) == 0 && raw_load_u64(tls, 0) == 0
+      return __bi_alloc_fresh(exact_cap)
   w_rt_bigint_alloc_raw(exact_cap)
 
 fn w_rt_bigint_alloc_raw_hot_sub1_exact_one() i64
@@ -468,15 +473,30 @@ fn w_rt_bigint_release_thread_tls() i64
   if word != 0
     raw_free(word)
   i = 0
-  while i < raw_load_u8(slot, 24)
+  # A take clears its spare slot. Clear the remaining occupied
+  # slots here so a thread with no spares need not touch that line.
+  count = raw_load_u8(slot, 24)
+  while i < count
     raw_free(raw_load_u64(slot, 64 + i * 8))
+    raw_store_u64(slot, 64 + i * 8, 0)
     i += 1
   # Drop all hot pointers and both inverse keys before releasing
   # workspaces. The workspace cleanup functions still need the pool.
-  raw_memset(slot + 8, 0, 120)
+  raw_store_u64(slot, 8, 0)
+  raw_store_u64(slot, 16, 0)
+  raw_store_u64(slot, 24, 0)
+  raw_store_u64(slot, 32, 0)
+  raw_store_u64(slot, 40, 0)
+  raw_store_u64(slot, 48, 0)
+  raw_store_u64(slot, 56, 0)
   pool = raw_load_u64(slot, 0)
   if pool == 0
     return 0
+  __bi_release_pool(slot, pool)
+
+# Keep the workspace and bucket loops off the small-cache path.
+fn __bi_release_pool(slot, pool) (i64 i64) i64
+  Tungsten.noinline!
   b = 1
   while b < 16
     cnt = raw_load_u8(pool, 16 + b)

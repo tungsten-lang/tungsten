@@ -572,7 +572,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     when "norm_num"
       tac_norm_num(g, args)
     when "ring"
-      tac_ring(g)
+      tac_ring(g,args)
     when "field_simp"
       tac_field_simp(g, args)
     when "linear_combination"
@@ -3897,10 +3897,30 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       0
     tac_simp(g, args, false)
 
-  -> tac_ring(g)
-    c = @d.beta_eta_term(g.goal.concl)
-    proof = prove_conjuncts(c, -> (leaf) ring_equality_proof(leaf))
-    close(g, fit_concl(proof, g.goal.concl))
+  -> tac_ring(g, args = [])
+    c = g.goal.concl
+    if !args.empty?()
+      if args[0].text != "\[" || args.last.text != "]"
+        fail("ring: expected a list of definitions")
+      rules = []
+      split_top(arr_sub(args,1,args.size-2),",").each -> (part)
+        if part.size != 1
+          fail("ring: expected a definition name")
+        nm = @session.elab.resolve_const_name(part[0].text)
+        th = nm == nil ? nil : @k.defs[nm]
+        if th == nil
+          fail("ring: " + part[0].text + " is not a definition")
+        rules.push(make_rule(@d,th,nm))
+      delta = Simp.new(@d,rules).delta_once(c)
+      if delta != nil
+        # Keep the conversion. Fitting the expanded proof back to the
+        # goal would otherwise repeat normalization of the entire tree.
+        conversion = @k.trans(delta,@d.beta_eta_conv(delta.concl.b))
+        proof = prove_conjuncts(conversion.concl.b, -> (leaf) ring_equality_proof(leaf))
+        return close(g,@k.eq_mp(@k.sym(conversion),proof))
+    normalized = @d.beta_eta_term(c)
+    proof = prove_conjuncts(normalized, -> (leaf) ring_equality_proof(leaf))
+    close(g,fit_concl(proof,c))
 
   # Each leaf gets the same context. Build the original conjunction only
   # after both proofs return, so a failure cannot partly close the goal.

@@ -136,11 +136,15 @@
 # matrices. Every nonzero entry of a simultaneous eigenvector must
 # have the same row weight minus column weight.
 + DerivationRoots
-  ro :space, :diagonal, :roots, :weights, :simple, :cartan, :coroots, :reflections, :kind, :opposite, :chain
+  ro :space, :diagonal, :roots, :weights, :simple, :cartan, :coroots, :reflections, :kind, :opposite, :chain, :branch
 
   -> new(@algebra, ctx, space = nil)
     @n = @algebra.n
     @space = space || DerivationSpace.new(@algebra, ctx).solve()
+    init_roots()
+
+  -> init_roots()
+    @branch = nil
     @diagonal = []
     @roots = []
     @weights = []
@@ -280,24 +284,50 @@
         @chain = seen
         @kind = chains[edges.join(",")]
         return
-    # The simply laced E6 tree has two arms of length two and a
-    # single leaf at its central vertex. Keep the leaf last.
-    if adj.size == 6 && @cartan.all?(-> (row) row.all?(-> (v) v >= -1))
+    # Trace all three arms of a simply laced tree. Their lengths,
+    # not the rank or the dimension alone, distinguish D from E.
+    if @cartan.all?(-> (row) row.all?(-> (v) v >= -1))
       adj.each_with_index -> (links, i)
-        if links.size != 3
-          next
-        arms = links.select(-> (j) adj[j].size == 2)
-        leaves = links.select(-> (j) adj[j].size == 1)
-        if arms.size == 2 && leaves.size == 1
-          a = arms[0]
-          b = arms[1]
-          left = adj[a].select(-> (j) adj[j].size == 1)
-          right = adj[b].select(-> (j) adj[j].size == 1)
-          if left.size == 1 && right.size == 1
-            @kind = "E6"
-            @chain = [left[0],a,i,b,right[0],leaves[0]]
-            return
+        if links.size == 3 && branched(adj, i)
+          return
     @kind = "unclassified"
+
+  -> branched(adj, center)
+    seen = [center]
+    arms = []
+    adj[center].each -> (start)
+      j = start
+      arm = []
+      while !seen.include?(j) && adj[j].size <= 2
+        seen.push(j)
+        arm.push(j)
+        if adj[j].size == 1
+          break
+        j = seen.include?(adj[j][0]) ? adj[j][1] : adj[j][0]
+      if arm.empty?() || adj[arm.last].size != 1
+        return false
+      arms.push(arm)
+    if seen.size != adj.size
+      return false
+    # Sort the three paths by length, keeping ties in diagram order.
+    [[0,1],[1,2],[0,1]].each -> (pair)
+      i = pair[0]
+      j = pair[1]
+      if arms[i].size > arms[j].size
+        tmp = arms[i]
+        arms[i] = arms[j]
+        arms[j] = tmp
+    if arms[0].size != 1
+      return false
+    if arms[1].size == 1
+      @kind = "D" + adj.size.to_s
+    elsif arms[1].size == 2 && adj.size <= 8
+      @kind = "E" + adj.size.to_s
+    else
+      return false
+    @branch = center
+    @chain = arms[1].reverse + [center] + arms[2] + arms[0]
+    true
 
   -> discover()
     decompose()
@@ -408,6 +438,10 @@
       op = @name + ".polar"
       bilinear("dual", "p x", @cubic.dual_action(@space), axes("p",@m)+axes("x",@n))
       laws("preserve", "p x y", "[@name].dual p ([op] x y) @", "[op] ([d] p x) y @ + [op] x ([d] p y) @", ["polar","derive","dual"])
+    independent()
+
+  -> independent()
+    d = @name + ".derive"
     @lines.push("-> [@name].basis (j i : ℕ) : [@field] := if i = j then 1 else 0")
     @space.free.each_with_index -> (id, k)
       i = id / @n + 1
@@ -527,8 +561,9 @@
         @lines.push("+ [@name].reflect[i]_[j] (a : [@vec]) : [w] a [target] = [w] a [j] - [w] [point] [j]*[w] a " + (k+1).to_s)
         @lines.push("  simp only \[[w], [@name].basis, [@name].scale, [@name].ones] <;> ring")
 
-  -> report()
-    label = @cubic == nil ? "derivations" : "stabilizer"
+  -> report(label = nil)
+    if label == nil
+      label = @cubic == nil ? "derivations" : "stabilizer"
     @lines.push("-- [@name] dimension [@n] [label] [@m] rank [@rank] roots " + @system.roots.size.to_s + " type " + @system.kind)
     @system.roots.each -> (k)
       coords = @system.coroots.map -> (v) @system.evaluate(v,k)[0]
@@ -542,8 +577,8 @@
       path = []
       prev = nil
       @system.chain.each_with_index -> (i, index)
-        if @system.kind == "E6" && index == 5
-          path.push("with branch " + @p[@system.simple[@system.chain[2]]] + " —")
+        if @system.branch != nil && index == @system.chain.size-1
+          path.push("with branch " + @p[@system.simple[@system.branch]] + " —")
         elsif prev != nil
           a = -@system.cartan[prev][i]
           b = -@system.cartan[i][prev]

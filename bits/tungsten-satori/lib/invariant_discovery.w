@@ -492,11 +492,13 @@
           else
             script += "\n" + RootCertificate.new(name, g, ty, base).emit()
           return script + "\n" + CubicCertificate.new(name, g, ty, base).emit()
-        if @extension == :roots
+        if @extension == :roots || @extension == :exceptional
           base = SplitBasis.new(chart.algebra).build()
           if base == nil
             return nil
           script += "\n" + RootCertificate.new(name, g, ty, base).emit()
+          if @extension == :exceptional
+            return script + "\n" + ExceptionalCertificate.new(name,g,ty,base).emit()
         else
           base = OrthogonalBasis.new(chart.algebra)
         script += "\n" + RootCertificate.new(name, g, ty, HermitianJordan.new(base), @extension).emit()
@@ -543,7 +545,7 @@
     s.quiet = true
     s.suppress_stdout = true
     s.load_prelude
-    extension = {"discover-roots" => :roots, "discover-jordan" => :native, "discover-cubic" => :cubic}[args[0]]
+    extension = {"discover-roots" => :roots, "discover-jordan" => :native, "discover-cubic" => :cubic, "discover-exceptional" => :exceptional}[args[0]]
     << InvariantDiscovery.new(s, args[0] == "discover-algebra", extension).complete(File.read(args[1]))
     0
   rescue err

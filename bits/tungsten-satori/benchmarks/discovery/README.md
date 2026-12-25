@@ -35,6 +35,7 @@ TUNGSTEN_MEMORY_LIMIT=2400M ruby "$D/run.rb" /tmp/satori
 SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
   SATORI_GC=1 /tmp/satori --audit --no-cache /tmp/cubic.sat
 ruby "$D/run.rb" --cubic /tmp/satori
+ruby "$D/run.rb" --exceptional /tmp/satori
 ```
 
 The suite contains 227 statement-only problems, 82 controls and seven
@@ -255,6 +256,25 @@ quartic to a fixed normalization. Four inputs outside the supported
 chart family must fail. Run just this part with `run.rb --cubic`.
 These are structured discovery experiments, separate from the 227
 statement-only goals.
+
+### Inventing an invariant grammar and a graded bracket
+
+The [exceptional benchmark](EXCEPTIONAL.md) starts with the same two
+split norms. DETOUR searches over degrees and ways of constructing
+invariants from the scalar and Jordan blocks. The solver infers a
+quartic, computes its infinitesimal stabilizer and fits a bracket on
+the five graded pieces. The [reference checks](exceptional_checks.rb)
+reconstruct the quartic from the determinant, independently eliminate
+the stabilizer equations, compare the two module actions and check
+the roots and reflection permutations.
+
+| Input | Stabilizer | Graded extension | Proofs | Reference checks |
+| --- | --- | --- | ---: | ---: |
+| Split quaternion | D₆ | E₇ | 2,271 | 361 |
+| Split octonion | E₇ | E₈ | 4,713 | 702 |
+
+Five inputs outside the split chart family must fail. Use
+`run.rb --exceptional` for just these experiments.
 
 ### Weighted DETOUR enumeration
 

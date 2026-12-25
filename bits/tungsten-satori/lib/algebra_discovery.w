@@ -373,8 +373,10 @@
   ro :free, :action, :bracket, :matrix
 
   -> new(@algebra, @ctx, @dual = false)
+    init_space(@algebra.n)
+
+  -> init_space(@n)
     init_constraints()
-    @n = @algebra.n
     @free = []
     @matrix = []
     @action = []

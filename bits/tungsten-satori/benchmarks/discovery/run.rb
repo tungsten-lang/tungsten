@@ -7,9 +7,9 @@ require "tmpdir"
 
 ENV["SATORI_ROOT"] = File.expand_path("../../../..", __dir__)
 ENV["SATORI_GC"] = "1"
-cubic_only = ARGV.delete("--cubic")
+focus = ARGV.shift if %w[--cubic --exceptional].include?(ARGV.first)
 satori = File.expand_path(ARGV.first || File.join(__dir__, "../../bin/satori"))
-abort "usage: ruby run.rb [--cubic] [release-satori]" unless ARGV.size <= 1 && File.executable?(satori)
+abort "usage: ruby run.rb [--cubic | --exceptional] [release-satori]" unless ARGV.size <= 1 && File.executable?(satori)
 
 def run(*args)
   start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -73,8 +73,9 @@ end
 
 require_relative "root_checks"
 require_relative "cubic_checks"
-if cubic_only
-  run_cubics(satori)
+require_relative "exceptional_checks"
+if focus
+  focus == "--exceptional" ? run_exceptional(satori) : run_cubics(satori)
   exit
 end
 
@@ -726,3 +727,4 @@ end
 
 run_roots(satori)
 run_cubics(satori)
+run_exceptional(satori)

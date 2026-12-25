@@ -413,6 +413,13 @@ Albert case gives the 78-dimensional Lie algebra of type E₆. It also
 constructs a [56-coordinate Freudenthal triple system](benchmarks/discovery/CUBICS.md)
 and proves its defining identity for arbitrary inputs.
 
+`satori discover-exceptional` searches for the invariant grammar from
+scalar and Jordan blocks, then solves for every infinitesimal symmetry.
+The split Albert example gives E₇. The search constructs a five-graded
+bracket, fits its remaining coefficient using Jacobi and obtains E₈.
+The [exceptional discovery notes](benchmarks/discovery/EXCEPTIONAL.md)
+describe the search, proof files and limits.
+
 ```sh
 D=bits/tungsten-satori/benchmarks/discovery
 /tmp/satori discover-roots "$D/roots_split.sat" > /tmp/cayley.sat &&
@@ -421,6 +428,8 @@ D=bits/tungsten-satori/benchmarks/discovery
   /tmp/satori --audit --no-cache /tmp/albert.sat
 SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
   SATORI_GC=1 /tmp/satori --audit --no-cache /tmp/cubic.sat
+SATORI_GC=1 /tmp/satori discover-exceptional "$D/roots_split.sat" > /tmp/graded.sat &&
+  SATORI_GC=1 /tmp/satori --audit --no-cache /tmp/graded.sat
 /tmp/satori prove "$D/hyperbolic.sat"
 ```
 
@@ -431,8 +440,9 @@ lemmas, 82 controls and seven variants missing individual premises.
 A fresh audit checks the scripts and 181 reference identities. The
 additional experiments generate 96 exchange proofs, 238 action proofs,
 370 invariant proofs, 533 algebra proofs, 927 root system proofs,
-249 real Albert algebra proofs and 2,097 proofs in the cubic experiments.
-They check 814 reference identities and reject 39 unsupported inputs.
+249 real Albert algebra proofs, 2,097 cubic proofs and 6,984 proofs in
+the exceptional experiments. They check 1,877 reference identities and
+reject 44 unsupported inputs across the structured discovery commands.
 Run the suite with the release binary above.
 
 ```sh
@@ -2325,6 +2335,10 @@ and `calc` retain their existing proof blocks.
   For example, `auto` proves `F (fun x => g (x+x)) = F (fun x => g (2*x))`.
   A single `ring` checks every equality in a conjunction
   and identifies the first one it cannot prove.
+  `ring [f, g]` expands the named definitions once at their original
+  occurrences and beta-reduces the result before checking the polynomial.
+  For a vector calculation, `simp only` can first select the requested
+  coordinates and `ring [f, g]` can expand their scalar formulas.
   See [compact_ring_definitions.sat](examples/compact_ring_definitions.sat).
 * For small polynomial equalities, `auto` can infer a combination of the equations in scope.
   For example, `s*s = 3` suffices for `(r*s/2)^2 = 3*r^2/4` over ℝ. The same check

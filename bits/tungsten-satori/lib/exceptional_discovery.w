@@ -1,0 +1,645 @@
+# A production has scalar, module or dual-module type (0, 1, -1).
+# Values are vectors of sparse polynomials even for the scalar type.
+# Keep all factorizations of a value so DETOUR can choose the cheapest.
++ InvariantNode
+  ro :id, :kind, :value, :rules, :degree
+  rw :variation
+
+  -> new(@id, @kind, @value, @degree)
+    @rules = []
+    @variation = nil
+
+# All first partials in one pass. A monomial contributes once per
+# distinct variable, with its actual multiplicity.
+-> invariant_partials(g, poly, n)
+  out = g.zero(n)
+  poly.each -> (id,q)
+    m = g.ctx.monos[id]
+    i = 0
+    while i < m.size
+      v = m.dup()
+      if v[i+1] == 1
+        v = m[0...i] + m[i+2...m.size]
+      else
+        v[i+1] -= 1
+      out[m[i]-1][g.ctx.intern_mono(v)] = q_mul(q,[m[i+1],1])
+      i += 2
+  out
+
++ InvariantGrammar
+  ro :n, :form, :gradient, :omega, :frontier, :nodes, :coeffs, :chosen, :attempts, :degree
+
+  -> new(@cubic, @g)
+    @ctx = @g.ctx
+    @d = @cubic.n
+    @n = 2*@d+2
+    @axes = @g.vars(@n)
+    @nodes = [nil]
+    @levels = [[],[]]
+    @known = {}
+    @cross = @cubic.cross()
+    @omega = @g.zero(@n)
+    @omega[0][1] = Q_ONE
+    @omega[1][0] = Q_NEG_ONE
+    @cubic.pair.each -> (id,q)
+      m = @ctx.monos[id]
+      i = m[0]+1
+      j = m[2]+1
+      @omega[i][j] = q
+      @omega[j][i] = q_neg(q)
+    insert(1,0,[@axes[0]],"a",[],1)
+    insert(1,0,[@axes[1]],"b",[],1)
+    insert(1,1,@axes[2...@d+2],"A",[],1)
+    insert(1,-1,@axes[@d+2...@n],"B",[],1)
+    @frontier = DiscoveryFrontier.new(self)
+    @attempts = []
+    @solutions = {}
+    @chosen = {}
+
+  -> insert(degree, kind, value, op, children, weight)
+    key = kind.to_s + ":" + value.map(-> (p) poly_key(p)).join("|")
+    node = @known[key]
+    if node == nil
+      node = InvariantNode.new(@nodes.size,kind,value,degree)
+      @known[key] = node
+      @nodes.push(node)
+      @levels[degree].push(node)
+    node.rules.push([op,children,weight])
+
+  # Trace contraction and polarized adjoint are bilinear tables.
+  -> contract(poly, x, y)
+    out = {}
+    poly.each -> (id,q)
+      m = @ctx.monos[id]
+      poly_add_scaled!(out,poly_mul(x[m[0]-1],y[m[2]-1-@d],@ctx),q)
+    out
+
+  -> extend(degree)
+    @levels.push([])
+    i = 1
+    while 2*i <= degree
+      @levels[i].each -> (x)
+        @levels[degree-i].each -> (y)
+          if x.id > y.id
+            next
+          args = [x.id,y.id]
+          if x.kind == 0 && y.kind == 0
+            insert(degree,0,[poly_mul(x.value[0],y.value[0],@ctx)],"mul",args,1)
+          elsif x.kind*y.kind == -1
+            value = contract(@cubic.pair,x.value,y.value)
+            insert(degree,0,[value],"pair",args,2)
+          elsif x.kind*y.kind == 1 && degree < @limit
+            value = @cross.map -> (p) contract(p,x.value,y.value)
+            insert(degree,-x.kind,value,"cross",args,3)
+      i += 1
+
+  # Infinitesimal shear in an arbitrary direction C, and its conjugate
+  # exchanging the scalar and Jordan blocks. Use fresh axes for C.
+  -> shears()
+    c = @g.vars(@d,@n)
+    a = @axes[2...2+@d]
+    b = @axes[2+@d...@n]
+    first = [contract(@cubic.pair,b,c),{}]
+    second = [{},contract(@cubic.pair,a,c)]
+    c.each -> (v) first.push(poly_mul(@axes[1],v,@ctx))
+    @cross.each -> (p) first.push(contract(p,a,c))
+    @cross.each -> (p) second.push(contract(p,b,c))
+    c.each -> (v) second.push(poly_mul(@axes[0],v,@ctx))
+    [first,second]
+
+  -> variation(node)
+    if node.variation == nil
+      gradient = invariant_partials(@g,node.value[0],@n)
+      node.variation = @shears.map -> (move)
+        out = {}
+        gradient.each_with_index -> (v,i)
+          if !v.empty?()
+            poly_add_scaled!(out,poly_mul(v,move[i],@ctx),Q_ONE)
+        out
+    node.variation
+
+  # A joint nullspace of dimension one specifies the polynomial up to
+  # scale. Use the two scalar units to fix the alternating-form convention.
+  -> fit(level)
+    candidates = @levels[level].select(-> (node) node.kind == 0)
+    @attempts.push(candidates.size)
+    sys = SparseConstraints.new()
+    @shears.size.times -> (i)
+      rows = {}
+      candidates.each_with_index -> (node,j)
+        variation(node)[i].each -> (id,q)
+          if rows[id] == nil
+            rows[id] = {}
+          rows[id][j] = q
+      rows.each -> (id,row)
+        sys.eliminate(row,id)
+        if sys.pivots.size == candidates.size
+          return nil
+    if sys.pivots.size+1 != candidates.size
+      return nil
+    free = 0
+    while sys.pivots[free] != nil
+      free += 1
+    solution = {}
+    scale = Q_ZERO
+    candidates.each_with_index -> (node,j)
+      q = j == free ? Q_ONE : q_neg(sys.pivots[j][0][free] || Q_ZERO)
+      if !q_zero?(q)
+        solution[node.id] = q
+        node.value[0].each -> (id,c)
+          m = @ctx.monos[id]
+          if m[m.size-2] <= 2
+            scale = q_add(scale,q_mul(c,q))
+    if q_zero?(scale)
+      return nil
+    poly_scale(solution,q_div([-2,1],scale))
+
+  -> same_goal?(a,b)
+    a.concl.val == b.concl.val
+
+  -> offers(goal, unfolds)
+    id = goal.concl.val
+    out = []
+    if id == 0
+      @limit.times -> (i) out.push([(i+1).to_s,i+1])
+    else
+      @nodes[id].rules.each_with_index -> (rule,i) out.push([i.to_s,rule[2]])
+    out
+
+  -> try_step(goal, step)
+    id = goal.concl.val
+    if id == 0
+      degree = step.to_i
+      while @levels.size <= degree
+        extend(@levels.size)
+      solution = fit(degree)
+      if solution == nil
+        return nil
+      @solutions[degree] = solution
+      children = solution.keys
+    else
+      children = @nodes[id].rules[step.to_i][1]
+    [[step],children.map(-> (i) goal.with_concl(mk_nat(i)))]
+
+  -> read_rule(id, script)
+    rule = @nodes[id].rules[script[@cursor].to_i]
+    @cursor += 1
+    @chosen[id] = rule
+    rule[1].each -> (child) read_rule(child,script)
+
+  -> discover(limit = 4)
+    if limit < 1 || limit > 4
+      raise "form: invariant degree bound"
+    @limit = limit
+    @shears = shears()
+    script = @frontier.solve(Goal.new([],[],mk_nat(0)))
+    if script == nil
+      return nil
+    @degree = script[0].to_i
+    @coeffs = @solutions[@degree]
+    @cursor = 1
+    @form = {}
+    @coeffs.each -> (id,q)
+      read_rule(id,script)
+      poly_add_scaled!(@form,@nodes[id].value[0],q)
+    @gradient = invariant_partials(@g,@form,@n)
+    self
+
+# Fit all n² entries of an infinitesimal stabilizer of the polynomial.
+# A column (i,j) contributes x_j times partial_i Q. Coefficients with
+# different monomials are independent equations.
++ PolynomialStabilizer < DerivationSpace
+  -> new(@grammar,@ctx)
+    init_space(@grammar.n)
+
+  -> equations()
+    rows = {}
+    @grammar.gradient.each_with_index -> (partial,i)
+      @n.times -> (j)
+        v = @ctx.intern_mono([j+1,1])
+        partial.each -> (id,q)
+          monomial = @ctx.mono_mul(id,v)
+          if rows[monomial] == nil
+            rows[monomial] = {}
+          rows[monomial][i*@n+j] = q
+    rows.each -> (id,row) eliminate(row,id)
+
+  # Check the additional symplectic constraint independently. No such
+  # equations were used to reduce the number of matrix unknowns.
+  -> check_pairing()
+    @n.times -> (i)
+      @n.times -> (j)
+        row = {}
+        @grammar.omega[i].each -> (k,q) poly_add_scaled!(row,@matrix[k*@n+j],q)
+        @grammar.omega[j].each -> (k,q) poly_add_scaled!(row,@matrix[k*@n+i],q_neg(q))
+        if !row.empty?()
+          raise "form: nonsymplectic stabilizer"
+    self
+
+# Five-graded extension. First recover the moment map M(u,v) in the
+# matrix algebra by solving tr(M(u,v) D) = omega(Du,v) for every D.
+# With this scale fixed, one scalar in the bracket remains unknown.
++ GradedLieAlgebra
+  ro :n, :m, :h, :table, :coupling, :diagonal, :checks, :degrees
+
+  -> new(@module, @system, @ctx)
+    @space = @system.space
+    @omega = @module.omega
+    @d = @module.n
+    @m = @space.free.size
+    @h = @m
+    @n = @m+3+2*@d
+    @table = []
+    @n.times -> (_) @table.push(Array.new(@n,nil))
+    @diagonal = @system.diagonal + [@h]
+    @degrees = Array.new(@m+1,0) + [2,-2] + Array.new(@d,1) + Array.new(@d,-1)
+    @checks = 0
+
+  -> put(i,j,row)
+    if row.empty?()
+      return
+    if i == j || @table[i][j] != nil
+      raise "grading: duplicate bracket"
+    @table[i][j] = row
+    @table[j][i] = poly_scale(row,Q_NEG_ONE)
+
+  -> matrix(i,j)
+    @space.matrix[i*@d+j]
+
+  -> trace_inverse()
+    gram = []
+    @m.times -> (_) gram.push({})
+    @d.times -> (i)
+      @d.times -> (j)
+        matrix(i,j).each -> (k,q) poly_add_scaled!(gram[k],matrix(j,i),q)
+    sys = SparseConstraints.new()
+    gram.each_with_index -> (row,k) sys.eliminate(row,k)
+    if sys.pivots.size != @m
+      raise "grading: singular trace form"
+    # The inverse is symmetric. Store its columns as sparse vectors.
+    @inverse = []
+    @m.times -> (i) @inverse.push(sys.pivots[i][1])
+
+  -> moment(i,j)
+    row = {}
+    @omega[j].each -> (l,q)
+      matrix(l,i).each -> (k,a) poly_add_scaled!(row,@inverse[k],q_neg(q_mul(q,a)))
+    row
+
+  -> apply(row,j)
+    out = {}
+    @d.times -> (i)
+      sum = Q_ZERO
+      matrix(i,j).each -> (k,q)
+        if row[k] != nil
+          sum = q_add(sum,q_mul(q,row[k]))
+      if !q_zero?(sum)
+        out[i] = sum
+    out
+
+  # Use the (x+, y+, x-) Jacobi coefficient at x+. With [E,F]=H,
+  # [x+,y+]=2k omega(x,y) E and [x+,y-]=M(x,y)-k omega(x,y) H,
+  # this is M(y,x)x - M(x,x)y + 3k omega(x,y)x = 0.
+  -> fit_coupling()
+    @d.times -> (i)
+      @omega[i].each -> (j,q)
+        a = apply(moment(i,i),j)[i] || Q_ZERO
+        b = apply(moment(j,i),i)[i] || Q_ZERO
+        return q_div(q_sub(a,b),q_mul([3,1],q))
+    raise "grading: no pairing"
+
+  -> degree_zero()
+    # The bracket read at free matrix entries is checked below by
+    # Jacobi with one module input, i.e. on the full faithful action.
+    rows = {}
+    @space.bracket.each_with_index -> (poly,k)
+      poly.each -> (id,q)
+        pair = @ctx.monos[id]
+        i = pair[0]-1
+        j = pair[2]-1-@m
+        if i < j
+          key = i*@m+j
+          if rows[key] == nil
+            rows[key] = {}
+          rows[key][k] = q
+    rows.each -> (key,row) put(key / @m,key % @m,row)
+    put(@h,@h+1,{@h+1 => [2,1]})
+    put(@h,@h+2,{@h+2 => [-2,1]})
+    put(@h+1,@h+2,{@h => Q_ONE})
+
+  -> modules()
+    @d.times -> (i)
+      x = @m+3+i
+      y = x+@d
+      put(@h,x,{x => Q_ONE})
+      put(@h,y,{y => Q_NEG_ONE})
+      put(@h+1,y,{x => Q_ONE})
+      put(@h+2,x,{y => Q_ONE})
+      up = {}
+      down = {}
+      @d.times -> (j)
+        matrix(j,i).each -> (k,q)
+          if up[k] == nil
+            up[k] = {}
+            down[k] = {}
+          up[k][@m+3+j] = q
+          down[k][@m+3+@d+j] = q
+        row = moment(i,j)
+        a = @omega[i][j]
+        if a != nil
+          q = q_mul(@coupling,a)
+          row[@h] = q_neg(q)
+          if i < j
+            put(x,@m+3+j,{@h+1 => q_add(q,q)})
+            put(y,@m+3+@d+j,{@h+2 => q_neg(q_add(q,q))})
+        put(x,@m+3+@d+j,row)
+      up.each -> (k,row) put(k,x,row)
+      down.each -> (k,row) put(k,y,row)
+
+  -> nested(out, row, i)
+    if row == nil
+      return
+    row.each -> (k,q)
+      term = @table[k][i]
+      if term != nil
+        poly_add_scaled!(out,term,q)
+
+  # Alternation reduces Jacobi to increasing triples. Skip triples
+  # with three zero inner brackets and reuse one residual accumulator.
+  -> verify()
+    @checks = 0
+    acc = {}
+    @n.times -> (i)
+      a = @table[i]
+      j = i+1
+      while j < @n
+        b = @table[j]
+        ab = a[j]
+        if ab != nil
+          ab.each -> (idx,_)
+            if @degrees[idx] != @degrees[i]+@degrees[j]
+              raise "grading: inhomogeneous bracket"
+        k = j+1
+        while k < @n
+          if ab != nil || b[k] != nil || a[k] != nil
+            nested(acc,ab,k)
+            nested(acc,b[k],i)
+            nested(acc,@table[k][i],j)
+            if !acc.empty?()
+              raise "grading: Jacobi failed [i] [j] [k]"
+          @checks += 1
+          k += 1
+        j += 1
+    self
+
+  -> build()
+    trace_inverse()
+    @coupling = fit_coupling()
+    if q_zero?(@coupling)
+      raise "grading: degenerate coupling"
+    degree_zero()
+    modules()
+    verify()
+
+# Reuse positivity, Cartan and reflection discovery on the adjoint
+# representation. The rows of this table are themselves Lie elements.
++ GradedRoots < DerivationRoots
+  -> new(@lie)
+    init_roots()
+    @n = @lie.n
+    @diagonal = @lie.diagonal
+
+  -> decompose()
+    @n.times -> (i)
+      weight = []
+      @diagonal.each -> (j)
+        image = @lie.table[j][i]
+        if image != nil && (image.size != 1 || image[i] == nil)
+          raise "grading: nondiagonal torus"
+        weight.push(image == nil ? Q_ZERO : image[i])
+      @weights.push(weight)
+      if @diagonal.include?(i)
+        if !weight.all?(-> (q) q_zero?(q))
+          raise "grading: noncommuting torus"
+        next
+      if weight.all?(-> (q) q_zero?(q)) || @by_weight[weight.to_s] != nil
+        raise "grading: nonsplit or multiple weight"
+      @roots.push(i)
+      @by_weight[weight.to_s] = i
+
+  -> evaluate(h,k)
+    sum = Q_ZERO
+    h.each_with_index -> (q,i) sum = q_add(sum,q_mul(q,@weights[k][i]))
+    sum
+
+  -> coroot(k)
+    opposite = @by_weight[@weights[k].map(-> (q) q_neg(q)).to_s]
+    if opposite == nil
+      raise "grading: missing opposite"
+    row = @lie.table[k][opposite]
+    if row == nil || row.keys.any?(-> (i) !@diagonal.include?(i))
+      raise "grading: invalid coroot"
+    h = @diagonal.map -> (i) row[i] || Q_ZERO
+    eigen = evaluate(h,k)
+    if q_zero?(eigen)
+      raise "grading: singular coroot"
+    scale = q_div([2,1],eigen)
+    @opposite.push([opposite,scale])
+    h.map -> (q) q_mul(q,scale)
+
+# The generated file uses only ordinary scalar definitions, indexed
+# vectors and checked ring identities. Keep the two representations
+# separate, since the grading also contains a copy of the stabilizer.
++ ExceptionalCertificate < CubicCertificate
+  -> new(@source,@g,@ty,base)
+    @field = @ty.name == "rat" ? "ℚ" : "ℝ"
+    @vec = "ℕ → " + @field
+    @jordan = true
+    @name = @source + "Herm"
+    @herm = @name
+    @algebra = HermitianJordan.new(base)
+    @n = @algebra.n
+    @cubic = CubicInvariants.new(@algebra,@g).discover()
+    @grammar = InvariantGrammar.new(@cubic,@g).discover()
+    if @grammar == nil
+      raise "form: no invariant"
+    @space = PolynomialStabilizer.new(@grammar,@g.ctx).solve().check_pairing()
+    @lines = []
+
+  -> representation(@name,@n,@m,@system)
+    @rank = @system.simple.size
+    @p = []
+    @m.times -> (i) @p.push("p"+(i+1).to_s)
+
+  -> combine(op,x,y)
+    if op == "mul"
+      return "(" + x + "*" + y + ")"
+    "([@herm].[op] [x] [y])"
+
+  # Differentiate the selected tree by the product rule. An input
+  # shared by two factors still contributes a term at both occurrences.
+  -> expression(id)
+    rule = @grammar.chosen[id]
+    op = rule[0]
+    if rule[1].empty?()
+      access = {"a" => "@ 1", "b" => "@ 2", "A" => @herm+".upper @", "B" => @herm+".lower @"}[op]
+      return ["("+access.replace("@","x")+")", ["("+access.replace("@","y")+")"]]
+    x = expression(rule[1][0])
+    y = expression(rule[1][1])
+    delta = []
+    x[1].each -> (v) delta.push(combine(op,v,y[0]))
+    y[1].each -> (v) delta.push(combine(op,x[0],v))
+    [combine(op,x[0],y[0]),delta]
+
+  -> invariant()
+    h = @herm
+    x = axes("x",@grammar.n)
+    vector("upper","(x : [@vec]) ",x[2...@n+2])
+    vector("lower","(x : [@vec]) ",x[@n+2...@grammar.n])
+    scalar("omega","x y","x 1*y 2 - x 2*y 1 + [h].pair ([h].upper x) ([h].lower y) - [h].pair ([h].lower x) ([h].upper y)")
+    f = @grammar.frontier
+    @lines.push("-- [h] DETOUR degree " + @grammar.degree.to_s + " candidates " + @grammar.attempts.join(",") + " cost [f.cost] reused [f.reused] monomials " + @grammar.form.size.to_s)
+    values = []
+    derivatives = []
+    @grammar.coeffs.each -> (id,q)
+      term = expression(id)
+      values.push(lit(q)+"*"+term[0])
+      derivatives.push(lit(q)+"*"+sum_tree(term[1]))
+    scalar("quartic","x",sum_tree(values))
+    scalar("variation","x y",sum_tree(derivatives))
+    defs = ["upper","lower","cross","pair","quartic","variation"]
+    identity("euler","x","[h].variation x x = 4*[h].quartic x",defs)
+    @lines.push("-> [h].shift (x y : [@vec]) (t : [@field]) (i : ℕ) : [@field] := x i + t*y i")
+    left = "8*([h].quartic ([h].shift x y 1) - [h].quartic ([h].shift x y (-1)))"
+    left += " - ([h].quartic ([h].shift x y 2) - [h].quartic ([h].shift x y (-2)))"
+    identity("coefficient","x y",left+" = 12*[h].variation x y",defs+["shift"])
+
+  # Name scalar weights directly to avoid traversing an indexed table
+  # of up to 248 branches on each of the reflection checks.
+  -> weight(k)
+    @name+".w"+(k+1).to_s
+
+  -> weight_definitions()
+    a = axes("a",@rank)
+    @system.roots.each -> (k)
+      row = {}
+      @system.coroots.each_with_index -> (h,i)
+        q = @system.evaluate(h,k)
+        if !q_zero?(q)
+          row[i] = q
+      scalar("w"+(k+1).to_s,"a",linear(row,a))
+
+  -> reflections()
+    @system.simple.each_with_index -> (k,i)
+      point = "([@name].basis " + (i+1).to_s + ")"
+      @system.simple.each_with_index -> (j,l)
+        w = weight(j)
+        @lines.push("+ [@name].cartan[i]_[l] : [w] [point] = " + lit([@system.cartan[i][l],1]))
+        @lines.push("  simp only \[[w], [@name].basis] <;> ring")
+      @system.roots.each -> (j)
+        image = weight(@system.reflections[i][j])
+        w = weight(j)
+        root = weight(k)
+        @lines.push("+ [@name].reflect[i]_" + (j+1).to_s + " (a : [@vec]) : [image] a = [w] a - [w] [point]*[root] a")
+        @lines.push("  simp only \[[image], [w], [root], [@name].basis] <;> ring")
+
+  -> stabilizer()
+    report("stabilizer")
+    bilinear("derive","p x",@space.action,axes("p",@m)+axes("x",@n))
+    independent()
+    h = @herm
+    d = @name+".derive"
+    @lines.push("+ [@name].symplectic (p x y : [@vec]) : [h].omega ([d] p x) y + [h].omega x ([d] p y) = 0")
+    @lines.push("  simp only \[[d], [h].omega, [h].upper, [h].lower, [h].pair] <;> ring")
+    @lines.push("+ [@name].stationary (p x : [@vec]) : [h].variation x ([d] p x) = 0")
+    @lines.push("  simp only \[[d], [h].variation, [h].upper, [h].lower, [h].cross, [h].pair] <;> ring")
+    roots()
+    weight_definitions()
+    @system.roots.each -> (k)
+      i = k+1
+      identity("action"+i.to_s,"a p","[@name].scale a p [i] = " + weight(k) + " a*p [i]",["scale","w"+i.to_s])
+    reflections()
+
+  -> bracket_rows(lie,deps)
+    rows = []
+    @n.times -> (_) rows.push([])
+    @n.times -> (i)
+      j = i+1
+      while j < @n
+        row = lie.table[i][j]
+        if row != nil
+          a = i+1
+          b = j+1
+          row.each -> (k,q)
+            deps[k][i] = true
+            deps[k][j] = true
+            rows[k].push(lit(q)+"*(x [a]*y [b] - x [b]*y [a])")
+        j += 1
+    rows
+
+  -> extension(lie)
+    report("adjoint")
+    @lines.push("-- [@name] coupling " + lit(lie.coupling) + " Jacobi " + lie.checks.to_s)
+    @lines.push("-> [@name].basis (j i : ℕ) : [@field] := if i = j then 1 else 0")
+    weight_definitions()
+    a = axes("a",@rank)
+    b = axes("b",@rank)
+    t = Array.new(@n,"0")
+    e = Array.new(@n,"0")
+    f = Array.new(@n,"0")
+    ab = []
+    @system.simple.each_with_index -> (k,i)
+      e[k] = a[i]
+      pair = @system.opposite[i]
+      f[pair[0]] = lit(pair[1]) + "*" + b[i]
+      ab.push("("+a[i]+"*"+b[i]+")")
+    @system.diagonal.each_with_index -> (k,i) t[k] = diagonal(i,a)
+    vector("torus","(a : [@vec]) ",t)
+    vector("plus","(a : [@vec]) ",e)
+    vector("minus","(b : [@vec]) ",f)
+    components = []
+    deps = @g.zero(@n)
+    bracket_rows(lie,deps).each_with_index -> (terms,k)
+      i = k+1
+      label = "b"+i.to_s
+      scalar(label,"x y",sum_tree(terms))
+      op = @name+"."+label
+      components.push("[op] x y")
+      identity("skew"+i.to_s,"x y","[op] x y + [op] y x = 0",[label])
+      index = @system.diagonal.index(k)
+      rhs = index == nil ? "0" : diagonal(index,ab)
+      identity("coroot"+i.to_s,"a b","[op] ([@name].plus a) ([@name].minus b) = "+rhs,[label,"plus","minus"])
+      target = "0"
+      defs = [label,"torus"]
+      if index == nil
+        target = weight(k)+" a*x [i]"
+        defs.push("w"+i.to_s)
+      identity("eigen"+i.to_s,"a x","[op] ([@name].torus a) x = "+target,defs)
+    vector("bracket","(x y : [@vec]) ",components)
+    jacobi(deps)
+    reflections()
+
+  # First select the output and its inner projections. Each of these
+  # components is already a scalar polynomial, so one parallel expansion
+  # suffices. Collect the exact names rather than all n definitions.
+  -> jacobi(deps)
+    op = @name + ".bracket"
+    deps.each_with_index -> (indices,k)
+      i = k+1
+      names = indices.keys.map -> (l) @name + ".b" + (l+1).to_s
+      @lines.push("+ [@name].jacobi[i] (x y z : [@vec]) : [op] ([op] x y) z [i] + [op] ([op] y z) x [i] + [op] ([op] z x) y [i] = 0")
+      @lines.push("  simp only \[[op], [@name].b[i]]")
+      @lines.push("  ring \[" + names.join(", ") + "]")
+
+  -> emit()
+    @lines = []
+    algebra_laws()
+    invariants()
+    invariant()
+    small = DerivationRoots.new(@grammar,@g.ctx,@space).discover()
+    representation(@source+"Stab",@grammar.n,@space.free.size,small)
+    stabilizer()
+    lie = GradedLieAlgebra.new(@grammar,small,@g.ctx).build()
+    representation(@source+"Grade",lie.n,lie.n,GradedRoots.new(lie).discover())
+    extension(lie)
+    @lines.join("\n")

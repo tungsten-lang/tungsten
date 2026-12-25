@@ -1,12 +1,20 @@
 # frozen_string_literal: true
 
-# Compare with the standard Cartan matrices, in diagram order. Enumerate
-# the reflection group on the computed roots as a separate finite check.
+# Standard D and E diagrams, in backbone order with the branch last.
+def fork_matrix(rank, branch)
+  path = (0...rank-2).map { |i| [i,i+1] }
+  path << [branch,rank-1]
+  matrix = Array.new(rank) { |i| Array.new(rank) { |j| i == j ? 2 : 0 } }
+  path.each { |i,j| matrix[i][j] = matrix[j][i] = -1 }
+  matrix
+end
 ROOT_TYPES = {
   "A1" => [3, 2, 2, [[2]]],
   "A5" => [35, 30, 720, [[2,-1,0,0,0], [-1,2,-1,0,0], [0,-1,2,-1,0], [0,0,-1,2,-1], [0,0,0,-1,2]]],
-  "E6" => [78, 72, nil, [[2,-1,0,0,0,0], [-1,2,-1,0,0,0], [0,-1,2,-1,0,-1],
-                         [0,0,-1,2,-1,0], [0,0,0,-1,2,0], [0,0,-1,0,0,2]]],
+  "D6" => [66, 60, nil, fork_matrix(6,1)],
+  "E6" => [78, 72, nil, fork_matrix(6,2)],
+  "E7" => [133, 126, nil, fork_matrix(7,2)],
+  "E8" => [248, 240, nil, fork_matrix(8,2)],
   "G2" => [14, 12, 12, [[2, -1], [-3, 2]]],
   "C3" => [21, 18, 48, [[2, -1, 0], [-1, 2, -2], [0, -1, 2]]],
   "F4" => [52, 48, 1152, [[2, -1, 0, 0], [-1, 2, -1, 0], [0, -2, 2, -1], [0, 0, -1, 2]]]
@@ -29,10 +37,10 @@ def reflection_closure(generators, size, expected)
   abort "wrong reflection group order" unless group.size == expected
 end
 
-def root_checks(proof, name, type, n, field, jordan, cubic: false)
+def check_root_data(proof, name, type, n, label)
   dim, count, order, canonical = ROOT_TYPES.fetch(type)
   rank = canonical.size
-  header = "-- #{name} dimension #{n} #{cubic ? "stabilizer" : "derivations"} #{dim} rank #{rank} roots #{count} type #{type}"
+  header = "-- #{name} dimension #{n} #{label} #{dim} rank #{rank} roots #{count} type #{type}"
   abort "incorrect root data for #{name}" unless proof.lines.map(&:chomp).include?(header)
   rows = lambda do |key|
     data = proof.scan(/^-- #{name} #{key} p(\d+) (.+)$/)
@@ -47,11 +55,13 @@ def root_checks(proof, name, type, n, field, jordan, cubic: false)
   path = proof[/^-- #{name} Dynkin (.+)$/, 1].split
   backbone = rank
   names = path.each_slice(2).map(&:first)
-  if type == "E6"
+  if type.start_with?("D", "E")
     backbone -= 1
-    abort "wrong branch" unless path[9, 4] == ["with", "branch", path[4], "—"] && path.size == 14
+    length = 2*backbone - 1
+    center = type.start_with?("D") ? 1 : 2
+    abort "wrong branch" unless path[length, 4] == ["with", "branch", path[2*center], "—"] && path.size == length+5
     names = names.take(backbone) + [path.last]
-    path = path.take(9)
+    path = path.take(length)
   end
   nodes = names.map { |s| simple.keys.index(Integer(s.delete_prefix("p"))) }
   abort "wrong nodes" unless nodes.sort == (0...rank).to_a && simple.size == rank && reflections.keys == simple.keys
@@ -75,8 +85,8 @@ def root_checks(proof, name, type, n, field, jordan, cubic: false)
   if order
     reflection_closure(permutations, count, order)
   else
-    # E6 has a single orbit of roots. Check it without materializing
-    # the entire Weyl group as permutations of 72 elements.
+    # Simply laced D and E types have a single orbit of roots. Check
+    # it without materializing the entire Weyl group.
     orbit = [0]
     orbit.each do |i|
       permutations.each { |p| orbit << p[i] unless orbit.include?(p[i]) }
@@ -84,6 +94,11 @@ def root_checks(proof, name, type, n, field, jordan, cubic: false)
     abort "disconnected root orbit" unless orbit.size == count
   end
 
+  [dim, rank, roots]
+end
+
+def root_checks(proof, name, type, n, field, jordan, cubic: false)
+  dim, rank, roots = check_root_data(proof, name, type, n, cubic ? "stabilizer" : "derivations")
   # Read each reported weight directly from the checked eigenvalue action.
   checks = roots.map do |i, w|
     rhs = w.each_with_index.map { |c, j| "(#{c})*a #{j+1}" }.join(" + ")

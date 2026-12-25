@@ -334,6 +334,26 @@
       return @k.refl(t)
     th
 
+  # Replace named constants at their original sites only. A ring proof
+  # can then beta-reduce once, without re-simplifying each partial
+  # application or recursively expanding definitions inside the body.
+  -> delta_once(t)
+    case t.tag
+    when :const
+      rewrite_top(t,0)
+    when :app
+      f = delta_once(t.a)
+      x = delta_once(t.b)
+      if f == nil && x == nil
+        return nil
+      @k.mk_comb(f == nil ? @k.refl(t.a) : f,x == nil ? @k.refl(t.b) : x)
+    when :lam
+      v = binder_variable(t)
+      th = delta_once(tm_instantiate(t.b,v,0))
+      th == nil ? nil : @k.abs_rule(v,th)
+    else
+      nil
+
   # A defining equation may duplicate an already normalized argument.
   # Reuse checked subterm conversions for this call with fixed rules.
   -> simp_definition_conv(t, children_only = false)

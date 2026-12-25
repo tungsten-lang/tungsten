@@ -12,9 +12,14 @@ inline float from_e4m3(uchar b) {
   return float(as_type<half>(v)) * 256.0f;
 }
 
-inline float from_e2m1(uchar b) {
-  ushort v = ushort((b & 7) << 9) | ushort((b & 8) << 12);
-  return float(as_type<half>(v)) * 16384.0f;
+// Spread both E2M1 nibbles into a half2. The first product places
+// two copies of the byte at bits 9 and 21, the second at 12 and 24.
+// The masks keep the magnitude fields and the two signs respectively.
+// Both halves still need the same power-of-two exponent correction.
+inline float2 nv_pair(uchar b) {
+  uint mag = (uint(b) * 0x00200200u) & 0x0e000e00u;
+  uint sign = (uint(b) * 0x01001000u) & 0x80008000u;
+  return float2(as_type<half2>(mag | sign));
 }
 
 kernel void mx_rows(device const uchar *__restrict__ w [[buffer(0)]],
@@ -114,7 +119,10 @@ inline void nv_project(device const uchar *w, device const uchar *scales,
     for (uint j = 0; j < R; j++) {
       uint p = (base + j) * (K / 2) + i;
       uchar b = w[p];
-      v[j] += (from_e2m1(b) * a.x + from_e2m1(b >> 4) * a.y) * from_e4m3(scales[p >> 3]);
+      float2 pair = nv_pair(b) * 16384.0f;
+      // Keep the same contraction order when the compiler sees a half2.
+      float dot = fma(pair.y, a.y, pair.x * a.x);
+      v[j] = fma(dot, from_e4m3(scales[p >> 3]), v[j]);
     }
   }
   #pragma unroll
@@ -161,11 +169,11 @@ inline void nv_tile(device const uchar *w, device const uchar *scales,
     for (uint j = 0; j < R; j++) {
       uint p = (base + j) * (K / 2) + i;
       uchar b = w[p];
-      float lo = from_e2m1(b), hi = from_e2m1(b >> 4);
+      float2 pair = nv_pair(b) * 16384.0f;
       float scale = from_e4m3(scales[p >> 3]);
       #pragma unroll
       for (uint t = 0; t < T; t++)
-        acc[j][t] = fma(fma(hi, a[t].y, lo * a[t].x), scale, acc[j][t]);
+        acc[j][t] = fma(fma(pair.y, a[t].y, pair.x * a[t].x), scale, acc[j][t]);
     }
   }
   #pragma unroll

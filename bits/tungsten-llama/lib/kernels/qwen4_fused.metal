@@ -128,7 +128,7 @@ kernel void q4_bf_pair_two(device const ushort *a [[buffer(0)]],
   uint row = group < split ? group : group - split;
   device const ushort *w = (group < split ? a : b) + row * 2048;
   float first = 0, second = 0;
-  #pragma clang loop unroll_count(16)
+  #pragma clang loop unroll_count(64)
   for (uint i = lane; i < 2048; i += 32) {
     float v = as_type<float>(uint(w[i]) << 16);
     first += v * x[i];
@@ -226,6 +226,7 @@ kernel void q4_route(device const float *logits [[buffer(0)]],
     sum += simd_shuffle_xor(sum, stride);
   for (uint j = 0; j < 8; j++) p[j] /= sum;
   float selected[8];
+  #pragma unroll
   for (uint i = 0; i < 8; i++) {
     float best = -INFINITY;
     for (uint j = 0; j < 8; j++) best = max(best, p[j]);
@@ -235,7 +236,9 @@ kernel void q4_route(device const float *logits [[buffer(0)]],
       if (p[j] == best) order = min(order, reverse_bits(lane + 32 * j));
     }
     uint winner = reverse_bits(simd_min(order));
-    if ((winner & 31) == lane) p[winner >> 5] = -INFINITY;
+    // Keep the eight candidates in registers across selections.
+    for (uint j = 0; j < 8; j++)
+      if (winner == lane + 32 * j) p[j] = -INFINITY;
     if (!lane) {
       ids[i] = int(winner);
       selected[i] = best;

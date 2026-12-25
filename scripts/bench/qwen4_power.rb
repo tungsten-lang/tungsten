@@ -11,6 +11,9 @@ require "time"
 class Unavailable < StandardError; end
 
 class PowerComparison
+  REFERENCE_SHA256 = "2e442edc62b35623e1e170315116664025a9f04d7192175e1e9365e57999b4c0"
+  TIMED = [1, 2, 3, 5, 6, 7, 8].freeze # Skip warm-up and passage prime.
+
   # Each optional feature has a control. The phase drivers wait for the
   # draft, so their separate intervals are never used as throughput.
   MODES = {
@@ -31,6 +34,8 @@ class PowerComparison
     "short" => MODES.fetch("short"),
     "ollama" => nil
   }.freeze
+  # Keep the same draft policy and compact replay in both kernel builds.
+  PACKED_MODES = SHORT_MODES.slice("previous_short", "short", "ollama").freeze
   PHASES = {
     "previous_phase" => ["phase_previous", "1"],
     "full_phase" => ["phase", "1"],
@@ -190,17 +195,25 @@ class PowerComparison
     end
   end
 
-  def run(reverse, short_only: false)
+  def run(reverse, short_only: false, packed: false)
+    raise ArgumentError, "Choose one comparison" if short_only && packed
     power!
     raise "Choose a fresh result directory" if File.exist?(@dest)
     @expected = File.binread(File.join(@pack, "previous-ids.u32le"))
-    raise "Bad reference IDs" unless Digest::SHA256.hexdigest(@expected) == "2e442edc62b35623e1e170315116664025a9f04d7192175e1e9365e57999b4c0"
+    raise "Bad reference IDs" unless Digest::SHA256.hexdigest(@expected) == REFERENCE_SHA256
     FileUtils.mkdir_p(@dest)
     File.write(File.join(@dest, "prompts.json"), JSON.generate(SCENARIOS))
     raise "Sources changed" unless system("shasum", "-a", "256", "--check", "--quiet", File.join(@pack, "checksums"))
-    schedule = (short_only ? SHORT_MODES : MODES).to_a
+    modes = if packed
+              PACKED_MODES
+            elsif short_only
+              SHORT_MODES
+            else
+              MODES
+            end
+    schedule = modes.to_a
     schedule.reverse! if reverse
-    diagnostics = short_only ? [] : PHASES.to_a
+    diagnostics = short_only || packed ? [] : PHASES.to_a
     diagnostics.reverse! if reverse
     (schedule + diagnostics).each_with_index do |(label, mode), i|
       quiet!(i.zero? ? 10 : 3)
@@ -208,7 +221,7 @@ class PowerComparison
       rows = guarded(label) { mode ? run_native(label, mode) : launch_ollama }
       validate(label, rows)
       File.write(File.join(@dest, "#{label}.json"), JSON.pretty_generate(rows) + "\n")
-      timed = rows.values_at(1, 2, 3, 5, 6, 7, 8)
+      timed = rows.values_at(*TIMED)
       if PHASES.key?(label)
         target = median(timed.map { |r| r.fetch("target_ms").fdiv(r.fetch("rounds")) })
         draft = median(timed.map { |r| r.fetch("draft_ms").fdiv(r.fetch("rounds")) })
@@ -227,9 +240,12 @@ if $PROGRAM_NAME == __FILE__
   $stdout.sync = true
   reverse = ARGV.delete("--reverse")
   short_only = ARGV.delete("--short-only")
-  abort "usage: qwen4_power.rb PACK OUTPUT [--reverse] [--short-only]" unless ARGV.length == 2
+  packed = ARGV.delete("--packed")
+  unless ARGV.length == 2 && !(short_only && packed)
+    abort "usage: qwen4_power.rb PACK OUTPUT [--reverse] [--short-only | --packed]"
+  end
   begin
-    PowerComparison.new(*ARGV).run(reverse, short_only: short_only)
+    PowerComparison.new(*ARGV).run(reverse, short_only: short_only, packed: packed)
   rescue Unavailable => e
     warn e.message
     exit 75

@@ -241,7 +241,7 @@
     polys.each -> (p)
       p.each -> (id, _)
         m = @g.ctx.monos[id]
-        if m.size != 4 || m[1] != 1 || m[3] != 1 || m[0] > @n || m[2] <= @n
+        if m.size != 4 || m[1] != 1 || m[3] != 1 || m[0] > @n || m[2] <= @n || m[2] > 2*@n
           return false
     true
 
@@ -254,7 +254,9 @@
   # removes both linear terms. Solve the left and right equations jointly,
   # even when the unit lies on an oblique axis.
   -> find_unit()
-    b = add(@law, add(@p, @q), Q_NEG_ONE)
+    bilinear_unit(add(@law, add(@p, @q), Q_NEG_ONE))
+
+  -> bilinear_unit(b)
     if !bilinear?(b)
       return nil
     unknown = {}

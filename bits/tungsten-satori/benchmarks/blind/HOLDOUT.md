@@ -324,3 +324,120 @@ The original seal SHA-256 was
 `694ce70daac17de12579ac0dc64327a884c323b63f836a63babcacf879000622`.
 The ordered case commitment was
 `4ab8c7437121d4cda8d86045a0be4a35ab2b76d24ca8d569b2ed81097b205ff1`.
+
+## Discovering quadratic algebras
+
+The [new development cases](quadratic.sat) provide polynomial equations
+over ℚ. None declares a quadratic extension. The search looks at two
+polynomials in the same pair of unknowns and compares their leading
+homogeneous parts. Divide the coefficient column of `x^(k-j) y^j` by
+`binomial(k,j)`. For two independent linear measurements of `(x+ey)^k`,
+these columns are the measurements of `1,e,e²,…,e^k`. Two independent
+initial columns give a basis. The third determines `e² = s + te`.
+The solver checks the recurrence on every remaining column.
+
+This covers real and imaginary quadratic fields, split algebras and
+dual numbers. It uses the same formulas even at zero norm. In the
+recovered coordinates, conjugation sends `e` to `t-e` and the norm is
+`x² + txy − sy²`. When a problem gives a bilinear product directly, the
+solver can also recover a two-sided identity in the supplied basis and
+propose explicit functions for the determinant and conjugate of left
+multiplication. It checks all supplied equations before proposing them.
+
+The coefficient search offers these transformations to DETOUR.
+
+* A translated power has a degree `k-1` column that fixes its center.
+  The solver verifies every lower term after translation. It applies
+  the change of coordinates to every equation, including side conditions.
+* For `z^k = w` it adds each possible rational constraint `N(z)^k = N(w)`
+  without dropping the original equations. If a norm is already known,
+  it uses `T₀ = 2`, `T₁ = tr(z)` and `Tⱼ = T₁ Tⱼ₋₁ − N(z) Tⱼ₋₂` to find
+  candidate traces from `Tₖ = tr(w)`. Each trace eliminates one coordinate.
+* Each residual system can expose a new algebra. In `alg.twice`, the
+  selected route first recovers a cube root with `e² = e-1` and then
+  a cube root with `e² = -1`. The discovery spec checks both reductions
+  in the winning path. Reconstruction runs backwards and checks the
+  resulting witness against the original equations.
+
+The search considers powers two through six, up to four fitted maps
+per small coefficient system and rational coordinates. The existing
+limits on divisor search and the DETOUR budget still apply. A matching
+norm need not lift to a solution. For example, `5+10i` has norm `5³`
+but has no cube root in ℚ(i). This negative control stays open.
+
+The release at `ce561be53` solved 4/21 development cases and 10/12
+positive cases from the third bank. The candidate solved 21/21 and
+12/12 respectively, including both published complex cube roots.
+Across the development and regression sets, 140 successful witnesses
+passed independent Lean verification and uncached Satori audit. All
+38 false controls remained open. The third bank was public during
+development and its original score remains unchanged.
+
+## Fourth family holdout
+
+I sealed the releases and evaluator before writing the [fourth bank](heldout-v4.json).
+It contains two problems from each of five positive families and two
+false controls. The exclusions covered all three retired banks and the
+public development sets. The same author designed the search changes
+and the problems. This small in-house test compares the bundled Lean
+tactics and two Satori builds on anonymous inputs.
+
+| Family | Previous Satori | Sealed candidate | Lean baseline | Lean portfolio |
+| --- | ---: | ---: | ---: | ---: |
+| Gradients of binary cubics | 0/2 | 2/2 | 0/2 | 0/2 |
+| Cyclic convolution | 0/2 | 0/2 | 0/2 | 0/2 |
+| Squared distance ratios | 0/2 | 0/2 | 0/2 | 0/2 |
+| Partial fractions | 0/2 | 0/2 | 0/2 | 0/2 |
+| Polynomial Bézout identities | 2/2 | 2/2 | 0/2 | 0/2 |
+| **Positive cases solved** | **2/10** | **4/10** | **0/10** | **0/10** |
+| **Whole positive families solved** | **1/5** | **2/5** | **0/5** | **0/5** |
+| Inconsistent forms accepted | 0/2 | 0/2 | 0/2 | 0/2 |
+
+Lean verified all ten reference witnesses and both control negations.
+Both sets of Satori successes passed combined uncached audit and
+independent Lean replay. Every other result was an open goal.
+
+### How a hidden algebra helped
+
+The new norm step was on the winning path for both cubic gradients.
+One statement asked for rational `x,y` with
+
+```text
+3x² + 4xy + 3y² = 43
+2x² + 6xy − 3y² = −163.
+```
+
+The normalized columns are `(3,2)`, `(2,3)` and `(3,−3)`.
+The third is three times the first minus three times the second.
+Satori recovered `e² = 3 − 3e` and expressed the target in this basis
+as `91 − 115e`. Thus the problem is `(x + ey)² = 91 − 115e`.
+The target has norm one, so `x² − 3xy − 3y²` must be either 1 or −1.
+The first branch led to `x = 4` and `y = −5`. Both checkers verified
+this pair against the two original equations.
+
+### Replaying the fourth bank
+
+The previous build and evaluator came from `ce561be53`. The candidate
+added `lib/quadratic_discovery.w` and the changes in `lib/symmetry.w`
+and `lib/structure_discovery.w` to the same sources. Both builds used
+the same Tungsten compiler and `--release --no-lto`. The run used Lean
+4.34.1, Ruby 4.0.10 and a 30-second limit per process.
+
+```sh
+D=bits/tungsten-satori/benchmarks/blind
+work=$(mktemp -d)
+ruby "$D/holdout.rb" --exclude "$D/heldout-v1.json" --exclude "$D/heldout-v2.json" \
+  --exclude "$D/heldout-v3.json" --exclude "$D/elimination.sat" \
+  --exclude "$D/relations.sat" --exclude "$D/quadratic.sat" \
+  seal /tmp/new /tmp/previous "$work/run"
+ruby "$D/holdout.rb" --exclude "$D/heldout-v1.json" --exclude "$D/heldout-v2.json" \
+  --exclude "$D/heldout-v3.json" --exclude "$D/elimination.sat" \
+  --exclude "$D/relations.sat" --exclude "$D/quadratic.sat" \
+  --seed 275c74c93e75fa6ff015bd584342fad3 score \
+  /tmp/new /tmp/previous "$work/run" "$D/heldout-v4.json"
+```
+
+The original seal SHA-256 was
+`ae2a1b9c0f09ef73cca83cb2f821a1eadd6217afaa75ff214e0817ad77c6ad11`.
+The ordered case commitment was
+`3bc38e6bcd82a8e577bbbfdccc544dbd4240d3161bdd33500030c79acaac61f6`.

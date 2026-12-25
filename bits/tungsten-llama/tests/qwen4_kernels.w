@@ -18,6 +18,28 @@ kd = __DIR__ + "/../lib/kernels/"
       raise "Qwen 4 [label] mismatch at index [i]"
     i += 1
 
+# Exercise every pair of FP4 codes, including negative zero. Rebuild
+# the scalar sign and magnitude fields independently in each lane.
+probe = "\nkernel void check_nibbles(device float2 *out \[\[buffer(0)]], " +
+  "uint i \[\[thread_position_in_grid]]) { out\[i] = nv_pair(uchar(i)); }\n"
+packed_ref = buf(512)
+packed_pair = buf(512)
+levels = [~0.0, ~0.5, ~1.0, ~1.5, ~2.0, ~3.0, ~4.0, ~6.0]
+i = 0
+while i < 512
+  byte = (i / 2).to_i
+  code = i % 2 == 0 ? byte % 16 : (byte / 16).to_i
+  sign = code >= 8 ? -~1.0 : ~1.0
+  metal_buffer_write_f32(packed_ref, i, sign * levels[code % 8] / ~16384.0)
+  i += 1
+["qwen4_decode", "qwen4_mv"].each ->(file)
+  lib = metal_compile_source(device, read_file(kd + file + ".metal") + probe)
+  pipeline = metal_pipeline(lib, "check_nibbles")
+  metal_batch_begin(queue)
+  metal_dispatch_n(queue, pipeline, [packed_pair], 256)
+  metal_batch_commit(queue)
+  check("packed FP4 [file]", packed_ref, packed_pair, 512)
+
 fused = library("qwen4_fused")
 route = metal_pipeline(fused, "q4_route")
 ref_route = metal_pipeline(library("qwen3_6/router_softmax_topk8"), "router_softmax_topk8")

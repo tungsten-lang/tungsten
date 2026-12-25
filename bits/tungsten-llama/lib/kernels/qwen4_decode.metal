@@ -9,17 +9,21 @@ inline float e4m3(uchar b) {
   return float(as_type<half>(v)) * 256.0f;
 }
 
-// E2M1 mapped into the low half exponent range. Apply the common
-// 2^14 conversion factor once to the scale for both packed weights.
-inline float nv_unscaled(uchar b) {
-  ushort v = ushort((b & 7) << 9) | ushort((b & 8) << 12);
-  return float(as_type<half>(v));
+// Spread both E2M1 nibbles into a half2. The first product places
+// two copies of the byte at bits 9 and 21, the second at 12 and 24.
+// The masks keep the magnitude fields and the two signs respectively.
+// Both halves still need the same power-of-two exponent correction.
+inline float2 nv_pair(uchar b) {
+  uint mag = (uint(b) * 0x00200200u) & 0x0e000e00u;
+  uint sign = (uint(b) * 0x01001000u) & 0x80008000u;
+  return float2(as_type<half2>(mag | sign));
 }
 
 // Spell out both rounded multiply-adds. Sharing a nibble pair between
 // two inputs otherwise lets the compiler contract different operands.
 inline float nv_mac(float sum, float2 x, uchar b, uchar scale) {
-  return fma(fma(nv_unscaled(b >> 4), x.y, nv_unscaled(b) * x.x), e4m3(scale) * 16384.0f, sum);
+  float2 v = nv_pair(b);
+  return fma(fma(v.y, x.y, v.x * x.x), e4m3(scale) * 16384.0f, sum);
 }
 
 inline float mx(device const uchar *w, device const uchar *s, uint i, float x) {
@@ -32,6 +36,30 @@ inline uint other_slot(device const int *ids, uint token, uint expert, uint lane
   uint base = (1 - token) * 8;
   uint candidate = base + (lane & 7);
   return simd_min(uint(ids[candidate]) == expert ? candidate : 16u);
+}
+
+// Specialize before entering the dot product. Non-overlapping
+// experts only need two accumulators and one activation vector.
+template <bool Both>
+inline void gate_rows(device const uchar *w, device const uchar *sc,
+                      device const float2 *x, uint offset, uint lane,
+                      thread float &g, thread float &u,
+                      thread float &g2, thread float &u2) {
+  #pragma clang loop unroll_count(4)
+  for (uint i = lane; i < 1024; i += 32) {
+    float2 a = x[i];
+    uint p = offset + i;
+    uchar b_g = w[p];
+    g = nv_mac(g, a, b_g, sc[p / 8]);
+    uint up_offset = p + 512 * 1024;
+    uchar b_u = w[up_offset];
+    u = nv_mac(u, a, b_u, sc[up_offset / 8]);
+    if (Both) {
+      float2 c = x[1024 + i];
+      g2 = nv_mac(g2, c, b_g, sc[p / 8]);
+      u2 = nv_mac(u2, c, b_u, sc[up_offset / 8]);
+    }
+  }
 }
 
 kernel void q4_gate_up(device const uchar *w [[buffer(0)]],
@@ -60,21 +88,11 @@ kernel void q4_gate_up(device const uchar *w [[buffer(0)]],
     if (token && other < 16) return;
     float g2 = 0, u2 = 0;
     uint offset = (expert * 1024 + row % 512) * 1024;
-    #pragma clang loop unroll_count(2)
-    for (uint i = lane; i < 1024; i += 32) {
-      float2 a = ((device const float2 *)x)[i];
-      uint p = offset + i;
-      uchar b_g = w[p];
-      g = nv_mac(g, a, b_g, sc[p / 8]);
-      uint up_offset = p + 512 * 1024;
-      uchar b_u = w[up_offset];
-      u = nv_mac(u, a, b_u, sc[up_offset / 8]);
-      if (other < 16) {
-        float2 c = ((device const float2 *)x)[1024 + i];
-        g2 = nv_mac(g2, c, b_g, sc[p / 8]);
-        u2 = nv_mac(u2, c, b_u, sc[up_offset / 8]);
-      }
-    }
+    device const float2 *input = (device const float2 *)x;
+    if (other < 16)
+      gate_rows<true>(w, sc, input, offset, lane, g, u, g2, u2);
+    else
+      gate_rows<false>(w, sc, input, offset, lane, g, u, g2, u2);
     if (other < 16) {
       g2 = simd_sum(g2) * gs[expert];
       u2 = simd_sum(u2) * gs[expert];
@@ -374,6 +392,21 @@ kernel void q4_select_ahead(device const uint *target [[buffer(0)]],
   }
 }
 
+template <bool Both>
+inline float2 down_row(device const uchar *w, device const uchar *sc,
+                       device const float2 *mid, uint base, uint lane,
+                       uint slot, uint other) {
+  float a = 0, b = 0;
+  #pragma unroll
+  for (uint i = lane; i < 256; i += 32) {
+    uchar packed = w[base + i], scale = sc[(base + i) / 8];
+    a = nv_mac(a, mid[slot * 256 + i], packed, scale);
+    if (Both)
+      b = nv_mac(b, mid[other * 256 + i], packed, scale);
+  }
+  return float2(a, b);
+}
+
 // One threadgroup owns an output channel for both verification rows.
 // Eight SIMD groups compute the routed experts and the ninth computes
 // the shared expert. Publish only the final two floats to device memory.
@@ -401,18 +434,13 @@ kernel void q4_down_pair(device const uchar *w [[buffer(0)]],
       uint other = other_slot(ids, token, expert, lane);
       if (!token || other == 16) {
         uint base = (expert * 2048 + row) * 256;
-        float a = 0, b = 0;
-        #pragma unroll
-        for (uint i = lane; i < 256; i += 32) {
-          uchar packed = w[base + i], scale = sc[(base + i) / 8];
-          a = nv_mac(a, mid[slot * 256 + i], packed, scale);
-          if (other < 16)
-            b = nv_mac(b, mid[other * 256 + i], packed, scale);
-        }
-        a = simd_sum(a) * gs[expert];
+        float2 dots = other < 16
+            ? down_row<true>(w, sc, mid, base, lane, slot, other)
+            : down_row<false>(w, sc, mid, base, lane, slot, other);
+        float a = simd_sum(dots.x) * gs[expert];
         if (!lane) values[slot] = a;
         if (other < 16) {
-          b = simd_sum(b) * gs[expert];
+          float b = simd_sum(dots.y) * gs[expert];
           if (!lane) values[other] = b;
         }
       }

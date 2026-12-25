@@ -53,8 +53,8 @@ write to the original token and expert slots so the final sum stays in
 routing order. The low ten bits of each routing entry hold the original
 slot, enough for 128 rows of eight experts. The upper bits give the
 number of inputs handled by the first entry in a group. Other entries
-have length zero and skip the projection. Each
-attention query sees only its causal prefix. GatedDeltaNet updates its
+have length zero and skip the projection. Each attention query sees only
+its causal prefix. GatedDeltaNet updates its
 state in time order and writes one final state per chunk. Only the last
 row of the prompt needs the vocabulary projection.
 
@@ -158,13 +158,25 @@ blocks also combine residual updates with the next normalization.
 Attention reduces the maximum in eight SIMD groups, computes exponentials
 in parallel and preserves the ordered denominator and weighted-value sums.
 The two loops unroll by 16 and 8 respectively. The paired expert gate uses
-one SIMD group per threadgroup. The shared expert down projection unrolls
-by eight while the final weighted expert sum stays serial.
+one SIMD group per threadgroup. The shared expert down projection
+unrolls by eight while the final weighted expert sum stays serial.
+
+Both prompt and decode kernels unpack an NVFP4 byte into two half
+values using unsigned shifts encoded as constant multiplications and
+bit masks. The low nibble supplies the first value, including its sign.
+The scalar and grouped paths explicitly round the high-nibble multiply-add
+before applying the block scale. During verification, shared and distinct
+expert assignments use separate loops so a single input needs only one
+set of accumulators.
 
 The two-row target shares the weights of both hyper-connection
 projections, the paired BF16 projections, the shared expert, and any
 routed experts selected by both rows. Each SIMD group computes one
-BF16 query channel for both rows. [The Metal kernels](../../kernels/qwen4_decode.metal)
+BF16 query channel for both rows. The paired BF16 control, router and
+key/value projections unroll all 64 steps of the per-lane dot product.
+The router keeps eight candidates per lane and removes each winner
+without dynamically indexing the candidate array.
+[The Metal kernels](../../kernels/qwen4_decode.metal)
 also combine query normalization, key normalization and recurrent gate
 calculations. Three- and four-row verification use smaller matrix tiles
 than bulk prefill. Every row preserves the greedy reduction order.

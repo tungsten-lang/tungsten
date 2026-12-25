@@ -100,7 +100,7 @@ tls_check("cert_comp.zlib.certs", t_zl.certs.size == 1 && t_zl.certs[0].size == 
 tls_check("cert_comp.zlib.ocsp", t_zl.ocsp_response != nil && t_zl.ocsp_response[0] == 0xde)
 tls_check("cert_comp.zlib.sct", t_zl.sct_list != nil && t_zl.sct_list[0] == 0xbe)
 
-# 5. What the ClientHello offers: [cipher suites without GREASE, signature algorithms].
+# 5. Inspect the ClientHello suites, signature algorithms and hybrid key share.
 -> hello_offer(m)
   o = 4 + 2 + 32
   o = o + 1 + m[o]
@@ -116,6 +116,8 @@ tls_check("cert_comp.zlib.sct", t_zl.sct_list != nil && t_zl.sct_list[0] == 0xbe
   e = o + 2 + bget16(m, o)
   o += 2
   algs = []
+  hybrid = nil
+  groups = []
   while o + 4 <= e
     et = bget16(m, o)
     el = bget16(m, o + 2)
@@ -124,8 +126,20 @@ tls_check("cert_comp.zlib.sct", t_zl.sct_list != nil && t_zl.sct_list[0] == 0xbe
       while k < el
         algs.push(bget16(m, o + 4 + k))
         k += 2
+    elsif et == 10
+      k = 2
+      while k < el
+        groups.push(bget16(m, o + 4 + k))
+        k += 2
+    elsif et == 51
+      k = 2
+      while k + 4 <= el
+        group = bget16(m, o + 4 + k)
+        len = bget16(m, o + 6 + k)
+        hybrid = bslice(m, o + 8 + k, len) if group == 0x11ec
+        k += 4 + len
     o = o + 4 + el
-  [suites, algs]
+  [suites, algs, groups, hybrid]
 
 -> same_list(a, b)
   return false if a.size != b.size
@@ -136,7 +150,44 @@ tls_check("cert_comp.zlib.sct", t_zl.sct_list != nil && t_zl.sct_list[0] == 0xbe
   true
 
 TLS_HELLO_PROFILE[0] = ""
-dflt = hello_offer(Tls13.new("example.com", ["h2"]).client_hello())
+hybrid_client = Tls13.new("example.com", ["h2"])
+ch = hybrid_client.client_hello()
+dflt = hello_offer(ch)
+tls_check("hello.hybrid.group", dflt[2].include?(0x11ec))
+tls_check("hello.hybrid.share", dflt[3] != nil && dflt[3].size == 1216)
+
+# Act as the peer through ServerHello. Compare the server handshake
+# traffic secret to check the wire order of both keys and both secrets.
+-> check_hybrid_hello(client, hello, share)
+  kem = mlkem768_encaps(bslice(share, 0, 1184))
+  priv = brand(32)
+  classical = x25519_fast(priv, bslice(share, 1184, 32))
+  key_share = ByteArray.new(0)
+  bpush16(key_share, 0x11ec)
+  push_vec16(key_share, bcat(kem[1], x25519_base_fast(priv)))
+  version = ByteArray.new(0)
+  bpush16(version, 0x0304)
+  extensions = ByteArray.new(0)
+  push_ext(extensions, 43, version)
+  push_ext(extensions, 51, key_share)
+  cs = 0x1301
+  body = ByteArray.new(0)
+  bpush16(body, 0x0303)
+  bappend(body, brand(32))
+  push_vec8(body, bslice(hello, 39, hello[38]))
+  bpush16(body, cs)
+  body.push(0)
+  push_vec16(body, extensions)
+  reply = hs_msg(2, body)
+  client.feed(reply)
+  tls_check("hello.hybrid.negotiated", client.group == 0x11ec && client.state == :wait_ee)
+  early = hkdf_extract_h(cs, ByteArray.new(0), ByteArray.new(32))
+  derived = derive_secret_h(cs, early, "derived", empty_hash_for(cs))
+  secret = hkdf_extract_h(cs, derived, bcat(kem[0], classical))
+  expected = derive_secret_h(cs, secret, "s hs traffic", tls_hash(cs, bcat(hello, reply)))
+  tls_check("hello.hybrid.agreement", beq(client.s_hs, expected))
+
+check_hybrid_hello(hybrid_client, ch, dflt[3])
 tls_check("hello.default.suites", same_list(dflt[0], [0x1301, 0x1302, 0x1303, 0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8]) || same_list(dflt[0], [0x1303, 0x1301, 0x1302, 0xc02b, 0xc02f, 0xc02c, 0xc030, 0xcca9, 0xcca8]))
 tls_check("hello.default.sigalgs", same_list(dflt[1], [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601]))
 TLS_HELLO_PROFILE[0] = "safari"

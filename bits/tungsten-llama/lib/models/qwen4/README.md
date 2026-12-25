@@ -6,6 +6,9 @@ the checkpoint and launch the native runner. The importer honors
 `~/.cache/tungsten/qwen4-35b-a3b-nvfp4`. Set `QWEN4_DIR` to an absolute path
 during preparation and inference to choose a different directory.
 
+See the [packed expert benchmark](#packed-expert-benchmark) for the
+December 24 comparison, per-request data and reproduction commands.
+
 The index maps named tensors to symlinks into the Ollama store. Only
 the packed tokenizer and index add substantial files, about 8 MiB together
 for the tested checkpoint. If a different checkpoint replaces the tag,
@@ -354,6 +357,96 @@ their SHA-256 `checksums` manifest, and the validated `previous-ids.u32le`
 from the December 21 comparison. Each binary must resolve its own kernel
 sources. Rebuilding an old driver against current kernels invalidates the
 control.
+
+### Packed expert benchmark
+
+On December 24, 2026 an M3 Max with 64 GiB ran
+[`4b7e6dc5e`](https://github.com/tungsten-lang/tungsten/commit/4b7e6dc5ef12d8774945b6b4748682827d701999)
+(baseline), [`a2f667d5b`](https://github.com/tungsten-lang/tungsten/commit/a2f667d5b7f13c35e4ab44b65fb4f6456f1b4174)
+(packed FP4 and paired BF16 changes) and Ollama 0.40.25 (MLX 0.33.0).
+All three used `qwen4:35b-a3b-nvfp4`, the same raw chat template with
+reasoning off, greedy selection and a 2,048-token context. Both Tungsten
+builds used `QWEN4_MTP=1 QWEN4_DRAFT_HEAD=short`, fused decode, 64-token
+tiled prefill, prefix reuse, paired reduction, draft overlap and compact
+replay. The target still scored the full vocabulary.
+
+Rows are in execution order. Each column is a separate median over seven
+128-token replies. Total time is computed per request before taking the
+median. The [workload](../../../../../scripts/bench/qwen4_compare.rb)
+includes three fresh questions, three follow-ups about a shared passage
+and one exact repeat. Timings exclude the 64-token warm-up and 128-token
+passage prime.
+
+| Order | Engine | Decode tokens/s | First token (ms) | Total (s) |
+| --- | --- | ---: | ---: | ---: |
+| Tungsten first | Baseline | 77.16 | 146.0 | 1.792 |
+| | Packed | 109.20 | 102.0 | 1.262 |
+| | Ollama | 100.66 | 110.1 | 1.372 |
+| Ollama first | Ollama | 104.12 | 105.6 | 1.374 |
+| | Packed | 109.29 | 98.0 | 1.254 |
+| | Baseline | 99.92 | 111.0 | 1.367 |
+
+**Against Ollama**, the packed build decoded 8.48% and 4.97% faster.
+Its median total latency fell by 8.00% and 8.72%. It finished sooner in
+14 of 14 timed pairs and decoded faster in 13. Ollama returned the first
+token sooner in eight pairs, including all six fresh questions. A full
+prefix hit took 5 ms to the first token in both Tungsten builds.
+Tungsten measures generation internally. Ollama timings include loopback
+HTTP and streaming buffers. The table uses 127 intervals from the first
+to last token or text fragment. Ollama's own eval rates were 99.33 and
+103.36 tokens/s.
+
+**Against the baseline**, throughput rose by 41.53% and 9.38%. The
+baseline was much slower when it ran first. The packed build ran second
+both times, so the two passes cannot separate kernel gains from order
+or changing load. In a separate test under contention, alternating the
+decode kernels in four-round blocks inside one loaded model gave 4.82%
+and 10.04% higher pooled throughput across 436 matched rounds per pass.
+That test held prefill fixed and measured only Tungsten.
+
+All four native runs matched the same 1,088 output IDs across all nine
+requests. Each accepted 398 of 488 timed proposals. Ollama matched the
+input and output lengths on all nine requests in both orders. Its text
+stream does not establish token identity. The
+[kernel test](../../../tests/qwen4_kernels.w) checks both unpackers
+on all 256 bytes, including signed zero. The matrix tuner tested 187
+alternatives on 17 shapes. All 24 NVFP4 alternatives passed. It rejected
+39 MXFP8 alternatives for bit differences and installed no schedules.
+
+#### Reproduce the comparison
+
+From the repository root, recompute the table from the
+[saved measurements](../../../docs/qwen4-packed-2026-12-24.json) with
+Ruby alone. The file stores one shared reference sequence, split by
+request, and the original timing and counter fields for all six runs.
+The [report script](../../../../../scripts/bench/qwen4_packed.rb)
+checks the prompt digest and the little-endian uint32 reference digest.
+
+```sh
+ruby scripts/bench/qwen4_packed.rb
+```
+
+For a new run, prepare the weights as in the [package README](../../../README.md).
+Use a checkout containing both commits and a release-capable compiler.
+The preparation command extracts each revision into its own directory,
+checks the model path in each binary and records the source and executable
+hashes. Keep the directory in place while running both orders.
+
+```sh
+mkdir -p build/bench
+work=$(mktemp -d "$PWD/build/bench/qwen4.XXXXXXXX")
+ruby scripts/bench/qwen4_packed.rb --prepare "$work/pack"
+scripts/bench/perf_lock.sh caffeinate -i ruby scripts/bench/qwen4_power.rb "$work/pack" "$work/normal" --packed
+scripts/bench/perf_lock.sh caffeinate -i ruby scripts/bench/qwen4_power.rb "$work/pack" "$work/reverse" --packed --reverse
+ruby scripts/bench/qwen4_packed.rb "$work/normal" "$work/reverse"
+```
+
+The runner checks AC power, waits for ten consecutive quiet samples
+before the first engine and three before each later engine, and monitors
+power and competing CPU activity during generation. On exit 75, rerun
+only the interrupted order with a fresh output path and pass that path
+to the report command. The report checks completion, order, prompts,
+all native IDs and Ollama lengths before comparing runs.
 
 ### Adaptive decoding on M3 Max, 64 GiB, 2026-12-21
 

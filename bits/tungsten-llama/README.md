@@ -55,6 +55,22 @@ vocabulary. Drafting uses additional memory. Speed
 depends on the prompt. Vision, tool calls and long-context sparse attention
 are unsupported. The [Flash Next HTTP server](docs/serve.md) is a separate runner.
 
+### Measured Qwen 4 configuration
+
+For the settings used in the [M3 Max comparison](lib/models/qwen4/README.md#packed-expert-benchmark),
+enable one speculative token and the short draft head. Leave the other
+settings at their defaults. The same flags work with `run qwen4`.
+
+```sh
+QWEN4_MTP=1 QWEN4_DRAFT_HEAD=short bits/tungsten-llama/bin/llama serve qwen4
+```
+
+On the seven timed prompts, median decode throughput was **109.20 and
+109.29 tokens/s** in the two run orders. Ollama 0.40.25 streamed 100.66
+and 104.12 tokens/s. Tungsten finished every timed response sooner.
+Ollama returned the first token sooner on all six fresh questions.
+Drafting remains opt-in. Performance depends on the prompt and hardware.
+
 ## Checks
 
 The tokenizer test runs without model weights. The server smoke test uses

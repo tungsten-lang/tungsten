@@ -20,12 +20,12 @@ end
 
 fixtures = %w[numerators weights refinement recursive coordinates extensions representations ideals primitive
               systems quotients generators ordering representatives roots physics curves transport weighted
-              series eisenstein modular fourier inversion invention synthesis dag rational norms orders bridges symmetry exchange]
+              series eisenstein modular fourier inversion invention synthesis dag rational norms orders bridges symmetry exchange brackets]
 src = fixtures.map { |file| File.read(File.join(__dir__, "#{file}.sat")) }.join("\n")
 names = src.scan(/^\+ (problem\.\w+)/).flatten
 controls = File.join(__dir__, "controls.sat")
 invalid = File.read(controls).scan(/^\+ (reject\.\w+)/).flatten
-abort "unexpected problem set" unless names.size == 200 && names.uniq == names && invalid.size == 71 && invalid.uniq == invalid
+abort "unexpected problem set" unless names.size == 206 && names.uniq == names && invalid.size == 74 && invalid.uniq == invalid
 Dir.mktmpdir("satori-discovery") do |dir|
   path = File.join(dir, "problems.sat")
   # These fixtures use one paragraph per bare declaration.
@@ -94,7 +94,7 @@ Dir.mktmpdir("satori-discovery") do |dir|
     abort "missing discovery step in #{name}" unless scripts.fetch(name).lines.map(&:strip).include?(step)
   end
   cuts = proof.scan(/^ +have /).size
-  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 559 && functions == 495
+  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 565 && functions == 501
   abort "missing recursive proofs" unless cuts >= 15 && proof.match?(/^      have /)
   puts "Discovery solved #{names.size}/#{names.size} in #{elapsed.round(3)} s"
   puts "Found #{witnesses} witnesses including #{functions} functions, and #{cuts} intermediate lemmas"
@@ -303,10 +303,87 @@ Dir.mktmpdir("satori-discovery") do |dir|
       SAT
     end
   end
+  {
+    "infer_swap" => ["ℝ", "x y a b", "x*b-y*a"],
+    "orient_swap" => ["ℚ", "x y a b", "y*a-x*b"],
+    "rational_swap" => ["ℚ", "x y a b", "5/3*(x*b-y*a)"],
+    "degenerate_swap" => ["ℝ", "x y z a b c", "y*c-z*b"],
+    "oblique_swap" => ["ℝ", "x y z a b c", "x*b-y*a+2*z*a-2*x*c+3*y*c-3*z*b"],
+    "paired_swap" => ["ℝ", "x y z w a b c d", "x*b-y*a+2*z*d-2*w*c"]
+  }.each do |name, (field, args, expected)|
+    fn = scripts.fetch(name)[/^  use (fun .+)$/, 1]
+    abort "missing bracket #{name}" unless fn
+    extra << name
+    comparisons << <<~SAT
+      + check.#{name} (#{args} : #{field}) : (#{fn}) #{args} = #{expected}
+        ring
+    SAT
+  end
   File.write(path, ([proof] + comparisons).join("\n"))
   out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
   checks = %w[psi8 series8 cusp8 psi24 series24 cusp24] + relations.keys + coordinates.keys + extra
   abort out unless ok && out.scan(/^✓ (problem\.\w+) /).flatten == names &&
                    out.scan(/^✓ check\.(\w+) /).flatten == checks
   puts "Replayed #{names.size} proofs and checked #{checks.size} reference identities in #{elapsed.round(3)} s"
+end
+
+# This lane receives only polynomial definitions. Keep it entirely separate
+# from the statement fixtures and their imported exchange library.
+Dir.mktmpdir("satori-exchange") do |dir|
+  raw = File.join(__dir__, "raw_exchange.sat")
+  negative = File.join(__dir__, "bad_exchange.sat")
+  expected = {
+    "plane" => [2, 1, "x*b-y*a"],
+    "tilt" => [3, -2, "x*b-y*a-2*(x*c-z*a)+3*(y*c-z*b)"],
+    "radical" => [3, 4, "y*c-z*b"],
+    "paired" => [4, 1, "x*b-y*a+z*d-w*c"],
+    "oblique" => [4, 3, "x*c-z*a-y*d+w*b+2*(z*d-w*c)"],
+    "dense" => [4, 1, "x*b-y*a+2*(x*c-z*a)-3*(x*d-w*a)+5*(y*c-z*b)-7*(y*d-w*b)+11*(z*d-w*c)"]
+  }
+  abort "unexpected polynomial inputs" unless File.read(raw).scan(/^-> (\w+)/).flatten == expected.keys
+  proof, ok, elapsed = run(satori, "discover-exchange", raw)
+  abort proof unless ok && proof.scan(/^import (.+)$/).flatten == ["list"] && proof.include?(File.read(raw).strip)
+  laws = %w[reconstruct factor skew linear scale jacobi symmetry fixed inverse advance comm tail transport covariance invariant swap]
+  statements = expected.keys.product(laws).map { |pair| pair.join(".") }
+  abort "missing exchange laws" unless proof.scan(/^\+ ([\w.]+)/).flatten == statements
+  puts "Inferred #{statements.size} laws from #{expected.size} exchange polynomials in #{elapsed.round(3)} s"
+
+  comparisons = []
+  expected.each do |name, (dimension, scale, bracket)|
+    p = %w[x y z w].take(dimension).join(" ")
+    q = %w[a b c d].take(dimension).join(" ")
+    type = "#{name}.Point"
+    pair = "(#{type}.mk #{p}) (#{type}.mk #{q})"
+    { "br" => bracket, "axis" => bracket, "k" => "(#{scale})*(#{bracket})" }.each do |fn, formula|
+      comparisons << <<~SAT
+        + check.#{name}_#{fn} (#{p} #{q} : ℝ) : #{name}.#{fn} #{pair} = #{formula}
+          simp [#{name}.#{fn}] <;> ring
+      SAT
+    end
+    # Check the universally quantified signature, including the exact
+    # transformed continuation, and the inferred induction generalization.
+    abort "fixed starting momentum" unless proof.include?("(xs ys : list #{type}) : ∀ r : #{type},")
+    comparisons << <<~SAT
+      + check.#{name}_swap (f : #{type} → ℝ) (p q r : #{type}) (us vs : list #{type}) :
+          #{name}.word f (us ++ (p :: q :: vs)) r - #{name}.word f (us ++ (q :: p :: vs)) r =
+          #{name}.k p q * #{name}.word f (us ++ (#{name}.merge p q :: vs)) r
+        exact #{name}.swap f p q us vs r
+
+      + check.#{name}_covariant (f : #{type} → ℝ) (p r : #{type}) (t : ℝ) (xs : list #{type}) :
+          #{name}.word f (map (fun a => #{name}.act a p t) xs) (#{name}.act r p t) =
+          #{name}.word (fun a => f (#{name}.act a p t)) xs r
+        exact #{name}.covariance f p t xs r
+    SAT
+  end
+  path = File.join(dir, "exchange.sat")
+  File.write(path, ([proof] + comparisons).join("\n"))
+  out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
+  checks = comparisons.join.scan(/^\+ ([\w.]+)/).flatten
+  abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == statements + checks
+  puts "Replayed #{statements.size} generated proofs and #{checks.size} reference checks in #{elapsed.round(3)} s"
+
+  invalid = File.read(negative).scan(/^-> (\w+)/).flatten
+  out, ok, = run(satori, "discover-exchange", negative)
+  abort out unless invalid.size == 7 && !ok && out.strip == "-- discover-exchange: unsupported exchange: #{invalid.join(", ")}"
+  puts "Rejected all #{invalid.size} out-of-model polynomials"
 end

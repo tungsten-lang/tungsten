@@ -1,0 +1,71 @@
+-> plane (x y a b e f : ℝ) : ℝ :=
+    x*a*b*f + x*a*f^2 - x*b^2*e - x*b*e*f - y*a^2*f + y*a*b*e - y*a*e*f + y*b*e^2
+
+-> tilt (x y z a b c e f g : ℝ) : ℝ :=
+    - 2*x*a*b*f + 4*x*a*b*g + 4*x*a*c*f - 8*x*a*c*g - 2*x*a*f^2 + 8*x*a*f*g - 8*x*a*g^2 +
+    2*x*b^2*e - 6*x*b^2*g - 8*x*b*c*e + 6*x*b*c*f + 12*x*b*c*g + 2*x*b*e*f - 4*x*b*e*g -
+    6*x*b*f*g + 12*x*b*g^2 + 8*x*c^2*e - 12*x*c^2*f - 4*x*c*e*f + 8*x*c*e*g + 6*x*c*f^2 -
+    12*x*c*f*g + 2*y*a^2*f - 4*y*a^2*g - 2*y*a*b*e + 6*y*a*b*g + 4*y*a*c*e - 12*y*a*c*f +
+    12*y*a*c*g + 2*y*a*e*f - 4*y*a*e*g - 6*y*a*f*g + 12*y*a*g^2 + 6*y*b*c*e - 18*y*b*c*g -
+    2*y*b*e^2 + 12*y*b*e*g - 18*y*b*g^2 - 12*y*c^2*e + 18*y*c^2*f + 4*y*c*e^2 - 6*y*c*e*f -
+    12*y*c*e*g + 18*y*c*f*g - 4*z*a^2*f + 8*z*a^2*g + 4*z*a*b*e + 6*z*a*b*f - 24*z*a*b*g -
+    8*z*a*c*e + 12*z*a*c*f - 4*z*a*e*f + 8*z*a*e*g + 6*z*a*f^2 - 12*z*a*f*g - 6*z*b^2*e +
+    18*z*b^2*g + 12*z*b*c*e - 18*z*b*c*f + 4*z*b*e^2 - 6*z*b*e*f - 12*z*b*e*g + 18*z*b*f*g -
+    8*z*c*e^2 + 24*z*c*e*f - 18*z*c*f^2
+
+-> radical (x y z a b c e f g : ℝ) : ℝ :=
+    4*y*b*c*g + 4*y*b*g^2 - 4*y*c^2*f - 4*y*c*f*g - 4*z*b^2*g + 4*z*b*c*f - 4*z*b*f*g + 4*z*c*f^2
+
+-> paired (x y z w a b c d e f g h : ℝ) : ℝ :=
+    - w*a*c*f - w*a*f*g + w*b*c*e + w*b*e*g - w*c^2*h + w*c*d*g - w*c*g*h + w*d*g^2 + x*a*b*f +
+    x*a*f^2 - x*b^2*e + x*b*c*h - x*b*d*g - x*b*e*f + x*c*f*h - x*d*f*g - y*a^2*f + y*a*b*e -
+    y*a*c*h + y*a*d*g - y*a*e*f + y*b*e^2 - y*c*e*h + y*d*e*g + z*a*d*f + z*a*f*h - z*b*d*e -
+    z*b*e*h + z*c*d*h + z*c*h^2 - z*d^2*g - z*d*g*h
+
+-> oblique (x y z w a b c d e f g h : ℝ) : ℝ :=
+    3*w*a*b*g - 6*w*a*c*g + 3*w*a*f*g - 6*w*a*g^2 - 3*w*b^2*h - 3*w*b*c*e + 12*w*b*c*h + 3*w*b*d*f -
+    6*w*b*d*g - 3*w*b*f*h + 6*w*b*g*h + 6*w*c^2*e - 12*w*c^2*h - 6*w*c*d*f + 12*w*c*d*g -
+    3*w*c*e*f + 6*w*c*e*g + 6*w*c*f*h - 12*w*c*g*h + 3*w*d*f^2 - 12*w*d*f*g + 12*w*d*g^2 +
+    3*x*a*c*g + 3*x*a*g^2 - 3*x*b*c*h - 3*x*b*g*h - 3*x*c^2*e + 6*x*c^2*h + 3*x*c*d*f -
+    6*x*c*d*g - 3*x*c*e*g + 6*x*c*g*h + 3*x*d*f*g - 6*x*d*g^2 - 3*y*a*d*g - 3*y*a*g*h +
+    3*y*b*d*h + 3*y*b*h^2 + 3*y*c*d*e - 6*y*c*d*h + 3*y*c*e*h - 6*y*c*h^2 - 3*y*d^2*f +
+    6*y*d^2*g - 3*y*d*f*h + 6*y*d*g*h - 3*z*a^2*g + 3*z*a*b*h + 3*z*a*c*e - 6*z*a*c*h -
+    3*z*a*d*f + 12*z*a*d*g - 3*z*a*e*g + 6*z*a*g*h - 6*z*b*d*h + 3*z*b*e*h - 6*z*b*h^2 -
+    6*z*c*d*e + 12*z*c*d*h + 3*z*c*e^2 - 12*z*c*e*h + 12*z*c*h^2 + 6*z*d^2*f - 12*z*d^2*g -
+    3*z*d*e*f + 6*z*d*e*g + 6*z*d*f*h - 12*z*d*g*h
+
+-> dense (x y z w a b c d e f g h : ℝ) : ℝ :=
+    3*w*a^2*f + 6*w*a^2*g - 9*w*a^2*h - 3*w*a*b*e + 7*w*a*b*f + 29*w*a*b*g - 42*w*a*b*h - 6*w*a*c*e -
+    26*w*a*c*f - 22*w*a*c*g + 66*w*a*c*h + 9*w*a*d*e + 21*w*a*d*f - 33*w*a*d*g + 3*w*a*e*f +
+    6*w*a*e*g - 9*w*a*e*h + 7*w*a*f^2 + 3*w*a*f*g - 21*w*a*f*h - 22*w*a*g^2 + 33*w*a*g*h -
+    7*w*b^2*e + 35*w*b^2*g - 49*w*b^2*h - 3*w*b*c*e - 35*w*b*c*f - 55*w*b*c*g + 154*w*b*c*h +
+    21*w*b*d*e + 49*w*b*d*f - 77*w*b*d*g - 3*w*b*e^2 - 7*w*b*e*f + 26*w*b*e*g - 21*w*b*e*h +
+    35*w*b*f*g - 49*w*b*f*h - 55*w*b*g^2 + 77*w*b*g*h + 22*w*c^2*e + 55*w*c^2*f - 121*w*c^2*h -
+    33*w*c*d*e - 77*w*c*d*f + 121*w*c*d*g - 6*w*c*e^2 - 29*w*c*e*f + 22*w*c*e*g + 33*w*c*e*h -
+    35*w*c*f^2 + 55*w*c*f*g + 77*w*c*f*h - 121*w*c*g*h + 9*w*d*e^2 + 42*w*d*e*f - 66*w*d*e*g +
+    49*w*d*f^2 - 154*w*d*f*g + 121*w*d*g^2 + x*a*b*f + 2*x*a*b*g - 3*x*a*b*h + 2*x*a*c*f +
+    4*x*a*c*g - 6*x*a*c*h - 3*x*a*d*f - 6*x*a*d*g + 9*x*a*d*h + x*a*f^2 + 4*x*a*f*g - 6*x*a*f*h +
+    4*x*a*g^2 - 12*x*a*g*h + 9*x*a*h^2 - x*b^2*e + 5*x*b^2*g - 7*x*b^2*h - 4*x*b*c*e - 5*x*b*c*f +
+    10*x*b*c*g - 3*x*b*c*h + 6*x*b*d*e + 7*x*b*d*f - 26*x*b*d*g + 21*x*b*d*h - x*b*e*f -
+    2*x*b*e*g + 3*x*b*e*h + 5*x*b*f*g - 7*x*b*f*h + 10*x*b*g^2 - 29*x*b*g*h + 21*x*b*h^2 -
+    4*x*c^2*e - 10*x*c^2*f + 22*x*c^2*h + 12*x*c*d*e + 29*x*c*d*f - 22*x*c*d*g - 33*x*c*d*h -
+    2*x*c*e*f - 4*x*c*e*g + 6*x*c*e*h - 5*x*c*f^2 - 10*x*c*f*g + 26*x*c*f*h + 22*x*c*g*h -
+    33*x*c*h^2 - 9*x*d^2*e - 21*x*d^2*f + 33*x*d^2*g + 3*x*d*e*f + 6*x*d*e*g - 9*x*d*e*h +
+    7*x*d*f^2 + 3*x*d*f*g - 21*x*d*f*h - 22*x*d*g^2 + 33*x*d*g*h - y*a^2*f - 2*y*a^2*g +
+    3*y*a^2*h + y*a*b*e - 5*y*a*b*g + 7*y*a*b*h + 2*y*a*c*e + 10*y*a*c*f + 10*y*a*c*g -
+    26*y*a*c*h - 3*y*a*d*e - 14*y*a*d*f - 3*y*a*d*g + 21*y*a*d*h - y*a*e*f - 2*y*a*e*g +
+    3*y*a*e*h + 5*y*a*f*g - 7*y*a*f*h + 10*y*a*g^2 - 29*y*a*g*h + 21*y*a*h^2 - 5*y*b*c*e +
+    25*y*b*c*g - 35*y*b*c*h + 7*y*b*d*e - 35*y*b*d*g + 49*y*b*d*h + y*b*e^2 - 10*y*b*e*g +
+    14*y*b*e*h + 25*y*b*g^2 - 70*y*b*g*h + 49*y*b*h^2 - 10*y*c^2*e - 25*y*c^2*f + 55*y*c^2*h +
+    29*y*c*d*e + 70*y*c*d*f - 55*y*c*d*g - 77*y*c*d*h + 2*y*c*e^2 + 5*y*c*e*f - 10*y*c*e*g +
+    3*y*c*e*h - 25*y*c*f*g + 35*y*c*f*h + 55*y*c*g*h - 77*y*c*h^2 - 21*y*d^2*e - 49*y*d^2*f +
+    77*y*d^2*g - 3*y*d*e^2 - 7*y*d*e*f + 26*y*d*e*g - 21*y*d*e*h + 35*y*d*f*g - 49*y*d*f*h -
+    55*y*d*g^2 + 77*y*d*g*h - 2*z*a^2*f - 4*z*a^2*g + 6*z*a^2*h + 2*z*a*b*e - 5*z*a*b*f -
+    20*z*a*b*g + 29*z*a*b*h + 4*z*a*c*e + 10*z*a*c*f - 22*z*a*c*h - 6*z*a*d*e - 3*z*a*d*f +
+    44*z*a*d*g - 33*z*a*d*h - 2*z*a*e*f - 4*z*a*e*g + 6*z*a*e*h - 5*z*a*f^2 - 10*z*a*f*g +
+    26*z*a*f*h + 22*z*a*g*h - 33*z*a*h^2 + 5*z*b^2*e - 25*z*b^2*g + 35*z*b^2*h + 10*z*b*c*e +
+    25*z*b*c*f - 55*z*b*c*h - 26*z*b*d*e - 35*z*b*d*f + 110*z*b*d*g - 77*z*b*d*h + 2*z*b*e^2 +
+    5*z*b*e*f - 10*z*b*e*g + 3*z*b*e*h - 25*z*b*f*g + 35*z*b*f*h + 55*z*b*g*h - 77*z*b*h^2 -
+    22*z*c*d*e - 55*z*c*d*f + 121*z*c*d*h + 4*z*c*e^2 + 20*z*c*e*f - 44*z*c*e*h + 25*z*c*f^2 -
+    110*z*c*f*h + 121*z*c*h^2 + 33*z*d^2*e + 77*z*d^2*f - 121*z*d^2*g - 6*z*d*e^2 - 29*z*d*e*f +
+    22*z*d*e*g + 33*z*d*e*h - 35*z*d*f^2 + 55*z*d*f*g + 77*z*d*f*h - 121*z*d*g*h

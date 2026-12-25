@@ -277,3 +277,15 @@ import ordered_exchange
 + reject.unrestricted_act (a b c d : ℝ) (ps : list Momentum) (f : Momentum → ℝ) (r : Momentum) :
     exchange.word mom.add mom.det f (map (mom.act a b c d) ps) (mom.act a b c d r) =
       exchange.word mom.add mom.det (fun s => f (mom.act a b c d s)) ps r
+
++ reject.wrong_orientation : ∃ f : ℚ → ℚ → ℚ → ℚ → ℚ,
+    (∀ x y a b c d : ℚ, (a*d-b*c)*(x*(b+d)-y*(a+c)) = f a b c d * f x y (a+c) (b+d)) ∧
+    f 1 0 0 1 = 2
+
++ reject.fake_diagonal : ∃ f : ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ x y a b c d : ℝ, (a*d-b*c)*(x*(b+d)-y*(a+c)) + (x*b-y*a)*c^2 =
+      f x y a b * f (x+a) (y+b) c d - f x y c d * f (x+c) (y+d) a b
+
++ reject.changed_pair : ∃ f : ℝ → ℝ → ℝ → ℝ → ℝ,
+    (∀ x y a b c d : ℝ, (a*d-b*c)*(x*(b+d)-y*(a+c)) =
+      f a b c d * f x y (a+c) (b-d)) ∧ f 1 0 0 1 = 1

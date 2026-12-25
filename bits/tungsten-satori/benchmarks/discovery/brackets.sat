@@ -1,0 +1,32 @@
++ problem.infer_swap : ∃ b : ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ x y u v s t : ℝ,
+      x*u*v*t + x*u*t^2 - x*v^2*s - x*v*s*t - y*u^2*t + y*u*v*s - y*u*s*t + y*v*s^2 =
+      b x y u v * b (x+u) (y+v) s t - b x y s t * b (x+s) (y+t) u v
+
++ problem.orient_swap : ∃ f : ℚ → ℚ → ℚ → ℚ → ℚ,
+    (∀ a b c d e g : ℚ, f c d e g * f a b (c+e) (d+g) =
+      a*c*d*g+a*c*g^2-a*d^2*e-a*d*e*g-b*c^2*g+b*c*d*e-b*c*e*g+b*d*e^2) ∧
+    f 0 1 1 0 = 1
+
++ problem.rational_swap : ∃ f : ℚ → ℚ → ℚ → ℚ → ℚ,
+    (∀ x y a b c d : ℚ, 25/9*(x*b-y*a+x*d-y*c)*(a*d-b*c) =
+      f x y a b * f (x+a) (y+b) c d - f x y c d * f (x+c) (y+d) a b) ∧
+    f 1 0 0 1 = 5/3
+
++ problem.degenerate_swap : ∃ b : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ r s t x y z u v w : ℝ,
+      s*y*z*w + s*y*w^2 - s*z^2*v - s*z*v*w - t*y^2*w + t*y*z*v - t*y*v*w + t*z*v^2 =
+      b x y z u v w * b r s t (x+u) (y+v) (z+w)
+
++ problem.oblique_swap : ∃ b : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
+    (∀ x y z a c d u v w : ℝ,
+      (a*v-c*u+2*d*u-2*a*w+3*c*w-3*d*v)*
+      (x*(c+v)-y*(a+u)+2*z*(a+u)-2*x*(d+w)+3*y*(d+w)-3*z*(c+v)) =
+      b x y z a c d * b (x+a) (y+c) (z+d) u v w - b x y z u v w * b (x+u) (y+v) (z+w) a c d) ∧
+    b 1 0 0 0 1 0 = 1
+
++ problem.paired_swap : ∃ b : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ x y z w a c d e f g h i : ℝ,
+      (x*c-y*a+2*z*e-2*w*d)*((x+a)*g-(y+c)*f+2*(z+d)*i-2*(w+e)*h) -
+      (x*g-y*f+2*z*i-2*w*h)*((x+f)*c-(y+g)*a+2*(z+h)*e-2*(w+i)*d) =
+        b a c d e f g h i * b x y z w (a+f) (c+g) (d+h) (e+i)

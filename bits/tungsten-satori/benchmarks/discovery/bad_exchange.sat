@@ -1,0 +1,16 @@
+-> zero_exchange (r s a b c d : ℝ) : ℝ := 0
+
+-> unrelated (x y a b c d : ℝ) : ℝ := x*a*d+y*b*c
+
+-> diagonal_only (r s a b c d : ℝ) : ℝ :=
+    (a*d-b*c)*(r*(b+d)-s*(a+c)) + (r*b-s*a)*c^2
+
+-> not_a_square (r s a b c d : ℝ) : ℝ := r*a*d^2+s*b*c^2
+
+-> symmetric_square (r s a b c d : ℝ) : ℝ :=
+    (a*c+b*d)*(r*c+s*d)
+
+-> extra_coordinate (r s t a b c x y z : ℝ) : ℝ :=
+    (a*y-b*x)*(r*(b+y)-s*(a+x)) + t*b*z^2
+
+-> ungrouped (r s a b c : ℝ) : ℝ := r*a*c^2 - s*b*c^2

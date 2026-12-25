@@ -16,22 +16,22 @@ D=bits/tungsten-satori/benchmarks/discovery
 TUNGSTEN_MEMORY_LIMIT=2400M ruby "$D/run.rb" /tmp/satori
 /tmp/satori prove "$D/numerators.sat"
 /tmp/satori prove "$D/weights.sat" > /tmp/weights.sat && /tmp/satori --audit --no-cache /tmp/weights.sat
+/tmp/satori discover-exchange "$D/raw_exchange.sat" > /tmp/exchange.sat &&
+  /tmp/satori --audit --no-cache /tmp/exchange.sat
 ```
 
-The suite contains 200 problems, 71 controls and seven additional tests
-with a single missing premise. The 18 additions cover intermediate maps,
-symmetries, a four-dimensional exchange coefficient and ordered products
-of arbitrary length. Given those 18 statements and the same new library
-import, the release at `66093bb83` solved six. This pass solved all 18.
+The suite contains 206 statement-only problems, 74 controls and seven
+additional tests with a single missing premise. On the six new bracket
+statements the release at `1f754d190` solved zero. This pass solved all six.
 These are development examples. The [historical survey](../history/README.md)
 measures a separate selection including problems that remain open.
 
-In one local release run bare `auto` solved 18/200. Discovery solved
-200/200 in 3.544 seconds with warm imports and printed 559 witnesses,
-including 495 lambda expressions, plus 17 intermediate lemmas. All 71
-controls stayed open in 3.698 seconds. The seven missing-premise
-variants also remained open. An uncached audit replayed all 200 proofs
-and 79 reference comparisons in 21.522 seconds. These are
+In one local release run bare `auto` solved 18/206. Discovery solved
+206/206 in 3.011 seconds with warm imports and printed 565 witnesses,
+including 501 lambda expressions, plus 17 intermediate lemmas. All 74
+controls stayed open in 3.579 seconds. The seven missing-premise
+variants also remained open. An uncached audit replayed all 206 proofs
+and 85 reference comparisons in 19.560 seconds. These are
 single observations. An open goal alone does not establish that a
 statement is false. In particular, the control with x² = y² = 0
 tests the absence of a polynomial power basis.
@@ -79,12 +79,39 @@ the cached imports. The percentages compare two-run means on one Mac.
 | [Eight physics problems](physics.sat) | Recover linear factors, exchange coefficients in two and four coordinates and an effective bond weight |
 | [Seven bridge problems](bridges.sat) | Invent missing arguments, compose maps, join two implications and check side conditions |
 | [Six symmetries](symmetry.sat) | Solve polynomial constraints on linear and affine maps and an infinitesimal generator |
-| [Four ordered products](exchange.sat) | Specialize exchange and covariance to arbitrary lists, check Jacobi and recover a missing operation |
+| [Four ordered product problems](exchange.sat) | Specialize exchange and covariance to arbitrary lists, check Jacobi and recover a missing operation |
+| [Six bracket problems](brackets.sat) | Recover an unknown bilinear operation, choose an orientation and fit a rational scale |
 
 [Auxiliary objects and physics](OBJECTS.md) gives the inputs and the
 limits of each experiment, including which modular results are explicit
 hypotheses. The modular contradiction is conditional. The general
 Fermat statement in the historical survey remains open.
+
+### From an exchange polynomial to a proof file
+
+The [six inputs](raw_exchange.sat) are expanded scalar polynomials with
+no supplied theorem statements. The command sees each input as three
+blocks of coordinates. The examples include a negative update scale, a
+three-dimensional form with an unused coordinate and a dense four-dimensional
+form with six independent nonzero entries.
+
+For each input, `discover-exchange` generates 16 checked theorems. They
+include the bracket reconstruction, the Jacobi relation, a parameterized
+symmetry with its inverse, preservation of the original polynomial,
+and induction for a swap at any position in an ordered word. A separate
+audit runs the printed file, then checks the bracket, the matrix defining
+the symmetry and the exchange coefficient against independent formulas.
+It also checks the exact swap and covariance signatures with arbitrary
+terminal functions. These 96 generated theorems and 30 comparisons are
+counted separately from the statement-only results. All seven
+[out-of-model polynomials](bad_exchange.sat) must be rejected.
+On the same run, generation took 0.714 seconds and uncached replay
+with reference checks took 0.815 seconds. The previous release also
+checked the generated file and rejected a flipped Jacobi sign.
+
+See [the search model and its limits](OBJECTS.md#discovery-from-a-polynomial).
+The command imports only `list`, so the existing exchange theorems
+are unavailable to the generated proof.
 
 ### Weighted DETOUR enumeration
 

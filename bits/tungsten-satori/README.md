@@ -311,13 +311,39 @@ independent of spectator momenta and an effective Ising coupling.
 at any position in a list and its covariance under bracket-preserving
 additive maps. See the [inputs and limits](benchmarks/discovery/OBJECTS.md).
 
+### Recovering exchange laws from a polynomial
+
+`satori discover-exchange` takes one to sixteen scalar definitions, each
+with three equal coordinate blocks r, p and q of dimension two to four
+over ℝ. For example, try this expanded polynomial.
+
+```text
+-> plane (x y a b e f : ℝ) : ℝ :=
+    x*a*b*f + x*a*f^2 - x*b^2*e - x*b*e*f - y*a^2*f + y*a*b*e - y*a*e*f + y*b*e^2
+```
+
+The command prints ordinary Satori source. It infers an alternating
+bracket, a family of symmetries, a Jacobi relation and a swap invariant
+for arbitrary lists. Only the list library is imported. The search
+assumes a bilinear bracket and a scalar multiple of each incoming
+momentum as the state increment. It normalizes the first nonzero
+bracket entry to one. See [what is inferred](benchmarks/discovery/OBJECTS.md#discovery-from-a-polynomial)
+for the ambiguity in scale and the bounds on this search.
+
+```sh
+D=bits/tungsten-satori/benchmarks/discovery
+/tmp/satori discover-exchange "$D/raw_exchange.sat" > /tmp/exchange.sat &&
+  /tmp/satori --audit --no-cache /tmp/exchange.sat
+```
+
 The [discovery benchmark](benchmarks/discovery/README.md) compares bare
-`auto` and `prove` on 200 statement-only problems. It checks 559 explicit
-witnesses including 495 lambda expressions, at least 15 intermediate
-lemmas, 71 controls and seven variants missing individual premises.
-A separate uncached audit checks the scripts and 79 reference identities,
-including the recovered Frey cubic, nine soft factors, six transformations
-and two Jacobi identities. Run it with the release binary above.
+`auto` and `prove` on 206 statement-only problems. It checks 565 explicit
+witnesses including 501 lambda expressions, at least 15 intermediate
+lemmas, 74 controls and seven variants missing individual premises.
+A fresh audit checks the scripts and 85 reference identities. The separate
+polynomial experiment generates 96 proofs from six inputs, checks 30
+references and rejects seven other polynomials. Run both with the release
+binary above.
 
 ```sh
 ruby bits/tungsten-satori/benchmarks/discovery/run.rb /tmp/satori

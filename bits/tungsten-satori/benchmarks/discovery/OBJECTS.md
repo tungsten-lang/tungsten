@@ -215,6 +215,71 @@ general wall-crossing law, or establish a new physical result. For the
 distinction between kinematic and index wall crossing see
 [Single-Minus Graviton Amplitudes from Matrix Theory, §6](https://arxiv.org/pdf/2608.25239#page=20).
 
+### Discovery from a polynomial
+
+The [polynomial inputs](raw_exchange.sat) have no imports, theorem
+statements or hints. Each definition has three ordered blocks of real
+coordinates, r, p and q. The search has a specific model for an exchange.
+Inserting p multiplies the running product by an unknown alternating
+bilinear form B(r,p) and updates the state to r + d p. The input is the
+difference E of the weights of the paths p,q and q,p. The [implementation](../../lib/exchange_discovery.w)
+searches over exact rational coefficients, two to four coordinates per
+block and nonzero forms. It limits the normalized input to 288 monomials
+and bounds expansion before normalization.
+
+**Identifiability.** Replacing B by c B and d by d/c² gives the same E
+for nonzero c. In particular E cannot choose an orientation. The command
+normalizes the leading entry of B to +1 in coordinate order. It reports
+the resulting d in the state update and proves the relation K = d B.
+In the separate [existential problems](brackets.sat), `prove` can use
+a supplied point value to pick an orientation or a rational square root
+of the scale. Each alternative goes through DETOUR.
+
+**Reconstruction.** At r = p the input must reduce to d B(p,q)². The
+leading coefficient determines d in this normalization. Starting from
+the leading monomial, search divides the leading residual by twice the
+leading term of the partial root and subtracts the change of its square.
+Every term has to pair one coordinate of p with one of q. It checks
+alternation and compares the two reconstructed paths against every
+coefficient of E. The [diagonal-only control](bad_exchange.sat) adds
+a term that vanishes at r = p and fails the last test.
+
+**Relations.** Exact column elimination tracks the dependency among
+polynomials, with a column for every candidate term. Several searches
+reuse that operation.
+
+- Infer a merge M = a p + b q from the final states of both paths. All
+  components must agree so the same continuation can follow either path.
+- Fit the difference of the path weights to K(p,q) B(r,M). Every pᵢqⱼ
+  gets an independent coefficient in K. This establishes a relation
+  whose coefficient stays fixed as the initial state changes.
+- Form the three pairings K(p,q) K(M(p,q),s), K(p,s) K(M(p,s),q)
+  and K(q,s) K(M(q,s),p). Their dependency gives signs (+,−,+) in
+  that order. Skew symmetry converts this to cyclic Jacobi.
+- Search for a family of transformations T(x) = x + t L(x,u) u. Solve
+  the first variation of B(T(x),T(y)) for the full matrix of L. The
+  printed proofs verify preservation for every t and direction u, the
+  inverse at −t, preservation of E, and covariance of the ordered word.
+  A separate lemma proves L(T(x),u) = L(x,u) so the inverse proof
+  can use the same scalar twice without expanding a nested polynomial.
+  This searches one family of transformations. It does not classify
+  the entire symmetry group.
+
+**Induction.** The generated word uses the reconstructed multiplier
+and state update. Agreement of terminal states leaves one arbitrary
+suffix value. Search first attempts prefix induction at fixed r. The
+step needs the hypothesis at r + d a after prepending a. Generalizing
+over r allows the rewriter to infer this argument from the recursive
+call. The emitted theorem covers every prefix, suffix, starting state
+and terminal function. The candidate families and proof strategies are
+programmed into the solver. The coefficients, signs, and successful
+generalization come from the search.
+
+The certificate imports only `list`. It includes the original definitions
+and ordinary proofs that a checker without the new search command can
+replay. This is a bounded algebraic experiment on the ordered product.
+It makes no claim about additional kinematic regions or new amplitudes.
+
 ### Correlated-disorder Ising model
 
 For t = tanh βₚ, the two normalized local bond sums are supplied in

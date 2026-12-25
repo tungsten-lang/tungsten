@@ -331,6 +331,14 @@
         rescue _err
           # Unsupported ring expressions can still match other rules.
           proposal = nil
+      if c.b.ty.fun?() && c.b.ty.cod.fun?() && dest_unop_op(c.b.b, OP_EX) == nil
+        begin
+          exchange = ExchangeWitness.new().propose(c.b)
+          if !exchange.empty?()
+            return exchange
+        rescue unsupported
+          # Outside the bounded polynomial model.
+          exchange = []
       if c.b.ty.fun?() || (ty_eq(c.b.ty, ty_nat) && dest_unop_op(c.b.b, OP_EX) != nil)
         synthesis = PolynomialWitness.new(@probe)
         candidate = synthesis.synthesize(c.b)

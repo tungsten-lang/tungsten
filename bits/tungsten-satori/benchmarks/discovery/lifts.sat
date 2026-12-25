@@ -1,0 +1,43 @@
++ problem.form_oblique : ∃ f g : ℚ → ℚ → ℚ → ℚ → ℚ,
+    ∀ x y u v : ℚ,
+      (f x y u v+2*g x y u v-3)^2 + 7*(g x y u v)^2 =
+        ((x+2*y-3)^2+7*y^2)*((u+2*v-3)^2+7*v^2)
+
++ problem.form_shear : ∃ f g : ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ x y u v : ℝ,
+      (x^2+(y-x^2)^2)*(u^2+(v-u^2)^2) =
+        (f x y u v)^2 + (g x y u v-(f x y u v)^2)^2
+
++ problem.form_triple : ∃ f g h k : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ x y z u v w : ℝ,
+      (f x y z u v w)^2 + (g x y z u v w)^2 + (h x y z u v w)^2 + (k x y z u v w)^2 =
+        (x^2+y^2+z^2)*(u^2+v^2+w^2)
+
++ problem.form_opposite : ∃ f g h k : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ,
+    (∀ x y z u v w : ℚ,
+      (f x y z u v w)^2 + (g x y z u v w)^2 + (h x y z u v w)^2 + (k x y z u v w)^2 =
+        (u^2+v^2+w^2)*(x^2+y^2+z^2)) ∧
+    k 0 1 0 0 0 1 = -1
+
++ problem.form_unequal : ∃ f g h k : ℚ → ℚ → ℚ → ℚ → ℚ,
+    ∀ x y u v : ℚ,
+      (f x y u v)^2 + 2*(g x y u v)^2 + 3*(h x y u v)^2 + 6*(k x y u v)^2 =
+        (2*x^2+3*y^2)*(2*u^2+3*v^2)
+
++ problem.form_four : ∃ f g h k : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ a b c d x y z w : ℝ,
+      (f a b c d x y z w)^2 + 2*(g a b c d x y z w)^2 +
+        3*(h a b c d x y z w)^2 + 6*(k a b c d x y z w)^2 =
+        (a^2+2*b^2+3*c^2+6*d^2)*(x^2+2*y^2+3*z^2+6*w^2)
+
++ problem.form_eight : ∃ f g h k l m n r : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ a b c d x y z w : ℝ,
+      (f a b c d x y z w)^2 + (g a b c d x y z w)^2 +
+        (h a b c d x y z w)^2 + (k a b c d x y z w)^2 +
+        2*((l a b c d x y z w)^2 + (m a b c d x y z w)^2 +
+           (n a b c d x y z w)^2 + (r a b c d x y z w)^2) =
+        (a^2+b^2+c^2+2*d^2)*(x^2+y^2+z^2+2*w^2)
+
++ problem.form_mixed : ∃ f g : ℚ → ℚ → ℚ → ℚ → ℚ,
+    ∀ x y u v : ℚ,
+      2*f x y u v*g x y u v = (2*x*y)*(2*u*v)

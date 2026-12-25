@@ -354,14 +354,35 @@ D=bits/tungsten-satori/benchmarks/discovery
 /tmp/satori prove "$D/composition.sat"
 ```
 
+### Discovering a representation from an invariant
+
+`satori discover-invariant` takes [scalar polynomials](benchmarks/discovery/invariants.sat)
+over ℚ or ℝ. For example, given only x² + y² + z² it discovers a
+four-coordinate product. The fourth component can be nonzero even when
+both inputs have fourth coordinate zero. Satori proves the norm identity
+in the larger algebra and prints a witness showing what projection loses.
+
+The search recursively completes squares, compares coordinate choices
+with DETOUR and learns multiplication coefficients from the norm equations.
+See the [construction and bounds](benchmarks/discovery/INVARIANTS.md)
+for the algebra template and the distinction between a lift and an
+operation on the original coordinates.
+
+```sh
+D=bits/tungsten-satori/benchmarks/discovery
+/tmp/satori discover-invariant "$D/invariants.sat" > /tmp/forms.sat &&
+  /tmp/satori --audit --no-cache /tmp/forms.sat
+/tmp/satori prove "$D/lifts.sat"
+```
+
 The [discovery benchmark](benchmarks/discovery/README.md) compares bare
-`auto` and `prove` on 212 statement-only problems. It checks 579 explicit
-witnesses including 515 lambda expressions, at least 15 intermediate
-lemmas, 77 controls and seven variants missing individual premises.
-A fresh audit checks the scripts and 99 reference identities. Two
-additional experiments generate 96 exchange proofs and 238 action proofs,
-check 88 reference identities and reject 16 unsupported inputs. Run
-all three with the release binary above.
+`auto` and `prove` on 220 statement-only problems. It checks 609 explicit
+witnesses including 545 lambda expressions, at least 15 intermediate
+lemmas, 80 controls and seven variants missing individual premises.
+A fresh audit checks the scripts and 129 reference identities. Three
+additional experiments generate 96 exchange proofs, 238 action proofs
+and 370 invariant proofs, check 201 reference identities and reject
+25 unsupported inputs. Run all four with the release binary above.
 
 ```sh
 ruby bits/tungsten-satori/benchmarks/discovery/run.rb /tmp/satori

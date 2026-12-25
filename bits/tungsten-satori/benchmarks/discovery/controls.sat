@@ -301,3 +301,15 @@ import ordered_exchange
     ∀ a b c d x y : ℝ,
       a*(c*x-d*y)-b*(d*x+c*y) = f a b c d*x-g a b c d*y ∧
       b*(c*x-d*y)+a*(d*x+c*y) = g a b c d*x-f a b c d*y
+
++ reject.form_truncated : ∃ f g h : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ x y z u v w : ℝ,
+      (f x y z u v w)^2 + (g x y z u v w)^2 + (h x y z u v w)^2 =
+        (x^2+y^2+z^2)*(u^2+v^2+w^2)
+
++ reject.form_shift : ∃ f g : ℝ → ℝ → ℝ → ℝ → ℝ,
+    ∀ x y u v : ℝ, (f x y u v)^2 + (g x y u v)^2 = (x^2+y^2)*(u^2-v^2)
+
++ reject.form_extra : ∃ f g : ℚ → ℚ → ℚ → ℚ → ℚ,
+    (∀ x y u v : ℚ, (f x y u v)^2 + (g x y u v)^2 = (x^2+y^2)*(u^2+v^2)) ∧
+    g 1 0 1 0 = 2

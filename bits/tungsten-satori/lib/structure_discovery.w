@@ -433,17 +433,7 @@
 
 # Replay scalar components to keep the inferred representation independent
 # of any record, group or matrix library.
-+ ActionCertificate
-  -> new(@name, @g, @m)
-    @lines = []
-    @functions = {}
-    @x = labels("x", @g.dim)
-    @a = labels("a", @g.arity)
-    @p = labels("p", @m.n)
-    @q = labels("q", @m.n)
-    @r = labels("r", @m.n)
-    @functions["input"] = ["x", "y", "z"][0...@g.dim].map(-> (axis) @name + "." + axis)
-
++ PolynomialCertificate
   -> labels(base, n)
     out = []
     n.times -> (i) out.push(base + (i+1).to_s)
@@ -453,8 +443,8 @@
     names = labels(@name + "." + label, polys.size)
     @functions[label] = names
     polys.each_with_index -> (p, i)
-      expr = discovery_named_expression(p, @g.ctx, ty_real, axes)
-      @lines.push("-> " + names[i] + " (" + args.join(" ") + " : ℝ) : ℝ := " + expr)
+      expr = discovery_named_expression(p, @g.ctx, @ty, axes)
+      @lines.push("-> " + names[i] + " (" + args.join(" ") + " : [@field]) : [@field] := " + expr)
 
   -> call(label, args)
     @functions[label].map -> (name) "(" + name + " " + args.join(" ") + ")"
@@ -463,8 +453,21 @@
     names = []
     defs.each -> (key) names += @functions[key]
     lhs.each_with_index -> (l, i)
-      @lines.push("+ " + @name + "." + label + (i+1).to_s + " (" + args.join(" ") + " : ℝ) : " + l + " = " + rhs[i])
+      @lines.push("+ " + @name + "." + label + (i+1).to_s + " (" + args.join(" ") + " : [@field]) : " + l + " = " + rhs[i])
       @lines.push("  simp only \[" + names.join(", ") + "] <;> ring")
+
++ ActionCertificate < PolynomialCertificate
+  -> new(@name, @g, @m)
+    @ty = ty_real
+    @field = "ℝ"
+    @lines = []
+    @functions = {}
+    @x = labels("x", @g.dim)
+    @a = labels("a", @g.arity)
+    @p = labels("p", @m.n)
+    @q = labels("q", @m.n)
+    @r = labels("r", @m.n)
+    @functions["input"] = ["x", "y", "z"][0...@g.dim].map(-> (axis) @name + "." + axis)
 
   -> distribute(label, args, left, right)
     sum = []

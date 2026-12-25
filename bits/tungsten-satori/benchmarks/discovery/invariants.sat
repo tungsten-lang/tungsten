@@ -1,0 +1,27 @@
+-> disk (x y : ℝ) : ℝ := x^2 + y^2
+
+-> oblique (x y : ℝ) : ℝ := x^2 + 4*x*y + 11*y^2 - 6*x - 12*y + 9
+
+-> saddle (x y : ℝ) : ℝ := x^2 - 3*y^2
+
+-> sphere (x y z : ℝ) : ℝ := x^2 + y^2 + z^2
+
+-> scaled (x y z : ℝ) : ℝ := 4*x^2 + 9*y^2 + 16*z^2
+
+-> unequal (x y : ℝ) : ℝ := 2*x^2 + 3*y^2
+
+-> hidden (x y z : ℝ) : ℝ :=
+    x^2 + y^2 - 2*x^2*y + x^4 + z^2 - 2*z*y^2 + 4*z*x^2*y - 2*z*x^4
+    + y^4 - 4*y^3*x^2 + 6*y^2*x^4 - 4*y*x^6 + x^8
+
+-> tensor (a b c d : ℝ) : ℝ := a^2 + 2*b^2 + 3*c^2 + 6*d^2
+
+-> mismatch (a b c d : ℝ) : ℝ := a^2 + b^2 + c^2 + 2*d^2
+
+-> five (a b c d e : ℝ) : ℝ := a^2 + b^2 + c^2 + d^2 + e^2
+
+-> isotropic (x y : ℚ) : ℚ := 2*x*y
+
+-> buried (x y z : ℚ) : ℚ := x*y + z^2 - 2*z*x^2 + x^4
+
+-> choice (x y : ℝ) : ℝ := 2*x^2 + 2*x*y + y^2

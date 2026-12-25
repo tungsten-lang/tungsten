@@ -21,29 +21,32 @@ TUNGSTEN_MEMORY_LIMIT=2400M ruby "$D/run.rb" /tmp/satori
 /tmp/satori discover-structure "$D/actions.sat" > /tmp/actions.sat &&
   /tmp/satori --audit --no-cache /tmp/actions.sat
 /tmp/satori prove "$D/composition.sat"
+/tmp/satori discover-invariant "$D/invariants.sat" > /tmp/forms.sat &&
+  /tmp/satori --audit --no-cache /tmp/forms.sat
+/tmp/satori prove "$D/lifts.sat"
 ```
 
-The suite contains 212 statement-only problems, 77 controls and seven
+The suite contains 220 statement-only problems, 80 controls and seven
 additional tests with a single missing premise. The release at
-`e617c7304` left all six composition statements open. This pass solved
-all six and the old checker replayed the resulting proofs.
+`2afd71f54` left all eight invariant composition statements open. This
+pass solved all eight and the old checker replayed the resulting proofs.
 These are development examples. The [historical survey](../history/README.md)
 measures a separate selection including problems that remain open.
 
-In one local release run bare `auto` solved 18/212. Discovery solved
-212/212 in 4.254 seconds with warm imports and printed 579 witnesses,
-including 515 lambda expressions, plus 17 intermediate lemmas. All 77
-controls stayed open in 4.787 seconds. The seven missing-premise
-variants also remained open. An uncached audit replayed all 212 proofs
-and 99 reference comparisons in 26.274 seconds. These are single
+In one local release run bare `auto` solved 18/220. Discovery solved
+220/220 in 3.798 seconds with warm imports and printed 609 witnesses,
+including 545 lambda expressions, plus 17 intermediate lemmas. All 80
+controls stayed open in 4.118 seconds. The seven missing-premise
+variants also remained open. An uncached audit replayed all 220 proofs
+and 129 reference comparisons in 25.681 seconds. These are single
 observations with an interpreted spec running concurrently. An open goal
 alone does not establish that a statement is false. In particular, the
 control with x² = y² = 0 tests the absence of a polynomial power basis.
 
-On the 206 statements and 74 controls shared with `e617c7304`, both
-release builds printed identical output. With the previous sources
+An earlier comparison of `e617c7304` and `2afd71f54` on 206 shared
+statements and 74 controls found identical output. With the previous sources
 rebuilt using the current toolchain, a warm run took 3.478 seconds for
-the statements. This pass took 3.446 and 3.456 seconds. Controls took
+the statements. The build at `2afd71f54` took 3.446 and 3.456 seconds. Controls took
 3.791 and 3.948 seconds before, 3.708 and 3.721 seconds after. The
 original binary built with an earlier toolchain was faster on both
 sets. These small samples do not establish a speedup.
@@ -94,6 +97,7 @@ the cached imports. The percentages compare two-run means on one Mac.
 | [Four ordered product problems](exchange.sat) | Specialize exchange and covariance to arbitrary lists, check Jacobi and recover a missing operation |
 | [Six bracket problems](brackets.sat) | Recover an unknown bilinear operation, choose an orientation and fit a rational scale |
 | [Six composition problems](composition.sat) | Infer 14 functions jointly from polynomial observations, including coupled and cubic changes of coordinates |
+| [Eight norm compositions](lifts.sat) | Recover 30 coordinates of products, including a nonlinear chart, reversed order and a lift to eight dimensions |
 
 [Auxiliary objects and physics](OBJECTS.md) gives the inputs and the
 limits of each experiment, including which modular results are explicit
@@ -118,8 +122,8 @@ It also checks the exact swap and covariance signatures with arbitrary
 terminal functions. These 96 generated theorems and 30 comparisons are
 counted separately from the statement-only results. All seven
 [out-of-model polynomials](bad_exchange.sat) must be rejected.
-On the same run, generation took 1.065 seconds and uncached replay
-with reference checks took 1.121 seconds.
+On the same run, generation took 1.062 seconds and uncached replay
+with reference checks took 1.081 seconds.
 
 See [the search model and its limits](OBJECTS.md#discovery-from-a-polynomial).
 The command imports only `list`, so the existing exchange theorems
@@ -135,13 +139,30 @@ ordered central extension and a cubic shear. The [method and limits](ACTIONS.md)
 describe what is inferred, what is assumed and which identities the
 checker verifies.
 
-In the same release run, generation took 0.102 seconds. An uncached
+In the same release run, generation took 0.100 seconds. An uncached
 audit replayed 238 generated laws and 58 independent checks of the
-embeddings, products and quadratic forms in 0.216 seconds. All nine
-[unsupported families](bad_actions.sat) were rejected. The previous
-release replayed the generated file and failed at `central.compose3`
+embeddings, products and quadratic forms in 0.220 seconds. All nine
+[unsupported families](bad_actions.sat) were rejected. The release
+at `e617c7304` replayed the generated file and failed at `central.compose3`
 when the ordered cross term was reversed. These counts are separate
 from the statement-only and exchange results.
+
+### From an invariant to a representation
+
+For each of [13 scalar forms](invariants.sat), the search recursively
+discovers coordinates, embeds them in a weighted quadratic form and
+solves for a multiplication table. It also checks whether the product
+stays inside the original coordinates. [The construction and limits](INVARIANTS.md)
+describe the search grammar, the two-sided chart checks, the distinction
+between associative and alternative products, and the independent
+reference calculation.
+
+In the same run, generation took 0.404 seconds. A fresh audit replayed
+370 laws and 113 reference checks in 0.572 seconds. All nine
+[unsupported forms](bad_invariants.sat) were rejected. The release at
+`2afd71f54` also checked the new proofs and rejected a flipped sign in
+`five.mul8`, including a failure at `five.normMul1`. These results are
+separate from the eight statement-only problems.
 
 ### Weighted DETOUR enumeration
 

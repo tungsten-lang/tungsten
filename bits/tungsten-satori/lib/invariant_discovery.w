@@ -1,0 +1,556 @@
+# Discover a polynomial chart, then a norm-composing multiplication.
+# A state records the residual form and occupied axes of the current
+# algebra. Pivot order affects both the chart and the needed extension.
++ FormState
+  ro :poly, :remaining, :weights, :used
+
+  -> new(@poly, @remaining, @weights, @used)
+    nil
+
++ FormPivot
+  ro :axis, :slot, :scale, :shift, :child, :shear
+
+  -> new(@axis, @slot, @scale, @shift, @child, @shear)
+    nil
+
+-> form_square_root(q)
+  if q[0] <= 0
+    return nil
+  r = q_make(q[0].isqrt, q[1].isqrt)
+  q_mul(r, r) == q ? r : nil
+
++ FormSearch
+  ro :frontier
+
+  -> new(@g)
+    @states = []
+    @index = {}
+    @moves = []
+    @tables = {}
+    @frontier = DiscoveryFrontier.new(self)
+
+  # F = a*x^2 + b*x + c. The new coordinate is x+b/(2a).
+  # Recurse on c-b^2/(4a), which has one fewer variable.
+  -> peel(state, axis, shear = nil)
+    square = @g.ctx.intern_mono([axis, 2])
+    a = state.poly[square]
+    if a == nil
+      return nil
+    linear = {}
+    rest = {}
+    state.poly.each -> (id, q)
+      if id == square
+        next
+      m = @g.ctx.monos[id]
+      i = 0
+      while i < m.size && m[i] < axis
+        i += 2
+      if i < m.size && m[i] == axis
+        if m[i+1] != 1
+          return nil
+        linear[@g.ctx.intern_mono(m[0...i] + m[i+2...m.size])] = q
+      else
+        rest[id] = q
+    if linear.size > 16
+      return nil
+    shift = poly_scale(linear, q_div([1, 2], a))
+    poly_add_scaled!(rest, poly_mul(shift, shift, @g.ctx), q_neg(a))
+    if rest.size > 128
+      return nil
+    placement = place(state, a)
+    if placement == nil
+      return nil
+    slot = placement[0]
+    child = FormState.new(rest, state.remaining ^ (1 << (axis-1)), placement[2], state.used | (1 << slot))
+    FormPivot.new(axis, slot, placement[1], shift, child, shear)
+
+  # Reuse a free coordinate up to a rational square. Otherwise adjoin
+  # a generator of norm a, together with its products with EVERY old
+  # basis vector. The old subspace and its norm remain unchanged.
+  -> place(state, a)
+    weights = state.weights
+    weights.each_with_index -> (w, i)
+      if (state.used & (1 << i)) == 0
+        scale = form_square_root(q_div(a, w))
+        if scale != nil
+          return [i, scale, weights]
+    if weights.size >= 8
+      return nil
+    scale = form_square_root(a) || Q_ONE
+    generator = q_div(a, q_mul(scale, scale))
+    extra = weights.map -> (w) q_mul(w, generator)
+    [weights.size, scale, weights + extra]
+
+  -> same_goal?(a, b)
+    tm_eq(a.concl, b.concl)
+
+  -> goal(state)
+    key = state.remaining.to_s + ":" + state.used.to_s + ":" + state.weights.to_s + ":" + poly_key(state.poly)
+    if @index[key] == nil
+      @index[key] = @states.size
+      @states.push(state)
+    Goal.new([], [], mk_nat(@index[key]))
+
+  -> offer(out, state, pivot)
+    if pivot == nil
+      return
+    if @moves.size >= 4096
+      raise "form: pivot budget"
+    # Width dominates the number of terms in all eight shifts.
+    width = pivot.child.weights.size - state.weights.size
+    cost = 1 + 256*width + pivot.shift.size + (pivot.scale == Q_ONE ? 0 : 1)
+    out.push([@moves.size.to_s, cost])
+    @moves.push(pivot)
+
+  # A residual such as b*x*y has no square to complete. Substituting
+  # y = u + x/b creates a unit pivot. Record the shear so the chart
+  # and its inverse can be reconstructed through the recursive steps.
+  -> mixed(out, state)
+    state.poly.each -> (id, q)
+      m = @g.ctx.monos[id]
+      if m.size != 4 || m[1] != 1 || m[3] != 1
+        next
+      i = m[0]
+      j = m[2]
+      if state.poly.has_key?(@g.ctx.intern_mono([i, 2])) || state.poly.has_key?(@g.ctx.intern_mono([j, 2]))
+        next
+      frame = @g.vars(@g.dim)
+      scale = q_div(Q_ONE, q)
+      frame[j-1] = poly_add(frame[j-1], poly_scale(frame[i-1], scale))
+      poly = @g.subst([state.poly], frame)[0]
+      transformed = FormState.new(poly, state.remaining, state.weights, state.used)
+      offer(out, state, peel(transformed, i, [j-1, scale]))
+
+  -> offers(goal, unfolds)
+    state = @states[goal.concl.val]
+    if state.remaining == 0
+      return state.poly.empty?() ? [["close", 1]] : []
+    out = []
+    @g.dim.times -> (i)
+      if (state.remaining & (1 << i)) == 0
+        next
+      offer(out, state, peel(state, i+1))
+    if out.empty?()
+      mixed(out, state)
+    out
+
+  -> try_step(node, step)
+    if step == "close"
+      weights = @states[node.concl.val].weights
+      key = weights.to_s
+      if @tables[key] == nil
+        @tables[key] = FormProduct.new(weights)
+      if !@tables[key].solve()
+        return nil
+      return [[], []]
+    pivot = @moves[step.to_i]
+    [[pivot], [goal(pivot.child)]]
+
+  -> discover(poly)
+    if poly.empty?() || poly.size > 128
+      return nil
+    poly.each -> (id, _)
+      m = @g.ctx.monos[id]
+      if (!m.empty?() && m[m.size-2] > @g.dim) || @g.degree(id) > 12
+        return nil
+    start = FormState.new(poly, (1 << @g.dim)-1, [Q_ONE], 0)
+    pivots = @frontier.solve(goal(start))
+    if pivots == nil
+      return nil
+    state = pivots[pivots.size-1].child
+    FormChart.new(@g, pivots, @tables[state.weights.to_s])
+
+# Search signed monomial products e_i*e_j = t_ij e_(i xor j).
+# Matching squared terms determines magnitudes. The coefficient of
+# p_i*p_k*q_j*q_l must vanish for l = i xor j xor k. Every earlier
+# row k with l < j gives a forced value for the next entry t_ij.
++ FormProduct
+  ro :weights, :table, :n
+
+  -> new(@weights)
+    @n = @weights.size
+    @table = [Array.new(@n, Q_ONE)]
+    (@n-1).times -> (_) @table.push([Q_ONE])
+    @fuel = 4096
+    @solved = nil
+
+  -> constrained(i, j, value)
+    i.times -> (k)
+      l = i ^ j ^ k
+      if l < j
+        a = q_mul(@weights[i ^ j], q_mul(value, @table[k][l]))
+        b = q_mul(@weights[i ^ l], q_mul(@table[i][l], @table[k][j]))
+        if a != q_neg(b)
+          return false
+    true
+
+  -> fill(i, j)
+    if i >= @n
+      return true
+    if j >= @n
+      return fill(i+1, 1)
+    @fuel -= 1
+    if @fuel < 0
+      return false
+    magnitude = form_square_root(q_div(q_mul(@weights[i], @weights[j]), @weights[i ^ j]))
+    if magnitude == nil
+      return false
+    [magnitude, q_neg(magnitude)].each -> (value)
+      if constrained(i, j, value)
+        @table[i].push(value)
+        if fill(i, j+1)
+          return true
+        @table[i].pop()
+    false
+
+  -> solve()
+    if @solved == nil
+      @solved = fill(1, 1)
+    @solved
+
+  -> product(g, a, b)
+    out = g.zero(@n)
+    @n.times -> (i)
+      @n.times -> (j)
+        if !a[i].empty?() && !b[j].empty?()
+          if a[i].size*b[j].size > 256
+            raise "form: product budget"
+          poly_add_scaled!(out[i ^ j], poly_mul(a[i], b[j], g.ctx), @table[i][j])
+    out
+
+  # Detect a failure of associativity on basis elements before choosing
+  # the laws to replay. A nonzero component supplies a concrete witness.
+  -> discrepancy()
+    @n.times -> (i)
+      @n.times -> (j)
+        @n.times -> (k)
+          l = q_mul(@table[i][j], @table[i ^ j][k])
+          r = q_mul(@table[j][k], @table[i][j ^ k])
+          if l != r
+            return [i, j, k, i ^ j ^ k, q_sub(l, r)]
+    nil
+
++ FormChart
+  ro :pivots, :algebra, :encode, :decode, :folded, :norm, :mul, :conj
+
+  -> new(@g, @pivots, @algebra)
+    n = @algebra.n
+    @encode = @g.zero(n)
+    @decode = @g.zero(@g.dim)
+    @folded = @g.zero(n)
+    x = @g.vars(@g.dim)
+    p = @g.vars(n)
+    @pivots.each -> (v)
+      if v.shear != nil
+        j = v.shear[0]
+        x[j] = poly_add(x[j], poly_scale(x[v.axis-1], q_neg(v.shear[1])))
+      shift = @g.subst([v.shift], x)[0]
+      @encode[v.slot] = poly_scale(poly_add(x[v.axis-1], shift), v.scale)
+    i = @pivots.size - 1
+    while i >= 0
+      v = @pivots[i]
+      shift = @g.subst([v.shift], @decode)[0]
+      @folded[v.slot] = shift
+      @decode[v.axis-1] = poly_add(poly_scale(p[v.slot], q_div(Q_ONE, v.scale)), poly_scale(shift, Q_NEG_ONE))
+      if v.shear != nil
+        j = v.shear[0]
+        @decode[j] = poly_add(@decode[j], poly_scale(@decode[v.axis-1], v.shear[1]))
+      i -= 1
+    @norm = {}
+    @conj = []
+    n.times -> (j)
+      @norm[@g.ctx.intern_mono([j+1, 2])] = @algebra.weights[j]
+      @conj.push(poly_scale(p[j], j == 0 ? Q_ONE : Q_NEG_ONE))
+    @mul = @algebra.product(@g, p, @g.vars(n, n))
+
+  -> pair()
+    a = @encode
+    b = @g.subst(@encode, @g.vars(@g.dim, @g.dim))
+    @algebra.product(@g, a, b)
+
+# Check the chart and product in the ordinary prover. A lifted product
+# need not land in the image of the input coordinates.
++ FormCertificate < PolynomialCertificate
+  -> new(@name, @g, @chart, @ty)
+    @field = @ty.name == "rat" ? "ℚ" : "ℝ"
+    @a = @chart.algebra
+    @n = @a.n
+    @lines = []
+    @functions = {"input" => [@name]}
+    @x = binders("x", @g.dim)
+    @y = binders("y", @g.dim)
+    @p = binders("p", @n)
+    @q = binders("q", @n)
+    @r = binders("r", @n)
+
+  # A local variable must not shadow the scalar definition used by
+  # embed, compose and the transported action.
+  -> binders(prefix, n)
+    names = labels(prefix, n)
+    names.include?(@name) ? labels(prefix + "v", n) : names
+
+  -> basis(i)
+    out = Array.new(@n, "0")
+    out[i] = "1"
+    out
+
+  -> size_of(p)
+    cost = 0
+    p.each -> (id, _) cost += 1 + @g.degree(id)
+    cost
+
+  # Fold a shift back into earlier productions when it shortens the
+  # expression. The inverse chart substitutes only already solved axes.
+  -> encoders()
+    names = labels(@name + ".encode", @n)
+    @functions["encode"] = names
+    calls = call("encode", @x)
+    exprs = Array.new(@n, "0")
+    order = []
+    sheared = @chart.pivots.any?(-> (v) v.shear != nil)
+    i = @chart.pivots.size-1
+    while i >= 0
+      pivot = @chart.pivots[i]
+      slot = pivot.slot
+      order.push(slot)
+      expr = discovery_named_expression(@chart.encode[slot], @g.ctx, @ty, @x)
+      folded = @chart.folded[slot]
+      if !sheared && size_of(folded) < size_of(pivot.shift)
+        part = discovery_named_expression(folded, @g.ctx, @ty, calls)
+        expr = @x[pivot.axis-1] + " + " + part
+        if pivot.scale != Q_ONE
+          expr = "(" + show_lit(mk_lit(pivot.scale, @ty)) + ")*(" + expr + ")"
+      exprs[slot] = expr
+      i -= 1
+    @n.times -> (j)
+      if !order.include?(j)
+        order.push(j)
+    order.each -> (j)
+      @lines.push("-> " + names[j] + " (" + @x.join(" ") + " : [@field]) : [@field] := " + exprs[j])
+
+  -> mul(a, b)
+    call("mul", a + b)
+
+  -> norm(a)
+    call("norm", a)[0]
+
+  -> associator()
+    diff = @a.discrepancy()
+    if diff == nil
+      law("assoc", @p+@q+@r, mul(mul(@p, @q), @r), mul(@p, mul(@q, @r)), ["mul"])
+      return
+    law("altLeft", @p+@q, mul(mul(@p, @p), @q), mul(@p, mul(@p, @q)), ["mul"])
+    law("altRight", @p+@q, mul(mul(@p, @q), @q), mul(@p, mul(@q, @q)), ["mul"])
+    x = basis(diff[0])
+    y = basis(diff[1])
+    z = basis(diff[2])
+    lhs = mul(mul(x, y), z)[diff[3]]
+    rhs = mul(x, mul(y, z))[diff[3]]
+    @lines.push("+ " + @name + ".associator : " + lhs + " - " + rhs + " = " + show_lit(mk_lit(diff[4], @ty)))
+    @lines.push("  simp only \[" + @functions["mul"].join(", ") + "] <;> ring")
+
+  -> emit(cost)
+    @lines.push("-- [@name] invariant [@g.dim] -> [@n], DETOUR cost [cost]")
+    encoders()
+    define("decode", @p, @chart.decode, @p)
+    define("norm", @p, [@chart.norm], @p)
+    define("mul", @p+@q, @chart.mul, @p+@q)
+    define("conj", @p, @chart.conj, @p)
+    x = call("encode", @x)
+    y = call("encode", @y)
+    fx = call("input", @x)[0]
+    fy = call("input", @y)[0]
+    projected = Array.new(@n, "0")
+    @chart.pivots.each -> (v) projected[v.slot] = @p[v.slot]
+    law("embed", @x, [norm(x)], [fx], ["input", "encode", "norm"])
+    law("recover", @x, call("decode", x), @x, ["encode", "decode"])
+    law("project", @p, call("encode", call("decode", @p)), projected, ["encode", "decode"])
+    law("left", @p, mul(basis(0), @p), @p, ["mul"])
+    law("right", @p, mul(@p, basis(0)), @p, ["mul"])
+    adjoint = Array.new(@n, "0")
+    adjoint[0] = norm(@p)
+    law("adjoint", @p, mul(@p, call("conj", @p)), adjoint, ["mul", "norm", "conj"])
+    law("normMul", @p+@q, [norm(mul(@p, @q))], [norm(@p) + " * " + norm(@q)], ["norm", "mul"])
+    associator()
+    h = @name
+    @lines.push("+ [h].compose (" + (@x+@y).join(" ") + " : [@field]) : " + norm(mul(x, y)) + " = " + fx + " * " + fy)
+    @lines.push("  rw \[[h].normMul1, [h].embed1, [h].embed1]")
+    @lines.push("+ [h].preserve (" + (@p+@x).join(" ") + " : [@field]) (h : " + norm(@p) + " = 1) : " + norm(mul(@p, x)) + " = " + fx)
+    @lines.push("  rw \[[h].normMul1, h, [h].embed1] <;> ring")
+    if @g.dim == @n
+      # Here project is the identity, so the action transports back to
+      # the original state. Lifted images instead get a spill witness.
+      moved = call("decode", mul(@p, x))
+      @lines.push("+ [h].isometry (" + (@p+@x).join(" ") + " : [@field]) (h : " + norm(@p) + " = 1) : " + call("input", moved)[0] + " = " + fx)
+      steps = ["← " + h + ".embed1"] + labels(h + ".project", @n)
+      @lines.push("  rw \[" + steps.join(", ") + "]")
+      @lines.push("  exact " + h + ".preserve " + (@p+@x).join(" ") + " h")
+    else
+      spill()
+    @lines.join("\n")
+
+  # Show on two explicit input points when the ambient multiplication
+  # creates a nonzero component outside the image of the chart.
+  -> spill()
+    slots = @chart.pivots.map -> (p) p.slot
+    slots.each -> (i)
+      slots.each -> (j)
+        k = i ^ j
+        if !slots.include?(k)
+          lhs = mul(point(i), point(j))[k]
+          rhs = show_lit(mk_lit(@a.table[i][j], @ty))
+          @lines.push("+ " + @name + ".spill : " + lhs + " = " + rhs)
+          @lines.push("  simp only \[" + (@functions["encode"] + @functions["mul"]).join(", ") + "] <;> ring")
+          return
+
+  -> point(i)
+    v = @g.zero(@n)
+    v[i] = poly_const(Q_ONE)
+    args = @g.subst(@chart.decode, v).map -> (p) "(" + discovery_named_expression(p, @g.ctx, @ty, []) + ")"
+    call("encode", args)
+
++ InvariantDiscovery
+  -> new(@session)
+    nil
+
+  -> infer(name, body)
+    axes = []
+    if body.tag != :lam || !["real", "rat"].include?(body.ty.name)
+      return nil
+    ty = body.ty
+    while body.tag == :lam && axes.size < 8 && ty_eq(body.ty, ty)
+      opened = dest_lam_fresh(body, axes)
+      body = opened[1]
+      axes.push(opened[0])
+    if axes.size < 2 || !ty_eq(type_of(body), ty)
+      return nil
+    g = ActionGrammar.new(axes.size, RingCtx.new(ty.name))
+    axes.each -> (x) g.ctx.atom(x)
+    begin
+      recurrence_ring_cost(body, ty.name, [512], 12, 512)
+      search = FormSearch.new(g)
+      chart = search.discover(ring_norm(body, ty.name, g.ctx))
+      if chart == nil
+        return nil
+      FormCertificate.new(name, g, chart, ty).emit(search.frontier.cost)
+    rescue err
+      if err.to_s.starts_with?("recurrence: ") || err.to_s.starts_with?("form: ") || err.to_s.starts_with?("action: ")
+        return nil
+      raise err
+
+  -> complete(src)
+    commands = parse_program(src)
+    if commands.empty?() || commands.size > 16
+      raise "expected one to sixteen invariant polynomials"
+    out = [src.strip]
+    failures = []
+    commands.each -> (cmd)
+      if cmd.kind != :def || !cmd.eqns.empty?()
+        raise "expected polynomial definitions"
+      @session.elab.reset_counter
+      @session.exec(cmd)
+    commands.each -> (cmd)
+      script = infer(cmd.name, @session.k.defs[cmd.name].concl.b)
+      if script == nil
+        failures.push(cmd.name)
+      else
+        out.push(check_discovery_script(@session, script))
+    if !failures.empty?()
+      raise "unsupported invariant: " + failures.join(", ")
+    if @session.failures != 0
+      raise "failed to certify representation"
+    out.join("\n\n")
+
+-> satori_discover_invariant(root, args)
+  if args.size != 2
+    << "usage: satori discover-invariant FILE.sat"
+    return 1
+  begin
+    s = Session.new(root)
+    s.quiet = true
+    s.suppress_stdout = true
+    s.load_prelude
+    << InvariantDiscovery.new(s).complete(File.read(args[1]))
+    0
+  rescue err
+    << "-- discover-invariant: " + err.to_s
+    1
+
+# Statement route. Recognize a product of two copies of the same
+# invariant on disjoint argument blocks. The requested output can be
+# the ambient norm or, for a surjective chart, the original invariant.
++ FormWitness
+  -> propose(ex)
+    fs = []
+    body = nil
+    while ex != nil && ex.tag == :lam && fs.size < 8
+      opened = dest_lam_fresh(ex, fs)
+      fs.push(opened[0])
+      body = opened[1]
+      ex = dest_unop_op(body, OP_EX)
+    if ex != nil || ![2, 4, 8].include?(fs.size) || !fs[0].ty.fun?()
+      return []
+    ty = fs[0].ty.dom
+    if !["rat", "real"].include?(ty.name)
+      return []
+    if binop_opcode(body) == OP_AND
+      body = body.a.b
+    axes = []
+    binder = dest_unop_op(body, OP_ALL)
+    while binder != nil && binder.tag == :lam && ty_eq(binder.ty, ty) && axes.size < 8
+      opened = dest_lam_fresh(binder, fs + axes)
+      axes.push(opened[0])
+      body = opened[1]
+      binder = dest_unop_op(body, OP_ALL)
+    k = axes.size
+    d = k/2
+    if d < 2 || 2*d != k || d > fs.size || binop_opcode(body) != OP_EQ || !ty_eq(type_of(body.b), ty)
+      return []
+    expected = ty_funs(Array.new(k, ty), ty)
+    if !fs.all?(-> (f) ty_eq(f.ty, expected))
+      return []
+    product = body.b
+    target = body.a.b
+    if binop_opcode(product) != OP_MUL
+      product = body.a.b
+      target = body.b
+    if binop_opcode(product) != OP_MUL
+      return []
+    budget = [512]
+    [target, product.a.b, product.b].each -> (t) recurrence_ring_cost(t, ty.name, budget, 8, 128)
+    g = ActionGrammar.new(d, RingCtx.new(ty.name))
+    axes.each -> (x) g.ctx.atom(x)
+    a = ring_norm(product.a.b, ty.name, g.ctx)
+    b = ring_norm(product.b, ty.name, g.ctx)
+    outside = false
+    a.each -> (id, _)
+      m = g.ctx.monos[id]
+      if !m.empty?() && m[m.size-2] > d
+        outside = true
+    if outside
+      tmp = a
+      a = b
+      b = tmp
+    chart = FormSearch.new(g).discover(a)
+    if chart == nil || chart.algebra.n != fs.size || !poly_eq?(b, g.subst([a], g.vars(d, d))[0])
+      return []
+    ctx = RingCtx.new(ty.name)
+    fs.each -> (f) ctx.atom(mk_apps(f, axes))
+    observed = {}
+    ring_norm(target, ty.name, ctx).each -> (id, q)
+      m = ctx.monos[id]
+      if !m.empty?() && m[m.size-2] > fs.size
+        return []
+      observed[g.ctx.intern_mono(m)] = q
+    values = chart.pair()
+    if !poly_eq?(observed, chart.norm)
+      if d != fs.size || !poly_eq?(observed, a)
+        return []
+      values = g.subst(chart.decode, values)
+    # An orientation condition can distinguish the opposite product.
+    swapped = g.vars(d, d) + g.vars(d)
+    proposals = []
+    [values, g.subst(values, swapped)].each -> (terms)
+      lambdas = terms.map -> (p) discovery_function(p, g.ctx, ty, k)
+      proposals.push("use " + lambdas.join(", "))
+    proposals.uniq

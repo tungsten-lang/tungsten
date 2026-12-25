@@ -319,6 +319,13 @@
           return [head_step]
       if c.b.ty.fun?() && c.b.ty.cod.fun?() && dest_unop_op(c.b.b, OP_EX) != nil
         begin
+          forms = FormWitness.new().propose(c.b)
+          if !forms.empty?()
+            return forms
+        rescue unsupported
+          # A nonlinear invariant need not admit a norm composition.
+          forms = []
+        begin
           maps = SymmetryWitness.new(@probe).propose(c.b)
           if !maps.empty?()
             return maps

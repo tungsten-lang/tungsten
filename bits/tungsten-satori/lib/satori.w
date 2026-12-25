@@ -69,6 +69,7 @@ use separated_product
 use discovery_frontier
 use exchange_discovery
 use structure_discovery
+use invariant_discovery
 use discovery
 
 SATORI_VERSION = "0.1.0"
@@ -82,6 +83,7 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 8"
   << "    satori prove FILE.sat         find and print checked proofs for bare statements"
   << "    satori discover-exchange FILE.sat  infer bracket laws from scalar polynomials"
   << "    satori discover-structure FILE.sat  learn composition laws from polynomial updates"
+  << "    satori discover-invariant FILE.sat  construct norm representations from scalar invariants"
   << "    satori find 'CONCLUSION'      find library declarations by statement"
   << "    satori stats FILE.sat ...     check and print line/theorem counts"
   << "    satori check-transfer ORIGINAL.cnf TRANSFER.cnf PROOF.lrat"
@@ -151,6 +153,8 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 8"
     return satori_discover_exchange(satori_root, args)
   if args[0] == "discover-structure"
     return satori_discover_structure(satori_root, args)
+  if args[0] == "discover-invariant"
+    return satori_discover_invariant(satori_root, args)
   if args[0] == "find"
     return satori_find(satori_root, args)
   stats = false

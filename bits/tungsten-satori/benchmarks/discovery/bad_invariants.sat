@@ -1,0 +1,17 @@
+-> offset (x y : ℝ) : ℝ := x^2+y^2+1
+
+-> degenerate (x y : ℝ) : ℝ := x^2+2*x*y+y^2
+
+-> quartic (x y : ℚ) : ℚ := x^4+y^4
+
+-> radical (x y z : ℝ) : ℝ := x*y
+
+-> tooWide (x y z w v : ℝ) : ℝ := x^2+2*y^2+3*z^2+5*w^2+7*v^2
+
+-> ratio (x y : ℚ) : ℚ := x^2/(1+y^2)
+
+-> excess (x y : ℝ) : ℝ := x^2+y^14
+
+-> unary (x : ℝ) : ℝ := x^2
+
+-> wrong (x y : ℕ) : ℕ := x^2+y^2

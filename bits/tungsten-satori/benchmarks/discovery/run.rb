@@ -20,12 +20,12 @@ end
 
 fixtures = %w[numerators weights refinement recursive coordinates extensions representations ideals primitive
               systems quotients generators ordering representatives roots physics curves transport weighted
-              series eisenstein modular fourier inversion invention synthesis dag rational norms orders bridges symmetry exchange brackets composition]
+              series eisenstein modular fourier inversion invention synthesis dag rational norms orders bridges symmetry exchange brackets composition lifts]
 src = fixtures.map { |file| File.read(File.join(__dir__, "#{file}.sat")) }.join("\n")
 names = src.scan(/^\+ (problem\.\w+)/).flatten
 controls = File.join(__dir__, "controls.sat")
 invalid = File.read(controls).scan(/^\+ (reject\.\w+)/).flatten
-abort "unexpected problem set" unless names.size == 212 && names.uniq == names && invalid.size == 77 && invalid.uniq == invalid
+abort "unexpected problem set" unless names.size == 220 && names.uniq == names && invalid.size == 80 && invalid.uniq == invalid
 Dir.mktmpdir("satori-discovery") do |dir|
   path = File.join(dir, "problems.sat")
   # These fixtures use one paragraph per bare declaration.
@@ -94,7 +94,7 @@ Dir.mktmpdir("satori-discovery") do |dir|
     abort "missing discovery step in #{name}" unless scripts.fetch(name).lines.map(&:strip).include?(step)
   end
   cuts = proof.scan(/^ +have /).size
-  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 579 && functions == 515
+  abort "unexpected counts #{witnesses}, #{functions}" unless witnesses == 609 && functions == 545
   abort "missing recursive proofs" unless cuts >= 15 && proof.match?(/^      have /)
   puts "Discovery solved #{names.size}/#{names.size} in #{elapsed.round(3)} s"
   puts "Found #{witnesses} witnesses including #{functions} functions, and #{cuts} intermediate lemmas"
@@ -321,7 +321,20 @@ Dir.mktmpdir("satori-discovery") do |dir|
   end
   real = "((2*a-b)*(2*c-d)-(a+3*b)*(c+3*d))"
   imag = "((2*a-b)*(c+3*d)+(a+3*b)*(2*c-d))"
+  oblique = "((x+2*y-3)*v+(u+2*v-3)*y)"
+  shear = "((y-x^2)*u+(v-u^2)*x)"
+  triple = ["x*u-y*v-z*w", "x*v+y*u", "x*w+z*u"]
   {
+    "form_oblique" => ["ℚ", "x y u v", "(x+2*y-3)*(u+2*v-3)-7*y*v-2*#{oblique}+3", oblique],
+    "form_shear" => ["ℝ", "x y u v", shear, "(y-x^2)*(v-u^2)-x*u+#{shear}^2"],
+    "form_triple" => ["ℝ", "x y z u v w", *triple, "y*w-z*v"],
+    "form_opposite" => ["ℚ", "x y z u v w", *triple, "z*v-y*w"],
+    "form_unequal" => ["ℚ", "x y u v", "-2*x*u-3*y*v", "0", "0", "x*v-y*u"],
+    "form_four" => ["ℝ", "a b c d x y z w", "a*x-2*b*y-3*c*z-6*d*w", "a*y+b*x+3*(c*w-d*z)",
+                    "a*z+c*x+2*(d*y-b*w)", "a*w+d*x+b*z-c*y"],
+    "form_eight" => ["ℝ", "a b c d x y z w", "a*x-b*y-c*z-2*d*w", "a*y+b*x", "a*z+c*x", "b*z-c*y",
+                     "a*w+d*x", "b*w-d*y", "c*w-d*z", "0"],
+    "form_mixed" => ["ℚ", "x y u v", "x*u", "2*y*v"],
     "chain_gain" => ["ℚ", "a b", "a+b+7*a*b/3"],
     "chain_affine" => ["ℝ", "a b c d", "a*c", "a*d+b"],
     "chain_rotor" => ["ℝ", "a b c d", "a*c-b*d", "a*d+b*c"],
@@ -477,4 +490,101 @@ Dir.mktmpdir("satori-actions") do |dir|
   out, ok, = run(satori, "discover-structure", negative)
   abort out unless invalid.size == 9 && !ok && out.strip == "-- discover-structure: unsupported action: #{invalid.join(", ")}"
   puts "Rejected all #{invalid.size} unsupported update families"
+end
+
+# Independent reference products from Cayley-Dickson doubling:
+# (a,b)(c,d) = (ac - t*conj(d)*b, d*a + b*conj(c)). The search instead
+# solves coefficient constraints. Align the orientation of the last axis.
+def doubled_coefficient(i, j, weights)
+  return 1 if weights.size == 1
+
+  n = weights.size / 2
+  base = weights.take(n)
+  if i < n
+    return doubled_coefficient(i, j, base) if j < n
+    return doubled_coefficient(j - n, i, base)
+  end
+  sign = (j % n).zero? ? 1 : -1
+  return sign * doubled_coefficient(i - n, j, base) if j < n
+
+  -weights[n] * sign * doubled_coefficient(j - n, i - n, base)
+end
+
+# Only the scalar form is supplied. Audit both the coordinates and
+# the entire ambient product, including axes outside the input image.
+Dir.mktmpdir("satori-invariants") do |dir|
+  raw = File.join(__dir__, "invariants.sat")
+  negative = File.join(__dir__, "bad_invariants.sat")
+  cases = {
+    "disk" => ["x y", %w[x y], [1, 1]],
+    "oblique" => ["x y", %w[x+2*y-3 y], [1, 7]],
+    "saddle" => ["x y", %w[x y], [1, -3]],
+    "sphere" => ["x y z", %w[x y z 0], [1] * 4],
+    "scaled" => ["x y z", %w[2*x 3*y 4*z 0], [1] * 4],
+    "unequal" => ["x y", %w[0 x y 0], [1, 2, 3, 6]],
+    "hidden" => ["x y z", %w[z-(y-x^2)^2 y-x^2 x 0], [1] * 4],
+    "tensor" => ["a b c d", %w[a b c d], [1, 2, 3, 6]],
+    "mismatch" => ["a b c d", %w[a b c 0 d 0 0 0], [1] * 4 + [2] * 4],
+    "five" => ["a b c d e", %w[a b c d e 0 0 0], [1] * 8],
+    "isotropic" => ["x y", %w[y+x/2 y-x/2], [1, -1], "ℚ"],
+    "buried" => ["x y z", %w[z-x^2 (x+y)/2 y-x 0], [1, 1, Rational(-1, 4), Rational(-1, 4)], "ℚ"],
+    "choice" => ["x y", %w[x+y x], [1, 1]]
+  }
+  input = File.read(raw)
+  abort "unexpected invariants" unless input.scan(/^-> (\w+)/).flatten == cases.keys
+  proof, ok, elapsed = run(satori, "discover-invariant", raw)
+  abort proof unless ok && proof.start_with?(input.strip) && !proof.match?(/^import /)
+  abort "missing recursive coordinate" unless proof.match?(/^-> hidden\.encode1 .*hidden\.encode2 /)
+  statements = []
+  comparisons = []
+  cases.each do |name, (vars, coords, weights, field)|
+    d = vars.split.size
+    n = weights.size
+    field ||= "ℝ"
+    abort "unexpected lift for #{name}" unless proof.include?("-- #{name} invariant #{d} -> #{n}, DETOUR cost ")
+    laws = { "embed" => 1, "recover" => d, "project" => n, "left" => n, "right" => n, "adjoint" => n, "normMul" => 1 }
+    if n == 8
+      laws["altLeft"] = n
+      laws["altRight"] = n
+    else
+      laws["assoc"] = n
+    end
+    laws.each { |key, count| count.times { |i| statements << "#{name}.#{key}#{i+1}" } }
+    statements << "#{name}.associator" if n == 8
+    statements.concat(["#{name}.compose", "#{name}.preserve", "#{name}.#{d == n ? 'isometry' : 'spill'}"])
+    p = %w[a b c d e f g h].take(n)
+    q = %w[u v w x y z r s].take(n)
+    norm = weights.each_with_index.map { |t, i| "(#{t})*#{p[i]}^2" }.join("+")
+    product = n.times.map do |k|
+      n.times.map do |i|
+        j = i ^ k
+        t = doubled_coefficient(i, j, weights)
+        t = -t if [i, j, k].count(7).odd?
+        "(#{t})*#{p[i]}*#{q[j]}"
+      end.join("+")
+    end
+    [["encode", vars, coords], ["norm", p.join(" "), [norm]], ["mul", (p+q).join(" "), product]].each do |fn, args, targets|
+      defs = targets.each_index.map { |i| "#{name}.#{fn}#{i+1}" }.join(", ")
+      targets.each_with_index do |target, i|
+        label = "#{fn}#{i+1}"
+        comparisons << <<~SAT
+          + check.#{name}_#{label} (#{args} : #{field}) : #{name}.#{label} #{args} = #{target}
+            simp only [#{defs}] <;> ring
+        SAT
+      end
+    end
+  end
+  abort "missing or spurious invariant proofs" unless proof.scan(/^\+ ([\w.]+)/).flatten == statements
+  puts "Discovered #{cases.size} representations and proved #{statements.size} laws in #{elapsed.round(3)} s"
+  path = File.join(dir, "invariants.sat")
+  File.write(path, ([proof] + comparisons).join("\n"))
+  out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
+  checks = comparisons.join.scan(/^\+ ([\w.]+)/).flatten
+  abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == statements + checks
+  puts "Replayed #{statements.size} invariant proofs and #{checks.size} reference checks in #{elapsed.round(3)} s"
+
+  invalid = File.read(negative).scan(/^-> (\w+)/).flatten
+  out, ok, = run(satori, "discover-invariant", negative)
+  abort out unless invalid.size == 9 && !ok && out.strip == "-- discover-invariant: unsupported invariant: #{invalid.join(", ")}"
+  puts "Rejected all #{invalid.size} unsupported invariants"
 end

@@ -1740,6 +1740,7 @@ MACHO_SHA256_FN_PTR = i64[3]
     stub_syms = []
     stub_idx_map = {}       # sym_name => stub index `0..n_stubs-1`
     got_syms = []
+    local_got = {}
     got_idx_map = {}        # sym_name => got index `0..n_got-1`
     weak_ref_map = {}
     import_keys = []        # Array of `[sym_name, addend_i64]`
@@ -1786,7 +1787,17 @@ MACHO_SHA256_FN_PTR = i64[3]
                 if r_type == MACHO_ARM64_RELOC_BRANCH26
                   macho_ensure_stub(snm, stub_syms, stub_idx_map, got_syms, got_idx_map, defined_map, common_map, builtin_hdr_syms, import_keys, import_key_map) if !is_def
                 elsif r_type == MACHO_ARM64_RELOC_GOT_LOAD_PAGE21 || r_type == MACHO_ARM64_RELOC_GOT_LOAD_PAGEOFF12 || r_type == 7
-                  macho_ensure_got(snm, got_syms, got_idx_map, defined_map, common_map, builtin_hdr_syms, import_keys, import_key_map)
+                  if (nt_o & 0x0F) == 0x0E
+                    # An external relocation can reference a local N_SECT
+                    # symbol. Its name is omitted and can repeat across objects.
+                    # Integer keys keep these slots separate from named imports.
+                    key = (oi << 24) | r_sym
+                    if got_idx_map[key] == nil
+                      got_idx_map[key] = got_syms.size()
+                      got_syms.push(key)
+                      local_got[key] = [obj, r_sym]
+                  else
+                    macho_ensure_got(snm, got_syms, got_idx_map, defined_map, common_map, builtin_hdr_syms, import_keys, import_key_map)
                 elsif r_type == MACHO_ARM64_RELOC_TLVP_LOAD_PAGE21 || r_type == MACHO_ARM64_RELOC_TLVP_LOAD_PAGEOFF12
                   macho_ensure_got(snm, got_syms, got_idx_map, defined_map, common_map, builtin_hdr_syms, import_keys, import_key_map) if !is_def
                 elsif r_type == MACHO_ARM64_RELOC_UNSIGNED && !has_sub
@@ -2243,7 +2254,8 @@ MACHO_SHA256_FN_PTR = i64[3]
       while gi < n_got
         gsym = got_syms[gi]
         g_segoff = gi * 8
-        g_def = global_vaddr[gsym]
+        local_ref = local_got[gsym]
+        g_def = local_ref != nil ? local_ref[0].sym_vaddr[local_ref[1]] : global_vaddr[gsym]
         if g_def != nil
           dc_fixups.push([g_segoff, false, g_def - MACHO_TEXT_VMADDR])
         else
@@ -2339,17 +2351,17 @@ MACHO_SHA256_FN_PTR = i64[3]
                     scale = (vr_bit == 1 && sz_bits == 0 && (opc_b & 2) != 0) ? 4 : sz_bits
                   imm12 = (pgoff >> scale) & 0xFFF
                   cinder_store32(text_raw_p, toff, (insn & 0xFFC003FF) | (imm12 << 10))
-                elsif r_type == MACHO_ARM64_RELOC_GOT_LOAD_PAGE21
-                  g_va = got_vaddr + got_idx_map[snm] * 8
-                  pdiff = ((g_va & -4096) - (pc & -4096)) >> 12
-                  cinder_store32(text_raw_p, toff, (insn & 0x9F00001F) | ((pdiff & 3) << 29) | (((pdiff >> 2) & 0x7FFFF) << 5))
-                elsif r_type == MACHO_ARM64_RELOC_GOT_LOAD_PAGEOFF12
-                  g_va = got_vaddr + got_idx_map[snm] * 8
-                  imm12 = ((g_va & 0xFFF) >> 3) & 0xFFF
-                  cinder_store32(text_raw_p, toff, (insn & 0xFFC003FF) | (imm12 << 10))
-                elsif r_type == 7
-                  g_va = got_vaddr + got_idx_map[snm] * 8
-                  cinder_store32(text_raw_p, toff, g_va - pc)
+                elsif r_type == MACHO_ARM64_RELOC_GOT_LOAD_PAGE21 || r_type == MACHO_ARM64_RELOC_GOT_LOAD_PAGEOFF12 || r_type == 7
+                  key = is_def && snm == "" ? (oi << 24) | r_sym : snm
+                  g_va = got_vaddr + got_idx_map[key] * 8
+                  if r_type == MACHO_ARM64_RELOC_GOT_LOAD_PAGE21
+                    pdiff = ((g_va & -4096) - (pc & -4096)) >> 12
+                    cinder_store32(text_raw_p, toff, (insn & 0x9F00001F) | ((pdiff & 3) << 29) | (((pdiff >> 2) & 0x7FFFF) << 5))
+                  elsif r_type == MACHO_ARM64_RELOC_GOT_LOAD_PAGEOFF12
+                    imm12 = ((g_va & 0xFFF) >> 3) & 0xFFF
+                    cinder_store32(text_raw_p, toff, (insn & 0xFFC003FF) | (imm12 << 10))
+                  elsif r_type == 7
+                    cinder_store32(text_raw_p, toff, g_va - pc)
                 elsif r_type == MACHO_ARM64_RELOC_TLVP_LOAD_PAGE21
                   dest_va = is_def ? t_va : (got_vaddr + got_idx_map[snm] * 8)
                   pdiff = ((dest_va & -4096) - (pc & -4096)) >> 12

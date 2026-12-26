@@ -35,5 +35,36 @@ use ../lib/cinder
   if macho_skip_dead_relocs(owners, live, 3) != 5 || macho_skip_dead_relocs(owners, live, 7) != n
     raise "skipped a live Mach-O relocation"
 
+# GMP's ARM64 divider uses GOT loads for an object-local lookup table.
+# Give two objects the same table name and symbol index. Each pair of
+# relocations needs one slot, rebased to that object's own constant.
+-> check_local_got()
+  linker = MachO64ExecLinker.new()
+  ["main", "helper"].each ->(name)
+    obj = MachO64Writer.new()
+    obj.define_sym("table", MSEC_CONST, 0, MSYM_LOCAL)
+    obj.rodata.put_u64_le(name == "main" ? 11 : 22)
+    obj.define_sym(name, MSEC_TEXT, 0, MSYM_GLOBAL, true)
+    obj.text.put_u32_le(0x90000000)  # adrp x0, table@GOTPAGE
+    obj.text.put_u32_le(0xF9400000)  # ldr x0, [x0, table@GOTPAGEOFF]
+    obj.text.put_u32_le(0xD65F03C0)  # ret
+    obj.add_text_reloc(0, "table", CREL_A64_GOT_PAGE21)
+    obj.add_text_reloc(4, "table", CREL_A64_GOT_PAGEOFF12)
+    if !linker.add_obj_buf(name, obj.build_bytes())
+      raise "failed to parse local GOT input"
+  exe = linker.link_to_buf("local-got")
+  sec = exe.slice_ascii(0, exe.len).index("__got")
+  if sec == nil || exe.read_u64_le(sec + 40) != 16
+    raise "expected two distinct local GOT slots"
+  off = exe.read_u32_le(sec + 48)
+  i = 0
+  while i < 2
+    fixup = exe.read_u64_le(off + i * 8)
+    target = linker.explicit_objs[i].sym_vaddr[0] - MACHO_TEXT_VMADDR
+    if (fixup & (1 << 63)) != 0 || (fixup & 0xFFFFFFFFF) != target
+      raise "local GOT slot must rebase to its own table"
+    i += 1
+
 check_reloc_index()
+check_local_got()
 << "Cinder Mach-O relocation checks passed"

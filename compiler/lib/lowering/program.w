@@ -132,9 +132,9 @@
 # mutate a top-level var, and folding such a var to an LLVM `constant`
 # makes its loads fold to the stale literal. fn/method/class bodies are
 # SKIPPED: an assignment there shadows the module-scope var and never
-# writes the global. Field probes mirror loader.w's
-# collect_autoload_refs — the proven stage-0-safe generic walk (no
-# block-passing calls: the C VM cannot dispatch them during bootstrap).
+# writes the global. ast_children_nested also reaches the nodes held in
+# pairs: elsif and `when` arms, hash values. No block-passing calls: the
+# C VM cannot dispatch them during bootstrap.
 -> const_disqualify_nested(node, assign_count)
   if !is_ast_node?(node) || ast_kind(node) == nil
     return nil
@@ -145,77 +145,16 @@
     tgt = node.target
     if tgt != nil && is_ast_node?(tgt) && ast_kind(tgt) == :var
       assign_count[tgt.name] = true
+  # These wrappers are hashes without a slab kind, so no walker sees inside.
   if t in (:fastmath_block :strictmath_block :overflow_block)
-    mb = node[:body]
-    if mb != nil
-      mbi = 0
-      while mbi < mb.size()
-        const_disqualify_nested(mb[mbi], assign_count)
-        mbi += 1
-    return nil
-  if t == :puts && node.value != nil
-    vals = node.value
-    vi = 0
-    while vi < vals.size()
-      const_disqualify_nested(vals[vi], assign_count)
-      vi += 1
-  elsif node.value != nil && is_ast_node?(node.value)
-    const_disqualify_nested(node.value, assign_count)
-  if t == :array && node.elements != nil
-    els = node.elements
-    ei = 0
-    while ei < els.size()
-      const_disqualify_nested(els[ei], assign_count)
-      ei += 1
-  if node.left != nil && is_ast_node?(node.left)
-    const_disqualify_nested(node.left, assign_count)
-  if node.right != nil && is_ast_node?(node.right)
-    const_disqualify_nested(node.right, assign_count)
-  if node.condition != nil && is_ast_node?(node.condition)
-    const_disqualify_nested(node.condition, assign_count)
-  if node.receiver != nil && is_ast_node?(node.receiver)
-    const_disqualify_nested(node.receiver, assign_count)
-  if t != :assign && t != :compound_assign && node.target != nil && is_ast_node?(node.target)
-    const_disqualify_nested(node.target, assign_count)
-  if node.source != nil && is_ast_node?(node.source)
-    const_disqualify_nested(node.source, assign_count)
-  if node.func != nil && is_ast_node?(node.func)
-    const_disqualify_nested(node.func, assign_count)
-  if node.block != nil && is_ast_node?(node.block)
-    const_disqualify_nested(node.block, assign_count)
-  if node.args != nil
-    ai = 0
-    while ai < node.args.size()
-      const_disqualify_nested(node.args[ai], assign_count)
-      ai += 1
-  if node.body != nil
-    const_disqualify_nested_seq(node.body, assign_count)
-  if node.then_body != nil
-    const_disqualify_nested_seq(node.then_body, assign_count)
-  if node.else_body != nil
-    const_disqualify_nested_seq(node.else_body, assign_count)
-  if node.rescue_body != nil
-    const_disqualify_nested_seq(node.rescue_body, assign_count)
-  if node.ensure_body != nil
-    const_disqualify_nested_seq(node.ensure_body, assign_count)
-  if node.fallback != nil
-    const_disqualify_nested_seq(node.fallback, assign_count)
-  if node.expressions != nil
-    const_disqualify_nested_seq(node.expressions, assign_count)
-  nil
-
--> const_disqualify_nested_seq(seq, assign_count)
-  # A body-ish field is not always a node list: rescue_expr (postfix
-  # `rescue`) packs its body and fallback as SINGLE nodes, and .size() on
-  # an AST node is nil — `i < nil` raises in the compiled compiler. Route a
-  # single node through the node walker, loader.w's
-  # collect_autoload_refs_seq convention.
-  if is_ast_node?(seq)
-    const_disqualify_nested(seq, assign_count)
-    return nil
+    kids = node[:body]
+    if kids == nil
+      return nil
+  else
+    kids = ast_children_nested(node)
   i = 0
-  while i < seq.size()
-    const_disqualify_nested(seq[i], assign_count)
+  while i < kids.size()
+    const_disqualify_nested(kids[i], assign_count)
     i += 1
   nil
 

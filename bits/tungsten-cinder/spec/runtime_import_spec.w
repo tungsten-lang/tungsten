@@ -36,6 +36,10 @@ define void @w_bigint_release_extern(i64 %x) {
 define void @w_value_free(i64 %x) {
   ret void
 }
+define i64 @w_bigint_tdiv(i64 %x, i64 %y) {
+  %v = call i64 @generated(i64 %x)
+  ret i64 %v
+}
 define i64 @w_bigint_divexact(i64 %x, i64 %y) {
   ret i64 %x
 }
@@ -83,6 +87,17 @@ LLVM
     i += 1
   if !cinder_needs_runtime_imports?(eight) || cinder_needs_runtime_imports?(eight + call)
     raise "wrong division import budget"
+  trunc = call.gsub("divexact", "tdiv")
+  if !cinder_needs_runtime_imports?(trunc) || cinder_needs_runtime_imports?(eight + trunc) || cinder_needs_runtime_imports?("; " + trunc)
+    raise "expected a shared limit across both dividers"
+  quoted = "@probe = private constant \[24 x i8\] c\"call i64 @w_bigint_tdiv(\"\n"
+  if !cinder_needs_runtime_imports?(eight + "; " + call) || !cinder_needs_runtime_imports?(quoted + eight.gsub("divexact", "tdiv"))
+    raise "count only real calls toward the import budget"
+  div_decl = IMPORT_CALLER.gsub("w_rt_bigint_from_u64(i64)", "w_bigint_tdiv(i64, i64)")
+  div_caller = div_decl.gsub("w_rt_bigint_from_u64(i64 %i)", "w_bigint_tdiv(i64 %i, i64 2)")
+  div_obj = cinder_compile_ll_a64(cinder_lto_merge_modules([div_caller, ir], true, cfg), true, cfg)
+  if div_obj.sym_map["_w_bigint_tdiv"] != nil || div_obj.sym_map[macho_mangle(CINDER_RT_ALIAS + "slow")] == nil
+    raise "expected an inlined truncating divider calling the native slow path"
   keep = "@llvm.used = appending global \[1 x ptr] \[ptr @w_rt_bigint_from_u64]\n"
   retained = cinder_lto_merge_modules([keep + IMPORT_CALLER, ir], true, cfg)
   if retained.index("declare i64 @w_rt_bigint_from_u64(") == nil

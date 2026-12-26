@@ -141,6 +141,28 @@ saturated = narrow_top * radix - 1
 check("div84_saturated", saturated / narrow_top, radix - 1)
 check("mod84_saturated", saturated % narrow_top, narrow_top - 1)
 
+# Alternate normalized prefixes that collide in the reciprocal table.
+# Vary each half of the key independently. The discarded low pair of
+# the product can still make the last quotient estimate one too large.
+prefix = (1 << 255) + (1 << 190)
+factor84 = (1 << 254) + base + 1
+step84 = 0
+while step84 < 48
+  # Switch from a long rotation to two colliding keys after promotion.
+  bucket84 = step84 < 32 ? step84 % 16 : step84 % 2
+  den84 = prefix + ((bucket84 % 4) << 248) + ((bucket84 / 4) << 180) + base ** 2 - 1
+  num84 = den84 * factor84
+  check("div84_nonzero", (num84 + den84 / 2).tdiv(den84), factor84)
+  check("div84_near_multiple", (num84 - 1).tdiv(den84), factor84 - 1)
+  check("mod84_near_multiple", (num84 - 1) % den84, den84 - 1)
+  step84 += 1
+
+# Only the positive result of this division crosses the signed inline range.
+min_inline = -140737488355328
+check("tdiv_promote", min_inline.tdiv(-1), 140737488355328)
+check("tdiv_inline", min_inline.tdiv(1), min_inline)
+check("divexact_promote", min_inline.divexact(-1), 140737488355328)
+
 # Warm each normalized divisor, then check the two interleaved
 # eight-word folds and every possible low-word tail. Cycling three
 # divisors also evicts entries from the two-slot power cache.

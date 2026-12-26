@@ -26,8 +26,7 @@ while i < values.size
 hits = 0
 values[4].to_i -> (ignored)
   hits += 1
-# Tree-walker native dispatch historically ignores an attached block on this
-# identity conversion; the source method preserves that interpreter behavior.
-check("trailing block compatibility", hits, 0)
+# to_i takes no block, so the block iterates the result, as in compiled code.
+check("trailing block iterates the result", hits, 42)
 
 << "PASS interpreter Integer#to_i source parity"

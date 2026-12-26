@@ -1,3 +1,4 @@
+# spec: compiled -- ncw_unpack is embedded LLVM IR, which the tree-walking interpreter cannot run
 # apps/studio/lib/ncw.w: Kontakt NCW decoding and the PCM WAV writer behind `studio ncw2wav`.
 # The NCW images here are built by a small encoder in this spec (the format notes are in ncw.w's header), so every block type
 # and width the Kirk Hunter Diamond library uses is exercised without shipping any sample data: delta blocks (widths 1..25),

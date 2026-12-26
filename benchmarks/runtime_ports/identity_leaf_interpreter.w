@@ -29,21 +29,21 @@ bigint_value = 18_446_744_073_709_551_617
 check_bits("BigInt plain", bigint_value.to_i, bigint_value)
 check_bits("BigInt surplus rejected", surplus_rejected?(->() bigint_value.to_i(1, 2, 3)), true)
 
-# The tree walker passes a trailing block to the callee (native lowering uses
-# its separate implicit-result-each rewrite). These identity bodies declare no
-# block and therefore ignore it, exactly as the old C handlers did here.
-float_hits = 0
-float_block_result = float_value.to_f -> (ignored)
-  float_hits += 1
-check_bits("Float trailing-block result", float_block_result, float_value)
-if float_hits != 0
-  fail("Float trailing-block hits", float_hits, 0)
-
-bigint_hits = 0
-bigint_block_result = bigint_value.to_i -> (ignored)
-  bigint_hits += 1
-check_bits("BigInt trailing-block result", bigint_block_result, bigint_value)
-if bigint_hits != 0
-  fail("BigInt trailing-block hits", bigint_hits, 0)
+# These bodies take no block, so a trailing block iterates the result, as in
+# compiled code, and neither a Float nor a BigInt has an each.
+[float_value, bigint_value].each -> (value)
+  block_error = nil
+  begin
+    if type(value) == "Float"
+      value.to_f -> (ignored)
+        fail("Float trailing block", "called", "not called")
+    else
+      value.to_i -> (ignored)
+        fail("BigInt trailing block", "called", "not called")
+  rescue error
+    block_error = error.to_s
+  expected = "undefined method 'each' for " + type(value)
+  if block_error == nil || !block_error.include?(expected)
+    fail("trailing block error", block_error, expected)
 
 << "PASS identity leaves: no-use interpreter autoload, receiver identity, surplus args, and block handling"

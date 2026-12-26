@@ -32,9 +32,11 @@ check_view(0, 0, true)
 check_view(1, 1, false)
 check_view(140_737_488_355_327, 140_737_488_355_327, false)
 check_view(140_737_488_355_328, 140_737_488_355_328, false)
-check_view(-140_737_488_355_328, -140_737_488_355_328, false)
-check_view(-140_737_488_355_329, -140_737_488_355_329, false)
+# A view of negative length is empty.
+check_view(-1, 0, true)
+check_view(-140_737_488_355_328, 0, true)
+check_view(-140_737_488_355_329, 0, true)
 check_view(9_223_372_036_854_775_807, 9_223_372_036_854_775_807, false)
-check_view(-9_223_372_036_854_775_808, -9_223_372_036_854_775_808, false)
+check_view(-9_223_372_036_854_775_808, 0, true)
 
 << "big-array cap/empty interpreter: ok"

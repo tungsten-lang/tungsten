@@ -15,6 +15,15 @@ paths that implement the surface independently.
 | Classes | `class_generics_spec.w` | `type(Box<Integer>.new(1))` → `Box` | `Box$Integer` | Monomorphization mangles the specialized class name and `type()` reports it; the interpreter never specializes (generics are compiled-only). | `compiler/lib/lowering/monomorphize.w` (`mangled_specialized_name`) |
 | Arity | `arity_mixed_call_sites_spec.w` | prints `slash.exact h:1,2`, then raises `'h' takes 2 arguments, got 3` | compile error `E_LOWER_ARITY`, no output | Same contract on both engines. The extra call is rejected before a second WIRE signature is emitted. Compile-time vs call-time. By design. | `compiler/lib/lowering/signatures.w` check_static_call_arity; `compiler/lib/interpreter/dispatch.w` call_w_method |
 
+## Known differences without a parity spec
+
+- **A free name in a block without parameters.** `2.times -> out.push([width,
+  item])` inside a class that has a `width` method: compiled code calls the
+  method, while the interpreter and Ruby bind the block's first free name, so
+  `width` is the element. `spec/compiler/block_item_beside_method_spec.w` pins
+  the compiled result. The engines should agree; which one is right is a
+  language decision.
+
 ## The default pair, where it fails today
 
 Four specs without an xfail header fail on interp vs compiled (2026-12-26).

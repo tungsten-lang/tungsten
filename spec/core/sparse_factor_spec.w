@@ -1,4 +1,4 @@
-# spec: compiled -- interpreter: undefined variable or method 'end'
+# spec: compiled -- interpreter: unsupported ccall 'w_blas_dgesv_rowmajor'
 # SparsePattern / SparseAnalysis / SparseFactor — factor reuse, numeric
 # refactorization, typed solve lane, analysis predictions, budget gate,
 # and LinAlg.slogdet.

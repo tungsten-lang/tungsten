@@ -204,16 +204,76 @@
       i += 1
     false
 
+# A splitting element gives one eigenbasis per eigenspace. For global
+# coverage also enumerate invertible rational matrices up to a common
+# scalar. With denominators cleared the height is the sum of absolute
+# entries of the primitive matrix. Each column has a unique primitive
+# direction, sign and positive integer scale.
++ RationalFrames
+  -> new(@n)
+    @directions = RationalDirections.new(@n)
+
+  -> visit(height,accept)
+    if height < @n
+      return false
+    extend(height,0,[],[],accept)
+
+  # Maintain an echelon basis of the prefix. A dependent column cannot
+  # occur in an invertible completion, regardless of its sign or scale.
+  -> independent(v,span)
+    row = v.dup()
+    span.each -> (pair)
+      c = row[pair[0]]
+      if c != nil
+        poly_add_scaled!(row,pair[1],q_neg(c))
+    if row.empty?()
+      return nil
+    pivot = row.keys.sort[0]
+    [pivot,poly_scale(row,q_div(Q_ONE,row[pivot]))]
+
+  -> extend(left,gcd,cols,span,accept)
+    remaining = @n-cols.size-1
+    size = remaining == 0 ? left : 1
+    while size <= left-remaining
+      scale = 1
+      while scale <= size
+        if size % scale == 0
+          divisor = int_gcd(gcd,scale)
+          if remaining > 0 || divisor == 1
+            append = -> (v) branch(v,scale,left-size,divisor,cols,span,accept)
+            if @directions.visit(size / scale,append)
+              return true
+        scale += 1
+      size += 1
+    false
+
+  -> branch(v,scale,left,gcd,cols,span,accept)
+    row = independent(v,span)
+    if row == nil
+      return false
+    signs = cols.empty?() ? [scale] : [scale,-scale]
+    signs.each -> (factor)
+      next_cols = cols+[poly_scale(v,[factor,1])]
+      if left == 0
+        if accept.call(next_cols)
+          return true
+      elsif extend(left,gcd,next_cols,span+[row],accept)
+        return true
+    false
+
 # Search for a split frame for a polynomial representation. A triangular
 # infinitesimal symmetry has known rational eigenvalues. Solve for such
 # symmetries before trying to read any roots in the original basis.
 + RepresentationBasis
   ro :frontier, :chart, :route, :system, :space, :mod, :poly
 
-  ro :direction, :probes, :exhausted
+  ro :direction, :probes, :exhausted, :frames, :reused
 
   -> new(@g,@source,@height = nil)
     @probes = 0
+    @frames = 0
+    @reused = 0
+    @misses = {}
     @exhausted = false
     @n = @g.dim
     @initial = PolynomialModule.new(@g,@source)
@@ -235,6 +295,8 @@
     if @original.free.size > 0
       out.push(["rational",7])
       out.push(["directions",8])
+      if @height != nil && @height >= @n
+        out.push(["frames",9])
     out
 
   -> triangular(upper,base)
@@ -299,9 +361,11 @@
           scale = form_square_root(q_div(trace,[norm,1]))
           if scale != nil
             cols = eigenbasis(matrix,weights.map(-> (q) q_mul(scale,q)))
-            if cols != nil
-              return cols
-    nil
+            if cols != nil && accept(cols)
+              return true
+            if @exhausted
+              return false
+    false
 
   -> dot(x,y)
     q = Q_ZERO
@@ -375,6 +439,8 @@
           j += 1
     @short = {}
     candidates.each -> (params)
+      if @exhausted
+        return false
       @short[poly_key(params)] = true
       if try_direction(params)
         return true
@@ -391,7 +457,7 @@
   -> directions()
     stream = RationalDirections.new(@original.free.size)
     test = -> (v)
-      if @height == nil && @probes >= 4096
+      if @exhausted || (@height == nil && @probes >= 4096)
         @exhausted = true
         true
       else
@@ -403,12 +469,31 @@
       h += 1
     false
 
+  -> matrices()
+    stream = RationalFrames.new(@n)
+    test = -> (cols) accept(cols)
+    h = @n
+    while h <= @height
+      if stream.visit(h,test)
+        return true
+      h += 1
+    false
+
+  # A split basis is only an intermediate witness. A continuation may
+  # reject it and resume the current enumeration, including within a
+  # single DETOUR route. Only the rewritten polynomial reaches the
+  # stabilizer and bracket search, so identical forms share a failure.
   -> accept(cols)
     if cols != nil
       @chart = RationalBasis.new(cols).solve()
       if @chart == nil
         return false
       @poly = @chart.transport(@g,@source)
+    key = poly_key(@poly)
+    if @misses[key]
+      @reused += 1
+      return false
+    if cols != nil
       @mod = PolynomialModule.new(@g,@poly)
       @space = PolynomialStabilizer.new(@mod,@g.ctx).solve()
     begin
@@ -417,18 +502,33 @@
       if err.to_s.starts_with?("roots: ")
         return false
       raise err
-    true
+    @frames += 1
+    if @complete == nil || @complete.call(self)
+      return true
+    @misses[key] = true
+    if @height == nil && @frames >= 32
+      @exhausted = true
+    false
 
   -> try_step(goal,step)
+    if @exhausted
+      return nil
     @chart = nil
+    @route = step
     if step == "identity"
       @mod = @initial
       @space = @original
       @poly = @source
       if !accept(nil)
         return nil
+    elsif step == "spectrum"
+      if !spectrum()
+        return nil
     elsif step == "directions"
       if !directions()
+        return nil
+    elsif step == "frames"
+      if !matrices()
         return nil
     elsif step == "rational"
       if !rational()
@@ -436,15 +536,12 @@
     else
       if step == "isotropic"
         cols = isotropic()
-      elsif step == "spectrum"
-        cols = spectrum()
       else
         cols = triangular(step.starts_with?("upper"),step[5].to_i)
       if cols == nil || !accept(cols)
         return nil
-    @route = step
     [[step],[]]
 
-  -> discover()
+  -> discover(@complete = nil)
     script = @frontier.solve(Goal.new([],[],mk_nat(0)))
     script == nil ? nil : self

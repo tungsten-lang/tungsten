@@ -29,6 +29,10 @@ export SATORI_GC=1 SATORI_IN_SUBBUILD=1
   /tmp/satori --audit --no-cache /tmp/combined.sat
 /tmp/satori discover-extension --height 5 "$D/tensor_height5.sat" > /tmp/split.sat &&
   /tmp/satori --audit --no-cache /tmp/split.sat
+/tmp/satori discover-extension --height 3 --max-copies 1 "$D/tensor_deepframe.sat" > /tmp/a3.sat &&
+  /tmp/satori --audit --no-cache /tmp/a3.sat
+/tmp/satori discover-extension --height 2 --max-copies 2 "$D/tensor_deepframe.sat" > /tmp/b3.sat &&
+  /tmp/satori --audit --no-cache /tmp/b3.sat
 ruby "$D/run.rb" --tensor /tmp/satori
 ruby "$D/run.rb" --exceptional /tmp/satori
 ```
@@ -127,7 +131,8 @@ rank computation is a kernel proof of the upper bound.
 
 The [basis search](../../lib/representation_basis.w) solves the linear
 stabilizer equations in the supplied coordinates. DETOUR first tries
-reading a split torus directly. If that fails it compares five routes.
+reading a split torus directly. It keeps searching until a basis also
+admits a bracket with split roots, fundamental gradings and Jacobi.
 
 * For a quadratic, diagonalize the polar form by congruence. Pair entries
   whose negative ratio is a rational square and take sums and differences
@@ -159,6 +164,10 @@ reading a split torus directly. If that fails it compares five routes.
   per direction since scaling preserves eigenspaces. Stream these vectors
   by increasing height (the sum of absolute entries), skipping directions
   already tested in the preceding step.
+* With an explicit height bound, finish by enumerating rational basis
+  matrices. This includes rescalings and choices of basis within repeated
+  eigenspaces that the eigenvalue solver may never return. The [coverage
+  argument](#search-coverage) below explains the normalization.
 
 The proof comments record the chosen coefficients in the free coordinates
 of the stabilizer, their height and the number of spectrum probes. Three
@@ -176,6 +185,37 @@ the linear forms. Linear substitution preserves degree, so a homogeneous
 intermediate has at most 330 distinct terms in eight variables through
 degree four. The proof file includes the two inverse identities in every
 coordinate and an identity equating the rewritten polynomial to Q(Bx).
+
+### Backtracking across split forms
+
+For Q = ae + 2bd + kc² the stabilizer already has type B₂ in the input
+basis. A parity bracket on one copy can pass Jacobi and still leave a
+zero weight outside its proposed torus. The solver checks the output
+roots and gradings inside each fit. Failure resumes the search over
+coefficients and constructions. If those run out, the solver resumes
+the current basis enumeration. Equal polynomials Q(Bx) have identical
+downstream problems at the same bounds, so the solver remembers failed
+forms for the duration of that input.
+
+| Input | Height | Maximum copies | Successful basis | Result |
+| --- | ---: | ---: | --- | --- |
+| [k = 2](tensor_quint.sat) | 2 | 1 | Original basis, pure adjoint bracket | A₃ |
+| [k = 1](tensor_reframe.sat) | 2 | 1 | Second distinct split form, 6 reused | A₃ |
+| [k = 7](tensor_deepframe.sat) | 3 | 1 | 19th distinct split form, 83 reused | A₃ |
+| [k = 7](tensor_deepframe.sat) | 2 | 2 | Original basis, one auxiliary generator | B₃ |
+
+For k = 7, one copy exhausts all 18 split forms reached through height 2.
+At height 3, the 587th spectrum probe gives ae − 28bd + 7c².
+Writing P for the polar form of the rewritten quadratic, the independent
+checks verify all five coordinates of
+
+```text
+56 [x,y]z = x P(y,z) − y P(x,z).
+```
+
+Here [x,y] acts via the stabilizer. For the two-copy solution the check
+uses x and y in opposite copies, verifies the stabilizer component with
+factor 2 and identifies the auxiliary coordinate as P(x,y)/2.
 
 ## Decomposing the tensor square
 
@@ -372,8 +412,11 @@ The solver expands the cyclic sum of
 ```
 
 on paired x,y with z=x and with an orthogonal third input. These
-probes are shared between routes. A candidate needs a unique solution
-up to scale with nondegenerate C. The span of R gives H = diag(1,−1),
+probes are shared between routes. The default fit takes a unique
+solution up to scale. With `--height N`, a larger kernel leads to a
+search over primitive directions in its free coordinates. The solver
+requires nondegenerate C in both cases. For the cubic discriminant and
+the three norms the span of R gives H = diag(1,−1),
 E = e₁₂ and F = e₂₁. The solver checks closure under commutators,
 then Jacobi on all increasing triples. The emitted proofs establish
 Jacobi coordinate by coordinate for arbitrary vectors. For the norm
@@ -420,11 +463,21 @@ For x² + y² = 13/961, height 32 fails and height 33
 finds x = 2/31 after more than 512 branches. Solving for y gives 3/31,
 which has height 34.
 
-The benchmark replays eight selected theorems twice. Changing a contraction
+The [extension search spec](../../spec/extension_search_spec.w) checks
+all 760 primitive directions through height 3 in ten dimensions, forcing
+every downstream fit to fail. It compares the matrix enumerator with an
+independent grid scan of the 88 invertible primitive 2×2 matrices through
+height 4 up to sign. It also requests a specific normalization of the
+zero weight of xz + 7y² and recovers xz + 28y² via the matrix fallback.
+With the cheaper support patterns disabled, it recovers B₃ from a
+two-copy coefficient kernel of dimension greater than one.
+
+The benchmark replays nine selected theorems twice. Changing a contraction
 coefficient breaks stationarity, changing a degree breaks homogeneity,
 and doubling the coefficient of [E,F] breaks Jacobi. The direct cases
 alter a basis entry, duplicate the alternating projection in place
-of the symmetric one, change a mixed bracket coefficient and replace
+of the symmetric one, change a mixed bracket coefficient, reverse the
+sign of the pure adjoint coefficient after a basis retry and replace
 82/27 with 83/27 or −1279/16068 with −1278/16068 in the four-term fits. Each
 unmodified theorem must pass and each mutation must yield a polynomial
 mismatch on the intended theorem.
@@ -433,29 +486,33 @@ mismatch on the intended theorem.
 
 | Input | Generation and checking | Fresh audit | Generated proofs | Reference checks |
 | --- | ---: | ---: | ---: | ---: |
-| Binary cubic discriminant | 0.239 s | 0.225 s | 138 | 36 |
-| Split quadratic | 0.219 s | 0.367 s | 274 | 57 |
-| Triangular substitution | 0.112 s | 0.230 s | 147 | 36 |
-| Scaled quadratic with cross terms | 0.228 s | 0.378 s | 287 | 57 |
-| Dense substitution | 0.114 s | 0.227 s | 147 | 36 |
-| Traceless determinant | 0.195 s | 0.331 s | 226 | 40 |
-| Sheared traceless determinant | 0.203 s | 0.347 s | 243 | 40 |
-| Paired substitutions | 0.224 s | 0.360 s | 243 | 40 |
-| Dense rational eigenbasis | 0.241 s | 0.383 s | 243 | 40 |
-| Three-generator direction | 0.373 s | 0.409 s | 243 | 40 |
-| Four-generator direction | 0.593 s | 0.434 s | 243 | 40 |
-| Five-generator direction | 0.987 s | 0.427 s | 243 | 40 |
-| Coupled quartic | 0.237 s | 0.382 s | 420 | 45 |
-| Four alternating maps | 0.442 s | 0.610 s | 420 | 45 |
-| Factored Jacobi equations | 0.590 s | 0.735 s | 420 | 45 |
-| Hidden 3 + 5 | 0.283 s | 0.406 s | 437 | 45 |
-| Binary sextic catalecticant | 0.148 s | 0.276 s | 200 | 44 |
+| Binary cubic discriminant | 0.234 s | 0.223 s | 138 | 36 |
+| Split quadratic | 0.217 s | 0.374 s | 274 | 57 |
+| Triangular substitution | 0.111 s | 0.228 s | 147 | 36 |
+| Scaled quadratic with cross terms | 0.221 s | 0.370 s | 287 | 57 |
+| Dense substitution | 0.112 s | 0.224 s | 147 | 36 |
+| Traceless determinant | 0.197 s | 0.331 s | 226 | 40 |
+| Sheared traceless determinant | 0.211 s | 0.346 s | 243 | 40 |
+| Paired substitutions | 0.221 s | 0.361 s | 243 | 40 |
+| Dense rational eigenbasis | 0.241 s | 0.380 s | 243 | 40 |
+| Three-generator direction | 0.368 s | 0.401 s | 243 | 40 |
+| Four-generator direction | 0.536 s | 0.449 s | 243 | 40 |
+| Five-generator direction | 1.016 s | 0.427 s | 243 | 40 |
+| Coupled quartic | 0.252 s | 0.381 s | 420 | 45 |
+| Four alternating maps | 0.414 s | 0.526 s | 420 | 45 |
+| Factored Jacobi equations | 0.560 s | 0.727 s | 420 | 45 |
+| Hidden 3 + 5 | 0.321 s | 0.394 s | 437 | 45 |
+| Binary sextic catalecticant | 0.137 s | 0.262 s | 200 | 44 |
+| Zero weight in dimension five | 0.179 s | 0.320 s | 275 | 46 |
+| Second split form | 0.181 s | 0.323 s | 286 | 46 |
+| One copy, height three | 0.309 s | 0.328 s | 286 | 46 |
+| Two copies, height two | 0.190 s | 0.376 s | 237 | 59 |
 | Split binary | 4.899 s | 6.016 s | 1,322 | 259 |
 | Split quaternion | 21.507 s | 22.019 s | 2,490 | 442 |
 | Split octonion | 100.849 s | 147.680 s | 5,095 | 831 |
 
-These single measurements on a shared Mac cover 13,481 generated
-theorems and 2,258 reference checks. The direct timings come from
+These single measurements on a shared Mac cover 14,565 generated
+theorems and 2,455 reference checks. The direct timings come from
 `--tensor`. The norm timings come from the preceding `--exceptional`
 run, which restarted the split octonion audit from the saved proof.
 The current solver reproduced all three norm proof files byte for byte.
@@ -465,29 +522,48 @@ must be rejected.
 ## Search coverage
 
 By default the general spectrum search tries up to 256 generators and
-short combinations first, then continues through height 5 with a total
-limit of 4,096 spectrum probes. Each simultaneous coefficient fit uses
-height 5 and at most 512 branches. These limits keep misses inexpensive.
+short combinations first, then continues through height 5. It stops at
+4,096 spectrum probes or 32 distinct split forms. Each simultaneous
+coefficient fit uses height 5 and at most 512 branches. The full matrix
+search and enumeration of larger parity kernels require an explicit
+height. The optional `--max-copies K` sets the maximum number of copies
+of V in a construction, from 1 to 4. It defaults to 4.
 
 `discover-extension --height N FILE.sat` takes a positive integer and
-removes both probe caps. The following coverage applies until each
-search finds an acceptable result.
+removes all three caps. The search stops on the first successful
+construction. Before reporting a bounded miss, it covers the following
+choices together.
 
 * The basis search tries every primitive stabilizer direction of height
   at most N. Shortcuts still run first and may succeed at greater height.
   For [height five](tensor_height5.sat), `--height 4` exits with
   `search: no split basis through height 4`. Retrying at height 5 finds A₂.
-* In a fixed simultaneous fit the solver tries every reduced fraction
+* For an n-dimensional input, the fallback tries every invertible n×n
+  integer matrix of total absolute entry sum at most N, up to common
+  factors and sign. A matrix needs at least n nonzero entries. The
+  fallback therefore starts at N = n. Write each column as a primitive
+  direction times a signed integer. Require a positive first scale
+  and gcd one across the scales. Reject dependent prefixes by exact
+  elimination. A later column cannot restore the missing rank.
+* At each split form, a simultaneous fit tries every reduced fraction
   p/q with q positive and |p| + q ≤ N for each remaining free coordinate.
   Elimination, exact roots, linear factors and eigenvalue constraints may
-  supply values of any height. A failure after trying these fits reports
-  `search: no compatible bracket through height N`.
+  supply values of any height.
+* For parity constructions, try every primitive kernel direction with
+  absolute entry sum at most N. A common scaling of C and R preserves
+  the auxiliary span, the chosen torus action and the vanishing of
+  Jacobi. The final check covers every triple, including those omitted
+  from the linear probes.
 
-Increasing N eventually covers any given rational direction and every
-rational point of a fixed coefficient system, up to the vector scaling
-above. The solver stops at the first accepted weight basis. It does
-not revisit that choice if the bracket search fails. A finite miss
-therefore leaves open both larger heights and other bases.
+Any invertible rational basis has a primitive integer representative
+after clearing denominators. A common rescaling changes a homogeneous
+form by a scalar and preserves its stabilizer. For a rational solution
+within the supported grammar, take the maximum of its matrix height and
+the heights of its free parameters or kernel direction after normalization.
+At that bound the search reaches the solution or has already found one.
+This is an eventual coverage argument for the search space. A finite miss
+does not establish nonexistence. The number of matrices and coefficient
+tuples can rise quickly, especially when many parameters remain free.
 
 ## Audit boundaries
 
@@ -516,7 +592,7 @@ therefore leaves open both larger heights and other bases.
 * The simultaneous fit uses all alternating vector and adjoint maps for
   one copy of V. The multi-copy parity grammar still uses one scalar
   and one adjoint projection.
-* The search is bounded by its typed operators, coefficient choices,
-  matrix supports and probe equations. An underdetermined probe can
-  discard a valid extension. Failure gives no impossibility theorem.
+* Coverage assumes the supported tensor decomposition, split torus,
+  output types and grading checks. It excludes other bracket grammars,
+  larger copy spaces and coefficients requiring field extensions.
   The command does not classify real forms or construct global groups.

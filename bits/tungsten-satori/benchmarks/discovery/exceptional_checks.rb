@@ -264,10 +264,15 @@ end
 # independently checked coroot evaluations, including zero on the torus.
 def check_gradings(proof, name, m, n, dim, parity: false)
   count = dim*(dim-1)*(dim-2)/6
+  orthogonal_pair = dim == m+2*n+1
   if parity
     shape = "copies 1 unknowns 1 auxiliary 0"
     rules = ["adjoint exchange 1 coefficients 1"]
     expected = [0]*m + [1]*n
+  elsif orthogonal_pair
+    shape = "copies 2 unknowns 5 auxiliary 1"
+    rules = ["adjoint exchange 1 coefficients 3", "scalar exchange -1 coefficients 2"]
+    expected = [0]*(m+1) + [-1]*n + [1]*n
   else
     shape = "copies 2 unknowns 5 auxiliary 3"
     rules = ["adjoint exchange -1 coefficients 1", "scalar exchange 1 coefficients 4"]
@@ -279,6 +284,8 @@ def check_gradings(proof, name, m, n, dim, parity: false)
   trials = proof[/^-- #{name} DETOUR (.+) cost \d+$/, 1].split(",")
   if parity
     abort "expected single copy" unless trials == ["1/none"]
+  elsif orthogonal_pair
+    abort "missing one-copy attempt" unless trials.include?("1/moments") && trials.last == "2/0100"
   else
     smaller = %w[none 0000 0001 0010 0011 0100 0101]
     abort "missing cheaper alternatives" unless smaller.all? { |s| trials.include?("2/#{s}") } &&
@@ -358,6 +365,10 @@ def check_tensor_mutations(satori, dir, proof, name)
   when "tilted"
     check_mutations(satori, dir, proof, ["tiltedGrade.output1"]) do |script|
       script.sub!("(-1279/16068)*tiltedStab.vector3", "(-1278/16068)*tiltedStab.vector3") or abort "missing coefficient"
+    end
+  when "reframe"
+    check_mutations(satori, dir, proof, ["reframeGrade.output1"]) do |script|
+      script.sub!("(1)*reframeStab.adjoint1 x y 1", "(-1)*reframeStab.adjoint1 x y 1") or abort "missing adjoint"
     end
   else
     return
@@ -446,10 +457,15 @@ def expanded_tensor(input, proof, name, field, n, a, b)
     checks.concat(extra)
   end
   height = { "rotated" => 3, "heightfour" => 4, "heightfive" => 5 }[name]
+  height = 3 if name == "deepframe" && b == "A3"
   frame = { "hidden" => "upper1", "diagonal" => "isotropic", "dense" => "spectrum",
             "shifted" => "lower2", "crossing" => "rational", "swap" => "rational",
-            "hiddenpair" => "rational" }.fetch(name, height ? "directions" : "identity")
+            "hiddenpair" => "rational", "reframe" => "rational" }.fetch(name, height ? "directions" : "identity")
   abort "wrong basis search" unless proof.include?("-- #{name}Stab frame #{frame} cost ")
+  if a == "B2" && frame != "identity"
+    forms, reused = proof.scan(/^-- #{name}Stab split forms (\d+) reused (\d+)$/).first
+    abort "missing basis backtracking" unless forms.to_i >= (height ? 19 : 2) && reused.to_i.positive?
+  end
   if height
     line = proof.match(/^-- #{name}Stab splitting element ([-\d,]+) height (\d+) probes (\d+)$/)
     abort "missing splitting element" unless line
@@ -461,13 +477,15 @@ def expanded_tensor(input, proof, name, field, n, a, b)
     add_inverse_labels(labels, name+"Stab", n)
     labels << "#{name}Stab.transport"
   end
-  if %w[A2 B2].include?(b)
+  if %w[A2 B2 A3].include?(b)
     vector_output_checks(proof, name, n, m, dim, labels, checks)
   else
     parity = dim == m+n
     check_gradings(proof, name+"Grade", m, n, dim, parity: parity)
-    checks << check_graded_action(name, field, m, n, parity ? 1 : 2, parity ? 0 : 3)
+    copies = parity ? 1 : 2
+    checks << check_graded_action(name, field, m, n, copies, dim-m-copies*n)
   end
+  checks << orthogonal_product(name, b) if a == "B2"
   statements = proof.scan(/^\+ ([\w.]+)/).flatten
   abort "tensor proof mismatch #{(labels-statements)+(statements-labels)}" unless statements.sort == labels.sort
   text = ([proof] + checks).join("\n")
@@ -492,10 +510,15 @@ def run_tensor_cases(satori)
     "tensor_twisted" => ["twisted", "ℚ", 8, "A1", "A2"],
     "tensor_tilted" => ["tilted", "ℚ", 8, "A1", "A2"],
     "tensor_hiddenpair" => ["hiddenpair", "ℚ", 8, "A1", "A2"],
-    "tensor_sextic" => ["catalecticant", "ℚ", 7, "A1", "B2"]
+    "tensor_sextic" => ["catalecticant", "ℚ", 7, "A1", "B2"],
+    "tensor_quint" => ["quint", "ℚ", 5, "B2", "A3"],
+    "tensor_reframe" => ["reframe", "ℚ", 5, "B2", "A3"],
+    "tensor_deepframe" => ["deepframe", "ℚ", 5, "B2", "A3"]
   }
+  # The same input has a different solution if two copies are allowed.
+  runs = cases.to_a + [["tensor_deepframe", ["deepframe", "ℚ", 5, "B2", "B3"]]]
   Dir.mktmpdir("satori-tensor") do |dir|
-    cases.each do |file, args|
+    runs.each do |file, args|
       raw = File.join(__dir__, "#{file}.sat")
       options = []
       if file == "tensor_height5"
@@ -507,6 +530,13 @@ def run_tensor_cases(satori)
         # Only zero has scalar height one. The large rational coefficients
         # have to follow from equations and the splitting condition.
         options = ["--height", "1"]
+      elsif file == "tensor_deepframe" && args.last == "A3"
+        out, ok, = run(satori, "discover-extension", "--height", "2", "--max-copies", "1", raw)
+        abort out unless !ok && out.strip == "-- discover-extension: search: no compatible bracket through height 2 across 18 split forms"
+        puts "Exhausted 18 split forms at height 2, retrying at height 3"
+        options = ["--max-copies", "1", "--height", "3"]
+      elsif args[-2] == "B2"
+        options = ["--height", "2", "--max-copies", args.last == "A3" ? "1" : "2"]
       end
       proof, ok, elapsed = run(satori, "discover-extension", *options, raw)
       abort proof unless ok
@@ -532,19 +562,23 @@ def add_inverse_labels(labels, name, n)
 end
 
 def vector_output_checks(proof, name, n, m, dim, labels, checks)
-  mixed = name == "catalecticant"
-  pencil = %w[coupled twisted tilted hiddenpair].include?(name)
   stab = name+"Stab"
   grade = name+"Grade"
-  output = mixed ? "mixed" : "vector"
+  output, route, terms, vectors, adjoints =
+    case name
+    when "catalecticant" then ["mixed", "mixed", 1, 1, 1]
+    when "quint", "reframe", "deepframe" then ["adjoint", "moments", 0, 0, 1]
+    when "coupled", "hiddenpair" then ["vector", "pencil", 3, 8, 4]
+    when "twisted", "tilted" then ["vector", "pencil", 4, 8, 4]
+    else ["vector", "vector", 1, 2, 2]
+    end
   trials = proof[/^-- #{grade} DETOUR (.+) cost \d+$/, 1].split(",")
-  route = pencil ? "pencil" : output
   abort "wrong vector route" unless trials.last == "1/#{route}" && proof.include?("-- #{grade} output #{output}\n")
-  abort "untried pure brackets" unless !mixed || (trials.include?("1/vector") && trials.include?("1/none"))
+  abort "untried vector bracket" if output == "mixed" && !trials.include?("1/vector")
+  abort "untried parity bracket" if output != "vector" && !trials.include?("1/none")
   rules = proof.scan(/^-- #{grade} production (.+)$/).flatten
-  terms = pencil ? (%w[twisted tilted].include?(name) ? 4 : 3) : 1
   expected = ["vector exchange 1 coefficients 1"] * terms
-  expected << "adjoint exchange 1 coefficients 1" if mixed
+  expected << "adjoint exchange 1 coefficients 1" if output != "vector"
   abort "wrong outputs" unless rules == expected
   count = dim*(dim-1)*(dim-2)/6
   abort "wrong Jacobi coverage" unless proof.include?("auxiliary 0 Jacobi #{count}\n")
@@ -553,25 +587,67 @@ def vector_output_checks(proof, name, n, m, dim, labels, checks)
     proof[/^-- #{grade} fundamental p\d+ (.+)$/,1]
   1.upto(n) { |i| labels << "#{stab}.commutes#{i}" }
   1.upto(dim) { |i| labels << "#{grade}.output#{i}" }
-  { "vector" => n, "adjoint" => m }.each do |op, width|
-    copies = pencil ? (op == "vector" ? 8 : 4) : (mixed ? 1 : 2)
+  [["vector", n, vectors], ["adjoint", m, adjoints]].each do |op, width, copies|
     1.upto(copies) do |j|
       %w[Flip Equiv].each { |law| 1.upto(width) { |i| labels << "#{stab}.#{op}#{j}#{law}#{i}" } }
       1.upto(copies) { |i| labels << "#{stab}.#{op}#{j}Seed#{i}" }
     end
   end
-  if mixed || pencil
+  if route != "vector"
     add_inverse_labels(labels, grade, dim)
     1.upto(dim) { |i| labels << "#{grade}.transport#{i}" }
   end
-  if mixed
+  if output != "vector"
     checks << check_graded_action(name, "ℚ", m, n, 1, 0, original: true)
-    checks.concat(sextic_transvectants(grade))
-  elsif pencil
+    checks.concat(sextic_transvectants(grade)) if output == "mixed"
+  elsif route == "pencil"
     checks.concat(coupled_products(grade, name))
   else
     checks.concat(traceless_products(stab, name))
   end
+end
+
+# For V with quadratic form Q, the adjoint part of [x,y] acts on z
+# by a multiple of x P(y,z) - y P(x,z), where P polarizes Q. Use
+# the five input coordinates in the recovered basis, independent of
+# the tensor decomposition and of the output change of basis.
+def orthogonal_product(name, type)
+  grade = "#{name}Grade"
+  pair = "check.#{name}_polar"
+  product = "check.#{name}_product"
+  if type == "A3"
+    a, b, c, scale = { "quint" => [1,2,4,4], "reframe" => [2,1,2,2], "deepframe" => [1,-28,14,56] }.fetch(name)
+    body = "#{grade}.original (#{grade}.embed x) (#{grade}.embed y)"
+    defs = ["#{grade}.original", "#{grade}.embed"]
+    component = "#{grade}.raw"
+  else
+    a, b, c, scale = [1,2,14,2]
+    block = "check.#{name}_blocks"
+    zero = "(#{grade}.basis 0)"
+    body = "#{grade}.bracket (#{block} x #{zero}) (#{block} #{zero} y)"
+    defs = ["#{grade}.bracket", block, "#{grade}.basis"]
+    component = "#{grade}.b"
+  end
+  text = <<~SAT
+    -> #{pair} (x y : ℕ → ℚ) : ℚ :=
+        (#{a})*(x 1*y 5+x 5*y 1) + (#{b})*(x 2*y 4+x 4*y 2) + (#{c})*x 3*y 3
+    -> #{product} (x y : ℕ → ℚ) : ℕ → ℚ := #{body}
+  SAT
+  expand = ([product, pair, "#{name}Stab.derive"] + defs + (1..10).map { |k| "#{component}#{k}" }).join(", ")
+  1.upto(5) do |i|
+    text << <<~SAT
+      + check.#{name}_wedge#{i} (x y z : ℕ → ℚ) :
+          #{scale}*#{name}Stab.derive (#{product} x y) z #{i} = x #{i}*#{pair} y z - y #{i}*#{pair} x z
+        simp only [#{expand}] <;> ring
+    SAT
+  end
+  if type == "B3"
+    text << <<~SAT
+      + check.#{name}_aux (x y : ℕ → ℚ) : 2*#{product} x y 11 = #{pair} x y
+        simp only [#{expand}, #{component}11] <;> ring
+    SAT
+  end
+  text
 end
 
 # Independent matrix formulas for the two copies of the adjoint.

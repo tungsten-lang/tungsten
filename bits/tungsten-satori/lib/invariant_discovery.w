@@ -459,7 +459,7 @@
     call("encode", args)
 
 + InvariantDiscovery
-  -> new(@session, @algebras = false, @extension = nil, @height = nil)
+  -> new(@session, @algebras = false, @extension = nil, @height = nil, @max_copies = 4)
     nil
 
   -> infer(name, body)
@@ -480,7 +480,7 @@
         # A quartic in four dense linear forms can have 256 products
         # per term before like monomials are collected.
         recurrence_ring_cost(body,ty.name,[512],4,2048)
-        return ExtensionCertificate.new(name,g,ty,ring_norm(body,ty.name,g.ctx),@height).emit()
+        return ExtensionCertificate.new(name,g,ty,ring_norm(body,ty.name,g.ctx),@height,@max_copies).emit()
       recurrence_ring_cost(body, ty.name, [512], 12, 512)
       search = FormSearch.new(g)
       chart = search.discover(ring_norm(body, ty.name, g.ctx))
@@ -545,14 +545,20 @@
     out.join("\n\n")
 
 -> satori_discover_invariant(root, args)
-  height = nil
-  usage = "usage: satori " + args[0] + (args[0] == "discover-extension" ? " \[--height N]" : "") + " FILE.sat"
-  if args[0] == "discover-extension" && args.size == 4 && args[1] == "--height"
-    height = args[2].to_i
-    if height < 1 || height.to_s != args[2]
+  direct = args[0] == "discover-extension"
+  usage = "usage: satori " + args[0] + (direct ? " \[--height N] \[--max-copies N]" : "") + " FILE.sat"
+  options = {}
+  i = 1
+  while direct && i+2 < args.size
+    key = args[i]
+    value = args[i+1].to_i
+    if !["--height","--max-copies"].include?(key) || options[key] != nil ||
+        value < 1 || value.to_s != args[i+1] || (key == "--max-copies" && value > 4)
       << usage
       return 1
-  elsif args.size != 2
+    options[key] = value
+    i += 2
+  if args.size != i+1 || args.last.starts_with?("--")
     << usage
     return 1
   begin
@@ -561,7 +567,8 @@
     s.suppress_stdout = true
     s.load_prelude
     extension = {"discover-roots" => :roots, "discover-jordan" => :native, "discover-cubic" => :cubic, "discover-exceptional" => :exceptional, "discover-extension" => :extension}[args[0]]
-    << InvariantDiscovery.new(s, args[0] == "discover-algebra", extension, height).complete(File.read(args.last))
+    discovery = InvariantDiscovery.new(s, args[0] == "discover-algebra", extension, options["--height"], options["--max-copies"] || 4)
+    << discovery.complete(File.read(args.last))
     0
   rescue err
     << "-- " + args[0] + ": " + err.to_s

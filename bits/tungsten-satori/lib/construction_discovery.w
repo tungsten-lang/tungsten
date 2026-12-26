@@ -224,6 +224,7 @@
 # for all their coefficients together.
 + ConstructionFit
   ro :copies, :mode, :width, :mix, :basis, :columns, :actions, :coordinates, :rules
+  ro :nullity, :direction
 
   -> new(@copies,@mode,targets,choice = nil)
     @width = 0
@@ -288,8 +289,7 @@
           contribute(rows,c,a,b,z)
           rows.each -> (id,row) sys.eliminate(row,id)
 
-  -> fit(search,d)
-    @d = d
+  -> discover(search,@d)
     adj = @rules.select(-> (rule) rule.target == :adjoint)
     if adj.empty?() || (adj[0].sign < 0 && @copies % 2 != 0)
       return nil
@@ -298,10 +298,34 @@
       equations(sys,triple[0],triple[1],triple[2])
       if sys.pivots.size == @width
         return nil
-    basis = sys.kernel(@width)
-    if basis.size != 1
+    kernel = sys.kernel(@width)
+    @nullity = kernel.size
+    if @nullity == 1
+      return assign(kernel[0]) != nil && search.lie.realize(self) ? self : nil
+    if @nullity == 0 || search.height == nil
       return nil
-    v = basis[0]
+    # The sample equations are necessary, not sufficient. In a larger
+    # kernel test every rational direction through the requested height.
+    # A common rescaling leaves the auxiliary span and its action fixed
+    # and scales all [V,V] terms together. Every Jacobi triple therefore
+    # still vanishes or fails together with its rescaled version.
+    stream = RationalDirections.new(@nullity)
+    test = -> (params)
+      v = {}
+      params.each -> (i,q) poly_add_scaled!(v,kernel[i],q)
+      if assign(v) != nil && search.lie.realize(self)
+        @direction = params
+        true
+      else
+        false
+    h = 1
+    while h <= search.height
+      if stream.visit(h,test)
+        return self
+      h += 1
+    nil
+
+  -> assign(v)
     # Fix scale by the first nonzero moment coefficient.
     scale = nil
     @coefficients.each -> (row)
@@ -363,10 +387,9 @@
 # Prefer fewer copies and fewer undetermined matrix entries. A fit on
 # probe triples buys only an attempt at the complete Jacobi check.
 + ConstructionSearch
-  ro :frontier, :tried, :lie, :pencils
+  ro :frontier, :tried, :lie, :height
 
   -> new(@lie,@d,@omega,@height = nil)
-    @pencils = 0
     @frontier = DiscoveryFrontier.new(self)
     @tried = []
     @samples = nil
@@ -445,15 +468,13 @@
   -> try_step(goal,step)
     job = @jobs[step.to_i]
     @tried.push(job.copies.to_s + "/" + job.mode.to_s)
-    if job.is_a?(ProjectionPencil)
-      @pencils += 1
-      solution = job.discover(self,@d)
-      if solution == nil
+    if job.is_a?(VectorConstruction)
+      if job.fit(self,@d) == nil || !@lie.realize(job)
         return nil
-      @jobs[step.to_i] = solution
-      return [[step],[]]
-    if job.fit(self,@d) == nil || !@lie.realize(job)
-      return nil
+    else
+      @jobs[step.to_i] = job.discover(self,@d)
+      if @jobs[step.to_i] == nil
+        return nil
     [[step],[]]
 
   -> discover(@limit,@modes)

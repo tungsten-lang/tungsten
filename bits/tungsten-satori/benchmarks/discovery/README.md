@@ -261,7 +261,7 @@ statement-only goals.
 ### Discovering representation decompositions, brackets and gradings
 
 The [exceptional benchmark](EXCEPTIONAL.md) starts with three split
-norms and seventeen direct polynomial inputs. Weighted DETOUR compares
+norms and twenty direct polynomial inputs. Weighted DETOUR compares
 self-dual sums of primitive types in the norm cases and rational changes
 of basis for the polynomials. Both paths recover the stabilizer and
 decompose the tensor square, retaining independent projections for
@@ -269,11 +269,17 @@ repeated summands. DETOUR searches over bracket outputs, copy counts and
 index patterns. The solver imposes Jacobi on linear combinations of
 alternating projections and uses rational eigenvalue constraints to
 select among solutions. With `discover-extension --height N`, it enumerates
-primitive directions for a splitting element and reduced fractions for
-the free coefficients of each simultaneous fit. The five-generator case
+primitive directions for a splitting element, rational changes of basis
+and free coefficients through height N. The five-generator case
 exhausts height 4 and succeeds at height 5. The tilted quartic succeeds
 at height 1 because factoring Jacobi equations and solving the splitting
 condition determine the large fractions directly.
+
+The [five-variable quadratic](tensor_deepframe.sat) runs twice. With
+`--max-copies 1` the solver rejects 18 split forms at height 2, then
+finds A₃ on the 19th at height 3. Allowing two copies at height 2 gives
+B₃ in the original basis. The benchmark checks both actions against
+the polar form of the quadratic.
 
 The [reference checks](exceptional_checks.rb) compare the tensor
 dimensions with Weyl's dimension formula, check the weights and exchange
@@ -304,15 +310,19 @@ quartic and stabilizer rank.
 | [Factored Jacobi equations](tensor_tilted.sat) | A₁ | A₂ | 2 | 420 | 45 |
 | [Hidden 3 + 5 representation](tensor_hiddenpair.sat) | A₁ | A₂ | 2 | 437 | 45 |
 | [Binary sextic catalecticant](tensor_sextic.sat) | A₁ | B₂ | 2 | 200 | 44 |
+| [Zero weight in dimension five](tensor_quint.sat) | B₂ | A₃ | 3 | 275 | 46 |
+| [Second split form](tensor_reframe.sat) | B₂ | A₃ | 3 | 286 | 46 |
+| [One copy, height three](tensor_deepframe.sat) | B₂ | A₃ | 3 | 286 | 46 |
+| [Two copies, height two](tensor_deepframe.sat) | B₂ | B₃ | 3 | 237 | 59 |
 | [Split binary](roots_binary.sat) | A₅ | E₆ | 6 | 1,322 | 259 |
 | [Split quaternion](roots_small.sat) | D₆ | E₇ | 7 | 2,490 | 442 |
 | [Split octonion](roots_split.sat) | E₇ | E₈ | 8 | 5,095 | 831 |
 
-Nine unsupported inputs must fail. The audit also rejects eight changes
+Nine unsupported inputs must fail. The audit also rejects nine changes
 to symmetries, gradings, bases, projections and bracket coefficients.
-Use `run.rb --tensor` for the seventeen direct inputs (4,574 proofs and
-726 reference checks) or `run.rb --exceptional` for all twenty
-(13,481 proofs and 2,258 reference checks).
+Use `run.rb --tensor` for 21 direct cases (5,658 proofs and
+923 reference checks) or `run.rb --exceptional` for all 24 cases
+(14,565 proofs and 2,455 reference checks).
 
 ### Weighted DETOUR enumeration
 

@@ -246,7 +246,7 @@
 # available for this action. Recover the relative grading only afterwards.
 + GradedLieAlgebra
   ro :n, :m, :h, :table, :diagonal, :checks, :degrees, :gradings, :search, :fit
-  ro :square, :omega, :period, :chart, :original, :internal, :system
+  ro :square, :omega, :period, :chart, :original, :internal, :system, :roots, :fundamental
 
   -> new(@module, @system, @ctx)
     @space = @system.space
@@ -477,9 +477,17 @@
     @internal = true
     @period = 0
     @gradings = BracketGradings.new(@table)
+    finish()
+
+  # A parity bracket may satisfy Jacobi while merging roots or leaving
+  # a zero weight outside the torus. Keep that failure local to the fit
+  # so DETOUR can still try other outputs and coefficient assignments.
+  -> finish()
     begin
-      roots = GradedRoots.new(self).discover()
-      @degrees = @gradings.fundamental(roots.simple)[0]
+      @roots = GradedRoots.new(self).discover()
+      @fundamental = @gradings.fundamental(@roots.simple)
+      if @internal
+        @degrees = @fundamental[0]
       verify()
     rescue err
       if err.to_s.starts_with?("grading: ") || err.to_s.starts_with?("roots: ")
@@ -512,19 +520,13 @@
       @degrees = @gradings.parity(@table,fixed)
       if @degrees == nil
         return false
-    begin
-      verify()
-    rescue err
-      if err.to_s.starts_with?("grading: Jacobi failed")
-        return false
-      raise err
-    true
+    finish()
 
-  -> build(limit = 4, modes = [:vector,:none,:patterns,:diagonal,:full], height = nil)
+  -> build(limit = 4, modes = nil, height = nil)
     if !projections()
       return nil
     @search = ConstructionSearch.new(self,@d,@omega,height)
-    @fit = @search.discover(limit,modes)
+    @fit = @search.discover(limit,modes || [:vector,:none,:patterns,:diagonal,:full])
     @fit == nil ? nil : self
 
 # Reuse positivity, Cartan and reflection discovery on the adjoint
@@ -578,7 +580,6 @@
 # separate, since the grading also contains a copy of the stabilizer.
 + ExceptionalCertificate < CubicCertificate
   -> new(@source,@g,@ty,base)
-    @height = nil
     @field = @ty.name == "rat" ? "ℚ" : "ℝ"
     @vec = "ℕ → " + @field
     @jordan = true
@@ -749,7 +750,7 @@
       @lines.push("-- [@name] output "+fit.mode.to_s)
     else
       @lines.push("-- [@name] relative " + lie.degrees.join(","))
-    lie.gradings.fundamental(@system.simple).each_with_index -> (v,i)
+    lie.fundamental.each_with_index -> (v,i)
       @lines.push("-- [@name] fundamental " + @p[@system.simple[i]] + " " + v.join(","))
     grading_vector(lie.period == 2 ? lie.degrees.map(-> (d) 1-2*d) : lie.degrees)
     @lines.push("-> [@name].basis (j i : ℕ) : [@field] := if i = j then 1 else 0")
@@ -818,23 +819,19 @@
     algebra_laws()
     invariants()
     invariant()
-    construct()
-
-  -> construct(small = nil)
-    if small == nil
-      small = DerivationRoots.new(@grammar,@g.ctx,@space).discover()
-    representation(@source+"Stab",@grammar.n,@space.free.size,small)
-    stabilizer()
-    model = GradedLieAlgebra.new(@grammar,small,@g.ctx)
-    lie = model.build(4,[:vector,:none,:patterns,:diagonal,:full],@height)
+    small = DerivationRoots.new(@grammar,@g.ctx,@space).discover()
+    lie = GradedLieAlgebra.new(@grammar,small,@g.ctx).build()
     if lie == nil
-      if @height != nil && model.search != nil && model.search.pencils > 0
-        raise "search: no compatible bracket through height "+@height.to_s
       raise "form: no compatible extension"
+    construct(lie)
+
+  -> construct(lie)
+    representation(@source+"Stab",@grammar.n,@space.free.size,lie.system)
+    stabilizer()
     tensor_laws(lie.square)
     if lie.internal
       projection_laws(lie)
-    representation(@source+"Grade",lie.n,lie.n,GradedRoots.new(lie).discover())
+    representation(@source+"Grade",lie.n,lie.n,lie.roots)
     extension(lie)
     @lines.join("\n")
 
@@ -895,14 +892,22 @@
       raise "form: unused axis"
 
 + ExtensionCertificate < ExceptionalCertificate
-  -> new(@source,@g,@ty,poly,@height = nil)
+  -> new(@source,@g,@ty,poly,height = nil,max_copies = 4)
     @field = @ty.name == "rat" ? "ℚ" : "ℝ"
     @vec = "ℕ → " + @field
-    basis = RepresentationBasis.new(@g,poly,@height)
-    @frame = basis.discover()
+    basis = RepresentationBasis.new(@g,poly,height)
+    fit = -> (frame)
+      model = GradedLieAlgebra.new(frame.mod,frame.system,@g.ctx)
+      @lie = model.build(max_copies,nil,height)
+      @lie != nil
+    @frame = basis.discover(fit)
     if @frame == nil
-      if @height != nil && basis.probes > 0
-        raise "search: no split basis through height "+@height.to_s
+      if basis.frames > 0
+        if height != nil
+          raise "search: no compatible bracket through height "+height.to_s+" across "+basis.frames.to_s+" split forms"
+        raise "form: no compatible extension"
+      if height != nil && basis.probes > 0
+        raise "search: no split basis through height "+height.to_s
       raise "form: no split basis"
     @grammar = @frame.mod
     @space = @frame.space
@@ -1027,6 +1032,8 @@
   -> stationary()
     h = @name
     @lines.push("-- [h] frame "+@frame.route+" cost "+@frame.frontier.cost.to_s)
+    if @frame.frames > 1
+      @lines.push("-- [h] split forms "+@frame.frames.to_s+" reused "+@frame.reused.to_s)
     if @frame.direction != nil
       size = 0
       params = Array.new(@m,0)
@@ -1055,4 +1062,4 @@
     identity("stationary","p x","[h].variation x ([h].derive p x) = 0",["variation","derive"])
 
   -> emit()
-    construct(@frame.system)
+    construct(@lie)

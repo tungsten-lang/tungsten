@@ -1,0 +1,1 @@
+-> reframe (a b c d e : ℚ) : ℚ := a*e + 2*b*d + c^2

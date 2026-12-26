@@ -1,0 +1,1 @@
+-> quint (a b c d e : ℚ) : ℚ := a*e + 2*b*d + 2*c^2

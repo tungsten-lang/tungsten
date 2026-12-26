@@ -330,6 +330,7 @@ namespace :test do
     run_command "bash", File.join(ROOT, "scripts/test-loop-lanes.sh")
     run_command "bash", File.join(ROOT, "scripts/test-reverse-loops.sh")
     run_command "bash", File.join(ROOT, "scripts/test-float-params.sh")
+    run_command "bash", File.join(ROOT, "scripts/test-small-loops.sh")
     run_command "bash", File.join(ROOT, "scripts/test-integer-elementwise-fusion.sh")
     run_command "bash", File.join(ROOT, "scripts/test-gpu-dialects.sh")
     run_command "bash", File.join(ROOT, "scripts/test-native-arm-crypto-features.sh")

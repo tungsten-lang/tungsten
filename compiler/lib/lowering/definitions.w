@@ -1361,6 +1361,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
         new_fn[:embedded_asm] = embedded_arm_asm(embedded[1])
       return nil
 
+  body = unroll_small_loops(mod, body, param_names)
   mark_fused_reuse_assignments(body)
 
   needs_block_return = analysis[:needs_block_return]

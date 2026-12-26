@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Small constant loops are written out** — in a `--release` build a loop of
+  at most eight turns, with a counter that starts and ends at constants, is
+  replaced by its turns in order, together with the loops inside it, also when
+  those start at the outer counter (`j = i + 1`). clang mostly did this by
+  itself. With Cinder a 4x4 matrix product is 2.9 times as fast, a 3x3 filter
+  2.5 times, and a polynomial of degree 7 twice. Executables grow by about 1%.
+  `compiler/lib/lowering/small_loops.w` lists the conditions;
+  `TUNGSTEN_UNROLL_LOOPS=0` turns it off. `scripts/test-small-loops.sh`.
 - **Float parameters are converted once per loop** — a parameter declared
   `f64` or `f32` may be passed any number, so a loop that computed with it
   converted it again in every turn, with a branch and a call that also kept

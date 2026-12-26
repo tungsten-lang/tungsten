@@ -49,6 +49,7 @@ use lowering/lane_kernel
 use lowering/loop_lanes
 use lowering/reverse_loops
 use lowering/float_params
+use lowering/small_loops
 use lowering/control_flow
 use lowering/poly_sum
 use lowering/pipeline_fusion

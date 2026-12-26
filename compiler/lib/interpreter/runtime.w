@@ -1563,8 +1563,13 @@
   # `candidates` are the names it could have been meant for.
   -> raise_undefined_name(name, candidates)
     message = undefined_name_message(name, candidates)
-    @undefined_name = [message, name]
+    @undefined_name = {message: message, name: name, code: :E_LOWER_UNDEFINED_NAME}
     raise_typed("NameError", message)
+
+  -> raise_unknown_function(name)
+    message = unknown_function_message(name, @function_overloads.keys())
+    @undefined_name = {message: message, name: name, code: :E_LOWER_UNKNOWN_FN}
+    raise_typed("NoMethodError", message)
 
   # Every name a reader could have meant by an undefined one: variables from
   # the innermost scope out, then functions, then methods on self.

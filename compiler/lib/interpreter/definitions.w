@@ -1041,13 +1041,14 @@
     site = located_node(@at_node)
     path = site == nil ? source_path : location_path(site.loc)
     row = site == nil ? nil : site.line
-    if @undefined_name != nil && (err == @undefined_name[0] || @raised_message == @undefined_name[0])
+    unknown = @undefined_name
+    if unknown != nil && (err == unknown[:message] || @raised_message == unknown[:message])
       # Compiled, this is an error before the program runs.
-      name = @undefined_name[1]
-      place = name_place_from(path, row, name)
+      name = unknown[:name]
+      place = name_place_from(path, row == nil ? 1 : row, name)
       if place == nil
         place = [row, site == nil ? nil : site.col, 1]
-      return compile_error_with_span(:E_LOWER_UNDEFINED_NAME, @undefined_name[0], path, place[0], place[1], place[2])
+      return compile_error_with_span(unknown[:code], unknown[:message], path, place[0], place[1], place[2])
     message = err
     if type(err) != "String"
       typed = mirror_compiled_error(err)
@@ -1151,7 +1152,10 @@
           # The rescue clause itself raised (or signaled): ensure still
           # runs, then the new error propagates.
           pending = err2
-          failed_at = @at_node
+          # The raise that passes on an error no typed clause matches is not in
+          # the source: the error is still at its first place.
+          passed_on = @at_node != nil && ast_kind(@at_node) == :raise && @at_node.loc == nil
+          failed_at = @at_node if !passed_on
       else
         pending = err
     if ast_get(node, :ensure_body) != nil

@@ -879,7 +879,7 @@ static int tc_loc_register_file(TcValue path, TcValue line_at_arr, TcValue col_a
 // Register a fast-parsed source's per-codepoint line/col tables directly
 // (no TcValue arrays) — the C-side twin of tc_loc_register_file, sharing
 // its registry and exact-layout dedupe (matching runtime.c:w_loc_register_file
-// so repeated "<interp>" sub-parses never alias a shorter snippet's table).
+// so two sources under one path never alias a shorter one's table).
 int tc_vm_loc_register_source(const char *path, const TcSource *source) {
   size_t len = strlen(path);
   uint32_t n = (uint32_t)source->cp_count + 1; /* mirror build_line_index's trailing entry */

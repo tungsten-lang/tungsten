@@ -1,5 +1,6 @@
 + Lexer
-  -> new(source, @file = nil)
+  # Source that is a piece of a file starts at a line and column of it.
+  -> new(source, @file = nil, @first_line = 1, @first_col = 1)
     @source = strip_bash_shebang(source)
     @chars = @source.chars()
     # LexChars are tagged WValues stored in physical 64-bit slots. Keep the

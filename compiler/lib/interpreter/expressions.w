@@ -1835,5 +1835,5 @@ INTERPRETER_I64_MAX = 9223372036854775807
       raise_typed("NoMethodError", undefined_method_message(current_self(), name))
     if class_like_name?(name)
       raise_undefined_name(name, class_name_candidates(@classes))
-    raise_typed("NoMethodError", unknown_function_message(name, @function_overloads.keys()))
+    raise_unknown_function(name)
 

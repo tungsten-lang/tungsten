@@ -284,6 +284,20 @@ fn __trace_place(file_cstr, line, col) (i64, i64, i64) i64
     s = w_str_concat(w_str_concat(s, wvalue_bits(":")), w_int_to_s_fast(col))
   s
 
+# Is `sym` the function `symbol` (__wy_ and its hash), called `name`? It has a
+# second symbol at its address, `w:name` or, when the name is taken,
+# `w:name [hash]` (profile_symbol_alias_lines in compiler/lib/emitter/artifact.w),
+# and dladdr answers either.
+fn __trace_symbol?(sym, symbol, name) (i64, i64, i64) i64
+  return 1 if strcmp(symbol, sym) == 0
+  return 0 if raw_load_u8(sym, 0) != 119 || raw_load_u8(sym, 1) != 58
+  n = strlen(name) ## i64
+  return 0 if strncmp(sym + 2, name, n) != 0
+  rest = sym + 2 + n ## i64
+  return 1 if raw_load_u8(rest, 0) == 0
+  return 0 if raw_load_u8(rest, 0) != 32 || raw_load_u8(rest, 1) != 91
+  strncmp(rest + 2, symbol + 5, strlen(symbol) - 5) == 0 ? 1 : 0
+
 # One "  at name (file:line)" per Tungsten function on the stack, innermost
 # first. A frame is known by its symbol: rows are { i32 symbol, i32 name,
 # i32 file, i32 line, i32 kind }, the first two offsets into the string table.
@@ -311,7 +325,7 @@ fn __trace_print_frames(file_cstr, line, col) (i64, i64, i64) i64
       k = 0 ## i64
       while sym != 0 && k < nfns
         row = rows + k * 20 ## i64
-        if strcmp(strtab + (raw_load_u32(row, 0) ## i64), sym) == 0
+        if __trace_symbol?(sym, strtab + (raw_load_u32(row, 0) ## i64), strtab + (raw_load_u32(row, 4) ## i64)) != 0
           # Frame 0 is this runtime function. Under a program function's name,
           # the executable has no local symbols (Cinder) and every name is wrong.
           return 0 if i == 0

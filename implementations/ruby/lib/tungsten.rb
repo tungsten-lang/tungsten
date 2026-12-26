@@ -38,7 +38,7 @@ module Tungsten
   end
 
   class Error < StandardError
-    attr_accessor :location, :source_code, :file_path, :call_stack, :name_length, :raised_value
+    attr_accessor :location, :source_code, :file_path, :call_stack, :name_length, :raised_value, :raised_class
   end
 
   DimensionError = Class.new(Error)

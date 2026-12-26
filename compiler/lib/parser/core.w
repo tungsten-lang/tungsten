@@ -1,5 +1,7 @@
 + Parser
-  -> new(@token_count, @packed_tokens, @source, @values, @line_at, @col_at, @file)
+  # Source that is a piece of a file already registered passes that file's id and
+  # its own offset in it.
+  -> new(@token_count, @packed_tokens, @source, @values, @line_at, @col_at, @file, @file_id = nil, @file_offset = 0)
     @pos = 0
     @pending_type_hints = []
     @in_class_body = false
@@ -50,7 +52,8 @@
     # built by the lexer) under a small file_id, so FileOffset
     # locations constructed below can be resolved back to line/col
     # later — see register_file_tables in ast.w for why.
-    @file_id = register_file_tables(@file, @line_at, @col_at)
+    if @file_id == nil
+      @file_id = register_file_tables(@file, @line_at, @col_at)
     sync_current()
 
   ro :file_id
@@ -197,7 +200,7 @@
   # up in the constructor. `0` remains the absent-slot sentinel
   # because any tagged Location has bit 49 set and is non-zero.
   -> make_loc_offset(offset)
-    ccall_nobox("w_location_file_offset", @file_id, offset)
+    ccall_nobox("w_location_file_offset", @file_id, @file_offset + offset)
 
   # Derive (line, col) for a packed Token by looking up its offset in
   # the lexer-built tables. Each table is one entry per source

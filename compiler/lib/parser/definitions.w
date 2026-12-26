@@ -1370,9 +1370,10 @@
         parts.push([:str, part[1]])
       else
         expr_source = part[1]
-        expr_lexer = Lexer.new(expr_source, "<interp>")
+        from = part[2]
+        expr_lexer = Lexer.new(expr_source, @file, @line_at[from], @col_at[from])
         expr_count = expr_lexer.tokenize()
-        expr_parser = Parser.new(expr_count, expr_lexer.packed_tokens, expr_source, expr_lexer.values, expr_lexer.line_at, expr_lexer.col_at, expr_lexer.file).set_chars(expr_lexer.chars)
+        expr_parser = Parser.new(expr_count, expr_lexer.packed_tokens, expr_source, expr_lexer.values, expr_lexer.line_at, expr_lexer.col_at, @file, @file_id, @file_offset + from).set_chars(expr_lexer.chars)
         expr_parser.inherit_names(@bound_names)
         expr_parser.forbid_ad_hoc_units()
         expr_parser.skip_newlines()

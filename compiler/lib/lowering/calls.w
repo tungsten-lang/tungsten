@@ -1692,8 +1692,8 @@
     # unknown function and must fail HERE, at the call site.
     if name != "wymix"
       if class_like_name?(name)
-        raise compile_error_for_node(:E_LOWER_UNDEFINED_NAME, undefined_name_message(name, class_name_candidates(ctx[:mod][:known_classes])), ctx[:source_path], node)
-      raise compile_error_for_node(:E_LOWER_UNKNOWN_FN, unknown_function_message(name, ctx[:mod][:known_fn_defs].keys()), ctx[:source_path], node)
+        raise compile_error_with_span(:E_LOWER_UNDEFINED_NAME, undefined_name_message(name, class_name_candidates(ctx[:mod][:known_classes])), ctx[:source_path], node.line, node.col, name.size())
+      raise compile_error_with_span(:E_LOWER_UNKNOWN_FN, unknown_function_message(name, ctx[:mod][:known_fn_defs].keys()), ctx[:source_path], node.line, node.col, name.size())
 
   # Inline wymix: 128-bit multiply, XOR high and low halves.
   # Returns i48 NaN-boxed integer (truncated to 48 bits for safe chaining).

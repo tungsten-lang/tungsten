@@ -88,14 +88,17 @@ fn __near_try_value(name, len, cand, best) (i64, i64, i64, i64) i64
 
 # Methods of the built-in types. A program that uses none of the methods written
 # in core does not contain their classes, so the names are kept here as well.
+# The other engines suggest from these lists too: keep to names that all of them
+# have, and one list to a line (Interpreter#builtin_method_names in
+# implementations/ruby reads them).
 fn __near_builtin_methods(recv) (i64) i64
   Tungsten.export!("w_builtin_method_names")
   if __wv_is_stringy?(recv)
-    return wvalue_bits("bytes capitalize center chars chomp count delete downcase each_line empty? ends_with? include? index length lines ljust match? partition repeat replace reverse rindex rjust size slice split squeeze starts_with? strip to_f to_i to_s to_sym upcase")
+    return wvalue_bits("bytes capitalize center chars chomp count delete downcase each_line empty? ends_with? include? index length lines ljust match? partition replace reverse rindex rjust size slice split squeeze starts_with? strip to_f to_i to_s to_sym upcase")
   if __wv_is_array?(recv)
     return wvalue_bits("all? any? clear compact count delete_at drop each each_with_index empty? find first flatten include? index insert join last length map max min none? pop push reduce reject reverse select shift size slice sort sort_by sum take uniq unshift zip")
   if __wv_is_hash?(recv)
-    return wvalue_bits("delete each empty? get has_key? keys merge! set size values")
+    return wvalue_bits("delete each empty? has_key? keys merge! size values")
   if __wv_is_int?(recv)
     return wvalue_bits("abs sqrt times to_f to_i to_s")
   if __wv_is_double?(recv)

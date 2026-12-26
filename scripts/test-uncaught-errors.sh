@@ -166,7 +166,7 @@ rescue e
 W
 touch stale.runtime
 cat >stale.want <<'W'
-decimal division by zero
+ZeroDivisionError: decimal division by zero
   --> stale.w:2:8
   |
 1 | -> half(a, i)
@@ -219,7 +219,7 @@ rescue e
 W
 touch passed.runtime
 cat >passed.want <<'W'
-decimal division by zero
+ZeroDivisionError: decimal division by zero
   --> passed.w:2:8
   |
 1 | -> half(a, i)
@@ -242,7 +242,7 @@ rescue
 W
 touch unnamed.runtime
 cat >unnamed.want <<'W'
-decimal division by zero
+ZeroDivisionError: decimal division by zero
   --> unnamed.w:2:8
   |
 1 | -> half(a, i)
@@ -268,6 +268,27 @@ TypeError: cannot add Nil and Int
 3 | << 2 * (total + 1)
   |               ^
   at main (added.w:1)
+W
+
+# an expression in a string is at its place in the file, over several lines too
+cat >inside.w <<'W'
+-> show(x)
+  "first é
+  row [ x + 1]"
+
+<< "v: [show(nil)]"
+W
+touch inside.runtime
+cat >inside.want <<'W'
+TypeError: cannot add Nil and Int
+  --> inside.w:3:11
+  |
+1 | -> show(x)
+2 |   "first é
+3 |   row [ x + 1]"
+  |           ^
+  at show (inside.w:1)
+  at main (inside.w:1)
 W
 
 # a misspelled method
@@ -350,6 +371,22 @@ help: did you mean 'total'?
 3 |   << "sum: [total] [totl]"
   |                     ^~~~
 W
+cat >function.w <<'W'
+-> total(xs)
+  xs.sum
+
+<< totl([1, 2])
+W
+cat >function.want <<'W'
+unknown function 'totl'
+help: did you mean 'total'?
+  --> function.w:4:4
+  |
+2 |   xs.sum
+3 | 
+4 | << totl([1, 2])
+  |    ^~~~
+W
 cat >units.w <<'W'
 distance = 5 m
 << distance + 3 s
@@ -394,7 +431,7 @@ cat >nofile.want <<'W'
 Could not load 'nofile.w' (resolved to 'nofile.w')
 W
 
-names="missing raised divided remainder stale passed unnamed ensured added method used"
+names="missing raised divided remainder stale passed unnamed ensured added inside method used"
 for backend in ${TUNGSTEN_BACKENDS:-cinder clang}; do
   for name in $names; do
     check $name "" "$backend"
@@ -408,7 +445,7 @@ done
 for name in $names; do
   check_interpreted $name
 done
-for name in class name units indent quote nofile; do
+for name in class name function units indent quote nofile; do
   check_rejected $name
 done
 (( fail == 0 )) && echo "uncaught errors: ok"

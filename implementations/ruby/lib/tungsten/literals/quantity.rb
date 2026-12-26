@@ -295,7 +295,10 @@ module Tungsten
       end
       return to_f <=> other.to_f if pi_multiple? && other.is_a?(Numeric)
       return nil unless other.is_a?(Quantity)
-      return nil unless @unit.compatible?(other.unit)
+      unless @unit.compatible?(other.unit)
+        raise DimensionError, "cannot compare #{@unit} with #{other.unit} (dimension mismatch)"
+      end
+
       to_si <=> other.to_si
     end
 
@@ -314,14 +317,12 @@ module Tungsten
     def convert_to(target_str)
       target = Units.parse(target_str)
       unless @unit.compatible?(target)
-        left_dim = Units.dimension_name(@unit.dimension)
-        right_dim = Units.dimension_name(target.dimension)
-        msg = "cannot convert #{left_dim} (#{@unit}) to #{right_dim} (#{target_str})"
+        msg = "cannot convert #{@unit} to #{target_str} (dimension mismatch)"
         # If either side is a custom-dim unit (likely a typo), suggest a close
         # match from the registered unit names.
         suggestion = Units.suggest_unit(@unit.symbol) if @unit.dimension.custom?
         suggestion ||= Units.suggest_unit(target_str) if target.dimension.custom?
-        msg += " — did you mean '#{suggestion}'?" if suggestion
+        msg += "\nhelp: did you mean '#{suggestion}'?" if suggestion
         raise DimensionError, msg
       end
       new_value = affine_convert(@value, @unit, target)

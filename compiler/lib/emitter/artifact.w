@@ -1684,7 +1684,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
         # C symbol the runtime links against.
         alias_name = "w:" + display
         if used[alias_name] == true
-          alias_name = alias_name + " [" + nm.slice(5, nm.size() - 5) + "]"
+          alias_name = alias_name + " \[" + nm.slice(5, nm.size() - 5) + "\]"
         if used[alias_name] != true
           used[alias_name] = true
           lines[i] = "@\"" + escape_llvm_string(alias_name) + "\" = hidden alias i8, ptr @" + nm + "\n"

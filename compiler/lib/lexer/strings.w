@@ -129,6 +129,7 @@
         @col += 1
 
         # Scan until matching ]
+        from = @pos
         expr = ""
         depth = 1
         while @pos < @chars.size() && depth > 0
@@ -144,7 +145,7 @@
             expr += c
           @pos += 1
           @col += 1
-        parts.push([:expr, expr.strip()])
+        parts.push(interpolation_part(from, expr))
         next
 
       # Newline in string
@@ -165,6 +166,12 @@
       start_line = @line_at[off]
       start_col = @col_at[off]
     raise compile_error(:E_LEX_UNTERMINATED_STRING, "Unterminated string", @file, start_line, start_col)
+
+  # The expression in the brackets of a string, and its offset in the source.
+  -> interpolation_part(from, expr)
+    while from < @char_count && @chars[from] in (" " "\t" "\n" "\r")
+      from += 1
+    [:expr, expr.strip(), from]
 
   # Where the string that lacks its closing quote starts, when that is not the
   # last quote of the file. A missing quote pairs every later one wrongly: the
@@ -733,8 +740,8 @@
     n = @char_count ## i64
     line_at = w64[n + 1]
     col_at = w64[n + 1]
-    line = 1 ## i64
-    col = 1 ## i64
+    line = @first_line ## i64
+    col = @first_col ## i64
     i = 0 ## i64
     if @lc != nil
       lc = @lc ## i64[]

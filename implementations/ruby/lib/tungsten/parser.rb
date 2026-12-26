@@ -808,12 +808,12 @@ module Tungsten
               check_void_value(left)
 
               #{operator_assignment}
-              operator_at = [ @token.file, @token.row, @token.col ]
+              place = operator_place
 
               next_token_skip_whitespace
 
               right = parse_#{ right_assoc ? name : next_op }
-              left = (#{left_assignment}).set_location(*operator_at)
+              left = (#{left_assignment}).set_location(*place)
             else
               return left
             end
@@ -893,6 +893,11 @@ module Tungsten
       end
     end
 
+    # Where the operator is: an error in the operation is reported there.
+    def operator_place
+      [ @token.file, @token.row, @token.col ]
+    end
+
     def parse_cmp
       left = parse_eql
       next_token while @token.type?(:SP)
@@ -907,11 +912,12 @@ module Tungsten
         operator = @token.type
         cmp_row = @token.row
         cmp_col = @token.col
+        place = operator_place
         next_token_skip_whitespace
         right = parse_eql
         next_token while @token.type?(:SP)
         if operator == :<=>
-          left = BinaryOp.new(left, operator, right)
+          left = BinaryOp.new(left, operator, right).set_location(*place)
         else
           continues = chainable_cmp_operator?(@token.type)
           hidden = (continues || operator == :∈ || operator == :∉) ? "__comparison##{cmp_row}_#{cmp_col}" : nil
@@ -923,7 +929,7 @@ module Tungsten
                          test = Not.new(test) if operator == :∉
                          Begin.new([Assign.new(element, left), test])
                        when :⊆ then Call.new(left, "subset?", [saved])
-                       else BinaryOp.new(left, operator, saved)
+                       else BinaryOp.new(left, operator, saved).set_location(*place)
                        end
           if continues
             if chain.nil?
@@ -964,16 +970,18 @@ module Tungsten
         when :">>"
           check_void_value(left)
           method = @token.type
+          place = operator_place
           next_token_skip_whitespace
           right = parse_add_or_sub
-          left = BinaryOp.new(left, method, right)
+          left = BinaryOp.new(left, method, right).set_location(*place)
         when :"<<"
           return left if @token.row > start_row
           check_void_value(left)
           method = @token.type
+          place = operator_place
           next_token_skip_whitespace
           right = parse_add_or_sub
-          left = BinaryOp.new(left, method, right)
+          left = BinaryOp.new(left, method, right).set_location(*place)
         when :".<<", :".>>"
           # Dot-prefix shifts share shift precedence with the
           # scalar counterparts. Always elementwise — `.<< ` at line start
@@ -981,9 +989,10 @@ module Tungsten
           # AROUND the operator (see CodepointLexer's `when 46` block).
           check_void_value(left)
           method = @token.type
+          place = operator_place
           next_token_skip_whitespace
           right = parse_add_or_sub
-          left = BinaryOp.new(left, method, right)
+          left = BinaryOp.new(left, method, right).set_location(*place)
         else
           return left
         end
@@ -1014,6 +1023,7 @@ module Tungsten
         when :|, :"»"
           check_void_value(left)
           method = @token.type
+          place = operator_place
 
           saved_pos = pos
           scan(/\s+/)
@@ -1034,27 +1044,29 @@ module Tungsten
 
           if unit_match && (unit_match =~ /[\/\*·⋅\^]/ || (Units.known?(unit_match) && !check(/\s*\(/)))
             next_token
-            left = BinaryOp.new(left, method, Var.new(unit_match))
+            left = BinaryOp.new(left, method, Var.new(unit_match)).set_location(*place)
           else
             self.pos = saved_pos
             next_token_skip_whitespace
             right = parse_logical_and
-            left = BinaryOp.new(left, method, right)
+            left = BinaryOp.new(left, method, right).set_location(*place)
           end
         when :"^"
           check_void_value(left)
           method = @token.type
+          place = operator_place
           next_token_skip_whitespace
           right = parse_logical_and
-          left = BinaryOp.new(left, method, right)
+          left = BinaryOp.new(left, method, right).set_location(*place)
         when :".|", :".^"
           # Dot-prefix bitwise-or / bitwise-xor share the
           # logical_or precedence slot with their scalar counterparts.
           check_void_value(left)
           method = @token.type
+          place = operator_place
           next_token_skip_whitespace
           right = parse_logical_and
-          left = BinaryOp.new(left, method, right)
+          left = BinaryOp.new(left, method, right).set_location(*place)
         else
           return left
         end

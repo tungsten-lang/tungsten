@@ -583,7 +583,7 @@ module Tungsten
       class_like = name.match?(/\A[A-Z].*[a-z]/)
       message = class_like ? "Undefined class '#{name}'" : "Undefined variable or method '#{name}'"
       message += foreign_name_hint(name) || NearMatch.help(name, class_like ? class_names : names_in_reach)
-      raise typed_runtime_error("NameError", message, node: node, length: name.length)
+      raise undefined_error("NameError", message, node, name)
     end
 
     # A call to a function nothing defines.
@@ -591,7 +591,15 @@ module Tungsten
       name = name.to_s
       functions = @env.visible_names.select { |known| @env.get(known).is_a?(Tungsten::AST::Def) }
       message = "unknown function '#{name}'#{foreign_name_hint(name) || NearMatch.help(name, functions)}"
-      raise typed_runtime_error("NoMethodError", message, node: node, length: name.length)
+      raise undefined_error("NoMethodError", message, node, name)
+    end
+
+    # In a compiled program this is an error before it runs, reported without
+    # the class that `rescue` sees here.
+    def undefined_error(class_name, message, node, name)
+      err = typed_runtime_error(class_name, message, node: node, length: name.length)
+      err.raised_class = nil
+      err
     end
 
     # Variables and functions, then methods on self.
@@ -618,11 +626,18 @@ module Tungsten
       " — #{hint}" if hint
     end
 
-    def build_runtime_error(msg, node: nil, length: nil)
-      err = Tungsten::Error.new(msg)
+    # Say where an error happened, unless it already does.
+    def place_error(err, node)
+      return err if err.location
+
       err.location = node&.location
       err.source_code = source_for(node&.location&.file)
       err.file_path = node&.location&.file || @current_file
+      err
+    end
+
+    def build_runtime_error(msg, node: nil, length: nil)
+      err = place_error(Tungsten::Error.new(msg), node)
       err.name_length = length
       err.call_stack = build_call_stack
       err
@@ -657,6 +672,7 @@ module Tungsten
       err = build_runtime_error(msg, node: node, length: length)
       w_class = @classes[class_name] || try_autoload_core(class_name)
       err.raised_value = instantiate(w_class, [ msg ]) if w_class.is_a?(Runtime::WClass)
+      err.raised_class = class_name
       err
     end
 
@@ -728,8 +744,25 @@ module Tungsten
       when Runtime::WClass then [ "new" ] + class_chain(recv).flat_map { |klass| klass.class_methods.keys }
       when nil then []
       else
-        class_chain(primitive_runtime_class(recv)).flat_map { |klass| klass.methods.keys } + @method_builtins.keys
+        class_chain(primitive_runtime_class(recv)).flat_map { |klass| klass.methods.keys } + builtin_method_names(recv)
       end
+    end
+
+    # The methods of a built-in type, from the lists of __near_builtin_methods.
+    def builtin_method_names(recv)
+      @builtin_method_names ||= begin
+        lists = File.expand_path("../../../../core/runtime/near_match.w", __dir__)
+        rows = File.exist?(lists) ? File.read(lists).scan(/__wv_is_(\w+)\?\(recv\)\n\s+return wvalue_bits\("([^"]+)"\)/) : []
+        rows.to_h { |type, names| [ type, names.split ] }
+      end
+      type = case recv
+             when ::String then "stringy"
+             when ::Array then "array"
+             when ::Hash then "hash"
+             when ::Integer then "int"
+             when ::Float then "double"
+             end
+      @builtin_method_names.fetch(type, [])
     end
 
     def class_chain(w_class)
@@ -1693,6 +1726,8 @@ module Tungsten
       raise unless evaluated && !left.is_a?(Runtime::WObject)
 
       raise operator_error(e, left, right, node)
+    rescue DimensionError => e
+      raise place_error(e, node)
     end
 
     def convert_quantity_pipe(qty, node)
@@ -1936,6 +1971,8 @@ module Tungsten
       raise if current.is_a?(Runtime::WObject)
 
       raise operator_error(e, current, right, node)
+    rescue DimensionError => e
+      raise place_error(e, node)
     end
 
     def visit_assign_op(node)

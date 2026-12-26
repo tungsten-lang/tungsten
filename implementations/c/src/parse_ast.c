@@ -44,6 +44,11 @@ typedef struct {
    * mirroring parser.w's `call.loc = name_loc` etc. 0 = no stamping
    * (VM-execution parses). */
   int loc_file_id;
+  /* Set when this source is the expression of a string interpolation: the
+   * file it is a piece of, and its codepoint offset there. NULL = the source
+   * is the whole file. */
+  const TcSource *file_source;
+  uint32_t file_offset;
 } TcAstParser;
 
 /* Sticky file id consumed by tc_parse_bootstrap_ast — set by the fast-load
@@ -409,7 +414,7 @@ static int string_body_has_interp(const char *bytes, size_t len) {
 
 // Forward decls — needed because parse_string_interp_ast wants to drive
 // a fresh parser through the public API to handle the `[expr]` slice.
-static TcAstValue parse_interp_subexpression(TcAstParser *p, const char *bytes, size_t len, TcError *err);
+static TcAstValue parse_interp_subexpression(TcAstParser *p, const char *bytes, size_t len, uint32_t offset, TcError *err);
 
 // Build a `{node: "string_interp", parts: [...]}` AST from a raw quoted
 // string body (escapes still in source form). Each part is a 2-element
@@ -542,7 +547,12 @@ static TcAstValue parse_string_interp_ast(TcAstParser *p, const char *bytes, siz
       while (ee > es && (bytes[ee - 1] == ' ' || bytes[ee - 1] == '\t' || bytes[ee - 1] == '\n' ||
                          bytes[ee - 1] == '\r' || bytes[ee - 1] == '\f' || bytes[ee - 1] == '\v'))
         ee--;
-      TcAstValue expr_ast = parse_interp_subexpression(p, bytes + es, ee - es, err);
+      // Codepoints from the string's opening quote to the expression.
+      uint32_t offset = tc_token_offset(p->tokens->items[pos].packed) + 1;
+      for (size_t b = 0; b < es; b++) {
+        if (((unsigned char)bytes[b] & 0xC0) != 0x80) offset++;
+      }
+      TcAstValue expr_ast = parse_interp_subexpression(p, bytes + es, ee - es, offset, err);
       if (expr_ast.kind == TC_AST_NIL) {
         tc_ast_free(parts);
         free(lit);
@@ -612,7 +622,8 @@ static int ast_contains_raw(TcAstValue v) {
   return 0;
 }
 
-// Lex+parse a `[expr]` slice as a Tungsten expression. Drives a fresh
+// Lex+parse a `[expr]` slice, which starts at codepoint `offset` of the
+// parser's source, as a Tungsten expression. Drives a fresh
 // tc_source_build → tc_lex_source → tc_parse_bootstrap_ast pipeline on
 // a synthetic source containing just the expression bytes, then peels
 // the resulting `program` wrapper down to the first expression.
@@ -622,7 +633,7 @@ static int ast_contains_raw(TcAstValue v) {
 // always have flags — main.c's `compile` path and the C VM's
 // parse_runtime_ast_file. The --check-* paths don't use string consts
 // at runtime, so missing flags there is fine.)
-static TcAstValue parse_interp_subexpression(TcAstParser *p, const char *bytes, size_t len, TcError *err) {
+static TcAstValue parse_interp_subexpression(TcAstParser *p, const char *bytes, size_t len, uint32_t offset, TcError *err) {
   if (!p->flags) {
     tc_error_set(err, "string interpolation needs lex64 flags (parser was built without them)");
     return tc_ast_nil();
@@ -668,12 +679,11 @@ static TcAstValue parse_interp_subexpression(TcAstParser *p, const char *bytes, 
       .declared_classes = NULL, .declared_class_lens = NULL,
       .declared_class_count = 0, .declared_class_cap = 0,
       .class_depth = 0,
-      /* parser.w's parse_string_interp spins up Parser.new(..., "<interp>"),
-       * which registers "<interp>" tables (first snippet wins, per the
-       * registry's path dedupe). Mirror that — but only when the outer
-       * parse is a location-bearing one (compiler fast-load); the VM's
-       * execution parses never register. */
-      .loc_file_id = p->loc_file_id > 0 ? tc_vm_loc_register_source("<interp>", &source) : 0,
+      /* Locations are those of the file, as in parser.w's
+       * parse_string_interp. */
+      .loc_file_id = p->loc_file_id,
+      .file_source = p->file_source ? p->file_source : p->source,
+      .file_offset = p->file_offset + offset,
   };
   // skip_newlines (+ leading layout tokens a fresh mid-indent segment
   // lexes to; canonical's expression parse never treats them as content).
@@ -1230,10 +1240,10 @@ static int early_bare_arg_start_ast(TcAstParser *p, size_t pos) {
  * and lowering's setter-dispatch synthesis copies ast_get(node, :loc), so
  * both representations must be present. */
 static int stamp_node_loc(TcAstParser *p, TcAstValue node, size_t anchor_pos, TcError *err) {
-  WValue tok = p->tokens->items[anchor_pos].packed;
-  uint32_t off = tc_token_offset(tok);
-  if (!tc_ast_hash_set(node, "line", tc_ast_int(token_line_ast(p->source, tok)), err) ||
-      !tc_ast_hash_set(node, "col", tc_ast_int((int64_t)p->source->cp_cols[off]), err)) {
+  const TcSource *file = p->file_source ? p->file_source : p->source;
+  uint32_t off = p->file_offset + tc_token_offset(p->tokens->items[anchor_pos].packed);
+  if (!tc_ast_hash_set(node, "line", tc_ast_int((int64_t)file->byte_lines[file->byte_offsets[off]]), err) ||
+      !tc_ast_hash_set(node, "col", tc_ast_int((int64_t)file->cp_cols[off]), err)) {
     return 0;
   }
   if (p->loc_file_id > 0) {
@@ -2822,7 +2832,7 @@ static TcAstValue parse_io_ast(TcAstParser *p, size_t start, size_t end, TcError
       tc_ast_free(value);
       return node;
     }
-    if (!tc_ast_hash_set(node, "value", value, err)) {
+    if (!stamp_node_loc(p, node, start, err) || !tc_ast_hash_set(node, "value", value, err)) {
       tc_ast_free(node);
       return tc_ast_nil();
     }
@@ -2862,7 +2872,7 @@ static TcAstValue parse_io_ast(TcAstParser *p, size_t start, size_t end, TcError
     tc_ast_free(values);
     return node;
   }
-  if (!tc_ast_hash_set(node, "value", values, err)) {
+  if (!stamp_node_loc(p, node, start, err) || !tc_ast_hash_set(node, "value", values, err)) {
     tc_ast_free(node);
     return tc_ast_nil();
   }
@@ -3016,18 +3026,13 @@ static TcAstValue parse_expr_span_ast(TcAstParser *p, size_t start, size_t end, 
      * receiverless CALL named "raise", which lowered through the generic
      * call path (call i64 @w_raise) instead of lower_raise's
      * loc_set_col + noreturn + unreachable shape. The `<!` shorthand
-     * (TC_K_RAISE_OP) builds the same node but with NO location —
-     * parser.w never sets loc on it. */
+     * (TC_K_RAISE_OP) builds the same node. */
     int is_op_form = p->tokens->items[start].kind == TC_K_RAISE_OP;
     TcAstValue node = node_hash(p, "raise", start, err);
     if (node.kind != TC_AST_HASH) return node;
-    if (is_op_form && !tc_ast_hash_set(node, "line", tc_ast_nil(), err)) {
-      tc_ast_free(node);
-      return tc_ast_nil();
-    }
-    /* Keyword form carries raise_loc (the `raise` token) — line, col and
-     * the packed :loc, like every canon Raise node. */
-    if (!is_op_form && !stamp_node_loc(p, node, start, err)) {
+    /* raise_loc (the `raise` or `<!` token) — line, col and the packed :loc,
+     * like every canon Raise node. */
+    if (!stamp_node_loc(p, node, start, err)) {
       tc_ast_free(node);
       return tc_ast_nil();
     }

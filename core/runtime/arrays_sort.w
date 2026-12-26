@@ -1202,7 +1202,8 @@ fn __csort_impl(arr, lo_in, hi_in, auto_range) (i64, i64, i64, bool) i64
       if vi > hi
         hi = vi
       i += 1
-  if hi < lo || (hi - lo) > 16777216
+  # Unsigned: the width of a range over most of i64 does not fit a signed word.
+  if hi < lo || ((hi - lo) ## u64) > 16777216
     return __array_sort_impl(arr)
   span = hi - lo + 1
   counts = calloc(span, 4) ## i64

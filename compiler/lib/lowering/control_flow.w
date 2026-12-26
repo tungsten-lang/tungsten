@@ -1314,8 +1314,9 @@
   ctx[:unboxed_vars] = prev_unboxed
   nil
 
--> lower_with(ctx, node, as_expr = false)
+-> lower_with(ctx, node, as_expr = false, block_param = false)
   wfn = ctx[:func]
+  own = nil
   materialize_bindings(ctx)
   bindings = node.bindings
 
@@ -1398,6 +1399,9 @@
     slot_type = "i64"
     if is_machine_int_type(from_type)
       slot_type = machine_slot_type(from_type)
+    # The bounds are lowered: from here on the name belongs to the block.
+    if block_param
+      own = shadow_block_params(ctx, [name])
     ensure_var_slot(wfn, name, slot_type)
     info[:start_raw] = start_raw
     info[:end_raw] = end_raw
@@ -1523,6 +1527,8 @@
       with_var_types[info[:name]] = with_saved_types[i]
     i -= 1
   ctx[:unboxed_vars] = with_outer_unboxed
+  if own != nil
+    restore_block_params(ctx, own)
   if as_expr
     result = next_temp(wfn)
     emit_wire_load_i64(wfn, result_ptr, result)

@@ -423,6 +423,75 @@
 
 # -- Binding materialization --
 
+# The parameters of a block lowered inline are variables of their own. Set the
+# enclosing function's slot, type and binding for each name aside while the
+# block runs, so that neither overwrites the other, and return what
+# restore_block_params needs to put them back.
+-> shadow_block_params(ctx, names)
+  wfn = ctx[:func]
+  # Outer bindings must reach their own slots before the names change owner.
+  materialize_bindings(ctx)
+  saved = {names: names, slots: [], slot_types: [], types: [], bindings: [], outer: ctx[:block_param_names], unboxed: ctx[:unboxed_vars]}
+  unboxed = ctx[:unboxed_vars]
+  if unboxed != nil && unboxed.size() > 0
+    kept = {}
+    unboxed.keys().each -> (k)
+      kept[k] = unboxed[k] unless names.include?(k)
+    ctx[:unboxed_vars] = kept
+  own = {}
+  if saved[:outer] != nil
+    saved[:outer].keys().each -> (k)
+      own[k] = true
+  i = 0
+  while i < names.size()
+    name = names[i]
+    own[name] = true
+    saved[:slots].push(wfn[:var_slots][name])
+    saved[:slot_types].push(wfn[:var_slot_types][name])
+    saved[:types].push(ctx[:var_types][name])
+    saved[:bindings].push(ctx[:bindings][name])
+    wfn[:var_slots].delete(name)
+    wfn[:var_slot_types].delete(name)
+    ctx[:var_types].delete(name)
+    ctx[:bindings].delete(name)
+    i += 1
+  ctx[:block_param_names] = own
+  saved
+
+-> restore_block_params(ctx, saved)
+  wfn = ctx[:func]
+  names = saved[:names]
+  i = 0
+  while i < names.size()
+    name = names[i]
+    # The block's slot still needs its alloca: keep it under a private name.
+    slot = wfn[:var_slots][name]
+    if slot != nil
+      key = "__block_param" + slot
+      wfn[:var_slots][key] = slot
+      wfn[:var_slot_types][key] = wfn[:var_slot_types][name]
+    restore_name(wfn[:var_slots], name, saved[:slots][i])
+    restore_name(wfn[:var_slot_types], name, saved[:slot_types][i])
+    restore_name(ctx[:var_types], name, saved[:types][i])
+    restore_name(ctx[:bindings], name, saved[:bindings][i])
+    i += 1
+  ctx[:block_param_names] = saved[:outer]
+  ctx[:unboxed_vars] = saved[:unboxed]
+
+-> restore_name(table, name, value)
+  if value == nil
+    table.delete(name)
+  else
+    table[name] = value
+
+# A top-level assignment is also stored to a global, so that functions can read
+# it. A block parameter is not a top-level variable even when its block runs there.
+-> stores_top_level?(ctx, name)
+  if ctx[:func][:name] != "main"
+    return false
+  own = ctx[:block_param_names]
+  own == nil || own[name] != true
+
 -> materialize_bindings(ctx)
   wfn = ctx[:func]
   terminated = block_terminated(wfn)

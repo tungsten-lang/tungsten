@@ -436,6 +436,13 @@ to search primitive splitting directions, rational basis matrices and
 coefficient choices through height N. Use `--max-copies K` to limit the
 number of copies of the representation to K (1 through 4, default 4).
 A finite miss leaves open the possibility of a solution at greater height.
+Satori skips directions with nonpositive trace of the square and reuses
+failed spectrum tests under coordinate sign changes preserving the form.
+`--prove-impossible` asks for a checked proof that every split infinitesimal
+symmetry has zero weights. With `--max-copies 1` it can also show that every
+alternating equivariant map into the representation or its stabilizer
+vanishes. For the binary cubic discriminant, Satori rules out those
+one-copy brackets and constructs G₂ on two copies.
 The [exceptional discovery notes](benchmarks/discovery/EXCEPTIONAL.md)
 describe the search, proof files and limits.
 
@@ -449,6 +456,10 @@ SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
   SATORI_GC=1 /tmp/satori --audit --no-cache /tmp/cubic.sat
 /tmp/satori discover-extension "$D/tensor_cubic.sat" > /tmp/g2.sat &&
   /tmp/satori --audit --no-cache /tmp/g2.sat
+/tmp/satori discover-extension --prove-impossible --max-copies 1 "$D/tensor_cubic.sat" > /tmp/one.sat &&
+  /tmp/satori --audit --no-cache /tmp/one.sat
+/tmp/satori discover-extension --prove-impossible "$D/tensor_obstructions.sat" > /tmp/trace.sat &&
+  /tmp/satori --audit --no-cache /tmp/trace.sat
 /tmp/satori discover-extension "$D/tensor_sextic.sat" > /tmp/b2.sat &&
   /tmp/satori --audit --no-cache /tmp/b2.sat
 /tmp/satori discover-extension "$D/tensor_twisted.sat" > /tmp/combined.sat &&
@@ -469,8 +480,8 @@ lemmas, 82 controls and seven variants missing individual premises.
 A fresh audit checks the scripts and 181 reference identities. The
 additional experiments generate 96 exchange proofs, 238 action proofs,
 370 invariant proofs, 533 algebra proofs, 927 root system proofs,
-249 real Albert algebra proofs, 2,097 cubic proofs and 14,565 proofs in
-the exceptional experiments. They check 3,269 reference identities and
+249 real Albert algebra proofs, 2,097 cubic proofs and 14,690 proofs in
+the exceptional experiments. They check 3,324 reference identities and
 reject 48 unsupported inputs across the structured discovery commands.
 Run the suite with the release binary above.
 

@@ -21,6 +21,10 @@ export SATORI_GC=1 SATORI_IN_SUBBUILD=1
   /tmp/satori --audit --no-cache /tmp/graded.sat
 /tmp/satori discover-extension "$D/tensor_cubic.sat" > /tmp/g2.sat &&
   /tmp/satori --audit --no-cache /tmp/g2.sat
+/tmp/satori discover-extension --prove-impossible --max-copies 1 "$D/tensor_cubic.sat" > /tmp/one.sat &&
+  /tmp/satori --audit --no-cache /tmp/one.sat
+/tmp/satori discover-extension --prove-impossible "$D/tensor_obstructions.sat" > /tmp/trace.sat &&
+  /tmp/satori --audit --no-cache /tmp/trace.sat
 /tmp/satori discover-extension "$D/tensor_adjoint.sat" > /tmp/a2.sat &&
   /tmp/satori --audit --no-cache /tmp/a2.sat
 /tmp/satori discover-extension "$D/tensor_sextic.sat" > /tmp/b2.sat &&
@@ -170,7 +174,7 @@ admits a bracket with split roots, fundamental gradings and Jacobi.
   argument](#search-coverage) below explains the normalization.
 
 The proof comments record the chosen coefficients in the free coordinates
-of the stabilizer, their height and the number of spectrum probes. Three
+of the stabilizer, their height and the number of directions visited. Three
 changes of coordinates on the traceless determinant exercise this search.
 
 | Input | Splitting element | Height | Probes including short combinations |
@@ -185,6 +189,28 @@ the linear forms. Linear substitution preserves degree, so a homogeneous
 intermediate has at most 330 distinct terms in eight variables through
 degree four. The proof file includes the two inverse identities in every
 coordinate and an identity equating the rewritten polynomial to Q(Bx).
+
+### Pruning by trace and sign symmetry
+
+For a nonzero matrix D with a real eigenbasis, tr(D²) is a positive
+sum of squared eigenvalues. The solver computes this quadratic form
+once in the free stabilizer coordinates. A nonpositive value rejects
+a direction before constructing the matrix or its characteristic polynomial.
+
+Let S be a diagonal matrix of signs. The parity of each monomial gives
+one constraint on S for Q(Sx) = Q(x). For each solution the matrices
+D, SDS and −SDS split together. Conjugation multiplies each free
+entry Dᵢⱼ by sᵢsⱼ. The solver groups directions by support, absolute
+entries and the least sign pattern under these operations. It remembers
+only failed spectrum tests. With a successful test, the order and
+normalization of eigenvectors can affect the next coefficient search.
+
+The basis matrix enumeration uses Q(SBx) = Q(Bx). Within each column
+prefix, take the first nonzero entry in a new row positive whenever a
+permitted sign change flips this row and fixes all earlier rows with
+nonzero entries. Every rejected prefix has an equivalent completion
+at the same height. The first nonzero entry of the entire matrix
+already has positive sign by projective normalization.
 
 ### Backtracking across split forms
 
@@ -205,7 +231,9 @@ forms for the duration of that input.
 | [k = 7](tensor_deepframe.sat) | 2 | 2 | Original basis, one auxiliary generator | B₃ |
 
 For k = 7, one copy exhausts all 18 split forms reached through height 2.
-At height 3, the 587th spectrum probe gives ae − 28bd + 7c².
+At height 3, the 587th direction gives ae − 28bd + 7c². The trace
+test prunes 299 directions and sign symmetry skips another 103,
+leaving 185 spectrum calculations.
 Writing P for the polar form of the rewritten quadratic, the independent
 checks verify all five coordinates of
 
@@ -216,6 +244,41 @@ checks verify all five coordinates of
 Here [x,y] acts via the stabilizer. For the two-copy solution the check
 uses x and y in opposite copies, verifies the stabilizer component with
 factor 2 and identifies the auxiliary coordinate as P(x,y)/2.
+
+## Proving obstructions
+
+`discover-extension --prove-impossible` emits a [checked certificate](../../lib/split_obstruction.w)
+when the trace form is negative semidefinite. Exact elimination writes
+−tr(D²) as a sum of squares with positive rational coefficients.
+The generated proof starts from an arbitrary matrix P. It extracts
+the derivative of Q(x + ty) by centered differences, canceling the
+cubic term when needed. Evaluating stationarity at small integer points
+gives linear equations on P. The proof reconstructs every pivot by
+`linear_combination` of those equations and checks the square identity.
+It therefore needs no assumption that a computed stabilizer spans.
+
+For arbitrary B, C and diagonal W, the last theorem uses PB = BW,
+BC = I and the diagonal of CB = I to prove tr(P²) = tr(W²).
+Nonpositivity now forces every weight to vanish. This rules out a
+nonzero split infinitesimal symmetry at any height. Of the [six forms](tensor_obstructions.sat),
+the quartic (2xz − y²)² + x⁴ has a nonzero nilpotent symmetry
+(x,y,z) ↦ (0,x,y). The benchmark checks it explicitly.
+
+With `--max-copies 1`, if the trace test is inconclusive and a split
+basis is found, Satori can instead prove that all alternating
+equivariant maps from V × V to V and to its stabilizer vanish.
+It represents each map by arbitrary coefficients on elementary wedges,
+specializes equivariance at basis vectors and reconstructs each
+coefficient from the resulting equations. A full rank system for
+both targets rules out a nonzero bracket of these types in every
+basis. The theorem is relative to the displayed action and its
+checked commutator. It leaves zero brackets and other outputs open.
+
+For the binary cubic discriminant, these systems have ranks 24 and
+18. On each of two coordinate presentations the checks recover all
+six independent wedge entries, check antisymmetry and derive vanishing
+in every output coordinate from equivariance. With two copies the solver still
+constructs G₂. Failure to generate either certificate is inconclusive.
 
 ## Decomposing the tensor square
 
@@ -465,20 +528,25 @@ which has height 34.
 
 The [extension search spec](../../spec/extension_search_spec.w) checks
 all 760 primitive directions through height 3 in ten dimensions, forcing
-every downstream fit to fail. It compares the matrix enumerator with an
+every downstream fit to fail. Of those, 356 fail the trace test and
+140 share a failed spectrum, leaving 264 eigenvalue calculations.
+It compares the matrix enumerator with an
 independent grid scan of the 88 invertible primitive 2×2 matrices through
 height 4 up to sign. It also requests a specific normalization of the
 zero weight of xz + 7y² and recovers xz + 28y² via the matrix fallback.
+Sign reduction halves the matrices through height 4 for this input
+and preserves the full set of rewritten polynomials.
 With the cheaper support patterns disabled, it recovers B₃ from a
 two-copy coefficient kernel of dimension greater than one.
 
-The benchmark replays nine selected theorems twice. Changing a contraction
+The benchmark replays ten selected theorems twice. Changing a contraction
 coefficient breaks stationarity, changing a degree breaks homogeneity,
 and doubling the coefficient of [E,F] breaks Jacobi. The direct cases
 alter a basis entry, duplicate the alternating projection in place
 of the symmetric one, change a mixed bracket coefficient, reverse the
 sign of the pure adjoint coefficient after a basis retry and replace
-82/27 with 83/27 or −1279/16068 with −1278/16068 in the four-term fits. Each
+82/27 with 83/27 or −1279/16068 with −1278/16068 in the four-term fits.
+The obstruction test flips an input cross term in the ellipsoid. Each
 unmodified theorem must pass and each mutation must yield a polynomial
 mismatch on the intended theorem.
 
@@ -486,44 +554,59 @@ mismatch on the intended theorem.
 
 | Input | Generation and checking | Fresh audit | Generated proofs | Reference checks |
 | --- | ---: | ---: | ---: | ---: |
-| Binary cubic discriminant | 0.234 s | 0.223 s | 138 | 36 |
-| Split quadratic | 0.217 s | 0.374 s | 274 | 57 |
-| Triangular substitution | 0.111 s | 0.228 s | 147 | 36 |
-| Scaled quadratic with cross terms | 0.221 s | 0.370 s | 287 | 57 |
-| Dense substitution | 0.112 s | 0.224 s | 147 | 36 |
-| Traceless determinant | 0.197 s | 0.331 s | 226 | 40 |
-| Sheared traceless determinant | 0.211 s | 0.346 s | 243 | 40 |
-| Paired substitutions | 0.221 s | 0.361 s | 243 | 40 |
-| Dense rational eigenbasis | 0.241 s | 0.380 s | 243 | 40 |
-| Three-generator direction | 0.368 s | 0.401 s | 243 | 40 |
-| Four-generator direction | 0.536 s | 0.449 s | 243 | 40 |
-| Five-generator direction | 1.016 s | 0.427 s | 243 | 40 |
-| Coupled quartic | 0.252 s | 0.381 s | 420 | 45 |
-| Four alternating maps | 0.414 s | 0.526 s | 420 | 45 |
-| Factored Jacobi equations | 0.560 s | 0.727 s | 420 | 45 |
-| Hidden 3 + 5 | 0.321 s | 0.394 s | 437 | 45 |
-| Binary sextic catalecticant | 0.137 s | 0.262 s | 200 | 44 |
-| Zero weight in dimension five | 0.179 s | 0.320 s | 275 | 46 |
-| Second split form | 0.181 s | 0.323 s | 286 | 46 |
-| One copy, height three | 0.309 s | 0.328 s | 286 | 46 |
-| Two copies, height two | 0.190 s | 0.376 s | 237 | 59 |
+| Binary cubic discriminant | 0.223 s | 0.227 s | 138 | 36 |
+| Split quadratic | 0.211 s | 0.348 s | 274 | 57 |
+| Triangular substitution | 0.107 s | 0.220 s | 147 | 36 |
+| Scaled quadratic with cross terms | 0.215 s | 0.364 s | 287 | 57 |
+| Dense substitution | 0.111 s | 0.220 s | 147 | 36 |
+| Traceless determinant | 0.188 s | 0.318 s | 226 | 40 |
+| Sheared traceless determinant | 0.194 s | 0.328 s | 243 | 40 |
+| Paired substitutions | 0.211 s | 0.341 s | 243 | 40 |
+| Dense rational eigenbasis | 0.235 s | 0.372 s | 243 | 40 |
+| Three-generator direction | 0.354 s | 0.394 s | 243 | 40 |
+| Four-generator direction | 0.536 s | 0.405 s | 243 | 40 |
+| Five-generator direction | 0.597 s | 0.419 s | 243 | 40 |
+| Coupled quartic | 0.223 s | 0.359 s | 420 | 45 |
+| Four alternating maps | 0.397 s | 0.508 s | 420 | 45 |
+| Factored Jacobi equations | 0.539 s | 0.668 s | 420 | 45 |
+| Hidden 3 + 5 | 0.257 s | 0.375 s | 437 | 45 |
+| Binary sextic catalecticant | 0.135 s | 0.255 s | 200 | 44 |
+| Zero weight in dimension five | 0.172 s | 0.318 s | 275 | 46 |
+| Second split form | 0.178 s | 0.307 s | 286 | 46 |
+| One copy, height three | 0.246 s | 0.308 s | 286 | 46 |
+| Two copies, height two | 0.181 s | 0.331 s | 237 | 59 |
+| Six trace obstructions | 0.658 s | 0.891 s | 24 | 7 |
+| Discriminant, one copy | 0.099 s | 0.207 s | 46 | 24 |
+| Triangular substitution, one copy | 0.102 s | 0.210 s | 55 | 24 |
 | Split binary | 4.899 s | 6.016 s | 1,322 | 259 |
 | Split quaternion | 21.507 s | 22.019 s | 2,490 | 442 |
 | Split octonion | 100.849 s | 147.680 s | 5,095 | 831 |
 
-These single measurements on a shared Mac cover 14,565 generated
-theorems and 2,455 reference checks. The direct timings come from
+These single measurements on a shared Mac cover 14,690 generated
+theorems and 2,510 reference checks. The direct timings come from
 `--tensor`. The norm timings come from the preceding `--exceptional`
 run, which restarted the split octonion audit from the saved proof.
 The current solver reproduced all three norm proof files byte for byte.
 Four direct inputs and five norm inputs outside the search bounds
 must be rejected.
 
+For unsuccessful searches, the following are median end-to-end
+release times from five paired runs after a warmup, alternating the
+order on the same Mac. These commands search for a construction and
+stop at an obstruction or a height bound. Generating and auditing the
+separate certificates is timed above.
+
+| Input | Options | Before (e24797c0a) | With pruning | Outcome |
+| --- | --- | ---: | ---: | --- |
+| x² + y² + z² + u² | `--height 4` | 48.7 ms | 20.6 ms | Nonpositive trace form |
+| Binary cubic discriminant | `--max-copies 1 --height 4` | 56.3 ms | 21.2 ms | Both alternating map spaces vanish |
+| ae + 2bd + 7c² | `--max-copies 1 --height 2` | 67.3 ms | 65.2 ms | Bounded miss on 18 split forms |
+
 ## Search coverage
 
 By default the general spectrum search tries up to 256 generators and
 short combinations first, then continues through height 5. It stops at
-4,096 spectrum probes or 32 distinct split forms. Each simultaneous
+4,096 directions or 32 distinct split forms. Each simultaneous
 coefficient fit uses height 5 and at most 512 branches. The full matrix
 search and enumeration of larger parity kernels require an explicit
 height. The optional `--max-copies K` sets the maximum number of copies
@@ -531,16 +614,18 @@ of V in a construction, from 1 to 4. It defaults to 4.
 
 `discover-extension --height N FILE.sat` takes a positive integer and
 removes all three caps. The search stops on the first successful
-construction. Before reporting a bounded miss, it covers the following
+construction or an obstruction valid at every height.
+Before reporting a bounded miss, it covers the following
 choices together.
 
-* The basis search tries every primitive stabilizer direction of height
+* The basis search accounts for every primitive stabilizer direction of height
   at most N. Shortcuts still run first and may succeed at greater height.
   For [height five](tensor_height5.sat), `--height 4` exits with
   `search: no split basis through height 4`. Retrying at height 5 finds A₂.
-* For an n-dimensional input, the fallback tries every invertible n×n
+* For an n-dimensional input, the fallback covers every invertible n×n
   integer matrix of total absolute entry sum at most N, up to common
-  factors and sign. A matrix needs at least n nonzero entries. The
+  factors, sign and the form's coordinate sign symmetries. A matrix
+  needs at least n nonzero entries. The
   fallback therefore starts at N = n. Write each column as a primitive
   direction times a signed integer. Require a positive first scale
   and gcd one across the scales. Reject dependent prefixes by exact

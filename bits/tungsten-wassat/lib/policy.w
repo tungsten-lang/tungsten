@@ -6,6 +6,7 @@
 # reproducible and library callers get the same decisions as the CLI.
 
 use cnf
+use atomic_stop
 
 # Clause-shape histogram over the parser's flat lengths:
 #   [0] total literals  [1] longest clause  [2] units  [3] binary  [4] ternary

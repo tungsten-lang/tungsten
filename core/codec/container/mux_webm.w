@@ -18,6 +18,9 @@
 # Block timestamps are presentation times (Matroska's model); samples should
 # come in decode order per track.
 
+use core/codec/media
+use mux_mp4
+
 WEBM_MUX_CODECS = {"vp09" => "V_VP9", "vp08" => "V_VP8", "av01" => "V_AV1", "avc1" => "V_MPEG4/ISO/AVC", "avc3" => "V_MPEG4/ISO/AVC", "hvc1" => "V_MPEGH/ISO/HEVC", "hev1" => "V_MPEGH/ISO/HEVC", "opus" => "A_OPUS", "vorb" => "A_VORBIS", "mp4a" => "A_AAC", "flac" => "A_FLAC", "mp3 " => "A_MPEG/L3"}
 
 + WebmMuxTrack

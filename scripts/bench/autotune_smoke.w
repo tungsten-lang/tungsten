@@ -85,16 +85,16 @@ bufs = [w_q_buf, w_s_buf, x_buf, y_buf, k_buf]
 # Build candidate list. dispatch_n + tg_size = 0 → metal_dispatch_n.
 # tg_size > 0 → metal_dispatch_groups with that threadgroup size.
 candidates = []
-candidates.push(AutotuneCandidate.new("default",     default_pipe, n_rows, 0,  bufs))
-candidates.push(AutotuneCandidate.new("tgmapped",    tg_pipe,      n_rows, 1,  bufs))
-candidates.push(AutotuneCandidate.new("coop",        coop_pipe,    n_rows, 32, bufs))
-candidates.push(AutotuneCandidate.new("coop_packed", packed_pipe,  n_rows, 32, bufs))
+candidates.push(Tungsten:Llama:AutotuneCandidate.new("default",     default_pipe, n_rows, 0,  bufs))
+candidates.push(Tungsten:Llama:AutotuneCandidate.new("tgmapped",    tg_pipe,      n_rows, 1,  bufs))
+candidates.push(Tungsten:Llama:AutotuneCandidate.new("coop",        coop_pipe,    n_rows, 32, bufs))
+candidates.push(Tungsten:Llama:AutotuneCandidate.new("coop_packed", packed_pipe,  n_rows, 32, bufs))
 
 # Use the default variant as the baseline. All four should produce
 # identical output (they implement the same algorithm), so any
 # divergence is a bug in the schedule transformation, not numerical
 # noise — keep abs_tol tight.
-tuner = Autotuner.new(queue, candidates, y_buf, n_rows)
+tuner = Tungsten:Llama:Autotuner.new(queue, candidates, y_buf, n_rows)
 tuner.abs_tol = ~0.001
 tuner.warmup_iters = 5
 tuner.measure_iters = 50

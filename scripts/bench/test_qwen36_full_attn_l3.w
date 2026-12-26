@@ -31,7 +31,7 @@ EPS      = ~0.000001
 device = metal_device()
 queue  = metal_queue(device)
 
-st = ShardedSafetensors.new(QWEN36_PATH)
+st = Tungsten:Llama:ShardedSafetensors.new(QWEN36_PATH)
 
 rms_pipe       = metal_pipeline(metal_compile_source(device, read_file(SHARED_DIR + "rms_norm.metal")), "rms_norm")
 nvfp4_mlx_pipe = metal_pipeline(metal_compile_source(device, read_file(NVFP4_DIR  + "nvfp4_matvec_mlx.metal")), "nvfp4_matvec_mlx")

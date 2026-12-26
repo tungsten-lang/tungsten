@@ -123,16 +123,16 @@ bufs = [w_q_buf, w_s_buf, x_buf, y_buf, k_buf]
 # class of buggy schedule that happens to match other buggy schedules.
 candidates = []
 default_pipe = metal_pipeline(library, "q8_matvec")
-candidates.push(AutotuneCandidate.new("default", default_pipe, n_rows, 0, bufs))
+candidates.push(Tungsten:Llama:AutotuneCandidate.new("default", default_pipe, n_rows, 0, bufs))
 
 i = 0
 while i < variants.size()
   vname = variant_name(variants[i])
   pipe  = metal_pipeline(library, "q8_matvec_" + vname)
-  candidates.push(AutotuneCandidate.new(vname, pipe, n_rows, 32, bufs))
+  candidates.push(Tungsten:Llama:AutotuneCandidate.new(vname, pipe, n_rows, 32, bufs))
   i = i + 1
 
-tuner = Autotuner.new(queue, candidates, y_buf, n_rows)
+tuner = Tungsten:Llama:Autotuner.new(queue, candidates, y_buf, n_rows)
 tuner.abs_tol = ~0.001
 tuner.warmup_iters = 5
 tuner.measure_iters = 30

@@ -425,6 +425,9 @@ RB_MODULE_VARIADIC = "attr attr_reader attr_writer attr_accessor remove_method u
 # WValue stores a signed 48-bit integer inline (core/runtime/wvalue.w, w_int).
 RB_FIXNUM_MAX = (1 << 47) - 1
 RB_FIXNUM_MIN = -(1 << 47)
+# The most iterations a loop compiled by wire.w runs before it returns to the
+# VM. It lives here because the runtime also reads it, with or without wire.w.
+RB_WIRE_BUDGET = 16777216
 
 # Array-only tables need the address, not the array tag. Boxing the full
 # tagged WValue as an integer allocates a BigInt on every lookup.

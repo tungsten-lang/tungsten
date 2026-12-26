@@ -22,6 +22,12 @@
   `5 km`, and `1 gigabit` is a unit of its own because `Gb` is the gilbert.
   `scripts/gen_units.rb` generates the runtime's unit table again, so
   `--check` covers it.
+- **A program can load one demuxer** — each file of `core/codec/container/`
+  registers the kinds it reads. `demux_new` makes those, and answers nil for a
+  container no loaded file reads instead of failing on nil.
+- **A JavaScript module that throws is an error again** —
+  `js_module_evaluate` checked for a class that no longer exists, so the
+  exception a module raised while it was evaluated was lost.
 - **Integer division by zero raises** — compiled `10 / 0` printed `0`: the
   machine division went to LLVM as it was, where a zero divisor is undefined.
   `/`, `%`, `/=`, `%=` and `divmod` now raise a `ZeroDivisionError` that names

@@ -1,3 +1,4 @@
+use ../lib/light
 in Meridian
 
 # Meridian's causeway in cross light. Aim moves, but neither lamp origin

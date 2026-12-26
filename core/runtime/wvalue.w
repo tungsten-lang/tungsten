@@ -974,7 +974,8 @@ fn w_eq(a, b) (i64, i64) i64
 fn w_neq(a, b) (i64, i64) i64
   Tungsten.export!("w_neq")
   Tungsten.alwaysinline!
-  w_eq(a, b) ^ 3
+  # A class's own == can return any value; only true makes != false.
+  w_eq(a, b) == 2 ? 1 : 2
 
 fn w_eq_lit(a, b) (i64, i64) i64
   Tungsten.export!("w_eq_lit")
@@ -994,7 +995,7 @@ fn w_neq_lit(a, b) (i64, i64) i64
   Tungsten.export!("w_neq_lit")
   Tungsten.alwaysinline!
   # Preserve the exact numeric literal conversions and NaN semantics of ==.
-  w_eq_lit(a, b) ^ 3
+  w_eq_lit(a, b) == 2 ? 1 : 2
 
 # Compare returning: -1 (<), 0 (==), 1 (>), 2 (unordered / NaN / incomparable)
 fn w_rt_value_compare(a, b) (i64, i64) i64
@@ -1092,19 +1093,34 @@ fn __cmp_slow(a, b) (i64, i64) i64
       return iv < 0 ? -1 : (iv > 0 ? 1 : 0)
   2
 
+# w_rt_value_compare for the ordering operators: when only the right operand is
+# an object, its `<=>` decides, so `1 < x` agrees with `x > 1`.
+fn __cmp_ordered(a, b) (i64, i64) i64
+  Tungsten.inline!
+  c = w_rt_value_compare(a, b)
+  c == 2 ? __cmp_reversed(a, b) : c
+
+fn __cmp_reversed(a, b) (i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  if __wv_is_instance?(a) || !__wv_is_instance?(b)
+    return 2
+  c = __cmp_slow(b, a)
+  c == 2 ? 2 : 0 - c
+
 fn w_lt(a, b) (i64, i64) i64
   Tungsten.export!("w_lt")
   Tungsten.inline!
   if __wv_is_int?(a) && __wv_is_int?(b)
     return __wv_as_int(a) < __wv_as_int(b) ? 2 : 1
-  w_rt_value_compare(a, b) == -1 ? 2 : 1
+  __cmp_ordered(a, b) == -1 ? 2 : 1
 
 fn w_lte(a, b) (i64, i64) i64
   Tungsten.export!("w_lte")
   Tungsten.inline!
   if __wv_is_int?(a) && __wv_is_int?(b)
     return __wv_as_int(a) <= __wv_as_int(b) ? 2 : 1
-  c = w_rt_value_compare(a, b)
+  c = __cmp_ordered(a, b)
   (c == -1 || c == 0) ? 2 : 1
 
 fn w_gt(a, b) (i64, i64) i64
@@ -1112,14 +1128,14 @@ fn w_gt(a, b) (i64, i64) i64
   Tungsten.inline!
   if __wv_is_int?(a) && __wv_is_int?(b)
     return __wv_as_int(a) > __wv_as_int(b) ? 2 : 1
-  w_rt_value_compare(a, b) == 1 ? 2 : 1
+  __cmp_ordered(a, b) == 1 ? 2 : 1
 
 fn w_gte(a, b) (i64, i64) i64
   Tungsten.export!("w_gte")
   Tungsten.inline!
   if __wv_is_int?(a) && __wv_is_int?(b)
     return __wv_as_int(a) >= __wv_as_int(b) ? 2 : 1
-  c = w_rt_value_compare(a, b)
+  c = __cmp_ordered(a, b)
   (c == 1 || c == 0) ? 2 : 1
 
 fn w_spaceship(a, b) (i64, i64) i64

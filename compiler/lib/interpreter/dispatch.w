@@ -165,6 +165,10 @@
     # values and containers to the same structural/identity split used by the
     # compiled dispatcher instead of executing a bodyless Core declaration.
     if name == "hash" && args.size() == 0
+      # An object hashes by identity. Its record here is a Hash that leads to
+      # its class and every class above it, so a structural hash never ends.
+      if type(recv) == "Hash" && recv[:rt] == :object
+        return ccall("w_method_call", ccall("w_int", wvalue_bits(recv)), "hash", [])
       return ccall("w_method_call", recv, "hash", [])
 
     # String/Symbol#to_sym remains a native String IC. Mirror it directly:

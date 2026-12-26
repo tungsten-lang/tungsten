@@ -3816,6 +3816,9 @@ fn __bi_bitwise_op(op, a_in, b_in) (i64 i64 i64) i64
     ib = __rt_unbox_int(b_in)
     iv = op == 0 ? (ia & ib) : (op == 1 ? (ia | ib) : (ia ^ ib))
     return w_int(iv)
+  # An object's own operator (Set#&) comes before numeric coercion.
+  if __wv_is_instance?(a_in)
+    return __bi_call_method_1(a_in, op == 0 ? wvalue_bits("&") : (op == 1 ? wvalue_bits("|") : wvalue_bits("^")), b_in)
   a = __bi_coerce_bit_val(a_in)
   b = __bi_coerce_bit_val(b_in)
   sc = stack_alloc(32)

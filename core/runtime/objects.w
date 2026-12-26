@@ -756,13 +756,27 @@ fn __primitive_isa_name?(v, tn_ptr, tn_len) (i64, i64, i64) bool
   tp = ptr_load_u64(sc, 8) ## i64
   tl == tn_len && memcmp(tp, tn_ptr, tl) == 0
 
+# Object is the root of every class but BlankSlate, its own superclass, and the
+# classes that inherit from BlankSlate directly.
+fn __beside_object?(v, object_kp) (i64, i64) bool
+  Tungsten.noinline!
+  blank = w_rt_as_str(wvalue_bits("BlankSlate")) ## i64
+  cid = WObjectMetaView.at(v & -16)$class_id ## i64
+  cur = ptr_load_u64(ccall_nobox("__rt_class_table_addr"), cid << 3) ## i64
+  while cur != 0 && cur != object_kp
+    name = WClassView.at(cur)$name ## i64
+    if name != 0 && strcmp(name, blank) == 0
+      return true
+    cur = WClassView.at(cur)$superclass ## i64
+  false
+
 fn w_value_is_a(v, klass_v) (i64, i64) i64
   Tungsten.export!("w_value_is_a")
   if __wv_is_class?(klass_v)
     target_kp = klass_v & -16
     target_nm = WClassView.at(target_kp)$name ## i64
     if target_nm != 0 && raw_load_u8(target_nm) == 79 && strcmp(target_nm, w_cstr_object()) == 0
-      return 2
+      return __wv_is_instance?(v) && __beside_object?(v, target_kp) ? 1 : 2
     if __wv_is_instance?(v)
       cid = WObjectMetaView.at(v & -16)$class_id ## i64
       ct = ccall_nobox("__rt_class_table_addr")

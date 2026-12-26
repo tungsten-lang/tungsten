@@ -525,7 +525,8 @@ INTERPRETER_I64_MAX = 9223372036854775807
         eq_lit = true
       if eq_rn != nil && is_ast_node?(eq_rn) && ast_kind(eq_rn) in (:int :decimal)
         eq_lit = true
-      if eq_lit
+      # An object on the left answers through its own `==`.
+      if eq_lit && !(type(left) == "Hash" && left.has_key?(:rt) && left[:rt] == :object)
         eq_r = ccall("w_eq_lit", left, right)
         if node_op == :NEQ
           return !eq_r

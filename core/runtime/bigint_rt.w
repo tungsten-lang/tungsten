@@ -4563,8 +4563,14 @@ fn __bi_w_to_u128_parts(v, hi_slot) (i64 i64) i64
 
 fn w_numeric_to_i64(v) (i64) i64
   Tungsten.export!("w_numeric_to_i64")
-  if __rt_is_int?(v) != 0 || __rt_is_bigint?(v) != 0
-    return w_rt_integer_low_i64(v)
+  if __rt_is_int?(v) != 0
+    return __rt_unbox_int(v)
+  if __rt_is_bigint?(v) != 0
+    low = w_rt_integer_low_i64(v)
+    size = __bi_signed_size(v)
+    if size > 1 || size < -1 || (size == 1 && low < 0) || (size == -1 && low >= 0)
+      __rt_raise(wvalue_bits("integer is out of range for i64"))
+    return low
   if __rt_is_double?(v) != 0
     return (__rt_unbox_f64(v)) ## i64
   w_cast_i64(v)

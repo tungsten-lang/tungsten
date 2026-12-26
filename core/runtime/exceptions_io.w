@@ -1046,7 +1046,8 @@ fn __w_read_file_prefix(path_val, limit_val) (i64, i64) i64
     return 0
   if lim == 0
     close(fd ## i32)
-    return 0xFFF9_0000_0000_0000
+    # A directory opens, but reading from it fails.
+    return __w_file_directory(path_val) == 2 ? 0 : 0xFFF9_0000_0000_0000
   buf = malloc(lim + 1) ## i64
   off = 0
   while off < lim
@@ -1630,20 +1631,24 @@ fn __w_mmap_close(mmap_val) (i64) i64
     mv$data = 0
   0
 
+# An element type's code is not its width: i8 is 108 and i16 is 116.
+fn __mmap_element_bytes(ebits) (i64) i64
+  bytes = w_array_storage_bits(ebits) >> 3
+  bytes > 0 ? bytes : 1
+
 fn __w_mmap_as_typed(mmap_val, ebits) (i64, i64) i64
   Tungsten.export!("__w_mmap_as_typed")
   mv = WMmapMetaView.at(mmap_val & -16)
   if mv$closed != 0
     w_raise_cstr_msg("Mmap#as_typed: mmap is closed")
-  esz = (ebits < 0 ? -ebits : ebits) >> 3
-  w_big_array_view(mv$data ## i64, ebits, esz > 0 ? (mv$size / esz) : 0)
+  w_big_array_view(mv$data ## i64, ebits, mv$size / __mmap_element_bytes(ebits))
 
 fn __w_mmap_view_at(mmap_val, byte_off, ebits, n_elems) (i64, i64, i64, i64) i64
   Tungsten.export!("__w_mmap_view_at")
   mv = WMmapMetaView.at(mmap_val & -16)
   if mv$closed != 0
     w_raise_cstr_msg("Mmap#view_at: mmap is closed")
-  esz = (ebits < 0 ? -ebits : ebits) >> 3
+  esz = __mmap_element_bytes(ebits)
   if byte_off < 0 || n_elems < 0 || byte_off + n_elems * esz > mv$size
     w_raise_cstr_msg("IndexError: Mmap#view_at range out of bounds")
   w_big_array_view((mv$data ## i64) + byte_off, ebits, n_elems)

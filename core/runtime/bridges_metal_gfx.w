@@ -766,12 +766,11 @@ fn w_metal_buffer_length(buffer_v) (i64) i64
 fn w_metal_buffer_release(buffer_v) (i64) i64
   Tungsten.export!("w_metal_buffer_release")
   p = __mg_unbox_typed(buffer_v, 15)
-  if p == 0
-    __mg_raise_msg(wvalue_bits("Metal.buffer_release: bad buffer"))
+  if p == 0 || WMetalBufferObj.at(p)$handle == 0
+    __mg_raise_msg(wvalue_bits("Metal.buffer_release: not a live buffer"))
   bv = WMetalBufferObj.at(p)
-  if bv$handle != 0
-    __mg_msg0(bv$handle ## i64, wvalue_bits("release"))
-    bv$handle = 0
+  __mg_msg0(bv$handle ## i64, wvalue_bits("release"))
+  bv$handle = 0
   bv$released = 1
   bv$size = 0
   bv$offset = 0

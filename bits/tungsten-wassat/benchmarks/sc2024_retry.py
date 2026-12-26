@@ -3,8 +3,10 @@
 import argparse
 import csv
 import json
+import re
 from collections import Counter
 from decimal import Decimal, InvalidOperation
+from itertools import product
 from pathlib import Path
 
 from sc2024_coverage import SHA256
@@ -15,7 +17,11 @@ LIVENESS = LEDGER.with_name("sc2024-liveness.csv")
 CHUNK = "c855201b23786893debd42afb5cc85a2e08c53c69dd1fda338fa769c81570f61"
 SCHUR = "460ad6f291edfed2787159e4519bd696bdeda6989ec19ca270be3af7d2406157"
 GUARDED = "f664d4a5b0f9ea4e9b408c5b58a906785ee61db4d2176af2249a3ef45e9c0d20"
+GROUPED = "eeefa9bc3baf43b4c2eae0b4cbd5afadac9975f731d27247dc380d27cbbaae13"
+GROUPED_ENV = {"WASSAT_KSEARCH": "1", "WASSAT_KCHRONO": "1", "WASSAT_SHRINK": "1",
+               "WASSAT_OTFS": "0", "WASSAT_LONG_SEARCH": "1", "WASSAT_PROFILE": "1"}
 VERIFIERS = {
+    "check_horn_counts.py": "085a9206df4ce1bf0eeea74af92581e7cdc181a95f6c685f9d49fd763a94297d",
     **CHECKERS,
     "check_schur": "f39199cc0b85cc2758f0ab00d96969e5206f39a78f2394f37c868f875c8ad398",
     "check_guarded_float": "c700ed8aaf516b2f9220886275426932e0931015208b6f73c1496faa72ac9add",
@@ -35,6 +41,7 @@ TRIALS = {
     "schur136": ("b172b4c2", SCHUR, 5000, False),
     "guarded11": ("096e4854", GUARDED, 5000, False),
     "sweep20": ("dcf5b822", GUARDED, 5000, False),
+    "grouped20": ("dcf5b822", GROUPED, 5000, False),
 }
 
 
@@ -70,14 +77,52 @@ def liveness_times(path=LIVENESS):
     return generation, replay
 
 
+def check_grouped_trace(trace, row):
+    """Each of the six fixed cycles has zero, one or two survivors."""
+    counts = Counter(map(sum, product(range(3), repeat=6)))
+    groups = [(k, i, n) for k, n in sorted(counts.items()) for i in range(1, n + 1)]
+    paths = [tuple(map(int, m)) for m in re.findall(r"^c prof rank count=(\d+) path=(\d+)/(\d+)$", trace, re.M)]
+    steps = re.findall(r"^c prof rank step=(\d+) (root contradiction|probes=\d+ checks=9 proved=\d+) conflicts=(\d+)$",
+                       trace, re.M)
+    if (paths != groups or len(steps) != row["groups"] or [int(k) for k, _, _ in steps] != [k for k, _, _ in groups]
+            or sum(kind == "root contradiction" for _, kind, _ in steps) != row["root_conflicts"]
+            or sum(int(c) for _, _, c in steps) != row["conflicts"]):
+        raise ValueError("incomplete grouped liveness trace")
+
+
+def check_liveness_archive(folder, row):
+    """Match the whole-input run to the separately verified 14-case partition."""
+    if (digest(folder / "original.cnf") != row["input_sha256"] or digest(folder / "horn_search") != GROUPED
+            or digest(folder / "err") != row["trace_sha256"]
+            or digest(folder / "check_horn_counts.py") != row["check"]["checker_sha256"]):
+        raise ValueError("liveness trial mismatch")
+    check_grouped_trace((folder / "err").read_text(), row)
+    receipts = []
+    with LIVENESS.open(newline="") as stream:
+        for case in csv.DictReader(stream):
+            k = case["count"]
+            query = folder / f"{k}.cnf"
+            if not query.exists():
+                query = query.with_suffix(".cnf.gz")
+            receipt = folder / f"{k}.receipt"
+            expected = f's VERIFIED UNSAT ({case["additions"]} additions, {case["rat_steps"]} RAT)'
+            if (digest(query) != case["query_sha256"] or digest(folder / f"{k}.drat") != case["additions_sha256"]
+                    or expected not in receipt.read_text().splitlines()):
+                raise ValueError(f"liveness evidence mismatch for case {k}")
+            receipts.append(f"{k} {digest(receipt)} {expected}")
+    if receipts != (folder / "check").read_text().splitlines():
+        raise ValueError("liveness replay reports disagree")
+
+
 def check_archive(archives, row):
     folder = archives / row["trial"]
     saved = json.loads((folder / "result.json").read_text())
     if saved["rc"] == -15 and saved["result"] == "error":
         saved["result"] = "stopped"
     settings = json.loads((folder / "settings.json").read_text())
+    measured = {"rc", "result", "wall", "proof_sha256", "size", "trace_sha256", "groups", "root_conflicts", "conflicts"}
     if (saved != {k: v for k, v in row.items() if k not in ("trial", "check")}
-            or settings != {k: v for k, v in saved.items() if k not in ("rc", "result", "wall", "proof_sha256", "size")}):
+            or settings != {k: v for k, v in saved.items() if k not in measured}):
         raise ValueError("archived trial or settings mismatch")
     if "check" not in row:
         return
@@ -95,7 +140,9 @@ def check_archive(archives, row):
         report = folder / "check"
         if json.loads((folder / "verified.json").read_text()) != check:
             raise ValueError("incorrect replay settings")
-        if check["checker"] == "check_guarded_float":
+        if check["checker"] == "check_horn_counts.py":
+            check_liveness_archive(folder, row)
+        elif check["checker"] == "check_guarded_float":
             if (report.read_text().strip() != "VERIFIED UNSAT 7 inputs 8 inequalities"
                     or digest(archives / check["checker"]) != check["checker_sha256"]
                     or digest(folder / "out") != check["witness_sha256"]):
@@ -137,6 +184,13 @@ def audit(path=LEDGER, archives=None):
                 if (check["checker"] != "check_schur" or row["drat"]
                         or check.get("prefixes") != 483612 or check.get("nodes") != 43693521578):
                     raise ValueError("invalid exhaustive check")
+            elif tag == "grouped20":
+                if (row.get("args") != ["grouped", "500000"] or row.get("env") != GROUPED_ENV
+                        or row.get("groups") != 3**6 or not 0 <= row.get("root_conflicts", -1) <= row["groups"]
+                        or row.get("conflicts", -1) < 0 or not SHA256.fullmatch(row.get("trace_sha256", ""))
+                        or check["checker"] != "check_horn_counts.py" or check.get("cases_sha256") != digest(LIVENESS)
+                        or Decimal(str(check["seconds"])) != liveness_times()[1]):
+                    raise ValueError("missing grouped search or independent case evidence")
             elif tag == "guarded11":
                 if (check["checker"] != "check_guarded_float"
                         or row["env"].get("WASSAT_FLOAT_WITNESS") != "1"

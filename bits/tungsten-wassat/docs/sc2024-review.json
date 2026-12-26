@@ -1,0 +1,82 @@
+[
+  {
+    "trial": "synthesis",
+    "instanceid": "79b9e24dd9af185dbec18c9b0a32b1e2",
+    "name": "g2-slp-synthesis-aes-top30.cnf.xz",
+    "input_sha256": "67ee094770a2c735c05a0cadf79e7127c4294a9deeab72a6101b3e9e48a0ac0d",
+    "variables": 101451,
+    "clauses": 323566,
+    "binary_sha256": "f664d4a5b0f9ea4e9b408c5b58a906785ee61db4d2176af2249a3ef45e9c0d20",
+    "seconds": 5000,
+    "env": {
+      "WASSAT_PROFILE": "1",
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_KSEARCH": "1"
+    },
+    "args": [
+      "--sequential",
+      "--fast"
+    ],
+    "stdout_sha256": "584590065a9e02c41c56a3982f50c0d0a17f877a0ce0e3228713209a71641361",
+    "result": "sat",
+    "rc": 10,
+    "wall": 50.484734,
+    "checker": "check_output.py",
+    "checker_sha256": "a74d22218d8ca1152ede275731332010944a6f691ad01b485ec3eb9bfe7222eb"
+  },
+  {
+    "trial": "equivalence",
+    "instanceid": "44fd38bd0c5fc7336be468161dee4eda",
+    "name": "post-cbmc-aes-ee-r3-noholes.cnf.xz",
+    "input_sha256": "2ea56450168bbfaee42218aea868748ecf5a42157f312d1e0c2f748c5806b923",
+    "variables": 498723,
+    "clauses": 2928183,
+    "binary_sha256": "f664d4a5b0f9ea4e9b408c5b58a906785ee61db4d2176af2249a3ef45e9c0d20",
+    "seconds": 5000,
+    "env": {
+      "WASSAT_PROFILE": "1",
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_KSEARCH": "1",
+      "WASSAT_DRAT_ARM": "heavy"
+    },
+    "args": [
+      "--sequential",
+      "--drat",
+      "proof.drat"
+    ],
+    "stdout_sha256": "b382c3770c4da0116a40bce9ecc331774b19688b7852243efacb28a8e481a3ac",
+    "result": "unsat",
+    "rc": 20,
+    "wall": 238.336005,
+    "checker": "drat-trim",
+    "checker_sha256": "cdc538a6b65537b47e4c95a99ae3759768b7c708b72ffecd59e8b36ac94c184b",
+    "proof_sha256": "135945791e1d58e9c8055afcd1a985c6cbbfbd843a2ed18465f47bc12afbae3a",
+    "replay_s": 266.315247,
+    "report_sha256": "6215bed2b6800b0f92a7a5fa0521e293ad567a3afe0e4df16a52f3cd4220c318"
+  },
+  {
+    "trial": "table",
+    "instanceid": "1e3c3e8d349759b8b482a6f2721762c4",
+    "name": "apn-sbox5-cut3-symmbreak.cnf.xz",
+    "input_sha256": "bbbd2888e978dd292e2622964ea9e6ba6900672a366d7dc517a6373132454ac3",
+    "variables": 21240,
+    "clauses": 86081,
+    "binary_sha256": "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf",
+    "seconds": 5000,
+    "env": {
+      "WASSAT_PROFILE": "1",
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_KSEARCH": "1"
+    },
+    "args": [
+      "--sequential",
+      "--fast"
+    ],
+    "stdout_sha256": "d49ef59e969045522fc48055d0ecd6f27a3bd075a36d4b132e8624ab4b071e4b",
+    "result": "sat",
+    "rc": 10,
+    "wall": 0.011533,
+    "checker": "check_output.py",
+    "checker_sha256": "a74d22218d8ca1152ede275731332010944a6f691ad01b485ec3eb9bfe7222eb"
+  }
+]

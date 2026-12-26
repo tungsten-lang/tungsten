@@ -90,7 +90,10 @@ struct Proof {
         Counter counter{f, mod, cap, base+n+1};
         auto root = counter.reserve(base+1, n);
         counter.merge(base+1, n, root);
-        f.axiom({-root.high.back(), -root.low.at(limit%mod)});
+        // At the maximum quotient, rule out each remainder above
+        // the limit. When every remainder fits, the merges suffice.
+        for (size_t i = limit%mod; i < root.low.size(); ++i)
+            f.axiom({-root.high.back(), -root.low[i]});
 
         // Each allocated wire is charged at most once. Negative links
         // contribute nothing to our lower bound.

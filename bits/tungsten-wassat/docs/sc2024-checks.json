@@ -1,0 +1,525 @@
+[
+  {
+    "instanceid": "0a02751cacf5e1cdfcc842a7f220199f",
+    "input_sha256": "3406f2546021e23fec5838524107e45fd5df0de84ec27dde866b7874f8308703",
+    "mode": "closure-drat",
+    "trial": "fixedforward",
+    "checker": "check",
+    "checker_sha256": "103bd917efb589d3354b2dfc0da5b6e76c4eca64ec61e0e5e2b9279933511714",
+    "solver_sha256": "662b1544c4e64e1a3f2640947abef8a957a6666adc95a50fd22cb13f19898465",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 0.087202,
+    "evidence_sha256": "1368f93368357b1db4ca4883d8ca7abfa0bc35f3dce36df8269b3d8fa46f669e",
+    "size": 6053594,
+    "replay_s": 0.10407,
+    "report_sha256": "5a12746b04d707c2614e8af4dc71243669f0e42c950ca02c5375efb2bfcac139",
+    "verified": "s VERIFIED UNSAT (253517 additions, 0 RAT)"
+  },
+  {
+    "instanceid": "0ef029cb7616d4a89eb6d1f63e89f67e",
+    "input_sha256": "33873d4df74c058381c9518cb79ce39279b2156d99be781f4de6e750ab813531",
+    "mode": "tseitin",
+    "trial": "parity",
+    "checker": "check_bounds.py",
+    "checker_sha256": "c489fce7c454128baf3caa53aaabd75eb24af17283ac2d65d9ad00b50aa13099",
+    "replay_s": 0.057584,
+    "report_sha256": "52c04b07cbc57251a8fced27c38a694b8e2309c067a40a4f2f3b5142d909a051",
+    "verified": "s VERIFIED UNSAT (176 paired OR parity equations sum to a contradiction)"
+  },
+  {
+    "instanceid": "14ea5857d75ae2b235a3ba97373ea732",
+    "input_sha256": "34978ec2c8478aa1e2c1e95b1ad65d6e33f7f7429e4e4a6babc390829647d2bc",
+    "mode": "demands",
+    "trial": "full",
+    "checker": "check_demands",
+    "checker_sha256": "4bc06fa5b57ef4c315bf7762f5d800a97d0bf991de70400f66a89c067ba945d4",
+    "solver_sha256": "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 103.908642,
+    "evidence_sha256": "514fb0b5772af8618654ffe61c3dd732cf1d5eee84d8de85e0d5b7b6b7eee717",
+    "size": 54924496,
+    "replay_s": 82.804162,
+    "report_sha256": "cb43f5671841a6e8329e742a79fb6c656a9e3bce6d82d84a7eaa73fc6cee299a",
+    "verified": "s VERIFIED UNSAT (50 labels, 54921219 nodes)"
+  },
+  {
+    "instanceid": "1545660e72158c7e90da5ad4c877a124",
+    "input_sha256": "fd6e0be18272ea5b045e4925c5760542869d38ee75bf9cf473e0e919d377e734",
+    "mode": "closure-drat",
+    "trial": "fixedforward",
+    "checker": "check",
+    "checker_sha256": "103bd917efb589d3354b2dfc0da5b6e76c4eca64ec61e0e5e2b9279933511714",
+    "solver_sha256": "662b1544c4e64e1a3f2640947abef8a957a6666adc95a50fd22cb13f19898465",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 0.1896,
+    "evidence_sha256": "ef93361f83d68fbebc57019ff897040b5ddf214dd9f0d6f6e1d73785cdcc636e",
+    "size": 25415151,
+    "replay_s": 0.22523,
+    "report_sha256": "0e5716804669d7b4389f4ac4d0c8dbbb9f1dcfd351d4fe083ab7a0f80a189945",
+    "verified": "s VERIFIED UNSAT (768525 additions, 0 RAT)"
+  },
+  {
+    "instanceid": "170a7d847694ee4cfa5c421757672882",
+    "input_sha256": "b77ab86f3afdc33372eb56bca21fa4b64f11494e21a6b6a68bcee196d84d30e1",
+    "mode": "demands",
+    "trial": "full",
+    "checker": "check_demands",
+    "checker_sha256": "4bc06fa5b57ef4c315bf7762f5d800a97d0bf991de70400f66a89c067ba945d4",
+    "solver_sha256": "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 50.017256,
+    "evidence_sha256": "ec2e240e1a093a6adb0096144f4aada606d278945d5d71a0922116a1204898a6",
+    "size": 25031404,
+    "replay_s": 45.760373,
+    "report_sha256": "2c2e0de3437805ba942f471c677eae55a93cc6d6a0e814610633724be4ce844d",
+    "verified": "s VERIFIED UNSAT (50 labels, 25024857 nodes)"
+  },
+  {
+    "instanceid": "1a1c9d1dc1ae7fcff92e3c3499864b75",
+    "input_sha256": "9981cb92007cab72b065b3e5511b3abfcfc98d34c1a3859593a5e9cb6b39b78c",
+    "mode": "demands",
+    "trial": "full",
+    "checker": "check_demands",
+    "checker_sha256": "4bc06fa5b57ef4c315bf7762f5d800a97d0bf991de70400f66a89c067ba945d4",
+    "solver_sha256": "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 58.786748,
+    "evidence_sha256": "5198063781f6c47fcc38d20ca3ee2537dd28d2297b56cab3442daecc7f55b00e",
+    "size": 29331244,
+    "replay_s": 45.218285,
+    "report_sha256": "907d070040373faff600bbd4e4359a763cfdde1f7a4554ac9d0210556d7085c4",
+    "verified": "s VERIFIED UNSAT (50 labels, 29322877 nodes)"
+  },
+  {
+    "instanceid": "1a20d903db74ab566efc68a35e6b0ec5",
+    "input_sha256": "54f333093bc86d2c4600866b657b79d7bc2ff92a1904f4722f16174a8fc992cf",
+    "mode": "closure-drat",
+    "trial": "fixedforward",
+    "checker": "check",
+    "checker_sha256": "103bd917efb589d3354b2dfc0da5b6e76c4eca64ec61e0e5e2b9279933511714",
+    "solver_sha256": "662b1544c4e64e1a3f2640947abef8a957a6666adc95a50fd22cb13f19898465",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 0.184674,
+    "evidence_sha256": "408472ad32b43dcad118047b25fc8963b6e5bdbfaced8154ec39ea6b8c505a17",
+    "size": 25414923,
+    "replay_s": 0.223181,
+    "report_sha256": "cea8810ecbf893d514d49cfbd9db8d902a6bca566bb72292d5f60e419937cac6",
+    "verified": "s VERIFIED UNSAT (768513 additions, 0 RAT)"
+  },
+  {
+    "instanceid": "1b0f4ff7984b8d4cf2873200fb1680fb",
+    "input_sha256": "b508f9a2746884853f1804aa4feebd021590f51ab735168fe0c7026f563ae296",
+    "mode": "demands",
+    "trial": "full",
+    "checker": "check_demands",
+    "checker_sha256": "4bc06fa5b57ef4c315bf7762f5d800a97d0bf991de70400f66a89c067ba945d4",
+    "solver_sha256": "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 121.977941,
+    "evidence_sha256": "be71a3f5552504ef9a634feb14c3fcbe8f0a22784bf3fd0f8046c7dfbaf7d970",
+    "size": 79623990,
+    "replay_s": 116.140622,
+    "report_sha256": "dfcd2e28b5d5738d2728e428e67c2dc1fa18ce91fe176f51995206303e20bdc3",
+    "verified": "s VERIFIED UNSAT (50 labels, 79617535 nodes)"
+  },
+  {
+    "instanceid": "1ea68d0008f01c50a1e4fec77dd0775e",
+    "input_sha256": "8ffc5f78cd44773ad16b5b5ea7a7835e4a56bdbab68e98cb551e98ea40e7a188",
+    "mode": "bva-drat",
+    "trial": "additionsforward",
+    "checker": "check",
+    "checker_sha256": "103bd917efb589d3354b2dfc0da5b6e76c4eca64ec61e0e5e2b9279933511714",
+    "solver_sha256": "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 0.24162,
+    "evidence_sha256": "1982a288077cd757f571198a0b383e7ec17ebdffffd4b45173582dbecb2320bc",
+    "size": 12514801,
+    "raw_sha256": "d568bcfedb4ee45b8e2bca041a27b895e6484a84c779314f3033d3006aed7d17",
+    "replay_s": 0.369725,
+    "report_sha256": "c659d8b2a644ae96dde05726402eaac6dee206927fed9fc398f17b6312fd3845",
+    "verified": "s VERIFIED UNSAT (135356 additions, 128460 RAT)"
+  },
+  {
+    "instanceid": "31bb67fe67e57dbeb8c4819b01892588",
+    "input_sha256": "7e9194d155393d5b0ed126c0081a58c28d196c438fe2d7144c948cb74ba10cb9",
+    "mode": "closure-drat",
+    "trial": "fixedforward",
+    "checker": "check",
+    "checker_sha256": "103bd917efb589d3354b2dfc0da5b6e76c4eca64ec61e0e5e2b9279933511714",
+    "solver_sha256": "662b1544c4e64e1a3f2640947abef8a957a6666adc95a50fd22cb13f19898465",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 0.679183,
+    "evidence_sha256": "64e72877cbc52bb67cde0f78aae3a6bf1b15be7ca615d4b95cd8b4f44f1a3eaf",
+    "size": 52875654,
+    "replay_s": 0.998547,
+    "report_sha256": "e6f64b333c9676a4ec742afe0f8e5d549d95233037d4d8f545583c198e8da3bb",
+    "verified": "s VERIFIED UNSAT (2260376 additions, 0 RAT)"
+  },
+  {
+    "instanceid": "4d7f6efbae05b66ffbbd509a430d57f8",
+    "input_sha256": "25dbb2661d6b8223c82787b6291ee87c8eaabb0230ee67d3bb2c05adec2ab60e",
+    "mode": "obligation-drat",
+    "trial": "cover",
+    "checker": "check",
+    "checker_sha256": "103bd917efb589d3354b2dfc0da5b6e76c4eca64ec61e0e5e2b9279933511714",
+    "solver_sha256": "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 7.38226,
+    "evidence_sha256": "fab7127ce9bd578b299a1fdaf1467a0cad37ae7e29ff2be200ec0e5553c3e5b7",
+    "size": 176028615,
+    "replay_s": 23.07692,
+    "report_sha256": "879023e503af00be1e0b57873635d9e1d795ba228bf8b17856ab3d6364b740fe",
+    "verified": "s VERIFIED UNSAT (3498145 additions, 0 RAT)"
+  },
+  {
+    "instanceid": "5cb1ca8fe8a9d9125ea9accd498445f1",
+    "input_sha256": "1e30ea67fcd753a2dd6989ccb44382d0c2f0335e97db14c75746460e7b09d129",
+    "mode": "obligation-drat",
+    "trial": "cover",
+    "checker": "check",
+    "checker_sha256": "103bd917efb589d3354b2dfc0da5b6e76c4eca64ec61e0e5e2b9279933511714",
+    "solver_sha256": "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 8.319848,
+    "evidence_sha256": "818854254e1402f58403a2c4782ce576236958ae0396568e335304623c27e0a1",
+    "size": 170140177,
+    "replay_s": 20.956861,
+    "report_sha256": "89bbd22c9116b79148f355d186d14953352aa7ab0ed1f342f6d66a78116e7607",
+    "verified": "s VERIFIED UNSAT (3049014 additions, 0 RAT)"
+  },
+  {
+    "instanceid": "6f4df706246d29bf38adadd274fadab3",
+    "input_sha256": "ebbd85727f9641ea6bcff24d45f97665ade37222065a4c2785940ceb738d5092",
+    "mode": "domain-tree",
+    "trial": "tree",
+    "checker": "domain_tree",
+    "checker_sha256": "5e0de03114e60c2cd368a9744a0d5dce9ed30bc897a40856c63229738df47982",
+    "generation_s": 0.917004,
+    "evidence_sha256": "2e0d8ef17d74c1e07a6acc58e660c56e1cf018eb24ec562f617ae6c7abe02cab",
+    "size": 12361282,
+    "replay_s": 0.262638,
+    "report_sha256": "38d6f259ece0e3efc2a245c7e6f43436933be655419389c509befa837e45a5b1",
+    "verified": "c nodes 12361282\ns VERIFIED UNSAT"
+  },
+  {
+    "instanceid": "7b48f9354d25521bd542d859c0ecdde9",
+    "input_sha256": "09a00f733caf42827b00f7cba4e607eaaeb943ce7be98141fa47a1fba66bc44a",
+    "mode": "closure-drat",
+    "trial": "fixedforward",
+    "checker": "check",
+    "checker_sha256": "103bd917efb589d3354b2dfc0da5b6e76c4eca64ec61e0e5e2b9279933511714",
+    "solver_sha256": "662b1544c4e64e1a3f2640947abef8a957a6666adc95a50fd22cb13f19898465",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 0.677612,
+    "evidence_sha256": "348eff13f317747ef8e8ff54c2165b75c51b42640904c78c098b4cb14bde8f6e",
+    "size": 52859272,
+    "replay_s": 1.003431,
+    "report_sha256": "9687a33a9b2d1155f583d849ce94324b67516395fa0ab922865860ed4db23f40",
+    "verified": "s VERIFIED UNSAT (2259680 additions, 0 RAT)"
+  },
+  {
+    "instanceid": "7b9d8b9b31b530effd634f5a8f1f4411",
+    "input_sha256": "6aefdd9780d718bf8ecd12faaf1d04579472d28a78570cbe5824cb7a4dd346d1",
+    "mode": "obligation-drat",
+    "trial": "cover",
+    "checker": "check",
+    "checker_sha256": "103bd917efb589d3354b2dfc0da5b6e76c4eca64ec61e0e5e2b9279933511714",
+    "solver_sha256": "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 7.706673,
+    "evidence_sha256": "5271ceb6a9d567ee51619f09e283febb42d14bea455fe06196b4bf57230617cd",
+    "size": 149437705,
+    "replay_s": 19.256886,
+    "report_sha256": "269cffc05c59dd5a8eca87f4faa0629a9bce5afbf5b967c92294ec410b763970",
+    "verified": "s VERIFIED UNSAT (2754606 additions, 0 RAT)"
+  },
+  {
+    "instanceid": "82d9e8d2cfea101dfe52c8359b7bb163",
+    "input_sha256": "2cf5df7fbe06bdc9396352ac1f097ae47c958fdd90fe4a40802cfc7c97e1e104",
+    "mode": "demands",
+    "trial": "full",
+    "checker": "check_demands",
+    "checker_sha256": "4bc06fa5b57ef4c315bf7762f5d800a97d0bf991de70400f66a89c067ba945d4",
+    "solver_sha256": "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 35.386479,
+    "evidence_sha256": "e0f7527a46cb3b72644efbe5e24f315178cab6a8febcd9cafe57d1cb51d505f6",
+    "size": 15731405,
+    "replay_s": 31.47714,
+    "report_sha256": "055a1479d984431aa350da185736a16fd4ce522f8d46f36cf05db20f93814ed8",
+    "verified": "s VERIFIED UNSAT (50 labels, 15728623 nodes)"
+  },
+  {
+    "instanceid": "912ce8c21d8fb8abc491cb205ec23e9f",
+    "input_sha256": "9131d5025160978bdd555c8af4cf75a23a5f7c75ef9eac1fdb78d7cb0a1a61c3",
+    "mode": "closure-drat",
+    "trial": "fixedforward",
+    "checker": "check",
+    "checker_sha256": "103bd917efb589d3354b2dfc0da5b6e76c4eca64ec61e0e5e2b9279933511714",
+    "solver_sha256": "662b1544c4e64e1a3f2640947abef8a957a6666adc95a50fd22cb13f19898465",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 0.23839,
+    "evidence_sha256": "dfb8c9d6f34f33a1f1aa2ffd7bfda4e38327876d4e0af84b4c9a208329eddc30",
+    "size": 36012483,
+    "replay_s": 0.266595,
+    "report_sha256": "19c628d3ec982c8056da644b73db2e57883b93cacfdab8d221c2f2483076d57a",
+    "verified": "s VERIFIED UNSAT (1067293 additions, 0 RAT)"
+  },
+  {
+    "instanceid": "94571e8a1081385029d1ecd53ffcdf8e",
+    "input_sha256": "a7cede2ef15633bab18002598023302a20bf4553a07bf3aef7a2d9abe8dfce49",
+    "mode": "demands",
+    "trial": "full",
+    "checker": "check_demands",
+    "checker_sha256": "4bc06fa5b57ef4c315bf7762f5d800a97d0bf991de70400f66a89c067ba945d4",
+    "solver_sha256": "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 46.289562,
+    "evidence_sha256": "12d0496552b25e18f00165270f37751e6f40810f7ef593d15b0ee13eff13e1bd",
+    "size": 21359267,
+    "replay_s": 39.260576,
+    "report_sha256": "681c9cd7d746dcd875aba1498f3744180ffd127324c33fd04f0843a74b5c4685",
+    "verified": "s VERIFIED UNSAT (50 labels, 21350409 nodes)"
+  },
+  {
+    "instanceid": "96a6796405061571e12d383efe27b703",
+    "input_sha256": "ae21487262c41b976e9ba12f6c5461788cfcdc88bb4b63cada822a96f4b0810b",
+    "mode": "obligation-drat",
+    "trial": "compressed",
+    "checker": "check",
+    "checker_sha256": "103bd917efb589d3354b2dfc0da5b6e76c4eca64ec61e0e5e2b9279933511714",
+    "solver_sha256": "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 30.734502,
+    "evidence_sha256": "cc2c9ce516de6f573e48b082a168375975f0cdf38cad2294ea1da5629da6514b",
+    "size": 681927199,
+    "replay_s": 69.991387,
+    "report_sha256": "af8684cc84492d0dffa15c5191f85780e5071211faf31c5eaa9d1cca40b27dc8",
+    "verified": "s VERIFIED UNSAT (9593401 additions, 0 RAT)"
+  },
+  {
+    "instanceid": "a58b8a5eb61d3110d9fa36a03de588d2",
+    "input_sha256": "7bb43f9cfd01ea946b6bc1d3c420ef790770f82c449a81c84b82ae5fab1790ac",
+    "mode": "obligation-drat",
+    "trial": "compressed",
+    "checker": "check",
+    "checker_sha256": "103bd917efb589d3354b2dfc0da5b6e76c4eca64ec61e0e5e2b9279933511714",
+    "solver_sha256": "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 40.903536,
+    "evidence_sha256": "886053d7fe110a22fee9c8fdc4e13fd9c7d0474414ca42d70530288de6e51df5",
+    "size": 2034784063,
+    "replay_s": 49.383764,
+    "report_sha256": "02b36a47a07f2b9f7f3f939e6a6b51232ac43cb5acd23bcfe449d0fbd9a4d325",
+    "verified": "s VERIFIED UNSAT (33768861 additions, 0 RAT)"
+  },
+  {
+    "instanceid": "aa39c6d885d283a085d033ab7b89f8c8",
+    "input_sha256": "568612a5ef9ba02e5da90b643f027acb3fb983d7cbf3f453e17d15322458383a",
+    "mode": "tseitin",
+    "trial": "parity",
+    "checker": "check_bounds.py",
+    "checker_sha256": "c489fce7c454128baf3caa53aaabd75eb24af17283ac2d65d9ad00b50aa13099",
+    "replay_s": 0.038603,
+    "report_sha256": "a1f3ba0bb9b7ec88cfbb841eca4d6b2a531de80e8fe517fd54690a1c3def1ae3",
+    "verified": "s VERIFIED UNSAT (32 original parity equations sum to a contradiction)"
+  },
+  {
+    "instanceid": "c9f511adbb3d6e1b37b410f972f270c6",
+    "input_sha256": "5df7c68cd8d8a7a25b4d7a3be73d926424c62c4ec9d5b97174ef420382d391af",
+    "mode": "demands",
+    "trial": "full",
+    "checker": "check_demands",
+    "checker_sha256": "4bc06fa5b57ef4c315bf7762f5d800a97d0bf991de70400f66a89c067ba945d4",
+    "solver_sha256": "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 13.549724,
+    "evidence_sha256": "8a61bcf717cdd878071e5fd0707b050c64ecb6f9bb8f452fb789e476f471f7af",
+    "size": 6797465,
+    "replay_s": 11.693362,
+    "report_sha256": "5ba3b9d82e1cf440b646199caca520e6a6cde8967e1b75b2d98e3ac2ca299376",
+    "verified": "s VERIFIED UNSAT (50 labels, 6791137 nodes)"
+  },
+  {
+    "instanceid": "d7f2e4ec8e631387c928c79e1054c663",
+    "input_sha256": "5207613bc01884c3b684ee1c47ff8d99625583cb9ae0a00d8286b3bcd6207add",
+    "mode": "obligation-drat",
+    "trial": "compressed",
+    "checker": "check",
+    "checker_sha256": "103bd917efb589d3354b2dfc0da5b6e76c4eca64ec61e0e5e2b9279933511714",
+    "solver_sha256": "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 47.138351,
+    "evidence_sha256": "3f406bce2dc10a4896dcdf25cec0977f04c2c0cf53dba9309e379559e5336c64",
+    "size": 1749868046,
+    "replay_s": 83.582056,
+    "report_sha256": "1a96d3e7794969fe41a64c54aa8db3bda83c42f32b3802364abb92846b07e0d7",
+    "verified": "s VERIFIED UNSAT (32317155 additions, 0 RAT)"
+  },
+  {
+    "instanceid": "dc7817dfa2817916b266c1cfacd2ee66",
+    "input_sha256": "32262664ee4cb3cc963eb19b5ad56cd91ef1de819c402b103250d84b30e73b02",
+    "mode": "regular",
+    "trial": "short",
+    "checker": "check_regular.py",
+    "checker_sha256": "5d569d15ee8f93ec724bb4b440448d98b98cf4b3f46ce4152d1a24f7c6d2d8d4",
+    "solver_sha256": "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 0.046073,
+    "evidence_sha256": "6412e298e3a16766309fbfc647e0a250a6ab597bcb76d3da2a13430823a4139a",
+    "size": 19123,
+    "replay_s": 0.973445,
+    "report_sha256": "30659034a7b6b5ffce5fbb292fb2b458970b04f473b027ccd7541d09958ab380",
+    "verified": "s VERIFIED UNSAT (63 neighborhoods, 222 degree matches)"
+  },
+  {
+    "instanceid": "e06be7a69dbd6d6866a2799cd40c4bfe",
+    "input_sha256": "01606e995acfc61256bb4595b692e0e7dc4a02674fb539c32c7bfb0de3066fde",
+    "mode": "closure-drat",
+    "trial": "fixedforward",
+    "checker": "check",
+    "checker_sha256": "103bd917efb589d3354b2dfc0da5b6e76c4eca64ec61e0e5e2b9279933511714",
+    "solver_sha256": "662b1544c4e64e1a3f2640947abef8a957a6666adc95a50fd22cb13f19898465",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 0.880198,
+    "evidence_sha256": "9070ac3dcd21387e8e22a36cc0f11712dae43cba2cc3b3a2d698a49c28956e14",
+    "size": 163937252,
+    "replay_s": 1.082479,
+    "report_sha256": "7ed3f53d1f0e17ac5caad7d6b2986c1f269d9cfa0b0891c174fb925b8fbfeeb4",
+    "verified": "s VERIFIED UNSAT (4314309 additions, 0 RAT)"
+  },
+  {
+    "instanceid": "f0426369f61595aee97055965ee7e6a3",
+    "input_sha256": "39cff79631098f9d2396ca190ce81bfcb56e080bc1d121aae57e04e89c0fd1f6",
+    "mode": "closure-drat",
+    "trial": "fixedforward",
+    "checker": "check",
+    "checker_sha256": "103bd917efb589d3354b2dfc0da5b6e76c4eca64ec61e0e5e2b9279933511714",
+    "solver_sha256": "662b1544c4e64e1a3f2640947abef8a957a6666adc95a50fd22cb13f19898465",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 0.429359,
+    "evidence_sha256": "422e45bc2e41f80e13100b2af75b099a4045da6f37eaecc7384a6479b0599f9a",
+    "size": 36061408,
+    "replay_s": 1.069886,
+    "report_sha256": "a96fa4e16076bde2f257f06d1919f40f613c572bd3f8c911de6e953772f4c59b",
+    "verified": "s VERIFIED UNSAT (1352086 additions, 0 RAT)"
+  },
+  {
+    "instanceid": "f16b7329ef5728f722c291156b3b098e",
+    "input_sha256": "8840c67dfce1b8ac566b8085ba799e54fcb535ab572585aaa05ac72239c395e0",
+    "mode": "demands",
+    "trial": "full",
+    "checker": "check_demands",
+    "checker_sha256": "4bc06fa5b57ef4c315bf7762f5d800a97d0bf991de70400f66a89c067ba945d4",
+    "solver_sha256": "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 37.731121,
+    "evidence_sha256": "e7f8edbe79b82ead66a91eed75cef02323809d4ed6c377cd37b67d36737b9f0d",
+    "size": 19220011,
+    "replay_s": 34.261651,
+    "report_sha256": "dfe53e631efdba21eb36f3576ad449869f14e7a26afb2ef779b5d19a5802e4e5",
+    "verified": "s VERIFIED UNSAT (50 labels, 19215041 nodes)"
+  },
+  {
+    "instanceid": "f70788e8446c1bc42684316de0a6c164",
+    "input_sha256": "596605d27fc01b7d168cb539d7dc0df279f801c5479b7463e4fefdc95434aea5",
+    "mode": "closure-drat",
+    "trial": "fixedforward",
+    "checker": "check",
+    "checker_sha256": "103bd917efb589d3354b2dfc0da5b6e76c4eca64ec61e0e5e2b9279933511714",
+    "solver_sha256": "662b1544c4e64e1a3f2640947abef8a957a6666adc95a50fd22cb13f19898465",
+    "env": {
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "generation_s": 0.874076,
+    "evidence_sha256": "01b8f65cee756f53c05020c5976193bab58906c914958747cfe8b9bcb0ca2ef6",
+    "size": 163262030,
+    "replay_s": 1.089891,
+    "report_sha256": "fe64f33682c97110111f25a91dfe9c4b71536ca24e56fbf795db58ad9af52fdb",
+    "verified": "s VERIFIED UNSAT (4297245 additions, 0 RAT)"
+  },
+  {
+    "instanceid": "fa5c6d6736a42650656c5bc018413254",
+    "input_sha256": "035dfcd140d0abcdbcc82a44672cd0aa7c1eba25749d79808941d20aab4d49b4",
+    "mode": "domains",
+    "trial": "domains",
+    "checker": "check_domains.py",
+    "checker_sha256": "db58780273cb69ac48a02b99971f5ddb049425617f748f589d10c14cb501a13e",
+    "replay_s": 0.049394,
+    "report_sha256": "fb07ddbd2db72f9899db980494fbaac4ceb426a172a75406fee33be4f8f5bd05",
+    "verified": "VERIFIED UNSAT, search nodes 0"
+  }
+]

@@ -349,5 +349,40 @@
     "rc": -9,
     "wall": 5200.967503,
     "result": "timeout"
+  },
+  {
+    "trial": "grouped20",
+    "instanceid": "dcf5b8224d1e0748871c83ee10067255",
+    "name": "2dlx_ca_bp_f_liveness.cnf.xz",
+    "input_sha256": "2bd42992b9096bb83b0051559968f8c7b4a1eeb33e6b0fb62637c0e9653a58c4",
+    "binary_sha256": "eeefa9bc3baf43b4c2eae0b4cbd5afadac9975f731d27247dc380d27cbbaae13",
+    "args": [
+      "grouped",
+      "500000"
+    ],
+    "env": {
+      "WASSAT_KSEARCH": "1",
+      "WASSAT_KCHRONO": "1",
+      "WASSAT_SHRINK": "1",
+      "WASSAT_OTFS": "0",
+      "WASSAT_LONG_SEARCH": "1",
+      "WASSAT_PROFILE": "1"
+    },
+    "drat": false,
+    "seconds": 5000,
+    "rc": 20,
+    "wall": 4303.862508,
+    "result": "unsat",
+    "trace_sha256": "8321b5d7189217eb0577ce5b1d263c8cf24aee51d8c1a7cc1f158128b4d84268",
+    "groups": 729,
+    "root_conflicts": 136,
+    "conflicts": 30785270,
+    "check": {
+      "checker": "check_horn_counts.py",
+      "checker_sha256": "085a9206df4ce1bf0eeea74af92581e7cdc181a95f6c685f9d49fd763a94297d",
+      "seconds": 9095.781631,
+      "report_sha256": "aebd09f055357594e552615cb106c2d4158c269a105673c1bb150441c235a8e5",
+      "cases_sha256": "bac3e01bf368122786be3467a53aad61efbc703663f14701735c9fd63dec1ffb"
+    }
   }
 ]

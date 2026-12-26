@@ -4,26 +4,23 @@ The [third pass](sc2024-long.md) left five inputs open. Each had already
 received a full 5,000-second attempt. The same 45 exclusions from the
 [first sweep](sc2024-coverage.md) remain outside this set.
 
-Wassat decided four more inputs within the 5,000-second limit. The
-results bring the last 21 to **20 verified decisions under the limit**
-and timed coverage to **354 of 355** in scope, with 150 SAT and 204 UNSAT.
-Independent local checks cover 261 of these decisions, including all 20
-from the last 21. The other 93 agree with published UNSAT results.
-
-The last input also has a checked UNSAT result outside the time limit.
-That brings coverage without a time limit to **355 of 355**. The measurements
-combine release builds and configurations. They do not establish the
-score of a single build on the full competition set.
+Wassat decided all five inputs within 5,000 seconds each. Timed coverage
+now reaches **355 of 355** in scope, with 150 SAT and 205 UNSAT.
+Independent local checks cover 262 decisions, including all of the last
+21. The other 93 agree with published UNSAT results. These measurements
+combine multiple release builds and configurations.
 
 | Input | Result | Solver seconds | Independent check | Check seconds |
 | --- | --- | ---: | --- | ---: |
 | `test_v7_r17_vr5_c1_s25451.smt2-cvc4` | UNSAT | 68.009 | Binary32 replay | 1,240.690 |
 | `Schur_161_5_d38` | UNSAT | 911.731 | Exhaustive coloring search | 303.287 |
 | `sokoban-p16.sas.ex.15-sc2016` | UNSAT | 1,511.967 | DRAT replay | 927.945 |
+| `2dlx_ca_bp_f_liveness` | UNSAT | 4,303.863 | 14 separate case replays | 9,095.782 |
 | `g2-hwmcc15deep-6s161-k17` | UNSAT | 4,734.865 | DRAT replay | 757.490 |
 
-The input outside the time limit is `2dlx_ca_bp_f_liveness.cnf.xz` (#20). The numbers
-are local indices. Use filenames or instance IDs to match the competition set.
+The last decision came from a [grouped search](#timed-decision-on-the-original-input)
+on `2dlx_ca_bp_f_liveness.cnf.xz` (#20). The numbers are local indices.
+Use filenames or instance IDs to match the competition set.
 The [original author's benchmark list](https://miroslav-velev.com/README_LIVENESS_UNSAT_1_0.htm)
 classifies that filename as UNSAT, with the same 202,253 variables,
 4,313,014 clauses and 12,562,188 literals. Wassat's
@@ -147,7 +144,7 @@ output. Free space dropped below their 14 GiB threshold, stopping focused
 search on #11 after 1,690.754 seconds and stable search on #20 after
 1,687.760 seconds. The ledger counts all five as resource stops.
 
-Of the 14 recorded trials, four returned verified decisions, two timed
+Of the 15 recorded trials, five returned verified decisions, two timed
 out, five stopped on disk space, two failed during proof generation, and
 one was stopped after a successful parallel trial on the same input.
 
@@ -807,9 +804,9 @@ additions in total, including 708,387 RAT steps. Their times sum to
 9,095.782 seconds. Some checks overlapped with proof generation.
 The source DIMACS digest is
 `2bd42992b9096bb83b0051559968f8c7b4a1eeb33e6b0fb62637c0e9653a58c4`.
-The timed ledger still lists this input under `--open`. The command
-checks the cases and proof counts, then reports the two time totals
-separately. Counts six through ten took 7,212.155 seconds to generate.
+The `--open` command checks the cases and proof counts and reports both
+totals separately from the whole-input decision. Counts six through ten
+took 7,212.155 seconds to generate.
 
 Build the three release drivers from the checkout root. Set `INPUT` to
 the uncompressed original. Run the commands with a separate watchdog
@@ -863,7 +860,7 @@ with one refutable case. Run
 `python3 "$bit/spec/horn_search_test.py" "$work/horn_search" DRAT_TRIM
 --rank-tools "$work/horn_rank_query" "$work/horn_rank_proof"` with the
 path to drat-trim. This includes a satisfiable formula with a refutable
-two-instruction case and checks all eight proof modes. All 35 focused specs
+two-instruction case and checks all eight proof modes. All 37 focused specs
 passed on both engines. Run `python3 "$bit/competition/check_extensions_test.py"`
 to test the forward checker, including the transition from guarded
 proofs to coverage.
@@ -976,8 +973,7 @@ exclude parsing, building the shared circuit and writing proofs.
 A separate 15-second trial of `grouped` with proof output completed
 the first two groups on #20. The forward checker accepted the first
 1,195,623 additions against the original DIMACS. It rejected an empty
-clause appended immediately after those two groups. The full timed
-search remains open.
+clause appended immediately after those two groups.
 
 ### Reusing the simplified circuit
 
@@ -1033,6 +1029,32 @@ endings with a surviving first slot. It cut 670 probes on three groups
 but increased time from 7.319 to 7.333 seconds, so the driver still
 uses the common prefix of all three endings.
 
+### Timed decision on the original input
+
+One release run of Wassat's `horn_search` benchmark driver returned
+`s UNSATISFIABLE` with exit code 20 in **4,303.863 seconds**, including
+parsing, circuit construction, search and output. That left 696.137
+seconds of the 5,000-second wall limit. The driver read the original
+uncompressed DIMACS and received no case results or proof files.
+
+The trace covers all 729 groups and their 2,187 endings. Propagation
+found a root contradiction in 136 groups. The search recorded 30,785,270
+conflicts across the run. To reproduce the decision, use the release
+driver built above and a 5,000-second external wall limit.
+
+```sh
+WASSAT_LONG_SEARCH=1 WASSAT_PROFILE=1 WASSAT_KSEARCH=1 WASSAT_KCHRONO=1 \
+  WASSAT_SHRINK=1 WASSAT_OTFS=0 \
+  "$work/horn_search" grouped 500000 "$INPUT" || test "$?" -eq 20
+```
+
+The timed run omitted proof output. The independent check uses the
+14 earlier count cases, which took 8,430.011 seconds to generate and
+9,095.782 seconds to replay. A separate audit matched every query to
+the original clauses, checked coverage of counts zero through fourteen,
+and matched all proof digests and replay receipts. Generating a fresh
+proof within 5,000 seconds remains open.
+
 ## Reproduction
 
 The [retry ledger](sc2024-retry.json) records the release binary, original
@@ -1073,5 +1095,7 @@ the direct DRAT suite verified 56 proofs and 56 open controls, including
 a multi-chunk proof that matched the in-memory output byte for byte.
 
 The archive check compares the saved settings, solver outputs and evidence
-digests with the ledger. Repeat the independent checks above to verify
-the underlying UNSAT arguments. The local archives remain outside Git.
+digests with the ledger. For #20 it also checks the sequence of groups,
+conflict totals and all 14 query, proof and replay records. Repeat the
+independent checks above to verify the underlying UNSAT arguments.
+The local archives remain outside Git.

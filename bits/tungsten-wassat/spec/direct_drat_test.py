@@ -613,6 +613,31 @@ def closure(open_case):
     return closure_fixture(open_case, "and")
 
 
+def conflicting_closure(open_case):
+    # Merging identical gates makes (5 | 6) a unit. The rewrite
+    # itself sees the contradiction, before any quotient search.
+    rows = []
+    for z in (5, 6):
+        rows.extend([[-1, -2, z], [1, -z], [2, -z]])
+    rows.append([5, 6])
+    if not open_case:
+        rows.append([-5])
+    for z in (7, 8):
+        rows.extend([[-z, 3, 4], [-z, -3, -4], [z, -3, 4], [z, 3, -4]])
+    return rows
+
+
+def incremental_closure(open_case):
+    # The first rewrite shortens the ternaries to complementary
+    # binaries. Resolving on 3 forces 4, 5 and 6 on the next pass.
+    rows = [[7, -4, -5], [-7, 4], [-7, 5], [8, 4, -6], [-8, -4], [-8, 6], [1], [-1, 2]]
+    for z in (4, 5, 6):
+        rows += [[-1, 3, z], [-1, -3, z]] * 2
+    if not open_case:
+        rows.append([-4, -5, -6])
+    return rows
+
+
 def swept_closure(open_case):
     # 18 and 19 cancel. The shortened XOR must propagate before
     # sweeping can prove 24 == 26 by reassociation. Either sign of
@@ -804,7 +829,8 @@ def exercise(binary, checker, folder, fixture, arm=None):
                  factored_trace: "trace", recoded_product: "product", ordinary_product: "product",
                  word_product: "product", small_product: "product",
                  sparse_ramsey: "ramsey", empty_obligation: "obligation",
-                 mux_closure: "closure", xor_closure: "closure", swept_closure: "closure"}
+                 mux_closure: "closure", xor_closure: "closure", swept_closure: "closure",
+                 conflicting_closure: "closure", incremental_closure: "closure"}
         if fixture is swept_closure:
             env.update(WASSAT_GATE_PROBE="1", WASSAT_GATE_SWEEP="1")
         name = modes.get(fixture, fixture.__name__)
@@ -816,7 +842,7 @@ def exercise(binary, checker, folder, fixture, arm=None):
                        "".join(" ".join(map(str, row)) + " 0\n" for row in rows))
         r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=20)
         if fixture in (obligation, empty_obligation, ramsey, sparse_ramsey, closure, xor_closure, mux_closure,
-                       swept_closure):
+                       swept_closure, conflicting_closure, incremental_closure):
             archive = proof.with_suffix(".drat.gz")
             compressed = subprocess.run([*cmd[:-1], archive], env=env, capture_output=True, timeout=20)
             assert compressed.returncode == r.returncode, compressed
@@ -837,8 +863,8 @@ def exercise(binary, checker, folder, fixture, arm=None):
                 assert lines[-1] == "0" and lines.count("0") == 1
             replay = subprocess.run([checker, cnf, proof], text=True, capture_output=True, timeout=20)
             assert replay.returncode == 0 and "s VERIFIED" in replay.stdout.splitlines(), (cmd, replay)
-            if fixture is swept_closure:
-                # Backward trimming can discard the whole swept cone.
+            if fixture in (swept_closure, conflicting_closure, incremental_closure):
+                # Backward trimming can discard intermediate gate derivations.
                 replay = subprocess.run([checker, cnf, proof, "-f", "-U"], text=True, capture_output=True, timeout=20)
                 assert replay.returncode == 0 and "s VERIFIED" in replay.stdout.splitlines(), (cmd, replay)
 
@@ -855,6 +881,7 @@ if __name__ == "__main__":
                     twins, block, mixed, bdd, adder, chart, fold, synthesis,
                     ordinary_product, recoded_product, word_product, small_product,
                     sum_counts, quota, circuit, closure, mux_closure, xor_closure, swept_closure,
+                    conflicting_closure, incremental_closure,
                     overlap, split, branches, ramsey, sparse_ramsey, path, independent, mycielski,
                     obligation, empty_obligation, teacher)
         for fixture in fixtures:

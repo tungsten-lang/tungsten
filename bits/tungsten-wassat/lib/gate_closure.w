@@ -2019,7 +2019,7 @@ use gate_sweep
   off = i64[nc + 8]
   len = i64[nc + 8]
   kept = wassat_gc_rewrite_core(fla, fcs, fcl, nc, nv, rep, out, off, len, mark, stamp_box, new_units, rw_meta, st, deadline)
-  proof.replay(st,new_units,rep) if proof != nil && kept >= 0
+  proof.replay(st,new_units,rep,kept < 0) if proof != nil
   probed = 0
   if probe && kept > 0 && rw_meta[0] > 0 && ga[9] != nil && st[5] == 0 && (deadline == 0 || clock_ms() < deadline)
     probed = wassat_gc_probe(nv,out,off,len,rw_meta,rep,ga[9],st,deadline,proof)
@@ -2076,7 +2076,7 @@ use gate_sweep
       off2 = i64[core_nc + 8]
       len2 = i64[core_nc + 8]
       kept = wassat_gc_rewrite_core(core_fla, core_fcs, core_fcl, core_nc, nv, rep, out2, off2, len2, mark, stamp_box, new_units, rw_meta, st, deadline)
-      proof.replay(st,new_units,rep) if proof != nil && kept >= 0
+      proof.replay(st,new_units,rep,kept < 0) if proof != nil
       z = ccall("w_value_free_w", core_fcl)
       z = ccall("w_value_free_w", core_fcs)
       z = ccall("w_value_free_w", core_fla)

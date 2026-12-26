@@ -751,19 +751,23 @@ added two word circuits with `--reach-drat` and Social Golfers with
 43 VeriPB proofs and 21 circuit certificates. Ten UNSAT results still
 use separate proof generators.
 
+Wassat has timed decisions on **358 of 400** SC2024 main-track inputs
+across multiple release builds and configurations. The
+[full count](docs/sc2024-review.md) includes 294 independent checks and
+64 UNSAT results supported only by the published answers. Run
+`python3 benchmarks/sc2024_main.py --remaining` to list the 42 inputs
+without a timed decision.
+
 The [first SC2024 measurements](docs/sc2024-coverage.md) cover 355 inputs.
 The [follow-up](docs/sc2024-followup.md) records timed trials on all 144
 open inputs. The [third pass](docs/sc2024-long.md) covers the remaining
 21 and reports independent checks alongside decision times. The
-[latest retries](docs/sc2024-retry.md) add four verified UNSAT results
-within the limit, bringing timed coverage to 354 of 355 in scope.
-Wassat also proved the [remaining liveness circuit](docs/sc2024-retry.md#splitting-the-liveness-circuit-by-instruction-count)
-UNSAT in 14 cases. The separate runs took about 8,430 seconds in total.
-A [single-proof search](docs/sc2024-retry.md#one-proof-for-the-original-liveness-circuit)
-has passed small circuit tests. The full timed run remains open.
-Run
-`python3 benchmarks/sc2024_retry.py --open` to audit all four ledgers
-and list inputs still outside the 5,000-second limit.
+[retries](docs/sc2024-retry.md) completed all 355 from that initial set.
+On the last of those inputs,
+Wassat's [grouped search](docs/sc2024-retry.md#timed-decision-on-the-original-input)
+returned UNSAT in 4,303.863 seconds. The independent
+[14-case proof](docs/sc2024-retry.md#splitting-the-liveness-circuit-by-instruction-count)
+took 8,430.011 seconds to generate in separate runs.
 
 With `WASSAT_LONG_SEARCH=1`, Wassat can check a disjunction of output
 differences between two ordered circuits with up to 24 inputs. It

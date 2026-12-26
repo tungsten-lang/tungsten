@@ -1,3 +1,5 @@
+use permutation_table
+
 # Fingerprint-gated registry for the structural lanes that used to hide
 # behind wassat_mdp_solve's recognition miss. Each lane is a strict
 # recognizer in its own file; this dispatcher is the one place that knows
@@ -19,6 +21,9 @@
 # bound. A missed proposal or an expired deadline carries no UNSAT claim.
 -> wassat_specialist_model(formula, max_width, allow_schedule = true, allow_bound = false)
   tprof = wassat_prof_clock
+  if allow_schedule && max_width <= 7 && env("WASSAT_PERMUTATION_TABLE") != "0"
+    table = wassat_permutation_table_model(formula,max_width,clock_ms()+500)
+    return table if table != nil
   if allow_schedule && max_width >= 7 && env("WASSAT_LAYERED_TRIPLES") != "0"
     layers = wassat_layer_model(formula,clock_ms()+1550)
     tprof = wassat_prof("cli.layered_triples",tprof)

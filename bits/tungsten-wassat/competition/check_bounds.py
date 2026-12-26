@@ -395,10 +395,10 @@ def syndromes(columns, bound):
             yield value
 
 
-def parity_premises(n, clauses):
+def parity_premises(n, clauses, max_width=4):
     groups = defaultdict(set)
     for row in clauses:
-        if 2 <= len(row) <= 4:
+        if 2 <= len(row) <= max_width:
             support = frozenset(map(abs, row))
             if len(support) == len(row):
                 groups[support].add(frozenset(-x for x in row if x < 0))
@@ -433,6 +433,36 @@ def eliminate(premises, width):
         if equation == 1:
             return [(equation, used)]
     return [pair for bit, pair in basis.items() if bit <= width]
+
+
+def paired_disjunctions(clauses):
+    """Recover clauses over y_i = (x_{2i-1} or x_{2i}) by distribution."""
+    variants = defaultdict(set)
+    for row in clauses:
+        if not 2 <= len(row) <= 16:
+            continue
+        positive = {x for x in row if x > 0}
+        negative = {-x for x in row if x < 0}
+        pos = frozenset((x+1)//2 for x in positive)
+        neg = frozenset((x+1)//2 for x in negative)
+        if len(positive) == 2*len(pos) and len(negative) == len(neg) and pos.isdisjoint(neg):
+            variants[pos, neg].add(frozenset(negative))
+    # A negative occurrence needs both ways of choosing one member
+    # of its pair, in every combination with the other negative pairs.
+    for (pos, neg), choices in variants.items():
+        if len(choices) == 1 << len(neg):
+            yield [*pos, *(-v for v in neg)]
+
+
+def check_tseitin(nvars, clauses):
+    """An inconsistent subset of exact parity constraints suffices."""
+    require(nvars <= 8192, "too many variables for parity replay")
+    for kind, rows in (("original", clauses), ("paired OR", paired_disjunctions(clauses))):
+        equations = list(parity_premises(0, rows, max_width=8))
+        for value, used in eliminate(equations, 0):
+            if value == 1:
+                return f"{used.bit_count()} {kind} parity equations sum to a contradiction"
+    raise ValueError("no parity contradiction")
 
 
 def check_parity(nvars, clauses, certificate=None, *, replay=False):
@@ -846,7 +876,7 @@ def check_transitions(nvars, clauses):
 
 
 CHECKS = {"tensor": check_tensor, "square": check_square, "timetable": check_timetable,
-          "transitions": check_transitions,
+          "transitions": check_transitions, "tseitin": check_tseitin,
           "cover": check_cover, "rectangle": check_rectangle, "parity": check_parity,
           "words": check_words, "plane": check_plane}
 

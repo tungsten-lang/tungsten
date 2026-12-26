@@ -52,12 +52,15 @@ use preprocess
     st[25] = WASSAT_GC_TRACE_START
     st[27] = 0; st[28] = 0
 
-  -> replay(st,units,rep)
+  -> replay(st,units,rep,conflict)
     merges(st)
     i = 0
     while i < st[22]
       v = units[i]; i += 1
       @out.clause(rep[v] == @one ? v : 0-v)
+    # A clause emptied under these equivalences and units. Close it
+    # here, before the reducer replaces the formula with a dummy clash.
+    @out.clause if conflict
 
   # Each odd assignment falsifies one clause of the even parity
   # relation over the signed output and the remaining inputs.
@@ -147,7 +150,8 @@ use preprocess
     sweep = env("WASSAT_GATE_SWEEP") == "1"
     probe = env("WASSAT_GATE_PROBE") == "1"
     reduced = wassat_gate_closure_reduce(f,@deadline,probe,sweep,staged,self)
-    return false if reduced == nil || reduced["rewritten"] != true || reduced["refuted"]
+    return false if reduced == nil || reduced["rewritten"] != true
+    return @out.closed if reduced["refuted"]
     core = reduced["formula"]
     premises(core)
     return false if clock_ms() >= @deadline

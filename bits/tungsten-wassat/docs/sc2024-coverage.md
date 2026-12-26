@@ -28,8 +28,9 @@ All decisions on inputs with published answers agreed.
 Both measured releases predate the obligation search fix in `6c4c38a60`.
 That search could incorrectly return UNSAT after propagation covered
 the row being searched. All 13 decisions from the obligation search
-agree with published UNSAT results. Eight also have independently
-verified DRAT proofs. The other five remain in the published-only count.
+agree with published UNSAT results. Eight had independently verified
+DRAT proofs in this sweep. The [later checks](sc2024-review.md#additional-unsat-checks)
+verified fresh proofs for the other five against the original inputs.
 
 ## Inputs left open by the main track
 

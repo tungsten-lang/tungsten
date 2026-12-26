@@ -2,7 +2,7 @@ import unittest
 from itertools import combinations, product
 
 from check_bounds import (check_cover, check_parity, check_plane, check_rectangle,
-                          check_square, check_tensor, check_timetable, check_transitions, check_words)
+                          check_square, check_tensor, check_timetable, check_transitions, check_tseitin, check_words)
 
 
 def grid(n, k):
@@ -48,6 +48,20 @@ def timetable():
 
 
 class BoundTest(unittest.TestCase):
+    def test_parity_needs_every_sign_and_every_distributed_clause(self):
+        # x == y == z and x != z.
+        rows = [[1, -2], [-1, 2], [2, -3], [-2, 3], [1, 3], [-1, -3]]
+        pairs = []
+        for row in rows:
+            terms = [((2*x-1, 2*x),) if x > 0 else ((2*x,), (2*x+1,)) for x in row]
+            pairs.extend([*a, *b] for a, b in product(*terms))
+        for kind, clauses in (("original", rows), ("paired OR", pairs)):
+            self.assertIn(kind, check_tseitin(6, clauses))
+            for i in range(len(clauses)):
+                rest = clauses[:i] + clauses[i+1:]
+                with self.subTest(kind=kind, omitted=i), self.assertRaises(ValueError):
+                    check_tseitin(6, rest + [rest[0], rest[0][::-1]])
+
     def test_each_transition_needs_its_own_exclusions_and_preconditions(self):
         _, rows = transitions()
         self.assertIn("3 required events in 2", check_transitions(23, rows))

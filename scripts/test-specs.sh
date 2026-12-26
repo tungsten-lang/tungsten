@@ -258,10 +258,11 @@ run_compiled_batch() {
     status=$?
     set -e
     if [[ "$status" -ne 0 ]]; then
+      # One spec that does not compile fails the whole batch. Compile them one
+      # at a time instead, so only that spec fails and the rest still run.
       cat "$batch_log" >&2
-      for spec in "${batch[@]}"; do
-        record_failure_note "$(basename "${spec%.w}")" "compile-batch failed"
-      done
+      echo "compile-batch failed; compiling its ${#batch[@]} specs one at a time" >&2
+      solo+=("${batch[@]}")
     else
       for spec in "${batch[@]}"; do
         name="$(basename "${spec%.w}")"

@@ -1,6 +1,6 @@
 # Demuxers (core/codec/container/*): every fixture container is split into
 # tracks and samples; each track's codec, sample count and an FNV-1a hash of
-# its sample bytes are pinned. No decoding (video_spec / audio_spec do that).
+# its sample bytes are pinned. No decoding (video_spec / audio_codec_spec do that).
 #
 # spec: compiled -- the codec files call functions at load time before defining them (hoisting is compiled-only)
 #

@@ -58,3 +58,5 @@ describe "Positive row case splitting" ->
     expect(wassat_row_split(f, clock_ms() + 20000, i64[10], 1, 4)["status"]).to eq(0)
     f["flat_lits_bits"] = 32
     expect(wassat_row_split(f, clock_ms() + 20000, i64[10], 1, 1)["status"]).to eq(0)
+
+spec_summary

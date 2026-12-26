@@ -1,4 +1,4 @@
-# spec: compiled slow -- interpreter: no block given
+# spec: compiled slow -- interpreter: takes more than 40 s
 # Coronas, Heesch numbers and witness verification.
 # Run:
 #   bin/tungsten spec/core/tiling_corona_spec.w

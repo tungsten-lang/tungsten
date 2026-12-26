@@ -160,3 +160,5 @@ describe "Streamed hinted proofs" ->
     u.buffered_line(2)
     expect(-> () u.flush_proof_sinks).to raise_error
     ccall("__w_unlink", "/tmp/wassat-proof-buffer-append.chunk")
+
+spec_summary

@@ -1,4 +1,4 @@
-# spec: compiled slow
+# spec: compiled slow -- interpreter: takes more than 40 s
 # Point-divisor spaces and first Khuri--Makdisi products on the shell quartic.
 
 use algebra

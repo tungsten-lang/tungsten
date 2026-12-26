@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall 'w_bigint_from_dec_str'
 # A genuine plain BigInt operator reopen owns BigInt-left calls, but the
 # complete stable seam also serves reverse mixed integer pairs. Those calls
 # must stay on the raw helper instead of invoking a body whose receiver is not

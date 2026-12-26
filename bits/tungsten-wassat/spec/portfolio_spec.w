@@ -1,3 +1,4 @@
+# spec: compiled -- interpreter: unsupported ccall '__w_clock_ms'
 # Portfolio specs (--proof half). Correctness only — NEVER which
 # arm wins. Runs the compiled binary via system(); the Process externs are
 # compiled-only.

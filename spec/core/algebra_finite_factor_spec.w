@@ -1,4 +1,4 @@
-# spec: compiled slow -- interpreter: no block given
+# spec: slow
 # Complete finite-field polynomial-factorization regressions.
 # Run both ways:
 #   bin/tungsten run spec/core/algebra_finite_factor_spec.w

@@ -107,3 +107,5 @@ describe "Guarded circuit comparisons" ->
     expect(rep[2]).to eq(2)
     expect(rep[6]).to eq(rep[8])
     expect(rep[10]).to eq(-13)
+
+spec_summary

@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: Zstd.available? is false, so nine of the eleven checks never run
 # The streaming preview may end between frames or within a frame. Full
 # decoding must continue to reject truncation and trailing garbage.
 use core/zstd

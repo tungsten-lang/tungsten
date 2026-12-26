@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall 'w_bigint_from_dec_str'
 # The stable BigInt#isqrt seam must follow ordinary open-world method-table
 # replacement. PROTECT_THE_CORE! programs reject this reopen before lowering;
 # ordinary programs select the final plain definition, just like a method send.

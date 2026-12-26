@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall 'w_bace_seed'
 # w_bace_seed deliberately has no loader result mapping. The only operation
 # capable of scheduling BigArray here is the exact w_big_array_view_range hook.
 

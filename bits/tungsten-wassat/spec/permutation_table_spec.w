@@ -53,3 +53,5 @@ describe "Permutation table proposals" ->
     expect(wassat_permutation_table_model(f,3,0)).to eq(nil)
     f["flat_lits"][1] = -1
     expect(wassat_permutation_table_model(f,3,clock_ms()+30000)).to eq(nil)
+
+spec_summary

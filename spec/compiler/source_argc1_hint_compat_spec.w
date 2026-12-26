@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: undefined method 'get' for an Array
 + HintedCompatTarget
   -> get(index)
     index + 100

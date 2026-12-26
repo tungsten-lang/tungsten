@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall_nobox 'w_array_data_ptr'
 # The embedded interpreter in sandbox mode (compiler/lib/interpreter/sandbox.w):
 # a host links the tree-walker and runs untrusted Tungsten in-process.
 #

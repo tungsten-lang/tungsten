@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: fails check 'ipv6 plain prefix'
 # Native WNetAddr field access and source-defined IPv6/MAC behavior.
 
 -> check(name, got, want)

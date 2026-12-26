@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall 'w_bigint_from_dec_str'
 # Full BigInt bitwise support must link independently of the BigInt class.
 # Every heap integer enters through an opaque C boundary, and this file uses
 # only infix operators: there is no BigInt name, large integer literal,

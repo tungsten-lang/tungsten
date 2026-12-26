@@ -1,3 +1,4 @@
+# spec: compiled -- interpreter: passes, but takes 31 s
 use spec
 use knight_tour
 

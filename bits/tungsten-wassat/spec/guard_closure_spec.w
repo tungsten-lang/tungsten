@@ -71,3 +71,5 @@ describe "Congruence under alternative guards" ->
     expect(wassat_guard_closure(f, clock_ms()+20000, i64[5])).to eq(false)
     f["flat_nlits"] -= 1
     expect(guard_test_closed(f)).to eq(false)
+
+spec_summary

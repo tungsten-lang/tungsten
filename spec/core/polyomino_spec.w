@@ -1,4 +1,4 @@
-# spec: compiled -- interpreter: no block given
+# spec: compiled -- interpreter: takes more than 40 s
 # Discrete lattice geometry, polyomino enumeration, and exact cover.
 # Run in both engines:
 #   bin/tungsten run spec/core/polyomino_spec.w

@@ -491,3 +491,5 @@ describe "Instruction count partitions" ->
     s = Wassat.new(2,[[-1,2],[-1,-2],[1,2],[1,-2]],WASSAT_PROOF_DRAT)
     expect(horn_rank_sweep(s,s,[1])).to eq(false)
     s.release_arenas
+
+spec_summary

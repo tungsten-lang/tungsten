@@ -94,3 +94,5 @@ describe "Keychart model worker" ->
     expect(p["state"][11]).to eq(tickets[0])
     expect(tickets[2]).to eq(tickets[0])
     expect(wassat_stop_status(stop)).to eq(0)
+
+spec_summary

@@ -1,4 +1,3 @@
-# spec: compiled
 # Each promoted object is the sole owner of its next young payload.
 # Exercise several full ranges, a partial tail and repeated reuse of
 # mark buffers for both ordinary and remembered work.

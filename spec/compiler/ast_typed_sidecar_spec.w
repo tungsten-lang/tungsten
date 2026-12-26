@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: undefined method 'slab_alloc_init'
 use ../../compiler/lib/ast
 
 -> check(name, got, expected)

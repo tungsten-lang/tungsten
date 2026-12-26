@@ -1,4 +1,4 @@
-# spec: compiled slow -- interpreter: no block given
+# spec: compiled slow -- interpreter: takes more than 40 s
 # Corona formulas solved by wassat and refutations checked by wrat: the
 # end-to-end route a Heesch-number certificate takes.
 # Run:

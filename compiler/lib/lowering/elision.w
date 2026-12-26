@@ -5,36 +5,6 @@
 # This file deliberately has no `use` directives — see pass_registry.w
 # for the rationale (path resolution from compiler/lib/lowering/).
 
--> closure_binding_assignment_count(node, name)
-  if node == nil
-    return 0
-  if type(node) == "Array"
-    total = 0
-    i = 0
-    while i < node.size()
-      total += closure_binding_assignment_count(node[i], name)
-      i += 1
-    return total
-  if !is_ast_node?(node)
-    return 0
-  if ast_kind(node) in (:method_def :fn_def :class_def :module_def :trait_def)
-    return 0
-  total = 0
-  if ast_kind(node) == :assign
-    target = node.target
-    if target != nil && is_ast_node?(target) && ast_kind(target) == :var && target.name == name
-      total += 1
-  # The :assign-target-skip case is specific: we don't count the LHS
-  # of an assignment as a binding use. Schema for :assign is
-  # {:target=>0, :value=>1, :type_hint=>2}; :type_hint is a sym, not
-  # AST, so only :value matters.
-  if ast_kind(node) == :assign
-    total += closure_binding_assignment_count(node.value, name)
-  else
-    ast_children(node).each -> (c)
-      total += closure_binding_assignment_count(c, name)
-  total
-
 -> closure_binding_safe_use?(node, name)
   if node == nil
     return true
@@ -144,12 +114,28 @@
     return closure_binding_consumed_as_iter_arg?(node.expression, name)
   false
 
+# May the variable that `name = ...` binds here be left without a value,
+# because every read of it is rewritten? The statement list being lowered can
+# be the body of a branch or a loop, so it does not show the reads after it.
+# The variable must be new here (not a parameter, a capture or an earlier
+# binding) and the whole function must hold no other assignment or read of it.
+-> binding_confined_to_stmts?(ctx, name, stmts)
+  wfn = ctx[:func]
+  body = ctx[:fn_body]
+  if body == nil || stmts == nil
+    return false
+  if wfn[:var_slots][name] != nil || ctx[:bindings][name] != nil || wfn[:params].include?(name)
+    return false
+  if range_elision_assign_count(body, name) != 1 || range_elision_assign_count(stmts, name) != 1
+    return false
+  closure_binding_var_use_count(body, name) == closure_binding_var_use_count(stmts, name)
+
 -> closure_binding_consumed_by_next_stmt?(ctx, name)
   stmts = ctx[:enclosing_stmts]
   idx = ctx[:enclosing_stmt_idx]
   if stmts == nil || idx == nil || idx + 1 >= stmts.size()
     return false
-  if closure_binding_assignment_count(stmts, name) != 1
+  if !binding_confined_to_stmts?(ctx, name, stmts)
     return false
   if closure_binding_var_use_count(stmts, name) != 1
     return false
@@ -157,9 +143,7 @@
 
 -> closure_binding_no_escape?(ctx, name)
   stmts = ctx[:enclosing_stmts]
-  if stmts == nil
-    return false
-  if closure_binding_assignment_count(stmts, name) != 1
+  if !binding_confined_to_stmts?(ctx, name, stmts)
     return false
   closure_binding_safe_use?(stmts, name)
 
@@ -388,15 +372,11 @@
   idx = ctx[:enclosing_stmt_idx]
   if stmts == nil || idx == nil
     return false
-  if wfn[:var_slots][name] != nil || ctx[:bindings][name] != nil || ctx[:var_types][name] != nil
-    return false
-  if wfn[:params].include?(name)
+  if ctx[:var_types][name] != nil || !binding_confined_to_stmts?(ctx, name, stmts)
     return false
   from = ast_get(value, :from)
   to = ast_get(value, :to)
   if !range_binding_pure_bound?(from) || !range_binding_pure_bound?(to)
-    return false
-  if range_elision_assign_count(stmts, name) != 1
     return false
   i = 0
   while i <= idx

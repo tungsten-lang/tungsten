@@ -565,6 +565,20 @@ if has_c_runtime
   end
 end
 
+# The Tungsten runtime states its counts in one table, __builtin_arity in
+# core/runtime/objects.w: `return 0xLOHI if __arity_names?(wvalue_bits("..."))`
+# under each class label.
+unless has_c_runtime
+  table = File.read(W_OBJECTS_PATH, encoding: "utf-8")[/^fn __builtin_arity\(.*?(?=^fn )/m].to_s
+  table.split(/^  if label == wvalue_bits\("(\w+)"\)\n/).drop(1).each_slice(2) do |label, rows|
+    runtime_arity[label] = {}
+    rows.scan(/^    return 0x(\h)(\h\h) if __arity_names\?\(wvalue_bits\("(.*)"\), name\)$/) do |low, high, names|
+      names.gsub(/\\(.)/, '\1').split.each { |name| runtime_arity[label][name] = [low.hex, high.hex] }
+    end
+  end
+  errors << "core/runtime/objects.w: __builtin_arity has no rows" if runtime_arity.empty?
+end
+
 mirror_dispatch = builtin_arity.scan(/^\s*"([^"]+)"\s*=>\s*(builtin_arity_\w+)\(method_name\)/).to_h
 mirror_fns = Hash.new { |hash, key| hash[key] = {} }
 builtin_arity.scan(/^-> (builtin_arity_\w+)\(name\)\n(.*?)(?=^-> |\z)/m) do |fn, body|
@@ -578,22 +592,23 @@ mirror_dispatch.each do |label, fn|
   mirror_arity[label] = mirror_fns.fetch(fn, {})
 end
 
-if has_c_runtime
-  (runtime_arity.keys | mirror_arity.keys).sort.each do |label|
-    runtime_rows = runtime_arity.fetch(label, {})
-    mirror_rows = mirror_arity[label]
-    if mirror_rows.nil?
-      errors << "#{label}: runtime IC table has no compiler mirror in builtin_arity.w"
-      next
-    end
-    missing = runtime_rows.keys - mirror_rows.keys
-    stale = mirror_rows.keys - runtime_rows.keys
-    errors << "#{label}: runtime rows missing from builtin_arity.w: #{missing.sort.join(', ')}" unless missing.empty?
-    errors << "#{label}: builtin_arity.w rows without a runtime row: #{stale.sort.join(', ')}" unless stale.empty?
-    (runtime_rows.keys & mirror_rows.keys).sort.each do |name|
-      next if runtime_rows[name] == mirror_rows[name]
-      errors << "#{label}##{name}: runtime row #{runtime_rows[name].inspect} vs builtin_arity.w #{mirror_rows[name].inspect}"
-    end
+arity_labels = runtime_arity.keys | mirror_arity.keys
+# w_rt_ic_quantity counts Quantity's arguments itself.
+arity_labels.delete("Quantity") unless has_c_runtime
+arity_labels.sort.each do |label|
+  runtime_rows = runtime_arity.fetch(label, {})
+  mirror_rows = mirror_arity[label]
+  if mirror_rows.nil?
+    errors << "#{label}: runtime IC table has no compiler mirror in builtin_arity.w"
+    next
+  end
+  missing = runtime_rows.keys - mirror_rows.keys
+  stale = mirror_rows.keys - runtime_rows.keys
+  errors << "#{label}: runtime rows missing from builtin_arity.w: #{missing.sort.join(', ')}" unless missing.empty?
+  errors << "#{label}: builtin_arity.w rows without a runtime row: #{stale.sort.join(', ')}" unless stale.empty?
+  (runtime_rows.keys & mirror_rows.keys).sort.each do |name|
+    next if runtime_rows[name] == mirror_rows[name]
+    errors << "#{label}##{name}: runtime row #{runtime_rows[name].inspect} vs builtin_arity.w #{mirror_rows[name].inspect}"
   end
 end
 

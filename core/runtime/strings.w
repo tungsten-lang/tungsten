@@ -1705,26 +1705,28 @@ fn __str_concat_own_slow(a, b, own_mask) (i64, i64, i64) i64
     __str_release_temp(b)
   r
 
+# `+` with one operand known to be a String. Only text joins text: w_add gives
+# any other pair to the object's own `+`, or raises.
 fn w_str_add_rhs(a, b) (i64, i64) i64
   Tungsten.export!("w_str_add_rhs")
   Tungsten.inline!
   if (__wv_is_string?(a) || __wv_is_rope?(a)) && (__wv_is_string?(b) || __wv_is_rope?(b))
     return w_str_concat(a, b)
-  w_method_call_1(a, __wv_sso_sym2(43, 0) & -1, b)
+  ccall_nobox("w_add", a, b) ## i64
 
 fn w_str_add_rhs_own(a, b) (i64, i64) i64
   Tungsten.export!("w_str_add_rhs_own")
   Tungsten.inline!
   if (__wv_is_string?(a) || __wv_is_rope?(a)) && (__wv_is_string?(b) || __wv_is_rope?(b))
     return w_str_concat_own(a, b, 1)
-  w_method_call_1(a, (0xFFF9_0000_0000_0003 | (43 << 4)) ## i64, b)
+  ccall_nobox("w_add", a, b) ## i64
 
 fn w_str_add_lhs(a, b) (i64, i64) i64
   Tungsten.export!("w_str_add_lhs")
   Tungsten.inline!
   if (__wv_is_string?(a) || __wv_is_rope?(a)) && (__wv_is_string?(b) || __wv_is_rope?(b))
     return w_str_concat(a, b)
-  w_method_call_1(a, (0xFFF9_0000_0000_0003 | (43 << 4)) ## i64, b)
+  ccall_nobox("w_add", a, b) ## i64
 
 fn w_str_concat_i64(a, n, own_a) (i64, i64, i64) i64
   Tungsten.export!("w_str_concat_i64")

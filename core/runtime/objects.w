@@ -1176,6 +1176,214 @@ fn __dispatch_ic_array_sum(ap, recv, init_v, has_init) (i64, i64, i64, bool) i64
   tot = __arr_eb_is_float?(eb) ? ccall_nobox("w_array_sum_float", recv) : (__arr_eb_is_signed_int?(eb) ? ccall_nobox("w_array_sum_signed", recv) : ccall_nobox("w_array_sum_unsigned", recv))
   has_init ? ccall_nobox("w_add", init_v, tot) : tot
 
+# ---- Arity contracts ----
+#
+# A builtin arm of w_method_dispatch answers only a call with an argument count
+# it takes; a trailing block counts as one argument. Any other count falls
+# through the arms, and before the dispatcher picks a Core method by name alone
+# or reports an undefined method, __arity_check raises the ArgumentError the
+# compiler (E_LOWER_ARITY) and the interpreter raise. Calls that match never get
+# there. TUNGSTEN_ARITY=off drops surplus arguments instead.
+
+fn __arity_unchecked?() bool
+  Tungsten.cold!
+  Tungsten.noinline!
+  mode = getenv(w_rt_as_str(wvalue_bits("TUNGSTEN_ARITY"))) ## i64
+  mode != 0 && strcmp(mode, w_rt_as_str(wvalue_bits("off"))) == 0
+
+fn __argc_in?(argc, lo, hi) (i64, i64, i64) bool
+  Tungsten.alwaysinline!
+  argc >= lo && (argc <= hi || __arity_unchecked?())
+
+# Is the NUL-terminated name one of the space-separated names in list?
+fn __arity_names?(list, name) (i64, i64) bool
+  Tungsten.cold!
+  Tungsten.noinline!
+  n = strlen(name)
+  word = w_rt_as_str(list) ## i64
+  while true
+    i = 0 ## i64
+    while i < n && raw_load_u8(word, i) == raw_load_u8(name, i)
+      i += 1
+    c = raw_load_u8(word, i) ## i64
+    if i == n && (c == 0 || c == 32)
+      return true
+    while c != 0 && c != 32
+      i += 1
+      c = raw_load_u8(word, i)
+    if c == 0
+      return false
+    word += i + 1
+  false
+
+# The argument counts a runtime-backed method takes, as lo << 8 | hi, or -1 for
+# a name with no builtin. compiler/lib/builtin_arity.w states the same counts;
+# scripts/check-core-dispatch-contracts.rb compares the two.
+fn __builtin_arity(label, name) (i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  if label == wvalue_bits("WIRE")
+    return 0x000 if __arity_names?(wvalue_bits("size"), name)
+    return 0x101 if __arity_names?(wvalue_bits("\[]"), name)
+    return 0x202 if __arity_names?(wvalue_bits("\[]="), name)
+  if label == wvalue_bits("Array")
+    return 0x000 if __arity_names?(wvalue_bits("pop shift min max fastsum sumsq cos sin sqrt exp log tan"), name)
+    return 0x001 if __arity_names?(wvalue_bits("sort stable_sort sum each any? all? none? count"), name)
+    return 0x101 if __arity_names?(wvalue_bits("push \[] has? get include? unshift view dot"), name)
+    return 0x101 if __arity_names?(wvalue_bits("find_index index last_index"), name)
+    return 0x202 if __arity_names?(wvalue_bits("\[]= set replace_byte! slice"), name)
+  if label == wvalue_bits("String")
+    return 0x000 if __arity_names?(wvalue_bits("valid_utf8? codes strip ltrim rtrim to_f to_sym"), name)
+    return 0x000 if __arity_names?(wvalue_bits("size length to_d"), name)
+    return 0x001 if __arity_names?(wvalue_bits("to_i split"), name)
+    return 0x002 if __arity_names?(wvalue_bits("lchs"), name)
+    return 0x101 if __arity_names?(wvalue_bits("\[] concat append << prepend include? repeat =~ match?"), name)
+    return 0x102 if __arity_names?(wvalue_bits("slice index rindex"), name)
+    return 0x202 if __arity_names?(wvalue_bits("replace gsub"), name)
+  if label == wvalue_bits("Hash")
+    return 0x000 if __arity_names?(wvalue_bits("keys values"), name)
+    return 0x001 if __arity_names?(wvalue_bits("each"), name)
+    return 0x101 if __arity_names?(wvalue_bits("has_key? merge! delete get \[]"), name)
+    return 0x202 if __arity_names?(wvalue_bits("set \[]="), name)
+  if label == wvalue_bits("Int")
+    return 0x000 if __arity_names?(wvalue_bits("to_d"), name)
+    return 0x001 if __arity_names?(wvalue_bits("times each"), name)
+  if label == wvalue_bits("StringBuffer")
+    return 0x000 if __arity_names?(wvalue_bits("to_s clear"), name)
+    return 0x101 if __arity_names?(wvalue_bits("include? starts_with? append << \[]"), name)
+  if label == wvalue_bits("BigArray")
+    return 0x101 if __arity_names?(wvalue_bits("\[] get push"), name)
+    return 0x202 if __arity_names?(wvalue_bits("\[]= set subview"), name)
+  if label == wvalue_bits("SmallArray")
+    return 0x101 if __arity_names?(wvalue_bits("\[] get"), name)
+    return 0x202 if __arity_names?(wvalue_bits("\[]= set"), name)
+  if label == wvalue_bits("Socket")
+    return 0x000 if __arity_names?(wvalue_bits("accept close alpn_protocol"), name)
+    return 0x001 if __arity_names?(wvalue_bits("read shutdown"), name)
+    return 0x002 if __arity_names?(wvalue_bits("serve_http"), name)
+    return 0x101 if __arity_names?(wvalue_bits("read_exact write write_bytes set_timeout"), name)
+    return 0x303 if __arity_names?(wvalue_bits("read_into write_slice"), name)
+  if label == wvalue_bits("Mmap")
+    return 0x000 if __arity_names?(wvalue_bits("close"), name)
+    return 0x101 if __arity_names?(wvalue_bits("byte_at \[]"), name)
+    return 0x303 if __arity_names?(wvalue_bits("view_at"), name)
+  -1
+
+# The runtime-backed class a receiver's builtins belong to, or 0.
+fn __builtin_label(recv, key) (i64, u64) i64
+  Tungsten.cold!
+  return wvalue_bits("WIRE") if __wv_is_wire?(recv)
+  return wvalue_bits("String") if __wv_is_stringy?(recv)
+  return wvalue_bits("Array") if __wv_is_array?(recv)
+  return wvalue_bits("Hash") if __wv_is_hash?(recv)
+  return wvalue_bits("Int") if __wv_is_int?(recv)
+  return wvalue_bits("StringBuffer") if __wv_is_strbuf?(recv)
+  return wvalue_bits("BigArray") if key == 0x92
+  return wvalue_bits("SmallArray") if key == 0x09
+  return wvalue_bits("Socket") if key == 0x83
+  return wvalue_bits("Mmap") if key == 0x91
+  0
+
+# hi < 0 is a rest parameter; label is 0 for a method with Core source.
+fn __arity_error(label, sym, lo, hi, argc) (i64, i64, i64, i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  name = sym & -2
+  sb = w_strbuf_new(__wv_box_int(192))
+  w_strbuf_append(sb, wvalue_bits("'"))
+  w_strbuf_append(sb, name)
+  w_strbuf_append(sb, wvalue_bits("' takes "))
+  if hi < 0
+    w_strbuf_append(sb, wvalue_bits("at least "))
+  w_strbuf_append(sb, w_int_to_s_fast(lo))
+  if hi > lo
+    w_strbuf_append(sb, wvalue_bits(".."))
+    w_strbuf_append(sb, w_int_to_s_fast(hi))
+  w_strbuf_append(sb, lo == 1 && hi == 1 ? wvalue_bits(" argument") : wvalue_bits(" arguments"))
+  w_strbuf_append(sb, wvalue_bits(", got "))
+  w_strbuf_append(sb, w_int_to_s_fast(argc))
+  w_strbuf_append(sb, wvalue_bits(" — arguments are never silently dropped or padded"))
+  if label != 0
+    w_strbuf_append(sb, wvalue_bits("; "))
+    w_strbuf_append(sb, label)
+    w_strbuf_append(sb, wvalue_bits("#"))
+    w_strbuf_append(sb, name)
+    w_strbuf_append(sb, wvalue_bits(" is a runtime builtin with a fixed signature, so fix the call"))
+  __trace_loc_from_miss()
+  w_raise_error_named(w_rt_as_str(wvalue_bits("ArgumentError")), w_rt_as_str(w_strbuf_to_s(sb)))
+
+# Raise when `recv.sym` exists but takes no call with argc arguments: a builtin,
+# a Core method on the class chain from kp (the message gives the union of its
+# overloads), or a method every value has. Otherwise return.
+fn __arity_check(recv, key, kp_in, sym, argc) (i64, u64, i64, i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  if __arity_unchecked?()
+    return 0
+  name = w_rt_as_str(sym) ## i64
+  label = __builtin_label(recv, key)
+  if label != 0
+    contract = __builtin_arity(label, name)
+    if contract >= 0 && (argc < (contract >> 8) || argc > (contract & 255))
+      return __arity_error(label, sym, contract >> 8, contract & 255, argc)
+  lo = -1 ## i64
+  hi = -1 ## i64
+  rest = false
+  kp = kp_in
+  while kp != 0
+    kv = WClassView.at(kp)
+    tab = kv$methods ## i64
+    cap = tab != 0 ? (kv$method_capacity ## i64) : 0
+    i = 0 ## i64
+    while i < cap
+      mv = WMethodView.at(tab + i * 40)
+      mn = mv$name ## i64
+      if mn != 0 && (mn == sym || w_rt_hash_key_eq(mn, sym) != 0)
+        min = (mv$min_arity ## i64) - 1
+        max = (mv$arity ## i64) - 1
+        if lo < 0 || min < lo
+          lo = min
+        if max > hi
+          hi = max
+        if mv$splat_index_plus_one != 0
+          rest = true
+      i += 1
+    kp = kv$superclass ## i64
+  if lo < 0
+    if __arity_names?(wvalue_bits("to_s hash nil?"), name)
+      lo = 0
+      hi = 0
+    elsif __arity_names?(wvalue_bits("== != <=> is_a? respond_to?"), name)
+      lo = 1
+      hi = 1
+  if lo >= 0 && (argc < lo || (argc > hi && !rest))
+    return __arity_error(0, sym, lo, rest ? -1 : hi, argc)
+  0
+
+# The method a Core class gives a call. One of that name that does not take argc
+# arguments is an error; only TUNGSTEN_ARITY=off still pads or truncates.
+fn __core_method_lookup(kp, recv, key, sym, argc) (i64, i64, u64, i64, i64) i64
+  mp = __method_lookup_chain(kp, sym, false, argc + 1)
+  if mp == 0
+    mp = __method_lookup_chain(kp, sym, false, -1)
+    if mp != 0
+      __arity_check(recv, key, kp, sym, argc)
+  mp
+
+fn __no_constructor_error(kp, argc) (i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  cls = w_string(WClassView.at(kp)$name ## i64)
+  sb = w_strbuf_new(__wv_box_int(320))
+  w_strbuf_append(sb, cls)
+  w_strbuf_append(sb, wvalue_bits(".new: no constructor accepts "))
+  w_strbuf_append(sb, w_int_to_s_fast(argc))
+  w_strbuf_append(sb, wvalue_bits(" argument(s). Define `-> new(@field)` on "))
+  w_strbuf_append(sb, cls)
+  w_strbuf_append(sb, wvalue_bits(" -- `init`/`initialize` are not constructor hooks in Tungsten, and `ro :field` / `- data` declarations do not generate a constructor."))
+  __trace_loc_from_miss()
+  w_raise(w_strbuf_to_s(sb))
+
 fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64, i64) i64
   Tungsten.export!("w_rt_method_dispatch")
   Tungsten.noinline!
@@ -1221,56 +1429,52 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
 
   # 3. Builtin IC methods (precede type-class source methods, matching w_method_call_slow!)
   if __wv_is_stringy?(recv)
-    if sym == ((0xFFF9_0000_0000_000B | (0x6563696C73 << 4)) ## i64) # :slice
+    if sym == ((0xFFF9_0000_0000_000B | (0x6563696C73 << 4)) ## i64) && __argc_in?(argc, 1, 2) # :slice
       if argc >= 2
         return w_string_slice_raw(recv, __wv_as_int(ptr_load_u64(slots) ## i64), __wv_as_int(ptr_load_u64(slots, 8) ## i64))
-      if argc >= 1
-        return w_string_idx_raw(recv, __wv_as_int(ptr_load_u64(slots) ## i64))
-      return 0
-    if sym == __wv_sso_sym2(91, 93) && argc >= 1 # :[]
       return w_string_idx_raw(recv, __wv_as_int(ptr_load_u64(slots) ## i64))
-    if (sym == __wv_sso_sym2(60, 60) || __sym_eq_ascii(sym, 0x7461636E6F63, 0, 6) || __sym_eq_ascii(sym, 0x646E65707061, 0, 6)) && argc >= 1
+    if sym == __wv_sso_sym2(91, 93) && __argc_in?(argc, 1, 1) # :[]
+      return w_string_idx_raw(recv, __wv_as_int(ptr_load_u64(slots) ## i64))
+    if (sym == __wv_sso_sym2(60, 60) || __sym_eq_ascii(sym, 0x7461636E6F63, 0, 6) || __sym_eq_ascii(sym, 0x646E65707061, 0, 6)) && __argc_in?(argc, 1, 1)
       return w_str_append(recv, ptr_load_u64(slots) ## i64)
-    if __sym_eq_ascii(sym, 0x646E6570657270, 0, 7) && argc >= 1 # :prepend
+    if __sym_eq_ascii(sym, 0x646E6570657270, 0, 7) && __argc_in?(argc, 1, 1) # :prepend
       return w_str_concat(ptr_load_u64(slots) ## i64, recv)
-    if __sym_eq_ascii(sym, 0x3F6564756C636E69, 0, 8) && argc >= 1 # :include?
+    if __sym_eq_ascii(sym, 0x3F6564756C636E69, 0, 8) && __argc_in?(argc, 1, 1) # :include?
       return w_string_index(recv, ptr_load_u64(slots) ## i64, 0) != 0 ? 2 : 1
-    if __sym_eq_ascii(sym, 0x746165706572, 0, 6) && argc >= 1 # :repeat
+    if __sym_eq_ascii(sym, 0x746165706572, 0, 6) && __argc_in?(argc, 1, 1) # :repeat
       return w_string_repeat(recv, ptr_load_u64(slots) ## i64)
-    if sym == ((0xFFF9_0000_0000_000B | (0x7069727473 << 4)) ## i64) # :strip
+    if sym == ((0xFFF9_0000_0000_000B | (0x7069727473 << 4)) ## i64) && __argc_in?(argc, 0, 0) # :strip
       return w_string_trim_ascii(recv, 1, 1)
-    if sym == ((0xFFF9_0000_0000_000B | (0x6D6972746C << 4)) ## i64) # :ltrim
+    if sym == ((0xFFF9_0000_0000_000B | (0x6D6972746C << 4)) ## i64) && __argc_in?(argc, 0, 0) # :ltrim
       return w_string_trim_ascii(recv, 1, 0)
-    if sym == ((0xFFF9_0000_0000_000B | (0x6D69727472 << 4)) ## i64) # :rtrim
+    if sym == ((0xFFF9_0000_0000_000B | (0x6D69727472 << 4)) ## i64) && __argc_in?(argc, 0, 0) # :rtrim
       return w_string_trim_ascii(recv, 0, 1)
-    if sym == __wv_sso_sym4(116, 111, 95, 105) # :to_i
+    if sym == __wv_sso_sym4(116, 111, 95, 105) && __argc_in?(argc, 0, 1) # :to_i
       b = (argc >= 1 && __wv_is_int?(ptr_load_u64(slots) ## i64)) ? __wv_as_int(ptr_load_u64(slots) ## i64) : 10
       return w_string_to_i_base(recv, b)
-    if sym == __wv_sso_sym4(116, 111, 95, 102) # :to_f
+    if sym == __wv_sso_sym4(116, 111, 95, 102) && __argc_in?(argc, 0, 0) # :to_f
       return w_string_to_f_direct(recv)
-    if sym == __wv_sso_sym4(116, 111, 95, 100) # :to_d
+    if sym == __wv_sso_sym4(116, 111, 95, 100) && __argc_in?(argc, 0, 0) # :to_d
       return ccall_nobox("w_string_to_d_direct", recv)
-    if __sym_eq_ascii(sym, 0x6D79735F6F74, 0, 6) # :to_sym
+    if __sym_eq_ascii(sym, 0x6D79735F6F74, 0, 6) && __argc_in?(argc, 0, 0) # :to_sym
       return w_str_to_sym(recv)
-    if sym == ((0xFFF9_0000_0000_000B | (0x74696C7073 << 4)) ## i64) # :split
+    if sym == ((0xFFF9_0000_0000_000B | (0x74696C7073 << 4)) ## i64) && __argc_in?(argc, 0, 1) # :split
       return w_string_split(recv, argc >= 1 ? (ptr_load_u64(slots) ## i64) : 0, argc >= 1 ? 1 : 0)
-    if (__sym_eq_ascii(sym, 0x6563616C706572, 0, 7) || sym == __wv_sso_sym4(103, 115, 117, 98)) && argc >= 2 # :replace / :gsub
+    if (__sym_eq_ascii(sym, 0x6563616C706572, 0, 7) || sym == __wv_sso_sym4(103, 115, 117, 98)) && __argc_in?(argc, 2, 2) # :replace / :gsub
       return w_string_replace(recv, ptr_load_u64(slots) ## i64, ptr_load_u64(slots, 8) ## i64)
-    if sym == ((0xFFF9_0000_0000_000B | (0x7365646F63 << 4)) ## i64) # :codes
+    if sym == ((0xFFF9_0000_0000_000B | (0x7365646F63 << 4)) ## i64) && __argc_in?(argc, 0, 0) # :codes
       return w_string_codes(recv)
-    if sym == ((0xFFF9_0000_0000_000B | (0x7372616863 << 4)) ## i64) # :chars
+    if sym == ((0xFFF9_0000_0000_000B | (0x7372616863 << 4)) ## i64) && __argc_in?(argc, 0, 0) # :chars
       return w_string_chars(recv)
-    if sym == ((0xFFF9_0000_0000_000B | (0x7365747962 << 4)) ## i64) # :bytes
-      return w_string_bytes_view(recv)
-    if __sym_eq_ascii(sym, 0x65737265766572, 0, 7) # :reverse
+    if __sym_eq_ascii(sym, 0x65737265766572, 0, 7) && __argc_in?(argc, 0, 0) # :reverse
       return w_string_reverse(recv)
-    if __sym_eq_ascii(sym, 0x74755F64696C6176, 0x3F3866, 11) # :valid_utf8?
+    if __sym_eq_ascii(sym, 0x74755F64696C6176, 0x3F3866, 11) && __argc_in?(argc, 0, 0) # :valid_utf8?
       sc = stack_alloc(16)
       ptr_store_u64(sc, 0, 0)
       ptr_store_u64(sc, 8, 0)
       sl = __str_ptr_len_fast(recv, ((recv ## u64) >> 1) & 7, sc, sc + 8)
       return __rt_sext32(ccall_nobox("w_rt_bytes_valid_utf8_p", ptr_load_u64(sc, 8) ## i64, sl) ## i64) != 0 ? 2 : 1
-    if sym == __wv_sso_sym4(108, 99, 104, 115) # :lchs
+    if sym == __wv_sso_sym4(108, 99, 104, 115) && __argc_in?(argc, 0, 2) # :lchs
       sc = stack_alloc(16)
       ptr_store_u64(sc, 0, 0)
       ptr_store_u64(sc, 8, 0)
@@ -1296,19 +1500,19 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
             lex64 = ccall_nobox("w_rt_load_lang_flags", lang, 64) ## i64
             return ccall_nobox("w_rt_string_to_lex16_lang", sp, sl, lflags, lex64)
       return ccall_nobox("w_rt_string_to_lexchars", sp, sl)
-    if sym == ((0xFFF9_0000_0000_000B | (0x7865646E69 << 4)) ## i64) && argc >= 1 # :index
+    if sym == ((0xFFF9_0000_0000_000B | (0x7865646E69 << 4)) ## i64) && __argc_in?(argc, 1, 2) # :index
       return w_string_index(recv, ptr_load_u64(slots) ## i64, argc >= 2 ? (ptr_load_u64(slots, 8) ## i64) : 0)
-    if __sym_eq_ascii(sym, 0x7865646E6972, 0, 6) && argc >= 1 # :rindex
+    if __sym_eq_ascii(sym, 0x7865646E6972, 0, 6) && __argc_in?(argc, 1, 2) # :rindex
       return w_string_rindex(recv, ptr_load_u64(slots) ## i64, argc >= 2 ? (ptr_load_u64(slots, 8) ## i64) : 0)
-    if sym == __wv_sso_sym4(115, 105, 122, 101) || __sym_eq_ascii(sym, 0x6874676E656C, 0, 6)
+    if (sym == __wv_sso_sym4(115, 105, 122, 101) || __sym_eq_ascii(sym, 0x6874676E656C, 0, 6)) && __argc_in?(argc, 0, 0) # :size / :length
       return __wv_box_int(w_string_byte_length(recv & -2))
-    if __sym_eq_ascii(sym, 0x3F7974706D65, 0, 6) # :empty?
+    if __sym_eq_ascii(sym, 0x3F7974706D65, 0, 6) && __argc_in?(argc, 0, 0) # :empty?
       return w_string_byte_length(recv & -2) == 0 ? 2 : 1
-    if __sym_eq_ascii(sym, 0x775F737472617473, 0x3F687469, 12) && argc >= 1 # :starts_with?
+    if __sym_eq_ascii(sym, 0x775F737472617473, 0x3F687469, 12) && __argc_in?(argc, 1, 1) # :starts_with?
       return w_fast_starts_with(recv & -2, ptr_load_u64(slots) ## i64, 0)
-    if __sym_eq_ascii(sym, 0x7469775F73646E65, 0x3F68, 10) && argc >= 1 # :ends_with?
+    if __sym_eq_ascii(sym, 0x7469775F73646E65, 0x3F68, 10) && __argc_in?(argc, 1, 1) # :ends_with?
       return w_fast_ends_with(recv & -2, ptr_load_u64(slots) ## i64, 0)
-    if (sym == __wv_sso_sym2(61, 126) || __sym_eq_ascii(sym, 0x3F686374616D, 0, 6)) && argc >= 1
+    if (sym == __wv_sso_sym2(61, 126) || __sym_eq_ascii(sym, 0x3F686374616D, 0, 6)) && __argc_in?(argc, 1, 1)
       return w_method_call_1(ptr_load_u64(slots) ## i64, __wv_sso_sym2(61, 126), recv)
 
   if __wv_is_array?(recv)
@@ -1317,29 +1521,29 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
     eb = am2$ebits ## i64
     if argc == 0 && __sym_eq_ascii(sym, 0x6874676E656C, 0, 6) # :length
       return __wv_box_int(am2$size ## i64)
-    if (sym == __wv_sso_sym2(91, 93) || sym == __wv_sso_sym3(103, 101, 116)) && argc >= 1
+    if (sym == __wv_sso_sym2(91, 93) || sym == __wv_sso_sym3(103, 101, 116)) && __argc_in?(argc, 1, 1)
       return w_array_get(recv, ptr_load_u64(slots) ## i64)
-    if (sym == __wv_sso_sym3(91, 93, 61) || sym == __wv_sso_sym3(115, 101, 116)) && argc >= 2
+    if (sym == __wv_sso_sym3(91, 93, 61) || sym == __wv_sso_sym3(115, 101, 116)) && __argc_in?(argc, 2, 2)
       return w_array_set(recv, ptr_load_u64(slots) ## i64, ptr_load_u64(slots, 8) ## i64)
-    if sym == __wv_sso_sym4(112, 117, 115, 104) && argc >= 1 # :push
+    if sym == __wv_sso_sym4(112, 117, 115, 104) && __argc_in?(argc, 1, 1) # :push
       return w_array_push(recv, ptr_load_u64(slots) ## i64)
-    if sym == __wv_sso_sym3(112, 111, 112) # :pop
+    if sym == __wv_sso_sym3(112, 111, 112) && __argc_in?(argc, 0, 0) # :pop
       return ccall_nobox("w_array_pop", recv)
-    if sym == ((0xFFF9_0000_0000_000B | (0x7466696873 << 4)) ## i64) # :shift
+    if sym == ((0xFFF9_0000_0000_000B | (0x7466696873 << 4)) ## i64) && __argc_in?(argc, 0, 0) # :shift
       return ccall_nobox("w_array_shift", recv)
-    if __sym_eq_ascii(sym, 0x74666968736E75, 0, 7) && argc >= 1 # :unshift
+    if __sym_eq_ascii(sym, 0x74666968736E75, 0, 7) && __argc_in?(argc, 1, 1) # :unshift
       return ccall_nobox("w_array_unshift", recv, ptr_load_u64(slots) ## i64)
-    if sym == __wv_sso_sym4(115, 111, 114, 116) # :sort
+    if sym == __wv_sso_sym4(115, 111, 114, 116) && __argc_in?(argc, 0, 1) # :sort
       if argc >= 1 && __wv_is_closure?(ptr_load_u64(slots, (argc - 1) << 3) ## i64)
         return ccall_nobox("w_array_sort_block", recv, ptr_load_u64(slots, (argc - 1) << 3) ## i64)
       return ccall_nobox("w_array_sort", recv)
-    if __sym_eq_ascii(sym, 0x735F656C62617473, 0x74726F, 11) # :stable_sort
+    if __sym_eq_ascii(sym, 0x735F656C62617473, 0x74726F, 11) && __argc_in?(argc, 0, 1) # :stable_sort
       if argc >= 1 && __wv_is_closure?(ptr_load_u64(slots, (argc - 1) << 3) ## i64)
         return ccall_nobox("w_array_sort_block", recv, ptr_load_u64(slots, (argc - 1) << 3) ## i64)
       return ccall_nobox("w_array_stable_sort", recv)
-    if sym == ((0xFFF9_0000_0000_000B | (0x6563696C73 << 4)) ## i64) && argc >= 2 # :slice
+    if sym == ((0xFFF9_0000_0000_000B | (0x6563696C73 << 4)) ## i64) && __argc_in?(argc, 2, 2) # :slice
       return w_array_view(recv, ptr_load_u64(slots) ## i64, ptr_load_u64(slots, 8) ## i64)
-    if sym == __wv_sso_sym4(118, 105, 101, 119) && argc >= 1 # :view
+    if sym == __wv_sso_sym4(118, 105, 101, 119) && __argc_in?(argc, 1, 1) # :view
       return ccall_nobox("w_array_reinterpret", recv, __wv_as_int(ptr_load_u64(slots) ## i64))
     if sym == __wv_sso_sym3(109, 105, 110) && argc == 0 # :min
       return __dispatch_ic_array_min_max(ap, recv, false)
@@ -1347,27 +1551,27 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       return __dispatch_ic_array_min_max(ap, recv, true)
     if sym == __wv_sso_sym3(115, 117, 109) && argc <= 1 && (argc == 0 || !__wv_is_closure?(ptr_load_u64(slots) ## i64)) # :sum
       return __dispatch_ic_array_sum(ap, recv, argc >= 1 ? (ptr_load_u64(slots) ## i64) : 0, argc >= 1)
-    if __sym_eq_ascii(sym, 0x6D757374736166, 0, 7) # :fastsum
+    if __sym_eq_ascii(sym, 0x6D757374736166, 0, 7) && __argc_in?(argc, 0, 0) # :fastsum
       if eb == 65
         return __dispatch_ic_array_sum(ap, recv, 0, false)
       return __arr_eb_is_float?(eb) ? ccall_nobox("w_array_fastsum_float", recv) : (__arr_eb_is_signed_int?(eb) ? ccall_nobox("w_array_sum_signed", recv) : ccall_nobox("w_array_sum_unsigned", recv))
-    if sym == ((0xFFF9_0000_0000_000B | (0x71736D7573 << 4)) ## i64) # :sumsq
+    if sym == ((0xFFF9_0000_0000_000B | (0x71736D7573 << 4)) ## i64) && __argc_in?(argc, 0, 0) # :sumsq
       return __arr_eb_is_float?(eb) ? ccall_nobox("w_array_sumsq_float", recv) : 0
-    if sym == __wv_sso_sym3(100, 111, 116) && argc >= 1 # :dot
+    if sym == __wv_sso_sym3(100, 111, 116) && __argc_in?(argc, 1, 1) # :dot
       return (eb == 8 || eb == 108) ? ccall_nobox("w_array_dot_i8", recv, ptr_load_u64(slots) ## i64) : ccall_nobox("w_array_dot_float", recv, ptr_load_u64(slots) ## i64)
-    if sym == __wv_sso_sym3(99, 111, 115) # :cos
+    if sym == __wv_sso_sym3(99, 111, 115) && __argc_in?(argc, 0, 0) # :cos
       return __arr_eb_is_float?(eb) ? ccall_nobox("w_array_cos_float", recv) : (__arr_eb_is_signed_int?(eb) ? ccall_nobox("w_array_cos_signed", recv) : ccall_nobox("w_array_cos_unsigned", recv))
-    if sym == __wv_sso_sym3(115, 105, 110) # :sin
+    if sym == __wv_sso_sym3(115, 105, 110) && __argc_in?(argc, 0, 0) # :sin
       return __arr_eb_is_float?(eb) ? ccall_nobox("w_array_sin_float", recv) : (__arr_eb_is_signed_int?(eb) ? ccall_nobox("w_array_sin_signed", recv) : ccall_nobox("w_array_sin_unsigned", recv))
-    if sym == __wv_sso_sym4(115, 113, 114, 116) # :sqrt
+    if sym == __wv_sso_sym4(115, 113, 114, 116) && __argc_in?(argc, 0, 0) # :sqrt
       return __arr_eb_is_float?(eb) ? ccall_nobox("w_array_sqrt_float", recv) : (__arr_eb_is_signed_int?(eb) ? ccall_nobox("w_array_sqrt_signed", recv) : ccall_nobox("w_array_sqrt_unsigned", recv))
-    if sym == __wv_sso_sym3(101, 120, 112) # :exp
+    if sym == __wv_sso_sym3(101, 120, 112) && __argc_in?(argc, 0, 0) # :exp
       return __arr_eb_is_float?(eb) ? ccall_nobox("w_array_exp_float", recv) : (__arr_eb_is_signed_int?(eb) ? ccall_nobox("w_array_exp_signed", recv) : ccall_nobox("w_array_exp_unsigned", recv))
-    if sym == __wv_sso_sym3(108, 111, 103) # :log
+    if sym == __wv_sso_sym3(108, 111, 103) && __argc_in?(argc, 0, 0) # :log
       return __arr_eb_is_float?(eb) ? ccall_nobox("w_array_log_float", recv) : (__arr_eb_is_signed_int?(eb) ? ccall_nobox("w_array_log_signed", recv) : ccall_nobox("w_array_log_unsigned", recv))
-    if sym == __wv_sso_sym3(116, 97, 110) # :tan
+    if sym == __wv_sso_sym3(116, 97, 110) && __argc_in?(argc, 0, 0) # :tan
       return __arr_eb_is_float?(eb) ? ccall_nobox("w_array_tan_float", recv) : (__arr_eb_is_signed_int?(eb) ? ccall_nobox("w_array_tan_signed", recv) : ccall_nobox("w_array_tan_unsigned", recv))
-    if sym == __wv_sso_sym4(101, 97, 99, 104) && argc >= 1 # :each
+    if sym == __wv_sso_sym4(101, 97, 99, 104) && __argc_in?(argc, 1, 1) # :each
       cl = ptr_load_u64(slots, (argc - 1) << 3) ## i64
       n = am2$size ## i64
       i = 0
@@ -1376,7 +1580,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
         w_closure_call_1(cl, elt)
         i += 1
       return recv
-    if (sym == __wv_sso_sym4(104, 97, 115, 63) || __sym_eq_ascii(sym, 0x3F6564756C636E69, 0, 8)) && argc >= 1 # :has? / :include?
+    if (sym == __wv_sso_sym4(104, 97, 115, 63) || __sym_eq_ascii(sym, 0x3F6564756C636E69, 0, 8)) && __argc_in?(argc, 1, 1) # :has? / :include?
       needle = ptr_load_u64(slots) ## i64
       n = am2$size ## i64
       i = 0
@@ -1386,7 +1590,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
           return 2
         i += 1
       return 1
-    if sym == __wv_sso_sym4(97, 110, 121, 63) # :any?
+    if sym == __wv_sso_sym4(97, 110, 121, 63) && __argc_in?(argc, 0, 1) # :any?
       has_cl = argc >= 1 && __wv_is_closure?(ptr_load_u64(slots, (argc - 1) << 3) ## i64)
       cl = has_cl ? (ptr_load_u64(slots, (argc - 1) << 3) ## i64) : 0
       n = am2$size ## i64
@@ -1398,7 +1602,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
           return 2
         i += 1
       return 1
-    if sym == __wv_sso_sym4(97, 108, 108, 63) # :all?
+    if sym == __wv_sso_sym4(97, 108, 108, 63) && __argc_in?(argc, 0, 1) # :all?
       has_cl = argc >= 1 && __wv_is_closure?(ptr_load_u64(slots, (argc - 1) << 3) ## i64)
       cl = has_cl ? (ptr_load_u64(slots, (argc - 1) << 3) ## i64) : 0
       n = am2$size ## i64
@@ -1410,7 +1614,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
           return 1
         i += 1
       return 2
-    if sym == ((0xFFF9_0000_0000_000B | (0x3F656E6F6E << 4)) ## i64) # :none?
+    if sym == ((0xFFF9_0000_0000_000B | (0x3F656E6F6E << 4)) ## i64) && __argc_in?(argc, 0, 1) # :none?
       has_cl = argc >= 1 && __wv_is_closure?(ptr_load_u64(slots, (argc - 1) << 3) ## i64)
       cl = has_cl ? (ptr_load_u64(slots, (argc - 1) << 3) ## i64) : 0
       n = am2$size ## i64
@@ -1422,7 +1626,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
           return 1
         i += 1
       return 2
-    if sym == ((0xFFF9_0000_0000_000B | (0x746E756F63 << 4)) ## i64) # :count
+    if sym == ((0xFFF9_0000_0000_000B | (0x746E756F63 << 4)) ## i64) && __argc_in?(argc, 0, 1) # :count
       n = am2$size ## i64
       if argc == 0
         return __wv_box_int(n)
@@ -1446,7 +1650,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
           cnt += 1
         i += 1
       return __wv_box_int(cnt)
-    if (sym == ((0xFFF9_0000_0000_000B | (0x7865646E69 << 4)) ## i64) || __sym_eq_ascii(sym, 0x646E695F646E6966, 0x7865, 10)) && argc >= 1 # :index / :find_index
+    if (sym == ((0xFFF9_0000_0000_000B | (0x7865646E69 << 4)) ## i64) || __sym_eq_ascii(sym, 0x646E695F646E6966, 0x7865, 10)) && __argc_in?(argc, 1, 1) # :index / :find_index
       n = am2$size ## i64
       if __wv_is_closure?(ptr_load_u64(slots, (argc - 1) << 3) ## i64)
         cl = ptr_load_u64(slots, (argc - 1) << 3) ## i64
@@ -1466,7 +1670,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
           return __wv_box_int(i)
         i += 1
       return 0
-    if __sym_eq_ascii(sym, 0x646E695F7473616C, 0x7865, 10) && argc >= 1 # :last_index
+    if __sym_eq_ascii(sym, 0x646E695F7473616C, 0x7865, 10) && __argc_in?(argc, 1, 1) # :last_index
       needle = ptr_load_u64(slots) ## i64
       i = (am2$size ## i64) - 1
       while i >= 0
@@ -1475,7 +1679,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
           return __wv_box_int(i)
         i -= 1
       return 0
-    if __sym_eq_ascii(sym, 0x5F6563616C706572, 0x2165747962, 13) && argc >= 2 # :replace_byte!
+    if __sym_eq_ascii(sym, 0x5F6563616C706572, 0x2165747962, 13) && __argc_in?(argc, 2, 2) # :replace_byte!
       if (am2$flags & 2) == 0
         w_raise_cstr_msg("replace_byte!: cannot mutate a borrowed view")
       a0 = ptr_load_u64(slots) ## i64
@@ -1498,28 +1702,28 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
 
   # BigArray (key 0x92) & SmallArray (key 0x09) builtin IC methods
   if key == 0x92
-    if (sym == __wv_sso_sym2(91, 93) || sym == __wv_sso_sym3(103, 101, 116)) && argc >= 1
+    if (sym == __wv_sso_sym2(91, 93) || sym == __wv_sso_sym3(103, 101, 116)) && __argc_in?(argc, 1, 1)
       return ccall_nobox("w_big_array_get", recv, ptr_load_u64(slots) ## i64)
-    if (sym == __wv_sso_sym3(91, 93, 61) || sym == __wv_sso_sym3(115, 101, 116)) && argc >= 2
+    if (sym == __wv_sso_sym3(91, 93, 61) || sym == __wv_sso_sym3(115, 101, 116)) && __argc_in?(argc, 2, 2)
       return ccall_nobox("w_big_array_set", recv, ptr_load_u64(slots) ## i64, ptr_load_u64(slots, 8) ## i64)
-    if sym == __wv_sso_sym4(112, 117, 115, 104) && argc >= 1
+    if sym == __wv_sso_sym4(112, 117, 115, 104) && __argc_in?(argc, 1, 1)
       return ccall_nobox("w_big_array_push", recv, ptr_load_u64(slots) ## i64)
-    if __sym_eq_ascii(sym, 0x77656976627573, 0, 7) && argc >= 2 # :subview
+    if __sym_eq_ascii(sym, 0x77656976627573, 0, 7) && __argc_in?(argc, 2, 2) # :subview
       return ccall_nobox("w_big_array_subview", recv, ptr_load_u64(slots) ## i64, ptr_load_u64(slots, 8) ## i64)
 
   if key == 0x09
-    if (sym == __wv_sso_sym2(91, 93) || sym == __wv_sso_sym3(103, 101, 116)) && argc >= 1
+    if (sym == __wv_sso_sym2(91, 93) || sym == __wv_sso_sym3(103, 101, 116)) && __argc_in?(argc, 1, 1)
       return ccall_nobox("w_small_array_get", recv, ptr_load_u64(slots) ## i64)
-    if (sym == __wv_sso_sym3(91, 93, 61) || sym == __wv_sso_sym3(115, 101, 116)) && argc >= 2
+    if (sym == __wv_sso_sym3(91, 93, 61) || sym == __wv_sso_sym3(115, 101, 116)) && __argc_in?(argc, 2, 2)
       return ccall_nobox("w_small_array_set", recv, ptr_load_u64(slots) ## i64, ptr_load_u64(slots, 8) ## i64)
 
   # Mmap (key 0x91) & Socket (key 0x83) builtin IC methods
   if key == 0x91
-    if (sym == __wv_sso_sym2(91, 93) || __sym_eq_ascii(sym, 0x74615F65747962, 0, 7)) && argc >= 1 # :[] / :byte_at
+    if (sym == __wv_sso_sym2(91, 93) || __sym_eq_ascii(sym, 0x74615F65747962, 0, 7)) && __argc_in?(argc, 1, 1) # :[] / :byte_at
       return __w_mmap_byte_at(recv, ptr_load_u64(slots) ## i64)
-    if sym == ((0xFFF9_0000_0000_000B | (0x65736F6C63 << 4)) ## i64) # :close
+    if sym == ((0xFFF9_0000_0000_000B | (0x65736F6C63 << 4)) ## i64) && __argc_in?(argc, 0, 0) # :close
       return __w_mmap_close(recv)
-    if __sym_eq_ascii(sym, 0x74615F77656976, 0, 7) && argc >= 3 # :view_at
+    if __sym_eq_ascii(sym, 0x74615F77656976, 0, 7) && __argc_in?(argc, 3, 3) # :view_at
       eb_arg = ptr_load_u64(slots, 8) ## i64
       eb_v = 8 ## i64
       if __wv_is_int?(eb_arg)
@@ -1563,35 +1767,35 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       return __w_mmap_view_at(recv, w_to_i64(ptr_load_u64(slots) ## i64), eb_v, w_to_i64(ptr_load_u64(slots, 16) ## i64))
 
   if key == 0x83
-    if __sym_eq_ascii(sym, 0x747065636361, 0, 6) # :accept
+    if __sym_eq_ascii(sym, 0x747065636361, 0, 6) && __argc_in?(argc, 0, 0) # :accept
       return ccall_nobox("w_socket_accept", recv)
-    if sym == __wv_sso_sym4(114, 101, 97, 100) # :read
+    if sym == __wv_sso_sym4(114, 101, 97, 100) && __argc_in?(argc, 0, 1) # :read
       bsz = argc >= 1 ? (ptr_load_u64(slots) ## i64) : __wv_box_int(4096)
       return ccall_nobox("w_socket_read", recv, bsz)
-    if __sym_eq_ascii(sym, 0x6178655F64616572, 0x7463, 10) && argc >= 1 # :read_exact
+    if __sym_eq_ascii(sym, 0x6178655F64616572, 0x7463, 10) && __argc_in?(argc, 1, 1) # :read_exact
       return ccall_nobox("w_socket_read_exact", recv, ptr_load_u64(slots) ## i64)
-    if __sym_eq_ascii(sym, 0x746E695F64616572, 0x6F, 9) && argc >= 3 # :read_into
+    if __sym_eq_ascii(sym, 0x746E695F64616572, 0x6F, 9) && __argc_in?(argc, 3, 3) # :read_into
       return ccall_nobox("w_socket_read_into", recv, ptr_load_u64(slots) ## i64, ptr_load_u64(slots, 8) ## i64, ptr_load_u64(slots, 16) ## i64)
-    if sym == ((0xFFF9_0000_0000_000B | (0x6574697277 << 4)) ## i64) && argc >= 1 # :write
+    if sym == ((0xFFF9_0000_0000_000B | (0x6574697277 << 4)) ## i64) && __argc_in?(argc, 1, 1) # :write
       wa0 = ptr_load_u64(slots) ## i64
       if __wv_is_array?(wa0) && WArrayMetaView.at(__wv_arr_ptr(wa0))$ebits == 8
         return ccall_nobox("w_socket_write_bytes", recv, wa0)
       return ccall_nobox("w_socket_write", recv, wa0)
-    if __sym_eq_ascii(sym, 0x79625F6574697277, 0x736574, 11) && argc >= 1 # :write_bytes
+    if __sym_eq_ascii(sym, 0x79625F6574697277, 0x736574, 11) && __argc_in?(argc, 1, 1) # :write_bytes
       return ccall_nobox("w_socket_write_bytes", recv, ptr_load_u64(slots) ## i64)
-    if __sym_eq_ascii(sym, 0x6C735F6574697277, 0x656369, 11) && argc >= 3 # :write_slice
+    if __sym_eq_ascii(sym, 0x6C735F6574697277, 0x656369, 11) && __argc_in?(argc, 3, 3) # :write_slice
       return ccall_nobox("w_socket_write_slice", recv, ptr_load_u64(slots) ## i64, ptr_load_u64(slots, 8) ## i64, ptr_load_u64(slots, 16) ## i64)
-    if sym == ((0xFFF9_0000_0000_000B | (0x65736F6C63 << 4)) ## i64) # :close
+    if sym == ((0xFFF9_0000_0000_000B | (0x65736F6C63 << 4)) ## i64) && __argc_in?(argc, 0, 0) # :close
       return ccall_nobox("w_socket_close", recv)
-    if __sym_eq_ascii(sym, 0x6E776F6474756873, 0, 8) # :shutdown
+    if __sym_eq_ascii(sym, 0x6E776F6474756873, 0, 8) && __argc_in?(argc, 0, 1) # :shutdown
       how = argc >= 1 ? w_to_i64(ptr_load_u64(slots) ## i64) : 2
       return ccall_nobox("w_socket_shutdown", recv, how)
-    if __sym_eq_ascii(sym, 0x656D69745F746573, 0x74756F, 11) && argc >= 1 # :set_timeout
+    if __sym_eq_ascii(sym, 0x656D69745F746573, 0x74756F, 11) && __argc_in?(argc, 1, 1) # :set_timeout
       return ccall_nobox("w_socket_set_timeout", recv, w_to_i64(ptr_load_u64(slots) ## i64))
-    if __sym_eq_ascii(sym, 0x74685F6576726573, 0x7074, 10) && argc >= 1 # :serve_http
+    if __sym_eq_ascii(sym, 0x74685F6576726573, 0x7074, 10) && __argc_in?(argc, 1, 2) # :serve_http
       wk = argc >= 2 ? w_to_i64(ptr_load_u64(slots, 8) ## i64) : 0
       return ccall_nobox("w_socket_serve_http", recv, ptr_load_u64(slots) ## i64, wk)
-    if __sym_eq_ascii(sym, 0x6F72705F6E706C61, 0x6C6F636F74, 13) # :alpn_protocol
+    if __sym_eq_ascii(sym, 0x6F72705F6E706C61, 0x6C6F636F74, 13) && __argc_in?(argc, 0, 0) # :alpn_protocol
       return ccall_nobox("w_socket_alpn_protocol", recv)
 
   # 4. Array & ByteArray source type-class lookup (after builtin IC table)
@@ -1599,9 +1803,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
     ap = __wv_arr_ptr(recv)
     if WArrayMetaView.at(ap)$ebits == 8 && st$byte_array_class != 0
       bkp = ptr_load_u64(ct, ((st$byte_array_class ## i64) - 1) << 3) ## i64
-      bmp = __method_lookup_chain(bkp, sym, false, argc + 1)
-      if bmp == 0
-        bmp = __method_lookup_chain(bkp, sym, false, -1)
+      bmp = __core_method_lookup(bkp, recv, key, sym, argc)
       if bmp != 0
         return __bind_and_invoke_method(bmp, recv, slots, argc)
     tc_arr = st$type_class_ptr ## i64
@@ -1609,14 +1811,12 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       acid1 = ptr_load_u16(tc_arr, 0x0A << 1) ## i64
       if acid1 > 0
         akp = ptr_load_u64(ct, (acid1 - 1) << 3) ## i64
-        amp = __method_lookup_chain(akp, sym, false, argc + 1)
-        if amp == 0
-          amp = __method_lookup_chain(akp, sym, false, -1)
+        amp = __core_method_lookup(akp, recv, key, sym, argc)
         if amp != 0
           return __bind_and_invoke_method(amp, recv, slots, argc)
 
   if __wv_is_int?(recv)
-    if (sym == ((0xFFF9_0000_0000_000B | (0x73656D6974 << 4)) ## i64) || sym == __wv_sso_sym4(101, 97, 99, 104)) && argc >= 1
+    if (sym == ((0xFFF9_0000_0000_000B | (0x73656D6974 << 4)) ## i64) || sym == __wv_sso_sym4(101, 97, 99, 104)) && __argc_in?(argc, 1, 1)
       cl = ptr_load_u64(slots, (argc - 1) << 3) ## i64
       n = __wv_as_int(recv)
       i = 0
@@ -1624,7 +1824,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
         w_closure_call_1(cl, __wv_box_int(i))
         i += 1
       return 0
-    if sym == __wv_sso_sym4(116, 111, 95, 100) # :to_d
+    if sym == __wv_sso_sym4(116, 111, 95, 100) && __argc_in?(argc, 0, 0) # :to_d
       return ccall_nobox("w_rt_int_to_d", recv)
 
   if key == 0xC1
@@ -1633,19 +1833,19 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       return qr
 
   if __wv_is_hash?(recv)
-    if (sym == __wv_sso_sym2(91, 93) || sym == __wv_sso_sym3(103, 101, 116)) && argc >= 1
+    if (sym == __wv_sso_sym2(91, 93) || sym == __wv_sso_sym3(103, 101, 116)) && __argc_in?(argc, 1, 1)
       return w_hash_get(recv, ptr_load_u64(slots) ## i64)
-    if (sym == __wv_sso_sym3(91, 93, 61) || sym == __wv_sso_sym3(115, 101, 116)) && argc >= 2
+    if (sym == __wv_sso_sym3(91, 93, 61) || sym == __wv_sso_sym3(115, 101, 116)) && __argc_in?(argc, 2, 2)
       return w_hash_set(recv, ptr_load_u64(slots) ## i64, ptr_load_u64(slots, 8) ## i64)
-    if sym == w_symbol_cstr_has_key_q() && argc >= 1
+    if sym == w_symbol_cstr_has_key_q() && __argc_in?(argc, 1, 1)
       return w_hash_has_key(recv, ptr_load_u64(slots) ## i64)
-    if sym == __wv_sso_sym4(107, 101, 121, 115)
+    if sym == __wv_sso_sym4(107, 101, 121, 115) && __argc_in?(argc, 0, 0) # :keys
       return w_hash_keys(recv)
-    if sym == w_str_to_sym(w_rt_string_n_cstr_6(0x7365756C6176)) # :values
+    if sym == w_str_to_sym(w_rt_string_n_cstr_6(0x7365756C6176)) && __argc_in?(argc, 0, 0) # :values
       return w_hash_values(recv)
-    if sym == w_str_to_sym(w_rt_string_n_cstr_6(0x6574656C6564)) && argc >= 1 # :delete
+    if sym == w_str_to_sym(w_rt_string_n_cstr_6(0x6574656C6564)) && __argc_in?(argc, 1, 1) # :delete
       return w_hash_delete(recv, ptr_load_u64(slots) ## i64)
-    if __sym_eq_ascii(sym, 0x21656772656D, 0, 6) && argc >= 1 # :merge!
+    if __sym_eq_ascii(sym, 0x21656772656D, 0, 6) && __argc_in?(argc, 1, 1) # :merge!
       other_v = ptr_load_u64(slots) ## i64
       if __wv_is_hash?(other_v)
         ohm = WHashMetaView.at(other_v & -16)
@@ -1657,7 +1857,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
             w_hash_set(recv, ok, ptr_load_u64(ohm$values ## i64, oi << 3) ## i64)
           oi += 1
       return recv
-    if sym == __wv_sso_sym4(101, 97, 99, 104) && argc >= 1 # :each
+    if sym == __wv_sso_sym4(101, 97, 99, 104) && __argc_in?(argc, 1, 1) # :each
       cl = ptr_load_u64(slots, (argc - 1) << 3) ## i64
       hm = WHashMetaView.at(recv & -16)
       used = hm$used ## i64
@@ -1668,16 +1868,16 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
           w_closure_call_2(cl, hk, ptr_load_u64(hm$values ## i64, i << 3) ## i64)
         i += 1
       return recv
-    if sym == __wv_sso_sym4(115, 105, 122, 101)
+    if sym == __wv_sso_sym4(115, 105, 122, 101) && __argc_in?(argc, 0, 0) # :size
       return __wv_box_int(WHashMetaView.at(recv & -16)$count ## i64)
   if __wv_is_strbuf?(recv)
-    if sym == __wv_sso_sym4(116, 111, 95, 115)
+    if sym == __wv_sso_sym4(116, 111, 95, 115) && __argc_in?(argc, 0, 0) # :to_s
       return w_strbuf_to_s(recv)
-    if (sym == __wv_sso_sym2(60, 60) || sym == __wv_sso_sym1(43) || sym == w_str_to_sym(w_rt_string_n_cstr_6(0x646E65707061))) && argc >= 1
+    if (sym == __wv_sso_sym2(60, 60) || sym == __wv_sso_sym1(43) || sym == w_str_to_sym(w_rt_string_n_cstr_6(0x646E65707061))) && __argc_in?(argc, 1, 1)
       return w_strbuf_append(recv, w_to_s(ptr_load_u64(slots) ## i64))
-    if sym == ((0xFFF9_0000_0000_000B | (0x7261656C63 << 4)) ## i64) # :clear
+    if sym == ((0xFFF9_0000_0000_000B | (0x7261656C63 << 4)) ## i64) && __argc_in?(argc, 0, 0) # :clear
       return __ic_strbuf_clear_fn(recv, 0, 0)
-    if __sym_eq_ascii(sym, 0x3F6564756C636E69, 0, 8) && argc >= 1 # :include?
+    if __sym_eq_ascii(sym, 0x3F6564756C636E69, 0, 8) && __argc_in?(argc, 1, 1) # :include?
       sv0 = WStrBufView.at(recv & -16)
       sc0 = stack_alloc(16)
       ptr_store_u64(sc0, 0, 0)
@@ -1687,7 +1887,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
         na0 = w_rope_flatten(na0)
       nl0 = __str_ptr_len_fast(na0, ((na0 ## u64) >> 1) & 7, sc0, sc0 + 8)
       return __str_mem_search(sv0$data ## i64, sv0$size ## i64, ptr_load_u64(sc0, 8) ## i64, nl0) != 0 ? 2 : 1
-    if __sym_eq_ascii(sym, 0x775F737472617473, 0x3F687469, 12) && argc >= 1 # :starts_with?
+    if __sym_eq_ascii(sym, 0x775F737472617473, 0x3F687469, 12) && __argc_in?(argc, 1, 1) # :starts_with?
       sv1 = WStrBufView.at(recv & -16)
       sc1 = stack_alloc(16)
       ptr_store_u64(sc1, 0, 0)
@@ -1697,7 +1897,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
         na1 = w_rope_flatten(na1)
       nl1 = __str_ptr_len_fast(na1, ((na1 ## u64) >> 1) & 7, sc1, sc1 + 8)
       return ((sv1$size ## i64) >= nl1 && memcmp(sv1$data ## i64, ptr_load_u64(sc1, 8) ## i64, nl1) == 0) ? 2 : 1
-    if sym == __wv_sso_sym2(91, 93) && argc >= 1
+    if sym == __wv_sso_sym2(91, 93) && __argc_in?(argc, 1, 1)
       sv = WStrBufView.at(recv & -16)
       sz_sb = sv$size ## i64
       si = __wv_as_int(ptr_load_u64(slots) ## i64)
@@ -1757,9 +1957,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       cid1 = ptr_load_u16(tc, tkey << 1) ## i64
       if cid1 > 0
         kp = ptr_load_u64(ct, (cid1 - 1) << 3) ## i64
-        mp = __method_lookup_chain(kp, sym, false, argc + 1)
-        if mp == 0
-          mp = __method_lookup_chain(kp, sym, false, -1)
+        mp = __core_method_lookup(kp, recv, key, sym, argc)
         if mp != 0
           return __bind_and_invoke_method(mp, recv, slots, argc)
 
@@ -1839,10 +2037,12 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
     if sm != 0
       return __bind_and_invoke_method(sm, recv, slots, argc)
     if sym == __wv_sso_sym3(110, 101, 119) # :new
-      obj_wv = w_object_new(recv)
       im = __method_lookup_chain(kp, sym, false, argc + 1)
       if im == 0
         im = __method_lookup_chain(kp, sym, false, -1)
+      if im == 0 && argc > 0
+        __no_constructor_error(kp, argc)
+      obj_wv = w_object_new(recv)
       if im != 0
         __bind_and_invoke_method(im, obj_wv, slots, argc)
         tls = WRtCoreTls.at(__rt_tls())
@@ -1851,26 +2051,26 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       return obj_wv
 
   # 9. Universal methods
-  if sym == __wv_sso_sym4(116, 111, 95, 115) # :to_s
+  if sym == __wv_sso_sym4(116, 111, 95, 115) && __argc_in?(argc, 0, 0) # :to_s
     return w_to_s(recv)
-  if sym == __wv_sso_sym4(104, 97, 115, 104) # :hash
+  if sym == __wv_sso_sym4(104, 97, 115, 104) && __argc_in?(argc, 0, 0) # :hash
     if __wv_is_instance?(recv)
       return (0xFFFA_0000_0000_0000 | (__splitmix64(recv ## u64) & 0x7FFF_FFFF_FFFF)) ## i64
     return w_public_hash(recv)
-  if sym == __wv_sso_sym4(110, 105, 108, 63) # :nil?
+  if sym == __wv_sso_sym4(110, 105, 108, 63) && __argc_in?(argc, 0, 0) # :nil?
     return recv == 0 ? 2 : 1
-  if sym == __wv_sso_sym2(61, 61) && argc >= 1 # :==
+  if sym == __wv_sso_sym2(61, 61) && __argc_in?(argc, 1, 1) # :==
     return w_eq(recv, ptr_load_u64(slots) ## i64)
-  if sym == __wv_sso_sym2(33, 61) && argc >= 1 # :!=
+  if sym == __wv_sso_sym2(33, 61) && __argc_in?(argc, 1, 1) # :!=
     return w_neq(recv, ptr_load_u64(slots) ## i64)
-  if sym == __wv_sso_sym3(60, 61, 62) && argc >= 1 # :<=>
+  if sym == __wv_sso_sym3(60, 61, 62) && __argc_in?(argc, 1, 1) # :<=>
     return w_spaceship(recv, ptr_load_u64(slots) ## i64)
-  if sym == ((0xFFF9_0000_0000_000B | (0x3F615F7369 << 4)) ## i64) && argc >= 1 # :is_a?
+  if sym == ((0xFFF9_0000_0000_000B | (0x3F615F7369 << 4)) ## i64) && __argc_in?(argc, 1, 1) # :is_a?
     return w_value_is_a(recv, ptr_load_u64(slots) ## i64)
   if sym == (0xFFF9_0000_000B_7C25 ## i64) && argc == 1 # :· middle-dot multiply
     if __wv_is_int?(recv) || __wv_is_double?(recv) || (((recv ## u64) >> 48) == 0xFFFD) || (__wv_is_obj?(recv) && (recv & 15) == 15)
       return ccall_nobox("w_mul", recv, ptr_load_u64(slots) ## i64)
-  if sym == w_str_to_sym(w_rt_string_from_u64x2(0x5F646E6F70736572, 0x3F6F74, 11)) && argc >= 1 # :respond_to?
+  if sym == w_str_to_sym(w_rt_string_from_u64x2(0x5F646E6F70736572, 0x3F6F74, 11)) && __argc_in?(argc, 1, 1) # :respond_to?
     mname = ptr_load_u64(slots) ## i64
     if __wv_is_instance?(recv)
       cid = WObjectMetaView.at(recv & -16)$class_id ## i64
@@ -1879,6 +2079,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       return __method_lookup_chain(recv & -16, mname, true, -1) != 0 ? 2 : 1
     return 1
 
+  __arity_check(recv, key, 0, sym, argc)
   err_sb = w_strbuf_new(__wv_box_int(96))
   w_strbuf_append(err_sb, w_rt_string_from_u64x2(0x646F6874654D6F4E, 0x75203A726F727245, 16))
   w_strbuf_append(err_sb, w_rt_string_from_u64x2(0x64656E696665646E, 0x20646F6874656D20, 16))

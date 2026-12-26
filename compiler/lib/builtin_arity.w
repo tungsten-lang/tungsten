@@ -1,25 +1,24 @@
 # Arity contracts for runtime-backed builtin methods.
 #
-# The C runtime implements many Core methods natively through per-type
-# inline-cache tables (runtime/runtime.c, the `w_ic_*_table` rows): Array
-# storage primitives, String scanning, Hash access, Int/Float/Decimal leaves,
-# and the Socket/Thread/Channel/Mmap handles. Those rows carry no source
-# signature, so a call with the wrong argument count used to be padded with
-# nil or silently truncated. This module is the compiler-side mirror of the
-# runtime rows: `[min, max]` is the argument count the native handler
-# consumes, a trailing block counted as one argument (that is how a block
-# reaches a builtin); max -1 means variadic.
+# The runtime's dispatcher (w_method_dispatch in core/runtime/objects.w)
+# implements many Core methods itself: Array storage primitives, String
+# scanning, Hash access, Int leaves, and the Socket and Mmap handles. Those
+# arms carry no source signature, so a call with the wrong argument count used
+# to be padded with nil or silently truncated. This module is the compiler-side
+# mirror of the `__builtin_arity` table there: `[min, max]` is the argument
+# count the native handler consumes, a trailing block counted as one argument
+# (that is how a block reaches a builtin); max -1 means variadic.
 #
 # Three checks consult it. Lowering (lowering/method_call.w) raises
 # E_LOWER_ARITY when the receiver's static type names one of these classes;
 # the interpreter (interpreter.w, dispatch on primitive receivers) raises the
-# same message at the call; the runtime checks its own rows on the IC-miss
-# path with the same message. TUNGSTEN_ARITY=off disables all three.
+# same message at the call; the runtime checks its own rows when a call matches
+# no arm, with the same message. TUNGSTEN_ARITY=off disables all three.
 #
 # scripts/check-core-dispatch-contracts.rb fails when a row here and the
 # runtime row disagree, and when either disagrees with a Core `.w`
 # declaration of the same method (the declaration is the source of truth).
-# Keep the class labels identical to w_ic_table_for_key in runtime.c.
+# Keep the class labels identical to __builtin_label in objects.w.
 
 -> builtin_method_arity(class_name, method_name)
   case class_name

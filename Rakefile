@@ -208,7 +208,7 @@ CONTRACT_TASKS = %w[
   typed_raw_wire compiler_images spec_classify compile_profiles fmt generic_constraints http_tls lint
   repl_contracts bit_install cache_gc cache_location run_lock build_store app_info_plist runtime_sources
   compiler_image_env host_cc_rule performance_ci frontend_fuzz fast_parse_parity linear_wire_postprocess
-  compile_reuse recycle_scopes build_self_host
+  compile_reuse recycle_scopes memory_limit build_self_host
 ].map { |name| "test:#{name}" } + RELEASE_PACKAGE_TASKS
 
 namespace :test do
@@ -274,6 +274,11 @@ namespace :test do
     scripts = %w[test-function-emit-cache test-library-wire-cache test-direct-buffer-emitter
                  test-parallel-compile-batch test-parallel-function-emitter test-parallel-midend]
     run_commands(*scripts.map { |name| ["bash", File.join(ROOT, "scripts/#{name}.sh")] })
+  end
+
+  desc "Verify TUNGSTEN_MEMORY_LIMIT stops a program that outgrows it"
+  task :memory_limit do
+    run_command "bash", File.join(ROOT, "scripts/test-memory-watchdog.sh")
   end
 
   desc "Verify every scope exit recycles its values exactly once"

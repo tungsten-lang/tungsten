@@ -249,6 +249,6 @@ SANDBOX_DENIED_HOST_METHODS = {"send" => true, "__send__" => true, "public_send"
       return false
     native_callable?(v)
 
-  # A native lambda (type Unknown, not a sync handle) called from script.
+  # A native lambda called from script.
   -> native_callable?(v)
-    type(v) == "Unknown" && ccall("w_sync_handle_kind_support", v) == 0
+    type(v) == "Closure"

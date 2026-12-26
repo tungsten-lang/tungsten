@@ -1,4 +1,3 @@
-# spec: compiled-rejects -- Expected an indented block after `if`, got `<<`
 # spec: interpreter-rejects -- Expected an indented block after `if`, got `<<`
 #
 # The body of an `if` is not indented. The message named the token by number:

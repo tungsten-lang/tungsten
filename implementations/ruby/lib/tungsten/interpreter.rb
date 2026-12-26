@@ -2740,7 +2740,8 @@ module Tungsten
                   return call_w_method_from_nodes(recv, method, node.args, block, call_node: node)
                 end
               end
-              undefined_method(recv, node)
+              # call_ruby_method_from_nodes answers Regexp#match_data itself.
+              undefined_method(recv, node) unless recv.is_a?(Regexp) && node.name == "match_data"
             end
             direct_result = call_ruby_method_from_nodes(recv, node.name, node.args, block)
             return direct_result unless direct_result.equal?(NO_DIRECT_CALL)

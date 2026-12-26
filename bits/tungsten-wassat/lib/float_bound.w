@@ -69,7 +69,7 @@
 -> wassat_fp_scaled(m,shift) (i64 i64) i64
   shift >= 0 ? m << shift : m >> (0-shift)
 
--> wassat_fp_support(rows,d)
+-> wassat_fp_support(rows,d,certificate = nil)
   n = d+1
   h = rows.size
   return nil if d < 1 || d > 7 || h < n || h > 16
@@ -113,6 +113,7 @@
       margin = wassat_fp_margin(matrix,weights,subset,d)
       if margin > 0
         wassat_prof_note("float_bound rows=[subset] weights=[weights] margin=[margin]")
+        certificate.push(weights) if certificate != nil
         return subset
     k = n-1
     while k >= 0 && subset[k] == h-n+k

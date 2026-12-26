@@ -11,6 +11,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -169,7 +170,7 @@ struct Database {
 
 struct Checker {
     Database db;
-    unique_ptr<Database> branch, projection;
+    unique_ptr<Database> branch, projection, path_basis;
     Row base;
     int learned = 0;
     int guard = 0;
@@ -464,6 +465,13 @@ struct Checker {
             Row copy(row);
             projection->add(copy);
         }
+        if (path_basis) {
+            // Only unconditional, verified additions enter the replacement
+            // database. It cannot help check any part of its own derivation.
+            Row copy(row);
+            path_basis->reserve(largest, large ? large_limit : limit);
+            path_basis->add(copy);
+        }
         if (blocked) index_clause(row);
         if (side && largest > original) recent[side < 0].push_back(row);
         db.add(row);
@@ -472,7 +480,7 @@ struct Checker {
     void read(const char* path, bool proof) {
         ifstream in(path);
         require(bool(in), "cannot open input");
-        bool separated = false;
+        bool separated = false, paths = false;
         bool progress = proof && getenv("WASSAT_CHECK_PROGRESS");
         string line;
         const int maximum = large ? large_limit : (guards ? gate_limit : limit);
@@ -493,6 +501,37 @@ struct Checker {
                 return x;
             };
             space();
+            // A path proof defines its extensions up front, then uses
+            // only guarded RUP. Forget the branch-local clauses before
+            // checking the covering argument. As with subtrees, never
+            // allow RAT on a pivot that may occur in a forgotten clause.
+            if (paths && p != end && *p == 'c') {
+                if (line == "c wassat cover") {
+                    backtrack();
+                    guards = paths = false;
+                }
+                continue;
+            }
+            if (proof && !guards && !blocked && !prefix && line == "c wassat basis") {
+                path_basis = make_unique<Database>();
+                path_basis->reserve(largest, maximum);
+                continue;
+            }
+            if (proof && !guards && !blocked && !prefix && line == "c wassat paths") {
+                branch.reset();
+                projection.reset();
+                run = guard = 0;
+                rat_floor = largest;
+                // A subset suffices for RUP. The RAT floor also covers
+                // pivots occurring in the discarded original database.
+                if (path_basis) {
+                    path_basis->reserve(largest, maximum);
+                    db = std::move(*path_basis);
+                    path_basis.reset();
+                }
+                guards = paths = true;
+                continue;
+            }
             if (proof && !guards && !blocked && !prefix && line == "c wassat projection") {
                 projection = make_unique<Database>();
                 projection->reserve(largest, large ? large_limit : limit);

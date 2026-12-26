@@ -5,8 +5,15 @@ use ../lib/wassat
 # alternative modes and a pair of activity variables per mode.
 # Slot overflow variables are 32 and 33. The last two roots forbid
 # mode 23 of the first job and mode 26 of the second, respectively.
--> inferred_fixture(share = false, incomplete = false)
+-> inferred_fixture(share = false, incomplete = false, diagram = false)
   lines = ["1 0", "-32 0", "-33 0", "-34 0", "-35 0", "-23 34 0", "-26 35 0"]
+  slots = [32, 33]
+  nv = 35
+  if diagram
+    # Both budgets have a child numbered after its positive root.
+    lines = ["1 0", "-23 -36 0", "36 -34 0", "34 0", "-26 -37 0", "37 -35 0", "35 0"]
+    slots = [-32, -33]
+    nv = 37
   i = 0
   while i < 3
     m = 23 + 3*i
@@ -20,12 +27,15 @@ use ../lib/wassat
       j = 0
       while j < 3*i
         b = 5 + 2*j
-        lines.push("-[a] -[b] 32 0")
-        lines.push("-[a+1] -[b+1] 33 0") unless share && i == 2 && k == 2 && j == 5
+        lines.push("-[a] -[b] [slots[0]] 0")
+        lines.push("-[a+1] -[b+1] [slots[1]] 0") unless share && i == 2 && k == 2 && j == 5
         j += 1
       k += 1
     i += 1
-  wassat_parse_cnf_native("p cnf 35 [lines.size]\n" + lines.join("\n") + "\n")
+  if diagram
+    lines.push("32 0")
+    lines.push("33 0")
+  wassat_parse_cnf_native("p cnf [nv] [lines.size]\n" + lines.join("\n") + "\n")
 
 describe "Project scheduling from DIMACS" ->
   it "infers the projection and refutes three jobs in two slots" ->
@@ -36,6 +46,16 @@ describe "Project scheduling from DIMACS" ->
     expect(w[14]).to eq(5)
     expect(w[17]).to eq(10)
     expect(w[13]).to eq(1)
+
+  it "recovers positive diagram roots and restores original auxiliary signs" ->
+    w = i64[27]
+    closed = inferred_fixture(false, false, true)
+    expect(wassat_project_auto(closed, w, clock_ms()+30000, 1)).to eq(true)
+    expect(w[17]).to eq(10)
+    f = inferred_fixture(true, false, true)
+    model = i64[37]
+    expect(wassat_project_auto(f, w, clock_ms()+30000, 1, nil, model)).to eq(false)
+    expect(wassat_model_satisfies?(f,model)).to eq(true)
 
   it "retains a simultaneous pair permitted in only the second slot" ->
     w = i64[27]

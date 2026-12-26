@@ -47,6 +47,43 @@ describe "native gate-miter sweep" ->
     r = wassat_gm_solve(f, plan, WASSAT_PROOF_DRAT, nil, true)
     expect(r["status"]).to eq(-1)
 
+  it "checks simulated constants and equalities even with one-way gates" ->
+    # 5 compares two identical AND gates. Omitting the reverse
+    # implication of 4 lets it be false when both inputs are true.
+    rows = ["-3 1", "-3 2", "3 -1 -2", "-4 2", "-4 1",
+      "-5 3", "-5 -4", "5 -3 4", "-6 5", "-6 1", "6 -5 -1", "6"]
+    open_case = wassat_parse_cnf_native("p cnf 6 12\n"+rows.join(" 0\n")+" 0\n")
+    complete = rows.join(" 0\n").replace("-5 3", "4 -1 -2 0\n-5 3")
+    closed = wassat_parse_cnf_native("p cnf 6 13\n"+complete+" 0\n")
+    plan = wassat_gm_partial(open_case)
+    expect(plan["pairs"]).to eq([4,3,5,0])
+    r = wassat_gm_solve(open_case,plan,WASSAT_PROOF_NONE,nil,true)
+    expect(r["status"]).to eq(1)
+    expect(wassat_model_satisfies?(open_case,r["model"])).to eq(true)
+    r = wassat_gm_solve(closed,wassat_gm_partial(closed),WASSAT_PROOF_DRAT,nil,true)
+    expect(r["status"]).to eq(-1)
+
+  it "checks a disjunction of one-way failures against all input clauses" ->
+    rows = []
+    8.times -> (i)
+      rows.push("-[2+i] 1")
+      rows.push("-[2+i] -1")
+    rows.push("10 2 3")
+    6.times -> (i) rows.push("[11+i] -[10+i] [4+i]")
+    rows.push("-16")
+    text = "p cnf 16 [rows.size]\n"+rows.join(" 0\n")+" 0\n"
+    f = wassat_parse_cnf_native(text)
+    goals = wassat_gm_cases(f)
+    expect(goals).to eq([2,3,4,5,6,7,8,9])
+    r = wassat_case_loop(f,goals,WASSAT_PROOF_DRAT,nil)
+    expect(r["status"]).to eq(-1)
+    # Leave the last branch open. Replacing a duplicate premise
+    # must not turn a failed assumption into an unconditional result.
+    g = wassat_parse_cnf_native(text.replace("-9 -1 0","-9 1 0"))
+    r = wassat_case_loop(g,wassat_gm_cases(g),WASSAT_PROOF_NONE,nil)
+    expect(r["status"]).to eq(1)
+    expect(wassat_model_satisfies?(g,r["model"])).to eq(true)
+
   it "leaves a model intact when a speculative match has the wrong polarity" ->
     f = gm_fixture(-1)
     plan = { "assertion": -1, "ranked": true, "pairs": [4,-5,2,-3] }

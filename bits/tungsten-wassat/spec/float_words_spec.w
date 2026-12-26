@@ -154,6 +154,10 @@ describe "Bounded floating-point inequalities" ->
     expect(w.accumulate(1,one,w.number(127,4194304,1))).to eq(w.number(126,0,1))
     expect(w.accumulate(1,one,w.number(0,1))).to eq(one)
     expect(w.accumulate(1,w.number(0,1),w.number(0,1))).to eq(w.number(0,2))
+    # Initial -0 matters at the minimum exponent, including exact zero.
+    expect(w.accumulate(1,nil,w.number(0,0,1),1)).to eq(w.number(0,0,1))
+    expect(w.accumulate(1,nil,w.number(0,0,1))).to eq(w.number(0,0))
+    expect(w.accumulate(1,nil,w.number(0,1),1)).to eq(w.number(0,1))
     half = w.normalize(1,w.constant(1 << 46,48),w.constant(0,8),0)
     expect(half).to eq([w.constant(126,8),w.constant(0,23)])
     z = wassat_query_destroy(owner)
@@ -163,7 +167,10 @@ describe "Bounded floating-point inequalities" ->
     # 0.5 x <= 0.5 and 0.5 x >= 1.
     upper = [terms,1056964608,true]
     lower = [terms,1065353216,false]
-    expect(wassat_fp_support([upper,lower],1).size).to eq(2)
+    cert = []
+    expect(wassat_fp_support([upper,lower],1,cert).size).to eq(2)
+    expect(cert.size).to eq(1)
+    expect(cert[0][0]).to eq(cert[0][1])
     expect(wassat_fp_support([lower,lower],1)).to eq(nil)
     expect(wassat_fp_support([upper,[terms,1056964609,false]],1)).to eq(nil)
     expect(wassat_fp_support([upper,[[[0,16777216,0,0]],1065353216,false]],1)).to eq(nil)
@@ -181,3 +188,27 @@ describe "Bounded floating-point inequalities" ->
     expect(wassat_fp_margin(m,weights,sub,1)).to eq(1)
     weights[0] = -1
     expect(wassat_fp_margin(m,weights,sub,1)).to eq(0)
+
+  it "requires both polarities of a guarded gate and tracks signed aliases" ->
+    # 4 = 1 & !2 & 3, 5 = !4, 6 = 1 XOR 2. The last clause is a guard.
+    rows = [[3,-4],[1,-4],[-2,-4],[-3,2,-1,4],[4,5],[-4,-5],
+            [1,2,-6],[-1,-2,-6],[1,-2,6],[-1,2,6],[-3,6]]
+    f = cone_fixture_flat(rows,6)
+    a = i32[256]
+    defs = i32[7]
+    parent = i32[7]
+    rest = i32[16]
+    count = wassat_fg_decode(f["flat_lits"],f["flat_offs"],f["flat_lens"],rows.size,a,defs,parent,rest)
+    expect(count).to eq(1)
+    expect(rest[0]).to eq(10)
+    expect(a[defs[4]]).to eq(3)
+    expect(a[defs[4]+1]).to eq(65536)
+    expect(a[defs[4]+3]).to eq(-2)
+    expect(a[defs[6]+1]).to eq(26214)
+    expect(wassat_fg_find(parent,5)).to eq(-4)
+    expect(wassat_fg_merge(parent,4,5)).to eq(false)
+    expect(wassat_float_refute(f,clock_ms()+1000,true)).to eq(false)
+    rows[3] = [-3,-2,-1,4]
+    f = cone_fixture_flat(rows,6)
+    expect(wassat_fg_gate(f["flat_lits"],f["flat_offs"],f["flat_lens"],0,4,4,a,1)).to eq(0)
+    expect(wassat_fg_gate(f["flat_lits"],f["flat_offs"],f["flat_lens"],6,9,6,a,1)).to eq(0)

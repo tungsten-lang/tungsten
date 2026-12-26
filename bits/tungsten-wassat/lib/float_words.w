@@ -3,6 +3,7 @@
 # Local definitions introduce only fresh, total Boolean functions. They
 # cannot by themselves restrict an assignment of the original variables.
 use float_products
+use float_guards
 use float_bound
 
 + WassatFloatWords
@@ -221,8 +222,8 @@ use float_bound
     result.push(term[3] == 1 ? 0-x[31] : x[31])
     result
 
-  -> accumulate(id,prev,term)
-    sign = -1
+  -> accumulate(id,prev,term,initial = -1)
+    sign = initial
     a = self.constant(-126,8)
     u = self.constant(0,24)
     if prev != nil
@@ -286,7 +287,7 @@ use float_bound
     sum = nil
     j = 0
     while j < @graph.width
-      sum = self.accumulate(@graph.adder(r,j),sum,products[@graph.width-1-j])
+      sum = self.accumulate(@graph.adder(r,j),sum,products[@graph.width-1-j],@graph.initial_sign)
       j += 1
     # Negative magnitudes run in descending order. Both encodings of
     # zero compare on the same side of the nonzero bound.
@@ -341,16 +342,19 @@ use float_bound
 # Search only proposes the layout, words, coefficients and combination.
 # Nothing can close the original until the input bounds, multiplier cuts
 # and every row in that combination have been established.
--> wassat_float_refute(formula,deadline)
+-> wassat_float_refute(formula,deadline,guarded = false)
   n = formula["nvars"]
   return false if n < 3 || n > 1000000 || clock_ms() >= deadline
   return false if formula["flat_ncl"] < n || formula["flat_ncl"] > 6*n
-  graph = WassatFloatCircuit.new(formula)
+  graph = guarded ? WassatGuardedFloat.new(formula) : WassatFloatCircuit.new(formula)
   return false unless graph.layout
+  if guarded
+    return false unless graph.project && graph.circuit
   return false unless wassat_fp_verify(graph,-1,nil,deadline)
   rows = graph.recover(deadline)
   return false if rows == nil
-  subset = wassat_fp_support(rows,graph.width)
+  certificate = []
+  subset = wassat_fp_support(rows,graph.width,certificate)
   return false if subset == nil
   return false unless wassat_fp_verify_products(graph,rows,deadline)
   k = 0
@@ -359,4 +363,6 @@ use float_bound
     return false unless wassat_fp_verify(graph,r,rows[r],deadline)
     wassat_prof_note("float_bound verified row=[r]")
     k += 1
+  if guarded && env("WASSAT_FLOAT_WITNESS") == "1"
+    graph.witness(rows,subset,certificate[0])
   clock_ms() < deadline

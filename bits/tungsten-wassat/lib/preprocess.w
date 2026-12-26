@@ -201,6 +201,7 @@ WASSAT_PRE_AND2_MAX_CLAUSES = 2000000
     @wrat_lines = []
     @drat_lines = []
     @dbytes = nil
+    @drat_prefix_path = nil
     @dbpos = 0
     @flat_drat = false
     @arenas_released = false
@@ -511,10 +512,11 @@ WASSAT_PRE_AND2_MAX_CLAUSES = 2000000
     0
 
   # Downstream DRAT solver ingests flat mirrors directly without boxed clauses.
-  -> enable_flat_proof_output
+  -> enable_flat_proof_output(path = nil)
     @flat_proof_output = true
     if @emit_drat && !@emit_wrat
       @flat_drat = true
+      @drat_prefix_path = path unless path == "-"
       @dbytes = u8[262144] if @dbytes == nil
       @dbpos = 0
     0
@@ -647,6 +649,12 @@ WASSAT_PRE_AND2_MAX_CLAUSES = 2000000
   # ---- proof emission -------------------------------------------------------
 
   -> ensure_dbytes(n)
+    # Spill complete lines to the reserved temporary file before the
+    # prefix can exceed a typed array. Keep the last chunk for the
+    # usual artifact handoff, including a preprocessing refutation.
+    if @drat_prefix_path != nil && @dbpos >= 1048576
+      raise "cannot write preprocessing proof" unless wassat_append_bytes_n(@drat_prefix_path, @dbytes, @dbpos)
+      @dbpos = 0
     need = @dbpos + 16 * n + 32
     if @dbytes == nil
       cap = 262144

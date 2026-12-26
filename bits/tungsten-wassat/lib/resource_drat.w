@@ -94,11 +94,14 @@ use hall_drat
   # across posts once, independently of the rows that selected the posts.
   -> channels(picks, options, guarded)
     n = options.size
-    return false if n < 2 || n > 128 || picks.empty?
+    # Guarded exclusions are checked once per pair of posts. Without
+    # guards the same loop runs for every pair of rows as well.
+    return false if n < 2 || n > 256 || (!guarded && n > 128) || picks.empty?
     @width = options[0].size-(guarded ? 1 : 0)
     return false if @width < 1 || @width >= picks.size || @width > 40
     colors = []; p = 0
     while p < n
+      return false if clock_ms() >= @deadline
       r = options[p]
       return false if r.size != options[0].size
       xs = []; h = 0
@@ -160,7 +163,7 @@ use hall_drat
     heads = i32[4*nv+6]; colors = i32[WASSAT_RELAY_MAX_NODES]
     return false unless wassat_relay_extract(@formula["flat_lits"],@formula["flat_offs"],@formula["flat_lens"],nv,nc,st,ids,column,heads,colors) == 1
     n = st[3]; width = st[2]
-    return false if n > 128 || width < 1 || width > 40 || st[4] != n*width
+    return false if width < 1 || width > 40 || st[4] != n*width
     picks = []; options = []; i = 0
     while i <= width
       xs = @clauses[ids[i]]

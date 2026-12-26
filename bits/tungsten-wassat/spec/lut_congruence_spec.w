@@ -92,4 +92,27 @@ describe "Checked small-function congruence" ->
     m = i64[16]; m[7] = 64000001
     expect(wassat_lut_stop(m, i64[4], 0)).to eq(3)
 
+describe "Topologically ordered gates" ->
+  it "folds complemented copies and tests the residual assertion" ->
+    rows = [[1]]
+    lut_test_gate(rows,4,[2,3],8)
+    lut_test_gate(rows,5,[3,2],7)
+    lut_test_gate(rows,6,[4,5],6)
+    rows = rows.map -> (row) row.reverse
+    rows.push([7,-1,-6])
+    rows.push([-7])
+    m = i64[16]
+    f = lut_test_flat(rows,7)
+    expect(wassat_lut_ordered(f,m,clock_ms()+10000)).to eq(true)
+    expect(m[1]).to eq(3)
+    expect(m[3]).to eq(1)
+    expect(wassat_lut_ordered(f,i64[16],clock_ms()-1)).to eq(false)
+    rows[13] = [7,-1,6]
+    expect(wassat_lut_ordered(lut_test_flat(rows,7),i64[16],clock_ms()+10000)).to eq(false)
+    rows[13] = [7,-1,-6]
+    # Lose one of the defining clauses. A one-way implication may
+    # no longer justify substituting this gate in the XOR.
+    rows[1] = rows[2]
+    expect(wassat_lut_ordered(lut_test_flat(rows,7),i64[16],clock_ms()+10000)).to eq(false)
+
 spec_summary

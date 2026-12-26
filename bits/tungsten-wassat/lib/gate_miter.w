@@ -570,6 +570,7 @@ use circuit_cones
   z = ccall("w_value_free_w", art["gone"])
   solver.stream_proofs(nil, path) if path != nil
   pairs = plan["pairs"]
+  partial = plan["partial"] == true
   ranked = plan["ranked"] == true
   if ranked
     solver.disable_walk
@@ -587,7 +588,7 @@ use circuit_cones
       ci -= 1
       v = lits[offs[ci]].abs
       first[v] = ci+1 if v != assertion.abs
-  solver.enable_focused_only if focus
+  solver.enable_focused_only if focus || partial
   # A short parallel scout can discard most of a productive sweep before
   # the comparator is restored. For a long solve, give the equivalence
   # queries time to finish even when the portfolio has other workers.
@@ -598,6 +599,7 @@ use circuit_cones
   # Reserve time for the final solve after restoring the comparator.
   deadline = started + 4200000 if ranked
   final_cap = fast_coop ? 10000 : 200000
+  deadline = started + 1200000 if partial
   i = 0
   proved = 0
   profile = env("WASSAT_PROFILE") == "1"
@@ -612,7 +614,10 @@ use circuit_cones
       unless local_proof
         cap = ranked && i+2 == pairs.size ? 400000 : 15000
         solver.promote_control_vars(vars) if focus
-        r = solver.solve_assuming_budget([u,0-v],localize ? 96 : cap)
+        # A zero partner denotes a unit candidate, checked once.
+        # A spurious match gets a small budget and no special status.
+        cap = 128 if partial
+        r = solver.solve_assuming_budget(v == 0 ? [u] : [u,0-v],localize ? 96 : cap)
         if localize && r["status"] == 0
           lines = wassat_gm_local(f,first,ids,matched,u,v,2048,mode,work)
           if lines == nil && clock_ms() < deadline
@@ -629,11 +634,12 @@ use circuit_cones
           elsif clock_ms() < deadline
             r = solver.solve_assuming_budget([u,0-v],cap)
         break unless local_proof || r["status"] == -1
-      fact = [0-u,v]
+      fact = v == 0 ? [0-u] : [0-u,v]
       solver.reset_query
       solver.log_clause(fact) if mode != WASSAT_PROOF_NONE
       solver.add_input_clause(fact)
       proved += 1
+      break if v == 0
       sign -= 2
     if focus && sign < -1
       matched[x] = y
@@ -651,6 +657,182 @@ use circuit_cones
   r = solver.solve_budget(final_cap)
   r["conflicts"] += work[1]
   z = ccall("w_value_free_w", work)
+  if path != nil
+    if r["status"] == -1
+      solver.flush_proof_sinks
+    else
+      solver.abort_proof_sinks
+    solver.close_proof_sinks
+  solver.release_arenas
+  r
+
+# The formulas produced by polarity-aware gate encoders may omit
+# implications. Simulate the full gates only to propose queries.
+# Each lemma still requires a refutation on the original clauses.
+-> wassat_gm_partial(f)
+  nv = f["nvars"]; nc = f["flat_ncl"]
+  return nil if nv < 2 || nv > 300000 || nc < 2 || nc > nv*3
+  lits = f["flat_lits"] ## i64[]
+  offs = f["flat_offs"] ## i64[]
+  lens = f["flat_lens"] ## i64[]
+  return nil if lens[nc-1] != 1
+  assertion = lits[offs[nc-1]]
+  return nil unless assertion.abs == nv
+  left = i32[nv+1]; right = i32[nv+1]; invert = i8[nv+1]
+  prev = 0
+  c = 0
+  while c < nc-1
+    at = offs[c]
+    v = lits[at].abs
+    return nil if v <= prev
+    prev = v
+    if lens[c] == 3
+      a = -lits[at+1]
+      b = -lits[at+2]
+      invert[v] = 1 if lits[at] < 0
+      c += 1
+    else
+      return nil unless lens[c] == 2 && lens[c+1] == 2 && lits[offs[c+1]] == lits[at]
+      a = lits[at+1]; b = lits[offs[c+1]+1]
+      invert[v] = 1 if lits[at] > 0
+      c += 2
+      if c < nc-1 && lens[c] == 3 && lits[offs[c]] == -lits[at]
+        c += 1
+    return nil if a.abs >= v || b.abs >= v
+    left[v] = a; right[v] = b
+  word = i64[nv+1]
+  sig = i64[nv+1]
+  # Complement a whole signature if the first simulation bit was
+  # set, so opposite polarities hash to the same bucket.
+  tail = i64[nv+1]
+  rng = i64[1]; rng[0] = 7357
+  j = 0
+  while j < 64
+    v = 1
+    while v <= nv
+      a = left[v]
+      if a == 0
+        z = wassat_xorshift32(rng) | (wassat_xorshift32(rng) << 32)
+      else
+        b = right[v]
+        x = word[a.abs]; y = word[b.abs]
+        x ^= -1 if a < 0
+        y ^= -1 if b < 0
+        z = x & y
+        z ^= -1 if invert[v] != 0
+      word[v] = z
+      if j == 0
+        tail[v] = -(z & 1)
+      t = z ^ tail[v]
+      sig[v] = ((sig[v] << 1) ^ (sig[v] >> 60)) ^ t
+      v += 1
+    j += 1
+  pairs = []
+  index = {}
+  v = 1
+  while v < nv
+    hash = sig[v]
+    if hash == 0
+      pairs.push(tail[v] == 0 ? v : -v)
+      pairs.push(0)
+    elsif index.has_key?(hash)
+      other = index[hash]
+      pairs.push(v)
+      pairs.push(tail[v] == tail[other] ? other : -other)
+    else
+      index[hash] = v
+    v += 1
+  # Spend the query budget only when many signals coincide.
+  return nil if pairs.size < nv / 4
+  { "assertion": assertion, "pairs": pairs, "ranked": true, "partial": true }
+
+# Starting from an asserted negative output, resolve a reached -v
+# against (v OR a OR b) and keep its two alternatives. Descending
+# variable order makes this terminate even with shared subtrees.
+# We need no converse gate implications or independence assumptions.
+-> wassat_gm_cases(f)
+  nv = f["nvars"]; nc = f["flat_ncl"]
+  return nil if nv < 2 || nv > 300000 || nc < 2 || nc > nv*3
+  lits = f["flat_lits"] ## i64[]
+  offs = f["flat_offs"] ## i64[]
+  lens = f["flat_lens"] ## i64[]
+  return nil if lens[nc-1] != 1 || lits[offs[nc-1]] != -nv
+  # Full AND circuits go to the simulated equivalence sweep.
+  return nil if nc == 3*(nv-lits[offs[0]].abs+1)+1
+  source = i32[nv+1]
+  c = 0
+  last = 0
+  while c < nc-1
+    p = offs[c]
+    return nil if lens[c] < 2 || lens[c] > 3 || lits[p].abs < last
+    last = lits[p].abs
+    if lens[c] == 3 && lits[p] > 0 && lits[p+1].abs < lits[p] && lits[p+2].abs < lits[p]
+      source[lits[p]] = p+1
+    c += 1
+  reachable = i8[nv+1]; reachable[nv] = 1
+  positive = i8[nv+1]
+  v = nv
+  while v > 0
+    if reachable[v] != 0 && source[v] > 0
+      reachable[v] = 0
+      p = source[v]
+      j = 0
+      while j < 2
+        x = lits[p+j]
+        if x > 0
+          positive[x] = 1
+        else
+          reachable[-x] = 1
+        j += 1
+    v -= 1
+  pairs = []
+  v = 1
+  while v <= nv
+    pairs.push(v) if positive[v] == 1
+    pairs.push(-v) if reachable[v] == 1
+    v += 1
+  return nil if pairs.size < 8 || pairs.size > 2048
+  pairs
+
+# A branch is a possible failing output in the disjunction. Solve
+# under its literal in the original formula. Only a failed assumption
+# can justify adding a permanent unit. A final unconditioned solve
+# checks the result even when not every branch has been settled.
+-> wassat_case_loop(f,pairs,mode,path)
+  solver = Wassat.from_flat(f["nvars"], wassat_raw_artifact(f,f["nvars"]), 0, mode)
+  solver.stream_proofs(nil,path) if path != nil
+  solver.disable_walk
+  solver.disable_inprocess
+  solver.enable_focused_only
+  left = pairs.size
+  start = clock_ms()
+  # Start with cheap obligations. Retain their units and learned
+  # clauses when increasing the conflict budget for harder cases.
+  budget = 4000
+  while budget <= 4000000 && left > 0 && clock_ms() < start+2000000
+    i = 0
+    while i < pairs.size && left > 0 && clock_ms() < start+2000000
+      x = pairs[i]
+      i += 1
+      next if x == 0
+      r = solver.solve_assuming_budget([x],budget)
+      if r["status"] == 1
+        if path != nil
+          solver.abort_proof_sinks
+          solver.close_proof_sinks
+        solver.release_arenas
+        return r
+      if r["status"] == -1
+        solver.reset_query
+        solver.log_clause([0-x]) if mode == WASSAT_PROOF_DRAT
+        solver.add_input_clause([0-x])
+        left -= 1
+        pairs[i-1] = 0
+      if env("WASSAT_PROFILE") == "1" && ((i & 15) == 0 || pairs.size < 40 || i == pairs.size)
+        wassat_prof_note("branches [i]/[pairs.size] left=[left] budget=[budget] conf=[r["conflicts"]] ms=[clock_ms()-start]")
+    budget *= 10
+  solver.reset_query
+  r = solver.solve_budget(left == 0 ? 1000 : 200000)
   if path != nil
     if r["status"] == -1
       solver.flush_proof_sinks

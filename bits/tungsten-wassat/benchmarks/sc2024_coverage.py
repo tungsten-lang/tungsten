@@ -16,7 +16,8 @@ CORPUS = "f4bba32c81cd9e7f773974977ee0b49c8a0ede4764366389f1dfaba954cd08da"
 EXCLUDED = "6ffbd4ce8d0467fe1be914cba5a293a37b0cf093564fbde316e585df3a2b2668"
 LIMITS = {"seq15": 15, "miter30": 30, "seq60": 60}
 GENERATORS = {"heavy", "obligation-drat", "independent-drat", "residue-drat", "chain-drat",
-              "threshold-drat", "matching-drat", "cover-drat", "bva-drat", "block-drat", "bdd-drat"}
+              "threshold-drat", "matching-drat", "cover-drat", "bva-drat", "block-drat", "bdd-drat",
+              "resource-drat"}
 CHECKERS = {"check_extensions", "drat-trim"}
 MEASUREMENTS = ("variables", "clauses", "bytes", "input_sha256",
                 *(k for run in LIMITS for k in (run, run + "_s")))

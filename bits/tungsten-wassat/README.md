@@ -753,9 +753,18 @@ use separate proof generators.
 
 The [first SC2024 measurements](docs/sc2024-coverage.md) cover 355 inputs.
 The [follow-up](docs/sc2024-followup.md) records timed trials on all 144
-open inputs and explains the independent checks. Audit the ledgers with
-`python3 benchmarks/sc2024_coverage.py` and
-`python3 benchmarks/sc2024_followup.py`.
+open inputs. The [third pass](docs/sc2024-long.md) covers the remaining
+21 and reports independent checks alongside decision times. The
+[latest retries](docs/sc2024-retry.md) add four verified UNSAT results
+within the limit, bringing timed coverage to 354 of 355 in scope.
+Wassat also proved the [remaining liveness circuit](docs/sc2024-retry.md#splitting-the-liveness-circuit-by-instruction-count)
+UNSAT in 14 cases. The separate runs took about 8,430 seconds in total.
+A [single-proof search](docs/sc2024-retry.md#one-proof-for-the-original-liveness-circuit)
+has passed small circuit tests. The full timed run remains open.
+Run
+`python3 benchmarks/sc2024_retry.py --open` to audit all four ledgers
+and list inputs still outside the 5,000-second limit.
+
 With `WASSAT_LONG_SEARCH=1`, Wassat can check a disjunction of output
 differences between two ordered circuits with up to 24 inputs. It
 evaluates 64 assignments at a time. For an independent exhaustive

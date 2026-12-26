@@ -2,7 +2,7 @@
 
 The first local sweep returned **166 decisions in 355 trials** at
 15 seconds per input. Targeted circuit checks and longer retries raised
-the combined result to **211 decisions**, including **156 with independent local checks**.
+the combined result to **211 decisions**, including **165 with independent local checks**.
 Of the 400 inputs, 144 remain open and 45 were excluded.
 These measurements used two releases on a shared machine. They do not
 estimate a full [5,000-second competition run](https://satcompetition.github.io/2024/tracks.html).
@@ -20,9 +20,9 @@ All decisions on inputs with published answers agreed.
 | Evidence | Decisions |
 | --- | ---: |
 | Checked SAT model | 102 |
-| Independently replayed Wassat DRAT proof | 38 |
+| Independently replayed Wassat DRAT proof | 47 |
 | Separate exhaustive check | 16 |
-| UNSAT supported by a published verdict only | 55 |
+| UNSAT supported by a published verdict only | 46 |
 | UNSAT report awaiting confirmation | 0 |
 
 Both measured releases predate the obligation search fix in `6c4c38a60`.
@@ -90,6 +90,23 @@ c++ -std=c++17 -O3 -pthread benchmarks/replay_vdw.cpp -o replay_vdw
 ./replay_vdw input.cnf 186 14 1 new-trace 3
 ```
 
+## Clique coloring and relayed pigeonholes
+
+Wassat supplied nine more proofs for decisions from the first sweep.
+Seven show that the vertices of a clique require more distinct colors
+than are available. In the other two, eight choices pass through 160 or
+170 relay positions to just seven classes. For each position the proof
+combines the condition that activates it with the selected class. That
+lets the generator check a pair of positions for a shared class once,
+regardless of which rows chose them. The guarded path now accepts up
+to 256 positions. The unguarded path still checks pairs of rows and
+retains its limit of 128 positions.
+
+Generation took 0.466 seconds in total. The independent forward checker
+replayed all nine proofs against the original formulas in 1.627 seconds.
+The seven clique proofs also matched proofs accepted by `drat-trim` byte
+for byte. These checks leave the original decision times unchanged.
+
 ## Measurement
 
 The [benchmark list](https://satcompetition.github.io/2024/) and the
@@ -116,7 +133,13 @@ Timeout measurements include process termination overhead.
   `603f2dad1553750d1508547e33a96fd60b62fbec1e6cbc21da768be49173d4b9`
   and a 30-second limit. The ledger selects this run for all 15
   comparisons, including the two already decided by the first release.
-* DRAT checks use separate runs of the first release. For a structural
+* The nine `resource-drat` proofs use release SHA-256
+  `3bb37162ec876ae4560ecf830b7e62f4e760af2c49fd765598d5491b042eb4b6`.
+  Run `WASSAT_LONG_SEARCH=1 WASSAT_PROFILE=1 wassat certify INPUT --resource-drat proof.drat`
+  and `check_extensions INPUT proof.drat`. The [checker](../competition/check_extensions.cpp)
+  binary had SHA-256
+  `103bd917efb589d3354b2dfc0da5b6e76c4eca64ec61e0e5e2b9279933511714`.
+* The other DRAT checks use separate runs of the first release. For a structural
   generator run `wassat certify INPUT --GENERATOR proof.drat`. For
   `heavy` run `WASSAT_DRAT_ARM=heavy wassat INPUT --sequential --drat proof.drat`.
   The named checker replayed the proof against the original CNF.

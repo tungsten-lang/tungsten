@@ -18,6 +18,8 @@ use block_csp
     x = parent[x]
   x
 
+use robin_flex
+
 + WassatCalendar
   -> new(@n)
     @m = @n-1
@@ -33,6 +35,7 @@ use block_csp
     @inputs = i32[262144]
     @length = 0
     @groups = @slots
+    @weighted = false
     @patterns = i64[@n]
     @rng = i64[1]
     @rng[0] = 849
@@ -100,6 +103,7 @@ use block_csp
     negative = false
     unit = false
     breaks = false
+    venues = false
     while i >= 0
       pos = offs[i]; last = pos+lens[i]
       unit = true if lens[i] == 1
@@ -107,10 +111,7 @@ use block_csp
         lit = lits[pos]; x = lit.abs
         pos += 1
         next if x > @primary
-        # The middle bank links the venue flags to games and breaks.
-        if x > @games && x <= @venues
-          @length = start
-          return true
+        venues = true if x > @games && x <= @venues
         breaks = true if x > @venues
         positive = true if lit > 0
         negative = true if lit < 0
@@ -125,12 +126,35 @@ use block_csp
     return true if count == 0 || positive == negative
     return false if @groups >= @low.size
     kind = 0
-    if breaks
+    if venues
+      # Mixed links define home and break flags. Pure venue rows
+      # constrain the home patterns themselves, including fixed dates.
+      kind = 3
+      j = start
+      while j < start+count
+        return true if @inputs[j] <= @games || @inputs[j] > @venues
+        j += 1
+    elsif breaks
       kind = 1
       j = start
       while j < start+count
         return true if @inputs[j] <= @venues
         j += 1
+    elsif negative && count == 2
+      # Some AMO encodings also contain thousands of explicit pairs.
+      # The fixture representation already excludes two dates of one
+      # game and two games sharing a team on one date.
+      x = @inputs[start]-1; y = @inputs[start+1]-1
+      a = x / @width; b = y / @width
+      if a == b
+        @weighted = true
+        return true
+      if x%@width == y%@width
+        u = a / @m; v = a%@m
+        t = b / @m; w = b%@m
+        v += 1 if v >= u
+        w += 1 if w >= t
+        return true if u == t || u == w || v == t || v == w
     elsif count == @width
       # Exclude ordinary exact-one rows. A joint home restriction
       # contains all home games of two teams on the same date.
@@ -152,6 +176,7 @@ use block_csp
     elsif count == 3*@m && cap == 2
       # Three consecutive dates are scored directly on the patterns.
       return true
+    @weighted = true if kind == 3
     @kind[@groups] = kind
     if positive
       @low[@groups] = unit && count > 1 ? 2 : 1
@@ -197,7 +222,9 @@ use block_csp
         j = @first[k]
         while j < @first[k+1]
           x = @inputs[j]-1
-          if @kind[k] == 1
+          if @kind[k] == 3
+            count += home((x-@games) / @width,x%@width)
+          elsif @kind[k] == 1
             b = x-@venues
             team = b / (2*(@width-1))
             r = (b / 2)%(@width-1)+1
@@ -269,6 +296,7 @@ use block_csp
           @rules[x] = j+1
           j += 1
       k += 1
+    @weight = i32[@groups]
     @counts = i32[@groups]
     @bad = i32[@groups+1]
     @index = i32[@groups]
@@ -320,9 +348,9 @@ use block_csp
     while p < @begin[j+1]
       k = @group[p]
       if @counts[k] >= @high[k]
-        d += @low[k] > 0 ? 3 : 1
+        d += @weight[k]
       elsif @counts[k] < @low[k]
-        d -= 3
+        d -= @weight[k]
       p += 1
     d
 
@@ -364,6 +392,8 @@ use block_csp
       @heads[k] = 0
       @index[k] = 0
       @counts[k] = 0
+      @weight[k] = @low[k] > 0 ? 3 : 1
+      @weight[k] *= 8 if @weighted
       touch(k,0) if @kind[k] == 0
       k += 1
     t = 1
@@ -396,7 +426,15 @@ use block_csp
     k = @bad[1+draw(@nb)]
     p = @heads[k]
     return false if p == 0
-    noisy = draw(1000) < 130
+    # Tight calendars can spend most moves trading the same conflicts.
+    # Increase the cost of a stuck rule and periodically decay it toward
+    # the baseline. Retain faster restarts for ordinary fixture rows.
+    if @weighted && step > 0 && step%12000 == 0
+      i = 0
+      while i < @groups
+        @weight[i] = (@weight[i]+(@low[i] > 0 ? 24 : 8)) >> 1
+        i += 1
+    noisy = draw(1000) < (@weighted ? 12 : 130)
     best = 1000000
     count = 0
     while p != 0
@@ -417,7 +455,7 @@ use block_csp
         i += 1
         next if y == x || (x != j && y != j)
         d = noisy ? 0 : price(y)-prev
-        d += 4 if !noisy && @moved[y]+7 >= step
+        d += (@weighted ? 30 : 4) if !noisy && @moved[y]+7 >= step
         if d < best
           best = d
           count = 0
@@ -425,6 +463,8 @@ use block_csp
           @ties[count] = y
           count += 1
       change(x,1)
+    if @weighted && best >= 0 && !noisy && count > 0
+      @weight[k] += 1
     return true if count == 0
     y = @ties[draw(count)]
     pair = y / @m
@@ -451,18 +491,26 @@ use block_csp
 
   -> search(f, deadline)
     return nil unless read(f["flat_lits"],f["flat_offs"],f["flat_lens"],f["flat_ncl"],f["nvars"])
+    if @weighted
+      flex = WassatFlexCalendar.new(@n)
+      if flex.setup(@groups,@first,@inputs,@kind,@low,@high)
+        result = flex.search(f,deadline)
+        return result if result != nil
     prepare
     i = 0
     while i < 500 && clock_ms() < deadline
       i += 1
       next unless pattern(deadline) && initialize_games
       step = 0
-      while step < 500000 && @nb > 0
+      best = @nb
+      limit = @weighted ? 3200000 : 500000
+      while step < limit && @nb > 0
         return nil if (step & 4095) == 0 && clock_ms() >= deadline
         break unless move(step)
         step += 1
+        best = @nb if @nb < best
       if env("WASSAT_PROFILE") == "1"
-        wassat_prof_note("robin_calendar attempt=[i] groups=[@groups] steps=[step] remaining=[@nb]")
+        wassat_prof_note("robin_calendar attempt=[i] groups=[@groups] steps=[step] remaining=[@nb] best=[best]")
       if @nb == 0
         values = i8[f["nvars"]+1]
         x = 1

@@ -8,6 +8,15 @@ use lib/driver_modules
 use lib/interpreter
 use lib/repl
 use lib/wit/scenes/date
+
++ ReplCompilerImage < CompilerImage
+  -> interpreter(args)
+    Interpreter.new(args)
+
+  -> start_repl(jit_mode, hot_mode)
+    REPL.new(Interpreter.new([]), jit_mode, hot_mode).start()
+
+compiler_image = ReplCompilerImage.new()
 use tungsten_driver
 
 Tungsten.PROTECT_THE_CORE!

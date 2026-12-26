@@ -1,4 +1,3 @@
-# spec: compiled
 # The boxing bridge itself takes a raw i128. Check the high word using a
 # decimal comparison outside the wide-integer path, including negative input.
 -> check_wide(label, value, expected)

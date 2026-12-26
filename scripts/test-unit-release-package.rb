@@ -1,15 +1,15 @@
 # frozen_string_literal: true
 
 # The release package, end to end, from this checkout: scripts/package-release.sh
-# builds it from HEAD's tree plus the installed compiler and its compiler
-# images, and scripts/validate-release-package.sh must accept it in full mode
+# builds it from HEAD's tree plus the installed compiler, its compiler images
+# and Cinder, and scripts/validate-release-package.sh must accept it in full mode
 # (structure, unit registry lexing, the REPL image's external unit history,
 # the Metal image starting, and a program compiled, linked and run by the
 # packaged launcher), then reject it when a required file is taken away.
 #
-# The images stand in for a release artifact's: here they are the host's own
-# (build/compiler-images), which is fine for a package that never
-# leaves this machine.
+# The images and Cinder stand in for a release artifact's: here they are the
+# host's own (build/compiler-images, bits/tungsten-cinder/bin), which is fine
+# for a package that never leaves this machine.
 #
 # Needs a built compiler and images (bin/tungsten build) and a committed tree:
 # the package is cut from HEAD, not from the working files.
@@ -27,6 +27,8 @@ kinds = %w[repl metal]
 host_images = File.join(root, "build/compiler-images")
 compiler = File.join(root, "bin/tungsten-compiler")
 abort "no compiler at #{compiler}: run bin/tungsten build" unless File.executable?(compiler)
+cinder = File.join(root, "bits/tungsten-cinder/bin/cinder")
+abort "no Cinder backend at #{cinder}: run bin/tungsten build" unless File.executable?(cinder)
 kinds.each do |kind|
   image = File.join(host_images, "tungsten-#{kind}")
   abort "no #{kind} compiler image at #{image}: run bin/tungsten build" unless File.executable?(image)
@@ -50,6 +52,11 @@ Dir.mktmpdir("tungsten-release-unit-test") do |tmp|
     end
   end
   out, err, status = Open3.capture3("bash", package_script, File.join(artifact, "tungsten-compiler"), label, packages)
+  abort "a compiler without its Cinder backend was packaged\n#{out}#{err}" if status.success? || !(out + err).include?("Cinder backend is missing")
+  puts "PASS release package refuses an artifact without Cinder"
+  FileUtils.cp(cinder, File.join(artifact, "cinder"), preserve: true)
+
+  out, err, status = Open3.capture3("bash", package_script, File.join(artifact, "tungsten-compiler"), label, packages)
   abort out + err unless status.success?
   archive = File.join(packages, package + ".tar.gz")
   abort "package-release.sh did not write #{archive}\n#{out}#{err}" unless File.file?(archive)
@@ -64,6 +71,7 @@ Dir.mktmpdir("tungsten-release-unit-test") do |tmp|
   # cwd, start both images, and build a program that runs. Each required file
   # is then removed in turn; the validator must name it.
   [nil, "data/unit_names.txt", "data/unit_registry.json", "data/unit_metadata.tsv",
+   "bits/tungsten-cinder/bin/cinder",
    "build/compiler-images/tungsten-repl", "build/compiler-images/tungsten-metal"].each do |missing|
     saved = File.join(tmp, "saved")
     FileUtils.mv(File.join(package_root, missing), saved) if missing

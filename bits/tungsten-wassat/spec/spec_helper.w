@@ -2,6 +2,3 @@
 
 use spec
 use ../lib/wassat
-
-Test.configure -> (config)
-  config.formatter = :documentation

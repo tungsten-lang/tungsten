@@ -34,8 +34,19 @@ module Tungsten
     end
 
     # An interpolation contains exactly one expression, just like the self-hosted parser.
-    def self.parse_expression_fragment(str, scopes = [])
-      new(str).parse_fragment_expression(scopes)
+    # `at` is its file, row and column, and `source` the text of that file.
+    def self.parse_expression_fragment(str, scopes = [], at: nil, source: nil)
+      parser = new(str)
+      parser.start_fragment(source, *at) if at
+      parser.parse_fragment_expression(scopes)
+    end
+
+    def start_fragment(source, file, row, col)
+      return unless @lexer_adapter
+
+      @file = file
+      @fragment_source = source
+      @lexer_adapter.start_at(source, file, row, col)
     end
 
     def parse_fragment_expression(scopes = [])
@@ -102,7 +113,7 @@ module Tungsten
       col = @token.col || 1
       err = Error.new("syntax on line #{row}: #{msg}")
       err.location = Location.new(@file, row, col)
-      err.source_code = string
+      err.source_code = @fragment_source || string
       err.file_path = @file
       raise err
     end
@@ -1360,11 +1371,12 @@ module Tungsten
         pattern, options = @token.value
         node_and_next_token RegexLiteral.new(pattern, options)
       when :STRING_INTERP
-        parts = @token.value.map do |type, val|
+        parts = @token.value.map do |type, val, row, col|
           if type == :str
             StringLiteral.new(val)
           else
-            Tungsten::Parser.parse_expression_fragment(val, @scopes)
+            at = [ @token.file, row, col ] if row
+            Tungsten::Parser.parse_expression_fragment(val, @scopes, at: at, source: @fragment_source || string)
           end
         end
         node_and_next_token StringInterpolation.new(parts)

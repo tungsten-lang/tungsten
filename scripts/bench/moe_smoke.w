@@ -27,7 +27,7 @@ expert_pipe = metal_pipeline(metal_compile_source(device, read_file("bits/tungst
 silu_pipe  = metal_pipeline(metal_compile_source(device, read_file("bits/tungsten-llama/lib/silu_mul.metal")), "silu_mul")
 
 << "loading qwen3 block 0 MoE tensors..."
-g = GGUF.new(GGUF_PATH)
+g = Tungsten:Llama:GGUF.new(GGUF_PATH)
 norm_t = Tensor.new(g, g.tensor("blk.0.ffn_norm.weight"))       # F32 [2048]
 router_t = Tensor.new(g, g.tensor("blk.0.ffn_gate_inp.weight")) # F32 [2048, 128]
 gate_t = Tensor.new(g, g.tensor("blk.0.ffn_gate_exps.weight"))  # Q8_0 [2048, 768, 128]

@@ -763,3 +763,5 @@ use demux
     bd = hb == 1 ? (prof == 2 && tw == 1 ? 12 : 10) : 8
     return "av01." + prof.to_s + "." + (lvl < 10 ? "0" : "") + lvl.to_s + tier + "." + (bd < 10 ? "0" : "") + bd.to_s
   codec
+
+demuxer_register(:mp4, ->(kind) Mp4Demuxer.new)

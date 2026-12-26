@@ -1,7 +1,7 @@
 # Cross-engine divergences (parity ledger)
 
 One row per `## parity xfail` spec in this directory. Outputs are the
-transcripts of `scripts/parity.sh --verbose` on 2026-09-02 (interp =
+transcripts of `scripts/parity.sh --verbose` on 2026-12-26 (interp =
 `bin/tungsten run --interpret`, compiled = `bin/tungsten compile`). When a
 row's engines start to agree the run reports XPASS: drop the spec's header
 and its row here in the same change. "Where to look" names the two code
@@ -9,39 +9,57 @@ paths that implement the surface independently.
 
 | Area | Spec | Interpreter | Compiled | Hypothesis | Where to look |
 |---|---|---|---|---|---|
-| Arity | `arity_extra_args_named_spec.w` | raises `'g' takes 1..2 arguments, got 3` at the call (after earlier lines) | compile error `E_LOWER_ARITY`, no output | Same contract on both engines; the compiled engine enforces it at compile time. By design. | `compiler/lib/lowering/signatures.w` check_static_call_arity; `compiler/lib/interpreter.w` call_w_method |
+| Arity | `arity_extra_args_named_spec.w` | raises `'g' takes 1..2 arguments, got 3` at the call (after earlier lines) | compile error `E_LOWER_ARITY`, no output | Same contract on both engines; the compiled engine enforces it at compile time. By design. | `compiler/lib/lowering/signatures.w` check_static_call_arity; `compiler/lib/interpreter/dispatch.w` call_w_method |
 | Arity | `arity_missing_args_spec.w` | raises `'add' takes 2 arguments, got 1` at the call | compile error `E_LOWER_ARITY`, no output | Same contract on both engines; compile-time vs call-time. By design. | same |
-| Errors | `error_uncaught_format_spec.w` | `error: unhandled boom` + bare `--> file` | `unhandled exception: unhandled boom` + source excerpt + C backtrace with addresses | Two independent top-level error printers. | `compiler/tungsten.w:2620` (`format_runtime_error`); `runtime/runtime.c:48286` |
-| Classes | `class_generics_spec.w` | `type(Box<Integer>.new(1))` → `Box` | `Box$Integer` | Monomorphization mangles the specialized class name and `type()` reports it; the interpreter never specializes (generics are compiled-only). | `lowering/monomorphize.w:42` (`mangled_specialized_name`) |
-| Arity | `arity_mixed_call_sites_spec.w` | prints `slash.exact h:1,2`, then raises `'h' takes 2 arguments, got 3` | compile error `E_LOWER_ARITY`, no output | Same contract on both engines. The extra call is rejected before a second WIRE signature is emitted. Compile-time vs call-time. By design. | `compiler/lib/lowering/signatures.w` check_static_call_arity; `compiler/lib/interpreter.w` call_w_method |
+| Errors | `error_uncaught_format_spec.w` | `error: unhandled boom`, then a bare `--> file` | `unhandled boom`, then `--> /absolute/file:7:1` | Two independent top-level error printers; only the compiled one knows the line. | `compiler/lib/error_formatter.w` (`format_runtime_error`); `core/runtime/exceptions_io.w` ("Where an uncaught error happened") |
+| Classes | `class_generics_spec.w` | `type(Box<Integer>.new(1))` → `Box` | `Box$Integer` | Monomorphization mangles the specialized class name and `type()` reports it; the interpreter never specializes (generics are compiled-only). | `compiler/lib/lowering/monomorphize.w` (`mangled_specialized_name`) |
+| Arity | `arity_mixed_call_sites_spec.w` | prints `slash.exact h:1,2`, then raises `'h' takes 2 arguments, got 3` | compile error `E_LOWER_ARITY`, no output | Same contract on both engines. The extra call is rejected before a second WIRE signature is emitted. Compile-time vs call-time. By design. | `compiler/lib/lowering/signatures.w` check_static_call_arity; `compiler/lib/interpreter/dispatch.w` call_w_method |
+
+## The default pair, where it fails today
+
+Four specs without an xfail header fail on interp vs compiled (2026-12-26).
+They are defects to fix, not accepted divergences, so they stay red:
+
+- `math_operators`: does not compile. `builtin_arity`: the compiled program
+  segfaults. `control_begin_rescue`: the compiled program stops at the first
+  rescued `TypeError`. `rescue_builtin_errors`: compiled, `[3, 1, 2].first(-1)`
+  does not raise.
 
 ## Ruby tree-walker as a third column (survey, not a default lane)
 
-`scripts/parity.sh --engines interp,compiled,ruby --jobs 6 --verbose` on
-2026-09-02 reported **12 pass, 20 xfail, 27 fail, 0 xpass**. The 20 xfail
-specs stay green on their interp-vs-compiled reason, so the Ruby column was
-only *examined* over the 39 specs where interp and compiled already agree —
-and it disagreed on 27 of them. That is why `ruby` is off by default: it
-would drown the interp-vs-compiled signal the suite exists to protect. Run
-it on purpose when working on `implementations/ruby/`.
+`scripts/parity.sh --engines interp,compiled,ruby` on 2026-12-26 reported
+**68 pass, 5 xfail, 31 fail, 0 xpass** over 104 specs. Eight of the 31 were
+the default pair's own failures at the time; four of those are fixed since. The Ruby column is only informative over the
+91 specs where interp and compiled agree, and **it disagrees on 23 of them**.
+That is why `ruby` is off by default: it would drown the interp-vs-compiled
+signal the suite exists to protect. Run it on purpose when working on
+`implementations/ruby/`.
+
+Earlier counts here are void. From 2026-10-19 until this survey the `ruby`
+engine ran `bin/tungsten --interpret`, which had stopped meaning Ruby, so it
+compared the native interpreter with itself. The suite now refuses to start
+unless the engine is really Ruby.
 
 Every row below is "interp == compiled, ruby differs".
 
 | Area | Spec | interp + compiled | ruby | Note |
 |---|---|---|---|---|
-| Numbers | `integer_boundaries_spec.w`, `integer_int_hint_spec.w` | `type` says `BigInt` past 2^47 | always `Int`; `int.tof` → `9.007199254740992e+15` | Ruby has one unbounded Integer, so the Int/BigInt boundary the other two expose does not exist. |
-| Numbers | `integer_ops_spec.w` | `-7 / 2` → `-3`, `-7 % 2` → `-1` | `-4`, `1` (and `2 ** -1` → `1/2`, not `0.5`) | **Semantic, not cosmetic**: Ruby floor-divides where interp/compiled truncate toward zero, and returns a Rational for a negative power. |
-| Numbers | `decimal_arithmetic_spec.w` | `1/3` → 12 significant digits | 32 digits (`0.3333…`) | Different default Decimal precision. Round digits now agree (`2.35`). |
-| Numbers | `decimal_printing_spec.w`, `float_printing_spec.w`, `units_printing_spec.w`, `array_basics_spec.w`, `array_equality_sort_spec.w` | `0.5`, `5`, `123456789012345680`, `0.10000000000000001` | `0.5e0`, `5.0`, `1.2345678901234568e+17`, `0.1`; array elements inspect as `0.3e1`, `:sym` | Ruby prints through BigDecimal/Float `inspect`; the native engines print `%.17g` with a trailing-zero trim. Cosmetic but pervasive. |
-| Containers | `hash_insertion_order_spec.w` | symbol-normalized keys, `{a: 1}`, `has true` | `{"a" => 1}`, `"name"` and `:name` are *distinct* keys, `has false`, then `error: undefined method '>'` | Ruby hashes do not fold string/symbol keys, so insertion order and size diverge as well as the printing. |
-| Containers | `string_interpolation_spec.w` | `hash.interp {a: 1, b: 2}` | `{"a" => 1, "b" => 2}` | Same root. |
-| Errors | `control_begin_rescue_spec.w` | `type.error TypeError\|no implicit conversion of Int into String` | `type.error 8` | Ruby coerces `"5" + 3` instead of raising. Two-argument `raise X, "msg"` now parses on all three engines. |
-| Types | `cidr_ipv4_spec.w` | `type` → `IPv4`; `2001:db8:0:0:0:0:0:1` | `Tungsten::IP4` / `Tungsten::CIDR4`; `2001:db8::1` | Ruby leaks host class names through `type`, and compresses IPv6 where the others expand. |
-| Classes | `class_constructors_spec.w` | `op.plus (4, 5)`, `to_s (3, 4)` | `to_s #<Point>`, then `undefined method '+'` — printing a **multi-kilobyte dump of the raw `WObject`/`WClass` Ruby objects** | Operator methods on user classes are not dispatched, and the error path inspects interpreter internals instead of the value. |
-| Units | `units_arithmetic_spec.w` | `mul.float 0.5`, `eq.mixed true` | `1 m`, `true` | `~0.5 m * 2` still prints `0.5` natively vs `1 m` in Ruby. Cross-unit `==` now agrees (`1 km == 1000 m`). |
-| Units | `duration_display_spec.w` | `1y2mo72h`, `500ms`, `210 d`, `2.0083333333333 h` | `1y2mo3d`, `500 ms`, `210 days`, `2.0083̅ h` | Duration normalization and unit pluralization differ; Ruby prints a repeating-decimal overline. |
-
-Ported and now agreeing (dropped from the table): recase, Σ/superscript sums, graphemes, DateTime `.tz`, unit conversion/`km/h`/eV, date+quantity arithmetic, currency sign, percent `200 * 15%` / `200 + 15%`, derived units (`50 m` not `15 zhang`).
+| Numbers | `integer_i64_wrap_spec.w`, `integer_literal_i64_overflow_spec.w` | wrap at 64 bits: `max.i64.plus -9223372036854775808` | promotes: `9223372036854775808` | **Semantic**: Ruby has one unbounded Integer. |
+| Numbers | `decimal_arithmetic_spec.w` | `1/3` → 12 significant digits | 32 digits | Different default Decimal precision. |
+| Numbers | `decimal_printing_spec.w`, `currency_decimal_string_ops_spec.w` | `0.5`, `1.5` | `0.5e0`, `0.15e1` | Ruby prints Decimals through BigDecimal. |
+| Numbers | `currency_decimal_string_ops_spec.w` | `-5.5 % 2` → `-1.5` | `0.5` | **Semantic**: the remainder takes the sign of the divisor in Ruby and of the dividend in the native engines. |
+| Numbers | `float_printing_spec.w`, `float_literal_no_decimal_point_spec.w` | shortest digits that round-trip: `0.1`, `1e-07` | `%.17g`: `0.10000000000000001`, `9.9999999999999995e-08` | Cosmetic. |
+| Numbers | `float_division_by_zero_spec.w`, `float_negative_zero_spec.w` | `inf`, `nan`, `0` | `Inf`, `NaN`, `-0` | Cosmetic. |
+| Values | `nil_display_spec.w` | nil prints as nothing | prints `nil` | |
+| Containers | `hash_insertion_order_spec.w` | `select`, `sort`, `to_s` | `error: undefined method '>'` | Block destructuring over a Hash. |
+| Types | `cidr_ipv4_spec.w` | `10.0.0.1:8080` interpolates | syntax error in the interpolation | |
+| Dates | `date_order_spec.w` | DateTimes compare | `comparison of DateTime with Tungsten::DateTime failed` | Two DateTime classes. |
+| Units | `duration_display_spec.w`, `units_printing_spec.w` | `1y2mo72h`, `210 d`, a full decimal expansion | `1y2mo3d`, `210 days`, `6.626×10⁻³⁴ J·s` | Duration normalization, unit pluralization and scientific notation. |
+| Blocks | `block_passthrough_spec.w` | a block handed on with `&` runs | it never runs: `0` | **Semantic.** |
+| Calls | `autoload_toplevel_fn_spec.w` | runs | `undefined method 'ccall'` | |
+| Calls | `grouped_ternary_receiver_spec.w` | `(c ? a : b).m` | `undefined method '[]' for nil` | |
+| Syntax | `typed_rescue_spec.w`, `range_closed_form_sums_spec.w`, `units_conversion_spec.w` | run | syntax error | `rescue e: Type`, and calls inside `[...]` interpolation that Ruby's parser does not accept. |
+| Concurrency | `go_concurrency_spec.w`, `go_rescue_park_spec.w` | run | `undefined method 'go'` | Not implemented. |
 
 ### What the third column caught that the default pair cannot
 
@@ -50,8 +68,7 @@ Ported and now agreeing (dropped from the table): recase, Σ/superscript sums, g
   extra/missing arity is now rejected (compiled at compile time, interp at
   the call). Remaining xfail is transcript shape, not the contract.
 - `(2.345).round(2)` / `(~2.567).round(2)` used to drop the digit count on
-  both native engines; Decimal#round now honors digits via the runtime IC
-  (`w_decimal_round`), and Float#round already scaled by `10^digits`.
+  both native engines.
 
 ## Shared bugs (not parity — both engines fail the same way)
 

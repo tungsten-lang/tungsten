@@ -34,15 +34,9 @@ constant_alias "WC"
 
 VERSION = "0.1.0"
 
-# Boot the application — called from config/application.w
--> boot(config = {})
-  app = Application.new(config)
-  app.initialize!
-  app
-
 # Shorthand for accessing the running application instance
 -> app
-  Application.instance
+  Carbide.instance
 
 # --- CLI (bin/carbide) ---
 

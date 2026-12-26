@@ -12,7 +12,8 @@ CLASSIFY="$ROOT/scripts/spec-lanes.sh"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tungsten-spec-classify.XXXXXX")"
 UNTRACKED="$ROOT/spec/zz_untracked_scratch_spec.w"
 PARITY_SCRATCH="$ROOT/spec/parity/zz_lane_word_scratch_spec.w"
-trap 'rm -rf "$TMP"; rm -f "$UNTRACKED" "$PARITY_SCRATCH"' EXIT INT TERM
+WASSAT_SCRATCH="$ROOT/bits/tungsten-wassat/spec/zz_lane_word_scratch_spec.w"
+trap 'rm -rf "$TMP"; rm -f "$UNTRACKED" "$PARITY_SCRATCH" "$WASSAT_SCRATCH"' EXIT INT TERM
 
 cd "$ROOT"
 
@@ -118,6 +119,21 @@ printf '# spec: compiled\n<< 1\n' >"$PARITY_SCRATCH"
 expect_reject "lane word on a parity spec" "the parity folder decides this lane" \
   --files "spec/parity/$(basename "$PARITY_SCRATCH")"
 rm -f "$PARITY_SCRATCH"
+
+# --- a bit lane takes `compiled` and nothing else -----------------------------
+printf '# spec: compiled -- needs threads\n<< 1\n' >"$WASSAT_SCRATCH"
+expect_ok "compiled on a wassat spec" --files "bits/tungsten-wassat/spec/$(basename "$WASSAT_SCRATCH")"
+printf '# spec: interpreter\n<< 1\n' >"$WASSAT_SCRATCH"
+expect_reject "another lane word on a wassat spec" "the wassat folder decides this lane; remove interpreter" \
+  --files "bits/tungsten-wassat/spec/$(basename "$WASSAT_SCRATCH")"
+rm -f "$WASSAT_SCRATCH"
+"$CLASSIFY" --print-lane wassat | LC_ALL=C sort >"$TMP/wassat.all"
+"$CLASSIFY" --print-lane wassat-compiled | LC_ALL=C sort >"$TMP/wassat.compiled"
+if [[ ! -s "$TMP/wassat.compiled" ]] || [[ -n "$(LC_ALL=C comm -13 "$TMP/wassat.all" "$TMP/wassat.compiled")" ]]; then
+  echo "FAIL: compiled wassat specs are missing from the wassat lane" >&2
+  exit 1
+fi
+echo "ok: compiled wassat specs stay in the wassat lane"
 
 # --- skips carry their reasons ------------------------------------------------
 "$CLASSIFY" --print-skips >"$TMP/skips"

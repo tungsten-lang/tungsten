@@ -1,7 +1,7 @@
 use lexer
 use parser
 use hashing
-use near_match
+use name_hints
 
 # Process-local parsed-file cache for compile-batch. Entries own pristine,
 # unflattened slab ASTs; each load receives a deep clone before import

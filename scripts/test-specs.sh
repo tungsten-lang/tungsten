@@ -378,24 +378,13 @@ run_wassat_spec() {
   local failed
 
   name="$(basename "${path%.w}")"
-  # Compile only suites whose contract or practical runtime requires native
-  # code: the CLI/process portfolio, atomic-CAS solver paths, and the few
-  # exhaustive recognizer searches that are prohibitively slow in the tree
-  # walker. Ordinary recognizer/solver semantics use the interpreter plus the
+  # A spec whose header says `# spec: compiled -- why` needs native code: the
+  # CLI and its process portfolio, atomic-CAS solver paths, the native DIMACS
+  # parser, and exhaustive searches the tree walker cannot finish in time.
+  # Ordinary recognizer/solver semantics use the interpreter plus the
   # native-parser-shaped test double in cnf.w; their end-to-end CLI examples
   # still invoke the separately compiled Wassat binary.
-  case "$name" in
-    # The interpreter runs Thread.new inline. The CLI's spinning worker
-    # must yield to a concurrent coordinator, and staged search races two
-    # CDCL workers against the same stop cell.
-    cli_spec|long_search_spec)
-      compile_wassat_spec=1 ;;
-    solver_spec|portfolio_spec|ternary_affine_spec|covering_spec|directed_kernel_spec|latin_csp_spec|hantzsche_wendt_spec|knight_tour_spec|schooltt_spec|block_csp_spec|arithmetic_coloring_spec|circuit_spec|naked_sudoku_spec)
-      compile_wassat_spec=1 ;;
-    *)
-      compile_wassat_spec=0 ;;
-  esac
-  if [[ "$compile_wassat_spec" == "1" ]]; then
+  if spec_in_lane "$path" wassat-compiled; then
     spec_bin="$TMP_ROOT/wassat-$name"
     echo "compile+run $path (WASSAT_TEST_BIN=$wassat_bin)"
     if ! "$TUNGSTEN" compile "$path" --out "$spec_bin" --no-lto >/dev/null; then
@@ -785,9 +774,15 @@ run_special_bit_specs() {
     fail=1
   fi
 
-  # The independent proof checker has no shared parsing/checking code and does
-  # not need compiled runtime builtins, so its contract stays interpreted.
-  run_parallel interp "${wrat_specs[@]}"
+  # The independent proof checker shares no parsing or checking code. Its
+  # specs are interpreted unless their header asks for the compiled engine.
+  local spec
+  local -a wrat_interpreted=()
+  for spec in "${wrat_specs[@]}"; do
+    spec_in_lane "$spec" wrat-compiled || wrat_interpreted+=("$spec")
+  done
+  run_parallel compiled ${wrat_compiled_specs[@]+"${wrat_compiled_specs[@]}"}
+  run_parallel interp ${wrat_interpreted[@]+"${wrat_interpreted[@]}"}
 }
 
 # Narrow entry point used by `rake spec:bits`. All ordinary bit suites are run

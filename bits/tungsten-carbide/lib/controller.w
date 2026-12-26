@@ -12,6 +12,10 @@
 # Top-level (no `in` namespace): namespaced bit classes are unreachable
 # from consumers and specs — same convention as route.w.
 
+use serializer
+use strong_params
+use template
+
 + Controller
   ro :request
   ro :params

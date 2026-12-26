@@ -45,3 +45,5 @@ describe "Monochromatic triple walk" ->
     f = mwalk_fixture(rows)
     f["flat_lits_bits"] = 32
     expect(wassat_monochrome_walk(f, clock_ms() + 10000, i64[4])).to eq(nil)
+
+spec_summary

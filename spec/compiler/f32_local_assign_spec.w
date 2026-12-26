@@ -1,4 +1,3 @@
-# spec: compiled
 # A local first assigned an f32 value (an f32[] element, or a call that
 # returns an `## f32` cast) and later used in f32 arithmetic was kept as a
 # boxed register while its type said :f32, so reads used the boxed bits as a

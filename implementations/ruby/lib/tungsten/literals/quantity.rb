@@ -105,7 +105,7 @@ module Tungsten
                when Quantity
                  return Sandwich.new if pbj_pair?(other)
                  return add_temperature(other) if temperature_quantity?(other)
-                 ensure_compatible!(other)
+                 ensure_compatible!(other, "add")
                  converted = convert_value(other)
                  addition_result(other, @value + converted)
                when Percentage
@@ -140,7 +140,7 @@ module Tungsten
       result = case other
                when Quantity
                  return subtract_temperature(other) if temperature_quantity?(other)
-                 ensure_compatible!(other)
+                 ensure_compatible!(other, "subtract")
                  converted = convert_value(other)
                  subtraction_result(other, @value - converted)
                when Percentage
@@ -386,7 +386,7 @@ module Tungsten
                               value: other.value + delta_value_in(self, other.unit),
                               origin: other.origin || @origin)
       end
-      ensure_compatible!(other)
+      ensure_compatible!(other, "add")
       Quantity.new(@value + convert_value(other), @unit)
     end
 
@@ -405,7 +405,7 @@ module Tungsten
       if delta? && other.point?
         raise DimensionError, "cannot subtract an absolute temperature from a temperature difference"
       end
-      ensure_compatible!(other)
+      ensure_compatible!(other, "subtract")
       Quantity.new(@value - convert_value(other), @unit)
     end
 
@@ -646,14 +646,12 @@ module Tungsten
       end
     end
 
-    def ensure_compatible!(other)
+    def ensure_compatible!(other, operation)
       if @semantic_kind != other.semantic_kind && (@semantic_kind || other.semantic_kind)
         raise DimensionError, "cannot combine semantic kinds #{@semantic_kind || :unspecified} and #{other.semantic_kind || :unspecified}"
       end
       unless @unit.compatible?(other.unit)
-        left_dim = Units.dimension_name(@unit.dimension)
-        right_dim = Units.dimension_name(other.unit.dimension)
-        raise DimensionError, "cannot combine #{left_dim} (#{@unit}) with #{right_dim} (#{other.unit})"
+        raise DimensionError, "cannot #{operation} #{@unit} and #{other.unit} (dimension mismatch)"
       end
     end
 

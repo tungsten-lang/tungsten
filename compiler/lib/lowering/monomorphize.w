@@ -2206,7 +2206,6 @@
                   parent.name + " (must be one of: " + parent_allowed.join(", ") + ")",
                   nil, template)
               ai += 1
-          end
         else
           match = false
           pai = 0

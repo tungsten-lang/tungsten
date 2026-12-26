@@ -20,6 +20,7 @@ use loader
 use error_formatter
 use return_inference
 use compiler_gpu_emitter
+use compiler_image
 use hashing
 use optimization_report
 use perf_inspect

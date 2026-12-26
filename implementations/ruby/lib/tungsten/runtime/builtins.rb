@@ -928,13 +928,22 @@ module Tungsten
           end
         end
 
-        # w_string_data_ptr returns a managed byte source on this host.
+        # w_string_data_ptr and w_u8_live_data_ptr return a managed byte source
+        # on this host.
         interpreter.define_builtin("raw_load_u8") do |_recv, args, _block|
           source, offset = args
-          raise TypeError, "expected a string byte source" unless source.is_a?(String)
-          raise IndexError, "byte offset out of bounds" unless offset.between?(0, source.bytesize)
+          case source
+          when U8Array
+            raise IndexError, "byte offset out of bounds" unless offset.between?(0, source.size - 1)
 
-          source.getbyte(offset) || 0
+            source[offset]
+          when String
+            raise IndexError, "byte offset out of bounds" unless offset.between?(0, source.bytesize)
+
+            source.getbyte(offset) || 0
+          else
+            raise TypeError, "expected a string or u8 array byte source"
+          end
         end
 
         interpreter.define_builtin("capture") do |_recv, args, _block|

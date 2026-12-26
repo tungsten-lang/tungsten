@@ -86,7 +86,8 @@ fi
 mkdir -p "$(dirname "$OUTPUT")"
 
 echo "==> Debug build"
-"$ROOT/bin/tungsten" compile "$SOURCE" --debug --frame-pointers --no-lto \
+# --clang: Cinder writes no line tables or debug-symbol bundle for a debugger.
+"$ROOT/bin/tungsten" compile "$SOURCE" --clang --debug --frame-pointers --no-lto \
   --out "$OUTPUT"
 
 [[ -x "$OUTPUT" ]] || die "compiler did not build $OUTPUT"

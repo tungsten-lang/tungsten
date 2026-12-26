@@ -40,3 +40,5 @@ describe "Projection of disjunctive assertions" ->
     expect(wassat_assertion_split(f, clock_ms()-1, i64[6])).to eq(false)
     f["flat_lits"][f["flat_offs"][4]+1] = 5
     expect(wassat_assertion_split(f, clock_ms()+20000, i64[6])).to eq(false)
+
+spec_summary

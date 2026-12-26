@@ -9,7 +9,7 @@ use tungsten-llama/tensor
 
 GGUF_PATH = "/Users/erik/.ollama/models/blobs/sha256-ae354763fe478c790125fb993e59bb1266655b3fa721eebe4a931660c3ed2ce9"
 
-g = GGUF.new(GGUF_PATH)
+g = Tungsten:Llama:GGUF.new(GGUF_PATH)
 
 # Load token_embd (Q8_0 [2048, 151936]) — 151936 vectors of 2048 f32s,
 # stored as Q8_0 (64 blocks per vector, 34 bytes per block, 2176 bytes

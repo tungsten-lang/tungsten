@@ -212,3 +212,5 @@ describe "Bounded floating-point inequalities" ->
     f = cone_fixture_flat(rows,6)
     expect(wassat_fg_gate(f["flat_lits"],f["flat_offs"],f["flat_lens"],0,4,4,a,1)).to eq(0)
     expect(wassat_fg_gate(f["flat_lits"],f["flat_offs"],f["flat_lens"],6,9,6,a,1)).to eq(0)
+
+spec_summary

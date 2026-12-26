@@ -16,14 +16,14 @@ use link
 use request
 use response
 use router
-use thread_pool
-use tls
 use middleware
 use static
 use websocket
-use connection
-use listener
 use server
+
+# thread_pool, tls, connection and listener are drafts of the TLS, HTTP/2 and
+# HTTP/3 paths and have never run: they name classes that do not exist yet (SSL,
+# QUIC:Listener, Logger). Load one here once `bin/tungsten -c` passes on it.
 
 + Forge
   ro :config

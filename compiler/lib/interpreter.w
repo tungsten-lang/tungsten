@@ -4,7 +4,7 @@ use lexer
 use parser
 use environment
 use builtin_arity
-use near_match
+use name_hints
 use builtins
 use target
 

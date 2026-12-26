@@ -2841,6 +2841,8 @@ if artifact_targets.size > 0
     # relative path with TUNGSTEN_ROOT unset, so a package does not carry the
     # building checkout's path; their incremental entries live in the build
     # store under the compiler's usual keys.
+    # Cinder, the packaged compiler's default backend, is built the same way:
+    # the one in this checkout's bits/tungsten-cinder/bin is for this CPU too.
     image_out_dir = out_dir + "/compiler-images"
     make_dirs(image_out_dir)
     image_flags = " --release --no-debug --no-lto --target " + shq(artifact_target)
@@ -2848,13 +2850,18 @@ if artifact_targets.size > 0
       image_flags = image_flags + " --cpu " + shq(artifact_cpu)
     if target_sysroot != ""
       image_flags = image_flags + " --sysroot " + shq(target_sysroot)
-    artifact_image_kinds = ["repl", "metal"]
+    artifact_image_kinds = ["repl", "metal", "cinder"]
     ik = 0
     while ik < artifact_image_kinds.size
       image_kind = artifact_image_kinds[ik]
       ik = ik + 1
       image_source = compiler_dir_name + "/" + (image_kind == "repl" ? "repl" : "tungsten_" + image_kind) + ".w"
       image_out = image_out_dir + "/tungsten-" + image_kind
+      image_label = image_kind + " compiler image"
+      if image_kind == "cinder"
+        image_source = "bits/tungsten-cinder/bin/cinder.w"
+        image_out = out_dir + "/cinder"
+        image_label = "cinder backend"
       image_log = build_scratch_dir + "/artifact-image-" + sanitize_target_label(cpu_label) + "-" + image_kind + ".log"
       image_cmd = STAGE_CD + probe_env_prefix + "TUNGSTEN_MARCH_ARGS='' TUNGSTEN_INCREMENTAL=1 TUNGSTEN_LL_PATH='' TUNGSTEN_CLANG_OPT=" + shq(artifact_opt) + " " + shq(COMPILER_BIN) + " compile " + shq(image_source) + " --out " + shq(image_out) + image_flags + " > " + shq(image_log) + " 2>&1"
       t_image = clock_ms()
@@ -2862,11 +2869,11 @@ if artifact_targets.size > 0
         log = read_file(image_log)
         if log != nil
           eputs(log)
-        eputs(RED + "Failed to build the " + image_kind + " compiler image for " + artifact_target + "/" + cpu_label + RESET)
+        eputs(RED + "Failed to build the " + image_label + " for " + artifact_target + "/" + cpu_label + RESET)
         exit(1)
       if str_has?(artifact_target, "apple")
         if !codesign_ok(image_out)
-          eputs(RED + "Failed to ad-hoc sign the " + image_kind + " compiler image for " + artifact_target + "/" + cpu_label + RESET)
+          eputs(RED + "Failed to ad-hoc sign the " + image_label + " for " + artifact_target + "/" + cpu_label + RESET)
           exit(1)
       << "    " + GREEN + "built" + RESET + " " + project_relative_path(image_out) + " " + DIM + ms(clock_ms() - t_image) + RESET
     ai = ai + 1

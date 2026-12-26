@@ -36,7 +36,7 @@ use audio
     e = nfr
     e = marks[mi + 1]["frame"] if mi + 1 < marks.size
     if m["frame"] < nfr
-      meta = meta + "\n[CHAPTER]\nTIMEBASE=" + r["rate"][1].to_s + "/" + r["rate"][0].to_s + "\nSTART=" + m["frame"].to_s + "\nEND=" + [e, nfr].min.to_s + "\ntitle=" + m["title"] + "\n"
+      meta = meta + "\n\[CHAPTER]\nTIMEBASE=" + r["rate"][1].to_s + "/" + r["rate"][0].to_s + "\nSTART=" + m["frame"].to_s + "\nEND=" + [e, nfr].min.to_s + "\ntitle=" + m["title"] + "\n"
     mi += 1
   mfile = p.out_path("chapters.ffmeta")
   write_text(mfile, meta)

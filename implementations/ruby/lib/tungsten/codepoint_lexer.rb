@@ -87,8 +87,8 @@ module Tungsten
       @source = clean(code)
       @length = @source.bytesize
       @pos = 0
-      @row = 1
-      @col = 1
+      @row = @first_row = 1
+      @col = @first_col = 1
       @indent = 0
       @indebt = 0
       @dedebt = 0
@@ -97,6 +97,7 @@ module Tungsten
       @last_significant_token_type = nil
       @regex_capture_scope = false
       @runaway_string = nil
+      @file_text = nil
       @profile_enabled = profile
       @profile_branch_counts = Hash.new(0) if profile
       @profile_regex_attempts = Hash.new(0) if profile
@@ -206,6 +207,15 @@ module Tungsten
       match_scanner_pattern(pattern)
     end
 
+    # The code is a piece of `file` that starts at this place; `text` is all
+    # of that file.
+    def start_at(text, file, row, col)
+      @file_text = text
+      @file = file
+      @row = @first_row = row
+      @col = @first_col = col
+    end
+
     private
 
     def set_token(type, value = nil, row = @row, col = @col)
@@ -225,7 +235,7 @@ module Tungsten
     def error(msg)
       err = Error.new("syntax on line #{@row}: #{msg}")
       err.location = Location.new(@file, @row, @col)
-      err.source_code = @source
+      err.source_code = @file_text || @source
       err.file_path = @file
       raise err
     end
@@ -268,8 +278,8 @@ module Tungsten
     end
 
     def sync_position
-      @row = 1
-      @col = 1
+      @row = @first_row
+      @col = @first_col
       p = 0
       while p < @pos
         if @source.getbyte(p) == 10
@@ -1304,6 +1314,7 @@ module Tungsten
     end
 
     def scan_string
+      start = @pos
       start_col = @col
       advance
       parts = []
@@ -1339,7 +1350,8 @@ module Tungsten
             parts << [:str, str] unless str.empty?
             str = +""
             advance
-            parts << [:expr, scan_interpolation_expr]
+            row, col = interpolation_place(start)
+            parts << [ :expr, scan_interpolation_expr, row, col ]
           else
             str << "["
             advance
@@ -1357,6 +1369,17 @@ module Tungsten
       else
         set_token(:STRING, str, @row, start_col)
       end
+    end
+
+    # Row and column of the expression ahead, in the string that opens at
+    # `start` on the current row and may span lines.
+    def interpolation_place(start)
+      blanks = 0
+      blanks += 1 while space_byte?(byte(blanks))
+      before = slice(start)
+      rows = before.count("\n")
+      col = rows.zero? ? @col : before[(before.rindex("\n") + 1)..].length + 1
+      [ @row + rows, col + blanks ]
     end
 
     def scan_string_escape(out)

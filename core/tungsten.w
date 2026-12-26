@@ -642,6 +642,7 @@
   auto :IntegerPolynomial,      "algebra"
   auto :PolynomialFactorization, "algebra"
   auto :PolynomialFactorizationCertificate, "algebra"
+  auto :AlgebraicRealArithmetic, "algebra"
   auto :AlgebraicRealRoot,      "algebra"
   auto :AlgebraicRealComputation, "algebra"
   auto :AlgebraicRealOperationCertificate, "algebra"

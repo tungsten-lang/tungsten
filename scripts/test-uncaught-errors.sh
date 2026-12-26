@@ -114,8 +114,8 @@ ArgumentError: too low
   at main (raised.w:1)
 W
 
-# the runtime raises this one: its own place, not the rescued error's
-cat >stale.w <<'W'
+# an integer division by zero names its place, compiled inline or not
+cat >divided.w <<'W'
 -> half(a, i)
   a[i] / 0
 
@@ -125,9 +125,48 @@ rescue e
   << "ok"
 << half([1, 2], 1)
 W
+cat >divided.want <<'W'
+ZeroDivisionError: division by zero
+  --> divided.w:2:8
+  |
+1 | -> half(a, i)
+2 |   a[i] / 0
+  |        ^
+  at half (divided.w:2:8)
+  at main (divided.w:1)
+W
+
+cat >remainder.w <<'W'
+-> rest(a, b) (i64 i64) i64
+  a % b
+
+rest(3, 0)
+W
+cat >remainder.want <<'W'
+ZeroDivisionError: division by zero
+  --> remainder.w:2:5
+  |
+1 | -> rest(a, b) (i64 i64) i64
+2 |   a % b
+  |     ^
+  at rest (remainder.w:2:5)
+  at main (remainder.w:1)
+W
+
+# the runtime raises this one: its own place, not the rescued error's
+cat >stale.w <<'W'
+-> half(a, i)
+  a[i] / 0
+
+begin
+  raise "earlier"
+rescue e
+  << "ok"
+<< half([1.5, 2.5], 1)
+W
 touch stale.runtime
 cat >stale.want <<'W'
-ZeroDivisionError: division by zero
+decimal division by zero
   --> stale.w:2:8
   |
 1 | -> half(a, i)
@@ -168,7 +207,7 @@ cat >passed.w <<'W'
 
 -> guarded
   begin
-    half([1, 2], 1)
+    half([1.5, 2.5], 1)
   rescue e: KeyError
     "not this one"
 
@@ -180,7 +219,7 @@ rescue e
 W
 touch passed.runtime
 cat >passed.want <<'W'
-ZeroDivisionError: division by zero
+decimal division by zero
   --> passed.w:2:8
   |
 1 | -> half(a, i)
@@ -199,11 +238,11 @@ begin
   raise "earlier"
 rescue
   << "ok"
-<< half([1, 2], 1)
+<< half([1.5, 2.5], 1)
 W
 touch unnamed.runtime
 cat >unnamed.want <<'W'
-ZeroDivisionError: division by zero
+decimal division by zero
   --> unnamed.w:2:8
   |
 1 | -> half(a, i)
@@ -231,7 +270,7 @@ TypeError: cannot add Nil and Int
   at main (added.w:1)
 W
 
-# misspelled names; a class name has no position of its own in the tree
+# a misspelled method
 cat >method.w <<'W'
 + Dog
   -> new(@name) ro
@@ -243,7 +282,8 @@ cat >method.w <<'W'
 << Dog.new("Rex").speak
 W
 cat >method.want <<'W'
-NoMethodError: undefined method 'brak' for Dog — did you mean 'bark'?
+NoMethodError: undefined method 'brak' for Dog
+help: did you mean 'bark'?
   --> method.w:6:5
   |
 4 |     "Woof"
@@ -252,24 +292,6 @@ NoMethodError: undefined method 'brak' for Dog — did you mean 'bark'?
   |     ^
   at Dog#speak (method.w:6:5)
   at main (method.w:1)
-W
-cat >class.w <<'W'
-+ Point
-  -> new(@x, @y) ro
-
-p = Pointt.new(3, 4)
-<< p.x
-W
-cat >class.want <<'W'
-Undefined class 'Pointt' — did you mean 'Point'?
-  --> class.w:4:5
-  |
-2 |   -> new(@x, @y) ro
-3 | 
-4 | p = Pointt.new(3, 4)
-  |     ^
-5 | << p.x
-  at main (class.w:4:5)
 W
 
 # the top-level code of a used file is not in the program's own file
@@ -293,7 +315,53 @@ TypeError: cannot add Nil and Int
   at main (used.w:1)
 W
 
-# errors found before the program runs
+# errors found before the program runs; a name has no position of its own in
+# the tree
+cat >class.w <<'W'
++ Point
+  -> new(@x, @y) ro
+
+p = Pointt.new(3, 4)
+<< p.x
+W
+cat >class.want <<'W'
+Undefined class 'Pointt'
+help: did you mean 'Point'?
+  --> class.w:4:5
+  |
+2 |   -> new(@x, @y) ro
+3 | 
+4 | p = Pointt.new(3, 4)
+  |     ^~~~~~
+5 | << p.x
+W
+cat >name.w <<'W'
+total = 3
+if total > 2
+  << "sum: [total] [totl]"
+W
+cat >name.want <<'W'
+Undefined variable or method 'totl'
+help: did you mean 'total'?
+  --> name.w:3:21
+  |
+1 | total = 3
+2 | if total > 2
+3 |   << "sum: [total] [totl]"
+  |                     ^~~~
+W
+cat >units.w <<'W'
+distance = 5 m
+<< distance + 3 s
+W
+cat >units.want <<'W'
+cannot add m and s (dimension mismatch)
+  --> units.w:2:13
+  |
+1 | distance = 5 m
+2 | << distance + 3 s
+  |             ^
+W
 cat >indent.w <<'W'
 x = 5
 if x > 3
@@ -326,12 +394,12 @@ cat >nofile.want <<'W'
 Could not load 'nofile.w' (resolved to 'nofile.w')
 W
 
-names="missing raised stale passed unnamed ensured added method class used"
+names="missing raised divided remainder stale passed unnamed ensured added method used"
 for backend in ${TUNGSTEN_BACKENDS:-cinder clang}; do
   for name in $names; do
     check $name "" "$backend"
   done
-  for name in missing raised stale passed unnamed ensured; do
+  for name in missing raised divided remainder stale passed unnamed ensured; do
     check $name "--release --debug" "$backend"
   done
   check missing "--release" "$backend"
@@ -340,7 +408,7 @@ done
 for name in $names; do
   check_interpreted $name
 done
-for name in indent quote nofile; do
+for name in class name units indent quote nofile; do
   check_rejected $name
 done
 (( fail == 0 )) && echo "uncaught errors: ok"

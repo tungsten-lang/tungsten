@@ -1,4 +1,4 @@
-# spec: compiled -- interpreter: no block given
+# spec: compiled -- interpreter: passes, but takes 50 s
 # Polygons and Pick's theorem, lattice metric invariants, the Conway
 # criterion, and crystallographic restriction in n dimensions.
 #   bin/tungsten run spec/core/polygon_lattice_spec.w

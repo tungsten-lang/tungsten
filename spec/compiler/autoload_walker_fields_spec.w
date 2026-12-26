@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall 'w_sandbox_enabled_p'
 # Autoload must reach class references in EVERY syntactic position.
 #
 # `collect_autoload_refs` (compiler/lib/loader.w) used to walk the AST by

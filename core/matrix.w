@@ -34,6 +34,9 @@
 
   # Element access.
 
+  # The storage, column-major — concrete subclasses supply it.
+  -> elements
+
   # Element at (row, col), column-major: elements[col * rows + row].
   -> at(r, c)
     elements[c * rows + r]

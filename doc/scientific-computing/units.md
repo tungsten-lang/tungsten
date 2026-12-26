@@ -40,7 +40,7 @@ The compiler rejects a known mismatch such as this during lowering:
 ```tungsten
 distance = 10 m
 elapsed = 2 s
-distance + elapsed       # compile error: quantity dimension mismatch
+distance + elapsed       # compile error: cannot add m and s (dimension mismatch)
 ```
 
 This analysis is conservative. If a unit is produced by dynamic user code,

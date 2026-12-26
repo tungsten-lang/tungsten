@@ -199,3 +199,5 @@ describe "Input-derived keychart recognition and kernels" ->
           expect((km & lm) == km).to eq(false)
         k += 1
       l += 1
+
+spec_summary

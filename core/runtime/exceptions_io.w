@@ -522,14 +522,6 @@ fn w_raise(msg) (i64) i64
   __trace_new_error(__rt_tls(), msg)
   __raise(msg)
 
-# The program names a class that nothing defines (lower_undefined_class).
-fn w_undefined_class(msg) (i64) i64
-  Tungsten.export!("w_undefined_class")
-  Tungsten.cold!
-  Tungsten.noinline!
-  w_raise(msg)
-  0
-
 # Raise a caught error again, from the place it was first raised.
 fn w_reraise(msg) (i64) i64
   Tungsten.export!("w_reraise", "void")
@@ -905,7 +897,7 @@ fn w_read_line_stdin() i64
 
 fn w_int_overflow_trap() i64
   Tungsten.export!("w_int_overflow_trap", "void")
-  abort()
+  __ll_trap()
   0
 
 fn w_argv_init(argc, argv_ptr) (i64, i64) i64
@@ -1929,6 +1921,26 @@ fn w_rt_die_as(cls_cstr, msg_cstr) (i64, i64) i64
   Tungsten.export!("w_rt_die_as", "void(ptr,ptr)")
   Tungsten.cold!
   w_raise_error_named(cls_cstr, msg_cstr)
+
+# Raised by compiled integer division (emit_int_binop in
+# compiler/lib/lowering/ops.w) and by the runtime's boxed / and %.
+fn w_zero_division() i64
+  Tungsten.export!("w_zero_division", "void")
+  Tungsten.cold!
+  Tungsten.noinline!
+  w_raise_error_named(__alg_non_sso_data_ptr(wvalue_bits("ZeroDivisionError")), __alg_non_sso_data_ptr(wvalue_bits("division by zero")))
+
+# The divisor of a boxed `/` or `%` is the integer 0, and the place of the
+# division is set. An integer dividend raises. Any other (a Float, a Quantity,
+# an object with its own operator) goes on to its own rules, so the place must
+# not stay behind for a later error.
+fn w_zero_divisor(dividend) (i64) i64
+  Tungsten.export!("w_zero_divisor", "void(i64)")
+  Tungsten.cold!
+  Tungsten.noinline!
+  if __wv_is_int?(dividend) || __wv_is_bigint?(dividend)
+    return w_zero_division()
+  __trace_loc_set(0, 0, 0)
 
 fn w_raise_cstr_msg_ptr(msg_cstr) (i64) i64
   Tungsten.cold!

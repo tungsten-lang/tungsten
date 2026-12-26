@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall 'w_sandbox_enabled_p'
 # Sandbox mode: the runtime gate over everything outside the process.
 #
 # Dual-mode by design, so one file covers both halves of the contract:

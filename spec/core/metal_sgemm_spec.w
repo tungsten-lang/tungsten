@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall 'w_metal_device_default'
 # metal_sgemm — Tungsten-native tiled Metal matmul (core/metal_sgemm.w).
 #
 # METAL LANE, COMPILED ONLY. `use core/metal_sgemm` compiles and caches the

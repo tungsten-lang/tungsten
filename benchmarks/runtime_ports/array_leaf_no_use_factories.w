@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall 'w_array_new_empty'
 # Deliberately no `use`, literal, typed-array syntax, or argv: exact native
 # factory return-type hooks must schedule Array on their own.
 

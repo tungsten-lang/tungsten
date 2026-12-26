@@ -1,4 +1,4 @@
-# spec: compiled slow
+# spec: slow
 # Exact arithmetic and replayable operation certificates for real algebraic
 # numbers. Run in interpreter and native engines.
 

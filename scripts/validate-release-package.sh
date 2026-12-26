@@ -57,6 +57,9 @@ for path in \
   doc/CORE.md \
   runtime/wvalue.h \
   core/runtime/program_slice.w \
+  apps/studio/studio.w \
+  apps/tungsten-notes/Notes.swift \
+  bits/tungsten-cinder/bin/cinder \
   build/compiler-images/tungsten-repl \
   build/compiler-images/tungsten-metal
 do
@@ -72,8 +75,9 @@ if [[ "$(tr -d '[:space:]' < "$PACKAGE_ROOT/VERSION")" != "$VERSION" ]]; then
   printf 'release package VERSION does not match %s\n' "$VERSION" >&2
   exit 1
 fi
-if [[ ! -x "$PACKAGE_ROOT/bin/tungsten" || ! -x "$PACKAGE_ROOT/bin/tungsten-compiler" ]]; then
-  printf 'release package launchers are not executable\n' >&2
+if [[ ! -x "$PACKAGE_ROOT/bin/tungsten" || ! -x "$PACKAGE_ROOT/bin/tungsten-compiler" ||
+      ! -x "$PACKAGE_ROOT/bits/tungsten-cinder/bin/cinder" ]]; then
+  printf 'release package launchers or Cinder backend are not executable\n' >&2
   exit 1
 fi
 # The compiler execs these for the REPL, --interpret and @gpu programs, and

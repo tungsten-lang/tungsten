@@ -1,8 +1,7 @@
-# A method or class that does not exist: the message names the receiver's type
-# and suggests a near name (core/runtime/near_match.w), the same on every engine.
-#
-# Compiled, an undefined class was nil, so `Kennell.new` failed with "undefined
-# method 'new' for Nil"; the interpreter printed the receiver's value.
+# A method that does not exist: the message names the receiver's type and
+# suggests a near name (core/runtime/near_match.w), the same on every engine, and
+# the error is a NoMethodError. Compiled, it was a string that `rescue e:
+# NoMethodError` did not catch; the interpreter printed the receiver's value.
 #
 # Cross-engine parity spec (scripts/parity.sh).
 
@@ -57,32 +56,14 @@ begin
 rescue e: NoMethodError
   << "hash: [e.message]"
 begin
-  12.flor
+  12.tmies
 rescue e: NoMethodError
   << "int: [e.message]"
+begin
+  ~2.5.flor
+rescue e: NoMethodError
+  << "float: [e.message]"
 begin
   nil.anything
 rescue e: NoMethodError
   << "nil: [e.message]"
-
-begin
-  Kennell.new
-rescue e
-  << "class: [e.to_s]"
-begin
-  Aray.new
-rescue e
-  << "core class: [e.to_s]"
-begin
-  Qwertyuiop.new
-rescue e
-  << "no near class: [e.to_s]"
-begin
-  << Kennell
-rescue e
-  << "class as a value: [e.to_s]"
-
-# Only running the expression raises.
-if 1 > 2
-  Nowhere.new
-<< "not reached"

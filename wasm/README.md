@@ -16,6 +16,28 @@ and Bun. One request = one fresh `WebAssembly.Instance` = one program.
 | `build.sh`, `scripts/` | reproducible build |
 | `test.mjs` | suite + timings + native comparison |
 
+## Status: does not build
+
+`wasm/build.sh` stops at once. It linked the interpreter against the C runtime
+(`runtime/*.c`), which was removed when the runtime was rewritten in Tungsten
+(`core/runtime/program_slice.w`), and that runtime does not compile for wasm32:
+
+- **No platform layer.** `core/runtime/sys.w` defines its libc and OS access
+  under `on macos` and `on linux`. Lowering for `--target=wasm32-wasip1` stops
+  at the first of them, `unknown function '__ll_stdin_ptr'`. `gc.w`, `os.w`,
+  `strings.w`, `exceptions_io.w`, `sched.w`, `terminal_input.w` and
+  `net_tls_zstd.w` have the same two branches.
+- **64-bit libc signatures.** The runtime's IR calls libc with `i64` sizes, as
+  in `@memchr(ptr, i32, i64)`. wasm32's `size_t` is 32 bits, and a call whose
+  signature does not match traps.
+- **Per-CPU code.** Goroutine stack switching is arm64 and x86-64 assembly,
+  and WASI has neither threads nor stack switching.
+
+A port adds a `wasm32` branch for each of those, then links the slice's object
+in place of the C objects; `wasi_stubs.c` still covers what WASI lacks. The
+rest of this file describes the build as it last worked, against the C
+runtime. To reproduce that build, check out the parent of `ff6b493b`.
+
 ## Host contract (what a Worker has to do)
 
 ```js

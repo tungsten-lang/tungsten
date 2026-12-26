@@ -208,7 +208,7 @@ DEFAULT_REGISTRY = "https://bits.tungsten-lang.org"
   File.join(bit_config_home(), "credentials")
 
 -> ensure_bit_config_home
-  FileUtils.mkdir_p(bit_config_home())
+  Tungsten:Bit:FileUtils.mkdir_p(bit_config_home())
 
 -> file_size_human(path)
   raw = capture("wc -c < " + shell_quote(path) + " 2>/dev/null").strip()
@@ -410,9 +410,9 @@ DEFAULT_REGISTRY = "https://bits.tungsten-lang.org"
 -> source_policy_for(bitfile, bit)
   if bit != nil && bit.options != nil
     if bit.options[:trusted] == true
-      return SourcePolicy.new(bit.options[:source] || bitfile.source, 0, true)
+      return Tungsten:Bit:SourcePolicy.new(bit.options[:source] || bitfile.source, 0, true)
     if bit.options[:cooldown] != nil
-      return SourcePolicy.new(bit.options[:source] || bitfile.source, bit.options[:cooldown].to_i, false)
+      return Tungsten:Bit:SourcePolicy.new(bit.options[:source] || bitfile.source, bit.options[:cooldown].to_i, false)
     if bit.options[:source] != nil
       return bitfile.source_policy(bit.options[:source])
   bitfile.source_policy(bitfile.source)
@@ -586,7 +586,7 @@ DEFAULT_REGISTRY = "https://bits.tungsten-lang.org"
 -> config_value(path, key)
   if !File.exists?(path)
     return nil
-  parser = Bitfile.new()
+  parser = Tungsten:Bit:Bitfile.new()
   File.read(path).split("\n").each -> (line)
     stripped = line.strip()
     if stripped.starts_with?(key.to_s + " ")
@@ -1495,7 +1495,7 @@ DEFAULT_REGISTRY = "https://bits.tungsten-lang.org"
 -> ensure_unicode_tables(bitfile, output_dir = nil)
   return true if bitfile == nil
   u_dir = File.join(tungsten_home(), "unicode")
-  FileUtils.mkdir_p(u_dir)
+  Tungsten:Bit:FileUtils.mkdir_p(u_dir)
   u_bin = File.join(u_dir, "unicode_data.bin")
   if !File.exists?(u_bin)
     reg = bitfile.source || default_bit_source()
@@ -1504,7 +1504,7 @@ DEFAULT_REGISTRY = "https://bits.tungsten-lang.org"
       system("curl -fsSL --connect-timeout 2 --max-time 5 -o " + shell_quote(u_bin) + " " + shell_quote(url) + " 2>/dev/null")
     else
       local_cand = File.join(reg.replace("file://", ""), "unicode/unicode_data.bin")
-      FileUtils.cp_r(local_cand, u_bin) if File.exists?(local_cand)
+      Tungsten:Bit:FileUtils.cp_r(local_cand, u_bin) if File.exists?(local_cand)
     if !File.exists?(u_bin)
       root = env("TUNGSTEN_ROOT") || "."
       script = File.join(root, "scripts/fetch_unicode_data.rb")
@@ -1512,10 +1512,10 @@ DEFAULT_REGISTRY = "https://bits.tungsten-lang.org"
         system("TUNGSTEN_OFFLINE=1 ruby " + shell_quote(script) + " " + shell_quote(u_dir) + " 2>/dev/null")
   if output_dir != nil && bitfile.unicode_version != nil && bitfile.unicode_version != ""
     out_u_dir = File.join(output_dir, "unicode")
-    FileUtils.mkdir_p(out_u_dir)
+    Tungsten:Bit:FileUtils.mkdir_p(out_u_dir)
     File.write(File.join(out_u_dir, "version"), bitfile.unicode_version + "\n")
     if File.exists?(u_bin)
-      FileUtils.cp_r(u_bin, File.join(out_u_dir, "unicode_data.bin"))
+      Tungsten:Bit:FileUtils.cp_r(u_bin, File.join(out_u_dir, "unicode_data.bin"))
   true
 
 + Dependencies

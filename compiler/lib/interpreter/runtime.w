@@ -77,7 +77,7 @@
     # Where the standard library's files are (core_node?).
     @core_prefix = nil
     # [message, name] of the last undefined-class error.
-    @missing_class = nil
+    @undefined_name = nil
     # Files whose top level is executing right now, outermost first. A
     # `use` that resolves to one of them closes a cycle (E_LOAD_CYCLE).
     @use_stack = []
@@ -933,9 +933,7 @@
     try_autoload_class(name)
     if @classes.has_key?(name)
       return @classes[name]
-    message = undefined_class_message(name, foreign_name_hint(name), class_name_candidates(@classes))
-    @missing_class = [message, ast_get(node, :name)]
-    raise message
+    raise_undefined_name(name, class_name_candidates(@classes))
 
   # First-segment constant-alias substitution: "WC:Route" with alias
   # WC → Tungsten:Carbide gives "Tungsten:Carbide:Route". Returns nil
@@ -1493,7 +1491,7 @@
       return ~0.5772156649015329
     nil
 
-  -> eval_var(node, env, symbolic = false)
+  -> eval_var(node, env)
     name = ast_get(node, :name)
     if name.ends_with?("!") && name.size() > 1
       base = name.slice(0, name.size() - 1)
@@ -1558,15 +1556,40 @@
       delta_base = name.slice(dlen, name.size() - dlen)
       delta_node = Tungsten:AST:BinaryOp.new(Tungsten:AST:Var.new(delta_base), :MINUS, Tungsten:AST:Call.new(Tungsten:AST:Parg.new(1), delta_base, [], nil))
       return evaluate(delta_node, env)
-    if symbolic
-      # `2 * x` multiplication operand: an undefined bare name becomes a
-      # 1·name unit factor, mirroring the `2x` juxtaposition (and the
-      # compiled lowering's :STAR rewrite).
-      return ccall("w_quantity_parse", "1", "" + name.to_s())
-    hint = foreign_name_hint(name)
-    if hint != nil
-      raise_typed("NameError", "Undefined variable or method '[name]' — [hint]")
-    raise_typed("NameError", "Undefined variable or method '[name]'")
+    if unset_build_define?(name)
+      return nil
+    raise_undefined_name(name, names_in_reach(env))
+
+  # `candidates` are the names it could have been meant for.
+  -> raise_undefined_name(name, candidates)
+    message = undefined_name_message(name, candidates)
+    @undefined_name = [message, name]
+    raise_typed("NameError", message)
+
+  # Every name a reader could have meant by an undefined one: variables from
+  # the innermost scope out, then functions, then methods on self.
+  -> names_in_reach(env)
+    names = []
+    functions = []
+    env.collect_visible_names({}).keys().each -> (key)
+      if key.starts_with?("__method__")
+        functions.push(key.slice(10, key.size() - 10))
+      else
+        names.push(key)
+    functions.each -> (f)
+      names.push(f)
+    w_class = nil
+    s = current_self()
+    if s != nil && type(s) == "Hash" && s.has_key?(:w_class)
+      w_class = s[:w_class]
+    guard = 0
+    while w_class != nil && type(w_class) == "Hash" && guard < 64
+      if w_class[:methods] != nil
+        w_class[:methods].keys().each -> (m)
+          names.push(m.to_s())
+      w_class = w_class[:superclass]
+      guard += 1
+    names
 
   # The libm set the compiled path treats as intrinsics. Returns nil when the
   # name isn't one (all real results are Floats, so nil is a safe sentinel).

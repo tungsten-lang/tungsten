@@ -1,4 +1,4 @@
-# spec: compiled -- interpreter: no block given
+# spec: compiled -- interpreter: ## big is ignored, so products wrap at 64 bits
 # End-to-end exact arithmetic for the active shell-width quartic workflow.
 # The focused layer specs carry edge cases; this file pins the identities that
 # connect those layers in the research program.

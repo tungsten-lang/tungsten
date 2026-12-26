@@ -73,3 +73,5 @@ describe "Group-ring unit orbit search" ->
       twist[i] = i
       i += 1
     expect(wassat_unit_cycles(twist, i64[64], 64)).to eq(0)
+
+spec_summary

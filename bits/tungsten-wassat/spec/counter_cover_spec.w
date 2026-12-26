@@ -223,3 +223,5 @@ describe "Cover choices behind binary counters" ->
     expect(wassat_stop_status(stop)).to eq(0)
     expect(m[26]).to eq(0)
     expect(m[0]).to eq(1)
+
+spec_summary

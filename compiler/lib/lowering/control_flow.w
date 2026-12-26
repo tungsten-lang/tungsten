@@ -2855,17 +2855,6 @@
   emit_wire_phi_i64(wfn, try_from, try_reg, rescue_from, rescue_reg, result)
   typed_value(:i64, result)
 
-# Note the position that an error raised next is reported at.
--> emit_error_position(ctx, path, line, col)
-  path = recorded_path(path)
-  file_str_id = module_string_constant(ctx[:mod], path)
-  file_byte_len = utf8_byte_length(path) + 1
-  col_val = col
-  if col_val == nil
-    col_val = 0
-  tp = next_temp(ctx[:func])
-  emit_wire_call_loc_set_col(ctx[:func], col_val, file_byte_len, file_str_id, line, tp)
-
 -> lower_raise(ctx, node)
   wfn = ctx[:func]
   pure_disc = raise_value_pure_discardable?(ctx, node.value)
@@ -2892,12 +2881,7 @@
   # thread-local via __w_loc_set_col right before the raise instead;
   # the error formatter reads it back as a fallback when the side-table
   # lookup misses.
-  if node.line != nil && ctx[:source_path] != nil
-    # Top-level code of a used file runs in main: name the file it is in.
-    file_str = location_path(node.loc)
-    if file_str == nil
-      file_str = ctx[:source_path]
-    emit_error_position(ctx, file_str, node.line, node.col)
+  emit_error_place(ctx, node)
   # Only the parser's own `raise` has no line: it passes on an error that no
   # typed rescue matched.
   emit_wire_call_direct_void(wfn, [val_reg], node.line != nil ? "w_raise" : "w_reraise")

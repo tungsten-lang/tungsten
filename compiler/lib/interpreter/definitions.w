@@ -1038,8 +1038,17 @@
   # An error that nothing rescued, in the form format_compile_error prints:
   # the message of the compiled program and the position it was raised at.
   -> uncaught_error(err, source_path)
-    message = err
     site = located_node(@at_node)
+    path = site == nil ? source_path : location_path(site.loc)
+    row = site == nil ? nil : site.line
+    if @undefined_name != nil && (err == @undefined_name[0] || @raised_message == @undefined_name[0])
+      # Compiled, this is an error before the program runs.
+      name = @undefined_name[1]
+      place = name_place_from(path, row, name)
+      if place == nil
+        place = [row, site == nil ? nil : site.col, 1]
+      return compile_error_with_span(:E_LOWER_UNDEFINED_NAME, @undefined_name[0], path, place[0], place[1], place[2])
+    message = err
     if type(err) != "String"
       typed = mirror_compiled_error(err)
       message = typed == nil ? err.to_s() : typed[:w_class][:name] + ": " + typed[:ivars]["@message"].to_s()
@@ -1048,13 +1057,7 @@
       value = @raised_value
       if type(value) == "Hash" && value[:rt] == :object && interpreted_class_descends_from?(value[:w_class], "Exception")
         message = err == "" ? value[:w_class][:name] : value[:w_class][:name] + ": " + err
-    if site == nil
-      return compile_error(nil, message, source_path, nil, nil)
-    path = location_path(site.loc)
-    col = site.col
-    if @missing_class != nil && @missing_class[0] == err
-      col = name_col_on_line(path, site.line, @missing_class[1], col)
-    compile_error(nil, message, path, site.line, col)
+    compile_error(nil, message, path, row, site == nil ? nil : site.col)
 
   # Is `node` part of the standard library?
   -> core_node?(node)

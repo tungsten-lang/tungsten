@@ -12,21 +12,76 @@
   print no place, and `--release` without `--debug` prints the message alone
   as before. Messages are complete and name types, not values: `"age: " + 41`
   is `no implicit conversion of Int into String`, `nil + 1` is `cannot add Nil
-  and Int`. A misspelled method, function or class gets a suggestion
-  (`undefined method 'brak' for Dog — did you mean 'bark'?`,
-  `core/runtime/near_match.w`), and a class that nothing defines is
-  `Undefined class 'Pointt'` on every engine; compiled, it was nil. A missing
-  method now raises a `NoMethodError` object, as other runtime errors do,
-  when the program contains that class. The parser names tokens in words
+  and Int`, and a unit mismatch found while compiling names both units
+  (`cannot add m and s (dimension mismatch)`) as the runtime does. A misspelled
+  method or function gets a suggestion as names do (`undefined method 'brak'
+  for Dog`, `help: did you mean 'bark'?`, `core/runtime/near_match.w`). The
+  Ruby implementation uses the same words, and places a name inside a string
+  where it stands. A missing method now raises a `NoMethodError` object, as
+  other runtime errors do, when the program contains that class. The parser
+  names tokens in words
   (``Expected an indented block after `if`, got `<<` ``), an unterminated
   string is reported where it opens, and `run --interpret` on a missing file
-  says so. `scripts/test-uncaught-errors.sh`, `spec/parity/undefined_names_spec.w`,
-  `spec/parity/plus_type_error_messages_spec.w`.
+  says so. `tungsten debug` builds with clang again, whose debug symbols the
+  debugger needs. `scripts/test-uncaught-errors.sh`,
+  `spec/parity/undefined_methods_spec.w`, `spec/parity/plus_type_error_messages_spec.w`.
 - **`ClassName(...)` constructs inside that class's own methods** — compiled,
   a bare constructor call in a method of the class itself was dispatched to
   the instance and failed (`undefined method 'Money' for Money`); in a
   namespaced class the interpreter did not find a sibling class.
   `spec/parity/bare_constructor_in_class_spec.w`.
+- **Functions that call different memoized functions stay separate** — the
+  compiler merges functions whose content hashes are equal, and the hash left
+  out which `fn` a memoized call runs and with which arguments, so `-> f(x)
+  a(x)` and `-> g(x) b(x)` both ran `a`. The encoder now covers every field of
+  an instruction unless `content_hash_field_roles` lists it as irrelevant, so
+  a new field cannot be missed the same way, and
+  `scripts/check_content_hash_fields.rb` holds the hand-written arms to that.
+  `spec/compiler/function_dedup_spec.w`.
+- **The installer installs releases** — `scripts/install.sh` takes the newest
+  `vYYYY.MM.DD` tag, `--version V`, or `--main`; while no release exists it
+  says so and builds `main`. `--prebuilt` unpacks the release's package for
+  this machine, and only if it matches the release's `SHA256SUMS`.
+  `scripts/test-install.sh`.
+- **Release packages can be built again** — `scripts/package-release.sh` still
+  archived `services/`, which had moved to `apps/`. `tungsten build --target`
+  also builds Cinder for the artifact's target and CPU, and the package takes
+  that one instead of the building machine's own.
+- **An undefined name is an error** — compiled code read a name nothing
+  defines as nil, so `totl == nil` was true, `"[totl]"` could be blank, and
+  `mass * velocty` made a quantity. It is now a compile error
+  (`E_LOWER_UNDEFINED_NAME`) with file, line, column, excerpt and the closest
+  name in scope (`help: did you mean 'velocity'?`), and `-c` reports it; the
+  interpreter raises the same message when it reads the name. That includes
+  class names no file defines. `2 * x` with no `x` is such an error too; write
+  `2x` for the symbolic product. A name first assigned later in a loop body
+  now holds the previous pass's value instead of nil.
+- **`item` works everywhere in a block** — a block without parameters binds
+  `item` inside a hash literal on all three engines, and compiled code also
+  inside an array literal, a `case`, a loop and a `begin`:
+  `rows.each -> out.push({id: item[0]})`. Compiled code read it as nil there.
+- **`5 widgets` is a quantity everywhere** — a number, a space and a word no
+  unit table knows make a unit of that name on the compiler, the interpreter
+  and the Ruby implementation. Compiled code printed `5` and dropped the word.
+  Spelled-out prefixes are the real units on all three: `5 kilometers` is
+  `5 km`, and `1 gigabit` is a unit of its own because `Gb` is the gilbert.
+  `scripts/gen_units.rb` generates the runtime's unit table again, so
+  `--check` covers it.
+- **A program can load one demuxer** — each file of `core/codec/container/`
+  registers the kinds it reads. `demux_new` makes those, and answers nil for a
+  container no loaded file reads instead of failing on nil.
+- **A JavaScript module that throws is an error again** —
+  `js_module_evaluate` checked for a class that no longer exists, so the
+  exception a module raised while it was evaluated was lost.
+- **Integer division by zero raises** — compiled `10 / 0` printed `0`: the
+  machine division went to LLVM as it was, where a zero divisor is undefined.
+  `/`, `%`, `/=`, `%=` and `divmod` now raise a `ZeroDivisionError` that names
+  the place of the operator, for untyped, `i64`, `u64`, 128-bit and BigInt
+  operands, on both backends and in every profile. `INT64_MIN / -1`, undefined
+  in LLVM too, wraps like the other machine operators. A literal divisor is
+  not checked. Errors the runtime raises arrive as their own class again
+  (`rescue e: ZeroDivisionError` missed them; they came as plain `Error`), and
+  `%` by zero raises the same error as `/` instead of a string.
 - **Uncaught errors say where again** — since the runtime moved from C to
   Tungsten, a program that died of an uncaught error printed only the message.
   It prints the place (`  --> file:line:col`) and the calls that led there

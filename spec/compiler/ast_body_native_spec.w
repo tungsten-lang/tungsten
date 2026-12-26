@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall_nobox 'w_ast_freeze_if_array'
 # Packed AST child lists dispatch through the native Tungsten Body class after
 # the runtime 0xE6 IC table is removed.
 

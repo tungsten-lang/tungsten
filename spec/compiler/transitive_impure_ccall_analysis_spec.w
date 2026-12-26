@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: undefined method 'build_program_index_leaf_kids'
 # Focused source-call-graph coverage for transitive known-impure ccall
 # propagation. Use the same minimal lowering harness as the neighbouring
 # compiler analysis specs so the bootstrap supplies the packed-AST runtime.

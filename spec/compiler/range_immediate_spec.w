@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall 'w_range_imm_try_w'
 # Immediate Range (Location mode 11) — compiled-engine end-to-end.
 #
 # Producers are wired: lower_range routes escaped range literals through

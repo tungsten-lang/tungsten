@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: fails check 'capture stdout'
 # OS — operating-system interface: commands, files, platform (core/os.w).
 #
 # Run:

@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall_nobox 'w_array_data_ptr'
 use ../../compiler/lib/ast
 use ../../compiler/lib/lexer
 use ../../compiler/lib/parser

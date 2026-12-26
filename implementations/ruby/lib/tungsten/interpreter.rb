@@ -576,6 +576,48 @@ module Tungsten
       raise build_runtime_error(msg, node: node, length: length)
     end
 
+    # A name nothing defines, in the words of undefined_name_message in
+    # compiler/lib/name_hints.w.
+    def undefined_name(name, node)
+      name = name.to_s
+      class_like = name.match?(/\A[A-Z].*[a-z]/)
+      message = class_like ? "Undefined class '#{name}'" : "Undefined variable or method '#{name}'"
+      message += foreign_name_hint(name) || NearMatch.help(name, class_like ? class_names : names_in_reach)
+      raise typed_runtime_error("NameError", message, node: node, length: name.length)
+    end
+
+    # A call to a function nothing defines.
+    def unknown_function(name, node)
+      name = name.to_s
+      functions = @env.visible_names.select { |known| @env.get(known).is_a?(Tungsten::AST::Def) }
+      message = "unknown function '#{name}'#{foreign_name_hint(name) || NearMatch.help(name, functions)}"
+      raise typed_runtime_error("NoMethodError", message, node: node, length: name.length)
+    end
+
+    # Variables and functions, then methods on self.
+    def names_in_reach
+      owner = @self_stack.last
+      owner = owner.w_class if owner.is_a?(Runtime::WObject)
+      owner = nil unless owner.is_a?(Runtime::WClass)
+      @env.visible_names + class_chain(owner).flat_map { |klass| klass.methods.keys }
+    end
+
+    def class_names
+      @classes.keys + @modules.keys + (@core_autoload_table || {}).keys
+    end
+
+    # The Tungsten spelling of a familiar name from another language, from the
+    # table the other engines use.
+    def foreign_name_hint(name)
+      @foreign_name_hints ||= begin
+        table = File.expand_path("../../../../compiler/lib/name_hints.w", __dir__)
+        rows = File.exist?(table) ? File.read(table).scan(/^    "(\w+)" => "((?:\\.|[^"\\])*)"$/) : []
+        rows.to_h { |known, hint| [ known, hint.gsub(/\\(.)/, '\1') ] }
+      end
+      hint = @foreign_name_hints[name]
+      " — #{hint}" if hint
+    end
+
     def build_runtime_error(msg, node: nil, length: nil)
       err = Tungsten::Error.new(msg)
       err.location = node&.location
@@ -667,7 +709,8 @@ module Tungsten
     # engines (w_method_dispatch in core/runtime/objects.w).
     def undefined_method(recv, node)
       name = node.name.to_s
-      message = "undefined method '#{name}' for #{receiver_label(recv)}#{NearMatch.did_you_mean(name, method_names(recv))}"
+      # Of equally close names the alphabetically first, as in compiled programs.
+      message = "undefined method '#{name}' for #{receiver_label(recv)}#{NearMatch.help(name, method_names(recv).map(&:to_s).sort)}"
       raise typed_runtime_error("NoMethodError", message, node: node, length: name.length)
     end
 
@@ -696,11 +739,6 @@ module Tungsten
         w_class = w_class.superclass
       end
       chain
-    end
-
-    def undefined_class(name, node)
-      names = @classes.keys + @modules.keys + (@core_autoload_table || {}).keys
-      runtime_error("Undefined class '#{name}'#{NearMatch.did_you_mean(name, names)}", node: node, length: name.length)
     end
 
     # `left op right` failed inside Ruby: name the operands by their Tungsten types.
@@ -2835,14 +2873,13 @@ module Tungsten
           w_class = resolve_unique_namespaced_constant(name) || try_autoload_core(name.to_s)
           return instantiate_from_nodes(w_class, node.args) if w_class.is_a?(Runtime::WClass)
 
-          undefined_class(name.to_s, node)
+          undefined_name(name, node)
         elsif node.has_parens
           undefined_method(self_obj, node) if self_obj
 
-          functions = @env.names.select { |known| @env.get(known).is_a?(Tungsten::AST::Def) }
-          runtime_error("undefined method '#{name}'#{NearMatch.did_you_mean(name, functions)}", node: node, length: name.length)
+          unknown_function(name, node)
         else
-          runtime_error("undefined local variable or method '#{name}'", node: node, length: name.length)
+          undefined_name(name, node)
         end
       end
     end
@@ -5100,8 +5137,7 @@ module Tungsten
         return evaluate(delta)
       end
 
-      undefined_class(name.to_s, node) if name.to_s.match?(/\A[[:upper:]]/)
-      runtime_error("undefined local variable or method '#{name}'", node: node, length: name.length)
+      undefined_name(name, node)
     end
 
     # A bare constant inside a method body resolves against the class that
@@ -5250,7 +5286,7 @@ module Tungsten
         result = try_autoload_core(name)
       end
 
-      undefined_class(name.to_s, node) unless result
+      undefined_name(name, node) unless result
 
       node.names[1..].each do |n|
         runtime_error("'#{name}' is not a module", node: node) unless result.is_a?(Runtime::WClass)
@@ -6497,6 +6533,10 @@ module Tungsten
         args[1].eof?
       when "w_string_data_ptr"
         args[1].to_s
+      when "w_string_is_ascii"
+        args[1].to_s.ascii_only? ? 1 : 0
+      when "w_u8_live_data_ptr"
+        args[1]
       when "w_string_from_codes"
         args[1].slice(args[2], args[3]).map { |word| (word >> 25) & 0x1F_FFFF }.pack("U*")
       when "w_string_bytes_view"

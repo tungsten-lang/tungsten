@@ -433,3 +433,8 @@ OGG_TAB = [nil]
       fail(@kind.to_s + ": " + e.to_s)
     @done = true
     nil
+
+demuxer_register(:ogg, ->(kind) OggDemuxer.new)
+demuxer_register(:wav, ->(kind) WavDemuxer.new)
+[:mp3, :adts, :flac, :ac3, :loas].each ->(es)
+  demuxer_register(es, ->(kind) EsDemuxer.new(kind))

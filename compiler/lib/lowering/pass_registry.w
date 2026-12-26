@@ -134,48 +134,6 @@ call_site_files = []
     bi -= 1
   nil
 
-# -- Undefined classes --
-
-# Would lower_var find nothing for the class name `name`?
--> undefined_class_ref?(ctx, name)
-  mod = ctx[:mod]
-  if mod[:known_classes][name] != nil || mod[:builtin_class_names][name] == true || mod[:known_traits][name] != nil
-    return false
-  templates = mod[:generic_class_templates]
-  registry = autoload_class_names[:registry]
-  if (templates != nil && templates[name] != nil) || (registry != nil && registry[name] != nil)
-    return false
-  if mod[:known_calls][name] != nil || name == "ARGV" || (mod[:build_defines] != nil && mod[:build_defines][name] != nil)
-    return false
-  if name_is_local_var?(ctx[:func], ctx, name)
-    return false
-  if name.include?(":")
-    aliased = constant_alias_expand(mod, name)
-    return aliased == nil || mod[:known_classes][aliased] == nil
-  if ctx[:class_name] != nil
-    return resolve_class_in_namespace(mod, ctx[:class_name], name) == nil && !class_has_instance_method?(mod, ctx[:class_name], name)
-  true
-
-# Naming a class that nothing defines raises when the expression runs, as in
-# the interpreter: the code may never run. A class name has no position of its
-# own (all uses of a name share one node), so look for it on the line of the
-# call or the statement it is in.
--> lower_undefined_class(ctx, node)
-  wfn = ctx[:func]
-  name = node.name
-  candidates = class_name_candidates(ctx[:mod][:known_classes])
-  message = lower_string(ctx, Tungsten:AST:String.new(undefined_class_message(name, foreign_idiom_hint(name), candidates)))
-  site = ctx[:class_call]
-  if site == nil && ctx[:enclosing_stmts] != nil && ctx[:enclosing_stmt_idx] != nil
-    site = located_node(ctx[:enclosing_stmts][ctx[:enclosing_stmt_idx]])
-  if site != nil && site.loc != nil
-    path = location_path(site.loc)
-    if path != nil
-      emit_error_position(ctx, path, site.line, name_col_on_line(path, site.line, name, site.col))
-  temp = next_temp(wfn)
-  emit_wire_call_direct_i64(wfn, nil, [ensure_i64_value(wfn, message)], nil, nil, "w_undefined_class", nil, nil, temp)
-  typed_value(:i64, w_nil.to_s())
-
 # -- Statements --
 
 -> lower_statement(ctx, node)
@@ -315,14 +273,7 @@ call_site_files = []
     return lower_var(ctx, node)
   when KIND_CALL
     mark = call_site_mark(ctx)
-    outer_call = ctx[:class_call]
-    recv = node.receiver
-    if recv != nil && is_ast_node?(recv) && ast_kind(recv) == :class_ref
-      ctx[:class_call] = node
-      value = lower_call(ctx, node)
-      ctx[:class_call] = outer_call
-    else
-      value = lower_call(ctx, node)
+    value = lower_call(ctx, node)
     stamp_call_sites(ctx, node, mark)
     return value
   when KIND_SYMBOL
@@ -360,8 +311,6 @@ call_site_files = []
   when KIND_NOT
     return lower_not(ctx, node)
   when KIND_CLASS_REF
-    if undefined_class_ref?(ctx, node.name)
-      return lower_undefined_class(ctx, node)
     # ClassRef lowering: pass the ClassRef node DIRECTLY to lower_var.
     # lower_var only reads `node.name` and ClassRef shares the same
     # interned layout as Var, so the accessor returns the same value.

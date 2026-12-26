@@ -1,3 +1,4 @@
+# spec: compiled -- interpreter: passes, but takes 52 s
 use spec
 use ../lib/wassat
 

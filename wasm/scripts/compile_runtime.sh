@@ -15,8 +15,7 @@ if [ "${WASM_LTO:-1}" = "1" ]; then LTO="-flto"; fi
 # event loop), the terminal input (termios), the Apple bridges, TLS and the
 # HTTP/2 and HTTP/3 servers (the TLS stub is used) and the zstd slab codec
 # (its stub is used).
-SRCS="$(sh "$ROOT/runtime/sources.sh" wasm wasm | tr '\n' ' ')"
-[ -n "$SRCS" ] || { echo "compile_runtime.sh: empty runtime source list" >&2; exit 1; }
+SRCS="$(wasm_runtime_sources)" || exit 1
 
 CFLAGS="--target=$WASM_TRIPLE --sysroot=$WASM_SYSROOT $OPT $LTO $WASM_FEATURE_FLAGS \
   -mllvm -wasm-enable-sjlj \

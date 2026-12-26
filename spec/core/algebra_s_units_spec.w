@@ -1,4 +1,4 @@
-# spec: compiled slow
+# spec: slow
 # Exact archimedean places and replay-certified S-unit square classes.
 
 use algebra

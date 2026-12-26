@@ -3124,7 +3124,7 @@ RSpec.describe "Compiler regressions" do
     args = [@compiler_path, "compile", source_path, "--out", bin_path]
     _out, err, status = Open3.capture3(*args, chdir: PROJECT_ROOT)
     expect(status.success?).to be(false)
-    expect(err).to include("quantity dimension mismatch")
+    expect(err).to include("cannot add m and s (dimension mismatch)")
   end
 
   it "keeps the PB plus J easter egg in compiled programs" do

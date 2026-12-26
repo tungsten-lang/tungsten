@@ -236,7 +236,7 @@ assert_eq tokens[0][:type], :EOF
 
 # Key literal
 test "tokenizes key literal"
-tokens = lex("#[Enter]")
+tokens = lex("#\[Enter]")
 assert_eq tokens[0][:type], :KEY
 assert_eq tokens[0][:value], "Enter"
 
@@ -306,11 +306,11 @@ assert_eq tokens[0][:value], "<=>"
 
 # Word/symbol arrays
 test "tokenizes word array"
-tokens = lex("%w[foo bar]")
+tokens = lex("%w\[foo bar]")
 assert_eq tokens[0][:type], :WORD_ARRAY
 
 test "tokenizes symbol array"
-tokens = lex("%i[one two]")
+tokens = lex("%i\[one two]")
 assert_eq tokens[0][:type], :SYMBOL_ARRAY
 
 # Base encoding

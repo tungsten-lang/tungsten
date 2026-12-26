@@ -62,3 +62,5 @@ describe "Cancellation of Boolean products" ->
     f["flat_lits"][f["flat_offs"][f["flat_ncl"]-13]+1] = 1
     f["flat_lits"][f["flat_offs"][f["flat_ncl"]-10]+1] = -1
     expect(wassat_product_circuit(f, clock_ms()+20000, i64[6])).to eq(false)
+
+spec_summary

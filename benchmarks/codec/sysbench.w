@@ -384,9 +384,9 @@ use core/canvas
   t = ts[0]
   samples = ts[1]
   a = sb_decode_all(t.cfg, samples, "ours")
-  STDERR.puts("dbg ours done") if env("SB_DEBUG") == "1"
+  ccall("w_eputs", "dbg ours done") if env("SB_DEBUG") == "1"
   b = sb_decode_all(t.cfg, samples, "sys")
-  STDERR.puts("dbg sys done") if env("SB_DEBUG") == "1"
+  ccall("w_eputs", "dbg sys done") if env("SB_DEBUG") == "1"
   if a[1] != b[1] || a[2] != b[2]
     << "cmpaudio " + File.basename(path) + " FORMAT ours=" + a[1].to_s + "/" + a[2].to_s + " sys=" + b[1].to_s + "/" + b[2].to_s
     return nil
@@ -526,4 +526,4 @@ elsif mode == "cmpref"
 elsif mode == "cmpimage"
   sb_cmpimage(path)
 else
-  << "usage: sysbench video|audio|image|cmpvideo|cmpaudio|cmpimage FILE [ours|sys|sysdrop|syssurf]"
+  << "usage: sysbench video|audio|image|cmpvideo|cmpaudio|cmpimage FILE \[ours|sys|sysdrop|syssurf]"

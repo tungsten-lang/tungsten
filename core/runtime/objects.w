@@ -1879,7 +1879,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
     w_strbuf_append(err_sb, w_type_name(recv))
   near = __near_method(recv, sym) ## i64
   if near != 0
-    w_strbuf_append(err_sb, wvalue_bits(" — did you mean '"))
+    w_strbuf_append(err_sb, wvalue_bits("\nhelp: did you mean '"))
     w_strbuf_append(err_sb, near)
     w_strbuf_append(err_sb, wvalue_bits("'?"))
   w_raise_error_value(wvalue_bits("NoMethodError"), w_strbuf_to_s(err_sb))

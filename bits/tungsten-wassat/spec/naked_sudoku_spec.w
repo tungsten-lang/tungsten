@@ -1,3 +1,4 @@
+# spec: compiled -- interpreter: passes, but takes 37 s
 use spec
 use naked_sudoku_support
 

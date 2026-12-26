@@ -166,6 +166,15 @@ fn abort() () i64
       unreachable
   IR
 
+# The CPU's trap instruction, as compiled `Math.trap` blocks use it. Its signal
+# is the target's (SIGTRAP on arm64, SIGILL on x86-64), never abort's SIGABRT.
+fn __ll_trap() () i64
+  ll <<~IR
+    entry:
+      call void @llvm.trap()
+      unreachable
+  IR
+
 fn __c_exit(code) (i64) i64
   ll <<~IR
     entry:

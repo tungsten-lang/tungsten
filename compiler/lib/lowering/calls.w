@@ -1662,9 +1662,8 @@
     # Truly unknown call. If the name is a well-known idiom from another
     # language, teach the translation now instead of failing at link time
     # with an inscrutable missing __w_ symbol.
-    hint = foreign_idiom_hint(name)
-    if hint != nil
-      raise compile_error_for_node(:E_LOWER_FOREIGN_IDIOM, "unknown function '" + name + "' — " + hint, ctx[:source_path], node)
+    if foreign_name_hint(name) != nil
+      raise compile_error_for_node(:E_LOWER_FOREIGN_IDIOM, unknown_function_message(name, []), ctx[:source_path], node)
     # A typed fn of this name and arity IS declared, but the inferred argument
     # types matched no declared signature, so resolution fell through to the
     # unmangled `__w_NAME` symbol — which is never emitted for a typed def.
@@ -1692,7 +1691,9 @@
     # runtime bridge is seeded into known_calls; anything else is an
     # unknown function and must fail HERE, at the call site.
     if name != "wymix"
-      raise compile_error_for_node(:E_LOWER_UNKNOWN_FN, "unknown function '" + name + "'" + did_you_mean(name, called_name_candidates(name, ctx[:mod][:known_fn_defs], ctx[:mod][:known_classes])), ctx[:source_path], node)
+      if class_like_name?(name)
+        raise compile_error_for_node(:E_LOWER_UNDEFINED_NAME, undefined_name_message(name, class_name_candidates(ctx[:mod][:known_classes])), ctx[:source_path], node)
+      raise compile_error_for_node(:E_LOWER_UNKNOWN_FN, unknown_function_message(name, ctx[:mod][:known_fn_defs].keys()), ctx[:source_path], node)
 
   # Inline wymix: 128-bit multiply, XOR high and low halves.
   # Returns i48 NaN-boxed integer (truncated to 48 bits for safe chaining).
@@ -2208,27 +2209,6 @@
 
 # node.value is a LIST of value-nodes (`<< a, b, c`); print each on its own
 # line. When produce_value, the statement's value is the last print's result.
-# Familiar call names from other languages, mapped to the Tungsten idiom.
-# Consulted only for calls the module doesn't know — a user-defined fn or
-# method with one of these names wins. Keep entries to names that are
-# overwhelmingly likely to be a translation slip (Ruby/Python/JS/Go/Java).
--> foreign_idiom_hint(name)
-  case name
-    "puts" => "Tungsten prints with `<<`: << expression"
-    "print" => "Tungsten prints with `<<` (newline included): << expression"
-    "println" => "Tungsten prints with `<<`: << expression"
-    "printf" => "Tungsten prints with `<<` and \[..\] interpolation: << \"x = \[x\]\""
-    "echo" => "Tungsten prints with `<<`: << expression"
-    "len" => "length is a method: value.size()"
-    "lambda" => "blocks are written with `->`: list.map -> item * 2"
-    "require" => "Tungsten imports with `use`: use core/tensor"
-    "require_relative" => "Tungsten imports with `use`: use core/tensor"
-    "import" => "Tungsten imports with `use`: use core/tensor"
-    "str" => "convert with .to_s(): value.to_s()"
-    "input" => "read a line with gets()"
-    "elif" => "Tungsten spells it `elsif`"
-    => nil
-
 -> lower_puts(ctx, node, produce_value = true)
   wfn = ctx[:func]
   values = node.value

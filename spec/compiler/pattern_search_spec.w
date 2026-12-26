@@ -1,4 +1,3 @@
-# spec: compiled
 # KMP, full Boyer-Moore and Aho-Corasick on bytes and indexed arrays.
 -> naive_index(text, pattern)
   hay = PatternSearch.items(text)

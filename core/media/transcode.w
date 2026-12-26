@@ -59,6 +59,7 @@
     @rate = ccall("w_media_decoder_info", @handle, "rate")
     @frame = -1
     @buf = nil
+    @surface = nil
 
   # Bytes in one frame of this format.
   -> frame_bytes
@@ -78,6 +79,24 @@
     @frame = f
     b
 
+  # The next frame as the decoder left it, in GPU memory, or nil at the end:
+  # a VideoSurface for VideoEncoder#encode, valid until the next #surface or
+  # #close. #frame is its index. An encoder's GPU path takes format: :p010 or
+  # :nv12, so decode, effects and encode pass no pixel through the CPU:
+  #
+  #   dec = VideoDecoder.new("in.mp4", format: :p010)
+  #   enc.encode(s) while s = dec.surface
+  -> surface
+    drop_surface
+    r = ccall("w_media_decoder_surface", @handle)
+    return nil if r == nil
+    @frame = r[1]
+    @surface = VideoSurface.new(r[0], @width, @height, @format, @frame)
+
+  -> drop_surface
+    @surface.release if @surface != nil
+    @surface = nil
+
   # Frames the movie should hold (from its duration), or nil for segments.
   -> frames
     ccall("w_media_decoder_info", @handle, "frames")
@@ -92,7 +111,23 @@
     ccall("w_media_decoder_info", @handle, "cancel")
 
   -> close
+    drop_surface
     ccall("w_media_decoder_close", @handle)
+
+
+# One decoded picture in GPU memory (VideoDecoder#surface). The decoder owns it.
++ VideoSurface
+  ro :handle, :width, :height, :format, :frame
+
+  -> new(@handle, @width, @height, @format, @frame)
+
+  # A copy of its pixels for the CPU, laid out as VideoDecoder#read's (but
+  # B, G, R, A for a :rgba decoder: that is how the decoder holds them).
+  -> bytes
+    ccall("w_media_surface_bytes", @handle)
+
+  -> release
+    ccall("w_media_surface_release", @handle)
 
 
 # Transcode — decode, scale, encode and mux in one pass: share copies, 4K masters,

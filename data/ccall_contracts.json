@@ -38181,6 +38181,55 @@
       ]
     },
     {
+      "symbol": "w_media_copy_rows",
+      "native": {
+        "symbol": "w_media_copy_rows",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 8,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "w_media_decoder_close",
       "native": {
         "symbol": "w_media_decoder_close",
@@ -38278,6 +38327,27 @@
           }
         ],
         "arity": 3,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_media_decoder_surface",
+      "native": {
+        "symbol": "w_media_decoder_surface",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
         "source": "core/runtime/bridges_quartz_media.w"
       },
       "call_modes": [
@@ -38429,6 +38499,39 @@
       ]
     },
     {
+      "symbol": "w_media_encoder_scale",
+      "native": {
+        "symbol": "w_media_encoder_scale",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 4,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "w_media_encoder_segment",
       "native": {
         "symbol": "w_media_encoder_segment",
@@ -38472,6 +38575,52 @@
           }
         ],
         "arity": 3,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_media_encoder_submit",
+      "native": {
+        "symbol": "w_media_encoder_submit",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 2,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_media_encoder_surface",
+      "native": {
+        "symbol": "w_media_encoder_surface",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
         "source": "core/runtime/bridges_quartz_media.w"
       },
       "call_modes": [
@@ -38534,6 +38683,43 @@
           }
         ],
         "arity": 4,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_media_gpu_source",
+      "native": {
+        "symbol": "w_media_gpu_source",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 5,
         "source": "core/runtime/bridges_quartz_media.w"
       },
       "call_modes": [
@@ -39942,6 +40128,48 @@
       ]
     },
     {
+      "symbol": "w_media_surface_buffers",
+      "native": {
+        "symbol": "w_media_surface_buffers",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_media_surface_bytes",
+      "native": {
+        "symbol": "w_media_surface_bytes",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "w_media_surface_planes",
       "native": {
         "symbol": "w_media_surface_planes",
@@ -39991,6 +40219,27 @@
       "symbol": "w_media_surface_release",
       "native": {
         "symbol": "w_media_surface_release",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_media_surface_retain",
+      "native": {
+        "symbol": "w_media_surface_retain",
         "return": {
           "llvm": "i64",
           "abi": "word"

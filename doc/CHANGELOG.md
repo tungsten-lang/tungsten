@@ -45,6 +45,30 @@
   only. `compiler/lib/lowering/loop_lanes.w` lists the conditions;
   `TUNGSTEN_LOOP_LANES=0` turns it off. `scripts/test-loop-lanes.sh`,
   `benchmarks/clbg/`.
+||||||| 9f30a63a8
+- **FrameEffects: grade, blur, glow, images and text on the GPU** —
+  `VideoEncoder.new(..., effects: fx)` applies them between the frame source (raw
+  frames, an `Mmap`, Metal buffers, decoded surfaces) and the encoder's 10-bit
+  planes in 32-bit floats, with no copy through the CPU and no 8-bit step.
+  Blurs are true Gaussians of any sigma at a constant cost. Tungsten `@gpu`
+  kernels; `doc/media.md`, `spec/core/media_effects_spec.w`.
+- **VideoEncoder converts frames on the GPU** — RGBA, BGRA and ARGB frames
+  become 8- or 10-bit BT.709 Y'CbCr in a Tungsten `@gpu` kernel that writes the
+  encoder's own pixel buffers, with several frames in flight; the CPU touches
+  no pixel. The kernel is exact; the CPU path, kept for other input and
+  machines without Metal, differs by one luma code for 53 (10-bit) and 15
+  (8-bit) of all RGB triples. `encode` also takes Metal buffers and decoded
+  surfaces (`VideoDecoder#surface`), and with `queue:` it never waits for the
+  program's own drawing. `convert:`, `in_flight:`, `stats[:converter]`,
+  `stats[:gpu_s]`; `doc/media.md`, `spec/core/media_gpu_spec.w`.
+- **`benchmarks/video_edit`** — the same 4K HEVC Main10 encode and the same edit
+  in Tungsten and ffmpeg, with timings and PSNR, SSIM and VMAF against a
+  double-precision reference. A plain encode ties on time; `doc/media.md`.
+- **`VideoEncoder#encode` takes a `File.mmap`** — it read the mapping's
+  fields at the wrong offsets and crashed.
+- **`VideoDecoder#read` works again** — it refused its own default stride
+  ("invalid plane stride") for every format.
+- **`metal_command_buffer_wait` returns the GPU's milliseconds.**
 - **Functions that call different memoized functions stay separate** — the
   compiler merges functions whose content hashes are equal, and the hash left
   out which `fn` a memoized call runs and with which arguments, so `-> f(x)

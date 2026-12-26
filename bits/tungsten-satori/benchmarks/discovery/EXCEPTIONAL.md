@@ -591,39 +591,64 @@ auxiliary algebra A commuting with H, and input copies V ⊗ W. A acts
 on W. Brackets of input vectors must have nonzero projections into H,
 A and the input copies. The quartic gives C₃ of dimension 21 and the
 traceless determinant gives A₅ of dimension 35, both with three copies.
-The lower bound proceeds in the projected coordinates.
+The [certificate generator](../../lib/decomposition_certificate.w)
+also handles the shifted determinant in a different input basis.
 
-1. `noScalar` excludes an H-invariant alternating scalar form on V.
-   This rules out an active A output on one copy and kills each
-   same-copy A output on two copies.
-2. For two copies, the trace of ad(h)² at the first split torus
-   direction is the trace on H plus twice the trace on V. A contributes
-   zero. `traceNonzero` computes that sum from the displayed matrices.
-   The [prelude](../../prelude/algebra/simple_ideal.sat) derives
-   invariance from the two commutator expansions and cyclicity of the
-   triple trace. Its radical argument shows that a nonzero element x
-   generating the whole algebra pairs nontrivially with some vector.
-3. For x in A, invariance makes its pairing vanish on [H,H] and [H,V].
-   `perfect` and `generated` check the corresponding spans by eliminating
-   functionals. For a nonzero cross-copy output x, fix the two input
-   directions and let M be their 2 × 2 matrix of pairings. Pairing x
-   against a vector projects to the negative of (MR)₁₂, where R is the
-   action of its A component. Thus some R has (MR)₁₂ ≠ 0.
-4. Invariance gives RᵀM + MR = 0. With both diagonal entries of MR zero,
-   `detected` derives trace zero and R² = sI with s ≠ 0. This uses no
-   invertibility or symmetry assumption on M. The eight equivariance
-   equations from projected Jacobi now force each bilinear output
-   W × W → W to vanish by the degree-four identity in `noTwo`.
-   `noTwoSimple` applies that argument at the detected auxiliary element.
+The competing algebra has an abstract carrier, a linear combination
+operation and a bilinear skew bracket satisfying Jacobi in derivation
+form. The hypotheses describe the embeddings of H and the copies X, Y
+of V, the projection A onto the auxiliary subalgebra, a decomposition
+of every vector, and the actions on the summands. In the following
+description A also denotes the image of that projection.
 
-The kernel checks the coordinate claims and these implications.
-Applying them to an arbitrary competing algebra still requires its
-generation principle at x, trace expansions, cyclicity, linearity,
-trace block, pairing projection and projected invariance and Jacobi
-equations. Deriving those inputs from an abstract decomposition remains
-outside the certificate. The search does not minimize total dimension
-or classify all embeddings. It excludes the radical constructions
-selected by `--unrestricted`, `--equivariant` and `--free-complement`.
+1. **One copy.** A linear observation vanishing on H and V kills
+   every bracket with H. The theorem `isotropic` expands the observation
+   of a bracket on two module inputs using linearity in both slots.
+   It derives equivariance from Jacobi and applies the rank proof
+   `noScalar`. Thus `noOne` rules out an active auxiliary coordinate.
+2. **Trace.** The [decomposition prelude](../../prelude/algebra/lie_decomposition.sat)
+   defines the Killing pairing K and the trace of three adjoints as
+   finite sums. A dual frame reconstructs every linear observation.
+   Inserting this expansion and exchanging the two finite indices
+   proves that the trace of a product is unchanged by swapping the
+   factors. `lie.trace_rules` derives symmetry, the two commutator
+   expansions and cyclicity. `lie.killing_laws` gives linearity and
+   invariance. Both ℚ and ℝ are supported.
+3. **Nonzero pairing.** The adapted frame starts with an arbitrary
+   number of auxiliary basis vectors, followed by H, X and Y. At the
+   first split torus direction, `traceBlock` proves that the auxiliary
+   contribution vanishes and the trace of the squared adjoint equals
+   the trace on H plus twice that on V. `traceNonzero` evaluates this
+   sum from the stabilizer and module matrices.
+4. **Detecting a cross term.** Simplicity and the radical argument
+   supply a vector pairing nontrivially with an active auxiliary output
+   on two arbitrary mixed inputs. Invariance and commutation with H
+   make an auxiliary observation vanish on [H,H] and [H,V]. The rank
+   proofs `perfect` and `generated` give vanishing on H and both copies,
+   so the test vector can be projected to A. Both same-copy terms
+   vanish by `isotropic`. The lemma `lie.cross` extracts a nonzero
+   cross term using skew symmetry.
+5. **Two copies.** For the two resulting input directions let M be
+   their matrix of pairings and R the action of the auxiliary test
+   vector. `byPairing` derives (MR)₁₂ ≠ 0, zero diagonal entries of
+   MR and RᵀM + MR = 0. The proof of `detected` gives trace zero and
+   R² = sI with s ≠ 0 without requiring M to be symmetric or invertible.
+   The two output observations read the same coordinate on their
+   respective copies and kill the other summands. `lie.output_action`
+   derives their transformation law by splitting the input vector.
+   In `fromJacobi`, `auto` reconstructs an instance of the ambient
+   identity for each of the eight scalar equations required by
+   `noTwo`. The degree-four identity then forces all eight entries
+   of the module output to vanish.
+
+The final `noTwoSimple` theorem takes the decomposition data, a finite
+adapted frame with linear coordinates, the generation of the algebra
+by any nonzero ideal member, and a nonzero auxiliary output. It
+constructs the trace pairing internally. Each conclusion holds for
+arbitrary module inputs and an arbitrary pair of matching output
+coordinates. Applying the theorem to a new algebra requires supplying
+those structural data. The search leaves the minimum total dimension
+and the classification of all embeddings open.
 
 ### Requiring an output dimension
 

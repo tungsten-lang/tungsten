@@ -349,20 +349,25 @@ factor reuse and accumulator changes reduced median total time from
 the reduction. Both binaries included the projected Jacobi proofs.
 
 The [simple extension suite](simple_checks.rb) runs with `--simple`.
-It covers A₂, B₂, G₂, C₃, A₅ and D₅ over ℚ and repeats C₃ over ℝ.
+It covers A₂, B₂, G₂, C₃, A₅ and D₅ over ℚ, repeats C₃ over ℝ and
+requires a nonidentity change of basis on the shifted A₅ problem.
 The D₅ case asks for exactly 45 dimensions. Four copies are necessary
 under the faithful copy-action bound in that dimension.
 For each bracket, Ruby reads the structure constants, squares the
 reported adjoint matrix and computes both orbit ranks independently
 with rational arithmetic. A fresh audit checks every generated theorem.
-Changing the rank-one identity, ideal stability or the trace block must
-break the corresponding theorem. See the [scope of the lower bounds](EXCEPTIONAL.md#simple-extensions).
+Seven mutations separately break the rank-one identity, ideal stability,
+the one-copy coordinate, the commuting action, Jacobi, auxiliary
+activity and reconstruction by the dual frame. Each must fail at the
+intended theorem. See the [scope of the lower bounds](EXCEPTIONAL.md#simple-extensions).
 
-The same command runs [eight inference problems](predicate_inference.sat)
-with bare `auto`, statement-only `prove` and a fresh replay. They include
-left and right radicals, propagation of an observation with a changing
-test input, equality of intertwining maps and a separation proof from
-cyclic trace identities. Eight omissions must leave the goals open.
+The same command runs 16 inference problems with bare `auto`,
+statement-only `prove` and a fresh replay. The [predicate cases](predicate_inference.sat)
+include left and right radicals, equality of intertwining maps and
+separation from cyclic trace identities. The [projection cases](projected_identities.sat)
+exercise Jacobi on two copies, a product derivation and indexed trace
+entries. Removing a necessary local law in each case must leave the
+goal open.
 
 Use `ruby "$D/run.rb" --compare-tensor --simple BASELINE CANDIDATE 3`
 for alternating release runs on G₂, C₃ and A₅. Both executables must
@@ -370,12 +375,12 @@ support the same proof format. The harness checks byte identity and
 includes process startup, discovery, certificate generation and a fresh
 uncached audit.
 
-In a local three-pair release check, enabling the simplifier's closed
+In an earlier three-pair release check, enabling the simplifier's closed
 coordinate evaluation reduced the median time for those three inputs
 from 4.297 s to 3.414 s (20.6%). Median child CPU time fell from
 4.866 s to 3.810 s. Both executables generated the same simplicity and
-trace proofs. These measurements compare the shortcut off and on
-within this implementation.
+trace proofs. Those measurements predate the derivation of the
+projected laws from the abstract decomposition.
 
 The tensor runner also checks 35 statement-only problems with bare
 `auto`, `prove` and a fresh audit. Run just these with `--pivots`.

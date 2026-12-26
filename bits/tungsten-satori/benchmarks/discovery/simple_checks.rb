@@ -59,35 +59,46 @@ def verify_simple_orbit(proof, h, n)
 end
 
 def check_simple_failures(satori, path, proof, h)
-  # Break the actual equalities and a necessary premise separately.
+  # Each mutation preserves types. Change one statement at a time, so
+  # that a later declaration cannot mask the intended failure.
+  stab = h.sub(/Grade$/, "Stab")
   mutations = {
-    "isolate" => proof.sub(/(^\+ #{h}\.isolate .+? = )/) { "#{Regexp.last_match(1)}1 + " },
-    "simple" => proof.sub("(stable : ∀ a u, I u → I (#{h}.bracket a u))", "(stable : ∀ a u : ℕ → ℚ, I u → I u)"),
-    "noTwoSimple" => proof.sub(/\(block : k y y = \w+Stab\.twoTrace\)/, "(block : k y y = 0)")
+    "#{h}.isolate" => [" = ", " = 1 + "],
+    "#{h}.simple" => ["(stable : ∀ a u, I u → I (#{h}.bracket a u))", "(stable : ∀ a u : ℕ → ℚ, I u → I u)"],
+    "#{stab}.noOne" => ["f (X x) = 0", "f (X x) = 1"],
+    "#{stab}.traceBlock" => ["br (H h) (A i) = zero", "br (H h) (A i) = H h"],
+    "#{h}.fromJacobi" => ["mix 1 1 (br (br a x) y)", "mix 1 2 (br (br a x) y)"],
+    "#{h}.byPairing" => ["(Y t2))) ≠ zero", "(Y t2))) = zero"],
+    "#{h}.noTwoSimple" => ["f (e j)*co j z) = f z", "f (e j)*co j z) = f (A z)"]
   }
-  mutations.each do |law, broken|
+  mutations.each do |law, (old, changed)|
+    broken = proof.sub(/^\+ #{Regexp.escape(law)} .*?(?=^\+ |^-> |\z)/m) { |stmt| stmt.sub(old, changed) }
     abort "absent #{law} test" if proof == broken
     File.write(path, broken)
     out, ok, = run(satori, "--audit", "--no-cache", path)
-    abort "accepted or misparsed #{law}" unless !ok && out.include?("(theorem #{h}.#{law})")
+    abort "accepted or misparsed #{law}" unless !ok && out[/^✗ .*?\(theorem ([\w.]+)\)/, 1] == law
   end
+end
+
+def check_projection_cases(satori, dir, file, guards)
+  imports, cases, = check_inference(satori, dir, file, guards.size)
+  controls = cases.zip(guards).map do |stmt, guard|
+    removed = stmt.sub(/\(#{guard} : .*?\)(?= :\s|\n)/, "")
+    abort "missing guard #{guard}" if removed == stmt
+    removed.sub("problem.", "reject.")
+  end
+  check_open(satori, dir, imports, controls, guards.size)
 end
 
 def run_simple(satori)
   Dir.mktmpdir("satori-simple") do |dir|
-    imports, cases, = check_inference(satori, dir, "predicate_inference.sat", 8)
-    guards = %w[skew live lin skew right seed skew cycle]
-    controls = cases.zip(guards).map do |stmt, guard|
-      removed = stmt.sub(/\(#{guard} : .*?\)(?= : |\n)/, "")
-      abort "missing guard #{guard}" if removed == stmt
-      removed.sub("problem.", "reject.")
-    end
-    check_open(satori, dir, imports, controls, 8)
+    check_projection_cases(satori, dir, "predicate_inference.sat", %w[skew live lin skew right seed skew cycle])
+    check_projection_cases(satori, dir, "projected_identities.sat", %w[derive second first expand lin dist observe expand])
     input = File.join(dir, "problem.sat")
     path = File.join(dir, "certificate.sat")
     [
       ["quartic", "A2", 8, 1], ["sextic", "B2", 10, 1], ["cubic", "G2", 14, 2],
-      ["quartic", "C3", 21, 3], ["adjoint", "A5", 35, 3], ["quad", "D5", 45, 4],
+      ["quartic", "C3", 21, 3], ["adjoint", "A5", 35, 3], ["shifted", "A5", 35, 3], ["quad", "D5", 45, 4],
       ["quartic", "C3", 21, 3, true]
     ].each do |source, type, n, copies, real|
       src = File.read(File.join(__dir__, "tensor_#{source}.sat"))
@@ -107,8 +118,16 @@ def run_simple(satori)
       laws += %w[minimum] if copies == 2
       laws += %w[size minimum] if copies == 4
       if copies == 3
-        laws += %w[auxiliaryOutput moduleOutput detected noTwo noTwoSimple]
-        abort "missing obstruction" unless %w[perfect generated noScalar traceNonzero].all? { |l| labels.include?("#{name}Stab.#{l}") }
+        laws += %w[auxiliaryOutput moduleOutput detected noTwo fromJacobi byPairing noTwoSimple]
+        if source == "shifted"
+          abort "missing change of basis" unless proof.match?(/^-- #{name}Stab frame (?!identity )/) &&
+            (1..n).all? { |i| labels.include?("#{h}.undo#{i}") && labels.include?("#{h}.redo#{i}") }
+        end
+        ranks = %w[perfect generated noScalar traceNonzero killH killV isotropic noOne traceBlock]
+        abort "missing obstruction" unless ranks.all? { |l| labels.include?("#{name}Stab.#{l}") }
+        statement = proof[/^\+ #{h}\.noTwoSimple .*?(?=^  obtain)/m]
+        abort "missing decomposition" unless statement && %w[frame split jac auxiliary layout].all? { |l| statement.include?("(#{l} :") }
+        abort "assumed projected equation" if statement.match?(/\((?:k|tr|left|right|cycle|block|pair|cross|s\d\d|e\d\d\d) :/)
         abort "assumed metric" if proof.include?("(metric :")
       end
       abort "missing certificate" unless laws.all? { |l| labels.include?("#{h}.#{l}") }
@@ -119,7 +138,7 @@ def run_simple(satori)
       out, ok, audit = run(satori, "--audit", "--no-cache", path)
       abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == labels
       unit = copies == 1 ? "copy" : "copies"
-      puts "#{type} over #{real ? 'ℝ' : 'ℚ'}: #{copies} #{unit}, #{labels.size} proofs, #{(generate+audit).round(3)} s including replay"
+      puts "#{type} over #{real ? 'ℝ' : 'ℚ'} (#{source}) used #{copies} #{unit}, #{labels.size} proofs, #{(generate+audit).round(3)} s including replay"
       check_simple_failures(satori, path, proof, h) if copies == 3 && n == 21 && !real
     end
     out, ok, = run(satori, "discover-extension", "--simple", "--mixed", "--prove-minimal", "--max-copies", "2", input)
@@ -128,6 +147,6 @@ def run_simple(satori)
       out, ok, = run(satori, "discover-extension", "--simple", *opts, input)
       abort out unless !ok && out.start_with?("usage:")
     end
-    puts "Rejected three broken proofs, bounded search exhaustion and incompatible modes"
+    puts "Rejected seven broken proofs, bounded search exhaustion and incompatible modes"
   end
 end

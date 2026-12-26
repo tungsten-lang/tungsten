@@ -1405,7 +1405,8 @@
         if lower == nil
           return nil
         @lines.push(lower)
-        MixedMinimum.new(@name,@field,@lines).emit(@source+"Stab")
+        MixedMinimum.new(@name,@field,@lines).emit(true)
+        DecompositionCertificate.new(@name,@source+"Stab",@field,@space.free.size,@grammar.n,@lines).emit()
         @lines.push("-- [@name] minimum scope simple, commuting auxiliary action and three active outputs")
       else
         MixedMinimum.new(@name,@field,@lines).emit()

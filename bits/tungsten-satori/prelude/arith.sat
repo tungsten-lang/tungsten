@@ -22,7 +22,7 @@ import power
 import divmod
 import real_bounds
 import factorial
-import finite_sum
+import finite_sum_linear
 
 -- ---- big operators: one step (∑ i < n, f i is sum_below n f; note ∑ i < n, f i + c parses as ∑ i < n, (f i + c)) ----
 @[simp] + prod_below_zero (f : ℕ → α) : ∏ i < 0, f i = 1 := by rfl
@@ -1488,20 +1488,10 @@ import finite_sum
 
 -- ---- sums (∑ i < n, f i) ---------------------------------------------------------------------------------------
 -- ℝ
-+ sum_add.real (f g : ℕ → ℝ) (n : ℕ) : ∑ i < n, (f i + g i) = (∑ i < n, f i) + ∑ i < n, g i
-  induction n with n ih
-  · simp
-  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, ih]
-    ring
 + sum_sub.real (f g : ℕ → ℝ) (n : ℕ) : ∑ i < n, (f i - g i) = (∑ i < n, f i) - ∑ i < n, g i
   induction n with n ih
   · simp
   · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, ih]
-    ring
-+ sum_const_mul.real (c : ℝ) (f : ℕ → ℝ) (n : ℕ) : ∑ i < n, c * f i = c * ∑ i < n, f i
-  induction n with n ih
-  · simp
-  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ih]
     ring
 + sum_mul_const.real (c : ℝ) (f : ℕ → ℝ) (n : ℕ) : ∑ i < n, f i * c = (∑ i < n, f i) * c
   induction n with n ih
@@ -1558,20 +1548,10 @@ import finite_sum
       linarith [sum_nonneg.real f n r]
 
 -- ℚ
-+ sum_add.rat (f g : ℕ → ℚ) (n : ℕ) : ∑ i < n, (f i + g i) = (∑ i < n, f i) + ∑ i < n, g i
-  induction n with n ih
-  · simp
-  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, ih]
-    ring
 + sum_sub.rat (f g : ℕ → ℚ) (n : ℕ) : ∑ i < n, (f i - g i) = (∑ i < n, f i) - ∑ i < n, g i
   induction n with n ih
   · simp
   · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, ih]
-    ring
-+ sum_const_mul.rat (c : ℚ) (f : ℕ → ℚ) (n : ℕ) : ∑ i < n, c * f i = c * ∑ i < n, f i
-  induction n with n ih
-  · simp
-  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ih]
     ring
 + sum_mul_const.rat (c : ℚ) (f : ℕ → ℚ) (n : ℕ) : ∑ i < n, f i * c = (∑ i < n, f i) * c
   induction n with n ih
@@ -2452,22 +2432,6 @@ import finite_sum
 
 -- ---- sums of zero terms -------------------------------------------------------------------------------------
 
-+ sum_below.zero.real (n : ℕ) : (∑ i < n, (0 : ℝ)) = 0
-  induction n with n ih
-  · rfl
-  · simp only [succ_eq_add_one.nat, sum_below_succ, ih, add_zero.real]
-
-+ sum_below.eq_zero.real (f : ℕ → ℝ) (n : ℕ) (zero : ∀ i < n, f i = 0) : (∑ i < n, f i) = 0
-  rw [sum_below.congr f (fun i => (0 : ℝ)) n zero, sum_below.zero.real]
-
-+ sum_below.zero.rat (n : ℕ) : (∑ i < n, (0 : ℚ)) = 0
-  induction n with n ih
-  · rfl
-  · simp only [succ_eq_add_one.nat, sum_below_succ, ih, add_zero.rat]
-
-+ sum_below.eq_zero.rat (f : ℕ → ℚ) (n : ℕ) (zero : ∀ i < n, f i = 0) : (∑ i < n, f i) = 0
-  rw [sum_below.congr f (fun i => (0 : ℚ)) n zero, sum_below.zero.rat]
-
 + sum_below.zero.int (n : ℕ) : (∑ i < n, (0 : ℤ)) = 0
   induction n with n ih
   · rfl
@@ -2495,16 +2459,6 @@ import finite_sum
   induction n with n ih
   · simp only [sum_below_zero, sum_below.zero.int]
   · simp only [succ_eq_add_one.nat, sum_below_succ, ih, sum_add.int]
-
-+ sum_below.swap.rat (f : ℕ → ℕ → ℚ) (n m : ℕ) : (∑ i < n, (∑ j < m, f i j)) = (∑ j < m, (∑ i < n, f i j))
-  induction n with n ih
-  · simp only [sum_below_zero, sum_below.zero.rat]
-  · simp only [succ_eq_add_one.nat, sum_below_succ, ih, sum_add.rat]
-
-+ sum_below.swap.real (f : ℕ → ℕ → ℝ) (n m : ℕ) : (∑ i < n, (∑ j < m, f i j)) = (∑ j < m, (∑ i < n, f i j))
-  induction n with n ih
-  · simp only [sum_below_zero, sum_below.zero.real]
-  · simp only [succ_eq_add_one.nat, sum_below_succ, ih, sum_add.real]
 
 -- ---- weighted exchange from termwise equality ----------------------------------------------------------------
 

@@ -11,6 +11,9 @@
     @k = @prover.k
     @patterns = []
     @inner = []
+    @nested = []
+    @projections = []
+    @expansions = []
     @work = []
     @facts = []
     @refuted = false
@@ -45,6 +48,17 @@
     rule = make_rule(@d,th,"identity")
     if !rule.tvs.empty?() || rule.pvars.empty?() || rule.pvars.size > 6
       return
+    if rule.lhs.tag == :app && spine_head(rule.lhs).tag == :var &&
+        !tm_eq(spine_head(rule.lhs),spine_head(rule.rhs)) && covers?(rule,rule.lhs)
+      if @expansions.size < 12
+        @expansions.push(rule)
+      if rule.lhs.b.tag == :app
+        if ty_eq(type_of(rule.rhs),@ty)
+          if rule.lhs.b.b.tag == :var && rule.pvars.has_key?(rule.lhs.b.b.vkey) &&
+              rule.pvars.size <= 2 && @projections.size < 6
+            @projections.push(rule)
+        elsif @nested.size < 8
+          @nested.push(rule)
     if !ty_eq(type_of(body.b),@ty)
       if rule.lhs.tag == :app && spine_head(rule.lhs).tag == :var && @inner.size < 4 && covers?(rule,rule.lhs)
         @inner.push(rule)
@@ -113,6 +127,67 @@
       if mt.m(row[1],t,0) && mt.tm.size == r.pvars.size
         record(@k.inst(r.th,mt.pairs))
 
+  # A projected equation may contain no occurrence of the ambient
+  # identity. For p (D i x) = a i*p x + b i*q x, recover x from p x
+  # and i from an observed coefficient. Apply the vector law at D i x
+  # before expanding the two resulting scalar observations. Only terms
+  # already in the target supply bindings, with no new variable product.
+  -> project(rule,term,parameters,observations,budget)
+    body = rule.lhs.b
+    if term.b.tag != :app || !tm_eq(spine_head(term.a),spine_head(rule.lhs.a))
+      return
+    seen = []
+    parameters.each -> (param)
+      args = param == nil ? [nil] : observations
+      args.each -> (arg)
+        if budget[0] <= 0 || @residual.empty?()
+          return
+        budget[0] -= 1
+        mt = Matcher.new(rule.pvars,rule.tvs)
+        if !mt.m(rule.lhs.a,term.a,0) || !mt.m(body.b,term.b,0) ||
+            (param != nil && !mt.m(param,arg,0)) || mt.tm.size != rule.pvars.size
+          next
+        projected = @k.inst(rule.th,mt.pairs)
+        vector = projected.concl.a.b.b
+        if seen.any?(-> (previous) tm_eq(previous,vector))
+          next
+        seen.push(vector)
+        @nested.each -> (law)
+          if !tm_eq(spine_head(vector),spine_head(law.lhs)) || !tm_eq(spine_head(law.lhs.b),spine_head(term.b))
+            next
+          step = @simp.apply_rule(law,vector,0)
+          if step == nil
+            next
+          begin
+            equality = @k.trans(@k.sym(projected),@d.ap_term(term.a,step))
+            simp = Simp.new(@d,@expansions.select(-> (r) r != law))
+            simp.step_limit = 256
+            conv = simp.simp_conv(equality.concl)
+            record(@k.eq_mp(conv,equality))
+          rescue unsupported_projection
+            0
+        if param == nil
+          return
+
+  -> project_identities()
+    if @nested.empty?() || @projections.empty?() || @work.size > 16
+      return
+    budget = [96]
+    observations = @work.dup()
+    @projections.each -> (rule)
+      # An indexed observation co i may already supply the index.
+      parameters = [nil]
+      if rule.pvars.size > 1
+        terms = []
+        applications(rule.rhs,terms)
+        terms.each -> (t)
+          if !tm_free_in?(rule.lhs.b.b,t)
+            parameters.push(t)
+      observations.each -> (t)
+        if @residual.empty?() || budget[0] <= 0
+          return
+        project(rule,t,parameters,observations,budget)
+
   # The observations may occur with symbolic weights or in products.
   # Divide by the reduced rows, then recover the actual instances used
   # in each row. No weight is assumed invertible, even for zero sums.
@@ -156,6 +231,7 @@
       if 192-size[0] > largest
         largest = 192-size[0]
     count = @sys.pivots.size
+    project_identities()
     i = 0
     while i < @work.size && @fuel > 0 && @sys.pivots.size < @limit && !@residual.empty?()
       t = @work[i]

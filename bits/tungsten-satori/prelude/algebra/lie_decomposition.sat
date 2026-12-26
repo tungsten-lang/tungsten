@@ -1,0 +1,367 @@
+-- The rational and real instances share the same finite-dimensional argument.
+-- A finite dual frame reconstructs every linear observation. Insert
+-- it between two operators, then interchange the two finite indices.
+import algebra.simple_ideal
+import finite_sum_linear
+
++ lie.trace_commute.rat (mix : ℚ → ℚ → α → α → α) (n : ℕ)
+    (e : ℕ → α) (co : ℕ → α → ℚ)
+    (dual : ∀ i r s x y, co i (mix r s x y) = r*co i x + s*co i y)
+    (frame : ∀ f : α → ℚ, (∀ r s x y, f (mix r s x y) = r*f x + s*f y) →
+      ∀ z, (∑ j < n, f (e j)*co j z) = f z)
+    (a b : α → α)
+    (la : ∀ r s x y, a (mix r s x y) = mix r s (a x) (a y))
+    (lb : ∀ r s x y, b (mix r s x y) = mix r s (b x) (b y)) :
+    (∑ i < n, co i (a (b (e i)))) = (∑ i < n, co i (b (a (e i))))
+  have left : (∑ i < n, ∑ j < n, co i (a (e j))*co j (b (e i))) = (∑ i < n, co i (a (b (e i)))) := by
+    apply sum_below.congr
+    intro i hi
+    have lin : ∀ r s x y, co i (a (mix r s x y)) = r*co i (a x) + s*co i (a y) := by
+      intro r s x y
+      rw [la, dual]
+    exact frame (fun z => co i (a z)) lin (b (e i))
+  rw [← left, sum_below.swap.rat]
+  apply sum_below.congr
+  intro j hj
+  have lin : ∀ r s x y, co j (b (mix r s x y)) = r*co j (b x) + s*co j (b y) := by
+    intro r s x y
+    rw [lb, dual]
+  have back := frame (fun z => co j (b z)) lin (a (e j))
+  rw [← back]
+  apply sum_below.congr
+  intro i hi
+  ring
+
+-> lie.killing.rat (br : α → α → α) (n : ℕ) (e : ℕ → α) (co : ℕ → α → ℚ) (x y : α) : ℚ :=
+    ∑ i < n, co i (br x (br y (e i)))
+
+-> lie.trace3.rat (br : α → α → α) (n : ℕ) (e : ℕ → α) (co : ℕ → α → ℚ) (x y z : α) : ℚ :=
+    ∑ i < n, co i (br x (br y (br z (e i))))
+
+-- Resolve the product of two adjoints as a single linear map.
+-- Its trace commutes with a third adjoint. Jacobi supplies the
+-- commutator expansion at every coordinate.
++ lie.trace_rules.rat (br : α → α → α) (mix : ℚ → ℚ → α → α → α)
+    (n : ℕ) (e : ℕ → α) (co : ℕ → α → ℚ)
+    (dual : ∀ i r s x y, co i (mix r s x y) = r*co i x + s*co i y)
+    (frame : ∀ f : α → ℚ, (∀ r s x y, f (mix r s x y) = r*f x + s*f y) →
+      ∀ z, (∑ j < n, f (e j)*co j z) = f z)
+    (brt : ∀ z r s x y, br z (mix r s x y) = mix r s (br z x) (br z y))
+    (jac : ∀ a x y, br a (br x y) = mix 1 1 (br (br a x) y) (br x (br a y))) :
+    (∀ x y, lie.killing.rat br n e co x y = lie.killing.rat br n e co y x) ∧
+    (∀ x y z, lie.killing.rat br n e co (br x y) z =
+      lie.trace3.rat br n e co x y z - lie.trace3.rat br n e co y x z) ∧
+    (∀ x y z, lie.killing.rat br n e co x (br y z) =
+      lie.trace3.rat br n e co x y z - lie.trace3.rat br n e co x z y) ∧
+    (∀ x y z, lie.trace3.rat br n e co x y z = lie.trace3.rat br n e co y z x)
+  have sym : ∀ x y, lie.killing.rat br n e co x y = lie.killing.rat br n e co y x := by
+    intro x y
+    simp only [lie.killing.rat]
+    exact lie.trace_commute.rat mix n e co dual frame (br x) (br y) (brt x) (brt y)
+  have cycle : ∀ x y z, lie.trace3.rat br n e co x y z = lie.trace3.rat br n e co y z x := by
+    intro x y z
+    have lin : ∀ r s u v, br y (br z (mix r s u v)) = mix r s (br y (br z u)) (br y (br z v)) := by
+      intro r s u v
+      rw [brt, brt]
+    simp only [lie.trace3.rat]
+    exact lie.trace_commute.rat mix n e co dual frame (br x) (fun v => br y (br z v)) (brt x) lin
+  have left : ∀ x y z, lie.killing.rat br n e co (br x y) z =
+      lie.trace3.rat br n e co x y z - lie.trace3.rat br n e co y x z := by
+    intro x y z
+    have step : (∑ i < n, co i (br x (br y (br z (e i))))) =
+        (∑ i < n, co i (br (br x y) (br z (e i))) + co i (br y (br x (br z (e i))))) := by
+      apply sum_below.congr
+      intro i hi
+      rw [jac x y (br z (e i)), dual]
+      ring
+    rw [sum_add.rat] at step
+    simp only [lie.killing.rat, lie.trace3.rat]
+    linear_combination -step
+  have right : ∀ x y z, lie.killing.rat br n e co x (br y z) =
+      lie.trace3.rat br n e co x y z - lie.trace3.rat br n e co x z y := by
+    intro x y z
+    rw [sym x, left, ← cycle x y z, ← cycle x z y]
+  exact ⟨sym,left,right,cycle⟩
+
++ lie.killing_laws.rat (br : α → α → α) (mix : ℚ → ℚ → α → α → α)
+    (n : ℕ) (e : ℕ → α) (co : ℕ → α → ℚ)
+    (dual : ∀ i r s x y, co i (mix r s x y) = r*co i x + s*co i y)
+    (frame : ∀ f : α → ℚ, (∀ r s x y, f (mix r s x y) = r*f x + s*f y) →
+      ∀ z, (∑ j < n, f (e j)*co j z) = f z)
+    (bl : ∀ r s x y z, br (mix r s x y) z = mix r s (br x z) (br y z))
+    (brt : ∀ z r s x y, br z (mix r s x y) = mix r s (br z x) (br z y))
+    (jac : ∀ a x y, br a (br x y) = mix 1 1 (br (br a x) y) (br x (br a y))) :
+    (∀ r s x y z, lie.killing.rat br n e co (mix r s x y) z =
+      r*lie.killing.rat br n e co x z + s*lie.killing.rat br n e co y z) ∧
+    (∀ x y, lie.killing.rat br n e co x y = lie.killing.rat br n e co y x) ∧
+    (∀ a x y, lie.killing.rat br n e co (br a x) y = -lie.killing.rat br n e co x (br a y))
+  constructor
+  · intro r s x y z
+    simp only [lie.killing.rat, bl, dual, sum_add.rat, sum_const_mul.rat]
+  · obtain ⟨sym,left,right,cycle⟩ := lie.trace_rules.rat br mix n e co dual frame brt jac
+    exact ⟨sym,lie.trace_skew.rat br (lie.killing.rat br n e co) (lie.trace3.rat br n e co) left right cycle⟩
+
+-- A coordinate on one output copy kills H and A. Decompose the
+-- bracket argument and read the corresponding row of the copy action.
++ lie.output_action.rat (br : α → α → α) (mix : ℚ → ℚ → α → α → α)
+    (zero : α) (H X Y : β → α) (A : α → α)
+    (a b c d : α → ℚ) (p q : α → ℚ)
+    (brt : ∀ z r s x y, br z (mix r s x y) = mix r s (br z x) (br z y))
+    (flip : ∀ x y, br x y = mix (-1) 0 (br y x) zero)
+    (split : ∀ z, ∃ h u v, z = mix 1 1 (A z) (mix 1 1 (H h) (mix 1 1 (X u) (Y v))))
+    (closed : ∀ i j, ∃ z, br (A i) (A j) = A z)
+    (comm : ∀ h i, br (H h) (A i) = zero)
+    (ax : ∀ i u, br (A i) (X u) = mix (a i) (c i) (X u) (Y u))
+    (ay : ∀ i u, br (A i) (Y u) = mix (b i) (d i) (X u) (Y u))
+    (lp : ∀ r s u v, p (mix r s u v) = r*p u + s*p v)
+    (lq : ∀ r s u v, q (mix r s u v) = r*q u + s*q v)
+    (pz : p zero = 0) (qz : q zero = 0)
+    (ph : ∀ h, p (H h) = 0) (qh : ∀ h, q (H h) = 0)
+    (pa : ∀ i, p (A i) = 0) (qa : ∀ i, q (A i) = 0)
+    (py : ∀ v, p (Y v) = 0) (qx : ∀ u, q (X u) = 0)
+    (same : ∀ u, p (X u) = q (Y u)) :
+    (∀ i z, p (br (A i) z) = a i*p z + b i*q z) ∧ (∀ i z, q (br (A i) z) = c i*p z + d i*q z)
+  constructor
+  · intro i z
+    obtain ⟨h,u,v,parts⟩ := split z
+    obtain ⟨j,aa⟩ := closed i z
+    rw [parts]
+    simp only [brt, aa, ax, ay, flip (A i) (H h), comm, lp, lq, pz, ph, qh, pa, qa, py, qx, same]
+    ring
+  · intro i z
+    obtain ⟨h,u,v,parts⟩ := split z
+    obtain ⟨j,aa⟩ := closed i z
+    rw [parts]
+    simp only [brt, aa, ax, ay, flip (A i) (H h), comm, lp, lq, qz, ph, qh, pa, qa, py, qx, same]
+    ring
+
+-- A linear observation that vanishes on the bracket with H descends
+-- along the auxiliary projection when H generates the other summands.
++ lie.descend.rat (mix : ℚ → ℚ → α → α → α) (H X Y : β → α) (A : α → α)
+    (split : ∀ z, ∃ h u v, z = mix 1 1 (A z) (mix 1 1 (H h) (mix 1 1 (X u) (Y v))))
+    (f : α → ℚ) (lin : ∀ r s x y, f (mix r s x y) = r*f x + s*f y)
+    (fh : ∀ h, f (H h) = 0) (fx : ∀ u, f (X u) = 0) (fy : ∀ v, f (Y v) = 0) :
+    ∀ z, f z = f (A z)
+  intro z
+  obtain ⟨h,u,v,parts⟩ := split z
+  have value : f z = f (mix 1 1 (A z) (mix 1 1 (H h) (mix 1 1 (X u) (Y v)))) := by
+    exact congrArg f parts
+  simp only [lin, fh, fx, fy] at value
+  linear_combination value
+
+-- Move the bracket through an invariant symmetric form. This sign
+-- determines which off-diagonal entry of MR detects an active output.
++ lie.pair_bracket.rat (br : α → α → α) (mix : ℚ → ℚ → α → α → α)
+    (zero : α) (k : α → α → ℚ)
+    (flip : ∀ x y, br x y = mix (-1) 0 (br y x) zero)
+    (lin : ∀ r s x y z, k (mix r s x y) z = r*k x z + s*k y z)
+    (sym : ∀ x y, k x y = k y x)
+    (skew : ∀ a x y, k (br a x) y = -k x (br a y)) :
+    ∀ z x y, k z (br x y) = -k x (br z y)
+  intro z x y
+  rw [sym z, skew x, sym y, flip x z, lin, sym (br z x), sym y, skew z]
+  ring
+
+-- If both diagonal restrictions vanish, a nonzero mixed observation
+-- supplies a cross term, in either orientation of the inputs.
++ lie.cross.rat (br : α → α → α) (mix : ℚ → ℚ → α → α → α)
+    (zero : α) (X Y : β → α) (f : α → ℚ) (u v s t : β)
+    (bl : ∀ r l x y z, br (mix r l x y) z = mix r l (br x z) (br y z))
+    (brt : ∀ z r l x y, br z (mix r l x y) = mix r l (br z x) (br z y))
+    (flip : ∀ x y, br x y = mix (-1) 0 (br y x) zero)
+    (lin : ∀ r l x y, f (mix r l x y) = r*f x + l*f y)
+    (xx : ∀ x y, f (br (X x) (X y)) = 0)
+    (yy : ∀ x y, f (br (Y x) (Y y)) = 0)
+    (hit : f (br (mix 1 1 (X u) (Y v)) (mix 1 1 (X s) (Y t))) ≠ 0) :
+    ∃ i j, f (br (X i) (Y j)) ≠ 0
+  by_contra none
+  have vanish : ∀ i j, f (br (X i) (Y j)) = 0 := by
+    intro i j
+    by_contra nz
+    apply none
+    use i
+    use j
+  apply hit
+  rw [bl, brt (X u), brt (Y v), flip (Y v) (X s)]
+  simp only [lin, xx, yy, vanish] <;> ring
+
++ lie.trace_commute.real (mix : ℝ → ℝ → α → α → α) (n : ℕ)
+    (e : ℕ → α) (co : ℕ → α → ℝ)
+    (dual : ∀ i r s x y, co i (mix r s x y) = r*co i x + s*co i y)
+    (frame : ∀ f : α → ℝ, (∀ r s x y, f (mix r s x y) = r*f x + s*f y) →
+      ∀ z, (∑ j < n, f (e j)*co j z) = f z)
+    (a b : α → α)
+    (la : ∀ r s x y, a (mix r s x y) = mix r s (a x) (a y))
+    (lb : ∀ r s x y, b (mix r s x y) = mix r s (b x) (b y)) :
+    (∑ i < n, co i (a (b (e i)))) = (∑ i < n, co i (b (a (e i))))
+  have left : (∑ i < n, ∑ j < n, co i (a (e j))*co j (b (e i))) = (∑ i < n, co i (a (b (e i)))) := by
+    apply sum_below.congr
+    intro i hi
+    have lin : ∀ r s x y, co i (a (mix r s x y)) = r*co i (a x) + s*co i (a y) := by
+      intro r s x y
+      rw [la, dual]
+    exact frame (fun z => co i (a z)) lin (b (e i))
+  rw [← left, sum_below.swap.real]
+  apply sum_below.congr
+  intro j hj
+  have lin : ∀ r s x y, co j (b (mix r s x y)) = r*co j (b x) + s*co j (b y) := by
+    intro r s x y
+    rw [lb, dual]
+  have back := frame (fun z => co j (b z)) lin (a (e j))
+  rw [← back]
+  apply sum_below.congr
+  intro i hi
+  ring
+
+-> lie.killing.real (br : α → α → α) (n : ℕ) (e : ℕ → α) (co : ℕ → α → ℝ) (x y : α) : ℝ :=
+    ∑ i < n, co i (br x (br y (e i)))
+
+-> lie.trace3.real (br : α → α → α) (n : ℕ) (e : ℕ → α) (co : ℕ → α → ℝ) (x y z : α) : ℝ :=
+    ∑ i < n, co i (br x (br y (br z (e i))))
+
+-- Resolve the product of two adjoints as a single linear map.
+-- Its trace commutes with a third adjoint. Jacobi supplies the
+-- commutator expansion at every coordinate.
++ lie.trace_rules.real (br : α → α → α) (mix : ℝ → ℝ → α → α → α)
+    (n : ℕ) (e : ℕ → α) (co : ℕ → α → ℝ)
+    (dual : ∀ i r s x y, co i (mix r s x y) = r*co i x + s*co i y)
+    (frame : ∀ f : α → ℝ, (∀ r s x y, f (mix r s x y) = r*f x + s*f y) →
+      ∀ z, (∑ j < n, f (e j)*co j z) = f z)
+    (brt : ∀ z r s x y, br z (mix r s x y) = mix r s (br z x) (br z y))
+    (jac : ∀ a x y, br a (br x y) = mix 1 1 (br (br a x) y) (br x (br a y))) :
+    (∀ x y, lie.killing.real br n e co x y = lie.killing.real br n e co y x) ∧
+    (∀ x y z, lie.killing.real br n e co (br x y) z =
+      lie.trace3.real br n e co x y z - lie.trace3.real br n e co y x z) ∧
+    (∀ x y z, lie.killing.real br n e co x (br y z) =
+      lie.trace3.real br n e co x y z - lie.trace3.real br n e co x z y) ∧
+    (∀ x y z, lie.trace3.real br n e co x y z = lie.trace3.real br n e co y z x)
+  have sym : ∀ x y, lie.killing.real br n e co x y = lie.killing.real br n e co y x := by
+    intro x y
+    simp only [lie.killing.real]
+    exact lie.trace_commute.real mix n e co dual frame (br x) (br y) (brt x) (brt y)
+  have cycle : ∀ x y z, lie.trace3.real br n e co x y z = lie.trace3.real br n e co y z x := by
+    intro x y z
+    have lin : ∀ r s u v, br y (br z (mix r s u v)) = mix r s (br y (br z u)) (br y (br z v)) := by
+      intro r s u v
+      rw [brt, brt]
+    simp only [lie.trace3.real]
+    exact lie.trace_commute.real mix n e co dual frame (br x) (fun v => br y (br z v)) (brt x) lin
+  have left : ∀ x y z, lie.killing.real br n e co (br x y) z =
+      lie.trace3.real br n e co x y z - lie.trace3.real br n e co y x z := by
+    intro x y z
+    have step : (∑ i < n, co i (br x (br y (br z (e i))))) =
+        (∑ i < n, co i (br (br x y) (br z (e i))) + co i (br y (br x (br z (e i))))) := by
+      apply sum_below.congr
+      intro i hi
+      rw [jac x y (br z (e i)), dual]
+      ring
+    rw [sum_add.real] at step
+    simp only [lie.killing.real, lie.trace3.real]
+    linear_combination -step
+  have right : ∀ x y z, lie.killing.real br n e co x (br y z) =
+      lie.trace3.real br n e co x y z - lie.trace3.real br n e co x z y := by
+    intro x y z
+    rw [sym x, left, ← cycle x y z, ← cycle x z y]
+  exact ⟨sym,left,right,cycle⟩
+
++ lie.killing_laws.real (br : α → α → α) (mix : ℝ → ℝ → α → α → α)
+    (n : ℕ) (e : ℕ → α) (co : ℕ → α → ℝ)
+    (dual : ∀ i r s x y, co i (mix r s x y) = r*co i x + s*co i y)
+    (frame : ∀ f : α → ℝ, (∀ r s x y, f (mix r s x y) = r*f x + s*f y) →
+      ∀ z, (∑ j < n, f (e j)*co j z) = f z)
+    (bl : ∀ r s x y z, br (mix r s x y) z = mix r s (br x z) (br y z))
+    (brt : ∀ z r s x y, br z (mix r s x y) = mix r s (br z x) (br z y))
+    (jac : ∀ a x y, br a (br x y) = mix 1 1 (br (br a x) y) (br x (br a y))) :
+    (∀ r s x y z, lie.killing.real br n e co (mix r s x y) z =
+      r*lie.killing.real br n e co x z + s*lie.killing.real br n e co y z) ∧
+    (∀ x y, lie.killing.real br n e co x y = lie.killing.real br n e co y x) ∧
+    (∀ a x y, lie.killing.real br n e co (br a x) y = -lie.killing.real br n e co x (br a y))
+  constructor
+  · intro r s x y z
+    simp only [lie.killing.real, bl, dual, sum_add.real, sum_const_mul.real]
+  · obtain ⟨sym,left,right,cycle⟩ := lie.trace_rules.real br mix n e co dual frame brt jac
+    exact ⟨sym,lie.trace_skew.real br (lie.killing.real br n e co) (lie.trace3.real br n e co) left right cycle⟩
+
+-- A coordinate on one output copy kills H and A. Decompose the
+-- bracket argument and read the corresponding row of the copy action.
++ lie.output_action.real (br : α → α → α) (mix : ℝ → ℝ → α → α → α)
+    (zero : α) (H X Y : β → α) (A : α → α)
+    (a b c d : α → ℝ) (p q : α → ℝ)
+    (brt : ∀ z r s x y, br z (mix r s x y) = mix r s (br z x) (br z y))
+    (flip : ∀ x y, br x y = mix (-1) 0 (br y x) zero)
+    (split : ∀ z, ∃ h u v, z = mix 1 1 (A z) (mix 1 1 (H h) (mix 1 1 (X u) (Y v))))
+    (closed : ∀ i j, ∃ z, br (A i) (A j) = A z)
+    (comm : ∀ h i, br (H h) (A i) = zero)
+    (ax : ∀ i u, br (A i) (X u) = mix (a i) (c i) (X u) (Y u))
+    (ay : ∀ i u, br (A i) (Y u) = mix (b i) (d i) (X u) (Y u))
+    (lp : ∀ r s u v, p (mix r s u v) = r*p u + s*p v)
+    (lq : ∀ r s u v, q (mix r s u v) = r*q u + s*q v)
+    (pz : p zero = 0) (qz : q zero = 0)
+    (ph : ∀ h, p (H h) = 0) (qh : ∀ h, q (H h) = 0)
+    (pa : ∀ i, p (A i) = 0) (qa : ∀ i, q (A i) = 0)
+    (py : ∀ v, p (Y v) = 0) (qx : ∀ u, q (X u) = 0)
+    (same : ∀ u, p (X u) = q (Y u)) :
+    (∀ i z, p (br (A i) z) = a i*p z + b i*q z) ∧ (∀ i z, q (br (A i) z) = c i*p z + d i*q z)
+  constructor
+  · intro i z
+    obtain ⟨h,u,v,parts⟩ := split z
+    obtain ⟨j,aa⟩ := closed i z
+    rw [parts]
+    simp only [brt, aa, ax, ay, flip (A i) (H h), comm, lp, lq, pz, ph, qh, pa, qa, py, qx, same]
+    ring
+  · intro i z
+    obtain ⟨h,u,v,parts⟩ := split z
+    obtain ⟨j,aa⟩ := closed i z
+    rw [parts]
+    simp only [brt, aa, ax, ay, flip (A i) (H h), comm, lp, lq, qz, ph, qh, pa, qa, py, qx, same]
+    ring
+
+-- A linear observation that vanishes on the bracket with H descends
+-- along the auxiliary projection when H generates the other summands.
++ lie.descend.real (mix : ℝ → ℝ → α → α → α) (H X Y : β → α) (A : α → α)
+    (split : ∀ z, ∃ h u v, z = mix 1 1 (A z) (mix 1 1 (H h) (mix 1 1 (X u) (Y v))))
+    (f : α → ℝ) (lin : ∀ r s x y, f (mix r s x y) = r*f x + s*f y)
+    (fh : ∀ h, f (H h) = 0) (fx : ∀ u, f (X u) = 0) (fy : ∀ v, f (Y v) = 0) :
+    ∀ z, f z = f (A z)
+  intro z
+  obtain ⟨h,u,v,parts⟩ := split z
+  have value : f z = f (mix 1 1 (A z) (mix 1 1 (H h) (mix 1 1 (X u) (Y v)))) := by
+    exact congrArg f parts
+  simp only [lin, fh, fx, fy] at value
+  linear_combination value
+
+-- Move the bracket through an invariant symmetric form. This sign
+-- determines which off-diagonal entry of MR detects an active output.
++ lie.pair_bracket.real (br : α → α → α) (mix : ℝ → ℝ → α → α → α)
+    (zero : α) (k : α → α → ℝ)
+    (flip : ∀ x y, br x y = mix (-1) 0 (br y x) zero)
+    (lin : ∀ r s x y z, k (mix r s x y) z = r*k x z + s*k y z)
+    (sym : ∀ x y, k x y = k y x)
+    (skew : ∀ a x y, k (br a x) y = -k x (br a y)) :
+    ∀ z x y, k z (br x y) = -k x (br z y)
+  intro z x y
+  rw [sym z, skew x, sym y, flip x z, lin, sym (br z x), sym y, skew z]
+  ring
+
+-- If both diagonal restrictions vanish, a nonzero mixed observation
+-- supplies a cross term, in either orientation of the inputs.
++ lie.cross.real (br : α → α → α) (mix : ℝ → ℝ → α → α → α)
+    (zero : α) (X Y : β → α) (f : α → ℝ) (u v s t : β)
+    (bl : ∀ r l x y z, br (mix r l x y) z = mix r l (br x z) (br y z))
+    (brt : ∀ z r l x y, br z (mix r l x y) = mix r l (br z x) (br z y))
+    (flip : ∀ x y, br x y = mix (-1) 0 (br y x) zero)
+    (lin : ∀ r l x y, f (mix r l x y) = r*f x + l*f y)
+    (xx : ∀ x y, f (br (X x) (X y)) = 0)
+    (yy : ∀ x y, f (br (Y x) (Y y)) = 0)
+    (hit : f (br (mix 1 1 (X u) (Y v)) (mix 1 1 (X s) (Y t))) ≠ 0) :
+    ∃ i j, f (br (X i) (Y j)) ≠ 0
+  by_contra none
+  have vanish : ∀ i j, f (br (X i) (Y j)) = 0 := by
+    intro i j
+    by_contra nz
+    apply none
+    use i
+    use j
+  apply hit
+  rw [bl, brt (X u), brt (Y v), flip (Y v) (X s)]
+  simp only [lin, xx, yy, vanish] <;> ring

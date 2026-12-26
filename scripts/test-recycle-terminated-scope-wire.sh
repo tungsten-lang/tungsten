@@ -74,6 +74,12 @@ require_count "$SIBLING_FN" 'cleanup_push_hash' 1
 require_count "$SIBLING_FN" 'cleanup_pop' 1
 require_count "$SIBLING_FN" 'call_recycle_hash' 1
 
+# A scope that provably cannot raise needs no unwind record, only the recycle.
+NO_RAISE_FN="__w_recycle_scope_no_raise"
+require_count "$NO_RAISE_FN" 'cleanup_push_hash' 0
+require_count "$NO_RAISE_FN" 'cleanup_pop' 0
+require_count "$NO_RAISE_FN" 'call_recycle_hash' 1
+
 # The raise path is handled by w_raise at runtime; WIRE contains only the one
 # normal try cleanup and one normal rescue cleanup, with no duplicated pair.
 EXCEPTION_FN="__w_recycle_scope_exception"

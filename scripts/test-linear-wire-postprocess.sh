@@ -48,7 +48,7 @@ TUNGSTEN_LINEAR_WIRE_POSTPROCESS=1 TUNGSTEN_LL_PATH="$TMP/debug-linear.ll" \
   --emit-ll >/dev/null
 cmp "$TMP/debug-legacy.ll" "$TMP/debug-linear.ll"
 cmp "$TMP/debug-legacy.sidemap" "$TMP/debug-linear.sidemap"
-rg -q 'noinline "disable-tail-calls"="true"' "$TMP/debug-linear.ll"
-rg -q 'uwtable "frame-pointer"="all"' "$TMP/debug-linear.ll"
+grep -Eq 'noinline "disable-tail-calls"="true"' "$TMP/debug-linear.ll"
+grep -Eq 'uwtable "frame-pointer"="all"' "$TMP/debug-linear.ll"
 
 echo "linear WIRE postprocess: OK"

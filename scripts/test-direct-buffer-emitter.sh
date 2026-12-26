@@ -42,7 +42,7 @@ for mode in 0 1; do
 done
 cmp "$TMP/debug-0.ll" "$TMP/debug-1.ll"
 cmp "$TMP/debug-0.sidemap" "$TMP/debug-1.sidemap"
-rg -q 'noinline "disable-tail-calls"="true"' "$TMP/debug-1.ll"
-rg -q 'uwtable "frame-pointer"="all"' "$TMP/debug-1.ll"
+grep -Eq 'noinline "disable-tail-calls"="true"' "$TMP/debug-1.ll"
+grep -Eq 'uwtable "frame-pointer"="all"' "$TMP/debug-1.ll"
 
 echo "direct-buffer emitter: OK"

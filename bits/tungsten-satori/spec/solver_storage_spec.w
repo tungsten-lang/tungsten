@@ -84,6 +84,16 @@ if !lrat_check(clauses, proof) || lrat_check(clauses, "3 2 0 1 2 0\n3 d 3 0\n4 0
   raise "deleted LRAT clause was lost or revived"
 if lrat_check(clauses, "3 0 4294967297 2 0\n") || lrat_check(clauses, "3 4294967297 0 1 0\n4 0 1 2 0\n")
   raise "out-of-range literal or hint wrapped"
+# 2^64 + k must not be read as k: clause 2^64 + 1 as clause 1, literal
+# 2^64 + 1 as literal 1, a deletion of 2^64 + 1 as a deletion of clause 1.
+if lrat_check(clauses, "3 18446744073709551617 0 1 0\n4 0 1 2 0\n")
+  raise "a literal past 64 bits wrapped into range"
+if lrat_check(clauses, "18446744073709551619 0 1 2 0\n")
+  raise "a clause id past 64 bits wrapped into range"
+if lrat_check(clauses, "3 0 18446744073709551617 2 0\n")
+  raise "a hint past 64 bits wrapped into range"
+if !lrat_check(clauses, "3 d 18446744073709551617 0\n3 0 1 2 0\n")
+  raise "a deletion past 64 bits removed an input clause"
 if lrat_check(clauses, "2 d 1 0\n3 -2 0 1 0\n") || clauses != [[1], [-1]]
   raise "input clauses were recycled"
 << "Solver storage checks passed"

@@ -887,7 +887,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
     if hint == nil
       return false
     h = "" + hint.to_s()
-    h == "int" || h == "bigint" || h == "Int" || h == "BigInt" || h == "Integer"
+    h in ("int" "big" "bigint" "bignum" "Int" "BigInt" "Integer")
 
   -> explicit_i64_hint?(hint)
     if hint == nil
@@ -895,6 +895,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
     h = "" + hint.to_s()
     h == "i64" || h == "u64" || h == "i32" || h == "u32" || h == "i16" || h == "u16" || h == "i8" || h == "u8"
 
+  # Is this operand declared exact? `## int` and `## big` locals, `**`, `n!`,
+  # `n#` and literals beyond i64 are, and so is +, -, *, / or % on one, as
+  # compiled inference types the whole expression.
   -> operand_promotes?(node, env)
     if node == nil || !is_ast_node?(node)
       return false
@@ -905,9 +908,16 @@ INTERPRETER_I64_MAX = 9223372036854775807
       return interp_decimal_exceeds_i64?(ast_get(node, :raw))
     if k == :type_ascription
       return operand_promotes?(ast_get(node, :expression), env) || promote_int_hint?(ast_get(node, :type_hint))
-    if k == :binary_op && ast_get(node, :op) == :POW
-      return true
-    false
+    if k == :binary_op
+      op = ast_get(node, :op)
+      return true if op == :POW
+      if op in (:PLUS :MINUS :STAR :SLASH :PERCENT)
+        return operand_promotes?(ast_get(node, :left), env) || operand_promotes?(ast_get(node, :right), env)
+      return false
+    if k == :unary_op && ast_get(node, :op) == :MINUS
+      return operand_promotes?(ast_get(node, :operand), env)
+    # `n!` and `n#` are exact products, and so is arithmetic on them.
+    k == :call && ast_get(node, :receiver) != nil && ast_get(node, :name) in ("factorial" "primorial")
 
   -> wrap_i64_operand?(node, env)
     if node == nil || !is_ast_node?(node) || ast_kind(node) != :var
@@ -924,8 +934,8 @@ INTERPRETER_I64_MAX = 9223372036854775807
   #     inline range; a BigInt operand promotes. Other operators keep their
   #     exact result inside either block.
   #   * A `## i64/u64/i128/u128` operand makes the operator wrap at that
-  #     width (machine_operand_type), unless a promoting operand (`## int`,
-  #     `**`, a beyond-i64 literal) keeps it on the boxed path.
+  #     width (machine_operand_type), unless a promoting operand
+  #     (operand_promotes?) keeps it on the boxed path.
   #   * Untyped +,-,* wrap at signed i64 when both operands lie within i64
   #     (literals default to i64); `## int` / block params keep BigInt
   #     unless `Math.wrap` is in force. Untyped << promotes unless the left
@@ -935,6 +945,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
       return result
     arith = op == :PLUS || op == :MINUS || op == :STAR
     mode = @overflow_mode
+    # Nothing to wrap: skip the walk over the operands' types.
+    if arith && mode == nil && !@machine_hints_seen && integer_fits_i64?(result)
+      return result
     if arith && mode == :promote
       return result
     if arith && mode == :trap
@@ -1005,6 +1018,8 @@ INTERPRETER_I64_MAX = 9223372036854775807
     k = ast_kind(node)
     if k == :var
       return machine_hint_type(env.get_hint(ast_get(node, :name)))
+    if k == :type_ascription
+      return machine_hint_type(ast_get(node, :type_hint))
     if k == :binary_op
       return machine_operand_type(ccall("w_switch_canonical", ast_get(node, :op)), ast_get(node, :left), ast_get(node, :right), env)
     nil

@@ -243,7 +243,7 @@ fn __ensure_ast_schemas_slow(st_addr) (i64) i64
   pos_p = scratch
   sep_p = scratch + 8
   ptr_store_u64(pos_p, 0)
-  st$ast_node_key_sym = wvalue_bits(wvalue_bits(:node) ## u64)
+  st$ast_node_key_sym = wvalue_bits(:node) ## u64
   st$ast_empty_children = __arr_new_inline_w64(0) ## u64
   while (ptr_load_u64(pos_p) ## i64) < len
     k = __parse_spec_u32(p, pos_p, len) ## i64

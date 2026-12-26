@@ -527,16 +527,22 @@ to require a proof that every nonzero ideal of the displayed bracket
 contains every vector. Satori searches for a rank-one adjoint square
 and proves that the resulting vector and linear functional each generate
 their full space. The proof works independently of the Dynkin label.
-For the quartic and the traceless determinant, `--simple --mixed
---prove-minimal` finds three copies and checks lower bounds under the
-projected trace and Jacobi laws for a commuting auxiliary action.
+For the quartic and the traceless determinant,
+`--simple --mixed --prove-minimal` finds three copies. The lower bound
+starts from an abstract bracket, a decomposition into the stabilizer,
+commuting auxiliary algebra and input copies, and the actions on them.
+Satori derives the trace pairing and uses `auto` to prove all eight
+projected Jacobi equations.
 The minimum counts copies with all three outputs active. It leaves
 other decompositions and the minimum total dimension open.
 
-The [simple ideal prelude](prelude/algebra/simple_ideal.sat) proves
-invariance of the trace pairing from the commutator expansions and
-cyclicity. Given a generation principle, `auto` can infer the radical
-as an invariant predicate and use a nonzero pairing to prove separation.
+The [decomposition prelude](prelude/algebra/lie_decomposition.sat)
+constructs the Killing pairing over ℚ and ℝ from a finite dual frame.
+It proves the commutator expansions and cyclicity of the triple trace.
+The [simple ideal prelude](prelude/algebra/simple_ideal.sat) uses these
+laws to prove invariance. Given a generation principle, `auto` can
+infer the radical as an invariant predicate and use a nonzero pairing
+to prove separation.
 
 The [bracket transport prelude](prelude/algebra/bracket_transport.sat)
 gives general laws for projections, central images and Jacobi.

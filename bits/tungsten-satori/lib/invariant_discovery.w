@@ -572,8 +572,8 @@
       raise "expected one to sixteen invariant polynomials"
     out = [src.strip]
     if @simple && @extension == :minimum && @cross && @dimension == nil
-      @session.run_import("algebra.simple_ideal")
-      out = ["import algebra.simple_ideal",src.strip]
+      @session.run_import("algebra.lie_decomposition")
+      out = ["import algebra.lie_decomposition",src.strip]
     failures = []
     commands.each -> (cmd)
       if cmd.kind != :def || !cmd.eqns.empty?()

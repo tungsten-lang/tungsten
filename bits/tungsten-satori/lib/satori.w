@@ -83,6 +83,7 @@ use vector_discovery
 use mixed_minimum
 use auxiliary_lift
 use simple_ideal
+use decomposition_certificate
 use exceptional_discovery
 use split_obstruction
 use discovery

@@ -33,15 +33,18 @@ session.quiet = true
 session.no_cache = true
 session.k.audit = true
 session.run_import("core")
-cases = File.read("bits/tungsten-satori/benchmarks/discovery/predicate_inference.sat").strip.split("\n\n")
-cases.each -> (stmt)
-  if !stmt.starts_with?("+ problem.")
-    next
-  session.run_source(stmt+"\n  auto")
-  name = stmt.split(" ")[1]
-  th = session.theorems[name]
-  if th == nil || !th.hyps.empty?() || auto_registration_error(th.tags) != nil
-    raise "failed to infer "+name
-if session.failures != 0 || cases.size != 9
-  raise "incomplete invariant inference suite"
-<< "Checked eight inferred invariant predicates"
+["predicate_inference", "projected_identities"].each -> (file)
+  cases = File.read("bits/tungsten-satori/benchmarks/discovery/[file].sat").strip.split("\n\n")
+  checked = 0
+  cases.each -> (stmt)
+    if !stmt.starts_with?("+ problem.")
+      next
+    session.run_source(stmt+"\n  auto")
+    name = stmt.split(" ")[1]
+    th = session.theorems[name]
+    if th == nil || !th.hyps.empty?() || auto_registration_error(th.tags) != nil
+      raise "failed to infer "+name
+    checked += 1
+  if session.failures != 0 || checked != 8
+    raise "incomplete inference suite: "+file
+  << "Checked eight statements in [file]"

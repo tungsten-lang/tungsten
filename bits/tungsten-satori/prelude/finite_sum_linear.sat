@@ -1,0 +1,52 @@
+-- Finite sum linearity and rectangular interchange over ℚ and ℝ.
+import finite_sum
+
++ sum_add.real (f g : ℕ → ℝ) (n : ℕ) : ∑ i < n, (f i + g i) = (∑ i < n, f i) + ∑ i < n, g i
+  induction n with n ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, ih]
+    ring
+
++ sum_const_mul.real (c : ℝ) (f : ℕ → ℝ) (n : ℕ) : ∑ i < n, c * f i = c * ∑ i < n, f i
+  induction n with n ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ih]
+    ring
+
++ sum_add.rat (f g : ℕ → ℚ) (n : ℕ) : ∑ i < n, (f i + g i) = (∑ i < n, f i) + ∑ i < n, g i
+  induction n with n ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, ih]
+    ring
+
++ sum_const_mul.rat (c : ℚ) (f : ℕ → ℚ) (n : ℕ) : ∑ i < n, c * f i = c * ∑ i < n, f i
+  induction n with n ih
+  · simp
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ih]
+    ring
+
++ sum_below.zero.real (n : ℕ) : (∑ i < n, (0 : ℝ)) = 0
+  induction n with n ih
+  · rfl
+  · simp only [succ_eq_add_one.nat, sum_below_succ, ih, add_zero.real]
+
++ sum_below.eq_zero.real (f : ℕ → ℝ) (n : ℕ) (zero : ∀ i < n, f i = 0) : (∑ i < n, f i) = 0
+  rw [sum_below.congr f (fun i => (0 : ℝ)) n zero, sum_below.zero.real]
+
++ sum_below.zero.rat (n : ℕ) : (∑ i < n, (0 : ℚ)) = 0
+  induction n with n ih
+  · rfl
+  · simp only [succ_eq_add_one.nat, sum_below_succ, ih, add_zero.rat]
+
++ sum_below.eq_zero.rat (f : ℕ → ℚ) (n : ℕ) (zero : ∀ i < n, f i = 0) : (∑ i < n, f i) = 0
+  rw [sum_below.congr f (fun i => (0 : ℚ)) n zero, sum_below.zero.rat]
+
++ sum_below.swap.rat (f : ℕ → ℕ → ℚ) (n m : ℕ) : (∑ i < n, (∑ j < m, f i j)) = (∑ j < m, (∑ i < n, f i j))
+  induction n with n ih
+  · simp only [sum_below_zero, sum_below.zero.rat]
+  · simp only [succ_eq_add_one.nat, sum_below_succ, ih, sum_add.rat]
+
++ sum_below.swap.real (f : ℕ → ℕ → ℝ) (n m : ℕ) : (∑ i < n, (∑ j < m, f i j)) = (∑ j < m, (∑ i < n, f i j))
+  induction n with n ih
+  · simp only [sum_below_zero, sum_below.zero.real]
+  · simp only [succ_eq_add_one.nat, sum_below_succ, ih, sum_add.real]

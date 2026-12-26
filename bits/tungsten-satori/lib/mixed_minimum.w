@@ -63,39 +63,6 @@
     @lines.push("    apply active")
     @lines.push("    linear_combination u*off+v*(tr-az)")
 
-  # Let the projection of a test vector act on the two copies by
-  # R = (a,b;c,d). Derive the nonzero entry of MR from simplicity
-  # and the projected pairing, then specialize Jacobi at that test.
-  -> simple_bound(entries,names,stabilizer)
-    h = @h
-    kind = @field == "ℚ" ? "rat" : "real"
-    @lines.push("+ [h].noTwoSimple (br : α → α → α) (k : α → α → [@field])")
-    @lines.push("    (mix : [@field] → [@field] → α → α → α) (x y : α) (tr : α → α → α → [@field])")
-    @lines.push("    (proj : α → β) (a b c d : β → [@field]) (u v w t "+names.join(" ")+" : [@field])")
-    @lines.push("    (simple : ∀ P : α → Prop, (∀ r s i j, P i → P j → P (mix r s i j)) →")
-    @lines.push("      (∀ r i, P i → P (br r i)) → P x → ∀ j, P j)")
-    @lines.push("    (lin : ∀ r s i j l, k (mix r s i j) l = r*k i l + s*k j l)")
-    @lines.push("    (left : ∀ i j l, k (br i j) l = tr i j l - tr j i l)")
-    @lines.push("    (right : ∀ i j l, k i (br j l) = tr i j l - tr i l j)")
-    @lines.push("    (cycle : ∀ i j l, tr i j l = tr j l i) (block : k y y = [stabilizer].twoTrace)")
-    @lines.push("    (pair : ∀ i, k x i = -(u*b (proj i)+v*d (proj i)))")
-    @lines.push("    (l : ∀ i, u*a i+v*c i = 0) (r : ∀ i, w*b i+t*d i = 0)")
-    @lines.push("    (s11 : ∀ i, a i*u+c i*w+u*a i+v*c i = 0) (s12 : ∀ i, a i*v+c i*t+u*b i+v*d i = 0)")
-    @lines.push("    (s21 : ∀ i, b i*u+d i*w+w*a i+t*c i = 0) (s22 : ∀ i, b i*v+d i*t+w*b i+t*d i = 0)")
-    args = []
-    entries.each -> (p)
-      row = defect("f",p[0],p[1],p[2],[["(a i)","(b i)"],["(c i)","(d i)"]])
-      eq = "e"+label(p[0],p[1],p[2])
-      @lines.push("    ([eq] : ∀ i, [row] = 0)")
-      args.push("("+eq+" i)")
-    @lines.push("    : "+names.map(-> (n) n+" = 0").join(" ∧ "))
-    @lines.push("  have live : k y y ≠ 0 := by")
-    @lines.push("    rw \[block]")
-    @lines.push("    exact [stabilizer].traceNonzero")
-    @lines.push("  have skew := lie.trace_skew.[kind] br k tr left right cycle")
-    @lines.push("  obtain ⟨i, active⟩ := lie.detect.[kind] br k mix x y y proj (fun j => u*b j+v*d j) simple lin skew live pair")
-    @lines.push("  exact [h].noTwo (a i) (b i) (c i) (d i) u v w t "+names.join(" ")+" active (l i) (r i) (s11 i) (s12 i) (s21 i) (s22 i) "+args.join(" "))
-
   -> metric_action()
     h = @h
     @lines.push("+ [h].noOne (u a : [@field]) (metric : u ≠ 0) (skew : u*a+a*u = 0) : a = 0")
@@ -127,8 +94,7 @@
     @lines.push("        · apply [h].cancel (u*w-v*v) d metric")
     @lines.push("          linear_combination u*r-v*k")
 
-  -> emit(stabilizer = nil)
-    simple = stabilizer != nil
+  -> emit(simple = false)
     h = @h
     @lines.push("+ [h].cancel (x y : [@field]) (nz : x ≠ 0) (e : x*y = 0) : y = 0")
     @lines.push("  by_contra h")
@@ -166,5 +132,3 @@
       @lines.push("    apply [h].cancel (a*a+b*c) ((a*a+b*c)*"+names[i]+") nz")
       @lines.push("    linear_combination (1/3)*"+isolate(p[0],p[1],p[2]))
     @lines.push("  exact ⟨z0,z1,z2,z3,z4,z5,z6,z7⟩")
-    if simple
-      simple_bound(entries,names,stabilizer)

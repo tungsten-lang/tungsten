@@ -1415,19 +1415,6 @@ fn __ll_numtheory_state_slot() i64
   Tungsten.alwaysinline!
   __ll_numtheory_state_slot_raw(0)
 
-fn __ll_numtheory_tls_slot_raw(dummy) (i64) i64
-  ll <<~IR
-    ; tungsten:alwaysinline
-    entry:
-      %p = call align 8 ptr @llvm.threadlocal.address.p0(ptr align 8 @__w_rt_numtheory_tls)
-      %i = ptrtoint ptr %p to i64
-      ret i64 %i
-  IR
-
-fn __ll_numtheory_tls_slot() i64
-  Tungsten.alwaysinline!
-  __ll_numtheory_tls_slot_raw(0)
-
 fn __ll_units_state_slot_raw(dummy) (i64) i64
   ll <<~IR
     ; tungsten:alwaysinline

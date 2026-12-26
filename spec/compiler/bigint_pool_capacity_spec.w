@@ -272,6 +272,19 @@ if b3.divexact(shifted3) != other3 || a3.divexact(d3) != q3
   << "FAIL BigInt three-limb inverse refill"
   exit 1
 
+# Use two different quotients per divisor. The first solve changes
+# the normalized key and the second reuses it, for odd and even inputs.
+i = 0
+while i < 16
+  shift = i % 2 == 0 ? 0 : i * 4 + 3
+  divisor = top3 + ((2 * i + 3) << shift)
+  dividend1 = divisor * q3
+  dividend2 = divisor * other3
+  if dividend1.divexact(divisor) != q3 || dividend2.divexact(divisor) != other3
+    << "FAIL BigInt paired three-limb divisors"
+    exit 1
+  i += 1
+
 # Build the operands before clearing the thread cache. The two
 # normalized low words differ above bit 32. Both select the last
 # of the 2048 sets, including after a 63-bit right shift.
@@ -304,6 +317,25 @@ if third_first.divexact(third) != q || odd_next.divexact(odd) != other || third_
 ccall_nobox("w_rt_bigint_release_thread_tls")
 if even_first.divexact(even) != q
   << "FAIL BigInt inverse reuse after cleanup"
+  exit 1
+
+# Mersenne scratch can be dropped separately or together with the pool.
+# Reuse it after each kind of release, including an already empty cache.
+ccall_nobox("w_rt_bigint_release_thread_tls")
+ccall_nobox("w_rt_mersenne_ws_release_thread")
+m89 = (1 << 89) - 1
+if !m89.prime?
+  << "FAIL BigInt Mersenne workspace setup"
+  exit 1
+ccall_nobox("w_rt_mersenne_ws_release_thread")
+ccall_nobox("w_rt_mersenne_ws_release_thread")
+if !((1 << 107) - 1).prime?
+  << "FAIL BigInt Mersenne workspace after separate release"
+  exit 1
+ccall_nobox("w_rt_bigint_release_thread_tls")
+ccall_nobox("w_rt_bigint_release_thread_tls")
+if !m89.prime?
+  << "FAIL BigInt Mersenne workspace after pool release"
   exit 1
 
 if check_cache_transition() != 1

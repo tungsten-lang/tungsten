@@ -46889,22 +46889,6 @@
       ]
     },
     {
-      "symbol": "w_rt_mersenne_ws_release_thread",
-      "native": {
-        "symbol": "w_rt_mersenne_ws_release_thread",
-        "return": {
-          "llvm": "void",
-          "abi": "void"
-        },
-        "args": [],
-        "arity": 0,
-        "source": "core/runtime/numtheory_aks.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
       "symbol": "w_rt_string_ascii_p",
       "native": {
         "symbol": "w_rt_string_ascii_p",

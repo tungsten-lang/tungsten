@@ -1022,7 +1022,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     rt_tls_globals = [
       "@__w_rt_tls_ptr", "@__w_rt_gc_tls", "@__w_rt_sched_tls",
       "@__w_rt_os_tls", "@__w_rt_http_tls", "@__w_rt_arrays_tls",
-      "@__w_rt_numtheory_tls", "@__w_rt_units_tls",
+      "@__w_rt_units_tls",
       "@__w_rt_unicode_tls", "@__w_rt_crypto_tls"
     ]
     rtgi = 0

@@ -9556,8 +9556,9 @@ fn __bdiv_exact_inverse(tls, d) (i64 i64) i64
   Tungsten.alwaysinline!
   if raw_load_u64(tls, 32) == d
     return raw_load_u64(tls, 40)
-  inv = w_rt_bn_modinv_odd(d)
+  # The next lookup can compare keys while the new inverse is computed.
   raw_store_u64(tls, 32, d)
+  inv = w_rt_bn_modinv_odd(d)
   raw_store_u64(tls, 40, inv)
   inv
 
@@ -9721,23 +9722,29 @@ on !arm64
           if __rt_ult64(raw_load_u64(aa, 136), raw_load_u64(bb, 72)) != 0
             return __bdiv_exact_solve8(aa ## i64, bb ## i64, low ## i64)
     if an > 0 && bn > 0
-      if an < bn
-        return __rt_box_int(0)
-      if bn == 1
-        if an == 1
-          return w_rt_bigint_from_u64(__rt_udiv64(raw_load_u64(aa, 16), raw_load_u64(bb, 16)))
-      elsif an == 2 * bn && __rt_ult64(raw_load_u64(aa, 8 + an * 8), raw_load_u64(bb, 8 + bn * 8)) != 0
-        # A smaller leading word proves the quotient fits in bn words.
-        low = raw_load_u64(bb, 16)
-        if bn >= 16 && (low & 1) != 0
-          out = w_rt_bigint_alloc_raw_hot(bn)
-          __bdiv_exact_wide(out + 16, aa + 16, an, bb + 16, bn, bn, 0)
-          return __bdiv_exact_finish(out, bn, raw_load_u64(out, 8 + bn * 8))
-        elsif bn < 16 && low != 0
-          return __bdiv_exact_short(aa + 16, bb + 16, bn, ctz(low))
-      q_he = __bdiv_mag_divexact(aa + 16, an, bb + 16, bn)
-      return (ccall_nobox("w_rt_bigint_finish_mag_sub", q_he ## i64) ## i64) + 0
+      return __bdiv_positive_exact(aa, bb, an, bn)
   __bdiv_exact_signed(a, b)
+
+# Keep variable sizes and the general magnitude fallback out of each
+# inlined fixed-width caller. Both inputs have positive, nonzero sizes.
+fn __bdiv_positive_exact(aa, bb, an, bn) (i64 i64 i64 i64) i64
+  Tungsten.noinline!
+  if an < bn
+    return __rt_box_int(0)
+  if bn == 1
+    if an == 1
+      return w_rt_bigint_from_u64(__rt_udiv64(raw_load_u64(aa, 16), raw_load_u64(bb, 16)))
+  elsif an == 2 * bn && __rt_ult64(raw_load_u64(aa, 8 + an * 8), raw_load_u64(bb, 8 + bn * 8)) != 0
+    # A smaller leading word proves the quotient fits in bn words.
+    low = raw_load_u64(bb, 16)
+    if bn >= 16 && (low & 1) != 0
+      out = w_rt_bigint_alloc_raw_hot(bn)
+      __bdiv_exact_wide(out + 16, aa + 16, an, bb + 16, bn, bn, 0)
+      return __bdiv_exact_finish(out, bn, raw_load_u64(out, 8 + bn * 8))
+    elsif bn < 16 && low != 0
+      return __bdiv_exact_short(aa + 16, bb + 16, bn, ctz(low))
+  q_he = __bdiv_mag_divexact(aa + 16, an, bb + 16, bn)
+  return (ccall_nobox("w_rt_bigint_finish_mag_sub", q_he ## i64) ## i64) + 0
 
 # The leading-word comparison proves the quotient fits in n words,
 # 3 <= n <= 15. A nonzero low divisor word limits the shift to 63.

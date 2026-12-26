@@ -19,6 +19,7 @@
 #      +32:          optional division and transform workspace pointer
 #      +64..+1023:   eight pointers each for buckets 1..15
 #      +1024..+1183: decimal reciprocals [4..13] (ptr, precision in limbs)
+#      +1184..+1199: Mersenne workspace pointer and capacity
 #      +1240:        toom_no_spin (i64)
 #      +1248:        toom_par_depth (i64)
 #      +1256:        div_recip_diff28_depth (i64)
@@ -464,7 +465,6 @@ fn w_bigint_from_bits(bits_v) (i64) i64
 
 fn w_rt_bigint_release_thread_tls() i64
   Tungsten.export!("w_rt_bigint_release_thread_tls", "void", keep: true)
-  ccall_nobox("w_rt_mersenne_ws_release_thread")
   slot = __bi_tls_slot(0)
   hw = raw_load_u64(slot, 16)
   if hw != 0
@@ -494,9 +494,25 @@ fn w_rt_bigint_release_thread_tls() i64
     return 0
   __bi_release_pool(slot, pool)
 
+# Keep the Mersenne scratch descriptor in the optional pool so threads
+# using only the inline cache can skip workspace cleanup entirely.
+fn __bi_mersenne_slot(pool) (i64) i64
+  Tungsten.alwaysinline!
+  pool + 1184
+
+fn __bi_release_mersenne(pool) (i64) i64
+  ws = __bi_mersenne_slot(pool)
+  p = raw_load_u64(ws, 0)
+  if p != 0
+    raw_free(p)
+    raw_store_u64(ws, 0, 0)
+    raw_store_u64(ws, 8, 0)
+  0
+
 # Keep the workspace and bucket loops off the small-cache path.
 fn __bi_release_pool(slot, pool) (i64 i64) i64
   Tungsten.noinline!
+  __bi_release_mersenne(pool)
   b = 1
   while b < 16
     cnt = raw_load_u8(pool, 16 + b)

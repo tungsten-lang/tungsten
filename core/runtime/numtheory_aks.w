@@ -92,15 +92,6 @@ fn __nt_state_slot_addr(dummy) (i64) i64
       ret i64 %r
   IR
 
-fn __nt_tls_slot_addr(dummy) (i64) i64
-  ll <<~IR
-    ; tungsten:alwaysinline
-    entry:
-      %p = call align 8 ptr @llvm.threadlocal.address.p0(ptr align 8 @__w_rt_numtheory_tls)
-      %r = ptrtoint ptr %p to i64
-      ret i64 %r
-  IR
-
 fn __nt_dusart_upper_bound(n, clamp6) (i64 i64) i64
   ll <<~IR
     ; tungsten:alwaysinline
@@ -250,22 +241,8 @@ fn __nt_state_get(dummy) (i64) i64
     return raw_load_u64(slot, 0)
   mem
 
-# TLS layout at @__w_rt_numtheory_tls (16 bytes):
-#   +0: w_mersenne_ws (ptr)
-#   +8: w_mersenne_ws_cap (u64)
-
-fn __nt_tls_get(dummy) (i64) i64
-  Tungsten.inline!
-  slot = __nt_tls_slot_addr(dummy)
-  p = raw_load_u64(slot, 0)
-  if p != 0
-    return p
-  mem = raw_calloc(1, 16)
-  raw_store_u64(slot, 0, mem)
-  mem
-
 -> __nt_mersenne_ws_get(limbs) (i64) i64
-  tls = __nt_tls_get(0)
+  tls = __bi_mersenne_slot(__bi_pool())
   ws = raw_load_u64(tls, 0)
   cap = raw_load_u64(tls, 8)
   if __rt_ult64(cap, limbs) != 0
@@ -277,20 +254,12 @@ fn __nt_tls_get(dummy) (i64) i64
     raw_store_u64(tls, 8, ws != 0 ? ncap : 0)
   ws
 
--> __nt_mersenne_ws_release_impl(dummy) (i64) i64
-  slot = __nt_tls_slot_addr(dummy)
-  tls = raw_load_u64(slot, 0)
-  if tls != 0
-    ws = raw_load_u64(tls, 0)
-    if ws != 0
-      raw_free(ws)
-      raw_store_u64(tls, 0, 0)
-      raw_store_u64(tls, 8, 0)
-  0
-
 -> __nt_mersenne_ws_release_thread
   Tungsten.export!("w_rt_mersenne_ws_release_thread", "void")
-  wvalue_from_bits(__nt_mersenne_ws_release_impl(0))
+  pool = raw_load_u64(__bi_tls_slot(0), 0)
+  if pool != 0
+    __bi_release_mersenne(pool)
+  wvalue_from_bits(0)
 
 # ---- BigInt Header & Limb Helpers ----
 

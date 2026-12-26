@@ -2,6 +2,9 @@
 # Native Cinder contracts for both the macOS arm64 and Linux x86-64 CI jobs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Test this checkout's own bits, whatever BIT_HOME or BASH_ENV the shell exports.
+unset BASH_ENV
+export BIT_HOME="$PWD/bits"
 work=$(mktemp -d "${TMPDIR:-/tmp}/tungsten-cinder.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 fixtures=bits/tungsten-cinder/spec/fixtures

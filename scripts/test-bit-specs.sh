@@ -16,6 +16,9 @@ if [[ "${1:-}" != "--worker" ]]; then
 fi
 
 cd "$ROOT"
+# Test this checkout's own bits, whatever BIT_HOME or BASH_ENV the shell exports.
+unset BASH_ENV
+export BIT_HOME="$ROOT/bits"
 mkdir -p "$TMP_ROOT/results" "$TMP_ROOT/bin"
 
 run_bounded() {

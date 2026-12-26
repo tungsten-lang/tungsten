@@ -7,6 +7,7 @@
 
 require "open3"
 require "rbconfig"
+require "tmpdir"
 
 ROOT = File.expand_path("..", __dir__)
 AGGREGATES = %w[default check:all test:all test:remaining].freeze
@@ -56,5 +57,17 @@ check("a failed build must say what did not run", output.include?("not run"), ou
 
 ran, output, status = rake("test:remaining", %w[test:c_vm])
 check("test:remaining must run past a failure", status == 1 && ran.include?("test:lint"), output)
+
+# Commands see this checkout's bits even when the shell, or the file bash runs
+# for every script, points BIT_HOME elsewhere. The build task runs its command
+# in Bundler's restored environment, so it is checked as well.
+Dir.mktmpdir do |dir|
+  hook = File.join(dir, "bash_env")
+  File.write(hook, "export BIT_HOME=/elsewhere\n")
+  code = "require 'rake'; load '#{ROOT}/Rakefile'; probe = ['bash', '-c', 'echo bits=$BIT_HOME']; " \
+         "run_command(*probe); Bundler.with_unbundled_env { run_command(*probe) }"
+  out, output, = Open3.capture3({ "BASH_ENV" => hook, "BIT_HOME" => "/elsewhere" }, RbConfig.ruby, "-e", code)
+  check("commands must use this checkout's bits", out == "bits=#{ROOT}/bits\n" * 2, out + output)
+end
 
 puts "rake stages: ok (#{all.size} tasks)"

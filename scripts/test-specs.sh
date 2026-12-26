@@ -12,6 +12,9 @@ cleanup() {
 trap cleanup EXIT
 
 cd "$ROOT"
+# Test this checkout's own bits, whatever BIT_HOME or BASH_ENV the shell exports.
+unset BASH_ENV
+export BIT_HOME="$ROOT/bits"
 mkdir -p "$TMP_ROOT"
 fail=0
 # Classifier functions only; the lanes are built after the job dispatch below,

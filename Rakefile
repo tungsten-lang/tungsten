@@ -23,12 +23,17 @@ def resolve_example_path(name)
   candidates.first.delete_prefix("#{ROOT}/")
 end
 
-def run_command(*cmd, chdir: nil, env: nil)
+# Test this checkout's own bits, whatever BIT_HOME the shell exports: `use`
+# looks there before the checkout. BASH_ENV goes too, because every bash script
+# would run that file, and it could set BIT_HOME again.
+CHECKOUT_ENV = { "BIT_HOME" => File.join(ROOT, "bits"), "BASH_ENV" => nil }.freeze
+
+def run_command(*cmd, chdir: nil, env: {})
   # `test:remaining` is a multitask. Dir.chdir is process-global, so using it
   # here lets concurrent tasks launch in one another's directories. Pass the
   # working directory to the child process atomically instead.
   options = chdir ? { chdir: chdir } : {}
-  ok = env ? system(env, *cmd, **options) : system(*cmd, **options)
+  ok = system(CHECKOUT_ENV.merge(env), *cmd, **options)
 
   return if ok
 
@@ -80,7 +85,7 @@ def run_tasks(names, jobs: 1)
 end
 
 # Independent commands of one task. Each is the argument list of a run_command.
-def run_commands(*commands, env: nil)
+def run_commands(*commands, env: {})
   label = ->(command) { command.map { |word| word.delete_prefix("#{ROOT}/") }.join(" ") }
   run_all(commands, label: label) { |command| run_command(*command, env: env) }
 end

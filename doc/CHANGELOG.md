@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Loops that reverse a range swap in blocks** — a `--release` build with the
+  clang backend recognises a loop that only swaps the two ends of a range of a
+  typed array, written with two counters (`while lo < hi`) or a mirrored index
+  (`a[n - 1 - i]`). From 24 elements on it swaps eight from each end at a time
+  (about 1.7 times as fast for 1000 `i64`, 5 times for bytes), and shorter
+  ranges with a mirrored index become a plain two-ended loop. The counters,
+  the range and the number of turns are checked when the loop starts; if they
+  do not describe a whole reversal inside the array, the loop runs as written.
+  `compiler/lib/lowering/reverse_loops.w` lists the conditions;
+  `TUNGSTEN_REVERSE_LOOPS=0` turns it off. `scripts/test-reverse-loops.sh`,
+  `spec/compiler/reverse_loops_spec.w`.
 - **Loop nests run several outer iterations in step** — a sum in an inner loop
   has to be added in order, so `--release` builds waited for one addition at a
   time in nests such as a matrix-vector product, a spectral norm or an

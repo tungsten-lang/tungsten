@@ -1625,20 +1625,24 @@ fn __w_mmap_close(mmap_val) (i64) i64
   if mv$closed == 0
     if mv$size > 0 && mv$data != 0
       munmap(mv$data ## i64, mv$size)
+    # The size stays readable; only the bytes are gone.
     mv$closed = 1
     mv$data = 0
-    mv$size = 0
   0
 
 fn __w_mmap_as_typed(mmap_val, ebits) (i64, i64) i64
   Tungsten.export!("__w_mmap_as_typed")
   mv = WMmapMetaView.at(mmap_val & -16)
+  if mv$closed != 0
+    w_raise_cstr_msg("Mmap#as_typed: mmap is closed")
   esz = (ebits < 0 ? -ebits : ebits) >> 3
   w_big_array_view(mv$data ## i64, ebits, esz > 0 ? (mv$size / esz) : 0)
 
 fn __w_mmap_view_at(mmap_val, byte_off, ebits, n_elems) (i64, i64, i64, i64) i64
   Tungsten.export!("__w_mmap_view_at")
   mv = WMmapMetaView.at(mmap_val & -16)
+  if mv$closed != 0
+    w_raise_cstr_msg("Mmap#view_at: mmap is closed")
   esz = (ebits < 0 ? -ebits : ebits) >> 3
   if byte_off < 0 || n_elems < 0 || byte_off + n_elems * esz > mv$size
     w_raise_cstr_msg("IndexError: Mmap#view_at range out of bounds")
@@ -1667,7 +1671,8 @@ fn __w_digest_bytes64(bytes_val) (i64) i64
 
 fn __w_digest_file64(path_val) (i64) i64
   Tungsten.export!("__w_digest_file64")
-  __w_digest_bytes64(__w_read_file_bytes(path_val))
+  bytes = __w_read_file_bytes(path_val) ## i64
+  bytes == 0 ? 0 : __w_digest_bytes64(bytes)
 
 # ---- Source Location Registry ----
 

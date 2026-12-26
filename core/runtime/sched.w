@@ -4563,9 +4563,9 @@ fn w_string_take_byte_array(bytes, len_wv) (i64, i64) i64
     if mode == -2
       return __sched_ascii_case(bytes, 0)
     if mode == -3
-      return __sched_ascii_case(bytes, 2)
-    if mode == -4
       return __sched_ascii_case(bytes, 3)
+    if mode == -4
+      return __sched_ascii_case(bytes, 2)
     if mode == -5
       return __sched_ascii_squeeze(bytes)
     if mode == -6

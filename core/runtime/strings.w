@@ -306,7 +306,7 @@ fn w_slab_freeze_safe() i64
 
 fn w_slab_is_frozen() i64
   Tungsten.export!("w_slab_is_frozen")
-  WStringSlabView.at(ccall_nobox("__rt_string_slab_addr"))$frozen != 0 ? 2 : 1
+  WStringSlabView.at(ccall_nobox("__rt_string_slab_addr"))$frozen != 0 ? 1 : 0
 
 fn w_rt_slab_read(idx, len_out) (i64, i64) i64
   Tungsten.export!("w_rt_slab_read", "ptr(i32,ptr)")
@@ -1811,7 +1811,8 @@ fn __string_slice_raw_slow(str_in, start_in, len_in) (i64, i64, i64) i64
     total_r = WRopeView.at(cur & -16)$total_len ## i64
     if start < 0
       start += total_r
-    if start < 0 || start >= total_r
+      start = 0 if start < 0
+    if start >= total_r
       return 0xFFF9_0000_0000_0000
     if start + len > total_r
       len = total_r - start
@@ -1840,7 +1841,8 @@ fn __string_slice_raw_slow(str_in, start_in, len_in) (i64, i64, i64) i64
   p = ptr_load_u64(__addr_p) ## i64
   if start < 0
     start += slen
-  if start < 0 || start >= slen
+    start = 0 if start < 0
+  if start >= slen
     return 0xFFF9_0000_0000_0000
   if start + len > slen
     len = slen - start
@@ -1857,6 +1859,7 @@ fn __string_slice_raw_slow(str_in, start_in, len_in) (i64, i64, i64) i64
     known_ascii = w_rt_bytes_ascii_p(p + start, len)
   w_rt_string_n_known_ascii(p + start, len, known_ascii)
 
+# A start before the beginning clamps to it: "abcde".slice(-99, 1) is "a".
 fn w_string_slice_raw(str_in, start_in, len_in) (i64, i64, i64) i64
   Tungsten.export!("w_string_slice_raw")
   Tungsten.inline!
@@ -1869,7 +1872,8 @@ fn w_string_slice_raw(str_in, start_in, len_in) (i64, i64, i64) i64
     start = start_in
     if start < 0
       start += slen
-    if start < 0 || start >= slen
+      start = 0 if start < 0
+    if start >= slen
       return 0xFFF9_0000_0000_0000
     len = len_in
     if start + len > slen

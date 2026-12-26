@@ -411,23 +411,27 @@ fn __slots_store_raw(slots, abs_idx, ebits, raw_v) (i64, i64, i64, i64) i64
     return 0
   0
 
+fn __slots_store_f64(slots, abs_idx, ebits, d) (i64, i64, i64, f64) i64
+  Tungsten.inline!
+  if ebits == -64
+    raw_store_f64(slots, abs_idx << 3, d)
+  elsif ebits == -32
+    raw_store_f32(slots, abs_idx << 2, d ## f32)
+  elsif ebits == -16
+    raw_store_u16(slots, abs_idx << 1, __ll_f64_to_f16(d) ## u16)
+  elsif ebits == -116
+    raw_store_u16(slots, abs_idx << 1, __f64_to_bf16(d) ## u16)
+  elsif ebits == -108 || ebits == -109
+    raw_store_u8(slots, abs_idx, __f8_encode_bits(raw_f64_to_bits(d), ebits == -108 ? 1 : 0) ## u8)
+  0
+
 fn __slots_store_wv(slots, abs_idx, ebits, val) (i64, i64, i64, i64) i64
   Tungsten.inline!
   if ebits == 65
     ptr_store_u64(slots, abs_idx << 3, val ## u64)
     return val
   if __ebits_is_float?(ebits)
-    d = w_num_to_f64(val)
-    if ebits == -64
-      raw_store_f64(slots, abs_idx << 3, d)
-    elsif ebits == -32
-      raw_store_f32(slots, abs_idx << 2, d ## f32)
-    elsif ebits == -16
-      raw_store_u16(slots, abs_idx << 1, __ll_f64_to_f16(d) ## u16)
-    elsif ebits == -116
-      raw_store_u16(slots, abs_idx << 1, __f64_to_bf16(d) ## u16)
-    elsif ebits == -108 || ebits == -109
-      raw_store_u8(slots, abs_idx, __f8_encode_bits(raw_f64_to_bits(d), ebits == -108 ? 1 : 0) ## u8)
+    __slots_store_f64(slots, abs_idx, ebits, w_num_to_f64(val))
     return val
   if ebits == 1
     __slots_store_raw(slots, abs_idx, 1, (val != 0 && val != 1) ? 1 : 0)
@@ -2388,102 +2392,132 @@ fn w_fused_parallel_run(fn_addr, blk, n, work_class) (i64, i64, i64, i64) i64
   __ll_call_fn3(fn_addr, blk, 0, n)
   0
 
+fn __elem_int_op(op, a, b) (i64, i64, i64) i64
+  Tungsten.alwaysinline!
+  if op == 0
+    return a + b
+  if op == 1
+    return a - b
+  if op == 2
+    return a * b
+  if op == 3
+    # The fused loops (fuse_ew_emit_scalar in lowering/ops.w) give the same
+    # results for these two divisions.
+    if b == 0
+      return 0
+    if b == -1
+      return 0 - a
+    return a / b
+  if op == 4
+    return a | b
+  if op == 5
+    return a & b
+  if op == 6
+    return a ^ b
+  op == 7 ? (a << (b & 63)) : (a >> (b & 63))
+
+fn __elem_boxed_op(op, a, b) (i64, i64, i64) i64
+  if op == 0
+    return ccall_nobox("w_add", a, b) ## i64
+  if op == 1
+    return ccall_nobox("w_sub", a, b) ## i64
+  if op == 2
+    return ccall_nobox("w_mul", a, b) ## i64
+  if op == 3
+    return ccall_nobox("w_div", a, b) ## i64
+  if op == 4
+    return ccall_nobox("w_bit_or", a, b) ## i64
+  if op == 5
+    return ccall_nobox("w_bit_and", a, b) ## i64
+  if op == 6
+    return ccall_nobox("w_bit_xor", a, b) ## i64
+  if op == 7
+    return ccall_nobox("w_bit_shl", a, b) ## i64
+  ccall_nobox("w_bit_shr", a, b) ## i64
+
+# lhs op rhs for each element; a rhs that is not an array is used for every
+# element. The result has lhs's element type and wraps to its width: the
+# compiler gives the expression that type (infer_type in lowering/inference.w)
+# and its fused loops store the same way.
 fn __elem_binop_impl(slot_ptr, lhs, rhs, op) (i64, i64, i64, i64) i64
   la = WArrayMetaView.at(__as_array_checked(lhs))
-  ra = WArrayMetaView.at(__as_array_checked(rhs))
-  if la$size != ra$size
-    w_raise_cstr_msg("DimensionError: array sizes do not match for elementwise operation")
   n = la$size ## i64
   leb = la$ebits ## i64
-  reb = ra$ebits ## i64
-  is_flt = __ebits_is_float?(leb) || __ebits_is_float?(reb) || op == 3
-  out_eb = is_flt ? ((leb == -32 && reb == -32) ? -32 : -64) : ((leb == 65 || reb == 65) ? 65 : 66)
-  out = slot_ptr != 0 ? w_fused_out_reuse_or_new(slot_ptr, out_eb, n) : w_array_new_uninit_sized(out_eb, n)
-  oa = WArrayMetaView.at(__wv_arr_ptr(out))
-  osl = oa$slots ## i64
+  rhs_array = __wv_is_array?(rhs)
+  rsl = 0 ## i64
+  rst = 0 ## i64
+  reb = 0 ## i64
+  if rhs_array
+    ra = WArrayMetaView.at(__wv_arr_ptr(rhs))
+    if n != ra$size
+      w_raise_cstr_msg("DimensionError: array sizes do not match for elementwise operation")
+    rsl = ra$slots ## i64
+    rst = ra$start ## i64
+    reb = ra$ebits ## i64
+  # Boxed elements are computed by calls that can allocate, and elements
+  # narrower than a byte are stored by updating one: both need cleared slots.
+  out = 0 ## i64
+  if slot_ptr != 0
+    out = w_fused_out_reuse_or_new(slot_ptr, leb, n)
+  elsif leb == 65 || __ebits_storage_bits(leb) < 8
+    out = w_array_zeros(leb, n)
+  else
+    out = w_array_new_uninit_sized(leb, n)
+  osl = WArrayMetaView.at(__wv_arr_ptr(out))$slots ## i64
   lsl = la$slots ## i64
-  rsl = ra$slots ## i64
   lst = la$start ## i64
-  rst = ra$start ## i64
-  if out_eb == -64 && leb == -64 && reb == -64
-    lp = lsl + (lst << 3)
-    rp = rsl + (rst << 3)
-    i = 0 ## i64
-    if op == 0
-      while i < n
-        raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) + raw_load_f64(rp, i << 3))
-        i += 1
-    elsif op == 1
-      while i < n
-        raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) - raw_load_f64(rp, i << 3))
-        i += 1
-    elsif op == 2
-      while i < n
-        raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) * raw_load_f64(rp, i << 3))
-        i += 1
-    else
-      while i < n
-        raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) / raw_load_f64(rp, i << 3))
-        i += 1
+  i = 0 ## i64
+  if leb == 65
+    while i < n
+      boxed_l = __slots_load_decoded(lsl, lst + i, 65) ## i64
+      boxed_r = rhs_array ? __slots_load_decoded(rsl, rst + i, reb) : rhs
+      ptr_store_u64(osl, i << 3, __elem_boxed_op(op, boxed_l, boxed_r) ## u64)
+      i += 1
     return out
-  if is_flt && op <= 3
-    i = 0 ## i64
+  if __ebits_is_float?(leb)
+    scalar = rhs_array ? ~0.0 : w_num_to_f64(rhs)
+    if leb == -64 && op <= 3 && (!rhs_array || reb == -64)
+      lp = lsl + (lst << 3)
+      rp = rsl + (rst << 3)
+      if op == 0
+        while i < n
+          raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) + (rhs_array ? raw_load_f64(rp, i << 3) : scalar))
+          i += 1
+      elsif op == 1
+        while i < n
+          raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) - (rhs_array ? raw_load_f64(rp, i << 3) : scalar))
+          i += 1
+      elsif op == 2
+        while i < n
+          raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) * (rhs_array ? raw_load_f64(rp, i << 3) : scalar))
+          i += 1
+      else
+        while i < n
+          raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) / (rhs_array ? raw_load_f64(rp, i << 3) : scalar))
+          i += 1
+      return out
     while i < n
       lv = __slots_load_f64(lsl, lst + i, leb)
-      rv = __slots_load_f64(rsl, rst + i, reb)
-      res_d = op == 0 ? (lv + rv) : (op == 1 ? (lv - rv) : (op == 2 ? (lv * rv) : (lv / rv)))
-      if out_eb == -32
-        raw_store_f32(osl, i << 2, res_d ## f32)
+      rv = rhs_array ? __slots_load_f64(rsl, rst + i, reb) : scalar
+      res_d = ~0.0
+      if op == 0
+        res_d = lv + rv
+      elsif op == 1
+        res_d = lv - rv
+      elsif op == 2
+        res_d = lv * rv
+      elsif op == 3
+        res_d = lv / rv
       else
-        raw_store_f64(osl, i << 3, res_d)
+        res_d = __elem_int_op(op, lv ## i64, rv ## i64) ## f64
+      __slots_store_f64(osl, i, leb, res_d)
       i += 1
     return out
-  # A polymorphic slot holds a tagged WValue. Keep both operands
-  # boxed for the full-width integer operations, including mixed arrays.
-  if out_eb == 65 && op >= 4
-    i = 0 ## i64
-    while i < n
-      boxed_l = __slots_load_decoded(lsl, lst + i, leb) ## i64
-      boxed_r = __slots_load_decoded(rsl, rst + i, reb) ## i64
-      value = 0 ## i64
-      if op == 4
-        value = ccall_nobox("w_bit_or", boxed_l, boxed_r) ## i64
-      elsif op == 5
-        value = ccall_nobox("w_bit_and", boxed_l, boxed_r) ## i64
-      elsif op == 6
-        value = ccall_nobox("w_bit_xor", boxed_l, boxed_r) ## i64
-      elsif op == 7
-        value = ccall_nobox("w_bit_shl", boxed_l, boxed_r) ## i64
-      else
-        value = ccall_nobox("w_bit_shr", boxed_l, boxed_r) ## i64
-      ptr_store_u64(osl, i << 3, value ## u64)
-      i += 1
-    return out
-  i = 0 ## i64
+  scalar_i = rhs_array ? 0 : w_to_i64(rhs)
   while i < n
     li = __slots_load_raw_i64(lsl, lst + i, leb)
-    ri = __slots_load_raw_i64(rsl, rst + i, reb)
-    vi = 0 ## i64
-    if op == 0
-      vi = li + ri
-    elsif op == 1
-      vi = li - ri
-    elsif op == 2
-      vi = li * ri
-    elsif op == 4
-      vi = li | ri
-    elsif op == 5
-      vi = li & ri
-    elsif op == 6
-      vi = li ^ ri
-    elsif op == 7
-      vi = li << (ri & 63)
-    else
-      vi = li >> (ri & 63)
-    if out_eb == 65
-      ptr_store_u64(osl, i << 3, w_int(vi) ## u64)
-    else
-      ptr_store_u64(osl, i << 3, vi ## u64)
+    ri = rhs_array ? __slots_load_raw_i64(rsl, rst + i, reb) : scalar_i
+    __slots_store_raw(osl, i, leb, __elem_int_op(op, li, ri))
     i += 1
   out
 

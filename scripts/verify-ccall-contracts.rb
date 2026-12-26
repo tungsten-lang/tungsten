@@ -37,7 +37,9 @@ Contract = Struct.new(:symbol, :return_type, :args, :source, keyword_init: true)
       "return" => return_type.to_h,
       "args" => args.map(&:to_h),
       "arity" => args.size,
-      "source" => source
+      # The file only: with its line, every edit above a declaration would make
+      # the stored contracts stale.
+      "source" => source.sub(/:\d+\z/, "")
     }
   end
 end

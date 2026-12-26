@@ -46,7 +46,7 @@ use core/json
     s = s_in ## String
     view = ccall("w_string_bytes_view", s) ## u8[]
     n = view.size ## i64
-    pbox = [0]
+    pbox = i64[1]
     if n < 128
       return parse_fast_value_b(s, view, n, 0, pbox)
     tokens = i32[n + 1]

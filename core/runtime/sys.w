@@ -704,6 +704,27 @@ fn pthread_self_raw(dummy) (i64) i64
       ret i64 %r
   IR
 
+# Thread#kill cancels a thread at its next cancellation point, and a condition
+# wait is one: a thread cancelled there dies owning the mutex. Waits on a lock
+# that other threads need are bracketed with these two.
+fn __rt_cancel_hold() i64
+  before = stack_alloc(8) ## i64
+  raw_store_u64(before, 0, 0)
+  ccall_nobox("pthread_setcancelstate", __rt_cancel_disabled(), before)
+  raw_load_u32(before, 0) ## i64
+
+fn __rt_cancel_release(before) (i64) i64
+  ccall_nobox("pthread_setcancelstate", before, 0 ## i64)
+  0
+
+on macos
+  fn __rt_cancel_disabled() i64
+    0
+
+on linux
+  fn __rt_cancel_disabled() i64
+    1
+
 fn sched_yield_raw(dummy) (i64) i64
   ll <<~IR
     ; tungsten:alwaysinline
@@ -1464,6 +1485,42 @@ fn __ll_unicode_tls_slot_raw(dummy) (i64) i64
 fn __ll_unicode_tls_slot() i64
   Tungsten.alwaysinline!
   __ll_unicode_tls_slot_raw(0)
+
+fn __ll_bc_state_slot_raw(dummy) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %i = ptrtoint ptr @__w_rt_bc_state to i64
+      ret i64 %i
+  IR
+
+fn __ll_bc_state_slot() i64
+  Tungsten.alwaysinline!
+  __ll_bc_state_slot_raw(0)
+
+fn __ll_mg_state_slot_raw(dummy) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %i = ptrtoint ptr @__w_rt_mg_state to i64
+      ret i64 %i
+  IR
+
+fn __ll_mg_state_slot() i64
+  Tungsten.alwaysinline!
+  __ll_mg_state_slot_raw(0)
+
+fn __ll_qm_state_slot_raw(dummy) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %i = ptrtoint ptr @__w_rt_qm_state to i64
+      ret i64 %i
+  IR
+
+fn __ll_qm_state_slot() i64
+  Tungsten.alwaysinline!
+  __ll_qm_state_slot_raw(0)
 
 fn __ll_crypto_state_slot_raw(dummy) (i64) i64
   ll <<~IR

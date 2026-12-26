@@ -39,6 +39,7 @@
     u8[32768] nursery_buf
     u64 parked_arr_ptr
     u32 parked_arr_cap
+    u64 sched_tls_slot
 
 + WGcGrayChunkView
   - data (raw)
@@ -221,6 +222,14 @@ fn __gc_visit_range_fn_addr(dummy) (i64) i64
     ; tungsten:alwaysinline
     entry:
       %p = ptrtoint ptr @__w_gc_visit_range to i64
+      ret i64 %p
+  IR
+
+fn __gc_adopt_range_fn_addr(dummy) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %p = ptrtoint ptr @__w_gc_adopt_range to i64
       ret i64 %p
   IR
 
@@ -729,9 +738,11 @@ fn __gc_get_or_create_tgc_slow(st_addr, anchor) (i64, i64) i64
   tv$saved_sp = init_a ## u64
   tv$exc_tls_slot = __gc_exc_tls_addr(0) ## u64
   tv$core_tls_slot = __rt_tls_slot_addr() ## u64
+  tv$sched_tls_slot = __ll_sched_tls_slot() ## u64
   raw_atomic_store_u32(tp + 24, 0)
   ptr_store_u64(tls_slot, tp ## u64)
   req_addr = __ll_gc_safepoint_addr()
+  cancel = __rt_cancel_hold()
   pthread_mutex_lock(st_addr + 0)
   while raw_atomic_load_u32(req_addr) != 0
     pthread_cond_wait(st_addr + 128, st_addr + 0)
@@ -741,6 +752,7 @@ fn __gc_get_or_create_tgc_slow(st_addr, anchor) (i64, i64) i64
   st$threads_head = tp ## u64
   pthread_mutex_unlock(st_addr + 192)
   pthread_mutex_unlock(st_addr + 0)
+  __rt_cancel_release(cancel)
   tp
 
 fn __gc_get_or_create_tgc(st_addr, anchor) (i64, i64) i64
@@ -823,7 +835,11 @@ fn w_gc_thread_leave() i64
   if tp < 16
     return 0
   st = __gc_state()
-  if raw_atomic_load_u32(__ll_gc_safepoint_addr()) != 0
+  # A thread killed in a blocking call still counts as stopped, and a collection
+  # may be reading its stack.
+  if raw_atomic_load_u32(tp + 24) == 1
+    w_gc_blocking_leave_slow()
+  elsif raw_atomic_load_u32(__ll_gc_safepoint_addr()) != 0
     w_gc_safepoint_slow()
   pthread_mutex_lock(st + 192)
   __gc_flush_nursery_locked(st, tp)
@@ -870,6 +886,7 @@ fn w_gc_safepoint_slow() i64
     return 0
   st = __gc_state()
   __gc_capture_regs_and_sp(tp + 96, tp + 16)
+  cancel = __rt_cancel_hold()
   pthread_mutex_lock(st + 0)
   while raw_atomic_load_u32(req_addr) != 0
     raw_atomic_store_u32(tp + 24, 2)
@@ -877,6 +894,7 @@ fn w_gc_safepoint_slow() i64
     pthread_cond_wait(st + 128, st + 0)
   raw_atomic_store_u32(tp + 24, 0)
   pthread_mutex_unlock(st + 0)
+  __rt_cancel_release(cancel)
   0
 
 fn w_gc_blocking_enter_slow(jb_ptr, sp_anchor) (i64, i64) i64
@@ -896,6 +914,16 @@ fn w_gc_blocking_enter_slow(jb_ptr, sp_anchor) (i64, i64) i64
     pthread_mutex_unlock(st + 0)
   0
 
+# The end of the thread's own stack to scan up from. That is `sp`, unless the
+# thread runs a goroutine: then `sp` is on the goroutine's stack, which is
+# scanned here, and the thread's own stack ends where the scheduler left it.
+fn __gc_native_sp(tp, sp, range_fn, ctx) (i64, i64, i64, i64) i64
+  slot = WThreadGcView.at(tp)$sched_tls_slot ## i64
+  tls = slot != 0 ? (ptr_load_u64(slot) ## i64) : 0
+  if sp == 0 || tls == 0
+    return sp
+  ccall_nobox("w_rt_gc_scan_running_goroutine", tls, sp, range_fn, ctx) ## i64
+
 fn w_gc_blocking_leave_slow() i64
   Tungsten.export!("w_gc_blocking_leave_slow", "void")
   tp = ptr_load_u64(__ll_gc_tls_slot()) ## i64
@@ -910,6 +938,7 @@ fn w_gc_blocking_leave_slow() i64
     raw_atomic_store_u32(tp + 24, 1)
     __gc_fence_seq_cst()
   st = __gc_state()
+  cancel = __rt_cancel_hold()
   pthread_mutex_lock(st + 0)
   while raw_atomic_load_u32(req_addr) != 0
     raw_atomic_store_u32(tp + 24, 2)
@@ -917,6 +946,7 @@ fn w_gc_blocking_leave_slow() i64
     pthread_cond_wait(st + 128, st + 0)
   raw_atomic_store_u32(tp + 24, 0)
   pthread_mutex_unlock(st + 0)
+  __rt_cancel_release(cancel)
   0
 
 fn __rt_gc_blocking_enter() () i64
@@ -1419,6 +1449,12 @@ fn __gc_scan_memory_range(mb, lo_in, hi_in) (i64, i64, i64) i64
         bw = ptr_load_u64(ch, (gr >> 6) << 3) ## i64
         if (bw & (1 << (gr & 63))) != 0
           __gc_mark_known(mb, cand, raw_load_u8(ch + 8192, gr) ## i64)
+        elsif w == cand
+          # Runtime code often keeps only the address of a string's characters,
+          # 16 bytes into its block, as from w_rt_as_str("...").
+          own = __gc_radix_lookup(st_addr, cand - 16)
+          if own == 6
+            __gc_mark_known(mb, cand - 16, own)
     cur += 8
   0
 
@@ -1480,6 +1516,7 @@ fn w_rt_gc_scan_runtime_globals(root_cb, ctx) (i64, i64) i64
           if smn != 0
             __gc_call_root_cb(root_cb, smn, ctx)
           smi += 1
+        __gc_visit_table(root_cb, ctx, kv$ivar_names ## i64, kv$ivar_count ## i64, 8)
       cid += 1
   ast_p = __rt_ast_store_addr()
   if ast_p != 0
@@ -1522,6 +1559,54 @@ fn w_rt_gc_scan_runtime_globals(root_cb, ctx) (i64, i64) i64
         if sv != 0
           __gc_call_root_cb(root_cb, sv, ctx)
         si += 1
+    # Facts that the compiler's passes attach to nodes, and class layouts
+    # (WAstLayoutValView: ivar_offsets, ivar_count). Unused entries are 0.
+    __gc_visit_table(root_cb, ctx, av$analysis_values ## i64, av$analysis_cap ## i64, 8)
+    __gc_visit_table(root_cb, ctx, av$layout_values ## i64, av$layout_cap ## i64, 24)
+    __gc_visit_table(root_cb, ctx, (av$layout_values ## i64) + 8, av$layout_cap ## i64, 24)
+  # WIRE instructions, and the fields that did not fit in theirs.
+  wa = WWireArenaView.at(__ll_wire_arena_addr(0))
+  if wa$cursor > 1
+    __gc_visit_table(root_cb, ctx, (wa$base ## i64) + 8, (wa$cursor ## i64) - 1, 8)
+  arenas = ptr_load_u64(__ll_arena_state_slot_addr(0)) ## i64
+  if arenas != 0
+    ca = WCompilerArenasState.at(arenas)
+    __gc_visit_table(root_cb, ctx, (ca$wire_ovf_nodes ## i64) + 16, ca$wire_ovf_count ## i64, 24)
+  0
+
+# Visit `count` words, `step` bytes apart. A word whose low half is 0 is empty or
+# the header of a WIRE instruction, and no value.
+fn __gc_visit_table(root_cb, ctx, first, count, step) (i64, i64, i64, i64, i64) i64
+  i = 0 ## i64
+  while i < count
+    v = ptr_load_u64(first, i * step) ## i64
+    if (v & 0xFFFF_FFFF) != 0
+      __gc_call_root_cb(root_cb, v, ctx)
+    i += 1
+  0
+
+# The runtime's process-wide state. In C it was static variables, which the scan
+# of the data sections covers; here only a pointer to each block is there, and a
+# value that nothing but a block holds, such as the empty array ast_children
+# returns, would be collected. The sizes are those of the callocs.
+fn __gc_scan_state_blocks(mb) (i64) i64
+  __gc_scan_state_block(mb, __rt_state_slot_addr(), 512)
+  __gc_scan_state_block(mb, __ll_arena_state_slot_addr(0), 86016)
+  __gc_scan_state_block(mb, __ll_arrays_state_slot(), 832)
+  __gc_scan_state_block(mb, __ll_sched_state_slot(), 1360)
+  __gc_scan_state_block(mb, __ll_os_state_slot(), 512)
+  __gc_scan_state_block(mb, __ll_term_state_slot(), 1312)
+  __gc_scan_state_block(mb, __ll_http_state_slot(), 64)
+  __gc_scan_state_block(mb, __ll_dns_state_slot(), 160)
+  __gc_scan_state_block(mb, __ll_unicode_state_slot(), 2048)
+  __gc_scan_state_block(mb, __ll_bc_state_slot(), 512)
+  __gc_scan_state_block(mb, __ll_mg_state_slot(), 8192)
+  __gc_scan_state_block(mb, __ll_qm_state_slot(), 16384)
+
+fn __gc_scan_state_block(mb, slot, size) (i64, i64, i64) i64
+  p = ptr_load_u64(slot) ## i64
+  if p != 0
+    __gc_scan_memory_range(mb, p, p + size)
   0
 
 on macos
@@ -1836,16 +1921,21 @@ fn __w_gc_adopt_root(val, ctx) (i64, i64) i64
   Tungsten.export!("__w_gc_adopt_root", "void(i64,ptr)")
   __gc_adopt_word_locked(ctx, val, 1)
 
+fn __w_gc_adopt_range(lo, hi, ctx) (i64, i64, i64) i64
+  Tungsten.export!("__w_gc_adopt_range", "void(ptr,ptr,ptr)")
+  __gc_adopt_range_locked(ctx, lo, hi)
+
 fn __gc_adopt_pre_gc_roots(st_addr, stack_anchor) (i64, i64) i64
   tp = __gc_get_or_create_tgc(st_addr, stack_anchor)
   pthread_mutex_lock(st_addr + 192)
   if tp != 0
     top = WThreadGcView.at(tp)$stack_top ## i64
-    if top != 0 && stack_anchor != 0
-      if (stack_anchor ## u64) <= (top ## u64)
-        __gc_adopt_range_locked(st_addr, stack_anchor, top)
+    sp = __gc_native_sp(tp, stack_anchor, __gc_adopt_range_fn_addr(0), st_addr)
+    if top != 0 && sp != 0
+      if (sp ## u64) <= (top ## u64)
+        __gc_adopt_range_locked(st_addr, sp, top)
       else
-        __gc_adopt_range_locked(st_addr, top, stack_anchor)
+        __gc_adopt_range_locked(st_addr, top, sp)
   __gc_adopt_binary_sections_locked(st_addr)
   a_root = __gc_adopt_root_fn_addr(0)
   w_rt_gc_scan_runtime_globals(a_root, st_addr)
@@ -1921,6 +2011,8 @@ fn __gc_scan_thread_runtime_stacks(mb, tp) (i64, i64) i64
         __gc_mark_word(mb, ct$generic_ctor_recv ## i64)
       if ct$wire_temp_arr != 0
         __gc_mark_word(mb, ct$wire_temp_arr ## i64)
+      # Keyword arguments on their way to a method (__kwargs_slots_ptr).
+      __gc_scan_memory_range(mb, ctls_p + 256, ctls_p + 352)
   0
 
 fn __gc_promote_young_slow(st_addr, ep, ib, ek, fp, fl, add_old_p) (i64, i64, i64, i64, i64, i64, i64) i64
@@ -2026,7 +2118,7 @@ fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr, promote_keep) (
     tv = WThreadGcView.at(tp)
     if raw_atomic_load_u32(tp + 24) != 3
       __gc_scan_memory_range(root_mb, tp + 96, tp + 416)
-      sp = tv$saved_sp ## i64
+      sp = __gc_native_sp(tp, tv$saved_sp ## i64, __gc_visit_range_fn_addr(0), root_mb)
       top = tv$stack_top ## i64
       if sp != 0 && top != 0
         if (sp ## u64) <= (top ## u64)
@@ -2046,6 +2138,7 @@ fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr, promote_keep) (
 
   # 2b. Binary __DATA / .bss globals.
   __gc_scan_binary_data_sections(root_mb)
+  __gc_scan_state_blocks(root_mb)
 
   # 2c. Goroutines, runtime globals, and OS thread roots.
   v_root = __gc_visit_root_fn_addr(0)

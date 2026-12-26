@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- **Collections with goroutines and killed threads no longer crash** — both were
+  found by `TUNGSTEN_GC_STRESS`, and both also happened without it. A collection
+  that started on a goroutine paired the goroutine's stack pointer with the end
+  of its thread's stack: it read unmapped memory, and missed what only the
+  thread's own frames held. `Thread#kill` and `Future#cancel` skipped the
+  thread's epilogue, which the C runtime ran from a cancellation handler. The
+  thread stayed registered with the collector, so the next collection scanned a
+  stack that was gone, its mutexes stayed locked, and a channel went on counting
+  it as a receiver.
+- **The collector sees all of the runtime's own references again** — the C
+  runtime kept them in static variables, which the collector scans, and in
+  tables it was told about. The port moved the variables to allocated blocks and
+  left out six tables, so what only they held was freed: the compiler's
+  instructions, node facts and class layouts in a program that uses the compiler
+  as a library, keyword arguments on their way to a method, names of instance
+  variables, and the empty array that `ast_children` returns.
+- **A string whose characters are in use is not collected** — runtime code often
+  keeps only the address of a string's characters while it allocates more, and
+  the collector recognised only the address of the string's block. A collection
+  in between freed the string. The scan of stacks and globals now recognises
+  both.
 - **`Credentials.strong_password` always returns 20 characters** — one password
   in 25 was cut short: the port drew the upper-case letter from 25 characters,
   and there are 24 without I and O, so it could draw the end of the string.

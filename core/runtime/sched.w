@@ -188,6 +188,14 @@ fn __sched_thread_entry_addr(dummy) (i64) i64
       ret i64 %p
   IR
 
+fn __sched_thread_stopped_addr(dummy) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %p = ptrtoint ptr @__w_sched_thread_stopped to i64
+      ret i64 %p
+  IR
+
 fn __sched_sig_trampoline_addr(dummy) (i64) i64
   ll <<~IR
     ; tungsten:alwaysinline
@@ -339,6 +347,20 @@ on macos
     58
   fn __sched_sigusr1(dummy) (i64) i64
     30
+
+  # What pthread_cleanup_push and _pop of <pthread.h> expand to: `hook` is a
+  # record of routine, argument and next record, in the list at +8 of pthread_t.
+  fn __sched_exit_hook_push(hook, t) (i64, i64) i64
+    list = pthread_self_raw(0) + 8
+    ptr_store_u64(hook, 0, __sched_thread_stopped_addr(0) ## u64)
+    ptr_store_u64(hook, 8, t ## u64)
+    ptr_store_u64(hook, 16, ptr_load_u64(list))
+    ptr_store_u64(list, hook ## u64)
+    0
+
+  fn __sched_exit_hook_pop(hook) (i64) i64
+    ptr_store_u64(pthread_self_raw(0) + 8, ptr_load_u64(hook, 16))
+    0
 
   fn __sched_cond_timedwait_rel(cond, mutex, wait_ns) (i64, i64, i64) i64
     ts = stack_alloc(16)
@@ -571,6 +593,32 @@ on linux
     84
   fn __sched_sigusr1(dummy) (i64) i64
     10
+
+  # glibc's pthread_cleanup_push needs a setjmp frame, so the hook is the
+  # destructor of a thread-specific key, which also runs when a thread is
+  # cancelled. State +1352 holds the key + 1.
+  fn __sched_exit_hook_key(dummy) (i64) i64
+    st = __sched_state_get(0)
+    key = raw_atomic_load_u64(st + 1352) ## i64
+    if key == 0
+      made = stack_alloc(8) ## i64
+      raw_store_u64(made, 0, 0)
+      pthread_mutex_lock(st + 1280)
+      key = raw_load_u64(st, 1352) ## i64
+      if key == 0 && ((ccall_nobox("pthread_key_create", made, __sched_thread_stopped_addr(0)) ## i64) << 32) == 0
+        key = (raw_load_u32(made, 0) ## i64) + 1
+        raw_atomic_store_u64(st + 1352, key ## u64)
+      pthread_mutex_unlock(st + 1280)
+    key - 1
+
+  fn __sched_exit_hook_push(hook, t) (i64, i64) i64
+    key = __sched_exit_hook_key(0)
+    if key >= 0
+      ccall_nobox("pthread_setspecific", key, t)
+    0
+
+  fn __sched_exit_hook_pop(hook) (i64) i64
+    __sched_exit_hook_push(hook, 0)
 
   fn __sched_cond_timedwait_rel(cond, mutex, wait_ns) (i64, i64, i64) i64
     ts = stack_alloc(32)
@@ -2367,12 +2415,15 @@ fn __sched_chan_native_sleep(ch, deadline_ns) (i64, i64) i64
       wait_ns = left
   msz = __sched_mutex_size(0)
   gc_blk = __rt_gc_blocking_enter()
+  cancel = __rt_cancel_hold()
   pthread_mutex_lock(ch + 88)
   if raw_load_u64(ch, 24) == 0 && raw_load_u8(ch, 1) == 0
     raw_store_u64(ch, 136 + msz, raw_load_u64(ch, 136 + msz) + 1)
     __sched_cond_timedwait_rel(ch + 88 + msz, ch + 88, wait_ns)
     raw_store_u64(ch, 136 + msz, raw_load_u64(ch, 136 + msz) - 1)
   pthread_mutex_unlock(ch + 88)
+  __rt_cancel_release(cancel)
+  ccall_nobox("pthread_testcancel")
   __rt_gc_blocking_leave(gc_blk)
   1
 
@@ -2532,13 +2583,23 @@ fn __sched_chan_receiver_pause(ch, spin_in) (i64, i64) i64
   if w_rt_get_g_current() != 0
     w_goroutine_yield()
   else
+    # A thread killed in the wait must withdraw the receiver it advertised, or
+    # try_send hands a value to nobody. A goroutine can move to another thread
+    # while it waits, so only a native receiver leaves a note.
+    tls = __sched_tls_get(0)
+    raw_store_u64(tls, 400, ch ## u64)
     out_spin = __sched_chan_receiver_wait_core(ch, spin_in)
+    raw_store_u64(tls, 400, 0)
+  __sched_chan_receiver_left(ch)
+  out_spin
+
+fn __sched_chan_receiver_left(ch) (i64) i64
   __sched_chan_lock(ch)
   rw = raw_load_u64(ch, 64) ## i64
   if rw > 0
     raw_store_u64(ch, 64, (rw - 1) ## u64)
   __sched_chan_unlock(ch)
-  out_spin
+  0
 
 fn __sched_chan_timeout_deadline(milliseconds) (i64) i64
   if !__wv_is_int?(milliseconds) || __wv_as_int(milliseconds) < 0
@@ -2962,14 +3023,30 @@ fn w_rt_gc_scan_spawned_threads(root_fn, ctx) (i64, i64) i64
   pthread_mutex_unlock(st + 1280)
   0
 
+# Thread#kill cancels the thread, which unwinds past the end of its entry
+# function, so a hook runs the epilogue then.
 fn __w_sched_thread_entry(t) (i64) i64
   Tungsten.export!("__w_sched_thread_entry", "ptr(ptr)")
   w_rt_clear_exception_stack()
   if ccall_nobox("__rt_gc_track_active") != 0
     ccall_nobox("w_gc_thread_enter", __sched_frame_addr(0))
+  hook = stack_alloc(24) ## i64
+  __sched_exit_hook_push(hook, t)
   cl = (raw_load_u64(t, 16) ## i64) & -16
   res = __sched_call_closure0(raw_load_u64(cl, 0) ## i64, raw_load_u64(cl, 8) ## i64)
   raw_store_u64(t, 40, res ## u64)
+  __sched_exit_hook_pop(hook)
+  __w_sched_thread_stopped(t)
+  0
+
+fn __w_sched_thread_stopped(t) (i64) i64
+  Tungsten.export!("__w_sched_thread_stopped", "void(ptr)")
+  Tungsten.noinline!
+  tls = ptr_load_u64(__ll_sched_tls_slot()) ## i64
+  waiting = tls != 0 ? (raw_load_u64(tls, 400) ## i64) : 0
+  if waiting != 0
+    raw_store_u64(tls, 400, 0)
+    __sched_chan_receiver_left(waiting)
   ccall_nobox("w_gc_thread_leave")
   __sched_mutex_release_owned_by_current_thread(0)
   __sched_release_local_tls(0)
@@ -4590,6 +4667,24 @@ fn w_string_take_byte_array(bytes, len_wv) (i64, i64) i64
   w_rt_string_take(slots, len)
 
 # ---- GC Root Scan Across Signal Traps, Context Locals, Channels, & Goroutines ----
+
+# If the thread with the scheduler state `tls` runs a goroutine and `sp` is on
+# that goroutine's stack, scan the stack from there, and the registers the
+# scheduler saved when it switched, and return the thread's own stack pointer
+# from before the switch. Otherwise return `sp`.
+fn w_rt_gc_scan_running_goroutine(tls, sp, range_fn, ctx) (i64, i64, i64, i64) i64
+  Tungsten.export!("w_rt_gc_scan_running_goroutine", "i64(ptr,i64,ptr,ptr)")
+  g = raw_load_u64(tls, 184) ## i64
+  if g == 0
+    return sp
+  csz = __sched_ctx_size(0)
+  lo = raw_load_u64(g, csz) ## i64
+  hi = lo + (raw_load_u64(__sched_state_get(0), 704) ## i64)
+  if (sp ## u64) < (lo ## u64) || (sp ## u64) >= (hi ## u64)
+    return sp
+  __sched_call_range_fn(range_fn, sp, hi, ctx)
+  __sched_call_range_fn(range_fn, tls + 200, tls + 200 + csz, ctx)
+  w_rt_ctx_sp(tls + 200)
 
 fn w_rt_gc_scan_goroutines(root_fn, range_fn, ctx) (i64, i64, i64) i64
   Tungsten.export!("w_rt_gc_scan_goroutines", "void(ptr,ptr,ptr)")

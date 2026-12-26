@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- **Error messages say what is wrong and where** — an uncaught error shows the
+  source around its place, with a caret, in compiled programs and in the
+  interpreter, which used to name only the file. Errors the runtime raises
+  itself (`nil + 1`, a unit mismatch, division by zero) have a place too:
+  the compiler gives calls their source position and Cinder writes a table of
+  return addresses (`bits/tungsten-cinder/lib/ll_sites.w`), read only when an
+  error is raised. The clang backend has no such table, so there these errors
+  print no place, and `--release` without `--debug` prints the message alone
+  as before. Messages are complete and name types, not values: `"age: " + 41`
+  is `no implicit conversion of Int into String`, `nil + 1` is `cannot add Nil
+  and Int`. A misspelled method, function or class gets a suggestion
+  (`undefined method 'brak' for Dog — did you mean 'bark'?`,
+  `core/runtime/near_match.w`), and a class that nothing defines is
+  `Undefined class 'Pointt'` on every engine; compiled, it was nil. A missing
+  method now raises a `NoMethodError` object, as other runtime errors do,
+  when the program contains that class. The parser names tokens in words
+  (``Expected an indented block after `if`, got `<<` ``), an unterminated
+  string is reported where it opens, and `run --interpret` on a missing file
+  says so. `scripts/test-uncaught-errors.sh`, `spec/parity/undefined_names_spec.w`,
+  `spec/parity/plus_type_error_messages_spec.w`.
+- **`ClassName(...)` constructs inside that class's own methods** — compiled,
+  a bare constructor call in a method of the class itself was dispatched to
+  the instance and failed (`undefined method 'Money' for Money`); in a
+  namespaced class the interpreter did not find a sibling class.
+  `spec/parity/bare_constructor_in_class_spec.w`.
 - **Uncaught errors say where again** — since the runtime moved from C to
   Tungsten, a program that died of an uncaught error printed only the message.
   It prints the place (`  --> file:line:col`) and the calls that led there

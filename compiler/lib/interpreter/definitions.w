@@ -1035,6 +1035,35 @@
       @raised_message = msg
     raise msg
 
+  # An error that nothing rescued, in the form format_compile_error prints:
+  # the message of the compiled program and the position it was raised at.
+  -> uncaught_error(err, source_path)
+    message = err
+    site = located_node(@at_node)
+    if type(err) != "String"
+      typed = mirror_compiled_error(err)
+      message = typed == nil ? err.to_s() : typed[:w_class][:name] + ": " + typed[:ivars]["@message"].to_s()
+    elsif @raised_message == err
+      # An error object shows its class (__uncaught_text in core/runtime/exceptions_io.w).
+      value = @raised_value
+      if type(value) == "Hash" && value[:rt] == :object && interpreted_class_descends_from?(value[:w_class], "Exception")
+        message = err == "" ? value[:w_class][:name] : value[:w_class][:name] + ": " + err
+    if site == nil
+      return compile_error(nil, message, source_path, nil, nil)
+    path = location_path(site.loc)
+    col = site.col
+    if @missing_class != nil && @missing_class[0] == err
+      col = name_col_on_line(path, site.line, @missing_class[1], col)
+    compile_error(nil, message, path, site.line, col)
+
+  # Is `node` part of the standard library?
+  -> core_node?(node)
+    site = located_node(node)
+    path = site == nil ? nil : location_path(site.loc)
+    if @core_prefix == nil
+      @core_prefix = core_dir() + "/core/"
+    path != nil && path.starts_with?(@core_prefix)
+
   # `Cls.new(msg)` evaluated exactly as `raise Cls, msg` evaluates it — the
   # ordinary call path binds `self` for the constructor and accessors; a
   # direct instantiate() from here left the message ivar unreadable.
@@ -1090,9 +1119,11 @@
   -> eval_begin(node, env)
     result = nil
     pending = nil
+    failed_at = nil
     begin
       result = evaluate_body(ast_get(node, :body), env)
     rescue err
+      failed_at = @at_node
       if err == "__SIGNAL__"
         pending = err
       elsif ast_get(node, :rescue_body) != nil
@@ -1117,11 +1148,13 @@
           # The rescue clause itself raised (or signaled): ensure still
           # runs, then the new error propagates.
           pending = err2
+          failed_at = @at_node
       else
         pending = err
     if ast_get(node, :ensure_body) != nil
       evaluate_body(ast_get(node, :ensure_body), env)
     if pending != nil
+      @at_node = failed_at
       raise pending
     result
 
@@ -1154,6 +1187,7 @@
     args = ast_get(node, :args).map -> (a)
       evaluate(a, env)
     block = find_block(env)
+    @at_node = node
     if block == nil
       raise "no block given"
     call_block(block, args)

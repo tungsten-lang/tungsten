@@ -54,6 +54,7 @@ ELF_R_AARCH64_TLSLE_LO12          = 551
   rw :text_rel_off, :text_rel_sym, :text_rel_kind, :text_rel_add
   rw :ro_rel_off, :ro_rel_sym, :ro_rel_add
   rw :data_rel_off, :data_rel_sym, :data_rel_add
+  rw :sites   # calls with a source position (see `ll_sites.w`)
 
   -> new(@machine = 62)
     @text = ByteBuf.new(65536)
@@ -83,6 +84,7 @@ ELF_R_AARCH64_TLSLE_LO12          = 551
     @data_rel_off = []
     @data_rel_sym = []
     @data_rel_add = []
+    @sites = []
 
   -> ensure_sym(name)
     idx = @sym_map[name]

@@ -2194,6 +2194,7 @@ fn __rt_call_void1(fn_ptr, a0) (i64 i64) i64
     u64 wire_temp_arr
     u64 pic_table_ptr
     u64 loc_error # the caught error current_* belongs to; 0 when it was set since
+    u64 raise_pcs # return addresses at the last raise without a position: count, then up to 32
 
 + WAllocProfState
   - data (raw)

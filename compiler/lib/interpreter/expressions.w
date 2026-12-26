@@ -174,6 +174,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
     target = ast_get(node, :target)
     op = ast_get(node, :op)
     new_val = evaluate(ast_get(node, :value), env)
+    @at_node = node
 
     if ast_kind(target) == :var
       old = env.get(ast_get(target, :name))
@@ -227,7 +228,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
     if ast_kind(target) == :call && ast_get(target, :name) == "\[]"
       recv = evaluate(ast_get(target, :receiver), env)
       idx = evaluate(ast_get(target, :args)[0], env)
+      @at_node = node
       old = dispatch_method(recv, "\[]", [idx], nil, env)
+      @at_node = node
       result = apply_compound_op(op, old, new_val)
       dispatch_method(recv, "\[]=", [idx, result], nil, env)
       return result
@@ -239,7 +242,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
       target_args = ast_get(target, :args)
       if target_args == nil || target_args.size == 0
         recv = evaluate(ast_get(target, :receiver), env)
+        @at_node = node
         old = dispatch_method(recv, ast_get(target, :name), [], nil, env)
+        @at_node = node
         result = apply_compound_op(op, old, new_val)
         dispatch_method(recv, ast_get(target, :name) + "=", [result], nil, env)
         return result
@@ -256,8 +261,6 @@ INTERPRETER_I64_MAX = 9223372036854775807
       if opn != nil
         return dispatch_method(left, opn, [right], nil, nil)
     if op == :PLUS
-      if type(left) == "String"
-        return left + w_to_s(right)
       return left + right
     if op == :MINUS
       return left - right
@@ -476,6 +479,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
       pu = interp_pipe_unit_target(node, env)
       if pu != nil
         left = evaluate(ast_get(node, :left), env)
+        @at_node = node
         # Quantities convert; bare numbers attach; arrays (`%d[…] | m/s`)
         # map elementwise — all inside w_quantity_pipe, mirroring the
         # compiled path which routes every unit-target pipe through it.
@@ -499,6 +503,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
         star_rv = eval_var(star_r, env, true)
       else
         star_rv = evaluate(star_r, env)
+      @at_node = node
       return maybe_wrap_int_arith(node_op, apply_binary_op(node_op, star_lv, star_rv), star_lv, star_rv, star_l, star_r, env)
     if node_op == :LSHIFT && ast_get(node, :left) != nil && ast_kind(ast_get(node, :left)) == :var
       left = evaluate(ast_get(node, :left), env)
@@ -514,6 +519,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
         return result
     left = evaluate(ast_get(node, :left), env)
     right = evaluate(ast_get(node, :right), env)
+    @at_node = node
     # Exactness-gated literal adaptation: ==/!= with an int or decimal
     # LITERAL operand routes through w_eq_lit — the literal adapts to a
     # Float operand iff exactly representable. Variables stay strict.
@@ -742,6 +748,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
 
   -> eval_unary_op(node, env)
     operand = evaluate(ast_get(node, :operand), env)
+    @at_node = node
     if ast_get(node, :op) == :MINUS
       # A user object negates through its own `-@` operator method (which the
       # numeric tower aliases to `negate`), mirroring the compiled path's
@@ -1302,7 +1309,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
         current_method = @method_stack.last()
         if current_method != nil && current_method[:w_class] != nil
           return ccall("w_native_data_elem_set", current_self(), "limbs", args[0], args[1])
+      @at_node = node
       recv = evaluate(ast_get(node, :receiver), env)
+      @at_node = node
       # Evaluating the receiver can autoload its class (`File` loads
       # core/file.w) and so register its block-taking methods: decide the
       # block route only now.
@@ -1327,6 +1336,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
         result = dispatch_each(recv, call_block, env)
       else
         result = dispatch_method(recv, method_name, args, call_block, env)
+      @at_node = node
       if ast_kind(ast_get(node, :receiver)) == :var && type(recv) == "String"
         if method_name in ("concat" "append" "prepend" "<<" "<</1")
           env.set(ast_get(ast_get(node, :receiver), :name), result)
@@ -1339,7 +1349,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
     if passthrough && native_global_callable?(method_name, env)
       passthrough = false
       call_block = block
+    @at_node = node
     result = dispatch_bare_call(method_name, args, call_block, env)
+    @at_node = node
     if passthrough
       return dispatch_each(result, block, env)
     result
@@ -1819,8 +1831,11 @@ INTERPRETER_I64_MAX = 9223372036854775807
       return dispatch_builtin(self, name, current_self(), args, block)
 
     # Class constructor
-    if @classes.has_key?(name)
-      return instantiate(@classes[name], args, env)
+    class_name = lexical_class_name(name, env)
+    if @classes.has_key?(class_name)
+      return instantiate(@classes[class_name], args, env)
 
-    raise_typed("NoMethodError", "Undefined method '[name]'")
+    if current_self() != nil
+      raise_typed("NoMethodError", undefined_method_message(current_self(), name))
+    raise_typed("NoMethodError", "Undefined method '" + name + "'" + did_you_mean(name, called_name_candidates(name, @function_overloads, @classes)))
 

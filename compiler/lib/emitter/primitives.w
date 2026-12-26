@@ -644,6 +644,8 @@
   out << declare_fn("w_exception_wants_error", "i64", "")
   out << declare_fn("w_exception_pop", "void", "")
   out << declare_fn_noreturn("w_raise", "void", wv)
+  out << declare_fn_noreturn("w_reraise", "void", wv)
+  out << declare_fn("w_undefined_class", wv, wv)
   out << declare_fn("w_exception_error", wv, "")
   out << declare_fn("w_block_return_push", "ptr", "")
   out << declare_fn("w_block_return_pop", "void", "ptr")

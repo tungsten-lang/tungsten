@@ -797,11 +797,12 @@ module Tungsten
               check_void_value(left)
 
               #{operator_assignment}
+              operator_at = [ @token.file, @token.row, @token.col ]
 
               next_token_skip_whitespace
 
               right = parse_#{ right_assoc ? name : next_op }
-              left = #{left_assignment}
+              left = (#{left_assignment}).set_location(*operator_at)
             else
               return left
             end
@@ -3972,7 +3973,19 @@ module Tungsten
       @scopes.last.include?(name)
     end
 
+    # "an indented block after `if`": the first keyword of the line before, or
+    # the arrow of a definition.
+    def missing_block
+      lines = string.lines
+      lines = lines.first(@token.row - 1) unless @token.type?(:EOF)
+      before = lines.reverse.find { |line| !line.strip.empty? }.to_s
+      opener = before[/\b(?:if|elsif|else|unless|while|until|for|case|when|begin|rescue|ensure|on|go)\b/] || before[/->/]
+      got = @token.type?(:EOF) ? "the end of the file" : "`#{@token.value || @token.type}`"
+      error "expected an indented block#{" after `#{opener}`" if opener}, got #{got}"
+    end
+
     def with_indent(&block)
+      missing_block unless @token.type?(:INDENT)
       consume :INDENT
 
       yield.tap do

@@ -95,7 +95,7 @@
       param_types = []
       while @current_type != TOK_RPAREN
         if !is_param_type_token?(@current_type)
-          raise compile_error_at(:E_PARSE_BAD_PARAM_TYPE, "Expected type name in param type list, got [current_desc()]")
+          raise compile_error_at(:E_PARSE_BAD_PARAM_TYPE, "Expected a type name in the parameter type list, got [current_desc()]")
         param_types.push(parse_type_name_with_array_suffix().to_sym())
       expect_type(TOK_RPAREN)
       skip_spaces()
@@ -565,7 +565,7 @@
     # `T components[4]` parse — monomorphization substitutes T at
     # specialization time.
     if !(@current_type in (TOK_ID TOK_TYPE TOK_NAME TOK_CONSTANT))
-      raise compile_error_at(:E_PARSE_EXPECTED_DATA_FIELD_TYPE, "Expected data field type, got [current_desc()]")
+      raise compile_error_at(:E_PARSE_EXPECTED_DATA_FIELD_TYPE, "Expected a data field type, got [current_desc()]")
 
     ftype = advance_value()
     validate_type_hint_spelling(ftype)
@@ -869,7 +869,7 @@
   -> parse_with_constraint
     expect_kw("with")
     if !(@current_type in (TOK_NAME TOK_CONSTANT TOK_ID TOK_TYPE))
-      raise compile_error_at(:E_PARSE_EXPECTED_TOKEN, "Expected type-param name after `with`, got [current_desc()]")
+      raise compile_error_at(:E_PARSE_EXPECTED_TOKEN, "Expected a type parameter name after `with`, got [current_desc()]")
     param_name = advance_value()
     expect_kw("in")
     expect_type(TOK_LPAREN)
@@ -879,7 +879,7 @@
       if @current_type in (TOK_NAME TOK_CONSTANT TOK_ID TOK_TYPE)
         types.push(advance_value())
       else
-        raise compile_error_at(:E_PARSE_EXPECTED_TOKEN, "Expected type name inside constraint list, got [current_desc()]")
+        raise compile_error_at(:E_PARSE_EXPECTED_TOKEN, "Expected a type name in the constraint list, got [current_desc()]")
       skip_structure_whitespace()
       if @current_type == TOK_COMMA
         advance()

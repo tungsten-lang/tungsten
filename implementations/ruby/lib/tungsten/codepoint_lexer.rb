@@ -96,6 +96,7 @@ module Tungsten
       @line_start = true
       @last_significant_token_type = nil
       @regex_capture_scope = false
+      @runaway_string = nil
       @profile_enabled = profile
       @profile_branch_counts = Hash.new(0) if profile
       @profile_regex_attempts = Hash.new(0) if profile
@@ -1308,13 +1309,27 @@ module Tungsten
       parts = []
       str = +""
       has_interp = false
+      spans_lines = false
 
       loop do
-        error "unterminated string" if eof?
+        if eof?
+          @row, @col = @runaway_string || [ @row, start_col ]
+          error "unterminated string"
+        end
 
         case byte
+        when 10
+          spans_lines = true
+          str << "\n"
+          advance
         when 34
           advance
+          # A missing quote pairs every later one wrongly: the first string
+          # that runs over the end of its line and closes against the text of
+          # another one is where it is missing, if the last string has no end.
+          if spans_lines && (byte == 34 || ident_continue_byte?(byte) || upper_byte?(byte))
+            @runaway_string ||= [ @row, start_col ]
+          end
           break
         when 92
           scan_string_escape(str)

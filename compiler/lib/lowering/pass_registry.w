@@ -43,6 +43,139 @@
     incremental_library_cache_maybe_finish(ctx, statements, i)
   ctx[:enclosing_stmts] = prev_stmts
 
+# -- Source positions of runtime calls --
+#
+# `a + b` lowers to a call into the runtime, which raises when the operands do
+# not fit. Record the position of the node on every such call that has none, so
+# an uncaught error can name the line (compiler/lib/call_sites.w). The
+# innermost node is lowered, and so recorded, first.
+
+# Runtime helpers that never raise. Later passes also match some of them by the
+# absence of a position (compiler.w, emitter/artifact.w).
+runtime_calls_without_site = {
+  "w_int" => true, "__w_int_fast" => true, "w_i64" => true, "w_u64" => true, "w_float" => true, "w_box_char" => true,
+  "w_bool" => true, "w_truthy" => true, "__w_truthy_fast" => true, "w_eq" => true, "w_neq" => true,
+  "__w_eq_fast" => true, "__w_neq_fast" => true, "__w_string_byte_length_fast" => true, "__w_array_lit_store" => true,
+  "w_node_kind_extern" => true, "w_is_node_extern" => true, "w_node_alloc" => true, "w_node_field_load" => true,
+  "w_node_field_store" => true, "w_wire_kind_extern" => true, "w_is_wire_extern" => true, "w_wire_slot_load" => true,
+  "w_puts" => true, "w_print" => true, "w_closure_new" => true, "__w_exit" => true
+}
+
+# Where the calls of a node about to be lowered will start, or nil when their
+# positions are not wanted: release builds, and the functions of core itself.
+-> call_site_mark(ctx)
+  func = ctx[:func]
+  wanted = func[:call_sites]
+  if wanted == nil
+    wanted = ctx[:mod][:release_mode] != true && !core_source_path?(ctx[:source_path])
+    func[:call_sites] = wanted
+  if !wanted
+    return nil
+  blocks = func[:blocks]
+  n = blocks.size()
+  (n << 32) | blocks[n - 1][:instructions].size()
+
+# The top-level code of every file runs in `main`, whose source file is the
+# entry program. Number of the other file a node is from, counted from 1 in
+# call_site_files, or 0. It is kept above the 16 bits of a call's column.
+-> call_site_file(ctx, node)
+  func = ctx[:func]
+  mod = ctx[:mod]
+  fid = ccall_nobox("w_unbox_location_file_id_extern", node.loc)
+  return 0 if fid == func[:call_sites_home] || func[:source_path] != mod[:source_path]
+  ids = mod[:call_site_file_ids]
+  if ids == nil
+    ids = {}
+    mod[:call_site_file_ids] = ids
+    call_site_files.clear()
+  id = ids[fid]
+  return id if id != nil
+  path = recorded_path(location_path(node.loc))
+  if path == nil || path == func[:source_path]
+    func[:call_sites_home] = fid
+    return 0
+  call_site_files.push(path)
+  ids[fid] = call_site_files.size()
+  call_site_files.size()
+
+call_site_files = []
+
+-> stamp_call_sites(ctx, node, mark)
+  if mark == nil
+    return nil
+  return nil if node.loc == nil
+  line = node.line
+  file = call_site_file(ctx, node)
+  col = node.col
+  if col != nil && col > 65535
+    col = 65535
+  if file > 0
+    col = (col == nil ? 0 : col) + (file << 16)
+  blocks = ctx[:func][:blocks]
+  first_block = (mark >> 32) - 1
+  bi = blocks.size() - 1
+  while bi >= first_block
+    instrs = blocks[bi][:instructions]
+    stop = bi == first_block ? (mark & 0xFFFFFFFF) : 0
+    ii = instrs.size() - 1
+    while ii >= stop
+      inst = instrs[ii]
+      if wire_kind(inst) in (:call_direct_i64 :call_direct_void)
+        # Everything before a recorded call is part of an inner node.
+        return nil if wire_get(inst, :src_line) != nil
+        name = wire_get(inst, :name)
+        if (name.starts_with?("w_") || name.starts_with?("__w_")) && runtime_calls_without_site[name] != true
+          wire_set(inst, :src_line, line)
+          wire_set(inst, :src_col, col)
+      elsif file > 0 && wire_kind(inst) == :call_method_i64
+        own = wire_get(inst, :src_col)
+        wire_set(inst, :src_col, own + (file << 16)) if own != nil && own < 65536
+      ii -= 1
+    bi -= 1
+  nil
+
+# -- Undefined classes --
+
+# Would lower_var find nothing for the class name `name`?
+-> undefined_class_ref?(ctx, name)
+  mod = ctx[:mod]
+  if mod[:known_classes][name] != nil || mod[:builtin_class_names][name] == true || mod[:known_traits][name] != nil
+    return false
+  templates = mod[:generic_class_templates]
+  registry = autoload_class_names[:registry]
+  if (templates != nil && templates[name] != nil) || (registry != nil && registry[name] != nil)
+    return false
+  if mod[:known_calls][name] != nil || name == "ARGV" || (mod[:build_defines] != nil && mod[:build_defines][name] != nil)
+    return false
+  if name_is_local_var?(ctx[:func], ctx, name)
+    return false
+  if name.include?(":")
+    aliased = constant_alias_expand(mod, name)
+    return aliased == nil || mod[:known_classes][aliased] == nil
+  if ctx[:class_name] != nil
+    return resolve_class_in_namespace(mod, ctx[:class_name], name) == nil && !class_has_instance_method?(mod, ctx[:class_name], name)
+  true
+
+# Naming a class that nothing defines raises when the expression runs, as in
+# the interpreter: the code may never run. A class name has no position of its
+# own (all uses of a name share one node), so look for it on the line of the
+# call or the statement it is in.
+-> lower_undefined_class(ctx, node)
+  wfn = ctx[:func]
+  name = node.name
+  candidates = class_name_candidates(ctx[:mod][:known_classes])
+  message = lower_string(ctx, Tungsten:AST:String.new(undefined_class_message(name, foreign_idiom_hint(name), candidates)))
+  site = ctx[:class_call]
+  if site == nil && ctx[:enclosing_stmts] != nil && ctx[:enclosing_stmt_idx] != nil
+    site = located_node(ctx[:enclosing_stmts][ctx[:enclosing_stmt_idx]])
+  if site != nil && site.loc != nil
+    path = location_path(site.loc)
+    if path != nil
+      emit_error_position(ctx, path, site.line, name_col_on_line(path, site.line, name, site.col))
+  temp = next_temp(wfn)
+  emit_wire_call_direct_i64(wfn, nil, [ensure_i64_value(wfn, message)], nil, nil, "w_undefined_class", nil, nil, temp)
+  typed_value(:i64, w_nil.to_s())
+
 # -- Statements --
 
 -> lower_statement(ctx, node)
@@ -70,7 +203,7 @@
   when KIND_RETURN, KIND_RETURN_NIL
     return lower_return(ctx, node)
   when KIND_COMPOUND_ASSIGN
-    lower_compound_assign(ctx, node)
+    lower_expression(ctx, node)
     return nil
   when KIND_BINARY_OP
     lower_expression(ctx, node)
@@ -181,11 +314,24 @@
   when KIND_VAR
     return lower_var(ctx, node)
   when KIND_CALL
-    return lower_call(ctx, node)
+    mark = call_site_mark(ctx)
+    outer_call = ctx[:class_call]
+    recv = node.receiver
+    if recv != nil && is_ast_node?(recv) && ast_kind(recv) == :class_ref
+      ctx[:class_call] = node
+      value = lower_call(ctx, node)
+      ctx[:class_call] = outer_call
+    else
+      value = lower_call(ctx, node)
+    stamp_call_sites(ctx, node, mark)
+    return value
   when KIND_SYMBOL
     return lower_symbol(ctx, node)
   when KIND_BINARY_OP
-    return lower_binary_op(ctx, node)
+    mark = call_site_mark(ctx)
+    value = lower_binary_op(ctx, node)
+    stamp_call_sites(ctx, node, mark)
+    return value
   when KIND_STRING
     return lower_string(ctx, node)
   when KIND_INT, KIND_INT_COMPACT, KIND_INT_DEC
@@ -214,6 +360,8 @@
   when KIND_NOT
     return lower_not(ctx, node)
   when KIND_CLASS_REF
+    if undefined_class_ref?(ctx, node.name)
+      return lower_undefined_class(ctx, node)
     # ClassRef lowering: pass the ClassRef node DIRECTLY to lower_var.
     # lower_var only reads `node.name` and ClassRef shares the same
     # interned layout as Var, so the accessor returns the same value.
@@ -231,7 +379,10 @@
     # expression) can outlive this frame — capture slots must be heap cells.
     return lower_block_closure(ctx, node, nil, true)
   when KIND_UNARY_OP
-    return lower_unary_op(ctx, node)
+    mark = call_site_mark(ctx)
+    value = lower_unary_op(ctx, node)
+    stamp_call_sites(ctx, node, mark)
+    return value
   when KIND_MAP, KIND_CALC
     materialize_bindings(ctx)
     return lower_pipeline(ctx, node)
@@ -240,7 +391,10 @@
   when KIND_ASSIGN
     return lower_assign_expr(ctx, node)
   when KIND_COMPOUND_ASSIGN
-    return lower_compound_assign(ctx, node)
+    mark = call_site_mark(ctx)
+    value = lower_compound_assign(ctx, node)
+    stamp_call_sites(ctx, node, mark)
+    return value
   when KIND_IF
     # if-expression (inline if). Arms that share a 64-bit machine-int type
     # (infer_type's :if arm) merge raw, like the operands of a raw binary op.

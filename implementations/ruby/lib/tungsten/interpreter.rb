@@ -3,6 +3,7 @@
 require "bigdecimal"
 require_relative "runtime/compiler_intrinsics"
 require_relative "runtime/udp_sockets"
+require_relative "near_match"
 
 module Tungsten
   # Control-flow signals use throw/catch instead of raise/rescue for performance.
@@ -610,8 +611,8 @@ module Tungsten
 
     # A runtime error whose rescued value is an instance of the Core error
     # class `class_name`, as if the program had run `raise class_name, msg`.
-    def typed_runtime_error(class_name, msg, node: nil)
-      err = build_runtime_error(msg, node: node)
+    def typed_runtime_error(class_name, msg, node: nil, length: nil)
+      err = build_runtime_error(msg, node: node, length: length)
       w_class = @classes[class_name] || try_autoload_core(class_name)
       err.raised_value = instantiate(w_class, [ msg ]) if w_class.is_a?(Runtime::WClass)
       err
@@ -660,6 +661,60 @@ module Tungsten
       else
         error.message
       end
+    end
+
+    # A call to a method that `recv` does not have, in the words of the other
+    # engines (w_method_dispatch in core/runtime/objects.w).
+    def undefined_method(recv, node)
+      name = node.name.to_s
+      message = "undefined method '#{name}' for #{receiver_label(recv)}#{NearMatch.did_you_mean(name, method_names(recv))}"
+      raise typed_runtime_error("NoMethodError", message, node: node, length: name.length)
+    end
+
+    def receiver_label(recv)
+      case recv
+      when Runtime::WObject then recv.w_class ? recv.w_class.name : recv.to_s
+      when Runtime::WClass then "class #{recv.name}"
+      else primitive_runtime_class(recv)&.name || tungsten_class_name(recv)
+      end
+    end
+
+    def method_names(recv)
+      case recv
+      when Runtime::WObject then class_chain(recv.w_class).flat_map { |klass| klass.methods.keys }
+      when Runtime::WClass then [ "new" ] + class_chain(recv).flat_map { |klass| klass.class_methods.keys }
+      when nil then []
+      else
+        class_chain(primitive_runtime_class(recv)).flat_map { |klass| klass.methods.keys } + @method_builtins.keys
+      end
+    end
+
+    def class_chain(w_class)
+      chain = []
+      while w_class
+        chain << w_class
+        w_class = w_class.superclass
+      end
+      chain
+    end
+
+    def undefined_class(name, node)
+      names = @classes.keys + @modules.keys + (@core_autoload_table || {}).keys
+      runtime_error("Undefined class '#{name}'#{NearMatch.did_you_mean(name, names)}", node: node, length: name.length)
+    end
+
+    # `left op right` failed inside Ruby: name the operands by their Tungsten types.
+    def operator_error(error, left, right, node)
+      return runtime_error_from_exception(error, node: node) unless node.operator == :+ && !error.is_a?(::ZeroDivisionError)
+
+      message = if left.is_a?(::String)
+                  "no implicit conversion of #{receiver_label(right)} into String"
+                elsif right.is_a?(::String)
+                  "String can't be coerced into #{receiver_label(left)}"
+                else
+                  "cannot add #{receiver_label(left)} and #{receiver_label(right)}"
+                end
+      typed_runtime_error("TypeError", message, node: node)
     end
 
     def source_for(file)
@@ -775,7 +830,7 @@ module Tungsten
         # dispatch would resolve it.
         method = owner.lookup_method(node.name, argc: args.size)
         unless method
-          runtime_error("undefined method '#{node.name}' for #{recv}", node: node, length: node.name.to_s.length)
+          undefined_method(recv, node)
         end
 
         # Preserve implicit construction from the receiver's class (see
@@ -1472,6 +1527,7 @@ module Tungsten
       end
 
       right = node.right.eval_in(self)
+      evaluated = true
 
       left = core_reading(left) if left.is_a?(Tungsten::Measurement)
       right = core_reading(right) if right.is_a?(Tungsten::Measurement)
@@ -1595,6 +1651,10 @@ module Tungsten
         end
       else runtime_error("unknown operator: #{node.operator}", node: node)
       end
+    rescue ::NoMethodError, ::TypeError, ::ZeroDivisionError => e
+      raise unless evaluated && !left.is_a?(Runtime::WObject)
+
+      raise operator_error(e, left, right, node)
     end
 
     def convert_quantity_pipe(qty, node)
@@ -1834,6 +1894,10 @@ module Tungsten
       when :>> then current >> right
       else runtime_error("unknown compound operator: #{node.operator}", node: node)
       end
+    rescue ::NoMethodError, ::TypeError, ::ZeroDivisionError => e
+      raise if current.is_a?(Runtime::WObject)
+
+      raise operator_error(e, current, right, node)
     end
 
     def visit_assign_op(node)
@@ -1979,7 +2043,7 @@ module Tungsten
           when Tungsten::AST::Call
             if accessor_declaration?(expr)
               define_accessor(w_class, expr)
-            else
+            elsif !runtime_declaration?(expr)
               evaluate(expr)
             end
           when Tungsten::AST::Assign
@@ -2065,6 +2129,11 @@ module Tungsten
     def accessor_declaration?(expr)
       expr.is_a?(Tungsten::AST::Call) && expr.obj.nil? && %w[ro rw].include?(expr.name.to_s) &&
         expr.args&.first.is_a?(Tungsten::AST::Symbol)
+    end
+
+    # `runtime :[], :[]=` lists methods the runtime implements itself.
+    def runtime_declaration?(expr)
+      expr.obj.nil? && expr.name.to_s == "runtime" && expr.args&.first.is_a?(Tungsten::AST::Symbol)
     end
 
     def define_accessor(w_class, expr)
@@ -2420,7 +2489,7 @@ module Tungsten
               result = call_builtin(recv, node.name, args)
             end
             if result.nil? && !BUILTIN_METHODS.include?(node.name)
-              runtime_error("undefined method '#{node.name}' for #{recv}", node: node, length: node.name.to_s.length)
+              undefined_method(recv, node)
             end
             result
           end
@@ -2542,7 +2611,7 @@ module Tungsten
                 end
                 return ruby_class.send(node.name, *args)
               end
-              runtime_error("undefined method '#{node.name}' for #{recv}", node: node, length: node.name.to_s.length)
+              undefined_method(recv, node)
             end
           end
         else
@@ -2584,16 +2653,19 @@ module Tungsten
             args = evaluate_args(node.args)
             invoke_method_builtin(method_builtin, recv, args, block)
           elsif recv.nil?
-            runtime_error("undefined method '#{node.name}' for nil", node: node, length: node.name.to_s.length)
+            undefined_method(recv, node)
           elsif hidden_ruby_object_method?(node.name)
-            runtime_error("undefined method '#{node.name}' for #{recv}", node: node, length: node.name.to_s.length)
+            undefined_method(recv, node)
           else
-            if !recv.respond_to?(node.name) && (w_class = primitive_runtime_class(recv))
-              try_autoload_core(w_class.name)
-              w_class = primitive_runtime_class(recv)
-              if (method = resolve_w_method(node, w_class, node.name))
-                return call_w_method_from_nodes(recv, method, node.args, block, call_node: node)
+            unless recv.respond_to?(node.name)
+              if (w_class = primitive_runtime_class(recv))
+                try_autoload_core(w_class.name)
+                w_class = primitive_runtime_class(recv)
+                if (method = resolve_w_method(node, w_class, node.name))
+                  return call_w_method_from_nodes(recv, method, node.args, block, call_node: node)
+                end
               end
+              undefined_method(recv, node)
             end
             direct_result = call_ruby_method_from_nodes(recv, node.name, node.args, block)
             return direct_result unless direct_result.equal?(NO_DIRECT_CALL)
@@ -2633,7 +2705,7 @@ module Tungsten
           end
         end
 
-        if node.constant_name
+        if node.constant_name && !method_hides_class?(node, name)
           # Class constructor call: Dog("Rex") → Dog.new("Rex")
           if (w_class = @classes[name])
             profile_visit_call("#{name}.new") if @profile_enabled
@@ -2759,8 +2831,16 @@ module Tungsten
           return evaluate(delta)
         end
 
-        if node.has_parens
-          runtime_error("undefined method '#{name}'", node: node, length: name.length)
+        if name.to_s.match?(/\A[[:upper:]]/)
+          w_class = resolve_unique_namespaced_constant(name) || try_autoload_core(name.to_s)
+          return instantiate_from_nodes(w_class, node.args) if w_class.is_a?(Runtime::WClass)
+
+          undefined_class(name.to_s, node)
+        elsif node.has_parens
+          undefined_method(self_obj, node) if self_obj
+
+          functions = @env.names.select { |known| @env.get(known).is_a?(Tungsten::AST::Def) }
+          runtime_error("undefined method '#{name}'#{NearMatch.did_you_mean(name, functions)}", node: node, length: name.length)
         else
           runtime_error("undefined local variable or method '#{name}'", node: node, length: name.length)
         end
@@ -3734,6 +3814,8 @@ module Tungsten
               row = hash_indifferent_get(value, :row)
               col = hash_indifferent_get(value, :col)
               file ? "#{file}:#{row}:#{col}: #{m}" : m.to_s
+            elsif value.is_a?(Runtime::WObject) && value.get_ivar("@message")
+              "#{value.w_class.name}: #{value.get_ivar("@message")}"
             else
               value.to_s
             end
@@ -5018,6 +5100,7 @@ module Tungsten
         return evaluate(delta)
       end
 
+      undefined_class(name.to_s, node) if name.to_s.match?(/\A[[:upper:]]/)
       runtime_error("undefined local variable or method '#{name}'", node: node, length: name.length)
     end
 
@@ -5167,7 +5250,7 @@ module Tungsten
         result = try_autoload_core(name)
       end
 
-      runtime_error("undefined constant '#{name}'", node: node, length: name.length) unless result
+      undefined_class(name.to_s, node) unless result
 
       node.names[1..].each do |n|
         runtime_error("'#{name}' is not a module", node: node) unless result.is_a?(Runtime::WClass)
@@ -6164,6 +6247,15 @@ module Tungsten
 
     def hidden_ruby_object_method?(name)
       HIDDEN_RUBY_OBJECT_METHODS.key?(name.to_s)
+    end
+
+    # `Tag(...)` where the object at hand has a method called Tag.
+    def method_hides_class?(node, name)
+      owner = @self_stack.last
+      case owner
+      when Runtime::WObject then resolve_w_method(node, owner.w_class, name)
+      when Runtime::WClass then owner.lookup_class_method(name.to_s, argc: (node.args || EMPTY_ARGS).size)
+      end
     end
 
     def instantiate_from_nodes(w_class, arg_nodes)

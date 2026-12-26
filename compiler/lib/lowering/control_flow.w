@@ -2769,7 +2769,7 @@
         # to run the ensure body. Spec 4.6.5: an unrescued error propagates
         # AFTER ensure — re-raise it instead of falling through (which
         # silently swallowed the exception).
-        emit_wire_call_direct_void(wfn, [err], "w_raise")
+        emit_wire_call_direct_void(wfn, [err], "w_reraise")
         emit_wire_unreachable(wfn)
       else
         emit_wire_br(wfn, end_label, nil, nil)
@@ -2790,7 +2790,7 @@
     lower_program(ctx, node.ensure_body)
     materialize_bindings(ctx)
     if !block_terminated(wfn)
-      emit_wire_call_direct_void(wfn, [guard_err], "w_raise")
+      emit_wire_call_direct_void(wfn, [guard_err], "w_reraise")
       emit_wire_unreachable(wfn)
 
   start_block(wfn, end_label)
@@ -2855,6 +2855,17 @@
   emit_wire_phi_i64(wfn, try_from, try_reg, rescue_from, rescue_reg, result)
   typed_value(:i64, result)
 
+# Note the position that an error raised next is reported at.
+-> emit_error_position(ctx, path, line, col)
+  path = recorded_path(path)
+  file_str_id = module_string_constant(ctx[:mod], path)
+  file_byte_len = utf8_byte_length(path) + 1
+  col_val = col
+  if col_val == nil
+    col_val = 0
+  tp = next_temp(ctx[:func])
+  emit_wire_call_loc_set_col(ctx[:func], col_val, file_byte_len, file_str_id, line, tp)
+
 -> lower_raise(ctx, node)
   wfn = ctx[:func]
   pure_disc = raise_value_pure_discardable?(ctx, node.value)
@@ -2882,14 +2893,13 @@
   # the error formatter reads it back as a fallback when the side-table
   # lookup misses.
   if node.line != nil && ctx[:source_path] != nil
-    file_str = ctx[:source_path]
-    file_str_id = module_string_constant(ctx[:mod], file_str)
-    file_byte_len = utf8_byte_length(file_str) + 1
-    col_val = node.col
-    if col_val == nil
-      col_val = 0
-    tp = next_temp(wfn)
-    emit_wire_call_loc_set_col(wfn, col_val, file_byte_len, file_str_id, node.line, tp)
-  emit_wire_call_direct_void(wfn, [val_reg], "w_raise")
+    # Top-level code of a used file runs in main: name the file it is in.
+    file_str = location_path(node.loc)
+    if file_str == nil
+      file_str = ctx[:source_path]
+    emit_error_position(ctx, file_str, node.line, node.col)
+  # Only the parser's own `raise` has no line: it passes on an error that no
+  # typed rescue matched.
+  emit_wire_call_direct_void(wfn, [val_reg], node.line != nil ? "w_raise" : "w_reraise")
   emit_wire_unreachable(wfn)
   nil

@@ -1390,7 +1390,8 @@ static TcAstValue binary_node_ast(TcAstParser *p, size_t start, size_t end, size
     return node;
   }
   const char *op = tc_kind_name(p->tokens->items[op_pos].kind);
-  if (!tc_ast_hash_set(node, "left", left, err) ||
+  if (!stamp_node_loc(p, node, op_pos, err) ||
+      !tc_ast_hash_set(node, "left", left, err) ||
       !tc_ast_hash_set(node, "op", tc_ast_symbol_copy(op, strlen(op), err), err) ||
       !tc_ast_hash_set(node, "right", right, err)) {
     tc_ast_free(node);
@@ -1480,7 +1481,8 @@ static TcAstValue compound_assign_node_ast(TcAstParser *p, size_t op_pos, TcAstV
     tc_ast_free(value);
     return node;
   }
-  if (!tc_ast_hash_set(node, "target", target, err) ||
+  if (!stamp_node_loc(p, node, op_pos, err) ||
+      !tc_ast_hash_set(node, "target", target, err) ||
       !tc_ast_hash_set(node, "op", tc_ast_symbol_copy(op, strlen(op), err), err) ||
       !tc_ast_hash_set(node, "value", value, err)) {
     tc_ast_free(node);
@@ -2135,7 +2137,8 @@ static TcAstValue comparison_node_ast(TcAstParser *p, size_t pos, TcAstValue lef
   }
   TcAstValue node = node_hash(p, "binary_op", pos, err);
   const char *op = tc_kind_name(kind);
-  if (!tc_ast_hash_set(node, "left", left, err) ||
+  if (!stamp_node_loc(p, node, pos, err) ||
+      !tc_ast_hash_set(node, "left", left, err) ||
       !tc_ast_hash_set(node, "op", tc_ast_symbol_copy(op, strlen(op), err), err) ||
       !tc_ast_hash_set(node, "right", right, err)) return tc_ast_nil();
   return node;
@@ -2311,7 +2314,9 @@ static TcAstValue unary_node_ast(TcAstParser *p, const char *op, size_t start, s
     }
     return node;
   }
-  if (!tc_ast_hash_set(node, "op", tc_ast_symbol_copy(op, strlen(op), err), err) ||
+  /* parser.w records the position of `-x` only. */
+  if ((strcmp(op, "MINUS") == 0 && !stamp_node_loc(p, node, start, err)) ||
+      !tc_ast_hash_set(node, "op", tc_ast_symbol_copy(op, strlen(op), err), err) ||
       !tc_ast_hash_set(node, "operand", operand, err)) {
     tc_ast_free(node);
     return tc_ast_nil();

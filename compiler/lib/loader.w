@@ -1,6 +1,7 @@
 use lexer
 use parser
 use hashing
+use near_match
 
 # Process-local parsed-file cache for compile-batch. Entries own pristine,
 # unflattened slab ASTs; each load receives a deep clone before import
@@ -814,6 +815,7 @@ loader_toolchain_state = {split_checked: false}
     registry = {}
     extract_autoload_entries(parsed.expressions, registry)
     @autoload_registry = registry
+    autoload_class_names[:registry] = registry
     record_manifest_file(registry_path)
     registry
 

@@ -1865,15 +1865,24 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       return __method_lookup_chain(recv & -16, mname, true, -1) != 0 ? 2 : 1
     return 1
 
+  __trace_loc_from_miss()
+  if w_exception_wants_error() == 0
+    return w_raise(0)
   err_sb = w_strbuf_new(__wv_box_int(96))
-  w_strbuf_append(err_sb, w_rt_string_from_u64x2(0x646F6874654D6F4E, 0x75203A726F727245, 16))
-  w_strbuf_append(err_sb, w_rt_string_from_u64x2(0x64656E696665646E, 0x20646F6874656D20, 16))
-  w_strbuf_append(err_sb, w_string_lit_sso(0x27, 1))
+  w_strbuf_append(err_sb, wvalue_bits("undefined method '"))
   w_strbuf_append(err_sb, sym & -2)
   w_strbuf_append(err_sb, w_rt_string_n_cstr_6(0x20726F662027))
-  w_strbuf_append(err_sb, w_type_name(recv))
-  __trace_loc_from_miss()
-  w_raise(w_strbuf_to_s(err_sb))
+  if __wv_is_class?(recv)
+    w_strbuf_append(err_sb, wvalue_bits("class "))
+    w_strbuf_append(err_sb, w_string(WClassView.at(recv & -16)$name ## i64))
+  else
+    w_strbuf_append(err_sb, w_type_name(recv))
+  near = __near_method(recv, sym) ## i64
+  if near != 0
+    w_strbuf_append(err_sb, wvalue_bits(" — did you mean '"))
+    w_strbuf_append(err_sb, near)
+    w_strbuf_append(err_sb, wvalue_bits("'?"))
+  w_raise_error_value(wvalue_bits("NoMethodError"), w_strbuf_to_s(err_sb))
 
 fn w_rt_fallback_to_s(v) (i64) i64
   Tungsten.export!("w_rt_fallback_to_s")

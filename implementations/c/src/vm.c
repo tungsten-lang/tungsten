@@ -939,6 +939,11 @@ static int tc_loc_line_for_offset(int file_id, int offset) {
   return t->line_at[offset];
 }
 
+static const char *tc_loc_path(int file_id) {
+  if (file_id < 1 || (uint32_t)file_id > g_tc_loc_file_count) return NULL;
+  return g_tc_loc_files[file_id - 1].path;
+}
+
 static int tc_loc_col_for_offset(int file_id, int offset) {
   if (file_id < 1 || (uint32_t)file_id > g_tc_loc_file_count) return -1;
   TcLocFileTable *t = &g_tc_loc_files[file_id - 1];

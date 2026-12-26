@@ -1526,6 +1526,7 @@
         return lower_direct_static_method_call(ctx, static_info, Tungsten:AST:Self.new, args)
     elsif class_has_instance_method?(ctx[:mod], ctx[:class_name], name)
       self_node = Tungsten:AST:Call.new(Tungsten:AST:Self.new, name, args, nil)
+      self_node.loc = node.loc
       return lower_method_call(ctx, self_node)
 
   # Variable holding a closure: load and dispatch via w_closure_call_<n>.
@@ -1564,9 +1565,23 @@
       raise compile_error_for_node(:E_LOWER_CLOSURE_CALL_ARITY, "closure call '" + name + "' supports 0..4 args, got " + arg_regs.size().to_s(), ctx[:source_path], node)
     return typed_value(:i64, temp)
 
+  # Constructor sugar: a bare call naming a class builds an instance, inside a
+  # class's own methods too — Point(3, 4, 5) ≡ Point.new(3, 4, 5).
+  if ctx[:mod][:known_calls][name] == nil && ctx[:mod][:known_fn_param_counts][name] == nil
+    ctor_class = nil
+    if ctx[:mod][:known_classes][name] != nil
+      ctor_class = name
+    elsif ctx[:class_name] != nil
+      ctor_class = resolve_class_in_namespace(ctx[:mod], ctx[:class_name], name)
+    if ctor_class != nil && (ctx[:class_name] == nil || !class_has_instance_method?(ctx[:mod], ctx[:class_name], name))
+      ctor = Tungsten:AST:Call.new(Tungsten:AST:ClassRef.new(ctor_class), "new", node.args, node.block)
+      ctor.loc = node.loc
+      return lower_call(ctx, ctor)
+
   # Inside a class method: implicit self dispatch for non-top-level calls
   if ctx[:class_name] != nil && ctx[:mod][:known_calls][name] == nil && ctx[:mod][:known_pure_calls][name] == nil
     self_node = Tungsten:AST:Call.new(Tungsten:AST:Self.new, name, args, node.block)
+    self_node.loc = node.loc
     return lower_method_call(ctx, self_node)
 
   # Raw-i64 ABI: when callee is a `## i64:`-annotated top-level fn, pass
@@ -1644,12 +1659,6 @@
   if ctx[:mod][:known_calls][name] != nil
     target = ctx[:mod][:known_calls][name]
   elsif ctx[:mod][:known_fn_param_counts][name] == nil
-    # Constructor sugar: a bare call naming a known class builds an
-    # instance — Point(3, 4, 5) ≡ Point.new(3, 4, 5). (The tree-walker
-    # has always done this; see eval's bare-call class branch.)
-    if ctx[:mod][:known_classes][name] != nil
-      ctor = Tungsten:AST:Call.new(Tungsten:AST:ClassRef.new(name), "new", node.args, node.block)
-      return lower_call(ctx, ctor)
     # Truly unknown call. If the name is a well-known idiom from another
     # language, teach the translation now instead of failing at link time
     # with an inscrutable missing __w_ symbol.
@@ -1683,7 +1692,7 @@
     # runtime bridge is seeded into known_calls; anything else is an
     # unknown function and must fail HERE, at the call site.
     if name != "wymix"
-      raise compile_error_for_node(:E_LOWER_UNKNOWN_FN, "unknown function '" + name + "'", ctx[:source_path], node)
+      raise compile_error_for_node(:E_LOWER_UNKNOWN_FN, "unknown function '" + name + "'" + did_you_mean(name, called_name_candidates(name, ctx[:mod][:known_fn_defs], ctx[:mod][:known_classes])), ctx[:source_path], node)
 
   # Inline wymix: 128-bit multiply, XOR high and low halves.
   # Returns i48 NaN-boxed integer (truncated to 48 bits for safe chaining).

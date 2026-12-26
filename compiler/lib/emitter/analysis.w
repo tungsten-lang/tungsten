@@ -131,6 +131,30 @@ emitter_direct_export_state = {map: nil}
     prefix = prefix + " " + cc
   prefix
 
+# The source position of a call in one of the program's own functions, for
+# uncaught errors (see compiler/lib/call_sites.w): emit_function passes :rows
+# as `sites` for those.
+-> call_site_suffix(inst, sites)
+  if sites != :rows
+    return ""
+  line = wire_get(inst, :src_line)
+  if line == nil || line <= 0
+    return ""
+  col = wire_get(inst, :src_col)
+  if col == nil
+    return ", !w.at !{i32 " + line.to_s() + ", i32 0}"
+  path = call_site_other_file(col)
+  if path == nil
+    return ", !w.at !{i32 " + line.to_s() + ", i32 " + (col & 0xFFFF).to_s() + "}"
+  path = path.replace("\\", "\\5C").replace("\"", "\\22")
+  ", !w.at !{i32 " + line.to_s() + ", i32 " + (col & 0xFFFF).to_s() + ", !\"" + path + "\"}"
+
+# The file of a call whose column names one (call_site_file in
+# lowering/pass_registry.w), or nil when it is the file of its function.
+-> call_site_other_file(col)
+  file = col >> 16
+  file > 0 && file <= call_site_files.size() ? call_site_files[file - 1] : nil
+
 -> range_metadata_suffix(inst, llvm_type)
   low = wire_get(inst, :range_low)
   high = wire_get(inst, :range_high)
@@ -543,7 +567,7 @@ function_emit_cache_state = {
   if string_count == nil || string_count == 0 || strings_digest == nil
     return nil
   out = StringBuffer(320)
-  out << "rendered-library-function-v6"
+  out << "rendered-library-function-v7"
   out << function_emit_cache_field(function_emit_cache_module_key(mod, frame_pointers, host_fn_attrs, arm64_target, windows_target, preserve_debug_frames, fp_flags, emit_blockaddress_sites))
   out << function_emit_cache_field(mod[:incremental_library_cache_key])
   out << function_emit_cache_field(string_count)
@@ -1006,14 +1030,18 @@ fast_builtin_fn_table_2 = {idx_set: "w_fast_idx_set", slice2: "w_fast_slice2"}
     ret_label = "csd." + wire_get(inst, :loc_site_id).to_s() + ".ret"
   if ret_label == nil && site_ic_id == nil
     return nil
+  col_val = wire_get(inst, :src_col)
+  if col_val == nil
+    col_val = 0
+  other = call_site_other_file(col_val)
+  if other != nil
+    fn_path = other
+  col_val = col_val & 0xFFFF
   file_id = files[fn_path]
   if file_id == nil
     file_id = file_list.size()
     files[fn_path] = file_id
     file_list.push(fn_path)
-  col_val = wire_get(inst, :src_col)
-  if col_val == nil
-    col_val = 0
   sites.push({
     fn_name: fn_name,
     ret_label: ret_label,
@@ -1453,13 +1481,16 @@ fast_builtin_fn_table_2 = {idx_set: "w_fast_idx_set", slice2: "w_fast_slice2"}
   out.to_s()
 
 # The addresses of the tables above, registered at startup by main for the
-# uncaught-error printer (w_trace_tables in core/runtime/exceptions_io.w).
+# uncaught-error printer (w_trace_tables in core/runtime/exceptions_io.w). The
+# last is the table of return addresses, which only Cinder can fill in: it
+# replaces the empty definition here (bits/tungsten-cinder/lib/ll_sites.w).
 -> emit_trace_tables(has_ic_site)
   fns = "ptr @__w_fn_sym_compact, ptr @__w_fn_sym_compact_count, ptr @__w_fn_sym_strtab, ptr @__w_fn_sym_files"
   sites = "ptr null, ptr null, ptr null, ptr null"
   if has_ic_site
     sites = "ptr @__w_ic_site_sparse, ptr @__w_ic_site_sparse_count, ptr @__w_ic_site_files, ptr @__w_ic_base"
-  "@__w_trace_tables = constant \[8 x ptr] \[" + fns + ", " + sites + "]\n\n"
+  pcs = "@__w_pc_table = weak constant \[3 x i64] zeroinitializer\n"
+  pcs + "@__w_trace_tables = constant \[9 x ptr] \[" + fns + ", " + sites + ", ptr @__w_pc_table]\n\n"
 
 -> emit_stacktrace_llvm_used(has_ic_site = false, has_sym_meta = false)
   if has_sym_meta

@@ -160,7 +160,30 @@
       @pos += 1
       @col += 1
 
+    off = runaway_string_offset()
+    if off != nil
+      start_line = @line_at[off]
+      start_col = @col_at[off]
     raise compile_error(:E_LEX_UNTERMINATED_STRING, "Unterminated string", @file, start_line, start_col)
+
+  # Where the string that lacks its closing quote starts, when that is not the
+  # last quote of the file. A missing quote pairs every later one wrongly: the
+  # string runs over the end of its line and closes against the text of the
+  # next one, as in `name = "bob` followed by `<< "hi"`. Offset of the first
+  # string that does, or nil.
+  -> runaway_string_offset
+    i = 0
+    while i + 1 < @packed_tokens.size()
+      type_id = (@packed_tokens[i] >> 38) & 0xFF
+      if type_id == TOK_STRING || type_id == TOK_STRING_INTERP
+        off = (@packed_tokens[i] >> 2) & 0xFFFFFF
+        after = (@packed_tokens[i + 1] >> 2) & 0xFFFFFF
+        if after > off + 1 && @chars[after - 1] == "\"" && @line_at[after - 1] != @line_at[off]
+          c = @chars[after]
+          if c == "\"" || c == "_" || (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9")
+            return off
+      i += 1
+    nil
 
   -> scan_byte_array
     bytes = []

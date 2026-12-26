@@ -2055,7 +2055,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
       one_each = node.left.number_str.replace("_", "") == "1" && node.right.number_str.replace("_", "") == "1"
       pbj = one_each && ((lu == "PB" && ru == "J") || (lu == "J" && ru == "PB"))
     if qleft != nil && qright != nil && !static_quantity_add_compatible?(qleft, qright) && !pbj
-      raise compile_error_for_node(:E_LOWER_QUANTITY_DIMENSION, "quantity dimension mismatch in " + op.to_s(), ctx[:source_path], node)
+      raise compile_error_for_node(:E_LOWER_QUANTITY_DIMENSION, "quantity dimension mismatch: these cannot be " + (op == :PLUS ? "added" : "subtracted"), ctx[:source_path], node)
 
   # Assignment spelling of the same fused shape handled by compound
   # assignment above: `r = r +/- x * word`.  lower_assign_expr scopes the

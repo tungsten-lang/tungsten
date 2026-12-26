@@ -72,6 +72,12 @@ module Tungsten
       extra[name] if extra
     end
 
+    # Every name bound in this scope and the scopes around it.
+    def names
+      own = @slot_names.keys + (@extra_slot_names || {}).keys
+      @parent ? own + @parent.names : own
+    end
+
     def get_slot(index)
       @slot_values[index]
     end

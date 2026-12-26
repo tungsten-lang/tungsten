@@ -71,6 +71,20 @@
     span_length: node.span_length
   }
 
+# The column of `name` on a line of a source file, or `col` when it is not there.
+-> name_col_on_line(path, line, name, col)
+  source = read_file(path)
+  if source == nil || line == nil
+    return col
+  lines = source.split("\n")
+  if line < 1 || line > lines.size()
+    return col
+  text = lines[line - 1]
+  at = text.index(name)
+  if at == nil
+    return col
+  text.slice(0, at).chars().size() + 1
+
 # -- Color detection --
 # ANSI on if stderr is a TTY and NO_COLOR is not set. read_file and
 # env are both compile-time-safe builtins.
@@ -99,6 +113,12 @@
 # assigns the materialized path here and every formatted diagnostic renders
 # the alias instead.
 eval_source_alias = nil
+
+# The name a program records for one of its source files.
+-> recorded_path(path)
+  if path != nil && path == eval_source_alias
+    return "(eval)"
+  path
 
 -> shorten_path(path)
   if path == nil

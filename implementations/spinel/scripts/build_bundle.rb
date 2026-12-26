@@ -13910,6 +13910,10 @@ final_use_methods = <<~RUBY
       end
       return c + 1
     end
+    if fn_name == "w_loc_path"
+      fid = evaluate(arg_nodes[1]).to_i
+      return (fid > 0 && fid < @loc_files.length) ? @loc_files[fid] : nil
+    end
     if fn_name == "w_loc_col_for_offset"
       fid = evaluate(arg_nodes[1]).to_i
       off = evaluate(arg_nodes[2]).to_i

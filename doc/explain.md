@@ -288,7 +288,8 @@ message names the token it expected and the one it saw.
 
 **Fix:** Look at the caret: an unclosed paren or bracket on that line is the
 usual cause, followed by a missing keyword (`in` after `parallel with x`) or a
-generic type list with an empty slot (`Matrix<>`). The `with T in (...)`
+generic type list with an empty slot (`Matrix<>`). "Expected an indented block
+after `if`" means the body is not indented deeper than the line that opens it. The `with T in (...)`
 constraint clause is only legal inside a class or trait body.
 
 ## E_PARSE_EXPECTED_METHOD_NAME

@@ -144,27 +144,41 @@ runs "$TMP/probe2.wc"
 rm -f "$TMP/probe.wc" "$TMP/probe2.wc"
 
 # ── clang ───────────────────────────────────────────────────────────────────
-# Every clang profile links the one runtime archive clang builds from
-# core/runtime, and none of them uses LTO: only Cinder optimizes the program
-# and the runtime together.
+# Every clang profile links a runtime archive clang builds from core/runtime,
+# and none of them uses LTO: only Cinder optimizes the program and the runtime
+# together. The profiles with debug tables share one archive and the release
+# profiles share one; the two may differ, because a runtime function needs a
+# frame record to appear in an error's list of calls.
+archive_of() { link_of "$1" | grep -Eo "[^ ]*$ARCHIVE" | head -n 1; }
+same_archive() {
+  local archive
+  archive="$(archive_of "$1")"
+  [[ -n "$archive" && "$archive" == "$2" ]] ||
+    { printf '%s links the runtime archive %s, not %s\n' "$1" "$archive" "$2" >&2; exit 1; }
+}
 # default: -O3 with symbols.
 traced default native compile --out "$TMP/default" "$TMP/probe.w"
 default_link="$(link_of default)"
 expect 'default link' "$default_link" +-O3 +-g --O0 --DNDEBUG "+~$ARCHIVE"
 no_lto_anywhere default
 runs "$TMP/default"
+debug_archive="$(archive_of default)"
 
 # --dev: -O0 for the module.
 traced dev native compile --dev --out "$TMP/dev" "$TMP/probe.w"
 expect 'dev link' "$(link_of dev)" +-O0 +-g --O3 "+~$ARCHIVE"
+same_archive dev "$debug_archive"
 no_lto_anywhere dev
 runs "$TMP/dev"
 
 # --release, with and without the LTO switches: -O3 and no dev checks.
+release_archive=""
 for flags in '--release' '--release --full-lto' '--release --no-lto'; do
   # shellcheck disable=SC2086
   traced release native compile $flags --out "$TMP/release" "$TMP/probe.w"
   expect "$flags link" "$(link_of release)" +-O3 +-DNDEBUG --g --O0 "+~$ARCHIVE"
+  release_archive="${release_archive:-$(archive_of release)}"
+  same_archive release "$release_archive"
   no_lto_anywhere release
   runs "$TMP/release"
 done
@@ -174,10 +188,12 @@ done
 TUNGSTEN_CLANG_OPT='-O3 -ffast-math' \
   traced release-fast native compile --release --fast --out "$TMP/release-fast" "$TMP/probe.w"
 expect 'release --fast link' "$(link_of release-fast)" +-O3 +-ffast-math "+~$ARCHIVE"
+same_archive release-fast "$release_archive"
 runs "$TMP/release-fast"
 archives="$(find "$TMP/cache-native" -name 'runtime-w-clang-*.a' | wc -l | tr -d ' ')"
-[[ "$archives" == 1 ]] ||
-  { printf 'the clang profiles built %s runtime archives, not one shared one\n' "$archives" >&2; exit 1; }
+linked="$(printf '%s\n' "$debug_archive" "$release_archive" | sort -u | wc -l | tr -d ' ')"
+[[ "$archives" == "$linked" ]] ||
+  { printf 'the clang profiles built %s runtime archives and link %s\n' "$archives" "$linked" >&2; exit 1; }
 
 # Ordinary executables have no dynamic ABI. On macOS, explicitly restrict the
 # export trie because the cached native runtime archive contains external C

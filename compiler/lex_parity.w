@@ -155,6 +155,21 @@ use ../languages/tungsten/lexers/wtoken32
     return ""
   value.to_s()
 
+# The value of a production token as RegexLexer spells it. The production lexer
+# adds to each expression of an interpolated string where it starts, for error
+# messages; RegexLexer does not. An offset that does not point at the
+# expression stays in the value, so the comparison fails and prints it.
+-> production_value(value, chars)
+  if type(value) != "Array"
+    return value
+  parts = []
+  value.each -> (part)
+    if type(part) == "Array" && part.size() == 3 && part[0] == :expr && chars.slice(part[2], part[1].chars().size()).join("") == part[1]
+      parts.push([part[0], part[1]])
+    else
+      parts.push(part)
+  parts
+
 -> frontend_error_signature(err)
   if err == nil
     return "ok"
@@ -209,6 +224,7 @@ while i < args.size()
   values = new_lexer.values()
   line_at = new_lexer.line_at()
   col_at = new_lexer.col_at()
+  chars = source.chars()
 
   # The production lexer preserves whitespace as explicit :SP tokens for the
   # parser. RegexLexer intentionally exposes the traditional semantic stream,
@@ -236,7 +252,7 @@ while i < args.size()
     expected_type = new_lexer.type_sym_to_id(old_tok[:type])
     actual_type = packed_type_id(new_tok)
     old_value = display_value(old_tok[:value])
-    new_value = display_value(values[ni])
+    new_value = display_value(production_value(values[ni], chars))
     off = packed_offset(new_tok)
     new_line = line_at[off]
     new_col = col_at[off]

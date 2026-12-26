@@ -984,6 +984,7 @@ fn __w_eprint(v) (i64) i64
 fn __w_fast_exit(code_val) (i64) i64
   Tungsten.export!("__w_fast_exit")
   fflush(0)
+  w_mem_guard_check(0x7FFF_FFFF_FFFF_FFFF)
   ccall_nobox("_exit", w_to_i64(code_val))
   0
 

@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- **The memory watch works again** — since the runtime moved from C to
+  Tungsten, `TUNGSTEN_MEMORY_LIMIT` was read and never enforced, and a program
+  that used up the machine's memory was not stopped: nothing sampled the
+  footprint. `core/runtime/memory_watch.w` brings the watch thread back, in
+  compiled programs, the compiler and the interpreter: status 137 past
+  `TUNGSTEN_MEMORY_LIMIT` (none by default), or when the process holds 1 GiB or
+  more and under 5% of the system's memory is available; `off` disables both. A
+  bare number is MiB again (the port read bytes), a malformed value is reported
+  again, `Process.memory_footprint` works on Linux again, and the interpreter
+  knows it and `Process.memory_limit`. `scripts/test-memory-watchdog.sh` now
+  also makes real programs grow past a limit.
+- **The runtime can check its own memory handling** — the runtime written in
+  Tungsten had no memory checking: sanitizers instrument C, and
+  `scripts/ubsan_runtime_sweep.sh` had no source left to compile (removed).
+  `TUNGSTEN_GC_GUARD=1` puts a guard zone after every heap block of a compiled
+  program and fills released blocks, and stops with the block's address, size,
+  kind and call stacks when one is damaged. `TUNGSTEN_GC_STRESS=N` collects on
+  every Nth allocation, a minor and a full collection in turn. Both are read at
+  startup, cost nothing measurable when they are off, and do not enter the build
+  store's keys. `scripts/test-gc-stress.sh` runs specs under both; see "Finding
+  memory bugs" in the README.
 - **Collections with goroutines and killed threads no longer crash** — both were
   found by `TUNGSTEN_GC_STRESS`, and both also happened without it. A collection
   that started on a goroutine paired the goroutine's stack pointer with the end
@@ -297,8 +318,9 @@
   ended in a watchdog kernel panic, not an OOM kill. Parallel sweeps leaking
   BigInt temporaries at about 10 GB/s took a 128 GB Mac down three times in one
   night. A runtime thread now samples the process's physical footprint every
-  100 ms and exits with status 137 past `TUNGSTEN_MEMORY_LIMIT` (default `8G`;
-  `off` disables it). A process holding 1 GiB or more also exits when the
+  100 ms and exits with status 137 past `TUNGSTEN_MEMORY_LIMIT` (`off` disables
+  the watch). The limit was `8G` by default at first; since 2026-11-18 there is
+  none unless it is set. A process holding 1 GiB or more also exits when the
   system is down to its last 5% of memory, so many processes that each stay
   under the limit cannot exhaust the machine together. The allocation paths
   are untouched; startup cost is one thread.

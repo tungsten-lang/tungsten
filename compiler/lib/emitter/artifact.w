@@ -391,7 +391,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
       cvar_name = llvm_safe_name(cvg_keys[ci].gsub(":", "__"))
       globals_out << "@cvar."
       globals_out << cvar_name
-      globals_out << " = internal global i64 0\n"
+      globals_out << (is_runtime_slice ? runtime_word_value(cvar_name) : " = internal global i64 0\n")
       linux_roots.push("ptr @cvar." + cvar_name) if linux_roots != nil
       ci += 1
     if cvg_keys.size() > 0
@@ -1318,11 +1318,12 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     decls_out = decls_out + "declare ptr @realloc(ptr, i64) nounwind\n"
   if ccall_needed.has_key?("__w_raw_free") && decls_out.index("@free(") == nil && embedded_ir_str.index("@free(") == nil
     decls_out = decls_out + "declare void @free(ptr) nounwind\n"
+  has_heap_words = exported_runtime_syms["w_mem_guard_malloc"] == true
   rsh_i = 0
   while rsh_i < raw_sys_helpers.size()
     rsh_name = raw_sys_helpers[rsh_i]
     if ccall_needed.has_key?(rsh_name)
-      decls_out = decls_out + raw_sys_intrinsic_helper_ir(rsh_name) + "\n"
+      decls_out = decls_out + (has_heap_words ? runtime_heap_helper_ir(rsh_name) : raw_sys_intrinsic_helper_ir(rsh_name)) + "\n"
     rsh_i += 1
 
   # Emit declarations for call targets not defined in this module. The

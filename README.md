@@ -312,6 +312,38 @@ entry. `:mapped_peak_bytes` records the high water mark and
 The allocator and index are sampled separately. Mapped storage already
 includes the index. Neither measure is a process memory limit.
 
+#### Finding memory bugs
+
+Two switches check the runtime's own memory handling. Any compiled program
+reads them when it starts, so nothing has to be rebuilt.
+
+`TUNGSTEN_GC_GUARD=1` puts a 32-byte guard zone after every block the runtime
+allocates and fills blocks when they are released. Guard zones are checked when
+a block is released, when a collection starts and at exit. Released blocks are
+held back for a while, so that a late write to one is noticed too. Damage stops
+the program with a report: the block's address, size and kind, the damaged
+bytes, and the call stacks that allocated and released it. It works with the
+collector on or off. Expect a program to run several times slower. Memory
+mapped directly (slabs, goroutine stacks, `TUNGSTEN_GC_MAPPED` buffers, which it
+turns off) has no guard zones. Cinder's executables have no local symbols;
+compile with `TUNGSTEN_BACKEND=clang` for function names in the stacks.
+
+`TUNGSTEN_GC_STRESS=N` collects on every Nth allocation, a minor and a full
+collection in turn, so that an object missed by a root or a write barrier is
+gone right away instead of rarely. It needs a program that enables the
+collector: one that calls `GC.enable`, or any program compiled with
+`-DTUNGSTEN_MANAGED_HEAP`. A collection of a small heap takes about 0.1 ms, so
+choose N to suit the program.
+
+```sh
+TUNGSTEN_BACKEND=clang bin/tungsten -o /tmp/app -DTUNGSTEN_MANAGED_HEAP app.w
+TUNGSTEN_GC_GUARD=1 TUNGSTEN_GC_STRESS=100 /tmp/app
+```
+
+`scripts/test-gc-stress.sh` runs a set of specs this way. Set
+`TUNGSTEN_MEMORY_LIMIT` when you run other programs like this: guard zones and
+held-back blocks take memory too.
+
 Ordinary builds still start with tracing off. Both modes can call
 one-argument `each` and two-argument `each_with_index` blocks on native
 arrays directly when automatic whole-program analysis verifies Core's
@@ -333,6 +365,9 @@ Escaping lambdas keep their own capture storage.
 | `TUNGSTEN_CARRY_UNROLL` | 8                           | LLVM unroll count for `addcarry`/`subborrow` loops. Accepts 0 through 64; 0 disables the hint. |
 | `TUNGSTEN_BACKTRACE`  | off                           | Set to `1` to include full C backtrace in error dumps (defaults to only Tungsten-level frames).             |
 | `TUNGSTEN_MEMORY_LIMIT` | unset                       | Optional runtime memory ceiling for compiled programs: past it, the process exits with status 137. Suffix K/M/G/T (bare number: MiB); `off` disables the watchdog. By default, a process using 1 GiB or more exits when the system has under 5% of its memory left. |
+| `TUNGSTEN_GC_GUARD`   | off                           | Set to `1` to check every heap block of a compiled program for writes past its end or after its release ([details](#finding-memory-bugs)). |
+| `TUNGSTEN_GC_STRESS`  | off                           | `N` collects garbage on every Nth allocation while the collector is enabled ([details](#finding-memory-bugs)). |
+| `TUNGSTEN_GC_MAPPED`  | off                           | Set to `1` to give the collector's buffers and value arrays their own mapped slabs ([details](#managing-memory-in-long-running-native-programs)). |
 
 ## Contributing
 

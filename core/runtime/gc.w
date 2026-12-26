@@ -127,6 +127,9 @@
     u64 radix_leaves
     u64 radix_entries
     u64 allocator
+    u64 stress_every        # TUNGSTEN_GC_STRESS: collect on every Nth allocation, 0 = off
+    u64 stress_count        # +1120: allocations seen while it is on
+    u64 stress_bias         # keeps nursery_bytes over the flush limit while it is on
 
 # ---- Low-Level Atomic / Register / Callback Helpers ----
 
@@ -347,6 +350,10 @@ fn __gc_state_init_slow() i64
   st$young_threshold = 25_165_824 ## u64    # 24 MiB
   st$old_threshold = 100_663_296 ## u64     # 96 MiB
   st$old_floor = 67_108_864 ## u64          # 64 MiB after the first major
+  every = __gc_stress_requested()
+  if every > 0
+    st$stress_every = every ## u64
+    st$stress_bias = 0x0100_0000_0000 ## u64
   if raw_atomic_cas_u64(slot, 0 ## u64, nb ## u64) != 0
     return nb
   if mapped != 0
@@ -363,6 +370,40 @@ fn __gc_state_init_slow() i64
   pthread_mutex_destroy(nb + 0)
   free(nb)
   raw_atomic_load_u64(slot) ## i64
+
+# TUNGSTEN_GC_STRESS=N, read once with the collector state: while automatic
+# collection is on, every Nth allocation collects, a minor and a full collection
+# in turn, and the collecting thread frees the garbage itself before it goes on.
+# An object that some root or write barrier misses is then gone at the next
+# allocation instead of some megabytes later.
+#
+# The mode costs nothing while it is off because the allocation path does not
+# test for it. A nursery is flushed when it holds 4 MiB, and stress_bias, which
+# every flush puts back, makes each one look that full, so each allocation takes
+# the slow path. That is where they are counted.
+fn __gc_stress_requested() i64
+  Tungsten.cold!
+  key = stack_alloc(24) ## i64
+  raw_store_u64(key, 0, 0x4E45_5453_474E_5554)
+  raw_store_u64(key, 8, 0x4552_5453_5F43_475F)
+  raw_store_u64(key, 16, 0x5353)
+  v = getenv(key)
+  n = 0 ## i64
+  if v != 0
+    i = 0 ## i64
+    while i < 12
+      c = raw_load_u8(v, i) ## i64
+      if c < 48 || c > 57
+        break
+      n = n * 10 + (c - 48)
+      i += 1
+  n
+
+fn __gc_stress_due?(st_addr) (i64) bool
+  Tungsten.noinline!
+  every = WGcStateView.at(st_addr)$stress_every ## i64
+  n = (raw_atomic_fetch_add_u64(st_addr + 1120, 1 ## u64) ## i64) + 1
+  n % every == 0
 
 fn __gc_state() i64
   Tungsten.alwaysinline!
@@ -541,6 +582,31 @@ fn __gc_radix_lookup(st_addr, ptr_i) (i64, i64) i64
   if (w & ((1 ## u64) << ((gr & 63) ## u64))) == 0
     return 0
   raw_load_u8(ch + 8192, gr) ## i64
+
+# Kind of a block for a heap-guard report, 0 when the collector does not track
+# it. The process is about to abort, so no lock is taken.
+fn __gc_kind_of_block(p) (i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  st_addr = ptr_load_u64(__ll_gc_state_slot()) ## i64
+  if st_addr == 0
+    return 0
+  kind = __gc_radix_lookup(st_addr, p)
+  if kind != 0
+    return kind
+  # Not flushed yet: it is still in some thread's nursery.
+  tp = WGcStateView.at(st_addr)$threads_head ## i64
+  while tp != 0
+    tv = WThreadGcView.at(tp)
+    n = tv$nursery_count ## i64
+    i = 0 ## i64
+    while i < n
+      ev = WGcEntryView.at(tp + 416 + (i << 4))
+      if (ev$ptr ## i64) == p
+        return ev$kind ## i64
+      i += 1
+    tp = tv$next_ptr ## i64
+  0
 
 # ---- Object Header `gc_flags` & Metadata ----
 
@@ -739,6 +805,7 @@ fn __gc_get_or_create_tgc_slow(st_addr, anchor) (i64, i64) i64
   tv$exc_tls_slot = __gc_exc_tls_addr(0) ## u64
   tv$core_tls_slot = __rt_tls_slot_addr() ## u64
   tv$sched_tls_slot = __ll_sched_tls_slot() ## u64
+  tv$nursery_bytes = WGcStateView.at(st_addr)$stress_bias
   raw_atomic_store_u32(tp + 24, 0)
   ptr_store_u64(tls_slot, tp ## u64)
   req_addr = __ll_gc_safepoint_addr()
@@ -816,9 +883,10 @@ fn __gc_flush_nursery_locked(st_addr, tp) (i64, i64) i64
     i += 1
   st$min_addr = min_a ## u64
   st$max_addr = max_a ## u64
-  st$young_bytes = ((st$young_bytes ## i64) + (tv$nursery_bytes ## i64)) ## u64
+  bias = st$stress_bias ## i64
+  st$young_bytes = ((st$young_bytes ## i64) + (tv$nursery_bytes ## i64) - bias) ## u64
   tv$nursery_count = 0 ## u64
-  tv$nursery_bytes = 0 ## u64
+  tv$nursery_bytes = bias ## u64
   0
 
 fn w_gc_thread_enter(stack_anchor) (i64) i64
@@ -1402,7 +1470,7 @@ fn __gc_enqueue_concurrent_sweep(st_addr, items, count, cap) (i64, i64, i64, i64
   bv$count = count ## u64
   bv$cap = cap ## u64
   st = WGcStateView.at(st_addr)
-  if st$sweep_started != 0
+  if st$sweep_started != 0 && st$stress_every == 0
     pthread_mutex_lock(st_addr + 448)
     # One pending batch behind the active sweep. A fast allocator used
     # to queue arbitrarily many batches that no longer counted as live.
@@ -2088,6 +2156,7 @@ fn __gc_collect_internal(st_addr, full_major_in, pinned_new_ptr, promote_keep) (
     pthread_mutex_unlock(st_addr + 0)
     return 0
 
+  w_mem_guard_check(256)
   pthread_mutex_lock(st_addr + 192)
 
   # 1. Flush thread-local nursery buffers into g_gc_young + radix map.
@@ -2319,14 +2388,20 @@ fn __gc_register_flush_slow(st_addr, tp, ptr_i, ib, kind, bytes) (i64, i64, i64,
   eff_thresh = yth > ydf ? yth : ydf
   auto_on = raw_load_u8(__ll_gc_auto_addr(), 0) ## i64
   no_auto = tp != 0 ? (WThreadGcView.at(tp)$internal_no_auto ## i64) : 0
-  if auto_on != 0 && no_auto == 0 && (raw_atomic_load_u64(st_addr + 680) ## i64) == 0 && (st$young_bytes ## i64) >= eff_thresh
-    trigger_auto = 1
+  stress = st$stress_every ## i64
+  full = 0 ## i64
+  if auto_on != 0 && no_auto == 0 && (raw_atomic_load_u64(st_addr + 680) ## i64) == 0
+    if (st$young_bytes ## i64) >= eff_thresh
+      trigger_auto = 1
+    elsif stress != 0 && __gc_stress_due?(st_addr)
+      trigger_auto = 1
+      full = (((st$stress_count ## i64) / stress) & 1) == 0 ? 1 : 0
   pthread_mutex_unlock(st_addr + 192)
 
   if raw_atomic_load_u32(__ll_gc_safepoint_addr()) != 0
     w_gc_safepoint_slow()
   elsif trigger_auto != 0
-    __gc_collect_internal(st_addr, 0, ptr_i, 0)
+    __gc_collect_internal(st_addr, full, ptr_i, 0)
   0
 
 fn __gc_alloc_fresh_array_flush(tls_val, ap, total_bytes) (i64, i64, i64) i64
@@ -2354,6 +2429,7 @@ fn w_gc_try_pop_nursery_array(ap) (i64) i64
         if tv$parked_arr_ptr == 0 && raw_load_u8(ap, 1) == 65
           tv$parked_arr_ptr = ap ## u64
           tv$parked_arr_cap = raw_load_u32(ap, 12)
+          __guard_scrub(ap, 24)
         else
           __gc_buffer_free(owner, ap)
         return 1
@@ -2680,7 +2756,7 @@ fn w_gc_stats() i64
   while tp != 0
     tv = WThreadGcView.at(tp)
     young_objs += (tv$nursery_count ## i64)
-    young_b += (tv$nursery_bytes ## i64)
+    young_b += (tv$nursery_bytes ## i64) - (st$stress_bias ## i64)
     tp = tv$next_ptr ## i64
   young_objs += (st$young_count ## i64)
   old_objs = st$old_count ## i64

@@ -92,6 +92,8 @@ echo "==> Debug build"
 [[ -x "$OUTPUT" ]] || die "compiler did not build $OUTPUT"
 [[ -s "$OUTPUT.sidemap" ]] || die "missing or empty sidemap: $OUTPUT.sidemap"
 if [[ "$(uname -s)" == Darwin ]]; then
+  # clang runs dsymutil after a debug link; the Cinder linker does not.
+  [[ -d "$OUTPUT.dSYM" ]] || dsymutil "$OUTPUT" 2>/dev/null || true
   [[ -d "$OUTPUT.dSYM" ]] || die "missing debug-symbol bundle: $OUTPUT.dSYM"
 fi
 

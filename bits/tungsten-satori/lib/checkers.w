@@ -497,12 +497,12 @@ LRAT_MAX_VAR = 1073741790  # 2 * v + 2 + 64 <= 2^31 - 1
       while pos < n && text.byte_at(pos) != 10
         pos += 1
     else
-      # parse step id
+      # parse step id (numbers are exact, so none past 64 bits wraps into range)
       neg = false
       if b == 45
         neg = true
         pos += 1
-      id = 0
+      id = 0 ## int
       has_dig = false
       while pos < n
         bd = text.byte_at(pos)
@@ -536,7 +536,7 @@ LRAT_MAX_VAR = 1073741790  # 2 * v + 2 + 64 <= 2^31 - 1
             if text.byte_at(pos) == 45
               dneg = true
               pos += 1
-            did = 0
+            did = 0 ## int
             dh = false
             while pos < n
               bd = text.byte_at(pos)
@@ -578,7 +578,7 @@ LRAT_MAX_VAR = 1073741790  # 2 * v + 2 + 64 <= 2^31 - 1
             if text.byte_at(pos) == 45
               lneg = true
               pos += 1
-            lv = 0
+            lv = 0 ## int
             lh = false
             while pos < n
               bd = text.byte_at(pos)
@@ -607,7 +607,7 @@ LRAT_MAX_VAR = 1073741790  # 2 * v + 2 + 64 <= 2^31 - 1
             if text.byte_at(pos) == 45
               hneg = true
               pos += 1
-            hv = 0
+            hv = 0 ## int
             hh = false
             while pos < n
               bd = text.byte_at(pos)

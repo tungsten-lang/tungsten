@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Loop nests run several outer iterations in step** — a sum in an inner loop
+  has to be added in order, so `--release` builds waited for one addition at a
+  time in nests such as a matrix-vector product, a spectral norm or an
+  escape-time fractal. When the outer iterations of a `while x < n` nest are
+  independent, the compiler now runs 4, 8 or 16 of them together in vector
+  registers for as long as all of them continue, then finishes each one with
+  the source loop, in order. Every lane performs the source's operations in the
+  source's order, so results do not change by a bit. With the clang backend
+  only. `compiler/lib/lowering/loop_lanes.w` lists the conditions;
+  `TUNGSTEN_LOOP_LANES=0` turns it off. `scripts/test-loop-lanes.sh`,
+  `benchmarks/clbg/`.
 - **Functions that call different memoized functions stay separate** — the
   compiler merges functions whose content hashes are equal, and the hash left
   out which `fn` a memoized call runs and with which arguments, so `-> f(x)

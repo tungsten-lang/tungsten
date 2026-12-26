@@ -334,6 +334,8 @@ incremental_core_cache_state = {
   # lowered Core WIRE, its post-pass shape, or its stable symbol names.
   lowering_env = [
     "TUNGSTEN_BOUNDS_CHECKS",
+    "TUNGSTEN_BACKEND",
+    "TUNGSTEN_LOOP_LANES",
     "TUNGSTEN_PARAM_INFER",
     "TUNGSTEN_FREE",
     "TUNGSTEN_DEMOTE_TOP_LEVEL",

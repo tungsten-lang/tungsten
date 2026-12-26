@@ -446,6 +446,11 @@
     ver = loop_version_spec(node, ctx[:var_types], ctx[:func])
     if ver != nil
       return lower_while_versioned(ctx, node, ver)
+    # A nest whose outer iterations are independent runs several of them in
+    # step (loop_lanes.w).
+    lanes = loop_lanes_spec(ctx, node)
+    if lanes != nil
+      return lower_while_lanes(ctx, node, lanes)
   # Sum-chunking (E4 stage 1.5): a mut-candidate accumulator touched only
   # by `r = r ± int-shaped` statements in this loop keeps a raw i64
   # partial sum and flushes it into r with ONE mut-add per ~2^63 of

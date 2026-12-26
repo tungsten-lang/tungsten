@@ -45,6 +45,8 @@ use lowering/monomorphize
 use lowering/literals
 use lowering/ops
 use lowering/blocks
+use lowering/lane_kernel
+use lowering/loop_lanes
 use lowering/control_flow
 use lowering/poly_sum
 use lowering/pipeline_fusion

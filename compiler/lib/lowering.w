@@ -1160,6 +1160,7 @@ use lowering/definitions
     unboxed_vars: {},
     local_assignment_counts: main_assign_counts,
     straight_line_local_assignments: straight_line_local_assignments(ast.expressions),
+    top_level_body: ast.expressions,
     raw_int_candidates: main_raw_cands,
     mut_accumulators: mut_accumulator_candidates(ast.expressions, main_raw_cands, var_types, main_assign_counts),
     method_name: nil,

@@ -1163,6 +1163,9 @@
         emit_store_global_unless_const(wfn, ctx, name, raw_val, machine_slot_type(machine_type))
       return typed_value(raw_machine_value_type(machine_type), raw_val)
 
+    if is_machine_float_type(inferred) && ctx[:bindings][name] == nil && wfn[:var_slots][name] == nil && float_local_may_change_type?(ctx, name)
+      inferred = nil
+
     if (inferred == :float || inferred == :f64) && ctx[:bindings][name] == nil && wfn[:var_slots][name] == nil
       raw_val = ensure_raw_f64(wfn, val)
       ctx[:var_types][name] = inferred

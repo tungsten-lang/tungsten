@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **VideoEncoder converts frames on the GPU** — RGBA, BGRA and ARGB frames
+  become 8- or 10-bit BT.709 Y'CbCr in a Tungsten `@gpu` kernel that writes the
+  encoder's own pixel buffers, with several frames in flight; the CPU touches
+  no pixel. The kernel is exact; the CPU path, kept for other input and
+  machines without Metal, differs by one luma code for 53 (10-bit) and 15
+  (8-bit) of all RGB triples. `encode` also takes Metal buffers and decoded
+  surfaces (`VideoDecoder#surface`), and with `queue:` it never waits for the
+  program's own drawing. `convert:`, `in_flight:`, `stats[:converter]`,
+  `stats[:gpu_s]`; `doc/media.md`, `spec/core/media_gpu_spec.w`.
+- **`VideoEncoder#encode` takes a `File.mmap`** — it read the mapping's
+  fields at the wrong offsets and crashed.
+- **`VideoDecoder#read` works again** — it refused its own default stride
+  ("invalid plane stride") for every format.
+- **`metal_command_buffer_wait` returns the GPU's milliseconds.**
 - **Functions that call different memoized functions stay separate** — the
   compiler merges functions whose content hashes are equal, and the hash left
   out which `fn` a memoized call runs and with which arguments, so `-> f(x)

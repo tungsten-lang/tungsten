@@ -7,7 +7,7 @@
 The standard library is lazily autoloaded from the `auto :Name, "path"` table
 in [`core/tungsten.w`](../core/tungsten.w): a class is invisible until it is
 registered there. This reference lists every registered class and trait
-(855 total), grouped by area, with its declaration, a one-line
+(860 total), grouped by area, with its declaration, a one-line
 summary from the source header, and a link to the source.
 
 
@@ -350,12 +350,17 @@ summary from the source header, and a link to the source.
 | `CanvasImage` | `+ CanvasImage` | CanvasImage — a decoded image held by the Canvas image cache | [`core/canvas.w`](../core/canvas.w) |
 | `Timecode` | `+ Timecode` | Timecode and Flicks — integer time for video: frame rates as [num, den], | [`core/media/timecode.w`](../core/media/timecode.w) |
 | `Flicks` | `+ Flicks` | — | [`core/media/timecode.w`](../core/media/timecode.w) |
-| `VideoEncoder` | `+ VideoEncoder` | VideoEncoder — VideoToolbox H.264 / HEVC / ProRes from RGBA frames, emitted | [`core/media/video_encoder.w`](../core/media/video_encoder.w) |
+| `VideoEncoder` | `+ VideoEncoder` | — | [`core/media/video_encoder.w`](../core/media/video_encoder.w) |
 | `VideoSegment` | `+ VideoSegment` | VideoSegment — one closed GOP: compressed samples in decode order plus the | [`core/media/video_encoder.w`](../core/media/video_encoder.w) |
+| `FrameSource` | `+ FrameSource` | One frame as the kernels read it. kind: 0 packed 8-bit, 1 RGBA32F, 2 P010, | [`core/media/frame_gpu.w`](../core/media/frame_gpu.w) |
+| `FrameTarget` | `+ FrameTarget` | Where a frame goes: Y'CbCr planes (bits 8 or 10, vsub 2 for 4:2:0 or 1 for | [`core/media/frame_gpu.w`](../core/media/frame_gpu.w) |
+| `FramePass` | `+ FramePass` | Runs frames on one queue: `depth` of them may be unfinished at a time. | [`core/media/frame_gpu.w`](../core/media/frame_gpu.w) |
+| `BlurPlan` | `+ BlurPlan` | How one blur runs. The Gaussian is applied to a copy decimated by d (a power | [`core/media/frame_gpu.w`](../core/media/frame_gpu.w) |
 | `Mux` | `+ Mux` | Mux — an MP4 or MOV master from encoded segments, audio and timecode, with | [`core/media/mux.w`](../core/media/mux.w) |
 | `MediaVerify` | `+ MediaVerify` | MediaVerify — read a master back with AVFoundation and check the A/V | [`core/media/verify.w`](../core/media/verify.w) |
 | `Scaler` | `+ Scaler` | Scaler — high-quality resampling of RGBA frames and 8/10-bit planes: Lanczos-3, bicubic or | [`core/media/scaler.w`](../core/media/scaler.w) |
 | `VideoDecoder` | `+ VideoDecoder` | VideoDecoder and Transcode — read masters and segments back with | [`core/media/transcode.w`](../core/media/transcode.w) |
+| `VideoSurface` | `+ VideoSurface` | One decoded picture in GPU memory (VideoDecoder#surface). The decoder owns it. | [`core/media/transcode.w`](../core/media/transcode.w) |
 | `Transcode` | `+ Transcode` | Transcode — decode, scale, encode and mux in one pass: share copies, 4K masters, | [`core/media/transcode.w`](../core/media/transcode.w) |
 | `ColorSpace` | `+ ColorSpace` | ColorSpace — RGB colour spaces (primaries, white point and transfer | [`core/color_space.w`](../core/color_space.w) |
 | `Transfer` | `+ Transfer` | Transfer — the sRGB, BT.709 and BT.1886 transfer functions and their | [`core/color_space.w`](../core/color_space.w) |

@@ -561,8 +561,8 @@ fn __qm_ll_ct_img_bounds(fp, line_i, ctx_i, out32) (i64, i64, i64, i64) i64
 #   [304] media_mux_live
 #   [312] media_codecs_arr (cached WValue or 0)
 #   [320] media_metal_dev
-#   [328] media_metal_queue
-#   [336] media_metal_pipes (h_pipe, v_pipe, vid_pipe)
+#   [328] media_buffer_cache (CVMetalBufferCache; -1 when there is none)
+#   [336] IOSurface
 
 fn __qm_init() () i64
   st = __qm_state()
@@ -712,6 +712,13 @@ fn __qm_metal() () i64
   if h != 0
     return h == -1 ? 0 : h
   __qm_fw_load_slow(st, 104, wvalue_bits("/System/Library/Frameworks/Metal.framework/Metal"))
+
+fn __qm_iosurface() () i64
+  st = __qm_init()
+  h = raw_load_u64(st, 336) ## i64
+  if h != 0
+    return h == -1 ? 0 : h
+  __qm_fw_load_slow(st, 336, wvalue_bits("/System/Library/Frameworks/IOSurface.framework/IOSurface"))
 
 # The address of a framework's function. dlsym searches the framework's export table each time,
 # longer than many of the calls made with its answer (a line_to, a save), so each answer is kept:
@@ -5393,6 +5400,11 @@ fn __media_handle_drop(hv, kind) (i64, i64) i64
   pthread_mutex_unlock(mtx)
   0
 
+# The object's first word is its type tag, a released flag and six zero bytes, so an unboxed pixel address is not
+# mistaken for one.
+fn __media_is_metal_buffer(v) (i64) i64
+  (__mg_unbox_typed(v, 15) != 0 && (raw_load_u64(v, 0) >> 16) == 0) ? 1 : 0
+
 fn __media_pixels(v, off, avail_out, what_wv) (i64, i64, i64, i64) i64
   if off < 0
     w_raise(w_str_concat(wvalue_bits("media: "), w_str_concat(what_wv, wvalue_bits(": negative offset"))))
@@ -5412,19 +5424,40 @@ fn __media_pixels(v, off, avail_out, what_wv) (i64, i64, i64, i64) i64
     raw_store_u64(avail_out, 0, (sz - off) ## u64)
     return (am$slots ## i64) + (am$start ## i64) + off
   if __wv_is_mmap?(v)
-    mp = __wv_ptr(v)
-    if raw_load_i32(mp, 20) != 0 # closed
+    mv = WMmapMetaView.at(__wv_ptr(v))
+    if mv$closed != 0
       w_raise(w_str_concat(wvalue_bits("media: "), w_str_concat(what_wv, wvalue_bits(": the Mmap is closed"))))
-    msz = raw_load_i64(mp, 8)
+    msz = mv$size
     if off > msz
       w_raise(w_str_concat(wvalue_bits("media: "), w_str_concat(what_wv, wvalue_bits(": offset is past the end of the mapping"))))
     raw_store_u64(avail_out, 0, (msz - off) ## u64)
-    return raw_load_i64(mp, 0) + off
+    return (mv$data ## i64) + off
+  # A Metal buffer (core/metal's metal_buffer): its shared contents.
+  if __media_is_metal_buffer(v) != 0
+    bv = WMetalBufferObj.at(v)
+    if bv$released != 0 || bv$handle == 0
+      w_raise(w_str_concat(wvalue_bits("media: "), w_str_concat(what_wv, wvalue_bits(": the Metal buffer has been released"))))
+    if off > bv$size
+      w_raise(w_str_concat(wvalue_bits("media: "), w_str_concat(what_wv, wvalue_bits(": offset is past the end of the Metal buffer"))))
+    raw_store_u64(avail_out, 0, (bv$size - off) ## u64)
+    at = __mg_msg0(bv$handle ## i64, wvalue_bits("contents"))
+    if at == 0
+      w_raise(w_str_concat(wvalue_bits("media: "), w_str_concat(what_wv, wvalue_bits(": the CPU cannot see into this Metal buffer"))))
+    return at + bv$offset + off
+  # A byte view of a mapping (Mmap#as_u8, Mmap#view_at).
+  if __mg_unbox_typed(v, 18) != 0 && raw_load_u32(v, 4) == 0
+    bh = RawWBigArray.at(v)
+    if (bh$ebits ## i64) != 8
+      w_raise(w_str_concat(wvalue_bits("media: "), w_str_concat(what_wv, wvalue_bits(": pixels must be a ByteArray or u8[] (got an array of another element type)"))))
+    if off > bh$size
+      w_raise(w_str_concat(wvalue_bits("media: "), w_str_concat(what_wv, wvalue_bits(": offset is past the end"))))
+    raw_store_u64(avail_out, 0, (bh$size - off) ## u64)
+    return (bh$slots ## i64) + bh$start + off
   u = v ## u64
   if (u >> 48) == 0 && v > 2
     raw_store_u64(avail_out, 0, (-1) ## u64)
     return v + off
-  w_raise(w_str_concat(wvalue_bits("media: "), w_str_concat(what_wv, wvalue_bits(": pixels must be an address (Canvas#data_pointer), a ByteArray, a u8[] or an Mmap"))))
+  w_raise(w_str_concat(wvalue_bits("media: "), w_str_concat(what_wv, wvalue_bits(": pixels must be an address (Canvas#data_pointer), a ByteArray, a u8[], an Mmap or a Metal buffer"))))
   0
 
 # ---- Basic Capabilities & Stats ----
@@ -7891,6 +7924,7 @@ fn __media_enc_open(cname, w, h, num, den, quality, bitrate, gop, in_s, site_s, 
   __qm_cfdict_set(src_d, __qm_const_ptr(cv, wvalue_bits("kCVPixelBufferWidthKey")), wn)
   __qm_cfdict_set(src_d, __qm_const_ptr(cv, wvalue_bits("kCVPixelBufferHeightKey")), hn)
   __qm_cfdict_set(src_d, __qm_const_ptr(cv, wvalue_bits("kCVPixelBufferIOSurfacePropertiesKey")), ios)
+  __qm_cfdict_set(src_d, __qm_const_ptr(cv, wvalue_bits("kCVPixelBufferMetalCompatibilityKey")), __qm_cfbool(1))
   sess_box = stack_alloc(8)
   raw_store_u64(sess_box, 0, 0)
   st = ffi_call_i32_10(__qm_sym(vt, wvalue_bits("VTCompressionSessionCreate")), 0, w, h, __media_codec_fourcc(cidx), spec, src_d, 0, __media_fp_vt_enc_cb(), e, sess_box)
@@ -8106,6 +8140,30 @@ fn w_media_encoder_new(wv, hv, codecv, numv, denv, qv, brv, gopv, inv, sitev, re
     __media_raise2(wvalue_bits("VideoEncoder: "), raw_load_i64(err_box, 0))
   __wv_int(__media_handle_new(e, 1))
 
+# Scale one source: frame into the encoder's own RGBA buffer (width x 4 bytes a row); returns its address.
+fn __media_enc_scale(e, src, stridev, avail) (i64, i64, i64, i64) i64
+  sp = raw_load_i64(e, 176)
+  w = raw_load_i32(e, 16) ## i64
+  h = raw_load_i32(e, 20) ## i64
+  sstride = __qm_int(stridev, (raw_load_i32(sp, 12) ## i64) * 4, wvalue_bits("stride"))
+  err_box = stack_alloc(8)
+  t0 = __qm_now_ns()
+  sbuf = raw_load_i64(e, 192)
+  b = __media_scale_run(sp, raw_load_i32(e, 184) ## i64, src, sstride, avail < 0 ? 0 : avail, sbuf, w * 4, w * 4 * h, err_box)
+  if b < 0
+    __media_raise2(wvalue_bits("VideoEncoder#encode: scaling the frame: "), raw_load_i64(err_box, 0))
+  raw_store_u64(e, 200, (raw_load_i64(e, 200) + (__qm_now_ns() - t0)) ## u64)
+  raw_store_u32(e, 188, b ## u32)
+  sbuf
+
+fn w_media_encoder_scale(ev, srcv, offv, stridev) (i64, i64, i64, i64) i64
+  Tungsten.export!("w_media_encoder_scale")
+  __media_req_macos(wvalue_bits("w_media_encoder_scale"))
+  e = __media_handle_get(ev, 1, wvalue_bits("VideoEncoder#encode"))
+  avail_box = stack_alloc(8)
+  src = __media_pixels(srcv, __qm_int(offv, 0, wvalue_bits("offset")), avail_box, wvalue_bits("VideoEncoder#encode"))
+  __wv_int(__media_enc_scale(e, src, stridev, raw_load_i64(avail_box, 0)))
+
 fn w_media_encoder_encode(ev, srcv, offv, stridev) (i64, i64, i64, i64) i64
   Tungsten.export!("w_media_encoder_encode")
   __media_req_macos(wvalue_bits("w_media_encoder_encode"))
@@ -8119,19 +8177,8 @@ fn w_media_encoder_encode(ev, srcv, offv, stridev) (i64, i64, i64, i64) i64
   bpp = raw_load_i32(e, 32) ## i64
   sv_cur = stridev
   if sp != 0
-    sw = raw_load_i32(sp, 12) ## i64
-    sstride = __qm_int(stridev, sw * 4, wvalue_bits("stride"))
-    err_box = stack_alloc(8)
-    t0 = __qm_now_ns()
-    sbuf = raw_load_i64(e, 192)
-    slen = w * 4 * h
-    b = __media_scale_run(sp, raw_load_i32(e, 184) ## i64, src, sstride, avail < 0 ? 0 : avail, sbuf, w * 4, slen, err_box)
-    if b < 0
-      __media_raise2(wvalue_bits("VideoEncoder#encode: scaling the frame: "), raw_load_i64(err_box, 0))
-    raw_store_u64(e, 200, (raw_load_i64(e, 200) + (__qm_now_ns() - t0)) ## u64)
-    raw_store_u32(e, 188, b ## u32)
-    src = sbuf
-    avail = slen
+    src = __media_enc_scale(e, src, stridev, avail)
+    avail = w * 4 * h
     sv_cur = 0
   stride = __qm_int(sv_cur, w * bpp, wvalue_bits("stride"))
   if stride < w * bpp
@@ -8147,6 +8194,209 @@ fn w_media_encoder_encode(ev, srcv, offv, stridev) (i64, i64, i64, i64) i64
     w_raise(wvalue_bits("VideoEncoder#encode: VideoToolbox failed to encode frame"))
   cur = raw_load_i64(e, 64)
   __wv_int(cur != 0 ? (raw_load_i32(cur, 80) ## i64) : 0)
+
+# ---- Frames written by the GPU (core/media/frame_gpu.w) ----
+#
+# w_media_encoder_surface hands out a pixel buffer of the encoder's own pool as a video surface (handle kind 14);
+# w_media_surface_buffers gives its planes as Metal buffers over the same IOSurface memory, so a compute kernel writes
+# what the media engine reads; w_media_encoder_submit encodes the surface and takes it over. No byte passes through the
+# CPU. The Metal buffers come from Core Video's CVMetalBufferCache (macOS 15).
+
+fn w_media_encoder_surface(ev) (i64) i64
+  Tungsten.export!("w_media_encoder_surface")
+  __media_req_macos(wvalue_bits("w_media_encoder_surface"))
+  e = __media_handle_get(ev, 1, wvalue_bits("VideoEncoder#encode"))
+  pb = __media_enc_buffer(e)
+  if pb == 0
+    w_raise(wvalue_bits("VideoEncoder#encode: no pixel buffer from pool"))
+  __wv_int(__media_handle_new(pb, 14))
+
+fn w_media_encoder_submit(ev, sv) (i64, i64) i64
+  Tungsten.export!("w_media_encoder_submit")
+  __media_req_macos(wvalue_bits("w_media_encoder_submit"))
+  e = __media_handle_get(ev, 1, wvalue_bits("VideoEncoder#encode"))
+  pb = __media_handle_get(sv, 14, wvalue_bits("VideoEncoder#encode"))
+  __media_handle_drop(sv, 14)
+  if __media_enc_submit(e, pb) != 0
+    w_raise(wvalue_bits("VideoEncoder#encode: VideoToolbox failed to encode frame"))
+  __wv_int(raw_load_i32(raw_load_i64(e, 64), 80) ## i64)
+
+# The process's CVMetalBufferCache on the default device, or 0 (no Metal, or a macOS without it).
+fn __media_buffer_cache() () i64
+  if __media_metal_available() == 0
+    return 0
+  st = __qm_init()
+  c = __qm_atomic_load_i64(st + 328)
+  if c != 0
+    return c == -1 ? 0 : c
+  fp = __qm_sym(__qm_cv(), wvalue_bits("CVMetalBufferCacheCreate"))
+  box = stack_alloc(8)
+  raw_store_u64(box, 0, 0)
+  if fp != 0 && ffi_call_i32_4(fp, 0, 0, raw_load_i64(st, 320), box) != 0
+    raw_store_u64(box, 0, 0)
+  c = raw_load_i64(box, 0)
+  if __qm_atomic_cas_i64(st + 328, 0, c == 0 ? -1 : c) == 0
+    __qm_cfrelease(c)
+    c = __qm_atomic_load_i64(st + 328)
+  c == -1 ? 0 : c
+
+# A metal_buffer value over `mtl` from `off` on; retains `mtl` (metal_buffer_release lets go).
+fn __media_buffer_wv(mtl, off, size) (i64, i64, i64) i64
+  __qm_msg0(mtl, wvalue_bits("retain"))
+  obj = __mg_alloc_typed(32, 15)
+  bv = WMetalBufferObj.at(obj)
+  bv$handle = mtl ## u64
+  bv$size = size
+  bv$offset = off
+  obj
+
+# [pixel format, width, height, buffer, bytes a row, buffer, bytes a row]: one buffer and stride a plane (one for packed
+# formats). nil when the planes cannot be Metal buffers here: convert on the CPU then.
+fn w_media_surface_buffers(sv) (i64) i64
+  Tungsten.export!("w_media_surface_buffers")
+  __media_req_macos(wvalue_bits("w_media_surface_buffers"))
+  pb = __media_handle_get(sv, 14, wvalue_bits("surface_buffers"))
+  cache = __media_buffer_cache()
+  cv = __qm_cv()
+  surf = ffi_call_1(__qm_sym(cv, wvalue_bits("CVPixelBufferGetIOSurface")), pb)
+  if cache == 0 || surf == 0
+    return 0
+  pool = __qm_pool_push()
+  box = stack_alloc(8)
+  raw_store_u64(box, 0, 0)
+  rc = ffi_call_i32_4(__qm_sym(cv, wvalue_bits("CVMetalBufferCacheCreateBufferFromImage")), 0, cache, pb, box)
+  cvb = raw_load_i64(box, 0)
+  mtl = rc == 0 && cvb != 0 ? ffi_call_1(__qm_sym(cv, wvalue_bits("CVMetalBufferGetBuffer")), cvb) : 0
+  if mtl == 0
+    __qm_cfrelease(cvb)
+    __qm_pool_pop(pool)
+    return 0
+  # Core Video's buffer starts at the first plane, some bytes into the surface, though its length is the whole
+  # surface's. IOSurface gives each plane's address in one mapping; the start is believed only when the GPU's address of
+  # it and the plane's agree within a page.
+  ios = __qm_iosurface()
+  planar = ffi_call_1(__qm_sym(cv, wvalue_bits("CVPixelBufferIsPlanar")), pb) & 0xFF
+  base = planar != 0 ? ffi_call_2(__qm_sym(ios, wvalue_bits("IOSurfaceGetBaseAddressOfPlane")), surf, 0) : ffi_call_1(__qm_sym(ios, wvalue_bits("IOSurfaceGetBaseAddress")), surf)
+  page = raw_load_i64(__mg_init_objc(), 232)
+  if ((__qm_msg0(mtl, wvalue_bits("gpuAddress")) ^ base) & (page - 1)) != 0
+    __qm_cfrelease(cvb)
+    __qm_pool_pop(pool)
+    return 0
+  total = __qm_msg0(mtl, wvalue_bits("length"))
+  planes = ffi_call_1(__qm_sym(cv, wvalue_bits("CVPixelBufferGetPlaneCount")), pb)
+  r = w_array_new_empty()
+  r = w_array_push(r, __wv_int(ffi_call_i32_1(__qm_sym(cv, wvalue_bits("CVPixelBufferGetPixelFormatType")), pb) & 0xFFFF_FFFF))
+  r = w_array_push(r, __wv_int(ffi_call_1(__qm_sym(cv, wvalue_bits("CVPixelBufferGetWidth")), pb)))
+  r = w_array_push(r, __wv_int(ffi_call_1(__qm_sym(cv, wvalue_bits("CVPixelBufferGetHeight")), pb)))
+  i = 0
+  while i < (planes == 0 ? 1 : planes)
+    if planes == 0
+      off = 0
+      stride = ffi_call_1(__qm_sym(cv, wvalue_bits("CVPixelBufferGetBytesPerRow")), pb)
+      rows = ffi_call_1(__qm_sym(cv, wvalue_bits("CVPixelBufferGetHeight")), pb)
+    else
+      off = ffi_call_2(__qm_sym(ios, wvalue_bits("IOSurfaceGetBaseAddressOfPlane")), surf, i) - base
+      stride = ffi_call_2(__qm_sym(cv, wvalue_bits("CVPixelBufferGetBytesPerRowOfPlane")), pb, i)
+      rows = ffi_call_2(__qm_sym(cv, wvalue_bits("CVPixelBufferGetHeightOfPlane")), pb, i)
+    if off < 0 || off + stride * rows > total
+      __qm_cfrelease(cvb)
+      __qm_pool_pop(pool)
+      w_raise(wvalue_bits("media: surface_buffers: a plane lies outside the surface's Metal buffer"))
+    r = w_array_push(r, __media_buffer_wv(mtl, off, stride * rows))
+    r = w_array_push(r, __wv_int(stride))
+    i += 1
+  __qm_cfrelease(cvb)
+  __qm_pool_pop(pool)
+  r
+
+# An integer argument that may come from a literal: those arrive unboxed, where 1 and 2 are also false and true.
+fn __media_count(wv, dflt, what_wv) (i64, i64, i64) i64
+  if wv == 1 || wv == 2
+    return wv
+  __qm_int(wv, dflt, what_wv)
+
+# A frame in caller memory as a Metal buffer: `rows` rows of `row` bytes, `stride` apart, from `offset` on. Returns
+# [buffer, stride, kind]. Kind 1: the caller's own pages, which must stay as they are until the GPU has read them; 2: the
+# same for a read-only file mapping (an Mmap); 3: the caller's own Metal buffer; 0: a copy, made when an address or a
+# stride is not a multiple of 4 or Metal will not map the pages. nil without Metal.
+fn w_media_gpu_source(srcv, offv, stridev, rowv, rowsv) (i64, i64, i64, i64, i64) i64
+  Tungsten.export!("w_media_gpu_source")
+  __media_req_macos(wvalue_bits("w_media_gpu_source"))
+  if __media_metal_available() == 0
+    return 0
+  what = wvalue_bits("VideoEncoder#encode")
+  off = __media_count(offv, 0, wvalue_bits("offset"))
+  row = __media_count(rowv, 0, wvalue_bits("row bytes"))
+  rows = __media_count(rowsv, 0, wvalue_bits("rows"))
+  stride = __media_count(stridev, row, wvalue_bits("stride"))
+  if stride < row
+    w_raise(wvalue_bits("VideoEncoder#encode: stride is less than width x bpp"))
+  need = stride * (rows - 1) + row
+  avail_box = stack_alloc(8)
+  src = __media_pixels(srcv, off, avail_box, what)
+  avail = raw_load_i64(avail_box, 0)
+  if avail >= 0 && need > avail
+    w_raise(wvalue_bits("VideoEncoder#encode: buffer too short for frame"))
+  aligned = ((src | stride) & 3) == 0 ? 1 : 0
+  kind = __wv_is_mmap?(srcv) ? 2 : 1
+  buf = 0
+  if aligned != 0 && __media_is_metal_buffer(srcv) != 0
+    gv = WMetalBufferObj.at(srcv)
+    buf = __media_buffer_wv(gv$handle ## i64, gv$offset + off, need)
+    kind = 3
+  dev = raw_load_i64(__qm_init(), 320)
+  if aligned != 0 && buf == 0
+    psz = raw_load_i64(__mg_init_objc(), 232)
+    base = src & (0 - psz)
+    len = ((src + need + psz - 1) & (0 - psz)) - base
+    mtl = __qm_msg4(dev, wvalue_bits("newBufferWithBytesNoCopy:length:options:deallocator:"), base, len, 0, 0)
+    if mtl != 0
+      buf = __media_buffer_wv(mtl, src - base, need)
+      __qm_msg0(mtl, wvalue_bits("release"))
+  if buf == 0
+    kind = 0
+    tight = (row + 15) & (-16)
+    mtl = __qm_msg2(dev, wvalue_bits("newBufferWithLength:options:"), tight * rows, 0)
+    if mtl == 0
+      w_raise(wvalue_bits("media: no memory for a Metal buffer"))
+    dst = __qm_msg0(mtl, wvalue_bits("contents"))
+    y = 0
+    while y < rows
+      raw_memcpy(dst + y * tight, src + y * stride, row)
+      y += 1
+    buf = __media_buffer_wv(mtl, 0, tight * rows)
+    __qm_msg0(mtl, wvalue_bits("release"))
+    stride = tight
+  r = w_array_new_empty()
+  r = w_array_push(r, buf)
+  r = w_array_push(r, __wv_int(stride))
+  w_array_push(r, __wv_int(kind))
+
+# Copy `rows` rows of `row` bytes between two pixel memories (addresses, byte arrays, mappings, Metal buffers).
+fn w_media_copy_rows(dstv, doffv, dstridev, srcv, soffv, sstridev, rowv, rowsv) (i64, i64, i64, i64, i64, i64, i64, i64) i64
+  Tungsten.export!("w_media_copy_rows")
+  row = __media_count(rowv, 0, wvalue_bits("row bytes"))
+  rows = __media_count(rowsv, 0, wvalue_bits("rows"))
+  ds = __media_count(dstridev, row, wvalue_bits("stride"))
+  ss = __media_count(sstridev, row, wvalue_bits("stride"))
+  if row <= 0 || rows <= 0
+    return 0
+  if ds < row || ss < row
+    w_raise(wvalue_bits("media: copy_rows: stride is less than a row"))
+  avail_box = stack_alloc(8)
+  dst = __media_pixels(dstv, __media_count(doffv, 0, wvalue_bits("offset")), avail_box, wvalue_bits("copy_rows"))
+  avail = raw_load_i64(avail_box, 0)
+  if avail >= 0 && ds * (rows - 1) + row > avail
+    w_raise(wvalue_bits("media: copy_rows: destination too short"))
+  src = __media_pixels(srcv, __media_count(soffv, 0, wvalue_bits("offset")), avail_box, wvalue_bits("copy_rows"))
+  avail = raw_load_i64(avail_box, 0)
+  if avail >= 0 && ss * (rows - 1) + row > avail
+    w_raise(wvalue_bits("media: copy_rows: source too short"))
+  y = 0
+  while y < rows
+    raw_memcpy(dst + y * ds, src + y * ss, row)
+    y += 1
+  0
 
 fn w_media_encoder_set(ev, keyv, v) (i64, i64, i64) i64
   Tungsten.export!("w_media_encoder_set")
@@ -10628,11 +10878,13 @@ fn __dec_session(d, fmt) (i64, i64) i64
     __qm_nsdict_set(sattrs, __qm_const_ptr(cv, wvalue_bits("kCVPixelBufferWidthKey")), __qm_nsnum_i64(ow))
     __qm_nsdict_set(sattrs, __qm_const_ptr(cv, wvalue_bits("kCVPixelBufferHeightKey")), __qm_nsnum_i64(oh))
     __qm_nsdict_set(sattrs, __qm_const_ptr(cv, wvalue_bits("kCVPixelBufferIOSurfacePropertiesKey")), __qm_nsdict_mut())
+    __qm_nsdict_set(sattrs, __qm_const_ptr(cv, wvalue_bits("kCVPixelBufferMetalCompatibilityKey")), __qm_nsnum_bool(1))
     st = ffi_call_i32_6(__qm_sym(vt, wvalue_bits("VTDecompressionSessionCreate")), 0, fmt, spec, sattrs, cb_rec, vt_box)
   if st != 0
     attrs = __qm_nsdict_mut()
     __qm_nsdict_set(attrs, __qm_const_ptr(cv, wvalue_bits("kCVPixelBufferPixelFormatTypeKey")), __qm_nsnum_i64(pix))
     __qm_nsdict_set(attrs, __qm_const_ptr(cv, wvalue_bits("kCVPixelBufferIOSurfacePropertiesKey")), __qm_nsdict_mut())
+    __qm_nsdict_set(attrs, __qm_const_ptr(cv, wvalue_bits("kCVPixelBufferMetalCompatibilityKey")), __qm_nsnum_bool(1))
     st = ffi_call_i32_6(__qm_sym(vt, wvalue_bits("VTDecompressionSessionCreate")), 0, fmt, spec, attrs, cb_rec, vt_box)
   __qm_cfrelease(spec)
   if st != 0 || raw_load_i64(vt_box, 0) == 0
@@ -11179,7 +11431,7 @@ fn w_media_decoder_read(hv, dstv, stridev) (i64, i64, i64) i64
   stride_f = __qm_num_or(stridev, row ## f64, wvalue_bits("stride"))
   rows = hh + (nv12 != 0 ? ch : 0)
   ds = stride_f ## i64
-  if stride_f < (row ## f64) || stride_f != stride_f.floor || (nv12 != 0 && bps == 2 && (ds & 1) != 0)
+  if stride_f < (row ## f64) || stride_f != (ds ## f64) || (nv12 != 0 && bps == 2 && (ds & 1) != 0)
     w_raise(wvalue_bits("VideoDecoder#read: invalid plane stride"))
   need = ds * (rows - 1) + row
   if avail >= 0 && avail < need
@@ -11232,6 +11484,22 @@ fn w_media_decoder_read(hv, dstv, stridev) (i64, i64, i64) i64
   fr = raw_load_i64(fr_box, 0)
   raw_store_u64(h, 16, fr ## u64)
   __wv_int(fr)
+
+# The next frame without a copy: [video surface, frame index], or nil at the end.
+fn w_media_decoder_surface(hv) (i64) i64
+  Tungsten.export!("w_media_decoder_surface")
+  __media_req_macos(wvalue_bits("w_media_decoder_surface"))
+  h = __media_handle_get(hv, 5, wvalue_bits("VideoDecoder#read_surface"))
+  pb_box = stack_alloc(8)
+  fr_box = stack_alloc(8)
+  err_box = stack_alloc(8)
+  rc = __dec_next(raw_load_i64(h, 0), pb_box, fr_box, err_box)
+  if rc < 0
+    __media_raise2(wvalue_bits("VideoDecoder#read_surface: "), raw_load_i64(err_box, 0))
+  if rc == 0
+    return 0
+  raw_store_u64(h, 16, raw_load_u64(fr_box, 0))
+  __qm_pair_wv(__wv_int(__media_handle_new(raw_load_i64(pb_box, 0), 14)), __wv_int(raw_load_i64(fr_box, 0)))
 
 fn w_media_decoder_info(hv, keyv) (i64, i64) i64
   Tungsten.export!("w_media_decoder_info")
@@ -18649,6 +18917,47 @@ fn w_media_surface_planes(sv, planes) (i64, i64) i64
 fn w_media_surface_ptr(sv) (i64) i64
   Tungsten.export!("w_media_surface_ptr")
   __wv_int(__media_handle_peek(sv, 14))
+
+# A surface's planes as one ByteArray, rows packed: Y', then interleaved CbCr (as VideoDecoder#read gives them), or the
+# rows of a packed picture.
+fn w_media_surface_bytes(sv) (i64) i64
+  Tungsten.export!("w_media_surface_bytes")
+  pb = __media_handle_get(sv, 14, wvalue_bits("surface_bytes"))
+  cv = __qm_cv()
+  pf = ffi_call_i32_1(__qm_sym(cv, wvalue_bits("CVPixelBufferGetPixelFormatType")), pb) & 0xFFFF_FFFF
+  w = ffi_call_1(__qm_sym(cv, wvalue_bits("CVPixelBufferGetWidth")), pb)
+  h = ffi_call_1(__qm_sym(cv, wvalue_bits("CVPixelBufferGetHeight")), pb)
+  planes = ffi_call_1(__qm_sym(cv, wvalue_bits("CVPixelBufferGetPlaneCount")), pb)
+  if planes != 0 && planes != 2
+    w_raise(wvalue_bits("media: surface_bytes: unknown plane layout"))
+  bps = (pf == 0x34323076 || pf == 0x34323066) ? 1 : 2
+  row = planes == 0 ? w * 4 : w * bps
+  crow = (w + 1) / 2 * 2 * bps
+  ch = planes == 0 ? 0 : ffi_call_2(__qm_sym(cv, wvalue_bits("CVPixelBufferGetHeightOfPlane")), pb, 1)
+  res = w_bytes_new(row * h + crow * ch)
+  out = WArrayMetaView.at(__wv_arr_ptr(res))$slots ## i64
+  ffi_call_i32_2(__qm_sym(cv, wvalue_bits("CVPixelBufferLockBaseAddress")), pb, 1)
+  i = 0
+  while i < (planes == 0 ? 1 : 2)
+    p = planes == 0 ? ffi_call_1(__qm_sym(cv, wvalue_bits("CVPixelBufferGetBaseAddress")), pb) : ffi_call_2(__qm_sym(cv, wvalue_bits("CVPixelBufferGetBaseAddressOfPlane")), pb, i)
+    s = planes == 0 ? ffi_call_1(__qm_sym(cv, wvalue_bits("CVPixelBufferGetBytesPerRow")), pb) : ffi_call_2(__qm_sym(cv, wvalue_bits("CVPixelBufferGetBytesPerRowOfPlane")), pb, i)
+    n = i == 0 ? row : crow
+    rows = i == 0 ? h : ch
+    y = 0
+    while y < rows
+      raw_memcpy(out, p + y * s, n)
+      out += n
+      y += 1
+    i += 1
+  ffi_call_i32_2(__qm_sym(cv, wvalue_bits("CVPixelBufferUnlockBaseAddress")), pb, 1)
+  res
+
+# Another reference to the same surface, released on its own.
+fn w_media_surface_retain(sv) (i64) i64
+  Tungsten.export!("w_media_surface_retain")
+  pb = __media_handle_get(sv, 14, wvalue_bits("surface_retain"))
+  ffi_call_1(__qm_sym(__qm_cv(), wvalue_bits("CVPixelBufferRetain")), pb)
+  __wv_int(__media_handle_new(pb, 14))
 
 fn w_media_surface_release(sv) (i64) i64
   Tungsten.export!("w_media_surface_release")

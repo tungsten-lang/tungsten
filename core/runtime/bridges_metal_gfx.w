@@ -1594,6 +1594,8 @@ fn w_metal_command_buffer_wait(cb_v) (i64) i64
   __mg_msg0(cmd, wvalue_bits("waitUntilCompleted"))
   status = __mg_msg0(cmd, wvalue_bits("status"))
   err = __mg_msg0(cmd, wvalue_bits("error"))
+  t0 = __mg_msg_f64_0(cmd, wvalue_bits("GPUStartTime"))
+  t1 = __mg_msg_f64_0(cmd, wvalue_bits("GPUEndTime"))
   __mg_msg0(cmd, wvalue_bits("release"))
   bv$handle = 0
   bv$released = 1
@@ -1602,7 +1604,7 @@ fn w_metal_command_buffer_wait(cb_v) (i64) i64
     __mg_pool_pop(pool)
     __mg_raise_msg(msg_wv)
   __mg_pool_pop(pool)
-  0
+  w_float((t1 - t0) * ~1000.0)
 
 fn w_metal_event_new(device_v) (i64) i64
   Tungsten.export!("w_metal_event_new")

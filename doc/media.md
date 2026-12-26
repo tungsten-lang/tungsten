@@ -80,16 +80,20 @@ that rounds to the nearest frame is `705600000 · den / 2`, which is `num · FPF
 | `quality` | 0.75 | VideoToolbox constant quality, 0..1 (H.264/HEVC) |
 | `bitrate` | nil | average bits per second instead of `quality` |
 | `gop` | 48 | keyframe backstop for segments longer than this |
-| `input` | `:rgba` | `:rgba`, `:bgra`, `:argb`, `:rgb24`, `:bgr24` |
+| `input` | `:rgba` | `:rgba`, `:bgra`, `:argb`, `:rgb24`, `:bgr24`; `:rgba32f` (values 0..1, GPU only) |
 | `siting` | `:left` | 4:2:0/4:2:2 chroma siting: `:left`, `:center`, `:topleft` |
 | `reorder` | true | B-frames inside a segment (H.264/HEVC); false keeps decode order = presentation order |
-| `speed` | false | ask VideoToolbox to favour speed over quality |
+| `speed` | false | ask VideoToolbox to favour speed over quality (`kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality`, ffmpeg's `-prio_speed 1`) |
+| `convert` | `:auto` | where frames become Y'CbCr: `:auto`, `:metal` (or raise), `:cpu` |
+| `in_flight` | 3 | frames that may be on the GPU at a time, 1..16 |
+| `queue` | nil | the `metal_queue` on which the program fills the Metal buffers it encodes |
 | `source` | nil | `[w, h]`: take frames of that size (RGBA/BGRA) and scale each to the encoder's size first (`filter`, `fit`, `crop`, `rect`, `fill`, `scale_backend` as for `Scaler`) |
 
 | Call | Does |
 | --- | --- |
 | `encode(canvas)` | encode a Canvas's pixels (premultiplied RGBA, taken as composited over black) |
-| `encode(pixels, stride = nil, offset = 0)` | an address (`Canvas#data_pointer`), a ByteArray / `u8[]`, or an `Mmap` |
+| `encode(pixels, stride = nil, offset = 0)` | an address (`Canvas#data_pointer`), a ByteArray / `u8[]`, an `Mmap`, or a Metal buffer (`metal_buffer`) |
+| `encode(surface)` | a decoded `VideoSurface` (`VideoDecoder#surface`), 4:2:0 at the encoder's size |
 | `segment` | close the open GOP and return it as a `VideoSegment` |
 | `frames`, `segments`, `stats` | counters; `stats` adds conversion and wait seconds |
 | `close` | finish frames in flight; frames since the last `segment` are discarded |
@@ -98,15 +102,16 @@ that rounds to the nearest frame is `705600000 · den / 2`, which is `num · FPF
 
 ### Colour
 
-Frames are R'G'B' code values. They are converted to Y'CbCr in
-`runtime/media/media.c`, not inside VideoToolbox, so the matrix, range and
+Frames are R'G'B' code values. They are converted to Y'CbCr by Tungsten (on
+the GPU, below, or by the runtime's converter,
+`core/runtime/bridges_quartz_media.w`), not inside VideoToolbox, so the matrix, range and
 siting are explicit: the BT.709 matrix (Kr 0.2126, Kb 0.0722), limited range
 (8-bit Y' 16-235, C 16-240; 10-bit 64-940, 64-960), chroma filtered `[1 2 1]/4`
 on co-sited axes and `[1 1]/2` on midway axes. H.264 and HEVC take 4:2:0
 (`420v`, or `x420` for `:hevc10`); ProRes takes 10-bit 4:2:2 (`x422`).
 
-The planes are bit-for-bit `YuvFrame.from_rgba(...)` as the compiled engine
-computes it. Codes are computed in 2^-30 fixed point (about 0.5 ms of wall
+The CPU path's planes are bit-for-bit `YuvFrame.from_rgba(...)` as the
+compiled engine computes it. Codes are computed in 2^-30 fixed point (about 0.5 ms of wall
 time, 2-3 ms of CPU, per 1080p frame); a sample whose fixed-point value lies
 within a guard band of a rounding tie (far wider than the fixed-point error
 bound; about one sample in 10^5) is recomputed with `core/ycbcr.w`'s double
@@ -122,6 +127,56 @@ location; VideoToolbox writes primaries/transfer/matrix and the range into
 the SPS VUI. The old ffmpeg path (`-pix_fmt yuv420p` from RGB) used swscale's
 default BT.601 matrix with no tags, which BT.709 players decode with a hue and
 luma shift (red: BT.709 Y'CbCr 63/102/240, BT.601 81/90/240).
+
+### The GPU path
+
+With Metal and macOS 15, frames of 640 x 360 and up in a 4-byte format are
+converted by a compute kernel (`frame_yuv` in `core/media/kernels.w`, a
+Tungsten `@gpu fn`) that reads the frame where it is and writes the pixel
+buffers of VideoToolbox's own pool. No pixel passes through the CPU. Up to
+`in_flight` frames overlap, and they reach VideoToolbox in the order `encode`
+was called. `stats[:converter]` says `"metal"` or `"cpu"`, `stats[:gpu_s]` how
+long the GPU ran.
+
+**Accuracy.** The kernel computes in 32-bit integers, exactly: every code is
+the correct rounding (halves up) of the real BT.709 value. Chroma is the CPU
+path's bit for bit. Luma is too, but for the colours whose exact value lies
+halfway between two codes, where the CPU path's double arithmetic lands just
+below: 53 of the 16,777,216 RGB triples in 10 bits and 15 in 8 bits, by one
+code. `spec/core/media_gpu_spec.w` checks all of them, and every siting, bit
+depth and subsampling.
+
+**When may a frame's memory be reused?** As soon as `encode` returns, with two
+exceptions made for speed:
+
+- an `Mmap` must stay open, and its file unchanged, until `segment` or `close`;
+- with `queue: q`, `encode` does not wait for Metal buffers. The program draws
+  into them with commands on its own queue `q`, the encoder reads them with
+  commands on the same queue, and Metal runs those in order, so the next frame
+  may be drawn into the same buffer at once. No batch may be open on `q`
+  when `encode` is called. Without `queue:`, `encode` waits until the GPU has
+  read the buffer (1-2 ms at 4K), and the program must have waited for its own
+  drawing.
+
+```tungsten
+queue = metal_queue(device)
+enc = VideoEncoder.new(3840, 2160, codec: :hevc10, rate: [60, 1], queue: queue)
+frames.each -> (f)
+  metal_batch_begin(queue)
+  draw(queue, f, out)               # kernels that write RGBA8 pixels into the Metal buffer `out`
+  metal_batch_commit_async(queue)
+  enc.encode(out)                   # no copy and no wait
+```
+
+A frame whose address or stride is not a multiple of 4 is copied once.
+Everything else takes the CPU path: smaller frames, 24-bit input, `convert:
+:cpu`, a machine without Metal, a macOS without `CVMetalBufferCache`,
+`TUNGSTEN_MEDIA_NO_METAL=1`. `source:` still scales on the CPU, then converts on
+the GPU.
+
+`core/media/kernels_msl.w` is generated from the kernels: run
+`scripts/gen-media-kernels.sh` after changing them (`rake check:media_kernels`
+compares the two).
 
 ### Segments and parameter sets
 
@@ -322,7 +377,10 @@ and GPU buffers. `Scaler.backends` lists what this machine has.
   composited). `:straight` premultiplies on load and divides on store, so a
   transparent pixel's colour cannot bleed into an opaque neighbour.
   `:opaque` ignores the input alpha and writes 255.
-- **Backends.** `:cpu` is multithreaded C (32 bands of output rows, a
+- **Backends.** In the present runtime (`core/runtime`, no C) the `:metal`
+  backend runs the CPU scaler and only reports itself as `metal`: what follows
+  about Metal, and the Metal timings below, describe the earlier Objective-C
+  runtime. `:cpu` is multithreaded (32 bands of output rows, a
   horizontal pass over just the source rows a band needs, then a vertical
   pass, float4 arithmetic). `:metal` runs the same weight tables in two
   compute passes (a float intermediate in private GPU memory); the source and

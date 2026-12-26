@@ -2086,8 +2086,8 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
     if __wv_is_class?(recv)
       return __method_lookup_chain(recv & -16, mname, true, -1) != 0 ? 2 : 1
     return 1
-
   __arity_check(recv, key, 0, sym, argc)
+
   err_sb = w_strbuf_new(__wv_box_int(96))
   w_strbuf_append(err_sb, w_rt_string_from_u64x2(0x646F6874654D6F4E, 0x75203A726F727245, 16))
   w_strbuf_append(err_sb, w_rt_string_from_u64x2(0x64656E696665646E, 0x20646F6874656D20, 16))

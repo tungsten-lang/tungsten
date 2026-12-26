@@ -86,14 +86,17 @@ fi
 mkdir -p "$(dirname "$OUTPUT")"
 
 echo "==> Debug build"
-"$ROOT/bin/tungsten" compile "$SOURCE" --debug --frame-pointers --no-lto \
+# --clang: a Cinder executable has no symbols, so a debugger could not name a
+# function or stop at one.
+"$ROOT/bin/tungsten" compile "$SOURCE" --clang --debug --frame-pointers --no-lto \
   --out "$OUTPUT"
 
 [[ -x "$OUTPUT" ]] || die "compiler did not build $OUTPUT"
 [[ -s "$OUTPUT.sidemap" ]] || die "missing or empty sidemap: $OUTPUT.sidemap"
 if [[ "$(uname -s)" == Darwin ]]; then
-  # clang runs dsymutil after a debug link; the Cinder linker does not.
-  [[ -d "$OUTPUT.dSYM" ]] || dsymutil "$OUTPUT" 2>/dev/null || true
+  # clang bundles the symbols when it compiles and links in one step; a larger
+  # program is compiled in parts first.
+  [[ -d "$OUTPUT.dSYM" ]] || xcrun dsymutil "$OUTPUT" 2>/dev/null || true
   [[ -d "$OUTPUT.dSYM" ]] || die "missing debug-symbol bundle: $OUTPUT.dSYM"
 fi
 

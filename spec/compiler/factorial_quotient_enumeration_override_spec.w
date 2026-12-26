@@ -1,10 +1,11 @@
 # spec: compiled
-# The cancelled form of n! / m! is a Range#reduce, so it must not be used once a
-# program replaces that method. The factorials themselves do not go through it.
+# Factorial's source dependencies matter as well as factorial itself.
 + Range
   -> reduce(init, &block)
     7
 
+# The cancelled form of n! / m! is a Range#reduce, so it must not be used here.
+# The factorials themselves do not go through Range.
 if 10! / 5! != 30240
   << "FAIL factorial quotient ignored Range#reduce override"
   exit(1)

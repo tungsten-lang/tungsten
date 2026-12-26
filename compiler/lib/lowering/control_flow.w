@@ -2629,8 +2629,9 @@
   # A closed-world no-raise proof makes the landing pad unreachable. Keep the
   # normal body and ensure semantics, but emit no heap/TLS frame, setjmp, or
   # rescue CFG at all. Unknown operations and integer division retain the
-  # ordinary handler path.
-  if body_cannot_raise?(ctx, node.body)
+  # ordinary handler path. A begin with no clause at all (membership tests
+  # become one) handles nothing, so it is the same plain body.
+  if (node.rescue_body == nil && node.rescue_var == nil && node.ensure_body == nil) || body_cannot_raise?(ctx, node.body)
     return lower_nonraising_begin(ctx, node, want_value)
 
   result_ptr = nil

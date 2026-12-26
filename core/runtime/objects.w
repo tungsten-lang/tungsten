@@ -8,7 +8,8 @@
     u64   superclass
     u16   class_id
     u8    has_custom_eq
-    u8[5] _pad0
+    u8    value_class
+    u8[4] _pad0
     u64   methods
     i32   method_count
     i32   method_capacity
@@ -300,6 +301,9 @@ fn w_type_class_register_wv(key_in, klass_v) (i64, i64) i64
     tc = calloc(256, 2) ## i64
     st$type_class_ptr = tc ## u64
   cid = WClassView.at(klass_v & -16)$class_id
+  # Float, Decimal, Rational, Date, IPv4, IPv6, Mac, Color
+  if key_in == 0xFF || key_in == 0xFD || key_in == 0xE2 || key_in == 0xE4 || key_in == 0xE5 || key_in == 0x86 || key_in == 0x85 || key_in == 0xE0
+    WClassView.at(klass_v & -16)$value_class = 1
   if key_in == 0xF9
     knm = WClassView.at(klass_v & -16)$name ## i64
     if knm != 0 && raw_load_u8(knm, 0) == 83 && raw_load_u8(knm, 1) == 121 # "Symbol" -> slot 0xF7 so String keeps 0xF9
@@ -2104,9 +2108,14 @@ fn w_rt_fallback_to_s(v) (i64) i64
     if ct != 0 && cid >= 0 && cid < (st$class_count ## i64)
       kp = ptr_load_u64(ct, cid << 3) ## i64
       if kp != 0
-        mp = __method_lookup_chain(kp, to_s_sym, false, 1)
-        if mp == 0
-          mp = __method_lookup_chain(kp, to_s_sym, false, -1)
+        # The to_s of a value class asks the runtime for the text. An object
+        # made by `Float.new` holds no value, so asking its class again would
+        # never end.
+        mp = 0 ## i64
+        if WClassView.at(kp)$value_class == 0
+          mp = __method_lookup_chain(kp, to_s_sym, false, 1)
+          if mp == 0
+            mp = __method_lookup_chain(kp, to_s_sym, false, -1)
         if mp != 0
           return __bind_and_invoke_method(mp, v, 0, 0)
         knm = WClassView.at(kp)$name ## i64

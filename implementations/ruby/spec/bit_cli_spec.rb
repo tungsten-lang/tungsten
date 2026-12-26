@@ -327,7 +327,8 @@ RSpec.describe "tungsten-bit CLI" do
     BITFILE
     File.write(File.join(package_dir, "lib", "sample.w"), "# package fixture\n")
 
-    out, err, status = run_bit("publish", "--dry-run", chdir: package_dir)
+    # A home of its own: publishing signs with the user's key when there is one.
+    out, err, status = run_bit("publish", "--dry-run", chdir: package_dir, env: {"HOME" => @tmpdir})
 
     expect(status.success?).to be(true), err
     expect(out).to include("Dry run - would publish sample 0.1.0")

@@ -2725,13 +2725,36 @@ describe "Cinder ARM64 scalar selection" ->
     expect(names[fn_ir.val_map["left"]].v1).to eq(16)
 
   it "uses frame-relative register pairs beyond the SP offset range" ->
-    ir = read_file(__DIR__ + "/fixtures/scalar.ll")
-    text = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(3)).text
+    # The buffer puts the saved registers past SP + 504. The counter, its bound
+    # and the two doubles live across the call in every pass of the loop.
+    ir = <<~LLVM
+      declare void @fill(ptr)
+      define double @far(i64 %n, double %x) {
+      entry:
+        %buf = alloca [1024 x i8], align 16
+        br label %loop
+      loop:
+        %i = phi i64 [ 0, %entry ], [ %next, %loop ]
+        %sum = phi double [ 0.0, %entry ], [ %more, %loop ]
+        call void @fill(ptr %buf)
+        %f = sitofp i64 %i to double
+        %part = fmul double %f, %x
+        %more = fadd double %sum, %part
+        %next = add i64 %i, 1
+        %done = icmp eq i64 %next, %n
+        br i1 %done, label %out, label %loop
+      out:
+        ret double %more
+      }
+    LLVM
     # Match signed negative offsets from x29, independent of register order.
-    expect(cinder_spec_has_insn?(text, 0xA92003A0, 0xFFE003E0)).to eq(true)
-    expect(cinder_spec_has_insn?(text, 0xA96003A0, 0xFFE003E0)).to eq(true)
-    expect(cinder_spec_has_insn?(text, 0x6D2003A0, 0xFFE003E0)).to eq(true)
-    expect(cinder_spec_has_insn?(text, 0x6D6003A0, 0xFFE003E0)).to eq(true)
+    # -O3 on macOS stores and reloads integer registers one at a time.
+    [2, 3].each -> (level)
+      text = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(level)).text
+      expect(cinder_spec_has_insn?(text, 0xA92003A0, 0xFFE003E0)).to eq(level < 3)
+      expect(cinder_spec_has_insn?(text, 0xA96003A0, 0xFFE003E0)).to eq(level < 3)
+      expect(cinder_spec_has_insn?(text, 0x6D2003A0, 0xFFE003E0)).to eq(true)
+      expect(cinder_spec_has_insn?(text, 0x6D6003A0, 0xFFE003E0)).to eq(true)
 
   it "separates backward numbering from cycles and collapses dependent PHIs" ->
     ir = <<~LLVM
@@ -4975,7 +4998,11 @@ describe "Cinder scalar loop optimizations" ->
       fast += 1 if sym == name
       slow += 1 if sym == "_impl"
     expect(fast).to eq(1)
-    expect(slow).to eq(2)
+    # The fallback is the only call left: the export, a bare jump to the
+    # private body, shares its entry.
+    expect(slow).to eq(1)
+    entry = native.sym_off[native.sym_map["_impl"]]
+    expect(native.sym_off[native.sym_map["_bigint_gcd_any"]]).to eq(entry)
     expect(native.text_rel_sym.include?("_w_bigint_gcd")).to eq(false)
     plain = cinder_compile_ll_a64(ir, true, cfg, true)
     expect(plain.text_rel_sym.include?(name)).to eq(false)
@@ -5306,6 +5333,7 @@ describe "Cinder scalar loop optimizations" ->
     expect(fn_ir.val_slot[ids["i"]] == fn_ir.val_slot[ids["j"]]).to eq(false)
 
   it "coalesces a loop update only when the old value has no later readers" ->
+    # XOR, because a sum of the counter is evaluated without a loop.
     ir = <<~LLVM
       define i64 @series(i64 %n) {
       entry:
@@ -5317,7 +5345,7 @@ describe "Cinder scalar loop optimizations" ->
         br i1 %more, label %body, label %done
       body:
         %next = add i64 %i, 1
-        %sum = add i64 %total, %i
+        %sum = xor i64 %total, %i
         br label %test
       done:
         ret i64 %total
@@ -6248,3 +6276,5 @@ describe "Cinder scalar loop optimizations" ->
     join = fn_ir.blocks[left.insts[2].v0]
     expect(join.phis[0].extra[0][0]).to eq(branch.v2)
     expect(join.phis[0].extra[1][0]).to eq(branch.v1)
+
+spec_summary

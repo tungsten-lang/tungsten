@@ -775,6 +775,13 @@
   out << declare_fn_attrs("llvm.ceil.f64", "double", "double", intr_attrs)
   out << declare_fn_attrs("llvm.round.f64", "double", "double", intr_attrs)
   out << declare_fn_attrs("llvm.trunc.f64", "double", "double", intr_attrs)
+  # Two-lane forms and the all-lanes test, called by lane kernels
+  # (lowering/lane_kernel.w).
+  v2 = "<2 x double>"
+  out << declare_fn_attrs("llvm.fmuladd.v2f64", v2, v2 + ", " + v2 + ", " + v2, intr_attrs)
+  out << declare_fn_attrs("llvm.sqrt.v2f64", v2, v2, intr_attrs)
+  out << declare_fn_attrs("llvm.fabs.v2f64", v2, v2, intr_attrs)
+  out << declare_fn_attrs("llvm.vector.reduce.umin.v4i32", "i32", "<4 x i32>", intr_attrs)
   # IEEE-754-2019 minimumNumber/maximumNumber intrinsics (NaN = missing
   # data; single fminnm/fmaxnm on AArch64). The fused-pipeline raw f64
   # min/max combine calls these only when the host clang knows them

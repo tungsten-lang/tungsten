@@ -419,7 +419,10 @@
   # for w, prove the sign of (b-a)*w by ordered-ring multiplication.
   -> signed_product(fact, sign)
     c = fact.concl
-    strict = c.a.a.op == OP_LT
+    strict = c.a.a.op == OP_LT && sign.concl.a.a.op == OP_LT
+    if !strict && sign.concl.a.a.op == OP_LT
+      weak = @prover.auto_loaded_rule("le_of_lt." + @ty.name)
+      sign = @k.mp(@k.spec(sign.concl.b,@k.spec(@zero,weak)),sign)
     law = @prover.auto_loaded_rule((strict ? "mul_pos." : "mul_nonneg.") + @ty.name)
     minus = @k.mk_const("-", ty_funs([@ty, @ty], @ty))
     delta = mk_apps(minus, [c.b, c.a.b])
@@ -576,6 +579,94 @@
       rows.push([rest[0], poly_const(Q_ONE)])
     rows
 
+  # A strict premise B > 0 rules out E = 0 if a monomial multiple
+  # of E differs from B by squares. Infer the factor and its weight
+  # from a cancelled term. Multiplying equality needs no sign proof.
+  -> exclude_equality(goal,hints)
+    c = goal.concl.b
+    if goal.hyps.size+hints.size > 8 || cost(c.a.b,1)+cost(c.b,1) > 64 || !@nonlinear
+      return nil
+    premises = hints + goal.hyps.map(-> (h) @k.assume(h[1]))
+    bounds = premises.select(-> (th) binop_opcode(th.concl) == OP_LT && type_of(th.concl.b) == @ty)
+    if bounds.empty?()
+      return nil
+    initialize_search()
+    equation = difference(c)
+    if equation.empty?() || equation.size > 12
+      return nil
+    fuel = 16
+    bounds.each -> (th)
+      if cost(th.concl.a.b,1)+cost(th.concl.b,1) > 64
+        next
+      bound = difference(th.concl)
+      if bound.size > 12
+        next
+      bound.each -> (id,q)
+        equation.each -> (mid,r)
+          mono = @order.quotient(@ctx.monos[id],@ctx.monos[mid])
+          if mono == nil || mono.size > 4
+            next
+          if fuel <= 0
+            return nil
+          fuel -= 1
+          m = @ctx.intern_mono(mono)
+          weight = q_div(q,r)
+          residual = poly_add(poly_mul(equation,{m => weight},@ctx),poly_scale(bound,Q_NEG_ONE))
+          rows = gram_rows(residual,false)
+          if rows == nil
+            next
+          prepare_replay()
+          scaled = @k.assume(c)
+          if m != 0
+            scaled = @prover.combination_binop("*",@ty,scaled,@k.refl(monomial(m)))
+          bot = replay_rows(rows,[th,scaled],[Q_ONE,q_neg(weight)])
+          return @k.not_intro(c,bot)
+    nil
+
+  # Divide by known signed differences exactly. Repeated factors
+  # are allowed, but explore only one ordering of each product.
+  -> factor_bounds(poly,strict,bounds,start,chain,fuel)
+    i = start
+    while i < bounds.size && fuel[0] > 0
+      entry = bounds[i]
+      i += 1
+      steps = @order.reduce(poly,[entry],[],fuel)
+      if steps == nil || steps.empty?()
+        next
+      rest = {}
+      steps.each -> (s) rest[@ctx.intern_mono(s[2])] = s[1]
+      factors = chain + [entry[0]]
+      rows = rest.size == 1 && rest[0] != nil && rest[0][0] > 0 ? [] : gram_rows(rest,strict)
+      if rows != nil
+        # Gram elimination can discard a constant margin. Here it
+        # multiplies a nonconstant product and must be replayed too.
+        margin = rest[0] || Q_ZERO
+        rows.each -> (row)
+          a = row[1][0]
+          if a != nil
+            margin = q_sub(margin,q_mul(row[0],q_mul(a,a)))
+        return [rows,factors,margin]
+      if factors.size < 4
+        plan = factor_bounds(rest,strict,bounds,i-1,factors,fuel)
+        if plan != nil
+          return plan
+    nil
+
+  -> weighted_squares(poly,strict,premises)
+    bounds = []
+    premises.each -> (th)
+      c = th.concl
+      op = binop_opcode(c)
+      if (op != OP_LT && (strict || op != OP_LE)) || type_of(c.b) != @ty
+        next
+      if cost(c.a.b,1)+cost(c.b,1) > 64
+        next
+      p = difference(c)
+      head = @order.leading(p)
+      if head != 0 && p.size <= 8
+        bounds.push([th,p,head])
+    factor_bounds(poly,strict,bounds,0,[],[64])
+
   -> prove(goal, hints)
     c = goal.concl
     if cost(c.a.b, 1) + cost(c.b, 1) > 128 || !@nonlinear
@@ -593,6 +684,13 @@
       result = reduce(poly, strict, premises, facts, weights)
     plan = nil
     split = nil
+    weighted = nil
+    if result == nil && !premises.empty?() && poly.size <= 32
+      weighted = weighted_squares(poly,strict,premises)
+      if weighted != nil
+        facts.clear
+        weights.clear
+        result = weighted[0]
     if result == nil
       # The remaining searches use the original polynomial. Discard
       # partial cancellations from the unsuccessful reduction.
@@ -605,12 +703,30 @@
         split = split_square(poly, strict)
         if split == nil
           return PolynomialSign.new(@prover).prove_ordered(c, poly, @ctx, premises)
-    @zero = @prover.model_integer(@ty, 0)
-    @rule = @prover.nl_square_lemma(@ty, @zero)
+    prepare_replay()
     @prover.normalize_comparisons(@k.assume(@k.neg_tm(c)), facts)
     if facts.size != weights.size + 1
       return nil
     weights.push(Q_ONE)
+    if plan != nil
+      facts[0] = lifted_fact(poly, plan, facts[0])
+    if split != nil
+      return @prover.classical_by_contra(c, split_replay(split, facts[0]))
+    factors = []
+    if weighted != nil
+      factors = weighted[1]
+      if weighted[2][0] > 0
+        one = @prover.model_integer(@ty,1)
+        positive = mk_apps(@k.mk_const("<",ty_funs([@ty,@ty],ty_bool)),[@zero,one])
+        sign = @prover.d.eqt_elim(@k.compute(positive))
+        factors.each -> (th) sign = signed_product(th,sign)
+        facts.push(sign)
+        weights.push(weighted[2])
+    @prover.classical_by_contra(c, replay_rows(result, facts, weights, factors))
+
+  -> prepare_replay()
+    @zero = @prover.model_integer(@ty, 0)
+    @rule = @prover.nl_square_lemma(@ty, @zero)
     @times = @k.mk_const("*", ty_funs([@ty, @ty], @ty))
     @plus = @k.mk_const("+", ty_funs([@ty, @ty], @ty))
     @power = @k.mk_const("^", ty_funs([@ty, ty_nat], @ty))
@@ -618,13 +734,8 @@
     @ctx.atoms.each -> (_hash, bucket)
       bucket.each -> (pair) @atoms[pair[1]] = pair[0]
     @terms = {}
-    if plan != nil
-      facts[0] = lifted_fact(poly, plan, facts[0])
-    if split != nil
-      return @prover.classical_by_contra(c, split_replay(split, facts[0]))
-    @prover.classical_by_contra(c, replay_rows(result, facts, weights))
 
-  -> replay_rows(result, facts, weights)
+  -> replay_rows(result, facts, weights, factors = [])
     integer = @ty == TY_INT_SINGLETON
     result.each -> (entry)
       row = entry[1]
@@ -641,6 +752,8 @@
           scalar = mk_lit(integer ? q[0] : q, @ty)
           term = term == nil ? scalar : mk_apps(@times, [scalar, term])
         base = base == nil ? term : mk_apps(@plus, [base, term])
-      facts.push(@k.spec(base, @rule))
+      proof = @k.spec(base, @rule)
+      factors.each -> (th) proof = signed_product(th,proof)
+      facts.push(proof)
       weights.push(q_div(entry[0], [zmul(den, den), 1]))
     @k.farkas(facts, weights)

@@ -510,6 +510,11 @@
     @chart = nil
     @original = nil
     @internal = false
+    if job.is_a?(AuxiliaryLift)
+      @n = job.n
+      @start = job.start
+      @table = job.table
+      return realize_graded()
     if job.mode == :vector || job.mode == :mixed || job.mode == :adjoint
       return realize_vector(job)
     @start = @m+job.basis.size
@@ -523,6 +528,8 @@
     if !auxiliary(job)
       return false
     modules(job)
+    if job.mode == :plane
+      return realize_graded()
     if job.cross != nil
       return finish_frame(BracketFrame.new(@table,@system,@start+@d,@diagonal),true)
     @gradings = BracketGradings.new(@table)
@@ -537,8 +544,30 @@
       @degrees = @gradings.parity(@table,fixed) || (Array.new(@start,0)+Array.new(@n-@start,1))
     finish()
 
+  # A radical need not admit a split simple root system. Discover
+  # diagonal derivations directly and check every Jacobi triple.
+  -> realize_graded()
+    @internal = true
+    @roots = nil
+    @fundamental = []
+    @period = 0
+    @gradings = BracketGradings.new(@table)
+    fixed = []
+    @m.times -> (i) fixed.push(i)
+    @degrees = @gradings.relative(fixed) || Array.new(@n,0)
+    begin
+      verify()
+    rescue err
+      if err.to_s.starts_with?("grading: ")
+        return false
+      raise err
+    true
+
   -> build(limit = 4, modes = nil, height = nil, dimension = nil)
-    if !projections()
+    if modes != nil && (modes.include?(:equivariant) || modes.include?(:free_complement))
+      @square = TensorSquare.new(@system,@ctx)
+      @omega = nil
+    elsif !projections()
       return nil
     @search = ConstructionSearch.new(self,@d,@omega,height,dimension)
     @fit = @search.discover(limit,modes || [:vector,:none,:patterns,:diagonal,:full,:cross])
@@ -611,7 +640,7 @@
     @lines = []
 
   -> representation(@name,@n,@m,@system)
-    @rank = @system.simple.size
+    @rank = @system == nil ? 0 : @system.simple.size
     @p = []
     @m.times -> (i) @p.push("p"+(i+1).to_s)
 
@@ -724,10 +753,15 @@
     @lines.push("  simp only \[[d], [h].variation, [h].upper, [h].lower, [h].cross, [h].pair] <;> ring")
 
   -> stabilizer()
-    report("stabilizer")
+    if @system.kind == nil
+      @lines.push("-- [@name] dimension [@n] stabilizer [@m] in original coordinates")
+    else
+      report("stabilizer")
     bilinear("derive","p x",@space.action,axes("p",@m)+axes("x",@n))
     independent()
     stationary()
+    if @system.kind == nil
+      return
     roots()
     weight_definitions()
     @system.roots.each -> (k)
@@ -753,7 +787,8 @@
     rows
 
   -> extension(lie)
-    report("adjoint")
+    if @system != nil
+      report("adjoint")
     fit = lie.fit
     @lines.push("-- [@name] DETOUR " + lie.search.tried.join(",") + " cost " + lie.search.frontier.cost.to_s)
     @lines.push("-- [@name] copies [fit.copies] unknowns [fit.width] auxiliary " + fit.basis.size.to_s + " Jacobi " + lie.checks.to_s)
@@ -765,28 +800,31 @@
       @lines.push("-- [@name] output "+fit.mode.to_s)
       if fit.mode == :cross
         @lines.push("-- [@name] production vector exchange -1 volume 3")
+      if fit.mode == :plane
+        @lines.push("-- [@name] production vector exchange -1 plane 2")
     else
       @lines.push("-- [@name] relative " + lie.degrees.join(","))
     lie.fundamental.each_with_index -> (v,i)
       @lines.push("-- [@name] fundamental " + @p[@system.simple[i]] + " " + v.join(","))
     grading_vector(lie.period == 2 ? lie.degrees.map(-> (d) 1-2*d) : lie.degrees)
     @lines.push("-> [@name].basis (j i : ℕ) : [@field] := if i = j then 1 else 0")
-    weight_definitions()
-    a = axes("a",@rank)
-    b = axes("b",@rank)
-    t = Array.new(@n,"0")
-    e = Array.new(@n,"0")
-    f = Array.new(@n,"0")
-    ab = []
-    @system.simple.each_with_index -> (k,i)
-      e[k] = a[i]
-      pair = @system.opposite[i]
-      f[pair[0]] = lit(pair[1]) + "*" + b[i]
-      ab.push("("+a[i]+"*"+b[i]+")")
-    @system.diagonal.each_with_index -> (k,i) t[k] = diagonal(i,a)
-    vector("torus","(a : [@vec]) ",t)
-    vector("plus","(a : [@vec]) ",e)
-    vector("minus","(b : [@vec]) ",f)
+    if @system != nil
+      weight_definitions()
+      a = axes("a",@rank)
+      b = axes("b",@rank)
+      t = Array.new(@n,"0")
+      e = Array.new(@n,"0")
+      f = Array.new(@n,"0")
+      ab = []
+      @system.simple.each_with_index -> (k,i)
+        e[k] = a[i]
+        pair = @system.opposite[i]
+        f[pair[0]] = lit(pair[1]) + "*" + b[i]
+        ab.push("("+a[i]+"*"+b[i]+")")
+      @system.diagonal.each_with_index -> (k,i) t[k] = diagonal(i,a)
+      vector("torus","(a : [@vec]) ",t)
+      vector("plus","(a : [@vec]) ",e)
+      vector("minus","(b : [@vec]) ",f)
     components = []
     deps = @g.zero(@n)
     bracket_rows(lie.table,deps).each_with_index -> (terms,k)
@@ -804,20 +842,22 @@
         lhs = "[op] ([grade] x) y + [op] x ([grade] y)"
         eigen = lie.degrees[k]
       identity("homogeneous"+i.to_s,"x y",lhs+" = ([eigen])*[op] x y",[label,"grading"])
-      index = @system.diagonal.index(k)
-      rhs = index == nil ? "0" : diagonal(index,ab)
-      identity("coroot"+i.to_s,"a b","[op] ([@name].plus a) ([@name].minus b) = "+rhs,[label,"plus","minus"])
-      target = "0"
-      defs = [label,"torus"]
-      if index == nil
-        target = weight(k)+" a*x [i]"
-        defs.push("w"+i.to_s)
-      identity("eigen"+i.to_s,"a x","[op] ([@name].torus a) x = "+target,defs)
+      if @system != nil
+        index = @system.diagonal.index(k)
+        rhs = index == nil ? "0" : diagonal(index,ab)
+        identity("coroot"+i.to_s,"a b","[op] ([@name].plus a) ([@name].minus b) = "+rhs,[label,"plus","minus"])
+        target = "0"
+        defs = [label,"torus"]
+        if index == nil
+          target = weight(k)+" a*x [i]"
+          defs.push("w"+i.to_s)
+        identity("eigen"+i.to_s,"a x","[op] ([@name].torus a) x = "+target,defs)
     vector("bracket","(x y : [@vec]) ",components)
     jacobi(deps)
     if lie.internal
       output_laws(lie)
-    reflections()
+    if @system != nil
+      reflections()
 
   # First select the output and its inner projections. Each of these
   # components is already a scalar polynomial, so one parallel expansion
@@ -829,7 +869,8 @@
       names = indices.keys.map -> (l) @name + ".b" + (l+1).to_s
       @lines.push("+ [@name].jacobi[i] (x y z : [@vec]) : [op] ([op] x y) z [i] + [op] ([op] y z) x [i] + [op] ([op] z x) y [i] = 0")
       @lines.push("  simp only \[[op], [@name].b[i]]")
-      @lines.push("  ring \[" + names.join(", ") + "]")
+      if !names.empty?()
+        @lines.push("  ring \[" + names.join(", ") + "]")
 
   -> emit()
     @lines = []
@@ -845,9 +886,13 @@
   -> construct(lie)
     representation(@source+"Stab",@grammar.n,@space.free.size,lie.system)
     stabilizer()
-    tensor_laws(lie.square)
-    if lie.internal
-      projection_laws(lie)
+    if lie.fit.is_a?(AuxiliaryLift)
+      @lines.push(SplitObstruction.new(@source,@g,@ty,@frame).span_certificate())
+      commutator_laws()
+    else
+      tensor_laws(lie.square)
+      if lie.internal
+        projection_laws(lie)
     representation(@source+"Grade",lie.n,lie.n,lie.roots)
     extension(lie)
     @lines.join("\n")
@@ -910,19 +955,29 @@
 
 + ExtensionCertificate < ExceptionalCertificate
   -> new(@source,@g,@ty,poly,height = nil,max_copies = 4,@dimension = nil,cross = false)
+    @unrestricted = cross == :unrestricted
     @field = @ty.name == "rat" ? "ℚ" : "ℝ"
     @vec = "ℕ → " + @field
     basis = RepresentationBasis.new(@g,poly,height)
     if @dimension != nil && @dimension > basis.original.free.size+max_copies*(@g.dim+max_copies)
       raise "search: requested dimension exceeds the copy capacity"
+    native = cross == :equivariant || cross == :free_complement
     fit = -> (frame)
       model = GradedLieAlgebra.new(frame.mod,frame.system,@g.ctx)
-      @lie = model.build(max_copies,cross ? [:cross] : nil,height,@dimension)
+      modes = cross == :unrestricted ? [:plane,:cross] : (cross ? [:cross] : nil)
+      if native
+        modes = [cross]
+      @lie = model.build(max_copies,modes,height,@dimension)
       # Changing basis preserves the kernel dimension of equivariance.
-      if @lie == nil && max_copies == 1 && alternating_obstruction(model.square,frame.space.free.size) != nil
+      if !native && @lie == nil && max_copies == 1 && alternating_obstruction(model.square,frame.space.free.size) != nil
         raise "search: no nonzero alternating equivariant map on one copy, use --prove-impossible --max-copies 1"
       @lie != nil
-    @frame = basis.discover(fit)
+    if native
+      @frame = basis.native()
+      if !fit.call(@frame)
+        raise "form: no compatible extension"
+    else
+      @frame = basis.discover(fit)
     if @frame == nil
       if height != nil && basis.trace.squares != nil
         raise "search: trace obstruction to a nonzero split symmetry, use --prove-impossible"
@@ -1002,7 +1057,9 @@
   -> output_laws(lie)
     h = @name
     f = lie.fit
-    if f.mode == :cross
+    if f.is_a?(AuxiliaryLift)
+      return lift_laws(lie)
+    if f.mode == :cross || f.mode == :plane
       return cross_laws(lie)
     (f.vectors+f.adjoints).each -> (entry)
       @lines.push("-- [h] coefficient "+@projections[entry[0].offset]+" "+lit(entry[1]))
@@ -1049,25 +1106,30 @@
     p = lie.square.channels[:adjoint].select(-> (v) v.part.sign == -1)[0]
     moment = st+"."+@projections[p.offset]
     product = st+"."+@projections[f.cross.channel.offset]
-    scale = q_mul(lie.moment_scale,f.mix[0][2])
-    @lines.push("-- [h] cross [moment] "+lit(scale)+" [product]")
-    basis_laws(lie.chart)
-    components = []
-    bracket_rows(lie.original,@g.zero(@n)).each_with_index -> (terms,k)
-      i = k+1
-      scalar("raw[i]","x y",sum_tree(terms))
-      components.push("[h].raw[i] x y")
-    transport_laws(lie,components)
-    copy_actions(3)
-    auxiliary_actions(lie,scale)
+    r = f.copies
+    component = lie.original == nil ? "b" : "raw"
+    if lie.original != nil
+      scale = q_mul(lie.moment_scale,f.mix[0][2])
+      @lines.push("-- [h] cross [moment] "+lit(scale)+" [product]")
+      basis_laws(lie.chart)
+      components = []
+      bracket_rows(lie.original,@g.zero(@n)).each_with_index -> (terms,k)
+        i = k+1
+        scalar("raw[i]","x y",sum_tree(terms))
+        components.push("[h].raw[i] x y")
+      transport_laws(lie,components)
+    copy_actions(r)
+    auxiliary_actions(lie,component)
     pair = []
     lie.omega.each_with_index -> (row,i)
       row.each -> (j,q) pair.push(lit(q)+"*x "+(i+1).to_s+"*y "+(j+1).to_s)
     scalar("pair","x y",sum_tree(pair))
     outputs = []
     @n.times -> (_) outputs.push([])
-    3.times -> (i)
-      3.times -> (j)
+    xs = ["x1","x2","x3"][0...r].join(" ")
+    ys = ["y1","y2","y3"][0...r].join(" ")
+    r.times -> (i)
+      r.times -> (j)
         args = " x"+(i+1).to_s+" y"+(j+1).to_s+" "
         if f.mix[i][j] != nil
           a.times -> (k) outputs[k].push(lit(q_mul(lie.moment_scale,f.mix[i][j]))+"*[moment]"+args+(k+1).to_s)
@@ -1077,45 +1139,63 @@
           d.times -> (k) outputs[start+term[0]*d+k].push(lit(term[1])+"*[product]"+args+(k+1).to_s)
     @n.times -> (k)
       i = k+1
-      lhs = "[h].raw[i] ([h].blocks x1 x2 x3) ([h].blocks y1 y2 y3)"
-      @lines.push("+ [h].output[i] (x1 x2 x3 y1 y2 y3 : [@vec]) : "+lhs+" = "+sum_tree(outputs[k]))
+      lhs = "[h].[component][i] ([h].blocks [xs]) ([h].blocks [ys])"
+      @lines.push("+ [h].output[i] ([xs] [ys] : [@vec]) : "+lhs+" = "+sum_tree(outputs[k]))
       op = k < a ? moment : (k < start ? "[h].pair" : product)
-      @lines.push("  simp only \[[h].raw[i], [h].blocks, [op]] <;> ring")
+      @lines.push("  simp only \[[h].[component][i], [h].blocks, [op]] <;> ring")
 
-  # The auxiliary acts faithfully on the copy space. Recover its three
-  # coordinates from pivot entries and verify that it preserves the
-  # same nondegenerate form as the adjoint coefficient.
-  -> auxiliary_actions(lie,scale)
+  # Recover the auxiliary coordinates from pivot entries and check
+  # the form determined by the fitted adjoint coefficients, even
+  # when it has a radical.
+  -> auxiliary_actions(lie,component)
     h = @name
     d = lie.square.d
-    start = lie.m+3
     f = lie.fit
+    r = f.copies
+    start = lie.m+f.basis.size
     terms = []
-    3.times -> (_) terms.push([])
+    r.times -> (_) terms.push([])
     f.basis.each_with_index -> (op,i)
       op.each -> (id,q)
-        terms[id / 3].push(lit(q)+"*p "+(i+1).to_s+"*x "+(id%3+1).to_s)
+        terms[id / r].push(lit(q)+"*p "+(i+1).to_s+"*x "+(id%r+1).to_s)
     vector("act","(p x : [@vec]) ",terms.map(-> (row) sum_tree(row)))
-    vector("aux","(p : [@vec]) ",Array.new(lie.m,"0")+axes("p",3))
-    scalar("metric","x y",lit(scale)+"*(x 1*y 3+x 2*y 2+x 3*y 1)")
+    vector("aux","(p : [@vec]) ",Array.new(lie.m,"0")+axes("p",f.basis.size))
+    if f.mode == :cross
+      scale = q_mul(lie.moment_scale,f.mix[0][2])
+      scalar("metric","x y",lit(scale)+"*(x 1*y 3+x 2*y 2+x 3*y 1)")
+    else
+      metric = []
+      f.mix.each_with_index -> (row,i)
+        row.each -> (j,q)
+          metric.push(lit(q_mul(lie.moment_scale,q))+"*x "+(i+1).to_s+"*y "+(j+1).to_s)
+      scalar("metric","x y",sum_tree(metric))
+      if f.mix[0].empty?()
+        identity("radical","x","[h].metric ([h].basis 1) x = 0",["metric","basis"])
+      if f.basis[0].keys == [1]
+        2.times -> (k)
+          i = k+1
+          identity("squareZero[i]","p q x","[h].act p ([h].act q x) [i] = 0",["act"])
     identity("skewMetric","p x y","[h].metric ([h].act p x) y + [h].metric x ([h].act p y) = 0",["metric","act"])
     f.columns.each_with_index -> (id,k)
       i = k+1
-      row = id / 3+1
-      col = id%3+1
+      row = id / r + 1
+      col = id%r+1
       identity("faithful[i]","p","[h].act p ([h].basis [col]) [row] = p [i]",["act","basis"])
-      identity("dual[i]","x","[h].metric x ([h].basis "+(4-i).to_s+")*"+lit(q_div(Q_ONE,scale))+" = x [i]",["metric","basis"])
+      if f.mode == :cross
+        identity("dual[i]","x","[h].metric x ([h].basis "+(4-i).to_s+")*"+lit(q_div(Q_ONE,scale))+" = x [i]",["metric","basis"])
     # Restrict each input coordinate separately to the copy space.
-    vector("slice","(x y z : [@vec]) (j : ℕ) ",["x j","y j","z j"])
+    variables = ["x","y","z"][0...r]
+    names = variables.join(" ")
+    vector("slice","([names] : [@vec]) (j : ℕ) ",variables.map(-> (x) x+" j"))
     @n.times -> (k)
       i = k+1
       rhs = "0"
       if k >= start
         axis = (k-start) % d + 1
         block = (k-start) / d + 1
-        rhs = "[h].act p ([h].slice x y z [axis]) [block]"
-      lhs = "[h].raw[i] ([h].aux p) ([h].blocks x y z)"
-      identity("auxAction[i]","p x y z",lhs+" = "+rhs,["raw[i]","aux","blocks","act","slice"])
+        rhs = "[h].act p ([h].slice [names] [axis]) [block]"
+      lhs = "[h].[component][i] ([h].aux p) ([h].blocks [names])"
+      identity("auxAction[i]","p "+names,lhs+" = "+rhs,[component+i.to_s,"aux","blocks","act","slice"])
 
   -> basis_laws(chart)
     h = @name
@@ -1145,7 +1225,8 @@
 
   -> stationary()
     h = @name
-    @lines.push("-- [h] frame "+@frame.route+" cost "+@frame.frontier.cost.to_s)
+    if @frame.route != "native"
+      @lines.push("-- [h] frame "+@frame.route+" cost "+@frame.frontier.cost.to_s)
     if @frame.frames > 1
       @lines.push("-- [h] split forms "+@frame.frames.to_s+" reused "+@frame.reused.to_s)
     if @frame.direction != nil
@@ -1191,9 +1272,9 @@
     op = raw ? "original" : "bracket"
     label = raw ? "raw" : "b"
     low = region == :head ? 0 : (region == :auxiliary ? @space.free.size : start)
-    high = region == :head ? (copies == 1 ? @n : @space.free.size) : (region == :auxiliary ? start : @n)
+    high = region == :head ? (copies == 1 && !@lie.fit.is_a?(AuxiliaryLift) ? @n : @space.free.size) : (region == :auxiliary ? start : @n)
     d.times -> (i)
-      a = start+i
+      a = (@lie.fit.mode == :plane && region == :head ? @n-d : start)+i
       d.times -> (j)
         b = @n-d+j
         if a < b && table[a][b] != nil
@@ -1233,6 +1314,38 @@
       @lines.push("+ [h].module[i] (p [names] : [@vec]) : [h].[bracket] ([h].head p) ([h].blocks [names]) [i] = "+target)
       @lines.push("  simp only \[[h].[bracket], [h].[component][i], [h].head, [h].blocks, [st].derive] <;> ring")
 
+  # Replay the subalgebra and every input action in the same coordinates
+  # as Jacobi. In the equivariant search also check that H preserves Z.
+  -> lift_laws(lie)
+    h = @name
+    m = lie.m
+    st = @source+"Stab"
+    f = lie.fit
+    copy_actions(f.copies)
+    stable = f.mode == :equivariant
+    if stable
+      vector("extra","(q x : [@vec]) ",Array.new(m,"0")+axes("q",m)+axes("x",@grammar.n))
+    @n.times -> (k)
+      i = k+1
+      rhs = k < m ? "[st].commute p q [i]" : "0"
+      @lines.push("+ [h].subalgebra[i] (p q : [@vec]) : [h].b[i] ([h].head p) ([h].head q) = "+rhs)
+      @lines.push("  simp only \[[h].b[i], [h].head, [st].commute] <;> ring")
+      if stable
+        rhs = "0"
+        if k >= m && k < 2*m
+          rhs = "[st].commute p q "+(i-m).to_s
+        elsif k >= 2*m && k < f.start
+          rhs = "[st].derive p x "+(i-2*m).to_s
+        @lines.push("+ [h].stable[i] (p q x : [@vec]) : [h].b[i] ([h].head p) ([h].extra q x) = "+rhs)
+        @lines.push("  simp only \[[h].b[i], [h].head, [h].extra, [st].commute, [st].derive] <;> ring")
+    claims = []
+    [["nonzero",:head],["auxiliaryOutput",:auxiliary],["moduleOutput",:module]].each -> (pair)
+      if !witness(f.copies,pair[0],pair[1])
+        raise "grading: inactive mixed output"
+      claims.push(@witness)
+    @lines.push("+ [h].active : "+claims.join(" ∧ "))
+    @lines.push("  exact ⟨[h].nonzero,[h].auxiliaryOutput,[h].moduleOutput⟩")
+
   -> minimum()
     copies = @lie.fit.copies
     if @dimension != nil
@@ -1243,13 +1356,25 @@
       r = copies-1
       if (r > 0 && @dimension <= m+r*(d+r)) || @lie.n != @dimension
         return nil
-    elsif copies > 2 && @lie.fit.mode != :cross
+    elsif copies > 2 && (@lie.fit.mode != :cross || @unrestricted)
       return nil
     construct(@lie)
+    if @lie.fit.is_a?(AuxiliaryLift)
+      if copies == 2
+        lower = CopyObstruction.new(@source,@g,@ty,@frame).missing_output(@lie.square,false,false,@lie.search.absent)
+        if lower == nil
+          return nil
+        @lines.push(lower)
+      @lines.push("-- [@name] minimum scope three active outputs "+@lie.fit.mode.to_s)
+      @lines.push("-- [@name] minimum copies [copies]")
+      return @lines.join("\n")
     if !witness(copies)
       return nil
+    if @lie.fit.mode == :plane || @lie.fit.mode == :cross
+      if !witness(copies,"auxiliaryOutput",:auxiliary) || !witness(copies,"moduleOutput",:module)
+        return nil
     if @dimension != nil
-      if copies > 1 && @lie.fit.mode != :cross
+      if copies > 1 && @lie.fit.mode != :cross && @lie.fit.mode != :plane
         copy_actions(copies)
       aux = @lie.fit.basis.size
       head = @n-copies*d-aux
@@ -1259,9 +1384,13 @@
       # bracket can be smaller than the original stabilizer.
       if copies > 1
         @lines.push(copy_bound(@name,m,d,@dimension,copies))
-    elsif @lie.fit.mode == :cross
-      if !witness(copies,"auxiliaryOutput",:auxiliary) || !witness(copies,"moduleOutput",:module)
+    elsif @lie.fit.mode == :plane
+      lower = CopyObstruction.new(@source,@g,@ty,@frame).no_scalar(@lie.square)
+      if lower == nil
         return nil
+      @lines.push(lower)
+      @lines.push("-- [@name] minimum scope active outputs, arbitrary copy pairing")
+    elsif @lie.fit.mode == :cross
       MixedMinimum.new(@name,@field,@lines).emit()
       @lines.push("-- [@name] minimum scope active auxiliary and module outputs")
     elsif copies == 2

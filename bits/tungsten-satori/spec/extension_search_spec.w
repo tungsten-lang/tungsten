@@ -138,11 +138,12 @@ first = RepresentationBasis.new(g,form).discover()
 if first.route != "identity" || first.system.kind != "B2"
   raise "wrong initial weight basis"
 
-# A Jacobi-compatible parity bracket still has a zero weight outside
-# its torus. With only one copy no split output fits at height two.
+# The extra zero weight acts on a double weight space. Requiring a
+# rational split recovers 2/7 even when the height box has only zero.
 single = GradedLieAlgebra.new(first.mod,first.system,g.ctx)
-if single.build(1,nil,2) != nil || !single.search.tried.include?("1/moments")
-  raise "premature acceptance of a nonsplit bracket"
+if single.build(1,nil,1) == nil || single.roots.kind != "A3" ||
+    single.fit.adjoints[0][1] != [2,7] || single.checks != 455
+  raise "missed the rational square class"
 
 # Disable the smaller support patterns to exercise the full two-copy
 # kernel. The one-copy equations fail, then a direction in a kernel
@@ -170,19 +171,26 @@ if scan.spectra+scan.pruned+scan.symmetric+scan.permuted != scan.probes || scan.
     scan.pruned == 0 || scan.symmetric == 0 || scan.permuted == 0
   raise "expected trace and symmetry pruning"
 
-# Resume inside a route, with fresh coefficients and grading data.
+# Impose the fixed coefficient -1 to force the search to resume
+# inside a route even though a free coefficient now succeeds at once.
 chosen = nil
 fit_one_copy = -> (basis)
   model = GradedLieAlgebra.new(basis.mod,basis.system,g.ctx)
-  chosen = model.build(1,nil,3)
-  chosen != nil
+  if !model.projections()
+    return false
+  p = model.square.channels[:adjoint][0]
+  job = VectorConstruction.new(nil,p).combine([],[[p,Q_NEG_ONE]],1)
+  if model.realize(job)
+    chosen = model
+    true
+  else
+    false
 winner = RepresentationBasis.new(g,form,3).discover(fit_one_copy)
 if winner == nil || winner.route != "directions" || winner.frames != 19 ||
-    chosen.system != winner.system || chosen.roots.kind != "A3" || chosen.checks != 455 ||
-    chosen.fit.adjoints[0][1] != Q_NEG_ONE
+    chosen.system != winner.system || chosen.roots.kind != "A3" || chosen.checks != 455
   raise "failed to resume from the winning basis"
-# Replay both kinds of obstruction. A bounded miss on the five-variable
-# form above must never become a one-copy certificate.
+# Replay both kinds of obstruction. The five-variable form above must
+# never yield a one-copy obstruction.
 s = Session.new(".")
 s.quiet = true
 s.no_cache = true

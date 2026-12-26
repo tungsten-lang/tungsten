@@ -1,0 +1,59 @@
+-- A square sum depends only on the symmetrization of its summand.
+-- The diagonal is included, so no exceptional treatment at zero is needed.
+import arith
+
++ sum_below.symmetrize.nat (f g : ℕ → ℕ → ℕ) (n : ℕ)
+    (pair : ∀ i j, f i j + f j i = g i j + g j i) :
+    (∑ i < n, ∑ j < n, f i j) = (∑ i < n, ∑ j < n, g i j)
+  have h : (∑ i < n, ∑ j < n, f i j + f j i) = (∑ i < n, ∑ j < n, g i j + g j i)
+    apply sum_below.congr
+    intro i hi
+    apply sum_below.congr
+    intro j hj
+    exact pair i j
+  simp only [sum_add.nat] at h
+  have a := sum_below.swap.nat f n n
+  have b := sum_below.swap.nat g n n
+  linarith
+
++ sum_below.symmetrize.int (f g : ℕ → ℕ → ℤ) (n : ℕ)
+    (pair : ∀ i j, f i j + f j i = g i j + g j i) :
+    (∑ i < n, ∑ j < n, f i j) = (∑ i < n, ∑ j < n, g i j)
+  have h : (∑ i < n, ∑ j < n, f i j + f j i) = (∑ i < n, ∑ j < n, g i j + g j i)
+    apply sum_below.congr
+    intro i hi
+    apply sum_below.congr
+    intro j hj
+    exact pair i j
+  simp only [sum_add.int] at h
+  have a := sum_below.swap.int f n n
+  have b := sum_below.swap.int g n n
+  linarith
+
++ sum_below.symmetrize.rat (f g : ℕ → ℕ → ℚ) (n : ℕ)
+    (pair : ∀ i j, f i j + f j i = g i j + g j i) :
+    (∑ i < n, ∑ j < n, f i j) = (∑ i < n, ∑ j < n, g i j)
+  have h : (∑ i < n, ∑ j < n, f i j + f j i) = (∑ i < n, ∑ j < n, g i j + g j i)
+    apply sum_below.congr
+    intro i hi
+    apply sum_below.congr
+    intro j hj
+    exact pair i j
+  simp only [sum_add.rat] at h
+  have a := sum_below.swap.rat f n n
+  have b := sum_below.swap.rat g n n
+  linarith
+
++ sum_below.symmetrize.real (f g : ℕ → ℕ → ℝ) (n : ℕ)
+    (pair : ∀ i j, f i j + f j i = g i j + g j i) :
+    (∑ i < n, ∑ j < n, f i j) = (∑ i < n, ∑ j < n, g i j)
+  have h : (∑ i < n, ∑ j < n, f i j + f j i) = (∑ i < n, ∑ j < n, g i j + g j i)
+    apply sum_below.congr
+    intro i hi
+    apply sum_below.congr
+    intro j hj
+    exact pair i j
+  simp only [sum_add.real] at h
+  have a := sum_below.swap.real f n n
+  have b := sum_below.swap.real g n n
+  linarith

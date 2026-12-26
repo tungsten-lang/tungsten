@@ -1,0 +1,17 @@
+import algebra.finite_moments
+
++ problem.population_at (m p : ℕ) (x u v : ℕ → ℕ) (index : p < m)
+    (distinct : ∀ i < m, ∀ j < m, i ≠ j → x i ≠ x j)
+    (data : ∀ k < m, (∑ i < m, u i*x i^k) = (∑ i < m, v i*x i^k)) : u p=v p
+
++ problem.signed_at (x u v : ℕ → ℤ) (n i : ℕ)
+    (data : ∀ k < n, (∑ j < n, u j*x j^k) = (∑ j < n, v j*x j^k))
+    (distinct : ∀ j < n, ∀ l < n, j ≠ l → x j ≠ x l) (index : i < n) : u i=v i
+
++ problem.isolated_at (m : ℕ) (x u v : ℕ → ℚ) (a r s : ℚ)
+    (gap : ∀ j < m, a ≠ x j)
+    (data : ∀ k < m+1, r*a^k + (∑ i < m, u i*x i^k) = s*a^k + (∑ i < m, v i*x i^k)) : r=s
+
++ problem.spectral_mass (m : ℕ) (a b c : ℝ) (f g h : ℕ → ℝ)
+    (gap : ∀ j < m, a ≠ f j)
+    (data : ∀ k < m+1, b*a^k + (∑ i < m, g i*f i^k) = c*a^k + (∑ i < m, h i*f i^k)) : b=c

@@ -25,6 +25,7 @@ bin/tungsten -o /tmp/satori --release --no-lto bits/tungsten-satori/bin/satori.w
 H=bits/tungsten-satori/benchmarks/history
 ruby "$H/run.rb" /tmp/satori > /tmp/history.tsv
 diff -u "$H/results.tsv" /tmp/history.tsv
+ruby "$H/run.rb" --with-descent /tmp/satori > /tmp/history-descent.tsv
 ```
 
 The [runner](run.rb) tries bare `auto` and then `prove` with the default
@@ -35,33 +36,37 @@ with `--audit --no-cache` under Satori's existing kernel and arithmetic,
 ring and SAT checkers. The runner rejects admitted proofs and custom axiom
 dependencies. It checks that failed attempts identify the intended
 open goal. A goal earns credit only in the first successful column.
+The optional `--with-descent` run retries the remaining statements with
+`import pythagorean`, which includes `fermat_descent`.
 
 ## Results
 
 | Statements | Default auto | Further discovery | With recurrence, auto | With recurrence, further discovery | Open |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [Classical geometry and arithmetic](01_classical.sat) | 14 | 0 | 1 | 0 | 3 |
-| [Algebra and equations](02_algebra.sat) | 15 | 0 | 0 | 0 | 3 |
-| [Early modern identities and sums](03_early_modern.sat) | 12 | 0 | 3 | 0 | 3 |
-| [Linear algebra, inequalities and logic](04_nineteenth.sat) | 15 | 0 | 1 | 0 | 2 |
-| [Analysis and algebraic certificates](05_analysis.sat) | 15 | 1 | 0 | 1 | 1 |
+| [Classical geometry and arithmetic](01_classical.sat) | 16 | 0 | 2 | 0 | 0 |
+| [Algebra and equations](02_algebra.sat) | 18 | 0 | 0 | 0 | 0 |
+| [Early modern identities and sums](03_early_modern.sat) | 12 | 0 | 4 | 0 | 2 |
+| [Linear algebra, inequalities and logic](04_nineteenth.sat) | 16 | 1 | 1 | 0 | 0 |
+| [Analysis and algebraic certificates](05_analysis.sat) | 16 | 1 | 0 | 1 | 0 |
 | [Fermat and theta-lift probes](06_bridges.sat) | 5 | 2 | 0 | 2 | 1 |
-| **Total** | **76** | **3** | **5** | **3** | **13** |
+| **Total** | **83** | **4** | **7** | **3** | **3** |
 
-The first five groups yielded 78/90 and the last group 9/10.
-[Results by statement](results.tsv) list all 87 successes and 13 misses.
-The release at `59472bc2d` solved 84 under the same protocol. The
-three gains were the Frey cubic from its roots, the conditional
-perfect-power identity and the scalar theta balance. No previously
-solved goal became open.
-Bare `auto` proved the four-square identity, the three-dimensional
-Cauchy–Schwarz inequality, and the Motzkin and Robinson inequalities.
-The recurrence library enabled the odd-number sum, the triangular sum,
-the sums of squares and cubes and the finite geometric sum. Discovery
-also synthesized a sum-of-squares certificate and a stereographic
-coordinate. Unsolved examples range from the equation x² + 10x = 39
-over ℕ and irrationality of √2 to Cantor's diagonal argument and FLT.
-An open result records search failure under this protocol.
+The [standard results](results.tsv) rose from 87 to **97/100** on the
+same statements and import schedule. Every previous success remained
+in its original column. Bare `auto` added intersecting chords, Euclid's
+common divisor argument, a negative discriminant, x² + 10x = 39, the
+Pascal step, Cantor's diagonal and Jensen's square inequality. Discovery
+proposed the injection x ↦ x+1. With `arith`, the solver used a registered
+Bernoulli inequality and specialized a [descent lemma](../../prelude/square_descent.sat)
+at consecutive squares bracketing 2.
+
+**With descent the score is 99/100.** Two additional statements use
+handwritten library proofs. The [right-triangle proof](../../prelude/pythagorean.sat)
+reduces a common prime factor or parametrizes a primitive triangle twice
+to decrease the hypotenuse. The [fourth-power proof](../../prelude/fermat_descent.sat)
+rules out positive inputs. Search converts this exclusion into a proof
+that one input is zero. These two successes measure application of a
+known result. General FLT remains open in both runs.
 
 ## What information did the solver get?
 

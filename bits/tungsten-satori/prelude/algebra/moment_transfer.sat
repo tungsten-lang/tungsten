@@ -1,0 +1,212 @@
+-- Two lists of n and m weighted points have the same integral against
+-- every function if their moments agree for 0 ≤ k < n+m. Locations
+-- may repeat or differ between lists. Weights may have either sign.
+--
+-- First work on a single list with vanishing moments. Peel off the
+-- last location b, using f(t) = f(b) + (t-b) g(t). Multiplying each
+-- weight by (t-b) kills the endpoint and reduces the moment count by
+-- one. At t=b the value of g is irrelevant. Finally concatenate the
+-- two lists, negating the weights of the second.
+import arith
+
++ moment.divide.rat (f : ℚ → ℚ) (b t : ℚ) :
+    f t = (t-b) * ((f t-f b)/(t-b)) + f b
+  by_cases h : t=b
+  · rw [h]
+    ring
+  · have nz : t-b ≠ 0 := by linarith
+    field_simp
+
++ moment.peel.rat (x u : ℕ → ℚ) (n : ℕ) (f g : ℚ → ℚ) (b c : ℚ)
+    (law : ∀ t, f t = (t-b)*g t + c) :
+    (∑ i < n, u i*f (x i)) =
+    (∑ i < n, ((x i-b)*u i)*g (x i)) + c * (∑ i < n, u i)
+  have e : ∀ i < n, u i*f (x i) = ((x i-b)*u i)*g (x i) + c*u i
+    intro i hi
+    rw [law (x i)]
+    ring
+  rw [sum_below.congr (fun i => u i*f (x i))
+      (fun i => ((x i-b)*u i)*g (x i) + c*u i) n e, sum_add.rat, sum_const_mul.rat]
+
++ moment.reduce.rat (x u : ℕ → ℚ) (b : ℚ) (n k : ℕ) :
+    (∑ i < n, ((x i-b)*u i)*x i^k) =
+    (∑ i < n, u i*x i^(k+1)) - b * (∑ i < n, u i*x i^k)
+  have e : ∀ i < n, ((x i-b)*u i)*x i^k =
+      u i*x i^(k+1) - b*(u i*x i^k)
+    intro i hi
+    rw [pow_succ.rat]
+    ring
+  rw [sum_below.congr (fun i => ((x i-b)*u i)*x i^k)
+      (fun i => u i*x i^(k+1) - b*(u i*x i^k)) n e, sum_sub.rat, sum_const_mul.rat]
+
++ moment.vanish.rat (x : ℕ → ℚ) (n : ℕ) :
+    ∀ u : ℕ → ℚ, (∀ k < n, (∑ i < n, u i*x i^k) = 0) →
+    ∀ f : ℚ → ℚ, (∑ i < n, u i*f (x i)) = 0
+  induction n with u h f n ih u h f
+  · simp
+  · rw [succ_eq_add_one.nat] at h
+    rw [succ_eq_add_one.nat]
+    have step : ∀ k < n, (∑ i < n, ((x i-x n)*u i)*x i^k) = 0
+      intro k hk
+      rw [moment.reduce.rat]
+      have prev := h k (by linarith)
+      have curr := h (k+1) (by linarith)
+      rw [sum_below_succ] at prev
+      rw [sum_below_succ, pow_succ.rat (x n) k] at curr
+      auto
+    have base := h 0 (by linarith)
+    simp only [pow_zero.rat, mul_one.rat, sum_below_succ] at base
+    have smaller := ih (fun i => (x i-x n)*u i) step (fun t => (f t-f (x n))/(t-x n))
+    rw [sum_below_succ, moment.peel.rat x u n f (fun t => (f t-f (x n))/(t-x n))
+        (x n) (f (x n)) (moment.divide.rat f (x n)), smaller]
+    auto
+
+-> moment.concat.rat (n : ℕ) (x y : ℕ → ℚ) (i : ℕ) : ℚ := if i < n then x i else y (i-n)
+
++ moment.join.rat (x y u v : ℕ → ℚ) (n m : ℕ) (f : ℚ → ℚ) :
+    (∑ i < n+m, moment.concat.rat n u (fun j => -(v j)) i * f (moment.concat.rat n x y i)) =
+    (∑ i < n, u i*f (x i)) - (∑ j < m, v j*f (y j))
+  rw [sum_below.split.rat]
+  have l : ∀ i < n, moment.concat.rat n u (fun j => -(v j)) i * f (moment.concat.rat n x y i) = u i*f (x i)
+    intro i hi
+    simp [moment.concat.rat, hi]
+  have r : ∀ i < m, moment.concat.rat n u (fun j => -(v j)) (n+i) * f (moment.concat.rat n x y (n+i)) = (-1)*(v i*f (y i))
+    intro i hi
+    have ge : ¬ (n+i < n) := by linarith
+    have sub : n+i-n=i := by omega
+    simp [moment.concat.rat, ge, sub]
+    ring
+  rw [sum_below.congr (fun i => moment.concat.rat n u (fun j => -(v j)) i * f (moment.concat.rat n x y i))
+      (fun i => u i*f (x i)) n l]
+  rw [sum_below.congr (fun i => moment.concat.rat n u (fun j => -(v j)) (n+i) * f (moment.concat.rat n x y (n+i)))
+      (fun i => (-1)*(v i*f (y i))) m r, sum_const_mul.rat]
+  ring
+
+@[auto] + moment.transfer.rat (x y u v : ℕ → ℚ) (n m : ℕ) (f : ℚ → ℚ)
+    (agree : ∀ k < n+m, (∑ i < n, u i*x i^k) = (∑ j < m, v j*y j^k)) :
+    (∑ i < n, u i*f (x i)) = (∑ j < m, v j*f (y j))
+  have zero : ∀ k < n+m,
+      (∑ i < n+m, moment.concat.rat n u (fun j => -(v j)) i * (moment.concat.rat n x y i)^k) = 0
+    intro k hk
+    have h := moment.join.rat x y u v n m (fun t => t^k)
+    rw [agree k hk] at h
+    linarith
+  have equal := moment.vanish.rat (moment.concat.rat n x y) (n+m)
+      (moment.concat.rat n u (fun j => -(v j))) zero f
+  rw [moment.join.rat] at equal
+  linarith
+
+@[auto] + moment.mass_at.rat (x y u v : ℕ → ℚ) (n m : ℕ) (a : ℚ)
+    (agree : ∀ k < n+m, (∑ i < n, u i*x i^k) = (∑ j < m, v j*y j^k)) :
+    (∑ i < n, if x i = a then u i else 0) = (∑ j < m, if y j = a then v j else 0)
+  have l : ∀ i < n, u i*(if x i = a then 1 else 0) = (if x i = a then u i else 0)
+    intro i hi
+    by_cases e : x i=a <;> simp [e]
+  have r : ∀ j < m, v j*(if y j = a then 1 else 0) = (if y j = a then v j else 0)
+    intro j hj
+    by_cases e : y j=a <;> simp [e]
+  have same := moment.transfer.rat x y u v n m (fun t => if t=a then 1 else 0) agree
+  rw [sum_below.congr (fun i => u i*(if x i=a then 1 else 0)) (fun i => if x i=a then u i else 0) n l,
+      sum_below.congr (fun i => v i*(if y i=a then 1 else 0)) (fun i => if y i=a then v i else 0) m r] at same
+  exact same
+
++ moment.divide.real (f : ℝ → ℝ) (b t : ℝ) :
+    f t = (t-b) * ((f t-f b)/(t-b)) + f b
+  by_cases h : t=b
+  · rw [h]
+    ring
+  · have nz : t-b ≠ 0 := by linarith
+    field_simp
+
++ moment.peel.real (x u : ℕ → ℝ) (n : ℕ) (f g : ℝ → ℝ) (b c : ℝ)
+    (law : ∀ t, f t = (t-b)*g t + c) :
+    (∑ i < n, u i*f (x i)) =
+    (∑ i < n, ((x i-b)*u i)*g (x i)) + c * (∑ i < n, u i)
+  have e : ∀ i < n, u i*f (x i) = ((x i-b)*u i)*g (x i) + c*u i
+    intro i hi
+    rw [law (x i)]
+    ring
+  rw [sum_below.congr (fun i => u i*f (x i))
+      (fun i => ((x i-b)*u i)*g (x i) + c*u i) n e, sum_add.real, sum_const_mul.real]
+
++ moment.reduce.real (x u : ℕ → ℝ) (b : ℝ) (n k : ℕ) :
+    (∑ i < n, ((x i-b)*u i)*x i^k) =
+    (∑ i < n, u i*x i^(k+1)) - b * (∑ i < n, u i*x i^k)
+  have e : ∀ i < n, ((x i-b)*u i)*x i^k =
+      u i*x i^(k+1) - b*(u i*x i^k)
+    intro i hi
+    rw [pow_succ.real]
+    ring
+  rw [sum_below.congr (fun i => ((x i-b)*u i)*x i^k)
+      (fun i => u i*x i^(k+1) - b*(u i*x i^k)) n e, sum_sub.real, sum_const_mul.real]
+
++ moment.vanish.real (x : ℕ → ℝ) (n : ℕ) :
+    ∀ u : ℕ → ℝ, (∀ k < n, (∑ i < n, u i*x i^k) = 0) →
+    ∀ f : ℝ → ℝ, (∑ i < n, u i*f (x i)) = 0
+  induction n with u h f n ih u h f
+  · simp
+  · rw [succ_eq_add_one.nat] at h
+    rw [succ_eq_add_one.nat]
+    have step : ∀ k < n, (∑ i < n, ((x i-x n)*u i)*x i^k) = 0
+      intro k hk
+      rw [moment.reduce.real]
+      have prev := h k (by linarith)
+      have curr := h (k+1) (by linarith)
+      rw [sum_below_succ] at prev
+      rw [sum_below_succ, pow_succ.real (x n) k] at curr
+      auto
+    have base := h 0 (by linarith)
+    simp only [pow_zero.real, mul_one.real, sum_below_succ] at base
+    have smaller := ih (fun i => (x i-x n)*u i) step (fun t => (f t-f (x n))/(t-x n))
+    rw [sum_below_succ, moment.peel.real x u n f (fun t => (f t-f (x n))/(t-x n))
+        (x n) (f (x n)) (moment.divide.real f (x n)), smaller]
+    auto
+
+-> moment.concat.real (n : ℕ) (x y : ℕ → ℝ) (i : ℕ) : ℝ := if i < n then x i else y (i-n)
+
++ moment.join.real (x y u v : ℕ → ℝ) (n m : ℕ) (f : ℝ → ℝ) :
+    (∑ i < n+m, moment.concat.real n u (fun j => -(v j)) i * f (moment.concat.real n x y i)) =
+    (∑ i < n, u i*f (x i)) - (∑ j < m, v j*f (y j))
+  rw [sum_below.split.real]
+  have l : ∀ i < n, moment.concat.real n u (fun j => -(v j)) i * f (moment.concat.real n x y i) = u i*f (x i)
+    intro i hi
+    simp [moment.concat.real, hi]
+  have r : ∀ i < m, moment.concat.real n u (fun j => -(v j)) (n+i) * f (moment.concat.real n x y (n+i)) = (-1)*(v i*f (y i))
+    intro i hi
+    have ge : ¬ (n+i < n) := by linarith
+    have sub : n+i-n=i := by omega
+    simp [moment.concat.real, ge, sub]
+    ring
+  rw [sum_below.congr (fun i => moment.concat.real n u (fun j => -(v j)) i * f (moment.concat.real n x y i))
+      (fun i => u i*f (x i)) n l]
+  rw [sum_below.congr (fun i => moment.concat.real n u (fun j => -(v j)) (n+i) * f (moment.concat.real n x y (n+i)))
+      (fun i => (-1)*(v i*f (y i))) m r, sum_const_mul.real]
+  ring
+
+@[auto] + moment.transfer.real (x y u v : ℕ → ℝ) (n m : ℕ) (f : ℝ → ℝ)
+    (agree : ∀ k < n+m, (∑ i < n, u i*x i^k) = (∑ j < m, v j*y j^k)) :
+    (∑ i < n, u i*f (x i)) = (∑ j < m, v j*f (y j))
+  have zero : ∀ k < n+m,
+      (∑ i < n+m, moment.concat.real n u (fun j => -(v j)) i * (moment.concat.real n x y i)^k) = 0
+    intro k hk
+    have h := moment.join.real x y u v n m (fun t => t^k)
+    rw [agree k hk] at h
+    linarith
+  have equal := moment.vanish.real (moment.concat.real n x y) (n+m)
+      (moment.concat.real n u (fun j => -(v j))) zero f
+  rw [moment.join.real] at equal
+  linarith
+
+@[auto] + moment.mass_at.real (x y u v : ℕ → ℝ) (n m : ℕ) (a : ℝ)
+    (agree : ∀ k < n+m, (∑ i < n, u i*x i^k) = (∑ j < m, v j*y j^k)) :
+    (∑ i < n, if x i = a then u i else 0) = (∑ j < m, if y j = a then v j else 0)
+  have l : ∀ i < n, u i*(if x i = a then 1 else 0) = (if x i = a then u i else 0)
+    intro i hi
+    by_cases e : x i=a <;> simp [e]
+  have r : ∀ j < m, v j*(if y j = a then 1 else 0) = (if y j = a then v j else 0)
+    intro j hj
+    by_cases e : y j=a <;> simp [e]
+  have same := moment.transfer.real x y u v n m (fun t => if t=a then 1 else 0) agree
+  rw [sum_below.congr (fun i => u i*(if x i=a then 1 else 0)) (fun i => if x i=a then u i else 0) n l,
+      sum_below.congr (fun i => v i*(if y i=a then 1 else 0)) (fun i => if y i=a then v i else 0) m r] at same
+  exact same

@@ -54,8 +54,6 @@
     @axes = {}
     @points = [Q_ZERO]
     @scaling = @indices.map -> (_) []
-    @bounds = 0
-    @strict = false
     @ctx = RingCtx.new(@ty.name)
     @columns = {}
     @budget = [1024]
@@ -282,9 +280,6 @@
     rows
 
   -> add_row(row, op)
-    if op != OP_EQ
-      @bounds += 1
-      @strict = @strict || op == OP_LT
     @rows.push([row, op])
 
   # A universal comparison in one variable is a polynomial whose
@@ -406,52 +401,11 @@
         j -= 1
     tails
 
-  # Each coefficient is a difference of two nonnegative variables.
-  # Strict inequalities share a positive margin capped at one.
   -> feasible(n, extra)
-    rows = []
-    rhs = []
-    slack = 2*n
-    tails = @refinements > 0 ? tail_constraints(n) : []
-    margin = slack + @bounds + tails.size
-    width = margin + (@strict ? 2 : 0)
     inputs = extra.empty?() ? @rows : @rows + extra
-    if !tails.empty?()
-      inputs = inputs + tails
-    inputs.each -> (entry)
-      input = entry[0]
-      op = entry[1]
-      row = Array.new(width, Q_ZERO)
-      flip = input.last[0] > 0
-      i = 0
-      while i < n
-        row[2*i] = flip ? q_neg(input[i]) : input[i]
-        row[2*i+1] = q_neg(row[2*i])
-        i += 1
-      if op != OP_EQ
-        row[slack] = flip ? Q_NEG_ONE : Q_ONE
-        if op == OP_LT
-          row[margin] = row[slack]
-        slack += 1
-      rows.push(row)
-      rhs.push(flip ? input.last : q_neg(input.last))
-    cost = Array.new(width, Q_ZERO)
-    if @strict
-      cap = Array.new(width, Q_ZERO)
-      cap[margin] = Q_ONE
-      cap[margin+1] = Q_ONE
-      rows.push(cap)
-      rhs.push(Q_ONE)
-      cost[margin] = Q_NEG_ONE
-    result = simplex_min(rows, rhs, cost, width)
-    if result == nil || (@strict && q_zero?(result[0][margin]))
-      return nil
-    x = Array.new(n)
-    i = 0
-    while i < n
-      x[i] = q_sub(result[0][2*i], result[0][2*i+1])
-      i += 1
-    x
+    if @refinements > 0
+      inputs = inputs + tail_constraints(n)
+    affine_feasible(n,inputs)
 
 # Invent cuts from the residual polynomial after spending one hypothesis,
 # proportional squared quantities, or a binary quadratic form.

@@ -25,9 +25,17 @@ s.run_source("+ symbolic_tail (x : ℕ → ℚ) (n : ℕ) : (if 3=1 then x 2 els
 s.run_source("+ reuse_coordinate (u v : ℕ → ℚ) : left (right u) 3 + left (right v) 3 = u 4 + v 4\n  simp only \[left, right]")
 s.run_source("-> dependent (j i : ℕ) : ℕ := if i=j then i else if i=2 then j else 0")
 s.run_source("+ argument_guard : dependent 2 2 + dependent 5 2 = 2 + 5\n  simp only \[dependent, indexed]")
+s.run_source("-> bilinear (x y : ℚ) : ℚ := x*y+y")
+s.run_source("-> reflected (x y : ℚ) : ℚ := bilinear y x")
+s.run_source("+ first_expansion (x y z : ℚ) : bilinear x y*z = x*y*z+y*z\n  ring \[bilinear]")
+s.run_source("+ reused_expansion (x y : ℚ) : bilinear x y + bilinear y x = x+y+2*x*y\n  ring \[bilinear]")
+s.run_source("+ one_layer (x y : ℚ) : reflected x y = bilinear y x\n  ring \[reflected]")
+s.run_source("+ nested_expansion (x y : ℚ) : bilinear (bilinear x y) y = (x*y+y)*y+y\n  ring \[bilinear]")
 ["symbolic_branch", "literal0", "literal1", "double_projection", "shared_projection", "binary_projection",
- "selectors", "default_tail", "symbolic_tail", "reuse_coordinate", "argument_guard"].each -> (name)
+ "selectors", "default_tail", "symbolic_tail", "reuse_coordinate", "argument_guard", "first_expansion",
+ "reused_expansion", "one_layer", "nested_expansion"].each -> (name)
   th = s.theorems[name]
-  if th == nil || !th.hyps.empty?() || !th.tags.empty?()
+  expected = name.ends_with?("_expansion") || name == "one_layer" ? ["oracle:ring"] : []
+  if th == nil || !th.hyps.empty?() || th.tags != expected
     raise "invalid index simplification: " + name
 << "Checked literal and symbolic branch simplification"

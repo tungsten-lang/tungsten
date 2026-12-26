@@ -1,0 +1,175 @@
+-- Infinite descent for Fermat's right-triangle theorem.
+import fermat_descent
+
+-> pythagorean.square_area_at (c : ℕ) : Prop :=
+  ∃ a b k : ℕ, 0 < a ∧ 0 < b ∧ a^2+b^2=c^2 ∧ a*b=2*k^2
+
+-- Every right triangle has an even leg. The factor of two is needed
+-- when dividing the square area by a common prime, including p = 2.
++ pythagorean.even_product (a b c : ℕ) (h : a^2+b^2=c^2) :
+    ∃ t : ℕ, a*b=2*t
+  by_cases ha : a%2=0
+  · obtain ⟨x,hx⟩ := (dvd.iff_exists 2 a (by decide)).mp ha
+    use x*b
+    rw [hx]; ring
+  · have hb : b%2=0 := by
+      by_contra e
+      exact pythagorean.not_both_odd a b c (by omega) (by omega) h
+    obtain ⟨y,hy⟩ := (dvd.iff_exists 2 b (by decide)).mp hb
+    use a*y
+    rw [hy]; ring
+
++ pythagorean.remove_square_factor (p x t : ℕ) (hp : is_prime_nat p)
+    (e : x^2=p^2*t) : ∃ y, x=p*y ∧ t=y^2
+  have pos : 0<p := by linarith [hp.1]
+  have div : p ∣ (x^2) := (dvd.iff_exists p (x^2) pos).mpr ⟨p*t, by rw [e]; ring⟩
+  obtain ⟨y,hy⟩ := (dvd.iff_exists p x pos).mp (prime_dvd_of_dvd_pow.nat p x 2 (is_prime_nat.to_prime p hp) div)
+  use y
+  constructor
+  · exact hy
+  · apply nat.mul_cancel_left_pos (p^2) t (y^2) (pow_pos.nat p 2 pos)
+    rw [← e,hy]; ring
+
++ pythagorean.reduce_area (a b c k p : ℕ) (ha : 0<a) (hb : 0<b)
+    (h : a^2+b^2=c^2) (area : a*b=2*k^2)
+    (hp : is_prime_nat p) (pa : p ∣ a) (pb : p ∣ b) :
+    ∃ d, d<c ∧ pythagorean.square_area_at d
+  have hp2 := hp.1
+  obtain ⟨x,hx⟩ := (dvd.iff_exists p a (by omega)).mp pa
+  obtain ⟨y,hy⟩ := (dvd.iff_exists p b (by omega)).mp pb
+  have xp : 0<x := by by_contra e; have z : x=0 := by omega; rw [z] at hx; linarith
+  have yp : 0<y := by by_contra e; have z : y=0 := by omega; rw [z] at hy; linarith
+  have cf : c^2=p^2*(x^2+y^2) := by rw [← h,hx,hy]; ring
+  obtain ⟨d,hd,triangle⟩ := pythagorean.remove_square_factor p c (x^2+y^2) hp cf
+  obtain ⟨t,ht⟩ := pythagorean.even_product x y d triangle
+  have kf : k^2=p^2*t := by
+    have e : a*b=p^2*(x*y) := by rw [hx,hy]; ring
+    rw [ht] at e
+    linarith
+  obtain ⟨s,hs,ts⟩ := pythagorean.remove_square_factor p k t hp kf
+  have dp : 0<d := by
+    by_contra e
+    have z : d=0 := by omega
+    rw [z] at triangle
+    linarith [pow_pos.nat x 2 xp, zero_le.nat (y^2)]
+  have smaller : d<c := by linarith [mul_le_mul_left.nat d 2 p hp2]
+  use d
+  unfold pythagorean.square_area_at
+  exact ⟨smaller, ⟨x,y,s,xp,yp,triangle,by rw [ht,ts]⟩⟩
+
++ nat.coprime_primes_factors (a b x y r s : ℕ) (h : nat.coprime_primes a b)
+    (hx : a=x*r) (hy : b=y*s) : nat.coprime_primes x y
+  unfold nat.coprime_primes at h ⊢
+  intro p hp both
+  have pos : 0<p := by linarith [hp.1]
+  obtain ⟨i,hi⟩ := (dvd.iff_exists p x pos).mp both.1
+  obtain ⟨j,hj⟩ := (dvd.iff_exists p y pos).mp both.2
+  apply h p hp
+  exact ⟨(dvd.iff_exists p a pos).mpr ⟨i*r,by rw [hx,hi]; ring⟩,
+         (dvd.iff_exists p b pos).mpr ⟨j*s,by rw [hy,hj]; ring⟩⟩
+
++ pythagorean.square_parity (x : ℕ) : (x^2)%2 = x%2
+  have e : x^2=x*x := by ring
+  rw [e,mul_mod.nat x x 2]
+  by_cases h : x%2=0
+  · rw [h]; decide
+  · have h1 : x%2=1 := by omega
+    rw [h1]; decide
+
+-- First parametrize (a,b,c) by u,v. Coprimality and a*u*v=k²
+-- force a=e², u=g² and v=f². The second triangle (e,v,u) then
+-- has an even square leg and a square hypotenuse.
++ pythagorean.primitive_area (a b c k : ℕ) (ha : 0<a) (hb : 0<b)
+    (cop : nat.coprime_primes a b) (odd : a%2=1) (even : b%2=0)
+    (h : a^2+b^2=c^2) (area : a*b=2*k^2) :
+    ∃ d, d<c ∧ pythagorean.square_area_at d
+  obtain ⟨u,v,vp,lt,uv,par,ae,be,ce⟩ := pythagorean.primitive_param a b c ha hb cop odd even h
+  have up : 0<u := by omega
+  have auv : nat.coprime_primes a (u*v) :=
+    nat.coprime_primes_factors a b a (u*v) 1 2 cop (by ring) (by rw [be]; ring)
+  have prod : a*(u*v)=k^2 := by rw [be] at area; linarith
+  obtain ⟨e,t,he,ht⟩ := nat.coprime_mul_eq_sq a (u*v) k ha (mul_pos.nat u v up vp) auv prod
+  obtain ⟨g,f,hg,hf⟩ := nat.coprime_mul_eq_sq u v t up vp uv ht
+  have ev : nat.coprime_primes e v :=
+    nat.coprime_primes_factors a b e v e (2*u) cop (by rw [he]; ring) (by rw [be]; ring)
+  have triangle : e^2+v^2=u^2 := by
+    have vv : v^2≤u^2 := by nlinarith
+    rw [← he,ae,sub_add_cancel.nat (u^2) (v^2) vv]
+  have ep : 0<e := by by_contra w; have z : e=0 := by omega; rw [z] at he; linarith
+  have eo : e%2=1 := by rw [he,pythagorean.square_parity] at odd; exact odd
+  have ve : v%2=0 := by
+    by_contra w
+    exact pythagorean.not_both_odd e v u eo (by omega) triangle
+  obtain ⟨s,r,rp,rs,sr,spar,es,vs,us⟩ := pythagorean.primitive_param e v u ep vp ev eo ve triangle
+  -- Parametrizing again gives g² = s²+r² and f² = 2sr.
+  -- Now f is even, so the new area is (f/2)².
+  have fe : f%2=0 := by rw [hf,pythagorean.square_parity] at ve; exact ve
+  obtain ⟨w,hw⟩ := (dvd.iff_exists 2 f (by decide)).mp fe
+  have smaller : g<c := by
+    have gu : g≤u := by rw [hg]; nlinarith
+    have uc : u<c := by rw [ce]; nlinarith
+    omega
+  have next_area : s*r=2*w^2 := by rw [hw] at hf; linarith
+  use g
+  unfold pythagorean.square_area_at
+  exact ⟨smaller, ⟨s,r,w,by omega,rp,by rw [← us, hg],next_area⟩⟩
+
++ pythagorean.area_step (c : ℕ) (counterexample : pythagorean.square_area_at c) :
+    ∃ d, d<c ∧ pythagorean.square_area_at d
+  unfold pythagorean.square_area_at at counterexample
+  obtain ⟨a,b,k,ha,hb,h,area⟩ := counterexample
+  by_cases cop : nat.coprime_primes a b
+  · by_cases even : a%2=0
+    · have odd : b%2=1 := by
+        by_contra e
+        unfold nat.coprime_primes at cop
+        exact cop 2 is_prime_nat_two ⟨even,by omega⟩
+      have swapped := nat.coprime_primes_symm a b cop
+      exact pythagorean.primitive_area b a c k hb ha swapped odd even (by linarith) (by linarith)
+    · have odd : a%2=1 := by omega
+      have ev : b%2=0 := by
+        by_contra e
+        exact pythagorean.not_both_odd a b c odd (by omega) h
+      exact pythagorean.primitive_area a b c k ha hb cop odd ev h area
+  · have common : ∃ p, is_prime_nat p ∧ p ∣ a ∧ p ∣ b := by
+      by_contra none
+      apply cop
+      unfold nat.coprime_primes
+      intro p hp both
+      exact none ⟨p,hp,both⟩
+    obtain ⟨p,hp,pa,pb⟩ := common
+    exact pythagorean.reduce_area a b c k p ha hb h area hp pa pb
+
++ pythagorean.no_square_area (c : ℕ) : ¬pythagorean.square_area_at c
+  exact nat.infinite_descent pythagorean.square_area_at pythagorean.area_step c
+
+@[auto] + pythagorean.area_ne_square (a b c k : ℕ) (ha : 0<a) (hb : 0<b)
+    (h : a^2+b^2=c^2) : a*b ≠ 2*k^2
+  intro area
+  apply pythagorean.no_square_area c
+  unfold pythagorean.square_area_at
+  exact ⟨a,b,k,ha,hb,h,area⟩
+
+-- Scaling the sides also excludes an area which is a rational square.
+@[auto] + pythagorean.area_ne_ratio (a b c u v : ℕ) (ha : 0<a) (hb : 0<b) (hv : 0<v)
+    (h : a^2+b^2=c^2) : a*b*v^2 ≠ 2*u^2
+  have scaled : (a*v)^2+(b*v)^2=(c*v)^2 := by linear_combination v^2*h
+  intro e
+  apply pythagorean.area_ne_square (a*v) (b*v) (c*v) u (mul_pos.nat a v ha hv) (mul_pos.nat b v hb hv) scaled
+  linarith
+
+-- A nonzero square between two fourth powers would give a triangle
+-- with legs y² and 2x²z² and square area (xyz)².
+@[auto] + pythagorean.fourth_gap (x y z : ℕ) (hx : 0<x) (hy : 0<y) :
+    x^4+y^2 ≠ z^4
+  intro e
+  have hz : 0<z := by
+    by_contra w
+    have zero : z=0 := by omega
+    rw [zero] at e
+    linarith [pow_pos.nat x 4 hx, pow_pos.nat y 2 hy]
+  have gap : (y^2)^2+(2*x^2*z^2)^2=(z^4+x^4)^2 := by
+    linear_combination (y^2+z^4)*e - x^4*e
+  have pos := mul_pos.nat (2*x^2) (z^2) (mul_pos.nat 2 (x^2) (by decide) (pow_pos.nat x 2 hx)) (pow_pos.nat z 2 hz)
+  apply pythagorean.area_ne_square (y^2) (2*x^2*z^2) (z^4+x^4) (x*y*z) (pow_pos.nat y 2 hy) pos gap
+  ring

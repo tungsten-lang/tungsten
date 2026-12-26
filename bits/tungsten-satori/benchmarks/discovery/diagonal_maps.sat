@@ -1,0 +1,19 @@
++ problem.cantor (f : ℕ → ℕ → Prop) : ¬ (∀ p : ℕ → Prop, ∃ n : ℕ, f n = p)
+
++ problem.flip (f : α → α → Prop) : ¬ (∀ p : α → Prop, ∃ i, p = f i)
+
++ problem.point (f : α → α → Prop) : ¬ (∀ p : α → Prop, ∃ i, ∀ j, f i j ↔ p j)
+
++ problem.point_flip (f : α → α → ℚ) : ¬ (∀ p : α → ℚ, ∃ i, ∀ j, p j = f i j)
+
++ problem.missing (f : α → α → Prop) : ∃ p : α → Prop, ∀ i, f i ≠ p
+
++ problem.missing_num (f : α → α → ℕ) : ∃ p : α → ℕ, ∀ i, p ≠ f i
+
++ problem.missing_point (f : α → α → ℤ) : ∃ p : α → ℤ, ∀ i, ¬ (∀ j, p j = f i j)
+
++ problem.lawvere (f : α → α → β) (h : ∀ p, ∃ i, f i = p) (g : β → β) : ∃ x, g x = x
+
++ problem.lawvere_flip (f : α → α → β) (h : ∀ p, ∃ i, ∀ j, p j = f i j) (g : β → β) : ∃ x, x = g (g x)
+
++ problem.mixed (f : α → α → β) (h : ∀ p, ∃ i, ∀ j, p j = f j i) (g : β → β → β) : ∃ x, g x x = x

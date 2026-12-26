@@ -347,6 +347,16 @@
     when :const
       rewrite_top(t,0)
     when :app
+      # Neither free argument has a definition to expand. Restrict
+      # reuse to the very same monomorphic head equation. Nested
+      # calls still need the current rule set at every original site.
+      if t.b.tag == :var && t.a.tag == :app && t.a.b.tag == :var && t.a.a.tag == :const
+        rules = @by_head[t.a.a.name]
+        if rules != nil && rules.size == 1
+          rule = rules[0]
+          if rule.th == @k.defs[t.a.a.name] && rule.tvs.empty?() && rule.rhs.tag == :lam &&
+              rule.rhs.b.tag == :lam && tm_eq(rule.lhs,t.a.a)
+            return @d.binary_expansion(rule.th,t)
       f = delta_once(t.a)
       x = delta_once(t.b)
       if f == nil && x == nil

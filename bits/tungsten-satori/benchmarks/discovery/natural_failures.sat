@@ -1,0 +1,7 @@
++ reject.square_ratio (a b : ℕ) (h : 12*a^2=3*b^2) : b=0
+
++ reject.zero_coefficient (a b : ℕ) (h : a^2=0*b^2) : b=0
+
++ reject.no_gap (n d q r : ℕ) (h : n=d*q) (k : d*r=n) : d=1
+
++ reject.small_gap (n d q r : ℕ) (h : n=d*q) (k : d*r=n+37) : d<37

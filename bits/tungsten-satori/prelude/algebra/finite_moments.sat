@@ -1,0 +1,346 @@
+-- The shift replaces each power moment by a combination of two
+-- consecutive moments. Add the opposite mass times the last location
+-- to each shifted mass. This cancels the endpoint without subtraction,
+-- so the same proof works over ℕ and over rings.
+--
+-- Isolating a single point requires only separation from that point.
+-- Pairwise distinctness allows recovery of the entire finite sequence.
+import arith
+
++ moment.shift.nat (x u v : ℕ → ℕ) (b : ℕ) (n k : ℕ) :
+    (∑ i < n, (x i * u i + b * v i) * x i ^ k) =
+    (∑ i < n, u i * x i ^ (k+1)) + b * (∑ i < n, v i * x i ^ k)
+  have e : ∀ i < n, (x i * u i + b * v i) * x i ^ k =
+      u i * x i ^ (k+1) + b * (v i * x i ^ k)
+    intro i hi
+    rw [pow_succ.nat]
+    ring
+  rw [sum_below.congr (fun i => (x i * u i + b * v i) * x i ^ k)
+      (fun i => u i * x i ^ (k+1) + b * (v i * x i ^ k)) n e, sum_add.nat, sum_const_mul.nat]
+
+@[auto] + moment.isolated.nat (x : ℕ → ℕ) (a : ℕ) (n : ℕ) :
+    ∀ r : ℕ, ∀ s : ℕ, ∀ u : ℕ → ℕ, ∀ v : ℕ → ℕ,
+    (∀ i < n, a ≠ x i) →
+    (∀ k < n+1, r*a^k + (∑ i < n, u i*x i^k) = s*a^k + (∑ i < n, v i*x i^k)) → r=s
+  induction n with r s u v gap h n ih r s u v gap h
+  · have base := h 0 (by decide)
+    simpa using base
+  · rw [succ_eq_add_one.nat] at gap
+    rw [succ_eq_add_one.nat] at h
+    have step : ∀ k < n+1, (a*r+x n*s)*a^k + (∑ i < n, (x i*u i+x n*v i)*x i^k) =
+        (a*s+x n*r)*a^k + (∑ i < n, (x i*v i+x n*u i)*x i^k)
+      intro k hk
+      rw [moment.shift.nat x u v, moment.shift.nat x v u]
+      have prev := h k (by linarith)
+      have curr := h (k+1) (by linarith)
+      rw [sum_below_succ, sum_below_succ] at prev
+      rw [sum_below_succ, sum_below_succ, pow_succ.nat a k, pow_succ.nat (x n) k] at curr
+      auto
+    have nz := gap n (by linarith)
+    have smaller : ∀ i < n, a ≠ x i := by intro i hi; exact gap i (by linarith)
+    have cross := ih (a*r+x n*s) (a*s+x n*r)
+        (fun i => x i*u i+x n*v i) (fun i => x i*v i+x n*u i) smaller step
+    auto
+
+@[auto] + moment.unique.nat (x u v : ℕ → ℕ) (n : ℕ)
+    (distinct : ∀ i < n, ∀ j < n, i ≠ j → x i ≠ x j)
+    (agree : ∀ k < n, (∑ i < n, u i*x i^k) = (∑ i < n, v i*x i^k)) :
+    ∀ i < n, u i = v i
+  induction n with d h i hi n ih d h i hi
+  · linarith
+  · rw [succ_eq_add_one.nat] at h
+    have gap : ∀ j < n, x n ≠ x j
+      intro j hj
+      exact d n (by linarith) j (by linarith) (by linarith)
+    have split : ∀ k < n+1, u n*x n^k + (∑ i < n, u i*x i^k) = v n*x n^k + (∑ i < n, v i*x i^k)
+      intro k hk
+      have step := h k hk
+      rw [sum_below_succ, sum_below_succ] at step
+      linarith
+    have last : u n = v n := by auto
+    by_cases e : i = n
+    · rw [e]; exact last
+    · have prefix : ∀ k < n, (∑ i < n, u i*x i^k) = (∑ i < n, v i*x i^k)
+        intro k hk
+        have step := split k (by linarith)
+        rw [last] at step
+        linarith
+      have smaller : ∀ i < n, ∀ j < n, i ≠ j → x i ≠ x j
+        intro a ha b hb ne
+        exact d a (by linarith) b (by linarith) ne
+      exact ih smaller prefix i (by linarith)
+
++ moment.shift.int (x u v : ℕ → ℤ) (b : ℤ) (n k : ℕ) :
+    (∑ i < n, (x i * u i + b * v i) * x i ^ k) =
+    (∑ i < n, u i * x i ^ (k+1)) + b * (∑ i < n, v i * x i ^ k)
+  have e : ∀ i < n, (x i * u i + b * v i) * x i ^ k =
+      u i * x i ^ (k+1) + b * (v i * x i ^ k)
+    intro i hi
+    rw [pow_succ.int]
+    ring
+  rw [sum_below.congr (fun i => (x i * u i + b * v i) * x i ^ k)
+      (fun i => u i * x i ^ (k+1) + b * (v i * x i ^ k)) n e, sum_add.int, sum_const_mul.int]
+
+@[auto] + moment.isolated.int (x : ℕ → ℤ) (a : ℤ) (n : ℕ) :
+    ∀ r : ℤ, ∀ s : ℤ, ∀ u : ℕ → ℤ, ∀ v : ℕ → ℤ,
+    (∀ i < n, a ≠ x i) →
+    (∀ k < n+1, r*a^k + (∑ i < n, u i*x i^k) = s*a^k + (∑ i < n, v i*x i^k)) → r=s
+  induction n with r s u v gap h n ih r s u v gap h
+  · have base := h 0 (by decide)
+    simpa using base
+  · rw [succ_eq_add_one.nat] at gap
+    rw [succ_eq_add_one.nat] at h
+    have step : ∀ k < n+1, (a*r+x n*s)*a^k + (∑ i < n, (x i*u i+x n*v i)*x i^k) =
+        (a*s+x n*r)*a^k + (∑ i < n, (x i*v i+x n*u i)*x i^k)
+      intro k hk
+      rw [moment.shift.int x u v, moment.shift.int x v u]
+      have prev := h k (by linarith)
+      have curr := h (k+1) (by linarith)
+      rw [sum_below_succ, sum_below_succ] at prev
+      rw [sum_below_succ, sum_below_succ, pow_succ.int a k, pow_succ.int (x n) k] at curr
+      auto
+    have nz := gap n (by linarith)
+    have smaller : ∀ i < n, a ≠ x i := by intro i hi; exact gap i (by linarith)
+    have cross := ih (a*r+x n*s) (a*s+x n*r)
+        (fun i => x i*u i+x n*v i) (fun i => x i*v i+x n*u i) smaller step
+    auto
+
+@[auto] + moment.unique.int (x u v : ℕ → ℤ) (n : ℕ)
+    (distinct : ∀ i < n, ∀ j < n, i ≠ j → x i ≠ x j)
+    (agree : ∀ k < n, (∑ i < n, u i*x i^k) = (∑ i < n, v i*x i^k)) :
+    ∀ i < n, u i = v i
+  induction n with d h i hi n ih d h i hi
+  · linarith
+  · rw [succ_eq_add_one.nat] at h
+    have gap : ∀ j < n, x n ≠ x j
+      intro j hj
+      exact d n (by linarith) j (by linarith) (by linarith)
+    have split : ∀ k < n+1, u n*x n^k + (∑ i < n, u i*x i^k) = v n*x n^k + (∑ i < n, v i*x i^k)
+      intro k hk
+      have step := h k hk
+      rw [sum_below_succ, sum_below_succ] at step
+      linarith
+    have last : u n = v n := by auto
+    by_cases e : i = n
+    · rw [e]; exact last
+    · have prefix : ∀ k < n, (∑ i < n, u i*x i^k) = (∑ i < n, v i*x i^k)
+        intro k hk
+        have step := split k (by linarith)
+        rw [last] at step
+        linarith
+      have smaller : ∀ i < n, ∀ j < n, i ≠ j → x i ≠ x j
+        intro a ha b hb ne
+        exact d a (by linarith) b (by linarith) ne
+      exact ih smaller prefix i (by linarith)
+
++ moment.shift.rat (x u v : ℕ → ℚ) (b : ℚ) (n k : ℕ) :
+    (∑ i < n, (x i * u i + b * v i) * x i ^ k) =
+    (∑ i < n, u i * x i ^ (k+1)) + b * (∑ i < n, v i * x i ^ k)
+  have e : ∀ i < n, (x i * u i + b * v i) * x i ^ k =
+      u i * x i ^ (k+1) + b * (v i * x i ^ k)
+    intro i hi
+    rw [pow_succ.rat]
+    ring
+  rw [sum_below.congr (fun i => (x i * u i + b * v i) * x i ^ k)
+      (fun i => u i * x i ^ (k+1) + b * (v i * x i ^ k)) n e, sum_add.rat, sum_const_mul.rat]
+
+@[auto] + moment.isolated.rat (x : ℕ → ℚ) (a : ℚ) (n : ℕ) :
+    ∀ r : ℚ, ∀ s : ℚ, ∀ u : ℕ → ℚ, ∀ v : ℕ → ℚ,
+    (∀ i < n, a ≠ x i) →
+    (∀ k < n+1, r*a^k + (∑ i < n, u i*x i^k) = s*a^k + (∑ i < n, v i*x i^k)) → r=s
+  induction n with r s u v gap h n ih r s u v gap h
+  · have base := h 0 (by decide)
+    simpa using base
+  · rw [succ_eq_add_one.nat] at gap
+    rw [succ_eq_add_one.nat] at h
+    have step : ∀ k < n+1, (a*r+x n*s)*a^k + (∑ i < n, (x i*u i+x n*v i)*x i^k) =
+        (a*s+x n*r)*a^k + (∑ i < n, (x i*v i+x n*u i)*x i^k)
+      intro k hk
+      rw [moment.shift.rat x u v, moment.shift.rat x v u]
+      have prev := h k (by linarith)
+      have curr := h (k+1) (by linarith)
+      rw [sum_below_succ, sum_below_succ] at prev
+      rw [sum_below_succ, sum_below_succ, pow_succ.rat a k, pow_succ.rat (x n) k] at curr
+      auto
+    have nz := gap n (by linarith)
+    have smaller : ∀ i < n, a ≠ x i := by intro i hi; exact gap i (by linarith)
+    have cross := ih (a*r+x n*s) (a*s+x n*r)
+        (fun i => x i*u i+x n*v i) (fun i => x i*v i+x n*u i) smaller step
+    auto
+
+@[auto] + moment.unique.rat (x u v : ℕ → ℚ) (n : ℕ)
+    (distinct : ∀ i < n, ∀ j < n, i ≠ j → x i ≠ x j)
+    (agree : ∀ k < n, (∑ i < n, u i*x i^k) = (∑ i < n, v i*x i^k)) :
+    ∀ i < n, u i = v i
+  induction n with d h i hi n ih d h i hi
+  · linarith
+  · rw [succ_eq_add_one.nat] at h
+    have gap : ∀ j < n, x n ≠ x j
+      intro j hj
+      exact d n (by linarith) j (by linarith) (by linarith)
+    have split : ∀ k < n+1, u n*x n^k + (∑ i < n, u i*x i^k) = v n*x n^k + (∑ i < n, v i*x i^k)
+      intro k hk
+      have step := h k hk
+      rw [sum_below_succ, sum_below_succ] at step
+      linarith
+    have last : u n = v n := by auto
+    by_cases e : i = n
+    · rw [e]; exact last
+    · have prefix : ∀ k < n, (∑ i < n, u i*x i^k) = (∑ i < n, v i*x i^k)
+        intro k hk
+        have step := split k (by linarith)
+        rw [last] at step
+        linarith
+      have smaller : ∀ i < n, ∀ j < n, i ≠ j → x i ≠ x j
+        intro a ha b hb ne
+        exact d a (by linarith) b (by linarith) ne
+      exact ih smaller prefix i (by linarith)
+
++ moment.shift.real (x u v : ℕ → ℝ) (b : ℝ) (n k : ℕ) :
+    (∑ i < n, (x i * u i + b * v i) * x i ^ k) =
+    (∑ i < n, u i * x i ^ (k+1)) + b * (∑ i < n, v i * x i ^ k)
+  have e : ∀ i < n, (x i * u i + b * v i) * x i ^ k =
+      u i * x i ^ (k+1) + b * (v i * x i ^ k)
+    intro i hi
+    rw [pow_succ.real]
+    ring
+  rw [sum_below.congr (fun i => (x i * u i + b * v i) * x i ^ k)
+      (fun i => u i * x i ^ (k+1) + b * (v i * x i ^ k)) n e, sum_add.real, sum_const_mul.real]
+
+@[auto] + moment.isolated.real (x : ℕ → ℝ) (a : ℝ) (n : ℕ) :
+    ∀ r : ℝ, ∀ s : ℝ, ∀ u : ℕ → ℝ, ∀ v : ℕ → ℝ,
+    (∀ i < n, a ≠ x i) →
+    (∀ k < n+1, r*a^k + (∑ i < n, u i*x i^k) = s*a^k + (∑ i < n, v i*x i^k)) → r=s
+  induction n with r s u v gap h n ih r s u v gap h
+  · have base := h 0 (by decide)
+    simpa using base
+  · rw [succ_eq_add_one.nat] at gap
+    rw [succ_eq_add_one.nat] at h
+    have step : ∀ k < n+1, (a*r+x n*s)*a^k + (∑ i < n, (x i*u i+x n*v i)*x i^k) =
+        (a*s+x n*r)*a^k + (∑ i < n, (x i*v i+x n*u i)*x i^k)
+      intro k hk
+      rw [moment.shift.real x u v, moment.shift.real x v u]
+      have prev := h k (by linarith)
+      have curr := h (k+1) (by linarith)
+      rw [sum_below_succ, sum_below_succ] at prev
+      rw [sum_below_succ, sum_below_succ, pow_succ.real a k, pow_succ.real (x n) k] at curr
+      auto
+    have nz := gap n (by linarith)
+    have smaller : ∀ i < n, a ≠ x i := by intro i hi; exact gap i (by linarith)
+    have cross := ih (a*r+x n*s) (a*s+x n*r)
+        (fun i => x i*u i+x n*v i) (fun i => x i*v i+x n*u i) smaller step
+    auto
+
+@[auto] + moment.unique.real (x u v : ℕ → ℝ) (n : ℕ)
+    (distinct : ∀ i < n, ∀ j < n, i ≠ j → x i ≠ x j)
+    (agree : ∀ k < n, (∑ i < n, u i*x i^k) = (∑ i < n, v i*x i^k)) :
+    ∀ i < n, u i = v i
+  induction n with d h i hi n ih d h i hi
+  · linarith
+  · rw [succ_eq_add_one.nat] at h
+    have gap : ∀ j < n, x n ≠ x j
+      intro j hj
+      exact d n (by linarith) j (by linarith) (by linarith)
+    have split : ∀ k < n+1, u n*x n^k + (∑ i < n, u i*x i^k) = v n*x n^k + (∑ i < n, v i*x i^k)
+      intro k hk
+      have step := h k hk
+      rw [sum_below_succ, sum_below_succ] at step
+      linarith
+    have last : u n = v n := by auto
+    by_cases e : i = n
+    · rw [e]; exact last
+    · have prefix : ∀ k < n, (∑ i < n, u i*x i^k) = (∑ i < n, v i*x i^k)
+        intro k hk
+        have step := split k (by linarith)
+        rw [last] at step
+        linarith
+      have smaller : ∀ i < n, ∀ j < n, i ≠ j → x i ≠ x j
+        intro a ha b hb ne
+        exact d a (by linarith) b (by linarith) ne
+      exact ih smaller prefix i (by linarith)
+
+-- Expanded systems also work directly with bare auto, using only the
+-- listed nonzero differences. The remaining locations may coincide.
++ moment3.mass.nat (a b c x y z u v w : ℕ) (ab : a ≠ b) (ac : a ≠ c)
+    (mass : x+y+z=u+v+w)
+    (first : a*x+b*y+c*z=a*u+b*v+c*w)
+    (square : a*a*x+b*b*y+c*c*z=a*a*u+b*b*v+c*c*w) : x=u
+  auto
+
++ moment3.mass.int (a b c x y z u v w : ℤ) (ab : a ≠ b) (ac : a ≠ c)
+    (mass : x+y+z=u+v+w)
+    (first : a*x+b*y+c*z=a*u+b*v+c*w)
+    (square : a*a*x+b*b*y+c*c*z=a*a*u+b*b*v+c*c*w) : x=u
+  auto
+
++ moment3.mass.rat (a b c x y z u v w : ℚ) (ab : a ≠ b) (ac : a ≠ c)
+    (mass : x+y+z=u+v+w)
+    (first : a*x+b*y+c*z=a*u+b*v+c*w)
+    (square : a*a*x+b*b*y+c*c*z=a*a*u+b*b*v+c*c*w) : x=u
+  auto
+
++ moment3.mass.real (a b c x y z u v w : ℝ) (ab : a ≠ b) (ac : a ≠ c)
+    (mass : x+y+z=u+v+w)
+    (first : a*x+b*y+c*z=a*u+b*v+c*w)
+    (square : a*a*x+b*b*y+c*c*z=a*a*u+b*b*v+c*c*w) : x=u
+  auto
+
++ moment4.mass.nat (a b c d x y z t u v w s : ℕ) (ab : a ≠ b) (ac : a ≠ c) (ad : a ≠ d)
+    (mass : x+y+z+t=u+v+w+s)
+    (first : a*x+b*y+c*z+d*t=a*u+b*v+c*w+d*s)
+    (square : a^2*x+b^2*y+c^2*z+d^2*t=a^2*u+b^2*v+c^2*w+d^2*s)
+    (cube : a^3*x+b^3*y+c^3*z+d^3*t=a^3*u+b^3*v+c^3*w+d^3*s) : x=u
+  auto
+
++ moment4.mass.int (a b c d x y z t u v w s : ℤ) (ab : a ≠ b) (ac : a ≠ c) (ad : a ≠ d)
+    (mass : x+y+z+t=u+v+w+s)
+    (first : a*x+b*y+c*z+d*t=a*u+b*v+c*w+d*s)
+    (square : a^2*x+b^2*y+c^2*z+d^2*t=a^2*u+b^2*v+c^2*w+d^2*s)
+    (cube : a^3*x+b^3*y+c^3*z+d^3*t=a^3*u+b^3*v+c^3*w+d^3*s) : x=u
+  auto
+
++ moment4.mass.rat (a b c d x y z t u v w s : ℚ) (ab : a ≠ b) (ac : a ≠ c) (ad : a ≠ d)
+    (mass : x+y+z+t=u+v+w+s)
+    (first : a*x+b*y+c*z+d*t=a*u+b*v+c*w+d*s)
+    (square : a^2*x+b^2*y+c^2*z+d^2*t=a^2*u+b^2*v+c^2*w+d^2*s)
+    (cube : a^3*x+b^3*y+c^3*z+d^3*t=a^3*u+b^3*v+c^3*w+d^3*s) : x=u
+  auto
+
++ moment4.mass.real (a b c d x y z t u v w s : ℝ) (ab : a ≠ b) (ac : a ≠ c) (ad : a ≠ d)
+    (mass : x+y+z+t=u+v+w+s)
+    (first : a*x+b*y+c*z+d*t=a*u+b*v+c*w+d*s)
+    (square : a^2*x+b^2*y+c^2*z+d^2*t=a^2*u+b^2*v+c^2*w+d^2*s)
+    (cube : a^3*x+b^3*y+c^3*z+d^3*t=a^3*u+b^3*v+c^3*w+d^3*s) : x=u
+  auto
+
++ moment5.mass.nat (a b c d e x y z t r u v w s j : ℕ) (ab : a ≠ b) (ac : a ≠ c) (ad : a ≠ d) (ae : a ≠ e)
+    (mass : x+y+z+t+r=u+v+w+s+j)
+    (first : a*x+b*y+c*z+d*t+e*r=a*u+b*v+c*w+d*s+e*j)
+    (square : a^2*x+b^2*y+c^2*z+d^2*t+e^2*r=a^2*u+b^2*v+c^2*w+d^2*s+e^2*j)
+    (cube : a^3*x+b^3*y+c^3*z+d^3*t+e^3*r=a^3*u+b^3*v+c^3*w+d^3*s+e^3*j)
+    (fourth : a^4*x+b^4*y+c^4*z+d^4*t+e^4*r=a^4*u+b^4*v+c^4*w+d^4*s+e^4*j) : x=u
+  auto
+
++ moment5.mass.int (a b c d e x y z t r u v w s j : ℤ) (ab : a ≠ b) (ac : a ≠ c) (ad : a ≠ d) (ae : a ≠ e)
+    (mass : x+y+z+t+r=u+v+w+s+j)
+    (first : a*x+b*y+c*z+d*t+e*r=a*u+b*v+c*w+d*s+e*j)
+    (square : a^2*x+b^2*y+c^2*z+d^2*t+e^2*r=a^2*u+b^2*v+c^2*w+d^2*s+e^2*j)
+    (cube : a^3*x+b^3*y+c^3*z+d^3*t+e^3*r=a^3*u+b^3*v+c^3*w+d^3*s+e^3*j)
+    (fourth : a^4*x+b^4*y+c^4*z+d^4*t+e^4*r=a^4*u+b^4*v+c^4*w+d^4*s+e^4*j) : x=u
+  auto
+
++ moment5.mass.rat (a b c d e x y z t r u v w s j : ℚ) (ab : a ≠ b) (ac : a ≠ c) (ad : a ≠ d) (ae : a ≠ e)
+    (mass : x+y+z+t+r=u+v+w+s+j)
+    (first : a*x+b*y+c*z+d*t+e*r=a*u+b*v+c*w+d*s+e*j)
+    (square : a^2*x+b^2*y+c^2*z+d^2*t+e^2*r=a^2*u+b^2*v+c^2*w+d^2*s+e^2*j)
+    (cube : a^3*x+b^3*y+c^3*z+d^3*t+e^3*r=a^3*u+b^3*v+c^3*w+d^3*s+e^3*j)
+    (fourth : a^4*x+b^4*y+c^4*z+d^4*t+e^4*r=a^4*u+b^4*v+c^4*w+d^4*s+e^4*j) : x=u
+  auto
+
++ moment5.mass.real (a b c d e x y z t r u v w s j : ℝ) (ab : a ≠ b) (ac : a ≠ c) (ad : a ≠ d) (ae : a ≠ e)
+    (mass : x+y+z+t+r=u+v+w+s+j)
+    (first : a*x+b*y+c*z+d*t+e*r=a*u+b*v+c*w+d*s+e*j)
+    (square : a^2*x+b^2*y+c^2*z+d^2*t+e^2*r=a^2*u+b^2*v+c^2*w+d^2*s+e^2*j)
+    (cube : a^3*x+b^3*y+c^3*z+d^3*t+e^3*r=a^3*u+b^3*v+c^3*w+d^3*s+e^3*j)
+    (fourth : a^4*x+b^4*y+c^4*z+d^4*t+e^4*r=a^4*u+b^4*v+c^4*w+d^4*s+e^4*j) : x=u
+  auto

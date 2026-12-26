@@ -1,0 +1,68 @@
++ reject.derive_projection (f : α → β) (b : α → α → α) (c : β → β → β)
+    (d : α → α) (e : β → β) (s : α → α → α) (t : β → β → β)
+    (law : ∀ x y, d (b x y) = s (b (d x) y) (b x (d y)))
+    (add : ∀ x y, f (s x y) = t (f x) (f y))
+    (comm : ∀ x, f (d x) = e (f x)) (x y : α) :
+    e (c (f x) (f y)) = t (c (e (f x)) (f y)) (c (f x) (e (f y)))
+
++ reject.lower_jacobi (f : α → β) (b : α → α → α) (c : β → β → β)
+    (s : α → α → α) (t : β → β → β) (zero : α)
+    (add : ∀ x y, f (s x y) = t (f x) (f y))
+    (br : ∀ x y, f (b x y) = c (f x) (f y)) (x y z : α) :
+    t (c (c (f x) (f y)) (f z)) (t (c (c (f y) (f z)) (f x)) (c (c (f z) (f x)) (f y))) = f zero
+
++ reject.image_distributive (f : ℚ → α) (prod add : α → α → α)
+    (mul : ∀ x y, f (x*y) = prod (f x) (f y))
+    (sum : ∀ x y, f (x+y) = add (f x) (f y)) (x y z : ℚ) :
+    prod (add (f x) (f y)) (f z) = add (prod (f z) (f z)) (prod (f x) (f z))
+
++ reject.image_square (f : ℝ → α) (prod add : α → α → α)
+    (mul : ∀ x y, prod (f x) (f y) = f (x*y))
+    (sum : ∀ x y, add (f x) (f y) = f (x+y)) (x y : ℝ) :
+    prod (add (f x) (f y)) (add (f x) (f y)) =
+    add (add (prod (f x) (f x)) (prod (f y) (f x))) (add (prod (f x) (f y)) (prod (f x) (f y)))
+
++ reject.transport_skew (f : α → β) (b : α → α → α) (c : β → β → β)
+    (s : α → α → α) (t : β → β → β) (a : α) (u : β)
+    (skew : ∀ x y, s (b x y) (b y x) = a)
+    (br : ∀ x y, f (b x y) = c (f x) (f y))
+    (add : ∀ x y, f (s x y) = t (f x) (f y)) (x y : α) :
+    u = t (c (f x) (f y)) (c (f y) (f x))
+
++ reject.double_image (f : ℚ → α) (g : α → β) (p s : α → α → α) (q t : β → β → β)
+    (mul : ∀ x y, f (x*y) = p (f x) (f y))
+    (sum : ∀ x y, f (x+y) = s (f x) (f y))
+    (add : ∀ x y, g (s x y) = t (g x) (g y)) (x y z : ℚ) :
+    q (t (g (f x)) (g (f y))) (g (f z)) = t (q (g (f z)) (g (f y))) (q (g (f x)) (g (f z)))
+
++ reject.not_injective (f : α → β) (b : α → α → α) (c : β → β → β)
+    (map : ∀ x y, f (b x y) = c (f x) (f y)) (x y : α) (e : f (b x y) = f (b y x)) :
+    b x y = b y x
+
++ reject.not_onto (f : α → β) (b : α → α → α) (c : β → β → β)
+    (map : ∀ x y, f (b x y) = c (f x) (f y)) (comm : ∀ x y, b x y = b y x) (x y : β) :
+    c x y = c y x
+
++ reject.reflect_assoc (f : α → β) (g : β → α) (p : α → α → α) (q : β → β → β)
+    (back : ∀ x, f (g x) = x)
+    (mul : ∀ x y, f (p x y) = q (f x) (f y))
+    (law : ∀ x y z, q (q x y) z = q x (q y z)) (x y z : α) :
+    p (p x y) z = p x (p y z)
+
++ reject.onto_assoc (f : α → β) (g : β → α) (p : α → α → α) (q : β → β → β)
+    (onto : ∀ y, g (f y) = y)
+    (mul : ∀ x y, f (p x y) = q (f x) (f y))
+    (law : ∀ x y z, p (p x y) z = p x (p y z)) (x y z : β) :
+    q (q x y) z = q x (q y z)
+
++ reject.onto_witnesses (f : α → β) (p : α → α → α) (q : β → β → β)
+    (onto : ∀ y, ∃ x, f x = y)
+    (mul : ∀ x y, f (p x y) = q (f x) (f y))
+    (law : ∀ x y z, p (p x y) z = p x (p y z)) (x y z : β) :
+    q (q x y) z = q x (q z y)
+
++ reject.vacuous (f : α → β) (p : α → α → α) (q : β → β → β)
+    (onto : ∀ y : β, ∃ x, f x = f x)
+    (mul : ∀ x y, f (p x y) = q (f x) (f y))
+    (law : ∀ x y z, p (p x y) z = p x (p y z)) (x y z : β) :
+    q (q x y) z = q x (q y z)

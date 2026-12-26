@@ -17,6 +17,7 @@
 -- Exponential, logarithm, square root and the Archimedean property of ℝ are in realx (import realx).
 import omega_bounds
 import quadratic
+import square_descent
 import power
 import divmod
 import real_bounds
@@ -1456,14 +1457,14 @@ import finite_sum
     exact (le_div_iff.real (((n / k : ℕ)) : ℝ) (n : ℝ) (k : ℝ) p).mpr (by linarith)
 
 -- Bernoulli's inequality
-+ one_add_mul_le_pow.rat (a : ℚ) (n : ℕ) (h : 0 - 1 ≤ a) : 1 + (n : ℚ) * a ≤ (1 + a) ^ n
+@[auto] + one_add_mul_le_pow.rat (a : ℚ) (n : ℕ) (h : 0 - 1 ≤ a) : 1 + (n : ℚ) * a ≤ (1 + a) ^ n
   induction n with n ih
   · rw [cast_zero.rat, pow_zero.rat]
     linarith
   · rw [succ_eq_add_one.nat, cast_succ.rat, pow_succ.rat]
     have p := mul_nonneg.rat (n : ℚ) (a ^ 2) (cast_nonneg.rat n) (sq_nonneg.rat a)
     nlinarith
-+ one_add_mul_le_pow.real (a : ℝ) (n : ℕ) (h : 0 - 1 ≤ a) : 1 + (n : ℝ) * a ≤ (1 + a) ^ n
+@[auto] + one_add_mul_le_pow.real (a : ℝ) (n : ℕ) (h : 0 - 1 ≤ a) : 1 + (n : ℝ) * a ≤ (1 + a) ^ n
   induction n with n ih
   · rw [cast_zero.real, pow_zero.real]
     linarith

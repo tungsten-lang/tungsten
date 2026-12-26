@@ -451,7 +451,7 @@ import von_mangoldt
 
 -- THEOREM 4A (FERMAT'S COMPLETE n = 4 INFINITE DESCENT THEOREM — 0 CUSTOM AXIOMS!):
 -- For ALL positive natural numbers x, y > 0 and z : N, x^4 + y^4 != z^2!
-+ flt.exp_four_sq (x y z : ℕ) (hx : 0 < x) (hy : 0 < y) : x ^ 4 + y ^ 4 ≠ z ^ 2
+@[auto] + flt.exp_four_sq (x y z : ℕ) (hx : 0 < x) (hy : 0 < y) : x ^ 4 + y ^ 4 ≠ z ^ 2
   intro heq_init
   have hdesc : ∀ m : ℕ, fermat4_sq_at m → ∃ m' : ℕ, m' < m ∧ fermat4_sq_at m'
     intro m hm
@@ -700,7 +700,7 @@ import von_mangoldt
   exact nat.infinite_descent fermat4_sq_at hdesc z ⟨x, y, hx, hy, heq_init⟩
 
 -- COROLLARY 4B (FERMAT'S LAST THEOREM FOR EXPONENT n = 4 — 0 CUSTOM AXIOMS!):
-+ flt.exp_four (x y z : ℕ) (hx : 0 < x) (hy : 0 < y) : x ^ 4 + y ^ 4 ≠ z ^ 4
+@[auto] + flt.exp_four (x y z : ℕ) (hx : 0 < x) (hy : 0 < y) : x ^ 4 + y ^ 4 ≠ z ^ 4
   intro heq
   have hz2 : z ^ 4 = (z ^ 2) ^ 2 := by ring
   rw [hz2] at heq
@@ -801,3 +801,13 @@ import von_mangoldt
           have hlt24 : (2 : ℕ) % 4 = 2 := by decide
           rw [hlt24] at hd; omega
       · exact flt_at.of_dvd p n (by omega) hpdvd (hp5 p hp (by omega))
+
+-- All exponents divisible by four reduce to the proved base case.
+@[auto] + flt.four_dvd (x y z n : ℕ) (hx : 0<x) (hy : 0<y) (h : 4 ∣ n) :
+    x^n+y^n ≠ z^n
+  have four : flt_at 4 := by
+    unfold flt_at
+    exact flt.exp_four
+  have result := flt_at.of_dvd 4 n (by decide) h four
+  unfold flt_at at result
+  exact result x y z hx hy

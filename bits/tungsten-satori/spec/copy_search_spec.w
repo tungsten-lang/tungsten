@@ -96,6 +96,15 @@ if cross == nil || cross.fit.copies != 3 || cross.roots.kind != "A5" || cross.n 
   raise "missing three-copy mixed bracket"
 if copy_model(form).build(2,[:cross]) != nil
   raise "ignored the copy limit"
+plane = copy_model(form).build(2,[:plane])
+if plane == nil || plane.n != 25 || plane.checks != 2300 || plane.roots != nil ||
+    !plane.fit.mix[0].empty?() || plane.fit.mix[1].size != 1 || plane.fit.basis != [{1 => Q_ONE}]
+  raise "missing singular mixed bracket"
+if !BilinearMapKernel.new(plane.square,plane.m,:scalar).full?() ||
+    BilinearMapKernel.new(model.square,model.m,:scalar).full?()
+  raise "incorrect alternating scalar rank"
+if copy_model(form).build(1,[:plane]) != nil || copy_model(form).build(2,[:plane],nil,35) != nil
+  raise "unrestricted fit dropped a bound"
 lines = []
 MixedMinimum.new("Mixed","ℚ",lines).emit()
 control.run_source(lines.join("\n"))

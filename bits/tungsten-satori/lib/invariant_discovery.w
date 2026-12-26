@@ -513,6 +513,13 @@
           return CopyObstruction.new(name,g,ty,RepresentationBasis.new(g,poly).discover()).emit(@max_copies,@extension == :mixed)
         if @extension == :obstruction
           basis = RepresentationBasis.new(g,poly)
+          if @cross == :equivariant || @cross == :free_complement
+            frame = basis.native()
+            if frame.space.free.empty?()
+              return SplitObstruction.new(name,g,ty,frame).span_certificate()
+            if @cross == :free_complement
+              return nil
+            return CopyObstruction.new(name,g,ty,frame).missing_output(TensorSquare.new(frame.system,g.ctx),@max_copies > 1,true)
           if @dimension != nil
             return CopyObstruction.new(name,g,ty,basis.discover()).capacity(@dimension,@max_copies)
           if @max_copies == 1 && basis.trace.squares == nil
@@ -582,10 +589,14 @@
       if @extension == :parity || @extension == :mixed
         raise "no "+@extension.to_s+" obstruction at "+@max_copies.to_s+" copies: "+failures.join(", ")
       if @extension == :obstruction
+        if @cross == :free_complement
+          raise "no rigidity certificate: " + failures.join(", ")
         if @dimension != nil
           raise "no dimension obstruction: " + failures.join(", ")
         if @max_copies == 1
           raise "no single-copy obstruction: " + failures.join(", ")
+        if @cross == :equivariant
+          raise "no ordered-map obstruction: " + failures.join(", ")
         raise "no trace obstruction: " + failures.join(", ")
       raise "unsupported invariant: " + failures.join(", ")
     if @session.failures != 0
@@ -594,13 +605,19 @@
 
 -> satori_discover_invariant(root, args)
   direct = args[0] == "discover-extension"
-  usage = "usage: satori " + args[0] + (direct ? " (\[--prove-minimal] \[--mixed] \[--height N] \[--dimension N] \[--max-copies N] | --prove-impossible \[--max-copies 1 | --copies N \[--mixed] | --dimension N --max-copies N])" : "") + " FILE.sat"
+  usage = "usage: satori " + args[0]
+  if direct
+    usage += " (\[--prove-minimal] \[--mixed \[--unrestricted]] \[--height N] \[--dimension N] \[--max-copies N]"
+    usage += " | \[--prove-minimal] --mixed (--equivariant | --free-complement) \[--max-copies N]"
+    usage += " | --prove-impossible \[--max-copies 1 | --mixed (--equivariant | --free-complement) \[--max-copies 1]"
+    usage += " | --copies N \[--mixed] | --dimension N --max-copies N])"
+  usage += " FILE.sat"
   options = {}
   mode = nil
   i = 1
   while direct && i+1 < args.size
     key = args[i]
-    if key == "--mixed" && options[key] == nil
+    if ["--mixed","--unrestricted","--equivariant","--free-complement"].include?(key) && options[key] == nil
       options[key] = true
       i += 1
       next
@@ -615,8 +632,12 @@
       return 1
     options[key] = value
     i += 2
+  general = options["--equivariant"] || options["--free-complement"]
   if args.size != i+1 || args.last.starts_with?("--") ||
-      (mode == :obstruction && options["--mixed"] && (options["--copies"] || 1) < 2) ||
+      (general && (!options["--mixed"] || options["--unrestricted"] || options["--height"] != nil || options["--dimension"] != nil || options["--copies"] != nil)) ||
+      (options["--free-complement"] && options["--equivariant"]) ||
+      (options["--unrestricted"] && (!options["--mixed"] || mode == :obstruction)) ||
+      (mode == :obstruction && options["--mixed"] && !general && (options["--copies"] || 1) < 2) ||
       (mode == :obstruction && options["--dimension"] != nil && options["--max-copies"] == nil) ||
       (mode == :obstruction && (options["--height"] != nil || (options["--dimension"] == nil && (options["--max-copies"] || 1) != 1))) ||
       (options["--copies"] != nil && (mode != :obstruction || options["--max-copies"] != nil || options["--dimension"] != nil))
@@ -630,7 +651,9 @@
     extension = {"discover-roots" => :roots, "discover-jordan" => :native, "discover-cubic" => :cubic, "discover-exceptional" => :exceptional, "discover-extension" => :extension}[args[0]]
     if (options["--copies"] || 1) > 1
       mode = options["--mixed"] ? :mixed : :parity
-    cross = options["--mixed"] && mode != :mixed
+    cross = options["--unrestricted"] ? :unrestricted : (options["--mixed"] && mode != :mixed)
+    if general
+      cross = options["--equivariant"] ? :equivariant : :free_complement
     discovery = InvariantDiscovery.new(s, args[0] == "discover-algebra", mode || extension, options["--height"], options["--copies"] || options["--max-copies"] || 4, options["--dimension"],cross)
     << discovery.complete(File.read(args.last))
     0

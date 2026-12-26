@@ -1,0 +1,9 @@
+import algebra.moment_transfer
+
++ problem.observable (m n : ℕ) (a b p q : ℕ → ℚ) (F : ℚ → ℚ)
+    (h : ∀ k < m+n, (∑ i < m, p i*a i^k) = (∑ j < n, q j*b j^k)) :
+    (∑ i < m, p i*F (a i)) = (∑ j < n, q j*F (b j))
+
++ problem.total_at (x y w v : ℕ → ℝ) (m n : ℕ) (c : ℝ)
+    (h : ∀ k < m+n, (∑ i < m, w i*x i^k) = (∑ j < n, v j*y j^k)) :
+    (∑ i < m, if x i=c then w i else 0) = (∑ j < n, if y j=c then v j else 0)

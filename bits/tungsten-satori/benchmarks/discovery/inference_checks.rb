@@ -1,0 +1,25 @@
+# frozen_string_literal: true
+
+def run_inference(satori)
+  Dir.mktmpdir("satori-inference") do |dir|
+    _, _, proof = check_inference(satori, dir, "polynomial_roots.sat", 11)
+    roots = proof.scan(/^  use (.*)$/).flatten
+    abort proof unless roots == %w[3 -7 -2/3 17/5 9 100001 -13 -3/2 -5/7 -2/3 13]
+    check_inference(satori, dir, "signed_factors.sat", 12)
+    check_inference(satori, dir, "diagonal_maps.sat", 10)
+    check_inference(satori, dir, "map_transport.sat", 20)
+    check_inference(satori, dir, "named_transport.sat", 6)
+    check_inference(satori, dir, "cyclic_identities.sat", 11)
+    check_inference(satori, dir, "contractions.sat", 8)
+    sums, = check_inference(satori, dir, "symmetric_sums.sat", 4)
+    _, _, proof = check_inference(satori, dir, "translations.sat", 2, direct: false)
+    abort proof unless proof.scan(/^  use fun \w+ => \w+ \+ (\d+)$/).flatten == %w[1 18]
+    imports, = check_inference(satori, dir, "natural_products.sat", 8)
+    check_inference(satori, dir, "fermat_cases.sat", 7)
+    [["inference_failures", "", 15], ["map_failures", "", 12], ["named_transport_failures", "", 3],
+     ["cyclic_failures", "", 8], ["contraction_failures", sums, 7], ["natural_failures", imports, 4]].each do |file, context, count|
+      controls = File.read(File.join(__dir__, "#{file}.sat")).strip.split(/\n\n+/)
+      check_open(satori, dir, context, controls, count)
+    end
+  end
+end

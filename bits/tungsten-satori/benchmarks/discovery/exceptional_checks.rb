@@ -272,8 +272,8 @@ def check_gradings(proof, name, m, n, dim, parity: false)
     rules = ["adjoint exchange 1 coefficients 1"]
     expected = [0]*m + [1]*n
   elsif orthogonal_pair
-    shape = "copies 2 unknowns 5 auxiliary 1"
-    rules = ["adjoint exchange 1 coefficients 3", "scalar exchange -1 coefficients 2"]
+    shape = "copies 2 unknowns 7 auxiliary 1"
+    rules = ["adjoint exchange 1 coefficients 3", "scalar exchange -1 coefficients 4"]
     expected = [0]*(m+1) + [-1]*n + [1]*n
   else
     shape = "copies 2 unknowns 5 auxiliary 3"
@@ -287,7 +287,7 @@ def check_gradings(proof, name, m, n, dim, parity: false)
   if parity
     abort "expected single copy" unless trials == ["1/none"]
   elsif orthogonal_pair
-    abort "missing one-copy attempt" unless trials.include?("1/moments") && trials.last == "2/0100"
+    abort "wrong dimension-directed search" unless trials == ["2/paired"]
   else
     smaller = %w[none 0000 0001 0010 0011 0100 0101]
     abort "missing cheaper alternatives" unless smaller.all? { |s| trials.include?("2/#{s}") } &&
@@ -370,7 +370,7 @@ def check_tensor_mutations(satori, dir, proof, name)
     end
   when "reframe"
     check_mutations(satori, dir, proof, ["reframeGrade.output1"]) do |script|
-      script.sub!("(1)*reframeStab.adjoint1 x y 1", "(-1)*reframeStab.adjoint1 x y 1") or abort "missing adjoint"
+      script.sub!("(2)*reframeStab.adjoint1 x y 1", "(-2)*reframeStab.adjoint1 x y 1") or abort "missing adjoint"
     end
   else
     return
@@ -447,7 +447,7 @@ def check_tensor_decomposition(proof, name, n, field, type, labels, checks)
   abort "incomplete tensor square" unless totals == { 1 => n*(n+1)/2, -1 => n*(n-1)/2 }
 end
 
-def expanded_tensor(input, proof, name, field, n, a, b, minimum: nil)
+def expanded_tensor(input, proof, name, field, n, a, b, minimum: nil, previous: false)
   abort "wrong extension input" unless proof.start_with?(input.strip) && !proof.match?(/^import /)
   m = ROOT_TYPES.fetch(a).first
   dim = ROOT_TYPES.fetch(b).first
@@ -459,10 +459,11 @@ def expanded_tensor(input, proof, name, field, n, a, b, minimum: nil)
     checks.concat(extra)
   end
   height = { "rotated" => 3, "heightfour" => 4, "heightfive" => 5 }[name]
-  height = 3 if %w[deepframe swaps].include?(name) && b == "A3"
+  height = 3 if previous && %w[deepframe swaps].include?(name) && b == "A3"
   frame = { "hidden" => "upper1", "diagonal" => "isotropic", "dense" => "spectrum",
             "shifted" => "lower2", "crossing" => "rational", "swap" => "rational",
-            "hiddenpair" => "rational", "reframe" => "rational" }.fetch(name, height ? "directions" : "identity")
+            "hiddenpair" => "rational" }.fetch(name, height ? "directions" : "identity")
+  frame = "rational" if previous && name == "reframe"
   abort "wrong basis search" unless proof.include?("-- #{name}Stab frame #{frame} cost ")
   if a == "B2" && frame != "identity"
     forms, reused = proof.scan(/^-- #{name}Stab split forms (\d+) reused (\d+)$/).first
@@ -496,7 +497,7 @@ def expanded_tensor(input, proof, name, field, n, a, b, minimum: nil)
     copies = parity ? 1 : 2
     checks << check_graded_action(name, field, m, n, copies, dim-m-copies*n)
   end
-  checks << orthogonal_product(name, b) if a == "B2"
+  checks << orthogonal_product(name, b, previous) if a == "B2"
   if minimum
     grade = name+"Grade"
     abort "wrong minimum" unless proof.include?("-- #{grade} minimum copies #{minimum}\n")
@@ -517,12 +518,19 @@ def expanded_tensor(input, proof, name, field, n, a, b, minimum: nil)
 end
 
 # Time the same work on both releases. Exclude the warmup, alternate
-# execution order, and refuse to compare different proof scripts.
-def compare_tensor(binaries, rounds, higher)
-  cases = if higher
+# execution order and require byte identity. The moment comparison allows
+# two bases only after checking both against the independent polar law.
+def compare_tensor(binaries, rounds, group)
+  cases = if group == "--moments"
+            { "deepframe" => %w[--height 3 --max-copies 1], "swaps" => %w[--height 3 --max-copies 1],
+              "reframe" => %w[--height 2 --max-copies 1] }
+          elsif group == "--complements"
+            stable = %w[--mixed --equivariant --prove-minimal]
+            { "cubic" => %w[--mixed --free-complement --prove-minimal], "quartic" => stable, "adjoint" => stable }
+          elsif group == "--higher"
             { "quad" => %w[--prove-minimal --dimension 45], "hidden" => %w[--prove-impossible --copies 4 --mixed] }
           else
-            { "cubic" => [], "twisted" => [], "deepframe" => %w[--height 3 --max-copies 1], "height5" => %w[--height 5] }
+            { "cubic" => [], "twisted" => [], "hiddenpair" => [], "height5" => %w[--height 5] }
           end
   totals = Array.new(2) { Array.new(rounds, 0.0) }
   cpu_totals = Array.new(2) { Array.new(rounds, 0.0) }
@@ -533,15 +541,23 @@ def compare_tensor(binaries, rounds, higher)
       raw = File.join(__dir__, "tensor_#{name}.sat")
       path = File.join(dir, "#{name}.sat")
       samples = [[], []]
-      expected = nil
+      expected = {}
       (-1...rounds).each do |i|
         (i.even? ? [0,1] : [1,0]).each do |index|
           satori = binaries[index]
           start = Process.times
           proof, ok, generate = run(satori, "discover-extension", *options, raw)
           abort proof unless ok
-          expected ||= proof
-          abort "different certificates for #{name}" unless proof == expected
+          key = group == "--moments" ? index : 0
+          if i.negative? && group == "--moments"
+            previous = !proof.include?("-- #{name}Stab frame identity ")
+            text, labels, refs = expanded_tensor(File.read(raw), proof, name, "ℚ", 5, "B2", "A3", previous: previous)
+            File.write(path, text)
+            out, valid, = run(satori, "--audit", "--no-cache", path)
+            abort out unless valid && out.scan(/^✓ (\w+\.\w+) /).flatten == labels + refs
+          end
+          expected[key] ||= proof
+          abort "different certificates for #{name}" unless proof == expected[key]
           File.write(path, proof)
           replay, ok, audit = run(satori, "--audit", "--no-cache", path)
           finish = Process.times
@@ -564,6 +580,111 @@ def compare_tensor(binaries, rounds, higher)
   { "elapsed" => totals, "child CPU" => cpu_totals }.each do |label, samples|
     before, after = samples.map { |times| times.sort[rounds/2] }
     printf "Median %s sum over inputs %.3f s to %.3f s (%+.1f%%)\n", label, before, after, 100*(after/before-1)
+  end
+end
+
+# Each declaration has no proof. Check direct inference, discovery,
+# then independently replay the emitted scripts. Omitting any one
+# required nonzero premise or index bound must leave that variant open.
+def run_pivot_cases(satori, dir)
+  check_pivots(satori, dir, "pivots.sat", 15, 22)
+  check_pivots(satori, dir, "discrete_pivots.sat", 4, 5)
+  check_pivots(satori, dir, "moment_recovery.sat", 4, 6)
+
+  imports, cases, = check_inference(satori, dir, "moment_transfer.sat", 2)
+  short = cases.map { |stmt| stmt.sub("problem.", "reject.").sub("k < m+n", "k < (m+n)-1") }
+  check_open(satori, dir, imports, short, 2)
+
+  _, _, proof = check_inference(satori, dir, "affine_witnesses.sat", 10)
+  uses = proof.scan(/^  use (.*)$/).flatten
+  abort "missing affine witnesses" unless uses.size == 10 && uses.include?("-2, -1") &&
+    uses.include?("3, 3, 1") && uses.include?("1/4, 3/4, 3/4, 1/4")
+  controls = File.read(File.join(__dir__, "affine_failures.sat")).strip.split(/\n\n+/)
+  check_open(satori, dir, "", controls, 7)
+end
+
+def check_inference(satori, dir, filename, size, direct: true)
+  raw = File.join(__dir__, filename)
+  cases = File.read(raw).strip.split(/\n\n+/)
+  imports = cases.first.start_with?("import ") ? "#{cases.shift}\n\n" : ""
+  names = cases.map { |stmt| stmt[/^\+ (problem\.\w+)/, 1] }
+  abort "unexpected statements in #{filename}" unless names.size == size && names.compact.uniq == names
+  path = File.join(dir, filename)
+  if direct
+    File.write(path, imports + cases.map { |stmt| "#{stmt.rstrip}\n  auto\n" }.join("\n"))
+    out, ok, = run(satori, "--audit", "--no-cache", path)
+    abort out unless ok && out.scan(/^✓ (problem\.\w+) /).flatten == names
+  end
+  proof, ok, = run(satori, "prove", raw)
+  abort proof unless ok && proof.scan(/^\+ (problem\.\w+)/).flatten == names
+  File.write(path, proof)
+  out, ok, = run(satori, "--audit", "--no-cache", path)
+  abort out unless ok && out.scan(/^✓ (problem\.\w+) /).flatten == names
+  puts "Inferred and replayed #{size} statements from #{filename}"
+  [imports, cases, proof]
+end
+
+def check_pivots(satori, dir, filename, size, omissions)
+  imports, cases, = check_inference(satori, dir, filename, size)
+  check_open(satori, dir, imports, pivot_omissions(cases), omissions)
+end
+
+def pivot_omissions(cases)
+  cases.flat_map do |stmt|
+    guards = stmt.scan(/\(\w+ : [^:]*?≠ [^:]*?\)(?=\s+\(\w+ : )/) + stmt.scan(/\(index : [^)]+\)/)
+    guards.map.with_index do |guard, i|
+      stmt.sub(guard, "").sub(/problem\.(\w+)/) { "reject.#{$1}#{i}" }
+    end
+  end
+end
+
+def check_open(satori, dir, imports, controls, expected)
+  missing = controls.map { |stmt| stmt[/^\+ (reject\.\w+)/, 1] }
+  abort "missing inference controls" unless missing.size == expected && missing.compact.uniq == missing
+  path = File.join(dir, "open.sat")
+  File.write(path, imports + controls.join("\n\n") + "\n")
+  out, ok, = run(satori, "prove", path)
+  abort out unless !ok && out.strip == "-- prove: open goals: #{missing.join(", ")}"
+  puts "Kept #{missing.size} controls open"
+end
+
+# Check the full list at every run,
+# including the warmup, so parse errors and partial failures never count.
+def compare_open(binaries, rounds, group = nil)
+  imports = ""
+  if group == "--cyclic"
+    controls = File.read(File.join(__dir__, "cyclic_failures.sat")).strip.split(/\n\n+/)
+    expected = 8
+  elsif group == "--contractions"
+    imports = "import algebra.symmetric_sum\n\n"
+    controls = File.read(File.join(__dir__, "contraction_failures.sat")).strip.split(/\n\n+/)
+    expected = 7
+  else
+    controls = pivot_omissions(File.read(File.join(__dir__, "pivots.sat")).strip.split(/\n\n+/))
+    controls.concat(File.read(File.join(__dir__, "affine_failures.sat")).strip.split(/\n\n+/))
+    expected = 29
+  end
+  names = controls.map { |stmt| stmt[/^\+ (reject\.\w+)/, 1] }
+  abort "unexpected open controls" unless names.size == expected && names.compact.uniq == names
+  samples = [[], []]
+  Dir.mktmpdir("satori-open") do |dir|
+    path = File.join(dir, "open.sat")
+    File.write(path, imports + controls.join("\n\n") + "\n")
+    (-1...rounds).each do |i|
+      (i.even? ? [0, 1] : [1, 0]).each do |index|
+        start = Process.times
+        out, ok, elapsed = run(binaries[index], "prove", path)
+        finish = Process.times
+        abort out unless !ok && out.strip == "-- prove: open goals: #{names.join(", ")}"
+        cpu = finish.cutime + finish.cstime - start.cutime - start.cstime
+        samples[index] << [elapsed, cpu] unless i.negative?
+      end
+    end
+  end
+  samples.each_with_index do |rows, index|
+    wall, cpu = rows.transpose.map { |column| column.sort[rounds / 2] }
+    puts format("%s on #{expected} open goals over %d pairs: %.3f s elapsed, %.3f s CPU",
+                index.zero? ? "Baseline" : "Candidate", rounds, wall, cpu)
   end
 end
 
@@ -595,6 +716,7 @@ def run_tensor_cases(satori)
   # The same input has a different solution if two copies are allowed.
   runs = cases.to_a + [["tensor_deepframe", ["deepframe", "ℚ", 5, "B2", "B3"]]]
   Dir.mktmpdir("satori-tensor") do |dir|
+    run_pivot_cases(satori, dir)
     runs.each do |file, args|
       raw = File.join(__dir__, "#{file}.sat")
       options = []
@@ -607,15 +729,8 @@ def run_tensor_cases(satori)
         # Only zero has scalar height one. The large rational coefficients
         # have to follow from equations and the splitting condition.
         options = ["--height", "1"]
-      elsif file == "tensor_swaps"
-        options = ["--max-copies", "1", "--height", "3"]
-      elsif file == "tensor_deepframe" && args.last == "A3"
-        out, ok, = run(satori, "discover-extension", "--height", "2", "--max-copies", "1", raw)
-        abort out unless !ok && out.strip == "-- discover-extension: search: no compatible bracket through height 2 across 18 split forms"
-        puts "Exhausted 18 split forms at height 2, retrying at height 3"
-        options = ["--max-copies", "1", "--height", "3"]
       elsif args[-2] == "B2"
-        options = ["--height", "2", "--max-copies", args.last == "A3" ? "1" : "2"]
+        options = args.last == "A3" ? %w[--max-copies 1 --height 1] : %w[--dimension 21 --max-copies 2]
       end
       proof, ok, elapsed = run(satori, "discover-extension", *options, raw)
       abort proof unless ok
@@ -816,6 +931,7 @@ def vector_output_checks(proof, name, n, m, dim, labels, checks)
   output, route, terms, vectors, adjoints =
     case name
     when "catalecticant" then ["mixed", "mixed", 1, 1, 1]
+    when "quartic" then ["adjoint", "moments", 0, 1, 1]
     when "quint", "reframe", "deepframe", "swaps" then ["adjoint", "moments", 0, 0, 1]
     when "coupled", "hiddenpair" then ["vector", "pencil", 3, 8, 4]
     when "twisted", "tilted" then ["vector", "pencil", 4, 8, 4]
@@ -848,6 +964,7 @@ def vector_output_checks(proof, name, n, m, dim, labels, checks)
   end
   if output != "vector"
     checks << check_graded_action(name, "ℚ", m, n, 1, 0, original: true)
+    checks.concat(quartic_transvectants(false)) if name == "quartic"
     checks.concat(sextic_transvectants(grade)) if output == "mixed"
   elsif route == "pencil"
     checks.concat(coupled_products(grade, name))
@@ -860,13 +977,18 @@ end
 # by a multiple of x P(y,z) - y P(x,z), where P polarizes Q. Use
 # the five input coordinates in the recovered basis, independent of
 # the tensor decomposition and of the output change of basis.
-def orthogonal_product(name, type)
+def orthogonal_product(name, type, previous)
   grade = "#{name}Grade"
   pair = "check.#{name}_polar"
   product = "check.#{name}_product"
   if type == "A3"
     a, b, c, scale = { "quint" => [1,2,4,4], "reframe" => [2,1,2,2], "deepframe" => [1,-28,14,56],
                        "swaps" => [1,-28,14,56] }.fetch(name)
+    a, b = 1, 2 if !previous && name == "reframe"
+    if !previous && %w[deepframe swaps].include?(name)
+      b = name == "swaps" ? 1 : 2
+      scale = 14
+    end
     body = "#{grade}.original (#{grade}.embed x) (#{grade}.embed y)"
     defs = ["#{grade}.original", "#{grade}.embed"]
     component = "#{grade}.raw"
@@ -1118,12 +1240,13 @@ def run_copy_certificates(satori, dir)
     ["dense", "dense", "A1", 4, 2, "G2"],
     ["adjoint", "traceless", "A2", 8, 1, "A2"],
     ["sextic", "catalecticant", "A1", 7, 1, "B2"],
-    ["deepframe", "deepframe", "B2", 5, 1, "A3"]
+    ["deepframe", "deepframe", "B2", 5, 1, "A3"],
+    ["quartic", "quartic", "A1", 5, 1, "A2"]
   ]
   cases.each do |file, name, type, n, count, destination|
     raw = File.join(__dir__, "tensor_#{file}.sat")
     options = destination ? ["--prove-minimal"] : ["--prove-impossible", "--copies", count.to_s]
-    options += ["--height", "3"] if name == "deepframe"
+    options += %w[--height 1 --max-copies 1] if %w[deepframe quartic].include?(name)
     proof, ok, elapsed = run(satori, "discover-extension", *options, raw)
     abort proof unless ok
     text, statements, refs =
@@ -1150,10 +1273,10 @@ def run_copy_certificates(satori, dir)
     out, ok, = run(satori, "discover-extension", "--prove-impossible", "--copies", "2", raw)
     abort out unless !ok && out.strip == "-- discover-extension: no parity obstruction at 2 copies: #{name}"
   end
-  raw = File.join(__dir__, "tensor_deepframe.sat")
-  out, ok, = run(satori, "discover-extension", "--prove-minimal", "--height", "2", raw)
-  abort out unless !ok && out.strip == "-- discover-extension: no certified minimum: deepframe"
-  [%w[--copies 2], %w[--prove-impossible --copies 5], %w[--prove-minimal --prove-impossible],
+  raw = File.join(__dir__, "tensor_cubic.sat")
+  out, ok, = run(satori, "discover-extension", "--prove-minimal", "--max-copies", "1", raw)
+  abort out unless !ok && out.strip == "-- discover-extension: no certified minimum: disc"
+  [%w[--unrestricted], %w[--mixed --unrestricted --prove-impossible --copies 2], %w[--copies 2], %w[--prove-impossible --copies 5], %w[--prove-minimal --prove-impossible],
    %w[--prove-impossible --copies 2 --max-copies 1]].each do |options|
     out, ok, = run(satori, "discover-extension", *options, raw)
     abort out unless !ok && out.start_with?("usage: satori discover-extension ")
@@ -1288,57 +1411,124 @@ def mixed_lower_reference(h)
   SAT
 end
 
-def expanded_cross(input, proof, name, minimum)
+# Divided-power binary quartic. The order-two transvectant returns a
+# quartic, order three a quadratic (the stabilizer), order four a scalar.
+def quartic_transvectants(mixed)
+  choose = ->(n,k) { (1..k).reduce(1) { |t,i| t*(n-i+1)/i } }
+  targets = [[3,0,"adjoint1",1,20], [3,2,"adjoint1",2,-5], [3,1,"adjoint1",3,10]]
+  0.upto(4) { |k| targets << [2,k,"vector1",k+1,Rational(7*choose.call(4,k),2)] }
+  targets << [4,0,"pair",nil,1] if mixed
+  targets.map do |r,k,label,idx,scale|
+    terms = []
+    0.upto(r) do |l|
+      0.upto(4-r) do |i|
+        j = k-i
+        next unless j.between?(0,4-r)
+        q = (-1)**l * choose.call(r,l) * choose.call(4-r,i) * choose.call(4-r,j)
+        terms << "(#{q})*x #{i+l+1}*y #{j+r-l+1}"
+      end
+    end
+    op = idx ? "quarticStab.#{label}" : "quarticGrade.pair"
+    <<~SAT
+      + check.quartic_t#{r}_#{k} (x y : ℕ → ℚ) :
+          (#{scale})*#{op} x y #{idx} = #{terms.join(" + ")}
+        simp only [#{op}] <;> ring
+    SAT
+  end
+end
+
+# Check the one-copy obstruction on an arbitrary alternating form,
+# independently of the synthesized pivot ordering and output dimension.
+def scalar_reference(st,n)
+  terms = (1..n).to_a.combination(2).map { |i,j| "f #{i} #{j} k*(x #{i}*y #{j}-y #{i}*x #{j})" }
+  <<~SAT
+    + check.#{st}_no_scalar (f : ℕ → ℕ → ℕ → ℚ) (k : ℕ) (x y : ℕ → ℚ)
+        (law : ∀ p u v : ℕ → ℚ, #{st}.wedge f (#{st}.derive p u) v k =
+           -#{st}.wedge f u (#{st}.derive p v) k) :
+        #{terms.join(" + ")} = 0
+      have z : #{st}.wedge f x y k = 0 := by
+        apply #{st}.noScalar f x y k
+        intro p u v
+        linear_combination -(law p u v)
+      simp only [#{st}.wedge] at z
+      linear_combination z
+  SAT
+end
+
+def expanded_cross(input, proof, name, minimum, plane)
   abort "wrong mixed input" unless proof.start_with?(input.strip) && !proof.match?(/^import /)
   st = name+"Stab"
   h = name+"Grade"
-  labels, checks = check_exceptional_roots(proof, st, "ℚ", "A2", 8, "stabilizer", direct: true)
-  laws, refs = check_exceptional_roots(proof, h, "ℚ", "A5", 35, "adjoint", direct: true)
-  labels.concat(laws)
-  checks.concat(refs)
-  check_fundamental(proof, h, 35)
-  abort "wrong mixed construction" unless proof.include?("-- #{h} copies 3 unknowns 33 auxiliary 3 Jacobi 6545\n") &&
-    proof.include?("-- #{h} output cross\n") && proof.include?("-- #{h} production vector exchange -1 volume 3\n")
-  if name != "traceless"
-    add_inverse_labels(labels, st, 8)
+  quartic = name == "quartic"
+  n,m,type,output,mult = quartic ? [5,3,"A1","C3",1] : [8,8,"A2","A5",2]
+  copies,aux,width = plane ? [2,1,7] : [3,3,33]
+  dim = m + aux + copies*n
+  count = dim*(dim-1)*(dim-2)/6
+  labels, checks = check_exceptional_roots(proof, st, "ℚ", type, n, "stabilizer", direct: true)
+  abort "wrong mixed construction" unless proof.include?("-- #{h} copies #{copies} unknowns #{width} auxiliary #{aux} Jacobi #{count}\n")
+  if plane
+    grades = [0]*m + [1]*(n+1) + [0]*n
+    abort "wrong singular action" unless proof.include?("-- #{h} internal #{grades.join(",")}\n") &&
+      proof.include?("-- #{h} output plane\n") && proof.include?("-- #{h} production vector exchange -1 plane 2\n")
+    %w[skew homogeneous jacobi].each { |law| 1.upto(dim) { |i| labels << "#{h}.#{law}#{i}" } }
+    %w[faithful1 squareZero1 squareZero2 radical].each { |law| labels << "#{h}.#{law}" }
+  else
+    laws, refs = check_exceptional_roots(proof, h, "ℚ", output, dim, "adjoint", direct: true)
+    labels.concat(laws)
+    checks.concat(refs)
+    check_fundamental(proof, h, dim)
+    abort "wrong cross product" unless proof.include?("-- #{h} output cross\n") && proof.include?("-- #{h} production vector exchange -1 volume 3\n")
+    add_inverse_labels(labels, h, dim)
+    1.upto(dim) { |i| labels << "#{h}.transport#{i}" }
+    %w[faithful dual].each { |law| 1.upto(3) { |i| labels << "#{h}.#{law}#{i}" } }
+  end
+  if !quartic && name != "traceless"
+    add_inverse_labels(labels, st, n)
     labels << "#{st}.transport"
   end
-  1.upto(8) { |i| labels << "#{st}.commutes#{i}" }
-  %w[vector adjoint].each do |op|
-    1.upto(2) do |j|
-      %w[Flip Equiv].each { |law| 1.upto(8) { |i| labels << "#{st}.#{op}#{j}#{law}#{i}" } }
-      1.upto(2) { |i| labels << "#{st}.#{op}#{j}Seed#{i}" }
+  1.upto(n) { |i| labels << "#{st}.commutes#{i}" }
+  [["vector", n], ["adjoint", m]].each do |op, size|
+    1.upto(mult) do |j|
+      %w[Flip Equiv].each { |law| 1.upto(size) { |i| labels << "#{st}.#{op}#{j}#{law}#{i}" } }
+      1.upto(mult) { |i| labels << "#{st}.#{op}#{j}Seed#{i}" }
     end
   end
-  add_inverse_labels(labels, h, 35)
-  %w[output module transport auxAction].each { |law| 1.upto(35) { |i| labels << "#{h}.#{law}#{i}" } }
+  %w[output module auxAction].each { |law| 1.upto(dim) { |i| labels << "#{h}.#{law}#{i}" } }
   labels << "#{h}.skewMetric"
-  %w[faithful dual].each { |law| 1.upto(3) { |i| labels << "#{h}.#{law}#{i}" } }
-  checks << check_graded_action(name, "ℚ", 8, 8, 3, 3, original: true)
-  checks.concat(traceless_products(st, name))
-  # Evaluate one ordered pair for each cross-product output. The
-  # antidiagonal metric reverses the missing coordinate.
-  3.times do |i|
-    a,b,c = [0,1,2].rotate(i)
-    x = Array.new(3, "(#{h}.basis 0)")
+  checks << check_graded_action(name, "ℚ", m, n, copies, aux, original: !plane)
+  checks.concat(quartic ? quartic_transvectants(true) : traceless_products(st, name))
+  bracket, component = plane ? %w[bracket b] : %w[original raw]
+  # Test every active product in the original coordinates, including
+  # the copy whose entire module projection vanishes in the plane.
+  copies.times do |i|
+    a,b,c = (0...copies).to_a.rotate(i)
+    x = Array.new(copies, "(#{h}.basis 0)")
     y = x.dup
     x[a] = "x"
     y[b] = "y"
-    1.upto(8) do |j|
-      k = 11+(2-c)*8+j
+    1.upto(n) do |j|
+      k = m+aux+(plane ? i : 2-c)*n+j
+      rhs = plane && i == 1 ? "0" : "#{st}.vector#{mult} x y #{j}"
       checks << <<~SAT
         + check.#{h}_cross#{k} (x y : ℕ → ℚ) :
-            #{h}.original (check.#{name}_blocks #{x.join(" ")}) (check.#{name}_blocks #{y.join(" ")}) #{k} =
-            #{st}.vector2 x y #{j}
-          simp only [#{h}.original, #{h}.raw#{k}, check.#{name}_blocks, #{h}.basis, #{st}.vector2] <;> ring
+            #{h}.#{bracket} (check.#{name}_blocks #{x.join(" ")}) (check.#{name}_blocks #{y.join(" ")}) #{k} =
+            #{rhs}
+          simp only [#{h}.#{bracket}, #{h}.#{component}#{k}, check.#{name}_blocks, #{h}.basis, #{st}.vector#{mult}] <;> ring
       SAT
     end
   end
   if minimum
     abort "unexpected dimension bound" if proof.include?("#{h}.size :")
-    abort "missing unrestricted copy proof" unless proof.include?("-- #{h} minimum copies 3\n")
-    %w[nonzero auxiliaryOutput moduleOutput cancel noOne skew noTwo].each { |law| labels << "#{h}.#{law}" }
-    checks << mixed_lower_reference(h)
+    abort "missing mixed minimum" unless proof.include?("-- #{h} minimum copies #{copies}\n")
+    %w[nonzero auxiliaryOutput moduleOutput].each { |law| labels << "#{h}.#{law}" }
+    if plane
+      abort "incomplete wedge rank" unless proof.include?("-- #{st} noScalar rank #{n*(n-1)/2}\n")
+      labels << "#{st}.noScalar"
+      checks << scalar_reference(st,n)
+    else
+      %w[cancel noOne skew noTwo].each { |law| labels << "#{h}.#{law}" }
+      checks << mixed_lower_reference(h)
+    end
   end
   statements = proof.scan(/^\+ ([\w.]+)/).flatten
   abort "mixed mismatch #{(statements-labels)+(labels-statements)}" unless statements.sort == labels.sort
@@ -1347,19 +1537,28 @@ def expanded_cross(input, proof, name, minimum)
 end
 
 def run_cross_cases(satori, dir)
-  [["adjoint","traceless",true], ["shifted","shifted",true], ["crossing","crossing",false]].each do |file,name,minimum|
+  inputs = [%w[adjoint traceless], %w[shifted shifted], %w[crossing crossing], %w[quartic quartic]]
+  [false,true].product(inputs).each do |plane,(file,name)|
     raw = File.join(__dir__, "tensor_#{file}.sat")
+    minimum = plane || file != "crossing"
     options = minimum ? %w[--mixed --prove-minimal] : %w[--dimension 35]
+    options += %w[--unrestricted --max-copies 2] if plane
     proof, ok, elapsed = run(satori, "discover-extension", *options, raw)
     abort proof unless ok
-    text, statements, refs = expanded_cross(File.read(raw), proof, name, minimum)
-    puts "Constructed mixed A5 for #{name} with #{statements.size} proofs in #{elapsed.round(3)} s"
-    path = File.join(dir, "#{name}_mixed.sat")
+    text, statements, refs = expanded_cross(File.read(raw), proof, name, minimum, plane)
+    kind = plane ? "plane" : "cross"
+    puts "Constructed mixed #{kind} for #{name} with #{statements.size} proofs in #{elapsed.round(3)} s"
+    path = File.join(dir, "#{name}_#{kind}.sat")
     File.write(path, text)
     out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
     abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == statements + refs
     puts "Replayed #{statements.size} proofs and #{refs.size} reference checks in #{elapsed.round(3)} s"
-    if file == "adjoint"
+    if plane && file == "quartic"
+      check_mutations(satori, dir, proof, ["quarticGrade.faithful1"]) do |script|
+        script.sub!("then (1)*p 1*x 2 else", "then (2)*p 1*x 2 else") or abort "missing shear"
+      end
+      puts "Rejected a changed auxiliary action"
+    elsif !plane && file == "adjoint"
       check_mutations(satori, dir, proof, ["tracelessGrade.skewMetric"]) do |script|
         script.sub!(/^(-> tracelessGrade\.metric .*?)\+x 2\*y 2/, '\1-x 2*y 2') or abort "missing middle metric term"
       end
@@ -1371,5 +1570,8 @@ def run_cross_cases(satori, dir)
     out, ok, = run(satori, "discover-extension", "--prove-minimal", "--mixed", "--max-copies", limit, raw)
     abort out unless !ok && out.strip == "-- discover-extension: no certified minimum: #{name}"
   end
+  raw = File.join(__dir__, "tensor_quartic.sat")
+  out, ok, = run(satori, "discover-extension", "--mixed", "--unrestricted", "--prove-minimal", "--max-copies", "1", raw)
+  abort out unless !ok && out.strip == "-- discover-extension: no certified minimum: quartic"
   puts "Declined unsupported mixed minima"
 end

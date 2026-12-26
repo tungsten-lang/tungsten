@@ -265,6 +265,45 @@
     head = pointwise(left.a, right.a, facts, fuel)
     @k.mk_comb(head, pointwise(left.b, right.b, facts, fuel))
 
+  # Pointwise equality can fail for a square sum when the two orders
+  # of each off-diagonal pair compensate. Try their sum once. The
+  # imported symmetrization lemma accounts for the diagonal too.
+  -> paired(goal, hints, left, right, index, body)
+    if dest_binop(left, "sum_below") == nil || !tm_eq(left.a, right.a)
+      return nil
+    ty = type_of(left)
+    law = @prover.auto_loaded_rule("sum_below.symmetrize."+ty.name)
+    if law == nil
+      return nil
+    partials = []
+    [body.a.b,body.b].each -> (term)
+      part = @prover.collect_sum_conv(term, [12])
+      if part == nil
+        part = @prover.zero_sum_conv(term, left)
+      if part == nil || !tm_eq(part.concl.b.a, left.a)
+        return nil
+      law = @k.spec(mk_lam(index,part.concl.b.b),law)
+      partials.push(@d.ap_term(left.a,@k.abs_rule(index,part)))
+    law = @d.beta_norm_thm(@k.spec(left.a.b,law))
+    premise = law.concl.a.b
+    avoid = goal.all_terms + [premise]
+    hints.each -> (th) avoid = avoid + th.hyps + [th.concl]
+    outer = dest_lam_fresh(premise.b,avoid)
+    inner = dest_lam_fresh(outer[1].b,avoid+[outer[0]])
+    eq = inner[1]
+    if !@prover.auto_small_term?(eq,[256])
+      return nil
+    begin
+      proof = @prover.sum_ring_identity(eq)
+    rescue need_laws
+      proof = IdentityClosure.new(@prover,ty).prove(goal.with_concl(eq),hints)
+    if proof == nil
+      return nil
+    summed = @k.mp(law,@k.gen(outer[0],@k.gen(inner[0],proof)))
+    mid = @prover.fit_concl(summed,@k.eq_tm(partials[0].concl.b,partials[1].concl.b))
+    lifted = @k.trans(partials[0],@k.trans(mid,@k.sym(partials[1])))
+    @prover.fit_concl(lifted,@k.eq_tm(left,right))
+
   -> same_range(left, right)
     if tm_eq(left, right)
       return @k.refl(left)

@@ -1,0 +1,241 @@
+-- Transporting Lie identities and restricting the two inputs to copies.
+-- The carrier operations are explicit, so these laws apply to modules
+-- presented by coordinates as well as to abstract algebras.
+import algebra.symmetric_sum
+
+-- Transport needs no inverse when the arguments are in the image.
++ bracket.image_jacobi (f : α → β) (p : α → α → α) (q : β → β → β)
+    (s : α → α → α) (t : β → β → β) (a : α) (u : β)
+    (jacobi : ∀ x y z, s (p (p x y) z) (s (p (p y z) x) (p (p z x) y)) = a)
+    (add : ∀ x y, t (f x) (f y) = f (s x y))
+    (br : ∀ x y, q (f x) (f y) = f (p x y))
+    (zero : f a = u) (x y z : α) :
+    t (q (q (f x) (f y)) (f z)) (t (q (q (f y) (f z)) (f x)) (q (q (f z) (f x)) (f y))) = u
+  auto
+
+-- Conversely, a left inverse suffices to reflect Jacobi.
++ bracket.reflect_jacobi (f : α → β) (g : β → α) (p : α → α → α) (q : β → β → β)
+    (s : α → α → α) (t : β → β → β) (a : α)
+    (back : ∀ x, g (f x) = x)
+    (add : ∀ x y, f (s x y) = t (f x) (f y))
+    (br : ∀ x y, f (p x y) = q (f x) (f y))
+    (jacobi : ∀ x y z, t (q (q x y) z) (t (q (q y z) x) (q (q z x) y)) = f a)
+    (x y z : α) :
+    s (p (p x y) z) (s (p (p y z) x) (p (p z x) y)) = a
+  auto
+
+-- The graph z ↦ z - T(z) is invariant exactly when T intertwines the
+-- two actions. This statement uses the two projections of the graph.
++ bracket.graph_stable (t : α → β) (r : α → α) (s : β → β)
+    (neg : β → β) (undo : ∀ b, neg (neg b) = b)
+    (linear : ∀ b, s (neg b) = neg (s b)) :
+    (∀ z, s (neg (t z)) = neg (t (r z))) ↔ (∀ z, s (t z) = t (r z))
+  constructor
+  · intro h z
+    have step := h z
+    rw [linear] at step
+    rw [← undo (s (t z)), step, undo]
+  · intro h z
+    rw [linear,h]
+
+-- The copies need not coincide, and the projection can select any
+-- invariant output block. The derivation law follows from Jacobi.
++ bracket.slice (p s : α → α → α) (t : γ → γ → γ)
+    (d : α → α) (r : β → β) (e : γ → γ)
+    (l m : β → α) (out : α → γ)
+    (law : ∀ x y, d (p x y) = s (p (d x) y) (p x (d y)))
+    (left : ∀ x, d (l x) = l (r x)) (right : ∀ y, d (m y) = m (r y))
+    (proj : ∀ z, out (d z) = e (out z)) (add : ∀ x y, out (s x y) = t (out x) (out y))
+    (x y : β) :
+    e (out (p (l x) (m y))) =
+      t (out (p (l (r x)) (m y))) (out (p (l x) (m (r y))))
+  rw [← proj, law, left, right, add]
+
+-- If the image is central inside the ideal, the cyclic sum of
+-- double products vanishes on every triple in the ideal.
++ bracket.central (p s : α → α → α) (a : α) (zero : s a a = a)
+    (central : ∀ x y z, p (p x y) z = a) (x y z : α) :
+    s (p (p x y) z) (s (p (p y z) x) (p (p z x) y)) = a
+  simp only [central,zero]
+
+-- A full-rank ordered kernel kills each block of a bilinear output.
+-- Summing independently over the two input copies gives the result
+-- for every finite multiplicity, including diagonal input blocks.
++ bracket.no_output.rat (r : ℕ) (valid : (α → α → ℚ) → Prop)
+    (kernel : ∀ f, valid f → ∀ x y, f x y = 0)
+    (b : ℕ → ℕ → α → α → ℚ) (blocks : ∀ i < r, ∀ j < r, valid (b i j))
+    (x y : ℕ → α) : (∑ i < r, ∑ j < r, b i j (x i) (y j)) = 0
+  apply sum_below.eq_zero.rat
+  intro i hi
+  apply sum_below.eq_zero.rat
+  intro j hj
+  exact kernel (b i j) (blocks i hi j hj) (x i) (y j)
+
++ bracket.no_output.real (r : ℕ) (valid : (α → α → ℝ) → Prop)
+    (kernel : ∀ f, valid f → ∀ x y, f x y = 0)
+    (b : ℕ → ℕ → α → α → ℝ) (blocks : ∀ i < r, ∀ j < r, valid (b i j))
+    (x y : ℕ → α) : (∑ i < r, ∑ j < r, b i j (x i) (y j)) = 0
+  apply sum_below.eq_zero.real
+  intro i hi
+  apply sum_below.eq_zero.real
+  intro j hj
+  exact kernel (b i j) (blocks i hi j hj) (x i) (y j)
+
+-- Eliminate the three existential preimages independently.
++ bracket.onto_jacobi (f : α → β) (p : α → α → α) (q : β → β → β)
+    (s : α → α → α) (t : β → β → β) (a : α) (u : β)
+    (jacobi : ∀ x y z, s (p (p x y) z) (s (p (p y z) x) (p (p z x) y)) = a)
+    (add : ∀ x y, t (f x) (f y) = f (s x y))
+    (br : ∀ x y, q (f x) (f y) = f (p x y))
+    (zero : f a = u) (onto : ∀ z, ∃ w, f w = z) (x y z : β) :
+    t (q (q x y) z) (t (q (q y z) x) (q (q z x) y)) = u
+  auto
+
+-- Apply Jacobi at one output coordinate at a time. After restricting
+-- to a pair of input copies this is the equation used by the rank test.
++ bracket.jacobi_iff_derivation.rat (b : α → α → α) (neg : α → α) (v : α → ℚ)
+    (skew : ∀ x y, b x y = neg (b y x))
+    (sign : ∀ x, v (neg x) = -v x)
+    (left : ∀ x y, v (b (neg x) y) = -v (b x y)) :
+    (∀ x y z, v (b (b x y) z) + v (b (b y z) x) + v (b (b z x) y) = 0) ↔
+    (∀ h x y, v (b h (b x y)) = v (b (b h x) y) + v (b x (b h y)))
+  constructor
+  · intro jac h x y
+    auto
+  · intro der x y z
+    auto
+
++ bracket.restrict.rat (b : α → α → α) (neg : α → α) (v : α → ℚ)
+    (skew : ∀ x y, b x y = neg (b y x))
+    (sign : ∀ x, v (neg x) = -v x)
+    (left : ∀ x y, v (b (neg x) y) = -v (b x y))
+    (jac : ∀ x y z, v (b (b x y) z) + v (b (b y z) x) + v (b (b z x) y) = 0)
+    (h : α) (l m : β → α) (d : β → β)
+    (actL : ∀ x, b h (l x) = l (d x)) (actR : ∀ y, b h (m y) = m (d y)) (x y : β) :
+    v (b h (b (l x) (m y))) = v (b (l (d x)) (m y)) + v (b (l x) (m (d y)))
+  have derivation := (bracket.jacobi_iff_derivation.rat b neg v skew sign left).mp jac
+  rw [derivation,actL,actR]
+
++ curvature.pair_swap.rat (r : α → α → α → α → ℚ)
+    (first : ∀ a b c d, r a b c d = -r b a c d)
+    (last : ∀ a b c d, r a b c d = -r a b d c)
+    (bianchi : ∀ a b c d, r a b c d + r b c a d + r c a b d = 0)
+    (x y z w : α) : r x y z w = r z w x y
+  auto
+
++ curvature.contraction.rat (r : α → α → α → α → ℚ)
+    (first : ∀ a b c d, r a b c d = -r b a c d)
+    (last : ∀ a b c d, r a b c d = -r a b d c)
+    (bianchi : ∀ a b c d, r a b c d + r b c a d + r c a b d = 0)
+    (x y : α) (e : ℕ → α) (n : ℕ) :
+    (∑ i < n, r x (e i) y (e i)) = (∑ i < n, r y (e i) x (e i))
+  auto
+
++ bracket.jacobi_iff_derivation.real (b : α → α → α) (neg : α → α) (v : α → ℝ)
+    (skew : ∀ x y, b x y = neg (b y x))
+    (sign : ∀ x, v (neg x) = -v x)
+    (left : ∀ x y, v (b (neg x) y) = -v (b x y)) :
+    (∀ x y z, v (b (b x y) z) + v (b (b y z) x) + v (b (b z x) y) = 0) ↔
+    (∀ h x y, v (b h (b x y)) = v (b (b h x) y) + v (b x (b h y)))
+  constructor
+  · intro jac h x y
+    auto
+  · intro der x y z
+    auto
+
++ bracket.restrict.real (b : α → α → α) (neg : α → α) (v : α → ℝ)
+    (skew : ∀ x y, b x y = neg (b y x))
+    (sign : ∀ x, v (neg x) = -v x)
+    (left : ∀ x y, v (b (neg x) y) = -v (b x y))
+    (jac : ∀ x y z, v (b (b x y) z) + v (b (b y z) x) + v (b (b z x) y) = 0)
+    (h : α) (l m : β → α) (d : β → β)
+    (actL : ∀ x, b h (l x) = l (d x)) (actR : ∀ y, b h (m y) = m (d y)) (x y : β) :
+    v (b h (b (l x) (m y))) = v (b (l (d x)) (m y)) + v (b (l x) (m (d y)))
+  have derivation := (bracket.jacobi_iff_derivation.real b neg v skew sign left).mp jac
+  rw [derivation,actL,actR]
+
++ curvature.pair_swap.real (r : α → α → α → α → ℝ)
+    (first : ∀ a b c d, r a b c d = -r b a c d)
+    (last : ∀ a b c d, r a b c d = -r a b d c)
+    (bianchi : ∀ a b c d, r a b c d + r b c a d + r c a b d = 0)
+    (x y z w : α) : r x y z w = r z w x y
+  auto
+
++ curvature.contraction.real (r : α → α → α → α → ℝ)
+    (first : ∀ a b c d, r a b c d = -r b a c d)
+    (last : ∀ a b c d, r a b c d = -r a b d c)
+    (bianchi : ∀ a b c d, r a b c d + r b c a d + r c a b d = 0)
+    (x y : α) (e : ℕ → α) (n : ℕ) :
+    (∑ i < n, r x (e i) y (e i)) = (∑ i < n, r y (e i) x (e i))
+  auto
+
+-- Algebraic contraction only. The five-slot array d obeys the two
+-- skew laws and the differential Bianchi identity as hypotheses.
+-- The trace reversal vanishes after summing both orders of each pair.
++ curvature.weighted_contraction.rat (r : α → α → α → α → ℚ)
+    (l : ∀ a b c d, r a b c d = -r b a c d)
+    (s : ∀ a b c d, r a b c d = -r a b d c)
+    (cyc : ∀ a b c d, r a b c d + r b c a d + r c a b d = 0)
+    (x y : α) (e f : ℕ → α) (w : ℕ → ℚ) (n : ℕ) :
+    (∑ i < n, w i * r x (e i) y (f i)) = (∑ i < n, w i * r y (f i) x (e i))
+  auto
+
++ curvature.contracted_bianchi.rat (d : α → α → α → α → α → ℚ)
+    (l : ∀ a b c u v, d a b c u v = - d a c b u v)
+    (s : ∀ a b c u v, d a b c u v = - d a b c v u)
+    (cyc : ∀ a b c u v, d a b c u v + d b c a u v + d c a b u v = 0)
+    (e : ℕ → α) (x : α) (n : ℕ) :
+    (∑ i < n, ∑ j < n, d x (e i) (e j) (e i) (e j)) =
+      2 * (∑ i < n, ∑ j < n, d (e i) x (e j) (e i) (e j))
+  auto
+
++ curvature.trace_reversal.rat (d : α → α → α → α → α → ℚ)
+    (l : ∀ a b c u v, d a b c u v = - d a c b u v)
+    (s : ∀ a b c u v, d a b c u v = - d a b c v u)
+    (cyc : ∀ a b c u v, d a b c u v + d b c a u v + d c a b u v = 0)
+    (e : ℕ → α) (x : α) (n : ℕ) :
+    (∑ i < n, ∑ j < n, d (e i) x (e j) (e i) (e j) - d x (e i) (e j) (e i) (e j) / 2) = 0
+  auto
+
++ bracket.trace_derivation.rat (b : α → α → α) (v : α → ℚ)
+    (skew : ∀ x y, v (b x y) = -v (b y x))
+    (flip : ∀ x y z, v (b (b x y) z) = -v (b (b y x) z))
+    (jac : ∀ x y z, v (b (b x y) z) + v (b (b y z) x) + v (b (b z x) y) = 0)
+    (h : α) (x y : ℕ → α) (w : ℕ → ℚ) (n : ℕ) :
+    (∑ i < n, w i * v (b h (b (x i) (y i)))) =
+      (∑ i < n, w i * v (b (b h (x i)) (y i))) + (∑ i < n, w i * v (b (x i) (b h (y i))))
+  auto
+
++ curvature.weighted_contraction.real (r : α → α → α → α → ℝ)
+    (l : ∀ a b c d, r a b c d = -r b a c d)
+    (s : ∀ a b c d, r a b c d = -r a b d c)
+    (cyc : ∀ a b c d, r a b c d + r b c a d + r c a b d = 0)
+    (x y : α) (e f : ℕ → α) (w : ℕ → ℝ) (n : ℕ) :
+    (∑ i < n, w i * r x (e i) y (f i)) = (∑ i < n, w i * r y (f i) x (e i))
+  auto
+
++ curvature.contracted_bianchi.real (d : α → α → α → α → α → ℝ)
+    (l : ∀ a b c u v, d a b c u v = - d a c b u v)
+    (s : ∀ a b c u v, d a b c u v = - d a b c v u)
+    (cyc : ∀ a b c u v, d a b c u v + d b c a u v + d c a b u v = 0)
+    (e : ℕ → α) (x : α) (n : ℕ) :
+    (∑ i < n, ∑ j < n, d x (e i) (e j) (e i) (e j)) =
+      2 * (∑ i < n, ∑ j < n, d (e i) x (e j) (e i) (e j))
+  auto
+
++ curvature.trace_reversal.real (d : α → α → α → α → α → ℝ)
+    (l : ∀ a b c u v, d a b c u v = - d a c b u v)
+    (s : ∀ a b c u v, d a b c u v = - d a b c v u)
+    (cyc : ∀ a b c u v, d a b c u v + d b c a u v + d c a b u v = 0)
+    (e : ℕ → α) (x : α) (n : ℕ) :
+    (∑ i < n, ∑ j < n, d (e i) x (e j) (e i) (e j) - d x (e i) (e j) (e i) (e j) / 2) = 0
+  auto
+
++ bracket.trace_derivation.real (b : α → α → α) (v : α → ℝ)
+    (skew : ∀ x y, v (b x y) = -v (b y x))
+    (flip : ∀ x y z, v (b (b x y) z) = -v (b (b y x) z))
+    (jac : ∀ x y z, v (b (b x y) z) + v (b (b y z) x) + v (b (b z x) y) = 0)
+    (h : α) (x y : ℕ → α) (w : ℕ → ℝ) (n : ℕ) :
+    (∑ i < n, w i * v (b h (b (x i) (y i)))) =
+      (∑ i < n, w i * v (b (b h (x i)) (y i))) + (∑ i < n, w i * v (b (x i) (b h (y i))))
+  auto

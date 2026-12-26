@@ -1,0 +1,59 @@
+import arith
+
++ problem.contraction (r : α → α → α → α → ℚ)
+    (l : ∀ a b c d, r a b c d = -r b a c d)
+    (s : ∀ a b c d, r a b c d = -r a b d c)
+    (cyc : ∀ a b c d, r a b c d + r b c a d + r c a b d = 0)
+    (x y : α) (e : ℕ → α) (n : ℕ) :
+    (∑ i < n, r x (e i) y (e i)) = (∑ i < n, r y (e i) x (e i))
+
++ problem.weighted_pair (r : α → α → α → α → ℚ)
+    (l : ∀ a b c d, r a b c d = -r b a c d)
+    (s : ∀ a b c d, r a b c d = -r a b d c)
+    (cyc : ∀ a b c d, r a b c d + r b c a d + r c a b d = 0)
+    (x y a b : α) (w : ℚ) : w * r x a y b = r y b x a * w
+
++ problem.weighted_trace (r : α → α → α → α → ℚ)
+    (l : ∀ a b c d, r a b c d = -r b a c d)
+    (s : ∀ a b c d, r a b c d = -r a b d c)
+    (cyc : ∀ a b c d, r a b c d + r b c a d + r c a b d = 0)
+    (e f : ℕ → α) (w : ℕ → ℚ) (x y : α) (n : ℕ) :
+    (∑ i < n, w i * r x (e i) y (f i)) = (∑ i < n, r y (f i) x (e i) * w i)
+
++ problem.energy (r : α → α → α → α → ℚ)
+    (l : ∀ a b c d, r a b c d = -r b a c d)
+    (s : ∀ a b c d, r a b c d = -r a b d c)
+    (cyc : ∀ a b c d, r a b c d + r b c a d + r c a b d = 0)
+    (e f : ℕ → α) (x y : α) (n m : ℕ) :
+    (∑ i < n, ∑ j < m, r x (e i) y (f j) ^ 2) =
+      (∑ i < n, ∑ j < m, r y (f j) x (e i) ^ 2)
+
++ problem.list_trace (r : α → α → α → α → ℚ)
+    (l : ∀ a b c d, r a b c d = -r b a c d)
+    (s : ∀ a b c d, r a b c d = -r a b d c)
+    (cyc : ∀ a b c d, r a b c d + r b c a d + r c a b d = 0)
+    (xs : list α) (x y : α) (w : α → ℚ) :
+    sum_list xs (fun z => w z * r x z y z) = sum_list xs (fun z => w z * r y z x z)
+
++ problem.torsion_trace (t : α → α → α → ℤ)
+    (l : ∀ a b c, t a b c = t b a c)
+    (s : ∀ a b c, t a b c = -t a c b)
+    (w : ℕ → ℤ) (e : ℕ → α) (x y : α) (n : ℕ) :
+    (∑ i < n, w i * t x (e i) y) = 0
+
++ problem.traced_derivation (b : α → α → α) (v : α → ℚ)
+    (flip : ∀ x y, v (b x y) = - v (b y x))
+    (linear : ∀ x y z, v (b (b x y) z) = - v (b (b y x) z))
+    (jac : ∀ x y z, v (b (b x y) z) + v (b (b y z) x) + v (b (b z x) y) = 0)
+    (h : α) (x y : ℕ → α) (n : ℕ) :
+    (∑ i < n, v (b h (b (x i) (y i)))) =
+      (∑ i < n, v (b (b h (x i)) (y i))) + (∑ i < n, v (b (x i) (b h (y i))))
+
++ problem.traced_bianchi (d : α → α → α → α → α → ℝ)
+    (l : ∀ a b c u v, d a b c u v = - d a c b u v)
+    (s : ∀ a b c u v, d a b c u v = - d a b c v u)
+    (cyc : ∀ a b c u v, d a b c u v + d b c a u v + d c a b u v = 0)
+    (e : ℕ → α) (x : α) (n : ℕ) :
+    (∑ i < n, ∑ j < n, d x (e i) (e j) (e i) (e j)) =
+      (∑ i < n, ∑ j < n, d (e i) x (e j) (e i) (e j)) +
+      (∑ i < n, ∑ j < n, d (e j) x (e i) (e j) (e i))

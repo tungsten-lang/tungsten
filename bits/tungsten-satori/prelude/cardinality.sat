@@ -11,6 +11,27 @@ import function_inverse
   have e := congrFun ha a
   exact e.symm
 
+-- Pointwise coverage suffices for the fixed point argument.
++ function.lawvere_pointwise (f : α → α → β)
+    (h : ∀ p : α → β, ∃ i, ∀ j, f i j = p j) (g : β → β) : ∃ x, g x = x
+  auto
+
++ function.omitted_diagonal (f : α → α → β) (g : β → β) (h : ∀ x, g x ≠ x) :
+    ∃ p : α → β, ∀ i, p i ≠ f i i
+  use fun i => g (f i i)
+  intro i
+  exact h (f i i)
+
++ function.omitted_row (f : α → α → β) (g : β → β) (h : ∀ x, g x ≠ x) :
+    ∃ p : α → β, ∀ i, p ≠ f i
+  obtain ⟨p,hp⟩ := function.omitted_diagonal f g h
+  use p
+  intro i e
+  exact hp i (congrFun e i)
+
++ function.nat_not_surjective (f : α → α → ℕ) : ¬function.surjective f
+  auto
+
 -> set.diagonal (f : α → set α) : set α := fun x => x ∉ f x
 
 @[auto] + set.diagonal_ne (f : α → set α) (x : α) : set.diagonal f ≠ f x

@@ -10,6 +10,7 @@
     @deferred_rules = {}
     @named_equations = {}
     @coordinates = nil
+    @binary_expansions = nil
     @selectors = nil
 
   # Type-renaming and specializing a definition is independent of the
@@ -51,6 +52,21 @@
     choice = select_coordinate(specialized.concl.b)
     result = choice == nil ? rule.th : @k.trans(specialized,choice)
     @coordinates[slot] = [rule.th,index,result]
+    result
+
+  # Several components of a polynomial identity can share the same
+  # inner binary call. Cache the checked beta conversion, independent
+  # of the other definitions selected for this ring invocation.
+  -> binary_expansion(th,t)
+    if @binary_expansions == nil
+      @binary_expansions = Array.new(512)
+    slot = t.h & 511
+    entry = @binary_expansions[slot]
+    if entry != nil && entry[0] == th && tm_eq(entry[1],t)
+      return entry[2]
+    applied = ap_thm(ap_thm(th,t.a.b),t.b)
+    result = @k.trans(applied,beta_norm_conv(applied.concl.b))
+    @binary_expansions[slot] = [th,t,result]
     result
 
   # Coordinate definitions use the same literal tests for many different

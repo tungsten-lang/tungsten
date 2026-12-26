@@ -1,0 +1,119 @@
++ problem.compose_actions (f : α → β) (g : β → γ) (r : α → α) (s : β → β) (t : γ → γ)
+    (hf : ∀ x, f (r x) = s (f x)) (hg : ∀ x, g (s x) = t (g x)) (x : α) :
+    g (f (r (r (r x)))) = t (t (t (g (f x))))
+
++ problem.bracket_transport (f : α → β) (b : α → α → α) (c : β → β → β)
+    (law : ∀ x y, f (b x y) = c (f x) (f y)) (x y z w : α) :
+    f (b (b x y) (b z w)) = c (c (f x) (f y)) (c (f z) (f w))
+
++ problem.transport_sum (f : α → ℚ) (b : α → α → α)
+    (law : ∀ x y, f (b x y) = f x + f y) (x y z w : α) :
+    f (b (b x y) (b z w)) = f (b w (b y z)) + f x
+
++ problem.derive_projection (f : α → β) (b : α → α → α) (c : β → β → β)
+    (d : α → α) (e : β → β) (s : α → α → α) (t : β → β → β)
+    (law : ∀ x y, d (b x y) = s (b (d x) y) (b x (d y)))
+    (add : ∀ x y, f (s x y) = t (f x) (f y))
+    (br : ∀ x y, f (b x y) = c (f x) (f y))
+    (comm : ∀ x, f (d x) = e (f x)) (x y : α) :
+    e (c (f x) (f y)) = t (c (e (f x)) (f y)) (c (f x) (e (f y)))
+
++ problem.lower_jacobi (f : α → β) (b : α → α → α) (c : β → β → β)
+    (s : α → α → α) (t : β → β → β) (zero : α)
+    (law : ∀ x y z, s (b (b x y) z) (s (b (b y z) x) (b (b z x) y)) = zero)
+    (add : ∀ x y, f (s x y) = t (f x) (f y))
+    (br : ∀ x y, f (b x y) = c (f x) (f y)) (x y z : α) :
+    t (c (c (f x) (f y)) (f z)) (t (c (c (f y) (f z)) (f x)) (c (c (f z) (f x)) (f y))) = f zero
+
++ problem.anti_assoc (f : α → β) (b : α → α → α) (c : β → β → β)
+    (assoc : ∀ x y z, b (b x y) z = b x (b y z))
+    (flip : ∀ x y, c (f y) (f x) = f (b x y)) (x y z : α) :
+    c (c (f x) (f y)) (f z) = c (f x) (c (f y) (f z))
+
++ problem.right_unit (f : α → β) (b : α → α → α) (c : β → β → β)
+    (a : α) (u : β) (right : ∀ x, b x a = x)
+    (flip : ∀ x y, f (b x y) = c (f y) (f x)) (unit : u = f a) (x : α) :
+    c u (f x) = f x
+
++ problem.image_distributive (f : ℚ → α) (prod add : α → α → α)
+    (mul : ∀ x y, f (x*y) = prod (f x) (f y))
+    (sum : ∀ x y, f (x+y) = add (f x) (f y)) (x y z : ℚ) :
+    prod (add (f x) (f y)) (f z) = add (prod (f z) (f y)) (prod (f x) (f z))
+
++ problem.image_square (f : ℝ → α) (prod add : α → α → α)
+    (mul : ∀ x y, prod (f x) (f y) = f (x*y))
+    (sum : ∀ x y, add (f x) (f y) = f (x+y)) (x y : ℝ) :
+    prod (add (f x) (f y)) (add (f x) (f y)) =
+    add (add (prod (f x) (f x)) (prod (f y) (f y))) (add (prod (f x) (f y)) (prod (f x) (f y)))
+
++ problem.image_ternary (f : α → β) (p : α → α → α → α) (q : β → β → β → β)
+    (law : ∀ x y z u v, p (p x y z) u v = p x y (p z u v))
+    (map : ∀ x y z, q (f x) (f y) (f z) = f (p x y z)) (x y z u v : α) :
+    q (q (f x) (f y) (f z)) (f u) (f v) = q (f x) (f y) (q (f z) (f u) (f v))
+
++ problem.transport_skew (f : α → β) (b : α → α → α) (c : β → β → β)
+    (s : α → α → α) (t : β → β → β) (a : α) (u : β)
+    (skew : ∀ x y, s (b x y) (b y x) = a)
+    (br : ∀ x y, f (b x y) = c (f x) (f y))
+    (add : ∀ x y, f (s x y) = t (f x) (f y)) (zero : f a = u) (x y : α) :
+    u = t (c (f x) (f y)) (c (f y) (f x))
+
++ problem.double_image (f : ℚ → α) (g : α → β) (p s : α → α → α) (q t : β → β → β)
+    (mul : ∀ x y, f (x*y) = p (f x) (f y))
+    (sum : ∀ x y, f (x+y) = s (f x) (f y))
+    (prod : ∀ x y, g (p x y) = q (g x) (g y))
+    (add : ∀ x y, g (s x y) = t (g x) (g y)) (x y z : ℚ) :
+    q (t (g (f x)) (g (f y))) (g (f z)) = t (q (g (f z)) (g (f y))) (q (g (f x)) (g (f z)))
+
++ problem.double_assoc (f : α → β) (g : β → γ) (p : α → α → α) (q : β → β → β) (r : γ → γ → γ)
+    (assoc : ∀ x y z, p (p x y) z = p x (p y z))
+    (first : ∀ x y, f (p x y) = q (f x) (f y))
+    (second : ∀ x y, g (q x y) = r (g y) (g x)) (x y z : α) :
+    r (g (f x)) (r (g (f y)) (g (f z))) = r (r (g (f x)) (g (f y))) (g (f z))
+
++ problem.reflect_assoc (f : α → β) (g : β → α) (p : α → α → α) (q : β → β → β)
+    (back : ∀ x, g (f x) = x)
+    (mul : ∀ x y, f (p x y) = q (f x) (f y))
+    (law : ∀ x y z, q (q x y) z = q x (q y z)) (x y z : α) :
+    p (p x y) z = p x (p y z)
+
++ problem.reflect_inj (f : α → β) (p : α → α → α) (q : β → β → β)
+    (inj : ∀ x y, f x = f y → x = y)
+    (mul : ∀ x y, f (p x y) = q (f x) (f y))
+    (law : ∀ x y z, q (q x y) z = q x (q y z)) (x y z : α) :
+    p (p x y) z = p x (p y z)
+
++ problem.onto_assoc (f : α → β) (g : β → α) (p : α → α → α) (q : β → β → β)
+    (onto : ∀ y, f (g y) = y)
+    (mul : ∀ x y, f (p x y) = q (f x) (f y))
+    (law : ∀ x y z, p (p x y) z = p x (p y z)) (x y z : β) :
+    q (q x y) z = q x (q y z)
+
++ problem.onto_witnesses (f : α → β) (p : α → α → α) (q : β → β → β)
+    (onto : ∀ y, ∃ x, f x = y)
+    (mul : ∀ x y, f (p x y) = q (f x) (f y))
+    (law : ∀ x y z, p (p x y) z = p x (p y z)) (x y z : β) :
+    q (q x y) z = q x (q y z)
+
++ problem.reflect_ring (f : α → ℚ) (p s : α → α → α)
+    (inj : ∀ x y, f x = f y → x = y)
+    (mul : ∀ x y, f (p x y) = f x * f y)
+    (add : ∀ x y, f (s x y) = f x + f y) (x y z : α) :
+    p (s x y) z = s (p z y) (p z x)
+
++ problem.onto_jacobi (f : α → β) (p : α → α → α) (q : β → β → β)
+    (s : α → α → α) (t : β → β → β) (a : α) (u : β)
+    (jacobi : ∀ x y z, s (p (p x y) z) (s (p (p y z) x) (p (p z x) y)) = a)
+    (add : ∀ x y, t (f x) (f y) = f (s x y))
+    (br : ∀ x y, q (f x) (f y) = f (p x y))
+    (zero : f a = u) (onto : ∀ z, ∃ w, f w = z) (x y z : β) :
+    t (q (q x y) z) (t (q (q y z) x) (q (q z x) y)) = u
+
++ problem.reflect_jacobi (f : α → β) (g : β → α) (p : α → α → α) (q : β → β → β)
+    (s : α → α → α) (t : β → β → β) (a : α)
+    (back : ∀ x, g (f x) = x)
+    (add : ∀ x y, f (s x y) = t (f x) (f y))
+    (br : ∀ x y, f (p x y) = q (f x) (f y))
+    (jacobi : ∀ x y z, t (q (q x y) z) (t (q (q y z) x) (q (q z x) y)) = f a)
+    (x y z : α) :
+    s (p (p x y) z) (s (p (p y z) x) (p (p z x) y)) = a

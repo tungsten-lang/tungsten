@@ -225,12 +225,15 @@
 + CrossProduct
   ro :channel, :terms
 
-  -> new(@channel,d)
-    @terms = Array.new(3)
-    3.times -> (a)
-      @terms[a] = Array.new(3)
-      3.times -> (b)
+  -> new(@channel,d,copies = 3)
+    @terms = Array.new(copies)
+    copies.times -> (a)
+      @terms[a] = Array.new(copies)
+      copies.times -> (b)
         if a != b
+          # In dimension two every nonzero alternating product can
+          # be put in this form. Take its image as the first line
+          # and rescale a complementary vector so L(e1,e2) = e1.
           @terms[a][b] = [a+b-1,(a+1)%3 == b ? Q_ONE : Q_NEG_ONE]
     @d = d
 
@@ -332,7 +335,7 @@
     if adj.empty?() || (adj[0].sign < 0 && @copies % 2 != 0)
       return nil
     sys = LinearConstraints.new()
-    if @mode == :paired || @cross != nil
+    if @mode == :paired || @mode == :cross
       # A nondegenerate split form on the copy space pairs opposite
       # coordinates. Only its scale is free. Leave every auxiliary
       # matrix entry to the same Jacobi equations as in the full fit.
@@ -396,7 +399,7 @@
             return nil
           if sys.pivots.size == @width
             v = sys.kernel(@width+1)[0]
-            if assign(v) != nil && @basis.size == 3 && search.lie.realize(self)
+            if assign(v) != nil && @basis.size == @copies*(@copies-1)/2 && search.lie.realize(self)
               return self
             return nil
     nil
@@ -433,7 +436,7 @@
           span.eliminate(op.dup(),a*@copies+b)
       @mix.push(row)
       form.eliminate(row.dup(),a)
-    if form.pivots.size != @copies
+    if form.pivots.empty?() || (@mode != :plane && form.pivots.size != @copies)
       return nil
     @columns = span.pivots.keys.sort
     @basis = @columns.map -> (id) span.pivots[id][0]
@@ -465,6 +468,7 @@
 # probe triples buys only an attempt at the complete Jacobi check.
 + ConstructionSearch
   ro :frontier, :tried, :lie, :height
+  rw :absent
 
   -> new(@lie,@d,@omega,@height = nil,@dimension = nil)
     @frontier = DiscoveryFrontier.new(self)
@@ -513,6 +517,16 @@
   -> offers(goal,unfolds)
     @jobs = []
     out = []
+    if @modes.include?(:equivariant) || @modes.include?(:free_complement)
+      mode = @modes[0]
+      # Restricting to one pair of input copies gives an ordered map.
+      # Conversely, two copies suffice to realize any such pair of maps.
+      [1,2].each -> (r)
+        if r <= @limit && (r == 1 || mode == :equivariant)
+          job = AuxiliaryLift.new(mode,r,@lie.square,@lie.m)
+          out.push([@jobs.size.to_s,job.width+r])
+          @jobs.push(job)
+      return out
     adjoints = @lie.square.channels[:adjoint].select(-> (p) p.part.sign == -1)
     if @modes.include?(:vector) && (accepts?(@d) || accepts?(@d+@lie.m))
       vectors = @lie.square.channels[:vector].select(-> (p) p.part.sign == -1)
@@ -542,13 +556,15 @@
       @jobs.push(job)
     if @omega == nil
       return out
-    if @modes.include?(:cross) && @limit >= 3 && accepts?(@lie.m+3*@d+3) &&
-        @lie.square.targets[:scalar].sign == 1 && adjoints.size == 1
-      @lie.square.channels[:vector].each -> (p)
-        if p.part.sign == 1
-          job = ConstructionFit.new(3,:cross,@lie.square.targets,nil,CrossProduct.new(p,@d))
-          out.push([@jobs.size.to_s,job.width+3])
-          @jobs.push(job)
+    if @lie.square.targets[:scalar].sign == 1 && adjoints.size == 1
+      [:plane,:cross].each -> (mode)
+        r = mode == :plane ? 2 : 3
+        if @modes.include?(mode) && @limit >= r && accepts?(@lie.m+r*@d+r*(r-1)/2)
+          @lie.square.channels[:vector].each -> (p)
+            if p.part.sign == 1
+              job = ConstructionFit.new(r,mode,@lie.square.targets,nil,CrossProduct.new(p,@d,r))
+              out.push([@jobs.size.to_s,job.width+r])
+              @jobs.push(job)
     @limit.times -> (i)
       r = i+1
       extra = 0
@@ -560,7 +576,7 @@
           @jobs.push(ConstructionFit.new(r,:paired,@lie.square.targets))
           out.push([(@jobs.size-1).to_s,r+1])
       @modes.each -> (mode)
-        if mode == :vector || mode == :cross
+        if mode == :vector || mode == :cross || mode == :plane
           next
         if (mode == :none && extra > 0) || (mode == :diagonal && extra > r)
           next
@@ -576,7 +592,7 @@
 
   -> try_step(goal,step)
     job = @jobs[step.to_i]
-    if job.mode != :cross && excluded?(job.copies)
+    if job.mode != :cross && job.mode != :plane && excluded?(job.copies)
       return nil
     @tried.push(job.copies.to_s + "/" + job.mode.to_s)
     if job.is_a?(VectorConstruction)
@@ -589,7 +605,7 @@
     [[step],[]]
 
   -> discover(@limit,@modes)
-    if @limit < 1 || @limit > 4 || @modes.any?(-> (m) ![:vector,:none,:patterns,:diagonal,:full,:cross].include?(m))
+    if @limit < 1 || @limit > 4 || @modes.any?(-> (m) ![:vector,:none,:patterns,:diagonal,:full,:cross,:plane,:equivariant,:free_complement].include?(m))
       raise "grading: invalid construction bounds"
     script = @frontier.solve(Goal.new([],[],mk_nat(0)))
     script == nil ? nil : @jobs[script[0].to_i]

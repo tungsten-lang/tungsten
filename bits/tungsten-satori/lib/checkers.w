@@ -42,6 +42,24 @@
     @mono_buckets = {}
     @mul_cache = {}
     @atom_monos = u32[1]
+    @factors = nil
+
+  # A bilinear substitution repeats its coordinate sums as factors of
+  # many products. Share only input polynomials to poly_mul, which
+  # always returns a fresh result. The atom numbering belongs to this
+  # context, and a widening cast changes the interpretation of atoms.
+  -> factor(t,kind,casts)
+    if kind != @kind || !casts.empty?() || binop_opcode(t) != OP_ADD
+      return ring_norm_cast(t,kind,casts,self)
+    if @factors == nil
+      @factors = {}
+    entry = @factors[t.h]
+    if entry != nil && tm_eq(entry[0],t)
+      return entry[1]
+    p = ring_norm_cast(t,kind,casts,self)
+    if @factors.size < 256 && p.size <= 256
+      @factors[t.h] = [t,p]
+    p
 
   -> atom(t)
     bucket = @atoms[t.h]
@@ -307,12 +325,19 @@
       op = ta.a.op
       lhs = ta.b
       rhs = t.b
-      if op == OP_ADD
-        return poly_add(ring_norm_cast(lhs, cur_kind, casts, ctx), ring_norm_cast(rhs, cur_kind, casts, ctx))
+      if op == OP_ADD || (op == OP_SUB && cur_kind != "nat")
+        # Each recursive result is owned by its caller. In particular,
+        # cached factors only enter poly_mul and never escape as sums.
+        # A long left-associated sum need not copy every prior term.
+        acc = ring_norm_cast(lhs, cur_kind, casts, ctx)
+        terms = ring_norm_cast(rhs, cur_kind, casts, ctx)
+        return poly_add_scaled!(acc,terms,op == OP_ADD ? Q_ONE : Q_NEG_ONE)
       if op == OP_MUL
-        return poly_mul(ring_norm_cast(lhs, cur_kind, casts, ctx), ring_norm_cast(rhs, cur_kind, casts, ctx), ctx)
-      if op == OP_SUB && cur_kind != "nat"
-        return poly_add(ring_norm_cast(lhs, cur_kind, casts, ctx), poly_scale(ring_norm_cast(rhs, cur_kind, casts, ctx), Q_NEG_ONE))
+        if lhs.tag == :lit
+          return poly_scale(ring_norm_cast(rhs,cur_kind,casts,ctx),ring_lit_q(lhs,cur_kind))
+        if rhs.tag == :lit
+          return poly_scale(ring_norm_cast(lhs,cur_kind,casts,ctx),ring_lit_q(rhs,cur_kind))
+        return poly_mul(ctx.factor(lhs,cur_kind,casts), ctx.factor(rhs,cur_kind,casts), ctx)
       if op == OP_POW && rhs.tag == :lit
         exp = rhs.val
         if exp == 0

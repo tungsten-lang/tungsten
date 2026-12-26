@@ -1,0 +1,45 @@
++ reject.different_weights (r : α → α → α → α → ℚ)
+    (l : ∀ a b c d, r a b c d = -r b a c d)
+    (s : ∀ a b c d, r a b c d = -r a b d c)
+    (cyc : ∀ a b c d, r a b c d + r b c a d + r c a b d = 0)
+    (e f : ℕ → α) (w z : ℕ → ℚ) (x y : α) (n : ℕ) :
+    (∑ i < n, w i * r x (e i) y (f i)) = (∑ i < n, r y (f i) x (e i) * z i)
+
++ reject.different_lists (r : α → α → α → α → ℚ)
+    (l : ∀ a b c d, r a b c d = -r b a c d)
+    (s : ∀ a b c d, r a b c d = -r a b d c)
+    (cyc : ∀ a b c d, r a b c d + r b c a d + r c a b d = 0)
+    (xs ys : list α) (x y : α) (w : α → ℚ) :
+    sum_list xs (fun z => w z * r x z y z) = sum_list ys (fun z => w z * r y z x z)
+
++ reject.different_bounds (b : α → α → α) (v : α → ℚ)
+    (flip : ∀ x y, v (b x y) = - v (b y x))
+    (linear : ∀ x y z, v (b (b x y) z) = - v (b (b y x) z))
+    (jac : ∀ x y z, v (b (b x y) z) + v (b (b y z) x) + v (b (b z x) y) = 0)
+    (h : α) (x y : ℕ → α) (n m : ℕ) :
+    (∑ i < n, v (b h (b (x i) (y i)))) =
+      (∑ i < n, v (b (b h (x i)) (y i))) + (∑ i < m, v (b (x i) (b h (y i))))
+
++ reject.wrong_multiple (d : α → α → α → α → α → ℝ)
+    (l : ∀ a b c u v, d a b c u v = - d a c b u v)
+    (s : ∀ a b c u v, d a b c u v = - d a b c v u)
+    (cyc : ∀ a b c u v, d a b c u v + d b c a u v + d c a b u v = 0)
+    (e : ℕ → α) (x : α) (n : ℕ) :
+    (∑ i < n, ∑ j < n, d x (e i) (e j) (e i) (e j)) =
+      3 * (∑ i < n, ∑ j < n, d (e i) x (e j) (e i) (e j))
+
++ reject.missing_symmetry (p : α → α → ℚ) (q : α → α → ℚ)
+    (skew : ∀ x y, p x y = -p y x)
+    (e : ℕ → α) (n : ℕ) :
+    (∑ i < n, ∑ j < n, p (e i) (e j) * q (e i) (e j)) = 0
+
++ reject.rectangular (p : α → α → ℤ)
+    (skew : ∀ x y, p x y = -p y x)
+    (e : ℕ → α) (n m : ℕ) :
+    (∑ i < n, ∑ j < m, p (e i) (e j)) = 0
+
++ reject.missing_channel (a b c : α → α → ℕ)
+    (split : ∀ x y, a x y = b x y + c x y)
+    (e : ℕ → α) (n : ℕ) :
+    (∑ i < n, ∑ j < n, a (e i) (e j)) =
+      (∑ i < n, ∑ j < n, b (e j) (e i))

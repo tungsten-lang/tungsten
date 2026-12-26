@@ -23,6 +23,9 @@
 
 -> det2.real (a b c d : ℝ) : ℝ := a*d-b*c
 -> det3.real (a b c d e f g h i : ℝ) : ℝ := a*(e*i-f*h)-b*(d*i-f*g)+c*(d*h-e*g)
+-> det4.real (a b c d e f g h i j k l m n o p : ℝ) : ℝ :=
+  a * det3.real f g h j k l n o p - b * det3.real e g h i k l m o p +
+  c * det3.real e f h i j l m n p - d * det3.real e f g i j k m n o
 
 + det2.mul.real (a b c d e f g h : ℝ) :
     det2.real (a*e+b*g) (a*f+b*h) (c*e+d*g) (c*f+d*h) = det2.real a b c d * det2.real e f g h

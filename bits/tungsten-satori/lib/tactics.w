@@ -5655,25 +5655,106 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       result = @k.trans(@k.trans(@k.ring_eq(target[0], ends[0]), shifted), @k.ring_eq(ends[1], target[1]))
     result
 
+  # Natural subtraction is opaque to ring. Only expose its defining
+  # equation when a bound justifies cancellation and that difference
+  # actually occurs in the system.
+  -> polynomial_subtractions(target, facts, bounds)
+    sub = @k.mk_const("-",ty_funs([ty_nat,ty_nat],ty_nat))
+    terms = target + facts.map(-> (f) f.concl)
+    bounds.each -> (bound)
+      if facts.size >= 8
+        break
+      cmp = dest_cmp_rel(bound.concl)
+      if cmp == nil || cmp[0] == "=" || type_of(cmp[1]) != TY_NAT_SINGLETON
+        next
+      diff = mk_apps(sub,[cmp[2],cmp[1]])
+      if !terms.any?(-> (t) tm_contains?(t,diff))
+        next
+      le = bound
+      if cmp[0] == "<"
+        le = @k.mp(@k.spec(cmp[2],@k.spec(cmp[1],auto_loaded_rule("le_of_lt.nat"))),bound)
+      law = auto_loaded_rule("sub_add_cancel.nat")
+      th = @k.mp(@k.spec(cmp[1],@k.spec(cmp[2],law)),le)
+      if !facts.any?(-> (f) tm_eq(f.concl,th.concl))
+        facts.push(th)
+
   -> auto_polynomial_equation(goal, target, hints)
     if !numeric_type?(type_of(target[0])) || goal.hyps.size + hints.size > 16
       return nil
     ty = type_of(target[0])
-    facts = []
-    hints.each -> (hint)
-      eq = @k.dest_eq(hint.concl)
-      if eq != nil && ty_eq(type_of(eq[0]), ty)
-        facts.push(hint)
-    goal.hyps.each -> (h)
-      eq = @k.dest_eq(h[1])
-      if eq != nil && ty_eq(type_of(eq[0]), ty)
-        facts.push(@k.assume(h[1]))
+    available = hints + goal.hyps.map(-> (h) @k.assume(h[1]))
+    facts = available.select -> (th)
+      eq = @k.dest_eq(th.concl)
+      eq != nil && ty_eq(type_of(eq[0]),ty)
+    if ty == TY_NAT_SINGLETON && facts.size < 8
+      polynomial_subtractions(target,facts,available)
     if facts.empty?() || facts.size > 8
       return nil
     begin
-      PolynomialReduction.new(ty).prove(self, target, facts)
+      proof = PolynomialReduction.new(ty).prove(self, target, facts)
+      if proof != nil
+        return proof
     rescue unsupported
-      nil
+      0
+    guards = available.select(-> (th) dest_unop(th.concl,"¬") != nil)
+    guards += available.select(-> (th) binop_opcode(th.concl) == OP_LT)
+    if guards.empty?()
+      return nil
+    begin
+      cross = nil
+      if ty.name == "int" || ty.name == "nat"
+        cross = auto_loaded_rule("eq_or_eq_of_cross_sum." + ty.name)
+        if cross == nil
+          return nil
+      zero = mk_lit(cross == nil ? Q_ZERO : 0,ty)
+      factors = []
+      guards.each -> (th)
+        # Strict comparisons also guard differences. Orient a zero on
+        # the right and derive the disequality only during replay.
+        lt = dest_binop(th.concl,"<")
+        eq = lt == nil ? @k.dest_eq(th.concl.b) : (tm_eq(lt[0],zero) ? [lt[1],lt[0]] : lt)
+        if eq == nil || !ty_eq(type_of(eq[0]),ty)
+          next
+        factor = eq[0]
+        right = eq[1]
+        if cross == nil && !tm_eq(right,zero)
+          factor = mk_apps(@k.mk_const("-",ty_funs([ty,ty],ty)),eq)
+          right = zero
+        if factors.size < 4 && !factors.any?(-> (f) tm_eq(f[0],factor) && tm_eq(f[1],right))
+          factors.push([factor,right,th])
+      if !factors.empty?()
+        return PolynomialReduction.new(ty).guarded(self,target,facts,factors,cross)
+    rescue unsupported
+      0
+    nil
+
+  # For integer and natural guards, the cross-sum premise is precisely
+  # the scaled equality, expressed without division or subtraction.
+  -> cancel_polynomial_factor(target,ty,scaled,guard,law)
+    nz = guard[2]
+    lt = dest_binop(nz.concl,"<")
+    if lt != nil
+      reverse = tm_eq(lt[0],mk_lit(law == nil ? Q_ZERO : 0,ty))
+      eq = reverse ? @k.eq_tm(lt[1],lt[0]) : @k.eq_tm(lt[0],lt[1])
+      bot = @k.farkas([nz,@k.assume(eq)],[Q_ONE,reverse ? Q_ONE : Q_NEG_ONE])
+      nz = @k.not_intro(eq,bot)
+    if law != nil
+      split = @k.mp(law,scaled)
+      goal = @k.eq_tm(target[0],target[1])
+      impossible = @k.not_elim(nz,@k.assume(nz.concl.b))
+      return @k.disj_cases(split,@k.false_elim(impossible,goal),@k.assume(goal))
+    # The guard must prove the inverse law's premise.
+    factor = guard[0]
+    zero = @k.eq_tm(factor,guard[1])
+    if !tm_eq(nz.concl.b,zero)
+      eq = finish_combination(@k.dest_eq(nz.concl.b),ty,@k.assume(zero))
+      nz = @k.not_intro(zero,@k.not_elim(nz,eq))
+    unit = @k.mp(@k.spec(factor,@session.lemma_at("mul_inv_cancel",ty)),nz)
+    inv = unit.concl.a.b.b
+    product = combination_binop("*",ty,scaled,@k.refl(inv))
+    diff = mk_apps(@k.mk_const("-",ty_funs([ty,ty],ty)),target)
+    correction = combination_binop("*",ty,@k.sym(unit),@k.refl(diff))
+    finish_combination(target,ty,combination_binop("+",ty,product,correction))
 
   # Select an equality from each arm. The checked cross-sum lemma is the
   # zero-product law written without subtraction, including on ℕ.
@@ -6969,12 +7050,17 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
   -> square_certificate(goal, hints)
     c = goal.concl
     op = binop_opcode(c)
-    if op != OP_LE && op != OP_LT
+    denial = dest_unop_op(c,OP_NOT)
+    if denial != nil && binop_opcode(denial) == OP_EQ
+      c = denial
+    elsif op != OP_LE && op != OP_LT
       return nil
     ty = type_of(c.a.b)
     if ty != TY_RAT_SINGLETON && ty != TY_REAL_SINGLETON && ty != TY_INT_SINGLETON
       return nil
     begin
+      if denial != nil
+        return SquareCertificate.new(self,ty).exclude_equality(goal,hints)
       SquareCertificate.new(self, ty).prove(goal, hints)
     rescue unsupported
       nil
@@ -8574,10 +8660,77 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       return false
     false
 
+  # A singular linear system often has a counterexample supported on
+  # one or two coordinates. Set the requested coordinate to one, vary
+  # the variables in simple separation guards, then turn on at most
+  # one other coordinate. Verify every premise under the same assignment.
+  -> sparse_equation_counterexample(goal,hints)
+    c = goal.concl
+    if binop_opcode(c) != OP_EQ || c.a.b.tag != :var || !numeric_type?(c.a.b.ty) ||
+        (c.b.tag != :var && c.b.tag != :lit) || goal.hyps.empty?() || goal.hyps.size + hints.size > 12
+      return false
+    ty = c.a.b.ty
+    zero = model_integer(ty,0)
+    one = model_integer(ty,1)
+    if c.b.tag == :lit && !tm_eq(c.b,zero)
+      return false
+    vars = []
+    seen = {}
+    tm_frees_into(c,vars,seen)
+    fixed = vars.size
+    tests = [[bind_model_term(c,vars,fixed),fixed,OP_FALSE]]
+    rows = []
+    fuel = [256,1,false,4]
+    facts = goal.hyps.map(-> (h) h[1]) + hints.map(-> (th) th.concl)
+    facts.each -> (t)
+      if !small_model_term?(t,fuel) || fuel[2]
+        return false
+      if binop_opcode(t) == OP_EQ
+        rows.push(t)
+      elsif t.tag == :app && t.a.op == OP_NOT && binop_opcode(t.b) == OP_EQ
+        tm_frees_into(t,vars,seen)
+        if vars.size > fixed+4
+          return false
+        tests.push([bind_model_term(t,vars,vars.size),vars.size,OP_TRUE])
+      else
+        return false
+    guarded = vars.size
+    rows.each -> (row)
+      tm_frees_into(row,vars,seen)
+      if vars.size > 24
+        return false
+      tests.push([bind_model_term(row,vars,vars.size),vars.size,OP_TRUE])
+    if rows.empty?() || vars.size < 4 || !vars.all?(-> (v) ty_eq(v.ty,ty))
+      return false
+    grid = Array.new(vars.size,[zero])
+    grid[0] = [one]
+    i = fixed
+    while i < guarded
+      grid[i] = [zero,one]
+      i += 1
+    begin
+      evaluator = KEval.new(@k)
+      probes = 216 / (1 << (guarded-fixed))
+      if numeric_model?(tests,vars,nil,nil,0,0,evaluator,grid)
+        return true
+      i = guarded
+      while i < vars.size && probes > 1
+        grid[i] = [one]
+        if numeric_model?(tests,vars,nil,nil,0,0,evaluator,grid)
+          return true
+        grid[i] = [zero]
+        i += 1
+        probes -= 1
+    rescue unsupported
+      return false
+    false
+
   # Limit the grid to 216 assignments. A miss leaves the search budget intact.
   # A hit requires every hypothesis and hint to hold at the same point
   # where the kernel evaluator reduces the conclusion to false.
   -> auto_numeric_counterexample(goal, hints)
+    if goal.fixes.size > 7 && sparse_equation_counterexample(goal,hints)
+      return true
     # Remaining nodes, largest small literal, and need for a finite grid.
     fuel = [48, 1, false]
     if goal.hyps.size + hints.size > 8
@@ -11102,39 +11255,65 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     count = @k.sym(@k.trans(law, @k.spec(length, identity)))
     collect_sum_conv(term, fuel, count)
 
-  -> auto_sum_ring(left, right)
+  # Express zero over the same range as the opposite sum. The usual
+  # funext step can then prove vanishing without an index bound.
+  -> zero_sum_conv(term, other)
+    if term.tag != :lit || !q_zero?(ring_lit_q(term, type_of(term).name)) || dest_binop(other, "sum_below") == nil
+      return nil
+    law = auto_loaded_rule("sum_below.zero." + type_of(term).name)
+    law == nil ? nil : @k.sym(@k.spec(other.a.b, law))
+
+  -> auto_sum_ring(left, right, goal = nil, hints = [], depth = 0)
     if !numeric_type?(type_of(left)) || !auto_small_term?(left, [256]) || !auto_small_term?(right, [256])
       return nil
     begin
       fuel = [20]
       a = collect_sum_conv(left, fuel)
       b = collect_sum_conv(right, fuel)
+      local = goal != nil && depth < 4 && goal.hyps.size + hints.size <= 12 &&
+        (!hints.empty?() || goal.hyps.any?(-> (h) dest_unop_op(h[1], OP_ALL) != nil))
+      if local && a == nil && b != nil
+        a = zero_sum_conv(left, b.concl.b)
+      elsif local && b == nil && a != nil
+        b = zero_sum_conv(right, a.concl.b)
       if a == nil && b != nil
         a = collect_counted_sum(left, b.concl.b, fuel)
       elsif b == nil && a != nil
         b = collect_counted_sum(right, a.concl.b, fuel)
       if a == nil || b == nil || !tm_eq(a.concl.b.a, b.concl.b.a)
         return nil
-      if tm_eq(left, a.concl.b) && tm_eq(right, b.concl.b)
+      if !local && tm_eq(left, a.concl.b) && tm_eq(right, b.concl.b)
         return nil
       f = a.concl.b.b
       g = b.concl.b.b
-      index = mk_var(fresh_name("i", [f,g]), type_of(f).dom)
+      index = local ? auto_fresh(goal, hints, [f,g], type_of(f).dom) : mk_var(fresh_name("i", [f,g]), type_of(f).dom)
       equation = @k.eq_tm(mk_app(f, index), mk_app(g, index))
       normalized = @d.beta_eta_conv(equation)
       body = normalized.concl.b
       begin
         pointwise = sum_ring_identity(body)
       rescue unexpanded
-        rules = auto_relation_definitions([body])
-        if rules.empty?()
-          return nil
-        simp = Simp.new(@d, rules)
-        simp.step_limit = 128
-        step = simp.simp_definition_conv(body)
-        if tm_eq(body, step.concl.b) || !auto_small_term?(step.concl.b, [384])
-          return nil
-        pointwise = @k.eq_mp(@k.sym(step), sum_ring_identity(step.concl.b))
+        pointwise = nil
+        if local && auto_small_term?(body, [192])
+          sub = goal.with_concl(body)
+          if (body.search_ops & TERM_FINITE_SUM) != 0
+            pointwise = auto_sum_ring(body.a.b, body.b, sub, hints, depth+1)
+            if pointwise == nil
+              pair = FiniteReindex.new(self).paired(goal, hints, a.concl.b, b.concl.b, index, body)
+              if pair != nil
+                return @k.trans(a, @k.trans(pair, @k.sym(b)))
+          else
+            pointwise = IdentityClosure.new(self, type_of(body.b)).prove(sub, hints)
+        if pointwise == nil
+          rules = auto_relation_definitions([body])
+          if rules.empty?()
+            return nil
+          simp = Simp.new(@d, rules)
+          simp.step_limit = 128
+          step = simp.simp_definition_conv(body)
+          if tm_eq(body, step.concl.b) || !auto_small_term?(step.concl.b, [384])
+            return nil
+          pointwise = @k.eq_mp(@k.sym(step), sum_ring_identity(step.concl.b))
       functions = funext_proof(f, g, index, @k.eq_mp(@k.sym(normalized), pointwise))
       middle = @d.ap_term(a.concl.b.a, functions)
       @k.trans(a, @k.trans(middle, @k.sym(b)))
@@ -13450,6 +13629,27 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       dest_binop(body, "=") != nil
     auto_hint_proof(goal, rules, [], [12, 0], [])
 
+  # For A ∨ B, a negative rule can exclude a known R under ¬A and
+  # ¬B together. Keep both assumptions local to the unresolved case.
+  -> auto_exclude_case(goal,arms,hints)
+    if goal.hyps.size > 12 || hints.size > 8 || (hints.empty?() && @session.auto_rules.empty?())
+      return nil
+    a = arms[0]
+    b = arms[1]
+    local = goal.add_hyp("_left",@k.neg_tm(a)).add_hyp("_right",@k.neg_tm(b))
+    budget = [8,1]
+    goal.hyps.each -> (h)
+      if budget[0] <= 0
+        break
+      if !cmp_rel?(h[1]) || !auto_small_term?(h[1],[128])
+        next
+      denial = auto_negative_rule(local.with_concl(@k.neg_tm(h[1])),hints,budget,0)
+      if denial != nil
+        bot = @k.not_elim(denial,@k.assume(h[1]))
+        right = @k.disj2(a,classical_by_contra(b,bot))
+        return @k.disj_cases(@k.excluded_middle(a),@k.disj1(@k.assume(a),b),right)
+    nil
+
   # Before introduction hides a predicate behind False, try registered
   # negative lemmas. A proof of ¬P w at a fresh w also rules out ∃ x, P x.
   -> auto_negative_rule(goal, hints, budget, remaining)
@@ -13483,6 +13683,25 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     if th != nil
       return close(g, th)
     target = g.goal.concl
+    if seen.empty?() && binop_opcode(target) == OP_EQ && (target.a.b.tag == :app || target.b.tag == :app) &&
+        g.goal.hyps.size+hints.size <= 12 && (g.goal.hyps.any?(-> (h) dest_unop_op(h[1],OP_ALL) != nil) || !hints.empty?()) &&
+        auto_small_term?(target,[192])
+      begin
+        th = MapTransport.new(self).prove(g.goal,hints)
+        if th != nil
+          return close(g,fit(g,th))
+      rescue unsupported_map
+        0
+      if numeric_type?(type_of(target.b))
+        begin
+          identities = IdentityClosure.new(self,type_of(target.b))
+          th = identities.prove(g.goal,hints,root)
+          if th != nil
+            return close(g,fit(g,th))
+        rescue unsupported_identity
+          0
+        if identities != nil && identities.refuted
+          fail("auto failed")
     if seen.empty?() && binop_opcode(target) == OP_LE && dest_binop(target.b, "sum_list") != nil
       th = ListPredicates.new(self).sum_bound(g.goal, hints)
       if th != nil
@@ -13590,7 +13809,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
           summed = TailSearch.new(self).equal_sums(sides[0], sides[1], hyp_thms(g.goal) + hints)
           if summed != nil
             return close(g, fit(g, summed))
-        summed = auto_sum_ring(sides[0], sides[1])
+        summed = auto_sum_ring(sides[0], sides[1], g.goal, hints)
         if summed != nil
           return close(g, summed)
         summed = FiniteReindex.new(self).prove(g.goal, hints)
@@ -13666,6 +13885,13 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     c = g.goal.concl
     binder = dest_unop(c, "∃")
     if seen.size == 0 && binder != nil && binder.tag == :lam && auto_small_term?(binder.b, [192])
+      if c.cl && numeric_type?(binder.ty) && dest_unop_op(binder.b,OP_EX) != nil
+        begin
+          th = AffineWitness.new(self).prove(c,binder)
+          if th != nil
+            return close(g,th)
+        rescue unsupported_system
+          0
       begin
         th = PolynomialSign.new(self).existential(g.goal, binder)
         if th != nil
@@ -13760,11 +13986,23 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
         return close(g, Prover.new(@session).omega_proof(g.goal, hints))
       rescue _open
         0
+    if seen.empty?() && comparison?(c) && type_of(c.b) == TY_NAT_SINGLETON &&
+        g.goal.hyps.size+hints.size <= 8 && (!g.goal.hyps.empty?() || !hints.empty?())
+      begin
+        discrete = NaturalProducts.new(self).prove(g.goal,hints)
+        if discrete != nil
+          return close(g,discrete)
+      rescue unsupported_product
+        0
     alternatives = dest_binop(g.goal.concl, "∨")
     if alternatives != nil
       cases = auto_polynomial_cases(g.goal, alternatives, hints)
       if cases != nil
         return close(g, fit(g, cases))
+      if seen.empty?()
+        cases = auto_exclude_case(g.goal,alternatives,hints)
+        if cases != nil
+          return close(g,cases)
     equality = @k.dest_eq(g.goal.concl)
     if equality != nil
       polynomial = auto_polynomial_equation(g.goal, equality, hints)

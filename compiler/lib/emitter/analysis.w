@@ -149,12 +149,6 @@ emitter_direct_export_state = {map: nil}
   path = path.replace("\\", "\\5C").replace("\"", "\\22")
   ", !w.at !{i32 " + line.to_s() + ", i32 " + (col & 0xFFFF).to_s() + ", !\"" + path + "\"}"
 
-# The file of a call whose column names one (call_site_file in
-# lowering/pass_registry.w), or nil when it is the file of its function.
--> call_site_other_file(col)
-  file = col >> 16
-  file > 0 && file <= call_site_files.size() ? call_site_files[file - 1] : nil
-
 -> range_metadata_suffix(inst, llvm_type)
   low = wire_get(inst, :range_low)
   high = wire_get(inst, :range_high)

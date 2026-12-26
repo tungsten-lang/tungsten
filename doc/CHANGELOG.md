@@ -5,26 +5,29 @@
 - **Error messages say what is wrong and where** — an uncaught error shows the
   source around its place, with a caret, in compiled programs and in the
   interpreter, which used to name only the file. Errors the runtime raises
-  itself (`nil + 1`, a unit mismatch, division by zero) have a place too:
-  the compiler gives calls their source position and Cinder writes a table of
+  itself (`nil + 1`, a unit mismatch, division by zero) have a place too: the
+  compiler gives calls their source position and Cinder writes a table of
   return addresses (`bits/tungsten-cinder/lib/ll_sites.w`), read only when an
   error is raised. The clang backend has no such table, so there these errors
-  print no place, and `--release` without `--debug` prints the message alone
-  as before. Messages are complete and name types, not values: `"age: " + 41`
-  is `no implicit conversion of Int into String`, `nil + 1` is `cannot add Nil
-  and Int`, and a unit mismatch found while compiling names both units
-  (`cannot add m and s (dimension mismatch)`) as the runtime does. A misspelled
-  method or function gets a suggestion as names do (`undefined method 'brak'
-  for Dog`, `help: did you mean 'bark'?`, `core/runtime/near_match.w`). The
-  Ruby implementation uses the same words, and places a name inside a string
-  where it stands. A missing method now raises a `NoMethodError` object, as
-  other runtime errors do, when the program contains that class. The parser
-  names tokens in words
+  print no place; its list of calls no longer leaves functions out. `--release`
+  without `--debug` prints the message alone, as before. Code inside a string
+  is reported where it stands; it was `<interp>:1:4`.
+  `scripts/test-uncaught-errors.sh`.
+- **Error messages use the same words on every engine** — they are complete
+  and name types, not values: `"age: " + 41` is `no implicit conversion of Int
+  into String`, `nil + 1` is `cannot add Nil and Int`, and a unit mismatch
+  found while compiling is `cannot add m and s (dimension mismatch)`, as at run
+  time. A misspelled method or function gets a suggestion as names do
+  (`undefined method 'brak' for Dog`, `help: did you mean 'bark'?`,
+  `core/runtime/near_match.w`), and a missing method raises a `NoMethodError`
+  object when the program contains that class. The parser names tokens in words
   (``Expected an indented block after `if`, got `<<` ``), an unterminated
   string is reported where it opens, and `run --interpret` on a missing file
-  says so. `tungsten debug` builds with clang again, whose debug symbols the
-  debugger needs. `scripts/test-uncaught-errors.sh`,
-  `spec/parity/undefined_methods_spec.w`, `spec/parity/plus_type_error_messages_spec.w`.
+  says so. `spec/parity/undefined_methods_spec.w`,
+  `spec/parity/plus_type_error_messages_spec.w`.
+- **`tungsten debug` works again** — it builds with clang, since a Cinder
+  executable has no symbols for the debugger, and makes the symbol bundle for
+  programs of any size. `scripts/test-cli-contracts.sh`.
 - **`ClassName(...)` constructs inside that class's own methods** — compiled,
   a bare constructor call in a method of the class itself was dispatched to
   the instance and failed (`undefined method 'Money' for Money`); in a

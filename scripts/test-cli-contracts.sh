@@ -422,6 +422,11 @@ set -e
 if [[ "$(uname -s)" == Darwin ]]; then
   [[ -d "$TMP/debug-exit.dSYM" ]]
 fi
+# A program this large is compiled in parts, and clang leaves its symbol bundle
+# to `tungsten debug`.
+"$TUNGSTEN" debug --build-only --output "$TMP/debug-large" \
+  "$ROOT/spec/parity/undefined_methods_spec.w" >"$TMP/debug-large.out" 2>&1 ||
+  { cat "$TMP/debug-large.out" >&2; exit 1; }
 if [[ "$debug_child_status" -ne 7 ]]; then
   printf 'tungsten debug build changed child exit 7 to %s\n' "$debug_child_status" >&2
   exit 1

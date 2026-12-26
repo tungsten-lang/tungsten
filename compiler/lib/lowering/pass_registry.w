@@ -77,7 +77,8 @@ runtime_calls_without_site = {
 
 # The top-level code of every file runs in `main`, whose source file is the
 # entry program. Number of the other file a node is from, counted from 1 in
-# call_site_files, or 0. It is kept above the 16 bits of a call's column.
+# call_site_files (wire.w), or 0. It is kept above the 16 bits of a call's
+# column.
 -> call_site_file(ctx, node)
   func = ctx[:func]
   mod = ctx[:mod]
@@ -97,8 +98,6 @@ runtime_calls_without_site = {
   call_site_files.push(path)
   ids[fid] = call_site_files.size()
   call_site_files.size()
-
-call_site_files = []
 
 -> stamp_call_sites(ctx, node, mark)
   if mark == nil

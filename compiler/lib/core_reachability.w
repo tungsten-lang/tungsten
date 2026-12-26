@@ -41,7 +41,7 @@
   when "__w_int_fast"
     ["w_int"]
   when "__w_to_i64_fast"
-    ["w_to_i64"]
+    ["w_expect_i64"]
   when "__w_cast_i64_fast"
     ["w_cast_i64"]
   when "__w_num_to_f64_fast"

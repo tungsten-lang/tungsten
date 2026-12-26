@@ -3246,7 +3246,7 @@ fn w_atomic_new(initial) (i64) i64
   if !__sched_is_int_any?(initial)
     w_raise_cstr_msg("TypeError: Atomic.new expects an Integer")
   a = calloc(1, 16) ## i64
-  raw_atomic_store_u64(a, w_to_i64(initial) ## u64)
+  raw_atomic_store_u64(a, w_numeric_to_i64(initial) ## u64)
   a | 1
 
 fn w_atomic_get(a) (i64) i64
@@ -3257,26 +3257,26 @@ fn w_atomic_set(a, val) (i64, i64) i64
   Tungsten.export!("w_atomic_set")
   if !__sched_is_int_any?(val)
     w_raise_cstr_msg("TypeError: Atomic.store expects an Integer")
-  raw_atomic_store_u64(__sched_as_atomic(a), w_to_i64(val) ## u64)
+  raw_atomic_store_u64(__sched_as_atomic(a), w_numeric_to_i64(val) ## u64)
   val
 
 fn w_atomic_exchange(a, val) (i64, i64) i64
   Tungsten.export!("w_atomic_exchange")
   if !__sched_is_int_any?(val)
     w_raise_cstr_msg("TypeError: Atomic.exchange expects an Integer")
-  w_int(__sched_atomic_xchg_i64(__sched_as_atomic(a), w_to_i64(val)))
+  w_int(__sched_atomic_xchg_i64(__sched_as_atomic(a), w_numeric_to_i64(val)))
 
 fn w_atomic_add(a, delta) (i64, i64) i64
   Tungsten.export!("w_atomic_add")
   if !__sched_is_int_any?(delta)
     w_raise_cstr_msg("TypeError: Atomic.fetch_add expects an Integer")
-  w_int(raw_atomic_fetch_add_u64(__sched_as_atomic(a), w_to_i64(delta) ## u64) ## i64)
+  w_int(raw_atomic_fetch_add_u64(__sched_as_atomic(a), w_numeric_to_i64(delta) ## u64) ## i64)
 
 fn w_atomic_fetch_sub(a, delta) (i64, i64) i64
   Tungsten.export!("w_atomic_fetch_sub")
   if !__sched_is_int_any?(delta)
     w_raise_cstr_msg("TypeError: Atomic.fetch_sub expects an Integer")
-  w_int(raw_atomic_fetch_add_u64(__sched_as_atomic(a), (0 - w_to_i64(delta)) ## u64) ## i64)
+  w_int(raw_atomic_fetch_add_u64(__sched_as_atomic(a), (0 - w_numeric_to_i64(delta)) ## u64) ## i64)
 
 fn w_atomic_add_raw(a, delta) (i64, i64) i64
   Tungsten.export!("w_atomic_add_raw")
@@ -3287,7 +3287,7 @@ fn w_atomic_cas(a, expected, desired) (i64, i64, i64) i64
   Tungsten.export!("w_atomic_cas")
   if !__sched_is_int_any?(expected) || !__sched_is_int_any?(desired)
     w_raise_cstr_msg("TypeError: Atomic.compare_exchange expects Integer values")
-  raw_atomic_cas_u64(__sched_as_atomic(a), w_to_i64(expected) ## u64, w_to_i64(desired) ## u64) != 0 ? 2 : 1
+  raw_atomic_cas_u64(__sched_as_atomic(a), w_numeric_to_i64(expected) ## u64, w_numeric_to_i64(desired) ## u64) != 0 ? 2 : 1
 
 fn w_atomic_increment(a) (i64) i64
   Tungsten.export!("w_atomic_increment")

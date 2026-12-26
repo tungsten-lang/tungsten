@@ -440,7 +440,7 @@ fn __slots_store_wv(slots, abs_idx, ebits, val) (i64, i64, i64, i64) i64
     bp = val & 0x0000_FFFF_FFFF_FFFE
     ptr_store_u64(slots, abs_idx << 3, ptr_load_u64(bp + 16, 0))
     return val
-  iv = __wv_is_int?(val) ? __wv_as_int(val) : w_to_i64(val)
+  iv = __wv_is_int?(val) ? __wv_as_int(val) : w_expect_i64(val)
   __slots_store_raw(slots, abs_idx, ebits, iv)
   val
 

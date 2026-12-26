@@ -8947,6 +8947,39 @@
       }
     },
     {
+      "symbol": "w_expect_i64",
+      "compiler": {
+        "symbol": "w_expect_i64",
+        "return": {
+          "llvm": "i64",
+          "abi": "raw"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 1,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_expect_i64",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/wvalue.w"
+      }
+    },
+    {
       "symbol": "w_fast_abs",
       "compiler": {
         "symbol": "w_fast_abs",
@@ -48582,6 +48615,31 @@
       ]
     },
     {
+      "symbol": "w_str_concat",
+      "native": {
+        "symbol": "w_str_concat",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 2,
+        "source": "core/runtime/strings.w"
+      },
+      "call_modes": [
+        "ccall_nobox"
+      ]
+    },
+    {
       "symbol": "w_str_to_sym",
       "native": {
         "symbol": "w_str_to_sym",
@@ -57829,6 +57887,27 @@
       },
       "call_modes": [
         "ccall"
+      ]
+    },
+    {
+      "symbol": "w_type_name",
+      "native": {
+        "symbol": "w_type_name",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/wvalue.w"
+      },
+      "call_modes": [
+        "ccall_nobox"
       ]
     },
     {

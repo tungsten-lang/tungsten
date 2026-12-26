@@ -468,6 +468,19 @@ fn __to_i64_slow(v) (i64) i64
     return (__wv_unbox_f64(v)) ## i64
   0
 
+# An integer that compiled code needs as a machine word: a typed parameter, a
+# slot of an integer array. Unlike an explicit `## i64`, it converts nothing.
+fn w_expect_i64(v) (i64) i64
+  Tungsten.export!("w_expect_i64")
+  Tungsten.cold!
+  Tungsten.noinline!
+  if __wv_is_int?(v) || __wv_is_bigint?(v)
+    return w_to_i64(v)
+  found = __wv_is_double?(v) ? wvalue_bits("double") : ccall_nobox("w_type_name", v) ## i64
+  message = ccall_nobox("w_str_concat", wvalue_bits("expected int, got "), found) ## i64
+  w_raise_error_named(w_rt_as_str(wvalue_bits("TypeError")), w_rt_as_str(message))
+  0
+
 fn w_cast_i64(v) (i64) i64
   Tungsten.export!("w_cast_i64")
   Tungsten.alwaysinline!

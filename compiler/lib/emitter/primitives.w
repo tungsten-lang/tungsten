@@ -232,6 +232,7 @@
   # Core value constructors
   out << declare_fn("w_int", wv, "i64")
   out << declare_fn("w_to_i64", "i64", wv)
+  out << declare_fn("w_expect_i64", "i64", wv)
   out << declare_fn("w_cast_i64", "i64", wv)
   out << declare_fn("w_u64", wv, "i64")
   out << declare_fn("w_to_u64", "i64", wv)
@@ -1894,7 +1895,7 @@
   out << "}\n"
   out.to_s()
 
--> to_i64_fast_helper_ir(helper_name = "__w_to_i64_fast", slow_fn = "w_to_i64")
+-> to_i64_fast_helper_ir(helper_name = "__w_to_i64_fast", slow_fn = "w_expect_i64")
   out = StringBuffer(480)
   out << "define private i64 @" + helper_name + "(i64 %v) alwaysinline nounwind {\n"
   out << "entry:\n"

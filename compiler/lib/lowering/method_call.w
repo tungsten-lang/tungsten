@@ -315,6 +315,18 @@
     accepted = arities[0].to_s() + ".." + arities[n_arities - 1].to_s()
   raise compile_error_for_node(:E_LOWER_ARITY, recv_name + "." + method_name + " takes " + accepted + " argument" + (accepted == "1" ? "" : "s") + ", got " + argc.to_s() + " — arguments are never silently dropped or padded", ctx[:source_path], node)
 
+-> constructor_accepts_arg_count?(mod, class_name, argc)
+  cur = class_name
+  guard = 0
+  while cur != nil && guard < 64
+    ctor = mod[:class_method_asts][cur + ".new/" + argc.to_s()]
+    ctor = mod[:class_method_asts][cur + ".new"] if ctor == nil
+    if ctor != nil && def_accepts_arg_count?(ctor, argc)
+      return true
+    cur = mod[:class_super_names][cur]
+    guard += 1
+  false
+
 -> check_instance_method_arity(ctx, node, fact, method_name, argc)
   if env("TUNGSTEN_ARITY") == "off"
     return nil
@@ -343,6 +355,10 @@
       if base != nil
         found_any = true
         if def_accepts_arg_count?(base, argc)
+          return nil
+        # Several arguments for one parameter construct it from the receiver's
+        # class: p.distance(2, 3, 4) is p.distance(Point.new(2, 3, 4)).
+        if argc > 1 && def_max_arg_count(base) == 1 && constructor_accepts_arg_count?(mod, classes[ci], argc)
           return nil
         k = 0
         while k <= 16

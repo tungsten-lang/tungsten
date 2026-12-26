@@ -1946,6 +1946,17 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
     mp = __method_lookup_chain(kp, sym, false, argc + 1)
     if mp == 0
       mp = __method_lookup_chain(kp, sym, false, -1)
+      # A one-parameter method called with several arguments builds its argument
+      # from the receiver's class, if the constructor takes that many:
+      # p.distance(2, 3, 4) is p.distance(Point.new(2, 3, 4)).
+      if mp != 0 && argc > 1 && (WMethodView.at(mp)$arity ## i64) == 2 && WMethodView.at(mp)$splat_index_plus_one == 0
+        new_sym = __wv_sso_sym3(110, 101, 119) ## i64
+        if __method_lookup_chain(kp, new_sym, false, argc + 1) != 0
+          # The call site's inline cache is for this method, not the constructor.
+          tls = WRtCoreTls.at(__rt_tls())
+          tls$last_miss_slot = 0
+          built = w_method_dispatch(kp | 12, new_sym, args_arr_ptr, args_arr_wv) ## i64
+          return ccall_nobox("__rt_call_fn2", WMethodView.at(mp)$fn_ptr ## i64, recv, built)
     if mp != 0
       return __bind_and_invoke_method(mp, recv, slots, argc)
 

@@ -54,9 +54,14 @@ check("rescued.outcome_ok", r[:outcome] == "ok")
 check("rescued.not_raised", r[:raised] == false)
 check("rescued.stdout", r[:stdout] == "rescued\n")
 
-# --- a fatal runtime fault: raised, but NOT a catchable raise ----------------
-# `undefined method` unwinds past any rescue, so uncaught_raise must be false:
-# the fix is in the code, not a begin/rescue.
+# --- an error class, and a program that writes to stderr itself --------------
+r = ApiExec.run("ccall(\"w_eputs\", \"warning: low\")\nif true\n  raise TypeError.new(\"bad kind\")\n")
+check("typed.type", r[:exception][:type] == "TypeError")
+check("typed.message", r[:exception][:message] == "TypeError: bad kind")
+check("typed.located", r[:exception][:line] == 3 && r[:exception][:column] == 3)
+check("typed.is_uncaught_raise", r[:exception][:uncaught_raise] == true)
+
+# --- an operation that fails: raised, but not by a raise in the program -------
 r = ApiExec.run("x = nil\n<< x.no_such_method\n")
 check("fault.outcome", r[:outcome] == "raised")
 check("fault.raised_true", r[:raised] == true)

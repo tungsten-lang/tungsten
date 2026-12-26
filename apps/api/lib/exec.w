@@ -145,20 +145,24 @@
 
   # --- diagnostics -----------------------------------------------------------
   #
-  # Compiler and runtime messages span several lines: a `error: message` header,
-  # then a `--> file:line:col` location, then a source excerpt, and sometimes an
+  # Compiler messages span several lines: a `error: message` header, then a
+  # `--> file:line:col` location, then a source excerpt, and sometimes an
   # `explain:` code. Location and code attach to the diagnostic above them.
   #
-  # The runtime has TWO fatal prefixes and both mean "the program died": an
-  # uncaught `raise` prints "unhandled exception: MSG", while a bad dispatch
-  # prints "runtime error: MSG". Missing either would report a crashed program
-  # as a clean non-zero exit.
-  -> .parse_diagnostics(text)
+  # The runtime prints an uncaught error the same way, but with nothing in front
+  # of its message: the location below it is what marks the header. `source` is
+  # the program when `text` is what a run of it printed, else nil.
+  -> .parse_diagnostics(text, source = nil)
     diagnostics = []
     return diagnostics if text == nil || text == ""
-    text.split("\n").each -> (raw)
-      line = raw.strip
+    lines = text.split("\n")
+    i = 0
+    while i < lines.size()
+      line = lines[i].strip
+      i += 1
       header = ApiExec.diagnostic_header(line)
+      if source != nil && i < lines.size() && lines[i].strip.starts_with?("--> ")
+        header = ApiExec.uncaught_error(line, lines[i].strip, source)
       if header != nil
         diagnostics.push(header)
       elsif diagnostics.size() > 0
@@ -170,29 +174,40 @@
   # Returns a fresh diagnostic Hash when `line` opens one, else nil.
   -> .diagnostic_header(line)
     severity = nil
-    if line.starts_with?("runtime error:")
-      severity = "runtime error"
-    elsif line.starts_with?("unhandled exception:")
-      severity = "unhandled exception"
-    elsif line.starts_with?("error:")
+    if line.starts_with?("error:")
       severity = "error"
     elsif line.starts_with?("warning:")
       severity = "warning"
     return nil if severity == nil
 
     message = line.slice(severity.size() + 1, line.size()).strip
-    fatal = severity == "runtime error" || severity == "unhandled exception"
+    ApiExec.diagnostic(severity, message)
+
+  -> .diagnostic(severity, message)
     {
-      severity: severity == "warning" ? "warning" : "error",
-      runtime: fatal,
-      exception: severity == "unhandled exception",
-      type: fatal ? ApiExec.exception_type(message) : nil,
+      severity: severity,
+      runtime: false,
+      exception: false,
+      type: nil,
       message: message,
       file: nil,
       line: nil,
       column: nil,
       code: nil
     }
+
+  # The diagnostic of the error that ended a run. `exception` is true when a
+  # `raise` of the program's own is at the location, false when an operation
+  # failed there.
+  -> .uncaught_error(message, place, source)
+    diag = ApiExec.diagnostic("error", message)
+    diag[:runtime] = true
+    diag[:type] = ApiExec.exception_type(message)
+    ApiExec.attach_location(diag, place)
+    lines = source.split("\n")
+    if diag[:file] == "program.w" && diag[:line] >= 1 && diag[:line] <= lines.size() && diag[:column] >= 1
+      diag[:exception] = lines[diag[:line] - 1].slice(diag[:column] - 1, 5) == "raise"
+    diag
 
   # "TypeError: no implicit conversion …" -> "TypeError". Only a leading
   # capitalized Error/Exception word counts as a type.
@@ -252,8 +267,8 @@
         file: fatal[:file],
         line: fatal[:line],
         column: fatal[:column],
-        # An uncaught `raise` versus a fatal runtime fault (bad dispatch, bad
-        # operands). The latter is NOT catchable by begin/rescue.
+        # The program's own `raise` versus an operation that failed (bad
+        # dispatch, bad operands).
         uncaught_raise: fatal[:exception] == true
       }
 
@@ -388,7 +403,7 @@
 
     rerr = ApiExec.sanitize(ran[:stderr], source_path, work)
     rout = ApiExec.sanitize(ran[:stdout], source_path, work)
-    diagnostics = ApiExec.parse_diagnostics(rerr)
+    diagnostics = ApiExec.parse_diagnostics(rerr, source)
     verdict = ApiExec.classify(diagnostics, ran[:exit_code], ran[:timed_out])
     attempts = ApiExec.read_sandbox_log(log_path)
 

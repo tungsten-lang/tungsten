@@ -8,24 +8,7 @@ in Tungsten:Bit:Commands
   -> usage
     "USAGE\n  bit spec FILES... (options)\n\nOPTIONS\n  -f, --format FORMAT   Output format: dots, doc, json\n      --fail-fast       Stop on first failure\n      --seed SEED       Random seed for ordering\n  -t, --tag TAG         Only run specs with this tag\n      --no-color        Disable colored output\n  -j, --jobs NUM        Parallel spec workers\n"
 
+  # The runner this called (Spec:Config, Spec:Runner) was never written:
+  # tungsten-spec files are programs that report when they are run.
   -> execute
-    use spec
-
-    paths = case .args
-      [] => ["spec"]
-      =>   .args
-
-    config = Spec:Config.new(
-      paths:     paths,
-      format:    option(:format, "dots"),
-      fail_fast: flag?(:fail_fast),
-      seed:      option(:seed, Random.int(99999)),
-      tag:       option(:tag),
-      color:     !flag?(:no_color),
-      jobs:      option(:jobs, 1) |> self.to_i
-    )
-
-    runner = Spec:Runner.new(config)
-    result = runner.run
-
-    exit result.exit_code
+    abort "bit spec is not available yet; run each spec file: tungsten spec/NAME_spec.w"

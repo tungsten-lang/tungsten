@@ -72,6 +72,21 @@ module Tungsten
       extra[name] if extra
     end
 
+    # Names bound here and in the enclosing scopes, innermost first.
+    def visible_names
+      names = []
+      env = self
+      while env
+        names.concat(env.own_names)
+        env = env.parent
+      end
+      names.map(&:to_s).uniq
+    end
+
+    def own_names
+      @slot_names.keys + (@extra_slot_names ? @extra_slot_names.keys : [])
+    end
+
     def get_slot(index)
       @slot_values[index]
     end

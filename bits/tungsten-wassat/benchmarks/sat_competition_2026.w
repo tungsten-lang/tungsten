@@ -94,7 +94,7 @@
 
 args = argv()
 if args.size == 0
-  << "usage: sat_competition_2026.w <dir-or-file> [more...]"
+  << "usage: sat_competition_2026.w <dir-or-file> \[more...]"
   << "  SC_TIMEOUT=<secs>  SC_SOLVERS=wassat,kissat  WASSAT=<path>"
   exit(1)
 

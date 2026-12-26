@@ -25,7 +25,7 @@ lexchars_link_marker()
 
 args = argv()
 if args.size() == 0
-  << "usage: bench_ascii_literal <ascii|double-ascii|double-unicode-chars|double-unicode-bytes> [scan-rounds] [full-rounds]"
+  << "usage: bench_ascii_literal <ascii|double-ascii|double-unicode-chars|double-unicode-bytes> \[scan-rounds] \[full-rounds]"
   exit(1)
 
 kind = args[0]

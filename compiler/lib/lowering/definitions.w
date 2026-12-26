@@ -2374,7 +2374,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   i = 0
   while i < body.size()
     st = body[i]
-    if marker == nil && is_ast_node?(st) && ast_kind(st) == :call && st.receiver == nil && (ast_get(st, :name) == "ro" || ast_get(st, :name) == "rw") && (st.args == nil || st.args.size() == 0)
+    if marker == nil && trailing_accessor_marker?(st)
       marker = ast_get(st, :name)
     else
       kept.push(st)

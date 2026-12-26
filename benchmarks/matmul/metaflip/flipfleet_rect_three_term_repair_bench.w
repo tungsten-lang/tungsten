@@ -249,7 +249,7 @@ av = argv()
 manifest_path = "/tmp/flipfleet_225_floor_manifest.tsv"
 max_states = 0 ## i64
 if av.size() > 2
-  << "usage: three-term-repair-bench [manifest.tsv] [max-states]"
+  << "usage: three-term-repair-bench \[manifest.tsv] \[max-states]"
   exit(2)
 if av.size() >= 1
   manifest_path = av[0]

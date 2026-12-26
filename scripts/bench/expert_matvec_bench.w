@@ -16,7 +16,7 @@ device = metal_device()
 queue = metal_queue(device)
 gate_up_pipe = metal_pipeline(metal_compile_source(device, read_file("bits/tungsten-llama/lib/q8_matvec_gate_up_expert.metal")), "q8_matvec_gate_up_expert")
 
-g = GGUF.new(GGUF_PATH)
+g = Tungsten:Llama:GGUF.new(GGUF_PATH)
 gate_t = Tensor.new(g, g.tensor("blk.0.ffn_gate_exps.weight"))
 up_t   = Tensor.new(g, g.tensor("blk.0.ffn_up_exps.weight"))
 gate_parts = gate_t.upload_q8(device)

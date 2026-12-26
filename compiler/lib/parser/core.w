@@ -21,6 +21,9 @@
     # when set true. parse_in_test sets it around its element loop so
     # `in (A B C)` parses as 3 separate elements instead of `A(B C)`.
     @no_bare_args = false
+    # @no_ad_hoc_units keeps a number and an unknown word apart: set for the
+    # expression of a string interpolation (see ad_hoc_unit_next?).
+    @no_ad_hoc_units = false
     # @no_multi_assign stops parse_assignment reading `a, b = v` while a
     # parameter default is parsed (parse_param_default): there the comma
     # separates parameters.
@@ -51,6 +54,10 @@
     sync_current()
 
   ro :file_id
+
+  -> forbid_ad_hoc_units
+    @no_ad_hoc_units = true
+    self
 
   -> register_struct_name(name)
     if name != nil
@@ -1259,16 +1266,22 @@
       return Tungsten:AST:CompoundAssign.new(target, :STAR, value)
 
     if t == TOK_SLASH_EQ
+      op_loc = make_loc_here()
       advance()
       value = parse_assign_value()
       target = to_assign_target(left)
-      return Tungsten:AST:CompoundAssign.new(target, :SLASH, value)
+      result = Tungsten:AST:CompoundAssign.new(target, :SLASH, value)
+      result.loc = op_loc
+      return result
 
     if t == T_PERCENT_EQ
+      op_loc = make_loc_here()
       advance()
       value = parse_assign_value()
       target = to_assign_target(left)
-      return Tungsten:AST:CompoundAssign.new(target, :PERCENT, value)
+      result = Tungsten:AST:CompoundAssign.new(target, :PERCENT, value)
+      result.loc = op_loc
+      return result
 
     if t == TOK_POW_EQ
       advance()

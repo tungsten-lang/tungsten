@@ -2,6 +2,3 @@
 
 use spec
 use wrat
-
-Test.configure -> (config)
-  config.formatter = :documentation

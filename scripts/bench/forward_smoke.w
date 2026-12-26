@@ -37,8 +37,8 @@ device = metal_device()
 queue = metal_queue(device)
 
 << "loading qwen3 GGUF + tokenizer..."
-g = GGUF.new(GGUF_PATH)
-tok = Tokenizer.new(g)
+g = Tungsten:Llama:GGUF.new(GGUF_PATH)
+tok = Tungsten:Llama:Tokenizer.new(g)
 
 # ── Compile every kernel we need ──
 rms_pipe       = metal_pipeline(metal_compile_source(device, read_file("bits/tungsten-llama/lib/rms_norm.metal")), "rms_norm")

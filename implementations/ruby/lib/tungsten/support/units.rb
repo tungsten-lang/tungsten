@@ -919,6 +919,11 @@ module Tungsten
         next if base_str.nil? || base_str.empty?
         return true if str.start_with?(prefix) && UNIT_TABLE.key?(base_str) && !NO_PREFIX.include?(base_str)
       end
+      LONG_PREFIX_TABLE.each_key do |prefix|
+        next unless str.start_with?(prefix)
+        base_str = str.delete_prefix(prefix)
+        return true if base_str.match?(/\A[a-z]{3,}\z/) && PREFIXABLE.include?(UNIT_ALIASES[base_str])
+      end
       BINARY_PREFIX_TABLE.each do |prefix, _|
         next unless str.start_with?(prefix)
         base_str = str[prefix.length..]

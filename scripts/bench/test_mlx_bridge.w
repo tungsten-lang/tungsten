@@ -56,7 +56,7 @@ queue = metal_queue(device)
 NVFP4_DIR = "bits/tungsten-llama/lib/kernels/nvfp4/"
 mv_pipe = metal_pipeline(metal_compile_source(device, read_file(NVFP4_DIR + "nvfp4_matvec.metal")), "nvfp4_matvec")
 
-st = Safetensors.new(LIGHTNING_PATH)
+st = Tungsten:Llama:Safetensors.new(LIGHTNING_PATH)
 w_desc = st.tensor("model.layers.0.self_attn.q_proj.weight")
 s_desc = st.tensor("model.layers.0.self_attn.q_proj.scales")
 w_buf = metal_buffer(device, w_desc[:byte_length])

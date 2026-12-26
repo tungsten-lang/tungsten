@@ -575,6 +575,22 @@ module Tungsten
       raise build_runtime_error(msg, node: node, length: length)
     end
 
+    # A name nothing defines, with the closest name in reach when there is one.
+    def undefined_name(name, node)
+      message = "undefined local variable or method '#{name}'"
+      candidates = @env.visible_names.grep_v(/\A(?:_|\$)/)
+      candidates.concat(@classes.keys.map(&:to_s)) if name.match?(/\A[A-Z].*[a-z]/)
+      owner = @self_stack.last
+      owner = owner.w_class if owner.is_a?(Runtime::WObject)
+      while owner.is_a?(Runtime::WClass)
+        candidates.concat(owner.methods.keys.map(&:to_s))
+        owner = owner.superclass
+      end
+      near = ::DidYouMean::SpellChecker.new(dictionary: candidates).correct(name.to_s).first if defined?(::DidYouMean)
+      message += "\nhelp: did you mean '#{near}'?" if near
+      runtime_error(message, node: node, length: name.length)
+    end
+
     def build_runtime_error(msg, node: nil, length: nil)
       err = Tungsten::Error.new(msg)
       err.location = node&.location
@@ -2762,7 +2778,7 @@ module Tungsten
         if node.has_parens
           runtime_error("undefined method '#{name}'", node: node, length: name.length)
         else
-          runtime_error("undefined local variable or method '#{name}'", node: node, length: name.length)
+          undefined_name(name, node)
         end
       end
     end
@@ -5018,7 +5034,7 @@ module Tungsten
         return evaluate(delta)
       end
 
-      runtime_error("undefined local variable or method '#{name}'", node: node, length: name.length)
+      undefined_name(name, node)
     end
 
     # A bare constant inside a method body resolves against the class that

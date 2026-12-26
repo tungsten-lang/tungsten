@@ -115,7 +115,7 @@
     @verified_cache = nil
 
   -> theorem
-    "the BPS explicit map sends [P-Q] to the square class f(P)/f(Q)"
+    "the BPS explicit map sends \[P-Q] to the square class f(P)/f(Q)"
 
   -> theorem_reference
     "Bruin-Poonen-Stoll sections 6.4-6.5"

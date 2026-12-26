@@ -59,6 +59,43 @@ if "$TUNGSTEN" --check "$INVALID_STR_TYPE" >"$TMP/check-str-type-error.out" 2>&1
 fi
 grep -q 'E_PARSE_INVALID_TYPE_NAME' "$TMP/check-str-type-error.out"
 grep -q "unknown type 'str'.*type is 'string'" "$TMP/check-str-type-error.out"
+
+if "$TUNGSTEN" --check "$ROOT/spec/cli/fold_zero_division.w" >"$TMP/check-fold.out" 2>&1; then
+  printf 'tungsten --check folded a division by zero\n' >&2
+  exit 1
+fi
+grep -q 'cannot fold: division by zero' "$TMP/check-fold.out"
+
+# An undefined name is rejected before the program runs, at the place that reads
+# it, with the closest name in scope. The interpreter and the Ruby
+# implementation reject the same programs with the same name and suggestion.
+# FIXTURE PLACE NAME SUGGESTION
+while read -r fixture place name suggestion; do
+  path="$ROOT/spec/cli/undefined_name_$fixture.w"
+  if "$TUNGSTEN" --check "$path" >"$TMP/undefined.out" 2>&1; then
+    printf 'tungsten --check accepted the undefined name in %s\n' "$path" >&2
+    exit 1
+  fi
+  grep -Eq 'explain E_LOWER_(UNDEFINED|INTERPOLATION)_NAME' "$TMP/undefined.out"
+  grep -Fq "undefined_name_$fixture.w:$place" "$TMP/undefined.out"
+  grep -Fq "'$name'" "$TMP/undefined.out"
+  grep -Fq "did you mean '$suggestion'?" "$TMP/undefined.out"
+  for engine in --interpret --ruby; do
+    if "$TUNGSTEN" run "$engine" "$path" >"$TMP/undefined.out" 2>&1; then
+      printf 'tungsten run %s accepted the undefined name in %s\n' "$engine" "$path" >&2
+      exit 1
+    fi
+    grep -Fq "'$name'" "$TMP/undefined.out"
+    grep -Fq "did you mean '$suggestion'?" "$TMP/undefined.out"
+  done
+done <<'CASES'
+operand 6:11 velocty velocity
+compare 4:4 totl total
+interpolation 4:11 totl total
+method 10:8 levle level
+class 7:4 Tnak Tank
+CASES
+
 # An operator after `## T` is hint text; reject it instead of dropping it.
 if "$TUNGSTEN" --check "$HINT_OPERATOR_TAIL" >"$TMP/check-hint-tail.out" 2>&1; then
   printf 'tungsten --check accepted an operator after a type hint\n' >&2

@@ -2,6 +2,7 @@
 # check, batch, and WIRE-run paths; optional product surfaces opt in through
 # their own launchers.
 use lib/driver_modules
+compiler_image = CompilerImage.new()
 use tungsten_driver
 
 # Link-time profile marker. The driver recognizes the emitted call and compiles

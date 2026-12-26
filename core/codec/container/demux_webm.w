@@ -465,3 +465,5 @@ WEBM_CLUSTER = 0x1F43B675
   out[0] = v >> 8
   out[1] = v & 255
   out
+
+demuxer_register(:webm, ->(kind) WebmDemuxer.new)

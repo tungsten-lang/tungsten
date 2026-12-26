@@ -1473,6 +1473,18 @@
       collect_free_vars(ast_get(node, :value), vars, seen)
       collect_free_vars(ast_get(node, :target), vars, seen)
       return nil
+    if t == :multi_assign
+      collect_free_vars(ast_get(node, :value), vars, seen)
+      ast_get(node, :targets).each -> (target)
+        if is_ast_node?(target) && ast_kind(target) == :var
+          seen[ast_get(target, :name)] = true
+      return nil
+    if t == :begin && ast_get(node, :rescue_var) != nil
+      collect_free_vars(ast_get(node, :body), vars, seen)
+      seen[ast_get(node, :rescue_var)] = true
+      collect_free_vars(ast_get(node, :rescue_body), vars, seen)
+      collect_free_vars(ast_get(node, :ensure_body), vars, seen)
+      return nil
     if t == :string_interp
       parts = ast_get(node, :parts)
       i = 0
@@ -1486,8 +1498,9 @@
     # skipped :node/:op/:name/:exclusive keys explicitly — those carry
     # primitives (kind sym, op sym, identifier name, range exclusive
     # flag), not children, and ast_children() already excludes them
-    # by walking only Hash/Array slot values.
-    ast_children(node).each -> (c)
+    # by walking only Hash/Array slot values. The nested form reaches the
+    # key and value pairs of a hash literal.
+    ast_children_nested(node).each -> (c)
       collect_free_vars(c, vars, seen)
     nil
 

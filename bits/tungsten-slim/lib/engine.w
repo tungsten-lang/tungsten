@@ -51,11 +51,6 @@ in Tungsten:Slim
   -> .cache=(enabled)
     @@cache_enabled = enabled
 
-  # Register Slim as a template handler with Carbide
-  -> .register!
-    if defined?(Tungsten:Carbide)
-      Carbide:View.register_handler(:slim, Tungsten:Slim:SlimHandler.new)
-
 
 # Handler that integrates with Carbide's view system
 + SlimHandler

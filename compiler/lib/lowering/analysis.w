@@ -2057,7 +2057,14 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     return expr.value != nil && type(expr.value) == "Int"
   if k == :binary_op
     op = expr.op
-    if op in (:AMPERSAND :PIPE :CARET :RSHIFT)
+    # A negative count shifts left, and the raw instruction takes the count
+    # modulo 64, so only a literal count is known to shrink the value.
+    if op == :RSHIFT
+      count = expr.right
+      if count == nil || !is_ast_node?(count) || ast_kind(count) != :int || type(count.value) != "Int" || count.value < 0 || count.value > 63
+        return false
+      return non_expanding_int_expr?(expr.left, known_vars, guarded_nonzero_var, state, false)
+    if op in (:AMPERSAND :PIPE :CARET)
       return non_expanding_int_expr?(expr.left, known_vars, guarded_nonzero_var, state, false) && non_expanding_int_expr?(expr.right, known_vars, guarded_nonzero_var, state, false)
     if op == :PERCENT
       if !non_expanding_int_expr?(expr.left, known_vars, guarded_nonzero_var, state, false)

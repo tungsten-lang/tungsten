@@ -627,6 +627,9 @@ use lowering/definitions
         dkey = type_dispatch_key(cname)
         if dkey != nil && !(cname in ("ByteArray" "BoolArray" "TypedArray"))
           emit_wire_type_class_register(main_fn, cls_temp, dkey)
+        # The runtime looks at this one for u8 arrays only, before Array.
+        elsif cname == "ByteArray"
+          emit_wire_type_class_register(main_fn, cls_temp, 256)
 
         # Per-kind node dispatch: AST [slab] classes register for their
         # kind id so packed nodes route to the specialized class. The

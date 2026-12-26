@@ -16,7 +16,14 @@ multilimb = 18_446_744_073_709_551_617
 check_bits("positive identity", positive.to_i, positive)
 check_bits("negative identity", negative.to_i, negative)
 check_bits("multilimb identity", multilimb.to_i, multilimb)
-check_bits("surplus arguments", multilimb.to_i(1, 2, 3), multilimb)
+begin
+  multilimb.to_i(1, 2, 3)
+  << "FAIL surplus arguments were dropped"
+  exit(1)
+rescue err
+  if !err.to_s().include?("'to_i' takes 0 arguments, got 3")
+    << "FAIL surplus arguments: [err]"
+    exit(1)
 
 # Exercise local promotion independently of top-level global storage.
 # Assigning the result must preserve both the high limbs and the box.

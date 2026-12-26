@@ -59,7 +59,10 @@
     false
 
 EVAL_MEMO_LIMIT = 32768
-EVAL_REC_DEPTH = 256
+# How many recursive demands may be open at once. macOS programs are linked with a 128 MB stack, which holds more than 65,536 of
+# them (measured at -O0 and release, both shapes in function_recursion_spec); elsewhere the stack is the system's, usually 8 MB.
+# A `sat` or `decide` over 1,024 masks opens a little over 1,024; the certificates of ~/math/openai 156 open 4,096 to 8,192.
+EVAL_REC_DEPTH = File.exist?("/usr/lib/dyld") ? 16384 : 2048
 NAT_RESULT_LIMIT = 8192
 LITERAL_BOUND = 4294967296
 

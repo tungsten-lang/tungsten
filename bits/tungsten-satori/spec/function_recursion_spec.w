@@ -62,6 +62,11 @@ partial = KEval.new(s.k).eval(huge).b.a
     raise "missing recursion guard: " + message
   if !tm_eq(evaluator.eval(mk_apps(paths, [mk_nat(2), mk_nat(0)])), mk_nat(4))
     raise "recursion budget did not recover"
+# A range of 1,024 masks is an ordinary finite case split (~/math/openai 156, the Borsuk ten-systems): the guard must let it by.
+s.run_source("-> climb : ℕ → ℕ → ℕ\n  | 0, x => x\n  | i + 1, x => climb i (x + 1)\n")
+climb = s.k.mk_const("climb", ty_funs([ty_nat, ty_nat], ty_nat))
+if !tm_eq(KEval.new(s.k).eval(mk_apps(climb, [mk_nat(1500), mk_nat(1)])), mk_nat(1501))
+  raise "the recursion guard stopped an ordinary recursion"
 work = []
 [6, 10].each -> (depth)
   term = mk_apps(paths, [mk_nat(depth), mk_nat(0)])

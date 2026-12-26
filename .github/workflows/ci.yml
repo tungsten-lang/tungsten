@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+env:
+  # One compiler image at a time: two at once need more than 8 GB.
+  TUNGSTEN_BUILD_JOBS: 1
+
 permissions:
   contents: read
 

@@ -6,6 +6,10 @@ on:
     branches: [main]
     paths: ['core/runtime/**', 'bits/tungsten-cinder/lib/**', 'core/regex.w', 'core/json.w', 'compiler/lib/loader.w', 'compiler/lib/interpreter/**', 'implementations/ruby/lib/tungsten/parser.rb', 'implementations/ruby/lib/tungsten/interpreter.rb', 'spec/core/file_paths_links_spec.w', 'spec/core/regex_backtracking_depth_spec.w', 'spec/core/json_number_precision_spec.w', 'spec/parity/grouped_ternary_receiver_spec.w', 'spec/parity/typed_default_arguments_spec.w', 'spec/parity/namespaced_superclass_spec.w', 'spec/parity/conditional_nested_capture_spec.w', 'spec/packages/bitfile_namespaces_spec.w', 'compiler/lib/driver/**', 'compiler/lib/lowering/**', 'compiler/lib/parser/**', 'compiler/lib/builtins.w', 'compiler/lib/lowering.w', 'core/media/**', 'apps/studio/**', 'bits/tungsten-av/**', 'bits/tungsten-bit/lib/**', 'bin/bit', 'bin/tungsten', 'scripts/test-bit-commands.py', 'scripts/test-media-malformed.py', 'bin/commands/media.w', 'spec/core/media*', '.github/workflows/av-pipeline.yml']
   workflow_dispatch:
+env:
+  # One compiler image at a time: two at once need more than 8 GB.
+  TUNGSTEN_BUILD_JOBS: 1
+
 permissions:
   contents: read
 jobs:

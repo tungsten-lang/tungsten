@@ -1925,7 +1925,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
         j += 1
         next
       out << "  "
-      if !direct_buffer_emit || !append_instruction_direct(out, inst, phi_label_redirects, string_wvs, used_ptr_ids, emit_blockaddress_sites)
+      if !direct_buffer_emit || !append_instruction_direct(out, inst, fp_flags, windows_target, phi_label_redirects, string_wvs, used_ptr_ids, emit_blockaddress_sites)
         out << render_instruction(inst, string_wvs, used_ptr_ids, phi_label_redirects, fp_flags, arm64_target, windows_target, volatile_slots, emit_blockaddress_sites)
       out << "\n"
       j += 1

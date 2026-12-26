@@ -642,6 +642,7 @@
   auto :IntegerPolynomial,      "algebra"
   auto :PolynomialFactorization, "algebra"
   auto :PolynomialFactorizationCertificate, "algebra"
+  auto :AlgebraicRealArithmetic, "algebra"
   auto :AlgebraicRealRoot,      "algebra"
   auto :AlgebraicRealComputation, "algebra"
   auto :AlgebraicRealOperationCertificate, "algebra"
@@ -875,6 +876,16 @@
   auto :SystemExit,          "errors/system_exit"
   auto :Interrupt,           "errors/interrupt"
   auto :Zstd,         "zstd"
+
+  # Container demuxers. demux_new (codec/container/demux) names all of them;
+  # a program that loads only that file gets the one its input needs.
+  auto :Mp4Demuxer,   "codec/container/demux_mp4"
+  auto :WebmDemuxer,  "codec/container/demux_webm"
+  auto :OggDemuxer,   "codec/container/demux_ogg"
+  auto :WavDemuxer,   "codec/container/demux_ogg"
+  auto :EsDemuxer,    "codec/container/demux_ogg"
+  auto :TsDemuxer,    "codec/container/demux_ts"
+  auto :AiffDemuxer,  "codec/container/demux_aiff"
 
   -> .root
     Path(__project_root)

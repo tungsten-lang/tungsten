@@ -44,7 +44,7 @@ use algebra/c_ab_divisors
     :khuri_makdisi_representation_with_exact_c_ab_replay
 
   -> theorem
-    "for d0 >= 2g+1, W_D=L(2d0*infinity-D) represents the degree-zero divisor class [D-d0*infinity]"
+    "for d0 >= 2g+1, W_D=L(2d0*infinity-D) represents the degree-zero divisor class \[D-d0*infinity]"
 
   -> theorem_reference
     "Khuri-Makdisi linear-algebra representation of Jacobian points"
@@ -141,7 +141,7 @@ use algebra/c_ab_divisors
     :exact_unreduced_khuri_makdisi_product_replay
 
   -> theorem
-    "the replayed product W_D*W_E equals L(4d0*infinity-D-E) and represents [D+E-2d0*infinity]"
+    "the replayed product W_D*W_E equals L(4d0*infinity-D-E) and represents \[D+E-2d0*infinity]"
 
   -> theorem_reference
     "Khuri-Makdisi subspace multiplication"
@@ -231,7 +231,7 @@ use algebra/c_ab_divisors
     :exact_khuri_makdisi_zero_representation
 
   -> theorem
-    "L(d0*infinity), embedded in L(2d0*infinity), represents the zero class [d0*infinity-d0*infinity]"
+    "L(d0*infinity), embedded in L(2d0*infinity), represents the zero class \[d0*infinity-d0*infinity]"
 
   -> theorem_reference
     "Khuri-Makdisi identity representation"
@@ -971,7 +971,7 @@ use algebra/c_ab_divisors
     :exact_affine_khuri_makdisi_zero_test
 
   -> theorem
-    "for affine D of degree d0, [D-d0*infinity]=0 exactly when L(d0*infinity-D) is nonzero"
+    "for affine D of degree d0, \[D-d0*infinity]=0 exactly when L(d0*infinity-D) is nonzero"
 
   -> theorem_reference
     "degree-zero divisors and Khuri-Makdisi equality testing"

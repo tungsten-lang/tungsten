@@ -69,7 +69,7 @@ commands = {
       exit 1
 
 -> version
-  Version:STRING
+  STRING
 
 Tungsten.PROTECT_THE_CORE!
 Tungsten.LOCK_THE_DOORS!

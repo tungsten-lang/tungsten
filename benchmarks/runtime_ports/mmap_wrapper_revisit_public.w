@@ -427,7 +427,7 @@ if mode == "byte-nil-fatal"
   fail_check("byte_at nil argument", "unexpectedly returned")
 
 if mode != "bench" || args.size < 2
-  fail_check("mode", "expected check, fatal edge mode, or bench METHOD [ITERS] [WARMUP]")
+  fail_check("mode", "expected check, fatal edge mode, or bench METHOD \[ITERS] \[WARMUP]")
 
 method = args[1]
 view_method = method.starts_with?("as_")

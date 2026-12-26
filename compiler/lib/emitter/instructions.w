@@ -641,7 +641,7 @@
   out << ")"
   true
 
--> append_instruction_direct(out, inst, phi_label_redirects = nil, string_wvs = nil, used_ptr_ids = nil, emit_blockaddress_sites = true)
+-> append_instruction_direct(out, inst, fp_flags, windows_target, phi_label_redirects = nil, string_wvs = nil, used_ptr_ids = nil, emit_blockaddress_sites = true)
   kid = ccall_nobox("w_wire_kind_extern", inst) ## i64
 
   # Constant-folded WIRE_KIND_* integer arms lower to an LLVM switch jump table.

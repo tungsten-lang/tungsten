@@ -250,7 +250,7 @@ av = argv()
 attempts = 180000 ## i64
 archive_capacity = 64 ## i64
 if av.size() > 2
-  << "usage: two-term-repair-bench [attempts-per-door] [archive-capacity]"
+  << "usage: two-term-repair-bench \[attempts-per-door] \[archive-capacity]"
   exit(2)
 if av.size() >= 1
   attempts = av[0].to_i()

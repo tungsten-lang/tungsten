@@ -22,14 +22,12 @@ begin
   ignored = metal_buffer_length(buffer)
 rescue error
   raised = true
-end
 check("a released buffer raises on use", raised)
 raised_twice = false
 begin
   metal_buffer_release(buffer)
 rescue error
   raised_twice = true
-end
 check("releasing twice raises", raised_twice)
 
 wrapped_source = i64[512]

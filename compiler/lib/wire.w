@@ -6,6 +6,7 @@
 # a resettable bump arena. `[]`/`[]=` remain source-compatible during the
 # migration, so CFG/ownership/emission can move independently of lowerers.
 
+use runtime_types
 use wire_schema
 use wire_constructors
 

@@ -190,25 +190,21 @@ begin
   ccall_nobox("__w_u32_subset_except_raw", nil, 0, superset, 0, 2, 8)
 rescue error
   subset_bad_a_raised = true
-end
 subset_bad_b_raised = false
 begin
   ccall_nobox("__w_u32_subset_except_raw", subset, 0, nil, 0, 2, 8)
 rescue error
   subset_bad_b_raised = true
-end
 subset_bad_a_ebits_raised = false
 begin
   ccall_nobox("__w_u32_subset_except_raw", u64[2], 0, superset, 0, 2, 8)
 rescue error
   subset_bad_a_ebits_raised = true
-end
 subset_bad_b_ebits_raised = false
 begin
   ccall_nobox("__w_u32_subset_except_raw", subset, 0, u64[2], 0, 2, 8)
 rescue error
   subset_bad_b_ebits_raised = true
-end
 check_named("bitset_raw.subset_checks_arrays",
             subset_bad_a_raised && subset_bad_b_raised &&
             subset_bad_a_ebits_raised && subset_bad_b_ebits_raised)
@@ -218,49 +214,41 @@ begin
   ccall_nobox("__w_u32_subset_except_raw", subset, -1, superset, 0, 2, 8)
 rescue error
   subset_neg_aoff_raised = true
-end
 subset_a_range_raised = false
 begin
   ccall_nobox("__w_u32_subset_except_raw", subset, 1, superset, 0, 2, 8)
 rescue error
   subset_a_range_raised = true
-end
 subset_neg_boff_raised = false
 begin
   ccall_nobox("__w_u32_subset_except_raw", subset, 0, superset, -1, 2, 8)
 rescue error
   subset_neg_boff_raised = true
-end
 subset_b_range_raised = false
 begin
   ccall_nobox("__w_u32_subset_except_raw", subset, 0, superset, 1, 2, 8)
 rescue error
   subset_b_range_raised = true
-end
 subset_neg_words_raised = false
 begin
   ccall_nobox("__w_u32_subset_except_raw", subset, 0, superset, 0, -1, 0)
 rescue error
   subset_neg_words_raised = true
-end
 subset_zero_words_raised = false
 begin
   ccall_nobox("__w_u32_subset_except_raw", subset, 0, superset, 0, 0, 0)
 rescue error
   subset_zero_words_raised = true
-end
 subset_neg_except_raised = false
 begin
   ccall_nobox("__w_u32_subset_except_raw", subset, 0, superset, 0, 2, -1)
 rescue error
   subset_neg_except_raised = true
-end
 subset_high_except_raised = false
 begin
   ccall_nobox("__w_u32_subset_except_raw", subset, 0, superset, 0, 2, 64)
 rescue error
   subset_high_except_raised = true
-end
 check_named("bitset_raw.subset_checks_ranges_and_except",
             subset_neg_aoff_raised && subset_a_range_raised &&
             subset_neg_boff_raised && subset_b_range_raised &&
@@ -293,14 +281,12 @@ begin
   ccall_nobox("__w_u32_copy_raw", bit_copy_dst, 4, bit_copy_src, 0, 3)
 rescue error
   copy_range_raised = error.to_s.include?("range")
-end
 check_named("bitset_raw.copy_checks_range", copy_range_raised)
 copy_type_raised = false
 begin
   ccall_nobox("__w_u32_copy_raw", u64[6], 0, bit_copy_src, 0, 3)
 rescue error
   copy_type_raised = true
-end
 check_named("bitset_raw.copy_checks_type", copy_type_raised)
 
 # Slice views are writable fixed-range aliases (only growth is forbidden), so
@@ -1033,7 +1019,6 @@ begin
     u32[watch_words * 2 - 1], 0)
 rescue error
   minl_short_workspace_raised = error.to_s.include?("undersized")
-end
 check_named("minl_workspace.rejects_undersized_buffer",
             minl_short_workspace_raised)
 watch_deg_stats = []

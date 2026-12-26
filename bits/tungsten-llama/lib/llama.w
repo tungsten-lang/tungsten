@@ -498,12 +498,12 @@ if cmd == "serve"
   model = args[1]
   if model == "lightning"
     # ── Load tokenizer ──
-    tok = Tokenizer.from_packed_tokenizer(LIGHTNING_TOKENIZER)
+    tok = Tungsten:Llama:Tokenizer.from_packed_tokenizer(LIGHTNING_TOKENIZER)
 
     # ── Load model ──
     device = metal_device()
     queue  = metal_queue(device)
-    st     = Safetensors.new(LIGHTNING_PATH)
+    st     = Tungsten:Llama:Safetensors.new(LIGHTNING_PATH)
 
     nvfp4_matvec_pipe = metal_pipeline(metal_compile_source(device, read_file(NVFP4_DIR + "nvfp4_matvec.metal")), "nvfp4_matvec")
     nvfp4_matvec_v4_pipe = metal_pipeline(metal_compile_source(device, read_file(NVFP4_DIR + "nvfp4_matvec_v4.metal")), "nvfp4_matvec_v4")

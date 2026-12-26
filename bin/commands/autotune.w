@@ -193,7 +193,7 @@ while ai < args.size()
   elsif a == "--json"
     json_mode = true
   elsif a == "-h" || a == "--help"
-    << "Usage: tungsten autotune [options]"
+    << "Usage: tungsten autotune \[options]"
     << ""
     << "  Sweep runtime & memory parameters to discover optimal settings"
     << "  for the local host machine, CPU architecture, and cache hierarchy."

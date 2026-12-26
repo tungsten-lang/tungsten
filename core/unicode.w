@@ -276,14 +276,14 @@
       raw[i] = s.byte_at(i)
       i += 1
     if !raw.valid_utf8?()
-      raise EncodingError.new("invalid UTF-8 byte sequence")
+      raise ArgumentError.new("invalid UTF-8 byte sequence")
     s.each_codepoint -> (cp)
       vid = Unicode.codepoint_age_id(cp)
       if vid == 0 || vid > target_vid
         hex = cp.to_s(16).upcase()
         while hex.size() < 4
           hex = "0" + hex
-        raise EncodingError.new("codepoint U+" + hex + " is unassigned in Unicode " + ver_str)
+        raise ArgumentError.new("codepoint U+" + hex + " is unassigned in Unicode " + ver_str)
     s
 
   -> .combining_class(cp, version = nil)

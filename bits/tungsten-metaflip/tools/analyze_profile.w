@@ -8,7 +8,7 @@ use ../../tungsten-flame/lib/hot_frames
 
 args = ARGV
 if args.size() < 4
-  << "usage: analyze_profile XML BINARY LOAD_ADDRESS OUTPUT_PREFIX [rates|cache|stalls]"
+  << "usage: analyze_profile XML BINARY LOAD_ADDRESS OUTPUT_PREFIX \[rates|cache|stalls]"
   exit(1)
 set = "rates"
 if args.size() > 4

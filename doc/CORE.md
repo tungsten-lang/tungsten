@@ -7,7 +7,7 @@
 The standard library is lazily autoloaded from the `auto :Name, "path"` table
 in [`core/tungsten.w`](../core/tungsten.w): a class is invisible until it is
 registered there. This reference lists every registered class and trait
-(854 total), grouped by area, with its declaration, a one-line
+(862 total), grouped by area, with its declaration, a one-line
 summary from the source header, and a link to the source.
 
 
@@ -599,6 +599,7 @@ summary from the source header, and a link to the source.
 | `IntegerPolynomial` | — | — | [`core/algebra.w`](../core/algebra.w) |
 | `PolynomialFactorization` | — | — | [`core/algebra.w`](../core/algebra.w) |
 | `PolynomialFactorizationCertificate` | — | — | [`core/algebra.w`](../core/algebra.w) |
+| `AlgebraicRealArithmetic` | — | — | [`core/algebra.w`](../core/algebra.w) |
 | `AlgebraicRealRoot` | — | — | [`core/algebra.w`](../core/algebra.w) |
 | `AlgebraicRealComputation` | — | — | [`core/algebra.w`](../core/algebra.w) |
 | `AlgebraicRealOperationCertificate` | — | — | [`core/algebra.w`](../core/algebra.w) |
@@ -822,6 +823,13 @@ summary from the source header, and a link to the source.
 | `SystemExit` | `+ SystemExit < Exception` | SystemExit — the program is exiting; not caught by a rescue of Error. | [`core/errors/system_exit.w`](../core/errors/system_exit.w) |
 | `Interrupt` | `+ Interrupt < Exception` | Interrupt — the process received an interrupt signal; not caught by a rescue of Error. | [`core/errors/interrupt.w`](../core/errors/interrupt.w) |
 | `Zstd` | `+ Zstd` | Zstd — Zstandard (RFC 8878) through libzstd. | [`core/zstd.w`](../core/zstd.w) |
+| `Mp4Demuxer` | `+ Mp4Demuxer < Demuxer` | — | [`core/codec/container/demux_mp4.w`](../core/codec/container/demux_mp4.w) |
+| `WebmDemuxer` | `+ WebmDemuxer < Demuxer` | — | [`core/codec/container/demux_webm.w`](../core/codec/container/demux_webm.w) |
+| `OggDemuxer` | `+ OggDemuxer < Demuxer` | — | [`core/codec/container/demux_ogg.w`](../core/codec/container/demux_ogg.w) |
+| `WavDemuxer` | `+ WavDemuxer < Demuxer` | ---- WAV (RIFF/WAVE, RF64): PCM integer and float, WAVE_FORMAT_EXTENSIBLE ---- | [`core/codec/container/demux_ogg.w`](../core/codec/container/demux_ogg.w) |
+| `EsDemuxer` | `+ EsDemuxer < Demuxer` | ES_PARSERS / es_parser_register live in core/codec/media.w (every codec loads it). | [`core/codec/container/demux_ogg.w`](../core/codec/container/demux_ogg.w) |
+| `TsDemuxer` | `+ TsDemuxer < Demuxer` | — | [`core/codec/container/demux_ts.w`](../core/codec/container/demux_ts.w) |
+| `AiffDemuxer` | `+ AiffDemuxer < Demuxer` | — | [`core/codec/container/demux_aiff.w`](../core/codec/container/demux_aiff.w) |
 
 ## Numeric tower
 

@@ -104,7 +104,7 @@ use flipfleet_rect_residual_worm
 av = argv()
 attempts = 180000 ## i64
 if av.size() > 1
-  << "usage: residual-worm-bench [attempts-per-door]"
+  << "usage: residual-worm-bench \[attempts-per-door]"
   exit(2)
 if av.size() == 1
   attempts = av[0].to_i()

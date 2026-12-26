@@ -136,7 +136,7 @@ use flipfleet_rect_archive_nullspace
 
 arguments = argv()
 if arguments.size() < 2 || arguments.size() > 3
-  << "usage: flipfleet_226_block_nullspace_scan COUNT ARCHIVE_LIMIT [RANK20_OUTPUT]"
+  << "usage: flipfleet_226_block_nullspace_scan COUNT ARCHIVE_LIMIT \[RANK20_OUTPUT]"
   exit(2)
 count = arguments[0].to_i() ## i64
 archive_limit = arguments[1].to_i() ## i64

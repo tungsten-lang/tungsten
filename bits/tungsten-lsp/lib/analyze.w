@@ -53,11 +53,12 @@ parse_cache = {}
   candidate = base + "/" + use_path + ".w"
   return candidate if file?(candidate)
 
-  # Try lib/ from project root
-  root = __project_root
-  if root != nil
+  # Try lib/ in each directory above: the project root is the one that has it.
+  root = base
+  while root != "" && root != "."
     lib_path = root + "/lib/" + use_path + ".w"
     return lib_path if file?(lib_path)
+    root = dirname(root)
   nil
 
 -> dirname(path)

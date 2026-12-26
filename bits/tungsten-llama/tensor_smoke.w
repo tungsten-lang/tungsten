@@ -7,7 +7,7 @@ use lib/tensor
 
 GGUF_PATH = "/Users/erik/.ollama/models/blobs/sha256-ae354763fe478c790125fb993e59bb1266655b3fa721eebe4a931660c3ed2ce9"
 
-g = GGUF.new(GGUF_PATH)
+g = Tungsten:Llama:GGUF.new(GGUF_PATH)
 
 # Wrap a Q8_0 tensor — output.weight = lm_head, [2048, 151936].
 output_desc = g.tensor("output.weight")

@@ -522,6 +522,22 @@ All three outputs can arise from a change of complement in a two-step
 nilpotent ideal. This permits a radical and gives no bound on the
 minimum dimension of a simple extension.
 
+Use [`--simple`](benchmarks/discovery/EXCEPTIONAL.md#simple-extensions)
+to require a proof that every nonzero ideal of the displayed bracket
+contains every vector. Satori searches for a rank-one adjoint square
+and proves that the resulting vector and linear functional each generate
+their full space. The proof works independently of the Dynkin label.
+For the quartic and the traceless determinant, `--simple --mixed
+--prove-minimal` finds three copies and checks lower bounds under the
+projected trace and Jacobi laws for a commuting auxiliary action.
+The minimum counts copies with all three outputs active. It leaves
+other decompositions and the minimum total dimension open.
+
+The [simple ideal prelude](prelude/algebra/simple_ideal.sat) proves
+invariance of the trace pairing from the commutator expansions and
+cyclicity. Given a generation principle, `auto` can infer the radical
+as an invariant predicate and use a nonzero pairing to prove separation.
+
 The [bracket transport prelude](prelude/algebra/bracket_transport.sat)
 gives general laws for projections, central images and Jacobi.
 `auto` can transfer equations through local homomorphisms and
@@ -589,6 +605,8 @@ SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
   /tmp/satori --audit --no-cache /tmp/d5.sat
 /tmp/satori discover-extension --mixed --prove-minimal "$D/tensor_adjoint.sat" > /tmp/a5.sat &&
   /tmp/satori --audit --no-cache /tmp/a5.sat
+/tmp/satori discover-extension --simple --mixed --prove-minimal "$D/tensor_quartic.sat" > /tmp/c3.sat &&
+  /tmp/satori --audit --no-cache /tmp/c3.sat
 /tmp/satori discover-extension --mixed --unrestricted --prove-minimal "$D/tensor_quartic.sat" > /tmp/plane.sat &&
   /tmp/satori --audit --no-cache /tmp/plane.sat
 /tmp/satori discover-extension --mixed --equivariant --prove-impossible "$D/tensor_cubic.sat" > /tmp/ordered.sat &&

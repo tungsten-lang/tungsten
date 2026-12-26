@@ -245,6 +245,7 @@
 # A bracket grammar is assembled from the equivariant tensor projections
 # available for this action. Recover the relative grading only afterwards.
 + GradedLieAlgebra
+  ro :simplicity
   ro :n, :m, :h, :table, :diagonal, :checks, :degrees, :gradings, :search, :fit
   ro :square, :omega, :period, :chart, :original, :internal, :system, :roots, :fundamental
   ro :moment_scale
@@ -500,6 +501,10 @@
       if @internal
         @degrees = @fundamental[0]
       verify()
+      if @require_simple
+        @simplicity = SimpleOrbit.new(@table).discover()
+        if @simplicity == nil
+          return false
     rescue err
       if err.to_s.starts_with?("grading: ") || err.to_s.starts_with?("roots: ")
         return false
@@ -547,6 +552,8 @@
   # A radical need not admit a split simple root system. Discover
   # diagonal derivations directly and check every Jacobi triple.
   -> realize_graded()
+    if @require_simple
+      return false
     @internal = true
     @roots = nil
     @fundamental = []
@@ -563,7 +570,7 @@
       raise err
     true
 
-  -> build(limit = 4, modes = nil, height = nil, dimension = nil)
+  -> build(limit = 4, modes = nil, height = nil, dimension = nil, @require_simple = false)
     if modes != nil && (modes.include?(:equivariant) || modes.include?(:free_complement))
       @square = TensorSquare.new(@system,@ctx)
       @omega = nil
@@ -895,6 +902,8 @@
         projection_laws(lie)
     representation(@source+"Grade",lie.n,lie.n,lie.roots)
     extension(lie)
+    if lie.simplicity != nil
+      SimpleCertificate.new(@name,@ty,@lines,lie.simplicity).emit()
     @lines.join("\n")
 
   # Read a tensor as a bilinear polynomial on the dual. Transpose the
@@ -954,7 +963,7 @@
       raise "form: unused axis"
 
 + ExtensionCertificate < ExceptionalCertificate
-  -> new(@source,@g,@ty,poly,height = nil,max_copies = 4,@dimension = nil,cross = false)
+  -> new(@source,@g,@ty,poly,height = nil,max_copies = 4,@dimension = nil,cross = false,simple = false)
     @unrestricted = cross == :unrestricted
     @field = @ty.name == "rat" ? "ℚ" : "ℝ"
     @vec = "ℕ → " + @field
@@ -967,7 +976,7 @@
       modes = cross == :unrestricted ? [:plane,:cross] : (cross ? [:cross] : nil)
       if native
         modes = [cross]
-      @lie = model.build(max_copies,modes,height,@dimension)
+      @lie = model.build(max_copies,modes,height,@dimension,simple)
       # Changing basis preserves the kernel dimension of equivariance.
       if !native && @lie == nil && max_copies == 1 && alternating_obstruction(model.square,frame.space.free.size) != nil
         raise "search: no nonzero alternating equivariant map on one copy, use --prove-impossible --max-copies 1"
@@ -1391,8 +1400,16 @@
       @lines.push(lower)
       @lines.push("-- [@name] minimum scope active outputs, arbitrary copy pairing")
     elsif @lie.fit.mode == :cross
-      MixedMinimum.new(@name,@field,@lines).emit()
-      @lines.push("-- [@name] minimum scope active auxiliary and module outputs")
+      if @lie.simplicity != nil
+        lower = CopyObstruction.new(@source,@g,@ty,@frame).no_scalar(@lie.square,true)
+        if lower == nil
+          return nil
+        @lines.push(lower)
+        MixedMinimum.new(@name,@field,@lines).emit(@source+"Stab")
+        @lines.push("-- [@name] minimum scope simple, commuting auxiliary action and three active outputs")
+      else
+        MixedMinimum.new(@name,@field,@lines).emit()
+        @lines.push("-- [@name] minimum scope active auxiliary and module outputs")
     elsif copies == 2
       certificate = CopyObstruction.new(@source,@g,@ty,@frame)
       lower = certificate.single(@lie.square,false)

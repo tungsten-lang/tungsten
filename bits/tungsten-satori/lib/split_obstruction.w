@@ -425,16 +425,73 @@
       @lines.push("    simp only \[proj, [rules]] at step")
       @lines.push("    exact step")
 
+  # H = [H,H] and V = [H,V] imply that a functional annihilating
+  # the H-action on either summand vanishes. This applies to pairing
+  # against any auxiliary vector commuting with H.
+  -> generated(square,adjoint)
+    width = adjoint ? @m : @n
+    span = LinearConstraints.new()
+    @m.times -> (k)
+      cols = adjoint ? square.adjoint(k) : square.action(k)
+      cols.each_with_index -> (col,j)
+        if span.pivots.size < width && !col.empty?()
+          span.eliminate(col.dup(),[k+1,j+1])
+    if span.pivots.size < width
+      return false
+    h = @name
+    op = adjoint ? "commute" : "derive"
+    label = adjoint ? "perfect" : "generated"
+    terms = []
+    zero = []
+    width.times -> (k)
+      i = k+1
+      terms.push("z [i]*[h].[op] p u [i]")
+      zero.push("z [i] = 0")
+    @lines.push("+ [h].[label] (z : [@vec]) (kill : ∀ p u, "+sum_tree(terms)+" = 0) : "+zero.join(" ∧ "))
+    span.samples.each_with_index -> (pair,k)
+      @lines.push("  have v[k] := kill ([h].basis "+pair[0].to_s+") ([h].basis "+pair[1].to_s+")")
+      @lines.push("  simp only \[[h].[op], [h].basis] at v[k]")
+    names = []
+    width.times -> (k)
+      parts = []
+      span.pivots[k][1].each -> (j,q) parts.push(lit(q)+"*v[j]")
+      @lines.push("  have r[k] : z "+(k+1).to_s+" = 0 := by linear_combination "+sum_tree(parts))
+      names.push("r[k]")
+    @lines.push("  exact ⟨"+names.join(", ")+"⟩")
+    true
+
+  # At a split Cartan element, ad acts on H and two copies of V
+  # and vanishes on the commuting auxiliary summand. Compute the
+  # trace of its square from the action itself, in the input basis.
+  -> trace_square()
+    h = @name
+    p = "([h].h ([h].basis 1))"
+    blocks = []
+    ["commute","derive"].each -> (op)
+      width = op == "commute" ? @m : @n
+      terms = []
+      width.times -> (k)
+        i = k+1
+        terms.push("[h].[op] [p] ([h].[op] [p] ([h].basis [i])) [i]")
+      blocks.push(sum_tree(terms))
+    @lines.push("-> [h].twoTrace : [@field] := "+blocks[0]+" + 2*"+blocks[1])
+    @lines.push("+ [h].traceNonzero : [h].twoTrace ≠ 0")
+    @lines.push("  simp only \[[h].twoTrace, [h].basis, [h].h, [h].commute, [h].derive] <;> norm_num")
+
   # Project Jacobi with a stabilizer input onto any auxiliary
   # coordinate. If the alternating scalar kernel is zero, no such
   # bracket has active auxiliary output on a single copy.
-  -> no_scalar(square)
+  -> no_scalar(square,simple = false)
     prepare()
     sys = BilinearMapKernel.new(square,@m,:scalar)
     if !sys.full?()
       return nil
     wedge()
     vanish(sys,"noScalar",nil)
+    if simple
+      if !generated(square,true) || !generated(square,false)
+        return nil
+      trace_square()
     @lines.join("\n")
 
   # On a single copy a faithful auxiliary action takes values in

@@ -459,7 +459,7 @@
     call("encode", args)
 
 + InvariantDiscovery
-  -> new(@session, @algebras = false, @extension = nil, @height = nil, @max_copies = 4, @dimension = nil, @cross = false)
+  -> new(@session, @algebras = false, @extension = nil, @height = nil, @max_copies = 4, @dimension = nil, @cross = false, @simple = false)
     nil
 
   # A cheap two-copy construction can precede a one-copy solution in
@@ -468,13 +468,13 @@
   -> minimum(name,g,ty,poly)
     if @cross || @dimension != nil
       begin
-        return ExtensionCertificate.new(name,g,ty,poly,@height,@max_copies,@dimension,@cross).minimum()
+        return ExtensionCertificate.new(name,g,ty,poly,@height,@max_copies,@dimension,@cross,@simple).minimum()
       rescue err
         if err.to_s.starts_with?("search: ")
           return nil
         raise err
     begin
-      one = ExtensionCertificate.new(name,g,ty,poly,@height,1)
+      one = ExtensionCertificate.new(name,g,ty,poly,@height,1,nil,false,@simple)
       return one.minimum()
     rescue err
       if !err.to_s.starts_with?("search: ") && !err.to_s.starts_with?("form: ")
@@ -482,7 +482,7 @@
     if @max_copies == 1
       return nil
     begin
-      ExtensionCertificate.new(name,g,ty,poly,@height,2).minimum()
+      ExtensionCertificate.new(name,g,ty,poly,@height,2,nil,false,@simple).minimum()
     rescue err
       if err.to_s.starts_with?("search: ")
         return nil
@@ -525,7 +525,7 @@
           if @max_copies == 1 && basis.trace.squares == nil
             return CopyObstruction.new(name,g,ty,basis.discover()).emit(1)
           return SplitObstruction.new(name,g,ty,basis).emit()
-        return ExtensionCertificate.new(name,g,ty,poly,@height,@max_copies,@dimension,@cross).emit()
+        return ExtensionCertificate.new(name,g,ty,poly,@height,@max_copies,@dimension,@cross,@simple).emit()
       recurrence_ring_cost(body, ty.name, [512], 12, 512)
       search = FormSearch.new(g)
       chart = search.discover(ring_norm(body, ty.name, g.ctx))
@@ -571,6 +571,9 @@
     if commands.empty?() || commands.size > 16
       raise "expected one to sixteen invariant polynomials"
     out = [src.strip]
+    if @simple && @extension == :minimum && @cross && @dimension == nil
+      @session.run_import("algebra.simple_ideal")
+      out = ["import algebra.simple_ideal",src.strip]
     failures = []
     commands.each -> (cmd)
       if cmd.kind != :def || !cmd.eqns.empty?()
@@ -607,7 +610,7 @@
   direct = args[0] == "discover-extension"
   usage = "usage: satori " + args[0]
   if direct
-    usage += " (\[--prove-minimal] \[--mixed \[--unrestricted]] \[--height N] \[--dimension N] \[--max-copies N]"
+    usage += " (\[--prove-minimal] \[--simple \[--mixed] | --mixed \[--unrestricted]] \[--height N] \[--dimension N] \[--max-copies N]"
     usage += " | \[--prove-minimal] --mixed (--equivariant | --free-complement) \[--max-copies N]"
     usage += " | --prove-impossible \[--max-copies 1 | --mixed (--equivariant | --free-complement) \[--max-copies 1]"
     usage += " | --copies N \[--mixed] | --dimension N --max-copies N])"
@@ -617,7 +620,7 @@
   i = 1
   while direct && i+1 < args.size
     key = args[i]
-    if ["--mixed","--unrestricted","--equivariant","--free-complement"].include?(key) && options[key] == nil
+    if ["--mixed","--unrestricted","--equivariant","--free-complement","--simple"].include?(key) && options[key] == nil
       options[key] = true
       i += 1
       next
@@ -634,6 +637,7 @@
     i += 2
   general = options["--equivariant"] || options["--free-complement"]
   if args.size != i+1 || args.last.starts_with?("--") ||
+      (options["--simple"] && (general || options["--unrestricted"] || mode == :obstruction)) ||
       (general && (!options["--mixed"] || options["--unrestricted"] || options["--height"] != nil || options["--dimension"] != nil || options["--copies"] != nil)) ||
       (options["--free-complement"] && options["--equivariant"]) ||
       (options["--unrestricted"] && (!options["--mixed"] || mode == :obstruction)) ||
@@ -654,7 +658,7 @@
     cross = options["--unrestricted"] ? :unrestricted : (options["--mixed"] && mode != :mixed)
     if general
       cross = options["--equivariant"] ? :equivariant : :free_complement
-    discovery = InvariantDiscovery.new(s, args[0] == "discover-algebra", mode || extension, options["--height"], options["--copies"] || options["--max-copies"] || 4, options["--dimension"],cross)
+    discovery = InvariantDiscovery.new(s, args[0] == "discover-algebra", mode || extension, options["--height"], options["--copies"] || options["--max-copies"] || 4, options["--dimension"],cross,options["--simple"] || false)
     << discovery.complete(File.read(args.last))
     0
   rescue err

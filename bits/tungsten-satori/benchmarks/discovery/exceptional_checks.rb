@@ -524,6 +524,9 @@ def compare_tensor(binaries, rounds, group)
   cases = if group == "--moments"
             { "deepframe" => %w[--height 3 --max-copies 1], "swaps" => %w[--height 3 --max-copies 1],
               "reframe" => %w[--height 2 --max-copies 1] }
+          elsif group == "--simple"
+            mixed = %w[--simple --mixed --prove-minimal]
+            { "cubic" => %w[--simple --prove-minimal], "quartic" => mixed, "adjoint" => mixed }
           elsif group == "--complements"
             stable = %w[--mixed --equivariant --prove-minimal]
             { "cubic" => %w[--mixed --free-complement --prove-minimal], "quartic" => stable, "adjoint" => stable }

@@ -26,6 +26,14 @@ s.run_source("+ reuse_coordinate (u v : ℕ → ℚ) : left (right u) 3 + left (
 s.run_source("-> dependent (j i : ℕ) : ℕ := if i=j then i else if i=2 then j else 0")
 s.run_source("+ argument_guard : dependent 2 2 + dependent 5 2 = 2 + 5\n  simp only \[dependent, indexed]")
 s.run_source("-> bilinear (x y : ℚ) : ℚ := x*y+y")
+s.run_source("-> form (z x : ℕ → ℚ) : ℚ := x 2*z 1")
+s.run_source("+ folded_argument (x z : ℕ → ℚ) (h : ∀ v, form v (fun i => (-3/7)*x i) = v 1) : form z (fun i => (-3/7)*x i) = z 1\n  simp only \[h]")
+s.run_source("+ folded_local (f : (ℕ → ℚ) → ℚ) (x : ℕ → ℚ) (h : f (fun i => (-5/2)*x i) = 7) : f (fun i => (-5/2)*x i) = 7\n  simp only \[h]")
+s.run_source("-> unit (j i : ℕ) : ℚ := if i=j then 1 else 0")
+s.run_source("-> row (x : ℕ → ℚ) (i : ℕ) : ℚ := bilinear (x i) (x 2)")
+s.run_source("+ projection_compute : row (unit 2) 2 = 2\n  simp only \[row, unit, bilinear]")
+# An unlisted definition must remain opaque, even on a closed input.
+s.run_source("+ projection_opaque (p : ℚ → Prop) (h : p (bilinear 1 1)) : p (row (unit 2) 2)\n  simp only \[row, unit]")
 s.run_source("-> reflected (x y : ℚ) : ℚ := bilinear y x")
 s.run_source("+ first_expansion (x y z : ℚ) : bilinear x y*z = x*y*z+y*z\n  ring \[bilinear]")
 s.run_source("+ reused_expansion (x y : ℚ) : bilinear x y + bilinear y x = x+y+2*x*y\n  ring \[bilinear]")
@@ -33,7 +41,8 @@ s.run_source("+ one_layer (x y : ℚ) : reflected x y = bilinear y x\n  ring \[r
 s.run_source("+ nested_expansion (x y : ℚ) : bilinear (bilinear x y) y = (x*y+y)*y+y\n  ring \[bilinear]")
 ["symbolic_branch", "literal0", "literal1", "double_projection", "shared_projection", "binary_projection",
  "selectors", "default_tail", "symbolic_tail", "reuse_coordinate", "argument_guard", "first_expansion",
- "reused_expansion", "one_layer", "nested_expansion"].each -> (name)
+ "reused_expansion", "one_layer", "nested_expansion", "folded_argument", "folded_local",
+ "projection_compute", "projection_opaque"].each -> (name)
   th = s.theorems[name]
   expected = name.ends_with?("_expansion") || name == "one_layer" ? ["oracle:ring"] : []
   if th == nil || !th.hyps.empty?() || th.tags != expected

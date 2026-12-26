@@ -13683,6 +13683,15 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     if th != nil
       return close(g, th)
     target = g.goal.concl
+    if seen.empty?() && g.goal.hyps.size + hints.size <= 12 &&
+        (binop_opcode(target) == OP_EQ || dest_unop_op(target,OP_EX) != nil) &&
+        g.goal.hyps.any?(-> (h) predicate_principle?(h[1]))
+      begin
+        th = InvariantPredicate.new(self).prove(g.goal,hints)
+        if th != nil
+          return close(g,fit(g,th))
+      rescue unsupported_predicate
+        0
     if seen.empty?() && binop_opcode(target) == OP_EQ && (target.a.b.tag == :app || target.b.tag == :app) &&
         g.goal.hyps.size+hints.size <= 12 && (g.goal.hyps.any?(-> (h) dest_unop_op(h[1],OP_ALL) != nil) || !hints.empty?()) &&
         auto_small_term?(target,[192])

@@ -7,18 +7,18 @@ require "tmpdir"
 
 ENV["SATORI_ROOT"] = File.expand_path("../../../..", __dir__)
 ENV["SATORI_GC"] = "1"
-focus = ARGV.shift if %w[--cubic --inference --pivots --tensor --complements --exceptional --compare-tensor --compare-open].include?(ARGV.first)
+focus = ARGV.shift if %w[--cubic --inference --pivots --tensor --complements --simple --exceptional --compare-tensor --compare-open].include?(ARGV.first)
 if %w[--compare-tensor --compare-open].include?(focus)
-  group = ARGV.shift if focus == "--compare-tensor" && %w[--higher --moments --complements].include?(ARGV.first)
+  group = ARGV.shift if focus == "--compare-tensor" && %w[--higher --moments --complements --simple].include?(ARGV.first)
   group = ARGV.shift if focus == "--compare-open" && %w[--cyclic --contractions].include?(ARGV.first)
   rounds = Integer(ARGV[2] || "5", exception: false)
   binaries = ARGV.take(2).map { |path| File.expand_path(path) }
   unless (2..3).cover?(ARGV.size) && binaries.all? { |path| File.executable?(path) } && rounds&.positive? && rounds.odd?
-    abort "usage: ruby run.rb (--compare-tensor [--higher | --moments | --complements] | --compare-open [--cyclic | --contractions]) baseline candidate [odd-rounds]"
+    abort "usage: ruby run.rb (--compare-tensor [--higher | --moments | --complements | --simple] | --compare-open [--cyclic | --contractions]) baseline candidate [odd-rounds]"
   end
 else
   satori = File.expand_path(ARGV.first || File.join(__dir__, "../../bin/satori"))
-  abort "usage: ruby run.rb [--cubic | --inference | --pivots | --tensor | --complements | --exceptional] [release-satori]" unless ARGV.size <= 1 && File.executable?(satori)
+  abort "usage: ruby run.rb [--cubic | --inference | --pivots | --tensor | --complements | --simple | --exceptional] [release-satori]" unless ARGV.size <= 1 && File.executable?(satori)
 end
 
 def run(*args)
@@ -86,10 +86,12 @@ require_relative "cubic_checks"
 require_relative "exceptional_checks"
 require_relative "inference_checks"
 require_relative "complement_checks"
+require_relative "simple_checks"
 if focus
   case focus
   when "--inference" then run_inference(satori)
   when "--complements" then run_complements(satori)
+  when "--simple" then run_simple(satori)
   when "--compare-open" then compare_open(binaries, rounds, group)
   when "--compare-tensor" then compare_tensor(binaries, rounds, group)
   when "--pivots" then Dir.mktmpdir("satori-pivots") { |dir| run_pivot_cases(satori, dir) }
@@ -750,4 +752,5 @@ run_roots(satori)
 run_cubics(satori)
 run_inference(satori)
 run_complements(satori)
+run_simple(satori)
 run_exceptional(satori)

@@ -562,6 +562,69 @@ the corresponding reusable `bracket.jacobi_iff_derivation` and
 the coordinate expansion and projection properties as premises.
 Failure to construct or replay a proof leaves the problem open.
 
+### Simple extensions
+
+`discover-extension --simple` filters the construction search before
+accepting a bracket. Add `--prove-minimal` to seek the least positive
+copy count. The [orbit search](../../lib/simple_ideal.w) looks for a
+basis vector e with ad(e)² = e ⊗ f for a nonzero linear functional f.
+It takes independent words in the adjoint action on e and in the
+transposed action on f. Both spans must have full rank.
+
+The generated `isolate` theorem checks the square. In `simple`, let I
+be a linear subspace closed under bracketing by arbitrary elements.
+If e is absent from I, then f kills every vector in I. Stability makes
+every dual word vanish on I, so all coordinates of every vector in I
+vanish. This contradicts the given nonzero member. Once I contains e,
+the primal words belong to I. The proof reconstructs an arbitrary target
+from those words using the computed inverse basis. The coordinate
+premise says I respects equality on the displayed slots, expressed as
+equality against every coordinate test vector. This matters because
+Satori represents vectors by functions on ℕ. The proof uses the split
+chart. The bracket and change-of-basis equations are checked separately.
+A missing rank-one seed leaves the search inconclusive.
+
+#### The three-output lower bound
+
+The two `--simple --mixed --prove-minimal` examples have stabilizer H,
+auxiliary algebra A commuting with H, and input copies V ⊗ W. A acts
+on W. Brackets of input vectors must have nonzero projections into H,
+A and the input copies. The quartic gives C₃ of dimension 21 and the
+traceless determinant gives A₅ of dimension 35, both with three copies.
+The lower bound proceeds in the projected coordinates.
+
+1. `noScalar` excludes an H-invariant alternating scalar form on V.
+   This rules out an active A output on one copy and kills each
+   same-copy A output on two copies.
+2. For two copies, the trace of ad(h)² at the first split torus
+   direction is the trace on H plus twice the trace on V. A contributes
+   zero. `traceNonzero` computes that sum from the displayed matrices.
+   The [prelude](../../prelude/algebra/simple_ideal.sat) derives
+   invariance from the two commutator expansions and cyclicity of the
+   triple trace. Its radical argument shows that a nonzero element x
+   generating the whole algebra pairs nontrivially with some vector.
+3. For x in A, invariance makes its pairing vanish on [H,H] and [H,V].
+   `perfect` and `generated` check the corresponding spans by eliminating
+   functionals. For a nonzero cross-copy output x, fix the two input
+   directions and let M be their 2 × 2 matrix of pairings. Pairing x
+   against a vector projects to the negative of (MR)₁₂, where R is the
+   action of its A component. Thus some R has (MR)₁₂ ≠ 0.
+4. Invariance gives RᵀM + MR = 0. With both diagonal entries of MR zero,
+   `detected` derives trace zero and R² = sI with s ≠ 0. This uses no
+   invertibility or symmetry assumption on M. The eight equivariance
+   equations from projected Jacobi now force each bilinear output
+   W × W → W to vanish by the degree-four identity in `noTwo`.
+   `noTwoSimple` applies that argument at the detected auxiliary element.
+
+The kernel checks the coordinate claims and these implications.
+Applying them to an arbitrary competing algebra still requires its
+generation principle at x, trace expansions, cyclicity, linearity,
+trace block, pairing projection and projected invariance and Jacobi
+equations. Deriving those inputs from an abstract decomposition remains
+outside the certificate. The search does not minimize total dimension
+or classify all embeddings. It excludes the radical constructions
+selected by `--unrestricted`, `--equivariant` and `--free-complement`.
+
 ### Requiring an output dimension
 
 `--dimension D` restricts constructions to exactly D dimensions. Fix

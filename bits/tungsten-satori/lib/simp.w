@@ -31,6 +31,39 @@
   -> index_definitions(rules)
     if rules.size > 1 && rules.all?(-> (r) @k.defs.has_key?(r.name) && r.conds.empty?() && r.th.hyps.empty?())
       @indexed = {}
+      @numeric_defs = {}
+
+  # A closed projection can be evaluated in one kernel conversion.
+  # Check the complete dependency graph first: simp only must never
+  # unfold an unlisted definition, even in a nested function argument.
+  -> numeric_expression?(t)
+    case t.tag
+    when :app
+      numeric_expression?(t.a) && numeric_expression?(t.b)
+    when :lam
+      numeric_expression?(t.b)
+    when :const
+      op = t.op
+      if op != OP_NONE
+        return op == OP_ITE || op == OP_NEG || (op >= OP_EQ && op <= OP_DIV)
+      name = t.name
+      ok = @numeric_defs[name]
+      if ok == nil
+        rules = @by_head[name]
+        definition = @k.defs[name]
+        ok = rules != nil && definition != nil && rules.any?(-> (r) r.th == definition) &&
+          numeric_expression?(definition.concl.b)
+        @numeric_defs[name] = ok
+      ok
+    else
+      t.tag == :lit || t.tag == :bnd
+
+  -> literal_projection(t)
+    if t.tag != :app || !t.cl || t.mx != 0 || t.b.tag != :lit || t.b.ty != TY_NAT_SINGLETON ||
+        (t.ty != TY_RAT_SINGLETON && t.ty != TY_REAL_SINGLETON) || !numeric_expression?(t)
+      return nil
+    th = @k.compute(t)
+    th.concl.b.tag == :lit ? th : nil
 
   -> add_rule(r)
     @binder_names = nil
@@ -41,9 +74,23 @@
       if arr == nil
         arr = []
         @by_head[hn] = arr
-      arr.push(r)
     else
-      @general.push(r)
+      arr = @general
+    arr.push(r)
+    # Bottom-up simp folds literal arithmetic inside a function
+    # argument before attempting a rewrite of its enclosing call.
+    # Retain the original rule and a checked version at that same
+    # normal form. Avoid unfolding any definitions or local rules.
+    if r.is_eq && r.conds.empty?() && r.lhs.tag == :app && (r.lhs.search_ops & TERM_LAMBDA) != 0
+      begin
+        folded = @d.application_literal_term(r.lhs,[128])
+        if !tm_eq(folded,r.lhs) && !tm_eq(folded,@d.application_literal_term(r.rhs,[128]))
+          conv = Simp.new(@d,[]).simp_conv(r.lhs)
+          if tm_eq(conv.concl.b,folded)
+            th = @k.trans(@k.sym(conv),r.th)
+            arr.push(RewriteRule.new(th,folded,r.rhs,[],r.pvars,r.tvs,r.name,hn,true,r.rewrite_head))
+      rescue unsupported_literal
+        0
 
   -> try_rule_list(list, t, depth, at_head = false)
     if list == nil
@@ -303,8 +350,10 @@
       entry = @normal_terms[t.h & 255]
       if entry != nil && tm_eq(entry[0], t)
         return entry[1]
-    th = sub_simp_opt(t, depth)
-    result = finish_simp_opt(t, depth, th)
+    result = indexed ? literal_projection(t) : nil
+    if result == nil
+      th = sub_simp_opt(t, depth)
+      result = finish_simp_opt(t, depth, th)
     if memo
       @normal_terms[t.h & 255] = [t, result]
     if indexed

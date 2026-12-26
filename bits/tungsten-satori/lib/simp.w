@@ -122,6 +122,11 @@
       if mt == nil
         return nil
     th = r.th
+    if @indexed != nil && r.literal_patterns && r.is_eq && r.conds.empty?() && r.tvs.empty?() &&
+        t.tag == :app && t.b.tag == :lit && t.b.ty == TY_NAT_SINGLETON &&
+        r.lhs.tag == :app && r.lhs.b.tag == :var && r.pvars.has_key?(r.lhs.b.vkey) &&
+        r.rhs.tag == :app && r.rhs.a.tag == :app && r.rhs.a.a.tag == :app && r.rhs.a.a.a.op == OP_ITE
+      th = @d.coordinate_equation(r,t.b)
     if mt.ty.size > 0
       th = @k.inst_type(th, mt.ty)
     if mt.tm.size > 0

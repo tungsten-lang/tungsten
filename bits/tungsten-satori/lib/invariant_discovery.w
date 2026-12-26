@@ -459,16 +459,16 @@
     call("encode", args)
 
 + InvariantDiscovery
-  -> new(@session, @algebras = false, @extension = nil, @height = nil, @max_copies = 4, @dimension = nil)
+  -> new(@session, @algebras = false, @extension = nil, @height = nil, @max_copies = 4, @dimension = nil, @cross = false)
     nil
 
   # A cheap two-copy construction can precede a one-copy solution in
   # another basis. Try one copy across the basis search first. Only
   # accept two if the very same action also certifies the lower bound.
   -> minimum(name,g,ty,poly)
-    if @dimension != nil
+    if @cross || @dimension != nil
       begin
-        return ExtensionCertificate.new(name,g,ty,poly,@height,@max_copies,@dimension).minimum()
+        return ExtensionCertificate.new(name,g,ty,poly,@height,@max_copies,@dimension,@cross).minimum()
       rescue err
         if err.to_s.starts_with?("search: ")
           return nil
@@ -518,7 +518,7 @@
           if @max_copies == 1 && basis.trace.squares == nil
             return CopyObstruction.new(name,g,ty,basis.discover()).emit(1)
           return SplitObstruction.new(name,g,ty,basis).emit()
-        return ExtensionCertificate.new(name,g,ty,poly,@height,@max_copies,@dimension).emit()
+        return ExtensionCertificate.new(name,g,ty,poly,@height,@max_copies,@dimension,@cross).emit()
       recurrence_ring_cost(body, ty.name, [512], 12, 512)
       search = FormSearch.new(g)
       chart = search.discover(ring_norm(body, ty.name, g.ctx))
@@ -594,7 +594,7 @@
 
 -> satori_discover_invariant(root, args)
   direct = args[0] == "discover-extension"
-  usage = "usage: satori " + args[0] + (direct ? " (\[--prove-minimal] \[--height N] \[--dimension N] \[--max-copies N] | --prove-impossible \[--max-copies 1 | --copies N \[--mixed] | --dimension N --max-copies N])" : "") + " FILE.sat"
+  usage = "usage: satori " + args[0] + (direct ? " (\[--prove-minimal] \[--mixed] \[--height N] \[--dimension N] \[--max-copies N] | --prove-impossible \[--max-copies 1 | --copies N \[--mixed] | --dimension N --max-copies N])" : "") + " FILE.sat"
   options = {}
   mode = nil
   i = 1
@@ -616,7 +616,7 @@
     options[key] = value
     i += 2
   if args.size != i+1 || args.last.starts_with?("--") ||
-      (options["--mixed"] && (options["--copies"] || 1) < 2) ||
+      (mode == :obstruction && options["--mixed"] && (options["--copies"] || 1) < 2) ||
       (mode == :obstruction && options["--dimension"] != nil && options["--max-copies"] == nil) ||
       (mode == :obstruction && (options["--height"] != nil || (options["--dimension"] == nil && (options["--max-copies"] || 1) != 1))) ||
       (options["--copies"] != nil && (mode != :obstruction || options["--max-copies"] != nil || options["--dimension"] != nil))
@@ -630,7 +630,8 @@
     extension = {"discover-roots" => :roots, "discover-jordan" => :native, "discover-cubic" => :cubic, "discover-exceptional" => :exceptional, "discover-extension" => :extension}[args[0]]
     if (options["--copies"] || 1) > 1
       mode = options["--mixed"] ? :mixed : :parity
-    discovery = InvariantDiscovery.new(s, args[0] == "discover-algebra", mode || extension, options["--height"], options["--copies"] || options["--max-copies"] || 4, options["--dimension"])
+    cross = options["--mixed"] && mode != :mixed
+    discovery = InvariantDiscovery.new(s, args[0] == "discover-algebra", mode || extension, options["--height"], options["--copies"] || options["--max-copies"] || 4, options["--dimension"],cross)
     << discovery.complete(File.read(args.last))
     0
   rescue err

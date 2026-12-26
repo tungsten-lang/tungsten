@@ -77,6 +77,7 @@ use construction_discovery
 use tensor_discovery
 use representation_basis
 use vector_discovery
+use mixed_minimum
 use exceptional_discovery
 use split_obstruction
 use discovery
@@ -94,10 +95,10 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 8"
   << "    satori discover-structure FILE.sat  learn composition laws from polynomial updates"
   << "    satori discover-invariant FILE.sat  construct norm representations from scalar invariants"
   << "    satori discover-algebra FILE.sat  infer products, obstructions and derivations"
-  << "    satori discover-extension \[--dimension N] \[--height N] \[--max-copies N] FILE.sat    search for Lie brackets from forms"
+  << "    satori discover-extension \[--mixed] \[--dimension N] \[--height N] \[--max-copies N] FILE.sat    search for Lie brackets from forms"
   << "    satori discover-extension --prove-impossible \[--max-copies 1 | --copies N \[--mixed]] FILE.sat    prove a split or exact copy obstruction"
   << "    satori discover-extension --prove-impossible --dimension N --max-copies K FILE.sat    prove a dimension bound"
-  << "    satori discover-extension --prove-minimal \[--dimension N] \[--height N] \[--max-copies K] FILE.sat    certify the minimum copy count"
+  << "    satori discover-extension --prove-minimal \[--mixed] \[--dimension N] \[--height N] \[--max-copies K] FILE.sat    certify the minimum copy count"
   << "    satori discover-exceptional FILE.sat  search for invariants, their symmetries and graded Lie algebras"
   << "    satori discover-cubic FILE.sat  infer Jordan invariants and the cubic stabilizer"
   << "    satori discover-jordan FILE.sat  construct Hermitian Jordan products and their derivations"

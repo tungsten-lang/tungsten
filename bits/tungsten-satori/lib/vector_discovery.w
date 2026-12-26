@@ -84,9 +84,9 @@
 + BracketFrame
   ro :diagonal
 
-  -> new(@table,@system,@offset)
+  -> new(@table,@system,@offset,torus = nil)
     @n = @table.size
-    @diagonal = @offset == 0 ? [] : @system.diagonal.dup()
+    @diagonal = torus == nil ? (@offset == 0 ? [] : @system.diagonal.dup()) : torus.dup()
     @system.space.action.size.times -> (i)
       if @system.coroots.all?(-> (h) q_zero?(h[i]))
         @diagonal.push(@offset+i)
@@ -96,7 +96,7 @@
         if @offset == 0
           key = @system.coroots.map(-> (h) h[i]).to_s
         else
-          key = @system.diagonal.map(-> (z) entry(z,i,i)).to_s
+          key = (torus || @system.diagonal).map(-> (z) entry(z,i,i)).to_s
         if @groups[key] == nil
           @groups[key] = []
         @groups[key].push(i)

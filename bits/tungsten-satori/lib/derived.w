@@ -8,6 +8,8 @@
     @proposition_rules = nil
     @definition_rules = {}
     @deferred_rules = {}
+    @named_equations = {}
+    @coordinates = nil
     @selectors = nil
 
   # Type-renaming and specializing a definition is independent of the
@@ -22,6 +24,34 @@
       pair = [th, make_rule(self, th, name, rewrite_head)]
       rules[name] = pair
     pair[1]
+
+  # Explicit equations carry literal-pattern matching. Keep these
+  # separate from definition rules, and recheck the defining theorem
+  # on each lookup in case the session has restored an earlier scope.
+  -> named_equation(th,name)
+    entry = @named_equations[name]
+    if entry == nil || entry[0] != th
+      rule = make_rule(self,th,name)
+      rule.literal_patterns = true
+      entry = [th,rule]
+      @named_equations[name] = entry
+    entry[1]
+
+  # First prove a projection with its vector arguments still free.
+  # Substituting concrete arguments afterwards touches just one branch
+  # of the defining equation, even for nested bracket applications.
+  -> coordinate_equation(rule,index)
+    if @coordinates == nil
+      @coordinates = Array.new(1024)
+    slot = (rule.lhs.h ^ index.h) & 1023
+    entry = @coordinates[slot]
+    if entry != nil && entry[0] == rule.th && tm_eq(entry[1],index)
+      return entry[2]
+    specialized = @k.inst(rule.th,[[rule.lhs.b,index]])
+    choice = select_coordinate(specialized.concl.b)
+    result = choice == nil ? rule.th : @k.trans(specialized,choice)
+    @coordinates[slot] = [rule.th,index,result]
+    result
 
   # Coordinate definitions use the same literal tests for many different
   # vectors. Compute a whole chain once with opaque branch variables, then

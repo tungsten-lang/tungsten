@@ -35,6 +35,8 @@ export SATORI_GC=1 SATORI_IN_SUBBUILD=1
   /tmp/satori --audit --no-cache /tmp/d5.sat
 /tmp/satori discover-extension --prove-minimal "$D/tensor_cubic.sat" > /tmp/minimum.sat &&
   /tmp/satori --audit --no-cache /tmp/minimum.sat
+/tmp/satori discover-extension --mixed --prove-minimal "$D/tensor_adjoint.sat" > /tmp/a5.sat &&
+  /tmp/satori --audit --no-cache /tmp/a5.sat
 /tmp/satori discover-extension "$D/tensor_adjoint.sat" > /tmp/a2.sat &&
   /tmp/satori --audit --no-cache /tmp/a2.sat
 /tmp/satori discover-extension "$D/tensor_sextic.sat" > /tmp/b2.sat &&
@@ -301,7 +303,21 @@ specializes equivariance at basis vectors and reconstructs each
 coefficient from the resulting equations. A full rank system for
 both targets rules out a nonzero bracket of these types in every
 basis. The theorem is relative to the displayed action and its
-checked commutator. It leaves zero brackets and other outputs open.
+checked commutator.
+
+When dim V ≥ 3 the solver also checks scalar auxiliary actions. After
+the two maps above vanish, projected Jacobi gives
+
+```text
+α(x,y)z + α(y,z)x + α(z,x)y = 0.
+```
+
+For each elementary wedge (i,j), the proof picks a third axis k and
+reads off αᵢⱼ from the k component at (eᵢ,eⱼ,eₖ). The generated
+`noAuxiliary` theorem starts with the full projected Jacobi equations,
+including the stabilizer and nested vector terms. This covers any
+faithful auxiliary acting on the one-dimensional copy space. Brackets
+with additional central outputs remain outside the claim.
 
 For the binary cubic discriminant, these systems have ranks 24 and
 18. On each of two coordinate presentations the checks recover all
@@ -380,12 +396,59 @@ and exhibits a nonzero cross-copy bracket in the stabilizer.
 The combined `minimum` theorem includes the two vanishing statements
 and the nonzero witness. The Jacobi proofs accompany it.
 
-With no dimension target these certificates cover minima one and two. For
+With free output types these certificates cover minima one and two. For
 [the five-variable quadratic](tensor_deepframe.sat) a two-copy
 solution is available at height 2, but the one-copy lower bound fails.
 The command reports `no certified minimum`. At height 3 it certifies
 one copy. Neither a bounded miss nor DETOUR's ordering supplies a
 minimality proof.
+
+### Three active outputs
+
+For construction, `--mixed` requires a nonzero stabilizer, auxiliary
+and module component of brackets of module inputs. The auxiliary acts
+faithfully on the copy space W and preserves the nondegenerate symmetric
+form C multiplying the stabilizer projection. These are different
+requirements from the optional module output allowed in an exclusion.
+
+From the [traceless determinant](tensor_adjoint.sat) the solver finds
+a symmetric projection P from V × V into V. On three copies it tries
+the alternating product L obtained by raising the last index of the
+volume form with the inverse antidiagonal metric. For inputs xₐ,yᵦ it
+adds P(x,y) ⊗ L(eₐ,eᵦ) to the stabilizer and auxiliary terms. Scaling
+all copies normalizes the nonzero vector coefficient to one. The
+nested vector term then contributes a known column to the projected
+Jacobi system. The solver fits the stabilizer scale and auxiliary
+matrices by exact elimination and checks the entire bracket.
+
+The example gives 8 stabilizer directions, 3 auxiliary directions and
+3 × 8 module directions. The torus includes the zero weights of the
+middle copy. Simultaneous diagonalization and root discovery recover
+A₅. The certificate transports the bracket back to the input blocks,
+checks the action of both algebras on all three copies, recovers the
+auxiliary coordinates from their matrices, checks C and its dual,
+and exhibits nonzero entries in each of the three outputs. The checks
+cover all 6,545 increasing Jacobi triples.
+
+With `--prove-minimal` the [lower bound](../../lib/mixed_minimum.w)
+has no dimension target, basis choice or coefficient height bound.
+
+* In one dimension a skew operator for a nondegenerate symmetric form
+  vanishes.
+* In two dimensions let R be any nonzero auxiliary action with
+  RᵀC + CR = 0. The proof derives trace zero and R² = sI with s ≠ 0.
+  Fix any two module input coordinates and an output coordinate.
+  Jacobi with an auxiliary input requires the resulting bilinear map
+  F on W to satisfy RF(x,y) = F(Rx,y) + F(x,Ry).
+  Write A, B, E for the actions of R on the output, first input and
+  second input. These commute and square to sI. For D = A − B − E,
+  the identity (sD − 2ABE)D = 3s²I forces F to vanish.
+  Satori checks a linear combination of all eight equations for
+  each coefficient without assuming any exchange symmetry of F.
+
+The lower bound permits arbitrary bilinear module outputs and any
+number of auxiliary generators. It needs one nonzero skew action.
+With output types free the same input admits A₂ on one copy.
 
 ### Requiring an output dimension
 
@@ -680,13 +743,15 @@ same 90 distinct rewritten polynomials.
 With the cheaper support patterns disabled, it recovers B₃ from a
 two-copy coefficient kernel of dimension greater than one.
 
-The benchmark replays eleven selected theorems twice. Changing a contraction
+The benchmark replays twelve selected theorems twice. Changing a contraction
 coefficient breaks stationarity, changing a degree breaks homogeneity,
 and doubling the coefficient of [E,F] breaks Jacobi. The direct cases
 alter a basis entry, duplicate the alternating projection in place
 of the symmetric one, change a mixed bracket coefficient, reverse the
 sign of the pure adjoint coefficient after a basis retry and replace
 82/27 with 83/27 or −1279/16068 with −1278/16068 in the four-term fits.
+Reversing the middle term of the three-copy metric breaks skew symmetry
+of the auxiliary action.
 The obstruction tests flip an input cross term in the ellipsoid and
 the exchange sign of the discriminant pairing. Each
 unmodified theorem must pass and each mutation must yield a polynomial
@@ -696,59 +761,63 @@ mismatch on the intended theorem.
 
 | Input | Generation and checking | Fresh audit | Generated proofs | Reference checks |
 | --- | ---: | ---: | ---: | ---: |
-| Binary cubic discriminant | 0.292 s | 0.275 s | 138 | 36 |
-| Split quadratic | 0.255 s | 0.433 s | 274 | 57 |
-| Triangular substitution | 0.137 s | 0.376 s | 147 | 36 |
-| Scaled quadratic with cross terms | 0.249 s | 0.411 s | 287 | 57 |
-| Dense substitution | 0.142 s | 0.283 s | 147 | 36 |
-| Traceless determinant | 0.256 s | 0.402 s | 226 | 40 |
-| Sheared traceless determinant | 0.260 s | 0.394 s | 243 | 40 |
-| Paired substitutions | 0.278 s | 0.456 s | 243 | 40 |
-| Dense rational eigenbasis | 0.296 s | 0.537 s | 243 | 40 |
-| Three-generator direction | 0.554 s | 0.598 s | 243 | 40 |
-| Four-generator direction | 0.711 s | 0.576 s | 243 | 40 |
-| Five-generator direction | 0.767 s | 0.473 s | 243 | 40 |
-| Coupled quartic | 0.252 s | 0.420 s | 420 | 45 |
-| Four alternating maps | 0.464 s | 0.594 s | 420 | 45 |
-| Factored Jacobi equations | 0.656 s | 0.889 s | 420 | 45 |
-| Hidden 3 + 5 | 0.323 s | 0.493 s | 437 | 45 |
-| Binary sextic catalecticant | 0.164 s | 0.308 s | 200 | 44 |
-| Zero weight in dimension five | 0.191 s | 0.339 s | 275 | 46 |
-| Second split form | 0.197 s | 0.359 s | 286 | 46 |
-| One copy, height three | 0.268 s | 0.348 s | 286 | 46 |
-| Interchangeable pairs | 0.276 s | 0.349 s | 286 | 46 |
-| Two copies, height two | 0.201 s | 0.396 s | 237 | 59 |
-| Six trace obstructions | 0.921 s | 1.220 s | 24 | 7 |
-| Discriminant, one copy | 0.119 s | 0.263 s | 46 | 24 |
-| Triangular substitution, one copy | 0.145 s | 0.303 s | 55 | 24 |
-| Sextic, exclude two | 0.088 s | 0.225 s | 78 | 17 |
-| Traceless determinant, exclude two | 0.140 s | 0.272 s | 110 | 19 |
-| Discriminant, exclude three | 0.055 s | 0.204 s | 54 | 11 |
-| Triangular substitution, exclude four | 0.072 s | 0.221 s | 63 | 11 |
-| Discriminant, minimum two | 0.210 s | 0.406 s | 160 | 50 |
-| Dense substitution, minimum two | 0.225 s | 0.375 s | 169 | 50 |
-| Sextic, minimum one | 0.150 s | 0.318 s | 201 | 44 |
-| Five-variable quadratic, minimum one | 0.288 s | 0.367 s | 287 | 46 |
-| Discriminant, mixed exclusion at three | 0.342 s | 0.528 s | 56 | 27 |
-| Triangular substitution, mixed exclusion at four | 0.337 s | 0.484 s | 65 | 27 |
-| Sextic, mixed exclusion at two | 0.095 s | 0.218 s | 93 | 17 |
-| Sextic, mixed exclusion at four | 0.099 s | 0.239 s | 93 | 17 |
-| Six-variable quadratic, minimum two at 28 | 0.346 s | 0.548 s | 389 | 71 |
-| Six-variable quadratic, minimum three at 36 | 0.572 s | 0.739 s | 469 | 87 |
-| Six-variable quadratic, minimum four at 45 | 0.900 s | 1.398 s | 604 | 104 |
-| Five-variable quadratic, minimum four at 36 | 0.671 s | 0.978 s | 432 | 83 |
-| Six-variable quadratic, exclude up to three at 45 | 0.094 s | 0.255 s | 94 | 13 |
+| Binary cubic discriminant | 0.091 s | 0.193 s | 138 | 36 |
+| Split quadratic | 0.157 s | 0.341 s | 274 | 57 |
+| Triangular substitution | 0.107 s | 0.213 s | 147 | 36 |
+| Scaled quadratic with cross terms | 0.170 s | 0.299 s | 287 | 57 |
+| Dense substitution | 0.098 s | 0.210 s | 147 | 36 |
+| Traceless determinant | 0.156 s | 0.271 s | 226 | 40 |
+| Sheared traceless determinant | 0.162 s | 0.283 s | 243 | 40 |
+| Paired substitutions | 0.174 s | 0.281 s | 243 | 40 |
+| Dense rational eigenbasis | 0.195 s | 0.321 s | 243 | 40 |
+| Three-generator direction | 0.302 s | 0.397 s | 243 | 40 |
+| Four-generator direction | 0.504 s | 0.348 s | 243 | 40 |
+| Five-generator direction | 0.551 s | 0.354 s | 243 | 40 |
+| Coupled quartic | 0.186 s | 0.320 s | 420 | 45 |
+| Four alternating maps | 0.350 s | 0.464 s | 420 | 45 |
+| Factored Jacobi equations | 0.637 s | 0.640 s | 420 | 45 |
+| Hidden 3 + 5 | 0.205 s | 0.335 s | 437 | 45 |
+| Binary sextic catalecticant | 0.114 s | 0.230 s | 200 | 44 |
+| Zero weight in dimension five | 0.132 s | 0.244 s | 275 | 46 |
+| Second split form | 0.132 s | 0.246 s | 286 | 46 |
+| One copy, height three | 0.194 s | 0.247 s | 286 | 46 |
+| Interchangeable pairs | 0.192 s | 0.247 s | 286 | 46 |
+| Two copies, height two | 0.131 s | 0.257 s | 237 | 59 |
+| Six trace obstructions | 0.681 s | 0.926 s | 24 | 7 |
+| Discriminant, one copy | 0.116 s | 0.246 s | 47 | 30 |
+| Triangular substitution, one copy | 0.117 s | 0.300 s | 56 | 30 |
+| Sextic, exclude two | 0.062 s | 0.169 s | 78 | 17 |
+| Traceless determinant, exclude two | 0.094 s | 0.201 s | 110 | 19 |
+| Discriminant, exclude three | 0.043 s | 0.152 s | 54 | 11 |
+| Triangular substitution, exclude four | 0.049 s | 0.165 s | 63 | 11 |
+| Discriminant, minimum two | 0.175 s | 0.317 s | 161 | 56 |
+| Dense substitution, minimum two | 0.185 s | 0.326 s | 170 | 56 |
+| Traceless determinant, minimum one | 0.159 s | 0.271 s | 227 | 40 |
+| Sextic, minimum one | 0.113 s | 0.238 s | 201 | 44 |
+| Five-variable quadratic, minimum one | 0.197 s | 0.257 s | 287 | 46 |
+| Discriminant, mixed exclusion at three | 0.280 s | 0.409 s | 56 | 27 |
+| Triangular substitution, mixed exclusion at four | 0.292 s | 0.447 s | 65 | 27 |
+| Sextic, mixed exclusion at two | 0.074 s | 0.188 s | 93 | 17 |
+| Sextic, mixed exclusion at four | 0.080 s | 0.209 s | 93 | 17 |
+| Six-variable quadratic, minimum two at 28 | 0.226 s | 0.376 s | 389 | 71 |
+| Six-variable quadratic, minimum three at 36 | 0.334 s | 0.476 s | 469 | 87 |
+| Six-variable quadratic, minimum four at 45 | 0.464 s | 0.637 s | 604 | 104 |
+| Five-variable quadratic, minimum four at 36 | 0.335 s | 0.510 s | 432 | 83 |
+| Six-variable quadratic, exclude up to three at 45 | 0.078 s | 0.162 s | 94 | 13 |
+| Traceless determinant, mixed minimum three | 0.588 s | 0.767 s | 736 | 124 |
+| Sheared determinant, mixed minimum three | 0.617 s | 0.784 s | 753 | 124 |
+| Paired coordinate changes, mixed at 35 | 0.605 s | 0.752 s | 746 | 123 |
 | Split binary | 4.899 s | 6.016 s | 1,322 | 259 |
 | Split quaternion | 21.507 s | 22.019 s | 2,490 | 442 |
 | Split octonion | 100.849 s | 147.680 s | 5,095 | 831 |
 
-Together these cases cover 18,393 generated theorems and 3,250
-reference checks. The 47 direct cases ran in 36.961 s on a shared Mac,
-including process startup, generation, fresh audits, independent checks,
-mutations and refusal controls. The six trace cases share one invocation.
-The three norm timings come from the preceding `--exceptional` run.
-This pass regenerated all three norm proof files byte for byte and
-replayed the split binary proof with all 259 reference checks.
+The 51 direct cases cover 11,952 generated theorems and 2,153 reference
+checks. They ran in 30.965 s on a shared Mac, including startup,
+generation, fresh audits, independent checks, mutations and refusal
+controls. The six trace cases share one invocation. Including the
+three norm cases gives 20,859 theorems and 3,685 reference checks.
+The norm rows retain measurements from an earlier `--exceptional` run.
+Load varied considerably, so use paired comparisons for performance.
 Four direct inputs and five norm inputs outside the search bounds
 must be rejected.
 
@@ -759,31 +828,45 @@ with opaque branches. It reuses that equation only after comparing each
 guard, instantiating the branches with the current terms. A bounded
 128-slot cache stores no vector bodies. Named definition rules also
 reuse the theorem in scope, with separate entries for head rewriting
-and deferred expansion. Both optimizations use existing kernel rules.
+and deferred expansion.
+
+For a named coordinate equation with a literal final natural-number
+argument, the simplifier first substitutes the index and proves the
+selected branch with the vector arguments still free. A 1,024-slot
+cache checks the theorem and index on each hit. Instantiating the
+result then visits just the selected branch, which saves repeated
+work in nested applications. Guards that still depend on a vector
+argument remain in the equation. All steps use existing kernel rules.
 
 Run `ruby "$D/run.rb" --compare-tensor BASELINE CANDIDATE` with two
 release executables. Add `--higher` before the paths when both versions
 support dimension targets and mixed exclusions. Each pair must emit
 byte-identical scripts and pass fresh audits of all generated theorems.
-After one warmup the runner alternates the order for five pairs.
-It times both CLI processes including startup. The measurements omit
+After one warmup the runner alternates the order for five pairs by
+default. It measures elapsed and child CPU time for both CLI processes
+including startup. The measurements omit
 the benchmark's additional reference proofs and refusal controls.
 
-| Input | Baseline | Discovery + audit before | Discovery + audit after |
-| --- | --- | ---: | ---: |
-| Binary cubic | 1d451a0d2 | 0.318 s | 0.296 s |
-| Twisted 3 + 5 | 1d451a0d2 | 0.964 s | 0.898 s |
-| One copy at height three | 1d451a0d2 | 0.569 s | 0.490 s |
-| Height five | 1d451a0d2 | 0.981 s | 0.961 s |
-| Minimum four in dimension 45 | Prototype before caching | 2.229 s | 1.655 s |
-| Four-copy mixed exclusion in hidden coordinates | Prototype before caching | 0.821 s | 0.854 s |
+These medians compare the release at `f8397e6c2` with the new solver
+over five timed pairs. All six certificates matched byte for byte.
 
-The median sum over the first four inputs dropped from 2.839 to
-2.683 s (5.5%). The final two require the new commands, so their
-baseline is a build of the new search before the simplifier changes.
-Their median sum fell from 3.050 to 2.509 s (17.7%). The hidden case
-was slower in this run and essentially unchanged in an earlier one.
-Medians of sums can differ from sums of medians.
+| Input | Elapsed before | Elapsed after | CPU before | CPU after |
+| --- | ---: | ---: | ---: | ---: |
+| Binary cubic | 0.307 s | 0.277 s | 0.302 s | 0.269 s |
+| Twisted 3 + 5 | 0.909 s | 0.798 s | 0.986 s | 0.876 s |
+| One copy at height three | 0.480 s | 0.426 s | 0.473 s | 0.419 s |
+| Height five | 0.944 s | 0.871 s | 1.014 s | 0.924 s |
+| Minimum four in dimension 45 | 1.605 s | 1.012 s | 1.785 s | 1.087 s |
+| Four-copy mixed exclusion in hidden coordinates | 0.707 s | 0.683 s | 0.767 s | 0.741 s |
+
+The median summed elapsed time fell from 2.656 to 2.372 s (10.7%) for
+the first four inputs and from 2.323 to 1.694 s (27.1%) for the last
+two. CPU time fell by 11.1% and 28.4% respectively. Medians of sums
+can differ from sums of medians.
+
+In an earlier three-pair run under heavier load, summed CPU time
+fell by 7.8% and 27.9%. One copy at height three took longer on the
+clock in that run (3.174 to 3.462 s) despite using slightly less CPU.
 
 ### Permutation reuse
 
@@ -882,9 +965,10 @@ tuples can rise quickly, especially when many parameters remain free.
   in one of the rational bases it tries. The eigenvalue calculation is
   exact for a chosen rational split element.
 * The simultaneous fit uses all alternating vector and adjoint maps for
-  one copy of V. The multi-copy parity grammar still uses one scalar
-  and one adjoint projection. Mixed multi-copy exclusions enlarge the
-  proof search. Multi-copy construction still uses the parity grammar.
+  one copy of V. The multi-copy parity grammar uses one scalar and one
+  adjoint projection. Mixed construction currently tries one symmetric
+  vector projection at a time with the three-copy volume product.
+  It can miss other products and combinations of projections.
 * Coverage assumes the supported tensor decomposition, split torus,
   output types and grading checks. It excludes other bracket grammars,
   larger copy spaces and coefficients requiring field extensions.

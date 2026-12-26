@@ -452,6 +452,16 @@ Add `--mixed` to allow module outputs as well. On the binary sextic
 the solver eliminates the adjoint coefficient even with the nested
 vector products present.
 
+For construction, `--mixed` requests three active outputs from brackets
+of module inputs. These are the stabilizer, an auxiliary algebra acting
+on the copies, and the module itself. On the traceless determinant,
+`--mixed --prove-minimal` constructs A₅ with three copies. The lower
+bound allows arbitrary module coefficients and has no target dimension.
+It assumes a nondegenerate symmetric form on the copies preserved by
+a nonzero auxiliary action. With no required outputs the same determinant
+admits A₂ on one copy. For G₂ the one-copy exclusion now also checks
+arbitrary scalar auxiliary actions using Jacobi.
+
 `--dimension D` sets an exact output dimension. For the six-variable
 quadratic, `--prove-minimal` finds D₄, B₄ and D₅ in dimensions 28, 36
 and 45, with respective minima of two, three and four copies. These
@@ -481,6 +491,8 @@ SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
   /tmp/satori --audit --no-cache /tmp/mixed.sat
 /tmp/satori discover-extension --prove-minimal --dimension 45 "$D/tensor_quad.sat" > /tmp/d5.sat &&
   /tmp/satori --audit --no-cache /tmp/d5.sat
+/tmp/satori discover-extension --mixed --prove-minimal "$D/tensor_adjoint.sat" > /tmp/a5.sat &&
+  /tmp/satori --audit --no-cache /tmp/a5.sat
 /tmp/satori discover-extension --prove-impossible "$D/tensor_obstructions.sat" > /tmp/trace.sat &&
   /tmp/satori --audit --no-cache /tmp/trace.sat
 /tmp/satori discover-extension "$D/tensor_sextic.sat" > /tmp/b2.sat &&
@@ -503,8 +515,8 @@ lemmas, 82 controls and seven variants missing individual premises.
 A fresh audit checks the scripts and 181 reference identities. The
 additional experiments generate 96 exchange proofs, 238 action proofs,
 370 invariant proofs, 533 algebra proofs, 927 root system proofs,
-249 real Albert algebra proofs, 2,097 cubic proofs and 18,393 proofs in
-the exceptional experiments. They check 4,064 reference identities and
+249 real Albert algebra proofs, 2,097 cubic proofs and 20,859 proofs in
+the exceptional experiments. They check 4,499 reference identities and
 reject 48 unsupported inputs across the structured discovery commands.
 Run the suite with the release binary above.
 

@@ -22,7 +22,11 @@ s.run_source("-> right (x : ℕ → ℚ) (i : ℕ) : ℚ := if i=1 then x 2 else
 s.run_source("+ selectors (x y : ℕ → ℚ) : left x 3 + left y 3 + right x 3 = x 3 + y 3 + x 4\n  simp only \[left, right]")
 s.run_source("+ default_tail (x : ℕ → ℚ) : right x 6 + left x 6 = x 5 + 0\n  simp only \[left, right]")
 s.run_source("+ symbolic_tail (x : ℕ → ℚ) (n : ℕ) : (if 3=1 then x 2 else if 3=2 then x 3 else if n=1 then x 4 else x 5) = (if n=1 then x 4 else x 5)\n  simp only \[left, right]")
-["symbolic_branch", "literal0", "literal1", "double_projection", "shared_projection", "binary_projection", "selectors", "default_tail", "symbolic_tail"].each -> (name)
+s.run_source("+ reuse_coordinate (u v : ℕ → ℚ) : left (right u) 3 + left (right v) 3 = u 4 + v 4\n  simp only \[left, right]")
+s.run_source("-> dependent (j i : ℕ) : ℕ := if i=j then i else if i=2 then j else 0")
+s.run_source("+ argument_guard : dependent 2 2 + dependent 5 2 = 2 + 5\n  simp only \[dependent, indexed]")
+["symbolic_branch", "literal0", "literal1", "double_projection", "shared_projection", "binary_projection",
+ "selectors", "default_tail", "symbolic_tail", "reuse_coordinate", "argument_guard"].each -> (name)
   th = s.theorems[name]
   if th == nil || !th.hyps.empty?() || !th.tags.empty?()
     raise "invalid index simplification: " + name

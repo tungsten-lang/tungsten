@@ -525,8 +525,9 @@ def compare_tensor(binaries, rounds, higher)
             { "cubic" => [], "twisted" => [], "deepframe" => %w[--height 3 --max-copies 1], "height5" => %w[--height 5] }
           end
   totals = Array.new(2) { Array.new(rounds, 0.0) }
+  cpu_totals = Array.new(2) { Array.new(rounds, 0.0) }
   puts "Median seconds over #{rounds} pairs, including process startup"
-  puts "Case         Release     Discovery    Audit    Total"
+  puts "Case         Release     Discovery    Audit    Total      CPU"
   Dir.mktmpdir("satori-pairs") do |dir|
     cases.each do |name, options|
       raw = File.join(__dir__, "tensor_#{name}.sat")
@@ -536,28 +537,34 @@ def compare_tensor(binaries, rounds, higher)
       (-1...rounds).each do |i|
         (i.even? ? [0,1] : [1,0]).each do |index|
           satori = binaries[index]
+          start = Process.times
           proof, ok, generate = run(satori, "discover-extension", *options, raw)
           abort proof unless ok
           expected ||= proof
           abort "different certificates for #{name}" unless proof == expected
           File.write(path, proof)
           replay, ok, audit = run(satori, "--audit", "--no-cache", path)
+          finish = Process.times
           statements = proof.scan(/^\+ (\w+\.\w+)/).flatten
           abort replay unless ok && !statements.empty? && replay.scan(/^✓ (\w+\.\w+) /).flatten == statements
           next if i.negative?
 
-          samples[index] << [generate, audit, generate+audit]
+          cpu = finish.cutime + finish.cstime - start.cutime - start.cstime
+          samples[index] << [generate, audit, generate+audit, cpu]
           totals[index][i] += generate+audit
+          cpu_totals[index][i] += cpu
         end
       end
       samples.each_with_index do |rows, index|
         medians = rows.transpose.map { |column| column.sort[rounds/2] }
-        printf "%-12s %-10s %10.3f %8.3f %8.3f\n", name, %w[baseline candidate][index], *medians
+        printf "%-12s %-10s %10.3f %8.3f %8.3f %8.3f\n", name, %w[baseline candidate][index], *medians
       end
     end
   end
-  before, after = totals.map { |times| times.sort[rounds/2] }
-  printf "Median sum over inputs %.3f s to %.3f s (%+.1f%%)\n", before, after, 100*(after/before-1)
+  { "elapsed" => totals, "child CPU" => cpu_totals }.each do |label, samples|
+    before, after = samples.map { |times| times.sort[rounds/2] }
+    printf "Median %s sum over inputs %.3f s to %.3f s (%+.1f%%)\n", label, before, after, 100*(after/before-1)
+  end
 end
 
 def run_tensor_cases(satori)
@@ -629,6 +636,7 @@ def run_tensor_cases(satori)
     run_split_obstructions(satori, dir)
     run_copy_certificates(satori, dir)
     run_higher_copies(satori, dir)
+    run_cross_cases(satori, dir)
   end
   elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
   puts "Tensor discovery, fresh audits, mutations and refusal checks completed in #{elapsed.round(3)} s"
@@ -713,6 +721,21 @@ def run_split_obstructions(satori, dir)
 end
 
 def check_single_copy(proof, h, labels, checks)
+  labels << "#{h}.noAuxiliary"
+  # Read the scalar action independently on every pair of basis inputs.
+  # Once the other two outputs vanish, the third coordinate of Jacobi
+  # measures the remaining coefficient directly.
+  (1..4).to_a.combination(2) do |i,j|
+    k = ((1..3).to_a-[i,j]).first
+    checks << <<~SAT
+      + check.#{h}_scalar#{i}#{j} (a : ℕ → ℕ → ℕ → ℚ)
+          (jac : ∀ x y z : ℕ → ℚ, #{h}.wedge a x y 1*z #{k} +
+            #{h}.wedge a y z 1*x #{k} + #{h}.wedge a z x 1*y #{k} = 0) : a #{i} #{j} 1 = 0
+        have step := jac (#{h}.basis #{i}) (#{h}.basis #{j}) (#{h}.basis #{k})
+        simp only [#{h}.wedge, #{h}.basis] at step
+        linear_combination step
+    SAT
+  end
   1.upto(4) { |i| labels << "#{h}.commutes#{i}" }
   { "noVector" => ["derive", 4], "noAdjoint" => ["commute", 3] }.each do |law, (action, width)|
     abort "wrong rank" unless proof.include?("-- #{h} #{law} rank #{6*width}\n")
@@ -1093,6 +1116,7 @@ def run_copy_certificates(satori, dir)
     ["hidden", "hidden", "A1", 4, 4, nil],
     ["cubic", "disc", "A1", 4, 2, "G2"],
     ["dense", "dense", "A1", 4, 2, "G2"],
+    ["adjoint", "traceless", "A2", 8, 1, "A2"],
     ["sextic", "catalecticant", "A1", 7, 1, "B2"],
     ["deepframe", "deepframe", "B2", 5, 1, "A3"]
   ]
@@ -1228,10 +1252,124 @@ def run_higher_copies(satori, dir)
   abort out unless !ok && out.strip == "-- discover-extension: no dimension obstruction: quad"
   out, ok, = run(satori, "discover-extension", "--prove-minimal", "--dimension", "45", "--max-copies", "3", raw)
   abort out unless !ok && out.strip == "-- discover-extension: no certified minimum: quad"
-  [%w[--mixed], %w[--prove-impossible --mixed --copies 1], %w[--dimension 0], %w[--prove-impossible --dimension 45],
+  [%w[--mixed --mixed], %w[--prove-impossible --mixed --copies 1], %w[--dimension 0], %w[--prove-impossible --dimension 45],
    %w[--prove-impossible --copies 2 --dimension 28]].each do |options|
     out, ok, = run(satori, "discover-extension", *options, raw)
     abort out unless !ok && out.start_with?("usage: satori discover-extension ")
   end
   puts "Checked mixed and dimension refusal boundaries"
+end
+
+# Independently assemble RF(x,y) = F(Rx,y) + F(x,Ry) for arbitrary
+# bilinear F. All eight coefficients have to vanish simultaneously.
+def mixed_lower_reference(h)
+  ids = [1,2]
+  slots = ids.repeated_permutation(3).to_a
+  r = [%w[a b], %w[c d]]
+  args = []
+  eqs = []
+  steps = []
+  slots.each do |i,j,k|
+    args << "(f #{i} #{j} #{k})"
+    left = ids.map { |l| "#{r[k-1][l-1]}*f #{i} #{j} #{l}" }
+    right = ids.flat_map do |l|
+      ["f #{l} #{j} #{k}*#{r[l-1][i-1]}", "f #{i} #{l} #{k}*#{r[l-1][j-1]}"]
+    end
+    eqs << "(h#{i}#{j}#{k} : #{left.join(' + ')} = #{right.join(' + ')})"
+    steps << "  · linear_combination h#{i}#{j}#{k}"
+  end
+  <<~SAT
+    + check.#{h}_two (a b c d u v w : ℚ) (f : ℕ → ℕ → ℕ → ℚ)
+        (metric : u*w-v*v ≠ 0) (active : ¬ (a = 0 ∧ b = 0 ∧ c = 0 ∧ d = 0))
+        (x : u*a+v*c = 0) (y : u*b+v*d+v*a+w*c = 0) (z : v*b+w*d = 0)
+        #{eqs.join("\n    ")} : #{args.map { |arg| "#{arg} = 0" }.join(" ∧ ")}
+      apply #{h}.noTwo a b c d u v w #{args.join(" ")} metric active x y z
+    #{steps.join("\n")}
+  SAT
+end
+
+def expanded_cross(input, proof, name, minimum)
+  abort "wrong mixed input" unless proof.start_with?(input.strip) && !proof.match?(/^import /)
+  st = name+"Stab"
+  h = name+"Grade"
+  labels, checks = check_exceptional_roots(proof, st, "ℚ", "A2", 8, "stabilizer", direct: true)
+  laws, refs = check_exceptional_roots(proof, h, "ℚ", "A5", 35, "adjoint", direct: true)
+  labels.concat(laws)
+  checks.concat(refs)
+  check_fundamental(proof, h, 35)
+  abort "wrong mixed construction" unless proof.include?("-- #{h} copies 3 unknowns 33 auxiliary 3 Jacobi 6545\n") &&
+    proof.include?("-- #{h} output cross\n") && proof.include?("-- #{h} production vector exchange -1 volume 3\n")
+  if name != "traceless"
+    add_inverse_labels(labels, st, 8)
+    labels << "#{st}.transport"
+  end
+  1.upto(8) { |i| labels << "#{st}.commutes#{i}" }
+  %w[vector adjoint].each do |op|
+    1.upto(2) do |j|
+      %w[Flip Equiv].each { |law| 1.upto(8) { |i| labels << "#{st}.#{op}#{j}#{law}#{i}" } }
+      1.upto(2) { |i| labels << "#{st}.#{op}#{j}Seed#{i}" }
+    end
+  end
+  add_inverse_labels(labels, h, 35)
+  %w[output module transport auxAction].each { |law| 1.upto(35) { |i| labels << "#{h}.#{law}#{i}" } }
+  labels << "#{h}.skewMetric"
+  %w[faithful dual].each { |law| 1.upto(3) { |i| labels << "#{h}.#{law}#{i}" } }
+  checks << check_graded_action(name, "ℚ", 8, 8, 3, 3, original: true)
+  checks.concat(traceless_products(st, name))
+  # Evaluate one ordered pair for each cross-product output. The
+  # antidiagonal metric reverses the missing coordinate.
+  3.times do |i|
+    a,b,c = [0,1,2].rotate(i)
+    x = Array.new(3, "(#{h}.basis 0)")
+    y = x.dup
+    x[a] = "x"
+    y[b] = "y"
+    1.upto(8) do |j|
+      k = 11+(2-c)*8+j
+      checks << <<~SAT
+        + check.#{h}_cross#{k} (x y : ℕ → ℚ) :
+            #{h}.original (check.#{name}_blocks #{x.join(" ")}) (check.#{name}_blocks #{y.join(" ")}) #{k} =
+            #{st}.vector2 x y #{j}
+          simp only [#{h}.original, #{h}.raw#{k}, check.#{name}_blocks, #{h}.basis, #{st}.vector2] <;> ring
+      SAT
+    end
+  end
+  if minimum
+    abort "unexpected dimension bound" if proof.include?("#{h}.size :")
+    abort "missing unrestricted copy proof" unless proof.include?("-- #{h} minimum copies 3\n")
+    %w[nonzero auxiliaryOutput moduleOutput cancel noOne skew noTwo].each { |law| labels << "#{h}.#{law}" }
+    checks << mixed_lower_reference(h)
+  end
+  statements = proof.scan(/^\+ ([\w.]+)/).flatten
+  abort "mixed mismatch #{(statements-labels)+(labels-statements)}" unless statements.sort == labels.sort
+  text = ([proof]+checks).join("\n")
+  [text, statements, text.scan(/^\+ (check\.\w+)/).flatten]
+end
+
+def run_cross_cases(satori, dir)
+  [["adjoint","traceless",true], ["shifted","shifted",true], ["crossing","crossing",false]].each do |file,name,minimum|
+    raw = File.join(__dir__, "tensor_#{file}.sat")
+    options = minimum ? %w[--mixed --prove-minimal] : %w[--dimension 35]
+    proof, ok, elapsed = run(satori, "discover-extension", *options, raw)
+    abort proof unless ok
+    text, statements, refs = expanded_cross(File.read(raw), proof, name, minimum)
+    puts "Constructed mixed A5 for #{name} with #{statements.size} proofs in #{elapsed.round(3)} s"
+    path = File.join(dir, "#{name}_mixed.sat")
+    File.write(path, text)
+    out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
+    abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == statements + refs
+    puts "Replayed #{statements.size} proofs and #{refs.size} reference checks in #{elapsed.round(3)} s"
+    if file == "adjoint"
+      check_mutations(satori, dir, proof, ["tracelessGrade.skewMetric"]) do |script|
+        script.sub!(/^(-> tracelessGrade\.metric .*?)\+x 2\*y 2/, '\1-x 2*y 2') or abort "missing middle metric term"
+      end
+      puts "Rejected a sign change in the copy metric"
+    end
+  end
+  [%w[adjoint traceless 2], %w[sextic catalecticant 4], %w[cubic disc 4]].each do |file, name, limit|
+    raw = File.join(__dir__, "tensor_#{file}.sat")
+    out, ok, = run(satori, "discover-extension", "--prove-minimal", "--mixed", "--max-copies", limit, raw)
+    abort out unless !ok && out.strip == "-- discover-extension: no certified minimum: #{name}"
+  end
+  puts "Declined unsupported mixed minima"
 end

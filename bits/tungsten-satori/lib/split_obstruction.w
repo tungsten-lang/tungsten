@@ -285,6 +285,50 @@
     @lines.push("  exact ⟨[h].noVector f x y z "+v[1]+", [h].noAdjoint g x y z "+a[1]+", [grade].nonzero⟩")
     @lines.join("\n")
 
+  # On a single copy a faithful auxiliary action takes values in
+  # End(W) = the scalars. Project Jacobi onto three module coordinates.
+  # For input basis vectors i,j choose a third coordinate k. Once the
+  # module and stabilizer maps vanish, only the scalar on i,j survives.
+  -> auxiliary_obstruction()
+    h = @name
+    @lines.push("-> [h].cycleOne (f g a : ℕ → ℕ → [@vec]) (u v w : [@vec]) (k : ℕ) : [@field] :=")
+    @lines.push("    [h].wedge f ([h].wedge f u v) w k + [h].derive ([h].wedge g u v) w k + [h].wedge a u v 1*w k")
+    @lines.push("+ [h].noAuxiliary (f g a : ℕ → ℕ → [@vec]) (x y : [@vec])")
+    vector = statement(@n,"derive","f","h")
+    adjoint = statement(@m,"commute","g","e")
+    3.times -> (idx)
+      k = idx+1
+      @lines.push("    (j[k] : ∀ u v w : [@vec], [h].cycleOne f g a u v w [k] + [h].cycleOne f g a v w u [k] + [h].cycleOne f g a w u v [k] = 0)")
+    @lines.push("    : [h].wedge a x y 1 = 0")
+    rules = [h+".cycleOne",h+".derive"]
+    [["f","noVector",3,vector[1]],["g","noAdjoint",@m,adjoint[1]]].each -> (entry)
+      op = entry[0]
+      law = entry[1]
+      entry[2].times -> (i)
+        k = i+1
+        rules.push("[op][k]")
+        @lines.push("  have [op][k] : ∀ s t : [@vec], [h].wedge [op] s t [k] = 0 := by")
+        @lines.push("    intro s t")
+        @lines.push("    have zero := [h].[law] [op] s t ([h].basis [k]) "+entry[3])
+        @lines.push("    simp only \[[h].basis] at zero")
+        @lines.push("    linear_combination zero")
+    entries = [h+".wedge"]
+    @n.times -> (i)
+      x = i+1
+      y = x+1
+      while y <= @n
+        k = 1
+        while k == x || k == y
+          k += 1
+        entries.push("a[x][y]")
+        @lines.push("  have a[x][y] : a [x] [y] 1 = 0 := by")
+        @lines.push("    have step := j[k] ([h].basis [x]) ([h].basis [y]) ([h].basis [k])")
+        @lines.push("    simp only \["+rules.join(", ")+"] at step")
+        @lines.push("    simp only \[[h].wedge, [h].basis] at step")
+        @lines.push("    linear_combination step")
+        y += 1
+    @lines.push("  simp only \["+entries.join(", ")+"] <;> ring")
+
   -> prepare()
     @grammar = @frame.mod
     @space = @frame.space
@@ -312,6 +356,8 @@
     wedge()
     vanish(maps[0],"noVector","derive")
     vanish(maps[1],"noAdjoint","commute")
+    if @n >= 3
+      auxiliary_obstruction()
     @lines.join("\n")
 
   # Print the actual normalized tensors used in the parity search.

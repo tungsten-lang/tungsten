@@ -3617,9 +3617,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     out
 
   -> named_equation(eqth, name)
-    rule = make_rule(@d, eqth, name)
-    rule.literal_patterns = true
-    rule
+    @d.named_equation(eqth,name)
 
   # An equation like a = f a reintroduces its own redex on every descent.
   # Orient automatically collected equations toward the contained term.

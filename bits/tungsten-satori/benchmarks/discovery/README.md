@@ -290,13 +290,14 @@ The benchmark also asks `discover-extension --prove-impossible` for
 include a quartic with a nonzero nilpotent symmetry. With
 `--max-copies 1`, Satori proves that the [binary cubic discriminant](tensor_cubic.sat)
 and a [change of coordinates](tensor_hidden.sat) admit no nonzero
-alternating equivariant map into the module or its stabilizer. The
+alternating equivariant map into the module or its stabilizer. Jacobi
+then forces the scalar action of any auxiliary output to vanish. The
 same two inputs yield G₂ constructions on two copies.
 
 Four `--prove-impossible --copies N` cases check that projected Jacobi
 forces the entire matrix of adjoint coefficients to vanish in the
 parity family. The benchmark derives this from three independently
-written cyclic terms. Four `--prove-minimal` cases pair a positive
+written cyclic terms. Five ordinary `--prove-minimal` cases pair a positive
 witness with the obstruction for every smaller positive copy count.
 At height 2, the five-variable example admits a two-copy solution
 but the solver declines to certify minimality. At height 3 it certifies
@@ -309,6 +310,15 @@ and sums over every intermediate copy. The two-copy discriminant and
 traceless determinant are refusal controls for different reasons. The
 former has a construction and the latter leaves the enlarged linear
 system inconclusive.
+
+The [mixed construction](EXCEPTIONAL.md#three-active-outputs) recovers
+A₅ from three presentations of the traceless determinant. Two runs ask
+for the minimum with no dimension target. The third asks for dimension
+35 and leaves the construction choice to DETOUR. Independent checks
+cover every module action, the three cyclic products, both projections
+in matrix coordinates, and all eight coefficients of a competing
+two-copy bilinear map. The same determinant also has a one-copy minimum
+when the output types are free.
 
 Four dimension targets check minimality against the full space of
 auxiliary matrices. The benchmark checks every module block, the first
@@ -358,12 +368,18 @@ quartic and stabilizer rank.
 
 | Copy certificate | Input | Copies | Proofs | Reference checks |
 | --- | --- | ---: | ---: | ---: |
+| Exclusion | Binary cubic | 1 | 47 | 30 |
+| Exclusion | Triangular substitution | 1 | 56 | 30 |
 | Parity exclusion | Binary sextic | 2 | 78 | 17 |
 | Parity exclusion | Traceless determinant | 2 | 110 | 19 |
 | Parity exclusion | Binary cubic | 3 | 54 | 11 |
 | Parity exclusion | Triangular substitution | 4 | 63 | 11 |
-| Minimum | Binary cubic | 2 | 160 | 50 |
-| Minimum | Dense substitution | 2 | 169 | 50 |
+| Minimum | Binary cubic | 2 | 161 | 56 |
+| Minimum | Dense substitution | 2 | 170 | 56 |
+| Minimum | Traceless determinant | 1 | 227 | 40 |
+| Mixed minimum | Traceless determinant | 3 | 736 | 124 |
+| Mixed minimum | Sheared determinant | 3 | 753 | 124 |
+| Construction in dimension 35 | Paired coordinate changes | 3 | 746 | 123 |
 | Minimum | Binary sextic | 1 | 201 | 44 |
 | Minimum | Five-variable quadratic | 1 | 287 | 46 |
 | Mixed exclusion | Binary cubic | 3 | 56 | 27 |
@@ -376,18 +392,19 @@ quartic and stabilizer rank.
 | Minimum in dimension 36 | Five-variable quadratic | 4 | 432 | 83 |
 | Exclusion in dimension 45 | Six-variable quadratic | ≤ 3 | 94 | 13 |
 
-Nine unsupported inputs must fail. The audit also rejects eleven changes
-to input polynomials, symmetries, gradings, bases, projections and bracket
-coefficients. Use `run.rb --tensor` for 22 constructions, 17
-obstructions and eight minimum certificates (9,486 proofs and 1,718
-reference checks) or `run.rb --exceptional` for all 50 cases (18,393 proofs and 3,250
+Nine unsupported inputs must fail. The audit also rejects twelve changes
+to input polynomials, symmetries, gradings, bases, projections, metrics and bracket
+coefficients. Use `run.rb --tensor` for 23 constructions, 17
+obstructions and eleven minimum certificates (11,952 proofs and 2,153
+reference checks) or `run.rb --exceptional` for all 54 cases (20,859 proofs and 3,685
 reference checks).
 
 To [compare release executables](EXCEPTIONAL.md#timing-discovery-and-replay),
 run `ruby "$D/run.rb" --compare-tensor BASELINE CANDIDATE`. Both must emit
 identical certificates and pass fresh audits. Add `--higher` before the
 paths for the four-copy tasks. The optional last argument is an odd
-number of timed pairs, default five.
+number of timed pairs, default five. The comparison reports elapsed time
+and child-process CPU time for discovery plus fresh audit, including startup.
 
 ### Weighted DETOUR enumeration
 

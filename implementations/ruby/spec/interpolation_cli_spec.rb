@@ -16,7 +16,7 @@ RSpec.describe "String interpolation diagnostics" do
           File.write(path, %Q{<< "[#{fragment}]"\n})
           stdout, stderr, status = Open3.capture3(cli, *args, path, chdir: root)
           expect(status).not_to be_success, "accepted #{fragment.inspect} as #{stdout.inspect}"
-          expect(stdout + stderr).to match(/one expression in string interpolation|undefined variable or method 'to'|undefined local variable or method 'to'/i)
+          expect(stdout + stderr).to match(/one expression in string interpolation|Undefined variable or method 'to'/)
         end
         File.write(path, <<~'W')
           to = 4

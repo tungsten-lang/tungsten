@@ -20,6 +20,7 @@ use ./a64_asm
 use ./ll_parser
 use ./ll_opt
 use ./ll_const_run
+use ./ll_sites
 use ./ll_a64
 use ./ll_x64
 use ./lto

@@ -1069,6 +1069,39 @@ in Tungsten:AST
   col_for_offset(ccall_nobox("w_unbox_location_file_id_extern", raw),
                  ccall_nobox("w_unbox_location_offset_extern", raw))
 
+# The source file a location is in, or nil.
+-> location_path(raw)
+  if raw == nil || raw == 0
+    return nil
+  ccall_rawargs("w_loc_path", ccall_nobox("w_unbox_location_file_id_extern", raw))
+
+# The first node with a position in `node`, itself included, or nil. Names and
+# literals have none.
+-> located_node(node)
+  if node == nil
+    return nil
+  if !is_ast_node?(node)
+    if type(node) == "Array"
+      i = 0
+      while i < node.size()
+        found = located_node(node[i])
+        if found != nil
+          return found
+        i += 1
+    return nil
+  if node.loc != nil
+    return node
+  kid = kind_id_table[ast_kind(node)]
+  keys = kid == nil ? nil : slab_keys_table[kid]
+  if keys != nil
+    j = 0
+    while j < keys.size()
+      found = located_node(ast_get(node, keys[j]))
+      if found != nil
+        return found
+      j += 1
+  nil
+
 + Location
   -> new(packed, packed_end = 0)
     @packed = packed

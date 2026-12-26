@@ -11,6 +11,7 @@ use ./elf64
 use ./ll_parser
 use ./opt_config
 use ./ll_opt
+use ./ll_sites
 use ./lto
 use ./ll_a64_loops
 use ./ll_a64_dot
@@ -4566,6 +4567,7 @@ use ./par
           if sret_op != nil
             load_op64(R_X8, sret_op[1], sret_op[2], LLTY_PTR)
 
+          a.site = ins.at
           if ins.k0 == LLOP_SYM
             cal_nm = @mod_info.sym_list[ins.v0]
             sym = @is_macho ? ("_" + cal_nm) : cal_nm
@@ -4576,6 +4578,7 @@ use ./par
               a.bl_sym(sym)
           else
             a.blr(R_X16)
+          a.site = nil
 
           if ins.dst >= 0 && ins.ty != LLTY_VOID
             forwarded = @do_peephole && ii < n && forward_scalar?(ins, insts[ii])
@@ -4674,6 +4677,8 @@ use ./par
     ret_i = insts[n - 1]
     call_i = insts[n - 2]
     return false if call_i.op != :call || call_i.ty2 >= 0 || call_i.k0 != LLOP_SYM || call_i.extra == nil || call_i.extra.size() != @fn_ir.n_params
+    # A jump leaves no return address in this function to find the call by.
+    return false if call_i.at != nil
     if ret_i.op == :ret
       return false if ret_i.ty != LLTY_I64 && ret_i.ty != LLTY_PTR
       return false if ret_i.k0 != LLOP_VAL || ret_i.v0 != call_i.dst || (call_i.ty != LLTY_I64 && call_i.ty != LLTY_PTR)
@@ -4905,6 +4910,10 @@ use ./par
     rsym = fa.rel_sym[ri]
     rkind = fa.rel_kind[ri]
     radd = fa.rel_add[ri]
+    if rkind == CREL_SITE
+      writer.sites.push([fn_ir.name, fa.rel_off[ri], rsym, radd])
+      ri += 1
+      next
     lla64_mark_ref(ref_syms, ref_wl, rsym)
     if is_macho && rsym.starts_with?("_")
       lla64_mark_ref(ref_syms, ref_wl, rsym.slice(1, cinder_blen(rsym) - 1))
@@ -5278,6 +5287,11 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
     radd = cinder_load64(region, q + 8)
     sid = cinder_load32(region, q + 16)
     rsym = nms[sid]
+    if rkind == CREL_SITE
+      writer.sites.push([fn_name, roff - fn_off, rsym, radd])
+      q += 24
+      ri += 1
+      next
     lla64_mark_ref(ref_syms, ref_wl, rsym)
     if is_macho
       rs2 = stp[sid]
@@ -5522,5 +5536,6 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
     if is_macho
       ccall("w_eputs", "\[cinder-profile\] sections (bytes): __text=" + writer.text.len.to_s() + " __const=" + writer.rodata.len.to_s() + " __data_const=" + writer.const_data.len.to_s() + " __data=" + writer.data.len.to_s() + " __bss=" + writer.bss_size.to_s() + " syms=" + writer.sym_names.size().to_s() + " text_relocs=" + writer.text_rel_off.size().to_s())
   cinder_embed_runtime_imports(src, mod_info, writer) if runtime_slice && is_macho
+  ll_emit_site_table(writer, is_macho)
   cfg.print_report("aot-a64") if cfg.print_passes
   writer

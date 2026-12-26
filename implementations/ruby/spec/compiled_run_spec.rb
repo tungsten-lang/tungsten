@@ -88,7 +88,7 @@ RSpec.describe "Compiled run" do
     _out, err, status = Open3.capture3(TUNGSTEN_BIN, "run", path, chdir: PROJECT_ROOT)
 
     expect(status.success?).to be(false)
-    expect(err).to include("error: undefined method 'nope' for 1")
+    expect(err).to include("undefined method 'nope' for Int")
     expect(err).to include("undefined_method.w")
     expect(err).not_to include("__wy_")
   end

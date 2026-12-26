@@ -1,7 +1,5 @@
-# spec: skip -- compiled: compile+run spec/interpreter/plus_type_error_spec.w; interpreter: interpret spec/interpreter/plus_type_error_spec.w
-# Interpreter parity for strict `+`: "5" + 3 and 5 + "3" raise a
-# TypeError instead of coercing. The interpreter's raise machinery is
-# string-based, so the rescued value is the "TypeError: ..." message.
+# Strict `+`: "5" + 3 and 5 + "3" raise a TypeError instead of coercing. This
+# program never names the class, and the rescued value is an instance of it.
 
 hit = false
 begin
@@ -9,8 +7,8 @@ begin
   << x
 rescue e
   hit = true
-  if "[e]".include?("TypeError: no implicit conversion of Integer into String") == false
-    << "FAIL: string + int wrong error: [e]"
+  if "[e.class]: [e.message]" != "TypeError: no implicit conversion of Int into String"
+    << "FAIL: string + int wrong error: [e.class]: [e.message]"
     exit 1
 if hit == false
   << "FAIL: string + int did not raise"
@@ -22,11 +20,25 @@ begin
   << x
 rescue e
   hit = true
-  if "[e]".include?("TypeError: String can't be coerced into Integer") == false
-    << "FAIL: int + string wrong error: [e]"
+  if "[e.class]: [e.message]" != "TypeError: String can't be coerced into Int"
+    << "FAIL: int + string wrong error: [e.class]: [e.message]"
     exit 1
 if hit == false
   << "FAIL: int + string did not raise"
+  exit 1
+
+# `+=` is the same operator.
+hit = false
+label = "5"
+begin
+  label += 3
+rescue e
+  hit = true
+  if "[e.class]: [e.message]" != "TypeError: no implicit conversion of Int into String"
+    << "FAIL: string += int wrong error: [e.class]: [e.message]"
+    exit 1
+if hit == false
+  << "FAIL: string += int did not raise"
   exit 1
 
 # Text-with-text still concatenates; interpolation is untouched.

@@ -573,7 +573,37 @@
       if args.size() == 1 && name == "gcd"
         return ccall("w_method_call", recv, "" + name, args)
 
-    raise_typed("NoMethodError", "undefined method '[name]' for [w_to_s(recv)]")
+    raise_typed("NoMethodError", undefined_method_message(recv, name))
+
+  # As compiled programs say it (w_method_dispatch in core/runtime/objects.w).
+  -> undefined_method_message(recv, name)
+    names = []
+    label = w_type_name(recv)
+    w_class = nil
+    tag = type(recv) == "Hash" && recv.has_key?(:rt) ? recv[:rt] : nil
+    methods = :methods
+    if tag == :class
+      label = "class " + recv[:name]
+      w_class = recv
+      methods = :class_methods
+      names.push("new")
+    elsif tag == :object
+      w_class = recv[:w_class]
+      label = w_class[:name]
+    elsif tag == :range
+      label = "Range"
+    elsif tag == nil
+      builtin = ccall("w_builtin_method_names", recv)
+      names = builtin.split(" ") if builtin != nil
+      w_class = primitive_runtime_class(recv)
+    while w_class != nil
+      table = w_class[methods]
+      if table != nil
+        table.keys().each -> (key)
+          names.push(key)
+      w_class = w_class[:superclass]
+    # Of equally close names the alphabetically first, as in compiled programs.
+    "undefined method '" + name + "' for " + label + closest_name_help(name, names.sort())
 
   -> primitive_runtime_class(recv)
     class_name = nil
@@ -1274,6 +1304,7 @@
     method_env.define("__block__", nil)
     @self_stack.push(recv)
     @method_stack.push(method)
+    call_node = @at_node
     fid = @next_return_frame
     @next_return_frame += 1
     @return_frames.push(fid)
@@ -1428,6 +1459,9 @@
           # frame again, which made exceptions raised by interpreted methods
           # disappear as a nil return value.
           pending_error = err
+          # A standard library method failed: report the call to it.
+          if core_node?(@at_node)
+            @at_node = call_node
     ensure
       @method_stack.pop()
       @self_stack.pop()

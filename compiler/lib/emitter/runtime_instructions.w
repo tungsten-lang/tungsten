@@ -434,7 +434,7 @@
     cname = wire_get(inst, :name)
     ret_lty = wire_get(inst, :ret_llvm_type)
     if (ret_lty == nil || ret_lty == "" || ret_lty == "i64") && (cname == "w_bigint_add_mut" || cname == "w_bigint_sub_mut") && args != nil && wire_sequence_size(args) == 2
-      return wire_get(inst, :temp) + " = call i64 @__w_bigint_addsub_mut_fast(i64 " + wire_sequence_get(args, 0) + ", i64 " + wire_sequence_get(args, 1) + (cname == "w_bigint_sub_mut" ? ", i32 1)" : ", i32 0)")
+      return wire_get(inst, :temp) + " = call i64 @__w_bigint_addsub_mut_fast(i64 " + wire_sequence_get(args, 0) + ", i64 " + wire_sequence_get(args, 1) + (cname == "w_bigint_sub_mut" ? ", i32 1)" : ", i32 0)") + call_site_suffix(inst, emit_blockaddress_sites)
     narrowed = render_narrowed_call_args(inst)
     narrow_setup = ""
     args_str = nil
@@ -446,8 +446,8 @@
       cname = resolve_direct_export_callee(cname, args, arg_types, ret_lty)
       args_str = render_call_args(args, arg_types)
     call_ret_ty = (ret_lty != nil && ret_lty != "") ? ret_lty : "i64"
-    base = narrow_setup + wire_get(inst, :temp) + " = " + call_prefix(inst) + " " + call_ret_ty + " @" + cname + "(" + args_str + ")" + known_call_range_metadata_suffix(inst, call_ret_ty)
-    if emit_blockaddress_sites && wire_get(inst, :src_line) != nil && wire_get(inst, :loc_site_id) != nil
+    base = narrow_setup + wire_get(inst, :temp) + " = " + call_prefix(inst) + " " + call_ret_ty + " @" + cname + "(" + args_str + ")" + known_call_range_metadata_suffix(inst, call_ret_ty) + call_site_suffix(inst, emit_blockaddress_sites)
+    if emit_blockaddress_sites == true && wire_get(inst, :src_line) != nil && wire_get(inst, :loc_site_id) != nil
       ret_lbl = "csd." + wire_get(inst, :loc_site_id).to_s() + ".ret"
       base + "\n  br label %" + ret_lbl + "\n" + ret_lbl + ":"
     else
@@ -490,8 +490,8 @@
     if vname == "w_value_release_loop"
       vname = "__w_value_release_loop_fast"
     args_str = render_call_args(wire_get(inst, :args), wire_get(inst, :arg_types))
-    base = call_prefix(inst) + " void @" + vname + "(" + args_str + ")"
-    if emit_blockaddress_sites && wire_get(inst, :src_line) != nil && wire_get(inst, :loc_site_id) != nil
+    base = call_prefix(inst) + " void @" + vname + "(" + args_str + ")" + call_site_suffix(inst, emit_blockaddress_sites)
+    if emit_blockaddress_sites == true && wire_get(inst, :src_line) != nil && wire_get(inst, :loc_site_id) != nil
       ret_lbl = "csd." + wire_get(inst, :loc_site_id).to_s() + ".ret"
       base + "\n  br label %" + ret_lbl + "\n" + ret_lbl + ":"
     else
@@ -601,7 +601,7 @@
       while di < argc
         parts << ", i64 " + wire_sequence_get(args, di)
         di += 1
-      parts << ")\n  "
+      parts << ")" + call_site_suffix(inst, emit_blockaddress_sites) + "\n  "
       parts << "br label %" + lbl + ".done\n"
       parts << lbl + ".s:\n  "
       dv_temp = t + ".sv"
@@ -619,7 +619,7 @@
       while di < argc
         parts << ", i64 " + wire_sequence_get(args, di)
         di += 1
-      parts << ")\n  "
+      parts << ")" + call_site_suffix(inst, emit_blockaddress_sites) + "\n  "
       parts << "br label %" + lbl + ".done\n"
       parts << lbl + ".s:\n  "
       dv_temp = t + ".sv"
@@ -667,7 +667,8 @@
         parts << "store i64 " + wire_sequence_get(args, i) + ", ptr " + slot + ", align 8\n  "
         i += 1
       parts << dv_temp + " = " + call_keyword + " i64 @w_method_call_cached(i64 " + wire_get(inst, :receiver) + ", i64 " + name_val + ", ptr " + stack_arr + ", i32 " + argc.to_s() + ic_arg + ")"
-    if emit_blockaddress_sites && wire_get(inst, :src_line) != nil
+    parts << call_site_suffix(inst, emit_blockaddress_sites)
+    if emit_blockaddress_sites == true && wire_get(inst, :src_line) != nil
       ret_lbl = "cs." + ic_id + ".ret"
       parts << "\n  br label %"
       parts << ret_lbl
@@ -681,7 +682,7 @@
       # left us in: the cs.N.ret continuation when a call-site table entry
       # was emitted, else the dv.N.s block itself.
       slow_pred = lbl + ".s"
-      if emit_blockaddress_sites && wire_get(inst, :src_line) != nil
+      if emit_blockaddress_sites == true && wire_get(inst, :src_line) != nil
         slow_pred = "cs." + ic_id + ".ret"
       parts << "\n  br label %" + lbl + ".done\n"
       parts << lbl + ".done:\n  "

@@ -732,7 +732,11 @@
   # Reassignment to an unknown expression clears the fact conservatively.
   if ctx[:quantity_dimensions] == nil
     ctx[:quantity_dimensions] = {}
-  ctx[:quantity_dimensions][name] = static_quantity_signature(ctx, node.value)
+    ctx[:quantity_units] = {}
+  signature = static_quantity_signature(ctx, node.value)
+  ctx[:quantity_dimensions][name] = signature
+  if signature != nil
+    ctx[:quantity_units][name] = static_quantity_unit(ctx, node.value)
 
   # Source-class facts distinguish an exact constructor result from a merely
   # compatible declaration. Exact facts enable guarded devirtualization and,

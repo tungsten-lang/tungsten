@@ -547,7 +547,9 @@ use ./opt_config
 
   # Rewrite this fresh copy of a callee's instruction for the caller it is inlined into. `maps` is
   # `[param_ops, val_remap, blk_remap]`: the call's argument per callee parameter, the caller's value per callee
-  # value and the caller's block per callee block (nil for a single-block callee). Returns the instruction.
+  # value and the caller's block per callee block (nil for a single-block callee). When a call with a source
+  # position is inlined, that position is `maps[3]` and goes to the callee's calls that have none of their own.
+  # Returns the instruction.
   -> remap_for_inline(maps, alloca_base)
     param_ops = maps[0]
     val_remap = maps[1]
@@ -602,6 +604,7 @@ use ./opt_config
         @k2 = r2[0]; @v2 = r2[1]
       elsif @v2 < val_remap.size() && val_remap[@v2] != nil
         @v2 = val_remap[@v2]
+    @at = maps[3] if op == :call && @at == nil && maps.size() == 4
     ex = @extra
     if ex != nil
       if op == :call || op == :intrinsic || op == :call_asm
@@ -1096,7 +1099,7 @@ LL_IPA_SC = i64[4]
                 # A wrapper stays in order for the raw-operand rewrite.
                 # Other expansions go directly onto the LIFO worklist,
                 # avoiding a temporary body and a second copy per call.
-                maps = [param_ops, val_remap, nil]
+                maps = ins.at == nil ? [param_ops, val_remap, nil] : [param_ops, val_remap, nil, ins.at]
                 cb0_insts = cb0.insts
                 n_body = cb0_insts.size() - 1
                 copy_ret = nil
@@ -1157,7 +1160,7 @@ LL_IPA_SC = i64[4]
                 split_blk = true
 
                 ret_incoming = []
-                maps = [param_ops, val_remap, blk_remap]
+                maps = ins.at == nil ? [param_ops, val_remap, blk_remap] : [param_ops, val_remap, blk_remap, ins.at]
                 cbi = 0
                 while cbi < callee.blocks.size()
                   src_b = callee.blocks[cbi]

@@ -7,7 +7,7 @@
   m = {}
   names = [
     "w_puts", "w_print", "w_write_file", "w_read_file",
-    "w_system", "w_exit", "w_raise", "w_zero_divisor", "w_env",
+    "w_system", "w_exit", "w_raise", "w_reraise", "w_env",
     "w_goroutine_spawn", "w_thread_spawn", "w_thread_spawn_slots", "w_flush", "w_read_bytes", "w_read_line_stdin",
     "w_slab_freeze_safe",
     "__w_print", "__w_read_file", "__w_read_file_bytes", "__w_write_file", "__w_system",

@@ -301,7 +301,8 @@ message names the token it expected and the one it saw.
 
 **Fix:** Look at the caret: an unclosed paren or bracket on that line is the
 usual cause, followed by a missing keyword (`in` after `parallel with x`) or a
-generic type list with an empty slot (`Matrix<>`). The `with T in (...)`
+generic type list with an empty slot (`Matrix<>`). "Expected an indented block
+after `if`" means the body is not indented deeper than the line that opens it. The `with T in (...)`
 constraint clause is only legal inside a class or trait body.
 
 ## E_PARSE_EXPECTED_METHOD_NAME
@@ -519,7 +520,9 @@ allowed; bind locals inside the body instead.
 A bare call names a function that does not exist: no source `fn` or `->`
 definition, no class of that name (constructor sugar), no typed overload
 group, and no runtime bridge. Reporting it here beats fabricating a symbol
-that fails at link time.
+that fails at link time. The message suggests the closest function when one is
+near; a name written like a class (`Pointt(3, 4)`) is
+`E_LOWER_UNDEFINED_NAME`.
 
 **Fix:** Check the spelling and that the defining file is reached through
 `use` or the autoload manifest. Methods on an object need a receiver
@@ -613,8 +616,9 @@ w64 bool`, and convert on load/store if the narrower format matters.
 
 ## E_LOWER_QUANTITY_DIMENSION
 
-`+` or `-` between two statically known quantities whose units have different
-dimensions (`2 m + 2 lbs`). The one deliberate exception is information plus
+`+` or `-` between two quantities whose units have different dimensions and are
+known before the program runs (`2 m + 2 lbs`). The message names both units:
+`cannot add m and lbs (dimension mismatch)`. The one deliberate exception is information plus
 energy (`1 PB + 1 J`), kept for the information-thermodynamics use case.
 
 **Fix:** Convert one side to the other's dimension, or multiply/divide

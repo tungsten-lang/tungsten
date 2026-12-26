@@ -4922,6 +4922,21 @@ fn __bi_call_method_1(recv, op_wv, arg) (i64 i64 i64) i64
   raw_store_u64(arg_slot, 0, arg)
   w_method_call_fast(recv, op_wv, arg_slot, 1)
 
+# `+` on two values that do not add, named by their types.
+fn __add_type_error(a, b, a_str, b_str) (i64 i64 i64 i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  if w_exception_wants_error() == 0
+    return w_raise(0)
+  msg = 0 ## i64
+  if a_str != 0
+    msg = w_str_concat(w_str_concat(wvalue_bits("no implicit conversion of "), w_type_name(b)), wvalue_bits(" into String"))
+  elsif b_str != 0
+    msg = w_str_concat(wvalue_bits("String can't be coerced into "), w_type_name(a))
+  else
+    msg = w_str_concat(w_str_concat(wvalue_bits("cannot add "), w_type_name(a)), w_str_concat(wvalue_bits(" and "), w_type_name(b)))
+  w_raise_error_value(wvalue_bits("TypeError"), msg)
+
 fn w_add(a, b) (i64 i64) i64
   Tungsten.export!("w_add")
   if __bi_both_ints?(a, b) != 0
@@ -4953,10 +4968,8 @@ fn w_add(a, b) (i64 i64) i64
     b_char = (((b ## u64) & 0xFFFF_C000_0000_0000) == 0xFFFC_C000_0000_0000) ? 1 : 0
     if (a_str != 0 || a_char != 0) && (b_str != 0 || b_char != 0)
       return w_str_concat(a_str != 0 ? a : w_to_s(a), b_str != 0 ? b : w_to_s(b))
-    if a_str != 0
-      w_raise_error_named(__alg_non_sso_data_ptr(wvalue_bits("TypeError")), __alg_non_sso_data_ptr(wvalue_bits("no implicit conversion into String")))
-    if (__rt_is_obj?(a) == 0 || (a & 15) != 4)
-      w_raise_error_named(__alg_non_sso_data_ptr(wvalue_bits("TypeError")), __alg_non_sso_data_ptr(wvalue_bits("String can't be coerced")))
+    if a_str != 0 || (__rt_is_obj?(a) == 0 || (a & 15) != 4)
+      __add_type_error(a, b, a_str, b_str)
   if (((a ## u64) >> 48) == 0xFFF8) && __rt_is_int?(b) != 0
     ms = (((a << 16) >> 16) + __rt_unbox_int(b)) & 0xFFFF_FFFF_FFFF
     return (0xFFF8_0000_0000_0000 ## i64) | ms
@@ -4977,8 +4990,7 @@ fn w_add(a, b) (i64 i64) i64
     return __bi_call_method_1(a, wvalue_bits("+"), b)
   if __rt_is_obj?(b) != 0 && (b & 15) == 4
     return __bi_call_method_1(b, wvalue_bits("+"), a)
-  w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("cannot add incompatible types")))
-  0
+  __add_type_error(a, b, 0, 0)
 
 fn w_sub(a, b) (i64 i64) i64
   Tungsten.export!("w_sub")

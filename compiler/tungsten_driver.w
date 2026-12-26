@@ -576,6 +576,7 @@ if eval_code != nil
     exit 0
 
   eval_status = 0
+  interp = nil
   begin
     if command == "check"
       eval_path = materialize_eval_source(eval_code)
@@ -613,6 +614,10 @@ if eval_code != nil
         msg = msg.replace(eval_source_alias, "(eval)")
       ccall("w_eputs", msg)
       exit 1
+    if interp != nil
+      ccall("w_flush")
+      ccall("w_eputs", format_compile_error(interp.uncaught_error(err, "(eval)")))
+      exit 1
     if type(err) == "String"
       ccall("w_flush")
       ccall("w_eputs", format_runtime_error(err, "(eval)"))
@@ -630,7 +635,7 @@ if file_path == nil && command != "compile-batch"
 # Handle --lex and AST inspection for files
 if show_lex
   begin
-    source = read_file(file_path)
+    source = read_program(file_path)
     source = ccall("w_algebra_rewrite_source", source)
     lexer = Lexer.new(source, file_path)
     token_count = lexer.tokenize()
@@ -655,7 +660,7 @@ if show_lex
 
 if show_ast || show_canonical_ast
   begin
-    source = read_file(file_path)
+    source = read_program(file_path)
     source = ccall("w_algebra_rewrite_source", source)
     lexer = Lexer.new(source, file_path)
     token_count = lexer.tokenize()
@@ -673,9 +678,10 @@ if show_ast || show_canonical_ast
 
 if command == "run"
   run_status = 0
+  interp = nil
   begin
     if interpret_mode
-      source = read_file(file_path)
+      source = read_program(file_path)
       interp = compiler_image.interpreter(script_args)
       interp.run(source, file_path)
     else
@@ -684,6 +690,10 @@ if command == "run"
     if type(err) == "Hash" && err[:rt] == :compile_error
       ccall("w_flush")
       ccall("w_eputs", emit_compile_error(err))
+      exit 1
+    if interp != nil
+      ccall("w_flush")
+      ccall("w_eputs", format_compile_error(interp.uncaught_error(err, file_path)))
       exit 1
     if type(err) == "String"
       ccall("w_flush")

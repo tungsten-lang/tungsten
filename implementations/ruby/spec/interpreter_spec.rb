@@ -1852,8 +1852,15 @@ RSpec.describe Tungsten::Interpreter do
       expect { run("2 m + 2 lb") }.to raise_error(Tungsten::DimensionError)
     end
 
-    it "reports mass dimension for lbs in mismatch error" do
-      expect { run("2 m + 2 lbs") }.to raise_error(Tungsten::DimensionError, /mass \(lbs\)/)
+    it "names both units in a mismatch error" do
+      expect { run("2 m + 2 lbs") }
+        .to raise_error(Tungsten::DimensionError, "cannot add m and lbs (dimension mismatch)")
+      expect { run("2 m - 2 lbs") }
+        .to raise_error(Tungsten::DimensionError, "cannot subtract m and lbs (dimension mismatch)")
+    end
+
+    it "gives lbs the mass dimension" do
+      expect(Tungsten::Units.dimension_name(run("2 lbs").unit.dimension)).to eq("mass")
     end
 
     it "exponentiates quantities with **" do

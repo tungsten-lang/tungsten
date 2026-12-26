@@ -605,6 +605,16 @@ fn w_loc_line_for_offset(file_id, offset) (i64, i64) i64
     return -1
   (((ptr_load_u32(ent$line_at ## i64, off << 2) ## i64) << 32) >> 32)
 
+# The path a file was registered under, or nil.
+fn w_loc_path(file_id) (i64) i64
+  Tungsten.export!("w_loc_path")
+  fid = __unbox_or_raw_i64(file_id)
+  st = WCompilerArenasState.at(__arenas_state())
+  if fid < 1 || fid > (st$loc_file_count ## i64)
+    return 0
+  ent = WLocFileEntryView.at((st$loc_files ## i64) + (fid - 1) * 32)
+  w_rt_string_n(ent$path ## i64, ent$path_len ## i64)
+
 fn w_loc_col_for_offset(file_id, offset) (i64, i64) i64
   Tungsten.export!("w_loc_col_for_offset")
   fid = __unbox_or_raw_i64(file_id)

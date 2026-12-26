@@ -271,6 +271,16 @@ use wire_constructors
     # exhausted spare field slots"); the crypto and wassat bits did at 128.
   }, 256)
 
+# The files that calls name in the high bits of `:src_col`, because it is not
+# the file of their function. Lowering fills it (call_site_file in
+# lowering/pass_registry.w); it belongs to the module being compiled.
+call_site_files = []
+
+# The file a call's column names, or nil when it is the file of its function.
+-> call_site_other_file(col)
+  file = col >> 16
+  file > 0 && file <= call_site_files.size() ? call_site_files[file - 1] : nil
+
 -> next_call_site_id(mod)
   id = mod[:next_call_site]
   mod[:next_call_site] = id + 1

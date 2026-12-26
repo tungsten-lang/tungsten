@@ -34,8 +34,19 @@ module Tungsten
     end
 
     # An interpolation contains exactly one expression, just like the self-hosted parser.
-    def self.parse_expression_fragment(str, scopes = [])
-      new(str).parse_fragment_expression(scopes)
+    # `at` is its file, row and column, and `source` the text of that file.
+    def self.parse_expression_fragment(str, scopes = [], at: nil, source: nil)
+      parser = new(str)
+      parser.start_fragment(source, *at) if at
+      parser.parse_fragment_expression(scopes)
+    end
+
+    def start_fragment(source, file, row, col)
+      return unless @lexer_adapter
+
+      @file = file
+      @fragment_source = source
+      @lexer_adapter.start_at(source, file, row, col)
     end
 
     def parse_fragment_expression(scopes = [])
@@ -102,7 +113,7 @@ module Tungsten
       col = @token.col || 1
       err = Error.new("syntax on line #{row}: #{msg}")
       err.location = Location.new(@file, row, col)
-      err.source_code = string
+      err.source_code = @fragment_source || string
       err.file_path = @file
       raise err
     end
@@ -797,11 +808,12 @@ module Tungsten
               check_void_value(left)
 
               #{operator_assignment}
+              place = operator_place
 
               next_token_skip_whitespace
 
               right = parse_#{ right_assoc ? name : next_op }
-              left = #{left_assignment}
+              left = (#{left_assignment}).set_location(*place)
             else
               return left
             end
@@ -881,6 +893,11 @@ module Tungsten
       end
     end
 
+    # Where the operator is: an error in the operation is reported there.
+    def operator_place
+      [ @token.file, @token.row, @token.col ]
+    end
+
     def parse_cmp
       left = parse_eql
       next_token while @token.type?(:SP)
@@ -895,11 +912,12 @@ module Tungsten
         operator = @token.type
         cmp_row = @token.row
         cmp_col = @token.col
+        place = operator_place
         next_token_skip_whitespace
         right = parse_eql
         next_token while @token.type?(:SP)
         if operator == :<=>
-          left = BinaryOp.new(left, operator, right)
+          left = BinaryOp.new(left, operator, right).set_location(*place)
         else
           continues = chainable_cmp_operator?(@token.type)
           hidden = (continues || operator == :∈ || operator == :∉) ? "__comparison##{cmp_row}_#{cmp_col}" : nil
@@ -911,7 +929,7 @@ module Tungsten
                          test = Not.new(test) if operator == :∉
                          Begin.new([Assign.new(element, left), test])
                        when :⊆ then Call.new(left, "subset?", [saved])
-                       else BinaryOp.new(left, operator, saved)
+                       else BinaryOp.new(left, operator, saved).set_location(*place)
                        end
           if continues
             if chain.nil?
@@ -952,16 +970,18 @@ module Tungsten
         when :">>"
           check_void_value(left)
           method = @token.type
+          place = operator_place
           next_token_skip_whitespace
           right = parse_add_or_sub
-          left = BinaryOp.new(left, method, right)
+          left = BinaryOp.new(left, method, right).set_location(*place)
         when :"<<"
           return left if @token.row > start_row
           check_void_value(left)
           method = @token.type
+          place = operator_place
           next_token_skip_whitespace
           right = parse_add_or_sub
-          left = BinaryOp.new(left, method, right)
+          left = BinaryOp.new(left, method, right).set_location(*place)
         when :".<<", :".>>"
           # Dot-prefix shifts share shift precedence with the
           # scalar counterparts. Always elementwise — `.<< ` at line start
@@ -969,9 +989,10 @@ module Tungsten
           # AROUND the operator (see CodepointLexer's `when 46` block).
           check_void_value(left)
           method = @token.type
+          place = operator_place
           next_token_skip_whitespace
           right = parse_add_or_sub
-          left = BinaryOp.new(left, method, right)
+          left = BinaryOp.new(left, method, right).set_location(*place)
         else
           return left
         end
@@ -1002,6 +1023,7 @@ module Tungsten
         when :|, :"»"
           check_void_value(left)
           method = @token.type
+          place = operator_place
 
           saved_pos = pos
           scan(/\s+/)
@@ -1022,27 +1044,29 @@ module Tungsten
 
           if unit_match && (unit_match =~ /[\/\*·⋅\^]/ || (Units.known?(unit_match) && !check(/\s*\(/)))
             next_token
-            left = BinaryOp.new(left, method, Var.new(unit_match))
+            left = BinaryOp.new(left, method, Var.new(unit_match)).set_location(*place)
           else
             self.pos = saved_pos
             next_token_skip_whitespace
             right = parse_logical_and
-            left = BinaryOp.new(left, method, right)
+            left = BinaryOp.new(left, method, right).set_location(*place)
           end
         when :"^"
           check_void_value(left)
           method = @token.type
+          place = operator_place
           next_token_skip_whitespace
           right = parse_logical_and
-          left = BinaryOp.new(left, method, right)
+          left = BinaryOp.new(left, method, right).set_location(*place)
         when :".|", :".^"
           # Dot-prefix bitwise-or / bitwise-xor share the
           # logical_or precedence slot with their scalar counterparts.
           check_void_value(left)
           method = @token.type
+          place = operator_place
           next_token_skip_whitespace
           right = parse_logical_and
-          left = BinaryOp.new(left, method, right)
+          left = BinaryOp.new(left, method, right).set_location(*place)
         else
           return left
         end
@@ -1359,11 +1383,12 @@ module Tungsten
         pattern, options = @token.value
         node_and_next_token RegexLiteral.new(pattern, options)
       when :STRING_INTERP
-        parts = @token.value.map do |type, val|
+        parts = @token.value.map do |type, val, row, col|
           if type == :str
             StringLiteral.new(val)
           else
-            Tungsten::Parser.parse_expression_fragment(val, @scopes)
+            at = [ @token.file, row, col ] if row
+            Tungsten::Parser.parse_expression_fragment(val, @scopes, at: at, source: @fragment_source || string)
           end
         end
         node_and_next_token StringInterpolation.new(parts)
@@ -3972,7 +3997,19 @@ module Tungsten
       @scopes.last.include?(name)
     end
 
+    # "an indented block after `if`": the first keyword of the line before, or
+    # the arrow of a definition.
+    def missing_block
+      lines = string.lines
+      lines = lines.first(@token.row - 1) unless @token.type?(:EOF)
+      before = lines.reverse.find { |line| !line.strip.empty? }.to_s
+      opener = before[/\b(?:if|elsif|else|unless|while|until|for|case|when|begin|rescue|ensure|on|go)\b/] || before[/->/]
+      got = @token.type?(:EOF) ? "the end of the file" : "`#{@token.value || @token.type}`"
+      error "expected an indented block#{" after `#{opener}`" if opener}, got #{got}"
+    end
+
     def with_indent(&block)
+      missing_block unless @token.type?(:INDENT)
       consume :INDENT
 
       yield.tap do

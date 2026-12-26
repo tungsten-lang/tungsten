@@ -7,6 +7,7 @@ use cfg
 use ownership
 use escape
 use content_hash
+use call_sites
 use core_reachability
 use emitter
 use target
@@ -770,7 +771,9 @@ use target
     t_free = clock() - free_started_at
 
   hash_started_at = clock()
+  site_markers = release_mode ? [] : call_sites_prepare(mod)
   content_hash_pass(mod, verbose, release_mode, sidemap_path != nil && env("TUNGSTEN_SIDEMAP") != "0")
+  call_sites_hashed(site_markers)
   mod[:content_hash_info_functions] = nil
   t_hash = clock() - hash_started_at
 

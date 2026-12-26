@@ -151,6 +151,19 @@ check("mod84_second_correction", (correct_n + 1) % correct_d, 1)
 check("div84_correct_addback", (correct_n + correct_d - 1).tdiv(correct_d), norm_q)
 check("mod84_correct_addback", (correct_n + correct_d - 1) % correct_d, correct_d - 1)
 
+# For a tiny positive remainder the last digit must survive the
+# low-product check. Just below the next multiple it must lose one.
+# Rotate both outcomes with changing low words and a common prefix.
+tail_q = (1 << 254) + base + 11
+tail_i = 0
+while tail_i < 16
+  tail_d = correct_d + (tail_i << 116) + tail_i * base
+  tail_n = tail_d * tail_q
+  tail_r = (tail_i % 2 == 0) ? 1 : tail_d - 1
+  check("div84_final_borrow", (tail_n + tail_r).tdiv(tail_d), tail_q)
+  check("mod84_final_borrow", (tail_n + tail_r) % tail_d, tail_r)
+  tail_i += 1
+
 # Alternate normalized prefixes that collide in the reciprocal table.
 # Vary each half of the key independently. The discarded low pair of
 # the product can still make the last quotient estimate one too large.

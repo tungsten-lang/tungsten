@@ -2492,7 +2492,9 @@ on arm64
   # Keep the remainder destination in x17, or zero for quotient only.
   # At the last digit, the low divisor pair times qhat is below B^3.
   # A nonzero x5 leaves at least B^3, so no borrow is possible and
-  # the digit is final (6). A zero x5 still needs the full subtraction.
+  # the digit is final. With x5 zero, compare the three remaining
+  # words with the low product at 6. Only the borrow matters, so
+  # SBC can adjust the digit without constructing a new remainder.
   # The reciprocal estimate frees x4 for the high product.
   # R is x4..x7 (high to low), D is x11..x8. Each step consumes the
   # word at byte offset x2. Skip the fifth digit when the leading
@@ -2504,7 +2506,7 @@ on arm64
   # subtracting D while e is in flight, then subtracting eD.
   # Form the addback candidate before checking the estimate so
   # the first correction is branchless. Once the remainder is
-  # below D, skip the second correction on the way to the next digit.
+  # below D, fall through to 8. Only an underestimate needs 9.
   # A borrow means the estimate was one too large (3).
   # When the top pairs match (4), R < D makes the digit B-1, B = 2^64.
   # The new remainder is D + (R-D)*B + next, with R-D in (-B^2, 0).
@@ -2549,15 +2551,10 @@ on arm64
       csel x5, x15, x5, hs
       subs x14, x6, x10
       sbcs x15, x5, x11
-      b.lo 8f
-      add x12, x12, #1
-      mov x6, x14
-      mov x5, x15
+      b.hs 9f
     8:
       orr x14, x17, x2
-      cbnz x14, 5f
-      cbnz x5, 6f
-    5:
+      cbz x14, 6f
       ldr x13, [x1, x2]
       mul x14, x12, x8
       umulh x15, x12, x8
@@ -2583,6 +2580,19 @@ on arm64
     7:
       ret
     6:
+      cbnz x5, 5f
+      ldr x13, [x1, x2]
+      mul x14, x12, x8
+      umulh x15, x12, x8
+      mul x16, x12, x9
+      umulh x4, x12, x9
+      adds x15, x15, x16
+      adc x4, x4, xzr
+      subs xzr, x13, x14
+      sbcs xzr, x7, x15
+      sbcs xzr, x6, x4
+      sbc x12, x12, xzr
+    5:
       str x12, [x0]
       ret
     3:
@@ -2602,6 +2612,11 @@ on arm64
       adcs x5, x15, x10
       adc x4, x11, x12
       b 2b
+    9:
+      add x12, x12, #1
+      mov x6, x14
+      mov x5, x15
+      b 8b
     ASM
 
 on !arm64

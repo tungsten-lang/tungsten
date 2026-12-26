@@ -601,7 +601,7 @@
   write_file(path, rows.to_s())
   nil
 
--> compile_one(file_path, out_path, emit_wire, verbose, intern_algo, emit_ll_only_arg = false, quiet = false)
+-> compile_one(file_path, out_path, emit_wire, verbose, intern_algo, emit_ll_only_arg = false, quiet = false, preflight = true)
   if out_path == nil
     out_path = file_path.ends_with?(".w") ? file_path.replace(".w", ".wc") : (file_path + ".wc")
 
@@ -633,7 +633,7 @@
       return false
     return true
 
-  ok = link_binary(ll_path, out_path, runtime_archive, verbose)
+  ok = link_binary(ll_path, out_path, runtime_archive, verbose, preflight)
   if implicit_ll
     keep_ll_file = keep_implicit_ll?(ok)
     if !retire_implicit_ll_path(ll_path, file_path, keep_ll_file)
@@ -781,7 +781,8 @@
 # the final name, so an already-running instance keeps its old inode — a
 # concurrent `run` of the same script can never truncate a binary that is
 # executing. The child is spawned directly from argv: no shell, no quoting,
-# no job-control chatter on stderr.
+# no job-control chatter on stderr. The staged build is linked without a
+# preflight: the file is renamed at once, and the exec below is its first run.
 -> run_compiled_program(source_path, run_args)
   binary = compiled_run_output_path(source_path)
   stage = binary + ".stage"
@@ -791,7 +792,7 @@
     if run_cache_current?(source_path, stage, binary)
       ok = true
     else
-      ok = compile_one(source_path, stage, false, verbose, intern_algo, false, true)
+      ok = compile_one(source_path, stage, false, verbose, intern_algo, false, true, false)
       if ok
         ok = publish_run_binary(source_path, stage, binary)
   rescue err

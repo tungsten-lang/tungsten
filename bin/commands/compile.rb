@@ -797,9 +797,10 @@ when ".w"
       end
       $stderr.puts "Built #{out_path}"
       # Warm macOS's first-exec malware-scan cache (w_preflight exits at the
-      # top of main under TUNGSTEN_PREFLIGHT).
+      # top of main under TUNGSTEN_PREFLIGHT). Waited for, not detached: see
+      # preflight_linked_binary in compiler/lib/driver/link.w.
       if RUBY_PLATFORM.include?("darwin")
-        system("TUNGSTEN_PREFLIGHT=1 #{Shellwords.escape(out_path)} </dev/null >/dev/null 2>&1 &")
+        system("TUNGSTEN_PREFLIGHT=1 #{Shellwords.escape(out_path)} </dev/null >/dev/null 2>&1")
       end
     else
       # Compile to temp binary and run immediately

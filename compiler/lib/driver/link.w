@@ -408,7 +408,26 @@
   ccall("__w_unlink", tmp_ar) if file?(tmp_ar)
   file?(ar_path) ? ar_path : nil
 
--> link_binary(ll_path, out_path, runtime_objs, verbose = false)
+# Warm macOS's first-exec malware scan now rather than on the user's first
+# run: exec the fresh binary with TUNGSTEN_PREFLIGHT set, which exits at the
+# top of main (w_preflight). The exec is waited for, never detached. The
+# kernel holds an exec until Gatekeeper (syspolicyd) has scanned the file at
+# the path it was launched from, and a caller may rename or delete a link's
+# output as soon as link_binary returns. A detached exec leaves that scan
+# running against a path that can vanish under it, and a scan that finds its
+# file gone can crash syspolicyd (seen on macOS 27.3); launchd then delays the
+# restart by up to 20 minutes, during which every exec of a non-Apple binary
+# on the machine hangs. Waiting adds nothing overall: the scan runs once per
+# file, here or on the first run.
+-> preflight_linked_binary(out_path)
+  on macos
+    pf_path = (out_path.starts_with?("/") || out_path.starts_with?("./")) ? out_path : ("./" + out_path)
+    system("TUNGSTEN_PREFLIGHT=1 " + dev_runtime_shell_quote(pf_path) + " </dev/null >/dev/null 2>&1")
+  nil
+
+# preflight: false when the caller execs the output itself straight away (a
+# preflight would only run that exec twice).
+-> link_binary(ll_path, out_path, runtime_objs, verbose = false, preflight = true)
   same_process_ir = g_incremental[:last_emitted_ll_path] == ll_path && g_incremental[:last_emitted_ll_text] != nil
   ll_probe_text = same_process_ir ? g_incremental[:last_emitted_ll_text] : read_file(ll_path)
   precomputed_lf = same_process_ir ? g_incremental[:last_emitted_link_features] : nil
@@ -538,10 +557,8 @@
     cinder_cmd << dev_runtime_shell_quote(out_path)
     c_res = system(cinder_cmd.to_s())
     log_phase(verbose, "cinder", link_started_at)
-    on macos
-      if c_res == true
-        pf_path = (out_path.starts_with?("/") || out_path.starts_with?("./")) ? out_path : ("./" + out_path)
-        system("TUNGSTEN_PREFLIGHT=1 " + dev_runtime_shell_quote(pf_path) + " </dev/null >/dev/null 2>&1 &")
+    if c_res == true && preflight
+      preflight_linked_binary(out_path)
     if c_res == true && link_cache_slot != nil
       link_artifact_cache_store(link_cache_slot, out_path)
     if c_res == true
@@ -856,12 +873,8 @@
     system("rm -rf " + dev_runtime_shell_quote(g_incremental[:temp_shard_dir]))
     g_incremental[:temp_shard_dir] = nil
   log_phase(verbose, "clang", link_started_at)
-  # Warm macOS's first-exec malware-scan cache now rather than on the user's
-  # first run (see w_preflight in runtime/runtime.c): exec the fresh binary
-  # detached with TUNGSTEN_PREFLIGHT set; it exits at the top of main.
-  on macos
-    if result == true
-      system("TUNGSTEN_PREFLIGHT=1 " + dev_runtime_shell_quote(out_path) + " </dev/null >/dev/null 2>&1 &")
+  if result == true && preflight
+    preflight_linked_binary(out_path)
   if result == true && link_cache_slot != nil
     link_artifact_cache_store(link_cache_slot, out_path)
   if result == true

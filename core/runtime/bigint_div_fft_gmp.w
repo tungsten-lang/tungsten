@@ -2465,6 +2465,8 @@ fn __bdiv_mod84_preinv(tls, d1, d0) (i64 i64 i64) i64
   dinv
 
 on arm64
+  # Save rem in x17 before loading the first window. x4 is free
+  # for the high product once the reciprocal estimate has consumed it.
   # R is x4..x7 (high to low), D is x11..x8. Each step consumes the
   # word at byte offset x2. Skip the fifth digit when the leading
   # words alone prove it is zero. Otherwise start with the carry in x4.
@@ -2474,10 +2476,11 @@ on arm64
   # A borrow means the estimate was one too large (3).
   # When the top pairs match (4), R < D makes the digit B-1, B = 2^64.
   # The new remainder is D + (R-D)*B + next, with R-D in (-B^2, 0).
-  fn __bdiv_divmod_84_words(q, un, vn, dinv, top) (i64 i64 i64 i64 i64) i64
+  fn __bdiv_divmod_84_words(q, un, vn, dinv, top, rem) (i64 i64 i64 i64 i64 i64) i64
     asm <<~ASM
       ldp x8, x9, [x2]
       ldp x10, x11, [x2, #16]
+      mov x17, x5
       ldp x7, x6, [x1, #40]
       ldr x5, [x1, #56]
       mov x2, #32
@@ -2520,12 +2523,12 @@ on arm64
       mul x14, x12, x8
       umulh x15, x12, x8
       mul x16, x12, x9
-      umulh x17, x12, x9
+      umulh x4, x12, x9
       adds x15, x15, x16
-      adc x17, x17, xzr
+      adc x4, x4, xzr
       subs x13, x13, x14
       sbcs x7, x7, x15
-      sbcs x6, x6, x17
+      sbcs x6, x6, x4
       sbcs x4, x5, xzr
       mov x5, x6
       mov x6, x7
@@ -2535,8 +2538,8 @@ on arm64
       str x12, [x0, x2]
       subs x2, x2, #8
       b.hs 1b
-      stp x7, x6, [x1]
-      stp x5, x4, [x1, #16]
+      stp x7, x6, [x17]
+      stp x5, x4, [x17, #16]
       ret
     3:
       sub x12, x12, #1
@@ -2575,7 +2578,11 @@ on !arm64
     raw_store_u64(rp, 8, old1 - sub1)
     hi1 + cy1 + __rt_ult64(old1, sub1)
 
-  fn __bdiv_divmod_84_words(q, un, vn, dinv, top) (i64 i64 i64 i64 i64) i64
+  fn __bdiv_divmod_84_words(q, un, vn, dinv, top, rem) (i64 i64 i64 i64 i64 i64) i64
+    # The portable loop updates its eight-word dividend in place.
+    if un != rem
+      raw_memcpy(rem, un, 64)
+      un = rem
     win = un + 96
     r1p = win + 40
     r0p = win + 48
@@ -2648,34 +2655,50 @@ fn __bdiv_shl4(dst, src, shift, carry) (i64 i64 i64 i64) i64
   raw_store_u64(dst, 24, (d << shift) | __rt_lshr64(c, rsh))
   __rt_lshr64(d, rsh)
 
-# Normalize once for quotient, remainder and paired requests. The extra
-# high numerator word stays separate. The kernel overwrites the low four
-# words of un with the normalized remainder only after consuming them.
-fn __bdiv_mag_div_84(u, v, r_out) (i64 i64 i64) i64
+# Positive canonical inputs of eight and four limbs give a four-
+# or five-limb quotient, always boxed. A negative signed high word
+# means the divisor already has its top bit set.
+fn __bdiv_quotient_84(u, v) (i64 i64) i64
+  d1 = raw_load_u64(v, 24)
+  if d1 >= 0
+    return __bi_box(__bdiv_mag_div_84(u, v, 0))
   cache = __bi_tls_slot(0)
   tls = __bi_workspace(__bi_pool_from_cache(cache))
-  un = tls + 9216
+  dinv = __bdiv_mod84_preinv(tls, d1, raw_load_u64(v, 16))
+  q = __bi_alloc_exact_from_tls(cache, 8)
+  __bdiv_divmod_84_words(q + 16, u, v, dinv, 0, tls + 9216)
+  raw_store_u32(q, 4, raw_load_u64(q, 48) != 0 ? 5 : 4)
+  __bi_box(q)
+
+# Only shifted inputs need normalization. The kernel returns the
+# remainder in the low half of the eight-word scratch buffer, even
+# when the original dividend can be read directly.
+fn __bdiv_mag_div_84(u, v, r_out) (i64 i64 i64) i64
+  Tungsten.noinline!
+  cache = __bi_tls_slot(0)
+  tls = __bi_workspace(__bi_pool_from_cache(cache))
+  un = u
   vn = v
   top = 0 ## i64
   shift = clz(raw_load_u64(v, 24))
   if shift != 0
+    un = tls + 9216
     vn = un + 64
     __bdiv_shl4(vn, v, shift, 0)
     carry = __bdiv_shl4(un, u, shift, 0)
     top = __bdiv_shl4(un + 32, u + 32, shift, carry)
-  else
-    raw_memcpy(un, u, 64)
   dinv = __bdiv_mod84_preinv(tls, raw_load_u64(vn, 24), raw_load_u64(vn, 16))
   # Eight significant limbs give a four- or five-word quotient. The raw
   # magnitude interface may also supply a zero-padded numerator.
   q = __bi_alloc_exact_from_tls(cache, 8)
-  __bdiv_divmod_84_words(q + 16, un, vn, dinv, top)
+  __bdiv_divmod_84_words(q + 16, un, vn, dinv, top, tls + 9216)
   qsz = 5 ## i64
   while qsz > 0 && raw_load_u64(q, 8 + qsz * 8) == 0
     qsz -= 1
   raw_store_u32(q, 4, qsz)
   if r_out != 0
     r = __bi_alloc_hot_from_tls(cache, 4)
+    un = tls + 9216
     r0 = raw_load_u64(un, 16)
     r1 = raw_load_u64(un, 24)
     if shift != 0
@@ -4840,7 +4863,7 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
       if q63 != 0
         return (ccall_nobox("w_rt_bigint_finish_mag_sub", q63 ## i64) ## i64) + 0
     if as_sz == 8 && bs_sz == 4
-      return (ccall_nobox("w_rt_bigint_finish_mag_sub", __bdiv_mag_div_84(aa + 16, bb + 16, 0) ## i64) ## i64) + 0
+      return __bdiv_quotient_84(aa + 16, bb + 16)
     if bs_sz >= 4 && as_sz > 0 && (as_sz & 1) == 0 && bs_sz == (as_sz >> 1)
       if bs_sz < 16
         qt = __bdiv_mag_div_q_tri_cert(aa + 16, as_sz, bb + 16, bs_sz)
@@ -9722,19 +9745,14 @@ on arm64
   fn __bdiv_exact_solve8(a, b, low) (i64 i64 i64) i64
     Tungsten.alwaysinline!
     tls = __bi_tls_slot(0)
-    # The pool address is stable across the result allocation. Load
-    # it alongside the hot slot so the two reads can overlap.
-    pool = raw_load_u64(tls, 0)
     out = __bi_alloc_exact_from_tls(tls, 8)
-    # Pass the table straight to the kernel on a hit. This keeps
-    # the branch that merges table pointers off the repeated path.
+    if raw_load_u64(tls, 48) == 0
+      return __bdiv_exact_run8(out, a, b, tls, low, 0)
+    pool = raw_load_u64(tls, 0)
     if pool != 0
       table = raw_load_u64(pool, 0)
       if table != 0
         return __bdiv_exact_run8(out, a, b, tls, low, table)
-    # Both inline paths in __bdiv_exact_eight rely on this check.
-    if raw_load_u64(tls, 48) == 0
-      return __bdiv_exact_run8(out, a, b, tls, low, 0)
     __bdiv_exact_run8(out, a, b, tls, low, __bdiv_create_table(tls))
 
   fn __bdiv_exact_run8(out, a, b, tls, low, table) (i64 i64 i64 i64 i64 i64) i64

@@ -113,6 +113,18 @@ check("prefix_equal_mod", equal % den, 18)
 check("prefix_above_div", above / den, radix + 1)
 check("prefix_above_mod", above % den, 35)
 
+# A divisor with bit 255 set needs no shift. Its remainder must
+# land in scratch even when the kernel reads the dividend directly.
+norm_d = (1 << 255) + base + 5
+norm_q = radix - base - 1
+norm_r = norm_d - 3
+norm_n = norm_d * norm_q + norm_r
+check("div84_normalized", norm_n / norm_d, norm_q)
+check("div84_preserves_input", norm_n, norm_d * norm_q + norm_r)
+check("mod84_normalized", norm_n % norm_d, norm_r)
+check("mod84_preserves_input", norm_n, norm_d * norm_q + norm_r)
+check("divmod84_preserves_divisor", norm_d, (1 << 255) + base + 5)
+
 # Shift by 63 and carry into a fifth quotient word. Subtracting one
 # from a multiple forces the last estimate to borrow and add back D.
 narrow_top = base ** 3 + base ** 2 + 3

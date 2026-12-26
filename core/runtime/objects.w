@@ -1846,6 +1846,8 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
     if sym == w_str_to_sym(w_rt_string_n_cstr_6(0x6574656C6564)) && __argc_in?(argc, 1, 1) # :delete
       return w_hash_delete(recv, ptr_load_u64(slots) ## i64)
     if __sym_eq_ascii(sym, 0x21656772656D, 0, 6) && __argc_in?(argc, 1, 1) # :merge!
+      if (WHashMetaView.at(recv & -16)$flags & 1) != 0
+        w_raise_cstr_msg("FrozenError: cannot modify frozen Hash")
       other_v = ptr_load_u64(slots) ## i64
       if __wv_is_hash?(other_v)
         ohm = WHashMetaView.at(other_v & -16)
@@ -1858,16 +1860,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
           oi += 1
       return recv
     if sym == __wv_sso_sym4(101, 97, 99, 104) && __argc_in?(argc, 1, 1) # :each
-      cl = ptr_load_u64(slots, (argc - 1) << 3) ## i64
-      hm = WHashMetaView.at(recv & -16)
-      used = hm$used ## i64
-      i = 0
-      while i < used
-        hk = ptr_load_u64(hm$keys ## i64, i << 3) ## i64
-        if hk != 4
-          w_closure_call_2(cl, hk, ptr_load_u64(hm$values ## i64, i << 3) ## i64)
-        i += 1
-      return recv
+      return w_hash_each(recv, ptr_load_u64(slots) ## i64)
     if sym == __wv_sso_sym4(115, 105, 122, 101) && __argc_in?(argc, 0, 0) # :size
       return __wv_box_int(WHashMetaView.at(recv & -16)$count ## i64)
   if __wv_is_strbuf?(recv)

@@ -71,22 +71,27 @@ def threshold(open_case):
                    [-5, 4, 8], [-5, -4, 9], [5]]
 
 
-def resource(open_case):
-    # Three choices, four relays, two shared colors. Permute signs
+def resource(open_case, n=4):
+    # Three choices, n relays, two shared colors. Permute signs
     # and reverse alternate color lists to require reconstruction.
-    picks = [list(range(j, j+4)) for j in (1, 5, 9)]
+    picks = [list(range(j*n+1, (j+1)*n+1)) for j in range(3)]
+    relay, token = 3*n+1, 4*n+1
     rows = list(picks)
     for j, column in enumerate(zip(*picks)):
-        r = 13+j
+        r = relay+j
         rows.extend([[-x, r] for x in column])
         rows.extend([[-a, -b] for a, b in combinations(column, 2)])
-        a, b = 17+2*j, 18+2*j
+        a, b = token+2*j, token+2*j+1
         rows.append([-r, a, b] if j % 2 else [b, -r, a])
         for k in range(j):
             for color in range(2):
                 if not (open_case and (j, k, color) == (1, 0, 0)):
-                    rows.append([-r, -13-k, -a-color, -17-2*k-color])
+                    rows.append([-r, -relay-k, -a-color, -token-2*k-color])
     return [[-x if x % 3 == 0 else x for x in row] for row in rows]
+
+
+def wide_resource(open_case):
+    return resource(open_case, 129)
 
 
 def slot(open_case, n=4):
@@ -728,18 +733,72 @@ def full_resolution(open_case):
     return resolution(open_case, complete=True)
 
 
+def split(open_case):
+    # Column two selects a half. The bottom cross pairs are only
+    # forbidden on their respective paths. Duplicating a witness
+    # instead of covering both makes the formula satisfiable.
+    rows = [[1, 2], [3, 4], [5, 6], [7, 8]]
+    rows += [[-x, -y] for x in (2, 4) for y in (6, 8)]
+    return rows + [[-1, -3, 2, 4, 6, 8], [-1, -3, -6], [-1, -3, -6 if open_case else -8],
+                   [-5, -7, -2], [-5, -7, -4]]
+
+
 def overlap(open_case):
     return [[-1, -2], [-3, -4], [1, 3], [1, 4], [2, 3]] + ([] if open_case else [[2, 4]])
+
+
+def branches(open_case):
+    # Eight possible failures with a shared cause. The last alternative
+    # is satisfiable when one implication is removed. Pad the output
+    # index to exercise automatic dispatch for wide circuits.
+    rows = []
+    for wire in range(2, 10):
+        rows.append([-wire, 1])
+        if not open_case or wire != 9:
+            rows.append([-wire, -1])
+    rows.append([10, 2, 3])
+    rows.extend([11 + i, -10 - i, 4 + i] for i in range(5))
+    return rows + [[16385, -15, 9], [-16385]]
+
+
+def exercise_prefix(binary, checker, folder):
+    # Propagation along a chain emits several chunks before CDCL handles
+    # the remaining pigeonhole formula. Stdout keeps the prefix in memory.
+    cnf, proof = folder / "prefix.cnf", folder / "prefix.drat"
+    env = {k: v for k, v in os.environ.items() if not k.startswith("WASSAT_")}
+    env["WASSAT_DRAT_ARM"] = "heavy"
+    cmd = [binary, cnf, "--sequential", "--drat"]
+    n = 95000
+    for opened in (False, True):
+        rows = hall(opened)
+        with cnf.open("w") as stream:
+            stream.write(f"p cnf {n} {len(rows) + n - 12}\n13 0\n")
+            for i in range(14, n + 1):
+                stream.write(f"-{i - 1} {i} 0\n")
+            for row in rows:
+                stream.write(" ".join(map(str, row)) + " 0\n")
+        result = subprocess.run([*cmd, proof], env=env, capture_output=True, timeout=20)
+        if opened:
+            assert result.returncode == 10 and not proof.exists(), result
+        else:
+            reference = subprocess.run([*cmd, "-"], env=env, capture_output=True, timeout=20)
+            assert result.returncode == reference.returncode == 20, result
+            assert len(reference.stdout) > 2 * 1024**2 and reference.stdout == proof.read_bytes()
+            replay = subprocess.run([checker, cnf, proof], text=True, capture_output=True, timeout=20)
+            assert replay.returncode == 0 and "s VERIFIED" in replay.stdout.splitlines(), replay
 
 
 def exercise(binary, checker, folder, fixture, arm=None):
     cnf, proof = folder / "test.cnf", folder / "test.drat"
     env = {k: v for k, v in os.environ.items() if not k.startswith("WASSAT_")}
-    if arm:
-        env["WASSAT_DRAT_ARM"] = arm
+    if arm or fixture is branches:
+        if fixture is branches:
+            env["WASSAT_LONG_SEARCH"] = "1"
+        else:
+            env["WASSAT_DRAT_ARM"] = arm
         cmd = [binary, cnf, "--sequential", "--drat", proof]
     else:
-        modes = {balance: "matching", partial_hall: "hall", triple_capacity: "hall",
+        modes = {balance: "matching", partial_hall: "hall", triple_capacity: "hall", wide_resource: "resource",
                  shared_slots: "slot", tight_slots: "slot", projected_cases: "cases",
                  full_resolution: "resolution", full_tables: "tables", sum_counts: "sum",
                  factored_trace: "trace", recoded_product: "product", ordinary_product: "product",
@@ -768,9 +827,11 @@ def exercise(binary, checker, folder, fixture, arm=None):
                 assert proof.read_text().splitlines().count("0") == 1
         if opened:
             # Reuse the destination to catch stale proofs on declined inputs.
-            assert r.returncode == (10 if arm else 0) and not proof.exists(), (cmd, r)
+            assert r.returncode == (10 if arm or fixture is branches else 0) and not proof.exists(), (cmd, r)
         else:
             assert r.returncode == 20 and "s UNSATISFIABLE" in r.stdout.splitlines(), (cmd, r)
+            if fixture is branches:
+                assert "c lane: branches" in r.stdout.splitlines(), (cmd, r)
             if fixture is small_product:
                 lines = proof.read_text().splitlines()
                 assert lines[-1] == "0" and lines.count("0") == 1
@@ -789,14 +850,18 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="wassat-drat-") as tmp:
         fixtures = (matching, hall, partial_hall, triple_capacity, slot, shared_slots, tight_slots,
-                    window, mux, threshold, residue, resource, balance,
+                    window, mux, threshold, residue, resource, wide_resource, balance,
                     tables, full_tables, resolution, full_resolution, trace, factored_trace, cases, projected_cases,
                     twins, block, mixed, bdd, adder, chart, fold, synthesis,
                     ordinary_product, recoded_product, word_product, small_product,
                     sum_counts, quota, circuit, closure, mux_closure, xor_closure, swept_closure,
-                    overlap, ramsey, sparse_ramsey, path, independent, mycielski, obligation, empty_obligation, teacher)
+                    overlap, split, branches, ramsey, sparse_ramsey, path, independent, mycielski,
+                    obligation, empty_obligation, teacher)
         for fixture in fixtures:
             exercise(args.wassat.resolve(), args.drat_trim.resolve(), Path(tmp), fixture)
-        for mode in ("scout", "light", "heavy"):
+        modes = ("scout", "light", "heavy", "staged")
+        for mode in modes:
             exercise(args.wassat.resolve(), args.drat_trim.resolve(), Path(tmp), hall, mode)
-    print(f"{len(fixtures)+3} verified DRAT proofs and {len(fixtures)+3} open controls")
+        exercise_prefix(args.wassat.resolve(), args.drat_trim.resolve(), Path(tmp))
+    count = len(fixtures) + len(modes) + 1
+    print(f"{count} verified DRAT proofs and {count} open controls")

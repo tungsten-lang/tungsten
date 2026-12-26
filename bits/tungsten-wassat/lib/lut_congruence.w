@@ -333,3 +333,78 @@ use atomic_stop
   z = ccall("__w_arr_store_rel", res, 0, -1)
   won = wassat_stop_publish(stop, -1)
   -1
+
+# An output-first, topologically ordered encoding can be processed in
+# one pass, without the dependency graph used by wassat_lut_refute.
+# Read original units first, including comparator assertions. Every
+# folded output follows from the full truth table of its clause group.
+# A one-way output may only close an already falsified original clause.
+-> wassat_lut_ordered(f, m, deadline)
+  nv = f["nvars"]; nc = f["flat_ncl"]
+  return false if nv < 2 || nv > 4000000 || nc < 3 || nc > 16000000 || f["flat_lits_bits"] == 32
+  lits = f["flat_lits"] ## i64[]
+  offs = f["flat_offs"] ## i64[]
+  lens = f["flat_lens"] ## i64[]
+  return false if lens[0] != 1 || lens[nc-1] != 1
+  values = i64[nv+1]
+  v = 1
+  while v <= nv
+    values[v] = v+1
+    v += 1
+  ci = 0
+  while ci < nc
+    return false if lens[ci] < 1 || lens[ci] > 5
+    if lens[ci] == 1
+      x = lits[offs[ci]]
+      values[x.abs] = x > 0 ? 1 : -1
+    ci += 1
+  size = 16
+  while size < 2*nv
+    size *= 2
+  keys = i64[6*(nv+2)]
+  slots = i64[size]
+  program = i64[8]; scratch = i64[8]
+  arity = i64[nv+1]; args = i64[4*(nv+1)]; table = i64[nv+1]
+  prev = 0
+  ci = 0
+  while ci < nc
+    if lens[ci] == 1
+      ci += 1
+      next
+    return false if (m[1] & 4095) == 0 && clock_ms() >= deadline
+    v = lits[offs[ci]].abs
+    return false if v <= prev
+    prev = v
+    last = ci+1
+    while last < nc && lens[last] > 1 && lits[offs[last]].abs == v
+      last += 1
+    return false if last-ci > 16
+    if wassat_gm_decode_rows(lits,offs,lens,ci,last,v,args,arity,table)
+      program[0] = arity[v]
+      program[5] = table[v]
+      j = 0
+      while j < arity[v]
+        x = args[4*v+j]
+        return false if x >= v
+        program[j+1] = x
+        j += 1
+      # Node 1 is true. Giving gate v its own fresh ID v+1 is safe
+      # because every earlier gate can only depend on smaller IDs.
+      value = wassat_lut_normalize(program,0,values,keys,slots,size-1,scratch,m,v+1)
+      return false if value == 0
+      if values[v].abs == 1
+        return true if values[v] == -value
+      else
+        values[v] = value
+      m[1] += 1
+    else
+      while ci < last
+        j = 0
+        while j < lens[ci]
+          lit = lits[offs[ci]+j]
+          break unless values[lit.abs] == (lit > 0 ? -1 : 1)
+          j += 1
+        return true if j == lens[ci]
+        ci += 1
+    ci = last
+  false

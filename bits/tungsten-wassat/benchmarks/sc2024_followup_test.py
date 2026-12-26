@@ -1,6 +1,8 @@
 import csv
-from itertools import combinations
+import hashlib
+from itertools import combinations, permutations
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 
@@ -29,6 +31,9 @@ class AuditTest(unittest.TestCase):
                              ("domains", {"certificate": "0"}),
                              ("breaks", {"certificate": "-1"}),
                              ("width", {"certificate": "5 6"}),
+                             ("transversal", {"certificate": "16 5 2 1"}),
+                             ("transversal", {"lane": "other"}),
+                             ("transversal", {"checker": ""}),
                              ("periods", {"certificate": "0"}),
                              ("layers", {"evidence": "published", "checker": "",
                                          "certificate": "", "replay_s": ""})):
@@ -57,6 +62,73 @@ class AuditTest(unittest.TestCase):
                     writer.writerows(rows)
                 with self.assertRaises(ValueError):
                     followup.audit(path)
+
+
+class TransversalTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.binary = followup.build_transversal(folder.name)
+        cls.path = Path(folder.name) / "test.cnf"
+
+    @staticmethod
+    def fixture(n, k, tight):
+        edges = {frozenset((i, j)): j*(j-1)//2+i+1 for i, j in combinations(range(n), 2)}
+        triples = {frozenset(t): i for i, t in enumerate(combinations(range(n), 3), len(edges)+1)}
+        squares = {frozenset(edges[frozenset((p[i-1], p[i]))] for i in range(4))
+                   for p in permutations(range(n), 4)}
+        rows = [[-x for x in cycle] for cycle in squares]
+        rows += [[e, -t] for s, t in triples.items() for pair, e in edges.items() if pair <= s]
+        if tight:
+            rows += [[-e] + [t for s, t in triples.items() if pair <= s] for pair, e in edges.items()]
+        cover = edges if tight else triples
+        rows += [[x for s, x in cover.items() if v in s] for v in range(n)]
+        for size in range(1, k+1):
+            for subset in combinations(range(n), size):
+                rows.append([e for pair, e in edges.items() if pair <= set(subset)] +
+                            [t for s, t in triples.items() if s.isdisjoint(subset)])
+        return rows
+
+    def check(self, rows, n, k):
+        m = max(abs(x) for row in rows for x in row)
+        self.path.write_text(f"p cnf {m} {len(rows)}\n" +
+                             "".join(" ".join(map(str, reversed(r))) + " 0\n" for r in reversed(rows)))
+        return subprocess.run([self.binary, self.path, str(n), str(k)], capture_output=True, text=True)
+
+    def test_complete_and_missing_premises(self):
+        for tight in (False, True):
+            rows = self.fixture(5, 1, tight)
+            self.assertEqual(self.check(rows, 5, 1).returncode, 0)
+            self.assertEqual(self.check(self.fixture(5, 3, tight), 5, 3).returncode, 0)
+            # Replace a square, implication, coverage or exclusion with a duplicate.
+            for i in [0, 15, -10, -1] + ([45] if tight else []):
+                broken = rows.copy()
+                broken[i] = rows[1]
+                with self.subTest(tight=tight, index=i):
+                    self.assertNotEqual(self.check(broken, 5, 1).returncode, 0)
+
+    def test_disconnected_triangles_and_optional_edges(self):
+        for tight in (False, True):
+            # Two disjoint triangles satisfy the limit-one instance.
+            rows = self.fixture(6, 1, tight)
+            model = {1, 2, 3, 10, 14, 15, 16, 35}
+            self.assertTrue(all(any((abs(x) in model) == (x > 0) for x in row) for row in rows))
+            opened = self.check(rows, 6, 1)
+            self.assertNotEqual(opened.returncode, 0)
+            self.assertIn("without a small independent transversal", opened.stderr)
+            proved = self.check(self.fixture(6, 2, tight), 6, 2)
+            self.assertEqual(proved.returncode, 0, proved.stderr)
+            self.assertIn("1 triangle families " + ("1" if tight else "2") + " graphs", proved.stdout)
+
+    def test_replay_checks_input_and_graph_counts(self):
+        self.check(self.fixture(6, 2, False), 6, 2)
+        row = {"instanceid": self.path.stem, "input_sha256": hashlib.sha256(self.path.read_bytes()).hexdigest(),
+               "evidence": "transversal", "certificate": "6 2 1 2"}
+        followup.check_file(row, None, self.path.parent, self.binary)
+        for change in ({"certificate": "6 2 1 1"}, {"input_sha256": "0" * 64}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                followup.check_file({**row, **change}, None, self.path.parent, self.binary)
 
 
 class StructureTest(unittest.TestCase):

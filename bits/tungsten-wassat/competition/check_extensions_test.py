@@ -49,6 +49,31 @@ class ForwardCheckerTest(unittest.TestCase):
         self.guarded("9 -3 0\n-9 4 0\n", False, "--large")
         self.guarded("3 0\n", False, "--large")
 
+    def test_paths_allow_extensions_then_restore_the_root_for_coverage(self):
+        # Fresh 9 is equivalent to 3. Its negation can be proved by
+        # splitting on 1 under guard 9. The cover can then use -3.
+        begin = "-9 3 0\n9 -3 0\nc wassat paths\n"
+        end = "c wassat cover\n"
+        self.guarded(begin + "-9 1 0\n-9 -1 0\n-9 0\n" + end + "-3 0\n", True, "--large")
+        self.guarded(begin + "-9 0\n" + end, False, "--large")
+        self.guarded(begin + "-9 -4 0\n" + end + "-4 0\n", False, "--large")
+        self.guarded(begin + "-9 10 0\n" + end, False, "--large")
+        # RAT must not exploit the forgotten occurrence of -9.
+        self.guarded("9 3 0\nc wassat paths\n-9 1 0\n" + end + "9 0\n", False, "--large")
+
+    def test_path_basis_keeps_only_checked_additions(self):
+        basis = "c wassat basis\n"
+        core = "1 2 0\n1 -2 0\n-1 2 0\n-1 -2 0\n"
+        paths = "-9 3 0\n9 -3 0\nc wassat paths\n"
+        finish = "-9 1 0\n-9 -1 0\n-9 0\nc wassat cover\n-3 0\n"
+        self.guarded(basis + core + paths + finish, True, "--large")
+        self.guarded(basis + "3 0\n" + core + paths + finish, False, "--large")
+        # Without the core even the first guarded step fails. A second
+        # marker starts a new subset, with no inherited premises.
+        self.guarded(basis + paths + finish, False, "--large")
+        self.guarded(basis + core + basis + paths + finish, False, "--large")
+        self.guarded(basis + core + paths + "-9 1 0\nc wassat cover\n9 0\n", False, "--large")
+
     def test_guard_changes_restore_the_root(self):
         self.guarded("3 4 0\n-3 -4 0\n", True)
         self.guarded("3 4 0\n4 0\n", False)

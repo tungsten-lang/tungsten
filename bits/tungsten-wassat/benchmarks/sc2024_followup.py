@@ -5,6 +5,8 @@ import csv
 import gzip
 import hashlib
 import math
+import subprocess
+import tempfile
 from collections import Counter
 from pathlib import Path
 
@@ -65,13 +67,14 @@ def validate(row, original):
         raise ValueError("invalid or conflicting verdict")
     if result == "sat" and kind != "model":
         raise ValueError("missing SAT model")
-    if result == "unsat" and kind not in ("published", "drat", "layers", "capacity", "domains", "breaks", "width", "periods"):
+    checker = {"model": "check", "drat": "finalchecker22", "layers": "check_layers",
+               "capacity": "check_mdd", "domains": "check_domains", "breaks": "check_breaks",
+               "width": "check_width", "periods": "check_periods",
+               "transversal": "check_transversal", "published": ""}
+    if result == "unsat" and (kind == "model" or kind not in checker):
         raise ValueError("unconfirmed refutation")
     if kind == "published" and original["published"] != result:
         raise ValueError("no published confirmation")
-    checker = {"model": "check", "drat": "finalchecker22", "layers": "check_layers",
-               "capacity": "check_mdd", "domains": "check_domains", "breaks": "check_breaks",
-               "width": "check_width", "periods": "check_periods", "published": ""}
     if row["checker"] != checker[kind]:
         raise ValueError("wrong checker")
     if kind in ("model", "drat"):
@@ -79,7 +82,7 @@ def validate(row, original):
             raise ValueError("missing artifact digest")
     elif row["evidence_sha256"]:
         raise ValueError("unexpected artifact")
-    if kind in ("layers", "capacity", "domains", "breaks", "width", "periods", "drat"):
+    if kind not in ("model", "published"):
         replay = float(row["replay_s"])
         if not math.isfinite(replay) or replay <= 0:
             raise ValueError("invalid replay time")
@@ -112,11 +115,23 @@ def validate(row, original):
     elif kind == "domains":
         if row["lane"] != "sgi_mcsplit" or int(row["certificate"]) < 1:
             raise ValueError("invalid domain enumeration")
+    elif kind == "transversal":
+        n, k, families, graphs = map(int, row["certificate"].split())
+        if (row["lane"] != "triangle_transversal" or not 1 <= k <= n or not 3 <= n <= 18
+                or not 0 < families <= graphs):
+            raise ValueError("invalid transversal enumeration")
     elif row["certificate"]:
         raise ValueError("unexpected certificate")
 
 
-def check_file(row, archives, inputs):
+def build_transversal(folder):
+    binary = Path(folder) / "check_transversal"
+    source = Path(__file__).with_name("check_transversal.cpp")
+    subprocess.run(["c++", "-std=c++17", "-O3", source, "-o", binary], check=True)
+    return binary
+
+
+def check_file(row, archives, inputs, transversal=None):
     h = row["instanceid"]
     if archives and row["evidence_sha256"]:
         folder, suffix = (row["trial"], ".model.gz") if row["result"] == "sat" else ("proof", ".drat.gz")
@@ -150,6 +165,12 @@ def check_file(row, archives, inputs):
         elif row["evidence"] == "domains":
             if domains(clauses(path)) != int(row["certificate"]):
                 raise ValueError("domain enumeration disagrees")
+        elif row["evidence"] == "transversal":
+            n, k, families, graphs = row["certificate"].split()
+            expected = f"VERIFIED UNSAT {n} vertices {k} limit {families} triangle families {graphs} graphs"
+            result = subprocess.run([transversal, path, n, k], capture_output=True, text=True)
+            if result.returncode or result.stdout.strip() != expected:
+                raise ValueError(f"transversal enumeration disagrees for {path}: {result.stderr.strip()}")
         else:
             capacity(clauses(path), list(map(int, row["certificate"].split())))
 
@@ -169,13 +190,20 @@ def audit(path=LEDGER, archives=None, inputs=None):
             raise ValueError("foreign, duplicate or malformed trial")
         seen.add(trial)
         validate(row, original[h])
-        check_file(row, archives, inputs)
         if row["result"] in ("sat", "unsat"):
             if h in decisions:
                 raise ValueError("double-counted decision")
             decisions[h] = row
     if len(original) != 144 or {h for h, _ in seen} != original.keys():
         raise ValueError("incomplete follow-up")
+    if inputs:
+        with tempfile.TemporaryDirectory() as folder:
+            checker = build_transversal(folder)
+            for row in decisions.values():
+                check_file(row, archives, inputs, checker)
+    elif archives:
+        for row in decisions.values():
+            check_file(row, archives, None)
     return attempts, decisions
 
 

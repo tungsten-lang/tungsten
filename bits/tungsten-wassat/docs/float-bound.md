@@ -107,3 +107,55 @@ one for the constant. Imperfect cancellation is safe. At most eight
 weights, each at most 2^20, multiply entries of magnitude at most
 2^31. Even after the factor of ten and the sum over seven columns,
 the calculation fits in a signed 64-bit word.
+
+## Guarded binary32 words
+
+The [guarded decoder](../lib/float_guards.w) handles a second encoding.
+The output is the last literal of each defining clause. Wide conjunctions
+require all the binary implications and the matching reverse implication.
+For small gates the decoder enumerates the allowed polarities on every
+fanin tuple. Two binary clauses can also identify a literal with another
+literal or its complement. Only a topologically ordered set of the
+resulting definitions enters the exhaustive product check.
+
+The guards themselves suggest a word layout. The two clauses for a mux
+select different conjunctions of bit equalities. The common variables of
+these two arms suggest the destination bits. Propagating powers of two
+with the comparisons relaxed proposes a column and scale for each product.
+Propagating small positive inputs suggests which way the comparison goes.
+A row with a shared product can be skipped. Skipping a constraint weakens
+the system and may prevent a contradiction.
+
+The local SAT queries drop whole clauses outside the selected cone and
+retain distinct identifiers for all original variables inside it. Each
+query checks the proposed word against the reference computation. The
+guarded encoding starts accumulation at negative zero. This affects
+the sign and intermediate total when the first product is subnormal.
+The error estimate and final integer check apply to either initial zero.
+
+### Independent replay
+
+Set `WASSAT_FLOAT_WITNESS=1` to write the selected input pins, variable
+ranges, products, comparison ports and weights as DIMACS comments on
+standard output. The witness is optional and is only emitted after a
+successful guarded refutation. It is a structural certificate, separate
+from DRAT. A build of Wassat needs no external SMT library.
+
+The [independent checker](../competition/check_guarded_float.cpp) uses
+the Z3 C++ library for bit-vector implications. Build it with Z3 on
+the compiler's include and library paths.
+
+```sh
+WASSAT_LONG_SEARCH=1 WASSAT_FLOAT_WITNESS=1 \
+  wassat input.cnf --sequential --fast > witness.txt
+c++ -O3 -std=c++17 competition/check_guarded_float.cpp -lz3 -o check_guarded_float
+./check_guarded_float input.cnf witness.txt
+```
+
+The checker rebuilds aliases from strongly connected components in the
+binary implication graph. It verifies the selected raw wires on every
+24-bit significand and checks the full bounded exponent range before
+using an implicit bit. It then checks each arithmetic operation and
+threshold on the retained original clauses. The final calculation uses
+exact coefficients at scale 2^44, signed 128-bit integers, and a
+conservative error allowance of 2^-15 per term.

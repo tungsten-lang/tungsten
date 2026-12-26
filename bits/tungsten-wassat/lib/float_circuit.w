@@ -192,6 +192,9 @@ use solver
     self.index_gates
     true
 
+  -> initial_sign
+    -1
+
   -> adder(r,j)
     1 + (17*r+4)*@width + 13*j
 

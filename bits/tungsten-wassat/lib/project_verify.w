@@ -175,7 +175,7 @@ use project_budget
 # Each Horn antecedent implies its head. Disjoin the antecedents that
 # use only earlier wires to obtain a sufficient condition for the head.
 # Check that exceeding either budget entails its forced-false root.
--> wassat_project_budgets(jobs, work, rows, head, link, val, infer) (i64[] i64[] i64[] i64[] i64[] i8[] bool) bool
+-> wassat_project_budgets(jobs, work, rows, head, link, val, flip, infer) (i64[] i64[] i64[] i64[] i64[] i8[] i8[] bool) bool
   n = work[0] ## i64
   first = work[6] ## i64
   nodes = i64[1048576]
@@ -187,19 +187,39 @@ use project_budget
   while z < 3 * n
     forced[first + z] = wassat_project_node(nodes, index, work, z / 3, z % 3 == 0 ? 1 : 0, z % 3 == 1 ? 1 : 0, z % 3 == 2 ? 1 : 0)
     z += 1
-  v = first + 3 * n ## i64
-  while v <= work[7] || v <= work[8]
-    edge = head[val.size + v] ## i64
+  # Totalizers number parents after children. Decision diagrams can
+  # allocate a parent first, but emit its clauses after the children.
+  # In either order only use consequences already established. A
+  # missing antecedent weakens the bound and can never strengthen it.
+  ordered = flip[work[7]] != 0 || flip[work[8]] != 0
+  pos = ordered ? 0 : first + 3 * n ## i64
+  limit = work[7] > work[8] ? work[7] : work[8] ## i64
+  limit = rows.size - 1 if ordered
+  while pos <= limit
+    v = pos ## i64
+    edge = 0 ## i64
+    if ordered
+      edge = pos + 1
+      v = 0
+      j = pos ## i64
+      while j < pos + 4 && rows[j] != 0
+        v = rows[j] if rows[j] > 0
+        j += 1
+      pos += 4
+      next if v < first + 3 * n
+    else
+      edge = head[val.size + v]
+      pos += 1
     while edge != 0
       p = (edge - 1) & -4 ## i64
-      edge = link[edge - 1]
+      edge = ordered ? 0 : link[edge - 1]
       term = 1 ## i64
       j = p ## i64
       while j < p + 4 && rows[j] != 0
         x = rows[j] ## i64
         j += 1
         next if x == v
-        if x > 0 || -x >= v
+        if x > 0 || (!ordered && -x >= v)
           term = 0
           break
         term = wassat_project_apply(nodes, index, memo, work, 0, term, forced[-x])
@@ -207,7 +227,7 @@ use project_budget
         break if term == 0
       forced[v] = wassat_project_apply(nodes, index, memo, work, 1, forced[v], term)
       return false if forced[v] < 0
-    v += 1
+    return false if (pos & 4095) == 0 && clock_ms() >= work[10]
   axis = 0 ## i64
   while axis < 2
     root = work[7 + axis] ## i64
@@ -289,17 +309,38 @@ use project_budget
     i += 1
   true
 
--> wassat_project_index(lits, offs, lens, nv, nc, work, rows, head, link, val, trail) (i64[] i64[] i64[] i64 i64 i64[] i64[] i64[] i64[] i8[] i64[]) bool
+-> wassat_project_index(lits, offs, lens, nv, nc, work, rows, head, link, val, trail, flip) (i64[] i64[] i64[] i64 i64 i64[] i64[] i64[] i64[] i8[] i64[] i8[]) bool
   return false if offs.size < nc || lens.size < nc
-  ci = 0 ## i64
-  while ci < nc
+  # A positive resource root can mean "allowed". Walk backwards
+  # through (child OR !choice OR !parent) to name those nodes by
+  # their complements. This is a uniform change of variable polarity
+  # on auxiliaries only. Even a wrong guess preserves satisfiability.
+  low = work[6] + 3 * work[0] ## i64
+  ci = nc ## i64
+  while ci > 0
+    ci -= 1
     off = offs[ci] ## i64
     len = lens[ci] ## i64
     return false if len < 1 || len > 4 || off < 0 || off + len > lits.size
+    last = lits[off + len - 1] ## i64
+    return false if last < -nv || last > nv
+    if len == 1 && last >= low
+      flip[last] = 1
+    elsif last < 0 && flip[-last] != 0
+      j = 0 ## i64
+      while j < len - 1
+        x = lits[off + j] ## i64
+        flip[x] = 1 if x >= low && x <= nv
+        j += 1
+  ci = 0
+  while ci < nc
+    off = offs[ci] ## i64
+    len = lens[ci] ## i64
     j = 0 ## i64
     while j < len
       lit = lits[off + j] ## i64
       return false if lit < -nv || lit > nv || lit == 0
+      lit = -lit if flip[lit.abs] != 0
       p = 4 * ci + j ## i64
       rows[p] = lit
       link[p] = head[nv + 1 + lit]
@@ -320,7 +361,7 @@ use project_budget
         break
       j += 1
     if len == 1
-      return false unless wassat_project_push(val, trail, lits[off])
+      return false unless wassat_project_push(val, trail, rows[4 * ci])
     ci += 1
   return false unless wassat_project_propagate(rows, head, link, val, trail, 0)
   trail[1] = trail[0]
@@ -332,11 +373,12 @@ use project_budget
   link = i64[8 * nc]
   val = i8[nv + 1]
   trail = i64[nv + 2]
-  return false unless wassat_project_index(lits, offs, lens, nv, nc, work, rows, head, link, val, trail)
+  flip = i8[nv+1]
+  return false unless wassat_project_index(lits, offs, lens, nv, nc, work, rows, head, link, val, trail, flip)
   work[14] = 2
   return false unless wassat_project_starts(jobs, work, rows, head, link, val, trail, false)
   work[14] = 3
-  return false unless wassat_project_budgets(jobs, work, rows, head, link, val, false)
+  return false unless wassat_project_budgets(jobs, work, rows, head, link, val, flip, false)
   work[14] = 4
   selected = i64[work[0]]
   assume = i64[work[0]]

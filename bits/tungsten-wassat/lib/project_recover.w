@@ -246,13 +246,14 @@ use project_pricing
   work[14] = 1
   rows = i64[4*nc]; head = i64[4*(nv+1)]; link = i64[8*nc]
   val = i8[nv+1]; trail = i64[nv+2]
-  return false unless wassat_project_index(lits, offs, lens, nv, nc, work, rows, head, link, val, trail)
+  flip = i8[nv+1]
+  return false unless wassat_project_index(lits, offs, lens, nv, nc, work, rows, head, link, val, trail, flip)
   return false unless wassat_project_layout(jobs, work, rows, head, link, nv)
   work[14] = 2
   return false unless wassat_project_starts(jobs, work, rows, head, link, val, trail, true)
   z = wassat_project_ancestors(jobs, work[0])
   work[14] = 3
-  return false unless wassat_project_budgets(jobs, work, rows, head, link, val, true)
+  return false unless wassat_project_budgets(jobs, work, rows, head, link, val, flip, true)
   work[14] = 4
   chosen = i64[work[0]]; assume = i64[work[0]]
   wassat_project_overlaps(jobs, work, rows, head, link, val, trail, chosen, assume, patterns, 0, 0, 0, 0, 0, work[1])
@@ -316,7 +317,8 @@ use project_pricing
   nc = formula["flat_ncl"]
   rows = i64[4*nc]; head = i64[4*(nv+1)]; link = i64[8*nc]
   val = i8[nv+1]; trail = i64[nv+2]
-  return false unless wassat_project_index(formula["flat_lits"],formula["flat_offs"],formula["flat_lens"],nv,nc,work,rows,head,link,val,trail)
+  flip = i8[nv+1]
+  return false unless wassat_project_index(formula["flat_lits"],formula["flat_offs"],formula["flat_lens"],nv,nc,work,rows,head,link,val,trail, flip)
   i = 0
   while i < work[0]
     p = 24*i
@@ -332,7 +334,7 @@ use project_pricing
   return false unless wassat_project_propagate(rows,head,link,val,trail,0)
   v = 1
   while v <= nv
-    model[v-1] = val[v] > 0 ? v : 0-v
+    model[v-1] = (val[v] > 0) != (flip[v] != 0) ? v : 0-v
     v += 1
   true
 
@@ -384,7 +386,8 @@ use project_pricing
       wassat_prof_note("project feasible lifted=[lifted]")
     return false
   if trace != nil
-    trace << "project 1 [work[0]] [work[1]] [work[6]] [work[4]] [work[5]] [work[7]] [work[8]]\n"
+    version = 27+work[11] <= work.size ? 1 : 2
+    trace << "project [version] [work[0]] [work[1]] [work[6]] [work[4]] [work[5]] [work[7]] [work[8]]\n"
     i = 0
     while i < work[0]
       p = 24*i
@@ -406,6 +409,9 @@ use project_pricing
     while i < work[17]
       trace << "[patterns[i]] "
       i += 1
+    if version == 2
+      trace << "\n"
+      return true
     trace << "\n[work[11]]\n"
     i = 0
     while i < work[11]

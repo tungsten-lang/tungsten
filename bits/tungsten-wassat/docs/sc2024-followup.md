@@ -29,14 +29,14 @@ Its SHA-256 is
 | --- | ---: |
 | Full model checked against every original clause | 45 |
 | Wassat DRAT replayed against the original CNF | 6 |
-| Independent checks of the mathematical bounds or exhaustive searches | 16 |
-| UNSAT matching the published answer only | 56 |
+| Independent checks of the mathematical bounds or exhaustive searches | 25 |
+| UNSAT matching the published answer only | 47 |
 
-The 16 structural checks cover six subset bounds, three round robins,
-three cyclic schedules, two packing bounds, one clique-width bound and
-one subgraph enumeration. Both the repository's forward checker and
-`drat-trim` verified all six DRAT proofs. Across both sweeps, 223
-decisions have independent local evidence.
+The 25 structural checks cover nine triangle transversal searches, six
+subset bounds, three round robins, three cyclic schedules, two packing
+bounds, one clique-width bound and one subgraph enumeration. Both the
+repository's forward checker and `drat-trim` verified all six DRAT proofs.
+Across both sweeps, 241 decisions have independent local evidence.
 
 All 18 new decisions marked unknown in the
 [main-track results](https://satcompetition.github.io/2024/results.html)
@@ -146,6 +146,36 @@ upper bound of 62 on nine points. The ten-point bound improves from
    Applying this constraint in both orientations rules out 116.
    These are upper bounds, with no assumption that they are attainable.
 
+## Checking the nine Kochen–Specker results
+
+The [independent checker](../benchmarks/check_transversal.cpp) verifies
+the clauses excluding every four-cycle and requiring the three edges of
+each marked triangle. It checks that every vertex belongs to a triangle
+and that the formula excludes every independent set of size one through
+the specified limit that meets all triangles. It uses only these symmetric
+conditions and, where present, the requirement that every edge belongs
+to a triangle. Other clauses can only restrict the possible graphs further.
+
+Two triangles cannot share an edge because that would form a four-cycle.
+The checker therefore builds triangles at a vertex by pairing distinct
+neighbors. It names vertices as it reaches them and starts a new component
+when all named vertices are finished. For each family it searches for an
+independent set meeting all the triangles, starting with a triangle with
+the fewest available vertices. Where extra edges are allowed, any graph
+that invalidates the set must join two of its vertices. The checker
+branches on the first such edge and repeats the search.
+
+| Vertices | Limits checked | Triangle families per input | Edges outside triangles |
+| ---: | --- | ---: | --- |
+| 16 | 5, 7, 8 | 81,564 | Allowed |
+| 17 | 6, 7, 9 | 364,163 | Forbidden |
+| 18 | 6, 8, 9 | 1,631,690 | Forbidden |
+
+All nine original CNFs passed in 10.912 seconds combined. Each ledger
+entry records the vertex count, limit, number of completed triangle
+families and number of graphs tested including extra edges. These counts
+can include isomorphic graphs. The original decision times are unchanged.
+
 ## Reproducing the checks
 
 Each completed benchmark attempt has its own row with the input and
@@ -180,7 +210,9 @@ also verifies uncompressed artifact hashes in
 `DIR/TRIAL/INSTANCEID.model.gz` and `DIR/proof/INSTANCEID.drat.gz`.
 For the structural checks, supply the original decompressed inputs
 as `CNFS/INSTANCEID.cnf`. Their SHA-256 digests are checked before
-replay. The certificate column holds the dimension, ordered job weights,
+replay. With `--inputs`, the audit compiles the transversal checker once
+with `c++ -std=c++17 -O3` in a temporary directory. For the other
+structural checks the certificate column holds the dimension, ordered job weights,
 team count, period, vertex and label counts, or expected enumeration
 node count used by the corresponding checker. For DRAT, run
 `wassat certify INPUT --GENERATOR proof.drat` using the generator

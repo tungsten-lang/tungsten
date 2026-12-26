@@ -58,6 +58,16 @@ struct Proof {
     size_t nodes = 0;
     map<Row, vector<array<int,3>>> closed;
 
+    // Version 2 omits the per-event reasons. Recompute the whole tree
+    // with a bounded transposition table. A hash collision only evicts
+    // an old entry, since the waiting set and running modes and times
+    // must match exactly before a completed subtree is reused.
+    struct Entry {
+        uint64_t running;
+        int waiting, time, x, y;
+    };
+    vector<Entry> cache;
+
     int number(int lo, int hi) {
         int x;
         require(in >> x && lo <= x && x <= hi, "invalid project field");
@@ -65,7 +75,8 @@ struct Proof {
     }
     Proof(const Formula& f, istream& stream) : up(f), in(stream) {
         string tag;
-        require(in >> tag && tag == "project" && number(1,1), "bad project header");
+        require(in >> tag && tag == "project", "bad project header");
+        int version = number(1,2);
         n = number(1,30);
         horizon = number(1,64);
         first = number(1,f.nv-3*n+1);
@@ -107,8 +118,12 @@ struct Proof {
             }
             ceiling = max(ceiling,sum);
         }
-        trace.resize(number(1,2000000));
-        for (int& reason : trace) reason = number(0,3);
+        if (version == 1) {
+            trace.resize(number(1,2000000));
+            for (int& reason : trace) reason = number(0,3);
+        } else {
+            cache.resize(1<<21);
+        }
         require(!(in >> tag) && in.eof(), "extra project data");
     }
 
@@ -156,21 +171,36 @@ struct Proof {
     }
     void budgets() {
         Diagram d;
-        Row forced(up.f.nv+1);
+        // Track sufficient conditions for signed consequences. In a
+        // decision diagram, falsifying a child and selecting a mode
+        // falsifies its parent. In a totalizer, overflow is positive.
+        int zero = up.f.nv, low = first+3*n;
+        Row forced(2*zero+1);
         for (int i = 0; i < 3*n; ++i)
-            forced[first+i] = d.make({i/3, i%3==0, i%3==1, i%3==2});
-        for (int z = first+3*n; z <= max(root_x,root_y); ++z) {
-            for (int r : up.f.occurs[up.f.nv+z]) {
-                int term = 1;
-                for (int x : up.f.rows[r]) if (x != z) {
-                    if (x > 0 || -x >= z) { term = 0; break; }
-                    term = d.combine(term, forced[-x], false);
-                }
-                forced[z] = d.combine(forced[z],term,true);
+            forced[zero+first+i] = d.make({i/3, i%3==0, i%3==1, i%3==2});
+        auto imply = [&](int z, const Row& row) {
+            int term = 1;
+            for (int x : row) if (x != z) {
+                term = d.combine(term, forced[zero-x], false);
+                if (!term) return;
             }
+            int& result = forced[zero+z];
+            result = d.combine(result,term,true);
+        };
+        if (up.get(root_x) > 0 || up.get(root_y) > 0) {
+            // Read the original clauses in emission order, independently
+            // of the polarity guesses used by the solver.
+            for (const Row& row : up.f.rows) if (row.size() >= 2) {
+                for (int x : row) if (x >= low) imply(x,row);
+                if (row.back() <= -low) imply(row.back(),row);
+            }
+        } else {
+            for (int z = low; z <= max(root_x,root_y); ++z)
+                for (int r : up.f.occurs[zero+z]) imply(z,up.f.rows[r]);
         }
         for (int axis : {0,1}) {
             int root = axis ? root_y : root_x;
+            if (up.get(root) > 0) root = -root;
             require(up.conflict({root}), "overflow root not excluded");
             // Maximize the total cost among paths avoiding the forbidden
             // terminal. A skipped job can independently use any mode.
@@ -189,7 +219,7 @@ struct Proof {
                     best[z] = value;
                 }
             }
-            require(best[forced[root]] <= (axis ? cap_y : cap_x), "unproved project budget");
+            require(best[forced[zero+root]] <= (axis ? cap_y : cap_x), "unproved project budget");
         }
     }
 
@@ -242,18 +272,26 @@ struct Proof {
     }
 
     void event(int t, int waiting, Pattern previous, int x, int y) {
-        require(waiting && nodes < trace.size(), "feasible schedule or missing node");
-        int op = trace[nodes++];
+        bool replay = !trace.empty();
+        require(waiting && (!replay || nodes < trace.size()), "feasible schedule or missing node");
+        int op = replay ? trace[nodes] : 0;
+        ++nodes;
         int next = horizon+1, busy = waiting, ready = 0, ended = 0;
         Pattern active = 0;
-        Row key{waiting};
+        Row key;
+        if (replay) key.push_back(waiting);
+        uint64_t running = 0;
+        int count = 0;
         Cost lower = u*(x-cap_x) + v*(y-cap_y);
         for (int i = 0; i < n; ++i) {
             if (finish[i] == t) ended |= 1 << i;
             if (finish[i] <= t) continue;
             next = min(next,finish[i]);
             busy |= 1 << i;
-            key.push_back(65*(3*i+mode[i])+finish[i]-t);
+            // A nonzero code is at most 65*89+64, fitting in 13 bits.
+            int code = 65*(3*i+mode[i])+finish[i]-t;
+            if (replay) key.push_back(code);
+            if (++count <= 4) running = (running << 13) | code;
             active |= Pattern(mode[i]+1) << (2*i);
             lower += (finish[i]-t)*jobs[i].modes[mode[i]].price;
         }
@@ -262,7 +300,16 @@ struct Proof {
                 if (old[0] <= t && old[1] <= x && old[2] <= y) return;
             throw runtime_error("invalid dominance");
         }
-        Row lo(n,t), hi(n,horizon);
+        Entry* slot = nullptr;
+        if (!replay && count <= 4) {
+            uint64_t hash = (running ^ (running >> 26) ^ waiting) * 0x9e3779b97f4a7c15ULL;
+            slot = &cache[hash >> 43];
+            if (slot->waiting == waiting && slot->running == running &&
+                slot->time <= t && slot->x <= x && slot->y <= y) return;
+        }
+        int lo[30], hi[30];
+        fill_n(lo,n,t);
+        fill_n(hi,n,horizon);
         for (int i = 0; i < n; ++i) if ((waiting >> i) & 1) {
             int pred = jobs[i].pred & busy;
             if (!pred) ready |= 1 << i;
@@ -283,10 +330,12 @@ struct Proof {
             if (best == INT64_MAX) clash = true;
             else lower += best;
         }
+        if (!replay && (clash || lower > ceiling*(horizon-t))) return;
         if (op == 1) { require(clash, "false timing cut"); return; }
         if (op == 2) { require(lower > ceiling*(horizon-t), "false price cut"); return; }
         pick(t,waiting,ready,next,active,previous,ended,x,y);
-        closed[key].push_back({t,x,y});
+        if (replay) closed[key].push_back({t,x,y});
+        if (slot) *slot = {running,waiting,t,x,y};
     }
 
     void verify() {
@@ -308,7 +357,7 @@ struct Proof {
         }
         finish.resize(n); mode.resize(n);
         event(0,(1<<n)-1,0,0,0);
-        require(nodes == trace.size(), "unused event");
+        require(trace.empty() || nodes == trace.size(), "unused event");
     }
 };
 }

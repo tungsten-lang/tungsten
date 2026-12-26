@@ -176,6 +176,11 @@ use roster_bound/drat
 use naked_sudoku/drat
 use selector_latin_drat
 use ramsey_regular_drat
+use split_tree
+use schur_bound
+use box_plan
+use and_network
+use edge_cover_tree
 use ramsey_sort_drat
 use ramsey_sparse_drat
 use resource_drat
@@ -292,6 +297,7 @@ use xor_and_gauss
     ["--resource-drat", "prove a resource shortage in DRAT"],
     ["--roster-drat", "prove a roster bound in DRAT"],
     ["--rotation-drat", "prove a cyclic flip count in DRAT"],
+    ["--split-drat", "prove a binary choice tree contradiction in DRAT"],
     ["--slot-drat", "prove an all-different search in DRAT"],
     ["--quota-drat", "prove weighted coverage bounds in DRAT"],
     ["--sum-drat", "prove bounds on paired binary counts in DRAT"],
@@ -665,6 +671,7 @@ use xor_and_gauss
   return WassatOverlapDRAT.new(formula,writer,deadline).prove if mode == "--overlap-drat"
   return WassatCoverDRAT.new(formula, writer, deadline).prove if mode == "--cover-drat"
   return WassatCrossingDRAT.new(formula, writer, deadline).prove if mode == "--crossing-drat"
+  return wassat_split_tree(formula,deadline,writer) if mode == "--split-drat"
   return wassat_slot_refute(formula,deadline,i64[4],WassatSlotDRAT.new(formula,writer,deadline)) if mode == "--slot-drat"
   if mode == "--quota-drat"
     proof = WassatQuotaDRAT.new(writer,formula["nvars"],deadline)
@@ -786,7 +793,7 @@ use xor_and_gauss
       certificate = wassat_selector_latin_proof(formula)
     elsif args[2] == "--project"
       text = StringBuffer()
-      certificate = text.to_s if wassat_project_auto(formula, i64[2000027], clock_ms()+600000, 1, text)
+      certificate = text.to_s if wassat_project_auto(formula, i64[2000027], clock_ms()+4900000, 1, text)
     elsif args[2] == "--naked"
       certificate = WassatNakedSudoku.new(formula, i64[2], clock_ms()+300000, i64[64]).certificate
     elsif args[2] == "--roster"
@@ -994,6 +1001,56 @@ use xor_and_gauss
   config_started = wassat_prof_clock()
   config = WassatConfig.from_formula(formula)
   formula["config"] = config
+  if long_search && !flat32_raw && pair_quotient == nil && config.nvars <= 1024 && config.max_clause_size == 5 && config.units == 0 && config.ternary_count > config.binary
+    schur = i64[5]
+    schur[0] = clock_ms()+4800000
+    if wassat_schur_bound(formula,schur)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: schur_bound")
+      wassat_status(quiet, "c n=[schur[2]] prefix=[schur[1]-1] cases=[schur[3]] nodes=[schur[4]]")
+      exit(20)
+
+  if long_search && !flat32_raw && pair_quotient == nil && config.max_clause_size == 4 && config.units > 0 && config.ternary_count > config.binary
+    edge_work = i64[4]
+    edge_work[0] = clock_ms()+30000
+    if wassat_edge_cover_tree(formula,edge_work)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: edge_cover_tree")
+      wassat_status(quiet, "c core vertices=[edge_work[1]] partitions=[edge_work[2]]")
+      exit(20)
+
+  if long_search && !flat32_raw && pair_quotient == nil && config.units >= 2 && config.max_clause_size <= 5
+    lut_work = i64[16]
+    if wassat_lut_ordered(formula,lut_work,clock_ms()+30000)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: lut_ordered")
+      wassat_status(quiet, "c gates=[lut_work[1]] merged=[lut_work[3]] constants=[lut_work[4]]")
+      exit(20)
+
+  if long_search && !flat32_raw && pair_quotient == nil && config.units == 2 && config.max_clause_size == 3 && config.binary == 2*config.ternary_count
+    net = i64[5]
+    net[0] = clock_ms()+4600000
+    if wassat_and_network(formula,net)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: and_network")
+      wassat_status(quiet, "c inputs=[net[1]] gates=[net[2] / 5]")
+      exit(20)
+
+  if long_search && !flat32_raw && pair_quotient == nil && config.units >= 3 && config.binary > config.nvars
+    boxes = i64[5]
+    boxes[0] = clock_ms()+300000
+    if wassat_box_plan(formula,boxes)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: box_plan")
+      wassat_status(quiet, "c states=[boxes[4]]")
+      exit(20)
+
+  if long_search && !flat32_raw && pair_quotient == nil && config.units == 0 && config.binary > 0
+    if wassat_split_tree(formula,clock_ms()+30000)
+      wassat_status(quiet, "s UNSATISFIABLE")
+      wassat_status(quiet, "c lane: split_tree")
+      exit(20)
+
   if long_search && !flat32_raw && pair_quotient == nil && config.units == 0 && config.max_clause_size <= 6 && env("WASSAT_PAIRED_COVER") != "0"
     pc_work = i64[2]
     pc = wassat_paired_cover(formula,clock_ms()+4750000,pc_work)
@@ -1029,9 +1086,9 @@ use xor_and_gauss
   # Reproduce one portfolio arm with one continuous
   # proof from the original clauses. No sharing or speculative rewrites.
   drat_arm = nil
-  if proof_mode == WASSAT_PROOF_DRAT && (!flat32_raw || env("WASSAT_DRAT_ARM") == "scout")
+  if proof_mode == WASSAT_PROOF_DRAT && (!flat32_raw || env("WASSAT_DRAT_ARM") == "scout" || env("WASSAT_DRAT_ARM") == "staged")
     drat_arm = env("WASSAT_DRAT_ARM")
-    raise "WASSAT_DRAT_ARM must be scout, light or heavy" unless drat_arm == nil || drat_arm == "scout" || drat_arm == "light" || drat_arm == "heavy"
+    raise "WASSAT_DRAT_ARM must be scout, light, heavy or staged" unless drat_arm == nil || drat_arm == "scout" || drat_arm == "light" || drat_arm == "heavy" || drat_arm == "staged"
   if config_started != 0
     z = wassat_prof("config.shape", config_started)
     z = wassat_prof_note("config.shape scanned_clauses=[formula["flat_ncl"]] cached=[formula.has_key?("shape_hdr") ? 1 : 0]")
@@ -1051,8 +1108,10 @@ use xor_and_gauss
         wassat_status(quiet, "c lane: small_miter")
         wassat_status(quiet, "c miter inputs=[miter["meta"][1]] gates=[miter["meta"][2]] batches=[miter["meta"][6]]")
         exit(20)
-  if long_search && !flat32_raw && pair_quotient == nil && config.units == 2 && config.max_clause_size == 5 && env("WASSAT_FLOAT_BOUND") != "0"
-    float_proved = wassat_float_refute(formula,clock_ms()+4700000)
+  float_guarded = config.units == 0 && config.max_clause_size >= 49 && config.max_clause_size <= 65
+  float_plain = config.units == 2 && config.max_clause_size == 5
+  if long_search && !flat32_raw && pair_quotient == nil && (float_guarded || float_plain) && env("WASSAT_FLOAT_BOUND") != "0"
+    float_proved = wassat_float_refute(formula,clock_ms()+4700000,float_guarded)
     tprof = wassat_prof("cli.float_bound",tprof)
     if float_proved
       wassat_status(quiet, "s UNSATISFIABLE")
@@ -1203,7 +1262,22 @@ use xor_and_gauss
       << "c conflicts: 0, decisions: 0"
       exit(20)
     wide_miter = (long_search || long_drat) && config.nvars > 16384 && config.max_clause_size <= 5
+    if wide_miter && config.units == 1 && config.max_clause_size == 3
+      branch_plan = wassat_gm_cases(formula)
+      if branch_plan != nil
+        branch_proof = wassat_case_loop(formula,branch_plan,proof_mode,drat_out)
+        if branch_proof["status"] == -1
+          wassat_publish_output(drat_out, drat_final, "DRAT") if drat_out != nil
+          << "s UNSATISFIABLE"
+          << "c lane: branches"
+          exit(20)
+        if branch_proof["status"] == 1 && output.emit(branch_proof["model"], true)
+          wassat_discard_output(drat_out, drat_final)
+          exit(10)
+        raise "cannot reset branch proof" if drat_out != nil && !write_file(drat_out, "")
     gm_plan = wassat_gm_schedule(formula,wide_miter)
+    if gm_plan == nil && wide_miter && config.units == 1 && config.max_clause_size == 3
+      gm_plan = wassat_gm_partial(formula)
     if gm_plan != nil
       gm = wassat_gm_solve(formula, gm_plan, proof_mode, drat_out, long_search)
       if gm["status"] == -1
@@ -4059,9 +4133,18 @@ use xor_and_gauss
           probe_p = nil
   elsif drat_arm == "scout"
     art = wassat_raw_artifact(formula,formula["nvars"])
+  elsif drat_arm == "staged"
+    # Replay the sequential preprocessor after the scout. This arm
+    # uses the formula-sized budget and the default final search.
+    pre = WassatPreprocess.new(formula["nvars"], [], proof_mode, formula)
+    pre.enable_flat_proof_output(drat_out)
+    pre.force_full_pipeline
+    art = pre.run_light_flat(formula)
+    art = pre.run_heavy if art["status"] == 0
+    tprof = wassat_prof("cli.staged_pre", tprof)
   elsif drat_arm != nil && (formula["flat_ncl"] <= drat_pre_limit || env("WASSAT_PRE_MAX_CLAUSES") == nil)
     pre = WassatPreprocess.new(formula["nvars"], [], proof_mode, formula)
-    pre.enable_flat_proof_output
+    pre.enable_flat_proof_output(drat_out)
     pre.force_full_pipeline
     pre.set_budget(wassat_pre_light_ticks)
     pre.set_heavy_budget(wassat_pre_heavy_ticks,0)
@@ -4073,7 +4156,7 @@ use xor_and_gauss
     # Use the original CNF and keep one coordinator in charge of the proof.
     long_staged = true
     pre = WassatPreprocess.new(formula["nvars"], [], proof_mode, formula)
-    pre.enable_flat_proof_output
+    pre.enable_flat_proof_output(drat_out)
     pre.forbid_elimination_growth if eliminate
     pre.force_full_pipeline
     art = pre.run_light_flat(formula)
@@ -4084,7 +4167,7 @@ use xor_and_gauss
   else
     pre = WassatPreprocess.new(formula["nvars"], [], proof_mode, formula)
     pre.enable_dual_emission if proof_mode == WASSAT_PROOF_WRAT && drat_final != nil
-    pre.enable_flat_proof_output if proof_mode == WASSAT_PROOF_DRAT || proof_mode == WASSAT_PROOF_WRAT
+    pre.enable_flat_proof_output(drat_out) if proof_mode == WASSAT_PROOF_DRAT || proof_mode == WASSAT_PROOF_WRAT
     if proof_mode == WASSAT_PROOF_DRAT
       pre.set_deadline_ms(wassat_pre_stage_ms)
       if formula["flat_ncl"] > 100000 || formula["flat_nlits"] > 400000
@@ -4210,7 +4293,7 @@ use xor_and_gauss
     elsif drat_arm == "scout"
       s = Wassat.new(formula["nvars"], [], proof_mode, 0, true)
       s.load_flat(art,false,true)
-    elsif drat_arm != nil && art["raw"] != true
+    elsif drat_arm != nil && drat_arm != "staged" && art["raw"] != true
       heavy = drat_arm == "heavy"
       s = Wassat.new(formula["nvars"], [], proof_mode, 0, true)
       kmask = art["config"].kissat_search_pre_mask

@@ -16,6 +16,7 @@ use ./elf64
 use ./ll_parser
 use ./opt_config
 use ./ll_opt
+use ./ll_sites
 
 -> llx64_icmp_cc(pred)
   return XCC_E  if pred == :eq
@@ -1285,10 +1286,12 @@ use ./ll_opt
           # Set AL = # of XMM register args (System V varargs convention — e.g. snprintf / printf in runtime!)
           a.mov_imm64(X64_RAX, reg_f_ops.size()) if reg_f_ops.size() > 0 || ins.k0 == LLOP_SYM
 
+          a.site = ins.at
           if ins.k0 == LLOP_SYM
             a.call_sym(@mod_info.sym_list[ins.v0])
           else
             a.call_r(X64_R10)
+          a.site = nil
 
           if ins.dst >= 0 && ins.ty != LLTY_VOID
             if ins.ty == LLTY_I128
@@ -1375,6 +1378,10 @@ use ./ll_opt
   ri = 0
   while ri < fa.rel_off.size()
     rsym = fa.rel_sym[ri]
+    if fa.rel_kind[ri] == CREL_SITE
+      writer.sites.push([fn_ir.name, fa.rel_off[ri], rsym, fa.rel_add[ri]])
+      ri += 1
+      next
     ref_syms[rsym] = true
     writer.add_text_reloc(fn_off + fa.rel_off[ri], rsym, fa.rel_kind[ri], fa.rel_add[ri])
     ri += 1
@@ -1445,5 +1452,6 @@ use ./ll_opt
       writer.define_sym(al_nm, ESEC_TEXT, info[0], info[1], ESYM_HIDDEN, ESTT_FUNC)
     ai += 1
 
+  ll_emit_site_table(writer, false)
   cfg.print_report("aot-x64") if cfg.print_passes
   writer

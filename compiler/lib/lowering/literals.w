@@ -883,6 +883,17 @@ sso5_sym_text_cache = {}
       return left
   nil
 
+# The unit of an operand that static_quantity_signature knows, as written.
+-> static_quantity_unit(ctx, node)
+  kind = ast_kind(node)
+  if kind == :quantity
+    return "" + node.unit
+  if kind == :var
+    return ctx[:quantity_units][node.name]
+  if kind == :call
+    return static_quantity_unit(ctx, node.receiver)
+  static_quantity_unit(ctx, node.left)
+
 -> static_quantity_add_compatible?(left, right)
   if left == right
     return true

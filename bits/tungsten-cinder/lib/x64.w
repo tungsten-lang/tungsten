@@ -48,6 +48,7 @@ CREL_X64_TPOFF32  = 23
 + CinderX64
   rw :buf, :labels, :fix_off, :fix_lbl, :failed
   rw :rel_off, :rel_sym, :rel_kind, :rel_add
+  rw :site   # source position of the call being emitted, or nil (see `ll_sites.w`)
 
   -> new(init_bytes = 512)
     @buf = ByteBuf.new(init_bytes)
@@ -58,6 +59,7 @@ CREL_X64_TPOFF32  = 23
     @rel_sym = []
     @rel_kind = []
     @rel_add = []
+    @site = nil
     @failed = false
 
   -> byte_len
@@ -274,11 +276,15 @@ CREL_X64_TPOFF32  = 23
     @buf.put_u8(0xE8)
     add_reloc(sym, CREL_X64_PLT32, -4)
     @buf.put_u32_le(0)
+    add_reloc(@site[0], CREL_SITE, @site[1]) if @site != nil
+    nil
 
   -> call_r(rn)
     emit_rex(false, 0, 0, rn)
     @buf.put_u8(0xFF)
     emit_modrm_rr(2, rn)
+    add_reloc(@site[0], CREL_SITE, @site[1]) if @site != nil
+    nil
 
   -> jmp_r(rn)
     emit_rex(false, 0, 0, rn)

@@ -1,5 +1,7 @@
 + Parser
-  -> new(@token_count, @packed_tokens, @source, @values, @line_at, @col_at, @file)
+  # Source that is a piece of a file already registered passes that file's id and
+  # its own offset in it.
+  -> new(@token_count, @packed_tokens, @source, @values, @line_at, @col_at, @file, @file_id = nil, @file_offset = 0)
     @pos = 0
     @pending_type_hints = []
     @in_class_body = false
@@ -50,7 +52,8 @@
     # built by the lexer) under a small file_id, so FileOffset
     # locations constructed below can be resolved back to line/col
     # later — see register_file_tables in ast.w for why.
-    @file_id = register_file_tables(@file, @line_at, @col_at)
+    if @file_id == nil
+      @file_id = register_file_tables(@file, @line_at, @col_at)
     sync_current()
 
   ro :file_id
@@ -197,7 +200,7 @@
   # up in the constructor. `0` remains the absent-slot sentinel
   # because any tagged Location has bit 49 set and is non-zero.
   -> make_loc_offset(offset)
-    ccall_nobox("w_location_file_offset", @file_id, offset)
+    ccall_nobox("w_location_file_offset", @file_id, @file_offset + offset)
 
   # Derive (line, col) for a packed Token by looking up its offset in
   # the lexer-built tables. Each table is one entry per source
@@ -418,10 +421,76 @@
   -> make_end_loc
     make_loc_here()
 
-  # Formatted description of the current token for error messages:
-  # "KEYWORD(if)" / "ID(x)" / "EOF()".
+  # The current token as an error message names it: its source text in
+  # backquotes, or words for the tokens that have none.
   -> current_desc
-    "[tok_type_name(@current_type)]([current_value()])"
+    t = @current_type
+    if t in (0 TOK_EOF TOK_NEWLINE TOK_INDENT TOK_DEDENT)
+      return tok_words(t)
+    off = parser_tok_off(@current_packed)
+    len = parser_tok_len(@current_packed)
+    out = StringBuffer(32)
+    out << "`"
+    i = 0
+    while i < len && i < 30 && off + i < @chars.size() && @chars[off + i] != "\n"
+      out << @chars[off + i]
+      i += 1
+    out << "..." if i < len
+    out << "`"
+    out.to_s()
+
+  # What an error message calls a kind of token the parser expected.
+  -> tok_words(type_id)
+    case type_id
+    when 0 then "the end of the file"
+    when TOK_EOF then "the end of the file"
+    when TOK_NEWLINE then "the end of the line"
+    when TOK_INDENT then "an indented block"
+    when TOK_DEDENT then "the end of the block"
+    when TOK_ID then "a name"
+    when TOK_NAME then "a class name"
+    when TOK_INT then "an integer"
+    when TOK_STRING then "a string"
+    when TOK_SYMBOL then "a symbol"
+    when TOK_IVAR then "an instance variable"
+    when TOK_LPAREN then "`(`"
+    when TOK_RPAREN then "`)`"
+    when TOK_LBRACE then "`{`"
+    when TOK_RBRACE then "`}`"
+    when TOK_LBRACKET then "`\[`"
+    when TOK_RBRACKET then "`]`"
+    when TOK_COMMA then "`,`"
+    when TOK_COLON then "`:`"
+    when TOK_DOT then "`.`"
+    when TOK_ARROW then "`->`"
+    when T_FAT_ARROW then "`=>`"
+    when TOK_ASSIGN then "`=`"
+    when TOK_PIPE then "`|`"
+    when TOK_LT then "`<`"
+    when TOK_GT then "`>`"
+    when TOK_CLASS_DEF then "`+`"
+    else tok_type_name(type_id).downcase().replace("_", " ")
+
+  # "an indented block after `if`": the statement a missing block belongs to is
+  # the first keyword of the line before, or the arrow of a definition.
+  -> expected_words(type_id)
+    words = tok_words(type_id)
+    if type_id != TOK_INDENT
+      return words
+    i = @pos - 1
+    while i >= 0 && parser_tok_type(@packed_tokens[i]) in (TOK_NEWLINE TOK_SP)
+      i -= 1
+    opener = nil
+    while i >= 0 && parser_tok_type(@packed_tokens[i]) != TOK_NEWLINE
+      t = parser_tok_type(@packed_tokens[i])
+      if t == TOK_KEYWORD
+        opener = @values[i].to_s()
+      elsif t == TOK_ARROW && opener == nil
+        opener = "->"
+      i -= 1
+    if opener == nil
+      return words
+    words + " after `" + opener + "`"
 
   # Returns the operator symbol (:PLUS, :STAR, …) for the current
   # token, then advances. Replaces the legacy `advance()[:type]`
@@ -599,7 +668,7 @@
   # No return value — all callers throw it away.
   -> expect_type(type_id)
     if @current_type != type_id
-      raise compile_error_at(:E_PARSE_EXPECTED_TOKEN, "Expected [type_id], got [current_desc()]")
+      raise compile_error_at(:E_PARSE_EXPECTED_TOKEN, "Expected [expected_words(type_id)], got [current_desc()]")
     advance()
 
   # Combines expect_type + value read — replaces the common idiom
@@ -607,7 +676,7 @@
   # returns @values[pos] then advances.
   -> expect_type_value(type_id)
     if @current_type != type_id
-      raise compile_error_at(:E_PARSE_EXPECTED_TOKEN, "Expected [type_id], got [current_desc()]")
+      raise compile_error_at(:E_PARSE_EXPECTED_TOKEN, "Expected [expected_words(type_id)], got [current_desc()]")
     v = @values[@pos]
     advance()
     v
@@ -621,12 +690,12 @@
 
   -> expect_name_or_constant
     if @current_type != TOK_NAME && @current_type != TOK_CONSTANT
-      raise compile_error_at(:E_PARSE_EXPECTED_TOKEN, "Expected NAME or CONSTANT, got [current_desc()]")
+      raise compile_error_at(:E_PARSE_EXPECTED_TOKEN, "Expected a class name, got [current_desc()]")
     advance()
 
   -> expect_name_or_constant_value
     if @current_type != TOK_NAME && @current_type != TOK_CONSTANT
-      raise compile_error_at(:E_PARSE_EXPECTED_TOKEN, "Expected NAME or CONSTANT, got [current_desc()]")
+      raise compile_error_at(:E_PARSE_EXPECTED_TOKEN, "Expected a class name, got [current_desc()]")
     v = @values[@pos]
     advance()
     v
@@ -636,7 +705,7 @@
 
   -> expect_kw(kw)
     if !at_kw?(kw)
-      raise compile_error_at(:E_PARSE_EXPECTED_TOKEN, "Expected keyword '[kw]', got [current_desc()]")
+      raise compile_error_at(:E_PARSE_EXPECTED_TOKEN, "Expected `[kw]`, got [current_desc()]")
     advance()
 
   # Generic (type, literal) check — used for IVAR + specific name
@@ -647,7 +716,7 @@
 
   -> expect_typed(type_id, literal)
     if !at_typed?(type_id, literal)
-      raise compile_error_at(:E_PARSE_EXPECTED_TOKEN, "Expected '[literal]', got [current_desc()]")
+      raise compile_error_at(:E_PARSE_EXPECTED_TOKEN, "Expected `[literal]`, got [current_desc()]")
     advance()
 
   -> expect_method_name
@@ -664,7 +733,7 @@
     if t in (TOK_BANG TOK_PUTS_OP TOK_LSHIFT TOK_RSHIFT TOK_PLUS TOK_MINUS TOK_STAR TOK_POW TOK_SLASH TOK_PERCENT TOK_AMPERSAND TOK_PIPE TOK_CARET T_DOT_PRODUCT TOK_CROSS_PRODUCT TOK_HADAMARD TOK_KRONECKER TOK_EQ TOK_TRIPLE_EQ TOK_NEQ TOK_MATCH TOK_NMATCH TOK_LT TOK_GT TOK_LTE TOK_GTE TOK_SPACESHIP TOK_APPROX)
       advance()
       return nil
-    raise compile_error_at(:E_PARSE_EXPECTED_METHOD_NAME, "Expected method name, got [current_desc()]")
+    raise compile_error_at(:E_PARSE_EXPECTED_METHOD_NAME, "Expected a method name, got [current_desc()]")
 
   # String-returning companion. Same dispatch as expect_method_name
   # but returns just the name (e.g. "foo", "[]", "[]=", "+") without
@@ -989,7 +1058,7 @@
             if @current_type == TOK_DEDENT || @current_type == TOK_EOF
               break
             if @current_type != TOK_IVAR
-              raise compile_error_at(:E_PARSE_EXPECTED_IVAR, "Expected @ivar in `- ivars` block, got [current_desc()]")
+              raise compile_error_at(:E_PARSE_EXPECTED_IVAR, "Expected an `@name` in the `- ivars` block, got [current_desc()]")
             field_name = advance_value()
             # Type spec: slurp tokens up to the next newline. The
             # exact text doesn't matter at lower time yet; preserve
@@ -1248,86 +1317,93 @@
       return result
 
     if t == TOK_PLUS_EQ
+      at = make_loc_here()
       advance()
       value = parse_assign_value()
       target = to_assign_target(left)
-      return Tungsten:AST:CompoundAssign.new(target, :PLUS, value)
+      return compound_assign_at(at, target, :PLUS, value)
 
     if t == TOK_MINUS_EQ
+      at = make_loc_here()
       advance()
       value = parse_assign_value()
       target = to_assign_target(left)
-      return Tungsten:AST:CompoundAssign.new(target, :MINUS, value)
+      return compound_assign_at(at, target, :MINUS, value)
 
     if t == TOK_STAR_EQ
+      at = make_loc_here()
       advance()
       value = parse_assign_value()
       target = to_assign_target(left)
-      return Tungsten:AST:CompoundAssign.new(target, :STAR, value)
+      return compound_assign_at(at, target, :STAR, value)
 
     if t == TOK_SLASH_EQ
-      op_loc = make_loc_here()
+      at = make_loc_here()
       advance()
       value = parse_assign_value()
       target = to_assign_target(left)
-      result = Tungsten:AST:CompoundAssign.new(target, :SLASH, value)
-      result.loc = op_loc
-      return result
+      return compound_assign_at(at, target, :SLASH, value)
 
     if t == T_PERCENT_EQ
-      op_loc = make_loc_here()
+      at = make_loc_here()
       advance()
       value = parse_assign_value()
       target = to_assign_target(left)
-      result = Tungsten:AST:CompoundAssign.new(target, :PERCENT, value)
-      result.loc = op_loc
-      return result
+      return compound_assign_at(at, target, :PERCENT, value)
 
     if t == TOK_POW_EQ
+      at = make_loc_here()
       advance()
       value = parse_assign_value()
       target = to_assign_target(left)
-      return Tungsten:AST:CompoundAssign.new(target, :POW, value)
+      return compound_assign_at(at, target, :POW, value)
 
     if t == TOK_AMP_EQ
+      at = make_loc_here()
       advance()
       value = parse_assign_value()
       target = to_assign_target(left)
-      return Tungsten:AST:CompoundAssign.new(target, :AMPERSAND, value)
+      return compound_assign_at(at, target, :AMPERSAND, value)
 
     if t == TOK_PIPE_EQ
+      at = make_loc_here()
       advance()
       value = parse_assign_value()
       target = to_assign_target(left)
-      return Tungsten:AST:CompoundAssign.new(target, :PIPE, value)
+      return compound_assign_at(at, target, :PIPE, value)
 
     if t == T_CARET_EQ
+      at = make_loc_here()
       advance()
       value = parse_assign_value()
       target = to_assign_target(left)
-      return Tungsten:AST:CompoundAssign.new(target, :CARET, value)
+      return compound_assign_at(at, target, :CARET, value)
 
     if t == T_LSHIFT_EQ
+      at = make_loc_here()
       advance()
       value = parse_assign_value()
       target = to_assign_target(left)
-      return Tungsten:AST:CompoundAssign.new(target, :LSHIFT, value)
+      return compound_assign_at(at, target, :LSHIFT, value)
 
     if t == T_RSHIFT_EQ
+      at = make_loc_here()
       advance()
       value = parse_assign_value()
       target = to_assign_target(left)
-      return Tungsten:AST:CompoundAssign.new(target, :RSHIFT, value)
+      return compound_assign_at(at, target, :RSHIFT, value)
 
     if t == TOK_PLUS_PLUS
+      at = make_loc_here()
       advance()
       target = to_assign_target(left)
-      return Tungsten:AST:CompoundAssign.new(target, :PLUS, Tungsten:AST:Int.new(1))
+      return compound_assign_at(at, target, :PLUS, Tungsten:AST:Int.new(1))
 
     if t == TOK_MINUS_MINUS
+      at = make_loc_here()
       advance()
       target = to_assign_target(left)
-      return Tungsten:AST:CompoundAssign.new(target, :MINUS, Tungsten:AST:Int.new(1))
+      return compound_assign_at(at, target, :MINUS, Tungsten:AST:Int.new(1))
 
     if t == TOK_OR_ASSIGN
       advance()

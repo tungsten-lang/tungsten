@@ -675,6 +675,7 @@
     # << puts — one or more comma-separated values, each printed on its own
     # line (`<< t1, t2, t3`). Always a list, length 1 for `<< x`.
     if t == TOK_PUTS_OP
+      puts_loc = make_loc_here()
       advance()
       # Parse each printed value without consuming suffix modifiers. In
       # `<< i /= 2 while i > 0`, the `while` applies to the whole print
@@ -683,19 +684,25 @@
       while @current_type == TOK_COMMA
         advance()
         values.push(parse_assignment())
-      return Tungsten:AST:Puts.new(values)
+      puts = Tungsten:AST:Puts.new(values)
+      puts.loc = puts_loc
+      return puts
 
     # <- print
     if t == T_PRINT_OP
+      print_loc = make_loc_here()
       advance()
       value = parse_assignment()
-      return Tungsten:AST:Print.new(value)
+      print = Tungsten:AST:Print.new(value)
+      print.loc = print_loc
+      return print
 
     # <! raise shorthand
     if t == TOK_RAISE_OP
+      raise_loc = make_loc_here()
       advance()
       value = parse_assignment()
-      return Tungsten:AST:Raise.new(value)
+      return Tungsten:AST:Raise.new(value, raise_loc, make_end_loc())
 
     # Float (~3.14)
     if t == TOK_FLOAT

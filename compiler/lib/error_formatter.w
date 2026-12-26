@@ -100,6 +100,12 @@
 # the alias instead.
 eval_source_alias = nil
 
+# The name a program records for one of its source files.
+-> recorded_path(path)
+  if path != nil && path == eval_source_alias
+    return "(eval)"
+  path
+
 -> shorten_path(path)
   if path == nil
     return nil

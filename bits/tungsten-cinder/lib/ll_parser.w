@@ -859,6 +859,27 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
                  "!31416 = !{!31418, !31418, i64 0}\n" +
                  "!31417 = !{!31415, !31415, i64 0}\n"
 
+# The source position of a call, from the metadata the emitter attaches to it (`!w.at !{i32 LINE, i32 COLUMN}`):
+# `[function, line << 12 | column]`, or nil without it. The function is the one whose source holds the call, so a
+# copy inlined elsewhere still names the right file. See `ll_sites.w`.
+-> ll_call_site(fn_name, tail)
+  k = tail.index("!w.at !{i32 ")
+  return nil if k == nil
+  c = tail.index(", i32 ", k)
+  return nil if c == nil
+  e = tail.index(", !\"", c)
+  if e != nil
+    q = tail.index("\"}", e + 4)
+    return nil if q == nil
+    fn_name = "=" + tail.slice(e + 4, q - e - 4).replace("\\22", "\"").replace("\\5C", "\\")
+  else
+    e = tail.index("}", c)
+    return nil if e == nil
+  line = tail.slice(k + 12, c - k - 12).to_i()
+  col = tail.slice(c + 6, e - c - 6).to_i()
+  col = 4095 if col > 4095
+  [fn_name, (line << 12) | col]
+
 # Accept the emitter's first metadata attachment only. The caller passes
 # the end of the parsed instruction, outside quotes and before comments.
 -> ll_array_tbaa(src, pos, limit)
@@ -915,6 +936,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
 + LLInst
   rw :op, :dst, :ty, :ty2, :pred, :ordering
   rw :k0, :v0, :k1, :v1, :k2, :v2
+  rw :at      # nil, or for a `:call` its source position (see `ll_sites.w`)
   rw :extra   # nil, or call args [[ty_tag, op_kind, op_val], ...], or GEP steps, or switch cases, or phi pairs, or inline_asm
 
   -> new(@op, @dst = -1, @ty = 64)
@@ -924,6 +946,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     @k0 = 0; @v0 = 0
     @k1 = 0; @v1 = 0
     @k2 = 0; @v2 = 0
+    @at = nil
     @extra = nil
 
   # A volatile or atomic load/store must survive forwarding and promotion.
@@ -944,6 +967,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
   -> clone
     cp = LLInst.new(@op, @dst, @ty)
     cp.init_operands(@ty2, @pred, @ordering, @k0, @v0, @k1, @v1, @k2, @v2)
+    cp.at = @at if @at != nil
     if @extra != nil
       if @op == :call_asm
         na = []
@@ -2977,6 +3001,8 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         ins = ll_build_scanned_inst(fn_ir, mod_info, src, src_ptr, cls)
         if (cls == LLSC_LOAD || cls == LLSC_STORE) && mod_info.array_tbaa
           ins.pred = ll_array_tbaa(src, LL_SC[1], nl)
+        elsif cls == LLSC_CALL && nl - LL_SC[1] > 20
+          ins.at = ll_call_site(fn_name, src.slice(LL_SC[1], nl - LL_SC[1]))
         cur_blk.insts.push(ins)
         next
     nl = ll_find_nl(src_ptr, pos, b_end)
@@ -3657,6 +3683,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             ins.ty2 = va_fixed
             ins.k0 = cop[0]; ins.v0 = cop[1]
             ins.extra = c_args
+            ins.at = ll_call_site(fn_name, full_line)
             cur_blk.insts.push(ins)
     elsif op_str == "freeze"
       sop = ll_parse_typed_operand(fn_ir, mod_info, rest)

@@ -851,6 +851,12 @@
               int64_t off = value_is_int(args[2]) ? value_as_int(args[2]) : -1;
               int col = tc_loc_col_for_offset((int)fid, (int)off);
               result = col < 0 ? W_NIL : int_value((int64_t)col);
+            } else if (fn_len == 10 && memcmp(fn, "w_loc_path", 10) == 0 && argc == 2) {
+              int64_t fid = value_is_int(args[1]) ? value_as_int(args[1]) : -1;
+              const char *path = tc_loc_path((int)fid);
+              if (path && !make_string_value(path, strlen(path), &result, err)) {
+                goto cleanup_fail;
+              }
             }
           }
           FREE_ARGS();

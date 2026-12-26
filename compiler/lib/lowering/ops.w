@@ -313,38 +313,14 @@
   if node == nil || !is_ast_node?(node) || node.line == nil || ctx[:source_path] == nil
     return nil
   wfn = ctx[:func]
-  file = ctx[:source_path]
+  # Top-level code of a used file runs in main: name the file it is in.
+  file = location_path(node.loc)
+  file = ctx[:source_path] if file == nil
+  file = recorded_path(file)
   file_id = module_string_constant(ctx[:mod], file)
   col = node.col == nil ? 0 : node.col
   emit_wire_call_loc_set_col(wfn, col, utf8_byte_length(file) + 1, file_id, node.line, next_temp(wfn))
   nil
-
-# The runtime raises for a boxed integer divided by zero, but does not know
-# where. Give it the place of `node` on the way there: in a cold block, only
-# when the divisor is the boxed 0. w_zero_divisor raises for an integer
-# dividend and returns for any other (`~1.0 / 0`, a class's own `/`).
-# --release programs print no places, so they skip the test.
--> emit_boxed_division_place(ctx, node, op, divisor, lhs_reg, rhs_reg)
-  if !(op in (:SLASH :PERCENT)) || ctx[:mod][:bounds_checks] != true
-    return nil
-  if divisor != nil && is_ast_node?(divisor) && (no_raise_nonzero_int_const?(divisor, false) || ast_kind(divisor) in (:float :decimal :string :string_interp :array))
-    return nil
-  wfn = ctx[:func]
-  zero_label = next_label(wfn, "div.zero")
-  ok_label = next_label(wfn, "div.ok")
-  is_zero = next_temp(wfn)
-  emit_wire_icmp_i64(wfn, rhs_reg, "eq", boxed_int_zero_text(), is_zero)
-  emit_wire_cond_br(wfn, is_zero, ok_label, :unlikely, zero_label)
-  start_block(wfn, zero_label)
-  emit_error_place(ctx, node)
-  emit_wire_call_direct_void(wfn, [lhs_reg], "w_zero_divisor")
-  emit_wire_br(wfn, ok_label, nil, nil)
-  start_block(wfn, ok_label)
-  nil
-
-# The integer 0 as a WValue (tag 0xFFFA, zero payload).
--> boxed_int_zero_text
-  "-1688849860263936"
 
 -> emit_wire_float_binop(wfn, op, fp_flags, lhs, rhs, temp)
   case op
@@ -1135,7 +1111,6 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     op = node.op
     rt_op = lowering_op_map[op]
     if rt_op != nil
-      emit_boxed_division_place(ctx, node, op, node.value, cur, rhs_reg)
       result = next_temp(wfn)
       emit_wire_call_direct_i64(wfn, nil, [cur, rhs_reg], nil, nil, rt_op, nil, nil, result)
       return lower_ivar_set_expr(ctx, target.name, typed_value(:i64, result))
@@ -1150,7 +1125,6 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     op = node.op
     rt_op = lowering_op_map[op]
     if rt_op != nil
-      emit_boxed_division_place(ctx, node, op, node.value, cur, rhs_reg)
       result = next_temp(wfn)
       emit_wire_call_direct_i64(wfn, nil, [cur, rhs_reg], nil, nil, rt_op, nil, nil, result)
       return lower_cvar_set(ctx, target, typed_value(:i64, result))
@@ -1168,7 +1142,6 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     op = node.op
     rt_op = lowering_op_map[op]
     if rt_op != nil
-      emit_boxed_division_place(ctx, node, op, node.value, cur, rhs_reg)
       result = next_temp(wfn)
       emit_wire_call_direct_i64(wfn, nil, [cur, rhs_reg], nil, nil, rt_op, nil, nil, result)
       return lower_gvar_set(ctx, target.name, typed_value(:i64, result))
@@ -1469,7 +1442,6 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
       # must match the preserve_mostcc declaration/definition or the call is UB
       if rt_fb in ("w_bigint_add_mut" "w_bigint_sub_mut" "w_bigint_mul_mut" "w_bigint_div_mut" "w_bigint_mod_mut" "__w_bigint_and_mut_src" "__w_bigint_or_mut_src" "__w_bigint_xor_mut_src" "w_bigint_shl_mut" "w_bigint_shr_mut")
         mut_cc = "preserve_mostcc"
-    emit_boxed_division_place(ctx, node, op, node.value, cur, rt_rhs)
     result_temp = next_temp(wfn)
     emit_wire_call_direct_i64(wfn, nil, [cur, rt_rhs], mut_cc, nil, rt_fb, nil, nil, result_temp)
     if ptr != nil
@@ -1554,7 +1526,6 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
         rt_rhs = small_mut_magnitude
       if rt_op in ("w_bigint_add_mut" "w_bigint_sub_mut" "w_bigint_mul_mut" "w_bigint_div_mut" "w_bigint_mod_mut" "__w_bigint_and_mut_src" "__w_bigint_or_mut_src" "__w_bigint_xor_mut_src" "w_bigint_shl_mut" "w_bigint_shr_mut")
         rt_call_conv = "preserve_mostcc"
-    emit_boxed_division_place(ctx, node, op, node.value, cur, rt_rhs)
     result = next_temp(wfn)
     emit_wire_call_direct_i64(wfn, nil, [cur, rt_rhs], rt_call_conv, nil, rt_op, nil, nil, result)
     if ptr != nil
@@ -2194,7 +2165,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
       one_each = node.left.number_str.replace("_", "") == "1" && node.right.number_str.replace("_", "") == "1"
       pbj = one_each && ((lu == "PB" && ru == "J") || (lu == "J" && ru == "PB"))
     if qleft != nil && qright != nil && !static_quantity_add_compatible?(qleft, qright) && !pbj
-      raise compile_error_for_node(:E_LOWER_QUANTITY_DIMENSION, "quantity dimension mismatch in " + op.to_s(), ctx[:source_path], node)
+      raise compile_error_for_node(:E_LOWER_QUANTITY_DIMENSION, "cannot " + (op == :PLUS ? "add " : "subtract ") + static_quantity_unit(ctx, node.left) + " and " + static_quantity_unit(ctx, node.right) + " (dimension mismatch)", ctx[:source_path], node)
 
   # Assignment spelling of the same fused shape handled by compound
   # assignment above: `r = r +/- x * word`.  lower_assign_expr scopes the
@@ -3479,7 +3450,6 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     emit_wire_store_i64(wfn, bidir_slot, bfast)
     emit_wire_br(wfn, done_label, nil, nil)
     start_block(wfn, slow_label)
-    emit_boxed_division_place(ctx, node, op, node.right, lhs_reg, rhs_reg)
     bslow = next_temp(wfn)
     emit_wire_call_direct_i64(wfn, nil, [lhs_reg, rhs_reg], nil, nil, bidir_slow, nil, nil, bslow)
     emit_wire_store_i64(wfn, bidir_slot, bslow)
@@ -3523,7 +3493,6 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     if rt_name != "w_mod" && rt_name != "w_mul" && rt_name != "w_bigint_add_small_mut" && rt_name != "w_bigint_sub_small_mut"
       rt_call_conv = "preserve_mostcc"
 
-  emit_boxed_division_place(ctx, node, op, node.right, lhs_reg, rt_rhs_reg)
   temp = next_temp(wfn)
   emit_wire_call_direct_i64(wfn, nil, [lhs_reg, rt_rhs_reg], rt_call_conv, nil, rt_name, nil, nil, temp)
   typed_value(:i64, temp)

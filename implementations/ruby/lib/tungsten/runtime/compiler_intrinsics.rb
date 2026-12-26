@@ -352,7 +352,8 @@ module Tungsten
         "w_node_compact_int_make" => 108,
         "w_node_compact_int_extern" => 109,
         "w_node_compact_int_raw_extern" => 110,
-        "w_ast_store_linearize" => 111
+        "w_ast_store_linearize" => 111,
+        "w_loc_path" => 112
       }.freeze
 
       def dispatch_compiler_ccall(cname, args)
@@ -909,6 +910,9 @@ module Tungsten
           node.is_a?(PackedNode) && !node.compact_int.nil? ? node.compact_int.to_s : nil
         when 111
           args[1]
+        when 112
+          @loc_files_by_path.each { |path, fids| return path if fids.include?(args[1].to_i) }
+          nil
         else
           COMPILER_CCALL_MISS
         end

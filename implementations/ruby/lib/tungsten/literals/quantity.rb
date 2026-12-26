@@ -105,7 +105,7 @@ module Tungsten
                when Quantity
                  return Sandwich.new if pbj_pair?(other)
                  return add_temperature(other) if temperature_quantity?(other)
-                 ensure_compatible!(other)
+                 ensure_compatible!(other, "add")
                  converted = convert_value(other)
                  addition_result(other, @value + converted)
                when Percentage
@@ -140,7 +140,7 @@ module Tungsten
       result = case other
                when Quantity
                  return subtract_temperature(other) if temperature_quantity?(other)
-                 ensure_compatible!(other)
+                 ensure_compatible!(other, "subtract")
                  converted = convert_value(other)
                  subtraction_result(other, @value - converted)
                when Percentage
@@ -295,7 +295,10 @@ module Tungsten
       end
       return to_f <=> other.to_f if pi_multiple? && other.is_a?(Numeric)
       return nil unless other.is_a?(Quantity)
-      return nil unless @unit.compatible?(other.unit)
+      unless @unit.compatible?(other.unit)
+        raise DimensionError, "cannot compare #{@unit} with #{other.unit} (dimension mismatch)"
+      end
+
       to_si <=> other.to_si
     end
 
@@ -314,14 +317,12 @@ module Tungsten
     def convert_to(target_str)
       target = Units.parse(target_str)
       unless @unit.compatible?(target)
-        left_dim = Units.dimension_name(@unit.dimension)
-        right_dim = Units.dimension_name(target.dimension)
-        msg = "cannot convert #{left_dim} (#{@unit}) to #{right_dim} (#{target_str})"
+        msg = "cannot convert #{@unit} to #{target_str} (dimension mismatch)"
         # If either side is a custom-dim unit (likely a typo), suggest a close
         # match from the registered unit names.
         suggestion = Units.suggest_unit(@unit.symbol) if @unit.dimension.custom?
         suggestion ||= Units.suggest_unit(target_str) if target.dimension.custom?
-        msg += " — did you mean '#{suggestion}'?" if suggestion
+        msg += "\nhelp: did you mean '#{suggestion}'?" if suggestion
         raise DimensionError, msg
       end
       new_value = affine_convert(@value, @unit, target)
@@ -386,7 +387,7 @@ module Tungsten
                               value: other.value + delta_value_in(self, other.unit),
                               origin: other.origin || @origin)
       end
-      ensure_compatible!(other)
+      ensure_compatible!(other, "add")
       Quantity.new(@value + convert_value(other), @unit)
     end
 
@@ -405,7 +406,7 @@ module Tungsten
       if delta? && other.point?
         raise DimensionError, "cannot subtract an absolute temperature from a temperature difference"
       end
-      ensure_compatible!(other)
+      ensure_compatible!(other, "subtract")
       Quantity.new(@value - convert_value(other), @unit)
     end
 
@@ -646,14 +647,12 @@ module Tungsten
       end
     end
 
-    def ensure_compatible!(other)
+    def ensure_compatible!(other, operation)
       if @semantic_kind != other.semantic_kind && (@semantic_kind || other.semantic_kind)
         raise DimensionError, "cannot combine semantic kinds #{@semantic_kind || :unspecified} and #{other.semantic_kind || :unspecified}"
       end
       unless @unit.compatible?(other.unit)
-        left_dim = Units.dimension_name(@unit.dimension)
-        right_dim = Units.dimension_name(other.unit.dimension)
-        raise DimensionError, "cannot combine #{left_dim} (#{@unit}) with #{right_dim} (#{other.unit})"
+        raise DimensionError, "cannot #{operation} #{@unit} and #{other.unit} (dimension mismatch)"
       end
     end
 

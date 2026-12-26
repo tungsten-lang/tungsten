@@ -68,7 +68,7 @@ grep -q 'cannot fold: division by zero' "$TMP/check-fold.out"
 
 # An undefined name is rejected before the program runs, at the place that reads
 # it, with the closest name in scope. The interpreter and the Ruby
-# implementation reject the same programs with the same name and suggestion.
+# implementation reject the same programs with the same message and place.
 # FIXTURE PLACE NAME SUGGESTION
 while read -r fixture place name suggestion; do
   path="$ROOT/spec/cli/undefined_name_$fixture.w"
@@ -78,15 +78,16 @@ while read -r fixture place name suggestion; do
   fi
   grep -Eq 'explain E_LOWER_(UNDEFINED|INTERPOLATION)_NAME' "$TMP/undefined.out"
   grep -Fq "undefined_name_$fixture.w:$place" "$TMP/undefined.out"
-  grep -Fq "'$name'" "$TMP/undefined.out"
-  grep -Fq "did you mean '$suggestion'?" "$TMP/undefined.out"
+  grep -Eq "^error: Undefined (variable or method|class) '$name'" "$TMP/undefined.out"
+  grep -Fxq "help: did you mean '$suggestion'?" "$TMP/undefined.out"
   for engine in --interpret --ruby; do
     if "$TUNGSTEN" run "$engine" "$path" >"$TMP/undefined.out" 2>&1; then
       printf 'tungsten run %s accepted the undefined name in %s\n' "$engine" "$path" >&2
       exit 1
     fi
-    grep -Fq "'$name'" "$TMP/undefined.out"
-    grep -Fq "did you mean '$suggestion'?" "$TMP/undefined.out"
+    grep -Fq "undefined_name_$fixture.w:$place" "$TMP/undefined.out"
+    grep -Eq "^error: Undefined (variable or method|class) '$name'" "$TMP/undefined.out"
+    grep -Fxq "help: did you mean '$suggestion'?" "$TMP/undefined.out"
   done
 done <<'CASES'
 operand 6:11 velocty velocity
@@ -94,6 +95,7 @@ compare 4:4 totl total
 interpolation 4:11 totl total
 method 10:8 levle level
 class 7:4 Tnak Tank
+core_class 4:4 Aray Array
 CASES
 
 # An operator after `## T` is hint text; reject it instead of dropping it.
@@ -420,6 +422,11 @@ set -e
 if [[ "$(uname -s)" == Darwin ]]; then
   [[ -d "$TMP/debug-exit.dSYM" ]]
 fi
+# A program this large is compiled in parts, and clang leaves its symbol bundle
+# to `tungsten debug`.
+"$TUNGSTEN" debug --build-only --output "$TMP/debug-large" \
+  "$ROOT/spec/parity/undefined_methods_spec.w" >"$TMP/debug-large.out" 2>&1 ||
+  { cat "$TMP/debug-large.out" >&2; exit 1; }
 if [[ "$debug_child_status" -ne 7 ]]; then
   printf 'tungsten debug build changed child exit 7 to %s\n' "$debug_child_status" >&2
   exit 1

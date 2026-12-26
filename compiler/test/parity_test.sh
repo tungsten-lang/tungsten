@@ -231,7 +231,7 @@ echo "==> Static scientific quantity rejection cases..."
 for reject in scientific_baud_mismatch scientific_lab_mismatch scientific_ratio_mismatch; do
   cp "$FIXTURES/$reject.w" "$TMP/$reject.w"
   if ! "$TUNGSTEN" compile --no-lto "$TMP/$reject.w" --out "$TMP/$reject" > "$TMP/$reject.build" 2>&1 &&
-     grep -q 'quantity dimension mismatch' "$TMP/$reject.build"; then
+     grep -Eq 'cannot (add|subtract) .+ and .+ \(dimension mismatch\)' "$TMP/$reject.build"; then
     echo "PASS  $reject"
   else
     echo "FAIL  $reject"

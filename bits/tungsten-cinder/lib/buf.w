@@ -82,6 +82,10 @@ fn cinder_buf_call4(fp, a0, a1, a2, a3) (i64 i64 i64 i64 i64) i64
     ret i64 %r
   IR
 
+# A relocation-list entry that is no relocation: the return address of a call with a source position (see
+# `ll_sites.w`). Its symbol is the function whose source holds the call, its addend is `line << 12 | column`.
+CREL_SITE = 64
+
 CINDER_STDIO_PTRS = i64[7]
 
 -> cinder_init_stdio_ptrs

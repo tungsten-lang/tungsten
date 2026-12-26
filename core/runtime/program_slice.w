@@ -22,6 +22,7 @@ use ./memory_watch
 use ./gc_buffers
 use ./arrays
 use ./arrays_sort
+use ./near_match
 use ./gc
 use ./sched
 use ./os

@@ -828,6 +828,13 @@
   << "200 OK"
   true
 
+# The text of the program at `path`; the loader says the same when it is missing.
+-> read_program(path)
+  source = read_file(path)
+  if source == nil
+    raise compile_error(:E_LOAD_MISSING_FILE, "Could not load '" + path + "' (resolved to '" + path + "')", nil, nil, nil)
+  source
+
 # Frontend-only modes (`--lex` / `--ast`) run before the command dispatcher,
 # so they need the same structured-error boundary as check/run/compile.
 -> report_frontend_error(err, source_path)

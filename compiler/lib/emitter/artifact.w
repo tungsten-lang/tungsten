@@ -1685,7 +1685,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
         # C symbol the runtime links against.
         alias_name = "w:" + display
         if used[alias_name] == true
-          alias_name = alias_name + " \[" + nm.slice(5, nm.size() - 5) + "]"
+          alias_name = alias_name + " \[" + nm.slice(5, nm.size() - 5) + "\]"
         if used[alias_name] != true
           used[alias_name] = true
           lines[i] = "@\"" + escape_llvm_string(alias_name) + "\" = hidden alias i8, ptr @" + nm + "\n"
@@ -1736,6 +1736,10 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     return emit_embedded_ll_function(f, hel_id)
   if f[:embedded_asm] != nil
     return emit_embedded_asm_function(f)
+  # What the calls of this function record of their source position: a block
+  # address (true), a `!w.at` position (:rows) or nothing.
+  sites = emit_blockaddress_sites
+  sites = :rows if !sites && f[:call_sites] == true
   out = StringBuffer(4096)
   pool_globals = nil
   pool_id = 0
@@ -1926,8 +1930,8 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
         j += 1
         next
       out << "  "
-      if !direct_buffer_emit || !append_instruction_direct(out, inst, fp_flags, windows_target, phi_label_redirects, string_wvs, used_ptr_ids, emit_blockaddress_sites)
-        out << render_instruction(inst, string_wvs, used_ptr_ids, phi_label_redirects, fp_flags, arm64_target, windows_target, volatile_slots, emit_blockaddress_sites)
+      if !direct_buffer_emit || !append_instruction_direct(out, inst, fp_flags, windows_target, phi_label_redirects, string_wvs, used_ptr_ids, sites)
+        out << render_instruction(inst, string_wvs, used_ptr_ids, phi_label_redirects, fp_flags, arm64_target, windows_target, volatile_slots, sites)
       out << "\n"
       j += 1
     i += 1

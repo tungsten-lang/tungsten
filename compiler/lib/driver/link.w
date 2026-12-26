@@ -366,7 +366,13 @@
     ei += 1
   wfiles = wfiles.sort()
   sig = StringBuffer(wfiles.size() * 48 + 256)
-  sig << "runtime-w-clang-v2|"
+  # A runtime function without a frame record hides the program function that
+  # called it from an error's list of calls. Programs without debug tables
+  # print no calls and keep the smaller functions.
+  frames = debug_enabled ? " --frame-pointers" : ""
+  sig << "runtime-w-clang-v3"
+  sig << frames
+  sig << "|"
   sig << cross_target
   sig << "|"
   sig << host_c_compiler()
@@ -394,7 +400,7 @@
   un_env = ""
   if (env("TUNGSTEN_UNIT_NAMES") == nil || env("TUNGSTEN_UNIT_NAMES") == "") && file?(owner_root + "/data/unit_names.txt")
     un_env = "TUNGSTEN_UNIT_NAMES=" + dev_runtime_shell_quote(owner_root + "/data/unit_names.txt") + " "
-  emit_cmd = "cd " + dev_runtime_shell_quote(owner_root) + " && unset TUNGSTEN_ROOT && " + un_env + "TUNGSTEN_RUNTIME_SLICE=1 TUNGSTEN_INCREMENTAL=0 TUNGSTEN_LL_PATH=" + dev_runtime_shell_quote(tmp_ll) + " " + dev_runtime_shell_quote(exe) + " compile --emit-ll --release --no-debug" + tgt_flag + " core/runtime/program_slice.w --out " + dev_runtime_shell_quote(tmp_o)
+  emit_cmd = "cd " + dev_runtime_shell_quote(owner_root) + " && unset TUNGSTEN_ROOT && " + un_env + "TUNGSTEN_RUNTIME_SLICE=1 TUNGSTEN_INCREMENTAL=0 TUNGSTEN_LL_PATH=" + dev_runtime_shell_quote(tmp_ll) + " " + dev_runtime_shell_quote(exe) + " compile --emit-ll --release --no-debug" + frames + tgt_flag + " core/runtime/program_slice.w --out " + dev_runtime_shell_quote(tmp_o)
   if system(emit_cmd) != true || !file?(tmp_ll)
     ccall("__w_unlink", tmp_ll) if file?(tmp_ll)
     return nil

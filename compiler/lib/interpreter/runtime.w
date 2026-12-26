@@ -71,6 +71,13 @@
     # binds the plain message string as before.
     @raised_value = nil
     @raised_message = nil
+    # What is being evaluated, for the position of an error that nothing
+    # rescues (uncaught_error): a statement, call, operator or `raise`.
+    @at_node = nil
+    # Where the standard library's files are (core_node?).
+    @core_prefix = nil
+    # [message, name] of the last undefined-class error.
+    @undefined_name = nil
     # Files whose top level is executing right now, outermost first. A
     # `use` that resolves to one of them closes a cycle (E_LOAD_CYCLE).
     @use_stack = []
@@ -161,6 +168,7 @@
     rescue err
       nil
     @autoload_registry = registry
+    autoload_class_names[:registry] = registry
     registry
 
   # Load the core/*.w file for `name` if the registry knows about it.
@@ -386,7 +394,7 @@
   # The per-goroutine part of the interpreter's state, in the order
   # restore_goroutine_context reinstalls it.
   -> goroutine_context
-    [@self_stack, @method_stack, @return_frames, @signal, @raised_value, @raised_message, @overflow_mode, @current_file]
+    [@self_stack, @method_stack, @return_frames, @signal, @raised_value, @raised_message, @overflow_mode, @current_file, @at_node]
 
   -> restore_goroutine_context(saved)
     @self_stack = saved[0]
@@ -397,6 +405,7 @@
     @raised_message = saved[5]
     @overflow_mode = saved[6]
     @current_file = saved[7]
+    @at_node = saved[8]
     nil
 
   # Run the scheduler until no goroutine is live — the compiled end-of-main
@@ -474,10 +483,13 @@
 
   -> execute_program(program)
     result = nil
+    # A file loaded while a statement runs does not move the statement.
+    call_node = @at_node
     i = 0
     while i < ast_get(program, :expressions).size()
       begin
-        result = evaluate(ast_get(program, :expressions)[i], @env)
+        @at_node = ast_get(program, :expressions)[i]
+        result = evaluate(@at_node, @env)
       rescue err
         if err == "__SIGNAL__" && @signal[:type] == :return && @signal[:frame_id] == 0
           result = @signal[:value]
@@ -486,6 +498,7 @@
         else
           raise err
       i += 1
+    @at_node = call_node if call_node != nil
     result
 
   # True when an Int node's raw text is a plain decimal literal whose
@@ -810,6 +823,7 @@
       # host raise below only transports the message string (see eval_begin).
       @raised_value = err_val
       @raised_message = err_msg
+      @at_node = node
       raise err_msg
     if t == :super
       return eval_super(node, env)
@@ -882,23 +896,27 @@
 
     raise "Unknown AST node type: [t]"
 
+  # Resolve constants against the defining method's lexical namespace before
+  # falling back to global classes; inherited methods keep their own scope.
+  -> lexical_class_name(name, env)
+    if env == nil || name.include?(":")
+      return name
+    lexical = env.defined?("__lexical_class__") ? env.get("__lexical_class__") : @defining_class
+    if lexical != nil
+      parts = lexical[:name].split(":")
+      while parts.size > 0
+        candidate = parts.join(":") + ":" + name
+        if @classes.has_key?(candidate)
+          return candidate
+        parts.pop()
+    name
+
   # PascalCase class reference. Parser emits :class_ref for TOK_NAME
   # tokens, so this is reached without ever entering eval_var. Tries
   # autoload first so referencing `Integer` pulls in core/integer.w,
   # then resolves from @classes.
   -> eval_class_ref(node, env)
-    name = ast_get(node, :name)
-    # Resolve constants against the defining method's lexical namespace before
-    # falling back to global classes; inherited methods keep their own scope.
-    lexical = env.defined?("__lexical_class__") ? env.get("__lexical_class__") : @defining_class
-    if lexical != nil && !name.include?(":")
-      parts = lexical[:name].split(":")
-      while parts.size > 0
-        candidate = parts.join(":") + ":" + name
-        if @classes.has_key?(candidate)
-          name = candidate
-          break
-        parts.pop()
+    name = lexical_class_name(ast_get(node, :name), env)
     if !@classes.has_key?(name)
       # Bit constant alias: rewrite the first segment (`WC:Route` →
       # `Tungsten:Carbide:Route`) and resolve exactly — mirrors
@@ -915,7 +933,7 @@
     try_autoload_class(name)
     if @classes.has_key?(name)
       return @classes[name]
-    raise_typed("NameError", undefined_name_message(name, @classes.keys()))
+    raise_undefined_name(name, class_name_candidates(@classes))
 
   # First-segment constant-alias substitution: "WC:Route" with alias
   # WC → Tungsten:Carbide gives "Tungsten:Carbide:Route". Returns nil
@@ -1324,7 +1342,9 @@
     result = nil
     i = 0
     while i < exprs.size()
-      result = evaluate(exprs[i], env)
+      node = exprs[i]
+      @at_node = node
+      result = evaluate(node, env)
       i += 1
     result
 
@@ -1538,7 +1558,18 @@
       return evaluate(delta_node, env)
     if unset_build_define?(name)
       return nil
-    raise_typed("NameError", undefined_name_message(name, names_in_reach(env)))
+    raise_undefined_name(name, names_in_reach(env))
+
+  # `candidates` are the names it could have been meant for.
+  -> raise_undefined_name(name, candidates)
+    message = undefined_name_message(name, candidates)
+    @undefined_name = {message: message, name: name, code: :E_LOWER_UNDEFINED_NAME}
+    raise_typed("NameError", message)
+
+  -> raise_unknown_function(name)
+    message = unknown_function_message(name, @function_overloads.keys())
+    @undefined_name = {message: message, name: name, code: :E_LOWER_UNKNOWN_FN}
+    raise_typed("NoMethodError", message)
 
   # Every name a reader could have meant by an undefined one: variables from
   # the innermost scope out, then functions, then methods on self.

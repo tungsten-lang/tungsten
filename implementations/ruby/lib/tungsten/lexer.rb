@@ -1009,6 +1009,15 @@ module Tungsten
       token :COLOR, [r, g, b, a]
     end
 
+    # Row and column of the expression ahead, in a string whose text opens at
+    # `start` on the current row and may span lines.
+    def interpolation_place(start)
+      line_start = (string.byterindex("\n", pos - 1) || -1) + 1
+      before = string.byteslice(line_start...pos)
+      blanks = rest[/\A[ \t]*/].length
+      [@row + string.byteslice(start...pos).count("\n"), before.length + 1 + blanks]
+    end
+
     def scan_interpolation_expr
       expr = +""
       depth = 1
@@ -1248,6 +1257,7 @@ module Tungsten
     end
 
     def scan_string
+      start = pos
       parts = []
       str = ""
       has_interp = false
@@ -1272,7 +1282,8 @@ module Tungsten
             has_interp = true
             parts << [:str, str] unless str.empty?
             str = ""
-            parts << [:expr, scan_interpolation_expr]
+            row, col = interpolation_place(start)
+            parts << [:expr, scan_interpolation_expr, row, col]
           else
             str << "["
           end

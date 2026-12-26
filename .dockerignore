@@ -15,6 +15,8 @@
 !LICENSE-MIT
 !README.md
 !VERSION
+!apps/studio
+!apps/tungsten-notes
 !bin
 !bits
 !compiler
@@ -25,7 +27,6 @@
 !languages
 !runtime
 !scripts
-!services
 
 # Only the C VM bootstraps the image; the Ruby and Spinel hosts are
 # maintainer options and the image carries no Ruby.

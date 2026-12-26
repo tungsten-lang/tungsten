@@ -606,7 +606,7 @@ end
 
 production_w_files = tracked_files("*.w").select do |path|
   relative = path.delete_prefix(ROOT + "/")
-  relative.start_with?("bin/", "compiler/", "core/", "services/") ||
+  relative.start_with?("bin/", "compiler/", "core/", "apps/api/") ||
     relative.match?(%r{\Abits/[^/]+/lib/})
 end.reject { |path| path.include?("/compiler/test/") }
 call_sites = production_w_files.flat_map { |path| scan_ccalls(path) }.select do |call|

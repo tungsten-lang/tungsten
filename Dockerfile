@@ -14,8 +14,8 @@
 # the separate Ruby implementation, is not available in it. The toolchain is
 # the one CI and the release matrix use (scripts/install-linux-toolchain.sh:
 # Clang, lld and the LLVM tools from apt.llvm.org; Linux links via
-# -fuse-ld=lld), plus the runtime's C deps (oniguruma, zstd, and OpenBLAS for
-# Linux scientific programs).
+# -fuse-ld=lld), plus the C libraries programs can link (zstd, and OpenBLAS
+# for Linux scientific programs).
 #
 # .dockerignore keeps the build context to the files a release package ships,
 # so binaries a working checkout has already built for its own host never
@@ -27,7 +27,7 @@ ARG LLVM_VERSION=22
 
 COPY scripts/install-linux-toolchain.sh /tmp/install-linux-toolchain.sh
 RUN bash /tmp/install-linux-toolchain.sh "$LLVM_VERSION" \
-      libonig-dev libzstd-dev libopenblas-dev \
+      libzstd-dev libopenblas-dev \
  && rm -rf /var/lib/apt/lists/* /tmp/install-linux-toolchain.sh
 
 # clang is the image's only C compiler: name it for `make`, whose built-in

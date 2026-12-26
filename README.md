@@ -16,6 +16,11 @@ Built for scientists, mathematicians, and anyone who thinks in code.
 curl -fsSL https://tungsten-lang.org/install | sh
 ```
 
+This builds the latest release, or the `main` branch while there is no release.
+Options go after `sh -s --`: `--version 2026.07.04` for one release, `--main`
+for the development branch, `--prebuilt` to download a release package and
+check it against the release's `SHA256SUMS` instead of building.
+
 or, build from source:
 
 ```bash

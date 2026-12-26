@@ -552,8 +552,8 @@ signatures (`-> f(a) (i64) i64` and `-> f(a) (f64) f64`).
 A name in a string interpolation could not be resolved. For example,
 `"[10-to-3]"` subtracts the value of `to` and then subtracts three.
 
-Define the missing variable or method. For literal bracketed text, escape
-the opening bracket as in `"\[10-to-3]"`.
+**Fix:** Define the missing variable or method. For literal bracketed text,
+escape the opening bracket, as in `"\[10-to-3]"`.
 
 ## E_LOWER_RESERVED_INTRINSIC
 

@@ -74,17 +74,19 @@ RUNTIME_CLASS_CONTRACTS = {
     path: "core/big_array.w",
     table: "w_ic_big_array_table",
     dispatch_key: "0x92",
-    native_ic: %w[[] []= get push set subview],
+    native_ic: %w[[] []= get length push set subview],
     native_only: %w[[] []= get push set subview],
-    source_fallback: %w[__enumerable_iteration_mode __replace_elements cap each empty? mergesort! rotate rotate! shuffle shuffle! size sort sort!]
+    dual_dispatch: %w[length],
+    source_fallback: %w[__enumerable_iteration_mode __replace_elements cap each empty? length mergesort! rotate rotate! shuffle shuffle! size sort sort!]
   },
   "SmallArray" => {
     path: "core/small_array.w",
     table: "w_ic_small_array_table",
     dispatch_key: "0x09",
-    native_ic: %w[[] []= get set],
+    native_ic: %w[[] []= get length set],
     native_only: %w[[] []= get set],
-    source_fallback: %w[__enumerable_iteration_mode cap each empty? rotate shuffle size sort]
+    dual_dispatch: %w[length],
+    source_fallback: %w[__enumerable_iteration_mode cap each empty? length rotate shuffle size sort]
   },
   "IPv4" => {
     path: "core/ipv4.w",
@@ -247,7 +249,7 @@ RUNTIME_CLASS_CONTRACTS = {
     dispatch_key: "0x0A",
     native_ic: %w[
       [] []= all? any? cos count dot each exp fastsum
-      find_index get has? include? index last_index log max
+      find_index get has? include? index last_index length log max
       min none? pop push replace_byte! set shift sin slice
       sort sqrt stable_sort sum sumsq tan unshift view
     ],
@@ -257,13 +259,13 @@ RUNTIME_CLASS_CONTRACTS = {
       push replace_byte! set shift sin slice sqrt
       sum sumsq tan unshift view
     ],
-    dual_dispatch: %w[each sort stable_sort],
+    dual_dispatch: %w[each length sort stable_sort],
     autoload_guard: "array_source_method_unresolved",
     autoload_methods: %w[clear compact copy delete_at drop dup flatten insert join minmax reverse take uniq],
     source_fallback: %w[
       __enumerable_append_to __enumerable_iteration_mode __flatten_into __mergesort_copy
       __replace_elements cap chunk_while clear compact concat copy cross csort data delete delete_at drop
-      dup each each_index empty? fill first flatten insert ipnsort join last map! matmul_i8 matvec_i8 mean median mergesort! minmax
+      dup each each_index empty? fill first flatten insert ipnsort join last length map! matmul_i8 matvec_i8 mean median mergesort! minmax
       norm normalize pythagorean raw_ptr reverse rotate rotate! scale scale! shuffle shuffle! size
       skasort slice_view sort sort! stable_sort stdev take to_a to_f32 to_f64 transpose
       tsort uniq variance wolfsort

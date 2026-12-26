@@ -1081,6 +1081,7 @@ LTO_SC = i64[4]
 # for the member. Resolve the helper names from this build's module index.
 CINDER_RT_ALIAS = "__cinder_rt."
 CINDER_RT_POOL = "__w_rt_bigint_cache"
+CINDER_RT_MALLOC = "cvar.WRuntimeWord.malloc"
 CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_free", "w_bigint_divexact"]
 
 # Each public root is a forwarding wrapper around a generated function.
@@ -1121,6 +1122,12 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
         # Module assembly kernels have a declaration and a local definition.
         ren[name] = CINDER_RT_ALIAS + name
         next
+      # The runtime itself calls malloc through a word of its own, which the
+      # heap guard replaces.
+      if name == CINDER_RT_MALLOC
+        out << "@" + name + " = external global ptr, align 8\n"
+        ren[name] = CINDER_RT_ALIAS + name
+        next
       # Use the archive's TLS descriptor. A second definition would give
       # allocation and release different per-thread pools.
       return nil if name != CINDER_RT_POOL || mod.sym_kind[sid] != LLSYM_TLS
@@ -1158,7 +1165,9 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
     name = names[i]
     sym = writer.sym_map[macho_mangle(name)]
     return nil if sym == nil || writer.sym_bind[sym] != MSYM_LOCAL
-    section = name == CINDER_RT_POOL ? MSEC_TVARS : MSEC_TEXT
+    section = MSEC_TEXT
+    section = MSEC_TVARS if name == CINDER_RT_POOL
+    section = MSEC_DATA if name == CINDER_RT_MALLOC
     return nil if writer.sym_sec[sym] != section
     i += 1
   i = 0

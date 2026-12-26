@@ -412,6 +412,17 @@
       if args.size() != 1
         raise "w_cpu_count expects no arguments"
       return ccall("w_cpu_count")
+    when "w_memwatch_get_footprint"
+      return ccall("w_memwatch_get_footprint")
+
+    when "w_memwatch_get_limit"
+      return ccall("w_memwatch_get_limit")
+
+    when "w_memwatch_set_limit"
+      if args.size() != 2
+        raise "w_memwatch_set_limit expects one argument"
+      return ccall("w_memwatch_set_limit", args[1])
+
     when "w_physical_memory_bytes"
       if args.size() != 1
         raise "w_physical_memory_bytes expects no arguments"

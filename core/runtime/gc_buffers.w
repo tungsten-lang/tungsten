@@ -31,6 +31,9 @@
 
 fn __gc_mapped_requested() i64
   # Read TUNGSTEN_GC_MAPPED once before publishing the collector state.
+  # The heap guard checks blocks from malloc, so it takes precedence.
+  if __guard_state() != 0
+    return 0
   key = stack_alloc(24)
   raw_store_u64(key, 0x4E455453474E5554)
   raw_store_u64(key, 8, 0x5050414D5F43475F)

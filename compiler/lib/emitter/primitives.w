@@ -2042,6 +2042,134 @@
     }
   IR
 
+# The initial value of a class variable of the runtime. See WRuntimeWord in
+# core/runtime/sys.w.
+-> runtime_word_value(cvar_name)
+  case cvar_name
+  when "WRuntimeWord.text"
+    " = internal global ptr @g_rt_text\n" + runtime_text_ir()
+  when "WRuntimeWord.malloc"
+    " = internal global ptr @malloc\n"
+  when "WRuntimeWord.calloc"
+    " = internal global ptr @calloc\n"
+  when "WRuntimeWord.realloc"
+    " = internal global ptr @realloc\n"
+  when "WRuntimeWord.free"
+    " = internal global ptr @free\n"
+  else
+    " = internal global i64 0\n"
+
+# The runtime's own raw_malloc, raw_calloc, raw_realloc and raw_free call libc
+# through words that TUNGSTEN_GC_GUARD=1 points at the checked allocator of
+# core/runtime/gc_guard.w. That costs what the linker's stub for an imported
+# function costs: load an address and jump.
+-> runtime_heap_helper_ir(helper_name)
+  case helper_name
+  when "__w_raw_malloc"
+    return <<~IR
+      define private i64 @__w_raw_malloc(i64 %sz) alwaysinline nounwind {
+      entry:
+        %f = load ptr, ptr @cvar.WRuntimeWord.malloc, align 8
+        %p = call noalias ptr %f(i64 %sz)
+        %r = ptrtoint ptr %p to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_calloc"
+    return <<~IR
+      define private i64 @__w_raw_calloc(i64 %cnt, i64 %sz) alwaysinline nounwind {
+      entry:
+        %f = load ptr, ptr @cvar.WRuntimeWord.calloc, align 8
+        %p = call noalias ptr %f(i64 %cnt, i64 %sz)
+        %r = ptrtoint ptr %p to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_realloc"
+    return <<~IR
+      define private i64 @__w_raw_realloc(i64 %ptr, i64 %sz) alwaysinline nounwind {
+      entry:
+        %f = load ptr, ptr @cvar.WRuntimeWord.realloc, align 8
+        %in = inttoptr i64 %ptr to ptr
+        %p = call noalias ptr %f(ptr %in, i64 %sz)
+        %r = ptrtoint ptr %p to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_free"
+    return <<~IR
+      define private i64 @__w_raw_free(i64 %ptr) alwaysinline nounwind {
+      entry:
+        %f = load ptr, ptr @cvar.WRuntimeWord.free, align 8
+        %p = inttoptr i64 %ptr to ptr
+        call void %f(ptr %p)
+        ret i64 0
+      }
+    IR
+  raw_sys_intrinsic_helper_ir(helper_name)
+
+# @g_rt_text: the messages the runtime prints where it cannot allocate, one after
+# the other, each closed by a NUL. __rt_text(n) in core/runtime/sys.w finds the nth.
+#    1 to 23: the heap guard, core/runtime/gc_guard.w. 12 to 23 are the collector's
+#             kinds of block, from 0 for one it does not track.
+#   24 to 43: the memory watch, core/runtime/memory_watch.w
+-> runtime_text_ir
+  texts = [
+    "",
+    "write past the end of a block, found when it was released",
+    "write past the end of a block, found when the heap was checked",
+    "write to a released block",
+    "block released twice",
+    "tungsten: heap guard: ",
+    "\n  block        0x",
+    "\n  first bad byte at offset ",
+    "; the 32 bytes from there:\n              ",
+    "  allocated at\n",
+    "  released at\n",
+    "out of memory for its own table\n",
+    ", not tracked by the collector",
+    ", an object",
+    ", an array",
+    ", a hash table",
+    ", a closure",
+    ", a closure cell",
+    ", a string",
+    ", a string buffer",
+    ", a string rope",
+    "",
+    ", a small array",
+    ", a big array",
+    "tungsten: memory limit exceeded: this process uses ",
+    " (TUNGSTEN_MEMORY_LIMIT ",
+    "tungsten: system memory nearly exhausted (",
+    "% available) and this process uses ",
+    "\ntungsten: exiting before the machine runs out of memory. If this program really needs more, raise the limit, e.g. TUNGSTEN_MEMORY_LIMIT=32G (or =off); if it should not, it is probably leaking.\n",
+    " MiB",
+    " GiB",
+    "kern.memorystatus_level",
+    "/proc/self/status",
+    "VmRSS:",
+    "VmSwap:",
+    "/proc/meminfo",
+    "MemTotal:",
+    "MemAvailable:",
+    "TUNGSTEN_MEMORY_LIMIT",
+    "tungsten: ignoring malformed TUNGSTEN_MEMORY_LIMIT=",
+    " (want e.g. 16G, 512M or off); no per-process limit is set\n",
+    "off",
+    "none",
+    "unlimited"
+  ]
+  size = 0
+  body = StringBuffer(2048)
+  i = 0
+  while i < texts.size()
+    size += texts[i].size() + 1
+    body << escape_llvm_string(texts[i])
+    body << "\\00"
+    i += 1
+  "@g_rt_text = private unnamed_addr constant \[" + size.to_s() + " x i8] c\"" + body.to_s() + "\", align 1\n"
+
 -> raw_sys_intrinsic_helper_ir(helper_name)
   case helper_name
   when "__w_raw_load_i8"

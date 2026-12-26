@@ -1557,6 +1557,8 @@ fn __nt_prime_test_u64(n) (i64) i64
   raw_free(buf)
   if e != 0 && raw_load_u8(e, 0) != 0
     __c_exit(0)
+  w_mem_guard_init()
+  w_memory_watch_start()
   0
 
 -> __nt_preflight

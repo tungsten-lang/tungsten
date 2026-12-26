@@ -7103,7 +7103,7 @@ module Tungsten
       when "α" then 7.2973525643e-3
       when "ℎ", "ℏ", "c", "G", "g₀", "Nₐ", "kB", "e₀", "R", "ε₀", "μ₀", "µ₀", "σ", "mₑ", "mₚ", "a₀", "Eₕ", "Ry", "𝐹"
         load_builtin_constant_support
-        resolve_builtin_constant(name)
+        resolve_physical_constant(name)
       else Environment::UNDEFINED
       end
     end

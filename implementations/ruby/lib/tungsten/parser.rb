@@ -2453,7 +2453,9 @@ module Tungsten
       end
 
       fused_and_parameters = @token.type?(:"&(") || @token.type?(:"<(")
-      name = parse_method_name
+      # `-> //1`: `/` with an arity. The lexer reads the slashes as one `//`.
+      slash_with_arity = @token.type?(:"//") && check(/[\d*&]/)
+      name = slash_with_arity ? "/" : parse_method_name
       # Only identifiers lexed with an explicit /N suffix are arity methods.
       # The division operator's name is itself "/".
       arity = @token.type?(:ID_WITH_ARITY) ? extract_arity(name) : nil
@@ -2470,8 +2472,8 @@ module Tungsten
       # `-> ==/1` — operator methods take their arity via a trailing slash
       # (identifier names arrive pre-fused as ID_WITH_ARITY). Mirrors the
       # compiled parser's T_SLASH arity branch.
-      if arity.nil? && @token.type?(:"/")
-        next_token
+      if arity.nil? && (slash_with_arity || @token.type?(:"/"))
+        next_token unless slash_with_arity
         if @token.type?(:"*")
           arity = 0
         elsif @token.type?(:"&")

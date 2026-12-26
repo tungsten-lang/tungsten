@@ -1259,16 +1259,22 @@
       return Tungsten:AST:CompoundAssign.new(target, :STAR, value)
 
     if t == TOK_SLASH_EQ
+      op_loc = make_loc_here()
       advance()
       value = parse_assign_value()
       target = to_assign_target(left)
-      return Tungsten:AST:CompoundAssign.new(target, :SLASH, value)
+      result = Tungsten:AST:CompoundAssign.new(target, :SLASH, value)
+      result.loc = op_loc
+      return result
 
     if t == T_PERCENT_EQ
+      op_loc = make_loc_here()
       advance()
       value = parse_assign_value()
       target = to_assign_target(left)
-      return Tungsten:AST:CompoundAssign.new(target, :PERCENT, value)
+      result = Tungsten:AST:CompoundAssign.new(target, :PERCENT, value)
+      result.loc = op_loc
+      return result
 
     if t == TOK_POW_EQ
       advance()

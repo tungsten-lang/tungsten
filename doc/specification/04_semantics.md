@@ -320,7 +320,9 @@ A top-level expression that is not a definition is evaluated for its side effect
 
 ## 4.10 Errors
 
-Errors raised with `raise`, or by the system (type errors, undefined methods, division by zero under trap modes, and so on), propagate until rescued or until they become fatal. Fatal errors terminate the program with a non-zero status unless a rescuable fatal handler is installed (see _Introduction_ for the taxonomy of fatal / rescuable / non-fatal errors).
+Errors raised with `raise`, or by the system (type errors, undefined methods, integer division by zero, and so on), propagate until rescued or until they become fatal. Fatal errors terminate the program with a non-zero status unless a rescuable fatal handler is installed (see _Introduction_ for the taxonomy of fatal / rescuable / non-fatal errors).
+
+Dividing an integer by the integer zero, with `/`, `%`, their compound assignments or `divmod`, raises `ZeroDivisionError` at every integer type and in every overflow mode. Dividing a `Float` by zero does not: it gives an infinity or NaN.
 
 A strictly conforming program **must not** rely on the precise text of system error messages.
 

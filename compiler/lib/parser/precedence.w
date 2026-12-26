@@ -208,9 +208,13 @@
     # Dot-prefix elementwise: `.* ./` share multiplication
     # precedence with their scalar counterparts.
     while @current_type in (TOK_STAR TOK_SLASH TOK_PERCENT T_DOT_STAR T_DOT_SLASH T_DOT_PRODUCT TOK_CROSS_PRODUCT TOK_HADAMARD TOK_KRONECKER)
+      divides = @current_type in (TOK_SLASH TOK_PERCENT)
+      op_loc = make_loc_here() if divides
       op = advance_op_sym()
       right = parse_power()
       left = Tungsten:AST:BinaryOp.new(left, op, right)
+      # A division by zero names the place of its operator.
+      left.loc = op_loc if divides
     left
 
   -> parse_power

@@ -5044,7 +5044,7 @@ fn w_div(a, b) (i64 i64) i64
   if __bi_both_ints?(a, b) != 0
     bv = __rt_unbox_int(b)
     if bv == 0
-      w_rt_die_as(__alg_non_sso_data_ptr(wvalue_bits("ZeroDivisionError")), __alg_non_sso_data_ptr(wvalue_bits("division by zero")))
+      w_zero_division()
     return __bi_box_int_checked(__rt_unbox_int(a) / bv)
   if __rt_is_double?(a) != 0 && __rt_is_double?(b) != 0
     return __rt_box_f64(__rt_unbox_f64(a) / __rt_unbox_f64(b))
@@ -5062,7 +5062,7 @@ fn w_div(a, b) (i64 i64) i64
     return w_bigint_div(a, b)
   bv = w_to_i64(b)
   if bv == 0
-    w_rt_die_as(__alg_non_sso_data_ptr(wvalue_bits("ZeroDivisionError")), __alg_non_sso_data_ptr(wvalue_bits("division by zero")))
+    w_zero_division()
   __bi_box_int_checked(w_to_i64(a) / bv)
 
 fn __bi_string_format(fmt_v, arg_v) (i64 i64) i64
@@ -5133,7 +5133,7 @@ fn w_mod(a, b) (i64 i64) i64
   if __bi_both_ints?(a, b) != 0
     bv = __rt_unbox_int(b)
     if bv == 0
-      w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("modulo by zero")))
+      w_zero_division()
     return __bi_box_int_checked(__rt_unbox_int(a) % bv)
   if __rt_is_double?(a) != 0 && __rt_is_double?(b) != 0
     return __rt_box_f64(__bi_fmod_f64(__rt_unbox_f64(a), __rt_unbox_f64(b)))
@@ -5151,7 +5151,7 @@ fn w_mod(a, b) (i64 i64) i64
     return w_bigint_mod(a, b)
   bv = w_to_i64(b)
   if bv == 0
-    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("modulo by zero")))
+    w_zero_division()
   __bi_box_int_checked(w_to_i64(a) % bv)
 
 fn w_pow(base, ex) (i64 i64) i64

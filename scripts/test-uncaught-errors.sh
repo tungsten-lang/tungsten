@@ -70,8 +70,8 @@ too low
   at main (raised.w:1)
 W
 
-# the runtime raises this one, without a place: not the rescued error's
-cat >stale.w <<'W'
+# an integer division by zero names its place, compiled inline or not
+cat >divided.w <<'W'
 -> half(a, i)
   a[i] / 0
 
@@ -81,8 +81,40 @@ rescue e
   << "ok"
 << half([1, 2], 1)
 W
-cat >stale.want <<'W'
+cat >divided.want <<'W'
 division by zero
+  --> divided.w:2:8
+  at half (divided.w:2:8)
+  at main (divided.w:1)
+W
+
+cat >remainder.w <<'W'
+-> rest(a, b) (i64 i64) i64
+  a % b
+
+rest(3, 0)
+W
+cat >remainder.want <<'W'
+ZeroDivisionError: division by zero
+  --> remainder.w:2:5
+  at rest (remainder.w:2:5)
+  at main (remainder.w:1)
+W
+
+# the runtime raises this one, without a place: not the rescued error's, and
+# not the place a zero divisor sets for an integer dividend
+cat >stale.w <<'W'
+-> half(a, i)
+  a[i] / 0
+
+begin
+  raise "earlier"
+rescue e
+  << "ok"
+<< half([1.5, 2.5], 1)
+W
+cat >stale.want <<'W'
+decimal division by zero
   at half (stale.w:1)
   at main (stale.w:1)
 W
@@ -111,7 +143,7 @@ cat >passed.w <<'W'
 
 -> guarded
   begin
-    half([1, 2], 1)
+    half([1.5, 2.5], 1)
   rescue e: KeyError
     "not this one"
 
@@ -122,7 +154,7 @@ rescue e
 << guarded
 W
 cat >passed.want <<'W'
-division by zero
+decimal division by zero
   at guarded (passed.w:4)
   at main (passed.w:1)
 W
@@ -136,16 +168,16 @@ begin
   raise "earlier"
 rescue
   << "ok"
-<< half([1, 2], 1)
+<< half([1.5, 2.5], 1)
 W
 cat >unnamed.want <<'W'
-division by zero
+decimal division by zero
   at half (unnamed.w:1)
   at main (unnamed.w:1)
 W
 
 for backend in ${TUNGSTEN_BACKENDS:-clang}; do
-  for name in missing raised stale passed unnamed ensured; do
+  for name in missing raised divided remainder stale passed unnamed ensured; do
     check $name "" "$backend"
     check $name "--release --debug" "$backend"
   done

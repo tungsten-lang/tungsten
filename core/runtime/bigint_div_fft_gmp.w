@@ -4868,7 +4868,7 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
   b_abs = blen < 0 ? (0 - blen) : blen
   if b_abs == 0
     raw_free(sc)
-    __alg_die("modulo by zero")
+    __alg_die_as("ZeroDivisionError", "division by zero")
   if a_abs == 0
     raw_free(sc)
     return __rt_box_int(0)
@@ -4914,7 +4914,7 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
         if d < 0
           return (ccall_nobox("w_rt_bigint_finish_one_limb", (__rt_ult64(v, d) == 0 ? (v - d) : v) ## i64, neg_a ## i64) ## i64) + 0
         if d == 0
-          __alg_die("modulo by zero")
+          __alg_die_as("ZeroDivisionError", "division by zero")
         return (ccall_nobox("w_rt_bigint_finish_one_limb", __rt_urem64(v, d) ## i64, neg_a ## i64) ## i64) + 0
       if alen <= 4 && d < 0
         cache = (ccall_nobox("w_rt_bn_div_preinv_thread_cache") ## i64) + 0

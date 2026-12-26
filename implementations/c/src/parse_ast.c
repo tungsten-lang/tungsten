@@ -1396,6 +1396,12 @@ static TcAstValue binary_node_ast(TcAstParser *p, size_t start, size_t end, size
     tc_ast_free(node);
     return tc_ast_nil();
   }
+  /* parser.w gives a division the place of its operator (`left.loc =
+   * op_loc`), for the error a zero divisor raises. */
+  if ((kind == TC_K_SLASH || kind == TC_K_PERCENT) && !stamp_node_loc(p, node, op_pos, err)) {
+    tc_ast_free(node);
+    return tc_ast_nil();
+  }
   return node;
 }
 
@@ -1483,6 +1489,11 @@ static TcAstValue compound_assign_node_ast(TcAstParser *p, size_t op_pos, TcAstV
   if (!tc_ast_hash_set(node, "target", target, err) ||
       !tc_ast_hash_set(node, "op", tc_ast_symbol_copy(op, strlen(op), err), err) ||
       !tc_ast_hash_set(node, "value", value, err)) {
+    tc_ast_free(node);
+    return tc_ast_nil();
+  }
+  /* `/=` and `%=` carry their operator's place, as in binary_node_ast. */
+  if ((strcmp(op, "SLASH") == 0 || strcmp(op, "PERCENT") == 0) && !stamp_node_loc(p, node, op_pos, err)) {
     tc_ast_free(node);
     return tc_ast_nil();
   }

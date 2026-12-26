@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Integer division by zero raises** — compiled `10 / 0` printed `0`: the
+  machine division went to LLVM as it was, where a zero divisor is undefined.
+  `/`, `%`, `/=`, `%=` and `divmod` now raise a `ZeroDivisionError` that names
+  the place of the operator, for untyped, `i64`, `u64`, 128-bit and BigInt
+  operands, on both backends and in every profile. `INT64_MIN / -1`, undefined
+  in LLVM too, wraps like the other machine operators. A literal divisor is
+  not checked. Errors the runtime raises arrive as their own class again
+  (`rescue e: ZeroDivisionError` missed them; they came as plain `Error`), and
+  `%` by zero raises the same error as `/` instead of a string.
 - **Uncaught errors say where again** — since the runtime moved from C to
   Tungsten, a program that died of an uncaught error printed only the message.
   It prints the place (`  --> file:line:col`) and the calls that led there

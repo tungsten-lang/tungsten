@@ -753,8 +753,10 @@ use separate proof generators.
 
 Wassat has timed decisions on **358 of 400** SC2024 main-track inputs
 across multiple release builds and configurations. The
-[full count](docs/sc2024-review.md) includes 294 independent checks and
-64 UNSAT results supported only by the published answers. Run
+[full count](docs/sc2024-review.md) includes 309 independent checks and
+49 UNSAT results supported only by the published answers. Wassat
+[generated 15 more DRAT proofs](docs/sc2024-review.md#direct-drat-proofs),
+including five weighted scheduling bounds with `--mdd-drat`. Run
 `python3 benchmarks/sc2024_main.py --remaining` to list the 42 inputs
 without a timed decision.
 

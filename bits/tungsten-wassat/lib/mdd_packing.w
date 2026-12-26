@@ -1028,7 +1028,7 @@ WASSAT_MDD_CACHE_MAX = 786432
 #   {"status": -1, "model": nil, "work": work}   provably UNSAT
 #   {"status":  1, "model": model, "work": work} independently verified SAT model
 #   {"status":  0, "model": nil, "work": work}   declined or timed out
--> wassat_mdd_packing_solve(formula, deadline, work)
+-> wassat_mdd_packing_solve(formula, deadline, work, proof = nil)
   return {"status": 0, "model": nil} if work.size < 4 || !formula.has_key?("flat_ncl") || formula["flat_lits_bits"] == 32
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
@@ -1410,6 +1410,17 @@ WASSAT_MDD_CACHE_MAX = 786432
   # Step 1: fast dual ascent (immediate polynomial-time UNSAT certificate if lhs > rhs!).
   w_dual = i64[n_jobs]
   dual_rc = wassat_mdd_dual_ascent(m, n_jobs, n_nodes, roots, comp_off, comp_nodes, lo_ch, hi_ch, u_job, is_term, m_joff, m_jlist, m_jpos, w_dual, deadline)
+  if proof != nil
+    # The writer checks the integer bound again after scaling. Never
+    # feed an unrepresented (fixed false) choice to the capacity DP.
+    id = 2
+    while id < n_nodes
+      if m_job_var[seen_m[id_to_orig[id]]*n_jobs+u_job[id]] != lo_x[id]
+        return {"status": 0, "model": nil}
+      id += 1
+    if n_jobs+m <= 128 && (dual_rc == 1 || wassat_mdd_price(m,n_jobs,n_nodes,roots,comp_off,comp_nodes,lo_ch,hi_ch,u_job,is_term,m_joff,m_jlist,m_jpos,w_dual,deadline) == 1)
+      proof.prove(m,n_jobs,n_nodes,roots,comp_off,comp_nodes,lo_ch,hi_ch,u_job,is_term,m_joff,m_jlist,m_jpos,w_dual,m_job_var,id_to_orig)
+    return {"status": 0, "model": nil}
   if dual_rc == 0 && n_jobs+m <= 128
     price_end = clock_ms()+5000
     price_end = deadline if deadline < price_end

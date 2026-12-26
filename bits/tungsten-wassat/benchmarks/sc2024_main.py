@@ -18,6 +18,8 @@ from sc2024_retry import GUARDED, LEDGER, audit as retries
 
 REVIEW = LEDGER.with_name("sc2024-review.json")
 CHECKS = LEDGER.with_name("sc2024-checks.json")
+DIRECT = LEDGER.with_name("sc2024-direct-drat.json")
+PACKING = "79c39a6da205232f7742465537c974ab72ea0a1252875b7253579451f32e190e"
 TABLE = "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf"
 CLOSURE = "662b1544c4e64e1a3f2640947abef8a957a6666adc95a50fd22cb13f19898465"
 MODEL_CHECK = "a74d22218d8ca1152ede275731332010944a6f691ad01b485ec3eb9bfe7222eb"
@@ -54,6 +56,15 @@ RECEIPTS = {
     "check_domains.py": r"VERIFIED UNSAT, search nodes \d+",
     "domain_tree": r"c nodes [1-9]\d*\ns VERIFIED UNSAT",
     "check_bounds.py": r"s VERIFIED UNSAT \([1-9]\d* (original|paired OR) parity equations sum to a contradiction\)",
+}
+DIRECT_MODES = {
+    "cellular-automata": "sum-drat",
+    "polynomial-multiplication": "rank-drat",
+    "planning": "transition-drat",
+    "grs-fp-comm": "mux-drat",
+    "st-connectivity-principle": "crossing-drat",
+    "software-verification": "scout",
+    "scheduling": "mdd-drat",
 }
 
 
@@ -162,7 +173,45 @@ def check_replay_archive(folder, row):
             raise ValueError("incorrect deletion filtering")
 
 
-def audit(path=REVIEW, archives=None, checks=CHECKS, check_archives=None):
+def validate_direct(row, original):
+    mode = row["mode"]
+    if (row["instanceid"] != original["instanceid"] or row["input_sha256"] != original["input_sha256"]
+            or mode != DIRECT_MODES.get(original["family"]) or not mode):
+        raise ValueError("wrong DRAT input or mode")
+    if (row["rc"] != 20 or row["reason"] or not 0 < row["wall"] < row["limit_s"] <= 5000
+            or not 0 < row["replay_s"] < math.inf or not 0 < row["size"] <= row["cap_mib"] * 2**20
+            or not all(SHA256.fullmatch(row.get(f, "")) for f in ("proof_sha256", "stdout_sha256", "report_sha256"))):
+        raise ValueError("incomplete or late DRAT proof")
+    build = PACKING if mode == "mdd-drat" else CLOSURE
+    env = {"WASSAT_PROFILE": "1", "WASSAT_LONG_SEARCH": "1"}
+    if mode == "scout":
+        env.update(WASSAT_KSEARCH="1", WASSAT_DRAT_ARM="scout")
+        expected = ("drat-trim", CHECKERS["drat-trim"], ["-w"])
+        receipt = "s VERIFIED"
+    else:
+        expected = ("check_extensions", VERIFIERS["check"], [])
+        receipt = RECEIPTS["check"]
+    if (row["solver_sha256"] != build or row["env"] != env
+            or row["trial"] != ("cap1" if mode == "mdd-drat" else mode)
+            or (row["checker"], row["checker_sha256"], row["checker_args"]) != expected
+            or not re.fullmatch(receipt, row["verified"])):
+        raise ValueError("wrong generator or DRAT checker")
+
+
+def check_direct_archive(folder, row):
+    trial = folder / row["trial"]
+    output, report = trial / "out", trial / "report"
+    if (json.loads((folder / "ok.json").read_text()) != row
+            or digest(output) != row["stdout_sha256"] or digest(report) != row["report_sha256"]
+            or [s for s in output.read_text().splitlines() if s.startswith("s ")] != ["s UNSATISFIABLE"]
+            or row["verified"] not in report.read_text().splitlines()):
+        raise ValueError("DRAT archive receipt mismatch")
+    with gzip.open(folder / "proof.drat.gz") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != row["proof_sha256"] or stream.tell() != row["size"]:
+            raise ValueError("DRAT archive proof mismatch")
+
+
+def audit(path=REVIEW, archives=None, checks=CHECKS, check_archives=None, direct=DIRECT, direct_archives=None):
     corpus = {r["instanceid"]: r for r in baseline()}
     decisions = {}
 
@@ -200,6 +249,15 @@ def audit(path=REVIEW, archives=None, checks=CHECKS, check_archives=None):
         if check_archives:
             check_replay_archive(check_archives / h, row)
         decisions[h] = "unsat", row["mode"]
+    if direct is not None:
+        for row in json.loads(direct.read_text()):
+            h = row["instanceid"]
+            if decisions.get(h) != ("unsat", "published"):
+                raise ValueError("duplicate or ineligible direct DRAT proof")
+            validate_direct(row, corpus[h])
+            if direct_archives:
+                check_direct_archive(direct_archives / h, row)
+            decisions[h] = "unsat", "drat"
     return corpus, decisions
 
 
@@ -207,10 +265,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archives", type=Path, help="rehash the review artifacts and recheck both SAT models")
     parser.add_argument("--check-archives", type=Path, help="rehash later UNSAT certificates and verification reports")
+    parser.add_argument("--direct-archives", type=Path, help="rehash direct DRAT proofs, outputs and checker reports")
     parser.add_argument("--remaining", action="store_true", help="list all inputs without a timed decision")
     parser.add_argument("--published", action="store_true", help="list decisions confirmed by published results only")
     args = parser.parse_args()
-    corpus, decisions = audit(archives=args.archives, check_archives=args.check_archives)
+    corpus, decisions = audit(archives=args.archives, check_archives=args.check_archives,
+                              direct_archives=args.direct_archives)
     counts = Counter(result for result, _ in decisions.values())
     published = {h for h, (_, evidence) in decisions.items() if evidence == "published"}
     missing = corpus.keys() - decisions.keys()

@@ -3,7 +3,7 @@
 Wassat decided **358 of 400** inputs in under 5,000 seconds each. These
 measurements combine release builds and configurations on a shared Mac.
 The 358 decisions include 152 SAT and 206 UNSAT. Independent checks
-cover all 152 models and 142 refutations. The remaining 64 UNSAT results
+cover all 152 models and 157 refutations. The remaining 49 UNSAT results
 agree with the published answers and lack an independent local check.
 
 The [initial sweep](sc2024-coverage.md) set 45 inputs aside. The
@@ -72,6 +72,55 @@ generation and replay times are separate from the timed decisions.
   To regard a pair as one disjunction, it requires all distributed clauses
   for every negative occurrence of the pair.
 
+## Direct DRAT proofs
+
+Wassat generated [15 direct DRAT proofs](sc2024-direct-drat.json)
+for the 64 results that still lacked independent checks after the
+preceding pass. Each run started from the uncompressed original CNF.
+The elapsed time includes Wassat reading the formula and writing the
+proof. Replay has its own timing, and archival compression followed
+verification. The checker read the original CNF and the complete trace
+without any proof conversion.
+
+| Inputs | Wassat mode | Verified | Longest generation (s) | Longest replay (s) |
+| --- | --- | ---: | ---: | ---: |
+| PCMax scheduling | `--mdd-drat` | 5 | 0.365 | 0.820 |
+| Linked-list swap, unwind 45, 54, 57 | DRAT scout | 3 | 12.166 | 16.019 |
+| Grid connectivity | `--crossing-drat` | 2 | 0.097 | 0.100 |
+| Guarded circuits | `--mux-drat` | 2 | 6.762 | 33.357 |
+| Cellular automaton | `--sum-drat` | 1 | 0.391 | 4.308 |
+| Polynomial multiplication | `--rank-drat` | 1 | 0.521 | 0.832 |
+| Openstacks planning | `--transition-drat` | 1 | 0.106 | 4.625 |
+
+The [packing proof](../lib/mdd_drat.w) uses the existing solver's
+prices to propose small integer weights. It recomputes each machine's
+maximum load exactly, allowing every job skipped by a decision diagram
+to fit. The proof introduces unary counters for that load and for the
+weight of jobs covered so far. Each machine increases coverage by at
+most its load. The input requires every job to be covered, contradicting
+the sum of the machine bounds.
+
+This pass tried 16 inputs. Five specialized modes declined the shuffled
+`hwb-n24-02` miter. Disk space and battery limits curtailed the pass
+before the other 48 inputs were run. The 49 still awaiting independent
+checks include 20 knight's tours and ten more linked-list inputs.
+The ledger records each successful run's actual cutoff, at most 5,000
+seconds. No unattempted input is counted as a timeout.
+
+To repeat a specialized run, set `MODE` to the mode in the ledger
+without the leading dashes. The linked-list runs use the second pair
+of commands. Use separate output paths for each trial.
+
+```sh
+export WASSAT_LONG_SEARCH=1 WASSAT_PROFILE=1
+c++ -std=c++17 -O3 -pthread competition/check_extensions.cpp -o check
+wassat certify "$INPUT" "--$MODE" proof.drat || test "$?" -eq 20
+./check "$INPUT" proof.drat
+
+WASSAT_KSEARCH=1 WASSAT_DRAT_ARM=scout wassat "$INPUT" --sequential --drat list.drat || test "$?" -eq 20
+drat-trim "$INPUT" list.drat -w
+```
+
 ## Reproduction
 
 From the bit directory, use a release binary and the uncompressed input.
@@ -91,11 +140,12 @@ python3 benchmarks/sc2024_main.py --remaining
 python3 benchmarks/sc2024_main.py --published
 python3 benchmarks/sc2024_main.py --archives DIR
 python3 benchmarks/sc2024_main.py --check-archives CHECKS
+python3 benchmarks/sc2024_main.py --direct-archives DIRECT
 python3 benchmarks/sc2024_main_test.py
 ```
 
 The audit joins the five decision ledgers and the later verification
-ledger by instance ID. It rejects duplicate decisions, prevents a
+ledgers by instance ID. It rejects duplicate decisions, prevents a
 later check from adding a timed result and uses all 400 inputs as
 the denominator.
 `--remaining` lists every input lacking a timed decision. `--published`
@@ -115,6 +165,11 @@ verifier's `report`. Generated certificates also have the generator's `out`
 in that subdirectory and `evidence.gz` in the instance directory. The
 audit hashes the decompressed bytes. For BVA it also filters `raw.gz`
 and compares the additions with the checked trace.
+
+`--direct-archives` checks each direct proof's `ok.json`, the uncompressed
+hash and byte count of `proof.drat.gz`, and the trial subdirectory's
+`out` and `report`. It validates the saved replay receipt. To rerun the
+checker, decompress the archived trace and use the commands above.
 
 To repeat a check, use the command for that input's ledger mode. These
 examples use an uncompressed CNF in `INPUT` and a release binary named

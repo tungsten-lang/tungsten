@@ -157,6 +157,7 @@ use signed_hall
 use matching_parity
 use adder_conservation
 use adder_drat
+use mdd_drat
 use product_drat
 use chart_drat
 use synthesis_drat
@@ -280,6 +281,7 @@ use xor_and_gauss
     ["--hall-drat", "prove a signed clique or Hall obstruction in DRAT"],
     ["--latin-drat", "prove a Latin square obstruction in DRAT"],
     ["--matching-drat", "prove parity or balance of exact-one components in DRAT"],
+    ["--mdd-drat", "prove weighted packing bounds on decision diagrams in DRAT"],
     ["--mycielski-drat", "prove a coloring obstruction by recoloring shadows in DRAT"],
     ["--mixed-drat", "prove mixed gate traces with one-sided definitions in DRAT"],
     ["--mux-drat", "prove a cover of guarded circuit equalities in DRAT"],
@@ -642,6 +644,10 @@ use xor_and_gauss
   return WassatOccupancyDRAT.new(formula,writer,deadline).even if mode == "--even-drat"
   return WassatGuardClosure.new(formula,deadline,i64[6]).drat(formula,writer) if mode == "--guard-drat"
   return WassatOccupancyDRAT.new(formula,writer,deadline).bins if mode == "--bin-drat"
+  if mode == "--mdd-drat"
+    proof = WassatMddDRAT.new(writer,formula["nvars"],deadline)
+    wassat_mdd_packing_solve(formula,deadline,i64[4],proof)
+    return writer.closed
   return WassatRankDRAT.new(formula,writer,deadline).prove if mode == "--rank-drat"
   return WassatReachDRAT.new(formula,writer,deadline).prove if mode == "--reach-drat"
   return wassat_transition_drat(formula, writer, deadline) if mode == "--transition-drat"

@@ -347,6 +347,33 @@ def sum_counts(open_case):
     return rows + [[9, -3, -4]] + ([] if open_case else [[-9, -7]])
 
 
+def mdd(open_case):
+    # Jobs weigh nine in total. A second bin of size five allows
+    # (3+1, 2+2+1). Skip a suffix whenever all its jobs fit.
+    weights = (3, 2, 2, 1, 1)
+    rows = [[2*i+1, 2*i+2] for i in range(len(weights))]
+    todo = [(1, 0, 4), (2, 0, 5 if open_case else 4)]
+    ids = {key: 11+i for i, key in enumerate(todo)}
+    rows.extend([[11], [12]])
+    for key in todo:
+        machine, i, space = key
+        x = 2*i + machine
+        for take in (0, 1):
+            left = space - take*weights[i]
+            if left < 0:
+                child = 100
+            elif left >= sum(weights[i+1:]):
+                child = 101
+            else:
+                state = machine, i+1, left
+                if state not in ids:
+                    ids[state] = 11+len(ids)
+                    todo.append(state)
+                child = ids[state]
+            rows.append([-ids[key], -x if take else x, child])
+    return rows + [[-100], [101]]
+
+
 def quota(open_case):
     # Select one item covering two rows. Only the open case has an overlap.
     rows = []
@@ -880,7 +907,7 @@ if __name__ == "__main__":
                     tables, full_tables, resolution, full_resolution, trace, factored_trace, cases, projected_cases,
                     twins, block, mixed, bdd, adder, chart, fold, synthesis,
                     ordinary_product, recoded_product, word_product, small_product,
-                    sum_counts, quota, circuit, closure, mux_closure, xor_closure, swept_closure,
+                    sum_counts, mdd, quota, circuit, closure, mux_closure, xor_closure, swept_closure,
                     conflicting_closure, incremental_closure,
                     overlap, split, branches, ramsey, sparse_ramsey, path, independent, mycielski,
                     obligation, empty_obligation, teacher)

@@ -219,7 +219,7 @@ def parse_actual_emitter
   abort "ccall-contracts: declaration emitter failed:\n#{stderr}" unless status.success?
   contracts = {}
   stdout.each_line.with_index(1) do |line, line_number|
-    next unless line =~ /\Adeclare\s+(?:preserve_mostcc\s+)?(\S+)\s+@([A-Za-z0-9_.$]+)\(([^)]*)\)/
+    next unless line =~ /\Adeclare\s+(?:preserve_mostcc\s+)?(<[^>]*>|\S+)\s+@([A-Za-z0-9_.$]+)\(([^)]*)\)/
     return_type = Type.new(llvm: Regexp.last_match(1), abi: "physical")
     symbol = Regexp.last_match(2)
     args = llvm_raw_types(Regexp.last_match(3))

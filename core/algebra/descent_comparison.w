@@ -15,7 +15,6 @@
 # with replayable F2 certificates.  The rank-bound constructor deliberately
 # requires a separately arithmetic-certified explicit Selmer intersection.
 
-+ F2QuotientInvariantArithmetic
 # A complete local BPS image W inside the product of local square-class
 # targets imposes the exact global condition loc(x) in W.  Over F2 this is
 # equivalent to q*loc(x) = 0 for every q in the orthogonal complement of W.
@@ -212,6 +211,7 @@
     PlaneQuarticBPSLocalImageConstraint.new(self)
 
 
++ F2QuotientInvariantArithmetic
   -> .zero_vector(width)
     out = []
     width.times -> out.push(0)

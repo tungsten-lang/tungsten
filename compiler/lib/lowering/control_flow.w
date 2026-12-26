@@ -451,6 +451,11 @@
     lanes = loop_lanes_spec(ctx, node)
     if lanes != nil
       return lower_while_lanes(ctx, node, lanes)
+    # A loop that reverses a range of a typed array swaps from both ends
+    # (reverse_loops.w).
+    reversal = reverse_loop_spec(ctx, node)
+    if reversal != nil
+      return lower_while_reverse(ctx, node, reversal)
   # Sum-chunking (E4 stage 1.5): a mut-candidate accumulator touched only
   # by `r = r ± int-shaped` statements in this loop keeps a raw i64
   # partial sum and flushes it into r with ONE mut-add per ~2^63 of

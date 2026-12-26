@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+||||||| merged common ancestors
+<<<<<<<<< Temporary merge branch 1
+- **Loops that reverse a range swap in blocks** — a `--release` build with the
+  clang backend recognises a loop that only swaps the two ends of a range of a
+  typed array, written with two counters (`while lo < hi`) or a mirrored index
+  (`a[n - 1 - i]`). From 24 elements on it swaps eight from each end at a time
+  (about 1.7 times as fast for 1000 `i64`, 5 times for bytes), and shorter
+  ranges with a mirrored index become a plain two-ended loop. The counters,
+  the range and the number of turns are checked when the loop starts; if they
+  do not describe a whole reversal inside the array, the loop runs as written.
+  `compiler/lib/lowering/reverse_loops.w` lists the conditions;
+  `TUNGSTEN_REVERSE_LOOPS=0` turns it off. `scripts/test-reverse-loops.sh`,
+  `spec/compiler/reverse_loops_spec.w`.
+- **Loop nests run several outer iterations in step** — a sum in an inner loop
+  has to be added in order, so `--release` builds waited for one addition at a
+  time in nests such as a matrix-vector product, a spectral norm or an
+  escape-time fractal. When the outer iterations of a `while x < n` nest are
+  independent, the compiler now runs 4, 8 or 16 of them together in vector
+  registers for as long as all of them continue, then finishes each one with
+  the source loop, in order. Every lane performs the source's operations in the
+  source's order, so results do not change by a bit. With the clang backend
+  only. `compiler/lib/lowering/loop_lanes.w` lists the conditions;
+  `TUNGSTEN_LOOP_LANES=0` turns it off. `scripts/test-loop-lanes.sh`,
+  `benchmarks/clbg/`.
 - **Error messages say what is wrong and where** — an uncaught error shows the
   source around its place, with a caret, in compiled programs and in the
   interpreter, which used to name only the file. Errors the runtime raises
@@ -69,6 +93,21 @@
 - **`VideoDecoder#read` works again** — it refused its own default stride
   ("invalid plane stride") for every format.
 - **`metal_command_buffer_wait` returns the GPU's milliseconds.**
+||||||| merged common ancestors
+||||||||| 9f30a63a8
+=========
+- **Loop nests run several outer iterations in step** — a sum in an inner loop
+  has to be added in order, so `--release` builds waited for one addition at a
+  time in nests such as a matrix-vector product, a spectral norm or an
+  escape-time fractal. When the outer iterations of a `while x < n` nest are
+  independent, the compiler now runs 4, 8 or 16 of them together in vector
+  registers for as long as all of them continue, then finishes each one with
+  the source loop, in order. Every lane performs the source's operations in the
+  source's order, so results do not change by a bit. With the clang backend
+  only. `compiler/lib/lowering/loop_lanes.w` lists the conditions;
+  `TUNGSTEN_LOOP_LANES=0` turns it off. `scripts/test-loop-lanes.sh`,
+  `benchmarks/clbg/`.
+>>>>>>>>> Temporary merge branch 2
 - **Functions that call different memoized functions stay separate** — the
   compiler merges functions whose content hashes are equal, and the hash left
   out which `fn` a memoized call runs and with which arguments, so `-> f(x)

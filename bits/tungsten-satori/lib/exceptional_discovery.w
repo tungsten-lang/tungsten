@@ -899,9 +899,14 @@
     fit = -> (frame)
       model = GradedLieAlgebra.new(frame.mod,frame.system,@g.ctx)
       @lie = model.build(max_copies,nil,height)
+      # Changing basis preserves the kernel dimension of equivariance.
+      if @lie == nil && max_copies == 1 && alternating_obstruction(model.square,frame.space.free.size) != nil
+        raise "search: no nonzero alternating equivariant map on one copy, use --prove-impossible --max-copies 1"
       @lie != nil
     @frame = basis.discover(fit)
     if @frame == nil
+      if height != nil && basis.trace.squares != nil
+        raise "search: trace obstruction to a nonzero split symmetry, use --prove-impossible"
       if basis.frames > 0
         if height != nil
           raise "search: no compatible bracket through height "+height.to_s+" across "+basis.frames.to_s+" split forms"
@@ -913,13 +918,16 @@
     @space = @frame.space
     @lines = []
 
+  -> commutator_laws()
+    h = @name
+    bilinear("commute","p q",@space.bracket,axes("p",@m)+axes("q",@m))
+    laws("commutes","p q x","[h].derive ([h].commute p q) x @",commutator("p","q"),["derive","commute"])
+
   # Certify the intertwiners separately, even when two have identical
   # highest weight. Their values on the highest seeds form an identity
   # matrix, witnessing independence within each multiplicity space.
   -> projection_laws(lie)
-    h = @name
-    bilinear("commute","p q",@space.bracket,axes("p",@m)+axes("q",@m))
-    laws("commutes","p q x","[h].derive ([h].commute p q) x @",commutator("p","q"),["derive","commute"])
+    commutator_laws()
     @projections = {}
     [:vector,:adjoint].each -> (type)
       channels = lie.square.channels[type]
@@ -1041,6 +1049,10 @@
         params[k] = q[0]
         size += q[0].abs
       @lines.push("-- [h] splitting element "+params.join(",")+" height [size] probes "+@frame.probes.to_s)
+    if @frame.probes > 0
+      @lines.push("-- [h] spectra "+@frame.spectra.to_s+" trace pruned "+@frame.pruned.to_s+" sign pruned "+@frame.symmetric.to_s)
+    if @frame.skipped > 0
+      @lines.push("-- [h] sign equivalent prefixes "+@frame.skipped.to_s)
     input = input_name()
     x = axes("x",@n)
     y = axes("y",@n)

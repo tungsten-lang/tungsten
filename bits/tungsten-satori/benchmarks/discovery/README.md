@@ -279,7 +279,19 @@ The [five-variable quadratic](tensor_deepframe.sat) runs twice. With
 `--max-copies 1` the solver rejects 18 split forms at height 2, then
 finds A₃ on the 19th at height 3. Allowing two copies at height 2 gives
 B₃ in the original basis. The benchmark checks both actions against
-the polar form of the quadratic.
+the polar form of the quadratic. Of 587 directions on the way to A₃,
+299 fail the trace test and 103 share a failed spectrum test under a
+sign symmetry. Only 185 require an eigenvalue calculation.
+
+The benchmark also asks `discover-extension --prove-impossible` for
+[six proofs of a split obstruction](tensor_obstructions.sat). They
+include a quartic with a nonzero nilpotent symmetry. With
+`--max-copies 1`, Satori proves that the [binary cubic discriminant](tensor_cubic.sat)
+and a [change of coordinates](tensor_hidden.sat) admit no nonzero
+alternating equivariant map into the module or its stabilizer. The
+same two inputs yield G₂ constructions on two copies.
+The [proof notes](EXCEPTIONAL.md#proving-obstructions) describe the
+scope of both tests.
 
 The [reference checks](exceptional_checks.rb) compare the tensor
 dimensions with Weyl's dimension formula, check the weights and exchange
@@ -318,11 +330,12 @@ quartic and stabilizer rank.
 | [Split quaternion](roots_small.sat) | D₆ | E₇ | 7 | 2,490 | 442 |
 | [Split octonion](roots_split.sat) | E₇ | E₈ | 8 | 5,095 | 831 |
 
-Nine unsupported inputs must fail. The audit also rejects nine changes
-to symmetries, gradings, bases, projections and bracket coefficients.
-Use `run.rb --tensor` for 21 direct cases (5,658 proofs and
-923 reference checks) or `run.rb --exceptional` for all 24 cases
-(14,565 proofs and 2,455 reference checks).
+Nine unsupported inputs must fail. The audit also rejects ten changes
+to input polynomials, symmetries, gradings, bases, projections and bracket
+coefficients. Use `run.rb --tensor` for 21 constructions and eight
+obstructions (5,783 proofs and 978 reference checks) or
+`run.rb --exceptional` for all 32 cases (14,690 proofs and 2,510
+reference checks).
 
 ### Weighted DETOUR enumeration
 

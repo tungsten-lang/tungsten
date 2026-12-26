@@ -476,11 +476,17 @@
     g = ActionGrammar.new(axes.size, RingCtx.new(ty.name))
     axes.each -> (x) g.ctx.atom(x)
     begin
-      if @extension == :extension
+      if @extension == :extension || @extension == :obstruction
         # A quartic in four dense linear forms can have 256 products
         # per term before like monomials are collected.
         recurrence_ring_cost(body,ty.name,[512],4,2048)
-        return ExtensionCertificate.new(name,g,ty,ring_norm(body,ty.name,g.ctx),@height,@max_copies).emit()
+        poly = ring_norm(body,ty.name,g.ctx)
+        if @extension == :obstruction
+          basis = RepresentationBasis.new(g,poly)
+          if @max_copies == 1 && basis.trace.squares == nil
+            return SingleCopyObstruction.new(name,g,ty,basis).emit()
+          return SplitObstruction.new(name,g,ty,basis).emit()
+        return ExtensionCertificate.new(name,g,ty,poly,@height,@max_copies).emit()
       recurrence_ring_cost(body, ty.name, [512], 12, 512)
       search = FormSearch.new(g)
       chart = search.discover(ring_norm(body, ty.name, g.ctx))
@@ -515,7 +521,7 @@
         script += "\n" + extra
       script
     rescue err
-      if @extension == :extension && err.to_s.starts_with?("roots: ")
+      if (@extension == :extension || @extension == :obstruction) && err.to_s.starts_with?("roots: ")
         return nil
       if err.to_s.starts_with?("recurrence: ") || err.to_s.starts_with?("form: ") || err.to_s.starts_with?("action: ")
         return nil
@@ -539,6 +545,10 @@
       else
         out.push(check_discovery_script(@session, script))
     if !failures.empty?()
+      if @extension == :obstruction
+        if @max_copies == 1
+          raise "no single-copy obstruction: " + failures.join(", ")
+        raise "no trace obstruction: " + failures.join(", ")
       raise "unsupported invariant: " + failures.join(", ")
     if @session.failures != 0
       raise "failed to certify representation"
@@ -546,11 +556,16 @@
 
 -> satori_discover_invariant(root, args)
   direct = args[0] == "discover-extension"
-  usage = "usage: satori " + args[0] + (direct ? " \[--height N] \[--max-copies N]" : "") + " FILE.sat"
+  usage = "usage: satori " + args[0] + (direct ? " (\[--height N] \[--max-copies N] | --prove-impossible \[--max-copies 1])" : "") + " FILE.sat"
   options = {}
+  obstruction = false
   i = 1
-  while direct && i+2 < args.size
+  while direct && i+1 < args.size
     key = args[i]
+    if key == "--prove-impossible" && !obstruction
+      obstruction = true
+      i += 1
+      next
     value = args[i+1].to_i
     if !["--height","--max-copies"].include?(key) || options[key] != nil ||
         value < 1 || value.to_s != args[i+1] || (key == "--max-copies" && value > 4)
@@ -558,7 +573,8 @@
       return 1
     options[key] = value
     i += 2
-  if args.size != i+1 || args.last.starts_with?("--")
+  if args.size != i+1 || args.last.starts_with?("--") ||
+      (obstruction && (options["--height"] != nil || (options["--max-copies"] || 1) != 1))
     << usage
     return 1
   begin
@@ -567,7 +583,7 @@
     s.suppress_stdout = true
     s.load_prelude
     extension = {"discover-roots" => :roots, "discover-jordan" => :native, "discover-cubic" => :cubic, "discover-exceptional" => :exceptional, "discover-extension" => :extension}[args[0]]
-    discovery = InvariantDiscovery.new(s, args[0] == "discover-algebra", extension, options["--height"], options["--max-copies"] || 4)
+    discovery = InvariantDiscovery.new(s, args[0] == "discover-algebra", obstruction ? :obstruction : extension, options["--height"], options["--max-copies"] || 4)
     << discovery.complete(File.read(args.last))
     0
   rescue err

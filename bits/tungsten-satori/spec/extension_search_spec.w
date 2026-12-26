@@ -50,6 +50,58 @@ scaled = RepresentationBasis.new(small,source,4).discover(match)
 if scaled == nil || scaled.route != "frames" || scaled.system.kind != "A1"
   raise "failed to find an independently scaled weight basis"
 
+# Enumerate all matrices without pruning, then compare the actual
+# transformed polynomials with the representatives of sign orbits.
+signs = FormSigns.new(small,source,scaled.original.free)
+counts = []
+images = []
+[RationalFrames.new(3),RationalFrames.new(3,signs)].each -> (stream)
+  forms = {}
+  count = 0
+  collect = -> (cols)
+    value = RationalBasis.new(cols).transport(small,source)
+    forms[poly_key(value)] = true
+    count += 1
+    false
+  stream.visit(3,collect)
+  stream.visit(4,collect)
+  counts.push(count)
+  images.push(forms.keys.sort)
+if images[0] != images[1] || counts[0] != 2*counts[1] || scaled.skipped == 0
+  raise "incorrect sign symmetry reduction"
+
+# Independently diagonalize every direction. Only nonsplit matrices
+# may fail the trace test. Split status is constant within each orbit.
+orbits = {}
+directions = RationalDirections.new(3)
+compare = -> (v)
+  split = RationalSpectrum.new(scaled.element(v)).basis() != nil
+  if split && !scaled.trace.positive?(v)
+    raise "pruned a split symmetry"
+  key = signs.orbit(v)
+  if key != nil
+    if orbits[key] != nil && orbits[key] != split
+      raise "conflated different splitting behavior"
+    orbits[key] = split
+  false
+5.times -> (i) directions.visit(i+1,compare)
+if orbits.empty?()
+  raise "expected nontrivial sign orbits"
+
+# Independent of projection discovery, the cross product gives an
+# equivariant alternating map in dimension three.
+tensor = TensorSquare.new(scaled.system,small.ctx)
+if AlternatingMapKernel.new(tensor,3,false).full?() || AlternatingMapKernel.new(tensor,3,true).full?()
+  raise "excluded the alternating map of the adjoint representation"
+
+# On a positive definite metric, prove the obstruction before any
+# eigenvalue tests, even with a large explicit height.
+round = {}
+u.each -> (v) poly_add_scaled!(round,poly_mul(v,v,small.ctx),Q_ONE)
+compact = RepresentationBasis.new(small,round,10)
+if compact.trace.squares.size != 3 || compact.discover() != nil || compact.probes != 0 || compact.frames != 0
+  raise "missed a negative definite trace obstruction"
+
 # The polar form has two hyperbolic pairs and one zero-weight axis.
 # Its stabilizer is already split in the input basis.
 g = ActionGrammar.new(5,RingCtx.new("rat"))
@@ -90,16 +142,41 @@ reject = -> (basis)
 if scan.discover(reject) != nil || scan.probes != 760 || scan.exhausted ||
     scan.reused == 0 || scan.frames != seen.size || scan.frames <= 18
   raise "incomplete splitting direction search"
+if scan.spectra+scan.pruned+scan.symmetric != scan.probes || scan.spectra*2 >= scan.probes ||
+    scan.pruned == 0 || scan.symmetric == 0
+  raise "expected trace and symmetry pruning"
 
 # Resume inside a route, with fresh coefficients and grading data.
 chosen = nil
-fit = -> (basis)
+fit_one_copy = -> (basis)
   model = GradedLieAlgebra.new(basis.mod,basis.system,g.ctx)
   chosen = model.build(1,nil,3)
   chosen != nil
-winner = RepresentationBasis.new(g,form,3).discover(fit)
+winner = RepresentationBasis.new(g,form,3).discover(fit_one_copy)
 if winner == nil || winner.route != "directions" || winner.frames != 19 ||
     chosen.system != winner.system || chosen.roots.kind != "A3" || chosen.checks != 455 ||
     chosen.fit.adjoints[0][1] != Q_NEG_ONE
   raise "failed to resume from the winning basis"
-<< "Split basis backtracking, global height coverage and two-copy fits passed"
+# Replay both kinds of obstruction. A bounded miss on the five-variable
+# form above must never become a one-copy certificate.
+s = Session.new(".")
+s.quiet = true
+s.no_cache = true
+s.k.audit = true
+s.run_import("core")
+negative = InvariantDiscovery.new(s,false,:obstruction,nil,1)
+script = negative.complete("-> circle (x y : ℚ) : ℚ := x^2+y^2")
+if s.theorems["circleObstruction.noSplit"] == nil || !script.include?("circleObstruction.nonpositive")
+  raise "missing split obstruction"
+dir = "bits/tungsten-satori/benchmarks/discovery/"
+negative.complete(File.read(dir+"tensor_cubic.sat"))
+if s.theorems["discStab.noVector"] == nil || s.theorems["discStab.noAdjoint"] == nil || s.failures != 0
+  raise "missing one-copy obstruction"
+declined = false
+begin
+  negative.complete(File.read(dir+"tensor_deepframe.sat"))
+rescue err
+  declined = err.to_s == "no single-copy obstruction: deepframe"
+if !declined
+  raise "excluded a soluble one-copy extension"
+<< "Split basis backtracking, symmetry pruning, obstruction proofs and two-copy fits passed"

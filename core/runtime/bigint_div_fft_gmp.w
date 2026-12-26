@@ -2655,26 +2655,17 @@ fn __bdiv_shl4(dst, src, shift, carry) (i64 i64 i64 i64) i64
   raw_store_u64(dst, 24, (d << shift) | __rt_lshr64(c, rsh))
   __rt_lshr64(d, rsh)
 
-# Positive canonical inputs of eight and four limbs give a four-
-# or five-limb quotient, always boxed. A negative signed high word
-# means the divisor already has its top bit set.
+# With eight and four significant limbs the quotient has four or
+# five limbs. Pass a constant null remainder slot so the inliner
+# removes the remainder allocation and right shift from this path.
 fn __bdiv_quotient_84(u, v) (i64 i64) i64
-  d1 = raw_load_u64(v, 24)
-  if d1 >= 0
-    return __bi_box(__bdiv_mag_div_84(u, v, 0))
-  cache = __bi_tls_slot(0)
-  tls = __bi_workspace(__bi_pool_from_cache(cache))
-  dinv = __bdiv_mod84_preinv(tls, d1, raw_load_u64(v, 16))
-  q = __bi_alloc_exact_from_tls(cache, 8)
-  __bdiv_divmod_84_words(q + 16, u, v, dinv, 0, tls + 9216)
-  raw_store_u32(q, 4, raw_load_u64(q, 48) != 0 ? 5 : 4)
-  __bi_box(q)
+  __bi_box(__bdiv_mag_div_84(u, v, 0))
 
 # Only shifted inputs need normalization. The kernel returns the
 # remainder in the low half of the eight-word scratch buffer, even
 # when the original dividend can be read directly.
 fn __bdiv_mag_div_84(u, v, r_out) (i64 i64 i64) i64
-  Tungsten.noinline!
+  Tungsten.alwaysinline!
   cache = __bi_tls_slot(0)
   tls = __bi_workspace(__bi_pool_from_cache(cache))
   un = u
@@ -9684,8 +9675,8 @@ fn __bdiv_exact_solve2(aa, bb, low) (i64 i64 i64) i64
   d0v = base | ((hi << 1) << (63 - shift))
   mid = raw_load_u64(aa, 24)
   inv = w_rt_bn_modinv_odd(d0v)
-  r1 = __bdiv_exact_numerator(mid, raw_load_u64(aa, 32), shift)
   q0 = __bdiv_exact_numerator(raw_load_u64(aa, 16), mid, shift) * inv
+  r1 = __bdiv_exact_numerator(mid, raw_load_u64(aa, 32), shift)
   # The multiply-subtract can run alongside the high multiply.
   carry = __bdiv_mulhi_u64(q0, d0v)
   qhi = (r1 - q0 * __rt_lshr64(hi, shift) - carry) * inv
@@ -9746,17 +9737,14 @@ on arm64
     Tungsten.alwaysinline!
     tls = __bi_tls_slot(0)
     out = __bi_alloc_exact_from_tls(tls, 8)
-    if raw_load_u64(tls, 48) == 0
-      return __bdiv_exact_run8(out, a, b, tls, low, 0)
-    pool = raw_load_u64(tls, 0)
-    if pool != 0
-      table = raw_load_u64(pool, 0)
-      if table != 0
-        return __bdiv_exact_run8(out, a, b, tls, low, table)
-    __bdiv_exact_run8(out, a, b, tls, low, __bdiv_create_table(tls))
-
-  fn __bdiv_exact_run8(out, a, b, tls, low, table) (i64 i64 i64 i64 i64 i64) i64
-    Tungsten.alwaysinline!
+    # Skip both pointer loads until the second inline inverse is in use.
+    table = 0 ## i64
+    if raw_load_u64(tls, 48) != 0
+      pool = raw_load_u64(tls, 0)
+      if pool != 0
+        table = raw_load_u64(pool, 0)
+      if table == 0
+        table = __bdiv_create_table(tls)
     top = __bdiv_exact_eight(out ## i64, a, b, tls ## i64, low, table ## i64)
     return __bdiv_exact_finish(out, 8, top)
 

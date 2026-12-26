@@ -445,7 +445,7 @@ def check_tensor_decomposition(proof, name, n, field, type, labels, checks)
   abort "incomplete tensor square" unless totals == { 1 => n*(n+1)/2, -1 => n*(n-1)/2 }
 end
 
-def expanded_tensor(input, proof, name, field, n, a, b)
+def expanded_tensor(input, proof, name, field, n, a, b, minimum: nil)
   abort "wrong extension input" unless proof.start_with?(input.strip) && !proof.match?(/^import /)
   m = ROOT_TYPES.fetch(a).first
   dim = ROOT_TYPES.fetch(b).first
@@ -457,14 +457,15 @@ def expanded_tensor(input, proof, name, field, n, a, b)
     checks.concat(extra)
   end
   height = { "rotated" => 3, "heightfour" => 4, "heightfive" => 5 }[name]
-  height = 3 if name == "deepframe" && b == "A3"
+  height = 3 if %w[deepframe swaps].include?(name) && b == "A3"
   frame = { "hidden" => "upper1", "diagonal" => "isotropic", "dense" => "spectrum",
             "shifted" => "lower2", "crossing" => "rational", "swap" => "rational",
             "hiddenpair" => "rational", "reframe" => "rational" }.fetch(name, height ? "directions" : "identity")
   abort "wrong basis search" unless proof.include?("-- #{name}Stab frame #{frame} cost ")
   if a == "B2" && frame != "identity"
     forms, reused = proof.scan(/^-- #{name}Stab split forms (\d+) reused (\d+)$/).first
-    abort "missing basis backtracking" unless forms.to_i >= (height ? 19 : 2) && reused.to_i.positive?
+    minimum_forms = { "deepframe" => 19, "swaps" => 18 }.fetch(name, 2)
+    abort "missing basis backtracking" unless forms.to_i >= minimum_forms && reused.to_i.positive?
   end
   if height
     line = proof.match(/^-- #{name}Stab splitting element ([-\d,]+) height (\d+) probes (\d+)$/)
@@ -472,12 +473,13 @@ def expanded_tensor(input, proof, name, field, n, a, b)
     v = line[1].split(",").map { |q| Integer(q) }
     abort "invalid primitive direction" unless v.size == m && v.reduce(:gcd) == 1 && v.find(&:nonzero?).positive? &&
       v.sum(&:abs) == height && Integer(line[2]) == height && Integer(line[3]) > 256
-    counts = proof.scan(/^-- #{name}Stab spectra (\d+) trace pruned (\d+) sign pruned (\d+)$/).first
+    counts = proof.scan(/^-- #{name}Stab spectra (\d+) trace pruned (\d+) sign pruned (\d+) permutation pruned (\d+)$/).first
     abort "wrong spectrum accounting" unless counts && counts.sum(&:to_i) == Integer(line[3])
-    if name == "deepframe"
-      spectra, trace, signs = counts.map(&:to_i)
-      abort "no pruning on repeated forms" unless signs.positive? && trace.positive? && spectra*2 < Integer(line[3])
-      puts "Solved #{spectra} spectra, pruned #{trace} by trace and #{signs} by symmetry"
+    if %w[deepframe swaps].include?(name)
+      spectra, trace, signs, perms = counts.map(&:to_i)
+      abort "missing pruning" unless [signs, trace, perms].min.positive? && spectra < 185
+      abort "missing pair exchanges" if name == "swaps" && perms < 100
+      puts "Solved #{spectra} spectra, pruned #{trace} by trace, #{signs} by signs and #{perms} by permutation"
     end
   end
   if frame != "identity"
@@ -493,6 +495,19 @@ def expanded_tensor(input, proof, name, field, n, a, b)
     checks << check_graded_action(name, field, m, n, copies, dim-m-copies*n)
   end
   checks << orthogonal_product(name, b) if a == "B2"
+  if minimum
+    grade = name+"Grade"
+    abort "wrong minimum" unless proof.include?("-- #{grade} minimum copies #{minimum}\n")
+    labels << "#{grade}.nonzero"
+    if minimum == 2
+      check_single_copy(proof, name+"Stab", labels, checks)
+      1.upto(dim) { |i| labels << "#{grade}.module#{i}" }
+      labels << "#{grade}.minimum"
+      line = proof.match(/^\+ #{grade}\.nonzero : #{grade}\.bracket \(#{grade}\.basis (\d+)\) \(#{grade}\.basis (\d+)\) (\d+) ≠ 0$/)
+      abort "missing cross-copy witness" unless line && (dim-2*n+1..dim-n).cover?(line[1].to_i) &&
+        (dim-n+1..dim).cover?(line[2].to_i) && (1..m).cover?(line[3].to_i)
+    end
+  end
   statements = proof.scan(/^\+ ([\w.]+)/).flatten
   abort "tensor proof mismatch #{(labels-statements)+(statements-labels)}" unless statements.sort == labels.sort
   text = ([proof] + checks).join("\n")
@@ -520,7 +535,8 @@ def run_tensor_cases(satori)
     "tensor_sextic" => ["catalecticant", "ℚ", 7, "A1", "B2"],
     "tensor_quint" => ["quint", "ℚ", 5, "B2", "A3"],
     "tensor_reframe" => ["reframe", "ℚ", 5, "B2", "A3"],
-    "tensor_deepframe" => ["deepframe", "ℚ", 5, "B2", "A3"]
+    "tensor_deepframe" => ["deepframe", "ℚ", 5, "B2", "A3"],
+    "tensor_swaps" => ["swaps", "ℚ", 5, "B2", "A3"]
   }
   # The same input has a different solution if two copies are allowed.
   runs = cases.to_a + [["tensor_deepframe", ["deepframe", "ℚ", 5, "B2", "B3"]]]
@@ -537,6 +553,8 @@ def run_tensor_cases(satori)
         # Only zero has scalar height one. The large rational coefficients
         # have to follow from equations and the splitting condition.
         options = ["--height", "1"]
+      elsif file == "tensor_swaps"
+        options = ["--max-copies", "1", "--height", "3"]
       elsif file == "tensor_deepframe" && args.last == "A3"
         out, ok, = run(satori, "discover-extension", "--height", "2", "--max-copies", "1", raw)
         abort out unless !ok && out.strip == "-- discover-extension: search: no compatible bracket through height 2 across 18 split forms"
@@ -562,6 +580,7 @@ def run_tensor_cases(satori)
     abort out unless names.size == 4 && !ok && out.strip == "-- discover-extension: unsupported invariant: #{names.join(", ")}"
     puts "Rejected #{names.size} unsupported tensor inputs"
     run_split_obstructions(satori, dir)
+    run_copy_certificates(satori, dir)
   end
 end
 
@@ -643,6 +662,44 @@ def run_split_obstructions(satori, dir)
   run_single_copy_obstructions(satori, dir)
 end
 
+def check_single_copy(proof, h, labels, checks)
+  1.upto(4) { |i| labels << "#{h}.commutes#{i}" }
+  { "noVector" => ["derive", 4], "noAdjoint" => ["commute", 3] }.each do |law, (action, width)|
+    abort "wrong rank" unless proof.include?("-- #{h} #{law} rank #{6*width}\n")
+    labels << "#{h}.#{law}"
+    # Obtain each coordinate from equivariance alone. This catches
+    # missing outputs or extra premises in the generated theorem.
+    ids = (1..width).to_a
+    hypotheses = ids.map do |i|
+      "(e#{i} : ∀ p u v : ℕ → ℚ, #{h}.#{action} p (#{h}.wedge f u v) #{i} = " \
+      "#{h}.wedge f (#{h}.derive p u) v #{i} + #{h}.wedge f u (#{h}.derive p v) #{i})"
+    end
+    ids.each do |k|
+      checks << <<~SAT
+        + check.#{h}_#{law}#{k} (f : ℕ → ℕ → ℕ → ℚ) (x y : ℕ → ℚ)
+            #{hypotheses.join("\n    ")} : #{h}.wedge f x y #{k} = 0
+          have zero := #{h}.#{law} f x y (#{h}.basis #{k}) #{ids.map { |i| "e#{i}" }.join(" ")}
+          simp only [#{h}.basis] at zero
+          linear_combination zero
+      SAT
+    end
+  end
+  checks << <<~SAT
+    + check.#{h}_alternating (f : ℕ → ℕ → ℕ → ℚ) (x y : ℕ → ℚ) (k : ℕ) :
+        #{h}.wedge f y x k = -(#{h}.wedge f x y k)
+      simp only [#{h}.wedge] <;> ring
+  SAT
+  # Every elementary coefficient must be accessible without any
+  # symmetry or vanishing assumptions on the supplied array.
+  (1..4).to_a.combination(2) do |i, j|
+    checks << <<~SAT
+      + check.#{h}_entry#{i}#{j} (f : ℕ → ℕ → ℕ → ℚ) (k : ℕ) :
+          #{h}.wedge f (#{h}.basis #{i}) (#{h}.basis #{j}) k = f #{i} #{j} k
+        simp only [#{h}.wedge, #{h}.basis] <;> ring
+    SAT
+  end
+end
+
 # The discriminant admits a G2 construction on two copies. Check the
 # obstruction for one copy in both the original and hidden coordinates.
 def run_single_copy_obstructions(satori, dir)
@@ -659,41 +716,7 @@ def run_single_copy_obstructions(satori, dir)
       add_inverse_labels(labels, h, 4)
       labels << "#{h}.transport"
     end
-    1.upto(4) { |i| labels << "#{h}.commutes#{i}" }
-    { "noVector" => ["derive", 4], "noAdjoint" => ["commute", 3] }.each do |law, (action, width)|
-      abort "wrong rank" unless proof.include?("-- #{h} #{law} rank #{6*width}\n")
-      labels << "#{h}.#{law}"
-      # Obtain each coordinate from equivariance alone. This catches
-      # missing outputs or extra premises in the generated theorem.
-      ids = (1..width).to_a
-      hypotheses = ids.map do |i|
-        "(e#{i} : ∀ p u v : ℕ → ℚ, #{h}.#{action} p (#{h}.wedge f u v) #{i} = " \
-        "#{h}.wedge f (#{h}.derive p u) v #{i} + #{h}.wedge f u (#{h}.derive p v) #{i})"
-      end
-      ids.each do |k|
-        checks << <<~SAT
-          + check.#{h}_#{law}#{k} (f : ℕ → ℕ → ℕ → ℚ) (x y : ℕ → ℚ)
-              #{hypotheses.join("\n    ")} : #{h}.wedge f x y #{k} = 0
-            have zero := #{h}.#{law} f x y (#{h}.basis #{k}) #{ids.map { |i| "e#{i}" }.join(" ")}
-            simp only [#{h}.basis] at zero
-            linear_combination zero
-        SAT
-      end
-    end
-    checks << <<~SAT
-      + check.#{h}_alternating (f : ℕ → ℕ → ℕ → ℚ) (x y : ℕ → ℚ) (k : ℕ) :
-          #{h}.wedge f y x k = -(#{h}.wedge f x y k)
-        simp only [#{h}.wedge] <;> ring
-    SAT
-    # Every elementary coefficient must be accessible without any
-    # symmetry or vanishing assumptions on the supplied array.
-    (1..4).to_a.combination(2) do |i, j|
-      checks << <<~SAT
-        + check.#{h}_entry#{i}#{j} (f : ℕ → ℕ → ℕ → ℚ) (k : ℕ) :
-            #{h}.wedge f (#{h}.basis #{i}) (#{h}.basis #{j}) k = f #{i} #{j} k
-          simp only [#{h}.wedge, #{h}.basis] <;> ring
-      SAT
-    end
+    check_single_copy(proof, h, labels, checks)
     statements = proof.scan(/^\+ ([\w.]+)/).flatten
     abort "one-copy proof mismatch" unless statements.sort == labels.sort
     puts "Excluded one copy for #{name} with #{labels.size} proofs in #{elapsed.round(3)} s"
@@ -720,7 +743,7 @@ def vector_output_checks(proof, name, n, m, dim, labels, checks)
   output, route, terms, vectors, adjoints =
     case name
     when "catalecticant" then ["mixed", "mixed", 1, 1, 1]
-    when "quint", "reframe", "deepframe" then ["adjoint", "moments", 0, 0, 1]
+    when "quint", "reframe", "deepframe", "swaps" then ["adjoint", "moments", 0, 0, 1]
     when "coupled", "hiddenpair" then ["vector", "pencil", 3, 8, 4]
     when "twisted", "tilted" then ["vector", "pencil", 4, 8, 4]
     else ["vector", "vector", 1, 2, 2]
@@ -769,7 +792,8 @@ def orthogonal_product(name, type)
   pair = "check.#{name}_polar"
   product = "check.#{name}_product"
   if type == "A3"
-    a, b, c, scale = { "quint" => [1,2,4,4], "reframe" => [2,1,2,2], "deepframe" => [1,-28,14,56] }.fetch(name)
+    a, b, c, scale = { "quint" => [1,2,4,4], "reframe" => [2,1,2,2], "deepframe" => [1,-28,14,56],
+                       "swaps" => [1,-28,14,56] }.fetch(name)
     body = "#{grade}.original (#{grade}.embed x) (#{grade}.embed y)"
     defs = ["#{grade}.original", "#{grade}.embed"]
     component = "#{grade}.raw"
@@ -912,4 +936,108 @@ def coupled_products(grade, name)
         simp only [#{defs.join(", ")}] <;> ring
     SAT
   end
+end
+
+# Derive the entire zero matrix directly from three cyclic summands.
+# Use a separate definition with Kronecker deltas, so a wrong choice of
+# output slot, crossing of R indices or omission of a moment is visible.
+def projected_jacobi(h, copies)
+  op = "check.#{h}_nested"
+  params = "(p : ℕ → ℕ → ℚ) (r : ℕ → ℕ → ℕ → ℕ → ℚ)"
+  text = [<<~SAT]
+    -> #{op} #{params} (a b c d : ℕ) (x y z : ℕ → ℚ) (i : ℕ) : ℚ :=
+        (if c = d then p a b*#{h}.derive (#{h}.moment x y) z i else 0) +
+        #{h}.pair x y*r a b d c*z i
+    + check.#{h}_zero#{copies} #{params}
+  SAT
+  ids = (1..copies).to_a
+  steps = []
+  goals = ids.product(ids).map do |a,b|
+    c = (ids-[a,b]).first || a
+    terms = 3.times.map do |k|
+      "#{op} p r #{[a,b,c].rotate(k).join(" ")} #{c} #{%w[x y z].rotate(k).join(" ")} i"
+    end
+    text << "    (j#{a}#{b} : ∀ x y z : ℕ → ℚ, ∀ i : ℕ, #{terms.join(" + ")} = 0)"
+    steps << "  · intro x y z i"
+    steps << "    have step := j#{a}#{b} x y z i"
+    steps << "    simp only [#{op}] at step"
+    steps << "    simp only [#{h}.cycle]"
+    steps << "    linear_combination step"
+    "p #{a} #{b} = 0"
+  end
+  text << "    : #{goals.join(" ∧ ")}"
+  text << "  apply #{h}.noParity#{copies} p r"
+  (text+steps).join("\n")
+end
+
+def expanded_obstruction(input, proof, name, type, n, copies, transported)
+  abort "wrong parity input" unless proof.start_with?(input.strip) && !proof.match?(/^import /)
+  h = name+"Stab"
+  labels, checks = check_exceptional_roots(proof, h, "ℚ", type, n, "stabilizer", direct: true)
+  if transported
+    add_inverse_labels(labels, h, n)
+    labels << "#{h}.transport"
+  end
+  1.upto(n) { |i| labels << "#{h}.commutes#{i}" }
+  %w[momentFlip momentEquiv].each do |law|
+    1.upto(ROOT_TYPES.fetch(type).first) { |i| labels << "#{h}.#{law}#{i}" }
+  end
+  %W[pairInvariant pairFlip isolate noParity#{copies}].each { |law| labels << "#{h}.#{law}" }
+  statements = proof.scan(/^\+ ([\w.]+)/).flatten
+  abort "parity proof mismatch #{(statements-labels)+(labels-statements)}" unless statements.sort == labels.sort
+  checks << projected_jacobi(h, copies)
+  text = ([proof]+checks).join("\n")
+  [text, statements, text.scan(/^\+ (check\.\w+)/).flatten]
+end
+
+def run_copy_certificates(satori, dir)
+  cases = [
+    ["sextic", "catalecticant", "A1", 7, 2, nil],
+    ["adjoint", "traceless", "A2", 8, 2, nil],
+    ["cubic", "disc", "A1", 4, 3, nil],
+    ["hidden", "hidden", "A1", 4, 4, nil],
+    ["cubic", "disc", "A1", 4, 2, "G2"],
+    ["dense", "dense", "A1", 4, 2, "G2"],
+    ["sextic", "catalecticant", "A1", 7, 1, "B2"],
+    ["deepframe", "deepframe", "B2", 5, 1, "A3"]
+  ]
+  cases.each do |file, name, type, n, count, destination|
+    raw = File.join(__dir__, "tensor_#{file}.sat")
+    options = destination ? ["--prove-minimal"] : ["--prove-impossible", "--copies", count.to_s]
+    options += ["--height", "3"] if name == "deepframe"
+    proof, ok, elapsed = run(satori, "discover-extension", *options, raw)
+    abort proof unless ok
+    text, statements, refs =
+      if destination
+        expanded_tensor(File.read(raw), proof, name, "ℚ", n, type, destination, minimum: count)
+      else
+        expanded_obstruction(File.read(raw), proof, name, type, n, count, file == "hidden")
+      end
+    result = destination ? "minimum" : "exclusion"
+    puts "Certified #{result} #{count} for #{name} with #{statements.size} proofs in #{elapsed.round(3)} s"
+    path = File.join(dir, "#{name}_#{result}.sat")
+    File.write(path, text)
+    out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
+    abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == statements + refs
+    puts "Replayed #{statements.size} proofs and #{refs.size} reference checks in #{elapsed.round(3)} s"
+    if file == "cubic" && destination.nil?
+      check_mutations(satori, dir, proof, ["discStab.pairFlip"]) do |script|
+        script.sub!("discStab.pair y x = (-1)*", "discStab.pair y x = (1)*") or abort "missing flip sign"
+      end
+    end
+  end
+  %w[cubic deepframe].zip(%w[disc deepframe]).each do |file, name|
+    raw = File.join(__dir__, "tensor_#{file}.sat")
+    out, ok, = run(satori, "discover-extension", "--prove-impossible", "--copies", "2", raw)
+    abort out unless !ok && out.strip == "-- discover-extension: no parity obstruction at 2 copies: #{name}"
+  end
+  raw = File.join(__dir__, "tensor_deepframe.sat")
+  out, ok, = run(satori, "discover-extension", "--prove-minimal", "--height", "2", raw)
+  abort out unless !ok && out.strip == "-- discover-extension: no certified minimum: deepframe"
+  [%w[--copies 2], %w[--prove-impossible --copies 5], %w[--prove-minimal --prove-impossible],
+   %w[--prove-impossible --copies 2 --max-copies 1]].each do |options|
+    out, ok, = run(satori, "discover-extension", *options, raw)
+    abort out unless !ok && out.start_with?("usage: satori discover-extension ")
+  end
+  puts "Declined two false exclusions and a bounded minimum"
 end

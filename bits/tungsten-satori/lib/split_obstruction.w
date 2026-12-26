@@ -207,11 +207,10 @@
     maps.push(kernel)
   maps
 
-+ SingleCopyObstruction < ExtensionCertificate
-  -> new(@source,@g,@ty,basis)
++ CopyObstruction < ExtensionCertificate
+  -> new(@source,@g,@ty,@frame)
     @field = @ty.name == "rat" ? "ℚ" : "ℝ"
     @vec = "ℕ → "+@field
-    @frame = basis.discover()
     @lines = []
 
   -> wedge()
@@ -226,17 +225,24 @@
     @lines.push("-> [@name].wedge [@coeff] (x y : [@vec]) (k : ℕ) : [@field] := "+sum_tree(terms))
 
   # Pairing against arbitrary z proves every output coordinate at once.
+  -> statement(width,action,f,prefix)
+    h = @name
+    terms = []
+    names = []
+    width.times -> (k)
+      l = k+1
+      rhs = "[h].wedge [f] ([h].derive p u) v [l] + [h].wedge [f] u ([h].derive p v) [l]"
+      @lines.push("    ([prefix][k] : ∀ p u v : [@vec], [h].[action] p ([h].wedge [f] u v) [l] = "+rhs+")")
+      terms.push("z [l]*([h].wedge [f] x y [l])")
+      names.push(prefix+k.to_s)
+    [sum_tree(terms)+" = 0",names.join(" ")]
+
   -> vanish(sys,label,action)
     h = @name
     @lines.push("-- [h] [label] rank "+sys.pivots.size.to_s)
     @lines.push("+ [h].[label] [@coeff] (x y z : [@vec])")
-    terms = []
-    sys.width.times -> (k)
-      l = k+1
-      rhs = "[h].wedge f ([h].derive p u) v [l] + [h].wedge f u ([h].derive p v) [l]"
-      @lines.push("    (h[k] : ∀ p u v : [@vec], [h].[action] p ([h].wedge f u v) [l] = "+rhs+")")
-      terms.push("z [l]*([h].wedge f x y [l])")
-    @lines.push("    : "+sum_tree(terms)+" = 0")
+    result = statement(sys.width,action,"f","h")
+    @lines.push("    : "+result[0])
     defs = [h+".wedge",h+".derive",h+".basis"]
     if action == "commute"
       defs.push(h+".commute")
@@ -255,20 +261,161 @@
       rules.push("r[id]")
     @lines.push("  simp only \["+rules.join(", ")+"] <;> ring")
 
-  -> emit()
-    if @frame == nil
-      return nil
+  -> minimum_law(witness)
+    @lines = []
+    h = @name
+    grade = @source+"Grade"
+    @lines.push("+ [grade].minimum (f g : ℕ → ℕ → [@vec]) (x y z : [@vec])")
+    v = statement(@n,"derive","f","h")
+    a = statement(@m,"commute","g","e")
+    @lines.push("    : "+v[0]+" ∧ "+a[0]+" ∧ "+witness)
+    @lines.push("  exact ⟨[h].noVector f x y z "+v[1]+", [h].noAdjoint g x y z "+a[1]+", [grade].nonzero⟩")
+    @lines.join("\n")
+
+  -> prepare()
     @grammar = @frame.mod
     @space = @frame.space
-    square = TensorSquare.new(@frame.system,@g.ctx).decompose().verify()
+    representation(@source+"Stab",@grammar.n,@space.free.size,@frame.system)
+
+  -> single(square,standalone)
+    prepare()
     maps = alternating_obstruction(square,@space.free.size)
     if maps == nil
       return nil
-    representation(@source+"Stab",@grammar.n,@space.free.size,@frame.system)
-    stabilizer()
-    tensor_laws(square)
+    if standalone
+      stabilizer()
+      tensor_laws(square)
     commutator_laws()
     wedge()
     vanish(maps[0],"noVector","derive")
     vanish(maps[1],"noAdjoint","commute")
     @lines.join("\n")
+
+  # Print the actual normalized tensors used in the parity search.
+  -> tensors(lie)
+    h = @name
+    rows = []
+    @m.times -> (_) rows.push([])
+    terms = []
+    @n.times -> (i)
+      @n.times -> (j)
+        v = "*x "+(i+1).to_s+"*y "+(j+1).to_s
+        lie.product(i,j).each -> (k,q) rows[k].push(lit(q)+v)
+        if lie.omega[i][j] != nil
+          terms.push(lit(lie.omega[i][j])+v)
+    vector("moment","(x y : [@vec]) ",rows.map(-> (row) sum_tree(row)))
+    scalar("pair","x y",sum_tree(terms))
+    identity("pairInvariant","p x y","[h].pair ([h].derive p x) y + [h].pair x ([h].derive p y) = 0",["pair","derive"])
+    sign = lie.square.targets[:scalar].sign
+    identity("pairFlip","x y","[h].pair y x = ([sign])*[h].pair x y",["pair"])
+    sign = lie.square.targets[:adjoint].sign
+    commutator_laws()
+    @m.times -> (k)
+      i = k+1
+      identity("momentFlip[i]","x y","[h].moment y x [i] = ([sign])*[h].moment x y [i]",["moment"])
+      lhs = "[h].commute p ([h].moment x y) [i]"
+      rhs = "[h].moment ([h].derive p x) y [i] + [h].moment x ([h].derive p y) [i]"
+      identity("momentEquiv[i]","p x y",lhs+" = "+rhs,["commute","moment","derive"])
+
+  -> isolate(sys,pair)
+    h = @name
+    t = pair ? "t" : "0"
+    params = pair ? "s t u v w" : "s u v w"
+    @lines.push("-> [h].cycle (s t u v w : [@field]) (x y z : [@vec]) (i : ℕ) : [@field] :=")
+    @lines.push("    s*[h].derive ([h].moment x y) z i + t*[h].derive ([h].moment y z) x i +")
+    @lines.push("    u*[h].pair x y*z i + v*[h].pair y z*x i + w*[h].pair z x*y i")
+    @lines.push("+ [h].isolate ([params] : [@field])")
+    @lines.push("    (hyp : ∀ x y z : [@vec], ∀ i : ℕ, [h].cycle s [t] u v w x y z i = 0) : s = 0")
+    proof = []
+    sys.relation.each -> (key,q)
+      sample = sys.samples[key]
+      args = sample[0...3].map(-> (a) "([h].basis "+(a+1).to_s+")")
+      @lines.push("  have e[key] := hyp "+args.join(" ")+" "+(sample[3]+1).to_s)
+      @lines.push("  simp only \[[h].cycle, [h].pair, [h].moment, [h].basis, [h].derive] at e[key]")
+      proof.push(lit(q)+"*e[key]")
+    @lines.push("  linear_combination "+sum_tree(proof))
+
+  # Each hypothesis is exactly the c component of a Jacobi triple.
+  # Pick a fresh copy if possible. For two copies and a != b use c=a.
+  -> exclude(copies)
+    h = @name
+    @lines.push("+ [h].noParity[copies] (p : ℕ → ℕ → [@field]) (r : ℕ → ℕ → ℕ → ℕ → [@field])")
+    vanish = []
+    proofs = []
+    copies.times -> (i)
+      copies.times -> (j)
+        a = i+1
+        b = j+1
+        c = 1
+        while c == b || (c == a && copies > 2)
+          c += 1
+        t = c == a ? "(p [b] [c])" : "0"
+        aux = "(r [a] [b] [c] [c]) (r [b] [c] [c] [a]) (r [c] [a] [c] [b])"
+        args = "(p [a] [b]) [t] "+aux
+        @lines.push("    (j[a][b] : ∀ x y z : [@vec], ∀ k : ℕ, [h].cycle [args] x y z k = 0)")
+        vanish.push("p [a] [b] = 0")
+        if copies > 2
+          args = "(p [a] [b]) "+aux
+        proofs.push("[h].isolate [args] j[a][b]")
+    @lines.push("    : "+vanish.join(" ∧ "))
+    @lines.push("  exact ⟨"+proofs.join(", ")+"⟩")
+
+  -> emit(copies)
+    if @frame == nil
+      return nil
+    if copies == 1
+      return single(TensorSquare.new(@frame.system,@g.ctx).decompose().verify(),true)
+    prepare()
+    lie = GradedLieAlgebra.new(@grammar,@frame.system,@g.ctx)
+    if !lie.projections() || lie.omega == nil
+      return nil
+    sys = CopyJacobi.new(lie,@n,copies == 2)
+    if sys.relation == nil
+      return nil
+    stabilizer()
+    tensor_laws(lie.square)
+    tensors(lie)
+    isolate(sys,copies == 2)
+    exclude(copies)
+    @lines.join("\n")
+
+# Project Jacobi on (x_a,y_b,z_c) onto copy c with c != b. The
+# third moment lands in b and drops out. The second moment survives
+# only when c = a, which is unavoidable for two different copies in
+# dimension two. Allow the three auxiliary entries to be arbitrary.
+# A pivot isolating C_ab therefore rules out every auxiliary support.
++ CopyJacobi < LinearConstraints
+  ro :relation
+
+  -> new(lie,n,pair)
+    init_constraints()
+    @relation = nil
+    omega = lie.omega
+    i = 0
+    while i < n && @relation == nil
+      j = 0
+      while j < n && @relation == nil
+        k = 0
+        while k < n && @relation == nil
+          left = lie.apply(lie.product(i,j),k)
+          right = pair ? lie.apply(lie.product(j,k),i) : {}
+          n.times -> (r)
+            if @relation == nil
+              row = {}
+              if left[r] != nil
+                row[0] = left[r]
+              if right[r] != nil
+                row[1] = right[r]
+              if r == k && omega[i][j] != nil
+                row[2] = omega[i][j]
+              if r == i && omega[j][k] != nil
+                row[3] = omega[j][k]
+              if r == j && omega[k][i] != nil
+                row[4] = omega[k][i]
+              if !row.empty?()
+                eliminate(row,[i,j,k,r])
+                if @pivots[0] != nil && @pivots[0][0].size == 1
+                  @relation = @pivots[0][1]
+          k += 1
+        j += 1
+      i += 1

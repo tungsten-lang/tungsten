@@ -280,8 +280,10 @@ The [five-variable quadratic](tensor_deepframe.sat) runs twice. With
 finds A₃ on the 19th at height 3. Allowing two copies at height 2 gives
 B₃ in the original basis. The benchmark checks both actions against
 the polar form of the quadratic. Of 587 directions on the way to A₃,
-299 fail the trace test and 103 share a failed spectrum test under a
-sign symmetry. Only 185 require an eigenvalue calculation.
+299 fail the trace test, 91 share a failed spectrum under sign changes
+and 21 more share one under permutations. Only 176 require an eigenvalue
+calculation. Making the two hyperbolic pairs [interchangeable](tensor_swaps.sat)
+reduces that count to 143.
 
 The benchmark also asks `discover-extension --prove-impossible` for
 [six proofs of a split obstruction](tensor_obstructions.sat). They
@@ -290,6 +292,15 @@ include a quartic with a nonzero nilpotent symmetry. With
 and a [change of coordinates](tensor_hidden.sat) admit no nonzero
 alternating equivariant map into the module or its stabilizer. The
 same two inputs yield G₂ constructions on two copies.
+
+Four `--prove-impossible --copies N` cases check that projected Jacobi
+forces the entire matrix of adjoint coefficients to vanish in the
+parity family. The benchmark derives this from three independently
+written cyclic terms. Four `--prove-minimal` cases pair a positive
+witness with the obstruction for every smaller positive copy count.
+At height 2, the five-variable example admits a two-copy solution
+but the solver declines to certify minimality. At height 3 it certifies
+one copy.
 The [proof notes](EXCEPTIONAL.md#proving-obstructions) describe the
 scope of both tests.
 
@@ -325,16 +336,28 @@ quartic and stabilizer rank.
 | [Zero weight in dimension five](tensor_quint.sat) | B₂ | A₃ | 3 | 275 | 46 |
 | [Second split form](tensor_reframe.sat) | B₂ | A₃ | 3 | 286 | 46 |
 | [One copy, height three](tensor_deepframe.sat) | B₂ | A₃ | 3 | 286 | 46 |
+| [Interchangeable pairs](tensor_swaps.sat) | B₂ | A₃ | 3 | 286 | 46 |
 | [Two copies, height two](tensor_deepframe.sat) | B₂ | B₃ | 3 | 237 | 59 |
 | [Split binary](roots_binary.sat) | A₅ | E₆ | 6 | 1,322 | 259 |
 | [Split quaternion](roots_small.sat) | D₆ | E₇ | 7 | 2,490 | 442 |
 | [Split octonion](roots_split.sat) | E₇ | E₈ | 8 | 5,095 | 831 |
 
-Nine unsupported inputs must fail. The audit also rejects ten changes
+| Copy certificate | Input | Copies | Proofs | Reference checks |
+| --- | --- | ---: | ---: | ---: |
+| Parity exclusion | Binary sextic | 2 | 78 | 17 |
+| Parity exclusion | Traceless determinant | 2 | 110 | 19 |
+| Parity exclusion | Binary cubic | 3 | 54 | 11 |
+| Parity exclusion | Triangular substitution | 4 | 63 | 11 |
+| Minimum | Binary cubic | 2 | 160 | 50 |
+| Minimum | Dense substitution | 2 | 169 | 50 |
+| Minimum | Binary sextic | 1 | 201 | 44 |
+| Minimum | Five-variable quadratic | 1 | 287 | 46 |
+
+Nine unsupported inputs must fail. The audit also rejects eleven changes
 to input polynomials, symmetries, gradings, bases, projections and bracket
-coefficients. Use `run.rb --tensor` for 21 constructions and eight
-obstructions (5,783 proofs and 978 reference checks) or
-`run.rb --exceptional` for all 32 cases (14,690 proofs and 2,510
+coefficients. Use `run.rb --tensor` for 22 constructions, twelve
+obstructions and four minimum certificates (7,191 proofs and 1,272
+reference checks) or `run.rb --exceptional` for all 41 cases (16,098 proofs and 2,804
 reference checks).
 
 ### Weighted DETOUR enumeration

@@ -1050,9 +1050,11 @@
         size += q[0].abs
       @lines.push("-- [h] splitting element "+params.join(",")+" height [size] probes "+@frame.probes.to_s)
     if @frame.probes > 0
-      @lines.push("-- [h] spectra "+@frame.spectra.to_s+" trace pruned "+@frame.pruned.to_s+" sign pruned "+@frame.symmetric.to_s)
+      @lines.push("-- [h] spectra "+@frame.spectra.to_s+" trace pruned "+@frame.pruned.to_s+" sign pruned "+@frame.symmetric.to_s+" permutation pruned "+@frame.permuted.to_s)
     if @frame.skipped > 0
       @lines.push("-- [h] sign equivalent prefixes "+@frame.skipped.to_s)
+    if @frame.prefixes > 0
+      @lines.push("-- [h] permutation equivalent prefixes "+@frame.prefixes.to_s)
     input = input_name()
     x = axes("x",@n)
     y = axes("y",@n)
@@ -1072,6 +1074,69 @@
     @lines.push("+ [h].coefficient (x y : [@vec]) : 8*(" + samples[0]+" - "+samples[1]+") - ("+samples[2]+" - "+samples[3]+") = 12*[h].variation x y")
     @lines.push("  simp only \[[h].variation, [input]] <;> ring")
     identity("stationary","p x","[h].variation x ([h].derive p x) = 0",["variation","derive"])
+
+  # Use a nonzero coordinate of a bracket of module inputs. In the
+  # two-copy case require the inputs to come from different copies and
+  # the output to belong to the original stabilizer.
+  -> witness(copies)
+    d = @grammar.n
+    start = @n-copies*d
+    raw = @lie.original != nil
+    table = raw ? @lie.original : @lie.table
+    op = raw ? "original" : "bracket"
+    label = raw ? "raw" : "b"
+    d.times -> (i)
+      a = start+i
+      d.times -> (j)
+        b = @n-d+j
+        if a < b && table[a][b] != nil
+          table[a][b].each -> (k,q)
+            if !q_zero?(q) && (copies == 1 || k < @space.free.size)
+              x = a+1
+              y = b+1
+              z = k+1
+              h = @name
+              @witness = "[h].[op] ([h].basis [x]) ([h].basis [y]) [z] ≠ 0"
+              @lines.push("+ [h].nonzero : "+@witness)
+              @lines.push("  simp only \[[h].[op], [h].[label][z], [h].basis] <;> norm_num")
+              return true
+    false
+
+  # Check the positive witness against exactly the action appearing
+  # in the lower bound, in all coordinates of both module blocks.
+  -> copy_actions()
+    h = @name
+    n = @grammar.n
+    start = @n-2*n
+    st = @source+"Stab"
+    vector("head","(p : [@vec]) ",axes("p",@space.free.size))
+    vector("blocks","(x y : [@vec]) ",Array.new(start,"0")+axes("x",n)+axes("y",n))
+    @n.times -> (k)
+      i = k+1
+      target = "0"
+      if k >= start
+        arg = k < start+n ? "x" : "y"
+        target = "[st].derive p [arg] "+((k-start)%n+1).to_s
+      @lines.push("+ [h].module[i] (p x y : [@vec]) : [h].bracket ([h].head p) ([h].blocks x y) [i] = "+target)
+      @lines.push("  simp only \[[h].bracket, [h].b[i], [h].head, [h].blocks, [st].derive] <;> ring")
+
+  -> minimum()
+    copies = @lie.fit.copies
+    if copies > 2
+      return nil
+    construct(@lie)
+    if !witness(copies)
+      return nil
+    if copies == 2
+      certificate = CopyObstruction.new(@source,@g,@ty,@frame)
+      lower = certificate.single(@lie.square,false)
+      if lower == nil
+        return nil
+      @lines.push(lower)
+      copy_actions()
+      @lines.push(certificate.minimum_law(@witness))
+    @lines.push("-- [@name] minimum copies [copies]")
+    @lines.join("\n")
 
   -> emit()
     construct(@lie)

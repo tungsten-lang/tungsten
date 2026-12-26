@@ -25,6 +25,10 @@ export SATORI_GC=1 SATORI_IN_SUBBUILD=1
   /tmp/satori --audit --no-cache /tmp/one.sat
 /tmp/satori discover-extension --prove-impossible "$D/tensor_obstructions.sat" > /tmp/trace.sat &&
   /tmp/satori --audit --no-cache /tmp/trace.sat
+/tmp/satori discover-extension --prove-impossible --copies 3 "$D/tensor_cubic.sat" > /tmp/three.sat &&
+  /tmp/satori --audit --no-cache /tmp/three.sat
+/tmp/satori discover-extension --prove-minimal "$D/tensor_cubic.sat" > /tmp/minimum.sat &&
+  /tmp/satori --audit --no-cache /tmp/minimum.sat
 /tmp/satori discover-extension "$D/tensor_adjoint.sat" > /tmp/a2.sat &&
   /tmp/satori --audit --no-cache /tmp/a2.sat
 /tmp/satori discover-extension "$D/tensor_sextic.sat" > /tmp/b2.sat &&
@@ -190,7 +194,7 @@ intermediate has at most 330 distinct terms in eight variables through
 degree four. The proof file includes the two inverse identities in every
 coordinate and an identity equating the rewritten polynomial to Q(Bx).
 
-### Pruning by trace and sign symmetry
+### Pruning by trace, signs and permutations
 
 For a nonzero matrix D with a real eigenbasis, tr(D²) is a positive
 sum of squared eigenvalues. The solver computes this quadratic form
@@ -212,6 +216,22 @@ nonzero entries. Every rejected prefix has an equivalent completion
 at the same height. The first nonzero entry of the entire matrix
 already has positive sign by projective normalization.
 
+For permutations, the solver groups axes by the multiset of exponents
+and coefficients of terms containing that axis. Within these groups it
+backtracks over injective assignments, checking each monomial as soon
+as all its axes have images. This finds cycles even when no individual
+swap is a symmetry. Only fully verified permutations can prune. The
+solver keeps up to 32 nonidentity permutations. Reaching this cap
+leaves extra work in the search and preserves coverage.
+
+For each such permutation P, read the free entries of PDP⁻¹ as linear
+forms in those of D. Only integral images can match a previously
+failed primitive direction. On basis matrices the solver drops a
+prefix if PB is lexicographically larger in column order. Q(PBx) and
+Q(Bx) are equal, the height is unchanged and a later column cannot
+undo the first strict comparison. Both sign and permutation pruning
+move toward a larger prefix, so they cannot remove an entire orbit.
+
 ### Backtracking across split forms
 
 For Q = ae + 2bd + kc² the stabilizer already has type B₂ in the input
@@ -232,8 +252,11 @@ forms for the duration of that input.
 
 For k = 7, one copy exhausts all 18 split forms reached through height 2.
 At height 3, the 587th direction gives ae − 28bd + 7c². The trace
-test prunes 299 directions and sign symmetry skips another 103,
-leaving 185 spectrum calculations.
+test prunes 299 directions, signs skip 91 and permutations skip 21,
+leaving 176 spectrum calculations. With [equal coefficients on both
+pairs](tensor_swaps.sat), the solver reaches the same rewritten
+polynomial on the 18th split form. Of the same 587 directions, 299
+fail by trace, 41 by signs and 104 by permutations, leaving 143.
 Writing P for the polar form of the rewritten quadratic, the independent
 checks verify all five coordinates of
 
@@ -279,6 +302,58 @@ For the binary cubic discriminant, these systems have ranks 24 and
 six independent wedge entries, check antisymmetry and derive vanishing
 in every output coordinate from equivariance. With two copies the solver still
 constructs G₂. Failure to generate either certificate is inconclusive.
+
+### Exact copy counts
+
+For N from two to four, `--prove-impossible --copies N` addresses
+exactly N copies in the [parity family](#parity-brackets). Let C be
+the matrix multiplying the moment M and R the auxiliary matrices.
+To isolate Cₐᵦ, take the Jacobi triple (xₐ,yᵦ,z𝚌) with c different
+from b and project to copy c. When possible, choose c distinct from
+both a and b. The third moment lands in b and drops out. With two
+copies and a ≠ b, the only possible choice is c = a, so the second
+moment must remain. The necessary equation is
+
+```text
+s M(x,y)z + t M(y,z)x + u ω(x,y)z + v ω(y,z)x + w ω(z,x)y = 0
+```
+
+Here s = Cₐᵦ, t = Cᵦ𝚌 when a = c and t = 0 otherwise. The last
+three coefficients are entries of R. The solver allows them to vary
+freely. It evaluates this identity on basis triples and looks for a
+linear combination isolating s. One combination works for every
+relabeling with the same copy pattern. DETOUR reuses that result
+across all auxiliary supports on direct inputs. The proof checks
+equivariance of M, invariance of ω, the linear combination and every
+entry of C = 0. This contradicts the required nondegenerate C.
+The benchmark separately constructs all three cyclic terms with
+Kronecker deltas and derives the matrix conclusion again.
+
+For the binary cubic this excludes three and four copies. Keeping t
+free is essential at two copies, where the solver constructs G₂.
+For the binary sextic and the traceless determinant even the system
+with free t forces s = 0. These claims concern the displayed pair of
+projections and this parity bracket, with arbitrary auxiliary matrices.
+They leave other output types and larger projection spaces open.
+
+### Certifying the minimum
+
+`--prove-minimal` asks for the least positive number of copies in the
+supported search. It searches for one copy across bases first. A
+one-copy solution needs a checked nonzero bracket on module inputs.
+For two copies the certificate also proves that every one-copy
+alternating equivariant map into V or the displayed stabilizer is
+zero. It checks the action on both copies against that same stabilizer
+and exhibits a nonzero cross-copy bracket in the stabilizer.
+The combined `minimum` theorem includes the two vanishing statements
+and the nonzero witness. The Jacobi proofs accompany it.
+
+These certificates currently cover minima one and two. For
+[the five-variable quadratic](tensor_deepframe.sat) a two-copy
+solution is available at height 2, but the one-copy lower bound fails.
+The command reports `no certified minimum`. At height 3 it certifies
+one copy. Neither a bounded miss nor DETOUR's ordering supplies a
+minimality proof.
 
 ## Decomposing the tensor square
 
@@ -528,25 +603,28 @@ which has height 34.
 
 The [extension search spec](../../spec/extension_search_spec.w) checks
 all 760 primitive directions through height 3 in ten dimensions, forcing
-every downstream fit to fail. Of those, 356 fail the trace test and
-140 share a failed spectrum, leaving 264 eigenvalue calculations.
+every downstream fit to fail. Of those, 356 fail the trace test,
+114 share a failed spectrum by signs and 46 by permutations,
+leaving 244 eigenvalue calculations.
 It compares the matrix enumerator with an
 independent grid scan of the 88 invertible primitive 2×2 matrices through
 height 4 up to sign. It also requests a specific normalization of the
 zero weight of xz + 7y² and recovers xz + 28y² via the matrix fallback.
-Sign reduction halves the matrices through height 4 for this input
-and preserves the full set of rewritten polynomials.
+Sign reduction cuts the 384 matrices through height 4 to 192.
+Permutations reduce that count to 102. All three scans recover the
+same 90 distinct rewritten polynomials.
 With the cheaper support patterns disabled, it recovers B₃ from a
 two-copy coefficient kernel of dimension greater than one.
 
-The benchmark replays ten selected theorems twice. Changing a contraction
+The benchmark replays eleven selected theorems twice. Changing a contraction
 coefficient breaks stationarity, changing a degree breaks homogeneity,
 and doubling the coefficient of [E,F] breaks Jacobi. The direct cases
 alter a basis entry, duplicate the alternating projection in place
 of the symmetric one, change a mixed bracket coefficient, reverse the
 sign of the pure adjoint coefficient after a basis retry and replace
 82/27 with 83/27 or −1279/16068 with −1278/16068 in the four-term fits.
-The obstruction test flips an input cross term in the ellipsoid. Each
+The obstruction tests flip an input cross term in the ellipsoid and
+the exchange sign of the discriminant pairing. Each
 unmodified theorem must pass and each mutation must yield a polynomial
 mismatch on the intended theorem.
 
@@ -554,45 +632,64 @@ mismatch on the intended theorem.
 
 | Input | Generation and checking | Fresh audit | Generated proofs | Reference checks |
 | --- | ---: | ---: | ---: | ---: |
-| Binary cubic discriminant | 0.223 s | 0.227 s | 138 | 36 |
-| Split quadratic | 0.211 s | 0.348 s | 274 | 57 |
-| Triangular substitution | 0.107 s | 0.220 s | 147 | 36 |
-| Scaled quadratic with cross terms | 0.215 s | 0.364 s | 287 | 57 |
-| Dense substitution | 0.111 s | 0.220 s | 147 | 36 |
-| Traceless determinant | 0.188 s | 0.318 s | 226 | 40 |
-| Sheared traceless determinant | 0.194 s | 0.328 s | 243 | 40 |
-| Paired substitutions | 0.211 s | 0.341 s | 243 | 40 |
-| Dense rational eigenbasis | 0.235 s | 0.372 s | 243 | 40 |
-| Three-generator direction | 0.354 s | 0.394 s | 243 | 40 |
-| Four-generator direction | 0.536 s | 0.405 s | 243 | 40 |
-| Five-generator direction | 0.597 s | 0.419 s | 243 | 40 |
-| Coupled quartic | 0.223 s | 0.359 s | 420 | 45 |
-| Four alternating maps | 0.397 s | 0.508 s | 420 | 45 |
-| Factored Jacobi equations | 0.539 s | 0.668 s | 420 | 45 |
-| Hidden 3 + 5 | 0.257 s | 0.375 s | 437 | 45 |
-| Binary sextic catalecticant | 0.135 s | 0.255 s | 200 | 44 |
-| Zero weight in dimension five | 0.172 s | 0.318 s | 275 | 46 |
-| Second split form | 0.178 s | 0.307 s | 286 | 46 |
-| One copy, height three | 0.246 s | 0.308 s | 286 | 46 |
-| Two copies, height two | 0.181 s | 0.331 s | 237 | 59 |
-| Six trace obstructions | 0.658 s | 0.891 s | 24 | 7 |
-| Discriminant, one copy | 0.099 s | 0.207 s | 46 | 24 |
-| Triangular substitution, one copy | 0.102 s | 0.210 s | 55 | 24 |
+| Binary cubic discriminant | 0.109 s | 0.217 s | 138 | 36 |
+| Split quadratic | 0.211 s | 0.361 s | 274 | 57 |
+| Triangular substitution | 0.108 s | 0.222 s | 147 | 36 |
+| Scaled quadratic with cross terms | 0.222 s | 0.363 s | 287 | 57 |
+| Dense substitution | 0.112 s | 0.222 s | 147 | 36 |
+| Traceless determinant | 0.191 s | 0.327 s | 226 | 40 |
+| Sheared traceless determinant | 0.198 s | 0.359 s | 243 | 40 |
+| Paired substitutions | 0.217 s | 0.343 s | 243 | 40 |
+| Dense rational eigenbasis | 0.236 s | 0.371 s | 243 | 40 |
+| Three-generator direction | 0.354 s | 0.409 s | 243 | 40 |
+| Four-generator direction | 0.535 s | 0.407 s | 243 | 40 |
+| Five-generator direction | 0.599 s | 0.425 s | 243 | 40 |
+| Coupled quartic | 0.224 s | 0.365 s | 420 | 45 |
+| Four alternating maps | 0.425 s | 0.523 s | 420 | 45 |
+| Factored Jacobi equations | 0.549 s | 0.691 s | 420 | 45 |
+| Hidden 3 + 5 | 0.261 s | 0.381 s | 437 | 45 |
+| Binary sextic catalecticant | 0.141 s | 0.258 s | 200 | 44 |
+| Zero weight in dimension five | 0.178 s | 0.318 s | 275 | 46 |
+| Second split form | 0.177 s | 0.318 s | 286 | 46 |
+| One copy, height three | 0.256 s | 0.318 s | 286 | 46 |
+| Interchangeable pairs | 0.248 s | 0.320 s | 286 | 46 |
+| Two copies, height two | 0.183 s | 0.343 s | 237 | 59 |
+| Six trace obstructions | 0.675 s | 0.917 s | 24 | 7 |
+| Discriminant, one copy | 0.104 s | 0.217 s | 46 | 24 |
+| Triangular substitution, one copy | 0.106 s | 0.215 s | 55 | 24 |
+| Sextic, exclude two | 0.070 s | 0.183 s | 78 | 17 |
+| Traceless determinant, exclude two | 0.143 s | 0.228 s | 110 | 19 |
+| Discriminant, exclude three | 0.047 s | 0.159 s | 54 | 11 |
+| Triangular substitution, exclude four | 0.051 s | 0.168 s | 63 | 11 |
+| Discriminant, minimum two | 0.212 s | 0.343 s | 160 | 50 |
+| Dense substitution, minimum two | 0.202 s | 0.342 s | 169 | 50 |
+| Sextic, minimum one | 0.141 s | 0.270 s | 201 | 44 |
+| Five-variable quadratic, minimum one | 0.271 s | 0.337 s | 287 | 46 |
 | Split binary | 4.899 s | 6.016 s | 1,322 | 259 |
 | Split quaternion | 21.507 s | 22.019 s | 2,490 | 442 |
 | Split octonion | 100.849 s | 147.680 s | 5,095 | 831 |
 
-These single measurements on a shared Mac cover 14,690 generated
-theorems and 2,510 reference checks. The direct timings come from
+These single measurements on a shared Mac cover 16,098 generated
+theorems and 2,804 reference checks. The direct timings come from
 `--tensor`. The norm timings come from the preceding `--exceptional`
 run, which restarted the split octonion audit from the saved proof.
 The current solver reproduced all three norm proof files byte for byte.
 Four direct inputs and five norm inputs outside the search bounds
 must be rejected.
 
-For unsuccessful searches, the following are median end-to-end
-release times from five paired runs after a warmup, alternating the
-order on the same Mac. These commands search for a construction and
+To measure permutation reuse, we ran the old and new release binaries
+with `--height 3 --max-copies 1` in alternating order. Each row gives
+the median of five paired runs after a warmup. The search does fewer
+spectrum calculations, with little change to end-to-end time.
+
+| Input | Spectra before | Spectra after | Before (40cecd1d2) | With permutations |
+| --- | ---: | ---: | ---: | ---: |
+| ae + bd + 7c² | 185 | 143 | 256.6 ms | 254.7 ms |
+| ae + 2bd + 7c² | 185 | 176 | 260.3 ms | 257.1 ms |
+
+The following unsuccessful searches were measured during the earlier
+trace and sign pass using the same paired timing method.
+These commands search for a construction and
 stop at an obstruction or a height bound. Generating and auditing the
 separate certificates is timed above.
 
@@ -624,8 +721,8 @@ choices together.
   `search: no split basis through height 4`. Retrying at height 5 finds A₂.
 * For an n-dimensional input, the fallback covers every invertible n×n
   integer matrix of total absolute entry sum at most N, up to common
-  factors, sign and the form's coordinate sign symmetries. A matrix
-  needs at least n nonzero entries. The
+  factors, sign and the form's coordinate sign and permutation symmetries.
+  A matrix needs at least n nonzero entries. The
   fallback therefore starts at N = n. Write each column as a primitive
   direction times a signed integer. Require a positive first scale
   and gcd one across the scales. Reject dependent prefixes by exact

@@ -53,9 +53,13 @@ if scaled == nil || scaled.route != "frames" || scaled.system.kind != "A1"
 # Enumerate all matrices without pruning, then compare the actual
 # transformed polynomials with the representatives of sign orbits.
 signs = FormSigns.new(small,source,scaled.original.free)
+perms = FormPermutations.new(small,source,scaled.original)
+if perms.maps != [[2,1,0]]
+  raise "incorrect permutation group of xz + 7y²"
 counts = []
 images = []
-[RationalFrames.new(3),RationalFrames.new(3,signs)].each -> (stream)
+reduced = RationalFrames.new(3,signs,perms)
+[RationalFrames.new(3),RationalFrames.new(3,signs),reduced].each -> (stream)
   forms = {}
   count = 0
   collect = -> (cols)
@@ -69,13 +73,33 @@ images = []
   images.push(forms.keys.sort)
 if images[0] != images[1] || counts[0] != 2*counts[1] || scaled.skipped == 0
   raise "incorrect sign symmetry reduction"
+if images[0] != images[2] || counts[2] >= counts[1] || reduced.permuted == 0
+  raise "lost a polynomial under permutation reduction"
+
+# Rotation preserves x²y+y²z+z²x but no transposition does. Retain
+# the exponents and coefficients when comparing monomial images.
+cycle_form = {}
+3.times -> (i)
+  p = poly_mul(poly_mul(u[i],u[i],small.ctx),u[(i+1)%3],small.ctx)
+  poly_add_scaled!(cycle_form,p,Q_ONE)
+rotations = FormPermutations.new(small,cycle_form)
+if rotations.maps != [[1,2,0],[2,0,1]]
+  raise "missed a cyclic symmetry or invented a reflection"
+cycle_form[cycle_form.keys[0]] = [2,1]
+if !FormPermutations.new(small,cycle_form).maps.empty?()
+  raise "ignored a broken coefficient symmetry"
 
 # Independently diagonalize every direction. Only nonsplit matrices
 # may fail the trace test. Split status is constant within each orbit.
 orbits = {}
+failed = {}
 directions = RationalDirections.new(3)
 compare = -> (v)
   split = RationalSpectrum.new(scaled.element(v)).basis() != nil
+  if split && perms.failed?(v,signs,failed)
+    raise "rejected a splitting direction via permutation"
+  if !split
+    failed[signs.orbit(v) || poly_key(v)] = true
   if split && !scaled.trace.positive?(v)
     raise "pruned a split symmetry"
   key = signs.orbit(v)
@@ -142,8 +166,8 @@ reject = -> (basis)
 if scan.discover(reject) != nil || scan.probes != 760 || scan.exhausted ||
     scan.reused == 0 || scan.frames != seen.size || scan.frames <= 18
   raise "incomplete splitting direction search"
-if scan.spectra+scan.pruned+scan.symmetric != scan.probes || scan.spectra*2 >= scan.probes ||
-    scan.pruned == 0 || scan.symmetric == 0
+if scan.spectra+scan.pruned+scan.symmetric+scan.permuted != scan.probes || scan.spectra >= 264 ||
+    scan.pruned == 0 || scan.symmetric == 0 || scan.permuted == 0
   raise "expected trace and symmetry pruning"
 
 # Resume inside a route, with fresh coefficients and grading data.

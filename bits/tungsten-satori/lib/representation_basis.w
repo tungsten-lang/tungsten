@@ -210,11 +210,12 @@
 # entries of the primitive matrix. Each column has a unique primitive
 # direction, sign and positive integer scale.
 + RationalFrames
-  ro :skipped
+  ro :skipped, :permuted
 
-  -> new(@n,@signs = nil)
+  -> new(@n,@signs = nil,@permutations = nil)
     @directions = RationalDirections.new(@n)
     @skipped = 0
+    @permuted = 0
 
   -> visit(height,accept)
     if height < @n
@@ -261,6 +262,9 @@
         @skipped += 1
         next
       next_cols = cols+[poly_scale(v,[factor,1])]
+      if @permutations != nil && @permutations.dominated?(next_cols)
+        @permuted += 1
+        next
       if left == 0
         if accept.call(next_cols)
           return true
@@ -402,6 +406,110 @@
         seen = seen | bit
     seen
 
+# Exact coordinate permutations of the polynomial. An axis can only
+# move to one with the same multiset of (exponent, coefficient) pairs.
+# As soon as a monomial is fully assigned, verify its image. A partial
+# list of automorphisms is safe even on highly symmetric inputs.
++ FormPermutations
+  ro :maps
+
+  -> new(g,poly,space = nil)
+    @n = g.dim
+    @maps = []
+    @actions = []
+    @weights = {}
+    @terms = []
+    colors = []
+    @n.times -> (_)
+      @terms.push([])
+      colors.push([])
+    poly.each -> (id,q)
+      m = g.ctx.monos[id]
+      entries = {}
+      key = 0
+      i = 0
+      while i < m.size
+        j = m[i]-1
+        power = m[i+1]
+        entries[j] = power
+        colors[j].push(power.to_s+"="+lit_key(q))
+        key += power << (3*j)
+        i += 2
+      @weights[key] = q
+      @terms[entries.keys.sort.last].push([entries,q])
+    colors = colors.map(-> (entries) entries.sort.join(";"))
+    @choices = colors.map -> (color)
+      choices = []
+      colors.each_with_index -> (other,i)
+        if other == color
+          choices.push(i)
+      choices
+    if @choices.any?(-> (v) v.size > 1)
+      extend([],0)
+    if space != nil
+      @maps.each -> (p)
+        # (P D P^-1)_ij = D_{p(i),p(j)}. Read these entries back in
+        # the original free coordinates, even when they are dependent.
+        cols = []
+        space.free.each -> (_) cols.push({})
+        space.free.each_with_index -> (id,i)
+          row = space.matrix[p[id / @n]*@n+p[id % @n]]
+          row.each -> (j,q) cols[j][i] = q
+        @actions.push(cols)
+
+  -> extend(p,used)
+    i = p.size
+    if i == @n
+      @maps.push(p)
+      return
+    @choices[i].each -> (j)
+      if @maps.size >= 32
+        return
+      if (used & (1 << j)) == 0
+        image = p+[j]
+        valid = true
+        @terms[i].each -> (term)
+          key = 0
+          term[0].each -> (a,k) key += k << (3*image[a])
+          if @weights[key] != term[1]
+            valid = false
+        if valid && (i+1 < @n || image != image.sort)
+          extend(image,used | (1 << j))
+
+  # A larger lexicographic prefix is also projectively normalized.
+  # Later columns cannot reverse the first strict comparison.
+  -> dominated?(cols)
+    @maps.each -> (p)
+      if larger?(p,cols)
+        return true
+    false
+
+  -> larger?(p,cols)
+    cols.each -> (col)
+      @n.times -> (i)
+        a = (col[p[i]] || Q_ZERO)[0]
+        b = (col[i] || Q_ZERO)[0]
+        if a != b
+          return a > b
+    false
+
+  -> conjugate(cols,v)
+    w = {}
+    v.each -> (i,q) poly_add_scaled!(w,cols[i],q)
+    first = w.keys.sort[0]
+    if w[first][0] < 0
+      return poly_scale(w,Q_NEG_ONE)
+    w
+
+  -> failed?(params,signs,misses)
+    @actions.each -> (cols)
+      w = conjugate(cols,params)
+      # The cache contains primitive integer directions only. Never
+      # use the sign key (which stores numerators) on rational images.
+      if w.values.all?(-> (q) q[1] == 1) && misses[signs.orbit(w) || poly_key(w)]
+        return true
+    false
+
 # Search for a split frame for a polynomial representation. A triangular
 # infinitesimal symmetry has known rational eigenvalues. Solve for such
 # symmetries before trying to read any roots in the original basis.
@@ -410,6 +518,7 @@
 
   ro :direction, :probes, :exhausted, :frames, :reused
   ro :trace, :original, :initial, :pruned, :symmetric, :spectra, :skipped
+  ro :permuted, :prefixes
 
   -> new(@g,@source,@height = nil)
     @probes = 0
@@ -421,6 +530,8 @@
     @symmetric = 0
     @spectra = 0
     @skipped = 0
+    @permuted = 0
+    @prefixes = 0
     @exhausted = false
     @n = @g.dim
     @initial = PolynomialModule.new(@g,@source)
@@ -577,6 +688,7 @@
   # Continue until the transformed action passes the full root check.
   -> rational()
     @signs = FormSigns.new(@g,@source,@original.free)
+    @permutations = FormPermutations.new(@g,@source,@original)
     m = @original.free.size
     candidates = []
     m.times -> (i) candidates.push({i => Q_ONE})
@@ -604,6 +716,11 @@
     if orbit != nil && @nonsplit[orbit]
       @symmetric += 1
       return false
+    if !@permutations.maps.empty?()
+      if @permutations.failed?(params,@signs,@nonsplit)
+        @permuted += 1
+        return false
+      orbit = orbit || poly_key(params)
     @spectra += 1
     cols = RationalSpectrum.new(element(params)).basis()
     if cols == nil
@@ -631,12 +748,13 @@
     false
 
   -> matrices()
-    stream = RationalFrames.new(@n,@signs)
+    stream = RationalFrames.new(@n,@signs,@permutations)
     test = -> (cols) accept(cols)
     h = @n
     while h <= @height
       found = stream.visit(h,test)
       @skipped = stream.skipped
+      @prefixes = stream.permuted
       if found
         return true
       h += 1

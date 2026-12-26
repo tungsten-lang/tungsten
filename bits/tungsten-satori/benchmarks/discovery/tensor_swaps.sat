@@ -1,0 +1,1 @@
+-> swaps (a b c d e : ℚ) : ℚ := a*e + b*d + 7*c^2

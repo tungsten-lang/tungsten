@@ -393,6 +393,17 @@
     @frontier = DiscoveryFrontier.new(self)
     @tried = []
     @samples = nil
+    @excluded = {}
+
+  # One projected Jacobi obstruction covers every auxiliary support
+  # and every coefficient height for the same copy pattern.
+  -> excluded?(copies)
+    if copies < 2 || @omega == nil || @d > 8
+      return false
+    pair = copies == 2
+    if @excluded[pair] == nil
+      @excluded[pair] = CopyJacobi.new(@lie,@d,pair).relation != nil
+    @excluded[pair]
 
   # Cache two probes across all matrix supports. Use a repeated vector
   # and a vector orthogonal to both members of a symplectic pair.
@@ -467,6 +478,8 @@
 
   -> try_step(goal,step)
     job = @jobs[step.to_i]
+    if excluded?(job.copies)
+      return nil
     @tried.push(job.copies.to_s + "/" + job.mode.to_s)
     if job.is_a?(VectorConstruction)
       if job.fit(self,@d) == nil || !@lie.realize(job)

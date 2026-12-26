@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **The installer installs releases** — `scripts/install.sh` takes the newest
+  `vYYYY.MM.DD` tag, `--version V`, or `--main`; while no release exists it
+  says so and builds `main`. `--prebuilt` unpacks the release's package for
+  this machine, and only if it matches the release's `SHA256SUMS`.
+  `scripts/test-install.sh`.
+- **Release packages can be built again** — `scripts/package-release.sh` still
+  archived `services/`, which had moved to `apps/`. `tungsten build --target`
+  also builds Cinder for the artifact's target and CPU, and the package takes
+  that one instead of the building machine's own.
 - **Uncaught errors say where again** — since the runtime moved from C to
   Tungsten, a program that died of an uncaught error printed only the message.
   It prints the place (`  --> file:line:col`) and the calls that led there

@@ -3582,8 +3582,12 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
   # bugs). w_num_to_f64 dispatches on the runtime type and converts each kind
   # correctly. (`## f64` hot loops keep their accumulator as :raw_f64 and never
   # reach this fallback, so the extra call only lands at boxed-value boundaries.)
+  boxed = ensure_i64_value(wfn, tv)
+  # A parameter the enclosing loop has already converted (float_params.w).
+  if wfn[:raw_floats] != nil && wfn[:raw_floats][boxed] != nil
+    return wfn[:raw_floats][boxed]
   temp = next_temp(wfn)
-  emit_wire_call_num_to_f64(wfn, temp, ensure_i64_value(wfn, tv))
+  emit_wire_call_num_to_f64(wfn, temp, boxed)
   temp
 
 -> ensure_raw_f32(wfn, tv)

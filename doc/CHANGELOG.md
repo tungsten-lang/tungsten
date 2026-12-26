@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Float parameters are converted once per loop** — a parameter declared
+  `f64` or `f32` may be passed any number, so a loop that computed with it
+  converted it again in every turn, with a branch and a call that also kept
+  the backend from vectorizing. A `--release` build now converts it on entry
+  to the loop when the first turn certainly would have. A loop of no turns
+  still accepts anything, and an argument that is no number raises at the same
+  point as before. Of ten such loops in the codecs and the studio app, mixing
+  a spot colour is 2.4 times as fast with clang, and an Opus rotation with a
+  stride of 8 is 1.6 times as fast with Cinder. The same rotation with a
+  stride of 1 is 7% slower with clang. Most others stay as they were.
+  `compiler/lib/lowering/float_params.w` lists the conditions;
+  `TUNGSTEN_FLOAT_PARAMS=0` turns it off. `scripts/test-float-params.sh`.
 - **Loops that reverse a range swap in blocks** — a `--release` build with the
   clang backend recognises a loop that only swaps the two ends of a range of a
   typed array, written with two counters (`while lo < hi`) or a mirrored index

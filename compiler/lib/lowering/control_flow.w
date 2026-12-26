@@ -456,6 +456,18 @@
     reversal = reverse_loop_spec(ctx, node)
     if reversal != nil
       return lower_while_reverse(ctx, node, reversal)
+    # A declared float parameter is converted once, on entry to the loop
+    # (float_params.w).
+    ready = ctx[:float_params_now]
+    if ready != nil
+      ctx[:float_params_now] = nil
+      float_params_convert(ctx, ready)
+      lower_while(ctx, node)
+      float_params_forget(ctx, ready)
+      return nil
+    params = loop_float_params(ctx, node)
+    if params != nil
+      return lower_while_float_params(ctx, node, params)
   # Sum-chunking (E4 stage 1.5): a mut-candidate accumulator touched only
   # by `r = r ± int-shaped` statements in this loop keeps a raw i64
   # partial sum and flushes it into r with ONE mut-add per ~2^63 of

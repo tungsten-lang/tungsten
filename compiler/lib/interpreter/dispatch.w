@@ -68,7 +68,7 @@
         return -1
       if recv > other
         return 1
-      return 0
+      return recv == other ? 0 : nil
 
     # Universal: .class returns the class object; .class_name returns
     # the class name string. Mirrors the compiled-path intercept in

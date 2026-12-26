@@ -1123,7 +1123,7 @@ fn __dispatch_ic_array_min_max(ap, recv, is_max) (i64, i64, bool) i64
     i = 1 ## i64
     while i < n
       v = ptr_load_u64(sl, i << 3) ## i64
-      cmp = w_rt_value_compare(v, best)
+      cmp = w_rt_sort_compare(v, best)
       if is_max ? (cmp > 0) : (cmp < 0)
         best = v
       i += 1

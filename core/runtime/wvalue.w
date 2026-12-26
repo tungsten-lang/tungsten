@@ -1042,6 +1042,55 @@ fn __cmp_array_lex(a, b) (i64, i64) i64
     i += 1
   na < nb ? -1 : (na > nb ? 1 : 0)
 
+# The order sort, min and max use. It must place every pair, so values that
+# `<=>` cannot compare follow a fixed one: nil, false, true, numbers with NaN
+# last, then the rest. Answering "incomparable" made [3, nil, 1].sort return
+# its input half sorted.
+fn w_rt_sort_compare(a, b) (i64, i64) i64
+  Tungsten.inline!
+  if __wv_is_array?(a) && __wv_is_array?(b)
+    return __sort_compare_arrays(a, b)
+  c = w_rt_value_compare(a, b)
+  c == 2 ? __sort_compare_unrelated(a, b) : c
+
+fn __sort_compare_arrays(a, b) (i64, i64) i64
+  Tungsten.noinline!
+  ap = __wv_arr_ptr(a)
+  bp = __wv_arr_ptr(b)
+  na = WArrayMetaView.at(ap)$size ## i64
+  nb = WArrayMetaView.at(bp)$size ## i64
+  n = na < nb ? na : nb
+  i = 0 ## i64
+  while i < n
+    c = w_rt_sort_compare(w_rt_array_slot_load_decoded(ap, i), w_rt_array_slot_load_decoded(bp, i))
+    if c != 0
+      return c
+    i += 1
+  na < nb ? -1 : (na > nb ? 1 : 0)
+
+fn __sort_rank(v) (i64) i64
+  if v == 0 || v == 1 || v == 2
+    return v
+  if __wv_is_double?(v)
+    d = __wv_unbox_f64(v)
+    return d == d ? 3 : 4
+  if __wv_is_int?(v) || __wv_is_bigint?(v) || ((v ## u64) >> 48) == 0xFFFD
+    return 3
+  5
+
+fn __sort_compare_unrelated(a, b) (i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  ra = __sort_rank(a)
+  rb = __sort_rank(b)
+  if ra != rb
+    return ra < rb ? -1 : 1
+  if ra == 4
+    return 0
+  ua = a ## u64
+  ub = b ## u64
+  ua < ub ? -1 : (ua > ub ? 1 : 0)
+
 fn __cmp_slow(a, b) (i64, i64) i64
   Tungsten.noinline!
   __addr_buf_a = stack_alloc(8)

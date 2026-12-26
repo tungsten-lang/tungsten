@@ -83,7 +83,7 @@ that rounds to the nearest frame is `705600000 · den / 2`, which is `num · FPF
 | `input` | `:rgba` | `:rgba`, `:bgra`, `:argb`, `:rgb24`, `:bgr24`; `:rgba32f` (values 0..1, GPU only) |
 | `siting` | `:left` | 4:2:0/4:2:2 chroma siting: `:left`, `:center`, `:topleft` |
 | `reorder` | true | B-frames inside a segment (H.264/HEVC); false keeps decode order = presentation order |
-| `speed` | false | ask VideoToolbox to favour speed over quality (`kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality`, ffmpeg's `-prio_speed 1`) |
+| `speed` | false | ask VideoToolbox to favour speed over quality (`kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality`, ffmpeg's `-prio_speed 1`); adding `reorder: false` is 1.4 times faster still (4K HEVC Main10 on an M6), and ffmpeg's `-prio_speed 1` writes no B-frames either |
 | `convert` | `:auto` | where frames become Y'CbCr: `:auto`, `:metal` (or raise), `:cpu` |
 | `in_flight` | 3 | frames that may be on the GPU at a time, 1..16 |
 | `queue` | nil | the `metal_queue` on which the program fills the Metal buffers it encodes |
@@ -759,6 +759,51 @@ and faststart.
   (56,002 frames, 3.1 GB HEVC) in 1.9 s with a 41 MB footprint, including the
   tmcd patch and the faststart rewrite; 9.4 s with 39 minutes of PCM encoded
   to AAC. `MediaVerify.check` on that master takes 2 s and passes every check.
+
+### One edit against ffmpeg (2026-12-26)
+
+`benchmarks/video_edit` takes 120 raw 3840 x 2160 RGBA frames to HEVC Main10
+(100 Mbit/s, a key frame every 48 frames) twice: as they are, and through one
+edit: contrast 1.08 and saturation 1.15, a glow (sigma 24, screen, 0.35), a
+420 x 420 logo with alpha and a title. ffmpeg 9.1 runs the fastest graph found
+that keeps the picture; `common.sh` has it, with the routes that lost. Apple
+M6, both hardware encoded, frames in the page cache, runs interleaved, other
+work on the machine. Median [best] of 7:
+
+| Job | Setting | Program | Wall s | fps | CPU s | MB |
+| --- | --- | --- | --- | --- | --- | --- |
+| plain | speed priority | ffmpeg | 0.72 [0.67] | 166 | 2.50 [2.36] | 25.5 |
+| plain | speed priority | Tungsten | 0.69 [0.68] | 174 | 0.34 [0.31] | 25.5 |
+| plain | normal | ffmpeg | 1.65 [1.64] | 73 | 2.48 [2.33] | 25.6 |
+| plain | normal | Tungsten | 1.66 [1.64] | 72 | 0.34 [0.31] | 25.5 |
+| edit | speed priority | ffmpeg | 1.98 [1.88] | 61 | 16.03 [15.75] | 25.3 |
+| edit | speed priority | Tungsten | 0.71 [0.69] | 170 | 0.37 [0.36] | 25.2 |
+| edit | normal | ffmpeg | 1.99 [1.79] | 60 | 16.03 [15.37] | 25.2 |
+| edit | normal | Tungsten | 1.66 [1.64] | 72 | 0.36 [0.31] | 25.2 |
+
+Against a double-precision rendering of the same job (`reference.c`), every
+fifth frame, PSNR of Y' / Cb / Cr in dB:
+
+| Job | Program | Before encoding | Speed priority | Normal |
+| --- | --- | --- | --- | --- |
+| plain | ffmpeg | 77.1 / 69.6 / 70.9 | 39.4 / 49.3 / 49.2 | 41.0 / 49.4 / 49.3 |
+| plain | Tungsten | exact | 39.5 / 49.4 / 49.3 | 41.9 / 49.9 / 49.7 |
+| edit | ffmpeg | 51.6 / 55.3 / 54.3 | 40.5 / 47.7 / 47.0 | 41.8 / 47.6 / 46.9 |
+| edit | Tungsten | 82.0 / 83.0 / 86.6 | 40.8 / 48.5 / 47.9 | 43.0 / 48.7 / 48.0 |
+
+- A plain encode takes the same time in both: the media engine sets it. At
+  normal settings so does Tungsten's edit; the edit costs it 4 ms of GPU time a
+  frame, less than the encoder needs.
+- The edit at speed priority is 2.8 times faster than ffmpeg's (2.7 by the best
+  runs; the same over 360 frames, 203 against 69 fps) with 43 times less CPU.
+  At normal settings it is 1.2 times faster, 1.1 by the best runs.
+- ffmpeg blends in 8-bit RGB (its `overlay` has no 10-bit RGB) and blurs at an
+  eighth of the size, hence 51.6 dB; after encoding the difference is within
+  1.3 dB, and VMAF is 99.6 to 99.9 for every file, ffmpeg's higher by about 0.1.
+- This ffmpeg has no Metal blend, blur or overlay, and its VideoToolbox encoder
+  refuses Main10 from BGRA, so its 10-bit conversion runs on the CPU. For 8-bit
+  HEVC it can hand over BGRA frames as they are: 0.60 s of CPU against
+  Tungsten's 0.46, with equal wall time.
 
 ### Scaling
 

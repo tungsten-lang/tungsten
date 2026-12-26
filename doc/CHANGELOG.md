@@ -17,6 +17,9 @@
   surfaces (`VideoDecoder#surface`), and with `queue:` it never waits for the
   program's own drawing. `convert:`, `in_flight:`, `stats[:converter]`,
   `stats[:gpu_s]`; `doc/media.md`, `spec/core/media_gpu_spec.w`.
+- **`benchmarks/video_edit`** — the same 4K HEVC Main10 encode and the same edit
+  in Tungsten and ffmpeg, with timings and PSNR, SSIM and VMAF against a
+  double-precision reference. A plain encode ties on time; `doc/media.md`.
 - **`VideoEncoder#encode` takes a `File.mmap`** — it read the mapping's
   fields at the wrong offsets and crashed.
 - **`VideoDecoder#read` works again** — it refused its own default stride

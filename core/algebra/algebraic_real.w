@@ -475,6 +475,10 @@
     AlgebraicRealArithmetic.compute(
       self, other, "/", pair_limit, factor_limit)
 
+  # left + right, and so on, where one of the two is a root.
+  -> exact_operation(left, right, operation)
+    AlgebraicRealArithmetic.value(left, right, operation)
+
   -> +(other)
     add_with_certificate(other).value
 

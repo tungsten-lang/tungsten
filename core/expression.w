@@ -129,18 +129,25 @@ use core/special
   -> .rational_exact_value?(value)
     Expression.integer?(value) || value.class_name == "Rational"
 
+  # One operand is an algebraic root, and it does the arithmetic. Naming the
+  # class that does would load the whole algebra library into every program
+  # that uses expressions or geometry.
+  -> .algebraic_operation(left, right, operation)
+    root = left.class_name == "AlgebraicRealRoot" ? left : right
+    root.exact_operation(left, right, operation)
+
   -> .add_constant_values(left, right)
     algebraic = left.class_name == "AlgebraicRealRoot"
     algebraic = algebraic || right.class_name == "AlgebraicRealRoot"
     if algebraic
-      return AlgebraicRealArithmetic.value(left, right, "+")
+      return Expression.algebraic_operation(left, right, "+")
     left + right
 
   -> .multiply_constant_values(left, right)
     algebraic = left.class_name == "AlgebraicRealRoot"
     algebraic = algebraic || right.class_name == "AlgebraicRealRoot"
     if algebraic
-      return AlgebraicRealArithmetic.value(left, right, "*")
+      return Expression.algebraic_operation(left, right, "*")
     left * right
 
   -> .perfect_square_root(value)
@@ -595,7 +602,7 @@ use core/special
     algebraic = numerator.class_name == "AlgebraicRealRoot"
     algebraic = algebraic || denominator.class_name == "AlgebraicRealRoot"
     if algebraic
-      return AlgebraicRealArithmetic.value(numerator, denominator, "/")
+      return Expression.algebraic_operation(numerator, denominator, "/")
     if Expression.integer?(numerator) && Expression.integer?(denominator)
       return Rational.new(numerator, denominator)
     numerator / denominator
@@ -1250,7 +1257,7 @@ use core/special
     algebraic = left.class_name == "AlgebraicRealRoot"
     algebraic = algebraic || right.class_name == "AlgebraicRealRoot"
     if algebraic
-      return AlgebraicRealArithmetic.value(left, right, "+")
+      return Expression.algebraic_operation(left, right, "+")
     if Expression.scalar_value?(left) && Expression.active_value?(right)
       return right + left
     left + right
@@ -1259,7 +1266,7 @@ use core/special
     algebraic = left.class_name == "AlgebraicRealRoot"
     algebraic = algebraic || right.class_name == "AlgebraicRealRoot"
     if algebraic
-      return AlgebraicRealArithmetic.value(left, right, "*")
+      return Expression.algebraic_operation(left, right, "*")
     if Expression.scalar_value?(left) && Expression.active_value?(right)
       return right.scale(left) if right.respond_to?("scale")
       return right * left
@@ -1269,7 +1276,7 @@ use core/special
     algebraic = left.class_name == "AlgebraicRealRoot"
     algebraic = algebraic || right.class_name == "AlgebraicRealRoot"
     if algebraic
-      return AlgebraicRealArithmetic.value(left, right, "-")
+      return Expression.algebraic_operation(left, right, "-")
     if Expression.scalar_value?(left) && Expression.active_value?(right)
       return (-right) + left
     left - right
@@ -1278,7 +1285,7 @@ use core/special
     algebraic = left.class_name == "AlgebraicRealRoot"
     algebraic = algebraic || right.class_name == "AlgebraicRealRoot"
     if algebraic
-      return AlgebraicRealArithmetic.value(left, right, "/")
+      return Expression.algebraic_operation(left, right, "/")
     # Expression is the exact symbolic layer. Substituting integer coordinates
     # into a symbolic quotient must therefore produce an exact Rational rather
     # than inherit the language's truncating Integer#/ operator.

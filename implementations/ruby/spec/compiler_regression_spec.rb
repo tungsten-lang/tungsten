@@ -1151,7 +1151,6 @@ RSpec.describe "Compiler regressions" do
       z = y * y ## u128
       if z > y
         << "ok"
-      end
     W
 
     expect(llvm).to include("mul i128")

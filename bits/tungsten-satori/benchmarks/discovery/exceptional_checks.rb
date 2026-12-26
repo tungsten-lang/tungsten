@@ -472,6 +472,13 @@ def expanded_tensor(input, proof, name, field, n, a, b)
     v = line[1].split(",").map { |q| Integer(q) }
     abort "invalid primitive direction" unless v.size == m && v.reduce(:gcd) == 1 && v.find(&:nonzero?).positive? &&
       v.sum(&:abs) == height && Integer(line[2]) == height && Integer(line[3]) > 256
+    counts = proof.scan(/^-- #{name}Stab spectra (\d+) trace pruned (\d+) sign pruned (\d+)$/).first
+    abort "wrong spectrum accounting" unless counts && counts.sum(&:to_i) == Integer(line[3])
+    if name == "deepframe"
+      spectra, trace, signs = counts.map(&:to_i)
+      abort "no pruning on repeated forms" unless signs.positive? && trace.positive? && spectra*2 < Integer(line[3])
+      puts "Solved #{spectra} spectra, pruned #{trace} by trace and #{signs} by symmetry"
+    end
   end
   if frame != "identity"
     add_inverse_labels(labels, name+"Stab", n)
@@ -554,7 +561,153 @@ def run_tensor_cases(satori)
     out, ok, = run(satori, "discover-extension", raw)
     abort out unless names.size == 4 && !ok && out.strip == "-- discover-extension: unsupported invariant: #{names.join(", ")}"
     puts "Rejected #{names.size} unsupported tensor inputs"
+    run_split_obstructions(satori, dir)
   end
+end
+
+# State the exclusion independently using the input gradient and the
+# matrix identities PB = B diag(w), BC = I and diag(CB) = 1.
+def obstruction_reference(name, field, gradient, scale)
+  ids = (1..gradient.size).to_a
+  args = ids.map { |i| "x#{i}" }.join(" ")
+  variation = ids.map do |i|
+    image = ids.map { |j| "p #{i} #{j}*x#{j}" }.join(" + ")
+    "(#{gradient[i-1]})*(#{image})"
+  end.join(" + ")
+  dot = ->(a,b,i,j) { ids.map { |k| "#{a} #{i} #{k}*#{b} #{k} #{j}" }.join(" + ") }
+  facts = {}
+  ids.each do |i|
+    ids.each do |j|
+      facts["e#{i}#{j}"] = "#{dot.call('p','b',i,j)} = b #{i} #{j}*w #{j}"
+      facts["a#{i}#{j}"] = "#{dot.call('b','c',i,j)} = #{i == j ? 1 : 0}"
+    end
+    facts["d#{i}"] = "#{dot.call('c','b',i,i)} = 1"
+  end
+  h = "#{name}Obstruction"
+  text = ["+ check.#{name}_split (p b c : ℕ → ℕ → #{field}) (w : ℕ → #{field})",
+          "    (stationary : ∀ #{args} : #{field}, #{variation} = 0)"]
+  facts.each { |id, eq| text << "    (#{id} : #{eq})" }
+  text << "    : " + ids.map { |i| "w #{i} = 0" }.join(" ∧ ")
+  text << "  apply #{h}.noSplit p b c w"
+  text << "  · intro #{args}"
+  text << "    rw [#{h}.coefficient]"
+  text << "    linear_combination #{scale}*(stationary #{args})"
+  facts.each_key { |id| text << "  · linear_combination #{id}" }
+  text.join("\n")
+end
+
+def run_split_obstructions(satori, dir)
+  raw = File.join(__dir__, "tensor_obstructions.sat")
+  cases = {
+    "circleform" => ["ℚ", %w[2*x1 2*x2], 2, 1, 1],
+    "ellipsoid" => ["ℚ", %w[2*(x1+x2) 2*x1+6*x2-4*x3 10*x3-4*x2], 2, 3, 3],
+    "axial" => ["ℝ", %w[2*x1*x3 2*x2*x3 x1^2+x2^2+3*x3^2], 12, 1, 1],
+    "rigid" => ["ℚ", %w[4*x1^3 4*x2^3 4*x3^3], 12, 0, 0],
+    "cone" => ["ℝ", %w[4*x3*(2*x1*x3-x2^2)+4*x1^3 -4*x2*(2*x1*x3-x2^2) 4*x1*(2*x1*x3-x2^2)], 12, 1, 0],
+    "roundeight" => ["ℚ", (1..8).map { |i| "2*x#{i}" }, 2, 28, 28]
+  }
+  proof, ok, elapsed = run(satori, "discover-extension", "--prove-impossible", raw)
+  abort proof unless ok && proof.start_with?(File.read(raw).strip) && !proof.match?(/^import /)
+  labels = []
+  references = cases.map do |name, (field, gradient, scale, free, squares)|
+    h = "#{name}Obstruction"
+    abort "wrong obstruction" unless proof.include?("-- #{h} no nonzero split symmetry, free #{free} squares #{squares}\n")
+    %w[coefficient nonpositive zeroWeights noSplit].each { |law| labels << "#{h}.#{law}" }
+    obstruction_reference(name, field, gradient, scale)
+  end
+  # D(x,y,z) = (0,x,y) is a nonzero nilpotent symmetry of the cone.
+  references << <<~SAT
+    + check.cone_shear (x y z : ℝ) : coneObstruction.diff x y z 0 x y = 0
+      simp only [coneObstruction.diff, cone] <;> ring
+  SAT
+  puts "Proved #{cases.size} split obstructions with #{labels.size} proofs in #{elapsed.round(3)} s"
+  path = File.join(dir, "obstructions.sat")
+  File.write(path, ([proof] + references).join("\n"))
+  out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
+  expected = cases.keys.map { |name| "check.#{name}_split" } + ["check.cone_shear"]
+  abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == labels + expected
+  puts "Replayed #{labels.size} proofs and #{expected.size} reference checks in #{elapsed.round(3)} s"
+  check_mutations(satori, dir, proof, ["ellipsoidObstruction.coefficient"]) do |script|
+    script.sub!("(x+y)^2", "(x-y)^2") or abort "missing input cross term"
+  end
+  out, ok, = run(satori, "discover-extension", "--height", "3", raw)
+  abort out unless !ok && out.strip == "-- discover-extension: search: trace obstruction to a nonzero split symmetry, use --prove-impossible"
+  [%w[--height 3], %w[--max-copies 2], %w[--prove-impossible]].each do |opts|
+    out, ok, = run(satori, "discover-extension", "--prove-impossible", *opts, raw)
+    abort out unless !ok && out.start_with?("usage: satori discover-extension ")
+  end
+  control = File.join(__dir__, "tensor_deepframe.sat")
+  out, ok, = run(satori, "discover-extension", "--prove-impossible", control)
+  abort out unless !ok && out.strip == "-- discover-extension: no trace obstruction: deepframe"
+  puts "Rejected a changed quadratic and declined to exclude a split input"
+  run_single_copy_obstructions(satori, dir)
+end
+
+# The discriminant admits a G2 construction on two copies. Check the
+# obstruction for one copy in both the original and hidden coordinates.
+def run_single_copy_obstructions(satori, dir)
+  options = ["--max-copies", "1"]
+  { "cubic" => "disc", "hidden" => "hidden" }.each do |file, name|
+    raw = File.join(__dir__, "tensor_#{file}.sat")
+    out, ok, = run(satori, "discover-extension", "--height", "4", *options, raw)
+    abort out unless !ok && out.strip == "-- discover-extension: search: no nonzero alternating equivariant map on one copy, use --prove-impossible --max-copies 1"
+    proof, ok, elapsed = run(satori, "discover-extension", *options, "--prove-impossible", raw)
+    abort proof unless ok && proof.start_with?(File.read(raw).strip) && !proof.match?(/^import /)
+    h = name+"Stab"
+    labels, checks = check_exceptional_roots(proof, h, "ℚ", "A1", 4, "stabilizer", direct: true)
+    if file == "hidden"
+      add_inverse_labels(labels, h, 4)
+      labels << "#{h}.transport"
+    end
+    1.upto(4) { |i| labels << "#{h}.commutes#{i}" }
+    { "noVector" => ["derive", 4], "noAdjoint" => ["commute", 3] }.each do |law, (action, width)|
+      abort "wrong rank" unless proof.include?("-- #{h} #{law} rank #{6*width}\n")
+      labels << "#{h}.#{law}"
+      # Obtain each coordinate from equivariance alone. This catches
+      # missing outputs or extra premises in the generated theorem.
+      ids = (1..width).to_a
+      hypotheses = ids.map do |i|
+        "(e#{i} : ∀ p u v : ℕ → ℚ, #{h}.#{action} p (#{h}.wedge f u v) #{i} = " \
+        "#{h}.wedge f (#{h}.derive p u) v #{i} + #{h}.wedge f u (#{h}.derive p v) #{i})"
+      end
+      ids.each do |k|
+        checks << <<~SAT
+          + check.#{h}_#{law}#{k} (f : ℕ → ℕ → ℕ → ℚ) (x y : ℕ → ℚ)
+              #{hypotheses.join("\n    ")} : #{h}.wedge f x y #{k} = 0
+            have zero := #{h}.#{law} f x y (#{h}.basis #{k}) #{ids.map { |i| "e#{i}" }.join(" ")}
+            simp only [#{h}.basis] at zero
+            linear_combination zero
+        SAT
+      end
+    end
+    checks << <<~SAT
+      + check.#{h}_alternating (f : ℕ → ℕ → ℕ → ℚ) (x y : ℕ → ℚ) (k : ℕ) :
+          #{h}.wedge f y x k = -(#{h}.wedge f x y k)
+        simp only [#{h}.wedge] <;> ring
+    SAT
+    # Every elementary coefficient must be accessible without any
+    # symmetry or vanishing assumptions on the supplied array.
+    (1..4).to_a.combination(2) do |i, j|
+      checks << <<~SAT
+        + check.#{h}_entry#{i}#{j} (f : ℕ → ℕ → ℕ → ℚ) (k : ℕ) :
+            #{h}.wedge f (#{h}.basis #{i}) (#{h}.basis #{j}) k = f #{i} #{j} k
+          simp only [#{h}.wedge, #{h}.basis] <;> ring
+      SAT
+    end
+    statements = proof.scan(/^\+ ([\w.]+)/).flatten
+    abort "one-copy proof mismatch" unless statements.sort == labels.sort
+    puts "Excluded one copy for #{name} with #{labels.size} proofs in #{elapsed.round(3)} s"
+    path = File.join(dir, "#{name}_single.sat")
+    text = ([proof] + checks).join("\n")
+    File.write(path, text)
+    refs = text.scan(/^\+ (check\.\w+)/).flatten
+    out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
+    abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == statements + refs
+    puts "Replayed #{labels.size} proofs and #{refs.size} reference checks in #{elapsed.round(3)} s"
+  end
+  control = File.join(__dir__, "tensor_deepframe.sat")
+  out, ok, = run(satori, "discover-extension", "--prove-impossible", *options, control)
+  abort out unless !ok && out.strip == "-- discover-extension: no single-copy obstruction: deepframe"
 end
 
 def add_inverse_labels(labels, name, n)

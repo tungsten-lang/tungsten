@@ -210,13 +210,16 @@
 # entries of the primitive matrix. Each column has a unique primitive
 # direction, sign and positive integer scale.
 + RationalFrames
-  -> new(@n)
+  ro :skipped
+
+  -> new(@n,@signs = nil)
     @directions = RationalDirections.new(@n)
+    @skipped = 0
 
   -> visit(height,accept)
     if height < @n
       return false
-    extend(height,0,[],[],accept)
+    extend(height,0,[],[],0,accept)
 
   # Maintain an echelon basis of the prefix. A dependent column cannot
   # occur in an invertible completion, regardless of its sign or scale.
@@ -231,7 +234,7 @@
     pivot = row.keys.sort[0]
     [pivot,poly_scale(row,q_div(Q_ONE,row[pivot]))]
 
-  -> extend(left,gcd,cols,span,accept)
+  -> extend(left,gcd,cols,span,seen,accept)
     remaining = @n-cols.size-1
     size = remaining == 0 ? left : 1
     while size <= left-remaining
@@ -240,26 +243,164 @@
         if size % scale == 0
           divisor = int_gcd(gcd,scale)
           if remaining > 0 || divisor == 1
-            append = -> (v) branch(v,scale,left-size,divisor,cols,span,accept)
+            append = -> (v) branch(v,scale,left-size,divisor,cols,span,seen,accept)
             if @directions.visit(size / scale,append)
               return true
         scale += 1
       size += 1
     false
 
-  -> branch(v,scale,left,gcd,cols,span,accept)
+  -> branch(v,scale,left,gcd,cols,span,seen,accept)
     row = independent(v,span)
     if row == nil
       return false
-    signs = cols.empty?() ? [scale] : [scale,-scale]
-    signs.each -> (factor)
+    factors = cols.empty?() ? [scale] : [scale,-scale]
+    factors.each -> (factor)
+      rows = @signs == nil ? seen : @signs.prefix(seen,v,factor)
+      if rows == nil
+        @skipped += 1
+        next
       next_cols = cols+[poly_scale(v,[factor,1])]
       if left == 0
         if accept.call(next_cols)
           return true
-      elsif extend(left,gcd,next_cols,span+[row],accept)
+      elsif extend(left,gcd,next_cols,span+[row],rows,accept)
         return true
     false
+
+# A nonzero real diagonalizable D has tr(D²) > 0. Compute the form
+# once on the free coordinates of the stabilizer. It filters individual
+# directions and can sometimes rule out every rational basis at once.
++ StabilizerTrace
+  ro :squares
+
+  -> new(space)
+    n = space.action.size
+    @rows = []
+    space.free.each -> (_) @rows.push({})
+    space.matrix.each_with_index -> (entry,id)
+      other = space.matrix[(id % n)*n+id / n]
+      entry.each -> (i,q) poly_add_scaled!(@rows[i],other,q)
+    @squares = factor()
+
+  # Eliminate one exact square at a time. A zero diagonal with a
+  # nonzero off-diagonal entry gives an indefinite two-variable block.
+  -> factor()
+    rows = @rows.map(-> (row) row.dup())
+    out = []
+    rows.each_with_index -> (row,i)
+      if row.empty?()
+        next
+      d = row[i]
+      if d == nil || d[0] > 0
+        return nil
+      line = poly_scale(row,q_div(Q_ONE,d))
+      out.push([q_neg(d),line])
+      row.each -> (j,q)
+        if j > i
+          poly_add_scaled!(rows[j],line,q_neg(q))
+    out
+
+  -> value(v)
+    trace = Q_ZERO
+    v.each -> (i,x)
+      v.each -> (j,y)
+        c = @rows[i][j]
+        if c != nil
+          trace = q_add(trace,q_mul(c,q_mul(x,y)))
+    trace
+
+  -> positive?(v)
+    value(v)[0] > 0
+
+# Diagonal sign changes preserving the input polynomial act on bases
+# by left multiplication and on stabilizer elements by conjugation.
++ FormSigns
+  ro :masks
+
+  -> new(g,poly,free)
+    parity = [0]
+    g.dim.times -> (_) parity = parity + parity.map(-> (v) 1-v)
+    constraints = {}
+    poly.each -> (id,_)
+      m = g.ctx.monos[id]
+      bits = 0
+      j = 0
+      while j < m.size
+        if m[j+1] % 2 == 1
+          bits = bits | (1 << (m[j]-1))
+        j += 2
+      if bits != 0
+        constraints[bits] = true
+    @masks = []
+    @flips = Array.new(parity.size,nil)
+    actions = {}
+    tests = constraints.keys
+    parity.size.times -> (mask)
+      if mask == 0 || tests.any?(-> (bits) parity[mask & bits] != 0)
+        next
+      @masks.push(mask)
+      action = 0
+      free.each_with_index -> (id,k)
+        i = id / g.dim
+        j = id % g.dim
+        if (((mask >> i) ^ (mask >> j)) & 1) != 0
+          action = action | (1 << k)
+      if action != 0
+        actions[action] = true
+    @actions = actions.keys
+
+  # D and -D split together, as do S D S and D. Only a failed
+  # spectrum test transfers unconditionally. A successful one can
+  # yield different coordinates with different coefficient heights.
+  -> orbit(v)
+    if @actions.empty?() || v.size < 2
+      return nil
+    support = 0
+    signs = 0
+    sizes = []
+    v.keys.sort.each -> (i)
+      q = v[i]
+      support = support | (1 << i)
+      if q[0] < 0
+        signs = signs | (1 << i)
+      sizes.push(q[0].abs)
+    best = signs
+    changes = false
+    @actions.each -> (a)
+      flip = support & a
+      if flip != 0 && flip != support
+        changes = true
+        w = signs ^ flip
+        if w < best
+          best = w
+        if (w ^ support) < best
+          best = w ^ support
+    if !changes
+      return nil
+    if (signs ^ support) < best
+      best = signs ^ support
+    support.to_s+":"+sizes.join(",")+":"+best.to_s
+
+  # In column order, prefer a positive entry whenever a symmetry
+  # fixes all earlier nonzero rows and flips this one. The same sign
+  # change applies to every completion of the rejected prefix and
+  # preserves both Q(Bx) and the height of B.
+  -> prefix(seen,v,factor)
+    # Use the same leading entry as the common sign normalization.
+    v.keys.sort.each -> (i)
+      bit = 1 << i
+      if (seen & bit) == 0
+        if @flips[seen] == nil
+          available = 0
+          @masks.each -> (mask)
+            if (mask & seen) == 0
+              available = available | mask
+          @flips[seen] = available
+        if (v[i][0] < 0) != (factor < 0) && (@flips[seen] & bit) != 0
+          return nil
+        seen = seen | bit
+    seen
 
 # Search for a split frame for a polynomial representation. A triangular
 # infinitesimal symmetry has known rational eigenvalues. Solve for such
@@ -268,16 +409,23 @@
   ro :frontier, :chart, :route, :system, :space, :mod, :poly
 
   ro :direction, :probes, :exhausted, :frames, :reused
+  ro :trace, :original, :initial, :pruned, :symmetric, :spectra, :skipped
 
   -> new(@g,@source,@height = nil)
     @probes = 0
     @frames = 0
     @reused = 0
     @misses = {}
+    @nonsplit = {}
+    @pruned = 0
+    @symmetric = 0
+    @spectra = 0
+    @skipped = 0
     @exhausted = false
     @n = @g.dim
     @initial = PolynomialModule.new(@g,@source)
     @original = PolynomialStabilizer.new(@initial,@g.ctx).solve()
+    @trace = StabilizerTrace.new(@original)
     @frontier = DiscoveryFrontier.new(self)
 
   -> same_goal?(a,b)
@@ -354,13 +502,13 @@
         [0,1,-1,2,-2].each -> (c)
           if (a != 0 ? a : (b != 0 ? b : c)) <= 0 || int_gcd(int_gcd(a,b),c) != 1
             next
-          matrix = element({0 => [a,1], 1 => [b,1], 2 => [c,1]})
-          trace = Q_ZERO
-          matrix.each_with_index -> (row,i)
-            row.each -> (j,q) trace = q_add(trace,q_mul(q,matrix[j][i] || Q_ZERO))
+          params = {0 => [a,1], 1 => [b,1], 2 => [c,1]}
+          trace = @trace.value(params)
+          if trace[0] <= 0
+            next
           scale = form_square_root(q_div(trace,[norm,1]))
           if scale != nil
-            cols = eigenbasis(matrix,weights.map(-> (q) q_mul(scale,q)))
+            cols = eigenbasis(element(params),weights.map(-> (q) q_mul(scale,q)))
             if cols != nil && accept(cols)
               return true
             if @exhausted
@@ -428,6 +576,7 @@
   # A split but non-regular candidate may still merge distinct weights.
   # Continue until the transformed action passes the full root check.
   -> rational()
+    @signs = FormSigns.new(@g,@source,@original.free)
     m = @original.free.size
     candidates = []
     m.times -> (i) candidates.push({i => Q_ONE})
@@ -448,8 +597,20 @@
 
   -> try_direction(params)
     @probes += 1
+    if !@trace.positive?(params)
+      @pruned += 1
+      return false
+    orbit = @signs.orbit(params)
+    if orbit != nil && @nonsplit[orbit]
+      @symmetric += 1
+      return false
+    @spectra += 1
     cols = RationalSpectrum.new(element(params)).basis()
-    if cols == nil || !accept(cols)
+    if cols == nil
+      if orbit != nil
+        @nonsplit[orbit] = true
+      return false
+    if !accept(cols)
       return false
     @direction = params
     true
@@ -470,11 +631,13 @@
     false
 
   -> matrices()
-    stream = RationalFrames.new(@n)
+    stream = RationalFrames.new(@n,@signs)
     test = -> (cols) accept(cols)
     h = @n
     while h <= @height
-      if stream.visit(h,test)
+      found = stream.visit(h,test)
+      @skipped = stream.skipped
+      if found
         return true
       h += 1
     false
@@ -543,5 +706,7 @@
     [[step],[]]
 
   -> discover(@complete = nil)
+    if @trace.squares != nil
+      return nil
     script = @frontier.solve(Goal.new([],[],mk_nat(0)))
     script == nil ? nil : self

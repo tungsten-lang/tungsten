@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Functions that call different memoized functions stay separate** — the
+  compiler merges functions whose content hashes are equal, and the hash left
+  out which `fn` a memoized call runs and with which arguments, so `-> f(x)
+  a(x)` and `-> g(x) b(x)` both ran `a`. The encoder now covers every field of
+  an instruction unless `content_hash_field_roles` lists it as irrelevant, so
+  a new field cannot be missed the same way, and
+  `scripts/check_content_hash_fields.rb` holds the hand-written arms to that.
+  `spec/compiler/function_dedup_spec.w`.
 - **Uncaught errors say where again** — since the runtime moved from C to
   Tungsten, a program that died of an uncaught error printed only the message.
   It prints the place (`  --> file:line:col`) and the calls that led there

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **FrameEffects: grade, blur, glow, images and text on the GPU** —
+  `VideoEncoder.new(..., effects: fx)` applies them between the frame source (raw
+  frames, an `Mmap`, Metal buffers, decoded surfaces) and the encoder's 10-bit
+  planes in 32-bit floats, with no copy through the CPU and no 8-bit step.
+  Blurs are true Gaussians of any sigma at a constant cost. Tungsten `@gpu`
+  kernels; `doc/media.md`, `spec/core/media_effects_spec.w`.
 - **VideoEncoder converts frames on the GPU** — RGBA, BGRA and ARGB frames
   become 8- or 10-bit BT.709 Y'CbCr in a Tungsten `@gpu` kernel that writes the
   encoder's own pixel buffers, with several frames in flight; the CPU touches

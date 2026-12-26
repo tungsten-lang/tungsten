@@ -7,7 +7,7 @@
 The standard library is lazily autoloaded from the `auto :Name, "path"` table
 in [`core/tungsten.w`](../core/tungsten.w): a class is invisible until it is
 registered there. This reference lists every registered class and trait
-(860 total), grouped by area, with its declaration, a one-line
+(862 total), grouped by area, with its declaration, a one-line
 summary from the source header, and a link to the source.
 
 
@@ -352,6 +352,8 @@ summary from the source header, and a link to the source.
 | `Flicks` | `+ Flicks` | — | [`core/media/timecode.w`](../core/media/timecode.w) |
 | `VideoEncoder` | `+ VideoEncoder` | — | [`core/media/video_encoder.w`](../core/media/video_encoder.w) |
 | `VideoSegment` | `+ VideoSegment` | VideoSegment — one closed GOP: compressed samples in decode order plus the | [`core/media/video_encoder.w`](../core/media/video_encoder.w) |
+| `FrameEffects` | `+ FrameEffects` | — | [`core/media/frame_effects.w`](../core/media/frame_effects.w) |
+| `FrameEffect` | `+ FrameEffect` | One effect. kind: 1 colour matrix, 2 blurred picture, 3 layer. | [`core/media/frame_effects.w`](../core/media/frame_effects.w) |
 | `FrameSource` | `+ FrameSource` | One frame as the kernels read it. kind: 0 packed 8-bit, 1 RGBA32F, 2 P010, | [`core/media/frame_gpu.w`](../core/media/frame_gpu.w) |
 | `FrameTarget` | `+ FrameTarget` | Where a frame goes: Y'CbCr planes (bits 8 or 10, vsub 2 for 4:2:0 or 1 for | [`core/media/frame_gpu.w`](../core/media/frame_gpu.w) |
 | `FramePass` | `+ FramePass` | Runs frames on one queue: `depth` of them may be unfinished at a time. | [`core/media/frame_gpu.w`](../core/media/frame_gpu.w) |

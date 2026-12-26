@@ -136,7 +136,7 @@ MEDIA_MAX_EFFECTS = 64
 #   3. the final kernel interpolates it with cubic B-splines.
 #
 # The three spreads (0.75 d, the small Gaussian's and the B-spline's own
-# d^2 / 3) add up to sigma^2; the result is within 1.4e-4 of full scale of the
+# d^2 / 3) add up to sigma^2; the result is within 1e-4 of full scale of the
 # true Gaussian. Below sigma 4 the convolution runs at full size and is exact.
 # Edges repeat the picture's border pixels.
 + BlurPlan

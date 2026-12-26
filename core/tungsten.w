@@ -341,6 +341,8 @@
   auto :Flicks,       "media/timecode"
   auto :VideoEncoder, "media/video_encoder"
   auto :VideoSegment, "media/video_encoder"
+  auto :FrameEffects, "media/frame_effects"
+  auto :FrameEffect,  "media/frame_effects"
   auto :FrameSource,  "media/frame_gpu"
   auto :FrameTarget,  "media/frame_gpu"
   auto :FramePass,    "media/frame_gpu"

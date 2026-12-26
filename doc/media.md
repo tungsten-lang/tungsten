@@ -87,6 +87,7 @@ that rounds to the nearest frame is `705600000 · den / 2`, which is `num · FPF
 | `convert` | `:auto` | where frames become Y'CbCr: `:auto`, `:metal` (or raise), `:cpu` |
 | `in_flight` | 3 | frames that may be on the GPU at a time, 1..16 |
 | `queue` | nil | the `metal_queue` on which the program fills the Metal buffers it encodes |
+| `effects` | nil | a `FrameEffects`: grade, blur, glow, images and text in the same GPU pass |
 | `source` | nil | `[w, h]`: take frames of that size (RGBA/BGRA) and scale each to the encoder's size first (`filter`, `fit`, `crop`, `rect`, `fill`, `scale_backend` as for `Scaler`) |
 
 | Call | Does |
@@ -177,6 +178,53 @@ the GPU.
 `core/media/kernels_msl.w` is generated from the kernels: run
 `scripts/gen-media-kernels.sh` after changing them (`rake check:media_kernels`
 compares the two).
+
+### Effects
+
+`FrameEffects.new(width, height)` holds a list of effects that the encoder
+applies to every frame between the source and Y'CbCr, on the GPU:
+
+```tungsten
+fx = FrameEffects.new(3840, 2160)
+fx.grade(contrast: 1.1, saturation: 1.2)
+fx.glow(24, opacity: 0.35)                            # a sigma-24 blur screened back
+logo = fx.image("logo.png", 3420, 90, opacity: 0.9)
+fx.text("TUNGSTEN", 200, 1960, size: 160, weight: "bold", fill: "#fff")
+
+enc = VideoEncoder.new(3840, 2160, codec: :hevc10, rate: [60, 1], effects: fx)
+dec = VideoDecoder.new("in.mp4", format: :p010)
+while (picture = dec.surface) != nil                  # or raw frames, an Mmap, Metal buffers
+  logo.opacity = fade(enc.frames)                     # live: any frame may differ
+  enc.encode(picture)
+```
+
+| Call | Does |
+| --- | --- |
+| `grade(contrast: 1, saturation: 1, brightness: 0)` | contrast about 0.5, then brightness, then saturation about BT.709 luma |
+| `color_matrix(m)` | a 3 x 4 matrix, 12 numbers, on `[r, g, b, 1]` |
+| `blur(sigma, opacity: 1, mode: :normal)` | the picture so far, blurred by a Gaussian (sigma 0.3 to 1000 pixels) |
+| `glow(sigma, opacity: 0.5, mode: :screen)` | the same, blended over the sharp picture |
+| `image(src, x, y, width:, height:, opacity: 1, mode: :normal)` | a file, Canvas or CanvasImage with its alpha |
+| `text(string, x, y, ...)` | one line, `y` its baseline, with `Canvas#text`'s options |
+| `render(pixels, input: :rgba, stride:, offset:)` | one frame's result as RGBA bytes; `into:` a Metal buffer, `format: :rgba32f` for the unrounded values |
+| `close` | free the Metal memory (after the encoder's `close`) |
+
+Each effect method returns a `FrameEffect` whose `opacity`, `x`, `y`, `mode` and
+`matrix` may change between frames. Blend modes are `:normal`, `:screen`,
+`:add` and `:multiply`; positions may be fractional.
+
+Effects apply in order to R'G'B' code values in 0..1, in 32-bit floats, each
+result limited to 0..1. A frame is rounded once, to the encoder's 8 or 10
+bits. Only blurs store a picture between passes, and a small one: a blur of
+sigma 4 or more low-passes and decimates the frame by a power of two, applies
+the rest of the Gaussian there and interpolates with cubic B-splines, so its
+cost does not grow with sigma. Measured against the true Gaussian it is within
+0.00006 of full scale (a sixteenth of a 10-bit code) for sigmas from 0.8 to 24
+(`spec/core/media_effects_spec.w`).
+
+Effects need Metal: `FrameEffects.available?` tells, and `new` raises without
+it; there is no CPU version. The kernels are Tungsten `@gpu` functions in
+`core/media/kernels.w`.
 
 ### Segments and parameter sets
 

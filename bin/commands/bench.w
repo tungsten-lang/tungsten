@@ -312,11 +312,16 @@ CAL_MAX = 4000000000
   # across the bench subcommands. The old fast -o path compiled ~9x quicker
   # but was -O0 end to end, which is NOT identical runtime: measured 2026-08-08,
   # method_call 6.6x / hash_get 6.8x / float_mul 2.1x slower than --release.
-  system("\"[tungsten]\" compile --release --native --fast \"[src]\" -o \"[out]\" >/dev/null 2>&1")
-  if !is_exe(out)
+  log = out + ".log"
+  built = system("\"[tungsten]\" compile --release --native --fast \"[src]\" -o \"[out]\" >\"[log]\" 2>&1")
+  if !built || !is_exe(out)
+    << "  [REDC]✗ [src] did not compile[RESET]"
+    << read_file(log)
     return [0, false]
   pilot = run_with(out, CAL_PILOT)
   if pilot[0] <= 0
+    << "  [REDC]✗ [src] printed no measurement[RESET]"
+    << capture("BENCH_ITERS=[CAL_PILOT] " + timeout_prefix + "\"[out]\" 2>&1; echo \"exit $?\"")
     return [0, false]
   target = (CAL_PILOT * CAL_TARGET_US) / pilot[1]
   if target < CAL_MIN
@@ -426,17 +431,24 @@ if baseline_mode
   << "  [GREY]warming up (3s)…[RESET]"
   warmup(3.0)
   content = ""
+  failed = []
   pi = 0
   while pi < prims.size()
     p = prims[pi]
     res = bench_native(primdir + "/" + p + ".w", runs)
     if res[1]
       content = content + p + "\t" + res[0].to_s() + "\n"
+    else
+      failed.push(p)
     pi = pi + 1
-  system("printf '%s' '" + content + "' > \"[baseline_path]\"")
-  << "  [GREEN]✔[RESET] wrote [WHITE][baseline_path][RESET] — rerun [WHITE]tungsten bench[RESET] to see before/after/Δ"
   if builddir != "" && builddir != "/"
     system("rm -rf \"[builddir]\"")
+  # A baseline with holes would compare as if those metrics had never existed.
+  if failed.size() > 0
+    << "  [REDC]✗ not measured: " + failed.join(" ") + " — [baseline_path] not written[RESET]"
+    exit(1)
+  system("printf '%s' '" + content + "' > \"[baseline_path]\"")
+  << "  [GREEN]✔[RESET] wrote [WHITE][baseline_path][RESET] — rerun [WHITE]tungsten bench[RESET] to see before/after/Δ"
   exit(0)
 
 # ---- machine + header -----------------------------------------------------

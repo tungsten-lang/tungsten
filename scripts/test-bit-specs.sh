@@ -253,13 +253,14 @@ for path in "${sharded_specs[@]}"; do
   fi
 done
 
+# Wassat/Wrat retain the execution-mode split and stronger summary checks in
+# the main harness. BIT_SPECS_ONLY prevents any root/core suite duplication.
+# They run even when a suite above failed, so one failure never hides another.
+BIT_SPECS_ONLY=1 "$ROOT/scripts/test-specs.sh" || failed=1
+
 if [[ "$failed" -ne 0 ]]; then
   echo "bit specs: FAIL" >&2
   exit 1
 fi
-
-# Wassat/Wrat retain the execution-mode split and stronger summary checks in
-# the main harness. BIT_SPECS_ONLY prevents any root/core suite duplication.
-BIT_SPECS_ONLY=1 "$ROOT/scripts/test-specs.sh"
 
 echo "bit specs: PASS"

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A variable may hold arrays of different types at different calls** — the
+  compiler gives an unannotated parameter the type that every call passes, and
+  judged every call by the last type assigned to the variable. After
+  `a = i32[4]`, `show(a)`, `a = f64[4]`, `show(a)`, the first call read the
+  `i32[]` as an `f64[]`: wrong numbers, and reads past the array's end. A
+  variable's type now counts only if all its assignments agree, wherever they
+  are, and a block parameter no longer passes for the outer variable of the
+  same name. `spec/parity/argument_type_changes_spec.w`.
 ||||||| merged common ancestors
 <<<<<<<<< Temporary merge branch 1
 - **Loops that reverse a range swap in blocks** — a `--release` build with the

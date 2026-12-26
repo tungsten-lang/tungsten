@@ -1783,6 +1783,8 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
 #   * a param carries a default / keyword / splat / block
 #   * any argument's static type is unknown at some call site
 #   * the observed set is non-singleton, or the type is off-whitelist
+# A variable passed as an argument has a type only if it has the same one after
+# every assignment (pi_settled_types).
 # Gated by env TUNGSTEN_PARAM_INFER (default on) so it can be bisected.
 -> param_infer_enabled?
   env("TUNGSTEN_PARAM_INFER") != "0"
@@ -2268,6 +2270,8 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   param_infer_bailed = {}
   mod[:param_infer_bailed] = param_infer_bailed
   mod[:pi_self_calls] = {}
+  # Parameters of the blocks around the node pi_walk is at: [name, type or nil].
+  mod[:pi_block_scope] = []
   if expressions == nil
     return nil
 
@@ -2311,9 +2315,9 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
 
   # (2)+(3) One complete walk of the whole program: record call-site arg
   # types and flag any candidate name used as a value/symbol.
-  top_local = mod[:top_level_static_types]
-  if top_local == nil
-    top_local = {}
+  top_local = pi_settled_top_level(mod[:top_level_static_types], expressions, mod)
+  if core_top_local != nil
+    core_top_local = pi_settled_top_level(core_top_local, core_expressions, mod)
   n_exprs = expressions.size()
   ci = 0
   while ci < n_exprs
@@ -2385,17 +2389,20 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
                 if t_seed != nil
                   inner[pname] = t_seed
               pi += 1
-          pi_collect_local_types(def_node.body, inner, mod)
+          inner = pi_settled_types(def_node.body, inner, def_node.params, mod)
           sc_list = self_calls[snm]
           sci = 0
           while sci < sc_list.size()
             sc_entry = sc_list[sci]
             callee_node = candidates[sc_entry[0]]
             if callee_node != nil && (round == 1 || inner.size() > 0 || def_node.params.size() == 0)
+              saved = pi_enter_scope(sc_entry[2], inner)
               pi_record_call(callee_node, sc_entry[1], inner, mod)
+              pi_show_block_params(saved, inner)
             sci += 1
       round += 1
   mod[:pi_self_calls] = nil
+  mod[:pi_block_scope] = nil
   any_seeded = false
   user_seeded = false
   obs_map = mod[:observed_param_types]
@@ -2411,6 +2418,26 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
           break
       oi += 1
   {any: any_seeded, user: user_seeded}
+
+# The entries of `types` (collect_top_level_static_types) that hold at every
+# use: names assigned once, or always a value of that type.
+-> pi_settled_top_level(types, expressions, mod)
+  result = {}
+  if types == nil
+    return result
+  counts = local_assignment_counts(expressions)
+  settled = nil
+  names = types.keys()
+  i = 0
+  while i < names.size()
+    name = names[i]
+    i += 1
+    if counts[name] != nil && counts[name] > 1
+      if settled == nil
+        settled = pi_settled_types(expressions, nil, nil, mod)
+      next if pi_join_types(types[name], settled[name]) == nil
+    result[name] = types[name]
+  result
 
 -> pi_walk_stmts(stmts, local, candidates, mod, enclosing_fn = nil)
   if stmts == nil
@@ -2460,9 +2487,8 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     return nil
   # Nested def: fresh scope, params unknown (they shadow any outer name).
   if k in (:fn_def :method_def)
-    inner = {}
     nbody = node.body
-    pi_collect_local_types(nbody, inner, mod)
+    inner = pi_settled_types(nbody, nil, node.params, mod)
     next_enclosing = nil
     if node.name != nil && candidates[node.name] == node
       next_enclosing = node.name
@@ -2477,7 +2503,12 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
         if sc == nil
           sc = []
           mod[:pi_self_calls][enclosing_fn] = sc
-        sc.push([nname, node])
+        scope = []
+        i = 0
+        while i < mod[:pi_block_scope].size()
+          scope.push(mod[:pi_block_scope][i])
+          i += 1
+        sc.push([nname, node, scope])
       else
         pi_record_call(candidates[nname], node, local, mod)
   if k == :with
@@ -2522,14 +2553,32 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
       had_key = local.has_key?(pname)
       old_val = local[pname]
       local[pname] = :int
+      mod[:pi_block_scope].push([pname, :int])
       pi_walk_stmts(node.block.body, local, candidates, mod, enclosing_fn)
+      mod[:pi_block_scope].pop()
       if had_key
         local[pname] = old_val
       else
         local.delete(pname)
       return nil
-  # Recurse into every child directly via slab offsets when packed (zero
-  # temporary ast_children Array allocation per AST node).
+  if k == :block || k == :lambda
+    saved = pi_hide_block_params(node, local)
+    i = 0
+    while i < saved.size()
+      mod[:pi_block_scope].push([saved[i][0], nil])
+      i += 1
+    pi_walk_children(node, local, candidates, mod, enclosing_fn)
+    i = 0
+    while i < saved.size()
+      mod[:pi_block_scope].pop()
+      i += 1
+    pi_show_block_params(saved, local)
+    return nil
+  pi_walk_children(node, local, candidates, mod, enclosing_fn)
+
+# Recurse into every child directly via slab offsets when packed (zero
+# temporary ast_children Array allocation per AST node).
+-> pi_walk_children(node, local, candidates, mod, enclosing_fn)
   if ccall_nobox("w_is_node_extern", node) == 1
     kid = ccall_nobox("w_node_kind_extern", node)
     if kid == nil || kid < 1 || kid > KIND_MAX
@@ -2556,11 +2605,129 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     ki += 1
   nil
 
-# Flow-insensitive local static-type map for a body: record each `var =`
-# assignment's inferred RHS type (last write wins). Params are left unset
-# (unknown), so references to an untyped param resolve nil → conservative.
--> pi_collect_local_types(stmts, local, mod)
-  if stmts == nil
+# The static types of a body's variables that hold wherever they are read, by
+# name. `known` has the types of its parameters, `params` all their names.
+#
+# pi_collect_local_types visits assignments in source order and ignores
+# control flow, so a variable has a type only when every assignment to it was
+# visited and all of them agree: one variable may hold an i32[] at the first
+# call and an f64[] at the second. A type found with the help of a variable
+# that turns out to have none may be wrong too, hence the loop; each turn
+# drops at least one variable.
+-> pi_settled_types(body, known, params, mod)
+  counts = local_assignment_counts(body)
+  names = counts.keys()
+  dropped = {}
+  # A parameter that is assigned held something else before.
+  if params != nil
+    i = 0
+    while i < params.size()
+      pname = param_runtime_name(params[i])
+      if counts[pname] != nil
+        dropped[pname] = true
+      i += 1
+  while true
+    local = {}
+    if known != nil
+      kk = known.keys()
+      i = 0
+      while i < kk.size()
+        local[kk[i]] = known[kk[i]]
+        i += 1
+    seen = {}
+    pi_collect_local_types(body, local, mod, seen, dropped)
+    settled = true
+    i = 0
+    while i < names.size()
+      if dropped[names[i]] != true && seen[names[i]] != counts[names[i]]
+        dropped[names[i]] = true
+        settled = false
+      i += 1
+    if settled
+      return local
+  nil
+
+# The type of a variable assigned values of types a and b, or nil.
+-> pi_join_types(a, b)
+  if a == nil || b == nil
+    return nil
+  if a == b
+    return a
+  if a in (:float :f64) && b in (:float :f64)
+    return :float
+  if a in (:int :i64 :raw_int :raw_i64) && b in (:int :i64 :raw_int :raw_i64)
+    return :int
+  nil
+
+# One assignment of type t to `name`. `seen` counts the assignments that agree;
+# -1 is a disagreement or an unknown type.
+-> pi_note_assignment(name, t, local, seen, dropped)
+  if dropped[name] == true || seen[name] == -1
+    return nil
+  if t != nil
+    t = normalize_type_symbol(t)
+    if seen[name] != nil
+      t = pi_join_types(local[name], t)
+  if t == nil
+    seen[name] = -1
+    return nil
+  local[name] = t
+  if seen[name] == nil
+    seen[name] = 0
+  seen[name] = seen[name] + 1
+  nil
+
+# Hide a block's parameters from the outer variables of the same name. Returns
+# what pi_show_block_params needs to bring those back.
+-> pi_hide_block_params(blk, local)
+  names = []
+  params = blk.params
+  if params == nil || params.size() == 0
+    names.push("item")
+  else
+    i = 0
+    while i < params.size()
+      p = params[i]
+      if type(p) == "String"
+        names.push(p)
+      elsif is_ast_node?(p) && p.name != nil
+        names.push(p.name)
+      i += 1
+  saved = []
+  i = 0
+  while i < names.size()
+    saved.push([names[i], local[names[i]]])
+    local.delete(names[i])
+    i += 1
+  saved
+
+# Give the block parameters in `scope` ([name, type or nil], outermost first)
+# their types; returns what pi_show_block_params needs, like the above.
+-> pi_enter_scope(scope, local)
+  saved = []
+  i = 0
+  while i < scope.size()
+    name = scope[i][0]
+    saved.push([name, local[name]])
+    if scope[i][1] == nil
+      local.delete(name)
+    else
+      local[name] = scope[i][1]
+    i += 1
+  saved
+
+-> pi_show_block_params(saved, local)
+  i = saved.size() - 1
+  while i >= 0
+    if saved[i][1] == nil
+      local.delete(saved[i][0])
+    else
+      local[saved[i][0]] = saved[i][1]
+    i -= 1
+  nil
+
+-> pi_collect_local_types(stmts, local, mod, seen, dropped)
+  if stmts == nil || type(stmts) != "Array"
     return nil
   n_stmts = stmts.size()
   fn_ret_types = mod[:fn_return_types]
@@ -2572,21 +2739,37 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
       if k == :assign
         ntarget = node.target
         if ntarget != nil && is_ast_node?(ntarget) && ast_kind(ntarget) == :var
-          t = infer_type(node.value, local, fn_ret_types, nil)
-          if t != nil
-            local[ntarget.name] = normalize_type_symbol(t)
+          t = nil
+          if node.type_hint != nil && !(node.type_hint in ("w64" "big" "bigint" "bignum")) && array_hint_element_type(node.type_hint) == nil
+            t = node.type_hint
+          else
+            t = infer_type(node.value, local, fn_ret_types, nil)
+          pi_note_assignment(ntarget.name, t, local, seen, dropped)
+      if k == :compound_assign
+        ntarget = node.target
+        if ntarget != nil && is_ast_node?(ntarget) && ast_kind(ntarget) == :var
+          # `x += y`: numbers of one kind stay so, a float and a number is a float.
+          lt = local[ntarget.name]
+          rt = infer_type(node.value, local, fn_ret_types, nil)
+          rt = normalize_type_symbol(rt) if rt != nil
+          t = pi_join_types(lt, rt)
+          if t == nil && lt in (:float :f64) && rt in (:int :i64)
+            t = :float
+          if !(t in (:float :f64 :int :i64))
+            t = nil
+          pi_note_assignment(ntarget.name, t, local, seen, dropped)
       if k == :if
-        pi_collect_local_types(node.then_body, local, mod)
-        pi_collect_local_types(node.else_body, local, mod)
+        pi_collect_local_types(node.then_body, local, mod, seen, dropped)
+        pi_collect_local_types(node.else_body, local, mod, seen, dropped)
         elsifs = node.elsif_clauses
         if elsifs != nil
           n_elsifs = elsifs.size()
           j = 0
           while j < n_elsifs
-            pi_collect_local_types(elsifs[j][1], local, mod)
+            pi_collect_local_types(elsifs[j][1], local, mod, seen, dropped)
             j += 1
       if k == :while
-        pi_collect_local_types(node.body, local, mod)
+        pi_collect_local_types(node.body, local, mod, seen, dropped)
       if k == :with
         wbindings = node.bindings
         if wbindings != nil
@@ -2600,34 +2783,39 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
               if wvar != nil && is_ast_node?(wvar) && ast_kind(wvar) == :var && wvar.name != nil && wcoll != nil && is_ast_node?(wcoll) && ast_kind(wcoll) == :range
                 ft = infer_type(wcoll.from, local, fn_ret_types, nil)
                 if ft in (:int :i64)
-                  local[wvar.name] = :int
+                  pi_note_assignment(wvar.name, :int, local, seen, dropped)
             wi += 1
-        pi_collect_local_types(node.body, local, mod)
-      if k == :call && node.name == "each" && node.receiver != nil && is_ast_node?(node.receiver) && ast_kind(node.receiver) == :range && node.block != nil && is_ast_node?(node.block) && ast_kind(node.block) == :block
-        ft = infer_type(node.receiver.from, local, fn_ret_types, nil)
-        tt = infer_type(node.receiver.to, local, fn_ret_types, nil)
-        pname = iterator_block_param_name(node.block)
-        if pname != nil && ft in (:int :i64) && tt in (:int :i64)
+        pi_collect_local_types(node.body, local, mod, seen, dropped)
+      if k == :call && node.block != nil && is_ast_node?(node.block) && ast_kind(node.block) == :block
+        pname = nil
+        if node.name == "each" && node.receiver != nil && is_ast_node?(node.receiver) && ast_kind(node.receiver) == :range
+          ft = infer_type(node.receiver.from, local, fn_ret_types, nil)
+          tt = infer_type(node.receiver.to, local, fn_ret_types, nil)
+          if ft in (:int :i64) && tt in (:int :i64)
+            pname = iterator_block_param_name(node.block)
+        saved = pi_hide_block_params(node.block, local)
+        if pname != nil
           local[pname] = :int
-        pi_collect_local_types(node.block.body, local, mod)
+        pi_collect_local_types(node.block.body, local, mod, seen, dropped)
+        pi_show_block_params(saved, local)
       if k == :case
         clauses = node.clauses
         if clauses != nil
           n_clauses = clauses.size()
           j = 0
           while j < n_clauses
-            pi_collect_local_types(clauses[j].body, local, mod)
+            pi_collect_local_types(clauses[j].body, local, mod, seen, dropped)
             j += 1
-        pi_collect_local_types(node.else_body, local, mod)
+        pi_collect_local_types(node.else_body, local, mod, seen, dropped)
       if k == :case_value
         arms = node.arms
         if arms != nil
           n_arms = arms.size()
           j = 0
           while j < n_arms
-            pi_collect_local_types(arms[j].body, local, mod)
+            pi_collect_local_types(arms[j].body, local, mod, seen, dropped)
             j += 1
-        pi_collect_local_types(node.else_body, local, mod)
+        pi_collect_local_types(node.else_body, local, mod, seen, dropped)
     i += 1
   nil
 

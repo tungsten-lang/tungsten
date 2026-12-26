@@ -587,7 +587,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
       # always the negation of `==`, exactly like compiled w_neq — a
       # user-defined `!=` method is not consulted by the operator.
       if op == :EQ || op == :NEQ
-        m = lookup_method(left[:w_class], "==", 1, false, [right])
+        # An object equals itself without asking, as in runtime w_eq.
+        identical = wvalue_bits(left) == wvalue_bits(right)
+        m = identical ? nil : lookup_method(left[:w_class], "==", 1, false, [right])
         if m != nil && m[:body] != nil && m[:body].size() > 0
           result = call_w_method(left, m, [right], nil, nil)
           if op == :EQ
@@ -596,7 +598,6 @@ INTERPRETER_I64_MAX = 9223372036854775807
         # Plain source objects use identity equality. Their interpreter
         # representation is a metadata Hash, so falling through to Hash#==
         # would compare fields structurally and diverge from native w_eq.
-        identical = wvalue_bits(left) == wvalue_bits(right)
         return identical if op == :EQ
         return !identical
     if op == :PLUS
@@ -1456,6 +1457,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
       # arm; native lowering is still an instruction-free identity.
       if ((bits >> 48) & 0xFFFF) == 0xFFFB
         return ccall("w_bigint_from_bits", bits)
+      # Every payload of the Instant tag is a count of milliseconds.
+      if ((bits >> 48) & 0xFFFF) == 0xFFF8
+        return wvalue_from_bits(bits ## i64)
       # Decode packed Color (subtype 0, SDR mode 0) for Color.rgb / Color.rgba.
       if ((bits >> 48) & 0xFFFF) == 0xFFFE && ((bits >> 45) & 0x7) == 0 && (bits & 1) == 0
         return ccall_rawargs("w_color_raw",

@@ -179,10 +179,12 @@
   # next one, as in `name = "bob` followed by `<< "hi"`. Offset of the first
   # string that does, or nil.
   -> runaway_string_offset
+    string_id = type_sym_to_id(:STRING)
+    interp_id = type_sym_to_id(:STRING_INTERP)
     i = 0
     while i + 1 < @packed_tokens.size()
       type_id = (@packed_tokens[i] >> 38) & 0xFF
-      if type_id == TOK_STRING || type_id == TOK_STRING_INTERP
+      if type_id == string_id || type_id == interp_id
         off = (@packed_tokens[i] >> 2) & 0xFFFFFF
         after = (@packed_tokens[i + 1] >> 2) & 0xFFFFFF
         if after > off + 1 && @chars[after - 1] == "\"" && @line_at[after - 1] != @line_at[off]

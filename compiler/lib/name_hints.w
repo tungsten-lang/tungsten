@@ -4,6 +4,8 @@
 # them, so both say the same. A compiled program finds the closest method when
 # it runs, by the same rule (core/runtime/near_match.w).
 
+use naming
+
 # Single-character edits that turn `a` into `b`: insert, delete, replace, or
 # swap two neighbours. Anything above `limit` comes back as limit + 1.
 -> name_edit_distance(a, b, limit)

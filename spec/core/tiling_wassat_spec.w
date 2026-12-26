@@ -8,6 +8,9 @@ use geometry
 use wassat
 use wrat
 
+# The searches drop about 7 GB of arrays, more than a hosted runner has.
+GC.enable()
+
 -> tiling_check(name, condition)
   raise "FAIL " + name if !condition
   << "PASS " + name

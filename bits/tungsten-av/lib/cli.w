@@ -114,8 +114,7 @@ in Av
       "Read-only timeline resolver": "apps/studio/tools/av_plan.w",
       "Timeline engine": "apps/studio/studio.w",
       "Transcode API": "core/media/transcode.w",
-      "Native AV implementation": "runtime/media/media_avf.m",
-      "Exact-font native outlines": "runtime/quartz.c",
+      "Native AV and exact-font outlines": "core/runtime/bridges_quartz_media.w",
       "Package command dispatcher": "bits/tungsten-bit/lib/package_commands.w"
     }
     records = []

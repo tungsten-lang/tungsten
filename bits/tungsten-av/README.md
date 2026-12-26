@@ -22,7 +22,7 @@ All library files live directly in `lib/`. `lib/av.w` imports the modules;
 pipeline. `media_worker.w` and the selected toolchain's `apps/studio/tools/av_plan.w`
 are supervised native Tungsten workers. `native/platform.c` supplies POSIX locks, durable copies, streaming hashes
 and process supervision. Native font-file shaping uses CoreText outlines through
-`runtime/quartz.c`, with explicit failure for missing glyphs or fallback fonts.
+`core/runtime/bridges_quartz_media.w`, with explicit failure for missing glyphs or fallback fonts.
 
 There is no Python launcher, virtualenv, Python module dependency or `TW_PYTHON`
 selection. Video encoding, scaling, timeline rendering and muxing use Tungsten's

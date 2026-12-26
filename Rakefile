@@ -271,8 +271,9 @@ namespace :test do
 
   desc "Verify cached and parallel compiles emit the same IR as plain ones"
   task :compile_reuse do
-    scripts = %w[test-function-emit-cache test-library-wire-cache test-direct-buffer-emitter
-                 test-parallel-compile-batch test-parallel-function-emitter test-parallel-midend]
+    scripts = %w[test-incremental-core-cache test-function-emit-cache test-library-wire-cache
+                 test-direct-buffer-emitter test-parallel-compile-batch test-parallel-function-emitter
+                 test-parallel-midend]
     run_commands(*scripts.map { |name| ["bash", File.join(ROOT, "scripts/#{name}.sh")] })
   end
 

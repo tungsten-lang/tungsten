@@ -489,11 +489,12 @@ incremental_core_cache_state = {
     while i < keys.size()
       memo[keys[i]] = used[keys[i]]
       i += 1
-  string_texts = []
-  i = 0
-  while i < mod[:strings].size()
-    string_texts.push(mod[:strings][i][:text])
-    i += 1
+  # Only the texts Core lowering asked for. The module already holds the
+  # program's own (its class and method names), and a snapshot that kept them
+  # would put them into every later program with the same Core closure.
+  core_texts = mod[:incremental_core_string_texts]
+  mod[:incremental_core_string_texts] = nil
+  string_texts = core_texts == nil ? [] : core_texts.keys().sort()
   {
     counters: counters,
     reuse_sites: reuse_sites,
@@ -548,6 +549,7 @@ incremental_core_cache_state = {
       raise "incremental Core cache entry has no counter prefix"
     incremental_core_cache_apply_counter_prefix(mod, prefix)
     return nil
+  mod[:incremental_core_string_texts] = {}
   if main_fn != nil && main_fn[:blocks] != nil && main_fn[:blocks].size() > 0
     bidx = main_fn[:blocks].size() - 1
     iidx = main_fn[:blocks][bidx][:instructions].size()

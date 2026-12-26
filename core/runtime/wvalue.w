@@ -361,10 +361,6 @@ fn __hash_value_slow(val) (i64) u64
   dom_h = ccall_nobox("w_rt_domain_hash_u64", val) ## u64
   if dom_h != 0
     return dom_h
-  if __wv_is_instance?(val)
-    hv = ccall_nobox("w_rt_instance_custom_hash", val)
-    if hv != 4 && __wv_is_int?(hv)
-      return __splitmix64(hv ## u64)
   __splitmix64(val ## u64)
 
 fn w_rt_hash_value_fast(val) (i64) u64
@@ -414,6 +410,11 @@ fn __public_hash_u64(val, depth) (i64, i64) u64
         xors ^= (pair << rot) | (pair >> ((64 - rot) & 63))
       i += 1
     return __splitmix64(sum ^ xors ^ (hm$count ## u64) ^ 0xA409_3822_299F_31D0)
+  # An object inside a container counts with its class's own hash.
+  if __wv_is_instance?(val)
+    hv = ccall_nobox("w_rt_instance_custom_hash", val)
+    if hv != 4 && __wv_is_int?(hv)
+      return __splitmix64(hv ## u64)
   w_rt_hash_value_fast(val)
 
 fn w_public_hash(val) (i64) i64
@@ -823,6 +824,13 @@ fn __str_flat_eq?(a, b) (i64, i64) bool
     i += 1
   true
 
+# Arrays, hashes and objects are keyed by identity, so changing one never
+# loses its entry. Their table hash is their address, and calling == on them
+# here would merge equal ones whenever their probes happened to meet.
+fn __hash_key_by_identity?(v) (i64) bool
+  Tungsten.alwaysinline!
+  __wv_is_array?(v) || __wv_is_hash?(v) || __wv_is_instance?(v)
+
 fn w_rt_hash_key_eq(a, b) (i64, i64) i64
   Tungsten.export!("w_rt_hash_key_eq", "i32(i64,i64)")
   Tungsten.inline!
@@ -839,6 +847,8 @@ fn w_rt_hash_key_eq(a, b) (i64, i64) i64
     if ma <= 5 && mb <= 5
       return 0
     return __str_flat_eq?(a, b) ? 1 : 0
+  if __hash_key_by_identity?(a) || __hash_key_by_identity?(b)
+    return 0
   w_eq(a, b) == 2 ? 1 : 0
 
 fn __eq_instance(a, b) (i64, i64) i64

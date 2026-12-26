@@ -1473,6 +1473,41 @@ describe "Cinder Cross-File Link-Time Optimization (Fat-LTO .o, .a archives, who
       expect(cinder_compile_inputs([lf_ll_p], lf_bin, false, "", false, CinderOptConfig.new(lvl))).to eq(true)
       expect(system("'" + lf_bin + "'")).to eq(true)
 
+  it "aligns every stack allocation as the IR asks" ->
+    # Small arrays tag the low four bits of their address, so an array placed
+    # eight bytes into another's sixteen was read with the other's header.
+    al_ll = <<~LLVM
+      define i64 @low_bits(ptr %p) noinline {
+      entry:
+        %a = ptrtoint ptr %p to i64
+        %r = and i64 %a, 15
+        ret i64 %r
+      }
+      define i32 @main() {
+      entry:
+        %a = alloca [3 x i8], align 16
+        %b = alloca [3 x i8], align 16
+        %c = alloca i64, align 8
+        %d = alloca i128, align 16
+        %ra = call i64 @low_bits(ptr %a)
+        %rb = call i64 @low_bits(ptr %b)
+        %rc = call i64 @low_bits(ptr %c)
+        %rd = call i64 @low_bits(ptr %d)
+        %c8 = and i64 %rc, 7
+        %ab = or i64 %ra, %rb
+        %cd = or i64 %c8, %rd
+        %all = or i64 %ab, %cd
+        %rc32 = trunc i64 %all to i32
+        ret i32 %rc32
+      }
+    LLVM
+    al_ll_p = CINDER_SPEC_TMP + "/alloca_align.ll"
+    write_file(al_ll_p, al_ll)
+    [0, 2, 3].each ->(lvl)
+      al_bin = CINDER_SPEC_TMP + "/alloca_align_O" + lvl.to_s()
+      expect(cinder_compile_inputs([al_ll_p], al_bin, false, "", false, CinderOptConfig.new(lvl))).to eq(true)
+      expect(system("'" + al_bin + "'")).to eq(true)
+
   it "counts live predecessors once per block across duplicate and unreachable edges" ->
     ir = <<~LLVM
       define i64 @dispatch(i64 %v, i1 %flag) {
@@ -2406,7 +2441,7 @@ describe "Cinder ARM64 scalar selection" ->
     start = ir.index("define i64 @four_bins")
     loop_ir = ir.slice(start, ir.size() - start)
     ordered = loop_ir.gsub("load i32", "load volatile i32")
-    nonzero = loop_ir.gsub("[ 0, %entry ]", "[ 1, %entry ]")
+    nonzero = loop_ir.gsub("\[ 0, %entry ]", "\[ 1, %entry ]")
     long = loop_ir.gsub("%i, 4", "%i, 9")
     [loop_ir, ordered, nonzero, long].each ->(input)
       info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)

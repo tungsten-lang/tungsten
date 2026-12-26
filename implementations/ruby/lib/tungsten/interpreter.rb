@@ -579,6 +579,7 @@ module Tungsten
     def undefined_name(name, node)
       message = "undefined local variable or method '#{name}'"
       candidates = @env.visible_names.grep_v(/\A(?:_|\$)/)
+      candidates.concat(@classes.keys.map(&:to_s)) if name.match?(/\A[A-Z].*[a-z]/)
       owner = @self_stack.last
       owner = owner.w_class if owner.is_a?(Runtime::WObject)
       while owner.is_a?(Runtime::WClass)

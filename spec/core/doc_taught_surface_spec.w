@@ -1,7 +1,7 @@
 # Surface forms the agent-facing docs teach, pinned against the
 # production engines: symbolic products written as a juxtaposition (`2x`;
 # `2 * x` with no `x` is an undefined name, see
-# spec/parity/undefined_name_operand_invalid.w), and date/datetime ± duration
+# spec/cli/undefined_name_operand.w), and date/datetime ± duration
 # arithmetic in both ns and calendar (months) modes.
 #
 # Run compiled:    bin/tungsten -o /tmp/docsurf spec/core/doc_taught_surface_spec.w && /tmp/docsurf

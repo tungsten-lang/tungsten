@@ -246,7 +246,9 @@ done
 echo ""
 echo "==> Compiled REPL external unit metadata..."
 META_ROOT="$TMP/metadata-root"
-mkdir -p "$META_ROOT/data"
+mkdir -p "$META_ROOT/data" "$META_ROOT/build"
+# The REPL is a compiler image of the same root.
+ln -s "$ROOT/build/compiler-images" "$META_ROOT/build/compiler-images"
 cp "$ROOT/data/unit_names.txt" "$META_ROOT/data/unit_names.txt"
 printf '# symbol<TAB>description<TAB>etymology<TAB>history<TAB>source<TAB>year<TAB>status\nm\tEXTERNAL-METADATA-SENTINEL\tfrom-test-etymology\tfrom-test-history\ttest-source\t2026\texact\n' \
   > "$META_ROOT/data/unit_metadata.tsv"

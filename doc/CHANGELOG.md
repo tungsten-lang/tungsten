@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- **An undefined name is an error** — compiled code read a name nothing
+  defines as nil, so `totl == nil` was true, `"[totl]"` could be blank, and
+  `mass * velocty` made a quantity. It is now a compile error
+  (`E_LOWER_UNDEFINED_NAME`) with file, line, column, excerpt and the closest
+  name in scope (`help: did you mean 'velocity'?`), and `-c` reports it; the
+  interpreter raises the same message when it reads the name. That includes
+  class names no file defines. `2 * x` with no `x` is such an error too; write
+  `2x` for the symbolic product. A name first assigned later in a loop body
+  now holds the previous pass's value instead of nil.
+- **`item` works everywhere in a block** — a block without parameters binds
+  `item` inside a hash literal on all three engines, and compiled code also
+  inside an array literal, a `case`, a loop and a `begin`:
+  `rows.each -> out.push({id: item[0]})`. Compiled code read it as nil there.
+- **`5 widgets` is a quantity everywhere** — a number, a space and a word no
+  unit table knows make a unit of that name on the compiler, the interpreter
+  and the Ruby implementation. Compiled code printed `5` and dropped the word.
+  Spelled-out prefixes are the real units on all three: `5 kilometers` is
+  `5 km`, and `1 gigabit` is a unit of its own because `Gb` is the gilbert.
+  `scripts/gen_units.rb` generates the runtime's unit table again, so
+  `--check` covers it.
 - **Integer division by zero raises** — compiled `10 / 0` printed `0`: the
   machine division went to LLVM as it was, where a zero divisor is undefined.
   `/`, `%`, `/=`, `%=` and `divmod` now raise a `ZeroDivisionError` that names

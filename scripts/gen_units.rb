@@ -6,6 +6,7 @@
 #   1. compiler/lib/lowering/literal_units/*.w (sharded Tungsten case/when)
 #   2. runtime/runtime.c (C initializer)
 #   3. data/unit_names.txt (lexer membership, one spelling per line)
+#   4. core/runtime/units_domain.w (the compiled runtime's unit table)
 #
 # Usage:
 #   ruby scripts/gen_units.rb              # prints both outputs
@@ -99,6 +100,34 @@ def load_registry
     aliases[name] ||= target.id if target
   end
 
+  # Spelled-out prefixes on spelled-out units: `kilometers` is `km`. A few
+  # short symbols already mean something else (`Gb` is the gilbert, `kt` the
+  # knot), so there the long name is a unit of its own (`gigabit`).
+  symbol_for = source.prefixes.fetch("si").each_with_object({}) { |(symbol, value), all| all[value] ||= symbol }
+  words = source.aliases.select { |word, base| source.prefixable.include?(base) && word.match?(/\A[a-z]{3,}\z/) }
+  source.prefixes.fetch("long").each do |prefix, value|
+    words.each do |word, base|
+      name = prefix + word
+      next if aliases.key?(name)
+
+      target = unit_by_name[symbol_for.fetch(value) + base]
+      unless target && same_unit?(source, target.name, name)
+        singular = prefix + words.key(base)
+        target = unit_by_name[singular]
+        if target.nil?
+          raise "unit registry exceeds reserved custom-unit base" if next_id >= CUSTOM_UNIT_BASE
+
+          target = Unit.new(id: next_id, name: singular, category: "generated prefix")
+          units << target
+          unit_by_name[singular] = target
+          aliases[singular] = target.id
+          next_id += 1
+        end
+      end
+      aliases[name] = target.id
+    end
+  end
+
   custom_names = units.flat_map do |u|
     next [] if u.name == "%"
     source.resolve(u.name).dimension.customs.keys
@@ -107,6 +136,12 @@ def load_registry
 
   Registry.new(units: units.sort_by(&:id), aliases: aliases,
                custom_dimensions: custom_dimensions, source: source)
+end
+
+def same_unit?(source, left, right)
+  a = source.resolve(left)
+  b = source.resolve(right)
+  a.dimension == b.dimension && a.factor == b.factor && a.offset == b.offset
 end
 
 def utf8_c_literal(str)
@@ -392,6 +427,64 @@ def generate_c_info(registry)
   lines.join("\n")
 end
 
+# One unit's conversion row: [dimension powers, custom dimension id, its
+# exponent, num, den, decimal scale, offset num, offset den]. `%` has none.
+def unit_info_row(registry, unit)
+  return nil if unit.name == "%"
+
+  parsed = registry.source.resolve(unit.name)
+  num, den, scale = compact_rational(parsed.factor)
+  offset = Rational(parsed.offset || 0)
+  custom_name, custom_exp = parsed.dimension.customs.first
+  custom_id = custom_name ? registry.custom_dimensions.fetch(custom_name) : 0
+  [parsed.dimension.to_a, custom_id, custom_exp || 0, num, den, scale, offset.numerator, offset.denominator]
+end
+
+# The runtime's unit table (core/runtime/units_domain.w, __units_init_state):
+# a little-endian blob, base64 in 1600-character chunks.
+#   header   u32 units, aliases, custom dimensions, 0
+#   unit     u16 id, u16 name size, name, u8 flags, then the fields flagged:
+#            1 no info, 2 i8[8] powers, 4 i16 custom id + i8 exponent, 8 i64 num,
+#            16 i64 den, 32 i16 decimal scale, 64 i64 offset num + i64 offset den
+#   alias    u16 id, u16 name size, name (in byte order, for a binary search)
+#   custom   u16 name size, name
+def generate_runtime_blob(registry)
+  customs = registry.custom_dimensions.sort_by { |_, id| id }.map(&:first)
+  blob = [registry.units.size, registry.aliases.size, customs.size, 0].pack("V4")
+  registry.units.each do |unit|
+    blob << [unit.id, unit.name.bytesize].pack("vv") << unit.name.b
+    row = unit_info_row(registry, unit)
+    if row.nil?
+      blob << [1].pack("C")
+      next
+    end
+    powers, custom_id, custom_exp, num, den, scale, offset_num, offset_den = row
+    fields = "".b
+    flags = 0
+    (flags |= 2) && fields << powers.pack("c8") if powers.any?(&:nonzero?)
+    (flags |= 4) && fields << [custom_id, custom_exp].pack("s<c") if custom_id != 0
+    (flags |= 8) && fields << [num].pack("q<") if num != 1
+    (flags |= 16) && fields << [den].pack("q<") if den != 1
+    (flags |= 32) && fields << [scale].pack("s<") if scale != 0
+    (flags |= 64) && fields << [offset_num, offset_den].pack("q<q<") if offset_num != 0
+    blob << [flags].pack("C") << fields
+  end
+  registry.aliases.sort_by { |name, _| name.b }.each { |name, id| blob << [id, name.bytesize].pack("vv") << name.b }
+  customs.each { |name| blob << [name.bytesize].pack("v") << name.b }
+  blob
+end
+
+def generate_runtime_table(registry)
+  blob = generate_runtime_blob(registry)
+  encoded = [blob].pack("m0")
+  lines = ["-> __units_b64_total_len(dummy) (i64) i64", "  #{encoded.size}", "",
+           "-> __units_raw_blob_len(dummy) (i64) i64", "  #{blob.bytesize}", "",
+           "-> __units_fill_b64(buf, pos) (i64 i64) i64", "  p = pos"]
+  encoded.scan(/.{1,1600}/) { |chunk| lines << "  p = __units_put_b64_chunk(buf, p, wvalue_bits(\"#{chunk}\"), #{chunk.size})" }
+  lines << "  p"
+  lines.join("\n")
+end
+
 # Lexer-side membership data for space-separated quantities (`10 ft`): after
 # a number + single space, an identifier in this set makes the pair one
 # QUANTITY token. `%` is excluded because it never follows a space; `in` is
@@ -428,6 +521,10 @@ TUNGSTEN_SHARD_DIR = File.join(ROOT, "compiler/lib/lowering/literal_units")
 C_FILE = File.join(ROOT, "runtime/runtime_units.c")
 C_START = "/* --- BEGIN GENERATED: unit_names --- */"
 C_END   = "/* --- END GENERATED: unit_names --- */"
+
+RUNTIME_FILE = File.join(ROOT, "core/runtime/units_domain.w")
+RUNTIME_START = "# --- BEGIN GENERATED: unit_runtime_blob ---"
+RUNTIME_END   = "# --- END GENERATED: unit_runtime_blob ---"
 
 C_INFO_START = "/* --- BEGIN GENERATED: unit_info --- */"
 C_INFO_END   = "/* --- END GENERATED: unit_info --- */"
@@ -536,6 +633,10 @@ when "--write"
     puts "Updated #{C_LEXER_MIXED_UNIT_NAMES_PATH}"
   end
 
+  if replace_between(RUNTIME_FILE, RUNTIME_START, RUNTIME_END, generate_runtime_table(registry))
+    puts "Updated #{RUNTIME_FILE}"
+  end
+
   if File.exist?(C_FILE)
     if replace_between(C_FILE, C_START, C_END, c_code)
       puts "Updated #{C_FILE}"
@@ -559,6 +660,7 @@ when "--check"
   ok = check_file(UNIT_NAMES_PATH, unit_names) && ok
   ok = check_file(EMBEDDED_UNIT_NAMES_PATH, generate_embedded_unit_names(unit_names)) && ok
   ok = check_file(C_LEXER_MIXED_UNIT_NAMES_PATH, c_lexer_mixed_unit_names) && ok
+  ok = check_between(RUNTIME_FILE, RUNTIME_START, RUNTIME_END, generate_runtime_table(registry)) && ok
   if File.exist?(C_FILE)
     ok = check_between(C_FILE, C_START, C_END, c_code) && ok
     ok = check_between(C_FILE, C_INFO_START, C_INFO_END, c_info_code) && ok

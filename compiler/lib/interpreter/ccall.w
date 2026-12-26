@@ -1231,26 +1231,6 @@
 
     raise "Unsupported ccall_nobox '[cname]' in interpreter"
 
-  # Familiar names from other languages, mapped to the Tungsten idiom — only
-  # consulted after every real lookup has failed. (The lowering pass keeps its
-  # own copy for unknown compiled calls; use-order separates the two files.)
-  -> foreign_name_hint(name)
-    case name
-      "console" => "Tungsten prints with `<<`: << expression"
-      "fmt" => "Tungsten prints with `<<`: << expression"
-      "System" => "Tungsten prints with `<<`: << expression"
-      "std" => "Tungsten prints with `<<`: << expression"
-      "len" => "length is a method: value.size()"
-      "elif" => "Tungsten spells it `elsif`"
-      "lambda" => "blocks are written with `->`: list.map -> item * 2"
-      "require" => "Tungsten imports with `use`: use core/tensor"
-      "import" => "Tungsten imports with `use`: use core/tensor"
-      "null" => "Tungsten's missing value is `nil`"
-      "None" => "Tungsten's missing value is `nil`"
-      "True" => "Tungsten booleans are lowercase: true"
-      "False" => "Tungsten booleans are lowercase: false"
-      => nil
-
   -> callable?(name)
     # Paren-less block-presence queries arrive as bare :var nodes; route them
     # to dispatch_bare_call's handler. `block_given?` remains a compatibility

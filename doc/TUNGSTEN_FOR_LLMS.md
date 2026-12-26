@@ -293,7 +293,7 @@ tightly than `∪`. Set operations produce new sets.
   `ctz(x)` and the 32-bit `clz32`/`ctz32`/`popcount32`)
 - **String**: `"hello"`, with `[expr]` interpolation
 - **Bool**: `true`, `false`
-- **Nil**: `nil`
+- **Nil**: `nil` — reading a name nothing defines is a compile error, not nil
 - **Symbol**: `:name`
 - **Array**: `[1, 2, 3]`
 - **Hash**: `{key: value}`
@@ -302,7 +302,8 @@ tightly than `∪`. Set operations produce new sets.
 - **StringBuffer**: `StringBuffer()` (mutable UTF-8 builder, `.append`, `.to_s`)
 - **Currency**: `$3.50`, `25¢` — and percent literals: `price - 15%`
 - **Quantity**: `5 kg`, `100 mph`, compound `9.8 m/s²`, `1 J·s` — scientific
-  notation with digit grouping works too: `6.626_070_15e-34 J·s`
+  notation with digit grouping works too: `6.626_070_15e-34 J·s`. A word no
+  unit table knows is a unit of its own: `5 widgets`
 - **Unit conversion pipe**: `1 acre | sqft`, `5 m/s | km/h`, `1 J | eV(3)`
   (bare compound/mixed-case spellings; `(N)` = rounding digits) — also inside
   interpolation: `"[speed | km/h(1)]"`. Bare numbers attach the unit

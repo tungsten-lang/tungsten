@@ -94,7 +94,7 @@ Names are resolved in an _environment_: a chain of variable maps with a current 
 | Class / constant | `Name`, `A:B` | Lexical / namespace lookup |
 | Keyword singleton | `self`, `true`, `false`, `nil` | Language-defined |
 
-Assignment to a bare identifier creates or updates a local variable in the current local scope. Reading an unbound local is an error.
+Assignment to a bare identifier creates or updates a local variable in the current local scope. Reading an unbound local is an error, reported before the program runs when the implementation can tell. A number, a space and an unbound word (`5 widgets`) is not such a read: it is a quantity in a unit of that name.
 
 ### 4.3.2 Method scope
 

@@ -94,6 +94,19 @@ spells differently (for example `print`, `def`, `class`).
 **Fix:** Use Tungsten surface forms: `<<` to print, `->` for methods, `+ Name`
 for classes. See `doc/TUNGSTEN_FOR_LLMS.md`.
 
+## E_LOWER_UNDEFINED_NAME
+
+A name is read that nothing defines: no assignment to it reaches this scope,
+and it is not a parameter, a function, a method on self, a class, a unit or a
+constant. The message suggests the closest name in scope when there is one.
+
+A number followed by an unknown word is not this error: `5 widgets` is a
+quantity in a unit called `widgets`. The word alone (`mass * widgets`) is.
+
+**Fix:** Correct the spelling, or assign the name before the line that reads
+it. A class from another file needs a `use` of that file, or an `auto` line in
+`core/tungsten.w` when it belongs to the standard library.
+
 ## E_LOWER_TYPED_ARG_MISMATCH
 
 A function with this name and arity is declared with a typed signature, but the
@@ -552,8 +565,8 @@ signatures (`-> f(a) (i64) i64` and `-> f(a) (f64) f64`).
 A name in a string interpolation could not be resolved. For example,
 `"[10-to-3]"` subtracts the value of `to` and then subtracts three.
 
-Define the missing variable or method. For literal bracketed text, escape
-the opening bracket as in `"\[10-to-3]"`.
+**Fix:** Define the missing variable or method. For literal bracketed text,
+escape the opening bracket as in `"\[10-to-3]"`.
 
 ## E_LOWER_RESERVED_INTRINSIC
 

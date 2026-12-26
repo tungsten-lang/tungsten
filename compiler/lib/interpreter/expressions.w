@@ -482,24 +482,6 @@ INTERPRETER_I64_MAX = 9223372036854775807
         tn = w_type_name(left)
         if tn == "Quantity" || tn == "Array" || tn == "Decimal" || tn == "Int"
           return ccall("w_quantity_pipe", left, "" + pu[:name], pu[:digits])
-    if node_op == :STAR && current_self() == nil
-      # Script-level multiplication operands that are undefined bare
-      # names resolve as symbolic 1·name unit factors (mirrors `2x`
-      # juxtaposition and the compiled :STAR rewrite); inside class
-      # bodies implicit-self dispatch keeps sole ownership of bare names.
-      star_l = ast_get(node, :left)
-      star_r = ast_get(node, :right)
-      star_lv = nil
-      if is_ast_node?(star_l) && ast_kind(star_l) == :var
-        star_lv = eval_var(star_l, env, true)
-      else
-        star_lv = evaluate(star_l, env)
-      star_rv = nil
-      if is_ast_node?(star_r) && ast_kind(star_r) == :var
-        star_rv = eval_var(star_r, env, true)
-      else
-        star_rv = evaluate(star_r, env)
-      return maybe_wrap_int_arith(node_op, apply_binary_op(node_op, star_lv, star_rv), star_lv, star_rv, star_l, star_r, env)
     if node_op == :LSHIFT && ast_get(node, :left) != nil && ast_kind(ast_get(node, :left)) == :var
       left = evaluate(ast_get(node, :left), env)
       if type(left) == "String"

@@ -15,7 +15,7 @@ else
 
 gpu_emitter = CompilerGPUEmitter.new()
 if compiler_image_kind == "metal"
-  gpu_emitter = MetalCompilerGPUEmitter.new()
+  gpu_emitter = compiler_image.gpu_emitter()
 
 args = argv()
 if args.size() == 0
@@ -529,7 +529,7 @@ if cross_target != "" && cross_sysroot == "" && (cross_target.index("apple") != 
     cross_sysroot = detected_sysroot
 # Handle --wit / --repl (interactive pure-Tungsten REPL)
 if wit_mode
-  REPL.new(Interpreter.new([]), jit_mode, hot_mode).start()
+  compiler_image.start_repl(jit_mode, hot_mode)
   exit 0
 
 # Handle -e (eval) mode
@@ -595,7 +595,7 @@ if eval_code != nil
       else
         system("rm -f " + dev_runtime_shell_quote(eval_path))
     elsif interpret_mode
-      interp = Interpreter.new(script_args)
+      interp = compiler_image.interpreter(script_args)
       interp.run(eval_code, "(eval)")
     else
       eval_path = materialize_eval_source(eval_code)
@@ -676,7 +676,7 @@ if command == "run"
   begin
     if interpret_mode
       source = read_file(file_path)
-      interp = Interpreter.new(script_args)
+      interp = compiler_image.interpreter(script_args)
       interp.run(source, file_path)
     else
       run_status = run_compiled_program(file_path, script_args)
@@ -789,7 +789,7 @@ elsif command == "compile-batch"
         if batch_worker_dir != nil
           ccall("w_setenv", "TUNGSTEN_LL_PATH", batch_worker_dir + "/" + batch_file_index.to_s() + ".ll")
         implicit_ll = uses_implicit_ll_path() ## bool
-        ll_path = emit_ir(fp, emit_wire, verbose, intern_algo, bin + ".sidemap", emit_ll_only, build_defines, no_static_slab)
+        ll_path = emit_ir(fp, emit_wire, verbose, intern_algo, bin + ".sidemap", emit_ll_only, build_defines)
         if ll_path != nil
           if !emit_ll_only
             ll_jobs.push({ll: ll_path, bin: bin, source: fp, implicit_ll: implicit_ll})

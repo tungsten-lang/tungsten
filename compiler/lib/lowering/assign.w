@@ -420,18 +420,32 @@
     delta_node = Tungsten:AST:BinaryOp.new(Tungsten:AST:Var.new(delta_base), :MINUS, Tungsten:AST:Call.new(Tungsten:AST:Parg.new(1), delta_base, [], nil))
     return lower_expression(ctx, delta_node)
 
+  # Assigned on another path, later in a loop, or by the function around this
+  # closure: legal, and nil until then. The slot makes a later assignment
+  # visible when the loop comes back here.
+  if name_assigned_in_scope?(ctx, name)
+    lac = ctx[:local_assignment_counts]
+    if lac == nil || lac[name] == nil || raw_type != nil
+      return typed_value(:i64, w_nil.to_s())
+    temp = next_temp(wfn)
+    emit_wire_load_i64(wfn, ensure_var_slot(wfn, name), temp)
+    return typed_value(:i64, temp)
+
   # Implicit self dispatch: inside a class, bare `foo` resolves as self.foo().
   # This handles accessor methods (ro/rw) and any zero-arg instance method.
-  if ctx[:class_name] != nil
+  if ctx[:class_name] != nil && method_name_defined?(mod, name)
     return lower_implicit_self_bare_method(ctx, name)
 
-  # A complete interpolation such as \[10-to-3] can still contain an
-  # unresolved name. Diagnose it after normal variable and method lookup.
-  if ctx[:interpolation] != nil
-    raise compile_error_for_node(:E_LOWER_INTERPOLATION_NAME, "Undefined variable or method '[name]' in string interpolation", ctx[:source_path], ctx[:interpolation])
+  # `self` outside a class is nil.
+  if name == "__self"
+    return typed_value(:i64, w_nil.to_s())
 
-  # Undefined variable — treat as nil
-  typed_value(:i64, w_nil.to_s())
+  # `Mat$f64_rm_rn`: an instance of a generic class that was never made, since
+  # its arguments are only known when the program runs (`Mat<T, rm, rn>`). The
+  # template is defined, so this is not an undefined name; it stays nil.
+  if unset_build_define?(name) || name.include?("$")
+    return typed_value(:i64, w_nil.to_s())
+  raise_undefined_name(ctx, name)
 
 # `$name` — always a real global read (@global.<name>), regardless of
 # which function/method body it appears in. Contrast lower_var above,

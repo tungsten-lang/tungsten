@@ -13,6 +13,7 @@ use wire
 use target
 use naming
 use error_formatter
+use name_hints
 use hashing
 # Cross-tower dependencies the workers reference through the flat
 # namespace: unit superscripts (ops.w's quantity desugar) live in the
@@ -48,6 +49,7 @@ use lowering/control_flow
 use lowering/poly_sum
 use lowering/pipeline_fusion
 use lowering/views
+use lowering/undefined_names
 use lowering/assign
 use lowering/calls
 use lowering/method_call

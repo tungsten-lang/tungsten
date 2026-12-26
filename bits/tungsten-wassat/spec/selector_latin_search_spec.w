@@ -145,3 +145,5 @@ describe "Selector Latin finite-domain search" ->
     r = wassat_qg_fixture([], [], 3, false, 0, 1)
     expect(r[0]).to eq(0)
     expect(r[1][8]).to eq(3)
+
+spec_summary

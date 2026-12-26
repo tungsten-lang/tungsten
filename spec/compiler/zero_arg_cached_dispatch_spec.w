@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall_nobox 'w_is_wire_extern'
 # Focused coverage for the dedicated zero-argument inline-cache entry point.
 # The source-level checks exercise native-wrapper caches, exact arity-zero
 # source methods, inherited lookup, cache-key changes, nil-filled fallback to

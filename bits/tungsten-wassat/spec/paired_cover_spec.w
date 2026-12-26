@@ -49,3 +49,5 @@ describe "Paired exactly-one cover" ->
   it "reports an expired search as inconclusive" ->
     r = wassat_paired_cover(paired_example(true,false),clock_ms()-1,i64[2])
     expect(r["status"]).to eq(0)
+
+spec_summary

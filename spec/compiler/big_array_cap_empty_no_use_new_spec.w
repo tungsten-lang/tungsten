@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall 'w_big_array_new'
 # No `use` and no BigArray class reference: this file is autoloaded solely by
 # the exact w_big_array_new result-class hook.
 

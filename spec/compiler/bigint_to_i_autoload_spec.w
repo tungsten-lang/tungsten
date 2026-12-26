@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: 'to_i' takes 0 arguments, got 3
 # BigInt#to_i is source-only. Heap integers must autoload BigInt without an
 # explicit core import and preserve the exact receiver allocation/bit pattern.
 

@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: undefined method 'build_program_index_leaf_kids'
 # Focused regression coverage for raw_int_candidate_map's monotone
 # fixed-point pruning.  The analyzer starts by assuming every untyped local
 # assignment is machine-int-shaped, then repeatedly removes invalid candidates

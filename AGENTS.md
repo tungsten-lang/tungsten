@@ -13,7 +13,7 @@ and its interpreter are written in Tungsten.
 
 ```text
                                 ┌→ interpreter (run --interpret, REPL)
-Source → Lexer → Parser → AST ──┼→ WIRE → LLVM IR → clang → native binary / wasm32
+Source → Lexer → Parser → AST ──┼→ WIRE → LLVM IR → Cinder or clang → native binary
                                 └→ metal_emitter → MSL / CUDA / WGSL (@gpu fn)
 ```
 
@@ -21,8 +21,13 @@ Source → Lexer → Parser → AST ──┼→ WIRE → LLVM IR → clang → 
 compiler's own IR. Bare runs exec a cached binary, and the tree-walking
 interpreter is opt-in. The Ruby implementation (`--ruby`) is a separate
 implementation of the same language and the fallback before a compiler is
-built. GPU dialect options are in `doc/gpu-cuda.md`, and the wasm32 build lives
-in `wasm/`.
+built. GPU dialect options are in `doc/gpu-cuda.md`, and the wasm32 build of
+the interpreter, which does not build at present, is in `wasm/`.
+
+Cinder (`bits/tungsten-cinder`) is the default backend and linker on macOS
+arm64 and on Linux x86-64 and arm64, once `bin/tungsten build` has built it.
+`--clang` or `TUNGSTEN_BACKEND=clang` selects clang; other targets always use
+it.
 
 A language change must behave the same in the compiler, the interpreter, and
 the Ruby implementation.
@@ -153,8 +158,8 @@ suites/      per-checkout spec, parity, and benchmark caches
 ```
 
 - Every entry's name is a fingerprint of what determines its bytes. What is
-  shared between checkouts is keyed by content (runtime objects by every file
-  in `runtime/`, stages and compilers by the compiler sources, bits by a
+  shared between checkouts is keyed by content (runtime archives by every file
+  in `core/runtime/`, stages and compilers by the compiler sources, bits by a
   manifest of each source file the compiler read plus the compiler binary) and
   is built so its bytes do not name the checkout: stages, images and
   in-checkout bits are compiled from the root, by relative path, with
@@ -202,16 +207,21 @@ suites/      per-checkout spec, parity, and benchmark caches
 - `compiler/`: the self-hosted compiler. `compiler/tungsten.w` is the entry
   point, and `compiler/lib/` holds its modules.
 - `core/`: the standard library. `core/tungsten.w` is its autoload manifest.
-- `runtime/`: the C runtime compiled programs link against: GC, event loops,
-  HTTP/2 and HTTP/3, TLS, Metal and MLX bridges, and the SIMD lexer tables
-  (`runtime/SIMD_LEXER.md`). `runtime/sources.txt` is the one list of its
-  translation units, read by every build of the runtime (the compiler's
-  links, `build.w`, `bootstrap.sh`, `runtime/Makefile`, wasm): a new runtime
-  file is a line there, and `scripts/test-runtime-sources.sh` fails until it
-  is.
+- `core/runtime/`: the runtime compiled programs link against, written in
+  Tungsten: GC, scheduler and event loop, TLS and zstd, and the Metal and
+  media bridges. `core/runtime/program_slice.w` is its entry point: a new
+  runtime file is a `use` line there, and `scripts/test-runtime-sources.sh`
+  fails until it is.
+- `runtime/`: C headers for code that calls the runtime from C (`wvalue.h`,
+  `runtime.h`, `event_loop.h`) and for the stage-0 VM
+  (`ast_schema_generated.h`, `wire_schema_table.h`), and notes on the lexer
+  tables (`SIMD_LEXER.md`). It holds no C sources, and `sources.txt` lists
+  none.
 - `implementations/`: the bootstrap hosts `c/`, `ruby/`, and `spinel/`.
-- `languages/`: lexers for other languages, written in Tungsten, with
-  precomputed `.lex16`, `.lex32`, and `.lex64` tables.
+- `languages/`: other languages, written in Tungsten: engines for JavaScript
+  (`js/`), Ruby (`ruby/`) and WebAssembly (`wasm/`), lexers for C and JSON, and
+  a tokenizer for OpenAI models. `languages/tungsten/` holds Tungsten's own
+  lexer, whose precomputed `.lex32` and `.lex64` tables the compiler reads.
 - `bits/`: Tungsten packages, such as `tungsten-lsp`, `tungsten-wassat`,
   `tungsten-metaflip`, and `tungsten-rung`.
 - `bin/`: `tungsten` (the CLI), `tungsten-compiler` (the installed stage 2),

@@ -1,4 +1,4 @@
-# spec: compiled slow -- interpreter: no block given
+# spec: compiled slow -- interpreter: takes more than 40 s
 # Multivariate factorization over finite fields (Hensel lifting) regressions.
 # Run both ways:
 #   bin/tungsten run spec/core/algebra_polynomial_factor_multivariate_spec.w

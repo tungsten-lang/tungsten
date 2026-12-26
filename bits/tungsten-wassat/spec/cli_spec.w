@@ -1,3 +1,4 @@
+# spec: compiled -- the interpreter runs Thread.new inline, so the spinning worker it waits on never stops
 use spec
 use ../lib/wassat
 use ../../tungsten-wrat/lib/wrat

@@ -126,4 +126,26 @@ tools/venv/bin/python -I tools/prep_photos.py > /dev/null
                 with self.assertRaisesRegex(ValueError,'failed check'): t.publish('render')
             self.assertEqual((root/'dest.mp4').read_bytes(),b'previous output')
 
+    def test_compile_key_follows_the_runtime_sources(self):
+        # A toolchain checkout as it is now: the runtime is core/runtime/*.w.
+        with tempfile.TemporaryDirectory() as d:
+            tw=pathlib.Path(d)/'toolchain'; root=pathlib.Path(d)/'film'
+            for name in ('bin/tungsten-compiler','bin/tungsten','apps/studio/studio.w','core/media/transcode.w','core/runtime/sys.w','film.w'):
+                path=(root if name=='film.w' else tw)/name
+                path.parent.mkdir(parents=True,exist_ok=True); path.write_text(name)
+            (root/'tools').mkdir(); (root/'tools/tw.json').write_text(json.dumps({'tungsten':str(tw)}))
+            with mock.patch.dict('os.environ',{},clear=True):
+                t=Toolkit(root)
+                built=[]
+                def build(args,**kw): built.append(args); pathlib.Path(args[2]).write_text('binary')
+                with mock.patch.object(t,'call',side_effect=build):
+                    t.compile('film.w',root/'film'); t.compile('film.w',root/'film')
+                    self.assertEqual(len(built),1)
+                    (tw/'core/runtime/sys.w').write_text('changed')
+                    t.compile('film.w',root/'film')
+                    self.assertEqual(len(built),2)
+                files=mock.Mock(episode=root/'film.w',resolved_path=root/'film.w')
+                with mock.patch.object(t,'project',return_value=files): recorded=t.provenance()
+            self.assertIn(str((tw/'core/runtime/sys.w').resolve()),recorded)
+
 if __name__=='__main__': unittest.main()

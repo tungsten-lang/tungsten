@@ -1,3 +1,4 @@
+# spec: compiled -- interpreter: takes more than 60 s
 # Solver specs, built on well-known propositional test cases.
 #
 # The families here are the standard ones used to shake out SAT solvers:

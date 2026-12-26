@@ -10,8 +10,8 @@
 # Folders:
 #   spec/parity/                cross-engine transcript diff (scripts/parity.sh)
 #   spec/api/                   API contract lane (RUN_API_SPECS=1)
-#   bits/tungsten-wassat/spec/  wassat lane (rake spec:bits)
-#   bits/tungsten-wrat/spec/    wrat lane (rake spec:bits)
+#   bits/tungsten-wassat/spec/  wassat lane (rake spec:bits), interpreted
+#   bits/tungsten-wrat/spec/    wrat lane (rake spec:bits), interpreted
 #   everything else             compiled and interpreted
 #
 # Header lines, anywhere in the comment block at the top of the file:
@@ -25,9 +25,11 @@
 #   # spec: interpreter-rejects -- TEXT     interpreted run must fail with TEXT
 #   # spec: slow                            schedule first in the compiled wave
 #   # spec: fast                            also in the FAST=1 slice, per engine
-# Lane words combine, as in `# spec: core interpreter`. Classification fails
-# closed on an unknown word, a skip without a reason, or a lane word on a spec
-# whose folder already decides its lane.
+# Lane words combine, as in `# spec: core interpreter`. In the wassat and wrat
+# folders `compiled` keeps the folder's lane and runs that spec compiled
+# instead of interpreted. Classification fails closed on an unknown word, a
+# skip without a reason, or any other lane word on a spec whose folder already
+# decides its lane.
 #
 # Usage:
 #   scripts/spec-lanes.sh                    validate every tracked spec
@@ -81,7 +83,7 @@ spec_scan() {
       if (text == "") printf "%s\t%s\n", path, lane
       else printf "%s\t%s\t%s\n", path, lane, text
     }
-    function flush(   folder, w, nlanes, lanes_compiled, lanes_interp) {
+    function flush(   folder, bit_folder, w, nlanes, lanes_compiled, lanes_interp) {
       if (path == "") return
       if (path !~ /_spec\.w$/ && !tagged) return
       folder = ""
@@ -95,8 +97,14 @@ spec_scan() {
         emit("exclude", skip_reason); return
       }
       if (folder != "") {
-        for (w in has) { emit("!", "the " folder " folder decides this lane; remove " w); return }
-        emit(folder, ""); return
+        bit_folder = folder == "wassat" || folder == "wrat"
+        for (w in has) {
+          if (bit_folder && w == "compiled") continue
+          emit("!", "the " folder " folder decides this lane; remove " w); return
+        }
+        emit(folder, "")
+        if ("compiled" in has) emit(folder "-compiled", "")
+        return
       }
       nlanes = 0
       if ("compiled" in has)            { emit("compiled", ""); nlanes++; lanes_compiled = 1 }
@@ -154,6 +162,11 @@ spec_scan() {
   ' "${files[@]}"
 }
 
+# Does FILE's folder and header put it in LANE?
+spec_in_lane() {
+  spec_scan "$1" | awk -F'\t' -v lane="$2" '$2 == lane { found = 1 } END { exit !found }'
+}
+
 # Text after `--` on a file's `# spec: WORD -- TEXT` line, such as the
 # expected diagnostic of a -rejects spec.
 spec_header_text() {
@@ -177,6 +190,7 @@ spec_reset_lanes() {
   interpreter_specs=(); interpreter_reject_specs=()
   core_specs=(); metal_specs=(); api_specs=(); parity_specs=()
   wassat_specs=(); wrat_specs=(); fast_compiled=(); fast_interp=()
+  wassat_compiled_specs=(); wrat_compiled_specs=()
   exclude_specs=(); spec_skip_rows=(); spec_errors=()
 }
 
@@ -199,6 +213,8 @@ spec_load_rows() {
       parity) parity_specs+=("$path") ;;
       wassat) wassat_specs+=("$path") ;;
       wrat) wrat_specs+=("$path") ;;
+      wassat-compiled) wassat_compiled_specs+=("$path") ;;
+      wrat-compiled) wrat_compiled_specs+=("$path") ;;
       fast-compiled) fast_compiled+=("$path") ;;
       fast-interp) fast_interp+=("$path") ;;
       exclude) exclude_specs+=("$path"); spec_skip_rows+=("$path"$'\t'"$text") ;;
@@ -285,6 +301,10 @@ spec_print_lane() {
       printf '%s\n' "${wassat_specs[@]+"${wassat_specs[@]}"}" ;;
     wrat)
       printf '%s\n' "${wrat_specs[@]+"${wrat_specs[@]}"}" ;;
+    wassat-compiled)
+      printf '%s\n' "${wassat_compiled_specs[@]+"${wassat_compiled_specs[@]}"}" ;;
+    wrat-compiled)
+      printf '%s\n' "${wrat_compiled_specs[@]+"${wrat_compiled_specs[@]}"}" ;;
     exclude)
       printf '%s\n' "${exclude_specs[@]+"${exclude_specs[@]}"}" ;;
     skips)

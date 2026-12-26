@@ -313,6 +313,64 @@ for backend in default clang; do
   fi
 done
 
+# Every option the help lists exists: the command line must not answer
+# "Unknown flag" to one of its own documented options. A value option gets a
+# value of the right kind; anything else about the run is not judged here.
+printf '<< 1\n' >"$TMP/opt.w"
+documented=0
+while IFS= read -r option; do
+  flag="${option%% *}"
+  value=()
+  case "$option" in
+    *' EXPRESSION') value=('<< 1') ;;
+    *' N') value=(1) ;;
+    *' CPU') value=(native) ;;
+    *' TRIPLE') value=("$("${TUNGSTEN_CC:-clang}" -print-target-triple)") ;;
+    *' PATH') printf '<plist version="1.0"><dict/></plist>\n' >"$TMP/Info.plist"; value=("$TMP/Info.plist") ;;
+    *' FILE') value=("$TMP/opt-out") ;;
+  esac
+  source=("$TMP/opt.w")
+  case "$flag" in
+    -h|'-?'|--help|--version|--copyright|-e|--eval) source=() ;;
+    # Profiling is a whole flame run, and --portable belongs to `build`.
+    -P|--profile|--portable) continue ;;
+  esac
+  "$TUNGSTEN" "$flag" ${value[@]+"${value[@]}"} ${source[@]+"${source[@]}"} </dev/null >"$TMP/option.out" 2>&1 || true
+  if grep -q '^Unknown flag: ' "$TMP/option.out"; then
+    printf 'tungsten --help lists %s, which the command line rejects\n' "$flag" >&2
+    exit 1
+  fi
+  documented=$((documented + 1))
+done < <(awk '
+  /^OPTIONS$/ { on = 1; next }
+  /^[A-Z]/ { on = 0 }
+  on && /^    (-|    --)[^ ]/ && !/;/ {
+    sub(/^ +/, "")
+    n = split($0, spelling, /, */)
+    split(spelling[n], last, " ")
+    metavar = last[2]
+    for (i = 1; i <= n; i++) {
+      split(spelling[i], word, " ")
+      print word[1] (metavar == "" ? "" : " " metavar)
+    }
+  }
+' "$ROOT/doc/TUNGSTEN.md")
+if [[ "$documented" -lt 30 ]]; then
+  printf 'read only %s options from doc/TUNGSTEN.md\n' "$documented" >&2
+  exit 1
+fi
+
+# A syntax error exits 1, as the help says.
+printf -- '-> f(x\n  x +\n' >"$TMP/syntax.w"
+set +e
+"$TUNGSTEN" "$TMP/syntax.w" >/dev/null 2>&1
+syntax_status=$?
+set -e
+if [[ "$syntax_status" -ne 1 ]]; then
+  printf 'a syntax error exited %s, not the documented 1\n' "$syntax_status" >&2
+  exit 1
+fi
+
 "$TUNGSTEN" debug --help >"$TMP/debug-help.out"
 grep -q '^Usage: tungsten debug' "$TMP/debug-help.out"
 set +e
@@ -330,4 +388,4 @@ if [[ "$debug_child_status" -ne 7 ]]; then
   exit 1
 fi
 
-printf 'CLI check, GPU preflight, use-cycle, -o path, debug, explain, gpu-bench, and exit-status contracts: ok\n'
+printf 'CLI check, documented options, GPU preflight, use-cycle, -o path, debug, explain, gpu-bench, and exit-status contracts: ok\n'

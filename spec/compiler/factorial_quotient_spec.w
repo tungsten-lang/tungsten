@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: takes more than 40 s
 # Compiled-only cancellation regression. Expanding these factorials would
 # require a trillion iterations; lowering must retain only the small tail.
 -> check(name, got, want)

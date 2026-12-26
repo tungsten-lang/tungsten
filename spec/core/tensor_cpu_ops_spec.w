@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall 'w_blas_ew_f32'
 # CPU Tensor output-allocation and numeric-operation regression coverage.
 
 use core/blas

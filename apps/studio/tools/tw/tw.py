@@ -46,10 +46,10 @@ class Toolkit:
         source=pathlib.Path(source)
         if not source.is_absolute(): source=self.root/source
         out=pathlib.Path(out)
-        inputs=[source,self.tw/'bin/tungsten-compiler',self.tw/'runtime/runtime.c']
-        # Studio and tools can use core/runtime: include their current state in the key.
-        for tree,exts in [('apps/studio',{'.w'}),('core/media',{'.w'}),('runtime/media',{'.c','.m','.h'})]:
-            inputs.extend(p for p in (self.tw/tree).rglob('*') if p.suffix in exts)
+        inputs=[source,self.tw/'bin/tungsten-compiler']
+        # Studio and tools link the runtime in core/runtime: include its current state in the key.
+        for tree in ('apps/studio','core/media','core/runtime'):
+            inputs.extend((self.tw/tree).rglob('*.w'))
         key=hashlib.sha256()
         for p in sorted(set(inputs)):
             key.update(str(p).encode()); key.update(p.read_bytes())
@@ -247,11 +247,11 @@ class Toolkit:
         return dict(ok=True,media='native.json',video='video.json',qc=[r['sha256'] for r in qc])
 
     def provenance(self):
-        paths=[self.root/'tools/tw.json',self.tw/'bin/tungsten-compiler',self.tw/'bin/tungsten',self.tw/'runtime/runtime.c']
+        paths=[self.root/'tools/tw.json',self.tw/'bin/tungsten-compiler',self.tw/'bin/tungsten']
         for short in (False,True):
             project=self.project(short)
             paths += [project.episode,project.resolved_path]
-        for tree in ('apps/studio','runtime/media','core/media'):
+        for tree in ('apps/studio','core/runtime','core/media'):
             paths += [p for p in (self.tw/tree).rglob('*') if p.suffix in ('.py','.w','.c','.m','.h')]
         result={str(p):sha256(p) for p in sorted(set(paths))}
         result['environment']={key:os.environ.get(key) for key in ('SHARE_CODEC','SHARE_KBPS','STUDIO_ENCODER','STUDIO_VT_SESSION','STUDIO_TW')}

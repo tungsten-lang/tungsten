@@ -158,3 +158,5 @@ describe "Clause-checked affine design obstruction" ->
     f["flat_lits"][0] = 0
     expect(wassat_affine_design_refute(f, m, i64[2])).to eq(0)
     expect(m[23]).to eq(0)
+
+spec_summary

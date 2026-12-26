@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: fails check 'f64 NaN-seed max'
 # Fused slash-pipelines over TYPED arrays — correctness matrix.
 #
 # Regression spec for the 2026-08-28 fix: the fused pipeline loop read every

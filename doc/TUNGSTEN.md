@@ -11,8 +11,7 @@ SYNOPSIS
 
     tungsten [--check] [--debug] [--eval] [--lex] [--parse] [--profile]
              [--ast] [--canonical-ast] [--wire] [--ll]
-             [-I dir]
-             [-e expression | file...] [--] [arguments]
+             [-e expression | file] [--] [arguments]
 
     tungsten [--copyright | --version]
 
@@ -27,7 +26,7 @@ DESCRIPTION
     Tungsten's official package manager is Bit.
 
 COMMANDS
-    tungsten with no command runs FILE (compiling or interpreting as needed).
+    tungsten with no command compiles FILE and runs it, like `run`.
 
     compile FILE         Compile a .w file to a native binary (-o FILE)
     check FILE           Parse and lower a .w file without emitting code
@@ -90,9 +89,12 @@ COMMANDS
                          algorithm suite (--suite), or bignum suite (bignum)
     autotune             Sweep runtime and memory parameters for the host CPU
     media                Verify/probe media masters and run sync tests
-    gpu-check            Verify GPU toolchain and kernel compilation
-    wasm                 Build or test the wasm32 interpreter target
-    notes                Generate release notes from git history
+    gpu-check FILE       Check that FILE's @gpu fns stay inside the subset
+                         every GPU emitter supports, without running it
+    wasm FILE            Compile top-level i64 functions to a wasm32 module
+                         (experimental; --out FILE)
+    notes [FILE]         Open a .tnotes document in the Tungsten Notes app
+                         (macOS; built on first use)
     bit ...              The Bit package manager (install, new, search, ...)
     cinder ...           Pure-Tungsten native backend, JIT, and object compiler
     rung ...             Run the Rung model-ladder improver (bits/tungsten-rung)
@@ -143,16 +145,8 @@ OPTIONS
         Print a stable, source-location-free AST encoding for differential
         frontend tests and other machine comparisons. Does not run the program.
 
-    -a, --autosplit
-
-        When used with -n or -p, executes `$F = $_.split` at the beginning of
-        each loop.
-
     -c, --check
         Check syntax and exit without executing. Prints '200 OK' on success.
-
-    -C, --[no-]color
-        Enable color output, on by default.
 
     -d, --debug
         Include debug symbols, development safety checks, and full runtime
@@ -164,24 +158,15 @@ OPTIONS
     -e, --eval EXPRESSION
         Execute an expression, often for CLI one-liners.
 
-    -E, --[no-]environment
-        Ignore environment variables that modify the behavior of the interpreter.
-
-    -F, --field PATTERN
-        Specify Tungsten.input_field_separator.
-
-        Enables auto-split mode when used with -n or -p.
-
-        Splits input line into fields and assigns to $1, $2, etc.
-
     -h, -?, --help
         Print help message.
 
     -i, --interactive
-        Interactive mode. If -e is passed, start REPL after evaluating expression.
+        Start the REPL, like `tungsten console`. Not combined with -e.
 
-    -I, --include DIR
-        Expand DIR and add to Tungsten.load_paths.
+        --interpret
+        Run the program on the tree-walking interpreter instead of compiling
+        it.
 
     -j, --jobs N
         Number of deterministic compile-batch emission workers. Auto mode uses
@@ -198,24 +183,12 @@ OPTIONS
         (bits/tungsten-cinder) instead of invoking clang. Also selected by
         TUNGSTEN_BACKEND=cinder.
 
-    -n
-        Causes Tungsten to assume the following loop around your
-        script, which makes it iterate over filename arguments
-        somewhat like sed -n or awk.
-
-            ... while gets
-
-    -p, --print
-        Similar to -n, but print the result for each loop.
-
     -P, --profile
         Profile with tungsten-flame
 
-    -O, --optimize
-        Enable optimizations.
-
-    -q, --quiet
-        Enable quiet mode.
+    -O, -O0, -O1, -O2, -O3, -Ofast
+        Set the optimization level of the native code. -O is -O2; -Ofast also
+        selects fast floating point. Without one, the build profile decides.
 
     -r, --release
         Compile with the release optimization profile: -O3, full LTO, no
@@ -254,9 +227,6 @@ OPTIONS
         With build/bootstrap, generate the documented x86-64-v2 and x86-64-v3
         release binaries under build/releases/<triple>/<cpu>/.
 
-    -t, --threads
-        Max number of threads.
-
     -v
         Enables verbose mode. Tungsten will print its version at the
         beginning. If this switch is given, and no other switches are
@@ -268,17 +238,8 @@ OPTIONS
     -o, --out FILE
         Write compiled binary to FILE (for .w files).
 
-    -w, --[no-]warnings
-        Enable warnings.
-
         --wire
         Print the lowered Tungsten IR (WIRE).
-
-    -x, --coverage
-        Enable code coverage.
-
-    -X, --no-rc
-        Skip loading ~/.tungstenrc.
 
 DEVELOPER OPTIONS
     These flags are for compiler authors and bootstrap maintainers. Day-to-day
@@ -304,14 +265,13 @@ DEVELOPER OPTIONS
 
 EXIT STATUS
     0 success
-    1 error
-    2 syntax error
+    1 error: a syntax or compile error, an unknown option, or an exception the
+      program did not rescue
+    2 wrong arguments to a command such as `explain` or `clean`
+
+    A program that calls exit(N) ends with status N.
 
 ENVIRONMENT
-    W_DEBUG
-    W_HOME
-    W_PATH
-    W_VERBOSE
     TUNGSTEN_BUILD_STORE
         The build store: one directory of reusable build artifacts shared by
         every checkout, worktree and installed toolchain, so identical work is

@@ -1,4 +1,4 @@
-# spec: skip -- never listed in the wassat lane; not triaged because the whole lane fails interpreted with 'no block given'
+# spec: compiled -- interpreter: passes, but takes 50 s
 use spec
 use ../lib/wassat
 
@@ -31,3 +31,5 @@ describe "Large lazy proof artifact" ->
     art = pre.artifact
     expect(art["clauses"].size).to eq(0)
     expect(art["gids"].size).to eq(50001)
+
+spec_summary

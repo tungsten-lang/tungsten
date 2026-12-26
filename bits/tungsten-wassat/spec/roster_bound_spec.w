@@ -155,3 +155,5 @@ describe "Original-clause roster bounds" ->
     f = roster_test_formula()
     expect(wassat_roster_refute(f, i64[2], i64[2])).to eq(0)
     expect(wassat_roster_refute(f, i64[64], i64[1])).to eq(0)
+
+spec_summary

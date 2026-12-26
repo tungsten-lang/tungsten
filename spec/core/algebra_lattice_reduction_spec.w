@@ -1,4 +1,4 @@
-# spec: compiled slow
+# spec: compiled slow -- interpreter: ## big is ignored, so products wrap at 64 bits
 # Exact Gram-matrix LLL reduction and number-field ideal generators.
 
 use algebra

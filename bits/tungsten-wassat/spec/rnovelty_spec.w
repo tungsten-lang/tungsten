@@ -80,3 +80,5 @@ describe "R-Novelty+ model search" ->
     g = wassat_parse_cnf_native("p cnf 2 1\n0\n")
     expect(wassat_rnovelty(g,stop,work,1) == nil).to eq(true)
     expect(work[0]).to eq(0)
+
+spec_summary

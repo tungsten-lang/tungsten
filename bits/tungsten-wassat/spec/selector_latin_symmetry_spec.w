@@ -87,3 +87,5 @@ describe "input-derived selector symmetry certificate" ->
     wassat_qg_assert_eq(counts[0], 1)
     wassat_qg_assert_eq(terms[0], 1)
     wassat_qg_assert_eq(terms[1], 9)
+
+spec_summary

@@ -3649,7 +3649,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
             nm = r[0].text
             res_nm = @session.elab.resolve_const_name(nm)
             if r.size == 1 && @session.k.defs.has_key?(res_nm)
-              rules.push(make_rule(@d, @session.k.defs[res_nm], res_nm, false))
+              rules.push(@d.definition_rule(res_nm, false))
               @session.eqns_of(res_nm).each -> (eqth)
                 rules.push(named_equation(eqth, res_nm))
             else
@@ -3910,7 +3910,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
         th = nm == nil ? nil : @k.defs[nm]
         if th == nil
           fail("ring: " + part[0].text + " is not a definition")
-        rules.push(make_rule(@d,th,nm))
+        rules.push(@d.definition_rule(nm))
       delta = Simp.new(@d,rules).delta_once(c)
       if delta != nil
         # Keep the conversion. Fitting the expanded proof back to the

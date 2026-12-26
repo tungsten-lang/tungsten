@@ -458,6 +458,8 @@
 
   -> realize_vector(job)
     offset = job.mode == :vector ? 0 : @m
+    if @search != nil && !@search.accepts?(offset+@d)
+      return false
     fill_vector(job,offset)
     frame = BracketFrame.new(@table,@system,offset)
     @diagonal = frame.diagonal
@@ -503,6 +505,8 @@
       return realize_vector(job)
     @start = @m+job.basis.size
     @n = @start+job.copies*@d
+    if @search != nil && !@search.accepts?(@n)
+      return false
     @table = []
     @n.times -> (_) @table.push(Array.new(@n,nil))
     @diagonal = @system.diagonal.dup()
@@ -517,15 +521,15 @@
     @degrees = @gradings.relative(fixed)
     if @degrees == nil
       @period = 2
-      @degrees = @gradings.parity(@table,fixed)
-      if @degrees == nil
-        return false
+      # Several copy pairs can give independent relative gradings.
+      # The parity of a module input remains canonical in that case.
+      @degrees = @gradings.parity(@table,fixed) || (Array.new(@start,0)+Array.new(@n-@start,1))
     finish()
 
-  -> build(limit = 4, modes = nil, height = nil)
+  -> build(limit = 4, modes = nil, height = nil, dimension = nil)
     if !projections()
       return nil
-    @search = ConstructionSearch.new(self,@d,@omega,height)
+    @search = ConstructionSearch.new(self,@d,@omega,height,dimension)
     @fit = @search.discover(limit,modes || [:vector,:none,:patterns,:diagonal,:full])
     @fit == nil ? nil : self
 
@@ -892,13 +896,15 @@
       raise "form: unused axis"
 
 + ExtensionCertificate < ExceptionalCertificate
-  -> new(@source,@g,@ty,poly,height = nil,max_copies = 4)
+  -> new(@source,@g,@ty,poly,height = nil,max_copies = 4,@dimension = nil)
     @field = @ty.name == "rat" ? "ℚ" : "ℝ"
     @vec = "ℕ → " + @field
     basis = RepresentationBasis.new(@g,poly,height)
+    if @dimension != nil && @dimension > basis.original.free.size+max_copies*(@g.dim+max_copies)
+      raise "search: requested dimension exceeds the copy capacity"
     fit = -> (frame)
       model = GradedLieAlgebra.new(frame.mod,frame.system,@g.ctx)
-      @lie = model.build(max_copies,nil,height)
+      @lie = model.build(max_copies,nil,height,@dimension)
       # Changing basis preserves the kernel dimension of equivariance.
       if @lie == nil && max_copies == 1 && alternating_obstruction(model.square,frame.space.free.size) != nil
         raise "search: no nonzero alternating equivariant map on one copy, use --prove-impossible --max-copies 1"
@@ -1075,9 +1081,8 @@
     @lines.push("  simp only \[[h].variation, [input]] <;> ring")
     identity("stationary","p x","[h].variation x ([h].derive p x) = 0",["variation","derive"])
 
-  # Use a nonzero coordinate of a bracket of module inputs. In the
-  # two-copy case require the inputs to come from different copies and
-  # the output to belong to the original stabilizer.
+  # Use a nonzero coordinate of a bracket of module inputs. For a
+  # paired form use opposite copies and a stabilizer output.
   -> witness(copies)
     d = @grammar.n
     start = @n-copies*d
@@ -1103,37 +1108,60 @@
     false
 
   # Check the positive witness against exactly the action appearing
-  # in the lower bound, in all coordinates of both module blocks.
-  -> copy_actions()
+  # in the lower bound, in all coordinates of every module block.
+  -> copy_actions(copies)
     h = @name
     n = @grammar.n
-    start = @n-2*n
+    start = @n-copies*n
     st = @source+"Stab"
     vector("head","(p : [@vec]) ",axes("p",@space.free.size))
-    vector("blocks","(x y : [@vec]) ",Array.new(start,"0")+axes("x",n)+axes("y",n))
+    args = ["x","y","z","w"][0...copies]
+    blocks = Array.new(start,"0")
+    args.each -> (v) blocks = blocks+axes(v,n)
+    names = args.join(" ")
+    vector("blocks","([names] : [@vec]) ",blocks)
     @n.times -> (k)
       i = k+1
       target = "0"
       if k >= start
-        arg = k < start+n ? "x" : "y"
+        arg = args[(k-start) / n]
         target = "[st].derive p [arg] "+((k-start)%n+1).to_s
-      @lines.push("+ [h].module[i] (p x y : [@vec]) : [h].bracket ([h].head p) ([h].blocks x y) [i] = "+target)
+      @lines.push("+ [h].module[i] (p [names] : [@vec]) : [h].bracket ([h].head p) ([h].blocks [names]) [i] = "+target)
       @lines.push("  simp only \[[h].bracket, [h].b[i], [h].head, [h].blocks, [st].derive] <;> ring")
 
   -> minimum()
     copies = @lie.fit.copies
-    if copies > 2
+    if @dimension != nil
+      # Even if the auxiliary part is all End(W), no smaller copy
+      # count can attain the requested dimension under this bound.
+      m = @space.free.size
+      d = @grammar.n
+      r = copies-1
+      if (r > 0 && @dimension <= m+r*(d+r)) || @lie.n != @dimension
+        return nil
+    elsif copies > 2
       return nil
     construct(@lie)
     if !witness(copies)
       return nil
-    if copies == 2
+    if @dimension != nil
+      if copies > 1
+        copy_actions(copies)
+      aux = @lie.fit.basis.size
+      head = @n-copies*d-aux
+      @lines.push("+ [@name].size : ([head] : ℕ) + [copies]*[d] + [aux] = [@dimension]")
+      @lines.push("  norm_num")
+      # The search has positive copy counts. A pure one-copy vector
+      # bracket can be smaller than the original stabilizer.
+      if copies > 1
+        @lines.push(copy_bound(@name,m,d,@dimension,copies))
+    elsif copies == 2
       certificate = CopyObstruction.new(@source,@g,@ty,@frame)
       lower = certificate.single(@lie.square,false)
       if lower == nil
         return nil
       @lines.push(lower)
-      copy_actions()
+      copy_actions(copies)
       @lines.push(certificate.minimum_law(@witness))
     @lines.push("-- [@name] minimum copies [copies]")
     @lines.join("\n")

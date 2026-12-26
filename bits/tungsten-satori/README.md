@@ -448,6 +448,16 @@ to request the construction and the lower bound together. With
 `--prove-impossible --copies N` for N from 2 to 4, Satori tests the
 parity bracket at exactly N copies. The discriminant admits two copies
 but Jacobi rules out both three and four in that family.
+Add `--mixed` to allow module outputs as well. On the binary sextic
+the solver eliminates the adjoint coefficient even with the nested
+vector products present.
+
+`--dimension D` sets an exact output dimension. For the six-variable
+quadratic, `--prove-minimal` finds D₄, B₄ and D₅ in dimensions 28, 36
+and 45, with respective minima of two, three and four copies. These
+minima assume the displayed stabilizer and an auxiliary algebra acting
+faithfully on the copy space. Without a dimension target the same
+quadratic already admits B₃ on one copy.
 The [exceptional discovery notes](benchmarks/discovery/EXCEPTIONAL.md)
 describe the search, proof files and limits.
 
@@ -467,6 +477,10 @@ SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
   /tmp/satori --audit --no-cache /tmp/minimum.sat
 /tmp/satori discover-extension --prove-impossible --copies 3 "$D/tensor_cubic.sat" > /tmp/three.sat &&
   /tmp/satori --audit --no-cache /tmp/three.sat
+/tmp/satori discover-extension --prove-impossible --copies 2 --mixed "$D/tensor_sextic.sat" > /tmp/mixed.sat &&
+  /tmp/satori --audit --no-cache /tmp/mixed.sat
+/tmp/satori discover-extension --prove-minimal --dimension 45 "$D/tensor_quad.sat" > /tmp/d5.sat &&
+  /tmp/satori --audit --no-cache /tmp/d5.sat
 /tmp/satori discover-extension --prove-impossible "$D/tensor_obstructions.sat" > /tmp/trace.sat &&
   /tmp/satori --audit --no-cache /tmp/trace.sat
 /tmp/satori discover-extension "$D/tensor_sextic.sat" > /tmp/b2.sat &&
@@ -489,8 +503,8 @@ lemmas, 82 controls and seven variants missing individual premises.
 A fresh audit checks the scripts and 181 reference identities. The
 additional experiments generate 96 exchange proofs, 238 action proofs,
 370 invariant proofs, 533 algebra proofs, 927 root system proofs,
-249 real Albert algebra proofs, 2,097 cubic proofs and 16,098 proofs in
-the exceptional experiments. They check 3,618 reference identities and
+249 real Albert algebra proofs, 2,097 cubic proofs and 18,393 proofs in
+the exceptional experiments. They check 4,064 reference identities and
 reject 48 unsupported inputs across the structured discovery commands.
 Run the suite with the release binary above.
 

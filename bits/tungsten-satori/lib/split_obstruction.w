@@ -156,13 +156,12 @@
     no_split()
     @lines.join("\n")
 
-# All alternating maps from V x V into V or its stabilizer. Work in
-# elementary wedge coordinates, independently of the projections found
-# by highest-weight search. Keep the row operations for proof replay.
-+ AlternatingMapKernel < LinearConstraints
+# Work on elementary wedges for one copy and on all ordered pairs
+# between different copies. Keep the row operations for proof replay.
++ BilinearMapKernel < LinearConstraints
   ro :width
 
-  -> new(square,m,adjoint)
+  -> new(square,m,adjoint,@ordered = false)
     init_constraints()
     @n = square.d
     @width = adjoint ? m : @n
@@ -173,7 +172,7 @@
       op = square.action(a)
       out = adjoint ? square.adjoint(a) : op
       @n.times -> (i)
-        j = i+1
+        j = @ordered ? 0 : i+1
         while j < @n && !full?()
           @width.times -> (k)
             row = {}
@@ -187,13 +186,13 @@
       a += 1
 
   -> subtract!(row,i,j,k,q)
-    if i < j
+    if @ordered || i < j
       poly_add_scaled!(row,{(i*@n+j)*@width+k => q},Q_NEG_ONE)
     elsif i > j
       poly_add_scaled!(row,{(j*@n+i)*@width+k => q},Q_ONE)
 
   -> full?()
-    @pivots.size == @n*(@n-1)/2*@width
+    @pivots.size == (@ordered ? @n*@n : @n*(@n-1)/2)*@width
 
 -> alternating_obstruction(square,m)
   [:vector,:adjoint].each -> (target)
@@ -201,11 +200,24 @@
       return nil
   maps = []
   [false,true].each -> (adjoint)
-    kernel = AlternatingMapKernel.new(square,m,adjoint)
+    kernel = BilinearMapKernel.new(square,m,adjoint)
     if !kernel.full?()
       return nil
     maps.push(kernel)
   maps
+
+# The old algebra has at most m slots and the auxiliary matrices act
+# faithfully on the r-dimensional copy space. This argument also
+# permits arbitrary module-valued brackets between the copies.
+-> copy_bound(name,m,d,target,count)
+  last = count-1
+  bound = last*last
+  lines = ["+ [name].minimum (r a : ℕ) (cap : a ≤ r*r) (need : [target] ≤ [m]+[d]*r+a) : [count] ≤ r"]
+  lines.push("  by_contra h")
+  lines.push("  have bound : r ≤ [last] := by omega")
+  lines.push("  have sq : r*r ≤ [bound] := by nlinarith")
+  lines.push("  omega")
+  lines.join("\n")
 
 + CopyObstruction < ExtensionCertificate
   -> new(@source,@g,@ty,@frame)
@@ -225,32 +237,33 @@
     @lines.push("-> [@name].wedge [@coeff] (x y : [@vec]) (k : ℕ) : [@field] := "+sum_tree(terms))
 
   # Pairing against arbitrary z proves every output coordinate at once.
-  -> statement(width,action,f,prefix)
+  -> statement(width,action,f,prefix,op = "wedge",copies = false)
     h = @name
+    binder = copies ? "∀ a b e : ℕ, " : ""
     terms = []
     names = []
     width.times -> (k)
       l = k+1
-      rhs = "[h].wedge [f] ([h].derive p u) v [l] + [h].wedge [f] u ([h].derive p v) [l]"
-      @lines.push("    ([prefix][k] : ∀ p u v : [@vec], [h].[action] p ([h].wedge [f] u v) [l] = "+rhs+")")
-      terms.push("z [l]*([h].wedge [f] x y [l])")
+      rhs = "[h].[op] [f] ([h].derive p u) v [l] + [h].[op] [f] u ([h].derive p v) [l]"
+      @lines.push("    ([prefix][k] : [binder]∀ p u v : [@vec], [h].[action] p ([h].[op] [f] u v) [l] = "+rhs+")")
+      terms.push("z [l]*([h].[op] [f] x y [l])")
       names.push(prefix+k.to_s)
     [sum_tree(terms)+" = 0",names.join(" ")]
 
-  -> vanish(sys,label,action)
+  -> vanish(sys,label,action,op = "wedge")
     h = @name
     @lines.push("-- [h] [label] rank "+sys.pivots.size.to_s)
     @lines.push("+ [h].[label] [@coeff] (x y z : [@vec])")
-    result = statement(sys.width,action,"f","h")
+    result = statement(sys.width,action,"f","h",op)
     @lines.push("    : "+result[0])
-    defs = [h+".wedge",h+".derive",h+".basis"]
+    defs = [h+"."+op,h+".derive",h+".basis"]
     if action == "commute"
       defs.push(h+".commute")
     sys.samples.each_with_index -> (sample,k)
       args = sample[0...3].map(-> (a) "([h].basis "+(a+1).to_s+")")
       @lines.push("  have s[k] := h"+sample[3].to_s+" "+args.join(" "))
       @lines.push("  simp only \["+defs.join(", ")+"] at s[k]")
-    rules = [h+".wedge"]
+    rules = [h+"."+op]
     sys.pivots.each -> (id,pair)
       i = id / sys.width / @n+1
       j = id / sys.width % @n+1
@@ -276,6 +289,16 @@
     @grammar = @frame.mod
     @space = @frame.space
     representation(@source+"Stab",@grammar.n,@space.free.size,@frame.system)
+
+  -> capacity(target,limit)
+    if @frame == nil
+      return nil
+    prepare()
+    if target <= @m+limit*(@n+limit)
+      return nil
+    stabilizer()
+    @lines.push(copy_bound(@name,@m,@n,target,limit+1))
+    @lines.join("\n")
 
   -> single(square,standalone)
     prepare()
@@ -317,29 +340,79 @@
       rhs = "[h].moment ([h].derive p x) y [i] + [h].moment x ([h].derive p y) [i]"
       identity("momentEquiv[i]","p x y",lhs+" = "+rhs,["commute","moment","derive"])
 
-  -> isolate(sys,pair)
+  -> isolate(sys,pair,vectors)
     h = @name
     t = pair ? "t" : "0"
     params = pair ? "s t u v w" : "s u v w"
-    @lines.push("-> [h].cycle (s t u v w : [@field]) (x y z : [@vec]) (i : ℕ) : [@field] :=")
+    coeffs = ""
+    args = ""
+    terms = []
+    defs = ["cycle","pair","moment","basis","derive"]
+    if !vectors.empty?()
+      # Linearize the nested vector output. For each ordered pair
+      # of projections allow an independent coefficient in each
+      # cyclic term, including every sum over intermediate copies.
+      coeffs = " (f g l : ℕ → ℕ → [@field])"
+      args = " f g l"
+      vectors.each_with_index -> (channel,i)
+        label = "vector"+(i+1).to_s
+        projection(channel,vectors,label)
+        defs.push(label)
+      [["f","x y","z"],["g","y z","x"],["l","z x","y"]].each -> (triple)
+        vectors.size.times -> (a)
+          inner = a+1
+          vectors.size.times -> (b)
+            outer = b+1
+            terms.push(triple[0]+" [inner] [outer]*[h].vector[outer] ([h].vector[inner] "+triple[1]+") "+triple[2]+" i")
+    @lines.push("-> [h].cycle (s t u v w : [@field])[coeffs] (x y z : [@vec]) (i : ℕ) : [@field] :=")
     @lines.push("    s*[h].derive ([h].moment x y) z i + t*[h].derive ([h].moment y z) x i +")
     @lines.push("    u*[h].pair x y*z i + v*[h].pair y z*x i + w*[h].pair z x*y i")
-    @lines.push("+ [h].isolate ([params] : [@field])")
-    @lines.push("    (hyp : ∀ x y z : [@vec], ∀ i : ℕ, [h].cycle s [t] u v w x y z i = 0) : s = 0")
+    if !terms.empty?()
+      @lines.push("    + "+sum_tree(terms))
+    @lines.push("+ [h].isolate ([params] : [@field])[coeffs]")
+    @lines.push("    (hyp : ∀ x y z : [@vec], ∀ i : ℕ, [h].cycle s [t] u v w[args] x y z i = 0) : s = 0")
+    rules = defs.map(-> (defn) h+"."+defn).join(", ")
     proof = []
     sys.relation.each -> (key,q)
       sample = sys.samples[key]
       args = sample[0...3].map(-> (a) "([h].basis "+(a+1).to_s+")")
       @lines.push("  have e[key] := hyp "+args.join(" ")+" "+(sample[3]+1).to_s)
-      @lines.push("  simp only \[[h].cycle, [h].pair, [h].moment, [h].basis, [h].derive] at e[key]")
+      @lines.push("  simp only \[[rules]] at e[key]")
       proof.push(lit(q)+"*e[key]")
     @lines.push("  linear_combination "+sum_tree(proof))
 
+  # Allow an arbitrary V-valued output in each copy, even when the
+  # two arguments come from different copies. Only the first n slots
+  # of a map are part of V, so extend by zero at all other indices.
+  -> mixed_maps(sys,copies)
+    h = @name
+    @coeff = "(f : ℕ → ℕ → [@vec])"
+    terms = []
+    output = []
+    @n.times -> (i)
+      a = i+1
+      @n.times -> (j)
+        b = j+1
+        terms.push("f [a] [b] k*x [a]*y [b]")
+      output.push("([h].basis k [a])*([h].bilin f x y [a])")
+    @lines.push("-> [h].bilin [@coeff] (x y : [@vec]) (k : ℕ) : [@field] := "+sum_tree(terms))
+    @lines.push("-> [h].lift [@coeff] (x y : [@vec]) (k : ℕ) : [@field] := "+sum_tree(output))
+    vanish(sys,"noOrdered","derive","bilin")
+    terms = []
+    copies.times -> (j)
+      d = j+1
+      terms.push("[h].lift (f [d] c e) ([h].lift (f a b [d]) x y) z k")
+    @lines.push("-> [h].nested [@family] (a b c e : ℕ) (x y z : [@vec]) (k : ℕ) : [@field] := "+sum_tree(terms))
+
   # Each hypothesis is exactly the c component of a Jacobi triple.
   # Pick a fresh copy if possible. For two copies and a != b use c=a.
-  -> exclude(copies)
+  -> exclude(copies,mode)
     h = @name
-    @lines.push("+ [h].noParity[copies] (p : ℕ → ℕ → [@field]) (r : ℕ → ℕ → ℕ → ℕ → [@field])")
+    label = mode == :parity ? "noParity" : "noMixed"
+    params = mode == :parity ? "" : " "+@family
+    @lines.push("+ [h].[label][copies] (p : ℕ → ℕ → [@field]) (r : ℕ → ℕ → ℕ → ℕ → [@field])[params]")
+    if mode == :ordered
+      statement(@n,"derive","(f a b e)","h","bilin",true)
     vanish = []
     proofs = []
     copies.times -> (i)
@@ -351,16 +424,35 @@
           c += 1
         t = c == a ? "(p [b] [c])" : "0"
         aux = "(r [a] [b] [c] [c]) (r [b] [c] [c] [a]) (r [c] [a] [c] [b])"
+        if mode == :projected
+          aux += " (f [a] [b] [c] [c]) (f [b] [c] [a] [c]) (f [c] [a] [b] [c])"
         args = "(p [a] [b]) [t] "+aux
-        @lines.push("    (j[a][b] : ∀ x y z : [@vec], ∀ k : ℕ, [h].cycle [args] x y z k = 0)")
+        extra = ""
+        if mode == :ordered
+          extra = " + [h].nested f [a] [b] [c] [c] x y z k + [h].nested f [b] [c] [a] [c] y z x k + [h].nested f [c] [a] [b] [c] z x y k"
+        @lines.push("    (j[a][b] : ∀ x y z : [@vec], ∀ k : ℕ, [h].cycle [args] x y z k[extra] = 0)")
         vanish.push("p [a] [b] = 0")
         if copies > 2
           args = "(p [a] [b]) "+aux
-        proofs.push("[h].isolate [args] j[a][b]")
+        proofs.push(mode == :ordered ? "j[a][b]" : "[h].isolate [args] j[a][b]")
     @lines.push("    : "+vanish.join(" ∧ "))
-    @lines.push("  exact ⟨"+proofs.join(", ")+"⟩")
+    if mode == :ordered
+      args = []
+      @n.times -> (i) args.push("(h[i] a b e)")
+      @lines.push("  have clean : ∀ a b e : ℕ, ∀ x y : [@vec], ∀ k : ℕ, [h].lift (f a b e) x y k = 0 := by")
+      @lines.push("    intro a b e x y k")
+      @lines.push("    simp only \[[h].lift]")
+      @lines.push("    exact [h].noOrdered (f a b e) x y ([h].basis k) "+args.join(" "))
+      @lines.push("  apply [h].noParity[copies] p r")
+      proofs.each -> (hyp)
+        @lines.push("  · intro x y z k")
+        @lines.push("    have step := [hyp] x y z k")
+        @lines.push("    simp only \[[h].nested, clean] at step")
+        @lines.push("    linear_combination step")
+    else
+      @lines.push("  exact ⟨"+proofs.join(", ")+"⟩")
 
-  -> emit(copies)
+  -> emit(copies,mixed = false)
     if @frame == nil
       return nil
     if copies == 1
@@ -369,14 +461,22 @@
     lie = GradedLieAlgebra.new(@grammar,@frame.system,@g.ctx)
     if !lie.projections() || lie.omega == nil
       return nil
-    sys = CopyJacobi.new(lie,@n,copies == 2)
+    vectors = mixed ? lie.square.channels[:vector] : []
+    sys = CopyJacobi.new(lie,@n,copies == 2,vectors)
     if sys.relation == nil
       return nil
     stabilizer()
     tensor_laws(lie.square)
     tensors(lie)
-    isolate(sys,copies == 2)
-    exclude(copies)
+    @family = "(f : ℕ → ℕ → ℕ → ℕ → ℕ → [@vec])"
+    isolate(sys,copies == 2,vectors)
+    exclude(copies,vectors.empty?() ? :parity : :projected)
+    if mixed && vectors.empty?()
+      ordered = BilinearMapKernel.new(lie.square,@m,false,true)
+      if !ordered.full?()
+        return nil
+      mixed_maps(ordered,copies)
+      exclude(copies,:ordered)
     @lines.join("\n")
 
 # Project Jacobi on (x_a,y_b,z_c) onto copy c with c != b. The
@@ -387,7 +487,7 @@
 + CopyJacobi < LinearConstraints
   ro :relation
 
-  -> new(lie,n,pair)
+  -> new(lie,n,pair,vectors = [])
     init_constraints()
     @relation = nil
     omega = lie.omega
@@ -399,6 +499,16 @@
         while k < n && @relation == nil
           left = lie.apply(lie.product(i,j),k)
           right = pair ? lie.apply(lie.product(j,k),i) : {}
+          extra = nil
+          if !vectors.empty?()
+            extra = []
+            [[i,j,k],[j,k,i],[k,i,j]].each -> (abc)
+              vectors.each -> (inner)
+                vectors.each -> (outer)
+                  col = {}
+                  inner.values[abc[0]*n+abc[1]].each -> (l,q)
+                    poly_add_scaled!(col,outer.values[l*n+abc[2]],q)
+                  extra.push(col)
           n.times -> (r)
             if @relation == nil
               row = {}
@@ -412,6 +522,10 @@
                 row[3] = omega[j][k]
               if r == j && omega[k][i] != nil
                 row[4] = omega[k][i]
+              if extra != nil
+                extra.each_with_index -> (col,v)
+                  if col[r] != nil
+                    row[5+v] = col[r]
               if !row.empty?()
                 eliminate(row,[i,j,k,r])
                 if @pivots[0] != nil && @pivots[0][0].size == 1

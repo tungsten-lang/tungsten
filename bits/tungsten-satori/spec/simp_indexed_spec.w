@@ -15,7 +15,14 @@ s.run_source("-> projection (x : ℕ → ℚ) (i : ℕ) : ℚ := if i=1 then x 2
 s.run_source("+ double_projection (x : ℕ → ℚ) : projection (projection x) 1 = x 1\n  simp only \[projection]")
 s.run_source("+ shared_projection (x : ℕ → ℚ) : projection x 2 + projection x 2 = x 1 + x 1\n  simp only \[projection]")
 s.run_source("+ binary_projection (x : ℕ → ℚ) : (projection x 2 + projection x 1) * projection x 1 = (x 1 + x 2) * x 2\n  simp only \[projection, indexed]")
-["symbolic_branch", "literal0", "literal1", "double_projection", "shared_projection", "binary_projection"].each -> (name)
+# The same first test can lead to different tails, including a symbolic
+# condition. Reuse only a matching prefix and always supply fresh bodies.
+s.run_source("-> left (x : ℕ → ℚ) (i : ℕ) : ℚ := if i=1 then x 1 else if i=2 then x 2 else if i=3 then x 3 else 0")
+s.run_source("-> right (x : ℕ → ℚ) (i : ℕ) : ℚ := if i=1 then x 2 else if i=3 then x 4 else x 5")
+s.run_source("+ selectors (x y : ℕ → ℚ) : left x 3 + left y 3 + right x 3 = x 3 + y 3 + x 4\n  simp only \[left, right]")
+s.run_source("+ default_tail (x : ℕ → ℚ) : right x 6 + left x 6 = x 5 + 0\n  simp only \[left, right]")
+s.run_source("+ symbolic_tail (x : ℕ → ℚ) (n : ℕ) : (if 3=1 then x 2 else if 3=2 then x 3 else if n=1 then x 4 else x 5) = (if n=1 then x 4 else x 5)\n  simp only \[left, right]")
+["symbolic_branch", "literal0", "literal1", "double_projection", "shared_projection", "binary_projection", "selectors", "default_tail", "symbolic_tail"].each -> (name)
   th = s.theorems[name]
   if th == nil || !th.hyps.empty?() || !th.tags.empty?()
     raise "invalid index simplification: " + name

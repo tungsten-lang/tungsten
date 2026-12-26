@@ -7,9 +7,19 @@ require "tmpdir"
 
 ENV["SATORI_ROOT"] = File.expand_path("../../../..", __dir__)
 ENV["SATORI_GC"] = "1"
-focus = ARGV.shift if %w[--cubic --tensor --exceptional].include?(ARGV.first)
-satori = File.expand_path(ARGV.first || File.join(__dir__, "../../bin/satori"))
-abort "usage: ruby run.rb [--cubic | --tensor | --exceptional] [release-satori]" unless ARGV.size <= 1 && File.executable?(satori)
+focus = ARGV.shift if %w[--cubic --tensor --exceptional --compare-tensor].include?(ARGV.first)
+if focus == "--compare-tensor"
+  higher = ARGV.first == "--higher"
+  ARGV.shift if higher
+  rounds = Integer(ARGV[2] || "5", exception: false)
+  binaries = ARGV.take(2).map { |path| File.expand_path(path) }
+  unless (2..3).cover?(ARGV.size) && binaries.all? { |path| File.executable?(path) } && rounds&.positive? && rounds.odd?
+    abort "usage: ruby run.rb --compare-tensor [--higher] baseline candidate [odd-rounds]"
+  end
+else
+  satori = File.expand_path(ARGV.first || File.join(__dir__, "../../bin/satori"))
+  abort "usage: ruby run.rb [--cubic | --tensor | --exceptional] [release-satori]" unless ARGV.size <= 1 && File.executable?(satori)
+end
 
 def run(*args)
   start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -76,6 +86,7 @@ require_relative "cubic_checks"
 require_relative "exceptional_checks"
 if focus
   case focus
+  when "--compare-tensor" then compare_tensor(binaries, rounds, higher)
   when "--exceptional" then run_exceptional(satori)
   when "--tensor" then run_tensor_cases(satori)
   when "--cubic" then run_cubics(satori)

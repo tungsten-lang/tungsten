@@ -398,13 +398,14 @@
       if @indexed != nil && t.a.tag == :app && t.a.a.tag == :app && t.a.a.a.op == OP_ITE
         test = t.a.a.b
         if binop_opcode(test) == OP_EQ && test.a.b.tag == :lit && test.b.tag == :lit
-          # Compute only the choice. Evaluating the selected branch
-          # here could unfold a head needed by an explicit simp rule.
-          yes = mk_var("§yes", type_of(t.a.b))
-          no = mk_var("§no", type_of(t.b))
-          pick = @k.compute(mk_apps(t.a.a, [yes,no]))
-          if pick.concl.b.tag == :var
-            result = @k.inst(pick, [[yes,t.a.b],[no,t.b]])
+          result = @d.select_coordinate(t)
+          if result == nil
+            yes = mk_var("§yes", type_of(t.a.b))
+            no = mk_var("§no", type_of(t.b))
+            pick = @k.compute(mk_apps(t.a.a, [yes,no]))
+            if pick.concl.b.tag == :var
+              result = @k.inst(pick, [[yes,t.a.b],[no,t.b]])
+          if result != nil
             inner = sub_simp_opt(result.concl.b, depth)
             return inner == nil ? result : @k.trans(result, inner)
       # A binary primitive cannot compute with just its first argument.

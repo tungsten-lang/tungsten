@@ -301,8 +301,22 @@ witness with the obstruction for every smaller positive copy count.
 At height 2, the five-variable example admits a two-copy solution
 but the solver declines to certify minimality. At height 3 it certifies
 one copy.
+
+Four mixed exclusions allow module outputs. For the discriminant the
+benchmark checks all 16 ordered input pairs of a general bilinear map.
+For the sextic it substitutes actual products of vector coefficients
+and sums over every intermediate copy. The two-copy discriminant and
+traceless determinant are refusal controls for different reasons. The
+former has a construction and the latter leaves the enlarged linear
+system inconclusive.
+
+Four dimension targets check minimality against the full space of
+auxiliary matrices. The benchmark checks every module block, the first
+and last copies' nonzero bracket, the root data and an independent
+statement of the dimension bound. A standalone exclusion checks the
+strict gap at three copies and refuses the equality case.
 The [proof notes](EXCEPTIONAL.md#proving-obstructions) describe the
-scope of both tests.
+scope of these tests.
 
 The [reference checks](exceptional_checks.rb) compare the tensor
 dimensions with Weyl's dimension formula, check the weights and exchange
@@ -352,13 +366,28 @@ quartic and stabilizer rank.
 | Minimum | Dense substitution | 2 | 169 | 50 |
 | Minimum | Binary sextic | 1 | 201 | 44 |
 | Minimum | Five-variable quadratic | 1 | 287 | 46 |
+| Mixed exclusion | Binary cubic | 3 | 56 | 27 |
+| Mixed exclusion | Triangular substitution | 4 | 65 | 27 |
+| Mixed exclusion | Binary sextic | 2 | 93 | 17 |
+| Mixed exclusion | Binary sextic | 4 | 93 | 17 |
+| Minimum in dimension 28 | Six-variable quadratic | 2 | 389 | 71 |
+| Minimum in dimension 36 | Six-variable quadratic | 3 | 469 | 87 |
+| Minimum in dimension 45 | Six-variable quadratic | 4 | 604 | 104 |
+| Minimum in dimension 36 | Five-variable quadratic | 4 | 432 | 83 |
+| Exclusion in dimension 45 | Six-variable quadratic | ≤ 3 | 94 | 13 |
 
 Nine unsupported inputs must fail. The audit also rejects eleven changes
 to input polynomials, symmetries, gradings, bases, projections and bracket
-coefficients. Use `run.rb --tensor` for 22 constructions, twelve
-obstructions and four minimum certificates (7,191 proofs and 1,272
-reference checks) or `run.rb --exceptional` for all 41 cases (16,098 proofs and 2,804
+coefficients. Use `run.rb --tensor` for 22 constructions, 17
+obstructions and eight minimum certificates (9,486 proofs and 1,718
+reference checks) or `run.rb --exceptional` for all 50 cases (18,393 proofs and 3,250
 reference checks).
+
+To [compare release executables](EXCEPTIONAL.md#timing-discovery-and-replay),
+run `ruby "$D/run.rb" --compare-tensor BASELINE CANDIDATE`. Both must emit
+identical certificates and pass fresh audits. Add `--higher` before the
+paths for the four-copy tasks. The optional last argument is an odd
+number of timed pairs, default five.
 
 ### Weighted DETOUR enumeration
 

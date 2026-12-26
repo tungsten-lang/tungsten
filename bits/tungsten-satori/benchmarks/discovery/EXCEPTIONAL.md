@@ -27,6 +27,12 @@ export SATORI_GC=1 SATORI_IN_SUBBUILD=1
   /tmp/satori --audit --no-cache /tmp/trace.sat
 /tmp/satori discover-extension --prove-impossible --copies 3 "$D/tensor_cubic.sat" > /tmp/three.sat &&
   /tmp/satori --audit --no-cache /tmp/three.sat
+/tmp/satori discover-extension --prove-impossible --copies 2 --mixed "$D/tensor_sextic.sat" > /tmp/mixed.sat &&
+  /tmp/satori --audit --no-cache /tmp/mixed.sat
+/tmp/satori discover-extension --prove-impossible --dimension 45 --max-copies 3 "$D/tensor_quad.sat" > /tmp/limit.sat &&
+  /tmp/satori --audit --no-cache /tmp/limit.sat
+/tmp/satori discover-extension --prove-minimal --dimension 45 "$D/tensor_quad.sat" > /tmp/d5.sat &&
+  /tmp/satori --audit --no-cache /tmp/d5.sat
 /tmp/satori discover-extension --prove-minimal "$D/tensor_cubic.sat" > /tmp/minimum.sat &&
   /tmp/satori --audit --no-cache /tmp/minimum.sat
 /tmp/satori discover-extension "$D/tensor_adjoint.sat" > /tmp/a2.sat &&
@@ -336,6 +342,32 @@ with free t forces s = 0. These claims concern the displayed pair of
 projections and this parity bracket, with arbitrary auxiliary matrices.
 They leave other output types and larger projection spaces open.
 
+### Allowing vector outputs
+
+With `--mixed`, the [obstruction solver](../../lib/split_obstruction.w)
+keeps the displayed scalar and adjoint projections. It also allows
+brackets of module inputs to land in any module copy. Two routes can
+prove that Jacobi forces every entry of C to be zero.
+
+* On the discriminant the solver works with an arbitrary ordered
+  bilinear map V × V → V for each pair of inputs and each output copy.
+  It derives rank 64 from equivariance, using all 4³ coefficients.
+  Cross-copy inputs need no exchange assumption. The proof eliminates
+  the nested module terms before applying the parity obstruction.
+* On the sextic the solver finds an alternating map P into V. If
+  f(a,b,j) multiplies P on inputs a,b with output j, the coefficient
+  of P(P(x,y),z) in output e is Σⱼ f(a,b,j) f(j,c,e). The solver
+  allows this sum and both cyclic permutations to vary independently.
+  For multiple projections it adds a column for each ordered pair of
+  inner and outer maps in each cyclic position. Row reduction isolates
+  Cₐᵦ even with those extra columns on the sextic. The benchmark
+  specializes the theorem to the products above for two and four copies.
+
+These exclusions require a nondegenerate adjoint coefficient matrix.
+The second route covers the displayed projection span. On the traceless
+determinant its enlarged system fails to isolate Cₐᵦ. The solver
+declines the mixed exclusion even though the parity exclusion succeeds.
+
 ### Certifying the minimum
 
 `--prove-minimal` asks for the least positive number of copies in the
@@ -348,12 +380,44 @@ and exhibits a nonzero cross-copy bracket in the stabilizer.
 The combined `minimum` theorem includes the two vanishing statements
 and the nonzero witness. The Jacobi proofs accompany it.
 
-These certificates currently cover minima one and two. For
+With no dimension target these certificates cover minima one and two. For
 [the five-variable quadratic](tensor_deepframe.sat) a two-copy
 solution is available at height 2, but the one-copy lower bound fails.
 The command reports `no certified minimum`. At height 3 it certifies
 one copy. Neither a bounded miss nor DETOUR's ordering supplies a
 minimality proof.
+
+### Requiring an output dimension
+
+`--dimension D` restricts constructions to exactly D dimensions. Fix
+the displayed stabilizer of dimension m and a module of dimension d.
+With r copies and an auxiliary algebra acting faithfully on their
+copy space, the auxiliary dimension a satisfies a ≤ r². The emitted
+`minimum` theorem proves a lower bound on r from this inequality and
+D ≤ m + dr + a. The arithmetic allows all endomorphisms and imposes
+no parity assumption. The layout and faithfulness are hypotheses of
+the problem. A central extension with extra invisible directions
+falls outside it.
+
+For the [six-variable quadratic](tensor_quad.sat) we have m = 15.
+Three copies can reach at most 15 + 18 + 9 = 42 dimensions.
+`--prove-impossible --max-copies 3 --dimension 45` proves the gap.
+At 42 the same test is inconclusive. With `--prove-minimal` the solver
+also constructs a witness and checks its size, a nonzero bracket
+between the first and last copies, every module action and Jacobi.
+
+| Input | Target D | Algebra | Copies | Auxiliary dimension | Smaller-copy ceiling |
+| --- | ---: | --- | ---: | ---: | ---: |
+| Six-variable quadratic | 28 | D₄ | 2 | 1 | 22 |
+| Six-variable quadratic | 36 | B₄ | 3 | 3 | 31 |
+| Six-variable quadratic | 45 | D₅ | 4 | 6 | 42 |
+| Five-variable quadratic | 36 | B₄ | 4 | 6 | 34 |
+
+DETOUR tries a split form pairing opposite copies at a common scale
+before the unrestricted fit. Jacobi still determines the auxiliary
+matrices. If the relative grading is ambiguous, module parity gives
+a candidate grading which must pass the same homogeneity checks.
+The solver identifies the diagram only after building the bracket.
 
 ## Decomposing the tensor square
 
@@ -632,50 +696,96 @@ mismatch on the intended theorem.
 
 | Input | Generation and checking | Fresh audit | Generated proofs | Reference checks |
 | --- | ---: | ---: | ---: | ---: |
-| Binary cubic discriminant | 0.109 s | 0.217 s | 138 | 36 |
-| Split quadratic | 0.211 s | 0.361 s | 274 | 57 |
-| Triangular substitution | 0.108 s | 0.222 s | 147 | 36 |
-| Scaled quadratic with cross terms | 0.222 s | 0.363 s | 287 | 57 |
-| Dense substitution | 0.112 s | 0.222 s | 147 | 36 |
-| Traceless determinant | 0.191 s | 0.327 s | 226 | 40 |
-| Sheared traceless determinant | 0.198 s | 0.359 s | 243 | 40 |
-| Paired substitutions | 0.217 s | 0.343 s | 243 | 40 |
-| Dense rational eigenbasis | 0.236 s | 0.371 s | 243 | 40 |
-| Three-generator direction | 0.354 s | 0.409 s | 243 | 40 |
-| Four-generator direction | 0.535 s | 0.407 s | 243 | 40 |
-| Five-generator direction | 0.599 s | 0.425 s | 243 | 40 |
-| Coupled quartic | 0.224 s | 0.365 s | 420 | 45 |
-| Four alternating maps | 0.425 s | 0.523 s | 420 | 45 |
-| Factored Jacobi equations | 0.549 s | 0.691 s | 420 | 45 |
-| Hidden 3 + 5 | 0.261 s | 0.381 s | 437 | 45 |
-| Binary sextic catalecticant | 0.141 s | 0.258 s | 200 | 44 |
-| Zero weight in dimension five | 0.178 s | 0.318 s | 275 | 46 |
-| Second split form | 0.177 s | 0.318 s | 286 | 46 |
-| One copy, height three | 0.256 s | 0.318 s | 286 | 46 |
-| Interchangeable pairs | 0.248 s | 0.320 s | 286 | 46 |
-| Two copies, height two | 0.183 s | 0.343 s | 237 | 59 |
-| Six trace obstructions | 0.675 s | 0.917 s | 24 | 7 |
-| Discriminant, one copy | 0.104 s | 0.217 s | 46 | 24 |
-| Triangular substitution, one copy | 0.106 s | 0.215 s | 55 | 24 |
-| Sextic, exclude two | 0.070 s | 0.183 s | 78 | 17 |
-| Traceless determinant, exclude two | 0.143 s | 0.228 s | 110 | 19 |
-| Discriminant, exclude three | 0.047 s | 0.159 s | 54 | 11 |
-| Triangular substitution, exclude four | 0.051 s | 0.168 s | 63 | 11 |
-| Discriminant, minimum two | 0.212 s | 0.343 s | 160 | 50 |
-| Dense substitution, minimum two | 0.202 s | 0.342 s | 169 | 50 |
-| Sextic, minimum one | 0.141 s | 0.270 s | 201 | 44 |
-| Five-variable quadratic, minimum one | 0.271 s | 0.337 s | 287 | 46 |
+| Binary cubic discriminant | 0.292 s | 0.275 s | 138 | 36 |
+| Split quadratic | 0.255 s | 0.433 s | 274 | 57 |
+| Triangular substitution | 0.137 s | 0.376 s | 147 | 36 |
+| Scaled quadratic with cross terms | 0.249 s | 0.411 s | 287 | 57 |
+| Dense substitution | 0.142 s | 0.283 s | 147 | 36 |
+| Traceless determinant | 0.256 s | 0.402 s | 226 | 40 |
+| Sheared traceless determinant | 0.260 s | 0.394 s | 243 | 40 |
+| Paired substitutions | 0.278 s | 0.456 s | 243 | 40 |
+| Dense rational eigenbasis | 0.296 s | 0.537 s | 243 | 40 |
+| Three-generator direction | 0.554 s | 0.598 s | 243 | 40 |
+| Four-generator direction | 0.711 s | 0.576 s | 243 | 40 |
+| Five-generator direction | 0.767 s | 0.473 s | 243 | 40 |
+| Coupled quartic | 0.252 s | 0.420 s | 420 | 45 |
+| Four alternating maps | 0.464 s | 0.594 s | 420 | 45 |
+| Factored Jacobi equations | 0.656 s | 0.889 s | 420 | 45 |
+| Hidden 3 + 5 | 0.323 s | 0.493 s | 437 | 45 |
+| Binary sextic catalecticant | 0.164 s | 0.308 s | 200 | 44 |
+| Zero weight in dimension five | 0.191 s | 0.339 s | 275 | 46 |
+| Second split form | 0.197 s | 0.359 s | 286 | 46 |
+| One copy, height three | 0.268 s | 0.348 s | 286 | 46 |
+| Interchangeable pairs | 0.276 s | 0.349 s | 286 | 46 |
+| Two copies, height two | 0.201 s | 0.396 s | 237 | 59 |
+| Six trace obstructions | 0.921 s | 1.220 s | 24 | 7 |
+| Discriminant, one copy | 0.119 s | 0.263 s | 46 | 24 |
+| Triangular substitution, one copy | 0.145 s | 0.303 s | 55 | 24 |
+| Sextic, exclude two | 0.088 s | 0.225 s | 78 | 17 |
+| Traceless determinant, exclude two | 0.140 s | 0.272 s | 110 | 19 |
+| Discriminant, exclude three | 0.055 s | 0.204 s | 54 | 11 |
+| Triangular substitution, exclude four | 0.072 s | 0.221 s | 63 | 11 |
+| Discriminant, minimum two | 0.210 s | 0.406 s | 160 | 50 |
+| Dense substitution, minimum two | 0.225 s | 0.375 s | 169 | 50 |
+| Sextic, minimum one | 0.150 s | 0.318 s | 201 | 44 |
+| Five-variable quadratic, minimum one | 0.288 s | 0.367 s | 287 | 46 |
+| Discriminant, mixed exclusion at three | 0.342 s | 0.528 s | 56 | 27 |
+| Triangular substitution, mixed exclusion at four | 0.337 s | 0.484 s | 65 | 27 |
+| Sextic, mixed exclusion at two | 0.095 s | 0.218 s | 93 | 17 |
+| Sextic, mixed exclusion at four | 0.099 s | 0.239 s | 93 | 17 |
+| Six-variable quadratic, minimum two at 28 | 0.346 s | 0.548 s | 389 | 71 |
+| Six-variable quadratic, minimum three at 36 | 0.572 s | 0.739 s | 469 | 87 |
+| Six-variable quadratic, minimum four at 45 | 0.900 s | 1.398 s | 604 | 104 |
+| Five-variable quadratic, minimum four at 36 | 0.671 s | 0.978 s | 432 | 83 |
+| Six-variable quadratic, exclude up to three at 45 | 0.094 s | 0.255 s | 94 | 13 |
 | Split binary | 4.899 s | 6.016 s | 1,322 | 259 |
 | Split quaternion | 21.507 s | 22.019 s | 2,490 | 442 |
 | Split octonion | 100.849 s | 147.680 s | 5,095 | 831 |
 
-These single measurements on a shared Mac cover 16,098 generated
-theorems and 2,804 reference checks. The direct timings come from
-`--tensor`. The norm timings come from the preceding `--exceptional`
-run, which restarted the split octonion audit from the saved proof.
-The current solver reproduced all three norm proof files byte for byte.
+Together these cases cover 18,393 generated theorems and 3,250
+reference checks. The 47 direct cases ran in 36.961 s on a shared Mac,
+including process startup, generation, fresh audits, independent checks,
+mutations and refusal controls. The six trace cases share one invocation.
+The three norm timings come from the preceding `--exceptional` run.
+This pass regenerated all three norm proof files byte for byte and
+replayed the split binary proof with all 259 reference checks.
 Four direct inputs and five norm inputs outside the search bounds
 must be rejected.
+
+### Timing discovery and replay
+
+The simplifier now checks an entire chain of literal coordinate tests
+with opaque branches. It reuses that equation only after comparing each
+guard, instantiating the branches with the current terms. A bounded
+128-slot cache stores no vector bodies. Named definition rules also
+reuse the theorem in scope, with separate entries for head rewriting
+and deferred expansion. Both optimizations use existing kernel rules.
+
+Run `ruby "$D/run.rb" --compare-tensor BASELINE CANDIDATE` with two
+release executables. Add `--higher` before the paths when both versions
+support dimension targets and mixed exclusions. Each pair must emit
+byte-identical scripts and pass fresh audits of all generated theorems.
+After one warmup the runner alternates the order for five pairs.
+It times both CLI processes including startup. The measurements omit
+the benchmark's additional reference proofs and refusal controls.
+
+| Input | Baseline | Discovery + audit before | Discovery + audit after |
+| --- | --- | ---: | ---: |
+| Binary cubic | 1d451a0d2 | 0.318 s | 0.296 s |
+| Twisted 3 + 5 | 1d451a0d2 | 0.964 s | 0.898 s |
+| One copy at height three | 1d451a0d2 | 0.569 s | 0.490 s |
+| Height five | 1d451a0d2 | 0.981 s | 0.961 s |
+| Minimum four in dimension 45 | Prototype before caching | 2.229 s | 1.655 s |
+| Four-copy mixed exclusion in hidden coordinates | Prototype before caching | 0.821 s | 0.854 s |
+
+The median sum over the first four inputs dropped from 2.839 to
+2.683 s (5.5%). The final two require the new commands, so their
+baseline is a build of the new search before the simplifier changes.
+Their median sum fell from 3.050 to 2.509 s (17.7%). The hidden case
+was slower in this run and essentially unchanged in an earlier one.
+Medians of sums can differ from sums of medians.
+
+### Permutation reuse
 
 To measure permutation reuse, we ran the old and new release binaries
 with `--height 3 --max-copies 1` in alternating order. Each row gives
@@ -773,7 +883,8 @@ tuples can rise quickly, especially when many parameters remain free.
   exact for a chosen rational split element.
 * The simultaneous fit uses all alternating vector and adjoint maps for
   one copy of V. The multi-copy parity grammar still uses one scalar
-  and one adjoint projection.
+  and one adjoint projection. Mixed multi-copy exclusions enlarge the
+  proof search. Multi-copy construction still uses the parity grammar.
 * Coverage assumes the supported tensor decomposition, split torus,
   output types and grading checks. It excludes other bracket grammars,
   larger copy spaces and coefficients requiring field extensions.

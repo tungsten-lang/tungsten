@@ -75,7 +75,7 @@ def infinitesimal_rank(form, n)
   pivots.size
 end
 
-def check_exceptional_roots(proof, name, field, type, n, label, direct: false)
+def check_exceptional_roots(proof, name, field, type, n, label, direct: false, tensor: true)
   dim, rank, roots = check_root_data(proof, name, type, n, label)
   labels = []
   rank.times do |i|
@@ -100,31 +100,33 @@ def check_exceptional_roots(proof, name, field, type, n, label, direct: false)
         simp only [#{name}.w#{i}] <;> ring
     SAT
   end
-  if label == "stabilizer"
+  if label == "stabilizer" && tensor
     check_tensor_decomposition(proof, name, n, field, type, labels, checks)
   end
   [labels, checks]
 end
 
 # Verify that bracketing with the first summand really gives the
-# discovered action on both copies, and vanishes in all other slots.
+# discovered action on each copy, and vanishes in all other slots.
 def check_graded_action(name, field, m, n, copies = 2, auxiliary = 3, original: false)
   bracket, component = original ? %w[original raw] : %w[bracket b]
   h = "#{name}Grade"
   head = "check.#{name}_head"
   blocks = "check.#{name}_blocks"
   upper = (1..m).map { |i| "if i = #{i} then p #{i} else " }.join
-  lower = %w[x y].take(copies).each_with_index.flat_map do |v, k|
+  names = %w[x y z w].take([2,copies].max)
+  args = names.join(" ")
+  lower = names.take(copies).each_with_index.flat_map do |v, k|
     (1..n).map { |i| "if i = #{m+auxiliary+n*k+i} then #{v} #{i} else " }
   end.join
   terms = ["-> #{head} (p : ℕ → #{field}) (i : ℕ) : #{field} := #{upper}0",
-           "-> #{blocks} (x y : ℕ → #{field}) (i : ℕ) : #{field} := #{lower}0"]
+           "-> #{blocks} (#{args} : ℕ → #{field}) (i : ℕ) : #{field} := #{lower}0"]
   1.upto(m+auxiliary+copies*n) do |i|
     j = i-m-auxiliary
-    target = j <= 0 ? "0" : "#{name}Stab.derive p #{j <= n ? "x" : "y"} #{(j-1)%n+1}"
+    target = j <= 0 ? "0" : "#{name}Stab.derive p #{names[(j-1)/n]} #{(j-1)%n+1}"
     terms << <<~SAT
-      + check.#{name}_action#{i} (p x y : ℕ → #{field}) :
-          #{h}.#{bracket} (#{head} p) (#{blocks} x y) #{i} = #{target}
+      + check.#{name}_action#{i} (p #{args} : ℕ → #{field}) :
+          #{h}.#{bracket} (#{head} p) (#{blocks} #{args}) #{i} = #{target}
         simp only [#{h}.#{bracket}, #{h}.#{component}#{i}, #{head}, #{blocks}, #{name}Stab.derive] <;> ring
     SAT
   end
@@ -514,7 +516,52 @@ def expanded_tensor(input, proof, name, field, n, a, b, minimum: nil)
   [text, statements, text.scan(/^\+ (check\.\w+)/).flatten]
 end
 
+# Time the same work on both releases. Exclude the warmup, alternate
+# execution order, and refuse to compare different proof scripts.
+def compare_tensor(binaries, rounds, higher)
+  cases = if higher
+            { "quad" => %w[--prove-minimal --dimension 45], "hidden" => %w[--prove-impossible --copies 4 --mixed] }
+          else
+            { "cubic" => [], "twisted" => [], "deepframe" => %w[--height 3 --max-copies 1], "height5" => %w[--height 5] }
+          end
+  totals = Array.new(2) { Array.new(rounds, 0.0) }
+  puts "Median seconds over #{rounds} pairs, including process startup"
+  puts "Case         Release     Discovery    Audit    Total"
+  Dir.mktmpdir("satori-pairs") do |dir|
+    cases.each do |name, options|
+      raw = File.join(__dir__, "tensor_#{name}.sat")
+      path = File.join(dir, "#{name}.sat")
+      samples = [[], []]
+      expected = nil
+      (-1...rounds).each do |i|
+        (i.even? ? [0,1] : [1,0]).each do |index|
+          satori = binaries[index]
+          proof, ok, generate = run(satori, "discover-extension", *options, raw)
+          abort proof unless ok
+          expected ||= proof
+          abort "different certificates for #{name}" unless proof == expected
+          File.write(path, proof)
+          replay, ok, audit = run(satori, "--audit", "--no-cache", path)
+          statements = proof.scan(/^\+ (\w+\.\w+)/).flatten
+          abort replay unless ok && !statements.empty? && replay.scan(/^✓ (\w+\.\w+) /).flatten == statements
+          next if i.negative?
+
+          samples[index] << [generate, audit, generate+audit]
+          totals[index][i] += generate+audit
+        end
+      end
+      samples.each_with_index do |rows, index|
+        medians = rows.transpose.map { |column| column.sort[rounds/2] }
+        printf "%-12s %-10s %10.3f %8.3f %8.3f\n", name, %w[baseline candidate][index], *medians
+      end
+    end
+  end
+  before, after = totals.map { |times| times.sort[rounds/2] }
+  printf "Median sum over inputs %.3f s to %.3f s (%+.1f%%)\n", before, after, 100*(after/before-1)
+end
+
 def run_tensor_cases(satori)
+  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
   cases = {
     "tensor_cubic" => ["disc", "ℚ", 4, "A1", "G2"],
     "tensor_quad" => ["quad", "ℝ", 6, "A3", "B3"],
@@ -581,7 +628,10 @@ def run_tensor_cases(satori)
     puts "Rejected #{names.size} unsupported tensor inputs"
     run_split_obstructions(satori, dir)
     run_copy_certificates(satori, dir)
+    run_higher_copies(satori, dir)
   end
+  elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+  puts "Tensor discovery, fresh audits, mutations and refusal checks completed in #{elapsed.round(3)} s"
 end
 
 # State the exclusion independently using the input gradient and the
@@ -941,36 +991,66 @@ end
 # Derive the entire zero matrix directly from three cyclic summands.
 # Use a separate definition with Kronecker deltas, so a wrong choice of
 # output slot, crossing of R indices or omission of a moment is visible.
-def projected_jacobi(h, copies)
+def projected_jacobi(h, copies, mixed: nil)
   op = "check.#{h}_nested"
   params = "(p : ℕ → ℕ → ℚ) (r : ℕ → ℕ → ℕ → ℕ → ℚ)"
+  extra = ""
+  target = "#{h}.noParity#{copies} p r"
+  unfold = "#{h}.cycle"
+  definitions = []
+  if mixed == :ordered
+    params += " (f : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℚ)"
+    extra = (1..copies).map do |j|
+      " + #{h}.lift (f #{j} c d) (#{h}.lift (f a b #{j}) x y) z i"
+    end.join
+    target = "#{h}.noMixed#{copies} p r f v1 v2 v3 v4"
+    unfold += ", #{h}.nested"
+  elsif mixed == :projected
+    # Instantiate the independent coefficients with actual products
+    # of structure constants, summing over every intermediate copy.
+    coeff = "(f : ℕ → ℕ → ℕ → ℚ)"
+    params += " #{coeff}"
+    products = (1..copies).map { |j| "f a b #{j}*f #{j} c d" }
+    comp = "check.#{h}_compose"
+    definitions << "-> #{comp} #{coeff} (a b c d m n : ℕ) : ℚ := #{products.join(' + ')}"
+    extra = products.map { |p| " + #{p}*#{h}.vector1 (#{h}.vector1 x y) z i" }.join
+    target = "#{h}.noMixed#{copies} p r (#{comp} f)"
+    unfold += ", #{comp}"
+  end
   text = [<<~SAT]
     -> #{op} #{params} (a b c d : ℕ) (x y z : ℕ → ℚ) (i : ℕ) : ℚ :=
         (if c = d then p a b*#{h}.derive (#{h}.moment x y) z i else 0) +
-        #{h}.pair x y*r a b d c*z i
+        #{h}.pair x y*r a b d c*z i#{extra}
     + check.#{h}_zero#{copies} #{params}
   SAT
   ids = (1..copies).to_a
+  if mixed == :ordered
+    1.upto(4) do |j|
+      f = "(f a b d)"
+      text << "    (v#{j} : ∀ a b d : ℕ, ∀ q x y : ℕ → ℚ, #{h}.derive q (#{h}.bilin #{f} x y) #{j} = " \
+              "#{h}.bilin #{f} (#{h}.derive q x) y #{j} + #{h}.bilin #{f} x (#{h}.derive q y) #{j})"
+    end
+  end
   steps = []
   goals = ids.product(ids).map do |a,b|
     c = (ids-[a,b]).first || a
     terms = 3.times.map do |k|
-      "#{op} p r #{[a,b,c].rotate(k).join(" ")} #{c} #{%w[x y z].rotate(k).join(" ")} i"
+      "#{op} p r #{mixed ? "f " : ""}#{[a,b,c].rotate(k).join(" ")} #{c} #{%w[x y z].rotate(k).join(" ")} i"
     end
     text << "    (j#{a}#{b} : ∀ x y z : ℕ → ℚ, ∀ i : ℕ, #{terms.join(" + ")} = 0)"
     steps << "  · intro x y z i"
     steps << "    have step := j#{a}#{b} x y z i"
     steps << "    simp only [#{op}] at step"
-    steps << "    simp only [#{h}.cycle]"
+    steps << "    simp only [#{unfold}]"
     steps << "    linear_combination step"
     "p #{a} #{b} = 0"
   end
   text << "    : #{goals.join(" ∧ ")}"
-  text << "  apply #{h}.noParity#{copies} p r"
-  (text+steps).join("\n")
+  text << "  apply #{target}"
+  (definitions+text+steps).join("\n")
 end
 
-def expanded_obstruction(input, proof, name, type, n, copies, transported)
+def expanded_obstruction(input, proof, name, type, n, copies, transported, mixed: nil)
   abort "wrong parity input" unless proof.start_with?(input.strip) && !proof.match?(/^import /)
   h = name+"Stab"
   labels, checks = check_exceptional_roots(proof, h, "ℚ", type, n, "stabilizer", direct: true)
@@ -982,10 +1062,25 @@ def expanded_obstruction(input, proof, name, type, n, copies, transported)
   %w[momentFlip momentEquiv].each do |law|
     1.upto(ROOT_TYPES.fetch(type).first) { |i| labels << "#{h}.#{law}#{i}" }
   end
-  %W[pairInvariant pairFlip isolate noParity#{copies}].each { |law| labels << "#{h}.#{law}" }
+  %w[pairInvariant pairFlip isolate].each { |law| labels << "#{h}.#{law}" }
+  labels << "#{h}.noParity#{copies}" unless mixed == :projected
+  if mixed == :projected
+    labels.concat(["#{h}.vector1Seed1", "#{h}.noMixed#{copies}"])
+    %w[Flip Equiv].each { |law| 1.upto(n) { |i| labels << "#{h}.vector1#{law}#{i}" } }
+  elsif mixed == :ordered
+    labels.concat(["#{h}.noOrdered", "#{h}.noMixed#{copies}"])
+    abort "incomplete ordered rank" unless proof.include?("-- #{h} noOrdered rank #{n**3}\n")
+    (1..n).to_a.repeated_permutation(2) do |i,j|
+      checks << <<~SAT
+        + check.#{h}_ordered#{i}#{j} (f : ℕ → ℕ → ℕ → ℚ) (k : ℕ) :
+            #{h}.bilin f (#{h}.basis #{i}) (#{h}.basis #{j}) k = f #{i} #{j} k
+          simp only [#{h}.bilin, #{h}.basis] <;> ring
+      SAT
+    end
+  end
   statements = proof.scan(/^\+ ([\w.]+)/).flatten
   abort "parity proof mismatch #{(statements-labels)+(labels-statements)}" unless statements.sort == labels.sort
-  checks << projected_jacobi(h, copies)
+  checks << projected_jacobi(h, copies, mixed: mixed)
   text = ([proof]+checks).join("\n")
   [text, statements, text.scan(/^\+ (check\.\w+)/).flatten]
 end
@@ -1040,4 +1135,103 @@ def run_copy_certificates(satori, dir)
     abort out unless !ok && out.start_with?("usage: satori discover-extension ")
   end
   puts "Declined two false exclusions and a bounded minimum"
+end
+
+# The action is fixed, but competing brackets may use as many auxiliary
+# directions as all endomorphisms of the copy space. Check the arithmetic
+# lower bound against an arbitrary proposed dimension and number of slots.
+def dimension_reference(h, m, n, target, copies)
+  abort "insufficient dimension gap" unless m+(copies-1)*(n+copies-1) < target
+  <<~SAT
+    + check.#{h}_lower (r a d : ℕ) (cap : a ≤ r*r) (layout : d = #{m}+r*#{n}+a) (fits : #{target} ≤ d) : #{copies} ≤ r
+      apply #{h}.minimum r a cap
+      omega
+  SAT
+end
+
+def expanded_dimension(input, proof, name, field, n, type, copies, output)
+  abort "wrong dimension input" unless proof.start_with?(input.strip) && !proof.match?(/^import /)
+  m = ROOT_TYPES.fetch(type).first
+  h = name+"Stab"
+  labels, checks = check_exceptional_roots(proof, h, field, type, n, "stabilizer", direct: true, tensor: !output.nil?)
+  if output
+    h = name+"Grade"
+    dim = ROOT_TYPES.fetch(output).first
+    laws, refs = check_exceptional_roots(proof, h, field, output, dim, "adjoint", direct: true)
+    labels.concat(laws)
+    checks.concat(refs)
+    aux = copies*(copies-1)/2
+    triples = dim*(dim-1)*(dim-2)/6
+    abort "wrong construction size" unless dim == m+copies*n+aux &&
+      proof.match?(/^-- #{h} copies #{copies} unknowns \d+ auxiliary #{aux} Jacobi #{triples}$/) &&
+      proof.include?("-- #{h} minimum copies #{copies}\n") &&
+      proof.include?("+ #{h}.size : (#{m} : ℕ) + #{copies}*#{n} + #{aux} = #{dim}\n")
+    witness = proof.match(/^\+ #{h}\.nonzero : #{h}\.bracket \(#{h}\.basis (\d+)\) \(#{h}\.basis (\d+)\) (\d+) ≠ 0$/)
+    abort "wrong first-to-last bracket" unless witness && (m+aux+1..m+aux+n).cover?(witness[1].to_i) &&
+      (dim-n+1..dim).cover?(witness[2].to_i) && (1..m).cover?(witness[3].to_i)
+    check_fundamental(proof, h, dim)
+    checks << check_graded_action(name, field, m, n, copies, aux)
+    labels.concat(["#{h}.nonzero", "#{h}.size"])
+    1.upto(dim) { |i| labels << "#{h}.module#{i}" }
+  else
+    dim = 45
+  end
+  labels << "#{h}.minimum"
+  checks << dimension_reference(h, m, n, dim, copies)
+  statements = proof.scan(/^\+ ([\w.]+)/).flatten
+  abort "dimension mismatch #{(statements-labels)+(labels-statements)}" unless statements.sort == labels.sort
+  text = ([proof]+checks).join("\n")
+  [text, statements, text.scan(/^\+ (check\.\w+)/).flatten]
+end
+
+def run_higher_copies(satori, dir)
+  cases = [
+    ["cubic", "disc", "ℚ", 4, "A1", 3, :ordered],
+    ["hidden", "hidden", "ℚ", 4, "A1", 4, :ordered],
+    ["sextic", "catalecticant", "ℚ", 7, "A1", 2, :projected],
+    ["sextic", "catalecticant", "ℚ", 7, "A1", 4, :projected],
+    ["quad", "quad", "ℝ", 6, "A3", 2, "D4"],
+    ["quad", "quad", "ℝ", 6, "A3", 3, "B4"],
+    ["quad", "quad", "ℝ", 6, "A3", 4, "D5"],
+    ["quint", "quint", "ℚ", 5, "B2", 4, "B4"],
+    ["quad", "quad", "ℝ", 6, "A3", 4, nil]
+  ]
+  cases.each do |file, name, field, n, type, copies, output|
+    raw = File.join(__dir__, "tensor_#{file}.sat")
+    options = case output
+              when Symbol then ["--prove-impossible", "--mixed", "--copies", copies.to_s]
+              when nil then ["--prove-impossible", "--dimension", "45", "--max-copies", (copies-1).to_s]
+              else ["--prove-minimal", "--dimension", ROOT_TYPES.fetch(output).first.to_s]
+              end
+    proof, ok, elapsed = run(satori, "discover-extension", *options, raw)
+    abort proof unless ok
+    text, statements, refs =
+      if output.is_a?(Symbol)
+        expanded_obstruction(File.read(raw), proof, name, type, n, copies, file == "hidden", mixed: output)
+      else
+        expanded_dimension(File.read(raw), proof, name, field, n, type, copies, output)
+      end
+    puts "Certified #{name} #{options.join(' ')} with #{statements.size} proofs in #{elapsed.round(3)} s"
+    path = File.join(dir, "#{name}_#{copies}_#{output || 'capacity'}.sat")
+    File.write(path, text)
+    out, ok, elapsed = run(satori, "--audit", "--no-cache", path)
+    abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == statements + refs
+    puts "Replayed #{statements.size} proofs and #{refs.size} reference checks in #{elapsed.round(3)} s"
+  end
+  %w[cubic adjoint].zip(%w[disc traceless]).each do |file, name|
+    raw = File.join(__dir__, "tensor_#{file}.sat")
+    out, ok, = run(satori, "discover-extension", "--prove-impossible", "--mixed", "--copies", "2", raw)
+    abort out unless !ok && out.strip == "-- discover-extension: no mixed obstruction at 2 copies: #{name}"
+  end
+  raw = File.join(__dir__, "tensor_quad.sat")
+  out, ok, = run(satori, "discover-extension", "--prove-impossible", "--dimension", "42", "--max-copies", "3", raw)
+  abort out unless !ok && out.strip == "-- discover-extension: no dimension obstruction: quad"
+  out, ok, = run(satori, "discover-extension", "--prove-minimal", "--dimension", "45", "--max-copies", "3", raw)
+  abort out unless !ok && out.strip == "-- discover-extension: no certified minimum: quad"
+  [%w[--mixed], %w[--prove-impossible --mixed --copies 1], %w[--dimension 0], %w[--prove-impossible --dimension 45],
+   %w[--prove-impossible --copies 2 --dimension 28]].each do |options|
+    out, ok, = run(satori, "discover-extension", *options, raw)
+    abort out unless !ok && out.start_with?("usage: satori discover-extension ")
+  end
+  puts "Checked mixed and dimension refusal boundaries"
 end

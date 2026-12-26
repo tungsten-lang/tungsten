@@ -115,7 +115,7 @@ if orbits.empty?()
 # Independent of projection discovery, the cross product gives an
 # equivariant alternating map in dimension three.
 tensor = TensorSquare.new(scaled.system,small.ctx)
-if AlternatingMapKernel.new(tensor,3,false).full?() || AlternatingMapKernel.new(tensor,3,true).full?()
+if BilinearMapKernel.new(tensor,3,false).full?() || BilinearMapKernel.new(tensor,3,true).full?()
   raise "excluded the alternating map of the adjoint representation"
 
 # On a positive definite metric, prove the obstruction before any

@@ -294,6 +294,18 @@
     if adj.empty?() || (adj[0].sign < 0 && @copies % 2 != 0)
       return nil
     sys = LinearConstraints.new()
+    if @mode == :paired
+      # A nondegenerate split form on the copy space pairs opposite
+      # coordinates. Only its scale is free. Leave every auxiliary
+      # matrix entry to the same Jacobi equations as in the full fit.
+      scale = @coefficients[0][@copies-1]
+      @copies.times -> (i)
+        @copies.times -> (j)
+          if i <= j
+            row = @coefficients[i][j].dup()
+            if i+j == @copies-1
+              poly_add_scaled!(row,scale,Q_NEG_ONE)
+            sys.eliminate(row,nil)
     search.samples.each -> (triple)
       equations(sys,triple[0],triple[1],triple[2])
       if sys.pivots.size == @width
@@ -389,11 +401,14 @@
 + ConstructionSearch
   ro :frontier, :tried, :lie, :height
 
-  -> new(@lie,@d,@omega,@height = nil)
+  -> new(@lie,@d,@omega,@height = nil,@dimension = nil)
     @frontier = DiscoveryFrontier.new(self)
     @tried = []
     @samples = nil
     @excluded = {}
+
+  -> accepts?(dimension)
+    @dimension == nil || @dimension == dimension
 
   # One projected Jacobi obstruction covers every auxiliary support
   # and every coefficient height for the same copy pattern.
@@ -434,7 +449,7 @@
     @jobs = []
     out = []
     adjoints = @lie.square.channels[:adjoint].select(-> (p) p.part.sign == -1)
-    if @modes.include?(:vector)
+    if @modes.include?(:vector) && (accepts?(@d) || accepts?(@d+@lie.m))
       vectors = @lie.square.channels[:vector].select(-> (p) p.part.sign == -1)
       if vectors.size == 1 && adjoints.size <= 1
         # Preserve the linear fast path for multiplicity one.
@@ -456,15 +471,26 @@
           job = ProjectionPencil.new(vectors,targets,@height)
           out.push([@jobs.size.to_s,job.width+1])
           @jobs.push(job)
-    if @modes.include?(:none) && !adjoints.empty?()
+    if @modes.include?(:none) && !adjoints.empty?() && accepts?(@d+@lie.m)
       job = ProjectionPencil.new([],adjoints,@height)
       out.push([@jobs.size.to_s,job.width+(@omega == nil ? 1 : 3)])
       @jobs.push(job)
     if @omega == nil
       return out
     @limit.times -> (i)
+      r = i+1
+      extra = 0
+      if @dimension != nil
+        extra = @dimension-@lie.m-r*@d
+        if extra < 0 || extra > r*(r-@lie.square.targets[:scalar].sign)/2
+          next
+        if r >= 2 && @modes.include?(:full)
+          @jobs.push(ConstructionFit.new(r,:paired,@lie.square.targets))
+          out.push([(@jobs.size-1).to_s,r+1])
       @modes.each -> (mode)
         if mode == :vector
+          next
+        if (mode == :none && extra > 0) || (mode == :diagonal && extra > r)
           next
         targets = @lie.square.targets
         choices = [nil]

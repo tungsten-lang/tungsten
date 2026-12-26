@@ -7,18 +7,71 @@
     @bool_lemmas = nil
     @proposition_rules = nil
     @definition_rules = {}
+    @deferred_rules = {}
+    @selectors = nil
 
   # Type-renaming and specializing a definition is independent of the
   # goal. Reuse that rule only while the same theorem is in scope.
-  -> definition_rule(name)
+  -> definition_rule(name, rewrite_head = true)
     th = @k.defs[name]
     if th == nil
       return nil
-    pair = @definition_rules[name]
+    rules = rewrite_head ? @definition_rules : @deferred_rules
+    pair = rules[name]
     if pair == nil || pair[0] != th
-      pair = [th, make_rule(self, th, name)]
-      @definition_rules[name] = pair
+      pair = [th, make_rule(self, th, name, rewrite_head)]
+      rules[name] = pair
     pair[1]
+
+  # Coordinate definitions use the same literal tests for many different
+  # vectors. Compute a whole chain once with opaque branch variables, then
+  # instantiate the checked equation without evaluating any branch body.
+  -> select_coordinate(t)
+    if @selectors == nil
+      @selectors = Array.new(128)
+    slot = t.a.a.h & 127
+    entry = @selectors[slot]
+    cur = t
+    if entry != nil
+      pairs = []
+      while pairs.size < entry[0].size
+        step = entry[0][pairs.size]
+        if cur.tag != :app || cur.a.tag != :app || !tm_eq(cur.a.a,step[0])
+          break
+        pairs.push([step[1],cur.a.b])
+        cur = cur.b
+      if pairs.size == entry[0].size
+        pairs.push([entry[1],cur])
+        return @k.inst(entry[2],pairs)
+    cur = t
+    pairs = []
+    steps = []
+    ty = type_of(t.b)
+    while steps.size < 128 && cur.tag == :app && cur.a.tag == :app && cur.a.a.tag == :app && cur.a.a.a.op == OP_ITE
+      test = cur.a.a.b
+      if binop_opcode(test) != OP_EQ || test.a.b.tag != :lit || test.b.tag != :lit ||
+          test.a.b.ty != TY_NAT_SINGLETON || test.b.ty != TY_NAT_SINGLETON
+        break
+      yes = mk_var("§branch"+steps.size.to_s,ty)
+      steps.push([cur.a.a,yes])
+      pairs.push([yes,cur.a.b])
+      cur = cur.b
+      if test.a.b.val == test.b.val
+        break
+    if steps.empty?()
+      return nil
+    tail = mk_var("§tail",ty)
+    pairs.push([tail,cur])
+    chain = tail
+    i = steps.size
+    while i > 0
+      i -= 1
+      chain = mk_apps(steps[i][0],[steps[i][1],chain])
+    pick = @k.compute(chain)
+    if pick.concl.b.tag != :var
+      return nil
+    @selectors[slot] = [steps,tail,pick]
+    @k.inst(pick,pairs)
 
   -> bool_lemmas
     if @bool_lemmas == nil

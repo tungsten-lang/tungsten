@@ -2447,8 +2447,8 @@ fn __bdiv_mag_mod_single(a, alen_in, d) (i64 i64 i64) i64
   __bdiv_knuth(u, 6, v, 3, 0, rslot)
   raw_load_u64(rslot, 0)
 
--> __bdiv_mod84_preinv(d1, d0) (i64 i64) i64
-  tls = __bi_tls(0)
+fn __bdiv_mod84_preinv(tls, d1, d0) (i64 i64 i64) i64
+  Tungsten.alwaysinline!
   s0 = tls + 544
   s1 = tls + 568
   if raw_load_u64(s0, 0) == d1 && raw_load_u64(s0, 8) == d0
@@ -2464,133 +2464,220 @@ fn __bdiv_mag_mod_single(a, alen_in, d) (i64 i64 i64) i64
   raw_store_u64(dst, 16, dinv)
   dinv
 
--> __bdiv_submul_2_inline(rp, up, v) (i64 i64 i64) i64
-  u0 = raw_load_u64(up, 0)
-  lo0 = u0 * v
-  hi0 = __bdiv_mulhi_u64(u0, v)
-  old0 = raw_load_u64(rp, 0)
-  raw_store_u64(rp, 0, old0 - lo0)
-  bw = hi0 + __rt_ult64(old0, lo0)
-  u1 = raw_load_u64(up, 8)
-  lo1 = u1 * v
-  hi1 = __bdiv_mulhi_u64(u1, v)
-  sub1 = lo1 + bw
-  cy1 = __rt_ult64(sub1, lo1)
-  old1 = raw_load_u64(rp, 8)
-  raw_store_u64(rp, 8, old1 - sub1)
-  hi1 + cy1 + __rt_ult64(old1, sub1)
+on arm64
+  # R is x4..x7 (high to low), D is x11..x8. Each step consumes the
+  # word at byte offset x2. Skip the fifth digit when the leading
+  # words alone prove it is zero. Otherwise start with the carry in x4.
+  #
+  # Label 1 uses the same reciprocal estimate and corrections as
+  # __bdiv_udiv_qr_3by2, then subtracts the product of the low pair.
+  # A borrow means the estimate was one too large (3).
+  # When the top pairs match (4), R < D makes the digit B-1, B = 2^64.
+  # The new remainder is D + (R-D)*B + next, with R-D in (-B^2, 0).
+  fn __bdiv_divmod_84_words(q, un, vn, dinv, top) (i64 i64 i64 i64 i64) i64
+    asm <<~ASM
+      ldp x8, x9, [x2]
+      ldp x10, x11, [x2, #16]
+      ldp x7, x6, [x1, #40]
+      ldr x5, [x1, #56]
+      mov x2, #32
+      cbnz x4, 1f
+      cmp x5, x11
+      b.hs 1f
+      str xzr, [x0, #32]
+      mov x4, x5
+      mov x5, x6
+      mov x6, x7
+      ldr x7, [x1, #32]
+      mov x2, #24
+    1:
+      cmp x5, x10
+      sbcs xzr, x4, x11
+      b.hs 4f
+      mul x13, x4, x3
+      umulh x12, x4, x3
+      adds x13, x13, x5
+      adc x12, x12, x4
+      mul x14, x12, x10
+      umulh x15, x12, x10
+      msub x5, x12, x11, x5
+      subs x6, x6, x10
+      sbc x5, x5, x11
+      subs x6, x6, x14
+      sbc x5, x5, x15
+      cmp x5, x13
+      csel x14, x10, xzr, hs
+      csel x15, x11, xzr, hs
+      cinc x12, x12, lo
+      adds x6, x6, x14
+      adc x5, x5, x15
+      subs x14, x6, x10
+      sbcs x15, x5, x11
+      cinc x12, x12, hs
+      csel x6, x14, x6, hs
+      csel x5, x15, x5, hs
+      ldr x13, [x1, x2]
+      mul x14, x12, x8
+      umulh x15, x12, x8
+      mul x16, x12, x9
+      umulh x17, x12, x9
+      adds x15, x15, x16
+      adc x17, x17, xzr
+      subs x13, x13, x14
+      sbcs x7, x7, x15
+      sbcs x6, x6, x17
+      sbcs x4, x5, xzr
+      mov x5, x6
+      mov x6, x7
+      mov x7, x13
+      b.lo 3f
+    2:
+      str x12, [x0, x2]
+      subs x2, x2, #8
+      b.hs 1b
+      stp x7, x6, [x1]
+      stp x5, x4, [x1, #16]
+      ret
+    3:
+      sub x12, x12, #1
+      adds x7, x7, x8
+      adcs x6, x6, x9
+      adcs x5, x5, x10
+      adc x4, x4, x11
+      b 2b
+    4:
+      ldr x13, [x1, x2]
+      mov x12, #-1
+      subs x14, x7, x8
+      sbc x15, x6, x9
+      adds x7, x13, x8
+      adcs x6, x14, x9
+      adcs x5, x15, x10
+      adc x4, x11, x12
+      b 2b
+    ASM
 
--> __bdiv_mag_div_84(u, v, r_out) (i64 i64 i64) i64
-  tls = __bi_tls(0)
-  un = tls + 9216
-  vn_work = un + 64
-  win = vn_work + 32
-  r1p = tls + 15360
-  r0p = tls + 15368
-  shift = clz(raw_load_u64(v, 24))
-  vn = v
-  r1 = 0
-  r0 = 0
-  if shift != 0
-    rsh = 64 - shift
-    raw_store_u64(vn_work, 0, raw_load_u64(v, 0) << shift)
-    i = 1
-    while i < 4
-      raw_store_u64(vn_work, i * 8, (raw_load_u64(v, i * 8) << shift) | __rt_lshr64(raw_load_u64(v, (i - 1) * 8), rsh))
-      i += 1
-    vn = vn_work
-    i = 0
-    while i < 8
-      lower = i != 0 ? raw_load_u64(u, (i - 1) * 8) : 0
-      raw_store_u64(un, i * 8, (raw_load_u64(u, i * 8) << shift) | __rt_lshr64(lower, rsh))
-      i += 1
-    r1 = __rt_lshr64(raw_load_u64(u, 56), rsh)
+on !arm64
+  fn __bdiv_submul_2_inline(rp, up, v) (i64 i64 i64) i64
+    Tungsten.alwaysinline!
+    u0 = raw_load_u64(up, 0)
+    lo0 = u0 * v
+    hi0 = __bdiv_mulhi_u64(u0, v)
+    old0 = raw_load_u64(rp, 0)
+    raw_store_u64(rp, 0, old0 - lo0)
+    bw = hi0 + __rt_ult64(old0, lo0)
+    u1 = raw_load_u64(up, 8)
+    lo1 = u1 * v
+    hi1 = __bdiv_mulhi_u64(u1, v)
+    sub1 = lo1 + bw
+    cy1 = __rt_ult64(sub1, lo1)
+    old1 = raw_load_u64(rp, 8)
+    raw_store_u64(rp, 8, old1 - sub1)
+    hi1 + cy1 + __rt_ult64(old1, sub1)
+
+  fn __bdiv_divmod_84_words(q, un, vn, dinv, top) (i64 i64 i64 i64 i64) i64
+    win = un + 96
+    r1p = win + 40
+    r0p = win + 48
+    r1 = top
     r0 = raw_load_u64(un, 56)
+    d1 = raw_load_u64(vn, 24)
+    d0 = raw_load_u64(vn, 16)
+    j = 4 ## i64
+    if r1 == 0 && __rt_ult64(r0, d1) != 0
+      raw_store_u64(q, 32, 0)
+      r1 = r0
+      r0 = raw_load_u64(un, 48)
+      j = 3
+    while j >= 0
+      qhat = 0 ## i64
+      if __rt_ult64(r1, d1) == 0 && (r1 != d1 || __rt_ult64(r0, d0) == 0)
+        raw_store_u64(win, 0, raw_load_u64(un, j * 8))
+        raw_store_u64(win, 8, raw_load_u64(un, (j + 1) * 8))
+        raw_store_u64(win, 16, raw_load_u64(un, (j + 2) * 8))
+        raw_store_u64(win, 24, r0)
+        raw_store_u64(win, 32, r1)
+        qhat = -1
+        borrow = (ccall_nobox("bn_submul_1", win ## i64, vn ## i64, 4 ## i64, qhat ## i64) ## i64) + 0
+        top = raw_load_u64(win, 32)
+        raw_store_u64(win, 32, top - borrow)
+        if __rt_ult64(top, borrow) != 0
+          qhat -= 1
+          carry = (ccall_nobox("w_rt_bn_add_n", win ## i64, win ## i64, vn ## i64, 4 ## i64) ## i64) + 0
+          raw_store_u64(win, 32, raw_load_u64(win, 32) + carry)
+        raw_store_u64(un, j * 8, raw_load_u64(win, 0))
+        raw_store_u64(un, (j + 1) * 8, raw_load_u64(win, 8))
+        r0 = raw_load_u64(win, 16)
+        r1 = raw_load_u64(win, 24)
+      else
+        qhat = __bdiv_udiv_qr_3by2(r1, r0, raw_load_u64(un, (j + 2) * 8), d1, d0, dinv, r1p, r0p)
+        r1 = raw_load_u64(r1p, 0)
+        r0 = raw_load_u64(r0p, 0)
+        carry = __bdiv_submul_2_inline(un + j * 8, vn, qhat)
+        cy1 = __rt_ult64(r0, carry)
+        r0 -= carry
+        cy2 = __rt_ult64(r1, cy1)
+        r1 -= cy1
+        if cy2 != 0
+          qhat -= 1
+          low_cy = (ccall_nobox("w_rt_bn_add_n", (un + j * 8) ## i64, (un + j * 8) ## i64, vn ## i64, 2 ## i64) ## i64) + 0
+          s0 = r0 + d0
+          c0 = __rt_ult64(s0, r0)
+          s1 = s0 + low_cy
+          c1 = c0 + __rt_ult64(s1, s0)
+          r0 = s1
+          r1 += d1 + c1
+      raw_store_u64(q, j * 8, qhat)
+      j -= 1
+    raw_store_u64(un, 16, r0)
+    raw_store_u64(un, 24, r1)
+    0
+
+# Shift four words by 1..63 bits. Feed the outgoing carry directly
+# into the next group, or use it as the extra high numerator word.
+fn __bdiv_shl4(dst, src, shift, carry) (i64 i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  rsh = 64 - shift
+  a = raw_load_u64(src, 0)
+  b = raw_load_u64(src, 8)
+  c = raw_load_u64(src, 16)
+  d = raw_load_u64(src, 24)
+  raw_store_u64(dst, 0, (a << shift) | carry)
+  raw_store_u64(dst, 8, (b << shift) | __rt_lshr64(a, rsh))
+  raw_store_u64(dst, 16, (c << shift) | __rt_lshr64(b, rsh))
+  raw_store_u64(dst, 24, (d << shift) | __rt_lshr64(c, rsh))
+  __rt_lshr64(d, rsh)
+
+# Normalize once for quotient, remainder and paired requests. The extra
+# high numerator word stays separate. The kernel overwrites the low four
+# words of un with the normalized remainder only after consuming them.
+fn __bdiv_mag_div_84(u, v, r_out) (i64 i64 i64) i64
+  cache = __bi_tls_slot(0)
+  tls = __bi_workspace(__bi_pool_from_cache(cache))
+  un = tls + 9216
+  vn = v
+  top = 0 ## i64
+  shift = clz(raw_load_u64(v, 24))
+  if shift != 0
+    vn = un + 64
+    __bdiv_shl4(vn, v, shift, 0)
+    carry = __bdiv_shl4(un, u, shift, 0)
+    top = __bdiv_shl4(un + 32, u + 32, shift, carry)
   else
     raw_memcpy(un, u, 64)
-    r1 = 0
-    r0 = raw_load_u64(un, 56)
-  d1 = raw_load_u64(vn, 24)
-  d0 = raw_load_u64(vn, 16)
-  dinv = __bdiv_mod84_preinv(d1, d0)
-  cap5 = __rt_zext32(ccall_nobox("w_rt_bigint_alloc_capacity", 5 ## i64) ## i64)
-  q = (ccall_nobox("w_rt_bigint_alloc_raw_hot_exact", cap5 ## i64) ## i64) + 0
-  j = 4
-  if r1 == 0
-    n0 = raw_load_u64(un, 48)
-    qtop = 0
-    if __rt_ult64(d1, r0) != 0 || (r0 == d1 && __rt_ult64(n0, d0) == 0)
-      old0 = raw_load_u64(un, 32)
-      vn0 = raw_load_u64(vn, 0)
-      b0 = __rt_ult64(old0, vn0)
-      old1 = raw_load_u64(un, 40)
-      vn1 = raw_load_u64(vn, 8)
-      sub1 = vn1 + b0
-      b1 = __rt_ult64(sub1, vn1) | __rt_ult64(old1, sub1)
-      rhs0 = d0 + b1
-      rhs1 = d1 + __rt_ult64(rhs0, d0)
-      # Compare before adding the borrow. An all-ones prefix plus one
-      # wraps to zero and would otherwise produce a spurious top digit.
-      ge = b1 == 0 || r0 != d1 || n0 != d0
-      if ge
-        bw_l = __rt_ult64(n0, rhs0)
-        raw_store_u64(un, 32, old0 - vn0)
-        raw_store_u64(un, 40, old1 - sub1)
-        r1 = r0 - rhs1 - bw_l
-        r0 = n0 - rhs0
-        qtop = 1
-      else
-        r1 = r0
-        r0 = n0
-    else
-      r1 = r0
-      r0 = n0
-    raw_store_u64(q + 16, 32, qtop)
-    j = 3
-  while j >= 0
-    qhat = 0
-    if __rt_ult64(r1, d1) == 0 && (r1 != d1 || __rt_ult64(r0, d0) == 0)
-      raw_store_u64(win, 0, raw_load_u64(un, j * 8))
-      raw_store_u64(win, 8, raw_load_u64(un, (j + 1) * 8))
-      raw_store_u64(win, 16, raw_load_u64(un, (j + 2) * 8))
-      raw_store_u64(win, 24, r0)
-      raw_store_u64(win, 32, r1)
-      qhat = -1
-      borrow = (ccall_nobox("bn_submul_1", win ## i64, vn ## i64, 4 ## i64, qhat ## i64) ## i64) + 0
-      top = raw_load_u64(win, 32)
-      raw_store_u64(win, 32, top - borrow)
-      if __rt_ult64(top, borrow) != 0
-        qhat -= 1
-        carry = (ccall_nobox("w_rt_bn_add_n", win ## i64, win ## i64, vn ## i64, 4 ## i64) ## i64) + 0
-        raw_store_u64(win, 32, raw_load_u64(win, 32) + carry)
-      raw_store_u64(un, j * 8, raw_load_u64(win, 0))
-      raw_store_u64(un, (j + 1) * 8, raw_load_u64(win, 8))
-      r0 = raw_load_u64(win, 16)
-      r1 = raw_load_u64(win, 24)
-    else
-      qhat = __bdiv_udiv_qr_3by2(r1, r0, raw_load_u64(un, (j + 2) * 8), d1, d0, dinv, r1p, r0p)
-      r1 = raw_load_u64(r1p, 0)
-      r0 = raw_load_u64(r0p, 0)
-      carry = __bdiv_submul_2_inline(un + j * 8, vn, qhat)
-      cy1 = __rt_ult64(r0, carry)
-      r0 -= carry
-      cy2 = __rt_ult64(r1, cy1)
-      r1 -= cy1
-      if cy2 != 0
-        qhat -= 1
-        low_cy = (ccall_nobox("w_rt_bn_add_n", (un + j * 8) ## i64, (un + j * 8) ## i64, vn ## i64, 2 ## i64) ## i64) + 0
-        s0 = r0 + d0
-        c0 = __rt_ult64(s0, r0)
-        s1 = s0 + low_cy
-        c1 = c0 + __rt_ult64(s1, s0)
-        r0 = s1
-        r1 += d1 + c1
-    raw_store_u64(q + 16, j * 8, qhat)
-    j -= 1
-  qsz = raw_load_u64(q + 16, 32) != 0 ? 5 : (raw_load_u64(q + 16, 24) != 0 ? 4 : (raw_load_u64(q + 16, 16) != 0 ? 3 : (raw_load_u64(q + 16, 8) != 0 ? 2 : (raw_load_u64(q + 16, 0) != 0 ? 1 : 0))))
+  dinv = __bdiv_mod84_preinv(tls, raw_load_u64(vn, 24), raw_load_u64(vn, 16))
+  # Eight significant limbs give a four- or five-word quotient. The raw
+  # magnitude interface may also supply a zero-padded numerator.
+  q = __bi_alloc_exact_from_tls(cache, 8)
+  __bdiv_divmod_84_words(q + 16, un, vn, dinv, top)
+  qsz = 5 ## i64
+  while qsz > 0 && raw_load_u64(q, 8 + qsz * 8) == 0
+    qsz -= 1
   raw_store_u32(q, 4, qsz)
   if r_out != 0
-    r = (ccall_nobox("w_rt_bigint_alloc_raw_hot", 4 ## i64) ## i64) + 0
+    r = __bi_alloc_hot_from_tls(cache, 4)
+    r0 = raw_load_u64(un, 16)
+    r1 = raw_load_u64(un, 24)
     if shift != 0
       rsh = 64 - shift
       u0f = raw_load_u64(un, 0)
@@ -2604,7 +2691,7 @@ fn __bdiv_mag_mod_single(a, alen_in, d) (i64 i64 i64) i64
       raw_store_u64(r + 16, 8, raw_load_u64(un, 8))
       raw_store_u64(r + 16, 16, r0)
       raw_store_u64(r + 16, 24, r1)
-    rsz = 4
+    rsz = 4 ## i64
     while rsz > 0 && raw_load_u64(r + 16, (rsz - 1) * 8) == 0
       rsz -= 1
     raw_store_u32(r, 4, rsz)
@@ -9683,8 +9770,9 @@ on !arm64
     # Share the 2n-by-n check across fixed widths. These sizes make the
     # leading-word loads safe and give them constant offsets. A smaller
     # leading numerator word proves that the quotient fits in n limbs.
-    # Check two limbs before three so the shorter solve skips one
-    # comparison without moving the one- and four-limb fast paths.
+    # Keep the short one- and two-word solves and the four-word
+    # path in place. Test eight before three so the wider kernel
+    # skips one comparison on the way to its inverse lookup.
     # The four- and eight-limb kernels normalize by at most 63 bits.
     # Check the low word first to skip the leading-word comparison
     # for whole-word shifts and start normalization sooner otherwise.
@@ -9711,16 +9799,16 @@ on !arm64
         if __rt_ult64(raw_load_u64(aa, 40), raw_load_u64(bb, 24)) != 0
           if low != 0
             return __bdiv_exact_solve2(aa, bb, low)
-      elsif bn == 3
-        if __rt_ult64(raw_load_u64(aa, 56), raw_load_u64(bb, 32)) != 0
-          low = raw_load_u64(bb, 16)
-          if low != 0
-            return __bdiv_exact_solve3(aa, bb, low)
       elsif bn == 8
         low = raw_load_u64(bb, 16)
         if low != 0
           if __rt_ult64(raw_load_u64(aa, 136), raw_load_u64(bb, 72)) != 0
             return __bdiv_exact_solve8(aa ## i64, bb ## i64, low ## i64)
+      elsif bn == 3
+        if __rt_ult64(raw_load_u64(aa, 56), raw_load_u64(bb, 32)) != 0
+          low = raw_load_u64(bb, 16)
+          if low != 0
+            return __bdiv_exact_solve3(aa, bb, low)
     if an > 0 && bn > 0
       return __bdiv_positive_exact(aa, bb, an, bn)
   __bdiv_exact_signed(a, b)

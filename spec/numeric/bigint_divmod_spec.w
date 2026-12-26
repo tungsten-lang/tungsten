@@ -113,6 +113,22 @@ check("prefix_equal_mod", equal % den, 18)
 check("prefix_above_div", above / den, radix + 1)
 check("prefix_above_mod", above % den, 35)
 
+# Shift by 63 and carry into a fifth quotient word. Subtracting one
+# from a multiple forces the last estimate to borrow and add back D.
+narrow_top = base ** 3 + base ** 2 + 3
+wide_q = (1 << 319) + base + 1
+almost = narrow_top * wide_q - 1
+check("div84_five_words", almost / narrow_top, wide_q - 1)
+check("mod84_addback", almost % narrow_top, narrow_top - 1)
+check("div84_negative", (0 - almost) / narrow_top, 1 - wide_q)
+check("mod84_negative", (0 - almost) % narrow_top, 1 - narrow_top)
+
+# Four consecutive saturated digits after normalization, with a
+# remainder spanning all four words.
+saturated = narrow_top * radix - 1
+check("div84_saturated", saturated / narrow_top, radix - 1)
+check("mod84_saturated", saturated % narrow_top, narrow_top - 1)
+
 # Warm each normalized divisor, then check the two interleaved
 # eight-word folds and every possible low-word tail. Cycling three
 # divisors also evicts entries from the two-slot power cache.

@@ -44914,27 +44914,6 @@
       ]
     },
     {
-      "symbol": "w_rt_bigint_alloc_capacity",
-      "native": {
-        "symbol": "w_rt_bigint_alloc_capacity",
-        "return": {
-          "llvm": "i64",
-          "abi": "word"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "word"
-          }
-        ],
-        "arity": 1,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
       "symbol": "w_rt_bigint_alloc_raw",
       "native": {
         "symbol": "w_rt_bigint_alloc_raw",

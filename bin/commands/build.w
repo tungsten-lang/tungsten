@@ -2009,9 +2009,12 @@ build_state = {}
   # one (the launchers compare times); the store entry's own time is not.
   sh_ok("chmod 755 " + shq(COMPILER_BIN) + " && touch " + shq(COMPILER_BIN))
   # Warm macOS's first-exec malware-scan cache for the installed compiler
-  # (w_preflight exits at the top of main under TUNGSTEN_PREFLIGHT).
+  # (w_preflight exits at the top of main under TUNGSTEN_PREFLIGHT). Waited
+  # for, not detached: see preflight_linked_binary in
+  # compiler/lib/driver/link.w. A checkout can be removed right after its
+  # build, and the scan must not be left running against a path that is gone.
   on macos
-    sh_ok("TUNGSTEN_PREFLIGHT=1 " + shq(COMPILER_BIN) + " </dev/null >/dev/null 2>&1 &")
+    sh_ok("TUNGSTEN_PREFLIGHT=1 " + shq(COMPILER_BIN) + " </dev/null >/dev/null 2>&1")
   restore_optional_file(signed_sidemap_cache, installed_sidemap)
   if announce
     suffix = label == "" ? "" : " " + DIM + "(" + label + ")" + RESET

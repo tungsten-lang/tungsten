@@ -1452,7 +1452,7 @@ use xor_and_gauss
       wassat_status(quiet, "c triple capacity groups=[groups.size] demand=[config.nvars]")
       exit(20)
 
-  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && config.units == 0 && config.binary*2 >= config.nclauses && config.max_clause_size >= 3
+  if !flat32_raw && proof_mode == WASSAT_PROOF_NONE && config.units == 0 && config.binary*2 >= config.nclauses && config.max_clause_size >= 3 && env("WASSAT_DIRECT_HALL") != "0"
     direct = wassat_direct_hall(formula,clock_ms()+WASSAT_HALL_MS)
     if direct != nil
       wassat_status(quiet, "s UNSATISFIABLE")

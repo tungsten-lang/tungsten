@@ -498,7 +498,7 @@ module Tungsten
       elsif scan(/\bor\b/)
         token :"||"
       elsif (text = check(KEYWORD_REGEX)) && keyword_in_context?(text)
-        self.pos += text.bytesize
+        scan(KEYWORD_REGEX) # not `pos +=`: scan also moves the column
         token :KEYWORD, text.to_sym
 
         # @todo consider renaming

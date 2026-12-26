@@ -156,93 +156,11 @@ use drat_output
         return false unless wassat_drat_chunk(file,buf,used,compressed)
         used = 0
     i += 1
-  marker = "c wassat prefix\n"
-  i = 0
-  while i < marker.size
-    buf[used] = marker.byte_at(i)
-    used += 1; i += 1
-  wassat_drat_chunk(file,buf,used,compressed)
-
-# The last alternative follows by propagation. Emit the negated
-# decision path for each other witness only after its subtree closes.
--> wassat_obligation_pop(work,path,buf,file,compressed) (i64[] i64[] u8[] String bool) bool
-  work[2] = wassat_drat_put(buf,work[2],buf.size,path,0,work[1],0)
-  work[1] -= 1
-  return false if work[2] < 0
-  if work[2] >= 1048576
-    return false unless wassat_drat_chunk(file,buf,work[2],compressed)
-    work[2] = 0
-  true
-
-# Each depth has its own available witnesses and required/covered rows.
-# Remove a tried witness in the parent too, so siblings never reconsider
-# a set containing it. Only result 0 means all alternatives failed.
--> wassat_obligation_dfs(rows, covers, requires, excludes, avail, need, done, words, base, deadline, work, path, order, buf, file, compressed) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64 i64 i64 i64[] i64[] i32[] u8[] String bool) i64
-  work[0] += 1
-  if (work[0] & 8191) == 0
-    return -1 if clock_ms() >= deadline
-    if (work[0] & 67108863) == 0 && env("WASSAT_PROFILE") == "1"
-      wassat_prof_note("obligation_cover nodes=[work[0]]")
-  best = 1025 ## i64
-  pick = -1 ## i64
-  k = 0 ## i64
-  while k < words
-    open_rows = need[base+k] & (-1 ^ done[base+k]) ## i64
-    while open_rows != 0
-      bit = wassat_block_ctz64(open_rows) ## i64
-      open_rows ^= 1 << bit
-      start = (64*k+bit)*words ## i64
-      j = 0 ## i64
-      d = 0 ## i64
-      while j+4 <= words
-        d += wassat_block_pop64(rows[start+j] & avail[base+j])
-        d += wassat_block_pop64(rows[start+j+1] & avail[base+j+1])
-        d += wassat_block_pop64(rows[start+j+2] & avail[base+j+2])
-        d += wassat_block_pop64(rows[start+j+3] & avail[base+j+3])
-        j += 4
-      while j < words
-        d += wassat_block_pop64(rows[start+j] & avail[base+j])
-        j += 1
-      return 0 if d == 0
-      if d < best
-        best = d
-        pick = start
-        break if d == 1
-    break if best == 1
-    k += 1
-  return 1 if pick < 0
-  child = base+words ## i64
-  k = 0
-  while k < words
-    choices = rows[pick+k] & avail[base+k] ## i64
-    while choices != 0
-      bit = wassat_block_ctz64(choices)
-      choices ^= 1 << bit
-      avail[base+k] ^= 1 << bit
-      start = (64*k+bit)*words
-      j = 0
-      while j < words
-        avail[child+j] = avail[base+j] & (-1 ^ excludes[start+j])
-        need[child+j] = need[base+j] | requires[start+j]
-        done[child+j] = done[base+j] | covers[start+j]
-        j += 1
-      # Earlier siblings already exclude their witnesses. The last
-      # alternative is forced, so it needs no explicit decision.
-      best -= 1
-      if path.size > 0 && best > 0
-        path[work[1]] = 0-order[64*k+bit]-1
-        work[1] += 1
-      r = wassat_obligation_dfs(rows,covers,requires,excludes,avail,need,done,words,child,deadline,work,path,order,buf,file,compressed) ## i64
-      return r if r != 0
-      if path.size > 0 && best > 0
-        return -1 unless wassat_obligation_pop(work,path,buf,file,compressed)
-    k += 1
-  0
+  wassat_drat_begin_tree(file,buf,used,compressed)
 
 # Specialized DFS when every row is already required at the root (required == n).
 # Eliminates `need` array copies/reads and propagates forced unit rows (d == 1)
-# in-place without stack frames or child copies, while visiting the exact same
-# search tree and emitting the exact same proof trace as wassat_obligation_dfs.
+# in place without stack frames or child copies.
 -> wassat_obligation_dfs_all(rows, covers, excludes, avail, done, root_need, words, base, deadline, work, path, order, buf, file, compressed) (i64[] i64[] i64[] i64[] i64[] i64[] i64 i64 i64 i64[] i64[] i32[] u8[] String bool) i64
   while true
     work[0] += 1
@@ -336,12 +254,12 @@ use drat_output
         r = wassat_obligation_dfs_all(rows, covers, excludes, avail, done, root_need, words, child, deadline, work, path, order, buf, file, compressed) ## i64
         return r if r != 0
         if path.size > 0 && best > 0
-          return -1 unless wassat_obligation_pop(work,path,buf,file,compressed)
+          return -1 unless wassat_drat_pop(work,path,buf,file,compressed)
       k += 1
     return 0
   0
 
-# Incremental unit + dead-row backward propagation for fast (non-proof) search.
+# Incremental unit + dead-row backward propagation for both search and proof replay.
 # Any uncovered, non-needed row r with (rows[r] & avail) == 0 forces guard y_r
 # false, which in turn forbids every witness x in req_by[r] (clause (-x y_r)).
 # Only rows touched by newly killed witnesses (via covers[x]) or newly opened
@@ -451,7 +369,7 @@ use drat_output
       k += 1
   1
 
--> wassat_obligation_dfs_prop(rows, covers, requires, req_by, excludes, avail, need, done, dead, dirty, killed, words, base, deadline, work) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64 i64 i64 i64[]) i64
+-> wassat_obligation_dfs_prop(rows, covers, requires, req_by, excludes, avail, need, done, dead, dirty, killed, words, base, deadline, work, path, buf, file, compressed) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64 i64 i64 i64[] i64[] u8[] String bool) i64
   work[0] += 1
   if (work[0] & 4095) == 0
     return -1 if clock_ms() >= deadline
@@ -520,10 +438,18 @@ use drat_output
         dirty[child + j] = new_nd
         ok_c = 0 if (need[child + j] & (-1 ^ done[child + j]) & dead[child + j]) != 0
         j += 1
+      # Propagation alone explains forced choices and dead guards.
+      # Once this subtree closes, its negated decisions make x false
+      # under the parent prefix, justifying propagation there too.
+      if path.size > 0
+        path[work[1]] = 0-x-1
+        work[1] += 1
       if ok_c != 0
         wassat_obligation_mark_dirty(covers, killed, dirty, words, child)
-        r = wassat_obligation_dfs_prop(rows, covers, requires, req_by, excludes, avail, need, done, dead, dirty, killed, words, child, deadline, work) ## i64
+        r = wassat_obligation_dfs_prop(rows, covers, requires, req_by, excludes, avail, need, done, dead, dirty, killed, words, child, deadline, work, path, buf, file, compressed) ## i64
         return r if r != 0
+      if path.size > 0
+        return -1 unless wassat_drat_pop(work,path,buf,file,compressed)
       # Propagate removal of x in parent before trying remaining siblings.
       j = 0
       while j < words
@@ -533,7 +459,7 @@ use drat_output
       # Propagation can choose a witness that covers this row. The remaining
       # choices are then not all the alternatives, so branch on another row.
       if (done[base + pick_word] & pick_bit) != 0
-        return wassat_obligation_dfs_prop(rows, covers, requires, req_by, excludes, avail, need, done, dead, dirty, killed, words, base, deadline, work)
+        return wassat_obligation_dfs_prop(rows, covers, requires, req_by, excludes, avail, need, done, dead, dirty, killed, words, base, deadline, work, path, buf, file, compressed)
       choices &= avail[base + k]
     k += 1
   0
@@ -595,24 +521,15 @@ use drat_output
   required = 0
   words.times -> (j) required += wassat_block_pop64(need[j])
   stop = required == n && full_deadline > 0 ? full_deadline : deadline
-  if file == ""
-    dead = i64[(n + 2) * words]
-    dirty = i64[(n + 2) * words]
-    killed = i64[words]
-    i = 0
-    while i < n
-      dirty[i / 64] |= 1 << (i % 64)
-      i += 1
-    result = wassat_obligation_dfs_prop(rows, covers, requires, req_by, excludes, avail, need, done, dead, dirty, killed, words, 0, stop, work)
-    return result == 0
-  # Proof-generating path (DRAT, streamed to file).
-  return false if work.size < 3
-  path = i64[n]
-  buf = u8[1048576+12*n+6]
-  work[1] = 0; work[2] = 0
-  return false unless wassat_obligation_start(rows,need,words,n,file,buf,compressed)
-  order = i32[n]
-  if required == n
+  path = i64[0]
+  buf = u8[0]
+  if file != ""
+    return false if work.size < 3
+    path = i64[n]
+    buf = u8[1048576+12*n+6]
+    work[1] = 0; work[2] = 0
+    return false unless wassat_obligation_start(rows,need,words,n,file,buf,compressed)
+  if file != "" && required == n
     order = wassat_obligation_order(rows,covers,words,n)
     sorted_rows = i64[n*words]
     sorted_covers = i64[n*words]
@@ -626,8 +543,13 @@ use drat_output
     wassat_obligation_permute(done,sorted_done,order,words,1)
     result = wassat_obligation_dfs_all(sorted_rows,sorted_covers,sorted_excludes,sorted_avail,sorted_done,need,words,0,stop,work,path,order,buf,file,compressed)
   else
-    n.times -> (i) order[i] = i
-    result = wassat_obligation_dfs(rows,covers,requires,excludes,avail,need,done,words,0,stop,work,path,order,buf,file,compressed)
+    dead = i64[(n + 2) * words]
+    dirty = i64[(n + 2) * words]
+    killed = i64[words]
+    i = 0
+    while i < n
+      dirty[i / 64] |= 1 << (i % 64)
+      i += 1
+    result = wassat_obligation_dfs_prop(rows, covers, requires, req_by, excludes, avail, need, done, dead, dirty, killed, words, 0, stop, work, path, buf, file, compressed)
   return false unless result == 0
-  used = wassat_drat_put(buf,work[2],buf.size,path,0,0,0)
-  used > 0 && wassat_drat_chunk(file,buf,used,compressed)
+  file == "" || wassat_drat_finish_tree(work,path,buf,file,compressed)

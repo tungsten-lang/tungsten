@@ -7,6 +7,7 @@
 # Each group holds up to three candidate bits. Bit 3 means required.
 # A selected group holds bit 4 and the chosen bit. Zero is inactive.
 # The propagation queue contains empty groups and forced singletons.
+use drat_output
 
 -> wassat_pc_decode(lits,offs,lens,nc,nv,rows,peer,labels,state) (i64[] i64[] i64[] i64 i64 i32[] i32[] i32[] i8[]) i64
   stride = nv+1
@@ -139,36 +140,88 @@
       tail = wassat_pc_take(state,base,peer,queue,tail,peer[t])
   true
 
-# Branch on the shortest required group. If none is required, take
-# the shorter group from each orientation of an undecided cycle.
--> wassat_pc_search(state,base,peer,queue,m,work,deadline) (i8[] i64 i32[] i32[] i64 i64[] i64) i64
+# A choice excludes both adjacent groups by the input mutexes, so an
+# original row forces a choice in the opposite group. These RUP clauses
+# also propagate in reverse when that group loses its last candidate.
+-> wassat_pc_lemmas(state,labels,m,buf,file,compressed) (i8[] i32[] i64 u8[] String bool) bool
+  row = i64[4]
+  used = 0
+  p = 0
+  while p < m
+    n = 1
+    bits = state[p ^ 2] & 7
+    while bits != 0
+      row[n] = labels[4*(p ^ 2)+ctz(bits)]
+      bits &= bits-1
+      n += 1
+    bits = state[p] & 7
+    while bits != 0
+      row[0] = 0-labels[4*p+ctz(bits)]
+      bits &= bits-1
+      used = wassat_drat_put(buf,used,buf.size,row,0,n,0)
+      return false if used < 0
+    p += 1
+  wassat_drat_begin_tree(file,buf,used,compressed)
+
+# Prefer choices which open another cycle. Taking a link there removes
+# both neighboring groups and requires the opposite group. A small
+# opposite group often continues the propagation. Count its missing
+# candidates more heavily than individual removals. Reward the weakest
+# alternative twice more so a single good branch cannot dominate.
+-> wassat_pc_score(state,base,peer,p) (i8[] i64 i32[] i64) i64
+  bits = state[base+p] & 7
+  total = 0
+  least = 40
+  while bits != 0
+    q = peer[4*p+ctz(bits)] >> 2
+    bits &= bits-1
+    gain = -32
+    if state[base+q] < 8
+      removed = popcount(state[base+(q ^ 1)]) + popcount(state[base+(q ^ 3)])
+      gain = 8*(3-popcount(state[base+(q ^ 2)])) + 3*removed
+    total += gain
+    least = gain if gain < least
+  total+2*least
+
+# A required group and the union of two adjacent groups are both
+# exhaustive choices. Compare them even when a required group exists.
+# In an open cycle take the shorter group of each opposite pair.
+-> wassat_pc_search(state,base,peer,queue,m,work,deadline,labels,path,buf,file,compressed) (i8[] i64 i32[] i32[] i64 i64[] i64 i32[] i64[] u8[] String bool) i64
   work[0] += 1
   return 0 if (work[0] & 8191) == 1 && clock_ms() >= deadline
   p = -1
+  best = 7
+  high = 0
   i = 0
   while i < m
     x = state[base+i] ## i64
     if (x & 8) != 0
-      p = i
-      break if x < 15
-    i += 1
-  ways = 1
-  if p < 0
-    ways = 2
-    best = 7
-    i = 0
-    while i < m
-      if state[base+i] > 0 && state[base+i] < 8
-        a = popcount(state[base+i])
-        b = popcount(state[base+i+1])
-        c = popcount(state[base+i+2])
-        d = popcount(state[base+i+3])
-        size = (a < c ? a : c) + (b < d ? b : d)
-        if size < best
+      size = popcount(x & 7)
+      if size <= best
+        score = wassat_pc_score(state,base,peer,i)
+        if size < best || score > high
           p = i
           best = size
-          break if best == 2
-      i += 4
+          high = score
+    i += 1
+  ways = 1
+  i = 0
+  while i < m
+    if state[base+i] > 0 && state[base+i] < 8
+      a = popcount(state[base+i])
+      b = popcount(state[base+i+1])
+      c = popcount(state[base+i+2])
+      d = popcount(state[base+i+3])
+      size = (a < c ? a : c) + (b < d ? b : d)
+      if size <= best
+        score = wassat_pc_score(state,base,peer,a > c ? i+2 : i)
+        score += wassat_pc_score(state,base,peer,b > d ? i+3 : i+1)
+        if size < best || score > high
+          p = i
+          ways = 2
+          best = size
+          high = score
+    i += 4
   if p < 0
     work[1] = base
     return 1
@@ -186,13 +239,22 @@
       while i < m
         state[child+i] = state[base+i]
         i += 1
+      # Two opposite orientations contribute adjacent groups, hence
+      # an original row. In either case the final choice is forced by
+      # the clauses learned for the preceding siblings.
+      decide = path.size > 0 && (bits != 0 || j+1 < ways)
+      if decide
+        path[work[1]] = 0-labels[t]
+        work[1] += 1
       if wassat_pc_apply(state,child,peer,queue,t)
-        status = wassat_pc_search(state,child,peer,queue,m,work,deadline)
+        status = wassat_pc_search(state,child,peer,queue,m,work,deadline,labels,path,buf,file,compressed)
         return status if status != -1
+      if decide
+        return 0 unless wassat_drat_pop(work,path,buf,file,compressed)
     j += 1
   -1
 
--> wassat_paired_cover(formula,deadline,work)
+-> wassat_paired_cover(formula,deadline,work,file = "",compressed = false)
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
   return nil if nv < 8 || nv > 1024 || nc > 50000
@@ -203,7 +265,17 @@
   m = wassat_pc_decode(formula["flat_lits"],formula["flat_offs"],formula["flat_lens"],nc,nv,rows,peer,labels,state)
   return nil if m == 0
   queue = i32[4*m]
-  status = wassat_pc_search(state,0,peer,queue,m,work,deadline)
+  path = i64[0]
+  buf = u8[0]
+  if file != ""
+    return nil if work.size < 3 || clock_ms() >= deadline
+    work[1] = 0; work[2] = 0
+    path = i64[nv]
+    buf = u8[1048576+12*nv+6]
+    return nil unless wassat_pc_lemmas(state,labels,m,buf,file,compressed)
+  status = wassat_pc_search(state,0,peer,queue,m,work,deadline,labels,path,buf,file,compressed)
+  if status == -1 && file != ""
+    return nil unless wassat_drat_finish_tree(work,path,buf,file,compressed)
   model = i64[nv]
   if status == 1
     i = 0

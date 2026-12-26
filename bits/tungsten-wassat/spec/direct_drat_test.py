@@ -246,6 +246,25 @@ def teacher(open_case):
     return rows
 
 
+def paired_cover(open_case):
+    # Each cycle selects one of two opposite pairs of groups. Swapping
+    # two groups in the other cycle rules out both orientations.
+    rows = []
+    labels = [[1, 2, 3], [4, 5], [6, 7], [8, 9, 10]]
+    for order in ((0, 1, 2, 3), (0, 1, 2, 3) if open_case else (0, 1, 3, 2)):
+        groups = [labels[i] for i in order]
+        rows.extend(groups[i-1] + groups[i] for i in range(4))
+    pairs = {tuple(sorted((-a, -b))) for row in rows for a, b in combinations(row, 2)}
+    return rows + sorted(pairs)
+
+
+def local(open_case):
+    # Even parity with wires 1 and 4 equal forces wires 2 and 3 equal.
+    rows = [[a, b, c, d] for a, b, c, d in product((1, -1), (2, -2), (3, -3), (4, -4))
+            if a*b*c*d < 0]
+    return rows + [[-1, 4], [1, -4], [2, 3], [-2, 3 if open_case else -3]]
+
+
 def obligation(open_case):
     # Both open rows offer 2 and 3. Each witness can open a further
     # row whose only support conflicts with its own guard.
@@ -257,6 +276,15 @@ def obligation(open_case):
 def empty_obligation(open_case):
     # A required row has no witnesses. Emit one empty clause.
     return [[-1, -3], [-2, -4], [-3], [-4, 2]] + ([] if open_case else [[3]])
+
+
+def dead_guard(open_case):
+    # Witness 1 needs guard 7. Guard 10 rules out one support, and
+    # guard 9 loses its last support when witness 2 is excluded.
+    rows = [[-i, -i-5] for i in range(1, 6)]
+    rows += [[-6, 5], [-7, 3, 4], [-8, 5], [-9, 2, 5] if open_case else [-9, 2],
+             [-10], [1], [-1, 7], [-3, 10], [-4, 9], [-1, -2]]
+    return rows
 
 
 def mycielski(open_case):
@@ -855,7 +883,8 @@ def exercise(binary, checker, folder, fixture, arm=None):
                  full_resolution: "resolution", full_tables: "tables", sum_counts: "sum",
                  factored_trace: "trace", recoded_product: "product", ordinary_product: "product",
                  word_product: "product", small_product: "product",
-                 sparse_ramsey: "ramsey", empty_obligation: "obligation",
+                 sparse_ramsey: "ramsey", empty_obligation: "obligation", dead_guard: "obligation",
+                 paired_cover: "paired-cover",
                  mux_closure: "closure", xor_closure: "closure", swept_closure: "closure",
                  conflicting_closure: "closure", incremental_closure: "closure"}
         if fixture is swept_closure:
@@ -868,8 +897,8 @@ def exercise(binary, checker, folder, fixture, arm=None):
         cnf.write_text(f"p cnf {n} {len(rows)}\n" +
                        "".join(" ".join(map(str, row)) + " 0\n" for row in rows))
         r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=20)
-        if fixture in (obligation, empty_obligation, ramsey, sparse_ramsey, closure, xor_closure, mux_closure,
-                       swept_closure, conflicting_closure, incremental_closure):
+        if fixture in (paired_cover, obligation, empty_obligation, dead_guard, ramsey, sparse_ramsey,
+                       closure, xor_closure, mux_closure, swept_closure, conflicting_closure, incremental_closure):
             archive = proof.with_suffix(".drat.gz")
             compressed = subprocess.run([*cmd[:-1], archive], env=env, capture_output=True, timeout=20)
             assert compressed.returncode == r.returncode, compressed
@@ -910,7 +939,7 @@ if __name__ == "__main__":
                     sum_counts, mdd, quota, circuit, closure, mux_closure, xor_closure, swept_closure,
                     conflicting_closure, incremental_closure,
                     overlap, split, branches, ramsey, sparse_ramsey, path, independent, mycielski,
-                    obligation, empty_obligation, teacher)
+                    paired_cover, local, obligation, empty_obligation, dead_guard, teacher)
         for fixture in fixtures:
             exercise(args.wassat.resolve(), args.drat_trim.resolve(), Path(tmp), fixture)
         modes = ("scout", "light", "heavy", "staged")

@@ -2,6 +2,7 @@
 # extra guard: the final clause of the left branch already forces it
 # under the current prefix. Only conflicts produce proof lines.
 use projected_drat
+use local_tables
 
 # Choose a variable from a shortest still open row. For small 3-CNFs
 # use a two-sided weighted occurrence score on the residual instead.
@@ -208,11 +209,14 @@ use projected_drat
     return false if keys.size < 2
     branch_order(clauses,keys)
 
-  -> branch_search(clauses,nlits,writer,deadline)
+  -> branch_search(clauses,nlits,writer,deadline,sources = nil)
     @branch_out = writer; @branch_prefix = []; @branch_nodes = 0
     @branch_deadline = deadline; @branch_sources = nil
     @branch_degree = i64[@nvars+1]; @branch_score = i64[2*@nvars+1]
-    if @nvars > 30000
+    if sources != nil
+      @branch_sources = sources
+      writer.marker("c wassat tree\n")
+    elsif @nvars > 30000
       branch_inputs(clauses)
     else
       @branch_data = i64[nlits+clauses.size+1]; used = 0
@@ -238,11 +242,18 @@ use projected_drat
     wassat_prof_note("propagation tree nodes=[@branch_nodes]") if env("WASSAT_PROFILE") == "1"
     result
 
--> wassat_branch_drat(formula,writer,deadline)
+-> wassat_branch_drat(formula,writer,deadline,local = false)
   return false if formula["nvars"] > 300000 || formula["flat_ncl"] > 1000000
+  # A recovered table forces its output by unit propagation once its
+  # inputs are fixed. Use just the independent inputs as decisions.
+  # Only conflicts on the original clauses can close the proof.
+  sources = nil
+  if local
+    sources = []
+    return false unless wassat_local_tables(formula,deadline,i64[11],sources)
   clauses = wassat_formula_clauses(formula)
   s = Wassat.new(formula["nvars"],clauses,0,0)
   begin
-    s.branch_search(clauses,formula["flat_nlits"],writer,deadline)
+    s.branch_search(clauses,formula["flat_nlits"],writer,deadline,sources)
   ensure
     s.release_arenas

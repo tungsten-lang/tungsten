@@ -18,7 +18,7 @@ class MainTrackTest(unittest.TestCase):
         self.assertEqual(Counter(row["mode"] for row in replays),
                          {"closure-drat": 9, "obligation-drat": 6, "bva-drat": 1, "demands": 8,
                           "regular": 1, "domains": 1, "domain-tree": 1, "tseitin": 2})
-        self.assertEqual(sum(e == "published" for _, e in decisions.values()), 49)
+        self.assertEqual(sum(e == "published" for _, e in decisions.values()), 0)
         excluded = {h for h, row in corpus.items() if row["verdict"] == "excluded"}
         self.assertEqual(excluded & decisions.keys(), {h for h, _ in main.TRIALS.values()})
         self.assertEqual(len(corpus.keys() - decisions.keys()), 42)
@@ -32,8 +32,10 @@ class MainTrackTest(unittest.TestCase):
         rows = json.loads(main.DIRECT.read_text())
         self.assertEqual(sum(e == "published" for _, e in before.values()), 64)
         self.assertEqual(Counter(r["mode"] for r in rows),
-                         {"mdd-drat": 5, "scout": 3, "crossing-drat": 2, "mux-drat": 2,
-                          "sum-drat": 1, "transition-drat": 1, "rank-drat": 1})
+                         {"paired-cover-drat": 20, "scout": 13, "obligation-drat": 6, "heavy": 5, "mdd-drat": 5,
+                          "staged": 5, "cases-drat": 2, "crossing-drat": 2, "mux-drat": 2,
+                          "local-drat": 1, "rank-drat": 1, "sum-drat": 1,
+                          "transition-drat": 1})
         self.assertEqual(before.keys(), after.keys())
         self.assertEqual({h for h in after if before[h] != after[h]}, {r["instanceid"] for r in rows})
         for row in rows:
@@ -43,7 +45,8 @@ class MainTrackTest(unittest.TestCase):
             bad = dict(instanceid="", input_sha256="", wall=row["limit_s"], limit_s=5001, size=0, rc=0,
                        env={}, mode="raw", trial="..", solver_sha256="", verified="s UNKNOWN",
                        checker_sha256="", checker_args=["-S"], replay_s=float("nan"), reason="resource",
-                       report_sha256="", proof_sha256="", stdout_sha256="")
+                       report_sha256="", proof_sha256="", stdout_sha256="", cap_mib=0,
+                       gzip_size=row["cap_mib"] * 2**20 + 1)
             for key, value in bad.items():
                 with self.subTest(mode=row["mode"], field=key), self.assertRaises(ValueError):
                     main.validate_direct({**row, key: value}, corpus[h])
@@ -52,6 +55,40 @@ class MainTrackTest(unittest.TestCase):
             path.write_text(json.dumps(rows + rows[:1]))
             with self.assertRaisesRegex(ValueError, "duplicate"):
                 main.audit(direct=path)
+
+    def test_direct_stream_limits_and_replay(self):
+        corpus, _ = main.audit()
+        rows = json.loads(main.DIRECT.read_text())
+        row = next(r for r in rows if r["mode"] == "paired-cover-drat")
+        original = corpus[row["instanceid"]]
+        # Only the compressed bytes must fit the solver's file limit.
+        cap = (row["gzip_size"] + 2**20 - 1) // 2**20
+        self.assertLess(cap * 2**20, row["size"])
+        main.validate_direct(dict(row, cap_mib=cap), original)
+        with self.assertRaises(ValueError):
+            main.validate_direct(dict(row, cap_mib=cap-1), original)
+        with self.assertRaises(ValueError):
+            main.validate_direct({k: v for k, v in row.items() if k != "gzip_size"}, original)
+        with self.assertRaises(ValueError):
+            main.validate_direct(row, {**original, "family": "argumentation"})
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            trial = folder / row["trial"]
+            trial.mkdir()
+            out = b"s UNSATISFIABLE\n"
+            report = (row["verified"] + "\n").encode()
+            proof = b"0\n"
+            packed = gzip.compress(proof)
+            (trial / "out").write_bytes(out)
+            (trial / "report").write_bytes(report)
+            (folder / "proof.drat.gz").write_bytes(packed)
+            record = dict(row, size=len(proof), gzip_size=len(packed), proof_sha256=hashlib.sha256(proof).hexdigest(),
+                          stdout_sha256=hashlib.sha256(out).hexdigest(), report_sha256=hashlib.sha256(report).hexdigest())
+            (folder / "ok.json").write_text(json.dumps(record))
+            main.check_direct_archive(folder, record)
+            (folder / "proof.drat.gz").write_bytes(packed + gzip.compress(b""))
+            with self.assertRaisesRegex(ValueError, "compressed DRAT size"):
+                main.check_direct_archive(folder, record)
 
     def test_verification_cannot_create_or_replace_a_decision(self):
         corpus, decisions = main.audit()

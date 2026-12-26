@@ -20,6 +20,8 @@ REVIEW = LEDGER.with_name("sc2024-review.json")
 CHECKS = LEDGER.with_name("sc2024-checks.json")
 DIRECT = LEDGER.with_name("sc2024-direct-drat.json")
 PACKING = "79c39a6da205232f7742465537c974ab72ea0a1252875b7253579451f32e190e"
+TREE = "7057d38f9984ff3e3bad8afae51c3a3992e69097d6272e5de9437855cac2a958"
+PAIRED = "1c04b52589a18b4bb21c732aac1cd85975c86d460ffb8373b6c4882169a4dbf8"
 TABLE = "1d7162166de82405587fa9f6376d5c0390c501e712c703337aa16e570d13cdcf"
 CLOSURE = "662b1544c4e64e1a3f2640947abef8a957a6666adc95a50fd22cb13f19898465"
 MODEL_CHECK = "a74d22218d8ca1152ede275731332010944a6f691ad01b485ec3eb9bfe7222eb"
@@ -58,14 +60,25 @@ RECEIPTS = {
     "check_bounds.py": r"s VERIFIED UNSAT \([1-9]\d* (original|paired OR) parity equations sum to a contradiction\)",
 }
 DIRECT_MODES = {
-    "cellular-automata": "sum-drat",
-    "polynomial-multiplication": "rank-drat",
-    "planning": "transition-drat",
-    "grs-fp-comm": "mux-drat",
-    "st-connectivity-principle": "crossing-drat",
-    "software-verification": "scout",
-    "scheduling": "mdd-drat",
+    "cellular-automata": {"sum-drat"},
+    "polynomial-multiplication": {"rank-drat"},
+    "planning": {"transition-drat"},
+    "grs-fp-comm": {"mux-drat"},
+    "st-connectivity-principle": {"crossing-drat"},
+    "software-verification": {"scout"},
+    "scheduling": {"mdd-drat", "heavy"},
+    "popularity-similarity": {"heavy"},
+    "puzzle": {"heavy"},
+    "bitvector": {"heavy"},
+    "knights-tour": {"paired-cover-drat"},
+    "argumentation": {"obligation-drat"},
+    "miter": {"local-drat"},
+    "risc-instruction-removal-subrv": {"cases-drat"},
+    "hardware-verification": {"staged"},
+    "cril-misc": {"staged"},
+    "hardware-model-checking": {"staged"},
 }
+COMPRESSED = {"paired-cover-drat", "obligation-drat"}
 
 
 def validate(row, original):
@@ -176,23 +189,30 @@ def check_replay_archive(folder, row):
 def validate_direct(row, original):
     mode = row["mode"]
     if (row["instanceid"] != original["instanceid"] or row["input_sha256"] != original["input_sha256"]
-            or mode != DIRECT_MODES.get(original["family"]) or not mode):
+            or mode not in DIRECT_MODES.get(original["family"], ())):
         raise ValueError("wrong DRAT input or mode")
+    # The file limit applies to bytes Wassat wrote. The proof digest
+    # and size always refer to the complete, uncompressed DRAT stream.
+    written = row.get("gzip_size") if mode in COMPRESSED else row["size"]
     if (row["rc"] != 20 or row["reason"] or not 0 < row["wall"] < row["limit_s"] <= 5000
-            or not 0 < row["replay_s"] < math.inf or not 0 < row["size"] <= row["cap_mib"] * 2**20
+            or not 0 < row["replay_s"] < math.inf or type(row["size"]) is not int or row["size"] <= 0
+            or ("gzip_size" in row) != (mode in COMPRESSED) or type(written) is not int
+            or type(row["cap_mib"]) is not int or not 0 < written <= row["cap_mib"] * 2**20
             or not all(SHA256.fullmatch(row.get(f, "")) for f in ("proof_sha256", "stdout_sha256", "report_sha256"))):
         raise ValueError("incomplete or late DRAT proof")
-    build = PACKING if mode == "mdd-drat" else CLOSURE
+    build = {"mdd-drat": PACKING, "paired-cover-drat": PAIRED,
+             "obligation-drat": TREE, "local-drat": TREE}.get(mode, CLOSURE)
+    trial = {"mdd-drat": "cap1", "cases-drat": "guards"}.get(mode, mode)
     env = {"WASSAT_PROFILE": "1", "WASSAT_LONG_SEARCH": "1"}
-    if mode == "scout":
-        env.update(WASSAT_KSEARCH="1", WASSAT_DRAT_ARM="scout")
+    if mode in ("scout", "heavy", "staged"):
+        env.update(WASSAT_KSEARCH="1", WASSAT_DRAT_ARM=mode)
         expected = ("drat-trim", CHECKERS["drat-trim"], ["-w"])
         receipt = "s VERIFIED"
     else:
-        expected = ("check_extensions", VERIFIERS["check"], [])
+        expected = ("check_extensions", VERIFIERS["check"], ["--guards"] if mode == "cases-drat" else [])
         receipt = RECEIPTS["check"]
     if (row["solver_sha256"] != build or row["env"] != env
-            or row["trial"] != ("cap1" if mode == "mdd-drat" else mode)
+            or row["trial"] != trial
             or (row["checker"], row["checker_sha256"], row["checker_args"]) != expected
             or not re.fullmatch(receipt, row["verified"])):
         raise ValueError("wrong generator or DRAT checker")
@@ -206,7 +226,10 @@ def check_direct_archive(folder, row):
             or [s for s in output.read_text().splitlines() if s.startswith("s ")] != ["s UNSATISFIABLE"]
             or row["verified"] not in report.read_text().splitlines()):
         raise ValueError("DRAT archive receipt mismatch")
-    with gzip.open(folder / "proof.drat.gz") as stream:
+    proof = folder / "proof.drat.gz"
+    if "gzip_size" in row and proof.stat().st_size != row["gzip_size"]:
+        raise ValueError("compressed DRAT size mismatch")
+    with gzip.open(proof) as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != row["proof_sha256"] or stream.tell() != row["size"]:
             raise ValueError("DRAT archive proof mismatch")
 

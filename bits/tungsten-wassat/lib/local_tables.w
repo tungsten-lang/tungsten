@@ -83,7 +83,7 @@ use small_circuit
     i += 1
   ng
 
--> wassat_local_tables(formula,deadline,meta)
+-> wassat_local_tables(formula,deadline,meta,sources = nil)
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
   return false if nv < 4 || nv > 256 || nc < nv || nc > 4096
@@ -154,4 +154,6 @@ use small_circuit
       left -= 1
   meta[1] = np; meta[2] = ng; meta[3] = nc
   meta[5] = np <= 6 ? 1 : 1 << (np-6)
+  if sources != nil
+    np.times -> (i) sources.push(inputs[i])
   wassat_small_circuit_eval(lits,offs,lens,program,inputs,assertions,meta,i64[nv+5],i64[4],deadline) == 1

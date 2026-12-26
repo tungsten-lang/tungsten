@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **`Credentials.strong_password` always returns 20 characters** — one password
+  in 25 was cut short: the port drew the upper-case letter from 25 characters,
+  and there are 24 without I and O, so it could draw the end of the string.
 - **Uncaught errors say where again** — since the runtime moved from C to
   Tungsten, a program that died of an uncaught error printed only the message.
   It prints the place (`  --> file:line:col`) and the calls that led there

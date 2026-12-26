@@ -3171,9 +3171,6 @@ fn __cred_rand_below(n) (i64) i64
 fn w_cred_strong_password() () i64
   Tungsten.export!("w_cred_strong_password")
   __mg_require_macos(wvalue_bits("Credentials requires macOS"))
-  lower = __mg_cstr_wv(wvalue_bits("abcdefghijkmnopqrstuvwxyz"))
-  upper = __mg_cstr_wv(wvalue_bits("ABCDEFGHJKLMNPQRSTUVWXYZ"))
-  digit = __mg_cstr_wv(wvalue_bits("23456789"))
   up = __cred_rand_below(18)
   dg = __cred_rand_below(17)
   if up < 0 || dg < 0
@@ -3187,12 +3184,20 @@ fn w_cred_strong_password() () i64
     if i > 0 && (i % 6) == 0
       raw_store_u8(out, k, 45)
       k += 1
-    cset = i == up ? upper : (i == dg ? digit : lower)
-    clen = i == dg ? 8 : 25
-    r = __cred_rand_below(clen)
+    # Without the characters that look alike: l, I, O, 0 and 1.
+    r = __cred_rand_below(i == up ? 24 : (i == dg ? 8 : 25)) ## i64
     if r < 0
       return 0
-    raw_store_u8(out, k, raw_load_u8(cset, r))
+    if i == up
+      r += 1 if r >= 8
+      r += 1 if r >= 14
+      r += 65
+    elsif i == dg
+      r += 50
+    else
+      r += 1 if r >= 11
+      r += 97
+    raw_store_u8(out, k, r)
     k += 1
     i += 1
   raw_store_u8(out, k, 0)

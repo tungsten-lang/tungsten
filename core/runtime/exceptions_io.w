@@ -836,35 +836,97 @@ fn w_physical_memory_bytes() i64
 
 fn __sandbox_active?() bool
   Tungsten.alwaysinline!
+  s = WRtCoreState.at(__rt_state())$sandbox_state ## i64
+  s >= 0 ? s != 0 : __sandbox_resolve()
+
+# Read TUNGSTEN_SANDBOX and TUNGSTEN_SANDBOX_LOG once.
+fn __sandbox_resolve() bool
+  Tungsten.cold!
+  Tungsten.noinline!
   st = WRtCoreState.at(__rt_state())
-  s = st$sandbox_state ## i64
-  if s >= 0
-    return s != 0
-  buf = malloc(24) ## i64
-  raw_store_u64(buf, 0x4E455453474E5554)        # "TUNGSTEN"
-  raw_store_u64(buf, 8, 0x584F42444E41535F)     # "_SANDBOX"
-  raw_store_u8(buf, 16, 0)
-  ev = getenv(buf) ## i64
-  free(buf)
-  on_flag = ev != 0 && raw_load_u8(ev) == 49
+  name = __as_nul_cstr_alloc(wvalue_bits("TUNGSTEN_SANDBOX"))
+  ev = getenv(name) ## i64
+  free(name)
+  on_flag = ev != 0 && raw_load_u8(ev) != 0 && !(raw_load_u8(ev) == 48 && raw_load_u8(ev, 1) == 0)
+  if on_flag
+    name = __as_nul_cstr_alloc(wvalue_bits("TUNGSTEN_SANDBOX_LOG"))
+    path = getenv(name) ## i64
+    free(name)
+    if path != 0 && raw_load_u8(path) != 0
+      on macos
+        st$sandbox_log_fd = ccall_nobox("__rt_open3", path, 0x0100_0209, 0o644) # O_WRONLY|O_APPEND|O_CREAT|O_CLOEXEC
+      on linux
+        st$sandbox_log_fd = ccall_nobox("__rt_open3", path, 0x0008_0441, 0o644) # O_WRONLY|O_APPEND|O_CREAT|O_CLOEXEC
   st$sandbox_state = (on_flag ? 1 : 0) ## u64
   on_flag
+
+# Count one attempt and log it as a JSON line, to TUNGSTEN_SANDBOX_LOG or to
+# stderr. `action` and `op` are Strings, `detail` is a C string or 0.
+fn __sandbox_log(action, op, detail) (i64, i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  st = WRtCoreState.at(__rt_state())
+  st$sandbox_attempts = st$sandbox_attempts + 1
+  n = detail == 0 ? 0 : (strlen(detail) ## i64) ## i64
+  buf = malloc(n * 6 + 1) ## i64
+  o = 0 ## i64
+  i = 0 ## i64
+  while i < n
+    c = raw_load_u8(detail, i) ## i64
+    if c < 32
+      raw_store_u8(buf, o, 92)
+      raw_store_u8(buf, o + 1, 117)
+      raw_store_u8(buf, o + 2, 48)
+      raw_store_u8(buf, o + 3, 48)
+      raw_store_u8(buf, o + 4, 48 + (c >> 4))
+      low = c & 15 ## i64
+      raw_store_u8(buf, o + 5, low < 10 ? 48 + low : 87 + low)
+      o += 6
+    else
+      if c == 34 || c == 92
+        raw_store_u8(buf, o, 92)
+        o += 1
+      raw_store_u8(buf, o, c)
+      o += 1
+    i += 1
+  line = w_str_concat(wvalue_bits("{\"sandbox\":\""), action) ## i64
+  line = w_str_concat(line, wvalue_bits("\",\"op\":\""))
+  line = w_str_concat(line, op)
+  line = w_str_concat(line, wvalue_bits("\",\"detail\":\""))
+  line = w_str_concat(line, w_rt_string_n(buf, o))
+  line = w_str_concat(line, wvalue_bits("\"}\n"))
+  free(buf)
+  text = __as_nul_cstr_alloc(line)
+  fd = st$sandbox_log_fd ## i64
+  write((fd >= 0 ? fd : 2) ## i32, text, strlen(text))
+  free(text)
+  0
+
+# A blocked action: log the attempt, then raise an error the program can rescue.
+fn __sandbox_gate(op, detail) (i64, i64) i64
+  if !__sandbox_active?()
+    return 0
+  __sandbox_log(wvalue_bits("block"), op, detail)
+  w_raise(w_str_concat(w_str_concat(wvalue_bits("sandbox: "), op), wvalue_bits(" blocked")))
+
+# An observation: log it and return 1; the caller answers with a benign value.
+fn __sandbox_stub(op, detail) (i64, i64) i64
+  if !__sandbox_active?()
+    return 0
+  __sandbox_log(wvalue_bits("stub"), op, detail)
+  1
 
 fn w_sandbox_gate(op_cstr, detail_cstr) (i64, i64) i64
   Tungsten.export!("w_sandbox_gate", "void(ptr,ptr)")
   if !__sandbox_active?()
     return 0
-  st = WRtCoreState.at(__rt_state())
-  st$sandbox_attempts = st$sandbox_attempts + 1
-  w_raise_cstr_msg("PermissionDenied: sandbox blocked external operation")
+  __sandbox_gate(w_string(op_cstr), detail_cstr)
 
 fn w_sandbox_stub(op_cstr, detail_cstr) (i64, i64) i64
   Tungsten.export!("w_sandbox_stub", "i32(ptr,ptr)")
   if !__sandbox_active?()
     return 0
-  st = WRtCoreState.at(__rt_state())
-  st$sandbox_attempts = st$sandbox_attempts + 1
-  1
+  __sandbox_stub(w_string(op_cstr), detail_cstr)
 
 fn w_sandbox_enabled_p() i64
   Tungsten.export!("w_sandbox_enabled_p")
@@ -921,7 +983,7 @@ fn __stat_mtime_ns(st) (i64) i64
 fn __w_file_exists(path_val) (i64) i64
   Tungsten.export!("__w_file_exists")
   cp = __as_nul_cstr_alloc(path_val)
-  if w_sandbox_stub(0, cp) != 0
+  if __sandbox_stub(wvalue_bits("file_exists"), cp) != 0
     free(cp)
     return 1
   st = calloc(1, 256) ## i64
@@ -933,7 +995,7 @@ fn __w_file_exists(path_val) (i64) i64
 fn __w_file_directory(path_val) (i64) i64
   Tungsten.export!("__w_file_directory")
   cp = __as_nul_cstr_alloc(path_val)
-  if w_sandbox_stub(0, cp) != 0
+  if __sandbox_stub(wvalue_bits("file_directory"), cp) != 0
     free(cp)
     return 1
   st = calloc(1, 256) ## i64
@@ -946,7 +1008,7 @@ fn __w_file_directory(path_val) (i64) i64
 fn __w_file_size(path_val) (i64) i64
   Tungsten.export!("__w_file_size")
   cp = __as_nul_cstr_alloc(path_val)
-  if w_sandbox_stub(0, cp) != 0
+  if __sandbox_stub(wvalue_bits("file_size"), cp) != 0
     free(cp)
     return 0
   st = calloc(1, 256) ## i64
@@ -959,7 +1021,7 @@ fn __w_file_size(path_val) (i64) i64
 fn __w_file_mtime_ns(path_val) (i64) i64
   Tungsten.export!("__w_file_mtime_ns")
   cp = __as_nul_cstr_alloc(path_val)
-  if w_sandbox_stub(0, cp) != 0
+  if __sandbox_stub(wvalue_bits("file_mtime_ns"), cp) != 0
     free(cp)
     return 0
   st = calloc(1, 256) ## i64
@@ -972,7 +1034,7 @@ fn __w_file_mtime_ns(path_val) (i64) i64
 fn __w_read_file(path_val) (i64) i64
   Tungsten.export!("__w_read_file")
   cp = __as_nul_cstr_alloc(path_val)
-  w_sandbox_gate(0, cp)
+  __sandbox_gate(wvalue_bits("read_file"), cp)
   fd = ccall_nobox("__rt_open2", cp, 0)
   free(cp)
   if fd < 0
@@ -1005,7 +1067,7 @@ fn __w_read_file(path_val) (i64) i64
 fn __w_read_file_bytes(path_val) (i64) i64
   Tungsten.export!("__w_read_file_bytes")
   cp = __as_nul_cstr_alloc(path_val)
-  w_sandbox_gate(0, cp)
+  __sandbox_gate(wvalue_bits("read_file"), cp)
   fd = ccall_nobox("__rt_open2", cp, 0)
   free(cp)
   if fd < 0
@@ -1039,7 +1101,7 @@ fn __w_read_file_prefix(path_val, limit_val) (i64, i64) i64
   if lim < 0
     w_raise_cstr_msg("ArgumentError: File.read_prefix byte count must be nonnegative")
   cp = __as_nul_cstr_alloc(path_val)
-  w_sandbox_gate(0, cp)
+  __sandbox_gate(wvalue_bits("read_file"), cp)
   fd = ccall_nobox("__rt_open2", cp, 0)
   free(cp)
   if fd < 0
@@ -1069,7 +1131,7 @@ fn __write_file_mode(path_val, content_val, append_p) (i64, i64, bool) i64
   __addr_p = stack_alloc(8)
   __addr_sb = stack_alloc(8)
   cp = __as_nul_cstr_alloc(path_val)
-  w_sandbox_gate(0, cp)
+  __sandbox_gate(append_p ? wvalue_bits("append_file") : wvalue_bits("write_file"), cp)
   mode = stack_alloc(8)
   raw_store_u32(mode, append_p ? 0x006261 : 0x006277) # "ab\0" : "wb\0"
   f = fopen(cp, mode) ## i64
@@ -1108,7 +1170,7 @@ fn __w_append_file(path_val, content_val) (i64, i64) i64
 fn __w_write_file_n(path_val, bytes_val, n_val) (i64, i64, i64) i64
   Tungsten.export!("__w_write_file_n")
   cp = __as_nul_cstr_alloc(path_val)
-  w_sandbox_gate(0, cp)
+  __sandbox_gate(wvalue_bits("write_file"), cp)
   mode = stack_alloc(8)
   raw_store_u32(mode, 0x006277)
   f = fopen(cp, mode) ## i64
@@ -1124,7 +1186,7 @@ fn __w_write_file_n(path_val, bytes_val, n_val) (i64, i64, i64) i64
 fn __w_file_rm(path_val) (i64) i64
   Tungsten.export!("__w_file_rm")
   cp = __as_nul_cstr_alloc(path_val)
-  w_sandbox_gate(0, cp)
+  __sandbox_gate(wvalue_bits("unlink"), cp)
   ok = remove(cp) == 0
   free(cp)
   ok ? 2 : 1
@@ -1132,7 +1194,7 @@ fn __w_file_rm(path_val) (i64) i64
 fn __w_file_unlink_strict(path_val) (i64) i64
   Tungsten.export!("__w_file_unlink_strict")
   cp = __as_nul_cstr_alloc(path_val)
-  w_sandbox_gate(0, cp)
+  __sandbox_gate(wvalue_bits("file_unlink"), cp)
   ok = unlink(cp) == 0
   free(cp)
   ok ? 2 : 1
@@ -1140,7 +1202,7 @@ fn __w_file_unlink_strict(path_val) (i64) i64
 fn __w_file_read_dir(path_val) (i64) i64
   Tungsten.export!("__w_file_read_dir")
   cp = __as_nul_cstr_alloc(path_val)
-  w_sandbox_gate(0, cp)
+  __sandbox_gate(wvalue_bits("read_dir"), cp)
   dir = opendir(cp) ## i64
   free(cp)
   if dir == 0
@@ -1174,7 +1236,7 @@ fn __w_file_pwd() i64
 fn __w_file_chdir(path_val) (i64) i64
   Tungsten.export!("__w_file_chdir")
   cp = __as_nul_cstr_alloc(path_val)
-  w_sandbox_gate(0, cp)
+  __sandbox_gate(wvalue_bits("file_chdir"), cp)
   ok = chdir(cp) == 0
   free(cp)
   ok ? 2 : 1
@@ -1187,7 +1249,7 @@ fn __w_file_mkdir(path_val, opts) (i64, i64) i64
     if rec_val != 0 && rec_val != 1
       return ccall_nobox("__w_mkdir_p", path_val)
   cp = __as_nul_cstr_alloc(path_val)
-  w_sandbox_gate(0, cp)
+  __sandbox_gate(wvalue_bits("file_mkdir"), cp)
   ok = mkdir(cp, 0o777) == 0 || __rt_errno_val() == 17
   free(cp)
   ok ? 2 : 1
@@ -1195,7 +1257,7 @@ fn __w_file_mkdir(path_val, opts) (i64, i64) i64
 fn __w_file_rmdir(path_val) (i64) i64
   Tungsten.export!("__w_file_rmdir")
   cp = __as_nul_cstr_alloc(path_val)
-  w_sandbox_gate(0, cp)
+  __sandbox_gate(wvalue_bits("file_rmdir"), cp)
   ok = rmdir(cp) == 0
   free(cp)
   ok ? 2 : 1
@@ -1225,7 +1287,7 @@ fn __w_file_symlink(target_val, path_val) (i64, i64) i64
   Tungsten.export!("__w_file_symlink")
   tp = __as_nul_cstr_alloc(target_val)
   pp = __as_nul_cstr_alloc(path_val)
-  w_sandbox_gate(0, pp)
+  __sandbox_gate(wvalue_bits("file_symlink"), pp)
   ok = symlink(tp, pp) == 0
   free(tp)
   free(pp)
@@ -1235,7 +1297,7 @@ fn __w_file_link(target_val, link_val) (i64, i64) i64
   Tungsten.export!("__w_file_link")
   tp = __as_nul_cstr_alloc(target_val)
   lp = __as_nul_cstr_alloc(link_val)
-  w_sandbox_gate(0, lp)
+  __sandbox_gate(wvalue_bits("file_link"), lp)
   ok = link(tp, lp) == 0
   free(tp)
   free(lp)
@@ -1244,7 +1306,7 @@ fn __w_file_link(target_val, link_val) (i64, i64) i64
 fn __w_file_chmod(path_val, mode_val) (i64, i64) i64
   Tungsten.export!("__w_file_chmod")
   cp = __as_nul_cstr_alloc(path_val)
-  w_sandbox_gate(0, cp)
+  __sandbox_gate(wvalue_bits("file_chmod"), cp)
   ok = chmod(cp, w_to_i64(mode_val) ## i32) == 0
   free(cp)
   ok ? 2 : 1
@@ -1252,7 +1314,7 @@ fn __w_file_chmod(path_val, mode_val) (i64, i64) i64
 fn __w_file_touch(path_val) (i64) i64
   Tungsten.export!("__w_file_touch")
   cp = __as_nul_cstr_alloc(path_val)
-  w_sandbox_gate(0, cp)
+  __sandbox_gate(wvalue_bits("file_touch"), cp)
   on macos
     fd = ccall_nobox("__rt_open3", cp, 0x0201, 0o644)
     if fd >= 0
@@ -1472,7 +1534,8 @@ fn __w_file_handle_open(path_val, mode_val) (i64, i64) i64
   Tungsten.export!("__w_file_handle_open")
   cp = __as_nul_cstr_alloc(path_val)
   mp = __as_nul_cstr_alloc(mode_val)
-  w_sandbox_gate(0, cp)
+  writes = strchr(mp, 119) != 0 || strchr(mp, 97) != 0 || strchr(mp, 43) != 0
+  __sandbox_gate(writes ? wvalue_bits("write_file") : wvalue_bits("read_file"), cp)
   f = fopen(cp, mp) ## i64
   free(mp)
   free(cp)
@@ -1581,7 +1644,7 @@ fn __w_file_handle_eof(h_val) (i64) i64
 fn __w_file_mmap(path_val) (i64) i64
   Tungsten.export!("__w_file_mmap")
   cp = __as_nul_cstr_alloc(path_val)
-  w_sandbox_gate(0, cp)
+  __sandbox_gate(wvalue_bits("mmap"), cp)
   fd = ccall_nobox("__rt_open2", cp, 0)
   free(cp)
   if fd < 0
@@ -1770,7 +1833,7 @@ fn __stat_type_str(mode) (u64) i64
 fn __w_file_stat_data(path_val, follow_val) (i64, i64) i64
   Tungsten.export!("__w_file_stat_data")
   cp = __as_nul_cstr_alloc(path_val)
-  if w_sandbox_stub(0, cp) != 0
+  if __sandbox_stub(wvalue_bits("file_stat"), cp) != 0
     free(cp)
     return 0
   st = calloc(1, 256) ## i64
@@ -1783,7 +1846,7 @@ fn __w_file_stat_data(path_val, follow_val) (i64, i64) i64
 # with stat/lstat. The descriptor is an unboxed POSIX fd.
 fn __w_fstat_data(fd) (i64) i64
   Tungsten.export!("__w_fstat_data")
-  w_sandbox_gate(0, 0)
+  __sandbox_gate(wvalue_bits("file_stat"), 0)
   st = calloc(1, 256) ## i64
   rc = ccall_nobox("__rt_fstat_call", fd, st)
   __stat_result(st, rc)

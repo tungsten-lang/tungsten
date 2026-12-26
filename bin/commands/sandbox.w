@@ -62,16 +62,16 @@ while i < args.size
   i = i + 1
 
 if source == nil
-  eprint("tungsten sandbox: source file required — tungsten sandbox FILE.w \[args...\]\n")
+  ccall("w_eputs", "tungsten sandbox: source file required — tungsten sandbox FILE.w \[args...\]")
   exit 2
 
 unless File.exist?(source)
-  eprint("tungsten sandbox: no such file: " + source + "\n")
+  ccall("w_eputs", "tungsten sandbox: no such file: " + source)
   exit 2
 
 compiler = tungsten_root + "/bin/tungsten-compiler"
 unless File.exist?(compiler)
-  eprint("tungsten sandbox: build the compiler first — bin/tungsten build\n")
+  ccall("w_eputs", "tungsten sandbox: build the compiler first — bin/tungsten build")
   exit 1
 
 work = ccall("__w_mkdtemp", "tungsten-sandbox")
@@ -89,7 +89,7 @@ build_status = builder.wait
 
 if build_status != 0 || !File.exist?(binary)
   OS.system("rm -rf " + shq(work))
-  eprint("tungsten sandbox: compile failed for " + source + "\n")
+  ccall("w_eputs", "tungsten sandbox: compile failed for " + source)
   if build_status == 0
     exit 1
   exit build_status

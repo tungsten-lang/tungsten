@@ -3636,7 +3636,7 @@ fn w_cuda_launch(name_wv, gx_wv, gy_wv, gz_wv, bx_wv, by_wv, bz_wv, args_wv) (i6
 # ==============================================================================
 
 fn __sci_gate() () i64
-  w_sandbox_gate(__bc_cstr_wv(wvalue_bits("sci_io")), __bc_cstr_wv(wvalue_bits("")))
+  __sandbox_gate(wvalue_bits("sci_io"), 0)
   0
 
 fn __sci_path_copy(wv, dst, cap) (i64, i64, i64) i64

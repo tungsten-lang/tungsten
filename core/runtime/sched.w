@@ -3369,7 +3369,7 @@ fn __sched_alloc_socket(fd, listening) (i64, i64) i64
 
 fn w_socket_tcp_listen(host, port, backlog) (i64, i64, i64) i64
   Tungsten.export!("w_socket_tcp_listen", "i64(ptr,i32,i32)")
-  w_sandbox_gate(0, host)
+  __sandbox_gate(wvalue_bits("socket_listen"), host)
   w_rt_ignore_sigpipe()
   fd = __sched_sext32(socket(2, 1, 0) ## i64)
   if fd < 0
@@ -3398,7 +3398,7 @@ fn w_socket_tcp_listen(host, port, backlog) (i64, i64, i64) i64
 
 fn w_socket_accept(listener) (i64) i64
   Tungsten.export!("w_socket_accept")
-  w_sandbox_gate(0, 0)
+  __sandbox_gate(wvalue_bits("socket_accept"), 0)
   ls = __sched_as_socket(listener)
   if raw_load_i32(ls, 8) == 0
     w_raise_cstr_msg("IOError: socket: accept on non-listening socket")
@@ -3719,7 +3719,7 @@ fn __sched_format_u64_dec(buf, val_in) (i64, i64) i64
   n
 
 fn __sched_connect_fd_impl(host, port, deadline_ticks, raise_errors) (i64, i64, i64, i64) i64
-  w_sandbox_gate(0, host)
+  __sandbox_gate(wvalue_bits("socket_connect"), host)
   sc = stack_alloc(96)
   memset(sc, 0, 96)
   __sched_format_u64_dec(sc + 64, port)

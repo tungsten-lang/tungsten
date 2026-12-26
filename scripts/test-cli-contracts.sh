@@ -291,6 +291,21 @@ if "$TUNGSTEN" gpu-bench --backend bogus >"$TMP/gpu-bench-error.out" 2>&1; then
 fi
 grep -q "unsupported backend 'bogus'" "$TMP/gpu-bench-error.out"
 
+# `tungsten sandbox` runs a program with the runtime's gate on. The spec checks
+# what the program sees; the log says what it tried, one JSON line each.
+"$TUNGSTEN" sandbox --log "$TMP/sandbox.log" "$ROOT/spec/core/sandbox_spec.w" >"$TMP/sandbox.out" 2>&1 ||
+  { cat "$TMP/sandbox.out" >&2; exit 1; }
+grep -Fxq '{"sandbox":"block","op":"system","detail":"true"}' "$TMP/sandbox.log"
+grep -Fxq '{"sandbox":"stub","op":"env","detail":"HOME"}' "$TMP/sandbox.log"
+set +e
+"$TUNGSTEN" sandbox "$EXIT_7" >/dev/null 2>&1
+sandbox_status=$?
+set -e
+if [[ "$sandbox_status" -ne 7 ]]; then
+  printf 'tungsten sandbox changed exit 7 to %s\n' "$sandbox_status" >&2
+  exit 1
+fi
+
 # `-o` takes a path with spaces ("/Volumes/2TB NAS/..."), through the Cinder linker and through clang
 # (TUNGSTEN_BACKEND=clang, and every build where bits/tungsten-cinder/bin/cinder is absent): the clang
 # link command once took the path unquoted and clang read "/Volumes/2TB" and "NAS/..." as two inputs.

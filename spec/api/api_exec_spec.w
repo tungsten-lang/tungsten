@@ -100,4 +100,14 @@ check("sandbox.op_logged", entry["op"] == "read_file")
 check("sandbox.target_captured", entry["detail"] == "/etc/passwd")
 check("sandbox.blocked_not_stubbed", entry["sandbox"] == "block")
 
+# Each attempt names its operation, and the details survive as JSON.
+r = ApiExec.run("<< env(\"HOME\") == nil\n<< File.exist?(\"/etc\")\n<< (system(\"echo \\\"a\\\\b\\\"\\n\") rescue \"no\")\n<< (File.write(\"/tmp/x\", \"y\") rescue \"no\")\n<< (File.open(\"/tmp/x\", \"a\") rescue \"no\")\n")
+ops = []
+r[:sandbox][:log].each -> (e)
+  ops.push(e["sandbox"] + " " + e["op"] + " " + e["detail"])
+check("sandbox.stdout", r[:stdout] == "true\nfalse\nno\nno\nno\n")
+check("sandbox.ops", ops == ["stub env HOME", "stub file_exists /etc", "block system echo \"a\\b\"\n", "block write_file /tmp/x", "block write_file /tmp/x"])
+r = ApiExec.run("read_file(\"/etc/passwd\")\n")
+check("sandbox.message", r[:exception][:message] == "sandbox: read_file blocked")
+
 << "api_exec_spec: all checks passed"

@@ -94,6 +94,11 @@ namespace :check do
   task :core_doc do
     run_command "ruby", File.join(ROOT, "scripts/gen_core_doc.rb"), "--check"
   end
+
+  desc "Verify core/media/kernels_msl.w is what core/media/kernels.w compiles to (needs a built compiler)"
+  task :media_kernels do
+    run_command File.join(ROOT, "scripts/gen-media-kernels.sh"), "--check"
+  end
 end
 
 namespace :doc do

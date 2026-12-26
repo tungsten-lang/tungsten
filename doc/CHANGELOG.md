@@ -22,6 +22,14 @@
   stride of 1 is 7% slower with clang. Most others stay as they were.
   `compiler/lib/lowering/float_params.w` lists the conditions;
   `TUNGSTEN_FLOAT_PARAMS=0` turns it off. `scripts/test-float-params.sh`.
+- **A variable may hold arrays of different types at different calls** — the
+  compiler gives an unannotated parameter the type that every call passes, and
+  judged every call by the last type assigned to the variable. After
+  `a = i32[4]`, `show(a)`, `a = f64[4]`, `show(a)`, the first call read the
+  `i32[]` as an `f64[]`: wrong numbers, and reads past the array's end. A
+  variable's type now counts only if all its assignments agree, wherever they
+  are, and a block parameter no longer passes for the outer variable of the
+  same name. `spec/parity/argument_type_changes_spec.w`.
 - **Loops that reverse a range swap in blocks** — a `--release` build with the
   clang backend recognises a loop that only swaps the two ends of a range of a
   typed array, written with two counters (`while lo < hi`) or a mirrored index
@@ -75,6 +83,29 @@
   the instance and failed (`undefined method 'Money' for Money`); in a
   namespaced class the interpreter did not find a sibling class.
   `spec/parity/bare_constructor_in_class_spec.w`.
+- **FrameEffects: grade, blur, glow, images and text on the GPU** —
+  `VideoEncoder.new(..., effects: fx)` applies them between the frame source (raw
+  frames, an `Mmap`, Metal buffers, decoded surfaces) and the encoder's 10-bit
+  planes in 32-bit floats, with no copy through the CPU and no 8-bit step.
+  Blurs are true Gaussians of any sigma at a constant cost. Tungsten `@gpu`
+  kernels; `doc/media.md`, `spec/core/media_effects_spec.w`.
+- **VideoEncoder converts frames on the GPU** — RGBA, BGRA and ARGB frames
+  become 8- or 10-bit BT.709 Y'CbCr in a Tungsten `@gpu` kernel that writes the
+  encoder's own pixel buffers, with several frames in flight; the CPU touches
+  no pixel. The kernel is exact; the CPU path, kept for other input and
+  machines without Metal, differs by one luma code for 53 (10-bit) and 15
+  (8-bit) of all RGB triples. `encode` also takes Metal buffers and decoded
+  surfaces (`VideoDecoder#surface`), and with `queue:` it never waits for the
+  program's own drawing. `convert:`, `in_flight:`, `stats[:converter]`,
+  `stats[:gpu_s]`; `doc/media.md`, `spec/core/media_gpu_spec.w`.
+- **`benchmarks/video_edit`** — the same 4K HEVC Main10 encode and the same edit
+  in Tungsten and ffmpeg, with timings and PSNR, SSIM and VMAF against a
+  double-precision reference. A plain encode ties on time; `doc/media.md`.
+- **`VideoEncoder#encode` takes a `File.mmap`** — it read the mapping's
+  fields at the wrong offsets and crashed.
+- **`VideoDecoder#read` works again** — it refused its own default stride
+  ("invalid plane stride") for every format.
+- **`metal_command_buffer_wait` returns the GPU's milliseconds.**
 - **Functions that call different memoized functions stay separate** — the
   compiler merges functions whose content hashes are equal, and the hash left
   out which `fn` a memoized call runs and with which arguments, so `-> f(x)
@@ -227,7 +258,6 @@
   delegate to the interpreter image and failed with "undefined method 'new'
   for nil". The image now takes the mark out after reading it
   (`scripts/test-compiler-image-env.sh`).
-
 - **One shared build store** — build artifacts no longer live in each
   checkout's `build/cache`. Every checkout, worktree and installed toolchain
   reads and writes one store, `~/.tungsten/build` (`TUNGSTEN_HOME/build`;
@@ -287,7 +317,6 @@
   delete them by hand. `scripts/test-build-store.sh`,
   `test-compiler-cache-location.sh`, `test-worktree-compiler-hook.sh`,
   `test-cache-gc.sh`, `test-build-bit-driver.rb`.
-
 - **Arity contracts reach runtime builtins** — methods the runtime implements
   natively through its inline-cache rows (Array#push, String#slice,
   Hash#keys, Int#times, StringBuffer#append, Socket#read, … 121 rows in 11
@@ -308,7 +337,6 @@
   its compiler mirror, or a Core `.w` declaration of the same method disagree.
   `TUNGSTEN_ARITY=off` still disables every check. Parity spec:
   `spec/parity/builtin_arity_spec.w`.
-
 - **Release packages carry their compiler images and are linked and run
   before they are published** — the compiler execs prebuilt images for the
   REPL, `--interpret` and `@gpu` programs and never builds one on launch, but
@@ -383,7 +411,6 @@
   on the destination window, independently of previous focus. Synthetic drops
   use the same callbacks via `gfx_post_event(..., GFX_EV_OPEN, ..., a=1, ..., path)`.
   Non-file URLs and non-opted-in windows reject the drop. Graphics events93 pass.
-
 - **Native menu labels retain concatenated strings** — graphics.m's shared
   string conversion flattens ropes before reading UTF-8. Long Unicode Recent
   filenames/directories and concatenated submenu paths no longer become blank.
@@ -395,7 +422,6 @@
   a resize; Retina drawable dimensions continue to follow the backing scale.
   Arranger's native resize regression checks fixed sidebar pixels at five sizes.
   A live mouse-drag visual check remains unverified. No compiler/core change.
-
 - **`(float expression) ## i64` converts the value, not the operands** — the
   compiled engine pushed a machine-int ascription into the operands of float
   arithmetic, so `(a * ~48000.0) ## i64` computed `trunc(a) * 48000` (0 for
@@ -437,7 +463,6 @@
   off for diagnosis. Pinned in `spec/compiler/int_temp_release_spec.w`,
   `int_contract_reopen_spec.w`, `top_level_release_spec.w` and
   `fresh_heap_release_spec.w`.
-
 - **Compiled programs have a memory ceiling** — with no GC, a leak in a
   compiled program grew until the machine ran out of memory; on macOS that
   ended in a watchdog kernel panic, not an OOM kill. Parallel sweeps leaking
@@ -449,7 +474,6 @@
   system is down to its last 5% of memory, so many processes that each stay
   under the limit cannot exhaust the machine together. The allocation paths
   are untouched; startup cost is one thread.
-
 - **A parameter named `t0` compiles** — WIRE emitted each parameter as
   `%<name>`, in the one LLVM namespace per function that the compiler's own
   `%t<N>` temporaries share, so `-> run(k, t0, t1)` died in clang with
@@ -463,7 +487,6 @@
   names, so bodies differing only in which unicode parameter they used could
   hash alike and be merged. Pinned in
   `spec/compiler/param_register_namespace_spec.w`.
-
 - **Dynamic method dispatch reaches any arity** — a method with more than
   eight parameters, reached through runtime dispatch (an untyped receiver,
   a parent's self-call a subclass overrides, a class held in a variable, a
@@ -477,7 +500,6 @@
   inline caches. Found in robolab (RunKnotsSkill running RunNaturalSkill's
   nine-argument `step_chunk`). Pinned in
   `spec/compiler/wide_arity_dispatch_spec.w`.
-
 - **Float division by zero is IEEE** — `~1.0 / ~0.0` is `inf`, `-~1.0 / ~0.0` is `-inf`, and `~0.0 / ~0.0` is `nan` on both engines. A unary minus of a float stays a float, so the negated form takes the same `fdiv`.
 - **Currency and quantity division** — `$10.00 / 3` stays currency, `10 m / 2` stays a quantity, and `$10.00 / $2.00` is a decimal ratio.
 - **Date ordering** — `<`, `>`, `<=`, `>=`, and `<=>` compare the packed civil word. `Date` includes `BitOrdered`, whose bit order is that same word.
@@ -505,7 +527,6 @@
   broke `Date.in` and any cross-class call into `Calendar`), and a `[]` on
   the line after a control-flow statement is an empty array literal, not an
   index call on the statement's value.
-
 - **`bin/wit` never compiles on launch** — the REPL and Metal compiler
   images are built by `bin/tungsten build` (new `build-image KIND` compiler
   command, same incremental link cache as any compile) and `--repl` only
@@ -519,7 +540,6 @@
   `wit` (blank Enter after `? date`, then arrows) works again: the nudge
   passed boxed integers to a raw-int leaf, whose tag bits tripped the
   "exceeded the representable year range" guard and killed the REPL.
-
 - **Dates remember civil history without extra bits** — packed `Date` stays a
   Y-M-D-h-m-s tuple. `Date.parse` / `Date.new` accept Sweden's 1712-02-30 and
   Julian century leaps; `23:59:60` only on IERS leap-second dates. Ordinals
@@ -541,14 +561,12 @@
   midnight) and leap-second days at 86401. Ruby `Date.in` autoloads
   calendar constants in the interpreter root env so they survive the
   caller method frame.
-
 - **`Integer#modpow` recognizes two exact Fermat identities** — for the
   BN254 and secp256k1 base-field primes with exponent `p - 1`, it returns
   zero for divisible bases and one otherwise. All modulus/exponent limbs
   are checked; signed and oversized bases retain their existing semantics.
   Added guard-miss regressions and an independent Python-pow oracle. See
   [the MODEXP transfer audit](design/montgomery-entry.md).
-
 - **`Integer#modpow` enters Montgomery form by one division** — the runtime's
   Montgomery ladder (odd moduli of 3 limbs and up) used to compute
   R² = B^2k mod n by a 2k-by-k division and then pay two Montgomery
@@ -560,13 +578,11 @@
   e=65537 10.3 → 7.8 µs, full-width exponents unchanged (runtime
   `bench_powmod`, `make bench-powmod`). Prime testing keeps its full context.
   Spec: `spec/numeric/bigint_powmod_entry_spec.w`.
-
 - **Worktrees inherit the host compiler** — `git worktree add` no longer
   leaves you without `bin/tungsten-compiler`. A post-checkout hook (installed
   by `bin/tungsten doctor`) and a `bin/tungsten` fallback symlink the primary
   checkout's compiler into the new tree. An existing local compiler is never
   replaced.
-
 - **Typed rescue and an error hierarchy** — `rescue e: Class` binds only an
   instance of `Class` or a subclass, `rescue Class` matches without binding,
   and a `begin` may carry several rescue clauses tried in source order; an
@@ -592,7 +608,6 @@
   Typed clauses are a parser desugar, so both engines share one
   implementation. A raise inside a rescue body now runs the begin's `ensure`
   on the compiled engine before propagating, as the interpreter already did.
-
 - **Objects are freed at scope close** — `Cls.new(...)` on a class name now
   lowers to the guarded construct arm (allocate, then call the plain
   initializer worker directly) that `class.new` inside methods already used,
@@ -606,7 +621,6 @@
   pass knows, distinguish "stored" from "returned", and treat any unknown
   call-shaped instruction as retaining its operands; the ownership pass runs
   after them and uses them for every direct call to a source function.
-
 - **Compile-time arity contracts** — a call that passes more arguments than
   the callee declares, or fewer than its required leading parameters, is a
   compile error (`E_LOWER_ARITY`, `tungsten explain E_LOWER_ARITY`) wherever
@@ -680,7 +694,6 @@
   `benchmarks/matmul/metaflip/`; see `TODO.md` for the history purge.
 
 ### Earlier unreleased notes
-
 - **Machine-int annotated params materialize as raw entry slots** — a
   parameter reassigned anywhere in its body with `## i64/u64` now gets a
   raw machine slot at function ENTRY (the representation a local gets from
@@ -694,7 +707,6 @@
   String": the type-class cascade misses core String/Symbol source
   methods (pre-existing gap; other source methods like `reverse` remain
   dynamically unreachable — documented in runtime.c).
-
 - **Annotated reassign of a boxed variable is full-width correct** — a
   `## i64/u64` reassign of an existing parameter or boxed local (e.g.
   inside one branch of an `if`, or an unconditional chain like
@@ -721,7 +733,6 @@
 - Wide-arity (16-param) direct functions with in-body calls pinned by
   spec; dynamic method dispatch keeps its documented 8-argument limit
   (loud error, never corruption).
-
 - **`sleep()` works in compiled binaries** — bare `sleep(duration)` lowers
   to `__w_sleep`, which now exists in the runtime (Int/Float/Decimal
   seconds; `nil` blocks forever; returns the duration). Previously every

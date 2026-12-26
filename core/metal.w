@@ -314,6 +314,7 @@ fn metal_pipeline_with_int_constants(library, kernel_name, values)
   ccall("w_metal_batch_commit_async", queue)
 
 # Block until the given async-committed cmd buffer completes; release it.
+# Returns the milliseconds the GPU spent on it (GPUEndTime - GPUStartTime).
 -> metal_command_buffer_wait(cb_handle)
   ccall("w_metal_command_buffer_wait", cb_handle)
 

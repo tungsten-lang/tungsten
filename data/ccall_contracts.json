@@ -39,7 +39,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:798"
+        "source": "compiler/lib/emitter/primitives.w:805"
       },
       "runtime": {
         "symbol": "__w_argv_at",
@@ -67,7 +67,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:797"
+        "source": "compiler/lib/emitter/primitives.w:804"
       },
       "runtime": {
         "symbol": "__w_argv_count",
@@ -95,7 +95,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:796"
+        "source": "compiler/lib/emitter/primitives.w:803"
       },
       "runtime": {
         "symbol": "__w_capture",
@@ -123,7 +123,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:801"
+        "source": "compiler/lib/emitter/primitives.w:808"
       },
       "runtime": {
         "symbol": "__w_clock",
@@ -146,7 +146,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:799"
+        "source": "compiler/lib/emitter/primitives.w:806"
       },
       "runtime": {
         "symbol": "__w_clock_ms",
@@ -169,7 +169,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:802"
+        "source": "compiler/lib/emitter/primitives.w:809"
       },
       "runtime": {
         "symbol": "__w_cpu_count",
@@ -192,7 +192,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:805"
+        "source": "compiler/lib/emitter/primitives.w:812"
       },
       "runtime": {
         "symbol": "__w_cpus_per_l2",
@@ -257,7 +257,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:826"
+        "source": "compiler/lib/emitter/primitives.w:833"
       },
       "runtime": {
         "symbol": "__w_file_chmod",
@@ -372,7 +372,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:825"
+        "source": "compiler/lib/emitter/primitives.w:832"
       },
       "runtime": {
         "symbol": "__w_file_link",
@@ -508,7 +508,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:827"
+        "source": "compiler/lib/emitter/primitives.w:834"
       },
       "runtime": {
         "symbol": "__w_file_touch",
@@ -541,7 +541,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:833"
+        "source": "compiler/lib/emitter/primitives.w:840"
       },
       "runtime": {
         "symbol": "__w_file_unlink_strict",
@@ -574,7 +574,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:831"
+        "source": "compiler/lib/emitter/primitives.w:838"
       },
       "runtime": {
         "symbol": "__w_fsync_parent",
@@ -607,7 +607,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:830"
+        "source": "compiler/lib/emitter/primitives.w:837"
       },
       "runtime": {
         "symbol": "__w_fsync_path",
@@ -635,7 +635,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:803"
+        "source": "compiler/lib/emitter/primitives.w:810"
       },
       "runtime": {
         "symbol": "__w_l1d_cache_bytes",
@@ -658,7 +658,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:804"
+        "source": "compiler/lib/emitter/primitives.w:811"
       },
       "runtime": {
         "symbol": "__w_l2_cache_bytes",
@@ -981,7 +981,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:806"
+        "source": "compiler/lib/emitter/primitives.w:813"
       },
       "runtime": {
         "symbol": "__w_prime_aks",
@@ -1084,7 +1084,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:828"
+        "source": "compiler/lib/emitter/primitives.w:835"
       },
       "runtime": {
         "symbol": "__w_rename",
@@ -1121,7 +1121,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:800"
+        "source": "compiler/lib/emitter/primitives.w:807"
       },
       "runtime": {
         "symbol": "__w_sleep_ms",
@@ -1154,7 +1154,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:795"
+        "source": "compiler/lib/emitter/primitives.w:802"
       },
       "runtime": {
         "symbol": "__w_system",
@@ -1187,7 +1187,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:829"
+        "source": "compiler/lib/emitter/primitives.w:836"
       },
       "runtime": {
         "symbol": "__w_temp_file_for",
@@ -1253,7 +1253,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:832"
+        "source": "compiler/lib/emitter/primitives.w:839"
       },
       "runtime": {
         "symbol": "__w_unlink",
@@ -1667,7 +1667,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:824"
+        "source": "compiler/lib/emitter/primitives.w:831"
       },
       "runtime": {
         "symbol": "w_array_copy_range",
@@ -2630,7 +2630,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:820"
+        "source": "compiler/lib/emitter/primitives.w:827"
       },
       "runtime": {
         "symbol": "w_array_recycle",
@@ -2667,7 +2667,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:815"
+        "source": "compiler/lib/emitter/primitives.w:822"
       },
       "runtime": {
         "symbol": "w_array_recycle_or_new",
@@ -2699,7 +2699,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:812"
+        "source": "compiler/lib/emitter/primitives.w:819"
       },
       "runtime": {
         "symbol": "w_array_recycle_or_new_empty",
@@ -2727,7 +2727,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:818"
+        "source": "compiler/lib/emitter/primitives.w:825"
       },
       "runtime": {
         "symbol": "w_array_recycle_public",
@@ -2809,7 +2809,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:816"
+        "source": "compiler/lib/emitter/primitives.w:823"
       },
       "runtime": {
         "symbol": "w_array_reuse_or_new_empty",
@@ -7629,7 +7629,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:823"
+        "source": "compiler/lib/emitter/primitives.w:830"
       },
       "runtime": {
         "symbol": "w_cleanup_pop",
@@ -7661,7 +7661,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:822"
+        "source": "compiler/lib/emitter/primitives.w:829"
       },
       "runtime": {
         "symbol": "w_cleanup_push",
@@ -9844,7 +9844,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:791"
+        "source": "compiler/lib/emitter/primitives.w:798"
       },
       "runtime": {
         "symbol": "w_float_from_u32_bits",
@@ -9877,7 +9877,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:793"
+        "source": "compiler/lib/emitter/primitives.w:800"
       },
       "runtime": {
         "symbol": "w_float_from_u64_bits",
@@ -9910,7 +9910,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:792"
+        "source": "compiler/lib/emitter/primitives.w:799"
       },
       "runtime": {
         "symbol": "w_float_to_u32_bits",
@@ -9943,7 +9943,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:794"
+        "source": "compiler/lib/emitter/primitives.w:801"
       },
       "runtime": {
         "symbol": "w_float_to_u64_bits",
@@ -10391,7 +10391,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:819"
+        "source": "compiler/lib/emitter/primitives.w:826"
       },
       "runtime": {
         "symbol": "w_hash_recycle",
@@ -10419,7 +10419,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:813"
+        "source": "compiler/lib/emitter/primitives.w:820"
       },
       "runtime": {
         "symbol": "w_hash_recycle_or_new",
@@ -10447,7 +10447,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:814"
+        "source": "compiler/lib/emitter/primitives.w:821"
       },
       "runtime": {
         "symbol": "w_hash_reuse_and_drain_or_new",
@@ -14184,7 +14184,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:809"
+        "source": "compiler/lib/emitter/primitives.w:816"
       },
       "runtime": {
         "symbol": "w_response_new_wv",
@@ -14806,7 +14806,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:810"
+        "source": "compiler/lib/emitter/primitives.w:817"
       },
       "runtime": {
         "symbol": "w_strbuf_new",
@@ -14839,7 +14839,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:821"
+        "source": "compiler/lib/emitter/primitives.w:828"
       },
       "runtime": {
         "symbol": "w_strbuf_recycle",
@@ -14872,7 +14872,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:817"
+        "source": "compiler/lib/emitter/primitives.w:824"
       },
       "runtime": {
         "symbol": "w_strbuf_recycle_or_new",
@@ -14909,7 +14909,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:811"
+        "source": "compiler/lib/emitter/primitives.w:818"
       },
       "runtime": {
         "symbol": "w_strbuf_reuse_or_new",
@@ -38181,6 +38181,55 @@
       ]
     },
     {
+      "symbol": "w_media_copy_rows",
+      "native": {
+        "symbol": "w_media_copy_rows",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 8,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "w_media_decoder_close",
       "native": {
         "symbol": "w_media_decoder_close",
@@ -38278,6 +38327,27 @@
           }
         ],
         "arity": 3,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_media_decoder_surface",
+      "native": {
+        "symbol": "w_media_decoder_surface",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
         "source": "core/runtime/bridges_quartz_media.w"
       },
       "call_modes": [
@@ -38429,6 +38499,39 @@
       ]
     },
     {
+      "symbol": "w_media_encoder_scale",
+      "native": {
+        "symbol": "w_media_encoder_scale",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 4,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "w_media_encoder_segment",
       "native": {
         "symbol": "w_media_encoder_segment",
@@ -38472,6 +38575,52 @@
           }
         ],
         "arity": 3,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_media_encoder_submit",
+      "native": {
+        "symbol": "w_media_encoder_submit",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 2,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_media_encoder_surface",
+      "native": {
+        "symbol": "w_media_encoder_surface",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
         "source": "core/runtime/bridges_quartz_media.w"
       },
       "call_modes": [
@@ -38534,6 +38683,43 @@
           }
         ],
         "arity": 4,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_media_gpu_source",
+      "native": {
+        "symbol": "w_media_gpu_source",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 5,
         "source": "core/runtime/bridges_quartz_media.w"
       },
       "call_modes": [
@@ -39942,6 +40128,48 @@
       ]
     },
     {
+      "symbol": "w_media_surface_buffers",
+      "native": {
+        "symbol": "w_media_surface_buffers",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_media_surface_bytes",
+      "native": {
+        "symbol": "w_media_surface_bytes",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "w_media_surface_planes",
       "native": {
         "symbol": "w_media_surface_planes",
@@ -39991,6 +40219,27 @@
       "symbol": "w_media_surface_release",
       "native": {
         "symbol": "w_media_surface_release",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_media_surface_retain",
+      "native": {
+        "symbol": "w_media_surface_retain",
         "return": {
           "llvm": "i64",
           "abi": "word"

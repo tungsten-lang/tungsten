@@ -1364,7 +1364,9 @@ else
   << "    " + DIM + "ready" + RESET + "  pure-Tungsten slice " + DIM + "(built on demand after Stage 0)" + RESET
 
 atomic_write(runtime_env_contents, runtime_env_manifest)
-atomic_write(runtime_archive + "\n" + runtime_env_manifest + "\n", runtime_current_manifest)
+# A bit is built without an archive, so it leaves the checkout's last one named.
+if target[:kind] != "bit"
+  atomic_write(runtime_archive + "\n" + runtime_env_manifest + "\n", runtime_current_manifest)
 
 t_runtime_end = clock_ms()
 

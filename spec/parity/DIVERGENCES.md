@@ -17,12 +17,13 @@ paths that implement the surface independently.
 
 ## Known differences without a parity spec
 
-- **A free name in a block without parameters.** `2.times -> out.push([width,
-  item])` inside a class that has a `width` method: compiled code calls the
-  method, while the interpreter and Ruby bind the block's first free name, so
-  `width` is the element. `spec/compiler/block_item_beside_method_spec.w` pins
-  the compiled result. The engines should agree; which one is right is a
-  language decision.
+- **A method's name beside `item` in a block without parameters.** In a class
+  with a `width` method, `2.times -> out.push([width, item])` calls the method
+  in compiled code, because `item` already names the element. The interpreter
+  and Ruby bind the block's first free name, so `width` is the element and
+  `item` is undefined. With `width` alone every engine binds the element.
+  `spec/compiler/block_item_beside_method_spec.w` pins the compiled result.
+  Which one is right is a language decision.
 
 ## The default pair, where it fails today
 

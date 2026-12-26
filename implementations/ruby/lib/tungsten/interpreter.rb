@@ -6405,6 +6405,10 @@ module Tungsten
         args[1].eof?
       when "w_string_data_ptr"
         args[1].to_s
+      when "w_string_is_ascii"
+        args[1].to_s.ascii_only? ? 1 : 0
+      when "w_u8_live_data_ptr"
+        args[1]
       when "w_string_from_codes"
         args[1].slice(args[2], args[3]).map { |word| (word >> 25) & 0x1F_FFFF }.pack("U*")
       when "w_string_bytes_view"

@@ -17,12 +17,9 @@ paths that implement the surface independently.
 
 ## The default pair, where it fails today
 
-Eight specs without an xfail header fail on interp vs compiled (2026-12-26,
-commit f8397e6c2). They are defects to fix, not accepted divergences, so they
-stay red:
+Four specs without an xfail header fail on interp vs compiled (2026-12-26).
+They are defects to fix, not accepted divergences, so they stay red:
 
-- `int_overflow_modes`, `int_overflow_trap`, `int_overflow_wrap_compound`,
-  `go_overflow_mode`: the interpreter stops with `Unknown AST node type`.
 - `math_operators`: does not compile. `builtin_arity`: the compiled program
   segfaults. `control_begin_rescue`: the compiled program stops at the first
   rescued `TypeError`. `rescue_builtin_errors`: compiled, `[3, 1, 2].first(-1)`
@@ -31,8 +28,8 @@ stay red:
 ## Ruby tree-walker as a third column (survey, not a default lane)
 
 `scripts/parity.sh --engines interp,compiled,ruby` on 2026-12-26 reported
-**68 pass, 5 xfail, 31 fail, 0 xpass** over 104 specs. Eight of the 31 are the
-default pair's own failures above. The Ruby column is only informative over the
+**68 pass, 5 xfail, 31 fail, 0 xpass** over 104 specs. Eight of the 31 were
+the default pair's own failures at the time; four of those are fixed since. The Ruby column is only informative over the
 91 specs where interp and compiled agree, and **it disagrees on 23 of them**.
 That is why `ruby` is off by default: it would drown the interp-vs-compiled
 signal the suite exists to protect. Run it on purpose when working on

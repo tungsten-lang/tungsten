@@ -690,7 +690,7 @@ fn w_read_line_stdin() i64
 
 fn w_int_overflow_trap() i64
   Tungsten.export!("w_int_overflow_trap", "void")
-  abort()
+  __ll_trap()
   0
 
 fn w_argv_init(argc, argv_ptr) (i64, i64) i64

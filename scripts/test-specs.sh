@@ -667,8 +667,17 @@ run_cache_lifecycle_test() {
   touch "$src"
   cache_lifecycle_step "touched source misses" no 1 "$src" "$out"
 
+  # The runtime is Tungsten: its C headers reach a binary only through the C
+  # files a program links, so that program must see their edits.
+  printf '#include "wvalue.h"\nlong long cache_probe_c(void) { return 42; }\n' > "$dir/probe.c"
+  printf '<< ccall_nobox("cache_probe_c") ## i64\n' > "$dir/linked.w"
+  TUNGSTEN_C_INCLUDES="$dir/probe.c" \
+    cache_lifecycle_step "linked C file cold compile misses" no 1 "$dir/linked.w" "$dir/linked"
+  TUNGSTEN_C_INCLUDES="$dir/probe.c" \
+    cache_lifecycle_step "linked C file recompile hits" yes 1 "$dir/linked.w" "$dir/linked"
   touch "$ROOT/runtime/wvalue.h"
-  cache_lifecycle_step "touched runtime header misses" no 1 "$src" "$out"
+  TUNGSTEN_C_INCLUDES="$dir/probe.c" \
+    cache_lifecycle_step "touched runtime header misses" no 1 "$dir/linked.w" "$dir/linked"
 
   # Pure-W runtime sources participate in program build identity too.
   cache_lifecycle_step "unchanged runtime hits" yes 1 "$src" "$out"

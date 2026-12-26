@@ -2500,6 +2500,11 @@ on arm64
   #
   # Label 1 uses the same reciprocal estimate and corrections as
   # __bdiv_udiv_qr_3by2, then subtracts the product of the low pair.
+  # For an estimate e and top pair D, form N - (e + 1)D by
+  # subtracting D while e is in flight, then subtracting eD.
+  # Form the addback candidate before checking the estimate so
+  # the first correction is branchless. Once the remainder is
+  # below D, skip the second correction on the way to the next digit.
   # A borrow means the estimate was one too large (3).
   # When the top pairs match (4), R < D makes the digit B-1, B = 2^64.
   # The new remainder is D + (R-D)*B + next, with R-D in (-B^2, 0).
@@ -2529,24 +2534,26 @@ on arm64
       umulh x12, x4, x3
       adds x13, x13, x5
       adc x12, x12, x4
+      subs x6, x6, x10
+      sbc x5, x5, x11
       mul x14, x12, x10
       umulh x15, x12, x10
       msub x5, x12, x11, x5
-      subs x6, x6, x10
-      sbc x5, x5, x11
       subs x6, x6, x14
       sbc x5, x5, x15
+      adds x14, x6, x10
+      adc x15, x5, x11
       cmp x5, x13
-      csel x14, x10, xzr, hs
-      csel x15, x11, xzr, hs
       cinc x12, x12, lo
-      adds x6, x6, x14
-      adc x5, x5, x15
-      subs x14, x6, x10
-      sbcs x15, x5, x11
-      cinc x12, x12, hs
       csel x6, x14, x6, hs
       csel x5, x15, x5, hs
+      subs x14, x6, x10
+      sbcs x15, x5, x11
+      b.lo 8f
+      add x12, x12, #1
+      mov x6, x14
+      mov x5, x15
+    8:
       orr x14, x17, x2
       cbnz x14, 5f
       cbnz x5, 6f

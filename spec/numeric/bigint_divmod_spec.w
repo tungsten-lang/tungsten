@@ -141,6 +141,16 @@ saturated = narrow_top * radix - 1
 check("div84_saturated", saturated / narrow_top, radix - 1)
 check("mod84_saturated", saturated % narrow_top, narrow_top - 1)
 
+# The top pair makes the reciprocal estimate one short on the last
+# digit. Just below the next multiple the correction instead happens
+# one digit earlier and the low product then needs an addback.
+correct_d = (1 << 255) + (5 << 188) + 1
+correct_n = correct_d * norm_q
+check("div84_second_correction", (correct_n + 1).tdiv(correct_d), norm_q)
+check("mod84_second_correction", (correct_n + 1) % correct_d, 1)
+check("div84_correct_addback", (correct_n + correct_d - 1).tdiv(correct_d), norm_q)
+check("mod84_correct_addback", (correct_n + correct_d - 1) % correct_d, correct_d - 1)
+
 # Alternate normalized prefixes that collide in the reciprocal table.
 # Vary each half of the key independently. The discarded low pair of
 # the product can still make the last quotient estimate one too large.

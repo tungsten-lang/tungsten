@@ -806,6 +806,88 @@ once. Applying the finite rank bound proves d+3 ≤ n. This argument
 allows arbitrary additional summands. Inputs of ten or eleven variables
 currently use one copy and require a three-dimensional stabilizer.
 
+#### Binary quintic and octic
+
+Use `--prove-input --classified` to allow a lower bound conditional
+on matrix coordinates. The ordinary input-only command never assumes
+them. Write Vₖ for the sl₂ string of dimension k+1.
+
+| Polynomial | Natural space | Adjoint strings by highest weight | Dimension |
+| --- | --- | --- | ---: |
+| [Quintic invariant](tensor_quintic.sat) | V₅ ⊕ 2V₀, symplectic | 10, 6, 5, 5, 2, 0, 0, 0 | 36 |
+| [Octic invariant](tensor_octic.sat) | V₄, trace-free endomorphisms | 8, 6, 4, 2 | 24 |
+
+```sh
+/tmp/satori discover-extension --prove-input --classified "$D/tensor_quintic.sat" > /tmp/sp8.sat &&
+  /tmp/satori --audit --no-cache /tmp/sp8.sat
+/tmp/satori discover-extension --prove-input --classified "$D/tensor_octic.sat" > /tmp/sl5.sat &&
+  /tmp/satori --audit --no-cache /tmp/sl5.sat
+```
+
+[NaturalBracket](../../lib/natural_bracket.w) takes the string length
+from the stabilizer action. For odd k it uses a cross term with the
+trivial symplectic plane. For even k it starts with the matrix unit
+from the highest to the lowest line of the string of weight k/2.
+Repeated commutators with the raising operator, divided by the
+coefficients read from the input, give the remaining marked lines.
+The solver checks every matrix entry when reducing a commutator.
+The printed certificate independently checks a left inverse on H ⊕ V,
+the restriction of the bracket, Jacobi and simplicity. No bound on
+the height of a bracket coefficient or the number of copies enters
+these constructions.
+
+**Lower bound.** The generated `classifiedBound` takes the original
+action and bracket. It recovers a normalized triple and a nonzero
+highest vector of weight k. Its additional hypothesis supplies
+[`carrier.Matrix`](../../prelude/algebra/sl2_carrier.sat) for every
+triple. The hypothesis concerns the ambient action on all vectors,
+independently of k. For the selected nonzero coordinate (i,j) in
+a tensor of strings Vₐ and Vᵦ, `carrier.detect` derives
+a+b = k+2i+2j from the diagonal action. Unit raising coefficients
+give z(i+1,j)+z(i,j+1)=0. The prelude then proves the following.
+
+* Weight five needs two different strings of opposite parity.
+  Their combined size is at least seven. The orthogonal case
+  requires a second odd string, costing at least two more dimensions.
+  The symplectic case requires a second even string, costing at
+  least one. The three dimension floors are 48, 36 and 36.
+* Weight eight needs ten dimensions on distinct strings. On a single
+  string, trace-free endomorphisms need at least five dimensions.
+  Below ambient dimension 24, the orthogonal natural space has at
+  most seven dimensions and the symplectic one at most six. In the
+  exterior square the remaining possible offsets i+j are 0 and 2.
+  The diagonal vanishes by skew symmetry and the raising equation
+  kills its neighbors. In the symmetric square the remaining offset
+  is 1, where the two equal coefficients sum to zero.
+
+**External step.** To apply this to an arbitrary finite-dimensional
+simple competitor over ℚ or ℝ, extend scalars to ℂ and project onto a
+simple factor. The restriction of a nonzero projection to the original
+algebra is injective because its kernel is an ideal. The factor's
+complex dimension is at most the original dimension. By the
+[classification and invariant form types](https://live.ocw.mit.edu/courses/18-755-lie-groups-and-lie-algebras-ii-spring-2024/mit18_755_s24_lec_full.pdf)
+(Etingof, §§23–25 and Example 32.13), the classical cases embed
+into End(W), Λ²W or Sym²W with the dimension costs in `carrier.room`.
+The exceptional types have dimension at least 52 except for
+[G₂ inside SO(7)](https://math.ucr.edu/home/baez/octonions/octonions.pdf#page=36),
+handled by the seven-dimensional orthogonal test at cost 14.
+
+Decompose W under the triple and identify each dual string with its
+original. The invariant form on Vₐ is symmetric for even a and
+alternating for odd a. An opposite form type on W therefore requires
+a nondegenerate alternating form on that multiplicity space, forcing
+at least two copies. In a basis scaled to unit raising coefficients,
+the real or imaginary part of a nonzero tensor entry gives the
+coordinates required by `carrier.Matrix`. This classification step
+is external. The prelude introduces no classification axiom.
+
+An independent [character check](carrier_checks.rb) enumerates partitions
+of the natural dimension subject to the invariant form parity rule.
+It counts the weights in the tensor square, symmetric square or exterior
+square and subtracts the multiplicity at k+2 from that at k. At the
+quintic minimum both sp₈ and so₉ qualify. At the octic minimum the only
+qualifying classical family is sl₅.
+
 #### The binary cubic
 
 For the displayed inputs the final theorem `sourceBound` proves 14 ≤ n.
@@ -1090,7 +1172,7 @@ the scalar projection ω alternating. Here the selected rules give
 ```
 
 C is skew and R is symmetric in a,b. Each R_ab is an endomorphism
-of W. DETOUR tries one to four copies and charges one per copy and
+of W. By default DETOUR tries one to four copies and charges one per copy and
 one per unknown. It groups the entries of R by the equality pattern
 of (a,b,output,input), up to simultaneous renaming and exchange of
 a,b. For up to six patterns it enumerates subsets. Zero, diagonal and
@@ -1348,7 +1430,18 @@ short combinations first, then continues through height 5. It stops at
 coefficient fit uses height 5 and at most 512 branches. The full matrix
 search and enumeration of larger parity kernels require an explicit
 height. The optional `--max-copies K` sets the maximum number of copies
-of V in a construction, from 1 to 4. It defaults to 4.
+of V in a construction. K may be any positive integer. The default
+is four unless a target dimension or `--unbounded` is given. For
+target D and stabilizer dimension m, at most ⌊(D−m)/dim V⌋ copies
+fit, apart from the single-copy vector route that can omit H.
+
+`discover-extension --unbounded FILE.sat` runs successive positive
+heights h. It tries through h+1 copies at each height, or uses the
+limit determined by K or D. This covers the union of finite searches
+in the same grammar. A permanent obstruction stops the search. In
+the absence of a witness or obstruction it can run indefinitely.
+Use this option only for construction. The separate proof modes
+require finite certificates and never infer exclusion from elapsed time.
 
 `discover-extension --height N FILE.sat` takes a positive integer and
 removes all three caps. The search stops on the first successful
@@ -1409,8 +1502,9 @@ tuples can rise quickly, especially when many parameters remain free.
   partially applied coordinate polynomials. No new trusted rules or
   increases to the simplifier step limit are needed.
 * The direct split path accepts homogeneous forms of degrees two through four
-  in two to eight scalar arguments over ℚ or ℝ, up to nine for
-  `--prove-input`. It requires a split torus
+  in two to eight scalar arguments over ℚ or ℝ, up to eleven for
+  `--prove-input` with a three-dimensional stabilizer above nine.
+  It requires a split torus
   in one of the rational bases it tries. The eigenvalue calculation is
   exact for a chosen rational split element.
 * The following search limits apply to the split construction modes.
@@ -1423,5 +1517,6 @@ tuples can rise quickly, especially when many parameters remain free.
   It can miss other products and combinations of projections.
 * Split search coverage assumes the supported tensor decomposition, split torus,
   output types and grading checks. It excludes other bracket grammars,
-  larger copy spaces and coefficients requiring field extensions.
+  coefficients requiring field extensions and arbitrary changes
+  to the supported output types.
   The command does not classify real forms or construct global groups.

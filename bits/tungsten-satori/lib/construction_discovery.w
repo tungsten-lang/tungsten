@@ -605,7 +605,7 @@
     [[step],[]]
 
   -> discover(@limit,@modes)
-    if @limit < 1 || @limit > 4 || @modes.any?(-> (m) ![:vector,:none,:patterns,:diagonal,:full,:cross,:plane,:equivariant,:free_complement].include?(m))
+    if @limit < 1 || @modes.any?(-> (m) ![:vector,:none,:patterns,:diagonal,:full,:cross,:plane,:equivariant,:free_complement].include?(m))
       raise "grading: invalid construction bounds"
     script = @frontier.solve(Goal.new([],[],mk_nat(0)))
     script == nil ? nil : @jobs[script[0].to_i]

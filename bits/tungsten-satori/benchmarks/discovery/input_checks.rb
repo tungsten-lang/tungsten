@@ -5,9 +5,12 @@ require "matrix"
 # Reconstruct the operators in the *source* coordinates. Check the
 # sl2 relations and every weight without using the solver's inverse
 # matrices, split action, or reported Cartan type.
-def check_source_generators(proof, h, labels, width, n)
+def check_source_generators(proof, h, labels, width, n, classified: false)
   st = h.delete_suffix("Grade") + "Stab"
-  if width == 4
+  if classified
+    abort "missing classification boundary" unless proof.include?("carrier.Matrix n o (br e) (br h)") &&
+      proof.include?("exact carrier.detect n o") && !labels.include?("#{h}.sourceBound")
+  elsif width == 4
     general = proof[/^\+ #{h}\.basisBound .*?(?=^  have V :=)/m]
     abort "missing change of basis theorem" unless general&.end_with?(" : 14 ≤ n\n") &&
       general.include?("(B R :") && general.include?("(G F P Q :") && !general.include?("Triple")
@@ -16,7 +19,8 @@ def check_source_generators(proof, h, labels, width, n)
     abort "unexpected decic witness" if width == 11 &&
       !proof.include?("-- #{h} dimension 14 adjoint 14 rank 2 roots 12 type G2")
   end
-  law = proof[/^\+ #{h}\.sourceBound .*?(?=^  (?:apply #{h}\.basisBound |set H :=))/m]
+  bound = classified ? "classifiedBound" : "sourceBound"
+  law = proof[/^\+ #{h}\.#{bound} .*?(?=^  (?:apply #{h}\.basisBound |set H :=))/m]
   abort "missing original action bound" unless law&.end_with?(" : #{n} ≤ n\n") &&
     law.include?("#{st}.sourceAction") && law.include?("#{st}.sourceBracket") &&
     !law.match?(/Triple|\.rate|\.slot|\.generators|\.forward|\b(?:K|U|X|H|pad|xpad|live|actX|aV|cH|project) :/)
@@ -155,6 +159,8 @@ def run_input(satori, strings_only: false)
   Dir.mktmpdir("satori-input") do |dir|
     path = File.join(dir, "input.sat")
     check_sl2(satori, path)
+    check_carriers(satori, path)
+    check_unbounded(satori, path) unless strings_only
     cases = [
       ["quartic", 3, 5], ["sextic", 3, 7],
       ["skewquartic", 3, 5], ["sextic", 3, 7, true],
@@ -240,6 +246,6 @@ def run_input(satori, strings_only: false)
       out, ok, = run(satori, "discover-extension", "--prove-input", *opts, path)
       abort out unless !ok && out.start_with?("usage:")
     end
-    puts "Rejected #{strings_only ? 15 : 18} damaged proofs and incompatible modes. No minimum claimed for a failed split search"
+    puts "Rejected #{strings_only ? 24 : 27} damaged proofs and incompatible modes. No minimum claimed for a failed split search"
   end
 end

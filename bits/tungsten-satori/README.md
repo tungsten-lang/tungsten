@@ -465,7 +465,11 @@ without specifying the weight string. If the bracket or its root system
 fails, Satori tries the next split basis. Use `discover-extension --height N`
 to search primitive splitting directions, rational basis matrices and
 coefficient choices through height N. Use `--max-copies K` to limit the
-number of copies of the representation to K (1 through 4, default 4).
+number of copies of the representation to any positive K. Ordinary
+search defaults to four copies. With `--dimension D` the default
+comes from the available dimension instead. `--unbounded` raises
+the height and copy count together unless a copy limit or target
+dimension is given. It can run indefinitely on a miss.
 A finite miss leaves open the possibility of a solution at greater height.
 For a pure adjoint output, a double weight space can determine the
 coefficient up to a rational square. Satori tries the implied scale
@@ -478,7 +482,7 @@ alternating equivariant map into the representation or its stabilizer
 vanishes. For the binary cubic discriminant, Satori rules out those
 one-copy brackets and constructs G₂ on two copies. Use `--prove-minimal`
 to request the construction and the lower bound together. With
-`--prove-impossible --copies N` for N from 2 to 4, Satori tests the
+`--prove-impossible --copies N` for N ≥ 2, Satori tests the
 parity bracket at exactly N copies. The discriminant admits two copies
 but Jacobi rules out both three and four in that family.
 Add `--mixed` to allow module outputs as well. On the binary sextic
@@ -563,6 +567,17 @@ The quartic, sextic and [decic](benchmarks/discovery/tensor_decic.sat)
 examples attain dimensions 8, 10 and 14. Their source-coordinate proofs
 use injectivity of the input module and derive the independence of the
 two summands using a [finite rank argument](prelude/algebra/sl2_rank.sat).
+
+For the [binary quintic and octic](benchmarks/discovery/EXCEPTIONAL.md#binary-quintic-and-octic),
+`--prove-input --classified` constructs simple brackets of dimensions
+36 and 24. The [matrix construction](lib/natural_bracket.w) uses
+commutators and the discovered raising operator. The lower bounds
+explicitly assume [carrier.Matrix](prelude/algebra/sl2_carrier.sat),
+the tensor coordinates supplied by the classical classification.
+The kernel checks the highest-weight argument and the dimension
+inequalities. Deriving these coordinates from abstract simplicity
+remains outside the kernel. Plain `--prove-input` keeps its original
+hypotheses.
 
 The [decomposition prelude](prelude/algebra/lie_decomposition.sat)
 constructs the Killing pairing over ℚ and ℝ from a finite dual frame.

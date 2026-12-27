@@ -88,6 +88,7 @@ use ambient_extension
 use input_minimum
 use metric_gap
 use sl2_transport
+use natural_bracket
 use decomposition_certificate
 use exceptional_discovery
 use split_obstruction
@@ -106,9 +107,10 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 8"
   << "    satori discover-structure FILE.sat  learn composition laws from polynomial updates"
   << "    satori discover-invariant FILE.sat  construct norm representations from scalar invariants"
   << "    satori discover-algebra FILE.sat  infer products, obstructions and derivations"
-  << "    satori discover-extension \[--simple \[--mixed] | --mixed \[--unrestricted]] \[--dimension N] \[--height N] \[--max-copies N] FILE.sat    search for Lie brackets from forms"
+  << "    satori discover-extension \[--simple \[--mixed] | --mixed \[--unrestricted]] \[--dimension N] \[--height N | --unbounded] \[--max-copies N] FILE.sat    search for Lie brackets from forms"
   << "    satori discover-extension --prove-total \[--mixed] FILE.sat    recover a simple extension and certify total dimension for its local response"
   << "    satori discover-extension --prove-input FILE.sat    minimize simple extensions for the independent input embeddings"
+  << "    satori discover-extension --prove-input --classified FILE.sat    allow conditional bounds from classical matrix representations"
   << "    satori discover-extension \[--prove-minimal] --mixed (--equivariant | --free-complement) \[--max-copies K] FILE.sat    allow arbitrary auxiliary dimension"
   << "    satori discover-extension --prove-impossible --mixed --equivariant \[--max-copies 1] FILE.sat    exclude an output on all or one copy"
   << "    satori discover-extension --prove-impossible --mixed --free-complement FILE.sat    prove the infinitesimal stabilizer is zero"

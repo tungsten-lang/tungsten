@@ -384,7 +384,7 @@ inputs separately from the minimum for the full observed response.
 
 Use `ruby "$D/run.rb" --input /tmp/satori` for the
 [independent input suite](input_checks.rb). It passes only the polynomial
-to `discover-extension --prove-input`. Twenty-three cases cover coordinate
+to `discover-extension --prove-input`. Its 23 input-only cases cover coordinate
 changes, both scalar fields, quadratic extensions and the cubic
 [metric obstruction](EXCEPTIONAL.md#the-binary-cubic). The harness checks
 the bracket, seed rank, primal and dual spans, centralizer dimension
@@ -393,7 +393,7 @@ certificate without the module cache and requires damaged statements
 to fail at the intended theorem.
 
 Use `ruby "$D/run.rb" --sl2 /tmp/satori` for the representation
-theorems and sixteen sl₂ cases. The harness reconstructs the three
+theorems and 16 input-only sl₂ cases. The harness reconstructs the three
 generators as rational matrices in the source basis and checks their
 commutators and every weight line. For the [dense cubic](tensor_tall.sat)
 and [dense quartic](tensor_skewquartic.sat) it checks that all pencils
@@ -403,6 +403,22 @@ with `--height 1`. The [binary decic](tensor_decic.sat) and its
 Separate audits cover complete reducibility and the finite rank argument.
 Negative tests change the intertwining identities, the embedding
 hypotheses and the dimension lower bound.
+
+Both suites also run six [classified cases](carrier_checks.rb) on the
+[binary quintic and octic](EXCEPTIONAL.md#binary-quintic-and-octic).
+Each runs over ℚ and ℝ and after a rational shear. The harness reads the
+marked generators and the adjoint character from the printed brackets
+and verifies the Cartan matrix, Weyl group and simplicity witnesses.
+It checks 95 classical characters for the quintic and 47 for the octic
+by taking differences of weight multiplicities.
+It checks the conditional scope separately from the input-only bounds.
+
+Use `ruby "$D/run.rb" --carriers /tmp/satori` for those six cases and
+four search checks shared with `--input`. These cover automatic
+deepening through height five, the 55-dimensional B₅ construction on
+five copies and impossibility proofs for the binary cubic on five and
+eleven copies. The last case checks that indices (1,11) and (11,1)
+remain distinct.
 
 Use `ruby "$D/run.rb" --compare-tensor --simple BASELINE CANDIDATE 3`
 for alternating release runs on G₂, C₃ and A₅. Both executables must

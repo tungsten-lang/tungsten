@@ -101,30 +101,24 @@ jobs:
             part: 2/2
           - name: Toolchain contracts
             task: test:remaining
-          - name: Bit specs (1 of 8)
+          - name: Bit specs (1 of 6)
             task: spec:bits
-            part: 1/8
-          - name: Bit specs (2 of 8)
+            part: 1/6
+          - name: Bit specs (2 of 6)
             task: spec:bits
-            part: 2/8
-          - name: Bit specs (3 of 8)
+            part: 2/6
+          - name: Bit specs (3 of 6)
             task: spec:bits
-            part: 3/8
-          - name: Bit specs (4 of 8)
+            part: 3/6
+          - name: Bit specs (4 of 6)
             task: spec:bits
-            part: 4/8
-          - name: Bit specs (5 of 8)
+            part: 4/6
+          - name: Bit specs (5 of 6)
             task: spec:bits
-            part: 5/8
-          - name: Bit specs (6 of 8)
+            part: 5/6
+          - name: Bit specs (6 of 6)
             task: spec:bits
-            part: 6/8
-          - name: Bit specs (7 of 8)
-            task: spec:bits
-            part: 7/8
-          - name: Bit specs (8 of 8)
-            task: spec:bits
-            part: 8/8
+            part: 6/6
           - name: Ruby engine against CRuby
             task: test:ruby_engine
         include:
@@ -166,7 +160,7 @@ jobs:
           # No later run could reuse the binaries that the incremental cache keeps.
           TUNGSTEN_INCREMENTAL: ${{ matrix.suite.part && '0' || '' }}
           # The longest Satori proofs take over 2 minutes on a fast machine.
-          BIT_SPEC_TIMEOUT_SECONDS: ${{ matrix.suite.task == 'spec:bits' && '900' || '' }}
+          BIT_SPEC_TIMEOUT_SECONDS: ${{ matrix.suite.task == 'spec:bits' && '600' || '' }}
         run: bundle exec rake ${{ matrix.suite.task }}
 
   c-vm-sanitizers:

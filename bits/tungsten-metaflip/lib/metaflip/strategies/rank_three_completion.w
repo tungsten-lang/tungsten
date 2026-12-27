@@ -153,9 +153,10 @@ use rank_two_completion
 # independent basis in the original slice coordinates. out_u is cleared and
 # receives its U masks.
 -> ffroc3_transform_u(coeff, dim, codes, codes_offset, dimension, out_u, out_offset) (i64[] i64 i64[] i64 i64 i64[] i64) i64
+  into = out_u  # out_u may be another part of codes
   i = 0 ## i64
   while i < 3
-    out_u[out_offset+i] = 0
+    into[out_offset+i] = 0
     i += 1
   a = 0 ## i64
   while a < dim
@@ -175,7 +176,7 @@ use rank_two_completion
         bit = 0
         while bit < dimension
           if ((lambda >> bit) & 1) != 0
-            out_u[out_offset+bit] = out_u[out_offset+bit] | (1 << a)
+            into[out_offset+bit] = into[out_offset+bit] | (1 << a)
           bit += 1
       lambda += 1
     if found == 0
@@ -183,7 +184,7 @@ use rank_two_completion
     a += 1
   bit = 0
   while bit < dimension
-    if out_u[out_offset+bit] == 0
+    if into[out_offset+bit] == 0
       return 0
     bit += 1
   1

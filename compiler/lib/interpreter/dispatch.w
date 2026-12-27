@@ -936,6 +936,23 @@
       i += 1
     expected
 
+  # Compiled code for a top-level function may assume that arrays it stores
+  # into share no memory with its other arrays (array_params.w), so report it
+  # here as well.
+  -> check_array_params(method, params, param_types, env)
+    pairs = method[:array_param_conflicts]
+    if pairs == nil
+      pairs = array_param_conflicts(params, param_types, method[:body])
+      pairs = [] if pairs == nil
+      method[:array_param_conflicts] = pairs
+    i = 0
+    while i < pairs.size()
+      a_name = ast_get(params[pairs[i][0]], :name).to_s()
+      b_name = ast_get(params[pairs[i][1]], :name).to_s()
+      ccall("w_array_params_check", env.get(a_name), env.get(b_name), method[:name].to_s(), a_name, b_name)
+      i += 1
+    nil
+
   # `a` is at least as specific as `b` when each declared type is the same as,
   # or a subclass of, `b`'s — so `(Vector)` beats `(Number)` for a Vec3
   # argument while `(Number)` stays the base fallback.
@@ -1429,6 +1446,9 @@
         if ast_get(param, :ivar_assign) && recv != nil && type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :object
           recv[:ivars]["@" + ast_get(param, :name)] = value
         i += 1
+
+      if m_param_types != nil && method[:w_class] == nil
+        check_array_params(method, params, m_param_types, method_env)
 
       # Bind block
       if block != nil

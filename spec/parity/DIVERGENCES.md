@@ -69,6 +69,7 @@ Every row below is "interp == compiled, ruby differs".
 | Calls | `autoload_toplevel_fn_spec.w` | runs | `undefined method 'ccall'` | |
 | Calls | `grouped_ternary_receiver_spec.w` | `(c ? a : b).m` | `undefined method '[]' for nil` | |
 | Syntax | `typed_rescue_spec.w`, `range_closed_form_sums_spec.w`, `units_conversion_spec.w` | run | syntax error | `rescue e: Type`, and calls inside `[...]` interpolation that Ruby's parser does not accept. |
+| Calls | none in this suite (`spec/compiler/array_params_spec.w`) | one array for two parameters raises `ArgumentError` (`compiler/lib/array_params.w`) | accepted | Nothing in Ruby relies on the rule. |
 | Concurrency | `go_concurrency_spec.w`, `go_rescue_park_spec.w` | run | `undefined method 'go'` | Not implemented. |
 
 ### What the third column caught that the default pair cannot

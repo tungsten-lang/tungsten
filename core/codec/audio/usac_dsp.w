@@ -208,9 +208,10 @@ USAC_DCT_PLANS = {}
   0
 
 -> usac_copy(dst, d, src, s, n) (f64[] i64 f64[] i64 i64) i64
+  into = dst  # dst may be another part of src
   i = 0
   while i < n
-    dst[d + i] = src[s + i]
+    into[d + i] = src[s + i]
     i += 1
   0
 

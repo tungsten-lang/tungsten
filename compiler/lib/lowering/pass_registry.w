@@ -66,9 +66,11 @@ runtime_calls_without_site = {
 -> call_site_mark(ctx)
   func = ctx[:func]
   wanted = func[:call_sites]
-  if wanted == nil
+  # `main` runs the top-level code of core files as well as the program's.
+  if wanted == nil || func[:call_sites_path] != ctx[:source_path]
     wanted = ctx[:mod][:release_mode] != true && !core_source_path?(ctx[:source_path])
     func[:call_sites] = wanted
+    func[:call_sites_path] = ctx[:source_path]
   if !wanted
     return nil
   blocks = func[:blocks]

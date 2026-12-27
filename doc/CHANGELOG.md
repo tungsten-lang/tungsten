@@ -21,6 +21,22 @@
 - **A slice stays with an array that grows** — `push` on a literal or a typed
   array that had to move its elements left the slices behind with the old
   ones.
+- **One array for two parameters is an error** — `--release` code relies on it
+  that a function which stores into an array parameter gets separate arrays,
+  as in Fortran, and until now nothing said so when a call broke the rule.
+  Development builds and the interpreter now raise `ArgumentError: 'copy'
+  takes separate arrays, but 'dst' and 'src' share memory` at the call, also
+  for a slice next to its original. Arrays that are only read may be the same
+  one, and a function that is meant to work in place stores through a second
+  name (`into = dst`). 36 functions of core, the bits and the benchmarks were
+  called with one array twice, among them the X25519 field arithmetic, the
+  comb filter of Opus and the buffers of TLS and WebSocket, and are written
+  that way now. `--release` code is unchanged.
+  `scripts/test-array-params.sh`.
+- **Errors in top-level code show their place again** — a program that uses a
+  core file with top-level code of its own got the message alone.
+- **The bootstrap VM keeps quotes in strings** — it removed the quotes of a
+  string like `"' and '"` twice.
 - **`compile-batch` needs less than half the memory** — a worker kept what it
   had allocated for every program of its share, and a share with many programs
   that use a large library grew to 12.5 GB. A worker past 1 GB now hands the

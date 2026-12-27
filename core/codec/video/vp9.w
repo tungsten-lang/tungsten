@@ -3082,9 +3082,10 @@ VC_UVMODE = 324
     (a - (b >> 1)) / b
 
 -> vp9_copy(dst, d, src, s, n) (i64[] i64 i64[] i64 i64) i64
+  into = dst  # dst may be another part of src
   k = 0 ## i64
   while k < n
-    dst[d + k] = src[s + k]
+    into[d + k] = src[s + k]
     k += 1
   0
 

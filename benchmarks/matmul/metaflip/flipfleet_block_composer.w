@@ -88,9 +88,10 @@
   0
 
 -> ffbc_copy(src, src_base, dst, dst_base, words) (i64[] i64 i64[] i64 i64) i64
+  into = dst  # dst may be another part of src
   i = 0 ## i64
   while i < words
-    dst[dst_base + i] = src[src_base + i]
+    into[dst_base + i] = src[src_base + i]
     i += 1
   0
 

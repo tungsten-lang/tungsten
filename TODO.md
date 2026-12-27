@@ -286,8 +286,6 @@ aliasing).
 Follow-ups:
 - Locally allocated arrays (u8[n] in fn bodies) could join the scope set —
   today only params get slots.
-- Same-array-through-two-params misuse is undefined; a debug mode could
-  check pairwise distinctness at fn entry and trap.
 - The `## i64[]: name` hint path could also register slots for hinted
   locals in untyped fns.
 - The fused-elementwise `ewscope` metadata (per fusion site, counter-numbered)

@@ -443,6 +443,7 @@
   out << declare_fn("w_array_bxor_elem", wv, wv2)
   out << declare_fn("w_array_shl_elem", wv, wv2)
   out << declare_fn("w_array_shr_elem", wv, wv2)
+  out << declare_fn("w_array_params_check", wv, wv5)
   out << declare_fn("w_array_min_signed", wv, wv)
   out << declare_fn("w_array_min_unsigned", wv, wv)
   out << declare_fn("w_array_min_float", wv, wv)

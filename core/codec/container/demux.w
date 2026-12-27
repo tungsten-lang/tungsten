@@ -41,9 +41,10 @@
 # ---- byte helpers (typed: these run per box / per element) ----
 
 -> dm_copy(dst, doff, src, soff, n) (u8[] i64 u8[] i64 i64) i64
+  into = dst  # dst may be src, moved towards its start
   i = 0
   while i < n
-    dst[doff + i] = src[soff + i]
+    into[doff + i] = src[soff + i]
     i += 1
   n
 

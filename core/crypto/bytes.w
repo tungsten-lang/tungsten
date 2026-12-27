@@ -14,9 +14,10 @@ use core/crypto/backend
 # stores); the untyped per-byte loops cost ~15 ns a byte. Only u8[] operands may take it
 # (typed parameters are unchecked), so callers test is_a?(ByteArray) first.
 -> bmove(dst, doff, src, soff, n) (u8[] i64 u8[] i64 i64) i64
+  into = dst  # dst may be src, moved towards its start
   i = 0 ## i64
   while i < n
-    dst[doff + i] = src[soff + i]
+    into[doff + i] = src[soff + i]
     i += 1
   n
 

@@ -141,6 +141,30 @@ On entry to a method:
 
 Class methods bind `self` to the class object.
 
+#### Array parameters are separate arrays
+
+When a function outside a class declares the types of its parameters and stores into the elements of an array parameter by index, every other array parameter that it uses **must** refer to separate memory. Passing the same array twice, or a slice together with its original, violates this rule:
+
+    -> smooth(out, src, n) (f64[] f64[] i64) i64
+      i = 1
+      while i < n - 1
+        out[i] = (src[i - 1] + src[i + 1]) / ~2.0
+        i += 1
+      0
+
+    smooth(b, a, n)                 # two arrays
+    smooth(a[0..9], a[10..19], 10)  # two parts without a common element
+    smooth(a, a, n)                 # error
+
+An implementation may therefore keep an element of `src` in a register, or compute several elements at once, while the function stores into `out`. The rule covers the parameters themselves. It does not cover
+
+* arrays that the function only reads: `dot(a, a, n)` is valid;
+* a parameter that the function assigns, which may refer to another array by then;
+* stores through another variable. A function that is meant to work in place says so by giving the array a second name (`into = out`) and storing through that;
+* the methods of a class.
+
+A development build and the interpreter raise an `ArgumentError` on entry to the function. It names the function and both parameters. A `--release` build does not check, and the result of such a call is undefined.
+
 ### 4.3.3 Blocks and closures
 
 A block or lambda captures its surrounding local environment. When the block is invoked (`yield`, `.call`, or an implicit block argument), its parameters are bound and its body runs with that captured environment (plus any block-local bindings). Closures may outlive the activation that created them.

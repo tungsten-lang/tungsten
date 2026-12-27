@@ -93,6 +93,23 @@ fn fib(n)
 -> dot(xs, ys, n) (f64[] f64[] i64) f64   # typed-array + int params, f64 return
   ...
 
+# Two typed-array parameters of a top-level function are never the same array,
+# nor a slice next to its original, when it stores into one of them by index:
+# --release code relies on it and does not check. A development build and the
+# interpreter raise ArgumentError "'smooth' takes separate arrays, but 'out'
+# and 'src' share memory". Arrays that are only read may be the same one:
+# dot(xs, xs, n).
+-> smooth(out, src, n) (f64[] f64[] i64) i64
+  ...
+# To allow it, store through a second name; nothing is assumed about that one.
+-> xor_row(a, i, b, j, n) (i64[] i64 i64[] i64 i64) i64
+  into = a                              # a may hold b in another row
+  k = 0
+  while k < n
+    into[i + k] = into[i + k] ^ b[j + k]
+    k += 1
+  0
+
 # Machine types: i64 u64 i32 u8 f64 f32 bool ; typed arrays: i64[] f64[] u8[] …
 # Low-precision float arrays store one rounding of each f64 (nearest, ties to
 # even) and load exactly: f16[N] bf16[N], and the OCP 8-bit floats

@@ -302,6 +302,7 @@
 
 # source may be st itself (learnt clauses are staged in the analyze region).
 -> ffcdcl_store(st, source, offset, count, learnt) (i64[] i64[] i64 i64 i64) i64
+  from = source  # source may be another part of st
   need = 4 + count ## i64
   if st[5] + need > st[3]
     return 0 - 1
@@ -313,7 +314,7 @@
   st[c + 3] = 0 - 1
   i = 0 ## i64
   while i < count
-    lit = source[offset + i] ## i64
+    lit = from[offset + i] ## i64
     st[c + 4 + i] = lit
     if lit / 2 > st[4]
       st[4] = lit / 2

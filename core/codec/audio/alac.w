@@ -317,7 +317,8 @@ ALAC_ORDER = [[0], [0], [0, 1], [1, 2, 0], [1, 2, 0, 3], [1, 2, 0, 3, 4], [1, 2,
   return -1 if v < 0
   0
 
--> alac_unpc(pc, out, num, coefs, numactive, chanbits, den) (i64[] i64[] i64 i64[] i64 i64 i64) i64
+-> alac_unpc(pc, dest, num, coefs, numactive, chanbits, den) (i64[] i64[] i64 i64[] i64 i64 i64) i64
+  out = dest  # dest may be pc
   denhalf = den > 0 ? (1 << (den - 1)) : 0
   out[0] = pc[0]
   if numactive == 0

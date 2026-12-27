@@ -181,8 +181,7 @@ use drat_output
     @used = text.size
 
   -> start_prefix
-    flush
-    raise "cannot start prefix proof" unless wassat_append_text(@path,"c wassat prefix\n")
+    marker("c wassat prefix\n")
 
   # The solver streams its native ASCII format, including preprocessing
   # and failed-assumption cores. Never use a partial line as a lemma.

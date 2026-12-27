@@ -760,6 +760,12 @@ for the last 64 unchecked results, including 20 knight's tours and
 `python3 benchmarks/sc2024_main.py --remaining` to list the 42 inputs
 without a timed decision.
 
+The [single-build run](docs/sc2024-uniform.md) counts fresh models and
+direct DRAT proofs separately from those historical results. Use
+`wassat compete INPUT DIRECTORY` with an empty directory. A SAT answer
+includes the model on stdout. An UNSAT answer leaves `proof.drat` or
+`proof.drat.gz` in that directory.
+
 The [first SC2024 measurements](docs/sc2024-coverage.md) cover 355 inputs.
 The [follow-up](docs/sc2024-followup.md) records timed trials on all 144
 open inputs. The [third pass](docs/sc2024-long.md) covers the remaining

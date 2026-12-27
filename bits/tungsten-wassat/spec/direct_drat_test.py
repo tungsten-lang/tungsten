@@ -897,7 +897,7 @@ def exercise(binary, checker, folder, fixture, arm=None):
         cnf.write_text(f"p cnf {n} {len(rows)}\n" +
                        "".join(" ".join(map(str, row)) + " 0\n" for row in rows))
         r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=20)
-        if fixture in (paired_cover, obligation, empty_obligation, dead_guard, ramsey, sparse_ramsey,
+        if fixture in (paired_cover, obligation, empty_obligation, dead_guard, circuit, ramsey, sparse_ramsey,
                        closure, xor_closure, mux_closure, swept_closure, conflicting_closure, incremental_closure):
             archive = proof.with_suffix(".drat.gz")
             compressed = subprocess.run([*cmd[:-1], archive], env=env, capture_output=True, timeout=20)

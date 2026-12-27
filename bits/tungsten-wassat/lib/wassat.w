@@ -230,6 +230,7 @@ use quota_drat
 use lut_congruence
 use cover_split
 use xor_and_gauss
+use proof_portfolio
 
 # Allocate one bounded CDCL stage from the aggregate --conflicts budget.
 # A zero total is the public unlimited value; a zero return for a finite total
@@ -266,7 +267,7 @@ use xor_and_gauss
     ["--fold-drat", "prove ordered circuit folding in DRAT"],
     ["--trace-drat", "prove ordered checks with shared word comparisons in DRAT"],
     ["--cases-drat", "prove a cover of ordered gate cases in DRAT"],
-    ["--circuit-drat", "prove exhaustive rejection of small circuit inputs in DRAT"],
+    ["--circuit-drat", "prove exhaustive rejection of small circuit inputs (.gz for gzip)"],
     ["--closure-drat", "prove gate congruence and search its quotient (.gz for gzip)"],
     ["--chain-drat", "prove a monotone formula chain in DRAT"],
     ["--comparisons", "prove guarded comparisons in DRAT"],
@@ -328,6 +329,7 @@ use xor_and_gauss
   << "    wassat <problem.cnf> --lrat <path>      certificate-backed, LRAT dialect"
   << "    wassat <problem.cnf> --drat <path>      certificate-backed, plain DRAT"
   << "    wassat <problem.cnf> --fast             trusted answers, no certificate"
+  << "    wassat compete <problem.cnf> <directory>  model or fresh DRAT in an empty work directory"
   << "    wassat certify <problem.cnf> --circuit <path>  produce an exhaustive circuit certificate"
   << "    wassat certify <problem.cnf> --veripb <path>   produce a structural counting proof"
   << "    wassat certify <problem.cnf> --regular <path>  certify a regular graph obstruction"
@@ -781,7 +783,8 @@ use xor_and_gauss
         width = 32 if args[2] == "--sum-drat" && width < 32
         # Even a small word circuit can introduce the full start table.
         width = WASSAT_REACH_PROOF_EXTRA if args[2] == "--reach-drat" && width < WASSAT_REACH_PROOF_EXTRA
-        writer = WassatProjectedDRAT.new(tmp, part, width, (args[2] == "--ramsey-drat" || args[2] == "--closure-drat") && dest.ends_with?(".gz"))
+        packable = args[2] == "--ramsey-drat" || args[2] == "--closure-drat" || args[2] == "--circuit-drat"
+        writer = WassatProjectedDRAT.new(tmp, part, width, packable && dest.ends_with?(".gz"))
         closed = wassat_projected_proof(args[2], formula, writer, clock_ms()+4900000)
         writer.flush if closed
       unless closed
@@ -4735,6 +4738,14 @@ use xor_and_gauss
     << "Tungsten Wassat [WASSAT_VERSION]"
   elsif cmd == "help" || cmd == "--help" || cmd == "-h"
     wassat_print_usage
+  elsif cmd == "compete"
+    begin
+      raise "usage: wassat compete <problem.cnf> <directory>" unless args.size == 3
+      return WassatProofPortfolio.new(args[1],args[2]).run
+    rescue e
+      << "c error: [e]"
+      << "s UNKNOWN"
+      return 1
   elsif cmd == "certify"
     begin
       return wassat_run_certify(args)

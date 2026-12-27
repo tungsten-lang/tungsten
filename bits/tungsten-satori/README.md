@@ -569,15 +569,16 @@ use injectivity of the input module and derive the independence of the
 two summands using a [finite rank argument](prelude/algebra/sl2_rank.sat).
 
 For the [binary quintic and octic](benchmarks/discovery/EXCEPTIONAL.md#binary-quintic-and-octic),
-`--prove-input --classified` constructs simple brackets of dimensions
-36 and 24. The [matrix construction](lib/natural_bracket.w) uses
-commutators and the discovered raising operator. The lower bounds
-explicitly assume [carrier.Matrix](prelude/algebra/sl2_carrier.sat),
-the tensor coordinates supplied by the classical classification.
-The kernel checks the highest-weight argument and the dimension
-inequalities. Deriving these coordinates from abstract simplicity
-remains outside the kernel. Plain `--prove-input` keeps its original
-hypotheses.
+`--prove-input --bounds` proves the minimum dimension lies in **18–36**
+and **15–24**, respectively. The [lower bounds](prelude/algebra/sl2_gap.sat)
+use simplicity, the input embeddings and Jacobi over ℚ or ℝ. The
+[upper bounds](lib/natural_bracket.w) give explicit simple brackets.
+`--prove-input --classified` also proves the sharp lower bounds of
+36 and 24 under additional hypotheses. Satori can now derive
+[carrier.Matrix](prelude/algebra/sl2_carrier.sat) from simplicity and
+[a small real representation with a compatible form](prelude/algebra/sl2_realization.sat).
+Existence of such a representation for arbitrary competitors remains
+open in Satori. Plain `--prove-input` still requires an exact minimum.
 
 The [decomposition prelude](prelude/algebra/lie_decomposition.sat)
 constructs the Killing pairing over ℚ and ℝ from a finite dual frame.

@@ -808,14 +808,16 @@ currently use one copy and require a three-dimensional stabilizer.
 
 #### Binary quintic and octic
 
-Use `--prove-input --classified` to allow a lower bound conditional
-on matrix coordinates. The ordinary input-only command never assumes
-them. Write Vₖ for the sl₂ string of dimension k+1.
+Use `--prove-input --bounds` for the interval containing the minimum
+dimension of a simple extension. Use `--prove-input --classified`
+to include two conditional proofs that the upper endpoint is sharp.
+Plain `--prove-input` still requires an unconditional exact minimum.
+Write Vₖ for the sl₂ string of dimension k+1.
 
-| Polynomial | Natural space | Adjoint strings by highest weight | Dimension |
+| Polynomial | Natural space for the upper bound | Adjoint strings by highest weight | Proven interval |
 | --- | --- | --- | ---: |
-| [Quintic invariant](tensor_quintic.sat) | V₅ ⊕ 2V₀, symplectic | 10, 6, 5, 5, 2, 0, 0, 0 | 36 |
-| [Octic invariant](tensor_octic.sat) | V₄, trace-free endomorphisms | 8, 6, 4, 2 | 24 |
+| [Quintic invariant](tensor_quintic.sat) | V₅ ⊕ 2V₀, symplectic | 10, 6, 5, 5, 2, 0, 0, 0 | 18–36 |
+| [Octic invariant](tensor_octic.sat) | V₄, trace-free endomorphisms | 8, 6, 4, 2 | 15–24 |
 
 ```sh
 /tmp/satori discover-extension --prove-input --classified "$D/tensor_quintic.sat" > /tmp/sp8.sat &&
@@ -836,9 +838,44 @@ the restriction of the bracket, Jacobi and simplicity. No bound on
 the height of a bracket coefficient or the number of copies enters
 these constructions.
 
-**Lower bound.** The generated `classifiedBound` takes the original
-action and bracket. It recovers a normalized triple and a nonzero
-highest vector of weight k. Its additional hypothesis supplies
+**From abstract simplicity.** The generated `marked` theorem recovers
+a triple e, f, h and a live highest vector x of weight k from the
+original bracket and action. The hypotheses of `abstractBound` give
+the input embeddings, finite dimension and `sl2.Lie`. The latter
+expresses simplicity by closure of any nonzero ideal under linear
+combinations and bracketing. The [adjoint proof](../../prelude/algebra/sl2_gap.sat)
+works over ℚ and ℝ. The action of h is nonzero, so the trace of its
+square gives a nonzero Killing form. Simplicity kills its radical.
+An odd highest weight pairs trivially with its own lowest line,
+forcing a second six-string in the quintic. This accounts for 12
+dimensions there and a single nine-string accounts for 9 in the octic.
+
+Suppose fewer than six more dimensions are available. The
+[rank argument](../../prelude/algebra/sl2_multiplicity.sat) forces
+the weight-two highest line to be spanned by e and excludes all
+other highest weights ≥ 4 except k. Take a paired highest vector y
+with K(y,Fᵏx) ≠ 0, where F = ad f. For k = 8 we can take y = x
+since a second nine-string cannot fit. The brackets [y,Fʲx] vanish
+through j = k−2 by induction on the weight, with the weight-eight
+overlap killed by alternation. At j = k−1 the bracket is a nonzero
+multiple of e by invariance of K. Moving two lowering operators
+to the first slot gives [F²y,Fᵏ⁻³x]. Both factors commute with Fx,
+contradicting [e,Fx] = kx by Jacobi. This proves the two lower endpoints.
+
+**From a representation.** The extra `representationBound` theorem
+uses [`carrier.Model`](../../prelude/algebra/sl2_realization.sat).
+It requires a nonzero bilinear Lie action on a real space of dimension r.
+For each triple, the space carries a nondegenerate pairing invariant
+under the raising operator and coroot. The allowed costs are r² ≤ n+1,
+or a preserved symmetric pairing with r² ≤ 2n+r (also r = 7 at n ≥ 14),
+or a preserved alternating pairing with r²+r ≤ 2n.
+The representation kernel is an ideal, so every nonzero vector acts
+nontrivially. Satori finds two strings detecting a nonzero entry,
+derives the tensor recurrences from the commutator and proves the
+parity and multiplicity constraints by rank. This gives
+`carrier.from_simple` without a supplied weight basis or decomposition.
+
+**From matrix coordinates.** The separate `classifiedBound` assumes
 [`carrier.Matrix`](../../prelude/algebra/sl2_carrier.sat) for every
 triple. The hypothesis concerns the ambient action on all vectors,
 independently of k. For the selected nonzero coordinate (i,j) in
@@ -860,7 +897,11 @@ give z(i+1,j)+z(i,j+1)=0. The prelude then proves the following.
   kills its neighbors. In the symmetric square the remaining offset
   is 1, where the two equal coefficients sum to zero.
 
-**External step.** To apply this to an arbitrary finite-dimensional
+**External step.** Existence of the small module with the required
+form and cost is still external. A small complex module need not have
+a real realization of the same dimension. The coordinate route also
+allows real and imaginary parts after scalar extension.
+To apply this to an arbitrary finite-dimensional
 simple competitor over ℚ or ℝ, extend scalars to ℂ and project onto a
 simple factor. The restriction of a nonzero projection to the original
 algebra is injective because its kernel is an ideal. The factor's

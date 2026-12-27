@@ -531,7 +531,7 @@
         if @height == :unbounded
           return unbounded(name,g,ty,poly)
         if @extension == :input
-          scope = @cross == :classified ? :classified : :input
+          scope = @cross == :classified || @cross == :bounds ? @cross : :input
           certificate = ExtensionCertificate.new(name,g,ty,poly,@height,axes.size > 9 ? 1 : 4,nil,scope,true)
           result = certificate.input_minimum()
           if certificate.uses_carrier
@@ -626,9 +626,9 @@
         failures.push(cmd.name)
       else
         if @extension == :input
-          if @needs_carrier && !out[0].include?("import algebra.sl2_carrier")
-            @session.run_import("algebra.sl2_carrier")
-            out[0] += "\nimport algebra.sl2_carrier"
+          if @needs_carrier && !out[0].include?("import algebra.sl2_gap")
+            @session.run_import("algebra.sl2_gap")
+            out[0] += "\nimport algebra.sl2_gap"
           if @needs_strings && !out[0].include?("import algebra.sl2_cubic")
             @session.run_import("algebra.sl2_cubic")
             out[0] = out[0].replace("algebra.metric_gap","algebra.sl2_cubic")
@@ -664,7 +664,7 @@
   direct = args[0] == "discover-extension"
   usage = "usage: satori " + args[0]
   if direct
-    usage += " (--prove-input \[--classified] \[--height N] | --prove-total \[--mixed] | \[--prove-minimal] \[--simple \[--mixed] | --mixed \[--unrestricted]] \[--height N | --unbounded] \[--dimension N] \[--max-copies N]"
+    usage += " (--prove-input \[--bounds | --classified] \[--height N] | --prove-total \[--mixed] | \[--prove-minimal] \[--simple \[--mixed] | --mixed \[--unrestricted]] \[--height N | --unbounded] \[--dimension N] \[--max-copies N]"
     usage += " | \[--prove-minimal] --mixed (--equivariant | --free-complement) \[--max-copies N]"
     usage += " | --prove-impossible \[--max-copies 1 | --mixed (--equivariant | --free-complement) \[--max-copies 1]"
     usage += " | --copies N \[--mixed] | --dimension N --max-copies N])"
@@ -675,7 +675,7 @@
   i = 1
   while direct && i+1 < args.size
     key = args[i]
-    if ["--mixed","--unrestricted","--equivariant","--free-complement","--simple","--classified","--unbounded"].include?(key) && options[key] == nil
+    if ["--mixed","--unrestricted","--equivariant","--free-complement","--simple","--classified","--bounds","--unbounded"].include?(key) && options[key] == nil
       options[key] = true
       i += 1
       next
@@ -693,7 +693,8 @@
   general = options["--equivariant"] || options["--free-complement"]
   if args.size != i+1 || args.last.starts_with?("--") ||
       (options["--unbounded"] && (mode != nil || general || options["--height"] != nil)) ||
-      (options["--classified"] && mode != :input) ||
+      ((options["--classified"] || options["--bounds"]) && mode != :input) ||
+      (options["--classified"] && options["--bounds"]) ||
       (mode == :input && (options["--mixed"] || general || options["--dimension"] || options["--max-copies"] || options["--unrestricted"])) ||
       (mode == :total && (general || options["--unrestricted"])) ||
       (options["--simple"] && (general || options["--unrestricted"] || mode == :obstruction)) ||
@@ -719,6 +720,8 @@
       cross = options["--equivariant"] ? :equivariant : :free_complement
     if options["--classified"]
       cross = :classified
+    elsif options["--bounds"]
+      cross = :bounds
     height = options["--unbounded"] ? :unbounded : options["--height"]
     copies = options["--copies"] || options["--max-copies"]
     discovery = InvariantDiscovery.new(s, args[0] == "discover-algebra", mode || extension, height, copies, options["--dimension"],cross,options["--simple"] || false)

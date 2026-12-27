@@ -404,16 +404,21 @@ Separate audits cover complete reducibility and the finite rank argument.
 Negative tests change the intertwining identities, the embedding
 hypotheses and the dimension lower bound.
 
-Both suites also run six [classified cases](carrier_checks.rb) on the
+Both suites also run eight [dimension tests](carrier_checks.rb) on the
 [binary quintic and octic](EXCEPTIONAL.md#binary-quintic-and-octic).
-Each runs over ℚ and ℝ and after a rational shear. The harness reads the
+Each runs over ℚ and ℝ, after a rational shear and after a real
+coordinate permutation. Each proves an unconditional interval, 18–36
+or 15–24. The first three presentations also prove conditional sharp
+bounds from matrix coordinates and from a small representation.
+The permuted case uses `--bounds` alone. The harness reads the
 marked generators and the adjoint character from the printed brackets
 and verifies the Cartan matrix, Weyl group and simplicity witnesses.
 It checks 95 classical characters for the quintic and 47 for the octic
 by taking differences of weight multiplicities.
-It checks the conditional scope separately from the input-only bounds.
+It audits the multiplicity, realization and Jacobi arguments, weakens
+hypotheses and increases claimed lower bounds to check rejection.
 
-Use `ruby "$D/run.rb" --carriers /tmp/satori` for those six cases and
+Use `ruby "$D/run.rb" --carriers /tmp/satori` for those eight cases and
 four search checks shared with `--input`. These cover automatic
 deepening through height five, the 55-dimensional B₅ construction on
 five copies and impossibility proofs for the binary cubic on five and

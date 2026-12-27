@@ -64,7 +64,37 @@ def check_carrier_weights(proof, h, ops, width, strings)
   abort "incorrect adjoint character" unless ad.diagonal? && ad.each(:diagonal).sort == weights.sort
 end
 
+def check_simplicity(satori, path)
+  tests = {
+    "multiplicity" => ["string", {
+      "double.rat" => ["(iso : K x (function.iterate F a x) = 0)", "(iso : K x (function.iterate F a x) = 1)"],
+      "unique.real" => ["n < a+a+2", "n ≤ a+a+2"]
+    }],
+    "realization" => ["carrier", {
+      "faithful" => ["(nv : v ≠ z)", "(nv : v = z)"],
+      "derive" => ["(ef : br e f = h)", "(ef : br e f = z)"],
+      "from_simple.real" => ["(model : carrier.Model.real mix z br n", "(model : carrier.Model.real mix z br (n+1)"]
+    }],
+    "gap" => ["gap", {
+      "bound.rat" => ["bound = 18", "bound = 19"],
+      "bound.real" => ["bound = 15", "bound = 16"],
+      "contradiction.real" => ["(active : br h x ≠ o)", "(active : br h x = o)"]
+    }]
+  }
+  tests.each do |file, (prefix, changes)|
+    prelude = File.expand_path("../../prelude/algebra/sl2_#{file}.sat", __dir__)
+    src = File.read(prelude)
+    abort "unexpected #{file} axiom" if src.match?(/^\s*axiom\b/)
+    out, ok, = run(satori, "--audit", "--no-cache", prelude)
+    names = src.scan(/^\+ ([\w.]+)/).flatten
+    abort out unless ok && out.scan(/^✓ ([\w.]+) :/).flatten == names
+    check_ambient_failures(satori, path, src, prefix, changes)
+    puts "Audited #{names.size} #{file} theorems and rejected #{changes.size} mutations"
+  end
+end
+
 def check_carriers(satori, path)
+  check_simplicity(satori, path)
   prelude = File.expand_path("../../prelude/algebra/sl2_carrier.sat", __dir__)
   src = File.read(prelude)
   abort "unexpected carrier axiom" if src.match?(/^\s*axiom\b/)
@@ -78,8 +108,8 @@ def check_carriers(satori, path)
     "symmetric" => ["z u v = z v u", "z u v = -z v u"])
   puts "Audited #{names.size} matrix carrier theorems"
 
-  [["quintic", 6, 36, "C4", [10, 6, 5, 5, 2, 0, 0, 0]],
-   ["octic", 9, 24, "A4", [8, 6, 4, 2]]].each do |name, width, n, type, strings|
+  [["quintic", 6, 18, 36, "C4", [10, 6, 5, 5, 2, 0, 0, 0]],
+   ["octic", 9, 15, 24, "A4", [8, 6, 4, 2]]].each do |name, width, floor, n, type, strings|
     check_classical_minimum(width - 1, n)
     raw = File.read(File.join(__dir__, "tensor_#{name}.sat"))
     h = "#{name}Grade"
@@ -88,16 +118,30 @@ def check_carriers(satori, path)
     File.write(path, raw)
     out, ok, = run(satori, "discover-extension", "--prove-input", "--height", "1", path)
     abort "silently assumed classification" if ok || out.include?("carrier.Matrix")
-    [raw, raw.tr("ℚ", "ℝ"), raw.sub(/:=.*/m) { |body| body.gsub(/\ba\b/, "(a+17*b)") }].each do |src|
+    shear = raw.sub(/:=.*/m) { |body| body.gsub(/\ba\b/, "(a+17*b)") }
+    rotated = raw.tr("ℚ", "ℝ").sub(/:=.*/m) { |body| body.gsub(/\b[abc]\b/, "a" => "b", "b" => "c", "c" => "a") }
+    [raw, raw.tr("ℚ", "ℝ"), shear, rotated].each do |src|
+      mode = src == rotated ? "--bounds" : "--classified"
       File.write(path, src)
-      proof, ok, gen = run(satori, "discover-extension", "--prove-input", "--classified", "--height", "1", path)
+      proof, ok, gen = run(satori, "discover-extension", "--prove-input", mode, "--height", "1", path)
       abort proof unless ok
-      abort "wrong scope" unless proof.include?("-- #{h} minimum assuming carrier.Matrix #{n}\n")
+      abort "wrong interval" unless proof.include?("-- #{h} simple dimension bounds #{floor} to #{n}\n")
+      if mode == "--classified"
+        abort "missing classification boundary" unless proof.include?("-- #{h} minimum assuming carrier.Matrix #{n}\n") &&
+          proof.include?("exact carrier.detect n o") && proof.include?("carrier.Matrix n o (br e) (br h)") &&
+          proof.include?("carrier.from_simple.") && proof.include?("(model : carrier.Model.") &&
+          %w[classifiedBound representationBound].all? do |label|
+            law = proof[/^\+ #{h}\.#{label} .*?(?=^  \w)/m]
+            law&.end_with?(" : #{n} ≤ n\n") && law.include?(".sourceAction") && law.include?(".sourceBracket")
+          end
+      else
+        abort "conditional result in bounds mode" if proof.match?(/carrier\.|classifiedBound|representationBound|minimum assuming/)
+      end
       check_root_data(proof, h, type, n, "adjoint")
       ops = verify_simple_orbit(proof, h, n)
       check_carrier_weights(proof, h, ops, width, strings)
       labels = proof.scan(/^\+ ([\w.]+)/).flatten
-      check_source_generators(proof, h, labels, width, n, classified: true)
+      check_source_generators(proof, h, labels, width, n, floor: floor)
       abort "missing simplicity" unless labels.include?("#{h}.simple")
       %w[recover restrict skew jacobi].each do |law|
         count = law == "recover" ? width + 3 : n
@@ -106,10 +150,12 @@ def check_carriers(satori, path)
       File.write(path, proof)
       out, ok, audit = run(satori, "--audit", "--no-cache", path)
       abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == labels
-      puts "#{name} #{src[/[ℚℝ]/]}#{' shear' if src.include?('17*b')} classified minimum #{n} #{type}, #{labels.size} proofs, #{(gen+audit).round(3)} s"
+      puts "#{name} #{src[/[ℚℝ]/]}#{' shear' if src == shear}#{' permutation' if src == rotated} #{mode} #{floor}..#{n} #{type}, #{labels.size} proofs, #{(gen+audit).round(3)} s"
       next unless src == raw
 
       check_ambient_failures(satori, path, proof, h,
+        "abstractBound" => [" : #{floor} ≤ n", " : #{floor+1} ≤ n"],
+        "representationBound" => [" : #{n} ≤ n", " : #{n+1} ≤ n"],
         "classifiedBound" => [" = o → x 1 = 0", " = o → x 1 = 1"],
         "restrict1" => [" = ", " = 1 + "])
     end
@@ -119,7 +165,7 @@ end
 def check_unbounded(satori, path)
   out, ok, = run(satori, "discover-extension", "--unbounded", File.join(__dir__, "tensor_obstructions.sat"))
   abort out unless !ok && out.include?("trace obstruction")
-  [%w[--unbounded --height 2], %w[--classified], %w[--prove-input --unbounded]].each do |opts|
+  [%w[--unbounded --height 2], %w[--classified], %w[--bounds], %w[--prove-input --bounds --classified], %w[--prove-input --unbounded]].each do |opts|
     out, ok, = run(satori, "discover-extension", *opts, File.join(__dir__, "tensor_quad.sat"))
     abort out unless !ok && out.start_with?("usage:")
   end

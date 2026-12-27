@@ -5,6 +5,7 @@ import fcntl
 import os
 from pathlib import Path
 import re
+import resource
 import signal
 import sys
 
@@ -37,5 +38,12 @@ if setting:
     if 1 / 1024**2 <= mib < int(limit):
         watchdog = setting[1] + unit
 os.environ["TUNGSTEN_MEMORY_LIMIT"] = watchdog
+# macOS programs carry their 128 MB stack with them. Linux takes the size from
+# this limit, and 8 MB hold only some 80 nested demands of Satori's evaluator.
+if sys.platform == "linux":
+    stack = 128 << 20
+    soft, hard = resource.getrlimit(resource.RLIMIT_STACK)
+    if soft != resource.RLIM_INFINITY and soft < stack and (hard == resource.RLIM_INFINITY or hard >= stack):
+        resource.setrlimit(resource.RLIMIT_STACK, (stack, hard))
 tungsten = os.environ.get("TUNGSTEN", str(root / "bin/tungsten"))
 os.execvp(tungsten, [tungsten, "run", "--interpret", sys.argv[1]])

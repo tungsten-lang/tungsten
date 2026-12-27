@@ -1,3 +1,4 @@
+# spec: compiled large -- it opens 1,500 nested demands, and the tree walker needs 100 KB of stack for each.
 use ../lib/satori
 use ../lib/eval_ref
 

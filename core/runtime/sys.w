@@ -2505,6 +2505,18 @@ fn __rt_udiv64(a, b) (i64 i64) i64
       ret i64 %r
   IR
 
+# Signed division without the test `/` makes, for a divisor already known to
+# be neither 0 nor, with the least i64 above it, -1. That test calls
+# w_zero_division, a public function, and Cinder inlines only bodies that stay
+# clear of those (cinder_embed_runtime_imports).
+fn __rt_sdiv64(a, b) (i64 i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %r = sdiv i64 %a, %b
+      ret i64 %r
+  IR
+
 fn __rt_urem64(a, b) (i64 i64) i64
   ll <<~IR
     ; tungsten:alwaysinline

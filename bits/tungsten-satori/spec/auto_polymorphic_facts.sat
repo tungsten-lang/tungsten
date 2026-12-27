@@ -9,7 +9,7 @@ axiom guarded_measure (x : α) (h : allowed x) : 0 ≤ measure x
 axiom bundled_measure (x : α) (y : β) : 0 ≤ measure x ∧ 0 ≤ measure y
 opaque ready : Prop
 axiom universally_ready (x : α) : ready
-axiom either_measure (x y : α) : 0 ≤ measure x ∨ 0 ≤ measure y
+axiom either_measure (x y : α) (d : x ≠ y) : 0 ≤ measure x ∨ 0 ≤ measure y
 
 + nat_norm (x y : ℕ) : sqrt ((measure x)^2+(measure y)^2) ≤ measure x+measure y
   auto [measure_nonneg]

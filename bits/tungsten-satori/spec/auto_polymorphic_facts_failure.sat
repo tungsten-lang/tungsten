@@ -21,7 +21,7 @@ import auto_polymorphic_facts
 + wrong_result (x y : ℚ) : sqrt ((measure x)^2+(measure y)^2) ≤ measure x
   auto [measure_nonneg]
 
-+ branch_leak (x y : ℚ) : sqrt ((measure x)^2+(measure y)^2) ≤ measure x+measure y
++ branch_leak (x y : ℚ) (d : x ≠ y) : sqrt ((measure x)^2+(measure y)^2) ≤ measure x+measure y
   auto [either_measure]
 
 + wrong_guard (x y : ℚ) (hx : allowed x) : sqrt ((measure x)^2+(measure y)^2) ≤ measure x+measure y

@@ -27,6 +27,7 @@ bin/tungsten bits/tungsten-cinder/spec/vector_regs_spec.w
 # Doubles that live across blocks, in functions with calls.
 bin/tungsten bits/tungsten-cinder/spec/fp_call_free_spec.w
 bin/tungsten bits/tungsten-cinder/spec/int_call_free_spec.w
+bin/tungsten bits/tungsten-cinder/spec/loop_entry_spec.w
 
 # Exercise runtime fast paths with the real Tungsten ABI in release builds.
 for fixture in loop_reads literal_strings edit_distance short_fp bigint_gcd closed_integer numeric_kernels; do

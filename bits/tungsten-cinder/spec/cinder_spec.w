@@ -1536,7 +1536,9 @@ describe "Cinder Cross-File Link-Time Optimization (Fat-LTO .o, .a archives, who
     preds = ll_live_predecessors(fn_ir.blocks, live[0], edges)
     expect(preds[ids["header"]]).to eq([0, ids["other"]])
     expect(preds[ids["other"]]).to eq([0])
-    expect(edges.size()).to eq(0)
+    # The one edge back in block order, which LICM then finds not to be a loop's
+    expect(edges.size()).to eq(1)
+    expect(edges[ids["header"]]).to eq([ids["other"]])
 
   # (2026-12-01) hand-written IR (~/studio flac.w's FLAC decoder) wrote `switch ... [ i64 1, label %a` with `]` after the
   # last case: the first case was dropped and the parser read on past `]` ("undefined method 'strip' for nil").

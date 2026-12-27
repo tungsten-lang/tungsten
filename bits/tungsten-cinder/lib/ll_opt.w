@@ -216,6 +216,14 @@ use ./opt_config
       @k2 = r2[0]; @v2 = r2[1]
     nil
 
+  # The same for the index of an address with a single step.
+  -> resolve_step(subst)
+    step = @extra[0]
+    if @extra.size() == 1 && step[0] == LLOP_VAL && subst[step[1]] != nil
+      r0 = ll_resolve_val_subst(subst, LLOP_VAL, step[1])
+      step[0] = r0[0]; step[1] = r0[1]
+    nil
+
   # A pure instruction whose value nobody uses (`uses`: use count per value).
   -> dead_pure?(uses)
     @dst >= 0 && uses[@dst] <= 0 && pure?()
@@ -1258,8 +1266,8 @@ LL_IPA_SC = i64[4]
 # A nil reachability mask means every block is live.
 # Scan sources in block order. A repeated switch edge can only repeat
 # the last predecessor, so deduplication takes constant time per edge.
-# LICM also records latch candidates whose header has an earlier
-# unconditional predecessor. Dominance is checked after this scan.
+# LICM also records every edge to a block with the same or a lower
+# number, as a candidate for a loop. Dominance is checked after this scan.
 -> ll_live_predecessors(blocks, reach, back_edges = nil)
   nb = blocks.size()
   preds = []
@@ -1267,7 +1275,6 @@ LL_IPA_SC = i64[4]
   while bi < nb
     preds.push([])
     bi += 1
-  preheader = back_edges != nil ? Array.new(nb, false) : nil
   bi = 0
   while bi < nb
     insts = blocks[bi].insts
@@ -1275,20 +1282,17 @@ LL_IPA_SC = i64[4]
       t = insts[insts.size() - 1]
       if t.op == :br
         preds[t.v0].push(bi)
-        if preheader != nil
-          if t.v0 > bi
-            preheader[t.v0] = true
-          elsif preheader[t.v0]
-            back_edges[t.v0] = [] if back_edges[t.v0] == nil
-            back_edges[t.v0].push(bi)
+        if back_edges != nil && t.v0 <= bi
+          back_edges[t.v0] = [] if back_edges[t.v0] == nil
+          back_edges[t.v0].push(bi)
       elsif t.op == :cond_br
         preds[t.v1].push(bi)
         preds[t.v2].push(bi) if t.v1 != t.v2
-        if preheader != nil
-          if t.v1 <= bi && preheader[t.v1]
+        if back_edges != nil
+          if t.v1 <= bi
             back_edges[t.v1] = [] if back_edges[t.v1] == nil
             back_edges[t.v1].push(bi)
-          if t.v2 <= bi && preheader[t.v2]
+          if t.v2 <= bi && t.v2 != t.v1
             back_edges[t.v2] = [] if back_edges[t.v2] == nil
             back_edges[t.v2].push(bi)
       elsif t.op == :switch
@@ -2940,13 +2944,14 @@ LL_IPA_SC = i64[4]
 # Share the address of the first element of a group. In particular, turn
 # slots[start + (index + k)] into a byte displacement from slots[start + index].
 # Only split full-width sums. A narrower add can wrap before extension.
+# Returns true if the address is exactly that of the first element.
 -> ll_number_address(ins, adds, addresses)
   steps = ins.extra
-  return nil if ins.k0 != LLOP_VAL || ins.v1 != 0 || steps.size() != 1
+  return false if ins.k0 != LLOP_VAL || ins.v1 != 0 || steps.size() != 1
   step = steps[0]
-  return nil if step[0] != LLOP_VAL
+  return false if step[0] != LLOP_VAL
   stride = step[2]
-  return nil if stride != 1 && stride != 2 && stride != 4 && stride != 8
+  return false if stride != 1 && stride != 2 && stride != 4 && stride != 8
   x = step[1]
   y = -1
   bias = 0
@@ -2975,7 +2980,8 @@ LL_IPA_SC = i64[4]
       ins.v0 = prior[5]
       ins.v1 = delta
       ins.extra = nil
-  nil
+      return delta == 0
+  false
 
 # Compare byte ranges only relative to a common SSA base. A different
 # pointer may alias either range. Keep offsets small so both endpoints
@@ -3058,7 +3064,10 @@ LL_IPA_SC = i64[4]
         elsif op == :gep && ins.dst >= 0
           if ins.extra != nil
             addresses = {} if addresses == nil
-            ll_number_address(ins, adds, addresses)
+            ins.resolve_step(subst) if changed
+            if ll_number_address(ins, adds, addresses)
+              subst[ins.dst] = [LLOP_VAL, ins.v0]
+              drop = true
           if ins.extra == nil && ins.k0 == LLOP_VAL
             geps = {} if geps == nil
             geps[ins.dst] = ins
@@ -3095,7 +3104,7 @@ LL_IPA_SC = i64[4]
         else
           mem_tbl = {} if mem_tbl == nil
           mem_tbl[mkey] = [LLOP_VAL, ins.dst]
-      elsif ins.dst >= 0 && ll_gvn_keyable?(ins)
+      elsif !drop && ins.dst >= 0 && ll_gvn_keyable?(ins)
         k0 = ins.k0; v0 = ins.v0
         k1 = ins.k1; v1 = ins.v1
         if op == :gep
@@ -3314,6 +3323,19 @@ LL_IPA_SC = i64[4]
   db = def_blk[v]
   db >= 0 && !in_l[db]
 
+# Is `gep` a constant offset that `mem`, the instruction after it, can include? The backend does so if `mem` is the
+# only user.
+-> ll_included_address?(gep, mem)
+  return false if gep.op != :gep || gep.k0 != LLOP_VAL || mem.v2 != 0 || mem.guarded_access?()
+  offset = gep.v1
+  if gep.extra != nil
+    return false if gep.extra.size() != 1 || gep.extra[0][0] != LLOP_IMM
+    offset += gep.extra[0][1] * gep.extra[0][2]
+  size = ll_simple_ty_size(mem.ty)
+  return false if size > 8 || offset < 0 || offset > 4095 * size || offset % size != 0
+  return mem.k0 == LLOP_VAL && mem.v0 == gep.dst if mem.op == :load
+  mem.op == :store && mem.k1 == LLOP_VAL && mem.v1 == gep.dst && !(mem.k0 == LLOP_VAL && mem.v0 == gep.dst)
+
 -> ll_licm_operands_inv?(ins, def_blk, in_l, n_params, mod_info)
   return false if !ll_licm_op_inv?(ins.k0, ins.v0, def_blk, in_l, n_params, mod_info)
   return false if !ll_licm_op_inv?(ins.k1, ins.v1, def_blk, in_l, n_params, mod_info)
@@ -3371,6 +3393,21 @@ LL_IPA_SC = i64[4]
     return false if !ll_disjoint_bytes?(base, off, size, root, delta, ll_simple_ty_size(st.ty))
   true
 
+# Put an empty block on the arm of `from`'s conditional branch that leads to `to`, and return it.
+-> ll_split_edge(fn_ir, from, to)
+  mid = fn_ir.alloc_anon_block()
+  go = LLInst.new(:br, -1, LLTY_VOID)
+  go.v0 = to
+  fn_ir.blocks[mid].insts = [go]
+  insts = fn_ir.blocks[from].insts
+  term = insts[insts.size() - 1]
+  term.v1 = mid if term.v1 == to
+  term.v2 = mid if term.v2 == to
+  fn_ir.blocks[to].phis.each ->(ph)
+    ph.extra.each ->(edge)
+      edge[0] = mid if edge[0] == from
+  mid
+
 -> ll_pass_licm(fn_ir, mod_info = nil, all_reachable = false)
   return nil if fn_ir == nil || fn_ir.blocks.size() <= 1
   nb = fn_ir.blocks.size()
@@ -3380,16 +3417,20 @@ LL_IPA_SC = i64[4]
   reach = all_reachable ? nil : ll_reachable_blocks(fn_ir.blocks)[0]
   back_edges = {}
   preds = ll_live_predecessors(fn_ir.blocks, reach, back_edges)
+  # A loop's header has a predecessor outside the loop too.
+  back_edges.keys.each ->(h)
+    back_edges.delete(h) if preds[h].size() < 2
   return nil if back_edges.size() == 0
 
   # Collect natural loop sets via reverse BFS from each header's back-edges, sort smallest-first (innermost first!)
-  # A latch that `hdr` does not dominate is reachable from the entry around `hdr`, so the walk would reach block 0
-  # and drop the loop; the dominator tree rules those out without the walk (inlining makes many such edges).
-  # For a handful of candidate headers the existing reverse walk
-  # is cheaper than building the dominator tree. It stops at hdr and
-  # rejects any path to entry which bypasses hdr. Keep the tree to
-  # bound repeated walks in functions with many backward edges.
-  if back_edges.size() > 3
+  # An edge back in block order need not be a loop's: inlining numbers its blocks last, so the way into a loop can
+  # come from a higher number. Only a block that `hdr` dominates is a latch; the others are plain predecessors.
+  # With one candidate per header, and few headers, the reverse walk finds that out without the dominator tree:
+  # it reaches block 0 if there is a way around `hdr`.
+  several = back_edges.size() > 3
+  back_edges.keys.each ->(h)
+    several = true if back_edges[h].size() > 1
+  if several
     dom_iv = ll_dom_tree_intervals(fn_ir, preds, true)
     return nil if dom_iv == nil
     dtin = dom_iv[0]
@@ -3402,14 +3443,15 @@ LL_IPA_SC = i64[4]
     hdr = hdrs[hdi]
     hdi += 1
     latches = back_edges[hdr]
-    if back_edges.size() > 3
-      dom_ok = true
+    if several
+      real = []
       li0 = 0
       while li0 < latches.size()
         lt = latches[li0]
-        dom_ok = false if lt != hdr && !(dtin[hdr] <= dtin[lt] && dtout[lt] <= dtout[hdr])
+        real.push(lt) if lt == hdr || (dtin[hdr] <= dtin[lt] && dtout[lt] <= dtout[hdr])
         li0 += 1
-      next if !dom_ok
+      next if real.empty?()
+      latches = real
     in_l[hdr] = true
     lcnt = 1
     lwl = []
@@ -3438,8 +3480,8 @@ LL_IPA_SC = i64[4]
     # The reverse walk closed every member except the header over its
     # predecessors. Reaching entry would already have rejected the loop.
     # Store only the members and reuse a single membership bitmap.
-    # Check for a unique unconditional preheader while the set is
-    # live. Only eligible loops need sorting or a definition scan.
+    # Check for a unique way in, by a jump or an arm of a branch, while
+    # the set is live. Only eligible loops need sorting or a definition scan.
     pre = -1
     h_ps = preds[hdr]
     pi0 = 0
@@ -3457,7 +3499,7 @@ LL_IPA_SC = i64[4]
     next if bad_loop || pre < 0
     pins = fn_ir.blocks[pre].insts
     term = pins[pins.size() - 1]
-    loops.push([lcnt, hdr, lwl.sort(), pre]) if term.op == :br && term.v0 == hdr
+    loops.push([lcnt, hdr, lwl.sort(), pre]) if term.op == :br || (term.op == :cond_br && term.v1 != term.v2)
 
   # Inlining often introduces backward edges without a natural loop.
   # Avoid scanning every definition in that case.
@@ -3496,6 +3538,7 @@ LL_IPA_SC = i64[4]
       lj_s += 1
     li_s += 1
 
+  uses = nil
   members = []
   li = 0
   while li < loops.size()
@@ -3505,10 +3548,14 @@ LL_IPA_SC = i64[4]
     members = loops[li][2]
     members.each ->(member)
       in_l[member] = true
-    pre = loops[li][3]
+    from = loops[li][3]
     li += 1
-    pre_blk = fn_ir.blocks[pre]
-    pre_term = pre_blk.insts[pre_blk.insts.size() - 1]
+    from_insts = fn_ir.blocks[from].insts
+    on_arm = from_insts[from_insts.size() - 1].op == :cond_br
+    # On an arm of a branch the moved instructions need a block of their own. It gets the next number, but is only
+    # made once there is something to put in it.
+    pre = on_arm ? fn_ir.blocks.size() : from
+    in_l.push(false) if pre == in_l.size()
 
     n_params = fn_ir.n_params
     scanned = false
@@ -3536,12 +3583,27 @@ LL_IPA_SC = i64[4]
           # Entering the preheader guarantees execution of the header.
           # A load in a conditional body could fault on a zero-trip loop.
           candidate = op == :load && lb == hdr && ins.k0 == LLOP_VAL && !ins.guarded_access?() && ll_simple_ty_size(ins.ty) <= 8
-          move = ins.dst >= 0 && (safe_op || candidate) && ll_licm_operands_inv?(ins, def_blk, in_l, n_params, mod_info)
+          # An address that the next load or store includes costs nothing where it is, but a register outside the
+          # loop. It only goes along with a load that moves.
+          near = nil
+          if op == :gep && lii + 1 < lblk.insts.size() && ll_included_address?(ins, lblk.insts[lii + 1])
+            uses = ll_count_uses(fn_ir) if uses == nil
+            safe_op = false if ins.dst < uses.size() && uses[ins.dst] == 1
+          elsif candidate && lii > 0 && in_l[def_blk[ins.v0]] && ll_included_address?(lblk.insts[lii - 1], ins)
+            near = lblk.insts[lii - 1]
+          move = ins.dst >= 0 && (safe_op || candidate) && ll_licm_operands_inv?(near == nil ? ins : near, def_blk, in_l, n_params, mod_info)
           if move && candidate
             if !scanned
               stores = ll_loop_stores(fn_ir.blocks, members)
               scanned = true
             move = ll_loop_load_stable?(ins, stores, geps)
+          if move && near != nil
+            own = near.clone()
+            own.dst = fn_ir.alloc_anon_val(LLTY_PTR)
+            geps[own.dst] = own if own.extra == nil
+            def_blk.push(pre)
+            hoisted.push(own)
+            ins.v0 = own.dst
           if move
             def_blk[ins.dst] = pre
             if kept == nil
@@ -3559,6 +3621,15 @@ LL_IPA_SC = i64[4]
       break if !any_h
 
     if hoisted.size() > 0
+      if on_arm
+        ll_split_edge(fn_ir, from, hdr)
+        # The new block belongs to every loop around this one.
+        lo = li
+        while lo < loops.size()
+          loops[lo][2].push(pre) if loops[lo][2].include?(hdr)
+          lo += 1
+      pre_blk = fn_ir.blocks[pre]
+      pre_term = pre_blk.insts[pre_blk.insts.size() - 1]
       new_p = []
       pii = 0
       while pii < pre_blk.insts.size() - 1
@@ -4825,7 +4896,8 @@ LL_IPA_SC = i64[4]
       else
         lifted.push(ins)
     i += 1
-  return false if !has_header || lifted.empty?()
+  # LICM may have moved all of it already, but it does not join the header and a separate test.
+  return false if !has_header || (lifted.empty?() && head.id == test.id)
   if head.id != test.id
     ll_repair_split_succ_phis(fn_ir, test, test.id, head.id)
     head.insts = test.insts

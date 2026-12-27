@@ -40,6 +40,10 @@ use ./a64
     @fp_width = 1
     @dst_address = nil
 
+  # After a match: will the code write x0..x6? The other forms write only x0..x2.
+  -> writes_arg_regs?
+    @cycle_ops != nil
+
   # Require the exact number of consumers inside the matched tree
   # (including a PHI backedge). The header PHIs themselves may be live out.
   -> take(id, refs = 1)

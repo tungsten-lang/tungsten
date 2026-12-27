@@ -22,6 +22,7 @@ use ./ll_a64_sort
 use ./ll_a64_short
 use ./ll_a64_pairs
 use ./ll_a64_vec
+use ./ll_a64_int
 use ./par
 
 # Return `w` in `1..63` if `v == (1 << w) - 1` (low-bit contiguous mask for single-inst `ubfx`), else `0`.
@@ -570,7 +571,7 @@ use ./par
           su = @fn_ir.slot_uses[off]
           g_slot_n += 1
           if fast_map == nil || fast_map[off] == nil
-            g_cands.push([off, su]) if su >= 3
+            g_cands.push([off, su]) if su >= 3 || (su > 0 && @opt_cfg.opt_level >= 2)
         elsif kind_fp == true
           f_slot_n += 1
           if !@has_inline_asm && !@whole_vecs
@@ -641,13 +642,21 @@ use ./par
       if @is_macho && @has_tls_call && !@has_wide128 && !needs_frame && @opt_cfg.opt_level >= 3
         available = tls_caller_saved_slots()
       next_arg = R_X2
+      busy = nil
+      taken = 0
+      if available == 0 && g_cands.size() > 0 && @opt_cfg.opt_level >= 2
+        busy = LLA64IntRegs.new(@fn_ir, self, @has_tls_call).busy_registers(g_cands, @slot_reg_g, pg < 8 ? pg : 8)
       gi = 0
-      while gi < g_cands.size() && @used_cs_g.size() < cs_g_pool.size()
+      while gi < g_cands.size() && (busy != nil || @used_cs_g.size() < cs_g_pool.size())
         off = g_cands[gi][0]
+        free = busy == nil || gi >= busy.size() ? -1 : lla64_free_caller_reg(busy[gi] | taken)
         if available != 0 && next_arg <= arg_limit && (available & (1 << (off >> 3))) != 0
           @slot_reg_g[off] = next_arg
           next_arg += 1
-        else
+        elsif free >= 0
+          @slot_reg_g[off] = free
+          taken = taken | (1 << free)
+        elsif g_cands[gi][1] >= 3 && @used_cs_g.size() < cs_g_pool.size()
           r = cs_g_pool[@used_cs_g.size()]
           @slot_reg_g[off] = r
           @used_cs_g.push(r)

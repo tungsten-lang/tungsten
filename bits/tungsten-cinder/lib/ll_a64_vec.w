@@ -35,6 +35,11 @@ LL_VEC_MEMORY = 2
   return false if op == :intrinsic && ll_hint_intrinsic?(ins.pred)
   ins.clobbers_fp_scratch?()
 
+# Could `ins` read a symbol's address?
+-> ll_symbol_operand?(ins)
+  return true if ins.k0 == LLOP_SYM || ins.k1 == LLOP_SYM || ins.k2 == LLOP_SYM
+  ins.op == :gep && ins.extra != nil
+
 + LLA64VecRegs
   rw :home     # value id -> register, or -1 for memory
 
@@ -161,8 +166,7 @@ LL_VEC_MEMORY = 2
     return true if ll_vec_clobber?(ins)
     return false if !@tls
     # Reading a thread-local's address may call its resolver.
-    return true if ins.k0 == LLOP_SYM || ins.k1 == LLOP_SYM || ins.k2 == LLOP_SYM
-    ins.op == :gep && ins.extra != nil
+    ll_symbol_operand?(ins)
 
   -> meet(a, b)
     if @conflicts && a != b

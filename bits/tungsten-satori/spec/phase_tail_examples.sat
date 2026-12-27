@@ -1,0 +1,27 @@
+import phase_tail
+
+-- A strict endpoint limit can be the sharp bound even though
+-- no finite sample attains it.
++ phase.limit_example (f g : ℕ → ℝ) (M B : ℝ)
+    (peak : phase.recurrent g M) (err : phase.error f g B)
+    (below : ∀ n, f n < M) : is_sup (set.range f) M
+  exact phase.sharp f g M B peak err (by intro n; linarith [below n])
+
+-- A witnessed overshoot above 2 cannot hide a later maximum
+-- after index 99 when the scaled error is at most 100 and f(0)=3.
++ phase.overshoot_example (f g : ℕ → ℝ) (cap : ∀ n, g n ≤ 2)
+    (err : phase.error f g 100) (at_zero : f 0 = 3) (n : ℕ) (late : 99 ≤ n) :
+    f n < f 0
+  have cast := (cast_le.real 99 n).mpr late
+  have e : ((99 : ℕ) : ℝ) = 99 := by decide
+  rw [at_zero]
+  have eq : ((n : ℝ)+2)*(3-2) = (n : ℝ)+2 := by ring
+  exact phase.tail f g 2 100 3 cap err (by linarith) n (by linarith)
+
+#axioms phase.limit_example
+#axioms phase.overshoot_example
+#axioms phase.alternatives
+#axioms phase.finite_tests
+
+#axioms phase.truncated
+#axioms phase.inward

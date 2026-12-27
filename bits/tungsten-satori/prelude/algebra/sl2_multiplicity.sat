@@ -1,0 +1,756 @@
+import algebra.sl2_carrier
+
+-- A triangular family of probes certifies rank even if later columns
+-- are visible to earlier tests. Eliminate just the final column.
+-> string.free.real (m : ℝ → ℝ → α → α → α) (q : ℕ) (v : ℕ → α) : Prop :=
+  ∀ i < q, ∃ f : α → ℝ, (∀ a b x y, f (m a b x y) = a*f x + b*f y) ∧
+    f (v i) ≠ 0 ∧ ∀ j < i, f (v j) = 0
+
++ string.dual.real (m : ℝ → ℝ → α → α → α) (q : ℕ) (v : ℕ → α) :
+    string.free.real m q v → ∃ p : ℕ → α → ℝ,
+      (∀ i < q, ∀ a b x y, p i (m a b x y) = a*p i x + b*p i y) ∧
+      ∀ i < q, ∀ j < q, p i (v j) = if i = j then 1 else 0
+  unfold string.free.real
+  induction q with free q ih free
+  · exact ⟨(fun i x => (0 : ℝ)),by intro i hi; omega,by intro i hi; omega⟩
+  rw [succ_eq_add_one.nat] at free ⊢
+  obtain ⟨p,lin,hit⟩ := ih (by intro i hi; exact free i (by omega))
+  obtain ⟨f,lf,nz,early⟩ := free q (by omega)
+  set g := fun x => (1/f (v q))*f x with hg
+  have lg : ∀ a b x y, g (m a b x y) = a*g x + b*g y := by
+    intro a b x y
+    rw [hg,lf]
+    ring
+  have one : g (v q) = 1 := by
+    rw [hg]
+    linear_combination mul_inv_cancel.real _ nz
+  have zero : ∀ j < q, g (v j) = 0 := by
+    intro j hj
+    rw [hg,early j hj]
+    ring
+  use (fun i x => if i = q then g x else p i x - p i (v q)*g x)
+  constructor
+  · intro i hi a b x y
+    by_cases e : i = q
+    · simp only [e,lg]
+    simp only [e,lg,lin i (by omega)] <;> ring
+  intro i hi j hj
+  by_cases e : i = q
+  · rw [if_pos e]
+    by_cases eq : i = j
+    · rw [if_pos eq,← eq,e,one]
+    rw [if_neg eq,zero j (by omega)]
+  rw [if_neg e]
+  by_cases last : j = q
+  · rw [last,one,if_neg e]
+    ring
+  rw [zero j (by omega),hit i (by omega) j (by omega)]
+  ring
+
++ string.rank.real (m : ℝ → ℝ → α → α → α) (o : α) (n : ℕ) (D : sl2.Dimension.real m o n)
+    (q : ℕ) (v : ℕ → α) (free : string.free.real m q v) : q ≤ n
+  unfold sl2.Dimension.real at D
+  obtain ⟨e,co,lc,diag,frame⟩ := D
+  obtain ⟨p,lin,hit⟩ := string.dual.real m q v free
+  exact rank.observations.real m n q e co frame p v lin hit
+
+-- All strings run from the kernel of E along F. The matrix application
+-- exchanges e and f, so the first line there is the lowest weight.
+prop_structure string.Head.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ) (E F H : α → α) (k : ℕ) (x : α) :=
+  top : E x = o
+  wt : ∀ i, c i (H x) = sl2.num.real k*c i x
+  bot : function.iterate F (k+1) x = o
+
+prop_structure string.Form.real (m : ℝ → ℝ → α → α → α) (o : α) (F H : α → α) (K : α → α → ℝ) :=
+  left : ∀ a b x y z, K (m a b x y) z = a*K x z + b*K y z
+  right : ∀ a b z x y, K z (m a b x y) = a*K z x + b*K z y
+  zo : ∀ x, K o x = 0
+  oz : ∀ x, K x o = 0
+  step : ∀ x y, K (F x) y = -K x (F y)
+  diag : ∀ x y, K (H x) y = -K x (H y)
+  detect : ∀ x, x ≠ o → ∃ y, K y x ≠ 0
+
++ string.slide.real (m : ℝ → ℝ → α → α → α) (o : α) (F H : α → α)
+    (K : α → α → ℝ) (B : string.Form.real m o F H K)
+    (x y : α) (i : ℕ) : ∀ j : ℕ,
+    K (function.iterate F i x) (function.iterate F j y) = 0 ↔ K x (function.iterate F (i+j) y) = 0
+  induction i with j i ih j
+  · rw [function.iterate_zero,zero_add.nat]
+  rw [succ_eq_add_one.nat,function.iterate_succ F i,B.step]
+  have eq : i+1+j = i+(j+1) := by omega
+  rw [eq]
+  constructor
+  · intro h
+    have slide := ih (j+1)
+    apply slide.mp
+    rw [function.iterate_succ]
+    linarith
+  intro h
+  have t := (ih (j+1)).mpr h
+  rw [function.iterate_succ] at t
+  linarith
+
++ string.support.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (K : α → α → ℝ) (B : string.Form.real m o F H K)
+    (a b : ℕ) (x y : α) (X : string.Head.real m o c E F H a x) (Y : string.Head.real m o c E F H b y)
+    (i j : ℕ) (nz : K (function.iterate F i x) (function.iterate F j y) ≠ 0) : a = b ∧ i+j = b
+  have small : i+j ≤ b := by
+    by_contra bad
+    apply nz
+    have slide := string.slide.real m o F H K B x y i j
+    apply slide.mpr
+    have eq : i+j = (i+j-(b+1))+(b+1) := by omega
+    rw [eq,function.iterate_add,Y.bot,function.iterate_fixed F o A.fo,B.oz]
+  have other : i+j ≤ a := by
+    by_contra bad
+    apply nz
+    have slide := string.slide.real m o F H K B x y i j
+    apply slide.mpr
+    rw [add_comm.nat]
+    rw [← add_zero.nat (j+i)]
+    have back := string.slide.real m o F H K B x y (j+i) 0
+    apply back.mp
+    have eq : j+i = (j+i-(a+1))+(a+1) := by omega
+    rw [eq,function.iterate_add,X.bot,function.iterate_fixed F o A.fo,B.zo]
+  have wx : H (function.iterate F i x) = m (sl2.num.real a-2*sl2.num.real i) 0 (function.iterate F i x) o := by
+    apply A.space.sep
+    intro t
+    rw [sl2.weights.real m o c E F H A x _ X.wt,A.space.lin]
+    ring
+  have wy : H (function.iterate F j y) = m (sl2.num.real b-2*sl2.num.real j) 0 (function.iterate F j y) o := by
+    apply A.space.sep
+    intro t
+    rw [sl2.weights.real m o c E F H A y _ Y.wt,A.space.lin]
+    ring
+  have h := B.diag (function.iterate F i x) (function.iterate F j y)
+  rw [wx,wy,B.left,B.right] at h
+  have eq : sl2.num.real a+sl2.num.real b = 2*sl2.num.real (i+j) := by
+    rw [carrier.add]
+    linear_combination (1/K (function.iterate F i x) (function.iterate F j y))*h - (sl2.num.real a+sl2.num.real b-2*(sl2.num.real i+sl2.num.real j))*(mul_inv_cancel.real _ nz)
+  by_cases sa : i+j = a
+  · by_cases sb : i+j = b
+    · omega
+    have lt := sl2.inc.real b (i+j) (by omega)
+    rw [← sa] at eq
+    linarith
+  have lt := sl2.inc.real a (i+j) (by omega)
+  by_cases sb : i+j = b
+  · rw [← sb] at eq
+    linarith
+  have gt := sl2.inc.real b (i+j) (by omega)
+  linarith
+
++ string.partner.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (K : α → α → ℝ) (B : string.Form.real m o F H K)
+    (n : ℕ) (D : sl2.Dimension.real m o n)
+    (a : ℕ) (x : α) (X : string.Head.real m o c E F H a x) (nx : x ≠ o) :
+    ∃ y, string.Head.real m o c E F H a y ∧ K y (function.iterate F a x) ≠ 0
+  obtain ⟨u,nu,hit⟩ := sl2.raise.real m o c E F H A x a X.top X.wt a (by omega)
+  have nz : function.iterate F a x ≠ o := by
+    intro dead
+    apply nx
+    apply A.space.sep
+    intro i
+    have eq := hit i
+    rw [dead,function.iterate_fixed E o A.eo,A.space.zero] at eq
+    rw [A.space.zero]
+    linear_combination -(1/u)*eq - (c i x)*(mul_inv_cancel.real _ nu)
+  obtain ⟨z,live⟩ := B.detect _ nz
+  by_contra miss
+  apply live
+  apply sl2.decompose.real m o c E F H A (sl2.finite.real m o c A.space n D E A.em) (sl2.finite.real m o c A.space n D F A.fm) (fun y => K y (function.iterate F a x) = 0) (B.zo _)
+  · intro r s v w hv hw
+    rw [B.left,hv,hw]
+    ring
+  intro y b top wt bot j hj
+  by_contra found
+  have Y : string.Head.real m o c E F H b y := ⟨top,wt,bot⟩
+  obtain ⟨same,balance⟩ := string.support.real m o c E F H A K B b a y x Y X j a found
+  have zero : j = 0 := by omega
+  rw [zero,function.iterate_zero] at found
+  rw [same] at Y
+  exact miss ⟨y,Y,found⟩
+
+-> string.push (q : ℕ) (v : ℕ → α) (F : α → α) (x : α) (i : ℕ) : α :=
+  if i < q then v i else function.iterate F (i-q) x
+
++ string.append.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (K : α → α → ℝ) (B : string.Form.real m o F H K)
+    (a : ℕ) (x y : α) (X : string.Head.real m o c E F H a x) (Y : string.Head.real m o c E F H a y)
+    (live : K y (function.iterate F a x) ≠ 0)
+    (q : ℕ) (v : ℕ → α) (free : string.free.real m q v)
+    (apart : ∀ i j, j < q → K (function.iterate F i y) (v j) = 0) :
+    string.free.real m (q+(a+1)) (string.push q v F x)
+  unfold string.free.real at free ⊢
+  intro i hi
+  by_cases old : i < q
+  · obtain ⟨f,lf,nz,zero⟩ := free i old
+    use f
+    refine ⟨lf,?_,?_⟩
+    · rw [string.push,if_pos old]
+      exact nz
+    intro j hj
+    rw [string.push,if_pos (by omega)]
+    exact zero j hj
+  use K (function.iterate F (a-(i-q)) y)
+  refine ⟨?_,?_,?_⟩
+  · intro r s u w
+    exact B.right r s _ u w
+  · rw [string.push,if_neg old]
+    intro bad
+    apply live
+    have t := (string.slide.real m o F H K B y x (a-(i-q)) (i-q)).mp bad
+    have eq : a-(i-q)+(i-q) = a := by omega
+    rw [eq] at t
+    exact t
+  intro j hj
+  by_cases before : j < q
+  · rw [string.push,if_pos before]
+    exact apart _ j before
+  rw [string.push,if_neg before]
+  by_contra hit
+  have bad := string.support.real m o c E F H A K B a a y x Y X (a-(i-q)) (j-q) hit
+  omega
+
++ string.first.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (K : α → α → ℝ) (B : string.Form.real m o F H K)
+    (n : ℕ) (D : sl2.Dimension.real m o n)
+    (a : ℕ) (x : α) (X : string.Head.real m o c E F H a x) (nx : x ≠ o) :
+    string.free.real m (a+1) (fun i => function.iterate F i x)
+  obtain ⟨y,Y,p⟩ := string.partner.real m o c E F H A K B n D a x X nx
+  have empty : string.free.real m 0 (fun i => o) := by
+    unfold string.free.real
+    intro i hi
+    omega
+  have all := string.append.real m o c E F H A K B a x y X Y p 0 (fun i => o) empty (by intro i j hj; omega)
+  unfold string.free.real at all ⊢
+  intro i hi
+  obtain ⟨f,lf,nz,zero⟩ := all i (by omega)
+  use f
+  refine ⟨lf,?_,?_⟩
+  · rw [string.push,if_neg (by omega),sub_zero.nat] at nz
+    exact nz
+  intro j hj
+  have eq := zero j hj
+  rw [string.push,if_neg (by omega),sub_zero.nat] at eq
+  exact eq
+
++ string.next.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (K : α → α → ℝ) (B : string.Form.real m o F H K)
+    (n : ℕ) (D : sl2.Dimension.real m o n)
+    (a : ℕ) (x : α) (X : string.Head.real m o c E F H a x) (nx : x ≠ o)
+    (q : ℕ) (v : ℕ → α) (free : string.free.real m q v)
+    (apart : ∀ j < q, ∃ b y i, string.Head.real m o c E F H b y ∧ b ≠ a ∧ v j = function.iterate F i y) :
+    string.free.real m (q+(a+1)) (string.push q v F x)
+  obtain ⟨z,Z,hit⟩ := string.partner.real m o c E F H A K B n D a x X nx
+  apply string.append.real m o c E F H A K B a x z X Z hit q v free
+  intro i j hj
+  obtain ⟨b,y,k,Y,diff,val⟩ := apart j hj
+  rw [val]
+  by_contra nz
+  have bad := string.support.real m o c E F H A K B a b z y Z Y i k nz
+  exact diff bad.1.symm
+
++ string.two.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (K : α → α → ℝ) (B : string.Form.real m o F H K)
+    (n : ℕ) (D : sl2.Dimension.real m o n)
+    (a : ℕ) (x : α) (X : string.Head.real m o c E F H a x) (nx : x ≠ o)
+    (b : ℕ) (y : α) (Y : string.Head.real m o c E F H b y) (ny : y ≠ o) (diff : a ≠ b) :
+    a+b+2 ≤ n
+  have first := string.first.real m o c E F H A K B n D a x X nx
+  have both := string.next.real m o c E F H A K B n D b y Y ny (a+1) (fun i => function.iterate F i x) first (by intro j hj; exact ⟨a,x,j,X,diff,rfl⟩)
+  have rank := string.rank.real m o n D _ _ both
+  omega
+
++ string.orthogonal.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (K : α → α → ℝ) (B : string.Form.real m o F H K)
+    (a : ℕ) (x y : α) (X : string.Head.real m o c E F H a x) (Y : string.Head.real m o c E F H a y)
+    (zero : K x (function.iterate F a y) = 0) (i j : ℕ) :
+    K (function.iterate F i x) (function.iterate F j y) = 0
+  by_contra bad
+  have hit := string.support.real m o c E F H A K B a a x y X Y i j bad
+  apply bad
+  have move := string.slide.real m o F H K B x y i j
+  apply move.mpr
+  rw [hit.2]
+  exact zero
+
+-- An isotropic highest line forces an entire partner string, even
+-- for a form of indefinite signature.
++ string.double.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (K : α → α → ℝ) (B : string.Form.real m o F H K)
+    (n : ℕ) (D : sl2.Dimension.real m o n)
+    (a : ℕ) (x : α) (X : string.Head.real m o c E F H a x) (nx : x ≠ o)
+    (flip : ∀ u v, K u v = 0 → K v u = 0)
+    (iso : K x (function.iterate F a x) = 0) :
+    ∃ y, string.Head.real m o c E F H a y ∧
+      string.free.real m (a+1+(a+1)) (string.push (a+1) (fun i => function.iterate F i x) F y)
+  obtain ⟨y,Y,hit⟩ := string.partner.real m o c E F H A K B n D a x X nx
+  have back : K x (function.iterate F a y) ≠ 0 := by
+    intro zero
+    apply hit
+    apply flip
+    have move := string.slide.real m o F H K B x y a 0
+    rw [function.iterate_zero,add_zero.nat] at move
+    exact move.mpr zero
+  use y
+  refine ⟨Y,?_⟩
+  apply string.append.real m o c E F H A K B a y x Y X back (a+1) (fun i => function.iterate F i x) (string.first.real m o c E F H A K B n D a x X nx)
+  intro i j hj
+  exact string.orthogonal.real m o c E F H A K B a x x X X iso i j
+
++ string.three.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (K : α → α → ℝ) (B : string.Form.real m o F H K)
+    (n : ℕ) (D : sl2.Dimension.real m o n)
+    (a : ℕ) (x : α) (X : string.Head.real m o c E F H a x) (nx : x ≠ o)
+    (b : ℕ) (y : α) (Y : string.Head.real m o c E F H b y) (ny : y ≠ o) (diff : a ≠ b)
+    (flip : ∀ u v, K u v = 0 → K v u = 0)
+    (iso : K x (function.iterate F a x) = 0) :
+    2*a+b+3 ≤ n
+  obtain ⟨z,Z,pair⟩ := string.double.real m o c E F H A K B n D a x X nx flip iso
+  have all : string.free.real m (a+1+(a+1)+(b+1))
+      (string.push (a+1+(a+1)) (string.push (a+1) (fun i => function.iterate F i x) F z) F y) := by
+    apply string.next.real m o c E F H A K B n D b y Y ny _ _ pair
+    intro i hi
+    by_cases old : i < a+1
+    · exact ⟨a,x,i,X,diff,by rw [string.push,if_pos old]⟩
+    exact ⟨a,z,i-(a+1),Z,diff,by rw [string.push,if_neg old]⟩
+  have rank := string.rank.real m o n D _ _ all
+  omega
+
++ string.flip.real (m : ℝ → ℝ → α → α → α) (o : α) (F H : α → α)
+    (K : α → α → ℝ) (B : string.Form.real m o F H K)
+    (x : α) (u : ℕ) : ∀ y : α,
+    K (function.iterate F (2*u) x) y = K x (function.iterate F (2*u) y)
+  induction u with y u ih y
+  · simp
+  have eq : 2*(u+1) = 2*u+1+1 := by omega
+  rw [succ_eq_add_one.nat,eq,function.iterate_succ F (2*u+1),function.iterate_succ F (2*u),B.step,B.step]
+  rw [ih,function.iterate_apply,function.iterate_apply,function.iterate_succ F (2*u+1),function.iterate_succ F (2*u)]
+  ring
+
++ string.parity (a : ℕ) : ∃ t : ℕ, a = 2*t ∨ a = 2*t+1
+  induction a with a ih
+  · exact ⟨0,by left; omega⟩
+  obtain ⟨t,ev | od⟩ := ih
+  · exact ⟨t,by right; omega⟩
+  exact ⟨t+1,by left; omega⟩
+
++ string.pair.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (K : α → α → ℝ) (B : string.Form.real m o F H K)
+    (n : ℕ) (D : sl2.Dimension.real m o n)
+    (a : ℕ) (x : α) (X : string.Head.real m o c E F H a x) (nx : x ≠ o)
+    (b : ℕ) (y : α) (Y : string.Head.real m o c E F H b y) (ny : y ≠ o)
+    (p : ℕ) (type : (p = 0 ∧ ∀ u v, K u v = K v u) ∨ (p = 1 ∧ ∀ u v, K u v = -K v u)) :
+    carrier.pair n a b p
+  unfold carrier.pair
+  by_cases good : ∃ u : ℕ, a = 2*u+p
+  · left
+    exact good
+  right
+  obtain ⟨u,parity⟩ := string.parity a
+  have flip : ∀ v w, K v w = 0 → K w v = 0 := by
+    intro v w h
+    obtain ⟨s,sym⟩ | ⟨t,skew⟩ := type
+    · rw [sym,h]
+    rw [skew,h]
+    ring
+  have iso : K x (function.iterate F a x) = 0 := by
+    have moved := string.flip.real m o F H K B x u x
+    obtain ⟨s,sym⟩ | ⟨t,skew⟩ := type
+    · have odd : a = 2*u+1 := by
+        by_contra bad
+        exact good ⟨u,by omega⟩
+      rw [odd]
+      have eq := sym x (function.iterate F (2*u+1) x)
+      rw [function.iterate_succ,B.step] at eq
+      have h := string.flip.real m o F H K B x u (F x)
+      rw [function.iterate_apply] at h
+      rw [function.iterate_succ]
+      linarith
+    have even : a = 2*u := by
+      by_contra bad
+      exact good ⟨u,by omega⟩
+    rw [even]
+    linarith [skew x (function.iterate F (2*u) x)]
+  obtain ⟨z,Z,free⟩ := string.double.real m o c E F H A K B n D a x X nx flip iso
+  have rank := string.rank.real m o n D _ _ free
+  refine ⟨?_,by omega,?_⟩
+  · by_cases one : 1 ≤ a
+    · left
+      exact one
+    right
+    obtain ⟨s,sym⟩ | ⟨t,skew⟩ := type
+    · exact False.elim (good ⟨0,by omega⟩)
+    exact t
+  by_cases same : a = b
+  · left
+    exact same
+  right
+  exact string.three.real m o c E F H A K B n D a x X nx b y Y ny same flip iso
+
+-- If two copies cannot fit, every head of this weight is proportional
+-- to x. An orthogonal residual would supply a second whole string.
++ string.unique.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (K : α → α → ℝ) (B : string.Form.real m o F H K)
+    (n : ℕ) (D : sl2.Dimension.real m o n)
+    (a : ℕ) (x : α) (X : string.Head.real m o c E F H a x) (nx : x ≠ o)
+    (flip : ∀ u v, K u v = 0 → K v u = 0)
+    (small : n < a+a+2) (y : α) (Y : string.Head.real m o c E F H a y) :
+    ∃ t : ℝ, y = m t 0 x o
+  have nz : K x (function.iterate F a x) ≠ 0 := by
+    intro iso
+    obtain ⟨w,W,free⟩ := string.double.real m o c E F H A K B n D a x X nx flip iso
+    have rank := string.rank.real m o n D _ _ free
+    omega
+  set t := K x (function.iterate F a y)*(1/K x (function.iterate F a x)) with ht
+  set z := m 1 (-t) y x with hz
+  have Z : string.Head.real m o c E F H a z := by
+    refine ⟨?_,?_,?_⟩
+    · apply A.space.sep
+      intro i
+      simp only [hz,A.em,X.top,Y.top,A.space.lin,A.space.zero] <;> ring
+    · intro i
+      simp only [hz,A.hm,A.space.lin,X.wt,Y.wt] <;> ring
+    apply A.space.sep
+    intro i
+    rw [hz,sl2.power.real m F A.fm,X.bot,Y.bot,A.space.lin,A.space.zero]
+    ring
+  have orth : K x (function.iterate F a z) = 0 := by
+    rw [hz,sl2.power.real m F A.fm,B.right,ht]
+    linear_combination -(K x (function.iterate F a y))*(mul_inv_cancel.real _ nz)
+  have dead : z = o := by
+    by_contra live
+    have first := string.first.real m o c E F H A K B n D a z Z live
+    have all := string.append.real m o c E F H A K B a x x X X nz (a+1) (fun i => function.iterate F i z) first (by intro i j hj; exact string.orthogonal.real m o c E F H A K B a x z X Z orth i j)
+    have rank := string.rank.real m o n D _ _ all
+    omega
+  use t
+  apply A.space.sep
+  intro i
+  have eq : c i z = c i o := by rw [dead]
+  rw [hz,A.space.lin,A.space.zero] at eq
+  rw [A.space.lin]
+  linear_combination eq
+
+-- Rational strings used directly in the adjoint action.
++ string.add.rat (a b : ℕ) : sl2.num.rat (a+b) = sl2.num.rat a + sl2.num.rat b
+  induction b with b ih
+  · rw [add_zero.nat,sl2.base.rat]
+    ring
+  rw [succ_eq_add_one.nat,← add_assoc.nat,sl2.step.rat,ih,sl2.step.rat]
+  ring
+
+-- A triangular family of probes certifies rank even if later columns
+-- are visible to earlier tests. Eliminate just the final column.
+-> string.free.rat (m : ℚ → ℚ → α → α → α) (q : ℕ) (v : ℕ → α) : Prop :=
+  ∀ i < q, ∃ f : α → ℚ, (∀ a b x y, f (m a b x y) = a*f x + b*f y) ∧
+    f (v i) ≠ 0 ∧ ∀ j < i, f (v j) = 0
+
++ string.dual.rat (m : ℚ → ℚ → α → α → α) (q : ℕ) (v : ℕ → α) :
+    string.free.rat m q v → ∃ p : ℕ → α → ℚ,
+      (∀ i < q, ∀ a b x y, p i (m a b x y) = a*p i x + b*p i y) ∧
+      ∀ i < q, ∀ j < q, p i (v j) = if i = j then 1 else 0
+  unfold string.free.rat
+  induction q with free q ih free
+  · exact ⟨(fun i x => (0 : ℚ)),by intro i hi; omega,by intro i hi; omega⟩
+  rw [succ_eq_add_one.nat] at free ⊢
+  obtain ⟨p,lin,hit⟩ := ih (by intro i hi; exact free i (by omega))
+  obtain ⟨f,lf,nz,early⟩ := free q (by omega)
+  set g := fun x => (1/f (v q))*f x with hg
+  have lg : ∀ a b x y, g (m a b x y) = a*g x + b*g y := by
+    intro a b x y
+    rw [hg,lf]
+    ring
+  have one : g (v q) = 1 := by
+    rw [hg]
+    linear_combination mul_inv_cancel.rat _ nz
+  have zero : ∀ j < q, g (v j) = 0 := by
+    intro j hj
+    rw [hg,early j hj]
+    ring
+  use (fun i x => if i = q then g x else p i x - p i (v q)*g x)
+  constructor
+  · intro i hi a b x y
+    by_cases e : i = q
+    · simp only [e,lg]
+    simp only [e,lg,lin i (by omega)] <;> ring
+  intro i hi j hj
+  by_cases e : i = q
+  · rw [if_pos e]
+    by_cases eq : i = j
+    · rw [if_pos eq,← eq,e,one]
+    rw [if_neg eq,zero j (by omega)]
+  rw [if_neg e]
+  by_cases last : j = q
+  · rw [last,one,if_neg e]
+    ring
+  rw [zero j (by omega),hit i (by omega) j (by omega)]
+  ring
+
++ string.rank.rat (m : ℚ → ℚ → α → α → α) (o : α) (n : ℕ) (D : sl2.Dimension.rat m o n)
+    (q : ℕ) (v : ℕ → α) (free : string.free.rat m q v) : q ≤ n
+  unfold sl2.Dimension.rat at D
+  obtain ⟨e,co,lc,diag,frame⟩ := D
+  obtain ⟨p,lin,hit⟩ := string.dual.rat m q v free
+  exact rank.observations.rat m n q e co frame p v lin hit
+
+-- All strings run from the kernel of E along F. The matrix application
+-- exchanges e and f, so the first line there is the lowest weight.
+prop_structure string.Head.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ) (E F H : α → α) (k : ℕ) (x : α) :=
+  top : E x = o
+  wt : ∀ i, c i (H x) = sl2.num.rat k*c i x
+  bot : function.iterate F (k+1) x = o
+
+prop_structure string.Form.rat (m : ℚ → ℚ → α → α → α) (o : α) (F H : α → α) (K : α → α → ℚ) :=
+  left : ∀ a b x y z, K (m a b x y) z = a*K x z + b*K y z
+  right : ∀ a b z x y, K z (m a b x y) = a*K z x + b*K z y
+  zo : ∀ x, K o x = 0
+  oz : ∀ x, K x o = 0
+  step : ∀ x y, K (F x) y = -K x (F y)
+  diag : ∀ x y, K (H x) y = -K x (H y)
+  detect : ∀ x, x ≠ o → ∃ y, K y x ≠ 0
+
++ string.slide.rat (m : ℚ → ℚ → α → α → α) (o : α) (F H : α → α)
+    (K : α → α → ℚ) (B : string.Form.rat m o F H K)
+    (x y : α) (i : ℕ) : ∀ j : ℕ,
+    K (function.iterate F i x) (function.iterate F j y) = 0 ↔ K x (function.iterate F (i+j) y) = 0
+  induction i with j i ih j
+  · rw [function.iterate_zero,zero_add.nat]
+  rw [succ_eq_add_one.nat,function.iterate_succ F i,B.step]
+  have eq : i+1+j = i+(j+1) := by omega
+  rw [eq]
+  constructor
+  · intro h
+    have slide := ih (j+1)
+    apply slide.mp
+    rw [function.iterate_succ]
+    linarith
+  intro h
+  have t := (ih (j+1)).mpr h
+  rw [function.iterate_succ] at t
+  linarith
+
++ string.support.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (E F H : α → α) (A : sl2.Action.rat m o c E F H)
+    (K : α → α → ℚ) (B : string.Form.rat m o F H K)
+    (a b : ℕ) (x y : α) (X : string.Head.rat m o c E F H a x) (Y : string.Head.rat m o c E F H b y)
+    (i j : ℕ) (nz : K (function.iterate F i x) (function.iterate F j y) ≠ 0) : a = b ∧ i+j = b
+  have small : i+j ≤ b := by
+    by_contra bad
+    apply nz
+    have slide := string.slide.rat m o F H K B x y i j
+    apply slide.mpr
+    have eq : i+j = (i+j-(b+1))+(b+1) := by omega
+    rw [eq,function.iterate_add,Y.bot,function.iterate_fixed F o A.fo,B.oz]
+  have other : i+j ≤ a := by
+    by_contra bad
+    apply nz
+    have slide := string.slide.rat m o F H K B x y i j
+    apply slide.mpr
+    rw [add_comm.nat]
+    rw [← add_zero.nat (j+i)]
+    have back := string.slide.rat m o F H K B x y (j+i) 0
+    apply back.mp
+    have eq : j+i = (j+i-(a+1))+(a+1) := by omega
+    rw [eq,function.iterate_add,X.bot,function.iterate_fixed F o A.fo,B.zo]
+  have wx : H (function.iterate F i x) = m (sl2.num.rat a-2*sl2.num.rat i) 0 (function.iterate F i x) o := by
+    apply A.space.sep
+    intro t
+    rw [sl2.weights.rat m o c E F H A x _ X.wt,A.space.lin]
+    ring
+  have wy : H (function.iterate F j y) = m (sl2.num.rat b-2*sl2.num.rat j) 0 (function.iterate F j y) o := by
+    apply A.space.sep
+    intro t
+    rw [sl2.weights.rat m o c E F H A y _ Y.wt,A.space.lin]
+    ring
+  have h := B.diag (function.iterate F i x) (function.iterate F j y)
+  rw [wx,wy,B.left,B.right] at h
+  have eq : sl2.num.rat a+sl2.num.rat b = 2*sl2.num.rat (i+j) := by
+    rw [string.add.rat]
+    linear_combination (1/K (function.iterate F i x) (function.iterate F j y))*h - (sl2.num.rat a+sl2.num.rat b-2*(sl2.num.rat i+sl2.num.rat j))*(mul_inv_cancel.rat _ nz)
+  by_cases sa : i+j = a
+  · by_cases sb : i+j = b
+    · omega
+    have lt := sl2.inc.rat b (i+j) (by omega)
+    rw [← sa] at eq
+    linarith
+  have lt := sl2.inc.rat a (i+j) (by omega)
+  by_cases sb : i+j = b
+  · rw [← sb] at eq
+    linarith
+  have gt := sl2.inc.rat b (i+j) (by omega)
+  linarith
+
++ string.partner.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (E F H : α → α) (A : sl2.Action.rat m o c E F H)
+    (K : α → α → ℚ) (B : string.Form.rat m o F H K)
+    (n : ℕ) (D : sl2.Dimension.rat m o n)
+    (a : ℕ) (x : α) (X : string.Head.rat m o c E F H a x) (nx : x ≠ o) :
+    ∃ y, string.Head.rat m o c E F H a y ∧ K y (function.iterate F a x) ≠ 0
+  obtain ⟨u,nu,hit⟩ := sl2.raise.rat m o c E F H A x a X.top X.wt a (by omega)
+  have nz : function.iterate F a x ≠ o := by
+    intro dead
+    apply nx
+    apply A.space.sep
+    intro i
+    have eq := hit i
+    rw [dead,function.iterate_fixed E o A.eo,A.space.zero] at eq
+    rw [A.space.zero]
+    linear_combination -(1/u)*eq - (c i x)*(mul_inv_cancel.rat _ nu)
+  obtain ⟨z,live⟩ := B.detect _ nz
+  by_contra miss
+  apply live
+  apply sl2.decompose.rat m o c E F H A (sl2.finite.rat m o c A.space n D E A.em) (sl2.finite.rat m o c A.space n D F A.fm) (fun y => K y (function.iterate F a x) = 0) (B.zo _)
+  · intro r s v w hv hw
+    rw [B.left,hv,hw]
+    ring
+  intro y b top wt bot j hj
+  by_contra found
+  have Y : string.Head.rat m o c E F H b y := ⟨top,wt,bot⟩
+  obtain ⟨same,balance⟩ := string.support.rat m o c E F H A K B b a y x Y X j a found
+  have zero : j = 0 := by omega
+  rw [zero,function.iterate_zero] at found
+  rw [same] at Y
+  exact miss ⟨y,Y,found⟩
+
++ string.append.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (E F H : α → α) (A : sl2.Action.rat m o c E F H)
+    (K : α → α → ℚ) (B : string.Form.rat m o F H K)
+    (a : ℕ) (x y : α) (X : string.Head.rat m o c E F H a x) (Y : string.Head.rat m o c E F H a y)
+    (live : K y (function.iterate F a x) ≠ 0)
+    (q : ℕ) (v : ℕ → α) (free : string.free.rat m q v)
+    (apart : ∀ i j, j < q → K (function.iterate F i y) (v j) = 0) :
+    string.free.rat m (q+(a+1)) (string.push q v F x)
+  unfold string.free.rat at free ⊢
+  intro i hi
+  by_cases old : i < q
+  · obtain ⟨f,lf,nz,zero⟩ := free i old
+    use f
+    refine ⟨lf,?_,?_⟩
+    · rw [string.push,if_pos old]
+      exact nz
+    intro j hj
+    rw [string.push,if_pos (by omega)]
+    exact zero j hj
+  use K (function.iterate F (a-(i-q)) y)
+  refine ⟨?_,?_,?_⟩
+  · intro r s u w
+    exact B.right r s _ u w
+  · rw [string.push,if_neg old]
+    intro bad
+    apply live
+    have t := (string.slide.rat m o F H K B y x (a-(i-q)) (i-q)).mp bad
+    have eq : a-(i-q)+(i-q) = a := by omega
+    rw [eq] at t
+    exact t
+  intro j hj
+  by_cases before : j < q
+  · rw [string.push,if_pos before]
+    exact apart _ j before
+  rw [string.push,if_neg before]
+  by_contra hit
+  have bad := string.support.rat m o c E F H A K B a a y x Y X (a-(i-q)) (j-q) hit
+  omega
+
++ string.first.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (E F H : α → α) (A : sl2.Action.rat m o c E F H)
+    (K : α → α → ℚ) (B : string.Form.rat m o F H K)
+    (n : ℕ) (D : sl2.Dimension.rat m o n)
+    (a : ℕ) (x : α) (X : string.Head.rat m o c E F H a x) (nx : x ≠ o) :
+    string.free.rat m (a+1) (fun i => function.iterate F i x)
+  obtain ⟨y,Y,p⟩ := string.partner.rat m o c E F H A K B n D a x X nx
+  have empty : string.free.rat m 0 (fun i => o) := by
+    unfold string.free.rat
+    intro i hi
+    omega
+  have all := string.append.rat m o c E F H A K B a x y X Y p 0 (fun i => o) empty (by intro i j hj; omega)
+  unfold string.free.rat at all ⊢
+  intro i hi
+  obtain ⟨f,lf,nz,zero⟩ := all i (by omega)
+  use f
+  refine ⟨lf,?_,?_⟩
+  · rw [string.push,if_neg (by omega),sub_zero.nat] at nz
+    exact nz
+  intro j hj
+  have eq := zero j hj
+  rw [string.push,if_neg (by omega),sub_zero.nat] at eq
+  exact eq
+
++ string.next.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (E F H : α → α) (A : sl2.Action.rat m o c E F H)
+    (K : α → α → ℚ) (B : string.Form.rat m o F H K)
+    (n : ℕ) (D : sl2.Dimension.rat m o n)
+    (a : ℕ) (x : α) (X : string.Head.rat m o c E F H a x) (nx : x ≠ o)
+    (q : ℕ) (v : ℕ → α) (free : string.free.rat m q v)
+    (apart : ∀ j < q, ∃ b y i, string.Head.rat m o c E F H b y ∧ b ≠ a ∧ v j = function.iterate F i y) :
+    string.free.rat m (q+(a+1)) (string.push q v F x)
+  obtain ⟨z,Z,hit⟩ := string.partner.rat m o c E F H A K B n D a x X nx
+  apply string.append.rat m o c E F H A K B a x z X Z hit q v free
+  intro i j hj
+  obtain ⟨b,y,k,Y,diff,val⟩ := apart j hj
+  rw [val]
+  by_contra nz
+  have bad := string.support.rat m o c E F H A K B a b z y Z Y i k nz
+  exact diff bad.1.symm
+
++ string.orthogonal.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (E F H : α → α) (A : sl2.Action.rat m o c E F H)
+    (K : α → α → ℚ) (B : string.Form.rat m o F H K)
+    (a : ℕ) (x y : α) (X : string.Head.rat m o c E F H a x) (Y : string.Head.rat m o c E F H a y)
+    (zero : K x (function.iterate F a y) = 0) (i j : ℕ) :
+    K (function.iterate F i x) (function.iterate F j y) = 0
+  by_contra bad
+  have hit := string.support.rat m o c E F H A K B a a x y X Y i j bad
+  apply bad
+  have move := string.slide.rat m o F H K B x y i j
+  apply move.mpr
+  rw [hit.2]
+  exact zero
+
+-- An isotropic highest line forces an entire partner string, even
+-- for a form of indefinite signature.
++ string.double.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (E F H : α → α) (A : sl2.Action.rat m o c E F H)
+    (K : α → α → ℚ) (B : string.Form.rat m o F H K)
+    (n : ℕ) (D : sl2.Dimension.rat m o n)
+    (a : ℕ) (x : α) (X : string.Head.rat m o c E F H a x) (nx : x ≠ o)
+    (flip : ∀ u v, K u v = 0 → K v u = 0)
+    (iso : K x (function.iterate F a x) = 0) :
+    ∃ y, string.Head.rat m o c E F H a y ∧
+      string.free.rat m (a+1+(a+1)) (string.push (a+1) (fun i => function.iterate F i x) F y)
+  obtain ⟨y,Y,hit⟩ := string.partner.rat m o c E F H A K B n D a x X nx
+  have back : K x (function.iterate F a y) ≠ 0 := by
+    intro zero
+    apply hit
+    apply flip
+    have move := string.slide.rat m o F H K B x y a 0
+    rw [function.iterate_zero,add_zero.nat] at move
+    exact move.mpr zero
+  use y
+  refine ⟨Y,?_⟩
+  apply string.append.rat m o c E F H A K B a y x Y X back (a+1) (fun i => function.iterate F i x) (string.first.rat m o c E F H A K B n D a x X nx)
+  intro i j hj
+  exact string.orthogonal.rat m o c E F H A K B a x x X X iso i j
+
++ string.flip.rat (m : ℚ → ℚ → α → α → α) (o : α) (F H : α → α)
+    (K : α → α → ℚ) (B : string.Form.rat m o F H K)
+    (x : α) (u : ℕ) : ∀ y : α,
+    K (function.iterate F (2*u) x) y = K x (function.iterate F (2*u) y)
+  induction u with y u ih y
+  · simp
+  have eq : 2*(u+1) = 2*u+1+1 := by omega
+  rw [succ_eq_add_one.nat,eq,function.iterate_succ F (2*u+1),function.iterate_succ F (2*u),B.step,B.step]
+  rw [ih,function.iterate_apply,function.iterate_apply,function.iterate_succ F (2*u+1),function.iterate_succ F (2*u)]
+  ring

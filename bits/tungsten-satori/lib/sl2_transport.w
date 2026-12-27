@@ -34,7 +34,7 @@
       terms.push("([z] [j])*([x] [j])")
     sum_tree(terms)
 
-  -> emit(@carrier = nil)
+  -> emit(@carrier = nil,classified = false)
     s = @name
     if @generators == nil
       raise "form: singular generator transport"
@@ -58,7 +58,7 @@
     pullback("generators","pullGenerators",@generators)
     pullback("forward","pullForward",@chart)
     if @carrier != nil
-      carrier_bound()
+      carrier_bound(classified)
     elsif @d == 4
       basis_bound()
       source_bound()
@@ -75,7 +75,15 @@
 
   -> assumptions(law,b,r)
     @lines.push("+ [@grade].[law] (mix : [@field] → [@field] → α → α → α) (o : α) (c : ℕ → α → [@field]) (br : α → α → α)")
-    if @carrier != nil
+    if law == "marked"
+      @lines.push("    (V : sl2.Space.[@kind] mix o c)")
+    elsif law == "representationBound"
+      @lines.push("    (L : sl2.Lie.[@kind] mix o c br) (n : ℕ)")
+      @lines.push("    (m : ℝ → ℝ → β → β → β) (zero : β) (d : ℕ → β → ℝ) (R : α → β → β)")
+      @lines.push("    (model : carrier.Model.[@kind] mix o br n m zero d R)")
+    elsif law == "abstractBound"
+      @lines.push("    (L : sl2.Lie.[@kind] mix o c br) (n : ℕ) (D : sl2.Dimension.[@kind] mix o n)")
+    elsif @carrier != nil
       @lines.push("    (V : sl2.Space.[@kind] mix o c) (n : ℕ)")
       @lines.push("    (classified : ∀ e f h, br h e = mix 2 0 e o → br h f = mix (-2) 0 f o → br e f = h →")
       @lines.push("      carrier.Matrix n o (br e) (br h) (fun k x => mix (sl2.num.[@kind] k) 0 x o))")
@@ -97,8 +105,14 @@
       @vars.push("v"+(i+1).to_s)
     @lines.push("    (inj : ∀ x, Z x = o → "+@zeros.join(" ∧ ")+")")
     @lines.push("    (aa : ∀ p q, br (A p) (A q) = A ([b] p q))")
-    target = @carrier || (@d == 4 ? 14 : @d+3)
-    @lines.push("    (az : ∀ p x, br (A p) (Z x) = Z ([r] p x))"+(law == "basisBound" ? "" : " : [target] ≤ n"))
+    target = law == "abstractBound" ? abstract_floor() : (@carrier || (@d == 4 ? 14 : @d+3))
+    az = "    (az : ∀ p x, br (A p) (Z x) = Z ([r] p x))"
+    if law == "marked"
+      @lines.push(az+" :")
+      @lines.push("    ∃ e f h v, br h e = mix 2 0 e o ∧ br h f = mix (-2) 0 f o ∧ br e f = h ∧")
+      @lines.push("      v ≠ o ∧ br e v = o ∧ br h v = mix (sl2.num.[@kind] "+(@d-1).to_s+") 0 v o")
+    else
+      @lines.push(az+(law == "basisBound" ? "" : " : [target] ≤ n"))
 
   # Quantify over arbitrary presentations B,R. G and F intertwine
   # them with the computed model. Only the first weight line must
@@ -222,11 +236,14 @@
     @lines.push("    refine ⟨"+Array.new(@d,"?_").join(",")+"⟩")
     @d.times -> (i)
       @lines.push("    · rw \[← [s].undo"+(i+1).to_s+" x] <;> simp only \[[s].inverse,[vs]] <;> ring")
-  # Normalize [e,f]=h using the discovered chart. The classification
-  # interface is uniform in the triple and has no input weight.
-  -> carrier_bound()
+  -> abstract_floor()
+    @d == 6 ? 18 : 15
+
+  # Recover the triple and highest vector just once. Keep the absolute
+  # interval independent of both conditional proofs of sharpness.
+  -> carrier_bound(classified)
     s = @name
-    source_inputs("classifiedBound")
+    source_inputs("marked")
     k = @d-1
     @lines.push("  set e := H ([s].basis 2) with de")
     @lines.push("  set f := H (fun i => [k]*[s].basis 1 i) with df")
@@ -238,7 +255,6 @@
     @lines.push("    obtain ⟨"+@vars.join(",")+"⟩ := kill ([s].basis [@d]) dead")
     @lines.push("    unfold [s].basis at v[@d]")
     @lines.push("    norm_num at v[@d]")
-    @lines.push("  apply carrier."+(@d == 6 ? "quintic" : "octic")+" n")
     @lines.push("  have num : sl2.num.[@kind] [k] = [k] := by rfl")
     defs = "de,df,dhh,dv,hh,hv,ch,cx,V.lin,V.zero,[s].commute,[s].derive,[s].basis,num"
     laws = ["br h e = mix 2 0 e o","br h f = mix (-2) 0 f o","br e f = h","br e v = o","br h v = mix (sl2.num.[@kind] [k]) 0 v o"]
@@ -247,7 +263,23 @@
       @lines.push("    apply V.sep")
       @lines.push("    intro j")
       @lines.push("    simp only \[[defs]] <;> ring")
-    @lines.push("  exact carrier.detect n o (br e) (br h) (fun k x => mix (sl2.num.[@kind] k) 0 x o) (classified e f h t1 t2 t3) [k] v live t4 t5")
+    @lines.push("  exact ⟨e,f,h,v,t1,t2,t3,live,t4,t5⟩")
+    mark = "  obtain ⟨e,f,h,v,t1,t2,t3,live,t4,t5⟩ := [@grade].marked mix o c br "
+    args = " A Z a z la lz inj aa az"
+    assumptions("abstractBound",s+".sourceBracket",s+".sourceAction")
+    @lines.push(mark+"L.space"+args)
+    branch = @d == 6 ? "left" : "right"
+    floor = abstract_floor()
+    @lines.push("  exact gap.bound.[@kind] mix o c br L n D e f h v t1 t2 t3 live t4 [k] t5 [floor] (by [branch]; constructor <;> rfl)")
+    @lines.push("-- [@grade] simple dimension bounds [floor] to [@carrier]")
+    if classified
+      assumptions("classifiedBound",s+".sourceBracket",s+".sourceAction")
+      @lines.push(mark+"V"+args)
+      @lines.push("  apply carrier."+(@d == 6 ? "quintic" : "octic")+" n")
+      @lines.push("  exact carrier.detect n o (br e) (br h) (fun k x => mix (sl2.num.[@kind] k) 0 x o) (classified e f h t1 t2 t3) [k] v live t4 t5")
+      assumptions("representationBound",s+".sourceBracket",s+".sourceAction")
+      @lines.push("  have classified := carrier.from_simple.[@kind] mix o c br L n m zero d R model")
+      @lines.push("  exact [@grade].classifiedBound mix o c br L.space n classified"+args)
 
   # When one copy attains m+d, use the computed projector to prove
   # that the sum map has zero kernel. Faithfulness of H follows by

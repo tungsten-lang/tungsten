@@ -993,8 +993,9 @@
 
   -> new(@source,@g,@ty,poly,height = nil,max_copies = nil,@dimension = nil,cross = false,simple = false)
     @unrestricted = cross == :unrestricted
-    classified = cross == :classified
-    input = cross == :input || classified
+    @classified = cross == :classified
+    bounds = @classified || cross == :bounds
+    input = cross == :input || bounds
     if input
       cross = false
     @field = @ty.name == "rat" ? "ℚ" : "ℝ"
@@ -1015,7 +1016,7 @@
     fit = -> (frame)
       model = GradedLieAlgebra.new(frame.mod,frame.system,@g.ctx)
       natural = false
-      if classified && [6,9].include?(@g.dim) && frame.system.kind == "A1"
+      if bounds && [6,9].include?(@g.dim) && frame.system.kind == "A1"
         chain = []
         @g.dim.times -> (i) chain.push([2*i+1-@g.dim,1])
         weights = frame.system.coroots[0]
@@ -1479,8 +1480,10 @@
     if @lie.fit.is_a?(NaturalBracket)
       construct(@lie)
       @uses_carrier = true
-      Sl2Transport.new(@source,@g,@ty,@lines,@frame).emit(@lie.n)
-      @lines.push("-- [@name] minimum assuming carrier.Matrix [@n]")
+      Sl2Transport.new(@source,@g,@ty,@lines,@frame).emit(@lie.n,@classified)
+      if @classified
+        @lines.push("-- [@name] minimum assuming carrier.Matrix [@n]")
+        @lines.push("-- [@name] minimum assuming carrier.Model and simplicity [@n]")
       return @lines.join("\n")
     if m == 0
       return nil

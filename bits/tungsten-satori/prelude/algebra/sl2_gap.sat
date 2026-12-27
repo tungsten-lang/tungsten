@@ -1,0 +1,843 @@
+import algebra.sl2_realization
+
+-- Work entirely in the adjoint representation, without a matrix model.
++ gap.action.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (e f h : α) (he : br h e = m 2 0 e o) (hf : br h f = m (-2) 0 f o) (ef : br e f = h) :
+    sl2.Action.real m o c (br e) (br f) (br h)
+  have V := L.space
+  refine ⟨V,L.brt e,L.brt f,L.brt h,L.right e,L.right f,?_,?_,?_⟩
+  · intro i x
+    rw [L.jac h e,he]
+    simp only [L.bl,L.left,V.lin,V.zero] <;> ring
+  · intro i x
+    rw [L.jac h f,hf]
+    simp only [L.bl,L.left,V.lin,V.zero] <;> ring
+  intro i x
+  rw [L.jac e f,ef,V.lin]
+  ring
+
++ gap.head.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (e f h : α) (A : sl2.Action.real m o c (br e) (br f) (br h))
+    (n : ℕ) (D : sl2.Dimension.real m o n)
+    (a : ℕ) (x : α) (top : br e x = o) (wt : ∀ i, c i (br h x) = sl2.num.real a*c i x) :
+    string.Head.real m o c (br e) (br f) (br h) a x
+  obtain ⟨s,nil⟩ := sl2.nil.real m o c L.space (br f) (br h) (-2) (by norm_num) A.fm A.hm (L.right h) (by intro i u; rw [A.hf]; ring) (sl2.finite.real m o c L.space n D (br f) A.fm)
+  exact ⟨top,wt,sl2.bottom.real m o c (br e) (br f) (br h) A x a top wt s (nil x)⟩
+
++ gap.form.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (e f h : α) (A : sl2.Action.real m o c (br e) (br f) (br h))
+    (n : ℕ) (D : sl2.Dimension.real m o n) (x : α) (active : br h x ≠ o) :
+    ∃ K, string.Form.real m o (br f) (br h) K ∧ (∀ u v, K u v = K v u) ∧
+      (∀ a u v, K (br a u) v = -K u (br a v)) ∧ K h h ≠ 0
+  obtain ⟨b,p,dual,frame,nz⟩ := sl2.trace_live.real m o c (br e) (br f) (br h) A n D x active
+  obtain ⟨lin,sym,skew⟩ := lie.killing_laws.real br m n b p dual frame L.bl L.brt L.jac
+  set K := lie.killing.real br n b p with hk
+  have raw : K h h ≠ 0 := by rw [hk,lie.killing.real]; exact nz
+  have ko : ∀ w, K o w = 0 := by
+    intro w
+    have zero : m 0 0 o o = o := by
+      apply L.space.sep
+      intro i
+      rw [L.space.lin,L.space.zero]
+      ring
+    have q := lin 0 0 o o w
+    rw [zero] at q
+    linear_combination q
+  use K
+  refine ⟨?_,sym,skew,raw⟩
+  refine ⟨lin,?_,ko,?_,skew f,skew h,?_⟩
+  · intro a b z u v
+    rw [sym,lin,sym u z,sym v z]
+  · intro w
+    rw [sym]
+    exact ko w
+  intro u live
+  obtain ⟨v,hit⟩ := lie.separate.real br K m u h h (L.simple u live) lin skew raw
+  use v
+  rw [sym]
+  exact hit
+
+-- If there is room for fewer than two additional three-strings,
+-- the marked copy of the adjoint is unique. Every other highest
+-- weight >= 4, apart from k, is excluded by the same rank argument.
++ gap.room.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (K : α → α → ℝ) (B : string.Form.real m o F H K)
+    (n : ℕ) (D : sl2.Dimension.real m o n)
+    (k q : ℕ) (v : ℕ → α) (free : string.free.real m q v)
+    (span : ∀ j < q, ∃ y i, string.Head.real m o c E F H k y ∧ v j = function.iterate F i y)
+    (small : n < q+6) (distinct : k ≠ 2)
+    (e : α) (T : string.Head.real m o c E F H 2 e) (ne : e ≠ o)
+    (nz : K e (function.iterate F 2 e) ≠ 0) :
+    (∀ a, 4 ≤ a → a ≠ k → ∀ x, string.Head.real m o c E F H a x → x = o) ∧
+    (∀ y, string.Head.real m o c E F H 2 y → ∃ t : ℝ, y = m t 0 e o)
+  have apart : ∀ j < q, ∃ b y i, string.Head.real m o c E F H b y ∧ b ≠ 2 ∧ v j = function.iterate F i y := by
+    intro j hj
+    obtain ⟨w,l,W,eq⟩ := span j hj
+    exact ⟨k,w,l,W,distinct,eq⟩
+  constructor
+  · intro a high diff x X
+    by_contra live
+    have first := string.next.real m o c E F H A K B n D 2 e T ne q v free apart
+    have all : string.free.real m (q+(2+1)+(a+1)) (string.push (q+(2+1)) (string.push q v F e) F x) := by
+      apply string.next.real m o c E F H A K B n D a x X live _ _ first
+      intro j hj
+      by_cases old : j < q
+      · obtain ⟨w,l,W,eq⟩ := span j old
+        exact ⟨k,w,l,W,by omega,by rw [string.push,if_pos old,eq]⟩
+      exact ⟨2,e,j-q,T,by omega,by rw [string.push,if_neg old]⟩
+    have rank := string.rank.real m o n D _ _ all
+    omega
+  intro y Y
+  set t := K e (function.iterate F 2 y)*(1/K e (function.iterate F 2 e)) with ht
+  set z := m 1 (-t) y e with hz
+  have Z : string.Head.real m o c E F H 2 z := by
+    refine ⟨?_,?_,?_⟩
+    · apply A.space.sep
+      intro i
+      simp only [hz,A.em,T.top,Y.top,A.space.lin,A.space.zero] <;> ring
+    · intro i
+      simp only [hz,A.hm,A.space.lin,T.wt,Y.wt] <;> ring
+    apply A.space.sep
+    intro i
+    rw [hz,sl2.power.real m F A.fm,T.bot,Y.bot,A.space.lin,A.space.zero]
+    ring
+  have orth : K e (function.iterate F 2 z) = 0 := by
+    rw [hz,sl2.power.real m F A.fm,B.right,ht]
+    linear_combination -(K e (function.iterate F 2 y))*(mul_inv_cancel.real _ nz)
+  have dead : z = o := by
+    by_contra live
+    have first := string.next.real m o c E F H A K B n D 2 z Z live q v free apart
+    have all : string.free.real m (q+(2+1)+(2+1)) (string.push (q+(2+1)) (string.push q v F z) F e) := by
+      apply string.append.real m o c E F H A K B 2 e e T T nz _ _ first
+      intro i j hj
+      by_cases old : j < q
+      · rw [string.push,if_pos old]
+        obtain ⟨w,l,W,eq⟩ := span j old
+        rw [eq]
+        by_contra hit
+        have bad := string.support.real m o c E F H A K B 2 k e w T W i l hit
+        exact distinct bad.1.symm
+      rw [string.push,if_neg old]
+      exact string.orthogonal.real m o c E F H A K B 2 e z T Z orth i (j-q)
+    have rank := string.rank.real m o n D _ _ all
+    omega
+  use t
+  apply A.space.sep
+  intro i
+  have eq : c i z = c i o := by rw [dead]
+  rw [hz,A.space.lin,A.space.zero] at eq
+  rw [A.space.lin]
+  linear_combination eq
+
++ gap.shift.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (f u v : α) (zero : br u v = o) :
+    br (br f u) v = m (-1) 0 (br u (br f v)) o
+  have V := L.space
+  apply V.sep
+  intro i
+  have eq : c i (br f (br u v)) = c i o := by rw [zero,L.right]
+  rw [L.jac,V.lin,V.zero] at eq
+  rw [V.lin]
+  linear_combination eq
+
++ gap.alt.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br) (u : α) : br u u = o
+  have V := L.space
+  apply V.sep
+  intro i
+  have eq : c i (br u u) = c i (m (-1) 0 (br u u) o) := by rw [← L.skew u u]
+  rw [V.lin,V.zero] at eq
+  rw [V.zero]
+  linear_combination (1/2)*eq
+
+-- The weight-eight overlap with the original string is symmetric
+-- in the two entries. Alternation kills it.
++ gap.middle.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (f x : α) (prev : ∀ j < 4, br x (function.iterate (br f) j x) = o) :
+    br x (function.iterate (br f) 4 x) = o
+  have V := L.space
+  have three : 2+1 = 3 := by rfl
+  have p := prev 2 (by omega)
+  have q := prev 3 (by omega)
+  have a : br (br f x) (function.iterate (br f) 2 x) = o := by
+    rw [gap.shift.real m o c br L f x (function.iterate (br f) 2 x) p,← function.iterate_succ,three,q]
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  have b := gap.shift.real m o c br L f (br f x) _ a
+  have d := gap.shift.real m o c br L f x _ q
+  have two : br f (br f x) = function.iterate (br f) 2 x := by rfl
+  rw [two,gap.alt.real m o c br L,← function.iterate_succ,three,d] at b
+  apply V.sep
+  intro i
+  have eq := congrArg (c i) b
+  simp only [V.lin,V.zero] at eq
+  rw [V.zero]
+  have four : 4 = 3+1 := by rfl
+  rw [four,function.iterate_succ]
+  linear_combination -eq
+
++ gap.product.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (e f h : α) (A : sl2.Action.real m o c (br e) (br f) (br h))
+    (n : ℕ) (D : sl2.Dimension.real m o n) (k : ℕ)
+    (x : α) (X : string.Head.real m o c (br e) (br f) (br h) k x)
+    (y : α) (Y : string.Head.real m o c (br e) (br f) (br h) k y)
+    (j a : ℕ) (balance : a+(j+j) = k+k)
+    (prev : ∀ l < j, br y (function.iterate (br f) l x) = o) :
+    string.Head.real m o c (br e) (br f) (br h) a (br y (function.iterate (br f) j x))
+  have V := L.space
+  apply gap.head.real m o c br L e f h A n D a
+  · rw [L.jac e y,Y.top,L.left]
+    have dead : br y (br e (function.iterate (br f) j x)) = o := by
+      by_cases z : j = 0
+      · rw [z,function.iterate_zero,X.top,L.right]
+      set l := j-1 with dl
+      have eq : j = l+1 := by omega
+      rw [eq,sl2.ladder.real m o c (br e) (br f) (br h) A x _ X.top X.wt,L.brt,prev l (by omega),L.right]
+      apply V.sep
+      intro i
+      rw [V.lin,V.zero]
+      ring
+    rw [dead]
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  have eq : sl2.num.real a + (sl2.num.real j+sl2.num.real j) = sl2.num.real k+sl2.num.real k := by
+    rw [← carrier.add,← carrier.add,balance,carrier.add]
+  have wy : br h y = m (sl2.num.real k) 0 y o := by
+    apply V.sep
+    intro i
+    rw [Y.wt,V.lin]
+    ring
+  have wx : br h (function.iterate (br f) j x) = m (sl2.num.real a-sl2.num.real k) 0 (function.iterate (br f) j x) o := by
+    apply V.sep
+    intro i
+    rw [sl2.weights.real m o c (br e) (br f) (br h) A x _ X.wt,V.lin]
+    linear_combination -(c i (function.iterate (br f) j x))*eq
+  intro i
+  rw [L.jac h y,wy,wx,L.bl,L.brt,L.left,L.right,V.lin,V.lin,V.lin]
+  ring
+
++ gap.low.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (e f h : α) (A : sl2.Action.real m o c (br e) (br f) (br h))
+    (n : ℕ) (D : sl2.Dimension.real m o n) (k : ℕ)
+    (x : α) (X : string.Head.real m o c (br e) (br f) (br h) k x)
+    (y : α) (Y : string.Head.real m o c (br e) (br f) (br h) k y)
+    (degree : k = 5 ∨ k = 8) (same : k = 8 → y = x)
+    (kill : ∀ a, 4 ≤ a → a ≠ k → ∀ u, string.Head.real m o c (br e) (br f) (br h) a u → u = o) :
+    ∀ j : ℕ, ∀ l < j, l+1 < k → br y (function.iterate (br f) l x) = o
+  intro j
+  induction j with l hl lt j ih l hl lt
+  · omega
+  by_cases old : l < j
+  · exact ih l old lt
+  have prev : ∀ i < l, br y (function.iterate (br f) i x) = o := by
+    intro i hi
+    exact ih i (by omega) (by omega)
+  by_cases mid : k+k = k+(l+l)
+  · have eq : l = 4 := by omega
+    rw [same (by omega),eq]
+    rw [same (by omega),eq] at prev
+    exact gap.middle.real m o c br L f x prev
+  apply kill (k+k-(l+l)) (by omega) (by omega)
+  exact gap.product.real m o c br L e f h A n D k x X y Y l _ (by omega) prev
+
++ gap.twice.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (f y v : α) (a : br y v = o) (b : br y (br f v) = o) :
+    br (br f (br f y)) v = br y (br f (br f v))
+  have V := L.space
+  have zero : br (br f y) v = o := by
+    rw [gap.shift.real m o c br L f y v a,b]
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  rw [gap.shift.real m o c br L f _ _ zero,gap.shift.real m o c br L f y _ b]
+  apply V.sep
+  intro i
+  rw [V.lin,V.lin]
+  ring
+
+-- Shift the first two lowering operators onto y. Both factors
+-- now commute with F x, so Jacobi forces their bracket to do so.
++ gap.central.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (f x y : α) (j : ℕ)
+    (low : ∀ l < j+2, br y (function.iterate (br f) l x) = o)
+    (self : ∀ l < j+2, br x (function.iterate (br f) l x) = o)
+    (large : 2 ≤ j) :
+    br (br f x) (br y (function.iterate (br f) (j+2) x)) = o
+  have V := L.space
+  have first : br (br f (br f y)) (br f x) = o := by
+    have a : br y (br f x) = o := low 1 (by omega)
+    have b : br y (br f (br f x)) = o := low 2 (by omega)
+    rw [gap.twice.real m o c br L f y _ a b]
+    exact low 3 (by omega)
+  have second : br (br f x) (function.iterate (br f) j x) = o := by
+    rw [gap.shift.real m o c br L f x _ (self j (by omega)),← function.iterate_succ,self (j+1) (by omega)]
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  have eq : br (br f (br f y)) (function.iterate (br f) j x) = br y (function.iterate (br f) (j+2) x) :=
+    gap.twice.real m o c br L f y _ (low j (by omega)) (low (j+1) (by omega))
+  rw [← eq,L.jac (br f x),L.skew (br f x) (br f (br f y)),first,second]
+  apply V.sep
+  intro i
+  simp only [L.bl,L.left,L.right,V.lin,V.zero] <;> ring
+
++ gap.contradiction.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (e f h : α) (A : sl2.Action.real m o c (br e) (br f) (br h))
+    (n : ℕ) (D : sl2.Dimension.real m o n) (k : ℕ)
+    (x : α) (X : string.Head.real m o c (br e) (br f) (br h) k x)
+    (y : α) (Y : string.Head.real m o c (br e) (br f) (br h) k y)
+    (degree : k = 5 ∨ k = 8) (same : k = 8 → y = x)
+    (kill : ∀ a, 4 ≤ a → a ≠ k → ∀ u, string.Head.real m o c (br e) (br f) (br h) a u → u = o)
+    (unique : ∀ u, string.Head.real m o c (br e) (br f) (br h) 2 u → ∃ t : ℝ, u = m t 0 e o)
+    (K : α → α → ℝ) (B : string.Form.real m o (br f) (br h) K)
+    (sym : ∀ u v, K u v = K v u) (inv : ∀ a u v, K (br a u) v = -K u (br a v))
+    (hit : K y (function.iterate (br f) k x) ≠ 0) (ef : br e f = h) (active : br h x ≠ o) : False
+  have V := L.space
+  set j := k-3 with dj
+  have balance : k = j+2+1 := by omega
+  have low : ∀ l < j+2, br y (function.iterate (br f) l x) = o := by
+    intro l hl
+    exact gap.low.real m o c br L e f h A n D k x X y Y degree same kill (j+2) l hl (by omega)
+  have self : ∀ l < j+2, br x (function.iterate (br f) l x) = o := by
+    intro l hl
+    exact gap.low.real m o c br L e f h A n D k x X x X degree (by intro _; rfl) kill (j+2) l hl (by omega)
+  have dead := gap.central.real m o c br L f x y j low self (by omega)
+  have head := gap.product.real m o c br L e f h A n D k x X y Y (j+2) 2 (by omega) low
+  obtain ⟨t,multiple⟩ := unique _ head
+  have nz : t ≠ 0 := by
+    intro zero
+    apply hit
+    rw [balance,function.iterate_succ]
+    have law := inv f y (function.iterate (br f) (j+2) x)
+    rw [L.skew f y,B.left,B.zo,inv y f,multiple,B.right,zero] at law
+    linear_combination law
+  apply active
+  apply V.sep
+  intro i
+  rw [multiple,L.brt,L.right,L.skew (br f x) e,L.jac e f,ef,X.top,L.right] at dead
+  have eq := congrArg (c i) dead
+  simp only [V.lin,V.zero] at eq
+  rw [V.zero]
+  linear_combination -(1/t)*eq - (c i (br h x))*(mul_inv_cancel.real _ nz)
+
+-- Count a six-string twice for the quintic. For the octic there
+-- is only room for a single nine-string under the contradiction.
++ gap.bound.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (n : ℕ) (D : sl2.Dimension.real m o n)
+    (e f h x : α) (he : br h e = m 2 0 e o) (hf : br h f = m (-2) 0 f o)
+    (ef : br e f = h) (live : x ≠ o) (top : br e x = o)
+    (k : ℕ) (weight : br h x = m (sl2.num.real k) 0 x o)
+    (bound : ℕ) (case : (k = 5 ∧ bound = 18) ∨ (k = 8 ∧ bound = 15)) : bound ≤ n
+  have V := L.space
+  have degree : k = 5 ∨ k = 8 := by omega
+  have A := gap.action.real m o c br L e f h he hf ef
+  have wt : ∀ i, c i (br h x) = sl2.num.real k*c i x := by
+    intro i
+    rw [weight,V.lin]
+    ring
+  have active : br h x ≠ o := by
+    intro dead
+    have pos := sl2.inc.real k 0 (by omega)
+    rw [sl2.base.real] at pos
+    have nz : sl2.num.real k ≠ 0 := by linarith
+    apply live
+    apply V.sep
+    intro i
+    have eq := wt i
+    rw [dead,V.zero] at eq
+    rw [V.zero]
+    linear_combination -(1/sl2.num.real k)*eq - (c i x)*(mul_inv_cancel.real _ nz)
+  have ne : e ≠ o := by
+    intro dead
+    apply active
+    rw [← ef,dead,L.left,L.left]
+  have X := gap.head.real m o c br L e f h A n D k x top wt
+  have T : string.Head.real m o c (br e) (br f) (br h) 2 e := by
+    apply gap.head.real m o c br L e f h A n D 2 e (gap.alt.real m o c br L e)
+    intro i
+    have two : sl2.num.real 2 = 2 := by rfl
+    rw [he,V.lin,two]
+    ring
+  obtain ⟨K,B,sym,inv,nonzero⟩ := gap.form.real m o c br L e f h A n D x active
+  have nz : K e (function.iterate (br f) 2 e) ≠ 0 := by
+    intro bad
+    have eq := B.step e (br f e)
+    have two : br f (br f e) = function.iterate (br f) 2 e := by rfl
+    rw [two,bad,L.skew f e,ef,B.left,B.right,B.zo] at eq
+    apply nonzero
+    linear_combination eq
+  have flip : ∀ u v, K u v = 0 → K v u = 0 := by
+    intro u v dead
+    rw [sym,dead]
+  by_contra short
+  by_cases odd : k = 5
+  · have iso : K x (function.iterate (br f) k x) = 0 := by
+      have five : k = 2*2+1 := by omega
+      rw [five]
+      have eq := sym x (function.iterate (br f) (2*2+1) x)
+      rw [function.iterate_succ,B.step] at eq
+      have move := string.flip.real m o (br f) (br h) K B x 2 (br f x)
+      rw [function.iterate_apply] at move
+      rw [function.iterate_succ]
+      linarith
+    obtain ⟨z,Z,free⟩ := string.double.real m o c (br e) (br f) (br h) A K B n D k x X live flip iso
+    have span : ∀ j < k+1+(k+1), ∃ u i, string.Head.real m o c (br e) (br f) (br h) k u ∧
+        string.push (k+1) (fun i => function.iterate (br f) i x) (br f) z j = function.iterate (br f) i u := by
+      intro j hj
+      by_cases old : j < k+1
+      · exact ⟨x,j,X,by rw [string.push,if_pos old]⟩
+      exact ⟨z,j-(k+1),Z,by rw [string.push,if_neg old]⟩
+    obtain ⟨kill,unique⟩ := gap.room.real m o c (br e) (br f) (br h) A K B n D k _ _ free span (by omega) (by omega) e T ne nz
+    obtain ⟨y,Y,hit⟩ := string.partner.real m o c (br e) (br f) (br h) A K B n D k x X live
+    exact gap.contradiction.real m o c br L e f h A n D k x X y Y degree (by intro bad; omega) kill unique K B sym inv hit ef active
+  have hit : K x (function.iterate (br f) k x) ≠ 0 := by
+    intro iso
+    obtain ⟨u,U,free⟩ := string.double.real m o c (br e) (br f) (br h) A K B n D k x X live flip iso
+    have rank := string.rank.real m o n D _ _ free
+    omega
+  have free := string.first.real m o c (br e) (br f) (br h) A K B n D k x X live
+  have span : ∀ j < k+1, ∃ u i, string.Head.real m o c (br e) (br f) (br h) k u ∧
+      function.iterate (br f) j x = function.iterate (br f) i u := by
+    intro j hj
+    exact ⟨x,j,X,by rfl⟩
+  obtain ⟨kill,unique⟩ := gap.room.real m o c (br e) (br f) (br h) A K B n D k _ _ free span (by omega) (by omega) e T ne nz
+  exact gap.contradiction.real m o c br L e f h A n D k x X x X degree (by intro _; rfl) kill unique K B sym inv hit ef active
+
+-- Work entirely in the adjoint representation, without a matrix model.
++ gap.action.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (e f h : α) (he : br h e = m 2 0 e o) (hf : br h f = m (-2) 0 f o) (ef : br e f = h) :
+    sl2.Action.rat m o c (br e) (br f) (br h)
+  have V := L.space
+  refine ⟨V,L.brt e,L.brt f,L.brt h,L.right e,L.right f,?_,?_,?_⟩
+  · intro i x
+    rw [L.jac h e,he]
+    simp only [L.bl,L.left,V.lin,V.zero] <;> ring
+  · intro i x
+    rw [L.jac h f,hf]
+    simp only [L.bl,L.left,V.lin,V.zero] <;> ring
+  intro i x
+  rw [L.jac e f,ef,V.lin]
+  ring
+
++ gap.head.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (e f h : α) (A : sl2.Action.rat m o c (br e) (br f) (br h))
+    (n : ℕ) (D : sl2.Dimension.rat m o n)
+    (a : ℕ) (x : α) (top : br e x = o) (wt : ∀ i, c i (br h x) = sl2.num.rat a*c i x) :
+    string.Head.rat m o c (br e) (br f) (br h) a x
+  obtain ⟨s,nil⟩ := sl2.nil.rat m o c L.space (br f) (br h) (-2) (by norm_num) A.fm A.hm (L.right h) (by intro i u; rw [A.hf]; ring) (sl2.finite.rat m o c L.space n D (br f) A.fm)
+  exact ⟨top,wt,sl2.bottom.rat m o c (br e) (br f) (br h) A x a top wt s (nil x)⟩
+
++ gap.form.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (e f h : α) (A : sl2.Action.rat m o c (br e) (br f) (br h))
+    (n : ℕ) (D : sl2.Dimension.rat m o n) (x : α) (active : br h x ≠ o) :
+    ∃ K, string.Form.rat m o (br f) (br h) K ∧ (∀ u v, K u v = K v u) ∧
+      (∀ a u v, K (br a u) v = -K u (br a v)) ∧ K h h ≠ 0
+  obtain ⟨b,p,dual,frame,nz⟩ := sl2.trace_live.rat m o c (br e) (br f) (br h) A n D x active
+  obtain ⟨lin,sym,skew⟩ := lie.killing_laws.rat br m n b p dual frame L.bl L.brt L.jac
+  set K := lie.killing.rat br n b p with hk
+  have raw : K h h ≠ 0 := by rw [hk,lie.killing.rat]; exact nz
+  have ko : ∀ w, K o w = 0 := by
+    intro w
+    have zero : m 0 0 o o = o := by
+      apply L.space.sep
+      intro i
+      rw [L.space.lin,L.space.zero]
+      ring
+    have q := lin 0 0 o o w
+    rw [zero] at q
+    linear_combination q
+  use K
+  refine ⟨?_,sym,skew,raw⟩
+  refine ⟨lin,?_,ko,?_,skew f,skew h,?_⟩
+  · intro a b z u v
+    rw [sym,lin,sym u z,sym v z]
+  · intro w
+    rw [sym]
+    exact ko w
+  intro u live
+  obtain ⟨v,hit⟩ := lie.separate.rat br K m u h h (L.simple u live) lin skew raw
+  use v
+  rw [sym]
+  exact hit
+
+-- If there is room for fewer than two additional three-strings,
+-- the marked copy of the adjoint is unique. Every other highest
+-- weight >= 4, apart from k, is excluded by the same rank argument.
++ gap.room.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (E F H : α → α) (A : sl2.Action.rat m o c E F H)
+    (K : α → α → ℚ) (B : string.Form.rat m o F H K)
+    (n : ℕ) (D : sl2.Dimension.rat m o n)
+    (k q : ℕ) (v : ℕ → α) (free : string.free.rat m q v)
+    (span : ∀ j < q, ∃ y i, string.Head.rat m o c E F H k y ∧ v j = function.iterate F i y)
+    (small : n < q+6) (distinct : k ≠ 2)
+    (e : α) (T : string.Head.rat m o c E F H 2 e) (ne : e ≠ o)
+    (nz : K e (function.iterate F 2 e) ≠ 0) :
+    (∀ a, 4 ≤ a → a ≠ k → ∀ x, string.Head.rat m o c E F H a x → x = o) ∧
+    (∀ y, string.Head.rat m o c E F H 2 y → ∃ t : ℚ, y = m t 0 e o)
+  have apart : ∀ j < q, ∃ b y i, string.Head.rat m o c E F H b y ∧ b ≠ 2 ∧ v j = function.iterate F i y := by
+    intro j hj
+    obtain ⟨w,l,W,eq⟩ := span j hj
+    exact ⟨k,w,l,W,distinct,eq⟩
+  constructor
+  · intro a high diff x X
+    by_contra live
+    have first := string.next.rat m o c E F H A K B n D 2 e T ne q v free apart
+    have all : string.free.rat m (q+(2+1)+(a+1)) (string.push (q+(2+1)) (string.push q v F e) F x) := by
+      apply string.next.rat m o c E F H A K B n D a x X live _ _ first
+      intro j hj
+      by_cases old : j < q
+      · obtain ⟨w,l,W,eq⟩ := span j old
+        exact ⟨k,w,l,W,by omega,by rw [string.push,if_pos old,eq]⟩
+      exact ⟨2,e,j-q,T,by omega,by rw [string.push,if_neg old]⟩
+    have rank := string.rank.rat m o n D _ _ all
+    omega
+  intro y Y
+  set t := K e (function.iterate F 2 y)*(1/K e (function.iterate F 2 e)) with ht
+  set z := m 1 (-t) y e with hz
+  have Z : string.Head.rat m o c E F H 2 z := by
+    refine ⟨?_,?_,?_⟩
+    · apply A.space.sep
+      intro i
+      simp only [hz,A.em,T.top,Y.top,A.space.lin,A.space.zero] <;> ring
+    · intro i
+      simp only [hz,A.hm,A.space.lin,T.wt,Y.wt] <;> ring
+    apply A.space.sep
+    intro i
+    rw [hz,sl2.power.rat m F A.fm,T.bot,Y.bot,A.space.lin,A.space.zero]
+    ring
+  have orth : K e (function.iterate F 2 z) = 0 := by
+    rw [hz,sl2.power.rat m F A.fm,B.right,ht]
+    linear_combination -(K e (function.iterate F 2 y))*(mul_inv_cancel.rat _ nz)
+  have dead : z = o := by
+    by_contra live
+    have first := string.next.rat m o c E F H A K B n D 2 z Z live q v free apart
+    have all : string.free.rat m (q+(2+1)+(2+1)) (string.push (q+(2+1)) (string.push q v F z) F e) := by
+      apply string.append.rat m o c E F H A K B 2 e e T T nz _ _ first
+      intro i j hj
+      by_cases old : j < q
+      · rw [string.push,if_pos old]
+        obtain ⟨w,l,W,eq⟩ := span j old
+        rw [eq]
+        by_contra hit
+        have bad := string.support.rat m o c E F H A K B 2 k e w T W i l hit
+        exact distinct bad.1.symm
+      rw [string.push,if_neg old]
+      exact string.orthogonal.rat m o c E F H A K B 2 e z T Z orth i (j-q)
+    have rank := string.rank.rat m o n D _ _ all
+    omega
+  use t
+  apply A.space.sep
+  intro i
+  have eq : c i z = c i o := by rw [dead]
+  rw [hz,A.space.lin,A.space.zero] at eq
+  rw [A.space.lin]
+  linear_combination eq
+
++ gap.shift.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (f u v : α) (zero : br u v = o) :
+    br (br f u) v = m (-1) 0 (br u (br f v)) o
+  have V := L.space
+  apply V.sep
+  intro i
+  have eq : c i (br f (br u v)) = c i o := by rw [zero,L.right]
+  rw [L.jac,V.lin,V.zero] at eq
+  rw [V.lin]
+  linear_combination eq
+
++ gap.alt.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br) (u : α) : br u u = o
+  have V := L.space
+  apply V.sep
+  intro i
+  have eq : c i (br u u) = c i (m (-1) 0 (br u u) o) := by rw [← L.skew u u]
+  rw [V.lin,V.zero] at eq
+  rw [V.zero]
+  linear_combination (1/2)*eq
+
+-- The weight-eight overlap with the original string is symmetric
+-- in the two entries. Alternation kills it.
++ gap.middle.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (f x : α) (prev : ∀ j < 4, br x (function.iterate (br f) j x) = o) :
+    br x (function.iterate (br f) 4 x) = o
+  have V := L.space
+  have three : 2+1 = 3 := by rfl
+  have p := prev 2 (by omega)
+  have q := prev 3 (by omega)
+  have a : br (br f x) (function.iterate (br f) 2 x) = o := by
+    rw [gap.shift.rat m o c br L f x (function.iterate (br f) 2 x) p,← function.iterate_succ,three,q]
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  have b := gap.shift.rat m o c br L f (br f x) _ a
+  have d := gap.shift.rat m o c br L f x _ q
+  have two : br f (br f x) = function.iterate (br f) 2 x := by rfl
+  rw [two,gap.alt.rat m o c br L,← function.iterate_succ,three,d] at b
+  apply V.sep
+  intro i
+  have eq := congrArg (c i) b
+  simp only [V.lin,V.zero] at eq
+  rw [V.zero]
+  have four : 4 = 3+1 := by rfl
+  rw [four,function.iterate_succ]
+  linear_combination -eq
+
++ gap.product.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (e f h : α) (A : sl2.Action.rat m o c (br e) (br f) (br h))
+    (n : ℕ) (D : sl2.Dimension.rat m o n) (k : ℕ)
+    (x : α) (X : string.Head.rat m o c (br e) (br f) (br h) k x)
+    (y : α) (Y : string.Head.rat m o c (br e) (br f) (br h) k y)
+    (j a : ℕ) (balance : a+(j+j) = k+k)
+    (prev : ∀ l < j, br y (function.iterate (br f) l x) = o) :
+    string.Head.rat m o c (br e) (br f) (br h) a (br y (function.iterate (br f) j x))
+  have V := L.space
+  apply gap.head.rat m o c br L e f h A n D a
+  · rw [L.jac e y,Y.top,L.left]
+    have dead : br y (br e (function.iterate (br f) j x)) = o := by
+      by_cases z : j = 0
+      · rw [z,function.iterate_zero,X.top,L.right]
+      set l := j-1 with dl
+      have eq : j = l+1 := by omega
+      rw [eq,sl2.ladder.rat m o c (br e) (br f) (br h) A x _ X.top X.wt,L.brt,prev l (by omega),L.right]
+      apply V.sep
+      intro i
+      rw [V.lin,V.zero]
+      ring
+    rw [dead]
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  have eq : sl2.num.rat a + (sl2.num.rat j+sl2.num.rat j) = sl2.num.rat k+sl2.num.rat k := by
+    rw [← string.add.rat,← string.add.rat,balance,string.add.rat]
+  have wy : br h y = m (sl2.num.rat k) 0 y o := by
+    apply V.sep
+    intro i
+    rw [Y.wt,V.lin]
+    ring
+  have wx : br h (function.iterate (br f) j x) = m (sl2.num.rat a-sl2.num.rat k) 0 (function.iterate (br f) j x) o := by
+    apply V.sep
+    intro i
+    rw [sl2.weights.rat m o c (br e) (br f) (br h) A x _ X.wt,V.lin]
+    linear_combination -(c i (function.iterate (br f) j x))*eq
+  intro i
+  rw [L.jac h y,wy,wx,L.bl,L.brt,L.left,L.right,V.lin,V.lin,V.lin]
+  ring
+
++ gap.low.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (e f h : α) (A : sl2.Action.rat m o c (br e) (br f) (br h))
+    (n : ℕ) (D : sl2.Dimension.rat m o n) (k : ℕ)
+    (x : α) (X : string.Head.rat m o c (br e) (br f) (br h) k x)
+    (y : α) (Y : string.Head.rat m o c (br e) (br f) (br h) k y)
+    (degree : k = 5 ∨ k = 8) (same : k = 8 → y = x)
+    (kill : ∀ a, 4 ≤ a → a ≠ k → ∀ u, string.Head.rat m o c (br e) (br f) (br h) a u → u = o) :
+    ∀ j : ℕ, ∀ l < j, l+1 < k → br y (function.iterate (br f) l x) = o
+  intro j
+  induction j with l hl lt j ih l hl lt
+  · omega
+  by_cases old : l < j
+  · exact ih l old lt
+  have prev : ∀ i < l, br y (function.iterate (br f) i x) = o := by
+    intro i hi
+    exact ih i (by omega) (by omega)
+  by_cases mid : k+k = k+(l+l)
+  · have eq : l = 4 := by omega
+    rw [same (by omega),eq]
+    rw [same (by omega),eq] at prev
+    exact gap.middle.rat m o c br L f x prev
+  apply kill (k+k-(l+l)) (by omega) (by omega)
+  exact gap.product.rat m o c br L e f h A n D k x X y Y l _ (by omega) prev
+
++ gap.twice.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (f y v : α) (a : br y v = o) (b : br y (br f v) = o) :
+    br (br f (br f y)) v = br y (br f (br f v))
+  have V := L.space
+  have zero : br (br f y) v = o := by
+    rw [gap.shift.rat m o c br L f y v a,b]
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  rw [gap.shift.rat m o c br L f _ _ zero,gap.shift.rat m o c br L f y _ b]
+  apply V.sep
+  intro i
+  rw [V.lin,V.lin]
+  ring
+
+-- Shift the first two lowering operators onto y. Both factors
+-- now commute with F x, so Jacobi forces their bracket to do so.
++ gap.central.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (f x y : α) (j : ℕ)
+    (low : ∀ l < j+2, br y (function.iterate (br f) l x) = o)
+    (self : ∀ l < j+2, br x (function.iterate (br f) l x) = o)
+    (large : 2 ≤ j) :
+    br (br f x) (br y (function.iterate (br f) (j+2) x)) = o
+  have V := L.space
+  have first : br (br f (br f y)) (br f x) = o := by
+    have a : br y (br f x) = o := low 1 (by omega)
+    have b : br y (br f (br f x)) = o := low 2 (by omega)
+    rw [gap.twice.rat m o c br L f y _ a b]
+    exact low 3 (by omega)
+  have second : br (br f x) (function.iterate (br f) j x) = o := by
+    rw [gap.shift.rat m o c br L f x _ (self j (by omega)),← function.iterate_succ,self (j+1) (by omega)]
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  have eq : br (br f (br f y)) (function.iterate (br f) j x) = br y (function.iterate (br f) (j+2) x) :=
+    gap.twice.rat m o c br L f y _ (low j (by omega)) (low (j+1) (by omega))
+  rw [← eq,L.jac (br f x),L.skew (br f x) (br f (br f y)),first,second]
+  apply V.sep
+  intro i
+  simp only [L.bl,L.left,L.right,V.lin,V.zero] <;> ring
+
++ gap.contradiction.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (e f h : α) (A : sl2.Action.rat m o c (br e) (br f) (br h))
+    (n : ℕ) (D : sl2.Dimension.rat m o n) (k : ℕ)
+    (x : α) (X : string.Head.rat m o c (br e) (br f) (br h) k x)
+    (y : α) (Y : string.Head.rat m o c (br e) (br f) (br h) k y)
+    (degree : k = 5 ∨ k = 8) (same : k = 8 → y = x)
+    (kill : ∀ a, 4 ≤ a → a ≠ k → ∀ u, string.Head.rat m o c (br e) (br f) (br h) a u → u = o)
+    (unique : ∀ u, string.Head.rat m o c (br e) (br f) (br h) 2 u → ∃ t : ℚ, u = m t 0 e o)
+    (K : α → α → ℚ) (B : string.Form.rat m o (br f) (br h) K)
+    (sym : ∀ u v, K u v = K v u) (inv : ∀ a u v, K (br a u) v = -K u (br a v))
+    (hit : K y (function.iterate (br f) k x) ≠ 0) (ef : br e f = h) (active : br h x ≠ o) : False
+  have V := L.space
+  set j := k-3 with dj
+  have balance : k = j+2+1 := by omega
+  have low : ∀ l < j+2, br y (function.iterate (br f) l x) = o := by
+    intro l hl
+    exact gap.low.rat m o c br L e f h A n D k x X y Y degree same kill (j+2) l hl (by omega)
+  have self : ∀ l < j+2, br x (function.iterate (br f) l x) = o := by
+    intro l hl
+    exact gap.low.rat m o c br L e f h A n D k x X x X degree (by intro _; rfl) kill (j+2) l hl (by omega)
+  have dead := gap.central.rat m o c br L f x y j low self (by omega)
+  have head := gap.product.rat m o c br L e f h A n D k x X y Y (j+2) 2 (by omega) low
+  obtain ⟨t,multiple⟩ := unique _ head
+  have nz : t ≠ 0 := by
+    intro zero
+    apply hit
+    rw [balance,function.iterate_succ]
+    have law := inv f y (function.iterate (br f) (j+2) x)
+    rw [L.skew f y,B.left,B.zo,inv y f,multiple,B.right,zero] at law
+    linear_combination law
+  apply active
+  apply V.sep
+  intro i
+  rw [multiple,L.brt,L.right,L.skew (br f x) e,L.jac e f,ef,X.top,L.right] at dead
+  have eq := congrArg (c i) dead
+  simp only [V.lin,V.zero] at eq
+  rw [V.zero]
+  linear_combination -(1/t)*eq - (c i (br h x))*(mul_inv_cancel.rat _ nz)
+
+-- Count a six-string twice for the quintic. For the octic there
+-- is only room for a single nine-string under the contradiction.
++ gap.bound.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (n : ℕ) (D : sl2.Dimension.rat m o n)
+    (e f h x : α) (he : br h e = m 2 0 e o) (hf : br h f = m (-2) 0 f o)
+    (ef : br e f = h) (live : x ≠ o) (top : br e x = o)
+    (k : ℕ) (weight : br h x = m (sl2.num.rat k) 0 x o)
+    (bound : ℕ) (case : (k = 5 ∧ bound = 18) ∨ (k = 8 ∧ bound = 15)) : bound ≤ n
+  have V := L.space
+  have degree : k = 5 ∨ k = 8 := by omega
+  have A := gap.action.rat m o c br L e f h he hf ef
+  have wt : ∀ i, c i (br h x) = sl2.num.rat k*c i x := by
+    intro i
+    rw [weight,V.lin]
+    ring
+  have active : br h x ≠ o := by
+    intro dead
+    have pos := sl2.inc.rat k 0 (by omega)
+    rw [sl2.base.rat] at pos
+    have nz : sl2.num.rat k ≠ 0 := by linarith
+    apply live
+    apply V.sep
+    intro i
+    have eq := wt i
+    rw [dead,V.zero] at eq
+    rw [V.zero]
+    linear_combination -(1/sl2.num.rat k)*eq - (c i x)*(mul_inv_cancel.rat _ nz)
+  have ne : e ≠ o := by
+    intro dead
+    apply active
+    rw [← ef,dead,L.left,L.left]
+  have X := gap.head.rat m o c br L e f h A n D k x top wt
+  have T : string.Head.rat m o c (br e) (br f) (br h) 2 e := by
+    apply gap.head.rat m o c br L e f h A n D 2 e (gap.alt.rat m o c br L e)
+    intro i
+    have two : sl2.num.rat 2 = 2 := by rfl
+    rw [he,V.lin,two]
+    ring
+  obtain ⟨K,B,sym,inv,nonzero⟩ := gap.form.rat m o c br L e f h A n D x active
+  have nz : K e (function.iterate (br f) 2 e) ≠ 0 := by
+    intro bad
+    have eq := B.step e (br f e)
+    have two : br f (br f e) = function.iterate (br f) 2 e := by rfl
+    rw [two,bad,L.skew f e,ef,B.left,B.right,B.zo] at eq
+    apply nonzero
+    linear_combination eq
+  have flip : ∀ u v, K u v = 0 → K v u = 0 := by
+    intro u v dead
+    rw [sym,dead]
+  by_contra short
+  by_cases odd : k = 5
+  · have iso : K x (function.iterate (br f) k x) = 0 := by
+      have five : k = 2*2+1 := by omega
+      rw [five]
+      have eq := sym x (function.iterate (br f) (2*2+1) x)
+      rw [function.iterate_succ,B.step] at eq
+      have move := string.flip.rat m o (br f) (br h) K B x 2 (br f x)
+      rw [function.iterate_apply] at move
+      rw [function.iterate_succ]
+      linarith
+    obtain ⟨z,Z,free⟩ := string.double.rat m o c (br e) (br f) (br h) A K B n D k x X live flip iso
+    have span : ∀ j < k+1+(k+1), ∃ u i, string.Head.rat m o c (br e) (br f) (br h) k u ∧
+        string.push (k+1) (fun i => function.iterate (br f) i x) (br f) z j = function.iterate (br f) i u := by
+      intro j hj
+      by_cases old : j < k+1
+      · exact ⟨x,j,X,by rw [string.push,if_pos old]⟩
+      exact ⟨z,j-(k+1),Z,by rw [string.push,if_neg old]⟩
+    obtain ⟨kill,unique⟩ := gap.room.rat m o c (br e) (br f) (br h) A K B n D k _ _ free span (by omega) (by omega) e T ne nz
+    obtain ⟨y,Y,hit⟩ := string.partner.rat m o c (br e) (br f) (br h) A K B n D k x X live
+    exact gap.contradiction.rat m o c br L e f h A n D k x X y Y degree (by intro bad; omega) kill unique K B sym inv hit ef active
+  have hit : K x (function.iterate (br f) k x) ≠ 0 := by
+    intro iso
+    obtain ⟨u,U,free⟩ := string.double.rat m o c (br e) (br f) (br h) A K B n D k x X live flip iso
+    have rank := string.rank.rat m o n D _ _ free
+    omega
+  have free := string.first.rat m o c (br e) (br f) (br h) A K B n D k x X live
+  have span : ∀ j < k+1, ∃ u i, string.Head.rat m o c (br e) (br f) (br h) k u ∧
+      function.iterate (br f) j x = function.iterate (br f) i u := by
+    intro j hj
+    exact ⟨x,j,X,by rfl⟩
+  obtain ⟨kill,unique⟩ := gap.room.rat m o c (br e) (br f) (br h) A K B n D k _ _ free span (by omega) (by omega) e T ne nz
+  exact gap.contradiction.rat m o c br L e f h A n D k x X x X degree (by intro _; rfl) kill unique K B sym inv hit ef active

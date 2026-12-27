@@ -963,6 +963,8 @@
       raise "form: unused axis"
 
 + ExtensionCertificate < ExceptionalCertificate
+  ro :uses_strings
+
   -> new(@source,@g,@ty,poly,height = nil,max_copies = 4,@dimension = nil,cross = false,simple = false)
     @unrestricted = cross == :unrestricted
     @field = @ty.name == "rat" ? "ℚ" : "ℝ"
@@ -1440,8 +1442,11 @@
       gap = MetricGap.new(@source+"Grade",@source+"Stab",@ty,@lines,action).discover()
       if gap == nil || total(false) == nil
         return nil
-      gap.emit()
-      @lines.push("-- [@name] minimum via metric normal form [@n]")
+      @uses_strings = gap.emit()
+      if @uses_strings
+        @lines.push("-- [@name] minimum via sl2 strings [@n]")
+      else
+        @lines.push("-- [@name] minimum via metric normal form [@n]")
       return @lines.join("\n")
     nil
 

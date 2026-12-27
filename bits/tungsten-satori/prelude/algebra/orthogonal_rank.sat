@@ -1,0 +1,237 @@
+-- Two steps of symmetric elimination in arbitrary signature.
+-- If there is no pivot left the residual form is alternating as well
+-- as symmetric, so it vanishes by polarization. Zero pads a missing slot.
+import finite_rank
+
++ ortho.pivot.rat (m : ℚ → ℚ → α → α → α) (o : α) (K : α → α → ℚ)
+    (sym : ∀ x y, K x y = K y x) (lin : ∀ a b x y z, K (m a b x y) z = a*K x z + b*K y z)
+    (zero : ∀ x, K o x = 0)
+    (S : α → Prop) (so : S o) :
+    ∃ (a : α) (r : ℚ), S a ∧ (∀ x, K (m 1 (-r*K x a) x a) a = 0) ∧
+      ((∃ u, S u ∧ K u u ≠ 0) → K a a ≠ 0)
+  by_cases hit : ∃ u, S u ∧ K u u ≠ 0
+  · obtain ⟨u,su,nu⟩ := hit
+    use u, 1/K u u
+    refine ⟨su,?_,by intro h; exact nu⟩
+    intro x
+    rw [lin]
+    linear_combination -(K x u)*(mul_inv_cancel.rat _ nu)
+  use o,0
+  refine ⟨so,?_,by intro h; exact False.elim (hit h)⟩
+  intro x
+  rw [lin, sym x o, zero]
+  ring
+
++ ortho.plane.rat (m : ℚ → ℚ → α → α → α) (o : α) (K : α → α → ℚ)
+    (sym : ∀ x y, K x y = K y x) (lin : ∀ a b x y z, K (m a b x y) z = a*K x z + b*K y z)
+    (zero : ∀ x, K o x = 0)
+    (S : α → Prop) (so : S o) (add : ∀ a b x y, S x → S y → S (m a b x y))
+    (small : ∀ a b d, S a → S b → S d → K b a = 0 → K d a = 0 → K d b = 0 →
+      K a a ≠ 0 → K b b ≠ 0 → K d d ≠ 0 → False) :
+    ∃ (a b : α) (r s : ℚ), S a ∧ S b ∧
+      (∀ x y, S x → S y → K x y = r*K x a*K y a + s*K x b*K y b)
+  obtain ⟨a,r,sa,pa,na⟩ := ortho.pivot.rat m o K sym lin zero S so
+  obtain ⟨b,s,sb,pb,nb⟩ := ortho.pivot.rat m o K sym lin zero (fun x => S x ∧ K x a = 0) ⟨so,zero a⟩
+  obtain ⟨bb,ba⟩ := sb
+  have vanish : ∀ d, S d → K d a = 0 → K d b = 0 → K d d = 0 := by
+    intro d sd da db
+    by_contra nd
+    exact small a b d sa bb sd ba da db (na ⟨d,sd,nd⟩) (nb ⟨d,⟨sd,da⟩,nd⟩) nd
+  have diag : ∀ x, S x → K x x = r*K x a*K x a + s*K x b*K x b := by
+    intro x sx
+    set y := m 1 (-r*K x a) x a with hy
+    set d := m 1 (-s*K y b) y b with hd
+    have sy : S y := by rw [hy]; exact add _ _ _ _ sx sa
+    have ya : K y a = 0 := by rw [hy]; exact pa x
+    have sd : S d := by rw [hd]; exact add _ _ _ _ sy bb
+    have da : K d a = 0 := by rw [hd, lin, ya, ba]; ring
+    have db : K d b = 0 := by rw [hd]; exact pb y
+    have dy : K d y = 0 := by
+      have eq := vanish d sd da db
+      rw [hd, lin, sym y (m 1 (-s*K y b) y b), sym b (m 1 (-s*K y b) y b)] at eq
+      rw [← hd,db] at eq
+      linear_combination eq
+    have dx : K d x = 0 := by
+      rw [hy, sym, lin, sym a d, da, sym x d] at dy
+      linear_combination dy
+    rw [hd, lin, hy, lin, lin, sym a b, ba, sym a x, sym b x] at dx
+    linear_combination dx
+  use a,b,r,s
+  refine ⟨sa,bb,?_⟩
+  intro x y sx sy
+  have cross := diag (m 1 1 x y) (add 1 1 x y sx sy)
+  have right : ∀ a b u v z, K z (m a b u v) = a*K u z + b*K v z := by
+    intro a b u v z
+    rw [sym, lin]
+  simp only [lin, right, sym y x] at cross
+  linear_combination (1/2)*cross - (1/2)*(diag x sx) - (1/2)*(diag y sy)
+
++ ortho.rank.rat (m : ℚ → ℚ → α → α → α) (o : α) (K : α → α → ℚ)
+    (sym : ∀ x y, K x y = K y x) (lin : ∀ a b x y z, K (m a b x y) z = a*K x z + b*K y z)
+    (zero : ∀ x, K o x = 0)
+    (n k : ℕ) (e : ℕ → α) (co : ℕ → α → ℚ)
+    (frame : ∀ f : α → ℚ, (∀ r s x y, f (m r s x y) = r*f x + s*f y) →
+      ∀ z, (∑ j < n, f (e j)*co j z) = f z)
+    (send : (ℕ → ℚ) → α) (test : (ℕ → ℚ) → α → ℚ)
+    (linear : ∀ t r s x y, test t (m r s x y) = r*test t x + s*test t y)
+    (recover : ∀ t x, test t (send x) = ∑ j < k, t (j+1)*x (j+1))
+    (S : α → Prop) (kill : ∀ x, S x → ∀ t, test t x = 0)
+    (orth : ∀ x, S x → ∀ t, K (send t) x = 0)
+    (a b d : α) (sa : S a) (sb : S b) (sd : S d)
+    (ba : K b a = 0) (da : K d a = 0) (db : K d b = 0)
+    (na : K a a ≠ 0) (nb : K b b ≠ 0) (nd : K d d ≠ 0) :
+    k+1+1+1 ≤ n
+  apply rank.response.rat m n (k+1+1+1) e co frame (fun t z => test t z + t (k+1)*(1/K a a)*K z a + t (k+1+1)*(1/K b b)*K z b + t (k+1+1+1)*(1/K d d)*K z d) (fun x => m 1 (x (k+1+1+1)) (m 1 (x (k+1+1)) (m 1 (x (k+1)) (send x) a) b) d)
+  · intro t r s x y
+    rw [linear, lin, lin, lin]
+    ring
+  · intro t x
+    rw [sum_below_succ, sum_below_succ, sum_below_succ]
+    simp only [linear, lin, recover, kill a sa, kill b sb, kill d sd, orth a sa, orth b sb, orth d sd, sym a b, sym a d, sym b d, ba, da, db]
+    linear_combination (t (k+1)*x (k+1))*(mul_inv_cancel.rat _ na) + (t (k+1+1)*x (k+1+1))*(mul_inv_cancel.rat _ nb) + (t (k+1+1+1)*x (k+1+1+1))*(mul_inv_cancel.rat _ nd)
+
++ ortho.complete.rat (m : ℚ → ℚ → α → α → α) (o : α) (K : α → α → ℚ)
+    (sym : ∀ x y, K x y = K y x) (lin : ∀ a b x y z, K (m a b x y) z = a*K x z + b*K y z)
+    (zero : ∀ x, K o x = 0)
+    (n k : ℕ) (e : ℕ → α) (co : ℕ → α → ℚ)
+    (frame : ∀ f : α → ℚ, (∀ r s x y, f (m r s x y) = r*f x + s*f y) →
+      ∀ z, (∑ j < n, f (e j)*co j z) = f z)
+    (send : (ℕ → ℚ) → α) (test : (ℕ → ℚ) → α → ℚ)
+    (linear : ∀ t r s x y, test t (m r s x y) = r*test t x + s*test t y)
+    (recover : ∀ t x, test t (send x) = ∑ j < k, t (j+1)*x (j+1))
+    (S : α → Prop) (so : S o) (add : ∀ a b x y, S x → S y → S (m a b x y))
+    (kill : ∀ x, S x → ∀ t, test t x = 0)
+    (orth : ∀ x, S x → ∀ t, K (send t) x = 0)
+    (p : α → ℕ → ℚ) (res : ∀ x, S (m 1 (-1) x (send (p x)))) (small : n < k+1+1+1) :
+    ∃ (a b : α) (r s : ℚ), S a ∧ S b ∧
+      (∀ x y, K x y = K (send (p x)) y + r*K x a*K y a + s*K x b*K y b)
+  have bound : ∀ a b d, S a → S b → S d → K b a = 0 → K d a = 0 → K d b = 0 →
+      K a a ≠ 0 → K b b ≠ 0 → K d d ≠ 0 → False := by
+    intro a b d sa sb sd ba da db na nb nd
+    have h := ortho.rank.rat m o K sym lin zero n k e co frame send test linear recover S kill orth a b d sa sb sd ba da db na nb nd
+    omega
+  obtain ⟨a,b,r,s,sa,sb,plane⟩ := ortho.plane.rat m o K sym lin zero S so add bound
+  use a,b,r,s
+  refine ⟨sa,sb,?_⟩
+  intro x y
+  have eq := plane _ _ (res x) (res y)
+  rw [sym (m 1 (-1) x (send (p x))) (m 1 (-1) y (send (p y))), lin, orth _ (res x), sym y] at eq
+  simp only [lin, orth a sa, orth b sb] at eq
+  linear_combination eq
+
+-- Over the reals.
++ ortho.pivot.real (m : ℝ → ℝ → α → α → α) (o : α) (K : α → α → ℝ)
+    (sym : ∀ x y, K x y = K y x) (lin : ∀ a b x y z, K (m a b x y) z = a*K x z + b*K y z)
+    (zero : ∀ x, K o x = 0)
+    (S : α → Prop) (so : S o) :
+    ∃ (a : α) (r : ℝ), S a ∧ (∀ x, K (m 1 (-r*K x a) x a) a = 0) ∧
+      ((∃ u, S u ∧ K u u ≠ 0) → K a a ≠ 0)
+  by_cases hit : ∃ u, S u ∧ K u u ≠ 0
+  · obtain ⟨u,su,nu⟩ := hit
+    use u, 1/K u u
+    refine ⟨su,?_,by intro h; exact nu⟩
+    intro x
+    rw [lin]
+    linear_combination -(K x u)*(mul_inv_cancel.real _ nu)
+  use o,0
+  refine ⟨so,?_,by intro h; exact False.elim (hit h)⟩
+  intro x
+  rw [lin, sym x o, zero]
+  ring
+
++ ortho.plane.real (m : ℝ → ℝ → α → α → α) (o : α) (K : α → α → ℝ)
+    (sym : ∀ x y, K x y = K y x) (lin : ∀ a b x y z, K (m a b x y) z = a*K x z + b*K y z)
+    (zero : ∀ x, K o x = 0)
+    (S : α → Prop) (so : S o) (add : ∀ a b x y, S x → S y → S (m a b x y))
+    (small : ∀ a b d, S a → S b → S d → K b a = 0 → K d a = 0 → K d b = 0 →
+      K a a ≠ 0 → K b b ≠ 0 → K d d ≠ 0 → False) :
+    ∃ (a b : α) (r s : ℝ), S a ∧ S b ∧
+      (∀ x y, S x → S y → K x y = r*K x a*K y a + s*K x b*K y b)
+  obtain ⟨a,r,sa,pa,na⟩ := ortho.pivot.real m o K sym lin zero S so
+  obtain ⟨b,s,sb,pb,nb⟩ := ortho.pivot.real m o K sym lin zero (fun x => S x ∧ K x a = 0) ⟨so,zero a⟩
+  obtain ⟨bb,ba⟩ := sb
+  have vanish : ∀ d, S d → K d a = 0 → K d b = 0 → K d d = 0 := by
+    intro d sd da db
+    by_contra nd
+    exact small a b d sa bb sd ba da db (na ⟨d,sd,nd⟩) (nb ⟨d,⟨sd,da⟩,nd⟩) nd
+  have diag : ∀ x, S x → K x x = r*K x a*K x a + s*K x b*K x b := by
+    intro x sx
+    set y := m 1 (-r*K x a) x a with hy
+    set d := m 1 (-s*K y b) y b with hd
+    have sy : S y := by rw [hy]; exact add _ _ _ _ sx sa
+    have ya : K y a = 0 := by rw [hy]; exact pa x
+    have sd : S d := by rw [hd]; exact add _ _ _ _ sy bb
+    have da : K d a = 0 := by rw [hd, lin, ya, ba]; ring
+    have db : K d b = 0 := by rw [hd]; exact pb y
+    have dy : K d y = 0 := by
+      have eq := vanish d sd da db
+      rw [hd, lin, sym y (m 1 (-s*K y b) y b), sym b (m 1 (-s*K y b) y b)] at eq
+      rw [← hd,db] at eq
+      linear_combination eq
+    have dx : K d x = 0 := by
+      rw [hy, sym, lin, sym a d, da, sym x d] at dy
+      linear_combination dy
+    rw [hd, lin, hy, lin, lin, sym a b, ba, sym a x, sym b x] at dx
+    linear_combination dx
+  use a,b,r,s
+  refine ⟨sa,bb,?_⟩
+  intro x y sx sy
+  have cross := diag (m 1 1 x y) (add 1 1 x y sx sy)
+  have right : ∀ a b u v z, K z (m a b u v) = a*K u z + b*K v z := by
+    intro a b u v z
+    rw [sym, lin]
+  simp only [lin, right, sym y x] at cross
+  linear_combination (1/2)*cross - (1/2)*(diag x sx) - (1/2)*(diag y sy)
+
++ ortho.rank.real (m : ℝ → ℝ → α → α → α) (o : α) (K : α → α → ℝ)
+    (sym : ∀ x y, K x y = K y x) (lin : ∀ a b x y z, K (m a b x y) z = a*K x z + b*K y z)
+    (zero : ∀ x, K o x = 0)
+    (n k : ℕ) (e : ℕ → α) (co : ℕ → α → ℝ)
+    (frame : ∀ f : α → ℝ, (∀ r s x y, f (m r s x y) = r*f x + s*f y) →
+      ∀ z, (∑ j < n, f (e j)*co j z) = f z)
+    (send : (ℕ → ℝ) → α) (test : (ℕ → ℝ) → α → ℝ)
+    (linear : ∀ t r s x y, test t (m r s x y) = r*test t x + s*test t y)
+    (recover : ∀ t x, test t (send x) = ∑ j < k, t (j+1)*x (j+1))
+    (S : α → Prop) (kill : ∀ x, S x → ∀ t, test t x = 0)
+    (orth : ∀ x, S x → ∀ t, K (send t) x = 0)
+    (a b d : α) (sa : S a) (sb : S b) (sd : S d)
+    (ba : K b a = 0) (da : K d a = 0) (db : K d b = 0)
+    (na : K a a ≠ 0) (nb : K b b ≠ 0) (nd : K d d ≠ 0) :
+    k+1+1+1 ≤ n
+  apply rank.response.real m n (k+1+1+1) e co frame (fun t z => test t z + t (k+1)*(1/K a a)*K z a + t (k+1+1)*(1/K b b)*K z b + t (k+1+1+1)*(1/K d d)*K z d) (fun x => m 1 (x (k+1+1+1)) (m 1 (x (k+1+1)) (m 1 (x (k+1)) (send x) a) b) d)
+  · intro t r s x y
+    rw [linear, lin, lin, lin]
+    ring
+  · intro t x
+    rw [sum_below_succ, sum_below_succ, sum_below_succ]
+    simp only [linear, lin, recover, kill a sa, kill b sb, kill d sd, orth a sa, orth b sb, orth d sd, sym a b, sym a d, sym b d, ba, da, db]
+    linear_combination (t (k+1)*x (k+1))*(mul_inv_cancel.real _ na) + (t (k+1+1)*x (k+1+1))*(mul_inv_cancel.real _ nb) + (t (k+1+1+1)*x (k+1+1+1))*(mul_inv_cancel.real _ nd)
+
++ ortho.complete.real (m : ℝ → ℝ → α → α → α) (o : α) (K : α → α → ℝ)
+    (sym : ∀ x y, K x y = K y x) (lin : ∀ a b x y z, K (m a b x y) z = a*K x z + b*K y z)
+    (zero : ∀ x, K o x = 0)
+    (n k : ℕ) (e : ℕ → α) (co : ℕ → α → ℝ)
+    (frame : ∀ f : α → ℝ, (∀ r s x y, f (m r s x y) = r*f x + s*f y) →
+      ∀ z, (∑ j < n, f (e j)*co j z) = f z)
+    (send : (ℕ → ℝ) → α) (test : (ℕ → ℝ) → α → ℝ)
+    (linear : ∀ t r s x y, test t (m r s x y) = r*test t x + s*test t y)
+    (recover : ∀ t x, test t (send x) = ∑ j < k, t (j+1)*x (j+1))
+    (S : α → Prop) (so : S o) (add : ∀ a b x y, S x → S y → S (m a b x y))
+    (kill : ∀ x, S x → ∀ t, test t x = 0)
+    (orth : ∀ x, S x → ∀ t, K (send t) x = 0)
+    (p : α → ℕ → ℝ) (res : ∀ x, S (m 1 (-1) x (send (p x)))) (small : n < k+1+1+1) :
+    ∃ (a b : α) (r s : ℝ), S a ∧ S b ∧
+      (∀ x y, K x y = K (send (p x)) y + r*K x a*K y a + s*K x b*K y b)
+  have bound : ∀ a b d, S a → S b → S d → K b a = 0 → K d a = 0 → K d b = 0 →
+      K a a ≠ 0 → K b b ≠ 0 → K d d ≠ 0 → False := by
+    intro a b d sa sb sd ba da db na nb nd
+    have h := ortho.rank.real m o K sym lin zero n k e co frame send test linear recover S kill orth a b d sa sb sd ba da db na nb nd
+    omega
+  obtain ⟨a,b,r,s,sa,sb,plane⟩ := ortho.plane.real m o K sym lin zero S so add bound
+  use a,b,r,s
+  refine ⟨sa,sb,?_⟩
+  intro x y
+  have eq := plane _ _ (res x) (res y)
+  rw [sym (m 1 (-1) x (send (p x))) (m 1 (-1) y (send (p y))), lin, orth _ (res x), sym y] at eq
+  simp only [lin, orth a sa, orth b sb] at eq
+  linear_combination eq

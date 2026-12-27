@@ -1,0 +1,706 @@
+-- Complete reducibility in the invariant-complement formulation.
+-- Stability under E and F implies stability under their commutator H.
+import algebra.sl2
+
+-- A string is simple. In any nonzero linear combination the last
+-- nonzero coefficient survives a matching number of applications of
+-- E. This isolates the head in every submodule meeting the string.
++ sl2.past.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (E F H : α → α) (A : sl2.Action.rat m o c E F H)
+    (v : α) (k : ℕ) (top : E v = o) (wt : ∀ i, c i (H v) = sl2.num.rat k*c i v)
+    (n j : ℕ) (hj : j ≤ k) (lt : j < n) : function.iterate E n (function.iterate F j v) = o
+  obtain ⟨a,nz,hit⟩ := sl2.raise.rat m o c E F H A v k top wt j hj
+  have eq : function.iterate E j (function.iterate F j v) = m a 0 v o := by
+    apply A.space.sep
+    intro i
+    rw [hit,A.space.lin]
+    ring
+  have z : m a 0 o o = o := by
+    apply A.space.sep
+    intro i
+    rw [A.space.lin,A.space.zero]
+    ring
+  have count : n = n-(j+1)+(j+1) := by omega
+  rw [count,function.iterate_add,function.iterate_succ E j,eq,A.em,top,A.eo,z,function.iterate_fixed E o A.eo]
+
++ sl2.irreducible.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (E F H : α → α) (A : sl2.Action.rat m o c E F H)
+    (v : α) (k : ℕ) (top : E v = o) (wt : ∀ i, c i (H v) = sl2.num.rat k*c i v)
+    (P : α → Prop) (add : ∀ a b x y, P x → P y → P (m a b x y))
+    (pe : ∀ x, P x → P (E x)) (pf : ∀ x, P x → P (F x))
+    (x : α) (nz : x ≠ o) (px : P x) (a : ℕ → ℚ) (n : ℕ) : n ≤ k+1 →
+    (∀ g : α → ℚ, (∀ r s u w, g (m r s u w) = r*g u + s*g w) →
+      g x = ∑ j < n, a j*g (function.iterate F j v)) →
+    ∀ j : ℕ, P (function.iterate F j v)
+  have V := A.space
+  induction n with le eq j n ih le eq j
+  · apply False.elim
+    apply nz
+    apply V.sep
+    intro i
+    rw [eq (c i) (V.lin i),sum_below_zero,V.zero]
+  rw [succ_eq_add_one.nat] at le eq
+  by_cases zero : a n = 0
+  · apply ih (by omega)
+    intro g gl
+    rw [eq g gl,sum_below_succ,zero]
+    ring
+  obtain ⟨b,nb,hit⟩ := sl2.raise.rat m o c E F H A v k top wt n (by omega)
+  have nonzero : a n*b ≠ 0 := by
+    intro bad
+    apply zero
+    linear_combination (1/b)*bad - (a n)*(mul_inv_cancel.rat _ nb)
+  have recover : m (1/(a n*b)) 0 (function.iterate E n x) x = v := by
+    apply V.sep
+    intro i
+    have lin : ∀ r s u w, c i (function.iterate E n (m r s u w)) =
+        r*c i (function.iterate E n u) + s*c i (function.iterate E n w) := by
+      intro r s u w
+      rw [sl2.power.rat m E A.em,V.lin]
+    have obs := eq (fun z => c i (function.iterate E n z)) lin
+    have vanish : (∑ l < n, a l*c i (function.iterate E n (function.iterate F l v))) = 0 := by
+      apply sum_below.eq_zero.rat
+      intro l hl
+      rw [sl2.past.rat m o c E F H A v k top wt n l (by omega) hl,V.zero]
+      ring
+    rw [sum_below_succ,vanish,hit] at obs
+    rw [V.lin,obs]
+    linear_combination (c i v)*(mul_inv_cancel.rat _ nonzero)
+  have raised : ∀ l, P (function.iterate E l x) := by
+    intro l
+    induction l with l step
+    · exact px
+    rw [succ_eq_add_one.nat,function.iterate_succ]
+    exact pe _ step
+  have pv : P v := by
+    rw [← recover]
+    exact add _ _ _ _ (raised n) px
+  induction j with j step
+  · exact pv
+  rw [succ_eq_add_one.nat,function.iterate_succ]
+  exact pf _ step
+
+prop_structure sl2.Stable.rat (m : ℚ → ℚ → α → α → α) (o : α) (E F : α → α) (P : α → Prop) :=
+  zero : P o
+  add : ∀ a b x y, P x → P y → P (m a b x y)
+  up : ∀ x, P x → P (E x)
+  down : ∀ x, P x → P (F x)
+
++ sl2.stable_h.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (E F H : α → α) (A : sl2.Action.rat m o c E F H)
+    (P : α → Prop) (S : sl2.Stable.rat m o E F P) (x : α) (px : P x) : P (H x)
+  have eq : H x = m 1 (-1) (E (F x)) (F (E x)) := by
+    apply A.space.sep
+    intro i
+    rw [A.space.lin,A.ef]
+    ring
+  rw [eq]
+  exact S.add _ _ _ _ (S.up _ (S.down x px)) (S.down _ (S.up x px))
+
+-> sl2.simple.rat (m : ℚ → ℚ → α → α → α) (o : α) (E F : α → α) (P : α → Prop) : Prop :=
+  ∀ Q : α → Prop, sl2.Stable.rat m o E F Q →
+    ∀ x, P x → Q x → x ≠ o → ∀ y, P y → Q y
+
+-- Define the span by its elimination rule and recover coefficients
+-- when a nonzero vector of it is to be tested for simplicity.
+-> sl2.span.rat (m : ℚ → ℚ → α → α → α) (o : α) (v : ℕ → α) (k : ℕ) (x : α) : Prop :=
+  ∀ P : α → Prop, P o → (∀ a b u w, P u → P w → P (m a b u w)) → (∀ j ≤ k, P (v j)) → P x
+
++ sl2.coefficients.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ) (V : sl2.Space.rat m o c)
+    (v : ℕ → α) (k : ℕ) (x : α) (mem : sl2.span.rat m o v k x) :
+    ∃ a : ℕ → ℚ, ∀ g : α → ℚ, (∀ r s u w, g (m r s u w) = r*g u + s*g w) →
+      g x = ∑ j < k+1, a j*g (v j)
+  unfold sl2.span.rat at mem
+  apply mem (fun z => ∃ a : ℕ → ℚ, ∀ g : α → ℚ, (∀ r s u w, g (m r s u w) = r*g u + s*g w) → g z = ∑ j < k+1, a j*g (v j))
+  · use (fun i => (0 : ℚ))
+    intro g gl
+    have zz : m 0 0 o o = o := by
+      apply V.sep
+      intro i
+      rw [V.lin,V.zero]
+      ring
+    have eq := gl 0 0 o o
+    rw [zz] at eq
+    simp only [zero_mul.rat,sum_below.zero.rat]
+    linear_combination eq
+  · intro r s u w hu hw
+    obtain ⟨a,ca⟩ := hu
+    obtain ⟨b,cb⟩ := hw
+    use (fun i => r*a i + s*b i)
+    intro g gl
+    have dist : (∑ j < k+1, (r*a j+s*b j)*g (v j)) =
+        ∑ j < k+1, r*(a j*g (v j))+s*(b j*g (v j)) := by
+      apply sum_below.congr
+      intro i hi
+      ring
+    rw [gl,dist,sum_add.rat,sum_const_mul.rat,sum_const_mul.rat,ca g gl,cb g gl]
+  · intro j hj
+    use (fun i => if i = j then (1 : ℚ) else 0)
+    intro g gl
+    rw [← sl2.entry.rat (k+1) (fun i => g (v i)) j (by omega)]
+    apply sum_below.congr
+    intro i hi
+    ring
+
++ sl2.string_simple.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (E F H : α → α) (A : sl2.Action.rat m o c E F H)
+    (v : α) (k : ℕ) (top : E v = o) (wt : ∀ i, c i (H v) = sl2.num.rat k*c i v)
+    (bot : function.iterate F (k+1) v = o) :
+    ∃ U : α → Prop, sl2.Stable.rat m o E F U ∧ sl2.simple.rat m o E F U ∧ ∀ j ≤ k, U (function.iterate F j v)
+  set u := fun i => function.iterate F i v with hu
+  set U := sl2.span.rat m o u k with defU
+  have zero : U o := by
+    rw [defU,sl2.span.rat]
+    intro P po add all
+    exact po
+  have add : ∀ a b x y, U x → U y → U (m a b x y) := by
+    intro a b x y hx hy
+    rw [defU,sl2.span.rat] at hx hy ⊢
+    intro P po mix all
+    exact mix a b x y (hx P po mix all) (hy P po mix all)
+  have all : ∀ j ≤ k, U (u j) := by
+    intro j hj
+    rw [defU,sl2.span.rat]
+    intro P po mix z
+    exact z j hj
+  use U
+  refine ⟨⟨zero,add,?_,?_⟩,?_,?_⟩
+  · intro x hx
+    rw [defU,sl2.span.rat] at hx
+    apply hx (fun z => U (E z))
+    · rw [A.eo]; exact zero
+    · intro a b y z ey ez
+      rw [A.em]
+      exact add a b _ _ ey ez
+    · intro j hj
+      by_cases small : j = 0
+      · rw [hu,small,function.iterate_zero,top]; exact zero
+      have r : j = j-1+1 := by omega
+      have q := all (j-1) (by omega)
+      rw [hu] at q
+      rw [hu,r,sl2.ladder.rat m o c E F H A v _ top wt]
+      exact add _ _ _ _ q zero
+  · intro x hx
+    rw [defU,sl2.span.rat] at hx
+    apply hx (fun z => U (F z))
+    · rw [A.fo]; exact zero
+    · intro a b y z fy fz
+      rw [A.fm]
+      exact add a b _ _ fy fz
+    · intro j hj
+      rw [hu,← function.iterate_succ]
+      by_cases eq : j = k
+      · rw [eq,bot]; exact zero
+      have q := all (j+1) (by omega)
+      rw [hu] at q
+      exact q
+  · unfold sl2.simple.rat
+    intro Q sq x ux qx nz y uy
+    rw [defU] at ux uy
+    obtain ⟨a,expand⟩ := sl2.coefficients.rat m o c A.space u k x ux
+    rw [hu] at expand uy
+    unfold sl2.span.rat at uy
+    apply uy Q sq.zero sq.add
+    intro j hj
+    exact sl2.irreducible.rat m o c E F H A v k top wt Q sq.add sq.up sq.down x nz qx a (k+1) (by omega) expand j
+  · rw [hu] at all
+    exact all
+
+-> sl2.join.rat (m : ℚ → ℚ → α → α → α) (P Q : α → Prop) (x : α) : Prop :=
+  ∃ a b, P a ∧ Q b ∧ m 1 1 a b = x
+
++ sl2.sum_stable.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (E F H : α → α) (A : sl2.Action.rat m o c E F H)
+    (P Q : α → Prop) (p : sl2.Stable.rat m o E F P) (q : sl2.Stable.rat m o E F Q) :
+    sl2.Stable.rat m o E F (sl2.join.rat m P Q)
+  have V := A.space
+  refine ⟨?_,?_,?_,?_⟩
+  · unfold sl2.join.rat
+    use o,o
+    refine ⟨p.zero,q.zero,?_⟩
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  · intro a b x y sx sy
+    unfold sl2.join.rat at sx sy ⊢
+    obtain ⟨u,v,pu,qv,ex⟩ := sx
+    obtain ⟨w,z,pw,qz,ey⟩ := sy
+    use m a b u w, m a b v z
+    refine ⟨p.add a b _ _ pu pw,q.add a b _ _ qv qz,?_⟩
+    apply V.sep
+    intro i
+    rw [← ex, ← ey]
+    simp only [V.lin]
+    ring
+  · intro x sx
+    unfold sl2.join.rat at sx ⊢
+    obtain ⟨u,v,pu,qv,ex⟩ := sx
+    exact ⟨E u,E v,p.up u pu,q.up v qv,by rw [← ex,A.em]⟩
+  · intro x sx
+    unfold sl2.join.rat at sx ⊢
+    obtain ⟨u,v,pu,qv,ex⟩ := sx
+    exact ⟨F u,F v,p.down u pu,q.down v qv,by rw [← ex,A.fm]⟩
+
+-- Choose a vector basis from the union of strings. Starting with any
+-- prescribed submodule P, add a whole string only when the next basis
+-- vector is missing. Simplicity then makes the sum direct.
++ sl2.complement.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (E F H : α → α) (A : sl2.Action.rat m o c E F H)
+    (n : ℕ) (D : sl2.Dimension.rat m o n)
+    (P : α → Prop) (p : sl2.Stable.rat m o E F P) :
+    ∃ Q : α → Prop, sl2.Stable.rat m o E F Q ∧ (∀ x, Q x → Q (H x)) ∧
+      (∀ x, P x → Q x → x = o) ∧ (∀ x, ∃ a b, P a ∧ Q b ∧ m 1 1 a b = x)
+  have V := A.space
+  set S := fun x => ∃ U : α → Prop, sl2.Stable.rat m o E F U ∧ sl2.simple.rat m o E F U ∧ U x with hs
+  have span : ∀ R : α → Prop, R o → (∀ a b u w, R u → R w → R (m a b u w)) → (∀ x, S x → R x) → ∀ x, R x := by
+    intro R ro add sel
+    apply sl2.decompose.rat m o c E F H A (sl2.finite.rat m o c V n D E A.em) (sl2.finite.rat m o c V n D F A.fm) R ro add
+    intro v k top wt bot j hj
+    obtain ⟨U,su,simple,all⟩ := sl2.string_simple.rat m o c E F H A v k top wt bot
+    apply sel
+    rw [hs]
+    exact ⟨U,su,simple,all j hj⟩
+  obtain ⟨e,t,sel,lin,diag,frame⟩ := sl2.select.rat m o c V n D S span
+  have right : ∀ x, m 1 1 x o = x := by
+    intro x
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  have left : ∀ x, m 1 1 o x = x := by
+    intro x
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  have build : ∀ k ≤ n, ∃ Q : α → Prop, sl2.Stable.rat m o E F Q ∧
+      (∀ x, P x → Q x → x = o) ∧ ∀ j < k, sl2.join.rat m P Q (e j) := by
+    intro k
+    induction k with hk k ih hk
+    · use (fun x => x = o)
+      refine ⟨⟨rfl,?_,?_,?_⟩,by intro x px qx; exact qx,by intro j hj; omega⟩
+      · intro a b x y ex ey
+        apply V.sep
+        intro i
+        rw [V.lin,ex,ey,V.zero]
+        ring
+      · intro x ex; rw [ex,A.eo]
+      · intro x ex; rw [ex,A.fo]
+    rw [succ_eq_add_one.nat] at hk ⊢
+    obtain ⟨Q,q,dis,old⟩ := ih (by omega)
+    by_cases hit : sl2.join.rat m P Q (e k)
+    · use Q
+      refine ⟨q,dis,?_⟩
+      intro j hj
+      by_cases eq : j = k
+      · rw [eq]; exact hit
+      exact old j (by omega)
+    have sk := sel k (by omega)
+    rw [hs] at sk
+    obtain ⟨U,u,simple,uk⟩ := sk
+    have total := sl2.sum_stable.rat m o c E F H A P Q p q
+    use sl2.join.rat m Q U
+    refine ⟨sl2.sum_stable.rat m o c E F H A Q U q u,?_,?_⟩
+    · intro x px both
+      unfold sl2.join.rat at both
+      obtain ⟨a,b,qa,ub,eq⟩ := both
+      have inside : sl2.join.rat m P Q b := by
+        unfold sl2.join.rat
+        use x, m (-1) 0 a o
+        refine ⟨px,q.add _ _ _ _ qa q.zero,?_⟩
+        apply V.sep
+        intro i
+        rw [← eq]
+        simp only [V.lin] <;> ring
+      have bz : b = o := by
+        by_contra nz
+        unfold sl2.simple.rat at simple
+        exact hit (simple _ total b ub inside nz (e k) uk)
+      rw [bz,right] at eq
+      rw [eq] at qa
+      exact dis x px qa
+    · intro j hj
+      by_cases eq : j = k
+      · rw [eq]
+        unfold sl2.join.rat
+        exact ⟨o,e k,p.zero,⟨o,e k,q.zero,uk,left (e k)⟩,left (e k)⟩
+      have prev := old j (by omega)
+      unfold sl2.join.rat at prev ⊢
+      obtain ⟨a,b,pa,qb,eqn⟩ := prev
+      exact ⟨a,b,pa,⟨b,o,qb,u.zero,right b⟩,eqn⟩
+  obtain ⟨Q,q,dis,all⟩ := build n (by omega)
+  use Q
+  refine ⟨q,sl2.stable_h.rat m o c E F H A Q q,dis,?_⟩
+  intro x
+  have total := sl2.sum_stable.rat m o c E F H A P Q p q
+  have partial : ∀ k ≤ n, ∃ y, sl2.join.rat m P Q y ∧ ∀ i, c i y = ∑ j < k, c i (e j)*t j x := by
+    intro k
+    induction k with hk k ih hk
+    · exact ⟨o,total.zero,by intro i; rw [sum_below_zero,V.zero]⟩
+    rw [succ_eq_add_one.nat] at hk ⊢
+    obtain ⟨y,mem,rep⟩ := ih (by omega)
+    use m 1 (t k x) y (e k)
+    refine ⟨total.add _ _ _ _ mem (all k (by omega)),?_⟩
+    intro i
+    rw [sum_below_succ,V.lin,rep]
+    ring
+  obtain ⟨y,mem,rep⟩ := partial n (by omega)
+  have eq : y = x := by
+    apply V.sep
+    intro i
+    rw [rep,frame (c i) (V.lin i)]
+  rw [eq] at mem
+  exact mem
+
+-- Over the reals.
+-- A string is simple. In any nonzero linear combination the last
+-- nonzero coefficient survives a matching number of applications of
+-- E. This isolates the head in every submodule meeting the string.
++ sl2.past.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (v : α) (k : ℕ) (top : E v = o) (wt : ∀ i, c i (H v) = sl2.num.real k*c i v)
+    (n j : ℕ) (hj : j ≤ k) (lt : j < n) : function.iterate E n (function.iterate F j v) = o
+  obtain ⟨a,nz,hit⟩ := sl2.raise.real m o c E F H A v k top wt j hj
+  have eq : function.iterate E j (function.iterate F j v) = m a 0 v o := by
+    apply A.space.sep
+    intro i
+    rw [hit,A.space.lin]
+    ring
+  have z : m a 0 o o = o := by
+    apply A.space.sep
+    intro i
+    rw [A.space.lin,A.space.zero]
+    ring
+  have count : n = n-(j+1)+(j+1) := by omega
+  rw [count,function.iterate_add,function.iterate_succ E j,eq,A.em,top,A.eo,z,function.iterate_fixed E o A.eo]
+
++ sl2.irreducible.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (v : α) (k : ℕ) (top : E v = o) (wt : ∀ i, c i (H v) = sl2.num.real k*c i v)
+    (P : α → Prop) (add : ∀ a b x y, P x → P y → P (m a b x y))
+    (pe : ∀ x, P x → P (E x)) (pf : ∀ x, P x → P (F x))
+    (x : α) (nz : x ≠ o) (px : P x) (a : ℕ → ℝ) (n : ℕ) : n ≤ k+1 →
+    (∀ g : α → ℝ, (∀ r s u w, g (m r s u w) = r*g u + s*g w) →
+      g x = ∑ j < n, a j*g (function.iterate F j v)) →
+    ∀ j : ℕ, P (function.iterate F j v)
+  have V := A.space
+  induction n with le eq j n ih le eq j
+  · apply False.elim
+    apply nz
+    apply V.sep
+    intro i
+    rw [eq (c i) (V.lin i),sum_below_zero,V.zero]
+  rw [succ_eq_add_one.nat] at le eq
+  by_cases zero : a n = 0
+  · apply ih (by omega)
+    intro g gl
+    rw [eq g gl,sum_below_succ,zero]
+    ring
+  obtain ⟨b,nb,hit⟩ := sl2.raise.real m o c E F H A v k top wt n (by omega)
+  have nonzero : a n*b ≠ 0 := by
+    intro bad
+    apply zero
+    linear_combination (1/b)*bad - (a n)*(mul_inv_cancel.real _ nb)
+  have recover : m (1/(a n*b)) 0 (function.iterate E n x) x = v := by
+    apply V.sep
+    intro i
+    have lin : ∀ r s u w, c i (function.iterate E n (m r s u w)) =
+        r*c i (function.iterate E n u) + s*c i (function.iterate E n w) := by
+      intro r s u w
+      rw [sl2.power.real m E A.em,V.lin]
+    have obs := eq (fun z => c i (function.iterate E n z)) lin
+    have vanish : (∑ l < n, a l*c i (function.iterate E n (function.iterate F l v))) = 0 := by
+      apply sum_below.eq_zero.real
+      intro l hl
+      rw [sl2.past.real m o c E F H A v k top wt n l (by omega) hl,V.zero]
+      ring
+    rw [sum_below_succ,vanish,hit] at obs
+    rw [V.lin,obs]
+    linear_combination (c i v)*(mul_inv_cancel.real _ nonzero)
+  have raised : ∀ l, P (function.iterate E l x) := by
+    intro l
+    induction l with l step
+    · exact px
+    rw [succ_eq_add_one.nat,function.iterate_succ]
+    exact pe _ step
+  have pv : P v := by
+    rw [← recover]
+    exact add _ _ _ _ (raised n) px
+  induction j with j step
+  · exact pv
+  rw [succ_eq_add_one.nat,function.iterate_succ]
+  exact pf _ step
+
+prop_structure sl2.Stable.real (m : ℝ → ℝ → α → α → α) (o : α) (E F : α → α) (P : α → Prop) :=
+  zero : P o
+  add : ∀ a b x y, P x → P y → P (m a b x y)
+  up : ∀ x, P x → P (E x)
+  down : ∀ x, P x → P (F x)
+
++ sl2.stable_h.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (P : α → Prop) (S : sl2.Stable.real m o E F P) (x : α) (px : P x) : P (H x)
+  have eq : H x = m 1 (-1) (E (F x)) (F (E x)) := by
+    apply A.space.sep
+    intro i
+    rw [A.space.lin,A.ef]
+    ring
+  rw [eq]
+  exact S.add _ _ _ _ (S.up _ (S.down x px)) (S.down _ (S.up x px))
+
+-> sl2.simple.real (m : ℝ → ℝ → α → α → α) (o : α) (E F : α → α) (P : α → Prop) : Prop :=
+  ∀ Q : α → Prop, sl2.Stable.real m o E F Q →
+    ∀ x, P x → Q x → x ≠ o → ∀ y, P y → Q y
+
+-- Define the span by its elimination rule and recover coefficients
+-- when a nonzero vector of it is to be tested for simplicity.
+-> sl2.span.real (m : ℝ → ℝ → α → α → α) (o : α) (v : ℕ → α) (k : ℕ) (x : α) : Prop :=
+  ∀ P : α → Prop, P o → (∀ a b u w, P u → P w → P (m a b u w)) → (∀ j ≤ k, P (v j)) → P x
+
++ sl2.coefficients.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ) (V : sl2.Space.real m o c)
+    (v : ℕ → α) (k : ℕ) (x : α) (mem : sl2.span.real m o v k x) :
+    ∃ a : ℕ → ℝ, ∀ g : α → ℝ, (∀ r s u w, g (m r s u w) = r*g u + s*g w) →
+      g x = ∑ j < k+1, a j*g (v j)
+  unfold sl2.span.real at mem
+  apply mem (fun z => ∃ a : ℕ → ℝ, ∀ g : α → ℝ, (∀ r s u w, g (m r s u w) = r*g u + s*g w) → g z = ∑ j < k+1, a j*g (v j))
+  · use (fun i => (0 : ℝ))
+    intro g gl
+    have zz : m 0 0 o o = o := by
+      apply V.sep
+      intro i
+      rw [V.lin,V.zero]
+      ring
+    have eq := gl 0 0 o o
+    rw [zz] at eq
+    simp only [zero_mul.real,sum_below.zero.real]
+    linear_combination eq
+  · intro r s u w hu hw
+    obtain ⟨a,ca⟩ := hu
+    obtain ⟨b,cb⟩ := hw
+    use (fun i => r*a i + s*b i)
+    intro g gl
+    have dist : (∑ j < k+1, (r*a j+s*b j)*g (v j)) =
+        ∑ j < k+1, r*(a j*g (v j))+s*(b j*g (v j)) := by
+      apply sum_below.congr
+      intro i hi
+      ring
+    rw [gl,dist,sum_add.real,sum_const_mul.real,sum_const_mul.real,ca g gl,cb g gl]
+  · intro j hj
+    use (fun i => if i = j then (1 : ℝ) else 0)
+    intro g gl
+    rw [← sl2.entry.real (k+1) (fun i => g (v i)) j (by omega)]
+    apply sum_below.congr
+    intro i hi
+    ring
+
++ sl2.string_simple.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (v : α) (k : ℕ) (top : E v = o) (wt : ∀ i, c i (H v) = sl2.num.real k*c i v)
+    (bot : function.iterate F (k+1) v = o) :
+    ∃ U : α → Prop, sl2.Stable.real m o E F U ∧ sl2.simple.real m o E F U ∧ ∀ j ≤ k, U (function.iterate F j v)
+  set u := fun i => function.iterate F i v with hu
+  set U := sl2.span.real m o u k with defU
+  have zero : U o := by
+    rw [defU,sl2.span.real]
+    intro P po add all
+    exact po
+  have add : ∀ a b x y, U x → U y → U (m a b x y) := by
+    intro a b x y hx hy
+    rw [defU,sl2.span.real] at hx hy ⊢
+    intro P po mix all
+    exact mix a b x y (hx P po mix all) (hy P po mix all)
+  have all : ∀ j ≤ k, U (u j) := by
+    intro j hj
+    rw [defU,sl2.span.real]
+    intro P po mix z
+    exact z j hj
+  use U
+  refine ⟨⟨zero,add,?_,?_⟩,?_,?_⟩
+  · intro x hx
+    rw [defU,sl2.span.real] at hx
+    apply hx (fun z => U (E z))
+    · rw [A.eo]; exact zero
+    · intro a b y z ey ez
+      rw [A.em]
+      exact add a b _ _ ey ez
+    · intro j hj
+      by_cases small : j = 0
+      · rw [hu,small,function.iterate_zero,top]; exact zero
+      have r : j = j-1+1 := by omega
+      have q := all (j-1) (by omega)
+      rw [hu] at q
+      rw [hu,r,sl2.ladder.real m o c E F H A v _ top wt]
+      exact add _ _ _ _ q zero
+  · intro x hx
+    rw [defU,sl2.span.real] at hx
+    apply hx (fun z => U (F z))
+    · rw [A.fo]; exact zero
+    · intro a b y z fy fz
+      rw [A.fm]
+      exact add a b _ _ fy fz
+    · intro j hj
+      rw [hu,← function.iterate_succ]
+      by_cases eq : j = k
+      · rw [eq,bot]; exact zero
+      have q := all (j+1) (by omega)
+      rw [hu] at q
+      exact q
+  · unfold sl2.simple.real
+    intro Q sq x ux qx nz y uy
+    rw [defU] at ux uy
+    obtain ⟨a,expand⟩ := sl2.coefficients.real m o c A.space u k x ux
+    rw [hu] at expand uy
+    unfold sl2.span.real at uy
+    apply uy Q sq.zero sq.add
+    intro j hj
+    exact sl2.irreducible.real m o c E F H A v k top wt Q sq.add sq.up sq.down x nz qx a (k+1) (by omega) expand j
+  · rw [hu] at all
+    exact all
+
+-> sl2.join.real (m : ℝ → ℝ → α → α → α) (P Q : α → Prop) (x : α) : Prop :=
+  ∃ a b, P a ∧ Q b ∧ m 1 1 a b = x
+
++ sl2.sum_stable.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (P Q : α → Prop) (p : sl2.Stable.real m o E F P) (q : sl2.Stable.real m o E F Q) :
+    sl2.Stable.real m o E F (sl2.join.real m P Q)
+  have V := A.space
+  refine ⟨?_,?_,?_,?_⟩
+  · unfold sl2.join.real
+    use o,o
+    refine ⟨p.zero,q.zero,?_⟩
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  · intro a b x y sx sy
+    unfold sl2.join.real at sx sy ⊢
+    obtain ⟨u,v,pu,qv,ex⟩ := sx
+    obtain ⟨w,z,pw,qz,ey⟩ := sy
+    use m a b u w, m a b v z
+    refine ⟨p.add a b _ _ pu pw,q.add a b _ _ qv qz,?_⟩
+    apply V.sep
+    intro i
+    rw [← ex, ← ey]
+    simp only [V.lin]
+    ring
+  · intro x sx
+    unfold sl2.join.real at sx ⊢
+    obtain ⟨u,v,pu,qv,ex⟩ := sx
+    exact ⟨E u,E v,p.up u pu,q.up v qv,by rw [← ex,A.em]⟩
+  · intro x sx
+    unfold sl2.join.real at sx ⊢
+    obtain ⟨u,v,pu,qv,ex⟩ := sx
+    exact ⟨F u,F v,p.down u pu,q.down v qv,by rw [← ex,A.fm]⟩
+
+-- Choose a vector basis from the union of strings. Starting with any
+-- prescribed submodule P, add a whole string only when the next basis
+-- vector is missing. Simplicity then makes the sum direct.
++ sl2.complement.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (n : ℕ) (D : sl2.Dimension.real m o n)
+    (P : α → Prop) (p : sl2.Stable.real m o E F P) :
+    ∃ Q : α → Prop, sl2.Stable.real m o E F Q ∧ (∀ x, Q x → Q (H x)) ∧
+      (∀ x, P x → Q x → x = o) ∧ (∀ x, ∃ a b, P a ∧ Q b ∧ m 1 1 a b = x)
+  have V := A.space
+  set S := fun x => ∃ U : α → Prop, sl2.Stable.real m o E F U ∧ sl2.simple.real m o E F U ∧ U x with hs
+  have span : ∀ R : α → Prop, R o → (∀ a b u w, R u → R w → R (m a b u w)) → (∀ x, S x → R x) → ∀ x, R x := by
+    intro R ro add sel
+    apply sl2.decompose.real m o c E F H A (sl2.finite.real m o c V n D E A.em) (sl2.finite.real m o c V n D F A.fm) R ro add
+    intro v k top wt bot j hj
+    obtain ⟨U,su,simple,all⟩ := sl2.string_simple.real m o c E F H A v k top wt bot
+    apply sel
+    rw [hs]
+    exact ⟨U,su,simple,all j hj⟩
+  obtain ⟨e,t,sel,lin,diag,frame⟩ := sl2.select.real m o c V n D S span
+  have right : ∀ x, m 1 1 x o = x := by
+    intro x
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  have left : ∀ x, m 1 1 o x = x := by
+    intro x
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  have build : ∀ k ≤ n, ∃ Q : α → Prop, sl2.Stable.real m o E F Q ∧
+      (∀ x, P x → Q x → x = o) ∧ ∀ j < k, sl2.join.real m P Q (e j) := by
+    intro k
+    induction k with hk k ih hk
+    · use (fun x => x = o)
+      refine ⟨⟨rfl,?_,?_,?_⟩,by intro x px qx; exact qx,by intro j hj; omega⟩
+      · intro a b x y ex ey
+        apply V.sep
+        intro i
+        rw [V.lin,ex,ey,V.zero]
+        ring
+      · intro x ex; rw [ex,A.eo]
+      · intro x ex; rw [ex,A.fo]
+    rw [succ_eq_add_one.nat] at hk ⊢
+    obtain ⟨Q,q,dis,old⟩ := ih (by omega)
+    by_cases hit : sl2.join.real m P Q (e k)
+    · use Q
+      refine ⟨q,dis,?_⟩
+      intro j hj
+      by_cases eq : j = k
+      · rw [eq]; exact hit
+      exact old j (by omega)
+    have sk := sel k (by omega)
+    rw [hs] at sk
+    obtain ⟨U,u,simple,uk⟩ := sk
+    have total := sl2.sum_stable.real m o c E F H A P Q p q
+    use sl2.join.real m Q U
+    refine ⟨sl2.sum_stable.real m o c E F H A Q U q u,?_,?_⟩
+    · intro x px both
+      unfold sl2.join.real at both
+      obtain ⟨a,b,qa,ub,eq⟩ := both
+      have inside : sl2.join.real m P Q b := by
+        unfold sl2.join.real
+        use x, m (-1) 0 a o
+        refine ⟨px,q.add _ _ _ _ qa q.zero,?_⟩
+        apply V.sep
+        intro i
+        rw [← eq]
+        simp only [V.lin] <;> ring
+      have bz : b = o := by
+        by_contra nz
+        unfold sl2.simple.real at simple
+        exact hit (simple _ total b ub inside nz (e k) uk)
+      rw [bz,right] at eq
+      rw [eq] at qa
+      exact dis x px qa
+    · intro j hj
+      by_cases eq : j = k
+      · rw [eq]
+        unfold sl2.join.real
+        exact ⟨o,e k,p.zero,⟨o,e k,q.zero,uk,left (e k)⟩,left (e k)⟩
+      have prev := old j (by omega)
+      unfold sl2.join.real at prev ⊢
+      obtain ⟨a,b,pa,qb,eqn⟩ := prev
+      exact ⟨a,b,pa,⟨b,o,qb,u.zero,right b⟩,eqn⟩
+  obtain ⟨Q,q,dis,all⟩ := build n (by omega)
+  use Q
+  refine ⟨q,sl2.stable_h.real m o c E F H A Q q,dis,?_⟩
+  intro x
+  have total := sl2.sum_stable.real m o c E F H A P Q p q
+  have partial : ∀ k ≤ n, ∃ y, sl2.join.real m P Q y ∧ ∀ i, c i y = ∑ j < k, c i (e j)*t j x := by
+    intro k
+    induction k with hk k ih hk
+    · exact ⟨o,total.zero,by intro i; rw [sum_below_zero,V.zero]⟩
+    rw [succ_eq_add_one.nat] at hk ⊢
+    obtain ⟨y,mem,rep⟩ := ih (by omega)
+    use m 1 (t k x) y (e k)
+    refine ⟨total.add _ _ _ _ mem (all k (by omega)),?_⟩
+    intro i
+    rw [sum_below_succ,V.lin,rep]
+    ring
+  obtain ⟨y,mem,rep⟩ := partial n (by omega)
+  have eq : y = x := by
+    apply V.sep
+    intro i
+    rw [rep,frame (c i) (V.lin i)]
+  rw [eq] at mem
+  exact mem

@@ -511,7 +511,11 @@
         recurrence_ring_cost(body,ty.name,[512],4,2048)
         poly = ring_norm(body,ty.name,g.ctx)
         if @extension == :input
-          return ExtensionCertificate.new(name,g,ty,poly,@height,4,nil,false,true).input_minimum()
+          certificate = ExtensionCertificate.new(name,g,ty,poly,@height,4,nil,false,true)
+          result = certificate.input_minimum()
+          if certificate.uses_strings
+            @needs_strings = true
+          return result
         if @extension == :total
           return ExtensionCertificate.new(name,g,ty,poly,@height,@max_copies,@dimension,@cross,true).total()
         if @extension == :minimum
@@ -596,6 +600,9 @@
       if script == nil
         failures.push(cmd.name)
       else
+        if @extension == :input && @needs_strings && out[0] != "import algebra.sl2_cubic"
+          @session.run_import("algebra.sl2_cubic")
+          out[0] = "import algebra.sl2_cubic"
         out.push(check_discovery_script(@session, script))
     if !failures.empty?()
       if @extension == :input

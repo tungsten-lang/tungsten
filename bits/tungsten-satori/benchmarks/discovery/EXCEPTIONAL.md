@@ -728,7 +728,7 @@ Search can still fail to find a certificate.
 | --- | ---: | ---: | ---: | --- |
 | [Quartic](tensor_quartic.sat) | 3 | 5 | 8 | Action projector |
 | [Sextic](tensor_sextic.sat) | 3 | 7 | 10 | Action projector |
-| [Binary cubic discriminant](tensor_cubic.sat) and [shear](tensor_tilt.sat) | 3 | 4 | 14 | Metric reduction below |
+| [Binary cubic discriminant](tensor_cubic.sat), [shear](tensor_tilt.sat) and [rescaling](tensor_rescaled.sat) | 3 | 4 | 14 | Split sl₂ strings and Jacobi |
 | [Traceless determinant](tensor_adjoint.sat) and [shear](tensor_shifted.sat) | 8 | 8 | 16 | Joint embedding |
 | [Six-variable quadratic](tensor_quad.sat) | 15 | 6 | 21 | Action projector |
 | [Seven variables](tensor_seven.sat) | 21 | 7 | 28 | Action projector |
@@ -754,38 +754,52 @@ This proves simplicity over ℚ or ℝ. After adjoining a square root of
 
 #### The binary cubic
 
-The [metric search](../../lib/metric_gap.w) takes the three action
-matrices. It finds the invariant alternating form ω on V by elimination.
-It checks the action in each slot against the input, proves every
-invariant symmetric form on V vanishes, and shows that a nonzero
-invariant metric on a simple extension must pair the first vector with
-something outside V. The reduction to the hypotheses of
-`dimensionBound` uses the following facts **outside the kernel**.
+For the displayed inputs the final theorem `simpleBound` proves
+14 ≤ n. The competitor provides a simple Lie algebra over ℚ or ℝ, a
+finite dual frame of size n, a split triple and a nonzero copy of the
+marked action. The indexed lists of generators and module vectors are
+padded with zero. The [generator](../../lib/metric_gap.w) checks the
+triple constants and the action on each basis slot against the computed
+stabilizer. The conclusion places no restriction on other summands.
 
-1. The split A₁ action has coroot weights −3, −1, 1, 3 on V.
-   By the [finite-dimensional sl₂ representation theorem](https://math.mit.edu/~dav/sl2rep.pdf)
-   the ambient algebra decomposes into irreducibles over the base field.
-   The squared coroot has positive trace since all weights are integers
-   and some are nonzero. The Killing radical is an ideal, so simplicity
-   gives a nondegenerate form K. Its restriction to H is proportional
-   to the trace form on V by invariance on sl₂. Rescale to that trace.
-2. Take an H-equivariant projection π onto the original V. In the
-   first four slots use its basis X and zero readouts. In the last four
-   use zero vectors and readouts Pᵢ(z) = −ω(vᵢ,πz) in the corresponding
-   basis. The odd weights make V orthogonal to H.
-3. The paired block is nondegenerate and orthogonal to H. Choose
-   diagonal coordinates on their orthogonal complement W, of dimension
-   d, with inverse norms w. The frame expansion in the theorem is the
-   inverse Gram matrix in these coordinates. No square roots are needed.
+**Representation theory.** The [sl₂ prelude](../../prelude/algebra/sl2.sat)
+derives dependence of operator powers by eliminating the matrix entries
+in an arbitrary frame. Since the commutator with the coroot acts on
+Eⁱ with weight 2i, the first dependent power of E vanishes. The same
+argument applies to F. If Eʳ⁺¹x = 0, commuting Eʳ⁺¹ through F shows
+that Eʳx is a sum of highest vectors of weights at least r. The
+raising formula lifts each of these through Eʳ. Subtracting the lifts
+reduces the exponent and proves that highest-weight strings span.
 
-**Checked reduction.** The [metric prelude](../../prelude/algebra/metric_gap.sat)
-lifts P through the inverse metric to construct the partner. It proves
-the action on both copies and the normalization of one cross pairing.
-Elimination recovers the full symmetric pairing on these eight slots.
-If n = 11 + d were below 14, the remaining sum could be padded to two
-terms. Jacobi and invariance force this residual plane to commute with
-the perfect H, for any signature. The odd weights rule out a nonzero
-triple pairing on the two copies.
+The [complete reducibility proof](../../prelude/algebra/sl2_complete.sat)
+shows that a nonzero vector of a string generates the entire string.
+Raising by the last nonzero coefficient's index isolates its head.
+Starting with an arbitrary invariant subspace, select a vector basis
+from the union of strings. Whenever the next vector is missing, add its
+whole string to the complement. Simplicity makes this a direct sum.
+The theorem `sl2.complement` proves existence of the invariant
+complement. The cubic calculation only needs the spanning result.
+
+**From the input to the metric.** The [cubic prelude](../../prelude/algebra/sl2_cubic.sat)
+applies the representation theorem to the adjoint action. Selecting a
+weight basis makes the squared coroot trace a sum of squares. The
+nonzero input vector of weight −3 forces this trace to be nonzero.
+The Killing pairing K is normalized on the coroot. Its radical is an
+ideal, so simplicity gives a vector pairing nontrivially with the input
+vector. The pairing kills every lowered vector and can only detect
+weight 3. Thus some string has a weight-three head with nonzero
+pairing. Normalize that head and lower three times. The search
+transports the result using the input's rational edge coefficients.
+
+Elimination now recovers the symmetric pairing on the eight module
+slots. Weights separate the three even stabilizer directions from the
+odd slots. The proof checks eleven inverse coordinates and subtracts
+their projection. [Symmetric elimination](../../prelude/algebra/orthogonal_rank.sat)
+on the residual space gives at most two pivots if n < 14. Three
+nonzero orthogonal pivots would extend the eleven coordinates to a
+rank-fourteen identity. Polarization handles the case where no pivot
+is left. Jacobi and invariance force the residual plane to commute
+with the perfect stabilizer, for either signature.
 
 There are three invariant alternating forms on the paired block.
 Contracting Jacobi with a fourth vector gives equations linear in the
@@ -794,10 +808,15 @@ The search selects six independent equations. For the displayed cubic
 they force the matrix with rows (0, 0, −3/10), (0, 3/20, 0),
 (−3/10, 0, 0). Its determinant is nonzero, whereas the sum of two
 weighted outer products has determinant zero. The generated proof
-checks both calculations and concludes n ≥ 14. A separately verified
-simple bracket attains 14. The projection and metric coordinate
-existence steps above remain the gap to a fully internal proof for
-arbitrary simple competitors.
+checks both calculations. A separately verified simple bracket
+attains 14. No external classification of Lie algebras is used for
+the lower bound.
+
+The `via sl2 strings` report requires the displayed split ordering and
+normalization of the three generators. Other presentations which pass
+the metric search can still produce `via metric normal form`.
+That weaker `dimensionBound` takes projection and frame data as
+hypotheses. Check the scope printed with the result.
 
 ### Requiring an output dimension
 

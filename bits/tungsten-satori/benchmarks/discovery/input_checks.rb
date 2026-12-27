@@ -23,7 +23,7 @@ def verify_plane_orbit(proof, h, n)
 end
 
 def check_metric_gap(proof, h, labels)
-  laws = %w[odd isotropic requiresPartner pairedForms fixedForms smallImpossible dimensionBound]
+  laws = %w[odd isotropic requiresPartner pairedForms fixedForms smallImpossible dimensionBound triple21 triple32 triple31]
   abort "missing obstruction" unless laws.all? { |law| labels.include?("#{h}.#{law}") }
   bound = proof[/^\+ #{h}\.dimensionBound .*?(?=^  obtain)/m]
   abort "assumed partner or fixed complement" unless bound&.end_with?(" : 14 ≤ n\n") &&
@@ -37,17 +37,53 @@ def check_metric_gap(proof, h, labels)
     gram[i][j] = gram[j][i] = Rational(value) unless Rational(value).zero?
   end
   abort "singular forced Gram matrix" unless simple_rank(gram) == 3
+  theorem = proof[/^\+ #{h}\.simpleBound .*?(?=^  have V :=)/m]
+  abort "missing simple extension bound" unless labels.include?("#{h}.simpleBound") &&
+    theorem&.end_with?(" : 14 ≤ n\n") && theorem.include?("(live : X 1 ≠ o)")
+  abort "assumed metric or splitting" if theorem.match?(/\((?:K|U|P|dual|frame|coords|perfect|W|eqv|weight|pair|actU) :/)
+  %w[sl2.partner sl2.second sl2.blocks ortho.complete sl2.fixed].each do |law|
+    abort "missing #{law}" unless proof.include?(":= #{law}.")
+  end
 end
 
-def run_input(satori)
+# The minimality proof uses the string decomposition directly. Separately
+# audit the general invariant-complement theorem and the finite-dimensional
+# argument so a regression in either statement is visible.
+def check_sl2(satori, path)
+  {
+    "sl2" => %w[select finite nil heads ladder decompose eigenbasis trace_live cubic_head],
+    "sl2_complete" => %w[irreducible string_simple complement]
+  }.each do |file, laws|
+    module_path = File.expand_path("../../prelude/algebra/#{file}.sat", __dir__)
+    src = File.read(module_path)
+    abort "unexpected axiom in #{file}" if src.match?(/^\s*(?:@\[[^\]]+\]\s*)?axiom\b/)
+    out, ok, = run(satori, "--audit", "--no-cache", module_path)
+    labels = out.scan(/^✓ (sl2\.\w+\.\w+) /).flatten
+    abort out unless ok && laws.product(%w[rat real]).all? { |law, kind| labels.include?("sl2.#{law}.#{kind}") }
+    if file == "sl2"
+      check_ambient_failures(satori, path, src, "sl2",
+        "trace_live.rat" => ["(active : H z ≠ o)", "(active : H z = o)"],
+        "cubic_head.real" => ["f v = -1", "f v = 1"])
+    else
+      check_ambient_failures(satori, path, src, "sl2",
+        "complement.rat" => ["P x → Q x → x = o", "P x → P x → x = o"])
+    end
+    puts "Audited #{labels.size} theorems in #{file} over ℚ and ℝ"
+  end
+end
+
+def run_input(satori, strings_only: false)
   Dir.mktmpdir("satori-input") do |dir|
     path = File.join(dir, "input.sat")
-    [
+    check_sl2(satori, path)
+    cases = [
       ["quartic", 3, 5], ["sextic", 3, 7],
       ["adjoint", 8, 8], ["shifted", 8, 8], ["adjoint", 8, 8, true],
-      ["cubic", 3, 4], ["tilt", 3, 4], ["cubic", 3, 4, true],
+      ["cubic", 3, 4], ["tilt", 3, 4], ["rescaled", 3, 4], ["cubic", 3, 4, true],
       ["quad", 15, 6], ["seven", 21, 7], ["eight", 28, 8], ["nine", 36, 9]
-    ].each do |source, m, width, real|
+    ]
+    cases.select! { |_, _, width| width == 4 } if strings_only
+    cases.each do |source, m, width, real|
       src = File.read(File.join(__dir__, "tensor_#{source}.sat"))
       src = src.tr("ℚ", "ℝ") if real
       h = "#{src[/^-> (\w+)/, 1]}Grade"
@@ -58,9 +94,12 @@ def run_input(satori)
       cubic = width == 4
       fixed, copies = cubic ? [3, 2] : [0, 1]
       n = m + fixed + copies*width
-      scope = cubic ? "via metric normal form" : "independent inputs"
+      scope = cubic ? "via sl2 strings" : "independent inputs"
       abort "wrong minimum" unless proof.include?("-- #{h} minimum #{scope} #{n}\n")
       abort "wrong restriction" unless proof.include?("-- #{h} recovered H #{m} centralizer #{fixed} copies #{copies} width #{width}\n")
+      if source == "rescaled"
+        abort "lost change of scale" unless proof.include?("(8/3)*(p 1)*(x 3)")
+      end
       ops = m == width ? verify_plane_orbit(proof, h, n) : verify_simple_orbit(proof, h, n)
       check_restriction(proof, h, ops, m, fixed)
       labels = proof.scan(/^\+ ([\w.]+)/).flatten
@@ -88,7 +127,8 @@ def run_input(satori)
           "requiresPartner" => ["(live : K y z ≠ 0)", "(live : K y z = 0)"],
           "dimensionBound" => ["(cross : P 8 (X 1) = (-1))", "(cross : P 8 (X 1) = (0))"],
           "smallImpossible" => ["= (3/20) := by linear_combination", "= (1/20) := by linear_combination"],
-          "pairedForms" => ["f 1 1 = 0", "f 1 1 = 1"])
+          "pairedForms" => ["f 1 1 = 0", "f 1 1 = 1"],
+          "simpleBound" => ["(live : X 1 ≠ o)", "(live : X 1 = o)"])
       end
     end
     # A compact stabilizer can defeat the split basis search. Such a
@@ -100,6 +140,6 @@ def run_input(satori)
       out, ok, = run(satori, "discover-extension", "--prove-input", *opts, path)
       abort out unless !ok && out.start_with?("usage:")
     end
-    puts "Rejected seven damaged proofs and incompatible modes. No minimum claimed for a failed split search"
+    puts "Rejected #{strings_only ? 8 : 11} damaged proofs and incompatible modes. No minimum claimed for a failed split search"
   end
 end

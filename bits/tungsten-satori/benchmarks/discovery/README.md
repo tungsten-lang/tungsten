@@ -384,14 +384,22 @@ inputs separately from the minimum for the full observed response.
 
 Use `ruby "$D/run.rb" --input /tmp/satori` for the
 [independent input suite](input_checks.rb). It passes only the polynomial
-to `discover-extension --prove-input`. Twelve cases cover coordinate
+to `discover-extension --prove-input`. Thirteen cases cover coordinate
 changes, both scalar fields, quadratic extensions and the cubic
 [metric obstruction](EXCEPTIONAL.md#the-binary-cubic). The harness checks
 the bracket, seed rank, primal and dual spans, centralizer dimension
 and the rank of the forced Gram matrix when present. It replays each
 certificate without the module cache and requires damaged statements
-to fail at the intended theorem. The cubic report identifies the
-additional reduction used for that bound.
+to fail at the intended theorem.
+
+Use `ruby "$D/run.rb" --sl2 /tmp/satori` for just the representation
+theorems and four cubic cases. These cover the original discriminant over
+ℚ and ℝ, a shear, and a rescaling that changes the raising and lowering
+coefficients. The suite audits the general invariant-complement theorem
+separately. For the cubic it checks that the final `simpleBound`
+starts with the input action and a finite-dimensional simple Lie algebra.
+The negative tests include removing the nonzero vector, changing the
+partner normalization and strengthening the complement conclusion.
 
 Use `ruby "$D/run.rb" --compare-tensor --simple BASELINE CANDIDATE 3`
 for alternating release runs on G₂, C₃ and A₅. Both executables must

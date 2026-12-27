@@ -824,9 +824,9 @@ module Tungsten
         when 92
           false
         when 93
-          args[1]
+          args[1].is_a?(::Array) || args[1].is_a?(::Hash) ? Builtins.deep_freeze(args[1]) : args[1]
         when 94
-          false
+          (args[1].is_a?(::Array) || args[1].is_a?(::Hash)) && args[1].frozen?
         when 95
           nil
         when 96

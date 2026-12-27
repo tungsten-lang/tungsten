@@ -104,6 +104,7 @@ module Tungsten
   autoload :MultisetLiteral,     "tungsten/literals/set_literal"
   autoload :StringBuffer,        "tungsten/literals/string_buffer"
   autoload :Time,                "tungsten/literals/time"
+  autoload :U8Array,             "tungsten/runtime/arrays"
   autoload :UUID,                "tungsten/literals/uuid"
   autoload :Week,                "tungsten/literals/week"
 
@@ -115,6 +116,7 @@ module Tungsten
     autoload :CompilerIntrinsics, "tungsten/runtime/compiler_intrinsics"
     autoload :PackedNode,        "tungsten/runtime/compiler_intrinsics"
     autoload :RawWValue,         "tungsten/runtime/raw_w_value"
+    autoload :SharedArray,       "tungsten/runtime/arrays"
     autoload :WClass,            "tungsten/runtime/w_class"
     autoload :WireRecord,        "tungsten/runtime/compiler_intrinsics"
     autoload :WireSequence,      "tungsten/runtime/compiler_intrinsics"

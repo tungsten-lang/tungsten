@@ -13,11 +13,6 @@ module Tungsten
   RETURN_SIGNAL = :w_return
   RECASE_SIGNAL = :w_recase
 
-  # Preserve the u8 element type at binary I/O boundaries. Unlike byte
-  # literals, typed arrays still have ordinary Array methods and display.
-  class U8Array < Array
-  end
-
   # Ruby-host adapter for the structured Core RegexMatch contract. Keep this
   # separate from ::MatchData so embedding Tungsten does not monkeypatch Ruby's
   # global regular-expression classes.
@@ -716,6 +711,8 @@ module Tungsten
         "undefined method '#{error.name}'#{label ? " for #{label}" : ""}"
       when ::ZeroDivisionError
         "division by zero"
+      when ::FrozenError
+        error.receiver.is_a?(::Array) ? "can't modify frozen Array" : error.message
       else
         error.message
       end
@@ -5663,7 +5660,9 @@ module Tungsten
           hash_indifferent_get(recv, key)
         when Runtime::WireRecord
           recv.load(key)
-        when Runtime::WireSequence, ::Array, ::String, Tungsten::ByteArray
+        when ::Array
+          key.is_a?(::Range) ? Runtime::SharedArray.slice(recv, key) : recv[key]
+        when Runtime::WireSequence, ::String, Tungsten::ByteArray
           recv[key]
         else
           NO_DIRECT_CALL

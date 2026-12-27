@@ -382,6 +382,17 @@ The [two dimension questions](EXCEPTIONAL.md#total-dimension) have
 different hypotheses. The suite reports the bound from the embedded
 inputs separately from the minimum for the full observed response.
 
+Use `ruby "$D/run.rb" --input /tmp/satori` for the
+[independent input suite](input_checks.rb). It passes only the polynomial
+to `discover-extension --prove-input`. Twelve cases cover coordinate
+changes, both scalar fields, quadratic extensions and the cubic
+[metric obstruction](EXCEPTIONAL.md#the-binary-cubic). The harness checks
+the bracket, seed rank, primal and dual spans, centralizer dimension
+and the rank of the forced Gram matrix when present. It replays each
+certificate without the module cache and requires damaged statements
+to fail at the intended theorem. The cubic report identifies the
+additional reduction used for that bound.
+
 Use `ruby "$D/run.rb" --compare-tensor --simple BASELINE CANDIDATE 3`
 for alternating release runs on G₂, C₃ and A₅. Both executables must
 support the same proof format. The harness checks byte identity and

@@ -1,0 +1,1 @@
+-> eight (a b c d e f g h : ℚ) : ℚ := a*h - b*g + c*f - d*e

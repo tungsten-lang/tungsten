@@ -2,7 +2,7 @@
 # of H and its small action on V are inputs. No fitted copy count,
 # grading, auxiliary coordinates or Cartan basis enter this calculation.
 + AmbientSplit
-  ro :central, :copies, :basis, :start, :heads, :table, :d
+  ro :central, :copies, :basis, :start, :heads, :table, :d, :action
 
   -> new(@table,@heads,@action)
     @n = @table.size
@@ -301,10 +301,44 @@
     @lines.push("  · intro t x")
     @lines.push("    rw \[data, [h].recover]")
 
+  -> read_product(rep,i,j,f,shift)
+    values = []
+    rep[j].each_with_index -> (col,k)
+      image = {}
+      col.each -> (l,q) poly_add_scaled!(image,rep[i][l],q)
+      image.each -> (l,q)
+        key = f+(l+1).to_s
+        values.push(lit(q)+"*[key]*x "+(shift+k+1).to_s)
+    sum_tree(values)
+
+  # Check each word separately before combining it with its coefficient.
+  # A single simplification of all the dense coordinate formulas exceeds
+  # the tactic budget for larger stabilizers.
+  -> sparse_words(terms,adjoint)
+    rules = []
+    terms.each_with_index -> (term,k)
+      if term[0] == -1
+        next
+      i = term[0]
+      j = term[1]
+      a = "(H ([@st].basis "+(i+1).to_s+"))"
+      b = "(H ([@st].basis "+(j+1).to_s+"))"
+      point = "(mix 1 1 (H x) (V (fun i : ℕ => x (i+[@m]))))"
+      ["a","c"].each -> (f)
+        name = "word[f][k]"
+        rules.push(name)
+        head = read_product(adjoint,i,j,f == "a" ? "t " : "cH t ",0)
+        tail = read_product(@split.action,i,j,f == "a" ? "aV t " : "(fun j : ℕ => t (j+[@m])) ",@m)
+        @lines.push("    have [name] : [f] t (br [a] (br [b] [point])) = [head] + [tail] := by")
+        @lines.push("      simp only \[right, l[f], hh, hv, h[f], v[f]]")
+        @lines.push("      simp only \[[@st].commute, [@st].derive, [@st].basis] <;> ring")
+    b = @m+@d
+    @lines.push("    simp only \[[@name].project, "+rules.join(", ")+", lc, la, hc, ha, vc, va, [@name].dot[b]] <;> ring")
+
   # Each marked subspace has its own coordinate readout. These may be
   # arbitrary on the other subspace. The inferred double brackets remove
   # the cross terms, proving independence inside any ambient module.
-  -> projection_bound(terms)
+  -> projection_bound(terms,adjoint)
     h = @name
     b = @m+@d
     expr = []
@@ -347,10 +381,12 @@
     @lines.push("  · intro t r s x y")
     @lines.push("    simp only \[[h].project, right, la, lc] <;> ring")
     @lines.push("  · intro t x")
+    if @m > 15
+      return sparse_words(terms,adjoint)
     @lines.push("    simp only \[[h].project, right, la, lc, hh, hv, ha, vc, hc, va, [h].dot[b]]")
     @lines.push("    simp only \[[@st].commute, [@st].derive, [@st].basis] <;> ring")
 
-  -> emit(adjoint)
+  -> emit(adjoint,measure = true)
     decomposition()
     dot_law(@n)
     weights = @split.projector(adjoint)
@@ -359,7 +395,9 @@
     else
       if @m+@d != @n
         dot_law(@m+@d)
-      projection_bound(weights)
+      projection_bound(weights,adjoint)
+    if !measure
+      return
     experiment()
     realize()
     lower_bound()

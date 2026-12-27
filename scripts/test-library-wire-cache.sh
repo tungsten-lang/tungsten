@@ -135,6 +135,25 @@ grep -Eq 'library WIRE cache: hit ' "$TMP/abi-hit.log"
 cmp "$TMP/abi-change.ll" "$TMP/abi-hit.ll"
 cmp "$TMP/abi-change.sidemap" "$TMP/abi-hit.sidemap"
 
+# A file whose startup makes calls stays out of the cohort, but a hit restores
+# the constants of the whole program. An edit to them must select a new key:
+# the old entry would bring back their old values.
+cp compiler/test/fixtures/library_wire_cache/constant_{lib,entry}.w "$TMP/local/"
+cp compiler/test/fixtures/library_wire_cache/local_lib.w "$TMP/local/local_lib.w"
+compile_ll "$TMP/cache" "$TMP/local/constant_entry.w" constant-prime
+compile_ll "$TMP/cache" "$TMP/local/constant_entry.w" constant-store
+compile_ll "$TMP/cache" "$TMP/local/constant_entry.w" constant-hit
+grep -Eq 'library WIRE cache: hit .+, 1 files\)' "$TMP/constant-hit.log"
+cmp "$TMP/constant-store.ll" "$TMP/constant-hit.ll"
+for edit in 's/LIMIT = 700/LIMIT = 3/' 's/SCALE = ~1.5/SCALE = ~2.5/' 's/MASK = 700/MASK = 3/' 's/WIDE = 700_/WIDE = 300_/'; do
+  sed "$edit" "$TMP/local/constant_lib.w" >"$TMP/constant_lib.new"
+  ! cmp -s "$TMP/constant_lib.new" "$TMP/local/constant_lib.w"
+  mv "$TMP/constant_lib.new" "$TMP/local/constant_lib.w"
+  compile_ll "$TMP/cache" "$TMP/local/constant_entry.w" constant-edited
+  compile_ll "$TMP/cache" "$TMP/local/constant_entry.w" constant-reference 0
+  cmp "$TMP/constant-reference.ll" "$TMP/constant-edited.ll"
+done
+
 # Checksummed corruption is an ordinary miss and atomic repair, never a
 # partially restored graph.
 compile_ll "$TMP/corrupt-cache" "$TMP/local/local_entry.w" corrupt-prime

@@ -180,6 +180,18 @@ while step84 < 48
   check("mod84_near_multiple", (num84 - 1) % den84, den84 - 1)
   step84 += 1
 
+# Revisit distinct entries after promoting the reciprocal table. Each
+# sweep changes the low words without changing either cache key.
+sweep84 = 0
+while sweep84 < 48
+  key84 = sweep84 % 16
+  d84 = prefix + (key84 << 192) + (sweep84 << 64) + 7
+  q84 = factor84 + sweep84
+  n84 = d84 * q84 + d84 - 1
+  check("div84_promoted", n84.tdiv(d84), q84)
+  check("mod84_promoted", n84 % d84, d84 - 1)
+  sweep84 += 1
+
 # Only the positive result of this division crosses the signed inline range.
 min_inline = -140737488355328
 check("tdiv_promote", min_inline.tdiv(-1), 140737488355328)

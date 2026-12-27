@@ -47,14 +47,8 @@ def check_response(proof, h, n, width, copies)
   abort "rank-deficient response" unless rows.keys.sort == (1..n).to_a && simple_rank(rows.values) == n
 end
 
-def check_total_failures(satori, path, proof, h)
-  {
-    "restrict1" => [" = ", " = 1 + "],
-    "actionBound" => ["= V (", "= H ("],
-    "realizes" => [" = ", " = 1 + "],
-    "recover" => [" = ", " = 1 + "],
-    "minimumTotal" => ["(data : ∀ t x, ", "(data : ∀ t x, 1 + "]
-  }.each do |label, (from, to)|
+def check_ambient_failures(satori, path, proof, h, mutations)
+  mutations.each do |label, (from, to)|
     law = "#{h}.#{label}"
     broken = proof.sub(/^\+ #{law} .*?(?=^\+ |^-> |\z)/m) { |stmt| stmt.sub(from, to) }
     abort "missing test #{law}" unless broken != proof
@@ -99,7 +93,14 @@ def run_total(satori)
       out, ok, audit = run(satori, "--audit", "--no-cache", path)
       abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == labels
       puts "#{source} #{real ? 'ℝ' : 'ℚ'} recovered #{m}+#{fixed}+#{copies}×#{width}, input bound #{m+width}, response minimum #{n}, #{labels.size} proofs, #{(gen+audit).round(3)} s"
-      check_total_failures(satori, path, proof, h) if n == 8
+      if n == 8
+        check_ambient_failures(satori, path, proof, h,
+          "restrict1" => [" = ", " = 1 + "],
+          "actionBound" => ["= V (", "= H ("],
+          "realizes" => [" = ", " = 1 + "],
+          "recover" => [" = ", " = 1 + "],
+          "minimumTotal" => ["(data : ∀ t x, ", "(data : ∀ t x, 1 + "])
+      end
     end
     # The single adjoint construction is just H. It cannot witness
     # the independent embedding of H and a second adjoint copy.

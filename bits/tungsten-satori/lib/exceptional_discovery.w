@@ -1422,7 +1422,65 @@
     @lines.push("-- [@name] minimum copies [copies]")
     @lines.join("\n")
 
-  -> total()
+  -> input_minimum()
+    m = @space.free.size
+    d = @grammar.n
+    if m == 0
+      return nil
+    if @lie.n == m+d
+      return total(false)
+    if m == d
+      return doubled(m)
+    if m == 3 && d == 4 && @lie.n == m+2*d+3 && @lie.system.kind == "A1"
+      weights = @lie.system.coroots[0]
+      if weights.any?(-> (q) q[1] != 1) || weights.map(-> (q) q[0]).sort != [-3,-1,1,3]
+        return nil
+      action = []
+      m.times -> (k) action.push(@lie.square.action(k))
+      gap = MetricGap.new(@source+"Grade",@source+"Stab",@ty,@lines,action).discover()
+      if gap == nil || total(false) == nil
+        return nil
+      gap.emit()
+      @lines.push("-- [@name] minimum via metric normal form [@n]")
+      return @lines.join("\n")
+    nil
+
+  -> doubled(m)
+    adjoint = []
+    action = []
+    heads = []
+    m.times -> (k)
+      adjoint.push(@lie.square.adjoint(k))
+      action.push(@lie.square.action(k))
+      heads.push({k => Q_ONE})
+    proof = PlaneOrbit.new(adjoint).discover()
+    if proof == nil
+      return nil
+    split = AmbientSplit.new(proof.table,heads,action).discover()
+    if split == nil
+      return nil
+    representation(@source+"Stab",m,m,@lie.system)
+    stabilizer()
+    commutator_laws()
+    h = @source+"Grade"
+    representation(h,2*m,2*m,nil)
+    @lines.push("-- [h] dimension [@n] quadratic extension i^2 = -1")
+    @lines.push("-> [h].basis (j i : ℕ) : [@field] := if i = j then 1 else 0")
+    components = []
+    deps = @g.zero(@n)
+    bracket_rows(proof.table,deps).each_with_index -> (terms,k)
+      i = k+1
+      scalar("b[i]","x y",sum_tree(terms))
+      components.push("[h].b[i] x y")
+      identity("skew[i]","x y","[h].b[i] x y + [h].b[i] y x = 0",["b[i]"])
+    vector("bracket","(x y : [@vec]) ",components)
+    jacobi(deps)
+    PlaneCertificate.new(h,@ty,@lines,proof).emit()
+    AmbientCertificate.new(h,@source+"Stab",@ty,@lines,split,nil).emit(adjoint,false)
+    @lines.push("-- [h] minimum independent inputs [@n]")
+    @lines.join("\n")
+
+  -> total(measure = true)
     m = @space.free.size
     if m == 0 || @lie.n < m+@grammar.n
       return nil
@@ -1435,9 +1493,11 @@
     split = AmbientSplit.new(@lie.table,heads,action).discover()
     if split == nil
       return nil
-    profile = BracketResponse.new(split).discover()
-    if profile == nil
-      return nil
+    profile = nil
+    if measure
+      profile = BracketResponse.new(split).discover()
+      if profile == nil
+        return nil
     construct(@lie)
     if !@lie.internal
       representation(@source+"Stab",@grammar.n,m,@lie.system)
@@ -1445,7 +1505,9 @@
       representation(@source+"Grade",@lie.n,@lie.n,@lie.roots)
     adjoint = []
     m.times -> (i) adjoint.push(@lie.square.adjoint(i))
-    AmbientCertificate.new(@name,@source+"Stab",@ty,@lines,split,profile).emit(adjoint)
+    AmbientCertificate.new(@name,@source+"Stab",@ty,@lines,split,profile).emit(adjoint,measure)
+    if !measure && @n == m+@grammar.n
+      @lines.push("-- [@name] minimum independent inputs [@n]")
     @lines.join("\n")
 
   -> emit()

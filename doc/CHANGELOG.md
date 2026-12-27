@@ -9,6 +9,16 @@
   `FrozenError`, `a` stays writable, and the slice shows what is written
   there. `doc/specification/04_semantics.md` has the rules for a changing
   size. `spec/parity/array_slice_sharing_spec.w`.
+- **A range in a variable slices like a literal in compiled code** — with
+  `r = 1..3`, `a[r]` answered the first element, `"hello"[r]` nothing, and a
+  typed array raised an `IndexError` or, with `--release`, read other memory.
+  Now they answer what `a[1..3]` does, also when the range comes from a
+  method, an instance variable or a parameter. What is left: an index that
+  comes out of a collection or into a block, on an array that the compiler
+  knows to be typed. There a range raises a `TypeError` where the bounds are
+  checked; `--release` code and small fixed arrays that never leave their
+  method do not check them. Integer indices are as fast as before. `compiler/lib/lowering/range_indices.w`,
+  `spec/compiler/range_index_spec.w`.
 - **No store slips past a frozen array** — `Array` had no `freeze` in compiled
   programs, and a typed parameter wrote into an array frozen as part of a
   hash. Now every store raises, `clear` too, and the error is a `FrozenError`

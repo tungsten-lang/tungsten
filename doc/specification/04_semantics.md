@@ -88,7 +88,7 @@ Indexing an array with a range answers a _slice_: an array that shares its eleme
     s[0] = 20                       # a is [1, 20, 3, 4, 5]
     a[2] = 30                       # s is [20, 30, 4]
 
-A slice of a slice shares with the original too. `dup` answers a copy that shares nothing. A slice of a string is a value of its own.
+The range may also be held in a variable: `r = 1..3` and `a[r]` cut the same slice. A slice of a slice shares with the original too. `dup` answers a copy that shares nothing. A slice of a string is a value of its own.
 
 A slice shows fixed positions of the shared elements, and these rules hold when a size changes:
 

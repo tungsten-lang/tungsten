@@ -30,6 +30,13 @@
 # This file deliberately has no `use` directives — see pass_registry.w
 # for the rationale (path resolution from compiler/lib/lowering/).
 
+# Does `a[index]` answer a slice: a range literal, or an index that
+# mark_range_indices found to hold a range (range_indices.w)?
+-> range_index?(index)
+  if !is_ast_node?(index)
+    return false
+  ast_kind(index) == :range || (ast_kind(index) == :type_ascription && index.type_hint == "range")
+
 -> infer_type(node, var_types, fn_return_types, infer_maps = nil)
   if infer_maps == nil
     infer_maps = lowering_infer_maps
@@ -319,7 +326,7 @@
         return :int
       return :i64
     # `a[from..to]` is a view of the array, not one of its elements.
-    if node.name in ("\[]" "[]") && node.args != nil && node.args.size() == 1 && is_ast_node?(node.args[0]) && ast_kind(node.args[0]) == :range
+    if node.name in ("\[]" "[]") && node.args != nil && node.args.size() == 1 && range_index?(node.args[0])
       return nil
     # bool_array is its own legacy type and not in is_array_type?, so name it
      # explicitly: arr[i] returns :bool, lining up with `id_bool(x) (bool) bool`

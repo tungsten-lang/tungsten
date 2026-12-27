@@ -52,6 +52,7 @@ use lowering/reverse_loops
 use lowering/float_params
 use lowering/small_loops
 use lowering/frozen_arrays
+use lowering/range_indices
 use lowering/control_flow
 use lowering/poly_sum
 use lowering/pipeline_fusion
@@ -1065,6 +1066,7 @@ use lowering/definitions
   nil
 
 -> lower_ast(ast, source_path, verbose = false, fast_mode = false, build_defines = nil, math_mode = :precise, no_static_slab = false, source_manifest = nil, release_mode = false, auto_closed_world = false)
+  ranges_passed = mark_range_indices(ast.expressions)
   freezes = program_freezes?(ast.expressions)
   cache_probe = incremental_core_cache_prepare(ast, source_manifest, fast_mode, build_defines, math_mode, no_static_slab, release_mode, freezes, auto_closed_world)
   mod = init_lowering_module(source_path, fast_mode, math_mode, no_static_slab, build_defines, cache_probe[:retain_mark])
@@ -1076,6 +1078,7 @@ use lowering/definitions
   mod[:release_mode] = release_mode
   # Stores into typed arrays test for a frozen one (frozen_arrays.w).
   mod[:freezes] = freezes
+  mod[:ranges_passed] = ranges_passed
   require_bigint_source_seams(mod, ast.expressions)
   collect_lowering_contracts(mod, ast.expressions, source_path)
   if auto_closed_world

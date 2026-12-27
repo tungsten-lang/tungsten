@@ -419,7 +419,7 @@
       # closure/block body (st[:in_block]), where referencing the var CAPTURES
       # it: the closure can outlive the frame, so the var must escape to the heap.
       # `v = a[1..2]` is a view into the array, so it needs the heap as well.
-      sliced = nm == "[]" && node.args != nil && node.args.size() == 1 && is_ast_node?(node.args[0]) && ast_kind(node.args[0]) == :range
+      sliced = nm == "[]" && node.args != nil && node.args.size() == 1 && range_index?(node.args[0])
       if !sliced && st[:in_block] != true && (st[:any_recv_call] == true || nm == "[]" || nm == "[]=" || nm == "size" || nm == "length")
         walk_escape_uses(node.args, var_name, st)
         walk_escape_uses(node.block, var_name, st)

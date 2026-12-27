@@ -95,7 +95,8 @@ heap_producer_calls_map = init_heap_producer_calls_map()
 # node past 61 bytes), w_str_append (may realloc its receiver's buffer
 # into the result), w_hash_set / w_array_push (store the value).
 # Element reads (w_array_get and its typed fast forms) return an element or
-# nil, never the array or a view of it (views come only from slice_view).
+# nil. With a range as index w_array_get returns a view of the array, but the
+# release of an array that has views does nothing (w_rt_array_park_free).
 -> init_nonretaining_consumers_map()
   m = {}
   names = [

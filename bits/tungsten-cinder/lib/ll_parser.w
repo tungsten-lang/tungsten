@@ -735,6 +735,12 @@ fn ll_index_outside_quotes_raw(base_ptr, start_pos, n, target_byte) (i64 i64 i64
   out.push(tail) if tail != ""
   out
 
+# The width of an integer type narrower than a byte (`bitcast <4 x i1> %m to i4`), which has the type tag of i8,
+# or 0 for any other type. Its values are kept zero-extended.
+-> ll_narrow_bits(ty_s)
+  return 4 if ty_s == "i4"
+  ty_s == "i2" ? 2 : 0
+
 # Returns [byte_size, byte_align] for any LLVM type in Tungsten's IR
 -> ll_type_size_align(ty_str)
   t = ty_str.strip()
@@ -749,10 +755,14 @@ fn ll_index_outside_quotes_raw(base_ptr, start_pos, n, target_byte) (i64 i64 i64
     if xi != nil
       cnt = inner.slice(0, xi).strip().to_i()
       ety = inner.slice(xi + 3, inner.size() - xi - 3).strip()
-      sa = ll_type_size_align(ety)
-      tot_sz = cnt * sa[0]
-      al = tot_sz <= 16 ? (tot_sz < 1 ? 1 : tot_sz) : 16
-      return [tot_sz, al]
+      # A vector is as aligned as its size rounded up to a power of two, and takes that much room:
+      # `<3 x i32>` 16 bytes, `<8 x i1>` one.
+      sub = ety == "i1" ? 1 : ll_narrow_bits(ety)
+      sz = sub > 0 ? (cnt * sub + 7) / 8 : cnt * ll_type_size_align(ety)[0]
+      al = 1
+      while al < sz
+        al *= 2
+      return [al, al]
   if t.starts_with?("\[") && t.ends_with?("]")
     inner = t.slice(1, t.size() - 2).strip()
     xi = inner.index(" x ")
@@ -830,6 +840,8 @@ LLTY_SRET  = 69  # `ptr sret(...)` indirect return pointer (x8 on ARM64; rdi on 
   return LLTY_F16   if t == "half"
   return LLTY_I128  if t == "i128"
   return LLTY_V2I64 if t == "<2 x i64>"
+  # Everything else built from a vector has no tag. The default below would make it a 64-bit integer.
+  raise "Cinder: unsupported vector type " + t if t.index("<") != nil && !t.starts_with?("%")
   return LLTY_OV64  if t.starts_with?("{") && t.index("i1") != nil
   if t.starts_with?("{") && t.index("double") != nil
     if t == "{ double, double }"
@@ -1115,7 +1127,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
   rw :blocks, :blk_map
   rw :uses_ic, :ic_sym_id, :has_returns_twice
   rw :val_slot, :slot_is_fp, :slot_uses, :fast_slots, :fast_fp_slots, :n_scalar_slots
-  rw :alloca_bytes, :frame_slots_bytes, :phi_stage_off, :vec_lanes
+  rw :alloca_bytes, :frame_slots_bytes, :phi_stage_off, :vec_lanes, :vec_forward
   rw :inline_inst_count, :inline_base_cost, :has_ret_memo   # inliner memos for a cached (never mutated) callee body
   rw :pristine   # true from `ll_parse_function` until the optimizer starts on the function
 
@@ -1141,6 +1153,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     @frame_slots_bytes = 0
     @phi_stage_off = 0
     @vec_lanes = nil
+    @vec_forward = nil
     @inline_inst_count = nil
     @inline_base_cost = nil
     @has_ret_memo = nil
@@ -1282,9 +1295,26 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
         parts = s.split(" ")
         val_s = parts[parts.size() - 1]
   tt = ll_type_tag(ty_s)
+  ll_vec_unsupported(fn_ir, "operand " + s) if tt == LLTY_V2I64 && fn_ir.vec_lanes != nil
   is_sret = (tt == LLTY_PTR && s.index("sret(") != nil)
   op = ll_parse_operand(fn_ir, mod_info, val_s, tt)
+  bits = tt == LLTY_I8 ? ll_narrow_bits(ty_s) : 0
+  op = [LLOP_IMM, op[1] & ((1 << bits) - 1)] if bits > 0 && op[0] == LLOP_IMM
   [is_sret ? LLTY_SRET : tt, op[0], op[1]]
+
+# Append one element of a constant array, at the size of its type.
+-> ll_put_const_element(buf, ety, v)
+  if ety == "double"
+    buf.put_u64_le(ll_parse_f64_bits(v))
+  elsif ety == "i64"
+    buf.put_u64_le(ll_parse_i64(v))
+  elsif ety == "i32"
+    buf.put_u32_le(ll_parse_i64(v))
+  elsif ety == "i8" || ety == "i1"
+    buf.put_u8(ll_parse_i64(v) & 255)
+  else
+    buf.put_u16_le(ll_parse_i64(v))
+  nil
 
 # Pass 1: Scan top-level `.ll` module, emit all globals/constants/slabs/tables into `writer`
 # (`MachO64Writer` or `Elf64Writer`, selected by `is_macho`), and record function byte spans!
@@ -1654,6 +1684,9 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
       rb2 = lb2 >= 0 ? ll_index_outside_quotes(spec, 93, lb2 + 1) : -1
       if lb2 >= 0 && rb2 > lb2
         arr_ty = spec.slice(lb1, rb1 - lb1 + 1)
+        ety_g = arr_ty.slice(arr_ty.index(" x ") + 3, arr_ty.size() - arr_ty.index(" x ") - 4).strip()
+        if !(ety_g in ("i1" "i8" "i16" "i32" "i64" "ptr" "double"))
+          raise "Cinder: unsupported array of " + ety_g + " constants in @" + sym_nm
         has_ptr_relocs = arr_ty.index(" x ptr]") != nil
         # Pure read-only constants (no relocations) go in `writer.rodata` (`__TEXT,__const` / `.rodata`).
         # Relocated constant pointer tables go in `writer.const_data` (`__DATA,__const`) on Mach-O
@@ -1685,7 +1718,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
             el = elems[ei]
             sp_e = el.index(" ")
             v_str = sp_e != nil ? el.slice(sp_e + 1, el.size() - sp_e - 1) : el
-            arr_buf.put_u64_le(ll_parse_i64(v_str))
+            ll_put_const_element(arr_buf, ety_g, v_str.strip())
             ei += 1
         byte_sz = arr_buf.len - sec_off
         if is_macho
@@ -1695,6 +1728,8 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
           writer.define_sym(sym_nm, use_ro ? ESEC_RODATA : ESEC_DATA, sec_off, byte_sz, e_bind, ESTT_OBJECT)
         pos = nl + 1
         next
+
+      raise "Cinder: unsupported vector constant @" + sym_nm if spec.starts_with?("<")
 
     pos = nl + 1
 
@@ -1810,16 +1845,45 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     oi += 1
   t
 
+# Vectors. Machine code for a vector operation is one operation per lane, written out while the function is
+# parsed: `vec_lanes` maps a vector's value id to one scalar operand per lane. A function in which `<2 x i64>` is
+# only loaded, stored, combined with and/or/xor and read lane by lane keeps those values whole (LLTY_V2I64).
+# Any form that has no translation here must raise. An operand taken for zero, or a type taken for i64, would
+# compile to a wrong result without a word.
+-> ll_vec_unsupported(fn_ir, what)
+  raise "Cinder: unsupported vector " + what + " in " + fn_ir.name
+
+# `<N x T>` as [N, type tag of T, bytes of T, T], or nil for a type that is not a vector.
 -> ll_parse_vec_type(ty_str)
   t = ty_str.strip()
-  return nil if !t.starts_with?("<") || !t.ends_with?(">")
+  return nil if !t.starts_with?("<") || !t.ends_with?(">") || t.starts_with?("<{")
   xi = t.index(" x ")
   return nil if xi == nil
   cnt = t.slice(1, xi - 1).strip().to_i()
   ety_s = t.slice(xi + 3, t.size() - xi - 4).strip()
-  ety_tag = ll_type_tag(ety_s)
-  esa = ll_type_size_align(ety_s)
-  [cnt, ety_tag, esa[0], ety_s]
+  if cnt < 1 || !(ety_s in ("i1" "i8" "i16" "i32" "i64" "i128" "ptr" "half" "float" "double"))
+    raise "Cinder: unsupported vector type " + t
+  [cnt, ll_type_tag(ety_s), ll_type_size_align(ety_s)[0], ety_s]
+
+# Is `line`, which names a vector type, one of the instructions that take `<2 x i64>` values whole?
+-> ll_native_vec_line?(line)
+  t = line.strip()
+  return true if t.starts_with?(";")
+  return false if t.index("<2 x i64>") == nil
+  if t.starts_with?("store ")
+    v = t.starts_with?("store volatile ") ? t.slice(15, t.size() - 15) : t.slice(6, t.size() - 6)
+    return v.starts_with?("<2 x i64> %") || v.starts_with?("<2 x i64> zeroinitializer,")
+  eq = t.index(" = ")
+  return false if eq == nil || !t.starts_with?("%")
+  rhs = t.slice(eq + 3, t.size() - eq - 3)
+  return true if rhs.starts_with?("load <2 x i64>, ptr ") || rhs.starts_with?("load volatile <2 x i64>, ptr ")
+  parts = ll_split_top_commas(rhs)
+  return false if parts.size() < 2
+  if rhs.starts_with?("and <2 x i64> %") || rhs.starts_with?("or <2 x i64> %") || rhs.starts_with?("xor <2 x i64> %")
+    return parts[1].starts_with?("%")
+  return false if !rhs.starts_with?("extractelement <2 x i64> %")
+  idx = ll_strip_line_tail(parts[1])
+  idx.ends_with?(" 0") || idx.ends_with?(" 1")
 
 -> ll_needs_vec_scalarize?(body_str)
   lt = body_str.index("<")
@@ -1830,17 +1894,23 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
   return true if body_str.index("add <2 x i64>") != nil || body_str.index("sub <2 x i64>") != nil || body_str.index("mul <2 x i64>") != nil || body_str.index("shl <2 x i64>") != nil || body_str.index("lshr <2 x i64>") != nil || body_str.index("ashr <2 x i64>") != nil || body_str.index("bitcast <2 x i64>") != nil
   return true if body_str.index("icmp ") != nil && body_str.index("<2 x i64>") != nil
   return true if body_str.index("extractelement <2 x i64>") != nil && body_str.index(", i64 %") != nil
+  # What is left keeps `<2 x i64>` whole only if every instruction that names a vector type can take it so.
   cur = lt
   n = cinder_blen(body_str)
-  while cur != nil && cur < n
-    gt = body_str.index(">", cur + 1)
-    return false if gt == nil
-    seg = body_str.slice(cur, gt - cur + 1)
-    if seg.index(" x ") != nil && seg.index(",") == nil && seg != "<2 x i64>"
-      return true
-    cur = body_str.index("<", gt + 1)
+  while cur != nil
+    b1 = cur + 1 < n ? body_str.byte_at(cur + 1) : 0
+    if (b1 >= 48 && b1 <= 57) || b1 == 118
+      ls = cur
+      while ls > 0 && body_str.byte_at(ls - 1) != 10
+        ls -= 1
+      le = body_str.index("\n", cur)
+      le = n if le == nil
+      return true if !ll_native_vec_line?(body_str.slice(ls, le - ls))
+      cur = le
+    cur = body_str.index("<", cur + 1)
   false
 
+# `<N x T> VALUE` as [vector type, value text], or nil when the operand is not a vector.
 -> ll_split_vec_typed_arg(arg_str)
   s = arg_str.strip()
   return nil if !s.starts_with?("<")
@@ -1850,39 +1920,124 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
   vinfo = ll_parse_vec_type(vty_s)
   return nil if vinfo == nil
   val_s = s.slice(gt + 1, cinder_blen(s) - gt - 1).strip()
+  val_s = val_s.slice(8, cinder_blen(val_s) - 8).strip() if val_s.starts_with?("noundef ")
   [vinfo, val_s]
 
+# The scalar operands of a vector value's lanes. A name whose definition comes later in the text (a PHI input
+# from the end of a loop) gets a scalar value per lane now; `ll_define_forward_lanes` fills them in.
 -> ll_resolve_vec_val(fn_ir, mod_info, vinfo, val_s)
   cnt = vinfo[0]
-  ety = vinfo[1]
   vs = val_s.strip()
   if vs.starts_with?("%")
     vid = fn_ir.get_val(ll_clean_sym(vs), LLTY_I64)
-    existing = fn_ir.vec_lanes[vid]
-    return existing if existing != nil
+    lanes = fn_ir.vec_lanes[vid]
+    lanes = fn_ir.vec_forward[vid] if lanes == nil
+    if lanes == nil
+      lanes = []
+      k = 0
+      while k < cnt
+        lanes.push([LLOP_VAL, fn_ir.alloc_anon_val(vinfo[1])])
+        k += 1
+      fn_ir.vec_forward[vid] = lanes
+    ll_vec_unsupported(fn_ir, "operand " + vs) if lanes.size() != cnt
+    return lanes
+  return Array.new(cnt, [LLOP_IMM, 0]) if vs == "zeroinitializer" || vs == "undef" || vs == "poison"
+  if vs.starts_with?("splat (") && vs.ends_with?(")")
+    op = ll_parse_typed_operand(fn_ir, mod_info, vs.slice(7, cinder_blen(vs) - 8))
+    return Array.new(cnt, [op[1], op[2]])
+  items = vs.starts_with?("<") && vs.ends_with?(">") ? ll_split_top_commas(vs.slice(1, cinder_blen(vs) - 2)) : []
+  ll_vec_unsupported(fn_ir, "operand " + vs) if items.size() != cnt
   out = []
-  if vs == "zeroinitializer" || vs == "undef" || vs == "poison" || vs.starts_with?("%")
-    k = 0
-    while k < cnt
-      out.push([LLOP_IMM, 0])
-      k += 1
-    return out
-  if vs.starts_with?("<") && vs.ends_with?(">")
-    inner = vs.slice(1, cinder_blen(vs) - 2).strip()
-    items = ll_split_top_commas(inner)
-    k = 0
-    while k < cnt
-      it = k < items.size() ? items[k] : items[items.size() - 1]
-      op = ll_parse_typed_operand(fn_ir, mod_info, it)
-      out.push([op[1], op[2]])
-      k += 1
-    return out
-  op0 = ll_parse_operand(fn_ir, mod_info, vs, ety)
   k = 0
   while k < cnt
-    out.push([op0[0], op0[1]])
+    op = ll_parse_typed_operand(fn_ir, mod_info, items[k])
+    out.push([op[1], op[2]])
     k += 1
   out
+
+# Called after the instruction that defines vector `id`: hand its lanes to the uses that came before it.
+-> ll_define_forward_lanes(fn_ir, blk, id)
+  fwd = fn_ir.vec_forward[id]
+  return nil if fwd == nil
+  lanes = fn_ir.vec_lanes[id]
+  return nil if lanes == nil || lanes == fwd
+  ll_vec_unsupported(fn_ir, "operand") if lanes.size() != fwd.size()
+  k = 0
+  while k < fwd.size()
+    fid = fwd[k][1]
+    ins = LLInst.new(:copy, fid, fn_ir.val_tys[fid])
+    ins.k0 = lanes[k][0]; ins.v0 = lanes[k][1]
+    blk.insts.push(ins)
+    k += 1
+  fn_ir.vec_forward[id] = nil
+  nil
+
+# The operand of a vector intrinsic that must itself be a vector, as [vector type, lanes].
+-> ll_vec_intrinsic_arg(fn_ir, mod_info, intr, aitems, i)
+  va = i < aitems.size() ? ll_split_vec_typed_arg(aitems[i]) : nil
+  ll_vec_unsupported(fn_ir, "intrinsic llvm." + intr) if va == nil
+  [va[0], ll_resolve_vec_val(fn_ir, mod_info, va[0], va[1])]
+
+# Reinterpret the lanes of one vector as `d_cnt` lanes of type `d_ety`, through a stack buffer.
+-> ll_emit_bitcast_lanes(fn_ir, blk, s_lanes, s_ety, s_esz, d_cnt, d_ety, d_esz)
+  if s_ety == LLTY_I1 || d_ety == LLTY_I1 || s_lanes.size() * s_esz != d_cnt * d_esz
+    ll_vec_unsupported(fn_ir, "bitcast")
+  base_id = fn_ir.alloc_anon_val(LLTY_PTR)
+  ai = LLInst.new(:alloca, base_id, LLTY_PTR)
+  ai.v0 = fn_ir.reserve_alloca(((d_cnt * d_esz + 7) / 8) * 8, 8)
+  blk.insts.push(ai)
+  k = 0
+  while k < s_lanes.size()
+    si = LLInst.new(:store, -1, s_ety)
+    si.k0 = s_lanes[k][0]; si.v0 = s_lanes[k][1]
+    si.k1 = LLOP_VAL; si.v1 = ll_emit_lane_ptr(fn_ir, blk, LLOP_VAL, base_id, k * s_esz)
+    blk.insts.push(si)
+    k += 1
+  out = []
+  k = 0
+  while k < d_cnt
+    ptr = ll_emit_lane_ptr(fn_ir, blk, LLOP_VAL, base_id, k * d_esz)
+    ld_id = fn_ir.alloc_anon_val(d_ety)
+    li = LLInst.new(:load, ld_id, d_ety)
+    li.k0 = LLOP_VAL; li.v0 = ptr
+    blk.insts.push(li)
+    out.push([LLOP_VAL, ld_id])
+    k += 1
+  out
+
+-> ll_emit_lane_ptr(fn_ir, blk, kind, base, off)
+  return base if off == 0
+  id = fn_ir.alloc_anon_val(LLTY_PTR)
+  gi = LLInst.new(:gep, id, LLTY_PTR)
+  gi.k0 = kind; gi.v0 = base; gi.v1 = off
+  blk.insts.push(gi)
+  id
+
+# The second operand of a scalar comparison or arithmetic instruction `op`. An i2 or i4 (a bit per lane, from
+# `bitcast <4 x i1>`) sits zero-extended in a byte, so only what gives the same answer there is allowed.
+-> ll_parse_narrow_rhs(fn_ir, mod_info, op, parts, ty)
+  t = parts[0].strip()
+  bits = ty == LLTY_I8 && t.size() > 3 ? ll_narrow_bits(t.slice(0, 2)) : 0
+  return ll_parse_operand(fn_ir, mod_info, parts[1], ty) if bits == 0
+  if !(op in ("icmp eq" "icmp ne" "icmp ult" "icmp ule" "icmp ugt" "icmp uge" "and" "or" "xor" "lshr" "udiv" "urem"))
+    raise "Cinder: unsupported " + op + " on i" + bits.to_s() + " in " + fn_ir.name
+  rhs = ll_parse_operand(fn_ir, mod_info, parts[1], ty)
+  rhs[0] == LLOP_IMM ? [LLOP_IMM, rhs[1] & ((1 << bits) - 1)] : rhs
+
+-> ll_emit_copy(fn_ir, blk, dst_id, ty, op)
+  fn_ir.val_tys[dst_id] = ty
+  ins = LLInst.new(:copy, dst_id, ty)
+  ins.k0 = op[0]; ins.v0 = op[1]
+  blk.insts.push(ins)
+  nil
+
+# Drop the fast-math flags in front of an instruction's type or predicate.
+-> ll_strip_fast_math(rest)
+  t = rest
+  while true
+    sp = t.index(" ")
+    return t if sp == nil || !(t.slice(0, sp) in ("fast" "nnan" "ninf" "nsz" "arcp" "contract" "afn" "reassoc"))
+    t = t.slice(sp + 1, t.size() - sp - 1).strip()
 
 -> ll_emit_bin_val(fn_ir, blk, op_sym, ty, a_op, b_op)
   did = fn_ir.alloc_anon_val(ty)
@@ -1919,47 +2074,34 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
   [LLOP_VAL, did]
 
 -> ll_lower_vec_intrinsic(fn_ir, mod_info, cur_blk, dst_id, c_ret_s, intr, aitems)
-  if intr.starts_with?("vector.reduce.and.v")
-    va = ll_split_vec_typed_arg(aitems[0])
-    lanes = ll_resolve_vec_val(fn_ir, mod_info, va[0], va[1])
-    acc = lanes[0]
-    k = 1
-    while k < va[0][0]
-      acc = ll_emit_bin_val(fn_ir, cur_blk, :and, LLTY_I1, acc, lanes[k])
-      k += 1
-    fn_ir.val_tys[dst_id] = LLTY_I1
-    ins = LLInst.new(:copy, dst_id, LLTY_I1)
-    ins.k0 = acc[0]; ins.v0 = acc[1]
-    cur_blk.insts.push(ins)
-    return nil
-  if intr.starts_with?("vector.reduce.or.v")
-    va = ll_split_vec_typed_arg(aitems[0])
+  if intr.starts_with?("vector.reduce.")
+    dot_v = intr.index(".v", 14)
+    rop = dot_v != nil ? intr.slice(14, dot_v - 14) : ""
+    va = ll_vec_intrinsic_arg(fn_ir, mod_info, intr, aitems, 0)
     ety = va[0][1]
-    lanes = ll_resolve_vec_val(fn_ir, mod_info, va[0], va[1])
+    lanes = va[1]
+    bitwise = rop in ("and" "or" "xor")
+    min_max = rop in ("umin" "umax" "smin" "smax")
+    if !(ety == LLTY_I1 && bitwise) && !(ety >= LLTY_I8 && ety <= LLTY_I64 && (bitwise || min_max || rop == "add" || rop == "mul"))
+      ll_vec_unsupported(fn_ir, "intrinsic llvm." + intr)
+    p_sym = rop == "umin" ? :ult : (rop == "umax" ? :ugt : (rop == "smin" ? :slt : :sgt))
     acc = lanes[0]
     k = 1
-    while k < va[0][0]
-      acc = ll_emit_bin_val(fn_ir, cur_blk, :or, ety, acc, lanes[k])
+    while k < lanes.size()
+      if min_max
+        ck = ll_emit_icmp_val(fn_ir, cur_blk, p_sym, ety, acc, lanes[k])
+        acc = ll_emit_select_val(fn_ir, cur_blk, ety, ck, acc, lanes[k])
+      else
+        acc = ll_emit_bin_val(fn_ir, cur_blk, rop.to_sym(), ety, acc, lanes[k])
       k += 1
-    fn_ir.val_tys[dst_id] = ety
-    ins = LLInst.new(:copy, dst_id, ety)
-    ins.k0 = acc[0]; ins.v0 = acc[1]
-    cur_blk.insts.push(ins)
+    ll_emit_copy(fn_ir, cur_blk, dst_id, ety, acc)
     return nil
   if intr == "aarch64.neon.tbl1.v16i8" || intr == "aarch64.neon.tbl2.v16i8"
     is_tbl2 = intr == "aarch64.neon.tbl2.v16i8"
     tbl_len = is_tbl2 ? 32 : 16
-    va0 = ll_split_vec_typed_arg(aitems[0])
-    t0 = ll_resolve_vec_val(fn_ir, mod_info, va0[0], va0[1])
-    t1 = nil
-    vai = nil
-    if is_tbl2
-      va1 = ll_split_vec_typed_arg(aitems[1])
-      t1 = ll_resolve_vec_val(fn_ir, mod_info, va1[0], va1[1])
-      vai = ll_split_vec_typed_arg(aitems[2])
-    else
-      vai = ll_split_vec_typed_arg(aitems[1])
-    idx_lanes = ll_resolve_vec_val(fn_ir, mod_info, vai[0], vai[1])
+    t0 = ll_vec_intrinsic_arg(fn_ir, mod_info, intr, aitems, 0)[1]
+    t1 = is_tbl2 ? ll_vec_intrinsic_arg(fn_ir, mod_info, intr, aitems, 1)[1] : nil
+    idx_lanes = ll_vec_intrinsic_arg(fn_ir, mod_info, intr, aitems, is_tbl2 ? 2 : 1)[1]
     off = fn_ir.reserve_alloca(tbl_len, 8)
     base_id = fn_ir.alloc_anon_val(LLTY_PTR)
     ai_ins = LLInst.new(:alloca, base_id, LLTY_PTR)
@@ -1998,9 +2140,10 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     fn_ir.vec_lanes[dst_id] = out_lanes
     return nil
   if intr.starts_with?("ctpop.v")
-    va0 = ll_split_vec_typed_arg(aitems[0])
-    lanes0 = ll_resolve_vec_val(fn_ir, mod_info, va0[0], va0[1])
+    va0 = ll_vec_intrinsic_arg(fn_ir, mod_info, intr, aitems, 0)
+    lanes0 = va0[1]
     cnt = va0[0][0]; ety = va0[0][1]
+    ll_vec_unsupported(fn_ir, "intrinsic llvm." + intr) if ety < LLTY_I8 || ety > LLTY_I64
     out_lanes = []
     k = 0
     while k < cnt
@@ -2014,9 +2157,10 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     fn_ir.vec_lanes[dst_id] = out_lanes
     return nil
   if intr.starts_with?("abs.v")
-    va0 = ll_split_vec_typed_arg(aitems[0])
-    lanes0 = ll_resolve_vec_val(fn_ir, mod_info, va0[0], va0[1])
+    va0 = ll_vec_intrinsic_arg(fn_ir, mod_info, intr, aitems, 0)
+    lanes0 = va0[1]
     cnt = va0[0][0]; ety = va0[0][1]
+    ll_vec_unsupported(fn_ir, "intrinsic llvm." + intr) if ety < LLTY_I8 || ety > LLTY_I64
     out_lanes = []
     k = 0
     while k < cnt
@@ -2027,11 +2171,11 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     fn_ir.vec_lanes[dst_id] = out_lanes
     return nil
   if intr.starts_with?("smin.v") || intr.starts_with?("smax.v") || intr.starts_with?("umin.v") || intr.starts_with?("umax.v")
-    va0 = ll_split_vec_typed_arg(aitems[0])
-    va1 = ll_split_vec_typed_arg(aitems[1])
-    lanes0 = ll_resolve_vec_val(fn_ir, mod_info, va0[0], va0[1])
-    lanes1 = ll_resolve_vec_val(fn_ir, mod_info, va1[0], va1[1])
+    va0 = ll_vec_intrinsic_arg(fn_ir, mod_info, intr, aitems, 0)
+    lanes0 = va0[1]
+    lanes1 = ll_vec_intrinsic_arg(fn_ir, mod_info, intr, aitems, 1)[1]
     cnt = va0[0][0]; ety = va0[0][1]
+    ll_vec_unsupported(fn_ir, "intrinsic llvm." + intr) if ety < LLTY_I8 || ety > LLTY_I64
     p_sym = intr.starts_with?("smin.") ? :slt : (intr.starts_with?("smax.") ? :sgt : (intr.starts_with?("umin.") ? :ult : :ugt))
     out_lanes = []
     k = 0
@@ -2042,11 +2186,13 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     fn_ir.vec_lanes[dst_id] = out_lanes
     return nil
   if intr.starts_with?("sadd.sat.v") || intr.starts_with?("ssub.sat.v") || intr.starts_with?("uadd.sat.v") || intr.starts_with?("usub.sat.v")
-    va0 = ll_split_vec_typed_arg(aitems[0])
-    va1 = ll_split_vec_typed_arg(aitems[1])
-    lanes0 = ll_resolve_vec_val(fn_ir, mod_info, va0[0], va0[1])
-    lanes1 = ll_resolve_vec_val(fn_ir, mod_info, va1[0], va1[1])
+    va0 = ll_vec_intrinsic_arg(fn_ir, mod_info, intr, aitems, 0)
+    lanes0 = va0[1]
+    lanes1 = ll_vec_intrinsic_arg(fn_ir, mod_info, intr, aitems, 1)[1]
     cnt = va0[0][0]; ety = va0[0][1]
+    ll_vec_unsupported(fn_ir, "intrinsic llvm." + intr) if ety < LLTY_I8 || ety > LLTY_I64
+    # The 64-bit intermediate below holds every narrower sum, and an unsigned difference of any width.
+    ll_vec_unsupported(fn_ir, "intrinsic llvm." + intr) if ety == LLTY_I64 && !intr.starts_with?("usub.")
     out_lanes = []
     if intr.starts_with?("s")
       lo = ety == LLTY_I8 ? -128 : (ety == LLTY_I16 ? -32768 : -2147483648)
@@ -2085,9 +2231,11 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     return nil
   if intr.starts_with?("fptosi.sat.v") || intr.starts_with?("fptoui.sat.v")
     r_vinfo = ll_parse_vec_type(c_ret_s)
-    va0 = ll_split_vec_typed_arg(aitems[0])
-    lanes0 = ll_resolve_vec_val(fn_ir, mod_info, va0[0], va0[1])
+    va0 = ll_vec_intrinsic_arg(fn_ir, mod_info, intr, aitems, 0)
+    lanes0 = va0[1]
     cnt = r_vinfo[0]; d_ety = r_vinfo[1]; s_ety = va0[0][1]
+    if (d_ety != LLTY_I32 && d_ety != LLTY_I64) || (s_ety != LLTY_F32 && s_ety != LLTY_F64)
+      ll_vec_unsupported(fn_ir, "intrinsic llvm." + intr)
     p_pre = intr.starts_with?("fptosi.") ? "fptosi.sat." : "fptoui.sat."
     i_suf = d_ety == LLTY_I32 ? "i32." : "i64."
     f_suf = s_ety == LLTY_F32 ? "f32" : "f64"
@@ -2104,17 +2252,20 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
       k += 1
     fn_ir.vec_lanes[dst_id] = out_lanes
     return nil
+  # Every other vector intrinsic is a floating-point function applied to each lane.
   r_vinfo = ll_parse_vec_type(c_ret_s)
-  raise "Cinder: unsupported vector intrinsic llvm." + intr if r_vinfo == nil
-  cnt = r_vinfo[0]; ety = r_vinfo[1]
   dot_v = intr.index(".v")
   base_nm = dot_v != nil ? intr.slice(0, dot_v) : intr
+  if r_vinfo == nil || (r_vinfo[1] != LLTY_F32 && r_vinfo[1] != LLTY_F64) || !(base_nm in ("sqrt" "fabs" "floor" "ceil" "trunc" "rint" "nearbyint" "round" "roundeven" "sin" "cos" "tan" "exp" "exp2" "log" "log2" "log10" "pow" "minnum" "maxnum" "minimum" "maximum" "copysign" "fma" "fmuladd"))
+    ll_vec_unsupported(fn_ir, "intrinsic llvm." + intr)
+  cnt = r_vinfo[0]; ety = r_vinfo[1]
   sc_intr = base_nm + (ety == LLTY_F32 ? ".f32" : ".f64")
   arg_lanes = []
   ai = 0
   while ai < aitems.size()
-    va = ll_split_vec_typed_arg(aitems[ai])
-    arg_lanes.push(ll_resolve_vec_val(fn_ir, mod_info, va[0], va[1]))
+    va = ll_vec_intrinsic_arg(fn_ir, mod_info, intr, aitems, ai)
+    ll_vec_unsupported(fn_ir, "intrinsic llvm." + intr) if va[0][0] != cnt || va[0][1] != ety
+    arg_lanes.push(va[1])
     ai += 1
   out_lanes = []
   k = 0
@@ -2250,8 +2401,8 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     return -1000
   if n == 2
     return 1 if c == 12649          # i1
-    return 8 if c == 14441 || c == 13417 || c == 12905    # i8, i4, i2
-    return -1000
+    return 8 if c == 14441          # i8
+    return -1000                    # also i4 and i2, which need the general parser's checks
   if n == 6
     return -64 if c == 465508331364 && ll_load_u8_raw(p, i + 5) == 101    # double
     return -1000
@@ -2950,6 +3101,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   r_idx = pre_parts.size() - 1
   while r_idx > 0 && (pre_parts[r_idx] == "" || pre_parts[r_idx] == "noundef" || pre_parts[r_idx] == "nonnull" || pre_parts[r_idx] == "zeroext" || pre_parts[r_idx] == "signext" || pre_parts[r_idx] == "noalias" || pre_parts[r_idx] == "inreg")
     r_idx -= 1
+  raise "Cinder: unsupported vector return type in " + fn_name if pre_parts[r_idx].ends_with?(">")
   ret_ty = ll_type_tag(pre_parts[r_idx])
 
   p_str = hdr.slice(lp + 1, rp - lp - 1).strip()
@@ -2960,6 +3112,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     pi = 0
     while pi < p_items.size()
       it = p_items[pi]
+      raise "Cinder: unsupported vector parameter in " + fn_name if it.starts_with?("<")
       pc_i = ll_index_outside_quotes(it, 37, 0)
       it_parts = it.split(" ")
       pty = ll_type_tag(it_parts[0])
@@ -2986,7 +3139,9 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   scalarize_vecs = false
   if ll_find_any3(src_ptr, b_start, b_end, 60, 60, 60) < b_end
     scalarize_vecs = ll_needs_vec_scalarize?(src.slice(b_start, b_end - b_start))
-  fn_ir.vec_lanes = {} if scalarize_vecs
+  if scalarize_vecs
+    fn_ir.vec_lanes = {}
+    fn_ir.vec_forward = {}
 
   pos = b_start
   fast = LL_FAST_PARSE && !scalarize_vecs
@@ -3083,7 +3238,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       if parts.size() >= 2 && !parts[1].starts_with?("align ")
         p1_sp = parts[1].index(" ")
         count = p1_sp != nil ? parts[1].slice(p1_sp + 1, parts[1].size() - p1_sp - 1).to_i() : 1
-      al = sa[1]
+      al = sa[1] > 16 ? 16 : sa[1]
       if parts[parts.size() - 1].starts_with?("align ")
         al_s = parts[parts.size() - 1]
         al = al_s.slice(6, al_s.size() - 6).to_i()
@@ -3108,6 +3263,8 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       vinfo_ld = scalarize_vecs ? ll_parse_vec_type(parts[0]) : nil
       if vinfo_ld != nil
         cnt = vinfo_ld[0]; ety = vinfo_ld[1]; esz = vinfo_ld[2]
+        # In memory a lane of `<N x i1>` is one bit.
+        ll_vec_unsupported(fn_ir, "load of " + parts[0]) if ety == LLTY_I1
         lanes_ld = []
         k = 0
         while k < cnt
@@ -3152,6 +3309,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       zi_idx = (p0_s.starts_with?("\[") || p0_s.starts_with?("{") || p0_s.starts_with?("%")) ? p0_s.index(" zeroinitializer") : nil
       if va_st != nil
         cnt = va_st[0][0]; ety = va_st[0][1]; esz = va_st[0][2]
+        ll_vec_unsupported(fn_ir, "store of " + p0_s) if ety == LLTY_I1
         lanes_st = ll_resolve_vec_val(fn_ir, mod_info, va_st[0], va_st[1])
         k = 0
         while k < cnt
@@ -3250,7 +3408,8 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             f_info = ll_struct_field_offset(cur_ty, iop[2])
             const_off += f_info[0]
             cur_ty = mod_info.resolve_ty(f_info[1])
-          elsif cur_ty.starts_with?("\[")
+          elsif cur_ty.starts_with?("\[") || ll_parse_vec_type(cur_ty) != nil
+            ll_vec_unsupported(fn_ir, "address in " + cur_ty) if cur_ty.starts_with?("<") && cur_ty.ends_with?(" x i1>")
             inner = cur_ty.slice(1, cur_ty.size() - 2).strip()
             xi = inner.index(" x ")
             ety = mod_info.resolve_ty(inner.slice(xi + 3, inner.size() - xi - 3).strip())
@@ -3332,9 +3491,28 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       cur_blk.insts.push(LLInst.new(:unreachable, -1, LLTY_VOID))
     elsif op_str == "phi"
       # `phi <ty> [ v0, %b0 ], [ v1, %b1 ], ...`
+      rest = ll_strip_fast_math(rest)
       lb = ll_index_outside_quotes(rest, 91, 0)
-      pty = ll_type_tag(rest.slice(0, lb).strip())
-      fn_ir.val_tys[dst_id] = pty
+      pty_s = rest.slice(0, lb).strip()
+      vinfo_phi = scalarize_vecs ? ll_parse_vec_type(pty_s) : nil
+      if vinfo_phi != nil
+        # One PHI per lane. Name them before reading the inputs, which may include this very value.
+        pty = vinfo_phi[1]
+        lane_phis = []
+        lanes_phi = []
+        k = 0
+        while k < vinfo_phi[0]
+          did = fn_ir.alloc_anon_val(pty)
+          ins = LLInst.new(:phi, did, pty)
+          ins.extra = []
+          cur_blk.phis.push(ins)
+          lane_phis.push(ins)
+          lanes_phi.push([LLOP_VAL, did])
+          k += 1
+        fn_ir.vec_lanes[dst_id] = lanes_phi
+      else
+        pty = ll_type_tag(pty_s)
+        fn_ir.val_tys[dst_id] = pty
       pairs = []
       p_cursor = lb
       rn = cinder_blen(rest)
@@ -3344,18 +3522,32 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
           p_cursor = -1
         else
           inside = rest.slice(p_cursor + 1, rb - p_cursor - 1)
+          # The block name follows the last comma: a vector constant has commas of its own.
           cm = ll_index_outside_quotes(inside, 44, 0)
+          nx = ll_index_outside_quotes(inside, 44, cm + 1)
+          while nx >= 0
+            cm = nx
+            nx = ll_index_outside_quotes(inside, 44, cm + 1)
           v_tok = inside.slice(0, cm).strip()
           b_tok = inside.slice(cm + 1, cinder_blen(inside) - cm - 1).strip()
           b_nm = ll_clean_sym(b_tok)
-          v_op = ll_parse_operand(fn_ir, mod_info, v_tok, pty)
-          pairs.push([fn_ir.get_block(b_nm), v_op[0], v_op[1]])
+          if vinfo_phi != nil
+            in_lanes = ll_resolve_vec_val(fn_ir, mod_info, vinfo_phi, v_tok)
+            in_bid = fn_ir.get_block(b_nm)
+            k = 0
+            while k < in_lanes.size()
+              lane_phis[k].extra.push([in_bid, in_lanes[k][0], in_lanes[k][1]])
+              k += 1
+          else
+            v_op = ll_parse_operand(fn_ir, mod_info, v_tok, pty)
+            pairs.push([fn_ir.get_block(b_nm), v_op[0], v_op[1]])
           p_cursor = ll_index_outside_quotes(rest, 91, rb + 1)
-      ins = LLInst.new(:phi, dst_id, pty)
-      ins.extra = pairs
-      cur_blk.phis.push(ins)
+      if vinfo_phi == nil
+        ins = LLInst.new(:phi, dst_id, pty)
+        ins.extra = pairs
+        cur_blk.phis.push(ins)
     elsif op_str == "select"
-      parts = ll_split_top_commas(rest)
+      parts = ll_split_top_commas(ll_strip_fast_math(rest))
       va_t = scalarize_vecs ? ll_split_vec_typed_arg(parts[1]) : nil
       if va_t != nil
         va_f = ll_split_vec_typed_arg(parts[2])
@@ -3387,7 +3579,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         cur_blk.insts.push(ins)
     elsif op_str == "icmp" || op_str == "fcmp"
       rest = rest.slice(9, rest.size() - 9).strip() if rest.starts_with?("samesign ")
-      rest = rest.slice(5, rest.size() - 5).strip() if rest.starts_with?("fast ")
+      rest = ll_strip_fast_math(rest)
       sp1 = rest.index(" ")
       pred_s = rest.slice(0, sp1).strip().to_sym()
       rem_s = rest.slice(sp1 + 1, rest.size() - sp1 - 1).strip()
@@ -3412,7 +3604,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         fn_ir.vec_lanes[dst_id] = out_lanes
       else
         aop = ll_parse_typed_operand(fn_ir, mod_info, parts[0])
-        bop = ll_parse_operand(fn_ir, mod_info, parts[1], aop[0])
+        bop = ll_parse_narrow_rhs(fn_ir, mod_info, op_str + " " + pred_s.to_s(), parts, aop[0])
         fn_ir.val_tys[dst_id] = LLTY_I1
         ins = LLInst.new(op_str == "icmp" ? :icmp : :fcmp, dst_id, aop[0])
         ins.pred = pred_s
@@ -3435,60 +3627,42 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       dst_ty_s = rest.slice(to_idx + 4, cinder_blen(rest) - to_idx - 4).strip()
       va_cast = scalarize_vecs ? ll_split_vec_typed_arg(src_part) : nil
       d_vinfo = scalarize_vecs ? ll_parse_vec_type(dst_ty_s) : nil
-      if op_str == "bitcast" && va_cast != nil && d_vinfo == nil
-        # Vector -> scalar integer bitcast (e.g. `bitcast <8 x i1> %v to i8`, `bitcast <16 x i1> %v to i16`)
-        s_lanes = ll_resolve_vec_val(fn_ir, mod_info, va_cast[0], va_cast[1])
-        cnt = va_cast[0][0]; s_ety = va_cast[0][1]; s_esz = va_cast[0][2]
-        dst_ty = ll_type_tag(dst_ty_s)
-        fn_ir.val_tys[dst_id] = dst_ty
-        step_bits = s_ety == LLTY_I1 ? 1 : (s_esz * 8)
-        acc = nil
-        k = 0
-        while k < cnt
-          zk = s_ety == LLTY_I1 ? ll_emit_bin_val(fn_ir, cur_blk, :and, LLTY_I64, s_lanes[k], [LLOP_IMM, 1]) : ll_emit_cast_val(fn_ir, cur_blk, :zext, LLTY_I64, s_ety, s_lanes[k])
-          sk = k == 0 ? zk : ll_emit_bin_val(fn_ir, cur_blk, :shl, LLTY_I64, zk, [LLOP_IMM, k * step_bits])
-          acc = acc == nil ? sk : ll_emit_bin_val(fn_ir, cur_blk, :or, LLTY_I64, acc, sk)
-          k += 1
-        ins = LLInst.new(dst_ty == LLTY_I64 ? :copy : :trunc, dst_id, dst_ty)
-        ins.ty2 = LLTY_I64
-        ins.k0 = acc[0]; ins.v0 = acc[1]
-        cur_blk.insts.push(ins)
-      elsif op_str == "bitcast" && va_cast != nil && d_vinfo != nil
-        # Vector -> vector bitcast (e.g. `bitcast <2 x i64> %v to <16 x i8>`) via stack buffer
-        s_lanes = ll_resolve_vec_val(fn_ir, mod_info, va_cast[0], va_cast[1])
-        s_cnt = va_cast[0][0]; s_ety = va_cast[0][1]; s_esz = va_cast[0][2]
-        d_cnt = d_vinfo[0]; d_ety = d_vinfo[1]; d_esz = d_vinfo[2]
-        tot_b = ((s_cnt * s_esz + 7) / 8) * 8
-        tot_b = 8 if tot_b < 8
-        off = fn_ir.reserve_alloca(tot_b, 8)
-        base_id = fn_ir.alloc_anon_val(LLTY_PTR)
-        ai_ins = LLInst.new(:alloca, base_id, LLTY_PTR); ai_ins.v0 = off
-        cur_blk.insts.push(ai_ins)
-        k = 0
-        while k < s_cnt
-          pk = base_id
-          if k > 0
-            pk = fn_ir.alloc_anon_val(LLTY_PTR)
-            gi = LLInst.new(:gep, pk, LLTY_PTR); gi.k0 = LLOP_VAL; gi.v0 = base_id; gi.v1 = k * s_esz
-            cur_blk.insts.push(gi)
-          si_b = LLInst.new(:store, -1, s_ety); si_b.k0 = s_lanes[k][0]; si_b.v0 = s_lanes[k][1]; si_b.k1 = LLOP_VAL; si_b.v1 = pk
-          cur_blk.insts.push(si_b)
-          k += 1
-        out_lanes = []
-        k = 0
-        while k < d_cnt
-          pk = base_id
-          if k > 0
-            pk = fn_ir.alloc_anon_val(LLTY_PTR)
-            gi = LLInst.new(:gep, pk, LLTY_PTR); gi.k0 = LLOP_VAL; gi.v0 = base_id; gi.v1 = k * d_esz
-            cur_blk.insts.push(gi)
-          ld_id = fn_ir.alloc_anon_val(d_ety)
-          li_b = LLInst.new(:load, ld_id, d_ety); li_b.k0 = LLOP_VAL; li_b.v0 = pk
-          cur_blk.insts.push(li_b)
-          out_lanes.push([LLOP_VAL, ld_id])
-          k += 1
-        fn_ir.vec_lanes[dst_id] = out_lanes
-      elsif va_cast != nil && d_vinfo != nil
+      if op_str == "bitcast" && (va_cast != nil || d_vinfo != nil)
+        s_ety = va_cast != nil ? va_cast[0][1] : 0
+        dst_ty = d_vinfo != nil ? 0 : ll_type_tag(dst_ty_s)
+        cnt = va_cast != nil ? va_cast[0][0] : 1
+        step_bits = s_ety == LLTY_I1 ? 1 : (va_cast != nil ? va_cast[0][2] * 8 : 0)
+        if d_vinfo == nil && s_ety > 0 && s_ety <= LLTY_PTR && dst_ty_s == "i" + (cnt * step_bits).to_s() && cnt * step_bits <= 64
+          # Integer lanes to an integer of up to 64 bits (`bitcast <8 x i1> %v to i8`): shift them together.
+          s_lanes = ll_resolve_vec_val(fn_ir, mod_info, va_cast[0], va_cast[1])
+          fn_ir.val_tys[dst_id] = dst_ty
+          acc = nil
+          k = 0
+          while k < cnt
+            zk = s_ety == LLTY_I1 ? ll_emit_bin_val(fn_ir, cur_blk, :and, LLTY_I64, s_lanes[k], [LLOP_IMM, 1]) : ll_emit_cast_val(fn_ir, cur_blk, :zext, LLTY_I64, s_ety, s_lanes[k])
+            sk = k == 0 ? zk : ll_emit_bin_val(fn_ir, cur_blk, :shl, LLTY_I64, zk, [LLOP_IMM, k * step_bits])
+            acc = acc == nil ? sk : ll_emit_bin_val(fn_ir, cur_blk, :or, LLTY_I64, acc, sk)
+            k += 1
+          ins = LLInst.new(dst_ty == LLTY_I64 ? :copy : :trunc, dst_id, dst_ty)
+          ins.ty2 = LLTY_I64
+          ins.k0 = acc[0]; ins.v0 = acc[1]
+          cur_blk.insts.push(ins)
+        else
+          # A scalar is a vector of one lane.
+          if va_cast == nil
+            va_cast = ll_split_vec_typed_arg("<1 x " + src_part.slice(0, src_part.index(" ")) + "> undef")
+            sop = ll_parse_typed_operand(fn_ir, mod_info, src_part)
+            s_lanes = [[sop[1], sop[2]]]
+          else
+            s_lanes = ll_resolve_vec_val(fn_ir, mod_info, va_cast[0], va_cast[1])
+          d_info = d_vinfo != nil ? d_vinfo : ll_parse_vec_type("<1 x " + dst_ty_s + ">")
+          out_lanes = ll_emit_bitcast_lanes(fn_ir, cur_blk, s_lanes, va_cast[0][1], va_cast[0][2], d_info[0], d_info[1], d_info[2])
+          if d_vinfo != nil
+            fn_ir.vec_lanes[dst_id] = out_lanes
+          else
+            ll_emit_copy(fn_ir, cur_blk, dst_id, dst_ty, out_lanes[0])
+      elsif va_cast != nil || d_vinfo != nil
+        ll_vec_unsupported(fn_ir, op_str) if va_cast == nil || d_vinfo == nil || va_cast[0][0] != d_vinfo[0]
         s_lanes = ll_resolve_vec_val(fn_ir, mod_info, va_cast[0], va_cast[1])
         cnt = d_vinfo[0]; s_ety = va_cast[0][1]; d_ety = d_vinfo[1]
         c_sym = op_str.to_sym()
@@ -3500,6 +3674,8 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         fn_ir.vec_lanes[dst_id] = out_lanes
       else
         dst_ty = ll_type_tag(dst_ty_s)
+        if (op_str == "trunc" && ll_narrow_bits(dst_ty_s) > 0) || ((op_str == "sext" || op_str == "sitofp") && ll_narrow_bits(src_part.slice(0, 2)) > 0)
+          raise "Cinder: unsupported " + op_str + " " + rest + " in " + fn_name
         sop = ll_parse_typed_operand(fn_ir, mod_info, src_part)
         fn_ir.val_tys[dst_id] = dst_ty
         ins = LLInst.new(op_str.to_sym(), dst_id, dst_ty)
@@ -3541,7 +3717,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
           acc = lanes_ex[0]
           k = 1
           while k < cnt
-            eq_k = ll_emit_icmp_val(fn_ir, cur_blk, :eq, LLTY_I64, [iop[1], iop[2]], [LLOP_IMM, k])
+            eq_k = ll_emit_icmp_val(fn_ir, cur_blk, :eq, iop[0], [iop[1], iop[2]], [LLOP_IMM, k])
             acc = ll_emit_select_val(fn_ir, cur_blk, ety, eq_k, lanes_ex[k], acc)
             k += 1
           ins = LLInst.new(:copy, dst_id, ety)
@@ -3572,7 +3748,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       else
         k = 0
         while k < cnt
-          eq_k = ll_emit_icmp_val(fn_ir, cur_blk, :eq, LLTY_I64, [iop[1], iop[2]], [LLOP_IMM, k])
+          eq_k = ll_emit_icmp_val(fn_ir, cur_blk, :eq, iop[0], [iop[1], iop[2]], [LLOP_IMM, k])
           out_lanes.push(ll_emit_select_val(fn_ir, cur_blk, ety, eq_k, [eop[1], eop[2]], lanes_in[k]))
           k += 1
       fn_ir.vec_lanes[dst_id] = out_lanes
@@ -3585,30 +3761,22 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       lanes2 = ll_resolve_vec_val(fn_ir, mod_info, va2[0], va2[1])
       cnt1 = va1[0][0]
       m_cnt = vam[0][0]
-      mval_s = vam[1]
+      mask = ll_resolve_vec_val(fn_ir, mod_info, vam[0], vam[1])
       out_lanes = []
-      if mval_s == "zeroinitializer" || mval_s == "undef" || mval_s == "poison"
-        k = 0
-        while k < m_cnt
-          out_lanes.push([lanes1[0][0], lanes1[0][1]])
-          k += 1
-      else
-        minner = mval_s.slice(1, cinder_blen(mval_s) - 2).strip()
-        mitems = ll_split_top_commas(minner)
-        k = 0
-        while k < m_cnt
-          mop = ll_parse_typed_operand(fn_ir, mod_info, mitems[k])
-          mi = mop[2]
-          mi = 0 if mi < 0 || mi >= 2 * cnt1
-          src_ln = mi < cnt1 ? lanes1[mi] : lanes2[mi - cnt1]
-          out_lanes.push([src_ln[0], src_ln[1]])
-          k += 1
+      k = 0
+      while k < m_cnt
+        ll_vec_unsupported(fn_ir, "shuffle mask " + vam[1]) if mask[k][0] != LLOP_IMM
+        mi = mask[k][1]
+        mi = 0 if mi < 0 || mi >= 2 * cnt1
+        out_lanes.push(mi < cnt1 ? lanes1[mi] : lanes2[mi - cnt1])
+        k += 1
       fn_ir.vec_lanes[dst_id] = out_lanes
     elsif op_str == "call"
       # Check inline asm BEFORE quotes: `call i64 asm [sideeffect] "TEMPLATE", "CONSTRAINTS"(args)`
       q1_chk = rest.index("\"")
       pre_q = q1_chk != nil ? rest.slice(0, q1_chk) : rest
       if pre_q.index(" asm ") != nil || pre_q.starts_with?("i64 asm")
+        ll_vec_unsupported(fn_ir, "result of inline assembly") if pre_q.starts_with?("<")
         q1 = q1_chk
         q2 = rest.index("\"", q1 + 1)
         tmpl = rest.slice(q1 + 1, q2 - q1 - 1)
@@ -3642,6 +3810,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         cal_tok = rest.slice(cal_pos, lp_c - cal_pos).strip()
         arg_s = rest.slice(lp_c + 1, rp_c - lp_c - 1).strip()
         aitems = arg_s != "" ? ll_split_top_commas(arg_s) : []
+        c_ret_s = ll_strip_fast_math(c_ret_s) if scalarize_vecs
 
         if scalarize_vecs && cal_tok.starts_with?("@llvm.") && (c_ret_s.starts_with?("<") || arg_s.starts_with?("<"))
           intr_v = cal_tok.slice(6, cal_tok.size() - 6)
@@ -3673,6 +3842,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
           if va_fixed < 0 && cal_tok.starts_with?("@")
             vf_decl = mod_info.vararg_fixed[ll_clean_sym(cal_tok)]
             va_fixed = vf_decl if vf_decl != nil
+          ll_vec_unsupported(fn_ir, "result of a call to " + cal_tok) if ret_type_s.ends_with?(">")
           c_ret_ty = ll_type_tag(ret_type_s)
           fn_ir.val_tys[dst_id] = c_ret_ty if dst_id >= 0
           c_args = []
@@ -3699,15 +3869,17 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             ins.at = ll_call_site(fn_name, full_line)
             cur_blk.insts.push(ins)
     elsif op_str == "freeze"
-      sop = ll_parse_typed_operand(fn_ir, mod_info, rest)
-      fn_ir.val_tys[dst_id] = sop[0] if dst_id >= 0
-      ins = LLInst.new(:copy, dst_id, sop[0])
-      ins.k0 = sop[1]; ins.v0 = sop[2]
-      cur_blk.insts.push(ins)
+      va_fz = scalarize_vecs ? ll_split_vec_typed_arg(rest) : nil
+      if va_fz != nil
+        fn_ir.vec_lanes[dst_id] = ll_resolve_vec_val(fn_ir, mod_info, va_fz[0], va_fz[1])
+      else
+        sop = ll_parse_typed_operand(fn_ir, mod_info, rest)
+        fn_ir.val_tys[dst_id] = sop[0] if dst_id >= 0
+        ins = LLInst.new(:copy, dst_id, sop[0])
+        ins.k0 = sop[1]; ins.v0 = sop[2]
+        cur_blk.insts.push(ins)
     elsif op_str == "fneg"
-      while rest.starts_with?("fast ") || rest.starts_with?("nnan ") || rest.starts_with?("ninf ") || rest.starts_with?("nsz ") || rest.starts_with?("reassoc ") || rest.starts_with?("contract ") || rest.starts_with?("arcp ") || rest.starts_with?("afn ")
-        sp_f = rest.index(" ")
-        rest = rest.slice(sp_f + 1, rest.size() - sp_f - 1).strip()
+      rest = ll_strip_fast_math(rest)
       va_fn = scalarize_vecs ? ll_split_vec_typed_arg(rest) : nil
       if va_fn != nil
         lanes_fn = ll_resolve_vec_val(fn_ir, mod_info, va_fn[0], va_fn[1])
@@ -3747,6 +3919,8 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         a_lanes = ll_resolve_vec_val(fn_ir, mod_info, va_bin[0], va_bin[1])
         b_lanes = ll_resolve_vec_val(fn_ir, mod_info, va_bin[0], parts[1])
         cnt = va_bin[0][0]; ety = va_bin[0][1]
+        if !(op_str in ("add" "sub" "mul" "udiv" "sdiv" "urem" "srem" "shl" "lshr" "ashr" "and" "or" "xor" "fadd" "fsub" "fmul" "fdiv" "frem"))
+          ll_vec_unsupported(fn_ir, "instruction " + op_str)
         b_sym = op_str.to_sym()
         out_lanes = []
         k = 0
@@ -3756,13 +3930,17 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         fn_ir.vec_lanes[dst_id] = out_lanes
       else
         aop = ll_parse_typed_operand(fn_ir, mod_info, parts[0])
-        bop = ll_parse_operand(fn_ir, mod_info, parts[1], aop[0])
+        bop = ll_parse_narrow_rhs(fn_ir, mod_info, op_str, parts, aop[0])
         fn_ir.val_tys[dst_id] = aop[0] if dst_id >= 0
         ins = LLInst.new(op_str.to_sym(), dst_id, aop[0])
         ins.k0 = aop[1]; ins.v0 = aop[2]
         ins.k1 = bop[0]; ins.v1 = bop[1]
         cur_blk.insts.push(ins)
+    ll_define_forward_lanes(fn_ir, cur_blk, dst_id) if scalarize_vecs && dst_id >= 0
 
+  if scalarize_vecs
+    fn_ir.vec_forward.each -> (vid, lanes)
+      ll_vec_unsupported(fn_ir, "operand (value " + vid.to_s() + " is not defined as a vector)") if lanes != nil
   ll_assign_stack_slots(fn_ir) if assign_slots
   fn_ir
 

@@ -663,38 +663,35 @@ use ./par
 
     # Promote intra-block call-free `<2 x i64>` (`LLTY_V2I64`) SSA vectors directly to NEON `v16..v31`!
     if @do_simd && @has_wide128
+      # The register belongs to one block. `load_op128` and `store_val128` know it, so within that block any
+      # instruction may use the value.
       v2_def_blk = {}
+      bi = 0
+      while bi < @fn_ir.blocks.size()
+        insts = @fn_ir.blocks[bi].insts
+        ii = 0
+        while ii < insts.size()
+          ins = insts[ii]
+          v2_def_blk[ins.dst] = bi if ins.ty == LLTY_V2I64 && ins.dst >= 0 && (ins.op == :load || ins.op == :and || ins.op == :or || ins.op == :xor)
+          ii += 1
+        bi += 1
       no_qreg = {}
+      buf = []
       bi = 0
       while bi < @fn_ir.blocks.size()
         blk = @fn_ir.blocks[bi]
         blk.phis.each ->(ph)
-          no_qreg[ph.dst] = true if ph.dst >= 0
-          prs = ph.extra
-          pk = 0
-          while pk < prs.size()
-            no_qreg[prs[pk][2]] = true if prs[pk][1] == LLOP_VAL
-            pk += 1
+          ph.extra.each ->(pr)
+            no_qreg[pr[2]] = true if pr[1] == LLOP_VAL
         ii = 0
         while ii < blk.insts.size()
           ins = blk.insts[ii]
-          if ins.dst >= 0 && @fn_ir.val_tys[ins.dst] == LLTY_V2I64
-            if ins.op == :load || ins.op == :and || ins.op == :or || ins.op == :xor
-              v2_def_blk[ins.dst] = bi
-            else
-              no_qreg[ins.dst] = true
-          if ins.op == :extractelement || ins.op == :extractvalue
-            no_qreg[ins.v0] = true if ins.k0 == LLOP_VAL
-          else
-            no_qreg[ins.v0] = true if ins.k0 == LLOP_VAL && v2_def_blk[ins.v0] != nil && v2_def_blk[ins.v0] != bi
-            no_qreg[ins.v1] = true if ins.k1 == LLOP_VAL && v2_def_blk[ins.v1] != nil && v2_def_blk[ins.v1] != bi
-            no_qreg[ins.v2] = true if ins.k2 == LLOP_VAL && v2_def_blk[ins.v2] != nil && v2_def_blk[ins.v2] != bi
-          if ins.extra != nil && (ins.op == :call || ins.op == :intrinsic)
-            ai = 0
-            while ai < ins.extra.size()
-              ca = ins.extra[ai]
-              no_qreg[ca[2]] = true if ca[1] == LLOP_VAL
-              ai += 1
+          cnt = ins.collect_val_uses(buf, -1)
+          j = 0
+          while j < cnt
+            db = v2_def_blk[buf[j]]
+            no_qreg[buf[j]] = true if db != nil && (db != bi || ins.op == :extractelement || ins.op == :extractvalue)
+            j += 1
           ii += 1
         bi += 1
 
@@ -884,7 +881,11 @@ use ./par
 
   # Load 128-bit / `<2 x i64>` operand `(kind, val)` into `(rd_lo, rd_hi)`
   -> load_op128(rd_lo, rd_hi, kind, val)
-    if kind == LLOP_VAL
+    if kind == LLOP_VAL && @vec_reg_q[val] != nil
+      @a.fmov_x_d(rd_lo, @vec_reg_q[val])
+      @a.umov_d_lane1(3, @vec_reg_q[val])
+      @a.fmov_x_d(rd_hi, 3)
+    elsif kind == LLOP_VAL
       off = slot_sp_off(val)
       if off >= 0 && off <= 504 && (off & 7) == 0
         @a.ldp_x(rd_lo, rd_hi, R_SP, off)
@@ -904,7 +905,10 @@ use ./par
 
   -> store_val128(val_id, rs_lo, rs_hi)
     off = slot_sp_off(val_id)
-    if off >= 0 && off <= 504 && (off & 7) == 0
+    if @vec_reg_q[val_id] != nil
+      @a.fmov_d_x(@vec_reg_q[val_id], rs_lo)
+      @a.ins_d_lane1_x(@vec_reg_q[val_id], rs_hi)
+    elsif off >= 0 && off <= 504 && (off & 7) == 0
       @a.stp_x(rs_lo, rs_hi, R_SP, off)
     else
       @a.str_x(rs_lo, R_SP, off, R_X17)

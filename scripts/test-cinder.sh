@@ -18,6 +18,9 @@ for backend in --cinder --clang; do
   done
 done
 
+# Vector instructions compile to what LLVM defines, or not at all.
+bin/tungsten bits/tungsten-cinder/spec/vector_ir_spec.w
+
 # Exercise runtime fast paths with the real Tungsten ABI in release builds.
 for fixture in loop_reads literal_strings edit_distance short_fp bigint_gcd closed_integer numeric_kernels; do
   for backend in cinder clang; do

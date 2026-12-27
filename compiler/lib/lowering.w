@@ -57,6 +57,11 @@ use lowering/views
 use lowering/undefined_names
 use lowering/assign
 use lowering/calls
+use lowering/receiver_facts
+use lowering/receiver_iteration
+use lowering/receiver_arrays
+use lowering/receiver_names
+use lowering/receiver_values
 use lowering/method_call
 use lowering/definitions
 

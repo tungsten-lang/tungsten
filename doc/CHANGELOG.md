@@ -176,6 +176,8 @@
   not checked. Errors the runtime raises arrive as their own class again
   (`rescue e: ZeroDivisionError` missed them; they came as plain `Error`), and
   `%` by zero raises the same error as `/` instead of a string.
+  In the Ruby implementation `tdiv`, `fdiv`, `cdiv` and the rest of that
+  family raise it too; they used to fail with a `NameError`.
 - **The memory watch works again** — since the runtime moved from C to
   Tungsten, `TUNGSTEN_MEMORY_LIMIT` was read and never enforced, and a program
   that used up the machine's memory was not stopped: nothing sampled the

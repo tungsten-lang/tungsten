@@ -170,4 +170,60 @@ check_tls_frame(live.gsub("ret i64 %s", "store i64 %s, ptr %p\n  ret i64 %s"), t
 check_tbss_alignment(8, 3, 8)
 check_tbss_alignment(16, 4, 16)
 check_tbss_alignment(32, 5, 32)
+
+# Keep integer and floating-point values live across a call. The
+# outgoing ninth argument needs space below any unpromoted slots.
+pressure = <<~LLVM
+  @slot = internal thread_local global i64 0, align 8
+  declare ptr @llvm.threadlocal.address.p0(ptr)
+  declare void @consume(i64, i64, i64, i64, i64, i64, i64, i64, i64)
+  define i64 @spill(i64 %a, i64 %b, i64 %c, i64 %d, double %f) {
+  entry:
+    %p = call ptr @llvm.threadlocal.address.p0(ptr @slot)
+    %x = load i64, ptr %p
+    call void @consume(i64 %x, i64 %a, i64 %b, i64 %c, i64 %d, i64 0, i64 1, i64 2, i64 3)
+    %y = fptosi double %f to i64
+    %z = add i64 %x, %y
+    ret i64 %z
+  }
+LLVM
+
+-> check_tls_spills(ir, staged)
+  info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+  src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+  func = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+  ll_assign_stack_slots(func, true)
+  fc = LLA64FuncCompiler.new(func, info, true, CinderOptConfig.new(3))
+  fc.compute_layout()
+  if staged
+    if fc.save_off != fc.local_base + func.frame_slots_bytes
+      raise "lost TLS edge staging area"
+    return 0
+  seen = {}
+  if fc.local_base != 16
+    raise "lost outgoing TLS arguments"
+  func.slot_is_fp.keys().each ->(off)
+    if fc.slot_reg_g[off] == nil && fc.slot_reg_f[off] == nil
+      pos = fc.spill_offset(off)
+      if pos < fc.local_base || pos + 8 > fc.save_off || (pos & 7) != 0 || seen[pos] != nil
+        raise "overlapping TLS spills"
+      seen[pos] = true
+  if seen.size() == 0 || fc.save_off != fc.local_base + ((8 * seen.size() + 15) & -16) || fc.save_off >= fc.local_base + func.phi_stage_off
+    raise "uncompacted TLS spills"
+  0
+
+check_tls_spills(pressure, false)
+resolve = <<~LLVM
+  @slot = internal thread_local global i64 0, align 8
+  define ptr @select(i1 %test, ptr %p) {
+  entry:
+    br i1 %test, label %other, label %join
+  other:
+    br label %join
+  join:
+    %v = phi ptr [ @slot, %entry ], [ %p, %other ]
+    ret ptr %v
+  }
+LLVM
+check_tls_spills(resolve, true)
 << "Cinder TLS and local register checks passed"

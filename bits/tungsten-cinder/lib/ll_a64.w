@@ -216,6 +216,7 @@ use ./par
     @out_arg_bytes = 0
     @local_base = 0
     @save_off = 0
+    @spill_offsets = nil
     @save_bytes = 0
     @asm_spill_off = 0
     @body_frame_bytes = 0
@@ -726,16 +727,21 @@ use ./par
     # simultaneous stack staging. Keep the shared layout for those cases.
     @save_off = @local_base + (wide_phi || @has_tls_call ? @fn_ir.frame_slots_bytes : @fn_ir.phi_stage_off)
 
-    # A resolver call still requires a frame record, but scalar PHIs
-    # with register homes need no spill or edge staging space.
-    scalar_tls = @has_tls_call && !tls_phi && !wide_phi && !@has_wide128 && !needs_frame
-    if scalar_tls && @fn_ir.alloca_bytes == 0 && !@fn_ir.is_preserve_most && @opt_cfg.opt_level >= 3
-      vi = 0
-      while vi < @fn_ir.n_vals
-        off = @fn_ir.val_slot[vi]
-        break if off >= 0 && @slot_reg_g[off] == nil && @slot_reg_f[off] == nil
-        vi += 1
-      @save_off = @local_base if vi == @fn_ir.n_vals
+    # Logical slots remain stable for register selection and parallel
+    # copies. Only unpromoted scalars need physical stack locations.
+    # Preserve the shared layout for wide values and resolver edges
+    # that can use the stack for simultaneous PHI copies.
+    scalar = @has_tls_call && !tls_phi && !wide_phi && !@has_wide128 && !needs_frame
+    if scalar && @fn_ir.slot_is_fp != nil && @fn_ir.alloca_bytes == 0 && !@fn_ir.is_preserve_most && @opt_cfg.opt_level >= 3
+      @spill_offsets = {}
+      off = 0
+      bytes = 0
+      while off < @fn_ir.phi_stage_off
+        if @fn_ir.slot_is_fp[off] != nil && @slot_reg_g[off] == nil && @slot_reg_f[off] == nil
+          @spill_offsets[off] = @local_base + bytes
+          bytes += 8
+        off += 8
+      @save_off = @local_base + ((bytes + 15) & -16)
 
     if @fn_ir.is_preserve_most
       @save_bytes = 208    # x1..x15 (120->128) + x19..x28 (80) = 208 bytes (16-byte aligned)
@@ -752,6 +758,9 @@ use ./par
     @body_frame_bytes = ((@asm_spill_off + asm_spill_bytes + 15) / 16) * 16
 
     nil
+
+  -> spill_offset(slot)
+    @spill_offsets == nil ? @local_base + slot : @spill_offsets[slot]
 
   -> slot_sp_off(val_id)
     @local_base + @fn_ir.val_slot[val_id]
@@ -794,12 +803,12 @@ use ./par
         if pr != nil
           @a.mov_w(rd, pr)
         else
-          @a.ldr_w(rd, R_SP, @local_base + raw_sl, R_X17)
+          @a.ldr_w(rd, R_SP, spill_offset(raw_sl), R_X17)
         return nil
       if pr != nil
         @a.mov_r(rd, pr) if rd != pr
       else
-        @a.ldr_x(rd, R_SP, @local_base + raw_sl, R_X17)
+        @a.ldr_x(rd, R_SP, spill_offset(raw_sl), R_X17)
       # Canonicalize narrow integer widths if needed
       if ty == LLTY_I1
         @a.and_xi(rd, rd, 1)
@@ -822,7 +831,7 @@ use ./par
     if pr != nil
       @a.mov_r(pr, rs) if pr != rs
     else
-      @a.str_x(rs, R_SP, @local_base + raw_sl, R_X17)
+      @a.str_x(rs, R_SP, spill_offset(raw_sl), R_X17)
     nil
 
   # Return promoted GPR directly for 64-bit/ptr SSA values, else materialize into `scratch_r`.
@@ -844,7 +853,7 @@ use ./par
     if kind == LLOP_VAL
       pr = @slot_reg_g[@fn_ir.val_slot[val]]
       return pr if pr != nil
-      @a.ldr_x(scratch_r, R_SP, @local_base + @fn_ir.val_slot[val], R_X17)
+      @a.ldr_x(scratch_r, R_SP, spill_offset(@fn_ir.val_slot[val]), R_X17)
       return scratch_r
     load_op64(scratch_r, kind, val, LLTY_I64)
     scratch_r
@@ -854,7 +863,7 @@ use ./par
     if kind == LLOP_VAL
       pr = @slot_reg_g[@fn_ir.val_slot[val]]
       return pr if pr != nil
-      @a.ldr_x(scratch_r, R_SP, @local_base + @fn_ir.val_slot[val], R_X17)
+      @a.ldr_x(scratch_r, R_SP, spill_offset(@fn_ir.val_slot[val]), R_X17)
       return scratch_r
     if kind == LLOP_IMM
       @a.movz_x(scratch_r, val & 1)
@@ -878,7 +887,7 @@ use ./par
     if pr != nil
       @a.mov_r(pr, res_r) if pr != res_r
     else
-      @a.str_x(res_r, R_SP, @local_base + raw_sl, R_X17)
+      @a.str_x(res_r, R_SP, spill_offset(raw_sl), R_X17)
     nil
 
   # Load 128-bit / `<2 x i64>` operand `(kind, val)` into `(rd_lo, rd_hi)`
@@ -918,7 +927,7 @@ use ./par
       if pr != nil
         @a.fmov_d(dd, pr) if dd != pr
       else
-        @a.ldr_d(dd, R_SP, @local_base + raw_sl, R_X17)
+        @a.ldr_d(dd, R_SP, spill_offset(raw_sl), R_X17)
     elsif val == 0
       @a.fmov_d_x(dd, R_XZR)
     elsif !@a.try_fmov_imm?(dd, val, false)
@@ -934,7 +943,7 @@ use ./par
       if pr != nil
         @a.fmov_s(sd, pr) if sd != pr
       else
-        @a.ldr_d(sd, R_SP, @local_base + raw_sl, R_X17)
+        @a.ldr_d(sd, R_SP, spill_offset(raw_sl), R_X17)
     elsif val == 0
       @a.fmov_s_w(sd, R_XZR)
     elsif !@a.try_fmov_imm?(sd, val, true)
@@ -951,7 +960,7 @@ use ./par
       if pr != nil
         @a.fmov_d(hd, pr) if hd != pr
       else
-        @a.ldr_d(hd, R_SP, @local_base + raw_sl, R_X17)
+        @a.ldr_d(hd, R_SP, spill_offset(raw_sl), R_X17)
     else
       @a.mov_imm64(R_X16, val)
       @a.fmov_d_x(R_D16, R_X16)
@@ -1001,7 +1010,7 @@ use ./par
     if pr != nil
       @a.fmov_d(pr, ds) if pr != ds
     else
-      @a.str_d(ds, R_SP, @local_base + raw_sl, R_X17)
+      @a.str_d(ds, R_SP, spill_offset(raw_sl), R_X17)
     nil
 
   # Jump directly to the join if every incoming value is already

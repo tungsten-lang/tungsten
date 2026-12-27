@@ -2483,6 +2483,14 @@ fn __bdiv_mod84_preinv(tls, d1, d0) (i64 i64 i64) i64
     entry = __bdiv_mod84_entry(tab, d1, d0)
     if raw_load_u64(entry, 0) == d1 && raw_load_u64(entry, 8) == d0
       return raw_load_u64(entry, 16)
+  __bdiv_mod84_miss(tls, d1, d0)
+
+# The replacement state and reciprocal computation are only needed
+# after all three probes fail. Keep them off the hot path.
+fn __bdiv_mod84_miss(tls, d1, d0) (i64 i64 i64) i64
+  Tungsten.noinline!
+  s0 = tls + 544
+  s1 = tls + 568
   nxt = raw_load_u64(tls, 536)
   # Keep the last two misses inline. Alternating divisors can then
   # reuse both reciprocals even if their table indices coincide.

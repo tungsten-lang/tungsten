@@ -3592,7 +3592,8 @@ LL_IPA_SC = i64[4]
           near = nil
           if op == :gep && lii + 1 < lblk.insts.size() && ll_included_address?(ins, lblk.insts[lii + 1])
             uses = ll_count_uses(fn_ir) if uses == nil
-            safe_op = false if ins.dst < uses.size() && uses[ins.dst] == 1
+            # One that went along with a load before is newer than the counts, and has that one use.
+            safe_op = false if ins.dst >= uses.size() || uses[ins.dst] == 1
           elsif candidate && lii > 0 && in_l[def_blk[ins.v0]] && ll_included_address?(lblk.insts[lii - 1], ins)
             near = lblk.insts[lii - 1]
           move = ins.dst >= 0 && (safe_op || candidate) && ll_licm_operands_inv?(near == nil ? ins : near, def_blk, in_l, n_params, mod_info)

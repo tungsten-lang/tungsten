@@ -57,6 +57,44 @@ LLVM
 
 # The store may hit p\[1], so the load stays in the loop, and it can include the offset of its address. Nothing hits
 # p\[2] in the second loop; its load leaves with the address.
+LOOP_ENTRY_OFFSET_NEST = <<~LLVM
+  define i64 @kernel(ptr %p, ptr %o, i64 %n) noinline {
+  entry:
+    br label %outer
+  outer:
+    %j = phi i64 \[ 0, %entry ], \[ %j1, %next ]
+    %t = phi i64 \[ 0, %entry ], \[ %s1, %next ]
+    br label %head
+  head:
+    %i = phi i64 \[ 0, %outer ], \[ %i1, %head ]
+    %s = phi i64 \[ %t, %outer ], \[ %s1, %head ]
+    %q = getelementptr i64, ptr %p, i64 1
+    %v = load i64, ptr %q, align 8
+    %x = xor i64 %v, %i
+    %s1 = add i64 %s, %x
+    %i1 = add i64 %i, 1
+    %more = icmp slt i64 %i1, %n
+    br i1 %more, label %head, label %next
+  next:
+    store i64 %s1, ptr %o, align 8
+    %j1 = add i64 %j, 1
+    %more2 = icmp slt i64 %j1, %n
+    br i1 %more2, label %outer, label %done
+  done:
+    ret i64 %s1
+  }
+  define i32 @main() {
+  entry:
+    %p = alloca i64, i64 3, align 8
+    %q = getelementptr i64, ptr %p, i64 1
+    store i64 5, ptr %q, align 8
+    %r = call i64 @kernel(ptr %p, ptr %q, i64 3)
+    %ok = icmp eq i64 %r, 265
+    %x = select i1 %ok, i32 0, i32 1
+    ret i32 %x
+  }
+LLVM
+
 LOOP_ENTRY_OFFSET = <<~LLVM
   define i64 @kernel(ptr %p, ptr %o, i64 %n) noinline {
   entry:
@@ -224,6 +262,15 @@ describe "Loop motion" ->
     expect(loop_entry_blocks(fn_ir, :gep).select(-> (bid) (loop_entry_repeats?(fn_ir, bid))).size()).to eq(1)
     expect(loop_entry_blocks(fn_ir, :load).select(-> (bid) (loop_entry_repeats?(fn_ir, bid))).size()).to eq(1)
     expect(loop_entry_runs?(LOOP_ENTRY_OFFSET, "offset")).to eq(true)
+
+  it "leaves it with a load that has moved out of an inner loop" ->
+    # The store in the outer loop hits the loaded element, so the load stays in that loop: 16, 67, then 265.
+    fn_ir = loop_entry_optimized(LOOP_ENTRY_OFFSET_NEST)
+    at = loop_entry_blocks(fn_ir, :load)
+    expect(at.size()).to eq(1)
+    expect(loop_entry_repeats?(fn_ir, at[0])).to eq(true)
+    expect(loop_entry_blocks(fn_ir, :gep)).to eq(at)
+    expect(loop_entry_runs?(LOOP_ENTRY_OFFSET_NEST, "offset-nest")).to eq(true)
 
 describe "Value numbering" ->
   it "knows that two sums give the same address" ->

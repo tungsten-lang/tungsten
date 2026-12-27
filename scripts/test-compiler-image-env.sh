@@ -13,7 +13,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TUNGSTEN="$ROOT/bin/tungsten"
 IMAGES="$ROOT/build/compiler-images"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tungsten-image-env.XXXXXX")"
-trap 'rm -rf "$TMP"' EXIT INT TERM
+# A run leaves a sweep of its cache behind in the background, which can still
+# write to $TMP/cache: try again once, and keep the status of the checks.
+trap 'rc=$?; rm -rf "$TMP" 2>/dev/null || { sleep 2; rm -rf "$TMP"; }; exit $rc' EXIT INT TERM
 
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 

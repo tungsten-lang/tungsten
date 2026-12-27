@@ -971,6 +971,30 @@
     i += 1
   true
 
+# A worker frees nothing between programs, and a program that uses a large
+# library takes 1 GB. One that has grown past its limit therefore hands the
+# rest of its shard, from file FIRST on, to a fresh copy of itself, which keeps
+# the process id and the logs. The parent finds a program that failed before
+# the change by its missing output. Returns when there is no need, or no way.
+-> batch_worker_renew(first)
+  return nil if Process.memory_footprint < batch_worker_memory_mb * 1048576
+  if verbose
+    << "  batch worker: file [first] on in a fresh process"
+  ccall("w_flush")
+  exec_args = [ccall("w_executable_path")]
+  worker_args = argv()
+  ai = 0
+  while ai < worker_args.size()
+    if worker_args[ai] == "--batch-worker-from"
+      ai += 2
+    else
+      exec_args.push(worker_args[ai])
+      ai += 1
+  exec_args.push("--batch-worker-from")
+  exec_args.push(first.to_s())
+  Process.exec(exec_args)
+  nil
+
 -> batch_parallel_emit(files, jobs, worker_options)
   root = capture("mktemp -d " + dev_runtime_shell_quote(implicit_ll_root() + "/batch-emit.XXXXXX") + " 2>/dev/null").strip()
   if root == ""

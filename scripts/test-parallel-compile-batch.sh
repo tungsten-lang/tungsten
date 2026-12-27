@@ -50,6 +50,18 @@ for i in $(seq 0 7); do
 done
 grep -Eq 'parallel batch: 4 deterministic workers' "$TMP/release-parallel.log"
 
+# A worker past its memory limit goes on in a fresh process: here after every
+# program, with the same output and the same exit status at the end.
+mkdir -p "$TMP/renewed"
+"$TUNGSTEN" compile-batch --jobs 1 --batch-worker-dir "$TMP/renewed" --batch-worker-memory-mb 1 \
+  "${sources[@]}" "${release_flags[@]}" -v >"$TMP/renewed.log" 2>&1
+test "$(grep -c 'in a fresh process' "$TMP/renewed.log")" -eq 7
+test "$(grep -c -- '--- Compiling' "$TMP/renewed.log")" -eq 8
+for i in $(seq 0 7); do
+  cmp "$TMP/release-save/$i.ll" "$TMP/renewed/$i.ll"
+  cmp "$TMP/release-save/$i.sidemap" "$TMP/src/$i.wc.sidemap"
+done
+
 # Debug output remains exact and keeps the physical frames needed by source
 # backtraces; rendered-function reuse itself is release-only.
 TUNGSTEN_LL_DIR="$TMP/debug-serial" \

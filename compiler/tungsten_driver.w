@@ -96,6 +96,8 @@ cinder_mode    = env("TUNGSTEN_BACKEND") == "cinder"
 clang_mode     = env("TUNGSTEN_BACKEND") == "clang"
 batch_jobs     = 0
 batch_worker_dir = nil
+batch_worker_from = 0
+batch_worker_memory_mb = 1024
 batch_link_worker = false
 batch_out_dir = nil
 cross_target   = ""
@@ -330,6 +332,14 @@ while i < args.size()
   elsif arg == "--batch-worker-dir"
     i += 1
     batch_worker_dir = args[i]
+  # Internal: where batch_worker_renew's fresh copy goes on, and the size at
+  # which a worker starts one.
+  elsif arg == "--batch-worker-from"
+    i += 1
+    batch_worker_from = args[i].to_i()
+  elsif arg == "--batch-worker-memory-mb"
+    i += 1
+    batch_worker_memory_mb = args[i].to_i()
   elsif arg == "--batch-link-worker"
     # Internal: parent already emitted .ll; this process only links
     # ll/bin pairs so clang can run in parallel.
@@ -791,8 +801,8 @@ elsif command == "compile-batch"
         ji += 1
 
   else
-    batch_file_index = 0
-    files -> (fp)
+    batch_file_index = batch_worker_from
+    files.slice(batch_worker_from, files.size() - batch_worker_from) -> (fp)
       bin = batch_output_binary(fp)
       << "--- Compiling [fp] ---"
       begin
@@ -815,6 +825,7 @@ elsif command == "compile-batch"
         else
           << "Unhandled exception compiling [fp]: [err]"
       batch_file_index += 1
+      batch_worker_renew(batch_file_index) if batch_worker_dir != nil && batch_file_index < files.size()
 
   runtime_objs = nil
   batch_runtime_dir = nil

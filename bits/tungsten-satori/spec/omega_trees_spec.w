@@ -12,6 +12,9 @@ s.run_file(path)
 proof_source_blocks(path).each -> (block)
   th = s.theorems[block[0]]
   expected = ["weighted_trees", "from_table", "unreachable", "product_upper", "product_lower"].include?(block[0]) ? ["oracle:arith"] : []
+  # These use laws of ℕ that core.sat proves by ring.
+  if ["product_upper", "product_lower"].include?(block[0])
+    expected = ["oracle:arith", "oracle:ring"]
   if th == nil || !th.hyps.empty?() || th.tags != expected
     raise "tree proof missing, open or has unexpected tags: " + block[0]
 

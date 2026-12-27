@@ -38,4 +38,24 @@ if hidden == nil || hidden.central != [{9 => Q_ONE}] || BracketResponse.new(hidd
   raise "certified a response missing a central direction"
 if AmbientSplit.new(table,heads,[adj[1],adj[0],adj[2]]).discover() != nil
   raise "accepted inconsistent action"
-<< "Checked diagonal sl2, repeated adjoints, a hidden center and inconsistent action"
+plane = PlaneOrbit.new(adj).discover()
+if plane == nil || plane.span.samples.size != 6 || plane.dual.samples.size != 6
+  raise "missed the simple quadratic extension"
+if SimpleOrbit.new(plane.table).discover() != nil || PlaneOrbit.new([[{}]]).discover() != nil
+  raise "incorrect seed rank"
+
+# The four weight spaces of a binary cubic. The skew pairing on one
+# copy leaves three alternating forms on two copies. Jacobi determines
+# their six pairings and forces a nonsingular residual Gram matrix.
+rho = [[{}, {0 => [1,3]}, {1 => [2,3]}, {2 => Q_ONE}],
+       [{1 => [3,1]}, {2 => [2,1]}, {3 => Q_ONE}, {}],
+       [{0 => Q_NEG_ONE}, {1 => [-1,3]}, {2 => [1,3]}, {3 => Q_ONE}]]
+gap = MetricGap.new("discGrade","discStab",TY_RAT_SINGLETON,[],rho).discover()
+if gap == nil || gap.forms.size != 3 || gap.jacobi.samples.size != 6
+  raise "missing Jacobi constraints"
+if gap.target.rows != [{2 => [-3,10]},{1 => [3,20]},{0 => [-3,10]}]
+  raise "incorrect residual Gram matrix"
+rho[1][0] = {}
+if MetricGap.new("bad","badStab",TY_RAT_SINGLETON,[],rho).discover() != nil
+  raise "accepted a broken pairing"
+<< "Checked ambient splittings, simple quadratic extensions and the cubic metric obstruction"

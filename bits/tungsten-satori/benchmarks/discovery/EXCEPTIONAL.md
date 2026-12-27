@@ -714,6 +714,91 @@ an 8-dimensional simple witness even though its mixed response needs
 outputs remains open. Failing to find a full-rank experiment supplies
 no impossibility result.
 
+### Independent inputs
+
+`discover-extension --prove-input FILE.sat` minimizes dimension among
+finite-dimensional simple Lie algebras over the input field containing
+the marked stabilizer H and an independent copy of its module V, with
+the given H-action. A competitor may have any other summands.
+The input contains just a polynomial. There is no target dimension,
+prescribed copy count, active output requirement or measured response.
+Search can still fail to find a certificate.
+
+| Input | dim H | dim V | Minimum | Lower bound |
+| --- | ---: | ---: | ---: | --- |
+| [Quartic](tensor_quartic.sat) | 3 | 5 | 8 | Action projector |
+| [Sextic](tensor_sextic.sat) | 3 | 7 | 10 | Action projector |
+| [Binary cubic discriminant](tensor_cubic.sat) and [shear](tensor_tilt.sat) | 3 | 4 | 14 | Metric reduction below |
+| [Traceless determinant](tensor_adjoint.sat) and [shear](tensor_shifted.sat) | 8 | 8 | 16 | Joint embedding |
+| [Six-variable quadratic](tensor_quad.sat) | 15 | 6 | 21 | Action projector |
+| [Seven variables](tensor_seven.sat) | 21 | 7 | 28 | Action projector |
+| [Eight variables](tensor_eight.sat) | 28 | 8 | 36 | Action projector |
+| [Nine variables](tensor_nine.sat) | 36 | 9 | 45 | Action projector |
+
+The simple witnesses for the quartic, determinant and six-variable
+quadratic rule out deriving the earlier 21, 35 and 45 bounds from
+those inputs alone. The last row reaches 45 for a different input.
+For large H, the prover checks the two readouts of each double bracket
+separately before combining the words into the projector. This keeps
+the simplifier within its usual step budget.
+
+**When V is adjoint.** Without independence one can reuse H itself.
+The [quadratic extension search](../../lib/input_minimum.w) tries
+H ⊕ iH with i² = −1. It recovers and checks the intertwiner with V.
+For a rank-one seed e of H, the square of the new adjoint has image
+spanned by e and ie. An adjoint rotating this plane lets the proof
+recover e from a vector with first coefficient a ≠ 0 by dividing by
+a² + b². The primal and dual orbit checks then prove simplicity.
+This proves simplicity over ℚ or ℝ. After adjoining a square root of
+−1 the example splits, so absolute simplicity would change the problem.
+
+#### The binary cubic
+
+The [metric search](../../lib/metric_gap.w) takes the three action
+matrices. It finds the invariant alternating form ω on V by elimination.
+It checks the action in each slot against the input, proves every
+invariant symmetric form on V vanishes, and shows that a nonzero
+invariant metric on a simple extension must pair the first vector with
+something outside V. The reduction to the hypotheses of
+`dimensionBound` uses the following facts **outside the kernel**.
+
+1. The split A₁ action has coroot weights −3, −1, 1, 3 on V.
+   By the [finite-dimensional sl₂ representation theorem](https://math.mit.edu/~dav/sl2rep.pdf)
+   the ambient algebra decomposes into irreducibles over the base field.
+   The squared coroot has positive trace since all weights are integers
+   and some are nonzero. The Killing radical is an ideal, so simplicity
+   gives a nondegenerate form K. Its restriction to H is proportional
+   to the trace form on V by invariance on sl₂. Rescale to that trace.
+2. Take an H-equivariant projection π onto the original V. In the
+   first four slots use its basis X and zero readouts. In the last four
+   use zero vectors and readouts Pᵢ(z) = −ω(vᵢ,πz) in the corresponding
+   basis. The odd weights make V orthogonal to H.
+3. The paired block is nondegenerate and orthogonal to H. Choose
+   diagonal coordinates on their orthogonal complement W, of dimension
+   d, with inverse norms w. The frame expansion in the theorem is the
+   inverse Gram matrix in these coordinates. No square roots are needed.
+
+**Checked reduction.** The [metric prelude](../../prelude/algebra/metric_gap.sat)
+lifts P through the inverse metric to construct the partner. It proves
+the action on both copies and the normalization of one cross pairing.
+Elimination recovers the full symmetric pairing on these eight slots.
+If n = 11 + d were below 14, the remaining sum could be padded to two
+terms. Jacobi and invariance force this residual plane to commute with
+the perfect H, for any signature. The odd weights rule out a nonzero
+triple pairing on the two copies.
+
+There are three invariant alternating forms on the paired block.
+Contracting Jacobi with a fourth vector gives equations linear in the
+six entries of the symmetric Gram matrix of their residual coefficients.
+The search selects six independent equations. For the displayed cubic
+they force the matrix with rows (0, 0, −3/10), (0, 3/20, 0),
+(−3/10, 0, 0). Its determinant is nonzero, whereas the sum of two
+weighted outer products has determinant zero. The generated proof
+checks both calculations and concludes n ≥ 14. A separately verified
+simple bracket attains 14. The projection and metric coordinate
+existence steps above remain the gap to a fully internal proof for
+arbitrary simple competitors.
+
 ### Requiring an output dimension
 
 `--dimension D` restricts constructions to exactly D dimensions. Fix
@@ -1236,7 +1321,8 @@ tuples can rise quickly, especially when many parameters remain free.
   partially applied coordinate polynomials. No new trusted rules or
   increases to the simplifier step limit are needed.
 * The direct split path accepts homogeneous forms of degrees two through four
-  in two to eight scalar arguments over ℚ or ℝ. It requires a split torus
+  in two to eight scalar arguments over ℚ or ℝ, up to nine for
+  `--prove-input`. It requires a split torus
   in one of the rational bases it tries. The eigenvalue calculation is
   exact for a chosen rational split element.
 * The following search limits apply to the split construction modes.

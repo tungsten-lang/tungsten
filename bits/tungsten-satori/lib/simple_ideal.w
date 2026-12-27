@@ -100,7 +100,7 @@
     @lines.push("+ [h].isolate (w z : [@vec]) : [h].pairing z [outer] = [f]*[h].pairing z [e]")
     @lines.push("  simp only \[[h].pairing, [h].bracket, [h].basis, "+@defs.join(", ")+"] <;> ring")
 
-  -> detect()
+  -> isolate_seed()
     h = @name
     e = @points[@proof.seed]
     f = linear(@proof.image,axes("w",@n))
@@ -117,6 +117,10 @@
     @lines.push("      intro z")
     @lines.push("      rw \[[h].mixPair, [h].isolate]")
     @lines.push("      linear_combination ([h].pairing z [e])*(mul_inv_cancel."+@ty.name+" [f] nz)")
+
+  -> detect()
+    h = @name
+    isolate_seed()
     names = []
     @proof.dual.samples.each_with_index -> (entry,j)
       if j != 0
@@ -196,9 +200,13 @@
       @lines.push("  simp only \[[h].mixPair, "+rules.join(", ")+"]")
       @lines.push("  ring \[[h].pairing]")
 
+  -> seed_rank()
+    "rank-one"
+
   -> emit()
     h = @name
-    @lines.push("-- [h] simple rank-one seed "+(@proof.seed+1).to_s+" orbit [@n] dual [@n]")
+    rank = seed_rank()
+    @lines.push("-- [h] simple [rank] seed "+(@proof.seed+1).to_s+" orbit [@n] dual [@n]")
     dots = []
     zero = []
     @n.times -> (i)

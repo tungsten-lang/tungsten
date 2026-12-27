@@ -2728,11 +2728,15 @@ fn __bdiv_shl4(dst, src, shift, carry) (i64 i64 i64 i64) i64
 # five limbs. Pass a constant null remainder slot so the inliner
 # removes the remainder allocation and right shift from this path.
 fn __bdiv_quotient_84(u, v) (i64 i64) i64
-  __bi_box(__bdiv_mag_div_84(u, v, 0))
+  __bi_box(__bdiv_core_84(u, v, 0, 1))
 
 # Only shifted inputs need normalization. When requested, the remainder
 # goes in the low half of scratch even if the dividend is read directly.
 fn __bdiv_mag_div_84(u, v, r_out) (i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  __bdiv_core_84(u, v, r_out, 0)
+
+fn __bdiv_core_84(u, v, r_out, full_width) (i64 i64 i64 i64) i64
   Tungsten.alwaysinline!
   cache = __bi_tls_slot(0)
   tls = __bi_workspace(__bi_pool_from_cache(cache))
@@ -2747,13 +2751,16 @@ fn __bdiv_mag_div_84(u, v, r_out) (i64 i64 i64) i64
     carry = __bdiv_shl4(un, u, shift, 0)
     top = __bdiv_shl4(un + 32, u + 32, shift, carry)
   dinv = __bdiv_mod84_preinv(tls, raw_load_u64(vn, 24), raw_load_u64(vn, 16))
-  # Eight significant limbs give a four- or five-word quotient. The raw
-  # magnitude interface may also supply a zero-padded numerator.
   q = __bi_alloc_exact_from_tls(cache, 8)
   __bdiv_divmod_84_words(q + 16, un, vn, dinv, top, tls + 9216, r_out)
+  # Only boxed callers guarantee eight significant words. A raw
+  # numerator can have leading zeros even when r_out is null.
   qsz = 5 ## i64
-  while qsz > 0 && raw_load_u64(q, 8 + qsz * 8) == 0
-    qsz -= 1
+  if full_width != 0
+    qsz = raw_load_u64(q, 48) == 0 ? 4 : 5
+  else
+    while qsz > 0 && raw_load_u64(q, 8 + qsz * 8) == 0
+      qsz -= 1
   raw_store_u32(q, 4, qsz)
   if r_out != 0
     r = __bi_alloc_hot_from_tls(cache, 4)

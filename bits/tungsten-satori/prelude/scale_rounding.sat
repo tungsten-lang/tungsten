@@ -1,0 +1,149 @@
+-- Quantization by a common phase, multiplicative rounding and shifted grids.
+-- No analytic assumptions about log, motion of an orbit or equidistribution.
+import arith
+
+-- For floors, x and y are the two residues. For ceilings negate the
+-- inputs and outputs, or exchange the two complementary residues.
++ scale_rounding.cell (x y d b : ℝ)
+    (hx : 0 ≤ x) (hx' : x < 1) (hy : 0 ≤ y) (hy' : y < 1)
+    (step : d + y = b + x) : d - 1 < b ∧ b < d + 1
+  constructor
+  · linarith
+  · linarith
+
+-- Exact block law for integer ratios. m is the tick denominator,
+-- D the observed change, p and r the quotient and remainder of the drift.
++ scale_rounding.block (m D p r x y : ℤ)
+    (hm : 0 < m) (hr : 0 ≤ r) (hr' : r < m)
+    (hx : 0 ≤ x) (hx' : x < m) (hy : 0 ≤ y) (hy' : y < m)
+    (step : m * (D-p) = r + x - y) : D = p ∨ (D = p+1 ∧ 0 < r)
+  have lo : p ≤ D
+    by_contra bad
+    have h := mul_nonneg.int m (p-D-1) (by omega) (by omega)
+    have expand : m * (p-D-1) = 0 - m * (D-p) - m := by ring
+    linarith
+  by_cases e : D = p
+  · left; exact e
+  · right
+    have upper : D ≤ p+1
+      by_contra bad
+      have h := mul_nonneg.int m (D-p-2) (by omega) (by omega)
+      have expand : m * (D-p-2) = m * (D-p) - 2*m := by ring
+      linarith
+    have eq : D = p+1 := by omega
+    have one : D-p = 1 := by omega
+    rw [one, mul_one.int] at step
+    exact ⟨eq, by linarith⟩
+
+-- The common phase can be the largest residual A. This is the nontrivial
+-- direction of the diameter test once an extremum has been supplied.
++ scale_rounding.phase (r : ℕ → ℝ) (n i : ℕ) (hi : i < n)
+    (high : ∀ j < n, r j ≤ r i) (small : ∀ k < n, ∀ j < n, r k - r j < 1) :
+    ∃ c, ∀ j < n, r j ≤ c ∧ c < r j + 1
+  refine ⟨r i, ?_⟩
+  intro j hj
+  exact ⟨high j hj, by linarith [small i hi j hj]⟩
+
+-- Open endpoints matter: the integer lies strictly inside (h*A/b,h*C/d).
++ scale_rounding.crossing (A b C d h j : ℤ) (det : b*C-d*A=1) :
+    (A*h < b*j ∧ d*j < C*h) ↔
+      ∃ u, ∃ v, 0 < u ∧ 0 < v ∧ h=d*u+b*v ∧ j=C*u+A*v
+  constructor
+  · intro hit
+    refine ⟨b*j-A*h, C*h-d*j, by linarith [hit.1], by linarith [hit.2], ?_, ?_⟩
+    · have t : d*(b*j-A*h)+b*(C*h-d*j) = h*(b*C-d*A) := by ring
+      rw [det, mul_one.int] at t
+      exact t.symm
+    · have t : C*(b*j-A*h)+A*(C*h-d*j) = j*(b*C-d*A) := by ring
+      rw [det, mul_one.int] at t
+      exact t.symm
+  · intro repr
+    obtain ⟨u,v,hu,hv,eh,ej⟩ := repr
+    have r : b*(C*u+A*v)-A*(d*u+b*v) = u*(b*C-d*A) := by ring
+    have s : C*(d*u+b*v)-d*(C*u+A*v) = v*(b*C-d*A) := by ring
+    rw [det, mul_one.int] at r
+    rw [det, mul_one.int] at s
+    rw [eh, ej]
+    constructor
+    · linarith
+    · linarith
+
+-- Sign of the difference between two losses (t-x)^2/x and (t-y)^2/y.
++ scale_rounding.gap (x y t : ℝ) :
+    y*(t-x)^2 - x*(t-y)^2 = (y-x)*(t^2-x*y) := by ring
+
++ scale_rounding.prefer_left (x y t : ℝ) (order : x < y) :
+    y*(t-x)^2 ≤ x*(t-y)^2 ↔ t^2 ≤ x*y
+  have gap := scale_rounding.gap x y t
+  constructor
+  · intro h
+    by_contra bad
+    have pos := mul_pos.real (y-x) (t^2-x*y) (by linarith) (by linarith)
+    linarith
+  · intro h
+    have pos := mul_nonneg.real (y-x) (x*y-t^2) (by linarith) (by linarith)
+    have expand : (y-x)*(x*y-t^2) = 0-(y-x)*(t^2-x*y) := by ring
+    linarith
+
+-- A cycle of pre-jump retentions R with gap ratios g, probabilities w
+-- and jump coefficient c. Any common floor L obeys the sharp budget.
++ scale_rounding.phase_budget (n : ℕ) (R g w : ℕ → ℝ) (L c : ℝ)
+    (cycle : R n = R 0) (mass : (∑ i < n, w i) = 1)
+    (gap : ∀ i < n, 1 ≤ g i) (lower : ∀ i < n, L ≤ R (i+1))
+    (jump : ∀ i < n, R i + c * w i = g i * R (i+1)) :
+    L * (∑ i < n, (g i - 1)) ≤ c
+  have point : ∀ i < n, L*(g i-1) ≤ c*w i-(R (i+1)-R i)
+    intro i hi
+    have hp := mul_nonneg.real (g i-1) (R (i+1)-L) (by linarith [gap i hi]) (by linarith [lower i hi])
+    have expand : (g i-1)*(R (i+1)-L) = g i*R (i+1)-R (i+1)-L*(g i-1) := by ring
+    linarith [jump i hi]
+  have total := sum_le.real (fun i => L*(g i-1)) (fun i => c*w i-(R (i+1)-R i)) n point
+  rw [sum_sub.real, sum_const_mul.real, sum_telescope.real R, cycle, sum_const_mul.real c w n, mass] at total
+  linarith
+
+-- Exact candidate at fixed gaps. If L times the sum of (g-1) is c,
+-- these weights sum to one and the cyclic recurrence closes.
++ scale_rounding.equalize (g c w L : ℝ) (h : c*w = L*(g-1)) :
+    L + c*w = g*L
+  rw [h]
+  ring
+
+-- Dual certificate. Multiply this single-step inequality around the
+-- cycle to obtain B <= product (1+c*w_i/L) at any guaranteed L > 0.
++ scale_rounding.dual_step (r s g L a : ℝ)
+    (lower : L ≤ r) (pos : 0 ≤ a) (step : r+a = g*s) :
+    L*(g*s) ≤ r*(L+a)
+  have h := mul_nonneg.real (r-L) a (by linarith) pos
+  rw [← step]
+  have e : r*(L+a) - L*(r+a) = (r-L)*a := by ring
+  linarith
+
+-- Degree-two interpolation on [-1/2,1/2]. Use u=1/2+eta.
+-- The three coefficients are nonnegative and sum to one on [0,1].
++ scale_rounding.paired_square (u : ℝ) :
+    0-(2*u-1)^2 = (0-1)*(1-u)^2 + 2*u*(1-u) + (0-1)*u^2
+  ring
+
+-- E crosses A at l+1 and B at k. Two multiplicative bounds suffice
+-- to control the change in stopping level, without fitting any phase.
++ scale_rounding.tail_step (E : ℕ → ℝ) (l k p : ℕ) (A B v w : ℝ)
+    (prev : A < E l) (hit : E (l+1) ≤ A)
+    (before : ∀ j, j < k → B < E j) (after : ∀ j, k ≤ j → E j ≤ B)
+    (lower : v*E l ≤ E (l+p)) (upper : E (l+p+2) ≤ w*E (l+1))
+    (hv : 0 < v) (hw : 0 ≤ w) (lo : B ≤ v*A) (hi : w*A ≤ B) :
+    k = l+p+1 ∨ k = l+p+2
+  have a : l+p < k
+    by_contra bad
+    have h := after (l+p) (by omega)
+    have pos := mul_pos.real v (E l-A) hv (by linarith)
+    have e : v*(E l-A) = v*E l-v*A := by ring
+    linarith
+  have b : k ≤ l+p+2
+    by_contra bad
+    have h := before (l+p+2) (by omega)
+    have pos := mul_nonneg.real w (A-E (l+1)) hw (by linarith)
+    have e : w*(A-E (l+1)) = w*A-w*E (l+1) := by ring
+    linarith
+  by_cases eq : k = l+p+1
+  · left; exact eq
+  · right; omega

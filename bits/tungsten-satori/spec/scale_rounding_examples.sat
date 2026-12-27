@@ -1,0 +1,29 @@
+import scale_rounding
+
+-- A translated tick difference need not be the floor, and when the
+-- remainder vanishes it cannot take the upper value.
++ sr_exact_tick (D p x y : ℤ) (hx : 0 ≤ x) (hx' : x < 7)
+    (hy : 0 ≤ y) (hy' : y < 7) (step : 7*(D-p) = 0+x-y) : D=p
+  obtain e | e := scale_rounding.block 7 D p 0 x y (by decide) (by decide) (by decide) hx hx' hy hy' step
+  · exact e
+  · linarith [e.2]
+
++ sr_two_way (h j : ℤ) :
+    (2*h < 3*j ∧ 4*j < 3*h) ↔
+      ∃ u, ∃ v, 0 < u ∧ 0 < v ∧ h=4*u+3*v ∧ j=3*u+2*v
+  exact scale_rounding.crossing 2 3 3 4 h j (by decide)
+
++ sr_left (t : ℝ) (ht : t^2 ≤ 6) : 3*(t-2)^2 ≤ 2*(t-3)^2
+  apply (scale_rounding.prefer_left 2 3 t (by linarith)).mpr
+  linarith
+
+#axioms sr_exact_tick
+#axioms sr_two_way
+#axioms sr_left
+#axioms scale_rounding.cell
+#axioms scale_rounding.phase
+#axioms scale_rounding.phase_budget
+#axioms scale_rounding.equalize
+#axioms scale_rounding.dual_step
+#axioms scale_rounding.paired_square
+#axioms scale_rounding.tail_step

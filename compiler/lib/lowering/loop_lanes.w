@@ -27,8 +27,8 @@
 # in the original inner loop. lane_kernel.w describes the kernel.
 #
 # The loop is left alone unless all of this holds:
-#   - the backend is clang, the build has no per-access bounds checks
-#     (--release), no overflow mode (Math.promote / trap / wrap) and no
+#   - the backend is clang, or Cinder on ARM64, the build has no per-access
+#     bounds checks (--release), no overflow mode (Math.promote / trap / wrap) and no
 #     fast-math is active, and the code is the body of a method, not a block
 #     or the top level;
 #   - x is a raw i64 stepped by exactly one, once, as the last statement, and
@@ -163,10 +163,10 @@ loop_lanes_off_kinds = {block: true, lambda: true, go: true, method_def: true, f
       return spec
   nil
 
-# Kernels need a backend that keeps <2 x double> in a register. Cinder splits
-# vectors into scalars and does not split a vector phi correctly.
+# Kernels need a backend that keeps <2 x double> in a register: clang, or
+# Cinder on ARM64. Cinder on x86-64 splits a vector into scalars.
 -> lanes_backend?
-  env("TUNGSTEN_BACKEND") == "clang"
+  env("TUNGSTEN_BACKEND") == "clang" || detect_target()[:arch] == "arm64"
 
 # `x += 1` or `x = x + 1`.
 -> lanes_step_of?(node, x)

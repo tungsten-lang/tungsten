@@ -105,7 +105,8 @@ RSpec.describe "Compiler parity", :parity do
       end
     end
 
-    # Step 4: Batch compile examples (tolerates individual failures)
+    # Step 4: Batch compile examples. One that does not compile stops the batch
+    # before it links, so its message is in every example's failure.
     example_list = []
     EXAMPLES.each do |path|
       key = example_key(path)
@@ -116,11 +117,12 @@ RSpec.describe "Compiler parity", :parity do
 
     unless example_list.empty?
       $stderr.print "  parity: batch compiling #{example_list.size} examples..."
-      Open3.capture3(
+      out, err, status = Open3.capture3(
         TUNGSTEN_BIN, "compile-batch", *example_list,
         chdir: PROJECT_ROOT
       )
-      $stderr.puts " done"
+      @example_errors = status.success? ? "" : (out.lines.last(1) + err.lines.last(20)).join
+      $stderr.puts(status.success? ? " done" : " failed")
     end
   end
 
@@ -147,7 +149,7 @@ RSpec.describe "Compiler parity", :parity do
     it "example: #{rel}" do
       key = example_key(path)
       binary = File.join(@tmpdir, "#{key}.wc")
-      skip "not compiled" unless File.exist?(binary)
+      expect(File.exist?(binary)).to be(true), "#{rel}: binary not compiled\n#{@example_errors}"
 
       actual, _err, status = Open3.capture3(binary)
       expect(status.success?).to be(true), "#{rel}: runtime error"

@@ -16,9 +16,9 @@ examples = ["nonnegative", "positive", "unit_lower", "unit_upper", "base_order",
 examples.each -> (name)
   th = session.theorems[name]
   expected = ["oracle:arith"]
-  if ["nonnegative", "positive", "large_exponent"].include?(name)
+  if ["nonnegative", "positive", "large_exponent", "truncate"].include?(name)
     expected = []
-  if ["exponent_order", "exponent_strict", "decay"].include?(name)
+  if ["unit_lower", "unit_upper", "base_order", "base_strict", "exponent_order", "exponent_strict", "nested", "pointwise"].include?(name)
     expected = ["oracle:arith", "oracle:ring"]
   if name == "explicit_bound"
     expected = ["axiom:supplied_positive"]

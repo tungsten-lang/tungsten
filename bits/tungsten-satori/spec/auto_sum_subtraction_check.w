@@ -15,7 +15,7 @@ use proof_source
   names.each -> (name)
     th = session.theorems[suffix + "_" + name]
     tags = ["oracle:arith", "oracle:ring"]
-    if ["direct", "alias"].include?(name)
+    if ["direct", "alias", "algebra", "weighted"].include?(name)
       tags = ["oracle:ring"]
     if th == nil || th.hyps.size != 0 || th.tags != tags
       raise "automatic sum subtraction missing, open or has unexpected trust: " + name

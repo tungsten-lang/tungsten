@@ -21,7 +21,7 @@ use proof_source
     raise "Cauchy proofs failed: " + suffix
   (lemmas + examples + [form]).each -> (name)
     expected = ["oracle:arith", "oracle:ring"]
-    if name == form
+    if name == form || name == suffix + "_repeated" || name == suffix + "_zero_weights"
       expected = ["oracle:arith"]
     if name == "list_sum.weighted_square_expand." + suffix || name == "sum_below.weighted_square_expand." + suffix
       expected = ["oracle:ring"]

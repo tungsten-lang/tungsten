@@ -5220,6 +5220,37 @@ fn w_rt_domain_eq_lit(a, b) (i64 i64) i64
     return __rt_unbox_f64(b) == raw_bits_to_f64(raw_load_u64(sb, 0) ## u64) ? 2 : 1
   4
 
+# The key that a `case` over integers switches on: the machine integer that `v`
+# equals, or the smallest one, which is never an arm. The `lit` form is for arms
+# written as literals, which a Float can equal.
+fn w_case_int_key(v) (i64) i64
+  Tungsten.export!("w_case_int_key")
+  Tungsten.cold!
+  Tungsten.noinline!
+  __dom_case_int_key(v, 0)
+
+fn w_case_int_key_lit(v) (i64) i64
+  Tungsten.export!("w_case_int_key_lit")
+  Tungsten.cold!
+  Tungsten.noinline!
+  __dom_case_int_key(v, 1)
+
+fn __dom_case_int_key(v, lit) (i64 i64) i64
+  none = 1 << 63 ## i64
+  if __rt_is_int?(v) != 0
+    return __rt_unbox_int(v)
+  if __rt_is_bigint?(v) != 0
+    key = w_to_i64(v) ## i64
+    return w_eq(w_int(key), v) == 2 ? key : none
+  if __dom_is_plain_num(v) == 0
+    return none
+  d = __dom_as_numeric_f64(v)
+  if !(d.abs < ~9.2e18)
+    return none
+  key = d ## i64
+  same = lit != 0 ? w_eq_lit(v, w_int(key)) : w_eq(v, w_int(key)) ## i64
+  same == 2 ? key : none
+
 fn __dom_approx_tail(da, db) (f64 f64) i64
   if da == db
     return 2

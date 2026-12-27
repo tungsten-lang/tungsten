@@ -44,6 +44,10 @@
     ["w_expect_i64"]
   when "__w_cast_i64_fast"
     ["w_cast_i64"]
+  when "__w_case_int_key_fast"
+    ["w_case_int_key"]
+  when "__w_case_int_key_lit_fast"
+    ["w_case_int_key_lit"]
   when "__w_num_to_f64_fast"
     ["w_num_to_f64"]
   when "__w_ta_bounds_check", "__w_ta_bounds_check_boxed"

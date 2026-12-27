@@ -1263,6 +1263,14 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     if !known_fns.has_key?("w_cast_i64") && decls_out.index("@w_cast_i64(") == nil
       decls_out = decls_out + "declare i64 @w_cast_i64(i64) nounwind\n"
     decls_out = decls_out + to_i64_fast_helper_ir("__w_cast_i64_fast", "w_cast_i64") + "\n"
+  if ccall_needed.has_key?("__w_case_int_key_fast")
+    if !known_fns.has_key?("w_case_int_key") && decls_out.index("@w_case_int_key(") == nil
+      decls_out = decls_out + "declare i64 @w_case_int_key(i64) nounwind\n"
+    decls_out = decls_out + to_i64_fast_helper_ir("__w_case_int_key_fast", "w_case_int_key") + "\n"
+  if ccall_needed.has_key?("__w_case_int_key_lit_fast")
+    if !known_fns.has_key?("w_case_int_key_lit") && decls_out.index("@w_case_int_key_lit(") == nil
+      decls_out = decls_out + "declare i64 @w_case_int_key_lit(i64) nounwind\n"
+    decls_out = decls_out + to_i64_fast_helper_ir("__w_case_int_key_lit_fast", "w_case_int_key_lit") + "\n"
   if ccall_needed.has_key?("__w_num_to_f64_fast")
     if !known_fns.has_key?("w_num_to_f64") && decls_out.index("@w_num_to_f64(") == nil
       decls_out = decls_out + "declare double @w_num_to_f64(i64) nounwind memory(read)\n"

@@ -2197,10 +2197,9 @@
 # unshadowed top-level integer constant. Used to relax the case-switch gate the
 # same way case_switch_interned_kind relaxes it for symbol/string arms: when the
 # arm patterns themselves determine the literal type, we don't need infer_type
-# to confirm the subject's type. The subject's runtime form must produce
-# integer-compatible bits — ensure_raw_machine_int handles raw_int directly and
-# nanunboxes :i64-typed values; mismatched subjects (e.g. a string passed to an
-# int-case) will simply not match any arm and fall through to the default.
+# to confirm the subject's type. A boxed subject goes through w_case_int_key,
+# which gives anything that equals no machine integer (nil, a string, a wide
+# BigInt) the one key that is never an arm, so it falls through to the default.
 -> case_switch_all_int_literals?(ctx, arms)
   i = 0
   while i < arms.size()
@@ -2220,10 +2219,8 @@
   #   1a. All arms are integer literals AND subject infers to an
   #       integer-like type → dispatch with dense-range heuristic.
   #   1b. All arms are integer literals (regardless of subject's
-  #       inferred type) → trust the arm literals as switch keys;
-  #       ensure_raw_machine_int handles whatever the subject
-  #       actually is at runtime (raw_int pass-through, :i64
-  #       nanunbox). Mismatched subjects don't match any arm.
+  #       inferred type) → trust the arm literals as switch keys.
+  #       Mismatched subjects don't match any arm.
   #   2. All arms are symbol literals (≤61 bytes) → keys are the
   #      symbols' WValues with the `| 1` symbol bit set.
   #   3. All arms are string literals (≤61 bytes) → same as (2)
@@ -2251,8 +2248,18 @@
   if !interned_switch && !all_int_arms
     if subj_type == nil || !is_integer_like_type(subj_type) || is_machine_int128_type(subj_type)
       return nil
-  if all_int_arms && subj_type != nil && !is_integer_like_type(subj_type) && !interned_switch
-    # Subject statically known to be non-integer → don't compile as int switch.
+  if all_int_arms && subj_type != nil && (!is_integer_like_type(subj_type) || is_machine_int128_type(subj_type)) && !interned_switch
+    # Subject statically known to be no machine word → don't compile as int switch.
+    return nil
+  # A Float equals an integer literal, but not an integer constant. One key
+  # cannot say both, so such a mix needs a subject that is never a Float.
+  literal_arms = 0
+  i = 0
+  while i < arms.size()
+    if ast_kind(arms[i].pattern) == :int
+      literal_arms += 1
+    i += 1
+  if all_int_arms && subj_type == nil && literal_arms > 0 && literal_arms < arms.size()
     return nil
 
   seen = {}
@@ -2336,8 +2343,13 @@
     # and falls back to w_switch_canonical for heap/rope values.
     subj_raw = next_temp(wfn)
     emit_wire_call_direct_i64(wfn, nil, [subj_boxed], nil, nil, "__w_switch_canonical_fast", nil, nil, subj_raw)
-  else
+  elsif subj_tv[:type] in (:char :raw_int :raw_i64 :raw_u64)
     subj_raw = ensure_raw_machine_int(wfn, subj_tv, :i64, subj_type)
+  else
+    subj_boxed = ensure_i64_value(wfn, subj_tv)
+    subj_raw = next_temp(wfn)
+    key_fn = literal_arms > 0 ? "__w_case_int_key_lit_fast" : "__w_case_int_key_fast"
+    emit_wire_call_direct_i64(wfn, nil, [subj_boxed], nil, nil, key_fn, nil, nil, subj_raw)
   default_label = next_label(wfn, "case.default")
   end_label = next_label(wfn, "case.end")
 

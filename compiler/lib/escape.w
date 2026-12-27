@@ -53,7 +53,7 @@ escape_impure_calls_map = init_escape_impure_calls_map()
     "w_eq", "w_neq", "w_eq_lit", "w_neq_lit", "w_lt", "w_gt", "w_lte", "w_gte",
     "__w_eq_fast", "__w_neq_fast", "__w_eq_lit_fast", "__w_neq_lit_fast",
     "__w_lt_fast", "__w_gt_fast", "__w_lte_fast", "__w_gte_fast",
-    "__w_streq_fast", "__w_streq2_fast", "__w_switch_canonical_fast", "w_switch_canonical",
+    "__w_streq_fast", "__w_streq2_fast", "__w_switch_canonical_fast", "w_switch_canonical", "__w_case_int_key_fast", "__w_case_int_key_lit_fast",
     "w_bit_and", "w_bit_or", "w_bit_xor", "w_bit_shl", "w_bit_shr",
     "w_negate", "w_not", "w_to_s", "w_int_to_s", "w_to_i", "w_to_f",
     "w_string", "w_str_to_sym", "w_str_concat", "w_str_concat_free_rhs", "w_str_concat_free_lhs",

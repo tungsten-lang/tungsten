@@ -9008,7 +9008,9 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       nil
 
   -> auto_search_root(goal, facts, terms, arithmetic = false)
-    proof = auto_search(goal, facts, terms, [], 3, [24], arithmetic ? [24] : nil)
+    # Every round retries the guards it could not prove. A function from ℕ to ℕ
+    # has many, since each of its values can also be an index.
+    proof = auto_search(goal, facts, terms, [], 3, [24], arithmetic ? [32] : nil)
     target = dest_unop(goal.concl, "∃")
     if proof != nil || target == nil || target.tag != :lam
       return proof

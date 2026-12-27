@@ -1,3 +1,4 @@
+# spec: compiled -- each search has 10 s; the tree walker needs up to 23 s.
 use spec
 use ../lib/wassat
 

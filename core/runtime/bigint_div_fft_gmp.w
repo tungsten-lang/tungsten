@@ -2468,6 +2468,13 @@ fn __bdiv_mod84_fill(tls, d1, d0) (i64 i64 i64) i64
 
 fn __bdiv_mod84_preinv(tls, d1, d0) (i64 i64 i64) i64
   Tungsten.alwaysinline!
+  # Keep the two most recent misses cheap for repeated divisors.
+  s0 = tls + 544
+  s1 = tls + 568
+  if raw_load_u64(s0, 0) == d1 && raw_load_u64(s0, 8) == d0
+    return raw_load_u64(s0, 16)
+  if raw_load_u64(s1, 0) == d1 && raw_load_u64(s1, 8) == d0
+    return raw_load_u64(s1, 16)
   # A table hit needs no replacement or update to the inline pair.
   # Check both normalized words to distinguish colliding prefixes.
   # The high bit of d1 is set, so an empty entry cannot match.
@@ -2476,12 +2483,6 @@ fn __bdiv_mod84_preinv(tls, d1, d0) (i64 i64 i64) i64
     entry = __bdiv_mod84_entry(tab, d1, d0)
     if raw_load_u64(entry, 0) == d1 && raw_load_u64(entry, 8) == d0
       return raw_load_u64(entry, 16)
-  s0 = tls + 544
-  s1 = tls + 568
-  if raw_load_u64(s0, 0) == d1 && raw_load_u64(s0, 8) == d0
-    return raw_load_u64(s0, 16)
-  if raw_load_u64(s1, 0) == d1 && raw_load_u64(s1, 8) == d0
-    return raw_load_u64(s1, 16)
   nxt = raw_load_u64(tls, 536)
   # Keep the last two misses inline. Alternating divisors can then
   # reuse both reciprocals even if their table indices coincide.

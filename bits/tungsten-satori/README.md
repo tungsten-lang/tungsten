@@ -533,8 +533,15 @@ starts from an abstract bracket, a decomposition into the stabilizer,
 commuting auxiliary algebra and input copies, and the actions on them.
 Satori derives the trace pairing and uses `auto` to prove all eight
 projected Jacobi equations.
-The minimum counts copies with all three outputs active. It leaves
-other decompositions and the minimum total dimension open.
+This minimum counts copies with all three outputs active.
+
+`--prove-total` searches for a simple witness, then recovers its
+decomposition from the bracket, marked stabilizer and module action.
+It checks two [ambient dimension bounds](benchmarks/discovery/EXCEPTIONAL.md#total-dimension).
+The quartic and sextic actions force minima of 8 and 10 respectively.
+For the mixed quartic, the additional scalar bracket observations
+force 21 dimensions. That last bound requires the displayed observations.
+All competitors may have arbitrary complementary summands.
 
 The [decomposition prelude](prelude/algebra/lie_decomposition.sat)
 constructs the Killing pairing over ℚ and ℝ from a finite dual frame.
@@ -613,6 +620,8 @@ SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
   /tmp/satori --audit --no-cache /tmp/a5.sat
 /tmp/satori discover-extension --simple --mixed --prove-minimal "$D/tensor_quartic.sat" > /tmp/c3.sat &&
   /tmp/satori --audit --no-cache /tmp/c3.sat
+/tmp/satori discover-extension --prove-total "$D/tensor_quartic.sat" > /tmp/total.sat &&
+  /tmp/satori --audit --no-cache /tmp/total.sat
 /tmp/satori discover-extension --mixed --unrestricted --prove-minimal "$D/tensor_quartic.sat" > /tmp/plane.sat &&
   /tmp/satori --audit --no-cache /tmp/plane.sat
 /tmp/satori discover-extension --mixed --equivariant --prove-impossible "$D/tensor_cubic.sat" > /tmp/ordered.sat &&

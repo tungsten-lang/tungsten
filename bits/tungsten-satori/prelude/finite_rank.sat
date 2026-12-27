@@ -1,0 +1,213 @@
+-- A rectangular factorization of the identity needs at least as many
+-- intermediate coordinates as rows. Eliminate the last coordinate and
+-- swap the pivot row with the last row, on both sides of the pairing.
+import finite_sum_linear
+
+-> rank.omit (m p i : ℕ) : ℕ := if i = p then m else i
+
++ rank.omit_lt (m p i : ℕ) (hi : i < m) : rank.omit m p i < m + 1
+  by_cases eq : i = p
+  · rw [rank.omit, if_pos eq]
+    omega
+  · rw [rank.omit, if_neg eq]
+    omega
+
++ rank.omit_ne (m p i : ℕ) (hi : i < m) (hp : p < m + 1) : p ≠ rank.omit m p i
+  by_cases eq : i = p
+  · rw [rank.omit, if_pos eq]
+    omega
+  · rw [rank.omit, if_neg eq]
+    omega
+
++ rank.omit_eq (m p i j : ℕ) (hi : i < m) (hj : j < m) :
+    rank.omit m p i = rank.omit m p j ↔ i = j
+  by_cases a : i = p
+  · by_cases b : j = p
+    · rw [rank.omit, if_pos a, if_pos b]
+      constructor <;> intro h <;> omega
+    · rw [rank.omit, if_pos a, if_neg b]
+      constructor <;> intro h <;> omega
+  · by_cases b : j = p
+    · rw [rank.omit, if_neg a, if_pos b]
+      constructor <;> intro h <;> omega
+    · rw [rank.omit, if_neg a, if_neg b]
+
++ rank.cancel.rat (n : ℕ) (x y z : ℕ → ℚ) (c : ℚ)
+    (last : x n + c*y n = 0) (zero : (∑ k < n + 1, y k*z k) = 0) :
+    (∑ k < n, (x k + c*y k)*z k) = (∑ k < n + 1, x k*z k)
+  have dist : (∑ k < n, (x k + c*y k)*z k) =
+      (∑ k < n, x k*z k + c*(y k*z k)) := by
+    apply sum_below.congr
+    intro k hk
+    ring
+  rw [dist, sum_add.rat, sum_const_mul.rat, sum_below_succ]
+  rw [sum_below_succ] at zero
+  linear_combination c*zero - (z n)*last
+
++ rank.bound.rat (n : ℕ) :
+    ∀ (m : ℕ) (X Y : ℕ → ℕ → ℚ),
+    (∀ i < m, ∀ j < m, (∑ k < n, X i k * Y j k) = if i = j then 1 else 0) → m ≤ n
+  induction n with m X Y pair n ih m X Y pair
+  · by_contra bad
+    have h := pair 0 (by omega) 0 (by omega)
+    simp at h
+  · rw [succ_eq_add_one.nat] at pair ⊢
+    by_contra bad
+    have small : n + 1 ≤ n := by
+      by_cases pivot : ∃ p < n + 2, X p n ≠ 0
+      · obtain ⟨p,hp,nz⟩ := pivot
+        apply ih (n+1) (fun i k => X (rank.omit (n+1) p i) k + (-(X (rank.omit (n+1) p i) n)*(1/X p n))*X p k) (fun j => Y (rank.omit (n+1) p j))
+        intro i hi j hj
+        have xi := rank.omit_lt (n+1) p i hi
+        have yj := rank.omit_lt (n+1) p j hj
+        have zero := pair p (by omega) (rank.omit (n+1) p j) (by omega)
+        rw [if_neg (rank.omit_ne (n+1) p j hj hp)] at zero
+        have last : X (rank.omit (n+1) p i) n + (-(X (rank.omit (n+1) p i) n)*(1/X p n))*X p n = 0 := by
+          linear_combination -(X (rank.omit (n+1) p i) n)*(mul_inv_cancel.rat (X p n) nz)
+        rw [rank.cancel.rat n (X (rank.omit (n+1) p i)) (X p) (Y (rank.omit (n+1) p j)) (-(X (rank.omit (n+1) p i) n)*(1/X p n)) last zero]
+        rw [pair (rank.omit (n+1) p i) (by omega) (rank.omit (n+1) p j) (by omega), rank.omit_eq (n+1) p i j hi hj]
+      · apply ih (n+1) X Y
+        intro i hi j hj
+        have z : X i n = 0 := by
+          by_contra nz
+          exact pivot ⟨i, by omega, nz⟩
+        have row := pair i (by omega) j (by omega)
+        rw [sum_below_succ, z, zero_mul.rat, add_zero.rat] at row
+        exact row
+    omega
+
++ rank.observations.rat (mix : ℚ → ℚ → α → α → α) (n m : ℕ)
+    (e : ℕ → α) (co : ℕ → α → ℚ)
+    (frame : ∀ f : α → ℚ, (∀ r s x y, f (mix r s x y) = r*f x + s*f y) →
+      ∀ z, (∑ k < n, f (e k)*co k z) = f z)
+    (f : ℕ → α → ℚ) (v : ℕ → α)
+    (lin : ∀ i < m, ∀ r s x y, f i (mix r s x y) = r*f i x + s*f i y)
+    (pair : ∀ i < m, ∀ j < m, f i (v j) = if i = j then 1 else 0) : m ≤ n
+  apply rank.bound.rat n m (fun i k => f i (e k)) (fun j k => co k (v j))
+  intro i hi j hj
+  rw [frame (f i) (lin i hi) (v j), pair i hi j hj]
+
+-- A weighted response determines the dimension even if the vectors
+-- realizing it are nonlinear in their input. Only the tests must be linear.
+-> rank.unit.rat (i k : ℕ) : ℚ := if k = i + 1 then 1 else 0
+
++ rank.entry.rat (m i j : ℕ) (hi : i < m) :
+    (∑ k < m, rank.unit.rat i (k+1)*rank.unit.rat j (k+1)) = if i = j then 1 else 0
+  induction m with hi m ih hi
+  · omega
+  · rw [succ_eq_add_one.nat] at hi ⊢
+    rw [sum_below_succ]
+    by_cases eq : i = m
+    · have zero : (∑ k < m, rank.unit.rat i (k+1)*rank.unit.rat j (k+1)) = 0 := by
+        apply sum_below.eq_zero.rat
+        intro k hk
+        have ne : k+1 ≠ i+1 := by omega
+        rw [rank.unit.rat, if_neg ne, zero_mul.rat]
+      rw [zero, zero_add.rat, rank.unit.rat, if_pos (by omega), one_mul.rat]
+      have same : m+1 = j+1 ↔ i = j := by constructor <;> intro h <;> omega
+      rw [same]
+    · have ne : m+1 ≠ i+1 := by omega
+      rw [ih (by omega), rank.unit.rat, if_neg ne, zero_mul.rat, add_zero.rat]
+
++ rank.response.rat (mix : ℚ → ℚ → α → α → α) (n m : ℕ)
+    (e : ℕ → α) (co : ℕ → α → ℚ)
+    (frame : ∀ f : α → ℚ, (∀ r s x y, f (mix r s x y) = r*f x + s*f y) →
+      ∀ z, (∑ k < n, f (e k)*co k z) = f z)
+    (test : (ℕ → ℚ) → α → ℚ) (send : (ℕ → ℚ) → α)
+    (lin : ∀ t r s x y, test t (mix r s x y) = r*test t x + s*test t y)
+    (pair : ∀ t x, test t (send x) = ∑ k < m, t (k+1)*x (k+1)) : m ≤ n
+  apply rank.observations.rat mix n m e co frame (fun i => test (rank.unit.rat i)) (fun j => send (rank.unit.rat j))
+  · intro i hi
+    exact lin (rank.unit.rat i)
+  · intro i hi j hj
+    rw [pair, rank.entry.rat m i j hi]
+
++ rank.cancel.real (n : ℕ) (x y z : ℕ → ℝ) (c : ℝ)
+    (last : x n + c*y n = 0) (zero : (∑ k < n + 1, y k*z k) = 0) :
+    (∑ k < n, (x k + c*y k)*z k) = (∑ k < n + 1, x k*z k)
+  have dist : (∑ k < n, (x k + c*y k)*z k) =
+      (∑ k < n, x k*z k + c*(y k*z k)) := by
+    apply sum_below.congr
+    intro k hk
+    ring
+  rw [dist, sum_add.real, sum_const_mul.real, sum_below_succ]
+  rw [sum_below_succ] at zero
+  linear_combination c*zero - (z n)*last
+
++ rank.bound.real (n : ℕ) :
+    ∀ (m : ℕ) (X Y : ℕ → ℕ → ℝ),
+    (∀ i < m, ∀ j < m, (∑ k < n, X i k * Y j k) = if i = j then 1 else 0) → m ≤ n
+  induction n with m X Y pair n ih m X Y pair
+  · by_contra bad
+    have h := pair 0 (by omega) 0 (by omega)
+    simp at h
+  · rw [succ_eq_add_one.nat] at pair ⊢
+    by_contra bad
+    have small : n + 1 ≤ n := by
+      by_cases pivot : ∃ p < n + 2, X p n ≠ 0
+      · obtain ⟨p,hp,nz⟩ := pivot
+        apply ih (n+1) (fun i k => X (rank.omit (n+1) p i) k + (-(X (rank.omit (n+1) p i) n)*(1/X p n))*X p k) (fun j => Y (rank.omit (n+1) p j))
+        intro i hi j hj
+        have xi := rank.omit_lt (n+1) p i hi
+        have yj := rank.omit_lt (n+1) p j hj
+        have zero := pair p (by omega) (rank.omit (n+1) p j) (by omega)
+        rw [if_neg (rank.omit_ne (n+1) p j hj hp)] at zero
+        have last : X (rank.omit (n+1) p i) n + (-(X (rank.omit (n+1) p i) n)*(1/X p n))*X p n = 0 := by
+          linear_combination -(X (rank.omit (n+1) p i) n)*(mul_inv_cancel.real (X p n) nz)
+        rw [rank.cancel.real n (X (rank.omit (n+1) p i)) (X p) (Y (rank.omit (n+1) p j)) (-(X (rank.omit (n+1) p i) n)*(1/X p n)) last zero]
+        rw [pair (rank.omit (n+1) p i) (by omega) (rank.omit (n+1) p j) (by omega), rank.omit_eq (n+1) p i j hi hj]
+      · apply ih (n+1) X Y
+        intro i hi j hj
+        have z : X i n = 0 := by
+          by_contra nz
+          exact pivot ⟨i, by omega, nz⟩
+        have row := pair i (by omega) j (by omega)
+        rw [sum_below_succ, z, zero_mul.real, add_zero.real] at row
+        exact row
+    omega
+
++ rank.observations.real (mix : ℝ → ℝ → α → α → α) (n m : ℕ)
+    (e : ℕ → α) (co : ℕ → α → ℝ)
+    (frame : ∀ f : α → ℝ, (∀ r s x y, f (mix r s x y) = r*f x + s*f y) →
+      ∀ z, (∑ k < n, f (e k)*co k z) = f z)
+    (f : ℕ → α → ℝ) (v : ℕ → α)
+    (lin : ∀ i < m, ∀ r s x y, f i (mix r s x y) = r*f i x + s*f i y)
+    (pair : ∀ i < m, ∀ j < m, f i (v j) = if i = j then 1 else 0) : m ≤ n
+  apply rank.bound.real n m (fun i k => f i (e k)) (fun j k => co k (v j))
+  intro i hi j hj
+  rw [frame (f i) (lin i hi) (v j), pair i hi j hj]
+
+-- A weighted response determines the dimension even if the vectors
+-- realizing it are nonlinear in their input. Only the tests must be linear.
+-> rank.unit.real (i k : ℕ) : ℝ := if k = i + 1 then 1 else 0
+
++ rank.entry.real (m i j : ℕ) (hi : i < m) :
+    (∑ k < m, rank.unit.real i (k+1)*rank.unit.real j (k+1)) = if i = j then 1 else 0
+  induction m with hi m ih hi
+  · omega
+  · rw [succ_eq_add_one.nat] at hi ⊢
+    rw [sum_below_succ]
+    by_cases eq : i = m
+    · have zero : (∑ k < m, rank.unit.real i (k+1)*rank.unit.real j (k+1)) = 0 := by
+        apply sum_below.eq_zero.real
+        intro k hk
+        have ne : k+1 ≠ i+1 := by omega
+        rw [rank.unit.real, if_neg ne, zero_mul.real]
+      rw [zero, zero_add.real, rank.unit.real, if_pos (by omega), one_mul.real]
+      have same : m+1 = j+1 ↔ i = j := by constructor <;> intro h <;> omega
+      rw [same]
+    · have ne : m+1 ≠ i+1 := by omega
+      rw [ih (by omega), rank.unit.real, if_neg ne, zero_mul.real, add_zero.real]
+
++ rank.response.real (mix : ℝ → ℝ → α → α → α) (n m : ℕ)
+    (e : ℕ → α) (co : ℕ → α → ℝ)
+    (frame : ∀ f : α → ℝ, (∀ r s x y, f (mix r s x y) = r*f x + s*f y) →
+      ∀ z, (∑ k < n, f (e k)*co k z) = f z)
+    (test : (ℕ → ℝ) → α → ℝ) (send : (ℕ → ℝ) → α)
+    (lin : ∀ t r s x y, test t (mix r s x y) = r*test t x + s*test t y)
+    (pair : ∀ t x, test t (send x) = ∑ k < m, t (k+1)*x (k+1)) : m ≤ n
+  apply rank.observations.real mix n m e co frame (fun i => test (rank.unit.real i)) (fun j => send (rank.unit.real j))
+  · intro i hi
+    exact lin (rank.unit.real i)
+  · intro i hi j hj
+    rw [pair, rank.entry.real m i j hi]

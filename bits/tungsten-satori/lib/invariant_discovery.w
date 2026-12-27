@@ -502,11 +502,13 @@
     g = ActionGrammar.new(axes.size, RingCtx.new(ty.name))
     axes.each -> (x) g.ctx.atom(x)
     begin
-      if [:extension,:obstruction,:parity,:mixed,:minimum].include?(@extension)
+      if [:extension,:obstruction,:parity,:mixed,:minimum,:total].include?(@extension)
         # A quartic in four dense linear forms can have 256 products
         # per term before like monomials are collected.
         recurrence_ring_cost(body,ty.name,[512],4,2048)
         poly = ring_norm(body,ty.name,g.ctx)
+        if @extension == :total
+          return ExtensionCertificate.new(name,g,ty,poly,@height,@max_copies,@dimension,@cross,true).total()
         if @extension == :minimum
           return minimum(name,g,ty,poly)
         if @extension == :parity || @extension == :mixed
@@ -560,7 +562,7 @@
         script += "\n" + extra
       script
     rescue err
-      if [:extension,:obstruction,:parity,:mixed,:minimum].include?(@extension) && err.to_s.starts_with?("roots: ")
+      if [:extension,:obstruction,:parity,:mixed,:minimum,:total].include?(@extension) && err.to_s.starts_with?("roots: ")
         return nil
       if err.to_s.starts_with?("recurrence: ") || err.to_s.starts_with?("form: ") || err.to_s.starts_with?("action: ")
         return nil
@@ -571,6 +573,9 @@
     if commands.empty?() || commands.size > 16
       raise "expected one to sixteen invariant polynomials"
     out = [src.strip]
+    if @extension == :total
+      @session.run_import("finite_rank")
+      out = ["import finite_rank",src.strip]
     if @simple && @extension == :minimum && @cross && @dimension == nil
       @session.run_import("algebra.lie_decomposition")
       out = ["import algebra.lie_decomposition",src.strip]
@@ -587,6 +592,8 @@
       else
         out.push(check_discovery_script(@session, script))
     if !failures.empty?()
+      if @extension == :total
+        raise "no certified total dimension: " + failures.join(", ")
       if @extension == :minimum
         raise "no certified minimum: " + failures.join(", ")
       if @extension == :parity || @extension == :mixed
@@ -610,7 +617,7 @@
   direct = args[0] == "discover-extension"
   usage = "usage: satori " + args[0]
   if direct
-    usage += " (\[--prove-minimal] \[--simple \[--mixed] | --mixed \[--unrestricted]] \[--height N] \[--dimension N] \[--max-copies N]"
+    usage += " (--prove-total \[--mixed] | \[--prove-minimal] \[--simple \[--mixed] | --mixed \[--unrestricted]] \[--height N] \[--dimension N] \[--max-copies N]"
     usage += " | \[--prove-minimal] --mixed (--equivariant | --free-complement) \[--max-copies N]"
     usage += " | --prove-impossible \[--max-copies 1 | --mixed (--equivariant | --free-complement) \[--max-copies 1]"
     usage += " | --copies N \[--mixed] | --dimension N --max-copies N])"
@@ -624,8 +631,8 @@
       options[key] = true
       i += 1
       next
-    if ["--prove-impossible","--prove-minimal"].include?(key) && mode == nil
-      mode = key == "--prove-impossible" ? :obstruction : :minimum
+    if ["--prove-impossible","--prove-minimal","--prove-total"].include?(key) && mode == nil
+      mode = key == "--prove-total" ? :total : (key == "--prove-impossible" ? :obstruction : :minimum)
       i += 1
       next
     value = args[i+1].to_i
@@ -637,6 +644,7 @@
     i += 2
   general = options["--equivariant"] || options["--free-complement"]
   if args.size != i+1 || args.last.starts_with?("--") ||
+      (mode == :total && (general || options["--unrestricted"])) ||
       (options["--simple"] && (general || options["--unrestricted"] || mode == :obstruction)) ||
       (general && (!options["--mixed"] || options["--unrestricted"] || options["--height"] != nil || options["--dimension"] != nil || options["--copies"] != nil)) ||
       (options["--free-complement"] && options["--equivariant"]) ||

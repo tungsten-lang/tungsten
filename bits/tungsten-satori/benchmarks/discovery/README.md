@@ -349,7 +349,7 @@ factor reuse and accumulator changes reduced median total time from
 the reduction. Both binaries included the projected Jacobi proofs.
 
 The [simple extension suite](simple_checks.rb) runs with `--simple`.
-It covers A₂, B₂, G₂, C₃, A₅ and D₅ over ℚ, repeats C₃ over ℝ and
+It covers A₂, B₂, G₂, C₃ and A₅ over ℚ, C₃ and D₅ over ℝ, and
 requires a nonidentity change of basis on the shifted A₅ problem.
 The D₅ case asks for exactly 45 dimensions. Four copies are necessary
 under the faithful copy-action bound in that dimension.
@@ -368,6 +368,19 @@ separation from cyclic trace identities. The [projection cases](projected_identi
 exercise Jacobi on two copies, a product derivation and indexed trace
 entries. Removing a necessary local law in each case must leave the
 goal open.
+
+Run `ruby "$D/run.rb" --total /tmp/satori` for the
+[ambient dimension suite](total_checks.rb). It independently reads
+the change of basis, structure constants and scalar response, checks
+the centralizer and response rank by rational elimination and audits
+the generated proofs.
+The eight cases include repeated adjoint copies, a sheared input,
+a real specialization and a 45-dimensional target. A full run
+replays 3,914 generated theorems. Five controls break the restriction,
+action, response, inverse and lower bound one at a time.
+The [two dimension questions](EXCEPTIONAL.md#total-dimension) have
+different hypotheses. The suite reports the bound from the embedded
+inputs separately from the minimum for the full observed response.
 
 Use `ruby "$D/run.rb" --compare-tensor --simple BASELINE CANDIDATE 3`
 for alternating release runs on G₂, C₃ and A₅. Both executables must

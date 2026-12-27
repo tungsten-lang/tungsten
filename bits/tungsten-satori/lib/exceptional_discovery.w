@@ -1422,5 +1422,31 @@
     @lines.push("-- [@name] minimum copies [copies]")
     @lines.join("\n")
 
+  -> total()
+    m = @space.free.size
+    if m == 0 || @lie.n < m+@grammar.n
+      return nil
+    heads = []
+    action = []
+    m.times -> (k)
+      v = {k => Q_ONE}
+      heads.push(@lie.chart == nil ? v : @lie.chart.coordinates(v))
+      action.push(@lie.square.action(k))
+    split = AmbientSplit.new(@lie.table,heads,action).discover()
+    if split == nil
+      return nil
+    profile = BracketResponse.new(split).discover()
+    if profile == nil
+      return nil
+    construct(@lie)
+    if !@lie.internal
+      representation(@source+"Stab",@grammar.n,m,@lie.system)
+      commutator_laws()
+      representation(@source+"Grade",@lie.n,@lie.n,@lie.roots)
+    adjoint = []
+    m.times -> (i) adjoint.push(@lie.square.adjoint(i))
+    AmbientCertificate.new(@name,@source+"Stab",@ty,@lines,split,profile).emit(adjoint)
+    @lines.join("\n")
+
   -> emit()
     construct(@lie)

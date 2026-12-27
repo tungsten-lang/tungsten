@@ -1219,7 +1219,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       if proj_sp != nil && proj_sp[2]
         return instantiate_to(goal, proj_sp[0], proj_sp[1], expected, false)[0]
       return project_proof(proof_ast(goal, e.kids[0], nil), e.s)
-    if e.kind == :id && e.s == "rfl" && expected != nil
+    if e.kind == :id && e.s == "rfl" && expected != nil && goal.hyp("rfl") == nil
       return reflexivity(expected)
     if e.kind == :id && e.s == "trivial" && expected != nil && is_const?(expected, "⊤")
       return @k.truth

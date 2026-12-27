@@ -22002,6 +22002,39 @@
       ]
     },
     {
+      "symbol": "w_array_view_range",
+      "native": {
+        "symbol": "w_array_view_range",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 4,
+        "source": "core/runtime/arrays.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "w_array_wolfsort",
       "native": {
         "symbol": "w_array_wolfsort",

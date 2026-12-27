@@ -18,6 +18,13 @@
       return ta == type(expected) && actual.to_s == expected.to_s
   false
 
+# How eq shows VALUE in a failure. An exact number never equals a Float, so
+# `eq(1)` can fail on ~1.0: when both sides print alike, name their types.
+-> spec_shown(value, other)
+  if value.to_s == other.to_s && type(value) != type(other)
+    return "[value] ([type(value)])"
+  "[value]"
+
 # --- Equality ---
 
 -> eq(expected)
@@ -42,7 +49,7 @@
     spec_values_equal(actual, @expected)
 
   -> failure_message(actual)
-    "expected [@expected] but got [actual]"
+    "expected [spec_shown(@expected, actual)] but got [spec_shown(actual, @expected)]"
 
   -> negated_failure_message(actual)
     "expected anything but [@expected]"

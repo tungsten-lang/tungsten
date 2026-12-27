@@ -511,7 +511,7 @@
         recurrence_ring_cost(body,ty.name,[512],4,2048)
         poly = ring_norm(body,ty.name,g.ctx)
         if @extension == :input
-          certificate = ExtensionCertificate.new(name,g,ty,poly,@height,4,nil,false,true)
+          certificate = ExtensionCertificate.new(name,g,ty,poly,@height,4,nil,:input,true)
           result = certificate.input_minimum()
           if certificate.uses_strings
             @needs_strings = true

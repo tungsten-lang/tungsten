@@ -967,9 +967,12 @@
 
   -> new(@source,@g,@ty,poly,height = nil,max_copies = 4,@dimension = nil,cross = false,simple = false)
     @unrestricted = cross == :unrestricted
+    input = cross == :input
+    if input
+      cross = false
     @field = @ty.name == "rat" ? "ℚ" : "ℝ"
     @vec = "ℕ → " + @field
-    basis = RepresentationBasis.new(@g,poly,height)
+    basis = RepresentationBasis.new(@g,poly,height,input)
     if @dimension != nil && @dimension > basis.original.free.size+max_copies*(@g.dim+max_copies)
       raise "search: requested dimension exceeds the copy capacity"
     native = cross == :equivariant || cross == :free_complement
@@ -1444,6 +1447,7 @@
         return nil
       @uses_strings = gap.emit()
       if @uses_strings
+        CubicTransport.new(@source,@g,@ty,@lines,@frame).emit()
         @lines.push("-- [@name] minimum via sl2 strings [@n]")
       else
         @lines.push("-- [@name] minimum via metric normal form [@n]")

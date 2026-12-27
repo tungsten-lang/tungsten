@@ -86,6 +86,7 @@ use simple_ideal
 use ambient_extension
 use input_minimum
 use metric_gap
+use cubic_transport
 use decomposition_certificate
 use exceptional_discovery
 use split_obstruction

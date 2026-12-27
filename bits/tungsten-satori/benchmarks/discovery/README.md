@@ -384,7 +384,7 @@ inputs separately from the minimum for the full observed response.
 
 Use `ruby "$D/run.rb" --input /tmp/satori` for the
 [independent input suite](input_checks.rb). It passes only the polynomial
-to `discover-extension --prove-input`. Thirteen cases cover coordinate
+to `discover-extension --prove-input`. Seventeen cases cover coordinate
 changes, both scalar fields, quadratic extensions and the cubic
 [metric obstruction](EXCEPTIONAL.md#the-binary-cubic). The harness checks
 the bracket, seed rank, primal and dual spans, centralizer dimension
@@ -393,13 +393,13 @@ certificate without the module cache and requires damaged statements
 to fail at the intended theorem.
 
 Use `ruby "$D/run.rb" --sl2 /tmp/satori` for just the representation
-theorems and four cubic cases. These cover the original discriminant over
-ℚ and ℝ, a shear, and a rescaling that changes the raising and lowering
-coefficients. The suite audits the general invariant-complement theorem
-separately. For the cubic it checks that the final `simpleBound`
-starts with the input action and a finite-dimensional simple Lie algebra.
-The negative tests include removing the nonzero vector, changing the
-partner normalization and strengthening the complement conclusion.
+theorems and eight cubic cases. These include a permutation, a shear, a
+rescaling and two dense changes of coordinates. The [second dense
+example](tensor_nilpotent.sat) needs the nilpotent search over both ℚ
+and ℝ. The harness reconstructs the three generators as rational matrices
+in the source basis and checks their commutators and weight lines. It
+audits the general invariant-complement theorem separately and rejects
+changes to the two intertwining identities and the embedding hypotheses.
 
 Use `ruby "$D/run.rb" --compare-tensor --simple BASELINE CANDIDATE 3`
 for alternating release runs on G₂, C₃ and A₅. Both executables must

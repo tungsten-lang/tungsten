@@ -729,6 +729,7 @@ Search can still fail to find a certificate.
 | [Quartic](tensor_quartic.sat) | 3 | 5 | 8 | Action projector |
 | [Sextic](tensor_sextic.sat) | 3 | 7 | 10 | Action projector |
 | [Binary cubic discriminant](tensor_cubic.sat), [shear](tensor_tilt.sat) and [rescaling](tensor_rescaled.sat) | 3 | 4 | 14 | Split sl₂ strings and Jacobi |
+| [Permutation](tensor_permuted.sat), [dense spectral](tensor_dense.sat) and [dense nilpotent](tensor_nilpotent.sat) presentations | 3 | 4 | 14 | Original action in arbitrary bases |
 | [Traceless determinant](tensor_adjoint.sat) and [shear](tensor_shifted.sat) | 8 | 8 | 16 | Joint embedding |
 | [Six-variable quadratic](tensor_quad.sat) | 15 | 6 | 21 | Action projector |
 | [Seven variables](tensor_seven.sat) | 21 | 7 | 28 | Action projector |
@@ -754,13 +755,39 @@ This proves simplicity over ℚ or ℝ. After adjoining a square root of
 
 #### The binary cubic
 
-For the displayed inputs the final theorem `simpleBound` proves
-14 ≤ n. The competitor provides a simple Lie algebra over ℚ or ℝ, a
-finite dual frame of size n, a split triple and a nonzero copy of the
-marked action. The indexed lists of generators and module vectors are
-padded with zero. The [generator](../../lib/metric_gap.w) checks the
-triple constants and the action on each basis slot against the computed
-stabilizer. The conclusion places no restriction on other summands.
+For the displayed inputs the final theorem `sourceBound` proves 14 ≤ n.
+The competitor provides a simple Lie algebra over ℚ or ℝ with a finite
+dual frame of size n and linear maps A and Z preserving the original
+stabilizer bracket and its action on the input module. The proof needs
+injectivity only on Z. The conclusion places no restriction on other
+summands.
+
+**Finding the generators.** The [basis search](../../lib/representation_basis.w)
+orders the four weight lines before bracket search. When short splitting
+elements fail, it searches for a nonzero E with tr(E²) = 0 in the
+three-dimensional stabilizer. It enumerates a primitive pair of coefficients
+and solves the quadratic for the third exactly, trying all three choices
+of the missing axis. The default pair has sum of absolute values at most
+16. `--height N` sets this bound. The solved coefficient can have much
+larger height. A failed search gives no minimality result.
+
+Choose Y with tr(EY) ≠ 0. Subtract tr(Y²)E / (2 tr(EY)) from Y, then
+scale the result F to tr(EF) = 10. Starting at a generator of ker F,
+raise three times, dividing by 3, 2 and 1. The search verifies the
+reverse lowering steps and the vanishing fourth raise. This constructs
+the module basis directly from the action.
+
+**Checking arbitrary bases.** The [transport proof](../../lib/cubic_transport.w)
+maps each computed generator M back by C M C⁻¹ for module chart C.
+Reading the original free entries gives a separate three-dimensional
+chart. The checker verifies both inverses and both intertwining identities
+on arbitrary vectors. Pulling back linear functionals through the two
+charts keeps the subsequent argument independent of their coefficients.
+The theorem `basisBound` quantifies over arbitrary bracket and action
+tables related to the computed ones by such linear maps, including real
+changes of basis over ℝ. It derives the triple, padding, nonzero vector
+and action hypotheses of [`simpleBound`](../../lib/metric_gap.w).
+`sourceBound` instantiates those maps with the discovered charts.
 
 **Representation theory.** The [sl₂ prelude](../../prelude/algebra/sl2.sat)
 derives dependence of operator powers by eliminating the matrix entries
@@ -812,9 +839,9 @@ checks both calculations. A separately verified simple bracket
 attains 14. No external classification of Lie algebras is used for
 the lower bound.
 
-The `via sl2 strings` report requires the displayed split ordering and
-normalization of the three generators. Other presentations which pass
-the metric search can still produce `via metric normal form`.
+The `via sl2 strings` report includes the proof in the source basis.
+Presentations for which only the metric argument succeeds can still
+produce `via metric normal form`.
 That weaker `dimensionBound` takes projection and frame data as
 hypotheses. Check the scope printed with the result.
 

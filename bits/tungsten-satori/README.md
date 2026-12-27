@@ -549,9 +549,11 @@ measurements or target dimension. The [input minima](benchmarks/discovery/EXCEPT
 include 16 for the traceless determinant and 21, 28, 36 and 45 for
 split quadratics in six through nine variables. For the binary cubic
 discriminant it proves [a minimum of 14](benchmarks/discovery/EXCEPTIONAL.md#the-binary-cubic)
-among finite-dimensional simple Lie algebras carrying the marked split
-sl₂ action. The proof constructs the Killing form and a second string of
-four vectors. The [sl₂ prelude](prelude/algebra/sl2_complete.sat) also
+among finite-dimensional simple Lie algebras carrying the input action.
+Satori discovers the sl₂ generators, checks their relations in the
+original coordinates and proves the lower bound in arbitrary bases.
+The proof constructs the Killing form and a second string of four
+vectors. The [sl₂ prelude](prelude/algebra/sl2_complete.sat) also
 proves that every invariant subspace has an invariant complement over ℚ
 and ℝ.
 

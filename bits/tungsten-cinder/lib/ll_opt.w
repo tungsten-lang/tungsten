@@ -68,7 +68,7 @@ use ./opt_config
     return true if op == :icmp || op == :fcmp || op == :select
     return true if op == :sext || op == :zext || op == :trunc || op == :inttoptr || op == :ptrtoint || op == :bitcast
     return true if op == :sitofp || op == :uitofp || op == :fptosi || op == :fptoui || op == :fptrunc || op == :fpext
-    return true if op == :extractvalue || op == :extractelement || op == :pack_ov64
+    return true if op == :extractvalue || op == :extractelement || op == :pack_ov64 || op == :vec
     if op == :intrinsic
       intr = @pred
       return true if ll_integer_abs?(intr)

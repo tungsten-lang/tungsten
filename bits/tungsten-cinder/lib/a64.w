@@ -30,6 +30,10 @@ R_D20 = 20; R_D21 = 21; R_D22 = 22; R_D23 = 23
 R_D24 = 24; R_D25 = 25; R_D26 = 26; R_D27 = 27
 R_D28 = 28; R_D29 = 29; R_D30 = 30; R_D31 = 31
 
+# Offsets from here on stand for a register, not for a place in memory (see `ll_a64_vec.w`). No address may
+# be formed from one.
+A64_NO_OFFSET = 1 << 40
+
 # ---- Condition codes ----
 CC_EQ = 0;  CC_NE = 1
 CC_HS = 2;  CC_LO = 3
@@ -361,6 +365,7 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
       else
         add_i(rd, rn, lo, 0)
     else
+      raise "Cinder arm64: the home of a value in a register was used as an address" if delta >= A64_NO_OFFSET
       mov_imm64(scratch, delta)
       # ADD (extended register): 0x8B206000 (UXTX #0) supports SP as rd/rn!
       emit(0x8B206000 | (scratch << 16) | (rn << 5) | rd)
@@ -1274,6 +1279,84 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
     emit(0x6E201C00 | (vm << 16) | (vn << 5) | vd)
   -> ushl_2d(vd, vn, vm)
     emit(0x6EE04400 | (vm << 16) | (vn << 5) | vd)
+  -> fcmeq_2d(vd, vn, vm)
+    emit(0x4E60E400 | (vm << 16) | (vn << 5) | vd)
+  -> fcmge_2d(vd, vn, vm)
+    emit(0x6E60E400 | (vm << 16) | (vn << 5) | vd)
+  -> cmgt_2d(vd, vn, vm)
+    emit(0x4EE03400 | (vm << 16) | (vn << 5) | vd)
+  -> cmge_2d(vd, vn, vm)
+    emit(0x4EE03C00 | (vm << 16) | (vn << 5) | vd)
+  -> cmhi_2d(vd, vn, vm)
+    emit(0x6EE03400 | (vm << 16) | (vn << 5) | vd)
+  -> cmhs_2d(vd, vn, vm)
+    emit(0x6EE03C00 | (vm << 16) | (vn << 5) | vd)
+  -> fminnm_2d(vd, vn, vm)
+    emit(0x4EE0C400 | (vm << 16) | (vn << 5) | vd)
+  -> fmaxnm_2d(vd, vn, vm)
+    emit(0x4E60C400 | (vm << 16) | (vn << 5) | vd)
+  -> fmin_2d(vd, vn, vm)
+    emit(0x4EE0F400 | (vm << 16) | (vn << 5) | vd)
+  -> fmax_2d(vd, vn, vm)
+    emit(0x4E60F400 | (vm << 16) | (vn << 5) | vd)
+  -> bsl_16b(vd, vn, vm)
+    emit(0x6E601C00 | (vm << 16) | (vn << 5) | vd)
+  -> bit_16b(vd, vn, vm)
+    emit(0x6EA01C00 | (vm << 16) | (vn << 5) | vd)
+  -> ucvtf_2d(vd, vn)
+    emit(0x6E61D800 | (vn << 5) | vd)
+  -> fcvtzs_2d(vd, vn)
+    emit(0x4EE1B800 | (vn << 5) | vd)
+  -> fcvtzu_2d(vd, vn)
+    emit(0x6EE1B800 | (vn << 5) | vd)
+  -> fneg_2d(vd, vn)
+    emit(0x6EE0F800 | (vn << 5) | vd)
+  -> fabs_2d(vd, vn)
+    emit(0x4EE0F800 | (vn << 5) | vd)
+  -> frintm_2d(vd, vn)
+    emit(0x4E619800 | (vn << 5) | vd)
+  -> frintp_2d(vd, vn)
+    emit(0x4EE18800 | (vn << 5) | vd)
+  -> frintz_2d(vd, vn)
+    emit(0x4EE19800 | (vn << 5) | vd)
+  -> frinta_2d(vd, vn)
+    emit(0x6E618800 | (vn << 5) | vd)
+  -> frintn_2d(vd, vn)
+    emit(0x4E618800 | (vn << 5) | vd)
+  -> mvn_16b(vd, vn)
+    emit(0x6E205800 | (vn << 5) | vd)
+  # The bytes from the high half of `vn` and the low half of `vm`.
+  -> ext8_16b(vd, vn, vm)
+    emit(0x6E004000 | (vm << 16) | (vn << 5) | vd)
+  # The smallest of four unsigned words, in the low word of `sd`.
+  -> uminv_4s(sd, vn)
+    emit(0x6EB1A800 | (vn << 5) | sd)
+  -> shl_2d(vd, vn, sh)
+    emit(0x4F405400 | (sh << 16) | (vn << 5) | vd)
+  # 1 <= sh <= 64
+  -> ushr_2d(vd, vn, sh)
+    emit(0x6F000400 | ((128 - sh) << 16) | (vn << 5) | vd)
+  -> dup_2d_elt(vd, vn, lane)
+    emit(0x4E080400 | (lane << 20) | (vn << 5) | vd)
+  # The high lane of `vn` in a general register.
+  -> umov_x_lane1(rd, vn)
+    emit(0x4E183C00 | (vn << 5) | rd)
+  -> ins_d_x(vd, lane, rn)
+    emit(0x4E081C00 | (lane << 20) | (rn << 5) | vd)
+  # Lane `lane` of `vd` from the low half of `vn`.
+  -> ins_d_d(vd, lane, vn)
+    emit(0x6E080400 | (lane << 20) | (vn << 5) | vd)
+  -> movi_ones_16b(vd)
+    emit(0x6F07E7E0 | vd)
+  # `try_fmov_imm?` for both lanes.
+  -> try_fmov_2d_imm?(vd, bits)
+    return false if (bits & 0xFFFFFFFFFFFF) != 0
+    top = (bits >> 48) & 0xFFFF
+    exp = (top >> 4) & 0x7FF
+    return false if exp < 1020 || exp > 1027
+    imm8 = ((top >> 8) & 0x80) | (top & 0x7F)
+    emit(0x6F00F400 | ((imm8 >> 5) << 16) | ((imm8 & 31) << 5) | vd)
+    true
 
   # FEAT_FP8 (Apple M6+): emit only when the target CPU has "fp8". FPMR picks
   # the formats (F8S1 bits 2:0 for F1CVTL's source, F8D bits 8:6 for FCVTN's

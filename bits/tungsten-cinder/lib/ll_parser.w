@@ -10,6 +10,7 @@
 use ./buf
 use ./macho64
 use ./elf64
+use ./ll_vec128
 
 # ---- Fast C-level byte scanning & parsing primitives ----
 
@@ -826,6 +827,9 @@ LLTY_HFA2D = 67  # `{ double, double }` 2-double HFA return (d0, d1 on ARM64; xm
 LLTY_HFA4D = 68  # `{ double, double, double, double }` 4-double HFA return (d0..d3 on ARM64)
 LLTY_SRET  = 69  # `ptr sret(...)` indirect return pointer (x8 on ARM64; rdi on x64)
 
+# A slot number from here on names a register: the backend has already given the value a home.
+LL_REG_SLOT = 1 << 40
+
 -> ll_type_tag(ty_str)
   t = ty_str.strip()
   return LLTY_I64   if t == "i64"
@@ -905,9 +909,11 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
   rw :sym_list, :sym_to_id, :sym_kind, :aliases, :used_syms, :mod_asm_lines, :fn_spans
   rw :attr_groups, :fn_span_by_sym_id, :slab_ro_off, :slab_len, :slab_buf, :named_types, :vararg_fixed
   rw :parsed_stash, :callee_stash, :array_tbaa, :local_storage_bytes, :native_calls
+  rw :whole_vectors   # the target can keep 128-bit vectors in registers (see `ll_vec128.w`)
 
   -> new
     @native_calls = nil
+    @whole_vectors = false
     @sym_list = []
     @sym_to_id = {}
     @sym_kind = []
@@ -1063,6 +1069,12 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
       return i <= @extra.size() ? @extra[i - 1][1] : -1
     -1
 
+  # An instruction of `ll_vec128.w`, which works in vector registers only.
+  -> whole_vector?
+    op = @op
+    return true if op == :vec
+    @ty == LLTY_V2I64 && @ty2 == LLTY_V2I64 && (op == :load || op == :store || op == :copy || op == :phi)
+
   # Does this instruction clobber the caller-saved scratch registers a call-free temporary may live in?
   -> clobbers_scratch_regs?
     op = @op
@@ -1070,6 +1082,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     if op == :intrinsic
       return !(@pred == "cttz.i64" || @pred == "ctlz.i64" || @pred == "cttz.i32" || @pred == "ctlz.i32" || @pred == "cttz.i8")
     return true if op == :call || op == :call_asm || op == :frem || op == :atomicrmw || op == :cmpxchg || op == :fence
+    return false if whole_vector?()
     ty = @ty
     ty == LLTY_I128 || ty == LLTY_V2I64 || ty == LLTY_OV64 || ty == LLTY_HFA2D || ty == LLTY_HFA4D
 
@@ -1127,7 +1140,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
   rw :blocks, :blk_map
   rw :uses_ic, :ic_sym_id, :has_returns_twice
   rw :val_slot, :slot_is_fp, :slot_uses, :fast_slots, :fast_fp_slots, :n_scalar_slots
-  rw :alloca_bytes, :frame_slots_bytes, :phi_stage_off, :vec_lanes, :vec_forward
+  rw :alloca_bytes, :frame_slots_bytes, :phi_stage_off, :vec_lanes, :vec_forward, :vec128
   rw :inline_inst_count, :inline_base_cost, :has_ret_memo   # inliner memos for a cached (never mutated) callee body
   rw :pristine   # true from `ll_parse_function` until the optimizer starts on the function
 
@@ -1154,6 +1167,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     @phi_stage_off = 0
     @vec_lanes = nil
     @vec_forward = nil
+    @vec128 = nil
     @inline_inst_count = nil
     @inline_base_cost = nil
     @has_ret_memo = nil
@@ -1845,11 +1859,11 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     oi += 1
   t
 
-# Vectors. Machine code for a vector operation is one operation per lane, written out while the function is
-# parsed: `vec_lanes` maps a vector's value id to one scalar operand per lane. A function in which `<2 x i64>` is
-# only loaded, stored, combined with and/or/xor and read lane by lane keeps those values whole (LLTY_V2I64).
-# Any form that has no translation here must raise. An operand taken for zero, or a type taken for i64, would
-# compile to a wrong result without a word.
+# Vectors, where `ll_vec128.w` does not keep them whole. Machine code for a vector operation is one operation
+# per lane, written out while the function is parsed: `vec_lanes` maps a vector's value id to one scalar operand
+# per lane. A function in which `<2 x i64>` is only loaded, stored, combined with and/or/xor and read lane by lane
+# keeps those values whole (LLTY_V2I64). Any form that has no translation here must raise. An operand taken for
+# zero, or a type taken for i64, would compile to a wrong result without a word.
 -> ll_vec_unsupported(fn_ir, what)
   raise "Cinder: unsupported vector " + what + " in " + fn_ir.name
 
@@ -3059,7 +3073,9 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
 
 # Parse a single function from its byte span `[hdr_line, body_start, body_end]` into `LLFunc`,
 # and optionally compute compact linear-scan stack slot assignments (`assign_slots = true`).
--> ll_parse_function_text(src, src_ptr, mod_info, span, assign_slots = true)
+# With `whole = false` a function that computes with vectors is split into lanes even if the target could keep
+# them whole.
+-> ll_parse_function_text(src, src_ptr, mod_info, span, assign_slots = true, whole = true)
   hdr = span[0]
   b_start = span[1]
   b_end = span[2]
@@ -3139,6 +3155,10 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   scalarize_vecs = false
   if ll_find_any3(src_ptr, b_start, b_end, 60, 60, 60) < b_end
     scalarize_vecs = ll_needs_vec_scalarize?(src.slice(b_start, b_end - b_start))
+  whole_vecs = scalarize_vecs && whole && mod_info.whole_vectors
+  if whole_vecs
+    scalarize_vecs = false
+    fn_ir.vec128 = LLVec128.new()
   if scalarize_vecs
     fn_ir.vec_lanes = {}
     fn_ir.vec_forward = {}
@@ -3228,6 +3248,11 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     sp0 = rhs.index(" ")
     op_str = sp0 == nil ? rhs : rhs.slice(0, sp0)
     rest = sp0 == nil ? "" : rhs.slice(sp0 + 1, rhs.size() - sp0 - 1).strip()
+
+    if whole_vecs
+      done = ll_parse_vec128(fn_ir, mod_info, cur_blk, dst_id, op_str, rest)
+      return ll_parse_function_text(src, src_ptr, mod_info, span, assign_slots, false) if done < 0
+      next if done > 0
 
     if op_str == "alloca"
       # Forms: `alloca i64, align 8`, `alloca [3 x i64], align 8`, `alloca %struct.Foo, align 8`
@@ -3938,6 +3963,8 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         cur_blk.insts.push(ins)
     ll_define_forward_lanes(fn_ir, cur_blk, dst_id) if scalarize_vecs && dst_id >= 0
 
+  if whole_vecs && !ll_finish_vec128?(fn_ir)
+    return ll_parse_function_text(src, src_ptr, mod_info, span, assign_slots, false)
   if scalarize_vecs
     fn_ir.vec_forward.each -> (vid, lanes)
       ll_vec_unsupported(fn_ir, "operand (value " + vid.to_s() + " is not defined as a vector)") if lanes != nil
@@ -4076,7 +4103,12 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   insts = fn_ir.blocks[tail].insts
   phis = fn_ir.blocks[hdr].phis
   n = insts.size()
-  return nil if tail == hdr || n < 2 || n > 48 || insts[n - 1].op != :br || phis.size() == 0 || phis.size() > 4
+  return nil if tail == hdr || n < 2 || n > 48 || insts[n - 1].op != :br
+  slots = fn_ir.val_slot
+  in_memory = 0
+  phis.each ->(ph)
+    in_memory += 1 if slots[ph.dst] < LL_REG_SLOT
+  return nil if in_memory == 0 || in_memory > 4
   incoming = {}
   on_edge = {}
   phis.each ->(ph)
@@ -4085,7 +4117,6 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         incoming[ph.dst] = pr[2]
         on_edge[pr[2]] = true
 
-  slots = fn_ir.val_slot
   pi = 0
   while pi < phis.size()
     ph = phis[pi]
@@ -4093,7 +4124,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     old = ph.dst
     id = incoming[old]
     # An old value used as another PHI input must survive the parallel copy.
-    next if id == nil || on_edge[old] || slots[id] == slots[old]
+    next if id == nil || on_edge[old] || slots[id] == slots[old] || slots[id] >= LL_REG_SLOT || slots[old] >= LL_REG_SLOT
     next if ph.ty != LLTY_I64 && ph.ty != LLTY_F64 && ph.ty != LLTY_F32
     next if fn_ir.val_tys[id] != ph.ty
     last = -1
@@ -4204,7 +4235,9 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
 #   - Separates 64-bit integer/ptr vs 64-bit floating-point intra-block pool slots (`pool_slots_g` / `pool_slots_f`),
 #     tracking exact per-slot dynamic/static use counts so backends can promote the hottest scalar slots
 #     directly into hardware registers (`R_X19..R_X26` / `R_D8..R_D15` on ARM64, `RBX, R12..R14` on x86_64)!
--> ll_assign_stack_slots(fn_ir, coalesce_latches = false, fixed_values = nil)
+# `homes`, if given, has the slot number (from LL_REG_SLOT on) of each value that lives in a register the caller
+# chose, and -1 for the others.
+-> ll_assign_stack_slots(fn_ir, coalesce_latches = false, fixed_values = nil, homes = nil)
   nv = fn_ir.n_vals
   blocks = fn_ir.blocks
   val_tys = fn_ir.val_tys
@@ -4490,6 +4523,13 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     slot_is_fp[cur_off] = false
     slot_uses[cur_off] = 0
     cur_off += 8
+  if homes != nil
+    vi = 0
+    while vi < nv
+      if homes[vi] >= 0
+        pinned[vi] = true
+        slots[vi] = homes[vi]
+      vi += 1
 
   # 1. Assign pinned slots with exact SSA live-block disjointness coalescing (sequential loops share x19..x28!)
   # Live-block sets are bitsets, 32 blocks per word.

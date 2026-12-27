@@ -114,10 +114,12 @@ LOAD_Q = "  %a = load <2 x i64>, ptr %q, align 8\n  %bp = getelementptr i8, ptr 
     ["  %p = getelementptr \[3 x i8], ptr @bytes, i64 0, i64 2\n  %b = load i8, ptr %p, align 1\n  %x = sext i8 %b to i64\n  %v = insertelement <2 x i64> <i64 0, i64 7>, i64 %x, i64 0\n" + store_i, -3, 7]
   ]
 
-# A module that must be refused, whichever machine it is for.
--> vec_ir_refused?(ir)
+# A module that must be refused, whichever machine it is for: one that splits vectors into lanes, or one that
+# can keep them `whole`.
+-> vec_ir_refused?(ir, whole)
   begin
     info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+    info.whole_vectors = whole
     src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
     info.fn_spans.each -> (span)
       ll_parse_function(ir, src, info, span, false)
@@ -160,6 +162,6 @@ describe "Vector instructions in Cinder's input" ->
       "@v = internal constant <2 x double> <double 1.0, double 2.0>, align 16\n",
       "@v = internal constant \[2 x <2 x i64>] \[<2 x i64> <i64 1, i64 2>, <2 x i64> <i64 3, i64 4>], align 16\n"
     ].each ->(ir)
-      refused = vec_ir_refused?(ir)
+      refused = vec_ir_refused?(ir, false) && vec_ir_refused?(ir, true)
       << "accepted: " + ir if !refused
       expect(refused).to eq(true)

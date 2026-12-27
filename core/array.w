@@ -81,7 +81,7 @@
 
   # Freezes this array and, like Hash#freeze, what it holds; answers self. A
   # frozen slice still shows what is written through the array it was cut
-  # from, which stays writable. See doc/specification/05_object_model.md.
+  # from, which stays writable. See doc/specification/04_semantics.md.
   -> freeze
     ccall("w_freeze", self)
 

@@ -34,7 +34,7 @@
       terms.push("([z] [j])*([x] [j])")
     sum_tree(terms)
 
-  -> emit()
+  -> emit(@carrier = nil)
     s = @name
     if @generators == nil
       raise "form: singular generator transport"
@@ -57,7 +57,9 @@
     identity("transportAction","z p x",left+" = "+right,["generators","forward","sourceAction","derive"])
     pullback("generators","pullGenerators",@generators)
     pullback("forward","pullForward",@chart)
-    if @d == 4
+    if @carrier != nil
+      carrier_bound()
+    elsif @d == 4
       basis_bound()
       source_bound()
     else
@@ -73,7 +75,11 @@
 
   -> assumptions(law,b,r)
     @lines.push("+ [@grade].[law] (mix : [@field] → [@field] → α → α → α) (o : α) (c : ℕ → α → [@field]) (br : α → α → α)")
-    if @d == 4
+    if @carrier != nil
+      @lines.push("    (V : sl2.Space.[@kind] mix o c) (n : ℕ)")
+      @lines.push("    (classified : ∀ e f h, br h e = mix 2 0 e o → br h f = mix (-2) 0 f o → br e f = h →")
+      @lines.push("      carrier.Matrix n o (br e) (br h) (fun k x => mix (sl2.num.[@kind] k) 0 x o))")
+    elsif @d == 4
       @lines.push("    (L : sl2.Lie.[@kind] mix o c br) (n : ℕ) (D : sl2.Dimension.[@kind] mix o n)")
     else
       @lines.push("    (V : sl2.Space.[@kind] mix o c) (n : ℕ) (D : sl2.Dimension.[@kind] mix o n)")
@@ -91,7 +97,7 @@
       @vars.push("v"+(i+1).to_s)
     @lines.push("    (inj : ∀ x, Z x = o → "+@zeros.join(" ∧ ")+")")
     @lines.push("    (aa : ∀ p q, br (A p) (A q) = A ([b] p q))")
-    target = @d == 4 ? 14 : @d+3
+    target = @carrier || (@d == 4 ? 14 : @d+3)
     @lines.push("    (az : ∀ p x, br (A p) (Z x) = Z ([r] p x))"+(law == "basisBound" ? "" : " : [target] ≤ n"))
 
   # Quantify over arbitrary presentations B,R. G and F intertwine
@@ -187,15 +193,9 @@
     @lines.push("  simp only \[[s].inverse,d1,d2,d3,d4] at back")
     @lines.push("  rw \[← back] <;> ring")
 
-  # When one copy attains m+d, use the computed projector to prove
-  # that the sum map has zero kernel. Faithfulness of H follows by
-  # testing its action on the free matrix entries. Neither a splitting
-  # of the ambient algebra nor duals for the two embeddings are inputs.
-  -> independent_bound()
-    h = @grade
+  -> source_inputs(law)
     s = @name
-    n = @d+3
-    assumptions("sourceBound",s+".sourceBracket",s+".sourceAction")
+    assumptions(law,s+".sourceBracket",s+".sourceAction")
     @lines.push("  set H := fun p => A ([s].generators p) with dh")
     @lines.push("  set X := fun x => Z ([s].forward x) with dx")
     @lines.push("  have ch : ∀ j p, c j (H p) = "+pairing("[s].pullGenerators (a j)","p",3)+" := by")
@@ -222,6 +222,43 @@
     @lines.push("    refine ⟨"+Array.new(@d,"?_").join(",")+"⟩")
     @d.times -> (i)
       @lines.push("    · rw \[← [s].undo"+(i+1).to_s+" x] <;> simp only \[[s].inverse,[vs]] <;> ring")
+  # Normalize [e,f]=h using the discovered chart. The classification
+  # interface is uniform in the triple and has no input weight.
+  -> carrier_bound()
+    s = @name
+    source_inputs("classifiedBound")
+    k = @d-1
+    @lines.push("  set e := H ([s].basis 2) with de")
+    @lines.push("  set f := H (fun i => [k]*[s].basis 1 i) with df")
+    @lines.push("  set h := H (fun i => [k]*[s].basis 3 i) with dhh")
+    @lines.push("  set v := X ([s].basis [@d]) with dv")
+    @lines.push("  have live : v ≠ o := by")
+    @lines.push("    intro dead")
+    @lines.push("    rw \[dv] at dead")
+    @lines.push("    obtain ⟨"+@vars.join(",")+"⟩ := kill ([s].basis [@d]) dead")
+    @lines.push("    unfold [s].basis at v[@d]")
+    @lines.push("    norm_num at v[@d]")
+    @lines.push("  apply carrier."+(@d == 6 ? "quintic" : "octic")+" n")
+    @lines.push("  have num : sl2.num.[@kind] [k] = [k] := by rfl")
+    defs = "de,df,dhh,dv,hh,hv,ch,cx,V.lin,V.zero,[s].commute,[s].derive,[s].basis,num"
+    laws = ["br h e = mix 2 0 e o","br h f = mix (-2) 0 f o","br e f = h","br e v = o","br h v = mix (sl2.num.[@kind] [k]) 0 v o"]
+    laws.each_with_index -> (law,i)
+      @lines.push("  have t"+(i+1).to_s+" : [law] := by")
+      @lines.push("    apply V.sep")
+      @lines.push("    intro j")
+      @lines.push("    simp only \[[defs]] <;> ring")
+    @lines.push("  exact carrier.detect n o (br e) (br h) (fun k x => mix (sl2.num.[@kind] k) 0 x o) (classified e f h t1 t2 t3) [k] v live t4 t5")
+
+  # When one copy attains m+d, use the computed projector to prove
+  # that the sum map has zero kernel. Faithfulness of H follows by
+  # testing its action on the free matrix entries. Neither a splitting
+  # of the ambient algebra nor duals for the two embeddings are inputs.
+  -> independent_bound()
+    h = @grade
+    s = @name
+    n = @d+3
+    source_inputs("sourceBound")
+    vs = @vars.join(",")
     tail = "(fun i : ℕ => x (i+3))"
     pair = "(mix 1 1 (H x) (X [tail]))"
     @lines.push("  apply rank.inject.[@kind] mix o c V n [n] D (fun x => [pair])")

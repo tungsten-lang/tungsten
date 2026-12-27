@@ -256,7 +256,15 @@
   # Only label the diagram after computing the matrix. Read chains
   # starting at either endpoint. Rows index coroots, columns roots.
   -> diagram()
-    chains = {"" => "A1", "1,3" => "G2", "1,1" => "A2", "1,2" => "B2", "1,1,1,1" => "A3", "1,1,1,2" => "B3", "1,1,1,1,1,2" => "B4", "1,1,2,1" => "C3", "1,1,1,2,1,1" => "F4", "1,1,1,1,1,1,1,1" => "A5"}
+    chains = {"1,3" => "G2", "1,1,1,2,1,1" => "F4"}
+    rank = @cartan.size
+    if rank > 0
+      chains[Array.new(2*rank-2,1).join(",")] = "A"+rank.to_s
+    if rank >= 2
+      prefix = Array.new(2*rank-4,1)
+      chains[(prefix+[1,2]).join(",")] = "B"+rank.to_s
+      if rank > 2
+        chains[(prefix+[2,1]).join(",")] = "C"+rank.to_s
     adj = []
     @cartan.each_with_index -> (row, i)
       links = []

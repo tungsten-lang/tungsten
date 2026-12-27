@@ -459,8 +459,9 @@
     call("encode", args)
 
 + InvariantDiscovery
-  -> new(@session, @algebras = false, @extension = nil, @height = nil, @max_copies = 4, @dimension = nil, @cross = false, @simple = false)
-    nil
+  -> new(@session, @algebras = false, @extension = nil, @height = nil, @max_copies = nil, @dimension = nil, @cross = false, @simple = false)
+    if @max_copies == nil && @height != :unbounded && @dimension == nil
+      @max_copies = 4
 
   # A cheap two-copy construction can precede a one-copy solution in
   # another basis. Try one copy across the basis search first. Only
@@ -488,6 +489,23 @@
         return nil
       raise err
 
+  # Dovetail all rational parameters with the copy count. Each
+  # positive height already turns off the bounded probe and branch
+  # budgets. Retry only finite misses, never a structural obstruction.
+  -> unbounded(name,g,ty,poly)
+    h = 1
+    while true
+      limit = @max_copies
+      if limit == nil && @dimension == nil
+        limit = h+1
+      begin
+        cert = ExtensionCertificate.new(name,g,ty,poly,h,limit,@dimension,@cross,@simple)
+        return "-- [name] unbounded search reached height [h]\n"+cert.emit()
+      rescue err
+        if !err.to_s.starts_with?("search: no compatible bracket through height ") && !err.to_s.starts_with?("search: no split basis through height ")
+          raise err
+      h += 1
+
   -> infer(name, body)
     axes = []
     if body.tag != :lam || !["real", "rat"].include?(body.ty.name)
@@ -510,9 +528,14 @@
         # per term before like monomials are collected.
         recurrence_ring_cost(body,ty.name,[512],4,2048)
         poly = ring_norm(body,ty.name,g.ctx)
+        if @height == :unbounded
+          return unbounded(name,g,ty,poly)
         if @extension == :input
-          certificate = ExtensionCertificate.new(name,g,ty,poly,@height,axes.size > 9 ? 1 : 4,nil,:input,true)
+          scope = @cross == :classified ? :classified : :input
+          certificate = ExtensionCertificate.new(name,g,ty,poly,@height,axes.size > 9 ? 1 : 4,nil,scope,true)
           result = certificate.input_minimum()
+          if certificate.uses_carrier
+            @needs_carrier = true
           if certificate.uses_strings
             @needs_strings = true
           if certificate.uses_rank
@@ -603,6 +626,9 @@
         failures.push(cmd.name)
       else
         if @extension == :input
+          if @needs_carrier && !out[0].include?("import algebra.sl2_carrier")
+            @session.run_import("algebra.sl2_carrier")
+            out[0] += "\nimport algebra.sl2_carrier"
           if @needs_strings && !out[0].include?("import algebra.sl2_cubic")
             @session.run_import("algebra.sl2_cubic")
             out[0] = out[0].replace("algebra.metric_gap","algebra.sl2_cubic")
@@ -638,7 +664,7 @@
   direct = args[0] == "discover-extension"
   usage = "usage: satori " + args[0]
   if direct
-    usage += " (--prove-input \[--height N] | --prove-total \[--mixed] | \[--prove-minimal] \[--simple \[--mixed] | --mixed \[--unrestricted]] \[--height N] \[--dimension N] \[--max-copies N]"
+    usage += " (--prove-input \[--classified] \[--height N] | --prove-total \[--mixed] | \[--prove-minimal] \[--simple \[--mixed] | --mixed \[--unrestricted]] \[--height N | --unbounded] \[--dimension N] \[--max-copies N]"
     usage += " | \[--prove-minimal] --mixed (--equivariant | --free-complement) \[--max-copies N]"
     usage += " | --prove-impossible \[--max-copies 1 | --mixed (--equivariant | --free-complement) \[--max-copies 1]"
     usage += " | --copies N \[--mixed] | --dimension N --max-copies N])"
@@ -649,7 +675,7 @@
   i = 1
   while direct && i+1 < args.size
     key = args[i]
-    if ["--mixed","--unrestricted","--equivariant","--free-complement","--simple"].include?(key) && options[key] == nil
+    if ["--mixed","--unrestricted","--equivariant","--free-complement","--simple","--classified","--unbounded"].include?(key) && options[key] == nil
       options[key] = true
       i += 1
       next
@@ -659,13 +685,15 @@
       next
     value = args[i+1].to_i
     if !["--height","--max-copies","--copies","--dimension"].include?(key) || options[key] != nil ||
-        value < 1 || value.to_s != args[i+1] || (["--max-copies","--copies"].include?(key) && value > 4)
+        value < 1 || value.to_s != args[i+1]
       << usage
       return 1
     options[key] = value
     i += 2
   general = options["--equivariant"] || options["--free-complement"]
   if args.size != i+1 || args.last.starts_with?("--") ||
+      (options["--unbounded"] && (mode != nil || general || options["--height"] != nil)) ||
+      (options["--classified"] && mode != :input) ||
       (mode == :input && (options["--mixed"] || general || options["--dimension"] || options["--max-copies"] || options["--unrestricted"])) ||
       (mode == :total && (general || options["--unrestricted"])) ||
       (options["--simple"] && (general || options["--unrestricted"] || mode == :obstruction)) ||
@@ -689,7 +717,11 @@
     cross = options["--unrestricted"] ? :unrestricted : (options["--mixed"] && mode != :mixed)
     if general
       cross = options["--equivariant"] ? :equivariant : :free_complement
-    discovery = InvariantDiscovery.new(s, args[0] == "discover-algebra", mode || extension, options["--height"], options["--copies"] || options["--max-copies"] || 4, options["--dimension"],cross,options["--simple"] || false)
+    if options["--classified"]
+      cross = :classified
+    height = options["--unbounded"] ? :unbounded : options["--height"]
+    copies = options["--copies"] || options["--max-copies"]
+    discovery = InvariantDiscovery.new(s, args[0] == "discover-algebra", mode || extension, height, copies, options["--dimension"],cross,options["--simple"] || false)
     << discovery.complete(File.read(args.last))
     0
   rescue err

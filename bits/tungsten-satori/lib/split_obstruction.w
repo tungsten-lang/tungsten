@@ -690,11 +690,12 @@
         extra = ""
         if mode == :ordered
           extra = " + [h].nested f [a] [b] [c] [c] x y z k + [h].nested f [b] [c] [a] [c] y z x k + [h].nested f [c] [a] [b] [c] z x y k"
-        @lines.push("    (j[a][b] : ∀ x y z : [@vec], ∀ k : ℕ, [h].cycle [args] x y z k[extra] = 0)")
+        hyp = copies < 10 ? "j[a][b]" : "j[a]_[b]"
+        @lines.push("    ([hyp] : ∀ x y z : [@vec], ∀ k : ℕ, [h].cycle [args] x y z k[extra] = 0)")
         vanish.push("p [a] [b] = 0")
         if copies > 2
           args = "(p [a] [b]) "+aux
-        proofs.push(mode == :ordered ? "j[a][b]" : "[h].isolate [args] j[a][b]")
+        proofs.push(mode == :ordered ? hyp : "[h].isolate [args] [hyp]")
     @lines.push("    : "+vanish.join(" ∧ "))
     if mode == :ordered
       args = []

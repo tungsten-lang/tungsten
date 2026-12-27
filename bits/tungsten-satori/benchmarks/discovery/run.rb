@@ -7,7 +7,7 @@ require "tmpdir"
 
 ENV["SATORI_ROOT"] = File.expand_path("../../../..", __dir__)
 ENV["SATORI_GC"] = "1"
-focus = ARGV.shift if %w[--cubic --inference --pivots --tensor --complements --simple --total --input --sl2 --exceptional --compare-tensor --compare-open].include?(ARGV.first)
+focus = ARGV.shift if %w[--cubic --inference --pivots --tensor --complements --simple --total --input --sl2 --carriers --exceptional --compare-tensor --compare-open].include?(ARGV.first)
 if %w[--compare-tensor --compare-open].include?(focus)
   group = ARGV.shift if focus == "--compare-tensor" && %w[--higher --moments --complements --simple].include?(ARGV.first)
   group = ARGV.shift if focus == "--compare-open" && %w[--cyclic --contractions].include?(ARGV.first)
@@ -18,7 +18,7 @@ if %w[--compare-tensor --compare-open].include?(focus)
   end
 else
   satori = File.expand_path(ARGV.first || File.join(__dir__, "../../bin/satori"))
-  abort "usage: ruby run.rb [--cubic | --inference | --pivots | --tensor | --complements | --simple | --total | --input | --sl2 | --exceptional] [release-satori]" unless ARGV.size <= 1 && File.executable?(satori)
+  abort "usage: ruby run.rb [--cubic | --inference | --pivots | --tensor | --complements | --simple | --total | --input | --sl2 | --carriers | --exceptional] [release-satori]" unless ARGV.size <= 1 && File.executable?(satori)
 end
 
 def run(*args)
@@ -87,6 +87,7 @@ require_relative "exceptional_checks"
 require_relative "inference_checks"
 require_relative "complement_checks"
 require_relative "simple_checks"
+require_relative "carrier_checks"
 require_relative "input_checks"
 require_relative "total_checks"
 if focus
@@ -95,6 +96,12 @@ if focus
   when "--complements" then run_complements(satori)
   when "--simple" then run_simple(satori)
   when "--input" then run_input(satori)
+  when "--carriers"
+    Dir.mktmpdir("satori-carriers") do |dir|
+      path = File.join(dir, "input.sat")
+      check_carriers(satori, path)
+      check_unbounded(satori, path)
+    end
   when "--sl2" then run_input(satori, strings_only: true)
   when "--total" then run_total(satori)
   when "--compare-open" then compare_open(binaries, rounds, group)

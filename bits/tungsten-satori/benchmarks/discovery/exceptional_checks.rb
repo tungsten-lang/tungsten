@@ -1279,7 +1279,7 @@ def run_copy_certificates(satori, dir)
   raw = File.join(__dir__, "tensor_cubic.sat")
   out, ok, = run(satori, "discover-extension", "--prove-minimal", "--max-copies", "1", raw)
   abort out unless !ok && out.strip == "-- discover-extension: no certified minimum: disc"
-  [%w[--unrestricted], %w[--mixed --unrestricted --prove-impossible --copies 2], %w[--copies 2], %w[--prove-impossible --copies 5], %w[--prove-minimal --prove-impossible],
+  [%w[--unrestricted], %w[--mixed --unrestricted --prove-impossible --copies 2], %w[--copies 2], %w[--prove-impossible --copies 0], %w[--prove-minimal --prove-impossible],
    %w[--prove-impossible --copies 2 --max-copies 1]].each do |options|
     out, ok, = run(satori, "discover-extension", *options, raw)
     abort out unless !ok && out.start_with?("usage: satori discover-extension ")

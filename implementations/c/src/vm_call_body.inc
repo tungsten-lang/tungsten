@@ -1826,7 +1826,7 @@
         }
         if (has_receiver && name == NAME_LSHIFT && argc == 1) {
           if (value_is_int(receiver) && value_is_int(args[0])) {
-            TcValue out = int_value(value_as_int(receiver) << value_as_int(args[0]));
+            TcValue out = int_value(wrap_shl(value_as_int(receiver), value_as_int(args[0])));
             FREE_ARGS();
             if (!push(&vm, out, err)) {
               goto cleanup_fail;

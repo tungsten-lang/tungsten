@@ -584,6 +584,12 @@ static inline int value_is_int(TcValue value) {
   return (value & W_TAG_MASK) == 0 && (value & 0xFU) == TC_TAG_HEAP_INT;
 }
 static inline int64_t value_as_int(TcValue value) { return tc_as_int(value); }
+// Machine integers wrap. C leaves signed overflow and the left shift of a
+// negative number undefined, so compute unsigned.
+static inline int64_t wrap_add(int64_t a, int64_t b) { return (int64_t)((uint64_t)a + (uint64_t)b); }
+static inline int64_t wrap_sub(int64_t a, int64_t b) { return (int64_t)((uint64_t)a - (uint64_t)b); }
+static inline int64_t wrap_mul(int64_t a, int64_t b) { return (int64_t)((uint64_t)a * (uint64_t)b); }
+static inline int64_t wrap_shl(int64_t a, int64_t n) { return (int64_t)((uint64_t)a << (n & 63)); }
 
 // Stage-0 mirror of runtime.c:w_content_temp_ordinal. Content hashing uses
 // dense %tN ordinals for lowering temporaries and a Hash only for named or
@@ -1722,10 +1728,9 @@ static uint64_t wyhash(const uint8_t *data, size_t len) {
 
   if (len <= 16) {
     if (len >= 4) {
-      a = ((uint64_t)(*(const uint32_t *)data) << 32) |
-           (uint64_t)(*(const uint32_t *)(data + ((len >> 3) << 2)));
-      b = ((uint64_t)(*(const uint32_t *)(data + len - 4)) << 32) |
-           (uint64_t)(*(const uint32_t *)(data + len - 4 - ((len >> 3) << 2)));
+      size_t mid = (len >> 3) << 2;
+      a = (tc_wy_read_u32(data, 0) << 32) | tc_wy_read_u32(data, mid);
+      b = (tc_wy_read_u32(data, len - 4) << 32) | tc_wy_read_u32(data, len - 4 - mid);
     } else if (len > 0) {
       a = ((uint64_t)data[0] << 16) | ((uint64_t)data[len >> 1] << 8) | data[len - 1];
       b = 0;
@@ -3168,9 +3173,9 @@ static int int_binary(TcVm *vm, uint8_t op, TcError *err) {
   TcValue out = tc_box_nil();
 
   switch (op) {
-    case TC_OP_ADD: iv = av + bv; out = int_value(iv); break;
-    case TC_OP_SUB: iv = av - bv; out = int_value(iv); break;
-    case TC_OP_MUL: iv = av * bv; out = int_value(iv); break;
+    case TC_OP_ADD: iv = wrap_add(av, bv); out = int_value(iv); break;
+    case TC_OP_SUB: iv = wrap_sub(av, bv); out = int_value(iv); break;
+    case TC_OP_MUL: iv = wrap_mul(av, bv); out = int_value(iv); break;
     case TC_OP_MOD:
       if (bv == 0) {
         tc_error_set(err, "modulo by zero");
@@ -3182,7 +3187,7 @@ static int int_binary(TcVm *vm, uint8_t op, TcError *err) {
     case TC_OP_BIT_AND: iv = av & bv; out = int_value(iv); break;
     case TC_OP_BIT_OR: iv = av | bv; out = int_value(iv); break;
     case TC_OP_BIT_XOR: iv = av ^ bv; out = int_value(iv); break;
-    case TC_OP_SHL: iv = av << bv; out = int_value(iv); break;
+    case TC_OP_SHL: iv = wrap_shl(av, bv); out = int_value(iv); break;
     case TC_OP_SHR: iv = av >> bv; out = int_value(iv); break;
     case TC_OP_POW:
       iv = 1;
@@ -3190,7 +3195,7 @@ static int int_binary(TcVm *vm, uint8_t op, TcError *err) {
         tc_error_set(err, "integer exponent must be non-negative");
         return 0;
       }
-      for (int64_t i = 0; i < bv; i++) iv *= av;
+      for (int64_t i = 0; i < bv; i++) iv = wrap_mul(iv, av);
       out = int_value(iv);
       break;
     case TC_OP_DIV:
@@ -4626,9 +4631,9 @@ int tc_vm_run_args_status(const TcChunk *chunk, int argc, char **argv, TcValue *
           int is_bool = 0;
           int handled = 1;
           switch (op) {
-            case TC_OP_ADD: r = av + bv; break;
-            case TC_OP_SUB: r = av - bv; break;
-            case TC_OP_MUL: r = av * bv; break;
+            case TC_OP_ADD: r = wrap_add(av, bv); break;
+            case TC_OP_SUB: r = wrap_sub(av, bv); break;
+            case TC_OP_MUL: r = wrap_mul(av, bv); break;
             case TC_OP_LT:  r = (av <  bv); is_bool = 1; break;
             case TC_OP_LTE: r = (av <= bv); is_bool = 1; break;
             case TC_OP_GT:  r = (av >  bv); is_bool = 1; break;
@@ -4636,7 +4641,7 @@ int tc_vm_run_args_status(const TcChunk *chunk, int argc, char **argv, TcValue *
             case TC_OP_BIT_AND: r = av & bv; break;
             case TC_OP_BIT_OR:  r = av | bv; break;
             case TC_OP_BIT_XOR: r = av ^ bv; break;
-            case TC_OP_SHL: r = av << bv; break;
+            case TC_OP_SHL: r = wrap_shl(av, bv); break;
             case TC_OP_SHR: r = av >> bv; break;
             case TC_OP_MOD: if (bv == 0) { handled = 0; break; } r = av % bv; break;
             case TC_OP_DIV: if (bv == 0) { handled = 0; break; } r = av / bv; break;

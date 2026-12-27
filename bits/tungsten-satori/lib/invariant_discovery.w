@@ -628,7 +628,8 @@
         if @extension == :input
           if @needs_carrier && !out[0].include?("import algebra.sl2_gap")
             @session.run_import("algebra.sl2_gap")
-            out[0] += "\nimport algebra.sl2_gap"
+            @session.run_import("algebra.sl2_form")
+            out[0] += "\nimport algebra.sl2_gap\nimport algebra.sl2_form"
           if @needs_strings && !out[0].include?("import algebra.sl2_cubic")
             @session.run_import("algebra.sl2_cubic")
             out[0] = out[0].replace("algebra.metric_gap","algebra.sl2_cubic")

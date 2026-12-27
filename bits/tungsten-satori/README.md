@@ -577,8 +577,19 @@ use simplicity, the input embeddings and Jacobi over ℚ or ℝ. The
 36 and 24 under additional hypotheses. Satori can now derive
 [carrier.Matrix](prelude/algebra/sl2_carrier.sat) from simplicity and
 [a small real representation with a compatible form](prelude/algebra/sl2_realization.sat).
-Existence of such a representation for arbitrary competitors remains
-open in Satori. Plain `--prove-input` still requires an exact minimum.
+The [pairing theorem](prelude/algebra/sl2_form.sat) constructs the
+required pairing for any finite-dimensional real split sl₂ action.
+The [linear bound](prelude/algebra/sl2_linear.sat) proves that any
+nonzero representation of a competitor needs at least **7** or **5**
+dimensions over its representation field, real or complex.
+
+The small real representation hypothesis fails for some competitors.
+Satori [constructs unitary examples](lib/unitary_certificate.w) with
+the input embeddings in su(4,3) and su(3,2). Their defining complex
+representations attain the new bounds. The real dimension limits and
+the remaining hypothesis for strictly smaller competitors are detailed
+in the [benchmark notes](benchmarks/discovery/EXCEPTIONAL.md#unitary-competitors).
+Plain `--prove-input` still requires an unconditional exact minimum.
 
 The [decomposition prelude](prelude/algebra/lie_decomposition.sat)
 constructs the Killing pairing over ℚ and ℝ from a finite dual frame.

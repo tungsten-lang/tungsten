@@ -1481,6 +1481,7 @@
       construct(@lie)
       @uses_carrier = true
       Sl2Transport.new(@source,@g,@ty,@lines,@frame).emit(@lie.n,@classified)
+      UnitaryCertificate.new(@source+"Unitary",@ty,@lines,@lie.fit,d).emit(@source+"Stab")
       if @classified
         @lines.push("-- [@name] minimum assuming carrier.Matrix [@n]")
         @lines.push("-- [@name] minimum assuming carrier.Model and simplicity [@n]")

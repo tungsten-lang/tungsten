@@ -89,6 +89,7 @@ use input_minimum
 use metric_gap
 use sl2_transport
 use natural_bracket
+use unitary_certificate
 use decomposition_certificate
 use exceptional_discovery
 use split_obstruction

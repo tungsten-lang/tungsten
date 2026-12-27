@@ -1,0 +1,530 @@
+import algebra.sl2_complete
+import algebra.sl2_linear
+
+-- The form needed in carrier.Model is invariant under F and H.
+-- Build it one irreducible summand at a time, with no chosen basis.
+prop_structure pairing.On (m : ℝ → ℝ → α → α → α) (o : α) (F H : α → α) (P : α → Prop) (K : α → α → ℝ) :=
+  left : ∀ a b x y z, P x → P y → P z → K (m a b x y) z = a*K x z + b*K y z
+  right : ∀ a b z x y, P z → P x → P y → K z (m a b x y) = a*K z x + b*K z y
+  zo : ∀ x, P x → K o x = 0
+  oz : ∀ x, P x → K x o = 0
+  step : ∀ x y, P x → P y → K (F x) y = -K x (F y)
+  diag : ∀ x y, P x → P y → K (H x) y = -K x (H y)
+  detect : ∀ x, P x → x ≠ o → ∃ y, P y ∧ K y x ≠ 0
+
++ pairing.project (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (P Q : α → Prop) (p : sl2.Stable.real m o E F P) (q : sl2.Stable.real m o E F Q)
+    (dis : ∀ x, P x → Q x → x = o) :
+    ∃ t : α → α, ∀ x y, P x → Q y → t (m 1 1 x y) = x
+  have V := A.space
+  have project : ∀ u, ∃ w, ∀ x y, P x → Q y → m 1 1 x y = u → w = x := by
+    intro u
+    by_cases inside : sl2.join.real m P Q u
+    · unfold sl2.join.real at inside
+      obtain ⟨a,b,pa,qb,eq⟩ := inside
+      use a
+      intro x y px qy h
+      have diff : m 1 (-1) a x = m 1 (-1) y b := by
+        apply V.sep
+        intro i
+        have t : c i (m 1 1 a b) = c i (m 1 1 x y) := by rw [eq,h]
+        rw [V.lin,V.lin] at t ⊢
+        linear_combination t
+      have zero := dis _ (p.add 1 (-1) a x pa px) (by rw [diff]; exact q.add _ _ _ _ qy qb)
+      apply V.sep
+      intro i
+      have t := congrArg (c i) zero
+      rw [V.lin,V.zero] at t
+      linear_combination t
+    use o
+    intro x y px qy h
+    exfalso
+    apply inside
+    unfold sl2.join.real
+    exact ⟨x,y,px,qy,h⟩
+  choose t law using project
+  use t
+  intro x y px qy
+  exact law _ x y px qy (by rfl)
+
++ pairing.join (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (P Q : α → Prop) (p : sl2.Stable.real m o E F P) (q : sl2.Stable.real m o E F Q)
+    (dis : ∀ x, P x → Q x → x = o)
+    (K T : α → α → ℝ) (B : pairing.On m o F H P K) (C : pairing.On m o F H Q T) :
+    ∃ L, pairing.On m o F H (sl2.join.real m P Q) L
+  have V := A.space
+  obtain ⟨u,du⟩ := pairing.project m o c E F H A P Q p q dis
+  obtain ⟨v,dv⟩ := pairing.project m o c E F H A Q P q p (by intro x qx px; exact dis x px qx)
+  have back : ∀ x y, P x → Q y → v (m 1 1 x y) = y := by
+    intro x y px qy
+    have s : m 1 1 x y = m 1 1 y x := by
+      apply V.sep
+      intro i
+      rw [V.lin,V.lin]
+      ring
+    rw [s,dv y x qy px]
+  set L := fun x y => K (u x) (u y) + T (v x) (v y) with dl
+  have pair : ∀ x y z w, P x → Q y → P z → Q w →
+      L (m 1 1 x y) (m 1 1 z w) = K x z + T y w := by
+    intro x y z w px qy pz qw
+    rw [dl,du x y px qy,du z w pz qw,back x y px qy,back z w pz qw]
+  have dist : ∀ a b x y z w, m a b (m 1 1 x y) (m 1 1 z w) = m 1 1 (m a b x z) (m a b y w) := by
+    intro a b x y z w
+    apply V.sep
+    intro i
+    simp only [V.lin] <;> ring
+  have zero : m 1 1 o o = o := by
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  have ph := sl2.stable_h.real m o c E F H A P p
+  have qh := sl2.stable_h.real m o c E F H A Q q
+  use L
+  refine ⟨?_,?_,?_,?_,?_,?_,?_⟩
+  · intro a b x y z hx hy hz
+    unfold sl2.join.real at hx hy hz
+    obtain ⟨s,t,ps,qt,dx⟩ := hx
+    obtain ⟨i,j,pi,qj,dy⟩ := hy
+    obtain ⟨l,r,pl,qr,dz⟩ := hz
+    rw [← dx,← dy,← dz,dist,pair _ _ _ _ (p.add a b s i ps pi) (q.add a b t j qt qj) pl qr]
+    rw [pair s t l r ps qt pl qr,pair i j l r pi qj pl qr,B.left a b s i l ps pi pl,C.left a b t j r qt qj qr]
+    ring
+  · intro a b z x y hz hx hy
+    unfold sl2.join.real at hx hy hz
+    obtain ⟨s,t,ps,qt,dx⟩ := hx
+    obtain ⟨i,j,pi,qj,dy⟩ := hy
+    obtain ⟨l,r,pl,qr,dz⟩ := hz
+    rw [← dx,← dy,← dz,dist,pair _ _ _ _ pl qr (p.add a b s i ps pi) (q.add a b t j qt qj)]
+    rw [pair l r s t pl qr ps qt,pair l r i j pl qr pi qj,B.right a b l s i pl ps pi,C.right a b r t j qr qt qj]
+    ring
+  · intro x hx
+    unfold sl2.join.real at hx
+    obtain ⟨s,t,ps,qt,dx⟩ := hx
+    have eq := pair o o s t p.zero q.zero ps qt
+    rw [zero,dx,B.zo s ps,C.zo t qt] at eq
+    linear_combination eq
+  · intro x hx
+    unfold sl2.join.real at hx
+    obtain ⟨s,t,ps,qt,dx⟩ := hx
+    have eq := pair s t o o ps qt p.zero q.zero
+    rw [zero,dx,B.oz s ps,C.oz t qt] at eq
+    linear_combination eq
+  · intro x y hx hy
+    unfold sl2.join.real at hx hy
+    obtain ⟨s,t,ps,qt,dx⟩ := hx
+    obtain ⟨i,j,pi,qj,dy⟩ := hy
+    rw [← dx,← dy,A.fm,A.fm,pair _ _ _ _ (p.down s ps) (q.down t qt) pi qj]
+    rw [pair _ _ _ _ ps qt (p.down i pi) (q.down j qj),B.step s i ps pi,C.step t j qt qj]
+    ring
+  · intro x y hx hy
+    unfold sl2.join.real at hx hy
+    obtain ⟨s,t,ps,qt,dx⟩ := hx
+    obtain ⟨i,j,pi,qj,dy⟩ := hy
+    rw [← dx,← dy,A.hm,A.hm,pair _ _ _ _ (ph s ps) (qh t qt) pi qj]
+    rw [pair _ _ _ _ ps qt (ph i pi) (qh j qj),B.diag s i ps pi,C.diag t j qt qj]
+    ring
+  intro x hx nx
+  unfold sl2.join.real at hx ⊢
+  obtain ⟨s,t,ps,qt,dx⟩ := hx
+  rw [← dx]
+  by_cases dead : s = o
+  · have live : t ≠ o := by
+      intro eq
+      apply nx
+      rw [← dx,dead,eq,zero]
+    obtain ⟨w,qw,hit⟩ := C.detect t qt live
+    refine ⟨m 1 1 o w,⟨o,w,p.zero,qw,by rfl⟩,?_⟩
+    rw [pair o w s t p.zero qw ps qt,B.zo s ps,zero_add.real]
+    exact hit
+  obtain ⟨w,pw,hit⟩ := B.detect s ps dead
+  refine ⟨m 1 1 w o,⟨w,o,pw,q.zero,by rfl⟩,?_⟩
+  rw [pair w o s t pw q.zero ps qt,C.zo t qt,add_zero.real]
+  exact hit
+
++ pairing.skew (m : ℝ → ℝ → α → α → α) (o : α)
+    (v : ℕ → α) (k : ℕ) (P : α → Prop)
+    (span : ∀ x, P x → sl2.span.real m o v k x)
+    (K : α → α → ℝ)
+    (left : ∀ a b x y z, K (m a b x y) z = a*K x z+b*K y z)
+    (right : ∀ a b z x y, K z (m a b x y) = a*K z x+b*K z y)
+    (zo : ∀ x, K o x = 0) (oz : ∀ x, K x o = 0)
+    (T : α → α) (lin : ∀ a b x y, T (m a b x y) = m a b (T x) (T y)) (zero : T o = o)
+    (basis : ∀ i ≤ k, ∀ j ≤ k, K (T (v i)) (v j) = -K (v i) (T (v j))) :
+    ∀ x y, P x → P y → K (T x) y = -K x (T y)
+  intro x y px py
+  have sx := span x px
+  have sy := span y py
+  unfold sl2.span.real at sx sy
+  apply sx (fun w => K (T w) y = -K w (T y))
+  · rw [zero,zo,zo]
+    ring
+  · intro a b u w hu hw
+    rw [lin,left,left,hu,hw]
+    ring
+  intro i hi
+  apply sy (fun w => K (T (v i)) w = -K (v i) (T w))
+  · rw [zero,oz,oz]
+    ring
+  · intro a b u w hu hw
+    rw [lin,right,right,hu,hw]
+    ring
+  exact basis i hi
+
++ pairing.sign (i : ℕ) : (-1 : ℝ)^i * (-1 : ℝ)^i = 1
+  induction i with i ih
+  · rw [pow_zero.real]
+    ring
+  rw [succ_eq_add_one.nat,pow_succ.real]
+  linear_combination ih
+
+-- The Gram matrix has alternating signs along the opposite diagonal.
+-- Dual coordinates are obtained by separating the different weights.
++ pairing.gram (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (V : sl2.Space.real m o c) (v : ℕ → α) (k : ℕ) (free : string.free.real m (k+1) v) :
+    ∃ K : α → α → ℝ, (∀ a b x y z, K (m a b x y) z = a*K x z+b*K y z) ∧
+      (∀ a b z x y, K z (m a b x y) = a*K z x+b*K z y) ∧
+      (∀ x, K o x = 0) ∧ (∀ x, K x o = 0) ∧
+      (∀ i ≤ k, ∀ j ≤ k, K (v i) (v j) = if i+j = k then (-1 : ℝ)^i else 0) ∧
+      ∀ x, sl2.span.real m o v k x → x ≠ o → ∃ j ≤ k, K (v j) x ≠ 0
+  obtain ⟨p,lin,hit⟩ := string.dual.real m (k+1) v free
+  set K := fun x y => ∑ i < k+1, ((-1 : ℝ)^i*p (k-i) y)*p i x with dk
+  have left : ∀ a b x y z, K (m a b x y) z = a*K x z+b*K y z := by
+    intro a b x y z
+    simp only [dk]
+    rw [← sum_const_mul.real,← sum_const_mul.real,← sum_add.real]
+    apply sum_below.congr
+    intro i hi
+    rw [lin i hi]
+    ring
+  have right : ∀ a b z x y, K z (m a b x y) = a*K z x+b*K z y := by
+    intro a b z x y
+    simp only [dk]
+    rw [← sum_const_mul.real,← sum_const_mul.real,← sum_add.real]
+    apply sum_below.congr
+    intro i hi
+    rw [lin (k-i) (by omega)]
+    ring
+  have zero : m 0 0 o o = o := by
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  have row : ∀ i ≤ k, ∀ y, K (v i) y = (-1 : ℝ)^i*p (k-i) y := by
+    intro i hi y
+    have eq : K (v i) y = ∑ j < k+1, ((-1 : ℝ)^j*p (k-j) y)*(if j = i then 1 else 0) := by
+      rw [dk]
+      apply sum_below.congr
+      intro j hj
+      rw [hit j hj i (by omega)]
+    rw [eq]
+    exact sl2.entry.real (k+1) (fun j => (-1 : ℝ)^j*p (k-j) y) i (by omega)
+  refine ⟨K,left,right,?_,?_,?_,?_⟩
+  · intro x
+    have eq := left 0 0 o o x
+    rw [zero] at eq
+    linear_combination eq
+  · intro x
+    have eq := right 0 0 x o o
+    rw [zero] at eq
+    linear_combination eq
+  · intro i hi j hj
+    rw [row i hi,hit (k-i) (by omega) j (by omega)]
+    by_cases eq : i+j = k
+    · rw [if_pos eq,if_pos (by omega)]
+      ring
+    rw [if_neg eq,if_neg (by omega)]
+    ring
+  intro x mem live
+  by_contra miss
+  obtain ⟨a,expand⟩ := sl2.coefficients.real m o c V v k x mem
+  have dead : ∀ i < k+1, a i = 0 := by
+    intro i hi
+    have z : K (v (k-i)) x = 0 := by
+      by_contra nz
+      exact miss ⟨k-i,by omega,nz⟩
+    have pos : k-(k-i) = i := by omega
+    rw [row (k-i) (by omega),pos] at z
+    have eq : p i x = ∑ j < k+1, a j*(if j = i then 1 else 0) := by
+      rw [expand (p i) (lin i hi)]
+      apply sum_below.congr
+      intro j hj
+      rw [hit i hi j hj]
+      by_cases same : i = j
+      · rw [if_pos same,if_pos (by omega)]
+      rw [if_neg same,if_neg (by omega)]
+    rw [eq,sl2.entry.real (k+1) a i hi] at z
+    linear_combination ((-1 : ℝ)^(k-i))*z - (a i)*(pairing.sign (k-i))
+  apply live
+  apply V.sep
+  intro l
+  rw [expand (c l) (V.lin l),V.zero]
+  apply sum_below.eq_zero.real
+  intro i hi
+  rw [dead i hi]
+  ring
+
++ pairing.block (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (v : α) (k : ℕ) (X : string.Head.real m o c E F H k v) (live : v ≠ o) :
+    ∃ P K, sl2.Stable.real m o E F P ∧ sl2.simple.real m o E F P ∧
+      (∀ j ≤ k, P (function.iterate F j v)) ∧ pairing.On m o F H P K
+  have V := A.space
+  obtain ⟨P,p,simple,contains,span⟩ := sl2.string_generated.real m o c E F H A v k X.top X.wt X.bot
+  obtain ⟨liveF,wtF⟩ := linear.lines m o c E F H A k v X live
+  set u := fun i => function.iterate F i v with du
+  have nz : ∀ i < k+1, u i ≠ o := by intro i hi; rw [du]; exact liveF i hi
+  have wt : ∀ i < k+1, H (u i) = m (linear.weight k i) 0 (u i) o := by intro i hi; rw [du]; exact wtF i hi
+  have diff : ∀ i < k+1, ∀ j < k+1, linear.weight k i = linear.weight k j → i = j := by
+    intro i hi j hj eq
+    have same := linear.balance k k i j eq
+    omega
+  have free : string.free.real m (k+1) u := by
+    unfold string.free.real
+    intro i hi
+    obtain ⟨f,lf,hit,zero⟩ := linear.isolate m o c V H A.hm (k+1) u (linear.weight k) nz wt diff i hi (k+1) (by omega)
+    refine ⟨f,lf,hit,?_⟩
+    intro j hj
+    exact zero j (by omega) (by omega) _ (wt j (by omega))
+  obtain ⟨K,left,right,zo,oz,anti,detect⟩ := pairing.gram m o c V u k free
+  have ho : H o = o := by
+    apply V.sep
+    intro i
+    have eq := A.ef i o
+    rw [A.fo,A.eo,A.fo,V.zero] at eq
+    rw [V.zero]
+    linear_combination -eq
+  refine ⟨P,K,p,simple,contains,?_,?_,?_,?_,?_,?_,?_⟩
+  · intro a b x y z px py pz
+    rw [left]
+  · intro a b z x y pz px py
+    rw [right]
+  · intro x px
+    rw [zo]
+  · intro x px
+    rw [oz]
+  · apply pairing.skew m o u k P span K left right zo oz F A.fm A.fo
+    intro i hi j hj
+    have step : ∀ l, F (u l) = u (l+1) := by intro l; rw [du,function.iterate_succ]
+    have bot : u (k+1) = o := by rw [du,X.bot]
+    rw [step,step]
+    by_cases a : i = k
+    · rw [a,bot,zo]
+      by_cases b : j = k
+      · rw [b,bot,oz]
+        ring
+      rw [anti k (by omega) (j+1) (by omega),if_neg (by omega)]
+      ring
+    rw [anti (i+1) (by omega) j hj]
+    by_cases b : j = k
+    · rw [b,bot,oz,if_neg (by omega)]
+      ring
+    rw [anti i hi (j+1) (by omega)]
+    by_cases eq : i+1+j = k
+    · rw [if_pos eq,if_pos (by omega),pow_succ.real]
+      ring
+    rw [if_neg eq,if_neg (by omega)]
+    ring
+  · apply pairing.skew m o u k P span K left right zo oz H A.hm ho
+    intro i hi j hj
+    rw [wt i (by omega),wt j (by omega),left,right,anti i hi j hj]
+    by_cases eq : i+j = k
+    · have val : linear.weight k i + linear.weight k j = 0 := by
+        rw [← eq,linear.weight,carrier.add]
+        ring
+      rw [if_pos eq]
+      linear_combination ((-1 : ℝ)^i)*val
+    rw [if_neg eq]
+    ring
+  intro x px nx
+  obtain ⟨i,hi,hit⟩ := detect x (span x px) nx
+  exact ⟨u i,by rw [du]; exact contains i hi,hit⟩
+
+-- Choose a spanning frame from the irreducible strings. If the next
+-- vector is missing, its entire simple summand is disjoint from the
+-- partial sum. No global decomposition or nonsingular form is input.
++ pairing.exists (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (n : ℕ) (D : sl2.Dimension.real m o n) : ∃ K, string.Form.real m o F H K
+  have V := A.space
+  set S := fun x => ∃ P K, sl2.Stable.real m o E F P ∧ sl2.simple.real m o E F P ∧
+    pairing.On m o F H P K ∧ P x with hs
+  have span : ∀ R : α → Prop, R o → (∀ a b x y, R x → R y → R (m a b x y)) → (∀ x, S x → R x) → ∀ x, R x := by
+    intro R ro add sel
+    apply sl2.decompose.real m o c E F H A (sl2.finite.real m o c V n D E A.em) (sl2.finite.real m o c V n D F A.fm) R ro add
+    intro v k top wt bot i hi
+    by_cases dead : v = o
+    · rw [dead,function.iterate_fixed F o A.fo]
+      exact ro
+    obtain ⟨P,K,p,s,all,B⟩ := pairing.block m o c E F H A v k ⟨top,wt,bot⟩ dead
+    apply sel
+    rw [hs]
+    exact ⟨P,K,p,s,B,all i hi⟩
+  obtain ⟨e,t,sel,lin,diag,frame⟩ := sl2.select.real m o c V n D S span
+  have right : ∀ x, m 1 1 x o = x := by
+    intro x
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  have left : ∀ x, m 1 1 o x = x := by
+    intro x
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  have build : ∀ k ≤ n, ∃ P K, sl2.Stable.real m o E F P ∧ pairing.On m o F H P K ∧
+      ∀ i < k, P (e i) := by
+    intro k
+    induction k with hk k ih hk
+    · use (fun x => x = o), (fun x y => (0 : ℝ))
+      refine ⟨⟨by rfl,?_,?_,?_⟩,?_,by intro i hi; omega⟩
+      · intro a b x y dx dy
+        apply V.sep
+        intro i
+        rw [dx,dy,V.lin,V.zero]
+        ring
+      · intro x dx
+        rw [dx,A.eo]
+      · intro x dx
+        rw [dx,A.fo]
+      refine ⟨?_,?_,?_,?_,?_,?_,?_⟩
+      · intro a b x y z px py pz; ring
+      · intro a b x y z px py pz; ring
+      · intro x px; rfl
+      · intro x px; rfl
+      · intro x y px py; ring
+      · intro x y px py; ring
+      intro x px nx
+      exfalso
+      exact nx px
+    rw [succ_eq_add_one.nat] at hk ⊢
+    obtain ⟨P,K,p,B,old⟩ := ih (by omega)
+    by_cases hit : P (e k)
+    · refine ⟨P,K,p,B,?_⟩
+      intro i hi
+      by_cases last : i = k
+      · rw [last]
+        exact hit
+      exact old i (by omega)
+    have sk := sel k (by omega)
+    rw [hs] at sk
+    obtain ⟨Q,T,q,simple,C,mem⟩ := sk
+    have dis : ∀ x, P x → Q x → x = o := by
+      intro x px qx
+      by_contra live
+      unfold sl2.simple.real at simple
+      exact hit (simple P p x qx px live (e k) mem)
+    obtain ⟨L,good⟩ := pairing.join m o c E F H A P Q p q dis K T B C
+    refine ⟨sl2.join.real m P Q,L,sl2.sum_stable.real m o c E F H A P Q p q,good,?_⟩
+    intro j hj
+    unfold sl2.join.real
+    by_cases last : j = k
+    · rw [last]
+      exact ⟨o,e k,p.zero,mem,left _⟩
+    exact ⟨e j,o,old j (by omega),q.zero,right _⟩
+  obtain ⟨P,K,p,B,all⟩ := build n (by omega)
+  have full : ∀ x, P x := by
+    intro x
+    have partial : ∀ k ≤ n, ∃ y, P y ∧ ∀ i, c i y = ∑ j < k, c i (e j)*t j x := by
+      intro k
+      induction k with hk k ih hk
+      · exact ⟨o,p.zero,by intro i; rw [sum_below_zero,V.zero]⟩
+      rw [succ_eq_add_one.nat] at hk ⊢
+      obtain ⟨y,mem,rep⟩ := ih (by omega)
+      use m 1 (t k x) y (e k)
+      refine ⟨p.add _ _ _ _ mem (all k (by omega)),?_⟩
+      intro i
+      rw [sum_below_succ,V.lin,rep]
+      ring
+    obtain ⟨y,mem,rep⟩ := partial n (by omega)
+    have eq : y = x := by
+      apply V.sep
+      intro i
+      rw [rep,frame (c i) (V.lin i)]
+    rw [← eq]
+    exact mem
+  use K
+  refine ⟨?_,?_,?_,?_,?_,?_,?_⟩
+  · intro a b x y z; exact B.left a b x y z (full x) (full y) (full z)
+  · intro a b z x y; exact B.right a b z x y (full z) (full x) (full y)
+  · intro x; exact B.zo x (full x)
+  · intro x; exact B.oz x (full x)
+  · intro x y; exact B.step x y (full x) (full y)
+  · intro x y; exact B.diag x y (full x) (full y)
+  intro x nx
+  obtain ⟨y,py,hit⟩ := B.detect x (full x) nx
+  exact ⟨y,hit⟩
+
+-- A single preserved bilinear form suffices in the isometry families.
+-- In the general linear family the dimension inequality alone suffices.
+-> pairing.affordable (n r : ℕ) (m : ℝ → ℝ → β → β → β) (o : β) (R : α → β → β) : Prop :=
+  r*r ≤ n+1 ∨ ∃ K : β → β → ℝ,
+    (∀ a b x y z, K (m a b x y) z = a*K x z+b*K y z) ∧
+    (∀ a b z x y, K z (m a b x y) = a*K z x+b*K z y) ∧
+    (∀ x, x ≠ o → ∃ y, K y x ≠ 0) ∧
+    (∀ u x y, K (R u x) y = -K x (R u y)) ∧ carrier.cost n r R K
+
++ pairing.realize (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (n r : ℕ) (D : sl2.Dimension.real m o r) (R : α → β → β)
+    (e h : α) (df : F = carrier.neg m o (R e)) (dh : H = carrier.neg m o (R h))
+    (cost : pairing.affordable n r m o R) :
+    ∃ K, string.Form.real m o F H K ∧ carrier.cost n r R K
+  unfold pairing.affordable at cost
+  obtain general | ⟨K,left,right,detect,skew,price⟩ := cost
+  · obtain ⟨B,form⟩ := pairing.exists m o c E F H A r D
+    refine ⟨B,form,?_⟩
+    unfold carrier.cost
+    left
+    exact general
+  have zero : m 0 0 o o = o := by
+    apply A.space.sep
+    intro i
+    rw [A.space.lin,A.space.zero]
+    ring
+  refine ⟨K,⟨left,right,?_,?_,?_,?_,detect⟩,price⟩
+  · intro x
+    have eq := left 0 0 o o x
+    rw [zero] at eq
+    linear_combination eq
+  · intro x
+    have eq := right 0 0 x o o
+    rw [zero] at eq
+    linear_combination eq
+  · intro x y
+    rw [df,carrier.neg,left,right,skew]
+    ring
+  intro x y
+  rw [dh,carrier.neg,left,right,skew]
+  ring
+
++ pairing.model.real (mix : ℝ → ℝ → α → α → α) (z : α) (c : ℕ → α → ℝ) (br : α → α → α)
+    (L : sl2.Lie.real mix z c br)
+    (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ) (R : α → β → β)
+    (model : carrier.Linear.real mix z br m o d R)
+    (n r : ℕ) (D : sl2.Dimension.real m o r) (cost : pairing.affordable n r m o R) :
+    carrier.Model.real mix z br n m o d R
+  refine ⟨model.space,model.act,model.lin,model.comm,model.live,r,D,?_⟩
+  intro e f h he hf ef
+  obtain ⟨P,hf2,simple⟩ := carrier.restrict.real mix z c br L m o d R model f h hf
+  have two : sl2.num.real 2 = 2 := by rfl
+  have he2 : br h e = mix (sl2.num.real 2) 0 e z := by rw [two,he]
+  have A := carrier.action br z (fun k u => mix (sl2.num.real k) 0 u z) m o d R P e f h he2 hf2 ef
+  exact pairing.realize m o d _ _ _ A n r D R e h (by rfl) (by rfl) cost
+
++ pairing.model.rat (mix : ℚ → ℚ → α → α → α) (z : α) (c : ℕ → α → ℚ) (br : α → α → α)
+    (L : sl2.Lie.rat mix z c br)
+    (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ) (R : α → β → β)
+    (model : carrier.Linear.rat mix z br m o d R)
+    (n r : ℕ) (D : sl2.Dimension.real m o r) (cost : pairing.affordable n r m o R) :
+    carrier.Model.rat mix z br n m o d R
+  refine ⟨model.space,model.act,model.lin,model.comm,model.live,r,D,?_⟩
+  intro e f h he hf ef
+  obtain ⟨P,hf2,simple⟩ := carrier.restrict.rat mix z c br L m o d R model f h hf
+  have two : sl2.num.rat 2 = 2 := by rfl
+  have he2 : br h e = mix (sl2.num.rat 2) 0 e z := by rw [two,he]
+  have A := carrier.action br z (fun k u => mix (sl2.num.rat k) 0 u z) m o d R P e f h he2 hf2 ef
+  exact pairing.realize m o d _ _ _ A n r D R e h (by rfl) (by rfl) cost

@@ -810,7 +810,7 @@ currently use one copy and require a three-dimensional stabilizer.
 
 Use `--prove-input --bounds` for the interval containing the minimum
 dimension of a simple extension. Use `--prove-input --classified`
-to include two conditional proofs that the upper endpoint is sharp.
+to include three conditional proofs that the upper endpoint is sharp.
 Plain `--prove-input` still requires an unconditional exact minimum.
 Write Vₖ for the sl₂ string of dimension k+1.
 
@@ -862,6 +862,24 @@ multiple of e by invariance of K. Moving two lowering operators
 to the first slot gives [F²y,Fᵏ⁻³x]. Both factors commute with Fx,
 contradicting [e,Fx] = kx by Jacobi. This proves the two lower endpoints.
 
+**Dimension of a representation.** In either mode the generated
+[`linearBound`](../../prelude/algebra/sl2_linear.sat) applies to any
+nontrivial representation of a competing simple Lie algebra. Its
+kernel is zero by simplicity. A complex space of dimension r is
+encoded by 2r real dimensions and a commuting real-linear operator
+J with J² = −1. No invariant form or real basis for the complex action
+is required.
+
+Write T for the image of the marked vector of weight k. Pick a string
+Vₐ on which T acts nontrivially and the first index i with TFⁱx ≠ 0.
+Since T commutes with the raising operator, TFⁱx starts a string Vᵦ
+with b+2i = a+k. In particular a+b ≥ k. At k = 5 the two strings have
+opposite parities, so all their weights are distinct and r ≥ 7.
+At k = 8 at least one has length ≥ 5. The independence proof separates
+weights by polynomials in H. With J present each surviving line
+supplies two independent real coordinates. Under the additional
+type A inequality r² ≤ n+1, `linearCost` gives n ≥ 48 and n ≥ 24.
+
 **From a representation.** The extra `representationBound` theorem
 uses [`carrier.Model`](../../prelude/algebra/sl2_realization.sat).
 It requires a nonzero bilinear Lie action on a real space of dimension r.
@@ -874,6 +892,26 @@ nontrivially. Satori finds two strings detecting a nonzero entry,
 derives the tensor recurrences from the commutator and proves the
 parity and multiplicity constraints by rank. This gives
 `carrier.from_simple` without a supplied weight basis or decomposition.
+
+**Constructing a compatible form.** [`pairing.exists`](../../prelude/algebra/sl2_form.sat)
+derives the exact `string.Form` interface for every finite-dimensional
+real split sl₂ action. The proof constructs dual coordinates on each
+string and puts alternating signs along the opposite diagonal of the
+Gram matrix. Simplicity of each string permits adjoining it whenever
+the next frame vector lies outside the current sum. Projection onto
+the two disjoint summands transports the two forms to their direct sum.
+The theorem proves nondegeneracy and the two skew-adjoint identities
+for F and H. In `carrier.action` these operators are −R(e) and −R(h).
+It imposes no global symmetry type on the resulting pairing.
+
+The third conditional proof, `smallBound`, uses `abstractBound` first.
+Only a hypothetical competitor of dimension **18–35** for the quintic
+or **15–23** for the octic needs to supply a representation. The
+type A branch accepts a nonzero real or complex action with r² ≤ n+1.
+The real branch accepts that cost or a single preserved nondegenerate
+form with the isometry cost above. `pairing.model` produces
+`carrier.Model` from the real data. Existence of an action meeting one
+of these budgets in the remaining interval is still a hypothesis.
 
 **From matrix coordinates.** The separate `classifiedBound` assumes
 [`carrier.Matrix`](../../prelude/algebra/sl2_carrier.sat) for every
@@ -897,10 +935,8 @@ give z(i+1,j)+z(i,j+1)=0. The prelude then proves the following.
   kills its neighbors. In the symmetric square the remaining offset
   is 1, where the two equal coefficients sum to zero.
 
-**External step.** Existence of the small module with the required
-form and cost is still external. A small complex module need not have
-a real realization of the same dimension. The coordinate route also
-allows real and imaginary parts after scalar extension.
+**External classification step.** The coordinate route allows
+real and imaginary parts after scalar extension.
 To apply this to an arbitrary finite-dimensional
 simple competitor over ℚ or ℝ, extend scalars to ℂ and project onto a
 simple factor. The restriction of a nonzero projection to the original
@@ -928,6 +964,40 @@ It counts the weights in the tensor square, symmetric square or exterior
 square and subtracts the multiplicity at k+2 from that at k. At the
 quintic minimum both sp₈ and so₉ qualify. At the octic minimum the only
 qualifying classical family is sl₅.
+
+##### Unitary competitors
+
+The statement that *every* competitor admits a real representation
+within the `carrier.Model` budget is false. The following two
+competitors contain the marked triple and module.
+
+| Input | Simple real algebra | Ambient dimension | Complex defining dimension | Minimum nontrivial real dimension | Largest real dimension allowed by the budget |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Quintic | su(4,3) | 48 | 7 | 14 | 10 |
+| Octic | su(3,2) | 24 | 5 | 10 | 7 |
+
+[UnitaryCertificate](../../lib/unitary_certificate.w) compresses the
+marked matrices, retaining one trivial line in the odd case. It solves
+AᵀB + BA = 0 on the irreducible block. A symmetric B gives the real
+part of a Hermitian form G, and an alternating B contributes iB.
+The trivial line has norm one. It tries the skew-Hermitian projections
+of X and iX, retaining a projection with a left inverse on the full
+marked space. The emitted proofs check recovery, the bracket and
+module restrictions, trace zero, Hermitian symmetry, invertibility
+and preservation of G. The [independent harness](carrier_checks.rb)
+checks G² = I and trace G = 1, hence the signatures in the table.
+It closes the real span of the generators under commutators, reaching
+the full dimension in each case.
+
+The identification of these algebras as simple real forms of slᵣ(ℂ)
+uses [Etingof, §§40–42](https://live.ocw.mit.edu/courses/18-755-lie-groups-and-lie-algebras-ii-spring-2024/mit18_755_s24_lec_full.pdf).
+The real representation minima use [Ólafsson and Quiroga-Barranco,
+Lemma A.1](https://archive.intlpress.com/site/pub/files/_fulltext/journals/ajm/2017/0021/0005/AJM-2017-0021-0005-a005.pdf#page=27)
+and complete reducibility. These results are external. The kernel
+theorem `linear.no_model` takes the real minimum as an explicit premise
+and rules out every cost branch. Both examples attain the sharp
+representation bounds over ℂ. Neither lies strictly below the known
+extension dimension, so they leave the `smallBound` question open.
 
 #### The binary cubic
 

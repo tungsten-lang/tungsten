@@ -404,21 +404,25 @@ Separate audits cover complete reducibility and the finite rank argument.
 Negative tests change the intertwining identities, the embedding
 hypotheses and the dimension lower bound.
 
-Both suites also run eight [dimension tests](carrier_checks.rb) on the
+Both suites also run ten [dimension tests](carrier_checks.rb) on the
 [binary quintic and octic](EXCEPTIONAL.md#binary-quintic-and-octic).
-Each runs over ℚ and ℝ, after a rational shear and after a real
-coordinate permutation. Each proves an unconditional interval, 18–36
-or 15–24. The first three presentations also prove conditional sharp
-bounds from matrix coordinates and from a small representation.
-The permuted case uses `--bounds` alone. The harness reads the
+Each runs over ℚ and ℝ, after a rational shear, a real coordinate
+permutation and a signed rational rescaling with an axis swap.
+Each proves an unconditional interval, 18–36 or 15–24. The first three
+presentations use `--classified` to check the conditional proofs too.
+The last two use `--bounds` alone. The harness reads the
 marked generators and the adjoint character from the printed brackets
 and verifies the Cartan matrix, Weyl group and simplicity witnesses.
 It checks 95 classical characters for the quintic and 47 for the octic
 by taking differences of weight multiplicities.
-It audits the multiplicity, realization and Jacobi arguments, weakens
-hypotheses and increases claimed lower bounds to check rejection.
+It independently reads the complex matrices, checks the signature and
+closes their real Lie span in exact rational arithmetic. The results
+have dimensions 48 for su(4,3) and 24 for su(3,2). The harness audits
+the multiplicity, pairing, representation and Jacobi arguments. It
+also weakens hypotheses, raises claimed lower bounds and damages
+the Hermitian identities to check rejection.
 
-Use `ruby "$D/run.rb" --carriers /tmp/satori` for those eight cases and
+Use `ruby "$D/run.rb" --carriers /tmp/satori` for those ten cases and
 four search checks shared with `--input`. These cover automatic
 deepening through height five, the 55-dimensional B₅ construction on
 five copies and impossibility proofs for the binary cubic on five and

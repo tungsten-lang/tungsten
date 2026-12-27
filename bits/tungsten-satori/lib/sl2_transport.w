@@ -77,12 +77,24 @@
     @lines.push("+ [@grade].[law] (mix : [@field] → [@field] → α → α → α) (o : α) (c : ℕ → α → [@field]) (br : α → α → α)")
     if law == "marked"
       @lines.push("    (V : sl2.Space.[@kind] mix o c)")
+    elsif law == "linearBound"
+      @lines.push("    (L : sl2.Lie.[@kind] mix o c br)")
+      @lines.push("    (m : ℝ → ℝ → β → β → β) (zero : β) (d : ℕ → β → ℝ) (R : α → β → β)")
+      @lines.push("    (rep : carrier.Linear.[@kind] mix o br m zero d R)")
+      @lines.push("    (dim r : ℕ) (D : sl2.Dimension.real m zero dim)")
+      @lines.push("    (size : dim = r ∨ (dim = r+r ∧ ∃ J, linear.Imag m zero J ∧ ∀ u x, R u (J x) = J (R u x)))")
     elsif law == "representationBound"
       @lines.push("    (L : sl2.Lie.[@kind] mix o c br) (n : ℕ)")
       @lines.push("    (m : ℝ → ℝ → β → β → β) (zero : β) (d : ℕ → β → ℝ) (R : α → β → β)")
       @lines.push("    (model : carrier.Model.[@kind] mix o br n m zero d R)")
-    elsif law == "abstractBound"
+    elsif law == "abstractBound" || law == "smallBound"
       @lines.push("    (L : sl2.Lie.[@kind] mix o c br) (n : ℕ) (D : sl2.Dimension.[@kind] mix o n)")
+      if law == "smallBound"
+        @lines.push("    (small : "+abstract_floor().to_s+" ≤ n → n < [@carrier] →")
+        @lines.push("      ∃ (m : ℝ → ℝ → β → β → β) (zero : β) (d : ℕ → β → ℝ) (R : α → β → β) (dim r : ℕ),")
+        @lines.push("        carrier.Linear.[@kind] mix o br m zero d R ∧ sl2.Dimension.real m zero dim ∧")
+        @lines.push("        ((r*r ≤ n+1 ∧ (dim = r ∨ (dim = r+r ∧ ∃ J, linear.Imag m zero J ∧ ∀ u x, R u (J x) = J (R u x)))) ∨")
+        @lines.push("          pairing.affordable n dim m zero R))")
     elsif @carrier != nil
       @lines.push("    (V : sl2.Space.[@kind] mix o c) (n : ℕ)")
       @lines.push("    (classified : ∀ e f h, br h e = mix 2 0 e o → br h f = mix (-2) 0 f o → br e f = h →")
@@ -107,7 +119,9 @@
     @lines.push("    (aa : ∀ p q, br (A p) (A q) = A ([b] p q))")
     target = law == "abstractBound" ? abstract_floor() : (@carrier || (@d == 4 ? 14 : @d+3))
     az = "    (az : ∀ p x, br (A p) (Z x) = Z ([r] p x))"
-    if law == "marked"
+    if law == "linearBound"
+      @lines.push(az+" : "+linear_floor().to_s+" ≤ r")
+    elsif law == "marked"
       @lines.push(az+" :")
       @lines.push("    ∃ e f h v, br h e = mix 2 0 e o ∧ br h f = mix (-2) 0 f o ∧ br e f = h ∧")
       @lines.push("      v ≠ o ∧ br e v = o ∧ br h v = mix (sl2.num.[@kind] "+(@d-1).to_s+") 0 v o")
@@ -239,6 +253,9 @@
   -> abstract_floor()
     @d == 6 ? 18 : 15
 
+  -> linear_floor()
+    @d == 6 ? 7 : 5
+
   # Recover the triple and highest vector just once. Keep the absolute
   # interval independent of both conditional proofs of sharpness.
   -> carrier_bound(classified)
@@ -272,6 +289,13 @@
     floor = abstract_floor()
     @lines.push("  exact gap.bound.[@kind] mix o c br L n D e f h v t1 t2 t3 live t4 [k] t5 [floor] (by [branch]; constructor <;> rfl)")
     @lines.push("-- [@grade] simple dimension bounds [floor] to [@carrier]")
+    assumptions("linearBound",s+".sourceBracket",s+".sourceAction")
+    @lines.push(mark+"L.space"+args)
+    r = linear_floor()
+    @lines.push("  exact linear.simple.[@kind] mix o c br L m zero d R rep e f h v t1 t2 t3 live t4 [k] t5 dim r D size [r] (by [branch]; constructor <;> rfl)")
+    @lines.push("+ [@grade].linearCost (r n : ℕ) (rank : [r] ≤ r) (cost : r*r ≤ n+1) : "+(r*r-1).to_s+" ≤ n")
+    @lines.push("  have sq := carrier.square r [r] rank")
+    @lines.push("  omega")
     if classified
       assumptions("classifiedBound",s+".sourceBracket",s+".sourceAction")
       @lines.push(mark+"V"+args)
@@ -280,6 +304,18 @@
       assumptions("representationBound",s+".sourceBracket",s+".sourceAction")
       @lines.push("  have classified := carrier.from_simple.[@kind] mix o c br L n m zero d R model")
       @lines.push("  exact [@grade].classifiedBound mix o c br L.space n classified"+args)
+      # Only smaller competitors need a realization. Allow a complex
+      # defining action in type A even when no such real action fits.
+      assumptions("smallBound",s+".sourceBracket",s+".sourceAction")
+      @lines.push("  have lower := [@grade].abstractBound mix o c br L n D"+args)
+      @lines.push("  by_contra miss")
+      @lines.push("  obtain ⟨m,zero,d,R,dim,r,rep,frame,price⟩ := small lower (by omega)")
+      @lines.push("  obtain ⟨cost,size⟩ | form := price")
+      @lines.push("  · have rank := [@grade].linearBound mix o c br L m zero d R rep dim r frame size"+args)
+      @lines.push("    have bound := [@grade].linearCost r n rank cost")
+      @lines.push("    omega")
+      @lines.push("  have model := pairing.model.[@kind] mix o c br L m zero d R rep n dim frame form")
+      @lines.push("  exact miss ([@grade].representationBound mix o c br L n m zero d R model"+args+")")
 
   # When one copy attains m+d, use the computed projector to prove
   # that the sum map has zero kernel. Faithfulness of H follows by

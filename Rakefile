@@ -330,6 +330,7 @@ namespace :test do
   desc "Run build-store garbage-collection retention contracts"
   task :cache_gc do
     run_command "bash", File.join(ROOT, "scripts/test-cache-gc.sh")
+    run_command "bash", File.join(ROOT, "scripts/test-cache-renewal.sh")
   end
 
   desc "Verify compiler artifacts go to the shared build store and are keyed by content"

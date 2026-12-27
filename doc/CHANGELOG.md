@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **One search of the shared cache an hour, not one for every link** — to keep
+  the age sweep away from entries in use, each link searched the whole of
+  `~/.tungsten/cache/compile` in the background. With hundreds of thousands of
+  entries a test suite started searches faster than they finished: 275 at once
+  blocked the directory for every checkout. A stamp now limits the search to
+  one an hour. `scripts/test-cache-renewal.sh`.
 - **Small constant loops are written out** — in a `--release` build a loop of
   at most eight turns, with a counter that starts and ends at constants, is
   replaced by its turns in order, together with the loops inside it, also when

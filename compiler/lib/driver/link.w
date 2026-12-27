@@ -1304,6 +1304,9 @@
 # parsed-source entries the loader restored, and this compiler's Core,
 # library and function-text snapshots and target probes. Nothing in the
 # store compares these mtimes with a source's, so renewing is always safe.
+# The snapshots and probes are found by name in a directory that can hold
+# hundreds of thousands of entries, so that search runs once an hour, guarded
+# by a stamp: one for every link piled up by the hundreds during a test suite.
 -> dev_runtime_renew(paths)
   raw_path = env("PATH")
   return nil if raw_path == nil || raw_path == ""
@@ -1326,12 +1329,13 @@
   cache_dir = compiler_cache_dir()
   identity = g_incremental[:persistent_identity]
   if cache_dir != nil
-    cmd << "find "
+    stamp = dev_runtime_shell_quote(cache_dir + "/.renewed-" + (identity == nil ? "probes" : identity))
+    cmd << "find " + stamp + " -mmin -60 | grep -q . || { touch " + stamp + "; find "
     cmd << dev_runtime_shell_quote(cache_dir)
     cmd << " -maxdepth 1 -type f \\( -name 'target-probe-*' -o -name 'native-arm-cpu-*'"
     if identity != nil
       cmd << " -o -name 'core-wire-" + identity + "-*' -o -name 'library-wire-v1-" + identity + "-*' -o -name 'core-render-v1-" + identity + "-*'"
-    cmd << " \\) -mtime +0 -exec touch {} + ; "
+    cmd << " \\) -mtime +0 -exec touch {} + ; } ; "
   cmd << "true) >/dev/null 2>&1 &"
   system(cmd.to_s())
   nil

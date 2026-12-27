@@ -468,8 +468,8 @@ namespace :test do
   desc "Run compiled/interpreted Tungsten specs, including core runtime specs (SPEC_PART=I/N runs one share)"
   task :tungsten do
     scripts = %w[test-bit-count-intrinsics test-carry-unroll test-loop-lanes test-reverse-loops test-float-params
-                 test-small-loops test-array-params test-integer-elementwise-fusion test-gpu-dialects
-                 test-native-arm-crypto-features
+                 test-small-loops test-frozen-arrays test-array-params test-integer-elementwise-fusion
+                 test-gpu-dialects test-native-arm-crypto-features
                  test-raw-static-machine-return-wire test-multi-assign-swap-wire
                  test-small-array-wide-element-boxing-wire test-small-matrix-wire]
     scripts = [] unless first_spec_part?

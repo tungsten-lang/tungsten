@@ -312,7 +312,14 @@ tightly than `∪`. Set operations produce new sets.
 - **Bool**: `true`, `false`
 - **Nil**: `nil` — reading a name nothing defines is a compile error, not nil
 - **Symbol**: `:name`
-- **Array**: `[1, 2, 3]`
+- **Array**: `[1, 2, 3]`. A range slice shares its elements with the array:
+  after `s = a[1..3]`, `s[0] = 9` changes `a[1]`, and a write to `a` shows in
+  `s` (typed arrays too). A slice that grows (`push`, `unshift`, `insert`)
+  gets elements of its own. `a[1..3].dup` is a copy. `a[1..3].freeze` is
+  read-only: a write raises `FrozenError`, while `a` stays writable and the
+  slice shows its changes. `freeze` also freezes the arrays and hashes inside,
+  which the original holds too. Never pass a slice and its original as two
+  typed array parameters of a function that stores into one of them.
 - **Hash**: `{key: value}`
 - **Range**: `1..10`, `1...10`
 - **ByteArray**: `« ff 00 a5 »` (hex bytes)

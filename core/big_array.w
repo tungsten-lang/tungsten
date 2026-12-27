@@ -26,6 +26,12 @@
   -> __enumerable_iteration_mode
     1
 
+  -> freeze
+    ccall("w_freeze", self)
+
+  -> frozen?
+    ccall("w_frozen_p", self)
+
   # Inline w_int's overwhelmingly common signed-i48 arm while preserving its
   # canonical BigInt fallback for every other signed-i64 header pattern. The
   # explicit signed annotation matters because the layout view is u64 while

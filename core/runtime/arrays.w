@@ -1252,7 +1252,7 @@ fn __big_array_param_view(arr, site_v) (i64, i64) i64
     w_raise(w_str_concat(site_v, wvalue_bits(", but received a BigArray with more than INT32_MAX elements, which a typed-array parameter cannot view")))
   ap = calloc(1, 24) ## i64
   am = WArrayMetaView.at(ap)
-  am$flags = 4
+  am$flags = 4 | (bm$flags & 32)
   am$ebits = bm$ebits
   am$start = bm$start ## i32
   am$size = bm$size ## i32
@@ -1608,13 +1608,19 @@ fn __arr_detach_or_grow(arr, ap, min_cap) (i64, i64, i64) i64
   st_i = am$start ## i64
   old_slots = am$slots ## i64
   owner = __gc_array_owner(ap)
+  # Slices of this array move with it to the new storage: every slot keeps
+  # its place, also one before `start` or past the end, which a slice taken
+  # before a shift or pop still shows.
+  sliced = (am$flags & 4) == 0 && w_rt_array_has_views(arr) != 0
+  if sliced
+    min_cap += st_i
   ncap = __array_next_cap(am$cap ## i64)
   while ncap < min_cap
     ncap = __array_next_cap(ncap)
   nbytes = __array_byte_size(eb, ncap)
   if nbytes <= 0
     nbytes = 8 ## i64
-  if (am$flags & 76) == 0 && st_i == 0
+  if (am$flags & 76) == 0 && (st_i == 0 || sliced)
     nslots = __gc_buffer_resize(owner, old_slots, nbytes)
     am$slots = nslots ## u64
     am$cap = ncap ## i32
@@ -1622,7 +1628,10 @@ fn __arr_detach_or_grow(arr, ap, min_cap) (i64, i64, i64) i64
       w_views_after_realloc(arr, old_slots, nslots)
     return nslots
   nslots = __gc_buffer_alloc(owner, nbytes, true)
-  if sz > 0
+  if sliced
+    memcpy(nslots, old_slots, __array_byte_size(eb, am$cap ## i64))
+    w_views_after_realloc(arr, old_slots, nslots)
+  elsif sz > 0
     sb = __ebits_storage_bits(eb)
     if sb >= 8
       bpe = sb >> 3
@@ -1637,13 +1646,13 @@ fn __arr_detach_or_grow(arr, ap, min_cap) (i64, i64, i64) i64
     __arr_release_backing(ap, true)
   elsif (old_flags & 4) != 0
     __view_unregister(arr)
-  elsif (old_flags & 78) == 2 && w_rt_array_has_views(arr) == 0
+  elsif (old_flags & 78) == 2
     __gc_buffer_free(owner, old_slots)
   # A former inline buffer can reuse its first slot for the owner pointer.
   if eb == 65 && (old_flags & 68) == 64 && old_slots == ap + 24 && am$cap > 0
     am$encoding_id = am$encoding_id | 16
   am$slots = nslots ## u64
-  am$start = 0
+  am$start = 0 if !sliced
   am$cap = ncap ## i32
   am$flags = ((old_flags & 160) | 2) ## u8
   nslots
@@ -1653,7 +1662,7 @@ fn w_array_fill(arr, val) (i64, i64) i64
   ap = __as_array_checked(arr)
   am = WArrayMetaView.at(ap)
   if (am$flags & 32) != 0
-    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+    w_frozen_array_error()
   __arr_writable(ap)
   sz = am$size ## i64
   if sz <= 0
@@ -1692,7 +1701,7 @@ fn w_array_push(arr, val) (i64, i64) i64
   ap = __as_array_checked(arr)
   am = WArrayMetaView.at(ap)
   if (am$flags & 32) != 0
-    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+    w_frozen_array_error()
   st_i = am$start ## i64
   sz = am$size ## i64
   if (am$flags & 4) != 0 || st_i + sz >= (am$cap ## i64)
@@ -1707,7 +1716,7 @@ fn w_array_pop(arr) (i64) i64
   ap = __as_array_checked(arr)
   am = WArrayMetaView.at(ap)
   if (am$flags & 32) != 0
-    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+    w_frozen_array_error()
   sz = am$size ## i64
   if sz <= 0
     return 0
@@ -1720,7 +1729,7 @@ fn w_array_shift(arr) (i64) i64
   ap = __as_array_checked(arr)
   am = WArrayMetaView.at(ap)
   if (am$flags & 32) != 0
-    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+    w_frozen_array_error()
   sz = am$size ## i64
   if sz <= 0
     return 0
@@ -1736,7 +1745,7 @@ fn w_array_unshift(arr, val) (i64, i64) i64
   ap = __as_array_checked(arr)
   am = WArrayMetaView.at(ap)
   if (am$flags & 32) != 0
-    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+    w_frozen_array_error()
   eb = am$ebits ## i64
   st_i = am$start ## i64
   sz = am$size ## i64
@@ -1800,7 +1809,7 @@ fn w_array_set_i64(arr, idx_in, val) (i64, i64, i64) i64
   ap = __as_array_checked(arr)
   am = WArrayMetaView.at(ap)
   if (am$flags & 32) != 0
-    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+    w_frozen_array_error()
   sz = am$size ## i64
   i = idx_in < 0 ? (idx_in + sz) : idx_in
   if i < 0
@@ -2058,13 +2067,16 @@ fn w_big_array_subview(arr_val, lo, len) (i64, i64, i64) i64
   ln = s + len > sz ? (sz - s) : len
   eb = bm$ebits ## i64
   sb = __ebits_storage_bits(eb)
+  # A slice of a frozen array is frozen.
   if sb >= 8
-    return w_big_array_view((bm$slots ## i64) + (bm$start + s) * (sb >> 3), eb, ln)
+    out = w_big_array_view((bm$slots ## i64) + (bm$start + s) * (sb >> 3), eb, ln)
+    WBigArrayMetaView.at(out)$flags = 4 | (bm$flags & 32)
+    return out
   vp = calloc(1, 48) ## i64
   vm = WBigArrayMetaView.at(vp)
   vm$btype = 18
   vm$ebits = eb ## i8
-  vm$flags = 4
+  vm$flags = 4 | (bm$flags & 32)
   vm$start = bm$start + s
   vm$size = ln
   vm$cap = bm$start + s + ln
@@ -2113,6 +2125,8 @@ fn w_big_array_set(arr, index, val) (i64, i64, i64) i64
     i += sz
   if i < 0 || i >= sz
     w_raise_cstr_msg("IndexError: BigArray index out of bounds")
+  if (bm$flags & 32) != 0
+    w_frozen_array_error()
   __slots_store_wv(bm$slots ## i64, bm$start + i, bm$ebits ## i64, val)
 
 fn w_big_array_idx(arr, index) (i64, i64) i64
@@ -2136,6 +2150,8 @@ fn w_big_array_get_unchecked_raw(arr, i) (i64, i64) i64
 fn w_big_array_push(arr, val) (i64, i64) i64
   Tungsten.export!("w_big_array_push")
   bm = WBigArrayMetaView.at(__as_big_array_checked(arr))
+  if (bm$flags & 32) != 0
+    w_frozen_array_error()
   sz = bm$size
   eb = bm$ebits ## i64
   if bm$start + sz >= bm$cap
@@ -2992,7 +3008,7 @@ fn w_array_scale_float_bang(arr, scalar) (i64, i64) i64
   Tungsten.export!("w_array_scale_float_bang")
   am = WArrayMetaView.at(__as_array_checked(arr))
   if (am$flags & 32) != 0
-    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+    w_frozen_array_error()
   n = am$size ## i64
   eb = am$ebits ## i64
   sc = w_num_to_f64(scalar)

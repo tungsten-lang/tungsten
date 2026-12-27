@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **A range slice shares its elements on every engine, unless it is frozen** —
+  `s = a[1..3]` was a copy in the Ruby engine and shared memory in the others.
+  Now a write to `s` or `a` shows in the other everywhere, also for typed and
+  byte arrays. `a[1..3].freeze` asks for a read-only slice: a write raises
+  `FrozenError`, `a` stays writable, and the slice shows what is written
+  there. `doc/specification/04_semantics.md` has the rules for a changing
+  size. `spec/parity/array_slice_sharing_spec.w`.
+- **No store slips past a frozen array** — `Array` had no `freeze` in compiled
+  programs, and a typed parameter wrote into an array frozen as part of a
+  hash. Now every store raises, `clear` too, and the error is a `FrozenError`
+  object instead of a string. A program that freezes nothing compiles to the
+  same code as before. In one that does, a function that fills its array
+  parameters in a loop looks at them once, on entry, and any other loop once
+  before it starts, unless it calls something that might freeze. A store
+  elsewhere has a test of its own.
+  `compiler/lib/lowering/frozen_arrays.w`, `scripts/test-frozen-arrays.sh`.
+- **A slice stays with an array that grows** — `push` on a literal or a typed
+  array that had to move its elements left the slices behind with the old
+  ones.
 - **One array for two parameters is an error** — `--release` code relies on it
   that a function which stores into an array parameter gets separate arrays,
   as in Fortran, and until now nothing said so when a call broke the rule.

@@ -77,7 +77,7 @@ RUNTIME_CLASS_CONTRACTS = {
     native_ic: %w[[] []= get length push set subview],
     native_only: %w[[] []= get push set subview],
     dual_dispatch: %w[length],
-    source_fallback: %w[__enumerable_iteration_mode __replace_elements cap each empty? length mergesort! rotate rotate! shuffle shuffle! size sort sort!]
+    source_fallback: %w[__enumerable_iteration_mode __replace_elements cap each empty? freeze frozen? length mergesort! rotate rotate! shuffle shuffle! size sort sort!]
   },
   "SmallArray" => {
     path: "core/small_array.w",
@@ -265,7 +265,7 @@ RUNTIME_CLASS_CONTRACTS = {
     source_fallback: %w[
       __enumerable_append_to __enumerable_iteration_mode __flatten_into __mergesort_copy
       __replace_elements cap chunk_while clear compact concat copy cross csort data delete delete_at drop
-      dup each each_index empty? fill first flatten insert ipnsort join last length map! matmul_i8 matvec_i8 mean median mergesort! minmax
+      dup each each_index empty? fill first flatten freeze frozen? insert ipnsort join last length map! matmul_i8 matvec_i8 mean median mergesort! minmax
       norm normalize pythagorean raw_ptr reverse rotate rotate! scale scale! shuffle shuffle! size
       skasort slice_view sort sort! stable_sort stdev take to_a to_f32 to_f64 transpose
       tsort uniq variance wolfsort

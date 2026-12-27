@@ -1267,6 +1267,10 @@ fn __freeze_recursive(tls_addr, v) (i64, i64) i64
         __freeze_recursive(tls_addr, ptr_load_u64(slots, (st + i) << 3) ## i64)
         i += 1
     return 0
+  if __wv_is_big_array?(v)
+    bm = WBigArrayMetaView.at(v)
+    bm$flags = bm$flags | 32
+    return 0
   if !__wv_is_obj?(v)
     return 0
   p = v & -16
@@ -1308,7 +1312,7 @@ fn __freeze_recursive(tls_addr, v) (i64, i64) i64
 
 fn w_freeze(obj) (i64) i64
   Tungsten.export!("w_freeze")
-  if !__wv_is_obj?(obj) && !__wv_is_array?(obj)
+  if !__wv_is_obj?(obj) && !__wv_is_array?(obj) && !__wv_is_big_array?(obj)
     return obj
   tls_addr = __rt_tls()
   tls = WRtCoreTls.at(tls_addr)
@@ -1321,6 +1325,8 @@ fn w_frozen_p(obj) (i64) i64
   Tungsten.inline!
   if __wv_is_array?(obj)
     return (WArrayMetaView.at(__wv_arr_ptr(obj))$flags & 32) != 0 ? 2 : 1
+  if __wv_is_big_array?(obj)
+    return (WBigArrayMetaView.at(obj)$flags & 32) != 0 ? 2 : 1
   if !__wv_is_obj?(obj)
     return 2
   sub = obj & 15

@@ -79,6 +79,38 @@ Hashes iterate in **insertion order**, on every conforming engine. This is a gua
 
 Programs may rely on this order; conversely, programs must not rely on any relationship between iteration order and key hash values.
 
+### 4.2.4 Slices of arrays
+
+Indexing an array with a range answers a _slice_: an array that shares its elements with the original. A write to either shows in the other, on every engine and for boxed, typed and byte arrays alike:
+
+    a = [1, 2, 3, 4, 5]
+    s = a[1..3]
+    s[0] = 20                       # a is [1, 20, 3, 4, 5]
+    a[2] = 30                       # s is [20, 30, 4]
+
+A slice of a slice shares with the original too. `dup` answers a copy that shares nothing. A slice of a string is a value of its own.
+
+A slice shows fixed positions of the shared elements, and these rules hold when a size changes:
+
+* A slice that grows (`push`, `unshift`, `insert`, a store past its end) first moves to elements of its own. From then on it shares nothing.
+* A slice that shrinks (`pop`, `shift`, `delete_at`, `clear`) keeps sharing. `delete_at` moves the later elements of the slice down, which the original shows.
+* The original may grow and shrink without losing its slices. When it moves its elements (`unshift`, `insert`, `delete_at`, `sort!`), a slice shows what is at its positions afterwards. An element that the original has popped stays in the slice until something is stored in its place.
+
+`freeze` makes a slice read-only:
+
+    r = a[1..3].freeze
+    r[0] = 9                        # FrozenError: can't modify frozen Array
+    a[1] = 9                        # allowed, and r[0] is 9
+
+`freeze` marks one array, not the shared elements: the original stays writable, and so do its other slices. Freezing the original likewise leaves the slices cut before writable; a slice cut from a frozen array is frozen. `frozen?` tells about the receiver alone. A frozen array raises a `FrozenError` for every store and every method that changes it, also inside a function with a typed array parameter.
+
+Like `Hash#freeze`, it also freezes what the array holds: the arrays and hashes inside, at every depth. With `rows = [[1, 2], [3, 4], [5, 6]]`, `rows[0..1].freeze` freezes the first two rows, which `rows` holds as well. `rows[0] = [7]` is still allowed, `rows[0][0] = 7` is not.
+
+Two limits apply:
+
+* A slice and its original overlap. They **must not** be passed together to a function with typed array parameters that stores into one of them, because such a function may rely on its array parameters being separate. Two slices without a common element are separate.
+* A native function that writes through the address of an array's elements, such as a BLAS routine, a GPU kernel or a raw `ccall`, does not look at the mark.
+
 ## 4.3 Scoping and environments
 
 Names are resolved in an _environment_: a chain of variable maps with a current _self_ (the receiver of the active method).

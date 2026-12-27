@@ -2,8 +2,9 @@
 
 `Hash#freeze` marks the existing hash immutable and returns it. All aliases see
 the same state. `Hash#frozen?` reports the flag. Freezing is idempotent and also
-freezes nested hashes reachable through keys, values, and arrays; cycles are
-allowed. This does not make a hash copy.
+freezes the hashes and arrays reachable through keys, values, and arrays; cycles
+are allowed. This does not make a hash copy. `Array#freeze` works the same way;
+the _Semantics_ chapter (4.2.4) describes it together with slices.
 
 ```tungsten
 units = {"m" => true, "s" => true}

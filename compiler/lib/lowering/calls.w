@@ -1156,6 +1156,7 @@
     off_raw = lower_machine_int_expression(ctx, args[1], :i64)
     v_raw = lower_machine_int_expression(ctx, args[2], :u64)
     t = next_temp(wfn)
+    emit_frozen_check(ctx, arr_reg, args[0], node)
     emit_wire_typed_array_store_u64(wfn, arr_reg, off_raw, t, v_raw)
     stamp_alias_scope(ctx, wfn, args[0])
     return typed_value(:raw_i64, t)

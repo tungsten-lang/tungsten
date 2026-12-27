@@ -434,6 +434,11 @@
   static_cond = static_bool_value(node.condition)
   if static_cond == :false
     return nil
+  # Stores into arrays that may be frozen: one test for the whole loop
+  # (frozen_arrays.w).
+  arrays = frozen_loop_arrays(ctx, node)
+  if arrays != nil
+    return lower_while_writable(ctx, node, arrays)
   # Loop versioning: a qualifying untyped-array element loop (see
   # loop_version_spec) lowers TWICE behind a one-time runtime guard — once
   # with the array retyped :typed_array_w64 (the existing unchecked inline

@@ -12,7 +12,7 @@ RUNTIME_PATH = File.join(ROOT, "runtime", "runtime.c")
 W_OBJECTS_PATH = File.join(ROOT, "core", "runtime", "objects.w")
 W_WVALUE_PATH = File.join(ROOT, "core", "runtime", "wvalue.w")
 QUANTITY_PATH = File.join(ROOT, "core", "quantity.w")
-LOWERING_PATH = File.join(ROOT, "compiler", "lib", "lowering", "method_call.w")
+LOWERING_PATH = File.join(ROOT, "compiler", "lib", "lowering", "receiver_values.w")
 LOADER_PATH = File.join(ROOT, "compiler", "lib", "loader.w")
 TYPES_PATH = File.join(ROOT, "compiler", "lib", "lowering", "types.w")
 

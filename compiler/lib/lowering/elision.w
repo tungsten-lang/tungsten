@@ -284,7 +284,7 @@
 # `r = (lo..hi)` lowers through lower_range, which MATERIALIZES the range:
 # an empty array plus a push loop over every element — O(N) time and memory.
 # The range-elision substitution (ctx[:range_bindings], consumed by the
-# `.each` handler in method_call.w and lower_pipeline in pipeline_fusion.w)
+# `.each` handler in receiver_iteration.w and lower_pipeline in pipeline_fusion.w)
 # already rewrites every elidable USE to the range literal, so when every
 # use is elidable the materialization is dead weight: a (1..10^9) binding
 # feeding a folded `range/Σ(…)` costs seconds and gigabytes for a value

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **`lower_method_call` is split into families** — one function of 2,600 lines
+  lowered every `receiver.method(...)`. Its guards now live in
+  `compiler/lib/lowering/receiver_{facts,iteration,arrays,names,values}.w`, one
+  function for each kind of receiver, tried in the same order; the function
+  itself is 70 lines. The code was moved, not changed: 245 programs and specs
+  compile to the same IR as before.
 - **Small constant loops are written out** — in a `--release` build a loop of
   at most eight turns, with a counter that starts and ends at constants, is
   replaced by its turns in order, together with the loops inside it, also when

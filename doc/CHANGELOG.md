@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **An edited constant reaches every method again.** After an edit to a
+  top-level constant in an imported file, a rebuild could compile the methods of
+  that file with the old value. It happened when the file also makes a call at
+  startup and another imported file was reused from the build cache.
 - **`compile-batch` needs less than half the memory** — a worker kept what it
   had allocated for every program of its share, and a share with many programs
   that use a large library grew to 12.5 GB. A worker past 1 GB now hands the

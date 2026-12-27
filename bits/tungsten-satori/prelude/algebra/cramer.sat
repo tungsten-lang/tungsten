@@ -1,0 +1,157 @@
+-- Division-free Cramer identities. Coordinates are row-major.
+-- The formulas allow singular matrices. Uniqueness uses a nonzero determinant.
+import small_determinants
+
++ linear3.cramer.int (a b c d e f g h i x y z A B C : ℤ)
+    (row1 : a*x+b*y+c*z=A)
+    (row2 : d*x+e*y+f*z=B)
+    (row3 : g*x+h*y+i*z=C) :
+    det3.int a b c d e f g h i * x = det3.int A b c B e f C h i ∧
+    det3.int a b c d e f g h i * y = det3.int a A c d B f g C i ∧
+    det3.int a b c d e f g h i * z = det3.int a b A d e B g h C
+  unfold det3.int
+  constructor
+  · auto
+  constructor
+  · auto
+  auto
+
++ linear3.cramer.rat (a b c d e f g h i x y z A B C : ℚ)
+    (row1 : a*x+b*y+c*z=A)
+    (row2 : d*x+e*y+f*z=B)
+    (row3 : g*x+h*y+i*z=C) :
+    det3.rat a b c d e f g h i * x = det3.rat A b c B e f C h i ∧
+    det3.rat a b c d e f g h i * y = det3.rat a A c d B f g C i ∧
+    det3.rat a b c d e f g h i * z = det3.rat a b A d e B g h C
+  unfold det3.rat
+  constructor
+  · auto
+  constructor
+  · auto
+  auto
+
++ linear3.zero.rat (a b c d e f g h i x y z : ℚ)
+    (nz : det3.rat a b c d e f g h i ≠ 0)
+    (row1 : a*x+b*y+c*z=0)
+    (row2 : d*x+e*y+f*z=0)
+    (row3 : g*x+h*y+i*z=0) :
+    x=0 ∧ y=0 ∧ z=0
+  unfold det3.rat at nz
+  constructor
+  · auto
+  constructor
+  · auto
+  auto
+
++ linear3.cramer.real (a b c d e f g h i x y z A B C : ℝ)
+    (row1 : a*x+b*y+c*z=A)
+    (row2 : d*x+e*y+f*z=B)
+    (row3 : g*x+h*y+i*z=C) :
+    det3.real a b c d e f g h i * x = det3.real A b c B e f C h i ∧
+    det3.real a b c d e f g h i * y = det3.real a A c d B f g C i ∧
+    det3.real a b c d e f g h i * z = det3.real a b A d e B g h C
+  unfold det3.real
+  constructor
+  · auto
+  constructor
+  · auto
+  auto
+
++ linear3.zero.real (a b c d e f g h i x y z : ℝ)
+    (nz : det3.real a b c d e f g h i ≠ 0)
+    (row1 : a*x+b*y+c*z=0)
+    (row2 : d*x+e*y+f*z=0)
+    (row3 : g*x+h*y+i*z=0) :
+    x=0 ∧ y=0 ∧ z=0
+  unfold det3.real at nz
+  constructor
+  · auto
+  constructor
+  · auto
+  auto
+
++ linear4.cramer.int (a b c d e f g h i j k l m n o p x y z w A B C D : ℤ)
+    (row1 : a*x+b*y+c*z+d*w=A)
+    (row2 : e*x+f*y+g*z+h*w=B)
+    (row3 : i*x+j*y+k*z+l*w=C)
+    (row4 : m*x+n*y+o*z+p*w=D) :
+    det4.int a b c d e f g h i j k l m n o p * x = det4.int A b c d B f g h C j k l D n o p ∧
+    det4.int a b c d e f g h i j k l m n o p * y = det4.int a A c d e B g h i C k l m D o p ∧
+    det4.int a b c d e f g h i j k l m n o p * z = det4.int a b A d e f B h i j C l m n D p ∧
+    det4.int a b c d e f g h i j k l m n o p * w = det4.int a b c A e f g B i j k C m n o D
+  unfold det4.int det3.int
+  constructor
+  · auto
+  constructor
+  · auto
+  constructor
+  · auto
+  auto
+
++ linear4.cramer.rat (a b c d e f g h i j k l m n o p x y z w A B C D : ℚ)
+    (row1 : a*x+b*y+c*z+d*w=A)
+    (row2 : e*x+f*y+g*z+h*w=B)
+    (row3 : i*x+j*y+k*z+l*w=C)
+    (row4 : m*x+n*y+o*z+p*w=D) :
+    det4.rat a b c d e f g h i j k l m n o p * x = det4.rat A b c d B f g h C j k l D n o p ∧
+    det4.rat a b c d e f g h i j k l m n o p * y = det4.rat a A c d e B g h i C k l m D o p ∧
+    det4.rat a b c d e f g h i j k l m n o p * z = det4.rat a b A d e f B h i j C l m n D p ∧
+    det4.rat a b c d e f g h i j k l m n o p * w = det4.rat a b c A e f g B i j k C m n o D
+  unfold det4.rat det3.rat
+  constructor
+  · auto
+  constructor
+  · auto
+  constructor
+  · auto
+  auto
+
++ linear4.zero.rat (a b c d e f g h i j k l m n o p x y z w : ℚ)
+    (nz : det4.rat a b c d e f g h i j k l m n o p ≠ 0)
+    (row1 : a*x+b*y+c*z+d*w=0)
+    (row2 : e*x+f*y+g*z+h*w=0)
+    (row3 : i*x+j*y+k*z+l*w=0)
+    (row4 : m*x+n*y+o*z+p*w=0) :
+    x=0 ∧ y=0 ∧ z=0 ∧ w=0
+  unfold det4.rat det3.rat at nz
+  constructor
+  · auto
+  constructor
+  · auto
+  constructor
+  · auto
+  auto
+
++ linear4.cramer.real (a b c d e f g h i j k l m n o p x y z w A B C D : ℝ)
+    (row1 : a*x+b*y+c*z+d*w=A)
+    (row2 : e*x+f*y+g*z+h*w=B)
+    (row3 : i*x+j*y+k*z+l*w=C)
+    (row4 : m*x+n*y+o*z+p*w=D) :
+    det4.real a b c d e f g h i j k l m n o p * x = det4.real A b c d B f g h C j k l D n o p ∧
+    det4.real a b c d e f g h i j k l m n o p * y = det4.real a A c d e B g h i C k l m D o p ∧
+    det4.real a b c d e f g h i j k l m n o p * z = det4.real a b A d e f B h i j C l m n D p ∧
+    det4.real a b c d e f g h i j k l m n o p * w = det4.real a b c A e f g B i j k C m n o D
+  unfold det4.real det3.real
+  constructor
+  · auto
+  constructor
+  · auto
+  constructor
+  · auto
+  auto
+
++ linear4.zero.real (a b c d e f g h i j k l m n o p x y z w : ℝ)
+    (nz : det4.real a b c d e f g h i j k l m n o p ≠ 0)
+    (row1 : a*x+b*y+c*z+d*w=0)
+    (row2 : e*x+f*y+g*z+h*w=0)
+    (row3 : i*x+j*y+k*z+l*w=0)
+    (row4 : m*x+n*y+o*z+p*w=0) :
+    x=0 ∧ y=0 ∧ z=0 ∧ w=0
+  unfold det4.real det3.real at nz
+  constructor
+  · auto
+  constructor
+  · auto
+  constructor
+  · auto
+  auto

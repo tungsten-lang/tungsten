@@ -751,12 +751,12 @@ added two word circuits with `--reach-drat` and Social Golfers with
 43 VeriPB proofs and 21 circuit certificates. Ten UNSAT results still
 use separate proof generators.
 
-Wassat has timed decisions on **358 of 400** SC2024 main-track inputs
-across multiple release builds and configurations. The
-[full count](docs/sc2024-review.md) includes 309 independent checks and
-49 UNSAT results supported only by the published answers. Wassat
-[generated 15 more DRAT proofs](docs/sc2024-review.md#direct-drat-proofs),
-including five weighted scheduling bounds with `--mdd-drat`. Run
+Wassat decided **358 of 400** SC2024 main-track inputs under 5,000 seconds
+each across multiple release builds and configurations. Independent checks
+cover [all 152 SAT and 206 UNSAT results](docs/sc2024-review.md). Wassat
+[generated direct DRAT proofs](docs/sc2024-review.md#direct-drat-proofs)
+for the last 64 unchecked results, including 20 knight's tours and
+13 linked-list inputs. Run
 `python3 benchmarks/sc2024_main.py --remaining` to list the 42 inputs
 without a timed decision.
 
@@ -819,8 +819,12 @@ limit to 75 million and can require several gigabytes of memory.
 
 For a cover with conditional requirements, use
 `wassat certify input.cnf --obligation-drat proof.drat.gz` to stream
-the search tree into a gzip archive. Omit `.gz` for plain ASCII.
-Decompress before replay with `check_extensions`.
+the search tree into a gzip archive. Use `--paired-cover-drat` for
+cycles of four exactly-one rows. Both modes accept plain ASCII output
+when the filename omits `.gz`. Decompress before replay with
+`check_extensions`. For small shuffled circuits, `--local-drat`
+branches on the recovered inputs and proves conflicts in the original
+clauses.
 
 For complete Ramsey clique families, use `--ramsey-drat`. It can also
 derive a smaller graph on the nonneighbors of a vertex and bound that

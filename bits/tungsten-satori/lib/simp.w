@@ -31,6 +31,39 @@
   -> index_definitions(rules)
     if rules.size > 1 && rules.all?(-> (r) @k.defs.has_key?(r.name) && r.conds.empty?() && r.th.hyps.empty?())
       @indexed = {}
+      @numeric_defs = {}
+
+  # A closed projection can be evaluated in one kernel conversion.
+  # Check the complete dependency graph first: simp only must never
+  # unfold an unlisted definition, even in a nested function argument.
+  -> numeric_expression?(t)
+    case t.tag
+    when :app
+      numeric_expression?(t.a) && numeric_expression?(t.b)
+    when :lam
+      numeric_expression?(t.b)
+    when :const
+      op = t.op
+      if op != OP_NONE
+        return op == OP_ITE || op == OP_NEG || (op >= OP_EQ && op <= OP_DIV)
+      name = t.name
+      ok = @numeric_defs[name]
+      if ok == nil
+        rules = @by_head[name]
+        definition = @k.defs[name]
+        ok = rules != nil && definition != nil && rules.any?(-> (r) r.th == definition) &&
+          numeric_expression?(definition.concl.b)
+        @numeric_defs[name] = ok
+      ok
+    else
+      t.tag == :lit || t.tag == :bnd
+
+  -> literal_projection(t)
+    if t.tag != :app || !t.cl || t.mx != 0 || t.b.tag != :lit || t.b.ty != TY_NAT_SINGLETON ||
+        (t.ty != TY_RAT_SINGLETON && t.ty != TY_REAL_SINGLETON) || !numeric_expression?(t)
+      return nil
+    th = @k.compute(t)
+    th.concl.b.tag == :lit ? th : nil
 
   -> add_rule(r)
     @binder_names = nil
@@ -41,9 +74,23 @@
       if arr == nil
         arr = []
         @by_head[hn] = arr
-      arr.push(r)
     else
-      @general.push(r)
+      arr = @general
+    arr.push(r)
+    # Bottom-up simp folds literal arithmetic inside a function
+    # argument before attempting a rewrite of its enclosing call.
+    # Retain the original rule and a checked version at that same
+    # normal form. Avoid unfolding any definitions or local rules.
+    if r.is_eq && r.conds.empty?() && r.lhs.tag == :app && (r.lhs.search_ops & TERM_LAMBDA) != 0
+      begin
+        folded = @d.application_literal_term(r.lhs,[128])
+        if !tm_eq(folded,r.lhs) && !tm_eq(folded,@d.application_literal_term(r.rhs,[128]))
+          conv = Simp.new(@d,[]).simp_conv(r.lhs)
+          if tm_eq(conv.concl.b,folded)
+            th = @k.trans(@k.sym(conv),r.th)
+            arr.push(RewriteRule.new(th,folded,r.rhs,[],r.pvars,r.tvs,r.name,hn,true,r.rewrite_head))
+      rescue unsupported_literal
+        0
 
   -> try_rule_list(list, t, depth, at_head = false)
     if list == nil
@@ -122,6 +169,11 @@
       if mt == nil
         return nil
     th = r.th
+    if @indexed != nil && r.literal_patterns && r.is_eq && r.conds.empty?() && r.tvs.empty?() &&
+        t.tag == :app && t.b.tag == :lit && t.b.ty == TY_NAT_SINGLETON &&
+        r.lhs.tag == :app && r.lhs.b.tag == :var && r.pvars.has_key?(r.lhs.b.vkey) &&
+        r.rhs.tag == :app && r.rhs.a.tag == :app && r.rhs.a.a.tag == :app && r.rhs.a.a.a.op == OP_ITE
+      th = @d.coordinate_equation(r,t.b)
     if mt.ty.size > 0
       th = @k.inst_type(th, mt.ty)
     if mt.tm.size > 0
@@ -298,8 +350,10 @@
       entry = @normal_terms[t.h & 255]
       if entry != nil && tm_eq(entry[0], t)
         return entry[1]
-    th = sub_simp_opt(t, depth)
-    result = finish_simp_opt(t, depth, th)
+    result = indexed ? literal_projection(t) : nil
+    if result == nil
+      th = sub_simp_opt(t, depth)
+      result = finish_simp_opt(t, depth, th)
     if memo
       @normal_terms[t.h & 255] = [t, result]
     if indexed
@@ -342,6 +396,16 @@
     when :const
       rewrite_top(t,0)
     when :app
+      # Neither free argument has a definition to expand. Restrict
+      # reuse to the very same monomorphic head equation. Nested
+      # calls still need the current rule set at every original site.
+      if t.b.tag == :var && t.a.tag == :app && t.a.b.tag == :var && t.a.a.tag == :const
+        rules = @by_head[t.a.a.name]
+        if rules != nil && rules.size == 1
+          rule = rules[0]
+          if rule.th == @k.defs[t.a.a.name] && rule.tvs.empty?() && rule.rhs.tag == :lam &&
+              rule.rhs.b.tag == :lam && tm_eq(rule.lhs,t.a.a)
+            return @d.binary_expansion(rule.th,t)
       f = delta_once(t.a)
       x = delta_once(t.b)
       if f == nil && x == nil

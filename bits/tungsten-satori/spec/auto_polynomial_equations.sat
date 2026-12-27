@@ -23,3 +23,31 @@ axiom second_moment (a b c d : ℝ) : a*a+b*b=c*c+d*d
 + higher_multiplier (x y : ℚ) (hx : x^3=y) (hy : x*y=1) : x+y^7=2*y^3 := by auto
 + coupled_power (x y : ℝ) (hx : x^2=y) (hy : x*y=1) : (x+y)^5=11*(x+y)+10 := by auto
 + four_powers (x y z w : ℚ) (a : x^2=y) (b : y^2=z) (c : z^2=w) (d : x*y=1) : x+w^8 = 2*w^2 := by auto
++ nonsingular (a b c d x y : ℝ) (det : a*d-b*c ≠ 0)
+    (l : a*x+b*y=0) (m : c*x+d*y=0) : x=0 := by auto
++ same_image (a b c d x y u v : ℚ) (det : a*d-b*c ≠ 0)
+    (l : a*x+b*y=a*u+b*v) (m : c*x+d*y=c*u+d*v) : x=u := by auto
++ trace_zero (a b c d u v w : ℚ) (det : u*w ≠ v*v)
+    (l : u*a+v*c=0) (m : u*b+v*d+v*a+w*c=0) (r : v*b+w*d=0) : d = -a := by auto
++ square_pivot (a b x y : ℚ) (nz : a+b ≠ 0)
+    (h : a*a*x+2*b*a*x+b*b*x=(a+b)^2*y) : x=y := by auto
++ two_pivots (a b c x y : ℝ) (n : a+b ≠ 0) (m : a-c ≠ 0)
+    (h : a*a*x+a*b*x-c*a*x-b*c*x=(a+b)*(a-c)*y) : x=y := by auto
+
++ cramer_four (a b c d e f g h i j k l m n p q x y z w A B C D : ℚ)
+    (r1 : a*x+b*y+c*z+d*w=A) (r2 : e*x+f*y+g*z+h*w=B)
+    (r3 : i*x+j*y+k*z+l*w=C) (r4 : m*x+n*y+p*z+q*w=D) :
+    ((a*f-b*e)*(k*q-l*p) - (a*g-c*e)*(j*q-l*n) + (a*h-d*e)*(j*p-k*n)
+     + (b*g-c*f)*(i*q-l*m) - (b*h-d*f)*(i*p-k*m) + (c*h-d*g)*(i*n-j*m))*x =
+    (A*f-b*B)*(k*q-l*p) - (A*g-c*B)*(j*q-l*n) + (A*h-d*B)*(j*p-k*n)
+     + (b*g-c*f)*(C*q-l*D) - (b*h-d*f)*(C*p-k*D) + (c*h-d*g)*(C*n-j*D)
+  auto
+
++ isolated_mass (a b c d e x y z t r u v w s j : ℚ)
+    (ac : a ≠ c) (ad : a ≠ d) (ab : a ≠ b) (ae : a ≠ e)
+    (second : a^2*x+b^2*y+c^2*z+d^2*t+e^2*r=a^2*u+b^2*v+c^2*w+d^2*s+e^2*j)
+    (fourth : a^4*x+b^4*y+c^4*z+d^4*t+e^4*r=a^4*u+b^4*v+c^4*w+d^4*s+e^4*j)
+    (mass : x+y+z+t+r=u+v+w+s+j)
+    (first : a*x+b*y+c*z+d*t+e*r=a*u+b*v+c*w+d*s+e*j)
+    (third : a^3*x+b^3*y+c^3*z+d^3*t+e^3*r=a^3*u+b^3*v+c^3*w+d^3*s+e^3*j) : x=u
+  auto

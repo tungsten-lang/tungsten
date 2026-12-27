@@ -1,0 +1,20 @@
++ reject.flat :
+    ∃ a b c : ℚ, 1+a=b+c ∧ 2*a=b+3*c ∧ 4*a=b+9*c ∧ 8*a=b+27*c
+
++ reject.disequality :
+    ∃ x y : ℝ, x+y=1 ∧ 2*x=1 ∧ x≠y
+
++ reject.open_interval :
+    ∃ x y : ℚ, x+y=3 ∧ 1<x ∧ 2≤y
+
++ reject.half :
+    ∃ x y : ℤ, 2*x+4*y=1
+
++ reject.negative :
+    ∃ x y : ℕ, x+y=1 ∧ x+2*y=3
+
++ reject.truncated :
+    ∃ x y : ℕ, x=0 ∧ y=1 ∧ x-y=1
+
++ reject.nonlinear :
+    ∃ x y : ℝ, x*y=2 ∧ x=1 ∧ y=1

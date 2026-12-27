@@ -1,0 +1,63 @@
+-- A natural solution of a² = m b² with b > 0 would give a smaller
+-- positive denominator a - k b when k² < m < (k+1)². Both subtractions
+-- below have checked bounds. No floor, division or prime factorization.
+import order
+import nat
+
++ square.gap.nat (k m b a : ℕ) (lo : k^2 < m) (hi : m < (k+1)^2)
+    (pos : 0 < b) (eq : a^2 = m*b^2) : k*b < a ∧ a < (k+1)*b
+  have bb := mul_pos.nat b b pos pos
+  have l := mul_pos.nat (m-k^2) (b*b) (by omega) bb
+  have u := mul_pos.nat ((k+1)^2-m) (b*b) (by omega) bb
+  have el := congrArg (fun x => x*(b*b)) (sub_add_cancel.nat m (k^2) (by omega))
+  have eu := congrArg (fun x => x*(b*b)) (sub_add_cancel.nat ((k+1)^2) m (by omega))
+  have low : (k*b)^2 < a^2 := by linarith
+  have high : a^2 < ((k+1)*b)^2 := by linarith
+  constructor
+  · by_contra h
+    have h1 : a ≤ k*b := by omega
+    linarith [mul_le_mul_left.nat a a (k*b) h1, mul_le_mul_left.nat (k*b) a (k*b) h1]
+  · by_contra h
+    have h1 : (k+1)*b ≤ a := by omega
+    linarith [mul_le_mul_left.nat a ((k+1)*b) a h1, mul_le_mul_left.nat ((k+1)*b) ((k+1)*b) a h1]
+
+-- Cross-multiplication shows the reduced pair has the same ratio.
++ square.descent.nat (m a b k : ℕ) (eq : a^2 = m*b^2) (lt : k*b < a) :
+    (m*b-k*a)^2 = m*(a-k*b)^2
+  have bp : 0 < b := by
+    by_contra h
+    have z : b = 0 := by omega
+    rw [z] at eq
+    rw [z] at lt
+    nlinarith
+  have hab := mul_le_mul_left.nat a (k*b) a (by omega)
+  have hk : k*a ≤ m*b := by
+    by_contra h
+    linarith [mul_le_mul_left.nat b (m*b+1) (k*a) (by omega)]
+  have e1 := congrArg (fun x => x*b) (sub_add_cancel.nat (m*b) (k*a) hk)
+  have e2 := congrArg (fun x => x*a) (sub_add_cancel.nat a (k*b) (by omega))
+  have cross : (m*b-k*a)*b = (a-k*b)*a := by linarith
+  apply mul_right_cancel_pos.nat _ _ (b*b) (mul_pos.nat b b bp bp)
+  calc
+    (m*b-k*a)^2*(b*b) = ((m*b-k*a)*b)^2 := by ring
+    _ = ((a-k*b)*a)^2 := by rw [cross]
+    _ = (a-k*b)^2*a^2 := by ring
+    _ = m*(a-k*b)^2*(b*b) := by rw [eq]; ring
+
++ square.denominator.nat (m k : ℕ) (lo : k^2 < m) (hi : m < (k+1)^2) :
+    ∀ b a : ℕ, a^2 = m*b^2 → b=0
+  apply nat.strong_induct (fun b => ∀ a : ℕ, a^2 = m*b^2 → b=0)
+  intro b ih a eq
+  by_cases h : b = 0
+  · exact h
+  · obtain ⟨l,u⟩ := square.gap.nat k m b a lo hi (by omega) eq
+    have d := square.descent.nat m a b k eq l
+    have smaller : a-k*b < b := by omega
+    have z := ih (a-k*b) smaller (m*b-k*a) d
+    omega
+
+-- Clear the coefficient on the left before applying descent.
++ square.ratio.nat (u v k a b : ℕ) (lo : k^2 < u*v) (hi : u*v < (k+1)^2)
+    (eq : u*a^2 = v*b^2) : b=0
+  have e : (u*a)^2 = (u*v)*b^2 := by linear_combination u*eq
+  exact square.denominator.nat (u*v) k lo hi b (u*a) e

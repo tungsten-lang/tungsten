@@ -1,0 +1,125 @@
+-- Equality of images under an invertible matrix implies equality of
+-- coordinates. Keep even and odd determinant terms separate over ℕ.
+import linear2
+import algebra.cramer
+
++ linear2.unique.nat (a b c d x y z w : ℕ) (det : a*d ≠ b*c)
+    (l : a*x+b*y=a*z+b*w) (r : c*x+d*y=c*z+d*w) : x=z ∧ y=w
+  constructor
+  · auto
+  auto
+
++ linear3.unique.nat (a b c d e f g h i x y z p q r : ℕ)
+    (det : a*e*i+b*f*g+c*d*h ≠ c*e*g+b*d*i+a*f*h)
+    (u : a*x+b*y+c*z=a*p+b*q+c*r) (v : d*x+e*y+f*z=d*p+e*q+f*r)
+    (w : g*x+h*y+i*z=g*p+h*q+i*r) : x=p ∧ y=q ∧ z=r
+  constructor
+  · auto
+  constructor
+  · auto
+  auto
+
++ linear3.unique.int (a b c d e f g h i x y z p q r : ℤ)
+    (det : det3.int a b c d e f g h i ≠ 0)
+    (u : a*x+b*y+c*z=a*p+b*q+c*r) (v : d*x+e*y+f*z=d*p+e*q+f*r)
+    (w : g*x+h*y+i*z=g*p+h*q+i*r) : x=p ∧ y=q ∧ z=r
+  unfold det3.int at det
+  constructor
+  · auto
+  constructor
+  · auto
+  auto
+
++ linear3.unique.rat (a b c d e f g h i x y z p q r : ℚ)
+    (det : det3.rat a b c d e f g h i ≠ 0)
+    (u : a*x+b*y+c*z=a*p+b*q+c*r) (v : d*x+e*y+f*z=d*p+e*q+f*r)
+    (w : g*x+h*y+i*z=g*p+h*q+i*r) : x=p ∧ y=q ∧ z=r
+  unfold det3.rat at det
+  constructor
+  · auto
+  constructor
+  · auto
+  auto
+
++ linear3.unique.real (a b c d e f g h i x y z p q r : ℝ)
+    (det : det3.real a b c d e f g h i ≠ 0)
+    (u : a*x+b*y+c*z=a*p+b*q+c*r) (v : d*x+e*y+f*z=d*p+e*q+f*r)
+    (w : g*x+h*y+i*z=g*p+h*q+i*r) : x=p ∧ y=q ∧ z=r
+  unfold det3.real at det
+  constructor
+  · auto
+  constructor
+  · auto
+  auto
+
+-> det4.even.nat (a b c d e f g h i j k l m n o p : ℕ) : ℕ :=
+  a*(f*k*p+g*l*n+h*j*o) + b*(h*k*m+g*i*p+e*l*o) +
+  c*(e*j*p+f*l*m+h*i*n) + d*(g*j*m+f*i*o+e*k*n)
+
+-> det4.odd.nat (a b c d e f g h i j k l m n o p : ℕ) : ℕ :=
+  a*(h*k*n+g*j*p+f*l*o) + b*(e*k*p+g*l*m+h*i*o) +
+  c*(h*j*m+f*i*p+e*l*n) + d*(e*j*o+f*k*m+g*i*n)
+
++ linear4.unique.nat (a b c d e f g h i j k l m n o p x y z t u v w s : ℕ)
+    (det : det4.even.nat a b c d e f g h i j k l m n o p ≠ det4.odd.nat a b c d e f g h i j k l m n o p)
+    (r1 : a*x+b*y+c*z+d*t=a*u+b*v+c*w+d*s)
+    (r2 : e*x+f*y+g*z+h*t=e*u+f*v+g*w+h*s)
+    (r3 : i*x+j*y+k*z+l*t=i*u+j*v+k*w+l*s)
+    (r4 : m*x+n*y+o*z+p*t=m*u+n*v+o*w+p*s) :
+    x=u ∧ y=v ∧ z=w ∧ t=s
+  unfold det4.even.nat det4.odd.nat at det
+  constructor
+  · auto
+  constructor
+  · auto
+  constructor
+  · auto
+  auto
+
++ linear4.unique.int (a b c d e f g h i j k l m n o p x y z t u v w s : ℤ)
+    (det : det4.int a b c d e f g h i j k l m n o p ≠ 0)
+    (r1 : a*x+b*y+c*z+d*t=a*u+b*v+c*w+d*s)
+    (r2 : e*x+f*y+g*z+h*t=e*u+f*v+g*w+h*s)
+    (r3 : i*x+j*y+k*z+l*t=i*u+j*v+k*w+l*s)
+    (r4 : m*x+n*y+o*z+p*t=m*u+n*v+o*w+p*s) :
+    x=u ∧ y=v ∧ z=w ∧ t=s
+  unfold det4.int det3.int at det
+  constructor
+  · auto
+  constructor
+  · auto
+  constructor
+  · auto
+  auto
+
++ linear4.unique.rat (a b c d e f g h i j k l m n o p x y z t u v w s : ℚ)
+    (det : det4.rat a b c d e f g h i j k l m n o p ≠ 0)
+    (r1 : a*x+b*y+c*z+d*t=a*u+b*v+c*w+d*s)
+    (r2 : e*x+f*y+g*z+h*t=e*u+f*v+g*w+h*s)
+    (r3 : i*x+j*y+k*z+l*t=i*u+j*v+k*w+l*s)
+    (r4 : m*x+n*y+o*z+p*t=m*u+n*v+o*w+p*s) :
+    x=u ∧ y=v ∧ z=w ∧ t=s
+  unfold det4.rat det3.rat at det
+  constructor
+  · auto
+  constructor
+  · auto
+  constructor
+  · auto
+  auto
+
++ linear4.unique.real (a b c d e f g h i j k l m n o p x y z t u v w s : ℝ)
+    (det : det4.real a b c d e f g h i j k l m n o p ≠ 0)
+    (r1 : a*x+b*y+c*z+d*t=a*u+b*v+c*w+d*s)
+    (r2 : e*x+f*y+g*z+h*t=e*u+f*v+g*w+h*s)
+    (r3 : i*x+j*y+k*z+l*t=i*u+j*v+k*w+l*s)
+    (r4 : m*x+n*y+o*z+p*t=m*u+n*v+o*w+p*s) :
+    x=u ∧ y=v ∧ z=w ∧ t=s
+  unfold det4.real det3.real at det
+  constructor
+  · auto
+  constructor
+  · auto
+  constructor
+  · auto
+  auto

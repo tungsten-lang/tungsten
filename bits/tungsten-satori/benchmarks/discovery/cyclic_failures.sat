@@ -1,0 +1,42 @@
++ reject.jacobi_to_leibniz (b : α → α → α) (n : α → α) (v : α → ℚ)
+    (flip : ∀ x y, b x y = n (b y x))
+    (neg : ∀ x, v (n x) = - v x)
+    (jac : ∀ x y z, v (b (b x y) z) + v (b (b y z) x) + v (b (b z x) y) = 0)
+    (h x y : α) : v (b h (b x y)) = v (b (b h x) y) + v (b x (b h y))
+
++ reject.jacobi_skew (b : α → α → α) (v : α → ℚ)
+    (flip : ∀ x y, v (b x y) = - v (b y x))
+    (linear : ∀ x y, ∀ z, v (b (b x y) z) = - v (b (b y x) z))
+    (h x y : α) : v (b h (b x y)) = v (b (b h x) y) + v (b x (b h y))
+
++ reject.bianchi (r : α → α → α → α → ℚ)
+    (l : ∀ a b c d, r a b c d = -r b a c d)
+    (s : ∀ a b c d, r a b c d = -r a b d c)
+    (x y z w : α) : r x y z w = r z w x y
+
++ reject.last_pair (r : α → α → α → α → ℚ)
+    (l : ∀ a b c d, r a b c d = -r b a c d)
+    (cyc : ∀ a b c d, r a b c d + r b c a d + r c a b d = 0)
+    (x y z w : α) : r x y z w = r z w x y
+
++ reject.torsion (t : α → α → α → ℝ)
+    (l : ∀ a b c, t a b c = t b a c)
+    (s : ∀ a b c, t a b c = t a c b)
+    (x y z : α) : t x y z = 0
+
++ reject.pairing (b : α → α → α) (p : α → α → ℚ)
+    (sym : ∀ x y, p x y = p y x)
+    (skew : ∀ x y z, p (b x y) z = -p (b y x) z)
+    (a c d : α) : p (b a c) d + p (b a d) c = 0
+
++ reject.leibniz_to_jacobi (b : α → α → α) (n : α → α) (v : α → ℝ)
+    (flip : ∀ x y, b x y = n (b y x))
+    (neg : ∀ x, v (n x) = - v x)
+    (linear : ∀ x y, v (b (n x) y) = - v (b x y))
+    (der : ∀ h x y, v (b h (b x y)) = v (b (b h x) y) + v (b x (b h y)))
+    (x y z : α) : v (b (b x y) z) + v (b (b y z) x) + v (b (b z x) y) = 1
+
++ reject.anti_cyclic (p q : α → α → α → ℤ)
+    (dual : ∀ a b c, p a b c = q a b c - q a c b)
+    (x y z : α) :
+    q x y z + q y z x + q z x y = q x z y + q z y x + q y x z

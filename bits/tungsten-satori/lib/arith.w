@@ -750,6 +750,56 @@ use core/blas
     simplex_pivot(t, rhs, basis, in_basis, rc, leave, enter, ncol, nz)
   false
 
+# Find a point satisfying affine rows (coefficients followed by a
+# constant, compared with zero). Only the first n axes are active.
+# Each variable is a difference of two nonnegative variables. Strict
+# inequalities share a positive margin capped at one.
+-> affine_feasible(n,inputs)
+  rows = []
+  rhs = []
+  slack = 2*n
+  margin = slack
+  strict = false
+  inputs.each -> (entry)
+    if entry[1] != OP_EQ
+      margin += 1
+      strict = strict || entry[1] == OP_LT
+  width = margin + (strict ? 2 : 0)
+  inputs.each -> (entry)
+    input = entry[0]
+    op = entry[1]
+    row = Array.new(width, Q_ZERO)
+    flip = input.last[0] > 0
+    i = 0
+    while i < n
+      row[2*i] = flip ? q_neg(input[i]) : input[i]
+      row[2*i+1] = q_neg(row[2*i])
+      i += 1
+    if op != OP_EQ
+      row[slack] = flip ? Q_NEG_ONE : Q_ONE
+      if op == OP_LT
+        row[margin] = row[slack]
+      slack += 1
+    rows.push(row)
+    rhs.push(flip ? input.last : q_neg(input.last))
+  cost = Array.new(width, Q_ZERO)
+  if strict
+    cap = Array.new(width, Q_ZERO)
+    cap[margin] = Q_ONE
+    cap[margin+1] = Q_ONE
+    rows.push(cap)
+    rhs.push(Q_ONE)
+    cost[margin] = Q_NEG_ONE
+  result = simplex_min(rows, rhs, cost, width)
+  if result == nil || (strict && q_zero?(result[0][margin]))
+    return nil
+  x = Array.new(n)
+  i = 0
+  while i < n
+    x[i] = q_sub(result[0][2*i], result[0][2*i+1])
+    i += 1
+  x
+
 # cons: LinCon list. Returns per-constraint weights or nil.
 -> lp_certificate(cons)
   atoms = {}

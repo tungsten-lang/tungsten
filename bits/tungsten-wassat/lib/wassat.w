@@ -260,6 +260,7 @@ use xor_and_gauss
     ["--bin-drat", "prove a partition bound in DRAT"],
     ["--block-drat", "prove block parity with guarded column counts in DRAT"],
     ["--branch-drat", "write a propagation tree in DRAT"],
+    ["--local-drat", "prove shuffled truth tables by branching on their inputs"],
     ["--bva-drat", "prove a bounded variable addition reduction in DRAT"],
     ["--byte-drat", "reprove byte equivalences in DRAT"],
     ["--fold-drat", "prove ordered circuit folding in DRAT"],
@@ -271,6 +272,7 @@ use xor_and_gauss
     ["--comparisons", "prove guarded comparisons in DRAT"],
     ["--path-drat", "prove unique placement of complete path values in DRAT"],
     ["--obligation-drat", "prove a cover with conditional requirements (.gz for gzip)"],
+    ["--paired-cover-drat", "prove paired exactly-one rows by propagation (.gz for gzip)"],
     ["--overlap-drat", "prove a saturated cover with overlapping choices in DRAT"],
     ["--cover-drat", "prove a vertex cover bound in DRAT"],
     ["--crossing-drat", "prove an alternating grid crossing in DRAT"],
@@ -660,6 +662,7 @@ use xor_and_gauss
     return WassatAdderConservation.new(i64[2],deadline).run(formula,proof) == -1
   return wassat_assertion_split(formula, deadline, i64[6], false, writer) if mode == "--assertions"
   return wassat_branch_drat(formula, writer, deadline) if mode == "--branch-drat"
+  return wassat_branch_drat(formula, writer, deadline, true) if mode == "--local-drat"
   return WassatClosureDRAT.new(writer,formula["nvars"],deadline).prove(formula) if mode == "--closure-drat"
   return wassat_trace_prefix(formula,deadline,WassatTraceDRAT.new(writer)) if mode == "--trace-drat"
   return wassat_gate_cases(formula,deadline,i64[3],writer) if mode == "--cases-drat"
@@ -752,6 +755,9 @@ use xor_and_gauss
         closed = wassat_demand_refute(formula, clock_ms()+4900000, i64[16], tmp) == -1
       elsif args[2] == "--obligation-drat"
         closed = wassat_obligation_refute(formula,clock_ms()+4900000,i64[3],0,tmp,dest.ends_with?(".gz"))
+      elsif args[2] == "--paired-cover-drat"
+        cover = wassat_paired_cover(formula,clock_ms()+4900000,i64[3],tmp,dest.ends_with?(".gz"))
+        closed = cover != nil && cover["status"] == -1
       elsif args[2] == "--fold-drat"
         work = i64[6]
         wassat_trace_model(formula,clock_ms()+4900000,work,WassatFoldDRAT.new(tmp))

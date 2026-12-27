@@ -1,0 +1,25 @@
+import algebra.symmetric_sum
+
++ problem.contracted_bianchi (d : α → α → α → α → α → ℝ)
+    (l : ∀ a b c u v, d a b c u v = - d a c b u v)
+    (s : ∀ a b c u v, d a b c u v = - d a b c v u)
+    (cyc : ∀ a b c u v, d a b c u v + d b c a u v + d c a b u v = 0)
+    (e : ℕ → α) (x : α) (n : ℕ) :
+    (∑ i < n, ∑ j < n, d x (e i) (e j) (e i) (e j)) =
+      2 * (∑ i < n, ∑ j < n, d (e i) x (e j) (e i) (e j))
+
++ problem.skew_weight (p : α → α → ℚ) (q : α → α → ℚ)
+    (skew : ∀ x y, p x y = -p y x) (sym : ∀ x y, q x y = q y x)
+    (e : ℕ → α) (n : ℕ) :
+    (∑ i < n, ∑ j < n, p (e i) (e j) * q (e i) (e j)) = 0
+
++ problem.alternating_torsion (p : α → α → ℤ)
+    (skew : ∀ x y, p x y = -p y x)
+    (e : ℕ → α) (n : ℕ) :
+    (∑ i < n, ∑ j < n, p (e i) (e j)) = 0
+
++ problem.two_channels (a b c : α → α → ℕ)
+    (split : ∀ x y, a x y = b x y + c x y)
+    (e : ℕ → α) (n : ℕ) :
+    (∑ i < n, ∑ j < n, a (e i) (e j)) =
+      (∑ i < n, ∑ j < n, b (e j) (e i)) + (∑ i < n, ∑ j < n, c (e i) (e j))

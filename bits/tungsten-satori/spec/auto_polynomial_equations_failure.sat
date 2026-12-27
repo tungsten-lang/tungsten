@@ -1,4 +1,8 @@
 + cancel_zero (x y z : ℝ) (h : x*y=x*z) : y=z := by auto
++ wrong_det (a b c d x y : ℝ) (det : a*d+b*c ≠ 0)
+    (l : a*x+b*y=0) (m : c*x+d*y=0) : x=0 := by auto
++ missing_pivot (a b c x y : ℚ) (n : a+b ≠ 0)
+    (h : a*a*x+a*b*x-c*a*x-b*c*x=(a+b)*(a-c)*y) : x=y := by auto
 + wrong_square (r s : ℝ) (h : s*s=3) : (r*s/2)^2=3*r^2/2 := by auto
 + wrong_relation (a b x y e : ℚ) (h : a*b=1) : a*e*b-x*e*y=0 := by auto
 + truncated (u v x : ℕ) (h : u*v=4) : x*v=4+(x-u)*v := by auto
@@ -8,3 +12,7 @@
 + ordered_pair (a b c d : ℤ) (sum : a+b=c+d) (squares : a*a+b*b=c*c+d*d) : a=c := by auto
 + wrong_multiplier (x y : ℚ) (hx : x^3=y) (hy : x*y=1) : x+y^7=3*y^3 := by auto
 + false_four_powers (x y z w : ℚ) (a : x^2=y) (b : y^2=z) (c : z^2=w) (d : x*y=1) : x+w^8 = 3*w^2 := by auto
++ colliding_mass (a b c x y z u v w : ℚ) (ab : a ≠ b)
+    (mass : x+y+z=u+v+w)
+    (first : a*x+b*y+c*z=a*u+b*v+c*w)
+    (second : a^2*x+b^2*y+c^2*z=a^2*u+b^2*v+c^2*w) : x=u := by auto

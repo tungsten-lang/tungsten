@@ -1,0 +1,183 @@
+-- Alternating products and infinitesimal symmetries in two coordinates.
+-- A pair (p,q) represents the product (x,y) ↦ det(x,y) (p,q).
+import core
+
+-> plane.det.rat (x y u v : ℚ) : ℚ := x*v-y*u
+
++ plane.alternating.rat (x y u v : ℚ) :
+    plane.det.rat x y u v = -plane.det.rat u v x y
+  ring [plane.det.rat]
+
++ plane.area.rat (a b c d x y u v : ℚ) :
+    plane.det.rat (a*x+b*y) (c*x+d*y) (a*u+b*v) (c*u+d*v) =
+    plane.det.rat a b c d * plane.det.rat x y u v
+  ring [plane.det.rat]
+
++ plane.trace.rat (a b c d x y u v : ℚ) :
+    plane.det.rat (a*x+b*y) (c*x+d*y) u v +
+    plane.det.rat x y (a*u+b*v) (c*u+d*v) =
+    (a+d)*plane.det.rat x y u v
+  ring [plane.det.rat]
+
+-- Every alternating product on the plane satisfies Jacobi.
++ plane.jacobi.rat (p q x y u v z w : ℚ) :
+    plane.det.rat x y u v * plane.det.rat p q z w +
+    plane.det.rat u v z w * plane.det.rat p q x y +
+    plane.det.rat z w x y * plane.det.rat p q u v = 0
+  ring [plane.det.rat]
+
+-- Complete the image of a nonzero alternating product to an
+-- oriented basis. Its product table now has [e1,e2] = e1.
++ plane.complete.rat (p q : ℚ) (active : ¬ (p=0 ∧ q=0)) :
+    ∃ x y : ℚ, plane.det.rat p q x y = 1
+  by_cases hp : p=0
+  · have hq : q ≠ 0 := by intro h; exact active ⟨hp,h⟩
+    use -(1/q), 0
+    unfold plane.det.rat
+    linear_combination mul_inv_cancel.rat q hq
+  use 0, 1/p
+  unfold plane.det.rat
+  linear_combination mul_inv_cancel.rat p hp
+
+-- Acting on the image line by the trace is sufficient for the
+-- derivation law. The two coordinates may be checked separately.
++ plane.derivation.rat (a b c d p r x y u v : ℚ) (image : r=(a+d)*p) :
+    r*plane.det.rat x y u v =
+    p*plane.det.rat (a*x+b*y) (c*x+d*y) u v +
+    p*plane.det.rat x y (a*u+b*v) (c*u+d*v)
+  linear_combination (plane.det.rat x y u v)*image - p*(plane.trace.rat a b c d x y u v)
+
+-- The abstract inputs need only scalar multiplication and a
+-- separately homogeneous pairing. The conclusion applies to each
+-- coordinate of a bracket, including coordinates in a trivial module.
++ plane.weight.rat (sx : ℚ → α → α) (sy : ℚ → β → β)
+    (f : α → β → ℚ) (r : α → α) (s : β → β)
+    (left : ∀ t x y, f (sx t x) y = t*f x y)
+    (right : ∀ t x y, f x (sy t y) = t*f x y)
+    (a b c : ℚ) (x : α) (y : β) (hx : r x = sx a x) (hy : s y = sy b y)
+    (law : ∀ u v, c*f u v = f (r u) v + f u (s v)) :
+    c*f x y = (a+b)*f x y
+  have step := law x y
+  rw [hx,hy,left,right] at step
+  linear_combination step
+
+-- The output of an equivariant product has the sum of the input weights.
++ plane.resonance.rat (a b c f : ℚ) (nonzero : f ≠ 0)
+    (law : c*f=a*f+b*f) : c = a+b := by auto
+
++ plane.no_resonance.rat (a b c f : ℚ) (gap : c ≠ a+b)
+    (law : c*f=a*f+b*f) : f = 0 := by auto
+
+-- Recover a vector from two pairings. The form can be indefinite.
++ plane.separates.rat (u v w x y z t : ℚ) (det : u*w-v*v ≠ 0)
+    (first : u*x+v*y=u*z+v*t) (second : v*x+w*y=v*z+w*t) : x=z ∧ y=t
+  constructor
+  · auto
+  · auto
+
++ plane.skew_trace.rat (a b c d u v w : ℚ) (det : u*w-v*v ≠ 0)
+    (l : u*a+v*c=0) (m : u*b+v*d+v*a+w*c=0) (r : v*b+w*d=0) :
+    d = -a := by auto
+
+-- The shear (x,y) ↦ (t*y,0) preserves a rank-one pairing.
++ plane.shear.rat (a u v w : ℚ) (active : a ≠ 0)
+    (m : u*a=0) (r : v*a=0) : u*w-v*v = 0
+  have h : u=0 := by auto
+  have k : v=0 := by auto
+  rw [h,k]
+  ring
+
+-- An auxiliary scalar on one copy cannot act nontrivially on
+-- the image of a nonzero bilinear product.
++ plane.one_copy.rat (a f : ℚ) (active : a ≠ 0)
+    (law : a*f = a*f+f*a) : f=0 := by auto
+
+-> plane.det.real (x y u v : ℝ) : ℝ := x*v-y*u
+
++ plane.alternating.real (x y u v : ℝ) :
+    plane.det.real x y u v = -plane.det.real u v x y
+  ring [plane.det.real]
+
++ plane.area.real (a b c d x y u v : ℝ) :
+    plane.det.real (a*x+b*y) (c*x+d*y) (a*u+b*v) (c*u+d*v) =
+    plane.det.real a b c d * plane.det.real x y u v
+  ring [plane.det.real]
+
++ plane.trace.real (a b c d x y u v : ℝ) :
+    plane.det.real (a*x+b*y) (c*x+d*y) u v +
+    plane.det.real x y (a*u+b*v) (c*u+d*v) =
+    (a+d)*plane.det.real x y u v
+  ring [plane.det.real]
+
+-- Every alternating product on the plane satisfies Jacobi.
++ plane.jacobi.real (p q x y u v z w : ℝ) :
+    plane.det.real x y u v * plane.det.real p q z w +
+    plane.det.real u v z w * plane.det.real p q x y +
+    plane.det.real z w x y * plane.det.real p q u v = 0
+  ring [plane.det.real]
+
+-- Complete the image of a nonzero alternating product to an
+-- oriented basis. Its product table now has [e1,e2] = e1.
++ plane.complete.real (p q : ℝ) (active : ¬ (p=0 ∧ q=0)) :
+    ∃ x y : ℝ, plane.det.real p q x y = 1
+  by_cases hp : p=0
+  · have hq : q ≠ 0 := by intro h; exact active ⟨hp,h⟩
+    use -(1/q), 0
+    unfold plane.det.real
+    linear_combination mul_inv_cancel.real q hq
+  use 0, 1/p
+  unfold plane.det.real
+  linear_combination mul_inv_cancel.real p hp
+
+-- Acting on the image line by the trace is sufficient for the
+-- derivation law. The two coordinates may be checked separately.
++ plane.derivation.real (a b c d p r x y u v : ℝ) (image : r=(a+d)*p) :
+    r*plane.det.real x y u v =
+    p*plane.det.real (a*x+b*y) (c*x+d*y) u v +
+    p*plane.det.real x y (a*u+b*v) (c*u+d*v)
+  linear_combination (plane.det.real x y u v)*image - p*(plane.trace.real a b c d x y u v)
+
+-- The abstract inputs need only scalar multiplication and a
+-- separately homogeneous pairing. The conclusion applies to each
+-- coordinate of a bracket, including coordinates in a trivial module.
++ plane.weight.real (sx : ℝ → α → α) (sy : ℝ → β → β)
+    (f : α → β → ℝ) (r : α → α) (s : β → β)
+    (left : ∀ t x y, f (sx t x) y = t*f x y)
+    (right : ∀ t x y, f x (sy t y) = t*f x y)
+    (a b c : ℝ) (x : α) (y : β) (hx : r x = sx a x) (hy : s y = sy b y)
+    (law : ∀ u v, c*f u v = f (r u) v + f u (s v)) :
+    c*f x y = (a+b)*f x y
+  have step := law x y
+  rw [hx,hy,left,right] at step
+  linear_combination step
+
+-- The output of an equivariant product has the sum of the input weights.
++ plane.resonance.real (a b c f : ℝ) (nonzero : f ≠ 0)
+    (law : c*f=a*f+b*f) : c = a+b := by auto
+
++ plane.no_resonance.real (a b c f : ℝ) (gap : c ≠ a+b)
+    (law : c*f=a*f+b*f) : f = 0 := by auto
+
+-- Recover a vector from two pairings. The form can be indefinite.
++ plane.separates.real (u v w x y z t : ℝ) (det : u*w-v*v ≠ 0)
+    (first : u*x+v*y=u*z+v*t) (second : v*x+w*y=v*z+w*t) : x=z ∧ y=t
+  constructor
+  · auto
+  · auto
+
++ plane.skew_trace.real (a b c d u v w : ℝ) (det : u*w-v*v ≠ 0)
+    (l : u*a+v*c=0) (m : u*b+v*d+v*a+w*c=0) (r : v*b+w*d=0) :
+    d = -a := by auto
+
+-- The shear (x,y) ↦ (t*y,0) preserves a rank-one pairing.
++ plane.shear.real (a u v w : ℝ) (active : a ≠ 0)
+    (m : u*a=0) (r : v*a=0) : u*w-v*v = 0
+  have h : u=0 := by auto
+  have k : v=0 := by auto
+  rw [h,k]
+  ring
+
+-- An auxiliary scalar on one copy cannot act nontrivially on
+-- the image of a nonzero bilinear product.
++ plane.one_copy.real (a f : ℝ) (active : a ≠ 0)
+    (law : a*f = a*f+f*a) : f=0 := by auto

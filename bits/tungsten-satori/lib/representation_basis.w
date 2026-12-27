@@ -823,6 +823,16 @@
         return nil
     [[step],[]]
 
+  # Intertwining equations in the original coordinates need neither
+  # split weights nor even a reductive stabilizer.
+  -> native()
+    @route = "native"
+    @mod = @initial
+    @space = @original
+    @poly = @source
+    @system = DerivationRoots.new(@mod,@g.ctx,@space)
+    self
+
   -> discover(@complete = nil)
     if @trace.squares != nil
       return nil

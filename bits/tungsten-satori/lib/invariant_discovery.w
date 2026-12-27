@@ -459,22 +459,22 @@
     call("encode", args)
 
 + InvariantDiscovery
-  -> new(@session, @algebras = false, @extension = nil, @height = nil, @max_copies = 4, @dimension = nil)
+  -> new(@session, @algebras = false, @extension = nil, @height = nil, @max_copies = 4, @dimension = nil, @cross = false, @simple = false)
     nil
 
   # A cheap two-copy construction can precede a one-copy solution in
   # another basis. Try one copy across the basis search first. Only
   # accept two if the very same action also certifies the lower bound.
   -> minimum(name,g,ty,poly)
-    if @dimension != nil
+    if @cross || @dimension != nil
       begin
-        return ExtensionCertificate.new(name,g,ty,poly,@height,@max_copies,@dimension).minimum()
+        return ExtensionCertificate.new(name,g,ty,poly,@height,@max_copies,@dimension,@cross,@simple).minimum()
       rescue err
         if err.to_s.starts_with?("search: ")
           return nil
         raise err
     begin
-      one = ExtensionCertificate.new(name,g,ty,poly,@height,1)
+      one = ExtensionCertificate.new(name,g,ty,poly,@height,1,nil,false,@simple)
       return one.minimum()
     rescue err
       if !err.to_s.starts_with?("search: ") && !err.to_s.starts_with?("form: ")
@@ -482,7 +482,7 @@
     if @max_copies == 1
       return nil
     begin
-      ExtensionCertificate.new(name,g,ty,poly,@height,2).minimum()
+      ExtensionCertificate.new(name,g,ty,poly,@height,2,nil,false,@simple).minimum()
     rescue err
       if err.to_s.starts_with?("search: ")
         return nil
@@ -502,23 +502,32 @@
     g = ActionGrammar.new(axes.size, RingCtx.new(ty.name))
     axes.each -> (x) g.ctx.atom(x)
     begin
-      if [:extension,:obstruction,:parity,:mixed,:minimum].include?(@extension)
+      if [:extension,:obstruction,:parity,:mixed,:minimum,:total].include?(@extension)
         # A quartic in four dense linear forms can have 256 products
         # per term before like monomials are collected.
         recurrence_ring_cost(body,ty.name,[512],4,2048)
         poly = ring_norm(body,ty.name,g.ctx)
+        if @extension == :total
+          return ExtensionCertificate.new(name,g,ty,poly,@height,@max_copies,@dimension,@cross,true).total()
         if @extension == :minimum
           return minimum(name,g,ty,poly)
         if @extension == :parity || @extension == :mixed
           return CopyObstruction.new(name,g,ty,RepresentationBasis.new(g,poly).discover()).emit(@max_copies,@extension == :mixed)
         if @extension == :obstruction
           basis = RepresentationBasis.new(g,poly)
+          if @cross == :equivariant || @cross == :free_complement
+            frame = basis.native()
+            if frame.space.free.empty?()
+              return SplitObstruction.new(name,g,ty,frame).span_certificate()
+            if @cross == :free_complement
+              return nil
+            return CopyObstruction.new(name,g,ty,frame).missing_output(TensorSquare.new(frame.system,g.ctx),@max_copies > 1,true)
           if @dimension != nil
             return CopyObstruction.new(name,g,ty,basis.discover()).capacity(@dimension,@max_copies)
           if @max_copies == 1 && basis.trace.squares == nil
             return CopyObstruction.new(name,g,ty,basis.discover()).emit(1)
           return SplitObstruction.new(name,g,ty,basis).emit()
-        return ExtensionCertificate.new(name,g,ty,poly,@height,@max_copies,@dimension).emit()
+        return ExtensionCertificate.new(name,g,ty,poly,@height,@max_copies,@dimension,@cross,@simple).emit()
       recurrence_ring_cost(body, ty.name, [512], 12, 512)
       search = FormSearch.new(g)
       chart = search.discover(ring_norm(body, ty.name, g.ctx))
@@ -553,7 +562,7 @@
         script += "\n" + extra
       script
     rescue err
-      if [:extension,:obstruction,:parity,:mixed,:minimum].include?(@extension) && err.to_s.starts_with?("roots: ")
+      if [:extension,:obstruction,:parity,:mixed,:minimum,:total].include?(@extension) && err.to_s.starts_with?("roots: ")
         return nil
       if err.to_s.starts_with?("recurrence: ") || err.to_s.starts_with?("form: ") || err.to_s.starts_with?("action: ")
         return nil
@@ -564,6 +573,12 @@
     if commands.empty?() || commands.size > 16
       raise "expected one to sixteen invariant polynomials"
     out = [src.strip]
+    if @extension == :total
+      @session.run_import("finite_rank")
+      out = ["import finite_rank",src.strip]
+    if @simple && @extension == :minimum && @cross && @dimension == nil
+      @session.run_import("algebra.lie_decomposition")
+      out = ["import algebra.lie_decomposition",src.strip]
     failures = []
     commands.each -> (cmd)
       if cmd.kind != :def || !cmd.eqns.empty?()
@@ -577,15 +592,21 @@
       else
         out.push(check_discovery_script(@session, script))
     if !failures.empty?()
+      if @extension == :total
+        raise "no certified total dimension: " + failures.join(", ")
       if @extension == :minimum
         raise "no certified minimum: " + failures.join(", ")
       if @extension == :parity || @extension == :mixed
         raise "no "+@extension.to_s+" obstruction at "+@max_copies.to_s+" copies: "+failures.join(", ")
       if @extension == :obstruction
+        if @cross == :free_complement
+          raise "no rigidity certificate: " + failures.join(", ")
         if @dimension != nil
           raise "no dimension obstruction: " + failures.join(", ")
         if @max_copies == 1
           raise "no single-copy obstruction: " + failures.join(", ")
+        if @cross == :equivariant
+          raise "no ordered-map obstruction: " + failures.join(", ")
         raise "no trace obstruction: " + failures.join(", ")
       raise "unsupported invariant: " + failures.join(", ")
     if @session.failures != 0
@@ -594,18 +615,24 @@
 
 -> satori_discover_invariant(root, args)
   direct = args[0] == "discover-extension"
-  usage = "usage: satori " + args[0] + (direct ? " (\[--prove-minimal] \[--height N] \[--dimension N] \[--max-copies N] | --prove-impossible \[--max-copies 1 | --copies N \[--mixed] | --dimension N --max-copies N])" : "") + " FILE.sat"
+  usage = "usage: satori " + args[0]
+  if direct
+    usage += " (--prove-total \[--mixed] | \[--prove-minimal] \[--simple \[--mixed] | --mixed \[--unrestricted]] \[--height N] \[--dimension N] \[--max-copies N]"
+    usage += " | \[--prove-minimal] --mixed (--equivariant | --free-complement) \[--max-copies N]"
+    usage += " | --prove-impossible \[--max-copies 1 | --mixed (--equivariant | --free-complement) \[--max-copies 1]"
+    usage += " | --copies N \[--mixed] | --dimension N --max-copies N])"
+  usage += " FILE.sat"
   options = {}
   mode = nil
   i = 1
   while direct && i+1 < args.size
     key = args[i]
-    if key == "--mixed" && options[key] == nil
+    if ["--mixed","--unrestricted","--equivariant","--free-complement","--simple"].include?(key) && options[key] == nil
       options[key] = true
       i += 1
       next
-    if ["--prove-impossible","--prove-minimal"].include?(key) && mode == nil
-      mode = key == "--prove-impossible" ? :obstruction : :minimum
+    if ["--prove-impossible","--prove-minimal","--prove-total"].include?(key) && mode == nil
+      mode = key == "--prove-total" ? :total : (key == "--prove-impossible" ? :obstruction : :minimum)
       i += 1
       next
     value = args[i+1].to_i
@@ -615,8 +642,14 @@
       return 1
     options[key] = value
     i += 2
+  general = options["--equivariant"] || options["--free-complement"]
   if args.size != i+1 || args.last.starts_with?("--") ||
-      (options["--mixed"] && (options["--copies"] || 1) < 2) ||
+      (mode == :total && (general || options["--unrestricted"])) ||
+      (options["--simple"] && (general || options["--unrestricted"] || mode == :obstruction)) ||
+      (general && (!options["--mixed"] || options["--unrestricted"] || options["--height"] != nil || options["--dimension"] != nil || options["--copies"] != nil)) ||
+      (options["--free-complement"] && options["--equivariant"]) ||
+      (options["--unrestricted"] && (!options["--mixed"] || mode == :obstruction)) ||
+      (mode == :obstruction && options["--mixed"] && !general && (options["--copies"] || 1) < 2) ||
       (mode == :obstruction && options["--dimension"] != nil && options["--max-copies"] == nil) ||
       (mode == :obstruction && (options["--height"] != nil || (options["--dimension"] == nil && (options["--max-copies"] || 1) != 1))) ||
       (options["--copies"] != nil && (mode != :obstruction || options["--max-copies"] != nil || options["--dimension"] != nil))
@@ -630,7 +663,10 @@
     extension = {"discover-roots" => :roots, "discover-jordan" => :native, "discover-cubic" => :cubic, "discover-exceptional" => :exceptional, "discover-extension" => :extension}[args[0]]
     if (options["--copies"] || 1) > 1
       mode = options["--mixed"] ? :mixed : :parity
-    discovery = InvariantDiscovery.new(s, args[0] == "discover-algebra", mode || extension, options["--height"], options["--copies"] || options["--max-copies"] || 4, options["--dimension"])
+    cross = options["--unrestricted"] ? :unrestricted : (options["--mixed"] && mode != :mixed)
+    if general
+      cross = options["--equivariant"] ? :equivariant : :free_complement
+    discovery = InvariantDiscovery.new(s, args[0] == "discover-algebra", mode || extension, options["--height"], options["--copies"] || options["--max-copies"] || 4, options["--dimension"],cross,options["--simple"] || false)
     << discovery.complete(File.read(args.last))
     0
   rescue err

@@ -166,4 +166,20 @@ four = -> (source) prover.elab_term(wide, lex_source(source)[0].toks, ty_bool)
 product = wide.with_concl(four.call("(d*k)^2 + (q*z)^2 = 0"))
 if !prover.auto_numeric_counterexample(product, []) || prover.auto_numeric_counterexample(product.add_hyp("zeros", four.call("d = 0 ∧ z = 0")), [])
   raise "incorrect four-variable model"
+# At a=c, moving the mass from the first to the third point preserves
+# all three moments. Separating those points rules out this assignment.
+input = Goal.new([], [], session.k.false_tm)
+["a","b","c","x","y","z","u","v","w"].each -> (name)
+  input = input.add_fix(name, mk_var(name, ty_rat))
+read = -> (text) prover.elab_term(input, lex_source(text)[0].toks, ty_bool)
+weights = input.with_concl(read.call("x=u"))
+weights = weights.add_hyp("ab",read.call("a ≠ b"))
+weights = weights.add_hyp("mass",read.call("x+y+z=u+v+w"))
+weights = weights.add_hyp("first",read.call("a*x+b*y+c*z=a*u+b*v+c*w"))
+weights = weights.add_hyp("second",read.call("a^2*x+b^2*y+c^2*z=a^2*u+b^2*v+c^2*w"))
+if !prover.auto_numeric_counterexample(weights,[])
+  raise "missed a collision with nine variables"
+separate = session.k.assume(read.call("a ≠ c"))
+if prover.auto_numeric_counterexample(weights,[separate])
+  raise "ignored a separating hint"
 << "Arithmetic counterexample checks passed"

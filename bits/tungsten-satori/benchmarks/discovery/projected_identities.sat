@@ -1,0 +1,72 @@
+import core
+
++ problem.projectXY (b : α → α → α) (m : ℚ → ℚ → α → α → α)
+    (x y : β → α) (h : γ → α) (p q : α → ℚ) (a c d g : γ → ℚ)
+    (i : γ) (s t : β)
+    (derive : ∀ z u v, b z (b u v) = m 1 1 (b (b z u) v) (b u (b z v)))
+    (left : ∀ r l u v w, b (m r l u v) w = m r l (b u w) (b v w))
+    (right : ∀ r l u v w, b w (m r l u v) = m r l (b w u) (b w v))
+    (first : ∀ j u, b (h j) (x u) = m (a j) (c j) (x u) (y u))
+    (second : ∀ j u, b (h j) (y u) = m (d j) (g j) (x u) (y u))
+    (observe : ∀ j u, p (b (h j) u) = a j*p u + d j*q u)
+    (lin : ∀ r l u v, p (m r l u v) = r*p u + l*p v) :
+    a i*p (b (x s) (y t)) + d i*q (b (x s) (y t)) =
+      c i*p (b (y s) (y t)) + d i*p (b (x s) (x t)) + (a i + g i)*p (b (x s) (y t))
+
++ problem.projectYY (b : α → α → α) (m : ℝ → ℝ → α → α → α)
+    (x y : β → α) (h : γ → α) (p q : α → ℝ) (c d g : γ → ℝ)
+    (i : γ) (s t : β)
+    (derive : ∀ z u v, b z (b u v) = m 1 1 (b (b z u) v) (b u (b z v)))
+    (left : ∀ r l u v w, b (m r l u v) w = m r l (b u w) (b v w))
+    (right : ∀ r l u v w, b w (m r l u v) = m r l (b w u) (b w v))
+    (second : ∀ j u, b (h j) (y u) = m (d j) (g j) (x u) (y u))
+    (observe : ∀ j u, q (b (h j) u) = c j*p u + g j*q u)
+    (lin : ∀ r l u v, q (m r l u v) = r*q u + l*q v) :
+    c i*p (b (y s) (y t)) = g i*q (b (y s) (y t)) +
+      d i*(q (b (x s) (y t)) + q (b (y s) (x t)))
+
++ problem.projectWeight (mul add : α → α → α) (act : α → α) (v : α → ℚ)
+    (x y : β → α) (a b c : ℚ) (s t : β) (scale : ℚ → α → α)
+    (derive : ∀ u w, act (mul u w) = add (mul (act u) w) (mul u (act w)))
+    (left : ∀ d u w, mul (scale d u) w = scale d (mul u w))
+    (right : ∀ d u w, mul u (scale d w) = scale d (mul u w))
+    (first : ∀ i, act (x i) = scale a (x i))
+    (second : ∀ i, act (y i) = scale b (y i))
+    (sum : ∀ u w, v (add u w) = v u + v w)
+    (lin : ∀ d u, v (scale d u) = d*v u)
+    (observe : ∀ u, v (act u) = c*v u) :
+    (a + b - c)*v (mul (x s) (y t)) = 0
+
++ problem.traceEntry (a b : α → α) (add : α → α → α) (w : α → ℝ)
+    (c : ℝ) (x : α)
+    (expand : ∀ z, a (b z) = add (b (a z)) z)
+    (lin : ∀ u v, w (add u v) = w u + w v)
+    (observe : ∀ z, w (a z) = c*w z) :
+    w (b (a x)) = c*w (b x) - w x
+
++ problem.derivedTrace (br : α → α → α) (add : α → α → α)
+    (k : α → ℚ) (h u v z : α) (c : ℚ)
+    (derive : ∀ a x y, br a (br x y) = add (br (br a x) y) (br x (br a y)))
+    (lin : ∀ x y, k (add x y) = k x + k y)
+    (observe : ∀ x, k (br h x) = c*k x) :
+    k (br (br h u) (br v z)) + k (br u (br h (br v z))) = c*k (br u (br v z))
+
++ problem.leftProjection (m : α → α → α) (d : α → α) (k : α → ℚ) (b : ℚ) (x y : α)
+    (dist : ∀ u v, d (m u v) = m (d u) (d v))
+    (observe : ∀ z, k (d z) = b*k z) :
+    k (m (d x) (d y)) = b*k (m x y)
+
++ problem.traceRow (a b : α → α) (add : α → α → α) (co : ℕ → α → ℚ)
+    (c : ℕ → ℚ) (e : ℕ → α) (i : ℕ)
+    (expand : ∀ z, a (b z) = add (b (a z)) z)
+    (lin : ∀ j u v, co j (add u v) = co j u + co j v)
+    (observe : ∀ j z, co j (a z) = c j*co j z) :
+    c i*co i (b (e i)) - co i (b (a (e i))) = co i (e i)
+
++ problem.shiftedTrace (a b : α → α) (add : α → α → α) (co : ℕ → α → ℝ)
+    (c : ℕ → ℝ) (e : ℕ → α) (i : ℕ)
+    (expand : ∀ z, a (b z) = add (b (a z)) (b (b z)))
+    (lin : ∀ j u v, co j (add u v) = co j u + co j v)
+    (observe : ∀ j z, co j (a z) = c j*co j z + co (j+1) z) :
+    co i (b (a (e i))) + co i (b (b (e i))) =
+      c i*co i (b (e i)) + co (i+1) (b (e i))

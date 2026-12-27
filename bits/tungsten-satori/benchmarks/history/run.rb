@@ -8,7 +8,8 @@ require "tmpdir"
 ENV["SATORI_ROOT"] = File.expand_path("../../../..", __dir__)
 ENV["SATORI_GC"] = "1"
 ENV["TUNGSTEN_MEMORY_LIMIT"] ||= "1800M"
-abort "usage: ruby run.rb SATORI" unless ARGV.size == 1 && File.executable?(ARGV.first)
+extended = ARGV.delete("--with-descent")
+abort "usage: ruby run.rb [--with-descent] SATORI" unless ARGV.size == 1 && File.executable?(ARGV.first)
 binary = File.expand_path(ARGV.first)
 $stdout.sync = true
 
@@ -62,10 +63,13 @@ Dir.mktmpdir("satori-history") do |dir|
       names[name] = true
       src = statement + "\n"
       result = solve(binary, path, name, src)
-      unless result
-        retry_result = solve(binary, path, name, "import recurrence\n" + src)
-        result = retry_result ? "recurrence+#{retry_result}" : "open"
+      libraries = extended ? %w[recurrence pythagorean] : %w[recurrence]
+      libraries.each do |library|
+        break if result
+        attempt = solve(binary, path, name, "import #{library}\n" + src)
+        result = "#{library}+#{attempt}" if attempt
       end
+      result ||= "open"
       counts[result] += 1
       puts [group, name, result].join("\t")
     end
@@ -74,6 +78,7 @@ end
 abort "expected 100 distinct problems" unless names.size == 100
 groups["total"] = groups.values.reduce(Hash.new(0)) { |a, b| a.merge(b) { |_, x, y| x + y } }
 groups.each do |name, counts|
+  extra = extended ? "#{counts['pythagorean+auto']} pythagorean+auto  #{counts['pythagorean+discovery']} pythagorean+discovery  " : ""
   warn "#{name}  #{counts['auto']} auto  #{counts['discovery']} additional discovery  " \
-       "#{counts['recurrence+auto']} recurrence+auto  #{counts['recurrence+discovery']} recurrence+discovery  #{counts['open']} open"
+       "#{counts['recurrence+auto']} recurrence+auto  #{counts['recurrence+discovery']} recurrence+discovery  #{extra}#{counts['open']} open"
 end

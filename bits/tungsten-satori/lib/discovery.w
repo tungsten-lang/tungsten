@@ -293,6 +293,25 @@
       @bridges = DiscoveryBridges.new(goal, @probe, @objects)
     @bridges
 
+  # Translations preserve injectivity on naturals. Shift past literal
+  # range exclusions, then let the original constraints test the map.
+  -> translation_bound(t,f)
+    if t.tag == :app
+      if binop_opcode(t) == OP_EQ || binop_opcode(t) == OP_LT || binop_opcode(t) == OP_LE
+        a = t.a.b
+        b = t.b
+        if b.tag == :app && tm_eq(b.a,f) && a.tag == :lit
+          return a.val
+        if a.tag == :app && tm_eq(a.a,f) && b.tag == :lit
+          return b.val
+        return 0
+      left = translation_bound(t.a,f)
+      right = translation_bound(t.b,f)
+      return left > right ? left : right
+    if t.tag == :lam
+      return translation_bound(t.b,f)
+    0
+
   -> candidates(goal)
     c = goal.concl
     head = spine_head(c)
@@ -411,6 +430,12 @@
         val = relation_value(goal, body.a, [])
         if val != nil
           return ["use " + tm_show(val)]
+      if c.b.ty.fun?() && c.b.ty.dom == TY_NAT_SINGLETON && c.b.ty.cod == TY_NAT_SINGLETON &&
+          quantified_formula?(body) && @probe.auto_small_term?(body,[192])
+        pair = dest_lam_fresh(c.b,goal.all_terms)
+        bound = translation_bound(pair[1],pair[0])
+        shifts = [bound+1,1,0].uniq
+        return shifts.map(-> (n) "use fun x => x + " + n.to_s)
     if op == OP_ALL || op == OP_IMP
       return ["intro _"]
     if op == OP_AND
@@ -441,7 +466,7 @@
         steps.push("field_simp")
     if arithmetic_guard?(c) || (c.cl && is_const?(head, "fps.initial"))
       steps.push("decide")
-    if op == OP_LT || op == OP_LE
+    if op == OP_LT || op == OP_LE || (op == OP_NOT && @probe.comparison?(c.b))
       steps.push("linarith")
     if op == OP_LT && c.a.b.tag == :lit && binop_opcode(c.b) == OP_MUL
       # Core product positivity is a foundational rule and is absent
@@ -667,6 +692,21 @@
     ex = dest_unop_op(goal.concl, OP_EX)
     if ex == nil || ex.tag != :lam || depth >= 8
       return nil
+    # Re-elaboration can turn a negative literal into unary negation
+    # and change the next goal's syntax. Follow the original chain of
+    # literal witnesses and recheck the entire tuple in one step.
+    if depth == 0 && goal.concl.cl && dest_unop_op(ex.b,OP_EX) != nil
+      target = goal.concl
+      values = []
+      witnesses.reverse.each -> (pair)
+        if pair[1].tag == :lit && tm_eq(target,pair[0])
+          values.push(tm_show(pair[1]))
+          target = tm_instantiate(target.b.b,pair[1],0)
+      if values.size > 1 && dest_unop_op(target,OP_EX) == nil
+        step = "use " + values.join(", ")
+        children = refine_goal(goal,step)
+        if children != nil && children.empty?()
+          return [step]
     offers = []
     witnesses.reverse.each -> (pair)
       if tm_eq(goal.concl, pair[0])
@@ -701,12 +741,30 @@
     cur = GoalRef.new(Goal.new([], [], r[0]), nil, 0)
     @probe.goals = [cur]
     r[1].each -> (nm) cur = @probe.intro1(cur, nm)
+    if @probe.sparse_equation_counterexample(cur.goal,[])
+      return nil
+    target = cur.goal.concl
+    steps = nil
+    if binop_opcode(target) == OP_EQ && @probe.numeric_type?(type_of(target.b)) &&
+        cur.goal.hyps.size <= 12 && @probe.auto_small_term?(target,[192]) &&
+        cur.goal.hyps.any?(-> (h) dest_unop_op(h[1],OP_ALL) != nil)
+      begin
+        identities = IdentityClosure.new(@probe,type_of(target.b))
+        if identities.prove(cur.goal,[],true) != nil
+          # auto uses the same closure. Replay it once below, without
+          # exploring unrelated rewrites or running a second probe.
+          steps = ["auto"]
+        if identities.refuted
+          return nil
+      rescue unsupported_identity
+        0
     @certificate_terms = {}
     @values = 64
     @fuel = 256
-    frontier = DiscoveryFrontier.new(self)
-    steps = frontier.solve(cur.goal)
-    @shared_goals += frontier.reused
+    if steps == nil
+      frontier = DiscoveryFrontier.new(self)
+      steps = frontier.solve(cur.goal)
+      @shared_goals += frontier.reused
     if steps == nil
       # Run the full portfolio only once. Calling auto at each failed
       # rewrite duplicates its own unfolding and counterexample search.

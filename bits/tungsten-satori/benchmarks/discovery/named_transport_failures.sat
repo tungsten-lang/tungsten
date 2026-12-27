@@ -1,0 +1,19 @@
++ reject.named_reflect_inj (f : α → β) (p : α → α → α) (q : β → β → β)
+    (inj : function.surjective f)
+    (mul : ∀ x y, f (p x y) = q (f x) (f y))
+    (law : ∀ x y z, q (q x y) z = q x (q y z)) (x y z : α) :
+    p (p x y) z = p x (p y z)
+
++ reject.named_onto_witnesses (f : α → β) (p : α → α → α) (q : β → β → β)
+    (onto : function.injective f)
+    (mul : ∀ x y, f (p x y) = q (f x) (f y))
+    (law : ∀ x y z, p (p x y) z = p x (p y z)) (x y z : β) :
+    q (q x y) z = q x (q y z)
+
++ reject.named_onto_jacobi (f : α → β) (p : α → α → α) (q : β → β → β)
+    (s : α → α → α) (t : β → β → β) (a : α) (u : β)
+    (jacobi : ∀ x y z, s (p (p x y) z) (s (p (p y z) x) (p (p z x) y)) = a)
+    (add : ∀ x y, t (f x) (f y) = f (s x y))
+    (br : ∀ x y, q (f x) (f y) = f (p x y))
+    (zero : f a = u) (onto : function.injective f) (x y z : β) :
+    t (q (q x y) z) (t (q (q y z) x) (q (q z x) y)) = u

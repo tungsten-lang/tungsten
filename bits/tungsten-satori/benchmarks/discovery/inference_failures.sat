@@ -1,0 +1,29 @@
++ reject.nat_negative : ∃ x : ℕ, x^2+6*x+9 = 0
+
++ reject.two_roots : ∃ x : ℤ, x^2=49 ∧ -7<x ∧ x<7
+
++ reject.nonintegral : ∃ x : ℤ, 9*x^2=4
+
++ reject.missed_crossing : ∃ x : ℕ, x^3+x=1000030000400003
+
++ reject.inconsistent : ∃ x : ℚ, x^2=9 ∧ 2*x=5
+
++ reject.unsigned (x a b : ℝ) (h : x≤0) (e : x*a=x*b) : a=b
+
++ reject.truncated (n k a b : ℕ) (h : (n-k)*a=k*b) : k*(a+b)=n*a
+
++ reject.zero_discriminant (a b c x : ℚ) (h : b^2≤4*a*c) : a*x^2+b*x+c ≠ 0
+
++ reject.outside (t x y : ℝ) (h : 0≤t) : (t*x+(1-t)*y)^2 ≤ t*x^2+(1-t)*y^2
+
++ reject.zero_margin (t x : ℝ) (lo : 0<t) (hi : t<1) : 0 < (t-t^2)*(x^2-4*x+4)
+
++ reject.self_reference (f : (ℕ → Prop) → ℕ → ℕ → Prop) : ¬ (∀ p, ∃ i, f p i = p)
+
++ reject.wrong_index (f : ℕ → ℕ → Prop) : ¬ (∀ p : ℕ → Prop, ∃ i, ∀ j, f i j ↔ p 0)
+
++ reject.not_everywhere (f : ℕ → ℕ → Prop) : ¬ (∀ p : ℕ → Prop, ∃ i, ∃ j, f i j ↔ p j)
+
++ reject.no_coverage (f : ℕ → ℕ → ℕ) (g : ℕ → ℕ) : ∃ x, g x = x
+
++ reject.impossible_shift : ∃ f : ℕ → ℕ, (∀ n, n < f n) ∧ f 1 = 0

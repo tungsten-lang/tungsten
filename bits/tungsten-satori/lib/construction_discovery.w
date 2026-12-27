@@ -218,15 +218,54 @@
         @terms[a].push(entries)
     @width -= start
 
+# A symmetric module projection can be multiplied by an alternating
+# product on the copy space. Raise the last index of the volume form
+# with the inverse antidiagonal metric. Keeping this product fixed
+# makes its nested contribution a constant in the Jacobi system.
++ CrossProduct
+  ro :channel, :terms
+
+  -> new(@channel,d,copies = 3)
+    @terms = Array.new(copies)
+    copies.times -> (a)
+      @terms[a] = Array.new(copies)
+      copies.times -> (b)
+        if a != b
+          # In dimension two every nonzero alternating product can
+          # be put in this form. Take its image as the first line
+          # and rescale a complementary vector so L(e1,e2) = e1.
+          @terms[a][b] = [a+b-1,(a+1)%3 == b ? Q_ONE : Q_NEG_ONE]
+    @d = d
+
+  -> nested(i,j,k)
+    out = {}
+    @channel.values[i*@d+j].each -> (l,q)
+      poly_add_scaled!(out,@channel.values[l*@d+k],q)
+    out
+
+  -> contribute(rows,a,b,c,values,constant)
+    first = @terms[a][b]
+    if first == nil
+      return
+    second = @terms[first[0]][c]
+    if second == nil
+      return
+    scale = q_mul(first[1],second[1])
+    values.each -> (i,q)
+      id = second[0]*@d+i
+      if rows[id] == nil
+        rows[id] = {}
+      poly_add_scaled!(rows[id],{constant => q},scale)
+
 # In a parity-preserving extension the bracket of two copies of V
 # can return the old adjoint or an endomorphism of the copy space.
 # Generate productions for the available summands, then solve Jacobi
 # for all their coefficients together.
 + ConstructionFit
   ro :copies, :mode, :width, :mix, :basis, :columns, :actions, :coordinates, :rules
-  ro :nullity, :direction
+  ro :nullity, :direction, :cross
 
-  -> new(@copies,@mode,targets,choice = nil)
+  -> new(@copies,@mode,targets,choice = nil,@cross = nil)
     @width = 0
     @rules = []
     outputs = []
@@ -278,6 +317,8 @@
           if rows[id] == nil
             rows[id] = {}
           poly_add_scaled!(rows[id],col,term[1])
+    if @cross != nil
+      @cross.contribute(rows,a,b,c,term[3],@width)
 
   -> equations(sys,x,y,z)
     @copies.times -> (a)
@@ -294,7 +335,7 @@
     if adj.empty?() || (adj[0].sign < 0 && @copies % 2 != 0)
       return nil
     sys = LinearConstraints.new()
-    if @mode == :paired
+    if @mode == :paired || @mode == :cross
       # A nondegenerate split form on the copy space pairs opposite
       # coordinates. Only its scale is free. Leave every auxiliary
       # matrix entry to the same Jacobi equations as in the full fit.
@@ -306,6 +347,8 @@
             if i+j == @copies-1
               poly_add_scaled!(row,scale,Q_NEG_ONE)
             sys.eliminate(row,nil)
+    if @cross != nil
+      return fit_cross(search,sys)
     search.samples.each -> (triple)
       equations(sys,triple[0],triple[1],triple[2])
       if sys.pivots.size == @width
@@ -337,6 +380,30 @@
       h += 1
     nil
 
+  -> fit_cross(search,sys)
+    # The last column is the square of the vector coefficient, fixed
+    # to one by rescaling all copies together. Stop sampling when
+    # every remaining coefficient is determined. Full verification
+    # still checks all triples, including those with auxiliary inputs.
+    @d.times -> (i)
+      @d.times -> (j)
+        @d.times -> (k)
+          terms = []
+          [[i,j,k],[j,k,i],[k,i,j]].each -> (abc)
+            x = abc[0]
+            y = abc[1]
+            z = abc[2]
+            terms.push(search.term(x,y,z,search.lie.omega)+[@cross.nested(x,y,z)])
+          equations(sys,terms[0],terms[1],terms[2])
+          if sys.pivots[@width] != nil
+            return nil
+          if sys.pivots.size == @width
+            v = sys.kernel(@width+1)[0]
+            if assign(v) != nil && @basis.size == @copies*(@copies-1)/2 && search.lie.realize(self)
+              return self
+            return nil
+    nil
+
   -> assign(v)
     # Fix scale by the first nonzero moment coefficient.
     scale = nil
@@ -346,7 +413,8 @@
           scale = v[entry.keys[0]]
     if scale == nil
       return nil
-    v = poly_scale(v,q_div(Q_ONE,scale))
+    if @cross == nil
+      v = poly_scale(v,q_div(Q_ONE,scale))
     form = LinearConstraints.new()
     span = LinearConstraints.new()
     @mix = []
@@ -368,7 +436,7 @@
           span.eliminate(op.dup(),a*@copies+b)
       @mix.push(row)
       form.eliminate(row.dup(),a)
-    if form.pivots.size != @copies
+    if form.pivots.empty?() || (@mode != :plane && form.pivots.size != @copies)
       return nil
     @columns = span.pivots.keys.sort
     @basis = @columns.map -> (id) span.pivots[id][0]
@@ -400,6 +468,7 @@
 # probe triples buys only an attempt at the complete Jacobi check.
 + ConstructionSearch
   ro :frontier, :tried, :lie, :height
+  rw :absent
 
   -> new(@lie,@d,@omega,@height = nil,@dimension = nil)
     @frontier = DiscoveryFrontier.new(self)
@@ -448,6 +517,16 @@
   -> offers(goal,unfolds)
     @jobs = []
     out = []
+    if @modes.include?(:equivariant) || @modes.include?(:free_complement)
+      mode = @modes[0]
+      # Restricting to one pair of input copies gives an ordered map.
+      # Conversely, two copies suffice to realize any such pair of maps.
+      [1,2].each -> (r)
+        if r <= @limit && (r == 1 || mode == :equivariant)
+          job = AuxiliaryLift.new(mode,r,@lie.square,@lie.m)
+          out.push([@jobs.size.to_s,job.width+r])
+          @jobs.push(job)
+      return out
     adjoints = @lie.square.channels[:adjoint].select(-> (p) p.part.sign == -1)
     if @modes.include?(:vector) && (accepts?(@d) || accepts?(@d+@lie.m))
       vectors = @lie.square.channels[:vector].select(-> (p) p.part.sign == -1)
@@ -477,6 +556,15 @@
       @jobs.push(job)
     if @omega == nil
       return out
+    if @lie.square.targets[:scalar].sign == 1 && adjoints.size == 1
+      [:plane,:cross].each -> (mode)
+        r = mode == :plane ? 2 : 3
+        if @modes.include?(mode) && @limit >= r && accepts?(@lie.m+r*@d+r*(r-1)/2)
+          @lie.square.channels[:vector].each -> (p)
+            if p.part.sign == 1
+              job = ConstructionFit.new(r,mode,@lie.square.targets,nil,CrossProduct.new(p,@d,r))
+              out.push([@jobs.size.to_s,job.width+r])
+              @jobs.push(job)
     @limit.times -> (i)
       r = i+1
       extra = 0
@@ -488,7 +576,7 @@
           @jobs.push(ConstructionFit.new(r,:paired,@lie.square.targets))
           out.push([(@jobs.size-1).to_s,r+1])
       @modes.each -> (mode)
-        if mode == :vector
+        if mode == :vector || mode == :cross || mode == :plane
           next
         if (mode == :none && extra > 0) || (mode == :diagonal && extra > r)
           next
@@ -504,7 +592,7 @@
 
   -> try_step(goal,step)
     job = @jobs[step.to_i]
-    if excluded?(job.copies)
+    if job.mode != :cross && job.mode != :plane && excluded?(job.copies)
       return nil
     @tried.push(job.copies.to_s + "/" + job.mode.to_s)
     if job.is_a?(VectorConstruction)
@@ -517,7 +605,7 @@
     [[step],[]]
 
   -> discover(@limit,@modes)
-    if @limit < 1 || @limit > 4 || @modes.any?(-> (m) ![:vector,:none,:patterns,:diagonal,:full].include?(m))
+    if @limit < 1 || @limit > 4 || @modes.any?(-> (m) ![:vector,:none,:patterns,:diagonal,:full,:cross,:plane,:equivariant,:free_complement].include?(m))
       raise "grading: invalid construction bounds"
     script = @frontier.solve(Goal.new([],[],mk_nat(0)))
     script == nil ? nil : @jobs[script[0].to_i]

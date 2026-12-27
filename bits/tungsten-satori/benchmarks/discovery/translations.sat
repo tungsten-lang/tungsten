@@ -1,0 +1,3 @@
++ problem.dedekind_infinite : ∃ f : ℕ → ℕ, (∀ m n : ℕ, f m=f n → m=n) ∧ (∀ m : ℕ, f m ≠ 0)
+
++ problem.skip : ∃ g : ℕ → ℕ, (∀ x, 17<g x) ∧ (∀ a b, g a = g b → a = b)

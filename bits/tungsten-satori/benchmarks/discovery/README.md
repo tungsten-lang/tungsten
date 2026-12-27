@@ -35,6 +35,10 @@ TUNGSTEN_MEMORY_LIMIT=2400M ruby "$D/run.rb" /tmp/satori
 SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
   SATORI_GC=1 /tmp/satori --audit --no-cache /tmp/cubic.sat
 ruby "$D/run.rb" --cubic /tmp/satori
+ruby "$D/run.rb" --pivots /tmp/satori
+ruby "$D/run.rb" --inference /tmp/satori
+ruby "$D/run.rb" --complements /tmp/satori
+ruby "$D/run.rb" --simple /tmp/satori
 ruby "$D/run.rb" --tensor /tmp/satori
 ruby "$D/run.rb" --exceptional /tmp/satori
 ```
@@ -275,32 +279,30 @@ exhausts height 4 and succeeds at height 5. The tilted quartic succeeds
 at height 1 because factoring Jacobi equations and solving the splitting
 condition determine the large fractions directly.
 
-The [five-variable quadratic](tensor_deepframe.sat) runs twice. With
-`--max-copies 1` the solver rejects 18 split forms at height 2, then
-finds A₃ on the 19th at height 3. Allowing two copies at height 2 gives
-B₃ in the original basis. The benchmark checks both actions against
-the polar form of the quadratic. Of 587 directions on the way to A₃,
-299 fail the trace test, 91 share a failed spectrum under sign changes
-and 21 more share one under permutations. Only 176 require an eigenvalue
-calculation. Making the two hyperbolic pairs [interchangeable](tensor_swaps.sat)
-reduces that count to 143.
+The [five-variable quadratic](tensor_deepframe.sat) runs twice.
+With `--max-copies 1 --height 1` the solver finds A₃ in the original
+basis. Requiring dimension 21 gives B₃ on two copies. The benchmark
+checks both actions against the polar form. The split condition on a
+double weight determines the one-copy coefficient 2/7, or 1/7 with
+[interchangeable pairs](tensor_swaps.sat). Earlier runs needed 19
+and 18 distinct bases respectively. A focused spec retains the
+backtracking test by requiring a fixed coefficient of −1.
 
 The benchmark also asks `discover-extension --prove-impossible` for
 [six proofs of a split obstruction](tensor_obstructions.sat). They
 include a quartic with a nonzero nilpotent symmetry. With
 `--max-copies 1`, Satori proves that the [binary cubic discriminant](tensor_cubic.sat)
 and a [change of coordinates](tensor_hidden.sat) admit no nonzero
-alternating equivariant map into the module or its stabilizer. The
+alternating equivariant map into the module or its stabilizer. Jacobi
+then forces the scalar action of any auxiliary output to vanish. The
 same two inputs yield G₂ constructions on two copies.
 
 Four `--prove-impossible --copies N` cases check that projected Jacobi
 forces the entire matrix of adjoint coefficients to vanish in the
 parity family. The benchmark derives this from three independently
-written cyclic terms. Four `--prove-minimal` cases pair a positive
+written cyclic terms. Six ordinary `--prove-minimal` cases pair a positive
 witness with the obstruction for every smaller positive copy count.
-At height 2, the five-variable example admits a two-copy solution
-but the solver declines to certify minimality. At height 3 it certifies
-one copy.
+The binary cubic still fails with a one-copy cap.
 
 Four mixed exclusions allow module outputs. For the discriminant the
 benchmark checks all 16 ordered input pairs of a general bilinear map.
@@ -309,6 +311,130 @@ and sums over every intermediate copy. The two-copy discriminant and
 traceless determinant are refusal controls for different reasons. The
 former has a construction and the latter leaves the enlarged linear
 system inconclusive.
+
+The [mixed construction](EXCEPTIONAL.md#three-active-outputs) recovers
+A₅ from three presentations of the traceless determinant. Two runs ask
+for the minimum with no dimension target. The third asks for dimension
+35 and leaves the construction choice to DETOUR. Independent checks
+cover every module action, the three cyclic products, both projections
+in matrix coordinates, and all eight coefficients of a competing
+two-copy bilinear map. The same determinant also has a one-copy minimum
+when the output types are free.
+
+With [singular pairings allowed](EXCEPTIONAL.md#singular-pairings) all three
+presentations have mixed minimum two. A [catalecticant on binary
+quartics](tensor_quartic.sat) exercises the three choices on a
+five-dimensional representation. The benchmark computes its second,
+third and fourth transvectants independently from binomial coefficients.
+
+The [arbitrary auxiliary space](EXCEPTIONAL.md#arbitrary-auxiliary-spaces)
+suite runs with `--complements`. Eight minimum proofs and five
+obstructions cover arbitrary complements, invariant complements, forms
+with compact stabilizer and a form with no infinitesimal symmetries.
+The [independent checks](complement_checks.rb) compare the graph
+coordinates, test centrality on smaller examples and change one
+coefficient of a wedge. A second mutation removes the input action
+from the proof that derives a rank obstruction from Jacobi.
+The two [weight tests](tensor_complements.sat)
+isolate an adjoint channel available only on ordered pairs and one
+that is impossible for every finite multiplicity.
+
+Use `ruby "$D/run.rb" --compare-tensor --complements BASELINE CANDIDATE 3`
+with release binaries that support both modes. This alternates process
+order, requires byte-identical certificates and measures generation and
+fresh audit separately for the cubic, quartic and traceless determinant.
+In a local three-pair release comparison, enabling the ring checker's
+factor reuse and accumulator changes reduced median total time from
+2.697 s to 2.227 s. The traceless determinant accounted for most of
+the reduction. Both binaries included the projected Jacobi proofs.
+
+The [simple extension suite](simple_checks.rb) runs with `--simple`.
+It covers A₂, B₂, G₂, C₃ and A₅ over ℚ, C₃ and D₅ over ℝ, and
+requires a nonidentity change of basis on the shifted A₅ problem.
+The D₅ case asks for exactly 45 dimensions. Four copies are necessary
+under the faithful copy-action bound in that dimension.
+For each bracket, Ruby reads the structure constants, squares the
+reported adjoint matrix and computes both orbit ranks independently
+with rational arithmetic. A fresh audit checks every generated theorem.
+Seven mutations separately break the rank-one identity, ideal stability,
+the one-copy coordinate, the commuting action, Jacobi, auxiliary
+activity and reconstruction by the dual frame. Each must fail at the
+intended theorem. See the [scope of the lower bounds](EXCEPTIONAL.md#simple-extensions).
+
+The same command runs 16 inference problems with bare `auto`,
+statement-only `prove` and a fresh replay. The [predicate cases](predicate_inference.sat)
+include left and right radicals, equality of intertwining maps and
+separation from cyclic trace identities. The [projection cases](projected_identities.sat)
+exercise Jacobi on two copies, a product derivation and indexed trace
+entries. Removing a necessary local law in each case must leave the
+goal open.
+
+Run `ruby "$D/run.rb" --total /tmp/satori` for the
+[ambient dimension suite](total_checks.rb). It independently reads
+the change of basis, structure constants and scalar response, checks
+the centralizer and response rank by rational elimination and audits
+the generated proofs.
+The eight cases include repeated adjoint copies, a sheared input,
+a real specialization and a 45-dimensional target. A full run
+replays 3,914 generated theorems. Five controls break the restriction,
+action, response, inverse and lower bound one at a time.
+The [two dimension questions](EXCEPTIONAL.md#total-dimension) have
+different hypotheses. The suite reports the bound from the embedded
+inputs separately from the minimum for the full observed response.
+
+Use `ruby "$D/run.rb" --compare-tensor --simple BASELINE CANDIDATE 3`
+for alternating release runs on G₂, C₃ and A₅. Both executables must
+support the same proof format. The harness checks byte identity and
+includes process startup, discovery, certificate generation and a fresh
+uncached audit.
+
+In an earlier three-pair release check, enabling the simplifier's closed
+coordinate evaluation reduced the median time for those three inputs
+from 4.297 s to 3.414 s (20.6%). Median child CPU time fell from
+4.866 s to 3.810 s. Both executables generated the same simplicity and
+trace proofs. Those measurements predate the derivation of the
+projected laws from the abstract decomposition.
+
+The tensor runner also checks 35 statement-only problems with bare
+`auto`, `prove` and a fresh audit. Run just these with `--pivots`.
+
+* [Fifteen field equations](pivots.sat) use only the core prelude.
+  They cover a skew action, repeated factors, determinants through
+  order four and recovery of one mass among five locations.
+* [Four discrete problems](discrete_pivots.sat) import `arith`.
+  The integer and natural proofs use a checked cross-sum implication.
+* [Four applications](moment_recovery.sat) import the new finite
+  moment theorems. Two ask for a coordinate on an arbitrary finite
+  set of distinct points. Two require only one isolated location.
+* [Two transfer problems](moment_transfer.sat) reuse the
+  [proof for different supports](../../prelude/algebra/moment_transfer.sat).
+  The weighted sums must agree for an arbitrary test function and for
+  the indicator of a point. The controls remove the highest moment.
+* [Ten simultaneous witness problems](affine_witnesses.sat) include
+  a sharpness test for that bound. Satori finds weights 1 and 3 at
+  locations 0 and 2, and weights 3 and 1 at locations 1 and 3. Both
+  have moments 4, 6 and 12 through order two, but the cubic moments
+  are 24 and 30. It also finds two probability distributions by
+  requiring unit mass. The other tests cover fractional solutions,
+  strict inequalities, disequalities and integrality.
+
+The release at `88932d5a6` solved 0/29 with `auto` and 2/29 with
+`prove` on the three groups independent of the new prelude. Both
+commands now solve all 29, plus the six applications of new lemmas.
+The runner removes 33 individual separation conditions or index bounds
+and two highest moments. Together with [seven infeasible systems](affine_failures.sat)
+that makes 42 controls, all of which must stay open. These counts
+are separate from the 227 earlier problems and the generated brackets.
+
+Run `ruby "$D/run.rb" --compare-open BASELINE CANDIDATE` to time
+the 22 field omissions and seven infeasible systems together. Each
+version must return the same 29 open names. Across five pairs after
+warmup, median elapsed time fell from 0.597 s at `88932d5a6` to
+0.046 s and median child CPU time from 0.659 s to 0.044 s. These
+cases favor sparse counterexamples. For instance, with two coincident
+locations, moving one unit from one to the other preserves every
+moment. This comparison measures unsuccessful search on that group
+and includes startup.
 
 Four dimension targets check minimality against the full space of
 auxiliary matrices. The benchmark checks every module block, the first
@@ -348,24 +474,36 @@ quartic and stabilizer rank.
 | [Hidden 3 + 5 representation](tensor_hiddenpair.sat) | A₁ | A₂ | 2 | 437 | 45 |
 | [Binary sextic catalecticant](tensor_sextic.sat) | A₁ | B₂ | 2 | 200 | 44 |
 | [Zero weight in dimension five](tensor_quint.sat) | B₂ | A₃ | 3 | 275 | 46 |
-| [Second split form](tensor_reframe.sat) | B₂ | A₃ | 3 | 286 | 46 |
-| [One copy, height three](tensor_deepframe.sat) | B₂ | A₃ | 3 | 286 | 46 |
-| [Interchangeable pairs](tensor_swaps.sat) | B₂ | A₃ | 3 | 286 | 46 |
-| [Two copies, height two](tensor_deepframe.sat) | B₂ | B₃ | 3 | 237 | 59 |
+| [Inferred scale 2](tensor_reframe.sat) | B₂ | A₃ | 3 | 275 | 46 |
+| [One copy, height one](tensor_deepframe.sat) | B₂ | A₃ | 3 | 275 | 46 |
+| [Interchangeable pairs](tensor_swaps.sat) | B₂ | A₃ | 3 | 275 | 46 |
+| [Two copies, dimension 21](tensor_deepframe.sat) | B₂ | B₃ | 3 | 237 | 59 |
 | [Split binary](roots_binary.sat) | A₅ | E₆ | 6 | 1,322 | 259 |
 | [Split quaternion](roots_small.sat) | D₆ | E₇ | 7 | 2,490 | 442 |
 | [Split octonion](roots_split.sat) | E₇ | E₈ | 8 | 5,095 | 831 |
 
 | Copy certificate | Input | Copies | Proofs | Reference checks |
 | --- | --- | ---: | ---: | ---: |
+| Exclusion | Binary cubic | 1 | 47 | 30 |
+| Exclusion | Triangular substitution | 1 | 56 | 30 |
 | Parity exclusion | Binary sextic | 2 | 78 | 17 |
 | Parity exclusion | Traceless determinant | 2 | 110 | 19 |
 | Parity exclusion | Binary cubic | 3 | 54 | 11 |
 | Parity exclusion | Triangular substitution | 4 | 63 | 11 |
-| Minimum | Binary cubic | 2 | 160 | 50 |
-| Minimum | Dense substitution | 2 | 169 | 50 |
+| Minimum | Binary cubic | 2 | 161 | 56 |
+| Minimum | Dense substitution | 2 | 170 | 56 |
+| Minimum | Traceless determinant | 1 | 227 | 40 |
+| Mixed minimum | Traceless determinant | 3 | 736 | 124 |
+| Mixed minimum | Sheared determinant | 3 | 753 | 124 |
+| Construction in dimension 35 | Paired coordinate changes | 3 | 746 | 123 |
 | Minimum | Binary sextic | 1 | 201 | 44 |
-| Minimum | Five-variable quadratic | 1 | 287 | 46 |
+| Minimum | Five-variable quadratic | 1 | 276 | 46 |
+| Minimum | Quartic catalecticant | 1 | 159 | 34 |
+| Mixed minimum | Quartic catalecticant | 3 | 378 | 76 |
+| Mixed, singular allowed | Traceless determinant | 2 | 321 | 76 |
+| Mixed, singular allowed | Sheared determinant | 2 | 338 | 76 |
+| Mixed, singular allowed | Paired coordinate changes | 2 | 338 | 76 |
+| Mixed, singular allowed | Quartic catalecticant | 2 | 163 | 46 |
 | Mixed exclusion | Binary cubic | 3 | 56 | 27 |
 | Mixed exclusion | Triangular substitution | 4 | 65 | 27 |
 | Mixed exclusion | Binary sextic | 2 | 93 | 17 |
@@ -376,18 +514,21 @@ quartic and stabilizer rank.
 | Minimum in dimension 36 | Five-variable quadratic | 4 | 432 | 83 |
 | Exclusion in dimension 45 | Six-variable quadratic | ≤ 3 | 94 | 13 |
 
-Nine unsupported inputs must fail. The audit also rejects eleven changes
-to input polynomials, symmetries, gradings, bases, projections and bracket
-coefficients. Use `run.rb --tensor` for 22 constructions, 17
-obstructions and eight minimum certificates (9,486 proofs and 1,718
-reference checks) or `run.rb --exceptional` for all 50 cases (18,393 proofs and 3,250
+Nine unsupported inputs must fail. The audit also rejects thirteen changes
+to input polynomials, symmetries, gradings, bases, projections, metrics and bracket
+coefficients. Use `run.rb --tensor` for 23 constructions, 17
+obstructions and 17 minimum certificates (13,605 proofs and 2,537
+reference checks) or `run.rb --exceptional` for all 60 cases (22,512 proofs and 4,069
 reference checks).
 
 To [compare release executables](EXCEPTIONAL.md#timing-discovery-and-replay),
 run `ruby "$D/run.rb" --compare-tensor BASELINE CANDIDATE`. Both must emit
 identical certificates and pass fresh audits. Add `--higher` before the
-paths for the four-copy tasks. The optional last argument is an odd
-number of timed pairs, default five.
+paths for the four-copy tasks. Use `--moments` for the three changes of
+basis. This mode permits different scripts across versions after auditing
+both against the polar form, and requires repeatability within each version. The optional last argument is an odd
+number of timed pairs, default five. The comparison reports elapsed time
+and child-process CPU time for discovery plus fresh audit, including startup.
 
 ### Weighted DETOUR enumeration
 
@@ -602,6 +743,78 @@ be affine in f evaluated at one common input. Clearing Q gives linear
 coefficient constraints on P and Q. The proof checks the original
 formula with `field_simp`, including nonvanishing. In particular, the
 control (x−1) f(x) = 1 must remain open.
+
+### Exact witnesses, transport, contractions and descent
+
+`--inference` checks 99 statements and 49 open controls. All 99 pass
+through `prove` and a fresh audit. The runner also checks bare `auto`
+on 97 of them. The two [natural translations](translations.sat) use
+discovery to infer offsets from the excluded values.
+
+* [Eleven equations](polynomial_roots.sat) require explicit witnesses.
+  The solver removes zero factors, reduces polynomials in a common
+  power and uses the coefficient solver's exact rational root search.
+  It can also test sign changes on integer rays through 2⁴⁸ when
+  enumeration exceeds its bounds. Kernel evaluation checks each witness.
+  A missed sign change says nothing about existence.
+* [Twelve polynomial problems](signed_factors.sat) require cancellation
+  under strict bounds, justified natural subtraction, or sums of
+  squares with signed factors. For Jensen's inequality the solver
+  divides the difference by t and 1−t, leaving (x−y)².
+* [Ten diagonal problems](diagonal_maps.sat) use function equality or
+  pointwise agreement. The solver constructs a missing row or a fixed
+  point by applying a candidate row to its own index.
+* [Twenty transport problems](map_transport.sat) derive identities in
+  images, through compositions and under reversed products. Examples
+  include a derivation identity and Jacobi. [Twelve controls](map_failures.sat)
+  test omitted laws, swapped inverse assumptions and invalid cancellations.
+  [Six more cases](named_transport.sat) and [three controls](named_transport_failures.sat)
+  use the function prelude's named predicates.
+* [Eleven cyclic identities](cyclic_identities.sat) exercise skew
+  symmetry, Jacobi, invariant pairings and the first Bianchi identity.
+  Satori instantiates the local identities on terms occurring in the
+  goal, adds newly exposed terms and stops when the resulting linear
+  combination proves the goal. [Eight controls](cyclic_failures.sat)
+  remove a premise or change a sign or constant.
+* [Eight contractions](contractions.sat) use polynomial weights, squares,
+  lists and nested finite sums. [Four square sums](symmetric_sums.sat)
+  import the [symmetrization lemma](../../prelude/algebra/symmetric_sum.sat)
+  and pair (i,j) with (j,i). The contracted Bianchi problem assumes
+  two skew laws and the differential Bianchi relation. Fusing the sums
+  and grouping the two orders proves the factor of two algebraically.
+  [Seven controls](contraction_failures.sat) vary the coefficients,
+  ranges, symmetries or output channels.
+* [Eight discrete problems](natural_products.sat) use `arith`. In
+  u a² = v b², the solver computes the integer square root of uv and
+  proves both strict bounds before using descent.
+* [Seven Fermat cases](fermat_cases.sat) use the Pythagorean prelude.
+  The [historical benchmark](../history/README.md) reports the effect
+  of this library separately.
+
+For homogeneous scalar identities on an abstract type the solver can
+also propose a finite countermodel. It tries a singleton for constant
+offsets. Otherwise it interprets operations as tree constructors with
+an overflow element and scalar functions as zero off a finite support.
+A law `b x y = neg (b y x)` can be modeled by reversing the children of
+a bracket node. Each scalar occurrence in a hypothesis must determine
+every bound variable. Matching the support against every occurrence
+then checks all instances that could have nonzero value.
+
+For contractions, the solver tries one or two indices, or a singleton
+list, preserving repeated uses of each sequence entry. It declines
+this shortcut when a premise mentions a sampled parameter. Unsupported
+equations and failed checks leave ordinary search available. A verified
+countermodel stops the search and the goal stays open. Compare negative
+cases using `--compare-open --cyclic BASELINE CANDIDATE 5` or
+`--compare-open --contractions BASELINE CANDIDATE 5`.
+In local release comparisons against the build before each shortcut,
+the median of five pairs fell from 0.548 s to 0.026 s for the eight
+cyclic controls and from 1.592 s to 0.401 s for the seven contractions.
+The original 29 controls took 0.044 s and 0.043 s respectively.
+
+The [basic controls](inference_failures.sat) and [arithmetic controls](natural_failures.sat)
+cover wrong types of roots, missing guards, invalid diagonals and
+square ratios where the descent hypotheses fail.
 
 ### Detecting zeros and constructing squares
 

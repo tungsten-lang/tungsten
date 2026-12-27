@@ -200,6 +200,224 @@
   cs = result[1]
   [cs[2], cs[1], cs[0], atoms[axes[0]], atoms[axes[1]]]
 
+# Simultaneous scalar witnesses for a closed conjunction. Each side
+# may contain products, provided its difference reduces to an affine
+# polynomial in the witnesses. Check the original body by evaluation.
++ AffineWitness
+  -> new(@prover)
+
+  -> collect(term)
+    if binop_opcode(term) == OP_AND
+      return collect(term.a.b) && collect(term.b)
+    if @rows.size + @excluded.size >= 16
+      return false
+    negated = dest_unop_op(term,OP_NOT)
+    if negated != nil
+      term = negated
+    if !cmp_rel?(term) || !ty_eq(type_of(term.b),@ty)
+      return false
+    poly = @order.difference(term.a.b,term.b)
+    row = Array.new(@n+1,Q_ZERO)
+    poly.each -> (id,q)
+      if id == 0
+        row[@n] = q
+      else
+        mono = @order.ctx.monos[id]
+        if mono.size != 2 || mono[1] != 1 || mono[0] > @n
+          return false
+        row[mono[0]-1] = q
+    op = binop_opcode(term)
+    if negated == nil
+      @rows.push([row,op])
+    elsif op == OP_EQ
+      if @excluded.size == 3
+        return false
+      @excluded.push(row)
+    else
+      @rows.push([row.map(-> (q) q_neg(q)),op == OP_LT ? OP_LE : OP_LT])
+    true
+
+  -> prove(target,binder)
+    @ty = binder.ty
+    @order = PolynomialReduction.new(@ty)
+    @rows = []
+    @excluded = []
+    vars = []
+    body = target
+    while binder != nil
+      if vars.size == 8 || binder.tag != :lam || !ty_eq(binder.ty,@ty)
+        return nil
+      pair = dest_lam_fresh(binder,vars)
+      vars.push(pair[0])
+      @order.ctx.atom(pair[0])
+      body = pair[1]
+      binder = dest_unop_op(body,OP_EX)
+    @n = vars.size
+    if !collect(body)
+      return nil
+    if @ty.name == "nat"
+      @n.times -> (i)
+        row = Array.new(@n+1,Q_ZERO)
+        row[i] = Q_NEG_ONE
+        @rows.push([row,OP_LE])
+    # A disequality is a union of two open half-spaces. Try both
+    # orientations. The simplex only proposes rational values.
+    pending = []
+    (1 << @excluded.size).times -> (mask)
+      inputs = @rows + []
+      @excluded.each_with_index -> (row,i)
+        side = (mask & (1 << i)) == 0 ? row : row.map(-> (q) q_neg(q))
+        inputs.push([side,OP_LT])
+      pending.push(inputs)
+    # Split a fractional coordinate at its floor. Explore both sides
+    # breadth first so an unbounded branch cannot starve its sibling.
+    cursor = 0
+    while cursor < pending.size && cursor < 24
+      rows = pending[cursor]
+      cursor += 1
+      point = affine_feasible(@n,rows)
+      if point == nil
+        next
+      if @ty.name == "nat" || @ty.name == "int"
+        i = 0
+        while i < @n && point[i][1] == 1
+          i += 1
+        if i < @n
+          floor = int_fdiv(point[i][0],point[i][1])
+          lo = Array.new(@n+1,Q_ZERO)
+          hi = Array.new(@n+1,Q_ZERO)
+          lo[i] = Q_ONE
+          hi[i] = Q_NEG_ONE
+          lo[@n] = q_neg([floor,1])
+          hi[@n] = [zadd(floor,1),1]
+          pending.push(rows + [[lo,OP_LE]])
+          pending.push(rows + [[hi,OP_LE]])
+          next
+      proof = replay(target,point)
+      if proof != nil
+        return proof
+    nil
+
+  -> replay(target,point)
+    steps = []
+    integral = @ty.name == "nat" || @ty.name == "int"
+    point.each -> (q)
+      if (integral && q[1] != 1) || (@ty.name == "nat" && q[0] < 0)
+        return nil
+      value = mk_lit(integral ? q[0] : q,@ty)
+      steps.push([target,value])
+      target = tm_instantiate(target.b.b,value,0)
+    checked = @prover.k.compute(target)
+    if !is_const?(checked.concl.b,"⊤")
+      return nil
+    proof = @prover.d.eqt_elim(checked)
+    steps.reverse.each -> (pair)
+      proof = @prover.auto_exists_intro(pair[0],pair[1],proof)
+    proof
+
+# Recover the missing parameters of discrete arithmetic lemmas from
+# local equations. Replay uses the original equations and checked rules.
++ NaturalProducts
+  -> new(@prover)
+    @k = @prover.k
+
+  -> square_side(t)
+    coeff = 1
+    while binop_opcode(t) == OP_MUL
+      if t.a.b.tag == :lit
+        coeff = zmul(coeff,t.a.b.val)
+        t = t.b
+      elsif t.b.tag == :lit
+        coeff = zmul(coeff,t.b.val)
+        t = t.a.b
+      elsif tm_eq(t.a.b,t.b)
+        return [coeff,t.b]
+      else
+        return nil
+    if binop_opcode(t) == OP_POW && t.b.tag == :lit && t.b.val == 2
+      return [coeff,t.a.b]
+    nil
+
+  # u*a² = v*b² gives (u*a)² = (u*v)*b². Pick k with k² < u*v
+  # < (k+1)². The theorem needs both comparisons as checked premises.
+  -> descent(goal,facts)
+    target = @k.dest_eq(goal.concl)
+    if target == nil
+      return nil
+    flip = tm_eq(target[0],mk_nat(0))
+    if !flip && !tm_eq(target[1],mk_nat(0))
+      return nil
+    b = target[flip ? 1 : 0]
+    law = @prover.auto_loaded_rule("square.ratio.nat")
+    if law == nil
+      return nil
+    facts.each -> (th)
+      pair = @k.dest_eq(th.concl)
+      if pair == nil || type_of(pair[0]) != TY_NAT_SINGLETON
+        next
+      l = square_side(pair[0])
+      r = square_side(pair[1])
+      if l == nil || r == nil
+        next
+      if tm_eq(l[1],b)
+        th = @k.sym(th)
+        temp = l
+        l = r
+        r = temp
+      if !tm_eq(r[1],b)
+        next
+      m = zmul(l[0],r[0])
+      k = m.isqrt
+      if zmul(k,k) == m
+        next
+      proof = law
+      [mk_nat(l[0]),mk_nat(r[0]),mk_nat(k),l[1],b].each -> (arg) proof = @k.spec(arg,proof)
+      2.times -> (_)
+        comparison = proof.concl.a.b
+        proof = @k.mp(proof,@prover.d.eqt_elim(@k.compute(comparison)))
+      standard = @prover.finish_combination(@k.dest_eq(proof.concl.a.b),ty_nat,th)
+      result = @k.mp(proof,standard)
+      return flip ? @k.sym(result) : result
+    nil
+
+  # Look for ordered multiples of a factor in the target. Linear
+  # arithmetic can establish their order through intermediate terms.
+  -> spacing(goal,facts)
+    law = @prover.auto_loaded_rule("multiple_gap.nat")
+    if law == nil
+      return nil
+    products = []
+    facts.each -> (th)
+      c = th.concl
+      if cmp_rel?(c) && type_of(c.b) == TY_NAT_SINGLETON
+        [c.a.b,c.b].each -> (side)
+          if binop_opcode(side) == OP_MUL
+            [side.a.b,side.b].each -> (d)
+              if d.tag != :lit && tm_contains?(goal.concl,d)
+                products.push([d,tm_eq(d,side.b) ? side.a.b : side.b])
+    if products.size < 2 || products.size > 6
+      return nil
+    fuel = 4
+    products.each -> (p)
+      products.each -> (q)
+        if !tm_eq(p[0],q[0]) || tm_eq(p[1],q[1])
+          next
+        if fuel <= 0
+          return nil
+        fuel -= 1
+        rule = @k.spec(q[1],@k.spec(p[1],@k.spec(p[0],law)))
+        begin
+          ordered = @prover.linarith_proof(Goal.new([],[],rule.concl.a.b),facts)
+          bounds = @k.mp(rule,ordered)
+          return @prover.linarith_proof(Goal.new([],[],goal.concl),facts+[@k.conj1(bounds),@k.conj2(bounds)])
+        rescue unresolved
+          0
+    nil
+
+  -> prove(goal,hints)
+    facts = hints + @prover.hyp_thms(goal)
+    descent(goal,facts) || spacing(goal,facts)
+
 # Divide the goal difference by the supplied equation differences. A zero
 # remainder proposes a linear combination; the tactic checks that identity.
 + PolynomialReduction
@@ -208,7 +426,9 @@
     @ctx = RingCtx.new(@ty.name)
 
   -> difference(left, right)
-    nodes = [160]
+    # Cramer's 4-by-4 identity takes 256 nodes with row expansion
+    # or 192 with complementary minors. Keep the expansion cap per side.
+    nodes = [256]
     recurrence_ring_cost(left, @ty.name, nodes, 8)
     recurrence_ring_cost(right, @ty.name, nodes, 8)
     poly_add(ring_norm(left, @ty.name, @ctx), poly_scale(ring_norm(right, @ty.name, @ctx), Q_NEG_ONE))
@@ -335,27 +555,102 @@
       weights = poly_add(weights, poly_scale(entry[1], multiplier))
     [row, weights]
 
+  # Divide all matching terms at once. For a determinant these are
+  # the signed cofactors. For moments the highest matching power
+  # gives the coefficient of each moment. Check the full residual,
+  # including terms that cancel between different equations.
+  -> simultaneous(target,divisors)
+    by_degree = divisors.sort_by -> (d)
+      head = @ctx.monos[d[2]]
+      degree = 0
+      i = 1
+      while i < head.size
+        degree += head[i]
+        i += 2
+      -degree
+    steps = []
+    residual = {}
+    poly_add_scaled!(residual,target,Q_ONE)
+    budget = 256
+    target.each -> (id,q)
+      by_degree.each -> (divisor)
+        head = divisor[2]
+        mono = quotient(@ctx.monos[id],@ctx.monos[head])
+        if mono == nil
+          next
+        budget -= divisor[1].size
+        if budget < 0 || steps.size >= 48
+          return nil
+        weight = q_div(q,divisor[1][head])
+        steps.push([divisor[0],weight,mono])
+        factor = {@ctx.intern_mono(mono) => q_neg(weight)}
+        poly_add_scaled!(residual,poly_mul(factor,divisor[1],@ctx),Q_ONE)
+        break
+    residual.empty?() ? steps : nil
+
+  # A term of the target must occur in some multiple of a
+  # premise. Try precisely those quotients first. For determinant
+  # cancellation this generates cofactors without enumerating the
+  # ambient polynomial space or recognizing a particular matrix size.
+  -> supported_multiples(divisors,goals)
+    out = []
+    budget = 4096
+    seen = []
+    divisors.each -> (_d) seen.push({})
+    goals.each -> (goal)
+      divisors.each_with_index -> (divisor,i)
+        used = seen[i]
+        goal[0].each -> (id,_)
+          divisor[1].each -> (key,_q)
+            budget -= 1
+            if budget < 0 || out.size >= 48
+              return out
+            if key == 0
+              next
+            mono = quotient(@ctx.monos[id],@ctx.monos[key])
+            if mono != nil
+              factor = @ctx.intern_mono(mono)
+              if !used[factor]
+                out.push([factor,[divisor]])
+                used[factor] = true
+    out
+
   # Search the span of small monomial multiples. This can combine equations
   # whose leading terms overlap even when neither divides the final remainder.
-  -> span_certificate(target, divisors)
+  -> span_certificate(target, divisors, alternatives = nil)
     atoms = []
     @ctx.atoms.each -> (_hash, bucket)
       bucket.each -> (pair) atoms.push(@ctx.atom_mono(pair[0]))
-    if atoms.size > 8 || target.size > 32
+    if target.size > 64
       return nil
+    first = alternatives == nil ? target : alternatives[0][0]
+    if first.size >= 8 && atoms.size > 8
+      direct = simultaneous(first,divisors)
+      if direct != nil
+        return alternatives == nil ? direct : [direct,alternatives[0][1]]
+    trials = []
+    if alternatives != nil
+      trials = supported_multiples(divisors,alternatives)
+    elsif atoms.size > 8 || target.size > 32
+      # The same sparse matching finds division-free determinant
+      # identities, including singular matrices with no pivot guard.
+      trials = supported_multiples(divisors,[[target,nil]])
     # A coefficient may raise the degree above the goal before the highest
     # terms cancel. Try constants first, then atoms and quadratic monomials.
-    factors = [0] + atoms
-    atoms.each -> (a)
-      atoms.each -> (b)
-        if a <= b
-          factors.push(@ctx.mono_mul(a, b))
+    if atoms.size <= 8 && target.size <= 32
+      trials.push([0,divisors])
+      atoms.each -> (a) trials.push([a,divisors])
+      atoms.each -> (a)
+        atoms.each -> (b)
+          if a <= b
+            trials.push([@ctx.mono_mul(a,b),divisors])
     columns = []
     basis = {}
-    pending = [target, {}]
+    pending = alternatives == nil ? [[target,{}]] : alternatives.map(-> (pair) [pair[0],{}])
     fuel = [192]
-    factors.each -> (factor)
-      divisors.each -> (divisor)
+    trials.each -> (trial)
+      factor = trial[0]
+      trial[1].each -> (divisor)
         if columns.size >= 48
           return nil
         multiple = factor == 0 ? divisor[1] : poly_mul({factor => Q_ONE}, divisor[1], @ctx)
@@ -365,20 +660,102 @@
           next
         pivot = leading(entry[0])
         basis[pivot] = entry
-        if pending[0][pivot] != nil
-          pending = eliminate(pending[0], pending[1], basis, fuel)
-          if pending[0].empty?()
+        pending.each_with_index -> (row,i)
+          if row[0][pivot] == nil
+            next
+          reduced = eliminate(row[0], row[1], basis, fuel)
+          pending[i] = reduced
+          if reduced[0].empty?()
             steps = []
-            pending[1].each -> (index, weight)
+            reduced[1].each -> (index, weight)
               column = columns[index]
               steps.push([column[0], q_neg(weight), column[1]])
-            return steps
+            return alternatives == nil ? steps : [steps,alternatives[i][1]]
     nil
+
+  # The goal can lie outside the polynomial ideal but become a
+  # consequence on a chart where a determinant or pivot is nonzero.
+  # Share one elimination across the guarded targets, including
+  # repeated factors. A successful row still has to replay by ring.
+  -> guarded(prover,target,facts,guards,cross)
+    diff = difference(target[0],target[1])
+    if diff.empty?() || diff.size > 16
+      return nil
+    divisors = []
+    facts.each -> (fact)
+      poly = difference(fact.concl.a.b,fact.concl.b)
+      if !poly.empty?()
+        divisors.push([fact,poly,leading(poly)])
+    if divisors.empty?()
+      return nil
+    factors = []
+    goals = []
+    guards.each -> (guard)
+      poly = difference(guard[0],guard[1])
+      if !poly.empty?() && poly.size <= 32
+        scaled = poly_mul(diff,poly,@ctx)
+        if scaled.size <= 48
+          factors.push([poly,guard])
+          goals.push([scaled,[guard]])
+    # A product of distinct differences isolates one mass from its
+    # moments. Try the whole product before spending the column budget
+    # on pairs. Keep only a single such product, not the power set.
+    combined = nil
+    if factors.size >= 3
+      product = diff
+      selected = []
+      factors.each -> (pair)
+        if product.size*pair[0].size > 128
+          break
+        product = poly_mul(product,pair[0],@ctx)
+        if product.size > 48
+          break
+        selected.push(pair[1])
+      if selected.size == factors.size
+        combined = [product,selected]
+    factors.each_with_index -> (pair,i)
+      j = 0
+      while j <= i
+        if goals[i][0].size*factors[j][0].size > 128
+          j += 1
+          next
+        scaled = poly_mul(goals[i][0],factors[j][0],@ctx)
+        if scaled.size <= 32
+          goals.push([scaled,[pair[1],factors[j][1]]])
+        j += 1
+    if goals.empty?()
+      return nil
+    if combined != nil
+      goals = [combined] + goals
+    solved = span_certificate(diff,divisors,goals)
+    if solved == nil
+      return nil
+    mul = prover.k.mk_const("*", ty_funs([@ty,@ty],@ty))
+    chain = [target]
+    laws = []
+    solved[1].each -> (guard)
+      law = cross
+      if law == nil
+        chain.push(chain.last.map(-> (side) mk_apps(mul,[guard[0],side])))
+      else
+        [guard[0],guard[1],chain.last[0],chain.last[1]].each -> (arg)
+          law = prover.k.spec(arg,law)
+        chain.push(prover.k.dest_eq(dest_binop(law.concl,"⇒")[0]))
+      laws.push(law)
+    th = replay(prover,chain.last,solved[0])
+    i = solved[1].size
+    while i > 0
+      i -= 1
+      th = prover.cancel_polynomial_factor(chain[i],@ty,th,solved[1][i],laws[i])
+    th
 
   -> prove(prover, target, facts)
     steps = certificate(target, facts)
     if steps == nil
       return nil
+    replay(prover,target,steps)
+
+  -> replay(prover,target,steps)
     atoms = {}
     @ctx.atoms.each -> (_hash, bucket)
       bucket.each -> (pair) atoms[pair[1]] = pair[0]

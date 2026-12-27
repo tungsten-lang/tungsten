@@ -1,0 +1,37 @@
++ problem.named_reflect_assoc (f : α → β) (g : β → α) (p : α → α → α) (q : β → β → β)
+    (back : function.left_inverse g f)
+    (mul : ∀ x y, f (p x y) = q (f x) (f y))
+    (law : ∀ x y z, q (q x y) z = q x (q y z)) (x y z : α) :
+    p (p x y) z = p x (p y z)
+
++ problem.named_reflect_inj (f : α → β) (p : α → α → α) (q : β → β → β)
+    (inj : function.injective f)
+    (mul : ∀ x y, f (p x y) = q (f x) (f y))
+    (law : ∀ x y z, q (q x y) z = q x (q y z)) (x y z : α) :
+    p (p x y) z = p x (p y z)
+
++ problem.named_onto_assoc (f : α → β) (g : β → α) (p : α → α → α) (q : β → β → β)
+    (onto : function.left_inverse f g)
+    (mul : ∀ x y, f (p x y) = q (f x) (f y))
+    (law : ∀ x y z, p (p x y) z = p x (p y z)) (x y z : β) :
+    q (q x y) z = q x (q y z)
+
++ problem.named_onto_witnesses (f : α → β) (p : α → α → α) (q : β → β → β)
+    (onto : function.surjective f)
+    (mul : ∀ x y, f (p x y) = q (f x) (f y))
+    (law : ∀ x y z, p (p x y) z = p x (p y z)) (x y z : β) :
+    q (q x y) z = q x (q y z)
+
++ problem.named_reflect_ring (f : α → ℚ) (p s : α → α → α)
+    (inj : function.injective f)
+    (mul : ∀ x y, f (p x y) = f x * f y)
+    (add : ∀ x y, f (s x y) = f x + f y) (x y z : α) :
+    p (s x y) z = s (p z y) (p z x)
+
++ problem.named_onto_jacobi (f : α → β) (p : α → α → α) (q : β → β → β)
+    (s : α → α → α) (t : β → β → β) (a : α) (u : β)
+    (jacobi : ∀ x y z, s (p (p x y) z) (s (p (p y z) x) (p (p z x) y)) = a)
+    (add : ∀ x y, t (f x) (f y) = f (s x y))
+    (br : ∀ x y, q (f x) (f y) = f (p x y))
+    (zero : f a = u) (onto : function.bijective f) (x y z : β) :
+    t (q (q x y) z) (t (q (q y z) x) (q (q z x) y)) = u

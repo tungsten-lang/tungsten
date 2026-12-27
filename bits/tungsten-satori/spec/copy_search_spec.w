@@ -30,7 +30,8 @@ disc = File.read(dir+"tensor_cubic.sat")
 upper = copy_session()
 output = InvariantDiscovery.new(upper,false,:minimum).complete(disc)
 if upper.failures != 0 || upper.theorems["discGrade.minimum"] == nil ||
-    upper.theorems["discGrade.module14"] == nil || !output.include?("minimum copies 2")
+    upper.theorems["discGrade.module14"] == nil || upper.theorems["discStab.noAuxiliary"] == nil ||
+    !output.include?("minimum copies 2")
   raise "missing lower bound or two-copy construction"
 
 more = copy_session()
@@ -84,4 +85,32 @@ if bound == nil || !bound.include?("4 ≤ r")
   if lie.build(4,nil,nil,example[0]) == nil || lie.fit.copies != example[1] || lie.roots.kind != example[2] ||
       lie.n != example[0] || lie.fit.basis.size != example[1]*(example[1]-1)/2
     raise "missing higher-copy bracket"
-<< "Minimal G2 copy count, mixed obstruction rank, capacity and higher-copy brackets passed"
+# An adjoint module admits a one-copy bracket on its own. Requiring
+# simultaneous auxiliary and module outputs changes the minimum.
+adj = parse_program(File.read(dir+"tensor_adjoint.sat"))[0]
+control.exec(adj)
+form = control.k.defs[adj.name].concl.b
+ordinary = copy_model(form).build()
+if ordinary == nil || ordinary.fit.copies != 1
+  raise "lost the ordinary one-copy bracket"
+cross = copy_model(form).build(3,[:cross])
+if cross == nil || cross.fit.copies != 3 || cross.roots.kind != "A5" || cross.n != 35 ||
+    cross.checks != 6545 || cross.fit.cross.channel.part.sign != 1 || cross.fit.basis.size != 3
+  raise "missing three-copy mixed bracket"
+if copy_model(form).build(2,[:cross]) != nil
+  raise "ignored the copy limit"
+plane = copy_model(form).build(2,[:plane])
+if plane == nil || plane.n != 25 || plane.checks != 2300 || plane.roots != nil ||
+    !plane.fit.mix[0].empty?() || plane.fit.mix[1].size != 1 || plane.fit.basis != [{1 => Q_ONE}]
+  raise "missing singular mixed bracket"
+if !BilinearMapKernel.new(plane.square,plane.m,:scalar).full?() ||
+    BilinearMapKernel.new(model.square,model.m,:scalar).full?()
+  raise "incorrect alternating scalar rank"
+if copy_model(form).build(1,[:plane]) != nil || copy_model(form).build(2,[:plane],nil,35) != nil
+  raise "unrestricted fit dropped a bound"
+lines = []
+MixedMinimum.new("Mixed","ℚ",lines).emit()
+control.run_source(lines.join("\n"))
+if control.failures != 0 || control.theorems["Mixed.noOne"] == nil || control.theorems["Mixed.noTwo"] == nil
+  raise "missing mixed lower bounds"
+<< "Minimal G2 and mixed A5, projection obstructions and higher-copy brackets passed"

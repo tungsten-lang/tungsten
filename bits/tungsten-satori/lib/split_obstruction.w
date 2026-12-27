@@ -90,7 +90,7 @@
       names.push("r[id]")
     names
 
-  -> nonpositive()
+  -> matrix_hypothesis()
     images = []
     @entries = []
     trace = []
@@ -105,6 +105,28 @@
     @params = @space.free.map(-> (id) @entries[id])
     @trace = sum_tree(trace)
     @hyp = "(hyp : ∀ "+@x.join(" ")+" : [@field], [@name].diff "+(@x+images).join(" ")+" = 0)"
+
+  # In the original basis the free matrix entries are the parameters
+  # of derive. Certify all remaining entries directly from the input.
+  # In particular a rigid form forces every matrix entry to vanish.
+  -> span_certificate()
+    difference()
+    matrix_hypothesis()
+    label = @space.free.empty?() ? "rigid" : "span"
+    rows = []
+    proofs = []
+    @space.pivots.each -> (id,_)
+      rows.push(@entries[id]+" = "+linear(@space.matrix[id],@params))
+      proofs.push("r[id]")
+    @lines.push("+ [@name].[label] (p : ℕ → ℕ → [@field])")
+    @lines.push("    "+@hyp+" : "+rows.join(" ∧ "))
+    @lines.push("  simp only \[[@name].coefficient] at hyp")
+    evaluations()
+    @lines.push("  exact "+(proofs.size == 1 ? proofs[0] : "⟨"+proofs.join(",")+"⟩"))
+    @lines.join("\n")
+
+  -> nonpositive()
+    matrix_hypothesis()
     @lines.push("+ [@name].nonpositive (p : ℕ → ℕ → [@field])")
     @lines.push("    "+@hyp+" : "+@trace+" ≤ 0")
     @lines.push("  simp only \[[@name].coefficient] at hyp")
@@ -164,13 +186,15 @@
   -> new(square,m,adjoint,@ordered = false)
     init_constraints()
     @n = square.d
-    @width = adjoint ? m : @n
+    # A scalar target has trivial action. It also represents any one
+    # coordinate of an arbitrary trivial auxiliary representation.
+    @width = adjoint == :scalar ? 1 : (adjoint ? m : @n)
     # TODO(interpreter): break in Integer.times escapes as __SIGNAL__
     # (uncaught :w_break on Ruby). Keep the rank test in the loop guard.
     a = 0
     while a < m && !full?()
       op = square.action(a)
-      out = adjoint ? square.adjoint(a) : op
+      out = adjoint == :scalar ? [] : (adjoint ? square.adjoint(a) : op)
       @n.times -> (i)
         j = @ordered ? 0 : i+1
         while j < @n && !full?()
@@ -237,25 +261,36 @@
     @lines.push("-> [@name].wedge [@coeff] (x y : [@vec]) (k : ℕ) : [@field] := "+sum_tree(terms))
 
   # Pairing against arbitrary z proves every output coordinate at once.
-  -> statement(width,action,f,prefix,op = "wedge",copies = false)
+  -> statement(width,action,f,prefix,op = "wedge",copies = false,total = false)
     h = @name
     binder = copies ? "∀ a b e : ℕ, " : ""
+    if total
+      binder = "∀ a < r, ∀ b < r, "
+    inputs = total ? "(x a) (y b)" : "x y"
     terms = []
     names = []
     width.times -> (k)
       l = k+1
       rhs = "[h].[op] [f] ([h].derive p u) v [l] + [h].[op] [f] u ([h].derive p v) [l]"
       @lines.push("    ([prefix][k] : [binder]∀ p u v : [@vec], [h].[action] p ([h].[op] [f] u v) [l] = "+rhs+")")
-      terms.push("z [l]*([h].[op] [f] x y [l])")
+      terms.push("z [l]*([h].[op] [f] [inputs] [l])")
       names.push(prefix+k.to_s)
-    [sum_tree(terms)+" = 0",names.join(" ")]
+    expr = sum_tree(terms)
+    if total
+      expr = "(∑ a < r, ∑ b < r, "+expr+")"
+    [expr+" = 0",names.join(" ")]
 
   -> vanish(sys,label,action,op = "wedge")
     h = @name
     @lines.push("-- [h] [label] rank "+sys.pivots.size.to_s)
-    @lines.push("+ [h].[label] [@coeff] (x y z : [@vec])")
-    result = statement(sys.width,action,"f","h",op)
-    @lines.push("    : "+result[0])
+    if action == nil
+      @lines.push("+ [h].[label] [@coeff] (x y : [@vec]) (j : ℕ)")
+      @lines.push("    (h0 : ∀ p u v : [@vec], 0 = [h].wedge f ([h].derive p u) v j + [h].wedge f u ([h].derive p v) j)")
+      @lines.push("    : [h].wedge f x y j = 0")
+    else
+      @lines.push("+ [h].[label] [@coeff] (x y z : [@vec])")
+      result = statement(sys.width,action,"f","h",op)
+      @lines.push("    : "+result[0])
     defs = [h+"."+op,h+".derive",h+".basis"]
     if action == "commute"
       defs.push(h+".commute")
@@ -267,7 +302,7 @@
     sys.pivots.each -> (id,pair)
       i = id / sys.width / @n+1
       j = id / sys.width % @n+1
-      k = id % sys.width+1
+      k = action == nil ? "j" : (id % sys.width+1).to_s
       proof = []
       pair[1].each -> (key,q) proof.push(lit(q)+"*s[key]")
       @lines.push("  have r[id] : f [i] [j] [k] = 0 := by linear_combination "+sum_tree(proof))
@@ -284,6 +319,224 @@
     @lines.push("    : "+v[0]+" ∧ "+a[0]+" ∧ "+witness)
     @lines.push("  exact ⟨[h].noVector f x y z "+v[1]+", [h].noAdjoint g x y z "+a[1]+", [grade].nonzero⟩")
     @lines.join("\n")
+
+  # If every block is H-stable, a single absent projected output
+  # excludes a three-output bracket. An ordered kernel covers every
+  # pair of copies, including distinct inputs with no flip symmetry.
+  -> missing_output(square,ordered,standalone,absent = nil)
+    prepare()
+    [false,true].each -> (adj)
+      if absent != nil && absent[0] != adj
+        next
+      sys = absent == nil ? BilinearMapKernel.new(square,@m,adj,ordered) : absent[1]
+      if !sys.full?()
+        next
+      if standalone
+        stabilizer()
+        @lines.push(SplitObstruction.new(@source,@g,@ty,@frame).span_certificate())
+      if adj && standalone
+        commutator_laws()
+      label = adj ? "Adjoint" : "Vector"
+      action = adj ? "commute" : "derive"
+      if ordered
+        bilinear_map()
+        vanish(sys,"noOrdered"+label,action,"bilin")
+        all_copies(sys.width,action,"noOrdered"+label)
+        from_jacobi(sys.width,action,"noOrdered"+label,true)
+      else
+        wedge()
+        vanish(sys,"no"+label,action)
+        from_jacobi(sys.width,action,"no"+label,false)
+      return @lines.join("\n")
+    nil
+
+  # A family indexed by the two input copies and the output copy.
+  # Only ask for equations on actual copies. The output projection is
+  # fixed, and the two input indices vary independently over the range.
+  -> all_copies(width,action,label)
+    h = @name
+    @lines.push("+ [h].sumZero (f : [@vec]) (n : ℕ) (h : ∀ i < n, f i = 0) : (∑ i < n, f i) = 0")
+    @lines.push("  induction n with n ih")
+    @lines.push("  · rfl")
+    @lines.push("  · have step : (∑ i < succ n, f i) = (∑ i < n, f i) + f n := by rfl")
+    @lines.push("    have prev : ∀ i < n, f i = 0 := by")
+    @lines.push("      intro i hi")
+    @lines.push("      apply h")
+    @lines.push("      omega")
+    @lines.push("    have last : f n = 0 := by")
+    @lines.push("      apply h")
+    @lines.push("      omega")
+    @lines.push("    rw \[step,ih prev,last]")
+    @lines.push("    ring")
+    @lines.push("+ [h].noCopies (r e : ℕ) (f : ℕ → ℕ → ℕ → ℕ → ℕ → [@vec]) (x y : ℕ → [@vec]) (z : [@vec])")
+    out = statement(width,action,"(f a b e)","h","bilin",true,true)
+    @lines.push("    : "+out[0])
+    @lines.push("  apply [h].sumZero")
+    @lines.push("  intro a ha")
+    @lines.push("  apply [h].sumZero")
+    @lines.push("  intro b hb")
+    args = []
+    width.times -> (k) args.push("(h[k] a ha b hb)")
+    @lines.push("  exact [h].[label] (f a b e) (x a) (y b) z "+args.join(" "))
+
+  # Derive the equations used by the rank test in an arbitrary carrier.
+  # Only the selected output is coordinatized. The ambient dimension,
+  # the other summands and all their brackets are left unspecified.
+  -> from_jacobi(width,action,label,ordered)
+    h = @name
+    laws = "(br : α → α → α) (neg : α → α) (out : α → [@vec])\n"+
+      "    (skew : ∀ x y, br x y = neg (br y x))\n"+
+      "    (sign : ∀ x k, out (neg x) k = -out x k)\n"+
+      "    (flip : ∀ x y k, out (br (neg x) y) k = -out (br x y) k)\n"+
+      "    (jac : ∀ x y z k, out (br (br x y) z) k + out (br (br y z) x) k + out (br (br z x) y) k = 0)"
+    @lines.push("+ [h].derivation [laws]")
+    @lines.push("    (p x y : α) (k : ℕ) : out (br p (br x y)) k = out (br (br p x) y) k + out (br x (br p y)) k")
+    @lines.push("  auto")
+    @lines.push("+ [h].fromJacobi [laws] (lift : ([@vec]) → α)")
+    if ordered
+      @lines.push("    (r : ℕ) (l : ℕ → ([@vec]) → α) (f : ℕ → ℕ → ℕ → ℕ → [@vec]) (x y : ℕ → [@vec]) (z : [@vec])")
+      @lines.push("    (act : ∀ i < r, ∀ p u, br (lift p) (l i u) = l i ([h].derive p u))")
+      @lines.push("    (expand : ∀ i < r, ∀ j < r, ∀ u v, out (br (l i u) (l j v)) = [h].bilin (f i j) u v)")
+    else
+      @lines.push("    (l : ([@vec]) → α) [@coeff] (x y z : [@vec])")
+      @lines.push("    (act : ∀ p u, br (lift p) (l u) = l ([h].derive p u))")
+      @lines.push("    (expand : ∀ u v, out (br (l u) (l v)) = [h].wedge f u v)")
+    @lines.push("    (proj : ∀ p w, out (br (lift p) w) = [h].[action] p (out w)) :")
+    terms = []
+    value = ordered ? "out (br (l i (x i)) (l j (y j)))" : "out (br (l x) (l y))"
+    width.times -> (k) terms.push("z "+(k+1).to_s+"*("+value+" "+(k+1).to_s+")")
+    expr = sum_tree(terms)
+    if ordered
+      @lines.push("    (∑ i < r, ∑ j < r, "+expr+") = 0")
+      @lines.push("  apply [h].sumZero")
+      @lines.push("  intro i hi")
+      @lines.push("  apply [h].sumZero")
+      @lines.push("  intro j hj")
+      @lines.push("  rw \[expand i hi j hj]")
+    else
+      @lines.push("    "+expr+" = 0")
+      @lines.push("  rw \[expand]")
+    inputs = ordered ? "(l i u) (l j v)" : "(l u) (l v)"
+    rules = ordered ? "act i hi, act j hj, expand i hi j hj" : "act, expand"
+    @lines.push("  apply [h].[label]")
+    width.times -> (k)
+      @lines.push("  · intro p u v")
+      @lines.push("    have step := [h].derivation br neg out skew sign flip jac (lift p) [inputs] "+(k+1).to_s)
+      @lines.push("    simp only \[proj, [rules]] at step")
+      @lines.push("    exact step")
+
+  # H = [H,H] and V = [H,V] imply that a functional annihilating
+  # the H-action on either summand vanishes. This applies to pairing
+  # against any auxiliary vector commuting with H.
+  -> generated(square,adjoint)
+    width = adjoint ? @m : @n
+    span = LinearConstraints.new()
+    @m.times -> (k)
+      cols = adjoint ? square.adjoint(k) : square.action(k)
+      cols.each_with_index -> (col,j)
+        if span.pivots.size < width && !col.empty?()
+          span.eliminate(col.dup(),[k+1,j+1])
+    if span.pivots.size < width
+      return false
+    h = @name
+    op = adjoint ? "commute" : "derive"
+    label = adjoint ? "perfect" : "generated"
+    terms = []
+    zero = []
+    width.times -> (k)
+      i = k+1
+      terms.push("z [i]*[h].[op] p u [i]")
+      zero.push("z [i] = 0")
+    @lines.push("+ [h].[label] (z : [@vec]) (kill : ∀ p u, "+sum_tree(terms)+" = 0) : "+zero.join(" ∧ "))
+    span.samples.each_with_index -> (pair,k)
+      @lines.push("  have v[k] := kill ([h].basis "+pair[0].to_s+") ([h].basis "+pair[1].to_s+")")
+      @lines.push("  simp only \[[h].[op], [h].basis] at v[k]")
+    names = []
+    width.times -> (k)
+      parts = []
+      span.pivots[k][1].each -> (j,q) parts.push(lit(q)+"*v[j]")
+      @lines.push("  have r[k] : z "+(k+1).to_s+" = 0 := by linear_combination "+sum_tree(parts))
+      names.push("r[k]")
+    @lines.push("  exact ⟨"+names.join(", ")+"⟩")
+    true
+
+  # At a split Cartan element, ad acts on H and two copies of V
+  # and vanishes on the commuting auxiliary summand. Compute the
+  # trace of its square from the action itself, in the input basis.
+  -> trace_square()
+    h = @name
+    p = "([h].h ([h].basis 1))"
+    blocks = []
+    ["commute","derive"].each -> (op)
+      width = op == "commute" ? @m : @n
+      terms = []
+      width.times -> (k)
+        i = k+1
+        terms.push("[h].[op] [p] ([h].[op] [p] ([h].basis [i])) [i]")
+      blocks.push(sum_tree(terms))
+    @lines.push("-> [h].twoTrace : [@field] := "+blocks[0]+" + 2*"+blocks[1])
+    @lines.push("+ [h].traceNonzero : [h].twoTrace ≠ 0")
+    @lines.push("  simp only \[[h].twoTrace, [h].basis, [h].h, [h].commute, [h].derive] <;> norm_num")
+
+  # Project Jacobi with a stabilizer input onto any auxiliary
+  # coordinate. If the alternating scalar kernel is zero, no such
+  # bracket has active auxiliary output on a single copy.
+  -> no_scalar(square,simple = false)
+    prepare()
+    sys = BilinearMapKernel.new(square,@m,:scalar)
+    if !sys.full?()
+      return nil
+    wedge()
+    vanish(sys,"noScalar",nil)
+    if simple
+      if !generated(square,true) || !generated(square,false)
+        return nil
+      trace_square()
+    @lines.join("\n")
+
+  # On a single copy a faithful auxiliary action takes values in
+  # End(W) = the scalars. Project Jacobi onto three module coordinates.
+  # For input basis vectors i,j choose a third coordinate k. Once the
+  # module and stabilizer maps vanish, only the scalar on i,j survives.
+  -> auxiliary_obstruction()
+    h = @name
+    @lines.push("-> [h].cycleOne (f g a : ℕ → ℕ → [@vec]) (u v w : [@vec]) (k : ℕ) : [@field] :=")
+    @lines.push("    [h].wedge f ([h].wedge f u v) w k + [h].derive ([h].wedge g u v) w k + [h].wedge a u v 1*w k")
+    @lines.push("+ [h].noAuxiliary (f g a : ℕ → ℕ → [@vec]) (x y : [@vec])")
+    vector = statement(@n,"derive","f","h")
+    adjoint = statement(@m,"commute","g","e")
+    3.times -> (idx)
+      k = idx+1
+      @lines.push("    (j[k] : ∀ u v w : [@vec], [h].cycleOne f g a u v w [k] + [h].cycleOne f g a v w u [k] + [h].cycleOne f g a w u v [k] = 0)")
+    @lines.push("    : [h].wedge a x y 1 = 0")
+    rules = [h+".cycleOne",h+".derive"]
+    [["f","noVector",3,vector[1]],["g","noAdjoint",@m,adjoint[1]]].each -> (entry)
+      op = entry[0]
+      law = entry[1]
+      entry[2].times -> (i)
+        k = i+1
+        rules.push("[op][k]")
+        @lines.push("  have [op][k] : ∀ s t : [@vec], [h].wedge [op] s t [k] = 0 := by")
+        @lines.push("    intro s t")
+        @lines.push("    have zero := [h].[law] [op] s t ([h].basis [k]) "+entry[3])
+        @lines.push("    simp only \[[h].basis] at zero")
+        @lines.push("    linear_combination zero")
+    entries = [h+".wedge"]
+    @n.times -> (i)
+      x = i+1
+      y = x+1
+      while y <= @n
+        k = 1
+        while k == x || k == y
+          k += 1
+        entries.push("a[x][y]")
+        @lines.push("  have a[x][y] : a [x] [y] 1 = 0 := by")
+        @lines.push("    have step := j[k] ([h].basis [x]) ([h].basis [y]) ([h].basis [k])")
+        @lines.push("    simp only \["+rules.join(", ")+"] at step")
+        @lines.push("    simp only \[[h].wedge, [h].basis] at step")
+        @lines.push("    linear_combination step")
+        y += 1
+    @lines.push("  simp only \["+entries.join(", ")+"] <;> ring")
 
   -> prepare()
     @grammar = @frame.mod
@@ -312,6 +565,8 @@
     wedge()
     vanish(maps[0],"noVector","derive")
     vanish(maps[1],"noAdjoint","commute")
+    if @n >= 3
+      auxiliary_obstruction()
     @lines.join("\n")
 
   # Print the actual normalized tensors used in the parity search.
@@ -384,7 +639,7 @@
   # Allow an arbitrary V-valued output in each copy, even when the
   # two arguments come from different copies. Only the first n slots
   # of a map are part of V, so extend by zero at all other indices.
-  -> mixed_maps(sys,copies)
+  -> bilinear_map()
     h = @name
     @coeff = "(f : ℕ → ℕ → [@vec])"
     terms = []
@@ -396,6 +651,11 @@
         terms.push("f [a] [b] k*x [a]*y [b]")
       output.push("([h].basis k [a])*([h].bilin f x y [a])")
     @lines.push("-> [h].bilin [@coeff] (x y : [@vec]) (k : ℕ) : [@field] := "+sum_tree(terms))
+    output
+
+  -> mixed_maps(sys,copies)
+    h = @name
+    output = bilinear_map()
     @lines.push("-> [h].lift [@coeff] (x y : [@vec]) (k : ℕ) : [@field] := "+sum_tree(output))
     vanish(sys,"noOrdered","derive","bilin")
     terms = []

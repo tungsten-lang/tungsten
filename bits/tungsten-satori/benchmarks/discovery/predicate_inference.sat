@@ -1,0 +1,56 @@
+import core
+
++ problem.propagate (b : α → α → α) (k : α → β → ℚ) (t : α → β → β)
+    (x y : α) (z : β)
+    (orbit : ∀ P : α → Prop, (∀ a u, P u → P (b a u)) → P x → ∀ v, P v)
+    (skew : ∀ a u w, k (b a u) w = - k u (t a w))
+    (seed : ∀ w, k x w = 0) : k y z = 0
+
++ problem.separate (b : α → α → α) (k : α → β → ℚ) (t : α → β → β)
+    (x y : α) (z : β)
+    (orbit : ∀ P : α → Prop, P x → (∀ a u, P u → P (b a u)) → ∀ v, P v)
+    (skew : ∀ a u w, k (b a u) w = - k u (t a w))
+    (live : k y z ≠ 0) : ∃ w, k x w ≠ 0
+
++ problem.radical (b : α → α → α) (k : α → α → ℝ)
+    (mix : ℝ → ℝ → α → α → α) (x y z : α)
+    (simple : ∀ P : α → Prop, (∀ a c u v, P u → P v → P (mix a c u v)) →
+      (∀ a u, P u → P (b a u)) → P x → ∀ v, P v)
+    (lin : ∀ a c u v w, k (mix a c u v) w = a*k u w + c*k v w)
+    (skew : ∀ a u w, k (b a u) w = -k u (b a w))
+    (live : k y z ≠ 0) : ∃ w, k x w ≠ 0
+
++ problem.right_kernel (b : α → α → α) (k : α → α → ℚ)
+    (mix : ℚ → ℚ → α → α → α) (x y z : α)
+    (simple : ∀ P : α → Prop, P x → (∀ a c u v, P u → P v → P (mix a c u v)) →
+      (∀ a u, P u → P (b a u)) → ∀ v, P v)
+    (lin : ∀ a c u v w, k w (mix a c u v) = a*k w u + c*k w v)
+    (skew : ∀ a u w, k w (b a u) = -k (b a w) u)
+    (live : k y z ≠ 0) : ∃ w, k w x ≠ 0
+
++ problem.intertwine (op : α → β → β) (x y : β) (f g : β → γ) (act : α → γ → γ)
+    (generate : ∀ P : β → Prop, (∀ a u, P u → P (op a u)) → P x → ∀ v, P v)
+    (left : ∀ a u, f (op a u) = act a (f u))
+    (right : ∀ a u, g (op a u) = act a (g u))
+    (seed : f x = g x) : f y = g y
+
++ problem.eigenvalue (op : α → β → β) (x y : β) (f : β → ℚ) (c : α → ℚ)
+    (generate : ∀ P : β → Prop, P x → (∀ a u, P u → P (op a u)) → ∀ v, P v)
+    (law : ∀ a u, f (op a u) = c a*f u)
+    (seed : f x = 0) : f y = 0
+
++ problem.skew_sum (b : α → α → α) (k : α → β → ℝ) (t : α → β → β)
+    (x y : α) (z : β)
+    (orbit : ∀ P : α → Prop, P x → (∀ a u, P u → P (b a u)) → ∀ v, P v)
+    (skew : ∀ a u w, k (b a u) w + k u (t a w) = 0)
+    (live : k y z ≠ 0) : ∃ w, k x w ≠ 0
+
++ problem.trace_radical (br : α → α → α) (k : α → α → ℚ)
+    (t : α → α → α → ℚ) (mix : ℚ → ℚ → α → α → α) (x y z : α)
+    (simple : ∀ P : α → Prop, (∀ a c u v, P u → P v → P (mix a c u v)) →
+      (∀ a u, P u → P (br a u)) → P x → ∀ v, P v)
+    (lin : ∀ a c u v w, k (mix a c u v) w = a*k u w + c*k v w)
+    (left : ∀ a b c, k (br a b) c = t a b c - t b a c)
+    (right : ∀ a b c, k a (br b c) = t a b c - t a c b)
+    (cycle : ∀ a b c, t a b c = t b c a)
+    (live : k y z ≠ 0) : ∃ w, k x w ≠ 0

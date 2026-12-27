@@ -1,0 +1,69 @@
++ problem.jacobi_to_leibniz (b : α → α → α) (n : α → α) (v : α → ℚ)
+    (flip : ∀ x y, b x y = n (b y x))
+    (neg : ∀ x, v (n x) = - v x)
+    (linear : ∀ x y, v (b (n x) y) = - v (b x y))
+    (jac : ∀ x y z, v (b (b x y) z) + v (b (b y z) x) + v (b (b z x) y) = 0)
+    (h x y : α) : v (b h (b x y)) = v (b (b h x) y) + v (b x (b h y))
+
++ problem.jacobi_skew (b : α → α → α) (v : α → ℚ)
+    (flip : ∀ x y, v (b x y) = - v (b y x))
+    (linear : ∀ x y, ∀ z, v (b (b x y) z) = - v (b (b y x) z))
+    (jac : ∀ x y z, v (b (b x y) z) + v (b (b y z) x) + v (b (b z x) y) = 0)
+    (h x y : α) : v (b h (b x y)) = v (b (b h x) y) + v (b x (b h y))
+
++ problem.bianchi (r : α → α → α → α → ℚ)
+    (l : ∀ a b c d, r a b c d = -r b a c d)
+    (s : ∀ a b c d, r a b c d = -r a b d c)
+    (cyc : ∀ a b c d, r a b c d + r b c a d + r c a b d = 0)
+    (x y z w : α) : r x y z w = r z w x y
+
++ problem.ricci (r : α → α → α → α → ℝ)
+    (l : ∀ a b c d, r a b c d = -r b a c d)
+    (s : ∀ a b c d, r a b c d = -r a b d c)
+    (cyc : ∀ a b c d, r a b c d + r b c a d + r c a b d = 0)
+    (x y z : α) : r x z y z = r y z x z
+
++ problem.torsion (t : α → α → α → ℝ)
+    (l : ∀ a b c, t a b c = t b a c)
+    (s : ∀ a b c, t a b c = -t a c b)
+    (x y z : α) : t x y z = 0
+
++ problem.pairing (b : α → α → α) (p : α → α → ℚ)
+    (sym : ∀ x y, p x y = p y x)
+    (skew : ∀ x y z, p (b x y) z = -p (b y x) z)
+    (inv : ∀ x y z, p (b x y) z = p x (b y z))
+    (a c d : α) : p (b a c) d + p (b a d) c = 0
+
++ problem.leibniz_to_jacobi (b : α → α → α) (n : α → α) (v : α → ℝ)
+    (flip : ∀ x y, b x y = n (b y x))
+    (neg : ∀ x, v (n x) = - v x)
+    (linear : ∀ x y, v (b (n x) y) = - v (b x y))
+    (der : ∀ h x y, v (b h (b x y)) = v (b (b h x) y) + v (b x (b h y)))
+    (x y z : α) : v (b (b x y) z) + v (b (b y z) x) + v (b (b z x) y) = 0
+
++ problem.anti_cyclic (p q : α → α → α → ℤ)
+    (cyc : ∀ a b c, p a b c + p b c a + p c a b = 0)
+    (dual : ∀ a b c, p a b c = q a b c - q a c b)
+    (x y z : α) :
+    q x y z + q y z x + q z x y = q x z y + q z y x + q y x z
+
++ problem.exchange_bianchi (r : α → α → α → α → ℝ)
+    (first : ∀ a b c d, r a b c d = -r b a c d)
+    (swap : ∀ a b c d, r a b c d = r c d a b)
+    (cycle : ∀ a b c d, r a b c d + r a c d b + r a d b c = 0)
+    (a b c d : α) : r c a b d = r b c d a + r b a c d
+
++ problem.cartan (p : α → α → ℝ) (b : α → α → α)
+    (invariant : ∀ x y z, p (b x y) z = p x (b y z))
+    (symmetry : ∀ x y, p x y = p y x)
+    (skew : ∀ x y z, p (b x y) z = -p (b y x) z)
+    (jacobi : ∀ w x y z, p (b (b x y) z) w + p (b (b y z) x) w + p (b (b z x) y) w = 0)
+    (w x y z : α) :
+    p (b x y) (b z w) + p (b x z) (b w y) + p (b y z) (b x w) = 0
+
++ problem.cartan_cyclic (p : α → α → ℝ) (b : α → α → α)
+    (invariant : ∀ x y z, p (b x y) z = p x (b y z))
+    (symmetry : ∀ x y, p x y = p y x)
+    (jacobi : ∀ w x y z, p (b (b x y) z) w + p (b (b y z) x) w + p (b (b z x) y) w = 0)
+    (w x y z : α) :
+    p (b x y) (b z w) + p (b z x) (b y w) + p (b y z) (b x w) = 0

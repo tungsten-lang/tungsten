@@ -113,6 +113,18 @@ check("prefix_equal_mod", equal % den, 18)
 check("prefix_above_div", above / den, radix + 1)
 check("prefix_above_mod", above % den, 35)
 
+# A divisor with bit 255 set needs no shift. Its remainder must
+# land in scratch even when the kernel reads the dividend directly.
+norm_d = (1 << 255) + base + 5
+norm_q = radix - base - 1
+norm_r = norm_d - 3
+norm_n = norm_d * norm_q + norm_r
+check("div84_normalized", norm_n / norm_d, norm_q)
+check("div84_preserves_input", norm_n, norm_d * norm_q + norm_r)
+check("mod84_normalized", norm_n % norm_d, norm_r)
+check("mod84_preserves_input", norm_n, norm_d * norm_q + norm_r)
+check("divmod84_preserves_divisor", norm_d, (1 << 255) + base + 5)
+
 # Shift by 63 and carry into a fifth quotient word. Subtracting one
 # from a multiple forces the last estimate to borrow and add back D.
 narrow_top = base ** 3 + base ** 2 + 3
@@ -128,6 +140,51 @@ check("mod84_negative", (0 - almost) % narrow_top, 1 - narrow_top)
 saturated = narrow_top * radix - 1
 check("div84_saturated", saturated / narrow_top, radix - 1)
 check("mod84_saturated", saturated % narrow_top, narrow_top - 1)
+
+# The top pair makes the reciprocal estimate one short on the last
+# digit. Just below the next multiple the correction instead happens
+# one digit earlier and the low product then needs an addback.
+correct_d = (1 << 255) + (5 << 188) + 1
+correct_n = correct_d * norm_q
+check("div84_second_correction", (correct_n + 1).tdiv(correct_d), norm_q)
+check("mod84_second_correction", (correct_n + 1) % correct_d, 1)
+check("div84_correct_addback", (correct_n + correct_d - 1).tdiv(correct_d), norm_q)
+check("mod84_correct_addback", (correct_n + correct_d - 1) % correct_d, correct_d - 1)
+
+# For a tiny positive remainder the last digit must survive the
+# low-product check. Just below the next multiple it must lose one.
+# Rotate both outcomes with changing low words and a common prefix.
+tail_q = (1 << 254) + base + 11
+tail_i = 0
+while tail_i < 16
+  tail_d = correct_d + (tail_i << 116) + tail_i * base
+  tail_n = tail_d * tail_q
+  tail_r = (tail_i % 2 == 0) ? 1 : tail_d - 1
+  check("div84_final_borrow", (tail_n + tail_r).tdiv(tail_d), tail_q)
+  check("mod84_final_borrow", (tail_n + tail_r) % tail_d, tail_r)
+  tail_i += 1
+
+# Alternate normalized prefixes that collide in the reciprocal table.
+# Vary each half of the key independently. The discarded low pair of
+# the product can still make the last quotient estimate one too large.
+prefix = (1 << 255) + (1 << 190)
+factor84 = (1 << 254) + base + 1
+step84 = 0
+while step84 < 48
+  # Switch from a long rotation to two colliding keys after promotion.
+  bucket84 = step84 < 32 ? step84 % 16 : step84 % 2
+  den84 = prefix + ((bucket84 % 4) << 248) + ((bucket84 / 4) << 180) + base ** 2 - 1
+  num84 = den84 * factor84
+  check("div84_nonzero", (num84 + den84 / 2).tdiv(den84), factor84)
+  check("div84_near_multiple", (num84 - 1).tdiv(den84), factor84 - 1)
+  check("mod84_near_multiple", (num84 - 1) % den84, den84 - 1)
+  step84 += 1
+
+# Only the positive result of this division crosses the signed inline range.
+min_inline = -140737488355328
+check("tdiv_promote", min_inline.tdiv(-1), 140737488355328)
+check("tdiv_inline", min_inline.tdiv(1), min_inline)
+check("divexact_promote", min_inline.divexact(-1), 140737488355328)
 
 # Warm each normalized divisor, then check the two interleaved
 # eight-word folds and every possible low-word tail. Cycling three

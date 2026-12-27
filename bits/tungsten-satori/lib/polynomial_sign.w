@@ -459,9 +459,86 @@
         boxes.push([mid, b])
     nil
 
+  # Find a sign change on an integer ray, then bisect it. A change
+  # between adjacent integers need not give a root. Missing a tangent
+  # or another crossing is harmless here, since this only proposes terms.
+  -> integer_root(cs, direction)
+    below = cs[0][0] < 0
+    lo = 0
+    hi = 1
+    while hi <= (1 << 48)
+      q = [direction*hi,1]
+      value = evaluate_at(cs,q)[0]
+      if value == 0
+        return q
+      if (value < 0) != below
+        while hi-lo > 1
+          mid = int_fdiv(hi+lo,2)
+          q = [direction*mid,1]
+          value = evaluate_at(cs,q)[0]
+          if value == 0
+            return q
+          if (value < 0) == below
+            lo = mid
+          else
+            hi = mid
+        break
+      lo = hi
+      hi *= 2
+    nil
+
+  # Reduce P(x^d) before enumerating divisors. This also finds tangencies
+  # and rational roots between adjacent integers. The coefficient solver
+  # is shared with polynomial function synthesis.
+  -> root_candidates(cs)
+    if cs.size < 2
+      return []
+    if cs[0][0] == 0
+      i = 1
+      while i < cs.size && cs[i][0] == 0
+        i += 1
+      return [Q_ZERO] + root_candidates(cs.drop(i))
+    if cs.size == 2
+      return [q_div(q_neg(cs[0]),cs[1])]
+    solver = CoefficientWitness.new(@prover)
+    if cs.size == 3
+      return solver.quadratic_roots(cs[2],cs[1],cs[0])
+    stride = cs.size-1
+    positive = false
+    negative = false
+    cs.each_with_index -> (q,i)
+      if i != 0 && q[0] != 0
+        stride = int_gcd(stride,i)
+        opposite = (q[0] < 0) != (cs[0][0] < 0)
+        positive = positive || opposite
+        negative = negative || (opposite != (i%2 == 1))
+    if !positive && (!negative || @ty == TY_NAT_SINGLETON)
+      return []
+    roots = []
+    if stride > 1 && stride <= 8
+      reduced = []
+      i = 0
+      while i < cs.size
+        reduced.push(cs[i])
+        i += stride
+      root_candidates(reduced).each -> (q)
+        roots = roots + solver.power_roots(q,stride)
+      return roots
+    roots = solver.rational_roots(cs)
+    if roots.empty?()
+      # The rational-root enumeration is bounded. Try integer bisection
+      # on large inputs, skipping rays with no change of coefficient sign.
+      [1,-1].each -> (direction)
+        if direction > 0 ? !positive : (!negative || @ty == TY_NAT_SINGLETON)
+          next
+        root = integer_root(cs,direction)
+        if root != nil
+          roots.push(root)
+    roots
+
   -> existential(goal, binder)
     @ty = binder.ty
-    if ![TY_INT_SINGLETON, TY_REAL_SINGLETON, TY_RAT_SINGLETON].include?(@ty) || !binder.cl
+    if !@prover.numeric_type?(@ty) || !binder.cl
       return nil
     opened = dest_lam_fresh(binder, goal.all_terms)
     axis = opened[0]
@@ -474,20 +551,38 @@
     ends = nil
     parts.each -> (part)
       cmp = dest_cmp_rel(part)
-      if cmp == nil || cmp[0] == "=" || !ty_eq(type_of(cmp[1]), @ty)
+      if cmp == nil || !ty_eq(type_of(cmp[1]), @ty)
         next
-      # A counterexample to b ≤ a is a witness for a < b, and conversely.
-      opposite = @k.mk_const(cmp[0] == "<" ? "≤" : "<", type_of(part.a.a))
-      if prepare(mk_apps(opposite, [cmp[2], cmp[1]]), axis) == nil
-        next
+      equation = cmp[0] == "="
+      if equation
+        if prepare(part,axis,1) == nil
+          next
+      else
+        # A counterexample to b ≤ a is a witness for a < b, and conversely.
+        if @ty == TY_NAT_SINGLETON
+          next
+        opposite = @k.mk_const(cmp[0] == "<" ? "≤" : "<", type_of(part.a.a))
+        if prepare(mk_apps(opposite, [cmp[2], cmp[1]]), axis) == nil
+          next
       if conversion == nil
         conversion = guard_conversion(body, axis, [1536, 96])
-        ends = bounds(axis, parts.map(-> (p) @k.assume(p)))
       check = -> (v)
         inst = @k.inst(conversion, [[axis, v]])
         ev = @k.trans(inst, @k.compute(inst.concl.b))
-        ev.concl.b.op == OP_TRUE ? @k.exists_intro(goal.concl, v, @d.eqt_elim(ev)) : nil
-      point = find_point(ends, check)
+        ev.concl.b.op == OP_TRUE ? @prover.auto_exists_intro(goal.concl, v, @d.eqt_elim(ev)) : nil
+      point = nil
+      if equation
+        integral = @ty == TY_NAT_SINGLETON || @ty == TY_INT_SINGLETON
+        root_candidates(@coefficients).each -> (q)
+          if (integral && q[1] != 1) || (@ty == TY_NAT_SINGLETON && q[0] < 0)
+            next
+          point = check.call(mk_lit(integral ? q[0] : q,@ty))
+          if point != nil
+            break
+      else
+        if ends == nil
+          ends = bounds(axis, parts.map(-> (p) @k.assume(p)))
+        point = find_point(ends, check)
       attempts += 1
       if point != nil || attempts >= 3
         return point

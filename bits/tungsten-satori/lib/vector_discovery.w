@@ -84,9 +84,9 @@
 + BracketFrame
   ro :diagonal
 
-  -> new(@table,@system,@offset)
+  -> new(@table,@system,@offset,torus = nil)
     @n = @table.size
-    @diagonal = @offset == 0 ? [] : @system.diagonal.dup()
+    @diagonal = torus == nil ? (@offset == 0 ? [] : @system.diagonal.dup()) : torus.dup()
     @system.space.action.size.times -> (i)
       if @system.coroots.all?(-> (h) q_zero?(h[i]))
         @diagonal.push(@offset+i)
@@ -96,7 +96,7 @@
         if @offset == 0
           key = @system.coroots.map(-> (h) h[i]).to_s
         else
-          key = @system.diagonal.map(-> (z) entry(z,i,i)).to_s
+          key = (torus || @system.diagonal).map(-> (z) entry(z,i,i)).to_s
         if @groups[key] == nil
           @groups[key] = []
         @groups[key].push(i)
@@ -421,6 +421,8 @@
   # in t. If it is affine, prescribe eigenvalue gap one and solve for t.
   -> split_parameters(pivots,index)
     if !@adjoints.empty?()
+      if @vectors.empty?() && @adjoints.size == 1
+        return moment_parameters()
       return []
     constant = {}
     slope = {index => Q_ONE}
@@ -454,6 +456,24 @@
         secants(a,b,c).each -> (t)
           if !out.include?(t)
             out.push(t)
+    out
+
+  # For [x,y] = t A(x,y) the square of ad(z) on a module
+  # weight line is -t A(z,x)z. With z of weight zero, prescribe
+  # eigenvalues ±1 on the corresponding two-dimensional block.
+  # This can find the right square class far outside a height box.
+  -> moment_parameters()
+    out = []
+    @d.times -> (z)
+      if @lie.system.coroots.all?(-> (h) q_zero?(h[z]))
+        @d.times -> (i)
+          a = @adjoints[0].values[z*@d+i]
+          if !a.empty?()
+            row = @lie.apply(a,z)
+            if row.size == 1 && row[i] != nil
+              t = q_div(Q_NEG_ONE,row[i])
+              if !out.include?(t)
+                out.push(t)
     out
 
   -> block(z,ids,coeffs)

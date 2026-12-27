@@ -40,6 +40,10 @@ PREDICATE_DEFS = ["subset", "set.inter", "set.union", "set.diff", "set.compl",
   # Two quantified sides can require different witnesses. Leave
   # ordinary arithmetic and induction goals to their existing solvers.
   if (t.search_ops & TERM_LAMBDA) != 0
+    neg = dest_unop_op(t, OP_NOT)
+    universal = neg == nil ? nil : dest_unop_op(neg, OP_ALL)
+    if universal != nil && universal.tag == :lam && universal.ty.fun?()
+      return true
     op = prop_opcode(t)
     if op != OP_NONE
       if quantified_formula?(t)
@@ -54,8 +58,12 @@ PREDICATE_DEFS = ["subset", "set.inter", "set.union", "set.diff", "set.compl",
       return true
   if t.op != OP_FALSE && spine_head(prop_parity_operand(t)).tag != :var
     return false
-  goal.hyps.any?(-> (h) predicate_head?(h[1])) ||
-    hints.any?(-> (th) predicate_head?(th.concl))
+  goal.hyps.any?(-> (h) predicate_head?(h[1]) || diagonal_premise?(h[1])) ||
+    hints.any?(-> (th) predicate_head?(th.concl) || diagonal_premise?(th.concl))
+
+-> diagonal_premise?(term)
+  q = dest_unop_op(term, OP_ALL)
+  q != nil && q.tag == :lam && q.ty.fun?() && dest_unop_op(q.b, OP_EX) != nil
 
 + PredicateLogic
   ro :refutation
@@ -361,6 +369,10 @@ PREDICATE_DEFS = ["subset", "set.inter", "set.union", "set.diff", "set.compl",
       if proof != nil
         return @k.disch(t.a.b, proof)
     ex = dest_unop_op(t, OP_EX)
+    if t.op == OP_FALSE || (ex != nil && ex.tag == :lam)
+      proof = diagonal(t,ex,facts,params)
+      if proof != nil
+        return proof
     if ex != nil && ex.tag == :lam
       proof = preimage_chain(t, ex, facts, params)
       if proof == nil
@@ -382,6 +394,104 @@ PREDICATE_DEFS = ["subset", "set.inter", "set.union", "set.diff", "set.compl",
       return nil
     @branches -= 1
     leaf(t, facts, params)
+
+  # Read either F i = p or ∀ j, F i j = p j, in either orientation.
+  # Evaluate at i *after* opening j. The other side may be an arbitrary
+  # expression in i and j, but must be independent of the proposed p.
+  -> diagonal_entry(rel, p, i)
+    q = dest_unop_op(rel,OP_ALL)
+    if q != nil
+      if q.tag != :lam || !ty_eq(q.ty,i.ty)
+        return nil
+      rel = tm_instantiate(q.b,i,0)
+    pair = @k.dest_eq(rel)
+    if pair == nil
+      return nil
+    pattern = q == nil ? p : mk_app(p,i)
+    reverse = tm_eq(pair[0],pattern)
+    if !reverse && !tm_eq(pair[1],pattern)
+      return nil
+    other = pair[reverse ? 1 : 0]
+    if tm_free_in?(p,other)
+      return nil
+    [q == nil ? mk_app(other,i) : other,reverse]
+
+  # Given a row S(i), construct p(i) = g(S(i)). For a fixed-point
+  # goal read g from its body. To contradict coverage use negation on
+  # predicates or translation by one on ordered scalar values.
+  -> diagonal_image(entry, ex, avoid)
+    ty = type_of(entry)
+    if ex != nil
+      if !ty_eq(ex.ty,ty) || binop_opcode(ex.b) != OP_EQ
+        return nil
+      x = mk_var(fresh_name("x",avoid),ty)
+      rel = tm_instantiate(ex.b,x,0)
+      if tm_eq(x,rel.b)
+        return [tm_instantiate(ex.b,entry,0).a.b,true]
+      if tm_eq(x,rel.a.b)
+        return [tm_instantiate(ex.b,entry,0).b,false]
+    elsif ty_eq(ty,ty_bool)
+      return [@k.neg_tm(entry),false]
+    elsif @prover.numeric_type?(ty)
+      one = mk_lit(ty == TY_NAT_SINGLETON || ty == TY_INT_SINGLETON ? 1 : Q_ONE,ty)
+      return [mk_apps(@k.mk_const("+",ty_funs([ty,ty],ty)),[entry,one]),false]
+    nil
+
+  # Replay S(i) = p(i) for the proposed diagonal, using either
+  # congruence or specialization. No extensionality axiom is needed.
+  -> diagonal_absurd(eq)
+    if !ty_eq(type_of(eq.concl.b),ty_bool)
+      return @k.farkas([eq],[Q_NEG_ONE])
+    a = eq.concl.a.b
+    yes = @k.assume(a)
+    no = @k.not_intro(a,@k.not_elim(@k.eq_mp(eq,yes),yes))
+    @k.not_elim(no,@k.eq_mp(@k.sym(eq),no))
+
+  -> diagonal(t,ex,facts,params)
+    goal = Goal.new([],[],t)
+    # Construct the omitted function directly for ∃ p, ∀ i, F i ≠ p.
+    if ex != nil && ex.ty.fun?()
+      q = dest_unop_op(ex.b,OP_ALL)
+      if q != nil && q.tag == :lam && ty_eq(q.ty,ex.ty.dom) && dest_unop_op(q.b,OP_NOT) != nil
+        p = @prover.auto_fresh(goal,facts,params,ex.ty)
+        i = @prover.auto_fresh(goal,facts,params+[p],q.ty)
+        rel = tm_instantiate(tm_instantiate(ex.b,p,0).b.b,i,0).b
+        row = diagonal_entry(rel,p,i)
+        if row != nil
+          image = diagonal_image(row[0],nil,[])
+          if image != nil
+            value = mk_lam(i,image[0])
+            claim = tm_instantiate(tm_instantiate(ex.b,value,0).b.b,i,0).b
+            eq = diagonal_equality(@k.assume(claim),i,row,image,@k.eq_tm(row[0],image[0]))
+            proof = @k.gen(i,@k.not_intro(claim,diagonal_absurd(eq)))
+            return @prover.auto_exists_intro(t,value,proof)
+    facts.each -> (th)
+      if !diagonal_premise?(th.concl)
+        next
+      q = th.concl.b
+      choice = q.b.b
+      if choice.tag != :lam || !ty_eq(choice.ty,q.ty.dom)
+        next
+      p = @prover.auto_fresh(goal,facts,params,q.ty)
+      i = @prover.auto_fresh(goal,facts,params+[p],choice.ty)
+      rel = tm_instantiate(tm_instantiate(q.b,p,0).b.b,i,0)
+      row = diagonal_entry(rel,p,i)
+      if row == nil
+        next
+      image = diagonal_image(row[0],ex,[t,i])
+      if image == nil
+        next
+      instance = @k.spec(mk_lam(i,image[0]),th)
+      assumed = @k.assume(tm_instantiate(instance.concl.b.b,i,0))
+      expected = ex == nil ? @k.eq_tm(row[0],image[0]) : tm_instantiate(ex.b,row[0],0)
+      proof = diagonal_equality(assumed,i,row,image,expected)
+      found = ex == nil ? diagonal_absurd(proof) : @k.exists_intro(t,row[0],proof)
+      return @k.choose(i,instance,found)
+    nil
+
+  -> diagonal_equality(assumed,i,row,image,expected)
+    eq = function_equation?(assumed.concl) ? @d.ap_thm(assumed,i) : @k.spec(i,assumed)
+    @prover.fit_concl(row[1] == image[1] ? eq : @k.sym(eq),expected)
 
   # Specialize injectivity at the two actual arguments of an equality.
   # Picking points by type alone misses g x and g y for endomorphisms.

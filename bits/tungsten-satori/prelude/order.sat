@@ -105,6 +105,18 @@ import core
   · linarith [mul_le_mul_left.nat z (x+1) y (by omega)]
   · linarith [mul_le_mul_left.nat z (y+1) x (by omega)]
 
+-- Distinct multiples of d are at least d apart.
++ multiple_gap.nat (d q r : ℕ) (h : d*q < d*r) : 0 < d ∧ d*q+d ≤ d*r
+  have lt : q < r := by
+    by_contra e
+    linarith [mul_le_mul_left.nat d r q (by omega)]
+  constructor
+  · by_contra e
+    have z : d = 0 := by omega
+    rw [z] at h
+    linarith
+  · linarith [mul_le_mul_left.nat d (q+1) r (by omega)]
+
 -- The additive witness supplies the lower bound for truncated subtraction.
 + eq_sub_of_add_eq.nat (a b c : ℕ) (h : a+c = b) : a = b-c
   linarith [sub_add_cancel.nat b c (by linarith)]

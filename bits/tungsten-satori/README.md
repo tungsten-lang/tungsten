@@ -87,6 +87,30 @@ With `arith` loaded, a strict margin at one endpoint also lets `auto`
 step inside the interval while preserving several bounds with variable slopes.
 See the [affine step proofs](examples/compact_affine_steps.sat).
 
+For [polynomial equations in one unknown](benchmarks/discovery/polynomial_roots.sat),
+`auto` can find exact roots and check extra conditions on the same value.
+For example, `∃ x : ℚ, 16*x^4 - 72*x^2 + 81 = 0 ∧ x < 0` yields
+`use -3/2`. The solver recognizes a quadratic in x², then checks
+both square roots against the conjunction. Root search is bounded.
+
+For [closed systems with several unknowns](benchmarks/discovery/affine_witnesses.sat),
+`auto` solves affine comparisons jointly. For example, it finds
+`x=2, y=1` for `∃ x y : ℕ, 2*x+3*y=7` by splitting fractional
+solutions at integer bounds. The exact simplex solver proposes the
+tuple. The kernel evaluates the original proposition at those values
+and `prove` replays them as a single `use` step. Search tries two to
+eight witnesses of the same numeric type and up to 16 comparisons,
+including at most three disequalities. Integer search stops after 24
+linear programs. A miss leaves the goal open.
+
+For a coordinate equality in a larger system, Satori also checks
+sparse counterexamples before expanding the search. It holds the left
+coordinate at one and varies up to four variables in nonzero guards
+and at most one further coordinate. The evaluator checks every premise
+and hint together with the false conclusion, with a limit of 216
+assignments. This catches singular systems even when the full binary
+grid would be too large.
+
 Run it from the Tungsten root (it needs the prelude and the SAT solver):
 
 ```sh
@@ -220,6 +244,13 @@ bin/tungsten -o /tmp/satori --release --no-lto bits/tungsten-satori/bin/satori.w
 /tmp/satori prove bits/tungsten-satori/benchmarks/discovery/eisenstein.sat > /tmp/found.sat &&
   /tmp/satori check --audit --no-cache /tmp/found.sat
 ```
+
+The [historical survey](benchmarks/history/README.md) reports what the
+solver finds with the default prelude, with recurrence rules and with
+additional descent proofs. For example, it can construct a missing
+predicate `fun i => ¬f i i` from a proposed enumeration. For Fermat's
+right-triangle theorem, import [pythagorean](prelude/pythagorean.sat)
+to give search the checked descent argument.
 
 [ProofDiscovery](lib/discovery.w) ranks previously checked lemmas by the
 symbols in the goal and its hypotheses. For an existential of the form
@@ -436,7 +467,9 @@ to search primitive splitting directions, rational basis matrices and
 coefficient choices through height N. Use `--max-copies K` to limit the
 number of copies of the representation to K (1 through 4, default 4).
 A finite miss leaves open the possibility of a solution at greater height.
-Satori skips directions with nonpositive trace of the square and reuses
+For a pure adjoint output, a double weight space can determine the
+coefficient up to a rational square. Satori tries the implied scale
+before enumerating fractions. It skips directions with nonpositive trace of the square and reuses
 failed spectrum tests under coordinate permutations and sign changes
 preserving the form.
 `--prove-impossible` asks for a checked proof that every split infinitesimal
@@ -451,6 +484,108 @@ but Jacobi rules out both three and four in that family.
 Add `--mixed` to allow module outputs as well. On the binary sextic
 the solver eliminates the adjoint coefficient even with the nested
 vector products present.
+
+For construction, `--mixed` requests three active outputs from brackets
+of module inputs. These are the stabilizer, an auxiliary algebra acting
+on the copies, and the module itself. On the traceless determinant,
+`--mixed --prove-minimal` constructs A₅ with three copies. The lower
+bound allows arbitrary module coefficients and has no target dimension.
+It assumes a nondegenerate symmetric form on the copies preserved by
+a nonzero auxiliary action. With no required outputs the same determinant
+admits A₂ on one copy. For G₂ the one-copy exclusion now also checks
+arbitrary scalar auxiliary actions using Jacobi.
+
+`--mixed --unrestricted --prove-minimal` allows singular pairings.
+The minimum drops to **two** for both the traceless determinant and the
+[binary quartic catalecticant](benchmarks/discovery/tensor_quartic.sat).
+Satori constructs a square-zero auxiliary action. A one-copy bracket
+would have an invariant alternating form for each auxiliary coordinate,
+and the proof eliminates every coefficient of such a form. This lower
+bound needs no assumption on the pairing or the competing auxiliary
+dimension. It assumes the displayed stabilizer acts trivially on the
+auxiliary summand and all three outputs must be active.
+
+The [alternating plane prelude](prelude/algebra/alternating_plane.sat)
+covers determinant identities, basis completion, Jacobi, eigenvalue
+constraints and singular pairings over ℚ and ℝ.
+
+Two further [mixed searches](benchmarks/discovery/EXCEPTIONAL.md#arbitrary-auxiliary-spaces)
+allow an auxiliary space of arbitrary dimension. Both keep the stabilizer
+and its action on each input copy. With `--equivariant`, the stabilizer
+must preserve the auxiliary space. Satori solves for alternating and
+ordered bilinear maps in the original coordinates. It can prove a minimum
+of one or two copies, or exclude all finite copy counts. With
+`--free-complement`, the auxiliary space can be any vector space
+complement. One copy then suffices for every supported form with nonzero
+infinitesimal stabilizer. These minima count copies of the input module.
+All three outputs can arise from a change of complement in a two-step
+nilpotent ideal. This permits a radical and gives no bound on the
+minimum dimension of a simple extension.
+
+Use [`--simple`](benchmarks/discovery/EXCEPTIONAL.md#simple-extensions)
+to require a proof that every nonzero ideal of the displayed bracket
+contains every vector. Satori searches for a rank-one adjoint square
+and proves that the resulting vector and linear functional each generate
+their full space. The proof works independently of the Dynkin label.
+For the quartic and the traceless determinant,
+`--simple --mixed --prove-minimal` finds three copies. The lower bound
+starts from an abstract bracket, a decomposition into the stabilizer,
+commuting auxiliary algebra and input copies, and the actions on them.
+Satori derives the trace pairing and uses `auto` to prove all eight
+projected Jacobi equations.
+This minimum counts copies with all three outputs active.
+
+`--prove-total` searches for a simple witness, then recovers its
+decomposition from the bracket, marked stabilizer and module action.
+It checks two [ambient dimension bounds](benchmarks/discovery/EXCEPTIONAL.md#total-dimension).
+The quartic and sextic actions force minima of 8 and 10 respectively.
+For the mixed quartic, the additional scalar bracket observations
+force 21 dimensions. That last bound requires the displayed observations.
+All competitors may have arbitrary complementary summands.
+
+The [decomposition prelude](prelude/algebra/lie_decomposition.sat)
+constructs the Killing pairing over ℚ and ℝ from a finite dual frame.
+It proves the commutator expansions and cyclicity of the triple trace.
+The [simple ideal prelude](prelude/algebra/simple_ideal.sat) uses these
+laws to prove invariance. Given a generation principle, `auto` can
+infer the radical as an invariant predicate and use a nonzero pairing
+to prove separation.
+
+The [bracket transport prelude](prelude/algebra/bracket_transport.sat)
+gives general laws for projections, central images and Jacobi.
+`auto` can transfer equations through local homomorphisms and
+anti-homomorphisms. It can use a left inverse to reflect an identity,
+or use surjectivity to choose and discharge preimages in the target.
+For scalar identities, it instantiates the local laws at terms in the
+goal and builds a checked polynomial combination of the resulting
+equations. This handles Jacobi in derivation form, curvature pair
+symmetry and weighted contractions. With `import algebra.symmetric_sum`,
+it can also group index pairs in a square sum. This gives the factor
+of two in the contracted Bianchi identity from the assumed skew and
+cyclic identities of a five-argument array.
+
+For polynomial equations, `auto` can use a nonzero determinant or
+other pivot. It finds a linear combination proving a scaled equality
+and checks each cancellation against a nonzero premise. On ℚ and ℝ
+it uses the inverse law. With `import arith`, it can also cancel
+over ℤ and ℕ using the cross-sum lemma without forming a truncated
+natural difference. [Cramer's rule](prelude/algebra/cramer.sat) works
+through order four even for singular matrices. The corresponding
+[uniqueness proofs](prelude/algebra/linear_uniqueness.sat) require
+nonsingularity.
+
+With `import algebra.finite_moments`, `auto` can recover a mass from
+power moments on any finite set of known locations over ℕ, ℤ, ℚ or ℝ.
+For example, [the recovery problems](benchmarks/discovery/moment_recovery.sat)
+ask for equality at one index given moments of orders 0 through n−1
+on n distinct locations. The [induction proof](prelude/algebra/finite_moments.sat)
+also works for an isolated location when all other locations may
+coincide. The direct polynomial search on expanded equations is
+bounded separately. With `import algebra.moment_transfer`, lists of
+lengths n and m may even have different locations and signed masses.
+Over ℚ or ℝ, equal moments of orders 0 through n+m−1 imply equal
+weighted sums of any function. In particular the [transfer proof](prelude/algebra/moment_transfer.sat)
+recovers the total mass at each location, including repeated entries.
 
 `--dimension D` sets an exact output dimension. For the six-variable
 quadratic, `--prove-minimal` finds D₄, B₄ and D₅ in dimensions 28, 36
@@ -481,6 +616,18 @@ SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
   /tmp/satori --audit --no-cache /tmp/mixed.sat
 /tmp/satori discover-extension --prove-minimal --dimension 45 "$D/tensor_quad.sat" > /tmp/d5.sat &&
   /tmp/satori --audit --no-cache /tmp/d5.sat
+/tmp/satori discover-extension --mixed --prove-minimal "$D/tensor_adjoint.sat" > /tmp/a5.sat &&
+  /tmp/satori --audit --no-cache /tmp/a5.sat
+/tmp/satori discover-extension --simple --mixed --prove-minimal "$D/tensor_quartic.sat" > /tmp/c3.sat &&
+  /tmp/satori --audit --no-cache /tmp/c3.sat
+/tmp/satori discover-extension --prove-total "$D/tensor_quartic.sat" > /tmp/total.sat &&
+  /tmp/satori --audit --no-cache /tmp/total.sat
+/tmp/satori discover-extension --mixed --unrestricted --prove-minimal "$D/tensor_quartic.sat" > /tmp/plane.sat &&
+  /tmp/satori --audit --no-cache /tmp/plane.sat
+/tmp/satori discover-extension --mixed --equivariant --prove-impossible "$D/tensor_cubic.sat" > /tmp/ordered.sat &&
+  /tmp/satori --audit --no-cache /tmp/ordered.sat
+/tmp/satori discover-extension --mixed --free-complement --prove-minimal "$D/tensor_cubic.sat" > /tmp/free.sat &&
+  /tmp/satori --audit --no-cache /tmp/free.sat
 /tmp/satori discover-extension --prove-impossible "$D/tensor_obstructions.sat" > /tmp/trace.sat &&
   /tmp/satori --audit --no-cache /tmp/trace.sat
 /tmp/satori discover-extension "$D/tensor_sextic.sat" > /tmp/b2.sat &&
@@ -500,11 +647,12 @@ The [discovery benchmark](benchmarks/discovery/README.md) compares bare
 `auto` and `prove` on 227 statement-only problems. It checks 661 explicit
 witnesses including 597 lambda expressions, at least 15 intermediate
 lemmas, 82 controls and seven variants missing individual premises.
-A fresh audit checks the scripts and 181 reference identities. The
-additional experiments generate 96 exchange proofs, 238 action proofs,
+A fresh audit checks the scripts and 181 reference identities.
+The `--pivots` group adds 35 statement-only problems with 42 controls.
+The additional experiments generate 96 exchange proofs, 238 action proofs,
 370 invariant proofs, 533 algebra proofs, 927 root system proofs,
-249 real Albert algebra proofs, 2,097 cubic proofs and 18,393 proofs in
-the exceptional experiments. They check 4,064 reference identities and
+249 real Albert algebra proofs, 2,097 cubic proofs and 22,512 proofs in
+the exceptional experiments. They check 4,883 reference identities and
 reject 48 unsupported inputs across the structured discovery commands.
 Run the suite with the release binary above.
 

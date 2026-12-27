@@ -2,9 +2,8 @@
 
 Wassat decided **358 of 400** inputs in under 5,000 seconds each. These
 measurements combine release builds and configurations on a shared Mac.
-The 358 decisions include 152 SAT and 206 UNSAT. Independent checks
-cover all 152 models and 157 refutations. The remaining 49 UNSAT results
-agree with the published answers and lack an independent local check.
+Independent checks cover all 358 decisions, including 152 SAT models
+and 206 UNSAT results.
 
 The [initial sweep](sc2024-coverage.md) set 45 inputs aside. The
 [follow-up](sc2024-followup.md), [long trials](sc2024-long.md) and
@@ -74,18 +73,24 @@ generation and replay times are separate from the timed decisions.
 
 ## Direct DRAT proofs
 
-Wassat generated [15 direct DRAT proofs](sc2024-direct-drat.json)
+Wassat generated [64 direct DRAT proofs](sc2024-direct-drat.json)
 for the 64 results that still lacked independent checks after the
 preceding pass. Each run started from the uncompressed original CNF.
 The elapsed time includes Wassat reading the formula and writing the
-proof. Replay has its own timing, and archival compression followed
-verification. The checker read the original CNF and the complete trace
-without any proof conversion.
+proof, including compression when Wassat streamed directly to gzip.
+Replay has its own timing. Each checker read the original CNF and the
+complete DRAT stream. Plain traces were compressed after replay.
 
 | Inputs | Wassat mode | Verified | Longest generation (s) | Longest replay (s) |
 | --- | --- | ---: | ---: | ---: |
 | PCMax scheduling | `--mdd-drat` | 5 | 0.365 | 0.820 |
-| Linked-list swap, unwind 45, 54, 57 | DRAT scout | 3 | 12.166 | 16.019 |
+| Linked-list swap | DRAT scout | 13 | 38.550 | 37.416 |
+| Scheduling, popularity-similarity, block puzzle and bit-vector | DRAT heavy | 5 | 466.781 | 542.774 |
+| Knight's tour | `--paired-cover-drat` | 20 | 16.040 | 49.819 |
+| Argumentation | `--obligation-drat` | 6 | 561.132 | 517.872 |
+| Instruction removal | `--cases-drat` | 2 | 106.565 | 341.254 |
+| Shuffled circuit | `--local-drat` | 1 | 127.815 | 77.819 |
+| Hardware verification, model checking and T-series | DRAT staged | 5 | 210.793 | 477.928 |
 | Grid connectivity | `--crossing-drat` | 2 | 0.097 | 0.100 |
 | Guarded circuits | `--mux-drat` | 2 | 6.762 | 33.357 |
 | Cellular automaton | `--sum-drat` | 1 | 0.391 | 4.308 |
@@ -100,25 +105,62 @@ weight of jobs covered so far. Each machine increases coverage by at
 most its load. The input requires every job to be covered, contradicting
 the sum of the machine bounds.
 
-This pass tried 16 inputs. Five specialized modes declined the shuffled
-`hwb-n24-02` miter. Disk space and battery limits curtailed the pass
-before the other 48 inputs were run. The 49 still awaiting independent
-checks include 20 knight's tours and ten more linked-list inputs.
-The ledger records each successful run's actual cutoff, at most 5,000
-seconds. No unattempted input is counted as a timeout.
+The first pass added 15 proofs. Wassat generated all 49 remaining
+proofs across three release builds. The longest took 561.132 seconds
+for `stb_588_138.apx_1_DC-AD`, followed by 517.872 seconds for replay.
+The ledger records each successful run's cutoff, at most 5,000 seconds.
+
+For the [paired covers](../lib/paired_cover.w), each cycle has four
+exactly-one rows. Selecting a candidate excludes both adjacent groups
+and forces a choice in the opposite group. Wassat first proves these
+implications by unit propagation. When a group loses its final
+candidate, the same implications exclude the opposite group. After
+each failed choice the proof records the negated decisions that led
+to it. The remaining choice then follows from the original row.
+
+The search compares a required group with both orientations of every
+undecided cycle. It first minimizes the number of choices. On ties it
+prefers links that rule out many neighbors and leave few choices in
+the opposite group. Across the eleven 400- and 450-variable inputs,
+this reduced total generation time from 1,494 to 27 seconds and the
+compressed traces from 2.96 GB to 65.8 MB. Both sets passed independent
+replay. The nine 500-variable inputs took at most 16.040 seconds each
+and used 246 MB combined.
+
+The [argumentation search](../lib/obligation_cover.w) now uses the same
+propagation for proof generation and decision search on conditional
+rows. A guard with no possible witness must be false. This eliminates
+witnesses that require it, sometimes closing a whole subtree. Both
+searches omit forced choices from the decision path. The checker
+reconstructs them independently.
+
+For the shuffled `hwb-n24-02` miter, the [local truth tables](../lib/local_tables.w)
+identify 24 input wires. Wassat uses only those wires as decisions in
+a [propagation tree](../lib/branch_drat.w). Each branch closes by a
+conflict on the original formula. The replay verified 16,777,215
+additions without relying on the recovered circuit or its evaluation.
 
 To repeat a specialized run, set `MODE` to the mode in the ledger
-without the leading dashes. The linked-list runs use the second pair
-of commands. Use separate output paths for each trial.
+without the leading dashes. Use the corresponding block below and
+separate output paths for each trial.
 
 ```sh
 export WASSAT_LONG_SEARCH=1 WASSAT_PROFILE=1
 c++ -std=c++17 -O3 -pthread competition/check_extensions.cpp -o check
-wassat certify "$INPUT" "--$MODE" proof.drat || test "$?" -eq 20
-./check "$INPUT" proof.drat
-
-WASSAT_KSEARCH=1 WASSAT_DRAT_ARM=scout wassat "$INPUT" --sequential --drat list.drat || test "$?" -eq 20
-drat-trim "$INPUT" list.drat -w
+case "$MODE" in
+  scout|heavy|staged)
+    WASSAT_KSEARCH=1 WASSAT_DRAT_ARM="$MODE" wassat "$INPUT" --sequential --drat proof.drat || test "$?" -eq 20
+    drat-trim "$INPUT" proof.drat -w ;;
+  paired-cover-drat|obligation-drat)
+    wassat certify "$INPUT" "--$MODE" proof.drat.gz || test "$?" -eq 20
+    gzip -dc proof.drat.gz | ./check "$INPUT" /dev/stdin ;;
+  cases-drat)
+    wassat certify "$INPUT" --cases-drat proof.drat || test "$?" -eq 20
+    ./check "$INPUT" proof.drat --guards ;;
+  *)
+    wassat certify "$INPUT" "--$MODE" proof.drat || test "$?" -eq 20
+    ./check "$INPUT" proof.drat ;;
+esac
 ```
 
 ## Reproduction
@@ -168,8 +210,10 @@ and compares the additions with the checked trace.
 
 `--direct-archives` checks each direct proof's `ok.json`, the uncompressed
 hash and byte count of `proof.drat.gz`, and the trial subdirectory's
-`out` and `report`. It validates the saved replay receipt. To rerun the
-checker, decompress the archived trace and use the commands above.
+`out` and `report`. For proofs written directly to gzip it also checks
+the compressed byte count against the run's file limit. The audit
+validates the saved replay receipt. To rerun the checker, decompress
+the archived trace and use the commands above.
 
 To repeat a check, use the command for that input's ledger mode. These
 examples use an uncompressed CNF in `INPUT` and a release binary named

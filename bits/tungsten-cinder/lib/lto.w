@@ -1082,7 +1082,7 @@ LTO_SC = i64[4]
 CINDER_RT_ALIAS = "__cinder_rt."
 CINDER_RT_POOL = "__w_rt_bigint_cache"
 CINDER_RT_MALLOC = "cvar.WRuntimeWord.malloc"
-CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_free", "w_bigint_divexact"]
+CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_free", "w_bigint_tdiv", "w_bigint_divexact"]
 
 # Each public root is a forwarding wrapper around a generated function.
 # Follow that first edge and then only alwaysinline helpers. A private
@@ -1188,6 +1188,10 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
 # only lines with a match. LLVM escapes embedded quotes as \22, so we can
 # skip a whole quoted token, including repeated matches in a large slab.
 -> cinder_ll_has_code?(text, needle)
+  cinder_ll_count_code(text, needle, 1) != 0
+
+-> cinder_ll_count_code(text, needle, limit)
+  count = 0
   found = text.index(needle)
   start = 0
   while found != nil
@@ -1197,27 +1201,26 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
       b = text.byte_at(start)
       if b == 34 || b == 59
         stop = text.index(b == 34 ? "\"" : "\n", start + 1)
-        return false if stop == nil
+        return count if stop == nil
         start = stop + 1
       else
         start += 1
-    return true if start == found
+    if start == found
+      count += 1
+      return count if count >= limit
+      start += needle.size()
     found = text.index(needle, start)
-  false
+  count
 
 # Declarations, comments and strings do not justify opening the archive.
-# Bound expansion of the multi-block divider. A module with many such
-# calls stays on the ordinary shared implementation.
+# The exact and truncating division dispatchers share one expansion
+# budget, including when the module calls both of them.
 -> cinder_needs_runtime_imports?(src)
-  divide = "call i64 @w_bigint_divexact("
-  if cinder_ll_has_code?(src, divide)
-    pos = src.index(divide)
-    count = 0
-    while pos != nil
-      count += 1
-      return false if count > 8
-      pos = src.index(divide, pos + divide.size())
-    return true
+  count = cinder_ll_count_code(src, "call i64 @w_bigint_divexact(", 9)
+  return false if count > 8
+  count += cinder_ll_count_code(src, "call i64 @w_bigint_tdiv(", 9 - count)
+  return false if count > 8
+  return true if count > 0
   cinder_ll_has_code?(src, "call i64 @w_rt_bigint_from_u64(") || cinder_ll_has_code?(src, "call void @w_bigint_release_extern(")
 
 # The compiler itself embeds this header in @__static_slab. Only a

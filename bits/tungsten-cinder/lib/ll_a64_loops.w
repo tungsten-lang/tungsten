@@ -695,7 +695,8 @@ use ./a64
     nil
 
   # x9 walks the array, x10 retains the original count, x11 counts groups,
-  # x12 holds the bias. Only caller-saved SIMD registers are scratch.
+  # x12 holds the bias. Scratch SIMD registers are v0..v7 and v16..v24, since v25..v31 can hold values that live
+  # through the loop.
   -> emit_modular_add
     width = @fc.opt_cfg.pass_enabled?("unroll-loops") ? 4 : 1
     @a.dup_2d_g(R_D24, R_X12)
@@ -719,8 +720,8 @@ use ./a64
       # recovers the sum even on wraparound. Keep that lane intact.
       @a.add_2d(i, i, R_D16 + i)
       @a.sub_2d(R_D16 + i, i, R_D24)
-      @a.sshr_2d(R_D25 + i, R_D16 + i, 63)
-      @a.bif_16b(i, R_D16 + i, R_D25 + i)
+      @a.sshr_2d(R_D4 + i, R_D16 + i, 63)
+      @a.bif_16b(i, R_D16 + i, R_D4 + i)
       i += 1
     if width == 4
       @a.stp_q(R_D2, R_D3, R_X9, 32)

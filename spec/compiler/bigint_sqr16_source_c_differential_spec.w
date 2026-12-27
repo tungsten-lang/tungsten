@@ -33,11 +33,12 @@ while i < 100_000
     value.__spec_set_limb(j, limb)
     j += 1
 
-  # Square ignores the sign, but retain alternating effective signs without
-  # allocating or changing the positive raw header used by the admitted arm.
+  # Square ignores the sign, but retain alternating effective signs (bit zero
+  # of the box) without allocating or changing the positive raw header used by
+  # the admitted arm.
   operand = value
   if (i & 1) == 1
-    operand = wvalue_from_bits(wvalue_bits(value) ^ 140737488355328)
+    operand = wvalue_from_bits(wvalue_bits(value) ^ 1)
   source = operand.__spec_sqr16_raw()
   c_oracle = ccall("w_bigint_mul_builtin_exact", operand, operand)
   if source != c_oracle || source.__spec_header_size() != c_oracle.__spec_header_size()

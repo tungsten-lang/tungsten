@@ -1151,7 +1151,6 @@ RSpec.describe "Compiler regressions" do
       z = y * y ## u128
       if z > y
         << "ok"
-      end
     W
 
     expect(llvm).to include("mul i128")
@@ -2134,14 +2133,16 @@ RSpec.describe "Compiler regressions" do
     expect(out).to eq("boxed zero is truthy\n142\n")
   end
 
-  it "w_array_set soft-fails on out-of-bounds write" do
+  it "grows an array written past its end and fills the gap with nil" do
     out = compile_and_run("array_oob_set.w", <<~W)
       a = [1, 2, 3]
       a[10] = "x"
       << "still running"
       << a.size.to_s
+      << a[9] == nil
+      << a[10]
     W
-    expect(out).to eq("still running\n3\n")
+    expect(out).to eq("still running\n11\ntrue\nx\n")
   end
 
   it "integer literal 0 is truthy (Tungsten rule: only nil/false are falsy)" do
@@ -2331,11 +2332,9 @@ RSpec.describe "Compiler regressions" do
   end
 
   # ---- Runtime error location reporting ----------------------------------
-  # Pin L1 (fn-meta), L2 (call-site col), and the source-context gutter.
-  # L1 resolves the enclosing Tungsten fn via dladdr → __w_fn_meta; L2
-  # resolves the exact dispatch site via __w_call_site (or __w_loc_set_col
-  # hook for noreturn sites); the source-context printer reads the file
-  # at the resolved path and prints ±2 lines with a caret under `col`.
+  # An uncaught error prints its message and "--> file:line:col". The
+  # "at fn (file:line)" lines need the executable's symbols: macOS with the
+  # clang backend only. scripts/test-uncaught-errors.sh has whole transcripts.
 
   it "labels the innermost frame with fn + file:line:col on method-dispatch errors" do
     err = compile_and_run_error("err_dispatch.w", <<~W)
@@ -2346,7 +2345,9 @@ RSpec.describe "Compiler regressions" do
 
       fib(5)
     W
-    expect(err).to match(%r{at fib \([^)]+err_dispatch\.w:3:\d+\)})
+    expect(err).to include("NoMethodError: undefined method 'upcase' for Nil")
+    expect(err).to match(%r{--> [^:\s]+err_dispatch\.w:3:\d+})
+    expect_frames(err, %r{at fib \([^)]+err_dispatch\.w:3:\d+\)})
   end
 
   it "labels outer frames with fn + file:line via fn-meta fallback" do
@@ -2358,9 +2359,9 @@ RSpec.describe "Compiler regressions" do
 
       fib(3)
     W
+    expect(err).to match(%r{--> [^:\s]+err_outer\.w:3:\d+})
     # At least one outer fib frame should resolve via fn-meta (no col).
-    expect(err).to match(%r{at fib \([^)]+err_outer\.w:1\)})
-    expect(err).to match(%r{at main \([^)]+err_outer\.w:1\)})
+    expect_frames(err, %r{at fib \([^)]+err_outer\.w:\d+\)}, %r{at main \([^)]+err_outer\.w:1\)})
   end
 
   it "reports precise file:line:col for explicit raise via loc-set hook" do
@@ -2370,23 +2371,22 @@ RSpec.describe "Compiler regressions" do
 
       boom()
     W
-    expect(err).to include("unhandled exception: kaboom")
-    # Source-context gutter picks up the loc even though w_raise is
-    # noreturn (which defeats the side-table).
+    expect(err).to match(/^kaboom$/)
+    # The location is known even though w_raise is noreturn (which defeats
+    # the side-table).
     expect(err).to match(%r{--> [^:\s]+err_raise\.w:2:\d+})
   end
 
-  it "hides raw runtime (C) frames by default" do
+  it "hides raw runtime frames" do
     err = compile_and_run_error("err_cframes.w", <<~W)
       nil.upcase()
     W
-    expect(err).to include("runtime error: undefined method 'upcase' for nil")
-    expect(err).to include("set TUNGSTEN_BACKTRACE=1")
+    expect(err).to include("NoMethodError: undefined method 'upcase' for Nil")
     expect(err).not_to match(/w_method_dispatch|dief|w_method_call_cached/)
   end
 
-  it "prints a source-context window with caret under the failing column" do
-    err = compile_and_run_error("err_context.w", <<~W)
+  it "points at the failing column" do
+    source = <<~W
       -> fib(n)
         if n <= 1
           return nil.upcase()
@@ -2394,15 +2394,10 @@ RSpec.describe "Compiler regressions" do
 
       fib(5)
     W
+    err = compile_and_run_error("err_context.w", source)
 
-    # `-->` gutter header pointing at line 3.
-    expect(err).to match(%r{--> [^:\s]+err_context\.w:3:\d+})
-    # Gutter-formatted context lines with line numbers.
-    expect(err).to include(" 1 | -> fib(n)")
-    expect(err).to include(" 2 |   if n <= 1")
-    expect(err).to include(" 3 |     return nil.upcase()")
-    # Caret line appears after the failing line (pipe + spaces + `^`).
-    expect(err).to match(/^\s+\|\s+\^$/)
+    line, col = err.match(%r{--> [^:\s]+err_context\.w:(\d+):(\d+)}).captures.map(&:to_i)
+    expect(source.lines[line - 1][(col - 1)..]).to start_with("upcase()")
   end
 
   it "emits a .metal sidecar file for @gpu fn kernels" do
@@ -2508,10 +2503,8 @@ RSpec.describe "Compiler regressions" do
     expect(lines).to eq(["2", "3", "4"])
   end
 
-  it "falls back gracefully when the source file is unreadable" do
-    # Compile first, then delete the source — runtime tries to fopen the
-    # path recorded in the fn-meta table, fails, and should still dump
-    # error + backtrace without a source-context window.
+  it "reports the error and its place when the source file is unreadable" do
+    # Compile first, then delete the source.
     source_path = File.join(@tmpdir, "err_nosource.w")
     bin_path = File.join(@tmpdir, "err_nosource")
     File.write(source_path, <<~W)
@@ -2524,14 +2517,8 @@ RSpec.describe "Compiler regressions" do
     File.delete(source_path)
     _out, err, status = Open3.capture3(bin_path)
     expect(status.success?).to be(false)
-    expect(err).to include("runtime error:")
-    # The location header still prints (the "(eval)" alias for -e snippets
-    # relies on this), but no source excerpt can be shown for an unreadable
-    # file — no gutter lines.
+    expect(err).to include("NoMethodError: undefined method 'upcase' for Nil")
     expect(err).to match(/--> .+err_nosource\.w:\d+/)
-    expect(err).not_to match(/\d+ \|/)
-    # Backtrace remains concise by default even when source is missing.
-    expect(err).to include("set TUNGSTEN_BACKTRACE=1")
     expect(err).not_to match(/w_method_dispatch|dief|w_method_call_cached/)
   end
 
@@ -2760,11 +2747,13 @@ RSpec.describe "Compiler regressions" do
       b.push(44)
       << b.size
       << b[0]
-      << b[1]
-      << b[2]
+      << b[100]
+      << b[101]
+      << b[102]
     W
 
-    expect(out).to eq("3\n42\n43\n44\n")
+    # The count is the size, as in SmallArray.new: 100 zeros, then the pushes.
+    expect(out).to eq("103\n0\n42\n43\n44\n")
   end
 
   it "constructs SmallArray.new with frozen size (packed tier)" do
@@ -3051,7 +3040,7 @@ RSpec.describe "Compiler regressions" do
       "-> reduce(init, &block)",
       "mode = __enumerable_iteration_mode"
     )
-    expect(array_source).not_to match(/^\s+-> (?:map|select|reject|find|detect|reduce)\b/)
+    expect(array_source).not_to match(/^\s+-> (?:map|select|reject|find|detect|reduce)(?![\w!?])/)
     expect(hash_source).not_to match(/^\s+-> map\b/)
     expect(runtime_source).not_to include("w_ic_array_map", "w_ic_array_select", "w_ic_hash_map")
 
@@ -3159,6 +3148,16 @@ RSpec.describe "Compiler regressions" do
     run_out
   end
 
+  # Function names on the stack are printed on macOS with the clang backend,
+  # and nowhere else.
+  def expect_frames(err, *frames)
+    if RUBY_PLATFORM.include?("darwin")
+      frames.each { |frame| expect(err).to match(frame) }
+    else
+      expect(err).not_to match(/^\s+at /)
+    end
+  end
+
   # Compiles a .w file, runs it, expects a non-zero exit, and returns the
   # captured stderr so callers can match against runtime-error formatting.
   def compile_and_run_error(name, source, extra_args = [])
@@ -3169,8 +3168,9 @@ RSpec.describe "Compiler regressions" do
     compile_args = [@compiler_path, "compile", source_path, "--out", bin_path]
     compile_args += extra_args
 
+    env = RUBY_PLATFORM.include?("darwin") ? { "TUNGSTEN_BACKEND" => "clang" } : {}
     _compile_out, compile_err, compile_status = Open3.capture3(
-      *compile_args, chdir: PROJECT_ROOT
+      env, *compile_args, chdir: PROJECT_ROOT
     )
     expect(compile_status.success?).to be(true), compile_err
 

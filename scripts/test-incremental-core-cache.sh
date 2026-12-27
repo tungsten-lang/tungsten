@@ -188,6 +188,31 @@ if ! grep -E 'core cache: hit .+\(.*disk\)' "$TMP/startup/warm.log" >/dev/null; 
 fi
 cmp "$TMP/startup/cold.ll" "$TMP/startup/warm.ll"
 
+# A snapshot holds Core's strings only. The program that wrote it must not put
+# its own class and method names into the next one with the same Core closure.
+mkdir -p "$TMP/strings"
+cat >"$TMP/strings/author.w" <<'W'
++ StringAuthor
+  -> .author_only_method
+    << "author"
+
+StringAuthor.author_only_method
+W
+printf '<< "reader"\n' >"$TMP/strings/reader.w"
+for name in author reader; do
+  TUNGSTEN_CACHE_DIR="$TMP/strings-cache" TUNGSTEN_LL_PATH="$TMP/strings/$name.ll" \
+    "$TUNGSTEN" compile "$TMP/strings/$name.w" --out "$TMP/strings/$name" -v \
+    >"$TMP/strings/$name.log" 2>&1 || { cat "$TMP/strings/$name.log" >&2; exit 1; }
+done
+if ! grep -E 'core cache: hit .+\(.*disk\)' "$TMP/strings/reader.log" >/dev/null; then
+  echo "FAIL: the second program did not hit the first one's Core snapshot" >&2
+  exit 1
+fi
+if grep -q 'author_only_method' "$TMP/strings/reader.ll"; then
+  echo "FAIL: a Core snapshot kept a string of the program that wrote it" >&2
+  exit 1
+fi
+
 # Ruby's coverage recorder has an ordinary method named define_method.
 # Only the unqualified call below should disqualify closed-world lowering.
 cat > "$TMP/qualified.w" <<'EOF'

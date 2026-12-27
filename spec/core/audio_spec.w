@@ -1,5 +1,5 @@
 # spec: compiled -- the player is the media bridge's AVAudioPlayer, linked only into compiled programs
-# spec: interpreter-rejects -- audio is compiled-only
+# spec: interpreter-rejects -- media is compiled-only
 # core/audio: a WAV is written (2 s, 48 kHz stereo 24-bit, two clicks),
 # opened, its facts read back, played at volume 0 (nothing is heard) from
 # 0.5 s: the player's clock advances while it plays and holds while paused;

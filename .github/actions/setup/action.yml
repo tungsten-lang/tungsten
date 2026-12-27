@@ -1,0 +1,98 @@
+name: Set up Tungsten's build environment
+description: Install the toolchain and Ruby, and restore the build store. Check the repository out first.
+
+inputs:
+  build-store:
+    description: Restore the build store ("true" or "false")
+    default: "true"
+  wgsl-validator:
+    description: Install the pinned WGSL validator ("true" or "false")
+    default: "false"
+
+outputs:
+  store-key:
+    description: The key under which to save the build store
+    value: ${{ steps.store.outputs.cache-primary-key }}
+  store-hit:
+    description: Whether the store restored is exactly the one for these sources
+    value: ${{ steps.store.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    # The toolchain the release matrix builds with (LLVM from apt.llvm.org
+    # at the pinned major), not the distribution's older clang.
+    - name: Install Linux toolchain
+      if: runner.os == 'Linux'
+      shell: bash
+      run: scripts/install-linux-toolchain.sh 22 libonig-dev libssl-dev libzstd-dev
+
+    - name: Install macOS runtime dependencies
+      if: runner.os == 'macOS'
+      shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: "1"
+      run: |
+        brew install llvm oniguruma openssl@3 zstd
+        echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+
+    - uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: "4.0.5"
+        bundler-cache: true
+
+    - name: Install reference-interpreter gems
+      shell: bash
+      working-directory: implementations/ruby
+      run: bundle install
+
+    # The store keys native objects by "native", not by what that meant when
+    # they were built, and hosted runners do not all have the same CPU.
+    - name: Identify the CPU
+      id: cpu
+      if: inputs.build-store == 'true'
+      shell: bash
+      run: |
+        if [[ "$RUNNER_OS" == macOS ]]; then
+          cpu="$(sysctl -n machdep.cpu.brand_string)"
+          digest="$(printf '%s' "$cpu" | shasum -a 256)"
+        else
+          cpu="$(grep -E -m 2 '^(model name|flags|CPU part|Features)' /proc/cpuinfo)"
+          digest="$(printf '%s' "$cpu" | sha256sum)"
+        fi
+        printf '%s\n' "$cpu"
+        echo "id=${digest:0:12}" >> "$GITHUB_OUTPUT"
+
+    # Entries are content-addressed. The key separates incompatible hosts, and
+    # the rolling restore key lets unchanged runtime and compiler objects
+    # survive an ordinary source commit.
+    - name: Restore the build store
+      id: store
+      if: inputs.build-store == 'true'
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          ~/.tungsten/cache/compile
+          ~/.tungsten/cache/stages
+          ~/.tungsten/cache/compilers
+          ~/.tungsten/cache/bits
+        key: tungsten-store-v5-${{ runner.os }}-${{ runner.arch }}-${{ steps.cpu.outputs.id }}-${{ hashFiles('VERSION', 'Bitfile', 'bin/commands/build.w', 'bin/commands/bootstrap*.sh', 'bin/commands/config.sh', 'bits/**/*.w', 'compiler/**', 'core/**', 'data/**', 'scripts/gen_units.rb', 'scripts/lib/unit_registry.rb', 'implementations/c/Makefile', 'implementations/c/include/**', 'implementations/c/src/**', 'languages/tungsten/**', 'runtime/**') }}
+        restore-keys: |
+          tungsten-store-v5-${{ runner.os }}-${{ runner.arch }}-${{ steps.cpu.outputs.id }}-
+
+    - name: Restore the WGSL validator
+      id: naga
+      if: inputs.wgsl-validator == 'true'
+      uses: actions/cache@v6
+      with:
+        path: build/cache/tools/naga-30.0.0
+        key: naga-30.0.0-${{ runner.os }}-${{ runner.arch }}
+
+    - name: Install the WGSL validator
+      if: inputs.wgsl-validator == 'true'
+      shell: bash
+      run: |
+        if [[ ! -x build/cache/tools/naga-30.0.0/bin/naga ]]; then
+          cargo install naga-cli --version '=30.0.0' --locked --root build/cache/tools/naga-30.0.0
+        fi
+        build/cache/tools/naga-30.0.0/bin/naga --version

@@ -435,6 +435,10 @@
       # details (`w_to_s(nil) == ""`); `<<` uses to_s, not inspect.
       value = args[1]
       if type(value) == "Hash" && value.has_key?(:rt) && value[:rt] == :object
+        # The to_s of an object made by `Float.new` asks for its own text.
+        asking = @method_stack.last()
+        if asking != nil && asking[:name] == "to_s" && wvalue_bits(current_self()) == wvalue_bits(value)
+          return "#<" + value[:w_class][:name] + ">"
         return w_to_s(value)
       return ccall("w_to_s", value)
     when "w_rational_numerator"
@@ -1031,6 +1035,9 @@
     # AVFoundation), which only compiled programs link.
     if cname.starts_with?("w_media_")
       raise "media is compiled-only: [cname] belongs to the VideoToolbox/AVFoundation bridge (runtime/media), which the tree-walking interpreter cannot call; run the program compiled (bin/tungsten file.w) instead of with --interpret"
+    # core/credentials: AuthenticationServices and the Keychain.
+    if cname.starts_with?("w_cred_")
+      raise "credentials is compiled-only: [cname] belongs to the AuthenticationServices and Keychain bridge, which the tree-walking interpreter cannot call; run the program compiled (bin/tungsten file.w) instead of with --interpret"
     raise "Unsupported ccall '[cname]' in interpreter"
 
   -> interpreted_thread?(value)

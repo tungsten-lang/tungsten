@@ -1336,8 +1336,9 @@
   ctx[:unboxed_vars] = prev_unboxed
   nil
 
--> lower_with(ctx, node, as_expr = false)
+-> lower_with(ctx, node, as_expr = false, block_param = false)
   wfn = ctx[:func]
+  own = nil
   materialize_bindings(ctx)
   bindings = node.bindings
 
@@ -1420,6 +1421,9 @@
     slot_type = "i64"
     if is_machine_int_type(from_type)
       slot_type = machine_slot_type(from_type)
+    # The bounds are lowered: from here on the name belongs to the block.
+    if block_param
+      own = shadow_block_params(ctx, [name])
     ensure_var_slot(wfn, name, slot_type)
     info[:start_raw] = start_raw
     info[:end_raw] = end_raw
@@ -1545,6 +1549,8 @@
       with_var_types[info[:name]] = with_saved_types[i]
     i -= 1
   ctx[:unboxed_vars] = with_outer_unboxed
+  if own != nil
+    restore_block_params(ctx, own)
   if as_expr
     result = next_temp(wfn)
     emit_wire_load_i64(wfn, result_ptr, result)
@@ -2645,8 +2651,9 @@
   # A closed-world no-raise proof makes the landing pad unreachable. Keep the
   # normal body and ensure semantics, but emit no heap/TLS frame, setjmp, or
   # rescue CFG at all. Unknown operations and integer division retain the
-  # ordinary handler path.
-  if body_cannot_raise?(ctx, node.body)
+  # ordinary handler path. A begin with no clause at all (membership tests
+  # become one) handles nothing, so it is the same plain body.
+  if (node.rescue_body == nil && node.rescue_var == nil && node.ensure_body == nil) || body_cannot_raise?(ctx, node.body)
     return lower_nonraising_begin(ctx, node, want_value)
 
   result_ptr = nil

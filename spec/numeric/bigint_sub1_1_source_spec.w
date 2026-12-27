@@ -35,7 +35,8 @@ check("negative_i48.edge", high - (high + i48_max), 0 - i48_max)
 
 # First values outside i48 remain one-limb heap BigInts with exact signs.
 check_sub1("positive_heap_edge", high + i48_max + 1, high, 1)
-check_sub1("negative_heap_edge", high, high + i48_max + 1, -1)
+check_sub1("negative_heap_edge", high, high + i48_max + 2, -1)
+check("negative_i48.min", type(high - (high + i48_max + 1)), "Int")
 
 # Neighboring widths and sign shapes stay on their prior routes.
 two = (1 << 127) + 29

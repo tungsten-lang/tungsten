@@ -361,6 +361,7 @@ Escaping lambdas keep their own capture storage.
 | Variable              | Default                       | Description                                                                                                 |
 | --------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `TUNGSTEN_FREE`       | 1                             | Compile-time free insertion for non-escaped heap values. Set `TUNGSTEN_FREE=0` to disable.                  |
+| `TUNGSTEN_BUILD_JOBS` | CPU count, at most 8          | Parallel jobs when `tungsten build` compiles the stage-0 VM. `1` also builds the two compiler images one after the other, which keeps a build under 8 GB of memory. |
 | `TUNGSTEN_CLANG_OPT`  | `-O3`                         | Optimization flags for clang. `--fast` defaults this to `-O3 -ffast-math`                                   |
 | `TUNGSTEN_CPU`        | `native`                      | CPU name used when `--cpu` is absent; normally loaded from `[build] cpu` in `~/.tungsten/config`. |
 | `TUNGSTEN_CC`         | newest LLVM clang ≥ 22, else `clang` | C/LLVM driver for the runtime and every link; normally loaded from `[build] cc` when configured. Unset, the first LLVM clang 22+ among `clang-N` on `PATH` (highest first), Homebrew's `llvm` and `llvm@N` is used (`bin/commands/toolchain.sh cc` prints the choice). |

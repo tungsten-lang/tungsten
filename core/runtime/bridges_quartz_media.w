@@ -10408,6 +10408,25 @@ fn __mux_fmt_compat(a, b) (i64, i64) i64
     return 0
   1
 
+fn __mux_audio_done(m) (i64) i64
+  if raw_load_i32(m, 8592) == 0
+    __qm_msg0(raw_load_i64(m, 8344), wvalue_bits("markAsFinished"))
+    raw_store_u32(m, 8592, 1)
+  0
+
+# Feed audio while video is being appended. A promised frame count fixes the
+# audio's length: never feed past it, and finish the input there, because the
+# writer holds video back for as long as it expects more audio.
+fn __mux_pump_audio(m, upto) (i64, i64) i64
+  tot_f = raw_load_i64(m, 8584)
+  if tot_f <= 0
+    return __mux_feed_audio(m, upto)
+  goal = __mux_audio_for(m, tot_f)
+  r = __mux_feed_audio(m, upto < goal ? upto : goal)
+  if r == 1 && raw_load_i64(m, 8576) >= goal
+    __mux_audio_done(m)
+  r
+
 fn __mux_append_seg(m, s) (i64, i64) i64
   n = raw_load_i32(s, 32) ## i64
   sfmt = raw_load_i64(s, 24)
@@ -10506,7 +10525,7 @@ fn __mux_append_seg(m, s) (i64, i64) i64
       want_a = __mux_audio_for(m, f + 1) + (raw_load_i32(m, 8416) ## i64)
       if want_a > cap_a
         want_a = cap_a
-      if __mux_feed_audio(m, want_a) < 0
+      if __mux_pump_audio(m, want_a) < 0
         __qm_cfrelease(sb)
         free(sorted)
         __qm_pool_pop(pool)
@@ -10514,7 +10533,7 @@ fn __mux_append_seg(m, s) (i64, i64) i64
     spins = 0
     while (__qm_msg0(vin, wvalue_bits("isReadyForMoreMediaData")) & 0xFF) == 0
       if raw_load_i32(m, 8392) != 0
-        __mux_feed_audio(m, raw_load_i64(m, 8576) + (raw_load_i32(m, 8416) ## i64) / 4)
+        __mux_pump_audio(m, raw_load_i64(m, 8576) + (raw_load_i32(m, 8416) ## i64) / 4)
       if __qm_msg0(wr, wvalue_bits("status")) != 1
         __qm_cfrelease(sb)
         free(sorted)
@@ -10585,9 +10604,7 @@ fn __mux_finish(m, out5) (i64, i64) i64
       spins += 1
       if spins > 100000
         w_raise(wvalue_bits("Mux: writer stalled finishing audio"))
-    if raw_load_i32(m, 8592) == 0
-      __qm_msg0(raw_load_i64(m, 8344), wvalue_bits("markAsFinished"))
-      raw_store_u32(m, 8592, 1)
+    __mux_audio_done(m)
   __qm_msg0(raw_load_i64(m, 8336), wvalue_bits("markAsFinished"))
   e24 = stack_alloc(24)
   __qm_cmtime_make(e24, frames * (raw_load_i32(m, 8320) ## i64), raw_load_i32(m, 8316) ## i64)

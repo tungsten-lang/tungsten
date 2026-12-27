@@ -1364,7 +1364,9 @@ else
   << "    " + DIM + "ready" + RESET + "  pure-Tungsten slice " + DIM + "(built on demand after Stage 0)" + RESET
 
 atomic_write(runtime_env_contents, runtime_env_manifest)
-atomic_write(runtime_archive + "\n" + runtime_env_manifest + "\n", runtime_current_manifest)
+# A bit is built without an archive, so it leaves the checkout's last one named.
+if target[:kind] != "bit"
+  atomic_write(runtime_archive + "\n" + runtime_env_manifest + "\n", runtime_current_manifest)
 
 t_runtime_end = clock_ms()
 
@@ -2965,16 +2967,17 @@ if !stage0_only && !stage1_only && !bit_only
     image_shard_env = pending_images.size > 1 ? "TUNGSTEN_SHARD_JOBS=8 TUNGSTEN_MIDEND_JOBS=4 " : ""
     image_procs = []
     image_starts = []
+    # An image compile and the compiles it starts need several GB together.
+    # TUNGSTEN_BUILD_JOBS=1 builds one image at a time.
+    images_at_once = env_or_empty("TUNGSTEN_BUILD_JOBS") == "1" ? 1 : pending_images.size
     pi = 0
     while pi < pending_images.size
-      item = pending_images[pi]
-      image_cmd = "cd " + shq(ROOT) + " && TUNGSTEN_ROOT=" + shq(ROOT) + " " + probe_env_prefix + image_force_env + image_shard_env + "TUNGSTEN_CLANG_OPT=" + shq(image_clang_opt) + " " + shq(COMPILER_BIN) + " build-image " + item[:kind] + " > " + shq(item[:image_log]) + " 2>&1"
-      sa = ["/bin/sh", "-c", image_cmd]
-      image_starts.push(clock_ms())
-      image_procs.push(Process.spawn(sa))
-      pi = pi + 1
-    pi = 0
-    while pi < pending_images.size
+      while image_procs.size < pending_images.size && image_procs.size < pi + images_at_once
+        next_image = pending_images[image_procs.size]
+        image_cmd = "cd " + shq(ROOT) + " && TUNGSTEN_ROOT=" + shq(ROOT) + " " + probe_env_prefix + image_force_env + image_shard_env + "TUNGSTEN_CLANG_OPT=" + shq(image_clang_opt) + " " + shq(COMPILER_BIN) + " build-image " + next_image[:kind] + " > " + shq(next_image[:image_log]) + " 2>&1"
+        sa = ["/bin/sh", "-c", image_cmd]
+        image_starts.push(clock_ms())
+        image_procs.push(Process.spawn(sa))
       item = pending_images[pi]
       kind = item[:kind]
       image = item[:image]

@@ -1544,7 +1544,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   # native 2^64 wrap on unannotated arithmetic reassigns in the chain, no
   # mid-branch retype. Captured params stay boxed (closure capture
   # snapshots WValues), as do already-typed signature params.
-  captured_params = find_captured_params_in_body(body, param_names_list)
+  captured_params = find_captured_method_params(body, param_names_list, yield_block_name)
   if reassigned.size() > 0
     param_hint_map = find_param_machine_hints(body, reassigned)
     hi = 0
@@ -2904,7 +2904,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     child_ctx[:bindings][pname] = nil
     pi += 1
 
-  captured_params = find_captured_params_in_body(body, param_names)
+  captured_params = find_captured_method_params(body, param_names, yield_block_name)
   pi = 0
   while pi < captured_params.size()
     pname = captured_params[pi]

@@ -1152,6 +1152,15 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     @val_tys.push(ty)
     id
 
+  # Take `size` bytes of the local area and return their offset. The area starts at a multiple of 16
+  # from sp, so an offset is as aligned as its address, up to 16.
+  -> reserve_alloca(size, align)
+    raise "Cinder: unsupported alloca alignment " + align.to_s() + " in " + @name if align > 16
+    al = align < 8 ? 8 : align
+    off = ((@alloca_bytes + al - 1) / al) * al
+    @alloca_bytes = off + size
+    off
+
   # Block names and `@blk_map` are read only while the function is parsed (`get_block`); a block the
   # optimizer adds needs neither a unique name nor a map entry.
   -> alloc_anon_block
@@ -1951,8 +1960,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     else
       vai = ll_split_vec_typed_arg(aitems[1])
     idx_lanes = ll_resolve_vec_val(fn_ir, mod_info, vai[0], vai[1])
-    off = fn_ir.alloca_bytes
-    fn_ir.alloca_bytes += tbl_len
+    off = fn_ir.reserve_alloca(tbl_len, 8)
     base_id = fn_ir.alloc_anon_val(LLTY_PTR)
     ai_ins = LLInst.new(:alloca, base_id, LLTY_PTR)
     ai_ins.v0 = off
@@ -2630,16 +2638,20 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     t = ll_ty_run_end(p, r, e)
     tag = ll_simple_ty_tag(p, r, t - r)
     return 0 if tag == -1000
+    al = ll_simple_ty_size(tag)
     if t < e
       return 0 if t + 8 >= e || ll_load_u8_raw(p, t) != 44 || ll_load_u8_raw(p, t + 1) != 32
       return 0 if ll_pack5(p, t + 2, 5) != 474181364833 || ll_load_u8_raw(p, t + 7) != 32    # `align `
       k = t + 8
+      al = 0
       while k < e
         c = ll_load_u8_raw(p, k)
         return 0 if c < 48 || c > 57
+        al = al * 10 + c - 48
         k += 1
     tot = ((ll_simple_ty_size(tag) + 7) / 8) * 8
     out[6] = tot
+    out[7] = al
     return 11
 
   if opc == 8
@@ -2836,8 +2848,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     return ins
 
   if cls == LLSC_ALLOCA
-    off = fn_ir.alloca_bytes
-    fn_ir.alloca_bytes = off + LL_SC[6]
+    off = fn_ir.reserve_alloca(LL_SC[6], LL_SC[7])
     fn_ir.val_tys[dst_id] = LLTY_PTR
     ins = LLInst.new(:alloca, dst_id, LLTY_PTR)
     ins.v0 = off
@@ -3072,10 +3083,13 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       if parts.size() >= 2 && !parts[1].starts_with?("align ")
         p1_sp = parts[1].index(" ")
         count = p1_sp != nil ? parts[1].slice(p1_sp + 1, parts[1].size() - p1_sp - 1).to_i() : 1
+      al = sa[1]
+      if parts[parts.size() - 1].starts_with?("align ")
+        al_s = parts[parts.size() - 1]
+        al = al_s.slice(6, al_s.size() - 6).to_i()
       tot = ((elem_sz * count + 7) / 8) * 8
       tot = 8 if tot < 8
-      off = fn_ir.alloca_bytes
-      fn_ir.alloca_bytes += tot
+      off = fn_ir.reserve_alloca(tot, al)
       fn_ir.val_tys[dst_id] = LLTY_PTR
       ins = LLInst.new(:alloca, dst_id, LLTY_PTR)
       ins.v0 = off
@@ -3446,8 +3460,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         d_cnt = d_vinfo[0]; d_ety = d_vinfo[1]; d_esz = d_vinfo[2]
         tot_b = ((s_cnt * s_esz + 7) / 8) * 8
         tot_b = 8 if tot_b < 8
-        off = fn_ir.alloca_bytes
-        fn_ir.alloca_bytes += tot_b
+        off = fn_ir.reserve_alloca(tot_b, 8)
         base_id = fn_ir.alloc_anon_val(LLTY_PTR)
         ai_ins = LLInst.new(:alloca, base_id, LLTY_PTR); ai_ins.v0 = off
         cur_blk.insts.push(ai_ins)

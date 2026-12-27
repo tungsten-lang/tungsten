@@ -315,6 +315,18 @@
     accepted = arities[0].to_s() + ".." + arities[n_arities - 1].to_s()
   raise compile_error_for_node(:E_LOWER_ARITY, recv_name + "." + method_name + " takes " + accepted + " argument" + (accepted == "1" ? "" : "s") + ", got " + argc.to_s() + " — arguments are never silently dropped or padded", ctx[:source_path], node)
 
+-> constructor_accepts_arg_count?(mod, class_name, argc)
+  cur = class_name
+  guard = 0
+  while cur != nil && guard < 64
+    ctor = mod[:class_method_asts][cur + ".new/" + argc.to_s()]
+    ctor = mod[:class_method_asts][cur + ".new"] if ctor == nil
+    if ctor != nil && def_accepts_arg_count?(ctor, argc)
+      return true
+    cur = mod[:class_super_names][cur]
+    guard += 1
+  false
+
 -> check_instance_method_arity(ctx, node, fact, method_name, argc)
   if env("TUNGSTEN_ARITY") == "off"
     return nil
@@ -343,6 +355,10 @@
       if base != nil
         found_any = true
         if def_accepts_arg_count?(base, argc)
+          return nil
+        # Several arguments for one parameter construct it from the receiver's
+        # class: p.distance(2, 3, 4) is p.distance(Point.new(2, 3, 4)).
+        if argc > 1 && def_max_arg_count(base) == 1 && constructor_accepts_arg_count?(mod, classes[ci], argc)
           return nil
         k = 0
         while k <= 16
@@ -801,24 +817,26 @@
   blk_body = block.body
   if method_name == "each_with_index"
     pn = simple_block_param_names(block, 2)
-    if pn == nil || node.args.size() != 0
+    if pn == nil || node.args.size() != 0 || pn.include?(recv_node.name)
       return nil
     body = [typed_element_assign(recv_node, recv_type, pn[0], pn[1])]
     bi = 0
     while bi < blk_body.size()
       body.push(blk_body[bi])
       bi += 1
+    own = shadow_block_params(ctx, [pn[0]])
     lower_typed_index_loop(ctx, recv_node, pn[1], body, [recv_node.name])
+    restore_block_params(ctx, own)
     return lower_expression(ctx, recv_node)
   if method_name == "each_index"
     pn = simple_block_param_names(block, 1)
-    if pn == nil || node.args.size() != 0
+    if pn == nil || node.args.size() != 0 || pn.include?(recv_node.name)
       return nil
     lower_typed_index_loop(ctx, recv_node, pn[0], blk_body, [recv_node.name])
     return lower_expression(ctx, recv_node)
   if method_name == "map!" || method_name == "map"
     pn = simple_block_param_names(block, 1)
-    if pn == nil || node.args.size() != 0 || blk_body.size() == 0
+    if pn == nil || node.args.size() != 0 || blk_body.size() == 0 || pn.include?(recv_node.name)
       return nil
     idx_name = fresh_iteration_name(ctx, "__map_idx_")
     dest_node = recv_node
@@ -836,11 +854,13 @@
     arrays = [recv_node.name]
     if method_name == "map"
       arrays.push(dest_node.name)
+    own = shadow_block_params(ctx, pn)
     lower_typed_index_loop(ctx, recv_node, idx_name, body, arrays)
+    restore_block_params(ctx, own)
     return lower_expression(ctx, dest_node)
   if method_name == "reduce"
     pn = simple_block_param_names(block, 2)
-    if pn == nil || node.args.size() != 1 || blk_body.size() == 0
+    if pn == nil || node.args.size() != 1 || blk_body.size() == 0 || pn.include?(recv_node.name)
       return nil
     acc_name = fresh_iteration_name(ctx, "__reduce_acc_")
     idx_name = fresh_iteration_name(ctx, "__reduce_idx_")
@@ -857,7 +877,9 @@
       body.push(blk_body[bi])
       bi += 1
     body.push(Tungsten:AST:Assign.new(Tungsten:AST:Var.new(acc_name), blk_body[blk_body.size() - 1], acc_hint))
+    own = shadow_block_params(ctx, pn)
     lower_typed_index_loop(ctx, recv_node, idx_name, body, [recv_node.name])
+    restore_block_params(ctx, own)
     return lower_expression(ctx, Tungsten:AST:Var.new(acc_name))
   nil
 
@@ -1352,7 +1374,7 @@
           param_name = param.name
         elsif type(param) == "String"
           param_name = param
-        if param_name != nil && !param_name.starts_with?("&")
+        if param_name != nil && !param_name.starts_with?("&") && param_name != recv_node.name
           # Allocate a unique iteration index variable
           idx_id = lowering_next_block_id(ctx, 1)
           idx_name = "__each_idx_" + idx_id.to_s()
@@ -1370,34 +1392,13 @@
           while bi < n_blk_body
             new_body.push(blk_body[bi])
             bi += 1
-          # Save/restore the block parameter's static type so an inlined
-          # array.each never leaks its element type into a sibling loop or
-          # outer variable of the same name.
-          each_var_types = ctx[:var_types]
-          each_absent = :__each_absent_type
-          each_saved_type = each_absent
-          if each_var_types.has_key?(param_name)
-            each_saved_type = each_var_types[param_name]
-          each_outer_unboxed = ctx[:unboxed_vars]
-          if each_outer_unboxed != nil && each_outer_unboxed[param_name] != nil
-            filtered_unboxed = {}
-            ukeys = each_outer_unboxed.keys()
-            ui = 0
-            while ui < ukeys.size()
-              if ukeys[ui] != param_name
-                filtered_unboxed[ukeys[ui]] = each_outer_unboxed[ukeys[ui]]
-              ui += 1
-            ctx[:unboxed_vars] = filtered_unboxed
+          own = shadow_block_params(ctx, [param_name])
           # Use a bare string for the param (not a :param hash) — matches
           # the AST shape the parser produces for explicit block params,
           # which is what range.each / lower_with expect at params[0].
           # (0...recv.size).each -> (idx) ..., the subscript proven in range
           lower_typed_index_loop(ctx, recv_node, idx_name, new_body, [recv_node.name])
-          if each_saved_type == each_absent
-            each_var_types.delete(param_name)
-          else
-            each_var_types[param_name] = each_saved_type
-          ctx[:unboxed_vars] = each_outer_unboxed
+          restore_block_params(ctx, own)
           return typed_value(:i64, w_nil.to_s())
 
   if recv_node != nil && ast_kind(recv_node) == :var && method_name in ("each_with_index" "each_index" "map" "map!" "reduce") && call_has_ast_block?(node) && !block_spawns_escaping_closure?(node.block)
@@ -1413,7 +1414,7 @@
     za = recv_node.receiver
     zb = recv_node.args[0]
     zpn = simple_block_param_names(node.block, 2)
-    if zpn != nil && is_ast_node?(za) && is_ast_node?(zb) && ast_kind(za) == :var && ast_kind(zb) == :var && za.name != zb.name
+    if zpn != nil && is_ast_node?(za) && is_ast_node?(zb) && ast_kind(za) == :var && ast_kind(zb) == :var && za.name != zb.name && !zpn.include?(za.name) && !zpn.include?(zb.name)
       za_t = receiver_static_type(ctx, za)
       zb_t = receiver_static_type(ctx, zb)
       if is_typed_array_type?(za_t) && is_typed_array_type?(zb_t)
@@ -1447,7 +1448,9 @@
             zproven = {}
             ctx[:proven_indices] = zproven
           zproven[zidx] = znames
+        own = shadow_block_params(ctx, zpn)
         lower_method_call(ctx, loop_call)
+        restore_block_params(ctx, own)
         if zproven != nil
           zproven[zidx] = nil
         materialize_bindings(ctx)
@@ -1474,7 +1477,7 @@
     if params.size() > 0
       param_name = params[0]
     with_node = Tungsten:AST:With.new([[Tungsten:AST:Var.new(param_name), recv_node]], block.body)
-    lower_with(ctx, with_node)
+    lower_with(ctx, with_node, false, true)
     # `.each` is a statement in Ruby — it doesn't produce a meaningful value.
     # But the method-body lowering treats any :call as value-producing and
     # passes the result into ensure_i64_value. Return a nil WValue so that

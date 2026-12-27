@@ -74,17 +74,19 @@ RUNTIME_CLASS_CONTRACTS = {
     path: "core/big_array.w",
     table: "w_ic_big_array_table",
     dispatch_key: "0x92",
-    native_ic: %w[[] []= get push set subview],
+    native_ic: %w[[] []= get length push set subview],
     native_only: %w[[] []= get push set subview],
-    source_fallback: %w[__enumerable_iteration_mode __replace_elements cap each empty? mergesort! rotate rotate! shuffle shuffle! size sort sort!]
+    dual_dispatch: %w[length],
+    source_fallback: %w[__enumerable_iteration_mode __replace_elements cap each empty? length mergesort! rotate rotate! shuffle shuffle! size sort sort!]
   },
   "SmallArray" => {
     path: "core/small_array.w",
     table: "w_ic_small_array_table",
     dispatch_key: "0x09",
-    native_ic: %w[[] []= get set],
+    native_ic: %w[[] []= get length set],
     native_only: %w[[] []= get set],
-    source_fallback: %w[__enumerable_iteration_mode cap each empty? rotate shuffle size sort]
+    dual_dispatch: %w[length],
+    source_fallback: %w[__enumerable_iteration_mode cap each empty? length rotate shuffle size sort]
   },
   "IPv4" => {
     path: "core/ipv4.w",
@@ -247,7 +249,7 @@ RUNTIME_CLASS_CONTRACTS = {
     dispatch_key: "0x0A",
     native_ic: %w[
       [] []= all? any? cos count dot each exp fastsum
-      find_index get has? include? index last_index log max
+      find_index get has? include? index last_index length log max
       min none? pop push replace_byte! set shift sin slice
       sort sqrt stable_sort sum sumsq tan unshift view
     ],
@@ -257,13 +259,13 @@ RUNTIME_CLASS_CONTRACTS = {
       push replace_byte! set shift sin slice sqrt
       sum sumsq tan unshift view
     ],
-    dual_dispatch: %w[each sort stable_sort],
+    dual_dispatch: %w[each length sort stable_sort],
     autoload_guard: "array_source_method_unresolved",
     autoload_methods: %w[clear compact copy delete_at drop dup flatten insert join minmax reverse take uniq],
     source_fallback: %w[
       __enumerable_append_to __enumerable_iteration_mode __flatten_into __mergesort_copy
       __replace_elements cap chunk_while clear compact concat copy cross csort data delete delete_at drop
-      dup each each_index empty? fill first flatten insert ipnsort join last map! matmul_i8 matvec_i8 mean median mergesort! minmax
+      dup each each_index empty? fill first flatten insert ipnsort join last length map! matmul_i8 matvec_i8 mean median mergesort! minmax
       norm normalize pythagorean raw_ptr reverse rotate rotate! scale scale! shuffle shuffle! size
       skasort slice_view sort sort! stable_sort stdev take to_a to_f32 to_f64 transpose
       tsort uniq variance wolfsort
@@ -563,6 +565,20 @@ if has_c_runtime
   end
 end
 
+# The Tungsten runtime states its counts in one table, __builtin_arity in
+# core/runtime/objects.w: `return 0xLOHI if __arity_names?(wvalue_bits("..."))`
+# under each class label.
+unless has_c_runtime
+  table = File.read(W_OBJECTS_PATH, encoding: "utf-8")[/^fn __builtin_arity\(.*?(?=^fn )/m].to_s
+  table.split(/^  if label == wvalue_bits\("(\w+)"\)\n/).drop(1).each_slice(2) do |label, rows|
+    runtime_arity[label] = {}
+    rows.scan(/^    return 0x(\h)(\h\h) if __arity_names\?\(wvalue_bits\("(.*)"\), name\)$/) do |low, high, names|
+      names.gsub(/\\(.)/, '\1').split.each { |name| runtime_arity[label][name] = [low.hex, high.hex] }
+    end
+  end
+  errors << "core/runtime/objects.w: __builtin_arity has no rows" if runtime_arity.empty?
+end
+
 mirror_dispatch = builtin_arity.scan(/^\s*"([^"]+)"\s*=>\s*(builtin_arity_\w+)\(method_name\)/).to_h
 mirror_fns = Hash.new { |hash, key| hash[key] = {} }
 builtin_arity.scan(/^-> (builtin_arity_\w+)\(name\)\n(.*?)(?=^-> |\z)/m) do |fn, body|
@@ -576,22 +592,23 @@ mirror_dispatch.each do |label, fn|
   mirror_arity[label] = mirror_fns.fetch(fn, {})
 end
 
-if has_c_runtime
-  (runtime_arity.keys | mirror_arity.keys).sort.each do |label|
-    runtime_rows = runtime_arity.fetch(label, {})
-    mirror_rows = mirror_arity[label]
-    if mirror_rows.nil?
-      errors << "#{label}: runtime IC table has no compiler mirror in builtin_arity.w"
-      next
-    end
-    missing = runtime_rows.keys - mirror_rows.keys
-    stale = mirror_rows.keys - runtime_rows.keys
-    errors << "#{label}: runtime rows missing from builtin_arity.w: #{missing.sort.join(', ')}" unless missing.empty?
-    errors << "#{label}: builtin_arity.w rows without a runtime row: #{stale.sort.join(', ')}" unless stale.empty?
-    (runtime_rows.keys & mirror_rows.keys).sort.each do |name|
-      next if runtime_rows[name] == mirror_rows[name]
-      errors << "#{label}##{name}: runtime row #{runtime_rows[name].inspect} vs builtin_arity.w #{mirror_rows[name].inspect}"
-    end
+arity_labels = runtime_arity.keys | mirror_arity.keys
+# w_rt_ic_quantity counts Quantity's arguments itself.
+arity_labels.delete("Quantity") unless has_c_runtime
+arity_labels.sort.each do |label|
+  runtime_rows = runtime_arity.fetch(label, {})
+  mirror_rows = mirror_arity[label]
+  if mirror_rows.nil?
+    errors << "#{label}: runtime IC table has no compiler mirror in builtin_arity.w"
+    next
+  end
+  missing = runtime_rows.keys - mirror_rows.keys
+  stale = mirror_rows.keys - runtime_rows.keys
+  errors << "#{label}: runtime rows missing from builtin_arity.w: #{missing.sort.join(', ')}" unless missing.empty?
+  errors << "#{label}: builtin_arity.w rows without a runtime row: #{stale.sort.join(', ')}" unless stale.empty?
+  (runtime_rows.keys & mirror_rows.keys).sort.each do |name|
+    next if runtime_rows[name] == mirror_rows[name]
+    errors << "#{label}##{name}: runtime row #{runtime_rows[name].inspect} vs builtin_arity.w #{mirror_rows[name].inspect}"
   end
 end
 

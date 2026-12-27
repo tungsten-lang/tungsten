@@ -740,8 +740,13 @@ content_hash_field_roles = {
   live = nil
   inst_refs = nil
   case_refs = nil
+  # How many method registrations name each string id. Core reachability removes
+  # some of them after this walk, so finish_release_wire_postprocess decides
+  # which of these names are live.
+  registered = nil
   if release_mode
     live = {}
+    registered = {}
     inst_refs = []
     case_refs = []
     core_prefix = mod[:incremental_core_string_count]
@@ -832,7 +837,7 @@ content_hash_field_roles = {
             elsif op in (:class_add_method :class_add_static_method)
               old_id = wire_get(inst, :method_str_id)
               if old_id != nil
-                live[old_id] = true
+                registered[old_id] = registered[old_id] == nil ? 1 : registered[old_id] + 1
                 inst_refs.push(inst)
                 inst_refs.push(:method_str_id)
                 inst_refs.push(old_id)
@@ -863,7 +868,7 @@ content_hash_field_roles = {
     fi += 1
 
   if release_mode
-    mod[:linear_release_string_state] = {live: live, inst_refs: inst_refs, case_refs: case_refs}
+    mod[:linear_release_string_state] = {live: live, registered: registered, inst_refs: inst_refs, case_refs: case_refs}
   nil
 
 # Standalone name-map callers retain the old API while sharing the same linear
@@ -873,11 +878,37 @@ content_hash_field_roles = {
 
 # Compact the module string table and patch only references recorded by the
 # linear WIRE pass. This deliberately does not rescan functions or blocks.
+# Add the method registrations in `instructions` to the counts, `step` each.
+-> count_method_registrations(registered, instructions, step)
+  i = 0
+  while i < instructions.size()
+    inst = instructions[i]
+    if wire_kind(inst) in (:class_add_method :class_add_static_method)
+      id = wire_get(inst, :method_str_id)
+      if id != nil
+        registered[id] = (registered[id] == nil ? 0 : registered[id]) + step
+    i += 1
+  nil
+
 -> finish_release_wire_postprocess(mod)
   state = mod[:linear_release_string_state]
   if state == nil
     return nil
   live = state[:live]
+  registered = state[:registered]
+  filtered = mod[:core_reachability_registration_restore]
+  if filtered != nil
+    ri = 0
+    while ri < filtered.size()
+      count_method_registrations(registered, filtered[ri][:instructions], -1)
+      count_method_registrations(registered, filtered[ri][:block][:instructions], 1)
+      ri += 1
+  ids = registered.keys()
+  ri = 0
+  while ri < ids.size()
+    if registered[ids[ri]] > 0
+      live[ids[ri]] = true
+    ri += 1
   remap = {}
   compact = []
   by_text = {}
@@ -904,7 +935,8 @@ content_hash_field_roles = {
   while ri < refs.size()
     old_id = refs[ri + 2]
     new_id = remap[old_id]
-    if new_id != old_id
+    # A removed registration names no live string and is not emitted.
+    if new_id != nil && new_id != old_id
       wire_set(refs[ri], refs[ri + 1], new_id)
     ri += 3
   refs = state[:case_refs]

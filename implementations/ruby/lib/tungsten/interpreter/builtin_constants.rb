@@ -7,15 +7,10 @@ module Tungsten
   class Interpreter
     private
 
-    def resolve_builtin_constant(name)
-      case name.to_s
-      when "π" then Math::PI
-      when "τ" then Math::PI * 2
-      when "ϕ", "φ" then (1 + Math.sqrt(5)) / 2.0
-      when "ℯ" then Math::E
-      when "ℇ" then 0.5772156649015329
-      when "∞" then Float::INFINITY
-      when "α" then 7.2973525643e-3
+    # The constants that need Quantity and Units, which are loaded on first use.
+    # The names that reach here are listed in resolve_builtin_constant.
+    def resolve_physical_constant(name)
+      case name
       when "ℎ" then physical_constant(6.62607015e-34, "J*s")
       when "ℏ" then physical_constant(1.054571817e-34, "J*s")
       when "c" then physical_constant(299_792_458, "m/s")

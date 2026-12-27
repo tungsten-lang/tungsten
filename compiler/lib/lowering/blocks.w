@@ -92,6 +92,16 @@
   find_captured_params_in_list(body, captures, fn_params)
   captures
 
+# Every closure lowered in a method that takes a block captures that block
+# (see lower_block), whichever branch the closure is in, so the block's slot
+# must be filled at function entry like those of the other captured params.
+-> find_captured_method_params(body, fn_params, yield_block_name)
+  captures = find_captured_params_in_body(body, fn_params)
+  if yield_block_name != nil && !captures.include?(yield_block_name)
+    if find_captured_params_in_body(body, ["__self"]).size() > 0
+      captures.push(yield_block_name)
+  captures
+
 -> find_captured_params_in_list(body, captures, fn_params)
   if body == nil
     return nil

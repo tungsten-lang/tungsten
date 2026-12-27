@@ -1017,7 +1017,7 @@
         emit_wire_store_i64(wfn, hint_ptr, boxed_tmp)
       else
         ctx[:bindings][name] = boxed_tmp
-      if wfn[:name] == "main"
+      if stores_top_level?(ctx, name)
         ctx[:mod][:top_level_vars][name] = true
         ctx[:mod][:top_level_var_types][name] = nil
         emit_store_global_unless_const(wfn, ctx, name, boxed_tmp)
@@ -1027,7 +1027,7 @@
     ctx[:bindings][name] = nil
     ptr = ensure_var_slot(wfn, name, machine_slot_type(target_type))
     emit_machine_store(wfn, target_type, ptr, raw_val)
-    if wfn[:name] == "main"
+    if stores_top_level?(ctx, name)
       ctx[:mod][:top_level_vars][name] = true
       ctx[:mod][:top_level_var_types][name] = target_type
       if ctx[:mod][:top_level_static_types] != nil
@@ -1045,14 +1045,14 @@
     if with_element
       boxed = ensure_i64_value(wfn, typed_value(raw_float_value_type(target_type), raw_val))
       emit_wire_store_i64(wfn, wfn[:var_slots][name], boxed)
-      if wfn[:name] == "main"
+      if stores_top_level?(ctx, name)
         emit_store_global_unless_const(wfn, ctx, name, boxed)
       return typed_value(:i64, boxed)
     ctx[:var_types][name] = target_type
     ctx[:bindings][name] = nil
     ptr = ensure_var_slot(wfn, name, float_slot_type(target_type))
     emit_float_store(wfn, target_type, ptr, raw_val)
-    if wfn[:name] == "main"
+    if stores_top_level?(ctx, name)
       ctx[:mod][:top_level_vars][name] = true
       ctx[:mod][:top_level_var_types][name] = nil
       if ctx[:mod][:top_level_static_types] != nil
@@ -1173,7 +1173,7 @@
       ctx[:bindings][name] = nil
       ptr = ensure_var_slot(wfn, name, machine_slot_type(machine_type))
       emit_machine_store(wfn, machine_type, ptr, raw_val)
-      if wfn[:name] == "main"
+      if stores_top_level?(ctx, name)
         ctx[:mod][:top_level_vars][name] = true
         ctx[:mod][:top_level_var_types][name] = machine_type
         if ctx[:mod][:top_level_static_types] != nil
@@ -1181,13 +1181,16 @@
         emit_store_global_unless_const(wfn, ctx, name, raw_val, machine_slot_type(machine_type))
       return typed_value(raw_machine_value_type(machine_type), raw_val)
 
+    if is_machine_float_type(inferred) && ctx[:bindings][name] == nil && wfn[:var_slots][name] == nil && float_local_may_change_type?(ctx, name)
+      inferred = nil
+
     if (inferred == :float || inferred == :f64) && ctx[:bindings][name] == nil && wfn[:var_slots][name] == nil
       raw_val = ensure_raw_f64(wfn, val)
       ctx[:var_types][name] = inferred
       ctx[:bindings][name] = nil
       ptr = ensure_var_slot(wfn, name, "double")
       emit_wire_store_double(wfn, ptr, raw_val)
-      if wfn[:name] == "main"
+      if stores_top_level?(ctx, name)
         ctx[:mod][:top_level_vars][name] = true
         ctx[:mod][:top_level_var_types][name] = nil
         if ctx[:mod][:top_level_static_types] != nil
@@ -1204,7 +1207,7 @@
       ctx[:bindings][name] = nil
       ptr = ensure_var_slot(wfn, name, "float")
       emit_wire_store_float(wfn, ptr, raw_val)
-      if wfn[:name] == "main"
+      if stores_top_level?(ctx, name)
         ctx[:mod][:top_level_vars][name] = true
         ctx[:mod][:top_level_var_types][name] = nil
         if ctx[:mod][:top_level_static_types] != nil
@@ -1285,14 +1288,14 @@
         emit_wire_store_float(wfn, ptr, fraw)
       else
         emit_wire_store_double(wfn, ptr, fraw)
-      if wfn[:name] == "main"
+      if stores_top_level?(ctx, name)
         ctx[:mod][:top_level_vars][name] = true
         ctx[:mod][:top_level_var_types][name] = nil
         emit_store_global_unless_const(wfn, ctx, name, val_reg)
       return typed_value(sty == "float" ? :raw_f32 : :raw_f64, fraw)
     emit_wire_store_i64(wfn, ptr, val_reg)
     # Top-level assignments also store to globals for cross-function access
-    if wfn[:name] == "main"
+    if stores_top_level?(ctx, name)
       ctx[:mod][:top_level_vars][name] = true
       ctx[:mod][:top_level_var_types][name] = nil
       if ctx[:mod][:top_level_static_types] != nil
@@ -1307,7 +1310,7 @@
   ctx[:bindings][name] = val_reg
 
   # Top-level assignments also store to globals for cross-function access
-  if wfn[:name] == "main"
+  if stores_top_level?(ctx, name)
     ctx[:mod][:top_level_vars][name] = true
     ctx[:mod][:top_level_var_types][name] = nil
     if ctx[:mod][:top_level_static_types] != nil

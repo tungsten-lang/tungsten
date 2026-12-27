@@ -142,6 +142,8 @@ else
   # A constant signal is all DC: 4/sqrt(4) = 2 in bin 0, nothing elsewhere.
   check("a constant signal is pure DC", dc_re[0] == ~2.0)
   check("a constant signal has no other bins", dc_re[1] == ~0.0 && dc_re[3] == ~0.0)
+  mlx_fft(dc_re, dc_im, 4, 1)
+  check("the inverse restores the signal", near(dc_re[0], ~1.0) && near(dc_re[3], ~1.0) && near(dc_im[1], ~0.0))
 
   # ---- RNG ----
   uni = f32_array(8)

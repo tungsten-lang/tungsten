@@ -944,7 +944,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     ctx[:bindings][name] = value_reg
   if type_hint != nil
     ctx[:var_types][name] = type_hint
-  if wfn[:name] == "main"
+  if stores_top_level?(ctx, name)
     ctx[:mod][:top_level_vars][name] = true
     ctx[:mod][:top_level_var_types][name] = nil
     if ctx[:mod][:top_level_static_types] != nil

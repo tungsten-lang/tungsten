@@ -931,19 +931,19 @@ RSpec.describe Tungsten::Interpreter do
 
   it "matches typed overloads by user-class ancestry" do
     code = <<~W
-      + VecLike
+      + TagVec
         -> v?
           true
-      + Vec3 < VecLike
+      + TagVec3 < TagVec
         -> v3?
           true
       + TagSort
-        -> pick(x) (VecLike)
+        -> pick(x) (TagVec)
           "vec-arm"
         -> pick(x) (Number)
           "num-arm"
       s = TagSort.new
-      s.pick(Vec3.new) + " " + s.pick(VecLike.new) + " " + s.pick(3) + " " + s.pick(10 ** 30)
+      s.pick(TagVec3.new) + " " + s.pick(TagVec.new) + " " + s.pick(3) + " " + s.pick(10 ** 30)
     W
     expect(run(code)).to eq("vec-arm vec-arm num-arm num-arm")
   end
@@ -1170,7 +1170,7 @@ RSpec.describe Tungsten::Interpreter do
 
   it "evaluates dates" do
     expect(run("2024-01-15")).to be_a(Tungsten::Date)
-    expect(run("2024-01-15").to_s).to eq("2024-01-15")
+    expect(run("2024-01-15").to_s).to eq("2024-01-15T00:00:00Z")
   end
 
   it "evaluates IP addresses" do
@@ -1472,7 +1472,7 @@ RSpec.describe Tungsten::Interpreter do
       puts((9.8m/s^2).type)
     W
 
-    expect(output(code)).to eq("Key\nPercentage\nCurrency\nDuration\nQuantity")
+    expect(output(code)).to eq("Key\nQuantity\nCurrency\nDuration\nQuantity")
   end
 
   it "print outputs without newline" do
@@ -1504,6 +1504,10 @@ RSpec.describe Tungsten::Interpreter do
 
   it "argv returns arguments" do
     expect(run("argv")).to be_an(Array)
+  end
+
+  it "still resolves ARGV after a physical constant" do
+    expect(output("<< ℏ.type\n<< ARGV.type")).to eq("Quantity\nArray")
   end
 
   it "keeps argv and ARGV on interpreter-owned user arguments" do
@@ -1876,9 +1880,9 @@ RSpec.describe Tungsten::Interpreter do
       expect(result.unit.symbol).to eq("J")
     end
 
-    it "simplifies cm³ to mL" do
+    it "keeps cm * cm * cm in cm³" do
       result = run("1 cm * 1 cm * 1 cm")
-      expect(result.unit.symbol).to eq("mL")
+      expect(result.unit.symbol).to eq("cm³")
       expect(result.value).to eq(1)
     end
 
@@ -2259,10 +2263,10 @@ RSpec.describe Tungsten::Interpreter do
       expect(result.value).to be_within(0.01).of(1.0)
     end
 
-    it "simplifies ft * ft to sqft" do
+    it "keeps ft * ft in ft²" do
       result = run("10 ft * 10 ft")
       expect(result.value).to eq(100)
-      expect(result.unit.symbol).to eq("sqft")
+      expect(result.unit.symbol).to eq("ft²")
     end
 
     it "simplifies sqft / ft to ft" do
@@ -2458,8 +2462,8 @@ RSpec.describe Tungsten::Interpreter do
       expect(run("100 + 10%")).to be_within(0.01).of(110.0)
     end
 
-    it "reports type as Percentage" do
-      expect(run("15%.type")).to eq("Percentage")
+    it "reports type as Quantity" do
+      expect(run("15%.type")).to eq("Quantity")
     end
 
     it "keeps space-separated % as modulo" do
@@ -2828,23 +2832,21 @@ RSpec.describe Tungsten::Interpreter do
     it "adds weeks to date" do
       result = run("2026-01-01 + 3 weeks")
       expect(result).to be_a(Tungsten::Date)
-      expect(result.to_s).to eq("2026-01-22")
+      expect(result.to_s).to eq("2026-01-22T00:00:00Z")
     end
 
     it "adds days to date" do
       result = run("2026-01-01 + 30 d")
-      expect(result.to_s).to eq("2026-01-31")
+      expect(result.to_s).to eq("2026-01-31T00:00:00Z")
     end
 
     it "subtracts days from date" do
       result = run("2026-01-01 - 1 d")
-      expect(result.to_s).to eq("2025-12-31")
+      expect(result.to_s).to eq("2025-12-31T00:00:00Z")
     end
 
-    it "subtracts two dates returning duration" do
-      result = run("2026-03-01 - 2026-01-01")
-      expect(result).to be_a(Tungsten::Quantity)
-      expect(result.value.to_f).to be_within(0.1).of(59.0)
+    it "subtracts two dates returning a number of days" do
+      expect(run("2026-03-01 - 2026-01-01")).to eq(59)
     end
 
     it "adds time to datetime" do
@@ -3040,7 +3042,7 @@ RSpec.describe Tungsten::Interpreter do
     it "adds whole-day duration to date" do
       result = run("2026-01-01 + 2d")
       expect(result).to be_a(Tungsten::Date)
-      expect(result.to_s).to eq("2026-01-03")
+      expect(result.to_s).to eq("2026-01-03T00:00:00Z")
     end
 
     it "adds sub-day duration to date, promoting to datetime" do
@@ -3059,7 +3061,7 @@ RSpec.describe Tungsten::Interpreter do
     it "subtracts duration from date" do
       result = run("2026-01-10 - 3d")
       expect(result).to be_a(Tungsten::Date)
-      expect(result.to_s).to eq("2026-01-07")
+      expect(result.to_s).to eq("2026-01-07T00:00:00Z")
     end
 
     it "subtracts sub-day duration from date, promoting to datetime" do
@@ -3077,13 +3079,13 @@ RSpec.describe Tungsten::Interpreter do
     it "adds nominal months to date with end-of-month clamping" do
       result = run("2026-01-31 + P1M")
       expect(result).to be_a(Tungsten::Date)
-      expect(result.to_s).to eq("2026-02-28")
+      expect(result.to_s).to eq("2026-02-28T00:00:00Z")
     end
 
     it "adds nominal years to date across leap year" do
       result = run("2024-02-29 + P1Y")
       expect(result).to be_a(Tungsten::Date)
-      expect(result.to_s).to eq("2025-02-28")
+      expect(result.to_s).to eq("2025-02-28T00:00:00Z")
     end
 
     it "adds months and days together" do
@@ -3096,7 +3098,7 @@ RSpec.describe Tungsten::Interpreter do
     it "subtracts months from date" do
       result = run("2026-03-31 - P1M")
       expect(result).to be_a(Tungsten::Date)
-      expect(result.to_s).to eq("2026-02-28")
+      expect(result.to_s).to eq("2026-02-28T00:00:00Z")
     end
 
     it "handles ISO duration with months and time" do
@@ -3300,7 +3302,7 @@ RSpec.describe Tungsten::Interpreter do
 
         << Point(3, 4, 0).distance(Point(0, 0, 0))
       CODE
-      expect(output(code)).to eq("5.0")
+      expect(output(code)).to eq("5")
     end
 
     it "prefers a defined Δ variable over the delta reading" do
@@ -3326,7 +3328,7 @@ RSpec.describe Tungsten::Interpreter do
     end
 
     it "computes √ of a literal" do
-      expect(output("<< √16")).to eq("4.0")
+      expect(output("<< √16")).to eq("4")
     end
 
     it "accepts type names as method names after a dot" do

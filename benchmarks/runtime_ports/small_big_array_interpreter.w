@@ -29,9 +29,11 @@
   check("small.[size].cap-extra rejected", surplus_rejected?(->() value.cap(1, 2, 3)), true)
   check("small.[size].empty-extra rejected", surplus_rejected?(->() value.empty?(1, 2, 3)), true)
 
--> check_big(size)
-  value = ccall("w_big_array_view", 0, 65, size)
-  check("big.[size].size", value.size, size)
+# A view of negative length is empty.
+-> check_big(length)
+  value = ccall("w_big_array_view", 0, 65, length)
+  size = length < 0 ? 0 : length
+  check("big.[length].size", value.size, size)
   check("big.[size].size-extra rejected", surplus_rejected?(->() value.size(1, 2, 3)), true)
 
 check_small(0)

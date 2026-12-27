@@ -195,6 +195,7 @@ use wire_constructors
     incremental_core_cache_name_map: nil,
     incremental_core_fn_hashes: nil,
     incremental_core_cache_counter_prefix: nil,
+    incremental_core_string_texts: nil,
     incremental_core_function_count: 0,
     incremental_core_string_count: 0,
     # Raw, pre-mid-end WIRE reuse for a contiguous non-Core library cohort.
@@ -287,6 +288,9 @@ call_site_files = []
   id
 
 -> module_string_constant(mod, text)
+  # Set only while the Core of a new snapshot is lowered (core_cache.w).
+  core_texts = mod[:incremental_core_string_texts]
+  core_texts[text] = true if core_texts != nil
   existing = mod[:string_ids_by_text][text]
   if existing != nil
     return existing

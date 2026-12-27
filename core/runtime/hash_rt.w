@@ -253,10 +253,16 @@ fn __hash_set_slow(hash_val, key, val) (i64, i64, i64) i64
   hv = WHashMetaView.at(hp)
   if (hv$flags & 1) != 0
     w_raise_cstr_msg("FrozenError: cannot modify frozen Hash")
-  if hv$iter_depth != 0
-    w_raise_cstr_msg("RuntimeError: can't add a new key into hash during iteration")
   if (hv$gc_flags & 28) == 4
     ccall_nobox("w_gc_write_barrier_hash_slow", hp)
+  # A live key may change its value during iteration. A new one would extend
+  # or rebuild the table under the traversal.
+  if hv$iter_depth != 0
+    existing = __hash_probe_ptr(hp, __wv_is_rope?(key) ? w_rope_flatten(key) : key)
+    if existing < 0
+      w_raise_cstr_msg("RuntimeError: can't add a new key into hash during iteration")
+    ptr_store_u64(hv$values ## i64, existing << 3, val ## u64)
+    return val
   hv$flags = hv$flags & 191
   if __wv_is_rope?(key)
     key = w_rope_flatten(key)
@@ -306,6 +312,40 @@ fn w_hash_set(hash_val, key, val) (i64, i64, i64) i64
           ptr_store_u64(hv$values ## i64, d << 3, val ## u64)
           return val
   __hash_set_slow(hash_val, key, val)
+
+fn __w_hash_each_leave(hash_val) (i64) i64
+  Tungsten.export!("__w_hash_each_leave", "void(i64)")
+  hv = WHashMetaView.at(hash_val & -16)
+  if hv$iter_depth != 0
+    hv$iter_depth = hv$iter_depth - 1
+  0
+
+fn __hash_each_leave_addr(dummy) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %p = ptrtoint ptr @__w_hash_each_leave to i64
+      ret i64 %p
+  IR
+
+# Call the closure with every key and value. The table refuses new keys until
+# the outermost traversal ends. The cleanup stack ends it when the block
+# raises or returns from its method.
+fn w_hash_each(hash_val, cl) (i64, i64) i64
+  hv = WHashMetaView.at(hash_val & -16)
+  if hv$iter_depth == 255
+    w_raise_cstr_msg("RuntimeError: hash iteration nesting is too deep")
+  hv$iter_depth = hv$iter_depth + 1
+  w_cleanup_push(hash_val, __hash_each_leave_addr(0))
+  i = 0
+  while i < (hv$used ## i64)
+    key = ptr_load_u64(hv$keys ## i64, i << 3) ## i64
+    if key != 4
+      w_closure_call_2(cl, key, ptr_load_u64(hv$values ## i64, i << 3) ## i64)
+    i += 1
+  w_cleanup_pop()
+  __w_hash_each_leave(hash_val)
+  hash_val
 
 fn w_hash_has_key(hash_val, key) (i64, i64) i64
   Tungsten.export!("w_hash_has_key")

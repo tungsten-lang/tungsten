@@ -31,3 +31,5 @@ describe "SparseFrame" ->
     expect(roundtrip.column_names.join(",")).to eq("a,b")
     expect(roundtrip.column_values("a").to_s).to be_nums("\[0, 2\]")
     expect(roundtrip.column_values("b").to_s).to be_nums("\[3, 0\]")
+
+spec_summary

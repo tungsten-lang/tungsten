@@ -3816,6 +3816,9 @@ fn __bi_bitwise_op(op, a_in, b_in) (i64 i64 i64) i64
     ib = __rt_unbox_int(b_in)
     iv = op == 0 ? (ia & ib) : (op == 1 ? (ia | ib) : (ia ^ ib))
     return w_int(iv)
+  # An object's own operator (Set#&) comes before numeric coercion.
+  if __wv_is_instance?(a_in)
+    return __bi_call_method_1(a_in, op == 0 ? wvalue_bits("&") : (op == 1 ? wvalue_bits("|") : wvalue_bits("^")), b_in)
   a = __bi_coerce_bit_val(a_in)
   b = __bi_coerce_bit_val(b_in)
   sc = stack_alloc(32)
@@ -4560,8 +4563,14 @@ fn __bi_w_to_u128_parts(v, hi_slot) (i64 i64) i64
 
 fn w_numeric_to_i64(v) (i64) i64
   Tungsten.export!("w_numeric_to_i64")
-  if __rt_is_int?(v) != 0 || __rt_is_bigint?(v) != 0
-    return w_rt_integer_low_i64(v)
+  if __rt_is_int?(v) != 0
+    return __rt_unbox_int(v)
+  if __rt_is_bigint?(v) != 0
+    low = w_rt_integer_low_i64(v)
+    size = __bi_signed_size(v)
+    if size > 1 || size < -1 || (size == 1 && low < 0) || (size == -1 && low >= 0)
+      __rt_raise(wvalue_bits("integer is out of range for i64"))
+    return low
   if __rt_is_double?(v) != 0
     return (__rt_unbox_f64(v)) ## i64
   w_cast_i64(v)

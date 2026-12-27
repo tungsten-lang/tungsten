@@ -3,7 +3,7 @@ RSpec.describe "core scalar and object surfaces" do
     Tungsten::Interpreter.new.run(code)
   end
 
-  it "reports character literals as Char" do
+  it "classes ASCII character literals as Char and other scalars as Codepoint" do
     result = run(<<~W)
       [
         :-/.class.name,
@@ -16,7 +16,7 @@ RSpec.describe "core scalar and object surfaces" do
       ]
     W
 
-    expect(result).to eq([ "Char", "Char", "Char", "Char", "Char", "Char", "Char" ])
+    expect(result).to eq([ "Char", "Char", "Char", "Char", "Codepoint", "Char", "Char" ])
   end
 
   it "exposes Unicode character operations" do

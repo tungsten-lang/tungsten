@@ -1249,8 +1249,8 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
       decls_out = decls_out + "declare i64 @w_int(i64) nounwind\n"
     decls_out = decls_out + int_fast_helper_ir() + "\n"
   if ccall_needed.has_key?("__w_to_i64_fast")
-    if !known_fns.has_key?("w_to_i64") && decls_out.index("@w_to_i64(") == nil
-      decls_out = decls_out + "declare i64 @w_to_i64(i64) nounwind\n"
+    if !known_fns.has_key?("w_expect_i64") && decls_out.index("@w_expect_i64(") == nil
+      decls_out = decls_out + "declare i64 @w_expect_i64(i64) nounwind\n"
     decls_out = decls_out + to_i64_fast_helper_ir() + "\n"
   if ccall_needed.has_key?("__w_ta_bounds_check") || ccall_needed.has_key?("__w_ta_bounds_check_boxed")
     if !known_fns.has_key?("w_typed_index_error") && decls_out.index("@w_typed_index_error(") == nil

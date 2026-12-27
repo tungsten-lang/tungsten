@@ -477,7 +477,7 @@ legacy_result = QuadratureResult.new(~1.0, ~0.1, 3, 1, true)
 numerical_check("simpson.constructor_compat", legacy_result.to_a == [~1.0, ~0.1])
 numerical_check("simpson.to_s_compat",
                 legacy_result.to_s ==
-                "QuadratureResult(1 ± 0.10000000000000001, converged)")
+                "QuadratureResult(1 ± 0.1, converged)")
 numerical_check("simpson.status_compat", legacy_result.status == :converged)
 numerical_check("simpson.algorithm_compat",
                 legacy_result.algorithm == :adaptive_simpson)

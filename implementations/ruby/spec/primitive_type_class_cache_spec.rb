@@ -34,11 +34,11 @@ RSpec.describe "primitive type-class inline caching" do
     expect(out).to eq("right\nright\n")
   end
 
-  it "keeps UUID#to_s's formatter ahead of a reopened type-class method" do
+  it "lets a reopened UUID#to_s replace Core's, also when the call site is cached" do
     out = compile_and_run("uuid_to_s_priority.w", <<~W)
       + UUID
         -> to_s
-          "wrong"
+          "reopened"
 
       -> render_twice(value)
         i = 0
@@ -49,7 +49,7 @@ RSpec.describe "primitive type-class inline caching" do
       render_twice(UUID.parse("550e8400-e29b-41d4-a716-446655440000"))
     W
 
-    expect(out).to eq("550e8400-e29b-41d4-a716-446655440000\n" * 2)
+    expect(out).to eq("reopened\nreopened\n")
   end
 
   it "dispatches native Integer leaf methods exactly across i48 promotion" do

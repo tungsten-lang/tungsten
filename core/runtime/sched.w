@@ -3323,7 +3323,7 @@ fn w_atomic_new(initial) (i64) i64
   if !__sched_is_int_any?(initial)
     w_raise_cstr_msg("TypeError: Atomic.new expects an Integer")
   a = calloc(1, 16) ## i64
-  raw_atomic_store_u64(a, w_to_i64(initial) ## u64)
+  raw_atomic_store_u64(a, w_numeric_to_i64(initial) ## u64)
   a | 1
 
 fn w_atomic_get(a) (i64) i64
@@ -3334,26 +3334,26 @@ fn w_atomic_set(a, val) (i64, i64) i64
   Tungsten.export!("w_atomic_set")
   if !__sched_is_int_any?(val)
     w_raise_cstr_msg("TypeError: Atomic.store expects an Integer")
-  raw_atomic_store_u64(__sched_as_atomic(a), w_to_i64(val) ## u64)
+  raw_atomic_store_u64(__sched_as_atomic(a), w_numeric_to_i64(val) ## u64)
   val
 
 fn w_atomic_exchange(a, val) (i64, i64) i64
   Tungsten.export!("w_atomic_exchange")
   if !__sched_is_int_any?(val)
     w_raise_cstr_msg("TypeError: Atomic.exchange expects an Integer")
-  w_int(__sched_atomic_xchg_i64(__sched_as_atomic(a), w_to_i64(val)))
+  w_int(__sched_atomic_xchg_i64(__sched_as_atomic(a), w_numeric_to_i64(val)))
 
 fn w_atomic_add(a, delta) (i64, i64) i64
   Tungsten.export!("w_atomic_add")
   if !__sched_is_int_any?(delta)
     w_raise_cstr_msg("TypeError: Atomic.fetch_add expects an Integer")
-  w_int(raw_atomic_fetch_add_u64(__sched_as_atomic(a), w_to_i64(delta) ## u64) ## i64)
+  w_int(raw_atomic_fetch_add_u64(__sched_as_atomic(a), w_numeric_to_i64(delta) ## u64) ## i64)
 
 fn w_atomic_fetch_sub(a, delta) (i64, i64) i64
   Tungsten.export!("w_atomic_fetch_sub")
   if !__sched_is_int_any?(delta)
     w_raise_cstr_msg("TypeError: Atomic.fetch_sub expects an Integer")
-  w_int(raw_atomic_fetch_add_u64(__sched_as_atomic(a), (0 - w_to_i64(delta)) ## u64) ## i64)
+  w_int(raw_atomic_fetch_add_u64(__sched_as_atomic(a), (0 - w_numeric_to_i64(delta)) ## u64) ## i64)
 
 fn w_atomic_add_raw(a, delta) (i64, i64) i64
   Tungsten.export!("w_atomic_add_raw")
@@ -3364,7 +3364,7 @@ fn w_atomic_cas(a, expected, desired) (i64, i64, i64) i64
   Tungsten.export!("w_atomic_cas")
   if !__sched_is_int_any?(expected) || !__sched_is_int_any?(desired)
     w_raise_cstr_msg("TypeError: Atomic.compare_exchange expects Integer values")
-  raw_atomic_cas_u64(__sched_as_atomic(a), w_to_i64(expected) ## u64, w_to_i64(desired) ## u64) != 0 ? 2 : 1
+  raw_atomic_cas_u64(__sched_as_atomic(a), w_numeric_to_i64(expected) ## u64, w_numeric_to_i64(desired) ## u64) != 0 ? 2 : 1
 
 fn w_atomic_increment(a) (i64) i64
   Tungsten.export!("w_atomic_increment")
@@ -3446,7 +3446,7 @@ fn __sched_alloc_socket(fd, listening) (i64, i64) i64
 
 fn w_socket_tcp_listen(host, port, backlog) (i64, i64, i64) i64
   Tungsten.export!("w_socket_tcp_listen", "i64(ptr,i32,i32)")
-  w_sandbox_gate(0, host)
+  __sandbox_gate(wvalue_bits("socket_listen"), host)
   w_rt_ignore_sigpipe()
   fd = __sched_sext32(socket(2, 1, 0) ## i64)
   if fd < 0
@@ -3475,7 +3475,7 @@ fn w_socket_tcp_listen(host, port, backlog) (i64, i64, i64) i64
 
 fn w_socket_accept(listener) (i64) i64
   Tungsten.export!("w_socket_accept")
-  w_sandbox_gate(0, 0)
+  __sandbox_gate(wvalue_bits("socket_accept"), 0)
   ls = __sched_as_socket(listener)
   if raw_load_i32(ls, 8) == 0
     w_raise_cstr_msg("IOError: socket: accept on non-listening socket")
@@ -3796,7 +3796,7 @@ fn __sched_format_u64_dec(buf, val_in) (i64, i64) i64
   n
 
 fn __sched_connect_fd_impl(host, port, deadline_ticks, raise_errors) (i64, i64, i64, i64) i64
-  w_sandbox_gate(0, host)
+  __sandbox_gate(wvalue_bits("socket_connect"), host)
   sc = stack_alloc(96)
   memset(sc, 0, 96)
   __sched_format_u64_dec(sc + 64, port)
@@ -4640,9 +4640,9 @@ fn w_string_take_byte_array(bytes, len_wv) (i64, i64) i64
     if mode == -2
       return __sched_ascii_case(bytes, 0)
     if mode == -3
-      return __sched_ascii_case(bytes, 2)
-    if mode == -4
       return __sched_ascii_case(bytes, 3)
+    if mode == -4
+      return __sched_ascii_case(bytes, 2)
     if mode == -5
       return __sched_ascii_squeeze(bytes)
     if mode == -6

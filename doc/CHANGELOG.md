@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **`compile-batch` needs less than half the memory** — a worker kept what it
+  had allocated for every program of its share, and a share with many programs
+  that use a large library grew to 12.5 GB. A worker past 1 GB now hands the
+  rest to a fresh process. The 268 examples that the Ruby suite compiles peak
+  at 7.8 GB instead of 17.4 with 8 workers, and at 3.6 GB instead of 19.4 with
+  3, in about the same time. `scripts/test-parallel-compile-batch.sh`.
 - **One search of the shared cache an hour, not one for every link** — to keep
   the age sweep away from entries in use, each link searched the whole of
   `~/.tungsten/cache/compile` in the background. With hundreds of thousands of

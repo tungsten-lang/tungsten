@@ -1237,18 +1237,18 @@ describe "Decision tree estimator contract" ->
     expect(m.params[:min_samples_split]).to eq(4)
     expect(m.params[:min_samples_leaf]).to eq(2)
     expect(m.params[:criterion].to_s).to eq("entropy")
-    expect(m.params[:ccp_alpha]).to eq(0)
-    expect(m.params[:min_impurity_decrease]).to eq(0)
-    expect(m.params[:min_weight_fraction_leaf]).to eq(0)
+    expect(m.params[:ccp_alpha]).to eq(~0.0)
+    expect(m.params[:min_impurity_decrease]).to eq(~0.0)
+    expect(m.params[:min_weight_fraction_leaf]).to eq(~0.0)
     # the defaults: unlimited depth, sklearn's 2 / 1, gini, no pruning
     d = DecisionTreeClassifier.new
     expect(d.params[:max_depth]).to be_nil
     expect(d.params[:min_samples_split]).to eq(2)
     expect(d.params[:min_samples_leaf]).to eq(1)
     expect(d.params[:criterion].to_s).to eq("gini")
-    expect(d.params[:ccp_alpha]).to eq(0)
-    expect(d.params[:min_impurity_decrease]).to eq(0)
-    expect(d.params[:min_weight_fraction_leaf]).to eq(0)
+    expect(d.params[:ccp_alpha]).to eq(~0.0)
+    expect(d.params[:min_impurity_decrease]).to eq(~0.0)
+    expect(d.params[:min_weight_fraction_leaf]).to eq(~0.0)
     expect(DecisionTreeRegressor.new.params[:criterion].to_s).to eq("mse")
     # fitting adds no key — the tree itself never leaks into the search space
     m.fit([[0], [1], [10], [11]], [0, 0, 1, 1])

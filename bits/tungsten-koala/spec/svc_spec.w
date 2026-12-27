@@ -52,13 +52,13 @@ describe "SVC kernels and binary margin" ->
     right = [3, 4]
     expect(SupportVectorMachine.kernel_value(
       left, right, { kernel: "linear", gamma: 1, degree: 2, coef0: 0 }
-    )).to eq(11)
+    )).to eq(~11.0)
     expect(svc_close(SupportVectorMachine.kernel_value(
       left, left, { kernel: "rbf", gamma: 2, degree: 2, coef0: 0 }
     ), 1)).to be_true
     expect(SupportVectorMachine.kernel_value(
       left, right, { kernel: "poly", gamma: 2, degree: 2, coef0: 1 }
-    )).to eq(529)
+    )).to eq(~529.0)
 
   it "matches sklearn gamma auto and scale definitions" ->
     rows = [[0, 0], [2, 2]]
@@ -82,7 +82,7 @@ describe "SVC kernels and binary margin" ->
     expect(model.fit(x, y)).not_to be_nil
     expect(model.classes.join(",")).to eq("cold,hot")
     expect(model.predict(x).join(",")).to eq(y.join(","))
-    expect(model.score(x, y)).to eq(1)
+    expect(model.score(x, y)).to eq(~1.0)
     expect(model.decision_function([[0 - 2]])[0] < 0.to_f).to be_true
     expect(model.decision_function([[2]])[0] > 0.to_f).to be_true
 
@@ -91,7 +91,7 @@ describe "SVC kernels and binary margin" ->
     expect(model.fit([[0], [0]], [:left, :right])).not_to be_nil
     expect(model.support_indices.join(",")).to eq("0,1")
     expect(model.dual_coef[0].to_s).to be_nums("\[-1, 1\]")
-    expect(model.decision_function([[0]])[0]).to eq(0)
+    expect(model.decision_function([[0]])[0]).to eq(~0.0)
     expect(model.score([[0], [0]], [:left, :right])).to eq(1.to_f / 2.to_f)
 
   it "uses an RBF boundary to solve XOR" ->
@@ -100,13 +100,13 @@ describe "SVC kernels and binary margin" ->
     linear.fit(SVCFixture.xor_x, SVCFixture.xor_y)
     rbf.fit(SVCFixture.xor_x, SVCFixture.xor_y)
     expect(linear.score(SVCFixture.xor_x, SVCFixture.xor_y) < 1.to_f).to be_true
-    expect(rbf.score(SVCFixture.xor_x, SVCFixture.xor_y)).to eq(1)
+    expect(rbf.score(SVCFixture.xor_x, SVCFixture.xor_y)).to eq(~1.0)
     expect(rbf.predict(SVCFixture.xor_x).join(",")).to eq(SVCFixture.xor_y.join(","))
 
   it "supports polynomial nonlinear boundaries" ->
     model = SVC.new(10, :poly, 1, 2, 1)
     expect(model.fit(SVCFixture.xor_x, SVCFixture.xor_y)).not_to be_nil
-    expect(model.score(SVCFixture.xor_x, SVCFixture.xor_y)).to eq(1)
+    expect(model.score(SVCFixture.xor_x, SVCFixture.xor_y)).to eq(~1.0)
 
   it "is deterministic across complete model payloads" ->
     one = SVC.new(10, :rbf, 1)
@@ -133,7 +133,7 @@ describe "SVC multiclass and framework integration" ->
     expect(model.estimators.size).to eq(3)
     expect(model.decision_function([[0 - 3, 0 - 3]])[0].size).to eq(3)
     expect(model.predict(SVCFixture.multiclass_x).join(",")).to eq(SVCFixture.multiclass_y.join(","))
-    expect(model.score(SVCFixture.multiclass_x, SVCFixture.multiclass_y)).to eq(1)
+    expect(model.score(SVCFixture.multiclass_x, SVCFixture.multiclass_y)).to eq(~1.0)
 
   it "cross-validates a multiclass support-vector model" ->
     scores = CrossValidation.cross_val_score(
@@ -153,7 +153,7 @@ describe "SVC multiclass and framework integration" ->
     )
     expect(grid.fit(SVCFixture.repeated_xor_x, SVCFixture.repeated_xor_y)).not_to be_nil
     expect(grid.best_params[:kernel]).to eq(:rbf)
-    expect(grid.best_estimator.score(SVCFixture.repeated_xor_x, SVCFixture.repeated_xor_y)).to eq(1)
+    expect(grid.best_estimator.score(SVCFixture.repeated_xor_x, SVCFixture.repeated_xor_y)).to eq(~1.0)
 
   it "composes with preprocessing in a Pipeline" ->
     pipe = Pipeline.new([

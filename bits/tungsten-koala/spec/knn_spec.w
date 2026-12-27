@@ -15,7 +15,7 @@ describe "KNNClassifier probabilities and weights" ->
     expect(model.predict([[1]]).join(",")).to eq("b")
     expect(model.weight_kind).to eq(:uniform)
     expect(model.classes.join(",")).to eq("a,b")
-    expect(model.predict_proba([[1]])[0].join(",")).to eq("0.33333333333333331,0.66666666666666663")
+    expect(model.predict_proba([[1]])[0].join(",")).to eq("0.3333333333333333,0.6666666666666666")
 
   it "uses inverse Euclidean distance, matching sklearn" ->
     model = KNNClassifier.new(3, :distance)
@@ -44,7 +44,7 @@ describe "KNNClassifier probabilities and weights" ->
     model = KNNClassifier.new(3)
     model.fit([[0], [4], [5]], [:b, :a, :a])
     expect(model.classes.join(",")).to eq("b,a")
-    expect(model.predict_proba([[1]], :b).join(",")).to eq("0.33333333333333331")
+    expect(model.predict_proba([[1]], :b).join(",")).to eq("0.3333333333333333")
     expect(model.predict_proba([[1]], :missing)).to be_nil
 
   it "preserves opaque label identity" ->

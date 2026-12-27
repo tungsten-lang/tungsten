@@ -1438,7 +1438,10 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
         return w_string_slice_raw(recv, __wv_as_int(ptr_load_u64(slots) ## i64), __wv_as_int(ptr_load_u64(slots, 8) ## i64))
       return w_string_idx_raw(recv, __wv_as_int(ptr_load_u64(slots) ## i64))
     if sym == __wv_sso_sym2(91, 93) && __argc_in?(argc, 1, 1) # :[]
-      return w_string_idx_raw(recv, __wv_as_int(ptr_load_u64(slots) ## i64))
+      si = ptr_load_u64(slots) ## i64
+      if !__wv_is_int?(si) && __index_is_range?(si)
+        return __slice_by_range(recv, si)
+      return w_string_idx_raw(recv, __wv_as_int(si))
     if (sym == __wv_sso_sym2(60, 60) || __sym_eq_ascii(sym, 0x7461636E6F63, 0, 6) || __sym_eq_ascii(sym, 0x646E65707061, 0, 6)) && __argc_in?(argc, 1, 1)
       return w_str_append(recv, ptr_load_u64(slots) ## i64)
     if __sym_eq_ascii(sym, 0x646E6570657270, 0, 7) && __argc_in?(argc, 1, 1) # :prepend
@@ -1897,7 +1900,10 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
     if sym == __wv_sso_sym2(91, 93) && __argc_in?(argc, 1, 1)
       sv = WStrBufView.at(recv & -16)
       sz_sb = sv$size ## i64
-      si = __wv_as_int(ptr_load_u64(slots) ## i64)
+      si = ptr_load_u64(slots) ## i64
+      if !__wv_is_int?(si) && __index_is_range?(si)
+        return __slice_by_range(recv, si)
+      si = __wv_as_int(si)
       if si < 0
         si += sz_sb
       if si < 0 || si >= sz_sb

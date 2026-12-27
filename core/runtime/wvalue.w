@@ -148,6 +148,11 @@ fn __wv_is_small_array?(v) (i64) bool
   Tungsten.alwaysinline!
   ((v ## u64) & 0xFFFF_0000_0000_000F) == 9
 
+# A Range that fits a packed value (w_range_make in numtheory_aks.w).
+fn __wv_is_range?(v) (i64) bool
+  Tungsten.alwaysinline!
+  ((v ## u64) >> 43) == 0x1F_FFDF
+
 fn __wv_is_big_array?(v) (i64) bool
   Tungsten.alwaysinline!
   ((v ## u64) & 0xFFFF_0000_0000_000F) == 0 && (v ## u64) >= 16 && raw_load_u8(v & -16) == 18

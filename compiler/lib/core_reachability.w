@@ -50,8 +50,10 @@
     ["w_case_int_key_lit"]
   when "__w_num_to_f64_fast"
     ["w_num_to_f64"]
-  when "__w_ta_bounds_check", "__w_ta_bounds_check_boxed"
+  when "__w_ta_bounds_check"
     ["w_typed_index_error"]
+  when "__w_ta_bounds_check_boxed"
+    ["w_typed_index_error_boxed"]
   when "__w_array_get_i64_fast", "__w_array_idx_i64_fast"
     ["w_array_get_i64", "w_array_idx_i64"]
   when "__w_array_set_i64_fast"

@@ -519,6 +519,13 @@
     ctx[:unboxed_vars] = range_outer_unboxed
     return typed_value(:i64, w_nil.to_s())
 
+  # `arr[r]` with a range in `r`. The index can turn out to be a number, and
+  # the receiver a hash, so this is the call for a receiver of unknown type.
+  if method_name == "\[]" && node.args.size() == 1 && ast_kind(node.args[0]) == :type_ascription && range_index?(node.args[0])
+    call = Tungsten:AST:Call.new(recv_node, "\[]", [node.args[0].expression], nil)
+    call.loc = node.loc
+    return lower_dynamic_method_call(ctx, call, recv_node, nil)
+
   # arr[from..to] or arr[from...to] → zero-copy view via
   # w_array_view_range. Formerly a copy through w_array_copy_range;
   # now view semantics by default (Rust-style explicit

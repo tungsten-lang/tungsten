@@ -2045,6 +2045,15 @@ fn w_typed_index_error(index, size) (i64, i64) i64
   mp = __as_nul_cstr_alloc(msg)
   w_raise_error_named(cls_buf, mp)
 
+# The same for a boxed index. An element of a typed array is a machine number,
+# so a range that the compiler did not foresee (range_indices.w) cannot slice.
+fn w_typed_index_error_boxed(index, size) (i64, i64) i64
+  Tungsten.export!("w_typed_index_error_boxed", "void(i64,i64)")
+  Tungsten.cold!
+  if !__wv_is_int?(index) && __index_is_range?(index)
+    return w_raise_cstr_msg("TypeError: expected an integer as the index of a typed array, got a Range")
+  w_typed_index_error(__wv_as_int(index), size)
+
 fn __w_cache_read(path_val) (i64) i64
   Tungsten.export!("__w_cache_read")
   0

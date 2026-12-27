@@ -223,3 +223,112 @@ check("u8", s[0] + s[1], "15")
 check("u8 array", b[1], "7")
 s.freeze
 check("u8 frozen", attempt() -> s[0] = 9, frozen)
+
+# A range held in a variable cuts the same slices as a literal.
+-> pick(x, r)
+  x[r]
+
+-> window(from, n)
+  from...from + n
+
+-> from_local(r)
+  a = i64[5]
+  a[1] = 11
+  a[2] = 12
+  a[r]
+
++ Signal
+  -> new(@samples, @span)
+    @tail = -2..-1
+
+  -> cut(r)
+    @samples[r]
+
+  -> spanned
+    @samples[@span]
+
+  -> tail
+    @samples[@tail]
+
+SPAN = 1..2
+SAMPLES = i64[4]
+-> spanned
+  SAMPLES[SPAN]
+
+r = 1..3
+exclusive = 1...3
+negative = -3..-2
+beyond = 7..9
+reversed = 3..1
+kinds.each -> (typed)
+  k = typed ? "i64" : "boxed"
+  a = numbers(typed)
+  s = a[r]
+  s[0] = 20
+  a[2] = 30
+  check("[k] variable", s, "\[20, 30, 4]")
+  check("[k] variable, array", a, "\[1, 20, 30, 4, 5]")
+  check("[k] variable, exclusive", a[exclusive], "\[20, 30]")
+  check("[k] variable, negative", a[negative], "\[30, 4]")
+  check("[k] variable, beyond the end", a[beyond] == nil, "true")
+  check("[k] variable, reversed", a[reversed], "\[]")
+  check("[k] variable, of a slice", a[r][exclusive], "\[30, 4]")
+  check("[k] branch", a[typed ? 0..1 : 1..2].size, "2")
+  either = 2
+  check("[k] number at first", a[either], "30")
+  either = 0..1 if typed
+  check("[k] number or range", a[either], typed ? "\[1, 20]" : "30")
+  check("[k] function", a[window(1, 2)], "\[20, 30]")
+  s = pick(a, r)
+  s[2] = 40
+  check("[k] parameter", a, "\[1, 20, 30, 40, 5]")
+  check("[k] parameter, number", pick(a, 4), "5")
+  signal = Signal.new(a, 0..1)
+  s = signal.cut(3..4)
+  s[1] = 50
+  check("[k] method", a, "\[1, 20, 30, 40, 50]")
+  check("[k] method, number", signal.cut(4), "50")
+  check("[k] instance variable", signal.spanned, "\[1, 20]")
+  check("[k] instance variable, negative", signal.tail, "\[40, 50]")
+
+  s = a[r].freeze
+  check("[k] variable, frozen", attempt() -> s[0] = 9, frozen)
+  check("[k] variable, frozen push", attempt() -> s.push(9), frozen)
+  a[1] = 21
+  check("[k] variable, array stays writable", s, "\[21, 30, 40]")
+  s = pick(a, exclusive).freeze
+  check("[k] parameter, frozen", attempt() -> s[0] = 9, frozen)
+  check("[k] array frozen?", a.frozen?, "false")
+
+check("local array", from_local(1..2), "\[11, 12]")
+check("local array, number", from_local(2), "12")
+SAMPLES[2] = 5
+check("top-level names", spanned(), "\[0, 5]")
+spans = [0..1, 2...4]
+check("ranges in an array", spans.map(-> (x) pick([1, 2, 3, 4], x)), "\[\[1, 2], \[3, 4]]")
+check("range as a key", {1..3 => "x"}.size, "1")
+
+# Bounds that do not fit into a packed value.
+far = i64[600004]
+far[600001] = 5
+r = 600000..600002
+check("far range", far[r], "\[0, 5, 0]")
+check("far range, parameter", pick(far, r), "\[0, 5, 0]")
+r = 600000...600002
+check("far range, exclusive", far[r], "\[0, 5]")
+check("far range, beyond the end", numbers(true)[r] == nil, "true")
+
+b = u8[4]
+r = 1..2
+s = b[r]
+s[0] = 7
+check("u8 variable", b[1], "7")
+check("u8 variable, size", s.size, "2")
+
+exclusive = 1...3
+negative = -3..-1
+check("string", "hello"[r], "el")
+check("string, exclusive", "hello"[exclusive], "el")
+check("string, parameter", pick("hello", negative), "llo")
+check("string, several bytes", pick("héllo", r), "él")
+check("string, long", pick("a string that is not packed", 2..7), "string")

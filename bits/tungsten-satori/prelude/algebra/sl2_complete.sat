@@ -494,11 +494,12 @@ prop_structure sl2.Stable.real (m : ℝ → ℝ → α → α → α) (o : α) (
     intro i hi
     ring
 
-+ sl2.string_simple.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
++ sl2.string_generated.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
     (E F H : α → α) (A : sl2.Action.real m o c E F H)
     (v : α) (k : ℕ) (top : E v = o) (wt : ∀ i, c i (H v) = sl2.num.real k*c i v)
     (bot : function.iterate F (k+1) v = o) :
-    ∃ U : α → Prop, sl2.Stable.real m o E F U ∧ sl2.simple.real m o E F U ∧ ∀ j ≤ k, U (function.iterate F j v)
+    ∃ U : α → Prop, sl2.Stable.real m o E F U ∧ sl2.simple.real m o E F U ∧
+      (∀ j ≤ k, U (function.iterate F j v)) ∧ ∀ w, U w → sl2.span.real m o (fun i => function.iterate F i v) k w
   set u := fun i => function.iterate F i v with hu
   set U := sl2.span.real m o u k with defU
   have zero : U o := by
@@ -516,7 +517,7 @@ prop_structure sl2.Stable.real (m : ℝ → ℝ → α → α → α) (o : α) (
     intro P po mix z
     exact z j hj
   use U
-  refine ⟨⟨zero,add,?_,?_⟩,?_,?_⟩
+  refine ⟨⟨zero,add,?_,?_⟩,?_,?_,?_⟩
   · intro x hx
     rw [defU,sl2.span.real] at hx
     apply hx (fun z => U (E z))
@@ -557,6 +558,16 @@ prop_structure sl2.Stable.real (m : ℝ → ℝ → α → α → α) (o : α) (
     exact sl2.irreducible.real m o c E F H A v k top wt Q sq.add sq.up sq.down x nz qx a (k+1) (by omega) expand j
   · rw [hu] at all
     exact all
+  intro w hw
+  exact hw
+
++ sl2.string_simple.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (E F H : α → α) (A : sl2.Action.real m o c E F H)
+    (v : α) (k : ℕ) (top : E v = o) (wt : ∀ i, c i (H v) = sl2.num.real k*c i v)
+    (bot : function.iterate F (k+1) v = o) :
+    ∃ U : α → Prop, sl2.Stable.real m o E F U ∧ sl2.simple.real m o E F U ∧ ∀ j ≤ k, U (function.iterate F j v)
+  obtain ⟨U,p,s,all,span⟩ := sl2.string_generated.real m o c E F H A v k top wt bot
+  exact ⟨U,p,s,all⟩
 
 -> sl2.join.real (m : ℝ → ℝ → α → α → α) (P Q : α → Prop) (x : α) : Prop :=
   ∃ a b, P a ∧ Q b ∧ m 1 1 a b = x

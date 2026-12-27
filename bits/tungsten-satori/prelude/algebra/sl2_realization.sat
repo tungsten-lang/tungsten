@@ -241,24 +241,22 @@ prop_structure carrier.Rep (br : α → α → α) (z : α) (scale : ℕ → α 
 
 -- The action is on an arbitrary real vector space. No invariant
 -- subspace, head, coordinate block, or injectivity is supplied.
-prop_structure carrier.Model.real (mix : ℝ → ℝ → α → α → α) (z : α) (br : α → α → α) (n : ℕ) (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ) (R : α → β → β) :=
+prop_structure carrier.Linear.real (mix : ℝ → ℝ → α → α → α) (z : α) (br : α → α → α) (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ) (R : α → β → β) :=
   space : sl2.Space.real m o d
   act : ∀ a b u v x, R (mix a b u v) x = m a b (R u x) (R v x)
   lin : ∀ a b u x y, R u (m a b x y) = m a b (R u x) (R u y)
   comm : ∀ u v x, R (br u v) x = m 1 (-1) (R u (R v x)) (R v (R u x))
   live : ∃ u x, R u x ≠ o
-  dimension : ∃ r, sl2.Dimension.real m o r ∧ ∀ e f h, br h e = mix 2 0 e z → br h f = mix (-2) 0 f z → br e f = h → ∃ K, string.Form.real m o (carrier.neg m o (R e)) (carrier.neg m o (R h)) K ∧ carrier.cost n r R K
 
-+ carrier.from_simple.real (mix : ℝ → ℝ → α → α → α) (z : α) (c : ℕ → α → ℝ) (br : α → α → α)
-    (L : sl2.Lie.real mix z c br) (n : ℕ)
++ carrier.restrict.real (mix : ℝ → ℝ → α → α → α) (z : α) (c : ℕ → α → ℝ) (br : α → α → α)
+    (L : sl2.Lie.real mix z c br)
     (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ) (R : α → β → β)
-    (model : carrier.Model.real mix z br n m o d R)
-    (e f h : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z) (ef : br e f = h) :
-    carrier.Matrix n z (br e) (br h) (fun k u => mix (sl2.num.real k) 0 u z)
-  obtain ⟨r,D,forms⟩ := model.dimension
-  obtain ⟨K,B,cost⟩ := forms e f h he hf ef
-  have two : sl2.num.real 2 = 2 := by rfl
-  have he2 : br h e = mix (sl2.num.real 2) 0 e z := by rw [two,he]
+    (model : carrier.Linear.real mix z br m o d R)
+    (f h : α) (hf : br h f = mix (-2) 0 f z) :
+    carrier.Rep br z (fun k u => mix (sl2.num.real k) 0 u z) m o d R ∧
+    (∀ x, R (br h f) x = m (-2) 0 (R f x) o) ∧
+    (∀ v, v ≠ z → (∀ u w, (∀ x, R w x = o) → ∀ x, R (br u w) x = o) →
+      (∀ x, R v x = o) → ∀ w x, R w x = o)
   have V := model.space
   have oz : ∀ x, R z x = o := by
     have zero : mix 0 0 z z = z := by
@@ -303,28 +301,49 @@ prop_structure carrier.Model.real (mix : ℝ → ℝ → α → α → α) (z : 
       (∀ x, R v x = o) → ∀ w x, R w x = o := by
     intro v live stable kill
     exact L.simple v live (fun u => ∀ x, R u x = o) ker stable kill
-  exact carrier.derive br z (fun k u => mix (sl2.num.real k) 0 u z) m o d R P e f h he2 hf2 ef simple n r D K B cost
+  exact ⟨P,hf2,simple⟩
 
--- The action is on an arbitrary real vector space. No invariant
--- subspace, head, coordinate block, or injectivity is supplied.
-prop_structure carrier.Model.rat (mix : ℚ → ℚ → α → α → α) (z : α) (br : α → α → α) (n : ℕ) (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ) (R : α → β → β) :=
+prop_structure carrier.Model.real (mix : ℝ → ℝ → α → α → α) (z : α) (br : α → α → α) (n : ℕ) (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ) (R : α → β → β) :=
   space : sl2.Space.real m o d
-  act : ∀ a b u v x, R (mix a b u v) x = m (a : ℝ) (b : ℝ) (R u x) (R v x)
+  act : ∀ a b u v x, R (mix a b u v) x = m a b (R u x) (R v x)
   lin : ∀ a b u x y, R u (m a b x y) = m a b (R u x) (R u y)
   comm : ∀ u v x, R (br u v) x = m 1 (-1) (R u (R v x)) (R v (R u x))
   live : ∃ u x, R u x ≠ o
   dimension : ∃ r, sl2.Dimension.real m o r ∧ ∀ e f h, br h e = mix 2 0 e z → br h f = mix (-2) 0 f z → br e f = h → ∃ K, string.Form.real m o (carrier.neg m o (R e)) (carrier.neg m o (R h)) K ∧ carrier.cost n r R K
 
-+ carrier.from_simple.rat (mix : ℚ → ℚ → α → α → α) (z : α) (c : ℕ → α → ℚ) (br : α → α → α)
-    (L : sl2.Lie.rat mix z c br) (n : ℕ)
++ carrier.from_simple.real (mix : ℝ → ℝ → α → α → α) (z : α) (c : ℕ → α → ℝ) (br : α → α → α)
+    (L : sl2.Lie.real mix z c br) (n : ℕ)
     (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ) (R : α → β → β)
-    (model : carrier.Model.rat mix z br n m o d R)
+    (model : carrier.Model.real mix z br n m o d R)
     (e f h : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z) (ef : br e f = h) :
-    carrier.Matrix n z (br e) (br h) (fun k u => mix (sl2.num.rat k) 0 u z)
+    carrier.Matrix n z (br e) (br h) (fun k u => mix (sl2.num.real k) 0 u z)
   obtain ⟨r,D,forms⟩ := model.dimension
   obtain ⟨K,B,cost⟩ := forms e f h he hf ef
-  have two : sl2.num.rat 2 = 2 := by rfl
-  have he2 : br h e = mix (sl2.num.rat 2) 0 e z := by rw [two,he]
+  have two : sl2.num.real 2 = 2 := by rfl
+  have he2 : br h e = mix (sl2.num.real 2) 0 e z := by rw [two,he]
+  have alg : carrier.Linear.real mix z br m o d R :=
+    ⟨model.space,model.act,model.lin,model.comm,model.live⟩
+  obtain ⟨P,hf2,simple⟩ := carrier.restrict.real mix z c br L m o d R alg f h hf
+  exact carrier.derive br z (fun k u => mix (sl2.num.real k) 0 u z) m o d R P e f h he2 hf2 ef simple n r D K B cost
+
+-- The action is on an arbitrary real vector space. No invariant
+-- subspace, head, coordinate block, or injectivity is supplied.
+prop_structure carrier.Linear.rat (mix : ℚ → ℚ → α → α → α) (z : α) (br : α → α → α) (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ) (R : α → β → β) :=
+  space : sl2.Space.real m o d
+  act : ∀ a b u v x, R (mix a b u v) x = m (a : ℝ) (b : ℝ) (R u x) (R v x)
+  lin : ∀ a b u x y, R u (m a b x y) = m a b (R u x) (R u y)
+  comm : ∀ u v x, R (br u v) x = m 1 (-1) (R u (R v x)) (R v (R u x))
+  live : ∃ u x, R u x ≠ o
+
++ carrier.restrict.rat (mix : ℚ → ℚ → α → α → α) (z : α) (c : ℕ → α → ℚ) (br : α → α → α)
+    (L : sl2.Lie.rat mix z c br)
+    (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ) (R : α → β → β)
+    (model : carrier.Linear.rat mix z br m o d R)
+    (f h : α) (hf : br h f = mix (-2) 0 f z) :
+    carrier.Rep br z (fun k u => mix (sl2.num.rat k) 0 u z) m o d R ∧
+    (∀ x, R (br h f) x = m (-2) 0 (R f x) o) ∧
+    (∀ v, v ≠ z → (∀ u w, (∀ x, R w x = o) → ∀ x, R (br u w) x = o) →
+      (∀ x, R v x = o) → ∀ w x, R w x = o)
   have castzero : ((0 : ℚ) : ℝ) = 0 := by decide
   have castone : ((1 : ℚ) : ℝ) = 1 := by decide
   have V := model.space
@@ -376,4 +395,27 @@ prop_structure carrier.Model.rat (mix : ℚ → ℚ → α → α → α) (z : �
       (∀ x, R v x = o) → ∀ w x, R w x = o := by
     intro v live stable kill
     exact L.simple v live (fun u => ∀ x, R u x = o) ker stable kill
+  exact ⟨P,hf2,simple⟩
+
+prop_structure carrier.Model.rat (mix : ℚ → ℚ → α → α → α) (z : α) (br : α → α → α) (n : ℕ) (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ) (R : α → β → β) :=
+  space : sl2.Space.real m o d
+  act : ∀ a b u v x, R (mix a b u v) x = m (a : ℝ) (b : ℝ) (R u x) (R v x)
+  lin : ∀ a b u x y, R u (m a b x y) = m a b (R u x) (R u y)
+  comm : ∀ u v x, R (br u v) x = m 1 (-1) (R u (R v x)) (R v (R u x))
+  live : ∃ u x, R u x ≠ o
+  dimension : ∃ r, sl2.Dimension.real m o r ∧ ∀ e f h, br h e = mix 2 0 e z → br h f = mix (-2) 0 f z → br e f = h → ∃ K, string.Form.real m o (carrier.neg m o (R e)) (carrier.neg m o (R h)) K ∧ carrier.cost n r R K
+
++ carrier.from_simple.rat (mix : ℚ → ℚ → α → α → α) (z : α) (c : ℕ → α → ℚ) (br : α → α → α)
+    (L : sl2.Lie.rat mix z c br) (n : ℕ)
+    (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ) (R : α → β → β)
+    (model : carrier.Model.rat mix z br n m o d R)
+    (e f h : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z) (ef : br e f = h) :
+    carrier.Matrix n z (br e) (br h) (fun k u => mix (sl2.num.rat k) 0 u z)
+  obtain ⟨r,D,forms⟩ := model.dimension
+  obtain ⟨K,B,cost⟩ := forms e f h he hf ef
+  have two : sl2.num.rat 2 = 2 := by rfl
+  have he2 : br h e = mix (sl2.num.rat 2) 0 e z := by rw [two,he]
+  have alg : carrier.Linear.rat mix z br m o d R :=
+    ⟨model.space,model.act,model.lin,model.comm,model.live⟩
+  obtain ⟨P,hf2,simple⟩ := carrier.restrict.rat mix z c br L m o d R alg f h hf
   exact carrier.derive br z (fun k u => mix (sl2.num.rat k) 0 u z) m o d R P e f h he2 hf2 ef simple n r D K B cost

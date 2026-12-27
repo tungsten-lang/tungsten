@@ -75,6 +75,17 @@ def check_simplicity(satori, path)
       "derive" => ["(ef : br e f = h)", "(ef : br e f = z)"],
       "from_simple.real" => ["(model : carrier.Model.real mix z br n", "(model : carrier.Model.real mix z br (n+1)"]
     }],
+    "linear" => ["linear", {
+      "rank" => ["d = r+r", "d = r+r+2"],
+      "image" => ["(live : ∃ u, T u ≠ o)", "(live : ∃ u, T u = o)"],
+      "minimum" => ["bottom = 7", "bottom = 8"],
+      "obstruction" => ["t = 10", "t = 5"]
+    }],
+    "form" => ["pairing", {
+      "project" => ["(dis : ∀ x, P x → Q x → x = o)", "(dis : ∀ x, P x → Q x → x = x)"],
+      "gram" => ["if i+j = k then", "if i+j = k+1 then"],
+      "realize" => ["(cost : pairing.affordable n r", "(cost : pairing.affordable (n+1) r"]
+    }],
     "gap" => ["gap", {
       "bound.rat" => ["bound = 18", "bound = 19"],
       "bound.real" => ["bound = 15", "bound = 16"],
@@ -84,13 +95,83 @@ def check_simplicity(satori, path)
   tests.each do |file, (prefix, changes)|
     prelude = File.expand_path("../../prelude/algebra/sl2_#{file}.sat", __dir__)
     src = File.read(prelude)
-    abort "unexpected #{file} axiom" if src.match?(/^\s*axiom\b/)
+    abort "unexpected #{file} axiom" if src.match?(/^\s*(?:@\[[^\]]+\]\s*)?axiom\b/)
     out, ok, = run(satori, "--audit", "--no-cache", prelude)
     names = src.scan(/^\+ ([\w.]+)/).flatten
     abort out unless ok && out.scan(/^✓ ([\w.]+) :/).flatten == names
     check_ambient_failures(satori, path, src, prefix, changes)
     puts "Audited #{names.size} #{file} theorems and rejected #{changes.size} mutations"
   end
+end
+
+# Read complex matrices from the emitted actions. Close their *real*
+# Lie span by exact row reduction on the two rational components.
+def unitary_span(generators)
+  queue = generators.dup
+  pivots = {}
+  until queue.empty?
+    x = queue.shift
+    v = x.to_a.flatten.flat_map { |z| [z.real, z.imag] }
+    v.each_with_index do |a, i|
+      next if a.zero?
+
+      if (row = pivots[i])
+        row.each { |j, q| v[j] -= a*q }
+      else
+        pivots[i] = v.each_index.filter_map { |j| [j, v[j].quo(a)] unless v[j].zero? }.to_h
+        generators.each { |g| queue << g*x - x*g }
+        break
+      end
+    end
+  end
+  pivots.size
+end
+
+def check_unitary(proof, labels, name, width)
+  h = "#{name}Unitary"
+  r = { 6 => 7, 9 => 5 }.fetch(width)
+  law = proof[/^\+ #{name}Grade\.linearBound .*?(?=^  obtain )/m]
+  abort "representation bound requires a form" unless law&.end_with?(" : #{r} ≤ r\n") &&
+    law.include?("carrier.Linear.") && law.include?("linear.Imag") &&
+    law.include?(".sourceAction") && law.include?(".sourceBracket") &&
+    !law.match?(/carrier\.(?:Model|Matrix|cost)|string\.Form/)
+  abort "wrong type A cost" unless proof.match?(/^\+ #{name}Grade\.linearCost .* : #{r*r-1} ≤ n$/)
+  %w[symmetric alternating preserveRe preserveIm traceRe traceIm].each do |law|
+    abort "missing #{law}" unless labels.include?("#{h}.#{law}")
+  end
+  %w[recover inverseRe inverseIm bracketRe bracketIm].each do |law|
+    n = law == "recover" ? width+3 : r
+    abort "missing #{law}" unless (1..n).all? { |i| labels.include?("#{h}.#{law}#{i}") }
+  end
+  rows = lambda do |part, &block|
+    body = proof[/^-> #{h}\.#{part} .*? :=\n((?:    .*\n)+)/, 1]
+    abort "missing #{part}" unless body
+    body.scan(/if i = (\d+) then (.*?) else/) { |i, row| block.call(i.to_i-1, row) }
+  end
+  gram = Matrix.zero(r)
+  ops = Array.new(width+3) { Matrix.zero(r) }
+  [1, 1i].each_with_index do |factor, part|
+    rows.call(%w[gr gi][part]) do |i, row|
+      row.scan(/(?:\((-?\d+(?:\/\d+)?)\)\*)?\(u (\d+)\)/) do |q, j|
+        gram[i, j.to_i-1] += factor*Rational(q || 1)
+      end
+    end
+    rows.call(%w[re im][part]) do |i, row|
+      terms = row.scan(/(?:\((-?\d+(?:\/\d+)?)\)\*)?\(([px]) (\d+)\)\)\*\(u (\d+)\)/)
+      abort "unparsed matrix" unless terms.size == row.scan(/\(u /).size
+      terms.each do |q, kind, l, j|
+        ops.fetch(l.to_i-1 + (kind == "x" ? 3 : 0))[i, j.to_i-1] += factor*Rational(q || 1)
+      end
+    end
+  end
+  # An involutory Hermitian matrix with trace 1 has signature
+  # ((r+1)/2, (r-1)/2). Check the full ambient dimension independently.
+  abort "bad signature" unless gram == gram.adjoint && gram*gram == Matrix.identity(r) && gram.trace == 1
+  abort "outside su" unless ops.all? { |x| x.trace.zero? && x.adjoint*gram + gram*x == Matrix.zero(r) }
+  f, e, t, *xs = ops
+  abort "bad triple" unless e*f - f*e == t && (t*e - e*t)*(width-1) == e*2 && (f*t - t*f)*(width-1) == f*2
+  abort "bad highest line" unless e*xs.last == xs.last*e && t*xs.last - xs.last*t == xs.last
+  abort "incomplete unitary algebra" unless unitary_span(ops) == r*r-1
 end
 
 def check_carriers(satori, path)
@@ -120,8 +201,9 @@ def check_carriers(satori, path)
     abort "silently assumed classification" if ok || out.include?("carrier.Matrix")
     shear = raw.sub(/:=.*/m) { |body| body.gsub(/\ba\b/, "(a+17*b)") }
     rotated = raw.tr("ℚ", "ℝ").sub(/:=.*/m) { |body| body.gsub(/\b[abc]\b/, "a" => "b", "b" => "c", "c" => "a") }
-    [raw, raw.tr("ℚ", "ℝ"), shear, rotated].each do |src|
-      mode = src == rotated ? "--bounds" : "--classified"
+    scaled = raw.sub(/:=.*/m) { |body| body.gsub(/\b[ab]\b/, "a" => "(-3*b)", "b" => "(a/2)") }
+    [raw, raw.tr("ℚ", "ℝ"), shear, rotated, scaled].each do |src|
+      mode = [rotated, scaled].include?(src) ? "--bounds" : "--classified"
       File.write(path, src)
       proof, ok, gen = run(satori, "discover-extension", "--prove-input", mode, "--height", "1", path)
       abort proof unless ok
@@ -130,17 +212,19 @@ def check_carriers(satori, path)
         abort "missing classification boundary" unless proof.include?("-- #{h} minimum assuming carrier.Matrix #{n}\n") &&
           proof.include?("exact carrier.detect n o") && proof.include?("carrier.Matrix n o (br e) (br h)") &&
           proof.include?("carrier.from_simple.") && proof.include?("(model : carrier.Model.") &&
-          %w[classifiedBound representationBound].all? do |label|
+          proof.include?("(small : #{floor} ≤ n → n < #{n} →") && proof.include?("pairing.model.") &&
+          %w[classifiedBound representationBound smallBound].all? do |label|
             law = proof[/^\+ #{h}\.#{label} .*?(?=^  \w)/m]
             law&.end_with?(" : #{n} ≤ n\n") && law.include?(".sourceAction") && law.include?(".sourceBracket")
           end
       else
-        abort "conditional result in bounds mode" if proof.match?(/carrier\.|classifiedBound|representationBound|minimum assuming/)
+        abort "conditional result in bounds mode" if proof.match?(/carrier\.(?:Model|Matrix)|classifiedBound|representationBound|smallBound|minimum assuming/)
       end
       check_root_data(proof, h, type, n, "adjoint")
       ops = verify_simple_orbit(proof, h, n)
       check_carrier_weights(proof, h, ops, width, strings)
       labels = proof.scan(/^\+ ([\w.]+)/).flatten
+      check_unitary(proof, labels, name, width)
       check_source_generators(proof, h, labels, width, n, floor: floor)
       abort "missing simplicity" unless labels.include?("#{h}.simple")
       %w[recover restrict skew jacobi].each do |law|
@@ -150,14 +234,21 @@ def check_carriers(satori, path)
       File.write(path, proof)
       out, ok, audit = run(satori, "--audit", "--no-cache", path)
       abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == labels
-      puts "#{name} #{src[/[ℚℝ]/]}#{' shear' if src == shear}#{' permutation' if src == rotated} #{mode} #{floor}..#{n} #{type}, #{labels.size} proofs, #{(gen+audit).round(3)} s"
+      chart = { shear => " shear", rotated => " permutation", scaled => " rescaling" }[src]
+      unitary = width == 6 ? "su(4,3)" : "su(3,2)"
+      puts "#{name} #{src[/[ℚℝ]/]}#{chart} #{mode} #{floor}..#{n} #{type} and #{unitary}, #{labels.size} proofs, #{(gen+audit).round(3)} s"
       next unless src == raw
 
       check_ambient_failures(satori, path, proof, h,
+        "linearBound" => [" ≤ r\n", " < r\n"],
+        "smallBound" => ["n < #{n} →", "n < #{n-1} →"],
         "abstractBound" => [" : #{floor} ≤ n", " : #{floor+1} ≤ n"],
         "representationBound" => [" : #{n} ≤ n", " : #{n+1} ≤ n"],
         "classifiedBound" => [" = o → x 1 = 0", " = o → x 1 = 1"],
         "restrict1" => [" = ", " = 1 + "])
+      check_ambient_failures(satori, path, proof, "#{name}Unitary",
+        "preserveIm" => [" = 0", " = 1"],
+        "inverseRe1" => [" = u 1", " = 2*u 1"])
     end
   end
 end

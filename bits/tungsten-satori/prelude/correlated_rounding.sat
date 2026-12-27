@@ -1,0 +1,139 @@
+-- Finite arithmetic for joint rounding. The input distribution,
+-- extremizer existence and application hypotheses are separate.
+import sum_range
+
+-- Product of two translated, doubled ramps on one interval.
++ joint.ramps (a b : ℝ) (n : ℕ) :
+    3*(∑ i < n, (2*(i : ℝ)+1-a)*(2*(i : ℝ)+1-b)) =
+    (n : ℝ)*(4*(n : ℝ)^2-3*(a+b)*(n : ℝ)+3*a*b-1)
+  induction n with n ih
+  · simp
+  · rw [succ_eq_add_one.nat,sum_below_succ,cast_succ.real]
+    have step : ∀ x : ℝ,
+        (x+1)*(4*(x+1)^2-3*(a+b)*(x+1)+3*a*b-1) =
+        x*(4*x^2-3*(a+b)*x+3*a*b-1)+3*((2*x+1-a)*(2*x+1-b))
+      intro x
+      ring
+    rw [step (n : ℝ),← ih]
+    ring
+
+-- p=g-r entries before the wrap and r entries after it. No division,
+-- and in particular this also covers either empty interval.
++ joint.wrapped (p r : ℕ) (g : ℝ) (len : g = (p : ℝ)+(r : ℝ)) :
+    3*((∑ i < p, (2*(i : ℝ)+1-g)*(2*(i : ℝ)+1-(g-2*(r : ℝ)))) +
+       (∑ i < r, (2*(i : ℝ)+1-(g-2*(p : ℝ)))*(2*(i : ℝ)+1-g))) =
+    g*(g^2-1-6*(r : ℝ)*(p : ℝ))
+  have add : ∀ x y : ℝ, 3*(x+y) = 3*x+3*y
+    intro x y
+    ring
+  rw [add,joint.ramps g (g-2*(r : ℝ)) p,joint.ramps (g-2*(p : ℝ)) g r,len]
+  ring
+
+-- Given a shared remainder u mod g, averaging out the other digits
+-- of u+g*j leaves precisely the g-ramp, at the old scale.
++ joint.conditional (u g d l : ℝ) (split : d = g*l) :
+    2*u+g*(l-1)+1-d = 2*u+1-g
+  rw [split]
+  ring
+
+-- F=s*sum(q_i^2)-(sum q_i)^2 is the scaled squared loss under
+-- orthogonal projection. Shifting a single entry by t changes it by
+-- a quadratic involving just that entry's centered residual.
++ joint.move (s Q T x t : ℝ) :
+    s*(Q+2*x*t+t^2)-(T+t)^2 - (s*Q-T^2) =
+    (s-1)*t^2+2*t*(s*x-T)
+  ring
+
++ joint.cell (s r : ℝ) (down : 0 ≤ s-1-2*r) (up : 0 ≤ s-1+2*r) :
+    1-s ≤ 2*r ∧ 2*r ≤ s-1
+  constructor
+  · linarith
+  · linarith
+
+-- Aggregate a transversal of residuals. Two (possibly different)
+-- strict witnesses suffice to exclude both endpoints.
++ joint.mixed (r : ℕ → ℝ) (s : ℕ) (a : ℝ)
+    (lo : ∀ i < s, 0-a ≤ r i) (hi : ∀ i < s, r i ≤ a)
+    (l : ∃ i, i < s ∧ 0-a < r i) (u : ∃ i, i < s ∧ r i < a) :
+    0-(s : ℝ)*a < (∑ i < s, r i) ∧ (∑ i < s, r i) < (s : ℝ)*a
+  have h := sum_below.lt_of_le_of_exists_lt.real (fun i => 0-a) r s lo l
+  have k := sum_below.lt_of_le_of_exists_lt.real r (fun i => a) s hi u
+  rw [sum_const.real] at h
+  rw [sum_const.real] at k
+  have e : (s : ℝ)*(0-a) = 0-(s : ℝ)*a := by ring
+  rw [e] at h
+  exact ⟨h,k⟩
+
+-- Bound a full interval of products, including sign changes.
++ joint.scale (a b t c : ℝ) (ht : 0 ≤ t) (hc : t ≤ c)
+    (x : ℝ) (l : a ≤ x) (u : x ≤ b) (ha : a ≤ 0) (hb : 0 ≤ b) :
+    c*a ≤ t*x ∧ t*x ≤ c*b
+  have p := mul_nonneg.real t (x-a) ht (by linarith)
+  have q := mul_nonneg.real t (b-x) ht (by linarith)
+  have v := mul_nonneg.real (c-t) (0-a) (by linarith) (by linarith)
+  have w := mul_nonneg.real (c-t) b (by linarith) hb
+  have s : t*(x-a)+(c-t)*(0-a) = t*x-c*a := by ring
+  have z : t*(b-x)+(c-t)*b = c*b-t*x := by ring
+  constructor
+  · linarith
+  · linarith
+
+-- If the difference quotient has the opposite sign to the leading
+-- value, only the other side of the range needs a separate estimate.
++ joint.edge (f L t q : ℝ) (ht : 0 < t) (hq : 0 < q)
+    (formula : f = 0-L+t*q) (upper : f < L) :
+    0-L < f ∧ f < L
+  have h := mul_pos.real t q ht hq
+  exact ⟨by linarith,upper⟩
+
+-- Sum of squared differences. Two inductions keep this independent
+-- of probability notation. Use m=n and a centered f for cyclic windows.
++ joint.row (x : ℝ) (f : ℕ → ℝ) (n : ℕ) :
+    (∑ i < n, (x-f i)^2) =
+    (n : ℝ)*x^2 + (∑ i < n, (f i)^2) - 2*x*(∑ i < n, f i)
+  induction n with n ih
+  · simp
+  · rw [succ_eq_add_one.nat,sum_below_succ,sum_below_succ,sum_below_succ,cast_succ.real,ih]
+    ring
+
++ joint.pairs (f : ℕ → ℝ) (m n : ℕ) :
+    (∑ j < m, (∑ i < n, (f j-f i)^2)) =
+    (n : ℝ)*(∑ j < m, (f j)^2) + (m : ℝ)*(∑ i < n, (f i)^2) - 2*(∑ j < m, f j)*(∑ i < n, f i)
+  induction m with m ih
+  · simp
+  · rw [succ_eq_add_one.nat,sum_below_succ,sum_below_succ,sum_below_succ,cast_succ.real,ih,joint.row (f m) f n]
+    ring
+
+-- For integer X, a=floor(mean), d=mean-a and t=X-mean,
+-- this is the nonnegative product (X-a)(X-a-1).
++ joint.dispersion (d t : ℝ) :
+    (t+d)*(t+d-1) = t^2-d*(1-d)+(2*d-1)*t
+  ring
+
+-- Difference between the factorial-moment bounds at complementary
+-- lengths. Multiply both variances by q^2 to remove divisions.
++ joint.complement (q h k b : ℝ) (qpos : 0 ≤ q) (short : 2*h ≤ q)
+    (count : b*(q-1) ≤ k*(k-1)) :
+    q*(q-h)*(k+b*(q-h-1))-((q-h)*k)^2 ≤ q*h*(k+b*(h-1))-(h*k)^2
+  have pos := mul_nonneg.real (q-2*h) (k*(k-1)-b*(q-1)) (by linarith) (by linarith)
+  have bound := mul_nonneg.real q ((q-2*h)*(k*(k-1)-b*(q-1))) qpos pos
+  have eq : q*h*(k+b*(h-1))-(h*k)^2 -
+      (q*(q-h)*(k+b*(q-h-1))-((q-h)*k)^2) =
+      q*((q-2*h)*(k*(k-1)-b*(q-1))) := by ring
+  linarith
+
+-- Summation by parts for a response profile v and cumulative counts x.
+-- The endpoint term permits an arbitrary continuation v n.
++ joint.abel (x v : ℕ → ℝ) (n : ℕ) :
+    (∑ i < n, (x (i+1)-x i)*v i) + x 0*v 0 =
+    (∑ i < n, x (i+1)*(v i-v (i+1))) + x n*v n
+  induction n with n ih
+  · simp
+  · rw [succ_eq_add_one.nat,sum_below_succ,sum_below_succ]
+    have step : ∀ a b c d e f g : ℝ, a+c=b+d*e →
+        a+(f-d)*e+c=b+f*(e-g)+f*g
+      intro a b c d e f g h
+      have u : a+(f-d)*e+c = (a+c)-d*e+f*e := by ring
+      rw [u,h]
+      ring
+    exact step (∑ i < n, (x (i+1)-x i)*v i) (∑ i < n, x (i+1)*(v i-v (i+1))) (x 0*v 0) (x n) (v n) (x (n+1)) (v (n+1)) ih

@@ -7,7 +7,7 @@ require "tmpdir"
 
 ENV["SATORI_ROOT"] = File.expand_path("../../../..", __dir__)
 ENV["SATORI_GC"] = "1"
-focus = ARGV.shift if %w[--cubic --inference --pivots --tensor --complements --simple --exceptional --compare-tensor --compare-open].include?(ARGV.first)
+focus = ARGV.shift if %w[--cubic --inference --pivots --tensor --complements --simple --total --exceptional --compare-tensor --compare-open].include?(ARGV.first)
 if %w[--compare-tensor --compare-open].include?(focus)
   group = ARGV.shift if focus == "--compare-tensor" && %w[--higher --moments --complements --simple].include?(ARGV.first)
   group = ARGV.shift if focus == "--compare-open" && %w[--cyclic --contractions].include?(ARGV.first)
@@ -18,7 +18,7 @@ if %w[--compare-tensor --compare-open].include?(focus)
   end
 else
   satori = File.expand_path(ARGV.first || File.join(__dir__, "../../bin/satori"))
-  abort "usage: ruby run.rb [--cubic | --inference | --pivots | --tensor | --complements | --simple | --exceptional] [release-satori]" unless ARGV.size <= 1 && File.executable?(satori)
+  abort "usage: ruby run.rb [--cubic | --inference | --pivots | --tensor | --complements | --simple | --total | --exceptional] [release-satori]" unless ARGV.size <= 1 && File.executable?(satori)
 end
 
 def run(*args)
@@ -87,11 +87,13 @@ require_relative "exceptional_checks"
 require_relative "inference_checks"
 require_relative "complement_checks"
 require_relative "simple_checks"
+require_relative "total_checks"
 if focus
   case focus
   when "--inference" then run_inference(satori)
   when "--complements" then run_complements(satori)
   when "--simple" then run_simple(satori)
+  when "--total" then run_total(satori)
   when "--compare-open" then compare_open(binaries, rounds, group)
   when "--compare-tensor" then compare_tensor(binaries, rounds, group)
   when "--pivots" then Dir.mktmpdir("satori-pivots") { |dir| run_pivot_cases(satori, dir) }
@@ -753,4 +755,5 @@ run_cubics(satori)
 run_inference(satori)
 run_complements(satori)
 run_simple(satori)
+run_total(satori)
 run_exceptional(satori)

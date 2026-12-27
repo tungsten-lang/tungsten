@@ -4,7 +4,10 @@
 # rational spans using normalized rows, without reading any proof words
 # or trusting the Dynkin type. Indices below are one-based.
 def simple_span(seed, operators)
-  pending = [seed]
+  simple_rank([seed], operators)
+end
+
+def simple_rank(pending, operators = {})
   pivots = {}
   until pending.empty?
     row = pending.pop
@@ -56,6 +59,7 @@ def verify_simple_orbit(proof, h, n)
   dual = operators.transform_values { |entries| entries.map { |i,j,q| [j,i,q] } }
   abort "proper orbit" unless simple_span({ seed => 1 }, operators) == n
   abort "proper dual orbit" unless simple_span(form, dual) == n
+  operators
 end
 
 def check_simple_failures(satori, path, proof, h)
@@ -138,7 +142,8 @@ def run_simple(satori)
       out, ok, audit = run(satori, "--audit", "--no-cache", path)
       abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == labels
       unit = copies == 1 ? "copy" : "copies"
-      puts "#{type} over #{real ? 'ℝ' : 'ℚ'} (#{source}) used #{copies} #{unit}, #{labels.size} proofs, #{(generate+audit).round(3)} s including replay"
+      field = proof[/^-> #{name} .*? : ([ℚℝ]) :=/, 1]
+      puts "#{type} over #{field} (#{source}) used #{copies} #{unit}, #{labels.size} proofs, #{(generate+audit).round(3)} s including replay"
       check_simple_failures(satori, path, proof, h) if copies == 3 && n == 21 && !real
     end
     out, ok, = run(satori, "discover-extension", "--simple", "--mixed", "--prove-minimal", "--max-copies", "2", input)

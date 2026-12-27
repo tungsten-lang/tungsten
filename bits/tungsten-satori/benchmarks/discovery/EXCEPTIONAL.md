@@ -650,6 +650,70 @@ coordinates. Applying the theorem to a new algebra requires supplying
 those structural data. The search leaves the minimum total dimension
 and the classification of all embeddings open.
 
+### Total dimension
+
+`discover-extension --prove-total FILE.sat` searches for a simple
+extension and checks its total dimension. Add `--mixed` to request
+the three-output construction. The earlier construction search still
+uses its bounded bracket grammar. The following lower bounds apply
+even when a competitor lies outside that grammar.
+
+The [restriction search](../../lib/ambient_extension.w) receives
+the bracket in its final coordinates, the marked embedding of H, and
+the matrices ρ of H on the input V. It computes the joint kernel of
+ad(H), then solves ad(h)X = Xρ(h) with K(h,Xv) = 0 for the trace
+pairing K. The latter constraint removes the marked copy of H when
+V is itself adjoint. The search accepts only a full invertible basis
+consisting of H, the fixed block and the recovered copies. The two
+inverse identities and the restriction of the bracket are checked
+on every coordinate. The benchmark independently computes the
+centralizer dimension. A residual module, degenerate trace restriction
+or a nontrivial endomorphism ring can defeat this search.
+
+**What the input forces.** Search for a linear combination of the
+identity and double adjoint actions that acts as the identity on H
+and zero on V. The generated `actionBound` uses this operator to
+combine separate coordinate readouts for the two embeddings. Each
+readout is arbitrary on the other subspace. The competitor need only
+provide the two actions, the linear coordinate laws and a finite frame.
+For the quartic and sextic the simple witnesses attain dim H + dim V.
+When the representations coincide, the operator cannot separate them.
+The fallback `inputBound` explicitly requires a joint independent
+embedding. Neither theorem prescribes the rest of the algebra.
+
+**What local bracket data force.** Choose module inputs u and scalar
+readouts p from the recovered basis. Try successively larger prefixes
+of whole copies. Extend the input columns with brackets [uᵢ,uⱼ]
+and the readout rows with pᵢ([uⱼ,−]), retaining independent directions.
+The resulting scalar response matrix R involves at most two nested
+brackets. The `realizes` theorem checks the complete weighted response
+tᵀRx on the witness. The `recover` theorem verifies an inverse by
+ring normalization. The [finite rank prelude](../../prelude/finite_rank.sat)
+proves by elimination that an identity matrix of order m cannot factor
+through n coordinates for n < m. The theorem `minimumTotal` applies
+this result to **any** realization with the same response, linear
+readouts, right-linear bracket and a finite frame. In particular the
+competitor needs no grading, trace, simplicity or assumed decomposition.
+
+The [benchmark](total_checks.rb) checks the following bounds. The
+second column uses H, its centralizer, and the recovered copies of V.
+
+| Input | Recovered dimensions | Input lower bound | Minimum with response |
+| --- | --- | ---: | ---: |
+| Quartic | 3 + 5 | 8 | 8 |
+| Sextic | 3 + 7 | 10 | 10 |
+| Cubic | 3 + 3 + 2×4 | 7 | 14 |
+| Mixed quartic over ℚ and ℝ | 3 + 3 + 3×5 | 8 | 21 |
+| Mixed determinant and its shear | 8 + 3 + 3×8 | 16 with independent inputs | 35 |
+| Quadratic with target 45 | 15 + 6 + 4×6 | 21 | 45 |
+
+The response is extracted from the witness. Agreement on these
+measurements is an extra condition. For example, the quartic admits
+an 8-dimensional simple witness even though its mixed response needs
+21 dimensions. Minimality for all mixed extensions with only nonzero
+outputs remains open. Failing to find a full-rank experiment supplies
+no impossibility result.
+
 ### Requiring an output dimension
 
 `--dimension D` restricts constructions to exactly D dimensions. Fix

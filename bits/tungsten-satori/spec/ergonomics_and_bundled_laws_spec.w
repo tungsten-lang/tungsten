@@ -1,3 +1,4 @@
+# spec: compiled large -- it proves five large preludes from source; the tree walker takes over 5 minutes and 2 GB.
 use ../lib/satori
 
 s = Session.new(".")

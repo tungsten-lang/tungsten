@@ -4,7 +4,7 @@ use ../lib/cinder
 # Model a generated wrapper, private inline helper, named TLS descriptor
 # and out-of-line fallback. None of the helper names are stable ABI.
 IMPORT_RUNTIME = <<~LLVM
-@__w_rt_bigint_cache = internal thread_local global [16 x i64] zeroinitializer, align 8
+@__w_rt_bigint_cache = internal thread_local global [9 x i64] zeroinitializer, align 8
 declare ptr @llvm.threadlocal.address.p0(ptr)
 declare ptr @malloc(i64)
 define internal i64 @slow(i64 %x) noinline {
@@ -66,7 +66,7 @@ LLVM
   cfg = CinderOptConfig.new(3)
   cfg.apply_arg("--full-lto")
   rt = cinder_compile_ll_a64(IMPORT_RUNTIME, true, cfg, false, true)
-  if rt.tbss_size != 128
+  if rt.tbss_size != 72
     raise "wrong size for the inline BigInt cache"
   bb = rt.build_bytes()
   ir = cinder_extract_lto_from_slice(bb, 0, bb.len)
@@ -103,8 +103,14 @@ LLVM
   if retained.index("declare i64 @w_rt_bigint_from_u64(") == nil
     raise "replaced an externally retained runtime function"
   merged = cinder_lto_merge_modules([IMPORT_CALLER, ir], true, cfg)
-  if merged.index("external thread_local global \[16 x i64\]") == nil || merged.index("internal thread_local global") != nil
-    raise "duplicated runtime TLS"
+  if merged.index("external thread_local global \[9 x i64\]") == nil || merged.index("internal thread_local global") != nil
+    raise "wrong imported runtime TLS declaration"
+  # A caller may import from an archive with a different pool layout.
+  other = IMPORT_RUNTIME.gsub("\[9 x i64\]", "\[16 x i64\]")
+  old = cinder_compile_ll_a64(other, true, cfg, false, true).build_bytes()
+  wider = cinder_extract_lto_from_slice(old, 0, old.len)
+  if wider == nil || wider.index("external thread_local global \[16 x i64\]") == nil
+    raise "lost archive TLS size during import"
   obj = cinder_compile_ll_a64(merged, true, cfg)
   if obj.sym_map["_w_rt_bigint_from_u64"] != nil || obj.sym_map[macho_mangle(CINDER_RT_ALIAS + "slow")] == nil
     raise "expected an inlined constructor calling the native slow path"
@@ -204,7 +210,7 @@ LLVM
 # register should not consume another register in the normal pool.
 -> check_pool_layout()
   ir = <<~LLVM
-    @__cinder_rt.__w_rt_bigint_cache = external thread_local global [16 x i64]
+    @__cinder_rt.__w_rt_bigint_cache = external thread_local global [9 x i64]
     declare ptr @llvm.threadlocal.address.p0(ptr)
     define void @copy(ptr %out, i64 %n) {
     entry:
@@ -243,6 +249,63 @@ LLVM
   if func.fast_slots == nil || func.fast_slots[func.val_slot[addr]] == nil
     raise "a hoisted TLS lookup spilled the live output address"
 
+# After inlining a runtime predicate the comparison can still have a
+# dead zext. Check both forms and guards that must stay in place.
+-> check_loop_guards()
+  ir = <<~LLVM
+    define void @guards(ptr %src, ptr %dst, i64 %n) {
+    entry:
+      br label %loop
+    loop:
+      %i = phi i64 [0, %entry], [%next, %step]
+      %p = getelementptr i64, ptr %src, i64 %i
+      %low = load i64, ptr %p
+      %a = getelementptr i64, ptr %p, i64 1
+      %x = load i64, ptr %a, align 8
+      %b = getelementptr i64, ptr %p, i64 2
+      %y = load i64, ptr %b
+      %fits = icmp ult i64 %x, %y
+      %wide = zext i1 %fits to i64
+      br i1 %fits, label %guard, label %skip
+    guard:
+      %valid = icmp ne i64 %low, 0
+      br i1 %valid, label %save, label %skip
+    save:
+      store i64 %low, ptr %dst
+      br label %step
+    skip:
+      br label %step
+    step:
+      %next = add i64 %i, 1
+      %more = icmp ult i64 %next, %n
+      br i1 %more, label %loop, label %done
+    done:
+      ret void
+    }
+  LLVM
+  simple = ir.gsub("%wide = zext i1 %fits to i64", "")
+  volatile = ir.gsub("%y = load", "%y = load volatile")
+  atomic = ir.gsub("load i64, ptr %a, align 8", "load atomic i64, ptr %a acquire, align 8")
+  shared = ir.gsub("store i64 %low", "store i64 %x")
+  live = ir.gsub("store i64 %low", "store i64 %wide")
+  split = ir.gsub("label %save, label %skip", "label %save, label %step")
+  phi = ir.gsub("skip:\n", "skip:\n  %reason = phi i64 \[0, %loop\], \[1, %guard\]\n")
+  [ir, simple, volatile, atomic, shared, live, split, phi].each ->(input)
+    info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+    src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+    func = ll_parse_function(input, src, info, info.fn_spans[0], false)
+    ll_pass_licm(func, info)
+    moved = input == ir || input == simple
+    first = func.blocks[func.blk_map["loop"]].insts
+    second = func.blocks[func.blk_map["guard"]].insts
+    if first[first.size() - 1].v0 != func.val_map[moved ? "valid" : "fits"]
+      raise "wrong first loop guard"
+    if second[second.size() - 1].v0 != func.val_map[moved ? "fits" : "valid"]
+      raise "wrong second loop guard"
+    if second.size() != (moved ? (input == ir ? 7 : 6) : 2)
+      raise "wrong field loads in loop guard"
+
+check_loop_guards()
 check_pool_layout()
 check_runtime_exports()
 check_runtime_imports()

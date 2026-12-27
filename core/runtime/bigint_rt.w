@@ -4,7 +4,7 @@
 
 # ==============================================================================
 # 1. Thread-Local BigInt Pool, Preinv Cache, & Scratch Workspaces
-#    @__w_rt_bigint_cache is a zero-filled 128-byte thread-local block.
+#    @__w_rt_bigint_cache is a zero-filled 72-byte thread-local block.
 #      +0:           optional pool pointer
 #      +8:           one-limb hot pointer, capacity implicit
 #      +16:          wide hot pointer
@@ -12,7 +12,7 @@
 #      +28:          capacity of the wide hot pointer when present (u32)
 #      +32..+47:     normalized odd word and inverse for exact division
 #      +48..+63:     previous key and inverse for ARM64 exact division
-#      +64..+127:    eight spare one-limb pointers
+#      +64:          head of the stack of up to eight spare one-limb blocks
 #    The optional 1936-byte pool holds wider buckets and scratch storage.
 #      +0:           optional ARM64 eight-limb inverse table pointer
 #      +16..+31:     count[16] (bucket zero lives in the inline cache)
@@ -201,7 +201,10 @@ fn __bi_push_spare_word(tls, b) (i64 i64) i64
     return __bi_discard_block(b)
   raw_store_u8(b, 0, 0)
   raw_store_u32(b, 4, 0)
-  raw_store_u64(tls, 64 + count * 8, b)
+  # A spare has no live aliases and its length is zero. Use its
+  # single unused limb for the link until it becomes live again.
+  raw_store_u64(b, 16, raw_load_u64(tls, 64))
+  raw_store_u64(tls, 64, b)
   raw_store_u8(tls, 24, count + 1)
   0
 
@@ -316,10 +319,9 @@ fn __bi_take_spare_word(tls) (i64) i64
   Tungsten.alwaysinline!
   count = raw_load_u8(tls, 24)
   if count != 0
-    slot = tls + 64 + (count - 1) * 8
-    b = raw_load_u64(slot, 0)
+    b = raw_load_u64(tls, 64)
     raw_store_u8(tls, 24, count - 1)
-    raw_store_u64(slot, 0, 0)
+    raw_store_u64(tls, 64, raw_load_u64(b, 16))
     raw_store_u16(b, 0, 1)
     return b
   __bi_alloc_fresh(1)
@@ -472,14 +474,12 @@ fn w_rt_bigint_release_thread_tls() i64
   word = raw_load_u64(slot, 8)
   if word != 0
     raw_free(word)
-  i = 0
-  # A take clears its spare slot. Clear the remaining occupied
-  # slots here so a thread with no spares need not touch that line.
-  count = raw_load_u8(slot, 24)
-  while i < count
-    raw_free(raw_load_u64(slot, 64 + i * 8))
-    raw_store_u64(slot, 64 + i * 8, 0)
-    i += 1
+  spare = raw_load_u64(slot, 64)
+  while spare != 0
+    link = raw_load_u64(spare, 16)
+    raw_free(spare)
+    spare = link
+  raw_store_u64(slot, 64, 0)
   # Drop all hot pointers and both inverse keys before releasing
   # workspaces. The workspace cleanup functions still need the pool.
   raw_store_u64(slot, 8, 0)

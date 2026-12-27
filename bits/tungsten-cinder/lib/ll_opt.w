@@ -3324,6 +3324,60 @@ LL_IPA_SC = i64[4]
     return false
   true
 
+# In a loop, test an available scalar before loading two more fields
+# just to compare them. Both guards must fail to the same block. Keep
+# the edges intact and sink only a private chain of ordinary reads.
+-> ll_sink_guard_loads(fn_ir, head, preds, uses)
+  ops = head.insts
+  n = ops.size()
+  return uses if n < 5
+  br = ops[n - 1]
+  # Inlined predicates can still have a dead widened copy before DCE.
+  pos = n - 2
+  pos -= 1 if ops[pos].op == :zext
+  cmp = ops[pos]
+  return uses if br.op != :cond_br || cmp.op != :icmp || br.k0 != LLOP_VAL || br.v0 != cmp.dst
+  return uses if cmp.k0 != LLOP_VAL || cmp.k1 != LLOP_VAL || br.v1 == br.v2 || br.v1 == head.id
+  next_block = fn_ir.blocks[br.v1]
+  return uses if next_block.insts.size() != 2 || preds[br.v1].size() != 1 || !next_block.phis.empty?()
+  test = next_block.insts[0]
+  tail = next_block.insts[1]
+  return uses if tail.op != :cond_br || tail.v2 != br.v2 || tail.v1 == tail.v2 || !fn_ir.blocks[br.v2].phis.empty?()
+  return uses if test.op != :icmp || test.k0 != LLOP_VAL || test.k1 != LLOP_IMM || test.v1 != 0
+  return uses if tail.k0 != LLOP_VAL || tail.v0 != test.dst || (test.pred != :ne && test.pred != :eq)
+
+  # Each comparison operand must be its own load, optionally preceded
+  # by its address calculation. Do not move atomic or volatile reads.
+  start = pos
+  side = 2
+  while side > 0
+    side -= 1
+    id = side == 1 ? cmp.v1 : cmp.v0
+    return uses if start < 2
+    load = ops[start - 1]
+    return uses if load.op != :load || load.dst != id || load.guarded_access?()
+    start -= 1
+    addr = ops[start - 1]
+    if addr.op == :gep && load.k0 == LLOP_VAL && load.v0 == addr.dst
+      start -= 1
+  return uses if start == 0 || ops[start - 1].dst != test.v0
+  uses = ll_count_uses(fn_ir) if uses == nil
+  return uses if uses[test.dst] != 1
+  if pos == n - 2
+    return uses if uses[cmp.dst] != 1
+  else
+    copy = ops[n - 2]
+    return uses if copy.k0 != LLOP_VAL || copy.v0 != cmp.dst || uses[copy.dst] != 0 || uses[cmp.dst] != 2
+  i = start
+  while i < pos
+    return uses if uses[ops[i].dst] != 1
+    i += 1
+  br.v0 = test.dst
+  tail.v0 = cmp.dst
+  head.insts = ops.slice(0, start) + [test, br]
+  next_block.insts = ops.slice(start, n - 1 - start) + [tail]
+  uses
+
 # An invariant address alone says nothing about the contents. Look at
 # every loop member, including the paths back through nested loops.
 # A call may reach an array through an alias or a global, even without
@@ -3459,6 +3513,14 @@ LL_IPA_SC = i64[4]
   # Inlining often introduces backward edges without a natural loop.
   # Avoid scanning every definition in that case.
   return nil if loops.size() == 0
+
+  # Reorder before recording definitions. The control flow and
+  # operand use counts stay the same, even for nested loops.
+  guard_uses = nil
+  loops.each ->(loop_info)
+    loop_info[2].each ->(member)
+      head = fn_ir.blocks[member]
+      guard_uses = ll_sink_guard_loads(fn_ir, head, preds, guard_uses)
 
   # Hoisting updates the defining block. Constant byte offsets remain
   # valid when their address calculation moves into the preheader.

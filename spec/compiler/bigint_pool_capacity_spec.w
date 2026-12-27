@@ -161,7 +161,24 @@ fn check_word_batch() i64
     ccall_nobox("w_rt_bigint_release", b)
     i += 1
   ccall_nobox("w_value_free", extra)
+  # Pop only part of the stack and overwrite each live limb. Pushing
+  # them back must preserve the untouched tail through teardown.
+  i = 0
+  while i < 3
+    b = ccall_nobox("w_rt_bigint_alloc_raw", 1) ## i64
+    raw_store_u64(saved, i * 8, b)
+    raw_store_u64(b, 16, -1)
+    i += 1
+  while i > 0
+    i -= 1
+    ccall_nobox("w_rt_bigint_release_if_live", raw_load_u64(saved, i * 8))
   ccall_nobox("w_rt_bigint_release_thread_tls")
+  ccall_nobox("w_rt_bigint_release_thread_tls")
+  word = ccall_nobox("w_rt_bigint_from_u64", -1) ## i64
+  fresh = word & 0x0000_FFFF_FFFF_FFFE
+  if raw_load_u16(fresh, 0) != 1 || raw_load_u32(fresh, 4) != 1 || raw_load_u64(fresh, 16) != -1
+    return 0
+  ccall_nobox("w_value_free", word)
   1
 
 # Start with the small pool alone. Exercise both the first and the

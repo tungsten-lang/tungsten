@@ -2495,6 +2495,9 @@ fn __bdiv_mod84_preinv(tls, d1, d0) (i64 i64 i64) i64
   dinv
 
 on arm64
+  # Usually the high word alone proves the partial dividend is
+  # smaller than the divisor. On a tie compare the next word at 10
+  # before deciding whether to saturate the quotient digit at 4.
   # Keep the remainder destination in x17, or zero for quotient only.
   # At the last digit, the low divisor pair times qhat is below B^3.
   # A nonzero x5 leaves at least B^3, so no borrow is possible and
@@ -2535,9 +2538,9 @@ on arm64
       ldr x7, [x1, #32]
       mov x2, #24
     1:
-      cmp x5, x10
-      sbcs xzr, x4, x11
-      b.hs 4f
+      cmp x4, x11
+      b.hs 10f
+    11:
       mul x13, x4, x3
       umulh x12, x4, x3
       adds x13, x13, x5
@@ -2608,6 +2611,10 @@ on arm64
       adcs x5, x5, x10
       adc x4, x4, x11
       b 2b
+    10:
+      b.hi 4f
+      cmp x5, x10
+      b.lo 11b
     4:
       ldr x13, [x1, x2]
       mov x12, #-1
@@ -2727,18 +2734,18 @@ fn __bdiv_shl4(dst, src, shift, carry) (i64 i64 i64 i64) i64
 # With eight and four significant limbs the quotient has four or
 # five limbs. Pass a constant null remainder slot so the inliner
 # removes the remainder allocation and right shift from this path.
-fn __bdiv_quotient_84(u, v) (i64 i64) i64
-  __bi_box(__bdiv_core_84(u, v, 0, 1))
+# Resolve TLS in the caller so an inlined release can share the address.
+fn __bdiv_quotient_84(u, v, cache) (i64 i64 i64) i64
+  __bi_box(__bdiv_core_84(u, v, 0, 1, cache))
 
 # Only shifted inputs need normalization. When requested, the remainder
 # goes in the low half of scratch even if the dividend is read directly.
 fn __bdiv_mag_div_84(u, v, r_out) (i64 i64 i64) i64
   Tungsten.alwaysinline!
-  __bdiv_core_84(u, v, r_out, 0)
+  __bdiv_core_84(u, v, r_out, 0, __bi_tls_slot(0))
 
-fn __bdiv_core_84(u, v, r_out, full_width) (i64 i64 i64 i64) i64
+fn __bdiv_core_84(u, v, r_out, full_width, cache) (i64 i64 i64 i64 i64) i64
   Tungsten.alwaysinline!
-  cache = __bi_tls_slot(0)
   tls = __bi_workspace(__bi_pool_from_cache(cache))
   un = u
   vn = v
@@ -4929,7 +4936,7 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
       if q63 != 0
         return (ccall_nobox("w_rt_bigint_finish_mag_sub", q63 ## i64) ## i64) + 0
     if as_sz == 8 && bs_sz == 4
-      return __bdiv_quotient_84(aa + 16, bb + 16)
+      return __bdiv_quotient_84(aa + 16, bb + 16, __bi_tls_slot(0))
     if bs_sz >= 4 && as_sz > 0 && (as_sz & 1) == 0 && bs_sz == (as_sz >> 1)
       if bs_sz < 16
         qt = __bdiv_mag_div_q_tri_cert(aa + 16, as_sz, bb + 16, bs_sz)
@@ -7590,7 +7597,7 @@ fn __bgmp_div_by_zero() i64
     aa = __bi_ptr(a)
     bb = __bi_ptr(b)
     if raw_load_i32(aa, 4) == 8 && raw_load_i32(bb, 4) == 4
-      return __bdiv_quotient_84(aa + 16, bb + 16)
+      return __bdiv_quotient_84(aa + 16, bb + 16, __bi_tls_slot(0))
   if __bgmp_both_ints?(a, b) != 0
     return __bgmp_tdiv_immediate(a, b)
   __bdiv_div_any(a, b)

@@ -55,6 +55,13 @@ if gap == nil || gap.forms.size != 3 || gap.jacobi.samples.size != 6
   raise "missing Jacobi constraints"
 if gap.target.rows != [{2 => [-3,10]},{1 => [3,20]},{0 => [-3,10]}]
   raise "incorrect residual Gram matrix"
+if gap.string_scales() != [Q_ONE,Q_ONE,Q_ONE,Q_ONE]
+  raise "failed to identify the original cubic string"
+scaled = [[{}, {0 => [2,3]}, {1 => [8,3]}, {2 => Q_ONE}],
+          [{1 => [3,2]}, {2 => [1,2]}, {3 => Q_ONE}, {}],rho[2]]
+other = MetricGap.new("scaled","scaledStab",TY_RAT_SINGLETON,[],scaled).discover()
+if other == nil || other.string_scales() != [[1,8],[1,4],Q_ONE,Q_ONE]
+  raise "did not transport the lowering coefficients"
 rho[1][0] = {}
 if MetricGap.new("bad","badStab",TY_RAT_SINGLETON,[],rho).discover() != nil
   raise "accepted a broken pairing"

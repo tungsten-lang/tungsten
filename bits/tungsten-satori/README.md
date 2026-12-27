@@ -548,9 +548,12 @@ embeddings of the stabilizer and its input module. It uses no bracket
 measurements or target dimension. The [input minima](benchmarks/discovery/EXCEPTIONAL.md#independent-inputs)
 include 16 for the traceless determinant and 21, 28, 36 and 45 for
 split quadratics in six through nine variables. For the binary cubic
-discriminant it proves 14 in metric coordinates. Passing from an arbitrary
-simple extension to those coordinates still uses representation theory
-outside the kernel.
+discriminant it proves [a minimum of 14](benchmarks/discovery/EXCEPTIONAL.md#the-binary-cubic)
+among finite-dimensional simple Lie algebras carrying the marked split
+sl₂ action. The proof constructs the Killing form and a second string of
+four vectors. The [sl₂ prelude](prelude/algebra/sl2_complete.sat) also
+proves that every invariant subspace has an invariant complement over ℚ
+and ℝ.
 
 The [decomposition prelude](prelude/algebra/lie_decomposition.sat)
 constructs the Killing pairing over ℚ and ℝ from a finite dual frame.
@@ -633,6 +636,8 @@ SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
   /tmp/satori --audit --no-cache /tmp/total.sat
 /tmp/satori discover-extension --prove-input "$D/tensor_adjoint.sat" > /tmp/input.sat &&
   /tmp/satori --audit --no-cache /tmp/input.sat
+/tmp/satori discover-extension --prove-input "$D/tensor_cubic.sat" > /tmp/cubic.sat &&
+  /tmp/satori --audit --no-cache /tmp/cubic.sat
 /tmp/satori discover-extension --mixed --unrestricted --prove-minimal "$D/tensor_quartic.sat" > /tmp/plane.sat &&
   /tmp/satori --audit --no-cache /tmp/plane.sat
 /tmp/satori discover-extension --mixed --equivariant --prove-impossible "$D/tensor_cubic.sat" > /tmp/ordered.sat &&

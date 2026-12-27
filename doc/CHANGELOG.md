@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The bootstrap VM keeps quotes in strings** — it removed the quotes of a
+  string like `"' and '"` twice.
 - **`compile-batch` needs less than half the memory** — a worker kept what it
   had allocated for every program of its share, and a share with many programs
   that use a large library grew to 12.5 GB. A worker past 1 GB now hands the

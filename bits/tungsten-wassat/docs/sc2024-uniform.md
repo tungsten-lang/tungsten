@@ -1,28 +1,49 @@
 # SC2024 with one Wassat build and direct DRAT
 
-The [fresh ledger](sc2024-uniform.json) contains 311 checked results,
-including 152 SAT models and 159 direct DRAT proofs. The target is the
+The [fresh ledger](sc2024-uniform.json) contains 313 checked results,
+including 152 SAT models and 161 direct DRAT proofs. The target is the
 [358 previously decided inputs](sc2024-review.md) in the 400-input
 main track. Only results from the pinned build and configuration count.
 
-| Result | Checked | Added since the 303-result run | Remaining | Longest solver run (s) |
+| Result | Checked | Added since the 311-result run | Remaining | Longest solver run (s) |
 | --- | ---: | ---: | ---: | ---: |
 | SAT models | 152 | 0 | 0 | 4196.833 |
-| Direct DRAT proofs | 159 | 8 | 47 | 1806.290 |
+| Direct DRAT proofs | 161 | 2 | 45 | 3538.745 |
 
-The latest pass verified 8 of the 55 outstanding inputs. Wassat generated
-6 of these proofs during this pass. It had already written the other two
-when a power stop interrupted their checks in the previous pass.
-All 152 eligible SAT models passed independent checking earlier.
-The longest SAT run was `j3045_4_gmto_b`.
+## Latest pass
 
-## Newly verified proofs
+Wassat wrote two more proofs within 5,000 seconds per input. A power
+interruption stopped both checks. The harness matched each saved proof
+and solver output to the hashes recorded at generation, then restarted
+`drat-trim -w` from the beginning. Both proofs passed against the
+original CNFs. Solver time includes proof output. Replay is timed separately.
 
-The solver time includes writing the proof. Replay runs separately.
-For interrupted checks, the harness retained the original proof and
-solver output, matched both against the recorded hashes and restarted
-`drat-trim -w` from the beginning on the original CNF. The last column
-identifies what interrupted the earlier check.
+| Input | Wassat mode | Solver (s) | Completed replay (s) |
+| --- | --- | ---: | ---: |
+| `SGI_30_60_19_60_6-dir.shuffled-as.sat03-112` | `heavy` | 1069.662 | 1251.788 |
+| `IBM_FV_2004_rule_batch_1_31_1_SAT_dat.k40.debugged` | `heavy` | 3538.745 | 527.055 |
+
+Of the 47 inputs outstanding at the start of this pass, 45 still
+need direct DRAT proofs. Each input appears once, using its latest
+attempt. Resource interruptions do not count as timeouts.
+
+| Outstanding | Inputs |
+| --- | ---: |
+| Unattempted this pass | 42 |
+| Stopped for power or memory | 3 |
+| Reached the 5,000-second limit | 0 |
+
+The memory guard stopped `string_compare_safety_cbmc_unwinding_900`.
+The loss of external power interrupted `g2-hwmcc15deep-6s161-k17`
+and `sokoban-p16.sas.ex.15-sc2016`. None of the three had finished
+writing a proof.
+
+## Proofs added between 303 and 311 results
+
+The previous pass added six newly generated proofs and completed the
+interrupted checks for `bmc_QICE_snp_vld_30` and `urq45`. In each of
+the four interrupted checks, the harness verified the original hashes
+before restarting replay.
 
 | Input | Wassat mode | Solver (s) | Completed replay (s) | Interruption |
 | --- | --- | ---: | ---: | --- |
@@ -34,18 +55,6 @@ identifies what interrupted the earlier check.
 | `urq45` | `heavy` | 454.811 | 1066.786 | Power |
 | `g2-hwmcc15deep-bob12s02-k16` | `heavy` | 1800.913 | 847.882 | Disk space |
 | `bvsub_19952.smt2` | `heavy` | 1806.290 | 2178.741 | Disk space |
-
-All 47 outstanding inputs require direct DRAT proofs. The counts below
-refer to distinct inputs in this pass. The harness stopped searches
-when temporary proof files left too little free space. Those inputs
-need fresh runs to measure performance against the competition limit.
-
-| Outstanding at the end of the pass | Inputs |
-| --- | ---: |
-| Interrupted during search or proof generation for disk space | 13 |
-| Finished writing the proof, awaiting verification | 0 |
-| Reached the 5,000-second limit | 0 |
-| Unattempted this pass | 34 |
 
 ## Earlier knight's tour checks
 
@@ -91,7 +100,7 @@ It checks CDCL and BVA proofs with `drat-trim -w` and structural proofs
 with [the forward checker](../competition/check_extensions.cpp), using
 `--guards` for case splits. Only a successful independent check counts.
 The harness keeps all model outputs and replay reports. It also retains
-the 27 proof files of at most 2 MiB as written and the 6 larger proofs
+the 27 proof files of at most 2 MiB as written and the 8 larger proofs
 whose checks resumed after an interruption. Other traces are temporary.
 Their replay receipts can be audited. Repeating those checks requires
 regenerating the proofs.

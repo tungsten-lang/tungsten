@@ -2770,6 +2770,30 @@
     "verified": "s VERIFIED UNSAT (361519 additions, 9072 RAT)"
   },
   {
+    "instanceid": "6f4df706246d29bf38adadd274fadab3",
+    "input_sha256": "ebbd85727f9641ea6bcff24d45f97665ade37222065a4c2785940ceb738d5092",
+    "config_sha256": "d14f31edaa9de148f70973ed3069bfd981a1938c7b45619531c35a926dfbc278",
+    "solver_sha256": "a785915779705158362ad5092861851a1a7a3330ed3a180f175bdcd1a086f099",
+    "rc": 20,
+    "wall": 1069.661623,
+    "mode": "heavy",
+    "output_sha256": "866dd85e26d0cf659f05fce44c59f7cb14acad76df7e674fb3e328a8ce1587dd",
+    "result": "unsat",
+    "proof_sha256": "063c1d5d7d95f30afee68555b34189601b60244c4d907ae70e6bb145e9d71d4c",
+    "proof_bytes": 5481969705,
+    "written": 5481969705,
+    "compressed": false,
+    "checker": "drat-trim",
+    "checker_sha256": "cdc538a6b65537b47e4c95a99ae3759768b7c708b72ffecd59e8b36ac94c184b",
+    "checker_args": [
+      "-w"
+    ],
+    "replay_s": 1251.787696,
+    "report_sha256": "9c3c3a1924efcd49fe0d2857cb9bf0fb47aa64220b89c10f147ab9ecca3192b7",
+    "verified": "s VERIFIED",
+    "recovered_trial_sha256": "0f9bc7ad7196c1b41d851c3798b52bede31e9bfda5a2c1ebc601cc9563cbaf39"
+  },
+  {
     "instanceid": "6f7a0e1cf94b6b26eafc08a827a692ce",
     "input_sha256": "120a3c545b58ea245e3503a2e565a74053ba36582f44c07d311c5b235696ac80",
     "config_sha256": "d14f31edaa9de148f70973ed3069bfd981a1938c7b45619531c35a926dfbc278",
@@ -3816,6 +3840,30 @@
     "replay_s": 0.003508,
     "report_sha256": "2e981a69fb10a8a7a0eca8d23519a2053834c6e6f612fee529b847d1407f2de4",
     "verified": "500 4506 500"
+  },
+  {
+    "instanceid": "a552a058e6376a36b1f1b2724f228364",
+    "input_sha256": "89c7d5cda7fff12db8817325c987cc15c7494b7ae0fd78a81232fff98e17d2ca",
+    "config_sha256": "d14f31edaa9de148f70973ed3069bfd981a1938c7b45619531c35a926dfbc278",
+    "solver_sha256": "a785915779705158362ad5092861851a1a7a3330ed3a180f175bdcd1a086f099",
+    "rc": 20,
+    "wall": 3538.745448,
+    "mode": "heavy",
+    "output_sha256": "11a7628cf19a00751d87d8e148e1fc4a4d98b7599f3cafd79f782da3bdadf735",
+    "result": "unsat",
+    "proof_sha256": "0eeae329bafc41e91b18ed023635a33da4219f97aec9be64c880bfe14e5866ad",
+    "proof_bytes": 3351233155,
+    "written": 3351233155,
+    "compressed": false,
+    "checker": "drat-trim",
+    "checker_sha256": "cdc538a6b65537b47e4c95a99ae3759768b7c708b72ffecd59e8b36ac94c184b",
+    "checker_args": [
+      "-w"
+    ],
+    "replay_s": 527.054548,
+    "report_sha256": "814254a008ec2e6963d3d0d1736c125039b8521b44ed032acf5ac43d3d5b3850",
+    "verified": "s VERIFIED",
+    "recovered_trial_sha256": "518d9bf827db60f96a501ab824bac86ff4c567212f2eb49e3aaaa6c85db32885"
   },
   {
     "instanceid": "a58b8a5eb61d3110d9fa36a03de588d2",

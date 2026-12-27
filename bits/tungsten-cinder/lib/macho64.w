@@ -79,6 +79,7 @@ MACHO_ARM64_RELOC_ADDEND            = 10
     @lto_payload = ByteBuf.new(0)
     @bss_size = 0
     @tbss_size = 0
+    @tbss_align = 8
 
     @sym_names = []
     @sym_bind = []
@@ -143,6 +144,7 @@ MACHO_ARM64_RELOC_ADDEND            = 10
   # Define a zero-initialized thread-local variable: reserves `size` bytes in `__thread_bss`
   # and registers a 24-byte descriptor `{ __tlv_bootstrap, 0, sym$tlv$init }` in `__thread_vars`!
   -> alloc_tls_bss(ir_name, size, align_pow2 = 8, binding = MSYM_LOCAL)
+    @tbss_align = align_pow2 if align_pow2 > @tbss_align
     @tbss_size = macho_align_up(@tbss_size, align_pow2)
     tb_off = @tbss_size
     sz = size > 0 ? size : 1
@@ -306,9 +308,9 @@ MACHO_ARM64_RELOC_ADDEND            = 10
     bss_vaddr = cur_vaddr
     cur_vaddr = macho_align_up(cur_vaddr + @bss_size, 16)
 
-    tbss_vaddr = cur_vaddr
+    tbss_vaddr = macho_align_up(cur_vaddr, @tbss_align)
     if has_tls
-      cur_vaddr = macho_align_up(cur_vaddr + @tbss_size, 16)
+      cur_vaddr = macho_align_up(tbss_vaddr + @tbss_size, 16)
 
     seg_vmsize = cur_vaddr
 
@@ -563,7 +565,7 @@ MACHO_ARM64_RELOC_ADDEND            = 10
       out.put_u64_le(tbss_vaddr)
       out.put_u64_le(@tbss_size)
       out.put_u32_le(0)
-      out.put_u32_le(4)
+      out.put_u32_le(BitOps.trailing_zeros_u64(@tbss_align ## u64))
       out.put_u32_le(0)
       out.put_u32_le(0)
       out.put_u32_le(0x12)

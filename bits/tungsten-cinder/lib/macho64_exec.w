@@ -1818,6 +1818,8 @@ MACHO_SHA256_FN_PTR = i64[3]
     tvars_buf  = ByteBuf.new(256)
     tdata_buf  = ByteBuf.new(256)
     tbss_total = 0
+    tbss_align = 8
+    tdata_align = 16
     bss_total  = 0
 
     oi = 0
@@ -1913,6 +1915,7 @@ MACHO_SHA256_FN_PTR = i64[3]
             cinder_raw_memcpy(tvars_buf.raw_ptr() + tvars_buf.len, obj.bb.raw_ptr() + obj.base_off + sec.foff, sec.size)
             tvars_buf.len += sec.size
         elsif k == MEXEC_TDATA
+          tdata_align = sec.align_pow2 if sec.align_pow2 > tdata_align
           tdata_buf.align_to(sec.align_pow2 < 8 ? 8 : sec.align_pow2, 0)
           sec.out_off = tdata_buf.len
           if sec.size > 0
@@ -1921,6 +1924,7 @@ MACHO_SHA256_FN_PTR = i64[3]
             tdata_buf.len += sec.size
         elsif k == MEXEC_TBSS
           al_tb = sec.align_pow2 < 8 ? 8 : sec.align_pow2
+          tbss_align = al_tb if al_tb > tbss_align
           tbss_total = macho_align_up(tbss_total, al_tb)
           sec.out_off = tbss_total
           tbss_total += sec.size
@@ -2066,14 +2070,17 @@ MACHO_SHA256_FN_PTR = i64[3]
         tvars_vaddr = data_seg_vmaddr + (cur_df - data_seg_foff)
         cur_df += tvars_buf.len
       if tdata_buf.len > 0
-        cur_df = macho_align_up(cur_df, 16)
+        # The zero-fill offsets are relative to the start of the
+        # combined TLS template when initialized data is present.
+        tdata_align = tbss_align if tbss_align > tdata_align
+        cur_df = macho_align_up(cur_df, tdata_align)
         tdata_foff = cur_df
         tdata_vaddr = data_seg_vmaddr + (cur_df - data_seg_foff)
         cur_df += tdata_buf.len
 
       cur_dv = data_seg_vmaddr + (cur_df - data_seg_foff)
       if tbss_total > 0
-        cur_dv = macho_align_up(cur_dv, 16)
+        cur_dv = macho_align_up(cur_dv, tbss_align)
         tbss_vaddr = cur_dv
         cur_dv += tbss_total
       if bss_total > 0
@@ -2714,9 +2721,9 @@ MACHO_SHA256_FN_PTR = i64[3]
       if tvars_buf.len > 0
         macho_emit_sec64(out, "__thread_vars", "__DATA", tvars_vaddr, tvars_buf.len, tvars_foff, 3, 0x13, 0, 0)
       if tdata_buf.len > 0
-        macho_emit_sec64(out, "__thread_data", "__DATA", tdata_vaddr, tdata_buf.len, tdata_foff, 4, 0x11, 0, 0)
+        macho_emit_sec64(out, "__thread_data", "__DATA", tdata_vaddr, tdata_buf.len, tdata_foff, BitOps.trailing_zeros_u64(tdata_align ## u64), 0x11, 0, 0)
       if tbss_total > 0
-        macho_emit_sec64(out, "__thread_bss", "__DATA", tbss_vaddr, tbss_total, 0, 4, 0x12, 0, 0)
+        macho_emit_sec64(out, "__thread_bss", "__DATA", tbss_vaddr, tbss_total, 0, BitOps.trailing_zeros_u64(tbss_align ## u64), 0x12, 0, 0)
       if bss_total > 0
         macho_emit_sec64(out, "__bss", "__DATA", bss_vaddr, bss_total, 0, 4, 0x01, 0, 0)
 

@@ -1,19 +1,39 @@
 # SC2024 with one Wassat build and direct DRAT
 
-The [fresh ledger](sc2024-uniform.json) contains 195 checked results,
-including 96 SAT models and 99 direct DRAT proofs. The target is the
+The [fresh ledger](sc2024-uniform.json) contains 303 checked results,
+including 152 SAT models and 151 direct DRAT proofs. The target is the
 [358 previously decided inputs](sc2024-review.md) in the 400-input
 main track. Only new measurements with the pinned build and configuration
-count here. The longest checked invocation took 300.226 seconds for
-`ITC2021_Early_3.xml`. The longest checked proof generation took 53.391
-seconds for `x9-10096.sat`. Seven small hardware comparisons
-previously checked by exhaustive enumeration now have direct DRAT proofs.
+count here.
 
-Of the 163 remaining inputs, 158 have yet to run. Disk or power limits
-interrupted search on `g2-hwmcc15deep-6s161-k17`, `j3037_1_mdd_b`,
-`mp1-Nb5T15` and `lru_6`, and replay on `lec_mult_CvK_11x11`. No trial
-reached the competition timeout. The queue favored smaller inputs, so
-these timings describe only the completed set.
+| Result | Checked | Added since the 195-result run | Remaining | Longest solver run (s) |
+| --- | ---: | ---: | ---: | ---: |
+| SAT models | 152 | 56 | 0 | 4196.833 |
+| Direct DRAT proofs | 151 | 52 | 55 | 1379.510 |
+
+The latest pass verified 108 of the 163 outstanding inputs. All 152
+eligible SAT models now pass independent checking. The longest SAT run,
+`j3045_4_gmto_b`, finished with 803 seconds to spare. The 52 new proofs
+include all 13 linked-list cases and the last eight small hardware
+comparisons. The longest proof generation was the software-equivalence
+check on `post-cbmc-aes-ee-r3-noholes`.
+
+All 55 remaining inputs need direct DRAT proofs. The power guard stopped
+the queue after 116 distinct attempts. No attempt reached 5,000 seconds.
+
+| Status at the stop | Inputs |
+| --- | ---: |
+| Wassat finished writing the proof, but independent replay did not finish | 2 |
+| Search or proof generation interrupted | 6 |
+| Not reached in this pass | 47 |
+
+The two uncounted proofs are for `bmc_QICE_snp_vld_30` (395.421 seconds)
+and `urq45` (454.811 seconds). The harness retained both original traces
+and solver outputs. Their sizes and digests matched the generation records
+before replay restarted. A second power stop interrupted both checks.
+The six interrupted runs were `VanDerWaerden_2-3-14_186`, `mulhs016-sc2009`,
+`Schur_161_5_d38`, `bphp_p23_h22`, `bvsub_19952.smt2` and
+`string_compare_safety_cbmc_unwinding_900`.
 
 ## Resumed proof checks
 
@@ -59,7 +79,7 @@ It checks CDCL and BVA proofs with `drat-trim -w` and structural proofs
 with [the forward checker](../competition/check_extensions.cpp), using
 `--guards` for case splits. Only a successful independent check counts.
 The harness keeps all model outputs and replay reports. It also retains
-the 24 proof files of at most 2 MiB as written and the two restored
+the 26 proof files of at most 2 MiB as written and the two restored
 proofs. Other traces are temporary. Their replay receipts can be
 audited, but repeating those checks requires regenerating the proofs.
 

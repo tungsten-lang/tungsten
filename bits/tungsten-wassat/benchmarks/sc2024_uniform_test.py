@@ -20,7 +20,7 @@ class UniformTest(unittest.TestCase):
         missing = uniform.audit(self.rows)
         self.assertEqual(len(self.rows) + len(missing), 358)
         self.assertEqual(len(uniform.audit([])), 358)
-        self.assertEqual(Counter(r["result"] for r in self.rows), {"sat": 96, "unsat": 99})
+        self.assertEqual(Counter(r["result"] for r in self.rows), {"sat": 152, "unsat": 151})
         self.assertIn(self.model["instanceid"], uniform.audit([self.packed]))
 
     def test_incompatible_trials(self):

@@ -557,6 +557,13 @@ vectors. The [sl₂ prelude](prelude/algebra/sl2_complete.sat) also
 proves that every invariant subspace has an invariant complement over ℚ
 and ℝ.
 
+For a single split sl₂ string, [exact descent](lib/sl2_conic.w) on
+the trace form finds generators without a coefficient height cutoff.
+The quartic, sextic and [decic](benchmarks/discovery/tensor_decic.sat)
+examples attain dimensions 8, 10 and 14. Their source-coordinate proofs
+use injectivity of the input module and derive the independence of the
+two summands using a [finite rank argument](prelude/algebra/sl2_rank.sat).
+
 The [decomposition prelude](prelude/algebra/lie_decomposition.sat)
 constructs the Killing pairing over ℚ and ℝ from a finite dual frame.
 It proves the commutator expansions and cyclicity of the triple trace.
@@ -640,6 +647,8 @@ SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
   /tmp/satori --audit --no-cache /tmp/input.sat
 /tmp/satori discover-extension --prove-input "$D/tensor_cubic.sat" > /tmp/cubic.sat &&
   /tmp/satori --audit --no-cache /tmp/cubic.sat
+/tmp/satori discover-extension --prove-input "$D/tensor_decic.sat" > /tmp/decic.sat &&
+  /tmp/satori --audit --no-cache /tmp/decic.sat
 /tmp/satori discover-extension --mixed --unrestricted --prove-minimal "$D/tensor_quartic.sat" > /tmp/plane.sat &&
   /tmp/satori --audit --no-cache /tmp/plane.sat
 /tmp/satori discover-extension --mixed --equivariant --prove-impossible "$D/tensor_cubic.sat" > /tmp/ordered.sat &&

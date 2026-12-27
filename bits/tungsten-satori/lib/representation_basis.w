@@ -37,9 +37,8 @@
       expr = {}
       row.each -> (i,c) poly_add_scaled!(expr,axes[i],c)
       expr
-    # A linear substitution preserves degree. For the direct input
-    # domain (at most eight variables and degree four), even a dense
-    # intermediate homogeneous form has at most 330 distinct terms.
+    # A linear substitution preserves degree. With eleven variables
+    # and degree four, a homogeneous form has at most 1001 terms.
     terms = []
     p.each -> (id,q)
       m = g.ctx.monos[id]
@@ -523,7 +522,7 @@
   ro :trace, :original, :initial, :pruned, :symmetric, :spectra, :skipped
   ro :permuted, :prefixes
 
-  -> new(@g,@source,@height = nil,cubic = false)
+  -> new(@g,@source,@height = nil,input = false)
     @probes = 0
     @frames = 0
     @reused = 0
@@ -539,7 +538,8 @@
     @n = @g.dim
     @initial = PolynomialModule.new(@g,@source)
     @original = PolynomialStabilizer.new(@initial,@g.ctx).solve()
-    @cubic = cubic && @n == 4 && @original.free.size == 3
+    @string = @n >= 4 && @original.free.size == 3
+    @ordered = input && @string
     @trace = StabilizerTrace.new(@original)
     @frontier = DiscoveryFrontier.new(self)
 
@@ -555,7 +555,7 @@
         out.push([orientation+base.to_s,2+base])
     if @original.free.size == 3
       out.push(["spectrum",6])
-    if @cubic
+    if @string
       out.push(["nilpotent",7])
     if @original.free.size > 0
       out.push(["rational",7])
@@ -639,51 +639,12 @@
         q = q_add(q,q_mul(c,y[i]))
     q
 
-  # On the cubic representation tr(A²) cuts out the nilpotent cone.
-  # Intersect each rational pencil with the cone by solving for the
-  # remaining coefficient exactly. Its height need not be small.
+  # For a split sl2 string the trace form cuts out the nilpotent cone.
+  # A single rational point suffices. The subsequent ladder checks also
+  # guard against unrelated three-dimensional stabilizers.
   -> nilpotent()
-    3.times -> (i)
-      axis = {i => Q_ONE}
-      if q_zero?(@trace.value(axis)) && ladder(axis)
-        return true
-    stream = RationalDirections.new(2)
-    test = -> (v) cone(v)
-    h = 1
-    while h <= (@height || 16)
-      if stream.visit(h,test)
-        return true
-      if @exhausted
-        return false
-      h += 1
-    false
-
-  -> cone(v)
-    3.times -> (i)
-      axis = {i => Q_ONE}
-      u = {}
-      v.each -> (j,q) u[(i+1+j)%3] = q
-      a = @trace.value(axis)
-      b = @trace.pair(u,axis)
-      c = @trace.value(u)
-      if q_zero?(a)
-        if q_zero?(b)
-          next
-        roots = [q_div(q_neg(c),q_add(b,b))]
-      else
-        disc = q_sub(q_mul(b,b),q_mul(a,c))
-        r = q_zero?(disc) ? Q_ZERO : form_square_root(disc)
-        if r == nil
-          next
-        roots = [q_div(q_sub(r,b),a)]
-        if !q_zero?(r)
-          roots.push(q_div(q_neg(q_add(r,b)),a))
-      roots.each -> (s)
-        x = u.dup()
-        poly_add_scaled!(x,axis,s)
-        if ladder(x)
-          return true
-    false
+    e = Sl2Conic.new().point(@trace)
+    e != nil && ladder(e)
 
   -> act_on(matrix,v)
     out = {}
@@ -693,30 +654,31 @@
         out[i] = q
     out
 
-  # Complete E to an opposite nilpotent F by subtracting its trace
-  # projection. Scale to tr(EF) = 10. A lowest vector and successive
-  # divided raises give the four columns, with no eigenvalue search.
+  # Complete E to an opposite nilpotent F in a rational pencil.
+  # On a string of length n, tr(EF) = sum k(n-k) = binomial(n+1,3).
+  # Normalize to that trace and check every raise and lower.
   -> ladder(e)
     raise_op = element(e)
+    norm = @n*(@n*@n-1) / 6
     3.times -> (i)
       f = {i => Q_ONE}
       t = @trace.pair(e,f)
       if q_zero?(t)
         next
       poly_add_scaled!(f,e,q_neg(q_div(@trace.value(f),q_add(t,t))))
-      lower = element(poly_scale(f,q_div([10,1],t)))
+      lower = element(poly_scale(f,q_div([norm,1],t)))
       sys = LinearConstraints.new()
       lower.each_with_index -> (row,j) sys.eliminate(row.dup(),j)
-      if sys.pivots.size != 3
+      if sys.pivots.size+1 != @n
         next
-      cols = sys.kernel(4)
-      while cols.size < 4
+      cols = sys.kernel(@n)
+      while cols.size < @n
         k = cols.size
-        v = poly_scale(act_on(raise_op,cols[k-1]),[1,4-k])
+        v = poly_scale(act_on(raise_op,cols[k-1]),[1,@n-k])
         if v.empty?() || act_on(lower,v) != poly_scale(cols[k-1],[k,1])
           break
         cols.push(v)
-      if cols.size == 4 && act_on(raise_op,cols[3]).empty?() && accept(cols)
+      if cols.size == @n && act_on(raise_op,cols[@n-1]).empty?() && accept(cols)
         return true
     false
 
@@ -870,12 +832,13 @@
       if err.to_s.starts_with?("roots: ")
         return false
       raise err
-    # Free matrix entries depend on axis order. Put the four simple
+    # Free matrix entries depend on axis order. Put the simple
     # weight lines in string order before fitting a bracket, composing
     # with the current chart so the witness still maps to the input.
-    if @cubic && @system.kind == "A1"
+    if @ordered && @system.kind == "A1"
       weights = @system.coroots[0]
-      chain = [[-3,1],Q_NEG_ONE,Q_ONE,[3,1]]
+      chain = []
+      @n.times -> (i) chain.push([2*i+1-@n,1])
       if weights != chain && weights != chain.reverse && chain.all?(-> (q) weights.include?(q))
         order = chain.map(-> (q) weights.index(q))
         if accept(order.map(-> (i) cols == nil ? {i => Q_ONE} : cols[i]))
@@ -939,8 +902,10 @@
     if @trace.squares != nil
       return nil
     script = @frontier.solve(Goal.new([],[],mk_nat(0)))
-    # The cubic input theorem transports both embeddings, including
+    # The input theorem transports both embeddings, including
     # when the discovered weight coordinates were already in place.
-    if script != nil && @cubic && @chart == nil
-      @chart = RationalBasis.new([{0 => Q_ONE},{1 => Q_ONE},{2 => Q_ONE},{3 => Q_ONE}]).solve()
+    if script != nil && @ordered && @chart == nil
+      unit = []
+      @n.times -> (i) unit.push({i => Q_ONE})
+      @chart = RationalBasis.new(unit).solve()
     script == nil ? nil : self

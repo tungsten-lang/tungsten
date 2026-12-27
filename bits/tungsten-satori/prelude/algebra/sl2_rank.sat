@@ -1,0 +1,189 @@
+import algebra.sl2
+
+-- Extend a whole family of functionals from the image of a map.
+-- At each pivot, remove the last observed coordinate from the target.
+-- Redundant observations need no pivot.
++ rank.extend.rat (mix : ℚ → ℚ → α → α → α) (p : ℕ → α → ℚ)
+    (lp : ∀ i a b x y, p i (mix a b x y) = a*p i x + b*p i y)
+    (send : (ℕ → ℚ) → α)
+    (ls : ∀ a b x y, send (fun j => a*x j + b*y j) = mix a b (send x) (send y)) (n : ℕ) :
+    ∀ f : (ℕ → ℚ) → (ℕ → ℚ) → ℚ,
+    (∀ t a b x y, f t (fun j => a*x j + b*y j) = a*f t x + b*f t y) →
+    (∀ x, (∀ i < n, p i (send x) = 0) → ∀ t, f t x = 0) →
+    ∃ g : (ℕ → ℚ) → α → ℚ, (∀ t a b u v, g t (mix a b u v) = a*g t u + b*g t v) ∧
+      ∀ t x, g t (send x) = f t x
+  induction n with f lin kill n ih f lin kill
+  · use (fun t z => (0 : ℚ))
+    constructor
+    · intro t a b u v
+      ring
+    intro t x
+    rw [kill x (by intro i hi; omega) t]
+  rw [succ_eq_add_one.nat] at kill
+  by_cases pivot : ∃ v, (∀ i < n, p i (send v) = 0) ∧ p n (send v) ≠ 0
+  · obtain ⟨v,zero,live⟩ := pivot
+    set q := fun t => f t v * (1/p n (send v)) with hq
+    set r := fun t x => f t x - q t * p n (send x) with hr
+    have lr : ∀ t a b x y, r t (fun j => a*x j + b*y j) = a*r t x + b*r t y := by
+      intro t a b x y
+      simp only [hr,lin,ls,lp] <;> ring
+    have kr : ∀ x, (∀ i < n, p i (send x) = 0) → ∀ t, r t x = 0 := by
+      intro x small t
+      set c := -(p n (send x)) * (1/p n (send v)) with hc
+      have vanish : ∀ i < n+1, p i (send (fun j => 1*x j + c*v j)) = 0 := by
+        intro i hi
+        rw [ls,lp]
+        by_cases eq : i = n
+        · rw [eq,hc]
+          linear_combination -(p n (send x))*(mul_inv_cancel.rat (p n (send v)) live)
+        rw [small i (by omega),zero i (by omega)]
+        ring
+      have h := kill (fun j => 1*x j + c*v j) vanish t
+      rw [lin,hc] at h
+      rw [hr,hq]
+      linear_combination h
+    obtain ⟨g,lg,ok⟩ := ih r lr kr
+    use (fun t z => g t z + q t*p n z)
+    constructor
+    · intro t a b u w
+      rw [lg,lp]
+      ring
+    intro t x
+    rw [ok,hr]
+    ring
+  apply ih f lin
+  intro x small
+  apply kill x
+  intro i hi
+  by_cases eq : i = n
+  · rw [eq]
+    by_contra live
+    apply pivot
+    exact ⟨x,small,live⟩
+  exact small i (by omega)
+
+-- The zero kernel condition is needed only on the first m coordinates.
++ rank.inject.rat (mix : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (V : sl2.Space.rat mix o c) (n m : ℕ) (D : sl2.Dimension.rat mix o n)
+    (send : (ℕ → ℚ) → α)
+    (ls : ∀ a b x y, send (fun j => a*x j + b*y j) = mix a b (send x) (send y))
+    (kill : ∀ x, send x = o → ∀ t : ℕ → ℚ, (∑ i < m, t (i+1)*x (i+1)) = 0) : m ≤ n
+  unfold sl2.Dimension.rat at D
+  obtain ⟨e,p,lp,diag,frame⟩ := D
+  set f := fun (t x : ℕ → ℚ) => ∑ i < m, t (i+1)*x (i+1) with hf
+  have lin : ∀ t a b x y, f t (fun j => a*x j + b*y j) = a*f t x + b*f t y := by
+    intro t a b x y
+    rw [hf]
+    rw [← sum_const_mul.rat,← sum_const_mul.rat,← sum_add.rat]
+    apply sum_below.congr
+    intro i hi
+    ring
+  have zero : ∀ x, (∀ i < n, p i (send x) = 0) → ∀ t, f t x = 0 := by
+    intro x h
+    rw [hf]
+    apply kill x
+    apply V.sep
+    intro i
+    rw [V.zero,← frame (c i) (V.lin i)]
+    apply sum_below.eq_zero.rat
+    intro j hj
+    rw [h j hj]
+    ring
+  obtain ⟨g,lg,ok⟩ := rank.extend.rat mix p lp send ls n f lin zero
+  apply rank.response.rat mix n m e p frame g send lg
+  intro t x
+  rw [ok,hf]
+
+-- Extend a whole family of functionals from the image of a map.
+-- At each pivot, remove the last observed coordinate from the target.
+-- Redundant observations need no pivot.
++ rank.extend.real (mix : ℝ → ℝ → α → α → α) (p : ℕ → α → ℝ)
+    (lp : ∀ i a b x y, p i (mix a b x y) = a*p i x + b*p i y)
+    (send : (ℕ → ℝ) → α)
+    (ls : ∀ a b x y, send (fun j => a*x j + b*y j) = mix a b (send x) (send y)) (n : ℕ) :
+    ∀ f : (ℕ → ℝ) → (ℕ → ℝ) → ℝ,
+    (∀ t a b x y, f t (fun j => a*x j + b*y j) = a*f t x + b*f t y) →
+    (∀ x, (∀ i < n, p i (send x) = 0) → ∀ t, f t x = 0) →
+    ∃ g : (ℕ → ℝ) → α → ℝ, (∀ t a b u v, g t (mix a b u v) = a*g t u + b*g t v) ∧
+      ∀ t x, g t (send x) = f t x
+  induction n with f lin kill n ih f lin kill
+  · use (fun t z => (0 : ℝ))
+    constructor
+    · intro t a b u v
+      ring
+    intro t x
+    rw [kill x (by intro i hi; omega) t]
+  rw [succ_eq_add_one.nat] at kill
+  by_cases pivot : ∃ v, (∀ i < n, p i (send v) = 0) ∧ p n (send v) ≠ 0
+  · obtain ⟨v,zero,live⟩ := pivot
+    set q := fun t => f t v * (1/p n (send v)) with hq
+    set r := fun t x => f t x - q t * p n (send x) with hr
+    have lr : ∀ t a b x y, r t (fun j => a*x j + b*y j) = a*r t x + b*r t y := by
+      intro t a b x y
+      simp only [hr,lin,ls,lp] <;> ring
+    have kr : ∀ x, (∀ i < n, p i (send x) = 0) → ∀ t, r t x = 0 := by
+      intro x small t
+      set c := -(p n (send x)) * (1/p n (send v)) with hc
+      have vanish : ∀ i < n+1, p i (send (fun j => 1*x j + c*v j)) = 0 := by
+        intro i hi
+        rw [ls,lp]
+        by_cases eq : i = n
+        · rw [eq,hc]
+          linear_combination -(p n (send x))*(mul_inv_cancel.real (p n (send v)) live)
+        rw [small i (by omega),zero i (by omega)]
+        ring
+      have h := kill (fun j => 1*x j + c*v j) vanish t
+      rw [lin,hc] at h
+      rw [hr,hq]
+      linear_combination h
+    obtain ⟨g,lg,ok⟩ := ih r lr kr
+    use (fun t z => g t z + q t*p n z)
+    constructor
+    · intro t a b u w
+      rw [lg,lp]
+      ring
+    intro t x
+    rw [ok,hr]
+    ring
+  apply ih f lin
+  intro x small
+  apply kill x
+  intro i hi
+  by_cases eq : i = n
+  · rw [eq]
+    by_contra live
+    apply pivot
+    exact ⟨x,small,live⟩
+  exact small i (by omega)
+
+-- The zero kernel condition is needed only on the first m coordinates.
++ rank.inject.real (mix : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (V : sl2.Space.real mix o c) (n m : ℕ) (D : sl2.Dimension.real mix o n)
+    (send : (ℕ → ℝ) → α)
+    (ls : ∀ a b x y, send (fun j => a*x j + b*y j) = mix a b (send x) (send y))
+    (kill : ∀ x, send x = o → ∀ t : ℕ → ℝ, (∑ i < m, t (i+1)*x (i+1)) = 0) : m ≤ n
+  unfold sl2.Dimension.real at D
+  obtain ⟨e,p,lp,diag,frame⟩ := D
+  set f := fun (t x : ℕ → ℝ) => ∑ i < m, t (i+1)*x (i+1) with hf
+  have lin : ∀ t a b x y, f t (fun j => a*x j + b*y j) = a*f t x + b*f t y := by
+    intro t a b x y
+    rw [hf]
+    rw [← sum_const_mul.real,← sum_const_mul.real,← sum_add.real]
+    apply sum_below.congr
+    intro i hi
+    ring
+  have zero : ∀ x, (∀ i < n, p i (send x) = 0) → ∀ t, f t x = 0 := by
+    intro x h
+    rw [hf]
+    apply kill x
+    apply V.sep
+    intro i
+    rw [V.zero,← frame (c i) (V.lin i)]
+    apply sum_below.eq_zero.real
+    intro j hj
+    rw [h j hj]
+    ring
+  obtain ⟨g,lg,ok⟩ := rank.extend.real mix p lp send ls n f lin zero
+  apply rank.response.real mix n m e p frame g send lg
+  intro t x
+  rw [ok,hf]

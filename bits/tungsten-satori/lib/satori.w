@@ -78,6 +78,7 @@ use root_discovery
 use cubic_discovery
 use construction_discovery
 use tensor_discovery
+use sl2_conic
 use representation_basis
 use vector_discovery
 use mixed_minimum
@@ -86,7 +87,7 @@ use simple_ideal
 use ambient_extension
 use input_minimum
 use metric_gap
-use cubic_transport
+use sl2_transport
 use decomposition_certificate
 use exceptional_discovery
 use split_obstruction

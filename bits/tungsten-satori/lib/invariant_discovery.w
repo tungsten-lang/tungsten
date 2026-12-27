@@ -493,9 +493,9 @@
     if body.tag != :lam || !["real", "rat"].include?(body.ty.name)
       return nil
     ty = body.ty
-    # The nine-variable split quadratic has a 36-dimensional
-    # stabilizer. Its independent extension already reaches D5.
-    width = @extension == :input ? 9 : 8
+    # The binary decic needs eleven coordinates. Above nine variables
+    # restrict the search to a single copy with a small stabilizer.
+    width = @extension == :input ? 11 : 8
     while body.tag == :lam && axes.size < width && ty_eq(body.ty, ty)
       opened = dest_lam_fresh(body, axes)
       body = opened[1]
@@ -511,10 +511,12 @@
         recurrence_ring_cost(body,ty.name,[512],4,2048)
         poly = ring_norm(body,ty.name,g.ctx)
         if @extension == :input
-          certificate = ExtensionCertificate.new(name,g,ty,poly,@height,4,nil,:input,true)
+          certificate = ExtensionCertificate.new(name,g,ty,poly,@height,axes.size > 9 ? 1 : 4,nil,:input,true)
           result = certificate.input_minimum()
           if certificate.uses_strings
             @needs_strings = true
+          if certificate.uses_rank
+            @needs_rank = true
           return result
         if @extension == :total
           return ExtensionCertificate.new(name,g,ty,poly,@height,@max_copies,@dimension,@cross,true).total()
@@ -600,9 +602,13 @@
       if script == nil
         failures.push(cmd.name)
       else
-        if @extension == :input && @needs_strings && out[0] != "import algebra.sl2_cubic"
-          @session.run_import("algebra.sl2_cubic")
-          out[0] = "import algebra.sl2_cubic"
+        if @extension == :input
+          if @needs_strings && !out[0].include?("import algebra.sl2_cubic")
+            @session.run_import("algebra.sl2_cubic")
+            out[0] = out[0].replace("algebra.metric_gap","algebra.sl2_cubic")
+          if @needs_rank && !out[0].include?("import algebra.sl2_rank")
+            @session.run_import("algebra.sl2_rank")
+            out[0] += "\nimport algebra.sl2_rank"
         out.push(check_discovery_script(@session, script))
     if !failures.empty?()
       if @extension == :input

@@ -166,6 +166,10 @@ admits a bracket with split roots, fundamental gradings and Jacobi.
   the scale of the weight string n−1, n−3, …, 1−n from tr(D²). Require
   a full rational eigenbasis. This works on a [dense substitution](tensor_dense.sat)
   where both triangular searches fail.
+* Solve the [trace conic](../../lib/sl2_conic.w) of a three-dimensional
+  stabilizer and try to recover a single weight string by repeated raising.
+  This succeeds on the [dense quartic](tensor_skewquartic.sat) even with
+  `--height 1`.
 * For a general spectrum try stabilizer generators and short combinations
   of pairs. After clearing denominators, a rational eigenvalue must be an
   integer. Compute the characteristic polynomial by Faddeev–LeVerrier.
@@ -200,8 +204,8 @@ changes of coordinates on the traceless determinant exercise this search.
 For a candidate basis B, the solver recomputes the stabilizer and roots
 on Q(Bx). It groups monomials by common prefixes before multiplying by
 the linear forms. Linear substitution preserves degree, so a homogeneous
-intermediate has at most 330 distinct terms in eight variables through
-degree four. The proof file includes the two inverse identities in every
+quartic has at most 330 distinct terms in eight variables and 1,001 in
+eleven variables. The proof file includes the two inverse identities in every
 coordinate and an identity equating the rewritten polynomial to Q(Bx).
 
 ### Pruning by trace, signs and permutations
@@ -726,10 +730,11 @@ Search can still fail to find a certificate.
 
 | Input | dim H | dim V | Minimum | Lower bound |
 | --- | ---: | ---: | ---: | --- |
-| [Quartic](tensor_quartic.sat) | 3 | 5 | 8 | Action projector |
+| [Quartic](tensor_quartic.sat) and [dense presentation](tensor_skewquartic.sat) | 3 | 5 | 8 | Action projector |
 | [Sextic](tensor_sextic.sat) | 3 | 7 | 10 | Action projector |
+| [Decic](tensor_decic.sat) and [shear](tensor_decic_shear.sat) | 3 | 11 | 14 | Action projector |
 | [Binary cubic discriminant](tensor_cubic.sat), [shear](tensor_tilt.sat) and [rescaling](tensor_rescaled.sat) | 3 | 4 | 14 | Split sl₂ strings and Jacobi |
-| [Permutation](tensor_permuted.sat), [dense spectral](tensor_dense.sat) and [dense nilpotent](tensor_nilpotent.sat) presentations | 3 | 4 | 14 | Original action in arbitrary bases |
+| [Permutation](tensor_permuted.sat), [spectral](tensor_dense.sat), [nilpotent](tensor_nilpotent.sat) and [large-height](tensor_tall.sat) presentations | 3 | 4 | 14 | Original action in arbitrary bases |
 | [Traceless determinant](tensor_adjoint.sat) and [shear](tensor_shifted.sat) | 8 | 8 | 16 | Joint embedding |
 | [Six-variable quadratic](tensor_quad.sat) | 15 | 6 | 21 | Action projector |
 | [Seven variables](tensor_seven.sat) | 21 | 7 | 28 | Action projector |
@@ -753,6 +758,54 @@ a² + b². The primal and dual orbit checks then prove simplicity.
 This proves simplicity over ℚ or ℝ. After adjoining a square root of
 −1 the example splits, so absolute simplicity would change the problem.
 
+#### Finding split sl₂ generators
+
+The [basis search](../../lib/representation_basis.w) orders the weight
+lines before fitting a bracket. When the fast spectral tests fail, it
+looks for a rational point on tr(E²) = 0 in the three-dimensional
+stabilizer. [Diagonalization and descent](../../lib/sl2_conic.w) reduce
+this to x² = a y² + b z² for integers a and b.
+
+Order the coefficients by |a| ≤ |b| and remove square factors from b.
+For a primitive solution, every prime dividing b must admit a square
+root of a. Indeed, if it divided y, it would divide x, then z as well.
+Combine the roots into r modulo |b| with |r| ≤ |b|/2. The new coefficient
+b′ = (r² − a)/b has |b′| ≤ |b|/4 + 1, strictly smaller when |b| ≥ 2.
+If b′ vanishes we have a solution. Otherwise a solution (X,Y,Z) of
+the reduced equation gives (rX + aY, X + rY, b′Z) for the original.
+The solver shortens the resulting point by reflections that strictly
+decrease its squared integral length. It checks the original trace again.
+
+Choose Y with tr(EY) ≠ 0. Subtract tr(Y²)E / (2 tr(EY)) from Y and
+scale the result F to tr(EF) = d(d²−1)/6 for a string of length d.
+Starting at a generator of ker F, raise d−1 times, dividing successively
+by d−1 down to 1. The search checks every lowering step and the
+vanishing last raise. This route has no height parameter. Integer
+factorization can still be costly. The general direction, frame and
+bracket searches retain their budgets. A miss proves no lower bound.
+
+#### One-copy lower bounds
+
+For a quartic, sextic or decic, the computed simple bracket has
+dimension d+3. In the decic example a quartic invariant on eleven
+coordinates yields a copy of G₂ with a three-dimensional stabilizer
+and an eleven-dimensional complement. The cubic example below gives a
+different decomposition of the same dimension.
+
+The generated `sourceBound` starts from linear maps for the original
+stabilizer and module, their bracket and action laws, and injectivity
+on the module. Apply the computed double-bracket projector to a vanishing
+sum. This kills the module term and recovers the stabilizer term. Acting
+on the module basis now forces all three free stabilizer entries to
+vanish. Injectivity gives the remaining d zero coordinates.
+
+The [rank prelude](../../prelude/algebra/sl2_rank.sat) proves over ℚ
+and ℝ that a linear functional vanishing on the kernel extends to the
+ambient space. Elimination constructs all the needed functionals at
+once. Applying the finite rank bound proves d+3 ≤ n. This argument
+allows arbitrary additional summands. Inputs of ten or eleven variables
+currently use one copy and require a three-dimensional stabilizer.
+
 #### The binary cubic
 
 For the displayed inputs the final theorem `sourceBound` proves 14 ≤ n.
@@ -762,22 +815,7 @@ stabilizer bracket and its action on the input module. The proof needs
 injectivity only on Z. The conclusion places no restriction on other
 summands.
 
-**Finding the generators.** The [basis search](../../lib/representation_basis.w)
-orders the four weight lines before bracket search. When short splitting
-elements fail, it searches for a nonzero E with tr(E²) = 0 in the
-three-dimensional stabilizer. It enumerates a primitive pair of coefficients
-and solves the quadratic for the third exactly, trying all three choices
-of the missing axis. The default pair has sum of absolute values at most
-16. `--height N` sets this bound. The solved coefficient can have much
-larger height. A failed search gives no minimality result.
-
-Choose Y with tr(EY) ≠ 0. Subtract tr(Y²)E / (2 tr(EY)) from Y, then
-scale the result F to tr(EF) = 10. Starting at a generator of ker F,
-raise three times, dividing by 3, 2 and 1. The search verifies the
-reverse lowering steps and the vanishing fourth raise. This constructs
-the module basis directly from the action.
-
-**Checking arbitrary bases.** The [transport proof](../../lib/cubic_transport.w)
+**Checking arbitrary bases.** The [transport proof](../../lib/sl2_transport.w)
 maps each computed generator M back by C M C⁻¹ for module chart C.
 Reading the original free entries gives a separate three-dimensional
 chart. The checker verifies both inverses and both intertwining identities
@@ -1114,6 +1152,10 @@ grading and alternation.
 The [representation spec](../../spec/representation_discovery_spec.w)
 also tests same-sign multiplicity, singular basis rejection and
 corruption of a single projection while preserving its exchange sign.
+
+The [conic spec](../../spec/sl2_conic_spec.w) checks 576 signed coefficient
+pairs against a small independent search. It checks primitivity, a large
+square factor, an obstruction modulo 3 and a string of length five.
 
 The [rational search spec](../../spec/rational_search_spec.w) compares
 the primitive directions through height 5 in three dimensions to a

@@ -963,7 +963,7 @@
       raise "form: unused axis"
 
 + ExtensionCertificate < ExceptionalCertificate
-  ro :uses_strings
+  ro :uses_strings, :uses_rank
 
   -> new(@source,@g,@ty,poly,height = nil,max_copies = 4,@dimension = nil,cross = false,simple = false)
     @unrestricted = cross == :unrestricted
@@ -973,6 +973,8 @@
     @field = @ty.name == "rat" ? "ℚ" : "ℝ"
     @vec = "ℕ → " + @field
     basis = RepresentationBasis.new(@g,poly,height,input)
+    if input && @g.dim > 9 && basis.original.free.size != 3
+      raise "form: large input requires a three-dimensional stabilizer"
     if @dimension != nil && @dimension > basis.original.free.size+max_copies*(@g.dim+max_copies)
       raise "search: requested dimension exceeds the copy capacity"
     native = cross == :equivariant || cross == :free_complement
@@ -1433,7 +1435,12 @@
     if m == 0
       return nil
     if @lie.n == m+d
-      return total(false)
+      result = total(false)
+      if result != nil && m == 3 && d > 4 && @lie.system.kind == "A1" && @has_projector
+        Sl2Transport.new(@source,@g,@ty,@lines,@frame).emit()
+        @uses_rank = true
+        return @lines.join("\n")
+      return result
     if m == d
       return doubled(m)
     if m == 3 && d == 4 && @lie.n == m+2*d+3 && @lie.system.kind == "A1"
@@ -1447,7 +1454,7 @@
         return nil
       @uses_strings = gap.emit()
       if @uses_strings
-        CubicTransport.new(@source,@g,@ty,@lines,@frame).emit()
+        Sl2Transport.new(@source,@g,@ty,@lines,@frame).emit()
         @lines.push("-- [@name] minimum via sl2 strings [@n]")
       else
         @lines.push("-- [@name] minimum via metric normal form [@n]")
@@ -1514,7 +1521,9 @@
       representation(@source+"Grade",@lie.n,@lie.n,@lie.roots)
     adjoint = []
     m.times -> (i) adjoint.push(@lie.square.adjoint(i))
-    AmbientCertificate.new(@name,@source+"Stab",@ty,@lines,split,profile).emit(adjoint,measure)
+    ambient = AmbientCertificate.new(@name,@source+"Stab",@ty,@lines,split,profile)
+    ambient.emit(adjoint,measure)
+    @has_projector = ambient.has_projector
     if !measure && @n == m+@grammar.n
       @lines.push("-- [@name] minimum independent inputs [@n]")
     @lines.join("\n")

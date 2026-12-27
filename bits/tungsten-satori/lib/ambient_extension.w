@@ -176,6 +176,8 @@
     nil
 
 + AmbientCertificate < CubicCertificate
+  ro :has_projector
+
   -> new(@name,@st,@ty,@lines,@split,@profile)
     @kind = @ty.name
     @field = @kind == "rat" ? "ℚ" : "ℝ"
@@ -390,6 +392,7 @@
     decomposition()
     dot_law(@n)
     weights = @split.projector(adjoint)
+    @has_projector = weights != nil
     if weights == nil
       input_bound()
     else

@@ -2,7 +2,7 @@
 # stabilizer. A change of module basis B induces a *different* change
 # of generator basis. Read B A B⁻¹ at the original free matrix entries,
 # then check the whole action and bracket, not just these entries.
-+ CubicTransport < CubicCertificate
++ Sl2Transport < CubicCertificate
   -> new(source,@g,@ty,@lines,frame)
     @name = source+"Stab"
     @grade = source+"Grade"
@@ -10,6 +10,8 @@
     @field = @kind == "rat" ? "ℚ" : "ℝ"
     @vec = "ℕ → "+@field
     @original = frame.original
+    @d = @g.dim
+    @free = frame.space.free
     @chart = frame.chart
     @generators = conjugate(@chart,frame.space)
 
@@ -17,11 +19,11 @@
     cols = [{},{},{}]
     @original.free.each_with_index -> (id,k)
       row = {}
-      chart.rows[id / 4].each -> (i,q)
-        4.times -> (j)
-          r = chart.inverse[j][id%4]
+      chart.rows[id / @d].each -> (i,q)
+        @d.times -> (j)
+          r = chart.inverse[j][id%@d]
           if r != nil
-            poly_add_scaled!(row,space.matrix[4*i+j],q_mul(q,r))
+            poly_add_scaled!(row,space.matrix[@d*i+j],q_mul(q,r))
       row.each -> (j,q) cols[j][k] = q
     RationalBasis.new(cols).solve()
 
@@ -44,19 +46,22 @@
       identity("unmark"+j.to_s,"x","[s].parameters ([s].generators x) [j] = x [j]",["parameters","generators"])
       identity("remark"+j.to_s,"x","[s].generators ([s].parameters x) [j] = x [j]",["parameters","generators"])
     bilinear("sourceBracket","p q",@original.bracket,axes("p",3)+axes("q",3))
-    bilinear("sourceAction","p x",@original.action,axes("p",3)+axes("x",4))
+    bilinear("sourceAction","p x",@original.action,axes("p",3)+axes("x",@d))
     # Pairing with arbitrary coefficients gives one rewrite for every
     # linear coordinate of an embedding into an abstract Lie algebra.
     left = pairing("z","[s].sourceBracket ([s].generators p) ([s].generators q)",3)
     right = pairing("z","[s].generators ([s].commute p q)",3)
     identity("transportBracket","z p q",left+" = "+right,["generators","sourceBracket","commute"])
-    left = pairing("z","[s].sourceAction ([s].generators p) ([s].forward x)",4)
-    right = pairing("z","[s].forward ([s].derive p x)",4)
+    left = pairing("z","[s].sourceAction ([s].generators p) ([s].forward x)",@d)
+    right = pairing("z","[s].forward ([s].derive p x)",@d)
     identity("transportAction","z p x",left+" = "+right,["generators","forward","sourceAction","derive"])
     pullback("generators","pullGenerators",@generators)
     pullback("forward","pullForward",@chart)
-    basis_bound()
-    source_bound()
+    if @d == 4
+      basis_bound()
+      source_bound()
+    else
+      independent_bound()
 
   -> pullback(label,dual,chart)
     n = chart.columns.size
@@ -68,15 +73,26 @@
 
   -> assumptions(law,b,r)
     @lines.push("+ [@grade].[law] (mix : [@field] → [@field] → α → α → α) (o : α) (c : ℕ → α → [@field]) (br : α → α → α)")
-    @lines.push("    (L : sl2.Lie.[@kind] mix o c br) (n : ℕ) (D : sl2.Dimension.[@kind] mix o n)")
+    if @d == 4
+      @lines.push("    (L : sl2.Lie.[@kind] mix o c br) (n : ℕ) (D : sl2.Dimension.[@kind] mix o n)")
+    else
+      @lines.push("    (V : sl2.Space.[@kind] mix o c) (n : ℕ) (D : sl2.Dimension.[@kind] mix o n)")
+      @lines.push("    (right : ∀ z a b x y, br z (mix a b x y) = mix a b (br z x) (br z y))")
+      @lines.push("    (bo : ∀ z, br z o = o) (ob : ∀ z, br o z = o)")
     if law == "basisBound"
       @lines.push("    (B R : ([@vec]) → ([@vec]) → [@vec])")
     @lines.push("    (A Z : ([@vec]) → α) (a z : ℕ → [@vec])")
     @lines.push("    (la : ∀ j p, c j (A p) = "+pairing("a j","p",3)+")")
-    @lines.push("    (lz : ∀ j x, c j (Z x) = "+pairing("z j","x",4)+")")
-    @lines.push("    (inj : ∀ x, Z x = o → x 1 = 0 ∧ x 2 = 0 ∧ x 3 = 0 ∧ x 4 = 0)")
+    @lines.push("    (lz : ∀ j x, c j (Z x) = "+pairing("z j","x",@d)+")")
+    @zeros = []
+    @vars = []
+    @d.times -> (i)
+      @zeros.push("x "+(i+1).to_s+" = 0")
+      @vars.push("v"+(i+1).to_s)
+    @lines.push("    (inj : ∀ x, Z x = o → "+@zeros.join(" ∧ ")+")")
     @lines.push("    (aa : ∀ p q, br (A p) (A q) = A ([b] p q))")
-    @lines.push("    (az : ∀ p x, br (A p) (Z x) = Z ([r] p x))"+(law == "basisBound" ? "" : " : 14 ≤ n"))
+    target = @d == 4 ? 14 : @d+3
+    @lines.push("    (az : ∀ p x, br (A p) (Z x) = Z ([r] p x))"+(law == "basisBound" ? "" : " : [target] ≤ n"))
 
   # Quantify over arbitrary presentations B,R. G and F intertwine
   # them with the computed model. Only the first weight line must
@@ -170,3 +186,74 @@
     @lines.push("  have back := [s].undo1 x")
     @lines.push("  simp only \[[s].inverse,d1,d2,d3,d4] at back")
     @lines.push("  rw \[← back] <;> ring")
+
+  # When one copy attains m+d, use the computed projector to prove
+  # that the sum map has zero kernel. Faithfulness of H follows by
+  # testing its action on the free matrix entries. Neither a splitting
+  # of the ambient algebra nor duals for the two embeddings are inputs.
+  -> independent_bound()
+    h = @grade
+    s = @name
+    n = @d+3
+    assumptions("sourceBound",s+".sourceBracket",s+".sourceAction")
+    @lines.push("  set H := fun p => A ([s].generators p) with dh")
+    @lines.push("  set X := fun x => Z ([s].forward x) with dx")
+    @lines.push("  have ch : ∀ j p, c j (H p) = "+pairing("[s].pullGenerators (a j)","p",3)+" := by")
+    @lines.push("    intro j p")
+    @lines.push("    rw \[dh,la,[s].pullGeneratorsLaw]")
+    @lines.push("  have cx : ∀ j x, c j (X x) = "+pairing("[s].pullForward (z j)","x",@d)+" := by")
+    @lines.push("    intro j x")
+    @lines.push("    rw \[dx,lz,[s].pullForwardLaw]")
+    @lines.push("  have hh : ∀ p q, br (H p) (H q) = H ([s].commute p q) := by")
+    @lines.push("    intro p q")
+    @lines.push("    apply V.sep")
+    @lines.push("    intro j")
+    @lines.push("    rw \[dh,aa,la,la,[s].transportBracket]")
+    @lines.push("  have hv : ∀ p x, br (H p) (X x) = X ([s].derive p x) := by")
+    @lines.push("    intro p x")
+    @lines.push("    apply V.sep")
+    @lines.push("    intro j")
+    @lines.push("    rw \[dh,dx,az,lz,lz,[s].transportAction]")
+    vs = @vars.join(",")
+    @lines.push("  have kill : ∀ x, X x = o → "+@zeros.join(" ∧ ")+" := by")
+    @lines.push("    intro x dead")
+    @lines.push("    rw \[dx] at dead")
+    @lines.push("    obtain ⟨[vs]⟩ := inj ([s].forward x) dead")
+    @lines.push("    refine ⟨"+Array.new(@d,"?_").join(",")+"⟩")
+    @d.times -> (i)
+      @lines.push("    · rw \[← [s].undo"+(i+1).to_s+" x] <;> simp only \[[s].inverse,[vs]] <;> ring")
+    tail = "(fun i : ℕ => x (i+3))"
+    pair = "(mix 1 1 (H x) (X [tail]))"
+    @lines.push("  apply rank.inject.[@kind] mix o c V n [n] D (fun x => [pair])")
+    @lines.push("  · intro r u x y")
+    @lines.push("    apply V.sep")
+    @lines.push("    intro i")
+    @lines.push("    simp only \[V.lin,ch,cx] <;> ring")
+    @lines.push("  intro x dead t")
+    @lines.push("  have hz : H x = o := by")
+    @lines.push("    apply V.sep")
+    @lines.push("    intro i")
+    @lines.push("    have read : [h].project br H (c i) [pair] = c i (H x) := by")
+    @lines.push("      simp only \[[h].project,right,V.lin,hh,hv,ch,cx]")
+    @lines.push("      simp only \[[s].commute,[s].derive,[s].basis] <;> ring")
+    @lines.push("    rw \[dead] at read")
+    @lines.push("    rw \[← read]")
+    @lines.push("    simp only \[[h].project,bo,V.zero] <;> ring")
+    @lines.push("  have xz : X [tail] = o := by")
+    @lines.push("    apply V.sep")
+    @lines.push("    intro i")
+    @lines.push("    have eq : c i [pair] = c i o := by rw \[dead]")
+    @lines.push("    rw \[V.lin,hz,V.zero] at eq")
+    @lines.push("    rw \[V.zero]")
+    @lines.push("    linear_combination eq")
+    @free.each_with_index -> (id,k)
+      j = id%@d+1
+      rel = "([s].derive x ([s].basis [j]))"
+      @lines.push("  have h"+(k+1).to_s+" : x "+(k+1).to_s+" = 0 := by")
+      @lines.push("    have eq : X [rel] = o := by rw \[← hv,hz,ob]")
+      @lines.push("    obtain ⟨[vs]⟩ := kill [rel] eq")
+      @lines.push("    rw \[← [s].independent"+(k+1).to_s+" x]")
+      @lines.push("    exact v"+(id / @d+1).to_s)
+    @lines.push("  obtain ⟨[vs]⟩ := kill [tail] xz")
+    @lines.push("  norm_num at "+@vars.join(" "))
+    @lines.push("  simp only \[[h].dot[n],h1,h2,h3,[vs]] <;> ring")

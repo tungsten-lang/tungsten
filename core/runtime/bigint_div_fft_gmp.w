@@ -2448,20 +2448,18 @@ fn __bdiv_mag_mod_single(a, alen_in, d) (i64 i64 i64) i64
   __bdiv_knuth(u, 6, v, 3, 0, rslot)
   raw_load_u64(rslot, 0)
 
-# Keep the two inline reciprocals for short runs. After eight misses,
-# look up other divisors in a 1024-entry table, 24 bytes per entry.
-# Only the top two normalized words determine the reciprocal. Compare
-# both on every hit, even when several divisors hash to the same slot.
-# The high word has its top bit set, so an empty slot cannot match.
-fn __bdiv_mod84_table(tls, d1, d0) (i64 i64 i64) i64
+fn __bdiv_mod84_entry(tab, d1, d0) (i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  tab + ((d1 ^ d0) & 1023) * 24
+
+# Allocate the table after eight misses. A call here means neither
+# the 1024-entry table nor the inline pair had the normalized prefix.
+fn __bdiv_mod84_fill(tls, d1, d0) (i64 i64 i64) i64
   Tungsten.noinline!
   tab = raw_load_u64(tls, 592)
   if tab == 0
     tab = __bi_init_storage(tls + 592, 24576)
-  i = (d1 ^ d0) & 1023
-  entry = tab + i * 24
-  if raw_load_u64(entry, 0) == d1 && raw_load_u64(entry, 8) == d0
-    return raw_load_u64(entry, 16)
+  entry = __bdiv_mod84_entry(tab, d1, d0)
   v = __bdiv_invert_pi1(d1, d0)
   raw_store_u64(entry, 0, d1)
   raw_store_u64(entry, 8, d0)
@@ -2470,6 +2468,14 @@ fn __bdiv_mod84_table(tls, d1, d0) (i64 i64 i64) i64
 
 fn __bdiv_mod84_preinv(tls, d1, d0) (i64 i64 i64) i64
   Tungsten.alwaysinline!
+  # A table hit needs no replacement or update to the inline pair.
+  # Check both normalized words to distinguish colliding prefixes.
+  # The high bit of d1 is set, so an empty entry cannot match.
+  tab = raw_load_u64(tls, 592)
+  if tab != 0
+    entry = __bdiv_mod84_entry(tab, d1, d0)
+    if raw_load_u64(entry, 0) == d1 && raw_load_u64(entry, 8) == d0
+      return raw_load_u64(entry, 16)
   s0 = tls + 544
   s1 = tls + 568
   if raw_load_u64(s0, 0) == d1 && raw_load_u64(s0, 8) == d0
@@ -2477,12 +2483,11 @@ fn __bdiv_mod84_preinv(tls, d1, d0) (i64 i64 i64) i64
   if raw_load_u64(s1, 0) == d1 && raw_load_u64(s1, 8) == d0
     return raw_load_u64(s1, 16)
   nxt = raw_load_u64(tls, 536)
-  # Keep rotating the inline pair after promotion. In particular, two
-  # alternating prefixes can reuse both entries even if their table
-  # indices coincide.
+  # Keep the last two misses inline. Alternating divisors can then
+  # reuse both reciprocals even if their table indices coincide.
   raw_store_u64(tls, 536, nxt + 1)
   dst = (nxt & 1) == 0 ? s0 : s1
-  dinv = nxt >= 8 ? __bdiv_mod84_table(tls, d1, d0) : __bdiv_invert_pi1(d1, d0)
+  dinv = nxt >= 8 ? __bdiv_mod84_fill(tls, d1, d0) : __bdiv_invert_pi1(d1, d0)
   raw_store_u64(dst, 0, d1)
   raw_store_u64(dst, 8, d0)
   raw_store_u64(dst, 16, dinv)

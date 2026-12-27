@@ -47,7 +47,7 @@ expect_reject() {
   echo "ok: $label fails closed"
 }
 
-LANES=(compiled interpreter core metal compiled-priority fast-compiled fast-interp)
+LANES=(compiled interpreter core metal compiled-priority compiled-large fast-compiled fast-interp)
 dump_lanes() {
   # One classifier run per lane, saved to files: piping the classifier into
   # `grep -q` would race SIGPIPE against pipefail.
@@ -106,6 +106,10 @@ printf '# spec: interpreter slow\n<< 1\n' >"$TMP/slow_interp_spec.w"
 expect_reject "slow without the compiled wave" "slow only applies to the compiled wave" \
   --files "$TMP/slow_interp_spec.w"
 
+printf '# spec: interpreter large\n<< 1\n' >"$TMP/large_interp_spec.w"
+expect_reject "large without the compiled wave" "large only applies to the compiled wave" \
+  --files "$TMP/large_interp_spec.w"
+
 printf '# spec: compiled-rejects\n<< 1\n' >"$TMP/reject_no_text_spec.w"
 expect_reject "rejects without expected text" "compiled-rejects needs text after --" \
   --files "$TMP/reject_no_text_spec.w"
@@ -156,6 +160,7 @@ check_lanes() {
 }
 check_lanes spec/compiler/date_invalid_constructor.w ""
 check_lanes compiler/test/regex_features.w "compiled interpreter compiled-priority"
+check_lanes languages/js/t/test_jit_regressions.w "compiled compiled-large"
 
 # --- git-style discovery ignores an untracked scratch spec --------------------
 printf '<< "untracked scratch must not change the suite"\n' >"$UNTRACKED"

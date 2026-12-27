@@ -24,6 +24,8 @@
 #   # spec: compiled-rejects -- TEXT        compiled run must fail with TEXT
 #   # spec: interpreter-rejects -- TEXT     interpreted run must fail with TEXT
 #   # spec: slow                            schedule first in the compiled wave
+#   # spec: large                           compiling takes 6 GB: before that
+#                                           wave, only as many as memory holds
 #   # spec: fast                            also in the FAST=1 slice, per engine
 # Lane words combine, as in `# spec: core interpreter`. In the wassat and wrat
 # folders `compiled` keeps the folder's lane and runs that spec compiled
@@ -124,6 +126,10 @@ spec_scan() {
         if (lanes_compiled) emit("compiled-priority", "")
         else emit("!", "slow only applies to the compiled wave")
       }
+      if ("large" in has) {
+        if (lanes_compiled) emit("compiled-large", "")
+        else emit("!", "large only applies to the compiled wave")
+      }
       if ("fast" in has) {
         if (lanes_compiled) emit("fast-compiled", "")
         if (lanes_interp) emit("fast-interp", "")
@@ -144,7 +150,7 @@ spec_scan() {
       takes_text = 0; needs_text = ""
       for (i = 1; i <= n; i++) {
         w = words[i]
-        if (w !~ /^(skip|compiled|interpreter|core|metal|cuda-emit|wgsl-emit|cuda-reject|compiled-rejects|interpreter-rejects|slow|fast)$/) {
+        if (w !~ /^(skip|compiled|interpreter|core|metal|cuda-emit|wgsl-emit|cuda-reject|compiled-rejects|interpreter-rejects|slow|large|fast)$/) {
           fail("unknown # spec: word " w); next
         }
         has[w] = 1
@@ -185,7 +191,7 @@ spec_header_text() {
 }
 
 spec_reset_lanes() {
-  compiled_specs=(); compiled_priority_specs=(); compiled_reject_specs=()
+  compiled_specs=(); compiled_priority_specs=(); compiled_large_specs=(); compiled_reject_specs=()
   cuda_emit_specs=(); wgsl_emit_specs=(); cuda_reject_specs=()
   interpreter_specs=(); interpreter_reject_specs=()
   core_specs=(); metal_specs=(); api_specs=(); parity_specs=()
@@ -201,6 +207,7 @@ spec_load_rows() {
     case "$lane" in
       compiled) compiled_specs+=("$path") ;;
       compiled-priority) compiled_priority_specs+=("$path") ;;
+      compiled-large) compiled_large_specs+=("$path") ;;
       compiled-reject) compiled_reject_specs+=("$path") ;;
       cuda-emit) cuda_emit_specs+=("$path") ;;
       wgsl-emit) wgsl_emit_specs+=("$path") ;;
@@ -277,6 +284,8 @@ spec_print_lane() {
       printf '%s\n' "${compiled_specs[@]+"${compiled_specs[@]}"}" ;;
     compiled-priority)
       printf '%s\n' "${compiled_priority_specs[@]+"${compiled_priority_specs[@]}"}" ;;
+    compiled-large)
+      printf '%s\n' "${compiled_large_specs[@]+"${compiled_large_specs[@]}"}" ;;
     compiled-reject)
       printf '%s\n' "${compiled_reject_specs[@]+"${compiled_reject_specs[@]}"}" ;;
     cuda|cuda-emit)

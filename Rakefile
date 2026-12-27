@@ -94,6 +94,12 @@ def parallel_jobs
   [Rake.application.options.thread_pool_size.to_i, 1].max
 end
 
+# SPEC_PART=I/N splits the spec suites into shares, one per CI job. What a suite
+# runs besides its specs goes with the first share.
+def first_spec_part?
+  ENV["SPEC_PART"].to_s.match?(%r{\A(1/|\z)})
+end
+
 desc "Build compiler and run all test suites, reporting every stage that failed"
 task :default do
   failures = []
@@ -459,22 +465,25 @@ namespace :test do
     end
   end
 
-  desc "Run compiled/interpreted Tungsten specs, including core runtime specs"
+  desc "Run compiled/interpreted Tungsten specs, including core runtime specs (SPEC_PART=I/N runs one share)"
   task :tungsten do
     scripts = %w[test-bit-count-intrinsics test-carry-unroll test-loop-lanes test-reverse-loops test-float-params
                  test-small-loops test-integer-elementwise-fusion test-gpu-dialects test-native-arm-crypto-features
                  test-raw-static-machine-return-wire test-multi-assign-swap-wire
                  test-small-array-wide-element-boxing-wire test-small-matrix-wire]
+    scripts = [] unless first_spec_part?
     run_commands(["make", "specs"], *scripts.map { |name| ["bash", File.join(ROOT, "scripts/#{name}.sh")] },
                  env: { "RUN_CORE_SPECS" => "1" })
   end
 end
 
 namespace :spec do
-  desc "Run every tracked bit spec, with specialized Wassat/Wrat execution"
+  desc "Run every tracked bit spec, with specialized Wassat/Wrat execution (SPEC_PART=I/N runs one share)"
   task :bits do
-    run_commands(["bash", File.join(ROOT, "scripts/test-bit-specs.sh")],
-                 ["bash", File.join(ROOT, "scripts/test-cinder.sh")])
+    commands = [["bash", File.join(ROOT, "scripts/test-bit-specs.sh")]]
+    # The first share also checks Cinder's command line and backends.
+    commands << ["bash", File.join(ROOT, "scripts/test-cinder.sh")] if first_spec_part?
+    run_commands(*commands)
   end
 end
 

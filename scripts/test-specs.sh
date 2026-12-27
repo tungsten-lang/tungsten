@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# Run the .w specs of this checkout. `make specs` and `rake test:tungsten` call this.
+#
+# SPEC_PART=I/N deals the compiled and interpreted specs out over N runs, such
+# as CI jobs, and runs the I-th share (from 1). The last share also runs every
+# stage after those two, so the N shares together run each spec once.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -57,10 +62,22 @@ export TUNGSTEN_SPECS_BIN_DIR
 # TUNGSTEN_SPECS_PROFILE_FILE to append tab-separated mode/path/seconds rows
 # from each worker; this is used to maintain the longest-first schedule below.
 JOBS="${JOBS:-auto}"
+MEMORY_MB="$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null ||
+  echo $(( $(sysctl -n hw.memsize) / 1048576 )))"
+
+# JOBS, or fewer when the machine cannot hold that many of MB each.
+jobs_of() {
+  local fit=$(( MEMORY_MB / $1 ))
+  (( fit < 1 )) && fit=1
+  echo $(( JOBS < fit ? JOBS : fit ))
+}
+
 if [[ "$JOBS" == "auto" ]]; then
   JOBS="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
   JOBS=$(( JOBS - 2 ))
   (( JOBS < 1 )) && JOBS=1
+  # Most compiles stay below 3 GB; `# spec: large` ones run apart.
+  JOBS="$(jobs_of 3500)"
 fi
 if [[ -n "${TUNGSTEN_SPECS_JOBS_DIR:-}" ]]; then
   JOB_RESULT_DIR="$TUNGSTEN_SPECS_JOBS_DIR"
@@ -197,12 +214,29 @@ assert_unique_spec_lane() {
   fi
 }
 
+# Run a compiled spec and record its result. The suite's binaries come to
+# several GB, so drop each one that passed: a later run gets it back from the
+# incremental cache. One that failed stays for inspection.
+run_spec_binary() {
+  local name="$1"
+  local out="$2"
+  local output
+  local status
+
+  set +e
+  output="$(TUNGSTEN_SPEC_QUIET=1 "$out" 2>&1)"
+  status=$?
+  set -e
+  record_result "$name" "$output" "$status"
+  if [[ "$status" -eq 0 ]]; then
+    rm -rf "$out" "$out.sidemap" "$out.dSYM"
+  fi
+}
+
 run_compiled_spec() {
   local path="$1"
   local name
   local out
-  local output
-  local status
   local -a compile_cmd
 
   name="$(basename "${path%.w}")"
@@ -219,11 +253,7 @@ run_compiled_spec() {
     return
   fi
 
-  set +e
-  output="$(TUNGSTEN_SPEC_QUIET=1 "$out" 2>&1)"
-  status=$?
-  set -e
-  record_result "$name" "$output" "$status"
+  run_spec_binary "$name" "$out"
 }
 
 # Compatible compiled specs share Core/runtime/library work. compile-batch
@@ -234,7 +264,7 @@ run_compiled_batch() {
   local -a specs=("$@")
   local -a batch=()
   local -a solo=()
-  local spec name out output status
+  local spec name out status
   local batch_log="$TMP_ROOT/compile-batch.log"
   local saved_job_dir="$JOB_RESULT_DIR"
 
@@ -271,11 +301,7 @@ run_compiled_batch() {
           record_failure_note "$name" "compile-batch produced no binary"
           continue
         fi
-        set +e
-        output="$(TUNGSTEN_SPEC_QUIET=1 "$out" 2>&1)"
-        status=$?
-        set -e
-        record_result "$name" "$output" "$status"
+        run_spec_binary "$name" "$out"
       done
     fi
   fi
@@ -391,7 +417,9 @@ run_wassat_spec() {
   if spec_in_lane "$path" wassat-compiled; then
     spec_bin="$TMP_ROOT/wassat-$name"
     echo "compile+run $path (WASSAT_TEST_BIN=$wassat_bin)"
-    if ! "$TUNGSTEN" compile "$path" --out "$spec_bin" --no-lto >/dev/null; then
+    # This output path is new in every run, so no later run could reuse the
+    # copy that the incremental cache would keep.
+    if ! TUNGSTEN_INCREMENTAL=0 "$TUNGSTEN" compile "$path" --out "$spec_bin" --no-lto >/dev/null; then
       record_failure_note "wassat/$name" "compile failed"
       return
     fi
@@ -743,6 +771,7 @@ fi
 # measured scheduling tier; compiled_specs remains the coverage manifest.
 assert_unique_spec_lane "compiled" "${compiled_specs[@]}"
 assert_unique_spec_lane "compiled priority" "${compiled_priority_specs[@]}"
+assert_unique_spec_lane "compiled large" "${compiled_large_specs[@]}"
 scheduled_compiled_specs=()
 for priority_path in "${compiled_priority_specs[@]}"; do
   found=0
@@ -760,7 +789,7 @@ for priority_path in "${compiled_priority_specs[@]}"; do
 done
 for source_path in "${compiled_specs[@]}"; do
   prioritized=0
-  for priority_path in "${compiled_priority_specs[@]}"; do
+  for priority_path in "${compiled_priority_specs[@]}" "${compiled_large_specs[@]}"; do
     if [[ "$source_path" == "$priority_path" ]]; then
       prioritized=1
       break
@@ -772,6 +801,35 @@ for source_path in "${compiled_specs[@]}"; do
 done
 compiled_specs=("${scheduled_compiled_specs[@]}")
 
+part="${SPEC_PART:-1/1}"
+if [[ ! "$part" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] || (( BASH_REMATCH[1] > BASH_REMATCH[2] )); then
+  echo "SPEC_PART must be I/N with 1 <= I <= N, not $part" >&2
+  exit 1
+fi
+part_index="${BASH_REMATCH[1]}"
+part_count="${BASH_REMATCH[2]}"
+
+# Run every N-th spec from the I-th on in MODE: neighbours cost about the same.
+run_share() {
+  local mode="$1"; shift
+  local index=0 spec
+  local -a share=()
+  for spec in "$@"; do
+    if (( index % part_count == part_index - 1 )); then share+=("$spec"); fi
+    index=$((index + 1))
+  done
+  run_parallel "$mode" ${share[@]+"${share[@]}"}
+}
+
+finish_specs() {
+  if [[ "$fail" -ne 0 ]]; then
+    echo "test-specs: FAIL"
+    exit 1
+  fi
+  echo "test-specs: PASS"
+  exit 0
+}
+
 run_special_bit_specs() {
   # Wassat has a deliberate compiled/interpreted split: its native parser,
   # process portfolio, and atomic ABI are not meaningful through the
@@ -779,9 +837,16 @@ run_special_bit_specs() {
   # Keep this lane here, but let `rake spec:bits` own when it runs so every bit
   # spec is executed exactly once by the default root suite.
   local wassat_bin="$TMP_ROOT/wassat"
+  local spec
   echo "compile bits/tungsten-wassat/bin/wassat.w"
-  if "$TUNGSTEN" compile bits/tungsten-wassat/bin/wassat.w --out "$wassat_bin" --no-lto >/dev/null; then
-    run_parallel wassat "${wassat_specs[@]}" -- "$wassat_bin"
+  if TUNGSTEN_INCREMENTAL=0 "$TUNGSTEN" compile bits/tungsten-wassat/bin/wassat.w --out "$wassat_bin" --no-lto >/dev/null; then
+    # Each of the compiled ones compiles all of Wassat.
+    JOBS="$(jobs_of 7000)" run_parallel wassat "${wassat_compiled_specs[@]}" -- "$wassat_bin"
+    local -a wassat_interpreted=()
+    for spec in "${wassat_specs[@]}"; do
+      spec_in_lane "$spec" wassat-compiled || wassat_interpreted+=("$spec")
+    done
+    run_parallel wassat "${wassat_interpreted[@]}" -- "$wassat_bin"
   else
     echo "FAIL [wassat] CLI compile failed" >&2
     fail=1
@@ -789,7 +854,6 @@ run_special_bit_specs() {
 
   # The independent proof checker shares no parsing or checking code. Its
   # specs are interpreted unless their header asks for the compiled engine.
-  local spec
   local -a wrat_interpreted=()
   for spec in "${wrat_specs[@]}"; do
     spec_in_lane "$spec" wrat-compiled || wrat_interpreted+=("$spec")
@@ -830,7 +894,12 @@ fi
 
 # Do not overlap the full compiled and interpreted lanes: that
 # oversubscribes the machine and has been measured as a regression.
-run_parallel compiled "${compiled_specs[@]}"
+JOBS="$(jobs_of 7000)" run_share compiled "${compiled_large_specs[@]}"
+run_share compiled "${compiled_specs[@]}"
+run_share interp "${interpreter_specs[@]}"
+if (( part_index < part_count )); then
+  finish_specs
+fi
 run_parallel compiled-reject "${compiled_reject_specs[@]}"
 
 # ── Interpreter launch from any cwd ──────────────────────────────────────
@@ -899,7 +968,6 @@ run_parallel cuda "${cuda_emit_specs[@]}"
 run_parallel wgsl "${wgsl_emit_specs[@]}"
 run_parallel cuda-reject "${cuda_reject_specs[@]}"
 
-run_parallel interp "${interpreter_specs[@]}"
 run_parallel interp-reject "${interpreter_reject_specs[@]}"
 
 # ── Cross-engine parity (scripts/parity.sh) ───────────────────────────────
@@ -969,9 +1037,4 @@ else
   echo "skip API contract spec (set RUN_API_SPECS=1 to run)"
 fi
 
-if [[ "$fail" -ne 0 ]]; then
-  echo "test-specs: FAIL"
-  exit 1
-fi
-
-echo "test-specs: PASS"
+finish_specs

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run every tracked bit spec. `rake spec:bits` calls this.
 #
-# BIT_SPEC_PART=I/N deals the suites out over N runs, such as CI jobs, and runs
+# SPEC_PART=I/N deals the suites out over N runs, such as CI jobs, and runs
 # the I-th share (from 1). The N shares together run each suite once.
 set -euo pipefail
 
@@ -184,9 +184,9 @@ if [[ ${#fixture_specs[@]} -ne 18 ]]; then
   exit 1
 fi
 
-part="${BIT_SPEC_PART:-1/1}"
+part="${SPEC_PART:-1/1}"
 if [[ ! "$part" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] || (( BASH_REMATCH[1] > BASH_REMATCH[2] )); then
-  echo "BIT_SPEC_PART must be I/N with 1 <= I <= N, not $part" >&2
+  echo "SPEC_PART must be I/N with 1 <= I <= N, not $part" >&2
   exit 1
 fi
 part_index="${BASH_REMATCH[1]}"
@@ -221,6 +221,14 @@ run_jobs() {
   # A worker that dies leaves no status, which the report below calls a failure.
   [[ -z "$2" ]] || printf '%s\n' "$2" | xargs -P "$1" -I{} bash "$0" --worker "{}" || true
 }
+# Satori's sat tactic runs Wassat. Build this checkout's: a plain `tungsten
+# build` makes no bit executables, and one that is installed can be stale.
+if [[ -n "$satori_share" && -z "${SATORI_SOLVER:-}" ]]; then
+  echo "compile bits/tungsten-wassat/bin/wassat.w for Satori"
+  export SATORI_SOLVER="$TMP_ROOT/bin/wassat"
+  TUNGSTEN_INCREMENTAL=0 "$TUNGSTEN" compile bits/tungsten-wassat/bin/wassat.w --out "$SATORI_SOLVER" --no-lto >/dev/null ||
+    echo "Wassat does not compile; Satori specs that use sat will fail" >&2
+fi
 # Satori specs run one at a time (scripts/run-satori-spec.py). Give them one
 # stream of their own, so that they do not hold every worker while they wait.
 run_jobs 1 "$satori_share" &

@@ -1,4 +1,4 @@
-# spec: compiled -- ARM64 JS JIT regressions
+# spec: compiled large -- ARM64 JS JIT regressions
 # test_jit_regressions.w — Verifies ARM64 JS JIT correctness across real-world
 # browser regressions (Google login, CNN, YouTube Polymer/Kevlar):
 #   1.  x = obj[k] = val expression result on RT_SET_KEY_PIC_MISS cold stub

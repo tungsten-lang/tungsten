@@ -1,4 +1,4 @@
-# spec: compiled -- JS VM, native ARM64 and GC regression checks
+# spec: compiled large -- JS VM, native ARM64 and GC regression checks
 # Build with bin/tungsten -o /tmp/js-engine --release languages/js/t/test_engine_regressions.w
 # Run /tmp/js-engine with defaults, then with BLADE_JS_TUNGSTEN=0 BLADE_JS_JIT=0
 # and either BLADE_JS_VM=2 (eager VM) or BLADE_JS_VM=0 (walker).

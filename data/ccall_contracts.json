@@ -9995,6 +9995,29 @@
       }
     },
     {
+      "symbol": "w_frozen_array_error",
+      "compiler": {
+        "symbol": "w_frozen_array_error",
+        "return": {
+          "llvm": "void",
+          "abi": "void"
+        },
+        "args": [],
+        "arity": 0,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_frozen_array_error",
+        "return": {
+          "llvm": "void",
+          "abi": "void"
+        },
+        "args": [],
+        "arity": 0,
+        "source": "core/runtime/exceptions_io.w"
+      }
+    },
+    {
       "symbol": "w_fused_out_reuse_or_new",
       "compiler": {
         "symbol": "w_fused_out_reuse_or_new",

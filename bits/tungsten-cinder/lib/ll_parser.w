@@ -4265,7 +4265,9 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
 
   # All these SSA IDs denote the same address in a dedicated register.
   # Give them a single home outside the coalescing and promotion pools.
+  fixed_slot = -1
   if fixed_values != nil
+    fixed_slot = cur_off
     fixed_values.each ->(id)
       pinned[id] = true
       slots[id] = cur_off
@@ -4463,7 +4465,13 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     c_pref[first] = 0
     ii = first
     while ii < n_in
-      c_pref[ii + 1] = c_pref[ii] + (insts[ii].clobbers_scratch_regs?() ? 1 : 0)
+      ins = insts[ii]
+      clobber = ins.clobbers_scratch_regs?()
+      # The prologue resolved this TLS address into a fixed register.
+      # Only a real resolver call interrupts a local live interval.
+      if clobber && fixed_slot >= 0 && ins.dst >= 0 && slots[ins.dst] == fixed_slot && ins.op == :intrinsic && ins.pred == "threadlocal.address.p0"
+        clobber = false
+      c_pref[ii + 1] = c_pref[ii] + (clobber ? 1 : 0)
       ii += 1
 
     free_arg = nil

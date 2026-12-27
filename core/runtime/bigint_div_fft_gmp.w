@@ -7559,7 +7559,7 @@ fn __bgmp_tdiv_immediate(a, b) (i64 i64) i64
   bv = __rt_unbox_int(b)
   if bv == 0
     return __bgmp_div_by_zero()
-  q = __rt_unbox_int(a) / bv
+  q = __rt_sdiv64(__rt_unbox_int(a), bv)
   if q == 140737488355328
     return (ccall_nobox("w_u64", q ## i64) ## i64) + 0
   __rt_box_int(q)

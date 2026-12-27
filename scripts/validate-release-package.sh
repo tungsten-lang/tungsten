@@ -28,7 +28,8 @@ if [[ "$(basename "$ARCHIVE")" != "$EXPECTED_NAME" ]]; then
   exit 1
 fi
 
-WORK="$ROOT/build/cache/release-package-validation"
+# Two validations at once need a folder each.
+WORK="${RELEASE_VALIDATION_DIR:-$ROOT/build/cache/release-package-validation}"
 LISTING="$WORK/$TARGET_LABEL.list"
 EXTRACTED="$WORK/$TARGET_LABEL"
 rm -rf "$EXTRACTED"

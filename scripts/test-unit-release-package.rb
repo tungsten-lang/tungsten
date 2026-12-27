@@ -79,7 +79,9 @@ Dir.mktmpdir("tungsten-release-unit-test") do |tmp|
     repack = "tar -cf - -C #{tmp.shellescape} #{package.shellescape} | gzip -1 > #{repacked.shellescape}"
     out, err, status = Open3.capture3("bash", "-o", "pipefail", "-c", repack)
     abort out + err unless status.success?
-    out, err, status = Open3.capture3("bash", File.join(root, "scripts/validate-release-package.sh"), repacked, label)
+    # Its own folder: compiler/test/parity_test.sh may run this test at the same time.
+    out, err, status = Open3.capture3({ "RELEASE_VALIDATION_DIR" => File.join(tmp, "validation") }, "bash",
+                                      File.join(root, "scripts/validate-release-package.sh"), repacked, label)
     if missing
       abort "missing file accepted: #{missing}\n#{out}#{err}" if status.success? || !(out + err).include?("missing #{missing}")
       FileUtils.mv(saved, File.join(package_root, missing))

@@ -1464,6 +1464,38 @@ fn w_array_view_range(arr, from_v, to_v, exclusive_v) (i64, i64, i64, i64) i64
   ln = to_i > fr ? (to_i - fr) : 0
   w_array_view(arr, __wv_box_int(fr), __wv_box_int(ln))
 
+# Is this index a range, held in a variable? Asked only about an index that is
+# not a small integer. A range whose bounds do not fit the packed value arrives
+# as the array of its integers (w_range_make); no other array is an index.
+fn __index_is_range?(index) (i64) bool
+  Tungsten.noinline!
+  if __wv_is_range?(index)
+    return true
+  if !__wv_is_array?(index)
+    return false
+  n = WArrayMetaView.at(__wv_arr_ptr(index))$size ## i64
+  if n == 0
+    return true
+  first = w_to_i64(w_array_get_i64(index, 0)) ## i64
+  last = w_to_i64(w_array_get_i64(index, n - 1)) ## i64
+  last - first == n - 1 && __nt_range_imm_try(first, last + 1, 1) == 0
+
+# `recv[range]` with the range in a variable: the slice that a literal gives.
+fn __slice_by_range(recv, range) (i64, i64) i64
+  Tungsten.noinline!
+  if __wv_is_array?(range)
+    n = WArrayMetaView.at(__wv_arr_ptr(range))$size ## i64
+    if n == 0
+      return 0
+    return w_array_view_range(recv, w_array_get_i64(range, 0), w_array_get_i64(range, n - 1), 1)
+  # The two encodings of __nt_range_imm_try.
+  first = (range >> 41) & 1 ## i64
+  last = (range >> 1) & 0xFF_FFFF_FFFF ## i64
+  if ((range >> 42) & 1) != 0
+    first = (range << 22) >> 44
+    last = (range << 42) >> 43
+  w_array_view_range(recv, __wv_box_int(first), __wv_box_int(last), (range & 1) + 1)
+
 fn w_string_slice_range(str_in, from_v, to_v, exclusive_v) (i64, i64, i64, i64) i64
   Tungsten.export!("w_string_slice_range")
   str_v = __wv_is_rope?(str_in) ? w_rope_flatten(str_in) : str_in
@@ -1787,8 +1819,15 @@ fn w_array_get(arr, index) (i64, i64) i64
   Tungsten.export!("w_array_get")
   if __wv_is_int?(index) && __wv_is_array?(arr)
     return w_array_get_i64(arr, __wv_as_int(index))
+  __array_get_other(arr, index)
+
+# Kept apart so that the common case stays small enough to be inlined.
+fn __array_get_other(arr, index) (i64, i64) i64
+  Tungsten.noinline!
   if !__wv_is_array?(arr)
     return w_fast_idx_get(arr, index, 0)
+  if __index_is_range?(index)
+    return __slice_by_range(arr, index)
   w_array_get_i64(arr, w_to_i64(index))
 
 fn w_array_idx_i64(arr, i) (i64, i64) i64
@@ -1802,7 +1841,9 @@ fn w_array_idx_i64(arr, i) (i64, i64) i64
 
 fn w_array_idx(arr, index) (i64, i64) i64
   Tungsten.export!("w_array_idx")
-  w_array_idx_i64(arr, __wv_is_int?(index) ? __wv_as_int(index) : w_to_i64(index))
+  if __wv_is_int?(index)
+    return w_array_idx_i64(arr, __wv_as_int(index))
+  __array_get_other(arr, index)
 
 fn w_array_set_i64(arr, idx_in, val) (i64, i64, i64) i64
   Tungsten.export!("w_array_set_i64")
@@ -2107,9 +2148,21 @@ fn w_big_array_size(arr) (i64) i64
 
 fn w_big_array_get(arr, index) (i64, i64) i64
   Tungsten.export!("w_big_array_get")
+  if __wv_is_int?(index)
+    return __big_array_at(arr, __wv_as_int(index))
+  __big_array_get_other(arr, index)
+
+fn __big_array_get_other(arr, index) (i64, i64) i64
+  Tungsten.noinline!
+  if __index_is_range?(index)
+    return __slice_by_range(arr, index)
+  __big_array_at(arr, w_to_i64(index))
+
+fn __big_array_at(arr, index) (i64, i64) i64
+  Tungsten.alwaysinline!
   bm = WBigArrayMetaView.at(__as_big_array_checked(arr))
   sz = bm$size
-  i = __wv_is_int?(index) ? __wv_as_int(index) : w_to_i64(index)
+  i = index
   if i < 0
     i += sz
   if i < 0 || i >= sz
@@ -2260,9 +2313,21 @@ fn w_small_array_size(arr) (i64) i64
 
 fn w_small_array_get(arr, index) (i64, i64) i64
   Tungsten.export!("w_small_array_get")
+  if __wv_is_int?(index)
+    return __small_array_at(arr, __wv_as_int(index))
+  __small_array_get_other(arr, index)
+
+fn __small_array_get_other(arr, index) (i64, i64) i64
+  Tungsten.noinline!
+  if __index_is_range?(index)
+    return __slice_by_range(arr, index)
+  __small_array_at(arr, w_to_i64(index))
+
+fn __small_array_at(arr, index) (i64, i64) i64
+  Tungsten.alwaysinline!
   p = arr & -16
   sz = raw_load_u8(p, 1) ## i64
-  i = __wv_is_int?(index) ? __wv_as_int(index) : w_to_i64(index)
+  i = index
   if i < 0
     i += sz
   if i < 0 || i >= sz

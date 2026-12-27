@@ -1948,7 +1948,10 @@
   # Not `noreturn` + `unreachable`: the call must not be the caller's last
   # instruction, or its return address names the next function in the
   # backtrace instead of the one holding the access.
-  out << "  call void @w_typed_index_error(i64 %i, i64 %sz)\n"
+  if boxed
+    out << "  call void @w_typed_index_error_boxed(i64 %iv, i64 %sz)\n"
+  else
+    out << "  call void @w_typed_index_error(i64 %i, i64 %sz)\n"
   out << "  ret i64 0\n"
   out << "ok:\n"
   out << "  ret i64 0\n"

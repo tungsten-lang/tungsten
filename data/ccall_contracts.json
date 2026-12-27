@@ -2542,6 +2542,71 @@
       }
     },
     {
+      "symbol": "w_array_params_check",
+      "compiler": {
+        "symbol": "w_array_params_check",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 5,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_array_params_check",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 5,
+        "source": "core/runtime/arrays.w"
+      }
+    },
+    {
       "symbol": "w_array_pop",
       "compiler": {
         "symbol": "w_array_pop",
@@ -21212,6 +21277,43 @@
       "call_modes": [
         "ccall_nobox",
         "ccall_rawargs"
+      ]
+    },
+    {
+      "symbol": "w_array_params_check",
+      "native": {
+        "symbol": "w_array_params_check",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 5,
+        "source": "core/runtime/arrays.w"
+      },
+      "call_modes": [
+        "ccall"
       ]
     },
     {

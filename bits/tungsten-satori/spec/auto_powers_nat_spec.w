@@ -18,7 +18,7 @@ examples.each -> (name)
   expected = ["oracle:arith"]
   if ["nonnegative", "positive", "large_exponent", "truncate"].include?(name)
     expected = []
-  if ["unit_lower", "unit_upper", "base_order", "base_strict", "exponent_order", "exponent_strict", "nested", "pointwise"].include?(name)
+  if ["unit_lower", "unit_upper", "base_order", "base_strict", "exponent_order", "exponent_strict", "nested", "pointwise", "recover"].include?(name)
     expected = ["oracle:arith", "oracle:ring"]
   if name == "explicit_bound"
     expected = ["axiom:supplied_positive"]

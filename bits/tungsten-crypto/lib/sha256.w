@@ -169,6 +169,7 @@
 # nonce sits in w[3]), the state after round 2 can be computed once and
 # resumed from for every candidate.
 -> sha256_compress_resume(st, work, w, k, start) (i64[] i64[] i64[] i64[] i64) i64
+  into = st  # st may be work
   a = work[0] ## i64
   b = work[1] ## i64
   c = work[2] ## i64
@@ -192,14 +193,14 @@
     b = a
     a = (t1 + t2) & 0xFFFFFFFF
     i += 1
-  st[0] = (st[0] + a) & 0xFFFFFFFF
-  st[1] = (st[1] + b) & 0xFFFFFFFF
-  st[2] = (st[2] + c) & 0xFFFFFFFF
-  st[3] = (st[3] + d) & 0xFFFFFFFF
-  st[4] = (st[4] + e) & 0xFFFFFFFF
-  st[5] = (st[5] + f) & 0xFFFFFFFF
-  st[6] = (st[6] + g) & 0xFFFFFFFF
-  st[7] = (st[7] + h) & 0xFFFFFFFF
+  into[0] = (into[0] + a) & 0xFFFFFFFF
+  into[1] = (into[1] + b) & 0xFFFFFFFF
+  into[2] = (into[2] + c) & 0xFFFFFFFF
+  into[3] = (into[3] + d) & 0xFFFFFFFF
+  into[4] = (into[4] + e) & 0xFFFFFFFF
+  into[5] = (into[5] + f) & 0xFFFFFFFF
+  into[6] = (into[6] + g) & 0xFFFFFFFF
+  into[7] = (into[7] + h) & 0xFFFFFFFF
   0
 
 # Run rounds [start, stop) starting from `work`, leaving the eight working

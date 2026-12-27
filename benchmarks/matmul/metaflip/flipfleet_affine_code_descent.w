@@ -66,16 +66,18 @@ use metaflip_worker
   words
 
 -> ffacd_copy(source, source_offset, target, target_offset, words) (i64[] i64 i64[] i64 i64) i64
+  into = target  # target may hold source in another row
   word = 0 ## i64
   while word < words
-    target[target_offset + word] = source[source_offset + word]
+    into[target_offset + word] = source[source_offset + word]
     word += 1
   words
 
 -> ffacd_xor_row(target, target_offset, source, source_offset, words) (i64[] i64 i64[] i64 i64) i64
+  into = target  # target may hold source in another row
   word = 0 ## i64
   while word < words
-    target[target_offset + word] = target[target_offset + word] ^ source[source_offset + word]
+    into[target_offset + word] = into[target_offset + word] ^ source[source_offset + word]
     word += 1
   words
 

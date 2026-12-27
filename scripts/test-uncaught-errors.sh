@@ -338,6 +338,34 @@ TypeError: cannot add Nil and Int
   at main (used.w:1)
 W
 
+# one array for two parameters: at the call, also in top-level code that runs
+# after some of core's
+cat >shared.w <<'W'
+-> copy(dst, src, n) (f64[] f64[] i64) i64
+  i = 0
+  while i < n
+    dst[i] = src[i]
+    i += 1
+  0
+
+x = [1]
+y = x.first
+a = f64[4]
+copy(a[1..y + 1], a, 2)
+W
+touch shared.runtime
+cat >shared.want <<'W'
+ArgumentError: 'copy' takes separate arrays, but 'dst' and 'src' share memory
+   --> shared.w:11:1
+   |
+ 9 | y = x.first
+10 | a = f64[4]
+11 | copy(a[1..y + 1], a, 2)
+   | ^
+  at copy (shared.w:1)
+  at main (shared.w:1)
+W
+
 # errors found before the program runs; a name has no position of its own in
 # the tree
 cat >class.w <<'W'
@@ -433,7 +461,7 @@ cat >nofile.want <<'W'
 Could not load 'nofile.w' (resolved to 'nofile.w')
 W
 
-names="missing raised divided remainder stale passed unnamed ensured added inside method used"
+names="missing raised divided remainder stale passed unnamed ensured added inside shared method used"
 for backend in ${TUNGSTEN_BACKENDS:-cinder clang}; do
   for name in $names; do
     check $name "" "$backend"

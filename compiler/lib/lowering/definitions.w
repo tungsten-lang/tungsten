@@ -759,7 +759,8 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
 
 # Automatic alias scopes:
 # - In a typed-signature fn, non-reassigned array-typed parameters are assumed
-#   PAIRWISE DISTINCT arrays (Fortran dummy-argument rule).
+#   PAIRWISE DISTINCT arrays (Fortran dummy-argument rule). Development builds
+#   check that on entry (emit_array_params_check, array_params.w).
 # - Top-level single-assignment local allocations (`buf = u8[n]` with no
 #   `## reuse` and no stack promotion) are freshly allocated after function
 #   entry, so each is provably disjoint from every parameter and from every
@@ -805,6 +806,29 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   if nslots < 2
     return nil
   slots
+
+# A development build stops a call that hands the function overlapping arrays
+# where alias_scope_slots assumes separate ones. The call has no source
+# position of its own, so the error shows the place of the call.
+-> emit_array_params_check(ctx, node, body)
+  pairs = array_param_conflicts(node.params, node.param_types, body)
+  if pairs == nil
+    return nil
+  wfn = ctx[:func]
+  function = Tungsten:AST:String.new(node.name.to_s())
+  i = 0
+  while i < pairs.size()
+    a = param_runtime_name(node.params[pairs[i][0]])
+    b = param_runtime_name(node.params[pairs[i][1]])
+    nodes = [Tungsten:AST:Var.new(a), Tungsten:AST:Var.new(b), function, Tungsten:AST:String.new(a), Tungsten:AST:String.new(b)]
+    args = []
+    j = 0
+    while j < nodes.size()
+      args.push(ensure_i64_value(wfn, lower_expression(ctx, nodes[j])))
+      j += 1
+    emit_wire_call_direct_i64(wfn, nil, args, nil, nil, "w_array_params_check", nil, nil, next_temp(wfn))
+    i += 1
+  nil
 
 -> param_name_in_list?(name, params)
   i = 0
@@ -1620,6 +1644,9 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
       # As above: the slot supersedes the entry binding.
       child_ctx[:bindings][pname] = nil
     pi += 1
+
+  if alias_slots != nil && mod[:bounds_checks] == true
+    emit_array_params_check(child_ctx, node, body)
 
   # Lower body with implicit return for last expression
   if body != nil && body.size() > 0

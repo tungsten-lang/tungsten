@@ -171,12 +171,13 @@ OPUS_MODE_CELT = 1002
   [4 * data[off + 1] + b, 2]
 
 -> opus_smooth_fade(in1, o1, in2, o2, out, oo, overlap, cc, win) (f64[] i64 f64[] i64 f64[] i64 i64 i64 f64[]) i64
+  into = out  # out may be in1 or in2
   c = 0 ## i64
   while c < cc
     i = 0 ## i64
     while i < overlap
       w = win[i] * win[i]
-      out[oo + i * cc + c] = w * in2[o2 + i * cc + c] + ((~1.0 ## f64) - w) * in1[o1 + i * cc + c]
+      into[oo + i * cc + c] = w * in2[o2 + i * cc + c] + ((~1.0 ## f64) - w) * in1[o1 + i * cc + c]
       i += 1
     c += 1
   0

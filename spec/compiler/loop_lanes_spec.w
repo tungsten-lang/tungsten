@@ -137,6 +137,23 @@
 
 # --- kernels end ---
 
+# reciprocals for an out that may be v; the two share their kernel.
+-> reciprocals_over(v, out, n) (f64[] f64[] i64) i64
+  into = out
+  i = 0 ## i64
+  while i < n
+    sum = ~0.0 ## f64
+    j = 0 ## i64
+    while j < n
+      s = i + j ## i64
+      d = ((s * (s + 1)) >> 1) + i + 1 ## i64
+      x = d ## f64
+      sum += (~1.0 / x) * v[j]
+      j += 1
+    into[i] = sum
+    i += 1
+  0
+
 -> column_sum(b, rows, cols, j) (f64[] i64 i64 i64) f64
   sum = ~0.0 ## f64
   k = 0 ## i64
@@ -277,7 +294,7 @@
     same[i] = v[i]
     slow[i] = v[i]
     i += 1
-  reciprocals(same, same, n)
+  reciprocals_over(same, same, n)
   n.times -> (c) slow[c] = reciprocal(slow, n, c)
   check("one array for both [n]", same, slow, n)
   0

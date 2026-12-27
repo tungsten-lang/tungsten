@@ -33,6 +33,7 @@
 
 # r[ro..ro+n) = a[ao..) + b[bo..); returns carry-out (0/1) as raw.
 -> wn_add_nn(r, roff, a, aoff, b, boff, n) (u64[] i64 u64[] i64 u64[] i64 i64) i64
+  into = r  # r may hold a or b in another part
   ra = roff ## i64
   ab = aoff ## i64
   bb = boff ## i64
@@ -46,7 +47,7 @@
     c1 = addcarry(x, carry)
     s2 = s1 + y
     c2 = addcarry(s1, y)
-    r[ra + i] = s2
+    into[ra + i] = s2
     carry = c1 + c2
     i += 1
   carry
@@ -140,6 +141,7 @@
 
 # r[ro..ro+n) = a[ao..) - b[bo..); returns borrow-out (0/1).
 -> wn_sub_nn(r, roff, a, aoff, b, boff, n) (u64[] i64 u64[] i64 u64[] i64 i64) i64
+  into = r  # r may hold a or b in another part
   ra = roff ## i64
   ab = aoff ## i64
   bb = boff ## i64
@@ -153,7 +155,7 @@
     e1 = subborrow(x, borrow)
     d2 = d1 - y
     e2 = subborrow(d1, y)
-    r[ra + i] = d2
+    into[ra + i] = d2
     borrow = e1 + e2
     i += 1
   borrow
@@ -234,6 +236,7 @@
 
 # r[ro..ro+n) = a[ao..) * v; returns high carry limb.
 -> wn_mul_1(r, roff, a, aoff, n, v) (u64[] i64 u64[] i64 i64 u64) i64
+  into = r  # r may hold a in another part
   ra = roff ## i64
   ab = aoff ## i64
   nn = n ## i64
@@ -246,13 +249,14 @@
     hi = mulhi(x, vv)
     s = lo + carry
     c = addcarry(lo, carry)
-    r[ra + i] = s
+    into[ra + i] = s
     carry = hi + c
     i += 1
   carry
 
 # r[ro..ro+n) += a[ao..) * v; returns carry-out limb.
 -> wn_addmul_1(r, roff, a, aoff, n, v) (u64[] i64 u64[] i64 i64 u64) i64
+  into = r  # r may hold a in another part
   ra = roff ## i64
   ab = aoff ## i64
   nn = n ## i64
@@ -261,14 +265,14 @@
   i = 0 ## i64
   while i < nn
     x = a[ab + i] ## u64
-    t = r[ra + i] ## u64
+    t = into[ra + i] ## u64
     lo = x * vv
     hi = mulhi(x, vv)
     s1 = lo + t
     c1 = addcarry(lo, t)
     s2 = s1 + carry
     c2 = addcarry(s1, carry)
-    r[ra + i] = s2
+    into[ra + i] = s2
     carry = hi + c1 + c2
     i += 1
   carry
@@ -376,18 +380,19 @@
 
 # Schoolbook: r[ro..ro+na+nb) = a[ao..ao+na) * b[bo..bo+nb). r must not alias a/b.
 -> wn_basecase(r, roff, a, aoff, na, b, boff, nb) (u64[] i64 u64[] i64 i64 u64[] i64 i64) i64
+  into = r  # r may hold a and b in another part
   ra = roff ## i64
   bb = boff ## i64
   la = na ## i64
   lb = nb ## i64
   v0 = b[bb] ## u64
   c0 = wn_mul_1(r, ra, a, aoff, la, v0)
-  r[ra + la] = c0
+  into[ra + la] = c0
   j = 1 ## i64
   while j < lb
     vj = b[bb + j] ## u64
     cj = wn_addmul_1(r, ra + j, a, aoff, la, vj)
-    r[ra + j + la] = cj
+    into[ra + j + la] = cj
     j += 1
   0
 

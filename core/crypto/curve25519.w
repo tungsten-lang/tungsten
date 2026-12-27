@@ -41,20 +41,22 @@ M51 = 2251799813685247
   0
 
 -> fe_add(h, f, g) (i64[] i64[] i64[]) i64
-  h[0] = f[0] + g[0]
-  h[1] = f[1] + g[1]
-  h[2] = f[2] + g[2]
-  h[3] = f[3] + g[3]
-  h[4] = f[4] + g[4]
+  into = h  # h may be f or g
+  into[0] = f[0] + g[0]
+  into[1] = f[1] + g[1]
+  into[2] = f[2] + g[2]
+  into[3] = f[3] + g[3]
+  into[4] = f[4] + g[4]
   0
 
 # h = f - g + 2p (g limbs must be below 2^52 - 38, true for any carried value)
 -> fe_sub(h, f, g) (i64[] i64[] i64[]) i64
-  h[0] = f[0] + 4503599627370458 - g[0]
-  h[1] = f[1] + 4503599627370494 - g[1]
-  h[2] = f[2] + 4503599627370494 - g[2]
-  h[3] = f[3] + 4503599627370494 - g[3]
-  h[4] = f[4] + 4503599627370494 - g[4]
+  into = h  # h may be f or g
+  into[0] = f[0] + 4503599627370458 - g[0]
+  into[1] = f[1] + 4503599627370494 - g[1]
+  into[2] = f[2] + 4503599627370494 - g[2]
+  into[3] = f[3] + 4503599627370494 - g[3]
+  into[4] = f[4] + 4503599627370494 - g[4]
   0
 
 # Products are 64x64->128 via `a * b` (low half) and `mulhi` (UMULH), summed as
@@ -62,6 +64,7 @@ M51 = 2251799813685247
 # current toolchain: each one allocated a BigInt, ~14 MB per X25519 call.)
 # Inputs: limbs below 2^54. Output: limbs below 2^51 + 2^13.
 -> fe_mul(h, f, g) (i64[] i64[] i64[]) i64
+  into = h  # h may be f or g
   f0 = f[0] ## u64
   f1 = f[1] ## u64
   f2 = f[2] ## u64
@@ -167,14 +170,15 @@ M51 = 2251799813685247
   r0 = r0 + c * 19 ## u64
   r1 = r1 + (r0 >> 51) ## u64
   r0 = r0 & M51 ## u64
-  h[0] = r0
-  h[1] = r1
-  h[2] = r2
-  h[3] = r3
-  h[4] = r4
+  into[0] = r0
+  into[1] = r1
+  into[2] = r2
+  into[3] = r3
+  into[4] = r4
   0
 
 -> fe_sq(h, f) (i64[] i64[]) i64
+  into = h  # h may be f
   f0 = f[0] ## u64
   f1 = f[1] ## u64
   f2 = f[2] ## u64
@@ -247,15 +251,16 @@ M51 = 2251799813685247
   r0 = r0 + c * 19 ## u64
   r1 = r1 + (r0 >> 51) ## u64
   r0 = r0 & M51 ## u64
-  h[0] = r0
-  h[1] = r1
-  h[2] = r2
-  h[3] = r3
-  h[4] = r4
+  into[0] = r0
+  into[1] = r1
+  into[2] = r2
+  into[3] = r3
+  into[4] = r4
   0
 
 # h = f * n for a small constant n (< 2^20)
 -> fe_mul_small(h, f, n) (i64[] i64[] i64) i64
+  into = h  # h may be f
   m = n ## u64
   fk = f[0] ## u64
   l0 = fk * m ## u64
@@ -293,11 +298,11 @@ M51 = 2251799813685247
   r0 = r0 + c * 19 ## u64
   r1 = r1 + (r0 >> 51) ## u64
   r0 = r0 & M51 ## u64
-  h[0] = r0
-  h[1] = r1
-  h[2] = r2
-  h[3] = r3
-  h[4] = r4
+  into[0] = r0
+  into[1] = r1
+  into[2] = r2
+  into[3] = r3
+  into[4] = r4
   0
 
 # h = f^(2^n)

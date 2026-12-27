@@ -206,9 +206,10 @@
 # --- F2 bit-vector helpers (32-bit words) ---------------------------------------------------------------------------------------
 
 -> steenrod_xor_row(a, ao, b, bo, words) (i64[] i64 i64[] i64 i64) i64
+  into = a  # a may hold b in another row
   i = 0
   while i < words
-    a[ao + i] = a[ao + i] ^ b[bo + i]
+    into[ao + i] = into[ao + i] ^ b[bo + i]
     i += 1
   0
 

@@ -578,6 +578,34 @@ fn __view_reserve_locked(node, extra) (i64, i64) i64
     nd$cap = ncap ## i32
   (nd$entries ## i64) + (cnt << 4)
 
+# On entry to a function that relies on two of its array parameters being
+# separate arrays (compiler/lib/array_params.w): raise when their elements
+# share memory. A slice or a view shares the memory of its original.
+fn w_array_params_check(a, b, function, a_name, b_name) (i64, i64, i64, i64, i64) i64
+  Tungsten.export!("w_array_params_check")
+  if !__wv_is_array?(a) || !__wv_is_array?(b)
+    return 0
+  am = WArrayMetaView.at(__wv_arr_ptr(a))
+  bm = WArrayMetaView.at(__wv_arr_ptr(b))
+  if (am$size ## i64) == 0 || (bm$size ## i64) == 0
+    return 0
+  # In bits, since elements can be smaller than a byte.
+  abits = __ebits_storage_bits(am$ebits ## i64) ## i64
+  bbits = __ebits_storage_bits(bm$ebits ## i64) ## i64
+  distance = ((bm$slots ## i64) - (am$slots ## i64)) * 8 + (bm$start ## i64) * bbits - (am$start ## i64) * abits ## i64
+  if distance >= (am$size ## i64) * abits || -distance >= (bm$size ## i64) * bbits
+    return 0
+  __array_params_overlap(function, a_name, b_name)
+
+fn __array_params_overlap(function, a_name, b_name) (i64, i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  text = w_str_concat(wvalue_bits("'"), function) ## i64
+  text = w_str_concat(text, wvalue_bits("' takes separate arrays, but '"))
+  text = w_str_concat(w_str_concat(text, a_name), wvalue_bits("' and '"))
+  text = w_str_concat(w_str_concat(text, b_name), wvalue_bits("' share memory"))
+  w_raise_error_value(wvalue_bits("ArgumentError"), text)
+
 fn w_register_view(parent_in, view) (i64, i64) i64
   Tungsten.export!("w_register_view", "void")
   if !__wv_is_array?(parent_in) || !__wv_is_array?(view)

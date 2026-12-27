@@ -216,16 +216,17 @@ JXV_STATE = [nil, nil, nil, nil, nil, nil]
 
 # DCT2x2 helper (J40 aux_inverse_dct11).
 -> jxv_aux11(o, s, x, y, s2) (f64[] f64[] i64 i64 i64) i64
+  into = o  # o may be s
   p = y * 8 + x
   q = (y * 2) * 8 + (x * 2)
   c00 = s[p]
   c01 = s[p + s2]
   c10 = s[p + s2 * 8]
   c11 = s[p + s2 * 9]
-  o[q] = c00 + c01 + c10 + c11
-  o[q + 1] = c00 + c01 - c10 - c11
-  o[q + 8] = c00 - c01 + c10 - c11
-  o[q + 9] = c00 - c01 - c10 + c11
+  into[q] = c00 + c01 + c10 + c11
+  into[q + 1] = c00 + c01 - c10 - c11
+  into[q + 8] = c00 - c01 + c10 - c11
+  into[q + 9] = c00 - c01 - c10 + c11
   0
 
 -> jxv_idct11(buf, scr) (f64[] f64[]) i64

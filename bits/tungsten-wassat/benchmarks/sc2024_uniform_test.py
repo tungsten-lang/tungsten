@@ -20,7 +20,7 @@ class UniformTest(unittest.TestCase):
         missing = uniform.audit(self.rows)
         self.assertEqual(len(self.rows) + len(missing), 358)
         self.assertEqual(len(uniform.audit([])), 358)
-        self.assertEqual(Counter(r["result"] for r in self.rows), {"sat": 152, "unsat": 151})
+        self.assertEqual(Counter(r["result"] for r in self.rows), {"sat": 152, "unsat": 159})
         self.assertIn(self.model["instanceid"], uniform.audit([self.packed]))
 
     def test_incompatible_trials(self):
@@ -50,7 +50,8 @@ class UniformTest(unittest.TestCase):
 
     def test_recovered_proofs_match_interrupted_generation(self):
         recovered = [r for r in self.rows if "recovered_trial_sha256" in r]
-        self.assertEqual(len(recovered), 2)
+        self.assertEqual(Counter(r["mode"] for r in recovered),
+                         {"staged": 1, "paired-cover-drat": 2, "heavy": 3})
         with TemporaryDirectory() as folder:
             path = Path(folder) / "trial.json"
             for row in recovered:

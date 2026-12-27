@@ -1,0 +1,188 @@
+import algebra.sl2_complex
+
+-- A complex quotient is spanned over ℝ by the projected source
+-- vectors and their imaginary partners. Allow redundant columns.
+-> factor.columns (proj : α → γ) (I : γ → γ) (v : ℕ → α) (n i : ℕ) : γ :=
+  if i < n then proj (v i) else I (proj (v (i-n)))
+
+-> factor.span (g : ℝ → ℝ → γ → γ → γ) (proj : α → γ) (I : γ → γ) (n : ℕ) : Prop :=
+  ∃ (v : ℕ → α) (co : ℕ → γ → ℝ), ∀ f : γ → ℝ,
+    (∀ a b x y, f (g a b x y) = a*f x+b*f y) →
+    ∀ z, (∑ i < n+n, f (factor.columns proj I v n i)*co i z) = f z
+
++ factor.rank (g : ℝ → ℝ → γ → γ → γ) (zero : γ) (proj : α → γ) (I : γ → γ) (n d : ℕ)
+    (span : factor.span g proj I n) (frame : sl2.Dimension.real g zero (d+d)) : d ≤ n
+  unfold factor.span at span
+  unfold sl2.Dimension.real at frame
+  obtain ⟨v,co,expansion⟩ := span
+  obtain ⟨e,p,lin,diag,full⟩ := frame
+  have rank := rank.observations.real g (n+n) (d+d) (factor.columns proj I v n) co expansion p e (by intro i hi; exact lin i) diag
+  omega
+
++ factor.vanish (f : ℕ → ℝ) (n : ℕ) : (∀ i < n, f i = 0) → (∑ i < n, f i) = 0
+  induction n with h n ih h
+  · rw [sum_below_zero]
+  rw [succ_eq_add_one.nat] at h ⊢
+  rw [sum_below_succ,ih (by intro i hi; exact h i (by omega)),h n (by omega)]
+  ring
+
+-- An action on the quotient remains nontrivial on restriction even
+-- when the projection of the original ground field is not surjective.
++ factor.live (g : ℝ → ℝ → γ → γ → γ) (zero : γ) (br : γ → γ → γ)
+    (proj : α → γ) (I : γ → γ) (n : ℕ) (span : factor.span g proj I n)
+    (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (S : γ → β → β)
+    (P : carrier.Linear.real g zero br m o c S)
+    (J : β → β) (imag : linear.Imag m o J)
+    (scalar : ∀ u x, S (I u) x = J (S u x)) : ∃ u x, S (proj u) x ≠ o
+  unfold factor.span at span
+  obtain ⟨v,co,expansion⟩ := span
+  obtain ⟨u,x,nz⟩ := P.live
+  by_contra miss
+  have kill : ∀ a, S (proj a) x = o := by
+    intro a
+    by_contra live
+    exact miss ⟨a,x,live⟩
+  have jo := linear.zero m o c P.space J imag
+  apply nz
+  apply P.space.sep
+  intro i
+  have lin : ∀ a b y z, c i (S (g a b y z) x) = a*c i (S y x)+b*c i (S z x) := by
+    intro a b y z
+    rw [P.act,P.space.lin]
+  rw [← expansion (fun w => c i (S w x)) lin u,P.space.zero]
+  apply factor.vanish
+  intro j hj
+  rw [factor.columns]
+  by_cases first : j < n
+  · rw [if_pos first,kill,P.space.zero]
+    ring
+  rw [if_neg first,scalar,kill,jo,P.space.zero]
+  ring
+
+-- The defining action is on the complex quotient, independently of
+-- the source Lie algebra, the marked sl₂ and the weight to be tested.
+prop_structure factor.Natural (g : ℝ → ℝ → γ → γ → γ) (zero : γ) (b : γ → γ → γ) (proj : α → γ) (I : γ → γ) (n d : ℕ) (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (S : γ → β → β) (J : β → β) (r : ℕ) :=
+  span : factor.span g proj I n
+  frame : sl2.Dimension.real g zero (d+d)
+  action : carrier.Linear.real g zero b m o c S
+  size : sl2.Dimension.real m o (r+r)
+  imag : linear.Imag m o J
+  scalar : ∀ u x, S (I u) x = J (S u x)
+  comm : ∀ u x, S u (J x) = J (S u x)
+  family : r*r = d+1 ∨ paired.isometry d r m o S J
+
++ factor.pull.real (mix : ℝ → ℝ → α → α → α) (z : α) (br : α → α → α)
+    (g : ℝ → ℝ → γ → γ → γ) (zero : γ) (b : γ → γ → γ)
+    (proj : α → γ) (I : γ → γ) (n d : ℕ)
+    (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (S : γ → β → β) (J : β → β) (r : ℕ)
+    (map : ∀ a t u v, proj (mix a t u v) = g a t (proj u) (proj v))
+    (hom : ∀ u v, proj (br u v) = b (proj u) (proj v))
+    (Q : factor.Natural g zero b proj I n d m o c S J r) :
+    carrier.Linear.real mix z br m o c (fun u => S (proj u))
+  refine ⟨Q.action.space,?_,?_,?_,?_⟩
+  · intro a t u v x
+    rw [map,Q.action.act]
+  · intro a t u x y
+    rw [Q.action.lin]
+  · intro u v x
+    rw [hom,Q.action.comm]
+  exact factor.live g zero b proj I n Q.span m o c S Q.action J Q.imag Q.scalar
+
++ factor.pull.rat (mix : ℚ → ℚ → α → α → α) (z : α) (br : α → α → α)
+    (g : ℝ → ℝ → γ → γ → γ) (zero : γ) (b : γ → γ → γ)
+    (proj : α → γ) (I : γ → γ) (n d : ℕ)
+    (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (S : γ → β → β) (J : β → β) (r : ℕ)
+    (map : ∀ a t u v, proj (mix a t u v) = g (a : ℝ) (t : ℝ) (proj u) (proj v))
+    (hom : ∀ u v, proj (br u v) = b (proj u) (proj v))
+    (Q : factor.Natural g zero b proj I n d m o c S J r) :
+    carrier.Linear.rat mix z br m o c (fun u => S (proj u))
+  refine ⟨Q.action.space,?_,?_,?_,?_⟩
+  · intro a t u v x
+    rw [map,Q.action.act]
+  · intro a t u x y
+    rw [Q.action.lin]
+  · intro u v x
+    rw [hom,Q.action.comm]
+  exact factor.live g zero b proj I n Q.span m o c S Q.action J Q.imag Q.scalar
+
++ factor.restrict (proj : α → γ) (d r : ℕ) (m : ℝ → ℝ → β → β → β) (o : β)
+    (S : γ → β → β) (J : β → β) (kind : paired.isometry d r m o S J) :
+    paired.isometry d r m o (fun u => S (proj u)) J
+  unfold paired.isometry at kind ⊢
+  obtain ⟨K,left,right,detect,skew,adj,cost⟩ := kind
+  exact ⟨K,left,right,detect,by intro u; exact skew (proj u),adj,cost⟩
+
++ factor.minimum (br : α → α → α) (z : α) (scale : ℕ → α → α)
+    (g : ℝ → ℝ → γ → γ → γ) (zero : γ) (b : γ → γ → γ)
+    (proj : α → γ) (I : γ → γ) (n d : ℕ)
+    (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (S : γ → β → β) (J : β → β) (r : ℕ)
+    (Q : factor.Natural g zero b proj I n d m o c S J r)
+    (P : carrier.Rep br z scale m o c (fun u => S (proj u)))
+    (e f h v : α) (he : br h e = scale 2 e)
+    (hf : ∀ x, S (proj (br h f)) x = m (-2) 0 (S (proj f) x) o)
+    (ef : br e f = h)
+    (simple : ∀ w, w ≠ z → (∀ u t, (∀ x, S (proj t) x = o) → ∀ x, S (proj (br u t)) x = o) →
+      (∀ x, S (proj w) x = o) → ∀ w x, S (proj w) x = o)
+    (nv : v ≠ z) (ev : br e v = z) (k : ℕ) (hv : br h v = scale k v)
+    (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) : bound ≤ d ∧ d ≤ n
+  refine ⟨?_,factor.rank g zero proj I n d Q.span Q.frame⟩
+  have comm : ∀ u x, S (proj u) (J x) = J (S (proj u) x) := by
+    intro u x
+    exact Q.comm (proj u) x
+  obtain full | iso := Q.family
+  · have live := carrier.faithful br z scale m o c (fun u => S (proj u)) P simple v nv
+    have size : r+r = r ∨ (r+r = r+r ∧ ∃ T, linear.Imag m o T ∧ ∀ u x, S (proj u) (T x) = T (S (proj u) x)) := by
+      right
+      exact ⟨rfl,J,Q.imag,comm⟩
+    obtain ⟨five,large⟩ | ⟨eight,small⟩ := degree
+    · have rank := linear.bound br z scale m o c (fun u => S (proj u)) P e f h he hf ef k v live ev hv (r+r) r Q.size size 7 (by left; exact ⟨five,rfl⟩)
+      have sq := carrier.square r 7 rank
+      omega
+    have rank := linear.bound br z scale m o c (fun u => S (proj u)) P e f h he hf ef k v live ev hv (r+r) r Q.size size 5 (by right; exact ⟨eight,rfl⟩)
+    have sq := carrier.square r 5 rank
+    omega
+  have M := paired.matrix br z scale m o c (fun u => S (proj u)) P e f h he hf ef simple d r Q.size J Q.imag comm (factor.restrict proj d r m o S J iso)
+  have slot := carrier.detect d z (br e) (br h) scale M k v nv ev hv
+  obtain ⟨five,large⟩ | ⟨eight,small⟩ := degree
+  · rw [five] at slot
+    rw [large]
+    exact carrier.quintic d slot
+  rw [eight] at slot
+  rw [small]
+  exact carrier.octic d slot
+
++ factor.bound.real (mix : ℝ → ℝ → α → α → α) (z : α) (br : α → α → α) (coord : ℕ → α → ℝ)
+    (L : sl2.Lie.real mix z coord br)
+    (g : ℝ → ℝ → γ → γ → γ) (zero : γ) (b : γ → γ → γ)
+    (proj : α → γ) (I : γ → γ) (n d : ℕ)
+    (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (S : γ → β → β) (J : β → β) (r : ℕ)
+    (map : ∀ a t u v, proj (mix a t u v) = g a t (proj u) (proj v))
+    (hom : ∀ u v, proj (br u v) = b (proj u) (proj v))
+    (Q : factor.Natural g zero b proj I n d m o c S J r)
+    (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
+    (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
+    (k : ℕ) (hv : br h v = mix (sl2.num.real k) 0 v z)
+    (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) : bound ≤ d ∧ d ≤ n
+  have model := factor.pull.real mix z br g zero b proj I n d m o c S J r map hom Q
+  obtain ⟨P,hf2,simple⟩ := carrier.restrict.real mix z coord br L m o c (fun u => S (proj u)) model f h hf
+  have two : sl2.num.real 2 = 2 := by rfl
+  have he2 : br h e = mix (sl2.num.real 2) 0 e z := by rw [two,he]
+  exact factor.minimum br z (fun j u => mix (sl2.num.real j) 0 u z) g zero b proj I n d m o c S J r Q P e f h v he2 hf2 ef simple nv ev k hv bound degree
+
++ factor.bound.rat (mix : ℚ → ℚ → α → α → α) (z : α) (br : α → α → α) (coord : ℕ → α → ℚ)
+    (L : sl2.Lie.rat mix z coord br)
+    (g : ℝ → ℝ → γ → γ → γ) (zero : γ) (b : γ → γ → γ)
+    (proj : α → γ) (I : γ → γ) (n d : ℕ)
+    (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (S : γ → β → β) (J : β → β) (r : ℕ)
+    (map : ∀ a t u v, proj (mix a t u v) = g (a : ℝ) (t : ℝ) (proj u) (proj v))
+    (hom : ∀ u v, proj (br u v) = b (proj u) (proj v))
+    (Q : factor.Natural g zero b proj I n d m o c S J r)
+    (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
+    (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
+    (k : ℕ) (hv : br h v = mix (sl2.num.rat k) 0 v z)
+    (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) : bound ≤ d ∧ d ≤ n
+  have model := factor.pull.rat mix z br g zero b proj I n d m o c S J r map hom Q
+  obtain ⟨P,hf2,simple⟩ := carrier.restrict.rat mix z coord br L m o c (fun u => S (proj u)) model f h hf
+  have two : sl2.num.rat 2 = 2 := by rfl
+  have he2 : br h e = mix (sl2.num.rat 2) 0 e z := by rw [two,he]
+  exact factor.minimum br z (fun j u => mix (sl2.num.rat j) 0 u z) g zero b proj I n d m o c S J r Q P e f h v he2 hf2 ef simple nv ev k hv bound degree

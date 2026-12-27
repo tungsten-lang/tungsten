@@ -117,17 +117,20 @@ prop_structure carrier.Rep (br : α → α → α) (z : α) (scale : ℕ → α 
   rw [law (function.iterate F i x) (R u (function.iterate F j x)),skew]
   ring
 
-+ carrier.fit (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
++ carrier.budget (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
     (E F H : β → β) (A : sl2.Action.real m o c E F H)
-    (K : β → β → ℝ) (B : string.Form.real m o F H K) (r : ℕ) (D : sl2.Dimension.real m o r) (R : α → β → β)
-    (lin : ∀ a b u x y, R u (m a b x y) = m a b (R u x) (R u y))
-    (zero : ∀ u, R u o = o)
+    (K : β → β → ℝ) (B : string.Form.real m o F H K) (r : ℕ) (R : α → β → β)
     (n : ℕ) (cost : carrier.cost n r R K) (a b : ℕ) (x y : β)
     (X : string.Head.real m o c E F H a x) (nx : x ≠ o)
     (Y : string.Head.real m o c E F H b y) (ny : y ≠ o)
-    (u : α) : carrier.room n r a b (fun i j => K (function.iterate F i x) (R u (function.iterate F j y)))
-  have size : a+1 ≤ r := string.rank.real m o r D _ _ (string.first.real m o c E F H A K B r D a x X nx)
-  have different := string.two.real m o c E F H A K B r D a x X nx b y Y ny
+    (size : a+1 ≤ r) (different : a ≠ b → a+b+2 ≤ r)
+    (u : α) (pair : ∀ p, ((p = 0 ∧ ∀ v w, K v w = K w v) ∨ (p = 1 ∧ ∀ v w, K v w = -K w v)) →
+      carrier.pair r a b p ∧ carrier.pair r b a p)
+    (swap : (∀ t v w, K (R t v) w = -K v (R t w)) → ∀ s,
+      (∀ v w, K v w = s*K w v) → (∀ v w, K v w = 0 → K w v = 0) →
+      string.Head.real m o c E F H a y → r < a+a+2 → ∀ i j,
+      K (function.iterate F i x) (R u (function.iterate F j y)) =
+        -s*K (function.iterate F j x) (R u (function.iterate F i y))) : carrier.room n r a b (fun i j => K (function.iterate F i x) (R u (function.iterate F j y)))
   unfold carrier.cost at cost
   unfold carrier.room
   obtain full | ⟨skew,kind⟩ := cost
@@ -144,7 +147,7 @@ prop_structure carrier.Rep (br : α → α → α) (z : α) (scale : ℕ → α 
     have t : (0 = (0 : ℕ) ∧ ∀ v w, K v w = K w v) ∨ (0 = (1 : ℕ) ∧ ∀ v w, K v w = -K w v) := by
       left
       exact ⟨rfl,sym⟩
-    refine ⟨orth,string.pair.real m o c E F H A K B r D a x X nx b y Y ny 0 t,string.pair.real m o c E F H A K B r D b y Y ny a x X nx 0 t,?_⟩
+    refine ⟨orth,(pair 0 t).1,(pair 0 t).2,?_⟩
     by_cases room : a+b+2 ≤ r
     · left
       exact room
@@ -155,13 +158,13 @@ prop_structure carrier.Rep (br : α → α → α) (z : α) (scale : ℕ → α 
     refine ⟨same,size,?_⟩
     rw [← same] at Y
     intro i j
-    have eq := carrier.flip m o c E F H A K B r D R lin zero skew 1 (by intro v w; rw [sym v w]; ring) (by intro v w h; rw [sym w v,h]) a x y X nx Y (by omega) u i j
+    have eq := swap skew 1 (by intro v w; rw [sym v w]; ring) (by intro v w h; rw [sym w v,h]) Y (by omega) i j
     linear_combination eq
   right
   have t : (1 = (0 : ℕ) ∧ ∀ v w, K v w = K w v) ∨ (1 = (1 : ℕ) ∧ ∀ v w, K v w = -K w v) := by
     right
     exact ⟨rfl,alt⟩
-  refine ⟨symp,string.pair.real m o c E F H A K B r D a x X nx b y Y ny 1 t,string.pair.real m o c E F H A K B r D b y Y ny a x X nx 1 t,?_⟩
+  refine ⟨symp,(pair 1 t).1,(pair 1 t).2,?_⟩
   by_cases room : a+b+2 ≤ r
   · left
     exact room
@@ -172,8 +175,25 @@ prop_structure carrier.Rep (br : α → α → α) (z : α) (scale : ℕ → α 
   refine ⟨same,size,?_⟩
   rw [← same] at Y
   intro i j
-  have eq := carrier.flip m o c E F H A K B r D R lin zero skew (-1) (by intro v w; rw [alt v w]; ring) (by intro v w h; rw [alt w v,h]; ring) a x y X nx Y (by omega) u i j
+  have eq := swap skew (-1) (by intro v w; rw [alt v w]; ring) (by intro v w h; rw [alt w v,h]; ring) Y (by omega) i j
   linear_combination eq
+
++ carrier.fit (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (K : β → β → ℝ) (B : string.Form.real m o F H K) (r : ℕ) (D : sl2.Dimension.real m o r) (R : α → β → β)
+    (lin : ∀ a b u x y, R u (m a b x y) = m a b (R u x) (R u y))
+    (zero : ∀ u, R u o = o)
+    (n : ℕ) (cost : carrier.cost n r R K) (a b : ℕ) (x y : β)
+    (X : string.Head.real m o c E F H a x) (nx : x ≠ o)
+    (Y : string.Head.real m o c E F H b y) (ny : y ≠ o)
+    (u : α) : carrier.room n r a b (fun i j => K (function.iterate F i x) (R u (function.iterate F j y)))
+  have size : a+1 ≤ r := string.rank.real m o r D _ _ (string.first.real m o c E F H A K B r D a x X nx)
+  have different := string.two.real m o c E F H A K B r D a x X nx b y Y ny
+  apply carrier.budget m o c E F H A K B r R n cost a b x y X nx Y ny size different u
+  · intro p type
+    exact ⟨string.pair.real m o c E F H A K B r D a x X nx b y Y ny p type,string.pair.real m o c E F H A K B r D b y Y ny a x X nx p type⟩
+  intro skew s law flip same small i j
+  exact carrier.flip m o c E F H A K B r D R lin zero skew s law flip a x y X nx same small u i j
 
 -- Turn a commutator into the action on two slots. Applying this once
 -- to -h and once to -e gives both coordinate equations of Matrix.
@@ -187,16 +207,19 @@ prop_structure carrier.Rep (br : α → α → α) (z : α) (scale : ℕ → α 
   rw [P.comm,B.right,inv,op,op,carrier.neg,P.lin,B.right,B.right]
   ring
 
-+ carrier.derive (br : α → α → α) (z : α) (scale : ℕ → α → α)
++ carrier.build (br : α → α → α) (z : α) (scale : ℕ → α → α)
     (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (R : α → β → β)
     (P : carrier.Rep br z scale m o c R)
     (e f h : α) (he : br h e = scale 2 e) (hf : ∀ x, R (br h f) x = m (-2) 0 (R f x) o)
     (ef : br e f = h)
     (simple : ∀ v, v ≠ z → (∀ u w, (∀ x, R w x = o) → ∀ x, R (br u w) x = o) →
       (∀ x, R v x = o) → ∀ w x, R w x = o)
-    (n r : ℕ) (D : sl2.Dimension.real m o r)
+    (n r d : ℕ) (D : sl2.Dimension.real m o d)
     (K : β → β → ℝ) (B : string.Form.real m o (carrier.neg m o (R e)) (carrier.neg m o (R h)) K)
-    (cost : carrier.cost n r R K) : carrier.Matrix n z (br e) (br h) scale
+    (fit : ∀ E F H, E = carrier.neg m o (R f) → F = carrier.neg m o (R e) → H = carrier.neg m o (R h) →
+      sl2.Action.real m o c E F H → string.Form.real m o F H K → ∀ a b x y,
+      string.Head.real m o c E F H a x → x ≠ o → string.Head.real m o c E F H b y → y ≠ o →
+      ∀ u, carrier.room n r a b (fun i j => K (function.iterate F i x) (R u (function.iterate F j y)))) : carrier.Matrix n z (br e) (br h) scale
   have A := carrier.action br z scale m o c R P e f h he hf ef
   set E := carrier.neg m o (R f) with de
   set F := carrier.neg m o (R e) with df
@@ -209,14 +232,14 @@ prop_structure carrier.Rep (br : α → α → α) (z : α) (scale : ℕ → α 
   intro v nv
   obtain ⟨w,live⟩ := carrier.faithful br z scale m o c R P simple v nv
   obtain ⟨t,nz⟩ := form.detect _ live
-  obtain ⟨a,x,i,X,nx,hit⟩ := carrier.read m o c E F H act K form r D (fun z => K z (R v w)) (by intro d s u l; rw [form.left]) (form.zo _) t nz
+  obtain ⟨a,x,i,X,nx,hit⟩ := carrier.read m o c E F H act K form d D (fun z => K z (R v w)) (by intro d s u l; rw [form.left]) (form.zo _) t nz
   have lin : ∀ d s u l, K (function.iterate F i x) (R v (m d s u l)) =
       d*K (function.iterate F i x) (R v u) + s*K (function.iterate F i x) (R v l) := by
     intro d s u l
     rw [P.lin,form.right]
-  obtain ⟨b,y,j,Y,ny,good⟩ := carrier.read m o c E F H act K form r D (fun z => K (function.iterate F i x) (R v z)) lin (by rw [P.zo,form.oz]) w hit
+  obtain ⟨b,y,j,Y,ny,good⟩ := carrier.read m o c E F H act K form d D (fun z => K (function.iterate F i x) (R v z)) lin (by rw [P.zo,form.oz]) w hit
   refine ⟨a,b,i,j,(fun u l k => K (function.iterate F l x) (R u (function.iterate F k y))),good,?_,?_,?_,?_,?_⟩
-  · exact carrier.fit m o c E F H act K form r D R P.lin P.zo n cost a b x y X nx Y ny
+  · exact fit E F H (by rfl) (by rfl) (by rfl) act form a b x y X nx Y ny
   · intro l k
     rw [P.oz,form.oz]
   · intro u k
@@ -238,6 +261,20 @@ prop_structure carrier.Rep (br : α → α → α) (z : α) (scale : ℕ → α 
     ring
   intro u l k
   rw [carrier.tensor br z scale m o c R P K F H form e F (by intro t; rw [df]) form.step u,function.iterate_succ,function.iterate_succ]
+
++ carrier.derive (br : α → α → α) (z : α) (scale : ℕ → α → α)
+    (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (R : α → β → β)
+    (P : carrier.Rep br z scale m o c R)
+    (e f h : α) (he : br h e = scale 2 e) (hf : ∀ x, R (br h f) x = m (-2) 0 (R f x) o)
+    (ef : br e f = h)
+    (simple : ∀ v, v ≠ z → (∀ u w, (∀ x, R w x = o) → ∀ x, R (br u w) x = o) →
+      (∀ x, R v x = o) → ∀ w x, R w x = o)
+    (n r : ℕ) (D : sl2.Dimension.real m o r)
+    (K : β → β → ℝ) (B : string.Form.real m o (carrier.neg m o (R e)) (carrier.neg m o (R h)) K)
+    (cost : carrier.cost n r R K) : carrier.Matrix n z (br e) (br h) scale
+  apply carrier.build br z scale m o c R P e f h he hf ef simple n r r D K B
+  intro E F H de df dh act form a b x y X nx Y ny
+  exact carrier.fit m o c E F H act K form r D R P.lin P.zo n cost a b x y X nx Y ny
 
 -- The action is on an arbitrary real vector space. No invariant
 -- subspace, head, coordinate block, or injectivity is supplied.

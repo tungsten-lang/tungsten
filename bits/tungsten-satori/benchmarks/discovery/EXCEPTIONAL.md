@@ -810,7 +810,7 @@ currently use one copy and require a three-dimensional stabilizer.
 
 Use `--prove-input --bounds` for the interval containing the minimum
 dimension of a simple extension. Use `--prove-input --classified`
-to include three conditional proofs that the upper endpoint is sharp.
+to include the sharp bounds under explicit structural hypotheses.
 Plain `--prove-input` still requires an unconditional exact minimum.
 Write Vₖ for the sl₂ string of dimension k+1.
 
@@ -904,14 +904,15 @@ The theorem proves nondegeneracy and the two skew-adjoint identities
 for F and H. In `carrier.action` these operators are −R(e) and −R(h).
 It imposes no global symmetry type on the resulting pairing.
 
-The third conditional proof, `smallBound`, uses `abstractBound` first.
+The conditional proof `smallBound` uses `abstractBound` first.
 Only a hypothetical competitor of dimension **18–35** for the quintic
 or **15–23** for the octic needs to supply a representation. The
 type A branch accepts a nonzero real or complex action with r² ≤ n+1.
 The real branch accepts that cost or a single preserved nondegenerate
 form with the isometry cost above. `pairing.model` produces
 `carrier.Model` from the real data. Existence of an action meeting one
-of these budgets in the remaining interval is still a hypothesis.
+of these budgets in the remaining interval is a hypothesis of this
+particular route. The complex quotient argument below avoids it.
 
 **From matrix coordinates.** The separate `classifiedBound` assumes
 [`carrier.Matrix`](../../prelude/algebra/sl2_carrier.sat) for every
@@ -935,35 +936,84 @@ give z(i+1,j)+z(i,j+1)=0. The prelude then proves the following.
   kills its neighbors. In the symmetric square the remaining offset
   is 1, where the two equal coefficients sum to zero.
 
-**External classification step.** The coordinate route allows
-real and imaginary parts after scalar extension.
-To apply this to an arbitrary finite-dimensional
-simple competitor over ℚ or ℝ, extend scalars to ℂ and project onto a
-simple factor. The restriction of a nonzero projection to the original
-algebra is injective because its kernel is an ideal. The factor's
-complex dimension is at most the original dimension. By the
-[classification and invariant form types](https://live.ocw.mit.edu/courses/18-755-lie-groups-and-lie-algebras-ii-spring-2024/mit18_755_s24_lec_full.pdf)
-(Etingof, §§23–25 and Example 32.13), the classical cases embed
-into End(W), Λ²W or Sym²W with the dimension costs in `carrier.room`.
-The exceptional types have dimension at least 52 except for
-[G₂ inside SO(7)](https://math.ucr.edu/home/baez/octonions/octonions.pdf#page=36),
-handled by the seven-dimensional orthogonal test at cost 14.
+##### Excluding the remaining dimensions
 
-Decompose W under the triple and identify each dual string with its
-original. The invariant form on Vₐ is symmetric for even a and
-alternating for odd a. An opposite form type on W therefore requires
-a nondegenerate alternating form on that multiplicity space, forcing
-at least two copies. In a basis scaled to unit raising coefficients,
-the real or imaginary part of a nonzero tensor entry gives the
-coordinates required by `carrier.Matrix`. This classification step
-is external. The prelude introduces no classification axiom.
+The generated `factorBound` proves **36 ≤ q ≤ n** for the quintic and
+**24 ≤ q ≤ n** for the octic, where q is the complex dimension of
+one quotient and n is the source dimension. The proof uses the original
+input maps. It accepts a projection that preserves the ground-field
+linear combinations and bracket, and
+[`factor.Natural`](../../prelude/algebra/sl2_factor.sat) on the quotient.
+It needs neither a real defining representation of the source nor a
+decomposition of its adjoint representation.
+
+* The projected vectors and their imaginary partners give 2n spanning
+  columns, possibly redundant. The quotient has a real frame of size
+  2q. Applying the frame to the columns proves q ≤ n. If the restricted
+  action were zero, complex linearity would make it vanish on all 2n
+  columns, contradicting nontriviality on the quotient. Simplicity of
+  the source now gives faithfulness.
+* In type A, the linear bound gives q = r²−1 ≥ 48 or 24. For isometries,
+  [the complex string proof](../../prelude/algebra/sl2_complex.sat)
+  uses the real part K of a complex bilinear form. Multiplication by i
+  satisfies K(Jx,y) = K(x,Jy). An imaginary partner contributes a second
+  real string because the two probes have determinant −(t²+s²) with
+  t nonzero. Polarization proves both components of the wrong-parity
+  self-pairing vanish. A second complex string then has to fit.
+* If only one complex copy fits, the proof subtracts the unique complex
+  multiple matching two dual coordinates. A live residual would give
+  four independent real strings. Commuting J through the action gives
+  the required transposition sign even when the two heads differ by a
+  nonreal scalar. This derives the hypotheses of the same tensor test
+  used for real isometries.
+
+`rangeBound` first applies the unconditional bound. Its only additional
+premise is the existence of one classified quotient for a competitor
+in **18–35** or **15–23** respectively. It also accepts a quotient of
+dimension at least 52, which the rank comparison immediately excludes.
+No classification axiom has been added to the kernel.
+
+**What remains external.** Here is why the quotient premise holds in
+ordinary mathematics. A simple competitor containing the marked sl₂ is
+nonabelian, so its derived ideal is the whole algebra. Complexification
+preserves this equality. Quotient by a maximal proper ideal of the
+complexification. The quotient is simple and still perfect, hence
+nonabelian. The images of a source basis span it over ℂ. Taking their
+real and imaginary multiples gives the columns in `factor.span`, with
+coefficients obtained by choosing a basis among the columns. This
+works even when scalar extension destroys simplicity.
+
+By [classification](https://prclare.people.wm.edu/m410f23/FH_lecture_21.pdf)
+and the [dimension formulas](https://nair.ccny.cuny.edu/LectureAG.pdf#page=143),
+the classical factors have their usual defining actions with
+q = r²−1, r(r−1)/2 or r(r+1)/2. The exceptional factors have q ≥ 52
+except for [G₂ inside SO(7)](https://math.ucr.edu/home/baez/octonions/octonions.pdf#page=36),
+which has q = 14 and r = 7. The real part of each nondegenerate
+complex bilinear form is nondegenerate since testing against both y
+and iy detects both components. These facts supply the witnesses for
+`rangeBound`. Constructing the quotient and proving classification from
+`sl2.Lie` are outside the current formalization.
 
 An independent [character check](carrier_checks.rb) enumerates partitions
 of the natural dimension subject to the invariant form parity rule.
 It counts the weights in the tensor square, symmetric square or exterior
-square and subtracts the multiplicity at k+2 from that at k. At the
-quintic minimum both sp₈ and so₉ qualify. At the octic minimum the only
-qualifying classical family is sl₅.
+square and subtracts the multiplicity at k+2 from that at k. A second
+check covers every q ≤ n in the two ranges using the complex simple
+types A₁, A₂, B₂, G₂, A₃, B₃, C₃, A₄, D₄ and A₅. It checks 141
+dimension and type pairs for the quintic and 51 for the octic.
+
+The second check enumerates [weighted Dynkin labels](https://www.math.uzh.ch/sepp/magma-2.18.5-cr/html/text1055.htm)
+in {0,1,2} once per possible factor type. Evaluating both signs of
+each root and including the Cartan subalgebra gives the adjoint
+weights. They must contain both the triple and the marked string,
+with even multiplicities for odd strings. Of 516 quintic labelings,
+ten pass this test (three A₄, three D₄, four A₅). Of 111 octic
+labelings, one passes (B₃). None give a possible defining character.
+For example B₃ with labels (0,2,2) gives weights 4,4,2,0,−2,−4,−4.
+Two strings starting at 4 would require at least two copies of 2.
+At the endpoints the same tests accept so₉ and sp₈ for the quintic
+and sl₅ for the octic. This diagnostic is independent of the kernel
+proof, which does not enumerate labels.
 
 ##### Unitary competitors
 
@@ -997,7 +1047,8 @@ and complete reducibility. These results are external. The kernel
 theorem `linear.no_model` takes the real minimum as an explicit premise
 and rules out every cost branch. Both examples attain the sharp
 representation bounds over ℂ. Neither lies strictly below the known
-extension dimension, so they leave the `smallBound` question open.
+extension dimension. The quotient argument accommodates both real
+forms via their complex defining actions.
 
 #### The binary cubic
 

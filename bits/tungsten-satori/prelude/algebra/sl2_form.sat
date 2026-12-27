@@ -467,25 +467,22 @@ prop_structure pairing.On (m : ℝ → ℝ → α → α → α) (o : α) (F H :
     (∀ x, x ≠ o → ∃ y, K y x ≠ 0) ∧
     (∀ u x y, K (R u x) y = -K x (R u y)) ∧ carrier.cost n r R K
 
-+ pairing.realize (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
++ pairing.invariant (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
     (E F H : β → β) (A : sl2.Action.real m o c E F H)
-    (n r : ℕ) (D : sl2.Dimension.real m o r) (R : α → β → β)
+    (R : α → β → β)
     (e h : α) (df : F = carrier.neg m o (R e)) (dh : H = carrier.neg m o (R h))
-    (cost : pairing.affordable n r m o R) :
-    ∃ K, string.Form.real m o F H K ∧ carrier.cost n r R K
-  unfold pairing.affordable at cost
-  obtain general | ⟨K,left,right,detect,skew,price⟩ := cost
-  · obtain ⟨B,form⟩ := pairing.exists m o c E F H A r D
-    refine ⟨B,form,?_⟩
-    unfold carrier.cost
-    left
-    exact general
+    (K : β → β → ℝ)
+    (left : ∀ a b x y z, K (m a b x y) z = a*K x z+b*K y z)
+    (right : ∀ a b z x y, K z (m a b x y) = a*K z x+b*K z y)
+    (detect : ∀ x, x ≠ o → ∃ y, K y x ≠ 0)
+    (skew : ∀ u x y, K (R u x) y = -K x (R u y)) :
+    string.Form.real m o F H K
   have zero : m 0 0 o o = o := by
     apply A.space.sep
     intro i
     rw [A.space.lin,A.space.zero]
     ring
-  refine ⟨K,⟨left,right,?_,?_,?_,?_,detect⟩,price⟩
+  refine ⟨left,right,?_,?_,?_,?_,detect⟩
   · intro x
     have eq := left 0 0 o o x
     rw [zero] at eq
@@ -500,6 +497,21 @@ prop_structure pairing.On (m : ℝ → ℝ → α → α → α) (o : α) (F H :
   intro x y
   rw [dh,carrier.neg,left,right,skew]
   ring
+
++ pairing.realize (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (n r : ℕ) (D : sl2.Dimension.real m o r) (R : α → β → β)
+    (e h : α) (df : F = carrier.neg m o (R e)) (dh : H = carrier.neg m o (R h))
+    (cost : pairing.affordable n r m o R) :
+    ∃ K, string.Form.real m o F H K ∧ carrier.cost n r R K
+  unfold pairing.affordable at cost
+  obtain general | ⟨K,left,right,detect,skew,price⟩ := cost
+  · obtain ⟨B,form⟩ := pairing.exists m o c E F H A r D
+    refine ⟨B,form,?_⟩
+    unfold carrier.cost
+    left
+    exact general
+  exact ⟨K,pairing.invariant m o c E F H A R e h df dh K left right detect skew,price⟩
 
 + pairing.model.real (mix : ℝ → ℝ → α → α → α) (z : α) (c : ℕ → α → ℝ) (br : α → α → α)
     (L : sl2.Lie.real mix z c br)

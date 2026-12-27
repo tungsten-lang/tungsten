@@ -87,6 +87,8 @@
       @lines.push("    (L : sl2.Lie.[@kind] mix o c br) (n : ℕ)")
       @lines.push("    (m : ℝ → ℝ → β → β → β) (zero : β) (d : ℕ → β → ℝ) (R : α → β → β)")
       @lines.push("    (model : carrier.Model.[@kind] mix o br n m zero d R)")
+    elsif law == "factorBound" || law == "rangeBound"
+      quotient_assumptions(law)
     elsif law == "abstractBound" || law == "smallBound"
       @lines.push("    (L : sl2.Lie.[@kind] mix o c br) (n : ℕ) (D : sl2.Dimension.[@kind] mix o n)")
       if law == "smallBound"
@@ -121,12 +123,38 @@
     az = "    (az : ∀ p x, br (A p) (Z x) = Z ([r] p x))"
     if law == "linearBound"
       @lines.push(az+" : "+linear_floor().to_s+" ≤ r")
+    elsif law == "factorBound"
+      @lines.push(az+" : [@carrier] ≤ q ∧ q ≤ n")
     elsif law == "marked"
       @lines.push(az+" :")
       @lines.push("    ∃ e f h v, br h e = mix 2 0 e o ∧ br h f = mix (-2) 0 f o ∧ br e f = h ∧")
       @lines.push("      v ≠ o ∧ br e v = o ∧ br h v = mix (sl2.num.[@kind] "+(@d-1).to_s+") 0 v o")
     else
       @lines.push(az+(law == "basisBound" ? "" : " : [target] ≤ n"))
+
+  # A single quotient suffices, even if scalar extension splits the
+  # source. The rank comparison follows from spanning, not a size oracle.
+  -> quotient_assumptions(law)
+    @lines.push("    (L : sl2.Lie.[@kind] mix o c br) (n : ℕ)")
+    alg = "(g : ℝ → ℝ → γ → γ → γ) (zero : γ) (b : γ → γ → γ)"
+    maps = "(proj : α → γ) (I : γ → γ) (q : ℕ)"
+    action = "(m : ℝ → ℝ → β → β → β) (z0 : β) (d : ℕ → β → ℝ) (S : γ → β → β) (J : β → β) (r : ℕ)"
+    coeff = @kind == "rat" ? "(a : ℝ) (t : ℝ)" : "a t"
+    lin = "∀ a t u w, proj (mix a t u w) = g [coeff] (proj u) (proj w)"
+    hom = "∀ u w, proj (br u w) = b (proj u) (proj w)"
+    natural = "factor.Natural g zero b proj I n q m z0 d S J r"
+    if law == "factorBound"
+      @lines.push("    [alg] [maps]")
+      @lines.push("    [action]")
+      @lines.push("    (lin : [lin]) (hom : [hom])")
+      @lines.push("    (Q : [natural])")
+    else
+      @lines.push("    (D : sl2.Dimension.[@kind] mix o n)")
+      @lines.push("    (quotient : "+abstract_floor().to_s+" ≤ n → n < [@carrier] →")
+      @lines.push("      ∃ [alg] [maps],")
+      @lines.push("        (factor.span g proj I n ∧ sl2.Dimension.real g zero (q+q) ∧ 52 ≤ q) ∨")
+      @lines.push("        (∃ [action],")
+      @lines.push("          ([lin]) ∧ ([hom]) ∧ [natural]))")
 
   # Quantify over arbitrary presentations B,R. G and F intertwine
   # them with the computed model. Only the first weight line must
@@ -316,6 +344,19 @@
       @lines.push("    omega")
       @lines.push("  have model := pairing.model.[@kind] mix o c br L m zero d R rep n dim frame form")
       @lines.push("  exact miss ([@grade].representationBound mix o c br L n m zero d R model"+args+")")
+      assumptions("factorBound",s+".sourceBracket",s+".sourceAction")
+      @lines.push(mark+"L.space"+args)
+      @lines.push("  exact factor.bound.[@kind] mix o br c L g zero b proj I n q m z0 d S J r lin hom Q e f h v t1 t2 t3 live t4 [k] t5 [@carrier] (by [branch]; constructor <;> rfl)")
+      assumptions("rangeBound",s+".sourceBracket",s+".sourceAction")
+      @lines.push("  have lower := [@grade].abstractBound mix o c br L n D"+args)
+      @lines.push("  by_contra miss")
+      @lines.push("  obtain ⟨g,zero,b,proj,I,q,kind⟩ := quotient lower (by omega)")
+      @lines.push("  obtain ⟨span,frame,large⟩ | ⟨m,z0,d,S,J,r,lin,hom,Q⟩ := kind")
+      @lines.push("  · have rank := factor.rank g zero proj I n q span frame")
+      @lines.push("    omega")
+      @lines.push("  have bound := [@grade].factorBound mix o c br L n g zero b proj I q m z0 d S J r lin hom Q"+args)
+      @lines.push("  omega")
+      @lines.push("-- [@grade] excludes [floor] to "+(@carrier-1).to_s+" assuming a classified complex quotient")
 
   # When one copy attains m+d, use the computed projector to prove
   # that the sum map has zero kernel. Faithfulness of H follows by

@@ -6,6 +6,20 @@ prop_structure linear.Imag (m : ℝ → ℝ → β → β → β) (o : β) (J : 
   lin : ∀ a b x y, J (m a b x y) = m a b (J x) (J y)
   sq : ∀ x, J (J x) = m (-1) 0 x o
 
++ linear.zero (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (V : sl2.Space.real m o c) (J : β → β) (I : linear.Imag m o J) : J o = o
+  have z : m 0 0 o o = o := by
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  have eq := I.lin 0 0 o o
+  rw [z] at eq
+  apply V.sep
+  intro i
+  rw [eq,V.lin,V.zero]
+  ring
+
 -- Multiply the probe by one more factor of H-w(j) to eliminate a
 -- weight without disturbing the selected line. It annihilates the
 -- entire unwanted eigenspace, including all imaginary partners.
@@ -71,18 +85,7 @@ prop_structure linear.Imag (m : ℝ → ℝ → β → β → β) (o : β) (J : 
       exact zero j (by omega) (by omega) _ (wt j (by omega))
     have rank := string.rank.real m o d D q p free
     omega
-  have jo : J o = o := by
-    have z : m 0 0 o o = o := by
-      apply V.sep
-      intro i
-      rw [V.lin,V.zero]
-      ring
-    have eq := I.lin 0 0 o o
-    rw [z] at eq
-    apply V.sep
-    intro i
-    rw [eq,V.lin,V.zero]
-    ring
+  have jo := linear.zero m o c V J I
   set v := fun l => if l < q then p l else J (p (l-q)) with dv
   have free : string.free.real m (q+q) v := by
     unfold string.free.real

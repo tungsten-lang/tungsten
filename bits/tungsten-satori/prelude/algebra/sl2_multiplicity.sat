@@ -345,6 +345,29 @@ prop_structure string.Form.real (m : ℝ → ℝ → α → α → α) (o : α) 
   · exact ⟨t,by right; omega⟩
   exact ⟨t+1,by left; omega⟩
 
++ string.isotropic.real (m : ℝ → ℝ → α → α → α) (o : α) (F H : α → α)
+    (K : α → α → ℝ) (B : string.Form.real m o F H K)
+    (a : ℕ) (p : ℕ) (type : (p = 0 ∧ ∀ u v, K u v = K v u) ∨ (p = 1 ∧ ∀ u v, K u v = -K v u))
+    (good : ¬ ∃ u : ℕ, a = 2*u+p) (x : α) : K x (function.iterate F a x) = 0
+  obtain ⟨u,parity⟩ := string.parity a
+  have moved := string.flip.real m o F H K B x u x
+  obtain ⟨s,sym⟩ | ⟨t,skew⟩ := type
+  · have odd : a = 2*u+1 := by
+      by_contra bad
+      exact good ⟨u,by omega⟩
+    rw [odd]
+    have eq := sym x (function.iterate F (2*u+1) x)
+    rw [function.iterate_succ,B.step] at eq
+    have h := string.flip.real m o F H K B x u (F x)
+    rw [function.iterate_apply] at h
+    rw [function.iterate_succ]
+    linarith
+  have even : a = 2*u := by
+    by_contra bad
+    exact good ⟨u,by omega⟩
+  rw [even]
+  linarith [skew x (function.iterate F (2*u) x)]
+
 + string.pair.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
     (E F H : α → α) (A : sl2.Action.real m o c E F H)
     (K : α → α → ℝ) (B : string.Form.real m o F H K)
@@ -358,31 +381,13 @@ prop_structure string.Form.real (m : ℝ → ℝ → α → α → α) (o : α) 
   · left
     exact good
   right
-  obtain ⟨u,parity⟩ := string.parity a
   have flip : ∀ v w, K v w = 0 → K w v = 0 := by
     intro v w h
     obtain ⟨s,sym⟩ | ⟨t,skew⟩ := type
     · rw [sym,h]
     rw [skew,h]
     ring
-  have iso : K x (function.iterate F a x) = 0 := by
-    have moved := string.flip.real m o F H K B x u x
-    obtain ⟨s,sym⟩ | ⟨t,skew⟩ := type
-    · have odd : a = 2*u+1 := by
-        by_contra bad
-        exact good ⟨u,by omega⟩
-      rw [odd]
-      have eq := sym x (function.iterate F (2*u+1) x)
-      rw [function.iterate_succ,B.step] at eq
-      have h := string.flip.real m o F H K B x u (F x)
-      rw [function.iterate_apply] at h
-      rw [function.iterate_succ]
-      linarith
-    have even : a = 2*u := by
-      by_contra bad
-      exact good ⟨u,by omega⟩
-    rw [even]
-    linarith [skew x (function.iterate F (2*u) x)]
+  have iso := string.isotropic.real m o F H K B a p type good x
   obtain ⟨z,Z,free⟩ := string.double.real m o c E F H A K B n D a x X nx flip iso
   have rank := string.rank.real m o n D _ _ free
   refine ⟨?_,by omega,?_⟩

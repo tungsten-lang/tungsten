@@ -45,6 +45,98 @@ def check_classical_minimum(k, bound)
   puts "Checked #{tested} classical characters through dimension #{bound} for weight #{k}"
 end
 
+# Independently work backwards from weighted Dynkin labels. Evaluate
+# positive roots on h, then recover the weights of the defining module.
+def carrier_spectra(type, labels)
+  a, b = labels
+  if type == "G2"
+    return [[a, b, a+b, 2*a+b, 3*a+b, 3*a+2*b], [0, a, -a, a+b, -a-b, 2*a+b, -2*a-b]]
+  end
+
+  # The initial simple roots are successive differences. In D the
+  # final two are a difference and a sum, in C the last is twice e_l.
+  family = type[0]
+  last = case family
+         when "A" then 0
+         when "B" then labels.last
+         when "C" then Rational(labels.last, 2)
+         when "D" then Rational(labels.last - labels[-2], 2)
+         end
+  coords = [last]
+  labels.take(labels.size - (family == "A" ? 0 : 1)).reverse_each { |w| coords.unshift(w + coords.first) }
+  roots = coords.combination(2).map { |x, y| x - y }
+  if family == "A"
+    mean = Rational(coords.sum, coords.size)
+    return [roots, coords.map { |x| x - mean }]
+  end
+
+  roots.concat(coords.combination(2).map { |x, y| x + y })
+  roots.concat(coords) if family == "B"
+  roots.concat(coords.map { |x| 2*x }) if family == "C"
+  natural = coords.flat_map { |x| [x, -x] }
+  natural << 0 if family == "B"
+  [roots, natural]
+end
+
+# Character of an sl₂ module, optionally preserving a form. A missing
+# intermediate weight, or a fractional weight, invalidates a diagram.
+def carrier_strings(weights, form)
+  return unless weights.all? { |w| w.denominator == 1 }
+
+  freq = weights.map(&:to_i).tally
+  return unless freq.all? { |w, count| freq[-w] == count }
+
+  mult = (0..freq.keys.max).map { |w| freq.fetch(w, 0) - freq.fetch(w+2, 0) }
+  return if mult.any?(&:negative?)
+  return if form && mult.each_with_index.any? { |count, w| count.odd? && w.odd? == (form == :symmetric) }
+
+  mult
+end
+
+# Include every possible complex simple quotient below the upper
+# endpoint. Only q ≤ n is needed, without absolute simplicity or q | n.
+def check_quotient_range(k, floor, bound)
+  factors = { "A1" => 3, "A2" => 8, "B2" => 10, "G2" => 14, "A3" => 15,
+              "B3" => 21, "C3" => 21, "A4" => 24, "D4" => 28, "A5" => 35 }
+  pairs = 0
+  diagrams = 0
+  candidates = Hash.new(0)
+  factors.each do |type, q|
+    next if q >= bound
+
+    pairs += (floor...bound).count { |n| q <= n }
+    rank = type[1].to_i
+    form = { "A" => nil, "C" => :alternating }.fetch(type[0], :symmetric)
+    [0, 1, 2].repeated_permutation(rank) do |labels|
+      roots, natural = carrier_spectra(type, labels)
+      adjoint = Array.new(rank, 0) + roots.flat_map { |w| [w, -w] }
+      abort "incorrect #{type} roots" unless adjoint.size == q && roots.all? { |w| w >= 0 && w.denominator == 1 }
+      diagrams += 1
+      mult = carrier_strings(adjoint, :symmetric)
+      next unless mult && mult.fetch(2, 0).positive? && mult.fetch(k, 0).positive?
+
+      candidates[type] += 1
+      abort "surviving #{type} diagram #{labels}" if carrier_strings(natural, form)
+    end
+  end
+  expected = { 5 => [141, 516, { "A4" => 3, "D4" => 3, "A5" => 4 }], 8 => [51, 111, { "B3" => 1 }] }.fetch(k)
+  abort "unexpected quotient census #{[pairs, diagrams, candidates]}" unless [pairs, diagrams, candidates] == expected
+
+  # Positive controls at the sharp endpoint. The defining modules
+  # are V4 + 2V1, V5 + 2V0 and V4 respectively.
+  sharp = { 5 => [["B4", [2, 1, 0, 1], :symmetric], ["C4", [2, 2, 1, 0], :alternating]],
+            8 => [["A4", [2, 2, 2, 2], nil]] }
+  sharp.fetch(k).each do |type, labels, form|
+    roots, natural = carrier_spectra(type, labels)
+    adjoint = Array.new(labels.size, 0) + roots.flat_map { |w| [w, -w] }
+    mult = carrier_strings(adjoint, :symmetric)
+    abort "lost #{type} endpoint" unless adjoint.size == bound && carrier_strings(natural, form) &&
+      mult && mult.fetch(2, 0).positive? && mult.fetch(k, 0).positive?
+  end
+  puts "Excluded #{pairs} source dimension and quotient pairs for weight #{k} in #{floor}..#{bound-1}, " \
+       "#{diagrams} diagrams, #{candidates.values.sum} rejected by defining weights"
+end
+
 # Read the inclusion and the entire adjoint operator of the normalized
 # coroot. Compare all weight multiplicities, including unmarked strings.
 def check_carrier_weights(proof, h, ops, width, strings)
@@ -85,6 +177,21 @@ def check_simplicity(satori, path)
       "project" => ["(dis : ∀ x, P x → Q x → x = o)", "(dis : ∀ x, P x → Q x → x = x)"],
       "gram" => ["if i+j = k then", "if i+j = k+1 then"],
       "realize" => ["(cost : pairing.affordable n r", "(cost : pairing.affordable (n+1) r"]
+    }],
+    "complex" => ["paired", {
+      "extend" => ["(hit : K y (function.iterate F a x) ≠ 0)", "(hit : K y (function.iterate F a x) = 0)"],
+      "separate" => ["(im : K (J y)", "(im : K y"],
+      "pair" => ["carrier.pair r a b p", "carrier.pair r a b (p+1)"],
+      "unique" => ["r < a+a+2", "r ≤ a+a+2"],
+      "flip" => ["R u (J x) = J (R u x)", "R u (J x) = R u x"],
+      "derive" => ["K (J x) y = K x (J y)", "K (J x) y = -K x (J y)"]
+    }],
+    "factor" => ["factor", {
+      "rank" => ["(d+d)", "d"],
+      "live" => ["S (I u) x = J (S u x)", "S (I u) x = S (I u) x"],
+      "pull.rat" => ["proj (br u v) = b (proj u) (proj v)", "proj (br u v) = b (proj v) (proj u)"],
+      "minimum" => ["bound = 36", "bound = 37"],
+      "bound.real" => ["bound = 24", "bound = 25"]
     }],
     "gap" => ["gap", {
       "bound.rat" => ["bound = 18", "bound = 19"],
@@ -192,6 +299,7 @@ def check_carriers(satori, path)
   [["quintic", 6, 18, 36, "C4", [10, 6, 5, 5, 2, 0, 0, 0]],
    ["octic", 9, 15, 24, "A4", [8, 6, 4, 2]]].each do |name, width, floor, n, type, strings|
     check_classical_minimum(width - 1, n)
+    check_quotient_range(width - 1, floor, n)
     raw = File.read(File.join(__dir__, "tensor_#{name}.sat"))
     h = "#{name}Grade"
     # Keep the theorem about the unmodified input separate from the
@@ -213,12 +321,17 @@ def check_carriers(satori, path)
           proof.include?("exact carrier.detect n o") && proof.include?("carrier.Matrix n o (br e) (br h)") &&
           proof.include?("carrier.from_simple.") && proof.include?("(model : carrier.Model.") &&
           proof.include?("(small : #{floor} ≤ n → n < #{n} →") && proof.include?("pairing.model.") &&
-          %w[classifiedBound representationBound smallBound].all? do |label|
+          proof.include?("(quotient : #{floor} ≤ n → n < #{n} →") &&
+          proof.include?("factor.bound.#{src.include?("ℝ") ? "real" : "rat"} mix o br c L") &&
+          proof.include?("factor.span g proj I n ∧ sl2.Dimension.real g zero (q+q) ∧ 52 ≤ q") &&
+          proof.include?("-- #{h} excludes #{floor} to #{n-1} assuming a classified complex quotient") &&
+          %w[classifiedBound representationBound smallBound factorBound rangeBound].all? do |label|
             law = proof[/^\+ #{h}\.#{label} .*?(?=^  \w)/m]
-            law&.end_with?(" : #{n} ≤ n\n") && law.include?(".sourceAction") && law.include?(".sourceBracket")
+            target = label == "factorBound" ? "#{n} ≤ q ∧ q ≤ n" : "#{n} ≤ n"
+            law&.end_with?(" : #{target}\n") && law.include?(".sourceAction") && law.include?(".sourceBracket")
           end
       else
-        abort "conditional result in bounds mode" if proof.match?(/carrier\.(?:Model|Matrix)|classifiedBound|representationBound|smallBound|minimum assuming/)
+        abort "conditional result in bounds mode" if proof.match?(/carrier\.(?:Model|Matrix)|classifiedBound|representationBound|smallBound|factorBound|rangeBound|minimum assuming/)
       end
       check_root_data(proof, h, type, n, "adjoint")
       ops = verify_simple_orbit(proof, h, n)
@@ -242,6 +355,8 @@ def check_carriers(satori, path)
       check_ambient_failures(satori, path, proof, h,
         "linearBound" => [" ≤ r\n", " < r\n"],
         "smallBound" => ["n < #{n} →", "n < #{n-1} →"],
+        "factorBound" => ["#{n} ≤ q ∧ q ≤ n", "#{n+1} ≤ q ∧ q ≤ n"],
+        "rangeBound" => ["52 ≤ q", "#{n-1} ≤ q"],
         "abstractBound" => [" : #{floor} ≤ n", " : #{floor+1} ≤ n"],
         "representationBound" => [" : #{n} ≤ n", " : #{n+1} ≤ n"],
         "classifiedBound" => [" = o → x 1 = 0", " = o → x 1 = 1"],

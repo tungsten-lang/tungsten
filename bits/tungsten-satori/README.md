@@ -583,11 +583,17 @@ The [linear bound](prelude/algebra/sl2_linear.sat) proves that any
 nonzero representation of a competitor needs at least **7** or **5**
 dimensions over its representation field, real or complex.
 
+The [complex quotient proof](prelude/algebra/sl2_factor.sat) handles
+all dimensions **18–35** and **15–23** assuming a classified simple
+quotient after scalar extension. It derives the quotient dimension
+bound from spanning columns and [counts complex strings](prelude/algebra/sl2_complex.sat)
+in the natural representation. The existence and classification of
+the quotient remain [external](benchmarks/discovery/EXCEPTIONAL.md#excluding-the-remaining-dimensions).
+
 The small real representation hypothesis fails for some competitors.
 Satori [constructs unitary examples](lib/unitary_certificate.w) with
 the input embeddings in su(4,3) and su(3,2). Their defining complex
-representations attain the new bounds. The real dimension limits and
-the remaining hypothesis for strictly smaller competitors are detailed
+representations attain the linear bounds. The real dimension limits are detailed
 in the [benchmark notes](benchmarks/discovery/EXCEPTIONAL.md#unitary-competitors).
 Plain `--prove-input` still requires an unconditional exact minimum.
 

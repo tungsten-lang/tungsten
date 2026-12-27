@@ -415,12 +415,23 @@ marked generators and the adjoint character from the printed brackets
 and verifies the Cartan matrix, Weyl group and simplicity witnesses.
 It checks 95 classical characters for the quintic and 47 for the octic
 by taking differences of weight multiplicities.
+For each source dimension in 18–35 and 15–23 it also checks every
+possible simple complex quotient type of at most that dimension.
+This covers 141 and 51 pairs respectively. A scan of 516 and 111
+weighted Dynkin diagrams leaves eleven possible adjoint characters.
+All eleven fail the defining character test. The same check accepts
+the B₄, C₄ and A₄ endpoint examples. The generated `factorBound`
+and `rangeBound` proofs derive the quotient dimension comparison and
+the two sharp bounds under the explicit
+[classification hypothesis](EXCEPTIONAL.md#excluding-the-remaining-dimensions).
 It independently reads the complex matrices, checks the signature and
 closes their real Lie span in exact rational arithmetic. The results
 have dimensions 48 for su(4,3) and 24 for su(3,2). The harness audits
 the multiplicity, pairing, representation and Jacobi arguments. It
 also weakens hypotheses, raises claimed lower bounds and damages
-the Hermitian identities to check rejection.
+the Hermitian identities to check rejection. Additional mutations
+remove an imaginary pairing test, change the transpose sign, break
+the projection law and weaken the size restriction on exceptional types.
 
 Use `ruby "$D/run.rb" --carriers /tmp/satori` for those ten cases and
 four search checks shared with `--input`. These cover automatic

@@ -88,7 +88,9 @@ runtime_calls_without_site = {
   if ids == nil
     ids = {}
     mod[:call_site_file_ids] = ids
-    call_site_files.clear()
+    # Not `clear`: stage 0 runs this too, and its Arrays have no such method.
+    while call_site_files.size() > 0
+      call_site_files.pop()
   id = ids[fid]
   return id if id != nil
   path = recorded_path(location_path(node.loc))

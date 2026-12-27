@@ -506,29 +506,13 @@
 
     # Index operators. Arrays need Ruby `[]` semantics the tree-walker's host
     # `recv[idx]` does not reproduce here: a negative index wraps from the end
-    # and a Range argument returns a sub-array slice (both work on the compiled
-    # path via w_array_get / a runtime slice, but returned nil/empty under -e).
+    # and a Range argument returns a view, of the same element type, from the
+    # helper that compiled code calls.
     if name == "\[]"
       if type(recv) == "Array" && args.size() == 1
         idx = args[0]
         if type(idx) == "Hash" && idx.has_key?(:rt) && idx[:rt] == :range
-          asz = recv.size()
-          af = idx[:from]
-          af = af < 0 ? af + asz : af
-          # Unbounded upper (`a[n..]` / `a[n...]`) runs through the end; the
-          # `...` exclusivity only trims an EXPLICIT upper bound, so it must not
-          # apply when there is none.
-          if idx[:to] == nil
-            at = asz - 1
-          else
-            at = idx[:to] < 0 ? idx[:to] + asz : idx[:to]
-            at = idx[:exclusive] == true ? at - 1 : at
-          out = []
-          k = af
-          while k <= at && k < asz
-            out.push(recv[k]) if k >= 0
-            k += 1
-          return out
+          return ccall("w_array_view_range", recv, idx[:from], idx[:to], idx[:exclusive] == true)
         if type(idx) == "Int" && idx < 0
           nidx = idx + recv.size()
           return nil if nidx < 0

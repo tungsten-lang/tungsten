@@ -318,6 +318,9 @@
       if recv_t == :string || recv_t == :int
         return :int
       return :i64
+    # `a[from..to]` is a view of the array, not one of its elements.
+    if node.name in ("\[]" "[]") && node.args != nil && node.args.size() == 1 && is_ast_node?(node.args[0]) && ast_kind(node.args[0]) == :range
+      return nil
     # bool_array is its own legacy type and not in is_array_type?, so name it
      # explicitly: arr[i] returns :bool, lining up with `id_bool(x) (bool) bool`
      # typed-overload dispatch.

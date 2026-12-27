@@ -24,6 +24,9 @@ bin/tungsten bits/tungsten-cinder/spec/vector_ir_spec.w
 # Vectors kept in ARM64 registers: encodings, loops without spills, calls.
 bin/tungsten bits/tungsten-cinder/spec/vector_regs_spec.w
 
+# Doubles that live across blocks, in functions with calls.
+bin/tungsten bits/tungsten-cinder/spec/fp_call_free_spec.w
+
 # Exercise runtime fast paths with the real Tungsten ABI in release builds.
 for fixture in loop_reads literal_strings edit_distance short_fp bigint_gcd closed_integer numeric_kernels; do
   for backend in cinder clang; do

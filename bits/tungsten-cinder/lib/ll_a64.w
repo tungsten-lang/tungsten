@@ -209,7 +209,7 @@ use ./par
   rw :fn_ir, :mod_info, :is_macho, :opt_cfg, :rodata_buf, :a
   rw :out_arg_bytes, :local_base, :save_off, :save_bytes, :asm_spill_off, :body_frame_bytes
   rw :has_inline_asm, :has_any_call, :has_tls_call, :has_returns_twice, :has_wide128, :omit_frame
-  rw :do_peephole, :do_simd, :has_cssc, :has_fp8, :slot_reg_g, :slot_reg_f, :vec_reg_q, :used_cs_g, :used_cs_f
+  rw :do_peephole, :do_simd, :has_cssc, :has_fp8, :slot_reg_g, :slot_reg_f, :leaf_reg_live, :vec_reg_q, :used_cs_g, :used_cs_f
   rw :blk_labels, :l_epi, :edge_labels, :edge_list
 
   -> new(@fn_ir, @mod_info, @is_macho, @opt_cfg = nil, @rodata_buf = nil)
@@ -240,6 +240,7 @@ use ./par
     @has_fp8 = @opt_cfg.cpu().has?("fp8")
     @slot_reg_g = {}
     @slot_reg_f = {}
+    @leaf_reg_live = []    # of v25..v31, those with values that live across blocks
     @vec_reg_q = {}
     @used_cs_g = []
     @used_cs_f = []
@@ -552,9 +553,11 @@ use ./par
       fast_map = @fn_ir.fast_slots
       # v16 is scratch. Vector loops use v17..v24, so these
       # registers are available only for temporaries confined to one
-      # block. v25..v31 can also hold parameters and PHIs in a leaf.
+      # block. v25..v31 can also hold parameters and PHIs in a leaf,
+      # and in any function the values that no call finds alive.
       # Wide SSA values may occupy the entire vector register pool.
       caller_fp = !@has_wide128 && !@has_tls_call
+      call_free = nil
       local_fp = @fn_ir.fast_fp_slots
       g_cands = []
       f_cands = []
@@ -572,7 +575,11 @@ use ./par
           f_slot_n += 1
           if !@has_inline_asm && !@whole_vecs
             su = @fn_ir.slot_uses[off]
-            if su >= 3 || (su > 0 && caller_fp && (!@has_any_call || (local_fp != nil && local_fp[off] == true)))
+            local = local_fp != nil && local_fp[off] == true
+            if call_free == nil && !local && !@has_wide128 && (@has_any_call || @has_tls_call) && @opt_cfg.opt_level >= 2
+              call_free = LLA64VecRegs.new(@fn_ir, self, @has_tls_call).call_free_slots()
+              call_free = {} if call_free == nil
+            if su >= 3 || (su > 0 && ((caller_fp && (local || !@has_any_call)) || (call_free != nil && call_free[off] == true)))
               f_cands.push([off, su])
         off += 8
       # A frameless leaf must give every scalar slot a register, including
@@ -657,8 +664,9 @@ use ./par
         if caller_fp && local && next_local <= R_D24
           @slot_reg_f[off] = next_local
           next_local += 1
-        elsif caller_fp && (local || !@has_any_call) && next_leaf <= R_D31
+        elsif ((caller_fp && (local || !@has_any_call)) || (call_free != nil && call_free[off] == true)) && next_leaf <= R_D31
           @slot_reg_f[off] = next_leaf
+          @leaf_reg_live.push(next_leaf) if !local
           next_leaf += 1
         elsif next_saved <= R_D15 && f_cands[fi][1] >= 3
           @slot_reg_f[off] = next_saved

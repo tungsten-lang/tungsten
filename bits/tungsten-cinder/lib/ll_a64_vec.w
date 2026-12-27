@@ -51,6 +51,7 @@ LL_VEC_MEMORY = 2
     @affinity = []       # [weight, node, node]
     @unread = []         # value ids without a node
     @leaf = true
+    @conflicts = true    # `build?` fills `adj`
     @block_weight = nil
 
   -> run?
@@ -73,6 +74,23 @@ LL_VEC_MEMORY = 2
     @unread.each ->(id)
       @home[id] = R_D0
     true
+
+  # For a function whose values have stack slots already: the floating-point slots (slot -> true) that no call finds
+  # alive, or nil if that is not known. They can live in caller-saved registers.
+  -> call_free_slots
+    return nil if @fn_ir.blocks.size() > LL_VEC_MAX_BLOCKS
+    collect()
+    return nil if @n > LL_VEC_MAX_VALUES
+    weigh_blocks()
+    @conflicts = false
+    return nil if !build?()
+    free = {}
+    i = 0
+    while i < @n
+      off = @fn_ir.val_slot[@ids[i]]
+      free[off] = @kind[i] == LL_VEC_ANY && free[off] != false
+      i += 1
+    free
 
   # A node for every value of the bank that something reads.
   -> collect
@@ -147,7 +165,7 @@ LL_VEC_MEMORY = 2
     ins.op == :gep && ins.extra != nil
 
   -> meet(a, b)
-    if a != b
+    if @conflicts && a != b
       @adj[a * @n + b] = true
       @adj[b * @n + a] = true
     nil
@@ -165,7 +183,7 @@ LL_VEC_MEMORY = 2
     nb = blocks.size()
     n = @n
     nv = @fn_ir.n_vals
-    @adj = Array.new(n * n, false)
+    @adj = Array.new(n * n, false) if @conflicts
     @weight = Array.new(n, 0)
     @kind = Array.new(n, LL_VEC_ANY)
     @wide = Array.new(n, false)

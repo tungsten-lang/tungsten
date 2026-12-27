@@ -299,7 +299,7 @@ incremental_core_cache_state = {
     i += 1
   safe
 
--> incremental_core_cache_prepare(ast, source_manifest, fast_mode, build_defines, math_mode, no_static_slab, release_mode, auto_closed_world = false)
+-> incremental_core_cache_prepare(ast, source_manifest, fast_mode, build_defines, math_mode, no_static_slab, release_mode, freezes, auto_closed_world = false)
   retain_mark = incremental_core_cache_state[:retain_mark]
   disabled = env("TUNGSTEN_CORE_LOWER_CACHE") == "0"
   if disabled || ast == nil || ast.expressions == nil
@@ -326,6 +326,7 @@ incremental_core_cache_state = {
   key_text << core_abi_field(math_mode)
   key_text << core_abi_field(no_static_slab)
   key_text << core_abi_field(release_mode)
+  key_text << core_abi_field(freezes)
   key_text << core_abi_field(contracts[:types] || auto_closed_world)
   key_text << core_abi_field(contracts[:methods] || auto_closed_world)
   key_text << incremental_core_cache_defines_row(build_defines)

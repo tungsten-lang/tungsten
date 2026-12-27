@@ -647,6 +647,7 @@
   out << declare_fn_noreturn("w_raise", "void", wv)
   out << declare_fn_noreturn("w_reraise", "void", wv)
   out << declare_fn_noreturn("w_zero_division", "void", "")
+  out << declare_fn_noreturn("w_frozen_array_error", "void", "")
   out << declare_fn("w_exception_error", wv, "")
   out << declare_fn("w_block_return_push", "ptr", "")
   out << declare_fn("w_block_return_pop", "void", "ptr")
@@ -1950,6 +1951,38 @@
   out << "  ret i64 0\n"
   out << "ok:\n"
   out << "  ret i64 0\n"
+  out << "}\n"
+  out.to_s()
+
+# Is this array frozen? (lowering/frozen_arrays.w) Bit 32 of the flags, which
+# element stores cannot change.
+-> ta_frozen_helper_ir()
+  out = StringBuffer(420)
+  out << "define private i64 @__w_ta_frozen(i64 %arr) alwaysinline nounwind {\n"
+  out << "entry:\n"
+  out << "  %p0 = and i64 %arr, 281474976710640\n"
+  out << "  %p = inttoptr i64 %p0 to ptr\n"
+  out << "  %flags = load i8, ptr %p, align 1" + tbaa_header_suffix() + "\n"
+  out << "  %bit = and i8 %flags, 32\n"
+  out << "  %r = zext i8 %bit to i64\n"
+  out << "  ret i64 %r\n"
+  out << "}\n"
+  out.to_s()
+
+# The same in front of a loop, where the variable may still hold nil.
+-> ta_frozen_or_nil_helper_ir()
+  out = StringBuffer(420)
+  out << "define private i64 @__w_ta_frozen_or_nil(i64 %arr) alwaysinline nounwind {\n"
+  out << "entry:\n"
+  out << "  %tag = lshr i64 %arr, 48\n"
+  out << "  %is_array = icmp eq i64 %tag, 65524\n"
+  out << "  br i1 %is_array, label %array, label %done\n"
+  out << "array:\n"
+  out << "  %frozen = call i64 @__w_ta_frozen(i64 %arr)\n"
+  out << "  br label %done\n"
+  out << "done:\n"
+  out << "  %r = phi i64 \[ %frozen, %array ], \[ 0, %entry ]\n"
+  out << "  ret i64 %r\n"
   out << "}\n"
   out.to_s()
 

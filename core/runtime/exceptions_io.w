@@ -2017,6 +2017,14 @@ fn w_zero_division() i64
   Tungsten.noinline!
   w_raise_error_named(__alg_non_sso_data_ptr(wvalue_bits("ZeroDivisionError")), __alg_non_sso_data_ptr(wvalue_bits("division by zero")))
 
+# A write to a frozen array, from the runtime or from a typed array's inline
+# store (compiler/lib/lowering/frozen_arrays.w).
+fn w_frozen_array_error() i64
+  Tungsten.export!("w_frozen_array_error", "void")
+  Tungsten.cold!
+  Tungsten.noinline!
+  w_raise_error_named(__alg_non_sso_data_ptr(wvalue_bits("FrozenError")), __alg_non_sso_data_ptr(wvalue_bits("can't modify frozen Array")))
+
 fn w_raise_cstr_msg_ptr(msg_cstr) (i64) i64
   Tungsten.cold!
   if msg_cstr == 0

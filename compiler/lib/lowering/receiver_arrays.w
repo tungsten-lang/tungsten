@@ -244,6 +244,7 @@
         val_expr = lower_expression(ctx, val_node)
         val_reg = ensure_i64_value(wfn, val_expr)
       temp = next_temp(wfn)
+      emit_frozen_check(ctx, receiver_reg, recv_node, node)
       emit_wire_bool_array_set_inline(wfn, receiver_reg, idx_raw, temp, val_reg)
       return typed_value(:i64, temp)
 
@@ -697,6 +698,7 @@
           si += 1
         temp = next_temp(wfn)
         emit_typed_array_bounds_check(ctx, receiver_reg, idx_reg, idx_raw, recv_node, node.args[0])
+        emit_frozen_check(ctx, receiver_reg, recv_node, node)
         emit_wire_typed_array_compound_op_inline(wfn, receiver_reg, elem_bits, fused_op, idx_reg, idx_raw, scratch, elem_signed, temp, rhs_reg)
         stamp_alias_scope(ctx, wfn, recv_node)
         # The fused emitter returns an unboxed integer, just like an inline
@@ -765,6 +767,7 @@
         si += 1
       temp = next_temp(wfn)
       emit_typed_array_bounds_check(ctx, receiver_reg, idx_reg, idx_raw, recv_node, node.args[0])
+      emit_frozen_check(ctx, receiver_reg, recv_node, node)
       emit_wire_typed_array_set_inline(wfn, receiver_reg, elem_bits, idx_reg, idx_raw, scratch, elem_signed, temp, val_reg)
       stamp_alias_scope(ctx, wfn, recv_node)
       return val_expr

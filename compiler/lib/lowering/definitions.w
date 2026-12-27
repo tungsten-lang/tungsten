@@ -1338,6 +1338,16 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     if lead_dirs[7]
       new_fn[:export_keep] = true
 
+  # A twin for arrays that are not frozen (frozen_arrays.w).
+  twin = nil
+  twin_arrays = nil
+  if mod[:freezes] == true && ctx[:class_name] == nil && ctx[:writable_arrays] == nil
+    twin_types = {}
+    populate_definition_var_types(node, twin_types, mod)
+    twin_arrays = frozen_twin_arrays(mod, node, twin_types)
+    if twin_arrays != nil
+      twin = lower_writable_twin(ctx, node, twin_arrays)
+
   # Embedded `ll` / `asm` body: the text goes to the emitter verbatim, no
   # normal body lowering.  Top-level typed fns only; see
   # embedded_body_directive for the contract.
@@ -1393,7 +1403,9 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     is_class_method: ctx[:is_class_method],
     is_block: false,
     block_return_frame: nil,
-    yield_block_name: yield_block_name
+    yield_block_name: yield_block_name,
+    writable_arrays: ctx[:writable_arrays],
+    frozen_tests_placed: twin != nil || ctx[:writable_arrays] != nil
   }
   block_return_buf = nil
   if needs_block_return
@@ -1497,6 +1509,9 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     # need boxed arguments until full sub-i64 raw function bodies exist.
     new_fn[:raw_return_type] = normalize_type_symbol(rt)
     mod[:raw_callable_fns][call_key] = fn_name
+
+  if twin != nil && same_signature?(new_fn, twin)
+    emit_writable_entry(new_fn, twin, twin_arrays)
 
   # Keyword-param rebind runs first: it must precede unboxing, ivar
   # assignment, and default guards, all of which read the entry values.

@@ -75,7 +75,7 @@ escape_pure_builtins_map = init_escape_pure_builtins_map()
   m = {}
   names = [
     "w_array_get", "w_array_get_i64", "w_array_idx_i64", "__w_array_get_i64_fast", "__w_array_idx_i64_fast",
-    "__w_ta_bounds_check", "__w_ta_bounds_check_boxed",
+    "__w_ta_bounds_check", "__w_ta_bounds_check_boxed", "__w_ta_frozen", "__w_ta_frozen_or_nil",
     "w_array_size", "w_bool_array_size", "w_bool_array_get", "w_bytes_length", "w_bytes_get",
     "w_array_min_signed", "w_array_min_unsigned", "w_array_min_float",
     "w_array_max_signed", "w_array_max_unsigned", "w_array_max_float",

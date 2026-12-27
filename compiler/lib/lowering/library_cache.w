@@ -146,6 +146,7 @@ incremental_library_cache_state = {
   snapshot[:fast_mode] = mod[:fast_mode]
   snapshot[:math_mode] = mod[:math_mode]
   snapshot[:no_static_slab] = mod[:no_static_slab]
+  snapshot[:freezes] = mod[:freezes]
   snapshot[:uses_argv] = mod[:uses_argv]
   snapshot
 

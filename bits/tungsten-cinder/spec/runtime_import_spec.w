@@ -214,10 +214,11 @@ LLVM
       %p = call ptr @llvm.threadlocal.address.p0(ptr @__cinder_rt.__w_rt_bigint_cache)
       br label %body
     body:
+      %addr = getelementptr i64, ptr %out, i64 %i
       %q = call ptr @llvm.threadlocal.address.p0(ptr @__cinder_rt.__w_rt_bigint_cache)
       %v = load i64, ptr %p
       store i64 %v, ptr %q
-      store i64 %v, ptr %out
+      store i64 %v, ptr %addr
       %next = add i64 %i, 1
       %more = icmp ult i64 %next, %n
       br i1 %more, label %loop, label %done
@@ -228,11 +229,19 @@ LLVM
   info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
   src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
   func = ll_parse_function(ir, src, info, info.fn_spans[0], true)
+  # Without hoisting, the resolver between the GEP and its store
+  # can overwrite caller-saved registers.
+  ll_assign_stack_slots(func, true)
+  addr = func.val_map["addr"]
+  if func.fast_slots != nil && func.fast_slots[func.val_slot[addr]] != nil
+    raise "a real TLS resolver left the output address in a scratch register"
   fc = LLA64FuncCompiler.new(func, info, true, CinderOptConfig.new(3))
   fc.compute_layout()
   slot = func.val_slot[func.val_map["p"]]
   if slot != func.val_slot[func.val_map["q"]] || fc.slot_reg_g[slot] != R_X28 || func.slot_uses[slot] != 0
     raise "cached TLS address competes with ordinary loop values"
+  if func.fast_slots == nil || func.fast_slots[func.val_slot[addr]] == nil
+    raise "a hoisted TLS lookup spilled the live output address"
 
 check_pool_layout()
 check_runtime_exports()

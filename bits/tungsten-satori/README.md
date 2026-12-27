@@ -543,6 +543,15 @@ For the mixed quartic, the additional scalar bracket observations
 force 21 dimensions. That last bound requires the displayed observations.
 All competitors may have arbitrary complementary summands.
 
+`--prove-input` starts from the polynomial and requests independent
+embeddings of the stabilizer and its input module. It uses no bracket
+measurements or target dimension. The [input minima](benchmarks/discovery/EXCEPTIONAL.md#independent-inputs)
+include 16 for the traceless determinant and 21, 28, 36 and 45 for
+split quadratics in six through nine variables. For the binary cubic
+discriminant it proves 14 in metric coordinates. Passing from an arbitrary
+simple extension to those coordinates still uses representation theory
+outside the kernel.
+
 The [decomposition prelude](prelude/algebra/lie_decomposition.sat)
 constructs the Killing pairing over ℚ and ℝ from a finite dual frame.
 It proves the commutator expansions and cyclicity of the triple trace.
@@ -622,6 +631,8 @@ SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
   /tmp/satori --audit --no-cache /tmp/c3.sat
 /tmp/satori discover-extension --prove-total "$D/tensor_quartic.sat" > /tmp/total.sat &&
   /tmp/satori --audit --no-cache /tmp/total.sat
+/tmp/satori discover-extension --prove-input "$D/tensor_adjoint.sat" > /tmp/input.sat &&
+  /tmp/satori --audit --no-cache /tmp/input.sat
 /tmp/satori discover-extension --mixed --unrestricted --prove-minimal "$D/tensor_quartic.sat" > /tmp/plane.sat &&
   /tmp/satori --audit --no-cache /tmp/plane.sat
 /tmp/satori discover-extension --mixed --equivariant --prove-impossible "$D/tensor_cubic.sat" > /tmp/ordered.sat &&

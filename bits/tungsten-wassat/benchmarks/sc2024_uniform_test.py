@@ -1,6 +1,8 @@
 import json
 import unittest
 from collections import Counter
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import sc2024_uniform as uniform
@@ -18,7 +20,7 @@ class UniformTest(unittest.TestCase):
         missing = uniform.audit(self.rows)
         self.assertEqual(len(self.rows) + len(missing), 358)
         self.assertEqual(len(uniform.audit([])), 358)
-        self.assertEqual(Counter(r["result"] for r in self.rows), {"sat": 96, "unsat": 97})
+        self.assertEqual(Counter(r["result"] for r in self.rows), {"sat": 96, "unsat": 99})
         self.assertIn(self.model["instanceid"], uniform.audit([self.packed]))
 
     def test_incompatible_trials(self):
@@ -45,6 +47,22 @@ class UniformTest(unittest.TestCase):
     def test_pin_even_a_single_configuration_change(self):
         with patch.object(uniform, "CONFIG_HASH", "a" * 64), self.assertRaises(ValueError):
             uniform.config()
+
+    def test_recovered_proofs_match_interrupted_generation(self):
+        recovered = [r for r in self.rows if "recovered_trial_sha256" in r]
+        self.assertEqual(len(recovered), 2)
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "trial.json"
+            for row in recovered:
+                trial = dict(row, result="incomplete")
+                for key in ("checker", "checker_sha256", "checker_args", "replay_s",
+                            "report_sha256", "verified", "recovered_trial_sha256"):
+                    del trial[key]
+                path.write_text(json.dumps(trial, indent=2) + "\n")
+                uniform.check_generation(path, row)
+                for change in (dict(wall=1), dict(proof_sha256="a" * 64), dict(recovered_trial_sha256="b" * 64)):
+                    with self.assertRaisesRegex(ValueError, "generation mismatch"):
+                        uniform.check_generation(path, dict(row, **change))
 
 
 if __name__ == "__main__":

@@ -34,9 +34,7 @@ def simple_apply(matrix, v)
   result.delete_if { |_, q| q.zero? }
 end
 
-def verify_simple_orbit(proof, h, n)
-  seed = proof[/^-- #{h} simple rank-one seed (\d+) orbit #{n} dual #{n}$/, 1].to_i
-  abort "invalid seed" unless (1..n).cover?(seed)
+def simple_operators(proof, h, n)
   operators = (1..n).to_h { |j| [j, []] }
   rows = proof.scan(/^-> #{h}\.b(\d+) .*? := (.+)$/)
   abort "missing rows" unless rows.map { |i, _| i.to_i } == (1..n).to_a
@@ -49,6 +47,13 @@ def verify_simple_orbit(proof, h, n)
       operators.fetch(j.to_i) << [k.to_i, i.to_i, -Rational(q)]
     end
   end
+  operators
+end
+
+def verify_simple_orbit(proof, h, n)
+  seed = proof[/^-- #{h} simple rank-one seed (\d+) orbit #{n} dual #{n}$/, 1].to_i
+  abort "invalid seed" unless (1..n).cover?(seed)
+  operators = simple_operators(proof, h, n)
   square = operators.fetch(seed)
   form = {}
   (1..n).each do |i|

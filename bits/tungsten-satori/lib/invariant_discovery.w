@@ -493,7 +493,10 @@
     if body.tag != :lam || !["real", "rat"].include?(body.ty.name)
       return nil
     ty = body.ty
-    while body.tag == :lam && axes.size < 8 && ty_eq(body.ty, ty)
+    # The nine-variable split quadratic has a 36-dimensional
+    # stabilizer. Its independent extension already reaches D5.
+    width = @extension == :input ? 9 : 8
+    while body.tag == :lam && axes.size < width && ty_eq(body.ty, ty)
       opened = dest_lam_fresh(body, axes)
       body = opened[1]
       axes.push(opened[0])
@@ -502,11 +505,13 @@
     g = ActionGrammar.new(axes.size, RingCtx.new(ty.name))
     axes.each -> (x) g.ctx.atom(x)
     begin
-      if [:extension,:obstruction,:parity,:mixed,:minimum,:total].include?(@extension)
+      if [:extension,:obstruction,:parity,:mixed,:minimum,:total,:input].include?(@extension)
         # A quartic in four dense linear forms can have 256 products
         # per term before like monomials are collected.
         recurrence_ring_cost(body,ty.name,[512],4,2048)
         poly = ring_norm(body,ty.name,g.ctx)
+        if @extension == :input
+          return ExtensionCertificate.new(name,g,ty,poly,@height,4,nil,false,true).input_minimum()
         if @extension == :total
           return ExtensionCertificate.new(name,g,ty,poly,@height,@max_copies,@dimension,@cross,true).total()
         if @extension == :minimum
@@ -562,7 +567,7 @@
         script += "\n" + extra
       script
     rescue err
-      if [:extension,:obstruction,:parity,:mixed,:minimum,:total].include?(@extension) && err.to_s.starts_with?("roots: ")
+      if [:extension,:obstruction,:parity,:mixed,:minimum,:total,:input].include?(@extension) && err.to_s.starts_with?("roots: ")
         return nil
       if err.to_s.starts_with?("recurrence: ") || err.to_s.starts_with?("form: ") || err.to_s.starts_with?("action: ")
         return nil
@@ -573,9 +578,10 @@
     if commands.empty?() || commands.size > 16
       raise "expected one to sixteen invariant polynomials"
     out = [src.strip]
-    if @extension == :total
-      @session.run_import("finite_rank")
-      out = ["import finite_rank",src.strip]
+    if @extension == :total || @extension == :input
+      prelude = @extension == :input ? "algebra.metric_gap" : "finite_rank"
+      @session.run_import(prelude)
+      out = ["import "+prelude,src.strip]
     if @simple && @extension == :minimum && @cross && @dimension == nil
       @session.run_import("algebra.lie_decomposition")
       out = ["import algebra.lie_decomposition",src.strip]
@@ -592,6 +598,8 @@
       else
         out.push(check_discovery_script(@session, script))
     if !failures.empty?()
+      if @extension == :input
+        raise "no certified input minimum: " + failures.join(", ")
       if @extension == :total
         raise "no certified total dimension: " + failures.join(", ")
       if @extension == :minimum
@@ -617,13 +625,14 @@
   direct = args[0] == "discover-extension"
   usage = "usage: satori " + args[0]
   if direct
-    usage += " (--prove-total \[--mixed] | \[--prove-minimal] \[--simple \[--mixed] | --mixed \[--unrestricted]] \[--height N] \[--dimension N] \[--max-copies N]"
+    usage += " (--prove-input \[--height N] | --prove-total \[--mixed] | \[--prove-minimal] \[--simple \[--mixed] | --mixed \[--unrestricted]] \[--height N] \[--dimension N] \[--max-copies N]"
     usage += " | \[--prove-minimal] --mixed (--equivariant | --free-complement) \[--max-copies N]"
     usage += " | --prove-impossible \[--max-copies 1 | --mixed (--equivariant | --free-complement) \[--max-copies 1]"
     usage += " | --copies N \[--mixed] | --dimension N --max-copies N])"
   usage += " FILE.sat"
   options = {}
   mode = nil
+  modes = {"--prove-impossible" => :obstruction,"--prove-minimal" => :minimum,"--prove-total" => :total,"--prove-input" => :input}
   i = 1
   while direct && i+1 < args.size
     key = args[i]
@@ -631,8 +640,8 @@
       options[key] = true
       i += 1
       next
-    if ["--prove-impossible","--prove-minimal","--prove-total"].include?(key) && mode == nil
-      mode = key == "--prove-total" ? :total : (key == "--prove-impossible" ? :obstruction : :minimum)
+    if modes[key] != nil && mode == nil
+      mode = modes[key]
       i += 1
       next
     value = args[i+1].to_i
@@ -644,6 +653,7 @@
     i += 2
   general = options["--equivariant"] || options["--free-complement"]
   if args.size != i+1 || args.last.starts_with?("--") ||
+      (mode == :input && (options["--mixed"] || general || options["--dimension"] || options["--max-copies"] || options["--unrestricted"])) ||
       (mode == :total && (general || options["--unrestricted"])) ||
       (options["--simple"] && (general || options["--unrestricted"] || mode == :obstruction)) ||
       (general && (!options["--mixed"] || options["--unrestricted"] || options["--height"] != nil || options["--dimension"] != nil || options["--copies"] != nil)) ||

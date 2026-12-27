@@ -1,19 +1,34 @@
 # SC2024 with one Wassat build and direct DRAT
 
-The [fresh ledger](sc2024-uniform.json) contains 193 checked results,
-including 96 SAT models and 97 direct DRAT proofs. The target is the
+The [fresh ledger](sc2024-uniform.json) contains 195 checked results,
+including 96 SAT models and 99 direct DRAT proofs. The target is the
 [358 previously decided inputs](sc2024-review.md) in the 400-input
 main track. Only new measurements with the pinned build and configuration
 count here. The longest checked invocation took 300.226 seconds for
-`ITC2021_Early_3.xml`. The longest checked proof generation took 31.317
-seconds for `stb_531_83.apx_1_DC-ST`. Seven small hardware comparisons
+`ITC2021_Early_3.xml`. The longest checked proof generation took 53.391
+seconds for `x9-10096.sat`. Seven small hardware comparisons
 previously checked by exhaustive enumeration now have direct DRAT proofs.
 
-The disk guard stopped the first batch at 3.1 GiB free. It interrupted
-search on `g2-hwmcc15deep-6s161-k17`, `j3037_1_mdd_b` and `mp1-Nb5T15`
-and replay on `lec_mult_CvK_11x11`. The remaining 161 eligible inputs
-have not yet run. No trial reached the competition timeout. The queue
-favored smaller inputs, so these timings describe only the completed set.
+Of the 163 remaining inputs, 158 have yet to run. Disk or power limits
+interrupted search on `g2-hwmcc15deep-6s161-k17`, `j3037_1_mdd_b`,
+`mp1-Nb5T15` and `lru_6`, and replay on `lec_mult_CvK_11x11`. No trial
+reached the competition timeout. The queue favored smaller inputs, so
+these timings describe only the completed set.
+
+## Resumed proof checks
+
+The pinned build finished two knight's tour proofs before a power stop
+interrupted replay. Both runs recorded the proof digest and size before
+the stop. The [earlier archive](sc2024-direct-drat.json) contained copies
+with identical uncompressed SHA-256 hashes, byte counts and compressed
+sizes for those inputs. The three lines of solver status were also
+restored by exact output digest. Both proofs passed fresh forward replay
+against their original CNFs. Generation times come from the pinned runs.
+
+| Input | Generation (s) | New replay (s) | Checked additions |
+| --- | ---: | ---: | ---: |
+| `x9-10084.sat` | 51.593195 | 29.679227 | 4,441,654 |
+| `x9-10096.sat` | 53.390750 | 32.215967 | 4,810,083 |
 
 ## Fixed entry
 
@@ -44,16 +59,19 @@ It checks CDCL and BVA proofs with `drat-trim -w` and structural proofs
 with [the forward checker](../competition/check_extensions.cpp), using
 `--guards` for case splits. Only a successful independent check counts.
 The harness keeps all model outputs and replay reports. It also retains
-the 24 proof files of at most 2 MiB as written. Larger traces are temporary. Their
-replay receipts can be audited, but repeating those checks requires
-regenerating the proofs.
+the 24 proof files of at most 2 MiB as written and the two restored
+proofs. Other traces are temporary. Their replay receipts can be
+audited, but repeating those checks requires regenerating the proofs.
 
 ## Reproduction
 
 From the bit directory, run the following commands to audit the ledger,
 list gaps against the target, or verify the retained files. `ARCHIVES`
 contains one directory per competition ID with `ok.json`, `out.gz`,
-`report` and, for retained proofs, `proof.drat.gz`.
+`report` and, for retained proofs, `proof.drat.gz`. For rows marked
+`recovered_trial_sha256`, the audit also requires the pre-replay
+`trial.json`, verifies its hash and compares its measurements with
+the ledger.
 
 ```sh
 python3 benchmarks/sc2024_uniform.py --missing

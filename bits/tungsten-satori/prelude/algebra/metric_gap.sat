@@ -1,0 +1,262 @@
+-- The alternating three-form K([x,y],z) and the scalar Jacobi identity.
+-- No assumption about bracket coordinates or the dimension is needed.
+import finite_rank
+import algebra.simple_ideal
+
++ metric.cycle.rat (br : α → α → α) (K : α → α → ℚ)
+    (sym : ∀ x y, K x y = K y x)
+    (flip : ∀ x y z, K (br x y) z = -K (br y x) z)
+    (inv : ∀ h x y, K (br h x) y + K x (br h y) = 0) :
+    ∀ x y z, K (br x y) z = K (br z x) y
+  intro x y z
+  have step := inv x z y
+  rw [sym z (br x y), flip x z] at step
+  linear_combination step
+
++ metric.triple.rat (br : α → α → α) (mix : ℚ → ℚ → α → α → α) (K : α → α → ℚ)
+    (lin : ∀ a b x y z, K (mix a b x y) z = a*K x z + b*K y z)
+    (inv : ∀ h x y, K (br h x) y + K x (br h y) = 0)
+    (jac : ∀ a x y, br a (br x y) = mix 1 1 (br (br a x) y) (br x (br a y))) :
+    ∀ h x y z, K (br (br h x) y) z + K (br x (br h y)) z + K (br x y) (br h z) = 0
+  intro h x y z
+  have step := inv h (br x y) z
+  rw [jac, lin] at step
+  linear_combination step
+
++ metric.bianchi.rat (br : α → α → α) (K : α → α → ℚ)
+    (sym : ∀ x y, K x y = K y x)
+    (flip : ∀ x y z, K (br x y) z = -K (br y x) z)
+    (cyc : ∀ x y z, K (br x y) z = K (br z x) y)
+    (tri : ∀ h x y z, K (br (br h x) y) z + K (br x (br h y)) z + K (br x y) (br h z) = 0) :
+    ∀ a b c d, K (br a b) (br c d) + K (br b c) (br a d) + K (br c a) (br b d) = 0
+  intro a b c d
+  have step := tri a b c d
+  rw [← cyc c d (br a b), sym (br c d) (br a b), cyc b (br a c) d, flip d b, sym (br b d) (br a c), flip a c] at step
+  linear_combination step
+
+-- The action of a perfect algebra on an orthogonal residual plane
+-- must vanish. The argument works with zero padding in codimension
+-- zero and one, and with either signature in codimension two.
++ metric.two.rat (d : ℕ) (w : ℕ → ℚ) (small : d < 3) :
+    ∃ r s : ℚ, ∀ f : ℕ → ℚ, (∑ i < d, w i*f i) = r*f 0 + s*f 1
+  have cases : d = 0 ∨ d = 1 ∨ d = 2 := by omega
+  obtain a | b | c := cases
+  · use 0, 0
+    intro f
+    rw [a, sum_below_zero]
+    ring
+  · use w 0, 0
+    intro f
+    have one : d = 0+1 := by omega
+    rw [one, sum_below_succ, sum_below_zero]
+    ring
+  · use w 0, w 1
+    intro f
+    have two : d = 0+1+1 := by omega
+    rw [two, sum_below_succ, sum_below_succ, sum_below_zero]
+    norm_num <;> ring
+
++ metric.fixed.rat (br : α → α → α) (K : α → α → ℚ) (H W : ℕ → α) (r s : ℚ)
+    (sym : ∀ x y, K x y = K y x)
+    (flip : ∀ x y z, K (br x y) z = -K (br y x) z)
+    (inv : ∀ h x y, K (br h x) y + K x (br h y) = 0)
+    (cyc : ∀ x y z, K (br x y) z = K (br z x) y)
+    (bianchi : ∀ a b c d, K (br a b) (br c d) + K (br b c) (br a d) + K (br c a) (br b d) = 0)
+    (perfect : ∀ z, (∀ p q, K (br (H p) (H q)) z = 0) → ∀ p, K (H p) z = 0)
+    (plane : ∀ i p x, K (br (H p) (W i)) x =
+      r*K (br (H p) (W i)) (W 0)*K x (W 0) + s*K (br (H p) (W i)) (W 1)*K x (W 1)) :
+    (∀ p x, K x (br (H p) (W 0)) = 0) ∧ (∀ p x, K x (br (H p) (W 1)) = 0)
+  have diag : ∀ p i, K (br (H p) (W i)) (W i) = 0 := by
+    intro p i
+    have line := inv (H p) (W i) (W i)
+    rw [sym (W i) (br (H p) (W i))] at line
+    linear_combination (1/2)*line
+  have cross : ∀ p q, K (br (H p) (W 0)) (br (H q) (W 1)) = 0 := by
+    intro p q
+    rw [plane 0 p, diag p 0, diag q 1]
+    ring
+  have zero : ∀ p, K (H p) (br (W 0) (W 1)) = 0 := by
+    apply perfect
+    intro p q
+    have eq := bianchi (H p) (H q) (W 0) (W 1)
+    rw [flip (W 0) (H p), cross p q, cross q p] at eq
+    linear_combination eq
+  have edge : ∀ p, K (br (H p) (W 0)) (W 1) = 0 := by
+    intro p
+    rw [← cyc (W 0) (W 1) (H p), sym (br (W 0) (W 1)) (H p), zero]
+  constructor
+  · intro p x
+    rw [sym x (br (H p) (W 0)), plane 0 p, diag p 0, edge]
+    ring
+  · intro p x
+    have back := inv (H p) (W 1) (W 0)
+    rw [sym (W 1) (br (H p) (W 0)), edge] at back
+    rw [sym x (br (H p) (W 1)), plane 1 p, diag p 1]
+    linear_combination (r*K x (W 0))*back
+
++ metric.cycle.real (br : α → α → α) (K : α → α → ℝ)
+    (sym : ∀ x y, K x y = K y x)
+    (flip : ∀ x y z, K (br x y) z = -K (br y x) z)
+    (inv : ∀ h x y, K (br h x) y + K x (br h y) = 0) :
+    ∀ x y z, K (br x y) z = K (br z x) y
+  intro x y z
+  have step := inv x z y
+  rw [sym z (br x y), flip x z] at step
+  linear_combination step
+
++ metric.triple.real (br : α → α → α) (mix : ℝ → ℝ → α → α → α) (K : α → α → ℝ)
+    (lin : ∀ a b x y z, K (mix a b x y) z = a*K x z + b*K y z)
+    (inv : ∀ h x y, K (br h x) y + K x (br h y) = 0)
+    (jac : ∀ a x y, br a (br x y) = mix 1 1 (br (br a x) y) (br x (br a y))) :
+    ∀ h x y z, K (br (br h x) y) z + K (br x (br h y)) z + K (br x y) (br h z) = 0
+  intro h x y z
+  have step := inv h (br x y) z
+  rw [jac, lin] at step
+  linear_combination step
+
++ metric.bianchi.real (br : α → α → α) (K : α → α → ℝ)
+    (sym : ∀ x y, K x y = K y x)
+    (flip : ∀ x y z, K (br x y) z = -K (br y x) z)
+    (cyc : ∀ x y z, K (br x y) z = K (br z x) y)
+    (tri : ∀ h x y z, K (br (br h x) y) z + K (br x (br h y)) z + K (br x y) (br h z) = 0) :
+    ∀ a b c d, K (br a b) (br c d) + K (br b c) (br a d) + K (br c a) (br b d) = 0
+  intro a b c d
+  have step := tri a b c d
+  rw [← cyc c d (br a b), sym (br c d) (br a b), cyc b (br a c) d, flip d b, sym (br b d) (br a c), flip a c] at step
+  linear_combination step
+
+-- The action of a perfect algebra on an orthogonal residual plane
+-- must vanish. The argument works with zero padding in codimension
+-- zero and one, and with either signature in codimension two.
++ metric.two.real (d : ℕ) (w : ℕ → ℝ) (small : d < 3) :
+    ∃ r s : ℝ, ∀ f : ℕ → ℝ, (∑ i < d, w i*f i) = r*f 0 + s*f 1
+  have cases : d = 0 ∨ d = 1 ∨ d = 2 := by omega
+  obtain a | b | c := cases
+  · use 0, 0
+    intro f
+    rw [a, sum_below_zero]
+    ring
+  · use w 0, 0
+    intro f
+    have one : d = 0+1 := by omega
+    rw [one, sum_below_succ, sum_below_zero]
+    ring
+  · use w 0, w 1
+    intro f
+    have two : d = 0+1+1 := by omega
+    rw [two, sum_below_succ, sum_below_succ, sum_below_zero]
+    norm_num <;> ring
+
++ metric.fixed.real (br : α → α → α) (K : α → α → ℝ) (H W : ℕ → α) (r s : ℝ)
+    (sym : ∀ x y, K x y = K y x)
+    (flip : ∀ x y z, K (br x y) z = -K (br y x) z)
+    (inv : ∀ h x y, K (br h x) y + K x (br h y) = 0)
+    (cyc : ∀ x y z, K (br x y) z = K (br z x) y)
+    (bianchi : ∀ a b c d, K (br a b) (br c d) + K (br b c) (br a d) + K (br c a) (br b d) = 0)
+    (perfect : ∀ z, (∀ p q, K (br (H p) (H q)) z = 0) → ∀ p, K (H p) z = 0)
+    (plane : ∀ i p x, K (br (H p) (W i)) x =
+      r*K (br (H p) (W i)) (W 0)*K x (W 0) + s*K (br (H p) (W i)) (W 1)*K x (W 1)) :
+    (∀ p x, K x (br (H p) (W 0)) = 0) ∧ (∀ p x, K x (br (H p) (W 1)) = 0)
+  have diag : ∀ p i, K (br (H p) (W i)) (W i) = 0 := by
+    intro p i
+    have line := inv (H p) (W i) (W i)
+    rw [sym (W i) (br (H p) (W i))] at line
+    linear_combination (1/2)*line
+  have cross : ∀ p q, K (br (H p) (W 0)) (br (H q) (W 1)) = 0 := by
+    intro p q
+    rw [plane 0 p, diag p 0, diag q 1]
+    ring
+  have zero : ∀ p, K (H p) (br (W 0) (W 1)) = 0 := by
+    apply perfect
+    intro p q
+    have eq := bianchi (H p) (H q) (W 0) (W 1)
+    rw [flip (W 0) (H p), cross p q, cross q p] at eq
+    linear_combination eq
+  have edge : ∀ p, K (br (H p) (W 0)) (W 1) = 0 := by
+    intro p
+    rw [← cyc (W 0) (W 1) (H p), sym (br (W 0) (W 1)) (H p), zero]
+  constructor
+  · intro p x
+    rw [sym x (br (H p) (W 0)), plane 0 p, diag p 0, edge]
+    ring
+  · intro p x
+    have back := inv (H p) (W 1) (W 0)
+    rw [sym (W 1) (br (H p) (W 0)), edge] at back
+    rw [sym x (br (H p) (W 1)), plane 1 p, diag p 1]
+    linear_combination (r*K x (W 0))*back
+
+-- Lift equivariant scalar readouts through a nondegenerate form.
+-- X and P are zero-padded in disjoint slots. The dual of the
+-- projection supplies the partner, including its action and scale.
++ metric.lift.rat (br : α → α → α) (mix : ℚ → ℚ → α → α → α) (K : α → α → ℚ)
+    (rate : ℕ → ℕ → ℚ) (slot : ℕ → ℕ → ℕ) (H X : ℕ → α)
+    (P : ℕ → α → ℚ) (dual : (α → ℚ) → α) (a b : ℕ) (c : ℚ)
+    (sym : ∀ x y, K x y = K y x)
+    (lin : ∀ r s x y z, K (mix r s x y) z = r*K x z + s*K y z)
+    (inv : ∀ h x y, K (br h x) y + K x (br h y) = 0)
+    (ext : ∀ x y, (∀ z, K x z = K y z) → x = y)
+    (rep : ∀ f : α → ℚ, (∀ r s x y, f (mix r s x y) = r*f x + s*f y) → ∀ z, K (dual f) z = f z)
+    (act : ∀ p i, br (H p) (X i) = mix (rate p i) 0 (X (slot p i)) (X i))
+    (pl : ∀ i r s x y, P i (mix r s x y) = r*P i x + s*P i y)
+    (eqv : ∀ p i z, rate p i*P (slot p i) z + P i (br (H p) z) = 0)
+    (hi : ∀ z, K (X a) z = 0) (lo : ∀ z, P b z = 0) (cross : P a (X b) = c) :
+    ∃ U : ℕ → α, (∀ i z, K (U i) z = K (X i) z + P i z) ∧
+      (∀ p i, br (H p) (U i) = mix (rate p i) 0 (U (slot p i)) (U i)) ∧ K (U a) (U b) = c
+  set U := fun i => mix 1 1 (X i) (dual (P i)) with hu
+  have eval : ∀ i z, K (U i) z = K (X i) z + P i z := by
+    intro i z
+    rw [hu]
+    simp only [lin, rep (P i) (pl i)] <;> ring
+  use U
+  constructor
+  · exact eval
+  constructor
+  · intro p i
+    apply ext
+    intro z
+    have old := inv (H p) (X i) z
+    rw [act, lin] at old
+    have step := inv (H p) (U i) z
+    rw [eval] at step
+    rw [lin, eval, eval]
+    linear_combination step - old - eqv p i z
+  · rw [sym, eval, lo, sym, eval, hi, cross]
+    ring
+
+-- Lift equivariant scalar readouts through a nondegenerate form.
+-- X and P are zero-padded in disjoint slots. The dual of the
+-- projection supplies the partner, including its action and scale.
++ metric.lift.real (br : α → α → α) (mix : ℝ → ℝ → α → α → α) (K : α → α → ℝ)
+    (rate : ℕ → ℕ → ℝ) (slot : ℕ → ℕ → ℕ) (H X : ℕ → α)
+    (P : ℕ → α → ℝ) (dual : (α → ℝ) → α) (a b : ℕ) (c : ℝ)
+    (sym : ∀ x y, K x y = K y x)
+    (lin : ∀ r s x y z, K (mix r s x y) z = r*K x z + s*K y z)
+    (inv : ∀ h x y, K (br h x) y + K x (br h y) = 0)
+    (ext : ∀ x y, (∀ z, K x z = K y z) → x = y)
+    (rep : ∀ f : α → ℝ, (∀ r s x y, f (mix r s x y) = r*f x + s*f y) → ∀ z, K (dual f) z = f z)
+    (act : ∀ p i, br (H p) (X i) = mix (rate p i) 0 (X (slot p i)) (X i))
+    (pl : ∀ i r s x y, P i (mix r s x y) = r*P i x + s*P i y)
+    (eqv : ∀ p i z, rate p i*P (slot p i) z + P i (br (H p) z) = 0)
+    (hi : ∀ z, K (X a) z = 0) (lo : ∀ z, P b z = 0) (cross : P a (X b) = c) :
+    ∃ U : ℕ → α, (∀ i z, K (U i) z = K (X i) z + P i z) ∧
+      (∀ p i, br (H p) (U i) = mix (rate p i) 0 (U (slot p i)) (U i)) ∧ K (U a) (U b) = c
+  set U := fun i => mix 1 1 (X i) (dual (P i)) with hu
+  have eval : ∀ i z, K (U i) z = K (X i) z + P i z := by
+    intro i z
+    rw [hu]
+    simp only [lin, rep (P i) (pl i)] <;> ring
+  use U
+  constructor
+  · exact eval
+  constructor
+  · intro p i
+    apply ext
+    intro z
+    have old := inv (H p) (X i) z
+    rw [act, lin] at old
+    have step := inv (H p) (U i) z
+    rw [eval] at step
+    rw [lin, eval, eval]
+    linear_combination step - old - eqv p i z
+  · rw [sym, eval, lo, sym, eval, hi, cross]
+    ring

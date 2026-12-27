@@ -41,6 +41,9 @@ def validate(row, original, result, settings):
             or not all(main.SHA256.fullmatch(row[key]) for key in ("output_sha256", "report_sha256"))):
         raise ValueError("wrong input, build, settings, result or timing")
     mode = row["mode"]
+    if "recovered_trial_sha256" in row and (
+            result != "unsat" or not main.SHA256.fullmatch(row["recovered_trial_sha256"])):
+        raise ValueError("invalid interrupted proof record")
     if result == "sat":
         if mode != "model" or {"proof_sha256", "proof_bytes", "written", "compressed"} & row.keys():
             raise ValueError("invalid model record")
@@ -67,6 +70,17 @@ def validate(row, original, result, settings):
         raise ValueError("wrong checker or arguments")
 
 
+def check_generation(path, row):
+    # The interrupted run recorded these measurements before starting
+    # replay. A restored trace must match that run's original receipt.
+    keys = ("instanceid", "input_sha256", "config_sha256", "solver_sha256", "rc", "wall",
+            "mode", "output_sha256", "proof_sha256", "proof_bytes", "written", "compressed")
+    expected = {key: row[key] for key in keys}
+    expected["result"] = "incomplete"
+    if main.digest(path) != row["recovered_trial_sha256"] or json.loads(path.read_text()) != expected:
+        raise ValueError("interrupted generation mismatch")
+
+
 def check_archive(folder, row):
     report = folder / "report"
     if (json.loads((folder / "ok.json").read_text()) != row
@@ -80,10 +94,14 @@ def check_archive(folder, row):
         statuses = [line.strip() for line in stream if line.startswith("s ")]
     if statuses != ["s SATISFIABLE" if row["result"] == "sat" else "s UNSATISFIABLE"]:
         raise ValueError("wrong competition output")
-    # Traces over 2 MiB on disk were temporary. Their full hash and
-    # independent check survive in the record, alongside the report.
+    # Retain recovered traces regardless of size.
+    recovered = "recovered_trial_sha256" in row
+    if recovered:
+        check_generation(folder / "trial.json", row)
     trace = folder / "proof.drat.gz"
-    if row["result"] == "unsat" and (row["written"] <= 2**21 or trace.exists()):
+    if row["result"] == "unsat" and (recovered or row["written"] <= 2**21 or trace.exists()):
+        if row["compressed"] and trace.stat().st_size != row["written"]:
+            raise ValueError("compressed DRAT size mismatch")
         with gzip.open(trace) as stream:
             if (hashlib.file_digest(stream, "sha256").hexdigest() != row["proof_sha256"]
                     or stream.tell() != row["proof_bytes"]):

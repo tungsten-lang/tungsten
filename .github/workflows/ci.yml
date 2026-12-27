@@ -19,6 +19,7 @@ concurrency:
 # Each suite is a job of its own, so that a failure in one never hides the
 # results of the others. They run the same rake tasks `rake` runs locally:
 #   check:all, build:tungsten, test:ruby, test:tungsten, test:remaining, spec:bits
+# The two long ones are split into shares (SPEC_PART).
 jobs:
   static:
     name: Static checks (${{ matrix.name }})
@@ -84,7 +85,7 @@ jobs:
     needs: build
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -92,12 +93,38 @@ jobs:
         suite:
           - name: RSpec
             task: test:ruby
-          - name: Tungsten specs and parity
+          - name: Tungsten specs (1 of 2)
             task: test:tungsten
+            part: 1/2
+          - name: Tungsten specs and parity (2 of 2)
+            task: test:tungsten
+            part: 2/2
           - name: Toolchain contracts
             task: test:remaining
-          - name: Bit specs
+          - name: Bit specs (1 of 8)
             task: spec:bits
+            part: 1/8
+          - name: Bit specs (2 of 8)
+            task: spec:bits
+            part: 2/8
+          - name: Bit specs (3 of 8)
+            task: spec:bits
+            part: 3/8
+          - name: Bit specs (4 of 8)
+            task: spec:bits
+            part: 4/8
+          - name: Bit specs (5 of 8)
+            task: spec:bits
+            part: 5/8
+          - name: Bit specs (6 of 8)
+            task: spec:bits
+            part: 6/8
+          - name: Bit specs (7 of 8)
+            task: spec:bits
+            part: 7/8
+          - name: Bit specs (8 of 8)
+            task: spec:bits
+            part: 8/8
           - name: Ruby engine against CRuby
             task: test:ruby_engine
         include:
@@ -133,6 +160,13 @@ jobs:
           RUN_REPL_SPECS: ${{ matrix.repl_specs }}
           RUN_API_SPECS: ${{ matrix.api_specs }}
           NAGA_BIN: ${{ matrix.suite.task == 'test:tungsten' && matrix.wgsl_validator || '' }}
+          SPEC_PART: ${{ matrix.suite.part }}
+          # Two compiles of up to 3 GB each fit in a hosted runner's memory.
+          JOBS: ${{ matrix.suite.part && '2' || '' }}
+          # No later run could reuse the binaries that the incremental cache keeps.
+          TUNGSTEN_INCREMENTAL: ${{ matrix.suite.part && '0' || '' }}
+          # The longest Satori proofs take over 2 minutes on a fast machine.
+          BIT_SPEC_TIMEOUT_SECONDS: ${{ matrix.suite.task == 'spec:bits' && '900' || '' }}
         run: bundle exec rake ${{ matrix.suite.task }}
 
   c-vm-sanitizers:

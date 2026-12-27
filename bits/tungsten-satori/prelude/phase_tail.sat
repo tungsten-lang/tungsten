@@ -1,0 +1,197 @@
+-- A sampled polynomial in 1/(n+2). Its constant term depends on a
+-- recurrent phase. Bounds on the rest can be uniform even if the
+-- sample sequence has no limit. No independence assumptions.
+import realx
+import order
+
+-> phase.recurrent (g : ℕ → ℝ) (M : ℝ) : Prop :=
+  ∀ t K : ℝ, t < M → ∃ n : ℕ, K < (n : ℝ) ∧ t < g n
+
+-> phase.error (f g : ℕ → ℝ) (B : ℝ) : Prop :=
+  ∀ n : ℕ, (((n : ℝ)+2)*(g n-f n) ≤ B ∧ ((n : ℝ)+2)*(f n-g n) ≤ B)
+
+-- Every strict lower estimate for the recurrent peak is beaten by
+-- an actual sample. Choose a phase after the explicit error cutoff.
+@[auto] + phase.beat (f g : ℕ → ℝ) (M B b : ℝ) (peak : phase.recurrent g M)
+    (err : phase.error f g B) (lt : b < M) : ∃ n, b < f n
+  unfold phase.recurrent at peak
+  unfold phase.error at err
+  obtain ⟨n, hn, good⟩ := peak (M-(M-b)/2) (B/((M-b)/2)) (by linarith)
+  have cut := (div_lt_iff.real B (n : ℝ) ((M-b)/2) (by linarith)).mp hn
+  use n
+  by_contra no
+  have pos := cast_nonneg.real n
+  have a := mul_nonneg.real ((n : ℝ)+2) (g n-f n-(M-b)/2) (by linarith) (by linarith)
+  have e : ((n : ℝ)+2)*(g n-f n-(M-b)/2) =
+      ((n : ℝ)+2)*(g n-f n)-(n : ℝ)*((M-b)/2)-(M-b) := by ring
+  linarith [(err n).1]
+
+-- A candidate b above the phase maximum wins against the entire
+-- tail beyond B/(b-M). No rate of recurrence enters this bound.
+@[auto] + phase.tail (f g : ℕ → ℝ) (M B b : ℝ) (cap : ∀ n, g n ≤ M)
+    (err : phase.error f g B) (gt : M < b) (n : ℕ)
+    (large : B < ((n : ℝ)+2)*(b-M)) : f n < b
+  unfold phase.error at err
+  by_contra no
+  have pos := cast_nonneg.real n
+  have a := mul_nonneg.real ((n : ℝ)+2) (f n-g n-(b-M)) (by linarith) (by linarith [cap n])
+  have e : ((n : ℝ)+2)*(f n-g n-(b-M)) =
+      ((n : ℝ)+2)*(f n-g n)-((n : ℝ)+2)*(b-M) := by ring
+  linarith [(err n).2]
+
++ phase.prefix (f : ℕ → ℝ) (N : ℕ) :
+    ∃ j : ℕ, j ≤ N ∧ ∀ i : ℕ, i ≤ N → f i ≤ f j
+  induction N with n ih
+  · use 0
+    constructor
+    · omega
+    · intro i hi
+      have e : i = 0 := by omega
+      rw [e]
+      linarith
+  · obtain ⟨j, hj, best⟩ := ih
+    by_cases h : f j ≤ f (n+1)
+    · use n+1
+      constructor
+      · omega
+      · intro i hi
+        by_cases last : i = n+1
+        · rw [last]
+          linarith
+        · linarith [best i (by omega)]
+    · use j
+      constructor
+      · omega
+      · intro i hi
+        by_cases last : i = n+1
+        · rw [last]
+          linarith
+        · exact best i (by omega)
+
+@[auto] + phase.attained (f g : ℕ → ℝ) (M B : ℝ) (cap : ∀ n, g n ≤ M)
+    (err : phase.error f g B) (over : ∃ i, M < f i) :
+    ∃ j, is_sup (set.range f) (f j)
+  obtain ⟨i, big⟩ := over
+  obtain ⟨N, bound⟩ := exists_nat_gt.real (B/(f i-M))
+  obtain ⟨j, hj, best⟩ := phase.prefix f (N+i)
+  have hi := best i (by omega)
+  use j
+  unfold is_sup
+  constructor
+  · apply (upper_bound.range_iff f (f j)).mpr
+    intro n
+    by_cases h : n ≤ N+i
+    · exact best n h
+    · have cmp := (cast_le.real N n).mpr (by omega)
+      have large := (div_lt_iff.real B ((n : ℝ)+2) (f i-M) (by linarith)).mp (by linarith)
+      linarith [phase.tail f g M B (f i) cap err big n large]
+  · intro b ub
+    exact (upper_bound.range_iff f b).mp ub j
+
+@[auto] + phase.sharp (f g : ℕ → ℝ) (M B : ℝ) (peak : phase.recurrent g M)
+    (err : phase.error f g B) (cap : ∀ n, f n ≤ M) :
+    is_sup (set.range f) M
+  unfold is_sup
+  constructor
+  · exact (upper_bound.range_iff f M).mpr cap
+  · intro b ub
+    by_contra no
+    obtain ⟨n, hn⟩ := phase.beat f g M B b peak err (by linarith)
+    linarith [(upper_bound.range_iff f b).mp ub n]
+
+-- No assumption that the limiting peak is the winning branch.
++ phase.alternatives (f g : ℕ → ℝ) (M B : ℝ) (cap : ∀ n, g n ≤ M)
+    (peak : phase.recurrent g M) (err : phase.error f g B) :
+    is_sup (set.range f) M ∨ ∃ j, is_sup (set.range f) (f j)
+  by_cases over : ∃ i, M < f i
+  · right
+    exact phase.attained f g M B cap err over
+  · have safe : ∀ n, f n ≤ M
+      intro n
+      by_contra no
+      exact over ⟨n, by linarith⟩
+    left
+    exact phase.sharp f g M B peak err safe
+
+-- A finite test at every requested precision. C can be the larger
+-- of the phase ceiling and the maximum over i<N. No search over the
+-- later phases is needed to certify C+eps.
+@[auto] + phase.sandwich (f g : ℕ → ℝ) (M B C eps : ℝ) (N : ℕ)
+    (cap : ∀ n, g n ≤ M) (err : phase.error f g B)
+    (lead : M ≤ C) (prefix : ∀ i, i < N → f i ≤ C)
+    (pos : 0 < eps) (cut : B < ((N : ℝ)+2)*eps) :
+    ∀ n, f n ≤ C+eps
+  intro n
+  by_cases h : n < N
+  · linarith [prefix n h]
+  · have cmp := (cast_le.real N n).mpr (by omega)
+    have step := mul_nonneg.real ((n : ℝ)-(N : ℝ)) eps (by linarith) (by linarith)
+    have eq : ((n : ℝ)+2)*(M+eps-M) = ((N : ℝ)+2)*eps+((n : ℝ)-(N : ℝ))*eps := by ring
+    have tail := phase.tail f g M B (M+eps) cap err (by linarith) n (by linarith)
+    linarith
+
+-- In the other direction a global bound has to cover the recurrent
+-- peak. The explicit cutoff exists for any strictly positive tolerance.
+@[auto] + phase.finite_tests (f g : ℕ → ℝ) (M B b : ℝ)
+    (cap : ∀ n, g n ≤ M) (peak : phase.recurrent g M)
+    (err : phase.error f g B) :
+    (∀ n, f n ≤ b) ↔ (M ≤ b ∧ ∀ eps : ℝ, 0 < eps →
+      ∃ N : ℕ, B < ((N : ℝ)+2)*eps ∧ ∀ i, i < N → f i ≤ b+eps)
+  constructor
+  · intro ub
+    constructor
+    · by_contra no
+      obtain ⟨n, hn⟩ := phase.beat f g M B b peak err (by linarith)
+      linarith [ub n]
+    · intro eps pos
+      obtain ⟨N, big⟩ := exists_nat_gt.real (B/eps)
+      use N
+      constructor
+      · exact (div_lt_iff.real B ((N : ℝ)+2) eps pos).mp (by linarith)
+      · intro i hi
+        linarith [ub i]
+  · intro h n
+    by_contra no
+    have pos : 0 < (f n-b)/4 := by linarith
+    obtain ⟨N, cut, pf⟩ := h.2 ((f n-b)/4) pos
+    have z := phase.sandwich f g M B (b+(f n-b)/4) ((f n-b)/4) N cap err (by linarith [h.1]) pf pos cut n
+    linarith
+
+-- Exact prefix criterion. A may equal the recurrent ceiling or be
+-- witnessed by a prefix term. N=0 is allowed.
+@[auto] + phase.truncated (f g : ℕ → ℝ) (M B A : ℝ) (N : ℕ)
+    (peak : phase.recurrent g M) (err : phase.error f g B)
+    (tail : ∀ n, N ≤ n → f n ≤ M)
+    (lead : M ≤ A) (prefix : ∀ n, n < N → f n ≤ A)
+    (hit : A = M ∨ ∃ j, j < N ∧ f j = A) :
+    is_sup (set.range f) A
+  unfold is_sup
+  constructor
+  · apply (upper_bound.range_iff f A).mpr
+    intro n
+    by_cases h : n < N
+    · exact prefix n h
+    · linarith [tail n (by omega)]
+  · intro b ub
+    have all := (upper_bound.range_iff f b).mp ub
+    cases hit with eq ex
+    · by_contra no
+      obtain ⟨n, hn⟩ := phase.beat f g M B b peak err (by linarith)
+      linarith [all n]
+    · obtain ⟨j, small, value⟩ := ex
+      linarith [all j]
+
+-- A one-sided expansion x=-S+t*q+t^2*r. Positive q at large S
+-- cuts off the negative extreme. Away from it use the uniform error.
++ phase.inward (x S t q r C M a b : ℝ)
+    (scale : 0 < t) (split : x = 0-S+t*q+t^2*r)
+    (cap : S ≤ M) (apart : a+b < M)
+    (first : 0-S-x ≤ b) (second : 0-C ≤ r)
+    (slope : a ≤ S → t*C < q) : 0-M < x
+  by_cases h : a ≤ S
+  · have ht := mul_nonneg.real t t (by linarith) (by linarith)
+    have step := mul_nonneg.real (t*t) (C+r) ht (by linarith)
+    have pos := mul_pos.real t (q-t*C) scale (by linarith [slope h])
+    have e : t*q+t^2*r = t*(q-t*C)+(t*t)*(C+r) := by ring
+    linarith
+  · linarith

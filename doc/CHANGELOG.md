@@ -12,7 +12,7 @@
   lowered every `receiver.method(...)`. Its guards now live in
   `compiler/lib/lowering/receiver_{facts,iteration,arrays,names,values}.w`, one
   function for each kind of receiver, tried in the same order; the function
-  itself is 70 lines. The code was moved, not changed: 245 programs and specs
+  itself is 70 lines. The code was moved, not changed: 244 programs and specs
   compile to the same IR as before.
 - **Small constant loops are written out** — in a `--release` build a loop of
   at most eight turns, with a counter that starts and ends at constants, is

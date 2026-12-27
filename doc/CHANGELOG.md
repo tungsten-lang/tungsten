@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Errors in top-level code show their place again** — a program that uses a
+  core file with top-level code of its own got the message alone.
 - **The bootstrap VM keeps quotes in strings** — it removed the quotes of a
   string like `"' and '"` twice.
 - **`compile-batch` needs less than half the memory** — a worker kept what it

@@ -344,6 +344,14 @@ forwards scalar loads past stores to nonoverlapping byte ranges relative
 to the same pointer. Unknown aliases, volatile accesses and atomic
 operations invalidate those memory facts.
 
+A loop over a typed array reads the array's header, which holds the
+pointer to its elements and its start index, once in front of the loop.
+The loop may run zero times, and then the value need not be an array. So
+Cinder moves the read only if the value comes from a runtime call that
+always returns a new array, or if every path to the loop has read the
+same header already. A call in the loop, or a store that may change the
+header, prevents it, as does `-fno-licm`.
+
 For a scalar ARM64 loop whose only changing inputs are the trip counter
 and a single `float` or `double`, Cinder can skip complete periods of the
 floating-point state at `-O3`. The arithmetic must be independent of the

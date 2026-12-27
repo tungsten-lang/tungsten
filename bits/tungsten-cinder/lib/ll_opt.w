@@ -23,6 +23,7 @@ use ./ll_parser
 use ./ll_limbs
 use ./lto_strings
 use ./opt_config
+use ./ll_arrays
 
 # 1/2: FP8 E4M3/E5M2 -> f64 bits; 3/4: f64 bits -> E4M3/E5M2; 0: not a converter.
 -> ll_fp8_converter_kind(name)
@@ -3525,6 +3526,7 @@ LL_IPA_SC = i64[4]
           def_blk[dins.dst] = bi
           if dins.op == :gep && dins.extra == nil && dins.k0 == LLOP_VAL
             geps[dins.dst] = dins
+          has_arrays = true if dins.pred == :array_header
         ii += 1
     bi += 1
 
@@ -3539,6 +3541,7 @@ LL_IPA_SC = i64[4]
     li_s += 1
 
   uses = nil
+  arrays = has_arrays ? LLArrayHeaders.new(fn_ir, mod_info, preds, def_blk) : nil
   members = []
   li = 0
   while li < loops.size()
@@ -3581,8 +3584,9 @@ LL_IPA_SC = i64[4]
           if op == :bitcast && (ins.ty == LLTY_F64 || ins.ty == LLTY_F32)
             safe_op = true
           # Entering the preheader guarantees execution of the header.
-          # A load in a conditional body could fault on a zero-trip loop.
-          candidate = op == :load && lb == hdr && ins.k0 == LLOP_VAL && !ins.guarded_access?() && ll_simple_ty_size(ins.ty) <= 8
+          # A load in a conditional body could fault on a zero-trip loop,
+          # unless it is of an array header that is readable anyway.
+          candidate = op == :load && (lb == hdr || ins.pred == :array_header) && ins.k0 == LLOP_VAL && !ins.guarded_access?() && ll_simple_ty_size(ins.ty) <= 8
           # An address that the next load or store includes costs nothing where it is, but a register outside the
           # loop. It only goes along with a load that moves.
           near = nil
@@ -3596,16 +3600,19 @@ LL_IPA_SC = i64[4]
             if !scanned
               stores = ll_loop_stores(fn_ir.blocks, members)
               scanned = true
-            move = ll_loop_load_stable?(ins, stores, geps)
+            move = ll_loop_load_stable?(ins, stores, geps) && (lb == hdr || arrays.readable_after?(ins, from))
           if move && near != nil
             own = near.clone()
             own.dst = fn_ir.alloc_anon_val(LLTY_PTR)
             geps[own.dst] = own if own.extra == nil
+            arrays.define(own) if arrays != nil
             def_blk.push(pre)
             hoisted.push(own)
             ins.v0 = own.dst
           if move
             def_blk[ins.dst] = pre
+            # On an arm, only what follows the arm knows that the header was readable.
+            arrays.read(ins, on_arm ? hdr : from) if ins.pred == :array_header
             if kept == nil
               kept = []
               ki = 0
@@ -3620,9 +3627,13 @@ LL_IPA_SC = i64[4]
         lblk.insts = kept if kept != nil
       break if !any_h
 
+    arrays.fold_starts(members, in_l, pre, hoisted) if arrays != nil
     if hoisted.size() > 0
       if on_arm
         ll_split_edge(fn_ir, from, hdr)
+        # `arrays` may need the dominator tree later.
+        preds.push([from])
+        preds[hdr] = preds[hdr].map -> (b) (b == from ? pre : b)
         # The new block belongs to every loop around this one.
         lo = li
         while lo < loops.size()
@@ -4897,7 +4908,7 @@ LL_IPA_SC = i64[4]
         lifted.push(ins)
     i += 1
   # LICM may have moved all of it already, but it does not join the header and a separate test.
-  return false if !has_header || (lifted.empty?() && head.id == test.id)
+  return false if (!has_header || lifted.empty?()) && head.id == test.id
   if head.id != test.id
     ll_repair_split_succ_phis(fn_ir, test, test.id, head.id)
     head.insts = test.insts
@@ -5638,6 +5649,8 @@ LL_IPA_SC = i64[4]
     ll_run_pass_timed(fn_ir, cfg, "late-array-loops", ->() ll_late_array_loops(fn_ir, cfg, minfo))
   if cfg.opt_level >= 2 && cfg.pass_enabled?("peephole")
     ll_fold_memory(fn_ir)
+    # The x86-64 backend has no use for the scaled form.
+    ll_split_addresses(fn_ir) if cfg.cpu().arch == "arm64"
     ll_split_field_phis(fn_ir) if cfg.opt_level >= 3
   # ARM64 can reserve a register for a hoisted TLS address during
   # layout. Resolve any existing inline cache first as it takes priority.

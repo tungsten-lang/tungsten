@@ -201,7 +201,7 @@ use ./a64
     return false if next_ptr == nil || next_ptr.op != :gep || next_ptr.extra != nil || next_ptr.k0 != LLOP_VAL || next_ptr.v0 != first.v0
     # The displacement is in bytes and must fit ADD's immediate field.
     return false if next_ptr.v1 <= 0 || next_ptr.v1 > 4095 || (next_ptr.v1 & 7) != 0
-    # Address numbering can retain a zero byte displacement on the store.
+    # The store may have a zero byte displacement of its own.
     if store.v1 != first.v0
       dest = take(store.v1)
       return false if dest == nil || dest.op != :gep || dest.extra != nil || dest.k0 != LLOP_VAL || dest.v0 != first.v0 || dest.v1 != 0

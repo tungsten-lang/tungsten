@@ -352,6 +352,16 @@ always returns a new array, or if every path to the loop has read the
 same header already. A call in the loop, or a store that may change the
 header, prevents it, as does `-fno-licm`.
 
+On ARM64 at `-O3`, Cinder copies the first round of some short loops in
+front of the loop. It does so if that round stores to a fixed address,
+such as the first element of an array, that the loop around this one
+reads. The copied store and the read then use the same address form, and
+on an Apple M6 the read gets the value sooner. The loop must have one
+way in, one test that ends it, no calls, no other branches and a number
+of rounds that is not constant. The copy keeps the test, so a loop that
+runs zero times still does nothing. Loops that an array idiom handles
+are left alone. `-fno-unroll-loops` turns this off.
+
 For a scalar ARM64 loop whose only changing inputs are the trip counter
 and a single `float` or `double`, Cinder can skip complete periods of the
 floating-point state at `-O3`. The arithmetic must be independent of the

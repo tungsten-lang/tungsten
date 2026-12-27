@@ -24,6 +24,7 @@ use ./ll_limbs
 use ./lto_strings
 use ./opt_config
 use ./ll_arrays
+use ./ll_first_round
 
 # 1/2: FP8 E4M3/E5M2 -> f64 bits; 3/4: f64 bits -> E4M3/E5M2; 0: not a converter.
 -> ll_fp8_converter_kind(name)
@@ -5648,6 +5649,9 @@ LL_IPA_SC = i64[4]
     ll_run_pass_timed(fn_ir, cfg, "interleave-loops", ->() ll_interleave_loops(fn_ir))
   if cfg.opt_level >= 3 && cfg.pass_enabled?("licm")
     ll_run_pass_timed(fn_ir, cfg, "late-array-loops", ->() ll_late_array_loops(fn_ir, cfg, minfo))
+  # x86-64 processors may gain from it too, but that is not measured.
+  if cfg.opt_level >= 3 && cfg.pass_enabled?("unroll-loops") && cfg.pass_enabled?("const-fold") && cfg.pass_enabled?("dce") && cfg.cpu().arch == "arm64"
+    ll_run_pass_timed(fn_ir, cfg, "first-rounds", ->() ll_copy_first_rounds(fn_ir, cfg, minfo))
   if cfg.opt_level >= 2 && cfg.pass_enabled?("peephole")
     ll_fold_memory(fn_ir)
     # The x86-64 backend has no use for the scaled form.

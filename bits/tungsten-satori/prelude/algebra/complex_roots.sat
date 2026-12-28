@@ -1,0 +1,288 @@
+import algebra.sl2_killing
+
++ roots.cancel (a b : ℂ)
+    (h : complex.add a (complex.mul (complex.neg complex.one) b) = complex.zero) : a = b
+  have re := congrArg complex.re h
+  have im := congrArg complex.im h
+  apply complex.ext <;> simp at re im <;> linarith
+
+-- All eigenvalue equations hold in the quotient. Test them against
+-- its full dual to avoid choosing new representatives after a bracket.
+-> roots.eigen (B : (ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ)) (P : (ℕ → ℂ) → Prop) (t x : (ℕ → ℂ)) (a : ℂ) : Prop :=
+  ∀ f, cx.Dual P f → f (B t x) = complex.mul a (f x)
+
+-> roots.space (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (w : (ℕ → ℂ) → ℂ) (x : (ℕ → ℂ)) : Prop :=
+  cx.block n x ∧ ∀ t, T t → roots.eigen B P t x (w t)
+
+-> roots.joint (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (x : (ℕ → ℂ)) : Prop :=
+  ∃ w, roots.space n B P T w x
+
+-> roots.null (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (x : (ℕ → ℂ)) : Prop :=
+  cx.block n x ∧ ∀ t, T t → P (B t x)
+
++ roots.vanish (P : (ℕ → ℂ) → Prop) (U : cx.Subspace P) (n : ℕ)
+    (small : ∀ x, P x → cx.block n x) (x : (ℕ → ℂ)) (h : ∀ f, cx.Dual P f → f x = complex.zero) : P x
+  by_contra live
+  obtain ⟨f,F,hit⟩ := cx.pick P U n small x live
+  have eq := h f F
+  rw [hit] at eq
+  have bad := congrArg complex.re eq
+  rw [complex.one_re,complex.zero_re] at bad
+  linarith
+
++ roots.zero (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (T : (ℕ → ℂ) → Prop) (x : (ℕ → ℂ)) :
+    roots.null n B P T x ↔ roots.space n B P T (fun _ => complex.zero) x
+  unfold roots.null roots.space roots.eigen
+  constructor
+  · intro h
+    refine ⟨h.1,?_⟩
+    intro t H f D
+    rw [D.kill _ (h.2 t H),complex.zero_mul]
+  intro h
+  refine ⟨h.1,?_⟩
+  intro t H
+  apply roots.vanish P S.ideal.sub n S.ideal.inside
+  intro f D
+  rw [h.2 t H f D,complex.zero_mul]
+
++ roots.shift (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (T : (ℕ → ℂ) → Prop) (inside : ∀ t, T t → cx.block n t)
+    (u v : (ℕ → ℂ) → ℂ) (x y : (ℕ → ℂ))
+    (X : roots.space n B P T u x) (Y : roots.space n B P T v y) :
+    roots.space n B P T (fun t => complex.add (u t) (v t)) (B x y)
+  unfold roots.space at X Y ⊢
+  refine ⟨S.lie.closed x y X.1 Y.1,?_⟩
+  intro t H
+  unfold roots.eigen
+  intro f F
+  have a := X.2 t H
+  have b := Y.2 t H
+  unfold roots.eigen at a b
+  have left := a _ (kill.ad n B P S y Y.1 f F)
+  have right := b _ (kill.ad n B P S x X.1 f F)
+  have Z := inside t H
+  have rev : f (B y x) = complex.mul (complex.neg complex.one) (f (B x y)) := by
+    rw [S.lie.skew y x Y.1 X.1,F.lin.times]
+  rw [S.lie.jac t x y Z X.1 Y.1,F.lin.plus,S.lie.skew _ y (S.lie.closed t x Z X.1) Y.1,F.lin.times,left,right,rev]
+  ring
+
++ roots.pair (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (F : kill.Form n B P K)
+    (t x y : (ℕ → ℂ)) (H : cx.block n t) (X : cx.block n x) (Y : cx.block n y)
+    (a b : ℂ) (A : roots.eigen B P t x a) (D : roots.eigen B P t y b) :
+    complex.mul (complex.add a b) (K x y) = complex.zero
+  unfold roots.eigen at A D
+  have eq := F.inv t x y H X Y
+  rw [A _ (F.dual y Y),F.sym x _ X (S.lie.closed t y H Y),D _ (F.dual x X),F.sym y x Y X] at eq
+  rw [complex.right_distrib]
+  exact eq
+
++ roots.opposite (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (F : kill.Form n B P K)
+    (T : (ℕ → ℂ) → Prop) (inside : ∀ t, T t → cx.block n t)
+    (u v : (ℕ → ℂ) → ℂ) (x y : (ℕ → ℂ))
+    (X : roots.space n B P T u x) (Y : roots.space n B P T v y) (hit : K x y ≠ complex.zero) :
+    ∀ t, T t → v t = complex.neg (u t)
+  unfold roots.space at X Y
+  intro t H
+  have eq := roots.pair n B P S K F t x y (inside t H) X.1 Y.1 _ _ (X.2 t H) (Y.2 t H)
+  have z : complex.add (u t) (v t) = complex.zero := by
+    have a := congrArg (fun s => complex.mul s (complex.inv (K x y))) eq
+    rw [complex.mul_assoc,complex.mul_inv_cancel _ hit,complex.mul_one,complex.zero_mul] at a
+    exact a
+  have step : v t = complex.add (complex.neg (u t)) (complex.add (u t) (v t)) := by ring
+  rw [step,z,complex.add_zero]
+
+-- Nondegeneracy and spanning force an opposite for every nonzero
+-- class, including every nonzero vector of a multiple weight space.
++ roots.partner (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (F : kill.Form n B P K)
+    (T : (ℕ → ℂ) → Prop) (inside : ∀ t, T t → cx.block n t)
+    (span : cx.generates n P (roots.joint n B P T))
+    (u : (ℕ → ℂ) → ℂ) (x : (ℕ → ℂ)) (X : roots.space n B P T u x) (live : ¬ P x) :
+    ∃ y, roots.space n B P T (fun t => complex.neg (u t)) y ∧ K x y ≠ complex.zero
+  by_contra bad
+  have s := X
+  unfold roots.space at s
+  have D := F.dual x s.1
+  obtain ⟨z,Z,hit⟩ := F.detect x s.1 live
+  apply hit
+  rw [F.sym x z s.1 Z]
+  unfold cx.generates at span
+  have U : cx.Subspace (fun y => K y x = complex.zero) := by
+    refine ⟨D.kill _ S.ideal.sub.zero,?_,?_⟩
+    · intro a b A C
+      rw [D.lin.plus,A,C,complex.add_zero]
+    intro a b C
+    rw [D.lin.times,C,complex.mul_zero]
+  have gen : ∀ y, cx.block n y → roots.joint n B P T y → K y x = complex.zero := by
+    intro y Y joint
+    unfold roots.joint at joint
+    obtain ⟨v,V⟩ := joint
+    rw [F.sym y x Y s.1]
+    by_contra good
+    have opp := roots.opposite n B P S K F T inside u v x y X V good
+    apply bad
+    refine ⟨y,?_,good⟩
+    unfold roots.space at V ⊢
+    refine ⟨Y,?_⟩
+    intro t H
+    rw [← opp t H]
+    exact V.2 t H
+
+  exact span (fun y => K y x = complex.zero) U (by intro y Y; exact D.kill y Y) gen z Z
+
++ roots.commute (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (T : (ℕ → ℂ) → Prop) (inside : ∀ t, T t → cx.block n t)
+    (span : cx.generates n P (roots.joint n B P T))
+    (s t : (ℕ → ℂ)) (M : T s) (N : T t) : P (B s t)
+  have H := inside s M
+  have J := inside t N
+  have Z := S.lie.closed s t H J
+  have test : ∀ x, cx.block n x → roots.joint n B P T x → P (B (B s t) x) := by
+    intro x X gen
+    unfold roots.joint at gen
+    obtain ⟨w,W⟩ := gen
+    unfold roots.space at W
+    have a := W.2 s M
+    have b := W.2 t N
+    unfold roots.eigen at a b
+    apply roots.vanish P S.ideal.sub n S.ideal.inside
+    intro f F
+    have eq := congrArg f (S.lie.jac s t x H J X)
+    rw [F.lin.plus,b _ (kill.ad n B P S s H f F),a _ (kill.ad n B P S t J f F),a f F,b f F] at eq
+    have res : f (B (B s t) x) = complex.sub (complex.add (f (B (B s t) x))
+        (complex.mul (w s) (complex.mul (w t) (f x)))) (complex.mul (w t) (complex.mul (w s) (f x))) := by ring
+    rw [res,← eq,complex.sub_self]
+  have U : cx.Subspace (fun x => P (B (B s t) x)) := by
+    refine ⟨S.ideal.stable _ _ Z S.ideal.sub.zero,?_,?_⟩
+    · intro x y X Y
+      rw [S.lie.plusR]
+      exact S.ideal.sub.plus _ _ X Y
+    intro a x X
+    rw [S.lie.timesR]
+    exact S.ideal.sub.times a _ X
+  unfold cx.generates at span
+  apply cx.centerless n B P S _ Z
+  intro x X
+  rw [S.lie.skew x _ X Z]
+  apply S.ideal.sub.times
+  exact span (fun y => P (B (B s t) y)) U (S.ideal.stable _ _ Z) test x X
+
++ roots.sub (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (T : (ℕ → ℂ) → Prop) (inside : ∀ t, T t → cx.block n t) : cx.Subspace (roots.null n B P T)
+  unfold roots.null
+  refine ⟨⟨S.ideal.inside _ S.ideal.sub.zero,?_⟩,?_,?_⟩
+  · intro t M
+    exact S.ideal.stable _ _ (inside t M) S.ideal.sub.zero
+  · intro x y X Y
+    refine ⟨cx.plus n x y X.1 Y.1,?_⟩
+    intro t M
+    rw [S.lie.plusR]
+    exact S.ideal.sub.plus _ _ (X.2 t M) (Y.2 t M)
+  intro a x X
+  refine ⟨cx.scale n a x X.1,?_⟩
+  intro t M
+  rw [S.lie.timesR]
+  exact S.ideal.sub.times a _ (X.2 t M)
+
++ roots.closed (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (T : (ℕ → ℂ) → Prop) (inside : ∀ t, T t → cx.block n t) (x y : (ℕ → ℂ))
+    (X : roots.null n B P T x) (Y : roots.null n B P T y) : roots.null n B P T (B x y)
+  have a := (roots.zero n B P S T x).mp X
+  have b := (roots.zero n B P S T y).mp Y
+  have d := roots.shift n B P S T inside _ _ x y a b
+  rw [complex.add_zero] at d
+  exact (roots.zero n B P S T _).mpr d
+
++ roots.regular (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (F : kill.Form n B P K)
+    (T : (ℕ → ℂ) → Prop) (inside : ∀ t, T t → cx.block n t)
+    (span : cx.generates n P (roots.joint n B P T))
+    (x : (ℕ → ℂ)) (X : roots.null n B P T x) (perp : ∀ y, roots.null n B P T y → K x y = complex.zero) : P x
+  by_contra nz
+  have a := (roots.zero n B P S T x).mp X
+  obtain ⟨y,Y,hit⟩ := roots.partner n B P S K F T inside span _ x a nz
+  have z : complex.neg complex.zero = complex.zero := by ring
+  rw [z] at Y
+  exact hit (perp y ((roots.zero n B P S T y).mpr Y))
+
+-- The zero weight space is always self-normalizing. For a shorter
+-- family it may be nonabelian, so this alone is not a Cartan test.
++ roots.normalizer (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (F : kill.Form n B P K)
+    (T : (ℕ → ℂ) → Prop) (inside : ∀ t, T t → cx.block n t)
+    (span : cx.generates n P (roots.joint n B P T))
+    (x : (ℕ → ℂ)) (X : cx.block n x)
+    (normal : ∀ y, roots.null n B P T y → roots.null n B P T (B y x)) :
+    roots.null n B P T x
+  unfold roots.null
+  refine ⟨X,?_⟩
+  intro t M
+  have H := inside t M
+  have z : roots.null n B P T t := by
+    unfold roots.null
+    exact ⟨H,by intro u U; exact roots.commute n B P S T inside span u t U M⟩
+  apply roots.regular n B P S K F T inside span _ (normal t z)
+  intro y Y
+  unfold roots.null at Y
+  have D := F.dual x X
+  have eq := F.inv t x y H X Y.1
+  rw [F.sym x _ X (S.lie.closed t y H Y.1),D.kill _ (Y.2 t M),complex.add_zero] at eq
+  exact eq
+
+
+-- A dual functional that sees x but kills every different weight
+-- proves independence, even if another weight space is repeated.
++ roots.direct (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (F : kill.Form n B P K)
+    (T : (ℕ → ℂ) → Prop) (inside : ∀ t, T t → cx.block n t)
+    (span : cx.generates n P (roots.joint n B P T))
+    (u : (ℕ → ℂ) → ℂ) (x : (ℕ → ℂ)) (X : roots.space n B P T u x) (live : ¬ P x) :
+    ∃ f, cx.Dual P f ∧ f x ≠ complex.zero ∧ ∀ v y, roots.space n B P T v y →
+      (∃ t, T t ∧ u t ≠ v t) → f y = complex.zero
+  obtain ⟨z,Z,hit⟩ := roots.partner n B P S K F T inside span u x X live
+  have h := Z
+  unfold roots.space at h
+  refine ⟨(fun y => K y z),F.dual z h.1,hit,?_⟩
+  intro v y Y neq
+  obtain ⟨t,H,bad⟩ := neq
+  by_contra good
+  have eq := roots.opposite n B P S K F T inside v _ y z Y Z good t H
+  apply bad
+  have inv : ∀ a : ℂ, complex.neg (complex.neg a) = a := by intro a; ring
+  have e := congrArg complex.neg eq
+  simp only [inv] at e
+  exact e
+
++ roots.linear (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (T : (ℕ → ℂ) → Prop) (U : cx.Subspace T)
+    (w : (ℕ → ℂ) → ℂ) (x : (ℕ → ℂ)) (X : roots.space n B P T w x) (live : ¬ P x)
+    (s t : (ℕ → ℂ)) (H : T s) (J : T t) (a : ℂ) :
+    w (cx.add s (cx.mul a t)) = complex.add (w s) (complex.mul a (w t))
+  obtain ⟨f,F,nz⟩ := cx.pick P S.ideal.sub n S.ideal.inside x live
+  unfold roots.space roots.eigen at X
+  have eq := X.2 _ (U.plus _ _ H (U.times a t J)) f F
+  rw [S.lie.plusL,S.lie.timesL,F.lin.plus,F.lin.times,X.2 s H f F,X.2 t J f F,nz] at eq
+  simp only [complex.mul_one] at eq
+  rw [eq]
+
+-- The bracket of a nontrivially paired opposite pair is nonzero
+-- in the zero space. It represents the root under the trace form.
++ roots.coroot (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (F : kill.Form n B P K)
+    (T : (ℕ → ℂ) → Prop) (inside : ∀ t, T t → cx.block n t)
+    (w : (ℕ → ℂ) → ℂ) (x y : (ℕ → ℂ)) (X : roots.space n B P T w x)
+    (Y : roots.space n B P T (fun t => complex.neg (w t)) y)
+    (hit : K x y ≠ complex.zero) (nz : ∃ t, T t ∧ w t ≠ complex.zero) :
+    roots.null n B P T (B x y) ∧ ¬ P (B x y) ∧
+      ∀ s, T s → K (B x y) s = complex.mul (w s) (K x y)
+  have a := roots.shift n B P S T inside _ _ x y X Y
+  rw [complex.add_neg] at a
+  have z := (roots.zero n B P S T (B x y)).mpr a
+  unfold roots.space roots.eigen at X Y
+  have law : ∀ s, T s → K (B x y) s = complex.mul (w s) (K x y) := by
+    intro s H
+    have Z := inside s H
+    have D := F.dual y Y.1
+    have eq := F.inv x y s X.1 Y.1 Z
+    rw [F.sym y _ Y.1 (S.lie.closed x s X.1 Z),S.lie.skew x s X.1 Z,D.lin.times,X.2 s H _ D] at eq
+    exact roots.cancel _ _ eq
+  refine ⟨z,?_,law⟩
+  intro dead
+  obtain ⟨t,H,bad⟩ := nz
+  have D := F.dual t (inside t H)
+  have eq := law t H
+  rw [D.kill _ dead] at eq
+  have step := congrArg (fun b => complex.mul b (complex.inv (K x y))) eq
+  rw [complex.mul_assoc,complex.mul_inv_cancel _ hit,complex.mul_one,complex.zero_mul] at step
+  apply bad
+  rw [← step]

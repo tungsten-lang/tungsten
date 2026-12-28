@@ -89,10 +89,12 @@
       @lines.push("    (model : carrier.Model.[@kind] mix o br n m zero d R)")
     elsif law == "factorBound" || law == "rangeBound"
       quotient_assumptions(law)
-    elsif law == "abstractBound" || law == "smallBound" || law == "simpleQuotient" || law == "diagramBound"
+    elsif ["abstractBound","smallBound","simpleQuotient","diagramBound","rootDecomposition","rootBound"].include?(law)
       @lines.push("    (L : sl2.Lie.[@kind] mix o c br) (n : ℕ) (D : sl2.Dimension.[@kind] mix o n)")
       if law == "diagramBound"
         @lines.push("    (zero : β) (theory : cx.recognition n zero)")
+      elsif law == "rootBound"
+        @lines.push("    (zero : β) (theory : torus.recognition n zero)")
       elsif law == "smallBound"
         @lines.push("    (small : "+abstract_floor().to_s+" ≤ n → n < [@carrier] →")
         @lines.push("      ∃ (m : ℝ → ℝ → β → β → β) (zero : β) (d : ℕ → β → ℝ) (R : α → β → β) (dim r : ℕ),")
@@ -127,6 +129,10 @@
       @lines.push(az+" : "+linear_floor().to_s+" ≤ r")
     elsif law == "factorBound"
       @lines.push(az+" : [@carrier] ≤ q ∧ q ≤ n")
+    elsif law == "rootDecomposition"
+      @lines.push(az+" :")
+      @lines.push("    ∃ B P p K T, cx.Link.[@kind] mix o br n B P p ∧ torus.Decomposition n B P K T ∧")
+      @lines.push("      ∃ h, T (p h) ∧ K (p h) (p h) ≠ complex.zero")
     elsif law == "simpleQuotient"
       @lines.push(az+" :")
       extra = @kind == "real" ? " ∧" : ""
@@ -336,6 +342,15 @@
       @lines.push("  exact ⟨B,P,p,Q,dims.1,dims.2,descent.dimension mix o c br L n B P p Q⟩")
     else
       @lines.push("  exact ⟨B,P,p,Q,cx.range n B P Q.quotient⟩")
+    assumptions("rootDecomposition",s+".sourceBracket",s+".sourceAction")
+    @lines.push("  obtain ⟨B,P,p,Q,range⟩ := [@grade].simpleQuotient mix o c br L n D"+args)
+    @lines.push(mark+"L.space"+args)
+    @lines.push("  have span := kill.weights.[@kind] mix o c br L n B P p Q D e f h t1 t2 t3")
+    @lines.push("  have active := cx.active.[@kind] mix o c L.space v (br h v) live [k] (by omega) t5")
+    @lines.push("  have hit := Q.faithful _ active")
+    @lines.push("  rw \[Q.hom] at hit")
+    @lines.push("  obtain ⟨K,T,R,mem,nz⟩ := torus.construct n B P Q.quotient _ _ (Q.inside h) (Q.inside v) hit span")
+    @lines.push("  exact ⟨B,P,p,K,T,Q,R,h,mem,nz⟩")
     assumptions("linearBound",s+".sourceBracket",s+".sourceAction")
     @lines.push(mark+"L.space"+args)
     r = linear_floor()
@@ -382,6 +397,12 @@
       @lines.push("  have bounds := cx.bound.[@kind] mix o c br L n B P p Q zero theory e f h v t1 t2 t3 live t4 [k] t5 [@carrier] (by [branch]; constructor <;> rfl)")
       @lines.push("  omega")
       @lines.push("-- [@grade] minimum assuming complex diagram recognition [@carrier]")
+      assumptions("rootBound",s+".sourceBracket",s+".sourceAction")
+      @lines.push("  obtain ⟨B,P,p,K,T,Q,R,liveForm⟩ := [@grade].rootDecomposition mix o c br L n D"+args)
+      @lines.push(mark+"L.space"+args)
+      @lines.push("  have data := torus.read n B P Q.quotient K T R zero theory")
+      @lines.push("  have bounds := cx.lower.[@kind] mix o c br L n B P p Q zero data e f h v t1 t2 t3 live t4 [k] t5 [@carrier] (by [branch]; constructor <;> rfl)")
+      @lines.push("  omega")
 
   # When one copy attains m+d, use the computed projector to prove
   # that the sum map has zero kernel. Faithfulness of H follows by

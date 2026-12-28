@@ -1,0 +1,242 @@
+import algebra.sl2_scalar
+import algebra.complex_complement
+
+-- Dual coordinates are defined on padded vectors. Killing P makes
+-- them functionals on the quotient, even when P is not an ideal.
+prop_structure cx.Linear (f : (ℕ → ℂ) → ℂ) :=
+  plus : ∀ x y, f (cx.add x y) = complex.add (f x) (f y)
+  times : ∀ a x, f (cx.mul a x) = complex.mul a (f x)
+
+prop_structure cx.Dual (P : (ℕ → ℂ) → Prop) (f : (ℕ → ℂ) → ℂ) :=
+  lin : cx.Linear f
+  kill : ∀ x, P x → f x = complex.zero
+
++ cx.pick (P : (ℕ → ℂ) → Prop) (U : cx.Subspace P) (n : ℕ)
+    (small : ∀ x, P x → cx.block n x) (v : ℕ → ℂ) (live : ¬ P v) :
+    ∃ f, cx.Dual P f ∧ f v = complex.one
+  choose r norm using cx.normal P U n
+  have kill : ∀ x, P x → r x = cx.zero := by
+    intro x p
+    apply cx.unique P U n x _ _ (norm x)
+    unfold cx.reduced
+    have eq : cx.diff x cx.zero = x := by
+      funext i
+      simp only [cx.diff,cx.mul,cx.add,cx.zero] <;> ring
+    have tail := small x p
+    unfold cx.block at tail
+    exact ⟨by rw [eq]; exact p,by intro i hi h; rfl,by intro i hi; rw [tail i hi]; rfl⟩
+  have hit : ∃ i, r v i ≠ complex.zero := by
+    by_contra bad
+    have eq : r v = cx.zero := by
+      funext i
+      by_contra nz
+      exact bad ⟨i,nz⟩
+    have d := norm v
+    unfold cx.reduced at d
+    have dv : cx.diff v (r v) = v := by
+      rw [eq]
+      funext i
+      simp only [cx.diff,cx.mul,cx.add,cx.zero] <;> ring
+    apply live
+    rw [dv] at d
+    exact d.1
+  obtain ⟨i,nz⟩ := hit
+  have add : ∀ x y, r (cx.add x y) = cx.add (r x) (r y) := by
+    intro x y
+    apply cx.unique P U n (cx.add x y) _ _ (norm (cx.add x y))
+    have X := norm x
+    have Y := norm y
+    unfold cx.reduced at X Y ⊢
+    have eq : cx.diff (cx.add x y) (cx.add (r x) (r y)) = cx.add (cx.diff x (r x)) (cx.diff y (r y)) := by
+      funext j
+      simp only [cx.diff,cx.add,cx.mul] <;> ring
+    rw [eq]
+    refine ⟨U.plus _ _ X.1 Y.1,?_,?_⟩
+    · intro j hj h
+      rw [cx.add,X.2.1 j hj h,Y.2.1 j hj h,complex.add_zero]
+    intro j hj
+    rw [cx.add,X.2.2 j hj,Y.2.2 j hj]
+  have mul : ∀ a x, r (cx.mul a x) = cx.mul a (r x) := by
+    intro a x
+    apply cx.unique P U n (cx.mul a x) _ _ (norm (cx.mul a x))
+    have X := norm x
+    unfold cx.reduced at X ⊢
+    have eq : cx.diff (cx.mul a x) (cx.mul a (r x)) = cx.mul a (cx.diff x (r x)) := by
+      funext j
+      simp only [cx.diff,cx.add,cx.mul] <;> ring
+    rw [eq]
+    refine ⟨U.times a _ X.1,?_,?_⟩
+    · intro j hj h
+      rw [cx.mul,X.2.1 j hj h,complex.mul_zero]
+    intro j hj
+    rw [cx.mul,X.2.2 j hj]
+  use (fun x => complex.mul (r x i) (complex.inv (r v i)))
+  refine ⟨⟨⟨?_,?_⟩,?_⟩,complex.mul_inv_cancel _ nz⟩
+  · intro x y
+    rw [add,cx.add]
+    ring
+  · intro a x
+    rw [mul,cx.mul]
+    ring
+  intro x p
+  rw [kill x p,cx.zero,complex.zero_mul]
+
+-- A generating predicate permits selecting the basis from, for
+-- example, the joint weight vectors of a commuting family.
+-> cx.generates (n : ℕ) (P G : (ℕ → ℂ) → Prop) : Prop :=
+  ∀ U, cx.Subspace U → (∀ x, P x → U x) → (∀ x, cx.block n x → G x → U x) →
+    ∀ x, cx.block n x → U x
+
+prop_structure cx.Frame (n : ℕ) (P : (ℕ → ℂ) → Prop) (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ) :=
+  inside : ∀ i < m, cx.block n (e i)
+  dual : ∀ i < m, cx.Dual P (p i)
+  diag : ∀ i < m, p i (e i) = complex.one
+  expand : ∀ f, cx.Dual P f → ∀ x, cx.block n x →
+    csum m (fun i => complex.mul (f (e i)) (p i x)) = f x
+
+-> cx.hull (P : (ℕ → ℂ) → Prop) (v x : ℕ → ℂ) : Prop :=
+  ∀ f, cx.Dual P f → f v = complex.zero → f x = complex.zero
+
++ cx.hull_sub (P : (ℕ → ℂ) → Prop) (U : cx.Subspace P) (v : ℕ → ℂ) :
+    cx.Subspace (cx.hull P v)
+  refine ⟨?_,?_,?_⟩
+  · intro f L _
+    exact L.kill _ U.zero
+  · intro x y X Y f L h
+    rw [L.lin.plus,X f L h,Y f L h,complex.add_zero]
+  intro a x X f L h
+  rw [L.lin.times,X f L h,complex.mul_zero]
+
+-- Adjoin v last. Correct its coordinate by the part already accounted
+-- for in the smaller quotient, so the old eigenvectors stay unchanged.
+-> cx.tail (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ)
+    (f : (ℕ → ℂ) → ℂ) (x : ℕ → ℂ) : ℂ :=
+  complex.sub (f x) (csum m (fun i => complex.mul (f (e i)) (p i x)))
+
++ cx.extend (n : ℕ) (P G : (ℕ → ℂ) → Prop) (v : ℕ → ℂ) (V : cx.block n v) (gv : G v)
+    (f : (ℕ → ℂ) → ℂ) (F : cx.Dual P f) (fv : f v = complex.one)
+    (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ)
+    (A : cx.Frame n (fun x => cx.block n x ∧ cx.hull P v x) m e p) (old : ∀ i < m, G (e i))
+    (small : ∀ x, P x → cx.block n x) :
+    ∃ b q, cx.Frame n P (m+1) b q ∧ ∀ i < m+1, G (b i)
+  have D : ∀ i < m, cx.Dual P (p i) ∧ p i v = complex.zero := by
+    intro i hi
+    have H := A.dual i hi
+    refine ⟨⟨H.lin,?_⟩,H.kill v ⟨V,by intro g L h; exact h⟩⟩
+    intro x X
+    exact H.kill x ⟨small x X,by intro g L h; exact L.kill x X⟩
+  set t := cx.tail m e p f with dt
+  have T : cx.Dual P t := by
+    refine ⟨⟨?_,?_⟩,?_⟩
+    · intro x y
+      have eq := cx.sum_add m (fun i => complex.mul (f (e i)) (p i (cx.add x y)))
+        (fun i => complex.mul (f (e i)) (p i x)) (fun i => complex.mul (f (e i)) (p i y))
+        (by intro i hi; have w := (D i hi).1; rw [w.lin.plus]; ring)
+      simp only [dt,cx.tail,F.lin.plus,eq] <;> ring
+    · intro a x
+      have eq := cx.sum_mul m a (fun i => complex.mul (f (e i)) (p i (cx.mul a x)))
+        (fun i => complex.mul (f (e i)) (p i x)) (by intro i hi; have w := (D i hi).1; rw [w.lin.times]; ring)
+      simp only [dt,cx.tail,F.lin.times,eq] <;> ring
+    intro x X
+    have eq := cx.sum_zero m (fun i => complex.mul (f (e i)) (p i x))
+      (by intro i hi; have w := (D i hi).1; rw [w.kill x X,complex.mul_zero])
+    rw [dt,cx.tail,F.kill x X,eq,complex.sub_self]
+  have tv : t v = complex.one := by
+    have eq := cx.sum_zero m (fun i => complex.mul (f (e i)) (p i v))
+      (by intro i hi; rw [(D i hi).2,complex.mul_zero])
+    rw [dt,cx.tail,fv,eq]
+    ring
+  set b := (fun i => if i < m then e i else v) with db
+  set q := (fun i => if i < m then p i else t) with dq
+  refine ⟨b,q,⟨?_,?_,?_,?_⟩,?_⟩
+  · intro i hi
+    by_cases l : i < m
+    · rw [db,if_pos l]; exact A.inside i l
+    rw [db,if_neg l]; exact V
+  · intro i hi
+    by_cases l : i < m
+    · rw [dq,if_pos l]; exact (D i l).1
+    rw [dq,if_neg l]; exact T
+  · intro i hi
+    by_cases l : i < m
+    · rw [db,dq,if_pos l,if_pos l]; exact A.diag i l
+    rw [db,dq,if_neg l,if_neg l]; exact tv
+  · intro g L x X
+    set u := (fun y => complex.sub (g y) (complex.mul (g v) (f y))) with du
+    have U : cx.Dual P u := by
+      refine ⟨⟨?_,?_⟩,?_⟩
+      · intro a z
+        simp only [du,L.lin.plus,F.lin.plus] <;> ring
+      · intro a z
+        simp only [du,L.lin.times,F.lin.times] <;> ring
+      intro z Z
+      rw [du,L.kill z Z,F.kill z Z]
+      ring
+    have uv : u v = complex.zero := by rw [du,fv]; ring
+    have R := A.expand u ⟨U.lin,by intro z Z; exact Z.2 u U uv⟩ x X
+    have eq := cx.sum_add m (fun i => complex.mul (g (b i)) (q i x))
+      (fun i => complex.mul (u (e i)) (p i x))
+      (fun i => complex.mul (g v) (complex.mul (f (e i)) (p i x)))
+      (by intro i hi; simp only [db,dq,if_pos hi,du] <;> ring)
+    have last : ¬ m < m := by omega
+    rw [csum.succ,eq,R,csum.scale_left,db,dq,if_neg last,if_neg last,dt,cx.tail,du]
+    ring
+  intro i hi
+  by_cases l : i < m
+  · rw [db,if_pos l]; exact old i l
+  rw [db,if_neg l]; exact gv
+
++ cx.select (n : ℕ) (G : (ℕ → ℂ) → Prop) (d : ℕ) :
+    ∀ P, cx.Subspace P → (∀ x, P x → cx.block n x) → cx.generates n P G → cx.codim P n ≤ d →
+    ∃ m e p, cx.Frame n P m e p ∧ (∀ i < m, G (e i)) ∧ m ≤ d
+  have empty : ∀ P, (∀ x, cx.block n x → P x) → cx.Frame n P 0 (fun i => cx.zero) (fun i x => complex.zero) := by
+    intro P all
+    refine ⟨by intro i hi; omega,by intro i hi; omega,by intro i hi; omega,?_⟩
+    intro f L x X
+    rw [csum.zero,L.kill x (all x X)]
+  induction d with P U small gen cost d ih P U small gen cost
+  · have all : ∀ x, cx.block n x → P x := by
+      intro x X
+      by_contra bad
+      have h := cx.positive n P U small x X bad
+      omega
+    exact ⟨0,(fun i => cx.zero),(fun i x => complex.zero),empty P all,by intro i hi; omega,by omega⟩
+  rw [succ_eq_add_one.nat] at cost ⊢
+  by_cases all : ∀ x, cx.block n x → G x → P x
+  · unfold cx.generates at gen
+    exact ⟨0,(fun i => cx.zero),(fun i x => complex.zero),empty P (gen P U (by intro x h; exact h) all),by intro i hi; omega,by omega⟩
+  have missing : ∃ v, cx.block n v ∧ G v ∧ ¬ P v := by
+    by_contra bad
+    apply all
+    intro v V gv
+    by_contra miss
+    exact bad ⟨v,V,gv,miss⟩
+  obtain ⟨v,V,gv,miss⟩ := missing
+  obtain ⟨f,F,fv⟩ := cx.pick P U n small v miss
+  set Q := (fun x => cx.block n x ∧ cx.hull P v x) with dq
+  have W := cx.hull_sub P U v
+  have S : cx.Subspace Q := by
+    rw [dq]
+    refine ⟨⟨small _ U.zero,W.zero⟩,?_,?_⟩
+    · intro x y X Y
+      exact ⟨cx.plus n x y X.1 Y.1,W.plus x y X.2 Y.2⟩
+    intro a x X
+    exact ⟨cx.scale n a x X.1,W.times a x X.2⟩
+  have inc : ∀ x, P x → Q x := by
+    rw [dq]
+    intro x X
+    exact ⟨small x X,by intro g L h; exact L.kill x X⟩
+  have lt : cx.codim Q n ≤ d := by
+    by_contra bad
+    apply miss
+    apply cx.equal P Q U S inc n (by omega) v V
+    rw [dq]
+    exact ⟨V,by intro g L h; exact h⟩
+  have span : cx.generates n Q G := by
+    unfold cx.generates at gen ⊢
+    intro M A sub
+    exact gen M A (by intro x X; exact sub x (inc x X))
+  obtain ⟨m,e,p,A,old,le⟩ := ih Q S (by intro x X; rw [dq] at X; exact X.1) span lt
+  rw [dq] at A
+  obtain ⟨b,q,R,g⟩ := cx.extend n P G v V gv f F fv m e p A old small
+  exact ⟨m+1,b,q,R,g,by omega⟩

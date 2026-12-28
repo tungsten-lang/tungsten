@@ -445,6 +445,17 @@ Further tests remove the nonzero bracket, corrupt scalar extension,
 drop directness or spanning in the dimension proof, and allow an
 incorrect diagram or a quotient of the wrong dimension.
 
+Use `ruby "$D/run.rb" --cartan /tmp/satori` for the
+[Killing form and root spaces](EXCEPTIONAL.md#killing-form-and-root-spaces).
+This checks the new prelude proofs and their rejection cases, then
+processes a rational quintic and a real octic in one discovery session.
+The ten carrier tests also check both sides of the centralizer calculation.
+The harness reconstructs the full Killing matrix from the emitted brackets,
+checks that each root pairs only with its opposite, verifies weight addition
+for every nonzero structure constant and compares the restriction of the
+matrix to the generated trace duals. It tests that one regular element
+separates all the roots. The search receives only the invariant polynomials.
+
 Use `ruby "$D/run.rb" --carriers /tmp/satori` for those ten cases and
 four search checks shared with `--input`. These cover automatic
 deepening through height five, the 55-dimensional B₅ construction on

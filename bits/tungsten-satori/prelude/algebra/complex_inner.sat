@@ -1,0 +1,168 @@
+import algebra.complex_killing
+
+-- Restrict to a hyperplane, solve there and then correct one scalar.
+-- This works for a subspace even if the restricted form is singular.
++ kill.restrict (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (F : kill.Form n B P K)
+    (f : (ℕ → ℂ) → ℂ) (L : cx.Dual P f) (d : ℕ) :
+    ∀ U, cx.Subspace U → (∀ x, U x → cx.block n x) → n < cx.codim U n + d →
+      ∃ z, cx.block n z ∧ ∀ x, U x → K x z = f x
+  have base : ∀ U, (∀ x, U x → cx.block n x) → (∀ x, U x → f x = complex.zero) →
+      ∃ z, cx.block n z ∧ ∀ x, U x → K x z = f x := by
+    intro U small zero
+    have Z := S.ideal.inside _ S.ideal.sub.zero
+    refine ⟨cx.zero,Z,?_⟩
+    intro x X
+    have D := F.dual x (small x X)
+    rw [F.sym x _ (small x X) Z,D.kill _ S.ideal.sub.zero,zero x X]
+  induction d with U A small cost d ih U A small cost
+  · have upper := cx.small U n
+    omega
+  rw [succ_eq_add_one.nat] at cost
+  by_cases zero : ∀ x, U x → f x = complex.zero
+  · exact base U small zero
+  have pick : ∃ x, U x ∧ f x ≠ complex.zero := by
+    by_contra bad
+    apply zero
+    intro x X
+    by_contra hit
+    exact bad ⟨x,X,hit⟩
+  obtain ⟨x,X,live⟩ := pick
+  have H := small x X
+  obtain ⟨v,V,nz⟩ := F.detect x H (by intro p; exact live (L.kill _ p))
+  set z := cx.mul (complex.inv (K x v)) v with dz
+  have Z : cx.block n z := by rw [dz]; exact cx.scale n _ v V
+  have C := F.dual x H
+  have one : K x z = complex.one := by
+    rw [F.sym x z H Z,dz,C.lin.times,F.sym v x V H,complex.inv_mul_cancel _ nz]
+  have D := F.dual z Z
+  set W := (fun y => U y ∧ K y z = complex.zero) with dw
+  have subspace : cx.Subspace W := by
+    rw [dw]
+    refine ⟨⟨A.zero,D.kill _ S.ideal.sub.zero⟩,?_,?_⟩
+    · intro y w Y J
+      exact ⟨A.plus _ _ Y.1 J.1,by rw [D.lin.plus,Y.2,J.2,complex.add_zero]⟩
+    intro a y Y
+    exact ⟨A.times a _ Y.1,by rw [D.lin.times,Y.2,complex.mul_zero]⟩
+  have sub : ∀ y, W y → U y := by intro y Y; rw [dw] at Y; exact Y.1
+  have lower : n < cx.codim W n + d := by
+    by_contra bad
+    have g := cx.equal W U subspace A sub n (by omega) x H X
+    rw [dw,one] at g
+    have e := congrArg complex.re g.2
+    simp at e
+  obtain ⟨u,J,law⟩ := ih W subspace (by intro y Y; exact small y (sub y Y)) lower
+  have R := F.dual u J
+  set b := complex.sub (f x) (K x u) with db
+  have M := cx.scale n b z Z
+  refine ⟨cx.add u (cx.mul b z),cx.plus n _ _ J M,?_⟩
+  intro y Y
+  have Yb := small y Y
+  have E := F.dual y Yb
+  have w : W (cx.diff y (cx.mul (K y z) x)) := by
+    rw [dw]
+    refine ⟨cx.subtract U A _ _ Y (A.times (K y z) x X),?_⟩
+    rw [cx.diff,D.lin.plus,D.lin.times,D.lin.times,one]
+    ring
+  have eq := law _ w
+  simp only [cx.diff,R.lin.plus,R.lin.times,L.lin.plus,L.lin.times] at eq
+  rw [F.sym y _ Yb (cx.plus n _ _ J M),E.lin.plus,E.lin.times,F.sym u y J Yb,F.sym z y Z Yb,db]
+  have rearrange : ∀ a b c d r : ℂ,
+      complex.add a (complex.mul (complex.neg complex.one) (complex.mul r b)) =
+      complex.add c (complex.mul (complex.neg complex.one) (complex.mul r d)) →
+      complex.add a (complex.mul (complex.sub d b) r) = c := by
+    intro a b c d r h
+    have re := congrArg complex.re h
+    have im := congrArg complex.im h
+    apply complex.ext <;> simp at re im ⊢ <;> linarith
+  exact rearrange _ _ _ _ _ eq
+
++ kill.represent (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (F : kill.Form n B P K)
+    (f : (ℕ → ℂ) → ℂ) (L : cx.Dual P f) :
+    ∃ z, cx.block n z ∧ ∀ x, cx.block n x → K x z = f x
+  exact kill.restrict n B P S K F f L (n+1) (cx.block n) ⟨S.ideal.inside _ S.ideal.sub.zero,cx.plus n,cx.scale n⟩ (by intro x X; exact X) (by omega)
+
+
+-- A lift of a derivation to padded coordinates. It need only obey
+-- the Leibniz identity after passing to the quotient.
+prop_structure kill.Derivation (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (D : (ℕ → ℂ) → (ℕ → ℂ)) :=
+  inside : ∀ x, cx.block n x → cx.block n (D x)
+  pull : ∀ f, cx.Dual P f → cx.Dual P (fun x => f (D x))
+  rule : ∀ x y, cx.block n x → cx.block n y → ∀ f, cx.Dual P f →
+    f (D (B x y)) = complex.add (f (B (D x) y)) (f (B x (D y)))
+
+-> kill.contract (B : (ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ)) (D : (ℕ → ℂ) → (ℕ → ℂ))
+    (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ) (x : (ℕ → ℂ)) : ℂ :=
+  csum m (fun i => p i (D (B x (e i))))
+
++ kill.functional (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (D : (ℕ → ℂ) → (ℕ → ℂ)) (J : kill.Derivation n B P D)
+    (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ) (A : cx.Frame n P m e p) : cx.Dual P (kill.contract B D m e p)
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro x y
+    unfold kill.contract
+    apply cx.sum_add
+    intro i hi
+    have R := J.pull _ (A.dual i hi)
+    rw [S.lie.plusL,R.lin.plus]
+  · intro a x
+    unfold kill.contract
+    apply cx.sum_mul
+    intro i hi
+    have R := J.pull _ (A.dual i hi)
+    rw [S.lie.timesL,R.lin.times]
+  intro x X
+  unfold kill.contract
+  apply cx.sum_zero
+  intro i hi
+  have R := J.pull _ (A.dual i hi)
+  have Y := A.inside i hi
+  rw [S.lie.skew _ _ (S.ideal.inside x X) Y]
+  exact R.kill _ (S.ideal.sub.times (complex.neg complex.one) _ (S.ideal.stable _ _ Y X))
+
++ kill.commutator (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (D : (ℕ → ℂ) → (ℕ → ℂ)) (J : kill.Derivation n B P D)
+    (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ) (A : cx.Frame n P m e p) (x y : (ℕ → ℂ)) (X : cx.block n x) (Y : cx.block n y) :
+    kill.contract B D m e p (B x y) = kill.trace B m e p (D x) y
+  have cycle := kill.cycle n P m e p A m e p A (B x) (fun z => D (B y z))
+    (by intro z Z; exact S.lie.closed x z X Z)
+    (by intro z Z; exact J.inside _ (S.lie.closed y z Y Z))
+    (kill.ad n B P S x X) (by intro f F; exact kill.ad n B P S y Y _ (J.pull f F))
+  have jac : csum m (fun i => p i (D (B x (B y (e i))))) =
+      complex.add (kill.contract B D m e p (B x y)) (csum m (fun i => p i (D (B y (B x (e i)))))) := by
+    unfold kill.contract
+    apply cx.sum_add
+    intro i hi
+    have R := J.pull _ (A.dual i hi)
+    rw [S.lie.jac x y _ X Y (A.inside i hi),R.lin.plus]
+  have dev : csum m (fun i => p i (D (B x (B y (e i))))) =
+      complex.add (kill.trace B m e p (D x) y) (csum m (fun i => p i (B x (D (B y (e i)))))) := by
+    unfold kill.trace
+    apply cx.sum_add
+    intro i hi
+    exact J.rule x _ X (S.lie.closed y _ Y (A.inside i hi)) _ (A.dual i hi)
+  rw [jac,cycle] at dev
+  have cancel : ∀ a b c : ℂ, complex.add a c = complex.add b c → a = b := by
+    intro a b c h
+    have re := congrArg complex.re h
+    have im := congrArg complex.im h
+    apply complex.ext <;> simp at re im <;> linarith
+  exact cancel _ _ _ dev
+
++ kill.inner (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (F : kill.Form n B P K)
+    (D : (ℕ → ℂ) → (ℕ → ℂ)) (J : kill.Derivation n B P D) :
+    ∀ m e p, cx.Frame n P m e p → K = kill.trace B m e p →
+      ∃ z, cx.block n z ∧ (∀ x, cx.block n x → K x z = kill.contract B D m e p x) ∧
+        ∀ x, cx.block n x → P (cx.diff (D x) (B z x))
+  intro m e p A eq
+  obtain ⟨z,Z,rep⟩ := kill.represent n B P S K F _ (kill.functional n B P S D J m e p A)
+  refine ⟨z,Z,rep,?_⟩
+  intro x X
+  have C := S.lie.closed z x Z X
+  have U := J.inside x X
+  have small := cx.plus n _ _ U (cx.scale n (complex.neg complex.one) _ C)
+  by_contra live
+  obtain ⟨y,Y,hit⟩ := F.detect _ small live
+  apply hit
+  have R := F.dual y Y
+  have Jx := F.inv x z y X Z Y
+  rw [F.sym z _ Z (S.lie.closed x y X Y),rep _ (S.lie.closed x y X Y),kill.commutator n B P S D J m e p A x y X Y,← eq,S.lie.skew x z X Z,R.lin.times] at Jx
+  rw [R.lin.plus,R.lin.times,complex.add_comm]
+  exact Jx

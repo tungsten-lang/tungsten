@@ -1,0 +1,137 @@
+import algebra.sl2_gap
+import algebra.complex_killing
+
+-> kill.weight (B : (ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ)) (h x : (ℕ → ℂ)) : Prop :=
+  ∃ a : ℝ, B h x = cx.mul (complex.of_real a) x
+
+-- A real spectrum suffices. There is no order on complex numbers.
+-- Work with the real part of the trace and force each square to vanish.
++ kill.live (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ) (A : cx.Frame n P m e p)
+    (h v : (ℕ → ℂ)) (H : cx.block n h) (V : cx.block n v) (hit : ¬ P (B h v))
+    (weights : ∀ i < m, kill.weight B h (e i)) :
+    kill.trace B m e p h h ≠ complex.zero
+  intro dead
+  have eq := congrArg complex.re dead
+  rw [kill.trace,csum.re,complex.zero_re] at eq
+  have square : ∀ i < m, ∀ a : ℝ, B h (e i) = cx.mul (complex.of_real a) (e i) →
+      complex.re (p i (B h (B h (e i)))) = a*a := by
+    intro i hi a wt
+    have D := A.dual i hi
+    rw [wt,S.lie.timesR,wt]
+    simp only [D.lin.times,A.diag i hi] <;> simp <;> ring
+  unfold kill.weight at weights
+  have pos : ∀ i < m, 0 ≤ complex.re (p i (B h (B h (e i)))) := by
+    intro i hi
+    obtain ⟨a,wt⟩ := weights i hi
+    rw [square i hi a wt]
+    exact complex.real_sq_nonneg a
+  have zeros := sl2.sum_zero.real m _ pos eq
+  obtain ⟨f,F,nz⟩ := cx.pick P S.ideal.sub n S.ideal.inside (B h v) hit
+  have van : ∀ i < m, f (B h (e i)) = complex.zero := by
+    intro i hi
+    obtain ⟨a,wt⟩ := weights i hi
+    have z := zeros i hi
+    rw [square i hi a wt] at z
+    have az : a = 0 := by nlinarith
+    rw [wt,F.lin.times,az,complex.of_real_zero,complex.zero_mul]
+  have sum := A.expand _ (kill.ad n B P S h H f F) v V
+  have zero := cx.sum_zero m (fun i => complex.mul (f (B h (e i))) (p i v))
+    (by intro i hi; rw [van i hi,complex.zero_mul])
+  rw [sum,nz] at zero
+  have bad := congrArg complex.re zero
+  rw [complex.one_re,complex.zero_re] at bad
+  linarith
+
++ kill.exists (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (h v : (ℕ → ℂ)) (H : cx.block n h) (V : cx.block n v)
+    (hit : ¬ P (B h v)) (gen : cx.generates n P (kill.weight B h)) :
+    ∃ K, kill.Form n B P K ∧ K h h ≠ complex.zero
+  obtain ⟨m,e,p,A,wt,le⟩ := cx.select n _ n P S.ideal.sub S.ideal.inside gen (cx.small P n)
+  have live := kill.live n B P S m e p A h v H V hit wt
+  exact ⟨kill.trace B m e p,kill.radical n B P S m e p A h H live,live⟩
++ kill.weights.real (mix : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real mix o c br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ) (Q : cx.Link.real mix o br n B P p)
+    (D : sl2.Dimension.real mix o n) (e f h : α)
+    (he : br h e = mix 2 0 e o) (hf : br h f = mix (-2) 0 f o) (ef : br e f = h) :
+    cx.generates n P (kill.weight B (p h))
+  have A := gap.action.real mix o c br L e f h he hf ef
+  unfold cx.generates
+  intro U W inc mem
+  have span := Q.span
+  unfold cx.spans at span
+  apply span U W
+  have zero : p o = cx.zero := by
+    have z : mix 0 0 o o = o := by
+      apply L.space.sep
+      intro i
+      rw [L.space.lin,L.space.zero]
+      ring
+    have eq := Q.map 0 0 o o
+    rw [z] at eq
+    rw [eq]
+    funext i
+    simp only [cx.mul,cx.add,cx.zero] <;> ring
+  have E := sl2.finite.real mix o c L.space n D (br e) A.em
+  have F := sl2.finite.real mix o c L.space n D (br f) A.fm
+  apply sl2.decompose.real mix o c (br e) (br f) (br h) A E F (fun x => U (p x))
+  · rw [zero]; exact W.zero
+  · intro a b x y X Y
+    rw [Q.map]
+    exact W.plus _ _ (W.times (complex.of_real a) _ X) (W.times (complex.of_real b) _ Y)
+  intro x k top weight bot j hj
+  set a := sl2.num.real k - 2*sl2.num.real j with da
+  have eq : br h (function.iterate (br f) j x) = mix a 0 (function.iterate (br f) j x) o := by
+    apply L.space.sep
+    intro i
+    rw [sl2.weights.real mix o c (br e) (br f) (br h) A x _ weight,L.space.lin,da]
+    ring
+  apply mem _ (Q.inside (function.iterate (br f) j x))
+  unfold kill.weight
+  use a
+  rw [← Q.hom,eq,Q.map,zero]
+  funext i
+  simp only [cx.mul,cx.add,cx.zero] <;> ring
+
++ kill.weights.rat (mix : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat mix o c br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ) (Q : cx.Link.rat mix o br n B P p)
+    (D : sl2.Dimension.rat mix o n) (e f h : α)
+    (he : br h e = mix 2 0 e o) (hf : br h f = mix (-2) 0 f o) (ef : br e f = h) :
+    cx.generates n P (kill.weight B (p h))
+  have A := gap.action.rat mix o c br L e f h he hf ef
+  unfold cx.generates
+  intro U W inc mem
+  have span := Q.span
+  unfold cx.spans at span
+  apply span U W
+  have zero : p o = cx.zero := by
+    have z : mix 0 0 o o = o := by
+      apply L.space.sep
+      intro i
+      rw [L.space.lin,L.space.zero]
+      ring
+    have eq := Q.map 0 0 o o
+    rw [z] at eq
+    rw [eq]
+    funext i
+    simp only [cx.mul,cx.add,cx.zero] <;> ring
+  have E := sl2.finite.rat mix o c L.space n D (br e) A.em
+  have F := sl2.finite.rat mix o c L.space n D (br f) A.fm
+  apply sl2.decompose.rat mix o c (br e) (br f) (br h) A E F (fun x => U (p x))
+  · rw [zero]; exact W.zero
+  · intro a b x y X Y
+    rw [Q.map]
+    exact W.plus _ _ (W.times (complex.of_real (a : ℝ)) _ X) (W.times (complex.of_real (b : ℝ)) _ Y)
+  intro x k top weight bot j hj
+  set a := sl2.num.rat k - 2*sl2.num.rat j with da
+  have eq : br h (function.iterate (br f) j x) = mix a 0 (function.iterate (br f) j x) o := by
+    apply L.space.sep
+    intro i
+    rw [sl2.weights.rat mix o c (br e) (br f) (br h) A x _ weight,L.space.lin,da]
+    ring
+  apply mem _ (Q.inside (function.iterate (br f) j x))
+  unfold kill.weight
+  use (a : ℝ)
+  rw [← Q.hom,eq,Q.map,zero]
+  funext i
+  simp only [cx.mul,cx.add,cx.zero] <;> ring

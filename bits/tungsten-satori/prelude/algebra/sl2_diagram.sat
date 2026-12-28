@@ -1,4 +1,4 @@
-import algebra.sl2_descent
+import algebra.complex_jordan
 import algebra.sl2_factor
 import algebra.sl2_cartan
 
@@ -299,22 +299,30 @@ prop_structure cx.Action (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ 
   ∀ B P, cx.Simple n B P → cx.codim P n < 36 → ∃ t a b c W,
     dyn.Data (cx.codim P n) W t a b c ∧ cx.modules W n B P o
 
-+ cx.analyze (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (Q : cx.Simple n B P)
-    (o : β) (known : cx.recognition n o) (small : cx.codim P n < 36) :
++ cx.read (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop)
+    (o : β) (known : cx.codim P n < 36 → ∃ t a b c W,
+      dyn.Data (cx.codim P n) W t a b c ∧ cx.modules W n B P o) (small : cx.codim P n < 36) :
     ∃ m d R J r, cx.Action n B P m o d R J r ∧
       (r*r = cx.codim P n+1 ∨ paired.isometry (cx.codim P n) r m o R J)
-  unfold cx.recognition at known
-  obtain ⟨t,a,b,c,W,D,mods⟩ := known B P Q small
+  obtain ⟨t,a,b,c,W,D,mods⟩ := known small
   obtain ⟨s,r,w,price⟩ := dyn.module _ W (dyn.classify _ W t a b c D small)
   unfold cx.modules at mods
   obtain ⟨m,d,R,J,A,form⟩ := mods s r w
   exact ⟨m,d,R,J,r,A,cx.cost _ s r m o R J price form⟩
 
-+ cx.bound.real (mix : ℝ → ℝ → α → α → α) (z : α) (coord : ℕ → α → ℝ)
++ cx.analyze (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (Q : cx.Simple n B P)
+    (o : β) (known : cx.recognition n o) (small : cx.codim P n < 36) :
+    ∃ m d R J r, cx.Action n B P m o d R J r ∧
+      (r*r = cx.codim P n+1 ∨ paired.isometry (cx.codim P n) r m o R J)
+  unfold cx.recognition at known
+  exact cx.read n B P o (known B P Q) small
+
++ cx.lower.real (mix : ℝ → ℝ → α → α → α) (z : α) (coord : ℕ → α → ℝ)
     (br : α → α → α) (L : sl2.Lie.real mix z coord br)
     (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
     (Q : cx.Link.real mix z br n B P p)
-    (o : β) (known : cx.recognition n o)
+    (o : β) (known : cx.codim P n < 36 → ∃ t a b c W,
+      dyn.Data (cx.codim P n) W t a b c ∧ cx.modules W n B P o)
     (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
     (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
     (k : ℕ) (hv : br h v = mix (sl2.num.real k) 0 v z)
@@ -323,7 +331,7 @@ prop_structure cx.Action (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ 
   have range := cx.range n B P Q.quotient
   refine ⟨?_,range.2⟩
   by_cases small : cx.codim P n < 36
-  · obtain ⟨m,d,R,J,r,A,price⟩ := cx.analyze n B P Q.quotient o known small
+  · obtain ⟨m,d,R,J,r,A,price⟩ := cx.read n B P o known small
     have model : carrier.Linear.real mix z br m o d (fun u => R (p u)) := by
       refine ⟨A.space,?_,?_,?_,?_⟩
       · intro a b u w x
@@ -340,11 +348,25 @@ prop_structure cx.Action (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ 
     exact factor.limit br z (fun j u => mix (sl2.num.real j) 0 u z) p (cx.codim P n) m o d R J r A.size A.imag A.commute price act e f h v he2 hf2 ef simple nv ev k hv bound degree
   omega
 
-+ cx.bound.rat (mix : ℚ → ℚ → α → α → α) (z : α) (coord : ℕ → α → ℚ)
++ cx.bound.real (mix : ℝ → ℝ → α → α → α) (z : α) (coord : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real mix z coord br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (Q : cx.Link.real mix z br n B P p)
+    (o : β) (known : cx.recognition n o)
+    (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
+    (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
+    (k : ℕ) (hv : br h v = mix (sl2.num.real k) 0 v z)
+    (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) :
+    bound ≤ cx.codim P n ∧ cx.codim P n ≤ n
+  unfold cx.recognition at known
+  exact cx.lower.real mix z coord br L n B P p Q o (known B P Q.quotient) e f h v he hf ef nv ev k hv bound degree
+
++ cx.lower.rat (mix : ℚ → ℚ → α → α → α) (z : α) (coord : ℕ → α → ℚ)
     (br : α → α → α) (L : sl2.Lie.rat mix z coord br)
     (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
     (Q : cx.Link.rat mix z br n B P p)
-    (o : β) (known : cx.recognition n o)
+    (o : β) (known : cx.codim P n < 36 → ∃ t a b c W,
+      dyn.Data (cx.codim P n) W t a b c ∧ cx.modules W n B P o)
     (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
     (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
     (k : ℕ) (hv : br h v = mix (sl2.num.rat k) 0 v z)
@@ -353,7 +375,7 @@ prop_structure cx.Action (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ 
   have range := cx.range n B P Q.quotient
   refine ⟨?_,range.2⟩
   by_cases small : cx.codim P n < 36
-  · obtain ⟨m,d,R,J,r,A,price⟩ := cx.analyze n B P Q.quotient o known small
+  · obtain ⟨m,d,R,J,r,A,price⟩ := cx.read n B P o known small
     have model : carrier.Linear.rat mix z br m o d (fun u => R (p u)) := by
       refine ⟨A.space,?_,?_,?_,?_⟩
       · intro a b u w x
@@ -369,3 +391,32 @@ prop_structure cx.Action (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ 
     have he2 : br h e = mix (sl2.num.rat 2) 0 e z := by rw [two,he]
     exact factor.limit br z (fun j u => mix (sl2.num.rat j) 0 u z) p (cx.codim P n) m o d R J r A.size A.imag A.commute price act e f h v he2 hf2 ef simple nv ev k hv bound degree
   omega
+
++ cx.bound.rat (mix : ℚ → ℚ → α → α → α) (z : α) (coord : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat mix z coord br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (Q : cx.Link.rat mix z br n B P p)
+    (o : β) (known : cx.recognition n o)
+    (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
+    (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
+    (k : ℕ) (hv : br h v = mix (sl2.num.rat k) 0 v z)
+    (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) :
+    bound ≤ cx.codim P n ∧ cx.codim P n ≤ n
+  unfold cx.recognition at known
+  exact cx.lower.rat mix z coord br L n B P p Q o (known B P Q.quotient) e f h v he hf ef nv ev k hv bound degree
+
+-- This route only asks for diagram data after constructing the
+-- quotient, trace form, simultaneous decomposition and Cartan.
+-> torus.recognition (n : ℕ) (o : β) : Prop :=
+  ∀ B P K T, cx.Simple n B P → cx.codim P n < 36 → torus.Decomposition n B P K T →
+    jordan.split n B P T ∧
+    (torus.Cartan n B P T → (∀ x, roots.null n B P T x ↔ T x) → ∃ t a b c W,
+      dyn.Data (cx.codim P n) W t a b c ∧ cx.modules W n B P o)
+
++ torus.read (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T)
+    (o : β) (known : torus.recognition n o) (small : cx.codim P n < 36) :
+    ∃ t a b c W, dyn.Data (cx.codim P n) W t a b c ∧ cx.modules W n B P o
+  unfold torus.recognition at known
+  obtain ⟨part,diagram⟩ := known B P K T S small R
+  obtain ⟨C,zero⟩ := R.cartan (jordan.spectral n B P S T R.maximal part)
+  exact diagram C zero

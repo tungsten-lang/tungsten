@@ -591,8 +591,14 @@ dimension to be n or n/2. In `--classified` mode the
 [diagram proof](prelude/algebra/sl2_diagram.sat) excludes dimensions
 **18–35** and **15–23** under an explicit hypothesis supplying Cartan
 data and standard modules for small complex simple algebras.
-The [benchmark notes](benchmarks/discovery/EXCEPTIONAL.md#constructing-a-simple-complex-quotient)
-describe the remaining classification step.
+
+The generated `rootDecomposition` proves that the quotient has a
+[nondegenerate Killing form](prelude/algebra/sl2_killing.sat) and a
+[maximal torus](prelude/algebra/complex_cartan.sat) with a direct sum
+of simultaneous weight spaces. The concrete C₄ and A₄ constructions
+also give regular elements, their centralizers and exact trace duals.
+For arbitrary competitors the stronger `rootBound` still assumes
+[compatible triangular frames and recognition from roots](benchmarks/discovery/EXCEPTIONAL.md#killing-form-and-root-spaces).
 
 The small real representation hypothesis fails for some competitors.
 Satori [constructs unitary examples](lib/unitary_certificate.w) with

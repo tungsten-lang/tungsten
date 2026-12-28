@@ -1,0 +1,17 @@
+import cover_energy
+
++ cover.application (a b c d E F z : ℝ) (p : 0 ≤ a) (q : 0 ≤ c)
+    (u : a ≤ b) (v : c ≤ d) (budget : a+b+c+d ≤ 1)
+    (ep : 0 ≤ E) (fp : 0 ≤ F) (cs : z^2 ≤ E*F)
+    (e : 12*E ≤ 12*a^2*b-4*a^3) (f : 12*F ≤ 12*c^2*d-4*c^3) :
+    96*z ≤ 1
+  exact cover.four (a+b) (c+d) E F z (by linarith) (by linarith) (by linarith) ep fp (cover.pair a b E p u e) (cover.pair c d F q v f) cs
+
++ cover.strict_pair (a b E : ℝ) (p : 0 ≤ a) (u : a ≤ b) (diff : a ≠ b)
+    (e : 12*E ≤ 12*a^2*b-4*a^3) : 12*E < (a+b)^3
+  by_contra no
+  exact diff (cover.equal_pair a b E p u e (by linarith))
+
+#axioms cover.application
+#axioms cover.strict_pair
+#axioms cover.defect

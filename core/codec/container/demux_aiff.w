@@ -300,3 +300,6 @@ use demux
     d[i] = d[i] ^ 128
     i += 1
   0
+
+demuxer_register(:aiff, ->(kind) AiffDemuxer.new(kind))
+demuxer_register(:caf, ->(kind) AiffDemuxer.new(kind))

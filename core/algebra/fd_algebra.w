@@ -381,6 +381,7 @@
 # coefs[r] receives the multiple of row r that was subtracted. Returns 1 if a
 # nonzero residual remains, 0 if v lay in the span.
 -> fda_reduce(rows, prow, v, n, coefs, track, ex, lg, p, two) (i64[] i64[] i64[] i64 i64[] i64 i64[] i64[] i64 i64) i64
+  kept = coefs  # coefs may be v when track is 0
   left = 0
   c = 0
   while c < n
@@ -389,7 +390,7 @@
       r = prow[c]
       if r >= 0
         if track == 1
-          coefs[r] = x
+          kept[r] = x
         lf = lg[fda_neg(x, p, two)]
         j = c
         while j < n

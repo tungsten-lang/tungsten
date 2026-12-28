@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall 'w_thread_spawn_slots'
 # Exact native-result autoload probe. No public synchronization selector is
 # called: the WIRE class definitions must come solely from the loader's exact
 # factory-result map, not from method-name gates.

@@ -12,7 +12,8 @@ CLASSIFY="$ROOT/scripts/spec-lanes.sh"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tungsten-spec-classify.XXXXXX")"
 UNTRACKED="$ROOT/spec/zz_untracked_scratch_spec.w"
 PARITY_SCRATCH="$ROOT/spec/parity/zz_lane_word_scratch_spec.w"
-trap 'rm -rf "$TMP"; rm -f "$UNTRACKED" "$PARITY_SCRATCH"' EXIT INT TERM
+WASSAT_SCRATCH="$ROOT/bits/tungsten-wassat/spec/zz_lane_word_scratch_spec.w"
+trap 'rm -rf "$TMP"; rm -f "$UNTRACKED" "$PARITY_SCRATCH" "$WASSAT_SCRATCH"' EXIT INT TERM
 
 cd "$ROOT"
 
@@ -46,7 +47,7 @@ expect_reject() {
   echo "ok: $label fails closed"
 }
 
-LANES=(compiled interpreter core metal compiled-priority fast-compiled fast-interp)
+LANES=(compiled interpreter core metal compiled-priority compiled-large fast-compiled fast-interp)
 dump_lanes() {
   # One classifier run per lane, saved to files: piping the classifier into
   # `grep -q` would race SIGPIPE against pipefail.
@@ -105,6 +106,10 @@ printf '# spec: interpreter slow\n<< 1\n' >"$TMP/slow_interp_spec.w"
 expect_reject "slow without the compiled wave" "slow only applies to the compiled wave" \
   --files "$TMP/slow_interp_spec.w"
 
+printf '# spec: interpreter large\n<< 1\n' >"$TMP/large_interp_spec.w"
+expect_reject "large without the compiled wave" "large only applies to the compiled wave" \
+  --files "$TMP/large_interp_spec.w"
+
 printf '# spec: compiled-rejects\n<< 1\n' >"$TMP/reject_no_text_spec.w"
 expect_reject "rejects without expected text" "compiled-rejects needs text after --" \
   --files "$TMP/reject_no_text_spec.w"
@@ -118,6 +123,21 @@ printf '# spec: compiled\n<< 1\n' >"$PARITY_SCRATCH"
 expect_reject "lane word on a parity spec" "the parity folder decides this lane" \
   --files "spec/parity/$(basename "$PARITY_SCRATCH")"
 rm -f "$PARITY_SCRATCH"
+
+# --- a bit lane takes `compiled` and nothing else -----------------------------
+printf '# spec: compiled -- needs threads\n<< 1\n' >"$WASSAT_SCRATCH"
+expect_ok "compiled on a wassat spec" --files "bits/tungsten-wassat/spec/$(basename "$WASSAT_SCRATCH")"
+printf '# spec: interpreter\n<< 1\n' >"$WASSAT_SCRATCH"
+expect_reject "another lane word on a wassat spec" "the wassat folder decides this lane; remove interpreter" \
+  --files "bits/tungsten-wassat/spec/$(basename "$WASSAT_SCRATCH")"
+rm -f "$WASSAT_SCRATCH"
+"$CLASSIFY" --print-lane wassat | LC_ALL=C sort >"$TMP/wassat.all"
+"$CLASSIFY" --print-lane wassat-compiled | LC_ALL=C sort >"$TMP/wassat.compiled"
+if [[ ! -s "$TMP/wassat.compiled" ]] || [[ -n "$(LC_ALL=C comm -13 "$TMP/wassat.all" "$TMP/wassat.compiled")" ]]; then
+  echo "FAIL: compiled wassat specs are missing from the wassat lane" >&2
+  exit 1
+fi
+echo "ok: compiled wassat specs stay in the wassat lane"
 
 # --- skips carry their reasons ------------------------------------------------
 "$CLASSIFY" --print-skips >"$TMP/skips"
@@ -140,6 +160,7 @@ check_lanes() {
 }
 check_lanes spec/compiler/date_invalid_constructor.w ""
 check_lanes compiler/test/regex_features.w "compiled interpreter compiled-priority"
+check_lanes languages/js/t/test_jit_regressions.w "compiled compiled-large"
 
 # --- git-style discovery ignores an untracked scratch spec --------------------
 printf '<< "untracked scratch must not change the suite"\n' >"$UNTRACKED"

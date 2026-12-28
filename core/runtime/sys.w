@@ -1,5 +1,5 @@
 # Shared low-level runtime declarations, zero-overhead TLS/process state,
-# allocation profiler, and memory ceiling helpers for core/runtime/*.w.
+# allocation profiler, and message text for core/runtime/*.w.
 
 fn malloc(sz) (i64) i64
   Tungsten.alwaysinline!
@@ -163,6 +163,15 @@ fn abort() () i64
   ll <<~IR
     entry:
       call void @abort()
+      unreachable
+  IR
+
+# The CPU's trap instruction, as compiled `Math.trap` blocks use it. Its signal
+# is the target's (SIGTRAP on arm64, SIGILL on x86-64), never abort's SIGABRT.
+fn __ll_trap() () i64
+  ll <<~IR
+    entry:
+      call void @llvm.trap()
       unreachable
   IR
 
@@ -703,6 +712,27 @@ fn pthread_self_raw(dummy) (i64) i64
       %r = ptrtoint ptr %p to i64
       ret i64 %r
   IR
+
+# Thread#kill cancels a thread at its next cancellation point, and a condition
+# wait is one: a thread cancelled there dies owning the mutex. Waits on a lock
+# that other threads need are bracketed with these two.
+fn __rt_cancel_hold() i64
+  before = stack_alloc(8) ## i64
+  raw_store_u64(before, 0, 0)
+  ccall_nobox("pthread_setcancelstate", __rt_cancel_disabled(), before)
+  raw_load_u32(before, 0) ## i64
+
+fn __rt_cancel_release(before) (i64) i64
+  ccall_nobox("pthread_setcancelstate", before, 0 ## i64)
+  0
+
+on macos
+  fn __rt_cancel_disabled() i64
+    0
+
+on linux
+  fn __rt_cancel_disabled() i64
+    1
 
 fn sched_yield_raw(dummy) (i64) i64
   ll <<~IR
@@ -1465,6 +1495,42 @@ fn __ll_unicode_tls_slot() i64
   Tungsten.alwaysinline!
   __ll_unicode_tls_slot_raw(0)
 
+fn __ll_bc_state_slot_raw(dummy) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %i = ptrtoint ptr @__w_rt_bc_state to i64
+      ret i64 %i
+  IR
+
+fn __ll_bc_state_slot() i64
+  Tungsten.alwaysinline!
+  __ll_bc_state_slot_raw(0)
+
+fn __ll_mg_state_slot_raw(dummy) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %i = ptrtoint ptr @__w_rt_mg_state to i64
+      ret i64 %i
+  IR
+
+fn __ll_mg_state_slot() i64
+  Tungsten.alwaysinline!
+  __ll_mg_state_slot_raw(0)
+
+fn __ll_qm_state_slot_raw(dummy) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %i = ptrtoint ptr @__w_rt_qm_state to i64
+      ret i64 %i
+  IR
+
+fn __ll_qm_state_slot() i64
+  Tungsten.alwaysinline!
+  __ll_qm_state_slot_raw(0)
+
 fn __ll_crypto_state_slot_raw(dummy) (i64) i64
   ll <<~IR
     ; tungsten:alwaysinline
@@ -2194,6 +2260,7 @@ fn __rt_call_void1(fn_ptr, a0) (i64 i64) i64
     u64 wire_temp_arr
     u64 pic_table_ptr
     u64 loc_error # the caught error current_* belongs to; 0 when it was set since
+    u64 raise_pcs # return addresses at the last raise without a position: count, then up to 32
 
 + WAllocProfState
   - data (raw)
@@ -2308,92 +2375,57 @@ fn w_rt_allocprof(kind, bytes) (i64 i64) i64
   Tungsten.export!("w_rt_allocprof", "void(i32,i64)")
   __rt_allocprof(kind, bytes)
 
-on macos
-  fn __rt_macos_phys_footprint(dummy) (i64) i64
-    buf = stack_alloc(400)
-    cnt = stack_alloc(8)
-    raw_store_u32(cnt, 0, 93)
-    tself = ccall_nobox("task_self_trap") & 0xFFFF_FFFF
-    rc = ccall_nobox("task_info", tself, 22 ## i64, buf, cnt)
-    if ((rc << 32) >> 32) != 0
-      return 0
-    raw_load_u64(buf, 144) ## i64
+# Words that the emitter fills in, by their symbols @cvar.WRuntimeWord.<name>:
+# `text` with the address of the messages below, and the others with libc's
+# malloc, calloc, realloc and free, which raw_malloc and so on call through them
+# (runtime_word_value and runtime_heap_helper_ir in
+# compiler/lib/emitter/primitives.w). The heap guard puts its own functions there
+# at startup, and keeps the address of its state in `guard`.
+#
+# They are class variables because every compiler defines those: `bin/tungsten
+# build` compiles its driver with the installed compiler, which can be older than
+# this runtime. It leaves them 0 and calls libc directly.
++ WRuntimeWord
+  -> .guard
+    @@guard
 
-on linux
-  fn __rt_macos_phys_footprint(dummy) (i64) i64
-    0
+  -> .text
+    @@text
 
-fn w_memwatch_get_footprint() i64
-  Tungsten.export!("w_memwatch_get_footprint")
-  fp = __rt_macos_phys_footprint(0)
-  0xFFFA_0000_0000_0000 | (fp & 0xFFFF_FFFF_FFFF)
+  -> .malloc
+    @@malloc
 
-fn __rt_parse_memlimit_env(st_addr) (i64) i64
+  -> .calloc
+    @@calloc
+
+  -> .realloc
+    @@realloc
+
+  -> .free
+    @@free
+
+# Constant C strings for messages that cannot allocate: before the string slab
+# exists, inside a collection, from a thread the collector does not know. The
+# emitter lists them by number in runtime_text_ir (compiler/lib/emitter/primitives.w).
+fn __rt_text(n) (i64) i64
   Tungsten.cold!
   Tungsten.noinline!
-  st = WRtCoreState.at(st_addr)
-  st$memwatch_started = 1 ## u64
-  # "TUNGSTEN_MEMORY_LIMIT\0"
-  buf = stack_alloc(32)
-  raw_store_u64(buf, 0x4E455453474E5554)
-  raw_store_u64(buf, 8, 0x5F59524F4D454D5F)
-  raw_store_u64(buf, 16, 0x00000054494D494C)
-  ev = getenv(buf)
-  if ev == 0
-    return 0
-  # Parse integer + optional .frac + suffix (K/M/G/T)
-  int_part = 0
-  frac_num = 0
-  frac_den = 1
-  in_frac = 0
-  i = 0
-  while true
-    c = raw_load_u8(ev, i) ## i64
-    if c >= 48 && c <= 57
-      d = c - 48
-      if in_frac == 0
-        int_part = int_part * 10 + d
-      elsif frac_den < 1000000
-        frac_num = frac_num * 10 + d
-        frac_den = frac_den * 10
-      i += 1
-    elsif c == 46 && in_frac == 0
-      in_frac = 1
-      i += 1
-    else
-      break
-  c = raw_load_u8(ev, i) ## i64
-  mult = 1
-  if c == 75 || c == 107
-    mult = 1024
-  elsif c == 77 || c == 109
-    mult = 1048576
-  elsif c == 71 || c == 103
-    mult = 1073741824
-  elsif c == 84 || c == 116
-    mult = 1099511627776
-  tot = int_part * mult + (frac_num * mult) / frac_den
-  if tot > 0
-    st$memwatch_limit = tot ## u64
-  tot
+  p = ptr_load_u64(__rt_text_slot(0)) ## i64
+  # Compiled by an older compiler: the empty string.
+  if p == 0
+    return __rt_text_slot(0)
+  while n > 0
+    p += strlen(p) + 1
+    n -= 1
+  p
 
-fn w_memwatch_set_limit(bytes_v) (i64) i64
-  Tungsten.export!("w_memwatch_set_limit")
-  st = WRtCoreState.at(__rt_state())
-  st$memwatch_started = 1 ## u64
-  if ((bytes_v >> 48) & 0xFFFF) == 0xFFFA
-    lim = ((bytes_v << 16) >> 16)
-    st$memwatch_limit = (lim > 0 ? lim : 0) ## u64
-  0
-
-fn w_memwatch_get_limit() i64
-  Tungsten.export!("w_memwatch_get_limit")
-  st_addr = __rt_state()
-  st = WRtCoreState.at(st_addr)
-  if st$memwatch_started == 0
-    __rt_parse_memlimit_env(st_addr)
-  lim = st$memwatch_limit ## i64
-  0xFFFA_0000_0000_0000 | (lim & 0xFFFF_FFFF_FFFF)
+fn __rt_text_slot(dummy) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %i = ptrtoint ptr @cvar.WRuntimeWord.text to i64
+      ret i64 %i
+  IR
 
 # ---- Bit Intrinsics & Zero-Overhead Shared Arithmetic/Tag Helpers ----
 
@@ -2470,6 +2502,18 @@ fn __rt_udiv64(a, b) (i64 i64) i64
     ; tungsten:alwaysinline
     entry:
       %r = udiv i64 %a, %b
+      ret i64 %r
+  IR
+
+# Signed division without the test `/` makes, for a divisor already known to
+# be neither 0 nor, with the least i64 above it, -1. That test calls
+# w_zero_division, a public function, and Cinder inlines only bodies that stay
+# clear of those (cinder_embed_runtime_imports).
+fn __rt_sdiv64(a, b) (i64 i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %r = sdiv i64 %a, %b
       ret i64 %r
   IR
 

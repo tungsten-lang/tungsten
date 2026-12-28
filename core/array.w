@@ -79,7 +79,17 @@
       return true
     false
 
+  # Freezes this array and, like Hash#freeze, what it holds; answers self. A
+  # frozen slice still shows what is written through the array it was cut
+  # from, which stays writable. See doc/specification/04_semantics.md.
+  -> freeze
+    ccall("w_freeze", self)
+
+  -> frozen?
+    ccall("w_frozen_p", self)
+
   -> clear
+    raise FrozenError.new("can't modify frozen Array") if frozen?
     $start = 0
     $size = 0
     self

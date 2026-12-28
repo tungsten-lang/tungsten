@@ -1,9 +1,12 @@
-# spec: compiled slow -- interpreter: no block given
+# spec: compiled slow -- interpreter: takes more than 40 s
 # CNF encodings of corona questions.
 # Run:
 #   bin/tungsten spec/core/tiling_cnf_spec.w
 
 use geometry
+
+# The searches drop about 4 GB of arrays, more than a hosted runner has.
+GC.enable()
 
 -> tiling_check(name, condition)
   raise "FAIL " + name if !condition

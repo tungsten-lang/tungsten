@@ -301,9 +301,7 @@ JS_MODULES = {}
   js_ensure_browser_module_loader()
   js_mod_link(m) if m.status == :unlinked
   prom = js_mod_evaluate(m)
-  if prom.is_a?(JS:Special) && prom.internal.is_a?(JS:PromiseData)
-    pd = prom.internal
-    js_throw(pd.result) if pd.state == :rejected
+  js_throw(prom.value) if prom.is_a?(JS:Promise) && prom.state == :rejected
   prom
 
 # An own data property's value, nil when absent (accessors not called).

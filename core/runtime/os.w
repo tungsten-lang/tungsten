@@ -231,7 +231,7 @@ fn __os_decode_wait_status(status) (i64) i64
 
 fn __w_proc_spawn(argv_val) (i64) i64
   Tungsten.export!("__w_proc_spawn")
-  w_sandbox_gate(0, 0)
+  __sandbox_gate(wvalue_bits("proc_spawn"), 0)
   sc = calloc(1, 544) ## i64
   argv = __os_build_argv(argv_val, sc)
   if argv == 0
@@ -267,7 +267,7 @@ fn __w_proc_spawn(argv_val) (i64) i64
 
 fn __w_proc_exec(argv_val) (i64) i64
   Tungsten.export!("__w_proc_exec")
-  w_sandbox_gate(0, 0)
+  __sandbox_gate(wvalue_bits("proc_exec"), 0)
   sc = stack_alloc(16)
   argv = __os_build_argv(argv_val, sc)
   if argv == 0
@@ -280,7 +280,7 @@ fn __w_proc_exec(argv_val) (i64) i64
 
 fn __w_proc_wait(pid_val, block_val) (i64, i64) i64
   Tungsten.export!("__w_proc_wait")
-  w_sandbox_gate(0, 0)
+  __sandbox_gate(wvalue_bits("proc_wait"), 0)
   pid = __wv_as_int(pid_val)
   blocking = __wv_as_int(block_val) != 0
   opts = blocking ? 0 : __os_wnohang(0)
@@ -303,7 +303,7 @@ fn __w_proc_wait(pid_val, block_val) (i64, i64) i64
 
 fn __w_proc_kill(pid_val, sig_val) (i64, i64) i64
   Tungsten.export!("__w_proc_kill")
-  w_sandbox_gate(0, 0)
+  __sandbox_gate(wvalue_bits("proc_kill"), 0)
   pid = __wv_as_int(pid_val)
   sig = __wv_as_int(sig_val)
   if pid <= 1
@@ -314,7 +314,7 @@ fn __w_proc_kill(pid_val, sig_val) (i64, i64) i64
 
 fn __w_proc_alive(pid_val) (i64) i64
   Tungsten.export!("__w_proc_alive")
-  if w_sandbox_stub(0, 0) != 0
+  if __sandbox_stub(wvalue_bits("proc_alive"), 0) != 0
     return 1
   pid = __wv_as_int(pid_val)
   if pid <= 1
@@ -323,7 +323,7 @@ fn __w_proc_alive(pid_val) (i64) i64
 
 fn w_run_argv(argv_val) (i64) i64
   Tungsten.export!("w_run_argv")
-  w_sandbox_gate(0, 0)
+  __sandbox_gate(wvalue_bits("proc_spawn"), 0)
   sc = stack_alloc(24)
   argv = __os_build_argv(argv_val, sc)
   if argv == 0
@@ -349,7 +349,7 @@ fn w_run_argv(argv_val) (i64) i64
 fn __w_system(cmd_val) (i64) i64
   Tungsten.export!("__w_system")
   cmd_src = w_rt_as_str(cmd_val)
-  w_sandbox_gate(0, cmd_src)
+  __sandbox_gate(wvalue_bits("system"), cmd_src)
   cmd = __os_strdup_cstr(cmd_src)
   if cmd == 0
     return 1
@@ -410,7 +410,7 @@ fn __w_system(cmd_val) (i64) i64
 fn __w_capture(cmd_val) (i64) i64
   Tungsten.export!("__w_capture")
   cmd = w_rt_as_str(cmd_val)
-  w_sandbox_gate(0, cmd)
+  __sandbox_gate(wvalue_bits("capture"), cmd)
   mode_r = stack_alloc(8)
   raw_store_u16(mode_r, 0, 114) # "r\0"
   gc_blk = __rt_gc_blocking_enter()
@@ -443,7 +443,7 @@ fn __w_rename(old_val, new_val) (i64, i64) i64
   old_dup = __os_strdup_cstr(w_rt_as_str(old_val))
   if old_dup == 0
     return 1
-  w_sandbox_gate(0, old_dup)
+  __sandbox_gate(wvalue_bits("rename"), old_dup)
   rc = rename(old_dup, w_rt_as_str(new_val))
   free(old_dup)
   rc == 0 ? 2 : 1
@@ -484,7 +484,7 @@ fn __os_default_tmpdir(out_len_slot, fallback_buf) (i64, i64) i64
 
 fn __w_mkdtemp(prefix_val) (i64) i64
   Tungsten.export!("__w_mkdtemp")
-  w_sandbox_gate(0, 0)
+  __sandbox_gate(wvalue_bits("mkdtemp"), 0)
   prefix = w_rt_as_str(prefix_val)
   plen = strlen(prefix)
   if plen == 0 || __os_has_slash?(prefix, plen)
@@ -522,7 +522,7 @@ fn __w_mkdtemp_in(parent_val, prefix_val) (i64, i64) i64
 fn __w_temp_file_for(destination_val) (i64) i64
   Tungsten.export!("__w_temp_file_for")
   dest = w_rt_as_str(destination_val)
-  w_sandbox_gate(0, dest)
+  __sandbox_gate(wvalue_bits("temp_file_for"), dest)
   dlen = strlen(dest)
   if dlen + 11 >= 4095
     return 0
@@ -567,7 +567,7 @@ fn __w_tempfile_create(prefix_val, directory_val) (i64, i64) i64
     return 0
   memcpy(d_copy, dir_ptr, dir_len)
   raw_store_u8(d_copy, dir_len, 0)
-  w_sandbox_gate(0, d_copy)
+  __sandbox_gate(wvalue_bits("tempfile_create"), d_copy)
   if __os_build_mktemp_template(d_copy, dir_len, p_copy, plen, buf) == 0
     free(buf)
     return 0
@@ -589,7 +589,7 @@ fn __w_tempfile_create(prefix_val, directory_val) (i64, i64) i64
 fn __w_fsync_path(path_val) (i64) i64
   Tungsten.export!("__w_fsync_path")
   path = w_rt_as_str(path_val)
-  w_sandbox_gate(0, path)
+  __sandbox_gate(wvalue_bits("fsync_path"), path)
   fd = ccall_nobox("__rt_open2", path, 0)
   if fd < 0
     return 1
@@ -601,7 +601,7 @@ fn __w_fsync_path(path_val) (i64) i64
 fn __w_fsync_parent(path_val) (i64) i64
   Tungsten.export!("__w_fsync_parent")
   src = w_rt_as_str(path_val)
-  w_sandbox_gate(0, src)
+  __sandbox_gate(wvalue_bits("fsync_parent"), src)
   len = strlen(src)
   if len == 0 || len >= 4096
     return 1
@@ -639,7 +639,7 @@ fn __w_fsync_parent(path_val) (i64) i64
 fn __w_file_lock(path_val) (i64) i64
   Tungsten.export!("__w_file_lock")
   path = w_rt_as_str(path_val)
-  w_sandbox_gate(0, path)
+  __sandbox_gate(wvalue_bits("file_lock"), path)
   fd = -1 ## i64
   on macos
     fd = ccall_nobox("__rt_open3", path, 0x0100_0202, 0o644) # O_RDWR|O_CREAT|O_CLOEXEC
@@ -660,7 +660,7 @@ fn __w_file_lock(path_val) (i64) i64
 # descriptor, and the lock would otherwise last until that is closed too.
 fn __w_file_unlock(fd_val) (i64) i64
   Tungsten.export!("__w_file_unlock")
-  w_sandbox_gate(0, 0)
+  __sandbox_gate(wvalue_bits("file_unlock"), 0)
   fd = __wv_as_int(fd_val)
   if fd < 0
     return 1
@@ -672,7 +672,7 @@ fn __w_file_unlock(fd_val) (i64) i64
 fn __w_unlink(path_val) (i64) i64
   Tungsten.export!("__w_unlink")
   path = w_rt_as_str(path_val)
-  w_sandbox_gate(0, path)
+  __sandbox_gate(wvalue_bits("unlink"), path)
   (unlink(path) == 0 || __os_errno_get() == 2) ? 2 : 1
 
 fn __w_rmdir(path_val) (i64) i64
@@ -685,7 +685,7 @@ fn __w_append_file_to(destination_val, source_val) (i64, i64) i64
   dest_dup = __os_strdup_cstr(w_rt_as_str(destination_val))
   if dest_dup == 0
     return 1
-  w_sandbox_gate(0, dest_dup)
+  __sandbox_gate(wvalue_bits("append_file_to"), dest_dup)
   in_fd = ccall_nobox("__rt_open2", w_rt_as_str(source_val), 0)
   if in_fd < 0
     free(dest_dup)
@@ -723,7 +723,7 @@ fn __w_append_file_to(destination_val, source_val) (i64, i64) i64
 fn __w_mkdir_p(path_val) (i64) i64
   Tungsten.export!("__w_mkdir_p")
   src = w_rt_as_str(path_val)
-  w_sandbox_gate(0, src)
+  __sandbox_gate(wvalue_bits("mkdir_p"), src)
   len = strlen(src)
   if len == 0 || len >= 4096
     return 1
@@ -773,7 +773,7 @@ fn __os_write_u64_dec(buf, pos_in, val_in) (i64, i64, u64) i64
 fn __w_file_id(path_val) (i64) i64
   Tungsten.export!("__w_file_id")
   path = w_rt_as_str(path_val)
-  if w_sandbox_stub(0, path) != 0
+  if __sandbox_stub(wvalue_bits("file_id"), path) != 0
     return 0
   sc = stack_alloc(128)
   if __os_stat_dev_ino(path, sc, sc + 8) == 0
@@ -816,7 +816,7 @@ fn w_setenv(name_val, value_val) (i64, i64) i64
   __os_env_require_name(name_val)
   __os_env_require_value(value_val)
   name_dup = __os_strdup_cstr(w_rt_as_str(name_val))
-  w_sandbox_gate(0, name_dup)
+  __sandbox_gate(wvalue_bits("setenv"), name_dup)
   val_str = w_rt_as_str(value_val)
   st = __os_state_get(0)
   pthread_mutex_lock(st)
@@ -832,7 +832,7 @@ fn w_unsetenv(name_val) (i64) i64
   Tungsten.export!("w_unsetenv")
   __os_env_require_name(name_val)
   name = w_rt_as_str(name_val)
-  w_sandbox_gate(0, name)
+  __sandbox_gate(wvalue_bits("unsetenv"), name)
   st = __os_state_get(0)
   pthread_mutex_lock(st)
   old = getenv(name) ## i64
@@ -848,7 +848,7 @@ fn w_env_keys() i64
   Tungsten.export!("w_env_keys")
   result = w_array_new_empty()
   st = __os_state_get(0)
-  if w_sandbox_stub(st + 392, st + 388) != 0
+  if __sandbox_active?() && __sandbox_stub(wvalue_bits("env"), __as_nul_cstr_alloc(wvalue_bits("*"))) != 0
     return result
   pthread_mutex_lock(st)
   envp = __ll_environ_ptr()
@@ -869,7 +869,7 @@ fn w_env_to_h() i64
   Tungsten.export!("w_env_to_h")
   result = w_hash_new()
   st = __os_state_get(0)
-  if w_sandbox_stub(st + 392, st + 388) != 0
+  if __sandbox_active?() && __sandbox_stub(wvalue_bits("env"), __as_nul_cstr_alloc(wvalue_bits("*"))) != 0
     return result
   pthread_mutex_lock(st)
   envp = __ll_environ_ptr()
@@ -904,7 +904,7 @@ fn __w_env(name_val) (i64) i64
         return raw_load_u64(tls, cache_off + 8) ## i64
   __os_env_require_name(name_val)
   name = w_rt_as_str(name_val)
-  if w_sandbox_stub(st + 392, name) != 0
+  if __sandbox_stub(wvalue_bits("env"), name) != 0
     return 0
   pthread_mutex_lock(st)
   epoch = raw_atomic_load_u64(st + 64)
@@ -984,6 +984,7 @@ fn __w_eprint(v) (i64) i64
 fn __w_fast_exit(code_val) (i64) i64
   Tungsten.export!("__w_fast_exit")
   fflush(0)
+  w_mem_guard_check(0x7FFF_FFFF_FFFF_FFFF)
   ccall_nobox("_exit", w_to_i64(code_val))
   0
 

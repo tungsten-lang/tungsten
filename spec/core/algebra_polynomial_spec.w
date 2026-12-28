@@ -1,4 +1,4 @@
-# spec: compiled slow -- interpreter: no block given
+# spec: slow
 # Focused exact-polynomial regression identities.
 
 use core/algebra/field

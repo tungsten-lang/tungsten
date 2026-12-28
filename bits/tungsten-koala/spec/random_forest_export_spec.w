@@ -160,7 +160,7 @@ COMPACT_FOREST_PROBABILITY_1 = [~0.0, ~1.0, ~0.0, ~1.0, ~0.25, ~1.0]
   if features[0] == nil || (type(features[0]) == "Float" && features[0] != features[0]) || features[0].to_f <= ~5.0
     ~10.0
   else
-    ~43.799999999999997
+    ~43.8
 
 -> regression_forest_fixture_tree_1(features)
   if features[0] == nil || (type(features[0]) == "Float" && features[0] != features[0]) || features[0].to_f <= ~5.0
@@ -249,7 +249,7 @@ describe "RandomForestExport standalone Tungsten source" ->
     )
     expect(artifact != nil).to be_true
     expect(artifact[:forest_kind]).to eq("regressor")
-    expect(artifact[:source].include?("~43.799999999999997")).to be_true
+    expect(artifact[:source].include?("~43.8")).to be_true
     expect(artifact[:source].include?("total / ~3.0")).to be_true
     queries = [[nil], [forest_export_nan], [0], [3], [7]]
     live = model.predict(queries)

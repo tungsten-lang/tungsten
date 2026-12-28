@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: fails check 'i32[] into i64[] raises'
 # Regression: a typed-array parameter's element WIDTH must be enforced across
 # the native-fn boundary.
 #

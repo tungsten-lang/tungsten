@@ -125,3 +125,5 @@ describe "native gate-miter sweep" ->
     expect(proof == nil).to eq(false)
     expect(wassat_gm_local(f,first,ids,matched,2,-3,0,WASSAT_PROOF_NONE,work,inputs)).to eq(nil)
     9.times -> (i) expect(ids[i]).to eq(0)
+
+spec_summary

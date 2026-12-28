@@ -1,4 +1,5 @@
-# Integration test. Requires the Julia project in ../julia.
+# Integration test. Requires the Julia project in ../julia. Without Julia there
+# is nothing to test, unless TUNGSTEN_JULIA names one, which then has to start.
 use ../lib/julia
 
 -> near(a, b)
@@ -15,7 +16,12 @@ osc = SciML.ode([x, y], [y, -x], [1, 0], [0, 1], ~0.25)
 forced = SciML.ode([x], [t.sin], [0], [0, 1], ~0.25).tolerances(~1.0e-9, ~1.0e-11)
 nonlinear = SciML.ode([x], [x**2], [1], [0, ~0.5], ~0.125)
 noise = SciML.sde([x], [0], [~0.25], [1], [0, 1], ~0.01, 0)
-results = Julia.solve([lp, mip, impossible, osc, forced, nonlinear, noise, noise])
+begin
+  results = Julia.solve([lp, mip, impossible, osc, forced, nonlinear, noise, noise])
+rescue err
+  raise err if Env.get("TUNGSTEN_JULIA") != nil || !err.to_s.include?("spawn failed for julia (-2)")
+  << "SKIP Julia is not installed (bits/tungsten-julia/README.md says how)"
+  exit(0)
 best = results[0]
 if !best.optimal? || best.primal_status != "FEASIBLE_POINT" || best.duals.size != 2
   raise "LP status or duals missing"

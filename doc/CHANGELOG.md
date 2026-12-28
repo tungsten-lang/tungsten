@@ -2,6 +2,276 @@
 
 ## Unreleased
 
+- **A range slice shares its elements on every engine, unless it is frozen** —
+  `s = a[1..3]` was a copy in the Ruby engine and shared memory in the others.
+  Now a write to `s` or `a` shows in the other everywhere, also for typed and
+  byte arrays. `a[1..3].freeze` asks for a read-only slice: a write raises
+  `FrozenError`, `a` stays writable, and the slice shows what is written
+  there. `doc/specification/04_semantics.md` has the rules for a changing
+  size. `spec/parity/array_slice_sharing_spec.w`.
+- **A range in a variable slices like a literal in compiled code** — with
+  `r = 1..3`, `a[r]` answered the first element, `"hello"[r]` nothing, and a
+  typed array raised an `IndexError` or, with `--release`, read other memory.
+  Now they answer what `a[1..3]` does, also when the range comes from a
+  method, an instance variable or a parameter. What is left: an index that
+  comes out of a collection or into a block, on an array that the compiler
+  knows to be typed. There a range raises a `TypeError` where the bounds are
+  checked; `--release` code and small fixed arrays that never leave their
+  method do not check them. Integer indices are as fast as before. `compiler/lib/lowering/range_indices.w`,
+  `spec/compiler/range_index_spec.w`.
+- **No store slips past a frozen array** — `Array` had no `freeze` in compiled
+  programs, and a typed parameter wrote into an array frozen as part of a
+  hash. Now every store raises, `clear` too, and the error is a `FrozenError`
+  object instead of a string. A program that freezes nothing compiles to the
+  same code as before. In one that does, a function that fills its array
+  parameters in a loop looks at them once, on entry, and any other loop once
+  before it starts, unless it calls something that might freeze. A store
+  elsewhere has a test of its own.
+  `compiler/lib/lowering/frozen_arrays.w`, `scripts/test-frozen-arrays.sh`.
+- **A slice stays with an array that grows** — `push` on a literal or a typed
+  array that had to move its elements left the slices behind with the old
+  ones.
+- **One array for two parameters is an error** — `--release` code relies on it
+  that a function which stores into an array parameter gets separate arrays,
+  as in Fortran, and until now nothing said so when a call broke the rule.
+  Development builds and the interpreter now raise `ArgumentError: 'copy'
+  takes separate arrays, but 'dst' and 'src' share memory` at the call, also
+  for a slice next to its original. Arrays that are only read may be the same
+  one, and a function that is meant to work in place stores through a second
+  name (`into = dst`). 36 functions of core, the bits and the benchmarks were
+  called with one array twice, among them the X25519 field arithmetic, the
+  comb filter of Opus and the buffers of TLS and WebSocket, and are written
+  that way now. `--release` code is unchanged.
+  `scripts/test-array-params.sh`.
+- **Errors in top-level code show their place again** — a program that uses a
+  core file with top-level code of its own got the message alone.
+- **The bootstrap VM keeps quotes in strings** — it removed the quotes of a
+  string like `"' and '"` twice.
+- **An edited constant reaches every method again.** After an edit to a
+  top-level constant in an imported file, a rebuild could compile the methods of
+  that file with the old value. It happened when the file also makes a call at
+  startup and another imported file was reused from the build cache.
+- **`compile-batch` needs less than half the memory** — a worker kept what it
+  had allocated for every program of its share, and a share with many programs
+  that use a large library grew to 12.5 GB. A worker past 1 GB now hands the
+  rest to a fresh process. The 268 examples that the Ruby suite compiles peak
+  at 7.8 GB instead of 17.4 with 8 workers, and at 3.6 GB instead of 19.4 with
+  3, in about the same time. `scripts/test-parallel-compile-batch.sh`.
+- **One search of the shared cache an hour, not one for every link** — to keep
+  the age sweep away from entries in use, each link searched the whole of
+  `~/.tungsten/cache/compile` in the background. With hundreds of thousands of
+  entries a test suite started searches faster than they finished: 275 at once
+  blocked the directory for every checkout. A stamp now limits the search to
+  one an hour. `scripts/test-cache-renewal.sh`.
+- **`lower_method_call` is split into families** — one function of 2,600 lines
+  lowered every `receiver.method(...)`. Its guards now live in
+  `compiler/lib/lowering/receiver_{facts,iteration,arrays,names,values}.w`, one
+  function for each kind of receiver, tried in the same order; the function
+  itself is 70 lines. The code was moved, not changed: 244 programs and specs
+  compile to the same IR as before.
+- **Small constant loops are written out** — in a `--release` build a loop of
+  at most eight turns, with a counter that starts and ends at constants, is
+  replaced by its turns in order, together with the loops inside it, also when
+  those start at the outer counter (`j = i + 1`). clang mostly did this by
+  itself. With Cinder a 4x4 matrix product is 2.9 times as fast, a 3x3 filter
+  2.5 times, and a polynomial of degree 7 twice. Executables grow by about 1%.
+  `compiler/lib/lowering/small_loops.w` lists the conditions;
+  `TUNGSTEN_UNROLL_LOOPS=0` turns it off. `scripts/test-small-loops.sh`.
+- **Float parameters are converted once per loop** — a parameter declared
+  `f64` or `f32` may be passed any number, so a loop that computed with it
+  converted it again in every turn, with a branch and a call that also kept
+  the backend from vectorizing. A `--release` build now converts it on entry
+  to the loop when the first turn certainly would have. A loop of no turns
+  still accepts anything, and an argument that is no number raises at the same
+  point as before. Of ten such loops in the codecs and the studio app, mixing
+  a spot colour is 2.4 times as fast with clang, and an Opus rotation with a
+  stride of 8 is 1.6 times as fast with Cinder. The same rotation with a
+  stride of 1 is 7% slower with clang. Most others stay as they were.
+  `compiler/lib/lowering/float_params.w` lists the conditions;
+  `TUNGSTEN_FLOAT_PARAMS=0` turns it off. `scripts/test-float-params.sh`.
+- **A variable may hold arrays of different types at different calls** — the
+  compiler gives an unannotated parameter the type that every call passes, and
+  judged every call by the last type assigned to the variable. After
+  `a = i32[4]`, `show(a)`, `a = f64[4]`, `show(a)`, the first call read the
+  `i32[]` as an `f64[]`: wrong numbers, and reads past the array's end. A
+  variable's type now counts only if all its assignments agree, wherever they
+  are, and a block parameter no longer passes for the outer variable of the
+  same name. `spec/parity/argument_type_changes_spec.w`.
+- **Loops that reverse a range swap in blocks** — a `--release` build with the
+  clang backend recognises a loop that only swaps the two ends of a range of a
+  typed array, written with two counters (`while lo < hi`) or a mirrored index
+  (`a[n - 1 - i]`). From 24 elements on it swaps eight from each end at a time
+  (about 1.7 times as fast for 1000 `i64`, 5 times for bytes), and shorter
+  ranges with a mirrored index become a plain two-ended loop. The counters,
+  the range and the number of turns are checked when the loop starts; if they
+  do not describe a whole reversal inside the array, the loop runs as written.
+  `compiler/lib/lowering/reverse_loops.w` lists the conditions;
+  `TUNGSTEN_REVERSE_LOOPS=0` turns it off. `scripts/test-reverse-loops.sh`,
+  `spec/compiler/reverse_loops_spec.w`.
+- **Loop nests run several outer iterations in step** — a sum in an inner loop
+  has to be added in order, so `--release` builds waited for one addition at a
+  time in nests such as a matrix-vector product, a spectral norm or an
+  escape-time fractal. When the outer iterations of a `while x < n` nest are
+  independent, the compiler now runs 4, 8 or 16 of them together in vector
+  registers for as long as all of them continue, then finishes each one with
+  the source loop, in order. Every lane performs the source's operations in the
+  source's order, so results do not change by a bit. With the clang backend
+  only. `compiler/lib/lowering/loop_lanes.w` lists the conditions;
+  `TUNGSTEN_LOOP_LANES=0` turns it off. `scripts/test-loop-lanes.sh`,
+  `benchmarks/clbg/`.
+- **Error messages say what is wrong and where** — an uncaught error shows the
+  source around its place, with a caret, in compiled programs and in the
+  interpreter, which used to name only the file. Errors the runtime raises
+  itself (`nil + 1`, a unit mismatch, division by zero) have a place too: the
+  compiler gives calls their source position and Cinder writes a table of
+  return addresses (`bits/tungsten-cinder/lib/ll_sites.w`), read only when an
+  error is raised. The clang backend has no such table, so there these errors
+  print no place; its list of calls no longer leaves functions out. `--release`
+  without `--debug` prints the message alone, as before. Code inside a string
+  is reported where it stands; it was `<interp>:1:4`.
+  `scripts/test-uncaught-errors.sh`.
+- **Error messages use the same words on every engine** — they are complete
+  and name types, not values: `"age: " + 41` is `no implicit conversion of Int
+  into String`, `nil + 1` is `cannot add Nil and Int`, and a unit mismatch
+  found while compiling is `cannot add m and s (dimension mismatch)`, as at run
+  time. A misspelled method or function gets a suggestion as names do
+  (`undefined method 'brak' for Dog`, `help: did you mean 'bark'?`,
+  `core/runtime/near_match.w`), and a missing method raises a `NoMethodError`
+  object when the program contains that class. The parser names tokens in words
+  (``Expected an indented block after `if`, got `<<` ``), an unterminated
+  string is reported where it opens, and `run --interpret` on a missing file
+  says so. `spec/parity/undefined_methods_spec.w`,
+  `spec/parity/plus_type_error_messages_spec.w`.
+- **`tungsten debug` works again** — it builds with clang, since a Cinder
+  executable has no symbols for the debugger, and makes the symbol bundle for
+  programs of any size. `scripts/test-cli-contracts.sh`.
+- **`ClassName(...)` constructs inside that class's own methods** — compiled,
+  a bare constructor call in a method of the class itself was dispatched to
+  the instance and failed (`undefined method 'Money' for Money`); in a
+  namespaced class the interpreter did not find a sibling class.
+  `spec/parity/bare_constructor_in_class_spec.w`.
+- **FrameEffects: grade, blur, glow, images and text on the GPU** —
+  `VideoEncoder.new(..., effects: fx)` applies them between the frame source (raw
+  frames, an `Mmap`, Metal buffers, decoded surfaces) and the encoder's 10-bit
+  planes in 32-bit floats, with no copy through the CPU and no 8-bit step.
+  Blurs are true Gaussians of any sigma at a constant cost. Tungsten `@gpu`
+  kernels; `doc/media.md`, `spec/core/media_effects_spec.w`.
+- **VideoEncoder converts frames on the GPU** — RGBA, BGRA and ARGB frames
+  become 8- or 10-bit BT.709 Y'CbCr in a Tungsten `@gpu` kernel that writes the
+  encoder's own pixel buffers, with several frames in flight; the CPU touches
+  no pixel. The kernel is exact; the CPU path, kept for other input and
+  machines without Metal, differs by one luma code for 53 (10-bit) and 15
+  (8-bit) of all RGB triples. `encode` also takes Metal buffers and decoded
+  surfaces (`VideoDecoder#surface`), and with `queue:` it never waits for the
+  program's own drawing. `convert:`, `in_flight:`, `stats[:converter]`,
+  `stats[:gpu_s]`; `doc/media.md`, `spec/core/media_gpu_spec.w`.
+- **`benchmarks/video_edit`** — the same 4K HEVC Main10 encode and the same edit
+  in Tungsten and ffmpeg, with timings and PSNR, SSIM and VMAF against a
+  double-precision reference. A plain encode ties on time; `doc/media.md`.
+- **`VideoEncoder#encode` takes a `File.mmap`** — it read the mapping's
+  fields at the wrong offsets and crashed.
+- **`VideoDecoder#read` works again** — it refused its own default stride
+  ("invalid plane stride") for every format.
+- **`metal_command_buffer_wait` returns the GPU's milliseconds.**
+- **Functions that call different memoized functions stay separate** — the
+  compiler merges functions whose content hashes are equal, and the hash left
+  out which `fn` a memoized call runs and with which arguments, so `-> f(x)
+  a(x)` and `-> g(x) b(x)` both ran `a`. The encoder now covers every field of
+  an instruction unless `content_hash_field_roles` lists it as irrelevant, so
+  a new field cannot be missed the same way, and
+  `scripts/check_content_hash_fields.rb` holds the hand-written arms to that.
+  `spec/compiler/function_dedup_spec.w`.
+- **The installer installs releases** — `scripts/install.sh` takes the newest
+  `vYYYY.MM.DD` tag, `--version V`, or `--main`; while no release exists it
+  says so and builds `main`. `--prebuilt` unpacks the release's package for
+  this machine, and only if it matches the release's `SHA256SUMS`.
+  `scripts/test-install.sh`.
+- **Release packages can be built again** — `scripts/package-release.sh` still
+  archived `services/`, which had moved to `apps/`. `tungsten build --target`
+  also builds Cinder for the artifact's target and CPU, and the package takes
+  that one instead of the building machine's own.
+- **An undefined name is an error** — compiled code read a name nothing
+  defines as nil, so `totl == nil` was true, `"[totl]"` could be blank, and
+  `mass * velocty` made a quantity. It is now a compile error
+  (`E_LOWER_UNDEFINED_NAME`) with file, line, column, excerpt and the closest
+  name in scope (`help: did you mean 'velocity'?`), and `-c` reports it; the
+  interpreter raises the same message when it reads the name. That includes
+  class names no file defines. `2 * x` with no `x` is such an error too; write
+  `2x` for the symbolic product. A name first assigned later in a loop body
+  now holds the previous pass's value instead of nil.
+- **`item` works everywhere in a block** — a block without parameters binds
+  `item` inside a hash literal on all three engines, and compiled code also
+  inside an array literal, a `case`, a loop and a `begin`:
+  `rows.each -> out.push({id: item[0]})`. Compiled code read it as nil there.
+- **`5 widgets` is a quantity everywhere** — a number, a space and a word no
+  unit table knows make a unit of that name on the compiler, the interpreter
+  and the Ruby implementation. Compiled code printed `5` and dropped the word.
+  Spelled-out prefixes are the real units on all three: `5 kilometers` is
+  `5 km`, and `1 gigabit` is a unit of its own because `Gb` is the gilbert.
+  `scripts/gen_units.rb` generates the runtime's unit table again, so
+  `--check` covers it.
+- **A program can load one demuxer** — each file of `core/codec/container/`
+  registers the kinds it reads. `demux_new` makes those, and answers nil for a
+  container no loaded file reads instead of failing on nil.
+- **A JavaScript module that throws is an error again** —
+  `js_module_evaluate` checked for a class that no longer exists, so the
+  exception a module raised while it was evaluated was lost.
+- **Integer division by zero raises** — compiled `10 / 0` printed `0`: the
+  machine division went to LLVM as it was, where a zero divisor is undefined.
+  `/`, `%`, `/=`, `%=` and `divmod` now raise a `ZeroDivisionError` that names
+  the place of the operator, for untyped, `i64`, `u64`, 128-bit and BigInt
+  operands, on both backends and in every profile. `INT64_MIN / -1`, undefined
+  in LLVM too, wraps like the other machine operators. A literal divisor is
+  not checked. Errors the runtime raises arrive as their own class again
+  (`rescue e: ZeroDivisionError` missed them; they came as plain `Error`), and
+  `%` by zero raises the same error as `/` instead of a string.
+  In the Ruby implementation `tdiv`, `fdiv`, `cdiv` and the rest of that
+  family raise it too; they used to fail with a `NameError`.
+- **The memory watch works again** — since the runtime moved from C to
+  Tungsten, `TUNGSTEN_MEMORY_LIMIT` was read and never enforced, and a program
+  that used up the machine's memory was not stopped: nothing sampled the
+  footprint. `core/runtime/memory_watch.w` brings the watch thread back, in
+  compiled programs, the compiler and the interpreter: status 137 past
+  `TUNGSTEN_MEMORY_LIMIT` (none by default), or when the process holds 1 GiB or
+  more and under 5% of the system's memory is available; `off` disables both. A
+  bare number is MiB again (the port read bytes), a malformed value is reported
+  again, `Process.memory_footprint` works on Linux again, and the interpreter
+  knows it and `Process.memory_limit`. `scripts/test-memory-watchdog.sh` now
+  also makes real programs grow past a limit.
+- **The runtime can check its own memory handling** — the runtime written in
+  Tungsten had no memory checking: sanitizers instrument C, and
+  `scripts/ubsan_runtime_sweep.sh` had no source left to compile (removed).
+  `TUNGSTEN_GC_GUARD=1` puts a guard zone after every heap block of a compiled
+  program and fills released blocks, and stops with the block's address, size,
+  kind and call stacks when one is damaged. `TUNGSTEN_GC_STRESS=N` collects on
+  every Nth allocation, a minor and a full collection in turn. Both are read at
+  startup, cost nothing measurable when they are off, and do not enter the build
+  store's keys. `scripts/test-gc-stress.sh` runs specs under both; see "Finding
+  memory bugs" in the README.
+- **Collections with goroutines and killed threads no longer crash** — both were
+  found by `TUNGSTEN_GC_STRESS`, and both also happened without it. A collection
+  that started on a goroutine paired the goroutine's stack pointer with the end
+  of its thread's stack: it read unmapped memory, and missed what only the
+  thread's own frames held. `Thread#kill` and `Future#cancel` skipped the
+  thread's epilogue, which the C runtime ran from a cancellation handler. The
+  thread stayed registered with the collector, so the next collection scanned a
+  stack that was gone, its mutexes stayed locked, and a channel went on counting
+  it as a receiver.
+- **The collector sees all of the runtime's own references again** — the C
+  runtime kept them in static variables, which the collector scans, and in
+  tables it was told about. The port moved the variables to allocated blocks and
+  left out six tables, so what only they held was freed: the compiler's
+  instructions, node facts and class layouts in a program that uses the compiler
+  as a library, keyword arguments on their way to a method, names of instance
+  variables, and the empty array that `ast_children` returns.
+- **A string whose characters are in use is not collected** — runtime code often
+  keeps only the address of a string's characters while it allocates more, and
+  the collector recognised only the address of the string's block. A collection
+  in between freed the string. The scan of stacks and globals now recognises
+  both.
+- **`Credentials.strong_password` always returns 20 characters** — one password
+  in 25 was cut short: the port drew the upper-case letter from 25 characters,
+  and there are 24 without I and O, so it could draw the end of the string.
 - **Uncaught errors say where again** — since the runtime moved from C to
   Tungsten, a program that died of an uncaught error printed only the message.
   It prints the place (`  --> file:line:col`) and the calls that led there
@@ -57,7 +327,6 @@
   delegate to the interpreter image and failed with "undefined method 'new'
   for nil". The image now takes the mark out after reading it
   (`scripts/test-compiler-image-env.sh`).
-
 - **One shared build store** — build artifacts no longer live in each
   checkout's `build/cache`. Every checkout, worktree and installed toolchain
   reads and writes one store, `~/.tungsten/build` (`TUNGSTEN_HOME/build`;
@@ -117,7 +386,6 @@
   delete them by hand. `scripts/test-build-store.sh`,
   `test-compiler-cache-location.sh`, `test-worktree-compiler-hook.sh`,
   `test-cache-gc.sh`, `test-build-bit-driver.rb`.
-
 - **Arity contracts reach runtime builtins** — methods the runtime implements
   natively through its inline-cache rows (Array#push, String#slice,
   Hash#keys, Int#times, StringBuffer#append, Socket#read, … 121 rows in 11
@@ -138,7 +406,6 @@
   its compiler mirror, or a Core `.w` declaration of the same method disagree.
   `TUNGSTEN_ARITY=off` still disables every check. Parity spec:
   `spec/parity/builtin_arity_spec.w`.
-
 - **Release packages carry their compiler images and are linked and run
   before they are published** — the compiler execs prebuilt images for the
   REPL, `--interpret` and `@gpu` programs and never builds one on launch, but
@@ -213,7 +480,6 @@
   on the destination window, independently of previous focus. Synthetic drops
   use the same callbacks via `gfx_post_event(..., GFX_EV_OPEN, ..., a=1, ..., path)`.
   Non-file URLs and non-opted-in windows reject the drop. Graphics events93 pass.
-
 - **Native menu labels retain concatenated strings** — graphics.m's shared
   string conversion flattens ropes before reading UTF-8. Long Unicode Recent
   filenames/directories and concatenated submenu paths no longer become blank.
@@ -225,7 +491,6 @@
   a resize; Retina drawable dimensions continue to follow the backing scale.
   Arranger's native resize regression checks fixed sidebar pixels at five sizes.
   A live mouse-drag visual check remains unverified. No compiler/core change.
-
 - **`(float expression) ## i64` converts the value, not the operands** — the
   compiled engine pushed a machine-int ascription into the operands of float
   arithmetic, so `(a * ~48000.0) ## i64` computed `trunc(a) * 48000` (0 for
@@ -267,18 +532,17 @@
   off for diagnosis. Pinned in `spec/compiler/int_temp_release_spec.w`,
   `int_contract_reopen_spec.w`, `top_level_release_spec.w` and
   `fresh_heap_release_spec.w`.
-
 - **Compiled programs have a memory ceiling** — with no GC, a leak in a
   compiled program grew until the machine ran out of memory; on macOS that
   ended in a watchdog kernel panic, not an OOM kill. Parallel sweeps leaking
   BigInt temporaries at about 10 GB/s took a 128 GB Mac down three times in one
   night. A runtime thread now samples the process's physical footprint every
-  100 ms and exits with status 137 past `TUNGSTEN_MEMORY_LIMIT` (default `8G`;
-  `off` disables it). A process holding 1 GiB or more also exits when the
+  100 ms and exits with status 137 past `TUNGSTEN_MEMORY_LIMIT` (`off` disables
+  the watch). The limit was `8G` by default at first; since 2026-11-18 there is
+  none unless it is set. A process holding 1 GiB or more also exits when the
   system is down to its last 5% of memory, so many processes that each stay
   under the limit cannot exhaust the machine together. The allocation paths
   are untouched; startup cost is one thread.
-
 - **A parameter named `t0` compiles** — WIRE emitted each parameter as
   `%<name>`, in the one LLVM namespace per function that the compiler's own
   `%t<N>` temporaries share, so `-> run(k, t0, t1)` died in clang with
@@ -292,7 +556,6 @@
   names, so bodies differing only in which unicode parameter they used could
   hash alike and be merged. Pinned in
   `spec/compiler/param_register_namespace_spec.w`.
-
 - **Dynamic method dispatch reaches any arity** — a method with more than
   eight parameters, reached through runtime dispatch (an untyped receiver,
   a parent's self-call a subclass overrides, a class held in a variable, a
@@ -306,7 +569,6 @@
   inline caches. Found in robolab (RunKnotsSkill running RunNaturalSkill's
   nine-argument `step_chunk`). Pinned in
   `spec/compiler/wide_arity_dispatch_spec.w`.
-
 - **Float division by zero is IEEE** — `~1.0 / ~0.0` is `inf`, `-~1.0 / ~0.0` is `-inf`, and `~0.0 / ~0.0` is `nan` on both engines. A unary minus of a float stays a float, so the negated form takes the same `fdiv`.
 - **Currency and quantity division** — `$10.00 / 3` stays currency, `10 m / 2` stays a quantity, and `$10.00 / $2.00` is a decimal ratio.
 - **Date ordering** — `<`, `>`, `<=`, `>=`, and `<=>` compare the packed civil word. `Date` includes `BitOrdered`, whose bit order is that same word.
@@ -334,7 +596,6 @@
   broke `Date.in` and any cross-class call into `Calendar`), and a `[]` on
   the line after a control-flow statement is an empty array literal, not an
   index call on the statement's value.
-
 - **`bin/wit` never compiles on launch** — the REPL and Metal compiler
   images are built by `bin/tungsten build` (new `build-image KIND` compiler
   command, same incremental link cache as any compile) and `--repl` only
@@ -348,7 +609,6 @@
   `wit` (blank Enter after `? date`, then arrows) works again: the nudge
   passed boxed integers to a raw-int leaf, whose tag bits tripped the
   "exceeded the representable year range" guard and killed the REPL.
-
 - **Dates remember civil history without extra bits** — packed `Date` stays a
   Y-M-D-h-m-s tuple. `Date.parse` / `Date.new` accept Sweden's 1712-02-30 and
   Julian century leaps; `23:59:60` only on IERS leap-second dates. Ordinals
@@ -370,14 +630,12 @@
   midnight) and leap-second days at 86401. Ruby `Date.in` autoloads
   calendar constants in the interpreter root env so they survive the
   caller method frame.
-
 - **`Integer#modpow` recognizes two exact Fermat identities** — for the
   BN254 and secp256k1 base-field primes with exponent `p - 1`, it returns
   zero for divisible bases and one otherwise. All modulus/exponent limbs
   are checked; signed and oversized bases retain their existing semantics.
   Added guard-miss regressions and an independent Python-pow oracle. See
   [the MODEXP transfer audit](design/montgomery-entry.md).
-
 - **`Integer#modpow` enters Montgomery form by one division** — the runtime's
   Montgomery ladder (odd moduli of 3 limbs and up) used to compute
   R² = B^2k mod n by a 2k-by-k division and then pay two Montgomery
@@ -389,13 +647,11 @@
   e=65537 10.3 → 7.8 µs, full-width exponents unchanged (runtime
   `bench_powmod`, `make bench-powmod`). Prime testing keeps its full context.
   Spec: `spec/numeric/bigint_powmod_entry_spec.w`.
-
 - **Worktrees inherit the host compiler** — `git worktree add` no longer
   leaves you without `bin/tungsten-compiler`. A post-checkout hook (installed
   by `bin/tungsten doctor`) and a `bin/tungsten` fallback symlink the primary
   checkout's compiler into the new tree. An existing local compiler is never
   replaced.
-
 - **Typed rescue and an error hierarchy** — `rescue e: Class` binds only an
   instance of `Class` or a subclass, `rescue Class` matches without binding,
   and a `begin` may carry several rescue clauses tried in source order; an
@@ -421,7 +677,6 @@
   Typed clauses are a parser desugar, so both engines share one
   implementation. A raise inside a rescue body now runs the begin's `ensure`
   on the compiled engine before propagating, as the interpreter already did.
-
 - **Objects are freed at scope close** — `Cls.new(...)` on a class name now
   lowers to the guarded construct arm (allocate, then call the plain
   initializer worker directly) that `class.new` inside methods already used,
@@ -435,7 +690,6 @@
   pass knows, distinguish "stored" from "returned", and treat any unknown
   call-shaped instruction as retaining its operands; the ownership pass runs
   after them and uses them for every direct call to a source function.
-
 - **Compile-time arity contracts** — a call that passes more arguments than
   the callee declares, or fewer than its required leading parameters, is a
   compile error (`E_LOWER_ARITY`, `tungsten explain E_LOWER_ARITY`) wherever
@@ -509,7 +763,6 @@
   `benchmarks/matmul/metaflip/`; see `TODO.md` for the history purge.
 
 ### Earlier unreleased notes
-
 - **Machine-int annotated params materialize as raw entry slots** — a
   parameter reassigned anywhere in its body with `## i64/u64` now gets a
   raw machine slot at function ENTRY (the representation a local gets from
@@ -523,7 +776,6 @@
   String": the type-class cascade misses core String/Symbol source
   methods (pre-existing gap; other source methods like `reverse` remain
   dynamically unreachable — documented in runtime.c).
-
 - **Annotated reassign of a boxed variable is full-width correct** — a
   `## i64/u64` reassign of an existing parameter or boxed local (e.g.
   inside one branch of an `if`, or an unconditional chain like
@@ -550,7 +802,6 @@
 - Wide-arity (16-param) direct functions with in-body calls pinned by
   spec; dynamic method dispatch keeps its documented 8-argument limit
   (loud error, never corruption).
-
 - **`sleep()` works in compiled binaries** — bare `sleep(duration)` lowers
   to `__w_sleep`, which now exists in the runtime (Int/Float/Decimal
   seconds; `nil` blocks forever; returns the duration). Previously every

@@ -1,11 +1,15 @@
 name: AV pipeline
 on:
   pull_request:
-    paths: ['runtime/runtime.c', 'runtime/runtime.h', 'runtime/quartz.*', 'runtime/media/**', 'core/regex.w', 'core/json.w', 'compiler/lib/loader.w', 'compiler/lib/interpreter/**', 'implementations/ruby/lib/tungsten/parser.rb', 'implementations/ruby/lib/tungsten/interpreter.rb', 'spec/core/file_paths_links_spec.w', 'spec/core/regex_backtracking_depth_spec.w', 'spec/core/json_number_precision_spec.w', 'spec/parity/grouped_ternary_receiver_spec.w', 'spec/parity/typed_default_arguments_spec.w', 'spec/parity/namespaced_superclass_spec.w', 'spec/parity/conditional_nested_capture_spec.w', 'spec/packages/bitfile_namespaces_spec.w', 'compiler/lib/driver/**', 'compiler/lib/lowering/**', 'compiler/lib/parser/**', 'compiler/lib/builtins.w', 'compiler/lib/lowering.w', 'core/media/**', 'apps/studio/**', 'bits/tungsten-av/**', 'bits/tungsten-bit/lib/**', 'bin/bit', 'bin/tungsten', 'scripts/test-bit-commands.py', 'scripts/test-media-malformed.py', 'bin/commands/media.w', 'spec/core/media*', '.github/workflows/av-pipeline.yml']
+    paths: ['core/runtime/**', 'runtime/runtime.h', 'core/regex.w', 'core/json.w', 'compiler/lib/loader.w', 'compiler/lib/interpreter/**', 'implementations/ruby/lib/tungsten/parser.rb', 'implementations/ruby/lib/tungsten/interpreter.rb', 'spec/core/file_paths_links_spec.w', 'spec/core/regex_backtracking_depth_spec.w', 'spec/core/json_number_precision_spec.w', 'spec/parity/grouped_ternary_receiver_spec.w', 'spec/parity/typed_default_arguments_spec.w', 'spec/parity/namespaced_superclass_spec.w', 'spec/parity/conditional_nested_capture_spec.w', 'spec/packages/bitfile_namespaces_spec.w', 'compiler/lib/driver/**', 'compiler/lib/lowering/**', 'compiler/lib/parser/**', 'compiler/lib/builtins.w', 'compiler/lib/lowering.w', 'core/media/**', 'apps/studio/**', 'bits/tungsten-av/**', 'bits/tungsten-bit/lib/**', 'bin/bit', 'bin/tungsten', 'scripts/test-bit-commands.py', 'scripts/test-media-malformed.py', 'bin/commands/media.w', 'spec/core/media*', '.github/workflows/av-pipeline.yml']
   push:
     branches: [main]
-    paths: ['runtime/runtime.c', 'runtime/runtime.h', 'runtime/quartz.*', 'runtime/media/**', 'core/regex.w', 'core/json.w', 'compiler/lib/loader.w', 'compiler/lib/interpreter/**', 'implementations/ruby/lib/tungsten/parser.rb', 'implementations/ruby/lib/tungsten/interpreter.rb', 'spec/core/file_paths_links_spec.w', 'spec/core/regex_backtracking_depth_spec.w', 'spec/core/json_number_precision_spec.w', 'spec/parity/grouped_ternary_receiver_spec.w', 'spec/parity/typed_default_arguments_spec.w', 'spec/parity/namespaced_superclass_spec.w', 'spec/parity/conditional_nested_capture_spec.w', 'spec/packages/bitfile_namespaces_spec.w', 'compiler/lib/driver/**', 'compiler/lib/lowering/**', 'compiler/lib/parser/**', 'compiler/lib/builtins.w', 'compiler/lib/lowering.w', 'core/media/**', 'apps/studio/**', 'bits/tungsten-av/**', 'bits/tungsten-bit/lib/**', 'bin/bit', 'bin/tungsten', 'scripts/test-bit-commands.py', 'scripts/test-media-malformed.py', 'bin/commands/media.w', 'spec/core/media*', '.github/workflows/av-pipeline.yml']
+    paths: ['core/runtime/**', 'runtime/runtime.h', 'core/regex.w', 'core/json.w', 'compiler/lib/loader.w', 'compiler/lib/interpreter/**', 'implementations/ruby/lib/tungsten/parser.rb', 'implementations/ruby/lib/tungsten/interpreter.rb', 'spec/core/file_paths_links_spec.w', 'spec/core/regex_backtracking_depth_spec.w', 'spec/core/json_number_precision_spec.w', 'spec/parity/grouped_ternary_receiver_spec.w', 'spec/parity/typed_default_arguments_spec.w', 'spec/parity/namespaced_superclass_spec.w', 'spec/parity/conditional_nested_capture_spec.w', 'spec/packages/bitfile_namespaces_spec.w', 'compiler/lib/driver/**', 'compiler/lib/lowering/**', 'compiler/lib/parser/**', 'compiler/lib/builtins.w', 'compiler/lib/lowering.w', 'core/media/**', 'apps/studio/**', 'bits/tungsten-av/**', 'bits/tungsten-bit/lib/**', 'bin/bit', 'bin/tungsten', 'scripts/test-bit-commands.py', 'scripts/test-media-malformed.py', 'bin/commands/media.w', 'spec/core/media*', '.github/workflows/av-pipeline.yml']
   workflow_dispatch:
+env:
+  # One compiler image at a time: two at once need more than 8 GB.
+  TUNGSTEN_BUILD_JOBS: 1
+
 permissions:
   contents: read
 jobs:
@@ -16,8 +20,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: python -m pip install -r apps/studio/tools/tw/requirements.txt
@@ -30,7 +34,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: brew install llvm oniguruma openssl@3 zstd ffmpeg
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'

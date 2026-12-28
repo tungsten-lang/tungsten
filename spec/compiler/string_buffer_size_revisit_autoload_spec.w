@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall 'w_strbuf_new'
 # No explicit use. Both compiler-recognized constructor syntax and a native
 # return boundary must load/register StringBuffer before public size dispatch.
 

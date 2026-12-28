@@ -299,7 +299,7 @@ incremental_core_cache_state = {
     i += 1
   safe
 
--> incremental_core_cache_prepare(ast, source_manifest, fast_mode, build_defines, math_mode, no_static_slab, release_mode, auto_closed_world = false)
+-> incremental_core_cache_prepare(ast, source_manifest, fast_mode, build_defines, math_mode, no_static_slab, release_mode, freezes, auto_closed_world = false)
   retain_mark = incremental_core_cache_state[:retain_mark]
   disabled = env("TUNGSTEN_CORE_LOWER_CACHE") == "0"
   if disabled || ast == nil || ast.expressions == nil
@@ -326,6 +326,7 @@ incremental_core_cache_state = {
   key_text << core_abi_field(math_mode)
   key_text << core_abi_field(no_static_slab)
   key_text << core_abi_field(release_mode)
+  key_text << core_abi_field(freezes)
   key_text << core_abi_field(contracts[:types] || auto_closed_world)
   key_text << core_abi_field(contracts[:methods] || auto_closed_world)
   key_text << incremental_core_cache_defines_row(build_defines)
@@ -334,6 +335,11 @@ incremental_core_cache_state = {
   # lowered Core WIRE, its post-pass shape, or its stable symbol names.
   lowering_env = [
     "TUNGSTEN_BOUNDS_CHECKS",
+    "TUNGSTEN_BACKEND",
+    "TUNGSTEN_LOOP_LANES",
+    "TUNGSTEN_REVERSE_LOOPS",
+    "TUNGSTEN_FLOAT_PARAMS",
+    "TUNGSTEN_UNROLL_LOOPS",
     "TUNGSTEN_PARAM_INFER",
     "TUNGSTEN_FREE",
     "TUNGSTEN_DEMOTE_TOP_LEVEL",
@@ -489,11 +495,12 @@ incremental_core_cache_state = {
     while i < keys.size()
       memo[keys[i]] = used[keys[i]]
       i += 1
-  string_texts = []
-  i = 0
-  while i < mod[:strings].size()
-    string_texts.push(mod[:strings][i][:text])
-    i += 1
+  # Only the texts Core lowering asked for. The module already holds the
+  # program's own (its class and method names), and a snapshot that kept them
+  # would put them into every later program with the same Core closure.
+  core_texts = mod[:incremental_core_string_texts]
+  mod[:incremental_core_string_texts] = nil
+  string_texts = core_texts == nil ? [] : core_texts.keys().sort()
   {
     counters: counters,
     reuse_sites: reuse_sites,
@@ -548,6 +555,7 @@ incremental_core_cache_state = {
       raise "incremental Core cache entry has no counter prefix"
     incremental_core_cache_apply_counter_prefix(mod, prefix)
     return nil
+  mod[:incremental_core_string_texts] = {}
   if main_fn != nil && main_fn[:blocks] != nil && main_fn[:blocks].size() > 0
     bidx = main_fn[:blocks].size() - 1
     iidx = main_fn[:blocks][bidx][:instructions].size()

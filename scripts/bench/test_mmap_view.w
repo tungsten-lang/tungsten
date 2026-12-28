@@ -15,7 +15,7 @@ device = metal_device()
 queue = metal_queue(device)
 mv_pipe = metal_pipeline(metal_compile_source(device, read_file(NVFP4_DIR + "nvfp4_matvec.metal")), "nvfp4_matvec")
 
-st = Safetensors.new(LIGHTNING_PATH)
+st = Tungsten:Llama:Safetensors.new(LIGHTNING_PATH)
 
 # OLD path: copy bytes via metal_buffer_write_from_mmap.
 w_desc = st.tensor("model.layers.0.self_attn.q_proj.weight")
@@ -30,7 +30,7 @@ all_bytes = st.mmap.as_u8
 << "all_bytes size=" + all_bytes.size.to_s
 << "w_desc byte_offset=" + w_desc[:byte_offset].to_s + " byte_length=" + w_desc[:byte_length].to_s
 << "all_bytes[0]=" + all_bytes[0].to_s + " all_bytes[100]=" + all_bytes[100].to_s
-<< "all_bytes[w_off]=" + all_bytes[w_desc[:byte_offset]].to_s
+<< "all_bytes\[w_off]=" + all_bytes[w_desc[:byte_offset]].to_s
 small_view = all_bytes[0..7]
 << "small_view (first 8 bytes) size=" + small_view.size.to_s
 w_view = all_bytes[w_desc[:byte_offset]..(w_desc[:byte_offset] + w_desc[:byte_length] - 1)]

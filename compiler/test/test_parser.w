@@ -52,7 +52,7 @@ assert_eq expr[:node], :var
 assert_eq expr[:name], "x"
 
 test "keeps expression type ascriptions occurrence-local"
-ast = parse("identity(value ## f64)\n[value]")
+ast = parse("identity(value ## f64)\n\[value]")
 ascription = ast[:expressions][0][:args][0]
 assert_eq ascription[:node], :type_ascription
 assert_eq ascription[:expression][:node], :var

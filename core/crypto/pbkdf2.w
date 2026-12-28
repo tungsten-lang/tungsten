@@ -3,6 +3,7 @@
 # accept String or ByteArray.
 
 use core/crypto/backend
+use core/crypto/hmac
 
 in Crypto
 

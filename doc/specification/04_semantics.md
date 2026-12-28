@@ -79,6 +79,38 @@ Hashes iterate in **insertion order**, on every conforming engine. This is a gua
 
 Programs may rely on this order; conversely, programs must not rely on any relationship between iteration order and key hash values.
 
+### 4.2.4 Slices of arrays
+
+Indexing an array with a range answers a _slice_: an array that shares its elements with the original. A write to either shows in the other, on every engine and for boxed, typed and byte arrays alike:
+
+    a = [1, 2, 3, 4, 5]
+    s = a[1..3]
+    s[0] = 20                       # a is [1, 20, 3, 4, 5]
+    a[2] = 30                       # s is [20, 30, 4]
+
+The range may also be held in a variable: `r = 1..3` and `a[r]` cut the same slice. A slice of a slice shares with the original too. `dup` answers a copy that shares nothing. A slice of a string is a value of its own.
+
+A slice shows fixed positions of the shared elements, and these rules hold when a size changes:
+
+* A slice that grows (`push`, `unshift`, `insert`, a store past its end) first moves to elements of its own. From then on it shares nothing.
+* A slice that shrinks (`pop`, `shift`, `delete_at`, `clear`) keeps sharing. `delete_at` moves the later elements of the slice down, which the original shows.
+* The original may grow and shrink without losing its slices. When it moves its elements (`unshift`, `insert`, `delete_at`, `sort!`), a slice shows what is at its positions afterwards. An element that the original has popped stays in the slice until something is stored in its place.
+
+`freeze` makes a slice read-only:
+
+    r = a[1..3].freeze
+    r[0] = 9                        # FrozenError: can't modify frozen Array
+    a[1] = 9                        # allowed, and r[0] is 9
+
+`freeze` marks one array, not the shared elements: the original stays writable, and so do its other slices. Freezing the original likewise leaves the slices cut before writable; a slice cut from a frozen array is frozen. `frozen?` tells about the receiver alone. A frozen array raises a `FrozenError` for every store and every method that changes it, also inside a function with a typed array parameter.
+
+Like `Hash#freeze`, it also freezes what the array holds: the arrays and hashes inside, at every depth. With `rows = [[1, 2], [3, 4], [5, 6]]`, `rows[0..1].freeze` freezes the first two rows, which `rows` holds as well. `rows[0] = [7]` is still allowed, `rows[0][0] = 7` is not.
+
+Two limits apply:
+
+* A slice and its original overlap. They **must not** be passed together to a function with typed array parameters that stores into one of them, because such a function may rely on its array parameters being separate. Two slices without a common element are separate.
+* A native function that writes through the address of an array's elements, such as a BLAS routine, a GPU kernel or a raw `ccall`, does not look at the mark.
+
 ## 4.3 Scoping and environments
 
 Names are resolved in an _environment_: a chain of variable maps with a current _self_ (the receiver of the active method).
@@ -94,7 +126,7 @@ Names are resolved in an _environment_: a chain of variable maps with a current 
 | Class / constant | `Name`, `A:B` | Lexical / namespace lookup |
 | Keyword singleton | `self`, `true`, `false`, `nil` | Language-defined |
 
-Assignment to a bare identifier creates or updates a local variable in the current local scope. Reading an unbound local is an error.
+Assignment to a bare identifier creates or updates a local variable in the current local scope. Reading an unbound local is an error, reported before the program runs when the implementation can tell. A number, a space and an unbound word (`5 widgets`) is not such a read: it is a quantity in a unit of that name.
 
 ### 4.3.2 Method scope
 
@@ -108,6 +140,30 @@ On entry to a method:
 6. The value of the last expression, or of an explicit `return`, is the method's result.
 
 Class methods bind `self` to the class object.
+
+#### Array parameters are separate arrays
+
+When a function outside a class declares the types of its parameters and stores into the elements of an array parameter by index, every other array parameter that it uses **must** refer to separate memory. Passing the same array twice, or a slice together with its original, violates this rule:
+
+    -> smooth(out, src, n) (f64[] f64[] i64) i64
+      i = 1
+      while i < n - 1
+        out[i] = (src[i - 1] + src[i + 1]) / ~2.0
+        i += 1
+      0
+
+    smooth(b, a, n)                 # two arrays
+    smooth(a[0..9], a[10..19], 10)  # two parts without a common element
+    smooth(a, a, n)                 # error
+
+An implementation may therefore keep an element of `src` in a register, or compute several elements at once, while the function stores into `out`. The rule covers the parameters themselves. It does not cover
+
+* arrays that the function only reads: `dot(a, a, n)` is valid;
+* a parameter that the function assigns, which may refer to another array by then;
+* stores through another variable. A function that is meant to work in place says so by giving the array a second name (`into = out`) and storing through that;
+* the methods of a class.
+
+A development build and the interpreter raise an `ArgumentError` on entry to the function. It names the function and both parameters. A `--release` build does not check, and the result of such a call is undefined.
 
 ### 4.3.3 Blocks and closures
 
@@ -320,7 +376,9 @@ A top-level expression that is not a definition is evaluated for its side effect
 
 ## 4.10 Errors
 
-Errors raised with `raise`, or by the system (type errors, undefined methods, division by zero under trap modes, and so on), propagate until rescued or until they become fatal. Fatal errors terminate the program with a non-zero status unless a rescuable fatal handler is installed (see _Introduction_ for the taxonomy of fatal / rescuable / non-fatal errors).
+Errors raised with `raise`, or by the system (type errors, undefined methods, integer division by zero, and so on), propagate until rescued or until they become fatal. Fatal errors terminate the program with a non-zero status unless a rescuable fatal handler is installed (see _Introduction_ for the taxonomy of fatal / rescuable / non-fatal errors).
+
+Dividing an integer by the integer zero, with `/`, `%`, their compound assignments or `divmod`, raises `ZeroDivisionError` at every integer type and in every overflow mode. Dividing a `Float` by zero does not: it gives an infinity or NaN.
 
 A strictly conforming program **must not** rely on the precise text of system error messages.
 

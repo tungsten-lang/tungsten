@@ -971,9 +971,10 @@ AC3_TAB = [nil]
   n
 
 -> ac3_fcopy(dst, doff, src, soff, n) (f64[] i64 f64[] i64 i64) i64
+  into = dst  # dst may be another part of src
   i = 0 ## i64
   while i < n
-    dst[doff + i] = src[soff + i]
+    into[doff + i] = src[soff + i]
     i += 1
   n
 

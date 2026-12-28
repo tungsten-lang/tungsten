@@ -38,8 +38,8 @@ system_prompt = "You are a Tungsten programming language expert. Write valid Tun
   out = out.replace("\t", "\\t")
   out
 
-# Build JSON without "[" inside double-quoted literals (that is string interpolation).
-lb = "["
+# A "[" in a string starts an interpolation unless it is escaped.
+lb = "\["
 rb = "]"
 lc = "{"
 rc = "}"

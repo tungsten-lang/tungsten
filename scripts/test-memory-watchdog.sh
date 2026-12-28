@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Check the compiled runtime's optional per-process watchdog limit.
+# Check the runtime's memory watch (core/runtime/memory_watch.w): the optional
+# per-process limit, in compiled programs, the interpreter and the compiler, and
+# the check for a machine that is nearly out of memory. Takes about 10 seconds.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
+export BIT_HOME="$root/bits"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/tungsten-memory-watch.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -29,6 +32,52 @@ if [ "$status" -ne 137 ] || ! grep -q 'memory limit exceeded' "$tmp/limited.err"
   exit 1
 fi
 printf 'PASS: optional memory watchdog limit\n'
+
+# Real growth: 8 MB every 20 ms, 400 MB at most, so that the test stays harmless
+# when the watch does not work.
+cat >"$tmp/grow.w" <<'EOF'
+if argv().size > 0
+  Process.memory_limit = argv()[0].to_i * 1048576
+keep = []
+i = 0
+while i < 50
+  a = i64[1000000]
+  j = 0
+  while j < 1000000
+    a[j] = j
+    j += 512
+  keep.push(a)
+  i += 1
+  # The interpreter has no sleep.
+  start = clock
+  while clock - start < 0.02
+    j += 1
+<< "kept [keep.size] blocks"
+EOF
+"$root/bin/tungsten" -o "$tmp/grow" "$tmp/grow.w" >"$tmp/build.out" 2>&1
+
+# expect_status STATUS TEXT NAME [VAR=value ...] COMMAND...
+expect_status() {
+  local expected="$1" text="$2" name="$3" observed=0
+  shift 3
+  env -u TUNGSTEN_MEMORY_LIMIT "$@" >"$tmp/growth.out" 2>&1 || observed=$?
+  if [ "$observed" != "$expected" ] || ! grep -q "$text" "$tmp/growth.out"; then
+    printf 'FAIL: %s: expected status %s and "%s", got %s\n' "$name" "$expected" "$text" "$observed" >&2
+    tail -n 5 "$tmp/growth.out" >&2
+    exit 1
+  fi
+  printf 'PASS: %s\n' "$name"
+}
+expect_status 0 'kept 50 blocks' 'growth without a limit' "$tmp/grow"
+expect_status 0 'kept 50 blocks' 'growth within the limit' TUNGSTEN_MEMORY_LIMIT=2G "$tmp/grow"
+expect_status 137 'memory limit exceeded' 'growth past the limit' TUNGSTEN_MEMORY_LIMIT=200M "$tmp/grow"
+expect_status 137 'memory limit exceeded' 'growth past Process.memory_limit' "$tmp/grow" 200
+expect_status 137 'memory limit exceeded' 'growth in the interpreter' \
+  TUNGSTEN_MEMORY_LIMIT=300M "$root/bin/tungsten" run --interpret "$tmp/grow.w"
+# The compiler itself holds more than 32 MB long before it is done.
+printf '\n# %s\n' "$tmp" >>"$tmp/grow.w"
+expect_status 137 'memory limit exceeded' 'the compiler past the limit' \
+  TUNGSTEN_MEMORY_LIMIT=32M "$root/bin/tungsten" -o "$tmp/grow2" "$tmp/grow.w"
 
 if [ "$(uname -s)" = Darwin ]; then
   # Exercise the real watchdog with synthetic process readings. Neither this

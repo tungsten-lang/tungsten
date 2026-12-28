@@ -1,4 +1,4 @@
-# spec: compiled slow
+# spec: slow
 # Exact homogeneous-map identities and certified canonical-height tails.
 
 use algebra

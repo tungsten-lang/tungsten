@@ -68,7 +68,7 @@
         return -1
       if recv > other
         return 1
-      return 0
+      return recv == other ? 0 : nil
 
     # Universal: .class returns the class object; .class_name returns
     # the class name string. Mirrors the compiled-path intercept in
@@ -165,6 +165,10 @@
     # values and containers to the same structural/identity split used by the
     # compiled dispatcher instead of executing a bodyless Core declaration.
     if name == "hash" && args.size() == 0
+      # An object hashes by identity. Its record here is a Hash that leads to
+      # its class and every class above it, so a structural hash never ends.
+      if type(recv) == "Hash" && recv[:rt] == :object
+        return ccall("w_method_call", ccall("w_int", wvalue_bits(recv)), "hash", [])
       return ccall("w_method_call", recv, "hash", [])
 
     # String/Symbol#to_sym remains a native String IC. Mirror it directly:
@@ -502,29 +506,13 @@
 
     # Index operators. Arrays need Ruby `[]` semantics the tree-walker's host
     # `recv[idx]` does not reproduce here: a negative index wraps from the end
-    # and a Range argument returns a sub-array slice (both work on the compiled
-    # path via w_array_get / a runtime slice, but returned nil/empty under -e).
+    # and a Range argument returns a view, of the same element type, from the
+    # helper that compiled code calls.
     if name == "\[]"
       if type(recv) == "Array" && args.size() == 1
         idx = args[0]
         if type(idx) == "Hash" && idx.has_key?(:rt) && idx[:rt] == :range
-          asz = recv.size()
-          af = idx[:from]
-          af = af < 0 ? af + asz : af
-          # Unbounded upper (`a[n..]` / `a[n...]`) runs through the end; the
-          # `...` exclusivity only trims an EXPLICIT upper bound, so it must not
-          # apply when there is none.
-          if idx[:to] == nil
-            at = asz - 1
-          else
-            at = idx[:to] < 0 ? idx[:to] + asz : idx[:to]
-            at = idx[:exclusive] == true ? at - 1 : at
-          out = []
-          k = af
-          while k <= at && k < asz
-            out.push(recv[k]) if k >= 0
-            k += 1
-          return out
+          return ccall("w_array_view_range", recv, idx[:from], idx[:to], idx[:exclusive] == true)
         if type(idx) == "Int" && idx < 0
           nidx = idx + recv.size()
           return nil if nidx < 0
@@ -573,7 +561,37 @@
       if args.size() == 1 && name == "gcd"
         return ccall("w_method_call", recv, "" + name, args)
 
-    raise_typed("NoMethodError", "undefined method '[name]' for [w_to_s(recv)]")
+    raise_typed("NoMethodError", undefined_method_message(recv, name))
+
+  # As compiled programs say it (w_method_dispatch in core/runtime/objects.w).
+  -> undefined_method_message(recv, name)
+    names = []
+    label = w_type_name(recv)
+    w_class = nil
+    tag = type(recv) == "Hash" && recv.has_key?(:rt) ? recv[:rt] : nil
+    methods = :methods
+    if tag == :class
+      label = "class " + recv[:name]
+      w_class = recv
+      methods = :class_methods
+      names.push("new")
+    elsif tag == :object
+      w_class = recv[:w_class]
+      label = w_class[:name]
+    elsif tag == :range
+      label = "Range"
+    elsif tag == nil
+      builtin = ccall("w_builtin_method_names", recv)
+      names = builtin.split(" ") if builtin != nil
+      w_class = primitive_runtime_class(recv)
+    while w_class != nil
+      table = w_class[methods]
+      if table != nil
+        table.keys().each -> (key)
+          names.push(key)
+      w_class = w_class[:superclass]
+    # Of equally close names the alphabetically first, as in compiled programs.
+    "undefined method '" + name + "' for " + label + closest_name_help(name, names.sort())
 
   -> primitive_runtime_class(recv)
     class_name = nil
@@ -917,6 +935,23 @@
         guard += 1
       i += 1
     expected
+
+  # Compiled code for a top-level function may assume that arrays it stores
+  # into share no memory with its other arrays (array_params.w), so report it
+  # here as well.
+  -> check_array_params(method, params, param_types, env)
+    pairs = method[:array_param_conflicts]
+    if pairs == nil
+      pairs = array_param_conflicts(params, param_types, method[:body])
+      pairs = [] if pairs == nil
+      method[:array_param_conflicts] = pairs
+    i = 0
+    while i < pairs.size()
+      a_name = ast_get(params[pairs[i][0]], :name).to_s()
+      b_name = ast_get(params[pairs[i][1]], :name).to_s()
+      ccall("w_array_params_check", env.get(a_name), env.get(b_name), method[:name].to_s(), a_name, b_name)
+      i += 1
+    nil
 
   # `a` is at least as specific as `b` when each declared type is the same as,
   # or a subclass of, `b`'s — so `(Vector)` beats `(Number)` for a Vec3
@@ -1274,6 +1309,7 @@
     method_env.define("__block__", nil)
     @self_stack.push(recv)
     @method_stack.push(method)
+    call_node = @at_node
     fid = @next_return_frame
     @next_return_frame += 1
     @return_frames.push(fid)
@@ -1411,6 +1447,9 @@
           recv[:ivars]["@" + ast_get(param, :name)] = value
         i += 1
 
+      if m_param_types != nil && method[:w_class] == nil
+        check_array_params(method, params, m_param_types, method_env)
+
       # Bind block
       if block != nil
         method_env.define("__block__", block)
@@ -1428,6 +1467,9 @@
           # frame again, which made exceptions raised by interpreted methods
           # disappear as a nil return value.
           pending_error = err
+          # A standard library method failed: report the call to it.
+          if core_node?(@at_node)
+            @at_node = call_node
     ensure
       @method_stack.pop()
       @self_stack.pop()
@@ -1473,6 +1515,18 @@
       collect_free_vars(ast_get(node, :value), vars, seen)
       collect_free_vars(ast_get(node, :target), vars, seen)
       return nil
+    if t == :multi_assign
+      collect_free_vars(ast_get(node, :value), vars, seen)
+      ast_get(node, :targets).each -> (target)
+        if is_ast_node?(target) && ast_kind(target) == :var
+          seen[ast_get(target, :name)] = true
+      return nil
+    if t == :begin && ast_get(node, :rescue_var) != nil
+      collect_free_vars(ast_get(node, :body), vars, seen)
+      seen[ast_get(node, :rescue_var)] = true
+      collect_free_vars(ast_get(node, :rescue_body), vars, seen)
+      collect_free_vars(ast_get(node, :ensure_body), vars, seen)
+      return nil
     if t == :string_interp
       parts = ast_get(node, :parts)
       i = 0
@@ -1486,8 +1540,9 @@
     # skipped :node/:op/:name/:exclusive keys explicitly — those carry
     # primitives (kind sym, op sym, identifier name, range exclusive
     # flag), not children, and ast_children() already excludes them
-    # by walking only Hash/Array slot values.
-    ast_children(node).each -> (c)
+    # by walking only Hash/Array slot values. The nested form reaches the
+    # key and value pairs of a hash literal.
+    ast_children_nested(node).each -> (c)
       collect_free_vars(c, vars, seen)
     nil
 

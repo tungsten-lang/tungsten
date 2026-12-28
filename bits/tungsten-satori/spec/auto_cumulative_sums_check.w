@@ -51,6 +51,6 @@ use proof_source
       raise "cumulative sum used unsupplied user axioms"
     session.run_source("+ marked_total (n : ℕ) : partial_total n = sum_below n input_term := by auto \[total_base, total_step]\n")
     th = session.theorems["marked_total"]
-    if th == nil || th.hyps.size != 0 || th.tags != ["axiom:total_base", "axiom:total_step"]
+    if th == nil || th.hyps.size != 0 || th.tags != ["axiom:total_base", "axiom:total_step", "oracle:ring"]
       raise "cumulative sum lost its base or step tag"
   << "Automatic cumulative sums passed: " + suffix

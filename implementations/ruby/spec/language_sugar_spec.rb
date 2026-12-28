@@ -141,7 +141,7 @@ RSpec.describe "language sugar" do
 
   describe "implicit construction from the receiver class" do
     it "wraps N>1 args to a one-param method in receiver.class.new" do
-      expect(output(<<~CODE)).to eq("5.0")
+      expect(output(<<~CODE)).to eq("5")
         + Point
           -> new(@x, @y) ro
 

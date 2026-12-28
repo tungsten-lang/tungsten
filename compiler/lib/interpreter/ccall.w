@@ -412,6 +412,17 @@
       if args.size() != 1
         raise "w_cpu_count expects no arguments"
       return ccall("w_cpu_count")
+    when "w_memwatch_get_footprint"
+      return ccall("w_memwatch_get_footprint")
+
+    when "w_memwatch_get_limit"
+      return ccall("w_memwatch_get_limit")
+
+    when "w_memwatch_set_limit"
+      if args.size() != 2
+        raise "w_memwatch_set_limit expects one argument"
+      return ccall("w_memwatch_set_limit", args[1])
+
     when "w_physical_memory_bytes"
       if args.size() != 1
         raise "w_physical_memory_bytes expects no arguments"
@@ -424,6 +435,10 @@
       # details (`w_to_s(nil) == ""`); `<<` uses to_s, not inspect.
       value = args[1]
       if type(value) == "Hash" && value.has_key?(:rt) && value[:rt] == :object
+        # The to_s of an object made by `Float.new` asks for its own text.
+        asking = @method_stack.last()
+        if asking != nil && asking[:name] == "to_s" && wvalue_bits(current_self()) == wvalue_bits(value)
+          return "#<" + value[:w_class][:name] + ">"
         return w_to_s(value)
       return ccall("w_to_s", value)
     when "w_rational_numerator"
@@ -1020,6 +1035,9 @@
     # AVFoundation), which only compiled programs link.
     if cname.starts_with?("w_media_")
       raise "media is compiled-only: [cname] belongs to the VideoToolbox/AVFoundation bridge (runtime/media), which the tree-walking interpreter cannot call; run the program compiled (bin/tungsten file.w) instead of with --interpret"
+    # core/credentials: AuthenticationServices and the Keychain.
+    if cname.starts_with?("w_cred_")
+      raise "credentials is compiled-only: [cname] belongs to the AuthenticationServices and Keychain bridge, which the tree-walking interpreter cannot call; run the program compiled (bin/tungsten file.w) instead of with --interpret"
     raise "Unsupported ccall '[cname]' in interpreter"
 
   -> interpreted_thread?(value)
@@ -1230,26 +1248,6 @@
       return count
 
     raise "Unsupported ccall_nobox '[cname]' in interpreter"
-
-  # Familiar names from other languages, mapped to the Tungsten idiom — only
-  # consulted after every real lookup has failed. (The lowering pass keeps its
-  # own copy for unknown compiled calls; use-order separates the two files.)
-  -> foreign_name_hint(name)
-    case name
-      "console" => "Tungsten prints with `<<`: << expression"
-      "fmt" => "Tungsten prints with `<<`: << expression"
-      "System" => "Tungsten prints with `<<`: << expression"
-      "std" => "Tungsten prints with `<<`: << expression"
-      "len" => "length is a method: value.size()"
-      "elif" => "Tungsten spells it `elsif`"
-      "lambda" => "blocks are written with `->`: list.map -> item * 2"
-      "require" => "Tungsten imports with `use`: use core/tensor"
-      "import" => "Tungsten imports with `use`: use core/tensor"
-      "null" => "Tungsten's missing value is `nil`"
-      "None" => "Tungsten's missing value is `nil`"
-      "True" => "Tungsten booleans are lowercase: true"
-      "False" => "Tungsten booleans are lowercase: false"
-      => nil
 
   -> callable?(name)
     # Paren-less block-presence queries arrive as bare :var nodes; route them

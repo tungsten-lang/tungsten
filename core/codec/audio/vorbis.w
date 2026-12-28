@@ -541,10 +541,11 @@ VB_CHMAP = [[0], [0, 1], [0, 2, 1], [0, 1, 2, 3], [0, 2, 1, 3, 4], [0, 2, 1, 5, 
   0
 
 -> vb_coupling(m, mo, a, ao, n) (f64[] i64 f64[] i64 i64) i64
+  into = a  # a may be another part of m
   j = 0 ## i64
   while j < n
     mv = m[mo + j]
-    av = a[ao + j]
+    av = into[ao + j]
     nm = mv
     na = av
     if mv > ~0.0
@@ -562,7 +563,7 @@ VB_CHMAP = [[0], [0, 1], [0, 2, 1], [0, 1, 2, 3], [0, 2, 1, 3, 4], [0, 2, 1, 5, 
         na = mv
         nm = mv - av
     m[mo + j] = nm
-    a[ao + j] = na
+    into[ao + j] = na
     j += 1
   0
 

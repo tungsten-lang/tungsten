@@ -7,9 +7,10 @@ REAL_CC="${REAL_CC:-$(command -v clang)}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tungsten-compile-profiles.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT INT TERM
 
-# Every pin below is about the flags a PROFILE selects, so an ambient backend
-# override must not stand in for them.
-unset TUNGSTEN_CLANG_OPT TUNGSTEN_LINK_CACHE
+# Each profile is a set of flags for the backend that links the program: Cinder
+# by default, clang with TUNGSTEN_BACKEND=clang. Both are pinned here, so an
+# ambient backend or override must not stand in for them.
+unset TUNGSTEN_CLANG_OPT TUNGSTEN_LINK_CACHE TUNGSTEN_BACKEND
 
 printf '<< "profile probe"\n' >"$TMP/probe.w"
 cat >"$TMP/trace-cc" <<'SH'
@@ -18,30 +19,45 @@ set -euo pipefail
 printf '%s\n' "$*" >>"$TRACE_FILE"
 exec "$REAL_CC" "$@"
 SH
-chmod +x "$TMP/trace-cc"
+# The driver starts Cinder as `env NAME=VALUE... bits/tungsten-cinder/bin/cinder
+# compile ...`, so an `env` first on PATH sees every Cinder command line.
+mkdir "$TMP/shim"
+cat >"$TMP/shim/env" <<'SH'
+#!/bin/bash
+case " $* " in
+  *"/cinder compile "*) printf '%s\n' "$*" >>"$TRACE_FILE" ;;
+esac
+exec /usr/bin/env "$@"
+SH
+chmod +x "$TMP/trace-cc" "$TMP/shim/env"
 
 # traced NAME CACHE COMMAND...: run the compiler with a tracing C compiler.
 # Every clang invocation lands in $TMP/NAME.trace, one command line per line;
 # the last line is the link. Cases that name the same CACHE share its runtime
-# archives and bitcode bundles, so the C runtime is compiled once per distinct
-# flag set, not once per case. TUNGSTEN_INCREMENTAL=0 turns the binary caches
-# off, so every case still runs its own link.
+# archive. TUNGSTEN_INCREMENTAL=0 turns the binary caches off, so every case
+# still runs its own link.
 traced() {
   local name="$1" cache="$2"
   shift 2
   : >"$TMP/$name.trace"
   TRACE_FILE="$TMP/$name.trace" REAL_CC="$REAL_CC" \
-    TUNGSTEN_CC="$TMP/trace-cc" \
+    TUNGSTEN_BACKEND=clang TUNGSTEN_CC="$TMP/trace-cc" \
     TUNGSTEN_CACHE_DIR="$TMP/cache-$cache" \
     TUNGSTEN_INCREMENTAL=0 \
     "$COMPILER" "$@" >"$TMP/$name.build"
 }
 
-link_of() { tail -n 1 "$TMP/$1.trace"; }
+# cinder_traced NAME COMMAND...: the same for the default backend's command.
+cinder_traced() {
+  local name="$1"
+  shift
+  : >"$TMP/$name.trace"
+  TRACE_FILE="$TMP/$name.trace" PATH="$TMP/shim:$PATH" \
+    TUNGSTEN_CACHE_DIR="$TMP/cache-cinder" TUNGSTEN_INCREMENTAL=0 \
+    "$COMPILER" "$@" >"$TMP/$name.build"
+}
 
-# The clang command that compiled runtime.c in this case, or nothing when the
-# case reused a cached archive or bundle.
-runtime_compile_of() { grep -E -- ' -c .*/runtime\.c( |$)' "$TMP/$1.trace" || true; }
+link_of() { tail -n 1 "$TMP/$1.trace"; }
 
 has() { grep -Eq -- "(^| )$2( |$)" <<<"$1"; }
 
@@ -75,89 +91,109 @@ no_lto_anywhere() {
   fi
 }
 
-no_runtime_compile() {
-  if [[ -n "$(runtime_compile_of "$1")" ]]; then
-    printf '%s recompiled the runtime instead of reusing %s:\n%s\n' \
-      "$1" "$2" "$(runtime_compile_of "$1")" >&2
-    exit 1
-  fi
-}
-
 runs() { [[ "$("$1")" == "profile probe" ]] || { printf '%s did not run\n' "$1" >&2; exit 1; }; }
 
 ANY_LTO='-flto(=[a-z]+)?'
-ARCHIVE='/runtime-native-[0-9a-f]+\.a'
-BUNDLE='/runtime-lto-[0-9a-f]+/'
+ARCHIVE='/runtime-w-clang-[0-9a-f]+\.a'
 
-# ── Profiles of a single compile ────────────────────────────────────────────
-# default: -O3 with symbols, cached native runtime archive, no LTO.
-traced default native compile --out "$TMP/default" "$TMP/probe.w"
-default_link="$(link_of default)"
-expect 'default link' "$default_link" +-O3 +-g --O0 --DNDEBUG "-$ANY_LTO" "+~$ARCHIVE" "-~$BUNDLE"
-expect 'default runtime' "$(runtime_compile_of default)" +-O3 +-g "-$ANY_LTO"
+# ── Cinder, the default backend ─────────────────────────────────────────────
+# default: symbols and no LTO, at Cinder's own optimization level.
+cinder_traced cinder-default compile --out "$TMP/default" "$TMP/probe.w"
+expect 'cinder default' "$(link_of cinder-default)" +--debug +--no-lto --O0 --O3 ---lto ---full-lto
 runs "$TMP/default"
+cp "$TMP/default" "$TMP/cinder-default"
 
-# --dev: -O0 for the module and its own runtime archive, no LTO.
-traced dev native compile --dev --out "$TMP/dev" "$TMP/probe.w"
-expect 'dev link' "$(link_of dev)" +-O0 +-g --O3 "-$ANY_LTO" "+~$ARCHIVE" "-~$BUNDLE"
-expect 'dev runtime' "$(runtime_compile_of dev)" +-O0 "-$ANY_LTO"
+# --dev: -O0, no LTO.
+cinder_traced cinder-dev compile --dev --out "$TMP/dev" "$TMP/probe.w"
+expect 'cinder dev' "$(link_of cinder-dev)" +-O0 +--debug +--no-lto --O3 ---lto
 runs "$TMP/dev"
 
-# --release: -O3, no dev checks, and whole-program ThinLTO. The runtime side is
-# a cached bitcode bundle compiled with the same -flto=thin the link passes: a
-# link without the flag would quietly codegen that bitcode without LTO, and
-# bitcode without an LTO link is paid for and never used.
-#
-# The batch goes first, on a cold cache and with two inputs so the links run
-# in parallel workers: the parent resolves the bundle once, every link carries
-# the flag, and no worker compiles the runtime again.
-printf '<< "profile probe"\n' >"$TMP/probe2.w"
-traced batch-release lto compile-batch --release "$TMP/probe.w" "$TMP/probe2.w"
-batch_release_links="$(grep -E -- '/probe2?\.wc$' "$TMP/batch-release.trace")"
-[[ "$(wc -l <<<"$batch_release_links" | tr -d ' ')" == 2 ]] ||
-  { printf 'batch --release: expected two links:\n%s\n' "$batch_release_links" >&2; exit 1; }
-while IFS= read -r batch_link; do
-  expect 'batch --release link' "$batch_link" +-O3 +-DNDEBUG +-flto=thin --flto=full --g "+~$BUNDLE" "-~$ARCHIVE"
-done <<<"$batch_release_links"
-batch_release_runtime="$(runtime_compile_of batch-release)"
-[[ "$(wc -l <<<"$batch_release_runtime" | tr -d ' ')" == 1 ]] ||
-  { printf 'batch --release: expected one runtime compile:\n%s\n' "$batch_release_runtime" >&2; exit 1; }
-expect 'batch --release runtime' "$batch_release_runtime" +-O3 +-DNDEBUG +-flto=thin
-runs "$TMP/probe.wc"
-runs "$TMP/probe2.wc"
-
-# A single --release compile is the same contract and shares that bundle.
-traced release lto compile --release --out "$TMP/release" "$TMP/probe.w"
-expect 'release link' "$(link_of release)" +-O3 +-DNDEBUG +-flto=thin --flto=full --g --O0 "+~$BUNDLE" "-~$ARCHIVE"
-no_runtime_compile release 'the batch bundle'
+# --release: -O3, no dev checks, and LTO across the program and its runtime.
+cinder_traced cinder-release compile --release --out "$TMP/release" "$TMP/probe.w"
+expect 'cinder release' "$(link_of cinder-release)" +-O3 +--no-debug +--lto ---no-lto ---full-lto --O0
 runs "$TMP/release"
 
-# --release --full-lto: opt-in monolithic full LTO with its own full-LTO bundle.
-traced release-full-lto full-lto compile --release --full-lto --out "$TMP/release-full-lto" "$TMP/probe.w"
-expect 'release --full-lto link' "$(link_of release-full-lto)" +-O3 +-DNDEBUG +-flto=full --flto=thin --g --O0 "+~$BUNDLE" "-~$ARCHIVE"
-expect 'release --full-lto runtime' "$(runtime_compile_of release-full-lto)" +-O3 +-DNDEBUG +-flto=full
-runs "$TMP/release-full-lto"
+cinder_traced cinder-full-lto compile --release --full-lto --out "$TMP/full-lto" "$TMP/probe.w"
+expect 'cinder --release --full-lto' "$(link_of cinder-full-lto)" +-O3 +--no-debug +--full-lto ---no-lto
+runs "$TMP/full-lto"
 
-# --release --no-lto: the release profile on the native archive; no bitcode is
-# built anywhere.
-traced release-no-lto native compile --release --no-lto --out "$TMP/release-no-lto" "$TMP/probe.w"
-expect 'release --no-lto link' "$(link_of release-no-lto)" +-O3 +-DNDEBUG "-$ANY_LTO" "+~$ARCHIVE" "-~$BUNDLE"
-no_lto_anywhere release-no-lto
-runs "$TMP/release-no-lto"
+cinder_traced cinder-no-lto compile --release --no-lto --out "$TMP/no-lto" "$TMP/probe.w"
+expect 'cinder --release --no-lto' "$(link_of cinder-no-lto)" +-O3 +--no-debug +--no-lto ---lto ---full-lto
+runs "$TMP/no-lto"
 
 # --lto outside --release: LTO on the default (checked, symbolized) profile.
-traced lto lto compile --lto --out "$TMP/lto" "$TMP/probe.w"
-expect '--lto link' "$(link_of lto)" +-O3 +-g +-flto --flto=full "+~$BUNDLE" "-~$ARCHIVE"
-expect '--lto runtime' "$(runtime_compile_of lto)" +-O3 +-g +-flto
+cinder_traced cinder-lto compile --lto --out "$TMP/lto" "$TMP/probe.w"
+expect 'cinder --lto' "$(link_of cinder-lto)" +--debug +--lto ---no-lto ---full-lto
 runs "$TMP/lto"
 
-# --release --fast: fast FP belongs to the emitted module. The runtime bundle
-# is the IEEE one --release already built, so nothing is recompiled here.
+cinder_traced cinder-fast compile --release --fast --out "$TMP/fast" "$TMP/probe.w"
+expect 'cinder --release --fast' "$(link_of cinder-fast)" +-O3 +--fast +--lto
+runs "$TMP/fast"
+
+# A release batch links each input in its own worker, on the same profile.
+printf '<< "profile probe"\n' >"$TMP/probe2.w"
+cinder_traced cinder-batch compile-batch --release "$TMP/probe.w" "$TMP/probe2.w"
+batch_links="$(grep -E -- '/probe2?\.wc$' "$TMP/cinder-batch.trace")"
+[[ "$(wc -l <<<"$batch_links" | tr -d ' ')" == 2 ]] ||
+  { printf 'cinder batch --release: expected two links:\n%s\n' "$batch_links" >&2; exit 1; }
+while IFS= read -r batch_link; do
+  expect 'cinder batch --release' "$batch_link" +-O3 +--no-debug +--lto ---no-lto
+done <<<"$batch_links"
+runs "$TMP/probe.wc"
+runs "$TMP/probe2.wc"
+rm -f "$TMP/probe.wc" "$TMP/probe2.wc"
+
+# ── clang ───────────────────────────────────────────────────────────────────
+# Every clang profile links a runtime archive clang builds from core/runtime,
+# and none of them uses LTO: only Cinder optimizes the program and the runtime
+# together. The profiles with debug tables share one archive and the release
+# profiles share one; the two may differ, because a runtime function needs a
+# frame record to appear in an error's list of calls.
+archive_of() { link_of "$1" | grep -Eo "[^ ]*$ARCHIVE" | head -n 1; }
+same_archive() {
+  local archive
+  archive="$(archive_of "$1")"
+  [[ -n "$archive" && "$archive" == "$2" ]] ||
+    { printf '%s links the runtime archive %s, not %s\n' "$1" "$archive" "$2" >&2; exit 1; }
+}
+# default: -O3 with symbols.
+traced default native compile --out "$TMP/default" "$TMP/probe.w"
+default_link="$(link_of default)"
+expect 'default link' "$default_link" +-O3 +-g --O0 --DNDEBUG "+~$ARCHIVE"
+no_lto_anywhere default
+runs "$TMP/default"
+debug_archive="$(archive_of default)"
+
+# --dev: -O0 for the module.
+traced dev native compile --dev --out "$TMP/dev" "$TMP/probe.w"
+expect 'dev link' "$(link_of dev)" +-O0 +-g --O3 "+~$ARCHIVE"
+same_archive dev "$debug_archive"
+no_lto_anywhere dev
+runs "$TMP/dev"
+
+# --release, with and without the LTO switches: -O3 and no dev checks.
+release_archive=""
+for flags in '--release' '--release --full-lto' '--release --no-lto'; do
+  # shellcheck disable=SC2086
+  traced release native compile $flags --out "$TMP/release" "$TMP/probe.w"
+  expect "$flags link" "$(link_of release)" +-O3 +-DNDEBUG --g --O0 "+~$ARCHIVE"
+  release_archive="${release_archive:-$(archive_of release)}"
+  same_archive release "$release_archive"
+  no_lto_anywhere release
+  runs "$TMP/release"
+done
+
+# --release --fast: fast FP belongs to the emitted module. The runtime archive
+# is the IEEE one every other profile links.
 TUNGSTEN_CLANG_OPT='-O3 -ffast-math' \
-  traced release-fast lto compile --release --fast --out "$TMP/release-fast" "$TMP/probe.w"
-expect 'release --fast link' "$(link_of release-fast)" +-O3 +-ffast-math +-flto=thin "+~$BUNDLE"
-no_runtime_compile release-fast 'the release bundle'
+  traced release-fast native compile --release --fast --out "$TMP/release-fast" "$TMP/probe.w"
+expect 'release --fast link' "$(link_of release-fast)" +-O3 +-ffast-math "+~$ARCHIVE"
+same_archive release-fast "$release_archive"
 runs "$TMP/release-fast"
+archives="$(find "$TMP/cache-native" -name 'runtime-w-clang-*.a' | wc -l | tr -d ' ')"
+linked="$(printf '%s\n' "$debug_archive" "$release_archive" | sort -u | wc -l | tr -d ' ')"
+[[ "$archives" == "$linked" ]] ||
+  { printf 'the clang profiles built %s runtime archives and link %s\n' "$archives" "$linked" >&2; exit 1; }
 
 # Ordinary executables have no dynamic ABI. On macOS, explicitly restrict the
 # export trie because the cached native runtime archive contains external C
@@ -186,6 +222,11 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
     exit 1
   fi
   grep -Eq '[[:space:]]_w_add$' "$TMP/jit-host.exports"
+  nm -gU "$TMP/cinder-default" >"$TMP/cinder-default.exports"
+  if grep -Eq '[[:space:]]_w_add$' "$TMP/cinder-default.exports"; then
+    printf 'ordinary Cinder executable exports w_add\n' >&2
+    exit 1
+  fi
 else
   if grep -Eq '(^| )-rdynamic( |$)' <<<"$default_link"; then
     printf 'ordinary executable unexpectedly uses -rdynamic\n' >&2
@@ -207,14 +248,14 @@ fi
 # list and prove the batch linker selects the same explicit O0 profile.
 rm -f "$TMP/probe.wc"
 traced batch-dev native compile-batch --dev --no-lto "$TMP/probe.w"
-expect 'batch --dev link' "$(link_of batch-dev)" +-O0 --O3 "-$ANY_LTO" "+~$ARCHIVE"
+expect 'batch --dev link' "$(link_of batch-dev)" +-O0 --O3 "+~$ARCHIVE"
 [[ -x "$TMP/probe.wc" ]]
 runs "$TMP/probe.wc"
 
 # --no-lto on a release batch: native archive, and no bitcode is compiled.
 rm -f "$TMP/probe.wc"
 traced batch-release-no-lto native compile-batch --release --no-lto "$TMP/probe.w"
-expect 'batch --release --no-lto link' "$(link_of batch-release-no-lto)" +-O3 +-DNDEBUG "-$ANY_LTO" "+~$ARCHIVE"
+expect 'batch --release --no-lto link' "$(link_of batch-release-no-lto)" +-O3 +-DNDEBUG "+~$ARCHIVE"
 no_lto_anywhere batch-release-no-lto
 runs "$TMP/probe.wc"
 

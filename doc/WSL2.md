@@ -21,7 +21,7 @@ guide: <https://learn.microsoft.com/windows/wsl/install>.
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y git clang llvm lld make pkg-config libonig-dev libzstd-dev
+sudo apt-get install -y git clang llvm lld make pkg-config libzstd-dev
 ```
 
 `lld` matters: Tungsten links Linux binaries with `-fuse-ld=lld` (GNU `ld` can't
@@ -29,7 +29,8 @@ read the runtime's LTO-bitcode archive).
 
 ## 3. Install Tungsten
 
-One-liner (clones the repo and builds from source):
+One-liner (builds the latest release from source; `sh -s -- --main` builds the
+development branch):
 
 ```bash
 curl -fsSL https://tungsten-lang.org/install | sh

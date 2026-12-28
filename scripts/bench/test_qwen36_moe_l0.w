@@ -48,7 +48,7 @@ PER_EXPERT_S_BYTES = EXPERT_FFN * (HIDDEN / 16)        # 512 × 128       = 6553
 device = metal_device()
 queue  = metal_queue(device)
 
-st = ShardedSafetensors.new(QWEN36_PATH)
+st = Tungsten:Llama:ShardedSafetensors.new(QWEN36_PATH)
 
 # ---- Pipelines ----
 rms_pipe       = metal_pipeline(metal_compile_source(device, read_file(SHARED_DIR + "rms_norm.metal")), "rms_norm")

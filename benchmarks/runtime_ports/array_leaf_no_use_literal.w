@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled interpreter
 # Deliberately no `use`: a plain literal must schedule Array before its source
 # query leaves are reached. Kept separate so another autoload trigger cannot
 # accidentally mask this one.

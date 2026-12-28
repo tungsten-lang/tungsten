@@ -39,3 +39,5 @@ describe "Adaptive sequential search" ->
     expect(adaptive_histogram(256, 1200, 5, 1, 1000, 0).adaptive_walk).to eq(nil)
     expect(adaptive_histogram(256, 12000, 20, 0, 20, 11000).adaptive_walk[1]).to eq(11)
     expect(adaptive_histogram(8192, 12000, 20, 0, 20, 11000).adaptive_walk).to eq(nil)
+
+spec_summary

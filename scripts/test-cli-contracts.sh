@@ -59,6 +59,45 @@ if "$TUNGSTEN" --check "$INVALID_STR_TYPE" >"$TMP/check-str-type-error.out" 2>&1
 fi
 grep -q 'E_PARSE_INVALID_TYPE_NAME' "$TMP/check-str-type-error.out"
 grep -q "unknown type 'str'.*type is 'string'" "$TMP/check-str-type-error.out"
+
+if "$TUNGSTEN" --check "$ROOT/spec/cli/fold_zero_division.w" >"$TMP/check-fold.out" 2>&1; then
+  printf 'tungsten --check folded a division by zero\n' >&2
+  exit 1
+fi
+grep -q 'cannot fold: division by zero' "$TMP/check-fold.out"
+
+# An undefined name is rejected before the program runs, at the place that reads
+# it, with the closest name in scope. The interpreter and the Ruby
+# implementation reject the same programs with the same message and place.
+# FIXTURE PLACE NAME SUGGESTION
+while read -r fixture place name suggestion; do
+  path="$ROOT/spec/cli/undefined_name_$fixture.w"
+  if "$TUNGSTEN" --check "$path" >"$TMP/undefined.out" 2>&1; then
+    printf 'tungsten --check accepted the undefined name in %s\n' "$path" >&2
+    exit 1
+  fi
+  grep -Eq 'explain E_LOWER_(UNDEFINED|INTERPOLATION)_NAME' "$TMP/undefined.out"
+  grep -Fq "undefined_name_$fixture.w:$place" "$TMP/undefined.out"
+  grep -Eq "^error: Undefined (variable or method|class) '$name'" "$TMP/undefined.out"
+  grep -Fxq "help: did you mean '$suggestion'?" "$TMP/undefined.out"
+  for engine in --interpret --ruby; do
+    if "$TUNGSTEN" run "$engine" "$path" >"$TMP/undefined.out" 2>&1; then
+      printf 'tungsten run %s accepted the undefined name in %s\n' "$engine" "$path" >&2
+      exit 1
+    fi
+    grep -Fq "undefined_name_$fixture.w:$place" "$TMP/undefined.out"
+    grep -Eq "^error: Undefined (variable or method|class) '$name'" "$TMP/undefined.out"
+    grep -Fxq "help: did you mean '$suggestion'?" "$TMP/undefined.out"
+  done
+done <<'CASES'
+operand 6:11 velocty velocity
+compare 4:4 totl total
+interpolation 4:11 totl total
+method 10:8 levle level
+class 7:4 Tnak Tank
+core_class 4:4 Aray Array
+CASES
+
 # An operator after `## T` is hint text; reject it instead of dropping it.
 if "$TUNGSTEN" --check "$HINT_OPERATOR_TAIL" >"$TMP/check-hint-tail.out" 2>&1; then
   printf 'tungsten --check accepted an operator after a type hint\n' >&2
@@ -291,6 +330,21 @@ if "$TUNGSTEN" gpu-bench --backend bogus >"$TMP/gpu-bench-error.out" 2>&1; then
 fi
 grep -q "unsupported backend 'bogus'" "$TMP/gpu-bench-error.out"
 
+# `tungsten sandbox` runs a program with the runtime's gate on. The spec checks
+# what the program sees; the log says what it tried, one JSON line each.
+"$TUNGSTEN" sandbox --log "$TMP/sandbox.log" "$ROOT/spec/core/sandbox_spec.w" >"$TMP/sandbox.out" 2>&1 ||
+  { cat "$TMP/sandbox.out" >&2; exit 1; }
+grep -Fxq '{"sandbox":"block","op":"system","detail":"true"}' "$TMP/sandbox.log"
+grep -Fxq '{"sandbox":"stub","op":"env","detail":"HOME"}' "$TMP/sandbox.log"
+set +e
+"$TUNGSTEN" sandbox "$EXIT_7" >/dev/null 2>&1
+sandbox_status=$?
+set -e
+if [[ "$sandbox_status" -ne 7 ]]; then
+  printf 'tungsten sandbox changed exit 7 to %s\n' "$sandbox_status" >&2
+  exit 1
+fi
+
 # `-o` takes a path with spaces ("/Volumes/2TB NAS/..."), through the Cinder linker and through clang
 # (TUNGSTEN_BACKEND=clang, and every build where bits/tungsten-cinder/bin/cinder is absent): the clang
 # link command once took the path unquoted and clang read "/Volumes/2TB" and "NAS/..." as two inputs.
@@ -313,6 +367,64 @@ for backend in default clang; do
   fi
 done
 
+# Every option the help lists exists: the command line must not answer
+# "Unknown flag" to one of its own documented options. A value option gets a
+# value of the right kind; anything else about the run is not judged here.
+printf '<< 1\n' >"$TMP/opt.w"
+documented=0
+while IFS= read -r option; do
+  flag="${option%% *}"
+  value=()
+  case "$option" in
+    *' EXPRESSION') value=('<< 1') ;;
+    *' N') value=(1) ;;
+    *' CPU') value=(native) ;;
+    *' TRIPLE') value=("$("${TUNGSTEN_CC:-clang}" -print-target-triple)") ;;
+    *' PATH') printf '<plist version="1.0"><dict/></plist>\n' >"$TMP/Info.plist"; value=("$TMP/Info.plist") ;;
+    *' FILE') value=("$TMP/opt-out") ;;
+  esac
+  source=("$TMP/opt.w")
+  case "$flag" in
+    -h|'-?'|--help|--version|--copyright|-e|--eval) source=() ;;
+    # Profiling is a whole flame run, and --portable belongs to `build`.
+    -P|--profile|--portable) continue ;;
+  esac
+  "$TUNGSTEN" "$flag" ${value[@]+"${value[@]}"} ${source[@]+"${source[@]}"} </dev/null >"$TMP/option.out" 2>&1 || true
+  if grep -q '^Unknown flag: ' "$TMP/option.out"; then
+    printf 'tungsten --help lists %s, which the command line rejects\n' "$flag" >&2
+    exit 1
+  fi
+  documented=$((documented + 1))
+done < <(awk '
+  /^OPTIONS$/ { on = 1; next }
+  /^[A-Z]/ { on = 0 }
+  on && /^    (-|    --)[^ ]/ && !/;/ {
+    sub(/^ +/, "")
+    n = split($0, spelling, /, */)
+    split(spelling[n], last, " ")
+    metavar = last[2]
+    for (i = 1; i <= n; i++) {
+      split(spelling[i], word, " ")
+      print word[1] (metavar == "" ? "" : " " metavar)
+    }
+  }
+' "$ROOT/doc/TUNGSTEN.md")
+if [[ "$documented" -lt 30 ]]; then
+  printf 'read only %s options from doc/TUNGSTEN.md\n' "$documented" >&2
+  exit 1
+fi
+
+# A syntax error exits 1, as the help says.
+printf -- '-> f(x\n  x +\n' >"$TMP/syntax.w"
+set +e
+"$TUNGSTEN" "$TMP/syntax.w" >/dev/null 2>&1
+syntax_status=$?
+set -e
+if [[ "$syntax_status" -ne 1 ]]; then
+  printf 'a syntax error exited %s, not the documented 1\n' "$syntax_status" >&2
+  exit 1
+fi
+
 "$TUNGSTEN" debug --help >"$TMP/debug-help.out"
 grep -q '^Usage: tungsten debug' "$TMP/debug-help.out"
 set +e
@@ -325,9 +437,14 @@ set -e
 if [[ "$(uname -s)" == Darwin ]]; then
   [[ -d "$TMP/debug-exit.dSYM" ]]
 fi
+# A program this large is compiled in parts, and clang leaves its symbol bundle
+# to `tungsten debug`.
+"$TUNGSTEN" debug --build-only --output "$TMP/debug-large" \
+  "$ROOT/spec/parity/undefined_methods_spec.w" >"$TMP/debug-large.out" 2>&1 ||
+  { cat "$TMP/debug-large.out" >&2; exit 1; }
 if [[ "$debug_child_status" -ne 7 ]]; then
   printf 'tungsten debug build changed child exit 7 to %s\n' "$debug_child_status" >&2
   exit 1
 fi
 
-printf 'CLI check, GPU preflight, use-cycle, -o path, debug, explain, gpu-bench, and exit-status contracts: ok\n'
+printf 'CLI check, documented options, GPU preflight, use-cycle, -o path, debug, explain, gpu-bench, and exit-status contracts: ok\n'

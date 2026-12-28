@@ -11,6 +11,7 @@ use ./elf64
 use ./ll_parser
 use ./opt_config
 use ./ll_opt
+use ./ll_sites
 use ./lto
 use ./ll_a64_loops
 use ./ll_a64_dot
@@ -20,6 +21,8 @@ use ./ll_a64_add
 use ./ll_a64_sort
 use ./ll_a64_short
 use ./ll_a64_pairs
+use ./ll_a64_vec
+use ./ll_a64_int
 use ./par
 
 # Return `w` in `1..63` if `v == (1 << w) - 1` (low-bit contiguous mask for single-inst `ubfx`), else `0`.
@@ -207,7 +210,7 @@ use ./par
   rw :fn_ir, :mod_info, :is_macho, :opt_cfg, :rodata_buf, :a
   rw :out_arg_bytes, :local_base, :save_off, :save_bytes, :asm_spill_off, :body_frame_bytes
   rw :has_inline_asm, :has_any_call, :has_tls_call, :has_returns_twice, :has_wide128, :omit_frame
-  rw :do_peephole, :do_simd, :has_cssc, :has_fp8, :slot_reg_g, :slot_reg_f, :vec_reg_q, :used_cs_g, :used_cs_f
+  rw :do_peephole, :do_simd, :has_cssc, :has_fp8, :slot_reg_g, :slot_reg_f, :leaf_reg_live, :vec_reg_q, :used_cs_g, :used_cs_f
   rw :blk_labels, :l_epi, :edge_labels, :edge_list
 
   -> new(@fn_ir, @mod_info, @is_macho, @opt_cfg = nil, @rodata_buf = nil)
@@ -225,6 +228,7 @@ use ./par
     @has_tls_call = false
     @has_returns_twice = false
     @has_wide128 = false
+    @whole_vecs = false   # holds vectors of `ll_vec128.w`: `ll_a64_vec.w` gives out the FP registers
     @wide_pairs = nil
     @omit_frame = false
     @do_peephole = @opt_cfg.pass_enabled?("peephole")
@@ -238,6 +242,7 @@ use ./par
     @has_fp8 = @opt_cfg.cpu().has?("fp8")
     @slot_reg_g = {}
     @slot_reg_f = {}
+    @leaf_reg_live = []    # of v25..v31, those with values that live across blocks
     @vec_reg_q = {}
     @used_cs_g = []
     @used_cs_f = []
@@ -407,6 +412,8 @@ use ./par
     wide_phi = false
     tls_phi = false
     needs_frame = false
+    @whole_vecs = whole_vectors?()
+    @pair_fp = false if @whole_vecs
     vi = 0
     while vi < @fn_ir.n_vals
       vt = @fn_ir.val_tys[vi]
@@ -419,7 +426,7 @@ use ./par
       max_phis = blk.phis.size() if blk.phis.size() > max_phis
       pi_t = 0
       while pi_t < blk.phis.size()
-        wide_phi = true if blk.phis[pi_t].ty > LLTY_PTR
+        wide_phi = true if blk.phis[pi_t].ty > LLTY_PTR && !blk.phis[pi_t].whole_vector?()
         prs_t = blk.phis[pi_t].extra
         pk_t = 0
         while pk_t < prs_t.size()
@@ -518,9 +525,10 @@ use ./par
       pool_values = nil
     # Make the fixed address known before coloring. Otherwise its
     # unused live range can evict a real value from x19..x27.
-    if @fn_ir.val_slot == nil || pool_values != nil
+    if @fn_ir.val_slot == nil || pool_values != nil || @whole_vecs
       promote = @opt_cfg.opt_level >= 2 && @opt_cfg.pass_enabled?("reg-promote")
-      ll_assign_stack_slots(@fn_ir, promote, pool_values)
+      homes = @whole_vecs ? assign_vector_registers() : nil
+      ll_assign_stack_slots(@fn_ir, promote, pool_values, homes)
     if pool_values != nil
       @fn_ir.uses_ic = true
       @fn_ir.ic_sym_id = pool_sid
@@ -547,9 +555,11 @@ use ./par
       fast_map = @fn_ir.fast_slots
       # v16 is scratch. Vector loops use v17..v24, so these
       # registers are available only for temporaries confined to one
-      # block. v25..v31 can also hold parameters and PHIs in a leaf.
+      # block. v25..v31 can also hold parameters and PHIs in a leaf,
+      # and in any function the values that no call finds alive.
       # Wide SSA values may occupy the entire vector register pool.
       caller_fp = !@has_wide128 && !@has_tls_call
+      call_free = nil
       local_fp = @fn_ir.fast_fp_slots
       g_cands = []
       f_cands = []
@@ -562,12 +572,16 @@ use ./par
           su = @fn_ir.slot_uses[off]
           g_slot_n += 1
           if fast_map == nil || fast_map[off] == nil
-            g_cands.push([off, su]) if su >= 3
+            g_cands.push([off, su]) if su >= 3 || (su > 0 && @opt_cfg.opt_level >= 2)
         elsif kind_fp == true
           f_slot_n += 1
-          if !@has_inline_asm
+          if !@has_inline_asm && !@whole_vecs
             su = @fn_ir.slot_uses[off]
-            if su >= 3 || (su > 0 && caller_fp && (!@has_any_call || (local_fp != nil && local_fp[off] == true)))
+            local = local_fp != nil && local_fp[off] == true
+            if call_free == nil && !local && !@has_wide128 && (@has_any_call || @has_tls_call) && @opt_cfg.opt_level >= 2
+              call_free = LLA64VecRegs.new(@fn_ir, self, @has_tls_call).call_free_slots()
+              call_free = {} if call_free == nil
+            if su >= 3 || (su > 0 && ((caller_fp && (local || !@has_any_call)) || (call_free != nil && call_free[off] == true)))
               f_cands.push([off, su])
         off += 8
       # A frameless leaf must give every scalar slot a register, including
@@ -629,13 +643,21 @@ use ./par
       if @is_macho && @has_tls_call && !@has_wide128 && !needs_frame && @opt_cfg.opt_level >= 3
         available = tls_caller_saved_slots()
       next_arg = R_X2
+      busy = nil
+      taken = 0
+      if available == 0 && g_cands.size() > 0 && @opt_cfg.opt_level >= 2
+        busy = LLA64IntRegs.new(@fn_ir, self, @has_tls_call).busy_registers(g_cands, @slot_reg_g, pg < 8 ? pg : 8)
       gi = 0
-      while gi < g_cands.size() && @used_cs_g.size() < cs_g_pool.size()
+      while gi < g_cands.size() && (busy != nil || @used_cs_g.size() < cs_g_pool.size())
         off = g_cands[gi][0]
+        free = busy == nil || gi >= busy.size() ? -1 : lla64_free_caller_reg(busy[gi] | taken)
         if available != 0 && next_arg <= arg_limit && (available & (1 << (off >> 3))) != 0
           @slot_reg_g[off] = next_arg
           next_arg += 1
-        else
+        elsif free >= 0
+          @slot_reg_g[off] = free
+          taken = taken | (1 << free)
+        elsif g_cands[gi][1] >= 3 && @used_cs_g.size() < cs_g_pool.size()
           r = cs_g_pool[@used_cs_g.size()]
           @slot_reg_g[off] = r
           @used_cs_g.push(r)
@@ -652,8 +674,9 @@ use ./par
         if caller_fp && local && next_local <= R_D24
           @slot_reg_f[off] = next_local
           next_local += 1
-        elsif caller_fp && (local || !@has_any_call) && next_leaf <= R_D31
+        elsif ((caller_fp && (local || !@has_any_call)) || (call_free != nil && call_free[off] == true)) && next_leaf <= R_D31
           @slot_reg_f[off] = next_leaf
+          @leaf_reg_live.push(next_leaf) if !local
           next_leaf += 1
         elsif next_saved <= R_D15 && f_cands[fi][1] >= 3
           @slot_reg_f[off] = next_saved
@@ -662,39 +685,36 @@ use ./par
         fi += 1
 
     # Promote intra-block call-free `<2 x i64>` (`LLTY_V2I64`) SSA vectors directly to NEON `v16..v31`!
-    if @do_simd && @has_wide128
+    if @do_simd && @has_wide128 && !@whole_vecs
+      # The register belongs to one block. `load_op128` and `store_val128` know it, so within that block any
+      # instruction may use the value.
       v2_def_blk = {}
+      bi = 0
+      while bi < @fn_ir.blocks.size()
+        insts = @fn_ir.blocks[bi].insts
+        ii = 0
+        while ii < insts.size()
+          ins = insts[ii]
+          v2_def_blk[ins.dst] = bi if ins.ty == LLTY_V2I64 && ins.dst >= 0 && (ins.op == :load || ins.op == :and || ins.op == :or || ins.op == :xor)
+          ii += 1
+        bi += 1
       no_qreg = {}
+      buf = []
       bi = 0
       while bi < @fn_ir.blocks.size()
         blk = @fn_ir.blocks[bi]
         blk.phis.each ->(ph)
-          no_qreg[ph.dst] = true if ph.dst >= 0
-          prs = ph.extra
-          pk = 0
-          while pk < prs.size()
-            no_qreg[prs[pk][2]] = true if prs[pk][1] == LLOP_VAL
-            pk += 1
+          ph.extra.each ->(pr)
+            no_qreg[pr[2]] = true if pr[1] == LLOP_VAL
         ii = 0
         while ii < blk.insts.size()
           ins = blk.insts[ii]
-          if ins.dst >= 0 && @fn_ir.val_tys[ins.dst] == LLTY_V2I64
-            if ins.op == :load || ins.op == :and || ins.op == :or || ins.op == :xor
-              v2_def_blk[ins.dst] = bi
-            else
-              no_qreg[ins.dst] = true
-          if ins.op == :extractelement || ins.op == :extractvalue
-            no_qreg[ins.v0] = true if ins.k0 == LLOP_VAL
-          else
-            no_qreg[ins.v0] = true if ins.k0 == LLOP_VAL && v2_def_blk[ins.v0] != nil && v2_def_blk[ins.v0] != bi
-            no_qreg[ins.v1] = true if ins.k1 == LLOP_VAL && v2_def_blk[ins.v1] != nil && v2_def_blk[ins.v1] != bi
-            no_qreg[ins.v2] = true if ins.k2 == LLOP_VAL && v2_def_blk[ins.v2] != nil && v2_def_blk[ins.v2] != bi
-          if ins.extra != nil && (ins.op == :call || ins.op == :intrinsic)
-            ai = 0
-            while ai < ins.extra.size()
-              ca = ins.extra[ai]
-              no_qreg[ca[2]] = true if ca[1] == LLOP_VAL
-              ai += 1
+          cnt = ins.collect_val_uses(buf, -1)
+          j = 0
+          while j < cnt
+            db = v2_def_blk[buf[j]]
+            no_qreg[buf[j]] = true if db != nil && (db != bi || ins.op == :extractelement || ins.op == :extractvalue)
+            j += 1
           ii += 1
         bi += 1
 
@@ -892,7 +912,11 @@ use ./par
 
   # Load 128-bit / `<2 x i64>` operand `(kind, val)` into `(rd_lo, rd_hi)`
   -> load_op128(rd_lo, rd_hi, kind, val)
-    if kind == LLOP_VAL
+    if kind == LLOP_VAL && @vec_reg_q[val] != nil
+      @a.fmov_x_d(rd_lo, @vec_reg_q[val])
+      @a.umov_d_lane1(3, @vec_reg_q[val])
+      @a.fmov_x_d(rd_hi, 3)
+    elsif kind == LLOP_VAL
       off = slot_sp_off(val)
       if off >= 0 && off <= 504 && (off & 7) == 0
         @a.ldp_x(rd_lo, rd_hi, R_SP, off)
@@ -912,7 +936,10 @@ use ./par
 
   -> store_val128(val_id, rs_lo, rs_hi)
     off = slot_sp_off(val_id)
-    if off >= 0 && off <= 504 && (off & 7) == 0
+    if @vec_reg_q[val_id] != nil
+      @a.fmov_d_x(@vec_reg_q[val_id], rs_lo)
+      @a.ins_d_lane1_x(@vec_reg_q[val_id], rs_hi)
+    elsif off >= 0 && off <= 504 && (off & 7) == 0
       @a.stp_x(rs_lo, rs_hi, R_SP, off)
     else
       @a.str_x(rs_lo, R_SP, off, R_X17)
@@ -1020,7 +1047,7 @@ use ./par
     pi = 0
     while pi < phis.size()
       ph = phis[pi]
-      return false if ph.ty != LLTY_I64 && ph.ty != LLTY_PTR
+      return false if ph.ty != LLTY_I64 && ph.ty != LLTY_PTR && !(@whole_vecs && ll_fp_bank?(ph.ty))
       j = 0
       while j < ph.extra.size() && ph.extra[j][0] != pred
         j += 1
@@ -1931,7 +1958,9 @@ use ./par
       dst = slots[ph.dst]
       writes[dst] = nil
       left -= 1
-      if mv[3]
+      if @whole_vecs && mv[3]
+        emit_vec_phi_copy(ph, mv[1], mv[2], save)
+      elsif mv[3]
         rd = save ? R_D1 : dst_reg_fp(ph.dst)
         load_op_fp_any(rd, mv[1], mv[2], ph.ty)
         store_val_f64(ph.dst, rd) if !save
@@ -1946,7 +1975,9 @@ use ./par
           if writes[src] != nil
             ready.push(writes[src])
           elsif pending != nil && src == slots[pending[0].dst]
-            if pending[3]
+            if pending[0].ty == LLTY_V2I64
+              vec_commit(pending[0].dst, R_D1)
+            elsif pending[3]
               store_val_f64(pending[0].dst, R_D1)
             else
               commit_dst64(pending[0].dst, R_X10)
@@ -2023,14 +2054,16 @@ use ./par
           break
         j += 1
       # A TLS resolver uses x12. Keep those edges on the stack path.
-      scalar = ph.ty <= LLTY_PTR && !is_sym_tls_call?(pk, pv)
-      fp = ph.ty == LLTY_F64 || ph.ty == LLTY_F32 || ph.ty == LLTY_F16
+      whole = @whole_vecs && ph.ty == LLTY_V2I64
+      scalar = (ph.ty <= LLTY_PTR || whole) && !is_sym_tls_call?(pk, pv)
+      fp = ph.ty == LLTY_F64 || ph.ty == LLTY_F32 || ph.ty == LLTY_F16 || whole
       same_sl = pk == LLOP_VAL && (fp || ph.ty == LLTY_I64 || ph.ty == LLTY_PTR) && @fn_ir.val_slot[pv] == @fn_ir.val_slot[ph.dst]
       moves.push([ph, pk, pv, fp]) if !same_sl
       pi += 1
     if scalar
       # Small groups can stage every pending copy in a scratch register.
-      return emit_parallel_copies(moves) if moves.size() > 4
+      # d3 may be the home of a value where `ll_a64_vec.w` gave out the registers.
+      return emit_parallel_copies(moves) if moves.size() > 4 || @whole_vecs
       # x13..x15 may hold live SSA values. x9..x12 and d0..d3 are scratch
       # on PHI edges (the frameless leaf path requires zero PHIs).
       mi = 0
@@ -3186,6 +3219,10 @@ use ./par
           ii += consumed
           next
 
+      if @whole_vecs && (op == :vec || ins.ty == LLTY_V2I64 || op == :extractelement)
+        emit_whole_vector(ins)
+        next
+
       if op == :copy
         if ins.ty == LLTY_I128 || ins.ty == LLTY_V2I64 || ins.ty == LLTY_OV64
           load_op128(R_X9, R_X10, ins.k0, ins.v0)
@@ -3314,6 +3351,9 @@ use ./par
               a.ldr_d(rd, rbase, goff)
               store_val_f64(nxt.dst, rd)
               ii += 1; folded_gep = true
+            elsif lty == LLTY_V2I64 && @whole_vecs
+              emit_vec_load(nxt, reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR), goff)
+              ii += 1; folded_gep = true
           elsif nxt.op == :store && nxt.v2 == 0 && nxt.ordering == nil && nxt.k1 == LLOP_VAL && nxt.v1 == ins.dst && !(nxt.k0 == LLOP_VAL && nxt.v0 == ins.dst)
             sty = nxt.ty
             if (sty == LLTY_I64 || sty == LLTY_PTR) && (goff & 7) == 0 && goff <= 32760
@@ -3339,6 +3379,9 @@ use ./par
             elsif sty == LLTY_F64 && (goff & 7) == 0 && goff <= 32760
               rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
               a.str_d(reg_op_fp(R_D0, nxt.k0, nxt.v0, sty), rbase, goff)
+              ii += 1; folded_gep = true
+            elsif sty == LLTY_V2I64 && @whole_vecs
+              emit_vec_store(nxt, reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR), goff)
               ii += 1; folded_gep = true
         if !folded_gep
           if ins.k0 == LLOP_SYM && gep_is_const
@@ -4575,6 +4618,7 @@ use ./par
           if sret_op != nil
             load_op64(R_X8, sret_op[1], sret_op[2], LLTY_PTR)
 
+          a.site = ins.at
           if ins.k0 == LLOP_SYM
             cal_nm = @mod_info.sym_list[ins.v0]
             sym = @is_macho ? ("_" + cal_nm) : cal_nm
@@ -4585,6 +4629,7 @@ use ./par
               a.bl_sym(sym)
           else
             a.blr(R_X16)
+          a.site = nil
 
           if ins.dst >= 0 && ins.ty != LLTY_VOID
             forwarded = @do_peephole && ii < n && forward_scalar?(ins, insts[ii])
@@ -4683,6 +4728,8 @@ use ./par
     ret_i = insts[n - 1]
     call_i = insts[n - 2]
     return false if call_i.op != :call || call_i.ty2 >= 0 || call_i.k0 != LLOP_SYM || call_i.extra == nil || call_i.extra.size() != @fn_ir.n_params
+    # A jump leaves no return address in this function to find the call by.
+    return false if call_i.at != nil
     if ret_i.op == :ret
       return false if ret_i.ty != LLTY_I64 && ret_i.ty != LLTY_PTR
       return false if ret_i.k0 != LLOP_VAL || ret_i.v0 != call_i.dst || (call_i.ty != LLTY_I64 && call_i.ty != LLTY_PTR)
@@ -4857,7 +4904,7 @@ use ./par
       blk = @fn_ir.blocks[bi]
       @a.bind(@blk_labels[bi])
       next if @lowered != nil && @lowered[bi]
-      if @do_simd && blk.insts.size() == 2 && blk.phis.size() > 0 && blk.phis.size() <= 2 && blk.insts[0].op == :icmp
+      if @do_simd && !@whole_vecs && blk.insts.size() == 2 && blk.phis.size() > 0 && blk.phis.size() <= 2 && blk.insts[0].op == :icmp
         pred_count = ll_incoming_counts(@fn_ir.blocks) if pred_count == nil
         if @opt_cfg.opt_level >= 3 && blk.insts[0].k1 == LLOP_IMM
           candidate = nil
@@ -4914,6 +4961,10 @@ use ./par
     rsym = fa.rel_sym[ri]
     rkind = fa.rel_kind[ri]
     radd = fa.rel_add[ri]
+    if rkind == CREL_SITE
+      writer.sites.push([fn_ir.name, fa.rel_off[ri], rsym, radd])
+      ri += 1
+      next
     lla64_mark_ref(ref_syms, ref_wl, rsym)
     if is_macho && rsym.starts_with?("_")
       lla64_mark_ref(ref_syms, ref_wl, rsym.slice(1, cinder_blen(rsym) - 1))
@@ -5287,6 +5338,11 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
     radd = cinder_load64(region, q + 8)
     sid = cinder_load32(region, q + 16)
     rsym = nms[sid]
+    if rkind == CREL_SITE
+      writer.sites.push([fn_name, roff - fn_off, rsym, radd])
+      q += 24
+      ri += 1
+      next
     lla64_mark_ref(ref_syms, ref_wl, rsym)
     if is_macho
       rs2 = stp[sid]
@@ -5387,6 +5443,8 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
   mod_info = ll_scan_module_and_emit_globals(src, writer, is_macho)
   t_p[1] = clock
   src_ptr = cinder_heap_str_ptr(wvalue_bits(src) ## i64)
+  cpu = cfg.cpu()
+  mod_info.whole_vectors = cfg.opt_level >= 2 && cfg.pass_enabled?("simd") && (cpu.arch != "arm64" || cpu.has?("neon"))
   inl_ctx = LLInlineContext.new(src, src_ptr, mod_info, cfg)
   if cfg.opt_level >= 1 && (cfg.pass_enabled?("ipa-sccp") || cfg.lto_enabled?())
     ll_build_ipa_summaries(src, src_ptr, mod_info, inl_ctx, cfg)
@@ -5531,5 +5589,6 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
     if is_macho
       ccall("w_eputs", "\[cinder-profile\] sections (bytes): __text=" + writer.text.len.to_s() + " __const=" + writer.rodata.len.to_s() + " __data_const=" + writer.const_data.len.to_s() + " __data=" + writer.data.len.to_s() + " __bss=" + writer.bss_size.to_s() + " syms=" + writer.sym_names.size().to_s() + " text_relocs=" + writer.text_rel_off.size().to_s())
   cinder_embed_runtime_imports(src, mod_info, writer) if runtime_slice && is_macho
+  ll_emit_site_table(writer, is_macho)
   cfg.print_report("aot-a64") if cfg.print_passes
   writer

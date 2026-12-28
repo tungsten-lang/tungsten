@@ -98,58 +98,19 @@ static int emit_call_op(TcChunk *chunk, const char *name, size_t name_len, size_
          tc_emit_u32(chunk, call_flags, err);
 }
 
-static char *copy_unquoted_string(TcAstValue value, size_t *len_out, TcError *err) {
+// The value of a string node is the string itself: parse_ast.c has taken off
+// the quotes and decoded the escapes. A string may well start and end with a
+// quote of its own ("' and '").
+static char *copy_string_value(TcAstValue value, size_t *len_out, TcError *err) {
   if (value.kind != TC_AST_STRING) {
     tc_error_set(err, "expected AST string");
     return NULL;
   }
-  const char *bytes = value.as.string.bytes;
   size_t len = value.as.string.len;
-  int quoted = len >= 2 &&
-               ((bytes[0] == '"' && bytes[len - 1] == '"') || (bytes[0] == '\'' && bytes[len - 1] == '\''));
-  if (!quoted) {
-    char *copy = tc_heap_string_alloc(len, 0, err);
-    if (!copy) return NULL;
-    if (len > 0) memcpy(copy, bytes, len);
-    *len_out = len;
-    return copy;
-  }
-  if (len >= 2 && ((bytes[0] == '"' && bytes[len - 1] == '"') || (bytes[0] == '\'' && bytes[len - 1] == '\''))) {
-    bytes++;
-    len -= 2;
-  }
-  // Worst-case length is `len` bytes (no escape expansion grows). Allocate
-  // upper-bound, write actual bytes, and store the real length on the
-  // header so consumers see the correct value. The trailing slop in the
-  // flex array is harmless.
   char *copy = tc_heap_string_alloc(len, 0, err);
   if (!copy) return NULL;
-  size_t out_len = 0;
-  for (size_t i = 0; i < len; i++) {
-    if (bytes[i] == '\\' && i + 1 < len) {
-      i++;
-      switch (bytes[i]) {
-        case 'n': copy[out_len++] = '\n'; break;
-        case 'r': copy[out_len++] = '\r'; break;
-        case 't': copy[out_len++] = '\t'; break;
-        case '0': copy[out_len++] = '\0'; break;
-        case '"': copy[out_len++] = '"'; break;
-        case '\'': copy[out_len++] = '\''; break;
-        case '\\': copy[out_len++] = '\\'; break;
-        default:
-          copy[out_len++] = bytes[i];
-          break;
-      }
-    } else {
-      copy[out_len++] = bytes[i];
-    }
-  }
-  copy[out_len] = '\0';
-  // The unescape pass may have produced fewer bytes than the over-
-  // allocated flex array. Patch the TcHeapString header's len so
-  // tc_str_len() reports the actual count.
-  tc_heap_string_header(copy)->len = out_len;
-  *len_out = out_len;
+  if (len > 0) memcpy(copy, value.as.string.bytes, len);
+  *len_out = len;
   return copy;
 }
 
@@ -1628,7 +1589,7 @@ static int compile_expr(TcAstValue node, TcChunk *chunk, TcError *err) {
   if (ast_node_is(node, "string")) {
     TcAstValue *value = ast_get(node, "value");
     size_t len = 0;
-    char *text = value ? copy_unquoted_string(*value, &len, err) : NULL;
+    char *text = value ? copy_string_value(*value, &len, err) : NULL;
     if (!text) return 0;
     return emit_const(chunk, tc_box_string_bytes(text, len, 0), err);
   }

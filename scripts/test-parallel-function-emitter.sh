@@ -63,8 +63,8 @@ if grep -q "function emit workers" "$TMP/debug-serial.log"; then
   exit 1
 fi
 grep -q "function emit workers: 8 deterministic threads" "$TMP/debug-requested.log"
-rg -q 'noinline "disable-tail-calls"="true"' "$TMP/debug-requested.ll"
-rg -q 'uwtable "frame-pointer"="all"' "$TMP/debug-requested.ll"
+grep -Eq 'noinline "disable-tail-calls"="true"' "$TMP/debug-requested.ll"
+grep -Eq 'uwtable "frame-pointer"="all"' "$TMP/debug-requested.ll"
 
 # Process-parallel compile-batch children must not create nested thread teams.
 TUNGSTEN_BATCH_WORKER_PROCESS=1 \

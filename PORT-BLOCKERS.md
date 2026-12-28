@@ -1,3 +1,11 @@
+Every repro below was run again on 2026-12-26 (commit f8397e6c2, compiled and
+interpreted). A heading marked `[fixed]` gives the wanted result on both
+engines now, so its workaround can go; `[open]` still fails as described, and
+`[partly fixed]` says what is left. Two entries had no repro to run and say so.
+The entries keep their original text.
+
+---
+
 # Port blockers (branch port/support)
 
 Language and standard-library defects met while porting the GF(2) support libraries
@@ -6,7 +14,7 @@ with `/Users/erik/tungsten/bin/tungsten` on 2026-09-30 (compiled engine unless s
 None of them blocks the port; each was avoided in the library and the workaround is named.
 `core/`, `compiler/` and `runtime/` were not touched.
 
-## 1. Decimal values order wrongly in Array#sort, min, max, sort_by, and Array#<=>
+## 1. Decimal values order wrongly in Array#sort, min, max, sort_by, and Array#<=> [fixed]
 
 Plain float literals are `Decimal`. `sort`, `min`, `max` and `sort_by` compare them by their
 boxed bits, so the result is unsorted; scalar `<`, `<=>` are right. Cause found by the textx
@@ -22,7 +30,7 @@ work: `w_value_compare` (runtime/runtime.c, around line 54344) has no Decimal ar
 Workaround: `Textx.sort_by` / `sorted` refuse Decimal keys; `Textx.median_pair` sorts with an
 explicit `<=>` block, which compares scalar Decimals correctly.
 
-## 2. `*rest` together with two or more keyword parameters mis-binds
+## 2. `*rest` together with two or more keyword parameters mis-binds [fixed]
 
 Positional arguments slide into the keyword slots and the given keywords are dropped.
 
@@ -36,7 +44,7 @@ Positional arguments slide into the keyword slots and the given keywords are dro
 
 One keyword parameter is fine. Workaround: `Cli#add` takes one primary name and `short:`.
 
-## 3. An optional or keyword parameter before `&` steals the block (instance methods)
+## 3. An optional or keyword parameter before `&` steals the block (instance methods) [fixed]
 
 When the optional argument is omitted the trailing block is bound to it: "expected closure".
 Class methods are not affected.
@@ -52,7 +60,7 @@ Foo.new.run("x") -> 1             # runtime error: expected closure
 Workaround: block-taking instance methods have only required parameters (`Check#raises` and
 `Check#raises_any` are two methods); block-taking class methods may use defaults.
 
-## 4. Typed-signature instance method called from another instance method (implicit self)
+## 4. Typed-signature instance method called from another instance method (implicit self) [fixed]
 
 Calls from outside the object work; a call from a sibling method passes shifted arguments:
 "expected int, got nil".
@@ -73,7 +81,7 @@ v = u8[8]
 Workaround: typed signatures only on class methods (`-> .name(...) (i64) i64`); instance methods
 type their locals with `## i64`.
 
-## 5. `String#to_i(16)` saturates at 2^63-1
+## 5. `String#to_i(16)` saturates at 2^63-1 [fixed]
 
 Base 10 handles any length; base 16 (and presumably other bases) clamps. MFW1 factors are
 hundreds of bits wide.
@@ -85,7 +93,7 @@ hundreds of bits wide.
 
 Workaround: `Textx.parse_hex` reads 60-bit chunks. `x.to_s(16)` on BigInt is correct.
 
-## 6. Instance methods named `string`, `int`, `bool` or `integer` are hijacked
+## 6. Instance methods named `string`, `int`, `bool` or `integer` are hijacked [fixed]
 
 A call without receiver inside the class does not reach the method (it behaves like a
 type-coercion builtin and answers nil). `hash`, `array`, `float`, `text`, `number` are fine.
@@ -101,7 +109,9 @@ type-coercion builtin and answers nil). `hash`, `array`, `float`, `text`, `numbe
 
 Workaround: the JSON writer's methods are `emit_string`, `emit_array`, ...
 
-## 7. NUL bytes: `Integer#chr`, comparison and string literals
+## 7. NUL bytes: `Integer#chr`, comparison and string literals [partly fixed]
+
+Left: `0.chr.size` is still 0, and `"\x41"` is still four characters. Comparison and `sort` see the NUL now.
 
 * `0.chr.size` is 0 (every other code point, surrogates included, gives UTF-8).
 * `<=>`, `sort` and `min` compare with C-string semantics, so a string that starts with a NUL
@@ -121,7 +131,10 @@ a = ccall("w_string_from_byte_array", bytes)    # the only way to build a NUL-ho
 Workaround: `Jsonx.nul_char` builds NUL through `w_string_from_byte_array`; `Jsonx.compare_text`
 orders keys bytewise instead of using `<=>`. Python JSON keys with `\u0000` therefore sort right.
 
-## 8. core `JSON.parse` (core/json.w)
+## 8. core `JSON.parse` (core/json.w) [partly fixed]
+
+Left: an invalid escape, leading zeros, `1.` and trailing garbage are still accepted. `\uXXXX`, surrogate pairs,
+`\b` and `\f` decode now.
 
 Checked on 87 documents whose Python results are known (`spec/fixtures/gf2_support/json/parse_cases.jsonl`):
 it agrees on 63 and differs on 24. Right: integers of any size, key order, repeated keys (last value, first
@@ -138,7 +151,7 @@ Wrong:
 It is also 5x (matmulcatalog table, 131 ms vs 26 ms) to 13x (67 FMM scheme files, 1.55 s vs 0.12 s) slower than
 `Jsonx.loads`. Not fixed in core (out of scope); `Jsonx.loads` replaces it in the toolchain.
 
-## 9. Parser: a parenthesised ternary as the left operand of `+` or `-`
+## 9. Parser: a parenthesised ternary as the left operand of `+` or `-` [fixed]
 
 `(cond ? a : b) - 2` silently drops the `- 2` (a wrong result, no error); `(cond ? a : b) + 2` is a parse error.
 `(a + 1) + 2` and `(c || "d") + "x"` are fine.
@@ -152,7 +165,7 @@ y = (w > 3 ? w : 80) + 2   # error: Unexpected token PLUS(+)
 
 Workaround: assign the ternary to a local first.
 
-## 10. Parser: a bare `return if cond` followed by more statements does not parse
+## 10. Parser: a bare `return if cond` followed by more statements does not parse [fixed]
 
 ```
 -> f(x)
@@ -163,7 +176,7 @@ Workaround: assign the ternary to a local first.
 
 `return nil if x == 0` works. All new code writes `return nil if ...`.
 
-## 11. Compiled: an instance method with nine or more parameters (some keyword) miscompiles
+## 11. Compiled: an instance method with nine or more parameters (some keyword) miscompiles [fixed]
 
 ```
 + K
@@ -175,7 +188,9 @@ Workaround: assign the ternary to a local first.
 Seven keyword parameters (eight in all) work, and 11 positional-only parameters also work.
 Workaround: `Cli#add(name, opts = {})` takes an options Hash.
 
-## 12. Interpreter (`bin/tungsten run --interpret`) differences that keep the new tests native-only
+## 12. Interpreter (`bin/tungsten run --interpret`) differences that keep the new tests native-only [partly fixed]
+
+Left: `__DIR__` in a `use`d file, and boxing a negative double. Blocks reach `&` methods and `Array#unshift` works.
 
 * a method declared with `&` does not receive a trailing block: `t.run ->` + block gives "no block given"
   (`Check#raises` and `Check#raises_any` therefore need the compiled engine);
@@ -184,7 +199,12 @@ Workaround: `Cli#add(name, opts = {})` takes an options Hash.
   so `Floatx.parse("-0.1")` dies interpreted;
 * `Array#unshift` is undefined.
 
-## 13. Smaller findings
+## 13. Smaller findings [partly fixed]
+
+Fixed: `fn` as a variable name, `\d`, `\w` and `(?:...)` in regex literals, `Array#insert`, and `nil.nil?`.
+`first(n)`, `last(n)` and `split(sep, limit)` are now rejected with an arity error instead of ignoring the argument.
+Left: Hash keys that are Arrays, `1 <=> "a"` (it no longer aborts, but answers 0, not nil), `String#match`, and
+`Array#copy` with no argument. The `use core/base64` item was not run again.
 
 * `Array#first(n)` ignores `n`: `[5, 6, 7, 8].first(2)` prints 5 (`take` and `slice` work).
 * Hash keys that are Arrays hash by identity: `h = {}; h[[1, 2]] = :a; h[[1, 2]] = :b; h.size` is 2.
@@ -204,7 +224,10 @@ Workaround: `Cli#add(name, opts = {})` takes an options Hash.
   of 'base64_encode'". Use the autoload for Base64, File and JSON; `use core/crypto/crc32` and
   `core/crypto/sha256` are safe.
 
-## 14. Closures, splats, unwired File builtins (from the fsx/gitx work)
+## 14. Closures, splats, unwired File builtins (from the fsx/gitx work) [partly fixed]
+
+Left: there is no splat at the call site. The other items are fixed; the bracket in a string inside a block now
+raises `NameError` instead of crashing, because `[ab]` interpolates (write `\[ab]`).
 
 * The parameter of an outer block, captured by a closure inside an `if` branch that has an `else`, is corrupted
   (it works without the `else`, or with the closure outside the `if`):
@@ -248,7 +271,6 @@ Workaround: `Cli#add(name, opts = {})` takes an options Hash.
   with `-o` receives its arguments untouched.
 * `capture` returns stdout only, drops the exit status and cuts the text at the first NUL byte; `File.open`
   is unwired (`file_open` undefined); `Procx` and `Fsx.append` (through `__w_append_file`) work around both.
-||||||| 1010f8c0e
 
 ---
 
@@ -260,7 +282,7 @@ checkout; outputs from the toolchain at /Users/erik/tungsten, 2026-09-30), the w
 the port, and the marker to search for (`TODO(port)`). None of them blocks the port; all of
 them cost time or force a workaround.
 
-## 1. `String#to_i(16)` saturates at 2^63-1 instead of building a BigInt
+## 1. `String#to_i(16)` saturates at 2^63-1 instead of building a BigInt [fixed]
 
 ```tungsten
 << "ffffffffffffffffffff".to_i(16)     # 9223372036854775807; the value is 2^80 - 1
@@ -271,7 +293,7 @@ No error, no promotion: every MFW1 mask wider than 63 bits silently becomes 2^63
 Workaround: `Metaflip:Gf2:Bits.hex_value` folds the digits into 64-bit limbs itself
 (`lib/metaflip/gf2/bits.w`, `TODO(port)` above `hex_value`).
 
-## 2. String concatenation loses an embedded NUL from `Integer#chr`
+## 2. String concatenation loses an embedded NUL from `Integer#chr` [open]
 
 ```tungsten
 s = "a" + 0.chr + "b"
@@ -284,7 +306,7 @@ to treat the operand as a C string). Workaround: the tests spell such inputs as 
 literals (`"12 1\0 12"`), see `spec/verify_tensor_test.w`. The library itself never
 concatenates bytes: it reads through `w_string_data_ptr` with an explicit length.
 
-## 3. `run --interpret` does not coerce arguments to a typed `(i64)` parameter
+## 3. `run --interpret` does not coerce arguments to a typed `(i64)` parameter [fixed]
 
 ```tungsten
 -> clear_low(x) (i64) i64
@@ -299,7 +321,9 @@ other boxed -> i64 crossing does); `bin/tungsten run --interpret` prints
 Workaround: the helper only looks at the two 32-bit halves of its argument
 (`bits.w`, `TODO(port)` above `limb_positions`).
 
-## 4. The interpreter has no `w_value_free_w`, and no bounded-memory story for BigInt/typed arrays
+## 4. The interpreter has no `w_value_free_w`, and no bounded-memory story for BigInt/typed arrays [partly fixed]
+
+The interpreter accepts `w_value_free_w` now. Its memory use was not measured again.
 
 ```tungsten
 x = i64[4]
@@ -313,7 +337,7 @@ call (`Metaflip:Gf2:Bits.release`, rescued into a no-op under the interpreter). 
 `spec/gf2_scheme_test.w` and `spec/verify_tensor_test.w` are classified native. On
 small inputs the library gives byte-identical answers in both engines.
 
-## 5. `run --interpret`: a class method's `&block` parameter never receives the block
+## 5. `run --interpret`: a class method's `&block` parameter never receives the block [fixed]
 
 ```tungsten
 + Foo
@@ -337,7 +361,9 @@ recorded here with minimal repros, because the next person to write a byte codec
 in Tungsten meets them too. Each has a workaround in core/gzip.w; none was fixed
 outside it (runtime/, compiler/ and the other core files are untouched).
 
-## 1. Typed arrays are never freed
+## 1. Typed arrays are never freed [fixed]
+
+The loop below stays at 2.5 MB resident after 4,000 iterations, without the explicit free.
 
 `u8[n]`, `i64[n]`, ... allocated in a method, a helper or a loop are not released
 by the compiler's free insertion, however they are used (local, returned, passed
@@ -365,7 +391,7 @@ rescued). A decompress or compress call then leaves only its result allocated;
 the repeated-call test shows a flat resident set (5.8 MB after 1,000 calls of
 decompress on a 130 KB output).
 
-## 2. `ByteArray#slice(start, len)` is a zero-copy view
+## 2. `ByteArray#slice(start, len)` is a zero-copy view [open]
 
 `spec/core/byte_array_slice_spec.w` says `slice` returns "a new ByteArray", but
 `w_ic_array_slice` is an alias of `slice_view` (`w_array_view`): the result shares
@@ -390,7 +416,9 @@ Workaround: core/gzip.w never slices. `Gzip.__sub(arr, lo, hi)` makes a real cop
 (an 8-byte-word loop) wherever a sub-range is needed (trimming the result, the
 CRC of one member of several, the header CRC).
 
-## 3. `Base64.encode` leaves its output buffer allocated
+## 3. `Base64.encode` leaves its output buffer allocated [fixed]
+
+The loop below stays at 2.3 MB resident after 20,000 calls.
 
 `Base64.__encode` builds the encoded text in a `u8[]`, copies it into a String
 with `w_string_from_byte_array` and never frees the array.
@@ -425,7 +453,10 @@ straight into its wrapped output buffer instead of going through `Base64`.
 Language and stdlib problems met while writing the benchmark harness. Each entry has a
 minimal repro (compiled with `bin/tungsten`, macOS arm64) and the workaround in the code.
 
-## 1. Untyped integer arithmetic wraps at 64 bits
+## 1. Untyped integer arithmetic wraps at 64 bits [open]
+
+`Math.promote ->` around the arithmetic gives the exact value in a compiled program; the interpreter does not
+implement it ("Unknown AST node type").
 
 ```
 out = 1
@@ -441,7 +472,7 @@ literals are compiled as raw machine integers and lose the BigInt promotion.
 Workaround: `10 ** k` (promotes), and a call boundary for a product of unknown size
 (`Format.times(a, b)` in `lib/metaflip/bench/format.w`).
 
-## 2. `Float#to_i` saturates at 2^63
+## 2. `Float#to_i` saturates at 2^63 [open]
 
 ```
 << (~1e21).to_i     # 9223372036854775807
@@ -449,13 +480,15 @@ Workaround: `10 ** k` (promotes), and a call boundary for a product of unknown s
 
 Workaround: `Format.fixed` halves the value (exactly) below 2^53 before converting and shifts the integer back.
 
-## 3. `File.dirname`, `File.basename`, `File.realpath` are undefined in compiled programs
+## 3. `File.dirname`, `File.basename`, `File.realpath` are undefined in compiled programs [fixed]
 
 `File.dirname("/a/b")` raises `undefined method 'file_dirname' for File` (same for `file_basename`, `file_realpath`).
 `File.expand_path`, `File.join`, `File.mkdir_p`, `File.rm`, `File.exists?` work.
 Workaround: `Paths.dirname` / `Paths.basename` on strings (`lib/metaflip/bench/proc.w`).
 
-## 4. Division without spaces after a closing parenthesis
+## 4. Division without spaces after a closing parenthesis [open]
+
+Both engines now raise `undefined method 'size' for Int`; the compiled program no longer crashes.
 
 ```
 -> f(st, c) (i64[] i64[]) i64
@@ -466,7 +499,7 @@ Workaround: `Paths.dirname` / `Paths.basename` on strings (`lib/metaflip/bench/p
 The interpreter reports `undefined method 'size' for 2004`; the compiled binary crashes with a segmentation fault.
 `((st[7] + period - 1) / period) * period` works. Workaround: spaces around `/` (and a separate statement).
 
-## 5. `a+@b` lexes as the unary-plus method
+## 5. `a+@b` lexes as the unary-plus method [fixed]
 
 ```
 + P
@@ -478,7 +511,7 @@ The interpreter reports `undefined method 'size' for 2004`; the compiled binary 
 
 Workaround: `@p + @q`.
 
-## 6. Typed instance method called through `self`
+## 6. Typed instance method called through `self` [fixed]
 
 ```
 + S
@@ -497,13 +530,13 @@ Workaround: `@p + @q`.
 
 A direct call `S.new(1).pick(0, 1.0)` works. Workaround: no parameter types on instance methods that other methods call.
 
-## 7. Wrapper flags
+## 7. Wrapper flags [open]
 
 `bin/tungsten file.w check` prints `200 OK` (the word is taken as the syntax-check subcommand), and `--name`
 options after the file are rejected by the wrapper (`Unknown flag: --experiment`) unless they follow a bare `--`.
 Compiled binaries are unaffected. The tools are run through `bench/tool.sh` (compiles once, execs the binary).
 
-## 8. Missing stdlib: resource usage of children
+## 8. Missing stdlib: resource usage of children [not run again]
 
 `Process` offers `spawn`/`poll`/`wait`/`kill` but no rusage; `getrusage`/`wait4` need raw buffers.
 Written inside the bit with `ccall_nobox("wait4", ...)`, `ccall_nobox("w_typed_array_data_ptr", array)`,
@@ -514,7 +547,7 @@ process is `ccall_nobox("clock")` (microseconds).
 
 # Port blockers (record board, written on the integration branch)
 
-## Array#sort and strings built by concatenation
+## Array#sort and strings built by concatenation [fixed]
 
 `Array#sort` orders a long string that was built with `+` wrongly against a shorter string; `<=>` on the same two strings
 is right, and so is `sort` on a copy made with `to_s`. The file lists that `Fsx.rglob` returns are such strings, so
@@ -533,7 +566,7 @@ Literals sort correctly; so do short concatenations and `x + "literal".to_s`. Wo
 (`witness_files`): copy each path with `to_s` before sorting, marked `TODO(port)`. The root cause is in how `sort` reads
 such strings (a flat-buffer or length fast path that does not see the concatenated representation).
 
-## Parenthesised ternary before `+`
+## Parenthesised ternary before `+` [fixed]
 
 `(flag ? a : b) + 1` compiles and silently drops the `+ 1` (the same parser defect as the `- 2` case of the support
 blockers, section 9); a counter written that way stayed at its initial value. Use an intermediate variable.
@@ -542,7 +575,9 @@ blockers, section 9); a counter written that way stayed at its initial value. Us
 
 # Port blockers (public-scheme import, written on the integration branch)
 
-## `is_a?(Hash)` is false for every Hash; `is_a?(Integer)` is slow in a hot loop
+## `is_a?(Hash)` is false for every Hash; `is_a?(Integer)` is slow in a hot loop [partly fixed]
+
+`is_a?(Hash)` is true on both engines. Left: `is_a?(Object)` is still false interpreted. The speed was not measured again.
 
 ```tungsten
 lit = {"a" => 1}
@@ -565,7 +600,7 @@ answers an Int in three tag checks; with it the conversion of the 1,454 files to
 
 # Port blockers (catalogue replay, written on the integration branch)
 
-## A splat method called with two arguments binds `self` when the class's constructor takes keyword arguments
+## A splat method called with two arguments binds `self` when the class's constructor takes keyword arguments [fixed]
 
 ```tungsten
 + C
@@ -580,7 +615,7 @@ With one argument, with three, or in a class whose constructor has no keyword ar
 as it should be (`A 1:1`, `A 2:2`, `A 3:3`, `B 2:2` in the probe; `C 3` too). Both engines. `lib/metaflip/gf2/catalogue.w` takes a single
 String instead (`note_log(line)`), marked by this entry.
 
-## A closure that reads a block parameter, in sibling `if`/`elsif`/`else` branches that each hold such a closure
+## A closure that reads a block parameter, in sibling `if`/`elsif`/`else` branches that each hold such a closure [no repro]
 
 The bud blocks of the serendipitous product (`lib/metaflip/gf2/mmc_alg.w`) were written as one block with three branches, each reading
 `sub[i]` at its top and in a nested closure; the last branch's first read failed with `undefined method '[]' for Object (object/atomic ...)`
@@ -591,7 +626,7 @@ it, so the cause is not pinned down; the code is now three methods with `while` 
 
 # Port blockers (catalogue seeds driver, written on the integration branch)
 
-## Compiled engine: `X.file?(path)` is "the path exists" for every `X`; the interpreter raises
+## Compiled engine: `X.file?(path)` is "the path exists" for every `X`; the interpreter raises [fixed]
 
 ```tungsten
 + Foo
@@ -618,7 +653,7 @@ rank-23 leaf fails with the rank 189 of the cached result), and builds one repla
 
 # Port blockers (projection walks, written on the integration branch)
 
-## Sibling blocks of one method that share a parameter name: the second takes the type of the first (compiled engine)
+## Sibling blocks of one method that share a parameter name: the second takes the type of the first (compiled engine) [fixed]
 
 ```tungsten
 + Probe

@@ -57,3 +57,5 @@ describe "Completely multiplicative discrepancy search" ->
         i += d
       d += 1
     expect(valid).to eq(true)
+
+spec_summary

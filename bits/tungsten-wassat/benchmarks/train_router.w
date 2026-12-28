@@ -12,7 +12,7 @@ use ./router_trainer
 
 args = argv()
 if args.size < 1 || args.size > 2
-  << "usage: train_router <training.csv> [generated_router.w]"
+  << "usage: train_router <training.csv> \[generated_router.w]"
   exit(1)
 
 loaded = RouterTrainer.load_csv(args[0])

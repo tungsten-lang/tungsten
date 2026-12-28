@@ -6,7 +6,7 @@
 #
 # spec: compiled -- the codec files call functions at load time before defining them (hoisting is compiled-only)
 #
-#   bin/tungsten spec/core/codec/audio_spec.w
+#   bin/tungsten spec/core/codec/audio_codec_spec.w
 
 use core/codec/container/all
 use core/codec/audio/all

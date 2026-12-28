@@ -1,4 +1,3 @@
-# spec: compiled
 + EqualityToken
   ro :key
   -> new(@key)

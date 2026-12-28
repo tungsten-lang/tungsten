@@ -112,8 +112,6 @@ HALF_FLICKS = 352800000
     ks.each ->(k)
       parts.push(JSON.encode_string(k) + ":" + canon(v[k]))
     return "{" + parts.join(",") + "}"
-  if v.is_a?(Numeric)
-    return canon(v.to_f)
   JSON.encode_string(v.to_s)
 
 -> sha(text)

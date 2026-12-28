@@ -174,6 +174,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
     target = ast_get(node, :target)
     op = ast_get(node, :op)
     new_val = evaluate(ast_get(node, :value), env)
+    @at_node = node
 
     if ast_kind(target) == :var
       old = env.get(ast_get(target, :name))
@@ -227,7 +228,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
     if ast_kind(target) == :call && ast_get(target, :name) == "\[]"
       recv = evaluate(ast_get(target, :receiver), env)
       idx = evaluate(ast_get(target, :args)[0], env)
+      @at_node = node
       old = dispatch_method(recv, "\[]", [idx], nil, env)
+      @at_node = node
       result = apply_compound_op(op, old, new_val)
       dispatch_method(recv, "\[]=", [idx, result], nil, env)
       return result
@@ -239,7 +242,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
       target_args = ast_get(target, :args)
       if target_args == nil || target_args.size == 0
         recv = evaluate(ast_get(target, :receiver), env)
+        @at_node = node
         old = dispatch_method(recv, ast_get(target, :name), [], nil, env)
+        @at_node = node
         result = apply_compound_op(op, old, new_val)
         dispatch_method(recv, ast_get(target, :name) + "=", [result], nil, env)
         return result
@@ -256,8 +261,6 @@ INTERPRETER_I64_MAX = 9223372036854775807
       if opn != nil
         return dispatch_method(left, opn, [right], nil, nil)
     if op == :PLUS
-      if type(left) == "String"
-        return left + w_to_s(right)
       return left + right
     if op == :MINUS
       return left - right
@@ -476,30 +479,13 @@ INTERPRETER_I64_MAX = 9223372036854775807
       pu = interp_pipe_unit_target(node, env)
       if pu != nil
         left = evaluate(ast_get(node, :left), env)
+        @at_node = node
         # Quantities convert; bare numbers attach; arrays (`%d[…] | m/s`)
         # map elementwise — all inside w_quantity_pipe, mirroring the
         # compiled path which routes every unit-target pipe through it.
         tn = w_type_name(left)
         if tn == "Quantity" || tn == "Array" || tn == "Decimal" || tn == "Int"
           return ccall("w_quantity_pipe", left, "" + pu[:name], pu[:digits])
-    if node_op == :STAR && current_self() == nil
-      # Script-level multiplication operands that are undefined bare
-      # names resolve as symbolic 1·name unit factors (mirrors `2x`
-      # juxtaposition and the compiled :STAR rewrite); inside class
-      # bodies implicit-self dispatch keeps sole ownership of bare names.
-      star_l = ast_get(node, :left)
-      star_r = ast_get(node, :right)
-      star_lv = nil
-      if is_ast_node?(star_l) && ast_kind(star_l) == :var
-        star_lv = eval_var(star_l, env, true)
-      else
-        star_lv = evaluate(star_l, env)
-      star_rv = nil
-      if is_ast_node?(star_r) && ast_kind(star_r) == :var
-        star_rv = eval_var(star_r, env, true)
-      else
-        star_rv = evaluate(star_r, env)
-      return maybe_wrap_int_arith(node_op, apply_binary_op(node_op, star_lv, star_rv), star_lv, star_rv, star_l, star_r, env)
     if node_op == :LSHIFT && ast_get(node, :left) != nil && ast_kind(ast_get(node, :left)) == :var
       left = evaluate(ast_get(node, :left), env)
       if type(left) == "String"
@@ -514,6 +500,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
         return result
     left = evaluate(ast_get(node, :left), env)
     right = evaluate(ast_get(node, :right), env)
+    @at_node = node
     # Exactness-gated literal adaptation: ==/!= with an int or decimal
     # LITERAL operand routes through w_eq_lit — the literal adapts to a
     # Float operand iff exactly representable. Variables stay strict.
@@ -525,7 +512,8 @@ INTERPRETER_I64_MAX = 9223372036854775807
         eq_lit = true
       if eq_rn != nil && is_ast_node?(eq_rn) && ast_kind(eq_rn) in (:int :decimal)
         eq_lit = true
-      if eq_lit
+      # An object on the left answers through its own `==`.
+      if eq_lit && !(type(left) == "Hash" && left.has_key?(:rt) && left[:rt] == :object)
         eq_r = ccall("w_eq_lit", left, right)
         if node_op == :NEQ
           return !eq_r
@@ -586,7 +574,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
       # always the negation of `==`, exactly like compiled w_neq — a
       # user-defined `!=` method is not consulted by the operator.
       if op == :EQ || op == :NEQ
-        m = lookup_method(left[:w_class], "==", 1, false, [right])
+        # An object equals itself without asking, as in runtime w_eq.
+        identical = wvalue_bits(left) == wvalue_bits(right)
+        m = identical ? nil : lookup_method(left[:w_class], "==", 1, false, [right])
         if m != nil && m[:body] != nil && m[:body].size() > 0
           result = call_w_method(left, m, [right], nil, nil)
           if op == :EQ
@@ -595,7 +585,6 @@ INTERPRETER_I64_MAX = 9223372036854775807
         # Plain source objects use identity equality. Their interpreter
         # representation is a metadata Hash, so falling through to Hash#==
         # would compare fields structurally and diverge from native w_eq.
-        identical = wvalue_bits(left) == wvalue_bits(right)
         return identical if op == :EQ
         return !identical
     if op == :PLUS
@@ -742,6 +731,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
 
   -> eval_unary_op(node, env)
     operand = evaluate(ast_get(node, :operand), env)
+    @at_node = node
     if ast_get(node, :op) == :MINUS
       # A user object negates through its own `-@` operator method (which the
       # numeric tower aliases to `negate`), mirroring the compiled path's
@@ -887,7 +877,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
     if hint == nil
       return false
     h = "" + hint.to_s()
-    h == "int" || h == "bigint" || h == "Int" || h == "BigInt" || h == "Integer"
+    h in ("int" "big" "bigint" "bignum" "Int" "BigInt" "Integer")
 
   -> explicit_i64_hint?(hint)
     if hint == nil
@@ -895,6 +885,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
     h = "" + hint.to_s()
     h == "i64" || h == "u64" || h == "i32" || h == "u32" || h == "i16" || h == "u16" || h == "i8" || h == "u8"
 
+  # Is this operand declared exact? `## int` and `## big` locals, `**`, `n!`,
+  # `n#` and literals beyond i64 are, and so is +, -, *, / or % on one, as
+  # compiled inference types the whole expression.
   -> operand_promotes?(node, env)
     if node == nil || !is_ast_node?(node)
       return false
@@ -905,9 +898,16 @@ INTERPRETER_I64_MAX = 9223372036854775807
       return interp_decimal_exceeds_i64?(ast_get(node, :raw))
     if k == :type_ascription
       return operand_promotes?(ast_get(node, :expression), env) || promote_int_hint?(ast_get(node, :type_hint))
-    if k == :binary_op && ast_get(node, :op) == :POW
-      return true
-    false
+    if k == :binary_op
+      op = ast_get(node, :op)
+      return true if op == :POW
+      if op in (:PLUS :MINUS :STAR :SLASH :PERCENT)
+        return operand_promotes?(ast_get(node, :left), env) || operand_promotes?(ast_get(node, :right), env)
+      return false
+    if k == :unary_op && ast_get(node, :op) == :MINUS
+      return operand_promotes?(ast_get(node, :operand), env)
+    # `n!` and `n#` are exact products, and so is arithmetic on them.
+    k == :call && ast_get(node, :receiver) != nil && ast_get(node, :name) in ("factorial" "primorial")
 
   -> wrap_i64_operand?(node, env)
     if node == nil || !is_ast_node?(node) || ast_kind(node) != :var
@@ -924,8 +924,8 @@ INTERPRETER_I64_MAX = 9223372036854775807
   #     inline range; a BigInt operand promotes. Other operators keep their
   #     exact result inside either block.
   #   * A `## i64/u64/i128/u128` operand makes the operator wrap at that
-  #     width (machine_operand_type), unless a promoting operand (`## int`,
-  #     `**`, a beyond-i64 literal) keeps it on the boxed path.
+  #     width (machine_operand_type), unless a promoting operand
+  #     (operand_promotes?) keeps it on the boxed path.
   #   * Untyped +,-,* wrap at signed i64 when both operands lie within i64
   #     (literals default to i64); `## int` / block params keep BigInt
   #     unless `Math.wrap` is in force. Untyped << promotes unless the left
@@ -935,6 +935,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
       return result
     arith = op == :PLUS || op == :MINUS || op == :STAR
     mode = @overflow_mode
+    # Nothing to wrap: skip the walk over the operands' types.
+    if arith && mode == nil && !@machine_hints_seen && integer_fits_i64?(result)
+      return result
     if arith && mode == :promote
       return result
     if arith && mode == :trap
@@ -1005,6 +1008,8 @@ INTERPRETER_I64_MAX = 9223372036854775807
     k = ast_kind(node)
     if k == :var
       return machine_hint_type(env.get_hint(ast_get(node, :name)))
+    if k == :type_ascription
+      return machine_hint_type(ast_get(node, :type_hint))
     if k == :binary_op
       return machine_operand_type(ccall("w_switch_canonical", ast_get(node, :op)), ast_get(node, :left), ast_get(node, :right), env)
     nil
@@ -1302,7 +1307,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
         current_method = @method_stack.last()
         if current_method != nil && current_method[:w_class] != nil
           return ccall("w_native_data_elem_set", current_self(), "limbs", args[0], args[1])
+      @at_node = node
       recv = evaluate(ast_get(node, :receiver), env)
+      @at_node = node
       # Evaluating the receiver can autoload its class (`File` loads
       # core/file.w) and so register its block-taking methods: decide the
       # block route only now.
@@ -1327,6 +1334,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
         result = dispatch_each(recv, call_block, env)
       else
         result = dispatch_method(recv, method_name, args, call_block, env)
+      @at_node = node
       if ast_kind(ast_get(node, :receiver)) == :var && type(recv) == "String"
         if method_name in ("concat" "append" "prepend" "<<" "<</1")
           env.set(ast_get(ast_get(node, :receiver), :name), result)
@@ -1339,7 +1347,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
     if passthrough && native_global_callable?(method_name, env)
       passthrough = false
       call_block = block
+    @at_node = node
     result = dispatch_bare_call(method_name, args, call_block, env)
+    @at_node = node
     if passthrough
       return dispatch_each(result, block, env)
     result
@@ -1455,6 +1465,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
       # arm; native lowering is still an instruction-free identity.
       if ((bits >> 48) & 0xFFFF) == 0xFFFB
         return ccall("w_bigint_from_bits", bits)
+      # Every payload of the Instant tag is a count of milliseconds.
+      if ((bits >> 48) & 0xFFFF) == 0xFFF8
+        return wvalue_from_bits(bits ## i64)
       # Decode packed Color (subtype 0, SDR mode 0) for Color.rgb / Color.rgba.
       if ((bits >> 48) & 0xFFFF) == 0xFFFE && ((bits >> 45) & 0x7) == 0 && (bits & 1) == 0
         return ccall_rawargs("w_color_raw",
@@ -1819,8 +1832,13 @@ INTERPRETER_I64_MAX = 9223372036854775807
       return dispatch_builtin(self, name, current_self(), args, block)
 
     # Class constructor
-    if @classes.has_key?(name)
-      return instantiate(@classes[name], args, env)
+    class_name = lexical_class_name(name, env)
+    if @classes.has_key?(class_name)
+      return instantiate(@classes[class_name], args, env)
 
-    raise_typed("NoMethodError", "Undefined method '[name]'")
+    if current_self() != nil
+      raise_typed("NoMethodError", undefined_method_message(current_self(), name))
+    if class_like_name?(name)
+      raise_undefined_name(name, class_name_candidates(@classes))
+    raise_unknown_function(name)
 

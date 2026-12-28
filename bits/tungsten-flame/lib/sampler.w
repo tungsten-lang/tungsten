@@ -14,6 +14,7 @@
 
 use folded
 use sample_collapse
+use perf_script
 
 in Tungsten:Flame
 
@@ -131,7 +132,7 @@ in Tungsten:Flame
     rb.push("      locs = main_th.backtrace_locations")
     rb.push("      if locs && !locs.empty?")
     rb.push("        frames = locs.reverse.map { |l| l.label || l.base_label || 'unknown' }")
-    rb.push("        stacks[frames.join(';')] += 1")
+    rb.push("        stacks\[frames.join(';')] += 1")
     rb.push("      end")
     rb.push("      sleep(" + interval_us.to_s() + ".0 / 1_000_000.0)")
     rb.push("    end")
@@ -147,7 +148,7 @@ in Tungsten:Flame
     rb.push("    sampler.join")
     rb.push("    $stdout.reopen(saved_out)")
     rb.push("  end")
-    rb.push("  File.write(folded_out, stacks.keys.sort.map { |k| k.to_s + ' ' + stacks[k].to_s }.join(\"\\n\"))")
+    rb.push("  File.write(folded_out, stacks.keys.sort.map { |k| k.to_s + ' ' + stacks\[k].to_s }.join(\"\\n\"))")
     rb.push("end")
     write_file(script_path, rb.join("\n") + "\n")
 

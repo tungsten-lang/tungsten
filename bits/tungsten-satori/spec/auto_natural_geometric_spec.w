@@ -32,9 +32,7 @@ if session.failures != previous + 1 || session.theorems["natural_unsupplied"] !=
 session.run_source("+ natural_marked (n : ℕ) : 3*marked_natural n+1 = 4^n := by auto \[natural_base, natural_step]\n+ natural_local (n : ℕ) : 3*marked_natural n+1 = 4^n\n  have base := natural_base\n  have step := natural_step\n  auto \[base, step]\n")
 ["natural_marked", "natural_local"].each -> (name)
   th = session.theorems[name]
-  expected = ["axiom:natural_base", "axiom:natural_step", "oracle:ring"]
-  if name == "natural_marked"
-    expected = ["axiom:natural_base", "axiom:natural_step", "oracle:arith", "oracle:ring"]
+  expected = ["axiom:natural_base", "axiom:natural_step", "oracle:arith", "oracle:ring"]
   if th == nil || th.hyps.size != 0 || th.tags != expected
     raise "natural geometric sum lost explicit or local axiom tags: " + name
 << "Automatic natural geometric sums passed"

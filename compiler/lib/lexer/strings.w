@@ -129,6 +129,7 @@
         @col += 1
 
         # Scan until matching ]
+        from = @pos
         expr = ""
         depth = 1
         while @pos < @chars.size() && depth > 0
@@ -144,7 +145,7 @@
             expr += c
           @pos += 1
           @col += 1
-        parts.push([:expr, expr.strip()])
+        parts.push(interpolation_part(from, expr))
         next
 
       # Newline in string
@@ -160,7 +161,38 @@
       @pos += 1
       @col += 1
 
+    off = runaway_string_offset()
+    if off != nil
+      start_line = @line_at[off]
+      start_col = @col_at[off]
     raise compile_error(:E_LEX_UNTERMINATED_STRING, "Unterminated string", @file, start_line, start_col)
+
+  # The expression in the brackets of a string, and its offset in the source.
+  -> interpolation_part(from, expr)
+    while from < @char_count && @chars[from] in (" " "\t" "\n" "\r")
+      from += 1
+    [:expr, expr.strip(), from]
+
+  # Where the string that lacks its closing quote starts, when that is not the
+  # last quote of the file. A missing quote pairs every later one wrongly: the
+  # string runs over the end of its line and closes against the text of the
+  # next one, as in `name = "bob` followed by `<< "hi"`. Offset of the first
+  # string that does, or nil.
+  -> runaway_string_offset
+    string_id = type_sym_to_id(:STRING)
+    interp_id = type_sym_to_id(:STRING_INTERP)
+    i = 0
+    while i + 1 < @packed_tokens.size()
+      type_id = (@packed_tokens[i] >> 38) & 0xFF
+      if type_id == string_id || type_id == interp_id
+        off = (@packed_tokens[i] >> 2) & 0xFFFFFF
+        after = (@packed_tokens[i + 1] >> 2) & 0xFFFFFF
+        if after > off + 1 && @chars[after - 1] == "\"" && @line_at[after - 1] != @line_at[off]
+          c = @chars[after]
+          if c == "\"" || c == "_" || (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9")
+            return off
+      i += 1
+    nil
 
   -> scan_byte_array
     bytes = []
@@ -710,8 +742,8 @@
     n = @char_count ## i64
     line_at = w64[n + 1]
     col_at = w64[n + 1]
-    line = 1 ## i64
-    col = 1 ## i64
+    line = @first_line ## i64
+    col = @first_col ## i64
     i = 0 ## i64
     if @lc != nil
       lc = @lc ## i64[]

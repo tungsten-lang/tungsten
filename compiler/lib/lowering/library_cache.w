@@ -133,8 +133,20 @@ incremental_library_cache_state = {
     :build_defines
   ]
 
+# A hit puts back every table of incremental_library_cache_state_fields, for the
+# files outside the cohort too. The passes before lowering have filled some of
+# them from the whole program (constants, view layouts, math aliases), and the
+# cohort's functions were lowered with those. So what the tables hold now
+# belongs to the key: without it, a file that the cohort leaves out was compiled
+# with the constants it had when the entry was stored.
 -> incremental_library_cache_context_snapshot(mod)
   snapshot = {}
+  fields = incremental_library_cache_state_fields()
+  i = 0
+  while i < fields.size()
+    snapshot[fields[i]] = mod[fields[i]]
+    i += 1
+  snapshot[:top_level_float_literals] = incremental_library_cache_literal_values(mod[:top_level_float_literals])
   fields = incremental_library_cache_context_fields()
   i = 0
   while i < fields.size()
@@ -146,8 +158,23 @@ incremental_library_cache_state = {
   snapshot[:fast_mode] = mod[:fast_mode]
   snapshot[:math_mode] = mod[:math_mode]
   snapshot[:no_static_slab] = mod[:no_static_slab]
+  snapshot[:freezes] = mod[:freezes]
+  snapshot[:ranges_passed] = mod[:ranges_passed]
   snapshot[:uses_argv] = mod[:uses_argv]
   snapshot
+
+# Float constants are kept as their literal's node.
+-> incremental_library_cache_literal_values(literals)
+  if literals == nil
+    return nil
+  values = {}
+  names = literals.keys()
+  i = 0
+  while i < names.size()
+    literal = literals[names[i]]
+    values[names[i]] = literal == nil ? nil : ast_get(literal, :value)
+    i += 1
+  values
 
 -> incremental_library_cache_param_row(param)
   if param == nil

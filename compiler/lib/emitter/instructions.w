@@ -51,6 +51,7 @@
   out << ic_id
   out << "\n  "
   dv_temp = t
+  site = call_site_suffix(inst, emit_blockaddress_sites)
   devirt_fn = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_METHOD_I64_DEVIRT_FN)
   construct_fn = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_METHOD_I64_CONSTRUCT_FN)
   if devirt_fn != nil
@@ -78,7 +79,9 @@
       out << ", i64 "
       out << wire_sequence_get(args, di)
       di += 1
-    out << ")\n  br label %dv."
+    out << ")"
+    out << site
+    out << "\n  br label %dv."
     out << ic_id
     out << ".done\ndv."
     out << ic_id
@@ -121,7 +124,9 @@
       out << ", i64 "
       out << wire_sequence_get(args, di)
       di += 1
-    out << ")\n  br label %dv."
+    out << ")"
+    out << site
+    out << "\n  br label %dv."
     out << ic_id
     out << ".done\ndv."
     out << ic_id
@@ -290,7 +295,8 @@
     out << ", ptr "
     out << t
     out << ".ic)"
-  if emit_blockaddress_sites && src_line != nil
+  out << site
+  if emit_blockaddress_sites == true && src_line != nil
     out << "\n  br label %cs."
     out << ic_id
     out << ".ret\ncs."
@@ -310,7 +316,7 @@
     out << ".d], \["
     out << t
     out << ".sv, %"
-    if emit_blockaddress_sites && src_line != nil
+    if emit_blockaddress_sites == true && src_line != nil
       out << "cs."
       out << ic_id
       out << ".ret"
@@ -641,7 +647,7 @@
   out << ")"
   true
 
--> append_instruction_direct(out, inst, phi_label_redirects = nil, string_wvs = nil, used_ptr_ids = nil, emit_blockaddress_sites = true)
+-> append_instruction_direct(out, inst, fp_flags, windows_target, phi_label_redirects = nil, string_wvs = nil, used_ptr_ids = nil, emit_blockaddress_sites = true)
   kid = ccall_nobox("w_wire_kind_extern", inst) ## i64
 
   # Constant-folded WIRE_KIND_* integer arms lower to an LLVM switch jump table.
@@ -660,6 +666,7 @@
       out << ", i64 "
       out << wire_sequence_get(args_seq, 1)
       out << (name == "w_bigint_sub_mut" ? ", i32 1)" : ", i32 0)")
+      out << call_site_suffix(inst, emit_blockaddress_sites)
       return true
     if name.size() >= 6 && name.byte_at(0) == 119 && name.byte_at(1) == 95
       if name in ("w_node_kind_extern" "w_is_node_extern" "w_node_alloc" "w_node_field_load" "w_node_field_store" "w_wire_kind_extern" "w_is_wire_extern" "w_wire_slot_load")
@@ -677,7 +684,8 @@
     append_call_args(out, args_seq, arg_types_seq)
     out << ")"
     out << known_call_range_metadata_suffix(inst, "i64")
-    if emit_blockaddress_sites && ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_SRC_LINE) != nil && ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_LOC_SITE_ID) != nil
+    out << call_site_suffix(inst, emit_blockaddress_sites)
+    if emit_blockaddress_sites == true && ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_SRC_LINE) != nil && ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_LOC_SITE_ID) != nil
       ret_lbl = "csd." + ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_I64_LOC_SITE_ID).to_s() + ".ret"
       out << "\n  br label %"
       out << ret_lbl
@@ -1266,7 +1274,8 @@
     out << "("
     append_call_args(out, ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_VOID_ARGS), wire_get(inst, :arg_types))
     out << ")"
-    if emit_blockaddress_sites && wire_get(inst, :src_line) != nil && wire_get(inst, :loc_site_id) != nil
+    out << call_site_suffix(inst, emit_blockaddress_sites)
+    if emit_blockaddress_sites == true && wire_get(inst, :src_line) != nil && wire_get(inst, :loc_site_id) != nil
       ret_lbl = "csd." + wire_get(inst, :loc_site_id).to_s() + ".ret"
       out << "\n  br label %"
       out << ret_lbl

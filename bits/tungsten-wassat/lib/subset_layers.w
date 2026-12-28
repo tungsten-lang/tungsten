@@ -160,7 +160,7 @@
               break unless wassat_layer_triple(n,k,u,t,a) && wassat_layer_triple(n,n-k+2,a,t,u)
             if extend && ((k == 5 && !wassat_layer_completion_ok(u,t,a)) || (k == 7 && !wassat_layer_completion_ok(a,t,u)))
               u += 1
-              continue
+              next
             width = 0
             total = 0
             high = 0

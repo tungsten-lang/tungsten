@@ -201,6 +201,127 @@
   else
     emit_wire_dynamic_3(wfn, op, :lhs, lhs, :rhs, rhs, :temp, temp)
 
+# -- Integer division --
+#
+# LLVM's integer division is undefined for a zero divisor and for INT_MIN / -1.
+# Every raw `/` and `%` goes through emit_int_binop, which raises
+# ZeroDivisionError for the first and wraps the second like the other machine
+# integer operators (quotient INT_MIN, remainder 0). Both are one test on the
+# hot path, `(divisor + 1) <u 2`; a nonzero literal divisor needs none.
+-> int_division_op?(op)
+  op in (:sdiv_i64 :udiv_i64 :srem_i64 :urem_i64 :sdiv_i128 :udiv_i128 :srem_i128 :urem_i128)
+
+# `node` is the division, for its source position; `divisor` its right operand.
+-> emit_int_binop(ctx, node, divisor, op, lhs, rhs, temp)
+  wfn = ctx[:func]
+  if !int_division_op?(op) || nonzero_int_divisor?(divisor, rhs)
+    emit_wire_int_binop(wfn, op, lhs, rhs, temp)
+    return nil
+  wide = op in (:sdiv_i128 :udiv_i128 :srem_i128 :urem_i128)
+  signed = op in (:sdiv_i64 :srem_i64 :sdiv_i128 :srem_i128)
+  zero_label = next_label(wfn, "div.zero")
+  ok_label = next_label(wfn, "div.ok")
+  is_zero = next_temp(wfn)
+  if !signed
+    if wide
+      emit_wire_icmp_i128(wfn, rhs, "eq", "0", is_zero)
+    else
+      emit_wire_icmp_i64(wfn, rhs, "eq", "0", is_zero)
+    emit_wire_cond_br(wfn, is_zero, ok_label, :unlikely, zero_label)
+    start_block(wfn, zero_label)
+    emit_zero_division(ctx, node)
+    start_block(wfn, ok_label)
+    emit_wire_int_binop(wfn, op, lhs, rhs, temp)
+    return nil
+
+  # Signed: a divisor of 0 or -1 leaves the hot path together.
+  special_label = next_label(wfn, "div.special")
+  negate_label = next_label(wfn, "div.negate")
+  done_label = next_label(wfn, "div.done")
+  slot = ensure_var_slot(wfn, "__div." + done_label, wide ? "i128" : "i64")
+  bumped = next_temp(wfn)
+  special = next_temp(wfn)
+  if wide
+    emit_wire_add_i128(wfn, rhs, "1", bumped)
+    emit_wire_icmp_i128(wfn, bumped, "ult", "2", special)
+  else
+    emit_wire_add_i64(wfn, rhs, "1", bumped)
+    emit_wire_icmp_i64(wfn, bumped, "ult", "2", special)
+  emit_wire_cond_br(wfn, special, ok_label, :unlikely, special_label)
+
+  start_block(wfn, special_label)
+  if wide
+    emit_wire_icmp_i128(wfn, rhs, "eq", "0", is_zero)
+  else
+    emit_wire_icmp_i64(wfn, rhs, "eq", "0", is_zero)
+  emit_wire_cond_br(wfn, is_zero, negate_label, nil, zero_label)
+
+  start_block(wfn, zero_label)
+  emit_zero_division(ctx, node)
+
+  start_block(wfn, negate_label)
+  negated = "0"
+  if op == :sdiv_i64
+    negated = next_temp(wfn)
+    emit_wire_sub_i64(wfn, "0", lhs, negated)
+  elsif op == :sdiv_i128
+    negated = next_temp(wfn)
+    emit_wire_sub_i128(wfn, "0", lhs, negated)
+  emit_division_slot_store(wfn, wide, slot, negated)
+  emit_wire_br(wfn, done_label, nil, nil)
+
+  start_block(wfn, ok_label)
+  divided = next_temp(wfn)
+  emit_wire_int_binop(wfn, op, lhs, rhs, divided)
+  emit_division_slot_store(wfn, wide, slot, divided)
+  emit_wire_br(wfn, done_label, nil, nil)
+
+  start_block(wfn, done_label)
+  if wide
+    emit_wire_load_i128(wfn, slot, temp)
+  else
+    emit_wire_load_i64(wfn, slot, temp)
+  nil
+
+-> emit_division_slot_store(wfn, wide, slot, value)
+  if wide
+    emit_wire_store_i128(wfn, slot, value)
+  else
+    emit_wire_store_i64(wfn, slot, value)
+
+# A divisor known to be neither 0 nor -1: the immediate it lowered to, or an
+# integer literal in the source. (-1 is left to the checked form, which
+# negates.)
+-> nonzero_int_divisor?(divisor, rhs)
+  if type(rhs) == "String" && rhs.size() > 0 && rhs.byte_at(0) != 37
+    return !(rhs in ("0" "-1"))
+  if divisor == nil || !is_ast_node?(divisor) || ast_kind(divisor) != :int
+    return false
+  type(divisor.value) == "Int" && divisor.value != 0
+
+# Leave a cold block that raises ZeroDivisionError at `node`.
+-> emit_zero_division(ctx, node)
+  wfn = ctx[:func]
+  emit_error_place(ctx, node)
+  emit_wire_call_direct_void(wfn, [], "w_zero_division")
+  emit_wire_unreachable(wfn)
+  nil
+
+# Record where the runtime error raised right after this happened. Only for a
+# raise that is certain: the place would otherwise show for a later error.
+-> emit_error_place(ctx, node)
+  if node == nil || !is_ast_node?(node) || node.line == nil || ctx[:source_path] == nil
+    return nil
+  wfn = ctx[:func]
+  # Top-level code of a used file runs in main: name the file it is in.
+  file = location_path(node.loc)
+  file = ctx[:source_path] if file == nil
+  file = recorded_path(file)
+  file_id = module_string_constant(ctx[:mod], file)
+  col = node.col == nil ? 0 : node.col
+  emit_wire_call_loc_set_col(wfn, col, utf8_byte_length(file) + 1, file_id, node.line, next_temp(wfn))
+  nil
+
 -> emit_wire_float_binop(wfn, op, fp_flags, lhs, rhs, temp)
   case op
   when :fadd_f64
@@ -619,7 +740,7 @@
       rhs_type = ((node.op == :LSHIFT || node.op == :RSHIFT) && !is_machine_int128_type(op_type)) ? :i64 : op_type
       rhs = lower_machine_int_expression(ctx, node.right, rhs_type)
       temp = next_temp(wfn)
-      emit_wire_int_binop(wfn, int_op, lhs, rhs, temp)
+      emit_int_binop(ctx, node, node.right, int_op, lhs, rhs, temp)
       return cast_raw_machine_int(wfn, temp, op_type, type)
   # Carry-primitive intrinsic: `mulhi(a, b)` = high 64 bits of the unsigned
   # 64x64->128 product. Lowers to a single UMULH (arm64) / MULX (x86). It's a
@@ -823,7 +944,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     ctx[:bindings][name] = value_reg
   if type_hint != nil
     ctx[:var_types][name] = type_hint
-  if wfn[:name] == "main"
+  if stores_top_level?(ctx, name)
     ctx[:mod][:top_level_vars][name] = true
     ctx[:mod][:top_level_var_types][name] = nil
     if ctx[:mod][:top_level_static_types] != nil
@@ -929,6 +1050,13 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     return magnitude.to_s()
   nil
 
+# The operation of `target op= value`, at the assignment's place.
+-> compound_assign_operation(node)
+  operation = Tungsten:AST:BinaryOp.new(node.target, node.op, node.value)
+  loc = ast_get(node, :loc)
+  operation.loc = loc if loc != nil && loc != 0
+  operation
+
 -> lower_compound_assign(ctx, node)
   # Desugar: x += val  →  x = x op val
   target = node.target
@@ -955,13 +1083,13 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     while ai < target.args.size()
       setter_args.push(target.args[ai])
       ai += 1
-    setter_args.push(Tungsten:AST:BinaryOp.new(target, node.op, node.value))
+    setter_args.push(compound_assign_operation(node))
     setter_call = Tungsten:AST:Call.new(target.receiver, target.name + "=", setter_args, nil)
     setter_call.loc = ast_get(target, :loc)
     return lower_method_call(ctx, setter_call)
 
   if ast_kind(target) == :view_field_var
-    result = lower_binary_op(ctx, Tungsten:AST:BinaryOp.new(target, node.op, node.value))
+    result = lower_binary_op(ctx, compound_assign_operation(node))
     return lower_view_field_var_set(ctx, target, result)
 
   name = target.name
@@ -1050,7 +1178,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     # garbage. :raw_i64 is the safe, correct shape.
     if int_op != nil
       result_raw = next_temp(wfn)
-      emit_wire_int_binop(wfn, int_op, cur_raw, rhs_raw, result_raw)
+      emit_int_binop(ctx, node, node.value, int_op, cur_raw, rhs_raw, result_raw)
       emit_wire_store_i64(wfn, raw_slot, result_raw)
       return typed_value(:raw_i64, result_raw)
 
@@ -1080,7 +1208,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
 
     if int_op != nil
       result_raw = next_temp(wfn)
-      emit_wire_int_binop(wfn, int_op, cur_raw, rhs_raw, result_raw)
+      emit_int_binop(ctx, node, node.value, int_op, cur_raw, rhs_raw, result_raw)
       emit_machine_store(wfn, machine_type, ptr, result_raw)
       return typed_value(raw_machine_value_type(machine_type), result_raw)
 
@@ -1326,7 +1454,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     cur_raw = nanunbox_int_emit(wfn, cur)
     rhs_raw = nanunbox_int_emit(wfn, rhs_reg)
     result = next_temp(wfn)
-    emit_wire_int_binop(wfn, int_op, cur_raw, rhs_raw, result)
+    emit_int_binop(ctx, node, node.value, int_op, cur_raw, rhs_raw, result)
     boxed = nanbox_int_emit(wfn, result)
     boxed_reg = boxed[:value]
     if ptr != nil
@@ -1445,27 +1573,6 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     return nil
   bits
 
-# True when `nm` names a local slot, binding, typed var, function parameter,
-# or a known fn/call — i.e. the identifier refers to real code, not a unit
-# name.
-# Anything a bare name could legitimately resolve to at lowering time —
-# the pipe shadow set plus function parameters (fn bodies have no
-# class_name, and params live in wfn[:params], not var_slots) and
-# already-registered top-level globals. Used by the symbolic `*` rewrite.
--> star_ident_bound?(ctx, nm)
-  if pipe_ident_shadowed?(ctx, nm)
-    return true
-  if ctx[:mod][:top_level_vars] != nil && ctx[:mod][:top_level_vars][nm] != nil
-    return true
-  params = ctx[:func][:params]
-  if params != nil
-    i = 0
-    while i < params.size()
-      if params[i] == nm
-        return true
-      i += 1
-  false
-
 # A top-level literal constant (collect_top_level_static_types) named by a
 # bare name that nothing in this function shadows (a slot, binding, typed
 # local, parameter, function, or any assignment in the body), as a fresh
@@ -1537,6 +1644,9 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
   t = infer_type(other, ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
   is_machine_int_type(canonical_machine_int_type(t))
 
+# True when `nm` names a local slot, binding, typed var, function parameter,
+# or a known fn/call — i.e. the identifier refers to real code, not a unit
+# name.
 -> pipe_ident_shadowed?(ctx, nm)
   if ctx[:func][:var_slots][nm] != nil || ctx[:bindings][nm] != nil || ctx[:var_types][nm] != nil
     return true
@@ -2055,7 +2165,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
       one_each = node.left.number_str.replace("_", "") == "1" && node.right.number_str.replace("_", "") == "1"
       pbj = one_each && ((lu == "PB" && ru == "J") || (lu == "J" && ru == "PB"))
     if qleft != nil && qright != nil && !static_quantity_add_compatible?(qleft, qright) && !pbj
-      raise compile_error_for_node(:E_LOWER_QUANTITY_DIMENSION, "quantity dimension mismatch in " + op.to_s(), ctx[:source_path], node)
+      raise compile_error_for_node(:E_LOWER_QUANTITY_DIMENSION, "cannot " + (op == :PLUS ? "add " : "subtract ") + static_quantity_unit(ctx, node.left) + " and " + static_quantity_unit(ctx, node.right) + " (dimension mismatch)", ctx[:source_path], node)
 
   # Assignment spelling of the same fused shape handled by compound
   # assignment above: `r = r +/- x * word`.  lower_assign_expr scopes the
@@ -2089,22 +2199,6 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
       temp = next_temp(wfn)
       emit_wire_call_direct_i64(wfn, nil, [lhs_reg, uname_reg, dig_reg], nil, nil, "w_quantity_pipe", nil, nil, temp)
       return typed_value(:i64, temp)
-
-  # `2 * x` with an undefined bare name at SCRIPT level mirrors the `2x`
-  # juxtaposition — the name becomes a 1·name unit factor
-  # (w_quantity_parse registers custom units on demand), so explicit-star
-  # and juxtaposed spellings of the same symbolic product agree. Scoped
-  # OUTSIDE class bodies (implicit-self dispatch owns bare names there)
-  # and to names no local/param/binding/fn/global shadows.
-  if op == :STAR && ctx[:class_name] == nil
-    if is_ast_node?(node.left) && ast_kind(node.left) == :var
-      sym_lname = node.left.name
-      if sym_lname != nil && !star_ident_bound?(ctx, sym_lname)
-        node.left = Tungsten:AST:Quantity.new("1", sym_lname)
-    if is_ast_node?(node.right) && ast_kind(node.right) == :var
-      sym_rname = node.right.name
-      if sym_rname != nil && !star_ident_bound?(ctx, sym_rname)
-        node.right = Tungsten:AST:Quantity.new("1", sym_rname)
 
   # Dot-prefix elementwise operators — `lhs .+ rhs` etc. The
   # lexer guards whitespace at scan time so these never collide with
@@ -2601,7 +2695,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
       lhs_raw = lower_machine_int_expression(ctx, node.left, machine_type)
       rhs_raw = lower_machine_int_expression(ctx, node.right, machine_type)
       temp = next_temp(wfn)
-      emit_wire_int_binop(wfn, int_op, lhs_raw, rhs_raw, temp)
+      emit_int_binop(ctx, node, node.right, int_op, lhs_raw, rhs_raw, temp)
       return typed_value(raw_machine_value_type(machine_type), temp)
 
     if cmp_pred != nil
@@ -2658,7 +2752,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
       rhs_raw = ensure_raw_int(wfn, rhs)
       temp = next_temp(wfn)
       if int_op != nil
-        emit_wire_int_binop(wfn, int_op, lhs_raw, rhs_raw, temp)
+        emit_int_binop(ctx, node, node.right, int_op, lhs_raw, rhs_raw, temp)
         return typed_value(:raw_i64, temp)
       emit_wire_icmp_i64(wfn, lhs_raw, cmp_pred, rhs_raw, temp)
       return typed_value(:i1, temp)
@@ -2749,7 +2843,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
       lhs_raw = ensure_raw_int(wfn, lhs)
       rhs_raw = ensure_raw_int(wfn, rhs)
       temp = next_temp(wfn)
-      emit_wire_int_binop(wfn, int_op, lhs_raw, rhs_raw, temp)
+      emit_int_binop(ctx, node, node.right, int_op, lhs_raw, rhs_raw, temp)
       return typed_value(:raw_int, temp)
 
     # Comparisons: inline icmp, return as i1 (avoids box/unbox when used in branch).
@@ -3488,8 +3582,12 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
   # bugs). w_num_to_f64 dispatches on the runtime type and converts each kind
   # correctly. (`## f64` hot loops keep their accumulator as :raw_f64 and never
   # reach this fallback, so the extra call only lands at boxed-value boundaries.)
+  boxed = ensure_i64_value(wfn, tv)
+  # A parameter the enclosing loop has already converted (float_params.w).
+  if wfn[:raw_floats] != nil && wfn[:raw_floats][boxed] != nil
+    return wfn[:raw_floats][boxed]
   temp = next_temp(wfn)
-  emit_wire_call_num_to_f64(wfn, temp, ensure_i64_value(wfn, tv))
+  emit_wire_call_num_to_f64(wfn, temp, boxed)
   temp
 
 -> ensure_raw_f32(wfn, tv)

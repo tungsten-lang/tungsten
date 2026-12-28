@@ -26,3 +26,5 @@ describe "WRAT to DRAT export" ->
       File.rm(cnf)
       File.rm(proof)
       File.rm(dest)
+
+spec_summary

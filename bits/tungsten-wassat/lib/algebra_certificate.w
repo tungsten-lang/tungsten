@@ -202,11 +202,10 @@ use ../../tungsten-wrat/lib/wrat
     @variable_ids[key]
 
   -> fresh_auxiliary
-    name = ""
-    begin
+    name = nil
+    while name == nil || @variable_ids.has_key?(name)
       @auxiliary_counter += 1
       name = "__wassat_finite_aux_" + @auxiliary_counter.to_s
-    end while @variable_ids.has_key?(name)
     self.add_named_variable(name)
 
   -> validate_literal(literal)

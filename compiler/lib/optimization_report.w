@@ -70,6 +70,7 @@ use core/json
           if category != nil
             site_line = wire_get(inst, :src_line)
             site_col = wire_get(inst, :src_col)
+            site_col = site_col & 0xFFFF if site_col != nil
             location_kind = "call"
             if site_line == nil
               site_line = line

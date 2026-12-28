@@ -23,6 +23,9 @@
 # is trimmed, a late-starting track gets an empty edit). Keyframes go to stss.
 # Mp4Muxer.supports?(codec) tells whether a codec id can be written.
 
+use core/codec/media
+use demux
+
 + Mp4MuxTrack
   rw :kind, :cfg, :timescale, :sizes, :dts, :cts, :durs, :keys, :chunks, :first_pts, :last_dur, :width, :height, :all_key, :id
   # Annex B input (MPEG-TS H.264 / HEVC): samples are rewritten with 4-byte

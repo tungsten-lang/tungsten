@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: a control-flow signal escapes the iterator as an uncaught error
 # Independent stress coverage for the compiler's inline Array iterator CFG.
 # Every iterator body owns a lexical recycle scope. Normal continuation,
 # predicate short-circuit, break, next, raise, and non-local return must each

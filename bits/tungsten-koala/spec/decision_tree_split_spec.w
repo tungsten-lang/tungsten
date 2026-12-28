@@ -133,7 +133,7 @@ describe "DecisionTree sorted feature sweep" ->
     fast = DecisionTree.best_split(rows, ys, nil, cfg, parent)
     slow = TreeSplitReference.brute(rows, ys, nil, cfg, parent)
     expect(TreeSplitReference.same_split?(fast, slow)).to be_true
-    expect(fast[:gain]).to eq(16)
+    expect(fast[:gain]).to eq(~16.0)
 
   it "matches weighted brute-force regression" ->
     rows = [[0, 4], [1, 3], [2, 2], [3, 1], [4, 0], [5, 5]]
@@ -191,7 +191,7 @@ describe "DecisionTree sorted feature sweep" ->
     regressor = DecisionTreeRegressor.new(1)
     regressor.fit([[0], [1], [10], [11]], [1, 1, 9, 9])
     expect(regressor.predict([[0], [1], [10], [11]]).join(",")).to eq("1,1,9,9")
-    expect(regressor.tree[:gain]).to eq(16)
+    expect(regressor.tree[:gain]).to eq(~16.0)
 
   it "projects large batches to flat arrays without making the public tree stale" ->
     model = DecisionTreeClassifier.new(1)

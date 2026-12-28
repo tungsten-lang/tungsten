@@ -28,7 +28,7 @@ module Tungsten
     alias size length
 
     def [](index)
-      @bytes[index]
+      index.is_a?(Range) ? Runtime::SharedArray.slice(@bytes, index) : @bytes[index]
     end
 
     def []=(index, value)

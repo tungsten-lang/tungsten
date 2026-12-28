@@ -84,6 +84,8 @@ Dir.mktmpdir("av-native-timeline-") do |dir|
   file_list = JSON.parse(run.call(File.join(ROOT, "bin/bit"), "av", "files", "--json").lines.last)
   library_entry = file_list.find { |item| item["purpose"] == "Native library entry point" }
   raise "files reports a different package" unless library_entry["path"] == File.join(package, "lib/av.w")
+  missing = file_list.reject { |item| File.file?(item["path"]) }
+  raise "files lists files that do not exist: #{missing.inspect}" unless missing.empty?
   plan = cli.call("plan")
   raise "alternate plan missing" unless plan["profiles"]["short"]["timeline"]["frames"] == 48
   raise "plan generated project artifacts" if File.exist?(File.join(root, ".av"))

@@ -1,4 +1,3 @@
-# spec: skip -- never listed in the wassat lane; not triaged because the whole lane fails interpreted with 'no block given'
 use spec
 use ../lib/wassat
 
@@ -44,3 +43,5 @@ describe "DIMACS+XOR conversion" ->
     bad = ["x1 0\n", "p cnf 2 1\nx1\n", "p cnf 2 1\nx\n", "p cnf 2 1\nx3 0\n", "p cnf 2 1\nx1 -0\n", "p cnf 2 1\nxfoo 0\n", "p cnf 2 1\n1\nx2 0\n", "p cnf 2 1\nx\nx1 0\n", "p cnf 2 0\nx1 0\n", "p cnf 2 2\nx1 0\n", "p cnf 2 1\np cnf 2 1\nx1 0\n", "p xnf 2 1\nx1 0\n"]
     bad.each -> (text)
       expect(-> () wassat_expand_xor(text)).to raise_error
+
+spec_summary

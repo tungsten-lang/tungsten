@@ -63,3 +63,5 @@ describe "Square-free graphs with forbidden triangle transversals" ->
 
   it "declines a search past its deadline" ->
     expect(wassat_triangle_transversal(transversal_example(-1),clock_ms()-1,i64[6])).to eq(false)
+
+spec_summary

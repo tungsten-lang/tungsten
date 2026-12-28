@@ -67,6 +67,7 @@ MACHO_ARM64_RELOC_ADDEND            = 10
   rw :text_rel_off, :text_rel_sym, :text_rel_kind, :text_rel_add
   rw :const_rel_off, :const_rel_sym, :const_rel_add
   rw :data_rel_off, :data_rel_sym, :data_rel_add
+  rw :sites   # calls with a source position (see `ll_sites.w`)
 
   # `min_os` is the minimum macOS ("X.Y.Z") recorded in LC_BUILD_VERSION; ""
   # means this host's release.
@@ -104,6 +105,7 @@ MACHO_ARM64_RELOC_ADDEND            = 10
     @data_rel_off = []
     @data_rel_sym = []
     @data_rel_add = []
+    @sites = []
 
   -> ensure_sym(mangled_name)
     idx = @sym_map[mangled_name]

@@ -1,3 +1,7 @@
+# The specs that use this file import large preludes from source. Interpreted,
+# without the collector, several of them need more than the runner's 2 GB.
+GC.enable()
+
 # Keep complete declarations in file order. Numeric-family specs frequently
 # select one more failure from the same immutable fixture.
 PROOF_SOURCE_BLOCKS = {}

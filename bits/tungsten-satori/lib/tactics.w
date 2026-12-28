@@ -1219,7 +1219,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       if proj_sp != nil && proj_sp[2]
         return instantiate_to(goal, proj_sp[0], proj_sp[1], expected, false)[0]
       return project_proof(proof_ast(goal, e.kids[0], nil), e.s)
-    if e.kind == :id && e.s == "rfl" && expected != nil
+    if e.kind == :id && e.s == "rfl" && expected != nil && goal.hyp("rfl") == nil
       return reflexivity(expected)
     if e.kind == :id && e.s == "trivial" && expected != nil && is_const?(expected, "⊤")
       return @k.truth
@@ -9159,7 +9159,9 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       nil
 
   -> auto_search_root(goal, facts, terms, arithmetic = false)
-    proof = auto_search(goal, facts, terms, [], 3, [24], arithmetic ? [24] : nil)
+    # Every round retries the guards it could not prove. A function from ℕ to ℕ
+    # has many, since each of its values can also be an index.
+    proof = auto_search(goal, facts, terms, [], 3, [24], arithmetic ? [32] : nil)
     target = dest_unop(goal.concl, "∃")
     if proof != nil || target == nil || target.tag != :lam
       return proof

@@ -132,7 +132,6 @@ else
     result = LinAlg.matmul(a, b)
   else
     raise "unknown mode: " + mode
-  end
 
   started = clock()
   i = 0
@@ -143,9 +142,7 @@ else
       result = policy_blas(a, b, m, k, n)
     else
       result = LinAlg.matmul(a, b)
-    end
     i += 1
   elapsed = clock() - started
   ns = elapsed * ~1000000000.0 / iterations
   << "MATMUL_POLICY mode=" + mode + " m=" + m.to_s + " k=" + k.to_s + " n=" + n.to_s + " iterations=" + iterations.to_s + " ns=" + ns.round(1).to_s + " checksum=" + policy_checksum(result).to_s
-end

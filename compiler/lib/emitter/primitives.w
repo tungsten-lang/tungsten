@@ -232,6 +232,7 @@
   # Core value constructors
   out << declare_fn("w_int", wv, "i64")
   out << declare_fn("w_to_i64", "i64", wv)
+  out << declare_fn("w_expect_i64", "i64", wv)
   out << declare_fn("w_cast_i64", "i64", wv)
   out << declare_fn("w_u64", wv, "i64")
   out << declare_fn("w_to_u64", "i64", wv)
@@ -442,6 +443,7 @@
   out << declare_fn("w_array_bxor_elem", wv, wv2)
   out << declare_fn("w_array_shl_elem", wv, wv2)
   out << declare_fn("w_array_shr_elem", wv, wv2)
+  out << declare_fn("w_array_params_check", wv, wv5)
   out << declare_fn("w_array_min_signed", wv, wv)
   out << declare_fn("w_array_min_unsigned", wv, wv)
   out << declare_fn("w_array_min_float", wv, wv)
@@ -644,6 +646,9 @@
   out << declare_fn("w_exception_wants_error", "i64", "")
   out << declare_fn("w_exception_pop", "void", "")
   out << declare_fn_noreturn("w_raise", "void", wv)
+  out << declare_fn_noreturn("w_reraise", "void", wv)
+  out << declare_fn_noreturn("w_zero_division", "void", "")
+  out << declare_fn_noreturn("w_frozen_array_error", "void", "")
   out << declare_fn("w_exception_error", wv, "")
   out << declare_fn("w_block_return_push", "ptr", "")
   out << declare_fn("w_block_return_pop", "void", "ptr")
@@ -773,6 +778,13 @@
   out << declare_fn_attrs("llvm.ceil.f64", "double", "double", intr_attrs)
   out << declare_fn_attrs("llvm.round.f64", "double", "double", intr_attrs)
   out << declare_fn_attrs("llvm.trunc.f64", "double", "double", intr_attrs)
+  # Two-lane forms and the all-lanes test, called by lane kernels
+  # (lowering/lane_kernel.w).
+  v2 = "<2 x double>"
+  out << declare_fn_attrs("llvm.fmuladd.v2f64", v2, v2 + ", " + v2 + ", " + v2, intr_attrs)
+  out << declare_fn_attrs("llvm.sqrt.v2f64", v2, v2, intr_attrs)
+  out << declare_fn_attrs("llvm.fabs.v2f64", v2, v2, intr_attrs)
+  out << declare_fn_attrs("llvm.vector.reduce.umin.v4i32", "i32", "<4 x i32>", intr_attrs)
   # IEEE-754-2019 minimumNumber/maximumNumber intrinsics (NaN = missing
   # data; single fminnm/fmaxnm on AArch64). The fused-pipeline raw f64
   # min/max combine calls these only when the host clang knows them
@@ -1894,7 +1906,7 @@
   out << "}\n"
   out.to_s()
 
--> to_i64_fast_helper_ir(helper_name = "__w_to_i64_fast", slow_fn = "w_to_i64")
+-> to_i64_fast_helper_ir(helper_name = "__w_to_i64_fast", slow_fn = "w_expect_i64")
   out = StringBuffer(480)
   out << "define private i64 @" + helper_name + "(i64 %v) alwaysinline nounwind {\n"
   out << "entry:\n"
@@ -1936,10 +1948,45 @@
   # Not `noreturn` + `unreachable`: the call must not be the caller's last
   # instruction, or its return address names the next function in the
   # backtrace instead of the one holding the access.
-  out << "  call void @w_typed_index_error(i64 %i, i64 %sz)\n"
+  if boxed
+    out << "  call void @w_typed_index_error_boxed(i64 %iv, i64 %sz)\n"
+  else
+    out << "  call void @w_typed_index_error(i64 %i, i64 %sz)\n"
   out << "  ret i64 0\n"
   out << "ok:\n"
   out << "  ret i64 0\n"
+  out << "}\n"
+  out.to_s()
+
+# Is this array frozen? (lowering/frozen_arrays.w) Bit 32 of the flags, which
+# element stores cannot change.
+-> ta_frozen_helper_ir()
+  out = StringBuffer(420)
+  out << "define private i64 @__w_ta_frozen(i64 %arr) alwaysinline nounwind {\n"
+  out << "entry:\n"
+  out << "  %p0 = and i64 %arr, 281474976710640\n"
+  out << "  %p = inttoptr i64 %p0 to ptr\n"
+  out << "  %flags = load i8, ptr %p, align 1" + tbaa_header_suffix() + "\n"
+  out << "  %bit = and i8 %flags, 32\n"
+  out << "  %r = zext i8 %bit to i64\n"
+  out << "  ret i64 %r\n"
+  out << "}\n"
+  out.to_s()
+
+# The same in front of a loop, where the variable may still hold nil.
+-> ta_frozen_or_nil_helper_ir()
+  out = StringBuffer(420)
+  out << "define private i64 @__w_ta_frozen_or_nil(i64 %arr) alwaysinline nounwind {\n"
+  out << "entry:\n"
+  out << "  %tag = lshr i64 %arr, 48\n"
+  out << "  %is_array = icmp eq i64 %tag, 65524\n"
+  out << "  br i1 %is_array, label %array, label %done\n"
+  out << "array:\n"
+  out << "  %frozen = call i64 @__w_ta_frozen(i64 %arr)\n"
+  out << "  br label %done\n"
+  out << "done:\n"
+  out << "  %r = phi i64 \[ %frozen, %array ], \[ 0, %entry ]\n"
+  out << "  ret i64 %r\n"
   out << "}\n"
   out.to_s()
 
@@ -2039,6 +2086,134 @@
       ret i64 %rs
     }
   IR
+
+# The initial value of a class variable of the runtime. See WRuntimeWord in
+# core/runtime/sys.w.
+-> runtime_word_value(cvar_name)
+  case cvar_name
+  when "WRuntimeWord.text"
+    " = internal global ptr @g_rt_text\n" + runtime_text_ir()
+  when "WRuntimeWord.malloc"
+    " = internal global ptr @malloc\n"
+  when "WRuntimeWord.calloc"
+    " = internal global ptr @calloc\n"
+  when "WRuntimeWord.realloc"
+    " = internal global ptr @realloc\n"
+  when "WRuntimeWord.free"
+    " = internal global ptr @free\n"
+  else
+    " = internal global i64 0\n"
+
+# The runtime's own raw_malloc, raw_calloc, raw_realloc and raw_free call libc
+# through words that TUNGSTEN_GC_GUARD=1 points at the checked allocator of
+# core/runtime/gc_guard.w. That costs what the linker's stub for an imported
+# function costs: load an address and jump.
+-> runtime_heap_helper_ir(helper_name)
+  case helper_name
+  when "__w_raw_malloc"
+    return <<~IR
+      define private i64 @__w_raw_malloc(i64 %sz) alwaysinline nounwind {
+      entry:
+        %f = load ptr, ptr @cvar.WRuntimeWord.malloc, align 8
+        %p = call noalias ptr %f(i64 %sz)
+        %r = ptrtoint ptr %p to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_calloc"
+    return <<~IR
+      define private i64 @__w_raw_calloc(i64 %cnt, i64 %sz) alwaysinline nounwind {
+      entry:
+        %f = load ptr, ptr @cvar.WRuntimeWord.calloc, align 8
+        %p = call noalias ptr %f(i64 %cnt, i64 %sz)
+        %r = ptrtoint ptr %p to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_realloc"
+    return <<~IR
+      define private i64 @__w_raw_realloc(i64 %ptr, i64 %sz) alwaysinline nounwind {
+      entry:
+        %f = load ptr, ptr @cvar.WRuntimeWord.realloc, align 8
+        %in = inttoptr i64 %ptr to ptr
+        %p = call noalias ptr %f(ptr %in, i64 %sz)
+        %r = ptrtoint ptr %p to i64
+        ret i64 %r
+      }
+    IR
+  when "__w_raw_free"
+    return <<~IR
+      define private i64 @__w_raw_free(i64 %ptr) alwaysinline nounwind {
+      entry:
+        %f = load ptr, ptr @cvar.WRuntimeWord.free, align 8
+        %p = inttoptr i64 %ptr to ptr
+        call void %f(ptr %p)
+        ret i64 0
+      }
+    IR
+  raw_sys_intrinsic_helper_ir(helper_name)
+
+# @g_rt_text: the messages the runtime prints where it cannot allocate, one after
+# the other, each closed by a NUL. __rt_text(n) in core/runtime/sys.w finds the nth.
+#    1 to 23: the heap guard, core/runtime/gc_guard.w. 12 to 23 are the collector's
+#             kinds of block, from 0 for one it does not track.
+#   24 to 43: the memory watch, core/runtime/memory_watch.w
+-> runtime_text_ir
+  texts = [
+    "",
+    "write past the end of a block, found when it was released",
+    "write past the end of a block, found when the heap was checked",
+    "write to a released block",
+    "block released twice",
+    "tungsten: heap guard: ",
+    "\n  block        0x",
+    "\n  first bad byte at offset ",
+    "; the 32 bytes from there:\n              ",
+    "  allocated at\n",
+    "  released at\n",
+    "out of memory for its own table\n",
+    ", not tracked by the collector",
+    ", an object",
+    ", an array",
+    ", a hash table",
+    ", a closure",
+    ", a closure cell",
+    ", a string",
+    ", a string buffer",
+    ", a string rope",
+    "",
+    ", a small array",
+    ", a big array",
+    "tungsten: memory limit exceeded: this process uses ",
+    " (TUNGSTEN_MEMORY_LIMIT ",
+    "tungsten: system memory nearly exhausted (",
+    "% available) and this process uses ",
+    "\ntungsten: exiting before the machine runs out of memory. If this program really needs more, raise the limit, e.g. TUNGSTEN_MEMORY_LIMIT=32G (or =off); if it should not, it is probably leaking.\n",
+    " MiB",
+    " GiB",
+    "kern.memorystatus_level",
+    "/proc/self/status",
+    "VmRSS:",
+    "VmSwap:",
+    "/proc/meminfo",
+    "MemTotal:",
+    "MemAvailable:",
+    "TUNGSTEN_MEMORY_LIMIT",
+    "tungsten: ignoring malformed TUNGSTEN_MEMORY_LIMIT=",
+    " (want e.g. 16G, 512M or off); no per-process limit is set\n",
+    "off",
+    "none",
+    "unlimited"
+  ]
+  size = 0
+  body = StringBuffer(2048)
+  i = 0
+  while i < texts.size()
+    size += texts[i].size() + 1
+    body << escape_llvm_string(texts[i])
+    body << "\\00"
+    i += 1
+  "@g_rt_text = private unnamed_addr constant \[" + size.to_s() + " x i8] c\"" + body.to_s() + "\", align 1\n"
 
 -> raw_sys_intrinsic_helper_ir(helper_name)
   case helper_name

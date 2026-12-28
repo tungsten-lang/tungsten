@@ -30,6 +30,6 @@ use proof_source
     previous = session.failures
     session.run_source("opaque hidden_f : ℕ → ℝ\nopaque hidden_j : ℕ\naxiom hidden_value : hidden_f hidden_j = 4\n+ marked_single (n : ℕ) (h : hidden_j < n) : (∑ i < n, hidden_f i*(if i=hidden_j then 1 else 0)) = 4 := by auto \[hidden_value]\n")
     th = session.theorems["marked_single"]
-    if session.failures != previous || th == nil || th.hyps.size != 0 || th.tags != ["axiom:hidden_value", "oracle:arith"]
+    if session.failures != previous || th == nil || th.hyps.size != 0 || th.tags != ["axiom:hidden_value", "oracle:arith", "oracle:ring"]
       raise "single-index sum lost its selected-value assumption tag"
   << "Automatic single-index sums passed: " + suffix

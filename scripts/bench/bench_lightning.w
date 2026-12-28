@@ -44,7 +44,7 @@ device = metal_device()
 queue = metal_queue(device)
 
 << "loading Lightning-1.7B safetensors..."
-st = Safetensors.new(LIGHTNING_PATH)
+st = Tungsten:Llama:Safetensors.new(LIGHTNING_PATH)
 
 nvfp4_matvec_pipe = metal_pipeline(metal_compile_source(device, read_file(NVFP4_DIR + "nvfp4_matvec.metal")), "nvfp4_matvec")
 nvfp4_matvec_v4_pipe = metal_pipeline(metal_compile_source(device, read_file(NVFP4_DIR + "nvfp4_matvec_v4.metal")), "nvfp4_matvec_v4")

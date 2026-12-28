@@ -11,7 +11,7 @@ use ../../../compiler/lib/parser
 
 args = argv()
 if args.size() < 3
-  << "usage: lex_driver <lex|parse> <duration_ms> <file.w> [more.w ...]"
+  << "usage: lex_driver <lex|parse> <duration_ms> <file.w> \[more.w ...]"
   exit(1)
 
 mode = args[0]

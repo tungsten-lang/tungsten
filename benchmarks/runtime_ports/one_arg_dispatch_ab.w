@@ -192,7 +192,7 @@ if mode == "check"
   exit(0)
 
 if iterations <= 0 || (parity != 0 && parity != 1)
-  << "usage: one_arg_dispatch_ab bench POSITIVE_ITERS (0|1) [source1|native1]"
+  << "usage: one_arg_dispatch_ab bench POSITIVE_ITERS (0|1) \[source1|native1]"
   exit(2)
 
 if only == "" || only == "source1"

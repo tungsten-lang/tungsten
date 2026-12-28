@@ -839,7 +839,7 @@
   when :fma_f64
     wire_get(inst, :temp) + " = call double @llvm.fma.f64(double " + wire_get(inst, :lhs) + ", double " + wire_get(inst, :rhs) + ", double " + wire_get(inst, :value) + ")"
   # Raw libm call — Math.* fast path on unboxed operands (lowering/
-  # method_call.w). Unary rides on :value, binary (pow/atan2) on :lhs/:rhs —
+  # receiver_values.w). Unary rides on :value, binary (pow/atan2) on :lhs/:rhs —
   # all three field names are walked by apply_subst and content_hash, so
   # mem2reg promotion of the operand loads stays correct (see :fmuladd_f64).
   when :call_libm_f64

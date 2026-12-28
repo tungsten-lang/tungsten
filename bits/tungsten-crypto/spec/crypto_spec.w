@@ -387,7 +387,7 @@ describe "profitability economics" ->
     expect(coins_hashes_per_block(0x1d00ffff).to_s).to eq("4295032833")
 
   it "reports difficulty 1.0 for the difficulty-1 target" ->
-    expect(coins_difficulty_from_bits(0x1d00ffff)).to eq(1.0)
+    expect(coins_difficulty_from_bits(0x1d00ffff)).to eq(~1.0)
 
   # Block 100000's nBits, 0x1b04864c, is difficulty 14484.38 (matches
   # Bitcoin Core's GetDifficulty to two places).
@@ -400,7 +400,7 @@ describe "profitability economics" ->
   # zero blocks/day, never overflow. 0x17030ecd is a real mainnet-scale
   # target.
   it "yields zero blocks/day for a mainnet-scale target" ->
-    expect(coins_blocks_per_day_bits(2100000000, 0x17030ecd)).to eq(0.0)
+    expect(coins_blocks_per_day_bits(2100000000, 0x17030ecd)).to eq(~0.0)
 
   # 2.1 GH/s against difficulty 1: 2.1e9 * 86400 / 2**32 = 42244 blocks/day.
   it "computes blocks/day for a low-difficulty chain" ->

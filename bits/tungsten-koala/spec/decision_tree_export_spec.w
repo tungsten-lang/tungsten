@@ -56,7 +56,7 @@ use support
     return nil if !valid
     i += 1
   if features[0] != nil && (type(features[0]) != "Float" || features[0] == features[0]) && features[0].to_f <= ~0.73809523809523803
-    ~0.33333333333333331
+    ~0.3333333333333333
   else
     ~0.14285714285714285
 
@@ -224,7 +224,7 @@ describe "DecisionTreeExport standalone Tungsten source" ->
     third = 1.to_f / 3.to_f
     seventh = 1.to_f / 7.to_f
     expect(DecisionTreeExport.float_literal(6.to_f)).to eq("~6.0")
-    expect(DecisionTreeExport.float_literal(third)).to eq("~0.33333333333333331")
+    expect(DecisionTreeExport.float_literal(third)).to eq("~0.3333333333333333")
     expect(DecisionTreeExport.float_literal(seventh).slice(0, 1)).to eq("~")
     expect(DecisionTreeExport.float_literal(seventh).slice(1, 64).to_f == seventh).to be_true
 

@@ -1,4 +1,4 @@
-# spec: compiled slow -- interpreter: no block given
+# spec: slow
 # Exact line restrictions, certified closed-place intersections, and
 # finite-field bitangent enumeration for the shell-width quartic.
 #

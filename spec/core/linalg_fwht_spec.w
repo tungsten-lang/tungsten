@@ -1,4 +1,3 @@
-# spec: compiled
 use core/blas
 use core/linalg
 use core/tensor

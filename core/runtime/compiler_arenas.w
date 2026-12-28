@@ -243,7 +243,7 @@ fn __ensure_ast_schemas_slow(st_addr) (i64) i64
   pos_p = scratch
   sep_p = scratch + 8
   ptr_store_u64(pos_p, 0)
-  st$ast_node_key_sym = wvalue_bits(wvalue_bits(:node) ## u64)
+  st$ast_node_key_sym = wvalue_bits(:node) ## u64
   st$ast_empty_children = __arr_new_inline_w64(0) ## u64
   while (ptr_load_u64(pos_p) ## i64) < len
     k = __parse_spec_u32(p, pos_p, len) ## i64
@@ -604,6 +604,16 @@ fn w_loc_line_for_offset(file_id, offset) (i64, i64) i64
   if ent$line_at == 0 || off < 0 || off >= (ent$len ## i64)
     return -1
   (((ptr_load_u32(ent$line_at ## i64, off << 2) ## i64) << 32) >> 32)
+
+# The path a file was registered under, or nil.
+fn w_loc_path(file_id) (i64) i64
+  Tungsten.export!("w_loc_path")
+  fid = __unbox_or_raw_i64(file_id)
+  st = WCompilerArenasState.at(__arenas_state())
+  if fid < 1 || fid > (st$loc_file_count ## i64)
+    return 0
+  ent = WLocFileEntryView.at((st$loc_files ## i64) + (fid - 1) * 32)
+  w_rt_string_n(ent$path ## i64, ent$path_len ## i64)
 
 fn w_loc_col_for_offset(file_id, offset) (i64, i64) i64
   Tungsten.export!("w_loc_col_for_offset")

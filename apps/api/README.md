@@ -59,9 +59,9 @@ Every response carries every key, so a caller never probes for missing fields.
 uncaught `raise` both leave a non-zero code, and only one is a crash.
 
 `uncaught_raise` distinguishes the two fatal kinds, which matters when advising
-a fix. `true` is an uncaught `raise` — catchable with `begin`/`rescue`. `false`
-is a fatal runtime fault such as `undefined method 'x' for nil`, which unwinds
-past any `rescue` and can only be fixed in the code, not caught.
+a fix. `true` is a `raise` of the program's own that nothing rescued. `false` is
+an operation that failed, such as `undefined method 'x' for Nil`: `rescue`
+catches it too, but the fix usually belongs in the code that led there.
 
 A failing `check` returns `ok: false` plus one entry per diagnostic:
 

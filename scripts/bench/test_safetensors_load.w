@@ -13,7 +13,7 @@ LIGHTNING_PATH = "/Users/erik/.cache/huggingface/hub/models--bradyclarke--Lightn
 KERNEL = "compiler/lib/kernels/tungsten-llama/nvfp4/nvfp4_matvec.metal"
 
 << "loading Lightning-1.7B safetensors..."
-st = Safetensors.new(LIGHTNING_PATH)
+st = Tungsten:Llama:Safetensors.new(LIGHTNING_PATH)
 << "  " + st.count.to_s + " tensors loaded"
 
 << ""

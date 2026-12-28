@@ -622,7 +622,7 @@ cli7 = Argon.new(MAN7)
 # Extraction from the SYNOPSIS.
 pdefs = cli7.positional_defs
 t.eq("synopsis declares three operands", pdefs.size(), 3)
-t.eq("[options] placeholder is not an operand", pdefs[0][:name], "TARGET")
+t.eq("\[options] placeholder is not an operand", pdefs[0][:name], "TARGET")
 t.eq("first operand keyed from its synopsis name", pdefs[0][:key], "target")
 t.eq("bare operand is required", pdefs[0][:required], true)
 t.eq("bracketed operand is optional", pdefs[1][:required], false)

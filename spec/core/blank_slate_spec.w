@@ -38,7 +38,7 @@ check("a blank slate is not a subclass instance", !b.is_a?(Object))
 # Repro: printf 'use core/blank_slate\n<< 1\n' > /tmp/b.w && bin/tungsten run --interpret /tmp/b.w
 # BUG: BlankSlate declares `-> send(symbol, *args)` plus `alias :__send__, :send`, but
 # `b.send(:to_s)` raises "undefined method 'send'", and `b.__send__(:to_s)` does not even
-# lex — the parser reports "Expected method name, got MAGIC_DIR(__send__)".
+# lex — the parser reports "Expected a method name, got `__send__`".
 # check("send dispatches", b.send(:to_s) == b.to_s)
 # check("__send__ is send", b.__send__(:to_s) == b.to_s)
 # BUG: instance_eval / instance_exec are declared but undefined on both engines.

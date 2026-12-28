@@ -1,4 +1,3 @@
-# spec: compiled
 # Regression coverage for path-local `## recycle` cleanup. A control transfer
 # must recycle every lexical scope it abandons, exactly once, while compilation
 # of a terminated branch must restore the scope stack before a sibling path is
@@ -10,6 +9,11 @@
     << "FAIL recycle terminated scope " + name + " got=" + got.to_s() + " want=" + want.to_s()
     exit(1)
   << "PASS recycle terminated scope " + name
+
+# A call that may raise: a scope that provably cannot needs no unwind record.
+-> recycle_scope_checked(value)
+  raise "negative" if value < 0
+  value
 
 -> recycle_scope_return(flag)
   if flag
@@ -28,7 +32,7 @@
   if early
     return 11
   later = {} ## recycle
-  later["value"] = 31
+  later["value"] = recycle_scope_checked(31)
   later["value"]
 
 -> recycle_scope_break
@@ -68,8 +72,13 @@
       i += 1
 
   sibling = {} ## recycle
-  sibling["answer"] = 42
+  sibling["answer"] = recycle_scope_checked(42)
   sibling["answer"]
+
+-> recycle_scope_no_raise
+  quiet = {} ## recycle
+  quiet["answer"] = 42
+  quiet["answer"]
 
 # w_raise performs the exceptional-path recycle. The compiler must discard the
 # abandoned try/if bookkeeping without emitting a second recycle, then attach
@@ -109,6 +118,7 @@ check_recycle_scope("break", recycle_scope_break(), 1)
 check_recycle_scope("next", recycle_scope_next(), 2)
 check_recycle_scope("sibling after break", recycle_scope_sibling(true), 42)
 check_recycle_scope("sibling without break", recycle_scope_sibling(false), 42)
+check_recycle_scope("no raise", recycle_scope_no_raise(), 42)
 check_recycle_scope("exception raise", recycle_scope_exception(true), 7)
 check_recycle_scope("exception normal", recycle_scope_exception(false), 5)
 

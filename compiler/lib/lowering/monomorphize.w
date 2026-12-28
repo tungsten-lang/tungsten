@@ -201,8 +201,8 @@
 # packable element type lowers to a heap WArray by default. When the local
 # provably (a) never escapes — never passed as a call arg, returned, yielded,
 # stored in an ivar/cvar/another var, or captured by a block — and (b) is never
-# resized (only `[]`, `[]=`, `size`, `length` on it; `push`/`<<`/etc. are
-# blocked, matching WSmallArray's frozen contract), we stack-allocate it instead
+# resized or sliced (only `[]` with an index, `[]=`, `size`, `length` on it;
+# `push`/`<<`/etc. are blocked, matching WSmallArray's frozen contract), we stack-allocate it instead
 # (small_array_alloca). infer_type + lower_typed_array_new share
 # `typed_array_new_stack_promoted?` so the element-access ops (small vs typed)
 # always match the allocation. Candidates inside a loop/block are skipped: an
@@ -418,7 +418,9 @@
       # any_recv_call) keeps the var stack-local — UNLESS the call sits inside a
       # closure/block body (st[:in_block]), where referencing the var CAPTURES
       # it: the closure can outlive the frame, so the var must escape to the heap.
-      if st[:in_block] != true && (st[:any_recv_call] == true || nm == "[]" || nm == "[]=" || nm == "size" || nm == "length")
+      # `v = a[1..2]` is a view into the array, so it needs the heap as well.
+      sliced = nm == "[]" && node.args != nil && node.args.size() == 1 && range_index?(node.args[0])
+      if !sliced && st[:in_block] != true && (st[:any_recv_call] == true || nm == "[]" || nm == "[]=" || nm == "size" || nm == "length")
         walk_escape_uses(node.args, var_name, st)
         walk_escape_uses(node.block, var_name, st)
         return nil
@@ -2206,7 +2208,6 @@
                   parent.name + " (must be one of: " + parent_allowed.join(", ") + ")",
                   nil, template)
               ai += 1
-          end
         else
           match = false
           pai = 0

@@ -1473,6 +1473,41 @@ describe "Cinder Cross-File Link-Time Optimization (Fat-LTO .o, .a archives, who
       expect(cinder_compile_inputs([lf_ll_p], lf_bin, false, "", false, CinderOptConfig.new(lvl))).to eq(true)
       expect(system("'" + lf_bin + "'")).to eq(true)
 
+  it "aligns every stack allocation as the IR asks" ->
+    # Small arrays tag the low four bits of their address, so an array placed
+    # eight bytes into another's sixteen was read with the other's header.
+    al_ll = <<~LLVM
+      define i64 @low_bits(ptr %p) noinline {
+      entry:
+        %a = ptrtoint ptr %p to i64
+        %r = and i64 %a, 15
+        ret i64 %r
+      }
+      define i32 @main() {
+      entry:
+        %a = alloca [3 x i8], align 16
+        %b = alloca [3 x i8], align 16
+        %c = alloca i64, align 8
+        %d = alloca i128, align 16
+        %ra = call i64 @low_bits(ptr %a)
+        %rb = call i64 @low_bits(ptr %b)
+        %rc = call i64 @low_bits(ptr %c)
+        %rd = call i64 @low_bits(ptr %d)
+        %c8 = and i64 %rc, 7
+        %ab = or i64 %ra, %rb
+        %cd = or i64 %c8, %rd
+        %all = or i64 %ab, %cd
+        %rc32 = trunc i64 %all to i32
+        ret i32 %rc32
+      }
+    LLVM
+    al_ll_p = CINDER_SPEC_TMP + "/alloca_align.ll"
+    write_file(al_ll_p, al_ll)
+    [0, 2, 3].each ->(lvl)
+      al_bin = CINDER_SPEC_TMP + "/alloca_align_O" + lvl.to_s()
+      expect(cinder_compile_inputs([al_ll_p], al_bin, false, "", false, CinderOptConfig.new(lvl))).to eq(true)
+      expect(system("'" + al_bin + "'")).to eq(true)
+
   it "counts live predecessors once per block across duplicate and unreachable edges" ->
     ir = <<~LLVM
       define i64 @dispatch(i64 %v, i1 %flag) {
@@ -1501,7 +1536,9 @@ describe "Cinder Cross-File Link-Time Optimization (Fat-LTO .o, .a archives, who
     preds = ll_live_predecessors(fn_ir.blocks, live[0], edges)
     expect(preds[ids["header"]]).to eq([0, ids["other"]])
     expect(preds[ids["other"]]).to eq([0])
-    expect(edges.size()).to eq(0)
+    # The one edge back in block order, which LICM then finds not to be a loop's
+    expect(edges.size()).to eq(1)
+    expect(edges[ids["header"]]).to eq([ids["other"]])
 
   # (2026-12-01) hand-written IR (~/studio flac.w's FLAC decoder) wrote `switch ... [ i64 1, label %a` with `]` after the
   # last case: the first case was dropped and the parser read on past `]` ("undefined method 'strip' for nil").
@@ -2406,7 +2443,7 @@ describe "Cinder ARM64 scalar selection" ->
     start = ir.index("define i64 @four_bins")
     loop_ir = ir.slice(start, ir.size() - start)
     ordered = loop_ir.gsub("load i32", "load volatile i32")
-    nonzero = loop_ir.gsub("[ 0, %entry ]", "[ 1, %entry ]")
+    nonzero = loop_ir.gsub("\[ 0, %entry ]", "\[ 1, %entry ]")
     long = loop_ir.gsub("%i, 4", "%i, 9")
     [loop_ir, ordered, nonzero, long].each ->(input)
       info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
@@ -2690,13 +2727,36 @@ describe "Cinder ARM64 scalar selection" ->
     expect(names[fn_ir.val_map["left"]].v1).to eq(16)
 
   it "uses frame-relative register pairs beyond the SP offset range" ->
-    ir = read_file(__DIR__ + "/fixtures/scalar.ll")
-    text = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(3)).text
+    # The buffer puts the saved registers past SP + 504. The counter, its bound
+    # and the two doubles live across the call in every pass of the loop.
+    ir = <<~LLVM
+      declare void @fill(ptr)
+      define double @far(i64 %n, double %x) {
+      entry:
+        %buf = alloca [1024 x i8], align 16
+        br label %loop
+      loop:
+        %i = phi i64 [ 0, %entry ], [ %next, %loop ]
+        %sum = phi double [ 0.0, %entry ], [ %more, %loop ]
+        call void @fill(ptr %buf)
+        %f = sitofp i64 %i to double
+        %part = fmul double %f, %x
+        %more = fadd double %sum, %part
+        %next = add i64 %i, 1
+        %done = icmp eq i64 %next, %n
+        br i1 %done, label %out, label %loop
+      out:
+        ret double %more
+      }
+    LLVM
     # Match signed negative offsets from x29, independent of register order.
-    expect(cinder_spec_has_insn?(text, 0xA92003A0, 0xFFE003E0)).to eq(true)
-    expect(cinder_spec_has_insn?(text, 0xA96003A0, 0xFFE003E0)).to eq(true)
-    expect(cinder_spec_has_insn?(text, 0x6D2003A0, 0xFFE003E0)).to eq(true)
-    expect(cinder_spec_has_insn?(text, 0x6D6003A0, 0xFFE003E0)).to eq(true)
+    # -O3 on macOS stores and reloads integer registers one at a time.
+    [2, 3].each -> (level)
+      text = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(level)).text
+      expect(cinder_spec_has_insn?(text, 0xA92003A0, 0xFFE003E0)).to eq(level < 3)
+      expect(cinder_spec_has_insn?(text, 0xA96003A0, 0xFFE003E0)).to eq(level < 3)
+      expect(cinder_spec_has_insn?(text, 0x6D2003A0, 0xFFE003E0)).to eq(true)
+      expect(cinder_spec_has_insn?(text, 0x6D6003A0, 0xFFE003E0)).to eq(true)
 
   it "separates backward numbering from cycles and collapses dependent PHIs" ->
     ir = <<~LLVM
@@ -4940,7 +5000,11 @@ describe "Cinder scalar loop optimizations" ->
       fast += 1 if sym == name
       slow += 1 if sym == "_impl"
     expect(fast).to eq(1)
-    expect(slow).to eq(2)
+    # The fallback is the only call left: the export, a bare jump to the
+    # private body, shares its entry.
+    expect(slow).to eq(1)
+    entry = native.sym_off[native.sym_map["_impl"]]
+    expect(native.sym_off[native.sym_map["_bigint_gcd_any"]]).to eq(entry)
     expect(native.text_rel_sym.include?("_w_bigint_gcd")).to eq(false)
     plain = cinder_compile_ll_a64(ir, true, cfg, true)
     expect(plain.text_rel_sym.include?(name)).to eq(false)
@@ -5271,6 +5335,7 @@ describe "Cinder scalar loop optimizations" ->
     expect(fn_ir.val_slot[ids["i"]] == fn_ir.val_slot[ids["j"]]).to eq(false)
 
   it "coalesces a loop update only when the old value has no later readers" ->
+    # XOR, because a sum of the counter is evaluated without a loop.
     ir = <<~LLVM
       define i64 @series(i64 %n) {
       entry:
@@ -5282,7 +5347,7 @@ describe "Cinder scalar loop optimizations" ->
         br i1 %more, label %body, label %done
       body:
         %next = add i64 %i, 1
-        %sum = add i64 %total, %i
+        %sum = xor i64 %total, %i
         br label %test
       done:
         ret i64 %total
@@ -6213,3 +6278,5 @@ describe "Cinder scalar loop optimizations" ->
     join = fn_ir.blocks[left.insts[2].v0]
     expect(join.phis[0].extra[0][0]).to eq(branch.v2)
     expect(join.phis[0].extra[1][0]).to eq(branch.v1)
+
+spec_summary

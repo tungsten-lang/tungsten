@@ -34,6 +34,10 @@ on:
         type: boolean
         default: false
 
+env:
+  # One compiler image at a time: two at once need more than 8 GB.
+  TUNGSTEN_BUILD_JOBS: 1
+
 permissions:
   contents: read
 
@@ -58,15 +62,14 @@ jobs:
             baseline_id: blacksmith-4vcpu-ubuntu-2404-arm64
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
+      # The toolchain CI and the release matrix use. The distribution's clang
+      # (18 on Ubuntu 24.04) is older than the 22 Tungsten asks for.
       - name: Install toolchain
-        run: >-
-          sudo apt-get update &&
-          sudo apt-get install -y
-          clang llvm lld pkg-config libonig-dev libssl-dev libzstd-dev
+        run: scripts/install-linux-toolchain.sh 22 libonig-dev libssl-dev libzstd-dev
 
       - name: Resolve base revision
         id: base
@@ -135,19 +138,30 @@ jobs:
           --summary "$GITHUB_STEP_SUMMARY"
           --allow-missing
 
+      # A child the kernel kills for memory leaves only "Killed" in the log.
+      - name: Report out-of-memory kills
+        if: failure()
+        run: |
+          free -m
+          sudo dmesg | grep -iE 'out of memory|oom-kill|killed process' || echo "no out-of-memory kill recorded"
+
       - name: Stage benchmark artifact
         if: always()
         run: |
+          # A failed measurement wrote no result; its own step says why.
           mkdir -p build/performance-results
-          cp "$RUNNER_TEMP/base.json" build/performance-results/base.json
-          cp "$RUNNER_TEMP/candidate.json" build/performance-results/candidate.json
+          for name in base candidate; do
+            if [[ -f "$RUNNER_TEMP/$name.json" ]]; then
+              cp "$RUNNER_TEMP/$name.json" "build/performance-results/$name.json"
+            fi
+          done
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: performance-${{ matrix.baseline_id }}
           path: build/performance-results/*.json
-          if-no-files-found: error
+          if-no-files-found: ${{ job.status == 'success' && 'error' || 'warn' }}
 
   update-baselines:
     name: Open baseline update PR
@@ -159,9 +173,9 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: performance-*
           path: build/performance-artifacts

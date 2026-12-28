@@ -291,6 +291,8 @@ FOLD_STEP_LIMIT = 100000
   fold_apply_op(node.op, left, right, ctx, node)
 
 -> fold_apply_op(op, left, right, ctx, node)
+  if op in (:SLASH :PERCENT) && right == 0 && type(left) in ("Int" "BigInt") && type(right) == "Int"
+    fold_fail(ctx, node, "cannot fold: division by zero")
   if op == :PLUS
     return left + right
   if op == :MINUS

@@ -1,4 +1,4 @@
-# spec: compiled slow -- interpreter: no block given
+# spec: slow
 # Certified finite etale quotients, CRT decompositions, units, idempotents,
 # trace, and norm.
 #

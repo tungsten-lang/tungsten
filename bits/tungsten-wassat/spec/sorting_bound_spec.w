@@ -80,3 +80,5 @@ describe "Sorting network projection" ->
     c = WassatSortingCover.new(4,clock_ms()-1)
     expect(c.build(x)).to eq(false)
     expect(sorting_one_case(x,4,2,clock_ms()-1)).to eq(false)
+
+spec_summary

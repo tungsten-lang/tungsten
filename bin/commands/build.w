@@ -1364,7 +1364,9 @@ else
   << "    " + DIM + "ready" + RESET + "  pure-Tungsten slice " + DIM + "(built on demand after Stage 0)" + RESET
 
 atomic_write(runtime_env_contents, runtime_env_manifest)
-atomic_write(runtime_archive + "\n" + runtime_env_manifest + "\n", runtime_current_manifest)
+# A bit is built without an archive, so it leaves the checkout's last one named.
+if target[:kind] != "bit"
+  atomic_write(runtime_archive + "\n" + runtime_env_manifest + "\n", runtime_current_manifest)
 
 t_runtime_end = clock_ms()
 
@@ -2841,6 +2843,8 @@ if artifact_targets.size > 0
     # relative path with TUNGSTEN_ROOT unset, so a package does not carry the
     # building checkout's path; their incremental entries live in the build
     # store under the compiler's usual keys.
+    # Cinder, the packaged compiler's default backend, is built the same way:
+    # the one in this checkout's bits/tungsten-cinder/bin is for this CPU too.
     image_out_dir = out_dir + "/compiler-images"
     make_dirs(image_out_dir)
     image_flags = " --release --no-debug --no-lto --target " + shq(artifact_target)
@@ -2848,13 +2852,18 @@ if artifact_targets.size > 0
       image_flags = image_flags + " --cpu " + shq(artifact_cpu)
     if target_sysroot != ""
       image_flags = image_flags + " --sysroot " + shq(target_sysroot)
-    artifact_image_kinds = ["repl", "metal"]
+    artifact_image_kinds = ["repl", "metal", "cinder"]
     ik = 0
     while ik < artifact_image_kinds.size
       image_kind = artifact_image_kinds[ik]
       ik = ik + 1
       image_source = compiler_dir_name + "/" + (image_kind == "repl" ? "repl" : "tungsten_" + image_kind) + ".w"
       image_out = image_out_dir + "/tungsten-" + image_kind
+      image_label = image_kind + " compiler image"
+      if image_kind == "cinder"
+        image_source = "bits/tungsten-cinder/bin/cinder.w"
+        image_out = out_dir + "/cinder"
+        image_label = "cinder backend"
       image_log = build_scratch_dir + "/artifact-image-" + sanitize_target_label(cpu_label) + "-" + image_kind + ".log"
       image_cmd = STAGE_CD + probe_env_prefix + "TUNGSTEN_MARCH_ARGS='' TUNGSTEN_INCREMENTAL=1 TUNGSTEN_LL_PATH='' TUNGSTEN_CLANG_OPT=" + shq(artifact_opt) + " " + shq(COMPILER_BIN) + " compile " + shq(image_source) + " --out " + shq(image_out) + image_flags + " > " + shq(image_log) + " 2>&1"
       t_image = clock_ms()
@@ -2862,11 +2871,11 @@ if artifact_targets.size > 0
         log = read_file(image_log)
         if log != nil
           eputs(log)
-        eputs(RED + "Failed to build the " + image_kind + " compiler image for " + artifact_target + "/" + cpu_label + RESET)
+        eputs(RED + "Failed to build the " + image_label + " for " + artifact_target + "/" + cpu_label + RESET)
         exit(1)
       if str_has?(artifact_target, "apple")
         if !codesign_ok(image_out)
-          eputs(RED + "Failed to ad-hoc sign the " + image_kind + " compiler image for " + artifact_target + "/" + cpu_label + RESET)
+          eputs(RED + "Failed to ad-hoc sign the " + image_label + " for " + artifact_target + "/" + cpu_label + RESET)
           exit(1)
       << "    " + GREEN + "built" + RESET + " " + project_relative_path(image_out) + " " + DIM + ms(clock_ms() - t_image) + RESET
     ai = ai + 1
@@ -2958,16 +2967,17 @@ if !stage0_only && !stage1_only && !bit_only
     image_shard_env = pending_images.size > 1 ? "TUNGSTEN_SHARD_JOBS=8 TUNGSTEN_MIDEND_JOBS=4 " : ""
     image_procs = []
     image_starts = []
+    # An image compile and the compiles it starts need several GB together.
+    # TUNGSTEN_BUILD_JOBS=1 builds one image at a time.
+    images_at_once = env_or_empty("TUNGSTEN_BUILD_JOBS") == "1" ? 1 : pending_images.size
     pi = 0
     while pi < pending_images.size
-      item = pending_images[pi]
-      image_cmd = "cd " + shq(ROOT) + " && TUNGSTEN_ROOT=" + shq(ROOT) + " " + probe_env_prefix + image_force_env + image_shard_env + "TUNGSTEN_CLANG_OPT=" + shq(image_clang_opt) + " " + shq(COMPILER_BIN) + " build-image " + item[:kind] + " > " + shq(item[:image_log]) + " 2>&1"
-      sa = ["/bin/sh", "-c", image_cmd]
-      image_starts.push(clock_ms())
-      image_procs.push(Process.spawn(sa))
-      pi = pi + 1
-    pi = 0
-    while pi < pending_images.size
+      while image_procs.size < pending_images.size && image_procs.size < pi + images_at_once
+        next_image = pending_images[image_procs.size]
+        image_cmd = "cd " + shq(ROOT) + " && TUNGSTEN_ROOT=" + shq(ROOT) + " " + probe_env_prefix + image_force_env + image_shard_env + "TUNGSTEN_CLANG_OPT=" + shq(image_clang_opt) + " " + shq(COMPILER_BIN) + " build-image " + next_image[:kind] + " > " + shq(next_image[:image_log]) + " 2>&1"
+        sa = ["/bin/sh", "-c", image_cmd]
+        image_starts.push(clock_ms())
+        image_procs.push(Process.spawn(sa))
       item = pending_images[pi]
       kind = item[:kind]
       image = item[:image]

@@ -6,7 +6,7 @@ use lib/gguf
 
 GGUF_PATH = "/Users/erik/.ollama/models/blobs/sha256-ae354763fe478c790125fb993e59bb1266655b3fa721eebe4a931660c3ed2ce9"
 
-g = GGUF.new(GGUF_PATH)
+g = Tungsten:Llama:GGUF.new(GGUF_PATH)
 
 # Header sanity
 if g.version != 3

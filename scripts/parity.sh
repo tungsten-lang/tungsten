@@ -18,7 +18,7 @@
 #   interp    bin/tungsten run --interpret  (native tree-walker,
 #                                            compiler/lib/interpreter.w)
 #   compiled  bin/tungsten compile + run    (WIRE -> LLVM -> native)
-#   ruby      bin/tungsten --interpret      (Ruby tree-walker,
+#   ruby      bin/tungsten --ruby           (Ruby tree-walker,
 #                                            implementations/ruby; off by default)
 #   nofree    compiled with TUNGSTEN_FREE=0 (no compiler-inserted frees)
 #   noinfer   compiled with TUNGSTEN_PARAM_INFER=0 (no call-site param typing)
@@ -77,8 +77,10 @@ die() {
 # stripped, then an `exit=N` line) to $2. Tooling failures (the compile step
 # itself failing) are written into the transcript so they diff loudly.
 
+# Byte-wise: a crashing engine can print bytes that are not UTF-8, and macOS
+# sed stops there in a UTF-8 locale, losing the rest of the transcript.
 normalize() {
-  sed -e 's/[[:space:]]*$//'
+  LC_ALL=C sed -e 's/[[:space:]]*$//'
 }
 
 # An xfail spec must carry a row in the ledger (the `Spec` column of a
@@ -135,7 +137,7 @@ run_engine() {
       ;;
     ruby)
       set +e
-      "${env_prefix[@]}" "$TUNGSTEN" --interpret "$spec" 2>&1 | normalize >"$out"
+      "${env_prefix[@]}" "$TUNGSTEN" --ruby "$spec" 2>&1 | normalize >"$out"
       status=${PIPESTATUS[0]}
       set -e
       ;;
@@ -287,6 +289,20 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+
+# The ruby column is worth reading only when Ruby produced it. For months it
+# was the native interpreter compared with itself, because a launcher flag had
+# changed meaning; so ask the engine's process instead of trusting the flag.
+case " ${engines[*]} " in
+  *" ruby "*)
+    printf '<< 1\n' >"$work/probe.w"
+    printf 'File.write(ENV.fetch("PARITY_RUBY_PROBE"), RUBY_VERSION)\n' >"$work/probe.rb"
+    PARITY_RUBY_PROBE="$work/probe.out" RUBYOPT="${RUBYOPT:-} -r$work/probe.rb" \
+      run_engine ruby "$work/probe.w" "$work/probe.ruby.out"
+    [[ -s "$work/probe.out" ]] || die "the ruby engine did not run Ruby: $(head -n 3 "$work/probe.ruby.out")"
+    echo "parity: ruby engine is Ruby $(cat "$work/probe.out")"
+    ;;
+esac
 
 echo "parity: ${#specs[@]} specs x engines [${engines[*]}] jobs=$jobs cache=$PARITY_CACHE_ROOT"
 

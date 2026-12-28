@@ -5,7 +5,11 @@
 
   # Three-way comparison by value. Concrete types supply primitive
   # < and >; Comparable derives <, <=, >, >=, == from this.
+  # An object of a numeric class (Int.new) holds no number to compare, and `>`
+  # on an object would ask for this method again.
   -> <=>/1
+    word = self$value
+    return nil if ((word >> 48) & 0xFFFF) == 0 && (word & 15) in (4 5)
     self > @1 ? 1 : (self < @1 ? -1 : 0)
 
   -> negative?

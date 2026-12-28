@@ -111,7 +111,8 @@ for fixture in "$ROOT"/compiler/test/fixtures/*.w "$ROOT"/spec/cli/*.w; do
     compiler/test/fixtures/frontend_fuzz_20add648ea927d31.w|\
     compiler/test/fixtures/frontend_fuzz_62f1c679cc3ef149.w|\
     spec/cli/camel_case_invalid.w|\
-    spec/cli/str_type_invalid.w)
+    spec/cli/str_type_invalid.w|\
+    spec/cli/type_hint_operator_tail_invalid.w)
       continue
       ;;
   esac

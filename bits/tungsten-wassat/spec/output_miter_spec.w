@@ -32,3 +32,5 @@ describe "structural output miter" ->
     expect(wassat_om_refute(output_miter_fixture(true, false, false), false)).to eq(nil)
     expect(wassat_om_refute(output_miter_fixture(false, true, false), false)).to eq(nil)
     expect(wassat_om_refute(output_miter_fixture(false, false, true), false)).to eq(nil)
+
+spec_summary

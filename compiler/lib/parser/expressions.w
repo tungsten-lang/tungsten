@@ -480,6 +480,65 @@
       return node
     node
 
+  # `5 velocty`: a number, one space, and a word no unit table knows make a
+  # quantity in a unit of that name, as `5velocty` does. (The lexer has already
+  # taken the words it does know.) The word is not a unit when it starts a call
+  # (`5 foo(x)`), sits in a space-separated tuple (`in (0 FOO)`), or follows a
+  # number in a string interpolation, where "[2 files]" is an error.
+  -> ad_hoc_unit_next?(raw)
+    if !@sp_before || @no_bare_args || @no_ad_hoc_units || @chars == nil
+      return false
+    if !(@current_type in (TOK_ID TOK_NAME TOK_CONSTANT TOK_TYPE))
+      return false
+    off = current_offset()
+    if @chars[off - 1] != " " || @chars[off - 2] == " "
+      return false
+    word = current_value()
+    if peek_type() == TOK_LPAREN || word in ("and" "or") || word.ends_with?("?") || word.ends_with?("!")
+      return false
+    # `0x1F` and the other prefixed spellings are integers, not measures.
+    raw.size() < 2 || raw[0] != "0" || (raw[1] >= "0" && raw[1] <= "9") || raw[1] in ("." "_")
+
+  # The spelling of an ad hoc unit, with the parts joined to it (`frob/s²`).
+  -> take_ad_hoc_unit
+    from = current_offset()
+    n = @chars.size()
+    i = from
+    while i < n
+      c = @chars[i]
+      if c in ("/" "*" "·")
+        break if i + 1 >= n || !unit_letter?(@chars[i + 1])
+      elsif c == "^"
+        break if i + 1 >= n || !(@chars[i + 1] >= "0" && @chars[i + 1] <= "9")
+      elsif !unit_letter?(c) && !(c >= "0" && c <= "9") && c != "_" && !is_subscript?(c) && !is_superscript_char?(c)
+        break
+      i += 1
+    while @current_type != TOK_EOF && current_offset() < i
+      advance()
+    unit = StringBuffer(i - from)
+    while from < i
+      unit << @chars[from]
+      from += 1
+    unit.to_s()
+
+  -> ad_hoc_quantity(raw, num_loc, float)
+    quantity_literal(raw, take_ad_hoc_unit(), float, num_loc)
+
+  -> quantity_literal(number, unit, float, lit_loc)
+    if float
+      # Use existing scalar multiplication so the coefficient stays a Float.
+      unit_value = Tungsten:AST:Quantity.new("1", unit)
+      unit_value.loc = lit_loc
+      expr = Tungsten:AST:BinaryOp.new(unit_value, :STAR, Tungsten:AST:Float.new(number))
+    else
+      expr = Tungsten:AST:Quantity.new(number, unit)
+    expr.loc = lit_loc
+    expr.loc_end = make_end_loc()
+    expr
+
+  -> unit_letter?(c)
+    (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c > "~" && !(c in ("·" "∘" "↑" "∈" "∉" "∪" "∩" "⊆")))
+
   -> parse_primary
     t = @current_type
 
@@ -489,7 +548,10 @@
 
     # Integer
     if t == TOK_INT
+      num_loc = make_loc_here()
       raw = advance_value()
+      if @sp_before && ad_hoc_unit_next?(raw)
+        return ad_hoc_quantity(raw, num_loc, false)
       if raw.size() == 1
         return Tungsten:AST:Int.new(raw.to_i(), nil, raw)
       return Tungsten:AST:Int.new(parse_int_value(raw), int_literal_format(raw), raw)
@@ -613,6 +675,7 @@
     # << puts — one or more comma-separated values, each printed on its own
     # line (`<< t1, t2, t3`). Always a list, length 1 for `<< x`.
     if t == TOK_PUTS_OP
+      puts_loc = make_loc_here()
       advance()
       # Parse each printed value without consuming suffix modifiers. In
       # `<< i /= 2 while i > 0`, the `while` applies to the whole print
@@ -621,27 +684,41 @@
       while @current_type == TOK_COMMA
         advance()
         values.push(parse_assignment())
-      return Tungsten:AST:Puts.new(values)
+      puts = Tungsten:AST:Puts.new(values)
+      puts.loc = puts_loc
+      return puts
 
     # <- print
     if t == T_PRINT_OP
+      print_loc = make_loc_here()
       advance()
       value = parse_assignment()
-      return Tungsten:AST:Print.new(value)
+      print = Tungsten:AST:Print.new(value)
+      print.loc = print_loc
+      return print
 
     # <! raise shorthand
     if t == TOK_RAISE_OP
+      raise_loc = make_loc_here()
       advance()
       value = parse_assignment()
-      return Tungsten:AST:Raise.new(value)
+      return Tungsten:AST:Raise.new(value, raise_loc, make_end_loc())
 
     # Float (~3.14)
     if t == TOK_FLOAT
-      return Tungsten:AST:Float.new(advance_value())
+      num_loc = make_loc_here()
+      raw = advance_value()
+      if @sp_before && ad_hoc_unit_next?(raw)
+        return ad_hoc_quantity(raw, num_loc, true)
+      return Tungsten:AST:Float.new(raw)
 
     # Decimal (3.14)
     if t == TOK_DECIMAL
-      return Tungsten:AST:Decimal.new(advance_value())
+      num_loc = make_loc_here()
+      raw = advance_value()
+      if @sp_before && ad_hoc_unit_next?(raw)
+        return ad_hoc_quantity(raw, num_loc, false)
+      return Tungsten:AST:Decimal.new(raw)
 
     # Char literal `:-X` — raw ASCII integer (0-127). Lowers to a
     # compile-time int constant, so comparisons against extracted
@@ -711,16 +788,7 @@
     if t == TOK_QUANTITY
       lit_loc = make_loc_here()
       val = advance_value()
-      if val.size() > 2 && val[2] == :float
-        # Use existing scalar multiplication so the coefficient stays a Float.
-        unit_value = Tungsten:AST:Quantity.new("1", val[1])
-        unit_value.loc = lit_loc
-        expr = Tungsten:AST:BinaryOp.new(unit_value, :STAR, Tungsten:AST:Float.new(val[0]))
-      else
-        expr = Tungsten:AST:Quantity.new(val[0], val[1])
-      expr.loc = lit_loc
-      expr.loc_end = make_end_loc()
-      return expr
+      return quantity_literal(val[0], val[1], val.size() > 2 && val[2] == :float, lit_loc)
 
     # Duration literal (2h30m, 500ms)
     if t == TOK_DURATION

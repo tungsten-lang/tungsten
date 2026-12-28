@@ -40,6 +40,10 @@ use ./a64
     @fp_width = 1
     @dst_address = nil
 
+  # After a match: will the code write x0..x6? The other forms write only x0..x2.
+  -> writes_arg_regs?
+    @cycle_ops != nil
+
   # Require the exact number of consumers inside the matched tree
   # (including a PHI backedge). The header PHIs themselves may be live out.
   -> take(id, refs = 1)
@@ -197,7 +201,7 @@ use ./a64
     return false if next_ptr == nil || next_ptr.op != :gep || next_ptr.extra != nil || next_ptr.k0 != LLOP_VAL || next_ptr.v0 != first.v0
     # The displacement is in bytes and must fit ADD's immediate field.
     return false if next_ptr.v1 <= 0 || next_ptr.v1 > 4095 || (next_ptr.v1 & 7) != 0
-    # Address numbering can retain a zero byte displacement on the store.
+    # The store may have a zero byte displacement of its own.
     if store.v1 != first.v0
       dest = take(store.v1)
       return false if dest == nil || dest.op != :gep || dest.extra != nil || dest.k0 != LLOP_VAL || dest.v0 != first.v0 || dest.v1 != 0
@@ -695,7 +699,8 @@ use ./a64
     nil
 
   # x9 walks the array, x10 retains the original count, x11 counts groups,
-  # x12 holds the bias. Only caller-saved SIMD registers are scratch.
+  # x12 holds the bias. Scratch SIMD registers are v0..v7 and v16..v24, since v25..v31 can hold values that live
+  # through the loop.
   -> emit_modular_add
     width = @fc.opt_cfg.pass_enabled?("unroll-loops") ? 4 : 1
     @a.dup_2d_g(R_D24, R_X12)
@@ -719,8 +724,8 @@ use ./a64
       # recovers the sum even on wraparound. Keep that lane intact.
       @a.add_2d(i, i, R_D16 + i)
       @a.sub_2d(R_D16 + i, i, R_D24)
-      @a.sshr_2d(R_D25 + i, R_D16 + i, 63)
-      @a.bif_16b(i, R_D16 + i, R_D25 + i)
+      @a.sshr_2d(R_D4 + i, R_D16 + i, 63)
+      @a.bif_16b(i, R_D16 + i, R_D4 + i)
       i += 1
     if width == 4
       @a.stp_q(R_D2, R_D3, R_X9, 32)

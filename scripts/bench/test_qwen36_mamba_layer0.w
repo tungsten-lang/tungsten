@@ -28,7 +28,7 @@ device = metal_device()
 queue  = metal_queue(device)
 
 << "loading qwen3.6 sharded safetensors..."
-st = ShardedSafetensors.new(QWEN36_PATH)
+st = Tungsten:Llama:ShardedSafetensors.new(QWEN36_PATH)
 
 # ---- Pipelines ----
 rms_pipe       = metal_pipeline(metal_compile_source(device, read_file(SHARED_DIR + "rms_norm.metal")), "rms_norm")

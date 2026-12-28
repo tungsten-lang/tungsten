@@ -17,6 +17,9 @@ examples = ["balanced_shift", "variable_shift", "positive_scale", "negative_scal
 examples.each -> (name)
   th = session.theorems[name]
   expected = ["oracle:arith"]
+  # Prelude laws of ℕ are themselves proved by ring.
+  if name == "natural"
+    expected = ["oracle:arith", "oracle:ring"]
   if name == "explicit_bound"
     expected = ["axiom:supplied_bound", "oracle:arith"]
   if th == nil || th.hyps.size != 0 || th.tags != expected

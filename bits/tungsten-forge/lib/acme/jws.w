@@ -13,7 +13,6 @@ in Tungsten:Forge:ACME
     else
       jwk = Crypto.rsa_public_jwk(key)
       header = header + ",\"jwk\":" + jwk
-    end
 
     header = header + "}"
 
@@ -23,7 +22,6 @@ in Tungsten:Forge:ACME
       ""
     else
       Base64URL.encode(payload)
-    end
 
     # Sign the message
     signing_input = protected64 + "." + payload64

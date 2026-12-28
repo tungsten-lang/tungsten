@@ -148,6 +148,11 @@ fn __wv_is_small_array?(v) (i64) bool
   Tungsten.alwaysinline!
   ((v ## u64) & 0xFFFF_0000_0000_000F) == 9
 
+# A Range that fits a packed value (w_range_make in numtheory_aks.w).
+fn __wv_is_range?(v) (i64) bool
+  Tungsten.alwaysinline!
+  ((v ## u64) >> 43) == 0x1F_FFDF
+
 fn __wv_is_big_array?(v) (i64) bool
   Tungsten.alwaysinline!
   ((v ## u64) & 0xFFFF_0000_0000_000F) == 0 && (v ## u64) >= 16 && raw_load_u8(v & -16) == 18
@@ -361,10 +366,6 @@ fn __hash_value_slow(val) (i64) u64
   dom_h = ccall_nobox("w_rt_domain_hash_u64", val) ## u64
   if dom_h != 0
     return dom_h
-  if __wv_is_instance?(val)
-    hv = ccall_nobox("w_rt_instance_custom_hash", val)
-    if hv != 4 && __wv_is_int?(hv)
-      return __splitmix64(hv ## u64)
   __splitmix64(val ## u64)
 
 fn w_rt_hash_value_fast(val) (i64) u64
@@ -414,6 +415,11 @@ fn __public_hash_u64(val, depth) (i64, i64) u64
         xors ^= (pair << rot) | (pair >> ((64 - rot) & 63))
       i += 1
     return __splitmix64(sum ^ xors ^ (hm$count ## u64) ^ 0xA409_3822_299F_31D0)
+  # An object inside a container counts with its class's own hash.
+  if __wv_is_instance?(val)
+    hv = ccall_nobox("w_rt_instance_custom_hash", val)
+    if hv != 4 && __wv_is_int?(hv)
+      return __splitmix64(hv ## u64)
   w_rt_hash_value_fast(val)
 
 fn w_public_hash(val) (i64) i64
@@ -465,6 +471,19 @@ fn __to_i64_slow(v) (i64) i64
     return 0
   if __wv_is_double?(v)
     return (__wv_unbox_f64(v)) ## i64
+  0
+
+# An integer that compiled code needs as a machine word: a typed parameter, a
+# slot of an integer array. Unlike an explicit `## i64`, it converts nothing.
+fn w_expect_i64(v) (i64) i64
+  Tungsten.export!("w_expect_i64")
+  Tungsten.cold!
+  Tungsten.noinline!
+  if __wv_is_int?(v) || __wv_is_bigint?(v)
+    return w_to_i64(v)
+  found = __wv_is_double?(v) ? wvalue_bits("double") : ccall_nobox("w_type_name", v) ## i64
+  message = ccall_nobox("w_str_concat", wvalue_bits("expected int, got "), found) ## i64
+  w_raise_error_named(w_rt_as_str(wvalue_bits("TypeError")), w_rt_as_str(message))
   0
 
 fn w_cast_i64(v) (i64) i64
@@ -823,6 +842,13 @@ fn __str_flat_eq?(a, b) (i64, i64) bool
     i += 1
   true
 
+# Arrays, hashes and objects are keyed by identity, so changing one never
+# loses its entry. Their table hash is their address, and calling == on them
+# here would merge equal ones whenever their probes happened to meet.
+fn __hash_key_by_identity?(v) (i64) bool
+  Tungsten.alwaysinline!
+  __wv_is_array?(v) || __wv_is_hash?(v) || __wv_is_instance?(v)
+
 fn w_rt_hash_key_eq(a, b) (i64, i64) i64
   Tungsten.export!("w_rt_hash_key_eq", "i32(i64,i64)")
   Tungsten.inline!
@@ -839,6 +865,8 @@ fn w_rt_hash_key_eq(a, b) (i64, i64) i64
     if ma <= 5 && mb <= 5
       return 0
     return __str_flat_eq?(a, b) ? 1 : 0
+  if __hash_key_by_identity?(a) || __hash_key_by_identity?(b)
+    return 0
   w_eq(a, b) == 2 ? 1 : 0
 
 fn __eq_instance(a, b) (i64, i64) i64
@@ -974,7 +1002,8 @@ fn w_eq(a, b) (i64, i64) i64
 fn w_neq(a, b) (i64, i64) i64
   Tungsten.export!("w_neq")
   Tungsten.alwaysinline!
-  w_eq(a, b) ^ 3
+  # A class's own == can return any value; only true makes != false.
+  w_eq(a, b) == 2 ? 1 : 2
 
 fn w_eq_lit(a, b) (i64, i64) i64
   Tungsten.export!("w_eq_lit")
@@ -994,7 +1023,7 @@ fn w_neq_lit(a, b) (i64, i64) i64
   Tungsten.export!("w_neq_lit")
   Tungsten.alwaysinline!
   # Preserve the exact numeric literal conversions and NaN semantics of ==.
-  w_eq_lit(a, b) ^ 3
+  w_eq_lit(a, b) == 2 ? 1 : 2
 
 # Compare returning: -1 (<), 0 (==), 1 (>), 2 (unordered / NaN / incomparable)
 fn w_rt_value_compare(a, b) (i64, i64) i64
@@ -1030,6 +1059,55 @@ fn __cmp_array_lex(a, b) (i64, i64) i64
       return c
     i += 1
   na < nb ? -1 : (na > nb ? 1 : 0)
+
+# The order sort, min and max use. It must place every pair, so values that
+# `<=>` cannot compare follow a fixed one: nil, false, true, numbers with NaN
+# last, then the rest. Answering "incomparable" made [3, nil, 1].sort return
+# its input half sorted.
+fn w_rt_sort_compare(a, b) (i64, i64) i64
+  Tungsten.inline!
+  if __wv_is_array?(a) && __wv_is_array?(b)
+    return __sort_compare_arrays(a, b)
+  c = w_rt_value_compare(a, b)
+  c == 2 ? __sort_compare_unrelated(a, b) : c
+
+fn __sort_compare_arrays(a, b) (i64, i64) i64
+  Tungsten.noinline!
+  ap = __wv_arr_ptr(a)
+  bp = __wv_arr_ptr(b)
+  na = WArrayMetaView.at(ap)$size ## i64
+  nb = WArrayMetaView.at(bp)$size ## i64
+  n = na < nb ? na : nb
+  i = 0 ## i64
+  while i < n
+    c = w_rt_sort_compare(w_rt_array_slot_load_decoded(ap, i), w_rt_array_slot_load_decoded(bp, i))
+    if c != 0
+      return c
+    i += 1
+  na < nb ? -1 : (na > nb ? 1 : 0)
+
+fn __sort_rank(v) (i64) i64
+  if v == 0 || v == 1 || v == 2
+    return v
+  if __wv_is_double?(v)
+    d = __wv_unbox_f64(v)
+    return d == d ? 3 : 4
+  if __wv_is_int?(v) || __wv_is_bigint?(v) || ((v ## u64) >> 48) == 0xFFFD
+    return 3
+  5
+
+fn __sort_compare_unrelated(a, b) (i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  ra = __sort_rank(a)
+  rb = __sort_rank(b)
+  if ra != rb
+    return ra < rb ? -1 : 1
+  if ra == 4
+    return 0
+  ua = a ## u64
+  ub = b ## u64
+  ua < ub ? -1 : (ua > ub ? 1 : 0)
 
 fn __cmp_slow(a, b) (i64, i64) i64
   Tungsten.noinline!
@@ -1092,19 +1170,34 @@ fn __cmp_slow(a, b) (i64, i64) i64
       return iv < 0 ? -1 : (iv > 0 ? 1 : 0)
   2
 
+# w_rt_value_compare for the ordering operators: when only the right operand is
+# an object, its `<=>` decides, so `1 < x` agrees with `x > 1`.
+fn __cmp_ordered(a, b) (i64, i64) i64
+  Tungsten.inline!
+  c = w_rt_value_compare(a, b)
+  c == 2 ? __cmp_reversed(a, b) : c
+
+fn __cmp_reversed(a, b) (i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  if __wv_is_instance?(a) || !__wv_is_instance?(b)
+    return 2
+  c = __cmp_slow(b, a)
+  c == 2 ? 2 : 0 - c
+
 fn w_lt(a, b) (i64, i64) i64
   Tungsten.export!("w_lt")
   Tungsten.inline!
   if __wv_is_int?(a) && __wv_is_int?(b)
     return __wv_as_int(a) < __wv_as_int(b) ? 2 : 1
-  w_rt_value_compare(a, b) == -1 ? 2 : 1
+  __cmp_ordered(a, b) == -1 ? 2 : 1
 
 fn w_lte(a, b) (i64, i64) i64
   Tungsten.export!("w_lte")
   Tungsten.inline!
   if __wv_is_int?(a) && __wv_is_int?(b)
     return __wv_as_int(a) <= __wv_as_int(b) ? 2 : 1
-  c = w_rt_value_compare(a, b)
+  c = __cmp_ordered(a, b)
   (c == -1 || c == 0) ? 2 : 1
 
 fn w_gt(a, b) (i64, i64) i64
@@ -1112,14 +1205,14 @@ fn w_gt(a, b) (i64, i64) i64
   Tungsten.inline!
   if __wv_is_int?(a) && __wv_is_int?(b)
     return __wv_as_int(a) > __wv_as_int(b) ? 2 : 1
-  w_rt_value_compare(a, b) == 1 ? 2 : 1
+  __cmp_ordered(a, b) == 1 ? 2 : 1
 
 fn w_gte(a, b) (i64, i64) i64
   Tungsten.export!("w_gte")
   Tungsten.inline!
   if __wv_is_int?(a) && __wv_is_int?(b)
     return __wv_as_int(a) >= __wv_as_int(b) ? 2 : 1
-  c = w_rt_value_compare(a, b)
+  c = __cmp_ordered(a, b)
   (c == 1 || c == 0) ? 2 : 1
 
 fn w_spaceship(a, b) (i64, i64) i64
@@ -1179,6 +1272,10 @@ fn __freeze_recursive(tls_addr, v) (i64, i64) i64
         __freeze_recursive(tls_addr, ptr_load_u64(slots, (st + i) << 3) ## i64)
         i += 1
     return 0
+  if __wv_is_big_array?(v)
+    bm = WBigArrayMetaView.at(v)
+    bm$flags = bm$flags | 32
+    return 0
   if !__wv_is_obj?(v)
     return 0
   p = v & -16
@@ -1220,7 +1317,7 @@ fn __freeze_recursive(tls_addr, v) (i64, i64) i64
 
 fn w_freeze(obj) (i64) i64
   Tungsten.export!("w_freeze")
-  if !__wv_is_obj?(obj) && !__wv_is_array?(obj)
+  if !__wv_is_obj?(obj) && !__wv_is_array?(obj) && !__wv_is_big_array?(obj)
     return obj
   tls_addr = __rt_tls()
   tls = WRtCoreTls.at(tls_addr)
@@ -1233,6 +1330,8 @@ fn w_frozen_p(obj) (i64) i64
   Tungsten.inline!
   if __wv_is_array?(obj)
     return (WArrayMetaView.at(__wv_arr_ptr(obj))$flags & 32) != 0 ? 2 : 1
+  if __wv_is_big_array?(obj)
+    return (WBigArrayMetaView.at(obj)$flags & 32) != 0 ? 2 : 1
   if !__wv_is_obj?(obj)
     return 2
   sub = obj & 15

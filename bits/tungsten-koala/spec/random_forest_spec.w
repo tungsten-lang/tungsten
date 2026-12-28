@@ -525,11 +525,11 @@ describe "RandomForestClassifier" ->
     expect(p[:seed]).to be_nil
     expect(p[:criterion].to_s).to eq("gini")
     expect(p[:bootstrap]).to be_true
-    expect(p[:ccp_alpha]).to eq(0)
-    expect(p[:min_impurity_decrease]).to eq(0)
+    expect(p[:ccp_alpha]).to eq(~0.0)
+    expect(p[:min_impurity_decrease]).to eq(~0.0)
     expect(p[:min_samples_split]).to eq(2)
     expect(p[:max_samples]).to be_nil
-    expect(p[:min_weight_fraction_leaf]).to eq(0)
+    expect(p[:min_weight_fraction_leaf]).to eq(~0.0)
 
   it "round-trips every hyperparameter through with_params" ->
     model = RandomForestClassifier.new(7, :log2, 3, 2, 9, :entropy, true, 0.01, 0.02, 5, 12, 0.3)
@@ -542,8 +542,8 @@ describe "RandomForestClassifier" ->
     expect(p[:seed]).to eq(9)
     expect(p[:criterion].to_s).to eq("entropy")
     expect(p[:bootstrap]).to be_true
-    expect(p[:ccp_alpha]).to eq(0.01)
-    expect(p[:min_impurity_decrease]).to eq(0.02)
+    expect(p[:ccp_alpha]).to eq(~0.01)
+    expect(p[:min_impurity_decrease]).to eq(~0.02)
     expect(p[:min_samples_split]).to eq(5)
     expect(p[:max_samples]).to eq(12)
     expect(Fx.close?(p[:min_weight_fraction_leaf], 3.to_f / 10.to_f)).to be_true
@@ -615,11 +615,11 @@ describe "RandomForestRegressor" ->
     expect(p[:max_features]).to be_nil
     expect(p[:criterion].to_s).to eq("mse")
     expect(p[:bootstrap]).to be_true
-    expect(p[:ccp_alpha]).to eq(0)
-    expect(p[:min_impurity_decrease]).to eq(0)
+    expect(p[:ccp_alpha]).to eq(~0.0)
+    expect(p[:min_impurity_decrease]).to eq(~0.0)
     expect(p[:min_samples_split]).to eq(2)
     expect(p[:max_samples]).to be_nil
-    expect(p[:min_weight_fraction_leaf]).to eq(0)
+    expect(p[:min_weight_fraction_leaf]).to eq(~0.0)
 
   it "round-trips every hyperparameter through with_params" ->
     model = RandomForestRegressor.new(4, 2, 5, 3, 11, :variance, true, 0.01, 0.02, 6, 12, 0.3)
@@ -631,8 +631,8 @@ describe "RandomForestRegressor" ->
     expect(p[:seed]).to eq(11)
     expect(p[:criterion].to_s).to eq("variance")
     expect(p[:bootstrap]).to be_true
-    expect(p[:ccp_alpha]).to eq(0.01)
-    expect(p[:min_impurity_decrease]).to eq(0.02)
+    expect(p[:ccp_alpha]).to eq(~0.01)
+    expect(p[:min_impurity_decrease]).to eq(~0.02)
     expect(p[:min_samples_split]).to eq(6)
     expect(p[:max_samples]).to eq(12)
     expect(Fx.close?(p[:min_weight_fraction_leaf], 3.to_f / 10.to_f)).to be_true
@@ -803,8 +803,8 @@ describe "RandomForest persistence" ->
     expect(again.params[:max_features].to_s).to eq("sqrt")
     expect(again.params[:max_depth]).to eq(3)
     expect(again.params[:seed]).to eq(17)
-    expect(again.params[:ccp_alpha]).to eq(0.001)
-    expect(again.params[:min_impurity_decrease]).to eq(0.002)
+    expect(again.params[:ccp_alpha]).to eq(~0.001)
+    expect(again.params[:min_impurity_decrease]).to eq(~0.002)
     expect(again.params[:min_samples_split]).to eq(5)
     expect(again.params[:max_samples]).to eq(12)
     expect(Fx.close?(again.params[:min_weight_fraction_leaf], 1.to_f / 10.to_f)).to be_true
@@ -817,8 +817,8 @@ describe "RandomForest persistence" ->
     again = Fx.cycle(model)
     expect(again).not_to be_nil
     expect(again.persist_name).to eq("RandomForestRegressor")
-    expect(again.params[:ccp_alpha]).to eq(0.001)
-    expect(again.params[:min_impurity_decrease]).to eq(0.002)
+    expect(again.params[:ccp_alpha]).to eq(~0.001)
+    expect(again.params[:min_impurity_decrease]).to eq(~0.002)
     expect(again.params[:min_samples_split]).to eq(6)
     expect(Fx.close?(again.params[:min_weight_fraction_leaf], 1.to_f / 10.to_f)).to be_true
     expect(Fx.preds(again, data[:rows])).to eq(Fx.preds(model, data[:rows]))

@@ -95,12 +95,14 @@ heap_producer_calls_map = init_heap_producer_calls_map()
 # node past 61 bytes), w_str_append (may realloc its receiver's buffer
 # into the result), w_hash_set / w_array_push (store the value).
 # Element reads (w_array_get and its typed fast forms) return an element or
-# nil, never the array or a view of it (views come only from slice_view).
+# nil. With a range as index w_array_get returns a view of the array, but the
+# release of an array that has views does nothing (w_rt_array_park_free).
 -> init_nonretaining_consumers_map()
   m = {}
   names = [
     "w_array_get", "w_array_get_i64", "w_array_idx_i64", "__w_array_get_i64_fast", "__w_array_idx_i64_fast",
-    "__w_ta_bounds_check", "__w_ta_bounds_check_boxed",
+    "__w_ta_bounds_check", "__w_ta_bounds_check_boxed", "__w_ta_frozen", "__w_ta_frozen_or_nil",
+    "w_array_params_check",
     "w_array_size", "w_bool_array_size", "w_bool_array_get", "w_bytes_length", "w_bytes_get",
     "w_array_min_signed", "w_array_min_unsigned", "w_array_min_float",
     "w_array_max_signed", "w_array_max_unsigned", "w_array_max_float",
@@ -111,7 +113,7 @@ heap_producer_calls_map = init_heap_producer_calls_map()
     "__w_eq_fast", "__w_neq_fast", "__w_eq_lit_fast", "__w_neq_lit_fast",
     "__w_lt_fast", "__w_gt_fast", "__w_lte_fast", "__w_gte_fast",
     "w_string_index", "w_string_rindex", "w_string_count", "w_string_repeat",
-    "__w_string_byte_length_fast", "__w_switch_canonical_fast", "w_switch_canonical", "w_wire_sequence_from_array",
+    "__w_string_byte_length_fast", "__w_switch_canonical_fast", "w_switch_canonical", "__w_case_int_key_fast", "__w_case_int_key_lit_fast", "w_wire_sequence_from_array",
     "w_value_is_a"
   ]
   i = 0

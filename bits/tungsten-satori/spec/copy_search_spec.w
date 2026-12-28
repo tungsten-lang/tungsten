@@ -1,5 +1,8 @@
 use ../lib/satori
 
+# Interpreted, these searches need the collector to stay under 2 GB.
+GC.enable()
+
 # Use independent sessions so the upper and lower certificates have to
 # replay together without definitions left behind by earlier requests.
 -> copy_session()

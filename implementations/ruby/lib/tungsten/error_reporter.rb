@@ -17,6 +17,7 @@ module Tungsten
 
     def format(error, source: nil, file: nil)
       msg = error.is_a?(Exception) ? error.message : error.to_s
+      msg = "#{error.raised_class}: #{msg}" if error.respond_to?(:raised_class) && error.raised_class
       loc = error.respond_to?(:location) ? error.location : nil
 
       # Prefer error-carried source/file over params

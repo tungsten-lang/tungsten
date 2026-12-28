@@ -759,7 +759,8 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
 
 # Automatic alias scopes:
 # - In a typed-signature fn, non-reassigned array-typed parameters are assumed
-#   PAIRWISE DISTINCT arrays (Fortran dummy-argument rule).
+#   PAIRWISE DISTINCT arrays (Fortran dummy-argument rule). Development builds
+#   check that on entry (emit_array_params_check, array_params.w).
 # - Top-level single-assignment local allocations (`buf = u8[n]` with no
 #   `## reuse` and no stack promotion) are freshly allocated after function
 #   entry, so each is provably disjoint from every parameter and from every
@@ -805,6 +806,32 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   if nslots < 2
     return nil
   slots
+
+# A development build stops a call that hands the function overlapping arrays
+# where alias_scope_slots assumes separate ones. The call has no source
+# position of its own, so the error shows the place of the call.
+-> emit_array_params_check(ctx, node, body)
+  pairs = array_param_conflicts(node.params, node.param_types, body)
+  if pairs == nil
+    return nil
+  wfn = ctx[:func]
+  # The twin for writable arrays (frozen_arrays.w) goes by the function's name.
+  name = node.name.to_s()
+  name = name.replace("__writable", "") if ctx[:writable_arrays] != nil
+  function = Tungsten:AST:String.new(name)
+  i = 0
+  while i < pairs.size()
+    a = param_runtime_name(node.params[pairs[i][0]])
+    b = param_runtime_name(node.params[pairs[i][1]])
+    nodes = [Tungsten:AST:Var.new(a), Tungsten:AST:Var.new(b), function, Tungsten:AST:String.new(a), Tungsten:AST:String.new(b)]
+    args = []
+    j = 0
+    while j < nodes.size()
+      args.push(ensure_i64_value(wfn, lower_expression(ctx, nodes[j])))
+      j += 1
+    emit_wire_call_direct_i64(wfn, nil, args, nil, nil, "w_array_params_check", nil, nil, next_temp(wfn))
+    i += 1
+  nil
 
 -> param_name_in_list?(name, params)
   i = 0
@@ -1338,6 +1365,16 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     if lead_dirs[7]
       new_fn[:export_keep] = true
 
+  # A twin for arrays that are not frozen (frozen_arrays.w).
+  twin = nil
+  twin_arrays = nil
+  if mod[:freezes] == true && ctx[:class_name] == nil && ctx[:writable_arrays] == nil
+    twin_types = {}
+    populate_definition_var_types(node, twin_types, mod)
+    twin_arrays = frozen_twin_arrays(mod, node, twin_types)
+    if twin_arrays != nil
+      twin = lower_writable_twin(ctx, node, twin_arrays)
+
   # Embedded `ll` / `asm` body: the text goes to the emitter verbatim, no
   # normal body lowering.  Top-level typed fns only; see
   # embedded_body_directive for the contract.
@@ -1361,6 +1398,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
         new_fn[:embedded_asm] = embedded_arm_asm(embedded[1])
       return nil
 
+  body = unroll_small_loops(mod, body, param_names)
   mark_fused_reuse_assignments(body)
 
   needs_block_return = analysis[:needs_block_return]
@@ -1392,7 +1430,9 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     is_class_method: ctx[:is_class_method],
     is_block: false,
     block_return_frame: nil,
-    yield_block_name: yield_block_name
+    yield_block_name: yield_block_name,
+    writable_arrays: ctx[:writable_arrays],
+    frozen_tests_placed: twin != nil || ctx[:writable_arrays] != nil
   }
   block_return_buf = nil
   if needs_block_return
@@ -1497,6 +1537,9 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     new_fn[:raw_return_type] = normalize_type_symbol(rt)
     mod[:raw_callable_fns][call_key] = fn_name
 
+  if twin != nil && same_signature?(new_fn, twin)
+    emit_writable_entry(new_fn, twin, twin_arrays)
+
   # Keyword-param rebind runs first: it must precede unboxing, ivar
   # assignment, and default guards, all of which read the entry values.
   # Raw ABIs are exempt (raw callers pass machine ints, never a kwargs
@@ -1543,7 +1586,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   # native 2^64 wrap on unannotated arithmetic reassigns in the chain, no
   # mid-branch retype. Captured params stay boxed (closure capture
   # snapshots WValues), as do already-typed signature params.
-  captured_params = find_captured_params_in_body(body, param_names_list)
+  captured_params = find_captured_method_params(body, param_names_list, yield_block_name)
   if reassigned.size() > 0
     param_hint_map = find_param_machine_hints(body, reassigned)
     hi = 0
@@ -1619,6 +1662,9 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
       # As above: the slot supersedes the entry binding.
       child_ctx[:bindings][pname] = nil
     pi += 1
+
+  if alias_slots != nil && mod[:bounds_checks] == true
+    emit_array_params_check(child_ctx, node, body)
 
   # Lower body with implicit return for last expression
   if body != nil && body.size() > 0
@@ -2374,7 +2420,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   i = 0
   while i < body.size()
     st = body[i]
-    if marker == nil && is_ast_node?(st) && ast_kind(st) == :call && st.receiver == nil && (ast_get(st, :name) == "ro" || ast_get(st, :name) == "rw") && (st.args == nil || st.args.size() == 0)
+    if marker == nil && trailing_accessor_marker?(st)
       marker = ast_get(st, :name)
     else
       kept.push(st)
@@ -2903,7 +2949,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     child_ctx[:bindings][pname] = nil
     pi += 1
 
-  captured_params = find_captured_params_in_body(body, param_names)
+  captured_params = find_captured_method_params(body, param_names, yield_block_name)
   pi = 0
   while pi < captured_params.size()
     pname = captured_params[pi]

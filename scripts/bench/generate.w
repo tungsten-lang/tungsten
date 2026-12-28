@@ -45,9 +45,9 @@ queue = metal_queue(device)
 KERNEL_DIR = "bits/tungsten-llama/lib/kernels/shared/"
 
 << "loading " + MODEL_ID + " GGUF + tokenizer..."
-g = GGUF.new(GGUF_PATH)
+g = Tungsten:Llama:GGUF.new(GGUF_PATH)
 require_qwen3_30b_a3b_q8_0(g)
-tok = Tokenizer.new(g)
+tok = Tungsten:Llama:Tokenizer.new(g)
 
 rms_pipe       = metal_pipeline(metal_compile_source(device, read_file(KERNEL_DIR + "rms_norm.metal")), "rms_norm")
 phn_pipe       = metal_pipeline(metal_compile_source(device, read_file(KERNEL_DIR + "per_head_norm.metal")), "per_head_norm")

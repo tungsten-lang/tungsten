@@ -14,7 +14,7 @@ if session.failures != 0
   expected = ["oracle:arith"]
   if name == "hinted"
     expected = ["axiom:given_index", "oracle:arith"]
-  if name == "explicit"
+  if ["explicit", "squeezed"].include?(name)
     expected = []
   if th == nil || th.hyps.size != 0 || th.tags != expected
     raise "arithmetic index congruence missing, open or has unexpected trust: " + name

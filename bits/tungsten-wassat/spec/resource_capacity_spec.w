@@ -136,3 +136,5 @@ describe "Original-clause resource capacity refutation" ->
     expect(wassat_resource_refute(f, i64[64], i64[2])).to eq(-1)
     f["flat_nlits"] -= 1
     expect(wassat_resource_refute(f, i64[64], i64[2])).to eq(0)
+
+spec_summary

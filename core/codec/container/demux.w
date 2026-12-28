@@ -41,9 +41,10 @@
 # ---- byte helpers (typed: these run per box / per element) ----
 
 -> dm_copy(dst, doff, src, soff, n) (u8[] i64 u8[] i64 i64) i64
+  into = dst  # dst may be src, moved towards its start
   i = 0
   while i < n
-    dst[doff + i] = src[soff + i]
+    into[doff + i] = src[soff + i]
     i += 1
   n
 
@@ -217,6 +218,9 @@
   -> append(bytes)
     @buf.append(bytes)
 
+  # Consume what is complete; each container supplies it.
+  -> parse
+
   -> ready?
     @ready
 
@@ -303,15 +307,17 @@
   return :hls if m == "application/vnd.apple.mpegurl" || m == "application/x-mpegurl" || m == "audio/mpegurl" || m == "audio/x-mpegurl"
   nil
 
+# A demuxer file registers the kinds it reads, so a program can load only the
+# containers it needs. make: ->(kind) a Demuxer
+DEMUXERS = {}
+
+-> demuxer_register(kind, make)
+  DEMUXERS[kind] = make
+
+# A demuxer for kind, or nil when no loaded file reads it.
 -> demux_new(kind)
-  return Mp4Demuxer.new if kind == :mp4
-  return WebmDemuxer.new if kind == :webm
-  return OggDemuxer.new if kind == :ogg
-  return WavDemuxer.new if kind == :wav
-  return EsDemuxer.new(kind) if kind == :mp3 || kind == :adts || kind == :flac || kind == :ac3 || kind == :loas
-  return TsDemuxer.new if kind == :ts
-  return AiffDemuxer.new(kind) if kind == :aiff || kind == :caf
-  nil
+  make = DEMUXERS[kind]
+  make == nil ? nil : make(kind)
 
 -> demux_for(first_bytes)
   k = demux_sniff(first_bytes)

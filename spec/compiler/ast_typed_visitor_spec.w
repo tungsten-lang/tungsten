@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall 'w_ast_int_try_compact'
 use ../../compiler/lib/ast
 
 -> check(name, got, expected)

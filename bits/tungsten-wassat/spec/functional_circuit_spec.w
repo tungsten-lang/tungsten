@@ -60,3 +60,5 @@ describe "Functional circuit elimination" ->
     expect(w[2]).to eq(1)
     f["flat_nlits"] -= 1
     expect(wassat_functional_circuit(f, clock_ms()+10000, w)).to eq(false)
+
+spec_summary

@@ -37,7 +37,9 @@ Contract = Struct.new(:symbol, :return_type, :args, :source, keyword_init: true)
       "return" => return_type.to_h,
       "args" => args.map(&:to_h),
       "arity" => args.size,
-      "source" => source
+      # The file only: with its line, every edit above a declaration would make
+      # the stored contracts stale.
+      "source" => source.sub(/:\d+\z/, "")
     }
   end
 end
@@ -219,7 +221,7 @@ def parse_actual_emitter
   abort "ccall-contracts: declaration emitter failed:\n#{stderr}" unless status.success?
   contracts = {}
   stdout.each_line.with_index(1) do |line, line_number|
-    next unless line =~ /\Adeclare\s+(?:preserve_mostcc\s+)?(\S+)\s+@([A-Za-z0-9_.$]+)\(([^)]*)\)/
+    next unless line =~ /\Adeclare\s+(?:preserve_mostcc\s+)?(<[^>]*>|\S+)\s+@([A-Za-z0-9_.$]+)\(([^)]*)\)/
     return_type = Type.new(llvm: Regexp.last_match(1), abi: "physical")
     symbol = Regexp.last_match(2)
     args = llvm_raw_types(Regexp.last_match(3))
@@ -606,7 +608,7 @@ end
 
 production_w_files = tracked_files("*.w").select do |path|
   relative = path.delete_prefix(ROOT + "/")
-  relative.start_with?("bin/", "compiler/", "core/", "services/") ||
+  relative.start_with?("bin/", "compiler/", "core/", "apps/api/") ||
     relative.match?(%r{\Abits/[^/]+/lib/})
 end.reject { |path| path.include?("/compiler/test/") }
 call_sites = production_w_files.flat_map { |path| scan_ccalls(path) }.select do |call|

@@ -766,12 +766,11 @@ fn w_metal_buffer_length(buffer_v) (i64) i64
 fn w_metal_buffer_release(buffer_v) (i64) i64
   Tungsten.export!("w_metal_buffer_release")
   p = __mg_unbox_typed(buffer_v, 15)
-  if p == 0
-    __mg_raise_msg(wvalue_bits("Metal.buffer_release: bad buffer"))
+  if p == 0 || WMetalBufferObj.at(p)$handle == 0
+    __mg_raise_msg(wvalue_bits("Metal.buffer_release: not a live buffer"))
   bv = WMetalBufferObj.at(p)
-  if bv$handle != 0
-    __mg_msg0(bv$handle ## i64, wvalue_bits("release"))
-    bv$handle = 0
+  __mg_msg0(bv$handle ## i64, wvalue_bits("release"))
+  bv$handle = 0
   bv$released = 1
   bv$size = 0
   bv$offset = 0
@@ -1594,6 +1593,8 @@ fn w_metal_command_buffer_wait(cb_v) (i64) i64
   __mg_msg0(cmd, wvalue_bits("waitUntilCompleted"))
   status = __mg_msg0(cmd, wvalue_bits("status"))
   err = __mg_msg0(cmd, wvalue_bits("error"))
+  t0 = __mg_msg_f64_0(cmd, wvalue_bits("GPUStartTime"))
+  t1 = __mg_msg_f64_0(cmd, wvalue_bits("GPUEndTime"))
   __mg_msg0(cmd, wvalue_bits("release"))
   bv$handle = 0
   bv$released = 1
@@ -1602,7 +1603,7 @@ fn w_metal_command_buffer_wait(cb_v) (i64) i64
     __mg_pool_pop(pool)
     __mg_raise_msg(msg_wv)
   __mg_pool_pop(pool)
-  0
+  w_float((t1 - t0) * ~1000.0)
 
 fn w_metal_event_new(device_v) (i64) i64
   Tungsten.export!("w_metal_event_new")
@@ -3171,9 +3172,6 @@ fn __cred_rand_below(n) (i64) i64
 fn w_cred_strong_password() () i64
   Tungsten.export!("w_cred_strong_password")
   __mg_require_macos(wvalue_bits("Credentials requires macOS"))
-  lower = __mg_cstr_wv(wvalue_bits("abcdefghijkmnopqrstuvwxyz"))
-  upper = __mg_cstr_wv(wvalue_bits("ABCDEFGHJKLMNPQRSTUVWXYZ"))
-  digit = __mg_cstr_wv(wvalue_bits("23456789"))
   up = __cred_rand_below(18)
   dg = __cred_rand_below(17)
   if up < 0 || dg < 0
@@ -3187,12 +3185,20 @@ fn w_cred_strong_password() () i64
     if i > 0 && (i % 6) == 0
       raw_store_u8(out, k, 45)
       k += 1
-    cset = i == up ? upper : (i == dg ? digit : lower)
-    clen = i == dg ? 8 : 25
-    r = __cred_rand_below(clen)
+    # Without the characters that look alike: l, I, O, 0 and 1.
+    r = __cred_rand_below(i == up ? 24 : (i == dg ? 8 : 25)) ## i64
     if r < 0
       return 0
-    raw_store_u8(out, k, raw_load_u8(cset, r))
+    if i == up
+      r += 1 if r >= 8
+      r += 1 if r >= 14
+      r += 65
+    elsif i == dg
+      r += 50
+    else
+      r += 1 if r >= 11
+      r += 97
+    raw_store_u8(out, k, r)
     k += 1
     i += 1
   raw_store_u8(out, k, 0)

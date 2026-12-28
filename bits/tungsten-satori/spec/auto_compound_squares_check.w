@@ -15,7 +15,7 @@ use proof_source
     raise "compound square automation failed: " + suffix
   good.each -> (name)
     tags = ["oracle:arith"]
-    if suffix == "nat" || name.ends_with?("_nonnegative")
+    if suffix == "nat"
       tags = ["oracle:arith", "oracle:ring"]
     if name == "nat_nonnegative"
       tags = []

@@ -1,5 +1,7 @@
 use ../lib/satori
 
+# Two preludes, audited from source: 3.8 GB without the collector.
+GC.enable()
 s = Session.new(".")
 s.quiet = true
 s.k.audit = true

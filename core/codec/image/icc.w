@@ -622,6 +622,7 @@ ICC_INV_FOR = [nil]
 
 # src: bpp bytes per pixel (first nin used); out: RGBA8.
 -> icc_lut_px(src, bpp, out, n, intab, grid, clut, post1, mat, post2, fl, inv, enc) (u8[] i64 u8[] i64 f64[] i64[] f64[] f64[] f64[] f64[] i64[] f64[] u8[]) i64
+  into = out  # out may be src
   nin = fl[0]
   nout = fl[1]
   st = i64[4]
@@ -738,9 +739,9 @@ ICC_INV_FOR = [nil]
       g8 = enc[gi2]
       b8 = enc[bi]
     o = i * 4
-    out[o] = r8
-    out[o + 1] = g8
-    out[o + 2] = b8
-    out[o + 3] = 255 if nin == 4
+    into[o] = r8
+    into[o + 1] = g8
+    into[o + 2] = b8
+    into[o + 3] = 255 if nin == 4
     i += 1
   0

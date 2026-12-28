@@ -15,11 +15,11 @@ examples = ["square_over_bound", "lower_at_zero", "strict_at_zero", "strict_lowe
 examples.each -> (name)
   th = session.theorems[name]
   expected = ["oracle:arith", "oracle:ring"]
-  if ["zero_denominator", "positive", "nonnegative", "reciprocal_positive", "reciprocal_negative", "numerator_order", "numerator_strict", "guard_arithmetic", "nested", "alias"].include?(name)
+  if ["positive", "nonnegative", "reciprocal_positive", "reciprocal_negative", "numerator_order", "numerator_strict", "guard_arithmetic", "nested", "alias"].include?(name)
     expected = ["oracle:arith"]
   if ["zero_numerator", "cancel", "cancel_left", "cancel_right", "equality", "equality_right"].include?(name)
     expected = ["oracle:ring"]
-  if name == "self"
+  if name == "self" || name == "zero_denominator"
     expected = []
   if name == "conditional_scale"
     expected = ["axiom:supplied_positive", "oracle:arith", "oracle:ring"]

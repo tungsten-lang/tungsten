@@ -1,4 +1,4 @@
-# spec: compiled slow -- interpreter: no block given
+# spec: compiled large -- interpreter: takes more than 40 s
 # Corona formulas solved by wassat and refutations checked by wrat: the
 # end-to-end route a Heesch-number certificate takes.
 # Run:
@@ -7,6 +7,9 @@
 use geometry
 use wassat
 use wrat
+
+# The searches drop about 7 GB of arrays, more than a hosted runner has.
+GC.enable()
 
 -> tiling_check(name, condition)
   raise "FAIL " + name if !condition

@@ -37,13 +37,13 @@ class Integer
   end
 
   def tdiv(other)
-    raise Tungsten::ZeroDivisionError, "division by zero" if other.zero?
+    raise ::ZeroDivisionError, "division by zero" if other.zero?
     q = abs / other.abs
     (negative? ^ other.negative?) ? -q : q
   end
 
   def tmod(other)
-    raise Tungsten::ZeroDivisionError, "division by zero" if other.zero?
+    raise ::ZeroDivisionError, "division by zero" if other.zero?
     r = abs % other.abs
     negative? ? -r : r
   end
@@ -53,36 +53,36 @@ class Integer
   end
 
   def fdiv(other)
-    raise Tungsten::ZeroDivisionError, "division by zero" if other.zero?
+    raise ::ZeroDivisionError, "division by zero" if other.zero?
     div(other)
   end
 
   def fmod(other)
-    raise Tungsten::ZeroDivisionError, "division by zero" if other.zero?
+    raise ::ZeroDivisionError, "division by zero" if other.zero?
     modulo(other)
   end
 
   def fdivmod(other)
-    raise Tungsten::ZeroDivisionError, "division by zero" if other.zero?
+    raise ::ZeroDivisionError, "division by zero" if other.zero?
     divmod(other)
   end
 
   def cdiv(other)
-    raise Tungsten::ZeroDivisionError, "division by zero" if other.zero?
+    raise ::ZeroDivisionError, "division by zero" if other.zero?
     q, r = tdivmod(other)
     q += 1 if r != 0 && (r.negative? == other.negative?)
     q
   end
 
   def cmod(other)
-    raise Tungsten::ZeroDivisionError, "division by zero" if other.zero?
+    raise ::ZeroDivisionError, "division by zero" if other.zero?
     _q, r = tdivmod(other)
     r -= other if r != 0 && (r.negative? == other.negative?)
     r
   end
 
   def cdivmod(other)
-    raise Tungsten::ZeroDivisionError, "division by zero" if other.zero?
+    raise ::ZeroDivisionError, "division by zero" if other.zero?
     q, r = tdivmod(other)
     if r != 0 && (r.negative? == other.negative?)
       q += 1

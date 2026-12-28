@@ -1,4 +1,4 @@
-# spec: compiled slow -- interpreter: no block given
+# spec: compiled slow -- interpreter: takes more than 40 s
 # Coronas, Heesch numbers and witness verification.
 # Run:
 #   bin/tungsten spec/core/tiling_corona_spec.w
@@ -8,6 +8,9 @@
 # non-tiling 7-ominoes and the non-tiling 7-iamond.
 
 use geometry
+
+# The searches drop about 10 GB of arrays, more than a hosted runner has.
+GC.enable()
 
 -> tiling_check(name, condition)
   raise "FAIL " + name if !condition

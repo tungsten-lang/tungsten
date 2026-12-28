@@ -37,6 +37,9 @@ use proof_source
     expected = ["oracle:arith"]
     if name.starts_with?("recurrence.geometric_eq.") || name == "integer_oscillation" || name == "natural_exact"
       expected = ["oracle:ring"]
+    # These use laws of ℕ that core.sat proves by ring.
+    if ["recurrence.geometric_upper.nat", "recurrence.geometric_lower.nat", "natural_geometric", "natural_zero_rate"].include?(name)
+      expected = ["oracle:arith", "oracle:ring"]
     th = session.theorems[name]
     if th == nil || th.hyps.size != 0 || th.tags != expected
       raise "recurrence theorem is missing, open or has unexpected trust: " + name

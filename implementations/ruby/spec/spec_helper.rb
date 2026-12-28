@@ -25,6 +25,10 @@ PROJECT_ROOT = File.expand_path("../../..", __dir__)
 TUNGSTEN_BIN = File.join(PROJECT_ROOT, "bin/tungsten")
 TUNGSTEN_BOOTSTRAP = File.join(PROJECT_ROOT, "bin/tungsten-compiler")
 
+# Test this checkout's own bits, whatever BIT_HOME or BASH_ENV the shell exports.
+ENV["BIT_HOME"] = File.join(PROJECT_ROOT, "bits")
+ENV.delete("BASH_ENV")
+
 RSpec.configure do |config|
   orig = config.backtrace_formatter.method(:format_backtrace)
   config.backtrace_formatter.define_singleton_method(:format_backtrace) do |bt, *rest|

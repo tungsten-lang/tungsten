@@ -4,15 +4,14 @@ require_relative "spec_helper"
 require "tmpdir"
 require "open3"
 
-# Bridge spec: exercises the tungsten-json bit's SIMD walker end-to-end
-# through compile + run, asserting that `JSON.parse` dispatches through
-# the class vtable to the bit's .parse now that the intrinsic
-# bypass is removed and the walker body is in place.
+# Bridge spec: exercises the tungsten-json bit's JSON.parse end-to-end
+# through compile + run, asserting that it dispatches through the class
+# vtable to the bit's override.
 #
 # The bit's own describe/it-style spec at bits/tungsten-json/spec/json_spec.w
 # is not yet wired to any runner, so this file takes its place for
 # automated regression coverage until a proper bit-spec harness lands.
-RSpec.describe "tungsten-json bit walker" do
+RSpec.describe "tungsten-json bit" do
   PROJECT_ROOT_BIT = File.expand_path("../../..", __dir__)
   TUNGSTEN_BOOTSTRAP_BIT = File.join(PROJECT_ROOT_BIT, "bin/tungsten-compiler")
   RUNTIME_ARCHIVE_BIT = File.join(PROJECT_ROOT_BIT, "runtime/runtime.a")
@@ -31,20 +30,20 @@ RSpec.describe "tungsten-json bit walker" do
     end
   end
 
-  it "parses an empty object via the walker" do
+  it "parses an empty object" do
     expect(run_json_fixture('{}')).to eq("{}")
   end
 
-  it "parses an empty array via the walker" do
+  it "parses an empty array" do
     expect(run_json_fixture('\[\]')).to eq("[]")
   end
 
-  it "parses a simple object via the walker" do
+  it "parses a simple object" do
     out = run_json_fixture('{\"a\":1}')
     expect(out).to eq("{a: 1}")
   end
 
-  it "parses an integer array via the walker" do
+  it "parses an integer array" do
     source = <<~W
       use tungsten-json
       r = JSON.parse("\\[1,2,3\\]")
@@ -57,7 +56,7 @@ RSpec.describe "tungsten-json bit walker" do
     expect(out).to eq("3\n1\n2\n3\n")
   end
 
-  it "parses nested object with string and number values via the walker" do
+  it "parses nested object with string and number values" do
     source = <<~W
       use tungsten-json
       r = JSON.parse("{\\"name\\":\\"Alice\\",\\"age\\":30}")
@@ -68,7 +67,7 @@ RSpec.describe "tungsten-json bit walker" do
     expect(out).to eq("Alice\n30\n")
   end
 
-  it "parses literals (true, false, null) via the walker" do
+  it "parses literals (true, false, null)" do
     source = <<~W
       use tungsten-json
       << JSON.parse("true").to_s

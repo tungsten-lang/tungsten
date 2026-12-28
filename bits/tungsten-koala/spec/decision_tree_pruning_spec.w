@@ -177,7 +177,7 @@ describe "DecisionTree minimal cost-complexity pruning" ->
 
   it "round-trips params and persistence and rejects negative regularization" ->
     model = DecisionTreeClassifier.new(4, 3, 2, :entropy, 0.02, 0.003)
-    expect(model.params[:ccp_alpha]).to eq(0.02)
+    expect(model.params[:ccp_alpha]).to eq(~0.02)
     expect(model.params[:min_impurity_decrease]).to eq(~0.003)
     expect(pruning_close(model.with_params({ ccp_alpha: 0.1 }).ccp_alpha, 0.1)).to be_true
     expect(pruning_close(model.with_params({ min_impurity_decrease: 0.2 }).min_impurity_decrease, 0.2)).to be_true
@@ -198,7 +198,7 @@ describe "DecisionTree minimal cost-complexity pruning" ->
     path = clf.cost_complexity_pruning_path(clf_fx[:x], clf_fx[:y])
     expect(clf.fitted?).to be_false
     expect(path[:ccp_alphas].size).to eq(path[:impurities].size)
-    expect(path[:ccp_alphas][0]).to eq(0)
+    expect(path[:ccp_alphas][0]).to eq(~0.0)
     i = 1
     while i < path[:ccp_alphas].size
       expect(path[:ccp_alphas][i] >= path[:ccp_alphas][i - 1]).to be_true
@@ -221,13 +221,13 @@ describe "DecisionTree minimum weighted leaf mass" ->
     clf = DecisionTreeClassifier.new(3, 2, 1, :gini, 0, 0, fraction)
     clf.fit(x, [0, 0, 0, 1, 0, 1], weights)
     expect(clf.node_count).to eq(3)
-    expect(clf.tree[:threshold]).to eq(1.5)
+    expect(clf.tree[:threshold]).to eq(~1.5)
     expect(clf.predict(x).join(",")).to eq("0,0,0,0,0,0")
 
     reg = DecisionTreeRegressor.new(3, 2, 1, :mse, 0, 0, fraction)
     reg.fit(x, [0, 0, 0, 10, 0, 10], weights)
     expect(reg.node_count).to eq(3)
-    expect(reg.tree[:threshold]).to eq(1.5)
+    expect(reg.tree[:threshold]).to eq(~1.5)
     expect(reg.predict(x).join(",")).to eq("0,0,5,5,5,5")
 
   it "counts learned missing assignments toward the weighted floor" ->
@@ -237,9 +237,9 @@ describe "DecisionTree minimum weighted leaf mass" ->
     right = DecisionTreeClassifier.new(1, 2, 1, :gini, 0, 0, fraction)
     left.fit(x, [0, 0, 1, 1, 0, 0])
     right.fit(x, [0, 0, 1, 1, 1, 1])
-    expect(left.tree[:threshold]).to eq(0.5)
+    expect(left.tree[:threshold]).to eq(~0.5)
     expect(left.tree[:missing_left]).to be_true
-    expect(right.tree[:threshold]).to eq(8.5)
+    expect(right.tree[:threshold]).to eq(~8.5)
     expect(right.tree[:missing_left]).to be_false
     expect(left.tree[:left][:weight]).to eq(3)
     expect(left.tree[:right][:weight]).to eq(3)
@@ -302,8 +302,8 @@ describe "RandomForest minimal cost-complexity pruning" ->
     lines = DecisionTree.render(forest.trees[0], "", [])
     expect(lines.join("|")).to eq(tree.tree_lines.join("|"))
     again = RandomForestClassifier.load_state(forest.to_state)
-    expect(again.min_impurity_decrease).to eq(0.02)
-    expect(again.params[:min_impurity_decrease]).to eq(0.02)
+    expect(again.min_impurity_decrease).to eq(~0.02)
+    expect(again.params[:min_impurity_decrease]).to eq(~0.02)
 
   it "keeps a deterministic one-tree forest identical to its tree" ->
     fx = PruningFx.classification
@@ -328,8 +328,8 @@ describe "RandomForest minimal cost-complexity pruning" ->
     reg.trees.each -> (tree)
       expect(DecisionTree.node_count(tree)).to eq(1)
     again = RandomForestRegressor.load_state(reg.to_state)
-    expect(again.ccp_alpha).to eq(100)
-    expect(again.params[:ccp_alpha]).to eq(100)
+    expect(again.ccp_alpha).to eq(~100.0)
+    expect(again.params[:ccp_alpha]).to eq(~100.0)
 
   it "rejects negative alpha for either forest kind" ->
     fx = PruningFx.classification

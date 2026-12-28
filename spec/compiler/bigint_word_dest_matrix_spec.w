@@ -8,10 +8,10 @@
 
 -> ref_op(a, w, op)
   if op == 0
-    return a + w
+    return (a ## big) + w
   if op == 1
-    return a - w
-  a * w
+    return (a ## big) - w
+  (a ## big) * w
 
 -> lane(bits, aneg, w, op, n)
   a = 0 ## big

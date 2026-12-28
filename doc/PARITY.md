@@ -38,12 +38,12 @@ diverges today lives in its *own* small spec — the passing lines around it
 stay green and keep guarding the rest of the area.
 
 Engines: `interp` and `compiled` are the default pair. `ruby` adds the Ruby
-tree-walker; it is off by default because it disagrees on 27 of the 39
-specs the default pair agrees on (unported surfaces like `recase`, `Σ`,
-`graphemes` and two-argument `raise`, plus Ruby's own numeric tower — see
-the "Ruby tree-walker as a third column" section of
-`spec/parity/DIVERGENCES.md`). Run it on purpose when working in
-`implementations/ruby/`. `nofree` (`TUNGSTEN_FREE=0`) and
+tree-walker; it is off by default because it disagrees on 23 of the 91
+specs the default pair agrees on (unported syntax and `go`, Decimal and
+Float printing, unbounded integers — see the "Ruby tree-walker as a third
+column" section of `spec/parity/DIVERGENCES.md`). Run it on purpose when
+working in `implementations/ruby/`; the suite stops if that engine turns out
+not to be Ruby. `nofree` (`TUNGSTEN_FREE=0`) and
 `noinfer` (`TUNGSTEN_PARAM_INFER=0`) are compiled variants with a lowering
 switch flipped; each gets its own cache so the incremental cache cannot
 serve a plain-compiled artifact under the variant's name.
@@ -63,8 +63,8 @@ stage `test-specs.sh` runs never touches the spec suite's slots), or
 3. `scripts/parity.sh --files <name>` — iterate until it is PASS, or split
    the divergent line(s) into their own xfail spec (below).
 4. `scripts/spec-lanes.sh` automatically classifies every `spec/parity/*_spec.w`
-   into the parity lane by folder convention (`scripts/spec-lanes.sh --check`
-   verifies classification).
+   into the parity lane by folder convention (run it with no arguments to
+   verify the classification).
 
 ## xfail policy
 

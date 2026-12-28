@@ -46,3 +46,5 @@ describe "Native hinted proof formatting" ->
       expect(b[i]).to eq(0)
       i += 1
     expect(wassat_wrat_put(b, 0, 57, 10, a, 1, a, 1) > 0).to eq(true)
+
+spec_summary

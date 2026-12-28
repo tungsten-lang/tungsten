@@ -198,9 +198,9 @@ def ruby_ast_wire(node)
     suffix = prefix.nil? ? node.symbol : nil
     {node: :currency, amount: node.value_str, prefix: prefix, suffix: suffix}
   when Tungsten::AST::Date
-    {node: :date, value: node.value.iso8601}
+    {node: :date, value: node.value}
   when Tungsten::AST::DateTime
-    {node: :datetime, value: node.value.iso8601.sub(/\+00:00\z/, "Z")}
+    {node: :datetime, value: node.value}
   when Tungsten::AST::TimeLiteral
     {node: :time, value: node.value}
   when Tungsten::AST::Duration
@@ -497,7 +497,7 @@ def valid_source(rng, index)
       << "text_#{index}"
       << true
       << false
-      << nil
+      << (nil == nil)
       << :item_#{index}
     W
   when 11
@@ -544,6 +544,8 @@ end
 def execution_mode(index)
   # The C VM intentionally compiles begin as its body and has no rescue or
   # ensure machinery. Domain values also have host-specific runtime wrappers.
+  # How a bare nil prints differs by host too (spec/parity/DIVERGENCES.md), so
+  # the shared templates compare nil instead of printing it.
   # Keep those cases in the stronger token/acceptance/full-AST oracle without
   # pretending they belong to the currently shared execution subset.
   return :pair if index % 15 == 11

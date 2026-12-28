@@ -14,6 +14,15 @@
 # far, [2] total input bytes, [3] samples written. Returns {bytes:, duration:,
 # tracks:} or raises MediaError.
 
+use core/codec/media
+use demux_mp4
+use demux_webm
+use demux_ogg
+use demux_ts
+use demux_aiff
+use mux_mp4
+use mux_webm
+
 + RemuxInput
   rw :path, :fh, :size, :pos, :demux, :queue, :done, :vt, :at, :error
 

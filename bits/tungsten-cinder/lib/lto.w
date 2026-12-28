@@ -23,9 +23,10 @@
 #        Elimination (`-flto-dce`), unlocking single-caller inline boosts, cross-file constant
 #        return folding (`-fipa-sccp`), and 100% dead-function stripping.
 #   4. Runtime Hot-Boundary LTO Module (`cinder_runtime_hot_lto_ir`):
-#      - Supplies exact `alwaysinline` IR for the thread-local BigInt hot-slot allocator
-#        (`w_bigint_alloc_hot*`), swap-form release (`w_bigint_release_dead_raw`), and size
-#        finishers (`w_bigint_*_finish_raw`), hoisted by LICM + `reg-promote` in loops!
+#      - Supplies `alwaysinline` IR for the runtime's small hot functions: the BigInt size
+#        finishers (`w_bigint_*_finish_raw`), indexing, symbol tests and cached method calls.
+#        Allocating and releasing BigInts (`w_bigint_alloc_hot*`, `w_bigint_release_dead_raw`)
+#        stays in the runtime archive, which owns the per-thread pool they use.
 
 use ./buf
 use ./macho64
@@ -1182,9 +1183,8 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
 
 # ---- 3. Runtime Hot-Boundary Fat-LTO Module (`cinder-rt-lto-v1`) ----
 #
-# Provides exact `alwaysinline` LLVM IR definitions for the hot BigInt recycler & size-finisher
-# boundary functions in `runtime/runtime.c` so `--cinder --lto` / `cinder compile -flto` inlines
-# them directly into `.w` callers AND hoists `&w_bigint_pool_state` out of loops via LICM!
+# `alwaysinline` LLVM IR for small runtime functions that programs call often, so that
+# `--cinder --lto` and `cinder compile -flto` can inline them.
 
 # An IR module can contain the compiler's own probes as string data. Check
 # only lines with a match. LLVM escapes embedded quotes as \22, so we can
@@ -1248,109 +1248,10 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
   return true if cinder_ll_has_code?(ll_text, "call i64 @w_bigint_perfect_square_p(") || cinder_ll_has_code?(ll_text, "call i64 @w_bigint_cmpabs(")
   return true if cinder_ll_has_code?(ll_text, "call i64 @w_bigint_bit_length(") || cinder_ll_has_code?(ll_text, "call i64 @w_bigint_tstbit(")
   return true if cinder_ll_has_code?(ll_text, "call i64 @w_bigint_scan0(") || cinder_ll_has_code?(ll_text, "call i64 @w_bigint_scan1(")
-  if cinder_host_os() != "macos"
-    return cinder_ll_has_code?(ll_text, "@w_bigint_alloc_hot") || cinder_ll_has_code?(ll_text, "@w_bigint_release_dead_raw")
   false
-
--> cinder_emit_elf_tls_hot_lto_ir(sb)
-  sb << "@w_bigint_pool_state = external thread_local global i64, align 8\n"
-  sb << "declare i64 @w_bigint_alloc_hot_cold(i64)\n"
-  sb << "declare void @w_bigint_release_dead_cold(i64)\n"
-  sb << "declare void @w_bigint_displaced_cold(i64, i64)\n\n"
-
-  # 1. `w_bigint_alloc_hot(i64 %cap)`: exact power-of-two hot-slot check `(hot_cap - req) <u req`
-  sb << "define i64 @w_bigint_alloc_hot(i64 %cap) alwaysinline {\n"
-  sb << "entry:\n"
-  sb << "  %le0 = icmp sle i64 %cap, 0\n"
-  sb << "  %req = select i1 %le0, i64 1, i64 %cap\n"
-  sb << "  %pool = getelementptr i8, ptr @w_bigint_pool_state, i64 0\n"
-  sb << "  %hw = load i64, ptr %pool, align 8\n"
-  sb << "  %hcap = lshr i64 %hw, 48\n"
-  sb << "  %diff = sub i64 %hcap, %req\n"
-  sb << "  %hit = icmp ult i64 %diff, %req\n"
-  sb << "  br i1 %hit, label %fast, label %slow\n"
-  sb << "fast:\n"
-  sb << "  store i64 0, ptr %pool, align 8\n"
-  sb << "  %ptr = and i64 %hw, 281474976710655\n"
-  sb << "  %boxed = or i64 %ptr, -1407374883553280\n"
-  sb << "  ret i64 %boxed\n"
-  sb << "slow:\n"
-  sb << "  %cold = call i64 @w_bigint_alloc_hot_cold(i64 %cap)\n"
-  sb << "  ret i64 %cold\n"
-  sb << "}\n\n"
-
-  # 2. Exact power-of-two `w_bigint_alloc_hot<N>_raw()` (`4, 8, 16, 32_exact, 64, 128`) + `32_raw`
-  exact_caps = [["4_raw", 4], ["8_raw", 8], ["16_raw", 16], ["32_exact_raw", 32], ["64_raw", 64], ["128_raw", 128]]
-  ei = 0
-  while ei < exact_caps.size()
-    nm_suf = exact_caps[ei][0]
-    ecap = exact_caps[ei][1]
-    cap_hi = ecap << 48
-    sb << "define i64 @w_bigint_alloc_hot" + nm_suf + "() alwaysinline {\n"
-    sb << "entry:\n"
-    sb << "  %pool = getelementptr i8, ptr @w_bigint_pool_state, i64 0\n"
-    sb << "  %hw = load i64, ptr %pool, align 8\n"
-    sb << "  %dec = xor i64 %hw, " + cap_hi.to_s() + "\n"
-    sb << "  %hi = lshr i64 %dec, 48\n"
-    sb << "  %hit = icmp eq i64 %hi, 0\n"
-    sb << "  br i1 %hit, label %fast, label %slow\n"
-    sb << "fast:\n"
-    sb << "  store i64 0, ptr %pool, align 8\n"
-    sb << "  %boxed = or i64 %dec, -1407374883553280\n"
-    sb << "  ret i64 %boxed\n"
-    sb << "slow:\n"
-    sb << "  %cold = call i64 @w_bigint_alloc_hot_cold(i64 " + ecap.to_s() + ")\n"
-    sb << "  ret i64 %cold\n"
-    sb << "}\n\n"
-    ei += 1
-
-  sb << "define i64 @w_bigint_alloc_hot32_raw() alwaysinline {\n"
-  sb << "entry:\n"
-  sb << "  %r = call i64 @w_bigint_alloc_hot(i64 32)\n"
-  sb << "  ret i64 %r\n"
-  sb << "}\n\n"
-
-  # 3. `w_bigint_release_dead_raw(i64 %v)`: swap-form hot-slot handoff matching `bigint_release_if_live`
-  sb << "define i64 @w_bigint_release_dead_raw(i64 %v) alwaysinline {\n"
-  sb << "entry:\n"
-  sb << "  %is_nil = icmp eq i64 %v, 0\n"
-  sb << "  br i1 %is_nil, label %done, label %chk_hdr\n"
-  sb << "chk_hdr:\n"
-  sb << "  %ptr_i = and i64 %v, 281474976710640\n"
-  sb << "  %b = inttoptr i64 %ptr_i to ptr\n"
-  sb << "  %h64 = load i64, ptr %b, align 8\n"
-  sb << "  %h16 = and i64 %h64, 65535\n"
-  sb << "  %ok_h = icmp eq i64 %h16, 11\n"
-  sb << "  br i1 %ok_h, label %chk_cap, label %cold\n"
-  sb << "chk_cap:\n"
-  sb << "  %cap_p = getelementptr i8, ptr %b, i64 8\n"
-  sb << "  %cap32 = load i32, ptr %cap_p, align 8\n"
-  sb << "  %cap64 = zext i32 %cap32 to i64\n"
-  sb << "  %ok_c = icmp ule i64 %cap64, 16384\n"
-  sb << "  br i1 %ok_c, label %park, label %cold\n"
-  sb << "park:\n"
-  sb << "  %pool = getelementptr i8, ptr @w_bigint_pool_state, i64 0\n"
-  sb << "  %disp = load i64, ptr %pool, align 8\n"
-  sb << "  %csh = shl i64 %cap64, 48\n"
-  sb << "  %enc = or i64 %ptr_i, %csh\n"
-  sb << "  store i64 %enc, ptr %pool, align 8\n"
-  sb << "  %has_d = icmp ne i64 %disp, 0\n"
-  sb << "  br i1 %has_d, label %rescue, label %done\n"
-  sb << "rescue:\n"
-  sb << "  call void @w_bigint_displaced_cold(i64 %disp, i64 %ptr_i)\n"
-  sb << "  ret i64 0\n"
-  sb << "cold:\n"
-  sb << "  call void @w_bigint_release_dead_cold(i64 %v)\n"
-  sb << "  ret i64 0\n"
-  sb << "done:\n"
-  sb << "  ret i64 0\n"
-  sb << "}\n\n"
-  nil
 
 -> cinder_runtime_hot_lto_ir(include_native_ic = true, compact_calls = false)
   sb = StringBuffer(8192)
-  cinder_emit_elf_tls_hot_lto_ir(sb) if cinder_host_os() != "macos"
-
   # 4. Direct 2-arg size-publication finishers `(i64 %v, i64 %size) -> %v`
   two_arg_finishers = [
     "sqr2", "sqr3", "sqr4", "sqr5", "sqr6", "sqr7", "sqr8",

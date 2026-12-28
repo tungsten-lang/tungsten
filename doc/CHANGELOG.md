@@ -8,6 +8,9 @@
   ___w_bigint_times_src` on macOS). The compiler left these names to weak
   definitions in the C runtime, which is gone. It now defines them itself.
   `spec/parity/bigint_operators_spec.w`.
+- **`--release` programs start on Linux** — Cinder's link-time optimization
+  inlined an allocator of the retired C runtime there, and programs that use
+  big integers ended with `undefined symbol: w_bigint_alloc_hot_cold`.
 - **A range slice shares its elements on every engine, unless it is frozen** —
   `s = a[1..3]` was a copy in the Ruby engine and shared memory in the others.
   Now a write to `s` or `a` shows in the other everywhere, also for typed and

@@ -1,0 +1,221 @@
+import algebra.complex_euclidean
+
+-- All equalities of weights are on the Cartan. The padded functions
+-- need not agree on arbitrary representatives outside it.
+-> base.same (T : (ℕ → ℂ) → Prop) (u v : ((ℕ → ℂ) → ℂ)) : Prop := ∀ t, T t → u t = v t
+-> base.height (r : (ℕ → ℂ)) (v : ((ℕ → ℂ) → ℂ)) : ℝ := complex.re (v r)
+-> base.pos (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (v : ((ℕ → ℂ) → ℂ)) : Prop :=
+  rs.root n B P T v ∧ 0 < base.height r v
+
+prop_structure base.Regular (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) :=
+  real : rs.real n B P T r
+  strict : ∀ w, rs.root n B P T w → base.height r w ≠ 0
+
+-> base.simple (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (w : ((ℕ → ℂ) → ℂ)) : Prop :=
+  base.pos n B P T r w ∧ ∀ u v, base.pos n B P T r u → base.pos n B P T r v →
+    ¬ base.same T w (fun t => complex.add (u t) (v t))
+
++ base.add (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (s t : (ℕ → ℂ)) (U : rs.real n B P T s) (V : rs.real n B P T t) (a : ℝ) :
+    rs.real n B P T (cx.add s (cx.mul (complex.of_real a) t))
+  unfold rs.real at U V ⊢
+  have L := R.maximal.split.sub
+  refine ⟨L.plus _ _ U.1 (L.times (complex.of_real a) t V.1),?_⟩
+  intro w W
+  rw [sys.linear w W s t U.1 V.1,complex.add_im,complex.mul_im,U.2 w W,V.2 w W]
+  simp
+
++ base.avoid (m : ℕ) (f g : ℕ → ℝ) :
+    ∃ a : ℝ, ∀ b : ℝ, a < b → ∀ i < m, g i ≠ 0 → f i + b*g i ≠ 0
+  induction m with m ih
+  · exact ⟨0,by intro b h i hi; omega⟩
+  obtain ⟨a,prev⟩ := ih
+  rw [succ_eq_add_one.nat]
+  by_cases bad : ∃ c : ℝ, a < c ∧ g m ≠ 0 ∧ f m + c*g m = 0
+  · obtain ⟨c,lt,nz,eq⟩ := bad
+    refine ⟨c,?_⟩
+    intro b h i hi hit
+    by_cases old : i < m
+    · exact prev b (by linarith) i old hit
+    have last : i = m := by omega
+    rw [last]
+    intro dead
+    have same : b = c := by
+      linear_combination (1/g m)*dead - (1/g m)*eq - (b-c)*(mul_inv_cancel.real _ nz)
+    linarith
+  refine ⟨a,?_⟩
+  intro b h i hi hit
+  by_cases old : i < m
+  · exact prev b h i old hit
+  have last : i = m := by omega
+  rw [last] at hit ⊢
+  intro dead
+  exact bad ⟨b,h,hit,dead⟩
+
+-- Extend a regular direction one hyperplane at a time. If the new
+-- weight vanishes, add its normalized coroot and avoid the finitely
+-- many forbidden slopes for the preceding weights.
++ base.direction (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (e : ℕ → ((ℕ → ℂ) → ℂ)) (m : ℕ) :
+    ∃ r, rs.real n B P T r ∧ ∀ i < m, ∀ w, rs.root n B P T w →
+      base.same T w (e i) → base.height r w ≠ 0
+  induction m with m ih
+  · refine ⟨cx.zero,?_,by intro i hi; omega⟩
+    refine ⟨R.maximal.split.sub.zero,?_⟩
+    intro w W
+    rw [sys.quotient w W _ S.ideal.sub.zero,complex.zero_im]
+  rw [succ_eq_add_one.nat]
+  obtain ⟨r,D,prev⟩ := ih
+  by_cases miss : ∃ w, rs.root n B P T w ∧ base.same T w (e m) ∧ base.height r w = 0
+  · obtain ⟨w,W,eq,z⟩ := miss
+    obtain ⟨h,H,unit,positive,dual,reflect⟩ := rs.normal n B P S K T R sys w W
+    obtain ⟨a,avoid⟩ := base.avoid m (fun i => base.height h (e i)) (fun i => base.height r (e i))
+    refine ⟨cx.add h (cx.mul (complex.of_real (a+1)) r),base.add n B P S K T R sys h r H D (a+1),?_⟩
+    unfold rs.real at H D
+    intro i hi v V same
+    unfold base.height
+    rw [sys.linear v V h r H.1 D.1,complex.add_re,complex.mul_re,complex.of_real_re,complex.of_real_im]
+    unfold base.same at same eq
+    by_cases old : i < m
+    · have nz := prev i old v V same
+      unfold base.height at nz
+      rw [same _ D.1] at nz
+      have good := avoid (a+1) (by linarith) i old nz
+      unfold base.height at good
+      rw [same _ H.1,same _ D.1]
+      intro dead
+      exact good (by linarith)
+    have last : i = m := by omega
+    rw [same _ H.1,same _ D.1,last,← eq _ H.1,← eq _ D.1,unit,rs.two]
+    unfold base.height at z
+    rw [z]
+    simp
+  refine ⟨r,D,?_⟩
+  intro i hi w W same
+  by_cases old : i < m
+  · exact prev i old w W same
+  have last : i = m := by omega
+  rw [last] at same
+  intro dead
+  exact miss ⟨w,W,same,dead⟩
+
++ base.choose (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) : ∃ r, base.Regular n B P T r
+  obtain ⟨m,e,le,all⟩ := sys.finite
+  obtain ⟨r,H,good⟩ := base.direction n B P S K T R sys e m
+  refine ⟨r,H,?_⟩
+  intro w W
+  obtain ⟨i,hi,eq⟩ := all w W
+  exact good i hi w W eq
+
+-- A minimal counterexample can be taken on the finite list of weight
+-- restrictions. No height bound or discreteness of the chamber is used.
++ base.least (m : ℕ) (f : ℕ → ℝ) (Q : ((ℕ → ℂ) → ℂ) → Prop) (r : (ℕ → ℂ)) :
+    (∃ w, Q w ∧ ∃ i < m, base.height r w = f i) →
+    ∃ w, Q w ∧ ∀ v, Q v → (∃ i < m, base.height r v = f i) → base.height r w ≤ base.height r v
+  induction m with ex m ih ex
+  · obtain ⟨w,q,i,hi,e⟩ := ex
+    omega
+  rw [succ_eq_add_one.nat] at ex ⊢
+  by_cases old : ∃ w, Q w ∧ ∃ i < m, base.height r w = f i
+  · obtain ⟨w,q,cap⟩ := ih old
+    by_cases lower : ∃ v, Q v ∧ base.height r v = f m ∧ f m < base.height r w
+    · obtain ⟨v,h,eq,lt⟩ := lower
+      refine ⟨v,h,?_⟩
+      intro u U hit
+      obtain ⟨i,hi,e⟩ := hit
+      by_cases l : i < m
+      · have small := cap u U ⟨i,l,e⟩
+        linarith
+      have last : i = m := by omega
+      rw [last] at e
+      linarith
+    refine ⟨w,q,?_⟩
+    intro u U hit
+    obtain ⟨i,hi,e⟩ := hit
+    by_cases l : i < m
+    · exact cap u U ⟨i,l,e⟩
+    have last : i = m := by omega
+    rw [last] at e
+    by_contra bad
+    exact lower ⟨u,U,e,by linarith⟩
+  have last : ∀ w, Q w → (∃ i < m+1, base.height r w = f i) → base.height r w = f m := by
+    intro w W hit
+    obtain ⟨i,hi,e⟩ := hit
+    have eq : i = m := by
+      by_contra bad
+      exact old ⟨w,W,i,by omega,e⟩
+    rw [e,eq]
+  obtain ⟨w,q,hit⟩ := ex
+  refine ⟨w,q,?_⟩
+  intro v V h
+  rw [last w q hit,last v V h]
+  linarith
+
++ base.descent (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (Q : ((ℕ → ℂ) → ℂ) → Prop)
+    (step : ∀ w, base.pos n B P T r w →
+      (∀ v, base.pos n B P T r v → base.height r v < base.height r w → Q v) → Q w) :
+    ∀ w, base.pos n B P T r w → Q w
+  obtain ⟨m,e,le,all⟩ := sys.finite
+  have H := reg.real
+  unfold rs.real at H
+  have index : ∀ w, base.pos n B P T r w → ∃ i < m, base.height r w = base.height r (e i) := by
+    intro w W
+    unfold base.pos at W
+    obtain ⟨i,hi,eq⟩ := all w W.1
+    exact ⟨i,hi,by unfold base.height; rw [eq r H.1]⟩
+  intro w W
+  by_contra bad
+  obtain ⟨v,V,cap⟩ := base.least m (fun i => base.height r (e i)) (fun u => base.pos n B P T r u ∧ ¬ Q u) r ⟨w,⟨W,bad⟩,index w W⟩
+  apply V.2
+  apply step v V.1
+  intro u U lt
+  by_contra no
+  have small := cap u ⟨U,no⟩ (index u U)
+  linarith
+
+-- This induction principle expresses generation by finite sums of
+-- indecomposable positive roots. It also works for non-linear goals.
++ base.generate (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (Q : ((ℕ → ℂ) → ℂ) → Prop)
+    (seed : ∀ w, base.simple n B P T r w → Q w)
+    (add : ∀ w u v, base.pos n B P T r w → base.pos n B P T r u → base.pos n B P T r v →
+      base.same T w (fun t => complex.add (u t) (v t)) → Q u → Q v → Q w) :
+    ∀ w, base.pos n B P T r w → Q w
+  apply base.descent n B P S K T R sys r reg Q
+  intro w W ih
+  by_cases split : ∃ u v, base.pos n B P T r u ∧ base.pos n B P T r v ∧ base.same T w (fun t => complex.add (u t) (v t))
+  · obtain ⟨u,v,U,V,eq⟩ := split
+    have H := reg.real
+    unfold rs.real at H
+    have h : base.height r w = base.height r u + base.height r v := by
+      unfold base.same at eq
+      unfold base.height
+      rw [eq r H.1,complex.add_re]
+    have a := U
+    have b := V
+    unfold base.pos at a b
+    have p := a.2
+    have q := b.2
+    exact add w u v W U V eq (ih u U (by linarith)) (ih v V (by linarith))
+  apply seed
+  refine ⟨W,?_⟩
+  intro u v U V eq
+  exact split ⟨u,v,U,V,eq⟩
+
++ base.neg (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (w : ((ℕ → ℂ) → ℂ)) (W : rs.root n B P T w) : rs.root n B P T (rs.neg w)
+  unfold rs.root rs.occ at W ⊢
+  obtain ⟨⟨x,X,live⟩,nz⟩ := W
+  obtain ⟨y,Y,hit⟩ := R.paired w x X live
+  refine ⟨⟨y,Y,?_⟩,rs.negative T w nz⟩
+  intro dead
+  unfold roots.space at X Y
+  apply hit
+  rw [R.killing.sym _ _ X.1 Y.1,(R.killing.dual x X.1).kill _ dead]
+
++ base.sign (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (w : ((ℕ → ℂ) → ℂ)) (W : rs.root n B P T w) :
+    base.pos n B P T r w ∨ base.pos n B P T r (rs.neg w)
+  by_cases h : 0 < base.height r w
+  · left; exact ⟨W,h⟩
+  right
+  refine ⟨base.neg n B P S K T R w W,?_⟩
+  have nz := reg.strict w W
+  unfold base.height at nz h ⊢
+  rw [rs.neg,complex.neg_re]
+  linarith

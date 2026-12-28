@@ -1,0 +1,59 @@
+use ../lib/satori
+
+# Dimensions here are cross-checks. Construction sees only a Cartan
+# matrix and the node whose Dynkin label is one.
+-> check_fundamental(cartan,node,expected)
+  m = FundamentalModule.new(cartan,node).build()
+  if m.weights.size != expected
+    raise "wrong dimension " + m.weights.size.to_s + " at node " + node.to_s
+  m.up.each_with_index -> (e,i)
+    if !e[0].empty?() || m.weights[0][i] != (i == node ? 1 : 0)
+      raise "wrong highest weight"
+    m.down.each_with_index -> (f,j)
+      m.weights.each_with_index -> (w,k)
+        h = m.commutator(e,f,k)
+        if i == j && w[i] != 0
+          poly_add_scaled!(h,{k => [w[i],1]},Q_NEG_ONE)
+        if !h.empty?()
+          raise "bad Chevalley commutator"
+  m.parents.each_with_index -> (parent,k)
+    if k > 0 && (parent[0] >= k || m.down[parent[1]][parent[0]] != {k => Q_ONE})
+      raise "broken lowering path"
+  m
+
+-> check_nodes(cartan,dims)
+  modules = []
+  dims.each_with_index -> (d,i) modules.push(check_fundamental(cartan,i,d))
+  modules.each -> (m)
+    hits = 0
+    modules.each -> (other)
+      start = m.lowest(other)
+      if start == nil
+        next
+      hits += 1
+      rows = m.pairing(other,start)
+      if RationalBasis.new(rows).solve() == nil
+        raise "degenerate dual pairing"
+      # Pairing construction uses only F along one lowering tree.
+      # Check the other direction on every E and every pair of vectors.
+      m.up.each_with_index -> (e,i)
+        e.each_with_index -> (col,j)
+          test = {}
+          col.each -> (k,q) poly_add_scaled!(test,rows[k],q)
+          other.up[i].each_with_index -> (right,t)
+            right.each -> (k,q)
+              if rows[j][k] != nil
+                poly_add_scaled!(test,{t => rows[j][k]},q)
+          if !test.empty?()
+            raise "failed adjoint identity"
+    if hits != 1
+      raise "missing or ambiguous dual"
+
+check_nodes([[2]],[2])
+check_nodes([[2,-1],[-3,2]],[14,7])
+check_nodes([[2,-1,0],[-1,2,-1],[0,-2,2]],[7,21,8])
+check_nodes([[2,-1,0,0],[-1,2,-1,0],[0,-1,2,-1],[0,0,-1,2]],[5,10,10,5])
+check_nodes([[2,-1,0,0],[-1,2,-1,0],[0,-1,2,-2],[0,0,-1,2]],[8,27,48,42])
+check_nodes([[2,-1,0,0],[-1,2,-1,-1],[0,-1,2,0],[0,-1,0,2]],[8,28,8,8])
+check_fundamental([[2,-1,0,0],[-1,2,-1,0],[0,-2,2,-1],[0,0,-1,2]],3,26)
+<< "Fundamental lowering paths, Cartan actions and dual pairings passed"

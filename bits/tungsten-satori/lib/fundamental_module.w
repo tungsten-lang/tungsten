@@ -1,0 +1,286 @@
+# Generate the irreducible highest-weight module of a fundamental
+# weight. Input is a finite Cartan matrix, with coroots indexing rows.
+# No weight multiplicities, root lengths or model dimensions are inputs.
++ FundamentalModule
+  ro :weights, :up, :down, :action, :parents
+
+  -> new(@cartan, node)
+    @rank = @cartan.size
+    head = Array.new(@rank,0)
+    head[node] = 1
+    @weights = [head]
+    @parents = [nil]
+    @up = []
+    @down = []
+    @rank.times -> (_)
+      @up.push([{}])
+      @down.push([])
+    @spaces = {}
+
+  # All E_j F_i v are known one level earlier, by
+  # E_j F_i v = F_i E_j v + delta_ij H_i v. At a nonhighest weight
+  # the joint raising map is injective in an irreducible module. Thus
+  # dependencies of these columns are exactly the relations needed
+  # to identify different lowering paths, including multiple weights.
+  -> lower(k,i)
+    column = {}
+    @rank.times -> (j)
+      @up[j][k].each -> (p,q)
+        @down[i][p].each -> (u,c)
+          poly_add_scaled!(column,{u*@rank+j => c},q)
+    d = @weights[k][i]
+    if d != 0
+      poly_add_scaled!(column,{k*@rank+i => [d,1]},Q_ONE)
+    if column.empty?()
+      return {}
+    weight = []
+    @rank.times -> (j) weight.push(@weights[k][j]-@cartan[j][i])
+    key = weight.join(",")
+    if @spaces[key] == nil
+      @spaces[key] = SparseConstraints.new()
+    space = @spaces[key]
+    id = @weights.size
+    size = space.samples.size
+    space.eliminate(column.dup(),id)
+    if space.samples.size > size
+      @weights.push(weight)
+      @parents.push([k,i])
+      @rank.times -> (j) @up[j].push({})
+      column.each -> (u,q) @up[u%@rank][id][u / @rank] = q
+      return {id => Q_ONE}
+    # The reduced rows carry their coordinates on the accepted columns.
+    coords = {}
+    column.each -> (u,q)
+      row = space.pivots[u]
+      if row != nil
+        poly_add_scaled!(coords,row[1],q)
+    out = {}
+    coords.each -> (j,q) out[space.samples[j]] = q
+    out
+
+  -> build()
+    k = 0
+    while k < @weights.size
+      @rank.times -> (i) @down[i].push(lower(k,i))
+      k += 1
+    self
+
+  # Matrices are arrays of sparse columns in the generated basis.
+  -> commutator(x,y,k)
+    out = {}
+    y[k].each -> (j,q) poly_add_scaled!(out,x[j],q)
+    x[k].each -> (j,q) poly_add_scaled!(out,y[j],q_neg(q))
+    out
+
+  -> diagonal(coords,i)
+    cols = []
+    @weights.each_with_index -> (weight,k)
+      value = Q_ZERO
+      weight.each_with_index -> (w,j)
+        if w != 0 && coords[j][i] != nil
+          value = q_add(value,q_mul([w,1],coords[j][i]))
+      cols.push(q_zero?(value) ? {} : {k => value})
+    cols
+
+  # Transport from Chevalley generators to the actual supplied bracket.
+  # Opposite vectors were rescaled when normalizing their coroots.
+  -> extend(lie,coords)
+    system = lie.roots
+    @action = Array.new(lie.n,nil)
+    system.diagonal.each_with_index -> (k,i) @action[k] = diagonal(coords,i)
+    seeds = []
+    system.simple.each_with_index -> (k,i)
+      j,scale = system.opposite[i]
+      @action[k] = @up[i]
+      @action[j] = @down[i].map(-> (col) poly_scale(col,q_div(Q_ONE,scale)))
+      seeds.push(k)
+      seeds.push(j)
+    queue = seeds.dup()
+    index = 0
+    while index < queue.size
+      i = queue[index]
+      index += 1
+      seeds.each -> (j)
+        row = lie.table[i][j]
+        if row == nil || row.size != 1
+          next
+        u = row.keys[0]
+        if @action[u] != nil
+          next
+        scale = q_div(Q_ONE,row[u])
+        cols = []
+        @weights.size.times -> (k)
+          cols.push(poly_scale(commutator(@action[i],@action[j],k),scale))
+        @action[u] = cols
+        queue.push(u)
+    if @action.include?(nil)
+      raise "roots: simple generators do not span the algebra"
+    verify(lie.table)
+    self
+
+  # Pair a highest vector with a lowest vector of the dual, then
+  # propagate by <F_i v,w> = -<v,F_i w>. A lowering tree supplies
+  # all rows. The certificate checks invariance for the full algebra.
+  -> lowest(other)
+    if @weights.size != other.weights.size
+      return nil
+    target = @weights[0].map(-> (v) -v)
+    other.weights.each_with_index -> (w,k)
+      if w == target && other.down.all?(-> (op) op[k].empty?())
+        return k
+    nil
+
+  -> pairing(other,start)
+    rows = [{start => Q_ONE}]
+    @parents.each_with_index -> (edge,k)
+      if k == 0
+        next
+      prev = rows[edge[0]]
+      row = {}
+      other.down[edge[1]].each_with_index -> (col,j)
+        s = Q_ZERO
+        col.each -> (p,q)
+          if prev[p] != nil
+            s = q_sub(s,q_mul(q,prev[p]))
+        if !q_zero?(s)
+          row[j] = s
+      rows.push(row)
+    rows
+
+  -> verify(table)
+    @action.each_with_index -> (x,i)
+      @action.each_with_index -> (y,j)
+        if i < j
+          row = table[i][j]
+          @weights.size.times -> (k)
+            value = commutator(x,y,k)
+            if row != nil
+              row.each -> (u,q) poly_add_scaled!(value,@action[u][k],q_neg(q))
+            if !value.empty?()
+              raise "roots: fundamental action violates bracket"
+
+# Search for a short product with image the highest line. Starting
+# from the first coordinate functional, compose with positive root
+# vectors. Prefer the largest increase in lowering depth at each step.
+# At maximal depth only the highest output row can still be nonzero.
++ FundamentalOrbit < SimpleOrbit
+  -> new(model)
+    @table = model.action
+    @n = model.weights.size
+    @seed = 0
+    @image = {0 => Q_ONE}
+    @steps = []
+    @depth = [0]
+    model.parents.each -> (parent)
+      if parent != nil
+        @depth.push(@depth[parent[0]]+1)
+
+  -> word()
+    @steps.reverse()
+
+  -> discover()
+    level = 0
+    while level < @depth[-1]
+      best = level
+      op = nil
+      row = nil
+      @table.size.times -> (k)
+        v = action(k,@image,true)
+        if !v.empty?() && @depth[v.keys[0]] > best
+          best = @depth[v.keys[0]]
+          op = k
+          row = v
+      if op == nil
+        raise "roots: failed to isolate highest line"
+      @steps.push(op)
+      @image = row
+      level = best
+    @span = orbit({0 => Q_ONE},false)
+    @dual = orbit(@image,true)
+    if @span.samples.size != @n || @dual.samples.size != @n
+      raise "roots: incomplete fundamental orbit"
+    self
+
+# Print the full action in the same coordinates as the reconstructed
+# Lie algebra. Each row checks the bracket for arbitrary algebra elements
+# and the highest-weight equations for the first coordinate vector.
++ FundamentalCertificate < CubicCertificate
+  -> new(@name,@ty,@lines,@lie)
+    @field = @ty.name == "rat" ? "ℚ" : "ℝ"
+    @vec = "ℕ → "+@field
+
+  -> emit(coords)
+    system = @lie.roots
+    modules = []
+    system.simple.each_with_index -> (root,i)
+      model = FundamentalModule.new(system.cartan,i).build().extend(@lie,coords)
+      modules.push(model)
+      certificate(model,i,root)
+      proof = FundamentalOrbit.new(model).discover()
+      SimpleCertificate.new(@name+".rep"+(i+1).to_s,@ty,@lines,proof,@name).emit()
+    modules.each_with_index -> (model,i)
+      found = false
+      modules.each_with_index -> (other,j)
+        start = model.lowest(other)
+        if start != nil
+          if found
+            raise "roots: ambiguous dual module"
+          found = true
+          if i <= j
+            form(model.pairing(other,start),i+1,j+1)
+      if !found
+        raise "roots: missing dual module"
+
+  -> form(rows,i,j)
+    # RationalBasis takes columns, so this inverts the transpose and
+    # recovers every coordinate by testing in the first argument.
+    basis = RationalBasis.new(rows).solve()
+    if basis == nil
+      raise "roots: degenerate fundamental pairing"
+    tag = "rep[i]"
+    h = @name
+    @lines.push("-- [h] dual [tag] rep[j]")
+    pair = "[h].[tag]Pair"
+    terms = []
+    dot = []
+    ys = axes("y",rows.size)
+    rows.each_with_index -> (row,k)
+      x = "(x "+(k+1).to_s+")"
+      dot.push(x+"*"+ys[k])
+      terms.push(x+"*"+linear(row,ys))
+    scalar(tag+"Pair","x y",sum_tree(terms))
+    xs = axes("x",rows.size)
+    vector(tag+"Dual","(x : [@vec]) ",basis.inverse.map(-> (row) linear(row,xs)))
+    identity(tag+"Perfect","x y","[pair] ([h].[tag]Dual x) y = "+sum_tree(dot),[tag+"Pair",tag+"Dual"])
+    if i == j
+      k = rows[0].keys[0]
+      sign = rows[k][0]
+      if sign != Q_ONE && sign != Q_NEG_ONE
+        raise "roots: inconsistent duality sign"
+      identity(tag+"Sign","x y","[pair] x y = "+lit(sign)+"*[pair] y x",[tag+"Pair"])
+    defs = i == j ? [tag+"Pair",tag] : [tag+"Pair",tag,"rep[j]"]
+    identity(tag+"Invariant","a x y","[pair] ([h].[tag] a x) y + [pair] x ([h].rep[j] a y) = 0",defs)
+
+  -> certificate(model,i,root)
+    n = model.weights.size
+    h = @name
+    label = "rep"+(i+1).to_s
+    op = h+"."+label
+    @lines.push("-- [h] module [label] highest p"+(root+1).to_s+" dimension [n]")
+    rows = []
+    n.times -> (_) rows.push([])
+    model.action.each_with_index -> (matrix,j)
+      matrix.each_with_index -> (col,k)
+        arg = "(a "+(j+1).to_s+"*x "+(k+1).to_s+")"
+        col.each -> (u,q)
+          rows[u].push(q == Q_ONE ? arg : lit(q)+"*"+arg)
+    vector(label,"(a x : [@vec]) ",rows.map(-> (terms) sum_tree(terms)))
+    defs = [label,"bracket"]
+    @lie.n.times -> (j) defs.push("b"+(j+1).to_s)
+    n.times -> (k)
+      j = k+1
+      identity(label+"Bracket"+j.to_s,"a b x","[op] ([h].bracket a b) x [j] = [op] a ([op] b x) [j] - [op] b ([op] a x) [j]",defs)
+      head = "([h].basis 1)"
+      rhs = k == 0 ? "a "+(i+1).to_s : "0"
+      identity(label+"Weight"+j.to_s,"a","[op] ([h].torus a) [head] [j] = "+rhs,[label,"torus","basis"])
+      identity(label+"Highest"+j.to_s,"a","[op] ([h].plus a) [head] [j] = 0",[label,"plus","basis"])

@@ -7,7 +7,7 @@ def simple_span(seed, operators)
   simple_rank([seed], operators)
 end
 
-def simple_rank(pending, operators = {})
+def simple_rank(pending, operators = {}, dimension = operators.size)
   pivots = {}
   until pending.empty?
     row = pending.pop
@@ -19,7 +19,7 @@ def simple_rank(pending, operators = {})
         row.delete_if { |_, q| q.zero? }
       else
         pivots[i] = row.transform_values { |q| q.quo(coeff) }
-        return pivots.size if pivots.size == operators.size
+        return pivots.size if pivots.size == dimension
         operators.each_value { |matrix| pending << simple_apply(matrix, pivots[i]) }
         break
       end

@@ -449,6 +449,14 @@ Use `ruby "$D/run.rb" --cartan /tmp/satori` for the
 [Killing form and root spaces](EXCEPTIONAL.md#killing-form-and-root-spaces).
 This checks the new prelude proofs and their rejection cases, then
 processes a rational quintic and a real octic in one discovery session.
+For a focused rerun use `ruby "$D/run.rb" --basis /tmp/satori`. It starts
+with the simple-root proofs and includes the diagram tests and the same
+two discovery problems. [Independent checks](fundamental_checks.rb)
+compute dimensions by Weyl's product, recover the joint kernel of the
+simple raising operators, close the orbit of its generator and compare
+dual weights with multiplicities. Mutations damage the bracket, highest
+weight, isolating word, invariant subspace and bilinear forms.
+
 The ten carrier tests also check both sides of the centralizer calculation.
 The harness reconstructs the full Killing matrix from the emitted brackets,
 checks that each root pairs only with its opposite, verifies weight addition

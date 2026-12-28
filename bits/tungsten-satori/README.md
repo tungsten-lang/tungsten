@@ -599,11 +599,17 @@ of simultaneous weight spaces. The generated `cartanDecomposition` then
 [constructs compatible triangular frames](prelude/algebra/triangular_frame.sat)
 and proves the zero space is the Cartan. Its
 [root system](prelude/algebra/complex_reduced.sat) has one-dimensional
-root spaces, integral pairings and reflection closure. The concrete
-C₄ and A₄ constructions give regular elements, exact trace duals
-and positive Cartan heights. For arbitrary competitors, `rootBound`
-still assumes [recognition of the diagram, dimension and standard
-modules](benchmarks/discovery/EXCEPTIONAL.md#killing-form-and-root-spaces).
+root spaces, integral pairings and reflection closure. Satori
+[chooses simple roots](prelude/algebra/simple_roots.sat), constructs
+their [dual basis and fundamental weights](prelude/algebra/simple_basis.sat)
+and [proves the diagram is connected](prelude/algebra/connected_dynkin.sat).
+These results hold for the arbitrary simple quotient in both modes.
+
+For the reconstructed C₄ and A₄ brackets, `--classified` also
+[builds every fundamental representation](lib/fundamental_module.w).
+The proofs check the action, highest weight, irreducibility and invariant
+pairing of each module. For arbitrary competitors, `rootBound` still
+requires [diagram shape, dimension and standard modules](benchmarks/discovery/EXCEPTIONAL.md#killing-form-and-root-spaces).
 
 The small real representation hypothesis fails for some competitors.
 Satori [constructs unitary examples](lib/unitary_certificate.w) with

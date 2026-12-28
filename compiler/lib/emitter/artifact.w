@@ -889,10 +889,10 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
       used_runtime_fns[big_op_wrappers[bop]] = false
       known_fns[big_op_wrappers[bop]] = true
     elsif used_runtime_fns[big_op_wrappers[bop]] == true
-      # Direct-lowered call sites exist but this module does not compile
-      # BigInt#+/#-; declare the seam so it binds at link time (to the
-      # runtime's weak C-kernel default, or to whichever object defines it).
-      seam_decls << "declare i64 @" + big_op_wrappers[bop] + "(i64, i64) nounwind\n"
+      # Direct-lowered call sites exist, but this module does not compile the
+      # operator: a program can multiply two BigInt literals without loading
+      # the class.
+      emit_bigint_seam_default(fn_out, known_fns, used_runtime_fns, big_op_wrappers[bop], bigint_op_kernel(bop))
 
   emit_bigint_exact_seams(mod, fn_out, known_fns, used_runtime_fns, seam_decls, bigint_minus_reopened_fn, bigint_times_reopened_fn)
   if is_runtime_slice

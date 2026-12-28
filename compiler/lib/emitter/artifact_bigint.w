@@ -48,6 +48,24 @@ bigint_exact_seams_cache = {rows: nil}
   bigint_exact_seams_cache[:rows] = rows
   rows
 
+# The runtime's kernel for a BigInt operator. It takes the seam's two boxed
+# operands and accepts every pair that a seam can pass.
+-> bigint_op_kernel(op)
+  kernels = {"+" => "bigint_add_any", "-" => "bigint_sub_any", "*" => "bigint_mul_any", "/" => "bigint_div_any", "%" => "bigint_mod_any", "&" => "w_bigint_and_c", "|" => "w_bigint_or_c", "^" => "w_bigint_xor_c", "<<" => "w_bigint_shl", ">>" => "w_bigint_shr"}
+  kernels[op]
+
+# Define a seam that has call sites but no source worker in this module. The
+# runtime archive exports no `__w_bigint_*_src` symbol, so a declaration alone
+# would leave the program with a name that nothing defines.
+-> emit_bigint_seam_default(fn_out, known_fns, used_runtime_fns, seam_name, kernel)
+  fn_out << "define internal i64 @" + seam_name + "(i64 %a, i64 %b) nounwind {\n"
+  fn_out << "  %r = tail call i64 @" + kernel + "(i64 %a, i64 %b)\n"
+  fn_out << "  ret i64 %r\n"
+  fn_out << "}\n\n"
+  used_runtime_fns[kernel] = true
+  used_runtime_fns[seam_name] = false
+  known_fns[seam_name] = true
+
 -> emit_bigint_exact_seams(mod, fn_out, known_fns, used_runtime_fns, seam_decls, bigint_minus_reopened_fn, bigint_times_reopened_fn)
   bigint_core_loaded = false
   raw_fn_by_method = {}
@@ -117,7 +135,7 @@ bigint_exact_seams_cache = {rows: nil}
       used_runtime_fns[seam_name] = false
       known_fns[seam_name] = true
     elsif used_runtime_fns[seam_name] == true
-      seam_decls << "declare i64 @" + seam_name + "(i64, i64) nounwind\n"
+      emit_bigint_seam_default(fn_out, known_fns, used_runtime_fns, seam_name, bigint_op_kernel(reopened_kind == :minus ? "-" : "*"))
 
     si += 1
 

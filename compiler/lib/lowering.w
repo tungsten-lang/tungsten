@@ -1006,8 +1006,9 @@ use lowering/definitions
 # BigInt's typed leaf workers (sub1/mul1/sqr/mul) live in core/numeric/big_int.w,
 # which the loader schedules on demand — unlike the comparison/bitwise support
 # modules, which root loading always injects. A program that never pulls BigInt
-# in legitimately links the runtime's weak C kernels for those seams, so their
-# source invariants are carried only once the class is actually in the AST.
+# in legitimately uses the runtime's kernels for those seams (the emitter
+# defines them, see emit_bigint_seam_default), so their source invariants are
+# carried only once the class is actually in the AST.
 -> require_bigint_source_seams(mod, expressions)
   has_bigint = false
   n_exprs = expressions.size()
@@ -1039,8 +1040,8 @@ use lowering/definitions
   mod[:require_bigint_mul1_64_src] = true
   # The remaining seams wrap whole-function AArch64 kernels that exist only
   # under `on macos && arm64` in big_int.w. Every other target (Linux, x86_64,
-  # wasm32-wasi) has no source worker to require and correctly binds the
-  # runtime's exact-C default.
+  # wasm32-wasi) has no source worker to require and correctly uses the
+  # runtime's kernel.
   target = detect_target()
   if target[:os] != "macos" || target[:arch] != "arm64"
     return nil

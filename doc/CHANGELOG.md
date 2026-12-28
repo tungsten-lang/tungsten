@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Arithmetic on two large integers works in small programs** — a compiled
+  program whose only use of big integers was `+`, `-`, `*`, `/`, `%`, `&`, `|`,
+  `^`, `<<` or `>>` on two of them did not start (`Symbol not found:
+  ___w_bigint_times_src` on macOS). The compiler left these names to weak
+  definitions in the C runtime, which is gone. It now defines them itself.
+  `spec/parity/bigint_operators_spec.w`.
 - **A range slice shares its elements on every engine, unless it is frozen** —
   `s = a[1..3]` was a copy in the Ruby engine and shared memory in the others.
   Now a write to `s` or `a` shows in the other everywhere, also for typed and

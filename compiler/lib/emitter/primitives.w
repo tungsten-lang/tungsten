@@ -329,10 +329,9 @@
   out << declare_fn("w_bigint_mod_pow2", wv, wv2)
   out << declare_fn("w_bigint_div_pow2", wv, wv2)
   # NOTE: the bigint operator seams (__w_bigint_{plus,minus}_src) are
-  # deliberately NOT declared here. A module that compiles BigInt#+/#-
-  # DEFINES them, and LLVM rejects a declare alongside a define; modules
-  # that only call them get the declaration emitted next to the wrapper
-  # block in emit_artifact instead.
+  # deliberately NOT declared here. Every module that calls one DEFINES it,
+  # over its own BigInt#+/#- or over the runtime's kernel, and LLVM rejects a
+  # declare alongside a define.
   out << declare_fn("w_neg", wv, wv)
   out << declare_fn("w_bit_and", wv, wv2)
   out << declare_fn("w_bit_or", wv, wv2)
@@ -351,6 +350,11 @@
   out << declare_fn("w_bigint_sub", wv, wv2)
   out << declare_fn("w_bigint_div", wv, wv2)
   out << declare_fn("w_bigint_mod", wv, wv2)
+  out << declare_fn("bigint_add_any", wv, wv2)
+  out << declare_fn("bigint_sub_any", wv, wv2)
+  out << declare_fn("bigint_mul_any", wv, wv2)
+  out << declare_fn("bigint_div_any", wv, wv2)
+  out << declare_fn("bigint_mod_any", wv, wv2)
   out << declare_fn("w_bigint_and_c", wv, wv2)
   out << declare_fn("w_bigint_or_c", wv, wv2)
   out << declare_fn("w_bigint_xor_c", wv, wv2)
